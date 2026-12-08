@@ -1,5 +1,5 @@
 # X7 Game low-poly model: psx (media)
-# 240 triangles, 144 vertices, 5 colours (RGB565); cm, Y up, front +Z
+# 240 triangles, 144 vertices, 4 colours (RGB565); cm, Y up, front +Z
 # image_aspect 1.0000 (width / height of the picture area)
 mtllib psx.mtl
 o psx
@@ -292,7 +292,7 @@ vt 0.68827 0.44955
 vt 1.00000 0.50000
 vt 0.69492 0.50000
 g body
-usemtl c_181421
+usemtl c_181818
 f 25 37 38
 f 25 38 39
 f 39 26 25
@@ -329,7 +329,7 @@ f 59 36 35
 f 36 59 60
 f 36 60 37
 f 37 25 36
-usemtl c_292042
+usemtl c_101010
 f 61 62 63
 f 61 63 64
 f 64 65 61
@@ -366,7 +366,7 @@ f 94 95 91
 f 94 93 62
 f 94 62 61
 f 61 96 94
-usemtl c_292839
+usemtl c_181818
 f 1 2 3
 f 3 4 1
 f 4 3 5
@@ -391,7 +391,7 @@ f 22 21 23
 f 23 24 22
 f 24 23 2
 f 2 1 24
-usemtl c_4A4963
+usemtl c_212021
 f 37 61 65
 f 65 38 37
 f 38 65 64
@@ -464,7 +464,7 @@ f 90 22 24
 f 24 93 90
 f 93 24 1
 f 1 62 93
-usemtl c_E7E7EF
+usemtl c_424142
 f 2 25 26
 f 26 3 2
 f 3 26 27
