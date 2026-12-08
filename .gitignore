@@ -7,3 +7,7 @@
 *.img.zip
 build.log
 __pycache__/
+# frontend test builds made in its source folder (make, make host)
+/br2-external/package/x7-frontend/src/*.o
+/br2-external/package/x7-frontend/src/x7-frontend
+/br2-external/package/x7-frontend/src/x7-frontend-host

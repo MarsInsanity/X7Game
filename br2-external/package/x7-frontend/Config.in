@@ -1,0 +1,7 @@
+config BR2_PACKAGE_X7_FRONTEND
+	bool "x7-frontend"
+	depends on BR2_PACKAGE_X7_HWMON # x7-launch, x7-padd, x7-browser fallback
+	help
+	  X7 Game's frontend on the screen (tty1): the Games page, a
+	  carousel of 3D consoles and their games, drawn in software.
+	  It starts the games with x7-launch (RetroArch or PCSX4All).
