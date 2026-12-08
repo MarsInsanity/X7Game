@@ -19,6 +19,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>		/* strcasecmp(): the search orders its
+				   rows the way the game lists do */
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -31,8 +33,10 @@
 #include "games.h"
 #include "gfx.h"
 #include "input.h"
+#include "kbd.h"
 #include "r3d.h"
 #include "scene.h"
+#include "settings.h"
 
 #define LAUNCH		"/usr/bin/x7-launch"
 #define BROWSER		"/usr/bin/x7-browser"
@@ -49,6 +53,7 @@
 #define C_TRIG	RGB(0xB5, 0xB6, 0xE4)
 #define C_GREY	RGB(0xD9, 0xD9, 0xD9)
 #define C_LGREY	RGB(0x9A, 0x9A, 0x9A)
+#define C_MGREY	RGB(0x70, 0x70, 0x70)	/* the secondary text grey */
 
 /* the states */
 enum {
@@ -58,6 +63,8 @@ enum {
 	ST_TO_HOME,	/* cartridges up and out, consoles rise back */
 	ST_LAUNCH,	/* the launch animation, then the game runs */
 	ST_RETURN,	/* the return animation after the game */
+	ST_SEARCH,	/* the Search / Rename page: the keyboard and the
+			   results replace the carousel */
 };
 
 static volatile sig_atomic_t quit_sig;
@@ -178,13 +185,78 @@ static int sel_game;			/* the game selected */
 static float gscroll, gscroll_target;
 static float float_a;			/* the floating amplitude envelope */
 static float float_T;			/* the floating time (s) */
-static int info_open;
 static int repair_open;
-static int launch_emu;			/* the emulator index picked in INFO */
+static int panel;			/* 0 none, 1 the options panel,
+					   2 the delete confirmation */
+static int panel_home;		/* the options panel was opened on
+					   Home (else on the Game page) */
+static int opts_sel;			/* the selected options row */
+static int del_sel;			/* the delete confirmation choice:
+					   0 Cancel (selected first),
+					   1 Delete */
+static int emu_choice;		/* the options panel's emulator row:
+					   0 the "System default" choice
+					   (Game page only), 1..nemu the
+					   installed emulators */
+static int ui_seq;			/* bumped by every change of the
+					   panels, of the search page or
+					   of the keyboard: the full-frame
+					   rule watches it */
+
+/* the Search / Rename page (state ST_SEARCH) */
+#define SRCH_LIMIT	100		/* the query */
+#define REN_LIMIT	127		/* a name */
+#define RES_MAX		500		/* results kept; the count line shows
+					   the real total */
+#define RES_ROWS	5		/* the rows on the page */
+
+/* one search result: a game of a shown system */
+struct sres {
+	int sys;			/* the shown system's index */
+	int game;			/* the game's index in its list */
+};
+
+static int search_all;			/* 1 every shown system, 0 the one
+					   system srch_sys */
+static int srch_sys;			/* the searched system when
+					   !search_all */
+static int srch_home;			/* Home opened the page: leaving
+					   goes back there */
+static int search_ren;			/* 1 the Rename page (no results) */
+static int res_sel;			/* the selected result row */
+static char srch_text[REN_LIMIT + 5];	/* the typed text */
+static const struct ggame *srch_g[G_MAX_SYSTEMS];
+					/* the game list of every searched
+					   system (kept, as on the Game
+					   page) */
+static int srch_n[G_MAX_SYSTEMS];
+static int srch_base[G_MAX_SYSTEMS];	/* the flat index of the system's
+					   first game in srch_lowp */
+static char *srch_low;			/* every lowercased name, NUL
+					   separated, built once per
+					   opened search */
+static const char **srch_lowp;		/* one pointer per game */
+static unsigned char *srch_rank;	/* per game: the match rank + 1,
+					   0 when it does not match;
+					   built once per query so the
+					   count and the groups all read
+					   the same ranks */
+static int srch_tot;			/* games in the working set */
+static struct sres *res_list;		/* the matching games, ranked */
+static int res_n;			/* entries in res_list */
+static int res_total;			/* the real total */
+static int res_hasq;			/* 1 the query is not empty: the
+					   count line says something */
+
 static char remember_sys[32];		/* the state file's system */
 static char remember_game[128];		/* the state file's game file name */
 static int clock_reset;		/* a game or a repair took time: the
 					   frame clock resyncs */
+/* the rows the last frame presented, and a request for the next one to
+ * be full: set by whatever draws on the screen outside draw_frame()
+ * (see "the frame" below) */
+static int prev_hy0, prev_hy1;
+static int force_next_full;
 static char toast[160];
 static long long toast_until;
 static char letter_badge;		/* the letter shown after an L2/R2 jump
@@ -195,6 +267,9 @@ static void set_toast(const char *msg)
 {
 	snprintf(toast, sizeof(toast), "%s", msg);
 	toast_until = now_ms() + 4000;
+	/* the page may be static (it redraws only on a change): bump the
+	 * counter so the toast shows up at once, not at the next key */
+	ui_seq++;
 }
 
 /* the games of the current system (built on first use, kept) */
@@ -231,9 +306,6 @@ static void open_system(int i)
 	}
 	remember_sys[0] = remember_game[0] = 0;	/* used once */
 	letter_badge = 0;
-	info_open = 0;
-	launch_emu = 0;		/* the INFO choice does not carry over
-				   */
 	state = ST_TO_GAME;
 	trans_t = 0;
 	float_a = 0;
@@ -331,9 +403,11 @@ static void draw_header(void)
 	gfx_fill(600, 21, 2, 8, C_GREY);
 }
 
-/* the hint groups, right-aligned ending at x=630, 10 px apart:
- * each = a 20 px circle (#D9D9D9) with its letter, the label 25 px into
- * the group at top 453 */
+/* the hint groups, right-aligned ending at x=630, 10 px apart: each =
+ * the button with its label 5 px into the group at top 453. A one
+ * character button is drawn in a 20 px circle (#D9D9D9) as before; a
+ * word (START, SELECT) goes in a pill (round rect, height 20, radius
+ * 10, #D9D9D9) with the word at size 12 centred in it */
 static void draw_hints(const char *const *letters,
 		       const char *const *labels, int n)
 {
@@ -341,12 +415,25 @@ static void draw_hints(const char *const *letters,
 
 	for (i = n - 1; i >= 0; i--) {
 		int lw = gfx_text_width(12, labels[i]);
-		int gw = 25 + lw;
-		int gx = cursor - gw;
+		int bw, gw, gx, tw;
 
-		gfx_circle((float)gx + 10, 460, 10, C_GREY);
-		gfx_text_center(gx + 10, 452, 12, C_BLACK, letters[i]);
-		gfx_text(gx + 25, 453, 12, C_BLACK, labels[i]);
+		if (letters[i][1]) {	/* a word: the pill */
+			tw = gfx_text_width(12, letters[i]);
+			bw = tw + 16;
+			gw = bw + 5 + lw;
+			gx = cursor - gw;
+			gfx_round_rect(gx, 450, bw, 20, 10, C_GREY);
+			gfx_text_center(gx + bw / 2, 453, 12, C_BLACK,
+					letters[i]);
+		} else {		/* a letter: the circle */
+			bw = 20;
+			gw = 25 + lw;
+			gx = cursor - gw;
+			gfx_circle((float)gx + 10, 460, 10, C_GREY);
+			gfx_text_center(gx + 10, 452, 12, C_BLACK,
+					letters[i]);
+		}
+		gfx_text(gx + bw + 5, 453, 12, C_BLACK, labels[i]);
 		cursor = gx - 10;
 	}
 }
@@ -387,24 +474,27 @@ static void draw_letter_badge(void)
 	gfx_text_center(320, 228, 20, C_ACCENT, s);
 }
 
-/* the INFO panel geometry, shared with the repair panel */
+/* the panel geometry: the repair panel's, and the options panel's and
+ * the delete confirmation's (the same size, a little higher) */
 #define PANEL_X	90
 #define PANEL_Y	145
 #define PANEL_W	460
 #define PANEL_H	210
+#define OPT_X	90
+#define OPT_Y	120
+#define OPT_W	460
+#define OPT_H	280
 
-static void draw_panel_chrome(void)
+/* a panel: a round rect (radius 10) in C_TRIG with a 2 px white
+ * border (the inner round rect is inset 2 px, radius 8) */
+static void draw_panel_chrome(int x, int y, int w, int h)
 {
-	gfx_round_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 10, C_TRIG);
-	gfx_round_rect(PANEL_X + 2, PANEL_Y + 2, PANEL_W - 4, PANEL_H - 4,
-		       8, C_WHITE);
+	gfx_round_rect(x, y, w, h, 10, C_TRIG);
+	gfx_round_rect(x + 2, y + 2, w - 4, h - 4, 8, C_WHITE);
 }
 
-/* the INFO panel: X on the Game page. The file size is read
- * once when the panel opens (stat() on the SD card every frame
- * would be I/O per frame); every fit formats into line[] first, since
- * gfx_text_fit()'s first branch copies src to dst and the two must not
- * overlap */
+/* the selected game's file size, read once when the options panel
+ * opens (stat() on the SD card every frame would be I/O per frame) */
 static char info_size[40];
 
 static void update_info_size(void)
@@ -426,45 +516,707 @@ static void update_info_size(void)
 	}
 }
 
-static void draw_info(void)
+/* the emulator's display name, as the old INFO panel had it */
+static void emu_label(const char *emu, char *dst, size_t n)
 {
-	const struct gsystem *s = games_get(cur_sys);
-	const struct ggame *g = &cur_games[sel_game];
-	char buf[128], line[128];
-	int y;
+	if (!strcmp(emu, "pcsx4all"))
+		snprintf(dst, n, "PCSX4All");
+	else
+		snprintf(dst, n, "RetroArch: %s", emu);
+}
 
-	draw_panel_chrome();
-	gfx_text_fit(buf, sizeof(buf), 20, PANEL_W - 40, g->name);
-	gfx_text(110, 166, 20, C_BLACK, buf);
-	y = 202;
-	snprintf(line, sizeof(line), "System: %s", s ? s->name : "?");
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(110, y, 15, C_BLACK, buf);
-	y += 26;
-	snprintf(line, sizeof(line), "File: %.118s", strrchr(g->file, '/') ?
-		 strrchr(g->file, '/') + 1 : g->file);
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(110, y, 15, C_BLACK, buf);
-	y += 26;
-	gfx_text(110, y, 15, C_BLACK, info_size);
-	y += 26;
-	{
-		const char *emu = s && launch_emu < s->nemu ?
-			s->emu[launch_emu] : "?";
-		char elabel[64];
+/* the options panel's rows. The Emulator row is row 0 and selectable
+ * only when the system has more than one emulator installed (else the
+ * emulator is an info line instead); the Game page adds Rename and
+ * Delete. emu_choice: 0 is the "System default" choice (Game page
+ * only), 1..nemu the installed emulators. */
+static int opt_nrows(const struct gsystem *s)
+{
+	int n = 1;		/* Search this system */
 
-		if (!strcmp(emu, "pcsx4all"))
-			snprintf(elabel, sizeof(elabel), "PCSX4All");
-		else
-			snprintf(elabel, sizeof(elabel), "RetroArch: %s", emu);
-		if (s && s->nemu > 1)
-			snprintf(line, sizeof(line), "Emulator: < %s >",
-				 elabel);
-		else
-			snprintf(line, sizeof(line), "Emulator: %s", elabel);
+	if (s->nemu > 1)
+		n++;
+	if (!panel_home)
+		n += 2;
+	return n;
+}
+
+/* the Emulator row's label: "< name >" around the choice so Left/
+ * Right is self-explanatory (no extra hint for it) */
+static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
+{
+	char elabel[80];
+	const char *def;
+	int i;
+
+	if (!panel_home && emu_choice == 0) {
+		/* the choice in brackets is what "System default"
+		 * launches now: the saved system default when it is
+		 * installed, else the first emulator */
+		def = settings_get(s->folder, "*", "emulator");
+		for (i = 0; def && i < s->nemu; i++)
+			if (!strcmp(def, s->emu[i]))
+				break;
+		emu_label(i < s->nemu ? s->emu[i] : s->emu[0], elabel,
+			  sizeof(elabel));
+		snprintf(dst, n, "Emulator: < System default (%s) >",
+			 elabel);
+	} else {
+		emu_label(s->emu[emu_choice - 1], elabel, sizeof(elabel));
+		snprintf(dst, n, "Emulator: < %s >", elabel);
 	}
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
+}
+
+/* the options panel (X on Home or on the Game page): the title, the
+ * info lines, then the option rows; the selected row has a C_TRIG
+ * round-rect background and C_ACCENT text. It replaced the INFO
+ * panel, whose information (System, File, Size) is in the info lines
+ * now. */
+static void draw_options(void)
+{
+	const struct gsystem *s = games_get(panel_home ? sel_sys : cur_sys);
+	char buf[160], line[560], elab[96], lab[4][128];
+	const char *labels[4];
+	int ninfo, nrows, h, T, y, ry, i, n;
+
+	if (!s || (!panel_home && (cur_ngames <= 0 ||
+				   sel_game >= cur_ngames))) {
+		panel = 0;	/* the page it was opened on is gone */
+		ui_seq++;
+		return;
+	}
+	/* the panel fits its content and sits centred on the screen:
+	 * the title 16 px below the top, the info lines from 48 px,
+	 * the rows from 10 px below them, 16 px below the last row */
+	ninfo = 1 + (s->nemu == 1 ? 1 : 0);
+	if (!panel_home)
+		ninfo += 2;
+	nrows = opt_nrows(s);
+	h = 70 + 22 * ninfo + 34 * nrows;
+	T = (480 - h) / 2;
+	draw_panel_chrome(OPT_X, T, OPT_W, h);
+	gfx_text_fit(buf, sizeof(buf), 20, OPT_W - 40,
+		     panel_home ? s->name : cur_games[sel_game].name);
+	gfx_text(110, T + 16, 20, C_BLACK, buf);
+	y = T + 48;
+	if (panel_home) {
+		snprintf(line, sizeof(line), "%d game%s", s->ngames,
+			 s->ngames == 1 ? "" : "s");
+		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
+		gfx_text(110, y, 15, C_BLACK, buf);
+		y += 22;
+		if (s->nemu == 1) {
+			emu_label(s->emu[0], elab, sizeof(elab));
+			snprintf(buf, sizeof(buf), "Emulator: %s", elab);
+			gfx_text(110, y, 15, C_BLACK, buf);
+			y += 22;
+		}
+	} else {
+		const struct ggame *g = &cur_games[sel_game];
+		const char *base = strrchr(g->file, '/');
+
+		base = base ? base + 1 : g->file;
+		snprintf(line, sizeof(line), "System: %s", s->name);
+		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
+		gfx_text(110, y, 15, C_BLACK, buf);
+		y += 22;
+		snprintf(line, sizeof(line), "File: %s", base);
+		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
+		gfx_text(110, y, 15, C_BLACK, buf);
+		y += 22;
+		gfx_text(110, y, 15, C_BLACK, info_size);
+		y += 22;
+		if (s->nemu == 1) {
+			emu_label(s->emu[0], elab, sizeof(elab));
+			snprintf(buf, sizeof(buf), "Emulator: %s", elab);
+			gfx_text(110, y, 15, C_BLACK, buf);
+			y += 22;
+		}
+	}
+	/* the rows */
+	n = 0;
+	if (s->nemu > 1) {
+		opt_emu_row(lab[n], sizeof(lab[n]), s);
+		labels[n] = lab[n];
+		n++;
+	}
+	if (!panel_home) {
+		snprintf(lab[n], sizeof(lab[n]), "Rename");
+		labels[n] = lab[n];
+		n++;
+	}
+	snprintf(lab[n], sizeof(lab[n]), "Search this system");
+	labels[n] = lab[n];
+	n++;
+	if (!panel_home) {
+		snprintf(lab[n], sizeof(lab[n]), "Delete");
+		labels[n] = lab[n];
+		n++;
+	}
+	ry = y + 10;
+	for (i = 0; i < n; i++) {
+		if (i == opts_sel) {
+			gfx_round_rect(100, ry, 440, 30, 10, C_TRIG);
+			gfx_text(110, ry + 7, 16, C_ACCENT, labels[i]);
+		} else {
+			gfx_text(110, ry + 7, 16, C_BLACK, labels[i]);
+		}
+		ry += 34;
+	}
+}
+
+/* the delete confirmation (inside the options panel): Cancel is
+ * selected first */
+static void draw_delete(void)
+{
+	const struct ggame *g = &cur_games[sel_game];
+	static const char *const rows[] = { "Cancel", "Delete" };
+	char buf[160], line[160];
+	int h, T, y, i;
+
+	if (cur_ngames <= 0 || sel_game >= cur_ngames) {
+		panel = 1;	/* back to the options panel */
+		ui_seq++;
+		return;
+	}
+	/* like the options panel: the content (title, three info
+	 * lines, two rows) sets the height and the panel sits
+	 * centred on the screen */
+	h = 70 + 22 * 3 + 34 * 2;
+	T = (480 - h) / 2;
+	draw_panel_chrome(OPT_X, T, OPT_W, h);
+	gfx_text(110, T + 16, 20, C_BLACK, "Delete this game?");
+	y = T + 48;
+	snprintf(line, sizeof(line), "\"%s\"", g->name);
+	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
 	gfx_text(110, y, 15, C_BLACK, buf);
+	y += 22;
+	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40,
+		     "The game file and its picture are removed from "
+		     "X7DATA.");
+	gfx_text(110, y, 15, C_BLACK, buf);
+	y += 22;
+	gfx_text(110, y, 15, C_BLACK, "Saves and save states are kept.");
+	y = T + 124;		/* 48 + 3*22 + 10: rows after the info */
+	for (i = 0; i < 2; i++) {
+		if (i == del_sel) {
+			gfx_round_rect(100, y, 440, 30, 10, C_TRIG);
+			gfx_text(110, y + 7, 16, C_ACCENT, rows[i]);
+		} else {
+			gfx_text(110, y + 7, 16, C_BLACK, rows[i]);
+		}
+		y += 34;
+	}
+}
+
+/* -------------------------------------------------- the search page */
+
+/* lowercase an ASCII letter (the matching is case-insensitive ASCII;
+ * every other byte stays as it is) */
+static char low_char(char c)
+{
+	return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+}
+
+/* the working set's game lists are kept (games_list() caches them, as
+ * on the Game page); the lowercased names are built once here, so
+ * every key press only compares. The lists stay cached when the page
+ * closes (they are freed before a game, as always). */
+static void search_run(void);
+
+static void open_search(int all, int sys)
+{
+	int n = games_nshown(), i, g, k = 0, len = 0;
+
+	search_all = all;
+	srch_sys = sys;
+	search_ren = 0;
+	res_sel = 0;
+	res_total = 0;
+	res_hasq = 0;
+	srch_text[0] = 0;
+	srch_tot = 0;
+	srch_low = NULL;
+	srch_lowp = NULL;
+	srch_rank = NULL;
+	for (i = 0; i < G_MAX_SYSTEMS; i++) {
+		srch_g[i] = NULL;
+		srch_n[i] = 0;
+		srch_base[i] = 0;
+	}
+	for (i = 0; i < n && i < G_MAX_SYSTEMS; i++) {
+		if (all || i == sys)
+			srch_g[i] = games_list(i, &srch_n[i]);
+		else
+			srch_n[i] = 0;
+		srch_base[i] = k;
+		for (g = 0; g < srch_n[i]; g++)
+			len += (int)strlen(srch_g[i][g].name) + 1;
+		k += srch_n[i];
+	}
+	srch_tot = k;
+	res_list = malloc(RES_MAX * sizeof(*res_list));
+	if (srch_tot) {
+		char *p;
+
+		srch_lowp = calloc((size_t)srch_tot, sizeof(*srch_lowp));
+		srch_low = malloc((size_t)len + 1);
+		srch_rank = calloc((size_t)srch_tot, sizeof(*srch_rank));
+		if (!srch_lowp || !srch_low || !srch_rank) {
+			/* no memory for the copies or the ranks: the
+			 * matching then lowercases on the spot
+			 * (res_name()) and walks the games three times
+			 * (search_run()) */
+			free(srch_lowp);
+			free(srch_low);
+			free(srch_rank);
+			srch_lowp = NULL;
+			srch_low = NULL;
+			srch_rank = NULL;
+		} else {
+			p = srch_low;
+			for (i = 0; i < G_MAX_SYSTEMS; i++) {
+				for (g = 0; g < srch_n[i]; g++) {
+					const char *nm = srch_g[i][g].name;
+
+					srch_lowp[srch_base[i] + g] = p;
+					while (*nm)
+						*p++ = low_char(*nm++);
+					*p++ = 0;
+				}
+			}
+		}
+	}
+	search_run();
+}
+
+/* the search's own allocations go; the game lists stay cached */
+static void search_free(void)
+{
+	free(srch_low);
+	free(srch_lowp);
+	free(srch_rank);
+	free(res_list);
+	srch_low = NULL;
+	srch_lowp = NULL;
+	srch_rank = NULL;
+	res_list = NULL;
+}
+
+/* leave the page: back to where it was opened, the selection
+ * unchanged */
+static void close_search(void)
+{
+	search_free();
+	state = srch_home ? ST_HOME : ST_GAME;
+	trans_t = 0;
+	float_a = 0;
+	ui_seq++;
+}
+
+/* the lowercase name of a game: the precomputed copy when the search
+ * opened, else lowercased on the spot (lowbuf) */
+static char lowbuf[160];
+
+static const char *res_name(int si, int g)
+{
+	const char *nm = srch_g[si][g].name;
+	char *p;
+
+	if (srch_low)
+		return srch_lowp[srch_base[si] + g];
+	p = lowbuf;
+	while (*nm) {
+		*p++ = low_char(*nm++);
+	}
+	*p = 0;
+	return lowbuf;
+}
+
+/* the rank of the lowercased name: 0 it starts with the whole query,
+ * 1 a word of it starts with the first query word, 2 it only contains
+ * every query word somewhere; -1 when a query word is missing */
+static int res_rank(const char *low, const char *q,
+		    const char *const *words, int nwords)
+{
+	int i;
+	const char *p;
+
+	for (i = 0; i < nwords; i++)
+		if (!memmem(low, strlen(low), words[i], strlen(words[i])))
+			return -1;
+	if (!strncmp(low, q, strlen(q)))
+		return 0;
+	p = low;
+	while (p && *p) {
+		if (!strncmp(p, words[0], strlen(words[0])))
+			return 1;
+		p = strchr(p, ' ');
+		if (p)
+			p++;
+	}
+	return 2;
+}
+
+/* does the game name a come before b in the lists' own order? As in
+ * by_game() in games.c: names that do not start with an ASCII letter
+ * form the '#' group and come first, within a group the comparison is
+ * case-insensitive. Equal names: 0, the caller keeps the system order */
+static int res_cmp(const char *a, const char *b)
+{
+	unsigned char ca = (unsigned char)a[0];
+	unsigned char cb = (unsigned char)b[0];
+	int la = (ca >= 'A' && ca <= 'Z') || (ca >= 'a' && ca <= 'z');
+	int lb = (cb >= 'A' && cb <= 'Z') || (cb >= 'a' && cb <= 'z');
+
+	if (la != lb)
+		return la ? 1 : -1;
+	return strcasecmp(a, b);
+}
+
+/* the first game at or after g in the system si with the rank, or the
+ * system's count. The ranks come from the array; without it (no memory
+ * for it) the name is matched again */
+static int res_next(int si, int g, int rank, const char *q,
+		    const char *const *words, int nwords)
+{
+	for (; g < srch_n[si]; g++) {
+		if (srch_rank) {
+			if (srch_rank[srch_base[si] + g] ==
+			    (unsigned char)(rank + 1))
+				break;
+		} else if (res_rank(res_name(si, g), q, words,
+				    nwords) == rank) {
+			break;
+		}
+	}
+	return g;
+}
+
+/* fill res_list, group by group (the whole-query group, the first-word
+ * group, the rest). Every system's list is already sorted, so a group
+ * is a merge of the lists: take the earliest of the systems' next
+ * matches until the rows are full. No game is moved once it is placed,
+ * so a short query over thousands of games stays quick */
+static void res_fill(const char *q, const char *const *words, int nwords)
+{
+	int head[G_MAX_SYSTEMS];
+	int rank, si;
+
+	for (rank = 0; rank < 3 && res_n < RES_MAX; rank++) {
+		for (si = 0; si < G_MAX_SYSTEMS; si++)
+			head[si] = srch_g[si] ? res_next(si, 0, rank, q,
+							 words, nwords) : 0;
+		while (res_n < RES_MAX) {
+			int best = -1;
+
+			for (si = 0; si < G_MAX_SYSTEMS; si++) {
+				if (!srch_g[si] || head[si] >= srch_n[si])
+					continue;
+				if (best < 0 ||
+				    res_cmp(srch_g[si][head[si]].name,
+					    srch_g[best][head[best]].name) < 0)
+					best = si;
+			}
+			if (best < 0)
+				break;		/* the group is done */
+			res_list[res_n].sys = best;
+			res_list[res_n].game = head[best];
+			res_n++;
+			head[best] = res_next(best, head[best] + 1, rank, q,
+					      words, nwords);
+		}
+	}
+}
+
+/* run the query over the working set: every game is ranked and counted
+ * once, then res_list gets at most RES_MAX of them in ranked order; the
+ * selection restarts with every query change. */
+static void search_run(void)
+{
+	char q[SRCH_LIMIT + 1];
+	const char *words[64];
+	int nwords = 0, si, g, qlen, rank;
+	const char *p;
+
+	res_n = 0;
+	res_total = 0;
+	if (search_ren) {
+		res_hasq = 0;
+		return;
+	}
+	/* the trimmed, lowercased query */
+	p = srch_text;
+	while (*p == ' ')
+		p++;
+	qlen = (int)strlen(p);
+	while (qlen && p[qlen - 1] == ' ')
+		qlen--;
+	if (qlen > SRCH_LIMIT)
+		qlen = SRCH_LIMIT;
+	for (int i = 0; i < qlen; i++)
+		q[i] = low_char(p[i]);
+	q[qlen] = 0;
+	res_hasq = qlen > 0;
+	if (!res_hasq) {
+		res_sel = 0;
+		return;
+	}
+	/* the words */
+	p = q;
+	while (*p) {
+		while (*p == ' ')
+			p++;
+		if (!*p)
+			break;
+		if (nwords < (int)(sizeof(words) / sizeof(words[0])))
+			words[nwords++] = p;
+		while (*p && *p != ' ')
+			p++;
+	}
+	if (!nwords) {
+		res_hasq = 0;
+		res_sel = 0;
+		return;
+	}
+	/* res_rank() matches one word at a time: end each at its space.
+	 * The whole query keeps its spaces in a copy of its own */
+	{
+		char split[SRCH_LIMIT + 1];
+		int i;
+
+		memcpy(split, q, (size_t)qlen + 1);
+		for (i = 0; i < nwords; i++) {
+			char *w = split + (words[i] - q);
+
+			words[i] = w;
+			w += strcspn(w, " ");
+			*w = 0;
+		}
+		for (si = 0; si < G_MAX_SYSTEMS; si++) {
+			if (!srch_g[si])
+				continue;
+			for (g = 0; g < srch_n[si]; g++) {
+				rank = res_rank(res_name(si, g), q, words,
+						nwords);
+				if (srch_rank)
+					srch_rank[srch_base[si] + g] =
+						(unsigned char)(rank + 1);
+				if (rank >= 0)
+					res_total++;
+			}
+		}
+		if (res_list)
+			res_fill(q, words, nwords);
+	}
+#ifdef X7_HEADLESS
+	/* the test harness checks the drawn rows against this line */
+	fprintf(stderr,
+		"x7fe: search \"%s\": %d matches, %d rows kept\n",
+		q, res_total, res_n);
+#endif
+	res_sel = 0;
+}
+
+/* reading the lists of every system takes a while the first time: say
+ * so, as at boot, instead of leaving the page that was up looking
+ * stuck */
+static void show_search_loading(void)
+{
+	int i, n = games_nshown();
+
+	for (i = 0; i < n && games_loaded(i); i++)
+		;
+	if (i == n)
+		return;
+	gfx_set_clip(0, 0, 640, 480);
+	gfx_fill(0, 0, 640, 480, C_WHITE);
+	gfx_text_center(320, 232, 16, C_MGREY, "Loading games...");
+	fb_present(gfx_hi[0], 0, 480);
+	/* every row of the screen changed behind draw_frame()'s back */
+	prev_hy0 = 0;
+	prev_hy1 = 480;
+	force_next_full = 1;
+#ifdef X7_HEADLESS
+	script_snapshot("loading");
+#endif
+}
+
+/* open the Search page: all = every shown system, else the one sys;
+ * home says whether leaving goes back to Home */
+static void open_search_page(int all, int sys, int home)
+{
+	srch_home = home;
+	if (all)
+		show_search_loading();
+	open_search(all, sys);
+	kbd_open();
+	state = ST_SEARCH;
+	trans_t = 0;
+	float_a = 0;
+	ui_seq++;
+}
+
+/* open the Rename page for the selected game: the keyboard over its
+ * current display name, no results */
+static void open_rename(void)
+{
+	open_search(0, cur_sys);
+	search_ren = 1;
+	res_hasq = 0;
+	snprintf(srch_text, sizeof(srch_text), "%s",
+		 cur_games[sel_game].name);
+	kbd_open();
+	state = ST_SEARCH;
+	trans_t = 0;
+	float_a = 0;
+	ui_seq++;
+}
+
+/* DONE/START on the Rename page: save the name (an empty one removes
+ * the game's own name, the file name shows) and return to the Game
+ * page with the same game selected (it may have moved in the sorted
+ * list). On a failure the page stays, so the text can be fixed or
+ * SELECT can cancel. */
+static void rename_save(void)
+{
+	int ni = games_rename(cur_sys, sel_game, srch_text);
+
+	if (ni < 0) {
+		if (ni == -2)
+			set_toast("gamelist.xml is damaged: rename not saved");
+		else if (ni == -3)
+			set_toast("Could not save the name: the card "
+				  "refused the write.");
+		else if (ni == -4)
+			set_toast("gamelist.xml is too big to edit");
+		else
+			set_toast("Could not save the name.");
+		return;
+	}
+	sel_game = ni;
+	gscroll = gscroll_target = (float)sel_game;
+	search_free();
+	state = ST_GAME;
+	trans_t = 0;
+	float_a = 0;
+	ui_seq++;
+}
+
+/* open the selected result: that system's Game page with the game
+ * selected and centred at once (no scroll animation) */
+static void open_result(void)
+{
+	struct sres r = res_list[res_sel];
+
+	search_free();
+	open_system(r.sys);
+	/* Home should show the system the result belongs to when the
+	 * Game page is left again: select it there and centre the
+	 * carousel on it at once (the game scroll is set below, after
+	 * the selection is clamped) */
+	sel_sys = r.sys;
+	scroll = scroll_target = (float)r.sys;
+	sel_game = r.game;
+	if (sel_game >= cur_ngames)
+		sel_game = cur_ngames - 1;
+	if (sel_game < 0)
+		sel_game = 0;
+	gscroll = gscroll_target = (float)sel_game;
+}
+
+/* the Search / Rename page: the title, the text field, the results
+ * (Search only) and the keyboard. The page is static: it redraws only
+ * when something changed (the full-frame rule watches ui_seq). */
+static void draw_search(void)
+{
+	char title[160], buf[160], count[32];
+	int i, win, y, titlew = 560;
+
+	if (search_ren)
+		snprintf(title, sizeof(title), "Rename");
+	else if (search_all)
+		snprintf(title, sizeof(title), "Search all games");
+	else {
+		const struct gsystem *s = games_get(srch_sys);
+
+		snprintf(title, sizeof(title), "Search %s",
+			 s ? s->name : "?");
+	}
+	/* the count line: nothing when there is no query. The title
+	 * stops short of it */
+	count[0] = 0;
+	if (!search_ren && res_hasq) {
+		if (!res_total)
+			snprintf(count, sizeof(count), "No games found");
+		else if (res_total == 1)
+			snprintf(count, sizeof(count), "1 game");
+		else
+			snprintf(count, sizeof(count), "%d games",
+				 res_total);
+		titlew -= gfx_text_width(12, count) + 12;
+	}
+	gfx_text_fit(buf, sizeof(buf), 20, titlew, title);
+	gfx_text(40, 62, 20, C_BLACK, buf);
+	/* the text field: C_TRIG with a 2 px white border, like the
+	 * panels; the query at size 20 with 12 px padding and the caret
+	 * after it (no blinking, no redraws when nothing changes); the
+	 * grey placeholder when empty. A query longer than the field
+	 * scrolls so the caret stays at its right edge */
+	gfx_round_rect(40, 96, 560, 40, 10, C_TRIG);
+	gfx_round_rect(42, 98, 556, 36, 8, C_WHITE);
+	if (srch_text[0]) {
+		int tw = gfx_text_width(20, srch_text);
+		int off = tw > 536 ? tw - 536 + 2 : 0;
+
+		gfx_set_clip(42, 98, 598, 134);
+		gfx_text(52 - off, 106, 20, C_BLACK, srch_text);
+		gfx_fill(52 + tw - off + 2, 104, 2, 24, C_ACCENT);
+		gfx_set_clip(0, 0, 640, 480);
+	} else {
+		gfx_text(52, 106, 20, C_MGREY, "Type a name");
+	}
+	if (!search_ren) {
+		/* the rows: the window scrolls to keep the selected one
+		 * visible; the selected row has the C_TRIG background
+		 * and C_ACCENT text, as the options panel's rows */
+		win = res_sel > RES_ROWS / 2 ? res_sel - RES_ROWS / 2 : 0;
+		if (win > res_n - RES_ROWS)
+			win = res_n - RES_ROWS;
+		if (win < 0)
+			win = 0;
+		/* while the keyboard has the focus the rows stay
+		 * plain (only one thing is highlighted at a time);
+		 * the selected row is highlighted once the results
+		 * have the focus */
+		for (i = win; i < res_n && i < win + RES_ROWS; i++) {
+			const struct sres *r = &res_list[i];
+			const struct gsystem *rs = games_get(r->sys);
+			int maxw = 536;
+
+			y = 148 + (i - win) * 32;
+			if (i == res_sel && !kbd_focus_on())
+				gfx_round_rect(40, y, 560, 30, 8, C_TRIG);
+			if (search_all && rs) {
+				maxw = 536 - gfx_text_width(12, rs->name) -
+				       12;
+				if (maxw < 40)
+					maxw = 40;
+			}
+			gfx_text_fit(buf, sizeof(buf), 16, maxw,
+				     srch_g[r->sys][r->game].name);
+			gfx_text(52, y + 7, 16,
+				 i == res_sel && !kbd_focus_on() ?
+				 C_ACCENT : C_BLACK, buf);
+			if (search_all && rs)
+				gfx_text_right(588, y + 9, 12, C_MGREY,
+					       rs->name);
+		}
+		/* right-aligned beside the title, on its baseline */
+		if (count[0])
+			gfx_text_right(600, 69, 12, C_MGREY, count);
+	}
+	kbd_draw();
 }
 
 /* the X7DATA repair panel, x7-browser's repair_prompt() text */
@@ -481,7 +1233,7 @@ static void draw_repair(void)
 	};
 	int i;
 
-	draw_panel_chrome();
+	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
 	for (i = 0; i < (int)(sizeof(lines) / sizeof(lines[0])); i++)
 		gfx_text(110, 165 + i * 22, 15, C_BLACK, lines[i]);
 }
@@ -534,38 +1286,50 @@ static int gather_mesh(const struct x7_mesh *m, const struct x7_pose *po,
 	return n / 3;
 }
 
-/* the Home carousel camera: yaw 35, pitch 22, the centre box in lo px */
+/* the Home carousel camera: yaw 35, pitch 22, the centre box in lo px.
+ * The fit belongs to the system, not to its place on the page: the
+ * arrays are keyed by the system's own index (games_sys_index()), so a
+ * shifted page (a system was removed) does not show another system's
+ * fit. */
 static const struct r3d_cam *home_cam(int i)
 {
 	struct x7_system *s = games_model(i);
+	int si;
 
 	if (!s)
 		return NULL;
-	if (!cam_home_ok[i]) {
+	si = games_sys_index(i);
+	if (si < 0)
+		return NULL;
+	if (!cam_home_ok[si]) {
 		int n = gather_mesh(&s->console, NULL, fit_pts,
 				    (int)(sizeof(fit_pts) / sizeof(fit_pts[0])));
 
-		r3d_fit(&cam_home[i], 35, 22, fit_pts, n, 168, 101);
-		cam_home_ok[i] = 1;
+		r3d_fit(&cam_home[si], 35, 22, fit_pts, n, 168, 101);
+		cam_home_ok[si] = 1;
 	}
-	return &cam_home[i];
+	return &cam_home[si];
 }
 
 /* the Game carousel camera: yaw 18, pitch 8, the media model */
 static const struct r3d_cam *game_cam(int i)
 {
 	struct x7_system *s = games_model(i);
+	int si;
 
 	if (!s)
 		return NULL;
-	if (!cam_game_ok[i]) {
+	si = games_sys_index(i);
+	if (si < 0)
+		return NULL;
+	if (!cam_game_ok[si]) {
 		int n = gather_mesh(&s->media, NULL, fit_pts,
 				    (int)(sizeof(fit_pts) / sizeof(fit_pts[0])));
 
-		r3d_fit(&cam_game[i], 18, 8, fit_pts, n, 133, 99);
-		cam_game_ok[i] = 1;
+		r3d_fit(&cam_game[si], 18, 8, fit_pts, n, 133, 99);
+		cam_game_ok[si] = 1;
 	}
-	return &cam_game[i];
+	return &cam_game[si];
 }
 
 /* the launch stage camera: the system file's view, over the console and
@@ -573,11 +1337,15 @@ static const struct r3d_cam *game_cam(int i)
 static const struct r3d_cam *launch_cam(int i)
 {
 	struct x7_system *s = games_model(i);
+	int si;
 	int n = 0, cap = (int)(sizeof(fit_pts) / sizeof(fit_pts[0]));
 
 	if (!s)
 		return NULL;
-	if (!cam_launch_ok[i]) {
+	si = games_sys_index(i);
+	if (si < 0)
+		return NULL;
+	if (!cam_launch_ok[si]) {
 		/* gather_mesh() counts points; fit_pts holds 3 floats each */
 		n = gather_mesh(&s->console, NULL, fit_pts, cap);
 		if (s->npath) {
@@ -592,11 +1360,11 @@ static const struct r3d_cam *launch_cam(int i)
 		/* 520x360 native: the box also holds the media's starting
 		 * pose above the console, so it is larger than the console
 		 * box of the Home page (336x202) */
-		r3d_fit(&cam_launch[i], s->view_yaw, s->view_pitch, fit_pts,
+		r3d_fit(&cam_launch[si], s->view_yaw, s->view_pitch, fit_pts,
 			n, 260, 180);
-		cam_launch_ok[i] = 1;
+		cam_launch_ok[si] = 1;
 	}
-	return &cam_launch[i];
+	return &cam_launch[si];
 }
 
 /* the slot geometry of the two carousels (native px -> lo px, from the
@@ -680,9 +1448,7 @@ static void item_init(struct r3d_item *it)
  * union of the items' bbox rows THIS and LAST frame (a moving
  * item would otherwise smear its old rows); force_next_full makes the
  * frame after a full-screen effect (CRT, black) full. */
-static int prev_hy0, prev_hy1;
 static int prev_dy0 = 0, prev_dy1 = 240;
-static int force_next_full;
 static int full_dirty;		/* X7FE_FULLDIRTY (test builds): every frame
 				   full, to diff against the dirty-row
 				   logic and prove nothing is clipped */
@@ -691,9 +1457,10 @@ static int ram_pending;		/* /run/x7-ram.state said "pending" */
 static int black_done;		/* the black frame is up: launch now */
 
 /* the UI-change flags of the previous frame, for the full-row rule */
-static int pv_state = -1, pv_sel = -1, pv_selg = -1, pv_info = -1;
+static int pv_state = -1, pv_sel = -1, pv_selg = -1, pv_panel = -1;
 static int pv_repair = -1, pv_toast = -1, pv_st = -1, pv_gt = -1;
-static int pv_minute = -1, pv_textvis = -1, pv_cap = -1, pv_emu = -1;
+static int pv_minute = -1, pv_textvis = -1, pv_cap = -1;
+static int pv_uiseq = -1, pv_kbdseq = -1;
 static int pv_badge = -1;
 
 /* the launch timeline (s) */
@@ -754,7 +1521,8 @@ static void label_tick(void)
 	float t = (float)trans_t;
 	int i, pick = -1;
 
-	if (state == ST_HOME || state == ST_TO_HOME || !cur_ngames)
+	if (state == ST_HOME || state == ST_TO_HOME ||
+	    state == ST_SEARCH || !cur_ngames)
 		return;
 	if (state == ST_RETURN &&
 	    t < R_CRT + stage_total() + 0.1f + R_RISE) {
@@ -872,14 +1640,21 @@ static void draw_frame(double dt)
 	case ST_TO_HOME:
 		textvis = t >= 0.65f;
 		break;
+	case ST_SEARCH:
+		textvis = 1;
+		break;
 	default:
 		textvis = 0;
 		break;
 	}
 
-	/* the whole UI changed: every row is dirty */
+	/* the whole UI changed: every row is dirty. The static pages
+	 * (the Search page and the panels) bump ui_seq / kbd_seq on
+	 * every change they act on, so watching the counters catches
+	 * them without the page listing every piece of its state */
 	full = state != pv_state || sel_sys != pv_sel ||
-	       sel_game != pv_selg || info_open != pv_info ||
+	       sel_game != pv_selg || panel != pv_panel ||
+	       ui_seq != pv_uiseq || kbd_seq() != pv_kbdseq ||
 	       repair_open != pv_repair ||
 	       (toast[0] && now_ms() < toast_until) != pv_toast ||
 	       /* the letter badge comes and goes like the toast: its
@@ -887,14 +1662,14 @@ static void draw_frame(double dt)
 	       (letter_badge && now_ms() < badge_until) != pv_badge ||
 	       (int)scroll_target != pv_st || (int)gscroll_target != pv_gt ||
 	       minute != pv_minute || textvis != pv_textvis ||
-	       cap_pct != pv_cap || launch_emu != pv_emu;
+	       cap_pct != pv_cap;
 	pv_state = state; pv_sel = sel_sys; pv_selg = sel_game;
-	pv_info = info_open; pv_repair = repair_open;
+	pv_panel = panel; pv_repair = repair_open;
+	pv_uiseq = ui_seq; pv_kbdseq = kbd_seq();
 	pv_toast = toast[0] && now_ms() < toast_until;
 	pv_badge = letter_badge && now_ms() < badge_until;
 	pv_st = (int)scroll_target; pv_gt = (int)gscroll_target;
 	pv_minute = minute; pv_textvis = textvis; pv_cap = cap_pct;
-	pv_emu = launch_emu;
 
 	/* ------------------------------------------------ the black phase */
 	if (state == ST_LAUNCH &&
@@ -955,6 +1730,10 @@ static void draw_frame(double dt)
 		nit = build_stage(items, 12, t, &crt);
 		if (crt)
 			force_full = 1;
+		break;
+	case ST_SEARCH:
+		/* the page is flat: no 3D items, the white page and the
+		 * UI are all there is */
 		break;
 	}
 
@@ -1471,17 +2250,30 @@ static float crt_frac(float t, int st)
  * the dirty hi rows */
 static void draw_ui(int textvis)
 {
-	static const char *const home_letters[] = { "A" };
-	static const char *const home_labels[] = { "CONFIRM" };
-	static const char *const game_letters[] = { "X", "B", "A" };
-	static const char *const game_labels[] = { "INFO", "BACK",
+	static const char *const home_letters[] = { "START", "X", "A" };
+	static const char *const home_labels[] = { "SEARCH", "OPTIONS",
 		"CONFIRM" };
-	static const char *const info_letters[] = { "B", "A" };
-	static const char *const info_labels[] = { "CLOSE", "START" };
+	static const char *const game_letters[] = { "START", "X", "B",
+		"A" };
+	static const char *const game_labels[] = { "SEARCH", "OPTIONS",
+		"BACK", "CONFIRM" };
+	static const char *const opt_letters[] = { "B", "A" };
+	static const char *const opt_labels[] = { "CLOSE", "SELECT" };
+	static const char *const del_letters[] = { "B", "A" };
+	static const char *const del_labels[] = { "CANCEL", "SELECT" };
+	static const char *const kbd_letters[] = { "Y", "B", "START",
+		"A" };
+	static const char *const res_letters[] = { "B", "A" };
+	static const char *const res_labels[] = { "KEYBOARD", "OPEN" };
+	static const char *const ren_letters[] = { "SELECT", "Y", "B",
+		"START", "A" };
+	static const char *const ren_labels[] = { "CANCEL", "SPACE",
+		"DELETE", "SAVE", "TYPE" };
 	static const char *const rep_letters[] = { "B", "A" };
 	static const char *const rep_labels[] = { "NOT NOW", "REPAIR" };
 	const struct gsystem *s;
 	char buf[160];
+	const char *kbd_labels[4];
 
 	draw_header();
 
@@ -1493,10 +2285,15 @@ static void draw_ui(int textvis)
 	/* the page text; textvis says whether it is on
 	 * screen yet (it appears when the items land, vanishes at once) */
 	if (textvis) {
-		if (state == ST_HOME || state == ST_TO_HOME) {
+		if (state == ST_SEARCH) {
+			/* the search page draws its own text */
+		} else if (state == ST_HOME || state == ST_TO_HOME) {
 			s = games_get(sel_sys);
 
-			if (s) {
+			/* an open panel covers the page's own text:
+			 * drawing it too would show through below the
+			 * panel's bottom border */
+			if (s && !panel) {
 				gfx_text_fit(buf, sizeof(buf), 20, 600,
 					     s->name);
 				gfx_text_center(320, 367, 20, C_BLACK, buf);
@@ -1508,7 +2305,7 @@ static void draw_ui(int textvis)
 				gfx_text_center(320, 393, 15, C_BLACK, buf);
 			}
 			draw_rings();
-		} else if (cur_ngames > 0) {
+		} else if (cur_ngames > 0 && !panel) {
 			gfx_text_fit(buf, sizeof(buf), 20, 600,
 				     cur_games[sel_game].name);
 			gfx_text_center(320, 367, 20, C_BLACK, buf);
@@ -1518,25 +2315,45 @@ static void draw_ui(int textvis)
 		}
 	}
 
-	/* the hint groups: the panels replace them */
-	if (info_open)
-		draw_hints(info_letters, info_labels, 2);
+	/* the hint groups: the panels and the static pages replace them */
+	if (panel == 1)
+		draw_hints(opt_letters, opt_labels, 2);
+	else if (panel == 2)
+		draw_hints(del_letters, del_labels, 2);
 	else if (repair_open)
 		draw_hints(rep_letters, rep_labels, 2);
-	else if (textvis) {
+	else if (state == ST_SEARCH) {
+		if (search_ren)
+			draw_hints(ren_letters, ren_labels, 5);
+		else if (kbd_focus_on()) {
+			/* B closes the page while the query is
+			 * truly empty (not even spaces), deletes a
+			 * character otherwise */
+			kbd_labels[0] = "SPACE";
+			kbd_labels[1] = srch_text[0] ? "DELETE" : "CLOSE";
+			kbd_labels[2] = "RESULTS";
+			kbd_labels[3] = "TYPE";
+			draw_hints(kbd_letters, kbd_labels, 4);
+		} else
+			draw_hints(res_letters, res_labels, 2);
+	} else if (textvis) {
 		if (state == ST_HOME || state == ST_TO_HOME) {
 			if (games_nshown() > 0)	/* nothing to confirm */
-				draw_hints(home_letters, home_labels, 1);
+				draw_hints(home_letters, home_labels, 3);
 		}
-		else
-			draw_hints(game_letters, game_labels, 3);
+		else if (state == ST_GAME)
+			draw_hints(game_letters, game_labels, 4);
 	}
 
 	/* the panels and the empty state */
-	if (info_open)
-		draw_info();
+	if (panel == 1)
+		draw_options();
+	else if (panel == 2)
+		draw_delete();
 	else if (repair_open)
 		draw_repair();
+	else if (state == ST_SEARCH)
+		draw_search();
 	else if (games_nshown() == 0)
 		draw_empty();
 
@@ -1689,13 +2506,15 @@ static void read_state_file(void)
  * return animation ends */
 static char launch_msg[160];
 
-/* read X7DATA: the systems and their game counts, the last selection, and
- * whether saves would fail (only after the repair question, if any) */
+/* read X7DATA: the systems and their game counts, the frontend's own
+ * choices, the last selection, and whether saves would fail (only
+ * after the repair question, if any) */
 static void load_games(void)
 {
 	const char *warn;
 
 	games_init();
+	settings_init();
 	read_state_file();
 	warn = games_share_problem();
 	if (warn)
@@ -1727,14 +2546,39 @@ static void start_game(void)
 static void run_game(void)
 {
 	const struct gsystem *s = games_get(cur_sys);
-	char emu_name[32], game_path[600], msg[160];
-	const char *emu;
+	/* the entry buffer is as wide as the stored keys can get
+	 * (G_ENTRY_MAX): a long name must not cut the lookup short */
+	char emu_name[32], game_path[600], msg[160], entry[G_ENTRY_MAX];
+	const char *emu, *saved;
 	pid_t pid;
 	int status = 0;
 
 	black_done = 0;
-	emu = s && launch_emu < s->nemu ? s->emu[launch_emu] :
-		(s && s->nemu ? s->emu[0] : NULL);
+	/* the emulator to launch: the game's own choice, else the
+	 * system's default, else the first installed one; a saved name
+	 * that is not installed any more is ignored. The system default
+	 * is looked up even when the entry cannot be read: the game's
+	 * own choice then simply does not exist */
+	emu = NULL;
+	if (s && s->nemu) {
+		int i;
+		int have_entry =
+			!games_entry(cur_sys, sel_game, entry,
+				     sizeof(entry));
+
+		saved = have_entry ?
+			settings_get_own(s->folder, entry, "emulator") :
+			NULL;
+		if (!saved)
+			saved = settings_get(s->folder, "*",
+					    "emulator");
+		if (saved)
+			for (i = 0; i < s->nemu; i++)
+				if (!strcmp(saved, s->emu[i]))
+					emu = s->emu[i];
+		if (!emu)
+			emu = s->emu[0];
+	}
 	if (!emu) {
 		/* cannot happen: a shown system always has an emulator */
 		state = ST_GAME;
@@ -1815,8 +2659,8 @@ static void run_game(void)
 #else
 	/* the test build: the game "ran" and went well */
 	pid = 0;
-	fprintf(stderr, "x7fe: t=%lld ms: launching %s (headless)\n",
-		vm_now, game_path);
+	fprintf(stderr, "x7fe: t=%lld ms: launching %s on %s (headless)\n",
+		vm_now, game_path, emu_name);
 #endif
 
 	msg[0] = 0;
@@ -1903,10 +2747,12 @@ static void run_repair(void)
 /* ---------------------------------------------------------- the loop */
 
 /* is something moving? the frame pacing: 60 fps while
- * sliding, 30 fps when only floating */
+ * sliding, 30 fps when only floating; the static pages
+ * (Home, the Game page, the Search page) pace at 30 */
 static int sliding(void)
 {
-	return (state != ST_HOME && state != ST_GAME) ||
+	return (state != ST_HOME && state != ST_GAME &&
+		state != ST_SEARCH) ||
 		fabsf(scroll_target - scroll) > 0.002f ||
 		fabsf(gscroll_target - gscroll) > 0.002f;
 }
@@ -1947,6 +2793,335 @@ static char game_letter(int i)
 	return isalpha(c) ? (char)toupper(c) : '#';
 }
 
+/* ------------------------------------------------- the options panel */
+
+/* the choice number (1..nemu) of an installed emulator's name, 0 when
+ * the name is not among them (a saved name that is not installed any
+ * more is ignored) */
+static int emu_index(const struct gsystem *s, const char *name)
+{
+	int i;
+
+	if (!name)
+		return 0;
+	for (i = 0; i < s->nemu; i++)
+		if (!strcmp(name, s->emu[i]))
+			return i + 1;
+	return 0;
+}
+
+/* open the options panel: home = on the Home page for the selected
+ * system, else on the Game page for the selected game. The emulator
+ * row starts on the saved choice (the system's default on Home, the
+ * game's own on the Game page), else on the first emulator / "System
+ * default" */
+static void open_opts(int home)
+{
+	const struct gsystem *s;
+	char entry[288];
+	const char *saved = NULL;
+	int idx;
+
+	s = games_get(home ? sel_sys : cur_sys);
+	if (!s || (!home && (cur_ngames <= 0 || sel_game >= cur_ngames)))
+		return;
+	if (home)
+		saved = settings_get(s->folder, "*", "emulator");
+	else if (!games_entry(cur_sys, sel_game, entry, sizeof(entry)))
+		saved = settings_get_own(s->folder, entry, "emulator");
+	idx = emu_index(s, saved);
+	panel_home = home;
+	opts_sel = 0;
+	del_sel = 0;
+	emu_choice = idx ? idx : (home ? 1 : 0);
+	if (!home)
+		update_info_size();
+	panel = 1;
+	ui_seq++;
+}
+
+/* Left/Right on the Emulator row: cycle the choice and save it at
+ * once - the system's default on Home, the game's own on the Game
+ * page ("System default" removes the game's own line). On a refused
+ * write the choice stays as it was and a toast says so */
+static void emu_cycle(int right)
+{
+	const struct gsystem *s = games_get(panel_home ? sel_sys :
+					   cur_sys);
+	char entry[288];
+	int next;
+
+	if (!s)
+		return;
+	if (panel_home) {
+		next = emu_choice + (right ? 1 : s->nemu - 1);
+		if (next > s->nemu)
+			next = 1;
+		if (settings_set(s->folder, "*", "emulator",
+				 s->emu[next - 1])) {
+			set_toast("Could not save the setting.");
+			return;
+		}
+		emu_choice = next;
+	} else {
+		/* 0..nemu: 0 is the "System default" choice */
+		next = emu_choice + (right ? 1 : s->nemu);
+		if (next > s->nemu)
+			next = 0;
+		if (games_entry(cur_sys, sel_game, entry, sizeof(entry)))
+			return;
+		if (settings_set(s->folder, entry, "emulator",
+				 next ? s->emu[next - 1] : NULL)) {
+			set_toast("Could not save the setting.");
+			return;
+		}
+		emu_choice = next;
+	}
+	ui_seq++;
+}
+
+/* the Delete confirmation's Delete: remove the game for good, close
+ * the panel, keep the selection on the game that took its place (or
+ * the new last one). A system that ran out of games is not shown any
+ * more and the shown indices move: the system is found again by its
+ * folder, and Home comes up with the selection clamped */
+static void do_delete(void)
+{
+	const struct gsystem *s;
+	/* the name stays short: every message adds a fixed part to it
+	 * and both msg and the toast hold 160 bytes */
+	char folder[32], entry[288], name[120], msg[160];
+	int rc, n, j, k;
+
+	s = games_get(cur_sys);
+	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames) {
+		panel = 0;
+		ui_seq++;
+		return;
+	}
+	/* the copy takes at most sizeof(name) - 1 chars: a game name runs
+	 * to 127, and every message adds a fixed part to it (the longest,
+	 * "Deleted " + name + " (gamelist.xml not updated)", comes to 156
+	 * with the whole 119 chars, inside the 160 of msg and toast) */
+	snprintf(name, sizeof(name), "%.119s", cur_games[sel_game].name);
+	snprintf(folder, sizeof(folder), "%s", s->folder);
+	if (games_entry(cur_sys, sel_game, entry, sizeof(entry))) {
+		panel = 1;
+		ui_seq++;
+		return;
+	}
+	rc = games_delete(cur_sys, sel_game);
+	if (rc == -2) {
+		/* the files could not be removed: nothing changed */
+		set_toast("Could not delete the game.");
+		panel = 1;
+		ui_seq++;
+		return;
+	}
+	/* the game's own settings go with it, except when the removal
+	 * was only partial (rc -3): some of its files may still be
+	 * there. A damaged gamelist inside games_delete() still counts
+	 * as deleted (rc -1) */
+	if (rc != -3)
+		settings_drop_entry(folder, entry);
+	panel = 0;
+	/* the shown indices moved (the system may be gone): find the
+	 * system again by its folder */
+	n = games_nshown();
+	k = -1;
+	for (j = 0; j < n; j++) {
+		const struct gsystem *gs = games_get(j);
+
+		if (gs && !strcmp(gs->folder, folder)) {
+			k = j;
+			break;
+		}
+	}
+	if (k < 0) {
+		/* the system ran out of games: Home comes up with the
+		 * selection clamped to what is shown */
+		if (sel_sys > n - 1)
+			sel_sys = n > 0 ? n - 1 : 0;
+		scroll_target = sel_sys;
+		cur_games = NULL;
+		cur_ngames = 0;
+		state = ST_HOME;
+		trans_t = 0;
+		float_a = 0;
+	} else {
+		cur_sys = k;
+		s = games_get(k);
+		if (sel_game >= s->ngames)
+			sel_game = s->ngames - 1;
+		if (sel_game < 0)
+			sel_game = 0;
+		cur_ngames = 0;
+		cur_games = games_list(k, &cur_ngames);
+		gscroll = gscroll_target = (float)sel_game;
+	}
+	if (rc == -1)
+		snprintf(msg, sizeof(msg),
+			 "Deleted %s (gamelist.xml not updated)", name);
+	else if (rc == -3)
+		snprintf(msg, sizeof(msg),
+			 "Could not delete everything of %s", name);
+	else
+		snprintf(msg, sizeof(msg), "Deleted %s", name);
+	set_toast(msg);
+	ui_seq++;
+}
+
+/* the options panel and the delete confirmation own the buttons:
+ * Up/Down move, A chooses, B (or X) closes; the Emulator row cycles
+ * with Left/Right */
+static void panel_key(int k)
+{
+	const struct gsystem *s = games_get(panel_home ? sel_sys :
+					   cur_sys);
+	int nrows;
+
+	if (panel == 2) {
+		if (k == K_UP || k == K_DOWN) {
+			del_sel = !del_sel;
+			ui_seq++;
+		} else if (k == K_A) {
+			if (del_sel)
+				do_delete();
+			else {
+				panel = 1;
+				ui_seq++;
+			}
+		} else if (k == K_B || k == K_X) {
+			panel = 1;	/* Cancel */
+			ui_seq++;
+		}
+		return;
+	}
+	if (!s || (!panel_home && (cur_ngames <= 0 ||
+				   sel_game >= cur_ngames))) {
+		/* the page it was opened on is gone */
+		panel = 0;
+		ui_seq++;
+		return;
+	}
+	nrows = opt_nrows(s);
+	if (k == K_UP) {
+		if (opts_sel > 0)
+			opts_sel--;
+		ui_seq++;
+	} else if (k == K_DOWN) {
+		if (opts_sel < nrows - 1)
+			opts_sel++;
+		ui_seq++;
+	} else if (k == K_B || k == K_X) {
+		panel = 0;
+		ui_seq++;
+	} else if ((k == K_LEFT || k == K_RIGHT) && s->nemu > 1 &&
+		   opts_sel == 0) {
+		emu_cycle(k == K_RIGHT);
+	} else if (k == K_A) {
+		/* the rows in the order draw_options() builds them:
+		 * Emulator (when it is selectable), Rename, Search
+		 * this system, Delete */
+		int i = 0;
+
+		if (s->nemu > 1)
+			i++;
+		if (!panel_home) {
+			if (opts_sel == i) {
+				panel = 0;
+				open_rename();
+				return;
+			}
+			i++;
+		}
+		if (opts_sel == i) {
+			/* Search this system: the page the panel was
+			 * opened on is where the Search goes back to */
+			panel = 0;
+			open_search_page(0,
+					 panel_home ? sel_sys : cur_sys,
+					 panel_home);
+			return;
+		}
+		if (!panel_home && opts_sel == i + 1) {
+			panel = 2;
+			del_sel = 0;
+			ui_seq++;
+		}
+	}
+}
+
+/* the Search / Rename page owns the buttons. The keyboard types
+ * (START/DONE is DONE); on the Search page START/DONE moves the
+ * focus to the results, the results navigate and open, B goes back
+ * to the keyboard. B on a truly empty query (not even spaces - a
+ * query of spaces only deletes its last one) or on an empty Rename
+ * field closes the page, selection unchanged */
+static void search_key(int k)
+{
+	if (search_ren) {
+		if (k == K_SELECT || (k == K_B && !srch_text[0])) {
+			search_free();
+			state = ST_GAME;
+			trans_t = 0;
+			float_a = 0;
+			ui_seq++;
+		} else if (kbd_key(k, srch_text, sizeof(srch_text),
+				   REN_LIMIT))
+			rename_save();
+		return;
+	}
+	if (kbd_focus_on()) {
+		int ks = kbd_seq();
+
+		if (k == K_B && !srch_text[0]) {
+			close_search();
+			return;
+		}
+		if (kbd_key(k, srch_text, sizeof(srch_text),
+			   SRCH_LIMIT)) {
+			/* DONE/START: the results, when there are any */
+			if (res_n > 0) {
+				kbd_focus(0);
+				ui_seq++;
+			}
+		} else if (kbd_seq() != ks)
+			search_run();	/* the query changed */
+		return;
+	}
+	/* the results have the focus */
+	if (k == K_UP) {
+		if (res_sel > 0) {
+			res_sel--;
+			ui_seq++;
+		} else {
+			kbd_focus(1);
+			ui_seq++;
+		}
+	} else if (k == K_DOWN) {
+		if (res_sel < res_n - 1) {
+			res_sel++;
+			ui_seq++;
+		}
+	} else if (k == K_L2) {
+		res_sel -= 5;
+		if (res_sel < 0)
+			res_sel = 0;
+		ui_seq++;
+	} else if (k == K_R2) {
+		res_sel += 5;
+		if (res_sel > res_n - 1)
+			res_sel = res_n - 1;
+		ui_seq++;
+	} else if (k == K_A) {
+		open_result();
+	} else if (k == K_B || k == K_START) {
+		kbd_focus(1);	/* back to the keyboard */
+		ui_seq++;
+	}
+}
+
 /* the buttons: ignored during the transitions,
  * the launch and the return */
 static void handle_key(int k)
@@ -1967,20 +3142,16 @@ static void handle_key(int k)
 		return;
 	}
 
-	/* the INFO panel owns the buttons */
-	if (info_open) {
-		const struct gsystem *s = games_get(cur_sys);
+	/* the options panel and the delete confirmation own the
+	 * buttons */
+	if (panel) {
+		panel_key(k);
+		return;
+	}
 
-		if (k == K_B || k == K_X)
-			info_open = 0;
-		else if (k == K_A) {
-			info_open = 0;
-			start_game();
-		} else if ((k == K_LEFT || k == K_RIGHT) && s &&
-			   s->nemu > 1) {
-			launch_emu = (launch_emu + (k == K_RIGHT ? 1 :
-						  s->nemu - 1)) % s->nemu;
-		}
+	/* the Search / Rename page owns the buttons */
+	if (state == ST_SEARCH) {
+		search_key(k);
 		return;
 	}
 
@@ -2008,6 +3179,10 @@ static void handle_key(int k)
 			scroll_target = sel_sys;
 		} else if (k == K_A && n > 0)
 			open_system(sel_sys);
+		else if (k == K_X && n > 0)
+			open_opts(1);
+		else if (k == K_START && n > 0)
+			open_search_page(1, 0, 1);
 		break;
 	case ST_GAME:
 		/* the folder emptied since the count (card pulled, out of
@@ -2066,20 +3241,14 @@ static void handle_key(int k)
 			letter_badge = game_letter(sel_game);
 			badge_until = now_ms() + 700;
 		} else if (k == K_X) {
-			const struct gsystem *s = games_get(cur_sys);
-
-			if (s && launch_emu >= s->nemu)
-				launch_emu = 0;
-			info_open = 1;
-			update_info_size();
+			open_opts(0);
+		} else if (k == K_START && cur_ngames > 0) {
+			open_search_page(0, cur_sys, 0);
 		} else if (k == K_B) {
 			state = ST_TO_HOME;
 			trans_t = 0;
 			float_a = 0;
 		} else if (k == K_A) {
-			launch_emu = 0;	/* the default emulator; the INFO
-					   choice is only for the A pressed
-					   inside INFO */
 			start_game();
 		}
 		break;
@@ -2121,10 +3290,19 @@ int main(void)
 	if (gfx_alloc())
 		to_browser();
 	/* a white screen at once: the boot log would otherwise stay frozen
-	 * on screen while the card is read and the pad comes up */
+	 * on screen while the card is read and the pad comes up. The
+	 * loading line goes up with it: reading the card and the lists
+	 * takes a moment on a big set, and the screen must not look
+	 * stuck */
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, 480, C_WHITE);
+	gfx_text_center(320, 232, 16, C_MGREY, "Loading games...");
 	fb_present(gfx_hi[0], 0, 480);
+#ifdef X7_HEADLESS
+	/* the test harness checks this frame: the loading line is up
+	 * before the card is read */
+	script_snapshot("boot");
+#endif
 	input_open(3000);
 	{
 		char path[600];

@@ -113,7 +113,8 @@ On a PC the card then shows two drives:
    go in its own sub-folder: each sub-folder is one game, which starts its
    `.m3u`, `.cue`, `.chd`, `.pbp` or `.iso` (or its first file), so don't
    sort several games into one sub-folder. Names are shown without their
-   tags, e.g. `Tetris (USA) [!].gb` as "Tetris" (**X** shows the file).
+   tags, e.g. `Tetris (USA) [!].gb` as "Tetris" (**X** on the game shows
+   its file and size, and offers to rename or delete it).
 2. On the console pick a system, then a game, and press **A**.
 
 Names and cartridge pictures can come from the X7 Game scraper app
@@ -127,6 +128,22 @@ come in as cartridges (or discs, cards, boards). **A** on a game puts the
 cartridge into the console, and the screen switches off like an old TV
 before the game starts. After the game the cartridge comes back out.
 
+**START** opens Search: type a name with the on-screen keyboard and the
+matching games come up — from every system on the Home page, from the one
+open system on its page; **A** on a result opens that game. **X** opens
+the options: which emulator a system or a single game starts with (saved
+on X7DATA, `system/frontend-games.cfg`), and on a game **Rename** and
+**Delete** — deleting removes the game's file and its picture from X7DATA;
+its saves and save states are kept.
+
+| Home | |
+|---|---|
+| D-pad left / right | previous / next system |
+| L2 / R2 | 5 systems back / forward |
+| A | open the system |
+| START | search all games |
+| X | options for the selected system |
+
 | Games page | |
 |---|---|
 | D-pad left / right | previous / next system or game |
@@ -134,7 +151,8 @@ before the game starts. After the game the cartridge comes back out.
 | L2 / R2 | previous / next letter (games), 5 systems back / forward (systems) |
 | A | open the system / start the game |
 | B | back to the systems |
-| X | game information; with **left / right** in it, start the game with another emulator (systems that have more than one) |
+| START | search this system's games |
+| X | options: emulator, rename, search, delete |
 
 The last game started is remembered (`X7DATA/system/frontend.state`) and
 selected again next time. The time in the top bar only shows once the clock
