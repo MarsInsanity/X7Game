@@ -3,7 +3,8 @@
 # retroarch
 #
 # Slim build for X7 Game (Makefile.r36sx and the x7fb video driver come from
-# 0001-x7fb-video-driver-and-Makefile.r36sx.patch).
+# 0001-x7fb-video-driver-and-Makefile.r36sx.patch; the commands on stdin for
+# the in-game menu from 0002-x7-command-channel.patch).
 #
 ################################################################################
 

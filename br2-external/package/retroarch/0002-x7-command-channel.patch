@@ -1,0 +1,740 @@
+X7 Game: a command channel on stdin for the in-game menu
+
+The menu is drawn by another program while RetroArch is stopped; what it
+chose reaches RetroArch as lines on stdin (x7-launch makes it a FIFO).
+
+- stdin is made non-blocking without networking too, so that waiting for a
+  command does not stop the game.
+- New commands SAVE_STATE_SLOT <n> and CHEAT_SET <index> <0|1>. Like
+  LOAD_STATE_SLOT, SAVE_STATE_SLOT leaves the current slot as it is.
+- State and cheat commands are carried out between frames, not where they
+  are read (which can be in the middle of retro_run()).
+- /run/x7-emu.info and /run/x7-emu.cheats describe the running content; the
+  cheat list follows changes made in RetroArch's menu.
+- udev joypad: after SIGCONT, release the buttons and axes that were let go
+  while the menu had grabbed the pad; presses made then are not added.
+
+diff --git a/cheat_manager.c b/cheat_manager.c
+--- a/cheat_manager.c
++++ b/cheat_manager.c
+@@ -720,6 +720,13 @@ static size_t cheat_manager_get_game_spe
+    return fill_pathname_join_special(s, s1, game_name, len);
+ }
+ 
++size_t cheat_manager_get_game_specific_path(char *s, size_t len,
++      const char *path_cheat_database)
++{
++   return cheat_manager_get_game_specific_filename(s, len,
++         path_cheat_database, false);
++}
++
+ void cheat_manager_load_game_specific_cheats(const char *path_cheat_database)
+ {
+    char cheat_file[PATH_MAX_LENGTH];
+diff --git a/cheat_manager.h b/cheat_manager.h
+--- a/cheat_manager.h
++++ b/cheat_manager.h
+@@ -241,6 +241,11 @@ bool cheat_manager_copy_idx_to_working(u
+ 
+ bool cheat_manager_copy_working_to_idx(unsigned idx);
+ 
++/* The cheat file this content's cheats are loaded from and saved to;
++ * returns 0 if there is none */
++size_t cheat_manager_get_game_specific_path(char *s, size_t len,
++      const char *path_cheat_database);
++
+ void cheat_manager_load_game_specific_cheats(const char *path_cheat_database);
+ 
+ void cheat_manager_save_game_specific_cheats(const char *path_cheat_database);
+diff --git a/command.c b/command.c
+--- a/command.c
++++ b/command.c
+@@ -69,6 +69,14 @@
+ #include "version_git.h"
+ #include "tasks/task_content.h"
+ 
++/* without networking there is no socket_nonblock(): use fcntl() */
++#if defined(HAVE_STDIN_CMD) && !defined(HAVE_NETWORKING) \
++      && !(defined(_WIN32) || defined(EMSCRIPTEN))
++#include <fcntl.h>
++#include <unistd.h>
++#define STDIN_CMD_FCNTL
++#endif
++
+ #define CMD_BUF_SIZE 4096
+ 
+ static void command_post_state_loaded(void)
+@@ -134,8 +142,10 @@ static bool command_get_arg(const char *
+          if (*argument != ' ' && *argument != '\0')
+             return false;
+ 
++         /* without an argument, hand on an empty one: argument + 1
++          * would point past the end of the line */
+          if (arg)
+-            *arg = argument + 1;
++            *arg = (*argument == ' ') ? argument + 1 : argument;
+ 
+          if (index)
+             *index = i;
+@@ -283,6 +293,9 @@ typedef struct
+    /* Buffer and pointer for stdin reads */
+    size_t stdin_buf_ptr;
+    char stdin_buf[CMD_BUF_SIZE];
++#ifdef STDIN_CMD_FCNTL
++   int stdin_flags;     /* as they were, put back when we are done */
++#endif
+ } command_stdin_t;
+ 
+ static void stdin_command_reply(command_t *cmd,
+@@ -295,6 +308,11 @@ static void stdin_command_reply(command_
+ 
+ static void stdin_command_free(command_t *handle)
+ {
++#ifdef STDIN_CMD_FCNTL
++   /* the flags belong to the open file, which others may share */
++   fcntl(STDIN_FILENO, F_SETFL,
++         ((command_stdin_t*)handle->userptr)->stdin_flags);
++#endif
+    free(handle->userptr);
+    free(handle);
+ }
+@@ -308,7 +326,15 @@ static void command_stdin_poll(command_t
+ 
+    if (ret != 0)
+    {
++      ssize_t i;
+       char *last_newline = NULL;
++      /* a NUL byte would hide every newline after it, and with them the
++       * following commands: take it as the end of a line */
++      for (i = 0; i < ret; i++)
++      {
++         if (!stdincmd->stdin_buf[stdincmd->stdin_buf_ptr + i])
++            stdincmd->stdin_buf[stdincmd->stdin_buf_ptr + i] = '\n';
++      }
+       stdincmd->stdin_buf_ptr                      += ret;
+       stdincmd->stdin_buf[stdincmd->stdin_buf_ptr]  = '\0';
+ 
+@@ -361,6 +387,19 @@ command_t* command_stdin_new(void)
+       free(cmd);
+       return NULL;
+    }
++#ifdef STDIN_CMD_FCNTL
++   /* read_stdin() reads until there is nothing more: on a blocking pipe
++    * that stops the whole program until the next command arrives */
++   stdincmd->stdin_flags = fcntl(STDIN_FILENO, F_GETFL);
++   if (     stdincmd->stdin_flags < 0
++         || fcntl(STDIN_FILENO, F_SETFL,
++               stdincmd->stdin_flags | O_NONBLOCK) < 0)
++   {
++      free(stdincmd);
++      free(cmd);
++      return NULL;
++   }
++#endif
+    cmd->userptr = stdincmd;
+    cmd->poll    = command_stdin_poll;
+    cmd->replier = stdin_command_reply;
+@@ -738,34 +777,364 @@ bool command_show_osd_msg(command_t *cmd
+ }
+ 
+ 
++/* Reads the number at *arg, at most max, and moves *arg past it. Signs,
++ * missing digits and larger values are refused, so that a garbled line
++ * never turns into slot or cheat 0. */
++static bool command_parse_uint(const char **arg, unsigned long max,
++      unsigned *val)
++{
++   char *end       = NULL;
++   unsigned long v = 0;
++
++   if (**arg < '0' || **arg > '9')
++      return false;
++   v = strtoul(*arg, &end, 10);
++   if (v > max)
++      return false;
++   *val = (unsigned)v;
++   *arg = end;
++   return true;
++}
++
++/* Commands are read in input_driver_poll(), which a core calls from the
++ * middle of retro_run() (late polling). Serializing the core or changing
++ * its cheats there would catch it half-way through a frame, so the handlers
++ * only note what was asked and command_x7_frame() does it between frames. */
++static int x7_state_slot    = -1;    /* -1: no state to save or load */
++static bool x7_state_save   = false;
++static int x7_cheat_changed = -1;    /* the last cheat set, -1: none */
++
++/* SAVE_STATE_SLOT and LOAD_STATE_SLOT */
++static bool command_state_slot(command_t *cmd, const char *arg,
++      const char *name, bool save)
++{
++   size_t _len       = 0;
++   char reply[128]   = "";
++   unsigned int slot = 0;
++
++   if (!command_parse_uint(&arg, 999, &slot) || *arg != '\0')
++      return false;
++   /* one at a time, as with the state tasks themselves */
++   if (x7_state_slot >= 0)
++      return false;
++
++   x7_state_slot = (int)slot;
++   x7_state_save = save;
++
++   _len = snprintf(reply, sizeof(reply), "%s %u", name, slot);
++   cmd->replier(cmd, reply, _len);
++   return true;
++}
++
+ bool command_load_state_slot(command_t *cmd, const char *arg)
+ {
++   return command_state_slot(cmd, arg, "LOAD_STATE_SLOT", false);
++}
++
++bool command_save_state_slot(command_t *cmd, const char *arg)
++{
++   return command_state_slot(cmd, arg, "SAVE_STATE_SLOT", true);
++}
++
++/* Neither command changes the current slot. The state task takes the slot
++ * named in its on-screen message from that setting, though, so it holds the
++ * asked-for slot during the call. */
++static void command_x7_run_state(void)
++{
+    char state_path[PATH_MAX_LENGTH] = "";
+-   size_t _len                  = 0;
+-   char reply[128]              = "";
+-   unsigned int slot            = (unsigned int)strtoul(arg, NULL, 10);
+-   bool savestates_enabled      = core_info_current_supports_savestate();
+-   bool ret                     = false;
+-   _len  = strlcpy(reply, "LOAD_STATE_SLOT ", sizeof(reply));
+-   _len += snprintf(reply + _len, sizeof(reply) - _len, "%d", slot);
+-   if (savestates_enabled)
+-   {
+-      size_t info_size;
+-      runloop_get_savestate_path(state_path, sizeof(state_path), slot);
++   int slot                         = x7_state_slot;
++   settings_t *settings             = config_get_ptr();
++   bool ret                         = false;
++
++   x7_state_slot = -1;
++
++   if (     core_info_current_supports_savestate()
++         && core_serialize_size() > 0
++         && runloop_get_savestate_path(state_path, sizeof(state_path), slot))
++   {
++      int current_slot          = settings->ints.state_slot;
++
++      settings->ints.state_slot = slot;
++      if (x7_state_save)
++         ret = content_save_state(state_path, true);
++      else if ((ret = content_load_state(state_path, false, false)))
++         command_post_state_loaded();
++      settings->ints.state_slot = current_slot;
++   }
++
++   if (!ret)
++      RARCH_ERR("[Command] Could not %s state slot %d.\n",
++            x7_state_save ? "save" : "load", slot);
++}
++
++/* CHEAT_SET <index> <0|1> */
++bool command_cheat_set(command_t *cmd, const char *arg)
++{
++#ifdef HAVE_CHEATS
++   unsigned idx = 0;
++   unsigned on  = 0;
++
++   if (     !command_parse_uint(&arg, 999999, &idx)
++         || *arg++ != ' '
++         || !command_parse_uint(&arg, 1, &on)
++         || *arg != '\0')
++      return false;
++   if (!cheat_manager_state.cheats || idx >= cheat_manager_get_size())
++      return false;
++
++   /* only the list is changed here; the core is told between frames */
++   cheat_manager_state.cheats[idx].state = (on != 0);
++   x7_cheat_changed                      = (int)idx;
++   return true;
++#else
++   return false;
++#endif
++}
++
++#ifdef HAVE_STDIN_CMD
++/* What a program driving RetroArch over stdin (X7 Game's in-game menu)
++ * needs to know about the running content */
++#ifndef X7_RUN_DIR
++#define X7_RUN_DIR "/run"
++#endif
++#define X7_INFO_FILE      X7_RUN_DIR "/x7-emu.info"
++#define X7_CHEATS_FILE    X7_RUN_DIR "/x7-emu.cheats"
++#define X7_CHEAT_DESC_MAX 200
++
++static bool x7_active            = false;  /* content is loaded */
++/* the cheat list as last written: whether that worked, and its hashes */
++static bool x7_cheats_written    = false;
++static uint32_t x7_cheats_known  = 0;      /* everything it says */
++static uint32_t x7_cheats_states = 0;      /* how many, and which are on */
++
++#ifdef HAVE_CHEATS
++/* Cheat i's description as the list shows it, into a buffer of
++ * X7_CHEAT_DESC_MAX + 1 bytes */
++static void command_x7_cheat_desc(unsigned i, char *desc)
++{
++   size_t n      = 0;
++   const char *s = cheat_manager_get_desc(i);
++
++   if (string_is_empty(s))
++      s = cheat_manager_get_code(i);
++   if (!s)
++      s = "";
++   /* tabs and newlines separate the fields and lines */
++   for (n = 0; s[n] && n < X7_CHEAT_DESC_MAX; n++)
++      desc[n] = ((unsigned char)s[n] < 0x20) ? ' ' : s[n];
++   /* if cut short, not in the middle of a UTF-8 character */
++   if (s[n])
++      while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80)
++         n--;
++   desc[n] = '\0';
++}
++#endif
++
++/* FNV-1a over how many cheats there are and which are on, and with
++ * descriptions over everything the list would say */
++static uint32_t command_x7_cheats_hash(bool descriptions)
++{
++   uint32_t hash = 2166136261u;
++
++#ifdef HAVE_CHEATS
++   unsigned i;
+ 
+-      info_size          = core_serialize_size();
+-      savestates_enabled = (info_size > 0);
++   for (i = 0; i < cheat_manager_get_size(); i++)
++   {
++      hash = (hash ^ (cheat_manager_get_code_state(i) ? 2 : 1)) * 16777619u;
++      if (descriptions)
++      {
++         char desc[X7_CHEAT_DESC_MAX + 1];
++         const char *s = desc;
++
++         command_x7_cheat_desc(i, desc);
++         for (; *s; s++)
++            hash = (hash ^ (unsigned char)*s) * 16777619u;
++      }
+    }
+-   if (savestates_enabled)
++#endif
++   return hash;
++}
++
++/* Both files are written under another name and renamed into place, so a
++ * reader never sees half of one. If that fails, the old file goes too: no
++ * file is better than one that is wrong. */
++static bool command_x7_close(FILE *file, const char *tmp, const char *path)
++{
++   bool ok = file && !ferror(file);
++
++   if (file && fclose(file) != 0)
++      ok = false;
++   if (ok && rename(tmp, path) == 0)
++      return true;
++   remove(tmp);
++   remove(path);
++   return false;
++}
++
++/* One line per cheat: index, 0 or 1, description */
++static void command_x7_write_cheats(void)
++{
++   const char *tmp = X7_CHEATS_FILE ".tmp";
++   FILE *file      = fopen(tmp, "w");
++
++#ifdef HAVE_CHEATS
++   if (file)
+    {
+-      if ((ret = content_load_state(state_path, false, false)))
+-         command_post_state_loaded();
++      unsigned i;
++
++      for (i = 0; i < cheat_manager_get_size(); i++)
++      {
++         char desc[X7_CHEAT_DESC_MAX + 1];
++
++         command_x7_cheat_desc(i, desc);
++         fprintf(file, "%u\t%d\t%s\n", i,
++               cheat_manager_get_code_state(i) ? 1 : 0, desc);
++      }
++   }
++#endif
++
++   if (command_x7_close(file, tmp, X7_CHEATS_FILE))
++   {
++      x7_cheats_written = true;
++      x7_cheats_known   = command_x7_cheats_hash(true);
++      x7_cheats_states  = command_x7_cheats_hash(false);
+    }
+    else
+-      ret = false;
++   {
++      /* it is tried again; say so only the first time */
++      if (x7_cheats_written)
++         RARCH_WARN("[Command] Could not write \"%s\".\n", X7_CHEATS_FILE);
++      x7_cheats_written = false;
++   }
++}
+ 
+-   cmd->replier(cmd, reply, _len);
+-   return ret;
++void command_x7_write_info(void)
++{
++   char state[PATH_MAX_LENGTH];
++   char cheats[PATH_MAX_LENGTH];
++   const char *tmp             = X7_INFO_FILE ".tmp";
++   FILE *file                  = NULL;
++   size_t _len                 = 0;
++   size_t i                    = 0;
++   runloop_state_t *runloop_st = runloop_state_get_ptr();
++
++   /* content closed from the menu: nothing to describe */
++   if (runloop_st->current_core_type == CORE_TYPE_DUMMY)
++      return;
++
++   /* the list first, so that it is there once the info file is */
++   x7_active         = true;
++   x7_cheats_written = true;          /* so that a failure is reported */
++   command_x7_write_cheats();
++
++   state[0]  = '\0';
++   cheats[0] = '\0';
++   if (!runloop_get_savestate_path(state, sizeof(state), 1))
++      state[0] = '\0';
++#ifdef HAVE_CHEATS
++   if (!cheat_manager_get_game_specific_path(cheats, sizeof(cheats),
++            config_get_ptr()->paths.path_cheat_database))
++      cheats[0] = '\0';
++#endif
++
++   /* one value per line: a newline in a game's name would forge others */
++   if (strpbrk(state, "\r\n") || strpbrk(cheats, "\r\n"))
++   {
++      RARCH_WARN("[Command] Line break in a path, not writing \"%s\".\n",
++            X7_INFO_FILE);
++      return;
++   }
++
++   if ((file = fopen(tmp, "w")))
++   {
++      fputs("emu=retroarch\n", file);
++
++      /* A printf pattern for the state files of slots 1 and up: slot 1's
++       * path with %d for its final "1" (a % in the game's name is written
++       * %%). Slot 0 has no number at all. */
++      _len = strlen(state);
++      if (_len > 0 && state[_len - 1] == '1')
++      {
++         fputs("state=", file);
++         for (i = 0; i < _len - 1; i++)
++         {
++            if (state[i] == '%')
++               fputc('%', file);
++            fputc(state[i], file);
++         }
++         fputs("%d\n", file);
++      }
++
++      if (*cheats)
++         fprintf(file, "cheats=%s\n", cheats);
++   }
++
++   if (!command_x7_close(file, tmp, X7_INFO_FILE))
++      RARCH_WARN("[Command] Could not write \"%s\".\n", X7_INFO_FILE);
++}
++#endif
++
++void command_x7_reset(void)
++{
++   x7_state_slot    = -1;
++   x7_cheat_changed = -1;
++#ifdef HAVE_STDIN_CMD
++   x7_active        = false;
++   /* first of all, so that nothing can leave the old content's behind */
++   remove(X7_INFO_FILE);
++   remove(X7_CHEATS_FILE);
++#endif
++}
++
++void command_x7_frame(bool menu_alive)
++{
++#ifdef HAVE_CHEATS
++   if (x7_cheat_changed >= 0)
++   {
++      /* as the menu's toggle does, but always applying: there is no
++       * "Apply Changes" to press afterwards */
++      if ((unsigned)x7_cheat_changed < cheat_manager_get_size())
++         cheat_manager_update(&cheat_manager_state, x7_cheat_changed);
++      x7_cheat_changed = -1;
++      cheat_manager_apply_cheats(
++            config_get_ptr()->bools.notification_show_cheats_applied);
++#ifdef HAVE_STDIN_CMD
++      if (x7_active)
++         command_x7_write_cheats();
++#endif
++   }
++#endif
++
++   if (x7_state_slot >= 0)
++      command_x7_run_state();
++
++#ifdef HAVE_STDIN_CMD
++   {
++      static bool menu_was_alive = false;
++      static unsigned frames     = 0;
++      bool now_and_then          = !(++frames & 15);
++      bool stale                 = false;
++
++      /* RetroArch's own menu and hotkeys change the cheats too, and
++       * CHEAT_SET goes by their index: write the list again when it no
++       * longer matches. Around the menu, where cheats are edited, all of it
++       * is compared every frame; in the game, where only a hotkey can
++       * change them, just their number and on/off now and then. */
++      if (x7_active)
++      {
++         if (!x7_cheats_written)      /* failed: again, but not every frame */
++            stale = now_and_then;
++         else if (menu_alive || menu_was_alive)
++            stale = command_x7_cheats_hash(true) != x7_cheats_known;
++         else if (now_and_then)
++            stale = command_x7_cheats_hash(false) != x7_cheats_states;
++      }
++      if (stale)
++         command_x7_write_cheats();
++      menu_was_alive = menu_alive;
++   }
++#endif
+ }
+ 
+ bool command_play_replay_slot(command_t *cmd, const char *arg)
+diff --git a/command.h b/command.h
+--- a/command.h
++++ b/command.h
+@@ -346,6 +346,15 @@ bool command_network_send(const char *cm
+ #endif
+ #ifdef HAVE_STDIN_CMD
+ command_t* command_stdin_new(void);
++#ifdef HAVE_COMMAND
++void command_x7_write_info(void);
++#endif
++#endif
++#ifdef HAVE_COMMAND
++/* once per frame, outside retro_run(): does what the commands asked for */
++void command_x7_frame(bool menu_alive);
++/* other content, or none: nothing of the old one carries over */
++void command_x7_reset(void);
+ #endif
+ #ifdef LAKKA
+ command_t* command_uds_new(void);
+@@ -427,6 +436,8 @@ bool command_get_status(command_t *cmd,
+ bool command_get_config_param(command_t *cmd, const char* arg);
+ bool command_show_osd_msg(command_t *cmd, const char* arg);
+ bool command_load_state_slot(command_t *cmd, const char* arg);
++bool command_save_state_slot(command_t *cmd, const char* arg);
++bool command_cheat_set(command_t *cmd, const char* arg);
+ bool command_play_replay_slot(command_t *cmd, const char* arg);
+ bool command_seek_replay(command_t *cmd, const char *arg);
+ bool command_save_savefiles(command_t *cmd, const char* arg);
+@@ -457,6 +468,8 @@ static const struct cmd_action_map actio
+    { "WRITE_CORE_MEMORY",command_write_memory,     "<address> <byte1> <byte2> ..." },
+ 
+    { "LOAD_STATE_SLOT",command_load_state_slot, "<slot number>"},
++   { "SAVE_STATE_SLOT",command_save_state_slot, "<slot number>"},
++   { "CHEAT_SET",command_cheat_set, "<index> <0|1>"},
+    { "PLAY_REPLAY_SLOT",command_play_replay_slot, "<slot number>"},
+    { "SEEK_REPLAY",command_seek_replay, "<frame number>"},
+ 
+diff --git a/input/drivers_joypad/udev_joypad.c b/input/drivers_joypad/udev_joypad.c
+--- a/input/drivers_joypad/udev_joypad.c
++++ b/input/drivers_joypad/udev_joypad.c
+@@ -19,6 +19,7 @@
+ #include <string.h>
+ #include <limits.h>
+ #include <fcntl.h>
++#include <signal.h>
+ 
+ #include <sys/types.h>
+ #include <sys/stat.h>
+@@ -102,6 +103,10 @@ struct joypad_udev_entry
+ static struct udev *udev_joypad_fd             = NULL;
+ static struct udev_monitor *udev_joypad_mon    = NULL;
+ static struct udev_joypad udev_pads[MAX_USERS];
++/* set by SIGCONT: release what is no longer held at the next poll */
++static volatile sig_atomic_t udev_joypad_resumed = 0;
++/* an axis that moved less than this while stopped counts as unmoved */
++#define UDEV_RESYNC_DEADZONE 0x1000
+ 
+ static INLINE int16_t udev_compute_axis(const struct input_absinfo *info, int value)
+ {
+@@ -493,9 +498,73 @@ static bool udev_joypad_poll_hotplug_ava
+    return (poll(&fds, 1, 0) == 1) && (fds.revents & POLLIN);
+ }
+ 
++static void udev_joypad_sigcont(int sig)
++{
++   udev_joypad_resumed = 1;
++}
++
++/* X7 Game's in-game menu stops RetroArch and grabs the pad (EVIOCGRAB)
++ * while it is open, so what is let go then never arrives here and would stay
++ * held in the game. After a stop, ask the kernel and release what is no
++ * longer held. Nothing is added: a button pressed in the menu (often the one
++ * that closed it) must not act in the game until it is pressed again. */
++static void udev_joypad_resync(struct udev_joypad *pad)
++{
++   unsigned long keybit[NBITS(KEY_MAX)] = {0};
++   unsigned long absbit[NBITS(ABS_MAX)] = {0};
++   int code;
++
++   if (ioctl(pad->fd, EVIOCGKEY(sizeof(keybit)), keybit) >= 0)
++   {
++      uint64_t down = 0;
++
++      /* only keys the pad has can be down, and those are all bound */
++      for (code = 1; code < KEY_MAX; code++)
++         if (test_bit(code, keybit))
++            BIT64_SET(down, pad->button_bind[code]);
++      pad->buttons &= down;
++   }
++
++   if (ioctl(pad->fd, EVIOCGBIT(EV_ABS, sizeof(absbit)), absbit) < 0)
++      return;
++
++   for (code = 0; code < ABS_MISC; code++)
++   {
++      struct input_absinfo info;
++
++      if (!test_bit(code, absbit) || ioctl(pad->fd, EVIOCGABS(code), &info) < 0)
++         continue;
++
++      if (code >= ABS_HAT0X && code <= ABS_HAT3Y)
++      {
++         int hat = code - ABS_HAT0X;
++
++         if (pad->hats[hat >> 1][hat & 1] != info.value)
++            pad->hats[hat >> 1][hat & 1] = 0;
++      }
++      /* an axis without a range was never bound (see udev_add_pad) */
++      else if (info.maximum > info.minimum)
++      {
++         unsigned axis = pad->axes_bind[code];
++         int moved     = udev_compute_axis(&pad->absinfo[axis], info.value)
++                       - pad->axes[axis];
++
++         /* a trigger rests at its low end, anything else in the middle */
++         if (moved > UDEV_RESYNC_DEADZONE || moved < -UDEV_RESYNC_DEADZONE)
++            pad->axes[axis] =
++                    (code == ABS_Z || code == ABS_RZ) && pad->neg_trigger[code]
++                  ? -0x7fff : 0;
++      }
++   }
++}
++
+ static void udev_joypad_poll(void)
+ {
+    unsigned p;
++   bool resumed = (udev_joypad_resumed != 0);
++
++   if (resumed)
++      udev_joypad_resumed = 0;
+ 
+    while (udev_joypad_mon && udev_joypad_poll_hotplug_available(udev_joypad_mon))
+    {
+@@ -590,6 +659,10 @@ static void udev_joypad_poll(void)
+             }
+          }
+       }
++
++      /* after the events queued before the stop, which are older */
++      if (resumed)
++         udev_joypad_resync(pad);
+    }
+ }
+ 
+@@ -601,10 +674,18 @@ static void *udev_joypad_init(void *data
+    struct udev_list_entry *item     = NULL;
+    struct udev_enumerate *enumerate = NULL;
+    struct joypad_udev_entry sorted[MAX_USERS];
++   struct sigaction sa;
+ 
+    for (i = 0; i < MAX_USERS; i++)
+       udev_pads[i].fd = -1;
+ 
++   /* see udev_joypad_resync() */
++   memset(&sa, 0, sizeof(sa));
++   sa.sa_handler = udev_joypad_sigcont;
++   sa.sa_flags   = SA_RESTART;
++   sigemptyset(&sa.sa_mask);
++   sigaction(SIGCONT, &sa, NULL);
++
+    if (!(udev_joypad_fd = udev_new()))
+       return NULL;
+ 
+diff --git a/retroarch.c b/retroarch.c
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -8069,6 +8069,12 @@ bool retroarch_main_init(int argc, char
+ #ifdef HAVE_COMMAND
+    input_driver_deinit_command(input_st);
+    input_driver_init_command(input_st, settings);
++   command_x7_reset();
++#ifdef HAVE_STDIN_CMD
++   /* the content and its cheat file are loaded by now */
++   if (settings->bools.stdin_cmd_enable)
++      command_x7_write_info();
++#endif
+ #endif
+ #ifdef HAVE_NETWORKGAMEPAD
+    if (input_st->remote)
+diff --git a/runloop.c b/runloop.c
+--- a/runloop.c
++++ b/runloop.c
+@@ -7282,6 +7282,15 @@ int runloop_iterate(void)
+                audio_buf_active, audio_buf_occupancy, audio_buf_underrun);
+    }
+ 
++#ifdef HAVE_COMMAND
++   /* what commands asked for is done here, between two frames */
++#ifdef HAVE_MENU
++   command_x7_frame((menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE) != 0);
++#else
++   command_x7_frame(false);
++#endif
++#endif
++
+    switch ((enum runloop_state_enum)runloop_check_state(
+             input_st, audio_st, video_st,
+             uico_st,
+diff --git a/tasks/task_save.c b/tasks/task_save.c
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -1237,10 +1237,18 @@ static void content_load_and_save_state_
+    void                  *data = load_data->undo_data;
+    size_t                 size = load_data->undo_size;
+    bool               autosave = (load_data->flags & SAVE_TASK_FLAG_AUTOSAVE) ? true : false;
++   settings_t        *settings = config_get_ptr();
++   int                    slot = load_data->state_slot;
++   int            current_slot;
+ 
+    content_load_state_cb(task, task_data, user_data, error);
+ 
++   /* Overwriting a state: the save's message must name the slot that was
++    * asked for (SAVE_STATE_SLOT), which need not be the current one */
++   current_slot              = settings->ints.state_slot;
++   settings->ints.state_slot = slot;
+    task_push_save_state(path, data, size, autosave);
++   settings->ints.state_slot = current_slot;
+ 
+    free(path);
+ }
