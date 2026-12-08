@@ -438,17 +438,23 @@ static void transform(struct r3d_item *it)
 /* ---------------------------------------------------------- rasterise */
 
 /* the texture crop for the mesh's image aspect: centre-crop the
- * picture to the mesh's aspect, done once per aspect */
+ * picture to the mesh's aspect. The cache keys on the texture size
+ * too: the same mesh is drawn with different pictures (a game's label
+ * and the built-in sunset have different sizes), and the crop of a
+ * mesh depends on the aspect of the picture it shows */
 static float crop_aspect = -1;
+static int crop_tw, crop_th;
 static float cu0, cu1, cv0, cv1;
 
 static void crop_update(const struct x7_mesh *m, int tw, int th)
 {
 	float ta, keep;
 
-	if (crop_aspect == m->aspect)
+	if (crop_aspect == m->aspect && crop_tw == tw && crop_th == th)
 		return;
 	crop_aspect = m->aspect;
+	crop_tw = tw;
+	crop_th = th;
 	ta = (float)tw / (float)th;
 	if (m->aspect > ta) {		/* the picture area is wider: crop u */
 		keep = ta / m->aspect;

@@ -209,6 +209,9 @@ static void open_system(int i)
 	cur_sys = i;
 	cur_ngames = 0;
 	cur_games = games_list(i, &cur_ngames);
+	/* the card may have been changed while the game ran: try the
+	 * labels of the missing files again */
+	games_label_forget(i);
 	sel_game = 0;
 	gscroll = gscroll_target = 0;
 	/* the game the state file remembers is preselected when that
@@ -725,6 +728,62 @@ static float stage_total(void)
 	return s ? s->total : 1.0f;
 }
 
+/* at most one label is loaded per frame (SD-card I/O): the visible game
+ * (|o| < 1.75) nearest the centre that is not cached yet. Runs before the
+ * items are built, so the label shows up in the same frame; no full
+ * redraw is forced - the carousel items are on screen in every frame
+ * label_tick runs in, so their rows are dirty anyway.
+ *
+ * The stage states load the selected game's label first, because the
+ * stage shows that one label and not the carousel's: on the return the
+ * media card is up while the carousel is still away (and running the
+ * game freed the cache), and on the launch the same card is up while
+ * the console rises. A label that is missing is marked as missing as
+ * usual, so it is loaded at most once per game.
+ *
+ * The carousel loop only runs while the carousel is up: the home page
+ * has none, and the way out needs no loading. On the way in the
+ * carousel has not slid in yet (it does at L_TXT), so loading before
+ * that preloads it; on the launch the carousel is up and leaving, so
+ * loading stops at L_TXT. On the return the carousel comes back once
+ * the console has left (the moment build_stage() draws it again), and
+ * the loading resumes then. */
+static void label_tick(void)
+{
+	float best = 1.75f;
+	float t = (float)trans_t;
+	int i, pick = -1;
+
+	if (state == ST_HOME || state == ST_TO_HOME || !cur_ngames)
+		return;
+	if (state == ST_RETURN &&
+	    t < R_CRT + stage_total() + 0.1f + R_RISE) {
+		/* the stage card shows the selected game's label, and
+		 * the cache was freed when the game ran */
+		if (games_label_state(cur_sys, sel_game) == 0)
+			games_label_load(cur_sys, sel_game);
+		return;
+	}
+	if (state == ST_LAUNCH &&
+	    games_label_state(cur_sys, sel_game) == 0) {
+		/* the stage card shows the selected game's label */
+		games_label_load(cur_sys, sel_game);
+		return;
+	}
+	if ((state == ST_TO_GAME || state == ST_LAUNCH) && t >= L_TXT)
+		return;
+	for (i = 0; i < cur_ngames; i++) {
+		float o = fabsf((float)i - gscroll);
+
+		if (o < best && games_label_state(cur_sys, i) == 0) {
+			best = o;
+			pick = i;
+		}
+	}
+	if (pick >= 0)
+		games_label_load(cur_sys, pick);
+}
+
 /* the scene builders and the UI, defined below */
 static int build_home(struct r3d_item *items, int cap);
 static int build_game(struct r3d_item *items, int cap);
@@ -867,6 +926,8 @@ static void draw_frame(double dt)
 		}
 		return;
 	}
+
+	label_tick();
 
 	/* -------------------------------------------- build the 3D items */
 	switch (state) {
@@ -1028,19 +1089,18 @@ static int build_home(struct r3d_item *items, int cap)
 }
 
 /* the Game carousel: the system's media, every game the same model with
- * the label picture */
+ * its label picture (the built-in sunset when it is not cached yet) */
 static int build_game(struct r3d_item *items, int cap)
 {
 	struct x7_system *s = games_model(cur_sys);
-	const uint16_t *tex;
-	int tw = 0, th = 0, nit = 0, i;
+	int nit = 0, i;
 
 	if (!s || cur_ngames <= 0)
 		return 0;
-	tex = r3d_default_label(&tw, &th);
 	for (i = 0; i < cur_ngames && nit < cap; i++) {
 		float o = (float)i - gscroll, x, y, scale;
 		struct r3d_item *it;
+		int tw, th;
 
 		if (fabsf(o) >= 1.75f)
 			continue;
@@ -1052,7 +1112,9 @@ static int build_game(struct r3d_item *items, int cap)
 		it->x = x;
 		it->y = y;
 		it->scale = scale;
-		it->tex = tex;
+		it->tex = games_label(cur_sys, i, &tw, &th);
+		if (!it->tex)
+			it->tex = r3d_default_label(&tw, &th);
 		it->tw = tw;
 		it->th = th;
 		float_apply(it, o, y);
@@ -1123,7 +1185,9 @@ static int build_game_off(struct r3d_item *items, int cap, float t)
 		it->x = x;
 		it->y = y + yoff;
 		it->scale = scale;
-		it->tex = r3d_default_label(&it->tw, &it->th);
+		it->tex = games_label(cur_sys, i, &it->tw, &it->th);
+		if (!it->tex)
+			it->tex = r3d_default_label(&it->tw, &it->th);
 		r3d_bbox(it);
 	}
 	return nit;
@@ -1154,7 +1218,9 @@ static int build_game_out(struct r3d_item *items, int cap, float t)
 		it->x = x;
 		it->y = y + yoff;
 		it->scale = scale;
-		it->tex = r3d_default_label(&it->tw, &it->th);
+		it->tex = games_label(cur_sys, i, &it->tw, &it->th);
+		if (!it->tex)
+			it->tex = r3d_default_label(&it->tw, &it->th);
 		r3d_bbox(it);
 	}
 	return nit;
@@ -1252,7 +1318,11 @@ static int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 						p;
 				}
 				it->scale = scale;
-				it->tex = r3d_default_label(&it->tw, &it->th);
+				it->tex = games_label(cur_sys, i, &it->tw,
+						     &it->th);
+				if (!it->tex)
+					it->tex = r3d_default_label(&it->tw,
+								   &it->th);
 				r3d_bbox(it);
 			}
 		}
@@ -1335,7 +1405,11 @@ static int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 					it->x += (o > 0 ? OUT_X : -OUT_X) *
 						(1.0f - p);
 				it->scale = scale;
-				it->tex = r3d_default_label(&it->tw, &it->th);
+				it->tex = games_label(cur_sys, i, &it->tw,
+						     &it->th);
+				if (!it->tex)
+					it->tex = r3d_default_label(&it->tw,
+								   &it->th);
 				r3d_bbox(it);
 			}
 			console_vis = 0;	/* the carousel takes the screen */
@@ -1368,7 +1442,9 @@ static int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 		 * return it rises off the top on its own */
 		it->y = STAGE_Y + (state == ST_LAUNCH ? yoff : 0);
 		it->scale = 1.0f;
-		it->tex = r3d_default_label(&it->tw, &it->th);
+		it->tex = games_label(cur_sys, sel_game, &it->tw, &it->th);
+		if (!it->tex)
+			it->tex = r3d_default_label(&it->tw, &it->th);
 		it->pose = &pose;
 		r3d_bbox(it);
 		if (it->bbox[1] >= it->bbox[3] || it->bbox[0] >= it->bbox[2])
@@ -1681,12 +1757,14 @@ static void run_game(void)
 		 cur_games[sel_game].file);
 
 	/* the emulators need nearly all of the ~114 MiB:
-	 * free the other models, the other game lists, the gfx buffers
-	 * and the label picture, then give the freed memory back */
+	 * free the other models, the other game lists, the gfx buffers,
+	 * the label picture and the label cache, then give the freed
+	 * memory back */
 	games_models_free(cur_sys);
 	games_lists_free(cur_sys);
 	gfx_release();
 	r3d_release();
+	games_label_free();
 #ifdef __GLIBC__
 	malloc_trim(0);
 #endif
@@ -1858,9 +1936,10 @@ static void tick_state(void)
 }
 
 /* the letter a game jumps by: the first character of its display name
- * uppercased, or '#' for digits and symbols. '#' comes first: the names
- * are sorted case-insensitively and digits and symbols sort before
- * letters, so the groups are contiguous and ordered */
+ * uppercased, or '#' for anything that is not an ASCII letter. The '#'
+ * group comes first: by_game() in games.c sorts the names that do not
+ * start with an ASCII letter before the A-Z ones, so the groups are
+ * contiguous and ordered */
 static char game_letter(int i)
 {
 	unsigned char c = (unsigned char)cur_games[i].name[0];

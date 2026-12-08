@@ -116,6 +116,11 @@ On a PC the card then shows two drives:
    tags, e.g. `Tetris (USA) [!].gb` as "Tetris" (**X** shows the file).
 2. On the console pick a system, then a game, and press **A**.
 
+Names and cartridge pictures can come from the X7 Game scraper app
+(coming): when `roms/<system>/gamelist.xml` and `roms/<system>/media/x7/`
+are present, the games show the scraped names and their label pictures;
+otherwise a game keeps the name from its file and the default picture.
+
 The Games page shows the systems that have games as 3D consoles; the one in
 the middle floats. **A** opens it: the console slides away and its games
 come in as cartridges (or discs, cards, boards). **A** on a game puts the
