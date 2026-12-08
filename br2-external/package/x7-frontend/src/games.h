@@ -14,6 +14,10 @@
 
 #define G_MAX_SYSTEMS	64
 #define G_MAX_EMU	4
+/* the entry key buffer: one file or folder name plus the path of a
+ * sub-folder game; every caller that holds an entry uses this size so
+ * no name is cut short on the way from the list to the writer */
+#define G_ENTRY_MAX	288
 
 struct gsystem {
 	char folder[32];
@@ -40,6 +44,7 @@ int  games_nshown(void);		/* systems with at least 1 game */
 const struct gsystem *games_get(int i);	/* i-th shown system */
 /* the games of the i-th system, built on first call and kept */
 const struct ggame *games_list(int i, int *n);
+int  games_loaded(int i);		/* its list is in memory already */
 int  games_share_ready(void);		/* /share/roms exists */
 const char *games_share_problem(void);	/* x7-browser's warning, or NULL */
 
@@ -51,6 +56,45 @@ struct x7_system *games_model(int i);
  * i-th's. i < 0 frees everything. */
 void games_models_free(int keep);
 void games_lists_free(int keep);
+
+/* Rename and delete write the data back. The entry key of a game is
+ * its rom file name, or the sub-folder's name for a sub-folder game;
+ * games_entry() gives it, the gamelist functions take the system
+ * folder and the key. gamelist_set_name() also takes <rel>, the path
+ * of the started file relative to the system folder, so it can edit the
+ * element the reader shows; it reports 0 ok, -1 damaged or
+ * not readable (the file is left alone), -2 out of memory, -3 the card
+ * refused (the file is left alone), -4 the gamelist is too big to
+ * edit; gamelist_remove_entry() reports 0 ok, -1 damaged, not
+ * readable or refused, -2 out of memory, -4 too big to edit. */
+int games_entry(int i, int g, char *dst, size_t n);
+int gamelist_set_name(const char *folder, const char *entry,
+		      const char *rel, const char *name);
+int gamelist_remove_entry(const char *folder, const char *entry);
+/* the index of the i-th shown system in the full system list (the
+ * order of systems.txt): the caches that must not move when the shown
+ * list changes are keyed by it. -1 when there is no such system. */
+int games_sys_index(int i);
+/* Rename the game <g> of the i-th shown system: the gamelist gets the
+ * new name (NULL or empty removes it and the file name shows), the
+ * list is sorted again. The game's new place in its list; -1 bad
+ * arguments or out of memory, -2 the gamelist is damaged or not
+ * readable (not saved), -3 the card refused the write (nothing
+ * changed), -4 the gamelist is too big to edit (not saved). */
+int games_rename(int i, int g, const char *name);
+/* Remove the game <g> of the i-th shown system for good: its file (or
+ * sub-folder), its label picture, its gamelist entries; the system is
+ * recounted and the shown list rebuilt (a display index from before is
+ * not valid when the system ran out of games). 0 done, -1 the
+ * gamelist was damaged, not readable, too big or would not write (the
+ * files are gone either way), -2 the game itself could not be removed
+ * (nothing was removed), -3 the game is only partly removed (some
+ * files may be gone; the system is recounted as above, the gamelist
+ * and the label are left alone). */
+int games_delete(int i, int g);
+/* Forget the list of the i-th system (it changed on the card); the
+ * next games_list() builds it again. */
+void games_reload(int i);
 
 /* The cartridge labels (roms/<folder>/media/x7/<key>.x7l, RGB565).
  * games_label() returns the picture of the game from the cache, or NULL

@@ -6,9 +6,9 @@ override CFLAGS += -Wall -Wextra -Wno-unused-parameter -std=gnu11 -O2 -ffast-mat
 PREFIX ?= /usr
 
 PROGRAM = x7-frontend
-SOURCES = main.c fb.c input.c gfx.c r3d.c scene.c games.c
+SOURCES = main.c fb.c input.c gfx.c r3d.c scene.c games.c settings.c kbd.c
 OBJS = $(SOURCES:.c=.o)
-HEADERS = fb.h input.h gfx.h r3d.h scene.h games.h font_roboto.h
+HEADERS = fb.h input.h gfx.h r3d.h scene.h games.h settings.h kbd.h font_roboto.h
 
 all: $(PROGRAM)
 
@@ -16,13 +16,15 @@ $(PROGRAM): $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) -lm
 
 # header dependencies
-main.o: main.c fb.h input.h gfx.h r3d.h scene.h games.h
+main.o: main.c fb.h input.h gfx.h r3d.h scene.h games.h settings.h kbd.h
 fb.o: fb.c fb.h gfx.h
 input.o: input.c input.h
 gfx.o: gfx.c gfx.h font_roboto.h
 r3d.o: r3d.c r3d.h scene.h gfx.h
 scene.o: scene.c scene.h
 games.o: games.c games.h scene.h
+settings.o: settings.c settings.h games.h
+kbd.o: kbd.c kbd.h gfx.h input.h
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
