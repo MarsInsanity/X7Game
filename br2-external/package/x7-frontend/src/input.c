@@ -227,8 +227,18 @@ static int get_key(int timeout_ms)
 			rep_at = t + 90;
 			return rep_key;
 		}
-		if (end >= 0 && t >= end)
+		if (end >= 0 && t >= end) {
+			/* out of time (a late frame asks with 0): still take
+			 * in what the pad has sent, once, or the buttons are
+			 * not read at all while frames run late, and a tap
+			 * during a slide only lands after it */
+			if (!fresh && nin > 0) {
+				fresh = 1;
+				read_events(0);
+				continue;
+			}
 			return -1;
+		}
 		wait = -1;
 		if (rep_key >= 0)
 			wait = (int)(rep_at - t);
@@ -294,8 +304,20 @@ void pad_poll(int ms)
 	closedir(d);
 }
 
+/*
+ * The D-pad and face buttons come from a shift register the kernel samples
+ * (16 ms by default): a quick tap can fall between two samples and is never
+ * seen. Measured on the R36SX: of about 20 quick taps on Right, 14 were
+ * seen at 16 ms and 19 at 4 ms. The frontend redraws 30-60 times a second
+ * anyway, so sampling every 4 ms while it is up costs little. It is set here
+ * because input_open() runs at the start and again after every game, whose
+ * launch sets its own interval.
+ */
+#define PAD_POLL_MENU	4
+
 void input_open(int wait_ms)
 {
+	pad_poll(PAD_POLL_MENU);
 	open_inputs(wait_ms);
 }
 
