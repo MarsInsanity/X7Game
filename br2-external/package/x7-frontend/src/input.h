@@ -9,7 +9,7 @@
 
 enum {
 	K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_B, K_X, K_Y, K_L1, K_R1,
-	K_START, K_SELECT, K_COUNT,
+	K_L2, K_R2, K_START, K_SELECT, K_COUNT,
 };
 
 void input_open(int wait_ms);	/* virtual pad within wait_ms, else raw */

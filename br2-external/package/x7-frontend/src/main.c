@@ -10,6 +10,7 @@
  * (the hidden page is two frames old).
  */
 #define _GNU_SOURCE
+#include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -186,6 +187,9 @@ static int clock_reset;		/* a game or a repair took time: the
 					   frame clock resyncs */
 static char toast[160];
 static long long toast_until;
+static char letter_badge;		/* the letter shown after an L2/R2 jump
+					   on the Game page, 0 when off */
+static long long badge_until;
 
 static void set_toast(const char *msg)
 {
@@ -223,6 +227,7 @@ static void open_system(int i)
 		gscroll = gscroll_target = (float)sel_game;
 	}
 	remember_sys[0] = remember_game[0] = 0;	/* used once */
+	letter_badge = 0;
 	info_open = 0;
 	launch_emu = 0;		/* the INFO choice does not carry over
 				   */
@@ -366,6 +371,17 @@ static void draw_toast(void)
 
 	gfx_round_rect(x, 419, tw + 24, 30, 10, C_GREY);
 	gfx_text_center(320, 425, 15, C_BLACK, toast);
+}
+
+/* the letter badge after an L2/R2 jump on the Game page: a 64x64 round
+ * rect (#B5B6E4) centred on the screen, the letter it jumped to in the
+ * accent colour, up for 0.7 s */
+static void draw_letter_badge(void)
+{
+	char s[2] = { letter_badge, 0 };
+
+	gfx_round_rect(288, 208, 64, 64, 12, C_TRIG);
+	gfx_text_center(320, 228, 20, C_ACCENT, s);
 }
 
 /* the INFO panel geometry, shared with the repair panel */
@@ -675,6 +691,7 @@ static int black_done;		/* the black frame is up: launch now */
 static int pv_state = -1, pv_sel = -1, pv_selg = -1, pv_info = -1;
 static int pv_repair = -1, pv_toast = -1, pv_st = -1, pv_gt = -1;
 static int pv_minute = -1, pv_textvis = -1, pv_cap = -1, pv_emu = -1;
+static int pv_badge = -1;
 
 /* the launch timeline (s) */
 #define L_TXT		0.35f	/* the cartridges slide/lift out */
@@ -806,12 +823,16 @@ static void draw_frame(double dt)
 	       sel_game != pv_selg || info_open != pv_info ||
 	       repair_open != pv_repair ||
 	       (toast[0] && now_ms() < toast_until) != pv_toast ||
+	       /* the letter badge comes and goes like the toast: its
+		first and last frame must be full */
+	       (letter_badge && now_ms() < badge_until) != pv_badge ||
 	       (int)scroll_target != pv_st || (int)gscroll_target != pv_gt ||
 	       minute != pv_minute || textvis != pv_textvis ||
 	       cap_pct != pv_cap || launch_emu != pv_emu;
 	pv_state = state; pv_sel = sel_sys; pv_selg = sel_game;
 	pv_info = info_open; pv_repair = repair_open;
 	pv_toast = toast[0] && now_ms() < toast_until;
+	pv_badge = letter_badge && now_ms() < badge_until;
 	pv_st = (int)scroll_target; pv_gt = (int)gscroll_target;
 	pv_minute = minute; pv_textvis = textvis; pv_cap = cap_pct;
 	pv_emu = launch_emu;
@@ -1446,6 +1467,10 @@ static void draw_ui(int textvis)
 	/* the toast: up for 4 s */
 	if (toast[0] && now_ms() < toast_until)
 		draw_toast();
+
+	/* the letter badge: up for 0.7 s after an L2/R2 jump */
+	if (state == ST_GAME && letter_badge && now_ms() < badge_until)
+		draw_letter_badge();
 }
 /* ------------------------------------------------------ starting a game */
 
@@ -1832,6 +1857,17 @@ static void tick_state(void)
 	}
 }
 
+/* the letter a game jumps by: the first character of its display name
+ * uppercased, or '#' for digits and symbols. '#' comes first: the names
+ * are sorted case-insensitively and digits and symbols sort before
+ * letters, so the groups are contiguous and ordered */
+static char game_letter(int i)
+{
+	unsigned char c = (unsigned char)cur_games[i].name[0];
+
+	return isalpha(c) ? (char)toupper(c) : '#';
+}
+
 /* the buttons: ignored during the transitions,
  * the launch and the return */
 static void handle_key(int k)
@@ -1879,6 +1915,18 @@ static void handle_key(int k)
 			if (sel_sys < n - 1)
 				sel_sys++;
 			scroll_target = sel_sys;
+		} else if (k == K_L2) {
+			/* 5 systems back, clamped to the first */
+			sel_sys -= 5;
+			if (sel_sys < 0)
+				sel_sys = 0;
+			scroll_target = sel_sys;
+		} else if (k == K_R2) {
+			/* 5 systems forward, clamped to the last */
+			sel_sys += 5;
+			if (sel_sys > n - 1)
+				sel_sys = n - 1;
+			scroll_target = sel_sys;
 		} else if (k == K_A && n > 0)
 			open_system(sel_sys);
 		break;
@@ -1905,6 +1953,39 @@ static void handle_key(int k)
 			if (sel_game >= cur_ngames)
 				sel_game = cur_ngames - 1;
 			gscroll_target = sel_game;
+		} else if (k == K_L2 || k == K_R2) {
+			/* jump by first letter: R2 to the first game of
+			 * the next group (or the last game), L2 to the
+			 * first game of the current group, or of the
+			 * previous one (or the first game) */
+			char cur = game_letter(sel_game);
+			int i;
+
+			if (k == K_R2) {
+				for (i = sel_game + 1; i < cur_ngames &&
+				     game_letter(i) == cur; i++)
+					;
+				sel_game = i < cur_ngames ? i :
+							  cur_ngames - 1;
+			} else if (sel_game > 0 &&
+				   game_letter(sel_game - 1) == cur) {
+				for (i = sel_game - 1; i > 0 &&
+				     game_letter(i - 1) == cur; i--)
+					;
+				sel_game = i;
+			} else if (sel_game > 0) {
+				for (i = sel_game - 1; i > 0 &&
+				     game_letter(i - 1) ==
+				     game_letter(i); i--)
+					;
+				sel_game = i;
+			} else {
+				sel_game = 0;
+			}
+			gscroll_target = sel_game;
+			/* say which letter the jump landed on */
+			letter_badge = game_letter(sel_game);
+			badge_until = now_ms() + 700;
 		} else if (k == K_X) {
 			const struct gsystem *s = games_get(cur_sys);
 

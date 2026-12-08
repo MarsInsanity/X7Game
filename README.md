@@ -126,6 +126,7 @@ before the game starts. After the game the cartridge comes back out.
 |---|---|
 | D-pad left / right | previous / next system or game |
 | D-pad up / down | 10 games back / forward |
+| L2 / R2 | previous / next letter (games), 5 systems back / forward (systems) |
 | A | open the system / start the game |
 | B | back to the systems |
 | X | game information; with **left / right** in it, start the game with another emulator (systems that have more than one) |
