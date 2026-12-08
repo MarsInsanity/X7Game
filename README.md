@@ -256,7 +256,10 @@ poweroff                     switch the console off
 Display speed-ups (both on by default; `0` in `x7game.cfg` turns one off):
 write-combined screen memory (`fb_writecombine`, about 4.7x faster screen
 writes; `x7-fbspeed` measures it) and hardware scaling of RetroArch's
-pictures (`fb_hwscale`). To see the scaler by hand over the USB shell (it
+pictures (`fb_hwscale`). Write-combined memory loses some writes on the
+R36SX, which shows wherever a picture is drawn once and left (see
+[HARDWARE.md](docs/HARDWARE.md), "Display"), so the frontend always maps
+the screen uncached. To see the scaler by hand over the USB shell (it
 enlarges the top-left quarter of the screen; `off` puts it back):
 
 ```
