@@ -5,10 +5,10 @@
  * FBIO_WAITFORVSYNC), or, in a headless build (X7_HEADLESS), two pages in
  * RAM and snapshots to PPM files.
  *
- * The framebuffer is mapped write-combined: present() writes whole rows
- * with memcpy, in order, and never reads the fb. A full
- * 640x480 16-bit copy costs ~0.9 ms, so the dirty-rows scheme
- * only has to be simple and correct.
+ * The framebuffer is mapped uncached, never write-combined (see
+ * map_uncached()): present() writes whole rows with memcpy, in order, and
+ * never reads the fb. A full 640x480 16-bit copy costs ~4.2 ms that way,
+ * so only the rows that changed are copied.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -26,6 +26,7 @@
 
 #define SCALE_SYSFS \
 	"/sys/bus/platform/devices/1883a000.framebuffer/scale"
+#define MMAP_WC_PARAM	"/sys/module/hc16xx_gma_fb/parameters/mmap_wc"
 #define CONSOLE_BPP	32		/* the depth the screen console boots in */
 
 #ifndef X7_HEADLESS
@@ -52,6 +53,46 @@ static void scale_off(void)
 		(void)r;
 		close(fd);
 	}
+}
+
+/* Set the driver's mmap_wc switch (kernel patch 0018) on or off; returns
+ * 1 if it was on before, 0 if it was off or there is no switch. (A bool
+ * parameter reads back as "Y"/"N" and takes "1"/"0".) */
+static int set_mmap_wc(int on)
+{
+	char old = 0;
+	int fd = open(MMAP_WC_PARAM, O_RDWR | O_CLOEXEC);
+
+	if (fd < 0)
+		return 0;
+	if (read(fd, &old, 1) != 1)
+		old = 0;
+	if (pwrite(fd, on ? "1" : "0", 1, 0) != 1) {
+		/* not root, or no such switch: nothing changed */
+	}
+	close(fd);
+	return old == 'Y' || old == 'y' || old == '1';
+}
+
+/*
+ * Map the pixels uncached. On the R36SX the write-combined mapping
+ * (fb_writecombine=1, "uncached accelerated") loses some stores: the
+ * emulators redraw every frame, so a lost pixel is replaced 16 ms later,
+ * but the frontend draws its text once, and the lost strokes stayed
+ * missing (confirmed on the console: clean with mmap_wc=0, broken with 1).
+ * The switch is only read when a mapping is made, so it is turned off for
+ * this mmap() alone and put back for the emulators, which map the screen
+ * later (never at the same time: the frontend maps it with no game
+ * running).
+ */
+static void *map_uncached(size_t len)
+{
+	int was_on = set_mmap_wc(0);
+	void *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_SHARED, fb_fd, 0);
+
+	if (was_on)
+		set_mmap_wc(1);
+	return p;
 }
 
 static int set_mode(int bpp, int virt)
@@ -97,8 +138,7 @@ int fb_open(void)
 	if (var.bits_per_pixel != 16 || var.xres < 640 || var.yres < 480)
 		goto fail;
 	fb_len = (size_t)fix.line_length * var.yres_virtual;
-	fb_mem = mmap(NULL, fb_len, PROT_READ | PROT_WRITE, MAP_SHARED,
-		      fb_fd, 0);
+	fb_mem = map_uncached(fb_len);
 	if (fb_mem == MAP_FAILED) {
 		fb_mem = NULL;
 		goto fail;

@@ -90,6 +90,11 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   attribute (write gathering) can be switched on for programs' mappings
   (patch 0018). Measured on the R36SX with x7-fbspeed: a full 640x480 16-bit
   frame takes 4.19 ms uncached, 0.89 ms write-combined, all pixels correct.
+  But write-combined mappings lose some stores: the frontend's text, drawn
+  once and then left alone, showed missing strokes with `mmap_wc=1` and was
+  clean with `mmap_wc=0` (X7 Game dev-7500745, on the R36SX). Programs that
+  redraw every frame (the emulators) hide it, since a lost pixel is written
+  again 16 ms later. The frontend therefore maps the screen uncached.
 - Page flipping (kernel patch 0020): in RGB565 the buffer holds two
   640x480 pages; a flip builds the new page's descriptor in a second block
   and points GMA_DMBA at it under the hold bit, so it takes effect between
