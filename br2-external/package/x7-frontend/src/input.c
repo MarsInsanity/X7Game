@@ -6,8 +6,8 @@
  *
  * The virtual pad sends the D-pad only as ABS_HAT0X/ABS_HAT0Y, the raw
  * devices send BTN_DPAD_*: handle() takes both. key_of() maps
- * only the main pad's keys, so BTN_MODE (FN), L2/R2 and the volume/power
- * keys are ignored (x7-hwmon handles those).
+ * only the main pad's keys, so BTN_MODE (FN) and the volume/power keys
+ * are ignored (x7-hwmon handles those).
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -122,9 +122,10 @@ static void key_change(int k, int down)
 			queue[qtail] = k;
 			qtail = (qtail + 1) % 16;
 		}
-		/* auto-repeat for the movement keys: 300 ms, then every
+		/* auto-repeat for the movement keys (the D-pad and L2/R2,
+		 * which jump by several entries): 300 ms, then every
 		 * 90 ms */
-		if (k <= K_RIGHT) {
+		if (k <= K_RIGHT || k == K_L2 || k == K_R2) {
 			rep_key = k;
 			rep_at = now_ms() + 300;
 		}
@@ -146,6 +147,8 @@ static int key_of(unsigned int code)
 	case BTN_WEST:		return K_Y;
 	case BTN_TL:		return K_L1;
 	case BTN_TR:		return K_R1;
+	case BTN_TL2:		return K_L2;
+	case BTN_TR2:		return K_R2;
 	case BTN_START:		return K_START;
 	case BTN_SELECT:	return K_SELECT;
 	}
@@ -359,6 +362,10 @@ static int script_key(const char *t)
 		return K_L1;
 	if (!strcmp(t, "R1"))
 		return K_R1;
+	if (!strcmp(t, "L2"))
+		return K_L2;
+	if (!strcmp(t, "R2"))
+		return K_R2;
 	if (!strcmp(t, "ST"))
 		return K_START;
 	if (!strcmp(t, "SE"))
