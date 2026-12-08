@@ -21,6 +21,10 @@ if pidof retroarch pcsx4all >/dev/null; then
 	exit 4
 fi
 
+# What the last game left about itself (and its command FIFO) goes now, not
+# after the wait below, so that nobody takes it for this game's.
+rm -f /run/x7-emu.* 2>/dev/null
+
 # The AVP memory (S40x7ram) reaches Linux only some 15-20 s after start-up;
 # a game started before that has about 38 MiB instead of 117. Wait for it,
 # but only while S40x7ram says it is on its way.
@@ -70,9 +74,18 @@ cfg_ok() {
 		grep -q '^input_exit_emulator_btn' "$1" 2>/dev/null
 }
 
+# The in-game menu sends commands to the emulator's standard input. Both
+# emulators open it read-write (0<>), so there is no end of file while nobody
+# is writing. Without a FIFO the game starts all the same, only deaf to them.
+IN=/run/x7-emu.cmd
+if ! mkfifo -m 600 "$IN" 2>> "$LOG"; then
+	echo "X7 Game: no $IN: the in-game menu can't reach the emulator" >> "$LOG"
+	IN=/dev/null
+fi
+
 case "$emu" in
 pcsx4all)
-	exec /usr/bin/pcsx4all -iso "$rom" >> "$LOG" 2>&1
+	exec /usr/bin/pcsx4all -iso "$rom" 0<> "$IN" >> "$LOG" 2>&1
 	;;
 *)
 	core=/usr/lib/libretro/${emu}_libretro.so
@@ -82,7 +95,7 @@ pcsx4all)
 	fi
 	RA=$SYS/retroarch
 	mkdir -p "$RA/cache" "$RA/logs" "$RA/remaps" "$RA/playlists" \
-		/share/saves /share/screenshots /share/bios 2>/dev/null
+		/share/saves /share/screenshots /share/bios /share/cheats 2>/dev/null
 	# The user's copy of the defaults (RetroArch saves menu changes into it),
 	# checked before every start. A bad copy is replaced through a temporary
 	# file, so a full card can't leave a half-written one in its place. If
@@ -121,6 +134,6 @@ pcsx4all)
 	exec /usr/bin/retroarch --verbose \
 		--config "$CFG" \
 		--appendconfig /usr/share/x7game/retroarch-fixed.cfg \
-		-L "$core" "$rom" >> "$LOG" 2>&1
+		-L "$core" "$rom" 0<> "$IN" >> "$LOG" 2>&1
 	;;
 esac

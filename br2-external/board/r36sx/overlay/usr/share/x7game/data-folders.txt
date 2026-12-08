@@ -5,6 +5,7 @@
 bios
 saves
 screenshots
+cheats
 music
 videos
 photos
