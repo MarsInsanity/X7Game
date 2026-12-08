@@ -5,10 +5,10 @@
  * FBIO_WAITFORVSYNC), or, in a headless build (X7_HEADLESS), two pages in
  * RAM and snapshots to PPM files.
  *
- * The framebuffer is mapped uncached, never write-combined (see
- * map_uncached()): present() writes whole rows with memcpy, in order, and
- * never reads the fb. A full 640x480 16-bit copy costs ~4.2 ms that way,
- * so only the rows that changed are copied.
+ * The framebuffer is mapped the way the system says (write-combined by
+ * default, fb_writecombine): present() writes whole rows with plain 32-bit
+ * stores (put_row(), never memcpy), in order, and never reads the fb. Only
+ * the rows that changed are copied.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -26,7 +26,6 @@
 
 #define SCALE_SYSFS \
 	"/sys/bus/platform/devices/1883a000.framebuffer/scale"
-#define MMAP_WC_PARAM	"/sys/module/hc16xx_gma_fb/parameters/mmap_wc"
 #define CONSOLE_BPP	32		/* the depth the screen console boots in */
 
 #ifndef X7_HEADLESS
@@ -55,44 +54,35 @@ static void scale_off(void)
 	}
 }
 
-/* Set the driver's mmap_wc switch (kernel patch 0018) on or off; returns
- * 1 if it was on before, 0 if it was off or there is no switch. (A bool
- * parameter reads back as "Y"/"N" and takes "1"/"0".) */
-static int set_mmap_wc(int on)
-{
-	char old = 0;
-	int fd = open(MMAP_WC_PARAM, O_RDWR | O_CLOEXEC);
-
-	if (fd < 0)
-		return 0;
-	if (read(fd, &old, 1) != 1)
-		old = 0;
-	if (pwrite(fd, on ? "1" : "0", 1, 0) != 1) {
-		/* not root, or no such switch: nothing changed */
-	}
-	close(fd);
-	return old == 'Y' || old == 'y' || old == '1';
-}
-
 /*
- * Map the pixels uncached. On the R36SX the write-combined mapping
- * (fb_writecombine=1, "uncached accelerated") loses some stores: the
- * emulators redraw every frame, so a lost pixel is replaced 16 ms later,
- * but the frontend draws its text once, and the lost strokes stayed
- * missing (confirmed on the console: clean with mmap_wc=0, broken with 1).
- * The switch is only read when a mapping is made, so it is turned off for
- * this mmap() alone and put back for the emulators, which map the screen
- * later (never at the same time: the frontend maps it with no game
- * running).
+ * One 640-pixel row into the screen with plain 32-bit stores, 8 at a time.
+ * Never memcpy into the screen: into the write-combined mapping
+ * (fb_writecombine=1, the 74K's "uncached accelerated"), glibc's memcpy
+ * leaves runs of words holding the data of the word before them, which
+ * smears every anti-aliased edge (measured on the R36SX by reading the
+ * page back: ~5,500 wrong pixels per frame with memcpy, none with plain
+ * 32-bit or 16-bit stores, with or without a sync). The emulators write
+ * the screen this way too (x7fb_put_row, x7_fb_write_words).
  */
-static void *map_uncached(size_t len)
+static void put_row(volatile uint8_t *dst, const uint16_t *src)
 {
-	int was_on = set_mmap_wc(0);
-	void *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_SHARED, fb_fd, 0);
+	volatile uint32_t *d = (volatile uint32_t *)dst;
+	const uint32_t *s = (const uint32_t *)src;
+	int i;
 
-	if (was_on)
-		set_mmap_wc(1);
-	return p;
+	for (i = 0; i < 640 / 2; i += 8) {
+		uint32_t a = s[i], b = s[i + 1], c = s[i + 2], e = s[i + 3];
+		uint32_t f = s[i + 4], g = s[i + 5], h = s[i + 6], k = s[i + 7];
+
+		d[i] = a;
+		d[i + 1] = b;
+		d[i + 2] = c;
+		d[i + 3] = e;
+		d[i + 4] = f;
+		d[i + 5] = g;
+		d[i + 6] = h;
+		d[i + 7] = k;
+	}
 }
 
 static int set_mode(int bpp, int virt)
@@ -138,7 +128,7 @@ int fb_open(void)
 	if (var.bits_per_pixel != 16 || var.xres < 640 || var.yres < 480)
 		goto fail;
 	fb_len = (size_t)fix.line_length * var.yres_virtual;
-	fb_mem = map_uncached(fb_len);
+	fb_mem = mmap(NULL, fb_len, PROT_READ | PROT_WRITE, MAP_SHARED, fb_fd, 0);
 	if (fb_mem == MAP_FAILED) {
 		fb_mem = NULL;
 		goto fail;
@@ -233,7 +223,7 @@ void fb_present(const uint16_t *hi, int y0, int y1)
 		uint8_t *dst = base + (size_t)back * var.yres * stride +
 			     (size_t)i * stride;
 
-		memcpy(dst, &hi[(size_t)i * 640], 640 * sizeof(uint16_t));
+		put_row(dst, &hi[(size_t)i * 640]);
 	}
 	if (npages == 2) {
 		struct fb_var_screeninfo vinfo = var;
