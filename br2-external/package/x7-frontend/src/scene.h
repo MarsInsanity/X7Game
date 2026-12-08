@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * scene - a system file (.x7s, packed by tools/frontend/mkmodels.py): the
+ * console and its media mesh, the moving parts, the media path and the
+ * steps. x7s_state() is an exact port of tools/models/scene.py System.state().
+ */
+#ifndef X7_SCENE_H
+#define X7_SCENE_H
+
+#include <stdint.h>
+
+#define X7_PART_KIND_HINGE	0
+#define X7_PART_KIND_SLIDE	1
+
+struct x7_part {
+	char name[16];
+	int kind;
+	float pivot[3], axis[3], angle, slide[3];
+};
+
+struct x7_vert {
+	float p[3];
+	uint8_t part;		/* 0xFF = body / not a moving part */
+};
+
+struct x7_tri {
+	uint16_t a, b, c, color;
+	uint8_t flags;		/* bit0 = image triangle */
+	float uv[6];
+};
+
+struct x7_mesh {
+	int nverts, ntris;
+	float aspect;
+	uint16_t fallback;
+	struct x7_vert *v;
+	struct x7_tri *t;
+	float bmin[3], bmax[3];	/* computed at load */
+};
+
+struct x7_pose {
+	float pos[3], rot[3];
+};
+
+struct x7_step {
+	float time;
+	int ma, mb;
+	uint32_t open, close;
+};
+
+struct x7_system {
+	float view_yaw, view_pitch;
+	int nparts;
+	struct x7_part part[8];
+	int npath;
+	struct x7_pose path[8];
+	int nsteps;
+	struct x7_step step[8];
+	float total;
+	struct x7_mesh console, media;
+};
+
+int  x7s_load(const char *path, struct x7_system *s);	/* 0 ok */
+void x7s_free(struct x7_system *s);
+/* exact port of tools/models/scene.py System.state(): t in 0..1 */
+void x7s_state(const struct x7_system *s, float t,
+	       struct x7_pose *pose, float open[8]);
+
+#endif

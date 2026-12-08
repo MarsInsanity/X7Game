@@ -76,6 +76,7 @@ BR2_PACKAGE_EXFATPROGS=y
 BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
 BR2_PACKAGE_X7_HWMON=y
+BR2_PACKAGE_X7_FRONTEND=y
 # emulation: slim RetroArch (x7fb video, udev input through libudev-zero,
 # ALSA) and the libretro cores
 BR2_PACKAGE_RETROARCH=y

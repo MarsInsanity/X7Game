@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * gfx - the 2D side: the composed 640x480 frame (hi) and the 320x240 3D
+ * buffers (lo, zb), clipping, rects, circles, text (Roboto), the 2x blit
+ * and the CRT turn-off/on effect.
+ */
+#ifndef X7_GFX_H
+#define X7_GFX_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* The big buffers are malloc'd (gfx_alloc/gfx_release) so that nearly all
+ * of the memory can be given back before a game is launched (the
+ * emulators need nearly all of the ~114 MiB). gfx_lo[y][x] and gfx_zb[y][x]
+ * still index like 2D arrays. */
+extern uint16_t (*gfx_hi)[640];	/* 480 rows of 640, RGB565 */
+extern uint16_t (*gfx_lo)[320];	/* 240 rows of 320, RGB565 */
+extern float (*gfx_zb)[320];	/* 240 rows of 320, depth 1/distance */
+
+#define RGB(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
+
+int  gfx_alloc(void);		/* 0 ok, -1 out of memory */
+void gfx_release(void);
+
+void gfx_set_clip(int x0, int y0, int x1, int y1);
+void gfx_fill(int x, int y, int w, int h, uint16_t c);
+void gfx_round_rect(int x, int y, int w, int h, int r, uint16_t c);
+void gfx_circle(float cx, float cy, float r, uint16_t c);
+void gfx_ring(float cx, float cy, float r, float width, uint16_t c);
+int  gfx_text_width(int size, const char *utf8);
+void gfx_text(int x, int top, int size, uint16_t c, const char *utf8);
+void gfx_text_center(int cx, int top, int size, uint16_t c, const char *utf8);
+void gfx_text_right(int right, int top, int size, uint16_t c, const char *utf8);
+void gfx_text_fit(char *dst, size_t n, int size, int maxw, const char *utf8);
+void gfx_double_rows(int ly0, int ly1);		/* lo rows -> hi 2*ly0..2*ly1 */
+void gfx_crt_begin(void);			/* copy hi once, at effect start */
+void gfx_crt(float t, int off);		/* CRT effect on that copy */
+
+#endif
