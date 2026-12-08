@@ -1,0 +1,1163 @@
+Read in-game menu commands from stdin and report status to the frontend
+
+The frontend that starts a game can write commands to the emulator's stdin
+(a FIFO opened read-write, so it never sees end-of-file): SAVE_STATE_SLOT
+<n>, LOAD_STATE_SLOT <n>, MENU_TOGGLE and CHEAT_SET <index> <0|1>, one per
+line. They are read once per frame next to the pad, without blocking, in
+x7_cmd.c; while this emulator's own menu is open they are read there too
+(MENU_TOGGLE leaves it, a save or load runs with the game already paused).
+The FIFO is part of the menu's poll set, so a command wakes it even when
+SIGCONT is taken by the CD audio thread.
+A save or load otherwise pauses the game the way the menu does and waits
+while a memory card is being written, for up to ~10 s of frames the game
+actually runs. A save state is written beside the slot and renamed only
+when complete, so a failed save no longer destroys the state that was
+there.
+
+With X7_EXTERNAL_MENU=1 in the environment, FN does nothing in the game and
+nothing in this menu either (B leaves it, and the footer says so), so a tap
+of FN always belongs to the frontend, which has its own menu. Without the
+variable, behaviour is unchanged. After the frontend continues the
+emulator, the button state is re-read from the devices and buttons it was
+still holding are ignored until released, because the releases during its
+menu never reached us.
+
+/run/x7-emu.info (save state pattern, cheat file) and /run/x7-emu.cheats
+(the list the frontend shows, M codes left out) are written through a
+temporary file and a rename once the game has started, after a batch of
+cheat commands and after the menu closes.
+
+diff --git a/Makefile.r36sx b/Makefile.r36sx
+index 83240d2..3e35dd4 100644
+--- a/Makefile.r36sx
++++ b/Makefile.r36sx
+@@ -122,8 +122,9 @@ endif
+ CFLAGS += -DUSE_GPULIB
+ OBJS += obj/gpu/$(GPU)/gpulib_if.o obj/gpu/gpulib/gpu.o
+ 
+-# Port: main, settings, buttons, screen
+-OBJS += obj/port/$(PORT)/port.o obj/port/$(PORT)/x7_hw.o obj/port/$(PORT)/vout_x7.o
++# Port: main, settings, buttons, screen, frontend command channel
++OBJS += obj/port/$(PORT)/port.o obj/port/$(PORT)/x7_hw.o obj/port/$(PORT)/vout_x7.o \
++	obj/port/$(PORT)/x7_cmd.o
+ 
+ # spu_pcsxrearmed with the ALSA output ("default" PCM, or $ALSA_NAME)
+ # SPU updates twice per frame and forced XA updates: fewer dropouts on a
+diff --git a/src/port/common/frontend.c b/src/port/common/frontend.c
+index 83b8b15..f0b4878 100755
+--- a/src/port/common/frontend.c
++++ b/src/port/common/frontend.c
+@@ -2099,7 +2099,11 @@ static void ShowMenu(MENU *menu)
+ 	// general copyrights info
+ #if defined(R36SX)
+ 	port_printf(8 * 8, 10, "pcsx4all 2.4 for X7 Game");
+-	port_printf(7 * 8, 230, "A: OK   B: Back   FN: Game");
++	/* with the frontend's own menu, FN is never this menu's: B goes back */
++	if (x7_external_menu())
++		port_printf(7 * 8, 230, "A: OK   B: Back");
++	else
++		port_printf(7 * 8, 230, "A: OK   B: Back   FN: Game");
+ #elif defined(RG350)
+ 	port_printf(8 * 8, 10, "pcsx4all 2.4 for RG350");
+ #else
+diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
+index e4d57ca..b79dca8 100644
+--- a/src/port/r36sx/port.c
++++ b/src/port/r36sx/port.c
+@@ -10,6 +10,17 @@
+  * SELECT, START, D-pad. FN opens the menu (D-pad, A = confirm, B = back,
+  * FN = back to the game; "Quit" returns to the game list).
+  *
++ * With X7_EXTERNAL_MENU=1 in the environment the frontend that starts the
++ * game has a menu of its own: FN does nothing in the game and nothing in
++ * this menu either (B leaves it), so a tap of FN always belongs to the
++ * frontend. The frontend talks to the game over stdin, one command per
++ * line, read every frame without blocking while the game runs:
++ * SAVE_STATE_SLOT <n>, LOAD_STATE_SLOT <n> (slots 0..9), MENU_TOGGLE (open
++ * this menu) and CHEAT_SET <index> <0|1>. /run/x7-emu.info tells it the
++ * save state pattern and the cheat file, and /run/x7-emu.cheats the cheat
++ * list (M codes, which cannot be switched, are left out); both are
++ * rewritten when they change.
++ *
+  * Paths (directories are created as needed):
+  *   BIOS            $PCSX4ALL_BIOS_DIR   (default /share/bios)
+  *   memory cards    $PCSX4ALL_SAVE_DIR/memcards (default /share/saves/psx)
+@@ -39,6 +50,7 @@
+ #include "cdrom_hacks.h"
+ #include "sio.h"
+ #include "x7_hw.h"
++#include "x7_cmd.h"
+ 
+ #ifdef SPU_PCSXREARMED
+ #include "spu/spu_pcsxrearmed/spu_config.h"		// To set spu-specific configuration
+@@ -595,12 +607,143 @@ int state_load(int slot)
+ int state_save(int slot)
+ {
+ 	char savename[512];
++	char tmpname[520];
+ 	int ret;
+-	sprintf(savename, "%s/%s.%d.sav", sstatesdir, CdromId, slot);
+ 
+-	ret = SaveState(savename);
++	sprintf(savename, "%s/%s.%d.sav", sstatesdir, CdromId, slot);
++	/* written beside the slot and moved over it only when complete, so a
++	 * failed save never destroys the state that was there */
++	snprintf(tmpname, sizeof(tmpname), "%s.tmp", savename);
++	/* a leftover of a crashed save must not be taken for the new one */
++	remove(tmpname);
++
++	ret = SaveState(tmpname);	/* SaveState() fsyncs and closes it */
++	if (ret < 0) {
++		remove(tmpname);
++		return ret;
++	}
++	if (rename(tmpname, savename) != 0) {
++		remove(tmpname);
++		return -1;
++	}
+ 	sync();
+-	return ret;
++	return 0;
++}
++
++/* ------------------------------------------------------- frontend channel */
++
++#define X7_INFO_FILE   "/run/x7-emu.info"
++#define X7_CHEATS_FILE "/run/x7-emu.cheats"
++
++/* the frontend's cheat list: entry->name starts with the on/M marker and a
++ * space ("  Infinite HP", "* Infinite HP", "M Foo"), so it starts at 2 */
++static int cheat_list_get(int index, int *on, const char **desc, void *arg)
++{
++	const cheat_t *ch = cheat_get();
++
++	(void)arg;
++	if (!ch || index < 0 || index >= ch->num_entries)
++		return -1;
++	/* M codes are always on and cannot be switched: nothing to show */
++	if (!x7_cmd_cheat_switchable(ch->entries[index].user_enabled))
++		return 1;
++	*on = ch->entries[index].user_enabled != 0;
++	*desc = ch->entries[index].name + 2;
++	return 0;
++}
++
++static void write_status_files(void)
++{
++	char pattern[MAXPATHLEN * 4 + 16];
++	char cheatfile[MAXPATHLEN * 2];
++	struct stat st;
++	int have_state;
++
++	/* the pattern state_save()/state_load() build their names from; a
++	 * newline in a path would split the line, so then it is left out */
++	have_state = x7_cmd_state_pattern(pattern, sizeof(pattern),
++					  sstatesdir, CdromId) == 0;
++
++	/* the game's own cheat file, else the folder it would live in */
++	snprintf(cheatfile, sizeof(cheatfile), "%s/%s.txt", cheatsdir, CdromId);
++	if (stat(cheatfile, &st) != 0)
++		snprintf(cheatfile, sizeof(cheatfile), "%s", cheatsdir);
++	if (strchr(cheatfile, '\n'))
++		have_state = 0;
++
++	if (have_state)
++		x7_cmd_write_info(X7_INFO_FILE, "pcsx4all", pattern, cheatfile);
++	x7_cmd_write_cheats(X7_CHEATS_FILE, cheat_list_get, NULL);
++}
++
++/* a save or load the frontend asked for: state_save() and state_load()
++ * expect the game to be paused the way the menu pauses it. LoadState() then
++ * makes psxcounters.c skip the rest of the frame (see EmuUpdate() there). */
++static void run_state(int slot, int load, void *arg)
++{
++	(void)arg;
++	sioSyncMcds();
++	emu_running = false;
++	pl_pause();
++	if (load) {
++		if (state_load(slot) < 0)
++			printf("No save state in slot %d.\n", slot);
++	} else if (state_save(slot) < 0) {
++		printf("Save state to slot %d failed.\n", slot);
++	}
++	emu_running = true;
++	pl_resume();
++}
++
++static int state_busy(void *arg)
++{
++	(void)arg;
++	return sioMcdBusy();
++}
++
++static const struct x7_cmd_state_ops state_ops = {
++	state_busy, run_state, NULL
++};
++
++/* both wait while a memory card is being written, as the menu does */
++static void cmd_state_save(int slot)
++{
++	x7_cmd_queue_state(slot, 0, &state_ops);
++}
++
++static void cmd_state_load(int slot)
++{
++	x7_cmd_queue_state(slot, 1, &state_ops);
++}
++
++static uint_fast8_t cheats_changed = false;
++
++static void cmd_cheat_set(int index, int on)
++{
++	const cheat_t *ch = cheat_get();
++	cheat_entry_t *entry;
++
++	/* out of range, or no cheat file for this game */
++	if (!ch || index < 0 || index >= ch->num_entries)
++		return;
++	entry = &ch->entries[index];
++
++	/* as the menu's toggle: M codes are always on and cannot be changed;
++	 * the command says the state it wants, the toggle flips it */
++	if (x7_cmd_cheat_switchable(entry->user_enabled) &&
++	    ((entry->user_enabled != 0) != (on != 0)))
++		cheat_toggle(index);
++
++	cheats_changed = true;
++}
++
++/* one write for a whole read, however many CHEAT_SET lines it carried */
++static void cmd_batch_end(void)
++{
++	if (!cheats_changed)
++		return;
++	cheats_changed = false;
++	write_status_files();
+ }
+ 
+ /* ------------------------------------------------------------- buttons */
+@@ -662,9 +805,14 @@ static void pad_init(void)
+ static uint_fast8_t in_game_menu = false; /* inside GameMenu() */
+ static uint_fast8_t menu_leave = false;   /* FN pressed: back to the game */
+ static uint_fast8_t menu_idle = false;    /* the last menu poll found no button */
++static uint_fast8_t external_menu = false; /* X7_EXTERNAL_MENU=1: FN is the frontend's */
+ 
+ static void enter_menu(void)
+ {
++	/* a request queued for the memory card must not land on top of what
++	 * the user does in here */
++	x7_cmd_reset_states();
++
+ 	//Sync and close any memcard files opened for writing
+ 	sioSyncMcds();
+ 
+@@ -682,22 +830,93 @@ static void enter_menu(void)
+ 	prev_held = game_suppress;
+ 	x7_vout_invalidate();   // the menu covered the black bands too
+ 	pl_resume();    // Tell plugin_lib we're reentering emu (redraws the screen)
++	/* cheats may have been toggled in there */
++	write_status_files();
++}
++
++static void cmd_menu_toggle(void)
++{
++	enter_menu();
++}
++
++static const struct x7_cmd_ops cmd_ops = {
++	.save_state = cmd_state_save,
++	.load_state = cmd_state_load,
++	.menu_toggle = cmd_menu_toggle,
++	.cheat_set = cmd_cheat_set,
++	.batch_end = cmd_batch_end,
++};
++
++/* A save or load asked for while this menu is open: the game is paused
++ * already, so it runs as the menu's own items do. If a memory card is being
++ * written it goes to the deferred queue, which runs it once the menu is
++ * gone. Either way the menu leaves. */
++static void menu_state(int slot, int load)
++{
++	if (sioMcdBusy()) {
++		x7_cmd_queue_state(slot, load, &state_ops);
++	} else if (load) {
++		if (state_load(slot) < 0)
++			printf("No save state in slot %d.\n", slot);
++	} else if (state_save(slot) < 0) {
++		printf("Save state to slot %d failed.\n", slot);
++	}
++	menu_leave = true;
++}
++
++static void menu_state_save(int slot) { menu_state(slot, 0); }
++static void menu_state_load(int slot) { menu_state(slot, 1); }
++
++/* MENU_TOGGLE while the menu is open: leave it (one level per poll, as FN) */
++static void menu_cmd_toggle(void)
++{
++	menu_leave = true;
++}
++
++static const struct x7_cmd_ops menu_cmd_ops = {
++	.save_state = menu_state_save,
++	.load_state = menu_state_load,
++	.menu_toggle = menu_cmd_toggle,
++	.cheat_set = cmd_cheat_set,
++	.batch_end = cmd_batch_end,
++};
++
++/* Commands written while this menu is up: the frontend stops us, writes
++ * them and continues us. The command FIFO is in the menu's poll set, so the
++ * bytes themselves wake it, whichever thread handled SIGCONT. */
++static void menu_cmd_poll(void)
++{
++	x7_cmd_poll(&menu_cmd_ops);
++}
++
++int x7_external_menu(void)
++{
++	return external_menu;
+ }
+ 
+ void pad_update()
+ {
+-	uint32_t h = x7_input_poll();
+-	uint32_t pressed = h & ~prev_held;
++	uint32_t h, pressed;
+ 	uint16_t b = 0xFFFF;
+ 
+ 	check_quit();
+ 
++	// A save or load that was held back for a memory card write
++	x7_cmd_poll_states(&state_ops);
++
++	// Frontend commands: may run the menu, save or load a state (a load
++	// makes the frame loop return right after this)
++	x7_cmd_poll(&cmd_ops);
++
++	h = x7_input_poll();
++	pressed = h & ~prev_held;
++
+ 	prev_held = h;
+ 	game_suppress &= h;
+ 	h &= ~game_suppress;
+ 
+-	// FN: the menu
+-	if (pressed & X7B_FN & ~game_suppress) {
++	// FN: the menu, unless the frontend that started us has its own
++	if ((pressed & X7B_FN & ~game_suppress) && !external_menu) {
+ 		enter_menu();
+ 		pad1 = 0xFFFF;
+ 		return;
+@@ -756,12 +975,15 @@ static unsigned int menu_keys_now(void)
+ 	if (h & X7B_L1)     k |= MKEY_L;
+ 	if (h & X7B_R1)     k |= MKEY_R;
+ 	if (h & X7B_START)  k |= MKEY_START;
+-	if (h & (X7B_SELECT | X7B_FN)) k |= MKEY_SELECT;  // one menu level back
++	// FN is one menu level back, unless the frontend has its own menu: then
++	//  a tap of FN is always its, here too (B still leaves the menu)
++	if (h & (X7B_SELECT | (external_menu ? 0 : X7B_FN)))
++		k |= MKEY_SELECT;
+ 
+ 	// FN in the in-game menu: straight back to the game. frontend.c leaves
+ 	//  one menu level per KEY_SELECT, so KEY_SELECT is reported until
+ 	//  GameMenu() has returned.
+-	if ((h & X7B_FN) && in_game_menu)
++	if ((h & X7B_FN) && in_game_menu && !external_menu)
+ 		menu_leave = true;
+ 	if (menu_leave)
+ 		k |= MKEY_SELECT;
+@@ -773,14 +995,21 @@ unsigned int port_menu_keys(void)
+ 	unsigned int k;
+ 
+ 	check_quit();
++	if (in_game_menu)
++		menu_cmd_poll();
+ 	k = menu_keys_now();
+ 
+ 	// No button twice in a row: frontend.c has drawn its screen and waits
+ 	//  for a button, polling every 50 ms. Sleep until an input event
+ 	//  instead (the menus need no periodic redraw).
+ 	if (k == 0 && menu_idle) {
+-		x7_input_wait(x7_quit_requested() ? 100 : -1);
++		x7_input_wait(x7_quit_requested() ? 100 : -1,
++			      in_game_menu ? x7_cmd_fd() : -1);
+ 		check_quit();
++		/* the command FIFO woke us: take the command (a half line
++		 * just leaves the bytes consumed, so we can sleep again) */
++		if (in_game_menu)
++			menu_cmd_poll();
+ 		k = menu_keys_now();
+ 	}
+ 	menu_idle = (k == 0);
+@@ -912,8 +1141,18 @@ int main (int argc, char **argv)
+ 	printf("PCSX4ALL for X7 Game (R36SX), built " __DATE__ " " __TIME__ "\n");
+ 
+ 	setup_paths();
++	/* before x7_signals_init(): with stdin closed, its quit pipe would
++	 * take fd 0 and the channel would read from that instead */
++	x7_cmd_init();
+ 	x7_signals_init();
+ 
++	/* The frontend's menu replaces FN in the game when it started us */
++	{
++		const char *ext = getenv("X7_EXTERNAL_MENU");
++
++		external_menu = ext && !strcmp(ext, "1");
++	}
++
+ 	// PCSX
+ 	Config.McdSlot1 = 1;
+ 	Config.McdSlot2 = -1;
+@@ -1337,6 +1576,9 @@ int main (int argc, char **argv)
+ 
+ 	CheckforCDROMid_applyhacks();
+ 
++	/* the frontend reads these from now on */
++	write_status_files();
++
+ 	/* If we are using per-disk memory cards, load them now */
+ 	if ((Config.McdSlot1 == 0) || (Config.McdSlot2 == 0)) {
+ 		update_memcards(0);
+diff --git a/src/port/r36sx/port.h b/src/port/r36sx/port.h
+index c50ff87..a85485d 100644
+--- a/src/port/r36sx/port.h
++++ b/src/port/r36sx/port.h
+@@ -89,4 +89,8 @@ int GameMenu();
+ unsigned int port_menu_keys(void);
+ void port_menu_keys_reset(void);
+ 
++/* X7_EXTERNAL_MENU=1: the frontend that started the game has its own FN
++ * menu, so this one must not claim FN in its footer. */
++int x7_external_menu(void);
++
+ #endif
+diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
+new file mode 100644
+index 0000000..cb80af6
+--- /dev/null
++++ b/src/port/r36sx/x7_cmd.c
+@@ -0,0 +1,428 @@
++/*
++ * Command channel and status files for the X7 Game frontend.
++ *
++ * See x7_cmd.h for what this does. Only a FIFO on stdin is used: that is
++ * what x7-launch opens for the game (read-write, so an empty pipe is "no
++ * data", not end-of-file). A game started by hand has a terminal or
++ * /dev/null there, and setting those non-blocking would change them for
++ * the shell that started us; they are left completely alone, and a closed
++ * stdin is not touched either, so the emulator never reads from a
++ * descriptor that may have been reused for something else. The read waits
++ * for poll() to report that data is there, so it cannot block.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ */
++
++#include <errno.h>
++#include <poll.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include "x7_cmd.h"
++
++/* a command is short; a longer line is junk and is dropped unread */
++#define CMD_LINE_MAX 64
++#define CMD_READ_MAX 128
++
++/* how long a save or load may wait for a memory card write, in frames the
++ * game runs (one poll is one frame; ~10 s at 60 Hz) */
++#define STATE_BUSY_GRACE_FRAMES 600
++/* how many can wait at once (the frontend sends one at a time) */
++#define STATE_QUEUE_MAX 4
++
++static int cmd_fd = -1;
++static char cmd_line[CMD_LINE_MAX];
++static int cmd_len;
++static int cmd_discard;
++
++void x7_cmd_init(void)
++{
++	struct stat st;
++
++	/* a terminal or /dev/null is never a command channel */
++	if (fstat(STDIN_FILENO, &st) < 0 || !S_ISFIFO(st.st_mode))
++		return;
++	cmd_fd = STDIN_FILENO;
++	cmd_len = 0;
++	cmd_discard = 0;
++}
++
++void x7_cmd_poll(const struct x7_cmd_ops *ops)
++{
++	struct pollfd pfd;
++	char buf[CMD_READ_MAX];
++	ssize_t n;
++
++	if (cmd_fd < 0)
++		return;
++
++	pfd.fd = cmd_fd;
++	pfd.events = POLLIN;
++	pfd.revents = 0;
++	/* no timeout: never wait, and read only what is already there */
++	if (poll(&pfd, 1, 0) <= 0 ||
++	    !(pfd.revents & (POLLIN | POLLHUP | POLLERR)))
++		return;
++
++	n = read(cmd_fd, buf, sizeof(buf));
++	if (n > 0) {
++		x7_cmd_feed(buf, (size_t)n, ops);
++	} else if (n == 0) {
++		/* the writer went away (also a closed pipe): nothing will
++		 * ever come, so stop asking */
++		cmd_fd = -1;
++	} else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
++		cmd_fd = -1;
++	}
++}
++
++int x7_cmd_fd(void)
++{
++	return cmd_fd;
++}
++
++/* ------------------------------------------------------- line parsing */
++
++static const char *skip_blank(const char *s)
++{
++	while (*s == ' ' || *s == '\t')
++		s++;
++	return s;
++}
++
++/* One decimal number and nothing else. */
++static int parse_one(const char *s, long *v)
++{
++	char *end;
++
++	s = skip_blank(s);
++	if (*s < '0' || *s > '9')
++		return -1;
++	*v = strtol(s, &end, 10);
++	if (end == s)
++		return -1;
++	if (*skip_blank(end))
++		return -1;
++	return 0;
++}
++
++/* Two decimal numbers and nothing else. */
++static int parse_two(const char *s, long *a, long *b)
++{
++	char *end;
++
++	s = skip_blank(s);
++	if (*s < '0' || *s > '9')
++		return -1;
++	*a = strtol(s, &end, 10);
++	if (end == s || (*end != ' ' && *end != '\t'))
++		return -1;
++	s = skip_blank(end);
++	if (*s < '0' || *s > '9')
++		return -1;
++	*b = strtol(s, &end, 10);
++	if (end == s)
++		return -1;
++	if (*skip_blank(end))
++		return -1;
++	return 0;
++}
++
++/* Returns the arguments when line starts with the whole command name, NULL
++ * otherwise ("MENU_TOGGLE_X" is not "MENU_TOGGLE"). */
++static const char *match_cmd(const char *line, const char *name)
++{
++	size_t n = strlen(name);
++
++	if (strncmp(line, name, n) != 0)
++		return NULL;
++	if (line[n] != '\0' && line[n] != ' ' && line[n] != '\t')
++		return NULL;
++	return line + n;
++}
++
++/* 1 when the line ran a command */
++static int run_line(char *line, const struct x7_cmd_ops *ops)
++{
++	const char *args;
++	long a, b;
++	size_t len;
++
++	/* a terminal sends CR LF */
++	len = strlen(line);
++	while (len && line[len - 1] == '\r')
++		line[--len] = '\0';
++
++	if (!*line || !ops)
++		return 0;
++
++	if ((args = match_cmd(line, "SAVE_STATE_SLOT"))) {
++		if (parse_one(args, &a) == 0 && a >= 0 && a <= 9 &&
++		    ops->save_state) {
++			ops->save_state((int)a);
++			return 1;
++		}
++		return 0;
++	}
++	if ((args = match_cmd(line, "LOAD_STATE_SLOT"))) {
++		if (parse_one(args, &a) == 0 && a >= 0 && a <= 9 &&
++		    ops->load_state) {
++			ops->load_state((int)a);
++			return 1;
++		}
++		return 0;
++	}
++	if ((args = match_cmd(line, "MENU_TOGGLE"))) {
++		if (!*skip_blank(args) && ops->menu_toggle) {
++			ops->menu_toggle();
++			return 1;
++		}
++		return 0;
++	}
++	if ((args = match_cmd(line, "CHEAT_SET"))) {
++		/* the index range is the cheat list's business */
++		if (parse_two(args, &a, &b) == 0 && a >= 0 && a <= 99999 &&
++		    (b == 0 || b == 1) && ops->cheat_set) {
++			ops->cheat_set((int)a, (int)b);
++			return 1;
++		}
++		return 0;
++	}
++	return 0;	/* anything else: not for us */
++}
++
++void x7_cmd_feed(const char *data, size_t len, const struct x7_cmd_ops *ops)
++{
++	size_t i;
++	int ran = 0;
++
++	for (i = 0; i < len; i++) {
++		char c = data[i];
++
++		if (c == '\n') {
++			if (!cmd_discard) {
++				cmd_line[cmd_len] = '\0';
++				ran |= run_line(cmd_line, ops);
++			}
++			cmd_len = 0;
++			cmd_discard = 0;
++		} else if (c == '\0') {
++			/* never part of a text line */
++			cmd_discard = 1;
++		} else if (!cmd_discard) {
++			if (cmd_len >= (int)sizeof(cmd_line) - 1)
++				cmd_discard = 1;	/* too long: drop */
++			else
++				cmd_line[cmd_len++] = c;
++		}
++	}
++	/* one status write for a whole batch, not one per command */
++	if (ran && ops->batch_end)
++		ops->batch_end();
++}
++
++/* --------------------------------------------------- deferred save/load */
++
++struct state_req {
++	int slot;
++	int load;
++	unsigned int waited;	/* frames spent waiting for the card */
++};
++
++static struct state_req state_q[STATE_QUEUE_MAX];
++static int state_qn;
++
++static void state_drop_first(void)
++{
++	if (state_qn > 1)
++		memmove(&state_q[0], &state_q[1],
++			(state_qn - 1) * sizeof(state_q[0]));
++	state_qn--;
++}
++
++void x7_cmd_queue_state(int slot, int load,
++			const struct x7_cmd_state_ops *ops)
++{
++	if (!ops || !ops->run)
++		return;
++
++	/* nothing in the way: do it now, as before */
++	if (state_qn == 0 && !(ops->busy && ops->busy(ops->arg))) {
++		ops->run(slot, load, ops->arg);
++		return;
++	}
++
++	if (state_qn >= STATE_QUEUE_MAX)
++		return;	/* already backed up: drop */
++	state_q[state_qn].slot = slot;
++	state_q[state_qn].load = load;
++	state_q[state_qn].waited = 0;
++	state_qn++;
++}
++
++void x7_cmd_poll_states(const struct x7_cmd_state_ops *ops)
++{
++	struct state_req *r;
++
++	if (state_qn == 0 || !ops || !ops->run)
++		return;
++
++	if (ops->busy && ops->busy(ops->arg)) {
++		r = &state_q[0];
++		if (++r->waited < STATE_BUSY_GRACE_FRAMES)
++			return;
++		/* a card write does not take this long: give up on the
++		 * request rather than run a save or load mid-write */
++		printf("Dropping state %s for slot %d: memory card busy.\n",
++		       r->load ? "load" : "save", r->slot);
++		state_drop_first();
++		return;
++	}
++
++	ops->run(state_q[0].slot, state_q[0].load, ops->arg);
++	state_drop_first();
++}
++
++void x7_cmd_reset_states(void)
++{
++	state_qn = 0;
++}
++
++int x7_cmd_cheat_switchable(int state)
++{
++	return state == 0 || state == 1;
++}
++
++/* ------------------------------------------------------- status files */
++
++/* "<dir>/<id>.%d.sav", '%' doubled.
++ *
++ * The frontend builds the slot's file name with printf(), so a '%' in a
++ * directory or game id must survive the round trip. A newline would split
++ * the line and cannot be represented at all: the caller then writes no
++ * state line. */
++int x7_cmd_state_pattern(char *out, size_t size, const char *dir,
++			 const char *id)
++{
++	const char *parts[2];
++	size_t o = 0;
++	int k;
++
++	if (!out || size == 0)
++		return -1;
++	parts[0] = dir ? dir : "";
++	parts[1] = id ? id : "";
++
++	for (k = 0; k < 2; k++) {
++		const char *s = parts[k];
++
++		for (; *s; s++) {
++			if (*s == '\n')
++				return -1;
++			if (o + (*s == '%' ? 3 : 2) > size)
++				return -1;
++			if (*s == '%')
++				out[o++] = '%';
++			out[o++] = *s;
++		}
++		if (k == 0) {
++			if (o + 2 > size)
++				return -1;
++			out[o++] = '/';
++		}
++	}
++	/* ".%d.sav": the slot number is the frontend's to fill in */
++	if (o + sizeof(".%d.sav") > size)
++		return -1;
++	memcpy(out + o, ".%d.sav", sizeof(".%d.sav"));
++	return 0;
++}
++
++/* Path of the temporary file next to path (same filesystem, so rename() is
++ * atomic). Returns NULL when path is too long. */
++static FILE *open_temp(const char *path, char *tmp, size_t tmpsz)
++{
++	int n = snprintf(tmp, tmpsz, "%s.tmp", path);
++
++	if (n < 0 || (size_t)n >= tmpsz)
++		return NULL;
++	return fopen(tmp, "w");
++}
++
++static int close_temp(FILE *f, const char *tmp, const char *path)
++{
++	int fd;
++
++	if (ferror(f)) {
++		fclose(f);
++		unlink(tmp);
++		return -1;
++	}
++	if (fflush(f) != 0) {
++		fclose(f);
++		unlink(tmp);
++		return -1;
++	}
++	fd = fileno(f);
++	if (fd >= 0)
++		fsync(fd);	/* there before the frontend sees the name */
++	if (fclose(f) != 0) {
++		unlink(tmp);
++		return -1;
++	}
++	if (rename(tmp, path) != 0) {
++		unlink(tmp);
++		return -1;
++	}
++	return 0;
++}
++
++int x7_cmd_write_info(const char *path, const char *emu,
++		      const char *state_pattern, const char *cheats)
++{
++	char tmp[512];
++	FILE *f;
++
++	f = open_temp(path, tmp, sizeof(tmp));
++	if (!f)
++		return -1;
++	fprintf(f, "emu=%s\nstate=%s\ncheats=%s\n", emu, state_pattern, cheats);
++	return close_temp(f, tmp, path);
++}
++
++/* One description, with the separators of the line format turned into
++ * spaces. */
++static void write_desc(FILE *f, const char *desc)
++{
++	if (!desc)
++		return;
++	for (; *desc; desc++)
++		fputc((*desc == '\t' || *desc == '\n' || *desc == '\r')
++		      ? ' ' : *desc, f);
++}
++
++int x7_cmd_write_cheats(const char *path, x7_cmd_cheat_fn get, void *arg)
++{
++	char tmp[512];
++	const char *desc;
++	FILE *f;
++	int i, on, r;
++
++	f = open_temp(path, tmp, sizeof(tmp));
++	if (!f)
++		return -1;
++	for (i = 0; get && (r = get(i, &on, &desc, arg)) >= 0; i++) {
++		if (r > 0)
++			continue;	/* left out; its index stays unused */
++		fprintf(f, "%d\t%d\t", i, on ? 1 : 0);
++		write_desc(f, desc);
++		fputc('\n', f);
++	}
++	return close_temp(f, tmp, path);
++}
+diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
+new file mode 100644
+index 0000000..7887b50
+--- /dev/null
++++ b/src/port/r36sx/x7_cmd.h
+@@ -0,0 +1,96 @@
++#ifndef X7_CMD_H
++#define X7_CMD_H
++
++/*
++ * Command channel and status files for the X7 Game frontend.
++ *
++ * The emulator's stdin is a FIFO the frontend writes to. Commands are text
++ * lines: SAVE_STATE_SLOT <n>, LOAD_STATE_SLOT <n>, MENU_TOGGLE and
++ * CHEAT_SET <index> <0|1>. x7_cmd_poll() reads what has arrived without
++ * blocking (call it once per frame) and hands complete lines to the
++ * callbacks; unknown, malformed and over-long lines are dropped. A batch of
++ * commands in one read ends with one batch_end() call.
++ *
++ * x7_cmd_write_info() and x7_cmd_write_cheats() write the files the
++ * frontend reads, through a temporary file and a rename so it never sees a
++ * half-written file.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ */
++
++#include <stddef.h>
++
++struct x7_cmd_ops {
++	void (*save_state)(int slot);
++	void (*load_state)(int slot);
++	void (*menu_toggle)(void);
++	void (*cheat_set)(int index, int on);
++	/* once after a read that carried at least one command */
++	void (*batch_end)(void);
++};
++
++/* Turns the channel on when stdin is a FIFO (what x7-launch opens for the
++ * game). A terminal, /dev/null or a closed stdin leaves it off, so nothing
++ * is ever read from them. */
++void x7_cmd_init(void);
++
++/* Reads once from stdin; never blocks and never spins (end-of-file turns
++ * the channel off). Run it where the pad is read, once per frame. */
++void x7_cmd_poll(const struct x7_cmd_ops *ops);
++
++/* The channel's fd, for poll() while a menu sleeps; -1 when the channel is
++ * off. Readable means x7_cmd_poll() has something to take. */
++int x7_cmd_fd(void);
++
++/* The line assembler behind x7_cmd_poll(), for tests: feeds len bytes of
++ * input and runs every command that is complete. */
++void x7_cmd_feed(const char *data, size_t len, const struct x7_cmd_ops *ops);
++
++/* Save states and loads asked for while the emulator is writing a memory
++ * card wait for it, and are given up after ~10 s of running frames (time
++ * spent stopped does not count: it is measured in polls, one per frame). */
++struct x7_cmd_state_ops {
++	int (*busy)(void *arg);		/* nonzero: not safe yet */
++	void (*run)(int slot, int load, void *arg);
++	void *arg;
++};
++
++/* Runs the request at once, or queues it behind earlier ones and behind
++ * the memory card write. */
++void x7_cmd_queue_state(int slot, int load,
++			const struct x7_cmd_state_ops *ops);
++
++/* Call once per frame: runs the oldest queued request when the memory card
++ * is idle, or forgets it after ~10 s of waiting frames. */
++void x7_cmd_poll_states(const struct x7_cmd_state_ops *ops);
++
++/* Throws away everything queued (the menu starts, with its own saves). */
++void x7_cmd_reset_states(void);
++
++/* cheat.c stores the state in a signed 2-bit bitfield: the 2 it uses for an
++ * M code reads back as -2, so anything that is neither 0 (off) nor 1 (on)
++ * is an M code and cannot be switched. */
++int x7_cmd_cheat_switchable(int state);
++
++/* "<dir>/<id>.%d.sav" with '%' doubled so the frontend can printf() it,
++ * and with %d left for the slot. Returns -1 (writes nothing usable) when a
++ * path contains a newline, which would break the line format. */
++int x7_cmd_state_pattern(char *out, size_t size, const char *dir,
++			 const char *id);
++
++/* Files, written on the device as "/run/x7-emu.info" and
++ * "/run/x7-emu.cheats". Both return 0 on success, -1 on failure. */
++int x7_cmd_write_info(const char *path, const char *emu,
++		      const char *state_pattern, const char *cheats);
++
++/* Fills entry index; returns 0 with *on (0/1) and *desc set, 1 to leave
++ * that index out of the list (gaps are fine), or -1 at the end. Tabs and
++ * newlines in desc become spaces. */
++typedef int (*x7_cmd_cheat_fn)(int index, int *on, const char **desc,
++			       void *arg);
++int x7_cmd_write_cheats(const char *path, x7_cmd_cheat_fn get, void *arg);
++
++#endif
+diff --git a/src/port/r36sx/x7_hw.c b/src/port/r36sx/x7_hw.c
+index b58fc4b..f466fbe 100644
+--- a/src/port/r36sx/x7_hw.c
++++ b/src/port/r36sx/x7_hw.c
+@@ -371,7 +371,17 @@ static int in_fd[MAX_IN];
+ static int n_in = 0;
+ static int have_pad = 0;   /* in_fd[0] is the virtual pad (and the only fd) */
+ static uint32_t held = 0;
++/* buttons held across a SIGCONT: pressed for the frontend's menu, hidden
++ * from the game until released */
++static uint32_t resume_mask = 0;
+ static unsigned int last_scan_ms = 0;
++/* SIGCONT seen: the frontend let go of the pad, so the releases that
++ * happened while it had it never reached us; read the devices again */
++static volatile sig_atomic_t input_resync = 0;
++
++#define X7B_ALL (X7B_B | X7B_A | X7B_X | X7B_Y | X7B_L1 | X7B_R1 | \
++		 X7B_L2 | X7B_R2 | X7B_SELECT | X7B_START | X7B_FN | \
++		 X7B_UP | X7B_DOWN | X7B_LEFT | X7B_RIGHT)
+ 
+ static uint32_t key_bit(unsigned int code)
+ {
+@@ -408,29 +418,49 @@ static void set_hat(unsigned int axis, int value)
+ 	}
+ }
+ 
+-/* after SYN_DROPPED (or on open): read the device's current state */
+-static void resync(int fd)
++/* the buttons one device reports as held now */
++static uint32_t device_held(int fd)
+ {
+ 	unsigned long keys[(KEY_MAX + LONG_BITS) / LONG_BITS];
+ 	struct input_absinfo abs;
++	uint32_t mask = 0;
+ 	unsigned int c;
+ 
+ 	memset(keys, 0, sizeof(keys));
+ 	if (ioctl(fd, EVIOCGKEY(sizeof(keys)), keys) >= 0) {
+ 		for (c = BTN_MISC; c <= BTN_DPAD_RIGHT; c++) {
+ 			uint32_t b = key_bit(c);
+-			if (!b)
+-				continue;
+-			if (TEST_BIT(keys, c))
+-				held |= b;
+-			else
+-				held &= ~b;
++			if (b && TEST_BIT(keys, c))
++				mask |= b;
+ 		}
+ 	}
+-	if (ioctl(fd, EVIOCGABS(ABS_HAT0X), &abs) >= 0)
+-		set_hat(ABS_HAT0X, abs.value);
+-	if (ioctl(fd, EVIOCGABS(ABS_HAT0Y), &abs) >= 0)
+-		set_hat(ABS_HAT0Y, abs.value);
++	if (ioctl(fd, EVIOCGABS(ABS_HAT0X), &abs) >= 0) {
++		if (abs.value < 0) mask |= X7B_LEFT;
++		else if (abs.value > 0) mask |= X7B_RIGHT;
++	}
++	if (ioctl(fd, EVIOCGABS(ABS_HAT0Y), &abs) >= 0) {
++		if (abs.value < 0) mask |= X7B_UP;
++		else if (abs.value > 0) mask |= X7B_DOWN;
++	}
++	return mask;
++}
++
++/* after SYN_DROPPED (or on open): read the device's current state */
++static void resync(int fd)
++{
++	held = (held & ~X7B_ALL) | device_held(fd);
++}
++
++/* Read every open device; used after SIGCONT, when the frontend that had
++ * grabbed the pad let go of it and releases were swallowed. */
++static void resync_all(void)
++{
++	uint32_t mask = 0;
++	int i;
++
++	for (i = 0; i < n_in; i++)
++		mask |= device_held(in_fd[i]);
++	held = mask;
+ }
+ 
+ static void close_inputs(void)
+@@ -534,6 +564,14 @@ uint32_t x7_input_poll(void)
+ 	struct input_event ev[32];
+ 	int i, j;
+ 
++	if (input_resync) {
++		input_resync = 0;
++		resync_all();
++		/* whatever is still held now was pressed for the frontend's
++		 * menu: hide it until it is released */
++		resume_mask = held;
++	}
++
+ 	for (i = 0; i < n_in; i++) {
+ 		for (;;) {
+ 			ssize_t r = read(in_fd[i], ev, sizeof(ev));
+@@ -576,7 +614,7 @@ uint32_t x7_input_poll(void)
+ 		if (!use_pad() && n_in == 0)
+ 			scan_inputs(0);
+ 	}
+-	return held;
++	return x7_input_resume_mask(held, &resume_mask);
+ }
+ 
+ /* ===================================================== signals */
+@@ -586,9 +624,9 @@ static volatile sig_atomic_t quit_requested = 0;
+  * end, so a SIGTERM that comes just before poll() still wakes it */
+ static int quit_pipe[2] = { -1, -1 };
+ 
+-uint32_t x7_input_wait(int timeout_ms)
++uint32_t x7_input_wait(int timeout_ms, int extra_fd)
+ {
+-	struct pollfd pfd[MAX_IN + 1];
++	struct pollfd pfd[MAX_IN + 2];
+ 	int i, n = 0;
+ 
+ 	/* without the pad, wake up at least once a second to look for it */
+@@ -599,6 +637,14 @@ uint32_t x7_input_wait(int timeout_ms)
+ 		pfd[n].events = POLLIN;
+ 		pfd[n++].revents = 0;
+ 	}
++	/* SIGCONT is process-directed and may be handled by another thread
++	 * (the CD audio player), so waking on the command itself is what
++	 * makes the menu answer promptly. The caller reads it right after. */
++	if (extra_fd >= 0) {
++		pfd[n].fd = extra_fd;
++		pfd[n].events = POLLIN;
++		pfd[n++].revents = 0;
++	}
+ 	if (quit_pipe[0] >= 0) {
+ 		pfd[n].fd = quit_pipe[0];
+ 		pfd[n].events = POLLIN;
+@@ -658,6 +704,17 @@ static void on_crash(int sig)
+ 	_exit(128 + sig);
+ }
+ 
++/* The frontend continues us after its menu; it had grabbed the pad, so any
++ * release during that time was never reported to us. The signal may be
++ * taken by any thread (CD audio plays in one), so it only leaves a note;
++ * x7_input_poll() asks the devices on the next frame, and the command FIFO
++ * is what wakes the menu's poll. */
++static void on_cont(int sig)
++{
++	(void)sig;
++	input_resync = 1;
++}
++
+ void x7_signals_init(void)
+ {
+ 	struct sigaction sa;
+@@ -678,6 +735,10 @@ void x7_signals_init(void)
+ 	for (i = 0; i < sizeof(quit_sigs) / sizeof(quit_sigs[0]); i++)
+ 		sigaction(quit_sigs[i], &sa, NULL);
+ 
++	sa.sa_handler = on_cont;
++	sa.sa_flags = SA_RESTART;
++	sigaction(SIGCONT, &sa, NULL);
++
+ 	sa.sa_handler = on_alarm;
+ 	sa.sa_flags = 0;
+ 	sigaction(SIGALRM, &sa, NULL);
+diff --git a/src/port/r36sx/x7_hw.h b/src/port/r36sx/x7_hw.h
+index 3bc1e72..26869d4 100644
+--- a/src/port/r36sx/x7_hw.h
++++ b/src/port/r36sx/x7_hw.h
+@@ -105,10 +105,20 @@ void x7_input_init(int wait_ms);
+ void x7_input_shutdown(void);
+ /* Reads the pending input events; returns the X7B_* bits held now. */
+ uint32_t x7_input_poll(void);
+-/* Sleeps until an input event (or timeout_ms; -1: no timeout, but at most
+- * 1 s while the virtual pad is missing; a signal also wakes it), then does
++/* Sleeps until an input event, a readable extra_fd (the frontend's command
++ * FIFO; -1 for none), or timeout_ms (-1: no timeout, but at most 1 s while
++ * the virtual pad is missing; a signal also wakes it), then does
+  * x7_input_poll(). */
+-uint32_t x7_input_wait(int timeout_ms);
++uint32_t x7_input_wait(int timeout_ms, int extra_fd);
++
++/* Buttons held when the frontend gave the pad back were pressed for its
++ * menu, not for the game. *mask keeps them; each poll drops the ones that
++ * have been released since and hides the rest from the game. */
++static inline uint32_t x7_input_resume_mask(uint32_t held, uint32_t *mask)
++{
++	*mask &= held;
++	return held & ~*mask;
++}
+ 
+ /* ------------------------------------------------------------- video out */
+ 
