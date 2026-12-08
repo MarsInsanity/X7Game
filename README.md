@@ -167,6 +167,8 @@ is set (the console has no clock battery).
 | Y | screenshot | B | pause |
 | SELECT | reset | | |
 
+In RetroArch's menu, as everywhere on the console, A chooses and B goes back.
+
 **In a PlayStation game (PCSX4All):** B = Cross, A = Circle, X = Triangle,
 Y = Square, plus L1/R1/L2/R2, SELECT, START and the D-pad. **FN** opens the
 emulator's menu (D-pad to move, A to choose, B back, FN or SELECT back to the
