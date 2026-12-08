@@ -1,6 +1,7 @@
 # X7 Game low-poly model: wswan (media)
 # 151 triangles, 126 vertices, 5 colours (RGB565); cm, Y up, front +Z
 # image_aspect 0.8444 (width / height of the picture area)
+# shell c_393842 c_6B6D7B c_525563
 mtllib wswan.mtl
 o wswan
 v -2.2000 0.3000 0.2700

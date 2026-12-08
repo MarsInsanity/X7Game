@@ -1,6 +1,7 @@
 # X7 Game low-poly model: ngp (media)
 # 111 triangles, 135 vertices, 6 colours (RGB565); cm, Y up, front +Z
 # image_aspect 1.7037 (width / height of the picture area)
+# shell c_313039 c_4A4952 c_5A5D6B c_949A9C
 mtllib ngp.mtl
 o ngp
 v -2.8500 0.5500 0.3000

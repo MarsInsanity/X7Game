@@ -41,8 +41,15 @@ runs this while building (x7-frontend.mk); the files go to
       vert[nverts]: f32 x, y, z;  u8 part (0xFF = body / not a moving part,
                     else part index); u8 pad[3]
       tri[ntris]:  u16 a, b, c;  u16 color565;  u8 flags (bit0 = image
-                    triangle);  u8 pad[3];  f32 uv[6] (u0 v0 u1 v1 u2 v2;
-                    zeros if not image)
+                    triangle, bit1 = shell triangle);  u8 pad[3];
+                    f32 uv[6] (u0 v0 u1 v1 u2 v2; zeros if not image)
+
+The media OBJ may carry a header comment "shell c_RRGGBB c_RRGGBB ..."
+that names the plastic shell's materials (the body colour and its darker /
+lighter variants). Triangles drawn with those colours get flag bit1, which
+lets the frontend recolour the cartridge without touching labels,
+contacts, screws or windows. The line is optional: a model without it loads
+exactly as before, with no shell triangles.
 
 A vertex used by triangles of different parts is duplicated, one copy per
 (vertex index, part), exactly like scene.py's vmap. OBJ groups that are not
@@ -110,15 +117,87 @@ def pack_part(name, spec):
                        *pivot, *axis, angle, *slide)
 
 
-def pack_mesh(mdl, part_index, all_body):
+def _read_mtl_colors(mtl_path):
+    """material name -> (r, g, b) as load_model reads it from Kd."""
+    mats = {}
+    name = None
+    for line in open(mtl_path):
+        if line.startswith('newmtl '):
+            name = line.split(None, 1)[1].strip()
+        elif line.startswith('Kd ') and name:
+            r, g, b = (float(x) for x in line.split()[1:4])
+            mats[name] = (int(round(r * 255)), int(round(g * 255)),
+                          int(round(b * 255)))
+    return mats
+
+
+def read_shell_colors(obj_path):
+    """The RGB565 colours of the materials named on the OBJ's "# shell"
+    header line, as pack_mesh sees them (from the MTL Kd, the same source
+    load_model uses). Returns a set; an empty set means the model has no
+    shell line, which is legal. Raises ValueError for an empty shell line,
+    a missing material, or a Kd that disagrees with the c_RRGGBB name."""
+    materials = []
+    seen = False
+    have = set()
+    mtl_path = None
+    with open(obj_path) as f:
+        for line in f:
+            line = line.rstrip('\n')
+            if line.startswith('mtllib '):
+                mtl_path = os.path.join(os.path.dirname(obj_path),
+                                        line.split(None, 1)[1].strip())
+            elif line.startswith('usemtl '):
+                have.add(line.split(None, 1)[1].strip())
+            elif line == '# shell' or line.startswith('# shell '):
+                seen = True
+                materials += line[len('# shell'):].split()
+    if not seen:
+        return set()
+    if not materials:
+        _fail('%s: the "# shell" line is present but names no materials'
+              % obj_path)
+    missing = [m for m in materials if m not in have]
+    if missing:
+        _fail('%s: "# shell" names materials the model does not use: %s'
+              % (obj_path, ', '.join(missing)))
+    if not mtl_path or not os.path.exists(mtl_path):
+        _fail('%s: "# shell" but no readable mtllib (load_model would draw '
+              'its fallback grey)' % obj_path)
+    mtl = _read_mtl_colors(mtl_path)
+    colors = set()
+    for m in materials:
+        if len(m) != 8 or not m.startswith('c_'):
+            _fail('%s: "# shell": "%s" is not a c_RRGGBB material'
+                  % (obj_path, m))
+        try:
+            rgb = tuple(int(m[2 + 2 * k:4 + 2 * k], 16) for k in range(3))
+        except ValueError:
+            _fail('%s: "# shell": "%s" is not a c_RRGGBB material'
+                  % (obj_path, m))
+        if m not in mtl:
+            _fail('%s: "# shell": "%s" has no Kd in %s (load_model would '
+                  'fall back to grey)' % (obj_path, m, mtl_path))
+        actual = _color565(mtl[m])
+        if actual != _color565(rgb):
+            _fail('%s: "# shell": "%s" expands to 0x%04X but its Kd gives '
+                  '0x%04X; the tags would not match any triangle'
+                  % (obj_path, m, _color565(rgb), actual))
+        colors.add(actual)
+    return colors
+
+
+def pack_mesh(mdl, part_index, all_body, shell=None):
     """One mesh. mdl: load_model dict; part_index: part name -> index ({}
-    for the media, which is all body). Vertices shared by triangles of
+    for the media, which is all body); shell: RGB565 colours of the plastic
+    shell (media only), flagged with bit1. Vertices shared by triangles of
     different parts are duplicated, one copy per (vertex, part), like
-    scene.py's vmap. Returns (bytes, ntris)."""
+    scene.py's vmap. Returns (bytes, ntris, nshell)."""
     verts = []                       # (x, y, z, part byte)
     vmap = {}
     tris = []
     fallback = 0
+    nshell = 0
     for ia, ib, ic, col, part, uvi in mdl['tris']:
         idx = []
         for i in (ia, ib, ic):
@@ -131,6 +210,9 @@ def pack_mesh(mdl, part_index, all_body):
             idx.append(vmap[key])
         if uvi is None:
             flags, uv = 0, (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            if shell and _color565(col) in shell:
+                flags |= 2
+                nshell += 1
         else:
             flags = 1
             if fallback == 0:
@@ -150,7 +232,7 @@ def pack_mesh(mdl, part_index, all_body):
         out += struct.pack('<fffBBBB', x, y, z, p, 0, 0, 0)
     for a, b, c, col, flags, uv in tris:
         out += struct.pack('<HHHHBBBB6f', a, b, c, col, flags, 0, 0, 0, *uv)
-    return out, len(tris)
+    return out, len(tris), nshell
 
 
 def pack_system(path):
@@ -160,7 +242,9 @@ def pack_system(path):
         s = json.load(f)
     base = os.path.dirname(os.path.abspath(path))
     console = load_model(os.path.normpath(os.path.join(base, s['console'])))
-    media = load_model(os.path.normpath(os.path.join(base, s['media'])))
+    media_path = os.path.normpath(os.path.join(base, s['media']))
+    media = load_model(media_path)
+    shell_colors = read_shell_colors(media_path)
     parts = s.get('parts', {})
     path_pts = s['path']
     steps = s.get('steps', [])
@@ -210,8 +294,12 @@ def pack_system(path):
         for n in st.get('close', []):
             cmask |= 1 << part_index[n]
         out += struct.pack('<fiiII', float(st['time']), ma, mb, omask, cmask)
-    cdata, nct = pack_mesh(console, part_index, False)
-    mdata, nmt = pack_mesh(media, {}, True)
+    cdata, nct, _ncs = pack_mesh(console, part_index, False)
+    mdata, nmt, nshell = pack_mesh(media, {}, True, shell_colors)
+    if shell_colors and nshell == 0:
+        _fail('%s: "# shell" names materials but no media triangle got the '
+              'shell flag (are they all image triangles, or missing from '
+              'the MTL?)' % media_path)
     out += cdata
     out += mdata
     return bytes(out), nct, nmt, len(names)

@@ -12,6 +12,10 @@
 #define X7_PART_KIND_HINGE	0
 #define X7_PART_KIND_SLIDE	1
 
+/* triangle flags (struct x7_tri.flags) */
+#define X7_TRI_IMAGE	0x01	/* bit0: draws the game's picture */
+#define X7_TRI_SHELL	0x02	/* bit1: part of the cartridge's plastic shell */
+
 struct x7_part {
 	char name[16];
 	int kind;
@@ -25,7 +29,7 @@ struct x7_vert {
 
 struct x7_tri {
 	uint16_t a, b, c, color;
-	uint8_t flags;		/* bit0 = image triangle */
+	uint8_t flags;		/* X7_TRI_IMAGE, X7_TRI_SHELL */
 	float uv[6];
 };
 

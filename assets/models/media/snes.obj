@@ -1,6 +1,7 @@
 # X7 Game low-poly model: snes (media)
 # 152 triangles, 178 vertices, 8 colours (RGB565); cm, Y up, front +Z
 # image_aspect 2.2857 (width / height of the picture area)
+# shell c_ADAAB5 c_C6C3CE c_5A5D6B c_8C8E94
 mtllib snes.mtl
 o snes
 v -6.5000 8.1000 0.8000

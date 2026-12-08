@@ -1,6 +1,7 @@
 # X7 Game low-poly model: gb (media)
 # 101 triangles, 159 vertices, 9 colours (RGB565); cm, Y up, front +Z
 # image_aspect 1.1088 (width / height of the picture area)
+# shell c_B5AEB5 c_736D7B c_9C9EA5 c_CECBCE c_7B7984 c_94929C c_63616B
 mtllib gb.mtl
 o gb
 v -2.8300 6.5000 0.3600

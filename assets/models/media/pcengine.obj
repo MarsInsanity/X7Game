@@ -1,6 +1,7 @@
 # X7 Game low-poly model: pcengine (media)
 # 115 triangles, 137 vertices, 8 colours (RGB565); cm, Y up, front +Z
 # image_aspect 1.1667 (width / height of the picture area)
+# shell c_DEDFE7 c_ADB2BD c_8C8E94 c_949AA5 c_E7EBEF c_84828C
 mtllib pcengine.mtl
 o pcengine
 v 2.7000 0.2500 0.1500

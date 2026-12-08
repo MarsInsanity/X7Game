@@ -450,6 +450,11 @@ class Model:
 
     def save(self, path=None):
         """Write <path or assets/models/<kind>s/<name>>.obj and .mtl; returns the .obj path."""
+        # This writer never emits the "# shell" header line that tags a
+        # media model's plastic shell for recolouring, so regenerating a
+        # model from code drops the tag. Re-add the line afterwards (and see
+        # tools/frontend/README.md): mkmodels.py rejects a "# shell" line
+        # whose materials are empty, unused, or no longer match their Kd.
         if path is None:
             path = os.path.join(ROOT, 'assets', 'models', KIND_DIRS[self.kind], self.name + '.obj')
         os.makedirs(os.path.dirname(path), exist_ok=True)

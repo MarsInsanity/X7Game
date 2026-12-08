@@ -1,6 +1,7 @@
 # X7 Game low-poly model: neogeo (media)
 # 184 triangles, 246 vertices, 8 colours (RGB565); cm, Y up, front +Z
 # image_aspect 1.3664 (width / height of the picture area)
+# shell c_292829 c_4A4D4A c_6B6D6B c_080808
 mtllib neogeo.mtl
 o neogeo
 v -9.2500 12.9000 1.7000

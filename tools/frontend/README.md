@@ -16,6 +16,18 @@ Packs the 3D models into the frontend's `.x7s` files: for every
 
 Stdlib only (host python3); the output is deterministic.
 
+### `# shell` header line
+
+A media OBJ may carry one header comment listing the materials that make up
+the cartridge's plastic shell (the body colour plus its darker/lighter
+variants for grooves, recesses and edges), for example
+`# shell c_ADAAB5 c_C6C3CE c_5A5D6B`; they must be `c_RRGGBB` material
+names that the model uses. The packer sets flag bit1 on those triangles so
+the frontend can recolour the shell without touching labels, contacts,
+screws or windows. The line is optional (no line means no shell, which is
+correct for optical discs and the arcade PCB); an empty line, an unknown
+material, or a material whose MTL `Kd` does not match its name is an error.
+
 ## mklabel.py
 
 Converts a picture into the frontend's cartridge label file (`.x7l`):
