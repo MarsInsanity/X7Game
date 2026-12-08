@@ -7,10 +7,11 @@ RAM). X7 Game replaces the locked-down stock "hOS" (Linux 4.4) with a modern
 card. The console's flash chip is never touched: put the stock card back and
 the console is exactly as it was.
 
-The base OS is done; **emulation is being added now**. Until the real
-frontend arrives, the screen shows a simple text-mode **test game list**
-that browses `X7DATA/roms` and starts each game in its emulator (see
-[Playing games](#playing-games-test-stage)).
+The base OS is done; **emulation is being added now**. The screen shows the
+first version of the X7 Game **frontend**: the Games page, a carousel of 3D
+consoles and their cartridges drawn on the CPU, which starts each game in
+its emulator (see [Playing games](#playing-games)). Apps and Settings come
+later.
 
 > **Status:** the base OS (boot, screen, buttons, sound, data partition, USB
 > shell, updates) works on a real R36SX. Emulation is new and still being
@@ -25,17 +26,17 @@ that browses `X7DATA/roms` and starts each game in its emulator (see
 | Image | one `.img` of about 54 MiB (FAT32 boot partition + root file system) |
 | Data partition | made at the first start on the rest of the card: **X7DATA** (exFAT), a second drive on a PC, for ROMs, BIOS files, saves, music, videos and photos (RecalBox folder names). Flashing a newer image keeps it |
 | Updates | copy a `.x7update` file into X7DATA and switch on: installed into the second system slot, verified, then the console restarts into it; data and settings stay, the previous version stays available |
-| Screen | the boot log, then the test game list (`x7-browser`); its **System information** page shows the hardware state and the latest hardware events |
+| Screen | the boot log, then the frontend (`x7-frontend`): 640x480, 16-bit, page-flipped; the 3D is drawn at 320x240 and doubled, the text at full resolution. If the screen can't be used it falls back to the text-mode test game list (`x7-browser`), whose **System information** page shows the hardware state and the latest hardware events |
 | Games | RetroArch (a slim build made for this console) with libretro cores for the 8/16-bit and handheld systems, Game Boy Advance and arcade; PCSX4All (with an X7 Game port) for the PlayStation |
 | Buttons | D-pad, A, B, X, Y, L1, L2, R1, R2, SELECT, START, FN, VOL+, VOL-, POWER; every press and release is logged (`/run/x7-events.log`, kept to its newest 64-256 KiB). L2, R2, VOL+, VOL-, FN, POWER and the headphone jack are interrupt-driven; the main pad is sampled every 16 ms (8 ms during games). The emulators see them as one gamepad, "X7 Game Gamepad". The analog sticks are wired to the D-pad and face buttons |
-| Display | 640x480, 32-bit colour (16.7 million colours) framebuffer console, 16-bit in games; the panel timing is the one the bootloader sets up |
+| Display | 640x480, 32-bit colour (16.7 million colours) framebuffer console, 16-bit in the frontend and in games; the panel timing is the one the bootloader sets up |
 | Sound | ALSA sound card (speaker and headphone jack). `x7-soundtest` plays test tones |
 | Brightness | FN + VOL+ / VOL- (remembered across restarts). Optional idle dimming and screen-off in `x7game.cfg` (`dim_after_s`, `screen_off_after_s`, `dim_level`; off by default): any button brings the screen back |
 | Headphones | automatic switching: headphones in = speaker off, headphones out = speaker on, printed on every change. The speaker amplifier is also off while the volume is 0 |
 | DC port | charger plugged / unplugged printed; battery % printed whenever it goes up or down |
 | OTG port | connected / disconnected printed; a **root shell over USB serial** (PuTTY) |
 | Power | POWER pressed = clean power-off; at power-on the console switches straight off again if the battery is at or below the cutoff and no charger is plugged in |
-| Crashes | a kernel driver bug (an "oops") stops only the program that hit it: the game list comes back and the details reach the logs |
+| Crashes | a kernel driver bug (an "oops") stops only the program that hit it: the frontend comes back and the details reach the logs |
 | TF2 | not supported: the R36SX's second card slot can't be used (see [Known limits](#known-limits)) |
 | Memory | about 114 MiB for programs, plus compressed memory (zram, 32 MiB by default, `zram_mb` in `x7game.cfg`, 32-128 or 0 = off) so big games aren't stopped when memory runs short |
 
@@ -76,7 +77,7 @@ On a PC the card then shows two drives:
 
 | Folder | What |
 |---|---|
-| `roms/<system>/` | games, one folder per system, named like RecalBox: `nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `mastersystem`, `gamegear`, `pcengine`, `psx`, `neogeo`, `fbneo`, ... (list: [data-folders.txt](br2-external/board/r36sx/overlay/usr/share/x7game/data-folders.txt); the systems that run today are under [Playing games](#playing-games-test-stage), the other folders wait for their emulators) |
+| `roms/<system>/` | games, one folder per system, named like RecalBox: `nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `mastersystem`, `gamegear`, `pcengine`, `psx`, `neogeo`, `fbneo`, ... (list: [data-folders.txt](br2-external/board/r36sx/overlay/usr/share/x7game/data-folders.txt); the systems that run today are under [Playing games](#playing-games), the other folders wait for their emulators) |
 | `bios/` | BIOS files some systems need |
 | `saves/` | game saves and save states |
 | `screenshots/` | screenshots |
@@ -86,7 +87,7 @@ On a PC the card then shows two drives:
 - It is exFAT (no 4 GB file limit; Windows, macOS and Linux read it). A
   FAT32 X7DATA made on a PC (or by older versions) works too.
 - If X7DATA wasn't closed cleanly (the battery ran out, the console hung),
-  the console asks at the next start, before the game list, whether to check
+  the console asks at the next start, before the games, whether to check
   and repair it (A = repair, B = not now; you're asked again next time).
   Over the USB shell: `x7-datarepair`.
 - On the console it is mounted at `/share`.
@@ -104,22 +105,34 @@ On a PC the card then shows two drives:
 - A data partition X7 Game doesn't recognise or finds damaged is left alone
   (never formatted, never mounted); check it on a PC.
 
-## Playing games (test stage)
-
-The game list on the screen is temporary: it exists to test the emulators
-until the real X7 Game frontend is written.
+## Playing games
 
 1. On a PC, copy your games into **X7DATA** `roms/<system>/` (folder names
-   below) and any BIOS files into `bios/`. Zipped cartridge games work.
+   below) and any BIOS files into `bios/`. Zipped cartridge games work. A
+   game made of several files (a CD game's `.cue` and `.bin` tracks) can
+   go in its own sub-folder: each sub-folder is one game, which starts its
+   `.m3u`, `.cue`, `.chd`, `.pbp` or `.iso` (or its first file), so don't
+   sort several games into one sub-folder. Names are shown without their
+   tags, e.g. `Tetris (USA) [!].gb` as "Tetris" (**X** shows the file).
 2. On the console pick a system, then a game, and press **A**.
 
-| Game list | |
+The Games page shows the systems that have games as 3D consoles; the one in
+the middle floats. **A** opens it: the console slides away and its games
+come in as cartridges (or discs, cards, boards). **A** on a game puts the
+cartridge into the console, and the screen switches off like an old TV
+before the game starts. After the game the cartridge comes back out.
+
+| Games page | |
 |---|---|
-| D-pad up / down | move |
-| D-pad left / right, L1 / R1 | page up / down |
-| A | open the folder / start the game |
-| B | back |
-| X | start the game with another emulator (systems that have more than one) |
+| D-pad left / right | previous / next system or game |
+| D-pad up / down | 10 games back / forward |
+| A | open the system / start the game |
+| B | back to the systems |
+| X | game information; with **left / right** in it, start the game with another emulator (systems that have more than one) |
+
+The last game started is remembered (`X7DATA/system/frontend.state`) and
+selected again next time. The time in the top bar only shows once the clock
+is set (the console has no clock battery).
 
 | Folder | System | Emulator | BIOS (in `bios/`) |
 |---|---|---|---|
@@ -142,7 +155,7 @@ until the real X7 Game frontend is written.
 
 | | | | |
 |---|---|---|---|
-| X | menu | START | quit to the game list |
+| X | menu | START | quit to the Games page |
 | R1 | save state | L1 | load state |
 | D-pad left / right | state slot - / + | R2 | fast forward on / off |
 | Y | screenshot | B | pause |
@@ -164,9 +177,10 @@ Saves and save states go to `saves/<system>/` (PlayStation:
 RetroArch's settings live in `system/retroarch/retroarch.cfg` (changes made in
 its menu are saved there; it is checked before every game and replaced with
 X7 Game's defaults if it is missing or damaged, so deleting it gets the
-defaults back). If a game doesn't start, the game list shows the error and
-`system/logs/last-game.log` holds the emulator's output. The game list also
-warns when X7DATA is read-only or almost full, because saves would fail.
+defaults back). If a game doesn't start, the frontend shows the error and
+`system/logs/last-game.log` holds the emulator's output. The frontend also
+warns, at the start and after each game, when X7DATA is read-only or almost
+full, because saves would fail.
 
 ## Updating
 
@@ -305,7 +319,9 @@ the commit its version tag points at: for a new build, use a new version.
 | `br2-external/board/r36sx/mkdisk.py`, `mkupdate.py`, `post-image.sh` | build the SD card image and the update file (card layout in `post-image.sh`) |
 | `br2-external/board/r36sx/overlay/` | the system's own files (init scripts, USB shell) |
 | `br2-external/board/r36sx/stock/` | the console's stock board files (see below) |
-| `br2-external/package/x7-hwmon/` | the console's hardware monitor, the virtual gamepad (`x7-padd`), the test game list (`x7-browser`) and `x7-datapart` (data partition table entry and clean-close check) |
+| `br2-external/package/x7-hwmon/` | the console's hardware monitor, the virtual gamepad (`x7-padd`), the test game list (`x7-browser`, the frontend's fallback) and `x7-datapart` (data partition table entry and clean-close check) |
+| `br2-external/package/x7-frontend/` | the frontend (`x7-frontend`): software 3D, the Games page, starting the games. `make -C br2-external/package/x7-frontend/src host` builds a PC test version that runs without a screen and writes snapshots (see `main.c`, `X7FE_SCRIPT`) |
+| `tools/frontend/` | `mkmodels.py` (packs `assets/models` into the frontend's `.x7s` files at build time) and `mkfont.py` (makes the font header from Roboto) |
 | `br2-external/package/retroarch/` | RetroArch: `Makefile.r36sx` (the slim build) and the `x7fb` video driver, as a patch |
 | `br2-external/package/libretro-*/` | the libretro cores |
 | `br2-external/package/libudev-zero/` | libudev without a udev daemon (RetroArch finds the gamepad with it) |
@@ -373,6 +389,14 @@ Emulation:
   (`br2-external/package/pcsx4all/`).
 - **[libchdr](https://github.com/rtissera/libchdr)** by Romain Tisserand,
   BSD-3-Clause: CHD disc images for PCSX4All.
+
+Frontend:
+
+- **[Roboto](https://github.com/google/fonts/tree/main/ofl/roboto)**,
+  Copyright 2011 The Roboto Project Authors, SIL Open Font License 1.1: the
+  frontend's font, built into it as pre-rendered glyphs
+  (`br2-external/package/x7-frontend/src/font_roboto.h`, made by
+  `tools/frontend/mkfont.py`).
 
 Hardware research used (no code copied):
 
