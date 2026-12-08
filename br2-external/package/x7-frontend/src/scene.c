@@ -121,6 +121,8 @@ static int mesh_load(struct reader *r, struct x7_mesh *m)
 			m->t[i].color = r_u16(r);
 			uint8_t flags = 0, pad[3];
 
+			/* kept whole: bit0 is the image, bit1 the shell; any
+			 * other bits are reserved and simply preserved */
 			r_bytes(r, &flags, 1);
 			r_bytes(r, pad, 3);
 			m->t[i].flags = flags;

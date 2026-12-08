@@ -1,6 +1,7 @@
 # X7 Game low-poly model: fds (media)
 # 202 triangles, 230 vertices, 8 colours (RGB565); cm, Y up, front +Z
 # image_aspect 2.6154 (width / height of the picture area)
+# shell c_FFC718 c_C68A08 c_E79E08
 mtllib fds.mtl
 o fds
 v -3.8000 0.2500 0.2500

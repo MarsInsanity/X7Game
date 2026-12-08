@@ -1,6 +1,7 @@
 # X7 Game low-poly model: mastersystem (media)
 # 106 triangles, 80 vertices, 7 colours (RGB565); cm, Y up, front +Z
 # image_aspect 3.2740 (width / height of the picture area)
+# shell c_211C21 c_393842 c_292C31 c_080808
 mtllib mastersystem.mtl
 o mastersystem
 v -4.7000 1.0000 1.0000

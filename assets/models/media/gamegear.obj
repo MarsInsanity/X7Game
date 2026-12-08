@@ -1,6 +1,7 @@
 # X7 Game low-poly model: gamegear (media)
 # 178 triangles, 152 vertices, 7 colours (RGB565); cm, Y up, front +Z
 # image_aspect 1.4250 (width / height of the picture area)
+# shell c_292C31 c_181818 c_52555A c_4A454A c_63656B
 mtllib gamegear.mtl
 o gamegear
 v -3.4000 0.0000 0.3800
