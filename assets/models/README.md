@@ -175,6 +175,9 @@ what the frontend does with them (`SettingsModel(json).scene(state)`).
     (`with m.part('lid'):`).
   - It snaps colours to RGB565 and writes OBJ/MTL. `load_model` reads OBJ/MTL
     back.
+  - A media model declares its plastic shell materials as `shell=[...]` on
+    `Model`; saving writes the `# shell` header line (see
+    `tools/frontend/README.md`).
   - `glass(rgb, opacity)` and `glow(rgb)` go wherever a colour goes.
 - **`settings.py`:** loads a settings-page JSON file, and gives the model as
   drawn in a state (`SettingsModel(path).scene(state)`): a charge such as

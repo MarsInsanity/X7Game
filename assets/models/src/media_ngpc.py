@@ -38,7 +38,7 @@ LO = 0.08                   # lip overhang left and right
 ZL = ZF + 0.15              # lip front (overhangs the front by 1.5 mm)
 LX0, LX1, LB0, LB1 = -2.05, 2.05, 1.45, 3.35   # the label (4.1 x 1.9 cm)
 
-m = Model('ngpc', 'media')
+m = Model('ngpc', 'media', shell=[SHELL, LIP, GROOVE, PLATE, ARROW])
 
 # body slab: the part that goes into the slot (top hidden under the lip,
 # dark bottom face = the connector opening seen from below)

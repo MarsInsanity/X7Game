@@ -32,7 +32,7 @@ NW, NH = hw - 0.3, 1.0      # connector end: narrower by 0.3 per side, 1.0 high
 C = 0.25                    # top corner chamfer
 OX, OZ0, OZ1, OY = NW - 0.3, ZB + 0.3, ZF - 0.25, 1.4   # connector opening (cavity)
 
-m = Model('mastersystem', 'media')
+m = Model('mastersystem', 'media', shell=[SHELL, EDGE, PANEL, GROOVE])
 
 # ---------------------------------------------------------------- shell
 outline = [(-NW, 0), (NW, 0), (NW, NH), (hw, NH), (hw, H - C), (hw - C, H),

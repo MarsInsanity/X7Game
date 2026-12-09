@@ -40,7 +40,7 @@ ZB, ZF = -0.38, 0.36         # shell back / front
 L1, L2 = ZF + 0.02, ZF + 0.04          # front decal levels
 NX, NY = 2.35, H - 0.28                # notch: x from NX to the right edge, y from NY up
 
-m = Model('gb', 'media')
+m = Model('gb', 'media', shell=[SHELL, GROOVE, PLATE, PLATE_RIM, RECESS, RIB, BOSS])
 
 # ---------------------------------------------------------------- shell
 outline = [(-XS, Y0), (XS, Y0), (XS, NY), (NX, NY), (NX, H), (-XS, H)]

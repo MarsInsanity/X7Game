@@ -47,7 +47,7 @@ PY0, PY1 = 0.8, 3.4          # board window seen through the back
 LX0, LX1, LY0, LY1 = -2.95, 2.95, 0.35, 3.4   # label recess on the front
 B = 0.09                     # paper border around the picture
 
-m = Model('wswanc', 'media')
+m = Model('wswanc', 'media', shell=[CLEAR, CLEAR_E])
 
 TOP = [p for p in Model.rounded_rect(X0, GY - 1, X1, H, R, segments=2) if p[1] > GY + 1e-6]  # (X1,H-R)..(X0,H-R)
 SIDE_Y = sorted({CH, CY, LY0, PY0, PY1, LY1, GY})

@@ -32,7 +32,7 @@ RED = (208, 40, 32)         # end label title
 HOLE = (8, 8, 10)           # connector opening walls
 DOOR = (44, 44, 50)         # dust door inside the opening
 
-m = Model('atari2600', 'media')
+m = Model('atari2600', 'media', shell=[SHELL, EDGE, PANEL, POCKET])
 
 W, H, D = 8.3, 10.0, 2.3
 hw = W / 2

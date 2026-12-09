@@ -48,7 +48,7 @@ PROFILE = [(ZF, 0.0), (ZF, YF), (0.12, 4.3), (0.02, 4.45), (-0.14, 4.5),
            (-0.30, 4.45), (-0.40, 4.30), (-0.42, 4.08),
            (-0.32, 3.86), (ZB, YB), (ZB, 0.0)]
 
-m = Model('lynx', 'media')
+m = Model('lynx', 'media', shell=[SHELL, LIP])
 
 # ---- side faces
 m.extrude_yz(PROFILE, X0, X1, SHELL, side=False)

@@ -174,7 +174,7 @@ class Model:
     """A list of coloured triangles. Every helper returns the indices of the
     triangles it added, so a part can be moved or recoloured afterwards."""
 
-    def __init__(self, name, kind):
+    def __init__(self, name, kind, shell=None):
         assert kind in KIND_DIRS, kind
         self.name = name
         self.kind = kind
@@ -184,8 +184,25 @@ class Model:
         self.uvs = {}            # triangle index -> ((u, v), (u, v), (u, v)) for IMAGE triangles
         self.image_fallback = (200, 200, 200)   # drawn when there is no picture
         self.image_frames = []   # (width_cm, height_cm) of each image area
+        self.shell = [material(c) for c in shell] if shell else []  # plastic shell materials
+        self.recolors = {}       # stored colour -> written colour (see recolor)
+        self.mtl_notes = []      # extra comment lines at the top of the .mtl
+        self.mtl_final_blank = True   # end the .mtl with a blank line
         self._part = 'body'
         self._vmap = {}
+
+    def recolor(self, mapping):
+        """Write some materials in another colour: {old colour: new colour}.
+        Faces and OBJ material blocks stay as they are, so two old colours may
+        map to one new colour and keep separate blocks, with one MTL entry.
+        Useful when only the palette changes but the OBJ layout must not."""
+        for old, new in mapping.items():
+            self.recolors[material(old)] = material(new)
+        return self
+
+    def _out(self, c):
+        """The colour a stored colour is written as (see recolor)."""
+        return c if c == IMAGE else self.recolors.get(c, c)
 
     # ----------------------------------------------------------- basics
     def _v(self, p):
@@ -477,7 +494,7 @@ class Model:
 
     # ----------------------------------------------------------- output
     def stats(self):
-        used = sorted({t[3] for t in self.tris if t[3] != IMAGE})
+        used = sorted({self._out(t[3]) for t in self.tris if t[3] != IMAGE})
         xs = [v[0] for v in self.verts] or [0]
         ys = [v[1] for v in self.verts] or [0]
         zs = [v[2] for v in self.verts] or [0]
@@ -497,11 +514,9 @@ class Model:
 
     def save(self, path=None):
         """Write <path or assets/models/<kind>s/<name>>.obj and .mtl; returns the .obj path."""
-        # This writer never emits the "# shell" header line that tags a
-        # media model's plastic shell for recolouring, so regenerating a
-        # model from code drops the tag. Re-add the line afterwards (and see
-        # tools/frontend/README.md): mkmodels.py rejects a "# shell" line
-        # whose materials are empty, unused, or no longer match their Kd.
+        # A media model may declare its plastic shell materials (`shell=[...]`
+        # to Model); they are written as the "# shell c_..." header line that
+        # tools/frontend/mkmodels.py reads (see tools/frontend/README.md).
         if path is None:
             path = os.path.join(ROOT, 'assets', 'models', KIND_DIRS[self.kind], self.name + '.obj')
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -512,6 +527,14 @@ class Model:
         colors = sorted({t[3] for t in self.tris if t[3] != IMAGE})
         if any(t[3] == IMAGE for t in self.tris):
             colors.append(IMAGE)
+        shell = [self._out(c) for c in self.shell]
+        written = {self._out(c) for c in colors}
+        assert all(c in written for c in shell), 'shell material not used in the model: %r' % (
+            [color_name(c) for c in shell if c not in written],)
+        # the MTL lists each written colour once, in colour order; image goes last
+        mtl_colors = sorted({self._out(c) for c in colors if c != IMAGE})
+        if IMAGE in colors:
+            mtl_colors.append(IMAGE)
         parts = ['body'] + sorted({p for p in self.parts.values() if p != 'body'})
         s = self.stats()
         with open(path, 'w', newline='\n') as f:
@@ -520,6 +543,8 @@ class Model:
                     % (s['triangles'], s['vertices'], s['colors']))
             if s['image_aspect']:
                 f.write('# image_aspect %.4f (width / height of the picture area)\n' % s['image_aspect'])
+            if shell:
+                f.write('# shell %s\n' % ' '.join(color_name(c) for c in shell))
             f.write('mtllib %s.mtl\no %s\n' % (base, self.name))
             for o in used:
                 v = self.verts[o]
@@ -540,7 +565,7 @@ class Model:
                     sel = [t for t in tl if self.tris[t][3] == c]
                     if not sel:
                         continue
-                    f.write('usemtl %s\n' % (c if c == IMAGE else color_name(c)))
+                    f.write('usemtl %s\n' % (c if c == IMAGE else color_name(self._out(c))))
                     for t in sel:
                         ia, ib, ic = self.tris[t][:3]
                         if c == IMAGE:
@@ -548,26 +573,31 @@ class Model:
                             f.write('f %d/%d %d/%d %d/%d\n' % (newi[ia], k, newi[ib], k + 1, newi[ic], k + 2))
                         else:
                             f.write('f %d %d %d\n' % (newi[ia], newi[ib], newi[ic]))
+        mtl = ['# X7 Game model colours: every one an exact RGB565 colour\n']
+        mtl += ['# %s\n' % note for note in self.mtl_notes]
+        for c in mtl_colors:
+            if c == IMAGE:
+                fb = self.image_fallback
+                mtl.append('# the game\'s picture; Kd is the colour drawn when there is none\n')
+                mtl.append('newmtl image\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 1\nmap_Kd image.png\n\n'
+                           % (fb[0] / 255, fb[1] / 255, fb[2] / 255))
+                continue
+            kd = (color_name(c), c[0] / 255, c[1] / 255, c[2] / 255)
+            if len(c) > 3 and c[3] == GLASS:
+                mtl.append('# glass: drawn last, both sides, far to near, blended (d = opacity)\n')
+                mtl.append('newmtl %s\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nd %.3f\nillum 4\n\n'
+                           % (kd + (c[4] / 8,)))
+            elif len(c) > 3 and c[3] == GLOW:
+                mtl.append('# glow: drawn at full brightness, not shaded\n')
+                mtl.append('newmtl %s\nKd %.6f %.6f %.6f\nKe %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 0\n\n'
+                           % (kd + kd[1:]))
+            else:
+                mtl.append('newmtl %s\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 1\n\n' % kd)
+        text = ''.join(mtl)
+        if not self.mtl_final_blank and text.endswith('\n\n'):
+            text = text[:-1]
         with open(os.path.splitext(path)[0] + '.mtl', 'w', newline='\n') as f:
-            f.write('# X7 Game model colours: every one an exact RGB565 colour\n')
-            for c in colors:
-                if c == IMAGE:
-                    fb = self.image_fallback
-                    f.write('# the game\'s picture; Kd is the colour drawn when there is none\n')
-                    f.write('newmtl image\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 1\nmap_Kd image.png\n\n'
-                            % (fb[0] / 255, fb[1] / 255, fb[2] / 255))
-                    continue
-                kd = (color_name(c), c[0] / 255, c[1] / 255, c[2] / 255)
-                if len(c) > 3 and c[3] == GLASS:
-                    f.write('# glass: drawn last, both sides, far to near, blended (d = opacity)\n')
-                    f.write('newmtl %s\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nd %.3f\nillum 4\n\n'
-                            % (kd + (c[4] / 8,)))
-                elif len(c) > 3 and c[3] == GLOW:
-                    f.write('# glow: drawn at full brightness, not shaded\n')
-                    f.write('newmtl %s\nKd %.6f %.6f %.6f\nKe %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 0\n\n'
-                            % (kd + kd[1:]))
-                else:
-                    f.write('newmtl %s\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 1\n\n' % kd)
+            f.write(text)
         return path
 
 

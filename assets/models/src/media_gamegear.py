@@ -54,7 +54,7 @@ RECESS_PTS = ([(LX0, LY0), (LX1, LY0), (LX1, UY0), (UX1, UY0)]
               + arc(UX1 - UR, UY1 - UR, UR, 0, 90, 2) + arc(UX0 + UR, UY1 - UR, UR, 90, 180, 2)
               + [(UX0, UY0), (LX0, UY0)])
 
-m = Model('gamegear', 'media')
+m = Model('gamegear', 'media', shell=[SHELL, FLOOR, WALL, OVAL, GRIP])
 
 # ---- shell: main slab (front part) + back slab around the connector notch
 NX0, NX1, NY = -2.9, 2.9, 0.7        # connector notch, open at the bottom

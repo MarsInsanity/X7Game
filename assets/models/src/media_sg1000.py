@@ -38,7 +38,7 @@ BX, BZ, BY0 = hw - 0.45, 0.08, 0.18
 # grip ribs on the side walls
 RIB0, RIB1, NRIB, RT = 6.7, 10.6, 9, 0.1
 
-m = Model('sg1000', 'media')
+m = Model('sg1000', 'media', shell=[SHELL, RIB, SEAM])
 
 
 def rect_xy(x0, y0, x1, y1, z, color, nz=1):

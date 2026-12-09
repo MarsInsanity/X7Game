@@ -37,7 +37,7 @@ ZF, ZB = D / 2, -D / 2
 R = 0.45                       # radius of the rounded top edges (front and back)
 SEG = 2                        # segments per rounded edge
 
-m = Model('megadrive', 'media')
+m = Model('megadrive', 'media', shell=[SHELL, EDGE, RIDGE, RECESS, NOTCH])
 
 
 def face(pts, z, color, nz):

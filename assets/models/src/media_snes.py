@@ -43,7 +43,7 @@ ZW = 0.8          # front of the wings
 ZF = 1.0          # front of the raised central panel
 PX = 4.35         # half width of the central panel
 
-m = Model('snes', 'media')
+m = Model('snes', 'media', shell=[SHELL, SHELL_LT, GROOVE, RECESS])
 
 # ---- body: the full-width slab, small rounded top corners seen from the front.
 # Built face by face so the bottom can hold the real connector opening and
