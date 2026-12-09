@@ -17,6 +17,10 @@ extern int minute;		/* the clock's current minute */
 void set_toast(const char *msg);
 void status_tick(void);
 void draw_panel_chrome(int x, int y, int w, int h);
+/* the hint groups at the bottom right: n buttons (a letter in a circle,
+ * a word in a pill) with their labels */
+void draw_hints(const char *const *letters, const char *const *labels,
+		int n);
 void draw_ui(int textvis);
 
 #endif

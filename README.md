@@ -136,6 +136,25 @@ on X7DATA, `system/frontend-games.cfg`), and on a game **Rename** and
 **Delete** — deleting removes the game's file and its picture from X7DATA;
 its saves and save states are kept.
 
+Search and Rename share a QWERTY on-screen keyboard (digits, letters,
+`' - . , & ! ? : ( ) " _`, Space, Delete, Done). **Shift** types the next
+letter in capitals, or the symbol of a number key (`!` `@` `#` ...); press
+it twice for Caps Lock (letters only), a third time to turn it off. The
+key caps show what the next key types. On Rename, Shift turns itself on
+for a letter when the name is empty or ends with a space, so names come out
+as "Title Case"; press Shift to type that letter in lowercase. Search ignores
+case and never capitalises.
+
+| Search / Rename keyboard | |
+|---|---|
+| D-pad | move over the keys (left / right wrap around the row) |
+| A | press the key |
+| B | delete the last character (Search: close when the query is empty) |
+| Y | space |
+| X | Shift |
+| START | Done: Search shows the results, Rename saves |
+| SELECT | Rename only: cancel |
+
 | Home | |
 |---|---|
 | D-pad left / right | previous / next system |

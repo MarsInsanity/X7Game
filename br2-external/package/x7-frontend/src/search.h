@@ -6,10 +6,9 @@
 #ifndef X7_SEARCH_H
 #define X7_SEARCH_H
 
-/* the Rename page is up, and the typed text: draw_ui() picks the
- * hints by them */
-extern int search_ren;
-extern char srch_text[];
+/* the hint groups for the keyboard focus (letters, labels; how many
+ * fit), 0 when the results have the focus: draw_ui() draws them */
+int search_hints(const char *const **letters, const char *const **labels);
 
 void open_search_page(int all, int sys, int home);
 void open_rename(void);
