@@ -20,8 +20,12 @@
 
 #define CAPACITY	"/sys/class/power_supply/battery/capacity"
 #define CHARGER		"/sys/class/power_supply/charger/online"
-#define BAT_LOW		15	/* at or below this, on battery: red */
-#define C_BAT_LOW	RGB(0xD6, 0x3A, 0x3A)
+/* the same steps and colours as the settings page's 3D battery
+ * (assets/models/settings/battery.json), so the two always agree */
+#define BAT_LOW		10	/* at or below this, on battery: red */
+#define BAT_MID		20	/* at or below this, on battery: amber */
+#define C_BAT_LOW	RGB(0xEF, 0x41, 0x42)
+#define C_BAT_MID	RGB(0xF7, 0xAE, 0x31)
 #define C_BAT_CHG	RGB(0x3A, 0xA6, 0x52)
 
 char toast[160];
@@ -130,8 +134,9 @@ static void status_text(char *buf, size_t n)
 
 /* The battery at (600, 16), 30x18 with the nub on the left, as before:
  * a grey outline and, inside it, a bar as long as the charge, anchored at
- * the end away from the nub. Black normally, red when low on battery,
- * green while charging; an empty outline when the level is unknown. */
+ * the end away from the nub. Black normally; on battery amber at 20 %
+ * or less and red at 10 % or less; green while charging; an empty
+ * outline when the level is unknown. */
 static void draw_battery(void)
 {
 	const int x = 602, y = 16, w = 28, h = 18;	/* the body */
@@ -148,6 +153,8 @@ static void draw_battery(void)
 		c = C_BAT_CHG;
 	else if (cap_pct <= BAT_LOW)
 		c = C_BAT_LOW;
+	else if (cap_pct <= BAT_MID)
+		c = C_BAT_MID;
 	len = (bw * cap_pct + 50) / 100;
 	if (cap_pct > 0 && len < 2)
 		len = 2;	/* a sliver stays visible until it is empty */
