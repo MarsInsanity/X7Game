@@ -154,7 +154,7 @@ what the frontend does with them (`SettingsModel(json).scene(state)`).
     - `cap_l`: the left end, in the first stretch's colour.
     - `cap_r`: moved to the end of the last stretch, in its colour.
     - `free`, `free_cap`: the glass rest, and its end at x = 6.
-  - Drawn: 32 triangles a stretch, plus 60. With all 9 categories that is 362.
+  - Drawn: 32 triangles a stretch, plus 74. With all 9 categories that is 362.
   - Very small shares come out as slivers. The frontend may want a minimum
     width.
   - The category list and colours are a suggestion, for the owner's review.

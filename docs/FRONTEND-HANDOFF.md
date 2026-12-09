@@ -291,6 +291,8 @@ file saying how it follows a live value.
 - **The rules:** `assets/models/README.md` ("Glass and glow",
   "Settings-page models"). `tools/models/settings.py` and `render.py
   --settings` are the reference.
+- **What the frontend needs for them:**
+  [SETTINGS-MODELS-HANDOFF.md](SETTINGS-MODELS-HANDOFF.md).
 
 **`assets/icons/`**: the six app icons as one-colour SVGs on a 48x48 grid,
 in the accent colour.
