@@ -13,7 +13,9 @@ vector is a network of vertices and cubic Bezier segments, filled by the
 winding rule of its regions.
 
 The icons the design has no vector for (About, the chevron, the tick, the
-sun) are built here from the same kind of paths, in design units where
+sun, the Customization palette, the volume pill's speakers) are built
+here from the same kind of
+paths, in design units where
 the icon is 46 px tall. Every icon is rendered at the heights the pages
 use; the mask keeps its aspect and is centred in a pixel-aligned box.
 Rendering supersamples 8x8 and writes 8-bit coverage, so the console only
@@ -210,7 +212,39 @@ def design_icons():
                  (28.09, 35.21), (35.21, 35.21), (35.21, 28.09),
                  (40.3, 23.0), (35.21, 17.91), (35.21, 10.79),
                  (28.09, 10.79)]
+    # a painter's palette: a ring as thick as the handheld's body, four
+    # paint dots, and the thumb hole as a small ring at the lower right
+    palette = [
+        ('evenOdd', [circle(23.0, 23.0, 21.0), circle(23.0, 23.0, 17.0)]),
+        ('nonZero', [circle(13.5, 21.0, 3.0, n=24),
+                     circle(18.0, 12.5, 3.0, n=24),
+                     circle(28.0, 12.5, 3.0, n=24),
+                     circle(32.5, 21.0, 3.0, n=24)]),
+        ('evenOdd', [circle(29.0, 31.0, 5.5, n=32),
+                     circle(29.0, 31.0, 2.3, n=32)]),
+    ]
+    # the volume pill's speaker: a body and its cone, 0 to 3 sound waves
+    # (arcs as thick as the chevron's stroke), or a cross for muted
+    speaker = [(6.0, 17.0), (14.0, 17.0), (25.0, 8.0), (25.0, 38.0),
+               (14.0, 29.0), (6.0, 29.0)]
+
+    def wave(r):
+        pts = [(25.0 + r * math.cos(math.radians(a)),
+                23.0 + r * math.sin(math.radians(a)))
+               for a in range(-50, 51, 5)]
+        return stroke(pts, 3.4)
+
+    def volume(n):
+        return [('nonZero', [speaker] + [wave(r) for r in
+                                         (7.5, 13.0, 18.5)[:n]])]
+    mute = [('nonZero', [speaker, stroke([(31.0, 17.0), (43.0, 29.0)], 3.4),
+                         stroke([(43.0, 17.0), (31.0, 29.0)], 3.4)])]
     return {
+        'VOL0': (46.0, volume(0)),
+        'VOL1': (46.0, volume(1)),
+        'VOL2': (46.0, volume(2)),
+        'VOL3': (46.0, volume(3)),
+        'MUTE': (46.0, mute),
         'ABOUT': (42.0, [('nonZero', handheld)]),
         'CHEVRON': (26.0, [('nonZero',
                             [stroke([(5.0, 7.0), (19.0, 23.0),
@@ -219,7 +253,132 @@ def design_icons():
                           [stroke([(9.0, 25.0), (19.0, 35.0),
                                    (38.0, 12.0)], 4.6)])]),
         'SUN': (46.0, [('nonZero', [sun_outer, sun_inner])]),
+        'PALETTE': (46.0, palette),
     }
+
+
+# the Apps tab's icons: assets/icons/<stem>.svg (one path on a 48 x 48
+# view box, fill-rule evenodd; mkicons.py there writes them)
+SVG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       '..', '..', 'assets', 'icons')
+SVG_ICONS = {'APP_RETROARCH': 'retroarch', 'APP_PCSX4ALL': 'pcsx4all'}
+SVG_BOX = 48.0
+
+
+def svg_arc(p0, rx, ry, phi, large, sweep, p1, n=24):
+    """The points of an SVG elliptical arc from p0 to p1 (the endpoint
+    form converted to the centre form), p0 excluded."""
+    if rx == 0 or ry == 0 or p0 == p1:
+        return [p1]
+    rx, ry = abs(rx), abs(ry)
+    c, s = math.cos(math.radians(phi)), math.sin(math.radians(phi))
+    dx, dy = (p0[0] - p1[0]) / 2.0, (p0[1] - p1[1]) / 2.0
+    x1, y1 = c * dx + s * dy, -s * dx + c * dy
+    lam = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry)
+    if lam > 1:
+        rx, ry = rx * math.sqrt(lam), ry * math.sqrt(lam)
+    num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1
+    den = rx * rx * y1 * y1 + ry * ry * x1 * x1
+    k = math.sqrt(max(0.0, num / den)) if den else 0.0
+    if large == sweep:
+        k = -k
+    cx1, cy1 = k * rx * y1 / ry, -k * ry * x1 / rx
+    cx = c * cx1 - s * cy1 + (p0[0] + p1[0]) / 2.0
+    cy = s * cx1 + c * cy1 + (p0[1] + p1[1]) / 2.0
+
+    def ang(ux, uy, vx, vy):
+        a = math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
+        return a
+
+    t1 = ang(1, 0, (x1 - cx1) / rx, (y1 - cy1) / ry)
+    dt = ang((x1 - cx1) / rx, (y1 - cy1) / ry,
+             (-x1 - cx1) / rx, (-y1 - cy1) / ry)
+    if not sweep and dt > 0:
+        dt -= 2 * math.pi
+    elif sweep and dt < 0:
+        dt += 2 * math.pi
+    pts = []
+    for i in range(1, n + 1):
+        t = t1 + dt * i / float(n)
+        ex, ey = rx * math.cos(t), ry * math.sin(t)
+        pts.append((c * ex - s * ey + cx, s * ex + c * ey + cy))
+    pts[-1] = p1
+    return pts
+
+
+def svg_path(d):
+    """The loops of an SVG path (M L H V C A Z, absolute or relative)."""
+    toks = re.findall(r'[MmLlHhVvCcAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:[eE]-?\d+)?',
+                      d)
+    loops, cur, pos, start, cmd, i = [], [], (0.0, 0.0), (0.0, 0.0), 'M', 0
+
+    def num():
+        nonlocal i
+        v = float(toks[i])
+        i += 1
+        return v
+
+    while i < len(toks):
+        if toks[i].isalpha():
+            cmd = toks[i]
+            i += 1
+            if cmd in 'Zz':
+                if cur:
+                    loops.append(cur)
+                cur, pos = [], start
+                continue
+        rel = cmd.islower()
+        up = cmd.upper()
+        ox, oy = pos if rel else (0.0, 0.0)
+        if up == 'M':
+            if cur:
+                loops.append(cur)
+            pos = (ox + num(), oy + num())
+            start, cur = pos, [pos]
+            cmd = 'l' if rel else 'L'	# more pairs are lines
+        elif up == 'L':
+            pos = (ox + num(), oy + num())
+            cur.append(pos)
+        elif up == 'H':
+            pos = ((ox if rel else 0.0) + num(), pos[1])
+            cur.append(pos)
+        elif up == 'V':
+            pos = (pos[0], (oy if rel else 0.0) + num())
+            cur.append(pos)
+        elif up == 'C':
+            p1 = (ox + num(), oy + num())
+            p2 = (ox + num(), oy + num())
+            p3 = (ox + num(), oy + num())
+            cur += cubic(pos, p1, p2, p3, CURVE_STEPS)[1:]
+            pos = p3
+        elif up == 'A':
+            rx, ry, phi = num(), num(), num()
+            large, sweep = int(num()), int(num())
+            p1 = (ox + num(), oy + num())
+            cur += svg_arc(pos, rx, ry, phi, large, sweep, p1)
+            pos = p1
+        else:
+            raise SystemExit('svg path: %r not handled' % cmd)
+    if cur:
+        loops.append(cur)
+    return loops
+
+
+def svg_icons():
+    """The Apps tab's icons from their SVG files, scaled to the design
+    units (46 high for the 48 view box)."""
+    out = {}
+    k = DESIGN_H / SVG_BOX
+    for enum, stem in SVG_ICONS.items():
+        text = open(os.path.join(SVG_DIR, stem + '.svg')).read()
+        m = re.search(r'<path[^>]*\sd="([^"]+)"', text)
+        if not m:
+            raise SystemExit('%s.svg: no path' % stem)
+        rule = 'evenOdd' if 'evenodd' in text else 'nonZero'
+        loops = [[(x * k, y * k) for x, y in loop]
+                 for loop in svg_path(m.group(1))]
+        out[enum] = (SVG_BOX * k, [(rule, loops)])
+    return out
 
 
 def find_settings(doc):
@@ -285,8 +444,9 @@ HEADER = """\
  *       br2-external/package/x7-frontend/src/icons_data.h
  *
  * One 8-bit coverage mask per icon and rendered height, rows of w bytes.
- * The design's own vectors supply the settings icons; the rest are drawn
- * in the same weight in mkicons.py. The masks are stored at the heights
+ * The design's own vectors supply the settings icons; the Apps tab's come
+ * from assets/icons/<stem>.svg; the rest are drawn in the same weight in
+ * mkicons.py. The masks are stored at the heights
  * the pages use, so drawing blends a mask in one colour like a glyph.
  */
 #ifndef X7_ICONS_DATA_H
@@ -315,9 +475,11 @@ def main(argv):
         doc = json.load(f)
     icons = design_from_file(doc)
     icons.update(design_icons())
+    icons.update(svg_icons())
 
     order = ['BATTERY', 'STORAGE', 'DISPLAY', 'SECURITY', 'SYSTEM',
-             'ABOUT', 'CHEVRON', 'CHECK', 'SUN']
+             'ABOUT', 'CHEVRON', 'CHECK', 'SUN', 'PALETTE', 'VOL0', 'VOL1',
+             'VOL2', 'VOL3', 'MUTE', 'APP_RETROARCH', 'APP_PCSX4ALL']
     header = os.path.join(os.path.dirname(os.path.abspath(argv[2])),
                           'icons.h')
     if os.path.exists(header):

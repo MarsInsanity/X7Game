@@ -36,6 +36,13 @@ void float_tick(double dt);
 void home_move(int steps);
 void home_settle(void);
 float stage_total(void);
+/* the stage as Reduce motion has it: the steps' length (Mild: a short
+ * insert, MILD_STEPS), the hold after them and the CRT's (none with
+ * Mild); when the launch's black frame comes, and when the return ends */
+#define MILD_STEPS	0.6f
+float stage_steps(void);
+float launch_black_at(void);
+float return_end(void);
 void label_tick(void);
 int build_home(struct r3d_item *items, int cap);
 int build_game(struct r3d_item *items, int cap);

@@ -47,8 +47,10 @@ static void preset_init(void)
 	}
 }
 
-/* the global switch's in-memory value, -1 until it has been read */
-static int auto_state = -1;
+/* the setting's mode, -1 until it has been read, and each system's own
+ * switch (by its index in the full list: 0 not read, 1 off, 2 on) */
+static int auto_mode = -1;
+static signed char sys_auto[G_MAX_SYSTEMS];
 
 /* -------------------------------------------------------- the choices */
 
@@ -147,7 +149,8 @@ static int value_known(const char *value)
 void colors_invalidate(void)
 {
 	ccache_gen++;
-	auto_state = -1;
+	auto_mode = -1;
+	memset(sys_auto, 0, sizeof(sys_auto));
 }
 
 const char *colors_choice(int sys, int game)
@@ -193,26 +196,100 @@ int colors_set_choice(int sys, int game, const char *value)
 	return 0;
 }
 
-/* ------------------------------------------------------ the global switch */
+/* --------------------------------------------- the automatic colours */
 
-int colors_auto_on(void)
+int colors_auto_mode(void)
 {
-	if (auto_state < 0) {
+	if (auto_mode < 0) {
 		const char *v = settings_get("*", "*", "auto_colors");
 
-		auto_state = v && !strcmp(v, "on");
+		auto_mode = !v ? COLORS_AUTO_OFF :
+			    !strcmp(v, "on") ? COLORS_AUTO_ALL :
+			    !strcmp(v, "system") ? COLORS_AUTO_SYSTEMS :
+			    COLORS_AUTO_OFF;
 	}
-	return auto_state;
+	return auto_mode;
 }
 
-int colors_auto_set(int on)
+int colors_auto_set_mode(int mode)
 {
-	if (settings_set("*", "*", "auto_colors", on ? "on" : NULL))
+	const char *v = mode == COLORS_AUTO_ALL ? "on" :
+			mode == COLORS_AUTO_SYSTEMS ? "system" : NULL;
+
+	if (settings_set("*", "*", "auto_colors", v))
 		return -1;
-	auto_state = on ? 1 : 0;
+	auto_mode = v ? mode : COLORS_AUTO_OFF;
 	return 0;
 }
 
+int colors_auto_sys(int sys)
+{
+	const struct gsystem *s = games_get(sys);
+	int si = games_sys_index(sys);
+
+	if (!s || si < 0)
+		return 0;
+	if (!sys_auto[si]) {
+		const char *v = settings_get(s->folder, "*", "auto_colors");
+
+		sys_auto[si] = v && !strcmp(v, "on") ? 2 : 1;
+	}
+	return sys_auto[si] == 2;
+}
+
+int colors_auto_sys_set(int sys, int on)
+{
+	const struct gsystem *s = games_get(sys);
+	int si = games_sys_index(sys);
+
+	if (!s || si < 0)
+		return -1;
+	if (settings_set(s->folder, "*", "auto_colors", on ? "on" : NULL))
+		return -1;
+	sys_auto[si] = on ? 2 : 1;
+	return 0;
+}
+
+int colors_auto_for(int sys)
+{
+	switch (colors_auto_mode()) {
+	case COLORS_AUTO_ALL:
+		return 1;
+	case COLORS_AUTO_SYSTEMS:
+		return colors_auto_sys(sys);
+	}
+	return 0;
+}
+
+int colors_auto_toggle_system(int sys)
+{
+	int mode = colors_auto_mode(), on = colors_auto_for(sys);
+	int n = games_nshown(), i, rc = 0;
+
+	/* several lines change: they are written to the card once */
+	settings_hold();
+	if (mode == COLORS_AUTO_SYSTEMS) {
+		rc |= colors_auto_sys_set(sys, !on);
+	} else {
+		/* All -> this one off, the others on; Off -> only this one */
+		for (i = 0; i < n; i++)
+			rc |= colors_auto_sys_set(i, mode == COLORS_AUTO_ALL ?
+						  i != sys : i == sys);
+		rc |= colors_auto_set_mode(COLORS_AUTO_SYSTEMS);
+	}
+	rc |= settings_release();
+	/* whatever happened, read it again from what the settings hold */
+	colors_invalidate();
+	return rc ? -1 : 0;
+}
+
+int colors_reset_choices(void)
+{
+	int rc = settings_drop_key("color");
+
+	ccache_gen++;	/* every cached choice is gone */
+	return rc;
+}
 /* ------------------------------------------------- the shell reference */
 
 static uint16_t sys_ref[G_MAX_SYSTEMS];
@@ -296,8 +373,8 @@ int colors_game_tint(int sys, int game, uint16_t *tint, uint16_t *ref)
 		} else {
 			return 0;
 		}
-	} else if (colors_auto_on() && colors_label_auto(sys, game, &a)) {
-		/* the global switch fills in a game with no own choice */
+	} else if (colors_auto_for(sys) && colors_label_auto(sys, game, &a)) {
+		/* the setting fills in a game with no own choice */
 	} else {
 		return 0;
 	}

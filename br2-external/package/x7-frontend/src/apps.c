@@ -1,0 +1,641 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * apps - the Apps tab, see apps.h.
+ *
+ * The entries are files, not a table here: adding an app is adding its
+ * .app file (and its icon), never changing this code. The format is
+ * docs/APPS.md's: Key=Value lines, Name and Exec required, Icon and Order
+ * optional, unknown keys and bad lines skipped.
+ */
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <math.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "app.h"
+#include "apps.h"
+#include "games.h"
+#include "gfx.h"
+#include "icons.h"
+#include "input.h"
+#include "launch.h"
+#include "motion.h"
+#include "sysconf.h"
+#include "ui.h"
+
+#define APPS_DIR	"/usr/share/x7game/apps"
+#define LAUNCHER	"/usr/bin/x7-launch"
+#define APPS_MAX	32
+#define FILE_MAX	4096	/* a .app is a few lines */
+#define ORDER_NONE	1000
+#define APP_MAX_ARGS	8	/* as many as launch.c passes on */
+
+struct app {
+	char name[48];
+	char icon[24];
+	char exec[96];
+	char file[256];		/* the .app's own name (a tie-break) */
+	int order;
+};
+
+static struct app apps[APPS_MAX];
+static int napps;
+static int by_name;		/* the sort: by name, else by Order */
+
+/* ------------------------------------------------------------ the files */
+
+static char *trim(char *s)
+{
+	char *e;
+
+	while (*s == ' ' || *s == '\t' || *s == '\r')
+		s++;
+	e = s + strlen(s);
+	while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' ||
+			 e[-1] == '\n'))
+		*--e = 0;
+	return s;
+}
+
+/* the value into dst without cutting a UTF-8 character in half; 1 when
+ * it was cut */
+static int copy_value(char *dst, size_t n, const char *v)
+{
+	size_t m = 0;
+
+	while (v[m]) {
+		unsigned char c = (unsigned char)v[m];
+		size_t k = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 :
+			   c >= 0xC0 ? 2 : 1;
+
+		if (m + k > n - 1)
+			break;
+		m += k;
+	}
+	memcpy(dst, v, m);
+	dst[m] = 0;
+	return v[m] != 0;
+}
+
+/* one .app file; 0 when it has a Name and an Exec */
+static int read_app(const char *path, const char *file, struct app *a)
+{
+	char buf[FILE_MAX + 1], *line, *save;
+	struct stat sb;
+	FILE *f;
+	size_t n;
+
+	memset(a, 0, sizeof(*a));
+	a->order = ORDER_NONE;
+	if (stat(path, &sb) || !S_ISREG(sb.st_mode) || sb.st_size > FILE_MAX)
+		return -1;
+	f = fopen(path, "re");
+	if (!f)
+		return -1;
+	n = fread(buf, 1, FILE_MAX, f);
+	fclose(f);
+	buf[n] = 0;
+	for (line = strtok_r(buf, "\n", &save); line;
+	     line = strtok_r(NULL, "\n", &save)) {
+		char *k = trim(line), *v, *eq;
+
+		if (!*k || *k == '#')
+			continue;
+		eq = strchr(k, '=');
+		if (!eq)
+			continue;	/* not a Key=Value line */
+		*eq = 0;
+		k = trim(k);
+		v = trim(eq + 1);
+		if (!strcmp(k, "Name")) {
+			copy_value(a->name, sizeof(a->name), v);
+		} else if (!strcmp(k, "Icon")) {
+			copy_value(a->icon, sizeof(a->icon), v);
+		} else if (!strcmp(k, "Exec")) {
+			/* cut arguments would start something else: such
+			 * a file is left out, and says so */
+			if (copy_value(a->exec, sizeof(a->exec), v)) {
+				fprintf(stderr, "x7-frontend: %s: Exec is too "
+					"long, the app is left out\n", file);
+				a->exec[0] = 0;
+				break;
+			}
+		} else if (!strcmp(k, "Order")) {
+			char *end;
+			long o = strtol(v, &end, 10);
+
+			a->order = *v && !*end && o > 0 && o < 1000000 ?
+				   (int)o : ORDER_NONE;
+		}
+	}
+	snprintf(a->file, sizeof(a->file), "%s", file);
+	{
+		/* more arguments than the launch passes: left out, and said */
+		int nargs = 0;
+		const char *s = a->exec;
+
+		while (*s) {
+			while (*s == ' ' || *s == '\t')
+				s++;
+			if (!*s)
+				break;
+			nargs++;
+			while (*s && *s != ' ' && *s != '\t')
+				s++;
+		}
+		if (nargs > APP_MAX_ARGS) {
+			fprintf(stderr, "x7-frontend: %s: more than %d "
+				"arguments in Exec, the app is left out\n",
+				file, APP_MAX_ARGS);
+			return -1;
+		}
+	}
+	return a->name[0] && a->exec[0] ? 0 : -1;
+}
+
+static int cmp_order(const void *x, const void *y)
+{
+	const struct app *a = x, *b = y;
+	int c;
+
+	if (a->order != b->order)
+		return a->order < b->order ? -1 : 1;
+	c = strcasecmp(a->name, b->name);
+	return c ? c : strcmp(a->file, b->file);
+}
+
+static int cmp_name(const void *x, const void *y)
+{
+	const struct app *a = x, *b = y;
+	int c = strcasecmp(a->name, b->name);
+
+	return c ? c : cmp_order(x, y);
+}
+
+void apps_resort(void)
+{
+	by_name = !strcmp(sysconf_get(SC_APPS_SORT, "order"), "alpha");
+	qsort(apps, (size_t)napps, sizeof(apps[0]),
+	      by_name ? cmp_name : cmp_order);
+#ifdef X7_HEADLESS
+	{
+		/* the test build says the order */
+		int i;
+
+		fprintf(stderr, "x7fe: apps (%s):", by_name ? "alpha" :
+			"order");
+		for (i = 0; i < napps; i++)
+			fprintf(stderr, "%s%s", i ? "|" : " ", apps[i].name);
+		fprintf(stderr, "\n");
+	}
+#endif
+}
+
+static int focus, panel_on, confirm_on, psel;
+static float scr, target;
+
+void apps_init(void)
+{
+	char dir[600], path[900];
+	struct dirent *de;
+	DIR *d;
+
+	napps = 0;
+	path_of(dir, sizeof(dir), APPS_DIR);
+	d = opendir(dir);
+	if (d) {
+		while ((de = readdir(d)) && napps < APPS_MAX) {
+			size_t l = strlen(de->d_name);
+
+			if (l < 5 || strcmp(de->d_name + l - 4, ".app"))
+				continue;
+			snprintf(path, sizeof(path), "%s/%s", dir, de->d_name);
+			if (!read_app(path, de->d_name, &apps[napps]))
+				napps++;
+		}
+		closedir(d);
+	}
+	apps_resort();
+	if (focus >= napps)
+		focus = napps ? napps - 1 : 0;
+}
+
+int apps_count(void)
+{
+	return napps;
+}
+
+/* the app's own name in "--app <id>" (the options it offers go by it) */
+static const char *app_id(const struct app *a, char *dst, size_t n)
+{
+	dst[0] = 0;
+	if (!strncmp(a->exec, "--app ", 6))
+		sscanf(a->exec + 6, "%31s", dst);
+	(void)n;
+	return dst;
+}
+
+/* ---------------------------------------------------------- the drawer */
+
+#define COLS		4
+#define TITLE_Y		60
+#define DIVIDER_Y	96
+#define GRID_Y0		100
+#define GRID_Y1		446
+#define ROW_H		130
+#define COL_W		150
+#define GRID_X		20
+#define TILE		64
+#define TILE_R		14
+#define GLYPH		46
+
+static const struct {
+	const char *stem;
+	int icon;
+} known_icons[] = {
+	{ "retroarch", ICON_APP_RETROARCH },
+	{ "pcsx4all", ICON_APP_PCSX4ALL },
+};
+
+static int icon_of(const struct app *a)
+{
+	size_t i;
+
+	for (i = 0; i < sizeof(known_icons) / sizeof(known_icons[0]); i++)
+		if (!strcmp(a->icon, known_icons[i].stem))
+			return known_icons[i].icon;
+	return -1;
+}
+
+/* the drawer's own mark: a 2 x 2 grid of rounded squares */
+static void drawer_mark(int x, int y)
+{
+	int i;
+
+	for (i = 0; i < 4; i++)
+		gfx_round_rect(x + (i % 2) * 11, y + (i / 2) * 11, 8, 8, 3,
+			       C_ACCENT);
+}
+
+/* the sort: three lines, each shorter, then the word */
+static void draw_sort(void)
+{
+	const char *w = by_name ? "ALPHABETIC" : "DEFAULT ORDER";
+	int x = 620 - gfx_text_width(15, w), i;
+
+	gfx_text(x, TITLE_Y + 8, 15, C_ACCENT, w);
+	for (i = 0; i < 3; i++)
+		gfx_fill(x - 20, TITLE_Y + 11 + i * 5, 12 - 4 * i, 2, C_ACCENT);
+}
+
+static void draw_tile(const struct app *a, int cx, int top, int focused)
+{
+	char name[64];
+	int id = icon_of(a), tx = cx - TILE / 2, ty = top + 14;
+
+	if (focused)
+		gfx_round_rect(cx - 68, top + 4, 136, 122, 16, C_SEL);
+	/* the app's glyph on a tinted rounded square, or its first letter
+	 * when it has no icon */
+	gfx_round_rect(tx, ty, TILE, TILE, TILE_R, C_SURFACE);
+	if (id >= 0) {
+		int iw = icon_width(id, GLYPH);
+
+		icon_draw(id, cx - iw / 2, ty + (TILE - GLYPH) / 2, GLYPH,
+			  C_ACCENT);
+	} else {
+		/* the whole first character, whatever its length in
+		 * UTF-8 */
+		unsigned char c = (unsigned char)a->name[0];
+		size_t k = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 :
+			   c >= 0xC0 ? 2 : 1;
+		char l[5];
+
+		memcpy(l, a->name, k);
+		l[k] = 0;
+		gfx_text_center(cx, ty + 18, 24, C_ACCENT, l);
+	}
+	gfx_text_fit(name, sizeof(name), 16, 132, a->name);
+	gfx_text_center(cx, top + 92, 16, focused ? C_ACCENT : C_INK, name);
+}
+
+static void draw_panel(void);
+
+int apps_draw(void)
+{
+	static const char *const l[] = { "Y", "X", "A" };
+	static const char *const n[] = { "SORT", "OPTIONS", "OPEN" };
+	int i, off = (int)(scr + 0.5f);
+
+	if (!napps)
+		return 0;
+	drawer_mark(22, TITLE_Y + 8);
+	gfx_text(52, TITLE_Y + 4, 20, C_INK, "Applications");
+	draw_sort();
+	gfx_fill(GRID_X, DIVIDER_Y, 640 - 2 * GRID_X, 1, C_SURFACE);
+	gfx_set_clip(0, GRID_Y0, 640, GRID_Y1);
+	for (i = 0; i < napps; i++) {
+		int top = GRID_Y0 + (i / COLS) * ROW_H - off;
+
+		if (top + ROW_H <= GRID_Y0 || top >= GRID_Y1)
+			continue;
+		draw_tile(&apps[i], GRID_X + COL_W / 2 + (i % COLS) * COL_W,
+			  top, i == focus);
+	}
+	gfx_set_clip(0, 0, 640, 480);
+	if (panel_on)
+		draw_panel();
+	else
+		draw_hints(l, n, 3);
+	return 1;
+}
+
+/* the focused row in view: the scroll heads there */
+static void follow(void)
+{
+	float top = (float)((focus / COLS) * ROW_H);
+	float vh = (float)(GRID_Y1 - GRID_Y0);
+
+	if (top < target)
+		target = top;
+	if (top + ROW_H > target + vh)
+		target = top + ROW_H - vh;
+	if (target < 0)
+		target = 0;
+}
+
+int apps_tick(double dt)
+{
+	float d = target - scr;
+
+	if (fabsf(d) < 0.5f || motion_level() == MOTION_MAX) {
+		if (scr != target) {
+			scr = target;
+			return 1;
+		}
+		return 0;
+	}
+	scr += d * (1.0f - expf(-(float)dt / 0.07f));
+	return 1;
+}
+
+/* ------------------------------------------------- the options panel */
+
+#define PX		90
+#define PW		460
+
+enum { P_OPEN, P_RESET };
+
+static int panel_rows(int *rows)
+{
+	char id[32];
+	int n = 0;
+
+	rows[n++] = P_OPEN;
+	if (!strcmp(app_id(&apps[focus], id, sizeof(id)), "retroarch"))
+		rows[n++] = P_RESET;
+	return n;
+}
+
+static void draw_panel(void)
+{
+	static const char *const names[] = { "Open", "Reset RetroArch settings" };
+	static const char *const cl[] = { "B", "A" };
+	static const char *const cn[] = { "CANCEL", "SELECT" };
+	int rows[2], n = panel_rows(rows), h, t, i, y;
+
+	if (confirm_on) {
+		static const char *const text[] = {
+			"RetroArch's settings go back to the ones the",
+			"console came with: the controls, the hotkeys, the",
+			"menu's options. The old file is kept as",
+			"retroarch.cfg.old. Games, saves and core options",
+			"are not touched.",
+		};
+		static const char *const opts[] = { "Cancel",
+						    "Reset RetroArch settings" };
+
+		h = 70 + 22 * 5 + 10 + 34 * 2 + 6;
+		t = (480 - h) / 2;
+		draw_panel_chrome(PX, t, PW, h);
+		gfx_text(110, t + 16, 20, C_INK, "Reset RetroArch settings?");
+		for (i = 0; i < 5; i++)
+			gfx_text(110, t + 52 + i * 22, 15, C_INK, text[i]);
+		y = t + 52 + 5 * 22 + 10;
+		for (i = 0; i < 2; i++, y += 34) {
+			if (i == psel) {
+				gfx_round_rect(100, y, 440, 30, 10, C_SEL);
+				gfx_text(110, y + 7, 16, C_ACCENT, opts[i]);
+			} else {
+				gfx_text(110, y + 7, 16, C_INK, opts[i]);
+			}
+		}
+		draw_hints(cl, cn, 2);
+		return;
+	}
+	h = 70 + 34 * n;
+	t = (480 - h) / 2;
+	draw_panel_chrome(PX, t, PW, h);
+	gfx_text(110, t + 16, 20, C_INK, apps[focus].name);
+	y = t + 56;
+	for (i = 0; i < n; i++, y += 34) {
+		if (i == psel) {
+			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
+			gfx_text(110, y + 7, 16, C_ACCENT, names[rows[i]]);
+		} else {
+			gfx_text(110, y + 7, 16, C_INK, names[rows[i]]);
+		}
+	}
+	{
+		static const char *const pl[] = { "B", "A" };
+		static const char *const pn[] = { "CLOSE", "SELECT" };
+
+		draw_hints(pl, pn, 2);
+	}
+}
+
+/* the child gets the signals' usual handling back, as a game does */
+static void child_signals(void)
+{
+	signal(SIGPIPE, SIG_DFL);
+	signal(SIGINT, SIG_DFL);
+	signal(SIGQUIT, SIG_DFL);
+	signal(SIGTERM, SIG_DFL);
+	signal(SIGHUP, SIG_DFL);
+}
+
+/* x7-launch --reset-config retroarch, waited for; its exit status */
+static int run_reset(void)
+{
+	int status = 0;
+	pid_t pid;
+
+#ifdef X7_HEADLESS
+	const char *fake = getenv("X7FE_FAKE_RESET");
+
+	fprintf(stderr, "x7fe: reset command: %s --reset-config retroarch\n",
+		LAUNCHER);
+	if (!fake)
+		return 0;
+	pid = fork();
+	if (pid == 0) {
+		child_signals();
+		execl("/bin/sh", "sh", "-c", fake, "x7-launch",
+		      "--reset-config", "retroarch", (char *)NULL);
+		_exit(127);
+	}
+#else
+	pid = fork();
+	if (pid == 0) {
+		child_signals();
+		execl(LAUNCHER, LAUNCHER, "--reset-config", "retroarch",
+		      (char *)NULL);
+		_exit(127);
+	}
+#endif
+	if (pid < 0)
+		return -1;
+	while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+		;
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void do_reset(void)
+{
+	int rc = run_reset();
+
+	if (rc == 0)
+		set_toast("RetroArch settings reset");
+	else if (rc == 4)
+		set_toast("An emulator is running: RetroArch settings not reset");
+	else if (rc == 1)
+		set_toast("Could not reset the RetroArch settings");
+	else {
+		char m[64];
+
+		snprintf(m, sizeof(m), "Could not reset the RetroArch "
+			 "settings (error %d)", rc);
+		set_toast(m);
+	}
+}
+
+static void launch_focused(void)
+{
+	char id[32];
+
+	app_id(&apps[focus], id, sizeof(id));
+	start_app(apps[focus].exec, id[0] ? id : apps[focus].name);
+}
+
+static int panel_key(int k)
+{
+	int rows[2], n = panel_rows(rows);
+
+	if (confirm_on) {
+		if (k == K_UP || k == K_DOWN) {
+			psel = k == K_DOWN;
+		} else if (k == K_A && psel) {
+			confirm_on = panel_on = 0;
+			do_reset();
+		} else if (k == K_A || k == K_B) {
+			/* Cancel, like B: back to the options panel */
+			confirm_on = 0;	/* back to the panel */
+			psel = 1;
+		}
+		ui_seq++;
+		return 1;
+	}
+	if (k == K_UP && psel > 0)
+		psel--;
+	else if (k == K_DOWN && psel < n - 1)
+		psel++;
+	else if (k == K_B || k == K_X)
+		panel_on = 0;
+	else if (k == K_A && rows[psel] == P_OPEN) {
+		panel_on = 0;
+		launch_focused();
+	} else if (k == K_A && rows[psel] == P_RESET) {
+		confirm_on = 1;
+		psel = 0;	/* Cancel first */
+	}
+	ui_seq++;
+	return 1;
+}
+
+int apps_modal(void)
+{
+	return panel_on;
+}
+
+int apps_key(int k)
+{
+	int f = focus;
+
+	if (!napps)
+		return 0;
+	if (panel_on)
+		return panel_key(k);
+	switch (k) {
+	case K_LEFT:
+		if (f % COLS)
+			f--;
+		break;
+	case K_RIGHT:
+		if (f % COLS < COLS - 1 && f + 1 < napps)
+			f++;
+		break;
+	case K_UP:
+		if (f >= COLS)
+			f -= COLS;
+		break;
+	case K_DOWN:
+		if (f + COLS < napps)
+			f += COLS;
+		else if (f / COLS < (napps - 1) / COLS)
+			f = napps - 1;	/* the last row is shorter */
+		break;
+	case K_A:
+		launch_focused();
+		return 1;
+	case K_X:
+		panel_on = 1;
+		confirm_on = 0;
+		psel = 0;
+		ui_seq++;
+		return 1;
+	case K_Y:
+		by_name = !by_name;
+		if (sysconf_set(SC_APPS_SORT, by_name ? "alpha" : "order"))
+			set_toast("Could not save the setting");
+		{
+			char keep[256];
+			int i;
+
+			/* the focus stays on the same app */
+			snprintf(keep, sizeof(keep), "%s", apps[focus].file);
+			apps_resort();
+			for (i = 0; i < napps; i++)
+				if (!strcmp(apps[i].file, keep))
+					focus = i;
+		}
+		follow();
+		ui_seq++;
+		return 1;
+	default:
+		return 0;
+	}
+	if (f != focus) {
+		focus = f;
+		follow();
+		ui_seq++;
+	}
+	return 1;
+}

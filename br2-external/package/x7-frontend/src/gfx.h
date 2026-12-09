@@ -24,6 +24,7 @@ int  gfx_alloc(void);		/* 0 ok, -1 out of memory */
 void gfx_release(void);
 
 void gfx_set_clip(int x0, int y0, int x1, int y1);
+void gfx_get_clip(int *x0, int *y0, int *x1, int *y1);
 void gfx_fill(int x, int y, int w, int h, uint16_t c);
 void gfx_round_rect(int x, int y, int w, int h, int r, uint16_t c);
 void gfx_circle(float cx, float cy, float r, uint16_t c);

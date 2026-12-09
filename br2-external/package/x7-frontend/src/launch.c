@@ -34,6 +34,7 @@
 #include "launch.h"
 #include "main.h"
 #include "motion.h"
+#include "overlay.h"
 #include "r3d.h"
 #include "scenes.h"
 #include "settings.h"
@@ -315,9 +316,12 @@ void start_game(void)
 	black_done = 0;
 	crt_begun = 0;
 	/* Reduce motion Max: no stage and no CRT, the first frame is the
-	 * black one the game starts from */
+	 * black one the game starts from. Mild: the console is on the stage
+	 * at once and the cartridge goes in (see stage_steps()) */
 	if (motion_level() == MOTION_MAX)
-		trans_t = L_STEPS0 + L_HOLD + stage_total() + L_CRT;
+		trans_t = launch_black_at();
+	else if (motion_level() == MOTION_MILD)
+		trans_t = L_STEPS0;
 }
 
 /* ------------------------------------------------- while the game runs */
@@ -440,6 +444,159 @@ static int wait_game(pid_t pid, const char *emu)
 	return g.status;
 }
 
+/* ------------------------------------------------------------ the apps */
+
+#define APP_ARGS	8
+#define APP_FILE	"/run/x7-emu.app"	/* x7-launch: an app runs */
+
+static int app_launch;		/* the launch under way is an app's */
+static char app_exec[96], app_name[32];
+
+void start_app(const char *exec, const char *id)
+{
+	if (game_running()) {
+		set_toast("A game is already running (started from the USB shell?)");
+		return;
+	}
+	snprintf(app_exec, sizeof(app_exec), "%s", exec);
+	snprintf(app_name, sizeof(app_name), "%s", id);
+	read_ram_state();
+	launch_msg[0] = 0;
+	app_launch = 1;
+	/* no stage for an app: the first frame is the black one */
+	state = ST_LAUNCH;
+	trans_t = 0;
+	black_done = 0;
+	crt_begun = 0;
+}
+
+int launch_is_app(void)
+{
+	return app_launch;
+}
+
+/* the child: x7-launch with the app's arguments */
+static void __attribute__((noreturn)) exec_app(char *exec)
+{
+	char *argv[APP_ARGS + 2], *save;
+	int n = 0;
+
+	signal(SIGPIPE, SIG_DFL);
+	signal(SIGINT, SIG_DFL);
+	signal(SIGQUIT, SIG_DFL);
+	signal(SIGTERM, SIG_DFL);
+	signal(SIGHUP, SIG_DFL);
+	setenv("X7_EXTERNAL_MENU", "1", 1);
+	/* the launcher is always ours: a .app gives only its arguments
+	 * (no shell, no other program) */
+	argv[n++] = (char *)LAUNCH;
+	for (argv[n] = strtok_r(exec, " \t", &save); argv[n] && n <= APP_ARGS;
+	     argv[n] = strtok_r(NULL, " \t", &save))
+		n++;
+	argv[n] = NULL;
+#ifdef X7_HEADLESS
+	{
+		/* the stand-in gets the same arguments: "$@" */
+		char *sh[APP_ARGS + 6];
+		int i, k = 0;
+
+		sh[k++] = (char *)"sh";
+		sh[k++] = (char *)"-c";
+		sh[k++] = getenv("X7FE_FAKE_GAME");
+		for (i = 0; i < n; i++)
+			sh[k++] = argv[i];
+		sh[k] = NULL;
+		execv("/bin/sh", sh);
+	}
+#else
+	execv(LAUNCH, argv);
+#endif
+	_exit(127);
+}
+
+static void run_app(void)
+{
+	char msg[160], path[600];
+	pid_t pid;
+	int status = 0;
+
+	black_done = 0;
+	app_launch = 0;
+	if (game_running()) {
+		set_toast("A game is already running (started from the USB shell?)");
+		state = ST_PAGE;
+		trans_t = 0;
+		force_next_full = 1;
+		return;
+	}
+	/* the same memory as for a game: the emulators need nearly all
+	 * of it. The Games tab's open system keeps its list */
+	slide_end();
+	games_models_free(cur_sys);
+	games_lists_free(cur_sys);
+	gfx_release();
+	r3d_release();
+	games_label_free();
+#ifdef __GLIBC__
+	malloc_trim(0);
+#endif
+#ifndef X7_HEADLESS
+	fb_release();
+	input_close();
+	pad_poll(8);
+	pid = fork();
+	if (pid == 0)
+		exec_app(app_exec);
+	if (pid > 0)
+		status = wait_game(pid, app_name);
+	pad_poll(16);
+	sync();
+	if (fb_open())
+		to_browser();
+#else
+	pid = 0;
+	fprintf(stderr, "x7fe: t=%lld ms: launching app: %s %s (headless)\n",
+		vm_now, LAUNCH, app_exec);
+	if (getenv("X7FE_FAKE_GAME")) {
+		pid = fork();
+		if (pid == 0)
+			exec_app(app_exec);
+		if (pid > 0) {
+			fake_pid = pid;
+			status = wait_game(pid, app_name);
+			fprintf(stderr, "x7fe: t=%lld ms: app over, status "
+				"%d\n", vm_now, status);
+		}
+	}
+#endif
+	/* x7-launch exec'd the app: nothing else says it is gone */
+	path_of(path, sizeof(path), APP_FILE);
+	unlink(path);
+	overlay_resync();
+
+	msg[0] = 0;
+	if (pid < 0)
+		snprintf(msg, sizeof(msg), "Could not start the app.");
+	else if (WIFSIGNALED(status))
+		snprintf(msg, sizeof(msg), "The app crashed (signal %d). Log: "
+			 "/share/system/logs/last-game.log", WTERMSIG(status));
+	else if (WIFEXITED(status) && WEXITSTATUS(status))
+		snprintf(msg, sizeof(msg), "The app stopped with error %d. "
+			 "Log: /share/system/logs/last-game.log",
+			 WEXITSTATUS(status));
+	if (gfx_alloc())
+		to_browser();
+	input_open(1000);
+	/* back on the Apps tab, where it was left: no return animation */
+	state = ST_PAGE;
+	trans_t = 0;
+	force_next_full = 1;
+	ui_seq++;
+	if (msg[0])
+		set_toast(msg);
+	clock_reset = 1;
+}
+
 /* the child: x7-launch, which execs the emulator */
 static void __attribute__((noreturn)) exec_game(const char *emu,
 						const char *file)
@@ -476,6 +633,10 @@ void run_game(void)
 	pid_t pid;
 	int status = 0;
 
+	if (app_launch) {
+		run_app();
+		return;
+	}
 	black_done = 0;
 	/* the emulator to launch: the game's own choice, else the
 	 * system's default, else the first installed one; a saved name
@@ -575,6 +736,7 @@ void run_game(void)
 	}
 #endif
 
+	overlay_resync();	/* the game showed its own volume steps */
 	msg[0] = 0;
 	if (pid < 0)
 		snprintf(msg, sizeof(msg), "Could not start the emulator.");
@@ -610,6 +772,9 @@ void run_game(void)
 	force_next_full = 1;
 	/* Reduce motion Max: straight back to the Game page, not one frame
 	 * of the return stage or the CRT */
+	if (motion_level() == MOTION_MILD)
+		trans_t = R_CRT;	/* Mild: no CRT, the cartridge comes
+					   out */
 	if (motion_level() == MOTION_MAX) {
 		state = ST_GAME;
 		if (launch_msg[0]) {

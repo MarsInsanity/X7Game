@@ -1,0 +1,415 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * ginfo - the game's metadata on screen, see ginfo.h.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "app.h"
+#include "games.h"
+#include "ginfo.h"
+#include "gfx.h"
+#include "gmeta.h"
+#include "input.h"
+#include "motion.h"
+#include "stars.h"
+#include "ui.h"
+
+#define DOT		" \xC2\xB7 "	/* " · " between the fields */
+
+/* ---------------------------------------------- the line under the name */
+
+#define LINE_Y		395	/* under the name (367, size 20) */
+#define LINE_SIZE	15
+#define LINE_STAR	13
+#define LINE_MAX_W	560
+
+static struct {
+	int ok, sys, game;
+	int rating, year;
+	char genre[GMETA_GENRE_MAX + 1];
+	char text[96];		/* " · 1992 · Beat'em Up", fitted */
+	int sw, tw;		/* the stars' and the text's widths */
+} lc;
+
+static void make_line(const struct gmeta *m)
+{
+	char t[96] = "";
+	int sw = m->rating >= 0 ? stars_width(LINE_STAR) : 0;
+	size_t n = 0;
+
+	/* " · " after the stars, and between the year and the genre (the
+	 * year is at most 4 digits, the genre GMETA_GENRE_MAX bytes: it
+	 * fits) */
+	if (sw && (m->year || m->genre[0]))
+		n += (size_t)snprintf(t + n, sizeof(t) - n, "%s", DOT);
+	if (m->year)
+		n += (size_t)snprintf(t + n, sizeof(t) - n, "%u", m->year);
+	if (m->genre[0])
+		snprintf(t + n, sizeof(t) - n, "%s%.*s", m->year ? DOT : "",
+			 GMETA_GENRE_MAX, m->genre);
+	gfx_text_fit(lc.text, sizeof(lc.text), LINE_SIZE, LINE_MAX_W - sw, t);
+	lc.sw = sw;
+	lc.tw = lc.text[0] ? gfx_text_width(LINE_SIZE, lc.text) : 0;
+#ifdef X7_HEADLESS
+	/* the test build says what the line holds */
+	fprintf(stderr, "x7fe: line rating=%d text=%s\n", m->rating, lc.text);
+#endif
+}
+
+void ginfo_draw_line(int sys, int game)
+{
+	const struct gmeta *m = gmeta_get(sys, game);
+	int x;
+
+	if (!m)
+		return;
+	/* the text is made when the selection (or what it holds) changes,
+	 * not every frame */
+	if (!lc.ok || lc.sys != sys || lc.game != game ||
+	    lc.rating != m->rating || lc.year != m->year ||
+	    strcmp(lc.genre, m->genre)) {
+		lc.ok = 1;
+		lc.sys = sys;
+		lc.game = game;
+		lc.rating = m->rating;
+		lc.year = m->year;
+		snprintf(lc.genre, sizeof(lc.genre), "%s", m->genre);
+		make_line(m);
+	}
+	if (!lc.sw && !lc.tw)
+		return;		/* nothing known: no line at all */
+	x = 320 - (lc.sw + lc.tw) / 2;
+	if (lc.sw)
+		stars_draw(x, LINE_Y + 3, LINE_STAR, lc.rating, C_ACCENT,
+			   C_INK3);
+	if (lc.tw)
+		gfx_text(x + lc.sw, LINE_Y, LINE_SIZE, C_INK2, lc.text);
+}
+
+/* ---------------------------------------------------- the Game info page */
+
+#define TOP		50	/* under the header */
+#define VIEW_Y0		88	/* the content scrolls between these */
+#define VIEW_Y1		446
+#define TEXT_X		40
+#define TEXT_W		560
+#define DESC_MAX	4096
+#define LINES_MAX	320
+#define ROWS_MAX	6
+#define ROW_H		38
+
+enum { L_TITLE, L_DESC, L_NONE };
+
+struct tline {
+	const char *s;		/* into title[] or desc[] */
+	short len, y, style;
+};
+
+static int is_open, moving;
+static int g_sys, g_game;
+static char title[128];
+static char desc[DESC_MAX];	/* the page's own copy, read when it opens */
+static struct tline lines[LINES_MAX];
+static int nlines, rows_y, total_h;
+static struct {
+	const char *key;
+	char value[48];
+	int stars;		/* the rating row: half-stars, else -1 */
+} rows[ROWS_MAX];
+static int nrows;
+static float scr, target;
+
+static int size_of(int style)
+{
+	return style == L_TITLE ? 20 : 15;
+}
+
+static int height_of(int style)
+{
+	return style == L_TITLE ? 28 : 22;
+}
+
+static void add_line(const char *s, int len, int style, int *y)
+{
+	if (nlines < LINES_MAX) {
+		lines[nlines].s = s;
+		lines[nlines].len = (short)len;
+		lines[nlines].y = (short)*y;
+		lines[nlines].style = (short)style;
+		nlines++;
+	}
+	*y += height_of(style);
+}
+
+static int width_of(const char *s, int len, int size)
+{
+	char b[256];
+
+	if (len >= (int)sizeof(b))
+		len = sizeof(b) - 1;
+	memcpy(b, s, (size_t)len);
+	b[len] = 0;
+	return gfx_text_width(size, b);
+}
+
+/* one paragraph (s, len) as lines of whole words that fit TEXT_W; a word
+ * longer than a line is cut between characters */
+static void wrap(const char *s, int len, int style, int *y)
+{
+	int size = size_of(style);
+
+	while (len > 0) {
+		int end = 0, i;
+
+		for (i = 0; i <= len; i++) {
+			if (i < len && s[i] != ' ')
+				continue;
+			if (width_of(s, i, size) > TEXT_W)
+				break;
+			end = i;
+			if (i == len)
+				break;
+		}
+		if (!end) {	/* one long word */
+			for (i = 1; i <= len; i++) {
+				if (i < len &&
+				    ((unsigned char)s[i] & 0xC0) == 0x80)
+					continue;
+				if (width_of(s, i, size) > TEXT_W)
+					break;
+				end = i;
+			}
+			if (!end)
+				end = len;
+		}
+		add_line(s, end, style, y);
+		s += end;
+		len -= end;
+		while (len > 0 && *s == ' ') {
+			s++;
+			len--;
+		}
+	}
+}
+
+static void add_row(const char *key, const char *value, int stars)
+{
+	if (nrows >= ROWS_MAX)
+		return;
+	rows[nrows].key = key;
+	snprintf(rows[nrows].value, sizeof(rows[nrows].value), "%s", value);
+	rows[nrows].stars = stars;
+	nrows++;
+}
+
+static void layout(void)
+{
+	const struct gmeta *m = gmeta_get(g_sys, g_game);
+	const char *p;
+	char v[48];
+	int y = 0;
+
+	nlines = nrows = 0;
+	wrap(title, (int)strlen(title), L_TITLE, &y);
+	y += 10;
+	if (!desc[0]) {
+		add_line("No description", 14, L_NONE, &y);
+	} else {
+		for (p = desc; *p; ) {
+			const char *e = strchr(p, '\n');
+			int len = e ? (int)(e - p) : (int)strlen(p);
+
+			if (len)
+				wrap(p, len, L_DESC, &y);
+			else
+				y += 11;	/* a blank line: half a line */
+			p += len;
+			if (*p == '\n')
+				p++;
+		}
+	}
+	y += 16;
+	rows_y = y;
+	if (m) {
+		if (m->rating >= 0) {
+			snprintf(v, sizeof(v), "%d.%d / 5", m->rating / 2,
+				 m->rating % 2 ? 5 : 0);
+			add_row("Rating", v, m->rating);
+		}
+		if (m->year) {
+			snprintf(v, sizeof(v), "%u", m->year);
+			add_row("Released", v, -1);
+		}
+		if (m->genre[0])
+			add_row("Genre", m->genre, -1);
+		if (m->players[0])
+			add_row("Players", m->players, -1);
+		if (m->developer[0])
+			add_row("Developer", m->developer, -1);
+		if (m->publisher[0])
+			add_row("Publisher", m->publisher, -1);
+	}
+	total_h = rows_y + nrows * ROW_H;
+}
+
+static float max_scroll(void)
+{
+	float m = (float)(total_h - (VIEW_Y1 - VIEW_Y0));
+
+	return m > 0 ? m : 0;
+}
+
+void ginfo_open(int sys, int game)
+{
+	const struct ggame *g;
+	int n = 0;
+
+	g = games_list(sys, &n);
+	if (!g || game < 0 || game >= n)
+		return;
+	g_sys = sys;
+	g_game = game;
+	snprintf(title, sizeof(title), "%s", g[game].name);
+	/* the description is read from the card now, once, into the page's
+	 * own buffer; nothing of it is kept with the game */
+	if (gmeta_desc(sys, game, desc, sizeof(desc)) < 0)
+		desc[0] = 0;
+#ifdef X7_HEADLESS
+	{
+		/* the test build says what it read (the line breaks as |) */
+		char t[96];
+		size_t i;
+
+		snprintf(t, sizeof(t), "%.*s", (int)sizeof(t) - 1, desc);
+		for (i = 0; t[i]; i++)
+			if (t[i] == '\n')
+				t[i] = '|';
+		fprintf(stderr, "x7fe: ginfo desc=%s\n", t);
+	}
+#endif
+	layout();
+	scr = target = 0;
+	moving = 0;
+	is_open = 1;
+	panel = 4;
+	ui_seq++;
+}
+
+int ginfo_is_open(void)
+{
+	if (is_open && panel != 4)
+		is_open = 0;	/* the panel was closed another way */
+	return is_open;
+}
+
+void ginfo_key(int k)
+{
+	float step = 0;
+
+	switch (k) {
+	case K_UP:
+		step = -44;
+		break;
+	case K_DOWN:
+		step = 44;
+		break;
+	case K_L2:
+		step = -(float)(VIEW_Y1 - VIEW_Y0 - 44);
+		break;
+	case K_R2:
+		step = (float)(VIEW_Y1 - VIEW_Y0 - 44);
+		break;
+	case K_B:
+	case K_X:
+		is_open = 0;
+		panel = 1;	/* back to the Options panel */
+		ui_seq++;
+		return;
+	default:
+		return;
+	}
+	target += step;
+	if (target < 0)
+		target = 0;
+	if (target > max_scroll())
+		target = max_scroll();
+	ui_seq++;
+}
+
+int ginfo_tick(double dt)
+{
+	float d;
+
+	moving = 0;
+	if (!ginfo_is_open())
+		return 0;
+	d = target - scr;
+	if (fabsf(d) < 0.5f || motion_level() == MOTION_MAX) {
+		if (scr != target) {
+			scr = target;
+			return 1;	/* one last redraw where it rests */
+		}
+		return 0;
+	}
+	scr += d * (1.0f - expf(-(float)dt / 0.07f));
+	moving = 1;
+	return 1;
+}
+
+int ginfo_moving(void)
+{
+	return moving;
+}
+
+void ginfo_draw(void)
+{
+	static const char *const bl[] = { "B" };
+	static const char *const bn[] = { "BACK" };
+	char buf[256];
+	int i, off = (int)(scr + 0.5f), vh = VIEW_Y1 - VIEW_Y0;
+
+	gfx_set_clip(0, 0, 640, 480);
+	gfx_fill(0, TOP, 640, 480 - TOP, C_BG);
+	gfx_text(TEXT_X, 58, 15, C_ACCENT, "Game info");
+	gfx_set_clip(0, VIEW_Y0, 640, VIEW_Y1);
+	for (i = 0; i < nlines; i++) {
+		const struct tline *l = &lines[i];
+		int y = VIEW_Y0 + l->y - off, len = l->len;
+
+		if (y + height_of(l->style) <= VIEW_Y0 || y >= VIEW_Y1)
+			continue;
+		if (len >= (int)sizeof(buf))
+			len = sizeof(buf) - 1;
+		memcpy(buf, l->s, (size_t)len);
+		buf[len] = 0;
+		gfx_text(TEXT_X, y, size_of(l->style),
+			 l->style == L_NONE ? C_INK3 : C_INK, buf);
+	}
+	for (i = 0; i < nrows; i++) {
+		int y = VIEW_Y0 + rows_y + i * ROW_H - off;
+		int vw = gfx_text_width(15, rows[i].value);
+
+		if (y + ROW_H <= VIEW_Y0 || y >= VIEW_Y1)
+			continue;
+		gfx_fill(TEXT_X, y, TEXT_W, 1, C_INK3);
+		gfx_text(TEXT_X, y + 11, 15, C_INK2, rows[i].key);
+		gfx_text(TEXT_X + TEXT_W - vw, y + 11, 15, C_INK,
+			 rows[i].value);
+		if (rows[i].stars >= 0)
+			stars_draw(TEXT_X + TEXT_W - vw - 12 - stars_width(14),
+				   y + 12, 14, rows[i].stars, C_ACCENT, C_INK3);
+	}
+	gfx_set_clip(0, 0, 640, 480);
+	/* a thin bar on the right when the page is taller than the view */
+	if (max_scroll() > 0) {
+		int th = vh * vh / total_h, ty;
+
+		if (th < 24)
+			th = 24;
+		ty = VIEW_Y0 + (int)((float)(vh - th) * scr / max_scroll());
+		gfx_round_rect(628, ty, 4, th, 2, C_INK3);
+	}
+	draw_hints(bl, bn, 1);
+}

@@ -297,6 +297,35 @@ float stage_total(void)
 	return s ? s->total : 1.0f;
 }
 
+float stage_steps(void)
+{
+	return motion_level() == MOTION_MILD ? MILD_STEPS : stage_total();
+}
+
+static float stage_hold(void)
+{
+	return motion_level() == MOTION_MILD ? 0.0f : L_HOLD;
+}
+
+static float stage_crt(void)
+{
+	return motion_level() == MOTION_MILD ? 0.0f : L_CRT;
+}
+
+float launch_black_at(void)
+{
+	return L_STEPS0 + stage_hold() + stage_steps() + stage_crt();
+}
+
+/* Mild: the cartridge comes out, then the Game page is there (no media
+ * rising, no console sliding, no carousel coming back) */
+float return_end(void)
+{
+	if (motion_level() == MOTION_MILD)
+		return R_CRT + stage_steps();
+	return R_CRT + stage_total() + 0.1f + R_RISE + R_CAR;
+}
+
 /* at most one label is loaded per frame (SD-card I/O): the visible game
  * (|o| < 1.75) nearest the centre that is not cached yet. Runs before the
  * items are built, so the label shows up in the same frame; no full
@@ -327,7 +356,7 @@ void label_tick(void)
 	    state == ST_SEARCH || state == ST_PAGE || !cur_ngames)
 		return;
 	if (state == ST_RETURN &&
-	    t < R_CRT + stage_total() + 0.1f + R_RISE) {
+	    t < R_CRT + stage_steps() + 0.1f + R_RISE) {
 		/* the stage card shows the selected game's label, and
 		 * the cache was freed when the game ran */
 		if (games_label_state(cur_sys, sel_game) == 0)
@@ -729,22 +758,24 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 		}
 		/* 4. the steps run from 0.65 over the system's total time */
 		if (t >= L_STEPS0) {
-			step_t = clamp01((t - L_STEPS0) / stage_total());
+			step_t = clamp01((t - L_STEPS0) / stage_steps());
 			x7s_state(s, step_t, &pose, open);
 		}
-		/* 6. the CRT turns off over the last 0.40 s */
-		if (t >= L_STEPS0 + L_HOLD + stage_total())
+		/* 6. the CRT turns off over the last 0.40 s (not with
+		 * Reduce motion Mild) */
+		if (stage_crt() > 0 &&
+		    t >= L_STEPS0 + stage_hold() + stage_steps())
 			*crt = 1;
 	} else {
 		/* ST_RETURN, in order: */
-		float t1 = R_CRT + stage_total();	/* the steps end */
+		float t1 = R_CRT + stage_steps();	/* the steps end */
 
 		/* 1. the CRT turns on over 0.30 s on the stage with the
-		 * media seated (steps t = 1) */
-		if (t < R_CRT)
+		 * media seated (steps t = 1); Mild starts after it */
+		if (t < R_CRT && motion_level() != MOTION_MILD)
 			*crt = 1;
 		/* 2. the steps run backwards, 1 -> 0, over the total time */
-		step_t = 1.0f - clamp01((t - R_CRT) / stage_total());
+		step_t = 1.0f - clamp01((t - R_CRT) / stage_steps());
 		x7s_state(s, step_t, &pose, open);
 		/* 3. the media rises off the top on its own (ease-out,
 		 * 0.40, DROP_CM clears the screen for every model)
@@ -842,7 +873,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 float crt_frac(float t, int st)
 {
 	if (st == ST_LAUNCH)
-		return clamp01((t - (L_STEPS0 + L_HOLD + stage_total())) /
+		return clamp01((t - (L_STEPS0 + L_HOLD + stage_steps())) /
 			      L_CRT);
 	return clamp01(t / R_CRT);
 }

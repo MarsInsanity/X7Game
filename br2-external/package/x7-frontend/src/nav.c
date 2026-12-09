@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "apps.h"
 #include "frame.h"
 #include "frametime.h"
 #include "gfx.h"
@@ -21,6 +22,7 @@
 #include "main.h"
 #include "motion.h"
 #include "nav.h"
+#include "overlay.h"
 #include "setpages.h"
 #include "slide.h"
 #include "sysconf.h"
@@ -67,6 +69,7 @@ void nav_init(void)
 	theme_init();
 	motion_init();
 	frametime_reload();
+	apps_init();	/* the Apps tab's entries, sorted as it says */
 }
 
 int nav_tab(void)
@@ -202,8 +205,10 @@ void nav_draw_page(void)
 	static const char *const bl[] = { "B" }, *const bn[] = { "BACK" };
 
 	if (tab == TAB_APPS) {
-		gfx_text_center(320, 238, 20, C_INK, "No apps yet");
-		draw_hints(bl, bn, 1);
+		if (!apps_draw()) {
+			gfx_text_center(320, 238, 20, C_INK, "No apps yet");
+			draw_hints(bl, bn, 1);
+		}
 	} else if (tab == TAB_SETTINGS && depth > 0) {
 		draw_page(top_page());
 	}
@@ -266,8 +271,9 @@ static void switch_tab(int to, int dir)
 		return;
 	if (from == TAB_GAMES)
 		games_state = state;
-	if (slide_begin()) {
-		/* no memory for the pictures: change page without the move */
+	if (slide_begin(0)) {
+		/* no memory for the pictures (or Reduce motion Max): change
+		 * page without the move */
 		if (from == TAB_GAMES) {
 			scroll = scroll_target;
 			gscroll = gscroll_target;
@@ -310,7 +316,7 @@ struct page *nav_push(const struct page_def *def, const char *title)
 	if (state != ST_PAGE || tab != TAB_SETTINGS || depth < 1 ||
 	    depth >= NAV_DEPTH)
 		return NULL;
-	moving = slide_begin() == 0;
+	moving = slide_begin(1) == 0;
 	if (moving)
 		grab_shown(SLIDE_OUT);
 	np = &stack[depth];
@@ -332,7 +338,7 @@ void nav_pop(void)
 
 	if (state != ST_PAGE || tab != TAB_SETTINGS || depth < 2)
 		return;
-	moving = slide_begin() == 0;
+	moving = slide_begin(1) == 0;
 	if (moving)
 		grab_shown(SLIDE_OUT);
 	depth--;
@@ -373,6 +379,7 @@ void nav_slide_frame(void)
 	gfx_fill(0, 0, 640, SL_Y0, C_BG);
 	draw_header();
 	draw_toast_if_up();
+	overlay_draw_if_up();
 	if (t >= 1.0f)
 		end_move();
 }
@@ -426,6 +433,11 @@ int nav_key(int k)
 		return 0;
 
 	p = tab == TAB_SETTINGS ? top_page() : NULL;
+	/* an app's options are up: every button is theirs */
+	if (!p && apps_modal()) {
+		apps_key(k);
+		return 1;
+	}
 	if (k == K_L1 || k == K_R1) {
 		if (!p || !(p->def->flags & PF_KEYBOARD)) {
 			int dir = k == K_R1 ? 1 : -1;
@@ -438,7 +450,7 @@ int nav_key(int k)
 		}
 	}
 	if (!p) {			/* Apps */
-		if (k == K_B)
+		if (!apps_key(k) && k == K_B)
 			switch_tab(TAB_GAMES, -1);
 		return 1;
 	}
@@ -459,13 +471,18 @@ void nav_tick(double dt)
 	double mdt = dt * (double)motion_speed();
 
 	anim = 0;
+	if (state == ST_PAGE && tab == TAB_APPS) {
+		anim = apps_tick(dt);	/* the grid's scroll */
+		if (anim)
+			ui_seq++;
+		return;
+	}
 	if (state != ST_PAGE || tab != TAB_SETTINGS)
 		return;
 	p = top_page();
 	if (!p)
 		return;
-	/* the scroll eases faster with Reduce motion, and lands at once with
-	 * Max */
+	/* the scroll lands at once with Reduce motion Max */
 	anim = p->def->anim ? p->def->anim(p, mdt) : wl_tick(&p->wl, mdt);
 	if (p->def->tick_ms > 0 && now_ms() >= p->next_tick) {
 		/* on the beat, not a little later each time; a long stall

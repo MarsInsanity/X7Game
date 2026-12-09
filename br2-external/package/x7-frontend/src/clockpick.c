@@ -26,8 +26,10 @@
 
 static int mode, nfields, field;
 static int h12;			/* the time with AM/PM: val[2] 0 AM, 1 PM */
-static int then_time;		/* the clock was never set: the date first,
-				   then the time on the same page */
+/* Time on a clock that was never set: the date has to come first (the time
+ * alone would land on 1970-01-01), then the time on the same page. The page
+ * says so, or opening Time and getting a date looks like a mistake. */
+static int step;		/* 0 one picker; 1 the date first; 2 the time */
 static int val[3];
 
 static int lo_of(int f)
@@ -109,8 +111,12 @@ static void pick_draw(struct page *p)
 	for (f = 0; f < nfields; f++)
 		total += bw[f];
 	/* in line with the breadcrumb above it */
-	gfx_text(10, 80, 20, C_INK, mode == PICK_DATE ? "Set the date" :
-							"Set the time");
+	gfx_text(10, 80, 20, C_INK, step == 1 ? "First, set the date" :
+		 step == 2 ? "Now set the time" :
+		 mode == PICK_DATE ? "Set the date" : "Set the time");
+	if (step)
+		gfx_text_right(630, 84, 15, C_INK2, step == 1 ? "Step 1 of 2" :
+							       "Step 2 of 2");
 	x = 320 - total / 2;
 	for (f = 0; f < nfields; f++) {
 		int foc = f == field, cx = x + bw[f] / 2;
@@ -157,7 +163,7 @@ static void load_time(void)
 
 /* A: set the clock from the fields and go back (or, the first time, on
  * from the date to the time) */
-static void apply(struct page *p)
+static void apply(void)
 {
 	struct tm tm;
 	int rc, hour;
@@ -177,12 +183,11 @@ static void apply(struct page *p)
 		set_toast("Set, but not saved for the next start");
 	else
 		set_toast(mode == PICK_DATE ? "Date set" : "Time set");
-	if (mode == PICK_DATE && then_time && rc != -1) {
-		then_time = 0;
+	if (step == 1 && rc != -1) {
+		step = 2;
 		mode = PICK_TIME;
 		field = 0;
 		load_time();
-		snprintf(p->title, sizeof(p->title), "Time");
 		trace();
 		return;
 	}
@@ -207,7 +212,7 @@ static int pick_key(struct page *p, int k)
 		change(field, -1);
 		return 1;
 	case K_A:
-		apply(p);
+		apply();
 		return 1;
 	}
 	return 0;		/* B goes back */
@@ -236,8 +241,8 @@ void pick_open(int what)
 	struct tm tm;
 
 	sysclock_now(&tm);
-	then_time = what == PICK_TIME && !sysclock_is_set(&tm);
-	mode = then_time ? PICK_DATE : what;
+	step = what == PICK_TIME && !sysclock_is_set(&tm);
+	mode = step ? PICK_DATE : what;
 	field = 0;
 	if (mode == PICK_DATE) {
 		nfields = 3;
@@ -256,5 +261,7 @@ void pick_open(int what)
 		load_time();
 	}
 	trace();
-	nav_push(&pd_pick, mode == PICK_DATE ? "Date" : "Time");
+	/* the breadcrumb names what was opened, also while the date comes
+	 * first */
+	nav_push(&pd_pick, what == PICK_DATE ? "Date" : "Time");
 }

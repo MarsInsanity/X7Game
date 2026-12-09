@@ -11,6 +11,7 @@
 #include "colors.h"
 #include "games.h"
 #include "gfx.h"
+#include "ginfo.h"
 #include "input.h"
 #include "options.h"
 #include "search.h"
@@ -73,7 +74,27 @@ static void emu_label(const char *emu, char *dst, size_t n)
 static void opt_emu_row(char *dst, size_t n, const struct gsystem *s);
 
 #define OPT_MAX_ROWS	6
-enum { ROW_EMU, ROW_RENAME, ROW_COLOUR, ROW_SEARCH, ROW_DELETE, ROW_AUTO };
+enum { ROW_EMU, ROW_RENAME, ROW_COLOUR, ROW_SEARCH, ROW_DELETE, ROW_AUTO,
+       ROW_INFO };
+
+/* "Automatic colors for <system>: < On >": the system's name up to its
+ * " / " (Super Nintendo / Super Famicom: Super Nintendo), cut to the
+ * panel's width */
+static void auto_row(char *dst, size_t n, const struct gsystem *s, int sys)
+{
+	char name[64], fit[64];
+	const char *slash = strstr(s->name, " / ");
+	const char *val = colors_auto_for(sys) ? "On" : "Off";
+	int room;
+
+	snprintf(name, sizeof(name), "%.*s",
+		 slash ? (int)(slash - s->name) : (int)strlen(s->name),
+		 s->name);
+	snprintf(dst, n, "Automatic colors for : < %s >", val);
+	room = OPT_W - 40 - gfx_text_width(16, dst);
+	gfx_text_fit(fit, sizeof(fit), 16, room > 40 ? room : 40, name);
+	snprintf(dst, n, "Automatic colors for %s: < %s >", fit, val);
+}
 
 /* Build the panel's rows once, so the drawing and the key handling can
  * never disagree about their order. lab holds the dynamic labels; the
@@ -91,6 +112,12 @@ static int opt_rows(const struct gsystem *s, int sys,
 		n++;
 	}
 	if (!panel_home) {
+		/* first: what the game is (the description and the rest of
+		 * its metadata, ginfo.c) */
+		snprintf(lab[n], sizeof(lab[n]), "Game info");
+		kinds[n] = ROW_INFO;
+		labels[n] = lab[n];
+		n++;
 		snprintf(lab[n], sizeof(lab[n]), "Rename");
 		kinds[n] = ROW_RENAME;
 		labels[n] = lab[n];
@@ -114,9 +141,7 @@ static int opt_rows(const struct gsystem *s, int sys,
 		labels[n] = lab[n];
 		n++;
 	} else {
-		snprintf(lab[n], sizeof(lab[n]),
-			 "Auto cartridge colors: < %s >",
-			 colors_auto_on() ? "On" : "Off");
+		auto_row(lab[n], sizeof(lab[n]), s, sys);
 		kinds[n] = ROW_AUTO;
 		labels[n] = lab[n];
 		n++;
@@ -550,7 +575,7 @@ static void open_color_page(void)
 	own = colors_choice(cur_sys, sel_game);
 	i = own ? col_find_value(own) : -1;
 	if (i < 0)
-		i = colors_auto_on() && col_has_auto ? 1 : 0;
+		i = colors_auto_for(cur_sys) && col_has_auto ? 1 : 0;
 	col_sel = i;
 	panel = 3;
 	colors_preview_set(col_sys, col_game, col_tint(col_sel));
@@ -597,14 +622,12 @@ void draw_color_page(void)
 	col_hint(&cursor, "B", "CANCEL");
 }
 
-/* the Auto cartridge colors switch: Left/Right or A flips it and saves
- * at once */
-static void auto_toggle(void)
+/* the system's automatic colours: Left/Right or A flips them and saves
+ * at once (colors_auto_toggle_system() says how the setting changes) */
+static void auto_toggle(int sys)
 {
-	if (colors_auto_set(!colors_auto_on())) {
+	if (colors_auto_toggle_system(sys))
 		set_toast("Could not save the setting.");
-		return;
-	}
 	ui_seq++;
 }
 
@@ -620,6 +643,10 @@ void panel_key(int k)
 	const char *labels[OPT_MAX_ROWS];
 	int nrows;
 
+	if (panel == 4) {
+		ginfo_key(k);
+		return;
+	}
 	if (panel == 3) {
 		if (k == K_LEFT || k == K_RIGHT) {
 			col_sel = (col_sel +
@@ -699,11 +726,14 @@ void panel_key(int k)
 		if (kinds[opts_sel] == ROW_EMU)
 			emu_cycle(k == K_RIGHT);
 		else if (kinds[opts_sel] == ROW_AUTO)
-			auto_toggle();
+			auto_toggle(sel_sys);
 	} else if (k == K_A) {
 		if (opts_sel >= nrows)
 			return;
 		switch (kinds[opts_sel]) {
+		case ROW_INFO:
+			ginfo_open(cur_sys, sel_game);
+			break;
 		case ROW_RENAME:
 			panel = 0;
 			open_rename();
@@ -725,7 +755,7 @@ void panel_key(int k)
 			ui_seq++;
 			break;
 		case ROW_AUTO:
-			auto_toggle();
+			auto_toggle(sel_sys);
 			break;
 		default:
 			break;

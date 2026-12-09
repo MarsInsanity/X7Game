@@ -13,6 +13,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
+#include "battery.h"
 #include "games.h"
 #include "sysinfo.h"
 #ifdef X7_HEADLESS
@@ -150,10 +151,21 @@ void sysinfo_build(char *dst, size_t n)
 
 void sysinfo_battery(struct sys_battery *b)
 {
-	long long v = read_num(PS_BATTERY "capacity", -1);
+	long long v;
+	int p, c, plugged;
 
+	/* x7-hwmon's smoothed percent first (the kernel's jumps by a few
+	 * points from one read to the next); "charging" here is the charger
+	 * being plugged in, as the About page says it */
+	if (battery_from_state(&p, &c, &plugged)) {
+		b->pct = p;
+		b->charging = plugged >= 0 ? plugged : c >= 0 ? c :
+			      read_num(PS_CHARGER, 0) == 1;
+		return;
+	}
 	/* the kernel gives the percent and the charger, no voltage (only
 	 * the console's own uncalibrated ADC level, which is not volts) */
+	v = read_num(PS_BATTERY "capacity", -1);
 	b->pct = v >= 0 && v <= 100 ? (int)v : -1;
 	b->charging = read_num(PS_CHARGER, 0) == 1;
 }

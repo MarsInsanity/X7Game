@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "blend.h"
 #include "gfx.h"
 #include "motion.h"
 #include "slide.h"
@@ -25,10 +26,12 @@ void slide_set_background(uint16_t c)
 	bg = c;
 }
 
-int slide_begin(void)
+int slide_begin(int axis)
 {
-	/* Reduce motion Max: no move, the caller changes page at once */
-	if (motion_level() == MOTION_MAX)
+	/* Reduce motion: no move, the caller changes page at once (Max: none
+	 * at all; Mild: the tab slides stay, a page opening or closing does
+	 * not move) */
+	if (motion_level() == MOTION_MAX || (axis && !motion_opens()))
 		return -1;
 	if (pic[0])
 		slide_end();
@@ -95,17 +98,6 @@ void slide_full(int dir, float pos)
 			memcpy(d, b + PIC_W - dx, dx * sizeof(uint16_t));
 		}
 	}
-}
-
-/* d + (s - d) * a / 32 on 565 pixels, a 0..32: the green is spread to the
- * top half of the word so the three channels are multiplied at once */
-static inline uint16_t mix565(uint16_t d, uint16_t s, uint32_t a)
-{
-	uint32_t dd = ((uint32_t)d | ((uint32_t)d << 16)) & 0x07E0F81FU;
-	uint32_t ss = ((uint32_t)s | ((uint32_t)s << 16)) & 0x07E0F81FU;
-	uint32_t r = ((ss * a + dd * (32 - a)) >> 5) & 0x07E0F81FU;
-
-	return (uint16_t)(r | (r >> 16));
 }
 
 /* one picture laid over the row at the offset off (the picture's pixel x

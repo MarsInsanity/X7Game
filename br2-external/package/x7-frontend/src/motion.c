@@ -26,12 +26,15 @@ float motion_speed(void)
 {
 	/* 1000 x: the longest move (about 2 s) is done in the first frame,
 	 * even a quick one, and an easing scroll lands on its target */
-	return level == MOTION_MAX ? 1000.0f : level == MOTION_MILD ? 2.0f :
-	       1.0f;
+	return level == MOTION_MAX ? 1000.0f : 1.0f;
 }
 
 float motion_float(void)
 {
-	return level == MOTION_MAX ? 0.0f : level == MOTION_MILD ? 0.5f :
-	       1.0f;
+	return level == MOTION_MAX ? 0.0f : 1.0f;
+}
+
+int motion_opens(void)
+{
+	return level == MOTION_OFF;
 }

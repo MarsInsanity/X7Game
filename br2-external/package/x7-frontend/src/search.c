@@ -568,10 +568,17 @@ void draw_search(void)
 		int tw = gfx_text_width(20, srch_text);
 		int off = tw > 536 ? tw - 536 + 2 : 0;
 
-		gfx_set_clip(42, 98, 598, 134);
+		int c[4];
+
+		/* the field's clip inside the frame's: a frame that redraws
+		 * only some rows (a toast fading) must not draw the query
+		 * again over itself outside them */
+		gfx_get_clip(&c[0], &c[1], &c[2], &c[3]);
+		gfx_set_clip(c[0] > 42 ? c[0] : 42, c[1] > 98 ? c[1] : 98,
+			     c[2] < 598 ? c[2] : 598, c[3] < 134 ? c[3] : 134);
 		gfx_text(52 - off, 106, 20, C_INK, srch_text);
 		gfx_fill(52 + tw - off + 2, 104, 2, 24, C_ACCENT);
-		gfx_set_clip(0, 0, 640, 480);
+		gfx_set_clip(c[0], c[1], c[2], c[3]);
 	} else {
 		gfx_text(52, 106, 20, C_INK2, "Type a name");
 	}

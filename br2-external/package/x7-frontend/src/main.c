@@ -20,11 +20,13 @@
 #include "frametime.h"
 #include "games.h"
 #include "gfx.h"
+#include "ginfo.h"
 #include "input.h"
 #include "launch.h"
 #include "main.h"
 #include "nav.h"
 #include "options.h"
+#include "overlay.h"
 #include "scenes.h"
 #include "search.h"
 #include "settings.h"
@@ -167,15 +169,16 @@ static void load_games(void)
 /* ---------------------------------------------------------- the loop */
 
 /* is something moving? the frame pacing: 60 fps while
- * sliding, 30 fps when only floating; the static pages
- * (Home, the Game page, the Search page) pace at 30 */
+ * sliding (or while the toast fades), 30 fps when only floating; the
+ * static pages (Home, the Game page, the Search page) pace at 30 */
 static int sliding(void)
 {
 	return (state != ST_HOME && state != ST_GAME &&
 		state != ST_SEARCH && state != ST_PAGE) ||
 		fabsf(scroll_target - scroll) > 0.002f ||
 		fabsf(gscroll_target - gscroll) > 0.002f ||
-		nav_animating();
+		nav_animating() || toast_animating() || ginfo_moving() ||
+		overlay_animating();
 }
 
 /* the transitions end: called after draw_frame() */
@@ -187,9 +190,7 @@ static void tick_state(void)
 	} else if (state == ST_TO_HOME && trans_t >= 0.65) {
 		state = ST_HOME;
 		trans_t = 0;
-	} else if (state == ST_RETURN &&
-		   trans_t >= R_CRT + stage_total() + 0.1 + R_RISE +
-			   R_CAR) {
+	} else if (state == ST_RETURN && trans_t >= return_end()) {
 		state = ST_GAME;
 		trans_t = 0;
 		force_next_full = 1;	/* the stage frames dirtied every

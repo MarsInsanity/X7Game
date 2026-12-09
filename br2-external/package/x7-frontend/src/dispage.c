@@ -39,6 +39,12 @@ static const char *const sleep_opts[] = { "Never", "1 min", "3 min", "5 min",
 					  "10 min", "30 min" };
 static const int sleep_val[] = { 0, 60, 180, 300, 600, 1800 };
 static const char *const motion_opts[] = { "Off", "Mild", "Max" };
+/* what each level does, under the row */
+static const char *const motion_what[] = {
+	"Everything moves as designed",
+	"Pages and consoles open instantly",
+	"No animation",
+};
 
 #define N(a)	((int)(sizeof(a) / sizeof((a)[0])))
 
@@ -76,8 +82,9 @@ static void display_build(struct page *p)
 	wl_disabled(l, D_BLUE, "Blue light care");
 	wl_disabled(l, D_READ, "Reading mode");
 	wl_disabled(l, D_COLOR, "Color profiles");
-	wl_choice(l, D_MOTION, "Reduce motion", motion_opts, N(motion_opts),
-		  motion_level());
+	r = wl_choice(l, D_MOTION, "Reduce motion", motion_opts,
+		      N(motion_opts), motion_level());
+	snprintf(r->sub, sizeof(r->sub), "%s", motion_what[motion_level()]);
 	wl_end(l);
 }
 

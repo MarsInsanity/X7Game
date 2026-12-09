@@ -58,6 +58,8 @@ static int nlines, lines_cap;
 static int loaded;		/* the file was read to the end, or there
 				   is none: only then may it be written */
 static int drop_gen;		/* counts the drop_entry calls */
+static int holding, held;	/* settings_hold(): changes wait for
+				   settings_release() to be written */
 
 /* room for one more line; 0 ok, -1 at the limit or out of memory.
  * The lines may move: no pointer into them survives this */
@@ -308,6 +310,18 @@ static void compact(void)
 	nlines = j;
 }
 
+static int write_file(void);
+
+/* a change is written now, or once when the hold ends */
+static int commit(void)
+{
+	if (holding) {
+		held = 1;
+		return 0;
+	}
+	return write_file();
+}
+
 /* write every live line to the file: temp file, fsync, rename, sync;
  * the old file stays until the rename, and a failed write leaves it
  * alone. Each raw already carries its line ending, so it goes as it
@@ -397,7 +411,7 @@ int settings_set(const char *sys, const char *entry, const char *key,
 		if (!sl)
 			return 0;	/* nothing to remove */
 		sl->dead = 1;
-		rc = write_file();
+		rc = commit();
 		if (rc)
 			sl->dead = 0;
 		return rc;
@@ -435,7 +449,7 @@ int settings_set(const char *sys, const char *entry, const char *key,
 		sl->raw = new_raw;
 		snprintf(sl->val, sizeof(sl->val), "%s", value);
 		sl->known = 1;
-		rc = write_file();
+		rc = commit();
 		if (rc) {	/* the card refused: back to the old
 				   line; old_raw stays alive until
 				   here so the rollback is sound */
@@ -459,7 +473,7 @@ int settings_set(const char *sys, const char *entry, const char *key,
 	if (!sl->raw)
 		return -1;	/* the slot stays past nlines: unused */
 	nlines++;
-	rc = write_file();
+	rc = commit();
 	if (rc) {
 		free(sl->raw);
 		sl->raw = NULL;
@@ -523,4 +537,53 @@ int settings_drop_entry(const char *sys, const char *entry)
 		return -1;
 	}
 	return 0;
+}
+
+int settings_drop_key(const char *key)
+{
+	int i, n = 0;
+
+	if (!loaded)
+		return -1;
+	for (i = 0; i < nlines; i++)
+		if (!lines[i].dead && lines[i].known &&
+		    !strcmp(lines[i].key, key)) {
+			lines[i].dead = 1;
+			lines[i].markgen = -2;
+			n++;
+		}
+	if (!n)
+		return 0;
+	if (write_file()) {
+		/* the card refused: only what this call marked comes back */
+		for (i = 0; i < nlines; i++)
+			if (lines[i].markgen == -2) {
+				lines[i].dead = 0;
+				lines[i].markgen = 0;
+			}
+		return -1;
+	}
+	return 0;
+}
+
+void settings_hold(void)
+{
+	holding = 1;
+	held = 0;
+}
+
+int settings_release(void)
+{
+	int rc;
+
+	holding = 0;
+	if (!held)
+		return 0;
+	held = 0;
+	rc = write_file();
+	/* the card refused: what is in memory is not what the file says
+	 * any more; the file is the truth */
+	if (rc)
+		settings_init();
+	return rc;
 }
