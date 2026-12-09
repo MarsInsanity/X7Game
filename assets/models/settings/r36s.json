@@ -1,0 +1,64 @@
+{
+  "type": "shell",
+  "model": "r36s.obj",
+  "view": [28, 14],
+  "shell": ["g_7359DE_4"],
+  "presets": [
+    {
+      "name": "Transparent purple",
+      "color": "#7359DE",
+      "opacity": 0.5
+    },
+    {
+      "name": "Transparent black",
+      "color": "#212429",
+      "opacity": 0.625
+    },
+    {
+      "name": "Transparent white",
+      "color": "#EFEFF7",
+      "opacity": 0.375
+    },
+    {
+      "name": "Transparent orange",
+      "color": "#F78221",
+      "opacity": 0.5
+    },
+    {
+      "name": "Transparent blue",
+      "color": "#3979E7",
+      "opacity": 0.5
+    },
+    {
+      "name": "White",
+      "color": "#EFEBEF",
+      "opacity": 1.0
+    },
+    {
+      "name": "Red",
+      "color": "#D62C31",
+      "opacity": 1.0
+    },
+    {
+      "name": "Yellow",
+      "color": "#F7CF39",
+      "opacity": 1.0
+    },
+    {
+      "name": "Macaron pink",
+      "color": "#F7AEC6",
+      "opacity": 1.0
+    },
+    {
+      "name": "Macaron blue",
+      "color": "#94C3EF",
+      "opacity": 1.0
+    },
+    {
+      "name": "Macaron green",
+      "color": "#A5DBAD",
+      "opacity": 1.0
+    }
+  ],
+  "default": "Transparent purple"
+}

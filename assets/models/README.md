@@ -8,6 +8,9 @@ media moves into the console, while lids, doors and trays open and close.
 - `media/<id>.obj` + `.mtl`: the 24 cartridges/media. The disc systems (segacd,
   pcenginecd, psx) are bare discs, `fds` is a disk card, and `arcade` is a game board
 - `systems/<id>.json`: how that system's media goes into its console (see below)
+- `settings/<id>.obj` + `.mtl` + `.json`: the settings-page models (the R36S,
+  the storage block, the battery), drawn to follow live values (see
+  "Settings-page models")
 - `src/<kind>_<id>.py`: the script that builds each model. Run it to rebuild
   the OBJ/MTL (`python assets/models/src/console_nes.py`). `console_segacd.py`
   and `console_sega32x.py` add the Genesis from `consoles/megadrive.obj` (under
@@ -16,6 +19,8 @@ media moves into the console, while lids, doors and trays open and close.
   - `console_*` and `media_*`, one per model
   - `system_*`, a four-frame insertion strip per system
   - contact sheets: `sheet_console`, `sheet_media`, and `sheet_system_1` to `_4`
+  - `settings_*`, the settings-page models in several states, on a flat grey
+    (`404040`), because glass shows the background
 
 Ids are the ROM folder names: nes, fds, snes, gb, gbc, gba, mastersystem,
 megadrive, gamegear, sg1000, segacd, sega32x, pcengine, pcenginecd, ngp, ngpc,
@@ -31,7 +36,9 @@ wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, arcade.
   model uses at most 14 of them.
 - Triangle limits: consoles and the arcade cabinet 600, handhelds 450, and
   cartridges/media 250. Moving parts count towards the limit. The one
-  exception is `sega32x`, the 32X plugged into a Genesis: 850.
+  exception is `sega32x`, the 32X plugged into a Genesis: 850. Settings-page
+  models: the R36S 600; the storage block and the battery are counted as
+  drawn (see their section).
 - No text, logos or trademarks.
 - The shapes and proportions are taken from photos of the real hardware on
   Wikimedia Commons.
@@ -99,6 +106,67 @@ The system file says how each part moves.
 The media and the moving parts are checked so that nothing passes through
 anything at any moment.
 
+## Glass and glow
+
+The settings-page models use two more kinds of material. **The frontend's
+renderer (`r3d`) doesn't draw them yet**; `tools/models/render.py` is the
+reference.
+
+- **Glass, `g_RRGGBB_N`:** a see-through colour. N is the opacity in eighths
+  (1 to 7); the MTL says the same as `d` (N/8).
+  - Drawn after all other triangles, both sides, sorted far to near by the
+    mean distance of the corners.
+  - Tested against the depth buffer, but doesn't write it.
+  - Shaded like any colour, with the normal turned towards the viewer for the
+    far side.
+  - Blended per channel: `out = (glass * N + behind * (8 - N)) / 8`.
+  - Sorting is per triangle, so two different glass colours that overlap on
+    screen can show seams. Each model's glass is one colour, and should stay
+    so. The same glass seen through itself is fine.
+- **Glow, `e_RRGGBB`:** a colour lit from within (MTL `Ke`). Drawn like any
+  solid colour, but without shading: always at full brightness.
+
+## Settings-page models (`settings/`)
+
+Each model has a JSON file of type `shell`, `level` or `segments`, which says
+how it follows a live value. `tools/models/settings.py` is the reference for
+what the frontend does with them (`SettingsModel(json).scene(state)`).
+
+- **`r36s`**, type `shell`: the R36S, 8.2 x 12.8 x 2.1 cm, 558 triangles.
+  - A glass shell over the insides: the screen module, button membrane,
+    speaker and battery. The shoulder buttons sit on the step at the back.
+  - The screen is a picture area (`image`, 4:3), so the frontend can show
+    anything on it.
+  - `shell` names the shell material. Every shell material becomes the chosen
+    colour. Below opacity 1 it stays glass, with the opacity rounded to
+    eighths; at 1 it's an ordinary solid colour, which hides the insides.
+  - `presets` are 11 colours the R36S is sold in: 5 transparent and 6 solid.
+    They are approximate, from retailer listings.
+- **`storage`**, type `segments`: a 12 x 3 x 3 cm bar with rounded edges, like
+  a phone's storage cylinder laid on its side.
+  - Filled from the left, one stretch per kind of file. Each share is a
+    fraction of the whole card, in the order of `categories`. The rest is
+    smoked glass, through which the end of the last stretch shows.
+  - Groups:
+    - `seg`: the bar's outside from x = -6 to 6, with no ends. Drawn once per
+      stretch, mapped from [-6, 6] onto the stretch and recoloured
+      (`material`).
+    - `cap_l`: the left end, in the first stretch's colour.
+    - `cap_r`: moved to the end of the last stretch, in its colour.
+    - `free`, `free_cap`: the glass rest, and its end at x = 6.
+  - Drawn: 32 triangles a stretch, plus 60. With all 9 categories that is 362.
+  - Very small shares come out as slivers. The frontend may want a minimum
+    width.
+  - The category list and colours are a suggestion, for the owner's review.
+- **`battery`**, type `level`: a 6.6 x 3 x 2.4 cm clear glass block with a nub,
+  157 triangles.
+  - Inside it, the charge is a glowing block (`level`), modelled full from
+    x = -2.92 to 2.72. At charge f, x becomes -2.92 + (x + 2.92) * f. Below
+    1% it isn't drawn.
+  - `colors` recolours it by charge: red up to 10%, amber up to 20%, green
+    above.
+  - `bolt` is a glowing lightning bolt, drawn only while charging.
+
 ## Tools (`tools/models/`)
 
 - **`x7model.py`:** the modelling library the generators use.
@@ -107,12 +175,21 @@ anything at any moment.
     (`with m.part('lid'):`).
   - It snaps colours to RGB565 and writes OBJ/MTL. `load_model` reads OBJ/MTL
     back.
+  - `glass(rgb, opacity)` and `glow(rgb)` go wherever a colour goes.
+- **`settings.py`:** loads a settings-page JSON file, and gives the model as
+  drawn in a state (`SettingsModel(path).scene(state)`): a charge such as
+  `"0.6,charging"`, shares such as `"games:0.3,music:0.05"`, or a shell preset
+  name or `"#RRGGBB/0.5"`.
 - **`scene.py`:** loads a system file, and gives the media pose and part states
   at any moment (`System.state(t)`), or the whole scene as one model
   (`System.scene(t)`).
 - **`render.py`:** a software preview drawn the way the frontend will draw it,
   with perspective-correct depth and texture.
   - `--system FILE --frames 0,0.35,0.7,1`: an insertion strip.
+  - `--settings FILE --states "1;0.6,charging"`: a settings-page model in
+    several states. `--bg 404040` draws on a flat colour instead of the blue
+    gradient.
+  - Glass and glow are drawn as described above.
   - `--image PNG`: a picture for the image areas. Without it, a test card is
     drawn: red top-left, green top-right, blue bottom-left, yellow
     bottom-right, and a white arrow pointing up.

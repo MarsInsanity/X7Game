@@ -1,0 +1,71 @@
+{
+  "type": "segments",
+  "model": "storage.obj",
+  "view": [22, 20],
+  "axis": "x",
+  "from": -6.0,
+  "to": 6.0,
+  "segment": "seg",
+  "material": "c_848284",
+  "start_cap": "cap_l",
+  "end_cap": "cap_r",
+  "free": ["free", "free_cap"],
+  "categories": [
+    {
+      "id": "games",
+      "name": "Games",
+      "color": "#F7CB31"
+    },
+    {
+      "id": "saves",
+      "name": "Saves and states",
+      "color": "#F79239"
+    },
+    {
+      "id": "music",
+      "name": "Music",
+      "color": "#EF494A"
+    },
+    {
+      "id": "video",
+      "name": "Video",
+      "color": "#C64DDE"
+    },
+    {
+      "id": "photos",
+      "name": "Photos and screenshots",
+      "color": "#397DF7"
+    },
+    {
+      "id": "ebooks",
+      "name": "E-books",
+      "color": "#42D37B"
+    },
+    {
+      "id": "bios",
+      "name": "BIOS",
+      "color": "#31C7D6"
+    },
+    {
+      "id": "other",
+      "name": "Other files",
+      "color": "#5A6584"
+    },
+    {
+      "id": "system",
+      "name": "X7 Game system",
+      "color": "#ADAAC6"
+    }
+  ],
+  "preview": {
+    "games": 0.3,
+    "saves": 0.02,
+    "music": 0.05,
+    "video": 0.08,
+    "photos": 0.02,
+    "ebooks": 0.01,
+    "bios": 0.03,
+    "other": 0.04,
+    "system": 0.04
+  }
+}

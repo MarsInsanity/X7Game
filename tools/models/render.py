@@ -11,8 +11,14 @@ One model:
 A console with its game going in (a system file, see scene.py):
     python tools/models/render.py --system assets/models/systems/psx.json
            [--frames "0,0.4,0.7,1"] [--cols 4] [--yaw .. --pitch ..] [--cut "x>0"]
+A settings-page model in given states (see settings.py):
+    python tools/models/render.py --settings assets/models/settings/battery.json
+           [--states "0.15;0.6,charging;1"] [--views ..] [--bg 404040]
 
 --views   several angles side by side (yaw,pitch;yaw,pitch...)
+--states  settings model states side by side, one camera for all of them
+--bg      a flat background colour (RRGGBB) instead of the blue gradient;
+          glass shows what is behind it, so try it on the frontend's grey
 --frames  moments of the insertion (0 = start, 1 = seated) side by side;
           the camera stays put over all of them (default: the system's view)
 --nocull  draws back faces too, in magenta: any magenta in a normal render
@@ -33,7 +39,7 @@ import sys
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from x7model import load_model, rgb565  # noqa: E402
+from x7model import GLASS, GLOW, load_model, rgb565  # noqa: E402
 
 W, H = 320, 240
 BG_TOP, BG_BOTTOM = (52, 58, 74), (22, 24, 32)
@@ -145,21 +151,33 @@ class Camera:
         return (self.ox + self.s * x, self.oy - self.s * y, d)
 
 
-def render(model, cam, nocull=False, cut=None, sampler=test_card):
+def _kind(col):
+    return col[3] if len(col) > 3 else None
+
+
+def render(model, cam, nocull=False, cut=None, sampler=test_card, bg=None):
+    """Opaque and glow triangles first (z-buffered), then glass: both
+    sides, far to near (by the mean distance of its corners), tested against
+    the depth but not writing it, blended over the pixel by its opacity in
+    eighths. Glow colours are drawn as they are, without shading."""
     w, h = cam.w, cam.h
     verts, uvs, tris = model['verts'], model['uvs'], model['tris']
     scr = [cam.screen(v) for v in verts]
     img = []
     for j in range(h):
         t = j / (h - 1)
-        c = rgb565(*[BG_TOP[k] * (1 - t) + BG_BOTTOM[k] * t for k in range(3)])
+        c = rgb565(*bg) if bg else rgb565(*[BG_TOP[k] * (1 - t) + BG_BOTTOM[k] * t for k in range(3)])
         img.append([c] * w)
+    solid = [t for t in tris if _kind(t[3]) != GLASS]
+    clear = [t for t in tris if _kind(t[3]) == GLASS]
+    clear.sort(key=lambda t: -(scr[t[0]][2] + scr[t[1]][2] + scr[t[2]][2]))
     zbuf = [[0.0] * w for _ in range(h)]          # 1/distance, bigger = nearer
     L, F = _norm(LIGHT), _norm(FILL)
     cax = cop = cval = None
     if cut:
         cax, cop, cval = 'xyz'.index(cut[0]), cut[1], float(cut[2:])
-    for ia, ib, ic, col, part, uv in tris:
+    for ia, ib, ic, col, part, uv in solid + clear:
+        kind = _kind(col)
         a, b, c = scr[ia], scr[ib], scr[ic]
         if a[2] <= 0 or b[2] <= 0 or c[2] <= 0:
             continue
@@ -167,19 +185,24 @@ def render(model, cam, nocull=False, cut=None, sampler=test_card):
         if area == 0:
             continue
         back = area >= 0                         # screen y points down: CCW -> negative
-        if back and not nocull and not cut:
+        if back and not nocull and not cut and kind != GLASS:
             continue
         A, B, C = verts[ia], verts[ib], verts[ic]
         n = _norm((
             (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]),
             (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]),
             (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])))
+        if back and kind == GLASS:
+            n = (-n[0], -n[1], -n[2])            # glass: the side we see is lit
         d = max(0.0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2])
         d2 = max(0.0, n[0] * F[0] + n[1] * F[1] + n[2] * F[2])
         k = 0.42 + 0.58 * d + 0.18 * d2
         flat = None
-        if back:
+        alpha = col[4] if kind == GLASS else 8
+        if back and kind != GLASS:
             flat = rgb565(255, 0, 255) if nocull else rgb565(110, 30, 30)
+        elif kind == GLOW:
+            flat = col[:3]
         elif uv is None:
             flat = rgb565(min(255, col[0] * k), min(255, col[1] * k), min(255, col[2] * k))
         iw = (1.0 / a[2], 1.0 / b[2], 1.0 / c[2])
@@ -219,6 +242,10 @@ def render(model, cam, nocull=False, cut=None, sampler=test_card):
                         pix = flat
                 else:
                     pix = flat
+                if alpha < 8:
+                    o = row[x]
+                    row[x] = rgb565(*[(pix[k] * alpha + o[k] * (8 - alpha)) / 8 for k in range(3)])
+                    continue
                 zrow[x] = q
                 row[x] = pix
     return img
@@ -242,10 +269,10 @@ def write_png(path, img, scale=1):
         f.write(png)
 
 
-def tile(parts, cols):
+def tile(parts, cols, blank_color=(16, 18, 24)):
     rows = [parts[i:i + cols] for i in range(0, len(parts), cols)]
     out = []
-    blank = [[(16, 18, 24)] * W for _ in range(H)]
+    blank = [[blank_color] * W for _ in range(H)]
     for r in rows:
         r = r + [blank] * (cols - len(r)) if len(rows) > 1 else r
         out += [sum((p[j] for p in r), []) for j in range(H)]
@@ -266,12 +293,32 @@ def main():
     ap.add_argument('--cut')
     ap.add_argument('--image')
     ap.add_argument('--scale', type=int, default=2)
+    ap.add_argument('--settings')
+    ap.add_argument('--states')
+    ap.add_argument('--bg')
     a = ap.parse_args()
     sampler = image_sampler(read_png(a.image)) if a.image else test_card
     if a.cut and (len(a.cut) < 3 or a.cut[0] not in 'xyz' or a.cut[1] not in '<>'):
         sys.exit('--cut looks like "x>0" or "z<-2.5"')
+    bg = tuple(int(a.bg[i:i + 2], 16) for i in (0, 2, 4)) if a.bg else None
     parts = []
-    if a.system:
+    if a.settings:
+        from settings import SettingsModel
+        sm = SettingsModel(a.settings)
+        states = a.states.split(';') if a.states else [None]
+        scenes = [sm.scene(s) for s in states]
+        if a.views:
+            vs = [tuple(float(x) for x in v.split(',')) for v in a.views.split(';')]
+        else:
+            vs = [(a.yaw if a.yaw is not None else sm.view[0], a.pitch if a.pitch is not None else sm.view[1])]
+        for yw, pt in vs:
+            cam = Camera(yw, pt, [s['verts'] for s in scenes])
+            parts += [render(s, cam, a.nocull, a.cut, sampler, bg) for s in scenes]
+        out = a.out or os.path.splitext(a.settings)[0] + '.png'
+        label = '%s: %d states, %s triangles' % (os.path.basename(a.settings), len(states),
+                                                  '/'.join(str(len(s['tris'])) for s in scenes))
+        cols = a.cols or len(parts)
+    elif a.system:
         from scene import System
         sysm = System(a.system)
         times = [float(x) for x in (a.frames or '0,0.35,0.7,1').split(',')]
@@ -284,7 +331,7 @@ def main():
             vs = [(yaw, pitch)]
         for yw, pt in vs:
             cam = Camera(yw, pt, [s['verts'] for s in scenes])
-            parts += [render(s, cam, a.nocull, a.cut, sampler) for s in scenes]
+            parts += [render(s, cam, a.nocull, a.cut, sampler, bg) for s in scenes]
         out = a.out or os.path.splitext(a.system)[0] + '.png'
         label = '%s: %d frames' % (os.path.basename(a.system), len(times))
         cols = a.cols or len(times)
@@ -298,11 +345,11 @@ def main():
         if a.views:
             views = [tuple(float(x) for x in v.split(',')) for v in a.views.split(';')]
         for yw, pt in views:
-            parts.append(render(m, Camera(yw, pt, [m['verts']]), a.nocull, a.cut, sampler))
+            parts.append(render(m, Camera(yw, pt, [m['verts']]), a.nocull, a.cut, sampler, bg))
         out = a.out or os.path.splitext(a.obj)[0] + '.png'
         label = '%s: %d triangles' % (os.path.basename(a.obj), len(m['tris']))
         cols = a.cols or len(parts)
-    write_png(out, tile(parts, cols), a.scale)
+    write_png(out, tile(parts, cols, rgb565(*bg) if bg else (16, 18, 24)), a.scale)
     print('%s -> %s' % (label, out))
 
 
