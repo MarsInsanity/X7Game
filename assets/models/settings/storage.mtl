@@ -1,0 +1,15 @@
+# X7 Game model colours: every one an exact RGB565 colour
+# glass: drawn last, both sides, far to near, blended (d = opacity)
+newmtl g_313439_4
+Kd 0.192157 0.203922 0.223529
+Ka 0 0 0
+Ks 0 0 0
+d 0.500
+illum 4
+
+newmtl c_848284
+Kd 0.517647 0.509804 0.517647
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+

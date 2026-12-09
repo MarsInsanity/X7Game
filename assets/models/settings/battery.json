@@ -1,0 +1,27 @@
+{
+  "type": "level",
+  "model": "battery.obj",
+  "view": [24, 20],
+  "fill": {
+    "groups": ["level"],
+    "axis": "x",
+    "from": -2.92,
+    "to": 2.72
+  },
+  "materials": ["e_39EF73"],
+  "colors": [
+    {
+      "upto": 0.1,
+      "color": "#EF4142"
+    },
+    {
+      "upto": 0.2,
+      "color": "#F7AE31"
+    },
+    {
+      "upto": 1.0,
+      "color": "#39EF73"
+    }
+  ],
+  "charging": ["bolt"]
+}

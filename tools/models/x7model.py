@@ -12,6 +12,10 @@ Conventions (every model):
     culls back faces)
   * flat colours; every colour is an exact RGB565 colour (the frontend runs
     in 16-bit), stored as an MTL material "c_RRGGBB"
+  * two more kinds of material, for the settings-page models (see
+    assets/models/README.md, "Glass and glow"): glass(rgb, opacity), a
+    see-through colour "g_RRGGBB_N" (N = opacity in eighths, 1..7), and
+    glow(rgb), a colour lit from within, "e_RRGGBB", drawn without shading
   * the one exception is the image area (material "image", with texture
     coordinates): the frontend draws the game's picture there, e.g. on a
     cartridge label (image_rect / image_xy / image_ring / image_polygon).
@@ -35,13 +39,15 @@ Typical use:
 
 Run tools/models/render.py on the .obj to see it.
 """
+import json
 import math
 import os
 import re
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-KIND_DIRS = {'console': 'consoles', 'media': 'media'}
+KIND_DIRS = {'console': 'consoles', 'media': 'media', 'settings': 'settings'}
 IMAGE = 'image'           # the "colour" of image-area triangles
+GLASS, GLOW = 'g', 'e'    # material kinds after (r, g, b): see glass(), glow()
 
 
 def rgb565(r, g, b):
@@ -53,7 +59,48 @@ def rgb565(r, g, b):
     return ((r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2))
 
 
+def glass(rgb, opacity=0.5):
+    """A see-through colour: drawn after everything else, both sides, far
+    to near, blended over what is behind it (opacity in eighths, 1/8..7/8).
+    Pass it wherever a colour goes:  m.box(..., glass((120, 90, 220), 0.5))"""
+    n = int(round(opacity * 8))
+    assert 1 <= n <= 7, 'glass opacity is 1/8..7/8: %r' % opacity
+    return (GLASS, tuple(rgb), n)
+
+
+def glow(rgb):
+    """A colour lit from within: drawn at full brightness, not shaded."""
+    return (GLOW, tuple(rgb))
+
+
+def material(color):
+    """A colour as a model stores it: (r, g, b) snapped to RGB565 for an
+    ordinary colour, (r, g, b, 'g', n) for glass, (r, g, b, 'e') for glow."""
+    if color == IMAGE:
+        return IMAGE
+    if color[0] == GLASS:
+        return rgb565(*color[1]) + (GLASS, color[2])
+    if color[0] == GLOW:
+        return rgb565(*color[1]) + (GLOW,)
+    return rgb565(*color)
+
+
+def save_json(path, obj):
+    """Write a model's JSON file: indented, lists of plain values (numbers,
+    names) on one line."""
+    s = json.dumps(obj, indent=2)
+    item = r'(?:-?[0-9.]+|"[^"\\\n]*")'
+    s = re.sub(r'\[\s*(%s(?:,\s*%s)*)\s*\]' % (item, item),
+               lambda mo: '[' + ', '.join(re.findall(item, mo.group(1))) + ']', s)
+    with open(path, 'w', newline='\n') as f:
+        f.write(s + '\n')
+
+
 def color_name(c):
+    if len(c) > 3 and c[3] == GLASS:
+        return 'g_%02X%02X%02X_%d' % (c[0], c[1], c[2], c[4])
+    if len(c) > 3 and c[3] == GLOW:
+        return 'e_%02X%02X%02X' % c[:3]
     return 'c_%02X%02X%02X' % c
 
 
@@ -152,7 +199,7 @@ class Model:
 
     def tri(self, a, b, c, color):
         """One triangle a, b, c (counter-clockwise seen from its front)."""
-        col = IMAGE if color == IMAGE else rgb565(*color)
+        col = material(color)
         ia, ib, ic = self._v(a), self._v(b), self._v(c)
         if len({ia, ib, ic}) < 3:
             return []
@@ -510,8 +557,17 @@ class Model:
                     f.write('newmtl image\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 1\nmap_Kd image.png\n\n'
                             % (fb[0] / 255, fb[1] / 255, fb[2] / 255))
                     continue
-                f.write('newmtl %s\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 1\n\n'
-                        % (color_name(c), c[0] / 255, c[1] / 255, c[2] / 255))
+                kd = (color_name(c), c[0] / 255, c[1] / 255, c[2] / 255)
+                if len(c) > 3 and c[3] == GLASS:
+                    f.write('# glass: drawn last, both sides, far to near, blended (d = opacity)\n')
+                    f.write('newmtl %s\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nd %.3f\nillum 4\n\n'
+                            % (kd + (c[4] / 8,)))
+                elif len(c) > 3 and c[3] == GLOW:
+                    f.write('# glow: drawn at full brightness, not shaded\n')
+                    f.write('newmtl %s\nKd %.6f %.6f %.6f\nKe %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 0\n\n'
+                            % (kd + kd[1:]))
+                else:
+                    f.write('newmtl %s\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nillum 1\n\n' % kd)
         return path
 
 
@@ -520,7 +576,8 @@ def load_model(path):
       verts: [(x, y, z)], uvs: [(u, v)],
       tris: [(i0, i1, i2, (r, g, b), part, uv)] where uv is None or the
             three uv indices of an image-area triangle (its colour is then
-            the fallback colour),
+            the fallback colour); a glass colour is (r, g, b, 'g', n) and a
+            glow colour (r, g, b, 'e'), as material() gives them,
       image_aspect: width / height of the picture area or None."""
     verts, uvs, tris, mats = [], [], [], {}
     cur, cur_name, part, aspect = (200, 200, 200), '', 'body', None
@@ -538,6 +595,10 @@ def load_model(path):
                     elif ml.startswith('Kd ') and name:
                         r, g, b = (float(x) for x in ml.split()[1:4])
                         mats[name] = (int(round(r * 255)), int(round(g * 255)), int(round(b * 255)))
+                        if re.match(r'^g_[0-9A-F]{6}_[1-7]$', name):
+                            mats[name] += (GLASS, int(name[-1]))
+                        elif re.match(r'^e_[0-9A-F]{6}$', name):
+                            mats[name] += (GLOW,)
         elif ln.startswith('# image_aspect '):
             aspect = float(ln.split()[2])
     for ln in lines:

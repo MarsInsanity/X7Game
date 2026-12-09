@@ -280,6 +280,18 @@ system file per system. `assets/models/README.md` has all the conventions.
   will, with perspective-correct depth and picture areas, at 320x240 in
   RGB565. Use it to check against.
 
+**`assets/models/settings/`**: models for the settings page, each with a JSON
+file saying how it follows a live value.
+- **The models:**
+  - the R36S, with a recolourable see-through shell and 11 colour presets;
+  - a storage bar filled with one coloured stretch per kind of file;
+  - a glass battery with a glowing charge block.
+- **Two new materials:** glass (see-through) and glow (unshaded). `r3d`
+  doesn't draw either yet.
+- **The rules:** `assets/models/README.md` ("Glass and glow",
+  "Settings-page models"). `tools/models/settings.py` and `render.py
+  --settings` are the reference.
+
 **`assets/icons/`**: the six app icons as one-colour SVGs on a 48x48 grid,
 in the accent colour.
 - Each is a single path with holes, so it is easy to rasterise.
