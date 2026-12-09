@@ -403,11 +403,19 @@ static int move(int k, int n, int *sel, int *top)
 
 /* ------------------------------------------------------------- the files */
 
-static int hidden(const char *name)
+/* the system folder whose .md files are roms (picodrive runs them):
+ * everywhere else .md is Markdown, a read-me and never a game */
+static int md_roms(const char *folder)
+{
+	return !strcmp(folder, "megadrive");
+}
+
+/* md: the folder is the Mega Drive one (md_roms()) */
+static int hidden(const char *name, int md)
 {
 	static const char *const skip[] = {
 		"txt", "nfo", "xml", "json", "jpg", "jpeg", "png", "gif", "bmp",
-		"pdf", "md", "htm", "html", "srm", "sav", "state", "cfg", "ini",
+		"pdf", "htm", "html", "srm", "sav", "state", "cfg", "ini",
 		"db", "lpl", NULL,
 	};
 	const char *dot = strrchr(name, '.');
@@ -420,7 +428,7 @@ static int hidden(const char *name)
 	for (i = 0; skip[i]; i++)
 		if (!strcasecmp(dot + 1, skip[i]))
 			return 1;
-	return 0;
+	return !md && !strcasecmp(dot + 1, "md");
 }
 
 static int by_name(const void *a, const void *b)
@@ -442,7 +450,8 @@ static void free_list(struct list *l)
 	memset(l, 0, sizeof(*l));
 }
 
-static void load_list(struct list *l, const char *path)
+/* md: the folder belongs to the Mega Drive system (hidden()) */
+static void load_list(struct list *l, const char *path, int md)
 {
 	DIR *d = opendir(path);
 	struct dirent *e;
@@ -453,7 +462,7 @@ static void load_list(struct list *l, const char *path)
 	while ((e = readdir(d))) {
 		int dir;
 
-		if (hidden(e->d_name))
+		if (hidden(e->d_name, md))
 			continue;
 		/* exFAT and FAT give the type with the name; stat() only
 		 * when it is unknown, or to follow a link */
@@ -500,7 +509,8 @@ static int count_games(const char *folder)
 	if (!d)
 		return 0;
 	while ((e = readdir(d)))
-		if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && !hidden(e->d_name))
+		if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") &&
+		    !hidden(e->d_name, md_roms(folder)))
 			n++;
 	closedir(d);
 	return n;
@@ -804,7 +814,7 @@ static void browse(const struct system *s, const char *rel)
 		int k;
 
 		if (reload) {
-			load_list(&l, path);
+			load_list(&l, path, md_roms(s->folder));
 			free(label);
 			free(attr);
 			label = calloc(l.n + 1, sizeof(*label));

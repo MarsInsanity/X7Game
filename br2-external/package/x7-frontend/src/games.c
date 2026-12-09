@@ -75,12 +75,19 @@ static int emu_installed(const char *emu)
 
 static int save_like(const char *name);
 
-/* x7-browser's hidden() */
-static int hidden(const char *name)
+/* the system folder whose .md files are roms (picodrive runs them):
+ * everywhere else .md is Markdown, a read-me and never a game */
+static int md_roms(const char *folder)
+{
+	return !strcmp(folder, "megadrive");
+}
+
+/* x7-browser's hidden(); md: the folder is the Mega Drive one (md_roms()) */
+static int hidden(const char *name, int md)
 {
 	static const char *const skip[] = {
 		"txt", "nfo", "xml", "json", "jpg", "jpeg", "png", "gif", "bmp",
-		"pdf", "md", "htm", "html", "srm", "sav", "state", "cfg", "ini",
+		"pdf", "htm", "html", "srm", "sav", "state", "cfg", "ini",
 		"db", "lpl", "mcr", "mcd", "mc", "eep", "fla", "rtc", "auto",
 		"sta", "state0", "state1", "state2", "state3", "state4",
 		"state5", "state6", "state7", "state8", "state9", NULL,
@@ -95,6 +102,8 @@ static int hidden(const char *name)
 	for (i = 0; skip[i]; i++)
 		if (!strcasecmp(dot + 1, skip[i]))
 			return 1;
+	if (!md && !strcasecmp(dot + 1, "md"))
+		return 1;
 	/* every save state slot, .state10 and up too: a save is never a
 	 * game, and Delete keeps exactly what is hidden this way */
 	return save_like(name);
@@ -183,11 +192,12 @@ static int by_game(const void *a, const void *b)
 }
 
 /* read a rom folder (or a game's sub-folder): the entries x7-browser
- * would show, sorted by name; *cd: an image extension is present.
+ * would show, sorted by name; md: the system is the Mega Drive one
+ * (hidden()); *cd: an image extension is present.
  * *out: a malloc'd, growable array (the caller frees) - no fixed cap,
  * a full NES or GBA set holds thousands of games. NULL when the folder
  * cannot be read or memory runs out. */
-static int read_dir(const char *path, struct ent **out, int *cd)
+static int read_dir(const char *path, int md, struct ent **out, int *cd)
 {
 	char full[1280];
 	DIR *d = opendir(path);
@@ -204,7 +214,7 @@ static int read_dir(const char *path, struct ent **out, int *cd)
 
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
-		if (hidden(de->d_name))
+		if (hidden(de->d_name, md))
 			continue;
 		/* exFAT and FAT give the type with the name; stat() only
 		 * when it is unknown, or to follow a link */
@@ -307,20 +317,23 @@ static void display_name(char *dst, size_t n, const char *file)
 	snprintf(dst, n, "%s", buf);
 }
 
-/* the games of the folder <base>: the entries of read_dir() turned into
+/* the games of the folder <base>, the rom folder of the system <folder>
+ * (a systems.txt folder name): the entries of read_dir() turned into
  * games. A sub-folder is one game when it holds a startable file (the
  * first sorted .m3u, else .cue, .chd, .pbp, .iso, else the first file not
  * hidden by the rules above; one level deep), otherwise it is left out.
  * When a CD image is in the folder, the tracks are skipped. Sorted by
  * display name. Returns the count; *out: malloc'd (the caller frees), or
  * NULL to only count. */
-static int scan_games(const char *base, struct ggame **out)
+static int scan_games(const char *base, const char *folder,
+		      struct ggame **out)
 {
 	struct ent *e = NULL;
 	struct ggame *g;
+	int md = md_roms(folder);
 	int cd, n, ng = 0, i;
 
-	n = read_dir(base, &e, &cd);
+	n = read_dir(base, md, &e, &cd);
 	g = calloc(n ? (size_t)n : 1, sizeof(*g));
 	if (!g) {
 		free(e);
@@ -337,7 +350,7 @@ static int scan_games(const char *base, struct ggame **out)
 			};
 
 			snprintf(path, sizeof(path), "%s/%s", base, e[i].name);
-			m = read_dir(path, &in, &icd);
+			m = read_dir(path, md, &in, &icd);
 			for (j = 0; pri[j] && !start; j++)
 				for (k = 0; k < m; k++)
 					if (!in[k].dir && ext_is(in[k].name, pri[j])) {
@@ -436,7 +449,7 @@ int games_init(void)
 
 			snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
 			path_of(full, sizeof(full), path);
-			s->ngames = scan_games(full, NULL);
+			s->ngames = scan_games(full, folder, NULL);
 		}
 		nsys++;
 	}
@@ -485,7 +498,7 @@ const struct ggame *games_list(int i, int *n)
 
 		snprintf(path, sizeof(path), "%s/%s", ROMS, s->folder);
 		path_of(full, sizeof(full), path);
-		ng = scan_games(full, &g);
+		ng = scan_games(full, s->folder, &g);
 		if (!g)
 			return NULL;		/* out of memory: nothing shown */
 		lists[si] = g;
@@ -910,7 +923,7 @@ static void games_recount(int i, const char *base)
 	int si = shown[i], j;
 
 	games_reload(i);
-	sys[si].ngames = scan_games(base, NULL);
+	sys[si].ngames = scan_games(base, sys[si].folder, NULL);
 	nshown = 0;
 	for (j = 0; j < nsys; j++)
 		if (sys[j].ngames > 0)
