@@ -7,6 +7,8 @@
 #ifndef X7_INPUT_H
 #define X7_INPUT_H
 
+#include <poll.h>
+
 enum {
 	K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_B, K_X, K_Y, K_L1, K_R1,
 	K_L2, K_R2, K_START, K_SELECT, K_COUNT,
@@ -17,6 +19,24 @@ void input_close(void);
 int  input_poll(int timeout_ms);	/* next key press, or -1 */
 void pad_poll(int ms);		/* the pad's sampling interval */
 
+/*
+ * While a game runs: every input device is read beside the emulator, which
+ * loses nothing, to see a tap of FN; while the in-game menu is up the pad is
+ * grabbed, so that its presses reach only the menu. Not to be used while
+ * the reader above is open.
+ */
+#define WATCH_MAX	16
+void watch_open(void);
+void watch_close(void);			/* also gives the pad back */
+int  watch_fds(struct pollfd *fds, int max);	/* what to wait on */
+int  watch_read(void);			/* take in what is there; 1: FN
+					   was tapped */
+void watch_menu(int on);		/* grab the pad and collect its
+					   presses, or give it back */
+int  watch_key(void);			/* the next one (with auto-repeat),
+					   or -1 */
+int  watch_wait_ms(void);		/* until the next repeat, or -1 */
+
 #ifdef X7_HEADLESS
 /* The test script (X7FE_SCRIPT) drives the program instead of the pad:
  * input.c parses it, runs it from input_poll() and calls script_snapshot()
@@ -24,6 +44,9 @@ void pad_poll(int ms);		/* the pad's sampling interval */
  * per loop iteration; w<ms> tokens wait that long in 16 ms steps. */
 void script_snapshot(const char *name);	/* s<name>: hi -> PPM */
 int  script_done(void);			/* 1 when the script says quit */
+/* While a (fake) game runs, watch_read() runs the script: FN is a tap, and
+ * the s<name> and !<what> tokens go to launch.c, which knows the game. */
+void script_game(const char *token);
 #endif
 
 #endif

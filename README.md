@@ -175,6 +175,16 @@ is set (the console has no clock battery).
 | `fbneo` | Arcade: CPS-1, CPS-2, Neo Geo | FB Alpha 2012 CPS-1 / CPS-2 / Neo Geo (X picks) | FB Alpha 2012 romsets |
 | `psx` | PlayStation (`.cue`/`.bin`, `.chd`, `.pbp`, `.iso`, `.img`) | PCSX4All | `scph1001.bin` (or `scph5501.bin`, `scph7001.bin`, ...; without one a built-in BIOS is used, which most games accept) |
 
+**In a game:** tap **FN** (press and release it on its own) for the X7 Game
+menu, drawn over the paused game: **Continue**, **Save** and **Load** (slots
+1 to 9, with the date of each; Load also offers the quick save in slot 0,
+where RetroArch's FN+R1 saves unless FN+left / right chose another slot),
+**Cheats** (switch them on and off),
+**Controls**, **Native Menu** (the emulator's own) and **Exit Game**. The
+D-pad moves, A chooses, B goes back; FN again continues. Cheat files go to
+`cheats/<core name>/<game>.cht` (PlayStation:
+`system/pcsx4all/cheats/<disc ID>.txt`).
+
 **In a game (RetroArch):** hold **FN** and press
 
 | | | | |
@@ -188,9 +198,9 @@ is set (the console has no clock battery).
 In RetroArch's menu, as everywhere on the console, A chooses and B goes back.
 
 **In a PlayStation game (PCSX4All):** B = Cross, A = Circle, X = Triangle,
-Y = Square, plus L1/R1/L2/R2, SELECT, START and the D-pad. **FN** opens the
-emulator's menu (D-pad to move, A to choose, B back, FN or SELECT back to the
-game); **Quit to game list** is at the bottom.
+Y = Square, plus L1/R1/L2/R2, SELECT, START and the D-pad. The emulator's own
+menu is under **Native Menu** in the FN menu (D-pad to move, A to choose, B
+back); **Quit to game list** is at the bottom.
 
 VOL+ / VOL- change the volume and POWER switches off (the game's save is
 written first), as everywhere. In the first 15-20 s after switching on, a

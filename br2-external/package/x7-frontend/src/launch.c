@@ -2,17 +2,23 @@
 /*
  * launch - running things outside the frontend: the game (with what is
  * given back to the system before it) and the X7DATA repair, and the
- * state file that remembers the last game.
+ * state file that remembers the last game. While the game runs, a tap of FN
+ * opens the in-game menu (ingame.c).
  */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef X7_HEADLESS
+#include <sys/prctl.h>
+#endif
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __GLIBC__
 #include <malloc.h>		/* malloc_trim() */
@@ -23,6 +29,7 @@
 #include "frame.h"
 #include "games.h"
 #include "gfx.h"
+#include "ingame.h"
 #include "input.h"
 #include "launch.h"
 #include "main.h"
@@ -40,28 +47,66 @@ char remember_game[128];		/* the state file's game file name */
 
 /* ------------------------------------------------------ starting a game */
 
-/* Is an emulator already running (started from the USB shell with
- * x7-launch, which execs it, so it shows under its own name)?
- * (x7-browser's game_running()) */
-static int game_running(void)
+#define EMU_MAX	8
+
+/* an emulator process, whoever started it (x7-launch execs it, so it shows
+ * under its own name) */
+struct emu_proc {
+	pid_t pid, ppid;
+	char state;		/* as /proc has it: T stopped, Z dead */
+};
+
+/* where processes are looked for */
+static const char *proc_dir(void)
 {
 #ifdef X7_HEADLESS
-	return 0;	/* no games to find in a test build */
+	/* a test build looks only where it is told to, never at the PC's
+	 * own processes */
+	return getenv("X7FE_PROC");
 #else
-	DIR *d = opendir("/proc");
+	return "/proc";
+#endif
+}
+
+/* state and parent of the process in p->pid; -1: it is gone */
+static int read_status(struct emu_proc *p)
+{
+	char path[600], line[128];
+	FILE *f;
+
+	p->state = 0;
+	p->ppid = 0;
+	snprintf(path, sizeof(path), "%s/%d/status", proc_dir(), (int)p->pid);
+	f = fopen(path, "re");
+	if (!f)
+		return -1;
+	while (fgets(line, sizeof(line), f)) {
+		if (!strncmp(line, "State:", 6))
+			p->state = line[6 + strspn(line + 6, " \t")];
+		else if (!strncmp(line, "PPid:", 5))
+			p->ppid = (pid_t)atoi(line + 5);
+	}
+	fclose(f);
+	return 0;
+}
+
+static int find_emulators(struct emu_proc *list, int max)
+{
+	DIR *d = proc_dir() ? opendir(proc_dir()) : NULL;
 	struct dirent *e;
-	int found = 0;
+	int n = 0;
 
 	if (!d)
 		return 0;
-	while (!found && (e = readdir(d))) {
-		char path[288], comm[32];
+	while (n < max && (e = readdir(d))) {
+		char path[600], comm[32];
 		ssize_t r;
 		int fd;
 
 		if (e->d_name[0] < '0' || e->d_name[0] > '9')
 			continue;
-		snprintf(path, sizeof(path), "/proc/%s/comm", e->d_name);
+		snprintf(path, sizeof(path), "%s/%s/comm", proc_dir(),
+			 e->d_name);
 		fd = open(path, O_RDONLY | O_CLOEXEC);
 		if (fd < 0)
 			continue;
@@ -71,22 +116,87 @@ static int game_running(void)
 			continue;
 		comm[r] = 0;
 		comm[strcspn(comm, "\n")] = 0;
-		found = !strcmp(comm, "retroarch") ||
-			!strcmp(comm, "pcsx4all");
+		if (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all"))
+			continue;
+		list[n].pid = (pid_t)atoi(e->d_name);
+		read_status(&list[n]);
+		n++;
 	}
 	closedir(d);
-	return found;
-#endif
+	return n;
 }
 
+/* Is an emulator already running (started from the USB shell with
+ * x7-launch)? (x7-browser's game_running()) */
+static int game_running(void)
+{
+	struct emu_proc emu[EMU_MAX];
+
+	return find_emulators(emu, EMU_MAX) > 0;
+}
+
+/* An orphan is a game whose frontend died: init became its parent (a game
+ * started from the USB shell has the shell). Is one still there? */
+static int orphans_left(void)
+{
+	struct emu_proc emu[EMU_MAX];
+	int i, n = find_emulators(emu, EMU_MAX);
+
+	for (i = 0; i < n; i++)
+		if (emu[i].ppid == 1 && emu[i].state != 'Z')
+			return 1;
+	return 0;
+}
+
+/* half a second, unless the console is going down (or we are asked to
+ * stop): then leave, having touched nothing */
+static void wait_or_leave(void)
+{
+	if (!quit_sig)
+		usleep(500000);
+	if (quit_sig)
+		exit(0);
+}
+
+/* At start-up, before the screen is taken: while an orphaned game is there,
+ * the screen and the buttons are its. A stopped one (the frontend died with
+ * the in-game menu open) can never be got back to, so it is asked to save
+ * and quit. A running one is simply being played. Either way, wait until it
+ * is gone; the power-off script ends it without our help. */
+void end_orphans(void)
+{
+	struct emu_proc emu[EMU_MAX];
+	int i, n = find_emulators(emu, EMU_MAX);
+
+	for (i = 0; i < n; i++) {
+		if (emu[i].ppid != 1 || emu[i].state != 'T')
+			continue;
+		/* in this order: it acts on the one as soon as it runs.
+		 * Never a second SIGTERM, which RetroArch takes as "leave
+		 * without saving" */
+		kill(emu[i].pid, SIGTERM);
+		kill(emu[i].pid, SIGCONT);
+	}
+	if (!orphans_left())
+		return;
+	do
+		wait_or_leave();
+	while (orphans_left());
+	/* If it was the power-off that ended it, the data partition is about
+	 * to be unmounted: give that time before reading from it */
+	for (i = 0; i < 4; i++)
+		wait_or_leave();
+}
 /* remember the selection: system=<folder>, game=<file
- * name>, via a temp file + rename; errors are ignored */
+ * name>, via a temp file + rename; errors are ignored, and a card that is
+ * full or read-only keeps the old file */
 static void write_state_file(void)
 {
 	const struct gsystem *s = games_get(cur_sys);
 	const char *base;
 	char path[600], tmp[620];
 	FILE *f;
+	int ok;
 
 	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames)
 		return;
@@ -97,9 +207,14 @@ static void write_state_file(void)
 	f = fopen(tmp, "we");
 	if (!f)
 		return;
-	fprintf(f, "system=%s\ngame=%s\n", s->folder, base);
-	fclose(f);
-	rename(tmp, path);
+	/* on the card before the rename, or a power cut can leave the new
+	 * name on an empty file */
+	ok = fprintf(f, "system=%s\ngame=%s\n", s->folder, base) > 0 &&
+	     !fflush(f) && !fsync(fileno(f));
+	if (fclose(f))
+		ok = 0;
+	if (!ok || rename(tmp, path))
+		unlink(tmp);
 }
 
 /* does /run/x7-ram.state say "pending" (the AVP memory is on its way)?
@@ -198,6 +313,149 @@ void start_game(void)
 	crt_begun = 0;
 }
 
+/* ------------------------------------------------- while the game runs */
+
+#ifdef X7_HEADLESS
+static pid_t fake_pid;		/* the stand-in game */
+
+/* the tokens the test script sends while it runs */
+void script_game(const char *token)
+{
+	char path[64], line[128];
+	FILE *f;
+
+	if (token[0] == 's') {
+		fb_overlay_snapshot(token + 1);
+	} else if (!strcmp(token, "!stop")) {	/* someone else stops it */
+		kill(fake_pid, SIGSTOP);
+	} else if (!strcmp(token, "!poweroff")) {	/* S90x7games */
+		kill(fake_pid, SIGTERM);
+		kill(fake_pid, SIGCONT);
+	} else if (!strcmp(token, "!abort")) {	/* we crash */
+		prctl(PR_SET_DUMPABLE, 0);	/* no core to clean up */
+		abort();
+	} else if (!strcmp(token, "!segv")) {
+		prctl(PR_SET_DUMPABLE, 0);
+		raise(SIGSEGV);
+	} else if (!strcmp(token, "!sig")) {	/* do we catch SIGABRT? */
+		f = fopen("/proc/self/status", "re");
+		while (f && fgets(line, sizeof(line), f))
+			if (!strncmp(line, "SigCgt:", 7))
+				fprintf(stderr, "x7fe: game catches-abort %d\n",
+					(int)(strtoull(line + 7, NULL, 16) >>
+					      (SIGABRT - 1)) & 1);
+		if (f)
+			fclose(f);
+	} else if (!strcmp(token, "!kill")) {	/* it dies */
+		kill(fake_pid, SIGKILL);
+	} else if (!strcmp(token, "!term")) {	/* the power-off script */
+		kill(fake_pid, SIGTERM);
+	} else if (!strcmp(token, "!cont")) {	/* someone lets it go on */
+		kill(fake_pid, SIGCONT);
+	} else if (!strcmp(token, "!quit")) {	/* we are asked to stop */
+		raise(SIGTERM);
+	} else if (!strcmp(token, "!state")) {	/* running or stopped? */
+		snprintf(path, sizeof(path), "/proc/%d/status", (int)fake_pid);
+		f = fopen(path, "re");
+		while (f && fgets(line, sizeof(line), f))
+			if (!strncmp(line, "State:", 6))
+				fprintf(stderr, "x7fe: game %s", line);
+		if (f)
+			fclose(f);
+	}
+}
+#endif
+
+/* nothing to do: a SIGCHLD only has to end ppoll() */
+static void on_child(int sig)
+{
+	(void)sig;
+}
+
+/* Wait for the game, watching the buttons beside it for a tap of FN;
+ * returns its wait status */
+static int wait_game(pid_t pid, const char *emu)
+{
+	struct game g = { .pid = pid, .emu = emu };
+	struct sigaction sa, old_sa;
+	sigset_t block, old_mask;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = on_child;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGCHLD, &sa, &old_sa);
+	/* held back except inside ppoll(): a signal between looking and
+	 * sleeping would otherwise not be seen until the next one */
+	sigemptyset(&block);
+	sigaddset(&block, SIGCHLD);
+	sigaddset(&block, SIGTERM);
+	sigaddset(&block, SIGHUP);
+	sigprocmask(SIG_BLOCK, &block, &old_mask);
+	g.wait_mask = old_mask;
+	sigdelset(&g.wait_mask, SIGCHLD);
+	sigdelset(&g.wait_mask, SIGTERM);
+	sigdelset(&g.wait_mask, SIGHUP);
+
+	watch_open();
+	for (;;) {
+		struct pollfd fds[WATCH_MAX];
+		struct timespec ts = { 0, 500 * 1000000L };
+		int n;
+
+		game_check(&g);
+		if (g.exited)
+			break;
+		/* asked to stop while the game runs (also just before it
+		 * started): pass it on once, so it saves and quits */
+		if (quit_sig)
+			game_quit(&g);
+		n = watch_fds(fds, WATCH_MAX);
+#ifdef X7_HEADLESS
+		ts.tv_nsec = 16 * 1000000L;
+		vm_now += 16;
+#endif
+		ppoll(fds, n, &ts, &g.wait_mask);
+		if (watch_read() && !quit_sig)
+			ingame_menu(&g);
+#ifdef X7_HEADLESS
+		if (script_done())
+			kill(pid, SIGKILL);	/* the test is over */
+#endif
+	}
+	watch_close();
+	sigprocmask(SIG_SETMASK, &old_mask, NULL);
+	sigaction(SIGCHLD, &old_sa, NULL);
+	/* Exit Game before the emulator could catch it (x7-launch still
+	 * waiting for memory): asked for, not a crash */
+	if (g.term_sent && WIFSIGNALED(g.status) &&
+	    WTERMSIG(g.status) == SIGTERM)
+		return 0;
+	return g.status;
+}
+
+/* the child: x7-launch, which execs the emulator */
+static void __attribute__((noreturn)) exec_game(const char *emu,
+						const char *file)
+{
+	signal(SIGPIPE, SIG_DFL);
+	signal(SIGINT, SIG_DFL);
+	signal(SIGQUIT, SIG_DFL);
+	/* not our flag-only handler: S90x7games and init stop the
+	 * emulator with SIGTERM, which makes it write its saves */
+	signal(SIGTERM, SIG_DFL);
+	signal(SIGHUP, SIG_DFL);
+	/* FN belongs to our menu, not to PCSX4All's */
+	setenv("X7_EXTERNAL_MENU", "1", 1);
+#ifdef X7_HEADLESS
+	(void)emu;
+	(void)file;
+	execl("/bin/sh", "sh", "-c", getenv("X7FE_FAKE_GAME"), (char *)NULL);
+#else
+	execl(LAUNCH, LAUNCH, emu, file, (char *)NULL);
+#endif
+	_exit(127);
+}
+
 /* the game runs now (the black frame is up): free the memory the
  * emulators need, hand over the screen, wait for the game, and come
  * back */
@@ -279,34 +537,10 @@ void run_game(void)
 	input_close();
 	pad_poll(8);		/* the game samples the pad at 8 ms */
 	pid = fork();
-	if (pid == 0) {
-		signal(SIGPIPE, SIG_DFL);
-		signal(SIGINT, SIG_DFL);
-		signal(SIGQUIT, SIG_DFL);
-		/* not our flag-only handler: S90x7games and init stop the
-		 * emulator with SIGTERM, which makes it write its saves */
-		signal(SIGTERM, SIG_DFL);
-		signal(SIGHUP, SIG_DFL);
-		execl(LAUNCH, LAUNCH, emu_name, game_path, (char *)NULL);
-		_exit(127);
-	}
-	if (pid > 0) {
-		int passed = 0;
-
-		/* a request that came just before the fork */
-		if (quit_sig) {
-			kill(pid, SIGTERM);
-			passed = 1;
-		}
-		while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-			/* asked to stop while the game runs: pass it on
-			 * once, so the emulator saves and quits */
-			if (quit_sig && !passed) {
-				kill(pid, SIGTERM);
-				passed = 1;
-			}
-		}
-	}
+	if (pid == 0)
+		exec_game(emu_name, game_path);
+	if (pid > 0)
+		status = wait_game(pid, emu_name);
 	pad_poll(16);
 	/* the emulator has just written its saves and its config: get
 	 * them onto the card now, not at the next writeback ~30 s later
@@ -315,10 +549,22 @@ void run_game(void)
 	if (fb_open())
 		to_browser();	/* no usable screen any more */
 #else
-	/* the test build: the game "ran" and went well */
+	/* the test build: with X7FE_FAKE_GAME set, that command stands in
+	 * for the game; else it "ran" and went well */
 	pid = 0;
 	fprintf(stderr, "x7fe: t=%lld ms: launching %s on %s (headless)\n",
 		vm_now, game_path, emu_name);
+	if (getenv("X7FE_FAKE_GAME")) {
+		pid = fork();
+		if (pid == 0)
+			exec_game(emu_name, game_path);
+		if (pid > 0) {
+			fake_pid = pid;
+			status = wait_game(pid, emu_name);
+			fprintf(stderr, "x7fe: t=%lld ms: game over, status "
+				"%d\n", vm_now, status);
+		}
+	}
 #endif
 
 	msg[0] = 0;
