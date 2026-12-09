@@ -19,6 +19,7 @@
 #include "input.h"
 #include "kbd.h"
 #include "main.h"
+#include "nav.h"
 #include "options.h"
 #include "r3d.h"
 #include "scenes.h"
@@ -44,6 +45,9 @@ int full_dirty;		/* X7FE_FULLDIRTY (test builds): every frame
 int crt_begun;		/* gfx_crt_begin() ran for this effect */
 int ram_pending;		/* /run/x7-ram.state said "pending" */
 int black_done;		/* the black frame is up: launch now */
+#ifdef X7_HEADLESS
+int frame_redraws;
+#endif
 
 /* the UI-change flags of the previous frame, for the full-row rule */
 static int pv_state = -1, pv_sel = -1, pv_selg = -1, pv_panel = -1;
@@ -61,13 +65,14 @@ void draw_frame(double dt)
 	float t = (float)trans_t;
 
 	if (dt > 0.1)
-		dt = 0.1;	/* a late frame must not jump the transitions
-				  ; the loops also resync the
-				   clock after a game or a repair */
+		dt = 0.1;	/* a late frame must not jump the transitions;
+				   the loops also resync the clock after a
+				   game or a repair */
 	trans_t += dt;
 	t = (float)trans_t;
 	float_tick(dt);
 	status_tick();
+	nav_tick(dt);
 	{
 		struct timespec ts;
 		struct tm tm;
@@ -90,13 +95,16 @@ void draw_frame(double dt)
 			gscroll = gscroll_target;
 		else
 			gscroll += d * (1.0f - expf(-(float)dt / 0.07f));
+		/* the carousel wraps: once it rests, the numbers go back
+		 * into the range of the systems */
+		home_settle();
 	}
 	{
 		int gamepage = state == ST_GAME || state == ST_TO_GAME ||
 			(state == ST_LAUNCH && t < 0.35f);
 		float o = gamepage ?
 			(float)(sel_game - gscroll) :
-			(float)(sel_sys - scroll);
+			(scroll_target - scroll);
 		/* the floating only runs on the resting pages, and during
 		 * the launch lift-off (the first 0.35 s, while the game
 		 * carousel is still on screen): the other transitions must
@@ -130,6 +138,7 @@ void draw_frame(double dt)
 		textvis = t >= 0.65f;
 		break;
 	case ST_SEARCH:
+	case ST_PAGE:
 		textvis = 1;
 		break;
 	default:
@@ -159,6 +168,19 @@ void draw_frame(double dt)
 	pv_badge = letter_badge && now_ms() < badge_until;
 	pv_st = (int)scroll_target; pv_gt = (int)gscroll_target;
 	pv_minute = minute; pv_textvis = textvis; pv_cap = cap_pct;
+
+	/* ------------------------------------------- a move between pages */
+	if (state == ST_SLIDE) {
+		/* nav.c puts the whole frame together from its two pictures;
+		 * every row changes, so every row is presented, and the frame
+		 * after the move is a full one */
+		nav_slide_frame();
+		fb_present(gfx_hi[0], 0, 480);
+		prev_hy0 = 0;
+		prev_hy1 = 480;
+		force_next_full = 1;
+		return;
+	}
 
 	/* ------------------------------------------------ the black phase */
 	if (state == ST_LAUNCH &&
@@ -263,6 +285,10 @@ void draw_frame(double dt)
 		prev_dy0 = idy0;
 		prev_dy1 = idy1;
 		force_next_full = 0;
+#ifdef X7_HEADLESS
+		if (dy0 < dy1)
+			frame_redraws++;
+#endif
 	}
 
 	/* once the CRT effect has its copy, it overwrites every pixel from
@@ -277,10 +303,16 @@ void draw_frame(double dt)
 			r3d_draw(&items[i], dy0, dy1);
 		/* 3. double the rows into hi */
 		gfx_double_rows(dy0, dy1);
-		/* 4. the UI, clipped to the matching hi rows */
-		gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
-		draw_ui(textvis);
-		gfx_set_clip(0, 0, 640, 480);
+		/* 4. the UI, clipped to the matching hi rows. The Apps and
+		 * Settings pages set clips of their own inside the page, so
+		 * they draw only when every row is dirty (they redraw whole
+		 * on every change): drawn over an unchanged page, the
+		 * anti-aliased edges would thicken */
+		if (state != ST_PAGE || (dy0 == 0 && dy1 == 240)) {
+			gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
+			draw_ui(textvis);
+			gfx_set_clip(0, 0, 640, 480);
+		}
 		/* the colour page is drawn over the carousel (and over the
 		 * Game page's hints); frame.c is the only place after
 		 * draw_ui() that owns the whole frame */
@@ -326,4 +358,42 @@ void draw_frame(double dt)
 		prev_hy0 = hy0;
 		prev_hy1 = hy1;
 	}
+}
+
+/* The Games page as a picture for a slide: the same steps as a full frame
+ * of draw_frame(), for the resting Home or Game page; the arriving page
+ * with the floating off (the page at rest), the leaving one as it is on
+ * screen. The dirty-row bookkeeping does
+ * not know about it: the next frame is a full one. */
+void frame_render_games(int gstate, int leaving)
+{
+	struct r3d_item items[12];
+	int nit, i, y, saved_state = state;
+	float saved_float = float_a;
+	long long saved_toast = toast_until, saved_badge = badge_until;
+
+	state = gstate;
+	if (!leaving)
+		float_a = 0;
+	/* the toast and the badge are not part of the page: the toast is
+	 * drawn over a slide by nav.c, and the badge stays with the page at
+	 * rest */
+	toast_until = 0;
+	badge_until = 0;
+	nit = gstate == ST_GAME ? build_game(items, 12) :
+				  build_home(items, 12);
+	for (y = 0; y < 240; y++) {
+		memset(&gfx_lo[y][0], 0xff, 320 * sizeof(uint16_t));
+		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
+	}
+	for (i = 0; i < nit; i++)
+		r3d_draw(&items[i], 0, 240);
+	gfx_double_rows(0, 240);
+	gfx_set_clip(0, 0, 640, 480);
+	draw_ui(1);
+	state = saved_state;
+	float_a = saved_float;
+	toast_until = saved_toast;
+	badge_until = saved_badge;
+	force_next_full = 1;
 }

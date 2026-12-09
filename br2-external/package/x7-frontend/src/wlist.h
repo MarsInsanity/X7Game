@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * wlist - the widget toolkit of the settings pages: a vertical list of
+ * rows (a row with a title and a value or a chevron, a toggle, a choice, a
+ * slider, a radio entry, an info line, a section header, a spacer, a line
+ * of text, and the big entry of the Settings list), one focus that the
+ * D-pad moves, and smooth scrolling for pages taller than the screen.
+ *
+ * A page fills its list from its own data (wl_begin, the adders, wl_end)
+ * every time something changed, and acts on what wl_key() reports. The
+ * list keeps the focus and the scroll through a refill, so a page can
+ * rebuild itself after every change without the selection jumping.
+ */
+#ifndef X7_WLIST_H
+#define X7_WLIST_H
+
+enum wkind {
+	W_ENTRY,	/* the Settings list's entry: icon, title, subtitle */
+	W_ROW,		/* title, optional subtitle, optional value / chevron */
+	W_TOGGLE,	/* a switch */
+	W_CHOICE,	/* one of a few options, shown as the value */
+	W_SLIDER,	/* a bar the D-pad moves */
+	W_RADIO,	/* an entry of a list, ticked when chosen */
+	W_INFO,		/* a key on the left and its value on the right */
+	W_SECTION,	/* a header over the rows that follow */
+	W_SPACER,	/* a gap, optionally with a thin line */
+	W_TEXT,		/* a centred line, not focusable */
+};
+
+#define WF_DISABLED	1	/* greyed, can be focused but does nothing */
+#define WF_CHEVRON	2	/* a row that opens another page */
+#define WF_DIVIDER	4	/* a spacer with a line in it */
+#define WF_ACTION	8	/* an info row that A does something on */
+
+#define WL_MAX		40
+#define WL_NOICON	(-1)
+
+struct wrow {
+	unsigned char kind;
+	unsigned char flags;
+	short id;		/* the page's own number for the row */
+	short icon;		/* ICON_*, or WL_NOICON */
+	short h;		/* a spacer's height */
+	int on;			/* toggle, radio: switched on / chosen */
+	int pos, min, max, step;	/* slider; a choice's pos is its index */
+	const char *const *opts;	/* a choice's options */
+	int nopts;
+	char title[56];
+	char sub[88];
+	char value[48];
+};
+
+struct wlist {
+	struct wrow rows[WL_MAX];
+	struct wrow sink;	/* where rows go that did not fit */
+	int n;
+	int focus;		/* the focused row, -1 when none can be */
+	int view_top;		/* the first screen row of the list */
+	int peek;		/* the next entry shows under the hints (the
+				   Settings list) and there is no scroll bar */
+	int ev_id;		/* the row the last wl_key() event was on */
+	int keep_id;		/* the id of the focused row when a refill
+				   began: the focus goes back to it (0: none,
+				   the place in the list is kept instead) */
+	float scroll, target;	/* px; the page's own scroll and where it
+				   is heading */
+};
+
+/* refilling: wl_begin() empties the list, the adders add rows, wl_end()
+ * puts the focus back on the row it was on (found by its id, so rows that
+ * come and go above it do not move it; a row with id 0 is found by its
+ * place), or on one that can have it, and the scroll where it shows */
+void wl_begin(struct wlist *l, int view_top);
+void wl_end(struct wlist *l);
+
+struct wrow *wl_entry(struct wlist *l, int id, int icon, const char *title,
+		      const char *sub);
+struct wrow *wl_row(struct wlist *l, int id, const char *title,
+		    const char *sub, const char *value, int flags);
+struct wrow *wl_toggle(struct wlist *l, int id, const char *title,
+		       const char *sub, int on);
+struct wrow *wl_choice(struct wlist *l, int id, const char *title,
+		       const char *const *opts, int nopts, int pos);
+struct wrow *wl_slider(struct wlist *l, int id, const char *title, int icon,
+		       int min, int max, int step, int pos);
+struct wrow *wl_radio(struct wlist *l, int id, const char *title,
+		      const char *sub, int chosen);
+struct wrow *wl_info(struct wlist *l, int id, const char *key,
+		     const char *value);
+struct wrow *wl_section(struct wlist *l, const char *title);
+struct wrow *wl_spacer(struct wlist *l, int h, int divider);
+struct wrow *wl_text(struct wlist *l, const char *text);
+/* a row that is not there yet: greyed, "Coming soon" as its value */
+struct wrow *wl_disabled(struct wlist *l, int id, const char *title);
+
+/* what a button did, from wl_key() */
+enum {
+	WL_NONE,	/* nothing for the list: the page may use the button */
+	WL_MOVED,	/* the focus or the scroll moved */
+	WL_ACTIVATE,	/* A on a row that opens or does something: l->ev_id */
+	WL_CHANGED,	/* a toggle, choice or slider changed: l->ev_id */
+};
+int wl_key(struct wlist *l, int k);
+
+const struct wrow *wl_focused(const struct wlist *l);
+/* the scroll moves toward its target; 1 while it is still moving */
+int wl_tick(struct wlist *l, double dt);
+/* draw the rows under l->view_top, clipped to the list's area */
+void wl_draw(const struct wlist *l);
+
+/* the list's own metrics, for a page that draws something beside it */
+#define WL_BOTTOM	450	/* the rows end here: the hints are below */
+
+#endif

@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * legal - two text pages that scroll. The licenses text follows the
+ * README's "Credits and licences"; the attribution lists what is used
+ * under a licence that asks for a credit (data, the font, research).
+ *
+ * The text is wrapped once when a page opens: a line is a stretch of its
+ * paragraph's text (no copy), with its height from the top of the text.
+ */
+#include <math.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "app.h"
+#include "games.h"
+#include "gfx.h"
+#include "input.h"
+#include "legal.h"
+#include "nav.h"
+#include "wlist.h"
+
+enum { P_BODY, P_HEAD, P_BULLET };
+
+struct para {
+	int style;
+	const char *text;
+};
+
+static const struct para licenses[] = {
+	{ P_BODY, "X7 Game is free software under the GNU General Public "
+		  "License v3.0 or later. The kernel patches and the board "
+		  "description are under GPL-2.0, like the Linux kernel. X7 "
+		  "Game builds directly on:" },
+	{ P_BULLET, "NZEUS Deck by NZEUS LAB (Naser Ashknani), "
+		    "GPL-3.0-or-later; its Linux kernel code is GPL-2.0. X7 "
+		    "Game takes from it the R36S kernel drivers (framebuffer, "
+		    "sound, battery, charger and power button, AVP memory "
+		    "release, USB, AVP mailbox), the CPU timer and clock "
+		    "patches, the kernel configuration, the board "
+		    "description, the boot container and entry shim, the AVP "
+		    "stand-in, the V2.7 boot-file wrapper, the power-on "
+		    "picture format and the USB serial shell, plus the "
+		    "hardware findings behind all of them." },
+	{ P_BULLET, "linux-hichip by Siarhei Volkau, GPL-2.0: the HiChip "
+		    "HC16xx Linux kernel." },
+	{ P_BULLET, "Buildroot, GPL-2.0-or-later: the build system. Every "
+		    "package keeps its own licence (BusyBox GPL-2.0, glibc "
+		    "LGPL-2.1, alsa-lib LGPL-2.1, alsa-utils GPL-2.0, ...)." },
+	{ P_HEAD, "Emulation" },
+	{ P_BULLET, "RetroArch 1.22.2 by the libretro team, "
+		    "GPL-3.0-or-later: the frontend for the libretro cores, "
+		    "built with X7 Game's own x7fb video driver." },
+	{ P_BULLET, "libudev-zero by illiliti, ISC: libudev without a udev "
+		    "daemon, for RetroArch's input drivers." },
+	{ P_BODY, "The libretro cores, each under its own licence. Several "
+		  "allow only non-commercial use (n-c); X7 Game is free and "
+		  "never sold, and anyone selling a product based on it must "
+		  "leave those cores out:" },
+	{ P_BULLET, "FCEUmm: GPL-2.0-or-later" },
+	{ P_BULLET, "Snes9x 2005: Snes9x licence (n-c)" },
+	{ P_BULLET, "Gambatte: GPL-2.0" },
+	{ P_BULLET, "gpSP: GPL-2.0-or-later" },
+	{ P_BULLET, "PicoDrive: PicoDrive licence (n-c); its SH2 code MAME "
+		    "licence (n-c); libchdr BSD-3-Clause; emu2413 MIT; zlib "
+		    "Zlib; Tremor BSD-3-Clause; dr_libs Unlicense or MIT-0; "
+		    "LZMA SDK public domain; zstd BSD-3-Clause or GPL-2.0" },
+	{ P_BULLET, "Beetle PCE Fast, Beetle WonderSwan (Mednafen): "
+		    "GPL-2.0-or-later" },
+	{ P_BULLET, "RACE: GPL-2.0-or-later" },
+	{ P_BULLET, "Stella 2014: GPL-2.0" },
+	{ P_BULLET, "ProSystem: GPL-2.0-or-later; bupboop Zlib" },
+	{ P_BULLET, "Handy: zlib licence (Blip_Buffer LGPL-2.1-or-later)" },
+	{ P_BULLET, "FB Alpha 2012 CPS-1, CPS-2, Neo Geo: FB Alpha licence "
+		    "(n-c), MAME licence (n-c); zlib and minizip Zlib; Neo "
+		    "Geo also LZMA SDK public domain, un7z BSD-3-Clause" },
+	{ P_BULLET, "PCSX4All, gameblabla's RG350 fork (from PCSX / "
+		    "PCSX-df / PCSX-R, with work by Franxis & Chui, Unai, "
+		    "Ulrich Hecht, notaz (PCSX ReARMed), Dmitry Smagin, "
+		    "senquack and gameblabla), GPL-2.0-or-later, its MIPS "
+		    "dynarec MIT, minizip Zlib: the PlayStation emulator." },
+	{ P_BULLET, "libchdr by Romain Tisserand, BSD-3-Clause: CHD disc "
+		    "images for PCSX4All." },
+	{ P_HEAD, "Frontend" },
+	{ P_BULLET, "Roboto, Copyright 2011 The Roboto Project Authors, SIL "
+		    "Open Font License 1.1: the frontend's font." },
+};
+
+static const struct para attribution[] = {
+	{ P_HEAD, "Game information" },
+	{ P_BODY, "Names, descriptions and pictures that a scraper "
+		  "downloads come from ScreenScraper (screenscraper.fr) and "
+		  "are used under the Creative Commons BY-NC-SA 4.0 licence: "
+		  "credit to ScreenScraper, non-commercial use, share "
+		  "alike." },
+	{ P_HEAD, "Font" },
+	{ P_BODY, "Roboto, Copyright 2011 The Roboto Project Authors, SIL "
+		  "Open Font License 1.1. The frontend has it built in as "
+		  "pre-rendered glyphs." },
+	{ P_HEAD, "Hardware research (no code copied)" },
+	{ P_BULLET, "TreeFrogUI (frontend CC BY-NC-SA 4.0, other parts "
+		    "under their own licences): the R36SX card format, the "
+		    "second-SD-slot investigation, battery and charger ADC "
+		    "values, the OTG controller, and which libretro cores "
+		    "and build switches suit this CPU." },
+	{ P_BULLET, "LilSmokeOS (MPL-2.0): stock board-file analysis and "
+		    "evidence that stock cards may carry a second "
+		    "partition." },
+	{ P_BULLET, "ShallotsOS (CC BY-NC-SA 4.0): the idea and PC-side "
+		    "workflow of the USB serial shell." },
+	{ P_HEAD, "Stock board files" },
+	{ P_BODY, "Bubbles.scr and dtb.bin are the console manufacturer's "
+		  "own board description files from the stock V2.6 and V2.7 "
+		  "firmware, unmodified. The factory bootloader reads them "
+		  "at power-on. They remain the manufacturer's." },
+	{ P_HEAD, "Software" },
+	{ P_BODY, "The licences of the software X7 Game is built from are "
+		  "under Third party licenses." },
+};
+
+/* ------------------------------------------------- the font's licence */
+
+/* The SIL Open Font License wants its text to travel with the font: the
+ * image carries the file, and the Third party licenses page shows it
+ * after the summary above. It is read when the page opens, at most
+ * OFL_MAX bytes. */
+#define OFL_FILE	"/usr/share/x7game/licenses/OFL-Roboto.txt"
+#define OFL_MAX		16384
+#define OFL_PARAS	96
+
+static char ofl_text[OFL_MAX + 1];
+static struct para lic_paras[sizeof(licenses) / sizeof(licenses[0]) +
+			     OFL_PARAS + 2];
+
+/* the licence file as paragraphs: a blank line ends one, the line breaks
+ * inside it are blanks (the wrapping is the page's own). Returns how many
+ * were added after n. A missing file is said, not hidden. */
+static int add_ofl(struct para *ps, int n)
+{
+	static const char missing[] =
+		"The licence text file (" OFL_FILE ") is missing from this "
+		"system.";
+	char path[600];
+	struct stat st;
+	ssize_t got = -1;
+	char *r, *w, *par;
+	int fd, start = n;
+
+	ps[n].style = P_HEAD;
+	ps[n++].text = "Roboto: the SIL Open Font License 1.1";
+	path_of(path, sizeof(path), OFL_FILE);
+	fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+	if (fd >= 0) {
+		if (!fstat(fd, &st) && S_ISREG(st.st_mode))
+			got = read(fd, ofl_text, OFL_MAX);
+		close(fd);
+	}
+	if (got <= 0) {
+		ps[n].style = P_BODY;
+		ps[n++].text = missing;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: licenses ofl missing\n");
+#endif
+		return n - start;
+	}
+	ofl_text[got] = 0;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: licenses ofl %zd bytes\n", got);
+#endif
+	/* in place: paragraphs split at blank lines, runs of white space
+	 * made one blank */
+	r = w = par = ofl_text;
+	for (;;) {
+		int blank_line = 0;
+		char *e = strchr(r, '\n');
+
+		if (!e)
+			e = r + strlen(r);
+		{
+			char *q;
+			int only_ws = 1;
+
+			for (q = r; q < e; q++)
+				if (*q != ' ' && *q != '\t' && *q != '\r')
+					only_ws = 0;
+			blank_line = only_ws;
+		}
+		if (blank_line) {
+			if (w > par && n < OFL_PARAS + start) {
+				while (w > par && w[-1] == ' ')
+					w--;
+				*w++ = 0;
+				ps[n].style = P_BODY;
+				ps[n++].text = par;
+				par = w;
+			}
+		} else {
+			char *q;
+
+			if (w > par)
+				*w++ = ' ';
+			for (q = r; q < e; q++) {
+				char c = *q == '\t' || *q == '\r' ? ' ' : *q;
+
+				if (c == ' ' && (w == par || w[-1] == ' '))
+					continue;
+				*w++ = c;
+			}
+		}
+		if (!*e)
+			break;
+		r = e + 1;
+	}
+	if (w > par && n < OFL_PARAS + start) {
+		while (w > par && w[-1] == ' ')
+			w--;
+		*w = 0;
+		ps[n].style = P_BODY;
+		ps[n++].text = par;
+	}
+	return n - start;
+}
+
+/* ------------------------------------------------------- the wrapping */
+
+#define LINES_MAX	400
+#define TEXT_X		20
+#define BULLET_X	34	/* the text of a bullet */
+#define TEXT_W		590	/* the room for a line of body text */
+#define TOP_PAD		8
+#define STEP		40	/* px per Up/Down */
+#define PAGE		320	/* px per L2/R2 */
+
+struct tline {
+	const char *s;
+	short len;
+	unsigned char style;
+	unsigned char first;	/* the first line of its paragraph */
+	int y;			/* from the top of the text */
+};
+
+static struct tline lines[LINES_MAX];
+static int nlines;
+static int total_h;		/* the text's height */
+static float scr, target;	/* the scroll, and where it heads */
+
+static int size_of(int style)
+{
+	return style == P_HEAD ? 16 : 15;
+}
+
+static int line_h(int style)
+{
+	return style == P_HEAD ? 24 : 20;
+}
+
+static void add_line(const char *s, int len, int style, int first, int *y)
+{
+	if (nlines >= LINES_MAX)
+		return;
+	lines[nlines].s = s;
+	lines[nlines].len = (short)len;
+	lines[nlines].style = (unsigned char)style;
+	lines[nlines].first = (unsigned char)first;
+	lines[nlines].y = *y;
+	nlines++;
+	*y += line_h(style);
+}
+
+static void wrap(const struct para *ps, int np)
+{
+	int i, y = 0;
+
+	nlines = 0;
+	for (i = 0; i < np; i++) {
+		const char *t = ps[i].text, *ls = t, *p, *we;
+		int style = ps[i].style, first = 1;
+		int maxw = TEXT_W - (style == P_BULLET ? BULLET_X - TEXT_X : 0);
+
+		if (i)
+			y += style == P_HEAD ? 12 : 4;	/* a gap above */
+		for (p = t;; p = we + 1) {
+			char tmp[256];
+			size_t cl;
+
+			for (we = p; *we && *we != ' '; we++)
+				;
+			cl = (size_t)(we - ls);
+			if (cl >= sizeof(tmp))
+				cl = sizeof(tmp) - 1;
+			memcpy(tmp, ls, cl);
+			tmp[cl] = 0;
+			if (p > ls && gfx_text_width(size_of(style), tmp) >
+				      maxw) {
+				add_line(ls, (int)(p - 1 - ls), style, first,
+					 &y);
+				first = 0;
+				ls = p;
+			}
+			if (!*we)
+				break;
+		}
+		add_line(ls, (int)(we - ls), style, first, &y);
+	}
+	total_h = y + 2 * TOP_PAD;
+}
+
+/* ------------------------------------------------------------ the page */
+
+static int view_h(const struct page *p)
+{
+	return WL_BOTTOM - p->wl.view_top;
+}
+
+static float max_scroll(const struct page *p)
+{
+	return total_h > view_h(p) ? (float)(total_h - view_h(p)) : 0.0f;
+}
+
+/* The page opening: the text is wrapped and the scroll starts at the top.
+ * A rebuild of the page that is up (build() runs again) keeps the scroll. */
+static void open_text(struct page *p)
+{
+	if (p->def == &pd_licenses) {
+		int n = (int)(sizeof(licenses) / sizeof(licenses[0]));
+
+		memcpy(lic_paras, licenses, sizeof(licenses));
+		n += add_ofl(lic_paras, n);
+		wrap(lic_paras, n);
+	} else {
+		wrap(attribution,
+		     (int)(sizeof(attribution) / sizeof(attribution[0])));
+	}
+	if (!p->built)
+		scr = target = 0;
+	else if (target > max_scroll(p))
+		target = max_scroll(p);
+}
+
+static void draw_text(struct page *p)
+{
+	int top = p->wl.view_top, i, y0 = top + TOP_PAD - (int)(scr + 0.5f);
+
+	gfx_set_clip(0, top, 640, WL_BOTTOM);
+	for (i = 0; i < nlines; i++) {
+		const struct tline *ln = &lines[i];
+		int y = y0 + ln->y, h = line_h(ln->style);
+		char buf[256];
+		int len = ln->len < (int)sizeof(buf) ? ln->len :
+			  (int)sizeof(buf) - 1;
+
+		if (y + h <= top || y >= WL_BOTTOM)
+			continue;
+		memcpy(buf, ln->s, (size_t)len);
+		buf[len] = 0;
+		if (ln->style == P_HEAD) {
+			gfx_text(TEXT_X, y, 16, C_ACCENT, buf);
+		} else if (ln->style == P_BULLET) {
+			if (ln->first)
+				gfx_text(TEXT_X, y, 15, C_BLACK, "-");
+			gfx_text(BULLET_X, y, 15, C_BLACK, buf);
+		} else {
+			gfx_text(TEXT_X, y, 15, C_BLACK, buf);
+		}
+	}
+	/* the bar of a page taller than the screen, as in the lists */
+	if (total_h > view_h(p)) {
+		int vh = view_h(p), th = vh * vh / total_h, ty;
+
+		if (th < 24)
+			th = 24;
+		ty = top + (int)((float)(vh - th) * scr / max_scroll(p) +
+				 0.5f);
+		gfx_round_rect(635, ty, 3, th, 1, C_LGREY);
+	}
+	gfx_set_clip(0, 0, 640, 480);
+}
+
+static int text_key(struct page *p, int k)
+{
+	float t = target;
+
+	if (k == K_UP)
+		t -= STEP;
+	else if (k == K_DOWN)
+		t += STEP;
+	else if (k == K_L2)
+		t -= PAGE;
+	else if (k == K_R2)
+		t += PAGE;
+	else
+		return 0;
+	if (t < 0)
+		t = 0;
+	if (t > max_scroll(p))
+		t = max_scroll(p);
+	target = t;
+	return 1;
+}
+
+static int text_anim(struct page *p, double dt)
+{
+	float d = target - scr;
+
+	if (fabsf(d) < 0.5f) {
+		scr = target;
+		return 0;
+	}
+	scr += d * (1.0f - expf(-(float)dt / 0.07f));
+	return 1;
+}
+
+static int text_hints(struct page *p, const char *const **letters,
+		      const char *const **labels)
+{
+	static const char *const l[] = { "B" }, *const n[] = { "BACK" };
+
+	*letters = l;
+	*labels = n;
+	return 1;
+}
+
+const struct page_def pd_licenses = {
+	.name = "Third party licenses",
+	.build = open_text,
+	.key = text_key,
+	.draw = draw_text,
+	.hints = text_hints,
+	.anim = text_anim,
+};
+
+const struct page_def pd_attribution = {
+	.name = "Attribution",
+	.build = open_text,
+	.key = text_key,
+	.draw = draw_text,
+	.hints = text_hints,
+	.anim = text_anim,
+};

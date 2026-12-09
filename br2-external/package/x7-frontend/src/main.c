@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * main - the "Games" page: start-up, the main loop and the frame
- * pacing, the states and their transitions, and the buttons.
+ * pacing, the states and their transitions, and the buttons (the other
+ * tabs and the moves between pages are nav.c's).
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -21,6 +22,7 @@
 #include "input.h"
 #include "launch.h"
 #include "main.h"
+#include "nav.h"
 #include "options.h"
 #include "scenes.h"
 #include "search.h"
@@ -154,6 +156,7 @@ static void load_games(void)
 
 	games_init();
 	settings_init();
+	nav_init();
 	read_state_file();
 	warn = games_share_problem();
 	if (warn)
@@ -168,9 +171,10 @@ static void load_games(void)
 static int sliding(void)
 {
 	return (state != ST_HOME && state != ST_GAME &&
-		state != ST_SEARCH) ||
+		state != ST_SEARCH && state != ST_PAGE) ||
 		fabsf(scroll_target - scroll) > 0.002f ||
-		fabsf(gscroll_target - gscroll) > 0.002f;
+		fabsf(gscroll_target - gscroll) > 0.002f ||
+		nav_animating();
 }
 
 /* the transitions end: called after draw_frame() */
@@ -242,29 +246,23 @@ static void handle_key(int k)
 		return;
 	}
 
+	/* L1/R1 change the tab; the Apps and Settings pages and the moves
+	 * between pages have all the other buttons */
+	if (nav_key(k))
+		return;
+
 	switch (state) {
 	case ST_HOME:
-		if (k == K_LEFT) {
-			if (sel_sys > 0)
-				sel_sys--;
-			scroll_target = sel_sys;
-		} else if (k == K_RIGHT) {
-			if (sel_sys < n - 1)
-				sel_sys++;
-			scroll_target = sel_sys;
-		} else if (k == K_L2) {
-			/* 5 systems back, clamped to the first */
-			sel_sys -= 5;
-			if (sel_sys < 0)
-				sel_sys = 0;
-			scroll_target = sel_sys;
-		} else if (k == K_R2) {
-			/* 5 systems forward, clamped to the last */
-			sel_sys += 5;
-			if (sel_sys > n - 1)
-				sel_sys = n - 1;
-			scroll_target = sel_sys;
-		} else if (k == K_A && n > 0)
+		/* the carousel is endless: the ends wrap round */
+		if (k == K_LEFT)
+			home_move(-1);
+		else if (k == K_RIGHT)
+			home_move(1);
+		else if (k == K_L2)
+			home_move(-5);
+		else if (k == K_R2)
+			home_move(5);
+		else if (k == K_A && n > 0)
 			open_system(sel_sys);
 		else if (k == K_X && n > 0)
 			open_opts(1);
@@ -348,7 +346,6 @@ static void handle_key(int k)
 /* the script's s<name> token (input.c): the composed frame -> PPM */
 void script_snapshot(const char *name)
 {
-
 	fb_snapshot(name);
 }
 #endif
@@ -466,11 +463,14 @@ int main(void)
 				     1e6;
 				fprintf(stderr,
 					"x7fe: t=%lld s: %d frames, "
+					"%d redrawn, "
 					"%.2f ms CPU per frame\n",
 					vm_now / 1000, nframes,
+					frame_redraws,
 					nframes ? ms / nframes : 0.0);
 				c0 = c1;
 				nframes = 0;
+				frame_redraws = 0;
 				next_report += 1000;
 			}
 		}

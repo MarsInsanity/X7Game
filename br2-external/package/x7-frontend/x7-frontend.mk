@@ -31,6 +31,10 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/; \
 		fi; \
 	done
+	# the font's licence travels with it: the Third party licenses page of
+	# the Settings reads this file
+	$(INSTALL) -D -m 0644 $(@D)/OFL-Roboto.txt \
+		$(TARGET_DIR)/usr/share/x7game/licenses/OFL-Roboto.txt
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models/settings
 	for f in $(@D)/models/settings/*.x7m; do \
 		if [ -e "$$f" ]; then \

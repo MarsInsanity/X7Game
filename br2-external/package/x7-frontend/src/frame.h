@@ -15,7 +15,18 @@ extern int full_dirty;		/* test builds: every frame full */
 extern int crt_begun;		/* gfx_crt_begin() ran */
 extern int ram_pending;		/* say that memory is being prepared */
 extern int black_done;		/* the black frame is up: launch now */
+#ifdef X7_HEADLESS
+extern int frame_redraws;	/* frames that redrew any row, counted for the
+				   once-a-second report (a static page must
+				   not redraw without a change) */
+#endif
 
 void draw_frame(double dt);
+/* The Games page in state gstate (ST_HOME or ST_GAME) drawn whole into
+ * gfx_hi, header included, for a slide: never with the toast or the letter
+ * badge. The arriving page is drawn at rest (leaving = 0, nothing
+ * floating); the leaving page as it is on screen (leaving = 1, the
+ * floating kept). The state itself is not changed. */
+void frame_render_games(int gstate, int leaving);
 
 #endif

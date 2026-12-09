@@ -27,6 +27,14 @@
 #define R_CAR		0.40f	/* the carousel comes back */
 
 void float_tick(double dt);
+/* The Home carousel is endless: it wraps from the last system to the
+ * first and back. home_move() takes the selection `steps` systems on
+ * (negative: back) round the ring and aims the scroll at it; the scroll
+ * keeps counting past the ends while it moves, and home_settle() brings
+ * it back into the range of the systems once it rests. Nothing moves
+ * with fewer than two systems. */
+void home_move(int steps);
+void home_settle(void);
 float stage_total(void);
 void label_tick(void);
 int build_home(struct r3d_item *items, int cap);

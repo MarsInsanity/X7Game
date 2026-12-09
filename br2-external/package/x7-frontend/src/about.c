@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * about - the About handheld page.
+ *
+ * Its readings come from sysinfo.c and are read again every second while
+ * the page is up (the up time is live). The first row, the device name,
+ * opens a keyboard page; the Build number row counts presses of A: the
+ * third one unlocks the Developer options (dev_options=1 in the system
+ * settings), the way Android does it.
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include "about.h"
+#include "app.h"
+#include "gfx.h"
+#include "input.h"
+#include "kbd.h"
+#include "legal.h"
+#include "nav.h"
+#include "sysconf.h"
+#include "sysinfo.h"
+#include "ui.h"
+#include "wlist.h"
+
+enum {
+	A_NAME = 1, A_MODEL, A_VERSION, A_KERNEL, A_UPTIME, A_BUILD,
+	A_BAT, A_CHG, A_DUSED, A_DFREE, A_DTOTAL, A_SD, A_SDSIZE,
+	A_SDNAME, A_SDMAKER, A_RAM, A_LIC, A_ATTR,
+};
+
+#define BUILD_TAPS	3	/* presses of A on Build number that unlock */
+
+static int taps;		/* presses since the page opened */
+
+/* what does not change while the system runs, read when the page opens
+ * (not every second with the up time) */
+static char a_model[48], a_version[48], a_kernel[64], a_build[48];
+
+/* the Build number row: A three times turns the Developer options on */
+static void build_tap(void)
+{
+	if (sysconf_get_bool(SC_DEV_OPTIONS, 0)) {
+		set_toast("Developer options are already on");
+		taps = 0;
+		return;
+	}
+	if (++taps < BUILD_TAPS)
+		return;
+	taps = 0;
+	if (sysconf_set_int(SC_DEV_OPTIONS, 1))
+		set_toast("Could not save the setting");
+	else
+		set_toast("Developer options are on");
+}
+
+/* ---------------------------------------------------------- the page */
+
+#ifdef X7_HEADLESS
+/* the test build lists the readings once, when the page opens */
+static void trace_rows(const struct wlist *l)
+{
+	int i;
+
+	for (i = 0; i < l->n; i++)
+		if (l->rows[i].kind == W_INFO || l->rows[i].kind == W_ROW)
+			fprintf(stderr, "x7fe: about %s=%s\n",
+				l->rows[i].title, l->rows[i].value);
+}
+#endif
+
+static void about_build(struct page *p)
+{
+	struct sys_battery bat;
+	struct sys_sd sd;
+	unsigned long long total, avail;
+	char a[48], b[48], c[112];
+	int fresh = !p->built;
+	struct wlist *l = &p->wl;
+
+	if (fresh) {
+		taps = 0;
+		sysinfo_model(a_model, sizeof(a_model));
+		sysinfo_version(a_version, sizeof(a_version));
+		sysinfo_kernel(a_kernel, sizeof(a_kernel));
+		sysinfo_build(a_build, sizeof(a_build));
+	}
+	wl_begin(l, l->view_top);
+	wl_row(l, A_NAME, "Device name", NULL, sysconf_device_name(),
+	       WF_CHEVRON);
+	wl_info(l, A_MODEL, "Model", a_model);
+	wl_info(l, A_VERSION, "X7 Game version", a_version);
+	wl_info(l, A_KERNEL, "Kernel version", a_kernel);
+	sysinfo_uptime(a, sizeof(a));
+	wl_info(l, A_UPTIME, "Up time", a);
+	wl_info(l, A_BUILD, "Build number", a_build)->flags |= WF_ACTION;
+
+	wl_section(l, "Status");
+	sysinfo_battery(&bat);
+	if (bat.pct >= 0)
+		snprintf(a, sizeof(a), "%d%%", bat.pct);
+	else
+		snprintf(a, sizeof(a), "Not available");
+	wl_info(l, A_BAT, "Battery", a);
+	wl_info(l, A_CHG, "Charger", bat.charging ? "Plugged in" :
+						    "Not plugged in");
+	if (!sysinfo_data(&total, &avail)) {
+		if (avail > total)
+			avail = total;
+		sysinfo_size(a, sizeof(a), total - avail);
+		sysinfo_size(b, sizeof(b), avail);
+		sysinfo_size(c, sizeof(c), total);
+		wl_info(l, A_DUSED, "X7DATA used", a);
+		wl_info(l, A_DFREE, "X7DATA free", b);
+		wl_info(l, A_DTOTAL, "X7DATA total", c);
+	} else {
+		wl_info(l, A_DUSED, "X7DATA", "Not available");
+	}
+	sysinfo_sd(&sd);
+	if (sd.bytes) {
+		sysinfo_size(a, sizeof(a), sd.bytes);
+		wl_info(l, A_SDSIZE, "SD card size", a);
+	} else if (!sd.name[0] && !sd.maker[0]) {
+		wl_info(l, A_SD, "SD card", "Not available");
+	}
+	if (sd.name[0])
+		wl_info(l, A_SDNAME, "SD card name", sd.name);
+	if (sd.maker[0])
+		wl_info(l, A_SDMAKER, "SD card maker", sd.maker);
+	if (!sysinfo_ram(&avail, &total)) {
+		sysinfo_size(a, sizeof(a), avail);
+		sysinfo_size(b, sizeof(b), total);
+		snprintf(c, sizeof(c), "%s of %s", a, b);
+		wl_info(l, A_RAM, "Free memory", c);
+	}
+
+	wl_section(l, "Legal");
+	wl_row(l, A_LIC, "Third party licenses", NULL, NULL, WF_CHEVRON);
+	wl_row(l, A_ATTR, "Attribution", NULL, NULL, WF_CHEVRON);
+	wl_end(l);
+#ifdef X7_HEADLESS
+	if (fresh)
+		trace_rows(l);
+#endif
+}
+
+static void rename_open(void);
+
+static void about_act(struct page *p, int ev, int id)
+{
+	if (id != A_BUILD)
+		taps = 0;
+	switch (id) {
+	case A_NAME:
+		rename_open();
+		break;
+	case A_BUILD:
+		build_tap();
+		break;
+	case A_LIC:
+		nav_push(&pd_licenses, NULL);
+		break;
+	case A_ATTR:
+		nav_push(&pd_attribution, NULL);
+		break;
+	}
+}
+
+const struct page_def pd_about = {
+	.name = "About handheld",
+	.build = about_build,
+	.act = about_act,
+	.tick_ms = 1000,
+};
+
+/* ------------------------------------------------- the device name */
+
+static char ren[SC_NAME_LIMIT + 8];	/* the text being typed */
+
+static void rename_open(void)
+{
+	snprintf(ren, sizeof(ren), "%s", sysconf_device_name());
+	kbd_open(1, ren);	/* a name starts each word in a capital */
+	nav_push(&pd_rename, NULL);
+}
+
+/* the name without the spaces round it; an empty one gives the default
+ * name back */
+static void rename_save(void)
+{
+	char name[sizeof(ren)];
+	char *s = ren;
+	size_t n;
+
+	while (*s == ' ')
+		s++;
+	n = strlen(s);
+	while (n && s[n - 1] == ' ')
+		n--;
+	memcpy(name, s, n);
+	name[n] = 0;
+	if (sysconf_set(SC_DEVICE_NAME, n ? name : NULL)) {
+		set_toast("Could not save the name");
+		return;		/* the page stays: fix it, or cancel */
+	}
+	nav_pop();
+}
+
+static int rename_key(struct page *p, int k)
+{
+	/* SELECT cancels; B on an empty field closes the page, as on the
+	 * Rename page of a game */
+	if (k == K_SELECT || (k == K_B && !ren[0])) {
+		nav_pop();
+		return 1;
+	}
+	if (kbd_key(k, ren, sizeof(ren), SC_NAME_LIMIT))
+		rename_save();
+	return 1;
+}
+
+/* the field the way the Rename page has it, then the keyboard */
+static void rename_draw(struct page *p)
+{
+	gfx_text(40, 70, 15, C_MGREY, "Device name");
+	gfx_round_rect(40, 96, 560, 40, 10, C_TRIG);
+	gfx_round_rect(42, 98, 556, 36, 8, C_WHITE);
+	if (ren[0]) {
+		int tw = gfx_text_width(20, ren);
+
+		gfx_set_clip(42, 98, 598, 134);
+		gfx_text(52, 106, 20, C_BLACK, ren);
+		gfx_fill(52 + tw + 2, 104, 2, 24, C_ACCENT);
+		gfx_set_clip(0, 0, 640, 480);
+	} else {
+		gfx_text(52, 106, 20, C_MGREY, "Type a name");
+	}
+	kbd_draw();
+}
+
+static int rename_hints(struct page *p, const char *const **letters,
+			const char *const **labels)
+{
+	static const char *const l[] = { "SELECT", "X", "Y", "B", "START",
+					 "A" };
+	static const char *n[] = { "CANCEL", "SHIFT", "SPACE", "DELETE",
+				   "SAVE", "TYPE" };
+
+	n[3] = ren[0] ? "DELETE" : "CLOSE";
+	*letters = l;
+	*labels = n;
+	return 6;
+}
+
+const struct page_def pd_rename = {
+	.name = "Device name",
+	.key = rename_key,
+	.draw = rename_draw,
+	.hints = rename_hints,
+	.flags = PF_KEYBOARD,
+};

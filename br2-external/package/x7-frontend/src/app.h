@@ -27,6 +27,10 @@ enum {
 	ST_RETURN,	/* the return animation after the game */
 	ST_SEARCH,	/* the Search / Rename page: the keyboard and the
 			   results replace the carousel */
+	ST_PAGE,	/* the Apps or Settings tab is up (nav.c); the Games
+			   page's own state waits in nav.c */
+	ST_SLIDE,	/* a move between pages: nav.c puts the frame together
+			   from two pictures */
 };
 
 extern int state;			/* the enum above */

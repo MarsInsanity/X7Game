@@ -35,6 +35,7 @@
 #include "main.h"
 #include "r3d.h"
 #include "settings.h"
+#include "slide.h"
 #include "ui.h"
 
 #define LAUNCH		"/usr/bin/x7-launch"
@@ -520,6 +521,7 @@ void run_game(void)
 	 * free the other models, the other game lists, the gfx buffers,
 	 * the label picture and the label cache, then give the freed
 	 * memory back */
+	slide_end();		/* the move's pictures, should one be left */
 	games_models_free(cur_sys);
 	games_lists_free(cur_sys);
 	gfx_release();
