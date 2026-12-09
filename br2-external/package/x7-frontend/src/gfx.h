@@ -28,6 +28,8 @@ void gfx_fill(int x, int y, int w, int h, uint16_t c);
 void gfx_round_rect(int x, int y, int w, int h, int r, uint16_t c);
 void gfx_circle(float cx, float cy, float r, uint16_t c);
 void gfx_ring(float cx, float cy, float r, float width, uint16_t c);
+/* an 8-bit coverage mask, w*h bytes row by row, blended and clipped like text */
+void gfx_mask(int x, int y, int w, int h, uint16_t c, const uint8_t *mask);
 int  gfx_text_width(int size, const char *utf8);
 void gfx_text(int x, int top, int size, uint16_t c, const char *utf8);
 void gfx_text_center(int cx, int top, int size, uint16_t c, const char *utf8);
