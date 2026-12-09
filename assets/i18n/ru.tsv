@@ -1,0 +1,253 @@
+# Russian - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+%d game%s	1 игра | %d игры | %d игр
+%d Games	1 игра | %d игры | %d игр
+%d games	1 игра | %d игры | %d игр
+%d%% used - %s free	%d%% занято - %s свободно
+%d.%d / 5	%d.%d / 5
+%s of %s	%s из %s
+%s, X7 Game %s	%s, X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- настройки экрана: яркость, авто-затемнение и авто-сон
+- the per-game choices: emulators and cartridge colors	- выбор для каждой игры: эмуляторы и цвета картриджа
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- системные настройки: тема, уменьшение анимации, формат часов, имя устройства и остальное из x7-settings.cfg
+1 Game	1 игра
+1 game	1 игра
+1 min	1 мин
+10 min	10 мин
+2 min	2 мин
+24-hour clock	24-часовой формат
+3 min	3 мин
+30 min	30 мин
+30 s	30 с
+5 min	5 мин
+< %s >	< %s >
+A game is already running (started from the USB shell?)	Игра уже запущена (запущена из USB-оболочки?)
+A readout in the corner, in ms	Показатель в углу, в мс
+About handheld	О устройстве
+All systems	Все системы
+AM/PM	AM/PM
+Apps	Приложения
+Attribution	Атрибуция
+Auto-dim	Авто-затемнение
+Auto-sleep	Авто-сон
+Automatic colors for %s: < %s >	Автоцвета для %s: < %s >
+Automatic colors for : < %s >	Автоцвета для : < %s >
+Automatic colors from the pictures	Автоцвета по изображениям
+BACK	НАЗАД
+Battery	Аккумулятор
+big card.	большой карте.
+Blue light care	Защита от синего света
+Build number	Номер сборки
+Buttons	Кнопки
+CANCEL	ОТМЕНА
+Cancel	Отмена
+Cartridge colors	Цвета картриджа
+Cartridge colors reset	Цвета картриджа сброшены
+Change cartridge color	Изменить цвет картриджа
+Charger	Зарядное устройство
+Cheat files go here:	Файлы читов находятся здесь:
+Cheats	Читы
+Check and repair it now? It takes about a minute on a	Проверить и восстановить сейчас? Это займёт около минуты на
+Child mode	Детский режим
+Circle	Круг
+CLOSE	ЗАКРЫТЬ
+Color profiles	Профили цвета
+CONFIRM	ПОДТВЕРДИТЬ
+console hung. It may be damaged, and games may then fail	консоль зависла. Он может быть повреждён, и игры могут не
+Continue	Продолжить
+Controls	Управление
+Could not delete everything of %s	Не удалось удалить всё для %s
+Could not delete the game.	Не удалось удалить игру.
+Could not reset the cartridge colors	Не удалось сбросить цвета картриджа
+Could not save the name	Не удалось сохранить имя
+Could not save the name.	Не удалось сохранить имя.
+Could not save the name: the card refused the write.	Не удалось сохранить имя: карта отклонила запись.
+Could not save the setting	Не удалось сохранить настройку
+Could not save the setting.	Не удалось сохранить настройку.
+Could not set the clock	Не удалось установить часы
+Could not start the emulator.	Не удалось запустить эмулятор.
+Cross	Крест
+Customization	Настройка вида
+Dark mode	Тёмная тема
+Dark mode, sleep, brightness	Тёмная тема, сон, яркость
+Date	Дата
+Date set	Дата установлена
+Day	День
+Delete	Удалить
+Delete this game?	Удалить эту игру?
+Deleted %s	%s удалена
+Deleted %s (gamelist.xml not updated)	%s удалена (gamelist.xml не обновлён)
+Developer	Разработчик
+Developer options	Для разработчиков
+Developer options are off	Для разработчиков отключено
+Device lock	Блокировка устройства
+Device lock, child mode	Блокировка устройства, детский режим
+Device name	Имя устройства
+Display	Экран
+Empty	Пусто
+Emulator: %s	Эмулятор: %s
+Emulator: < %s >	Эмулятор: < %s >
+Emulator: < System default (%s) >	Эмулятор: < По умолчанию (%s) >
+Everything moves as designed	Всё движется как задумано
+Exit Game	Выйти из игры
+fast forward	ускорение
+File: %s	Файл: %s
+First, set the date	Сначала установите дату
+FN (tap)	FN (касание)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + влево / вправо
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Forget the colors picked for single games	Забыть цвета, выбранные для отдельных игр
+Free memory	Свободная память
+Game info	Информация об игре
+gamelist.xml is damaged: rename not saved	gamelist.xml повреждён: переименование не сохранено
+gamelist.xml is too big to edit	gamelist.xml слишком большой для правки
+Games	Игры
+games show what the Cartridge colors setting gives them.	игры показывают то, что задаёт настройка «Цвета картриджа».
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	Игры, сохранения, состояния, снимки экрана и собственные настройки эмуляторов не затрагиваются.
+Genre	Жанр
+Hooray! You are now a developer	Ура! Теперь вы разработчик
+Hour	Час
+Kernel version	Версия ядра
+KEYBOARD	КЛАВИАТУРА
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	Языки
+Languages, buttons, time	Языки, кнопки, время
+Left and Right pick a field, Up and Down change it	Влево и вправо выбирают поле, вверх и вниз меняют его
+Legal	Правовая информация
+Light mode	Светлая тема
+Load	Загрузить
+load state	загрузить состояние
+Loading games...	Загрузка игр...
+Max	Максимум
+Mild	Слабо
+Minute	Минута
+Model	Модель
+Month	Месяц
+Native Menu	Собственное меню
+Never	Никогда
+No	Нет
+No animation	Без анимации
+No apps yet	Приложений пока нет
+No cheats for this game	Для этой игры нет читов
+No description	Нет описания
+No games found	Игры не найдены
+No games yet	Игр пока нет
+No need, you are already a developer	Не нужно, вы уже разработчик
+No systems with games	Нет систем с играми
+Not available	Недоступно
+Not available yet	Пока недоступно
+NOT NOW	НЕ СЕЙЧАС
+Not plugged in	Не подключено
+Not set	Не установлено
+Now set the time	Теперь установите время
+Off	Выкл.
+On	Вкл.
+OPEN	ОТКРЫТЬ
+OPTIONS	ПАРАМЕТРЫ
+Overwrite slot %d?	Перезаписать слот %d?
+Pages and consoles open instantly	Страницы и консоли открываются мгновенно
+pause	пауза
+Per system	По системам
+Players	Игроки
+Plugged in	Подключено
+Preparing memory, the game starts in a few seconds...	Подготовка памяти, игра начнётся через несколько секунд...
+Publisher	Издатель
+Quick save	Быстрое сохранение
+quit the game	выйти из игры
+R36SX (plain boot files)	R36SX (простые загрузочные файлы)
+R36SX (V2.7 protected boot)	R36SX (защищённая загрузка V2.7)
+Rating	Рейтинг
+Reading mode	Режим чтения
+Reduce motion	Уменьшить анимацию
+Released	Выпуск
+Rename	Переименовать
+REPAIR	ВОССТАНОВИТЬ
+reset	сброс
+Reset all settings	Сбросить все настройки
+Reset all settings?	Сбросить все настройки?
+Reset cartridge colors	Сбросить цвета картриджа
+Reset cartridge colors?	Сбросить цвета картриджа?
+Reset, but not everything could be saved	Сброшено, но не всё удалось сохранить
+RetroArch menu	Меню RetroArch
+RetroArch: %s	RetroArch: %s
+Save	Сохранить
+save state	сохранить состояние
+Saved	Сохранено
+Saves and save states are kept.	Сохранения и состояния сохраняются.
+Screen brightness	Яркость экрана
+screenshot	снимок экрана
+SD card	SD-карта
+SD card maker	Производитель SD-карты
+SD card name	Имя SD-карты
+SD card size	Размер SD-карты
+SEARCH	ПОИСК
+Search %s	Поиск: %s
+Search all games	Искать все игры
+Search this system	Искать в этой системе
+Security	Безопасность
+SET	УСТАНОВИТЬ
+Set	Установить
+Set the date	Установить дату
+Set the time	Установить время
+Set, but not saved for the next start	Установлено, но не сохранено для следующего запуска
+Settings	Настройки
+Settings reset	Настройки сброшены
+Show frame time	Показывать время кадра
+Size: %.1f MB	Размер: %.1f МБ
+Size: %lld KB	Размер: %lld КБ
+Size: ?	Размер: ?
+Slot %d	Слот %d
+Square	Квадрат
+state slot - / +	слот состояния - / +
+Status	Состояние
+Step 1 of 2	Шаг 1 из 2
+Step 2 of 2	Шаг 2 из 2
+Storage	Память
+System	Система
+System profiles	Профили системы
+System: %s	Система: %s
+Systems	Системы
+The %s page is coming soon.	Страница %s скоро появится.
+The colors picked for single games are forgotten: those	Цвета, выбранные для отдельных игр, забываются:
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Эмулятор упал (сигнал %d). Журнал: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Эмулятор остановился с ошибкой %d. Журнал: /share/system/logs/last-game.log
+The game can't take commands yet.	Игра пока не принимает команды.
+The game can't take commands: cheats unchanged.	Игра не принимает команды: читы не изменены.
+The game file and its picture are removed from X7DATA.	Файл игры и её изображение удаляются из X7DATA.
+The setting itself, the emulators and the games stay.	Сама настройка, эмуляторы и игры остаются.
+Third party licenses	Лицензии третьих сторон
+this menu	это меню
+This puts these back to what they were when the console was new:	Это вернёт их к состоянию новой консоли:
+Time	Время
+Time & date	Время и дата
+Time set	Время установлено
+time, for example because the battery ran out or the	время, например потому что сел аккумулятор или
+to save.	сохраняться.
+Triangle	Треугольник
+Turn off developer options	Отключить «Для разработчиков»
+Turns the console off	Выключает консоль
+Type a name	Введите имя
+unknown	неизвестно
+Up time	Время работы
+View power management	Управление питанием
+Which systems have them	Какие системы их имеют
+X7 Game version	Версия X7 Game
+X7DATA (your games and saves) was not closed cleanly last	X7DATA (ваши игры и сохранения) не был корректно закрыт в прошлый
+X7DATA free	X7DATA свободно
+X7DATA is almost full: games may not save.	X7DATA почти заполнен: игры могут не сохраняться.
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA только для чтения: игры не будут сохраняться. Проверьте карту на ПК.
+X7DATA still has problems: check the card on a PC.	В X7DATA всё ещё есть проблемы: проверьте карту на ПК.
+X7DATA total	X7DATA всего
+X7DATA used	X7DATA занято
+Year	Год
+Yes	Да
+You are now %d step%s away from being a developer	Вам осталось %d шаг%s до статуса разработчика
