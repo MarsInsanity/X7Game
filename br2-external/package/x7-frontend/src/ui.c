@@ -11,12 +11,14 @@
 #include <time.h>
 
 #include "app.h"
+#include "frametime.h"
 #include "games.h"
 #include "gfx.h"
 #include "main.h"
 #include "nav.h"
 #include "options.h"
 #include "search.h"
+#include "sysclock.h"
 #include "ui.h"
 
 #define CAPACITY	"/sys/class/power_supply/battery/capacity"
@@ -102,22 +104,25 @@ void status_tick(void)
  * time is not set, so it is left out and only the battery is shown */
 static void status_text(char *buf, size_t n)
 {
-	struct timespec ts;
 	struct tm tm;
 	char hm[32];
 	int pct_on = cap_pct >= 0;
 
 	buf[0] = 0;
-	clock_gettime(CLOCK_REALTIME, &ts);
-	localtime_r(&ts.tv_sec, &tm);
+	sysclock_now(&tm);
 	minute = tm.tm_min;
-	if (tm.tm_year + 1900 >= 2025) {
+	if (sysclock_is_set(&tm)) {
 		int h = tm.tm_hour % 12;
 
-		if (!h)
-			h = 12;
-		snprintf(hm, sizeof(hm), "%d:%02d%s", h, tm.tm_min,
-			 tm.tm_hour < 12 ? "AM" : "PM");
+		if (sysclock_24h()) {
+			snprintf(hm, sizeof(hm), "%02d:%02d", tm.tm_hour,
+				 tm.tm_min);
+		} else {
+			if (!h)
+				h = 12;
+			snprintf(hm, sizeof(hm), "%d:%02d%s", h, tm.tm_min,
+				 tm.tm_hour < 12 ? "AM" : "PM");
+		}
 		snprintf(buf, n, "%s%s", hm, pct_on ? "  " : "");
 	}
 	if (pct_on) {
@@ -142,12 +147,12 @@ static void draw_battery(void)
 {
 	const int x = 602, y = 16, w = 28, h = 18;	/* the body */
 	const int bx = x + 3, by = y + 3, bw = w - 6, bh = h - 6;
-	uint16_t c = C_BLACK;
+	uint16_t c = C_INK;
 	int len;
 
-	gfx_fill(x, y, w, h, C_LGREY);
-	gfx_fill(x + 2, y + 2, w - 4, h - 4, C_WHITE);
-	gfx_fill(x - 2, y + 5, 2, h - 10, C_LGREY);	/* the nub */
+	gfx_fill(x, y, w, h, C_INK3);
+	gfx_fill(x + 2, y + 2, w - 4, h - 4, C_BG);
+	gfx_fill(x - 2, y + 5, 2, h - 10, C_INK3);	/* the nub */
 	if (cap_pct < 0)
 		return;
 	if (charging)
@@ -171,19 +176,20 @@ void draw_header(void)
 	char buf[64];
 	int x = 50, i, gap = gfx_text_width(20, "  ");
 
-	gfx_round_rect(10, 10, 30, 30, 10, C_TRIG);
+	gfx_round_rect(10, 10, 30, 30, 10, C_SEL);
 	gfx_text_center(25, 13, 20, C_ACCENT, "L");
 	for (i = 0; i < 3; i++) {
-		gfx_text(x, 14, 20, i == nav_tab() ? C_ACCENT : C_BLACK,
+		gfx_text(x, 14, 20, i == nav_tab() ? C_ACCENT : C_INK,
 			 tabs[i]);
 		x += gfx_text_width(20, tabs[i]) + gap;
 	}
-	gfx_round_rect(262, 10, 30, 30, 10, C_TRIG);
+	gfx_round_rect(262, 10, 30, 30, 10, C_SEL);
 	gfx_text_center(277, 13, 20, C_ACCENT, "R");
 
 	status_text(buf, sizeof(buf));
-	gfx_text_right(590, 16, 16, C_BLACK, buf);
+	gfx_text_right(590, 16, 16, C_INK, buf);
 	draw_battery();
+	frametime_draw();		/* a developer option, in the corner */
 }
 
 /* the hint groups, right-aligned ending at x=630, 10 px apart: each =
@@ -205,18 +211,18 @@ void draw_hints(const char *const *letters, const char *const *labels,
 			bw = tw + 16;
 			gw = bw + 5 + lw;
 			gx = cursor - gw;
-			gfx_round_rect(gx, 450, bw, 20, 10, C_GREY);
-			gfx_text_center(gx + bw / 2, 453, 12, C_BLACK,
+			gfx_round_rect(gx, 450, bw, 20, 10, C_SURFACE);
+			gfx_text_center(gx + bw / 2, 453, 12, C_INK,
 					letters[i]);
 		} else {		/* a letter: the circle */
 			bw = 20;
 			gw = 25 + lw;
 			gx = cursor - gw;
-			gfx_circle((float)gx + 10, 460, 10, C_GREY);
-			gfx_text_center(gx + 10, 452, 12, C_BLACK,
+			gfx_circle((float)gx + 10, 460, 10, C_SURFACE);
+			gfx_text_center(gx + 10, 452, 12, C_INK,
 					letters[i]);
 		}
-		gfx_text(gx + bw + 5, 453, 12, C_BLACK, labels[i]);
+		gfx_text(gx + bw + 5, 453, 12, C_INK, labels[i]);
 		cursor = gx - 10;
 	}
 }
@@ -230,9 +236,9 @@ static void draw_rings(void)
 		float cx = 15.0f + 12.0f * i;
 
 		if (i == sel_sys)
-			gfx_circle(cx, 465, 4.5f, C_BLACK);
+			gfx_circle(cx, 465, 4.5f, C_INK);
 		else
-			gfx_ring(cx, 465, 4.5f, 1.0f, C_BLACK);
+			gfx_ring(cx, 465, 4.5f, 1.0f, C_INK);
 	}
 }
 
@@ -242,8 +248,8 @@ static void draw_toast(void)
 	int tw = gfx_text_width(15, toast);
 	int x = 320 - (tw + 24) / 2;
 
-	gfx_round_rect(x, 419, tw + 24, 30, 10, C_GREY);
-	gfx_text_center(320, 425, 15, C_BLACK, toast);
+	gfx_round_rect(x, 419, tw + 24, 30, 10, C_SURFACE);
+	gfx_text_center(320, 425, 15, C_INK, toast);
 }
 
 /* the toast while it is up */
@@ -260,7 +266,7 @@ static void draw_letter_badge(void)
 {
 	char s[2] = { letter_badge, 0 };
 
-	gfx_round_rect(288, 208, 64, 64, 12, C_TRIG);
+	gfx_round_rect(288, 208, 64, 64, 12, C_SEL);
 	gfx_text_center(320, 228, 20, C_ACCENT, s);
 }
 
@@ -270,12 +276,12 @@ static void draw_letter_badge(void)
 #define PANEL_W	460
 #define PANEL_H	210
 
-/* a panel: a round rect (radius 10) in C_TRIG with a 2 px white
- * border (the inner round rect is inset 2 px, radius 8) */
+/* a panel: a round rect (radius 10) in the border colour with the panel
+ * colour inside, inset 2 px (radius 8) */
 void draw_panel_chrome(int x, int y, int w, int h)
 {
-	gfx_round_rect(x, y, w, h, 10, C_TRIG);
-	gfx_round_rect(x + 2, y + 2, w - 4, h - 4, 8, C_WHITE);
+	gfx_round_rect(x, y, w, h, 10, C_BORDER);
+	gfx_round_rect(x + 2, y + 2, w - 4, h - 4, 8, C_PANEL);
 }
 
 /* the X7DATA repair panel, x7-browser's repair_prompt() text */
@@ -294,7 +300,7 @@ static void draw_repair(void)
 
 	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
 	for (i = 0; i < (int)(sizeof(lines) / sizeof(lines[0])); i++)
-		gfx_text(110, 165 + i * 22, 15, C_BLACK, lines[i]);
+		gfx_text(110, 165 + i * 22, 15, C_INK, lines[i]);
 }
 
 /* the empty states */
@@ -304,8 +310,8 @@ static void draw_empty(void)
 		"Copy games to X7DATA/roms/<system> on a PC." :
 		"The data partition (X7DATA) is not ready.";
 
-	gfx_text_center(320, 220, 20, C_BLACK, "No games yet");
-	gfx_text_center(320, 252, 15, C_BLACK, sub);
+	gfx_text_center(320, 220, 20, C_INK, "No games yet");
+	gfx_text_center(320, 252, 15, C_INK, sub);
 }
 
 /* the whole UI of one frame, clipped by the caller to
@@ -358,22 +364,22 @@ void draw_ui(int textvis)
 			if (s && !panel) {
 				gfx_text_fit(buf, sizeof(buf), 20, 600,
 					     s->name);
-				gfx_text_center(320, 367, 20, C_BLACK, buf);
+				gfx_text_center(320, 367, 20, C_INK, buf);
 				if (s->ngames == 1)
 					snprintf(buf, sizeof(buf), "1 Game");
 				else
 					snprintf(buf, sizeof(buf),
 						 "%d Games", s->ngames);
-				gfx_text_center(320, 393, 15, C_BLACK, buf);
+				gfx_text_center(320, 393, 15, C_INK, buf);
 			}
 			draw_rings();
 		} else if (cur_ngames > 0 && !panel) {
 			gfx_text_fit(buf, sizeof(buf), 20, 600,
 				     cur_games[sel_game].name);
-			gfx_text_center(320, 367, 20, C_BLACK, buf);
+			gfx_text_center(320, 367, 20, C_INK, buf);
 			snprintf(buf, sizeof(buf), "%d/%d", sel_game + 1,
 				 cur_ngames);
-			gfx_text(10, 457, 12, C_BLACK, buf);
+			gfx_text(10, 457, 12, C_INK, buf);
 		}
 	}
 

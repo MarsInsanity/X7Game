@@ -9,20 +9,26 @@
  * (the hidden page is two frames old).
  */
 #include <math.h>
+#ifdef X7_HEADLESS
+#include <stdio.h>
+#endif
 #include <string.h>
 #include <time.h>
 
 #include "app.h"
 #include "fb.h"
 #include "frame.h"
+#include "frametime.h"
 #include "gfx.h"
 #include "input.h"
 #include "kbd.h"
 #include "main.h"
+#include "motion.h"
 #include "nav.h"
 #include "options.h"
 #include "r3d.h"
 #include "scenes.h"
+#include "sysclock.h"
 #include "ui.h"
 
 /* the rows the last frame presented, and a request for the next one to
@@ -32,6 +38,21 @@ int prev_hy0, prev_hy1;
 int force_next_full;
 
 /* ------------------------------------------------------------ the frame */
+
+/* a row of the 3D buffer cleared to the page colour: the models are drawn
+ * on it, so the theme's background is what shows round them */
+static void clear_lo(int y)
+{
+	uint16_t *row = &gfx_lo[y][0];
+	int x;
+
+	if (pal->bg == 0xFFFF) {
+		memset(row, 0xff, 320 * sizeof(uint16_t));
+	} else {
+		for (x = 0; x < 320; x++)
+			row[x] = pal->bg;
+	}
+}
 
 /* the presented rows are the union of this and the previous frame's;
  * the hidden page is two frames old. The dirty lo rows are the
@@ -46,7 +67,7 @@ int crt_begun;		/* gfx_crt_begin() ran for this effect */
 int ram_pending;		/* /run/x7-ram.state said "pending" */
 int black_done;		/* the black frame is up: launch now */
 #ifdef X7_HEADLESS
-int frame_redraws;
+int frame_redraws, frame_fulls;
 #endif
 
 /* the UI-change flags of the previous frame, for the full-row rule */
@@ -61,40 +82,42 @@ void draw_frame(double dt)
 	struct r3d_item items[12];
 	int nit = 0, i, y;
 	int dy0 = 240, dy1 = 0, hy0, hy1, py0, py1;
-	int textvis, full, crt = 0, force_full = 0;
+	int textvis, full, crt = 0, force_full = 0, ft_corner = 0;
 	float t = (float)trans_t;
 
 	if (dt > 0.1)
 		dt = 0.1;	/* a late frame must not jump the transitions;
 				   the loops also resync the clock after a
 				   game or a repair */
-	trans_t += dt;
+	/* Reduce motion: every transition runs on this clock, so a faster
+	 * clock is a shorter move (Max: over in the first frame) */
+	trans_t += dt * (double)motion_speed();
 	t = (float)trans_t;
 	float_tick(dt);
 	status_tick();
 	nav_tick(dt);
+	frametime_tick();
 	{
-		struct timespec ts;
 		struct tm tm;
 
-		clock_gettime(CLOCK_REALTIME, &ts);
-		localtime_r(&ts.tv_sec, &tm);
+		sysclock_now(&tm);
 		minute = tm.tm_min;
 	}
 
 	/* the smooth scrolling and the floating envelope */
 	{
 		float d = scroll_target - scroll;
+		float k = (float)dt * motion_speed() / 0.07f;
 
-		if (fabsf(d) < 0.002f)
+		if (fabsf(d) < 0.002f || motion_level() == MOTION_MAX)
 			scroll = scroll_target;
 		else
-			scroll += d * (1.0f - expf(-(float)dt / 0.07f));
+			scroll += d * (1.0f - expf(-k));
 		d = gscroll_target - gscroll;
-		if (fabsf(d) < 0.002f)
+		if (fabsf(d) < 0.002f || motion_level() == MOTION_MAX)
 			gscroll = gscroll_target;
 		else
-			gscroll += d * (1.0f - expf(-(float)dt / 0.07f));
+			gscroll += d * (1.0f - expf(-k));
 		/* the carousel wraps: once it rests, the numbers go back
 		 * into the range of the systems */
 		home_settle();
@@ -169,6 +192,20 @@ void draw_frame(double dt)
 	pv_st = (int)scroll_target; pv_gt = (int)gscroll_target;
 	pv_minute = minute; pv_textvis = textvis; pv_cap = cap_pct;
 
+#ifdef X7_HEADLESS
+	{
+		/* the test build says when the state changes: how long a move
+		 * lasted is read off these lines */
+		static int traced = -1;
+
+		if (state != traced) {
+			fprintf(stderr, "x7fe: t=%lld ms: state %d -> %d\n",
+				now_ms(), traced, state);
+			traced = state;
+		}
+	}
+#endif
+
 	/* ------------------------------------------- a move between pages */
 	if (state == ST_SLIDE) {
 		/* nav.c puts the whole frame together from its two pictures;
@@ -191,9 +228,9 @@ void draw_frame(double dt)
 		 * itself; then the game starts at once (no 2 s hold) */
 		if (!black_done) {
 			gfx_set_clip(0, 0, 640, 480);
-			gfx_fill(0, 0, 640, 480, C_BLACK);
+			gfx_fill(0, 0, 640, 480, COLOR_BLACK);
 			if (ram_pending)
-				gfx_text_center(320, 231, 16, C_LGREY,
+				gfx_text_center(320, 231, 16, C_OVL_TEXT2,
 					"Preparing memory, the game starts in a few seconds...");
 			fb_present(gfx_hi[0], 0, 480);
 			fb_present(gfx_hi[0], 0, 480);
@@ -285,18 +322,37 @@ void draw_frame(double dt)
 		prev_dy0 = idy0;
 		prev_dy1 = idy1;
 		force_next_full = 0;
-#ifdef X7_HEADLESS
-		if (dy0 < dy1)
-			frame_redraws++;
-#endif
 	}
+
+	/* the frame time readout has a new number: its rows only. On the
+	 * Apps and Settings pages (drawn whole or not at all) the corner is
+	 * painted on its own further down */
+	if (frametime_take_change() && !(dy0 == 0 && dy1 == 240)) {
+		if (state == ST_PAGE) {
+			ft_corner = 1;
+		} else if (dy0 >= dy1) {
+			dy0 = FRAMETIME_Y0 / 2;
+			dy1 = (FRAMETIME_Y1 + 1) / 2;
+		} else {
+			if (dy0 > FRAMETIME_Y0 / 2)
+				dy0 = FRAMETIME_Y0 / 2;
+			if (dy1 < (FRAMETIME_Y1 + 1) / 2)
+				dy1 = (FRAMETIME_Y1 + 1) / 2;
+		}
+	}
+#ifdef X7_HEADLESS
+	if (dy0 < dy1 || ft_corner)
+		frame_redraws++;
+	if (dy0 == 0 && dy1 == 240)
+		frame_fulls++;
+#endif
 
 	/* once the CRT effect has its copy, it overwrites every pixel from
 	 * that copy: the stage need not be drawn underneath */
 	if (!(crt && crt_begun)) {
 		/* 1. clear the dirty lo rows, 2. draw the items (scissor) */
 		for (y = dy0; y < dy1; y++) {
-			memset(&gfx_lo[y][0], 0xff, 320 * sizeof(uint16_t));
+			clear_lo(y);
 			memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 		}
 		for (i = 0; i < nit; i++)
@@ -318,6 +374,16 @@ void draw_frame(double dt)
 		 * draw_ui() that owns the whole frame */
 		if (color_page_open())
 			draw_color_page();
+		/* the readout's corner of a page: the header there again
+		 * on the page colour (nothing of the page reaches it) */
+		if (ft_corner) {
+			gfx_set_clip(FRAMETIME_X0, FRAMETIME_Y0, 640,
+				     FRAMETIME_Y1);
+			gfx_fill(FRAMETIME_X0, FRAMETIME_Y0, 640 - FRAMETIME_X0,
+				 FRAMETIME_Y1 - FRAMETIME_Y0, C_BG);
+			draw_header();
+			gfx_set_clip(0, 0, 640, 480);
+		}
 	}
 	/* the CRT effect runs on the whole frame (the copy is made once,
 	 * at the effect's first frame, when hi is complete) */
@@ -340,6 +406,15 @@ void draw_frame(double dt)
 	/* 5. present the union of this and the previous frame's rows */
 	hy0 = 2 * dy0;
 	hy1 = 2 * dy1;
+	if (ft_corner) {
+		if (hy0 >= hy1) {
+			hy0 = FRAMETIME_Y0;
+			hy1 = FRAMETIME_Y1;
+		} else {
+			hy0 = hy0 < FRAMETIME_Y0 ? hy0 : FRAMETIME_Y0;
+			hy1 = hy1 > FRAMETIME_Y1 ? hy1 : FRAMETIME_Y1;
+		}
+	}
 	if (hy0 < hy1) {
 		py0 = hy0 < prev_hy0 ? hy0 : prev_hy0;
 		py1 = hy1 > prev_hy1 ? hy1 : prev_hy1;
@@ -383,7 +458,7 @@ void frame_render_games(int gstate, int leaving)
 	nit = gstate == ST_GAME ? build_game(items, 12) :
 				  build_home(items, 12);
 	for (y = 0; y < 240; y++) {
-		memset(&gfx_lo[y][0], 0xff, 320 * sizeof(uint16_t));
+		clear_lo(y);
 		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	}
 	for (i = 0; i < nit; i++)

@@ -26,20 +26,18 @@
 #include "gfx.h"
 #include "input.h"
 #include "kbd.h"
+#include "theme.h"
 
-#define K_C_WHITE	((uint16_t)0xFFFF)
-#define K_C_BLACK	((uint16_t)0)
-#define K_C_ACCENT	RGB(0x4F, 0x43, 0xAE)
-#define K_C_ACC_SH	RGB(0x32, 0x29, 0x7C)	/* the accent's dark edge */
-#define K_C_TRIG	RGB(0xB5, 0xB6, 0xE4)
-#define K_C_TRIG_SH	RGB(0x8E, 0x8F, 0xC6)
-#define K_C_PANEL	RGB(0xEE, 0xF0, 0xF6)	/* a cool light grey that the
-						   565 screen shows without a
-						   tint (#EFF3F7) */
-#define K_C_KEY		RGB(0xD9, 0xD9, 0xD9)
-#define K_C_KEY_SH	RGB(0xB4, 0xB4, 0xBA)
-#define K_C_SPEC	RGB(0xC2, 0xC2, 0xC8)	/* Shift and Delete */
-#define K_C_SPEC_SH	RGB(0x9C, 0x9C, 0xA4)
+/* the keyboard's colours are the theme's: the face and the lower edge of
+ * the keys, of Shift and Delete (the "special" ones), of a lit Shift and
+ * of the accent keys */
+#define K_C_PANEL	(pal->kb_panel)
+#define K_C_KEY		(pal->kb_key)
+#define K_C_KEY_SH	(pal->kb_key_sh)
+#define K_C_SPEC	(pal->kb_spec)
+#define K_C_SPEC_SH	(pal->kb_spec_sh)
+#define K_C_ACC_SH	(pal->kb_acc_sh)
+#define K_C_TRIG_SH	(pal->kb_sel_sh)
 
 /* the geometry: keys sit on a grid of quarter keys (Q px), so the
  * staggered rows and the wide keys line up exactly; the row of ten
@@ -304,8 +302,8 @@ static void draw_key(int x, int y, int w, uint16_t face, uint16_t edge,
 		     int ring)
 {
 	if (ring) {
-		gfx_round_rect(x, y, w, KEY_H, 6, K_C_ACCENT);
-		gfx_round_rect(x + 2, y + 2, w - 4, KEY_H - 4, 4, K_C_TRIG);
+		gfx_round_rect(x, y, w, KEY_H, 6, C_FILL);
+		gfx_round_rect(x + 2, y + 2, w - 4, KEY_H - 4, 4, C_SEL);
 		return;
 	}
 	gfx_round_rect(x, y, w, KEY_H, 6, edge);
@@ -321,7 +319,7 @@ void kbd_draw(void)
 		const struct key *k = &keys[f];
 		int x, y, w, foc = focus_on && f == focus;
 		int size = 16, ring = 0;
-		uint16_t face = K_C_KEY, edge = K_C_KEY_SH, ink = K_C_BLACK;
+		uint16_t face = K_C_KEY, edge = K_C_KEY_SH, ink = C_INK;
 		char buf[2] = { 0, 0 };
 		const char *label = buf;
 
@@ -336,9 +334,9 @@ void kbd_draw(void)
 			face = K_C_SPEC;
 			edge = K_C_SPEC_SH;
 			if (shift != SH_OFF) {
-				face = K_C_TRIG;
+				face = C_SEL;
 				edge = K_C_TRIG_SH;
-				ink = K_C_ACCENT;
+				ink = C_ACCENT;
 				ring = foc;
 			}
 			break;
@@ -355,19 +353,19 @@ void kbd_draw(void)
 		default:
 			label = "Done";
 			size = 15;
-			face = K_C_ACCENT;
+			face = C_FILL;
 			edge = K_C_ACC_SH;
-			ink = K_C_WHITE;
+			ink = C_ONACC;
 			ring = foc;
 			break;
 		}
 		if (foc && !ring) {
-			face = K_C_ACCENT;
+			face = C_FILL;
 			edge = K_C_ACC_SH;
-			ink = K_C_WHITE;
+			ink = C_ONACC;
 		}
 		if (ring)
-			ink = K_C_ACCENT;
+			ink = C_ACCENT;
 		draw_key(x, y, w, face, edge, ring);
 		gfx_text_center(x + w / 2, y + (FACE_H - size) / 2 - 1, size,
 				ink, label);

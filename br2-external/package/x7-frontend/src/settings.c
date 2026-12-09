@@ -468,6 +468,32 @@ int settings_set(const char *sys, const char *entry, const char *key,
 	return rc;
 }
 
+int settings_reset_all(void)
+{
+	int i, n = 0;
+
+	if (!loaded)
+		return -1;
+	for (i = 0; i < nlines; i++)
+		if (!lines[i].dead && lines[i].known) {
+			lines[i].dead = 1;
+			lines[i].markgen = -1;
+			n++;
+		}
+	if (!n)
+		return 0;
+	if (write_file()) {
+		/* the card refused: only what this call marked comes back */
+		for (i = 0; i < nlines; i++)
+			if (lines[i].markgen == -1) {
+				lines[i].dead = 0;
+				lines[i].markgen = 0;
+			}
+		return -1;
+	}
+	return 0;
+}
+
 int settings_drop_entry(const char *sys, const char *entry)
 {
 	int i, n = 0, gen;

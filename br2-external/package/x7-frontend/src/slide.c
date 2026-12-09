@@ -11,13 +11,14 @@
 
 #include "app.h"
 #include "gfx.h"
+#include "motion.h"
 #include "slide.h"
 
 #define PIC_W	640
 #define PIC_H	(480 - SL_Y0)
 
 static uint16_t *pic[2];
-static uint16_t bg = C_WHITE;	/* what the pages stand on */
+static uint16_t bg = RGB(255, 255, 255);	/* what the pages stand on */
 
 void slide_set_background(uint16_t c)
 {
@@ -26,6 +27,9 @@ void slide_set_background(uint16_t c)
 
 int slide_begin(void)
 {
+	/* Reduce motion Max: no move, the caller changes page at once */
+	if (motion_level() == MOTION_MAX)
+		return -1;
 	if (pic[0])
 		slide_end();
 #ifdef X7_HEADLESS

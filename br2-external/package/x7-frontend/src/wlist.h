@@ -25,6 +25,10 @@ enum wkind {
 	W_SECTION,	/* a header over the rows that follow */
 	W_SPACER,	/* a gap, optionally with a thin line */
 	W_TEXT,		/* a centred line, not focusable */
+	W_CARDS,	/* the two Light/Dark preview cards; pos 0 or 1 */
+	W_BAR,		/* a wide, tall rounded bar the D-pad fills (the
+			   brightness): a slider with an icon inside and no
+			   knob */
 };
 
 #define WF_DISABLED	1	/* greyed, can be focused but does nothing */
@@ -83,6 +87,9 @@ struct wrow *wl_choice(struct wlist *l, int id, const char *title,
 		       const char *const *opts, int nopts, int pos);
 struct wrow *wl_slider(struct wlist *l, int id, const char *title, int icon,
 		       int min, int max, int step, int pos);
+struct wrow *wl_cards(struct wlist *l, int id, const char *title, int pos);
+struct wrow *wl_bar(struct wlist *l, int id, const char *title, int icon,
+		    int min, int max, int step, int pos);
 struct wrow *wl_radio(struct wlist *l, int id, const char *title,
 		      const char *sub, int chosen);
 struct wrow *wl_info(struct wlist *l, int id, const char *key,

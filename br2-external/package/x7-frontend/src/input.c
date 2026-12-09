@@ -22,6 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "games.h"
 #include "input.h"
 
 #define PAD_NAME	"X7 Game Gamepad"
@@ -572,6 +573,11 @@ int watch_read(void)
 	return r;
 }
 
+int watch_raw_grab(void)
+{
+	return watch_grabbed && !watch_pad;
+}
+
 void watch_menu(int on)
 {
 	if (on) {
@@ -689,6 +695,41 @@ static int script_key(const char *t)
 	return -1;
 }
 
+/* The script plays x7-hwmon for the display settings: W<what>
+ *   Wstate=brightness=200;dim_after_s=30   writes /run/x7-display.state
+ *                                          (";" is a line break)
+ *   Wconsume                               deletes a waiting request
+ * both in the fake root. */
+static void script_world(const char *tok)
+{
+	char path[600], tmp[620], text[256];
+	FILE *f;
+	size_t i;
+
+	if (!strcmp(tok, "consume")) {
+		path_of(path, sizeof(path), "/run/x7-display.req");
+		unlink(path);
+		return;
+	}
+	if (strncmp(tok, "state=", 6))
+		return;
+	snprintf(text, sizeof(text) - 1, "%s", tok + 6);
+	for (i = 0; text[i]; i++)
+		if (text[i] == ';')
+			text[i] = '\n';
+	path_of(path, sizeof(path), "/run/x7-display.state");
+	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+	f = fopen(tmp, "we");
+	if (!f)
+		return;
+	fprintf(f, "%s\n", text);
+	fclose(f);
+	rename(tmp, path);
+	/* the page tells a new state by the file's time: two writes must not
+	 * share one */
+	usleep(10000);
+}
+
 static int script_poll(void)
 {
 	if (done)
@@ -711,6 +752,10 @@ static int script_poll(void)
 		}
 		if (t[0] == 's') {
 			script_snapshot(t + 1);
+			continue;
+		}
+		if (t[0] == 'W') {
+			script_world(t + 1);
 			continue;
 		}
 		if (!strcmp(t, "q")) {
@@ -771,6 +816,11 @@ int watch_fds(struct pollfd *fds, int max)
 	return 0;
 }
 
+int watch_raw_grab(void)
+{
+	return menu_on && getenv("X7FE_RAWPAD") != NULL;
+}
+
 void watch_menu(int on)
 {
 	menu_on = on;
@@ -798,6 +848,8 @@ int watch_read(void)
 			wait_left = atoi(t + 1);
 		else if (t[0] == 's' || t[0] == '!')
 			script_game(t);
+		else if (t[0] == 'W')
+			script_world(t + 1);
 		else if (!strcmp(t, "q"))
 			done = 1;
 		else if (!strcmp(t, "FN"))

@@ -222,18 +222,18 @@ static int rename_key(struct page *p, int k)
 /* the field the way the Rename page has it, then the keyboard */
 static void rename_draw(struct page *p)
 {
-	gfx_text(40, 70, 15, C_MGREY, "Device name");
-	gfx_round_rect(40, 96, 560, 40, 10, C_TRIG);
-	gfx_round_rect(42, 98, 556, 36, 8, C_WHITE);
+	gfx_text(40, 70, 15, C_INK2, "Device name");
+	gfx_round_rect(40, 96, 560, 40, 10, C_BORDER);
+	gfx_round_rect(42, 98, 556, 36, 8, C_PANEL);
 	if (ren[0]) {
 		int tw = gfx_text_width(20, ren);
 
 		gfx_set_clip(42, 98, 598, 134);
-		gfx_text(52, 106, 20, C_BLACK, ren);
+		gfx_text(52, 106, 20, C_INK, ren);
 		gfx_fill(52 + tw + 2, 104, 2, 24, C_ACCENT);
 		gfx_set_clip(0, 0, 640, 480);
 	} else {
-		gfx_text(52, 106, 20, C_MGREY, "Type a name");
+		gfx_text(52, 106, 20, C_INK2, "Type a name");
 	}
 	kbd_draw();
 }

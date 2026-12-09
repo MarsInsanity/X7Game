@@ -19,6 +19,7 @@ extern int black_done;		/* the black frame is up: launch now */
 extern int frame_redraws;	/* frames that redrew any row, counted for the
 				   once-a-second report (a static page must
 				   not redraw without a change) */
+extern int frame_fulls;		/* of them, the ones that redrew every row */
 #endif
 
 void draw_frame(double dt);

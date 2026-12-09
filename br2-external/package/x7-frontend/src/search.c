@@ -389,8 +389,8 @@ static void show_search_loading(void)
 	if (i == n)
 		return;
 	gfx_set_clip(0, 0, 640, 480);
-	gfx_fill(0, 0, 640, 480, C_WHITE);
-	gfx_text_center(320, 232, 16, C_MGREY, "Loading games...");
+	gfx_fill(0, 0, 640, 480, C_BG);
+	gfx_text_center(320, 232, 16, C_INK2, "Loading games...");
 	fb_present(gfx_hi[0], 0, 480);
 	/* every row of the screen changed behind draw_frame()'s back */
 	prev_hy0 = 0;
@@ -556,28 +556,28 @@ void draw_search(void)
 		titlew -= gfx_text_width(12, count) + 12;
 	}
 	gfx_text_fit(buf, sizeof(buf), 20, titlew, title);
-	gfx_text(40, 62, 20, C_BLACK, buf);
-	/* the text field: C_TRIG with a 2 px white border, like the
+	gfx_text(40, 62, 20, C_INK, buf);
+	/* the text field: C_SEL with a 2 px white border, like the
 	 * panels; the query at size 20 with 12 px padding and the caret
 	 * after it (no blinking, no redraws when nothing changes); the
 	 * grey placeholder when empty. A query longer than the field
 	 * scrolls so the caret stays at its right edge */
-	gfx_round_rect(40, 96, 560, 40, 10, C_TRIG);
-	gfx_round_rect(42, 98, 556, 36, 8, C_WHITE);
+	gfx_round_rect(40, 96, 560, 40, 10, C_BORDER);
+	gfx_round_rect(42, 98, 556, 36, 8, C_PANEL);
 	if (srch_text[0]) {
 		int tw = gfx_text_width(20, srch_text);
 		int off = tw > 536 ? tw - 536 + 2 : 0;
 
 		gfx_set_clip(42, 98, 598, 134);
-		gfx_text(52 - off, 106, 20, C_BLACK, srch_text);
+		gfx_text(52 - off, 106, 20, C_INK, srch_text);
 		gfx_fill(52 + tw - off + 2, 104, 2, 24, C_ACCENT);
 		gfx_set_clip(0, 0, 640, 480);
 	} else {
-		gfx_text(52, 106, 20, C_MGREY, "Type a name");
+		gfx_text(52, 106, 20, C_INK2, "Type a name");
 	}
 	if (!search_ren) {
 		/* the rows: the window scrolls to keep the selected one
-		 * visible; the selected row has the C_TRIG background
+		 * visible; the selected row has the C_SEL background
 		 * and C_ACCENT text, as the options panel's rows */
 		win = res_sel > RES_ROWS / 2 ? res_sel - RES_ROWS / 2 : 0;
 		if (win > res_n - RES_ROWS)
@@ -595,7 +595,7 @@ void draw_search(void)
 
 			y = 148 + (i - win) * 32;
 			if (i == res_sel && !kbd_focus_on())
-				gfx_round_rect(40, y, 560, 30, 8, C_TRIG);
+				gfx_round_rect(40, y, 560, 30, 8, C_SEL);
 			if (search_all && rs) {
 				maxw = 536 - gfx_text_width(12, rs->name) -
 				       12;
@@ -606,14 +606,14 @@ void draw_search(void)
 				     srch_g[r->sys][r->game].name);
 			gfx_text(52, y + 7, 16,
 				 i == res_sel && !kbd_focus_on() ?
-				 C_ACCENT : C_BLACK, buf);
+				 C_ACCENT : C_INK, buf);
 			if (search_all && rs)
-				gfx_text_right(588, y + 9, 12, C_MGREY,
+				gfx_text_right(588, y + 9, 12, C_INK2,
 					       rs->name);
 		}
 		/* right-aligned beside the title, on its baseline */
 		if (count[0])
-			gfx_text_right(600, 69, 12, C_MGREY, count);
+			gfx_text_right(600, 69, 12, C_INK2, count);
 	}
 	kbd_draw();
 }

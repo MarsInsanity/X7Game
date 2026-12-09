@@ -12,6 +12,10 @@
 #define SC_DEVICE_NAME	"device_name"	/* text; SC_DEVICE_DEFAULT when unset */
 #define SC_DEV_OPTIONS	"dev_options"	/* 0 or 1: the Developer options
 					   were unlocked */
+#define SC_THEME	"theme"		/* "light" (the default) or "dark" */
+#define SC_REDUCE_MOTION "reduce_motion"	/* 0 Off, 1 Mild, 2 Max */
+#define SC_CLOCK_24H	"clock_24h"	/* 0 AM/PM (the default), 1 24 hours */
+#define SC_DEV_FRAMETIME "dev_frametime"	/* 0/1: the frame time readout */
 #define SC_DEVICE_DEFAULT	"R36SX"
 #define SC_NAME_LIMIT	32		/* the longest device name, in bytes */
 
@@ -38,6 +42,11 @@ int  sysconf_get_bool(const char *key, int def);
  * On failure the value in memory is the old one again. */
 int  sysconf_set(const char *key, const char *value);
 int  sysconf_set_int(const char *key, int value);
+
+/* Remove every key=value line (the settings reset): comments, blank lines
+ * and anything that is not a setting stay. Same writing rules and results
+ * as sysconf_set(). */
+int  sysconf_clear(void);
 
 /* the device's name: device_name, or SC_DEVICE_DEFAULT while it is unset
  * or empty (same lifetime as sysconf_get()) */

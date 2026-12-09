@@ -33,7 +33,9 @@
 #include "input.h"
 #include "launch.h"
 #include "main.h"
+#include "motion.h"
 #include "r3d.h"
+#include "scenes.h"
 #include "settings.h"
 #include "slide.h"
 #include "ui.h"
@@ -312,6 +314,10 @@ void start_game(void)
 	trans_t = 0;
 	black_done = 0;
 	crt_begun = 0;
+	/* Reduce motion Max: no stage and no CRT, the first frame is the
+	 * black one the game starts from */
+	if (motion_level() == MOTION_MAX)
+		trans_t = L_STEPS0 + L_HOLD + stage_total() + L_CRT;
 }
 
 /* ------------------------------------------------- while the game runs */
@@ -602,6 +608,15 @@ void run_game(void)
 	trans_t = 0;
 	crt_begun = 0;
 	force_next_full = 1;
+	/* Reduce motion Max: straight back to the Game page, not one frame
+	 * of the return stage or the CRT */
+	if (motion_level() == MOTION_MAX) {
+		state = ST_GAME;
+		if (launch_msg[0]) {
+			set_toast(launch_msg);
+			launch_msg[0] = 0;
+		}
+	}
 	clock_reset = 1;	/* the game took time: the frame clock
 				   resyncs */
 }
