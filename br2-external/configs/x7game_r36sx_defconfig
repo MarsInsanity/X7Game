@@ -77,11 +77,6 @@ BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
 BR2_PACKAGE_X7_HWMON=y
 BR2_PACKAGE_X7_FRONTEND=y
-# kexec-tools (/usr/sbin/kexec): boot a second kernel from the running one.
-# Groundwork for V2.7/3.0 "protected" units (chain-load our kernel from the
-# stock one, no bootloader key); on a V2.6 unit it proves kexec works on the
-# HiChip E3100. Needs CONFIG_KEXEC (linux-x7.fragment).
-BR2_PACKAGE_KEXEC=y
 # emulation: slim RetroArch (x7fb video, udev input through libudev-zero,
 # ALSA) and the libretro cores
 BR2_PACKAGE_RETROARCH=y
