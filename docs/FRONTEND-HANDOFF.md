@@ -286,13 +286,17 @@ file saying how it follows a live value.
   - the R36S, with a recolourable see-through shell and 11 colour presets;
   - a storage bar filled with one coloured stretch per kind of file;
   - a glass battery with a glowing charge block.
-- **Two new materials:** glass (see-through) and glow (unshaded). `r3d`
-  doesn't draw either yet.
+- **Two new materials:** glass (see-through) and glow (unshaded, with a
+  halo). `r3d` draws both the way `render.py` does.
 - **The rules:** `assets/models/README.md` ("Glass and glow",
   "Settings-page models"). `tools/models/settings.py` and `render.py
   --settings` are the reference.
 - **What the frontend needs for them:**
   [SETTINGS-MODELS-HANDOFF.md](SETTINGS-MODELS-HANDOFF.md).
+- **Mockups of the Storage page** built around them (the models on a white
+  shelf, the list A opens, the X options):
+  [STORAGE-PAGE-HANDOFF.md](STORAGE-PAGE-HANDOFF.md), images in
+  `docs/mockups/settings/`.
 
 **`assets/icons/`**: the six app icons as one-colour SVGs on a 48x48 grid,
 in the accent colour.
