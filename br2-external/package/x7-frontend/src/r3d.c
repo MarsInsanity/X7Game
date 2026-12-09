@@ -148,6 +148,7 @@ const uint16_t *r3d_default_label(int *w, int *h)
 }
 
 static void glass_free(void);	/* the glass queue, below */
+static void glow_free(void);	/* the glow queue and halo buffers, below */
 
 void r3d_release(void)
 {
@@ -155,6 +156,7 @@ void r3d_release(void)
 	label_img = NULL;
 	label_done = 0;
 	glass_free();
+	glow_free();
 }
 
 /* ------------------------------------------------------------- camera */
@@ -714,12 +716,28 @@ static const struct blut *glass_lut(uint16_t col, uint8_t n)
 	return l;
 }
 
-/* One glass triangle: the same spans as the solid pass (x half-open,
- * pixel centres) but the rows are half-open too, [ceil(ymin - 0.5),
- * ceil(ymax - 0.5)), so a horizontal edge shared by two glass triangles is
- * drawn once (the solid pass's closed rows would blend that row twice).
- * Depth is tested, not written; the pixel is blended once. */
-static void glass_raster(const struct gtri *g, const struct blut *lt)
+/* The glow marking pass (r3d_glow_halo) shares the span walk below; its
+ * state is set up by glow_halo_begin(). */
+static uint8_t (*hg_bits)[40];	/* one bit per pixel: a visible glow pixel */
+static uint32_t *hg_e;		/* the emission, one word per 2x2 cell */
+static int hg_gx0, hg_gy0, hg_gw;	/* the first cell and the row length */
+
+#define RM_GLASS	0
+#define RM_GLOW		1
+
+/* One flat triangle in screen space: the same spans as the solid pass
+ * (x half-open, pixel centres).
+ * RM_GLASS: the rows are half-open too, [ceil(ymin - 0.5), ceil(ymax -
+ * 0.5)), so a horizontal edge shared by two glass triangles is drawn once
+ * (the solid pass's closed rows would blend that row twice). Depth is
+ * tested, not written; the pixel is blended once through the tables lt.
+ * RM_GLOW: the solid pass's own rows (closed), to find the pixels the glow
+ * triangle drew: those where its depth is still the depth in the z-buffer
+ * (nothing nearer was drawn over it, to within float noise). Each such
+ * pixel is marked once and its colour w (a packed emission word) is added to
+ * its cell. */
+static void raster_flat(const struct gtri *g, const struct blut *lt, int mode,
+			uint32_t w)
 {
 	const float *x = g->x, *y = g->y;
 	float q[3], ymin, ymax;
@@ -742,7 +760,10 @@ static void glass_raster(const struct gtri *g, const struct blut *lt)
 	yy = (int)ceilf(ymin - 0.5f);
 	if (yy < g->sy0)
 		yy = g->sy0;
-	row = (int)ceilf(ymax - 0.5f);
+	if (mode == RM_GLASS)
+		row = (int)ceilf(ymax - 0.5f);
+	else
+		row = (int)floorf(ymax - 0.5f) + 1;
 	if (row > g->sy1)
 		row = g->sy1;
 
@@ -794,6 +815,41 @@ static void glass_raster(const struct gtri *g, const struct blut *lt)
 		qq = qa + (qb - qa) * (((float)xs + 0.5f - xa) * invw);
 		dst = gfx_lo[yy];
 		zdst = gfx_zb[yy];
+		if (mode == RM_GLOW) {
+			uint8_t *bits = hg_bits[yy];
+			uint32_t *erow = hg_e + ((yy >> 1) - hg_gy0) * hg_gw;
+			unsigned int bm = 0;
+
+			/* the pixels that pass the depth test are collected a byte
+			 * of the bit mask at a time; the new ones (not marked by an
+			 * earlier triangle) add their emission to their cells */
+			for (; xs <= xe; xs++) {
+				if (qq * 1.0001f >= zdst[xs])
+					bm |= 1u << (xs & 7);
+				qq += dq;
+				if ((xs & 7) == 7 || xs == xe) {
+					if (bm) {
+						int bx = xs >> 3;
+						unsigned int nw = bm & ~(unsigned int)bits[bx];
+
+						if (nw) {
+							int k;
+
+							bits[bx] |= (uint8_t)nw;
+							for (k = 0; k < 4; k++) {
+								unsigned int c = (nw >> (2 * k)) & 3;
+
+								if (c)
+									erow[bx * 4 + k - hg_gx0] +=
+										c == 3 ? w + w : w;
+							}
+						}
+						bm = 0;
+					}
+				}
+			}
+			continue;
+		}
 		for (; xs <= xe; xs++) {
 			if (qq > zdst[xs]) {
 				unsigned int b = dst[xs];
@@ -828,10 +884,14 @@ static int gkey_of(const struct gtri *g)
 	return s < 2.0e9f ? (int)s : 2000000000;
 }
 
+static unsigned gflushes;	/* r3d_flush_glass() calls so far: the frame count
+				   the glow queue is stamped with */
+
 void r3d_flush_glass(void)
 {
 	int i;
 
+	gflushes++;
 	if (gn == 0)
 		return;
 	for (i = 0; i < gn; i++) {
@@ -842,9 +902,545 @@ void r3d_flush_glass(void)
 	for (i = 0; i < gn; i++) {
 		const struct gtri *g = &gq[gk[i].idx];
 
-		glass_raster(g, glass_lut(g->col, g->n));
+		raster_flat(g, glass_lut(g->col, g->n), RM_GLASS, 0);
 	}
 	gn = 0;
+}
+
+/* ------------------------------------------------------- the glow halo */
+
+/*
+ * The halo of a glow (the "radioactive" look): light that spills out of the
+ * glowing part in its own hue, a hotter centre inside it, all in integers.
+ * tools/models/render.py has the same arithmetic (glow_halo()), line for
+ * line: they must give the same pixels.
+ *
+ *  1. The glow pixels. A glow triangle is drawn by the solid pass as ever;
+ *     r3d_draw() also queues it. The halo pass draws the queue again, into
+ *     a bit per pixel and the emission buffer, keeping the pixels whose
+ *     depth is still the one in the z-buffer: the visible glow pixels (glass
+ *     does not write depth, so glow seen through glass is still glow).
+ *  2. The emission: one 32-bit word per 2x2 cell (160x120 cells) with three
+ *     10-bit lanes r, g, b (bits 0, 10, 20), each the sum over the cell's
+ *     glow pixels of the 8-bit colour >> 2, and the pixel count in bits
+ *     29-31. A cell's mean (sum + 2) >> 2 is 6 bits per lane (0..63).
+ *  3. The blur: the means through a box of 16 cells (window x-8 .. x+7) and
+ *     a box of 8 (x-3 .. x+4), horizontally then vertically; a sum of 16
+ *     6-bit values fits a lane, so one add moves all three colours; each
+ *     box rounds ((sum + w/2) >> log2 w). That is a triangle-ish kernel with
+ *     a standard deviation of 5.1 cells (10 px), and it reaches 12 cells (24
+ *     px) from the glow. Only the cells near the glow are touched.
+ *  4. The halo, onto every pixel that is not glow: the blurred 6-bit lane
+ *     v is expanded to 8 bits, times the gain 1.8 and the strength,
+ *     clamped, and screened onto the pixel in RGB565: r' = r + (((31 - r) *
+ *     h * 33 + 512) >> 10), g' = g + (((63 - g) * h * 65 + 2048) >> 12).
+ *  5. The hot core, onto the glow pixels of a cell that is wholly glow: how
+ *     much of the cell's own colour is left after the blur (ratio of the
+ *     lane sums) says how far inside the glow it is: 0 at the edge, full a
+ *     few cells in. The cell's colour, lightened by a quarter of the way to
+ *     white, times 0.28 times that, times the strength, is screened on.
+ */
+
+#define GLOW_START	128
+#define GLOW_MAX	2048
+#define GW		160		/* the cells */
+#define GH		120
+#define GM		12		/* the blur reaches this many cells */
+#define LM		0x03F0FC3Fu	/* the 6-bit value of each lane */
+#define EMASK		0x0FFFFFFFu	/* the emission sums, without the count */
+#define CORE_LO		128		/* the hot centre starts at this ratio (of 256) */
+#define CORE_K		53		/* s = (ratio - CORE_LO) * CORE_K / 16, full at 205 */
+
+struct hmisc {
+	uint8_t bits[240][40];		/* a bit per pixel: visible glow */
+	uint32_t ring[16][GW];		/* the original rows of a vertical pass */
+	uint32_t cs[GW];		/* the column sums of a vertical pass */
+	uint32_t zero[GW];		/* a row of zeros (calloc'd, never written) */
+	uint32_t rb[GW + 32];		/* a row of a horizontal pass, padded */
+};
+
+static struct gtri *glq;		/* the queued glow triangles */
+static int gln, glcap;
+static unsigned glstamp;		/* gflushes when they were queued */
+static struct hmisc *hm;
+static uint32_t *hplanes;		/* the emission and the blur */
+static size_t hpcap;			/* in words */
+
+/* the region of the last analysis (r3d_glow_halo): the glow's cells, the
+ * cells the blur reaches, the rows that may be touched */
+static struct {
+	int valid;
+	int gx0, gx1, gy0, gy1, px0, px1, py0, py1, gw, gh, pw, ph, ry0, ry1;
+} hs;
+
+static void glow_free(void)
+{
+	free(glq);
+	free(hm);
+	free(hplanes);
+	glq = NULL;
+	hm = NULL;
+	hplanes = NULL;
+	gln = glcap = 0;
+	hpcap = 0;
+	hs.valid = 0;
+}
+
+/* the glow queue is dropped when it is from an earlier frame: a frame is
+ * the draws up to r3d_flush_glass() (the halo comes after it) */
+static struct gtri *glow_push(void)
+{
+	if (gln && glstamp != gflushes)
+		gln = 0;
+	glstamp = gflushes;
+	if (gln == glcap) {
+		int ncap = glcap ? glcap * 2 : GLOW_START;
+		struct gtri *nq;
+
+		if (ncap > GLOW_MAX)
+			return NULL;
+		nq = realloc(glq, (size_t)ncap * sizeof(*glq));
+		if (!nq)
+			return NULL;
+		glq = nq;
+		glcap = ncap;
+	}
+	return &glq[gln++];
+}
+
+/* the mean of a cell's emission, 6 bits per lane */
+static uint32_t cell_mean(uint32_t e)
+{
+	return (((e & EMASK) + 0x00200802u) >> 2) & LM;
+}
+
+/* a horizontal pass over one row of the blur plane, in place: the box of w
+ * cells starting at x + lo, zero outside the row; rb is the row, padded */
+static void hpass(uint32_t *row, int n, uint32_t *rb, int w, int lo, int sh)
+{
+	uint32_t sum = 0, rnd = (uint32_t)(w >> 1) * 0x00100401u;
+	int x;
+
+	memcpy(rb, row, (size_t)n * sizeof(*row));
+	for (x = lo; x < lo + w; x++)
+		if (x >= 0)
+			sum += rb[x];
+	for (x = 0; x < n; x++) {
+		row[x] = ((sum + rnd) >> sh) & LM;
+		sum -= rb[x + lo];
+		sum += rb[x + lo + w];
+	}
+}
+
+/* a vertical pass over the whole plane, in place; ring keeps the original
+ * rows that leave the window, cs the column sums */
+static void vpass(uint32_t *p, int n, int rows, struct hmisc *h, int w, int lo,
+		  int sh)
+{
+	uint32_t rnd = (uint32_t)(w >> 1) * 0x00100401u;
+	int x, y, r;
+
+	memset(h->cs, 0, (size_t)n * sizeof(*h->cs));
+	for (r = 0; r < lo + w && r < rows; r++)
+		for (x = 0; x < n; x++)
+			h->cs[x] += p[r * n + x];
+	for (y = 0; y < rows; y++) {
+		uint32_t *py = &p[y * n], *ring = h->ring[y & 15];
+		const uint32_t *old = h->zero, *add = h->zero;
+
+		if (y + lo >= 0)
+			old = h->ring[(y + lo) & 15];
+		if (y + lo + w < rows)
+			add = &p[(y + lo + w) * n];
+		/* one loop: keep the original row, write the blurred row,
+		 * slide the column sums (take the row leaving the window,
+		 * then add the row entering it: the lanes stay in range) */
+		for (x = 0; x < n; x++) {
+			uint32_t cs = h->cs[x];
+
+			ring[x] = py[x];
+			py[x] = ((cs + rnd) >> sh) & LM;
+			h->cs[x] = cs - old[x] + add[x];
+		}
+	}
+}
+
+/* The screening of one pixel by a level h: tables, built once, of
+ * c + (((31 - c) * h * 33 + 512) >> 10) for the 5 bits of red and blue
+ * (index h * 32 + c) and c + (((63 - c) * h * 65 + 2048) >> 12) for the 6
+ * of green (index h * 64 + c). The same arithmetic as render.py's. */
+static uint8_t scr5[32 * 32], scr6[64 * 64];
+static int scr_done;
+
+static void screen_tables(void)
+{
+	int h, c;
+
+	if (scr_done)
+		return;
+	for (h = 0; h < 32; h++)
+		for (c = 0; c < 32; c++)
+			scr5[h * 32 + c] = (uint8_t)(c + (((31 - c) * h * 33 + 512) >> 10));
+	for (h = 0; h < 64; h++)
+		for (c = 0; c < 64; c++)
+			scr6[h * 64 + c] = (uint8_t)(c + (((63 - c) * h * 65 + 2048) >> 12));
+	scr_done = 1;
+}
+
+/* ro, go, bo: the levels, shifted to their table (h << 5, h << 6, h << 5) */
+#define SCREEN(p, ro, go, bo) \
+	(((unsigned int)scr5[(ro) + ((p) >> 11)] << 11) | \
+	 ((unsigned int)scr6[(go) + (((p) >> 5) & 63)] << 5) | \
+	 scr5[(bo) + ((p) & 31)])
+
+/* a screening with a memo: the pixel the same as the last one (with the same
+ * levels) gives the same result, and flat areas are mostly the same pixel */
+struct pcache {
+	unsigned int in, out, key;
+};
+
+static inline void px_screen(uint16_t *d, unsigned int key, int ro, int go,
+			     int bo, struct pcache *c)
+{
+	unsigned int p = *d;
+
+	if (p != c->in || key != c->key) {
+		c->in = p;
+		c->key = key;
+		c->out = SCREEN(p, ro, go, bo);
+	}
+	*d = (uint16_t)c->out;
+}
+
+/* The core: the tint te (8 bits per channel) screened onto a pixel, with the
+ * fraction of a level that RGB565 can't hold kept by an ordered dither (a
+ * 2x2 Bayer matrix on the pixel's x and y parity, par = y * 2 + x), so that
+ * the core's ramp has no bands: the delta in 1/8 level (red, blue) and 1/4
+ * level (green), rounded by adding the matrix before the shift. The same
+ * pixel in the same cell gives the same result, kept per parity. */
+struct dcache {
+	unsigned int key;
+	unsigned int in[4], out[4];
+};
+
+static inline void px_core(uint16_t *d, int par, int ter, int teg, int teb,
+			   struct dcache *c)
+{
+	static const uint8_t bay8[4] = { 1, 5, 7, 3 }, bay4[4] = { 0, 2, 3, 1 };
+	unsigned int p = *d;
+
+	if (p != c->in[par]) {
+		int r = (int)(p >> 11), g = (int)((p >> 5) & 63), b = (int)(p & 31);
+
+		r += (DIV255((31 - r) * ter * 8) + bay8[par]) >> 3;
+		g += (DIV255((63 - g) * teg * 4) + bay4[par]) >> 2;
+		b += (DIV255((31 - b) * teb * 8) + bay8[par]) >> 3;
+		c->in[par] = p;
+		c->out[par] = ((unsigned int)r << 11) | ((unsigned int)g << 5) |
+			      (unsigned int)b;
+	}
+	*d = (uint16_t)c->out[par];
+}
+
+int r3d_glow_pending(void)
+{
+	return gln && (glstamp == gflushes || glstamp + 1 == gflushes);
+}
+
+/* 4. and 5. of the algorithm, from the analysis in hplanes / hm->bits */
+static void halo_apply(int strength)
+{
+	static uint16_t recip[190];
+	uint16_t t5[64], t6[64];
+	struct pcache hc = { ~0u, 0, 0 };
+	struct dcache dc = { 0, { ~0u, ~0u, ~0u, ~0u }, { 0, 0, 0, 0 } };
+	const uint32_t *e = hplanes, *b = hplanes + (size_t)hs.gw * hs.gh;
+	int gx0 = hs.gx0, gx1 = hs.gx1, gy0 = hs.gy0, gy1 = hs.gy1;
+	int px0 = hs.px0, px1 = hs.px1, py0 = hs.py0, py1 = hs.py1;
+	int gw = hs.gw, pw = hs.pw, ry0 = hs.ry0, ry1 = hs.ry1;
+	int cx, cy, i;
+
+	/* the tables: a blurred lane value to its screening level, already
+	 * shifted to index scr5 / scr6 (the level in 5 and in 6 bits) */
+	for (i = 0; i < 64; i++) {
+		int b8 = (i << 2) | (i >> 4);
+		int h8 = (b8 * 461 * strength) >> 16;
+
+		if (h8 > 255)
+			h8 = 255;
+		t5[i] = (uint16_t)(DIV255(h8 * 31 + 127) << 5);
+		t6[i] = (uint16_t)(DIV255(h8 * 63 + 127) << 6);
+	}
+	screen_tables();
+	if (!recip[1])
+		for (i = 1; i < 190; i++)
+			recip[i] = (uint16_t)((65536 + (i >> 1)) / i);
+	for (cy = py0; cy <= py1; cy++) {
+		const uint32_t *brow = &b[(cy - py0) * pw];
+		const uint32_t *erow = (cy >= gy0 && cy <= gy1) ?
+				       &e[(cy - gy0) * gw] : NULL;
+		int ya = cy * 2, yb = cy * 2 + 1;
+		int oka = ya >= ry0 && ya < ry1, okb = yb >= ry0 && yb < ry1;
+		uint32_t last_e = 0, last_b = 0;
+		int ck = 0, ter = 0, teg = 0, teb = 0;	/* the core of the last cell */
+
+		if (!oka && !okb)
+			continue;
+		for (cx = px0; cx <= px1; cx++) {
+			uint32_t bw = brow[cx - px0], ew = 0;
+			uint16_t *ra = &gfx_lo[ya][cx * 2], *rb = &gfx_lo[yb][cx * 2];
+			unsigned int sa = 0, sb = 0;
+
+			if (!bw)
+				continue;
+			if (erow && cx >= gx0 && cx <= gx1)
+				ew = erow[cx - gx0];
+			if ((ew >> 29) == 4) {
+				/* wholly glow: the core (the same as the cell
+				 * before it when its emission and blur are) */
+				if (ew != last_e || bw != last_b) {
+					uint32_t m = cell_mean(ew);
+					int mr = (int)(m & 63), mg = (int)((m >> 10) & 63),
+					    mb = (int)((m >> 20) & 63);
+					int se = mr + mg + mb;
+					int sbl = (int)(bw & 63) + (int)((bw >> 10) & 63) +
+						  (int)((bw >> 20) & 63);
+					int ratio, s, a;
+
+					last_e = ew;
+					last_b = bw;
+					ratio = se ? (sbl * recip[se]) >> 8 : 0;
+					if (ratio > 256)
+						ratio = 256;
+					s = ratio <= CORE_LO ? 0 : ((ratio - CORE_LO) * CORE_K) >> 4;
+					if (s > 256)
+						s = 256;
+					/* smoothstep: no edge where it starts or where it is full */
+					a = (s * s * (768 - 2 * s)) >> 16;
+					if (a > 255)
+						a = 255;
+					ck = (a * 72 * strength) >> 16;
+					if (ck > 255)
+						ck = 255;
+					if (ck) {
+						int er = (mr << 2) | (mr >> 4);
+						int eg = (mg << 2) | (mg >> 4);
+						int eb = (mb << 2) | (mb >> 4);
+
+						er += (255 - er) >> 2;
+						eg += (255 - eg) >> 2;
+						eb += (255 - eb) >> 2;
+						ter = DIV255(er * ck + 127);
+						teg = DIV255(eg * ck + 127);
+						teb = DIV255(eb * ck + 127);
+					}
+				}
+				if (ck) {
+					unsigned int key = (unsigned int)ter |
+							   ((unsigned int)teg << 8) |
+							   ((unsigned int)teb << 16);
+
+					if (key != dc.key) {
+						dc.key = key;
+						dc.in[0] = dc.in[1] = dc.in[2] = dc.in[3] = ~0u;
+					}
+					if (oka) {
+						px_core(&ra[0], 0, ter, teg, teb, &dc);
+						px_core(&ra[1], 1, ter, teg, teb, &dc);
+					}
+					if (okb) {
+						px_core(&rb[0], 2, ter, teg, teb, &dc);
+						px_core(&rb[1], 3, ter, teg, teb, &dc);
+					}
+				}
+			} else {
+				int ro = t5[bw & 63], go = t6[(bw >> 10) & 63],
+				    bo = t5[(bw >> 20) & 63];
+				unsigned int key = (unsigned int)ro |
+						   ((unsigned int)go << 10) |
+						   ((unsigned int)bo << 22);
+
+				if (ew) {	/* some glow pixels in the cell: not those */
+					int sh = (cx & 3) * 2;
+
+					sa = (hm->bits[ya][cx >> 2] >> sh) & 3;
+					sb = (hm->bits[yb][cx >> 2] >> sh) & 3;
+				}
+				if (oka) {
+					if (!(sa & 1))
+						px_screen(&ra[0], key, ro, go, bo, &hc);
+					if (!(sa & 2))
+						px_screen(&ra[1], key, ro, go, bo, &hc);
+				}
+				if (okb) {
+					if (!(sb & 1))
+						px_screen(&rb[0], key, ro, go, bo, &hc);
+					if (!(sb & 2))
+						px_screen(&rb[1], key, ro, go, bo, &hc);
+				}
+			}
+		}
+	}
+}
+
+void r3d_glow_halo(int strength)
+{
+	int n, i, ry0 = 240, ry1 = 0, x0 = 320, x1 = -1, y0 = 240, y1 = -1;
+	int gx0, gx1, gy0, gy1, px0, px1, py0, py1, gw, gh, pw, ph;
+	size_t need;
+	uint32_t *e, *b;
+	int cx, cy;
+
+	if (!r3d_glow_pending())
+		return;
+	n = gln;
+	gln = 0;			/* consumed, whatever follows */
+	hs.valid = 0;
+	if (strength <= 0)
+		return;
+	if (strength > 1024)
+		strength = 1024;
+	/* the glow's box (pixels) and the rows the halo may touch */
+	for (i = 0; i < n; i++) {
+		const struct gtri *g = &glq[i];
+		float lx = g->x[0], hx = g->x[0], ly = g->y[0], hy = g->y[0];
+		int a0, a1, b0, b1;
+
+		for (cx = 1; cx < 3; cx++) {
+			if (g->x[cx] < lx)
+				lx = g->x[cx];
+			if (g->x[cx] > hx)
+				hx = g->x[cx];
+			if (g->y[cx] < ly)
+				ly = g->y[cx];
+			if (g->y[cx] > hy)
+				hy = g->y[cx];
+		}
+		if (lx < 0)
+			lx = 0;
+		if (hx > 319)
+			hx = 319;
+		if (ly < g->sy0)
+			ly = g->sy0;
+		if (hy > g->sy1)
+			hy = g->sy1;
+		a0 = (int)floorf(lx);
+		a1 = (int)ceilf(hx);
+		b0 = (int)floorf(ly);
+		b1 = (int)ceilf(hy);
+		if (a1 < a0 || b1 < b0)
+			continue;
+		if (b1 > 239)
+			b1 = 239;
+		if (a0 < x0)
+			x0 = a0;
+		if (a1 > x1)
+			x1 = a1;
+		if (b0 < y0)
+			y0 = b0;
+		if (b1 > y1)
+			y1 = b1;
+		if (g->sy0 < ry0)
+			ry0 = g->sy0;
+		if (g->sy1 > ry1)
+			ry1 = g->sy1;
+	}
+	if (x1 < x0 || y1 < y0 || ry1 <= ry0)
+		return;
+	gx0 = x0 >> 1;
+	gx1 = x1 >> 1;
+	gy0 = y0 >> 1;
+	gy1 = y1 >> 1;
+	px0 = gx0 - GM < 0 ? 0 : gx0 - GM;
+	px1 = gx1 + GM > GW - 1 ? GW - 1 : gx1 + GM;
+	py0 = gy0 - GM < 0 ? 0 : gy0 - GM;
+	py1 = gy1 + GM > GH - 1 ? GH - 1 : gy1 + GM;
+	gw = gx1 - gx0 + 1;
+	gh = gy1 - gy0 + 1;
+	pw = px1 - px0 + 1;
+	ph = py1 - py0 + 1;
+	/* the buffers, grown when a bigger glow comes */
+	need = (size_t)gw * gh + (size_t)pw * ph;
+	if (!hm) {
+		hm = calloc(1, sizeof(*hm));
+		if (!hm)
+			return;
+	}
+	if (need > hpcap) {
+		uint32_t *np = realloc(hplanes, need * sizeof(*np));
+
+		if (!np)
+			return;
+		hplanes = np;
+		hpcap = need;
+	}
+	e = hplanes;
+	b = hplanes + (size_t)gw * gh;
+	memset(e, 0, (size_t)gw * gh * sizeof(*e));
+	for (cy = gy0 * 2; cy < gy1 * 2 + 2; cy++)
+		memset(hm->bits[cy], 0, sizeof(hm->bits[cy]));
+	/* 1. and 2.: mark the visible glow pixels, sum the emission */
+	hg_bits = hm->bits;
+	hg_e = e;
+	hg_gx0 = gx0;
+	hg_gy0 = gy0;
+	hg_gw = gw;
+	for (i = 0; i < n; i++) {
+		const struct gtri *g = &glq[i];
+		int r, gg, bb;
+		uint32_t w;
+
+		unpack565(g->col, &r, &gg, &bb);
+		w = (uint32_t)(r >> 2) | ((uint32_t)(gg >> 2) << 10) |
+		    ((uint32_t)(bb >> 2) << 20) | (1u << 29);
+		raster_flat(g, NULL, RM_GLOW, w);
+	}
+	/* 3. the blur into b (the cells near the glow; the rest is zero) */
+	memset(hm->rb, 0, sizeof(hm->rb));
+	for (cy = 0; cy < ph; cy++) {
+		uint32_t *row = &b[cy * pw];
+		int gy = py0 + cy;
+
+		memset(row, 0, (size_t)pw * sizeof(*row));
+		if (gy < gy0 || gy > gy1)
+			continue;
+		for (cx = gx0; cx <= gx1; cx++)
+			row[cx - px0] = cell_mean(e[(gy - gy0) * gw + cx - gx0]);
+		hpass(row, pw, hm->rb + 16, 16, -8, 4);
+		hpass(row, pw, hm->rb + 16, 8, -3, 3);
+	}
+	vpass(b, pw, ph, hm, 16, -8, 4);
+	vpass(b, pw, ph, hm, 8, -3, 3);
+	hs.gx0 = gx0;
+	hs.gx1 = gx1;
+	hs.gy0 = gy0;
+	hs.gy1 = gy1;
+	hs.px0 = px0;
+	hs.px1 = px1;
+	hs.py0 = py0;
+	hs.py1 = py1;
+	hs.gw = gw;
+	hs.gh = gh;
+	hs.pw = pw;
+	hs.ph = ph;
+	hs.ry0 = ry0;
+	hs.ry1 = ry1;
+	hs.valid = 1;
+	halo_apply(strength);
+}
+
+void r3d_glow_halo_reuse(int strength)
+{
+	if (!hs.valid || !hm || !hplanes) {
+		r3d_glow_halo(strength);
+		return;
+	}
+	gln = 0;
+	if (strength <= 0)
+		return;
+	if (strength > 1024)
+		strength = 1024;
+	halo_apply(strength);
 }
 
 void r3d_draw(struct r3d_item *it, int sy0, int sy1)
@@ -967,6 +1563,38 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 			q->sy0 = (int16_t)(sy0 < 0 ? 0 : sy0);
 			q->sy1 = (int16_t)(sy1 > 240 ? 240 : sy1);
 			continue;
+		}
+		if ((tr->flags & (X7_TRI_GLOW | X7_TRI_IMAGE)) == X7_TRI_GLOW) {
+			/* drawn below as any solid; also queued, for the halo
+			 * (r3d_glow_halo) to find the pixels it drew */
+			float lo = sy[ia], hi = sy[ia];
+			struct gtri *q;
+
+			if (sy[ib] < lo)
+				lo = sy[ib];
+			if (sy[ic] < lo)
+				lo = sy[ic];
+			if (sy[ib] > hi)
+				hi = sy[ib];
+			if (sy[ic] > hi)
+				hi = sy[ic];
+			q = (hi < (float)sy0 || lo > (float)sy1) ? NULL :
+			    glow_push();
+			if (q) {
+				q->x[0] = sx[ia];
+				q->x[1] = sx[ib];
+				q->x[2] = sx[ic];
+				q->y[0] = sy[ia];
+				q->y[1] = sy[ib];
+				q->y[2] = sy[ic];
+				q->d[0] = sd[ia];
+				q->d[1] = sd[ib];
+				q->d[2] = sd[ic];
+				q->col = (uint16_t)col;
+				q->n = 8;
+				q->sy0 = (int16_t)(sy0 < 0 ? 0 : sy0);
+				q->sy1 = (int16_t)(sy1 > 240 ? 240 : sy1);
+			}
 		}
 
 		/* sort the three vertices by y; k0..k2 follow them, so each

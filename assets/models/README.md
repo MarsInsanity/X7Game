@@ -108,9 +108,9 @@ anything at any moment.
 
 ## Glass and glow
 
-The settings-page models use two more kinds of material. **The frontend's
-renderer (`r3d`) doesn't draw them yet**; `tools/models/render.py` is the
-reference.
+The settings-page models use two more kinds of material. The frontend's
+renderer (`r3d`) draws them as `tools/models/render.py` does, pixel for pixel;
+`render.py` is the reference.
 
 - **Glass, `g_RRGGBB_N`:** a see-through colour. N is the opacity in eighths
   (1 to 7); the MTL says the same as `d` (N/8).
@@ -124,7 +124,20 @@ reference.
     screen can show seams. Each model's glass is one colour, and should stay
     so. The same glass seen through itself is fine.
 - **Glow, `e_RRGGBB`:** a colour lit from within (MTL `Ke`). Drawn like any
-  solid colour, but without shading: always at full brightness.
+  solid colour, but without shading: always at full brightness. Then it gets a
+  halo (the "radioactive" look), in integers, the same in `render.py` and in
+  `r3d` (`glow_halo()` and `r3d_glow_halo()`):
+  - The pixels the glow drew and that are still visible (glass over them
+    doesn't hide them) are blurred, a standard deviation of about 10 px, and
+    screened onto every pixel that isn't glow, times 1.8, in the glow's own
+    hue. The halo spills out into the glass around the glowing part, 24 px
+    at most, and the glow keeps its saturated colour.
+  - Inside the glow, a little way from its edge, a lighter tint of its own
+    colour is screened on (a hotter centre).
+  - Models without glow aren't touched.
+  - The strength is in 1/256: 256 is the look (`render.py --glow N`, default
+    256; 0 is no halo). In the frontend it pulses with a period of 2 s,
+    `256 + 64 * sin(2 * pi * t / 2 s)`, so 256 is also its mean.
 
 ## Settings-page models (`settings/`)
 

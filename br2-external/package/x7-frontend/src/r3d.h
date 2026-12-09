@@ -56,8 +56,8 @@ struct r3d_item {
  * sorts everything queued this frame far to near and blends it over what
  * lo holds, so glass of one item shows the solids of every item behind it.
  * A caller that never draws glass need not call r3d_flush_glass() (it is
- * harmless: an empty queue), and r3d_draw() of a mesh with no glass and
- * no shell override renders the same pixels as before. The queue is
+ * harmless: an empty queue), and r3d_draw() of a mesh with no glass
+ * renders the same pixels as before. The queue is
  * emptied by r3d_flush_glass() and r3d_release(); a frame whose glass
  * is never flushed would leave it queued into the next one, so every
  * frame that calls r3d_draw() must end with r3d_flush_glass().
@@ -76,10 +76,64 @@ struct r3d_item {
  *    whole union is cleared, not just the rows of the item that has glass.
  *  - r3d_draw() is clipped to the scissor rows [sy0, sy1); the queued glass
  *    keeps the scissor of the call that queued it.
+ *
+ * The glow halo (the "radioactive" look of a glow material):
+ *
+ *   r3d_flush_glass();
+ *   r3d_glow_halo(strength);        // after the glass, before the doubling
+ *
+ * r3d_draw() also queues every visible-side glow triangle it draws. The
+ * halo finds the glow pixels that are still visible (glass over them does
+ * not hide them), blurs their colour into light that spills out around
+ * them, in the glow's own hue, and screens it onto the pixels that are not
+ * glow; inside the glow it screens a lighter tint onto the glow pixels
+ * deep in it (a hot centre). It reaches R3D_HALO_MARGIN pixels beyond the
+ * glow. strength is in 1/256: R3D_HALO_BASE (256) is the look the owner
+ * chose (variant B of the mock-ups), 0 does nothing, up to 1024.
+ *
+ * The pulse is the caller's: once per frame, with t in seconds,
+ *
+ *   strength = R3D_HALO_BASE + 64 * sinf(2 * M_PI * t / 2.0f)
+ *
+ * i.e. 192 .. 320, the look-B base at the mean, a period of 2 s.
+ *
+ * Cost, MIPS 74K instructions per frame for the battery (the glow about 235
+ * x 130 px, the halo over half the picture): r3d_glow_halo() about 2.6 M
+ * (finding the glow pixels, blurring, applying), r3d_glow_halo_reuse() about
+ * 1.0 M (applying only); a glow over the whole picture 4.4 M and 1.6 M. A
+ * pulse frame therefore calls r3d_glow_halo_reuse(strength) in place of
+ * r3d_glow_halo(strength) while the glow's pixels are the same as in the
+ * last r3d_glow_halo() (same models, camera, positions, levels, and nothing
+ * drawn over the glow that was not before: only the strength changed) and the
+ * same rows are drawn. It uses the analysis the last full call left (the mask,
+ * the blur) and drops this frame's queued glow; with no analysis it is the
+ * full call. Call the full one whenever any of that changes. Either one
+ * leaves the frame's other pixels as the halo's rules say.
+ *
+ * Because the halo is screened onto what is in lo, the frame must:
+ *  - clear and redraw every row it touches, every frame the glow is shown
+ *    (a halo applied twice would be brighter and brighter): the dirty rows
+ *    must cover the glow items' bbox widened by R3D_HALO_MARGIN pixels (the
+ *    halo is clipped to the rows r3d_draw() was given, so rows left out cut
+ *    it off);
+ *  - call r3d_glow_halo() once per frame that drew glow, after
+ *    r3d_flush_glass(), even with strength 0 (it drops the frame's glow
+ *    triangles; the queue is also dropped when the next frame's
+ *    r3d_flush_glass() has run without it);
+ *  - hold the glass of the frame in lo before the halo: the halo goes over
+ *    glass, and glass is not part of the glow.
+ * A frame without glow, or strength 0, leaves every pixel as it was.
+ * The halo's memory (at most about 175 KB, grown to the glow's size and
+ * freed by r3d_release()) is allocated by the first call that has glow.
  */
+#define R3D_HALO_BASE	256
+#define R3D_HALO_MARGIN	24
 void r3d_draw(struct r3d_item *it, int sy0, int sy1);	/* scissor rows */
 void r3d_flush_glass(void);		/* draw and empty the glass queue */
 int  r3d_glass_pending(void);		/* glass triangles queued right now */
+void r3d_glow_halo(int strength);	/* see above; 256 = look B, 0 = off */
+void r3d_glow_halo_reuse(int strength);	/* the same, without the analysis */
+int  r3d_glow_pending(void);		/* glow queued for this frame's halo */
 void r3d_bbox(struct r3d_item *it);			/* only it->bbox */
 
 /* The default label picture (128x64 RGB565), generated once.
