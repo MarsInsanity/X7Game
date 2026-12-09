@@ -34,7 +34,8 @@
 #define VAL_MAX		64
 
 /* the settings this build knows; the rest of the file is kept as it is */
-static const char *const known_keys[] = { "emulator", NULL };
+static const char *const known_keys[] = { "emulator", "color",
+					  "auto_colors", NULL };
 
 struct set_line {
 	char *raw;			/* the line as the file has it,
