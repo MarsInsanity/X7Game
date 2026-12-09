@@ -15,6 +15,16 @@
 /* triangle flags (struct x7_tri.flags) */
 #define X7_TRI_IMAGE	0x01	/* bit0: draws the game's picture */
 #define X7_TRI_SHELL	0x02	/* bit1: part of the cartridge's plastic shell */
+/* The settings-page models (assets/models/settings) add two kinds of
+ * material, drawn as tools/models/render.py draws them: glow (e_RRGGBB) is
+ * a solid colour with no shading; glass (g_RRGGBB_N) is drawn after every
+ * solid triangle, both sides, far to near, z-tested but not z-written, and
+ * blended N/8 over what is behind it. N (1..7) sits in bits 4-6. */
+#define X7_TRI_GLOW		0x04	/* bit2: unshaded */
+#define X7_TRI_GLASS		0x08	/* bit3: blended, see above */
+#define X7_TRI_ALPHA_SHIFT	4
+#define X7_TRI_ALPHA_MASK	0x70	/* glass opacity in eighths */
+#define X7_TRI_ALPHA(f)		(((f) & X7_TRI_ALPHA_MASK) >> X7_TRI_ALPHA_SHIFT)
 
 struct x7_part {
 	char name[16];
@@ -29,7 +39,10 @@ struct x7_vert {
 
 struct x7_tri {
 	uint16_t a, b, c, color;
-	uint8_t flags;		/* X7_TRI_IMAGE, X7_TRI_SHELL */
+	uint8_t flags;		/* X7_TRI_IMAGE, X7_TRI_SHELL, GLOW, GLASS */
+	uint8_t group;		/* settings models: the triangle's group
+				   (seg, level, bolt...), 0 = none; the
+				   packed byte after flags */
 	float uv[6];
 };
 
