@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * nav - the tabs, the Settings page stack and the moves between pages.
+ *
+ * A move is made of two pictures (slide.c): what is on screen under the
+ * header now, and what will be there after. The model changes to the
+ * destination first, both pictures are taken, and while the state is
+ * ST_SLIDE the frame is put together from them. When it ends, the state is
+ * the destination's: ST_PAGE for Apps and Settings, the Games page's own
+ * state (kept while away) for Games.
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include "app.h"
+#include "frame.h"
+#include "gfx.h"
+#include "icons.h"
+#include "input.h"
+#include "main.h"
+#include "nav.h"
+#include "setpages.h"
+#include "slide.h"
+#include "sysconf.h"
+#include "ui.h"
+
+#define SLIDE_TIME	0.3	/* s, both kinds of move */
+#define FADE_OUT_END	0.3f	/* the old page has faded out by then ... */
+#define VIEW_ROOT	50	/* the Settings list starts under the header */
+#define VIEW_SUB	70	/* a page under its breadcrumb */
+
+static int tab = TAB_GAMES;	/* what the header shows */
+static int games_state = ST_HOME;	/* the Games page's state while away */
+static struct page stack[NAV_DEPTH];
+static int depth;		/* pages on the stack; 0 before Settings
+				   was first opened */
+static int anim;		/* the top page's scroll still moves */
+
+/* the move in progress */
+static struct {
+	int axis;		/* shared-axis (a page opens a page), else
+				   the full-width slide of the tabs */
+	int dir;		/* +1: the content moves left */
+	int to_tab;
+} tr;
+
+static float clamp01(float f)
+{
+	return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+}
+
+static float ease_out(float f)
+{
+	f = clamp01(f);
+	return 1.0f - (1.0f - f) * (1.0f - f);
+}
+
+void nav_init(void)
+{
+	tab = TAB_GAMES;
+	depth = 0;
+	anim = 0;
+	sysconf_init();
+}
+
+int nav_tab(void)
+{
+	return tab;
+}
+
+int nav_animating(void)
+{
+	return state == ST_SLIDE || anim;
+}
+
+/* ------------------------------------------------------------- pages */
+
+static struct page *top_page(void)
+{
+	return depth > 0 ? &stack[depth - 1] : NULL;
+}
+
+static void page_build(struct page *p)
+{
+	if (p->def->build)
+		p->def->build(p);
+	p->built = 1;
+}
+
+static void page_init(struct page *p, const struct page_def *def,
+		      const char *title, int view_top)
+{
+	memset(p, 0, sizeof(*p));
+	p->def = def;
+	snprintf(p->title, sizeof(p->title), "%s", title ? title : def->name);
+	p->wl.view_top = view_top;
+	p->wl.focus = 0;
+	page_build(p);
+	/* the page appears already scrolled to its focus (a radio list
+	 * opens on its chosen entry): the picture that slides in is the
+	 * page as it will rest */
+	p->wl.scroll = p->wl.target;
+	if (p->def->tick_ms > 0)
+		p->next_tick = now_ms() + p->def->tick_ms;
+#ifdef X7_HEADLESS
+	{
+		int i;
+
+		/* the test build lists what a page opens with */
+		fprintf(stderr, "x7fe: page %s:", p->title);
+		for (i = 0; i < p->wl.n; i++)
+			if (p->wl.rows[i].title[0])
+				fprintf(stderr, " [%s]", p->wl.rows[i].title);
+		fprintf(stderr, "\n");
+	}
+#endif
+}
+
+/* the Settings list is made the first time Settings is shown */
+static void ensure_root(void)
+{
+	if (!depth) {
+		page_init(&stack[0], &pd_settings, NULL, VIEW_ROOT);
+		depth = 1;
+	}
+}
+
+/* ------------------------------------------------------------ drawing */
+
+/* "Settings > About handheld > Third party licenses" under the header, the
+ * page that is up in the accent colour; a long name is cut to fit */
+static void draw_breadcrumb(void)
+{
+	int x = 10, i;
+	int cw = icon_width(ICON_CHEVRON, 12);
+
+	for (i = 0; i < depth; i++) {
+		const char *name = i ? stack[i].title : "Settings";
+		int last = i == depth - 1;
+		char buf[64];
+
+		gfx_text_fit(buf, sizeof(buf), 12, 190, name);
+		gfx_text(x, 50, 12, last ? C_ACCENT : C_MGREY, buf);
+		x += gfx_text_width(12, buf);
+		if (!last) {
+			x += 6;
+			icon_draw(ICON_CHEVRON, x, 51, 12, C_MGREY);
+			x += cw + 6;
+		}
+	}
+}
+
+/* the hint groups of a list page: B always, A for what A does on the
+ * focused row (none when it does nothing there). The array of labels is
+ * the caller's, the letters are constant. */
+static void draw_list_hints(const struct page *p)
+{
+	static const char *const letters[] = { "B", "A" };
+	const char *labels[2] = { "BACK", "CONFIRM" };
+	const struct wrow *r = wl_focused(&p->wl);
+	int n = 2;
+
+	if (!r || (r->flags & WF_DISABLED) || r->kind == W_SLIDER ||
+	    (r->kind == W_INFO && !(r->flags & WF_ACTION)))
+		n = 1;
+	else if (r->kind == W_TOGGLE)
+		labels[1] = "TOGGLE";
+	else if (r->kind == W_RADIO)
+		labels[1] = "SELECT";
+	draw_hints(letters, labels, n);
+}
+
+static void draw_page(struct page *p)
+{
+	const char *const *l, *const *n;
+
+	if (p->def->draw)
+		p->def->draw(p);
+	else
+		wl_draw(&p->wl);
+	if (depth > 1)
+		draw_breadcrumb();
+	if (p->def->hints) {
+		int k = p->def->hints(p, &l, &n);
+
+		if (k > 0)
+			draw_hints(l, n, k);
+	} else {
+		draw_list_hints(p);
+	}
+}
+
+void nav_draw_page(void)
+{
+	static const char *const bl[] = { "B" }, *const bn[] = { "BACK" };
+
+	if (tab == TAB_APPS) {
+		gfx_text_center(320, 238, 20, C_BLACK, "No apps yet");
+		draw_hints(bl, bn, 1);
+	} else if (tab == TAB_SETTINGS && depth > 0) {
+		draw_page(top_page());
+	}
+}
+
+/* the page that is up, as a picture under the header: white, then the
+ * page (without the toast, see grab_shown()) */
+static void render_shown(void)
+{
+	gfx_set_clip(0, 0, 640, 480);
+	gfx_fill(0, SL_Y0, 640, 480 - SL_Y0, C_WHITE);
+	nav_draw_page();
+}
+
+/* ------------------------------------------------------------- moves */
+
+/* Start the move whose pictures are taken. tab and the stack already
+ * describe the destination. */
+static void start_move(int axis, int dir)
+{
+	tr.axis = axis;
+	tr.dir = dir;
+	tr.to_tab = tab;
+	state = ST_SLIDE;
+	trans_t = 0;
+	float_a = 0;
+	ui_seq++;
+}
+
+/* the move is over: the destination is the page that is up now */
+static void end_move(void)
+{
+	slide_end();
+	state = tr.to_tab == TAB_GAMES ? games_state : ST_PAGE;
+	trans_t = 0;
+	force_next_full = 1;
+	ui_seq++;
+}
+
+/* The destination's picture: the Games page is drawn whole, the others
+ * are flat and drawn the way they are on screen. Neither has the toast or
+ * the letter badge: the toast is drawn over the moving pages by the slide
+ * frame itself, and the badge belongs to the page at rest. */
+static void grab_shown(int which)
+{
+	if (tab == TAB_GAMES)
+		frame_render_games(games_state, 0);
+	else
+		render_shown();
+	slide_grab(which);
+}
+
+/* dir is +1 when the content moves left (the next tab comes from the
+ * right): R1, also from Settings round to Games; -1 for L1 and for B */
+static void switch_tab(int to, int dir)
+{
+	int from = tab;
+
+	if (to < 0 || to >= TAB_COUNT || to == from)
+		return;
+	if (from == TAB_GAMES)
+		games_state = state;
+	if (slide_begin()) {
+		/* no memory for the pictures: change page without the move */
+		if (from == TAB_GAMES) {
+			scroll = scroll_target;
+			gscroll = gscroll_target;
+		}
+		tab = to;
+		if (to == TAB_SETTINGS) {
+			ensure_root();
+			page_build(top_page());
+		}
+		state = to == TAB_GAMES ? games_state : ST_PAGE;
+		force_next_full = 1;
+		ui_seq++;
+		return;
+	}
+	if (from == TAB_GAMES) {
+		/* the page as it is on screen, floating included, but without
+		 * the toast and the badge; then the carousels rest where they
+		 * were going, so the page comes back still */
+		frame_render_games(games_state, 1);
+		slide_grab(SLIDE_OUT);
+		scroll = scroll_target;
+		gscroll = gscroll_target;
+	} else {
+		grab_shown(SLIDE_OUT);
+	}
+	tab = to;
+	if (to == TAB_SETTINGS) {
+		ensure_root();
+		page_build(top_page());
+	}
+	grab_shown(SLIDE_IN);
+	start_move(0, dir);
+}
+
+struct page *nav_push(const struct page_def *def, const char *title)
+{
+	struct page *np;
+	int moving;
+
+	if (state != ST_PAGE || tab != TAB_SETTINGS || depth < 1 ||
+	    depth >= NAV_DEPTH)
+		return NULL;
+	moving = slide_begin() == 0;
+	if (moving)
+		grab_shown(SLIDE_OUT);
+	np = &stack[depth];
+	page_init(np, def, title, VIEW_SUB);
+	depth++;
+	if (!moving) {
+		force_next_full = 1;
+		ui_seq++;
+		return np;
+	}
+	grab_shown(SLIDE_IN);
+	start_move(1, 1);
+	return np;
+}
+
+void nav_pop(void)
+{
+	int moving;
+
+	if (state != ST_PAGE || tab != TAB_SETTINGS || depth < 2)
+		return;
+	moving = slide_begin() == 0;
+	if (moving)
+		grab_shown(SLIDE_OUT);
+	depth--;
+	page_build(top_page());	/* what the page above changed shows */
+	if (!moving) {
+		force_next_full = 1;
+		ui_seq++;
+		return;
+	}
+	grab_shown(SLIDE_IN);
+	start_move(1, -1);
+}
+
+void nav_refresh(void)
+{
+	struct page *p = top_page();
+
+	if (p && state == ST_PAGE) {
+		page_build(p);
+		ui_seq++;
+	}
+}
+
+void nav_slide_frame(void)
+{
+	float t = (float)(trans_t / SLIDE_TIME), pos;
+
+	if (t > 1.0f)
+		t = 1.0f;
+	pos = ease_out(t);
+	if (tr.axis)
+		slide_axis(tr.dir, pos, 1.0f - clamp01(t / FADE_OUT_END),
+			   clamp01((t - FADE_OUT_END) /
+				   (1.0f - FADE_OUT_END)));
+	else
+		slide_full(tr.dir, pos);
+	gfx_set_clip(0, 0, 640, 480);
+	gfx_fill(0, 0, 640, SL_Y0, C_WHITE);
+	draw_header();
+	draw_toast_if_up();
+	if (t >= 1.0f)
+		end_move();
+}
+
+/* ----------------------------------------------------------- buttons */
+
+/* the page's buttons: its own first, then the list's */
+static int page_key(struct page *p, int k)
+{
+	int ev;
+
+	if (p->def->key && p->def->key(p, k)) {
+		ui_seq++;
+		return 1;
+	}
+	if (p->def->draw)
+		return 0;
+	ev = wl_key(&p->wl, k);
+	if (ev == WL_NONE)
+		return 0;
+	if (ev == WL_MOVED) {
+		ui_seq++;
+		return 1;
+	}
+	if (p->def->act)
+		p->def->act(p, ev, p->wl.ev_id);
+	/* the page may have opened or closed a page: rebuild only if it is
+	 * still the one that is up */
+	if (state == ST_PAGE && p == top_page())
+		page_build(p);
+	ui_seq++;
+	return 1;
+}
+
+int nav_key(int k)
+{
+	struct page *p;
+
+	if (state == ST_SLIDE)
+		return 1;		/* the move is not interrupted */
+	if (state == ST_HOME || state == ST_GAME) {
+		if (k == K_R1)
+			switch_tab(TAB_APPS, 1);
+		else if (k == K_L1)
+			switch_tab(TAB_SETTINGS, -1);	/* round the other way */
+		else
+			return 0;	/* Games is Games's own */
+		return 1;
+	}
+	if (state != ST_PAGE)
+		return 0;
+
+	p = tab == TAB_SETTINGS ? top_page() : NULL;
+	if (k == K_L1 || k == K_R1) {
+		if (!p || !(p->def->flags & PF_KEYBOARD)) {
+			int dir = k == K_R1 ? 1 : -1;
+			int to = tab + dir;
+
+			if (to >= TAB_COUNT)
+				to = TAB_GAMES;	/* Settings, R1: round to Games */
+			switch_tab(to, dir);
+			return 1;
+		}
+	}
+	if (!p) {			/* Apps */
+		if (k == K_B)
+			switch_tab(TAB_GAMES, -1);
+		return 1;
+	}
+	if (page_key(p, k))
+		return 1;
+	if (k == K_B) {
+		if (depth > 1)
+			nav_pop();
+		else
+			switch_tab(TAB_GAMES, -1);
+	}
+	return 1;
+}
+
+void nav_tick(double dt)
+{
+	struct page *p;
+
+	anim = 0;
+	if (state != ST_PAGE || tab != TAB_SETTINGS)
+		return;
+	p = top_page();
+	if (!p)
+		return;
+	anim = p->def->anim ? p->def->anim(p, dt) : wl_tick(&p->wl, dt);
+	if (p->def->tick_ms > 0 && now_ms() >= p->next_tick) {
+		/* on the beat, not a little later each time; a long stall
+		 * does not make it catch up in a burst */
+		p->next_tick += p->def->tick_ms;
+		if (p->next_tick <= now_ms())
+			p->next_tick = now_ms() + p->def->tick_ms;
+		page_build(p);
+		ui_seq++;
+	}
+	if (anim)
+		ui_seq++;
+}

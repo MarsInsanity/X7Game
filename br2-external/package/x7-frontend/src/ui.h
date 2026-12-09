@@ -15,7 +15,9 @@ extern int cap_pct;		/* the battery percent, -1 unreadable */
 extern int minute;		/* the clock's current minute */
 
 void set_toast(const char *msg);
+void draw_toast_if_up(void);
 void status_tick(void);
+void draw_header(void);		/* the tabs, the shoulder buttons, the status */
 void draw_panel_chrome(int x, int y, int w, int h);
 /* the hint groups at the bottom right: n buttons (a letter in a circle,
  * a word in a pill) with their labels */

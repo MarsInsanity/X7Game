@@ -619,14 +619,15 @@ int watch_wait_ms(void)
  * waits that long in 16 ms steps (the virtual clock of main.c advances
  * 16 ms per iteration too), s<name> snapshots, q quits.
  */
-static char *script[64];
+#define SCRIPT_MAX	512
+static char *script[SCRIPT_MAX];
 static int nscript, sidx;
 static int wait_left, done, script_ready;
 
 static void script_init(void)
 {
 	const char *s = getenv("X7FE_SCRIPT");
-	static char buf[1024];
+	static char buf[8192];
 	char *tok, *save;
 
 	/* input_open() runs again after a game or a repair: parse the
@@ -636,10 +637,23 @@ static void script_init(void)
 	script_ready = 1;
 	if (!s)
 		s = "";
+	/* a script that does not fit would run cut short and look like a
+	 * pass: say so and stop */
+	if (strlen(s) >= sizeof(buf)) {
+		fprintf(stderr, "x7fe: test script longer than %zu bytes\n",
+			sizeof(buf) - 1);
+		exit(2);
+	}
 	snprintf(buf, sizeof(buf), "%s", s);
-	for (tok = strtok_r(buf, ",", &save); tok && nscript < 64;
-	     tok = strtok_r(NULL, ",", &save))
+	for (tok = strtok_r(buf, ",", &save); tok;
+	     tok = strtok_r(NULL, ",", &save)) {
+		if (nscript >= SCRIPT_MAX) {
+			fprintf(stderr, "x7fe: test script has more than %d "
+				"tokens\n", SCRIPT_MAX);
+			exit(2);
+		}
 		script[nscript++] = strdup(tok);
+	}
 }
 
 static int script_key(const char *t)

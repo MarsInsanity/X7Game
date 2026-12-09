@@ -14,6 +14,7 @@
 #include "games.h"
 #include "gfx.h"
 #include "main.h"
+#include "nav.h"
 #include "options.h"
 #include "search.h"
 #include "ui.h"
@@ -162,17 +163,21 @@ static void draw_battery(void)
 		gfx_fill(bx + bw - len, by, len, bh, c);
 }
 
-/* the header of both pages */
-static void draw_header(void)
+/* the header of every page: the tabs, the current one in the accent
+ * colour, between the L and R shoulder buttons */
+void draw_header(void)
 {
+	static const char *const tabs[] = { "Games", "Apps", "Settings" };
 	char buf[64];
-	int w;
+	int x = 50, i, gap = gfx_text_width(20, "  ");
 
 	gfx_round_rect(10, 10, 30, 30, 10, C_TRIG);
 	gfx_text_center(25, 13, 20, C_ACCENT, "L");
-	gfx_text(50, 14, 20, C_ACCENT, "Games");
-	w = gfx_text_width(20, "Games");
-	gfx_text(50 + w, 14, 20, C_BLACK, "  Apps  Settings");
+	for (i = 0; i < 3; i++) {
+		gfx_text(x, 14, 20, i == nav_tab() ? C_ACCENT : C_BLACK,
+			 tabs[i]);
+		x += gfx_text_width(20, tabs[i]) + gap;
+	}
 	gfx_round_rect(262, 10, 30, 30, 10, C_TRIG);
 	gfx_text_center(277, 13, 20, C_ACCENT, "R");
 
@@ -239,6 +244,13 @@ static void draw_toast(void)
 
 	gfx_round_rect(x, 419, tw + 24, 30, 10, C_GREY);
 	gfx_text_center(320, 425, 15, C_BLACK, toast);
+}
+
+/* the toast while it is up */
+void draw_toast_if_up(void)
+{
+	if (toast[0] && now_ms() < toast_until)
+		draw_toast();
 }
 
 /* the letter badge after an L2/R2 jump on the Game page: a 64x64 round
@@ -324,6 +336,13 @@ void draw_ui(int textvis)
 	 * whole screen (it works on the composed frame, header included) */
 	if (state == ST_LAUNCH || state == ST_RETURN)
 		return;
+
+	/* the Apps and Settings tabs draw their own page */
+	if (state == ST_PAGE) {
+		nav_draw_page();
+		draw_toast_if_up();
+		return;
+	}
 
 	/* the page text; textvis says whether it is on
 	 * screen yet (it appears when the items land, vanishes at once) */

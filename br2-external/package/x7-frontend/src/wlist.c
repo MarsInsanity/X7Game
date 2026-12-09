@@ -1,0 +1,601 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * wlist - the widget list of the settings pages.
+ *
+ * The look follows the Settings list: full-width rows, the focused one on
+ * C_TRIG with its text and icons in C_ACCENT, the others black on white.
+ * Drawing assumes the whole screen is the clip (the pages only draw on a
+ * full frame) and leaves it that way.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "app.h"
+#include "gfx.h"
+#include "icons.h"
+#include "input.h"
+#include "wlist.h"
+
+#define SCREEN_W	640
+#define PAD		20	/* the text's left margin and the right one */
+#define SCROLL_STEP	60	/* a page with nothing to focus scrolls by this */
+
+/* ------------------------------------------------------------ metrics */
+
+static int row_h(const struct wrow *r)
+{
+	switch (r->kind) {
+	case W_ENTRY:
+		return 100;
+	case W_SLIDER:
+		return 76;
+	case W_SECTION:
+		return 44;
+	case W_SPACER:
+		return r->h;
+	case W_TEXT:
+		return 40;
+	default:
+		return r->sub[0] ? 68 : 52;
+	}
+}
+
+static int focusable(const struct wrow *r)
+{
+	return r->kind != W_SECTION && r->kind != W_SPACER &&
+	       r->kind != W_TEXT;
+}
+
+static int total_h(const struct wlist *l)
+{
+	int i, h = 0;
+
+	for (i = 0; i < l->n; i++)
+		h += row_h(&l->rows[i]);
+	return h;
+}
+
+static int row_top(const struct wlist *l, int idx)
+{
+	int i, y = 0;
+
+	for (i = 0; i < idx; i++)
+		y += row_h(&l->rows[i]);
+	return y;
+}
+
+/* the next focusable row from `from` in direction d (+1/-1), -1 if none;
+ * from = -1 with d = +1 finds the first */
+static int next_focus(const struct wlist *l, int from, int d)
+{
+	int i;
+
+	for (i = from + d; i >= 0 && i < l->n; i += d)
+		if (focusable(&l->rows[i]))
+			return i;
+	return -1;
+}
+
+static int max_scroll(const struct wlist *l)
+{
+	int vh = WL_BOTTOM - l->view_top;
+	int total = total_h(l);
+
+	return total > vh ? total - vh : 0;
+}
+
+/* aim the scroll so the focused row is whole on screen; the first and the
+ * last focusable row go to the page's ends, so a header above the first
+ * row (or the last lines under the last) can be seen */
+static void follow(struct wlist *l)
+{
+	int vh = WL_BOTTOM - l->view_top;
+	int t = (int)l->target, maxs = max_scroll(l);
+
+	if (l->focus >= 0) {
+		int top = row_top(l, l->focus);
+		int bot = top + row_h(&l->rows[l->focus]);
+
+		if (l->focus == next_focus(l, -1, 1))
+			t = 0;
+		else if (next_focus(l, l->focus, 1) < 0)
+			t = maxs;
+		if (top < t)
+			t = top;
+		if (bot > t + vh)
+			t = bot - vh;
+	}
+	if (t > maxs)
+		t = maxs;
+	if (t < 0)
+		t = 0;
+	l->target = (float)t;
+}
+
+/* ----------------------------------------------------------- the rows */
+
+void wl_begin(struct wlist *l, int view_top)
+{
+	l->keep_id = l->n > 0 && l->focus >= 0 && l->focus < l->n ?
+		     l->rows[l->focus].id : 0;
+	l->n = 0;
+	l->view_top = view_top;
+}
+
+void wl_end(struct wlist *l)
+{
+	if (l->keep_id) {
+		int i;
+
+		for (i = 0; i < l->n; i++)
+			if (l->rows[i].id == l->keep_id &&
+			    focusable(&l->rows[i])) {
+				l->focus = i;
+				break;
+			}
+		l->keep_id = 0;
+	}
+	if (l->focus < 0 || l->focus >= l->n ||
+	    !focusable(&l->rows[l->focus])) {
+		int f;
+
+		/* the nearest row that can have the focus, else none */
+		if (l->focus >= l->n) {
+			f = next_focus(l, l->n, -1);
+		} else if (l->focus < 0) {
+			f = next_focus(l, -1, 1);
+		} else {
+			f = next_focus(l, l->focus, 1);
+			if (f < 0)
+				f = next_focus(l, l->focus, -1);
+		}
+		l->focus = f;
+	}
+	follow(l);
+}
+
+static struct wrow *add(struct wlist *l, int kind, int id)
+{
+	struct wrow *r;
+
+	if (l->n >= WL_MAX)
+		return &l->sink;
+	r = &l->rows[l->n++];
+	memset(r, 0, sizeof(*r));
+	r->kind = (unsigned char)kind;
+	r->id = (short)id;
+	r->icon = WL_NOICON;
+	return r;
+}
+
+static void set_text(char *dst, size_t n, const char *s)
+{
+	snprintf(dst, n, "%s", s ? s : "");
+}
+
+struct wrow *wl_entry(struct wlist *l, int id, int icon, const char *title,
+		      const char *sub)
+{
+	struct wrow *r = add(l, W_ENTRY, id);
+
+	r->icon = (short)icon;
+	set_text(r->title, sizeof(r->title), title);
+	set_text(r->sub, sizeof(r->sub), sub);
+	return r;
+}
+
+struct wrow *wl_row(struct wlist *l, int id, const char *title,
+		    const char *sub, const char *value, int flags)
+{
+	struct wrow *r = add(l, W_ROW, id);
+
+	r->flags = (unsigned char)flags;
+	set_text(r->title, sizeof(r->title), title);
+	set_text(r->sub, sizeof(r->sub), sub);
+	set_text(r->value, sizeof(r->value), value);
+	return r;
+}
+
+struct wrow *wl_toggle(struct wlist *l, int id, const char *title,
+		       const char *sub, int on)
+{
+	struct wrow *r = add(l, W_TOGGLE, id);
+
+	r->on = on != 0;
+	set_text(r->title, sizeof(r->title), title);
+	set_text(r->sub, sizeof(r->sub), sub);
+	return r;
+}
+
+struct wrow *wl_choice(struct wlist *l, int id, const char *title,
+		       const char *const *opts, int nopts, int pos)
+{
+	struct wrow *r = add(l, W_CHOICE, id);
+
+	if (pos < 0 || pos >= nopts)
+		pos = 0;
+	r->opts = opts;
+	r->nopts = nopts;
+	r->pos = pos;
+	r->flags = WF_CHEVRON;
+	set_text(r->title, sizeof(r->title), title);
+	if (nopts > 0)
+		set_text(r->value, sizeof(r->value), opts[pos]);
+	return r;
+}
+
+struct wrow *wl_slider(struct wlist *l, int id, const char *title, int icon,
+		       int min, int max, int step, int pos)
+{
+	struct wrow *r = add(l, W_SLIDER, id);
+
+	if (max <= min)
+		max = min + 1;
+	if (step < 1)
+		step = 1;
+	if (pos < min)
+		pos = min;
+	if (pos > max)
+		pos = max;
+	r->icon = (short)icon;
+	r->min = min;
+	r->max = max;
+	r->step = step;
+	r->pos = pos;
+	set_text(r->title, sizeof(r->title), title);
+	snprintf(r->value, sizeof(r->value), "%d", pos);
+	return r;
+}
+
+struct wrow *wl_radio(struct wlist *l, int id, const char *title,
+		      const char *sub, int chosen)
+{
+	struct wrow *r = add(l, W_RADIO, id);
+
+	r->on = chosen != 0;
+	set_text(r->title, sizeof(r->title), title);
+	set_text(r->sub, sizeof(r->sub), sub);
+	return r;
+}
+
+struct wrow *wl_info(struct wlist *l, int id, const char *key,
+		     const char *value)
+{
+	struct wrow *r = add(l, W_INFO, id);
+
+	set_text(r->title, sizeof(r->title), key);
+	set_text(r->value, sizeof(r->value), value);
+	return r;
+}
+
+struct wrow *wl_section(struct wlist *l, const char *title)
+{
+	struct wrow *r = add(l, W_SECTION, 0);
+
+	set_text(r->title, sizeof(r->title), title);
+	return r;
+}
+
+struct wrow *wl_spacer(struct wlist *l, int h, int divider)
+{
+	struct wrow *r = add(l, W_SPACER, 0);
+
+	r->h = (short)(h < 1 ? 1 : h);
+	if (divider)
+		r->flags = WF_DIVIDER;
+	return r;
+}
+
+struct wrow *wl_text(struct wlist *l, const char *text)
+{
+	struct wrow *r = add(l, W_TEXT, 0);
+
+	set_text(r->title, sizeof(r->title), text);
+	return r;
+}
+
+struct wrow *wl_disabled(struct wlist *l, int id, const char *title)
+{
+	struct wrow *r = add(l, W_ROW, id);
+
+	r->flags = WF_DISABLED;
+	set_text(r->title, sizeof(r->title), title);
+	set_text(r->value, sizeof(r->value), "Coming soon");
+	return r;
+}
+
+/* ------------------------------------------------------------- buttons */
+
+const struct wrow *wl_focused(const struct wlist *l)
+{
+	return l->focus >= 0 && l->focus < l->n ? &l->rows[l->focus] : NULL;
+}
+
+/* the row after `from` that is `steps` focusable rows away, the last one
+ * reached when there are fewer */
+static int move_focus(const struct wlist *l, int d, int steps)
+{
+	int f = l->focus, i;
+
+	for (i = 0; i < steps; i++) {
+		int nf = next_focus(l, f, d);
+
+		if (nf < 0)
+			break;
+		f = nf;
+	}
+	return f;
+}
+
+static int scroll_by(struct wlist *l, int dy)
+{
+	float t = l->target + (float)dy;
+	float maxs = (float)max_scroll(l);
+
+	if (t < 0)
+		t = 0;
+	if (t > maxs)
+		t = maxs;
+	if (t == l->target)
+		return WL_NONE;
+	l->target = t;
+	return WL_MOVED;
+}
+
+int wl_key(struct wlist *l, int k)
+{
+	struct wrow *r = l->focus >= 0 && l->focus < l->n ?
+			 &l->rows[l->focus] : NULL;
+	int d;
+
+	l->ev_id = r ? r->id : -1;
+	switch (k) {
+	case K_UP:
+	case K_DOWN:
+	case K_L2:
+	case K_R2:
+		d = (k == K_UP || k == K_L2) ? -1 : 1;
+		if (!r) {		/* nothing to focus: just scroll */
+			return scroll_by(l, d * SCROLL_STEP);
+		} else {
+			int f = move_focus(l, d, k == K_UP || k == K_DOWN ?
+					   1 : 5);
+
+			if (f == l->focus)
+				return WL_NONE;
+			l->focus = f;
+			follow(l);
+			return WL_MOVED;
+		}
+	case K_LEFT:
+	case K_RIGHT:
+		if (!r || (r->flags & WF_DISABLED))
+			return WL_NONE;
+		d = k == K_LEFT ? -1 : 1;
+		if (r->kind == W_SLIDER) {
+			int p = r->pos + d * r->step;
+
+			if (p < r->min)
+				p = r->min;
+			if (p > r->max)
+				p = r->max;
+			if (p == r->pos)
+				return WL_NONE;
+			r->pos = p;
+			return WL_CHANGED;
+		}
+		if (r->kind == W_CHOICE && r->nopts > 1) {
+			r->pos = (r->pos + d + r->nopts) % r->nopts;
+			return WL_CHANGED;
+		}
+		if (r->kind == W_TOGGLE) {
+			int on = d > 0;
+
+			if (on == r->on)
+				return WL_NONE;
+			r->on = on;
+			return WL_CHANGED;
+		}
+		return WL_NONE;
+	case K_A:
+		if (!r || (r->flags & WF_DISABLED) || r->kind == W_SLIDER)
+			return WL_NONE;
+		if (r->kind == W_INFO && !(r->flags & WF_ACTION))
+			return WL_NONE;	/* a plain reading */
+		if (r->kind == W_TOGGLE) {
+			r->on = !r->on;
+			return WL_CHANGED;
+		}
+		return WL_ACTIVATE;
+	}
+	return WL_NONE;
+}
+
+int wl_tick(struct wlist *l, double dt)
+{
+	float d = l->target - l->scroll;
+
+	if (fabsf(d) < 0.5f) {
+		l->scroll = l->target;
+		return 0;
+	}
+	/* the same ease as the carousels' scroll */
+	l->scroll += d * (1.0f - expf(-(float)dt / 0.07f));
+	return 1;
+}
+
+/* ------------------------------------------------------------- drawing */
+
+/* a switch: the track and a white knob, at the right edge */
+static void draw_switch(int x, int cy, int on, int sel, int disabled)
+{
+	uint16_t track = on ? C_ACCENT : (sel ? C_MGREY : C_LGREY);
+
+	if (disabled)
+		track = C_GREY;
+	gfx_round_rect(x, cy - 12, 44, 24, 12, track);
+	gfx_circle((float)x + (on ? 32.0f : 12.0f), (float)cy, 9.0f,
+		   C_WHITE);
+}
+
+static void draw_slider(const struct wrow *r, int y, int sel, uint16_t ink)
+{
+	int tx0 = PAD, tx1 = SCREEN_W - PAD, ty = y + 52;
+	int kx0, kx1, kx;
+	int iw = 0;
+
+	if (r->icon != WL_NOICON) {
+		iw = icon_width(r->icon, 24);
+		icon_draw(r->icon, PAD, ty + 3 - 12, 24, ink);
+		tx0 = PAD + iw + 12;
+	}
+	kx0 = tx0 + 10;
+	kx1 = tx1 - 10;
+	kx = kx0 + (int)((float)(kx1 - kx0) * (float)(r->pos - r->min) /
+			 (float)(r->max - r->min) + 0.5f);
+	gfx_round_rect(tx0, ty, tx1 - tx0, 6, 3, sel ? C_WHITE : C_GREY);
+	if (kx > tx0)
+		gfx_round_rect(tx0, ty, kx - tx0, 6, 3, C_ACCENT);
+	gfx_circle((float)kx, (float)(ty + 3), 10.0f, C_ACCENT);
+}
+
+static void draw_entry(const struct wrow *r, int y, int sel)
+{
+	uint16_t ink = sel ? C_ACCENT : C_BLACK;
+	int iw = r->icon != WL_NOICON ? icon_width(r->icon, 46) : 0;
+
+	if (sel)
+		gfx_fill(0, y, SCREEN_W, 100, C_TRIG);
+	if (iw)
+		icon_draw(r->icon, 43 - iw / 2, y + 27, 46, ink);
+	gfx_text(86, y + 26, 24, ink, r->title);
+	gfx_text(86, y + 54, 16, ink, r->sub);
+}
+
+static void draw_row(const struct wrow *r, int y, int sel)
+{
+	int h = row_h(r);
+	int dis = r->flags & WF_DISABLED;
+	uint16_t ink = sel ? C_ACCENT : C_BLACK;
+	uint16_t subc = sel ? C_ACCENT : C_MGREY;
+	int right = SCREEN_W - PAD;	/* where the right-hand things end */
+	int cy = y + h / 2;
+	char buf[128];
+	int maxw;
+
+	if (r->kind == W_ENTRY) {
+		draw_entry(r, y, sel);
+		return;
+	}
+	if (r->kind == W_SECTION) {
+		gfx_text(PAD, y + 20, 15, C_ACCENT, r->title);
+		return;
+	}
+	if (r->kind == W_SPACER) {
+		if (r->flags & WF_DIVIDER)
+			gfx_fill(PAD, y + r->h / 2, SCREEN_W - 2 * PAD, 1,
+				 C_GREY);
+		return;
+	}
+	if (r->kind == W_TEXT) {
+		gfx_text_center(SCREEN_W / 2, y + 10, 16, C_MGREY, r->title);
+		return;
+	}
+	if (dis) {
+		ink = sel ? C_MGREY : C_LGREY;
+		subc = ink;
+	}
+	if (sel)
+		gfx_fill(0, y, SCREEN_W, h, C_TRIG);
+
+	/* the right-hand side: a switch, a tick, a chevron, a value */
+	switch (r->kind) {
+	case W_TOGGLE:
+		draw_switch(right - 44, cy, r->on, sel, dis);
+		right -= 44 + 12;
+		break;
+	case W_RADIO:
+		if (r->on) {
+			int iw = icon_width(ICON_CHECK, 16);
+
+			icon_draw(ICON_CHECK, right - iw, cy - 8, 16, ink);
+			right -= iw + 12;
+		}
+		break;
+	case W_SLIDER:
+		break;
+	default:
+		if (r->flags & WF_CHEVRON) {
+			int iw = icon_width(ICON_CHEVRON, 16);
+
+			icon_draw(ICON_CHEVRON, right - iw, cy - 8, 16, ink);
+			right -= iw + 8;
+		}
+		if (r->value[0]) {
+			uint16_t vc = dis ? ink : (sel ? C_ACCENT : C_MGREY);
+
+			gfx_text_right(right, cy - 10, 16, vc, r->value);
+			right -= gfx_text_width(16, r->value) + 16;
+		}
+		break;
+	}
+
+	if (r->kind == W_SLIDER) {
+		gfx_text_fit(buf, sizeof(buf), 20, 440, r->title);
+		gfx_text(PAD, y + 8, 20, ink, buf);
+		gfx_text_right(SCREEN_W - PAD, y + 10, 16, subc, r->value);
+		draw_slider(r, y, sel, ink);
+		return;
+	}
+	maxw = right - PAD;
+	gfx_text_fit(buf, sizeof(buf), 20, maxw, r->title);
+	if (r->sub[0]) {
+		char sb[128];
+
+		gfx_text(PAD, y + 10, 20, ink, buf);
+		gfx_text_fit(sb, sizeof(sb), 15, SCREEN_W - 2 * PAD, r->sub);
+		gfx_text(PAD, y + 36, 15, subc, sb);
+	} else {
+		gfx_text(PAD, y + (h - 23) / 2, 20, ink, buf);
+	}
+}
+
+/* the thin bar at the right edge of a page taller than the screen */
+static void draw_scrollbar(const struct wlist *l)
+{
+	int vh = WL_BOTTOM - l->view_top, total = total_h(l);
+	int th, ty, maxs = total - vh;
+
+	if (total <= vh)
+		return;
+	th = vh * vh / total;
+	if (th < 24)
+		th = 24;
+	ty = l->view_top + (int)((float)(vh - th) * l->scroll / (float)maxs +
+				 0.5f);
+	if (ty < l->view_top)
+		ty = l->view_top;
+	if (ty + th > WL_BOTTOM)
+		ty = WL_BOTTOM - th;
+	gfx_round_rect(SCREEN_W - 5, ty, 3, th, 1, C_LGREY);
+}
+
+void wl_draw(const struct wlist *l)
+{
+	int bottom = l->peek ? 480 : WL_BOTTOM;
+	int y = l->view_top - (int)(l->scroll + 0.5f);
+	int i;
+
+	gfx_set_clip(0, l->view_top, SCREEN_W, bottom);
+	for (i = 0; i < l->n; i++) {
+		int h = row_h(&l->rows[i]);
+
+		if (y + h > l->view_top && y < bottom)
+			draw_row(&l->rows[i], y, i == l->focus);
+		y += h;
+	}
+	if (!l->peek)
+		draw_scrollbar(l);
+	gfx_set_clip(0, 0, SCREEN_W, 480);
+}

@@ -5,6 +5,9 @@
  * the launch/return stage, and the loading of the labels they show.
  */
 #include <math.h>
+#ifdef X7_HEADLESS
+#include <stdio.h>
+#endif
 #include <string.h>
 
 #include "app.h"
@@ -318,7 +321,7 @@ void label_tick(void)
 	int i, pick = -1;
 
 	if (state == ST_HOME || state == ST_TO_HOME ||
-	    state == ST_SEARCH || !cur_ngames)
+	    state == ST_SEARCH || state == ST_PAGE || !cur_ngames)
 		return;
 	if (state == ST_RETURN &&
 	    t < R_CRT + stage_total() + 0.1f + R_RISE) {
@@ -353,18 +356,92 @@ void label_tick(void)
 /* Every build_* function calls r3d_bbox() per item: the bbox rows drive
  * the dirty-row union. */
 
-/* the Home carousel: the consoles, closed, no label picture */
-int build_home(struct r3d_item *items, int cap)
-{
-	int nit = 0, i, n = games_nshown();
+/* ------------------------------------------------ the endless carousel */
 
-	for (i = 0; i < n && nit < cap; i++) {
-		float o = (float)i - scroll, x, y, scale;
-		struct x7_system *s;
-		struct r3d_item *it;
+#define HOME_SLOTS	8	/* more than can be in view at once (4) */
+
+void home_move(int steps)
+{
+	int n = games_nshown(), cur;
+
+	if (n < 2)
+		return;
+	/* the target counts on from where the carousel is heading, so a
+	 * second press during a move adds to it; sel_sys is the same place
+	 * wrapped into the range of the systems */
+	cur = (int)floorf(scroll_target + 0.5f) + steps;
+	/* Never more than a loop away from where the carousel is: with a
+	 * few systems five steps are more than a turn, which would spin it
+	 * round, and a held button would run away from the scroll. The
+	 * system it lands on stays the same (a whole turn is n steps). */
+	while ((float)cur > scroll + (float)(n - 1))
+		cur -= n;
+	while ((float)cur < scroll - (float)(n - 1))
+		cur += n;
+	scroll_target = (float)cur;
+	sel_sys = ((cur % n) + n) % n;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: home %+d: target %d, system %d of %d\n", steps,
+		cur, sel_sys, n);
+#endif
+}
+
+void home_settle(void)
+{
+	int n = games_nshown(), shift;
+
+	if (n < 1 || scroll != scroll_target)
+		return;
+	if (scroll_target >= 0.0f && scroll_target < (float)n)
+		return;
+	shift = (int)floorf(scroll_target / (float)n) * n;
+	scroll -= (float)shift;
+	scroll_target -= (float)shift;
+}
+
+/* The places of the Home carousel that are in view: for each the shown
+ * system and its offset from the centre (the scroll counts past the ends
+ * of the list, so the system at the other end shows beside the first and
+ * the last). A single system has no neighbours to repeat; with two, the
+ * other one is on both sides. */
+static int home_slots(int *sys, float *off, int cap)
+{
+	int n = games_nshown(), c = 0, k, k0, k1;
+
+	if (n <= 0)
+		return 0;
+	if (n == 1) {
+		sys[0] = 0;
+		off[0] = -scroll;
+		return fabsf(off[0]) < 1.75f ? 1 : 0;
+	}
+	k0 = (int)floorf(scroll - 1.75f);
+	k1 = (int)ceilf(scroll + 1.75f);
+	for (k = k0; k <= k1 && c < cap; k++) {
+		float o = (float)k - scroll;
 
 		if (fabsf(o) >= 1.75f)
 			continue;	/* off the carousel: do not load it */
+		sys[c] = ((k % n) + n) % n;
+		off[c] = o;
+		c++;
+	}
+	return c;
+}
+
+/* the Home carousel: the consoles, closed, no label picture */
+int build_home(struct r3d_item *items, int cap)
+{
+	int nit = 0, j, ns, sys[HOME_SLOTS];
+	float off[HOME_SLOTS];
+
+	ns = home_slots(sys, off, HOME_SLOTS);
+	for (j = 0; j < ns && nit < cap; j++) {
+		int i = sys[j];
+		float o = off[j], x, y, scale;
+		struct x7_system *s;
+		struct r3d_item *it;
+
 		s = games_model(i);
 		if (!s)
 			continue;
@@ -424,15 +501,16 @@ int build_game(struct r3d_item *items, int cap)
  * off the screen and is not drawn. */
 int build_home_off(struct r3d_item *items, int cap, float t)
 {
-	int nit = 0, i, n = games_nshown();
+	int nit = 0, j, ns, sys[HOME_SLOTS];
+	float off[HOME_SLOTS];
 
-	for (i = 0; i < n && nit < cap; i++) {
-		float o = (float)i - scroll, x, y, scale, p, yoff;
+	ns = home_slots(sys, off, HOME_SLOTS);
+	for (j = 0; j < ns && nit < cap; j++) {
+		int i = sys[j];
+		float o = off[j], x, y, scale, p, yoff;
 		struct x7_system *s;
 		struct r3d_item *it;
 
-		if (fabsf(o) >= 1.75f)
-			continue;	/* off the carousel: do not load it */
 		s = games_model(i);
 		if (!s)
 			continue;
@@ -528,15 +606,16 @@ int build_game_out(struct r3d_item *items, int cap, float t)
  * ease-out over 0.35 s starting at t = 0.3. */
 int build_home_off2(struct r3d_item *items, int cap, float t)
 {
-	int nit = 0, i, n = games_nshown();
+	int nit = 0, j, ns, sys[HOME_SLOTS];
+	float off[HOME_SLOTS];
 
-	for (i = 0; i < n && nit < cap; i++) {
-		float o = (float)i - scroll, x, y, scale, p, yoff;
+	ns = home_slots(sys, off, HOME_SLOTS);
+	for (j = 0; j < ns && nit < cap; j++) {
+		int i = sys[j];
+		float o = off[j], x, y, scale, p, yoff;
 		struct x7_system *s;
 		struct r3d_item *it;
 
-		if (fabsf(o) >= 1.75f)
-			continue;	/* off the carousel: do not load it */
 		s = games_model(i);
 		if (!s)
 			continue;
