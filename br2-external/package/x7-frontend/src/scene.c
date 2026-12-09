@@ -119,13 +119,16 @@ static int mesh_load(struct reader *r, struct x7_mesh *m)
 			m->t[i].b = r_u16(r);
 			m->t[i].c = r_u16(r);
 			m->t[i].color = r_u16(r);
-			uint8_t flags = 0, pad[3];
+			uint8_t flags = 0, pad[3] = { 0, 0, 0 };
 
-			/* kept whole: bit0 is the image, bit1 the shell; any
-			 * other bits are reserved and simply preserved */
+			/* kept whole: the X7_TRI_* bits (scene.h). The first
+			 * byte after them is the triangle's group (settings
+			 * models; 0 in every other file, whose padding is
+			 * zero) */
 			r_bytes(r, &flags, 1);
 			r_bytes(r, pad, 3);
 			m->t[i].flags = flags;
+			m->t[i].group = pad[0];
 			for (int k = 0; k < 6; k++)
 				m->t[i].uv[k] = r_f32(r);
 		}
