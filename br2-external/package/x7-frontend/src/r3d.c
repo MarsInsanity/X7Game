@@ -7,6 +7,10 @@
  *
  * The buffers are gfx_lo / gfx_zb (gfx.c); r3d_draw() clips its rows to
  * [sy0, sy1) so only the dirty rows are touched.
+ *
+ * Glow (e_ materials) is a solid triangle with k = 1. Glass (g_ materials)
+ * is queued by r3d_draw() and drawn by r3d_flush_glass() after every item's
+ * solids, see r3d.h and the glass section below.
  */
 #include <math.h>
 #include <stdint.h>
@@ -143,11 +147,14 @@ const uint16_t *r3d_default_label(int *w, int *h)
 	return label_img;
 }
 
+static void glass_free(void);	/* the glass queue, below */
+
 void r3d_release(void)
 {
 	free(label_img);
 	label_img = NULL;
 	label_done = 0;
+	glass_free();
 }
 
 /* ------------------------------------------------------------- camera */
@@ -584,6 +591,262 @@ void r3d_bbox(struct r3d_item *it)
 		it->bbox[3] = 240;
 }
 
+/* ------------------------------------------------------------- glass */
+
+/* Glass triangles are not drawn by r3d_draw(): they are shaded and put
+ * in a queue (screen space, so the per-item arrays can be reused), and
+ * r3d_flush_glass() draws the queue of the whole frame after every item's
+ * solids, far to near. The queue is malloc'd, grown by doubling up to
+ * GLASS_MAX (the three settings models have 90 + 46 + 94 glass triangles)
+ * and given back by r3d_release(). */
+#define GLASS_START	512
+#define GLASS_MAX	4096
+
+struct gtri {
+	float x[3], y[3], d[3];	/* screen position and distance of the corners */
+	uint16_t col;		/* the shaded glass colour (RGB565) */
+	uint8_t n;		/* opacity in eighths, 1..7 */
+	int16_t sy0, sy1;	/* the scissor rows of the call that queued it */
+};
+
+struct gkey {			/* the sort key: far (large) first */
+	int key;		/* sum of the corners' distances, in 1/64 */
+	int idx;
+};
+
+static struct gtri *gq;
+static struct gkey *gk;
+static int gn, gcap;
+
+static struct gtri *glass_push(void)
+{
+	if (gn == gcap) {
+		int ncap = gcap ? gcap * 2 : GLASS_START;
+		struct gtri *nq;
+		struct gkey *nk;
+
+		if (ncap > GLASS_MAX)
+			return NULL;	/* full: the rest of the glass is dropped */
+		nq = realloc(gq, (size_t)ncap * sizeof(*gq));
+		if (!nq)
+			return NULL;
+		gq = nq;
+		nk = realloc(gk, (size_t)ncap * sizeof(*gk));
+		if (!nk)
+			return NULL;	/* gq grew, gcap stays: harmless */
+		gk = nk;
+		gcap = ncap;
+	}
+	return &gq[gn++];
+}
+
+static void glass_free(void)
+{
+	free(gq);
+	free(gk);
+	gq = NULL;
+	gk = NULL;
+	gn = gcap = 0;
+}
+
+int r3d_glass_pending(void)
+{
+	return gn;
+}
+
+/* One channel of the blend, exactly as tools/models/render.py does it:
+ * the glass and the pixel behind are expanded to 8 bits, blended
+ * (g*N + b*(8-N))/8 and rounded to the nearest of the max+1 levels (ties
+ * to even, like Python's round). x = 8 * 255 * level / max, so
+ * level = x * max / 2040. */
+static int blend_ch(int g8, int b8, int n, int max)
+{
+	int num = (g8 * n + b8 * (8 - n)) * max;
+	int q = num / 2040, rem = num - q * 2040;
+
+	if (2 * rem > 2040 || (2 * rem == 2040 && (q & 1)))
+		q++;
+	return q;
+}
+
+/* For one glass colour and N the result depends only on the pixel behind,
+ * one channel at a time: three small tables (32 + 64 + 32 entries, already
+ * shifted into place) make the per-pixel blend three loads and two ORs, no
+ * multiply, and exactly render.py's result. They are rebuilt only when the
+ * (colour, N) changes; a model has one glass colour, so that is once per
+ * model, and a few sets are kept for the frame with several. */
+struct blut {
+	uint16_t col;
+	uint8_t n;		/* 0 = empty */
+	uint16_t r[32], g[64], b[32];
+};
+
+#define NBLUT	4
+static struct blut blut[NBLUT];
+static int blut_next;
+
+static const struct blut *glass_lut(uint16_t col, uint8_t n)
+{
+	struct blut *l;
+	int gr = (col >> 11) & 0x1f, gg = (col >> 5) & 0x3f, gb = col & 0x1f;
+	int gr8 = (gr << 3) | (gr >> 2), gg8 = (gg << 2) | (gg >> 4);
+	int gb8 = (gb << 3) | (gb >> 2);
+	int i;
+
+	for (i = 0; i < NBLUT; i++)
+		if (blut[i].n == n && blut[i].col == col)
+			return &blut[i];
+	l = &blut[blut_next];
+	blut_next = (blut_next + 1) % NBLUT;
+	for (i = 0; i < 32; i++) {
+		int e = (i << 3) | (i >> 2);
+
+		l->r[i] = (uint16_t)(blend_ch(gr8, e, n, 31) << 11);
+		l->b[i] = (uint16_t)blend_ch(gb8, e, n, 31);
+	}
+	for (i = 0; i < 64; i++) {
+		int e = (i << 2) | (i >> 4);
+
+		l->g[i] = (uint16_t)(blend_ch(gg8, e, n, 63) << 5);
+	}
+	l->col = col;
+	l->n = n;
+	return l;
+}
+
+/* One glass triangle: the same spans as the solid pass (x half-open,
+ * pixel centres) but the rows are half-open too, [ceil(ymin - 0.5),
+ * ceil(ymax - 0.5)), so a horizontal edge shared by two glass triangles is
+ * drawn once (the solid pass's closed rows would blend that row twice).
+ * Depth is tested, not written; the pixel is blended once. */
+static void glass_raster(const struct gtri *g, const struct blut *lt)
+{
+	const float *x = g->x, *y = g->y;
+	float q[3], ymin, ymax;
+	int i0 = 0, i1 = 1, i2 = 2, row, yy;
+
+	if (y[i1] < y[i0])
+		SWAP3(i0, i1);
+	if (y[i2] < y[i1])
+		SWAP3(i1, i2);
+	if (y[i1] < y[i0])
+		SWAP3(i0, i1);
+	q[0] = 1.0f / g->d[0];
+	q[1] = 1.0f / g->d[1];
+	q[2] = 1.0f / g->d[2];
+
+	ymin = y[i0];
+	ymax = y[i2];
+	if (ymax - ymin < 1e-5f)
+		return;
+	yy = (int)ceilf(ymin - 0.5f);
+	if (yy < g->sy0)
+		yy = g->sy0;
+	row = (int)ceilf(ymax - 0.5f);
+	if (row > g->sy1)
+		row = g->sy1;
+
+	for (; yy < row; yy++) {
+		float py = yy + 0.5f;
+		float tl = (py - ymin) / (ymax - ymin);
+		float xl = x[i0] + (x[i2] - x[i0]) * tl;
+		float ql = q[i0] + (q[i2] - q[i0]) * tl;
+		float xh, qh, te, xa, xb, qa, qb, dq, qq, invw;
+		uint16_t *dst;
+		float *zdst;
+		int xs, xe;
+
+		if (y[i1] > y[i0] && py < y[i1]) {
+			te = (py - y[i0]) / (y[i1] - y[i0]);
+			xh = x[i0] + (x[i1] - x[i0]) * te;
+			qh = q[i0] + (q[i1] - q[i0]) * te;
+		} else if (y[i2] > y[i1]) {
+			te = (py - y[i1]) / (y[i2] - y[i1]);
+			xh = x[i1] + (x[i2] - x[i1]) * te;
+			qh = q[i1] + (q[i2] - q[i1]) * te;
+		} else {
+			xh = x[i1];
+			qh = q[i1];
+		}
+		if (xl <= xh) {
+			xa = xl;
+			xb = xh;
+			qa = ql;
+			qb = qh;
+		} else {
+			xa = xh;
+			xb = xl;
+			qa = qh;
+			qb = ql;
+		}
+		if (!(xb > xa))
+			continue;
+		xs = (int)ceilf(xa - 0.5f);
+		xe = (int)ceilf(xb - 0.5f) - 1;
+		if (xs < 0)
+			xs = 0;
+		if (xe > 319)
+			xe = 319;
+		if (xs > xe)
+			continue;
+		invw = 1.0f / (xb - xa);
+		dq = (qb - qa) * invw;
+		qq = qa + (qb - qa) * (((float)xs + 0.5f - xa) * invw);
+		dst = gfx_lo[yy];
+		zdst = gfx_zb[yy];
+		for (; xs <= xe; xs++) {
+			if (qq > zdst[xs]) {
+				unsigned int b = dst[xs];
+
+				dst[xs] = (uint16_t)(lt->r[b >> 11] |
+						     lt->g[(b >> 5) & 63] |
+						     lt->b[b & 31]);
+			}
+			qq += dq;
+		}
+	}
+}
+
+static int gkey_cmp(const void *pa, const void *pb)
+{
+	const struct gkey *a = pa, *b = pb;
+
+	if (a->key != b->key)
+		return a->key > b->key ? -1 : 1;
+	return a->idx - b->idx;	/* equal: keep the queue order */
+}
+
+/* The key is the sum of the three distances (render.py sorts on it, far
+ * first, and keeps the model's order on ties). It is rounded down to 1/64
+ * so that triangles at the same depth to within float noise, as the faces of
+ * a box seen from one corner often are, tie like they do in the reference
+ * instead of being ordered by the noise. */
+static int gkey_of(const struct gtri *g)
+{
+	float s = (g->d[0] + g->d[1] + g->d[2]) * 64.0f;
+
+	return s < 2.0e9f ? (int)s : 2000000000;
+}
+
+void r3d_flush_glass(void)
+{
+	int i;
+
+	if (gn == 0)
+		return;
+	for (i = 0; i < gn; i++) {
+		gk[i].key = gkey_of(&gq[i]);
+		gk[i].idx = i;
+	}
+	qsort(gk, (size_t)gn, sizeof(*gk), gkey_cmp);
+	for (i = 0; i < gn; i++) {
+		const struct gtri *g = &gq[gk[i].idx];
+
+		glass_raster(g, glass_lut(g->col, g->n));
+	}
+	gn = 0;
+}
+
 void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 {
 	const struct x7_mesh *m = it->mesh;
@@ -616,8 +879,16 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 		float iq0, iq1, iq2;	/* 1/distance per vertex */
 		float aq0, aq1, aq2;	/* u * 1/d */
 		float av0, av1, av2;	/* v * 1/d */
+		int glass = (tr->flags & X7_TRI_GLASS) != 0;
+		int galpha = glass ? X7_TRI_ALPHA(tr->flags) : 0;
 
-		if (area == 0 || area >= 0)	/* degenerate or back face */
+		/* glass is drawn later, both sides; everything else is a
+		 * solid triangle (flags bit 7 and above bit 6: ignored) */
+		if (area == 0)			/* degenerate */
+			continue;
+		if (area >= 0 && !glass)	/* back face */
+			continue;
+		if (glass && galpha == 0)	/* opacity 0: nothing to see */
 			continue;
 		if (sd[ia] <= 0 || sd[ib] <= 0 || sd[ic] <= 0)
 			continue;
@@ -633,6 +904,11 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 		n[2] = e1[0] * e2[1] - e1[1] * e2[0];
 		if (!norm3(n))
 			continue;
+		if (glass && area > 0) {	/* the side we see is the lit one */
+			n[0] = -n[0];
+			n[1] = -n[1];
+			n[2] = -n[2];
+		}
 		d1 = n[0] * ln[0] + n[1] * ln[1] + n[2] * ln[2];
 		d2 = n[0] * fn[0] + n[1] * fn[1] + n[2] * fn[2];
 		if (d1 < 0)
@@ -640,6 +916,8 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 		if (d2 < 0)
 			d2 = 0;
 		k = 0.42f + 0.58f * d1 + 0.18f * d2;
+		if (tr->flags & X7_TRI_GLOW)	/* lit from within: no shading */
+			k = 1.0f;
 
 		/* the flat colour, packed once per triangle (8-bit work) */
 		if ((tr->flags & X7_TRI_SHELL) && it->tint)
@@ -655,6 +933,41 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 		if (b > 255)
 			b = 255;
 		col = pack565(r, g, b);
+
+		if (glass) {
+			/* queued for r3d_flush_glass(); a triangle clear of
+			 * the scissor rows is not worth a slot */
+			float lo = sy[ia], hi = sy[ia];
+			struct gtri *q;
+
+			if (sy[ib] < lo)
+				lo = sy[ib];
+			if (sy[ic] < lo)
+				lo = sy[ic];
+			if (sy[ib] > hi)
+				hi = sy[ib];
+			if (sy[ic] > hi)
+				hi = sy[ic];
+			if (hi < (float)sy0 || lo > (float)sy1)
+				continue;
+			q = glass_push();
+			if (!q)
+				continue;
+			q->x[0] = sx[ia];
+			q->x[1] = sx[ib];
+			q->x[2] = sx[ic];
+			q->y[0] = sy[ia];
+			q->y[1] = sy[ib];
+			q->y[2] = sy[ic];
+			q->d[0] = sd[ia];
+			q->d[1] = sd[ib];
+			q->d[2] = sd[ic];
+			q->col = (uint16_t)col;
+			q->n = (uint8_t)galpha;
+			q->sy0 = (int16_t)(sy0 < 0 ? 0 : sy0);
+			q->sy1 = (int16_t)(sy1 > 240 ? 240 : sy1);
+			continue;
+		}
 
 		/* sort the three vertices by y; k0..k2 follow them, so each
 		 * keeps its own corner of the uv[] (u at 2k, v at 2k+1) */
