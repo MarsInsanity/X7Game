@@ -31,11 +31,11 @@ later.
 | Buttons | D-pad, A, B, X, Y, L1, L2, R1, R2, SELECT, START, FN, VOL+, VOL-, POWER; every press and release is logged (`/run/x7-events.log`, kept to its newest 64-256 KiB). L2, R2, VOL+, VOL-, FN, POWER and the headphone jack are interrupt-driven; the main pad is sampled every 16 ms (8 ms during games). The emulators see them as one gamepad, "X7 Game Gamepad". The analog sticks are wired to the D-pad and face buttons |
 | Display | 640x480, 32-bit colour (16.7 million colours) framebuffer console, 16-bit in the frontend and in games; the panel timing is the one the bootloader sets up |
 | Sound | ALSA sound card (speaker and headphone jack). `x7-soundtest` plays test tones |
-| Brightness | FN + VOL+ / VOL- (remembered across restarts). Optional idle dimming and screen-off in `x7game.cfg` (`dim_after_s`, `screen_off_after_s`, `dim_level`; off by default): any button brings the screen back |
+| Brightness | FN + VOL+ / VOL- (remembered across restarts) and the Display settings. Auto-dim after 60 s without a button press is on by default (release note: long cutscenes now dim; any button brings the screen back, and that press also reaches the game). Auto-sleep switches the console off cleanly after a set idle time (`off_after_s`, at least 60 s, default never); when set, the screen dims at least 30 s before it. Neither happens while the charger is plugged in |
 | Headphones | automatic switching: headphones in = speaker off, headphones out = speaker on, printed on every change. The speaker amplifier is also off while the volume is 0 |
 | DC port | charger plugged / unplugged printed; battery % printed whenever it goes up or down |
 | OTG port | connected / disconnected printed; a **root shell over USB serial** (PuTTY) |
-| Power | POWER pressed = clean power-off; at power-on the console switches straight off again if the battery is at or below the cutoff and no charger is plugged in |
+| Power | POWER pressed = clean power-off; Auto-sleep does the same after the idle time set in the Display settings (default never); at power-on the console switches straight off again if the battery is at or below the cutoff and no charger is plugged in |
 | Crashes | a kernel driver bug (an "oops") stops only the program that hit it: the frontend comes back and the details reach the logs |
 | TF2 | not supported: the R36SX's second card slot can't be used (see [Known limits](#known-limits)) |
 | Memory | about 114 MiB for programs, plus compressed memory (zram, 32 MiB by default, `zram_mb` in `x7game.cfg`, 32-128 or 0 = off) so big games aren't stopped when memory runs short |
@@ -64,10 +64,10 @@ On a PC the card then shows two drives:
 
 - **X7GAME** (48 MB): the boot files. `x7game/x7game.cfg` holds the settings
   (battery cutoffs, headphone polarity, start volume, update battery level,
-  zram size). They are all commented out, so X7 Game's defaults apply and
-  follow updates; remove the `#` in front of one to change it. One
-  `KEY=VALUE` per line, text after `#` is ignored, and a line with an empty
-  value keeps the default. Lines the console can't use are
+  zram size, screen idle timers). They are all commented out, so X7 Game's
+  defaults apply and follow updates; remove the `#` in front of one to change
+  it. One `KEY=VALUE` per line, text after `#` is ignored, and a line with an
+  empty value keeps the default. Lines the console can't use are
   listed in `boot.log`. `x7game/logs/` holds the logs of the last start
   (`boot.log`) and of the last session (`last-session.log`, written when you
   switch off with POWER).
@@ -175,7 +175,9 @@ case and never capitalises.
 
 The last game started is remembered (`X7DATA/system/frontend.state`) and
 selected again next time. The time in the top bar only shows once the clock
-is set (the console has no clock battery).
+is set (the console has no clock battery); it is set under Settings > System
+> Time & date, saved on the SD card when the console is switched off and
+restored at the next start.
 
 | Folder | System | Emulator | BIOS (in `bios/`) |
 |---|---|---|---|
