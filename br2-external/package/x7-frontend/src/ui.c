@@ -13,7 +13,6 @@
 #include "app.h"
 #include "games.h"
 #include "gfx.h"
-#include "kbd.h"
 #include "main.h"
 #include "options.h"
 #include "search.h"
@@ -180,8 +179,8 @@ static void draw_header(void)
  * character button is drawn in a 20 px circle (#D9D9D9) as before; a
  * word (START, SELECT) goes in a pill (round rect, height 20, radius
  * 10, #D9D9D9) with the word at size 12 centred in it */
-static void draw_hints(const char *const *letters,
-		       const char *const *labels, int n)
+void draw_hints(const char *const *letters, const char *const *labels,
+		int n)
 {
 	int cursor = 630, i;
 
@@ -305,19 +304,12 @@ void draw_ui(int textvis)
 	static const char *const opt_labels[] = { "CLOSE", "SELECT" };
 	static const char *const del_letters[] = { "B", "A" };
 	static const char *const del_labels[] = { "CANCEL", "SELECT" };
-	static const char *const kbd_letters[] = { "Y", "B", "START",
-		"A" };
 	static const char *const res_letters[] = { "B", "A" };
 	static const char *const res_labels[] = { "KEYBOARD", "OPEN" };
-	static const char *const ren_letters[] = { "SELECT", "Y", "B",
-		"START", "A" };
-	static const char *const ren_labels[] = { "CANCEL", "SPACE",
-		"DELETE", "SAVE", "TYPE" };
 	static const char *const rep_letters[] = { "B", "A" };
 	static const char *const rep_labels[] = { "NOT NOW", "REPAIR" };
 	const struct gsystem *s;
 	char buf[160];
-	const char *kbd_labels[4];
 
 	draw_header();
 
@@ -367,18 +359,12 @@ void draw_ui(int textvis)
 	else if (repair_open)
 		draw_hints(rep_letters, rep_labels, 2);
 	else if (state == ST_SEARCH) {
-		if (search_ren)
-			draw_hints(ren_letters, ren_labels, 5);
-		else if (kbd_focus_on()) {
-			/* B closes the page while the query is
-			 * truly empty (not even spaces), deletes a
-			 * character otherwise */
-			kbd_labels[0] = "SPACE";
-			kbd_labels[1] = srch_text[0] ? "DELETE" : "CLOSE";
-			kbd_labels[2] = "RESULTS";
-			kbd_labels[3] = "TYPE";
-			draw_hints(kbd_letters, kbd_labels, 4);
-		} else
+		const char *const *kl, *const *kn;
+		int nk = search_hints(&kl, &kn);
+
+		if (nk)
+			draw_hints(kl, kn, nk);
+		else
 			draw_hints(res_letters, res_labels, 2);
 	} else if (textvis) {
 		if (state == ST_HOME || state == ST_TO_HOME) {

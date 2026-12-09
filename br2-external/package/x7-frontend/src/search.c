@@ -27,7 +27,8 @@
 #define REN_LIMIT	127		/* a name */
 #define RES_MAX		500		/* results kept; the count line shows
 					   the real total */
-#define RES_ROWS	5		/* the rows on the page */
+#define RES_ROWS	4		/* the rows on the page (the keyboard
+					   panel starts at y 298) */
 
 /* one search result: a game of a shown system */
 struct sres {
@@ -41,9 +42,9 @@ static int srch_sys;			/* the searched system when
 					   !search_all */
 static int srch_home;			/* Home opened the page: leaving
 					   goes back there */
-int search_ren;			/* 1 the Rename page (no results) */
+static int search_ren;		/* 1 the Rename page (no results) */
 static int res_sel;			/* the selected result row */
-char srch_text[REN_LIMIT + 5];	/* the typed text */
+static char srch_text[REN_LIMIT + 5];	/* the typed text */
 static const struct ggame *srch_g[G_MAX_SYSTEMS];
 					/* the game list of every searched
 					   system (kept, as on the Game
@@ -408,7 +409,7 @@ void open_search_page(int all, int sys, int home)
 	if (all)
 		show_search_loading();
 	open_search(all, sys);
-	kbd_open();
+	kbd_open(0, srch_text);	/* the matching ignores case: no capitals */
 	state = ST_SEARCH;
 	trans_t = 0;
 	float_a = 0;
@@ -424,7 +425,7 @@ void open_rename(void)
 	res_hasq = 0;
 	snprintf(srch_text, sizeof(srch_text), "%s",
 		 cur_games[sel_game].name);
-	kbd_open();
+	kbd_open(1, srch_text);	/* names start each word in a capital */
 	state = ST_SEARCH;
 	trans_t = 0;
 	float_a = 0;
@@ -483,9 +484,49 @@ static void open_result(void)
 	gscroll = gscroll_target = (float)sel_game;
 }
 
+/* the hint groups of the page while the keyboard has the focus, for
+ * draw_ui(): the letters and labels (the arrays stay valid until the
+ * next call) and how many fit. 0 when the results have the focus (ui.c
+ * has the hints of that). The line is right-aligned to x 630 with 10 px
+ * between the groups; when it would be wider than the screen allows,
+ * the last group (A TYPE) goes. */
+int search_hints(const char *const **letters, const char *const **labels)
+{
+	static const char *const sl[] = { "X", "Y", "B", "START", "A" };
+	static const char *const rl[] = { "SELECT", "X", "Y", "B", "START",
+		"A" };
+	static const char *sn[5] = { "SHIFT", "SPACE", "DELETE", "RESULTS",
+		"TYPE" };
+	static const char *rn[6] = { "CANCEL", "SHIFT", "SPACE", "DELETE",
+		"SAVE", "TYPE" };
+	int n = search_ren ? 6 : 5, i, total;
+
+	if (!search_ren && !kbd_focus_on())
+		return 0;
+	*letters = search_ren ? rl : sl;
+	*labels = search_ren ? rn : sn;
+	/* B closes the page while the query is truly empty (not even
+	 * spaces), deletes a character otherwise */
+	sn[2] = srch_text[0] ? "DELETE" : "CLOSE";
+	for (;;) {
+		total = 10 * (n - 1);
+		for (i = 0; i < n; i++) {
+			int bw = (*letters)[i][1] ?
+				 gfx_text_width(12, (*letters)[i]) + 16 : 20;
+
+			total += bw + 5 + gfx_text_width(12, (*labels)[i]);
+		}
+		if (total <= 620 || n <= 2)
+			break;
+		n--;
+	}
+	return n;
+}
+
 /* the Search / Rename page: the title, the text field, the results
  * (Search only) and the keyboard. The page is static: it redraws only
- * when something changed (the full-frame rule watches ui_seq). */
+ * when something changed (the full-frame rule watches ui_seq and
+ * kbd_seq). */
 void draw_search(void)
 {
 	char title[160], buf[160], count[32];
@@ -598,12 +639,13 @@ void search_key(int k)
 		return;
 	}
 	if (kbd_focus_on()) {
-		int ks = kbd_seq();
+		char before[sizeof(srch_text)];
 
 		if (k == K_B && !srch_text[0]) {
 			close_search();
 			return;
 		}
+		memcpy(before, srch_text, sizeof(before));
 		if (kbd_key(k, srch_text, sizeof(srch_text),
 			   SRCH_LIMIT)) {
 			/* DONE/START: the results, when there are any */
@@ -611,8 +653,9 @@ void search_key(int k)
 				kbd_focus(0);
 				ui_seq++;
 			}
-		} else if (kbd_seq() != ks)
-			search_run();	/* the query changed */
+		} else if (strcmp(before, srch_text))
+			search_run();	/* the query changed (a move of the
+					   focus or of Shift leaves it) */
 		return;
 	}
 	/* the results have the focus */
@@ -630,12 +673,12 @@ void search_key(int k)
 			ui_seq++;
 		}
 	} else if (k == K_L2) {
-		res_sel -= 5;
+		res_sel -= RES_ROWS;
 		if (res_sel < 0)
 			res_sel = 0;
 		ui_seq++;
 	} else if (k == K_R2) {
-		res_sel += 5;
+		res_sel += RES_ROWS;
 		if (res_sel > res_n - 1)
 			res_sel = res_n - 1;
 		ui_seq++;

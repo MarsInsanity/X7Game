@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * kbd - the on-screen keyboard shared by the Search and Rename pages:
- * five rows of round-rect keys (radius 8) over the bottom of the
- * screen. The keys are grey; the focused one is the soft purple with
- * its text in the accent colour. The D-pad moves the focus (it wraps
- * left and right within a row, and moves between rows keeping the
- * column as close as possible for the wide keys; it does not wrap
- * vertically - the input layer's auto-repeat applies as everywhere),
- * A presses the focused key, B deletes, Y types a space, START is
- * DONE.
+ * a QWERTY layout of five rows on a soft panel at the bottom of the
+ * screen. The rows are offset like a real keyboard (the digits, then
+ * q-p a quarter of a key to the right, a-' half a key, Shift and the
+ * bottom row fill the width). Keys are rounded, grey, with a darker
+ * bottom edge; the focused key is the accent colour.
+ *
+ * The D-pad moves the focus (it wraps left and right within a row; up
+ * and down go to the key of the next row whose middle is closest to the
+ * middle of the focused one, so the wide keys land where they look to
+ * be; no vertical wrap - the input layer's auto-repeat applies as
+ * everywhere). A presses the focused key, B deletes, Y types a space, X
+ * is the Shift key, START is Done.
+ *
+ * Shift: one press lights it for the next key only (a letter in capitals
+ * or the symbol of a number key), a second press in a row locks it for
+ * the letters (Caps Lock), a third turns it off. The key caps always
+ * show what the next key will type.
  */
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -18,45 +27,103 @@
 #include "input.h"
 #include "kbd.h"
 
+#define K_C_WHITE	((uint16_t)0xFFFF)
 #define K_C_BLACK	((uint16_t)0)
 #define K_C_ACCENT	RGB(0x4F, 0x43, 0xAE)
+#define K_C_ACC_SH	RGB(0x32, 0x29, 0x7C)	/* the accent's dark edge */
 #define K_C_TRIG	RGB(0xB5, 0xB6, 0xE4)
-#define K_C_GREY	RGB(0xD9, 0xD9, 0xD9)
+#define K_C_TRIG_SH	RGB(0x8E, 0x8F, 0xC6)
+#define K_C_PANEL	RGB(0xEE, 0xF0, 0xF6)	/* a cool light grey that the
+						   565 screen shows without a
+						   tint (#EFF3F7) */
+#define K_C_KEY		RGB(0xD9, 0xD9, 0xD9)
+#define K_C_KEY_SH	RGB(0xB4, 0xB4, 0xBA)
+#define K_C_SPEC	RGB(0xC2, 0xC2, 0xC8)	/* Shift and Delete */
+#define K_C_SPEC_SH	RGB(0x9C, 0x9C, 0xA4)
 
-#define KEY_W		56
-#define KEY_H		24
+/* the geometry: keys sit on a grid of quarter keys (Q px), so the
+ * staggered rows and the wide keys line up exactly; the row of ten
+ * keys plus the half key of the offset is 42 quarters = 584 px */
+#define Q		14
 #define GAP		4
-#define PITCH		(KEY_W + GAP)	/* 60: one column */
-#define ROW_PITCH	28
-#define KBD_X		20
-#define KBD_Y		312
-#define N_KEYS		43		/* 4 rows of 10 + 3 wide keys */
+#define KEY_H		24		/* with the 2 px edge below the face */
+#define FACE_H		22
+#define ROW_PITCH	27
+#define PANEL_X		20
+#define PANEL_Y		298
+#define PANEL_W		600
+#define PANEL_H		144
+#define KBD_X		28		/* the first key: panel + 8 */
+#define KBD_Y		304		/* the first row: panel + 6 */
+#define N_ROWS		5
+#define N_KEYS		47
 
-/* the focus: 0..39 are the ten keys of a row (row = f / 10, column =
- * f % 10), 40..42 the wide keys SPACE, DELETE, DONE; focus_on says
- * whether the focus is on the keys or on the results above them */
+enum { KT_CH, KT_SHIFT, KT_SPACE, KT_DEL, KT_DONE };
+enum { SH_OFF, SH_ONE, SH_AUTO, SH_CAPS };
+
+struct key {
+	unsigned char x, w;	/* position and width, in quarter keys */
+	unsigned char kind;
+	char c, s;		/* a character key: plain and shifted */
+};
+
+#define CH(x, c, s)	{ x, 4, KT_CH, c, s }
+#define LT(x, c)	{ x, 4, KT_CH, c, (char)(c - 32) }
+
+static const struct key keys[N_KEYS] = {
+	/* row 0: the digits, Shift gives the US symbols */
+	CH(0, '1', '!'), CH(4, '2', '@'), CH(8, '3', '#'), CH(12, '4', '$'),
+	CH(16, '5', '%'), CH(20, '6', '^'), CH(24, '7', '&'),
+	CH(28, '8', '*'), CH(32, '9', '('), CH(36, '0', ')'),
+	/* row 1 */
+	LT(1, 'q'), LT(5, 'w'), LT(9, 'e'), LT(13, 'r'), LT(17, 't'),
+	LT(21, 'y'), LT(25, 'u'), LT(29, 'i'), LT(33, 'o'), LT(37, 'p'),
+	/* row 2 */
+	LT(2, 'a'), LT(6, 's'), LT(10, 'd'), LT(14, 'f'), LT(18, 'g'),
+	LT(22, 'h'), LT(26, 'j'), LT(30, 'k'), LT(34, 'l'),
+	CH(38, '\'', '"'),
+	/* row 3 */
+	{ 0, 6, KT_SHIFT, 0, 0 },
+	LT(6, 'z'), LT(10, 'x'), LT(14, 'c'), LT(18, 'v'), LT(22, 'b'),
+	LT(26, 'n'), LT(30, 'm'), CH(34, '-', '_'), CH(38, '.', ':'),
+	/* row 4: four marks, Space, Delete, Done */
+	CH(0, ',', ','), CH(4, '&', '&'), CH(8, '!', '!'), CH(12, '?', '?'),
+	{ 16, 12, KT_SPACE, ' ', ' ' },
+	{ 28, 7, KT_DEL, 0, 0 },
+	{ 35, 7, KT_DONE, 0, 0 },
+};
+/* the first key of each row (and the end) */
+static const int row_first[N_ROWS + 1] = { 0, 10, 20, 30, 40, N_KEYS };
+
 static int focus;
 static int focus_on = 1;
-/* bumped by every kbd_key() the keyboard acted on (the focus moved, a
- * character was typed or deleted): the Search page watches it to know
- * whether it has to redraw */
+static int shift;		/* SH_OFF, SH_ONE (one key, pressed), SH_AUTO
+				   (one key, by itself), SH_CAPS */
+static int auto_caps;		/* Shift turns itself on at a word start */
+/* bumped by every kbd_key() the keyboard acted on (the focus moved,
+ * Shift changed, a character was typed or deleted): the Search page
+ * watches it to know whether it has to redraw */
 static int seq;
 
-static const char row_chars[4][11] = {
-	"1234567890",
-	"ABCDEFGHIJ",
-	"KLMNOPQRST",
-	"UVWXYZ-'&.",
-};
-static const char *const wide_labels[3] = { "SPACE", "DELETE", "DONE" };
-/* the wide keys start at column 0, 4 and 7 and span 4, 3 and 3 columns */
-static const int wide_col[3] = { 0, 4, 7 };
-static const int wide_span[3] = { 4, 3, 3 };
+/* the Shift state for the text as it stands: on by itself, for one
+ * letter, when the text is empty or ends with a space. Caps Lock and a
+ * Shift that was pressed are left alone */
+static void auto_shift(const char *text)
+{
+	size_t l = strlen(text);
 
-void kbd_open(void)
+	if (!auto_caps || shift == SH_CAPS || shift == SH_ONE)
+		return;
+	shift = (!l || text[l - 1] == ' ') ? SH_AUTO : SH_OFF;
+}
+
+void kbd_open(int caps_at_word_start, const char *text)
 {
 	focus = 0;
 	focus_on = 1;
+	shift = SH_OFF;
+	auto_caps = caps_at_word_start;
+	auto_shift(text);
 }
 
 void kbd_focus(int on)
@@ -74,33 +141,59 @@ int kbd_seq(void)
 	return seq;
 }
 
-/* the box of the focused key: its x, y and width */
+/* the box of a key: its x, y and width */
 static void key_box(int f, int *x, int *y, int *w)
 {
-	if (f < 40) {
-		*x = KBD_X + (f % 10) * PITCH;
-		*y = KBD_Y + (f / 10) * ROW_PITCH;
-		*w = KEY_W;
-	} else {
-		int i = f - 40;
+	int r = 0;
 
-		*x = KBD_X + wide_col[i] * PITCH;
-		*y = KBD_Y + 4 * ROW_PITCH;
-		*w = wide_span[i] * KEY_W + (wide_span[i] - 1) * GAP;
-	}
+	while (f >= row_first[r + 1])
+		r++;
+	*x = KBD_X + keys[f].x * Q;
+	*y = KBD_Y + r * ROW_PITCH;
+	*w = keys[f].w * Q - GAP;
 }
 
-/* the column a wide key sits over (its centre, the closest column; a
- * tie goes to the smaller column number): for Up from the wide row */
-static int wide_column(int w)
+/* what the key types now: a letter follows any lit Shift (the one the
+ * page lights by itself and Caps Lock too), a number key or a mark only
+ * a Shift that was pressed for one key - at the start of a word the
+ * page's own Shift must not turn a 2 into an @ */
+static char key_char(const struct key *k)
 {
-	int cx, i, best = 0, bd = 1 << 30;
-	int x, y, bw;
+	if (k->c >= 'a' && k->c <= 'z')
+		return shift != SH_OFF ? k->s : k->c;
+	return shift == SH_ONE ? k->s : k->c;
+}
 
-	key_box(40 + w, &x, &y, &bw);
-	cx = x + bw / 2;
-	for (i = 0; i < 10; i++) {
-		int d = abs(cx - (KBD_X + i * PITCH + KEY_W / 2));
+/* the focus a D-pad move lands on (the same focus when the move does
+ * not apply: no vertical wrap) */
+static int kbd_move(int f, int k)
+{
+	int r = 0, i, best, bd;
+	int cx;
+
+	while (f >= row_first[r + 1])
+		r++;
+	if (k == K_LEFT || k == K_RIGHT) {
+		int n = row_first[r + 1] - row_first[r];
+		int c = f - row_first[r] + (k == K_RIGHT ? 1 : n - 1);
+
+		return row_first[r] + c % n;
+	}
+	if (k == K_UP)
+		r--;
+	else if (k == K_DOWN)
+		r++;
+	else
+		return f;
+	if (r < 0 || r >= N_ROWS)
+		return f;
+	/* the middle of the focused key (doubled, to stay whole) against
+	 * the middles of the next row's keys; a tie goes to the left */
+	cx = 2 * keys[f].x + keys[f].w;
+	best = row_first[r];
+	bd = 1 << 30;
+	for (i = row_first[r]; i < row_first[r + 1]; i++) {
+		int d = abs(cx - (2 * keys[i].x + keys[i].w));
 
 		if (d < bd) {
 			bd = d;
@@ -108,42 +201,6 @@ static int wide_column(int w)
 		}
 	}
 	return best;
-}
-
-/* the focus the D-pad move lands on (the same focus when the move does
- * not apply: no vertical wrap) */
-static int kbd_move(int f, int k)
-{
-	if (k == K_LEFT || k == K_RIGHT) {
-		int d = k == K_RIGHT ? 1 : -1;
-
-		if (f < 40) {
-			int c = (f % 10 + d + 10) % 10;
-
-			return f / 10 * 10 + c;
-		}
-		return 40 + (f - 40 + d + 3) % 3;
-	}
-	if (k == K_DOWN) {
-		if (f < 30)
-			return f + 10;
-		if (f < 40) {
-			/* the column of the key above decides which
-			 * wide key the move lands on */
-			int c = f % 10;
-
-			return 40 + (c <= 3 ? 0 : c <= 6 ? 1 : 2);
-		}
-		return f;
-	}
-	if (k == K_UP) {
-		if (f >= 40)
-			return 30 + wide_column(f - 40);
-		if (f >= 10)
-			return f - 10;
-		return f;
-	}
-	return f;
 }
 
 /* append c to text, at most limit bytes (the buffer holds more) */
@@ -155,21 +212,6 @@ static void kbd_type(char *text, size_t textn, size_t limit, char c)
 		return;
 	text[l] = c;
 	text[l + 1] = 0;
-}
-
-/* a letter follows the text: uppercase when the text is empty or ends
- * with a space (so "super mario" is typed as "Super Mario"), the rest
- * lowercase; the key caps show uppercase either way */
-static char kbd_letter(char c, const char *text)
-{
-	size_t l = strlen(text);
-
-	if (c >= 'A' && c <= 'Z') {
-		if (l == 0 || text[l - 1] == ' ')
-			return c;
-		return (char)(c + 32);
-	}
-	return c;
 }
 
 /* remove the whole last code point: the continuation bytes (10xxxxxx)
@@ -186,9 +228,31 @@ static void kbd_delete(char *text)
 	text[l] = 0;
 }
 
+/* the Shift key: off, one key, Caps Lock, off. A Shift that came on by
+ * itself goes off at the first press (the name then starts in small
+ * letters) */
+static void shift_press(const char *text)
+{
+	if (shift == SH_OFF) {
+		shift = SH_ONE;
+	} else if (shift == SH_ONE) {
+		shift = SH_CAPS;
+	} else {
+		int was_caps = shift == SH_CAPS;
+
+		shift = SH_OFF;
+		/* the lock gave way at the start of a word: the capital
+		 * the page wants for it comes back */
+		if (was_caps)
+			auto_shift(text);
+	}
+	seq++;
+}
+
 int kbd_key(int k, char *text, size_t textn, size_t limit)
 {
 	size_t l0 = strlen(text);
+	const struct key *kp = &keys[focus];
 
 	if (k == K_LEFT || k == K_RIGHT || k == K_UP || k == K_DOWN) {
 		int f = kbd_move(focus, k);
@@ -199,63 +263,117 @@ int kbd_key(int k, char *text, size_t textn, size_t limit)
 		}
 		return 0;
 	}
-	if (k == K_A) {
-		if (focus >= 40) {
-			int w = focus - 40;
-
-			if (w == 2)
-				return 1;	/* DONE */
-			if (w == 1)
-				kbd_delete(text);
-			else
-				kbd_type(text, textn, limit, ' ');
-			if (strlen(text) != l0)
-				seq++;
-			return 0;
-		}
-		kbd_type(text, textn, limit,
-			 kbd_letter(row_chars[focus / 10][focus % 10],
-				   text));
-		if (strlen(text) != l0)
-			seq++;
-		return 0;
-	}
-	if (k == K_B) {
-		kbd_delete(text);
-		if (strlen(text) != l0)
-			seq++;
-		return 0;
-	}
-	if (k == K_Y) {
-		kbd_type(text, textn, limit, ' ');
-		if (strlen(text) != l0)
-			seq++;
-		return 0;
-	}
 	if (k == K_START)
-		return 1;	/* START is DONE */
+		return 1;	/* START is Done */
+	if (k == K_X || (k == K_A && kp->kind == KT_SHIFT)) {
+		shift_press(text);
+		return 0;
+	}
+	if (k == K_A && kp->kind == KT_DONE)
+		return 1;
+	if (k == K_B || (k == K_A && kp->kind == KT_DEL)) {
+		kbd_delete(text);
+		if (strlen(text) != l0) {
+			/* a Shift that is lit for one key stays lit */
+			auto_shift(text);
+			seq++;
+		}
+		return 0;
+	}
+	if (k == K_Y || k == K_A) {
+		char c = ' ';
+
+		if (k == K_A && kp->kind == KT_CH)
+			c = key_char(kp);
+		kbd_type(text, textn, limit, c);
+		if (strlen(text) != l0) {
+			/* the key used up the Shift that was lit for it */
+			if (shift == SH_ONE || shift == SH_AUTO)
+				shift = SH_OFF;
+			auto_shift(text);
+			seq++;
+		}
+	}
 	return 0;
+}
+
+/* a key: rounded, a face over a 2 px edge in a darker shade. With
+ * ring set (a focused key that is already coloured) it is the accent
+ * colour as an outline round a light face instead */
+static void draw_key(int x, int y, int w, uint16_t face, uint16_t edge,
+		     int ring)
+{
+	if (ring) {
+		gfx_round_rect(x, y, w, KEY_H, 6, K_C_ACCENT);
+		gfx_round_rect(x + 2, y + 2, w - 4, KEY_H - 4, 4, K_C_TRIG);
+		return;
+	}
+	gfx_round_rect(x, y, w, KEY_H, 6, edge);
+	gfx_round_rect(x, y, w, FACE_H, 6, face);
 }
 
 void kbd_draw(void)
 {
 	int f;
 
+	gfx_round_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 12, K_C_PANEL);
 	for (f = 0; f < N_KEYS; f++) {
+		const struct key *k = &keys[f];
 		int x, y, w, foc = focus_on && f == focus;
-		char buf[2];
-		const char *label;
+		int size = 16, ring = 0;
+		uint16_t face = K_C_KEY, edge = K_C_KEY_SH, ink = K_C_BLACK;
+		char buf[2] = { 0, 0 };
+		const char *label = buf;
 
 		key_box(f, &x, &y, &w);
-		gfx_round_rect(x, y, w, KEY_H, 8, foc ? K_C_TRIG : K_C_GREY);
-		if (f < 40) {
-			buf[0] = row_chars[f / 10][f % 10];
-			buf[1] = 0;
-			label = buf;
-		} else {
-			label = wide_labels[f - 40];
+		switch (k->kind) {
+		case KT_CH:
+			buf[0] = key_char(k);
+			break;
+		case KT_SHIFT:
+			label = "Shift";
+			size = 15;
+			face = K_C_SPEC;
+			edge = K_C_SPEC_SH;
+			if (shift != SH_OFF) {
+				face = K_C_TRIG;
+				edge = K_C_TRIG_SH;
+				ink = K_C_ACCENT;
+				ring = foc;
+			}
+			break;
+		case KT_SPACE:
+			label = "Space";
+			size = 15;
+			break;
+		case KT_DEL:
+			label = "Delete";
+			size = 15;
+			face = K_C_SPEC;
+			edge = K_C_SPEC_SH;
+			break;
+		default:
+			label = "Done";
+			size = 15;
+			face = K_C_ACCENT;
+			edge = K_C_ACC_SH;
+			ink = K_C_WHITE;
+			ring = foc;
+			break;
 		}
-		gfx_text_center(x + w / 2, y + (KEY_H - 16) / 2 - 1, 16,
-			       foc ? K_C_ACCENT : K_C_BLACK, label);
+		if (foc && !ring) {
+			face = K_C_ACCENT;
+			edge = K_C_ACC_SH;
+			ink = K_C_WHITE;
+		}
+		if (ring)
+			ink = K_C_ACCENT;
+		draw_key(x, y, w, face, edge, ring);
+		gfx_text_center(x + w / 2, y + (FACE_H - size) / 2 - 1, size,
+				ink, label);
+		/* Caps Lock: a small bar at the foot of the key, clear of
+		 * the word */
+		if (k->kind == KT_SHIFT && shift == SH_CAPS)
+			gfx_fill(x + w / 2 - 8, y + 18, 16, 2, ink);
 	}
 }

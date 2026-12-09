@@ -22,7 +22,7 @@ $(PROGRAM): $(OBJS)
 # header dependencies
 main.o: main.c app.h fb.h frame.h games.h gfx.h input.h launch.h main.h \
 	options.h r3d.h scene.h scenes.h search.h settings.h ui.h
-ui.o: ui.c app.h games.h gfx.h kbd.h main.h options.h scene.h search.h ui.h
+ui.o: ui.c app.h games.h gfx.h main.h options.h scene.h search.h ui.h
 frame.o: frame.c app.h fb.h frame.h games.h gfx.h input.h kbd.h main.h \
 	options.h r3d.h scene.h scenes.h ui.h
 scenes.o: scenes.c app.h colors.h games.h gfx.h r3d.h scene.h scenes.h
