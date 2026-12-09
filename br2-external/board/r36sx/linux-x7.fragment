@@ -99,11 +99,3 @@ CONFIG_BLK_DEV_LOOP_MIN_COUNT=0
 # and the oops text reaches the logs) instead of freezing the whole console.
 # A real panic still stops the console (panic=0 on the command line).
 # CONFIG_PANIC_ON_OOPS is not set
-
-# kexec: load and boot a second kernel from this running one (selects
-# KEXEC_CORE; MIPS has CONFIG_ARCH_SUPPORTS_KEXEC=y). The groundwork for
-# booting X7 Game on "protected" V2.7/3.0 units, whose bootloader won't
-# accept our plain kernel: the stock kernel boots, then kexecs into ours. On
-# a V2.6 unit this also lets us prove kexec works on the HiChip E3100 at all
-# (kexec-tools is BR2_PACKAGE_KEXEC in the defconfig). Inert until invoked.
-CONFIG_KEXEC=y
