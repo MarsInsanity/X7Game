@@ -97,7 +97,7 @@ static void arrow(int cx, int y, int up, uint16_t c)
 static void pick_draw(struct page *p)
 {
 	static const char *const date_names[3] = { "Year", "Month", "Day" };
-	static const char *const time_names[3] = { "Hour", "Minute", "" };
+	static const char *const time_names[3] = { "Hour", "Minute", "AM/PM" };
 	static const int date_w[3] = { 150, 100, 100 };
 	static const int time_w[2] = { 130, 130 };
 	static const int time12_w[3] = { 120, 120, 120 };
@@ -108,7 +108,8 @@ static void pick_draw(struct page *p)
 
 	for (f = 0; f < nfields; f++)
 		total += bw[f];
-	gfx_text(40, 80, 20, C_INK, mode == PICK_DATE ? "Set the date" :
+	/* in line with the breadcrumb above it */
+	gfx_text(10, 80, 20, C_INK, mode == PICK_DATE ? "Set the date" :
 							"Set the time");
 	x = 320 - total / 2;
 	for (f = 0; f < nfields; f++) {
