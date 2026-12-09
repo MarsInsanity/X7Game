@@ -303,6 +303,10 @@ x7-status                    the hardware state
 x7-console                   the hardware state, then every hardware event, live
 x7-launch fceumm FILE        start a game (emulator name from systems.txt;
                              refused while another game runs)
+x7-launch --app retroarch|pcsx4all
+                             open an app at its own menu, no game loaded
+x7-launch --reset-config retroarch
+                             put RetroArch's settings back to the defaults
 x7-soundtest                 test tones (speaker or headphones)
 x7-datarepair                check and repair X7DATA
 x7-fbspeed                   screen write speed, uncached and write-combined
