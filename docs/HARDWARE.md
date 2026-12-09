@@ -60,6 +60,39 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   128 empty .. 175 full; the bootloader treats <= 127 as low), ch5 charger
   (0 unplugged, about 138 plugged; threshold 64) (NZEUS; TreeFrogUI reads the
   same through `/dev/check_adc1`/`5`).
+- The kernel's `battery` power supply has only `status`, `present`,
+  `technology`, `capacity` and `capacity_level`; there is no
+  `voltage_now`, and no capacity or health reading, so the console cannot
+  report volts or battery wear. `capacity` is the straight line
+  `(level - 128) * 100 / 47` on the stock ADC scale, not a measurement in
+  volts (kernel patch 0005).
+- x7-hwmon publishes the battery for the Settings pages in
+  `/run/x7-battery.state` (one `key=value` per line, replaced with a
+  temporary file and rename): `percent` (the header icon's number: the
+  16-sample average of the ADC level on the same straight line the kernel
+  uses, published with a phone-like 1 % step every 20 s, down on battery and
+  up on the charger; a charger change keeps the shown value and only
+  switches the allowed direction, so the cable's voltage step cannot move
+  it; `-1` unknown), `percent_raw` (the kernel's single-sample capacity,
+  diagnostics only), `charging`/`charger` (0/1),
+  `minutes_left` while discharging and `minutes_to_full` while charging
+  (a linear fit over the last 10-30 minutes of averaged readings, `-1`
+  until there is enough data, after a charger change, or more than a day
+  away), `cycles` (full-equivalent discharges counted from the lowest
+  average since the last charger change, so ADC noise does not count; one
+  decimal), `full_at` (wall clock of the last full charge, 0 if the clock
+  was never set), `on_since_full_s` (seconds with the backlight on since
+  then, `-1` if none) and `health=unknown` (there is nothing to read; see
+  above). It is written only when a value changes, and the estimates at
+  most every 10 s.
+- The running cycle count, the last full time and the backlight-on time are
+  kept in `/boot/x7game/battery`, written through a temporary file and
+  rename; that FAT write is delayed a few seconds, limited to one scheduled
+  write per 10 minutes, and happens when a whole cycle is completed, when
+  the battery reaches full after dropping below 95 % (or being off the
+  charger for 10 minutes), and at a clean SIGTERM. POWER and the
+  low-battery cutoff start the shutdown first and save on that SIGTERM, so
+  a slow card cannot delay them.
 - POWER button L14 only senses the button; the power-off line is L01 (drive
   low = off) (NZEUS). Holding POWER about 7 s cuts power in hardware.
 - Restart: watchdog at 0x18818500 (NZEUS).
