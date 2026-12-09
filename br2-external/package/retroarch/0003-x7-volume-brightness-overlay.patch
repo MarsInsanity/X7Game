@@ -1,0 +1,821 @@
+Show the volume and brightness pill over a running game
+
+x7-hwmon sends `X7_OSD <volume|brightness> <percent>` on the existing stdin
+command channel when VOL or FN+VOL changes a level. This adds the command
+(next to the others from 0002) and draws the pill x7fb's own screens use:
+a 44x180 vertical bar 16 px from the right edge, centred, #2C2C33 with the
+level filled from the bottom in #6A5EE0 and a 24 px white icon near the
+bottom (speaker with waves by level, crossed out at 0 %, or a sun for
+brightness).
+
+The pill shows at once, stays 1.5 s after the last change (monotonic time,
+so frame skipping does not matter) and fades over 200 ms. It is drawn into
+the frame that is about to be flipped, after the game picture and
+RetroArch's own OSD text, every frame while it is up. Nothing is drawn and
+nothing is computed while it is hidden beyond one compare. The shape and
+the five icons are rasterised once at start.
+
+With hardware upscaling the pill is drawn at the source picture's size and
+the display enlarges it, so it lands in the same place and size on the
+640x480 screen. While a game is paused (or the core repeats its frame) the
+page on the screen is not redrawn; the pill then goes onto that page over a
+44x180 copy of the clean pixels taken when it was last drawn, so the old
+pill disappears from the new one. This also works over RGUI, which only
+redraws when the menu changes.
+diff --git a/command.c b/command.c
+index 1a648cf..beeccda 100644
+--- a/command.c
++++ b/command.c
+@@ -796,6 +796,84 @@ static bool command_parse_uint(const char **arg, unsigned long max,
+    return true;
+ }
+ 
++/* X7_OSD: the volume/brightness pill x7fb draws. The command only notes
++ * the last look asked for; the video driver reads it once per frame, so a
++ * burst of steps between two frames costs nothing and none is lost.
++ * The command runs on the frame's thread and x7fb has no threaded video,
++ * so these need no locking. */
++unsigned command_x7_osd_seq;
++static int command_x7_osd_kind;
++static int command_x7_osd_percent;
++
++unsigned command_x7_osd_state(int *kind, int *percent)
++{
++   if (kind)
++      *kind = command_x7_osd_kind;
++   if (percent)
++      *percent = command_x7_osd_percent;
++   return command_x7_osd_seq;
++}
++
++/* <volume|brightness> <0..100>, and nothing else */
++static bool command_x7_osd_parse(const char *arg, int *kind, unsigned *percent)
++{
++   const char *s = arg;
++   unsigned v    = 0;
++   unsigned digits = 0;
++   int k;
++
++   while (*s == ' ' || *s == '\t')
++      s++;
++   if (strncmp(s, "volume", 6) == 0)
++   {
++      k  = 0;
++      s += 6;
++   }
++   else if (strncmp(s, "brightness", 10) == 0)
++   {
++      k  = 1;
++      s += 10;
++   }
++   else
++      return false;
++   if (*s != ' ' && *s != '\t')
++      return false;
++   while (*s == ' ' || *s == '\t')
++      s++;
++   if (*s < '0' || *s > '9')
++      return false;
++   while (*s >= '0' && *s <= '9')
++   {
++      if (++digits > 3)
++         return false;
++      v  = v * 10 + (unsigned)(*s - '0');
++      s++;
++   }
++   if (v > 100)
++      return false;
++   while (*s == ' ' || *s == '\t')
++      s++;
++   if (*s != '\0')
++      return false;
++   *kind    = k;
++   *percent = v;
++   return true;
++}
++
++bool command_x7_osd_set(command_t *cmd, const char *arg)
++{
++   int kind;
++   unsigned percent;
++
++   (void)cmd;
++   if (!command_x7_osd_parse(arg, &kind, &percent))
++      return false;
++   command_x7_osd_kind    = kind;
++   command_x7_osd_percent = (int)percent;
++   command_x7_osd_seq++;
++   return true;
++}
++
+ /* Commands are read in input_driver_poll(), which a core calls from the
+  * middle of retro_run() (late polling). Serializing the core or changing
+  * its cheats there would catch it half-way through a frame, so the handlers
+diff --git a/command.h b/command.h
+index 5b37bec..19488f2 100644
+--- a/command.h
++++ b/command.h
+@@ -355,6 +355,11 @@ void command_x7_write_info(void);
+ void command_x7_frame(bool menu_alive);
+ /* other content, or none: nothing of the old one carries over */
+ void command_x7_reset(void);
++/* X7_OSD: the last volume/brightness pill x7fb was asked to draw. The
++ * sequence number changes with every command and is 0 until the first, so
++ * a frame with no pill costs one compare. */
++extern unsigned command_x7_osd_seq;
++unsigned command_x7_osd_state(int *kind, int *percent);
+ #endif
+ #ifdef LAKKA
+ command_t* command_uds_new(void);
+@@ -438,6 +443,7 @@ bool command_show_osd_msg(command_t *cmd, const char* arg);
+ bool command_load_state_slot(command_t *cmd, const char* arg);
+ bool command_save_state_slot(command_t *cmd, const char* arg);
+ bool command_cheat_set(command_t *cmd, const char* arg);
++bool command_x7_osd_set(command_t *cmd, const char* arg);
+ bool command_play_replay_slot(command_t *cmd, const char* arg);
+ bool command_seek_replay(command_t *cmd, const char *arg);
+ bool command_save_savefiles(command_t *cmd, const char* arg);
+@@ -470,6 +476,7 @@ static const struct cmd_action_map action_map[] = {
+    { "LOAD_STATE_SLOT",command_load_state_slot, "<slot number>"},
+    { "SAVE_STATE_SLOT",command_save_state_slot, "<slot number>"},
+    { "CHEAT_SET",command_cheat_set, "<index> <0|1>"},
++   { "X7_OSD",command_x7_osd_set, "<volume|brightness> <percent>"},
+    { "PLAY_REPLAY_SLOT",command_play_replay_slot, "<slot number>"},
+    { "SEEK_REPLAY",command_seek_replay, "<frame number>"},
+ 
+diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
+index 7b225f7..2d506f7 100644
+--- a/gfx/drivers/x7fb_gfx.c
++++ b/gfx/drivers/x7fb_gfx.c
+@@ -52,6 +52,9 @@
+ #include "../../gfx/drivers_font_renderer/bitmap.h"
+ #include "../../configuration.h"
+ #include "../../retroarch.h"
++#ifdef HAVE_COMMAND
++#include "../../command.h"
++#endif
+ 
+ #define likely(x)   __builtin_expect(!!(x), 1)
+ #define unlikely(x) __builtin_expect(!!(x), 0)
+@@ -60,6 +63,24 @@
+ #define X7FB_MAX_H      480
+ #define X7FB_NUM_GLYPHS 256
+ #define X7FB_FONT_SCALE 2
++#define X7FB_PILL_W       44
++#define X7FB_PILL_H       180
++#define X7FB_PILL_R       22
++#define X7FB_PILL_X       (X7FB_MAX_W - 16 - X7FB_PILL_W)
++#define X7FB_PILL_Y       ((X7FB_MAX_H - X7FB_PILL_H) / 2)
++#define X7FB_PILL_ICON    24
++#define X7FB_PILL_ICON_X  ((X7FB_PILL_W - X7FB_PILL_ICON) / 2)
++#define X7FB_PILL_ICON_Y  (X7FB_PILL_H - 16 - X7FB_PILL_ICON)
++#define X7FB_PILL_HOLD_US 1500000
++#define X7FB_PILL_FADE_US 200000
++/* where the display enlarges a smaller picture, the pill covers a source
++ * rectangle up to its own size plus the odd pixel */
++#define X7FB_PILL_BACK_W  48
++#define X7FB_PILL_BACK_H  184
++#define X7FB_PILL_SURFACE 0x2966 /* #2C2C33 */
++#define X7FB_PILL_FILL    0x6AFB /* #6A5EE0 */
++#define X7FB_PILL_WHITE   0xEF7E /* #F0F0F4 */
++
+ /* X7 Game's GMA hardware upscaling (kernel patch 0019), used only when the
+  * system turned it on (x7game.cfg fb_hwscale=1 makes S32x7display create
+  * X7FB_HWSCALE_ON) */
+@@ -115,6 +136,20 @@ typedef struct x7fb_video
+    uint32_t line[X7FB_MAX_W / 2];    /* one scaled output row (cached memory) */
+    unsigned menu_w, menu_h;
+    uint16_t menu_texture[X7FB_MAX_W * X7FB_MAX_H];
++   /* the volume/brightness pill (X7_OSD); see x7fb_pill_init() */
++   int16_t pill_x0[X7FB_PILL_H];
++   int16_t pill_x1[X7FB_PILL_H];
++   uint8_t pill_icon[5][X7FB_PILL_ICON * X7FB_PILL_ICON];
++   unsigned pill_seq;
++   int pill_kind, pill_percent;
++   retro_time_t pill_until;
++   bool pill_shown;                  /* on the page that was last presented */
++   bool pill_done;                   /* that command is over: only the compare */
++   int pill_screen_x, pill_screen_y; /* where the pill is on the screen */
++   int pill_shown_alpha, pill_shown_kind, pill_shown_percent;
++   bool pill_back_valid;             /* pill_back is the clean page */
++   int pill_back_x, pill_back_y, pill_back_w, pill_back_h;
++   uint16_t pill_back[X7FB_PILL_BACK_W * X7FB_PILL_BACK_H];
+ } x7fb_video_t;
+ 
+ static INLINE uint16_t x7fb_xrgb8888_to_rgb565(uint32_t p)
+@@ -483,6 +518,460 @@ static void x7fb_blit_text(x7fb_video_t *vid, const char *str)
+    }
+ }
+ 
++/* ---- volume/brightness pill --------------------------------------
++ * x7-hwmon sends X7_OSD <volume|brightness> <percent> when a step is made.
++ * The pill shows at once, stays 1.5 s after the last step and fades over
++ * 200 ms. The shape and the five icons are made once, at init; a frame
++ * writes only the 44x180 pixels over the picture. Everything costs one
++ * integer compare while no pill is up. */
++static int x7fb_pill_isqrt(int v)
++{
++   int r = 0;
++
++   while ((r + 1) * (r + 1) <= v)
++      r++;
++   return r;
++}
++
++static void x7fb_pill_px(uint8_t *m, int x, int y)
++{
++   if (x >= 0 && x < X7FB_PILL_ICON && y >= 0 && y < X7FB_PILL_ICON)
++      m[y * X7FB_PILL_ICON + x] = 1;
++}
++
++/* a two-pixel line, enough for a 24 px glyph */
++static void x7fb_pill_line(uint8_t *m, int x0, int y0, int x1, int y1)
++{
++   int dx = x1 - x0, dy = y1 - y0;
++   int sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
++   int err, e2;
++
++   if (dx < 0)
++      dx = -dx;
++   if (dy < 0)
++      dy = -dy;
++   err = dx - dy;
++   for (;;)
++   {
++      x7fb_pill_px(m, x0, y0);
++      x7fb_pill_px(m, x0 + 1, y0);
++      x7fb_pill_px(m, x0, y0 + 1);
++      if (x0 == x1 && y0 == y1)
++         break;
++      e2 = 2 * err;
++      if (e2 > -dy)
++      {
++         err -= dy;
++         x0  += sx;
++      }
++      if (e2 < dx)
++      {
++         err += dx;
++         y0  += sy;
++      }
++   }
++}
++
++/* the speaker: a box and a cone opening to the right */
++static void x7fb_pill_speaker(uint8_t *m)
++{
++   int x, y;
++
++   for (x = 2; x <= 12; x++)
++   {
++      int y0, y1;
++
++      if (x <= 6)
++      {
++         y0 = 9;
++         y1 = 14;
++      }
++      else
++      {
++         y0 = 9 - (5 * (x - 6)) / 6;
++         y1 = 14 + (5 * (x - 6)) / 6;
++      }
++      for (y = y0; y <= y1; y++)
++         x7fb_pill_px(m, x, y);
++   }
++}
++
++/* one sound wave as an arc to the right of the speaker */
++static void x7fb_pill_wave(uint8_t *m, int radius)
++{
++   int x, y, lo = (2 * radius - 1) * (2 * radius - 1);
++   int hi = (2 * radius + 1) * (2 * radius + 1);
++
++   for (y = 0; y < X7FB_PILL_ICON; y++)
++      for (x = 0; x < X7FB_PILL_ICON; x++)
++      {
++         int dx = 2 * x + 1 - 24, dy = 2 * y + 1 - 24;
++         int r2 = dx * dx + dy * dy;
++
++         if (dx > 1 && (dy < 0 ? -dy : dy) <= dx && r2 >= lo && r2 <= hi)
++            x7fb_pill_px(m, x, y);
++      }
++}
++
++static void x7fb_pill_sun(uint8_t *m)
++{
++   static const int rays[8][4] = {
++      { 12, 3, 12, 1 }, { 18, 6, 20, 4 }, { 21, 12, 23, 12 },
++      { 18, 18, 20, 20 }, { 12, 21, 12, 23 }, { 6, 18, 4, 20 },
++      { 3, 12, 1, 12 }, { 6, 6, 4, 4 }
++   };
++   int i, x, y;
++
++   for (y = 0; y < X7FB_PILL_ICON; y++)
++      for (x = 0; x < X7FB_PILL_ICON; x++)
++      {
++         int dx = 2 * x + 1 - 24, dy = 2 * y + 1 - 24;
++
++         if (dx * dx + dy * dy <= 121)
++            x7fb_pill_px(m, x, y);
++      }
++   for (i = 0; i < 8; i++)
++      x7fb_pill_line(m, rays[i][0], rays[i][1], rays[i][2], rays[i][3]);
++}
++
++/* the pill's outline and its icons, made once */
++static void x7fb_pill_init(x7fb_video_t *vid)
++{
++   int y;
++
++   for (y = 0; y < X7FB_PILL_H; y++)
++   {
++      int dy2 = 0, dx2, x0, x1;
++
++      if (y < X7FB_PILL_R)
++         dy2 = 2 * X7FB_PILL_R - (2 * y + 1);
++      else if (y >= X7FB_PILL_H - X7FB_PILL_R)
++         dy2 = (2 * y + 1) - 2 * (X7FB_PILL_H - X7FB_PILL_R);
++      dx2 = x7fb_pill_isqrt(4 * X7FB_PILL_R * X7FB_PILL_R - dy2 * dy2);
++      x0  = (2 * X7FB_PILL_R - dx2) / 2;
++      x1  = (2 * X7FB_PILL_R + dx2 + 1) / 2;
++      if (x0 < 0)
++         x0 = 0;
++      if (x1 > X7FB_PILL_W)
++         x1 = X7FB_PILL_W;
++      vid->pill_x0[y] = (int16_t)x0;
++      vid->pill_x1[y] = (int16_t)x1;   /* exclusive */
++   }
++
++   /* Nothing is up before the first command: the frame then costs one
++    * compare until x7-hwmon sends a level. */
++   vid->pill_done = true;
++
++   /* 0: muted, 1..3: the waves by level, 4: brightness */
++   x7fb_pill_speaker(vid->pill_icon[0]);
++   x7fb_pill_line(vid->pill_icon[0], 15, 8, 21, 16);
++   x7fb_pill_line(vid->pill_icon[0], 21, 8, 15, 16);
++
++   x7fb_pill_speaker(vid->pill_icon[1]);
++   x7fb_pill_wave(vid->pill_icon[1], 5);
++
++   x7fb_pill_speaker(vid->pill_icon[2]);
++   x7fb_pill_wave(vid->pill_icon[2], 5);
++   x7fb_pill_wave(vid->pill_icon[2], 8);
++
++   x7fb_pill_speaker(vid->pill_icon[3]);
++   x7fb_pill_wave(vid->pill_icon[3], 5);
++   x7fb_pill_wave(vid->pill_icon[3], 8);
++   x7fb_pill_wave(vid->pill_icon[3], 11);
++
++   x7fb_pill_sun(vid->pill_icon[4]);
++}
++
++/* the colour of the pill at (px, py), relative to its top left corner;
++ * 0 means outside the rounded shape */
++static int x7fb_pill_colour(x7fb_video_t *vid, int px, int py, uint16_t *out)
++{
++   int fill_top, band, ix, iy;
++
++   if (px < 0 || px >= X7FB_PILL_W || py < 0 || py >= X7FB_PILL_H)
++      return 0;
++   if (px < vid->pill_x0[py] || px >= vid->pill_x1[py])
++      return 0;
++
++   band = vid->pill_kind ? 4 : (vid->pill_percent == 0 ? 0 :
++         vid->pill_percent <= 33 ? 1 : vid->pill_percent <= 66 ? 2 : 3);
++   ix = px - X7FB_PILL_ICON_X;
++   iy = py - X7FB_PILL_ICON_Y;
++   if (ix >= 0 && ix < X7FB_PILL_ICON &&
++         iy >= 0 && iy < X7FB_PILL_ICON &&
++         vid->pill_icon[band][iy * X7FB_PILL_ICON + ix])
++   {
++      *out = X7FB_PILL_WHITE;
++      return 1;
++   }
++
++   fill_top = X7FB_PILL_H - (X7FB_PILL_H * vid->pill_percent + 50) / 100;
++   *out = py >= fill_top ? X7FB_PILL_FILL : X7FB_PILL_SURFACE;
++   return 1;
++}
++
++/* RGB565 blend; 255 is the pill's own colour, so the hold costs no reads */
++static uint16_t x7fb_pill_blend(uint16_t s, uint16_t d, int a)
++{
++   int ia = 256 - a;
++   int sr = (s >> 11) & 31, sg = (s >> 5) & 63, sb = s & 31;
++   int dr = (d >> 11) & 31, dg = (d >> 5) & 63, db = d & 31;
++
++   sr = (sr * a + dr * ia) >> 8;
++   sg = (sg * a + dg * ia) >> 8;
++   sb = (sb * a + db * ia) >> 8;
++   return (uint16_t)((sr << 11) | (sg << 5) | sb);
++}
++
++/* Where the pill goes on the page about to be drawn, and which screen
++ * pixel each of those page pixels shows. With hardware upscaling the pill
++ * is drawn at the picture's own size and the display enlarges it, so it
++ * lands in the same place and size on the 640x480 screen. */
++static bool x7fb_pill_rect(x7fb_video_t *vid, int *rx, int *ry,
++      int *rw, int *rh, int *mapx, int *mapy)
++{
++   int i;
++   int px = X7FB_PILL_X, py = X7FB_PILL_Y;
++
++   if (vid->hw)
++   {
++      int sw = vid->hw_w, sh = vid->hw_h;
++      int ow = vid->out_w & ~1u, oh = vid->out_h & ~1u;
++      int x0, x1, y0, y1;
++
++      if (sw <= 0 || sh <= 0 || ow <= 0 || oh <= 0)
++         return false;
++      /* The GMA shows the enlarged picture inside its window and nothing
++       * outside it: those pixels are not part of the framebuffer. A game
++       * window that stops short of the screen's right edge (integer
++       * scaling) therefore gets the pill moved left until the whole pill
++       * is inside the window, rather than not at all. */
++      if (px < (int)vid->out_x)
++         px = (int)vid->out_x;
++      if (px + X7FB_PILL_W > (int)vid->out_x + (int)vid->out_w)
++         px = (int)vid->out_x + (int)vid->out_w - X7FB_PILL_W;
++      if (py < (int)vid->out_y)
++         py = (int)vid->out_y;
++      if (py + X7FB_PILL_H > (int)vid->out_y + (int)vid->out_h)
++         py = (int)vid->out_y + (int)vid->out_h - X7FB_PILL_H;
++      x0 = ((px - (int)vid->out_x) * sw + ow - 1) / ow;
++      x1 = ((px + X7FB_PILL_W - (int)vid->out_x) * sw + ow - 1) / ow;
++      y0 = ((py - (int)vid->out_y) * sh + oh - 1) / oh;
++      y1 = ((py + X7FB_PILL_H - (int)vid->out_y) * sh + oh - 1) / oh;
++      x0 &= ~1;
++      if (x1 & 1)
++         x1++;
++      if (x0 < 0)
++         x0 = 0;
++      if (y0 < 0)
++         y0 = 0;
++      if (x1 > sw)
++         x1 = sw;
++      if (y1 > sh)
++         y1 = sh;
++      if (x1 - x0 <= 0 || y1 - y0 <= 0)
++         return false;
++      if (x1 - x0 > X7FB_PILL_BACK_W || y1 - y0 > X7FB_PILL_BACK_H)
++         return false;
++      *rx = x0;
++      *ry = y0;
++      *rw = x1 - x0;
++      *rh = y1 - y0;
++      vid->pill_screen_x = px;
++      vid->pill_screen_y = py;
++      for (i = 0; i < *rw; i++)
++         mapx[i] = (int)vid->out_x + ((2 * (x0 + i) + 1) * ow) / (2 * sw);
++      for (i = 0; i < *rh; i++)
++         mapy[i] = (int)vid->out_y + ((2 * (y0 + i) + 1) * oh) / (2 * sh);
++      return true;
++   }
++
++   *rx = px;
++   *ry = py;
++   *rw = X7FB_PILL_W;
++   *rh = X7FB_PILL_H;
++   for (i = 0; i < *rw; i++)
++      mapx[i] = px + i;
++   for (i = 0; i < *rh; i++)
++      mapy[i] = py + i;
++   vid->pill_screen_x = px;
++   vid->pill_screen_y = py;
++   return true;
++}
++
++/* Keep the picture under the pill: a paused game hands over the same frame
++ * again and again, and the pill (which changes while it fades) is written
++ * onto the page that is already up. Reading 44x180 pixels is about 0.1 ms
++ * on this console, and only happens while a pill is visible. */
++static void x7fb_pill_capture(x7fb_video_t *vid)
++{
++   int rx, ry, rw, rh, x, y;
++   int mapx[X7FB_PILL_BACK_W], mapy[X7FB_PILL_BACK_H];
++
++   vid->pill_back_valid = false;
++   if (!x7fb_pill_rect(vid, &rx, &ry, &rw, &rh, mapx, mapy))
++      return;
++   for (y = 0; y < rh; y++)
++   {
++      volatile uint32_t *src = (volatile uint32_t*)(vid->draw +
++            (size_t)(ry + y) * vid->line_length) + rx / 2;
++
++      for (x = 0; x < rw; x += 2)
++      {
++         uint32_t w = src[x / 2];
++
++         vid->pill_back[y * rw + x]     = (uint16_t)w;
++         vid->pill_back[y * rw + x + 1] = (uint16_t)(w >> 16);
++      }
++   }
++   vid->pill_back_x     = rx;
++   vid->pill_back_y     = ry;
++   vid->pill_back_w     = rw;
++   vid->pill_back_h     = rh;
++   vid->pill_back_valid = true;
++}
++
++/* put the clean picture back where the pill was */
++static void x7fb_pill_restore(x7fb_video_t *vid)
++{
++   int x, y;
++
++   if (!vid->pill_back_valid)
++      return;
++   for (y = 0; y < vid->pill_back_h; y++)
++   {
++      volatile uint32_t *dst = (volatile uint32_t*)(vid->draw +
++            (size_t)(vid->pill_back_y + y) * vid->line_length) +
++            vid->pill_back_x / 2;
++
++      for (x = 0; x < vid->pill_back_w; x += 2)
++         dst[x / 2] = (uint32_t)vid->pill_back[y * vid->pill_back_w + x] |
++               ((uint32_t)vid->pill_back[y * vid->pill_back_w + x + 1] << 16);
++   }
++}
++
++/* A picture that does not fill the screen leaves black bars, and those
++ * are not written again every frame. A pill drawn over one would stay on
++ * the hidden page and come back with the next flip, so wipe the part of
++ * its place that is outside the picture. The picture itself was just
++ * drawn over the rest. */
++static void x7fb_pill_erase_bars(x7fb_video_t *vid)
++{
++   int x, y;
++
++   if (vid->hw)
++      return;
++   for (y = 0; y < X7FB_PILL_H; y++)
++   {
++      int sy = X7FB_PILL_Y + y;
++      volatile uint16_t *row;
++
++      if (sy >= vid->out_y && sy < vid->out_y + vid->out_h)
++      {
++         row = (volatile uint16_t*)(vid->draw +
++               (size_t)sy * vid->line_length);
++         for (x = 0; x < X7FB_PILL_W; x++)
++         {
++            int sx = X7FB_PILL_X + x;
++
++            if (sx < vid->out_x || sx >= vid->out_x + vid->out_w)
++               row[sx] = 0;
++         }
++      }
++      else
++      {
++         volatile uint32_t *dst = (volatile uint32_t*)(vid->draw +
++               (size_t)sy * vid->line_length) + X7FB_PILL_X / 2;
++
++         for (x = 0; x < X7FB_PILL_W / 2; x++)
++            dst[x] = 0;
++      }
++   }
++}
++
++/* Composite the pill over the rectangle just captured (or restored). */
++static bool x7fb_pill_draw(x7fb_video_t *vid, int alpha)
++{
++   int rx, ry, rw, rh, x, y;
++   int mapx[X7FB_PILL_BACK_W], mapy[X7FB_PILL_BACK_H];
++   uint16_t row[X7FB_PILL_BACK_W];
++
++   if (!vid->pill_back_valid)
++      return false;
++   if (!x7fb_pill_rect(vid, &rx, &ry, &rw, &rh, mapx, mapy))
++      return false;
++   if (     rx != vid->pill_back_x || ry != vid->pill_back_y ||
++            rw != vid->pill_back_w || rh != vid->pill_back_h)
++      return false;
++
++   for (y = 0; y < rh; y++)
++   {
++      uint16_t *back = vid->pill_back + y * rw;
++      volatile uint32_t *dst = (volatile uint32_t*)(vid->draw +
++            (size_t)(ry + y) * vid->line_length) + rx / 2;
++
++      for (x = 0; x < rw; x++)
++      {
++         uint16_t c;
++
++         if (x7fb_pill_colour(vid, mapx[x] - vid->pill_screen_x,
++                  mapy[y] - vid->pill_screen_y, &c))
++            row[x] = alpha >= 255 ? c : x7fb_pill_blend(c, back[x], alpha);
++         else
++            row[x] = back[x];
++      }
++      for (x = 0; x < rw; x += 2)
++         dst[x / 2] = (uint32_t)row[x] | ((uint32_t)row[x + 1] << 16);
++   }
++   return true;
++}
++
++/* Is a pill up now, and how opaque? False for every frame while none has
++ * ever been asked for: one integer compare. */
++static bool x7fb_pill_update(x7fb_video_t *vid, int *alpha)
++{
++#ifdef HAVE_COMMAND
++   unsigned seq = command_x7_osd_seq;
++   int kind = 0, percent = 0;
++   retro_time_t now, left;
++
++   /* the same command has come and its pill is gone: the one compare a
++    * hidden pill costs per frame */
++   if (seq == vid->pill_seq && vid->pill_done)
++      return false;
++
++   seq = command_x7_osd_state(&kind, &percent);
++   if (seq != vid->pill_seq)
++   {
++      vid->pill_seq         = seq;
++      vid->pill_kind        = kind;
++      vid->pill_percent     = percent;
++      vid->pill_until       = cpu_features_get_time_usec() + X7FB_PILL_HOLD_US;
++      vid->pill_back_valid  = false;   /* a fresh look needs a fresh page */
++      vid->pill_done        = false;
++   }
++
++   now = cpu_features_get_time_usec();
++   if (now < vid->pill_until)
++   {
++      *alpha = 255;
++      return true;
++   }
++   left = now - vid->pill_until;
++   if (left >= X7FB_PILL_FADE_US)
++   {
++      vid->pill_done = true;
++      return false;
++   }
++   *alpha = 255 - (int)((left * 255) / X7FB_PILL_FADE_US);
++   return true;
++#else
++   (void)vid;
++   (void)alpha;
++   return false;
++#endif
++}
++
+ static void x7fb_gfx_free(void *data)
+ {
+    x7fb_video_t *vid = (x7fb_video_t*)data;
+@@ -684,6 +1173,8 @@ static void *x7fb_gfx_init(const video_info_t *video,
+       goto error;
+    }
+ 
++   x7fb_pill_init(vid);
++
+    x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2, false, false);
+    RARCH_LOG("[x7fb] %ux%u RGB565 framebuffer, line %u bytes, %s.\n",
+          vid->screen_w, vid->screen_h, vid->line_length,
+@@ -703,6 +1194,9 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+    bool menu_is_alive = false;
+    bool drawn         = false;
+    bool msg_changed;
++   bool pill_on          = false;
++   bool pill_page_needed = false;
++   int pill_alpha        = 255;
+ 
+    if (unlikely(!vid))
+       return true;
+@@ -730,6 +1224,16 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+    menu_driver_frame(menu_is_alive, video_info);
+ #endif
+ 
++   /* one compare while there has never been a pill; otherwise the command
++    * state and the clock decide whether it is up, fading or gone */
++   pill_on          = x7fb_pill_update(vid, &pill_alpha);
++   pill_page_needed = pill_on
++         ? (!vid->pill_shown ||
++            pill_alpha != vid->pill_shown_alpha ||
++            vid->pill_kind != vid->pill_shown_kind ||
++            vid->pill_percent != vid->pill_shown_percent)
++         : vid->pill_shown;
++
+    /* RetroArch passes "" when there is no message. The text is drawn over
+     * the picture, so a message that appears, changes or goes away needs a
+     * full redraw to erase the old text. */
+@@ -745,8 +1249,20 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+          x7fb_set_output(vid, width, height, vid->rgb32, false);
+       vid->was_in_menu = false;
+ 
++      /* The first pill frame with nothing to put it on (the core repeated
++       * its frame): draw the last game frame again to capture its pixels. */
++      if (unlikely(!frame && pill_page_needed && !vid->pill_back_valid &&
++            vid->last_frame &&
++            vid->last_w == width && vid->last_h == height &&
++            vid->last_pitch == pitch))
++      {
++         x7fb_begin_draw(vid);
++         x7fb_blit(vid, vid->last_frame, vid->last_w, vid->last_h,
++               vid->last_pitch, vid->rgb32);
++         drawn           = true;
++      }
+       /* NULL = the core repeated the previous frame: nothing to do */
+-      if (likely(frame))
++      else if (likely(frame))
+       {
+          /* While the game is paused, RetroArch hands over the same cached
+           * frame 60 times a second: draw it once. The same pointer and size
+@@ -766,7 +1282,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+                   width  == vid->last_w     &&
+                   height == vid->last_h     &&
+                   pitch  == vid->last_pitch &&
+-                  hash   == vid->last_hash;
++                  hash   == vid->last_hash &&
++                  !(pill_page_needed && !vid->pill_back_valid);
+          }
+ 
+          if (likely(!skip))
+@@ -793,7 +1310,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+       /* RGUI uploads a new texture only when the menu changed (it is drawn
+        * on the next call): redraw only then, after an output change
+        * (need_clear, also set on entering the menu) or for a new message */
+-      if (vid->menu_dirty || vid->need_clear || msg_changed)
++      if (vid->menu_dirty || vid->need_clear || msg_changed ||
++            (pill_page_needed && !vid->pill_back_valid))
+       {
+          x7fb_begin_draw(vid);
+          x7fb_blit(vid, vid->menu_texture, vid->menu_w, vid->menu_h,
+@@ -804,19 +1322,41 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+       }
+    }
+ 
+-   /* the text stays on the screen until the picture under it is redrawn */
++   /* the text and the pill stay on the screen until the picture under
++    * them is redrawn */
+    if (drawn)
+    {
+       if (*msg)
+          x7fb_blit_text(vid, msg);
+       strlcpy(vid->last_msg, msg, sizeof(vid->last_msg));
++      {
++         bool pill_was_shown = vid->pill_shown;
++
++         vid->pill_shown         = false;
++         vid->pill_shown_alpha   = -1;
++         vid->pill_shown_kind    = vid->pill_kind;
++         vid->pill_shown_percent = vid->pill_percent;
++         if (pill_on)
++         {
++            x7fb_pill_capture(vid);
++            if (x7fb_pill_draw(vid, pill_alpha))
++            {
++               vid->pill_shown       = true;
++               vid->pill_shown_alpha = pill_alpha;
++            }
++         }
++         else if (pill_was_shown)
++            x7fb_pill_erase_bars(vid);
++      }
+       x7fb_flip(vid);
+    }
+-   else if (msg_changed)
++   else if (msg_changed || pill_page_needed)
+    {
+-      /* a message changed without a new picture (the core repeated its
+-       * frame): write it straight onto the page on the screen; the hidden
+-       * one holds an older picture */
++      /* The core repeated its frame or the game is paused: write what
++       * changed straight onto the page on the screen; the hidden one
++       * holds an older picture. The pixels under the pill come from the
++       * copy taken when the pill was last drawn, as the frame they belong
++       * to was not redrawn. */
+       uint8_t *drawing = vid->draw;
+ 
+       if (vid->pages == 2)
+@@ -824,10 +1364,26 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+          x7fb_begin_draw(vid);
+          vid->draw = x7fb_page(vid, vid->back ^ 1);
+       }
+-      if (*msg)
+-         x7fb_blit_text(vid, msg);
++      if (msg_changed)
++      {
++         if (*msg)
++            x7fb_blit_text(vid, msg);
++         strlcpy(vid->last_msg, msg, sizeof(vid->last_msg));
++      }
++      if (pill_page_needed && vid->pill_back_valid)
++      {
++         x7fb_pill_restore(vid);
++         vid->pill_shown         = false;
++         vid->pill_shown_alpha   = -1;
++         vid->pill_shown_kind    = vid->pill_kind;
++         vid->pill_shown_percent = vid->pill_percent;
++         if (pill_on && x7fb_pill_draw(vid, pill_alpha))
++         {
++            vid->pill_shown       = true;
++            vid->pill_shown_alpha = pill_alpha;
++         }
++      }
+       vid->draw = drawing;
+-      strlcpy(vid->last_msg, msg, sizeof(vid->last_msg));
+    }
+ 
+    return true;

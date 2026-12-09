@@ -1,0 +1,674 @@
+Show the volume and brightness pill over a running game and its menu
+
+x7-hwmon sends `X7_OSD <volume|brightness> <percent>` on the existing
+command channel (the emulator's stdin, a FIFO) when VOL or FN+VOL changes a
+level. x7_cmd.c gains that command (unknown lines are still dropped) and
+x7_hw.c the pill the frontend draws: a 44x180 vertical bar 16 px from the
+right edge, centred, #2C2C33 with the level filled from the bottom in
+#6A5EE0 and a 24 px white icon near the bottom (speaker with waves by
+level, crossed out at 0 %, or a sun for brightness).
+
+The pill is drawn over the page vout_update() is about to present, after
+the game picture and the FPS text, every frame while it is up. It shows at
+once, stays 1.5 s after the last change (monotonic time, so frame skipping
+does not matter) and fades over 200 ms. While no pill has ever been asked
+for, drawing costs one compare. The shape and the five icons are made once.
+
+With hardware scaling the pill is drawn at the PS1 picture's size and the
+display enlarges it, so it lands in the same place and size on the 640x480
+screen. The emulator's own menu presents only when it changes; the menu's
+command poll repaints it when the pill appears or its opacity changes, and
+its sleep is shortened to the pill's next step so the fade and its end are
+shown there too.
+diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
+index b79dca8..8246885 100644
+--- a/src/port/r36sx/port.c
++++ b/src/port/r36sx/port.c
+@@ -839,11 +839,17 @@ static void cmd_menu_toggle(void)
+ 	enter_menu();
+ }
+ 
++static void cmd_osd(int kind, int percent)
++{
++	x7_osd_command(kind, percent);
++}
++
+ static const struct x7_cmd_ops cmd_ops = {
+ 	.save_state = cmd_state_save,
+ 	.load_state = cmd_state_load,
+ 	.menu_toggle = cmd_menu_toggle,
+ 	.cheat_set = cmd_cheat_set,
++	.osd = cmd_osd,
+ 	.batch_end = cmd_batch_end,
+ };
+ 
+@@ -878,6 +884,7 @@ static const struct x7_cmd_ops menu_cmd_ops = {
+ 	.load_state = menu_state_load,
+ 	.menu_toggle = menu_cmd_toggle,
+ 	.cheat_set = cmd_cheat_set,
++	.osd = cmd_osd,
+ 	.batch_end = cmd_batch_end,
+ };
+ 
+@@ -887,6 +894,9 @@ static const struct x7_cmd_ops menu_cmd_ops = {
+ static void menu_cmd_poll(void)
+ {
+ 	x7_cmd_poll(&menu_cmd_ops);
++	/* this menu draws only when something changes: present the pill */
++	if (in_game_menu && x7_osd_needs_frame())
++		video_flip();
+ }
+ 
+ int x7_external_menu(void)
+@@ -1003,8 +1013,13 @@ unsigned int port_menu_keys(void)
+ 	//  for a button, polling every 50 ms. Sleep until an input event
+ 	//  instead (the menus need no periodic redraw).
+ 	if (k == 0 && menu_idle) {
+-		x7_input_wait(x7_quit_requested() ? 100 : -1,
+-			      in_game_menu ? x7_cmd_fd() : -1);
++		int wait = x7_quit_requested() ? 100 : -1;
++		int osd_wait = x7_osd_wait_ms();
++
++		/* wake for the pill's fade or its end, as for a command */
++		if (osd_wait >= 0 && (wait < 0 || osd_wait < wait))
++			wait = osd_wait;
++		x7_input_wait(wait, in_game_menu ? x7_cmd_fd() : -1);
+ 		check_quit();
+ 		/* the command FIFO woke us: take the command (a half line
+ 		 * just leaves the bytes consumed, so we can sleep again) */
+diff --git a/src/port/r36sx/vout_x7.c b/src/port/r36sx/vout_x7.c
+index de79852..a598f24 100644
+--- a/src/port/r36sx/vout_x7.c
++++ b/src/port/r36sx/vout_x7.c
+@@ -213,6 +213,8 @@ void vout_update(void)
+ 			bands_top = -1;		/* the CPU path clears them again */
+ 			if (Config.ShowFps)
+ 				x7_fb_text(0, 0, pl_data.stats_msg);
++			x7_osd_draw(1, sw, sh, 0, (X7_FB_H - oh) / 2,
++				    X7_FB_W, oh);
+ 			x7_present();
+ 			return;
+ 		}
+@@ -247,6 +249,7 @@ void vout_update(void)
+ 
+ 	if (Config.ShowFps)
+ 		x7_fb_text(8, 8, pl_data.stats_msg);
++	x7_osd_draw(0, 0, 0, 0, top, X7_FB_W, out_h);
+ 	x7_present();
+ }
+ 
+diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
+index cb80af6..80e85fe 100644
+--- a/src/port/r36sx/x7_cmd.c
++++ b/src/port/r36sx/x7_cmd.c
+@@ -134,6 +134,41 @@ static int parse_two(const char *s, long *a, long *b)
+ 	return 0;
+ }
+ 
++/* X7_OSD <volume|brightness> <percent>: strictly one word and a number
++ * 0..100, so a garbled line never turns into a level. */
++int x7_osd_parse(const char *s, int *kind, int *percent)
++{
++	int k, v = 0, digits = 0;
++
++	s = skip_blank(s);
++	if (strncmp(s, "volume", 6) == 0) {
++		k = 0;
++		s += 6;
++	} else if (strncmp(s, "brightness", 10) == 0) {
++		k = 1;
++		s += 10;
++	} else
++		return -1;
++	if (*s != ' ' && *s != '\t')
++		return -1;
++	s = skip_blank(s);
++	if (*s < '0' || *s > '9')
++		return -1;
++	while (*s >= '0' && *s <= '9') {
++		if (++digits > 3)
++			return -1;
++		v = v * 10 + (*s - '0');
++		s++;
++	}
++	if (v > 100)
++		return -1;
++	if (*skip_blank(s))
++		return -1;
++	*kind = k;
++	*percent = v;
++	return 0;
++}
++
+ /* Returns the arguments when line starts with the whole command name, NULL
+  * otherwise ("MENU_TOGGLE_X" is not "MENU_TOGGLE"). */
+ static const char *match_cmd(const char *line, const char *name)
+@@ -194,6 +229,15 @@ static int run_line(char *line, const struct x7_cmd_ops *ops)
+ 		}
+ 		return 0;
+ 	}
++	if ((args = match_cmd(line, "X7_OSD"))) {
++		int kind, percent;
++
++		if (x7_osd_parse(args, &kind, &percent) == 0 && ops->osd) {
++			ops->osd(kind, percent);
++			return 1;
++		}
++		return 0;
++	}
+ 	return 0;	/* anything else: not for us */
+ }
+ 
+diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
+index 7887b50..bc6b5bf 100644
+--- a/src/port/r36sx/x7_cmd.h
++++ b/src/port/r36sx/x7_cmd.h
+@@ -28,6 +28,8 @@ struct x7_cmd_ops {
+ 	void (*load_state)(int slot);
+ 	void (*menu_toggle)(void);
+ 	void (*cheat_set)(int index, int on);
++	/* X7_OSD <volume|brightness> <percent>: the overlay x7-hwmon asks for */
++	void (*osd)(int kind, int percent);
+ 	/* once after a read that carried at least one command */
+ 	void (*batch_end)(void);
+ };
+@@ -41,6 +43,10 @@ void x7_cmd_init(void);
+  * the channel off). Run it where the pad is read, once per frame. */
+ void x7_cmd_poll(const struct x7_cmd_ops *ops);
+ 
++/* X7_OSD <volume|brightness> <0..100>; returns 0 and sets kind (0 volume,
++ * 1 brightness) and percent when the line is exactly that. */
++int x7_osd_parse(const char *args, int *kind, int *percent);
++
+ /* The channel's fd, for poll() while a menu sleeps; -1 when the channel is
+  * off. Readable means x7_cmd_poll() has something to take. */
+ int x7_cmd_fd(void);
+diff --git a/src/port/r36sx/x7_hw.c b/src/port/r36sx/x7_hw.c
+index f466fbe..f6c96e4 100644
+--- a/src/port/r36sx/x7_hw.c
++++ b/src/port/r36sx/x7_hw.c
+@@ -310,6 +310,8 @@ void x7_present_canvas_2x(const uint16_t *canvas)
+ 			}
+ 			x7_fb_write_words(y, line, X7_FB_W / 4);
+ 		}
++		x7_osd_draw(1, X7_FB_W / 2, X7_FB_H / 2, 0, 0,
++			    X7_FB_W, X7_FB_H);
+ 		x7_present();
+ 		return;
+ 	}
+@@ -331,6 +333,7 @@ void x7_present_canvas_2x(const uint16_t *canvas)
+ 		x7_fb_write_line(2 * y, line);
+ 		x7_fb_write_line(2 * y + 1, line);
+ 	}
++	x7_osd_draw(0, 0, 0, 0, 0, 0, 0);
+ 	x7_present();
+ }
+ 
+@@ -360,6 +363,447 @@ void x7_fb_text(int x, int y, const char *text)
+ 	}
+ }
+ 
++/* ------------------------------------------------- volume/brightness pill
++ *
++ * x7-hwmon sends X7_OSD <volume|brightness> <percent> on the command
++ * channel when a level changes. The pill shown over the game and over this
++ * emulator's menu follows the one the frontend draws: a vertical bar 16 px
++ * from the right edge, 44x180, with the level filled from the bottom and a
++ * white icon near the bottom. It stays 1.5 s after the last change and
++ * fades over 200 ms. Monotonic time is used, so frame skipping does not
++ * change the timing. The shape and the icons are made once. */
++
++#define OSD_W 44
++#define OSD_H 180
++#define OSD_R 22
++#define OSD_X (X7_FB_W - 16 - OSD_W)
++#define OSD_Y ((X7_FB_H - OSD_H) / 2)
++#define OSD_ICON 24
++#define OSD_ICON_X ((OSD_W - OSD_ICON) / 2)
++#define OSD_ICON_Y (OSD_H - 16 - OSD_ICON)
++#define OSD_HOLD_MS 1500
++#define OSD_FADE_MS 200
++
++struct x7_osd_state {
++	unsigned int seq;		/* 0 until the first command */
++	int kind, percent;
++	unsigned int until;		/* monotonic ms */
++	int drawn;			/* what is on the screen now */
++	int done;			/* that command is over: one compare */
++	int drawn_alpha, drawn_kind, drawn_percent;
++};
++static struct x7_osd_state x7_osd;
++static int x7_osd_ready;
++static int16_t x7_osd_x0[OSD_H], x7_osd_x1[OSD_H];
++static uint8_t x7_osd_icon[5][OSD_ICON * OSD_ICON];
++static uint16_t x7_osd_surface, x7_osd_fill, x7_osd_white;
++
++static int x7_osd_isqrt(int v)
++{
++	int r = 0;
++
++	while ((r + 1) * (r + 1) <= v)
++		r++;
++	return r;
++}
++
++static void x7_osd_px(uint8_t *m, int x, int y)
++{
++	if (x >= 0 && x < OSD_ICON && y >= 0 && y < OSD_ICON)
++		m[y * OSD_ICON + x] = 1;
++}
++
++/* a two-pixel line, enough for a 24 px glyph */
++static void x7_osd_line(uint8_t *m, int x0, int y0, int x1, int y1)
++{
++	int dx = x1 - x0, dy = y1 - y0;
++	int sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
++	int err, e2;
++
++	if (dx < 0)
++		dx = -dx;
++	if (dy < 0)
++		dy = -dy;
++	err = dx - dy;
++	for (;;) {
++		x7_osd_px(m, x0, y0);
++		x7_osd_px(m, x0 + 1, y0);
++		x7_osd_px(m, x0, y0 + 1);
++		if (x0 == x1 && y0 == y1)
++			break;
++		e2 = 2 * err;
++		if (e2 > -dy) {
++			err -= dy;
++			x0 += sx;
++		}
++		if (e2 < dx) {
++			err += dx;
++			y0 += sy;
++		}
++	}
++}
++
++/* the speaker: a box and a cone opening to the right */
++static void x7_osd_speaker(uint8_t *m)
++{
++	int x, y;
++
++	for (x = 2; x <= 12; x++) {
++		int y0, y1;
++
++		if (x <= 6) {
++			y0 = 9;
++			y1 = 14;
++		} else {
++			y0 = 9 - (5 * (x - 6)) / 6;
++			y1 = 14 + (5 * (x - 6)) / 6;
++		}
++		for (y = y0; y <= y1; y++)
++			x7_osd_px(m, x, y);
++	}
++}
++
++/* one sound wave as an arc to the right of the speaker */
++static void x7_osd_wave(uint8_t *m, int radius)
++{
++	int x, y, lo = (2 * radius - 1) * (2 * radius - 1);
++	int hi = (2 * radius + 1) * (2 * radius + 1);
++
++	for (y = 0; y < OSD_ICON; y++) {
++		for (x = 0; x < OSD_ICON; x++) {
++			int dx = 2 * x + 1 - 24, dy = 2 * y + 1 - 24;
++			int r2 = dx * dx + dy * dy;
++
++			if (dx > 1 && (dy < 0 ? -dy : dy) <= dx &&
++			    r2 >= lo && r2 <= hi)
++				x7_osd_px(m, x, y);
++		}
++	}
++}
++
++static void x7_osd_sun(uint8_t *m)
++{
++	static const int rays[8][4] = {
++		{ 12, 3, 12, 1 }, { 18, 6, 20, 4 }, { 21, 12, 23, 12 },
++		{ 18, 18, 20, 20 }, { 12, 21, 12, 23 }, { 6, 18, 4, 20 },
++		{ 3, 12, 1, 12 }, { 6, 6, 4, 4 }
++	};
++	int i, x, y;
++
++	for (y = 0; y < OSD_ICON; y++) {
++		for (x = 0; x < OSD_ICON; x++) {
++			int dx = 2 * x + 1 - 24, dy = 2 * y + 1 - 24;
++
++			if (dx * dx + dy * dy <= 121)
++				x7_osd_px(m, x, y);
++		}
++	}
++	for (i = 0; i < 8; i++)
++		x7_osd_line(m, rays[i][0], rays[i][1], rays[i][2], rays[i][3]);
++}
++
++/* A colour in the framebuffer's own 16-bit order: on this panel blue is in
++ * the low bits, but the emulator accepts a BGR panel too. */
++static uint16_t x7_osd_colour(int r, int g, int b)
++{
++	int r5 = (r * 31 + 127) / 255;
++	int g6 = (g * 63 + 127) / 255;
++	int b5 = (b * 31 + 127) / 255;
++
++	if (x7_fb_bgr)
++		return (uint16_t)((b5 << 11) | (g6 << 5) | r5);
++	return (uint16_t)((r5 << 11) | (g6 << 5) | b5);
++}
++
++static void x7_osd_init(void)
++{
++	int y;
++
++	x7_osd_ready = 1;
++	x7_osd_surface = x7_osd_colour(0x2C, 0x2C, 0x33);
++	x7_osd_fill = x7_osd_colour(0x6A, 0x5E, 0xE0);
++	x7_osd_white = x7_osd_colour(0xF0, 0xF0, 0xF4);
++
++	for (y = 0; y < OSD_H; y++) {
++		int dy2 = 0, dx2, x0, x1;
++
++		if (y < OSD_R)
++			dy2 = 2 * OSD_R - (2 * y + 1);
++		else if (y >= OSD_H - OSD_R)
++			dy2 = (2 * y + 1) - 2 * (OSD_H - OSD_R);
++		dx2 = x7_osd_isqrt(4 * OSD_R * OSD_R - dy2 * dy2);
++		x0 = (2 * OSD_R - dx2) / 2;
++		x1 = (2 * OSD_R + dx2 + 1) / 2;
++		if (x0 < 0)
++			x0 = 0;
++		if (x1 > OSD_W)
++			x1 = OSD_W;
++		x7_osd_x0[y] = (int16_t)x0;
++		x7_osd_x1[y] = (int16_t)x1;	/* exclusive */
++	}
++
++	/* 0: muted, 1..3: the waves by level, 4: brightness */
++	x7_osd_speaker(x7_osd_icon[0]);
++	x7_osd_line(x7_osd_icon[0], 15, 8, 21, 16);
++	x7_osd_line(x7_osd_icon[0], 21, 8, 15, 16);
++
++	x7_osd_speaker(x7_osd_icon[1]);
++	x7_osd_wave(x7_osd_icon[1], 5);
++
++	x7_osd_speaker(x7_osd_icon[2]);
++	x7_osd_wave(x7_osd_icon[2], 5);
++	x7_osd_wave(x7_osd_icon[2], 8);
++
++	x7_osd_speaker(x7_osd_icon[3]);
++	x7_osd_wave(x7_osd_icon[3], 5);
++	x7_osd_wave(x7_osd_icon[3], 8);
++	x7_osd_wave(x7_osd_icon[3], 11);
++
++	x7_osd_sun(x7_osd_icon[4]);
++}
++
++/* the colour at (px, py), relative to the pill's top left corner; 0 when
++ * outside the rounded shape */
++static int x7_osd_pixel(int px, int py, uint16_t *out)
++{
++	int fill_top, band, ix, iy;
++
++	if (px < 0 || px >= OSD_W || py < 0 || py >= OSD_H)
++		return 0;
++	if (px < x7_osd_x0[py] || px >= x7_osd_x1[py])
++		return 0;
++
++	band = x7_osd.kind ? 4 : (x7_osd.percent == 0 ? 0 :
++	       x7_osd.percent <= 33 ? 1 : x7_osd.percent <= 66 ? 2 : 3);
++	ix = px - OSD_ICON_X;
++	iy = py - OSD_ICON_Y;
++	if (ix >= 0 && ix < OSD_ICON && iy >= 0 && iy < OSD_ICON &&
++	    x7_osd_icon[band][iy * OSD_ICON + ix]) {
++		*out = x7_osd_white;
++		return 1;
++	}
++
++	fill_top = OSD_H - (OSD_H * x7_osd.percent + 50) / 100;
++	*out = py >= fill_top ? x7_osd_fill : x7_osd_surface;
++	return 1;
++}
++
++/* The picture leaves black bands above and below it, and those are not
++ * painted again every frame. A pill that reached one must be wiped by
++ * hand when it ends; inside the picture the next frame covers it. */
++static void x7_osd_erase_bands(int oy, int oh)
++{
++	int x, y;
++
++	for (y = 0; y < OSD_H; y++) {
++		int sy = OSD_Y + y;
++		volatile uint16_t *row;
++
++		if (sy >= oy && sy < oy + oh)
++			continue;
++		row = (volatile uint16_t *)(x7_fb +
++			(unsigned int)sy * x7_fb_pitch32);
++		for (x = 0; x < OSD_W; x++)
++			row[OSD_X + x] = 0;
++	}
++}
++
++static uint16_t x7_osd_blend(uint16_t s, uint16_t d, int a)
++{
++	int ia = 256 - a;
++	int sr = (s >> 11) & 31, sg = (s >> 5) & 63, sb = s & 31;
++	int dr = (d >> 11) & 31, dg = (d >> 5) & 63, db = d & 31;
++
++	sr = (sr * a + dr * ia) >> 8;
++	sg = (sg * a + dg * ia) >> 8;
++	sb = (sb * a + db * ia) >> 8;
++	return (uint16_t)((sr << 11) | (sg << 5) | sb);
++}
++
++void x7_osd_command(int kind, int percent)
++{
++	x7_osd.seq++;
++	x7_osd.done = 0;
++	x7_osd.kind = kind;
++	x7_osd.percent = percent;
++	x7_osd.until = x7_ticks_ms() + OSD_HOLD_MS;
++}
++
++/* up now? 1 with the opacity, 0 once it is gone */
++static int x7_osd_state(int *alpha, int *kind, int *percent)
++{
++	unsigned int now, left;
++
++	if (!x7_osd.seq)
++		return 0;
++	now = x7_ticks_ms();
++	if ((int)(now - x7_osd.until) < 0) {
++		*alpha = 255;
++		*kind = x7_osd.kind;
++		*percent = x7_osd.percent;
++		return 1;
++	}
++	left = now - x7_osd.until;
++	if (left >= OSD_FADE_MS) {
++		x7_osd.done = 1;
++		return 0;
++	}
++	*alpha = 255 - (int)(left * 255 / OSD_FADE_MS);
++	*kind = x7_osd.kind;
++	*percent = x7_osd.percent;
++	return 1;
++}
++
++/* Where the pill goes on the page and which screen pixel each of those
++ * page pixels shows. With hardware scaling the pill is drawn at the
++ * picture's own size and the display enlarges it, so it lands in the same
++ * place and size on the 640x480 screen. */
++static int x7_osd_rect(int hw, int sw, int sh, int ox, int oy, int ow, int oh,
++		       int *rx, int *ry, int *rw, int *rh,
++		       int *mapx, int *mapy)
++{
++	int i;
++
++	if (hw) {
++		int x0, x1, y0, y1;
++
++		if (sw <= 0 || sh <= 0 || ow <= 0 || oh <= 0)
++			return 0;
++		x0 = ((OSD_X - ox) * sw + ow - 1) / ow;
++		x1 = ((OSD_X + OSD_W - ox) * sw + ow - 1) / ow;
++		y0 = ((OSD_Y - oy) * sh + oh - 1) / oh;
++		y1 = ((OSD_Y + OSD_H - oy) * sh + oh - 1) / oh;
++		x0 &= ~1;
++		if (x1 & 1)
++			x1++;
++		if (x0 < 0)
++			x0 = 0;
++		if (y0 < 0)
++			y0 = 0;
++		if (x1 > sw)
++			x1 = sw;
++		if (y1 > sh)
++			y1 = sh;
++		if (x1 - x0 <= 0 || y1 - y0 <= 0)
++			return 0;
++		if (x1 - x0 > 64 || y1 - y0 > 200)
++			return 0;
++		*rx = x0;
++		*ry = y0;
++		*rw = x1 - x0;
++		*rh = y1 - y0;
++		for (i = 0; i < *rw; i++)
++			mapx[i] = ox + ((2 * (x0 + i) + 1) * ow) / (2 * sw);
++		for (i = 0; i < *rh; i++)
++			mapy[i] = oy + ((2 * (y0 + i) + 1) * oh) / (2 * sh);
++		return 1;
++	}
++
++	*rx = OSD_X;
++	*ry = OSD_Y;
++	*rw = OSD_W;
++	*rh = OSD_H;
++	for (i = 0; i < *rw; i++)
++		mapx[i] = OSD_X + i;
++	for (i = 0; i < *rh; i++)
++		mapy[i] = OSD_Y + i;
++	return 1;
++}
++
++/* Draw the pill over the page the emulator just painted. hw != 0 says the
++ * display enlarges the top-left sw x sh picture to an ow x oh window at
++ * (ox, oy). */
++void x7_osd_draw(int hw, int sw, int sh, int ox, int oy, int ow, int oh)
++{
++	int alpha, kind, percent, rx, ry, rw, rh, x, y;
++	int mapx[64], mapy[200];
++	uint16_t row[64];
++
++	if (!x7_osd.seq || x7_osd.done) {
++		x7_osd.drawn = 0;
++		return;
++	}
++	if (!x7_osd_ready)
++		x7_osd_init();
++	if (!x7_fb)
++		return;
++
++	if (!x7_osd_state(&alpha, &kind, &percent) ||
++	    !x7_osd_rect(hw, sw, sh, ox, oy, ow, oh,
++			 &rx, &ry, &rw, &rh, mapx, mapy)) {
++		if (x7_osd.drawn && !hw && oh > 0)
++			x7_osd_erase_bands(oy, oh);
++		x7_osd.drawn = 0;
++		return;
++	}
++
++	for (y = 0; y < rh; y++) {
++		volatile uint16_t *d16 = (volatile uint16_t *)(x7_fb +
++			(unsigned int)(ry + y) * x7_fb_pitch32) + rx;
++		volatile uint32_t *d32 = (volatile uint32_t *)d16;
++
++		for (x = 0; x < rw; x++) {
++			uint16_t c;
++
++			if (!x7_osd_pixel(mapx[x] - OSD_X,
++					  mapy[y] - OSD_Y, &c)) {
++				row[x] = d16[x];	/* the rounded corners */
++			} else if (alpha >= 255) {
++				row[x] = c;
++			} else {
++				row[x] = x7_osd_blend(c, d16[x], alpha);
++			}
++		}
++		for (x = 0; x < rw; x += 2)
++			d32[x / 2] = (uint32_t)row[x] |
++				((uint32_t)row[x + 1] << 16);
++	}
++
++	x7_osd.drawn = 1;
++	x7_osd.drawn_alpha = alpha;
++	x7_osd.drawn_kind = kind;
++	x7_osd.drawn_percent = percent;
++}
++
++/* for the menu, which only presents when it changes: does the page need
++ * painting again? */
++int x7_osd_needs_frame(void)
++{
++	int alpha, kind, percent;
++
++	if (!x7_osd.seq)
++		return 0;
++	if (x7_osd.done)
++		return x7_osd.drawn;
++	if (!x7_osd_state(&alpha, &kind, &percent))
++		return x7_osd.drawn;
++	if (!x7_osd.drawn)
++		return 1;
++	return alpha != x7_osd.drawn_alpha || kind != x7_osd.drawn_kind ||
++	       percent != x7_osd.drawn_percent;
++}
++
++/* how long the menu may sleep before the pill changes: -1 none, 0 now */
++int x7_osd_wait_ms(void)
++{
++	unsigned int now;
++	int left;
++
++	if (!x7_osd.seq)
++		return -1;
++	/* over and done with: the caller drew the empty page already, so no
++	 * timeout may keep it awake (a 0 here would spin the menu) */
++	if (x7_osd.done)
++		return -1;
++	now = x7_ticks_ms();
++	left = (int)(x7_osd.until - now);
++	if (left > 0)
++		return x7_osd.drawn ? left : 0;
++	if (-left >= OSD_FADE_MS)
++		return x7_osd.drawn ? 0 : -1;
++	return 16;	/* the next fade step */
++}
++
+ /* ===================================================== buttons */
+ 
+ #define PAD_NAME "X7 Game Gamepad"
+diff --git a/src/port/r36sx/x7_hw.h b/src/port/r36sx/x7_hw.h
+index 26869d4..1e79739 100644
+--- a/src/port/r36sx/x7_hw.h
++++ b/src/port/r36sx/x7_hw.h
+@@ -75,6 +75,15 @@ void x7_present_canvas_2x(const uint16_t *canvas);
+  * to the screen at screen pixel x (even), y. */
+ void x7_fb_text(int x, int y, const char *text);
+ 
++/* The volume/brightness pill (X7_OSD on the command channel): what was
++ * asked for, and drawing it before x7_present(). hw != 0 says the display
++ * enlarges the top-left sw x sh picture to an ow x oh window at (ox, oy);
++ * the pill is then drawn at the picture's size and enlarged with it. */
++void x7_osd_command(int kind, int percent);
++void x7_osd_draw(int hw, int sw, int sh, int ox, int oy, int ow, int oh);
++int x7_osd_needs_frame(void);
++int x7_osd_wait_ms(void);
++
+ /* port.c: the 8x8 font, 8 bytes per character */
+ extern const unsigned char x7_font8x8[];
+ 
