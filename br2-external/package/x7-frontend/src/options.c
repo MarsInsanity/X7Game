@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 
 #include "app.h"
+#include "colors.h"
 #include "games.h"
 #include "gfx.h"
 #include "input.h"
@@ -30,7 +31,6 @@ static int emu_choice;		/* the options panel's emulator row:
 /* the options panel's and the delete confirmation's geometry: the
  * repair panel's width (ui.c), a little higher */
 #define OPT_X	90
-#define OPT_Y	120
 #define OPT_W	460
 #define OPT_H	280
 
@@ -68,17 +68,59 @@ static void emu_label(const char *emu, char *dst, size_t n)
 
 /* the options panel's rows. The Emulator row is row 0 and selectable
  * only when the system has more than one emulator installed (else the
- * emulator is an info line instead); the Game page adds Rename and
- * Delete. emu_choice: 0 is the "System default" choice (Game page
- * only), 1..nemu the installed emulators. */
-static int opt_nrows(const struct gsystem *s)
-{
-	int n = 1;		/* Search this system */
+ * emulator is an info line instead); the Game page adds Rename, the
+ * colour choice and Delete. */
+static void opt_emu_row(char *dst, size_t n, const struct gsystem *s);
 
-	if (s->nemu > 1)
+#define OPT_MAX_ROWS	6
+enum { ROW_EMU, ROW_RENAME, ROW_COLOUR, ROW_SEARCH, ROW_DELETE, ROW_AUTO };
+
+/* Build the panel's rows once, so the drawing and the key handling can
+ * never disagree about their order. lab holds the dynamic labels; the
+ * labels[] pointers point into it. */
+static int opt_rows(const struct gsystem *s, int sys,
+		    int kinds[OPT_MAX_ROWS], char lab[OPT_MAX_ROWS][128],
+		    const char *labels[OPT_MAX_ROWS])
+{
+	int n = 0;
+
+	if (s->nemu > 1) {
+		opt_emu_row(lab[n], sizeof(lab[n]), s);
+		kinds[n] = ROW_EMU;
+		labels[n] = lab[n];
 		n++;
-	if (!panel_home)
-		n += 2;
+	}
+	if (!panel_home) {
+		snprintf(lab[n], sizeof(lab[n]), "Rename");
+		kinds[n] = ROW_RENAME;
+		labels[n] = lab[n];
+		n++;
+	}
+	snprintf(lab[n], sizeof(lab[n]), "Search this system");
+	kinds[n] = ROW_SEARCH;
+	labels[n] = lab[n];
+	n++;
+	if (!panel_home && colors_shell_ref(sys, NULL)) {
+		snprintf(lab[n], sizeof(lab[n]), "Change cartridge color");
+		kinds[n] = ROW_COLOUR;
+		labels[n] = lab[n];
+		n++;
+	}
+	if (!panel_home) {
+		/* Delete stays last: the destructive row is never next to
+		 * Rename/Search when the list changes */
+		snprintf(lab[n], sizeof(lab[n]), "Delete");
+		kinds[n] = ROW_DELETE;
+		labels[n] = lab[n];
+		n++;
+	} else {
+		snprintf(lab[n], sizeof(lab[n]),
+			 "Auto cartridge colors: < %s >",
+			 colors_auto_on() ? "On" : "Off");
+		kinds[n] = ROW_AUTO;
+		labels[n] = lab[n];
+		n++;
+	}
 	return n;
 }
 
@@ -116,9 +158,10 @@ static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
 void draw_options(void)
 {
 	const struct gsystem *s = games_get(panel_home ? sel_sys : cur_sys);
-	char buf[160], line[560], elab[96], lab[4][128];
-	const char *labels[4];
-	int ninfo, nrows, h, T, y, ry, i, n;
+	char buf[160], line[560], elab[96], lab[OPT_MAX_ROWS][128];
+	const char *labels[OPT_MAX_ROWS];
+	int kinds[OPT_MAX_ROWS];
+	int ninfo, nrows, h, T, y, ry, i;
 
 	if (!s || (!panel_home && (cur_ngames <= 0 ||
 				   sel_game >= cur_ngames))) {
@@ -132,7 +175,8 @@ void draw_options(void)
 	ninfo = 1 + (s->nemu == 1 ? 1 : 0);
 	if (!panel_home)
 		ninfo += 2;
-	nrows = opt_nrows(s);
+	nrows = opt_rows(s, panel_home ? sel_sys : cur_sys, kinds, lab,
+			 labels);
 	h = 70 + 22 * ninfo + 34 * nrows;
 	T = (480 - h) / 2;
 	draw_panel_chrome(OPT_X, T, OPT_W, h);
@@ -175,27 +219,8 @@ void draw_options(void)
 		}
 	}
 	/* the rows */
-	n = 0;
-	if (s->nemu > 1) {
-		opt_emu_row(lab[n], sizeof(lab[n]), s);
-		labels[n] = lab[n];
-		n++;
-	}
-	if (!panel_home) {
-		snprintf(lab[n], sizeof(lab[n]), "Rename");
-		labels[n] = lab[n];
-		n++;
-	}
-	snprintf(lab[n], sizeof(lab[n]), "Search this system");
-	labels[n] = lab[n];
-	n++;
-	if (!panel_home) {
-		snprintf(lab[n], sizeof(lab[n]), "Delete");
-		labels[n] = lab[n];
-		n++;
-	}
 	ry = y + 10;
-	for (i = 0; i < n; i++) {
+	for (i = 0; i < nrows; i++) {
 		if (i == opts_sel) {
 			gfx_round_rect(100, ry, 440, 30, 10, C_TRIG);
 			gfx_text(110, ry + 7, 16, C_ACCENT, labels[i]);
@@ -275,7 +300,7 @@ static int emu_index(const struct gsystem *s, const char *name)
 void open_opts(int home)
 {
 	const struct gsystem *s;
-	char entry[288];
+	char entry[G_ENTRY_MAX];
 	const char *saved = NULL;
 	int idx;
 
@@ -305,7 +330,7 @@ static void emu_cycle(int right)
 {
 	const struct gsystem *s = games_get(panel_home ? sel_sys :
 					   cur_sys);
-	char entry[288];
+	char entry[G_ENTRY_MAX];
 	int next;
 
 	if (!s)
@@ -347,7 +372,7 @@ static void do_delete(void)
 	const struct gsystem *s;
 	/* the name stays short: every message adds a fixed part to it
 	 * and both msg and the toast hold 160 bytes */
-	char folder[32], entry[288], name[120], msg[160];
+	char folder[32], entry[G_ENTRY_MAX], name[120], msg[160];
 	int rc, n, j, k;
 
 	s = games_get(cur_sys);
@@ -381,6 +406,7 @@ static void do_delete(void)
 	 * as deleted (rc -1) */
 	if (rc != -3)
 		settings_drop_entry(folder, entry);
+	colors_invalidate();
 	panel = 0;
 	/* the shown indices moved (the system may be gone): find the
 	 * system again by its folder */
@@ -428,15 +454,208 @@ static void do_delete(void)
 	ui_seq++;
 }
 
+/* --------------------------------------------------- the colour page */
+
+/* The colour page reuses panel == 3: main.c routes the buttons here as
+ * for any panel, while ui.c (which owns the panel drawing) draws neither
+ * the options panel nor its own hints for it; frame.c calls
+ * draw_color_page() over the carousel. */
+static int col_sys = -1, col_game = -1;
+static int col_sel, col_n, col_has_auto;
+static uint16_t col_auto, col_ref;
+
+static int col_choice_count(void)
+{
+	return (col_has_auto ? 2 : 1) + COLORS_NPRESETS;
+}
+
+static int col_preset(int idx)
+{
+	return idx - (col_has_auto ? 2 : 1);
+}
+
+/* the colour a choice shows: 0 is Original (draw the model as it is) */
+static uint16_t col_tint(int idx)
+{
+	int p;
+
+	if (idx == 0)
+		return 0;
+	if (col_has_auto && idx == 1)
+		return col_auto;
+	p = col_preset(idx);
+	return p >= 0 && p < COLORS_NPRESETS ? colors_preset_tint(p) : 0;
+}
+
+static uint16_t col_swatch(int idx)
+{
+	return idx == 0 ? col_ref : col_tint(idx);
+}
+
+static const char *col_name(int idx)
+{
+	int p;
+
+	if (idx == 0)
+		return "Original";
+	if (col_has_auto && idx == 1)
+		return "Auto";
+	p = col_preset(idx);
+	return colors_preset_label(p);
+}
+
+static const char *col_value(int idx)
+{
+	int p;
+
+	if (idx == 0)
+		return "original";
+	if (col_has_auto && idx == 1)
+		return "auto";
+	p = col_preset(idx);
+	return colors_preset_value(p);
+}
+
+static int col_find_value(const char *value)
+{
+	int i;
+
+	for (i = 0; i < col_choice_count(); i++)
+		if (!strcmp(col_value(i), value))
+			return i;
+	return -1;
+}
+
+static void open_color_page(void)
+{
+	const char *own;
+	uint16_t ref;
+	int i;
+
+	if (!colors_shell_ref(cur_sys, &ref))
+		return;
+	/* Auto is offered only with a picture: try the game's label now,
+	 * so the choice does not depend on whether the carousel had got
+	 * to it yet */
+	if (games_label_state(cur_sys, sel_game) == 0)
+		games_label_load(cur_sys, sel_game);
+	col_sys = cur_sys;
+	col_game = sel_game;
+	col_ref = ref;
+	col_has_auto = colors_label_auto(cur_sys, sel_game, &col_auto);
+	if (!col_has_auto)
+		col_auto = 0;
+	col_n = col_choice_count();
+	/* start on what the cartridge shows now */
+	own = colors_choice(cur_sys, sel_game);
+	i = own ? col_find_value(own) : -1;
+	if (i < 0)
+		i = colors_auto_on() && col_has_auto ? 1 : 0;
+	col_sel = i;
+	panel = 3;
+	colors_preview_set(col_sys, col_game, col_tint(col_sel));
+	ui_seq++;
+}
+
+int color_page_open(void)
+{
+	return panel == 3;
+}
+
+static void col_hint(int *cursor, const char *key, const char *label)
+{
+	int lw = gfx_text_width(12, label);
+	int gw = 25 + lw;
+	int gx = *cursor - gw;
+
+	gfx_circle((float)gx + 10, 460, 10, C_GREY);
+	gfx_text_center(gx + 10, 452, 12, C_BLACK, key);
+	gfx_text(gx + 25, 453, 12, C_BLACK, label);
+	*cursor = gx - 10;
+}
+
+/* drawn every frame the page is up, after ui.c: the page replaces the
+ * Game page's hints and the panel chrome would be clipped by the items'
+ * dirty rows if it were part of draw_ui() */
+void draw_color_page(void)
+{
+	char buf[64];
+	uint16_t sw;
+	int cursor = 630;
+
+	if (panel != 3)
+		return;
+	/* the hint row belongs to this page now */
+	gfx_fill(0, 450, 640, 30, C_WHITE);
+	draw_panel_chrome(170, 364, 300, 44);
+	sw = col_swatch(col_sel);
+	gfx_fill(190, 376, 20, 20, sw);
+	gfx_ring(200.0f, 386.0f, 10.0f, 1.0f, C_LGREY);
+	snprintf(buf, sizeof(buf), "< %s >", col_name(col_sel));
+	gfx_text_center(335, 378, 16, C_BLACK, buf);
+	col_hint(&cursor, "A", "KEEP");
+	col_hint(&cursor, "B", "CANCEL");
+}
+
+/* the Auto cartridge colors switch: Left/Right or A flips it and saves
+ * at once */
+static void auto_toggle(void)
+{
+	if (colors_auto_set(!colors_auto_on())) {
+		set_toast("Could not save the setting.");
+		return;
+	}
+	ui_seq++;
+}
+
 /* the options panel and the delete confirmation own the buttons:
- * Up/Down move, A chooses, B (or X) closes; the Emulator row cycles
- * with Left/Right */
+ * Up/Down move, A chooses, B (or X) closes; the Emulator and Auto rows
+ * cycle with Left/Right */
 void panel_key(int k)
 {
 	const struct gsystem *s = games_get(panel_home ? sel_sys :
 					   cur_sys);
+	int kinds[OPT_MAX_ROWS];
+	char lab[OPT_MAX_ROWS][128];
+	const char *labels[OPT_MAX_ROWS];
 	int nrows;
 
+	if (panel == 3) {
+		if (k == K_LEFT || k == K_RIGHT) {
+			col_sel = (col_sel +
+				   (k == K_RIGHT ? 1 : col_n - 1)) % col_n;
+			colors_preview_set(col_sys, col_game,
+					   col_tint(col_sel));
+			ui_seq++;
+		} else if (k == K_A) {
+			const char *want = col_value(col_sel);
+			const char *have = colors_choice(col_sys,
+							 col_game);
+			/* no own line means Original: keeping the same
+			 * choice must not write the file (and sync the
+			 * card) for nothing */
+			int same = have ? !strcmp(have, want) :
+				!strcmp(want, "original");
+
+			if (same) {
+				colors_preview_clear();
+				panel = 0;
+				ui_seq++;
+			} else if (colors_set_choice(col_sys, col_game,
+						     want)) {
+				set_toast("Could not save the setting.");
+			} else {
+				colors_preview_clear();
+				panel = 0;
+				ui_seq++;
+			}
+		} else if (k == K_B) {
+			colors_preview_clear();	/* nothing was saved */
+			panel = 0;
+			ui_seq++;
+		}
+		return;
+	}
 	if (panel == 2) {
 		if (k == K_UP || k == K_DOWN) {
 			del_sel = !del_sel;
@@ -461,7 +680,8 @@ void panel_key(int k)
 		ui_seq++;
 		return;
 	}
-	nrows = opt_nrows(s);
+	nrows = opt_rows(s, panel_home ? sel_sys : cur_sys, kinds, lab,
+			 labels);
 	if (k == K_UP) {
 		if (opts_sel > 0)
 			opts_sel--;
@@ -473,38 +693,42 @@ void panel_key(int k)
 	} else if (k == K_B || k == K_X) {
 		panel = 0;
 		ui_seq++;
-	} else if ((k == K_LEFT || k == K_RIGHT) && s->nemu > 1 &&
-		   opts_sel == 0) {
-		emu_cycle(k == K_RIGHT);
+	} else if (k == K_LEFT || k == K_RIGHT) {
+		if (opts_sel >= nrows)
+			return;
+		if (kinds[opts_sel] == ROW_EMU)
+			emu_cycle(k == K_RIGHT);
+		else if (kinds[opts_sel] == ROW_AUTO)
+			auto_toggle();
 	} else if (k == K_A) {
-		/* the rows in the order draw_options() builds them:
-		 * Emulator (when it is selectable), Rename, Search
-		 * this system, Delete */
-		int i = 0;
-
-		if (s->nemu > 1)
-			i++;
-		if (!panel_home) {
-			if (opts_sel == i) {
-				panel = 0;
-				open_rename();
-				return;
-			}
-			i++;
-		}
-		if (opts_sel == i) {
-			/* Search this system: the page the panel was
-			 * opened on is where the Search goes back to */
+		if (opts_sel >= nrows)
+			return;
+		switch (kinds[opts_sel]) {
+		case ROW_RENAME:
+			panel = 0;
+			open_rename();
+			break;
+		case ROW_COLOUR:
+			open_color_page();
+			break;
+		case ROW_SEARCH:
+			/* the page the panel was opened on is where the
+			 * Search goes back to */
 			panel = 0;
 			open_search_page(0,
 					 panel_home ? sel_sys : cur_sys,
 					 panel_home);
-			return;
-		}
-		if (!panel_home && opts_sel == i + 1) {
+			break;
+		case ROW_DELETE:
 			panel = 2;
 			del_sel = 0;
 			ui_seq++;
+			break;
+		case ROW_AUTO:
+			auto_toggle();
+			break;
+		default:
+			break;
 		}
 	}
 }

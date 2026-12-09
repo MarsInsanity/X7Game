@@ -12,4 +12,8 @@ void panel_key(int k);
 void draw_options(void);
 void draw_delete(void);
 
+/* the light colour page drawn over the Game page while it is open */
+int color_page_open(void);
+void draw_color_page(void);
+
 #endif

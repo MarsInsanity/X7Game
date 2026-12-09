@@ -34,6 +34,7 @@ struct r3d_item {
 	const float *open;
 	int nparts;
 	const uint16_t *tex; int tw, th;	/* label picture (RGB565), or NULL */
+	uint16_t tint, tint_ref;	/* recolour the shell: tint 0 = none */
 	int bbox[4];			/* out: x0, y0, x1, y1 drawn, for dirty rows */
 };
 

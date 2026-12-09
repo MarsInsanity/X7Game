@@ -9,9 +9,31 @@
 
 #include "games.h"
 #include "labels.h"
+#include "tint.h"
 
 struct label_slot lslot[LABELS];
 unsigned long long lclock;
+
+/* the automatic colour of a cached picture: computed when the picture is
+ * loaded, so the per-frame path is just a slot lookup */
+int games_label_auto(int i, int g, uint16_t *out)
+{
+	int j, si;
+
+	if (i < 0 || i >= nshown)
+		return 0;
+	si = shown[i];
+	for (j = 0; j < LABELS; j++)
+		if (lslot[j].live && lslot[j].sys == si &&
+		    lslot[j].game == g) {
+			if (!lslot[j].auto_ok)
+				return 0;
+			if (out)
+				*out = lslot[j].auto_color;
+			return 1;
+		}
+	return 0;
+}
 
 /* ---------------------------------------------------------- the labels */
 
@@ -60,7 +82,8 @@ int games_label_load(int i, int g)
 	struct ggame *gg;
 	uint8_t head[8];
 	uint16_t *px;
-	int w, h, j, k, st, si;
+	uint16_t auto_c = 0;
+	int w, h, j, k, st, si, auto_ok;
 	long size;
 	FILE *f;
 
@@ -133,6 +156,9 @@ int games_label_load(int i, int g)
 	}
 	fclose(f);
 
+	/* the automatic colour is read once, here */
+	auto_ok = tint_from_picture(px, w, h, &auto_c);
+
 	/* room for it: a free slot when there is one, else the least
 	 * recently used slot out. A free slot must never lose to a
 	 * cached one, so step to k when k is free, or (only while j
@@ -150,6 +176,8 @@ int games_label_load(int i, int g)
 	lslot[j].px = px;
 	lslot[j].w = w;
 	lslot[j].h = h;
+	lslot[j].auto_color = auto_c;
+	lslot[j].auto_ok = auto_ok;
 	lslot[j].used = ++lclock;
 	return 1;
 

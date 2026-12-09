@@ -27,6 +27,10 @@ struct label_slot {
 	int sys, game;		/* the system (own index) and the game */
 	uint16_t *px;		/* w * h RGB565, row by row from the top */
 	int w, h;
+	/* the automatic cartridge colour read from the picture when it
+	   was loaded, so it costs nothing per frame */
+	uint16_t auto_color;
+	int auto_ok;
 	/* the load order, for the LRU: 64-bit, so the clock cannot
 	   wrap on the 32-bit console */
 	unsigned long long used;
@@ -34,6 +38,11 @@ struct label_slot {
 
 extern struct label_slot lslot[LABELS];
 extern unsigned long long lclock;
+
+/* The automatic cartridge colour of a cached label: 1 and *out set when
+ * the label is cached and gave a usable colour (a missing label, or one
+ * still loading, gives 0). */
+int games_label_auto(int i, int g, uint16_t *out);
 
 /* games.c's tables, shared with labels.c only: it keys its cache by
  * them */

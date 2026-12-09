@@ -19,6 +19,7 @@
 #include "input.h"
 #include "kbd.h"
 #include "main.h"
+#include "options.h"
 #include "r3d.h"
 #include "scenes.h"
 #include "ui.h"
@@ -280,6 +281,11 @@ void draw_frame(double dt)
 		gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
 		draw_ui(textvis);
 		gfx_set_clip(0, 0, 640, 480);
+		/* the colour page is drawn over the carousel (and over the
+		 * Game page's hints); frame.c is the only place after
+		 * draw_ui() that owns the whole frame */
+		if (color_page_open())
+			draw_color_page();
 	}
 	/* the CRT effect runs on the whole frame (the copy is made once,
 	 * at the effect's first frame, when hi is complete) */

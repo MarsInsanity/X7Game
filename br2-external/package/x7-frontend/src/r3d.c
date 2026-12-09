@@ -15,9 +15,33 @@
 
 #include "gfx.h"
 #include "r3d.h"
+#include "tint.h"
 
 /* the largest mesh is <= 2048 verts; leave room */
 #define MAXV	4096
+
+/* A shell recolour depends only on the triangle's base colour and the
+ * item's target/reference, and a model has a handful of shell colours.
+ * The cache is reset per item drawn, so the per-frame cost is a few
+ * comparisons instead of one tint_recolor() per shell triangle. */
+#define TINT_CACHE	16
+static uint16_t tcache_in[TINT_CACHE], tcache_out[TINT_CACHE];
+static int tcache_n;
+
+static uint16_t tint_cached(uint16_t orig, uint16_t ref, uint16_t target)
+{
+	int i;
+
+	for (i = 0; i < tcache_n; i++)
+		if (tcache_in[i] == orig)
+			return tcache_out[i];
+	if (tcache_n < TINT_CACHE) {
+		tcache_in[tcache_n] = orig;
+		tcache_out[tcache_n] = tint_recolor(orig, ref, target);
+		return tcache_out[tcache_n++];
+	}
+	return tint_recolor(orig, ref, target);
+}
 
 #define SWAP3(x, y) do { int _t = (x); (x) = (y); (y) = _t; } while (0)
 
@@ -577,10 +601,12 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 	norm3(fn);
 	if (textured)
 		crop_update(m, it->tw, it->th);
+	tcache_n = 0;
 
 	for (t = 0; t < m->ntris; t++) {
 		const struct x7_tri *tr = &m->t[t];
 		int ia = tr->a, ib = tr->b, ic = tr->c;
+		uint16_t base = tr->color;
 		float area = (sx[ib] - sx[ia]) * (sy[ic] - sy[ia]) -
 			     (sy[ib] - sy[ia]) * (sx[ic] - sx[ia]);
 		float n[3], e1[3], e2[3], d1, d2, k;
@@ -616,7 +642,9 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 		k = 0.42f + 0.58f * d1 + 0.18f * d2;
 
 		/* the flat colour, packed once per triangle (8-bit work) */
-		unpack565(tr->color, &r, &g, &b);
+		if ((tr->flags & X7_TRI_SHELL) && it->tint)
+			base = tint_cached(tr->color, it->tint_ref, it->tint);
+		unpack565(base, &r, &g, &b);
 		r = (int)(r * k + 0.5f);
 		g = (int)(g * k + 0.5f);
 		b = (int)(b * k + 0.5f);

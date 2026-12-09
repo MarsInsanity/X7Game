@@ -96,7 +96,8 @@ float gscroll, gscroll_target;
 float float_a;			/* the floating amplitude envelope */
 int repair_open;
 int panel;			/* 0 none, 1 the options panel,
-					   2 the delete confirmation */
+					   2 the delete confirmation, 3 the
+					   cartridge colour page */
 int ui_seq;			/* bumped by every change of the
 					   panels, of the search page or
 					   of the keyboard: the full-frame

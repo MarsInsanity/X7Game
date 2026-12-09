@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "colors.h"
 #include "games.h"
 #include "r3d.h"
 #include "scene.h"
@@ -264,6 +265,18 @@ static void item_init(struct r3d_item *it)
 	memset(it, 0, sizeof(*it));
 }
 
+/* every drawing of a game's cartridge asks for its effective colour;
+ * the console items never do */
+static void item_color(struct r3d_item *it, int i, int g)
+{
+	uint16_t tint, ref;
+
+	if (colors_game_tint(i, g, &tint, &ref)) {
+		it->tint = tint;
+		it->tint_ref = ref;
+	}
+}
+
 /* the offsets that take an item fully off the screen (lo px, 400 native):
  * every slide off/on uses them (an item must be fully outside 0..240 lo,
  * checked by its bbox, before it is dropped) */
@@ -393,6 +406,7 @@ int build_game(struct r3d_item *items, int cap)
 		it->x = x;
 		it->y = y;
 		it->scale = scale;
+		item_color(it, cur_sys, i);
 		it->tex = games_label(cur_sys, i, &tw, &th);
 		if (!it->tex)
 			it->tex = r3d_default_label(&tw, &th);
@@ -466,6 +480,7 @@ int build_game_off(struct r3d_item *items, int cap, float t)
 		it->x = x;
 		it->y = y + yoff;
 		it->scale = scale;
+		item_color(it, cur_sys, i);
 		it->tex = games_label(cur_sys, i, &it->tw, &it->th);
 		if (!it->tex)
 			it->tex = r3d_default_label(&it->tw, &it->th);
@@ -499,6 +514,7 @@ int build_game_out(struct r3d_item *items, int cap, float t)
 		it->x = x;
 		it->y = y + yoff;
 		it->scale = scale;
+		item_color(it, cur_sys, i);
 		it->tex = games_label(cur_sys, i, &it->tw, &it->th);
 		if (!it->tex)
 			it->tex = r3d_default_label(&it->tw, &it->th);
@@ -599,6 +615,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 						p;
 				}
 				it->scale = scale;
+				item_color(it, cur_sys, i);
 				it->tex = games_label(cur_sys, i, &it->tw,
 						     &it->th);
 				if (!it->tex)
@@ -686,6 +703,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 					it->x += (o > 0 ? OUT_X : -OUT_X) *
 						(1.0f - p);
 				it->scale = scale;
+				item_color(it, cur_sys, i);
 				it->tex = games_label(cur_sys, i, &it->tw,
 						     &it->th);
 				if (!it->tex)
@@ -723,6 +741,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 		 * return it rises off the top on its own */
 		it->y = STAGE_Y + (state == ST_LAUNCH ? yoff : 0);
 		it->scale = 1.0f;
+		item_color(it, cur_sys, sel_game);
 		it->tex = games_label(cur_sys, sel_game, &it->tw, &it->th);
 		if (!it->tex)
 			it->tex = r3d_default_label(&it->tw, &it->th);
