@@ -90,9 +90,9 @@ one is loaded per frame).
 
 Generates `br2-external/package/x7-frontend/src/font_roboto.h` (generated,
 committed; the build needs neither Pillow nor the TTF) from a Roboto TTF:
-Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16 and
-20, 8-bit coverage bitmaps, advances in 1/64 px. Needs Pillow; selects the
-Regular instance of the variable font.
+Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16,
+20, 24 and 48, 8-bit coverage bitmaps, advances in 1/64 px. Needs Pillow;
+selects the Regular instance of the variable font.
 
     python3 tools/frontend/mkfont.py Roboto.ttf \
         br2-external/package/x7-frontend/src/font_roboto.h
@@ -100,3 +100,22 @@ Regular instance of the variable font.
 Roboto: Copyright 2011 The Roboto Project Authors,
 https://github.com/google/fonts/tree/main/ofl/roboto,
 SIL Open Font License 1.1.
+
+## mkicons.py
+
+Generates `br2-external/package/x7-frontend/src/icons_data.h` (generated,
+committed; the build needs neither this script nor the design file) from
+the design document. It finds the "Settings" frame's "Settings Entry"
+groups, flattens each row's vector (vertices, cubic Bezier segments) and
+fills its regions with their winding rule. The icons the design does not
+draw (the About "i", the chevron, the tick and the sun) are defined in
+the script in the same weight. Every icon is rasterised at 12, 16, 24 and
+46 px (8x8 supersampling, 8-bit coverage, aspect kept and centred in a
+pixel-aligned box), so the console only blends a mask in a colour, like
+a glyph.
+
+    python3 tools/frontend/mkicons.py document.json \
+        br2-external/package/x7-frontend/src/icons_data.h
+
+Python 3 (Pillow is not needed for the masks; the design file is the Figma
+export the owner supplied).

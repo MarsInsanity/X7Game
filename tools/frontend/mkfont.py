@@ -12,15 +12,16 @@ this script selects the Regular instance. Roboto: Copyright 2011 The Roboto
 Project Authors, SIL Open Font License 1.1,
 https://github.com/google/fonts/tree/main/ofl/roboto
 
-Sizes: pixel em size = the Figma font size: 12, 15, 16, 20. Code points
-32..255 (Latin-1), contiguous; 127..159 are empty glyphs (w = h = adv = 0).
-Every glyph: bounding box from font.getbbox(ch, anchor='ls') relative to the
-baseline origin, rendered into an 'L' image of that size, advance in 1/64 px.
+Sizes: pixel em size = the Figma font size: 12, 15, 16, 20, 24, 48.
+Code points 32..255 (Latin-1), contiguous; 127..159 are empty glyphs
+(w = h = adv = 0). Every glyph: bounding box from font.getbbox(ch,
+anchor='ls') relative to the baseline origin, rendered into an 'L' image of
+that size, advance in 1/64 px.
 """
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
-SIZES = (12, 15, 16, 20)
+SIZES = (12, 15, 16, 20, 24, 48)
 FIRST, LAST = 32, 255                 # Latin-1, contiguous
 EMPTY = set(range(127, 160))          # no glyph on the screen uses them
 
@@ -99,8 +100,8 @@ HEADER = """\
  * licensed under the SIL Open Font License 1.1:
  * https://github.com/google/fonts/tree/main/ofl/roboto
  *
- * Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16
- * and 20; 8-bit coverage bitmaps, advances in 1/64 px.
+ * Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16,
+ * 20, 24 and 48; 8-bit coverage bitmaps, advances in 1/64 px.
  */
 
 #ifndef X7_FONT_ROBOTO_H

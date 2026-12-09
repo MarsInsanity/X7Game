@@ -118,6 +118,27 @@ static void block(int x, int y, int w, int h, uint16_t c)
 	}
 }
 
+/* an 8-bit coverage mask (rows of w bytes), blended and clipped like a
+ * glyph: the icon bitmaps use it instead of carrying their own copy */
+void gfx_mask(int x, int y, int w, int h, uint16_t c, const uint8_t *mask)
+{
+	int i, j;
+
+	for (j = 0; j < h; j++) {
+		int py = y + j;
+		const uint8_t *row = &mask[(size_t)j * w];
+
+		if (py < clip_y0 || py >= clip_y1)
+			continue;
+		for (i = 0; i < w; i++) {
+			int a = row[i];
+
+			if (a)
+				cover(x + i, py, c, a);
+		}
+	}
+}
+
 void gfx_fill(int x, int y, int w, int h, uint16_t c)
 {
 	block(x, y, w, h, c);
@@ -226,9 +247,13 @@ static const struct x7_font *font_for(int size)
 		return &x7_roboto12;
 	if (size <= 15)
 		return &x7_roboto15;
-	if (size <= 16)
+	if (size <= 18)
 		return &x7_roboto16;
-	return &x7_roboto20;
+	if (size <= 22)
+		return &x7_roboto20;
+	if (size <= 36)
+		return &x7_roboto24;
+	return &x7_roboto48;
 }
 
 /* the next code point; *s advances past it. Outside the font: '?'. */
