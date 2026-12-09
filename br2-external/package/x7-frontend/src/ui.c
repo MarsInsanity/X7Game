@@ -20,6 +20,10 @@
 #include "ui.h"
 
 #define CAPACITY	"/sys/class/power_supply/battery/capacity"
+#define CHARGER		"/sys/class/power_supply/charger/online"
+#define BAT_LOW		15	/* at or below this, on battery: red */
+#define C_BAT_LOW	RGB(0xD6, 0x3A, 0x3A)
+#define C_BAT_CHG	RGB(0x3A, 0xA6, 0x52)
 
 char toast[160];
 long long toast_until;
@@ -40,6 +44,8 @@ void set_toast(const char *msg)
 
 int cap_pct = -1;		/* the battery percent, -1 unreadable */
 static long long cap_at;		/* when it was last read */
+static int charging;		/* the charger is plugged in */
+static long long chg_at;	/* when that was last read */
 int minute = -1;		/* the current minute, for the full rows */
 
 static long long read_long(const char *path)
@@ -66,7 +72,21 @@ void status_tick(void)
 {
 	long long t = now_ms();
 
-	if (t - cap_at >= 10000) {
+	/* the charger is read every second, so plugging it in turns the
+	 * icon green at once; the level changes slowly, every 10 s is
+	 * enough, but it is read again when the charger comes or goes
+	 * (the level jumps when the charging current starts or stops) */
+	if (!chg_at || t - chg_at >= 1000) {
+		int c = read_long(CHARGER) == 1;
+
+		chg_at = t;
+		if (c != charging) {
+			charging = c;
+			cap_at = t - 10000;
+			ui_seq++;	/* the icon's colour changed */
+		}
+	}
+	if (!cap_at || t - cap_at >= 10000) {	/* at once the first time */
 		long long v = read_long(CAPACITY);
 
 		cap_at = t;
@@ -109,6 +129,33 @@ static void status_text(char *buf, size_t n)
 
 /* ------------------------------------------------------------- the UI */
 
+/* The battery at (600, 16), 30x18 with the nub on the left, as before:
+ * a grey outline and, inside it, a bar as long as the charge, anchored at
+ * the end away from the nub. Black normally, red when low on battery,
+ * green while charging; an empty outline when the level is unknown. */
+static void draw_battery(void)
+{
+	const int x = 602, y = 16, w = 28, h = 18;	/* the body */
+	const int bx = x + 3, by = y + 3, bw = w - 6, bh = h - 6;
+	uint16_t c = C_BLACK;
+	int len;
+
+	gfx_fill(x, y, w, h, C_LGREY);
+	gfx_fill(x + 2, y + 2, w - 4, h - 4, C_WHITE);
+	gfx_fill(x - 2, y + 5, 2, h - 10, C_LGREY);	/* the nub */
+	if (cap_pct < 0)
+		return;
+	if (charging)
+		c = C_BAT_CHG;
+	else if (cap_pct <= BAT_LOW)
+		c = C_BAT_LOW;
+	len = (bw * cap_pct + 50) / 100;
+	if (cap_pct > 0 && len < 2)
+		len = 2;	/* a sliver stays visible until it is empty */
+	if (len > 0)
+		gfx_fill(bx + bw - len, by, len, bh, c);
+}
+
 /* the header of both pages */
 static void draw_header(void)
 {
@@ -125,8 +172,7 @@ static void draw_header(void)
 
 	status_text(buf, sizeof(buf));
 	gfx_text_right(590, 16, 16, C_BLACK, buf);
-	gfx_fill(602, 16, 28, 18, C_GREY);
-	gfx_fill(600, 21, 2, 8, C_GREY);
+	draw_battery();
 }
 
 /* the hint groups, right-aligned ending at x=630, 10 px apart: each =
