@@ -4,11 +4,14 @@ Date: Sat, 21 Nov 2026 20:41:07 -0800
 Subject: [PATCH] soc: add the R36S AVP-free RAM release driver
 
 Taken from NZEUS Deck (https://github.com/nzeuslab/nzeus-deck, commit 43ce9f30abe0956af79d32374b1962f1851c2abc), GPL-2.0.
+
+X7 Game: registers the backlight early after a 1 s quiet check (the memory
+still waits for the full check).
 ---
  drivers/soc/Kconfig     |   7 +
  drivers/soc/Makefile    |   2 +
- drivers/soc/nzeus-ram.c | 303 ++++++++++++++++++++++++++++++++++++++++
- 3 files changed, 312 insertions(+)
+ drivers/soc/nzeus-ram.c | 371 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 380 insertions(+)
  create mode 100644 drivers/soc/nzeus-ram.c
 
 diff --git a/drivers/soc/Kconfig b/drivers/soc/Kconfig
@@ -41,7 +44,7 @@ new file mode 100644
 index 000000000..60d2a9352
 --- /dev/null
 +++ b/drivers/soc/nzeus-ram.c
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,371 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * NZEUS R36S: memory that stays LOCKED at boot and is handed to Linux only
@@ -68,18 +71,27 @@ index 000000000..60d2a9352
 + *                 reversible until the next boot.
 + * With the AVP running (normal setup) nothing here changes any memory.
 + *
-+ * Brightness without the AVP: once release has proven the AVP is off, this
-+ * driver also registers a backlight device "r36s-pwm" (0..255) that programs
-+ * PWM channel 0 directly, the way the bootloader's hc-pwm driver does (clear
-+ * the channel's enable bit 7, write the low/high tick counts, set bit 7),
-+ * keeping the period the firmware left (about 270 ticks = 10 us). Before
-+ * release - i.e. whenever the AVP may own the PWM - it does not exist.
++ * Brightness without the AVP: a backlight device "r36s-pwm" (0..255) that
++ * programs PWM channel 0 directly, the way the bootloader's hc-pwm driver
++ * does (clear the channel's enable bit 7, write the low/high tick counts,
++ * set bit 7), keeping the period the firmware left (about 270 ticks = 10 us).
++ * It is registered early, about a second after probe, when a short quiet
++ * check of SYSMEM and KSHM shows the AVP is not running: the only stake
++ * there is a brightness conflict, so one second of quiet is enough. The
++ * memory itself still waits for the full 10 s check in release, because
++ * giving it away while the firmware runs would corrupt both. If the early
++ * check sees changes, release can still register the backlight after its
++ * own check passed.
++ *
++ * X7 Game: registers the backlight early after a 1 s quiet check (the memory
++ * still waits for the full 10 s check).
 + */
 +#include <linux/backlight.h>
 +#include <linux/delay.h>
 +#include <linux/device.h>
 +#include <linux/io.h>
 +#include <linux/jiffies.h>
++#include <linux/kernel.h>
 +#include <linux/mm.h>
 +#include <linux/module.h>
 +#include <linux/mod_devicetable.h>
@@ -88,6 +100,7 @@ index 000000000..60d2a9352
 +#include <linux/of_reserved_mem.h>
 +#include <linux/platform_device.h>
 +#include <linux/sysfs.h>
++#include <linux/workqueue.h>
 +#include <asm/addrspace.h>
 +#include <asm/sections.h>
 +
@@ -102,6 +115,7 @@ index 000000000..60d2a9352
 +#define AVP_MMZ0	0x04da2e50
 +#define AVP_MMZ0_LEN	0x0325d1b0	/* up to 0x08000000 */
 +#define CHECK_GAP_MS	10000
++#define EARLY_GAP_MS	1000
 +#define PWM0_BASE	0x18818414	/* channel bytes; counter 0 at +8 */
 +
 +struct nzeus_ram {
@@ -109,6 +123,8 @@ index 000000000..60d2a9352
 +	phys_addr_t start, end;
 +	struct mutex lock;
 +	bool released;
++	bool bl;			/* backlight device registered */
++	struct work_struct bl_work;
 +	void __iomem *pwm;
 +	u32 period;			/* PWM0 ticks per cycle, from the firmware */
 +};
@@ -132,7 +148,8 @@ index 000000000..60d2a9352
 +	.update_status = pwm_bl_update,
 +};
 +
-+/* Only after the AVP is proven off (release). Starts at the current level. */
++/* Only after the AVP is proven off (release or the early check). Starts at
++ * the current level. */
 +static void pwm_bl_register(struct nzeus_ram *r)
 +{
 +	struct backlight_properties props = {
@@ -143,7 +160,10 @@ index 000000000..60d2a9352
 +	struct backlight_device *bd;
 +	u32 counter, high;
 +
-+	r->pwm = devm_ioremap(r->dev, PWM0_BASE, 12);	/* shared window: no request */
++	if (r->bl)
++		return;
++	if (!r->pwm)
++		r->pwm = devm_ioremap(r->dev, PWM0_BASE, 12);	/* shared window: no request */
 +	if (!r->pwm)
 +		return;
 +	counter = readl(r->pwm + 8);
@@ -155,11 +175,13 @@ index 000000000..60d2a9352
 +	}
 +	props.brightness = DIV_ROUND_CLOSEST(high * 255, r->period);
 +	bd = devm_backlight_device_register(r->dev, "r36s-pwm", r->dev, r, &pwm_bl_ops, &props);
-+	if (IS_ERR(bd))
++	if (IS_ERR(bd)) {
 +		dev_warn(r->dev, "backlight r36s-pwm not registered: %ld\n", PTR_ERR(bd));
-+	else
++	} else {
++		r->bl = true;
 +		dev_info(r->dev, "AVP off: backlight r36s-pwm on PWM0 (period %u, level %d)\n",
 +			 r->period, props.brightness);
++	}
 +}
 +
 +static u64 hash_uncached(phys_addr_t start, size_t len)
@@ -174,6 +196,36 @@ index 000000000..60d2a9352
 +			cond_resched();
 +	}
 +	return h;
++}
++
++/*
++ * The backlight only needs to know that the AVP is not driving PWM0. Its
++ * memory stays reserved until release, so hashing only the two areas the
++ * firmware updates on its own over one second is enough for a brightness
++ * decision. A changed hash means the firmware may be running and owns the
++ * PWM bus, so leave the bootloader's backlight alone.
++ */
++static void nzeus_ram_bl_work(struct work_struct *work)
++{
++	struct nzeus_ram *r = container_of(work, struct nzeus_ram, bl_work);
++	u64 sysmem, kshm;
++	bool quiet;
++
++	sysmem = hash_uncached(AVP_SYSMEM, AVP_SYSMEM_LEN);
++	kshm = hash_uncached(AVP_KSHM, AVP_KSHM_LEN);
++	msleep(EARLY_GAP_MS);
++	quiet = hash_uncached(AVP_SYSMEM, AVP_SYSMEM_LEN) == sysmem &&
++		hash_uncached(AVP_KSHM, AVP_KSHM_LEN) == kshm;
++	mutex_lock(&r->lock);
++	if (!r->bl) {
++		if (quiet) {
++			dev_info(r->dev, "AVP quiet for 1 s: backlight r36s-pwm early\n");
++			pwm_bl_register(r);
++		} else {
++			dev_info(r->dev, "AVP areas changed in 1 s: no early backlight\n");
++		}
++	}
++	mutex_unlock(&r->lock);
 +}
 +
 +/* true if all AVP areas were unchanged over CHECK_GAP_MS. */
@@ -268,7 +320,17 @@ index 000000000..60d2a9352
 +		return -EALREADY;
 +	}
 +	if (!avp_static(NULL, NULL)) {
-+		dev_warn(dev, "AVP areas changed: firmware is running, memory stays locked\n");
++		/*
++		 * The early 1 s check may already have registered the backlight,
++		 * while the full check now says the firmware is running. Leave the
++		 * device: unregistering a backlight under a running fb notifier
++		 * buys little, and a brightness conflict is the whole stake here.
++		 * The memory itself stays locked either way.
++		 */
++		if (r->bl)
++			dev_warn(dev, "AVP areas changed in the full check, but the early 1 s check let the backlight in; keeping it (memory stays locked)\n");
++		else
++			dev_warn(dev, "AVP areas changed: firmware is running, memory stays locked\n");
 +		mutex_unlock(&r->lock);
 +		return -EBUSY;
 +	}
@@ -276,7 +338,8 @@ index 000000000..60d2a9352
 +	r->released = true;
 +	dev_info(dev, "AVP-free: gave %lu KiB (%pa..%pa) to Linux\n",
 +		 pages << (PAGE_SHIFT - 10), &r->start, &r->end);
-+	pwm_bl_register(r);
++	if (!r->bl)
++		pwm_bl_register(r);
 +	mutex_unlock(&r->lock);
 +	return count;
 +}
@@ -325,6 +388,14 @@ index 000000000..60d2a9352
 +	r->end = rmem->base + rmem->size;
 +	mutex_init(&r->lock);
 +	platform_set_drvdata(pdev, r);
++	/*
++	 * Do the quick backlight check in the background: hashing 16 MiB
++	 * uncached must not hold up boot. The driver is builtin and has
++	 * suppress_bind_attrs, so the device cannot be removed while the work
++	 * runs and the work needs no cancellation.
++	 */
++	INIT_WORK(&r->bl_work, nzeus_ram_bl_work);
++	queue_work(system_long_wq, &r->bl_work);
 +	dev_info(dev, "%pa..%pa locked (%llu KiB); released only after avp_check\n",
 +		 &r->start, &r->end, (unsigned long long)rmem->size >> 10);
 +	return 0;

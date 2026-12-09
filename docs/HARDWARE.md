@@ -105,6 +105,10 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   two frames (HiChip's driver flips the same way). 0x1883ab04 is taken to
   show the latched descriptor address (to be confirmed: if it never matches,
   the driver stops waiting for flips and logs it).
+- Backlight: `nzeus-ram` registers `r36s-pwm` after a one-second quiet check
+  of the AVP's SYSMEM and KSHM, so brightness is available early in boot.
+  The AVP's memory is still released only after the full 10 s check; the
+  short check exists only to avoid fighting a running AVP over PWM0.
 
 ## Sound
 
@@ -127,4 +131,12 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
 
 ## No RTC
 
-- The console has no real-time clock (TreeFrogUI).
+- The console has no real-time clock (TreeFrogUI), so the time is 1970 after
+  every start until it is set. `S00x7boot` keeps the wall clock as
+  `YYYY-MM-DD HH:MM:SS` in `/boot/x7game/clock`: written when the console is
+  switched off (the boot partition is still mounted then) and set with
+  `date -s` at the next start if the clock is still unset. The frontend
+  writes the same file when the user sets the time, so it also survives a
+  power cut. After a power cut the restored time is the last time that was
+  saved (when it was set or at the last clean switch-off), so it is behind by
+  however long the console was off.

@@ -13,6 +13,21 @@ start)
 	cp /etc/x7game.conf /run/x7game.conf
 	if mount -t vfat -o rw,noatime,flush,utf8,umask=022 /dev/mmcblk0p1 /boot 2>/dev/null; then
 		mkdir -p /boot/x7game/logs 2>/dev/null
+		# No clock battery: put back the time saved at the last switch-off.
+		# Only when this start did not get a time from somewhere else (the
+		# kernel without a clock starts in 1970) and the file looks right.
+		# The frontend writes the same file when the user sets the time, one
+		# line "YYYY-MM-DD HH:MM:SS" followed by a newline.
+		if [ "$(date +%Y)" -lt 2025 ] 2>/dev/null && test -f /boot/x7game/clock; then
+			cr=$(printf '\r')
+			read -r clock < /boot/x7game/clock
+			clock=${clock%"$cr"}
+			case $clock in
+			[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ [0-9][0-9]:[0-9][0-9]:[0-9][0-9])
+				date -s "$clock" >/dev/null 2>&1
+				;;
+			esac
+		fi
 		if test -f /boot/x7game/x7game.cfg; then
 			# Drop Windows line ends, "# comments" and trailing blanks, then
 			# take only KEY=VALUE lines with a value: an empty one would win
@@ -34,10 +49,29 @@ start)
 	fi
 	;;
 stop)
+	# Stop the hardware monitor first and wait for it: init runs this script
+	# as its shutdown action and only signals the services afterwards, but
+	# /boot is unmounted below. A brightness or timer change that is still
+	# waiting for its short save delay is written out by its SIGTERM handler,
+	# so it must be gone before the card goes away.
+	if hw=$(pidof x7-hwmon); then
+		kill -TERM $hw 2>/dev/null
+		i=0
+		while pidof x7-hwmon >/dev/null 2>&1 && [ $i -lt 20 ]; do
+			usleep 100000 2>/dev/null || sleep 1
+			i=$((i + 1))
+		done
+	fi
 	# a report of this session (events, USB shell, logs) for the PC:
 	# x7game/logs/last-session.log, written when the console is switched off
 	if test -d /boot/x7game/logs; then
 		/usr/sbin/x7-report session > /boot/x7game/logs/last-session.log 2>&1
+	fi
+	# Keep the time for the next start (no clock battery). /boot is still
+	# mounted here. A time before 2025 means the clock was never set, so the
+	# old file stays until the user sets one.
+	if test -d /boot/x7game && [ "$(date +%Y)" -ge 2025 ] 2>/dev/null; then
+		date '+%Y-%m-%d %H:%M:%S' > /boot/x7game/clock
 	fi
 	sync
 	umount /boot 2>/dev/null

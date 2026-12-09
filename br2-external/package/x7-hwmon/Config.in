@@ -8,8 +8,10 @@ config BR2_PACKAGE_X7_HWMON
 	  X7 Game's system daemons and tools:
 
 	  x7-hwmon: the hardware monitor daemon (started by init). It
-	  turns the console off with the power button or when the
-	  battery runs low, handles the volume keys, and reports the
+	  turns the console off with the power button, after an idle
+	  time or when the battery runs low, handles the volume and
+	  brightness keys and the idle dimming (the Display settings
+	  talk to it through /run/x7-display.req), and reports the
 	  battery, charger, headphone jack and OTG port in the event
 	  log /run/x7-events.log. "x7-hwmon --status" prints the
 	  hardware state (x7-status, x7-console and the game list's
