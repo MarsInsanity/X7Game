@@ -17,6 +17,7 @@
 #include "app.h"
 #include "fb.h"
 #include "frame.h"
+#include "frametime.h"
 #include "games.h"
 #include "gfx.h"
 #include "input.h"
@@ -376,14 +377,16 @@ int main(void)
 	}
 	if (gfx_alloc())
 		to_browser();
-	/* a white screen at once: the boot log would otherwise stay frozen
+	/* the page colour at once: the boot log would otherwise stay frozen
 	 * on screen while the card is read and the pad comes up. The
 	 * loading line goes up with it: reading the card and the lists
 	 * takes a moment on a big set, and the screen must not look
-	 * stuck */
+	 * stuck. The theme comes from its copy on the boot partition:
+	 * X7DATA, where the setting is, is not read yet */
+	theme_boot();
 	gfx_set_clip(0, 0, 640, 480);
-	gfx_fill(0, 0, 640, 480, C_WHITE);
-	gfx_text_center(320, 232, 16, C_MGREY, "Loading games...");
+	gfx_fill(0, 0, 640, 480, C_BG);
+	gfx_text_center(320, 232, 16, C_INK2, "Loading games...");
 	fb_present(gfx_hi[0], 0, 480);
 #ifdef X7_HEADLESS
 	/* the test harness checks this frame: the loading line is up
@@ -437,8 +440,10 @@ int main(void)
 			}
 			wait_ms = next_frame - now;
 			if (wait_ms <= 0) {
+				frametime_begin();
 				draw_frame((double)(now - last_frame) /
 					  1000.0);
+				frametime_end();
 				last_frame = now;
 				next_frame = now + (sliding() ? 16 : 33);
 				tick_state();
@@ -464,13 +469,15 @@ int main(void)
 				fprintf(stderr,
 					"x7fe: t=%lld s: %d frames, "
 					"%d redrawn, "
-					"%.2f ms CPU per frame\n",
+					"%.2f ms CPU per frame, %d full\n",
 					vm_now / 1000, nframes,
 					frame_redraws,
-					nframes ? ms / nframes : 0.0);
+					nframes ? ms / nframes : 0.0,
+					frame_fulls);
 				c0 = c1;
 				nframes = 0;
 				frame_redraws = 0;
+				frame_fulls = 0;
 				next_report += 1000;
 			}
 		}
@@ -509,8 +516,10 @@ int main(void)
 			now = now_ms();
 			wait_ms = next_frame - now;
 			if (wait_ms <= 0) {
+				frametime_begin();
 				draw_frame((double)(now - last_frame) /
 					  1000.0);
+				frametime_end();
 				last_frame = now;
 				next_frame = now + (sliding() ? 16 : 33);
 				tick_state();

@@ -13,6 +13,7 @@
 #include "app.h"
 #include "colors.h"
 #include "games.h"
+#include "motion.h"
 #include "r3d.h"
 #include "scene.h"
 #include "scenes.h"
@@ -244,16 +245,18 @@ static int float_centred(float o)
 static void float_bob(struct r3d_item *it, float o)
 {
 	float T = float_T;
+	/* Reduce motion: half the amplitude, or none */
+	float amp = float_a * motion_float();
 
 	if (float_centred(o)) {
 		it->tilt[0] = 3.0f * sinf(2.0f * (float)M_PI * T / 2.9f) *
-			float_a;
+			amp;
 		it->tilt[2] = 2.5f * sinf(2.0f * (float)M_PI * T / 3.7f +
-					  0.8f) * float_a;
+					  0.8f) * amp;
 		it->tilt[1] = 4.0f * sinf(2.0f * (float)M_PI * T / 4.3f +
-					  1.7f) * float_a;
+					  1.7f) * amp;
 		it->y += 1.5f * sinf(2.0f * (float)M_PI * T / 2.9f + 0.4f) *
-			float_a;
+			amp;
 	}
 }
 

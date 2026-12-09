@@ -14,10 +14,12 @@
 
 #include "app.h"
 #include "frame.h"
+#include "frametime.h"
 #include "gfx.h"
 #include "icons.h"
 #include "input.h"
 #include "main.h"
+#include "motion.h"
 #include "nav.h"
 #include "setpages.h"
 #include "slide.h"
@@ -61,6 +63,10 @@ void nav_init(void)
 	depth = 0;
 	anim = 0;
 	sysconf_init();
+	/* the settings decide the look and the motion from the first page */
+	theme_init();
+	motion_init();
+	frametime_reload();
 }
 
 int nav_tab(void)
@@ -140,11 +146,11 @@ static void draw_breadcrumb(void)
 		char buf[64];
 
 		gfx_text_fit(buf, sizeof(buf), 12, 190, name);
-		gfx_text(x, 50, 12, last ? C_ACCENT : C_MGREY, buf);
+		gfx_text(x, 50, 12, last ? C_ACCENT : C_INK2, buf);
 		x += gfx_text_width(12, buf);
 		if (!last) {
 			x += 6;
-			icon_draw(ICON_CHEVRON, x, 51, 12, C_MGREY);
+			icon_draw(ICON_CHEVRON, x, 51, 12, C_INK2);
 			x += cw + 6;
 		}
 	}
@@ -161,11 +167,12 @@ static void draw_list_hints(const struct page *p)
 	int n = 2;
 
 	if (!r || (r->flags & WF_DISABLED) || r->kind == W_SLIDER ||
+	    r->kind == W_BAR ||
 	    (r->kind == W_INFO && !(r->flags & WF_ACTION)))
 		n = 1;
 	else if (r->kind == W_TOGGLE)
 		labels[1] = "TOGGLE";
-	else if (r->kind == W_RADIO)
+	else if (r->kind == W_RADIO || r->kind == W_CARDS)
 		labels[1] = "SELECT";
 	draw_hints(letters, labels, n);
 }
@@ -195,7 +202,7 @@ void nav_draw_page(void)
 	static const char *const bl[] = { "B" }, *const bn[] = { "BACK" };
 
 	if (tab == TAB_APPS) {
-		gfx_text_center(320, 238, 20, C_BLACK, "No apps yet");
+		gfx_text_center(320, 238, 20, C_INK, "No apps yet");
 		draw_hints(bl, bn, 1);
 	} else if (tab == TAB_SETTINGS && depth > 0) {
 		draw_page(top_page());
@@ -207,7 +214,7 @@ void nav_draw_page(void)
 static void render_shown(void)
 {
 	gfx_set_clip(0, 0, 640, 480);
-	gfx_fill(0, SL_Y0, 640, 480 - SL_Y0, C_WHITE);
+	gfx_fill(0, SL_Y0, 640, 480 - SL_Y0, C_BG);
 	nav_draw_page();
 }
 
@@ -363,7 +370,7 @@ void nav_slide_frame(void)
 	else
 		slide_full(tr.dir, pos);
 	gfx_set_clip(0, 0, 640, 480);
-	gfx_fill(0, 0, 640, SL_Y0, C_WHITE);
+	gfx_fill(0, 0, 640, SL_Y0, C_BG);
 	draw_header();
 	draw_toast_if_up();
 	if (t >= 1.0f)
@@ -449,6 +456,7 @@ int nav_key(int k)
 void nav_tick(double dt)
 {
 	struct page *p;
+	double mdt = dt * (double)motion_speed();
 
 	anim = 0;
 	if (state != ST_PAGE || tab != TAB_SETTINGS)
@@ -456,15 +464,19 @@ void nav_tick(double dt)
 	p = top_page();
 	if (!p)
 		return;
-	anim = p->def->anim ? p->def->anim(p, dt) : wl_tick(&p->wl, dt);
+	/* the scroll eases faster with Reduce motion, and lands at once with
+	 * Max */
+	anim = p->def->anim ? p->def->anim(p, mdt) : wl_tick(&p->wl, mdt);
 	if (p->def->tick_ms > 0 && now_ms() >= p->next_tick) {
 		/* on the beat, not a little later each time; a long stall
 		 * does not make it catch up in a burst */
 		p->next_tick += p->def->tick_ms;
 		if (p->next_tick <= now_ms())
 			p->next_tick = now_ms() + p->def->tick_ms;
-		page_build(p);
-		ui_seq++;
+		if (!p->def->poll || p->def->poll(p)) {
+			page_build(p);
+			ui_seq++;
+		}
 	}
 	if (anim)
 		ui_seq++;

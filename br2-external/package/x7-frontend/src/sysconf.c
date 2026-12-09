@@ -464,6 +464,26 @@ int sysconf_set(const char *key, const char *value)
 	return rc;
 }
 
+int sysconf_clear(void)
+{
+	int i, n = 0, rc;
+
+	if (!loaded)
+		return -1;
+	for (i = 0; i < nlines; i++)
+		if (!lines[i].dead && lines[i].val) {
+			lines[i].dead = 1;
+			n++;
+		}
+	if (!n)
+		return 0;
+	rc = write_file();
+	if (rc)		/* the card said no: they are all back */
+		for (i = 0; i < nlines; i++)
+			lines[i].dead = 0;
+	return rc;
+}
+
 const char *sysconf_device_name(void)
 {
 	const char *v = sysconf_get(SC_DEVICE_NAME, SC_DEVICE_DEFAULT);

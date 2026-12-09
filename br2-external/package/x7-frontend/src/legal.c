@@ -359,10 +359,10 @@ static void draw_text(struct page *p)
 			gfx_text(TEXT_X, y, 16, C_ACCENT, buf);
 		} else if (ln->style == P_BULLET) {
 			if (ln->first)
-				gfx_text(TEXT_X, y, 15, C_BLACK, "-");
-			gfx_text(BULLET_X, y, 15, C_BLACK, buf);
+				gfx_text(TEXT_X, y, 15, C_INK, "-");
+			gfx_text(BULLET_X, y, 15, C_INK, buf);
 		} else {
-			gfx_text(TEXT_X, y, 15, C_BLACK, buf);
+			gfx_text(TEXT_X, y, 15, C_INK, buf);
 		}
 	}
 	/* the bar of a page taller than the screen, as in the lists */
@@ -373,7 +373,7 @@ static void draw_text(struct page *p)
 			th = 24;
 		ty = top + (int)((float)(vh - th) * scr / max_scroll(p) +
 				 0.5f);
-		gfx_round_rect(635, ty, 3, th, 1, C_LGREY);
+		gfx_round_rect(635, ty, 3, th, 1, C_INK3);
 	}
 	gfx_set_clip(0, 0, 640, 480);
 }

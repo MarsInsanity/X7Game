@@ -8,14 +8,9 @@
 
 #include "games.h"
 #include "gfx.h"
+#include "theme.h"
 
-#define C_WHITE	RGB(255, 255, 255)
-#define C_BLACK	((uint16_t)0)
-#define C_ACCENT	RGB(0x4F, 0x43, 0xAE)
-#define C_TRIG	RGB(0xB5, 0xB6, 0xE4)
-#define C_GREY	RGB(0xD9, 0xD9, 0xD9)
-#define C_LGREY	RGB(0x9A, 0x9A, 0x9A)
-#define C_MGREY	RGB(0x70, 0x70, 0x70)	/* the secondary text grey */
+/* the colours are the theme's (theme.h): C_BG, C_INK, C_ACCENT ... */
 
 /* the states */
 enum {

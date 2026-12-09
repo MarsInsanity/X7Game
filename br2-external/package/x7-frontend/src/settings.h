@@ -38,5 +38,9 @@ int settings_set(const char *sys, const char *entry, const char *key,
  * the file could not be read whole or the card refused (the lines then
  * stay, harmlessly, until the next write). */
 int settings_drop_entry(const char *sys, const char *entry);
+/* Drop every line of a key this build knows (the emulator choices, the
+ * cartridge colours), for every game: the settings reset. Lines this
+ * build does not know stay. 0 ok, -1 as above. */
+int settings_reset_all(void);
 
 #endif

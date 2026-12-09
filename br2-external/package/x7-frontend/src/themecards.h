@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * themecards - the two preview cards of the Dark mode setting: two phone
+ * shaped pictures side by side, each a tiny mock of the frontend in one
+ * theme's own colours, the chosen one outlined in the accent colour with a
+ * tick, and "Light mode" / "Dark mode" under them.
+ */
+#ifndef X7_THEMECARDS_H
+#define X7_THEMECARDS_H
+
+#define THEMECARDS_H	232	/* the height of the row */
+
+/* draw the cards of a row whose top is y; chosen is 0 (light) or 1
+ * (dark). The row's own background is the caller's. */
+void themecards_draw(int y, int chosen);
+
+#endif

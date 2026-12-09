@@ -48,6 +48,9 @@ struct page_def {
 	 * still moves. The list's own scroll is moved by nav otherwise. */
 	int (*anim)(struct page *p, double dt);
 	int tick_ms;		/* > 0: build again this often while on top */
+	/* with tick_ms: asked at every beat, and the page is built (and
+	 * redrawn) only when it says 1; without it every beat builds */
+	int (*poll)(struct page *p);
 	unsigned flags;
 };
 

@@ -151,7 +151,7 @@ static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
 }
 
 /* the options panel (X on Home or on the Game page): the title, the
- * info lines, then the option rows; the selected row has a C_TRIG
+ * info lines, then the option rows; the selected row has a C_SEL
  * round-rect background and C_ACCENT text. It replaced the INFO
  * panel, whose information (System, File, Size) is in the info lines
  * now. */
@@ -182,18 +182,18 @@ void draw_options(void)
 	draw_panel_chrome(OPT_X, T, OPT_W, h);
 	gfx_text_fit(buf, sizeof(buf), 20, OPT_W - 40,
 		     panel_home ? s->name : cur_games[sel_game].name);
-	gfx_text(110, T + 16, 20, C_BLACK, buf);
+	gfx_text(110, T + 16, 20, C_INK, buf);
 	y = T + 48;
 	if (panel_home) {
 		snprintf(line, sizeof(line), "%d game%s", s->ngames,
 			 s->ngames == 1 ? "" : "s");
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		gfx_text(110, y, 15, C_BLACK, buf);
+		gfx_text(110, y, 15, C_INK, buf);
 		y += 22;
 		if (s->nemu == 1) {
 			emu_label(s->emu[0], elab, sizeof(elab));
 			snprintf(buf, sizeof(buf), "Emulator: %s", elab);
-			gfx_text(110, y, 15, C_BLACK, buf);
+			gfx_text(110, y, 15, C_INK, buf);
 			y += 22;
 		}
 	} else {
@@ -203,18 +203,18 @@ void draw_options(void)
 		base = base ? base + 1 : g->file;
 		snprintf(line, sizeof(line), "System: %s", s->name);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		gfx_text(110, y, 15, C_BLACK, buf);
+		gfx_text(110, y, 15, C_INK, buf);
 		y += 22;
 		snprintf(line, sizeof(line), "File: %s", base);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		gfx_text(110, y, 15, C_BLACK, buf);
+		gfx_text(110, y, 15, C_INK, buf);
 		y += 22;
-		gfx_text(110, y, 15, C_BLACK, info_size);
+		gfx_text(110, y, 15, C_INK, info_size);
 		y += 22;
 		if (s->nemu == 1) {
 			emu_label(s->emu[0], elab, sizeof(elab));
 			snprintf(buf, sizeof(buf), "Emulator: %s", elab);
-			gfx_text(110, y, 15, C_BLACK, buf);
+			gfx_text(110, y, 15, C_INK, buf);
 			y += 22;
 		}
 	}
@@ -222,10 +222,10 @@ void draw_options(void)
 	ry = y + 10;
 	for (i = 0; i < nrows; i++) {
 		if (i == opts_sel) {
-			gfx_round_rect(100, ry, 440, 30, 10, C_TRIG);
+			gfx_round_rect(100, ry, 440, 30, 10, C_SEL);
 			gfx_text(110, ry + 7, 16, C_ACCENT, labels[i]);
 		} else {
-			gfx_text(110, ry + 7, 16, C_BLACK, labels[i]);
+			gfx_text(110, ry + 7, 16, C_INK, labels[i]);
 		}
 		ry += 34;
 	}
@@ -251,25 +251,25 @@ void draw_delete(void)
 	h = 70 + 22 * 3 + 34 * 2;
 	T = (480 - h) / 2;
 	draw_panel_chrome(OPT_X, T, OPT_W, h);
-	gfx_text(110, T + 16, 20, C_BLACK, "Delete this game?");
+	gfx_text(110, T + 16, 20, C_INK, "Delete this game?");
 	y = T + 48;
 	snprintf(line, sizeof(line), "\"%s\"", g->name);
 	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-	gfx_text(110, y, 15, C_BLACK, buf);
+	gfx_text(110, y, 15, C_INK, buf);
 	y += 22;
 	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40,
 		     "The game file and its picture are removed from "
 		     "X7DATA.");
-	gfx_text(110, y, 15, C_BLACK, buf);
+	gfx_text(110, y, 15, C_INK, buf);
 	y += 22;
-	gfx_text(110, y, 15, C_BLACK, "Saves and save states are kept.");
+	gfx_text(110, y, 15, C_INK, "Saves and save states are kept.");
 	y = T + 124;		/* 48 + 3*22 + 10: rows after the info */
 	for (i = 0; i < 2; i++) {
 		if (i == del_sel) {
-			gfx_round_rect(100, y, 440, 30, 10, C_TRIG);
+			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
 			gfx_text(110, y + 7, 16, C_ACCENT, rows[i]);
 		} else {
-			gfx_text(110, y + 7, 16, C_BLACK, rows[i]);
+			gfx_text(110, y + 7, 16, C_INK, rows[i]);
 		}
 		y += 34;
 	}
@@ -568,9 +568,9 @@ static void col_hint(int *cursor, const char *key, const char *label)
 	int gw = 25 + lw;
 	int gx = *cursor - gw;
 
-	gfx_circle((float)gx + 10, 460, 10, C_GREY);
-	gfx_text_center(gx + 10, 452, 12, C_BLACK, key);
-	gfx_text(gx + 25, 453, 12, C_BLACK, label);
+	gfx_circle((float)gx + 10, 460, 10, C_SURFACE);
+	gfx_text_center(gx + 10, 452, 12, C_INK, key);
+	gfx_text(gx + 25, 453, 12, C_INK, label);
 	*cursor = gx - 10;
 }
 
@@ -586,13 +586,13 @@ void draw_color_page(void)
 	if (panel != 3)
 		return;
 	/* the hint row belongs to this page now */
-	gfx_fill(0, 450, 640, 30, C_WHITE);
+	gfx_fill(0, 450, 640, 30, C_BG);
 	draw_panel_chrome(170, 364, 300, 44);
 	sw = col_swatch(col_sel);
 	gfx_fill(190, 376, 20, 20, sw);
-	gfx_ring(200.0f, 386.0f, 10.0f, 1.0f, C_LGREY);
+	gfx_ring(200.0f, 386.0f, 10.0f, 1.0f, C_INK3);
 	snprintf(buf, sizeof(buf), "< %s >", col_name(col_sel));
-	gfx_text_center(335, 378, 16, C_BLACK, buf);
+	gfx_text_center(335, 378, 16, C_INK, buf);
 	col_hint(&cursor, "A", "KEEP");
 	col_hint(&cursor, "B", "CANCEL");
 }

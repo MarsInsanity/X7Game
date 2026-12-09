@@ -31,6 +31,10 @@ void watch_close(void);			/* also gives the pad back */
 int  watch_fds(struct pollfd *fds, int max);	/* what to wait on */
 int  watch_read(void);			/* take in what is there; 1: FN
 					   was tapped */
+/* the menu has grabbed the raw button devices (there is no virtual pad):
+ * x7-hwmon cannot see the presses then. The test build says so when
+ * X7FE_RAWPAD is set. */
+int  watch_raw_grab(void);
 void watch_menu(int on);		/* grab the pad and collect its
 					   presses, or give it back */
 int  watch_key(void);			/* the next one (with auto-repeat),

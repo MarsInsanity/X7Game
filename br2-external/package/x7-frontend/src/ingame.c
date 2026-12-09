@@ -32,6 +32,7 @@
 #endif
 
 #include "app.h"
+#include "display.h"
 #include "fb.h"
 #include "games.h"
 #include "gfx.h"
@@ -505,8 +506,10 @@ static void draw_background(void)
 {
 	const uint16_t *page = fb_overlay_page();
 	const struct fb_scale *s = fb_overlay_scale();
-	/* dim and under the panel: #1E1E2A at 90 % over the dimmed */
-	static const int tint[3] = { 0x1e >> 3, 0x1e >> 2, 0x2a >> 3 };
+	/* dim and under the panel: the theme's tint (#1E1E2A in the light
+	 * theme) at 90 % over the dimmed */
+	const int tint[3] = { pal->ovl_tint[0] >> 3, pal->ovl_tint[1] >> 2,
+			      pal->ovl_tint[2] >> 3 };
 	uint16_t dim[3][64], under[3][64];
 	int xmap[640];
 	int c, v, x, y;
@@ -546,7 +549,7 @@ static void draw_background(void)
 				       t[2][p & 31];
 		}
 	}
-	gfx_fill(0, BAR_Y, 640, 480 - BAR_Y, RGB(0x12, 0x12, 0x1a));
+	gfx_fill(0, BAR_Y, 640, 480 - BAR_Y, pal->ovl_bar);
 }
 
 /* the longest start of s, in whole characters, that is at most w wide */
@@ -605,18 +608,18 @@ static int draw_wrapped(int x, int top, int step, int size, uint16_t col,
 static void draw_row(int y, int selected)
 {
 	if (selected)
-		gfx_fill(0, y, PANEL_W, ROW_H, C_ACCENT);
+		gfx_fill(0, y, PANEL_W, ROW_H, C_FILL);
 }
 
 static void draw_title(const char *title, int sel, int n)
 {
 	char pos[32];
 
-	gfx_text(20, 14, 16, C_LGREY, title);
+	gfx_text(20, 14, 16, C_OVL_TEXT2, title);
 	/* a list longer than the screen: where we are in it */
 	if (n > SUB_ROWS && sel >= 0) {
 		snprintf(pos, sizeof(pos), "%d/%d", sel + 1, n);
-		gfx_text_right(PANEL_W - 15, 14, 16, C_LGREY, pos);
+		gfx_text_right(PANEL_W - 15, 14, 16, C_OVL_TEXT2, pos);
 	}
 }
 
@@ -642,9 +645,9 @@ static void draw_top(struct menu *m)
 		int y = TOP_Y + i * ROW_H;
 
 		draw_row(y, i == m->top);
-		gfx_text(20, y + 14, 20, C_WHITE, item_name[i]);
+		gfx_text(20, y + 14, 20, C_OVL_TEXT, item_name[i]);
 		if (i >= IT_SAVE && i <= IT_CONTROLS)
-			gfx_text_right(PANEL_W - 15, y + 14, 20, C_WHITE, ">");
+			gfx_text_right(PANEL_W - 15, y + 14, 20, C_OVL_TEXT, ">");
 	}
 }
 
@@ -671,7 +674,7 @@ static void draw_slots(struct menu *m)
 
 	draw_title(m->page == PAGE_SAVE ? "Save" : "Load", m->sel, n);
 	if (!m->pattern) {
-		gfx_text(20, SUB_Y + 14, 16, C_LGREY, "Not available yet");
+		gfx_text(20, SUB_Y + 14, 16, C_OVL_TEXT2, "Not available yet");
 		return;
 	}
 	first = scroll_to(m, n);
@@ -686,10 +689,10 @@ static void draw_slots(struct menu *m)
 			snprintf(name, sizeof(name), "Slot %d", slot);
 		else
 			snprintf(name, sizeof(name), "Quick save");
-		gfx_text(20, y + 14, 20, grey ? C_MGREY : C_WHITE, name);
+		gfx_text(20, y + 14, 20, grey ? C_OVL_TEXT3 : C_OVL_TEXT, name);
 		if (!slot)
 			gfx_text(28 + gfx_text_width(20, name), y + 20, 12,
-				 i == m->sel ? C_GREY : C_LGREY, "slot 0");
+				 i == m->sel ? C_OVL_HI : C_OVL_TEXT2, "slot 0");
 		if (m->used[slot]) {
 			localtime_r(&m->when[slot], &tm);
 			/* without a clock battery the time may never have
@@ -701,8 +704,8 @@ static void draw_slots(struct menu *m)
 					 &tm);
 		}
 		gfx_text_right(PANEL_W - 15, y + 17, 15,
-			       i == m->sel ? C_WHITE :
-			       m->used[slot] ? C_GREY : C_MGREY, when);
+			       i == m->sel ? C_OVL_TEXT :
+			       m->used[slot] ? C_OVL_HI : C_OVL_TEXT3, when);
 	}
 }
 
@@ -718,7 +721,7 @@ static void draw_overwrite(struct menu *m)
 		int y = SUB_Y + i * ROW_H;
 
 		draw_row(y, i == m->sel);
-		gfx_text(20, y + 14, 20, C_WHITE, answer[i]);
+		gfx_text(20, y + 14, 20, C_OVL_TEXT, answer[i]);
 	}
 }
 
@@ -736,8 +739,8 @@ static void draw_no_cheats(struct menu *m)
 	char path[4200];
 	size_t n;
 
-	gfx_text(20, SUB_Y + 14, 16, C_LGREY, "No cheats for this game");
-	gfx_text(20, SUB_Y + 54, 15, C_LGREY, "Cheat files go here:");
+	gfx_text(20, SUB_Y + 14, 16, C_OVL_TEXT2, "No cheats for this game");
+	gfx_text(20, SUB_Y + 54, 15, C_OVL_TEXT2, "Cheat files go here:");
 	if (!m->cheat_file) {
 		snprintf(path, sizeof(path), "%s", m->retroarch ?
 			 "X7DATA/cheats/<core name>/<game>.cht" :
@@ -758,7 +761,7 @@ static void draw_no_cheats(struct menu *m)
 					 id + 1);
 		}
 	}
-	draw_wrapped(20, SUB_Y + 76, 20, 15, C_LGREY, PANEL_W - 35, 12, path);
+	draw_wrapped(20, SUB_Y + 76, 20, 15, C_OVL_TEXT2, PANEL_W - 35, 12, path);
 }
 
 static void draw_cheats(struct menu *m)
@@ -779,12 +782,12 @@ static void draw_cheats(struct menu *m)
 		draw_row(y, i == m->sel);
 		/* two lines: names often differ only at their ends */
 		if (gfx_text_width(15, c->desc) <= w)
-			gfx_text(20, y + 17, 15, C_WHITE, c->desc);
+			gfx_text(20, y + 17, 15, C_OVL_TEXT, c->desc);
 		else
-			draw_wrapped(20, y + 7, 20, 15, C_WHITE, w, 2,
+			draw_wrapped(20, y + 7, 20, 15, C_OVL_TEXT, w, 2,
 				     c->desc);
 		gfx_text_right(PANEL_W - 15, y + 17, 15,
-			       c->on || i == m->sel ? C_WHITE : C_LGREY,
+			       c->on || i == m->sel ? C_OVL_TEXT : C_OVL_TEXT2,
 			       c->on ? "On" : "Off");
 	}
 }
@@ -824,8 +827,8 @@ static void draw_controls(struct menu *m)
 	for (i = 0; line[i][0]; i++) {
 		int y = SUB_Y + 8 + i * 28;
 
-		gfx_text(20, y, 15, C_WHITE, line[i][0]);
-		gfx_text_right(PANEL_W - 15, y, 15, C_GREY, line[i][1]);
+		gfx_text(20, y, 15, C_OVL_TEXT, line[i][0]);
+		gfx_text_right(PANEL_W - 15, y, 15, C_OVL_HI, line[i][1]);
 	}
 }
 
@@ -835,9 +838,9 @@ static int draw_hint(int right, const char *button, const char *label)
 {
 	int x = right - 25 - gfx_text_width(12, label);
 
-	gfx_circle((float)x + 10, 460, 10, C_GREY);
-	gfx_text_center(x + 10, 452, 12, C_BLACK, button);
-	gfx_text(x + 25, 453, 12, C_WHITE, label);
+	gfx_circle((float)x + 10, 460, 10, C_OVL_PILL);
+	gfx_text_center(x + 10, 452, 12, C_INK, button);
+	gfx_text(x + 25, 453, 12, C_OVL_TEXT, label);
 	return x - 10;
 }
 
@@ -860,8 +863,8 @@ static void draw_menu(struct menu *m)
 	if (m->toast[0]) {
 		int w = gfx_text_width(15, m->toast) + 24;
 
-		gfx_round_rect(320 - w / 2, 400, w, 30, 10, C_GREY);
-		gfx_text_center(320, 406, 15, C_BLACK, m->toast);
+		gfx_round_rect(320 - w / 2, 400, w, 30, 10, C_OVL_PILL);
+		gfx_text_center(320, 406, 15, C_INK, m->toast);
 	}
 	fb_overlay_show(gfx_hi[0]);
 	m->dirty = 0;
@@ -1040,8 +1043,13 @@ static void menu_loop(struct menu *m, struct game *g)
 			resume_with(m, NULL);
 			continue;
 		}
-		while (!m->done && (k = watch_key()) >= 0)
+		while (!m->done && (k = watch_key()) >= 0) {
+			/* with the raw pad grabbed x7-hwmon sees no button:
+			 * keep the screen from dimming under the menu */
+			if (watch_raw_grab())
+				display_active();
 			menu_key(m, k);
+		}
 		if (m->toast[0] && now_ms() >= m->toast_until) {
 			m->toast[0] = 0;
 			m->dirty = 1;

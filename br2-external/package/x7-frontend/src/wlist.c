@@ -3,7 +3,7 @@
  * wlist - the widget list of the settings pages.
  *
  * The look follows the Settings list: full-width rows, the focused one on
- * C_TRIG with its text and icons in C_ACCENT, the others black on white.
+ * C_SEL with its text and icons in C_ACCENT, the others C_INK on C_BG.
  * Drawing assumes the whole screen is the clip (the pages only draw on a
  * full frame) and leaves it that way.
  */
@@ -15,6 +15,7 @@
 #include "gfx.h"
 #include "icons.h"
 #include "input.h"
+#include "themecards.h"
 #include "wlist.h"
 
 #define SCREEN_W	640
@@ -30,6 +31,10 @@ static int row_h(const struct wrow *r)
 		return 100;
 	case W_SLIDER:
 		return 76;
+	case W_CARDS:
+		return THEMECARDS_H;
+	case W_BAR:
+		return 96;
 	case W_SECTION:
 		return 44;
 	case W_SPACER:
@@ -248,6 +253,25 @@ struct wrow *wl_slider(struct wlist *l, int id, const char *title, int icon,
 	return r;
 }
 
+struct wrow *wl_cards(struct wlist *l, int id, const char *title, int pos)
+{
+	struct wrow *r = add(l, W_CARDS, id);
+
+	r->pos = pos != 0;
+	set_text(r->title, sizeof(r->title), title);
+	return r;
+}
+
+struct wrow *wl_bar(struct wlist *l, int id, const char *title, int icon,
+		    int min, int max, int step, int pos)
+{
+	struct wrow *r = wl_slider(l, id, title, icon, min, max, step, pos);
+
+	if (r != &l->sink)
+		r->kind = W_BAR;
+	return r;
+}
+
 struct wrow *wl_radio(struct wlist *l, int id, const char *title,
 		      const char *sub, int chosen)
 {
@@ -373,7 +397,13 @@ int wl_key(struct wlist *l, int k)
 		if (!r || (r->flags & WF_DISABLED))
 			return WL_NONE;
 		d = k == K_LEFT ? -1 : 1;
-		if (r->kind == W_SLIDER) {
+		if (r->kind == W_CARDS) {
+			if (r->pos == (d > 0))
+				return WL_NONE;
+			r->pos = d > 0;
+			return WL_CHANGED;
+		}
+		if (r->kind == W_SLIDER || r->kind == W_BAR) {
 			int p = r->pos + d * r->step;
 
 			if (p < r->min)
@@ -399,8 +429,13 @@ int wl_key(struct wlist *l, int k)
 		}
 		return WL_NONE;
 	case K_A:
-		if (!r || (r->flags & WF_DISABLED) || r->kind == W_SLIDER)
+		if (!r || (r->flags & WF_DISABLED) || r->kind == W_SLIDER ||
+		    r->kind == W_BAR)
 			return WL_NONE;
+		if (r->kind == W_CARDS) {	/* A picks the other card */
+			r->pos = !r->pos;
+			return WL_CHANGED;
+		}
 		if (r->kind == W_INFO && !(r->flags & WF_ACTION))
 			return WL_NONE;	/* a plain reading */
 		if (r->kind == W_TOGGLE) {
@@ -430,13 +465,13 @@ int wl_tick(struct wlist *l, double dt)
 /* a switch: the track and a white knob, at the right edge */
 static void draw_switch(int x, int cy, int on, int sel, int disabled)
 {
-	uint16_t track = on ? C_ACCENT : (sel ? C_MGREY : C_LGREY);
+	uint16_t track = on ? C_FILL : (sel ? C_INK2 : C_INK3);
 
 	if (disabled)
-		track = C_GREY;
+		track = C_SURFACE;
 	gfx_round_rect(x, cy - 12, 44, 24, 12, track);
 	gfx_circle((float)x + (on ? 32.0f : 12.0f), (float)cy, 9.0f,
-		   C_WHITE);
+		   C_KNOB);
 }
 
 static void draw_slider(const struct wrow *r, int y, int sel, uint16_t ink)
@@ -454,19 +489,41 @@ static void draw_slider(const struct wrow *r, int y, int sel, uint16_t ink)
 	kx1 = tx1 - 10;
 	kx = kx0 + (int)((float)(kx1 - kx0) * (float)(r->pos - r->min) /
 			 (float)(r->max - r->min) + 0.5f);
-	gfx_round_rect(tx0, ty, tx1 - tx0, 6, 3, sel ? C_WHITE : C_GREY);
+	gfx_round_rect(tx0, ty, tx1 - tx0, 6, 3, sel ? C_BG : C_SURFACE);
 	if (kx > tx0)
-		gfx_round_rect(tx0, ty, kx - tx0, 6, 3, C_ACCENT);
-	gfx_circle((float)kx, (float)(ty + 3), 10.0f, C_ACCENT);
+		gfx_round_rect(tx0, ty, kx - tx0, 6, 3, C_FILL);
+	gfx_circle((float)kx, (float)(ty + 3), 10.0f, C_FILL);
+}
+
+/* the brightness bar: a wide rounded track, the filled part (never less
+ * than the round end that holds the icon) in the accent fill, a sun inside
+ * at the left, no knob */
+static void draw_bar(const struct wrow *r, int y, int sel, uint16_t ink,
+		     uint16_t subc)
+{
+	const int bx = PAD, bw = SCREEN_W - 2 * PAD, bh = 44, by = y + 40;
+	int fw = bh + (int)((float)(bw - bh) * (float)(r->pos - r->min) /
+			    (float)(r->max - r->min) + 0.5f);
+	char buf[128];
+	int iw = icon_width(r->icon, 24);
+
+	gfx_text_fit(buf, sizeof(buf), 20, 440, r->title);
+	gfx_text(PAD, y + 8, 20, ink, buf);
+	gfx_text_right(SCREEN_W - PAD, y + 10, 16, subc, r->value);
+	gfx_round_rect(bx, by, bw, bh, bh / 2, sel ? C_BG : C_SURFACE);
+	gfx_round_rect(bx, by, fw, bh, bh / 2, C_FILL);
+	if (r->icon != WL_NOICON)
+		icon_draw(r->icon, bx + (bh - iw) / 2, by + (bh - 24) / 2, 24,
+			  C_ONACC);
 }
 
 static void draw_entry(const struct wrow *r, int y, int sel)
 {
-	uint16_t ink = sel ? C_ACCENT : C_BLACK;
+	uint16_t ink = sel ? C_ACCENT : C_INK;
 	int iw = r->icon != WL_NOICON ? icon_width(r->icon, 46) : 0;
 
 	if (sel)
-		gfx_fill(0, y, SCREEN_W, 100, C_TRIG);
+		gfx_fill(0, y, SCREEN_W, 100, C_SEL);
 	if (iw)
 		icon_draw(r->icon, 43 - iw / 2, y + 27, 46, ink);
 	gfx_text(86, y + 26, 24, ink, r->title);
@@ -477,8 +534,8 @@ static void draw_row(const struct wrow *r, int y, int sel)
 {
 	int h = row_h(r);
 	int dis = r->flags & WF_DISABLED;
-	uint16_t ink = sel ? C_ACCENT : C_BLACK;
-	uint16_t subc = sel ? C_ACCENT : C_MGREY;
+	uint16_t ink = sel ? C_ACCENT : C_INK;
+	uint16_t subc = sel ? C_ACCENT : C_INK2;
 	int right = SCREEN_W - PAD;	/* where the right-hand things end */
 	int cy = y + h / 2;
 	char buf[128];
@@ -495,19 +552,19 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	if (r->kind == W_SPACER) {
 		if (r->flags & WF_DIVIDER)
 			gfx_fill(PAD, y + r->h / 2, SCREEN_W - 2 * PAD, 1,
-				 C_GREY);
+				 C_SURFACE);
 		return;
 	}
 	if (r->kind == W_TEXT) {
-		gfx_text_center(SCREEN_W / 2, y + 10, 16, C_MGREY, r->title);
+		gfx_text_center(SCREEN_W / 2, y + 10, 16, C_INK2, r->title);
 		return;
 	}
 	if (dis) {
-		ink = sel ? C_MGREY : C_LGREY;
+		ink = sel ? C_INK2 : C_INK3;
 		subc = ink;
 	}
 	if (sel)
-		gfx_fill(0, y, SCREEN_W, h, C_TRIG);
+		gfx_fill(0, y, SCREEN_W, h, C_SEL);
 
 	/* the right-hand side: a switch, a tick, a chevron, a value */
 	switch (r->kind) {
@@ -524,6 +581,8 @@ static void draw_row(const struct wrow *r, int y, int sel)
 		}
 		break;
 	case W_SLIDER:
+	case W_BAR:
+	case W_CARDS:
 		break;
 	default:
 		if (r->flags & WF_CHEVRON) {
@@ -533,7 +592,7 @@ static void draw_row(const struct wrow *r, int y, int sel)
 			right -= iw + 8;
 		}
 		if (r->value[0]) {
-			uint16_t vc = dis ? ink : (sel ? C_ACCENT : C_MGREY);
+			uint16_t vc = dis ? ink : (sel ? C_ACCENT : C_INK2);
 
 			gfx_text_right(right, cy - 10, 16, vc, r->value);
 			right -= gfx_text_width(16, r->value) + 16;
@@ -541,6 +600,14 @@ static void draw_row(const struct wrow *r, int y, int sel)
 		break;
 	}
 
+	if (r->kind == W_CARDS) {
+		themecards_draw(y, r->pos);
+		return;
+	}
+	if (r->kind == W_BAR) {
+		draw_bar(r, y, sel, ink, subc);
+		return;
+	}
 	if (r->kind == W_SLIDER) {
 		gfx_text_fit(buf, sizeof(buf), 20, 440, r->title);
 		gfx_text(PAD, y + 8, 20, ink, buf);
@@ -578,7 +645,7 @@ static void draw_scrollbar(const struct wlist *l)
 		ty = l->view_top;
 	if (ty + th > WL_BOTTOM)
 		ty = WL_BOTTOM - th;
-	gfx_round_rect(SCREEN_W - 5, ty, 3, th, 1, C_LGREY);
+	gfx_round_rect(SCREEN_W - 5, ty, 3, th, 1, C_INK3);
 }
 
 void wl_draw(const struct wlist *l)
