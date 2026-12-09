@@ -8,9 +8,11 @@ Build-time helpers for the x7-frontend package
 Packs the 3D models into the frontend's `.x7s` files: for every
 `assets/models/systems/<id>.json` it reads the console and media OBJ
 (via `tools/models/x7model.py`, like `tools/models/scene.py`) and writes
-`<out>/<id>.x7s`. The Buildroot package runs it while building
-(`x7-frontend.mk`); the files are installed to
-`/usr/share/x7game/frontend/models/`.
+`<out>/<id>.x7s`. It also packs every `assets/models/settings/<id>.json`
+into `<out>/settings/<id>.x7m` (see below). The Buildroot package runs it
+while building (`x7-frontend.mk`); the files are installed to
+`/usr/share/x7game/frontend/models/` and
+`/usr/share/x7game/frontend/models/settings/`.
 
     python3 tools/frontend/mkmodels.py assets/models OUT_DIR
 
@@ -27,6 +29,36 @@ the frontend can recolour the shell without touching labels, contacts,
 screws or windows. The line is optional (no line means no shell, which is
 correct for optical discs and the arcade PCB); an empty line, an unknown
 material, or a material whose MTL `Kd` does not match its name is an error.
+
+### Settings-page models (`.x7m`)
+
+A settings-page model follows a live value (the battery's charge, the card's
+usage, the R36S's colour). `mkmodels.py` packs each one into
+`settings/<id>.x7m`; `br2-external/package/x7-frontend/src/setmodel.c` loads
+it and builds the mesh for a state. The format is documented in the
+`mkmodels.py` docstring; it carries:
+
+- the mesh in exactly scene.c's record layout, so the same code reads it:
+  vertices, triangles with RGB565 colours, UVs, the picture aspect and
+  fallback, and a group index byte;
+- the OBJ group names (index 1..N; 0 means none);
+- the json's numbers: the view, the level fill range/axis and its charge
+  colours, the charging groups, the storage categories (id, name, colour,
+  preview share) and mapping, the R36S presets and default;
+- the `SHELL` flag on the R36S shell triangles, and the pack-only `TINT`
+  flag (bit 7) on the triangles the live value recolours (`materials` for the
+  battery; the `segment` group's `material` triangles for storage). A colour
+  alone cannot say which material it came from, so this is resolved here.
+
+The state output gives every output triangle its own three vertices, like
+`tools/models/settings.py`'s `scene()`; the battery and R36S pass their
+triangles through once, while the storage `seg` group is emitted once per
+drawn stretch. The buffers are allocated once at load. The 0.25 cm minimum
+stretch for the storage bar is
+`X7M_MIN_STRETCH_CM` in `setmodel.h`: a narrower positive share is widened
+to it, taken from the free space; if the shares already fill the bar, all
+stretches are scaled down together. The reference `settings.py` has no such
+floor, so a comparison must apply the same rule before calling it.
 
 ## mklabel.py
 

@@ -8,11 +8,11 @@ PREFIX ?= /usr
 PROGRAM = x7-frontend
 SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	games.c gamelist.c labels.c settings.c kbd.c fb.c input.c gfx.c r3d.c \
-	scene.c colors.c tint.c ingame.c
+	scene.c colors.c tint.c ingame.c setmodel.c
 OBJS = $(SOURCES:.c=.o)
 HEADERS = app.h main.h ui.h frame.h scenes.h search.h options.h launch.h \
 	games.h gamelist.h labels.h settings.h kbd.h fb.h input.h gfx.h r3d.h \
-	scene.h colors.h tint.h ingame.h font_roboto.h
+	scene.h colors.h tint.h ingame.h setmodel.h font_roboto.h
 
 all: $(PROGRAM)
 
@@ -43,6 +43,7 @@ input.o: input.c input.h
 gfx.o: gfx.c gfx.h font_roboto.h
 r3d.o: r3d.c gfx.h r3d.h scene.h tint.h
 scene.o: scene.c scene.h
+setmodel.o: setmodel.c setmodel.h scene.h
 colors.o: colors.c colors.h games.h labels.h scene.h settings.h tint.h
 tint.o: tint.c scene.h tint.h
 

@@ -26,7 +26,17 @@ endef
 define X7_FRONTEND_INSTALL_TARGET_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR="$(TARGET_DIR)" PREFIX=/usr install
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models
-	$(INSTALL) -m 0644 $(@D)/models/*.x7s $(TARGET_DIR)/usr/share/x7game/frontend/models/
+	for f in $(@D)/models/*.x7s; do \
+		if [ -e "$$f" ]; then \
+			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/; \
+		fi; \
+	done
+	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models/settings
+	for f in $(@D)/models/settings/*.x7m; do \
+		if [ -e "$$f" ]; then \
+			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/settings/; \
+		fi; \
+	done
 endef
 
 $(eval $(generic-package))
