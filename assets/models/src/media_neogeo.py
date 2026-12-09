@@ -40,7 +40,7 @@ C = 0.3                       # top bevel
 SX, SX0, YD = 5.6, 4.7, 12.8  # shoulder starts at |x| = SX; dip floor |x| < SX0 at y = YD
 LX, LY0, LY1 = 4.55, 5.8, 12.46         # label half width, bottom
 
-m = Model('neogeo', 'media')
+m = Model('neogeo', 'media', shell=[SHELL, BEVEL, RIDGE, GROOVE])
 
 # ---------------------------------------------------------------- shell
 top = [(-hw, H), (-SX, H), (-SX0, YD), (SX0, YD), (SX, H), (hw, H)]   # top edge, left to right

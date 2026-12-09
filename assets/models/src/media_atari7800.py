@@ -37,7 +37,7 @@ ZR = ZF - 0.1               # recess floor
 EX = 3.55                   # end label half width
 SX, SZ, SD = 3.3, 0.5, 0.6  # connector opening: x +-SX, z +-SZ, depth SD
 
-m = Model('atari7800', 'media')
+m = Model('atari7800', 'media', shell=[SHELL, SIDE, RECESS])
 polys = []                  # (points, colour, normal): T-junctions fixed at the end
 
 

@@ -47,7 +47,7 @@ ZL = ZF - 0.05               # floor of the label recess
 LX0, LX1, LY0, LY1 = -2.15, 2.15, 0.48, 2.75   # label recess (= picture area)
 SY, SD = 2.92, 0.13          # logo strip above the label: bottom, gap below the arch
 
-m = Model('gba', 'media')
+m = Model('gba', 'media', shell=[GREY, GREY_D, GREY_L, PLATE])
 
 
 def top_y(x):

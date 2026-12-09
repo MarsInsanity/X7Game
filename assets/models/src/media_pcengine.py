@@ -33,7 +33,7 @@ GRIP = (232, 234, 240)            # raised grip mark
 RIDGE = (128, 130, 142)           # grip ridges
 LABEL = (52, 64, 132)             # plain label colour (picture fallback)
 
-m = Model('pcengine', 'media')
+m = Model('pcengine', 'media', shell=[CARD, BACK, EDGE, PANEL, GRIP, RIDGE])
 
 # the card: a closed rounded slab
 m.extrude_xy(Model.rounded_rect(X0, 0.0, X1, H, R, segments=3), Z0, Z1, CARD, back=BACK, side=EDGE)

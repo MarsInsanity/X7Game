@@ -32,7 +32,7 @@ GY = 5.2                        # grip end starts here
 GZB, GZF = -0.42, 0.48          # grip end back / front
 CH = 0.3                        # chamfer at the bottom corners
 
-m = Model('wswan', 'media')
+m = Model('wswan', 'media', shell=[SHELL, SHELL_L, SHELL_M])
 
 # main slab (front face = floor of the label recess), chamfered bottom corners
 body = [(X0 + CH, 0), (X1 - CH, 0), (X1, CH), (X1, GY), (X0, GY), (X0, CH)]

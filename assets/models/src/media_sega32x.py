@@ -45,7 +45,7 @@ TY0, TY1, TB, TT = 0.9, 4.9, 2.9, 3.7   # lower front trapezoid panel (bottom, t
 OX, OZ, OY = 4.7, 0.55, 0.8           # bottom opening (half width, half depth, cavity height)
 BX = 4.3                              # board half width
 
-m = Model('sega32x', 'media')
+m = Model('sega32x', 'media', shell=[SHELL, ROLL, RIDGE, PANEL])
 
 
 def face(pts, z, color, nz):

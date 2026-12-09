@@ -7,9 +7,9 @@ What makes it a PlayStation disc is the black-tinted polycarbonate: the
 whole read side is near black (a faint purple-blue sheen), and wherever no
 print covers the plastic on the label side it reads black too: the clamping
 hub around the hole and a thin rim at the outer edge. Seen from the label
-side: the dark hub around the hole (out to ~3.8 cm across), a narrow bright
-silver band (the metal layer at the stacking ring), the printed label (the
-game's picture) from 4.6 cm to 11.8 cm across, and the thin black rim.
+side: the dark hub around the hole (out to ~3.8 cm across), a narrow dark-grey
+ring (the metal layer at the stacking ring), the printed label (the game's
+picture) from 4.6 cm to 11.8 cm across, and the thin black rim.
 
 Layout: centre at (0, 6, 0); the lowest outer vertex touches y = 0. The
 disc body runs z = -0.06 .. +0.06 (1.2 mm); the picture is a ring lifted
@@ -24,12 +24,22 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'tools', 'models'))
 from x7model import Model
 
-LABEL = (176, 178, 188)       # picture fallback: a plain light-grey printed label
+# Palette: a black disc has four near-black shades rather than a silver CD's
+# five. Two face groups share the same black, so they keep separate keys.
+BLACK = (24, 24, 24)          # the clamping hub and the outer rim
+DEEP = (16, 16, 16)           # the read side
+DARK = (33, 32, 33)           # outer edge and hole wall
+GREY = (66, 65, 66)           # the metal band, now dark grey
+
+# Material keys, in the old palette's order: HUB and RIM are separate groups
+# of faces that are now both BLACK (see m.recolor below).
 SILVER = (230, 232, 240)      # metal band between the hub and the print
 HUB = (44, 40, 58)            # black-tinted clear hub (label side)
 RIM = (26, 22, 34)            # black plastic rim outside the print
-UNDER = (40, 32, 62)          # the black read side (faint purple sheen)
-EDGE = (78, 72, 96)           # outer edge and hole wall (tinted clear plastic)
+UNDER = (40, 32, 62)          # the black read side
+EDGE = (78, 72, 96)           # outer edge and hole wall
+
+LABEL = (176, 178, 188)       # picture fallback: a plain light-grey printed label
 
 R = 6.0                       # outer radius
 R_HOLE = 0.75                 # 1.5 cm centre hole
@@ -45,6 +55,11 @@ N = 24                        # outer segments (a vertex straight down)
 NH = 12                       # hub and hole segments
 
 m = Model('psx', 'media')
+# write the black palette; the hub and the rim stay separate blocks
+m.recolor({HUB: BLACK, RIM: BLACK, UNDER: DEEP, EDGE: DARK, SILVER: GREY})
+m.mtl_notes = ['black disc: the data side, the top surface and the edge are near-black',
+               'shades; the centre hub ring is a dark grey (a black disc\'s clear ring)']
+m.mtl_final_blank = False
 
 
 def pt(r, i, n, z):

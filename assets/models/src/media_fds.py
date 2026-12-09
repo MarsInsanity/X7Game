@@ -31,7 +31,7 @@ W, H, T = 7.6, 9.0, 0.5
 X0, X1 = -W / 2, W / 2
 Z0, Z1 = -T / 2, T / 2
 
-m = Model('fds', 'media')
+m = Model('fds', 'media', shell=[YELLOW, EDGE, SHADE])
 
 # ---------------------------------------------------------------- shell
 c = 0.25                       # bottom corner chamfer

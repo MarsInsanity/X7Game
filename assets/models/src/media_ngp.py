@@ -33,7 +33,7 @@ ZB, ZF = -D / 2, D / 2
 R = 0.45                      # top corner radius
 NY0, NY1, ND = 0.55, 1.0, 0.15    # side locking notch (height range, depth)
 
-m = Model('ngp', 'media')
+m = Model('ngp', 'media', shell=[SHELL, PANEL, SHELL_L, RIM])
 
 # shell: one slab, side notches near the bottom, rounded top corners
 outline = [(X0, 0), (X1, 0), (X1, NY0), (X1 - ND, NY0 + 0.08), (X1 - ND, NY1 - 0.08), (X1, NY1)]

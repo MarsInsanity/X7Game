@@ -39,7 +39,7 @@ ZS0, ZS1 = -0.29, 0.16              # slot: thin back wall, circuit board face
 BAND = 1.2                          # back step over the contacts
 ZBB = ZB + 0.04                     # back face of that step
 
-m = Model('gbc', 'media')
+m = Model('gbc', 'media', shell=[SHELL, EDGE, SCOOP, EMBOSS])
 
 
 def face(pts, z, color, nz=1):

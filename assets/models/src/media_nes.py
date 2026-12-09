@@ -33,7 +33,7 @@ NW = 5.4                    # half width of the narrow bottom part
 NH = 2.4                    # height of the narrow bottom part
 CX, CZ, CY = 4.75, 0.62, 0.7    # connector opening: half width, half depth, depth upwards
 
-m = Model('nes', 'media')
+m = Model('nes', 'media', shell=[SHELL, EDGE, RIB, PANEL])
 
 # label recess on the front (the label fills it; its floor is the picture)
 LX, LY0, LY1 = 5.1, 5.2, 12.65
