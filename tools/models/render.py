@@ -19,6 +19,9 @@ A settings-page model in given states (see settings.py):
 --states  settings model states side by side, one camera for all of them
 --bg      a flat background colour (RRGGBB) instead of the blue gradient;
           glass shows what is behind it, so try it on the frontend's grey
+--glow    the strength of the glow's halo in 1/256 (default 256, the look the
+          frontend shows at the middle of its pulse: 192 .. 320 over 2 s);
+          0 = no halo; only models with glow (e_ materials) are affected
 --frames  moments of the insertion (0 = start, 1 = seated) side by side;
           the camera stays put over all of them (default: the system's view)
 --nocull  draws back faces too, in magenta: any magenta in a normal render
@@ -155,11 +158,170 @@ def _kind(col):
     return col[3] if len(col) > 3 else None
 
 
-def render(model, cam, nocull=False, cut=None, sampler=test_card, bg=None):
+HALO_BASE = 256     # the halo's strength in 1/256: 256 is look B, the mean of the pulse
+HALO_MAX = 1024
+CORE_LO, CORE_K = 128, 53   # the hot centre: s = (ratio - CORE_LO) * CORE_K >> 4, full at 205
+
+
+def _box(a, wd, lo, sh):
+    """One box of the halo's blur: out[x] = (sum of a[x+lo .. x+lo+wd-1] + wd/2)
+    >> sh, zero outside the list."""
+    n = len(a)
+    out = [0] * n
+    s = sum(a[max(0, lo):min(n, lo + wd)])
+    rnd = wd >> 1
+    for x in range(n):
+        out[x] = (s + rnd) >> sh
+        j = x + lo
+        if 0 <= j < n:
+            s -= a[j]
+        j = x + lo + wd
+        if 0 <= j < n:
+            s += a[j]
+    return out
+
+
+def _scr5(c, h33):
+    return c + (((31 - c) * h33 + 512) >> 10)
+
+
+def _scr6(c, h65):
+    return c + (((63 - c) * h65 + 2048) >> 12)
+
+
+def _screen(p, hr, hg, hb):
+    """screen an (8-bit expanded) RGB565 colour p with the factors (h * 33
+    for red and blue, h * 65 for green), in RGB565, back to 8-bit"""
+    r, g, b = _scr5(p[0] >> 3, hr), _scr6(p[1] >> 2, hg), _scr5(p[2] >> 3, hb)
+    return ((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2))
+
+
+_BAY8 = (1, 5, 7, 3)    # a 2x2 Bayer matrix on (y & 1) * 2 + (x & 1): 1/8 level for red, blue
+_BAY4 = (0, 2, 3, 1)    # and 1/4 level for green
+
+
+def _core(p, te, par):
+    """screen the hot-centre tint te (8 bits per channel) onto an RGB565
+    colour p (8-bit expanded), keeping the part of a level RGB565 can't hold
+    by an ordered dither: the delta in 1/8 level (red, blue) or 1/4 level
+    (green), plus the matrix, then shifted down. No bands in the ramp."""
+    r, g, b = p[0] >> 3, p[1] >> 2, p[2] >> 3
+    r += ((((31 - r) * te[0] * 8) // 255) + _BAY8[par]) >> 3
+    g += ((((63 - g) * te[1] * 4) // 255) + _BAY4[par]) >> 2
+    b += ((((31 - b) * te[2] * 8) // 255) + _BAY8[par]) >> 3
+    return ((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2))
+
+
+def glow_halo(img, gmask, strength=HALO_BASE):
+    """The glow's halo, in integers. br2-external/package/x7-frontend/src/r3d.c
+    (r3d_glow_halo) does the same arithmetic and the two must give the same
+    pixels.
+
+    gmask[y][x] is the colour of a visible glow pixel (the glow triangle was
+    the last to write the pixel) or None. Glass over a glow pixel does not
+    change that.
+      1. Cells of 2x2 pixels (160x120). Each lane (r, g, b) of a cell is the
+         sum over its glow pixels of the 8-bit colour >> 2; its mean is
+         (sum + 2) >> 2, 6 bits (0..63); the count of glow pixels is kept.
+      2. The means are blurred: a box of 16 cells (window x-8 .. x+7) then
+         one of 8 (x-3 .. x+4), each rounded, horizontally then vertically
+         (a standard deviation of about 5 cells = 10 px; 12 cells reach).
+      3. On every pixel that is not glow the blurred lane v, expanded to 8
+         bits, times 1.8 (461/256) and the strength, clamped to 255, is
+         screened onto the pixel in RGB565 (the factor h = that level in 5
+         or 6 bits): c + (((31 - c) * h * 33 + 512) >> 10) for red and
+         blue, c + (((63 - c) * h * 65 + 2048) >> 12) for green.
+      4. The glow pixels of a cell that is wholly glow get a hot centre. How
+         much of the cell's own colour is left after the blur (the ratio of
+         the lane sums: about 0.5 at an edge, 1 well inside) says how deep it
+         is. s = clamp((ratio * 256 - 128) * 53 >> 4, 0, 256) goes from 0 at an
+         edge to 256 at ratio 205/256 (about 4 cells = 8 px in), and a = s * s
+         * (768 - 2 * s) >> 16 (a smoothstep, so there is no edge where the
+         centre starts or where it is full), at most 255. The cell's colour
+         moved a quarter of the way to white, times a, times 72/256 (0.28) and
+         the strength, is the tint te (8 bits a channel). It is screened onto
+         the glow pixels with an ordered dither (_core(): a 2x2 Bayer matrix on
+         the pixel's parity keeps the fraction of a level RGB565 can't hold),
+         so the soft ramp shows no bands.
+    strength is in 1/256 (HALO_BASE = look B); 0, or no glow: nothing."""
+    strength = min(HALO_MAX, strength)
+    if strength <= 0:
+        return
+    h, w = len(img), len(img[0])
+    gw, gh = w // 2, h // 2
+    emi = [[[0] * gw for _ in range(gh)] for _ in range(3)]
+    cnt = [[0] * gw for _ in range(gh)]
+    any_glow = False
+    for y in range(h):
+        row = gmask[y]
+        for x in range(w):
+            c = row[x]
+            if c is None:
+                continue
+            any_glow = True
+            cx, cy = x >> 1, y >> 1
+            emi[0][cy][cx] += c[0] >> 2
+            emi[1][cy][cx] += c[1] >> 2
+            emi[2][cy][cx] += c[2] >> 2
+            cnt[cy][cx] += 1
+    if not any_glow:
+        return
+    mean = [[[(v + 2) >> 2 for v in r] for r in pl] for pl in emi]
+    blur = [[r[:] for r in pl] for pl in mean]
+    for ch in range(3):
+        pl = blur[ch]
+        for y in range(gh):
+            if any(pl[y]):
+                pl[y] = _box(_box(pl[y], 16, -8, 4), 8, -3, 3)
+        for step in ((16, -8, 4), (8, -3, 3)):
+            for x in range(gw):
+                col = _box([pl[y][x] for y in range(gh)], *step)
+                for y in range(gh):
+                    pl[y][x] = col[y]
+    t33, t65 = [], []
+    for v in range(64):
+        b8 = (v << 2) | (v >> 4)
+        h8 = min(255, (b8 * 461 * strength) >> 16)
+        t33.append(((h8 * 31 + 127) // 255) * 33)
+        t65.append(((h8 * 63 + 127) // 255) * 65)
+    recip = [0] + [(65536 + (s >> 1)) // s for s in range(1, 190)]
+    for cy in range(gh):
+        for cx in range(gw):
+            br, bg_, bb = blur[0][cy][cx], blur[1][cy][cx], blur[2][cy][cx]
+            if not (br or bg_ or bb):
+                continue
+            hr, hg, hb = t33[br], t65[bg_], t33[bb]
+            kc = 0
+            if cnt[cy][cx] == 4:
+                mr, mg, mb = mean[0][cy][cx], mean[1][cy][cx], mean[2][cy][cx]
+                se, sb = mr + mg + mb, br + bg_ + bb
+                ratio = min(256, (sb * recip[se]) >> 8) if se else 0
+                s = 0 if ratio <= CORE_LO else min(256, ((ratio - CORE_LO) * CORE_K) >> 4)
+                a = min(255, (s * s * (768 - 2 * s)) >> 16)
+                kc = min(255, (a * 72 * strength) >> 16)
+                if kc:
+                    te = []
+                    for m in (mr, mg, mb):
+                        v8 = (m << 2) | (m >> 4)
+                        v8 += (255 - v8) >> 2
+                        te.append((v8 * kc + 127) // 255)
+            for y in (cy * 2, cy * 2 + 1):
+                row, mrow = img[y], gmask[y]
+                for x in (cx * 2, cx * 2 + 1):
+                    if mrow[x] is not None:
+                        if kc:
+                            row[x] = _core(row[x], te, (y & 1) * 2 + (x & 1))
+                    else:
+                        row[x] = _screen(row[x], hr, hg, hb)
+
+
+def render(model, cam, nocull=False, cut=None, sampler=test_card, bg=None, glow=HALO_BASE):
     """Opaque and glow triangles first (z-buffered), then glass: both
     sides, far to near (by the mean distance of its corners), tested against
     the depth but not writing it, blended over the pixel by its opacity in
-    eighths. Glow colours are drawn as they are, without shading."""
+    eighths. Glow colours are drawn as they are, without shading, and then
+    get a halo (glow_halo(): strength `glow` in 1/256, 0 = none; models
+    without glow are not touched)."""
     w, h = cam.w, cam.h
     verts, uvs, tris = model['verts'], model['uvs'], model['tris']
     scr = [cam.screen(v) for v in verts]
@@ -172,6 +334,7 @@ def render(model, cam, nocull=False, cut=None, sampler=test_card, bg=None):
     clear = [t for t in tris if _kind(t[3]) == GLASS]
     clear.sort(key=lambda t: -(scr[t[0]][2] + scr[t[1]][2] + scr[t[2]][2]))
     zbuf = [[0.0] * w for _ in range(h)]          # 1/distance, bigger = nearer
+    gmask = [[None] * w for _ in range(h)]        # the colour of a visible glow pixel
     L, F = _norm(LIGHT), _norm(FILL)
     cax = cop = cval = None
     if cut:
@@ -248,6 +411,9 @@ def render(model, cam, nocull=False, cut=None, sampler=test_card, bg=None):
                     continue
                 zrow[x] = q
                 row[x] = pix
+                gmask[y][x] = pix if (kind == GLOW and not back) else None
+    if glow > 0:
+        glow_halo(img, gmask, glow)
     return img
 
 
@@ -296,6 +462,7 @@ def main():
     ap.add_argument('--settings')
     ap.add_argument('--states')
     ap.add_argument('--bg')
+    ap.add_argument('--glow', type=int, default=HALO_BASE)
     a = ap.parse_args()
     sampler = image_sampler(read_png(a.image)) if a.image else test_card
     if a.cut and (len(a.cut) < 3 or a.cut[0] not in 'xyz' or a.cut[1] not in '<>'):
@@ -313,7 +480,7 @@ def main():
             vs = [(a.yaw if a.yaw is not None else sm.view[0], a.pitch if a.pitch is not None else sm.view[1])]
         for yw, pt in vs:
             cam = Camera(yw, pt, [s['verts'] for s in scenes])
-            parts += [render(s, cam, a.nocull, a.cut, sampler, bg) for s in scenes]
+            parts += [render(s, cam, a.nocull, a.cut, sampler, bg, a.glow) for s in scenes]
         out = a.out or os.path.splitext(a.settings)[0] + '.png'
         label = '%s: %d states, %s triangles' % (os.path.basename(a.settings), len(states),
                                                   '/'.join(str(len(s['tris'])) for s in scenes))
@@ -331,7 +498,7 @@ def main():
             vs = [(yaw, pitch)]
         for yw, pt in vs:
             cam = Camera(yw, pt, [s['verts'] for s in scenes])
-            parts += [render(s, cam, a.nocull, a.cut, sampler, bg) for s in scenes]
+            parts += [render(s, cam, a.nocull, a.cut, sampler, bg, a.glow) for s in scenes]
         out = a.out or os.path.splitext(a.system)[0] + '.png'
         label = '%s: %d frames' % (os.path.basename(a.system), len(times))
         cols = a.cols or len(times)
@@ -345,7 +512,7 @@ def main():
         if a.views:
             views = [tuple(float(x) for x in v.split(',')) for v in a.views.split(';')]
         for yw, pt in views:
-            parts.append(render(m, Camera(yw, pt, [m['verts']]), a.nocull, a.cut, sampler, bg))
+            parts.append(render(m, Camera(yw, pt, [m['verts']]), a.nocull, a.cut, sampler, bg, a.glow))
         out = a.out or os.path.splitext(a.obj)[0] + '.png'
         label = '%s: %d triangles' % (os.path.basename(a.obj), len(m['tris']))
         cols = a.cols or len(parts)
