@@ -1,0 +1,1483 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * gamelist - the gamelist.xml reader and writer: the scraper app
+ * writes display names into a per-system gamelist.xml, the reader
+ * turns them into the game lists, and rename/delete edit the file in
+ * place, keeping everything else byte for byte.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "games.h"
+#include "gamelist.h"
+
+/* ------------------------------------------------------- gamelist.xml */
+
+/* The scraper app (a PC app, coming) writes, per system folder, a
+ * RecalBox/EmulationStation gamelist.xml with the display names, and the
+ * label pictures the frontend draws in media/x7/. The names are read
+ * here; the rest of the file is ignored.
+ *
+ * The parser is small on purpose (no XML library on the console). It
+ * runs in two passes: the whole file is scanned as raw text first (the
+ * <game>/<folder> elements and the ranges of their <path>/<name> text
+ * are recorded), and only afterwards the entities and CDATA sections
+ * of the recorded ranges are decoded in place. Decoding only ever makes
+ * the text shorter, so the recorded offsets stay valid, and scanning
+ * raw text means a '<' that decoding produced (from "&lt;" for
+ * example) can never be mistaken for markup. Anything malformed is
+ * ignored instead of failing. */
+
+#define GAMELIST_MAX	(16u << 20)	/* a bigger file: ignore it */
+#define GAMELIST_ENTRIES \
+	(1u << 16)			/* more entries: keep the first ones */
+
+struct gl_entry {
+	const char *path, *name;	/* decoded, into the file buffer */
+	char *ps, *pe, *ns, *ne;	/* the raw text ranges, pass 1 */
+	int seq;			/* its place in the file, for ties */
+};
+
+/* the '>' that ends the tag at p; NULL when another '<' or the end comes
+ * first (malformed). Attributes may hold quoted '>'s. */
+static const char *tag_end(const char *p, const char *end)
+{
+	int quote = 0;
+
+	for (; p < end; p++) {
+		if (quote) {
+			if (*p == quote)
+				quote = 0;
+		} else if (*p == '"' || *p == '\'') {
+			quote = *p;
+		} else if (*p == '>') {
+			return p;
+		} else if (*p == '<') {
+			return NULL;
+		}
+	}
+	return NULL;
+}
+
+/* does the tag at p start with <name, and is the name complete (the
+ * character after it ends the tag name)? */
+static int tag_is(const char *p, const char *end, const char *name)
+{
+	size_t l = strlen(name);
+
+	return (size_t)(end - p) > l && !memcmp(p, name, l) &&
+	       (p[l] == '>' || p[l] == '/' || p[l] == ' ' || p[l] == '\t' ||
+		p[l] == '\r' || p[l] == '\n');
+}
+
+/* cp as UTF-8 into w; the number of bytes written */
+static int gl_utf8(unsigned long cp, char *w)
+{
+	if (cp < 0x80) {
+		*w++ = (char)cp;
+	} else if (cp < 0x800) {
+		*w++ = (char)(0xC0 | (cp >> 6));
+		*w++ = (char)(0x80 | (cp & 0x3F));
+	} else if (cp < 0x10000) {
+		*w++ = (char)(0xE0 | (cp >> 12));
+		*w++ = (char)(0x80 | ((cp >> 6) & 0x3F));
+		*w++ = (char)(0x80 | (cp & 0x3F));
+	} else {
+		*w++ = (char)(0xF0 | (cp >> 18));
+		*w++ = (char)(0x80 | ((cp >> 12) & 0x3F));
+		*w++ = (char)(0x80 | ((cp >> 6) & 0x3F));
+		*w++ = (char)(0x80 | (cp & 0x3F));
+	}
+	return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+}
+
+/* decode the text [s, end) in place: the XML entities (the numeric ones
+ * as UTF-8), CDATA sections unwrapped (their content is raw), and a
+ * '<' that does not open a complete CDATA section ends the text
+ * (malformed). The result is NUL-terminated; the new end is returned. */
+static char *gl_decode(char *s, const char *end)
+{
+	char *w = s;
+	const char *r = s;
+
+	while (r < end) {
+		if (*r == '<' && (size_t)(end - r) >= 9 &&
+		    !memcmp(r, "<![CDATA[", 9)) {
+			const char *c = r + 9, *q;
+
+			while (c + 2 < end &&
+			       !(c[0] == ']' && c[1] == ']' && c[2] == '>'))
+				c++;
+			if (c + 2 >= end)
+				break;	/* unclosed: the text ends */
+			for (q = r + 9; q < c; )
+				*w++ = *q++;
+			r = c + 3;	/* the "]]>" */
+			continue;
+		}
+		if (*r == '&') {
+			const char *semi = memchr(r, ';', (size_t)(end - r));
+			static const struct {
+				const char *name;
+				char c;
+			} named[] = {
+				{ "&amp;", '&' }, { "&lt;", '<' },
+				{ "&gt;", '>' }, { "&quot;", '"' },
+				{ "&apos;", '\'' },
+			};
+			size_t i;
+			int hit = 0;
+
+			if (semi && (size_t)(semi - r) <= 12) {
+				for (i = 0;
+				     i < sizeof(named) / sizeof(named[0]);
+				     i++) {
+					size_t l = strlen(named[i].name);
+
+					if ((size_t)(semi - r + 1) == l &&
+					    !memcmp(r, named[i].name, l)) {
+						*w++ = named[i].c;
+						r = semi + 1;
+						hit = 1;
+						break;
+					}
+				}
+			}
+			if (hit)
+				continue;
+			if (semi && semi > r + 2 && r[1] == '#') {
+				const char *q = r + 2;
+				unsigned long cp = 0, base = 10;
+				int digits = 0, bad = 0;
+
+				if (*q == 'x' || *q == 'X') {
+					q++;
+					base = 16;
+				}
+				for (; q < semi; q++) {
+					int v;
+
+					if (*q >= '0' && *q <= '9')
+						v = *q - '0';
+					else if (base == 16 &&
+					    ((*q >= 'a' && *q <= 'f') ||
+					     (*q >= 'A' && *q <= 'F')))
+						v = (*q | 0x20) - 'a' + 10;
+					else {
+						bad = 1;
+						break;
+					}
+					if (cp > (0x10FFFFUL - base) / base) {
+						bad = 1;
+						break;
+					}
+					cp = cp * base + v;
+					digits++;
+				}
+				if (!bad && digits && cp && cp <= 0x10FFFFUL &&
+				    (cp < 0xD800UL || cp > 0xDFFFUL)) {
+					w += gl_utf8(cp, w);
+					r = semi + 1;
+					continue;
+				}
+			}
+			/* not an entity: keep the '&' as it is */
+			*w++ = *r++;
+			continue;
+		}
+		if (*r == '<')
+			break;		/* a stray '<': the text ends here */
+		*w++ = *r++;
+	}
+	*w = 0;
+	return (char *)r;
+}
+
+/* trim the surrounding whitespace of the decoded text in place */
+char *gl_trim(char *s)
+{
+	char *e;
+
+	e = s + strlen(s);
+	while (s < e && (*s == ' ' || *s == '\t' || *s == '\r' ||
+			 *s == '\n'))
+		s++;
+	while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' ||
+			 e[-1] == '\n'))
+		e--;
+	*e = 0;
+	return s;
+}
+
+/* squeeze the whitespace of a name: every run of characters at or below
+ * a space becomes a single space and the ends are trimmed (a formatted
+ * gamelist spreads its tags over lines; the name must not inherit that) */
+char *gl_squeeze(char *s)
+{
+	char *w = s;
+	const char *r = s;
+	int pend;	/* a blank was seen: a space is pending */
+
+	pend = 0;
+	for (; *r; r++) {
+		if ((unsigned char)*r <= 0x20) {
+			pend = 1;
+			continue;
+		}
+		if (pend && w > s)	/* a space between two words */
+			*w++ = ' ';
+		pend = 0;
+		*w++ = *r;
+	}
+	*w = 0;		/* a pending space at the end is dropped */
+	return s;
+}
+
+/* the end of the CDATA section at p (p points at its '<'): past the
+ * ]]>, or the end of the text when the section is never closed. The
+ * content of a CDATA section is data, so the scanners jump over a
+ * section whole instead of reading markup into it */
+static char *cdata_end(char *p, char *end)
+{
+	char *c = p + 9;	/* past "<![CDATA[" */
+
+	while (c + 2 < end && !(c[0] == ']' && c[1] == ']' && c[2] == '>'))
+		c++;
+	return c + 2 < end ? c + 3 : end;
+}
+
+/* the RAW text range of the <tag> element at or after p (up to end):
+ * *ts is the first text character, *te the end - the next '<' that does
+ * not open a complete CDATA section (an unclosed one ends the text at
+ * its '<', like gl_decode()), or end. 1 when the element is there, 0
+ * when there is no such element or its tag is malformed. The text is
+ * NOT decoded: pass 1 must see raw markup only */
+static int tag_text(char *p, char *end, const char *tag, char **ts,
+		    char **te)
+{
+	char *o;
+
+	for (; p < end; p++) {
+		if (*p != '<')
+			continue;
+		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
+			p = cdata_end(p, end) - 1;
+			continue;
+		}
+		if (!tag_is(p + 1, end, tag))
+			continue;
+		o = (char *)tag_end(p + 1, end);	/* the '>' of the tag */
+		if (!o)
+			return 0;
+		o++;
+		*ts = o;
+		for (*te = o; *te < end; ) {
+			if (**te != '<') {
+				(*te)++;
+				continue;
+			}
+			if ((size_t)(end - *te) >= 9 &&
+			    !memcmp(*te, "<![CDATA[", 9)) {
+				char *c = *te + 9;
+
+				while (c + 2 < end &&
+				       !(c[0] == ']' && c[1] == ']' &&
+					 c[2] == '>'))
+					c++;
+				if (c + 2 >= end)
+					break;	/* unclosed: text ends */
+				*te = c + 3;
+				continue;
+			}
+			break;		/* a stray '<': the text ends */
+		}
+		return 1;
+	}
+	return 0;
+}
+
+/* the next <game or <folder opening tag at or after p, or NULL: the
+ * tags inside a CDATA section are data, not elements */
+static char *find_elem(char *p, char *end)
+{
+	for (; p < end; p++) {
+		if (*p != '<' || p + 1 >= end)
+			continue;
+		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
+			p = cdata_end(p, end) - 1;
+			continue;
+		}
+		if (tag_is(p + 1, end, "game") ||
+		    tag_is(p + 1, end, "folder"))
+			return p;
+	}
+	return NULL;
+}
+
+/* the entry's path for matching: the scraper usually writes it relative
+ * to the folder with a leading "./", which is not part of the path */
+static const char *gl_path(const struct gl_entry *e)
+{
+	return !strncmp(e->path, "./", 2) ? e->path + 2 : e->path;
+}
+
+/* copy a gamelist name into g->name; a name that does not fit is cut
+ * before the character that would not fit whole (UTF-8), and a broken
+ * sequence counts as its lead byte alone (the continuation bytes are
+ * checked, so a truncated name at the end of the buffer is never read
+ * past its NUL) */
+void set_name(struct ggame *g, const char *name)
+{
+	size_t n;
+
+	for (n = 0; name[n]; ) {
+		unsigned char c = (unsigned char)name[n];
+		size_t k = c < 0x80 ? 1 : c >= 0xF0 ? 4 :
+			   c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+		size_t i;
+
+		if (n + k > sizeof(g->name) - 1)
+			break;
+		/* the continuation bytes must be of the right form; a
+		 * NUL fails the test, so nothing is read past it */
+		for (i = 1; i < k; i++)
+			if (((unsigned char)name[n + i] & 0xC0) != 0x80)
+				break;
+		if (i < k) {
+			n++;	/* broken: the lead byte alone */
+			continue;
+		}
+		n += k;
+	}
+	memcpy(g->name, name, n);
+	g->name[n] = 0;
+}
+
+/* the parsed entries, sorted by path, and by their place in the file
+ * when the paths are equal: the matcher takes the first entry of a
+ * path, so two entries for one path must not swap places */
+static int by_path(const void *a, const void *b)
+{
+	const struct gl_entry *x = a, *y = b;
+	int c = strcmp(gl_path(x), gl_path(y));
+
+	return c ? c : x->seq - y->seq;
+}
+
+/* the first entry whose path is at or after p: the exact-match lookup
+ * and the "inside the folder" tier both need the start of the range */
+static size_t path_lower(const struct gl_entry *ent, size_t n, const char *p)
+{
+	size_t lo = 0, hi = n;
+
+	while (lo < hi) {
+		size_t mid = lo + (hi - lo) / 2;
+
+		if (strcmp(gl_path(&ent[mid]), p) < 0)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return lo;
+}
+
+/* the entry whose path is exactly p, or NULL: the entries are sorted
+ * by path and, within one path, by their place in the file, so the
+ * first entry of the range is the one that wins when a path occurs
+ * twice in the file */
+static const struct gl_entry *find_path(const struct gl_entry *ent, size_t n,
+					const char *p)
+{
+	size_t k = path_lower(ent, n, p);
+
+	if (k < n && strcmp(gl_path(&ent[k]), p) == 0)
+		return &ent[k];
+	return NULL;
+}
+
+/* The gamelist.xml of the system folder <base>: its <name>s replace the
+ * file-name-derived display names of the games of g[]. Matching is on
+ * the <path> (relative to the folder, a leading "./" stripped), best
+ * match winning: the file the scan chose, then the folder entry itself,
+ * then any path inside the folder (the gamelist of a sub-folder game
+ * may name another disc than the one the scan picked). Matching can
+ * change the names, so the caller sorts the games afterwards. A
+ * missing, big or malformed file is ignored. */
+void apply_gamelist(const char *base, struct ggame *g, int ng)
+{
+	struct stat st;
+	char path[700], fold[512];
+	char *buf, *end, *p;
+	struct gl_entry *ent = NULL;
+	size_t nent = 0, ecap = 0, bl = strlen(base);
+	int i, j, parsing = 1;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s/gamelist.xml", base);
+	f = fopen(path, "re");
+	if (!f)
+		return;
+	/* the buffer is the size of the file (a gamelist is a few kB;
+	 * reserving the cap for every system folder would waste the
+	 * little memory the console has); a file above the cap is
+	 * ignored, as before; anything that is not a regular file
+	 * (a folder, a device node) is not a gamelist either */
+	if (fstat(fileno(f), &st) || !S_ISREG(st.st_mode) ||
+	    st.st_size < 0 ||
+	    (unsigned long long)st.st_size > GAMELIST_MAX) {
+		fclose(f);
+		return;
+	}
+	buf = malloc((size_t)st.st_size + 1);
+	if (!buf) {
+		fclose(f);
+		return;
+	}
+	{
+		size_t n = fread(buf, 1, (size_t)st.st_size, f);
+
+		fclose(f);
+		if (n != (size_t)st.st_size) {
+			free(buf);	/* short read: ignore the file */
+			return;
+		}
+		buf[n] = 0;
+		end = buf + n;
+	}
+	if (!*buf) {
+		free(buf);
+		return;
+	}
+
+	/* comments out: their text is not data (spaces keep the offsets);
+	 * an unclosed comment ends the file - what follows it cannot be
+	 * told apart from data. The CDATA sections are jumped over whole:
+	 * a comment marker inside one is data */
+	p = buf;
+	for (;;) {
+		char *c = NULL, *q, *z;
+
+		while (p < end) {
+			if ((size_t)(end - p) >= 9 &&
+			    !memcmp(p, "<![CDATA[", 9)) {
+				p = cdata_end(p, end);
+				continue;
+			}
+			if ((size_t)(end - p) >= 4 && !memcmp(p, "<!--", 4)) {
+				c = p;
+				break;
+			}
+			p++;
+		}
+		if (!c)
+			break;
+		q = memmem(c + 4, end - c - 4, "-->", 3);
+		if (!q) {
+			end = c;
+			break;
+		}
+		for (z = c; z < q + 3; z++)
+			*z = ' ';
+		p = q + 3;
+	}
+	/* pass 1: the elements and their RAW text ranges (the scanning
+	 * must not see decoded text: a "&lt;name&gt;" inside a name must
+	 * not be taken for markup) */
+	p = buf;
+	while (parsing && (p = find_elem(p, end)) != NULL) {
+		char *o = (char *)tag_end(p + 1, end);	/* the '>' */
+		char *lim, *ps, *pe, *ns, *ne;
+
+		if (!o) {
+			p++;		/* malformed tag: skip it */
+			continue;
+		}
+		/* the element's text ends at the next element or at the
+		 * end (the elements do not nest) */
+		lim = find_elem(o + 1, end);
+		if (!lim)
+			lim = end;
+		if (tag_text(o + 1, lim, "path", &ps, &pe) &&
+		    tag_text(o + 1, lim, "name", &ns, &ne) &&
+		    ps < pe && ns < ne) {
+			if (nent == GAMELIST_ENTRIES) {
+				parsing = 0;	/* keep the first ones */
+			} else if (nent == ecap) {
+				size_t ncap = ecap ? ecap * 2 : 16;
+				struct gl_entry *nx = realloc(ent,
+						      ncap * sizeof(*ent));
+
+				if (!nx) {
+					parsing = 0;	/* keep what we have */
+				} else {
+					ent = nx;
+					ecap = ncap;
+				}
+			}
+			if (parsing) {
+				ent[nent].ps = ps;
+				ent[nent].pe = pe;
+				ent[nent].ns = ns;
+				ent[nent].ne = ne;
+				ent[nent].seq = (int)nent;	/* file order */
+				nent++;
+			}
+		}
+		p = o + 1;
+	}
+
+	/* pass 2: decode the recorded text ranges now that the whole file
+	 * has been scanned; decoding only shrinks, so the recorded
+	 * offsets and the pointers stay valid. The paths keep their
+	 * trimmed whitespace (they are the match keys), the names are
+	 * squeezed */
+	for (j = 0; j < (int)nent; j++) {
+		gl_decode(ent[j].ps, ent[j].pe);
+		ent[j].path = gl_trim(ent[j].ps);
+		gl_decode(ent[j].ns, ent[j].ne);
+		ent[j].name = gl_squeeze(ent[j].ns);
+	}
+	if (nent > 1)
+		qsort(ent, nent, sizeof(*ent), by_path);
+
+	for (i = 0; i < ng; i++) {
+		const char *rel, *slash;
+		const struct gl_entry *hit;
+		size_t fl, k;
+
+		/* the game's file is under the folder's path: the part
+		 * below it is what the gamelist <path> speaks of */
+		if (strncmp(g[i].file, base, bl) || g[i].file[bl] != '/')
+			continue;
+		rel = g[i].file + bl + 1;
+		slash = strchr(rel, '/');
+		if (!rel[0])
+			continue;
+		/* the file the scan chose; a hit whose name squeezed to
+		 * nothing counts as a miss, so the tiers below still
+		 * run */
+		hit = find_path(ent, nent, rel);
+		if (hit && !hit->name[0])
+			hit = NULL;
+		if (!hit && slash) {
+			/* the folder entry itself, then any path inside
+			 * the folder: the gamelist may name another disc
+			 * than the one the scan picked */
+			fl = (size_t)(slash - rel);
+			if (fl + 1 >= sizeof(fold))
+				continue;
+			memcpy(fold, rel, fl);
+			fold[fl] = 0;
+			hit = find_path(ent, nent, fold);
+			if (hit && !hit->name[0])
+				hit = NULL;
+			if (!hit) {
+				fold[fl] = '/';
+				fold[fl + 1] = 0;
+				k = path_lower(ent, nent, fold);
+				if (k < nent &&
+				    !strncmp(gl_path(&ent[k]), fold, fl + 1))
+					hit = &ent[k];
+			}
+		}
+		if (hit && hit->name[0])
+			set_name(&g[i], hit->name);
+	}
+
+	free(ent);
+	free(buf);
+}
+
+/* ------------------------------------------------- writing gamelist.xml */
+
+/* The rename and the delete write the gamelist back: the elements that
+ * change are found on a copy of the file with its comments blanked to
+ * spaces (the same length as before), and the edits go to the original
+ * buffer at the same offsets, so comments and everything else the
+ * frontend does not know survive byte for byte. A file that is not a
+ * gamelist this build can write (no </gameList>, more elements than
+ * GL_WRITE_MAX, malformed where an edit must go) is left alone. */
+
+#define GL_WRITE_MAX	65536		/* more elements: too big to edit */
+
+struct gl_welem {
+	char *open;		/* the '<' that opens the element */
+	char *close;		/* past the '>' that closes it, or NULL */
+	char *body;		/* past the opening tag */
+	char *lim;		/* the next element, or the scan end */
+	int has_path;
+	char *ps, *pe;		/* the raw <path> text range */
+	int has_name;
+	char *ms, *me;		/* the whole <name> element */
+	char *ns, *ne;		/* its raw text range */
+	int listed;		/* the reader takes this element: it has
+				   a path and some name text */
+	char *rs, *re;		/* the name text the reader reads */
+};
+
+struct gl_rm {
+	size_t from, to;	/* a range of the file to remove */
+};
+
+/* the text as XML element text: & < > " ' as entities; the result is
+ * NUL-terminated in dst, which keeps at most n-1 bytes of it */
+static void gl_escape(char *dst, size_t n, const char *s)
+{
+	size_t m = 0;
+
+	for (; *s; s++) {
+		static const struct {
+			char c;
+			const char *e;
+		} map[] = {
+			{ '&', "&amp;" }, { '<', "&lt;" }, { '>', "&gt;" },
+			{ '"', "&quot;" }, { '\'', "&apos;" },
+		};
+		const char *rep = NULL;
+		size_t i;
+
+		for (i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+			if (map[i].c == *s) {
+				rep = map[i].e;
+				break;
+			}
+		if (!rep) {
+			if (m + 1 >= n)
+				break;
+			dst[m++] = *s;
+			continue;
+		}
+		/* the whole entity or nothing: a half written entity
+		 * would be malformed XML */
+		{
+			size_t rl = strlen(rep);
+
+			if (m + rl >= n)
+				break;
+			memcpy(dst + m, rep, rl);
+			m += rl;
+		}
+	}
+	dst[m] = 0;
+}
+
+/* replace the bytes [from, to) of *bufp (its length in *lenp) with
+ * text (NULL removes them): the buffer is grown or shrunk and stays
+ * NUL-terminated; 0 ok, -1 out of memory */
+static int gl_splice(char **bufp, size_t *lenp, size_t from, size_t to,
+		     const char *text)
+{
+	size_t nl = text ? strlen(text) : 0;
+	size_t total = from + nl + (*lenp - to);
+	char *nb = malloc(total + 1);
+
+	if (!nb)
+		return -1;
+	memcpy(nb, *bufp, from);
+	if (nl)
+		memcpy(nb + from, text, nl);
+	memcpy(nb + from + nl, *bufp + to, *lenp - to);
+	nb[total] = 0;
+	free(*bufp);
+	*bufp = nb;
+	*lenp = total;
+	return 0;
+}
+
+/* read the gamelist of <base> into a malloc'd NUL-terminated buffer
+ * (*lenp: its size). 0 ok, -1 there is no file, -2 damaged (not a
+ * regular file, above the cap, a short read, or the file could not be
+ * opened for any other reason), -3 out of memory */
+static int gl_read(const char *base, char **bufp, size_t *lenp)
+{
+	char path[700];
+	struct stat st;
+	FILE *f;
+	char *buf;
+	size_t n;
+
+	snprintf(path, sizeof(path), "%s/gamelist.xml", base);
+	f = fopen(path, "re");
+	if (!f)
+		/* no file is a fine nothing to do; any other failure
+		 * (no permission, a folder in the way) means the file
+		 * is there but cannot be read: damaged */
+		return errno == ENOENT ? -1 : -2;
+	if (fstat(fileno(f), &st) || !S_ISREG(st.st_mode) ||
+	    st.st_size < 0 ||
+	    (unsigned long long)st.st_size > GAMELIST_MAX) {
+		fclose(f);
+		return -2;
+	}
+	buf = malloc((size_t)st.st_size + 1);
+	if (!buf) {
+		fclose(f);
+		return -3;
+	}
+	n = fread(buf, 1, (size_t)st.st_size, f);
+	fclose(f);
+	if (n != (size_t)st.st_size) {
+		free(buf);	/* short read: not a gamelist */
+		return -2;
+	}
+	buf[n] = 0;
+	*bufp = buf;
+	*lenp = n;
+	return 0;
+}
+
+/* write len bytes of buf to the gamelist <path>: temp file, fsync,
+ * rename, sync; the old file stays until the rename. The temp file
+ * starts with a dot so a half-written one never shows in a listing,
+ * and the sync() after the rename is what makes the swap land on the
+ * card without a clean shutdown. 0 ok, -1 the card refused (the old
+ * file is left alone) */
+static int gl_write(const char *path, const char *buf, size_t len)
+{
+	char tmp[720];
+	const char *b = strrchr(path, '/');
+	FILE *f;
+	int ok, err;
+
+	snprintf(tmp, sizeof(tmp), "%.*s/.%s.tmp",
+		 (int)(b - path), path, b + 1);
+	f = fopen(tmp, "we");
+	if (!f)
+		return -1;
+	ok = fwrite(buf, 1, len, f) == len && !fflush(f) &&
+	     !fsync(fileno(f));
+	if (fclose(f))
+		ok = 0;
+	if (!ok) {
+		unlink(tmp);
+		return -1;
+	}
+	err = rename(tmp, path);
+	if (err) {
+		unlink(tmp);
+		return -1;
+	}
+	sync();
+	return 0;
+}
+
+/* a copy of the file with its comments blanked to spaces, as the
+ * reader does (the same length, so the offsets of the copy are the
+ * offsets of the original); *endp: the scan end - an unclosed comment
+ * ends the scan, as in the reader. NULL when there is no memory */
+static char *gl_blank_copy(char *buf, size_t len, char **endp)
+{
+	char *scan = malloc(len + 1);
+	char *p = scan, *end = scan + len;
+
+	if (!scan)
+		return NULL;
+	memcpy(scan, buf, len + 1);
+	for (;;) {
+		char *c = NULL, *q, *z;
+
+		while (p < end) {
+			if ((size_t)(end - p) >= 9 &&
+			    !memcmp(p, "<![CDATA[", 9)) {
+				p = cdata_end(p, end);
+				continue;
+			}
+			if ((size_t)(end - p) >= 4 && !memcmp(p, "<!--", 4)) {
+				c = p;
+				break;
+			}
+			p++;
+		}
+		if (!c)
+			break;
+		q = memmem(c + 4, (size_t)(end - c - 4), "-->", 3);
+		if (!q) {
+			end = c;
+			break;
+		}
+		for (z = c; z < q + 3; z++)
+			*z = ' ';
+		p = q + 3;
+	}
+	*endp = end;
+	return scan;
+}
+
+/* the raw <path> text as the reader's match key: decoded (into a
+ * buffer of its own: the copy must not change), trimmed, and a
+ * leading "./" is not part of the path. malloc'd, NULL when there
+ * was no memory */
+static char *gl_path_str(const char *ps, const char *pe)
+{
+	size_t l = (size_t)(pe - ps);
+	char *tmp = malloc(l + 1);
+	const char *p;
+
+	if (!tmp)
+		return NULL;
+	memcpy(tmp, ps, l);
+	tmp[l] = 0;
+	gl_decode(tmp, tmp + l);
+	p = gl_trim(tmp);
+	/* the leading "./" is not part of the path: step over it, then
+	 * the rest moves to the front when the trim left it somewhere
+	 * else in the buffer */
+	if (!strncmp(p, "./", 2))
+		p += 2;
+	if (p != tmp)
+		memmove(tmp, p, strlen(p) + 1);
+	return tmp;
+}
+
+/* is the raw <path> text the game <entry> (or one inside its folder)?
+ * A sub-folder game is named by its folder in the gamelist, but the
+ * gamelist may also name one disc inside it
+ * ("<path>./folder/disc.bin</path>"), so a path below the entry counts
+ * too (the reader accepts those as well).
+ * 1 yes, 0 no, -1 out of memory */
+static int gl_path_is(const char *ps, const char *pe, const char *entry)
+{
+	char *p = gl_path_str(ps, pe);
+	size_t el = strlen(entry);
+	int eq;
+
+	if (!p)
+		return -1;
+	eq = !strcmp(p, entry) ||
+	     (!strncmp(p, entry, el) && p[el] == '/');
+	free(p);
+	return eq;
+}
+
+/* does the reader show a name from this element: is there still
+ * something in the text once it is decoded and squeezed?
+ * 1 yes, 0 no, -1 out of memory */
+static int gl_name_shown(const struct gl_welem *e)
+{
+	size_t l;
+	char *tmp;
+	int vis;
+
+	if (!e->listed)
+		return 0;
+	l = (size_t)(e->re - e->rs);
+	tmp = malloc(l + 1);
+	if (!tmp)
+		return -1;
+	memcpy(tmp, e->rs, l);
+	tmp[l] = 0;
+	gl_decode(tmp, tmp + l);
+	gl_squeeze(tmp);
+	vis = tmp[0] != 0;
+	free(tmp);
+	return vis;
+}
+
+/* the <name> element within [p, end): *s the '<' that opens it, *e the
+ * character past the '>' that closes it, *ts and *te the raw text
+ * range;
+ * 1 when the element is there and whole, 0 when there is none or it is
+ * malformed (a game may well have no name element) */
+static int gl_name_elem(char *p, char *end, char **s, char **e,
+			char **ts, char **te)
+{
+	for (; p < end; p++) {
+		char *o, *gt, *c;
+
+		if (*p != '<')
+			continue;
+		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
+			p = cdata_end(p, end) - 1;
+			continue;
+		}
+		if (!tag_is(p + 1, end, "name"))
+			continue;
+		o = (char *)tag_end(p + 1, end);
+		if (!o)
+			continue;	/* malformed opening tag */
+		/* <name/> holds nothing, and looking for its closing
+		 * tag would run into whatever comes after it */
+		if (o[-1] == '/')
+			continue;
+		o++;
+		*ts = o;
+		for (*te = o; *te < end; ) {
+			if (**te != '<') {
+				(*te)++;
+				continue;
+			}
+			if ((size_t)(end - *te) >= 9 &&
+			    !memcmp(*te, "<![CDATA[", 9)) {
+				char *z = *te + 9;
+
+				while (z + 2 < end &&
+				       !(z[0] == ']' && z[1] == ']' &&
+					 z[2] == '>'))
+					z++;
+				if (z + 2 >= end)
+					break;	/* unclosed: text ends */
+				*te = z + 3;
+				continue;
+			}
+			break;		/* a stray '<': the text ends */
+		}
+		/* the closing tag: the next </name at or after the text */
+		for (c = *te; c < end; ) {
+			if (*c == '<' && c + 1 < end && c[1] == '/' &&
+			    c + 2 <= end && tag_is(c + 2, end, "name")) {
+				gt = (char *)tag_end(c + 2, end);
+				if (!gt)
+					return 0;
+				*s = p;
+				*e = gt + 1;
+				return 1;
+			}
+			if (*c == '<' && (size_t)(end - c) >= 9 &&
+			    !memcmp(c, "<![CDATA[", 9)) {
+				c = cdata_end(c, end);
+				continue;
+			}
+			c++;
+		}
+		return 0;	/* the text never closes: malformed */
+	}
+	return 0;
+}
+
+/* every <game>/<folder> element of the scanned file, in file order.
+ * NULL when there is no element, when there are more than GL_WRITE_MAX
+ * of them (*toolong says so: the file is too big to edit) or when
+ * *oom says there was no memory */
+static struct gl_welem *gl_welem_scan(char *p, char *end, size_t *nout,
+				      int *oom, int *toolong)
+{
+	struct gl_welem *el = NULL;
+	size_t n = 0, cap = 0;
+
+	*nout = 0;
+	*oom = 0;
+	*toolong = 0;
+	while ((p = find_elem(p, end)) != NULL) {
+		char *o = (char *)tag_end(p + 1, end);
+		struct gl_welem e;
+
+		if (!o) {
+			p++;		/* malformed tag: skip it */
+			continue;
+		}
+		if (n == GL_WRITE_MAX) {
+			free(el);
+			*toolong = 1;
+			return NULL;
+		}
+		e.open = p;
+		e.body = o + 1;
+		e.lim = find_elem(o + 1, end);
+		if (!e.lim)
+			e.lim = end;
+		e.has_path = tag_text(o + 1, e.lim, "path", &e.ps, &e.pe);
+		e.ms = e.me = NULL;
+		e.ns = e.ne = NULL;	/* no name element: nothing to read */
+		e.has_name = gl_name_elem(o + 1, e.lim, &e.ms, &e.me,
+					  &e.ns, &e.ne);
+		e.rs = e.re = NULL;
+		e.listed = e.has_path && e.ps < e.pe &&
+			   tag_text(o + 1, e.lim, "name", &e.rs, &e.re) &&
+			   e.rs < e.re;
+		/* the element's closing tag: the first </game or </folder
+		 * matching its opening tag, inside its text; NULL when
+		 * there is none (the element then ends at the next one) */
+		e.close = NULL;
+		{
+			const char *name = tag_is(p + 1, end, "game") ?
+				"game" : "folder";
+			char *c = o + 1;
+
+			while (c < e.lim) {
+				if (*c == '<' && c + 1 < e.lim &&
+				    c[1] == '/' && c + 2 <= e.lim &&
+				    tag_is(c + 2, e.lim, name)) {
+					char *gt =
+					    (char *)tag_end(c + 2, e.lim);
+
+					if (gt) {
+						e.close = gt + 1;
+						break;
+					}
+				}
+				if (*c == '<' && (size_t)(e.lim - c) >= 9 &&
+				    !memcmp(c, "<![CDATA[", 9)) {
+					c = cdata_end(c, e.lim);
+					continue;
+				}
+				c++;
+			}
+		}
+		if (n == cap) {
+			size_t ncap = cap ? cap * 2 : 16;
+			struct gl_welem *ne =
+				realloc(el, ncap * sizeof(*ne));
+
+			if (!ne) {
+				free(el);
+				*oom = 1;
+				return NULL;
+			}
+			el = ne;
+			cap = ncap;
+		}
+		el[n] = e;
+		n++;
+		p = o + 1;
+	}
+	*nout = n;
+	return el;
+}
+
+/* where the removal of the element at <at> starts: when it is on a
+ * line of its own, the line break and the indent go with it. buf is
+ * the original file, not the copy: the copy has a comment's text
+ * blanked to spaces, and that must not be eaten */
+static size_t gl_line_start(const char *buf, size_t at)
+{
+	size_t w = at;
+
+	while (w > 0 && (buf[w - 1] == ' ' || buf[w - 1] == '\t'))
+		w--;
+	if (!w || buf[w - 1] != '\n')
+		return at;
+	w--;
+	if (w > 0 && buf[w - 1] == '\r')
+		w--;
+	return w;
+}
+
+/* the places a game's name can come from, in the order the reader
+ * tries them */
+enum {
+	GL_FILE,		/* the file the scan chose */
+	GL_FOLDER,		/* the sub-folder game's folder */
+	GL_INSIDE,		/* the lowest path inside that folder */
+	GL_TIERS,
+};
+
+struct gl_cand {
+	int i;			/* the element, or -1 */
+	char *path;		/* its path (malloc'd) */
+};
+
+/* keep the element for a tier: the lowest path wins, and the first of
+ * a path in the file; 0 ok, -1 out of memory */
+static int gl_cand_take(struct gl_cand *c, int i, const char *path)
+{
+	char *np;
+
+	if (c->i >= 0 && strcmp(path, c->path) >= 0)
+		return 0;
+	np = strdup(path);
+	if (!np)
+		return -1;
+	free(c->path);
+	c->path = np;
+	c->i = i;
+	return 0;
+}
+
+/* which tier the path <p> is for the game, or -1: <rel> is the file
+ * the scan chose, <entry> the file or folder name (the two are the
+ * same for a game that is not in a sub-folder) */
+static int gl_tier(const char *p, const char *entry, const char *rel)
+{
+	size_t el = strlen(entry);
+
+	if (!strcmp(p, rel))
+		return GL_FILE;
+	if (!strchr(rel, '/'))
+		return -1;
+	if (!strcmp(p, entry))
+		return GL_FOLDER;
+	if (!strncmp(p, entry, el) && p[el] == '/')
+		return GL_INSIDE;
+	return -1;
+}
+
+/* the element to write the new name into: the one the reader shows
+ * now; when no element shows a name, the one the reader would look at
+ * first once it has one. *hit: its index, or -1 when the gamelist does
+ * not know the game. 0 ok, -1 out of memory */
+static int gl_find_shown(const struct gl_welem *el, size_t nel,
+			 const char *entry, const char *rel, int *hit)
+{
+	struct gl_cand listed[GL_TIERS], any[GL_TIERS];
+	size_t i;
+	int t, v, rc = 0;
+
+	*hit = -1;
+	for (t = 0; t < GL_TIERS; t++) {
+		listed[t].i = any[t].i = -1;
+		listed[t].path = any[t].path = NULL;
+	}
+	for (i = 0; i < nel && !rc; i++) {
+		char *p;
+
+		if (!el[i].has_path)
+			continue;
+		p = gl_path_str(el[i].ps, el[i].pe);
+		if (!p) {
+			rc = -1;
+			break;
+		}
+		t = gl_tier(p, entry, rel);
+		if (t >= 0) {
+			rc = gl_cand_take(&any[t], (int)i, p);
+			if (!rc && el[i].listed)
+				rc = gl_cand_take(&listed[t], (int)i, p);
+		}
+		free(p);
+	}
+	for (t = 0; t < GL_TIERS && !rc && *hit < 0; t++) {
+		if (listed[t].i < 0)
+			continue;
+		v = gl_name_shown(&el[listed[t].i]);
+		if (v < 0)
+			rc = -1;
+		else if (v)
+			*hit = listed[t].i;
+	}
+	for (t = 0; t < GL_TIERS && !rc && *hit < 0; t++)
+		*hit = any[t].i;
+	for (t = 0; t < GL_TIERS; t++) {
+		free(listed[t].path);
+		free(any[t].path);
+	}
+	return rc;
+}
+
+/* take every <name> out of every element of the game: one left behind
+ * would keep showing. The last goes first, so the earlier offsets stay
+ * valid. *changed: there was one. 0 ok, -1 out of memory */
+static int gl_clear_names(char **bufp, size_t *lenp, char *scan,
+			  const struct gl_welem *el, size_t nel,
+			  const char *entry, const char *rel, int *changed)
+{
+	struct gl_rm *rm = NULL;
+	size_t n = 0, cap = 0, i;
+	int rc = 0;
+
+	*changed = 0;
+	for (i = 0; i < nel && !rc; i++) {
+		char *p, *c, *s, *e, *ts, *te;
+		int t;
+
+		if (!el[i].has_path)
+			continue;
+		p = gl_path_str(el[i].ps, el[i].pe);
+		if (!p) {
+			rc = -1;
+			break;
+		}
+		t = gl_tier(p, entry, rel);
+		free(p);
+		if (t < 0)
+			continue;
+		for (c = el[i].body;
+		     gl_name_elem(c, el[i].lim, &s, &e, &ts, &te); c = e) {
+			if (n == cap) {
+				size_t ncap = cap ? cap * 2 : 8;
+				struct gl_rm *nr =
+					realloc(rm, ncap * sizeof(*nr));
+
+				if (!nr) {
+					rc = -1;
+					break;
+				}
+				rm = nr;
+				cap = ncap;
+			}
+			rm[n].from = (size_t)(s - scan);
+			rm[n].to = (size_t)(e - scan);
+			n++;
+		}
+	}
+	*changed = n > 0;
+	for (i = n; i-- > 0 && !rc; )
+		rc = gl_splice(bufp, lenp,
+			       gl_line_start(*bufp, rm[i].from), rm[i].to,
+			       NULL);
+	free(rm);
+	return rc;
+}
+
+/* write a display name for a game of the system <folder> into its
+ * gamelist.xml. <entry> is the game's file or sub-folder name, <rel>
+ * the path of the file the scan starts, relative to the system folder.
+ * The <name> of the element the reader shows is replaced, a missing
+ * one is added after </path>, and a game the gamelist does not know
+ * gets a new element; an empty name removes the <name> of every
+ * element of the game. Comments and unknown lines survive byte for
+ * byte; the file is written through a temp file + rename.
+ * 0 ok, -1 the file is damaged (it is left alone), -2 out of
+ * memory, -3 the card refused the write (the file is left alone),
+ * -4 the file has more elements than this build writes */
+int gamelist_set_name(const char *folder, const char *entry,
+		      const char *rel, const char *name)
+{
+	char tmp[600], base[600], path[700];
+	char ent_esc[6 * 288 + 1], nm_esc[6 * 128 + 1];
+	char *buf = NULL, *scan = NULL, *end;
+	struct gl_welem *el = NULL;
+	const struct gl_welem *hit = NULL;
+	size_t len = 0, nel = 0;
+	int rc = -1, oom = 0, toolong = 0, found;
+
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
+	path_of(base, sizeof(base), tmp);
+	snprintf(path, sizeof(path), "%s/gamelist.xml", base);
+	gl_escape(ent_esc, sizeof(ent_esc), entry);
+	gl_escape(nm_esc, sizeof(nm_esc), name ? name : "");
+
+	rc = gl_read(base, &buf, &len);
+	if (rc == -1 || (rc == 0 && len == 0)) {
+		/* no gamelist yet: write one with this game. An empty
+		 * name has no element to remove and no file to make:
+		 * there is nothing to do */
+		if (!name || !name[0]) {
+			free(buf);
+			return 0;
+		}
+		char file[4096];
+		int n = snprintf(file, sizeof(file),
+				 "<?xml version=\"1.0\"?>\n<gameList>\n"
+				 "\t<game>\n\t\t<path>./%s</path>\n",
+				 ent_esc);
+
+		if (n > 0 && (size_t)n < sizeof(file))
+			n += snprintf(file + n, sizeof(file) - n,
+				      "\t\t<name>%s</name>\n", nm_esc);
+		if (n > 0 && (size_t)n < sizeof(file))
+			n += snprintf(file + n, sizeof(file) - n,
+				      "\t</game>\n</gameList>\n");
+		free(buf);
+		/* the name does not fit the file: that is not the
+		 * card refusing a write, it is a file left alone */
+		if (n <= 0 || (size_t)n >= sizeof(file))
+			return -1;
+		rc = gl_write(path, file, (size_t)n);
+		return rc ? -3 : 0;
+	}
+	if (rc)
+		return rc == -3 ? -2 : -1;
+	scan = gl_blank_copy(buf, len, &end);
+	if (!scan) {
+		free(buf);
+		return -2;
+	}
+	/* a file without the closing tag is not a gamelist this build
+	 * writes: leave it alone and say so */
+	if (!memmem(scan, (size_t)(end - scan), "</gameList>", 11)) {
+		rc = -1;
+		goto out;
+	}
+	el = gl_welem_scan(scan, end, &nel, &oom, &toolong);
+	if (toolong) {
+		rc = -4;
+		goto out;
+	}
+	if (oom) {
+		rc = -2;
+		goto out;
+	}
+	if (!name || !name[0]) {
+		int changed;
+
+		if (gl_clear_names(&buf, &len, scan, el, nel, entry, rel,
+				   &changed)) {
+			rc = -2;
+			goto out;
+		}
+		rc = 0;
+		if (!changed)
+			goto out;	/* no name to remove */
+		goto write;
+	}
+	if (gl_find_shown(el, nel, entry, rel, &found)) {
+		rc = -2;
+		goto out;
+	}
+	if (found >= 0)
+		hit = &el[found];
+	if (!hit) {
+		/* the gamelist does not know the game: a new element
+		 * before </gameList> */
+		char *q = memmem(scan, (size_t)(end - scan),
+				 "</gameList>", 11);
+		char ins[6 * 288 + 6 * 128 + 64];
+		int n = snprintf(ins, sizeof(ins),
+				 "\t<game>\n\t\t<path>./%s</path>\n",
+				 ent_esc);
+
+		if (!q || n <= 0 || (size_t)n >= sizeof(ins)) {
+			rc = -1;	/* not a gamelist this build writes */
+			goto out;
+		}
+		n += snprintf(ins + n, sizeof(ins) - n,
+			      "\t\t<name>%s</name>\n", nm_esc);
+		if (n <= 0 || (size_t)n >= sizeof(ins)) {
+			rc = -1;
+			goto out;
+		}
+		n += snprintf(ins + n, sizeof(ins) - n, "\t</game>\n");
+		if (n <= 0 || (size_t)n >= sizeof(ins)) {
+			rc = -1;
+			goto out;
+		}
+		rc = gl_splice(&buf, &len, (size_t)(q - scan),
+			       (size_t)(q - scan), ins);
+	} else if (hit->has_name) {
+		/* the new name replaces the text of the element */
+		rc = gl_splice(&buf, &len, (size_t)(hit->ns - scan),
+			       (size_t)(hit->ne - scan), nm_esc);
+	} else {
+		/* no <name> yet: one goes after </path> */
+		char *c = hit->pe;
+		char *gt;
+		char ins[6 * 128 + 32];
+
+		if (c >= end || *c != '<' || c + 1 >= end || c[1] != '/' ||
+		    c + 2 > end || !tag_is(c + 2, end, "path")) {
+			rc = -1;	/* malformed: left alone */
+			goto out;
+		}
+		gt = (char *)tag_end(c + 2, end);
+		if (!gt) {
+			rc = -1;
+			goto out;
+		}
+		snprintf(ins, sizeof(ins), "\n\t\t<name>%s</name>", nm_esc);
+		rc = gl_splice(&buf, &len, (size_t)(gt + 1 - scan),
+			       (size_t)(gt + 1 - scan), ins);
+	}
+	if (rc) {
+		rc = -2;
+		goto out;
+	}
+write:
+	rc = gl_write(path, buf, len);
+	if (rc)
+		rc = -3;	/* the card refused: the old file stays */
+out:
+	free(el);
+	free(scan);
+	free(buf);
+	return rc;
+}
+
+/* remove every element of the gamelist of <folder> whose path is the
+ * game <entry> or one inside its folder (a sub-folder game and its
+ * contents): by then the files are gone, so the entries would be dead
+ * weight. A missing gamelist is fine; a damaged one or a refused write
+ * leaves the file alone (the entries name files that are gone, so they
+ * show nothing). 0 ok, -1 damaged, not readable or refused, -2 out of
+ * memory, -4 too big to edit */
+int gamelist_remove_entry(const char *folder, const char *entry)
+{
+	char tmp[600], base[600], path[700];
+	char *buf = NULL, *scan = NULL, *end;
+	struct gl_welem *el = NULL;
+	struct gl_rm *rm = NULL;
+	size_t len = 0, nel = 0, nrm = 0, rcap = 0, i;
+	int rc = 0, oom = 0, toolong = 0;
+
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
+	path_of(base, sizeof(base), tmp);
+	snprintf(path, sizeof(path), "%s/gamelist.xml", base);
+	rc = gl_read(base, &buf, &len);
+	if (rc == -1)
+		return 0;	/* no gamelist: nothing to remove */
+	if (rc)
+		return rc == -3 ? -2 : -1;
+	scan = gl_blank_copy(buf, len, &end);
+	if (!scan) {
+		free(buf);
+		return -2;
+	}
+	/* a file without the closing tag is not a gamelist this build
+	 * writes: leave it alone and say so */
+	if (!memmem(scan, (size_t)(end - scan), "</gameList>", 11)) {
+		rc = -1;
+		goto out;
+	}
+	el = gl_welem_scan(scan, end, &nel, &oom, &toolong);
+	if (toolong) {
+		rc = -4;
+		goto out;
+	}
+	if (oom) {
+		rc = -2;
+		goto out;
+	}
+	for (i = 0; i < nel; i++) {
+		char *a, *b;
+		int m;
+
+		if (!el[i].has_path)
+			continue;
+		m = gl_path_is(el[i].ps, el[i].pe, entry);
+		if (m < 0) {
+			rc = -2;
+			goto out;
+		}
+		if (!m)
+			continue;
+		a = el[i].open;
+		b = el[i].close ? el[i].close : el[i].lim;
+		/* the whitespace after the element goes with it, but a
+		 * comment that starts there stays: the original has its
+		 * '<' where the copy has the blanked spaces */
+		while (b < end && (buf[b - scan] == ' ' ||
+				  buf[b - scan] == '\t' ||
+				  buf[b - scan] == '\r' ||
+				  buf[b - scan] == '\n'))
+			b++;
+		if (nrm == rcap) {
+			size_t ncap = rcap ? rcap * 2 : 8;
+			struct gl_rm *nr =
+				realloc(rm, ncap * sizeof(*nr));
+
+			if (!nr) {
+				rc = -2;
+				goto out;
+			}
+			rm = nr;
+			rcap = ncap;
+		}
+		rm[nrm].from = (size_t)(a - scan);
+		rm[nrm].to = (size_t)(b - scan);
+		nrm++;
+	}
+	if (!nrm)
+		goto out;	/* nothing of this game in the gamelist */
+	/* the ranges are apart (the elements are); the last goes first,
+	 * so the earlier offsets stay valid while they are used */
+	for (i = nrm; i-- > 0; ) {
+		rc = gl_splice(&buf, &len, rm[i].from, rm[i].to, NULL);
+		if (rc) {
+			rc = -2;
+			goto out;
+		}
+	}
+	rc = gl_write(path, buf, len);
+	if (rc)
+		rc = -1;
+out:
+	free(rm);
+	free(el);
+	free(scan);
+	free(buf);
+	return rc;
+}

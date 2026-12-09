@@ -6,9 +6,13 @@ override CFLAGS += -Wall -Wextra -Wno-unused-parameter -std=gnu11 -O2 -ffast-mat
 PREFIX ?= /usr
 
 PROGRAM = x7-frontend
-SOURCES = main.c fb.c input.c gfx.c r3d.c scene.c games.c settings.c kbd.c
+SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
+	games.c gamelist.c labels.c settings.c kbd.c fb.c input.c gfx.c r3d.c \
+	scene.c
 OBJS = $(SOURCES:.c=.o)
-HEADERS = fb.h input.h gfx.h r3d.h scene.h games.h settings.h kbd.h font_roboto.h
+HEADERS = app.h main.h ui.h frame.h scenes.h search.h options.h launch.h \
+	games.h gamelist.h labels.h settings.h kbd.h fb.h input.h gfx.h r3d.h \
+	scene.h font_roboto.h
 
 all: $(PROGRAM)
 
@@ -16,15 +20,28 @@ $(PROGRAM): $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) -lm
 
 # header dependencies
-main.o: main.c fb.h input.h gfx.h r3d.h scene.h games.h settings.h kbd.h
+main.o: main.c app.h fb.h frame.h games.h gfx.h input.h launch.h main.h \
+	options.h r3d.h scene.h scenes.h search.h settings.h ui.h
+ui.o: ui.c app.h games.h gfx.h kbd.h main.h options.h scene.h search.h ui.h
+frame.o: frame.c app.h fb.h frame.h games.h gfx.h input.h kbd.h main.h r3d.h \
+	scene.h scenes.h ui.h
+scenes.o: scenes.c app.h games.h gfx.h r3d.h scene.h scenes.h
+search.o: search.c app.h fb.h frame.h games.h gfx.h input.h kbd.h main.h \
+	scene.h search.h ui.h
+options.o: options.c app.h games.h gfx.h input.h options.h scene.h search.h \
+	settings.h ui.h
+launch.o: launch.c app.h fb.h frame.h games.h gfx.h input.h launch.h main.h \
+	r3d.h scene.h settings.h ui.h
+games.o: games.c games.h gamelist.h labels.h scene.h
+gamelist.o: gamelist.c gamelist.h games.h scene.h
+labels.o: labels.c games.h labels.h scene.h
+settings.o: settings.c games.h scene.h settings.h
+kbd.o: kbd.c gfx.h input.h kbd.h
 fb.o: fb.c fb.h gfx.h
 input.o: input.c input.h
 gfx.o: gfx.c gfx.h font_roboto.h
-r3d.o: r3d.c r3d.h scene.h gfx.h
+r3d.o: r3d.c gfx.h r3d.h scene.h
 scene.o: scene.c scene.h
-games.o: games.c games.h scene.h
-settings.o: settings.c settings.h games.h
-kbd.o: kbd.c kbd.h gfx.h input.h
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<

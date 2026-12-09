@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * ui - the flat parts of the frame: the header with the status clock,
+ * the hints, the rings, the toast, the letter badge, the panel chrome,
+ * the repair panel, the empty state, and draw_ui() which puts them
+ * together.
+ */
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#include "app.h"
+#include "games.h"
+#include "gfx.h"
+#include "kbd.h"
+#include "main.h"
+#include "options.h"
+#include "search.h"
+#include "ui.h"
+
+#define CAPACITY	"/sys/class/power_supply/battery/capacity"
+
+char toast[160];
+long long toast_until;
+char letter_badge;		/* the letter shown after an L2/R2 jump
+					   on the Game page, 0 when off */
+long long badge_until;
+
+void set_toast(const char *msg)
+{
+	snprintf(toast, sizeof(toast), "%s", msg);
+	toast_until = now_ms() + 4000;
+	/* the page may be static (it redraws only on a change): bump the
+	 * counter so the toast shows up at once, not at the next key */
+	ui_seq++;
+}
+
+/* ------------------------------------------------------ the status clock */
+
+int cap_pct = -1;		/* the battery percent, -1 unreadable */
+static long long cap_at;		/* when it was last read */
+int minute = -1;		/* the current minute, for the full rows */
+
+static long long read_long(const char *path)
+{
+	char path2[600], buf[64];
+	FILE *f;
+	long long v;
+
+	path_of(path2, sizeof(path2), path);
+	f = fopen(path2, "re");
+	if (!f)
+		return -1;
+	if (!fgets(buf, sizeof(buf), f)) {
+		fclose(f);
+		return -1;
+	}
+	fclose(f);
+	if (sscanf(buf, "%lld", &v) != 1)
+		return -1;
+	return v;
+}
+
+void status_tick(void)
+{
+	long long t = now_ms();
+
+	if (t - cap_at >= 10000) {
+		long long v = read_long(CAPACITY);
+
+		cap_at = t;
+		cap_pct = v >= 0 && v <= 100 ? (int)v : -1;
+	}
+}
+
+/* "<h:mm><AM|PM>  <pct>%". There is no clock battery: before 2025 the
+ * time is not set, so it is left out and only the battery is shown */
+static void status_text(char *buf, size_t n)
+{
+	struct timespec ts;
+	struct tm tm;
+	char hm[32];
+	int pct_on = cap_pct >= 0;
+
+	buf[0] = 0;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	localtime_r(&ts.tv_sec, &tm);
+	minute = tm.tm_min;
+	if (tm.tm_year + 1900 >= 2025) {
+		int h = tm.tm_hour % 12;
+
+		if (!h)
+			h = 12;
+		snprintf(hm, sizeof(hm), "%d:%02d%s", h, tm.tm_min,
+			 tm.tm_hour < 12 ? "AM" : "PM");
+		snprintf(buf, n, "%s%s", hm, pct_on ? "  " : "");
+	}
+	if (pct_on) {
+		char pct[16];
+
+		snprintf(pct, sizeof(pct), "%d%%", cap_pct);
+		if (buf[0])
+			strncat(buf, pct, n - strlen(buf) - 1);
+		else
+			snprintf(buf, n, "%s", pct);
+	}
+}
+
+/* ------------------------------------------------------------- the UI */
+
+/* the header of both pages */
+static void draw_header(void)
+{
+	char buf[64];
+	int w;
+
+	gfx_round_rect(10, 10, 30, 30, 10, C_TRIG);
+	gfx_text_center(25, 13, 20, C_ACCENT, "L");
+	gfx_text(50, 14, 20, C_ACCENT, "Games");
+	w = gfx_text_width(20, "Games");
+	gfx_text(50 + w, 14, 20, C_BLACK, "  Apps  Settings");
+	gfx_round_rect(262, 10, 30, 30, 10, C_TRIG);
+	gfx_text_center(277, 13, 20, C_ACCENT, "R");
+
+	status_text(buf, sizeof(buf));
+	gfx_text_right(590, 16, 16, C_BLACK, buf);
+	gfx_fill(602, 16, 28, 18, C_GREY);
+	gfx_fill(600, 21, 2, 8, C_GREY);
+}
+
+/* the hint groups, right-aligned ending at x=630, 10 px apart: each =
+ * the button with its label 5 px into the group at top 453. A one
+ * character button is drawn in a 20 px circle (#D9D9D9) as before; a
+ * word (START, SELECT) goes in a pill (round rect, height 20, radius
+ * 10, #D9D9D9) with the word at size 12 centred in it */
+static void draw_hints(const char *const *letters,
+		       const char *const *labels, int n)
+{
+	int cursor = 630, i;
+
+	for (i = n - 1; i >= 0; i--) {
+		int lw = gfx_text_width(12, labels[i]);
+		int bw, gw, gx, tw;
+
+		if (letters[i][1]) {	/* a word: the pill */
+			tw = gfx_text_width(12, letters[i]);
+			bw = tw + 16;
+			gw = bw + 5 + lw;
+			gx = cursor - gw;
+			gfx_round_rect(gx, 450, bw, 20, 10, C_GREY);
+			gfx_text_center(gx + bw / 2, 453, 12, C_BLACK,
+					letters[i]);
+		} else {		/* a letter: the circle */
+			bw = 20;
+			gw = 25 + lw;
+			gx = cursor - gw;
+			gfx_circle((float)gx + 10, 460, 10, C_GREY);
+			gfx_text_center(gx + 10, 452, 12, C_BLACK,
+					letters[i]);
+		}
+		gfx_text(gx + bw + 5, 453, 12, C_BLACK, labels[i]);
+		cursor = gx - 10;
+	}
+}
+
+/* one 10x10 ring per shown system, the current one filled */
+static void draw_rings(void)
+{
+	int n = games_nshown(), i;
+
+	for (i = 0; i < n; i++) {
+		float cx = 15.0f + 12.0f * i;
+
+		if (i == sel_sys)
+			gfx_circle(cx, 465, 4.5f, C_BLACK);
+		else
+			gfx_ring(cx, 465, 4.5f, 1.0f, C_BLACK);
+	}
+}
+
+/* the toast, a round rect (#D9D9D9, r=10, padding 12x6) */
+static void draw_toast(void)
+{
+	int tw = gfx_text_width(15, toast);
+	int x = 320 - (tw + 24) / 2;
+
+	gfx_round_rect(x, 419, tw + 24, 30, 10, C_GREY);
+	gfx_text_center(320, 425, 15, C_BLACK, toast);
+}
+
+/* the letter badge after an L2/R2 jump on the Game page: a 64x64 round
+ * rect (#B5B6E4) centred on the screen, the letter it jumped to in the
+ * accent colour, up for 0.7 s */
+static void draw_letter_badge(void)
+{
+	char s[2] = { letter_badge, 0 };
+
+	gfx_round_rect(288, 208, 64, 64, 12, C_TRIG);
+	gfx_text_center(320, 228, 20, C_ACCENT, s);
+}
+
+/* the repair panel's geometry */
+#define PANEL_X	90
+#define PANEL_Y	145
+#define PANEL_W	460
+#define PANEL_H	210
+
+/* a panel: a round rect (radius 10) in C_TRIG with a 2 px white
+ * border (the inner round rect is inset 2 px, radius 8) */
+void draw_panel_chrome(int x, int y, int w, int h)
+{
+	gfx_round_rect(x, y, w, h, 10, C_TRIG);
+	gfx_round_rect(x + 2, y + 2, w - 4, h - 4, 8, C_WHITE);
+}
+
+/* the X7DATA repair panel, x7-browser's repair_prompt() text */
+static void draw_repair(void)
+{
+	static const char *const lines[] = {
+		"X7DATA (your games and saves) was not closed cleanly last",
+		"time, for example because the battery ran out or the",
+		"console hung. It may be damaged, and games may then fail",
+		"to save.",
+		"",
+		"Check and repair it now? It takes about a minute on a",
+		"big card.",
+	};
+	int i;
+
+	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
+	for (i = 0; i < (int)(sizeof(lines) / sizeof(lines[0])); i++)
+		gfx_text(110, 165 + i * 22, 15, C_BLACK, lines[i]);
+}
+
+/* the empty states */
+static void draw_empty(void)
+{
+	const char *sub = games_share_ready() ?
+		"Copy games to X7DATA/roms/<system> on a PC." :
+		"The data partition (X7DATA) is not ready.";
+
+	gfx_text_center(320, 220, 20, C_BLACK, "No games yet");
+	gfx_text_center(320, 252, 15, C_BLACK, sub);
+}
+
+/* the whole UI of one frame, clipped by the caller to
+ * the dirty hi rows */
+void draw_ui(int textvis)
+{
+	static const char *const home_letters[] = { "START", "X", "A" };
+	static const char *const home_labels[] = { "SEARCH", "OPTIONS",
+		"CONFIRM" };
+	static const char *const game_letters[] = { "START", "X", "B",
+		"A" };
+	static const char *const game_labels[] = { "SEARCH", "OPTIONS",
+		"BACK", "CONFIRM" };
+	static const char *const opt_letters[] = { "B", "A" };
+	static const char *const opt_labels[] = { "CLOSE", "SELECT" };
+	static const char *const del_letters[] = { "B", "A" };
+	static const char *const del_labels[] = { "CANCEL", "SELECT" };
+	static const char *const kbd_letters[] = { "Y", "B", "START",
+		"A" };
+	static const char *const res_letters[] = { "B", "A" };
+	static const char *const res_labels[] = { "KEYBOARD", "OPEN" };
+	static const char *const ren_letters[] = { "SELECT", "Y", "B",
+		"START", "A" };
+	static const char *const ren_labels[] = { "CANCEL", "SPACE",
+		"DELETE", "SAVE", "TYPE" };
+	static const char *const rep_letters[] = { "B", "A" };
+	static const char *const rep_labels[] = { "NOT NOW", "REPAIR" };
+	const struct gsystem *s;
+	char buf[160];
+	const char *kbd_labels[4];
+
+	draw_header();
+
+	/* the stage: only the header stays, until the CRT effect wipes the
+	 * whole screen (it works on the composed frame, header included) */
+	if (state == ST_LAUNCH || state == ST_RETURN)
+		return;
+
+	/* the page text; textvis says whether it is on
+	 * screen yet (it appears when the items land, vanishes at once) */
+	if (textvis) {
+		if (state == ST_SEARCH) {
+			/* the search page draws its own text */
+		} else if (state == ST_HOME || state == ST_TO_HOME) {
+			s = games_get(sel_sys);
+
+			/* an open panel covers the page's own text:
+			 * drawing it too would show through below the
+			 * panel's bottom border */
+			if (s && !panel) {
+				gfx_text_fit(buf, sizeof(buf), 20, 600,
+					     s->name);
+				gfx_text_center(320, 367, 20, C_BLACK, buf);
+				if (s->ngames == 1)
+					snprintf(buf, sizeof(buf), "1 Game");
+				else
+					snprintf(buf, sizeof(buf),
+						 "%d Games", s->ngames);
+				gfx_text_center(320, 393, 15, C_BLACK, buf);
+			}
+			draw_rings();
+		} else if (cur_ngames > 0 && !panel) {
+			gfx_text_fit(buf, sizeof(buf), 20, 600,
+				     cur_games[sel_game].name);
+			gfx_text_center(320, 367, 20, C_BLACK, buf);
+			snprintf(buf, sizeof(buf), "%d/%d", sel_game + 1,
+				 cur_ngames);
+			gfx_text(10, 457, 12, C_BLACK, buf);
+		}
+	}
+
+	/* the hint groups: the panels and the static pages replace them */
+	if (panel == 1)
+		draw_hints(opt_letters, opt_labels, 2);
+	else if (panel == 2)
+		draw_hints(del_letters, del_labels, 2);
+	else if (repair_open)
+		draw_hints(rep_letters, rep_labels, 2);
+	else if (state == ST_SEARCH) {
+		if (search_ren)
+			draw_hints(ren_letters, ren_labels, 5);
+		else if (kbd_focus_on()) {
+			/* B closes the page while the query is
+			 * truly empty (not even spaces), deletes a
+			 * character otherwise */
+			kbd_labels[0] = "SPACE";
+			kbd_labels[1] = srch_text[0] ? "DELETE" : "CLOSE";
+			kbd_labels[2] = "RESULTS";
+			kbd_labels[3] = "TYPE";
+			draw_hints(kbd_letters, kbd_labels, 4);
+		} else
+			draw_hints(res_letters, res_labels, 2);
+	} else if (textvis) {
+		if (state == ST_HOME || state == ST_TO_HOME) {
+			if (games_nshown() > 0)	/* nothing to confirm */
+				draw_hints(home_letters, home_labels, 3);
+		}
+		else if (state == ST_GAME)
+			draw_hints(game_letters, game_labels, 4);
+	}
+
+	/* the panels and the empty state */
+	if (panel == 1)
+		draw_options();
+	else if (panel == 2)
+		draw_delete();
+	else if (repair_open)
+		draw_repair();
+	else if (state == ST_SEARCH)
+		draw_search();
+	else if (games_nshown() == 0)
+		draw_empty();
+
+	/* the toast: up for 4 s */
+	if (toast[0] && now_ms() < toast_until)
+		draw_toast();
+
+	/* the letter badge: up for 0.7 s after an L2/R2 jump */
+	if (state == ST_GAME && letter_badge && now_ms() < badge_until)
+		draw_letter_badge();
+}
