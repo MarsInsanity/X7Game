@@ -24,6 +24,10 @@
 
 #include "games.h"
 #include "input.h"
+#ifdef X7_HEADLESS
+#include "overlay.h"
+#include "toast.h"
+#endif
 
 #define PAD_NAME	"X7 Game Gamepad"
 #define MAX_IN		8
@@ -699,25 +703,37 @@ static int script_key(const char *t)
  *   Wstate=brightness=200;dim_after_s=30   writes /run/x7-display.state
  *                                          (";" is a line break)
  *   Wconsume                               deletes a waiting request
- * both in the fake root. */
+ *   Woverlay=seq=3;kind=volume;percent=40  writes /run/x7-overlay.state
+ *   Wbattery=percent=63;charging=0         writes /run/x7-battery.state
+ * all in the fake root. */
 static void script_world(const char *tok)
 {
+	static const struct {
+		const char *prefix, *file;
+	} files[] = {
+		{ "state=", "/run/x7-display.state" },
+		{ "overlay=", "/run/x7-overlay.state" },
+		{ "battery=", "/run/x7-battery.state" },
+	};
 	char path[600], tmp[620], text[256];
 	FILE *f;
-	size_t i;
+	size_t i, k, n = sizeof(files) / sizeof(files[0]);
 
 	if (!strcmp(tok, "consume")) {
 		path_of(path, sizeof(path), "/run/x7-display.req");
 		unlink(path);
 		return;
 	}
-	if (strncmp(tok, "state=", 6))
+	for (k = 0; k < n; k++)
+		if (!strncmp(tok, files[k].prefix, strlen(files[k].prefix)))
+			break;
+	if (k == n)
 		return;
-	snprintf(text, sizeof(text) - 1, "%s", tok + 6);
+	snprintf(text, sizeof(text) - 1, "%s", tok + strlen(files[k].prefix));
 	for (i = 0; text[i]; i++)
 		if (text[i] == ';')
 			text[i] = '\n';
-	path_of(path, sizeof(path), "/run/x7-display.state");
+	path_of(path, sizeof(path), files[k].file);
 	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
 	f = fopen(tmp, "we");
 	if (!f)
@@ -728,6 +744,8 @@ static void script_world(const char *tok)
 	/* the page tells a new state by the file's time: two writes must not
 	 * share one */
 	usleep(10000);
+	if (!strcmp(files[k].prefix, "overlay="))
+		overlay_poll_now();
 }
 
 static int script_poll(void)
@@ -756,6 +774,19 @@ static int script_poll(void)
 		}
 		if (t[0] == 'W') {
 			script_world(t + 1);
+			continue;
+		}
+		if (t[0] == 'T' && t[1] == '=') {
+			/* T=some_text: a toast with that text ("_" a space),
+			 * for the toast's own tests */
+			char msg[160];
+			size_t i;
+
+			snprintf(msg, sizeof(msg), "%s", t + 2);
+			for (i = 0; msg[i]; i++)
+				if (msg[i] == '_')
+					msg[i] = ' ';
+			set_toast(msg);
 			continue;
 		}
 		if (!strcmp(t, "q")) {

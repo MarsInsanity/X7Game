@@ -20,14 +20,16 @@
 
 /* The scraper app (a PC app, coming) writes, per system folder, a
  * RecalBox/EmulationStation gamelist.xml with the display names, and the
- * label pictures the frontend draws in media/x7/. The names are read
- * here; the rest of the file is ignored.
+ * label pictures the frontend draws in media/x7/. The names and the
+ * small extra fields (rating, year, genre, players, developer,
+ * publisher) are read here; the description is read only when a page
+ * asks for it (gmeta.c), never kept in the list.
  *
  * The parser is small on purpose (no XML library on the console). It
  * runs in two passes: the whole file is scanned as raw text first (the
- * <game>/<folder> elements and the ranges of their <path>/<name> text
- * are recorded), and only afterwards the entities and CDATA sections
- * of the recorded ranges are decoded in place. Decoding only ever makes
+ * <game>/<folder> elements and the ranges of their field texts are
+ * recorded), and only afterwards the entities and CDATA sections of the
+ * recorded ranges are decoded in place. Decoding only ever makes
  * the text shorter, so the recorded offsets stay valid, and scanning
  * raw text means a '<' that decoding produced (from "&lt;" for
  * example) can never be mistaken for markup. Anything malformed is
@@ -40,6 +42,14 @@
 struct gl_entry {
 	const char *path, *name;	/* decoded, into the file buffer */
 	char *ps, *pe, *ns, *ne;	/* the raw text ranges, pass 1 */
+	char *rating, *rating_e;	/* the extra elements' raw ranges */
+	char *date, *date_e;
+	char *genre, *genre_e;
+	char *players, *players_e;
+	char *developer, *developer_e;
+	char *publisher, *publisher_e;
+	char *desc, *desc_e;		/* raw, never decoded here: its place
+					   in the file is what is kept */
 	int seq;			/* its place in the file, for ties */
 };
 
@@ -301,6 +311,23 @@ static int tag_text(char *p, char *end, const char *tag, char **ts,
 	return 0;
 }
 
+/* the raw text range of an optional <tag> element: absent stays NULL */
+static void opt_text(char *p, char *end, const char *tag, char **ts,
+		     char **te)
+{
+	if (!tag_text(p, end, tag, ts, te))
+		*ts = *te = NULL;
+}
+
+/* decode and trim an optional range in place */
+static void opt_decode(char **s, char *e)
+{
+	if (*s) {
+		gl_decode(*s, e);
+		*s = gl_trim(*s);
+	}
+}
+
 /* the next <game or <folder opening tag at or after p, or NULL: the
  * tags inside a CDATA section are data, not elements */
 static char *find_elem(char *p, char *end)
@@ -400,6 +427,44 @@ static const struct gl_entry *find_path(const struct gl_entry *ent, size_t n,
 	return NULL;
 }
 
+/* the entry that names the game whose startable file, relative to the
+ * system folder, is <rel>: the file the scan chose, then the sub-folder
+ * entry, then the lowest path inside that folder (the gamelist may name
+ * another disc than the one the scan picked). An entry whose name
+ * squeezed to nothing is skipped for the first two tiers, exactly as the
+ * reader skips it. Shared by the names/metadata pass and the on-demand
+ * description reader, so both land on the same element. */
+static const struct gl_entry *gl_hit_for(const struct gl_entry *ent, size_t n,
+					 const char *rel)
+{
+	const struct gl_entry *hit;
+	const char *slash = strchr(rel, '/');
+	char fold[512];
+	size_t fl, k;
+
+	hit = find_path(ent, n, rel);
+	if (hit && !hit->name[0])
+		hit = NULL;
+	if (!hit && slash) {
+		fl = (size_t)(slash - rel);
+		if (fl + 1 >= sizeof(fold))
+			return NULL;
+		memcpy(fold, rel, fl);
+		fold[fl] = 0;
+		hit = find_path(ent, n, fold);
+		if (hit && !hit->name[0])
+			hit = NULL;
+		if (!hit) {
+			fold[fl] = '/';
+			fold[fl + 1] = 0;
+			k = path_lower(ent, n, fold);
+			if (k < n && !strncmp(gl_path(&ent[k]), fold, fl + 1))
+				hit = &ent[k];
+		}
+	}
+	return hit;
+}
+
 /* The gamelist.xml of the system folder <base>: its <name>s replace the
  * file-name-derived display names of the games of g[]. Matching is on
  * the <path> (relative to the folder, a leading "./" stripped), best
@@ -411,13 +476,18 @@ static const struct gl_entry *find_path(const struct gl_entry *ent, size_t n,
 void apply_gamelist(const char *base, struct ggame *g, int ng)
 {
 	struct stat st;
-	char path[700], fold[512];
+	char path[700];
 	char *buf, *end, *p;
 	struct gl_entry *ent = NULL;
 	size_t nent = 0, ecap = 0, bl = strlen(base);
 	int i, j, parsing = 1;
 	FILE *f;
 
+	/* an entry the gamelist does not know keeps empty fields; rating
+	 * -1 is "none", which calloc's zeroes would say is a zero-star
+	 * rating */
+	for (i = 0; i < ng; i++)
+		gmeta_clear(&g[i].meta);
 	snprintf(path, sizeof(path), "%s/gamelist.xml", base);
 	f = fopen(path, "re");
 	if (!f)
@@ -524,6 +594,24 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 				ent[nent].pe = pe;
 				ent[nent].ns = ns;
 				ent[nent].ne = ne;
+				opt_text(o + 1, lim, "rating",
+					 &ent[nent].rating,
+					 &ent[nent].rating_e);
+				opt_text(o + 1, lim, "releasedate",
+					 &ent[nent].date, &ent[nent].date_e);
+				opt_text(o + 1, lim, "genre",
+					 &ent[nent].genre, &ent[nent].genre_e);
+				opt_text(o + 1, lim, "players",
+					 &ent[nent].players,
+					 &ent[nent].players_e);
+				opt_text(o + 1, lim, "developer",
+					 &ent[nent].developer,
+					 &ent[nent].developer_e);
+				opt_text(o + 1, lim, "publisher",
+					 &ent[nent].publisher,
+					 &ent[nent].publisher_e);
+				opt_text(o + 1, lim, "desc", &ent[nent].desc,
+					 &ent[nent].desc_e);
 				ent[nent].seq = (int)nent;	/* file order */
 				nent++;
 			}
@@ -541,52 +629,43 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		ent[j].path = gl_trim(ent[j].ps);
 		gl_decode(ent[j].ns, ent[j].ne);
 		ent[j].name = gl_squeeze(ent[j].ns);
+		opt_decode(&ent[j].rating, ent[j].rating_e);
+		opt_decode(&ent[j].date, ent[j].date_e);
+		opt_decode(&ent[j].genre, ent[j].genre_e);
+		opt_decode(&ent[j].players, ent[j].players_e);
+		opt_decode(&ent[j].developer, ent[j].developer_e);
+		opt_decode(&ent[j].publisher, ent[j].publisher_e);
 	}
 	if (nent > 1)
 		qsort(ent, nent, sizeof(*ent), by_path);
 
 	for (i = 0; i < ng; i++) {
-		const char *rel, *slash;
+		const char *rel;
 		const struct gl_entry *hit;
-		size_t fl, k;
 
 		/* the game's file is under the folder's path: the part
 		 * below it is what the gamelist <path> speaks of */
 		if (strncmp(g[i].file, base, bl) || g[i].file[bl] != '/')
 			continue;
 		rel = g[i].file + bl + 1;
-		slash = strchr(rel, '/');
 		if (!rel[0])
 			continue;
-		/* the file the scan chose; a hit whose name squeezed to
-		 * nothing counts as a miss, so the tiers below still
-		 * run */
-		hit = find_path(ent, nent, rel);
-		if (hit && !hit->name[0])
-			hit = NULL;
-		if (!hit && slash) {
-			/* the folder entry itself, then any path inside
-			 * the folder: the gamelist may name another disc
-			 * than the one the scan picked */
-			fl = (size_t)(slash - rel);
-			if (fl + 1 >= sizeof(fold))
-				continue;
-			memcpy(fold, rel, fl);
-			fold[fl] = 0;
-			hit = find_path(ent, nent, fold);
-			if (hit && !hit->name[0])
-				hit = NULL;
-			if (!hit) {
-				fold[fl] = '/';
-				fold[fl + 1] = 0;
-				k = path_lower(ent, nent, fold);
-				if (k < nent &&
-				    !strncmp(gl_path(&ent[k]), fold, fl + 1))
-					hit = &ent[k];
-			}
-		}
-		if (hit && hit->name[0])
+		hit = gl_hit_for(ent, nent, rel);
+		if (!hit)
+			continue;
+		if (hit->name[0])
 			set_name(&g[i], hit->name);
+		gmeta_fill(&g[i].meta, hit->rating, hit->date, hit->genre,
+			   hit->players, hit->developer, hit->publisher);
+		/* where its description is in the file (comments were
+		 * blanked to spaces of the same length, so the offsets
+		 * are the file's): Game info reads just that */
+		if (hit->desc && hit->desc_e > hit->desc) {
+			g[i].meta.desc_off = (uint32_t)(hit->desc - buf);
+			g[i].meta.desc_len = (uint32_t)(hit->desc_e -
+							hit->desc);
+		}
+		g[i].meta.gl_size = (uint32_t)st.st_size;
 	}
 
 	free(ent);
@@ -731,6 +810,299 @@ static int gl_read(const char *base, char **bufp, size_t *lenp)
 	return 0;
 }
 
+/* copy the text src into dst (capacity n, NUL included) without cutting
+ * a UTF-8 character in half; a broken sequence counts as its lead byte
+ * alone. Returns the bytes written. */
+static size_t copy_utf8(char *dst, size_t n, const char *src)
+{
+	size_t m = 0;
+
+	for (; src[m]; ) {
+		unsigned char c = (unsigned char)src[m];
+		size_t k = c < 0x80 ? 1 : c >= 0xF0 ? 4 :
+			   c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+		size_t i;
+
+		if (m + k > n - 1)
+			break;
+		for (i = 1; i < k; i++)
+			if (((unsigned char)src[m + i] & 0xC0) != 0x80)
+				break;
+		if (i < k) {
+			dst[m] = src[m];	/* the lead byte alone */
+			m++;
+			continue;
+		}
+		memcpy(dst + m, src + m, k);
+		m += k;
+	}
+	dst[m] = 0;
+	return m;
+}
+
+/* the typographic marks the font does not have (it is Latin-1) as their
+ * plain forms: quotes, the ellipsis, the dashes, the bullet. In place:
+ * none is longer than its UTF-8 sequence */
+static void ascii_marks(char *s)
+{
+	static const struct {
+		const char *u, *a;
+	} map[] = {
+		{ "\xE2\x80\x98", "'" }, { "\xE2\x80\x99", "'" },
+		{ "\xE2\x80\x9A", "'" }, { "\xE2\x80\x9B", "'" },
+		{ "\xE2\x80\x9C", "\"" }, { "\xE2\x80\x9D", "\"" },
+		{ "\xE2\x80\x9E", "\"" }, { "\xE2\x80\xA6", "..." },
+		{ "\xE2\x80\x93", "-" }, { "\xE2\x80\x94", "-" },
+		{ "\xE2\x80\x92", "-" }, { "\xE2\x80\x95", "-" },
+		{ "\xE2\x80\xA2", "*" }, { "\xE2\x80\xB2", "'" },
+		{ "\xE2\x80\xB3", "\"" },
+	};
+	char *r = s, *w = s;
+	size_t i;
+
+	while (*r) {
+		if ((unsigned char)*r == 0xE2) {
+			for (i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+				if (!strncmp(r, map[i].u, 3))
+					break;
+			if (i < sizeof(map) / sizeof(map[0])) {
+				size_t l = strlen(map[i].a);
+
+				memcpy(w, map[i].a, l);
+				w += l;
+				r += 3;
+				continue;
+			}
+		}
+		*w++ = *r++;
+	}
+	*w = 0;
+}
+
+/* the raw description text [p, end) out to buf: decoded, trimmed, CRLF
+ * (and an old lone CR) as LF so a page can draw the paragraphs without
+ * a '\r', the marks the font lacks made plain */
+static int desc_out(char *p, char *end, char *buf, size_t n)
+{
+	char *r, *w;
+
+	gl_decode(p, end);
+	p = gl_trim(p);
+	for (r = w = p; *r; ) {
+		if (*r == '\r') {
+			*w++ = '\n';
+			r++;
+			if (*r == '\n')
+				r++;
+			continue;
+		}
+		*w++ = *r++;
+	}
+	*w = 0;
+	ascii_marks(p);
+	return (int)copy_utf8(buf, n, p);
+}
+
+/* a raw range decoded into a small copy: the file buffer must stay raw
+ * while it is scanned (a "&lt;game&gt;" decoded in place would be read
+ * as an element) */
+static void decoded_copy(char *dst, size_t n, const char *s, const char *e)
+{
+	size_t l = (size_t)(e - s);
+
+	if (l > n - 1)
+		l = n - 1;
+	memcpy(dst, s, l);
+	dst[l] = 0;
+	gl_decode(dst, dst + l);
+}
+
+/* The <desc> of the element that names the game whose startable file is
+ * <file> (an absolute path under <base>): the same element
+ * apply_gamelist() matched (gl_hit_for()'s tiers over the elements it
+ * records: a path and some name text), decoded as desc_out() says. The
+ * description is not kept in the game list: it is read here only when a
+ * page asks for it. */
+int gamelist_desc(const char *base, const char *file, char *buf, size_t n)
+{
+	char *src = NULL, *end, *p;
+	char *hit_s[2] = { NULL, NULL }, *hit_e[2] = { NULL, NULL };
+	char *in_s = NULL, *in_e = NULL;
+	char fold[512], in_path[1024];
+	const char *rel;
+	size_t len = 0, bl = strlen(base), fl = 0;
+	int seen[2] = { 0, 0 }, vis[2] = { 0, 0 }, in_seen = 0, rc, sub;
+
+	if (!buf || !n)
+		return -1;
+	buf[0] = 0;
+	if (strncmp(file, base, bl) || file[bl] != '/')
+		return -1;
+	rel = file + bl + 1;
+	if (!rel[0])
+		return -1;
+	sub = strchr(rel, '/') != NULL;
+	if (sub) {
+		fl = (size_t)(strchr(rel, '/') - rel);
+		if (fl + 1 >= sizeof(fold))
+			return -1;
+		memcpy(fold, rel, fl);
+		fold[fl] = 0;
+	}
+	rc = gl_read(base, &src, &len);
+	if (rc)
+		return -1;
+	if (!*src) {
+		free(src);
+		return -1;
+	}
+	end = src + len;
+	/* the comments out, exactly as the reader does */
+	p = src;
+	for (;;) {
+		char *c = NULL, *q, *z;
+
+		while (p < end) {
+			if ((size_t)(end - p) >= 9 &&
+			    !memcmp(p, "<![CDATA[", 9)) {
+				p = cdata_end(p, end);
+				continue;
+			}
+			if ((size_t)(end - p) >= 4 && !memcmp(p, "<!--", 4)) {
+				c = p;
+				break;
+			}
+			p++;
+		}
+		if (!c)
+			break;
+		q = memmem(c + 4, end - c - 4, "-->", 3);
+		if (!q) {
+			end = c;
+			break;
+		}
+		for (z = c; z < q + 3; z++)
+			*z = ' ';
+		p = q + 3;
+	}
+	p = src;
+	while ((p = find_elem(p, end)) != NULL) {
+		char *o = (char *)tag_end(p + 1, end);
+		char *lim, *ps, *pe, *ds, *de, *ns, *ne;
+		char pathc[1024], namec[512];
+		const char *path;
+		int tier;
+
+		if (!o) {
+			p++;
+			continue;
+		}
+		/* the next element, found before anything is decoded: the
+		 * scan goes on from there */
+		lim = find_elem(o + 1, end);
+		if (!lim)
+			lim = end;
+		/* only the elements apply_gamelist() records */
+		if (!tag_text(o + 1, lim, "path", &ps, &pe) || ps >= pe ||
+		    !tag_text(o + 1, lim, "name", &ns, &ne) || ns >= ne) {
+			p = lim;
+			continue;
+		}
+		decoded_copy(pathc, sizeof(pathc), ps, pe);
+		path = gl_trim(pathc);
+		if (!strncmp(path, "./", 2))
+			path += 2;
+		if (!strcmp(path, rel))
+			tier = 0;
+		else if (sub && !strcmp(path, fold))
+			tier = 1;
+		else if (sub && !strncmp(path, fold, fl) && path[fl] == '/')
+			tier = 2;
+		else
+			tier = -1;
+		if (tier < 0) {
+			p = lim;
+			continue;
+		}
+		if (!tag_text(o + 1, lim, "desc", &ds, &de))
+			ds = de = NULL;
+		if (tier < 2) {
+			/* the first of the path wins, and an empty name
+			 * makes the tier miss (as gl_hit_for() does) */
+			if (!seen[tier]) {
+				seen[tier] = 1;
+				decoded_copy(namec, sizeof(namec), ns, ne);
+				vis[tier] = gl_squeeze(namec)[0] != 0;
+				if (vis[tier]) {
+					hit_s[tier] = ds;
+					hit_e[tier] = de;
+				}
+			}
+		} else if (!in_seen || strcmp(path, in_path) < 0) {
+			/* the lowest path inside the folder; the first of
+			 * equal paths */
+			in_seen = 1;
+			snprintf(in_path, sizeof(in_path), "%s", path);
+			in_s = ds;
+			in_e = de;
+		}
+		p = lim;
+	}
+	if (vis[0]) {
+		p = hit_s[0];
+		end = hit_e[0];
+	} else if (vis[1]) {
+		p = hit_s[1];
+		end = hit_e[1];
+	} else {
+		p = in_s;
+		end = in_e;
+	}
+	if (!p) {
+		free(src);
+		return -1;
+	}
+	rc = desc_out(p, end, buf, n);
+	free(src);
+	return rc;
+}
+
+int gamelist_desc_at(const char *base, uint32_t size, uint32_t off,
+		     uint32_t len, char *buf, size_t n)
+{
+	char path[700], *s;
+	struct stat st;
+	FILE *f;
+	int rc = -2;
+
+	if (!buf || !n || !len || !off || len > GAMELIST_MAX)
+		return -2;
+	buf[0] = 0;
+	snprintf(path, sizeof(path), "%s/gamelist.xml", base);
+	f = fopen(path, "re");
+	if (!f)
+		return -2;
+	/* the file the offsets came from: the same size, and the text
+	 * between a '>' and "</desc" */
+	if (fstat(fileno(f), &st) || (unsigned long long)st.st_size != size ||
+	    fseek(f, (long)off - 1, SEEK_SET)) {
+		fclose(f);
+		return -2;
+	}
+	s = malloc((size_t)len + 8);
+	if (!s) {
+		fclose(f);
+		return -2;
+	}
+	if (fread(s, 1, (size_t)len + 7, f) == (size_t)len + 7 &&
+	    s[0] == '>' && !memcmp(s + 1 + len, "</desc", 6)) {
+		s[1 + len] = 0;
+		rc = desc_out(s + 1, s + 1 + len, buf, n);
+	}
+	free(s);
+	fclose(f);
+	return rc;
+}
 /* write len bytes of buf to the gamelist <path>: temp file, fsync,
  * rename, sync; the old file stays until the rename. The temp file
  * starts with a dot so a half-written one never shows in a listing,

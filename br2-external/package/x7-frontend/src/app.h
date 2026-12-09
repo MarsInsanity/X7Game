@@ -38,7 +38,8 @@ extern float gscroll, gscroll_target;
 extern float float_a;			/* the floating amplitude */
 extern int repair_open;		/* the X7DATA repair panel is up */
 extern int panel;			/* 0 none, 1 options, 2 delete,
-					   3 the cartridge colour page */
+					   3 the cartridge colour page,
+					   4 the Game info page */
 extern int ui_seq;			/* bumped to force a full frame */
 
 /* the games of the current system */

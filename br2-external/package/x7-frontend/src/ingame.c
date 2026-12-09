@@ -39,6 +39,7 @@
 #include "ingame.h"
 #include "input.h"
 #include "main.h"
+#include "toast.h"
 
 #define INFO_FILE	"/run/x7-emu.info"
 #define CHEATS_FILE	"/run/x7-emu.cheats"
@@ -86,6 +87,8 @@ struct menu {
 	int sel;		/* on a sub-page; -1: nothing to choose */
 	int first;		/* the first row shown of a long list */
 	int retroarch;		/* else PCSX4All */
+	int app;		/* an app runs (/run/x7-emu.app): only Continue
+				   and Exit App */
 	char *pattern;		/* state=, as written */
 	char *cheat_file;	/* cheats= */
 	struct cheat *cheats;
@@ -96,7 +99,8 @@ struct menu {
 	int done;
 	int dirty;		/* draw again */
 	char toast[96];
-	long long toast_until;
+	long long toast_from, toast_until;	/* it fades in from, out by
+						   until (toast.c) */
 };
 
 /* ----------------------------------------------------------- the child */
@@ -410,8 +414,15 @@ static void read_slots(struct menu *m)
 
 static void say(struct menu *m, const char *msg)
 {
+	long long now = now_ms();
+	int up = m->toast[0] && toast_alpha_at(m->toast_from,
+					       m->toast_until) > 0;
+
 	snprintf(m->toast, sizeof(m->toast), "%s", msg);
-	m->toast_until = now_ms() + 4000;
+	/* as on the frontend's pages: a toast that is up is replaced at
+	 * once, without fading */
+	m->toast_from = up ? now - toast_fade_in_ms() : now;
+	m->toast_until = now + 4000;
 	m->dirty = 1;
 }
 
@@ -637,16 +648,32 @@ static int scroll_to(struct menu *m, int n)
 	return m->first;
 }
 
+/* the first page's rows: in an app there is no content to save, load or
+ * cheat on, and its own menu is what is up anyway */
+static const int app_items[] = { IT_CONTINUE, IT_EXIT };
+
+static int top_count(const struct menu *m)
+{
+	return m->app ? (int)(sizeof(app_items) / sizeof(app_items[0])) :
+			IT_COUNT;
+}
+
+static int top_item(const struct menu *m, int i)
+{
+	return m->app ? app_items[i] : i;
+}
+
 static void draw_top(struct menu *m)
 {
 	int i;
 
-	for (i = 0; i < IT_COUNT; i++) {
-		int y = TOP_Y + i * ROW_H;
+	for (i = 0; i < top_count(m); i++) {
+		int y = TOP_Y + i * ROW_H, it = top_item(m, i);
 
 		draw_row(y, i == m->top);
-		gfx_text(20, y + 14, 20, C_OVL_TEXT, item_name[i]);
-		if (i >= IT_SAVE && i <= IT_CONTROLS)
+		gfx_text(20, y + 14, 20, C_OVL_TEXT, m->app && it == IT_EXIT ?
+			 "Exit App" : item_name[it]);
+		if (it >= IT_SAVE && it <= IT_CONTROLS)
 			gfx_text_right(PANEL_W - 15, y + 14, 20, C_OVL_TEXT, ">");
 	}
 }
@@ -861,10 +888,10 @@ static void draw_menu(struct menu *m)
 		right = draw_hint(right, "A", "OPEN");
 	draw_hint(right, "B", "BACK");
 	if (m->toast[0]) {
-		int w = gfx_text_width(15, m->toast) + 24;
-
-		gfx_round_rect(320 - w / 2, 400, w, 30, 10, C_OVL_PILL);
-		gfx_text_center(320, 406, 15, C_INK, m->toast);
+		gfx_set_clip(0, 0, 640, 480);
+		toast_draw_at(m->toast, toast_alpha_at(m->toast_from,
+						       m->toast_until),
+			      C_OVL_PILL, C_INK);
 	}
 	fb_overlay_show(gfx_hi[0]);
 	m->dirty = 0;
@@ -907,25 +934,27 @@ static void slot_command(struct menu *m, const char *what, int slot)
 
 static void top_key(struct menu *m, int k)
 {
+	int it = top_item(m, m->top);
+
 	if (k == K_UP && m->top > 0)
 		m->top--;
-	else if (k == K_DOWN && m->top < IT_COUNT - 1)
+	else if (k == K_DOWN && m->top < top_count(m) - 1)
 		m->top++;
-	else if (k == K_B || (k == K_A && m->top == IT_CONTINUE))
+	else if (k == K_B || (k == K_A && it == IT_CONTINUE))
 		resume_with(m, NULL);
 	else if (k != K_A)
 		return;
-	else if (m->top == IT_SAVE)
+	else if (it == IT_SAVE)
 		open_page(m, PAGE_SAVE);
-	else if (m->top == IT_LOAD)
+	else if (it == IT_LOAD)
 		open_page(m, PAGE_LOAD);
-	else if (m->top == IT_CHEATS)
+	else if (it == IT_CHEATS)
 		open_page(m, PAGE_CHEATS);
-	else if (m->top == IT_CONTROLS)
+	else if (it == IT_CONTROLS)
 		open_page(m, PAGE_CONTROLS);
-	else if (m->top == IT_NATIVE)
+	else if (it == IT_NATIVE)
 		resume_with(m, "MENU_TOGGLE\n");
-	else if (m->top == IT_EXIT)
+	else if (it == IT_EXIT)
 		m->done = DONE_EXIT;
 }
 
@@ -1034,6 +1063,14 @@ static void menu_loop(struct menu *m, struct game *g)
 		k = watch_wait_ms();
 		if (k >= 0 && k < wait)
 			wait = k;
+		/* the toast fades: the menu is drawn again at 60 fps (it is
+		 * all 2D, over a still picture) */
+		if (m->toast[0] && now_ms() < m->toast_until &&
+		    toast_alpha_at(m->toast_from, m->toast_until) < 32) {
+			m->dirty = 1;
+			if (wait > 16)
+				wait = 16;
+		}
 #ifdef X7_HEADLESS
 		wait = 16;
 		vm_now += 16;
@@ -1097,6 +1134,13 @@ void ingame_menu(struct game *g)
 
 	memset(&m, 0, sizeof(m));
 	m.retroarch = strcmp(g->emu, "pcsx4all") != 0;
+	{
+		char path[600];
+
+		/* x7-launch writes it when it starts an app */
+		path_of(path, sizeof(path), "/run/x7-emu.app");
+		m.app = !access(path, F_OK);
+	}
 	m.dirty = 1;
 	if (!fb_overlay_open()) {
 		/* only the composed frame, not all of gfx_alloc(): the

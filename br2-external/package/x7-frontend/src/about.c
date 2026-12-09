@@ -5,8 +5,8 @@
  * Its readings come from sysinfo.c and are read again every second while
  * the page is up (the up time is live). The first row, the device name,
  * opens a keyboard page; the Build number row counts presses of A: the
- * third one unlocks the Developer options (dev_options=1 in the system
- * settings), the way Android does it.
+ * seventh one unlocks the Developer options (dev_options=1 in the system
+ * settings), the way Android does it, with a countdown on the way.
  */
 #include <stdio.h>
 #include <string.h>
@@ -29,7 +29,8 @@ enum {
 	A_SDNAME, A_SDMAKER, A_RAM, A_LIC, A_ATTR,
 };
 
-#define BUILD_TAPS	3	/* presses of A on Build number that unlock */
+#define BUILD_TAPS	7	/* presses of A on Build number that unlock */
+#define COUNT_FROM	4	/* steps left when the countdown shows */
 
 static int taps;		/* presses since the page opened */
 
@@ -37,21 +38,34 @@ static int taps;		/* presses since the page opened */
  * (not every second with the up time) */
 static char a_model[48], a_version[48], a_kernel[64], a_build[48];
 
-/* the Build number row: A three times turns the Developer options on */
+/* the Build number row: A seven times turns the Developer options on. The
+ * first presses say nothing, so a single stray press doesn't announce
+ * anything; from then on a toast counts the steps that are left. */
 static void build_tap(void)
 {
+	char msg[64];
+	int left;
+
 	if (sysconf_get_bool(SC_DEV_OPTIONS, 0)) {
-		set_toast("Developer options are already on");
+		set_toast("No need, you are already a developer");
 		taps = 0;
 		return;
 	}
-	if (++taps < BUILD_TAPS)
+	left = BUILD_TAPS - ++taps;
+	if (left > COUNT_FROM)
 		return;
+	if (left > 0) {
+		snprintf(msg, sizeof(msg),
+			 "You are now %d step%s away from being a developer",
+			 left, left == 1 ? "" : "s");
+		set_toast(msg);
+		return;
+	}
 	taps = 0;
 	if (sysconf_set_int(SC_DEV_OPTIONS, 1))
 		set_toast("Could not save the setting");
 	else
-		set_toast("Developer options are on");
+		set_toast("Hooray! You are now a developer");
 }
 
 /* ---------------------------------------------------------- the page */

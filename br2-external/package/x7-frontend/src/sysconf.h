@@ -16,6 +16,8 @@
 #define SC_REDUCE_MOTION "reduce_motion"	/* 0 Off, 1 Mild, 2 Max */
 #define SC_CLOCK_24H	"clock_24h"	/* 0 AM/PM (the default), 1 24 hours */
 #define SC_DEV_FRAMETIME "dev_frametime"	/* 0/1: the frame time readout */
+#define SC_APPS_SORT	"apps_sort"	/* the Apps tab: "order" (the
+					   default) or "alpha" */
 #define SC_DEVICE_DEFAULT	"R36SX"
 #define SC_NAME_LIMIT	32		/* the longest device name, in bytes */
 

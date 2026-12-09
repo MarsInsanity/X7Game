@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "gmeta.h"
 #include "scene.h"
 
 #define G_MAX_SYSTEMS	64
@@ -32,6 +33,8 @@ struct gsystem {
 struct ggame {
 	char name[128];		/* display name */
 	char file[512];		/* full path of the startable file */
+	struct gmeta meta;	/* rating, year, genre, players, ...: goes
+				   with the list (gmeta.h) */
 	int label_missing;	/* the label file is missing or bad: do not
 				   try again until the system is opened
 				   again (games_label_forget()) */

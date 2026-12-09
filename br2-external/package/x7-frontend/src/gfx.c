@@ -76,6 +76,14 @@ void gfx_set_clip(int x0, int y0, int x1, int y1)
 	clip_y1 = y1;
 }
 
+void gfx_get_clip(int *x0, int *y0, int *x1, int *y1)
+{
+	*x0 = clip_x0;
+	*y0 = clip_y0;
+	*x1 = clip_x1;
+	*y1 = clip_y1;
+}
+
 /* dst = dst + (src - dst) * a / 255, per RGB565 channel */
 static uint16_t blend565(uint16_t d, uint16_t s, int a)
 {

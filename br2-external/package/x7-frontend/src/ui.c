@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * ui - the flat parts of the frame: the header with the status clock,
- * the hints, the rings, the toast, the letter badge, the panel chrome,
+ * the hints, the rings, the letter badge, the panel chrome,
  * the repair panel, the empty state, and draw_ui() which puts them
  * together.
  */
@@ -11,9 +11,11 @@
 #include <time.h>
 
 #include "app.h"
+#include "battery.h"
 #include "frametime.h"
 #include "games.h"
 #include "gfx.h"
+#include "ginfo.h"
 #include "main.h"
 #include "nav.h"
 #include "options.h"
@@ -31,20 +33,10 @@
 #define C_BAT_MID	RGB(0xF7, 0xAE, 0x31)
 #define C_BAT_CHG	RGB(0x3A, 0xA6, 0x52)
 
-char toast[160];
-long long toast_until;
 char letter_badge;		/* the letter shown after an L2/R2 jump
 					   on the Game page, 0 when off */
 long long badge_until;
 
-void set_toast(const char *msg)
-{
-	snprintf(toast, sizeof(toast), "%s", msg);
-	toast_until = now_ms() + 4000;
-	/* the page may be static (it redraws only on a change): bump the
-	 * counter so the toast shows up at once, not at the next key */
-	ui_seq++;
-}
 
 /* ------------------------------------------------------ the status clock */
 
@@ -77,20 +69,38 @@ static long long read_long(const char *path)
 void status_tick(void)
 {
 	long long t = now_ms();
+	int p, c, plugged;
 
-	/* the charger is read every second, so plugging it in turns the
-	 * icon green at once; the level changes slowly, every 10 s is
-	 * enough, but it is read again when the charger comes or goes
-	 * (the level jumps when the charging current starts or stops) */
-	if (!chg_at || t - chg_at >= 1000) {
-		int c = read_long(CHARGER) == 1;
-
-		chg_at = t;
+	/* once a second. x7-hwmon's state file first: its percent is
+	 * smoothed (the kernel's capacity is one noisy reading and jumps by
+	 * a few points from one read to the next); it is read again only
+	 * when it changed */
+	if (chg_at && t - chg_at < 1000)
+		return;
+	chg_at = t;
+	if (battery_from_state(&p, &c, &plugged)) {
+		/* the icon is green while it charges; a file without
+		 * charging= says it by the charger */
+		if (c < 0)
+			c = plugged >= 0 ? plugged : charging;
 		if (c != charging) {
 			charging = c;
-			cap_at = t - 10000;
 			ui_seq++;	/* the icon's colour changed */
 		}
+		cap_pct = p;
+		cap_at = 0;	/* without the file, sysfs at once */
+		return;
+	}
+	/* no file (or no percent yet, just after boot): the kernel's. The
+	 * charger every second, so plugging it in turns the icon green at
+	 * once; the level changes slowly, every 10 s is enough, but it is
+	 * read again when the charger comes or goes (the level jumps when
+	 * the charging current starts or stops) */
+	c = read_long(CHARGER) == 1;
+	if (c != charging) {
+		charging = c;
+		cap_at = t - 10000;
+		ui_seq++;	/* the icon's colour changed */
 	}
 	if (!cap_at || t - cap_at >= 10000) {	/* at once the first time */
 		long long v = read_long(CAPACITY);
@@ -242,22 +252,6 @@ static void draw_rings(void)
 	}
 }
 
-/* the toast, a round rect (#D9D9D9, r=10, padding 12x6) */
-static void draw_toast(void)
-{
-	int tw = gfx_text_width(15, toast);
-	int x = 320 - (tw + 24) / 2;
-
-	gfx_round_rect(x, 419, tw + 24, 30, 10, C_SURFACE);
-	gfx_text_center(320, 425, 15, C_INK, toast);
-}
-
-/* the toast while it is up */
-void draw_toast_if_up(void)
-{
-	if (toast[0] && now_ms() < toast_until)
-		draw_toast();
-}
 
 /* the letter badge after an L2/R2 jump on the Game page: a 64x64 round
  * rect (#B5B6E4) centred on the screen, the letter it jumped to in the
@@ -346,7 +340,6 @@ void draw_ui(int textvis)
 	/* the Apps and Settings tabs draw their own page */
 	if (state == ST_PAGE) {
 		nav_draw_page();
-		draw_toast_if_up();
 		return;
 	}
 
@@ -377,6 +370,10 @@ void draw_ui(int textvis)
 			gfx_text_fit(buf, sizeof(buf), 20, 600,
 				     cur_games[sel_game].name);
 			gfx_text_center(320, 367, 20, C_INK, buf);
+			/* the rating, year and genre: a line of its own under
+			 * the name, only when the game has them (the name
+			 * stays where it is either way) */
+			ginfo_draw_line(cur_sys, sel_game);
 			snprintf(buf, sizeof(buf), "%d/%d", sel_game + 1,
 				 cur_ngames);
 			gfx_text(10, 457, 12, C_INK, buf);
@@ -419,9 +416,8 @@ void draw_ui(int textvis)
 	else if (games_nshown() == 0)
 		draw_empty();
 
-	/* the toast: up for 4 s */
-	if (toast[0] && now_ms() < toast_until)
-		draw_toast();
+	/* the toast and the volume / brightness pill go over everything,
+	 * the colour page too: frame.c draws them last */
 
 	/* the letter badge: up for 0.7 s after an L2/R2 jump */
 	if (state == ST_GAME && letter_badge && now_ms() < badge_until)

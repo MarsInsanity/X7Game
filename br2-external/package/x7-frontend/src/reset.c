@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "apps.h"
 #include "colors.h"
 #include "display.h"
 #include "frametime.h"
@@ -56,6 +57,7 @@ static int do_reset(void)
 	theme_init();
 	motion_init();
 	frametime_reload();
+	apps_resort();
 	return bad;
 }
 

@@ -12,9 +12,11 @@
 
 #define SL_Y0	50		/* the first row that moves: under the header */
 
-/* Room for the two pictures; -1 when memory is short (the caller then
- * changes page without the move). Pair it with slide_end(). */
-int  slide_begin(void);
+/* Room for the two pictures of a tab slide (axis 0) or of a page opening
+ * or closing (axis 1); -1 when memory is short or Reduce motion has no
+ * such move (the caller then changes page without the move). Pair it with
+ * slide_end(). */
+int  slide_begin(int axis);
 void slide_end(void);
 int  slide_active(void);
 /* the colour the pages stand on (the shared-axis fade goes through it);

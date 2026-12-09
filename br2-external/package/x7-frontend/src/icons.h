@@ -21,6 +21,15 @@ enum icon_id {
 				   that open a page */
 	ICON_CHECK,		/* a tick: the chosen entry of a list */
 	ICON_SUN,		/* the brightness slider */
+	ICON_PALETTE,		/* the settings list: Customization (drawn in
+				   mkicons.py, not from the design) */
+	ICON_VOL0,		/* the volume pill: a speaker, no wave ... */
+	ICON_VOL1,
+	ICON_VOL2,
+	ICON_VOL3,		/* ... three waves */
+	ICON_MUTE,		/* the speaker crossed out (0 %) */
+	ICON_APP_RETROARCH,	/* the Apps tab (assets/icons/retroarch.svg) */
+	ICON_APP_PCSX4ALL,	/* (assets/icons/pcsx4all.svg) */
 	ICON_COUNT
 };
 

@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * colors - the cartridge colours a game can have: its own choice, the
- * global "Auto cartridge colors" switch, and the automatic colour read
- * from its label picture (colors.c, with the per-system shell reference
- * and the small choice cache).
+ * automatic colour read from its label picture where the Cartridge colors
+ * setting turns it on (all systems, the systems picked one by one, or
+ * none), and the original colour (colors.c, with the per-system shell
+ * reference and the small caches).
+ *
+ * A game's own choice always wins: the setting only changes the games
+ * that have none, and only the reset of the cartridge colours removes the
+ * choices.
  */
 #ifndef X7_COLORS_H
 #define X7_COLORS_H
@@ -32,10 +37,26 @@ int colors_set_choice(int sys, int game, const char *value);
  * reloaded). */
 void colors_invalidate(void);
 
-/* The global switch: 0 off (the default) / 1 on. colors_auto_set() saves
- * at once and returns -1 when the file could not be written. */
-int colors_auto_on(void);
-int colors_auto_set(int on);
+/* The Cartridge colors setting, in frontend-games.cfg: "*" "*"
+ * auto_colors = on (all systems; what older builds wrote for their one
+ * switch) or system (per system: a system's own "<folder>" "*" auto_colors
+ * = on turns it on); no line is off, the default. The setters save at
+ * once: 0 ok, -1 the file could not be written. */
+enum { COLORS_AUTO_OFF, COLORS_AUTO_ALL, COLORS_AUTO_SYSTEMS };
+int colors_auto_mode(void);
+int colors_auto_set_mode(int mode);
+/* the i-th shown system's own switch (what Per system uses) */
+int colors_auto_sys(int sys);
+int colors_auto_sys_set(int sys, int on);
+/* the automatic colours are on for the i-th shown system */
+int colors_auto_for(int sys);
+/* The switch for one system where a game's options have it: All with
+ * this system turned off becomes Per system with every other system on;
+ * Off with it turned on becomes Per system with only this one; Per
+ * system flips its own switch. */
+int colors_auto_toggle_system(int sys);
+/* Remove every game's own colour choice (nothing else). */
+int colors_reset_choices(void);
 
 /* The effective tint of a game: 1 and the tint and reference colours set
  * when its cartridge is recoloured, else 0 (draw it original). */

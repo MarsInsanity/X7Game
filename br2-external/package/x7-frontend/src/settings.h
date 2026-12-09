@@ -42,5 +42,14 @@ int settings_drop_entry(const char *sys, const char *entry);
  * cartridge colours), for every game: the settings reset. Lines this
  * build does not know stay. 0 ok, -1 as above. */
 int settings_reset_all(void);
+/* Drop every line of one key (the cartridge colours' reset: "color"),
+ * for every game and system; 0 ok, -1 as above. */
+int settings_drop_key(const char *key);
+/* Several settings_set() calls written once: after settings_hold() they
+ * change only what is in memory, settings_release() writes the file (0
+ * ok; -1 the card refused, and the settings are read again from the file,
+ * so they say what it holds). */
+void settings_hold(void);
+int  settings_release(void);
 
 #endif

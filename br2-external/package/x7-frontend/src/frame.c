@@ -11,6 +11,7 @@
 #include <math.h>
 #ifdef X7_HEADLESS
 #include <stdio.h>
+#include <stdlib.h>
 #endif
 #include <string.h>
 #include <time.h>
@@ -20,12 +21,15 @@
 #include "frame.h"
 #include "frametime.h"
 #include "gfx.h"
+#include "ginfo.h"
 #include "input.h"
 #include "kbd.h"
+#include "launch.h"
 #include "main.h"
 #include "motion.h"
 #include "nav.h"
 #include "options.h"
+#include "overlay.h"
 #include "r3d.h"
 #include "scenes.h"
 #include "sysclock.h"
@@ -68,11 +72,12 @@ int ram_pending;		/* /run/x7-ram.state said "pending" */
 int black_done;		/* the black frame is up: launch now */
 #ifdef X7_HEADLESS
 int frame_redraws, frame_fulls;
+static long long midframe_skew;	/* X7FE_MIDFRAME_SKEW */
 #endif
 
 /* the UI-change flags of the previous frame, for the full-row rule */
 static int pv_state = -1, pv_sel = -1, pv_selg = -1, pv_panel = -1;
-static int pv_repair = -1, pv_toast = -1, pv_st = -1, pv_gt = -1;
+static int pv_repair = -1, pv_st = -1, pv_gt = -1;
 static int pv_minute = -1, pv_textvis = -1, pv_cap = -1;
 static int pv_uiseq = -1, pv_kbdseq = -1;
 static int pv_badge = -1;
@@ -83,6 +88,11 @@ void draw_frame(double dt)
 	int nit = 0, i, y;
 	int dy0 = 240, dy1 = 0, hy0, hy1, py0, py1;
 	int textvis, full, crt = 0, force_full = 0, ft_corner = 0;
+	int toast_box = 0, ty0 = 0, ty1 = 0;
+	int ov_box = 0, oy0 = 0, oy1 = 0;
+	/* a flat page, drawn whole or not at all: the Apps and Settings
+	 * pages, and the Game info page over the Game page */
+	int flat = state == ST_PAGE || ginfo_is_open();
 	float t = (float)trans_t;
 
 	if (dt > 0.1)
@@ -90,12 +100,34 @@ void draw_frame(double dt)
 				   the loops also resync the clock after a
 				   game or a repair */
 	/* Reduce motion: every transition runs on this clock, so a faster
-	 * clock is a shorter move (Max: over in the first frame) */
-	trans_t += dt * (double)motion_speed();
+	 * clock is a shorter move (Max: over in the first frame; Mild: a
+	 * system opens and Home comes back at once too) */
+	trans_t += dt * (double)((state == ST_TO_GAME || state == ST_TO_HOME) &&
+				 !motion_opens() ? 1000.0f : motion_speed());
 	t = (float)trans_t;
 	float_tick(dt);
 	status_tick();
+	/* the toast's and the pill's time: one reading for the frame, so
+	 * what decides the rows and what is drawn agree */
+	toast_tick();
+	overlay_tick();
+#ifdef X7_HEADLESS
+	{
+		/* the test build can make the clock move on inside a frame,
+		 * between the rows' decision and the drawing */
+		static long long skew = -1;
+
+		if (skew < 0) {
+			const char *e = getenv("X7FE_MIDFRAME_SKEW");
+
+			skew = e ? atoll(e) : 0;
+		}
+		midframe_skew = skew;
+	}
+#endif
 	nav_tick(dt);
+	if (ginfo_tick(dt))
+		ui_seq++;	/* the Game info page scrolls: drawn again */
 	frametime_tick();
 	{
 		struct tm tm;
@@ -177,9 +209,9 @@ void draw_frame(double dt)
 	       sel_game != pv_selg || panel != pv_panel ||
 	       ui_seq != pv_uiseq || kbd_seq() != pv_kbdseq ||
 	       repair_open != pv_repair ||
-	       (toast[0] && now_ms() < toast_until) != pv_toast ||
-	       /* the letter badge comes and goes like the toast: its
-		first and last frame must be full */
+	       /* the letter badge comes and goes: its first and last
+		frame must be full (the toast redraws only its own rows,
+		see below) */
 	       (letter_badge && now_ms() < badge_until) != pv_badge ||
 	       (int)scroll_target != pv_st || (int)gscroll_target != pv_gt ||
 	       minute != pv_minute || textvis != pv_textvis ||
@@ -187,7 +219,7 @@ void draw_frame(double dt)
 	pv_state = state; pv_sel = sel_sys; pv_selg = sel_game;
 	pv_panel = panel; pv_repair = repair_open;
 	pv_uiseq = ui_seq; pv_kbdseq = kbd_seq();
-	pv_toast = toast[0] && now_ms() < toast_until;
+
 	pv_badge = letter_badge && now_ms() < badge_until;
 	pv_st = (int)scroll_target; pv_gt = (int)gscroll_target;
 	pv_minute = minute; pv_textvis = textvis; pv_cap = cap_pct;
@@ -220,8 +252,7 @@ void draw_frame(double dt)
 	}
 
 	/* ------------------------------------------------ the black phase */
-	if (state == ST_LAUNCH &&
-	    t >= L_STEPS0 + L_HOLD + stage_total() + L_CRT) {
+	if (state == ST_LAUNCH && (launch_is_app() || t >= launch_black_at())) {
 		/* the first black frame (with the "Preparing memory" line
 		 * when /run/x7-ram.state says pending) goes to BOTH pages,
 		 * so it stays up while x7-launch waits for the memory by
@@ -258,7 +289,8 @@ void draw_frame(double dt)
 		nit = build_home(items, 12);
 		break;
 	case ST_GAME:
-		nit = build_game(items, 12);
+		/* the Game info page covers it: nothing to draw under it */
+		nit = ginfo_is_open() ? 0 : build_game(items, 12);
 		break;
 	case ST_TO_GAME:
 		/* the consoles slide down (centre first, sides 0.05 later),
@@ -328,7 +360,7 @@ void draw_frame(double dt)
 	 * Apps and Settings pages (drawn whole or not at all) the corner is
 	 * painted on its own further down */
 	if (frametime_take_change() && !(dy0 == 0 && dy1 == 240)) {
-		if (state == ST_PAGE) {
+		if (flat) {
 			ft_corner = 1;
 		} else if (dy0 >= dy1) {
 			dy0 = FRAMETIME_Y0 / 2;
@@ -340,8 +372,53 @@ void draw_frame(double dt)
 				dy1 = (FRAMETIME_Y1 + 1) / 2;
 		}
 	}
+	/* the toast came, faded a step, went or changed: its rows only (it
+	 * must never cost a whole 3D frame). The Apps and Settings pages put
+	 * it back over the pixels kept under it instead, or are drawn whole
+	 * when those were not kept */
+	if (toast_changed() && !(dy0 == 0 && dy1 == 240) &&
+	    toast_rows(&ty0, &ty1)) {
+		if (!flat) {
+			if (dy0 >= dy1) {
+				dy0 = ty0 / 2;
+				dy1 = (ty1 + 1) / 2;
+			} else {
+				if (dy0 > ty0 / 2)
+					dy0 = ty0 / 2;
+				if (dy1 < (ty1 + 1) / 2)
+					dy1 = (ty1 + 1) / 2;
+			}
+		} else if (toast_can_repaint()) {
+			toast_box = 1;
+		} else {
+			dy0 = 0;
+			dy1 = 240;
+		}
+	}
+	/* the volume / brightness pill: the same as the toast */
+	if (overlay_changed() && !(dy0 == 0 && dy1 == 240) &&
+	    overlay_rows(&oy0, &oy1)) {
+		if (!flat) {
+			if (dy0 >= dy1) {
+				dy0 = oy0 / 2;
+				dy1 = (oy1 + 1) / 2;
+			} else {
+				if (dy0 > oy0 / 2)
+					dy0 = oy0 / 2;
+				if (dy1 < (oy1 + 1) / 2)
+					dy1 = (oy1 + 1) / 2;
+			}
+		} else if (overlay_can_repaint()) {
+			ov_box = 1;
+		} else {
+			dy0 = 0;
+			dy1 = 240;
+			toast_box = 0;	/* the whole frame draws it too */
+		}
+	}
 #ifdef X7_HEADLESS
-	if (dy0 < dy1 || ft_corner)
+	vm_now += midframe_skew;
+	if (dy0 < dy1 || ft_corner || toast_box || ov_box)
 		frame_redraws++;
 	if (dy0 == 0 && dy1 == 240)
 		frame_fulls++;
@@ -364,16 +441,25 @@ void draw_frame(double dt)
 		 * they draw only when every row is dirty (they redraw whole
 		 * on every change): drawn over an unchanged page, the
 		 * anti-aliased edges would thicken */
-		if (state != ST_PAGE || (dy0 == 0 && dy1 == 240)) {
+		if (!flat || (dy0 == 0 && dy1 == 240)) {
 			gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
 			draw_ui(textvis);
+			/* the colour page over the carousel (and over the
+			 * Game page's hints), in the same rows: the rows not
+			 * drawn again show it already, and drawn over itself
+			 * its edges would thicken */
+			if (color_page_open())
+				draw_color_page();
+			/* the Game info page over all of it (a whole frame:
+			 * it is drawn whole or not at all) */
+			if (ginfo_is_open())
+				ginfo_draw();
+			/* the toast and the pill over everything */
+			gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
+			draw_toast_if_up();
+			overlay_draw_if_up();
 			gfx_set_clip(0, 0, 640, 480);
 		}
-		/* the colour page is drawn over the carousel (and over the
-		 * Game page's hints); frame.c is the only place after
-		 * draw_ui() that owns the whole frame */
-		if (color_page_open())
-			draw_color_page();
 		/* the readout's corner of a page: the header there again
 		 * on the page colour (nothing of the page reaches it) */
 		if (ft_corner) {
@@ -384,10 +470,19 @@ void draw_frame(double dt)
 			draw_header();
 			gfx_set_clip(0, 0, 640, 480);
 		}
+		if (toast_box)
+			toast_repaint();
+		if (ov_box)
+			overlay_repaint();
 	}
 	/* the CRT effect runs on the whole frame (the copy is made once,
 	 * at the effect's first frame, when hi is complete) */
 	if (crt) {
+#ifdef X7_HEADLESS
+		/* the test build says when the CRT effect runs (Reduce
+		 * motion Mild and Max have none) */
+		fprintf(stderr, "x7fe: t=%lld ms: crt\n", now_ms());
+#endif
 		if (!crt_begun) {
 			gfx_crt_begin();
 			crt_begun = 1;
@@ -413,6 +508,24 @@ void draw_frame(double dt)
 		} else {
 			hy0 = hy0 < FRAMETIME_Y0 ? hy0 : FRAMETIME_Y0;
 			hy1 = hy1 > FRAMETIME_Y1 ? hy1 : FRAMETIME_Y1;
+		}
+	}
+	if (toast_box) {
+		if (hy0 >= hy1) {
+			hy0 = ty0;
+			hy1 = ty1;
+		} else {
+			hy0 = hy0 < ty0 ? hy0 : ty0;
+			hy1 = hy1 > ty1 ? hy1 : ty1;
+		}
+	}
+	if (ov_box) {
+		if (hy0 >= hy1) {
+			hy0 = oy0;
+			hy1 = oy1;
+		} else {
+			hy0 = hy0 < oy0 ? hy0 : oy0;
+			hy1 = hy1 > oy1 ? hy1 : oy1;
 		}
 	}
 	if (hy0 < hy1) {
@@ -445,7 +558,7 @@ void frame_render_games(int gstate, int leaving)
 	struct r3d_item items[12];
 	int nit, i, y, saved_state = state;
 	float saved_float = float_a;
-	long long saved_toast = toast_until, saved_badge = badge_until;
+	long long saved_badge = badge_until;
 
 	state = gstate;
 	if (!leaving)
@@ -453,7 +566,6 @@ void frame_render_games(int gstate, int leaving)
 	/* the toast and the badge are not part of the page: the toast is
 	 * drawn over a slide by nav.c, and the badge stays with the page at
 	 * rest */
-	toast_until = 0;
 	badge_until = 0;
 	nit = gstate == ST_GAME ? build_game(items, 12) :
 				  build_home(items, 12);
@@ -468,7 +580,7 @@ void frame_render_games(int gstate, int leaving)
 	draw_ui(1);
 	state = saved_state;
 	float_a = saved_float;
-	toast_until = saved_toast;
+
 	badge_until = saved_badge;
 	force_next_full = 1;
 }
