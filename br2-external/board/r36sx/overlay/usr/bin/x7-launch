@@ -2,27 +2,91 @@
 # X7 Game: start a game.  x7-launch <emulator> <game file>
 #   <emulator>  a RetroArch core name (/usr/lib/libretro/<name>_libretro.so)
 #               or "pcsx4all"
+# An app takes the same way out of the frontend, but starts at its own menu
+# instead of a game:  x7-launch --app retroarch
+#                     x7-launch --app pcsx4all
+# (no content is loaded, so the app's menu is what comes up).
+# --reset-config retroarch puts the user's RetroArch settings aside so the
+# next start copies the image's defaults again.
 # The emulator's output goes to /share/system/logs/last-game.log
 # (/tmp/x7-system/logs/last-game.log when the data partition is missing, or
 # nowhere if the log can't be written).
-# Exits with 4, without touching the log, when a game is already running.
+# Exits with 4, without touching anything, when an emulator is already running.
 emu=$1
 rom=$2
-if test -z "$emu" || test -z "$rom"; then
+app=
+reset=
+if test "$emu" = --app; then
+	app=$2
+	emu=$app
+	rom=
+	case "$app" in
+	retroarch|pcsx4all) ;;
+	*)
+		echo "usage: x7-launch --app retroarch|pcsx4all" >&2
+		exit 2
+		;;
+	esac
+elif test "$emu" = --reset-config; then
+	reset=$2
+	case "$reset" in
+	retroarch) ;;
+	*)
+		echo "usage: x7-launch --reset-config retroarch" >&2
+		exit 2
+		;;
+	esac
+elif test -z "$emu" || test -z "$rom"; then
 	echo "usage: x7-launch <emulator> <game file>" >&2
+	echo "       x7-launch --app retroarch|pcsx4all" >&2
+	echo "       x7-launch --reset-config retroarch" >&2
 	exit 2
 fi
 
 # One emulator at a time: two would fight over the screen, the buttons and
 # the sound card (e.g. a game started from the USB shell while the game list
-# still reacts to the buttons).
+# still reacts to the buttons). A reset moves a file the running emulator
+# would write back when it quits, so it waits for it too.
 if pidof retroarch pcsx4all >/dev/null; then
 	echo 'X7 Game: a game is already running' >&2
 	exit 4
 fi
 
-# What the last game left about itself (and its command FIFO) goes now, not
-# after the wait below, so that nobody takes it for this game's.
+if mountpoint -q /share; then
+	SYS=/share/system
+else
+	SYS=/tmp/x7-system
+fi
+
+# Move the user's RetroArch config aside; the start below copies the image's
+# defaults whenever the file is missing, so the next game or app is back on
+# them. One backup is kept (an older one is replaced), and only the main
+# config: core options and remaps are per-game work, and the settings that
+# usually get broken (buttons, hotkeys, audio) are in retroarch.cfg.
+if test -n "$reset"; then
+	CFG=$SYS/retroarch/retroarch.cfg
+	RLOG=$SYS/logs/last-game.log
+	mkdir -p "$SYS/logs" 2>/dev/null
+	reset_say() {
+		echo "$1"
+		echo "$1" >> "$RLOG" 2>/dev/null
+	}
+	if ! test -f "$CFG"; then
+		reset_say "X7 Game: no $CFG: the defaults are already in use"
+		exit 0
+	fi
+	if mv -f "$CFG" "$CFG.old"; then
+		sync
+		reset_say "X7 Game: $CFG moved to $CFG.old: the defaults come back at the next start"
+		exit 0
+	fi
+	echo "X7 Game: could not move $CFG aside" >&2
+	echo "X7 Game: could not move $CFG aside" >> "$RLOG" 2>/dev/null
+	exit 1
+fi
+
+# What the last game or app left about itself (and its command FIFO) goes
+# now, not after the wait below, so that nobody takes it for this game's.
 rm -f /run/x7-emu.* 2>/dev/null
 
 # The AVP memory (S40x7ram) reaches Linux only some 15-20 s after start-up;
@@ -45,18 +109,17 @@ if test "$ram" = pending; then
 	done
 fi
 
-if mountpoint -q /share; then
-	SYS=/share/system
-else
-	SYS=/tmp/x7-system
-fi
 mkdir -p "$SYS/logs" 2>/dev/null
 LOG=$SYS/logs/last-game.log
 
 # (the outer 2>/dev/null keeps a failed redirection's message off tty1)
 {
 	{
-		echo "X7 Game: $emu: $rom"
+		if test -n "$app"; then
+			echo "X7 Game: app $app"
+		else
+			echo "X7 Game: $emu: $rom"
+		fi
 		date
 	} > "$LOG"
 } 2>/dev/null || LOG=/dev/null
@@ -83,15 +146,28 @@ if ! mkfifo -m 600 "$IN" 2>> "$LOG"; then
 	IN=/dev/null
 fi
 
+# An app has no game: the frontend's in-game menu can read this to leave
+# out save states and cheats (it is removed by the next launch above).
+if test -n "$app"; then
+	echo "$app" > /run/x7-emu.app 2>/dev/null
+fi
+
 case "$emu" in
 pcsx4all)
+	if test -n "$app"; then
+		# no disc image: its own menu comes up (Load game, settings,
+		# Quit), and "Load game" browses from pcsx4all's last folder
+		exec /usr/bin/pcsx4all 0<> "$IN" >> "$LOG" 2>&1
+	fi
 	exec /usr/bin/pcsx4all -iso "$rom" 0<> "$IN" >> "$LOG" 2>&1
 	;;
 *)
-	core=/usr/lib/libretro/${emu}_libretro.so
-	if ! test -f "$core"; then
-		echo "X7 Game: no emulator $core" >> "$LOG"
-		exit 3
+	if test -z "$app"; then
+		core=/usr/lib/libretro/${emu}_libretro.so
+		if ! test -f "$core"; then
+			echo "X7 Game: no emulator $core" >> "$LOG"
+			exit 3
+		fi
 	fi
 	RA=$SYS/retroarch
 	mkdir -p "$RA/cache" "$RA/logs" "$RA/remaps" "$RA/playlists" \
@@ -130,6 +206,15 @@ pcsx4all)
 			echo "X7 Game: could not write $CFG: using $DEF, menu changes will not be kept" >> "$LOG"
 			CFG=$DEF
 		fi
+	fi
+	if test -n "$app"; then
+		# --menu: no core and no content, so RetroArch opens its own
+		# menu (the same config as a game, so changes made there are
+		# the ones games get)
+		exec /usr/bin/retroarch --verbose \
+			--config "$CFG" \
+			--appendconfig /usr/share/x7game/retroarch-fixed.cfg \
+			--menu 0<> "$IN" >> "$LOG" 2>&1
 	fi
 	exec /usr/bin/retroarch --verbose \
 		--config "$CFG" \
