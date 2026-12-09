@@ -1,0 +1,253 @@
+# Japanese - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+%d game%s	%d 個のゲーム
+%d Games	%d 個のゲーム
+%d games	%d 個のゲーム
+%d%% used - %s free	使用 %d%% - 空き %s
+%d.%d / 5	%d.%d / 5
+%s of %s	%s / %s
+%s, X7 Game %s	%s、X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- 画面設定：明るさ、自動調光、自動スリープ
+- the per-game choices: emulators and cartridge colors	- ゲームごとの選択：エミュレーターとカートリッジの色
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- システム設定：テーマ、モーションを減らす、時計の形式、デバイス名、および x7-settings.cfg のその他
+1 Game	1 個のゲーム
+1 game	1 個のゲーム
+1 min	1 分
+10 min	10 分
+2 min	2 分
+24-hour clock	24 時間表示
+3 min	3 分
+30 min	30 分
+30 s	30 秒
+5 min	5 分
+< %s >	< %s >
+A game is already running (started from the USB shell?)	ゲームがすでに実行中です（USB シェルから起動？）
+A readout in the corner, in ms	隅に読み取り値を表示（ミリ秒）
+About handheld	デバイス情報
+All systems	すべてのシステム
+AM/PM	午前/午後
+Apps	アプリ
+Attribution	著作権表示
+Auto-dim	自動調光
+Auto-sleep	自動スリープ
+Automatic colors for %s: < %s >	%s の自動カラー：< %s >
+Automatic colors for : < %s >	自動カラー：< %s >
+Automatic colors from the pictures	画像から自動で色を決める
+BACK	戻る
+Battery	バッテリー
+big card.	大きなカードでは。
+Blue light care	ブルーライト対策
+Build number	ビルド番号
+Buttons	ボタン
+CANCEL	キャンセル
+Cancel	キャンセル
+Cartridge colors	カートリッジの色
+Cartridge colors reset	カートリッジの色をリセットしました
+Change cartridge color	カートリッジの色を変更
+Charger	充電器
+Cheat files go here:	チートファイルの場所：
+Cheats	チート
+Check and repair it now? It takes about a minute on a	今すぐ確認して修復しますか？ 約 1 分かかります（
+Child mode	子供モード
+Circle	丸
+CLOSE	閉じる
+Color profiles	カラープロファイル
+CONFIRM	確認
+console hung. It may be damaged, and games may then fail	本体がフリーズしました。破損している可能性があり、ゲームが
+Continue	続ける
+Controls	操作
+Could not delete everything of %s	%s をすべて削除できませんでした
+Could not delete the game.	ゲームを削除できませんでした。
+Could not reset the cartridge colors	カートリッジの色をリセットできませんでした
+Could not save the name	名前を保存できませんでした
+Could not save the name.	名前を保存できませんでした。
+Could not save the name: the card refused the write.	名前を保存できませんでした：カードが書き込みを拒否しました。
+Could not save the setting	設定を保存できませんでした
+Could not save the setting.	設定を保存できませんでした。
+Could not set the clock	時計を設定できませんでした
+Could not start the emulator.	エミュレーターを起動できませんでした。
+Cross	バツ
+Customization	カスタマイズ
+Dark mode	ダークモード
+Dark mode, sleep, brightness	ダークモード、スリープ、明るさ
+Date	日付
+Date set	日付を設定しました
+Day	日
+Delete	削除
+Delete this game?	このゲームを削除しますか？
+Deleted %s	%s を削除しました
+Deleted %s (gamelist.xml not updated)	%s を削除しました（gamelist.xml は未更新）
+Developer	開発元
+Developer options	開発者向けオプション
+Developer options are off	開発者向けオプションはオフです
+Device lock	デバイスロック
+Device lock, child mode	デバイスロック、子供モード
+Device name	デバイス名
+Display	ディスプレイ
+Empty	空き
+Emulator: %s	エミュレーター：%s
+Emulator: < %s >	エミュレーター：< %s >
+Emulator: < System default (%s) >	エミュレーター：< システム既定 (%s) >
+Everything moves as designed	すべて設計どおりに動きます
+Exit Game	ゲームを終了
+fast forward	早送り
+File: %s	ファイル：%s
+First, set the date	まず日付を設定してください
+FN (tap)	FN（タップ）
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + 左 / 右
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Forget the colors picked for single games	個々のゲームで選んだ色を忘れる
+Free memory	空きメモリ
+Game info	ゲーム情報
+gamelist.xml is damaged: rename not saved	gamelist.xml が破損しています：名前の変更は保存されません
+gamelist.xml is too big to edit	gamelist.xml が大きすぎて編集できません
+Games	ゲーム
+games show what the Cartridge colors setting gives them.	ゲームには「カートリッジの色」設定の色が表示されます。
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	ゲーム、セーブ、ステートセーブ、スクリーンショット、エミュレーター自体の設定は変更されません。
+Genre	ジャンル
+Hooray! You are now a developer	やった！ これで開発者です
+Hour	時
+Kernel version	カーネルバージョン
+KEYBOARD	キーボード
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	言語
+Languages, buttons, time	言語、ボタン、時刻
+Left and Right pick a field, Up and Down change it	左右で項目を選び、上下で値を変更します
+Legal	法的情報
+Light mode	ライトモード
+Load	ロード
+load state	ステートをロード
+Loading games...	ゲームを読み込み中...
+Max	最大
+Mild	控えめ
+Minute	分
+Model	モデル
+Month	月
+Native Menu	本体メニュー
+Never	なし
+No	いいえ
+No animation	アニメーションなし
+No apps yet	アプリはまだありません
+No cheats for this game	このゲームのチートはありません
+No description	説明なし
+No games found	ゲームが見つかりません
+No games yet	ゲームはまだありません
+No need, you are already a developer	不要です。すでに開発者です
+No systems with games	ゲームのあるシステムがありません
+Not available	利用不可
+Not available yet	まだ利用できません
+NOT NOW	後で
+Not plugged in	未接続
+Not set	未設定
+Now set the time	次に時刻を設定してください
+Off	オフ
+On	オン
+OPEN	開く
+OPTIONS	オプション
+Overwrite slot %d?	スロット %d に上書きしますか？
+Pages and consoles open instantly	ページと本体がすぐに開きます
+pause	一時停止
+Per system	システムごと
+Players	プレイヤー数
+Plugged in	接続済み
+Preparing memory, the game starts in a few seconds...	メモリを準備中です。数秒でゲームが始まります...
+Publisher	発売元
+Quick save	クイックセーブ
+quit the game	ゲームを終了
+R36SX (plain boot files)	R36SX（通常の起動ファイル）
+R36SX (V2.7 protected boot)	R36SX（V2.7 保護起動）
+Rating	評価
+Reading mode	読書モード
+Reduce motion	モーションを減らす
+Released	発売日
+Rename	名前を変更
+REPAIR	修復
+reset	リセット
+Reset all settings	すべての設定をリセット
+Reset all settings?	すべての設定をリセットしますか？
+Reset cartridge colors	カートリッジの色をリセット
+Reset cartridge colors?	カートリッジの色をリセットしますか？
+Reset, but not everything could be saved	リセットしましたが、すべてを保存できませんでした
+RetroArch menu	RetroArch メニュー
+RetroArch: %s	RetroArch：%s
+Save	セーブ
+save state	ステートをセーブ
+Saved	保存済み
+Saves and save states are kept.	セーブとステートセーブは保持されます。
+Screen brightness	画面の明るさ
+screenshot	スクリーンショット
+SD card	SD カード
+SD card maker	SD カードの製造元
+SD card name	SD カード名
+SD card size	SD カード容量
+SEARCH	検索
+Search %s	%s を検索
+Search all games	すべてのゲームを検索
+Search this system	このシステムを検索
+Security	セキュリティ
+SET	設定
+Set	設定
+Set the date	日付を設定
+Set the time	時刻を設定
+Set, but not saved for the next start	設定しましたが、次回起動用に保存されませんでした
+Settings	設定
+Settings reset	設定をリセットしました
+Show frame time	フレーム時間を表示
+Size: %.1f MB	サイズ：%.1f MB
+Size: %lld KB	サイズ：%lld KB
+Size: ?	サイズ：？
+Slot %d	スロット %d
+Square	四角
+state slot - / +	ステートスロット - / +
+Status	状態
+Step 1 of 2	ステップ 1 / 2
+Step 2 of 2	ステップ 2 / 2
+Storage	ストレージ
+System	システム
+System profiles	システムプロファイル
+System: %s	システム：%s
+Systems	システム
+The %s page is coming soon.	%s ページは近日公開です。
+The colors picked for single games are forgotten: those	個々のゲームで選んだ色は忘れられます：
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	エミュレーターがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	エミュレーターがエラー %d で停止しました。ログ：/share/system/logs/last-game.log
+The game can't take commands yet.	ゲームはまだコマンドを受け付けません。
+The game can't take commands: cheats unchanged.	ゲームがコマンドを受け付けません：チートは変更されていません。
+The game file and its picture are removed from X7DATA.	ゲームファイルとその画像が X7DATA から削除されます。
+The setting itself, the emulators and the games stay.	設定自体、エミュレーター、ゲームは残ります。
+Third party licenses	サードパーティライセンス
+this menu	このメニュー
+This puts these back to what they were when the console was new:	これを元の新品時の状態に戻します：
+Time	時刻
+Time & date	時刻と日付
+Time set	時刻を設定しました
+time, for example because the battery ran out or the	時間、たとえばバッテリー切れや
+to save.	保存。
+Triangle	三角
+Turn off developer options	開発者向けオプションをオフにする
+Turns the console off	本体をオフにします
+Type a name	名前を入力
+unknown	不明
+Up time	稼働時間
+View power management	電源管理を表示
+Which systems have them	どのシステムにあるか
+X7 Game version	X7 Game バージョン
+X7DATA (your games and saves) was not closed cleanly last	X7DATA（ゲームとセーブ）は前回正常に閉じられませんでした
+X7DATA free	X7DATA 空き
+X7DATA is almost full: games may not save.	X7DATA がほぼ満杯です：ゲームが保存できない可能性があります。
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA が読み取り専用です：ゲームは保存されません。PC でカードを確認してください。
+X7DATA still has problems: check the card on a PC.	X7DATA にまだ問題があります：PC でカードを確認してください。
+X7DATA total	X7DATA 合計
+X7DATA used	X7DATA 使用
+Year	年
+Yes	はい
+You are now %d step%s away from being a developer	開発者まであと %d ステップです

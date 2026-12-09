@@ -1,0 +1,253 @@
+# Italian - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+%d game%s	1 gioco | %d giochi
+%d Games	1 gioco | %d giochi
+%d games	1 gioco | %d giochi
+%d%% used - %s free	%d%% usato - %s liberi
+%d.%d / 5	%d.%d / 5
+%s of %s	%s di %s
+%s, X7 Game %s	%s, X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- le impostazioni dello schermo: luminosità, oscuramento e sospensione automatici
+- the per-game choices: emulators and cartridge colors	- le scelte per gioco: emulatori e colori della cartuccia
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- le impostazioni di sistema: tema, riduci movimento, formato orologio, nome dispositivo e il resto di x7-settings.cfg
+1 Game	1 gioco
+1 game	1 gioco
+1 min	1 min
+10 min	10 min
+2 min	2 min
+24-hour clock	Orologio a 24 ore
+3 min	3 min
+30 min	30 min
+30 s	30 s
+5 min	5 min
+< %s >	< %s >
+A game is already running (started from the USB shell?)	Un gioco è già in esecuzione (avviato dalla shell USB?)
+A readout in the corner, in ms	Una lettura nell'angolo, in ms
+About handheld	Informazioni sul dispositivo
+All systems	Tutti i sistemi
+AM/PM	AM/PM
+Apps	App
+Attribution	Attribuzioni
+Auto-dim	Oscuramento automatico
+Auto-sleep	Sospensione automatica
+Automatic colors for %s: < %s >	Colori automatici per %s: < %s >
+Automatic colors for : < %s >	Colori automatici per : < %s >
+Automatic colors from the pictures	Colori automatici dalle immagini
+BACK	INDIETRO
+Battery	Batteria
+big card.	una scheda grande.
+Blue light care	Protezione dalla luce blu
+Build number	Numero build
+Buttons	Pulsanti
+CANCEL	ANNULLA
+Cancel	Annulla
+Cartridge colors	Colori della cartuccia
+Cartridge colors reset	Colori della cartuccia ripristinati
+Change cartridge color	Cambia colore della cartuccia
+Charger	Caricatore
+Cheat files go here:	I file dei trucchi vanno qui:
+Cheats	Trucchi
+Check and repair it now? It takes about a minute on a	Controllare e riparare ora? Richiede circa un minuto su
+Child mode	Modalità bambino
+Circle	Cerchio
+CLOSE	CHIUDI
+Color profiles	Profili colore
+CONFIRM	CONFERMA
+console hung. It may be damaged, and games may then fail	la console si è bloccata. Potrebbe essere danneggiato e i giochi potrebbero
+Continue	Continua
+Controls	Comandi
+Could not delete everything of %s	Impossibile eliminare tutto di %s
+Could not delete the game.	Impossibile eliminare il gioco.
+Could not reset the cartridge colors	Impossibile ripristinare i colori della cartuccia
+Could not save the name	Impossibile salvare il nome
+Could not save the name.	Impossibile salvare il nome.
+Could not save the name: the card refused the write.	Impossibile salvare il nome: la scheda ha rifiutato la scrittura.
+Could not save the setting	Impossibile salvare l'impostazione
+Could not save the setting.	Impossibile salvare l'impostazione.
+Could not set the clock	Impossibile impostare l'orologio
+Could not start the emulator.	Impossibile avviare l'emulatore.
+Cross	Croce
+Customization	Personalizzazione
+Dark mode	Modalità scura
+Dark mode, sleep, brightness	Modalità scura, sospensione, luminosità
+Date	Data
+Date set	Data impostata
+Day	Giorno
+Delete	Elimina
+Delete this game?	Eliminare questo gioco?
+Deleted %s	%s eliminato
+Deleted %s (gamelist.xml not updated)	%s eliminato (gamelist.xml non aggiornato)
+Developer	Sviluppatore
+Developer options	Opzioni sviluppatore
+Developer options are off	Le opzioni sviluppatore sono disattivate
+Device lock	Blocco dispositivo
+Device lock, child mode	Blocco dispositivo, modalità bambino
+Device name	Nome dispositivo
+Display	Schermo
+Empty	Vuoto
+Emulator: %s	Emulatore: %s
+Emulator: < %s >	Emulatore: < %s >
+Emulator: < System default (%s) >	Emulatore: < Predefinito di sistema (%s) >
+Everything moves as designed	Tutto si muove come progettato
+Exit Game	Esci dal gioco
+fast forward	avanti veloce
+File: %s	File: %s
+First, set the date	Prima imposta la data
+FN (tap)	FN (tocco)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + sinistra / destra
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Forget the colors picked for single games	Dimentica i colori scelti per singoli giochi
+Free memory	Memoria libera
+Game info	Info gioco
+gamelist.xml is damaged: rename not saved	gamelist.xml è danneggiato: rinomina non salvata
+gamelist.xml is too big to edit	gamelist.xml è troppo grande per la modifica
+Games	Giochi
+games show what the Cartridge colors setting gives them.	i giochi mostrano ciò che dà l'impostazione Colori della cartuccia.
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	Giochi, salvataggi, stati salvati, screenshot e le impostazioni degli emulatori non vengono toccati.
+Genre	Genere
+Hooray! You are now a developer	Evviva! Ora sei uno sviluppatore
+Hour	Ora
+Kernel version	Versione kernel
+KEYBOARD	TASTIERA
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	Lingue
+Languages, buttons, time	Lingue, pulsanti, ora
+Left and Right pick a field, Up and Down change it	Sinistra e destra scelgono un campo, su e giù lo cambiano
+Legal	Note legali
+Light mode	Modalità chiara
+Load	Carica
+load state	carica stato
+Loading games...	Caricamento giochi...
+Max	Massimo
+Mild	Leggero
+Minute	Minuto
+Model	Modello
+Month	Mese
+Native Menu	Menu nativo
+Never	Mai
+No	No
+No animation	Nessuna animazione
+No apps yet	Nessuna app
+No cheats for this game	Nessun trucco per questo gioco
+No description	Nessuna descrizione
+No games found	Nessun gioco trovato
+No games yet	Nessun gioco
+No need, you are already a developer	Non serve, sei già uno sviluppatore
+No systems with games	Nessun sistema con giochi
+Not available	Non disponibile
+Not available yet	Non ancora disponibile
+NOT NOW	NON ORA
+Not plugged in	Non collegato
+Not set	Non impostato
+Now set the time	Ora imposta l'ora
+Off	Spento
+On	Acceso
+OPEN	APRI
+OPTIONS	OPZIONI
+Overwrite slot %d?	Sovrascrivere lo slot %d?
+Pages and consoles open instantly	Pagine e console si aprono subito
+pause	pausa
+Per system	Per sistema
+Players	Giocatori
+Plugged in	Collegato
+Preparing memory, the game starts in a few seconds...	Preparazione della memoria, il gioco parte tra pochi secondi...
+Publisher	Editore
+Quick save	Salvataggio rapido
+quit the game	esci dal gioco
+R36SX (plain boot files)	R36SX (file di avvio semplici)
+R36SX (V2.7 protected boot)	R36SX (avvio protetto V2.7)
+Rating	Valutazione
+Reading mode	Modalità lettura
+Reduce motion	Riduci movimento
+Released	Uscita
+Rename	Rinomina
+REPAIR	RIPARA
+reset	reset
+Reset all settings	Ripristina tutte le impostazioni
+Reset all settings?	Ripristinare tutte le impostazioni?
+Reset cartridge colors	Ripristina colori della cartuccia
+Reset cartridge colors?	Ripristinare i colori della cartuccia?
+Reset, but not everything could be saved	Ripristinato, ma non tutto è stato salvato
+RetroArch menu	Menu RetroArch
+RetroArch: %s	RetroArch: %s
+Save	Salva
+save state	salva stato
+Saved	Salvato
+Saves and save states are kept.	I salvataggi e gli stati salvati vengono conservati.
+Screen brightness	Luminosità dello schermo
+screenshot	screenshot
+SD card	Scheda SD
+SD card maker	Produttore scheda SD
+SD card name	Nome scheda SD
+SD card size	Dimensione scheda SD
+SEARCH	CERCA
+Search %s	Cerca in %s
+Search all games	Cerca tutti i giochi
+Search this system	Cerca in questo sistema
+Security	Sicurezza
+SET	IMPOSTA
+Set	Imposta
+Set the date	Imposta la data
+Set the time	Imposta l'ora
+Set, but not saved for the next start	Impostato, ma non salvato per il prossimo avvio
+Settings	Impostazioni
+Settings reset	Impostazioni ripristinate
+Show frame time	Mostra tempo frame
+Size: %.1f MB	Dimensione: %.1f MB
+Size: %lld KB	Dimensione: %lld KB
+Size: ?	Dimensione: ?
+Slot %d	Slot %d
+Square	Quadrato
+state slot - / +	slot di stato - / +
+Status	Stato
+Step 1 of 2	Passo 1 di 2
+Step 2 of 2	Passo 2 di 2
+Storage	Archiviazione
+System	Sistema
+System profiles	Profili di sistema
+System: %s	Sistema: %s
+Systems	Sistemi
+The %s page is coming soon.	La pagina %s arriverà presto.
+The colors picked for single games are forgotten: those	I colori scelti per singoli giochi vengono dimenticati:
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	L'emulatore è andato in crash (segnale %d). Log: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	L'emulatore si è fermato con errore %d. Log: /share/system/logs/last-game.log
+The game can't take commands yet.	Il gioco non accetta ancora comandi.
+The game can't take commands: cheats unchanged.	Il gioco non accetta comandi: trucchi invariati.
+The game file and its picture are removed from X7DATA.	Il file del gioco e la sua immagine vengono rimossi da X7DATA.
+The setting itself, the emulators and the games stay.	L'impostazione stessa, gli emulatori e i giochi restano.
+Third party licenses	Licenze di terzi
+this menu	questo menu
+This puts these back to what they were when the console was new:	Questo li riporta a com'erano quando la console era nuova:
+Time	Ora
+Time & date	Ora e data
+Time set	Ora impostata
+time, for example because the battery ran out or the	tempo, ad esempio perché la batteria si è scaricata o la
+to save.	salvare.
+Triangle	Triangolo
+Turn off developer options	Disattiva opzioni sviluppatore
+Turns the console off	Spegne la console
+Type a name	Digita un nome
+unknown	sconosciuto
+Up time	Tempo di attività
+View power management	Vedi gestione energia
+Which systems have them	Quali sistemi li hanno
+X7 Game version	Versione di X7 Game
+X7DATA (your games and saves) was not closed cleanly last	X7DATA (i tuoi giochi e salvataggi) non è stato chiuso correttamente l'ultima
+X7DATA free	X7DATA libero
+X7DATA is almost full: games may not save.	X7DATA è quasi pieno: i giochi potrebbero non salvare.
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA è in sola lettura: i giochi non salveranno. Controlla la scheda su un PC.
+X7DATA still has problems: check the card on a PC.	X7DATA ha ancora problemi: controlla la scheda su un PC.
+X7DATA total	X7DATA totale
+X7DATA used	X7DATA usato
+Year	Anno
+Yes	Sì
+You are now %d step%s away from being a developer	Ti mancano %d passo%s per essere uno sviluppatore

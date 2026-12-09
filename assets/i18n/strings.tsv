@@ -1,0 +1,253 @@
+# x7-frontend user-visible strings (English-as-key)
+# key	sources
+"%s"	options.c:281
+%d game%s	options.c:213
+%d Games	ui.c:364
+%d games	search.c:554
+%d%% used - %s free	setpages.c:39
+%d.%d / 5	ginfo.c:233
+%s of %s	about.c:147
+%s, X7 Game %s	setpages.c:62
+- the display settings: brightness, auto-dim and auto-sleep	reset.c:120
+- the per-game choices: emulators and cartridge colors	reset.c:118
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	reset.c:115
+1 Game	ui.c:361
+1 game	search.c:552
+1 min	dispage.c:35; dispage.c:38
+10 min	dispage.c:39
+2 min	dispage.c:35
+24-hour clock	syspage.c:113
+3 min	dispage.c:38
+30 min	dispage.c:39
+30 s	dispage.c:35
+5 min	dispage.c:36; dispage.c:38
+< %s >	options.c:619
+A game is already running (started from the USB shell?)	launch.c:307; launch.c:518
+A readout in the corner, in ms	syspage.c:162
+About handheld	about.c:184; setpages.c:64
+All systems	custpage.c:26
+AM/PM	clockpick.c:102
+Apps	ui.c:182
+Attribution	about.c:153
+Auto-dim	dispage.c:77
+Auto-sleep	dispage.c:79
+Automatic colors for %s: < %s >	options.c:96
+Automatic colors for : < %s >	options.c:93
+Automatic colors from the pictures	custpage.c:50
+BACK	ginfo.c:352; ui.c:318
+Battery	about.c:118; setpages.c:49; setpages.c:130
+big card.	ui.c:288
+Blue light care	dispage.c:82
+Build number	about.c:110
+Buttons	syspage.c:34
+CANCEL	clockpick.c:225; custpage.c:199; reset.c:161; ui.c:322
+Cancel	custpage.c:148; options.c:264; reset.c:107
+Cartridge colors	custpage.c:48; setpages.c:56
+Cartridge colors reset	custpage.c:188
+Change cartridge color	options.c:131
+Charger	about.c:119
+Cheat files go here:	ingame.c:752
+Cheats	ingame.c:72; ingame.c:780
+Check and repair it now? It takes about a minute on a	ui.c:287
+Child mode	setpages.c:139
+Circle	ingame.c:822
+CLOSE	ui.c:320
+Color profiles	dispage.c:84
+CONFIRM	ui.c:314; ui.c:318
+console hung. It may be damaged, and games may then fail	ui.c:284
+Continue	ingame.c:72
+Controls	ingame.c:72; ingame.c:835
+Could not delete everything of %s	options.c:475
+Could not delete the game.	options.c:423
+Could not reset the cartridge colors	custpage.c:187
+Could not save the name	about.c:217
+Could not save the name.	search.c:453
+Could not save the name: the card refused the write.	search.c:448
+Could not save the setting	about.c:66; custpage.c:62; custpage.c:126; dispage.c:93; syspage.c:139; syspage.c:173; syspage.c:177
+Could not save the setting.	options.c:369; options.c:382; options.c:630; options.c:673
+Could not set the clock	clockpick.c:181
+Could not start the emulator.	launch.c:583
+Cross	ingame.c:821
+Customization	custpage.c:97; setpages.c:55
+Dark mode	dispage.c:73; themecards.c:98
+Dark mode, sleep, brightness	setpages.c:54
+Date	syspage.c:111
+Date set	clockpick.c:185
+Day	clockpick.c:101
+Delete	options.c:139; options.c:264
+Delete this game?	options.c:279
+Deleted %s	options.c:477
+Deleted %s (gamelist.xml not updated)	options.c:472
+Developer	ginfo.c:246
+Developer options	syspage.c:39; syspage.c:187
+Developer options are off	syspage.c:181
+Device lock	setpages.c:138
+Device lock, child mode	setpages.c:58
+Device name	about.c:103; about.c:239; about.c:270
+Display	dispage.c:184; setpages.c:53
+Empty	ingame.c:693
+Emulator: %s	options.c:220; options.c:241
+Emulator: < %s >	options.c:174
+Emulator: < System default (%s) >	options.c:170
+Everything moves as designed	dispage.c:44
+Exit Game	ingame.c:73
+fast forward	ingame.c:813
+File: %s	options.c:233
+First, set the date	clockpick.c:114
+FN (tap)	ingame.c:807; ingame.c:820
+FN + B	ingame.c:815
+FN + L1	ingame.c:811
+FN + left / right	ingame.c:812
+FN + R1	ingame.c:810
+FN + R2	ingame.c:813
+FN + SELECT	ingame.c:816
+FN + START	ingame.c:809
+FN + X	ingame.c:808
+FN + Y	ingame.c:814
+Forget the colors picked for single games	custpage.c:55
+Free memory	about.c:148
+Game info	ginfo.c:358; options.c:117
+gamelist.xml is damaged: rename not saved	search.c:446
+gamelist.xml is too big to edit	search.c:451
+Games	ui.c:182
+games show what the Cartridge colors setting gives them.	custpage.c:152
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	reset.c:122
+Genre	ginfo.c:242
+Hooray! You are now a developer	about.c:68
+Hour	clockpick.c:102
+Kernel version	about.c:107
+KEYBOARD	ui.c:324
+L1 / R1	ingame.c:825
+L2 / R2	ingame.c:826
+Languages	syspage.c:33
+Languages, buttons, time	setpages.c:60
+Left and Right pick a field, Up and Down change it	clockpick.c:145
+Legal	about.c:151
+Light mode	themecards.c:96
+Load	ingame.c:72; ingame.c:684
+load state	ingame.c:811
+Loading games...	main.c:390; search.c:393
+Max	dispage.c:41
+Mild	dispage.c:41
+Minute	clockpick.c:102
+Model	about.c:105
+Month	clockpick.c:101
+Native Menu	ingame.c:72
+Never	dispage.c:35; dispage.c:38
+No	ingame.c:723
+No animation	dispage.c:46
+No apps yet	nav.c:206
+No cheats for this game	ingame.c:751
+No description	ginfo.c:214
+No games found	search.c:550
+No games yet	ui.c:304
+No need, you are already a developer	about.c:50
+No systems with games	custpage.c:117
+Not available	about.c:117; about.c:131; about.c:138; setpages.c:33
+Not available yet	ingame.c:686
+NOT NOW	ui.c:326
+Not plugged in	about.c:120
+Not set	syspage.c:89; syspage.c:90
+Now set the time	clockpick.c:115
+Off	custpage.c:26; dispage.c:41; ingame.c:800
+On	ingame.c:800
+OPEN	ui.c:324
+OPTIONS	ui.c:313; ui.c:317
+Overwrite slot %d?	ingame.c:727
+Pages and consoles open instantly	dispage.c:45
+pause	ingame.c:815
+Per system	custpage.c:26
+Players	ginfo.c:244
+Plugged in	about.c:119
+Preparing memory, the game starts in a few seconds...	frame.c:245
+Publisher	ginfo.c:248
+Quick save	ingame.c:700
+quit the game	ingame.c:809
+R36SX (plain boot files)	sysinfo.c:114
+R36SX (V2.7 protected boot)	sysinfo.c:116
+Rating	ginfo.c:235
+Reading mode	dispage.c:83
+Reduce motion	dispage.c:85
+Released	ginfo.c:239
+Rename	options.c:121; search.c:536
+REPAIR	ui.c:326
+reset	ingame.c:816
+Reset all settings	reset.c:107; reset.c:169; syspage.c:40
+Reset all settings?	reset.c:111
+Reset cartridge colors	custpage.c:54; custpage.c:149; custpage.c:207
+Reset cartridge colors?	custpage.c:159
+Reset, but not everything could be saved	reset.c:149
+RetroArch menu	ingame.c:808
+RetroArch: %s	options.c:67
+Save	ingame.c:72; ingame.c:684
+save state	ingame.c:810
+Saved	ingame.c:710
+Saves and save states are kept.	options.c:290
+Screen brightness	dispage.c:74
+screenshot	ingame.c:814
+SD card	about.c:138
+SD card maker	about.c:143
+SD card name	about.c:141
+SD card size	about.c:136
+SEARCH	ui.c:313; ui.c:317
+Search %s	search.c:542
+Search all games	search.c:538
+Search this system	options.c:126
+Security	setpages.c:57; setpages.c:143
+SET	clockpick.c:225
+Set	clockpick.c:233
+Set the date	clockpick.c:116
+Set the time	clockpick.c:116
+Set, but not saved for the next start	clockpick.c:183
+Settings	setpages.c:101; ui.c:182
+Settings reset	reset.c:150
+Show frame time	syspage.c:161
+Size: %.1f MB	options.c:52
+Size: %lld KB	options.c:54
+Size: ?	options.c:57
+Slot %d	ingame.c:698
+Square	ingame.c:824
+state slot - / +	ingame.c:812
+Status	about.c:112
+Step 1 of 2	clockpick.c:118
+Step 2 of 2	clockpick.c:119
+Storage	setpages.c:52; setpages.c:132
+System	setpages.c:59; syspage.c:70
+System profiles	syspage.c:35
+System: %s	options.c:229
+Systems	custpage.c:52; custpage.c:131
+The %s page is coming soon.	setpages.c:115
+The colors picked for single games are forgotten: those	custpage.c:151
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:586
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:591
+The game can't take commands yet.	ingame.c:501
+The game can't take commands: cheats unchanged.	ingame.c:507
+The game file and its picture are removed from X7DATA.	options.c:286
+The setting itself, the emulators and the games stay.	custpage.c:154
+Third party licenses	about.c:152
+this menu	ingame.c:807; ingame.c:820
+This puts these back to what they were when the console was new:	reset.c:113
+Time	syspage.c:112
+Time & date	syspage.c:36; syspage.c:145
+Time set	clockpick.c:185
+time, for example because the battery ran out or the	ui.c:283
+to save.	ui.c:285
+Triangle	ingame.c:823
+Turn off developer options	syspage.c:164
+Turns the console off	dispage.c:81
+Type a name	about.c:250; search.c:576
+unknown	sysinfo.c:82; sysinfo.c:126
+Up time	about.c:109
+View power management	setpages.c:50
+Which systems have them	custpage.c:52
+X7 Game version	about.c:106
+X7DATA (your games and saves) was not closed cleanly last	ui.c:282
+X7DATA free	about.c:128
+X7DATA is almost full: games may not save.	games.c:1032
+X7DATA is read-only: games will not save. Check the card on a PC.	games.c:1030
+X7DATA still has problems: check the card on a PC.	launch.c:666
+X7DATA total	about.c:129
+X7DATA used	about.c:127
+Year	clockpick.c:101
+Yes	ingame.c:723
+You are now %d step%s away from being a developer	about.c:59

@@ -1,0 +1,253 @@
+# Chinese (Simplified) - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+%d game%s	%d 个游戏
+%d Games	%d 个游戏
+%d games	%d 个游戏
+%d%% used - %s free	已用 %d%% - 可用 %s
+%d.%d / 5	%d.%d / 5
+%s of %s	%s / %s
+%s, X7 Game %s	%s，X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- 显示设置：亮度、自动变暗和自动休眠
+- the per-game choices: emulators and cartridge colors	- 每个游戏的选择：模拟器和卡带颜色
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- 系统设置：主题、减少动态效果、时钟格式、设备名称以及 x7-settings.cfg 的其余内容
+1 Game	1 个游戏
+1 game	1 个游戏
+1 min	1 分钟
+10 min	10 分钟
+2 min	2 分钟
+24-hour clock	24 小时制
+3 min	3 分钟
+30 min	30 分钟
+30 s	30 秒
+5 min	5 分钟
+< %s >	< %s >
+A game is already running (started from the USB shell?)	已有游戏正在运行（从 USB shell 启动？）
+A readout in the corner, in ms	在角落显示读数，单位毫秒
+About handheld	关于设备
+All systems	所有系统
+AM/PM	上午/下午
+Apps	应用
+Attribution	署名
+Auto-dim	自动变暗
+Auto-sleep	自动休眠
+Automatic colors for %s: < %s >	%s 的自动颜色：< %s >
+Automatic colors for : < %s >	自动颜色：< %s >
+Automatic colors from the pictures	根据图片自动取色
+BACK	返回
+Battery	电池
+big card.	大容量存储卡上。
+Blue light care	护眼模式
+Build number	版本号
+Buttons	按键
+CANCEL	取消
+Cancel	取消
+Cartridge colors	卡带颜色
+Cartridge colors reset	卡带颜色已重置
+Change cartridge color	更改卡带颜色
+Charger	充电器
+Cheat files go here:	金手指文件放在这里：
+Cheats	金手指
+Check and repair it now? It takes about a minute on a	现在检查并修复吗？在大容量存储卡上
+Child mode	儿童模式
+Circle	圆圈
+CLOSE	关闭
+Color profiles	色彩配置
+CONFIRM	确认
+console hung. It may be damaged, and games may then fail	主机死机。它可能已损坏，游戏可能无法
+Continue	继续
+Controls	操作
+Could not delete everything of %s	无法完全删除 %s
+Could not delete the game.	无法删除游戏。
+Could not reset the cartridge colors	无法重置卡带颜色
+Could not save the name	无法保存名称
+Could not save the name.	无法保存名称。
+Could not save the name: the card refused the write.	无法保存名称：存储卡拒绝写入。
+Could not save the setting	无法保存设置
+Could not save the setting.	无法保存设置。
+Could not set the clock	无法设置时钟
+Could not start the emulator.	无法启动模拟器。
+Cross	叉
+Customization	自定义
+Dark mode	深色模式
+Dark mode, sleep, brightness	深色模式、休眠、亮度
+Date	日期
+Date set	日期已设置
+Day	日
+Delete	删除
+Delete this game?	删除此游戏？
+Deleted %s	已删除 %s
+Deleted %s (gamelist.xml not updated)	已删除 %s（gamelist.xml 未更新）
+Developer	开发商
+Developer options	开发者选项
+Developer options are off	开发者选项已关闭
+Device lock	设备锁
+Device lock, child mode	设备锁、儿童模式
+Device name	设备名称
+Display	显示
+Empty	空
+Emulator: %s	模拟器：%s
+Emulator: < %s >	模拟器：< %s >
+Emulator: < System default (%s) >	模拟器：< 系统默认 (%s) >
+Everything moves as designed	一切按设计动态显示
+Exit Game	退出游戏
+fast forward	快进
+File: %s	文件：%s
+First, set the date	先设置日期
+FN (tap)	FN（轻按）
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + 左 / 右
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Forget the colors picked for single games	忘记为单个游戏选择的颜色
+Free memory	可用内存
+Game info	游戏信息
+gamelist.xml is damaged: rename not saved	gamelist.xml 已损坏：重命名未保存
+gamelist.xml is too big to edit	gamelist.xml 太大，无法编辑
+Games	游戏
+games show what the Cartridge colors setting gives them.	游戏会显示“卡带颜色”设置所指定的颜色。
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	游戏、存档、即时存档、截图和模拟器自身的设置不会受到影响。
+Genre	类型
+Hooray! You are now a developer	太棒了！你现在是开发者了
+Hour	时
+Kernel version	内核版本
+KEYBOARD	键盘
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	语言
+Languages, buttons, time	语言、按键、时间
+Left and Right pick a field, Up and Down change it	左右选择字段，上下更改数值
+Legal	法律信息
+Light mode	浅色模式
+Load	读取
+load state	读取即时存档
+Loading games...	正在加载游戏……
+Max	最大
+Mild	轻微
+Minute	分
+Model	型号
+Month	月
+Native Menu	原生菜单
+Never	永不
+No	否
+No animation	无动画
+No apps yet	暂无应用
+No cheats for this game	此游戏没有金手指
+No description	无描述
+No games found	未找到游戏
+No games yet	暂无游戏
+No need, you are already a developer	不需要，你已经是开发者了
+No systems with games	没有含游戏的系统
+Not available	不可用
+Not available yet	暂不可用
+NOT NOW	暂不
+Not plugged in	未连接
+Not set	未设置
+Now set the time	现在设置时间
+Off	关
+On	开
+OPEN	打开
+OPTIONS	选项
+Overwrite slot %d?	覆盖存档位 %d？
+Pages and consoles open instantly	页面和主机立即打开
+pause	暂停
+Per system	按系统
+Players	玩家数
+Plugged in	已连接
+Preparing memory, the game starts in a few seconds...	正在准备内存，游戏将在几秒后开始……
+Publisher	发行商
+Quick save	快速存档
+quit the game	退出游戏
+R36SX (plain boot files)	R36SX（普通启动文件）
+R36SX (V2.7 protected boot)	R36SX（V2.7 受保护启动）
+Rating	评分
+Reading mode	阅读模式
+Reduce motion	减少动态效果
+Released	发行日期
+Rename	重命名
+REPAIR	修复
+reset	重置
+Reset all settings	重置所有设置
+Reset all settings?	重置所有设置？
+Reset cartridge colors	重置卡带颜色
+Reset cartridge colors?	重置卡带颜色？
+Reset, but not everything could be saved	已重置，但未能保存全部内容
+RetroArch menu	RetroArch 菜单
+RetroArch: %s	RetroArch：%s
+Save	保存
+save state	保存即时存档
+Saved	已保存
+Saves and save states are kept.	存档和即时存档会保留。
+Screen brightness	屏幕亮度
+screenshot	截图
+SD card	SD 卡
+SD card maker	SD 卡制造商
+SD card name	SD 卡名称
+SD card size	SD 卡容量
+SEARCH	搜索
+Search %s	搜索 %s
+Search all games	搜索所有游戏
+Search this system	搜索此系统
+Security	安全
+SET	设置
+Set	设置
+Set the date	设置日期
+Set the time	设置时间
+Set, but not saved for the next start	已设置，但未保存供下次启动使用
+Settings	设置
+Settings reset	设置已重置
+Show frame time	显示帧时间
+Size: %.1f MB	大小：%.1f MB
+Size: %lld KB	大小：%lld KB
+Size: ?	大小：？
+Slot %d	存档位 %d
+Square	方块
+state slot - / +	存档位 - / +
+Status	状态
+Step 1 of 2	第 1 步，共 2 步
+Step 2 of 2	第 2 步，共 2 步
+Storage	存储
+System	系统
+System profiles	系统配置
+System: %s	系统：%s
+Systems	系统
+The %s page is coming soon.	%s 页面即将推出。
+The colors picked for single games are forgotten: those	为单个游戏选择的颜色将被忘记：
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	模拟器崩溃（信号 %d）。日志：/share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	模拟器因错误 %d 停止。日志：/share/system/logs/last-game.log
+The game can't take commands yet.	游戏暂时无法接收命令。
+The game can't take commands: cheats unchanged.	游戏无法接收命令：金手指未更改。
+The game file and its picture are removed from X7DATA.	游戏文件及其图片将从 X7DATA 中删除。
+The setting itself, the emulators and the games stay.	设置本身、模拟器和游戏都会保留。
+Third party licenses	第三方许可
+this menu	此菜单
+This puts these back to what they were when the console was new:	这会将它们恢复到主机全新时的状态：
+Time	时间
+Time & date	时间和日期
+Time set	时间已设置
+time, for example because the battery ran out or the	时间，例如因为电池耗尽或
+to save.	保存。
+Triangle	三角
+Turn off developer options	关闭开发者选项
+Turns the console off	关闭主机
+Type a name	输入名称
+unknown	未知
+Up time	运行时间
+View power management	查看电源管理
+Which systems have them	哪些系统拥有它们
+X7 Game version	X7 Game 版本
+X7DATA (your games and saves) was not closed cleanly last	X7DATA（你的游戏和存档）上次未正常关闭
+X7DATA free	X7DATA 可用
+X7DATA is almost full: games may not save.	X7DATA 几乎已满：游戏可能无法保存。
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA 为只读：游戏将无法保存。请在电脑上检查存储卡。
+X7DATA still has problems: check the card on a PC.	X7DATA 仍有问题：请在电脑上检查存储卡。
+X7DATA total	X7DATA 总计
+X7DATA used	X7DATA 已用
+Year	年
+Yes	是
+You are now %d step%s away from being a developer	你距离成为开发者还有 %d 步
