@@ -8,11 +8,11 @@ PREFIX ?= /usr
 PROGRAM = x7-frontend
 SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	games.c gamelist.c labels.c settings.c kbd.c fb.c input.c gfx.c r3d.c \
-	scene.c colors.c tint.c
+	scene.c colors.c tint.c ingame.c
 OBJS = $(SOURCES:.c=.o)
 HEADERS = app.h main.h ui.h frame.h scenes.h search.h options.h launch.h \
 	games.h gamelist.h labels.h settings.h kbd.h fb.h input.h gfx.h r3d.h \
-	scene.h colors.h tint.h font_roboto.h
+	scene.h colors.h tint.h ingame.h font_roboto.h
 
 all: $(PROGRAM)
 
@@ -30,14 +30,15 @@ search.o: search.c app.h fb.h frame.h games.h gfx.h input.h kbd.h main.h \
 	scene.h search.h ui.h
 options.o: options.c app.h colors.h games.h gfx.h input.h options.h scene.h \
 	search.h settings.h ui.h
-launch.o: launch.c app.h fb.h frame.h games.h gfx.h input.h launch.h main.h \
-	r3d.h scene.h settings.h ui.h
+launch.o: launch.c app.h fb.h frame.h games.h gfx.h ingame.h input.h \
+	launch.h main.h r3d.h scene.h settings.h ui.h
+ingame.o: ingame.c app.h fb.h games.h gfx.h ingame.h input.h main.h scene.h
 games.o: games.c games.h gamelist.h labels.h scene.h
 gamelist.o: gamelist.c gamelist.h games.h scene.h
 labels.o: labels.c games.h labels.h scene.h tint.h
 settings.o: settings.c games.h scene.h settings.h
 kbd.o: kbd.c gfx.h input.h kbd.h
-fb.o: fb.c fb.h gfx.h
+fb.o: fb.c fb.h games.h gfx.h scene.h
 input.o: input.c input.h
 gfx.o: gfx.c gfx.h font_roboto.h
 r3d.o: r3d.c gfx.h r3d.h scene.h tint.h

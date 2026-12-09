@@ -11,6 +11,7 @@ extern char remember_game[128];
 /* the failure message of the last game, shown after the return */
 extern char launch_msg[160];
 
+void end_orphans(void);	/* at start-up, before the screen is taken */
 void read_state_file(void);
 void start_game(void);
 void run_game(void);

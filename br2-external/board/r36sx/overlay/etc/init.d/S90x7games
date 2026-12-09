@@ -9,6 +9,9 @@ test -n "$pids" || exit 0
 kill -TERM $pids 2>/dev/null
 i=0
 while test $i -lt 50 && pidof $EMUS > /dev/null; do
+	# a game left stopped (by the in-game menu) only acts on it once
+	# continued; again each time, in case the menu stops it as it saves
+	kill -CONT $pids 2>/dev/null
 	usleep 100000
 	i=$((i + 1))
 done

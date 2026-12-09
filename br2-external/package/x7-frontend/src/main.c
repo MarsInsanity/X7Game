@@ -362,6 +362,9 @@ int main(void)
 	signal(SIGINT, SIG_IGN);
 	signal(SIGQUIT, SIG_IGN);
 	catch_term();
+	/* a game left by a frontend that died keeps the screen until it is
+	 * gone */
+	end_orphans();
 
 	/* no usable screen, or no models: the text list keeps the
 	 * console usable */

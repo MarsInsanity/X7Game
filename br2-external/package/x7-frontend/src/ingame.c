@@ -1,0 +1,1133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * ingame - the menu a tap of FN opens over a running game.
+ *
+ * The emulator is stopped while the menu is up: the pad is grabbed, the
+ * menu is drawn straight into the page the emulator left on the screen, and
+ * everything is put back before the emulator goes on. What was chosen goes
+ * to it as text lines on its stdin, a FIFO x7-launch made; what it can do
+ * it says in two files:
+ *
+ *   /run/x7-emu.info	state=<save state file, %d for the slot, %% for %>
+ *			cheats=<its cheat file>
+ *   /run/x7-emu.cheats	<index> TAB <0|1> TAB <description>, per cheat
+ *
+ * Either may be missing (no game loaded yet).
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+#ifdef __GLIBC__
+#include <malloc.h>		/* malloc_trim() */
+#endif
+
+#include "app.h"
+#include "fb.h"
+#include "games.h"
+#include "gfx.h"
+#include "ingame.h"
+#include "input.h"
+#include "main.h"
+
+#define INFO_FILE	"/run/x7-emu.info"
+#define CHEATS_FILE	"/run/x7-emu.cheats"
+#define CMD_FIFO	"/run/x7-emu.cmd"
+
+#define SLOTS		9
+#define CHEATS_MAX	2000
+#define DESC_MAX	200	/* bytes of a cheat's description */
+
+/* The menu takes about 1.2 MB (a copy of the page and the frame it draws).
+ * On a console nearly out of memory that can have the kernel kill the
+ * biggest process, the stopped game, with what it has not saved: with less
+ * than this available, better no menu */
+#define MENU_MIN_FREE_KB	6144
+
+#define PANEL_W		300
+#define ROW_H		52
+#define BAR_Y		440	/* the hint bar */
+#define TOP_Y		24	/* the first row of the first page */
+#define SUB_Y		48	/* of a page with a title */
+#define SUB_ROWS	((BAR_Y - SUB_Y) / ROW_H)
+
+enum { PAGE_TOP, PAGE_SAVE, PAGE_LOAD, PAGE_OVERWRITE, PAGE_CHEATS,
+	PAGE_CONTROLS };
+
+enum { IT_CONTINUE, IT_SAVE, IT_LOAD, IT_CHEATS, IT_CONTROLS, IT_NATIVE,
+	IT_EXIT, IT_COUNT };
+
+static const char *const item_name[IT_COUNT] = {
+	"Continue", "Save", "Load", "Cheats", "Controls", "Native Menu",
+	"Exit Game",
+};
+
+enum { DONE_NO, DONE_RESUME, DONE_EXIT, DONE_FORCED };
+
+struct cheat {
+	int index;		/* as the emulator counts them */
+	int on, was;		/* chosen here, and what it has */
+	char *desc;
+};
+
+struct menu {
+	int page;
+	int top;		/* the selection on the first page */
+	int sel;		/* on a sub-page; -1: nothing to choose */
+	int first;		/* the first row shown of a long list */
+	int retroarch;		/* else PCSX4All */
+	char *pattern;		/* state=, as written */
+	char *cheat_file;	/* cheats= */
+	struct cheat *cheats;
+	int ncheats;
+	int used[SLOTS + 1];
+	time_t when[SLOTS + 1];
+	int slot;		/* the one to be overwritten */
+	int done;
+	int dirty;		/* draw again */
+	char toast[96];
+	long long toast_until;
+};
+
+/* ----------------------------------------------------------- the child */
+
+/* the game we hold stopped, for the crash handler; 0: none */
+static volatile sig_atomic_t guarded_pid;
+
+void game_check(struct game *g)
+{
+	int st;
+	pid_t r;
+
+	while (!g->exited) {
+		r = waitpid(g->pid, &st, WNOHANG | WUNTRACED | WCONTINUED);
+		if (r == 0)
+			break;
+		if (r < 0) {
+			if (errno == EINTR)
+				continue;
+			g->exited = 1;	/* nothing left to wait for */
+		} else if (WIFSTOPPED(st)) {
+			g->stopped = 1;
+		} else if (WIFCONTINUED(st)) {
+			g->stopped = 0;
+		} else {
+			g->exited = 1;
+			g->status = st;
+		}
+	}
+	/* reaped: its pid may become another process's */
+	if (g->exited)
+		guarded_pid = 0;
+}
+
+void game_quit(struct game *g)
+{
+	/* once: RetroArch saves on the first SIGTERM and leaves without
+	 * saving on the second */
+	if (g->term_sent || g->exited)
+		return;
+	kill(g->pid, SIGTERM);
+	g->term_sent = 1;
+}
+
+/* Sleep at most ms: a signal in the wait mask, or input, ends it */
+static void nap(struct game *g, struct pollfd *fds, int nfds, int ms)
+{
+	struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+
+	ppoll(fds, nfds, &ts, &g->wait_mask);
+}
+
+/* is the process stopped, whoever did it? */
+static int is_stopped(pid_t pid)
+{
+	char path[64], line[128];
+	int stopped = 0;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "/proc/%d/status", (int)pid);
+	f = fopen(path, "re");
+	if (!f)
+		return 0;
+	while (fgets(line, sizeof(line), f))
+		if (!strncmp(line, "State:", 6)) {
+			stopped = line[6 + strspn(line + 6, " \t")] == 'T';
+			break;
+		}
+	fclose(f);
+	return stopped;
+}
+
+/* While the game is stopped by us, a crash of ours would leave it so for
+ * ever: give it its screen scaling back, let it go on, then die as we would
+ * have. (Being killed cannot be caught: the power-off script continues it,
+ * and the next frontend ends it.) */
+static const int fatal_sig[] = { SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL };
+#define NFATAL	((int)(sizeof(fatal_sig) / sizeof(fatal_sig[0])))
+static struct sigaction fatal_old[NFATAL];
+
+static void on_fatal(int sig)
+{
+	if (guarded_pid > 0) {
+		fb_overlay_scale_back();
+		kill(guarded_pid, SIGCONT);
+	}
+	signal(sig, SIG_DFL);
+	raise(sig);
+}
+
+static void guard(pid_t pid)
+{
+	struct sigaction sa;
+	int i;
+
+	guarded_pid = pid;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = on_fatal;
+	sigemptyset(&sa.sa_mask);
+	sa.sa_flags = SA_NODEFER;
+	for (i = 0; i < NFATAL; i++)
+		sigaction(fatal_sig[i], &sa, &fatal_old[i]);
+}
+
+static void unguard(void)
+{
+	int i;
+
+	for (i = 0; i < NFATAL; i++)
+		sigaction(fatal_sig[i], &fatal_old[i], NULL);
+	guarded_pid = 0;
+}
+
+/* 0: stopped, by us and guarded; -1: no menu */
+static int game_stop(struct game *g)
+{
+	int i;
+
+	game_check(g);
+	/* someone else has it stopped (a debugger, the USB shell): theirs
+	 * to continue */
+	if (g->exited || g->stopped || is_stopped(g->pid))
+		return -1;
+	guard(g->pid);
+	if (!kill(g->pid, SIGSTOP)) {
+		for (i = 0; i < 100; i++) {
+			game_check(g);
+			if (g->exited)
+				break;
+			if (g->stopped)
+				return 0;
+			nap(g, NULL, 0, 10);
+		}
+		/* also takes back the stop still pending */
+		if (!g->exited)
+			kill(g->pid, SIGCONT);
+	}
+	unguard();
+	return -1;
+}
+
+/* The power-off script sends the emulator SIGTERM itself. A stopped process
+ * only keeps it pending, and would be cut off without having saved: so look,
+ * and let it go on */
+static int term_pending(pid_t pid)
+{
+	char path[64], line[256];
+	int found = 0;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "/proc/%d/status", (int)pid);
+	f = fopen(path, "re");
+	if (!f)
+		return 0;
+	while (fgets(line, sizeof(line), f)) {
+		const char *v = line + 7;
+		size_t n;
+
+		if (strncmp(line, "ShdPnd:", 7) && strncmp(line, "SigPnd:", 7))
+			continue;
+		v += strspn(v, " \t");
+		n = strcspn(v, "\n");
+		/* 64 signals, or 128 on MIPS: ours is in the last 16 hex
+		 * digits */
+		if (n > 16)
+			v += n - 16;
+		if (strtoull(v, NULL, 16) & (1ULL << (SIGTERM - 1)))
+			found = 1;
+	}
+	fclose(f);
+	return found;
+}
+
+/* ------------------------------------------- what the emulator tells us */
+
+/* the next line of f without its newline, in *line (for free()) */
+static int next_line(char **line, size_t *cap, FILE *f)
+{
+	ssize_t n = getline(line, cap, f);
+
+	if (n < 0)
+		return 0;
+	if (n && (*line)[n - 1] == '\n')
+		(*line)[n - 1] = 0;
+	return 1;
+}
+
+static FILE *open_in(const char *file)
+{
+	char path[600];
+
+	path_of(path, sizeof(path), file);
+	return fopen(path, "re");
+}
+
+static void read_info(struct menu *m)
+{
+	char *line = NULL;
+	size_t cap = 0;
+	FILE *f = open_in(INFO_FILE);
+
+	free(m->pattern);
+	free(m->cheat_file);
+	m->pattern = m->cheat_file = NULL;
+	if (!f)
+		return;
+	while (next_line(&line, &cap, f)) {
+		if (!strncmp(line, "state=", 6) && !m->pattern && line[6])
+			m->pattern = strdup(line + 6);
+		else if (!strncmp(line, "cheats=", 7) && !m->cheat_file &&
+			 line[7])
+			m->cheat_file = strdup(line + 7);
+	}
+	free(line);
+	fclose(f);
+}
+
+static void add_cheat(struct menu *m, char *line)
+{
+	struct cheat *c;
+	char *p;
+	long index;
+	size_t n;
+
+	index = strtol(line, &p, 10);
+	if (p == line || index < 0 || index > 999999 || p[0] != '\t' ||
+	    (p[1] != '0' && p[1] != '1') || p[2] != '\t')
+		return;
+	c = realloc(m->cheats, (m->ncheats + 1) * sizeof(*c));
+	if (!c)
+		return;
+	m->cheats = c;
+	c += m->ncheats;
+	c->index = (int)index;
+	c->on = c->was = p[1] == '1';
+	p += 3;
+	n = strlen(p);
+	if (n > DESC_MAX) {
+		n = DESC_MAX;
+		/* not in the middle of a UTF-8 character */
+		while (n && (p[n] & 0xc0) == 0x80)
+			n--;
+	}
+	c->desc = strndup(p, n);
+	if (c->desc)
+		m->ncheats++;
+}
+
+static void read_cheats(struct menu *m)
+{
+	char *line = NULL;
+	size_t cap = 0;
+	FILE *f = open_in(CHEATS_FILE);
+
+	if (!f)
+		return;
+	while (m->ncheats < CHEATS_MAX && next_line(&line, &cap, f))
+		add_cheat(m, line);
+	free(line);
+	fclose(f);
+}
+
+/* the save state file with number (the slot's, or nothing) for the %d: the
+ * pattern is not given to printf(), it is a file's text */
+static void slot_path(const char *pattern, const char *number, char *dst,
+		      size_t n)
+{
+	size_t m = 0;
+
+	while (*pattern && m + 12 < n) {
+		if (pattern[0] == '%' && pattern[1] == 'd') {
+			m += snprintf(dst + m, n - m, "%s", number);
+			pattern += 2;
+		} else {
+			if (pattern[0] == '%' && pattern[1] == '%')
+				pattern++;
+			dst[m++] = *pattern++;
+		}
+	}
+	dst[m] = 0;
+}
+
+/* which slots hold a state, read each time the page opens: the emulator may
+ * still have been writing one when the menu was last up */
+static void read_slots(struct menu *m)
+{
+	char file[4200], path[4600], number[16];
+	struct stat st;
+	int i;
+
+	read_info(m);
+	for (i = 0; i <= SLOTS; i++) {
+		m->used[i] = 0;
+		if (!m->pattern)
+			continue;
+		/* RetroArch's slot 0 has no number in its name */
+		if (i || !m->retroarch)
+			snprintf(number, sizeof(number), "%d", i);
+		else
+			number[0] = 0;
+		slot_path(m->pattern, number, file, sizeof(file));
+		path_of(path, sizeof(path), file);
+		if (!stat(path, &st) && S_ISREG(st.st_mode)) {
+			m->used[i] = 1;
+			m->when[i] = st.st_mtime;
+		}
+	}
+}
+
+/* ---------------------------------------------- what we tell the emulator */
+
+static void say(struct menu *m, const char *msg)
+{
+	snprintf(m->toast, sizeof(m->toast), "%s", msg);
+	m->toast_until = now_ms() + 4000;
+	m->dirty = 1;
+}
+
+/* Whole lines, at most PIPE_BUF at a time: such a write to a pipe happens
+ * entirely or not at all, so a full pipe never gets half a command */
+static int write_lines(int fd, const char *buf, size_t len)
+{
+	while (len) {
+		size_t n = len;
+		ssize_t r;
+
+		if (n > PIPE_BUF)
+			for (n = PIPE_BUF; n && buf[n - 1] != '\n'; n--)
+				;
+		r = n ? write(fd, buf, n) : -1;
+		if (r < 0 && n && errno == EINTR)
+			continue;
+		if (r != (ssize_t)n || !n)
+			return -1;	/* full: nobody is reading */
+		buf += n;
+		len -= n;
+	}
+	return 0;
+}
+
+/* The changed cheats and then action (or NULL) as lines to the emulator;
+ * -1: it cannot take them. Nothing to say is success */
+static int send_commands(struct menu *m, const char *action)
+{
+	char path[600], *buf = NULL;
+	struct stat st;
+	size_t len = 0;
+	int i, fd, ret = -1;
+	FILE *f;
+
+	f = open_memstream(&buf, &len);
+	if (!f)
+		return -1;
+	for (i = 0; i < m->ncheats; i++)
+		if (m->cheats[i].on != m->cheats[i].was)
+			fprintf(f, "CHEAT_SET %d %d\n", m->cheats[i].index,
+				m->cheats[i].on);
+	if (action)
+		fputs(action, f);
+	if (fclose(f))
+		goto out;
+	if (!len) {
+		ret = 0;
+		goto out;
+	}
+	path_of(path, sizeof(path), CMD_FIFO);
+	/* no O_CREAT: a FIFO that is not there must stay not there, and
+	 * O_NONBLOCK fails at once when nobody has it open */
+	fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		goto out;
+	if (!fstat(fd, &st) && S_ISFIFO(st.st_mode))
+		ret = write_lines(fd, buf, len);
+	close(fd);
+	if (!ret)
+		for (i = 0; i < m->ncheats; i++)
+			m->cheats[i].was = m->cheats[i].on;
+out:
+	free(buf);
+	return ret;
+}
+
+/* leave the menu with action sent; stay and say so if that fails */
+static void resume_with(struct menu *m, const char *action)
+{
+	int i;
+
+	if (!send_commands(m, action)) {
+		m->done = DONE_RESUME;
+		return;
+	}
+	if (action) {
+		say(m, "The game can't take commands yet.");
+		return;
+	}
+	/* Continue must always work: drop the changes, and say it */
+	for (i = 0; i < m->ncheats; i++)
+		m->cheats[i].on = m->cheats[i].was;
+	say(m, "The game can't take commands: cheats unchanged.");
+}
+
+/* ------------------------------------------------------------- drawing */
+
+/* The game's picture as it was on the screen, darkened to 40 %, under the
+ * panel on the left and the hint bar */
+static void draw_background(void)
+{
+	const uint16_t *page = fb_overlay_page();
+	const struct fb_scale *s = fb_overlay_scale();
+	/* dim and under the panel: #1E1E2A at 90 % over the dimmed */
+	static const int tint[3] = { 0x1e >> 3, 0x1e >> 2, 0x2a >> 3 };
+	uint16_t dim[3][64], under[3][64];
+	int xmap[640];
+	int c, v, x, y;
+
+	for (c = 0; c < 3; c++)
+		for (v = 0; v < 64; v++) {
+			int shift = c == 0 ? 11 : c == 1 ? 5 : 0;
+			int d = v * 2 / 5;
+
+			dim[c][v] = (uint16_t)(d << shift);
+			under[c][v] = (uint16_t)((d + tint[c] * 9 + 5) / 10
+						 << shift);
+		}
+	/* with the scaler on, the screen showed the page's top left part
+	 * stretched into a window: do the same */
+	for (x = 0; x < 640; x++) {
+		if (!s->on)
+			xmap[x] = x;
+		else if (x >= s->out_x && x < s->out_x + s->out_w)
+			xmap[x] = (x - s->out_x) * s->src_w / s->out_w;
+		else
+			xmap[x] = -1;
+	}
+	for (y = 0; y < 480; y++) {
+		const uint16_t *src = NULL;
+
+		if (!s->on)
+			src = &page[(size_t)y * 640];
+		else if (y >= s->out_y && y < s->out_y + s->out_h)
+			src = &page[(size_t)((y - s->out_y) * s->src_h /
+					     s->out_h) * 640];
+		for (x = 0; x < 640; x++) {
+			uint16_t p = src && xmap[x] >= 0 ? src[xmap[x]] : 0;
+			uint16_t (*t)[64] = x < PANEL_W ? under : dim;
+
+			gfx_hi[y][x] = t[0][p >> 11] | t[1][(p >> 5) & 63] |
+				       t[2][p & 31];
+		}
+	}
+	gfx_fill(0, BAR_Y, 640, 480 - BAR_Y, RGB(0x12, 0x12, 0x1a));
+}
+
+/* the longest start of s, in whole characters, that is at most w wide */
+static size_t fit_len(const char *s, int size, int w)
+{
+	char buf[256];
+	size_t n = 0, next;
+
+	while (s[n]) {
+		for (next = n + 1; (s[next] & 0xc0) == 0x80; next++)
+			;
+		if (next >= sizeof(buf))
+			break;
+		memcpy(buf, s, next);
+		buf[next] = 0;
+		if (gfx_text_width(size, buf) > w)
+			break;
+		n = next;
+	}
+	return n;
+}
+
+/* s on up to lines lines of width w, broken after a space or a slash where
+ * there is one; what does not fit ends in "...". Returns the lines used */
+static int draw_wrapped(int x, int top, int step, int size, uint16_t col,
+			int w, int lines, const char *s)
+{
+	char buf[256];
+	int line;
+
+	for (line = 0; line < lines && *s; line++) {
+		size_t n = fit_len(s, size, w), cut;
+
+		if (!s[n] || line == lines - 1) {
+			gfx_text_fit(buf, sizeof(buf), size, w, s);
+			gfx_text(x, top + line * step, size, col, buf);
+			return line + 1;
+		}
+		for (cut = n; cut > n / 2; cut--)
+			if (s[cut - 1] == ' ' || s[cut - 1] == '/')
+				break;
+		if (cut <= n / 2)
+			cut = n;
+		if (!cut)
+			break;
+		memcpy(buf, s, cut);
+		buf[cut] = 0;
+		gfx_text(x, top + line * step, size, col, buf);
+		for (s += cut; *s == ' '; s++)
+			;
+	}
+	return line;
+}
+
+/* one row of the panel: its background, if it is the selected one */
+static void draw_row(int y, int selected)
+{
+	if (selected)
+		gfx_fill(0, y, PANEL_W, ROW_H, C_ACCENT);
+}
+
+static void draw_title(const char *title, int sel, int n)
+{
+	char pos[32];
+
+	gfx_text(20, 14, 16, C_LGREY, title);
+	/* a list longer than the screen: where we are in it */
+	if (n > SUB_ROWS && sel >= 0) {
+		snprintf(pos, sizeof(pos), "%d/%d", sel + 1, n);
+		gfx_text_right(PANEL_W - 15, 14, 16, C_LGREY, pos);
+	}
+}
+
+/* the first row to show, so that the selected one is on the screen */
+static int scroll_to(struct menu *m, int n)
+{
+	if (m->sel >= 0 && m->sel < m->first)
+		m->first = m->sel;
+	if (m->sel >= m->first + SUB_ROWS)
+		m->first = m->sel - SUB_ROWS + 1;
+	if (m->first > n - SUB_ROWS)
+		m->first = n - SUB_ROWS;
+	if (m->first < 0)
+		m->first = 0;
+	return m->first;
+}
+
+static void draw_top(struct menu *m)
+{
+	int i;
+
+	for (i = 0; i < IT_COUNT; i++) {
+		int y = TOP_Y + i * ROW_H;
+
+		draw_row(y, i == m->top);
+		gfx_text(20, y + 14, 20, C_WHITE, item_name[i]);
+		if (i >= IT_SAVE && i <= IT_CONTROLS)
+			gfx_text_right(PANEL_W - 15, y + 14, 20, C_WHITE, ">");
+	}
+}
+
+/* Slot 0 is the quick save, the emulator's own: it can only be loaded here,
+ * and has a row, the first one, only while there is one */
+static int quick_row(const struct menu *m)
+{
+	return m->page == PAGE_LOAD && m->used[0];
+}
+
+static int slot_rows(const struct menu *m)
+{
+	return SLOTS + quick_row(m);
+}
+
+static int row_slot(const struct menu *m, int row)
+{
+	return row + 1 - quick_row(m);
+}
+
+static void draw_slots(struct menu *m)
+{
+	int i, first, n = slot_rows(m);
+
+	draw_title(m->page == PAGE_SAVE ? "Save" : "Load", m->sel, n);
+	if (!m->pattern) {
+		gfx_text(20, SUB_Y + 14, 16, C_LGREY, "Not available yet");
+		return;
+	}
+	first = scroll_to(m, n);
+	for (i = first; i < n && i < first + SUB_ROWS; i++) {
+		int slot = row_slot(m, i), y = SUB_Y + (i - first) * ROW_H;
+		int grey = m->page == PAGE_LOAD && !m->used[slot];
+		char name[32], when[32] = "Empty";
+		struct tm tm;
+
+		draw_row(y, i == m->sel);
+		if (slot)
+			snprintf(name, sizeof(name), "Slot %d", slot);
+		else
+			snprintf(name, sizeof(name), "Quick save");
+		gfx_text(20, y + 14, 20, grey ? C_MGREY : C_WHITE, name);
+		if (!slot)
+			gfx_text(28 + gfx_text_width(20, name), y + 20, 12,
+				 i == m->sel ? C_GREY : C_LGREY, "slot 0");
+		if (m->used[slot]) {
+			localtime_r(&m->when[slot], &tm);
+			/* without a clock battery the time may never have
+			 * been set: no date rather than a wrong one */
+			if (tm.tm_year + 1900 < 2025)
+				snprintf(when, sizeof(when), "Saved");
+			else
+				strftime(when, sizeof(when), "%d %b %H:%M",
+					 &tm);
+		}
+		gfx_text_right(PANEL_W - 15, y + 17, 15,
+			       i == m->sel ? C_WHITE :
+			       m->used[slot] ? C_GREY : C_MGREY, when);
+	}
+}
+
+static void draw_overwrite(struct menu *m)
+{
+	static const char *const answer[2] = { "No", "Yes" };
+	char title[32];
+	int i;
+
+	snprintf(title, sizeof(title), "Overwrite slot %d?", m->slot);
+	draw_title(title, -1, 0);
+	for (i = 0; i < 2; i++) {
+		int y = SUB_Y + i * ROW_H;
+
+		draw_row(y, i == m->sel);
+		gfx_text(20, y + 14, 20, C_WHITE, answer[i]);
+	}
+}
+
+/* a file on the data partition, as it is found on a PC */
+static void pc_path(const char *path, char *dst, size_t n)
+{
+	if (!strncmp(path, "/share/", 7))
+		snprintf(dst, n, "X7DATA/%s", path + 7);
+	else
+		snprintf(dst, n, "%s", path);
+}
+
+static void draw_no_cheats(struct menu *m)
+{
+	char path[4200];
+	size_t n;
+
+	gfx_text(20, SUB_Y + 14, 16, C_LGREY, "No cheats for this game");
+	gfx_text(20, SUB_Y + 54, 15, C_LGREY, "Cheat files go here:");
+	if (!m->cheat_file) {
+		snprintf(path, sizeof(path), "%s", m->retroarch ?
+			 "X7DATA/cheats/<core name>/<game>.cht" :
+			 "X7DATA/system/pcsx4all/cheats/");
+	} else {
+		pc_path(m->cheat_file, path, sizeof(path));
+		n = strlen(path);
+		/* PCSX4All names the folder while there is no file; the file
+		 * is <disc ID>.txt, and the state files carry the ID */
+		if (!m->retroarch && m->pattern &&
+		    (n < 4 || strcmp(path + n - 4, ".txt"))) {
+			const char *id = strrchr(m->pattern, '/');
+			const char *end = id ? strstr(id, ".%d.sav") : NULL;
+
+			if (end)
+				snprintf(path + n, sizeof(path) - n,
+					 "/%.*s.txt", (int)(end - id - 1),
+					 id + 1);
+		}
+	}
+	draw_wrapped(20, SUB_Y + 76, 20, 15, C_LGREY, PANEL_W - 35, 12, path);
+}
+
+static void draw_cheats(struct menu *m)
+{
+	int i, first;
+
+	draw_title("Cheats", m->sel, m->ncheats);
+	if (!m->ncheats) {
+		draw_no_cheats(m);
+		return;
+	}
+	first = scroll_to(m, m->ncheats);
+	for (i = first; i < m->ncheats && i < first + SUB_ROWS; i++) {
+		const struct cheat *c = &m->cheats[i];
+		int y = SUB_Y + (i - first) * ROW_H;
+		int w = PANEL_W - 70;
+
+		draw_row(y, i == m->sel);
+		/* two lines: names often differ only at their ends */
+		if (gfx_text_width(15, c->desc) <= w)
+			gfx_text(20, y + 17, 15, C_WHITE, c->desc);
+		else
+			draw_wrapped(20, y + 7, 20, 15, C_WHITE, w, 2,
+				     c->desc);
+		gfx_text_right(PANEL_W - 15, y + 17, 15,
+			       c->on || i == m->sel ? C_WHITE : C_LGREY,
+			       c->on ? "On" : "Off");
+	}
+}
+
+static void draw_controls(struct menu *m)
+{
+	static const char *const ra[][2] = {
+		{ "FN (tap)", "this menu" },
+		{ "FN + X", "RetroArch menu" },
+		{ "FN + START", "quit the game" },
+		{ "FN + R1", "save state" },
+		{ "FN + L1", "load state" },
+		{ "FN + left / right", "state slot - / +" },
+		{ "FN + R2", "fast forward" },
+		{ "FN + Y", "screenshot" },
+		{ "FN + B", "pause" },
+		{ "FN + SELECT", "reset" },
+		{ NULL, NULL },
+	};
+	static const char *const psx[][2] = {
+		{ "FN (tap)", "this menu" },
+		{ "B", "Cross" },
+		{ "A", "Circle" },
+		{ "X", "Triangle" },
+		{ "Y", "Square" },
+		{ "L1 / R1", "L1 / R1" },
+		{ "L2 / R2", "L2 / R2" },
+		{ "SELECT", "SELECT" },
+		{ "START", "START" },
+		{ "D-pad", "D-pad" },
+		{ NULL, NULL },
+	};
+	const char *const (*line)[2] = m->retroarch ? ra : psx;
+	int i;
+
+	draw_title("Controls", -1, 0);
+	for (i = 0; line[i][0]; i++) {
+		int y = SUB_Y + 8 + i * 28;
+
+		gfx_text(20, y, 15, C_WHITE, line[i][0]);
+		gfx_text_right(PANEL_W - 15, y, 15, C_GREY, line[i][1]);
+	}
+}
+
+/* a button and what it does, ending at x right; returns where the next one
+ * to its left ends */
+static int draw_hint(int right, const char *button, const char *label)
+{
+	int x = right - 25 - gfx_text_width(12, label);
+
+	gfx_circle((float)x + 10, 460, 10, C_GREY);
+	gfx_text_center(x + 10, 452, 12, C_BLACK, button);
+	gfx_text(x + 25, 453, 12, C_WHITE, label);
+	return x - 10;
+}
+
+static void draw_menu(struct menu *m)
+{
+	int right = 630;
+
+	draw_background();
+	switch (m->page) {
+	case PAGE_TOP:		draw_top(m);		break;
+	case PAGE_SAVE:
+	case PAGE_LOAD:		draw_slots(m);		break;
+	case PAGE_OVERWRITE:	draw_overwrite(m);	break;
+	case PAGE_CHEATS:	draw_cheats(m);		break;
+	case PAGE_CONTROLS:	draw_controls(m);	break;
+	}
+	if (m->page != PAGE_CONTROLS)
+		right = draw_hint(right, "A", "OPEN");
+	draw_hint(right, "B", "BACK");
+	if (m->toast[0]) {
+		int w = gfx_text_width(15, m->toast) + 24;
+
+		gfx_round_rect(320 - w / 2, 400, w, 30, 10, C_GREY);
+		gfx_text_center(320, 406, 15, C_BLACK, m->toast);
+	}
+	fb_overlay_show(gfx_hi[0]);
+	m->dirty = 0;
+}
+
+/* ------------------------------------------------------------- buttons */
+
+/* the next row with a state from row i going by step, or -1 */
+static int used_from(const struct menu *m, int i, int step)
+{
+	for (; i >= 0 && i < slot_rows(m); i += step)
+		if (m->used[row_slot(m, i)])
+			return i;
+	return -1;
+}
+
+static void open_page(struct menu *m, int page)
+{
+	m->page = page;
+	m->sel = 0;
+	m->first = 0;
+	if (page == PAGE_SAVE || page == PAGE_LOAD) {
+		read_slots(m);
+		if (!m->pattern)
+			m->sel = -1;
+		else if (page == PAGE_LOAD)
+			m->sel = used_from(m, 0, 1);
+	} else if (page == PAGE_CHEATS && !m->ncheats) {
+		m->sel = -1;
+	}
+}
+
+static void slot_command(struct menu *m, const char *what, int slot)
+{
+	char line[32];
+
+	snprintf(line, sizeof(line), "%s %d\n", what, slot);
+	resume_with(m, line);
+}
+
+static void top_key(struct menu *m, int k)
+{
+	if (k == K_UP && m->top > 0)
+		m->top--;
+	else if (k == K_DOWN && m->top < IT_COUNT - 1)
+		m->top++;
+	else if (k == K_B || (k == K_A && m->top == IT_CONTINUE))
+		resume_with(m, NULL);
+	else if (k != K_A)
+		return;
+	else if (m->top == IT_SAVE)
+		open_page(m, PAGE_SAVE);
+	else if (m->top == IT_LOAD)
+		open_page(m, PAGE_LOAD);
+	else if (m->top == IT_CHEATS)
+		open_page(m, PAGE_CHEATS);
+	else if (m->top == IT_CONTROLS)
+		open_page(m, PAGE_CONTROLS);
+	else if (m->top == IT_NATIVE)
+		resume_with(m, "MENU_TOGGLE\n");
+	else if (m->top == IT_EXIT)
+		m->done = DONE_EXIT;
+}
+
+static void slots_key(struct menu *m, int k)
+{
+	int load = m->page == PAGE_LOAD;
+
+	if (k == K_B) {
+		m->page = PAGE_TOP;
+		return;
+	}
+	if (m->sel < 0)
+		return;
+	if (k == K_UP || k == K_DOWN) {
+		int step = k == K_UP ? -1 : 1;
+		int i = m->sel + step;
+
+		/* empty slots cannot be loaded: pass over them */
+		if (load)
+			i = used_from(m, i, step);
+		if (i >= 0 && i < slot_rows(m))
+			m->sel = i;
+	} else if (k == K_A && load) {
+		slot_command(m, "LOAD_STATE_SLOT", row_slot(m, m->sel));
+	} else if (k == K_A && !m->used[row_slot(m, m->sel)]) {
+		slot_command(m, "SAVE_STATE_SLOT", row_slot(m, m->sel));
+	} else if (k == K_A) {
+		m->slot = row_slot(m, m->sel);
+		m->page = PAGE_OVERWRITE;
+		m->sel = 0;		/* No */
+	}
+}
+
+static void overwrite_key(struct menu *m, int k)
+{
+	if (k == K_UP) {
+		m->sel = 0;
+	} else if (k == K_DOWN) {
+		m->sel = 1;
+	} else if (k == K_A && m->sel == 1) {
+		slot_command(m, "SAVE_STATE_SLOT", m->slot);
+	} else if (k == K_A || k == K_B) {
+		m->page = PAGE_SAVE;
+		m->sel = m->slot - 1;
+	}
+}
+
+static void menu_key(struct menu *m, int k)
+{
+	switch (m->page) {
+	case PAGE_TOP:
+		top_key(m, k);
+		break;
+	case PAGE_SAVE:
+	case PAGE_LOAD:
+		slots_key(m, k);
+		break;
+	case PAGE_OVERWRITE:
+		overwrite_key(m, k);
+		break;
+	case PAGE_CHEATS:
+		if (k == K_B)
+			m->page = PAGE_TOP;
+		else if (k == K_UP && m->sel > 0)
+			m->sel--;
+		else if (k == K_DOWN && m->sel >= 0 &&
+			 m->sel < m->ncheats - 1)
+			m->sel++;
+		else if (k == K_A && m->sel >= 0)
+			m->cheats[m->sel].on = !m->cheats[m->sel].on;
+		break;
+	case PAGE_CONTROLS:
+		if (k == K_B)
+			m->page = PAGE_TOP;
+		break;
+	}
+	m->dirty = 1;
+}
+
+/* ------------------------------------------------------------- the menu */
+
+/* until something ends it: a choice, or the game or the console */
+static void menu_loop(struct menu *m, struct game *g)
+{
+	while (!m->done) {
+		struct pollfd fds[WATCH_MAX];
+		int k, wait = 200;	/* to look for a pending SIGTERM */
+
+		game_check(g);
+		/* it died, or someone else let it go on */
+		if (g->exited || !g->stopped) {
+			m->done = DONE_FORCED;
+			break;
+		}
+		if (term_pending(g->pid)) {
+			g->term_sent = 1;	/* never add a second */
+			m->done = DONE_FORCED;
+			break;
+		}
+		if (quit_sig) {
+			m->done = DONE_FORCED;
+			break;
+		}
+		if (m->dirty)
+			draw_menu(m);
+		k = watch_wait_ms();
+		if (k >= 0 && k < wait)
+			wait = k;
+#ifdef X7_HEADLESS
+		wait = 16;
+		vm_now += 16;
+#endif
+		nap(g, fds, watch_fds(fds, WATCH_MAX), wait);
+		if (watch_read()) {	/* FN again: Continue */
+			resume_with(m, NULL);
+			continue;
+		}
+		while (!m->done && (k = watch_key()) >= 0)
+			menu_key(m, k);
+		if (m->toast[0] && now_ms() >= m->toast_until) {
+			m->toast[0] = 0;
+			m->dirty = 1;
+		}
+#ifdef X7_HEADLESS
+		if (script_done())
+			m->done = DONE_FORCED;
+#endif
+	}
+}
+
+static int memory_short(void)
+{
+	char path[600], line[128];
+	long kb = -1;
+	FILE *f;
+
+	path_of(path, sizeof(path), "/proc/meminfo");
+	f = fopen(path, "re");
+	if (!f)
+		return 0;
+	while (fgets(line, sizeof(line), f))
+		if (sscanf(line, "MemAvailable: %ld", &kb) == 1)
+			break;
+	fclose(f);
+	if (kb < 0 || kb >= MENU_MIN_FREE_KB)
+		return 0;
+	fprintf(stderr, "x7-frontend: only %ld kB of memory available: "
+		"no menu over the game\n", kb);
+	return 1;
+}
+
+void ingame_menu(struct game *g)
+{
+	struct menu m;
+	int i;
+
+	/* none over a game that is already on its way out (Exit Game, the
+	 * power-off script): stopped, it could not finish saving */
+	if (g->term_sent || term_pending(g->pid) || memory_short() ||
+	    game_stop(g))
+		return;
+	/* before anything is drawn: from here on the buttons are ours */
+	watch_menu(1);
+
+	memset(&m, 0, sizeof(m));
+	m.retroarch = strcmp(g->emu, "pcsx4all") != 0;
+	m.dirty = 1;
+	if (!fb_overlay_open()) {
+		/* only the composed frame, not all of gfx_alloc(): the
+		 * game needs its memory */
+		gfx_hi = malloc(480 * sizeof(*gfx_hi));
+		if (gfx_hi) {
+			gfx_set_clip(0, 0, 640, 480);
+			read_info(&m);
+			read_cheats(&m);
+			menu_loop(&m, g);
+		}
+	}
+
+	/* the one way out: whatever ended the menu, everything goes back */
+	if (m.done == DONE_FORCED && !g->exited)
+		send_commands(&m, NULL);	/* the cheats, if it can */
+	if (m.done == DONE_EXIT || quit_sig)
+		game_quit(g);		/* delivered when it goes on */
+	/* A game that is gone has left the screen to others, and one that
+	 * runs again is drawing: its old picture is only put back while it
+	 * is still stopped. The scaler we switched off is switched back on
+	 * unless it is gone */
+	game_check(g);
+	fb_overlay_close(!g->exited && g->stopped, !g->exited);
+	watch_menu(0);
+	if (!g->exited) {
+		kill(g->pid, SIGCONT);
+		g->stopped = 0;
+	}
+	unguard();
+
+	free(gfx_hi);
+	gfx_hi = NULL;
+	for (i = 0; i < m.ncheats; i++)
+		free(m.cheats[i].desc);
+	free(m.cheats);
+	free(m.pattern);
+	free(m.cheat_file);
+#ifdef __GLIBC__
+	malloc_trim(0);
+#endif
+}

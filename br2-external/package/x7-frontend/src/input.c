@@ -331,6 +331,286 @@ int input_poll(int timeout_ms)
 	return get_key(timeout_ms);
 }
 
+/* ---------------------------------------------------- while a game runs */
+
+#define TAP_MS		700	/* held longer, FN is not a tap */
+#define WATCH_EVENTS	256	/* taken in at once */
+
+static struct watched {
+	int fd;
+	int pad;		/* the virtual pad */
+	int buttons;		/* a raw device with game buttons */
+	int has_fn;
+} watched[WATCH_MAX];
+static int nwatched;
+static int watch_pad;		/* the virtual pad is among them */
+static int watch_grabbed;	/* the menu is up */
+static int watch_lost;		/* a device went away: look again */
+static long long watch_scan_at;
+
+static int fn_down;
+static int other_pressed;	/* something else since FN went down */
+static long long fn_since;	/* by the event's own clock, ms */
+static int tapped;
+
+/* The emulator reads the virtual pad, so that is what the menu takes from
+ * it and reads; without x7-padd it reads the raw button devices */
+static int menu_device(const struct watched *w)
+{
+	return watch_pad ? w->pad : w->buttons;
+}
+
+static void watch_grab(int on)
+{
+	int i;
+
+	for (i = 0; i < nwatched; i++)
+		if (menu_device(&watched[i]))
+			ioctl(watched[i].fd, EVIOCGRAB, on);
+}
+
+static void watch_scan(void)
+{
+	DIR *d = opendir("/dev/input");
+	struct dirent *e;
+
+	nwatched = 0;
+	watch_pad = 0;
+	watch_scan_at = now_ms();
+	if (!d)
+		return;
+	while ((e = readdir(d)) && nwatched < WATCH_MAX) {
+		unsigned long keys[(KEY_MAX + LONG_BITS) / LONG_BITS];
+		char path[288], name[96] = "";
+		struct watched *w = &watched[nwatched];
+		int fd, clk = CLOCK_MONOTONIC, any = 0;
+		size_t i;
+
+		if (strncmp(e->d_name, "event", 5))
+			continue;
+		snprintf(path, sizeof(path), "/dev/input/%s", e->d_name);
+		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+		if (fd < 0)
+			continue;
+		ioctl(fd, EVIOCGNAME(sizeof(name)), name);
+		memset(keys, 0, sizeof(keys));
+		ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys);
+		for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+			any |= keys[i] != 0;
+		if (!any) {
+			close(fd);
+			continue;
+		}
+		/* one clock for all devices, so their events can be put in
+		 * order, and one that setting the time does not move */
+		ioctl(fd, EVIOCSCLOCKID, &clk);
+		w->fd = fd;
+		w->pad = !strcmp(name, PAD_NAME);
+		w->buttons = !w->pad &&
+			(TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP));
+		w->has_fn = TEST(keys, BTN_MODE);
+		watch_pad |= w->pad;
+		nwatched++;
+	}
+	closedir(d);
+}
+
+static void watch_shut(void)
+{
+	/* closing a grabbed device also releases it */
+	while (nwatched > 0)
+		close(watched[--nwatched].fd);
+}
+
+static void reset_keys(void)
+{
+	memset(held, 0, sizeof(held));
+	hat_x = hat_y = 0;
+	qhead = qtail = 0;
+	rep_key = -1;
+}
+
+void watch_open(void)
+{
+	watch_shut();
+	watch_scan();
+	watch_grabbed = 0;
+	watch_lost = 0;
+	fn_down = 0;
+	tapped = 0;
+	reset_keys();
+}
+
+void watch_close(void)
+{
+	watch_shut();
+	watch_grabbed = 0;
+}
+
+int watch_fds(struct pollfd *fds, int max)
+{
+	int i;
+
+	for (i = 0; i < nwatched && i < max; i++) {
+		fds[i].fd = watched[i].fd;
+		fds[i].events = POLLIN;
+		fds[i].revents = 0;
+	}
+	return i;
+}
+
+/* FN is forwarded to the virtual pad, so it arrives twice, and the copy can
+ * be read long after the original: count only the original, the raw key,
+ * when there is one */
+static int fn_counts(const struct watched *w)
+{
+	int i;
+
+	if (!w->pad)
+		return 1;
+	for (i = 0; i < nwatched; i++)
+		if (!watched[i].pad && watched[i].has_fn)
+			return 0;
+	return 1;
+}
+
+static long long event_ms(const struct input_event *ev)
+{
+	return ev->input_event_sec * 1000LL + ev->input_event_usec / 1000;
+}
+
+/* A tap is FN down and up again soon, with nothing else pressed in between:
+ * FN + a button (the emulator's hotkeys) and FN + VOL (brightness) are not */
+static void watch_event(const struct input_event *ev,
+			const struct watched *w)
+{
+	if (ev->type == EV_SYN && ev->code == SYN_DROPPED) {
+		fn_down = 0;	/* what happened in between is unknown */
+		return;
+	}
+	if (ev->type == EV_KEY && ev->code == BTN_MODE) {
+		if (!fn_counts(w))
+			return;
+		if (ev->value == 1) {
+			fn_down = 1;
+			other_pressed = 0;
+			fn_since = event_ms(ev);
+		} else if (ev->value == 0 && fn_down) {
+			fn_down = 0;
+			if (!other_pressed &&
+			    event_ms(ev) - fn_since <= TAP_MS)
+				tapped = 1;
+		}
+		return;
+	}
+	/* the virtual pad sends the D-pad as a hat, not as keys */
+	if ((ev->type == EV_KEY && ev->value == 1) ||
+	    (ev->type == EV_ABS && ev->value &&
+	     (ev->code == ABS_HAT0X || ev->code == ABS_HAT0Y)))
+		other_pressed = 1;
+	if (watch_grabbed && menu_device(w))
+		handle(ev);
+}
+
+int watch_read(void)
+{
+	static struct {
+		struct input_event ev;
+		const struct watched *w;
+	} got[WATCH_EVENTS], tmp;
+	int i, j, n = 0, r;
+
+	for (i = 0; i < nwatched; i++) {
+		struct input_event ev[32];
+		ssize_t len;
+		int k;
+
+		while (watched[i].fd >= 0 && n + 32 <= WATCH_EVENTS) {
+			len = read(watched[i].fd, ev, sizeof(ev));
+			if (len <= 0) {
+				/* closed at once: poll() would else report it
+				 * again and again until the next scan */
+				if (len < 0 && errno == ENODEV) {
+					close(watched[i].fd);
+					watched[i].fd = -1;
+					watch_lost = 1;
+				}
+				break;
+			}
+			for (k = 0; k < len / (ssize_t)sizeof(ev[0]); k++) {
+				got[n].ev = ev[k];
+				got[n++].w = &watched[i];
+			}
+		}
+	}
+	/* One device after the other was read, but "in between" is about
+	 * time: sort by it (each device's events are in order already, and
+	 * there are only a few) */
+	for (i = 1; i < n; i++) {
+		tmp = got[i];
+		for (j = i; j > 0 &&
+		     event_ms(&got[j - 1].ev) > event_ms(&tmp.ev); j--)
+			got[j] = got[j - 1];
+		got[j] = tmp;
+	}
+	for (i = 0; i < n; i++)
+		watch_event(&got[i].ev, got[i].w);
+
+	/* x7-padd restarted, a USB pad unplugged: find the devices again */
+	if (watch_lost && now_ms() - watch_scan_at >= 1000) {
+		int had_pad = watch_pad;
+
+		watch_shut();
+		watch_scan();
+		watch_lost = had_pad && !watch_pad;
+		fn_down = 0;
+		if (watch_grabbed)
+			watch_grab(1);
+	}
+	r = tapped;
+	tapped = 0;
+	return r;
+}
+
+void watch_menu(int on)
+{
+	if (on) {
+		watch_grab(1);
+		watch_read();	/* what came before the menu is not for it */
+		reset_keys();
+		watch_grabbed = 1;
+	} else {
+		watch_grabbed = 0;
+		watch_grab(0);
+		reset_keys();
+	}
+}
+
+int watch_key(void)
+{
+	if (qhead != qtail) {
+		int k = queue[qhead];
+
+		qhead = (qhead + 1) % 16;
+		return k;
+	}
+	if (rep_key >= 0 && now_ms() >= rep_at) {
+		rep_at = now_ms() + 90;
+		return rep_key;
+	}
+	return -1;
+}
+
+int watch_wait_ms(void)
+{
+	long long left;
+
+	if (rep_key < 0)
+		return -1;
+	left = rep_at - now_ms();
+	return left > 0 ? (int)left : 0;
+}
+
 #else /* X7_HEADLESS */
 
 /*
@@ -453,6 +733,78 @@ int input_poll(int timeout_ms)
 int script_done(void)
 {
 	return done;
+}
+
+/* the in-game side of the script: no devices, one token per call */
+static int menu_on;
+static int menu_press = -1;
+
+void watch_open(void)
+{
+	menu_on = 0;
+	menu_press = -1;
+}
+
+void watch_close(void)
+{
+	menu_on = 0;
+}
+
+int watch_fds(struct pollfd *fds, int max)
+{
+	(void)fds;
+	(void)max;
+	return 0;
+}
+
+void watch_menu(int on)
+{
+	menu_on = on;
+	menu_press = -1;
+}
+
+int watch_read(void)
+{
+	if (done)
+		return 0;
+	if (wait_left > 0) {
+		wait_left -= 16;
+		if (wait_left < 0)
+			wait_left = 0;
+		return 0;
+	}
+	if (sidx >= nscript) {
+		done = 1;
+		return 0;
+	}
+	{
+		const char *t = script[sidx++];
+
+		if (t[0] == 'w')
+			wait_left = atoi(t + 1);
+		else if (t[0] == 's' || t[0] == '!')
+			script_game(t);
+		else if (!strcmp(t, "q"))
+			done = 1;
+		else if (!strcmp(t, "FN"))
+			return 1;
+		else if (menu_on)
+			menu_press = script_key(t);
+	}
+	return 0;
+}
+
+int watch_key(void)
+{
+	int k = menu_press;
+
+	menu_press = -1;
+	return k;
+}
+
+int watch_wait_ms(void)
+{
+	return -1;
 }
 
 #endif
