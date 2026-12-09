@@ -25,6 +25,10 @@
 #define X7_TRI_ALPHA_SHIFT	4
 #define X7_TRI_ALPHA_MASK	0x70	/* glass opacity in eighths */
 #define X7_TRI_ALPHA(f)		(((f) & X7_TRI_ALPHA_MASK) >> X7_TRI_ALPHA_SHIFT)
+/* bit7, settings models only (setmodel.c; set by mkmodels.py): the
+ * triangle's colour is the one the live value replaces. The renderer
+ * ignores it. */
+#define X7_TRI_TINT		0x80
 
 struct x7_part {
 	char name[16];
