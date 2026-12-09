@@ -18,6 +18,7 @@
  * sub-folder game; every caller that holds an entry uses this size so
  * no name is cut short on the way from the list to the writer */
 #define G_ENTRY_MAX	288
+#define ROMS		"/share/roms"
 
 struct gsystem {
 	char folder[32];

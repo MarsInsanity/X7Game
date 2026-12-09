@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * scenes - the 3D items of each page and transition (scenes.c) and
+ * the timeline of the launch and the return.
+ */
+#ifndef X7_SCENES_H
+#define X7_SCENES_H
+
+#include "r3d.h"
+
+/* the launch timeline (s) */
+#define L_TXT		0.35f	/* the cartridges slide/lift out */
+#define L_RISE0		0.15f	/* the console starts rising */
+#define L_RISE		0.45f
+/* the media drop (DROP_CM, 90 cm) takes 0.45 s and ends exactly when the
+ * steps start at L_STEPS0 (0.65), or the pose would jump when the steps
+ * take over */
+#define L_DROP0		0.20f	/* the media starts dropping */
+#define L_DROP		0.45f
+#define L_STEPS0	0.65f	/* the system's steps start */
+#define L_HOLD		0.25f
+#define L_CRT		0.40f
+
+/* the return timeline (s) */
+#define R_CRT		0.30f	/* the CRT turns on */
+#define R_RISE		0.40f	/* the media rises, the console slides */
+#define R_CAR		0.40f	/* the carousel comes back */
+
+void float_tick(double dt);
+float stage_total(void);
+void label_tick(void);
+int build_home(struct r3d_item *items, int cap);
+int build_game(struct r3d_item *items, int cap);
+int build_home_off(struct r3d_item *items, int cap, float t);
+int build_game_off(struct r3d_item *items, int cap, float t);
+int build_game_out(struct r3d_item *items, int cap, float t);
+int build_home_off2(struct r3d_item *items, int cap, float t);
+int build_stage(struct r3d_item *items, int cap, float t, int *crt);
+float crt_frac(float t, int st);
+
+#endif

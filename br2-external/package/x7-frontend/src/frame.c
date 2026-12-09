@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * frame - one frame from state to screen.
+ *
+ * The frame pipeline: the dirty lo rows are the union of the 3D
+ * items' bbox rows this and last frame (+1 margin), or all rows when the
+ * whole UI changed; the UI is drawn clipped to the matching hi rows; the
+ * presented hi rows are the union of this and the previous frame's rows
+ * (the hidden page is two frames old).
+ */
+#include <math.h>
+#include <string.h>
+#include <time.h>
+
+#include "app.h"
+#include "fb.h"
+#include "frame.h"
+#include "gfx.h"
+#include "input.h"
+#include "kbd.h"
+#include "main.h"
+#include "r3d.h"
+#include "scenes.h"
+#include "ui.h"
+
+/* the rows the last frame presented, and a request for the next one to
+ * be full: set by whatever draws on the screen outside draw_frame()
+ * (see "the frame" below) */
+int prev_hy0, prev_hy1;
+int force_next_full;
+
+/* ------------------------------------------------------------ the frame */
+
+/* the presented rows are the union of this and the previous frame's;
+ * the hidden page is two frames old. The dirty lo rows are the
+ * union of the items' bbox rows THIS and LAST frame (a moving
+ * item would otherwise smear its old rows); force_next_full makes the
+ * frame after a full-screen effect (CRT, black) full. */
+static int prev_dy0 = 0, prev_dy1 = 240;
+int full_dirty;		/* X7FE_FULLDIRTY (test builds): every frame
+				   full, to diff against the dirty-row
+				   logic and prove nothing is clipped */
+int crt_begun;		/* gfx_crt_begin() ran for this effect */
+int ram_pending;		/* /run/x7-ram.state said "pending" */
+int black_done;		/* the black frame is up: launch now */
+
+/* the UI-change flags of the previous frame, for the full-row rule */
+static int pv_state = -1, pv_sel = -1, pv_selg = -1, pv_panel = -1;
+static int pv_repair = -1, pv_toast = -1, pv_st = -1, pv_gt = -1;
+static int pv_minute = -1, pv_textvis = -1, pv_cap = -1;
+static int pv_uiseq = -1, pv_kbdseq = -1;
+static int pv_badge = -1;
+
+void draw_frame(double dt)
+{
+	struct r3d_item items[12];
+	int nit = 0, i, y;
+	int dy0 = 240, dy1 = 0, hy0, hy1, py0, py1;
+	int textvis, full, crt = 0, force_full = 0;
+	float t = (float)trans_t;
+
+	if (dt > 0.1)
+		dt = 0.1;	/* a late frame must not jump the transitions
+				  ; the loops also resync the
+				   clock after a game or a repair */
+	trans_t += dt;
+	t = (float)trans_t;
+	float_tick(dt);
+	status_tick();
+	{
+		struct timespec ts;
+		struct tm tm;
+
+		clock_gettime(CLOCK_REALTIME, &ts);
+		localtime_r(&ts.tv_sec, &tm);
+		minute = tm.tm_min;
+	}
+
+	/* the smooth scrolling and the floating envelope */
+	{
+		float d = scroll_target - scroll;
+
+		if (fabsf(d) < 0.002f)
+			scroll = scroll_target;
+		else
+			scroll += d * (1.0f - expf(-(float)dt / 0.07f));
+		d = gscroll_target - gscroll;
+		if (fabsf(d) < 0.002f)
+			gscroll = gscroll_target;
+		else
+			gscroll += d * (1.0f - expf(-(float)dt / 0.07f));
+	}
+	{
+		int gamepage = state == ST_GAME || state == ST_TO_GAME ||
+			(state == ST_LAUNCH && t < 0.35f);
+		float o = gamepage ?
+			(float)(sel_game - gscroll) :
+			(float)(sel_sys - scroll);
+		/* the floating only runs on the resting pages, and during
+		 * the launch lift-off (the first 0.35 s, while the game
+		 * carousel is still on screen): the other transitions must
+		 * move the items cleanly into place */
+		int centred = (state == ST_HOME || state == ST_GAME ||
+			      (state == ST_LAUNCH && t < 0.35f)) &&
+			fabsf(o) < 0.05f;
+
+		if (centred) {
+			float_a += (float)dt / 0.3f;
+			if (float_a > 1.0f)
+				float_a = 1.0f;
+		} else {
+			float_a = 0;
+		}
+	}
+
+	/* is the page text on screen? (it decides the full-row rule and
+	 * what draw_ui() shows) */
+	switch (state) {
+	case ST_HOME:
+		textvis = 1;
+		break;
+	case ST_TO_GAME:
+		textvis = t >= 0.75f;
+		break;
+	case ST_GAME:
+		textvis = 1;
+		break;
+	case ST_TO_HOME:
+		textvis = t >= 0.65f;
+		break;
+	case ST_SEARCH:
+		textvis = 1;
+		break;
+	default:
+		textvis = 0;
+		break;
+	}
+
+	/* the whole UI changed: every row is dirty. The static pages
+	 * (the Search page and the panels) bump ui_seq / kbd_seq on
+	 * every change they act on, so watching the counters catches
+	 * them without the page listing every piece of its state */
+	full = state != pv_state || sel_sys != pv_sel ||
+	       sel_game != pv_selg || panel != pv_panel ||
+	       ui_seq != pv_uiseq || kbd_seq() != pv_kbdseq ||
+	       repair_open != pv_repair ||
+	       (toast[0] && now_ms() < toast_until) != pv_toast ||
+	       /* the letter badge comes and goes like the toast: its
+		first and last frame must be full */
+	       (letter_badge && now_ms() < badge_until) != pv_badge ||
+	       (int)scroll_target != pv_st || (int)gscroll_target != pv_gt ||
+	       minute != pv_minute || textvis != pv_textvis ||
+	       cap_pct != pv_cap;
+	pv_state = state; pv_sel = sel_sys; pv_selg = sel_game;
+	pv_panel = panel; pv_repair = repair_open;
+	pv_uiseq = ui_seq; pv_kbdseq = kbd_seq();
+	pv_toast = toast[0] && now_ms() < toast_until;
+	pv_badge = letter_badge && now_ms() < badge_until;
+	pv_st = (int)scroll_target; pv_gt = (int)gscroll_target;
+	pv_minute = minute; pv_textvis = textvis; pv_cap = cap_pct;
+
+	/* ------------------------------------------------ the black phase */
+	if (state == ST_LAUNCH &&
+	    t >= L_STEPS0 + L_HOLD + stage_total() + L_CRT) {
+		/* the first black frame (with the "Preparing memory" line
+		 * when /run/x7-ram.state says pending) goes to BOTH pages,
+		 * so it stays up while x7-launch waits for the memory by
+		 * itself; then the game starts at once (no 2 s hold) */
+		if (!black_done) {
+			gfx_set_clip(0, 0, 640, 480);
+			gfx_fill(0, 0, 640, 480, C_BLACK);
+			if (ram_pending)
+				gfx_text_center(320, 231, 16, C_LGREY,
+					"Preparing memory, the game starts in a few seconds...");
+			fb_present(gfx_hi[0], 0, 480);
+			fb_present(gfx_hi[0], 0, 480);
+			prev_hy0 = 0;
+			prev_hy1 = 480;
+			black_done = 1;
+			force_next_full = 1;
+#ifdef X7_HEADLESS
+			/* the black frame is up for exactly one iteration: the
+			   script cannot time an s<name> token to it (the token
+			   runs before draw_frame, the launch fires in the same
+			   iteration as the black draw), so the test build
+			   captures it here - deterministically */
+			script_snapshot("black");
+#endif
+		}
+		return;
+	}
+
+	label_tick();
+
+	/* -------------------------------------------- build the 3D items */
+	switch (state) {
+	case ST_HOME:
+		nit = build_home(items, 12);
+		break;
+	case ST_GAME:
+		nit = build_game(items, 12);
+		break;
+	case ST_TO_GAME:
+		/* the consoles slide down (centre first, sides 0.05 later),
+		 * then the cartridges come down into their slots */
+		nit = build_home_off(items, 12, t);
+		if (t >= 0.35f)
+			nit += build_game_off(items + nit, 12 - nit, t);
+		break;
+	case ST_TO_HOME: {
+		int n1 = build_game_out(items, 12, t);
+
+		nit = n1 + build_home_off2(items + n1, 12 - n1, t);
+		break;
+	}
+	case ST_LAUNCH:
+	case ST_RETURN:
+		nit = build_stage(items, 12, t, &crt);
+		if (crt)
+			force_full = 1;
+		break;
+	case ST_SEARCH:
+		/* the page is flat: no 3D items, the white page and the
+		 * UI are all there is */
+		break;
+	}
+
+	/* the dirty lo rows: the items' bbox rows (+1 margin) THIS frame
+	 * unioned with LAST frame's (otherwise a moving item
+	 * smears), or all rows when the UI changed or a full-screen
+	 * effect just ran */
+	{
+		int idy0 = 240, idy1 = 0;
+
+		for (i = 0; i < nit; i++) {
+			int b0 = items[i].bbox[1] - 1,
+			    b1 = items[i].bbox[3] + 1;
+
+			if (b0 < 0)
+				b0 = 0;
+			if (b1 > 240)
+				b1 = 240;
+			if (b1 > b0) {
+				if (b0 < idy0)
+					idy0 = b0;
+				if (b1 > idy1)
+					idy1 = b1;
+			}
+		}
+		/* the stage (launch/return): the lid or door swings outside
+		 * the body box r3d_bbox() estimates, so its rows would be
+		 * clipped by the scissor; the stage is the only thing on
+		 * screen then, so dirty every row */
+		if (full || force_full || force_next_full || full_dirty ||
+		    state == ST_LAUNCH || state == ST_RETURN) {
+			dy0 = 0;
+			dy1 = 240;
+		} else {
+			dy0 = idy0 < prev_dy0 ? idy0 : prev_dy0;
+			dy1 = idy1 > prev_dy1 ? idy1 : prev_dy1;
+		}
+		prev_dy0 = idy0;
+		prev_dy1 = idy1;
+		force_next_full = 0;
+	}
+
+	/* once the CRT effect has its copy, it overwrites every pixel from
+	 * that copy: the stage need not be drawn underneath */
+	if (!(crt && crt_begun)) {
+		/* 1. clear the dirty lo rows, 2. draw the items (scissor) */
+		for (y = dy0; y < dy1; y++) {
+			memset(&gfx_lo[y][0], 0xff, 320 * sizeof(uint16_t));
+			memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
+		}
+		for (i = 0; i < nit; i++)
+			r3d_draw(&items[i], dy0, dy1);
+		/* 3. double the rows into hi */
+		gfx_double_rows(dy0, dy1);
+		/* 4. the UI, clipped to the matching hi rows */
+		gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
+		draw_ui(textvis);
+		gfx_set_clip(0, 0, 640, 480);
+	}
+	/* the CRT effect runs on the whole frame (the copy is made once,
+	 * at the effect's first frame, when hi is complete) */
+	if (crt) {
+		if (!crt_begun) {
+			gfx_crt_begin();
+			crt_begun = 1;
+		}
+		gfx_crt(crt_frac(t, state), state == ST_LAUNCH);
+		force_full = 1;
+		/* gfx_crt() writes its output into gfx_hi, which is mostly
+		 * black outside the item rows: the frames after the effect
+		 * must redraw and present in full, or the white background,
+		 * header and footer outside the dirty rows stay black */
+		force_next_full = 1;
+		prev_hy0 = 0;
+		prev_hy1 = 480;
+	}
+
+	/* 5. present the union of this and the previous frame's rows */
+	hy0 = 2 * dy0;
+	hy1 = 2 * dy1;
+	if (hy0 < hy1) {
+		py0 = hy0 < prev_hy0 ? hy0 : prev_hy0;
+		py1 = hy1 > prev_hy1 ? hy1 : prev_hy1;
+	} else {
+		py0 = prev_hy0;
+		py1 = prev_hy1;
+	}
+	if (force_full) {
+		py0 = 0;
+		py1 = 480;
+	}
+	fb_present(gfx_hi[0], py0, py1);
+	if (!crt) {
+		/* on a CRT frame prev_hy0/prev_hy1 stay 0/480 (set above),
+		 * so the presents after the effect cover both pages */
+		prev_hy0 = hy0;
+		prev_hy1 = hy1;
+	}
+}

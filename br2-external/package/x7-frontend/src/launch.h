@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * launch - starting a game, the repair and the state file (launch.c).
+ */
+#ifndef X7_LAUNCH_H
+#define X7_LAUNCH_H
+
+/* what the state file remembers, used once by open_system() */
+extern char remember_sys[32];
+extern char remember_game[128];
+/* the failure message of the last game, shown after the return */
+extern char launch_msg[160];
+
+void read_state_file(void);
+void start_game(void);
+void run_game(void);
+void run_repair(void);
+
+#endif
