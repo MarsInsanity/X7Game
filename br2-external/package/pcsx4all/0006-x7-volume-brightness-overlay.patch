@@ -184,7 +184,7 @@ index 7887b50..bc6b5bf 100644
   * off. Readable means x7_cmd_poll() has something to take. */
  int x7_cmd_fd(void);
 diff --git a/src/port/r36sx/x7_hw.c b/src/port/r36sx/x7_hw.c
-index f466fbe..f6c96e4 100644
+index f466fbe..17ad65e 100644
 --- a/src/port/r36sx/x7_hw.c
 +++ b/src/port/r36sx/x7_hw.c
 @@ -310,6 +310,8 @@ void x7_present_canvas_2x(const uint16_t *canvas)
@@ -204,7 +204,7 @@ index f466fbe..f6c96e4 100644
  	x7_present();
  }
  
-@@ -360,6 +363,447 @@ void x7_fb_text(int x, int y, const char *text)
+@@ -360,6 +363,453 @@ void x7_fb_text(int x, int y, const char *text)
  	}
  }
  
@@ -435,21 +435,27 @@ index f466fbe..f6c96e4 100644
 +
 +/* The picture leaves black bands above and below it, and those are not
 + * painted again every frame. A pill that reached one must be wiped by
-+ * hand when it ends; inside the picture the next frame covers it. */
++ * hand when it ends; inside the picture the next frame covers it. Both
++ * pages are wiped: with page flipping the other one still holds the old
++ * pill and would show it again every other frame. */
 +static void x7_osd_erase_bands(int oy, int oh)
 +{
-+	int x, y;
++	int page, x, y;
 +
-+	for (y = 0; y < OSD_H; y++) {
-+		int sy = OSD_Y + y;
-+		volatile uint16_t *row;
++	for (page = 0; page < fb_pages; page++) {
++		volatile uint32_t *base = fb_page(page);
 +
-+		if (sy >= oy && sy < oy + oh)
-+			continue;
-+		row = (volatile uint16_t *)(x7_fb +
-+			(unsigned int)sy * x7_fb_pitch32);
-+		for (x = 0; x < OSD_W; x++)
-+			row[OSD_X + x] = 0;
++		for (y = 0; y < OSD_H; y++) {
++			int sy = OSD_Y + y;
++			volatile uint16_t *row;
++
++			if (sy >= oy && sy < oy + oh)
++				continue;
++			row = (volatile uint16_t *)(base +
++				(unsigned int)sy * x7_fb_pitch32);
++			for (x = 0; x < OSD_W; x++)
++				row[OSD_X + x] = 0;
++		}
 +	}
 +}
 +

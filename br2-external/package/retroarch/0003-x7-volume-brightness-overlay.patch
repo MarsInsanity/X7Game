@@ -144,7 +144,7 @@ index 5b37bec..19488f2 100644
     { "SEEK_REPLAY",command_seek_replay, "<frame number>"},
  
 diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
-index 7b225f7..2d506f7 100644
+index 7b225f7..6037be5 100644
 --- a/gfx/drivers/x7fb_gfx.c
 +++ b/gfx/drivers/x7fb_gfx.c
 @@ -52,6 +52,9 @@
@@ -203,7 +203,7 @@ index 7b225f7..2d506f7 100644
  } x7fb_video_t;
  
  static INLINE uint16_t x7fb_xrgb8888_to_rgb565(uint32_t p)
-@@ -483,6 +518,460 @@ static void x7fb_blit_text(x7fb_video_t *vid, const char *str)
+@@ -483,6 +518,468 @@ static void x7fb_blit_text(x7fb_video_t *vid, const char *str)
     }
  }
  
@@ -546,34 +546,42 @@ index 7b225f7..2d506f7 100644
 + * drawn over the rest. */
 +static void x7fb_pill_erase_bars(x7fb_video_t *vid)
 +{
++   unsigned page;
 +   int x, y;
 +
 +   if (vid->hw)
 +      return;
-+   for (y = 0; y < X7FB_PILL_H; y++)
++   /* both pages: with page flipping the other one still holds the old
++    * pill in the bar and would show it again every other frame */
++   for (page = 0; page < MAX(vid->pages, 1u); page++)
 +   {
-+      int sy = X7FB_PILL_Y + y;
-+      volatile uint16_t *row;
++      uint8_t *base = x7fb_page(vid, page);
 +
-+      if (sy >= vid->out_y && sy < vid->out_y + vid->out_h)
++      for (y = 0; y < X7FB_PILL_H; y++)
 +      {
-+         row = (volatile uint16_t*)(vid->draw +
-+               (size_t)sy * vid->line_length);
-+         for (x = 0; x < X7FB_PILL_W; x++)
++         int sy = X7FB_PILL_Y + y;
++         volatile uint16_t *row;
++
++         if (sy >= vid->out_y && sy < vid->out_y + vid->out_h)
 +         {
-+            int sx = X7FB_PILL_X + x;
++            row = (volatile uint16_t*)(base +
++                  (size_t)sy * vid->line_length);
++            for (x = 0; x < X7FB_PILL_W; x++)
++            {
++               int sx = X7FB_PILL_X + x;
 +
-+            if (sx < vid->out_x || sx >= vid->out_x + vid->out_w)
-+               row[sx] = 0;
++               if (sx < vid->out_x || sx >= vid->out_x + vid->out_w)
++                  row[sx] = 0;
++            }
 +         }
-+      }
-+      else
-+      {
-+         volatile uint32_t *dst = (volatile uint32_t*)(vid->draw +
-+               (size_t)sy * vid->line_length) + X7FB_PILL_X / 2;
++         else
++         {
++            volatile uint32_t *dst = (volatile uint32_t*)(base +
++                  (size_t)sy * vid->line_length) + X7FB_PILL_X / 2;
 +
-+         for (x = 0; x < X7FB_PILL_W / 2; x++)
-+            dst[x] = 0;
++            for (x = 0; x < X7FB_PILL_W / 2; x++)
++               dst[x] = 0;
++         }
 +      }
 +   }
 +}
@@ -664,7 +672,7 @@ index 7b225f7..2d506f7 100644
  static void x7fb_gfx_free(void *data)
  {
     x7fb_video_t *vid = (x7fb_video_t*)data;
-@@ -684,6 +1173,8 @@ static void *x7fb_gfx_init(const video_info_t *video,
+@@ -684,6 +1181,8 @@ static void *x7fb_gfx_init(const video_info_t *video,
        goto error;
     }
  
@@ -673,7 +681,7 @@ index 7b225f7..2d506f7 100644
     x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2, false, false);
     RARCH_LOG("[x7fb] %ux%u RGB565 framebuffer, line %u bytes, %s.\n",
           vid->screen_w, vid->screen_h, vid->line_length,
-@@ -703,6 +1194,9 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -703,6 +1202,9 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
     bool menu_is_alive = false;
     bool drawn         = false;
     bool msg_changed;
@@ -683,7 +691,7 @@ index 7b225f7..2d506f7 100644
  
     if (unlikely(!vid))
        return true;
-@@ -730,6 +1224,16 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -730,6 +1232,16 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
     menu_driver_frame(menu_is_alive, video_info);
  #endif
  
@@ -700,16 +708,20 @@ index 7b225f7..2d506f7 100644
     /* RetroArch passes "" when there is no message. The text is drawn over
      * the picture, so a message that appears, changes or goes away needs a
      * full redraw to erase the old text. */
-@@ -745,8 +1249,20 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -745,8 +1257,24 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
           x7fb_set_output(vid, width, height, vid->rgb32, false);
        vid->was_in_menu = false;
  
 +      /* The first pill frame with nothing to put it on (the core repeated
-+       * its frame): draw the last game frame again to capture its pixels. */
++       * its frame): draw the last game frame again to capture its pixels.
++       * A core that repeats a frame often passes no frame at all and some
++       * pass 0x0 and a zero pitch with it; then the last size is the one to
++       * draw. Only a size the core did give has to match, so a window
++       * change still stops the reuse. */
 +      if (unlikely(!frame && pill_page_needed && !vid->pill_back_valid &&
 +            vid->last_frame &&
-+            vid->last_w == width && vid->last_h == height &&
-+            vid->last_pitch == pitch))
++            (width  == 0 || width  == vid->last_w) &&
++            (height == 0 || height == vid->last_h)))
 +      {
 +         x7fb_begin_draw(vid);
 +         x7fb_blit(vid, vid->last_frame, vid->last_w, vid->last_h,
@@ -722,7 +734,7 @@ index 7b225f7..2d506f7 100644
        {
           /* While the game is paused, RetroArch hands over the same cached
            * frame 60 times a second: draw it once. The same pointer and size
-@@ -766,7 +1282,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -766,7 +1294,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
                    width  == vid->last_w     &&
                    height == vid->last_h     &&
                    pitch  == vid->last_pitch &&
@@ -732,7 +744,7 @@ index 7b225f7..2d506f7 100644
           }
  
           if (likely(!skip))
-@@ -793,7 +1310,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -793,7 +1322,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
        /* RGUI uploads a new texture only when the menu changed (it is drawn
         * on the next call): redraw only then, after an output change
         * (need_clear, also set on entering the menu) or for a new message */
@@ -742,7 +754,7 @@ index 7b225f7..2d506f7 100644
        {
           x7fb_begin_draw(vid);
           x7fb_blit(vid, vid->menu_texture, vid->menu_w, vid->menu_h,
-@@ -804,19 +1322,41 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -804,19 +1334,41 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
        }
     }
  
@@ -789,7 +801,7 @@ index 7b225f7..2d506f7 100644
        uint8_t *drawing = vid->draw;
  
        if (vid->pages == 2)
-@@ -824,10 +1364,26 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -824,10 +1376,26 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
           x7fb_begin_draw(vid);
           vid->draw = x7fb_page(vid, vid->back ^ 1);
        }
