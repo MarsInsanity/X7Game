@@ -1,0 +1,1323 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * x7-sandbox - start a user app from the SD card in a box of its own.
+ *
+ * x7-launch --userapp <id> reads the app's manifest and the user's grants
+ * and then execs this, as root, with one argument line:
+ *
+ *   x7-sandbox [--area NAME:ro|rw]... [--display] [--input] [--audio]
+ *              [--settings] [--saves-profile WORD] [--root]
+ *              -- ID ENTRY [ARG]...
+ *
+ *   NAME     games saves photos music video books other (the storage
+ *            areas the user granted; the folders are this file's table,
+ *            never a path from the command line)
+ *   ID       the app's folder name in /share/apps
+ *   ENTRY    the manifest's Entry, relative to that folder
+ *   ARG      the manifest's Args (at most four)
+ *
+ * Without --root the app runs as uid/gid 1000 ("apps") in a mount, PID and
+ * network namespace where it sees the read-only system, its own folder
+ * (read-only), its data folder /share/appdata/ID (read-write), the granted
+ * areas, an empty /boot and /run, a small /tmp, and a /dev with only the
+ * device nodes its permissions allow. Every step that fails stops the
+ * start with exit status 125 and one line naming the step: an app is never
+ * started with less protection than asked for. 126 means the box was
+ * built but the entry could not be executed.
+ *
+ * With --root (x7-launch passes it only for a valid root grant outside
+ * child mode) the app runs as root with no box at all: half a box would
+ * only pretend. The checks on ID and ENTRY and the clean environment still
+ * apply.
+ *
+ * Processes: x7-sandbox stays the parent the frontend waits on. Its child
+ * is process 1 of the new PID namespace, a small init that passes on
+ * SIGTERM and friends, reaps orphans and relays the app's requests for
+ * x7-hwmon (brightness, "still active"); the app is its child. The kernel ignores signals to a namespace's process 1
+ * that it has no handler for, so an app that was process 1 itself would
+ * not even get "Exit App"'s SIGTERM. When the app's main process ends,
+ * that init ends, and the kernel kills whatever the app left behind.
+ *
+ * The frontend talks to this process: SIGTERM is passed to every process
+ * of the app; x7-sandbox starts its own session, so kill(-pid, SIGSTOP)
+ * and kill(-pid, SIGCONT) stop and continue the whole app, and
+ * kill(-pid, SIGKILL) ends it all at once. (Started as a process group
+ * leader, from the USB shell, it forks once for the session and the first
+ * process only waits and passes signals on.)
+ */
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <getopt.h>
+#include <grp.h>
+#include <limits.h>
+#include <linux/input.h>
+#include <poll.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/inotify.h>
+#include <sys/ioctl.h>
+#include <sys/mount.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/signalfd.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+/* where things are; the tests build with other values */
+#ifndef SB_SHARE
+#define SB_SHARE	"/share"
+#endif
+#ifndef SB_BOOT
+#define SB_BOOT		"/boot"
+#endif
+#ifndef SB_RUN
+#define SB_RUN		"/run"
+#endif
+#ifndef SB_TMP
+#define SB_TMP		"/tmp"
+#endif
+#ifndef SB_DEV
+#define SB_DEV		"/dev"		/* the app's /dev */
+#endif
+#ifndef SB_DEVSRC
+#define SB_DEVSRC	"/dev"		/* where the real nodes are read */
+#endif
+#ifndef SB_PROC
+#define SB_PROC		"/proc"
+#endif
+#ifndef SB_SYS
+#define SB_SYS		"/sys"
+#endif
+
+/* "apps", the image's users table (the tests use an id of their own) */
+#ifndef APP_UID
+#define APP_UID		1000
+#endif
+#ifndef APP_GID
+#define APP_GID		1000
+#endif
+#define ID_MAX		31
+#define ENTRY_MAX	120
+#define ARGS_MAX	4
+#define ARG_LEN_MAX	256
+#define NODES_MAX	48
+#define BINDS_MAX	16
+#define PROFILE_MAX	16
+#define PAD_NAME	"X7 Game Gamepad"
+#define REQ_NAME	"x7-display.req"
+/* fork bombs: one app at a time runs as "apps", and none needs this many */
+#define NPROC_MAX	256
+
+#define EXIT_BOX	125
+#define EXIT_EXEC	126
+
+static const char *app_id = "?";
+
+/* one line on stderr (the launch log) and the box is not started */
+static void __attribute__((noreturn, format(printf, 1, 2)))
+fail(const char *fmt, ...)
+{
+	int e = errno;
+	va_list ap;
+
+	fprintf(stderr, "x7-sandbox: %s: cannot ", app_id);
+	va_start(ap, fmt);
+	vfprintf(stderr, fmt, ap);
+	va_end(ap);
+	if (e)
+		fprintf(stderr, ": %s", strerror(e));
+	fputc('\n', stderr);
+	_exit(EXIT_BOX);
+}
+
+/* --------------------------------------------------------------- request */
+
+struct area {
+	const char *name;
+	const char *dirs[2];	/* under /share */
+};
+
+/* the permission table's storage rows (/share/system is never one) */
+static const struct area areas[] = {
+	{ "games",  { "roms", NULL } },
+	{ "saves",  { "saves", NULL } },
+	{ "photos", { "photos", "screenshots" } },
+	{ "music",  { "music", NULL } },
+	{ "video",  { "videos", NULL } },
+	{ "books",  { "books", NULL } },
+	{ "other",  { "downloads", "userscripts" } },
+};
+
+#define NAREAS	(sizeof(areas) / sizeof(areas[0]))
+
+enum { NONE, RO, RW };
+
+static struct {
+	int area[NAREAS];
+	int display, input, audio, settings, root;
+	char profile[PROFILE_MAX + 1];
+	const char *id, *entry;
+	char *const *args;
+	int nargs;
+} req;
+
+/* the app id: the manifest's rule, [a-z][a-z0-9._-]{0,30}, no "..", no
+ * '.' at the end (Windows drops it, so the folder on a PC is another) */
+static int id_ok(const char *s)
+{
+	size_t n = strlen(s), i;
+
+	if (!n || n > ID_MAX || s[0] < 'a' || s[0] > 'z' || strstr(s, "..") ||
+	    s[n - 1] == '.')
+		return 0;
+	for (i = 0; i < n; i++)
+		if (!((s[i] >= 'a' && s[i] <= 'z') ||
+		      (s[i] >= '0' && s[i] <= '9') ||
+		      s[i] == '.' || s[i] == '_' || s[i] == '-'))
+			return 0;
+	return 1;
+}
+
+/* Entry: a relative path of plain names inside the app's folder. No
+ * absolute path, no "." or "..", no empty name, no name starting with '-'
+ * and only characters a PC file name and a shell agree on. */
+static int entry_ok(const char *s)
+{
+	size_t n = strlen(s), i, start = 0;
+
+	if (!n || n > ENTRY_MAX)
+		return 0;
+	for (i = 0; i <= n; i++) {
+		char c = s[i];
+
+		if (c == '/' || !c) {
+			size_t len = i - start;
+
+			if (!len || (len == 1 && s[start] == '.') ||
+			    (len == 2 && s[start] == '.' && s[start + 1] == '.') ||
+			    s[start] == '-')
+				return 0;
+			start = i + 1;
+			continue;
+		}
+		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+		      (c >= '0' && c <= '9') ||
+		      c == '.' || c == '_' || c == '-' || c == '+'))
+			return 0;
+	}
+	return 1;
+}
+
+/* an argument for the app: any text without control characters */
+static int arg_ok(const char *s)
+{
+	size_t n = strlen(s), i;
+
+	if (n > ARG_LEN_MAX)
+		return 0;
+	for (i = 0; i < n; i++)
+		if ((unsigned char)s[i] < 0x20 || s[i] == 0x7f)
+			return 0;
+	return 1;
+}
+
+static int word_ok(const char *s, size_t max)
+{
+	size_t n = strlen(s), i;
+
+	if (!n || n > max)
+		return 0;
+	for (i = 0; i < n; i++)
+		if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9')))
+			return 0;
+	return 1;
+}
+
+static void __attribute__((noreturn)) usage(void)
+{
+	errno = 0;
+	fail("read the request (x7-sandbox [--area NAME:ro|rw]... [--display] "
+	     "[--input] [--audio] [--settings] [--saves-profile WORD] [--root] "
+	     "-- ID ENTRY [ARG]...)");
+}
+
+static void parse(int argc, char **argv)
+{
+	static const struct option opts[] = {
+		{ "area", required_argument, NULL, 'a' },
+		{ "display", no_argument, NULL, 'd' },
+		{ "input", no_argument, NULL, 'i' },
+		{ "audio", no_argument, NULL, 'u' },
+		{ "settings", no_argument, NULL, 's' },
+		{ "saves-profile", required_argument, NULL, 'p' },
+		{ "root", no_argument, NULL, 'r' },
+		{ NULL, 0, NULL, 0 }
+	};
+	int c, i;
+
+	/* '+': stop at the first word that is not an option, so nothing
+	 * after the id is ever taken for one. getopt's own message would be
+	 * a second line: usage() says it. */
+	opterr = 0;
+	while ((c = getopt_long(argc, argv, "+", opts, NULL)) != -1) {
+		switch (c) {
+		case 'a': {
+			char *colon = strchr(optarg, ':');
+			size_t k;
+			int mode;
+
+			if (!colon)
+				usage();
+			*colon = 0;
+			if (!strcmp(colon + 1, "ro"))
+				mode = RO;
+			else if (!strcmp(colon + 1, "rw"))
+				mode = RW;
+			else
+				usage();
+			for (k = 0; k < NAREAS; k++)
+				if (!strcmp(optarg, areas[k].name))
+					break;
+			if (k == NAREAS) {
+				errno = 0;
+				fail("grant the unknown storage area \"%s\"", optarg);
+			}
+			req.area[k] = mode;
+			break;
+		}
+		case 'd': req.display = 1; break;
+		case 'i': req.input = 1; break;
+		case 'u': req.audio = 1; break;
+		case 's': req.settings = 1; break;
+		case 'r': req.root = 1; break;
+		case 'p':
+			if (!word_ok(optarg, PROFILE_MAX)) {
+				errno = 0;
+				fail("use the save profile \"%s\"", optarg);
+			}
+			strcpy(req.profile, optarg);
+			break;
+		default:
+			usage();
+		}
+	}
+	if (argc - optind < 2)
+		usage();
+	req.id = argv[optind];
+	req.entry = argv[optind + 1];
+	req.args = argv + optind + 2;
+	req.nargs = argc - optind - 2;
+	errno = 0;
+	if (!id_ok(req.id)) {
+		app_id = "?";
+		fail("use \"%s\" as an app id", req.id);
+	}
+	app_id = req.id;
+	if (!entry_ok(req.entry))
+		fail("use \"%s\" as the entry", req.entry);
+	if (req.nargs > ARGS_MAX)
+		fail("pass %d arguments (at most %d)", req.nargs, ARGS_MAX);
+	for (i = 0; i < req.nargs; i++)
+		if (!arg_ok(req.args[i]))
+			fail("pass argument %d", i + 1);
+}
+
+/* ------------------------------------------------------------ the files */
+
+/*
+ * Open a directory under base, one name at a time and following no
+ * symbolic link, so a link planted on the card cannot point a bind at
+ * /boot or at another app's data. mk: create missing directories (as
+ * root; on X7DATA the mount options decide who may write them).
+ */
+static int open_dir_beneath(int base, const char *rel, int mk)
+{
+	char buf[PATH_MAX], *p, *name;
+	int fd = dup(base), next;
+	struct stat st;
+
+	if (fd < 0 || strlen(rel) >= sizeof(buf))
+		return -1;
+	strcpy(buf, rel);
+	for (p = buf; (name = strsep(&p, "/")) != NULL; ) {
+		if (!*name || !strcmp(name, ".") || !strcmp(name, "..")) {
+			errno = EINVAL;
+			goto bad;
+		}
+		next = openat(fd, name, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+		if (next < 0 && errno == ENOENT && mk) {
+			if (mkdirat(fd, name, 0755) && errno != EEXIST)
+				goto bad;
+			next = openat(fd, name,
+				      O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+		}
+		if (next < 0)
+			goto bad;
+		close(fd);
+		fd = next;
+		if (fstat(fd, &st) || !S_ISDIR(st.st_mode)) {
+			errno = ENOTDIR;
+			goto bad;
+		}
+	}
+	return fd;
+bad:
+	next = errno;
+	close(fd);
+	errno = next;
+	return -1;
+}
+
+/* the entry must be a regular file reached without any symbolic link */
+static void check_entry(int appfd)
+{
+	char dir[ENTRY_MAX + 1], *slash;
+	int fd = -1, dfd;
+	const char *name = req.entry;
+	struct stat st;
+
+	strcpy(dir, req.entry);
+	slash = strrchr(dir, '/');
+	if (slash) {
+		*slash = 0;
+		name = slash + 1;
+		dfd = open_dir_beneath(appfd, dir, 0);
+	} else {
+		dfd = dup(appfd);
+	}
+	if (dfd >= 0)
+		fd = openat(dfd, name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0 || fstat(fd, &st))
+		fail("find the entry %s", req.entry);
+	if (!S_ISREG(st.st_mode)) {
+		errno = 0;
+		fail("start the entry %s: not a plain file", req.entry);
+	}
+	close(fd);
+	close(dfd);
+}
+
+struct bind {
+	int fd;			/* the source, opened before the covers */
+	char dst[PATH_MAX];	/* where the app sees it */
+	int rw;
+};
+
+static struct bind binds[BINDS_MAX];
+static int nbinds;
+
+static void add_bind(int fd, int rw, const char *fmt, ...)
+{
+	va_list ap;
+	struct bind *b = &binds[nbinds];
+
+	if (nbinds == BINDS_MAX) {
+		errno = 0;
+		fail("bind more than %d folders", BINDS_MAX);
+	}
+	va_start(ap, fmt);
+	vsnprintf(b->dst, sizeof(b->dst), fmt, ap);
+	va_end(ap);
+	b->fd = fd;
+	b->rw = rw;
+	nbinds++;
+}
+
+/* ------------------------------------------------------------- devices */
+
+struct node {
+	char name[32];		/* under /dev */
+	dev_t rdev;
+};
+
+static struct node nodes[NODES_MAX];
+static int nnodes;
+
+static void add_node(const char *name, dev_t rdev)
+{
+	if (nnodes == NODES_MAX) {
+		errno = 0;
+		fail("make more than %d device nodes", NODES_MAX);
+	}
+	snprintf(nodes[nnodes].name, sizeof(nodes[nnodes].name), "%s", name);
+	nodes[nnodes].rdev = rdev;
+	nnodes++;
+}
+
+/* a node that must exist: its numbers come from the real one */
+static void need_node(const char *name)
+{
+	char path[PATH_MAX];
+	struct stat st;
+
+	snprintf(path, sizeof(path), SB_DEVSRC "/%s", name);
+	if (stat(path, &st))
+		fail("find %s", path);
+	if (!S_ISCHR(st.st_mode)) {
+		errno = 0;
+		fail("use %s: not a character device", path);
+	}
+	add_node(name, st.st_rdev);
+}
+
+#define LONG_BITS	(8 * sizeof(long))
+#define TEST(bits, n)	(((bits)[(n) / LONG_BITS] >> ((n) % LONG_BITS)) & 1)
+
+/*
+ * The buttons: the raw devices that carry the main buttons, nothing else.
+ * A device with FN, power or volume keys is left out: an app holding it
+ * with EVIOCGRAB would take FN from the frontend and power-off and volume
+ * from x7-hwmon. The virtual pad is left out too: the frontend's FN menu
+ * grabs and reads it, and an app holding it would leave that menu deaf.
+ * (An app can still grab the raw pad, which silences the virtual pad fed
+ * from it: the way out is FN held down, which no app can take.)
+ */
+static void input_nodes(void)
+{
+	DIR *d = opendir(SB_DEVSRC "/input");
+	struct dirent *e;
+
+	if (!d)
+		fail("read " SB_DEVSRC "/input");
+	while ((e = readdir(d)) != NULL) {
+		unsigned long keys[(KEY_MAX + LONG_BITS) / LONG_BITS];
+		char path[PATH_MAX], name[96] = "", node[32];
+		struct stat st;
+		int fd, ok;
+
+		if (strncmp(e->d_name, "event", 5) || strlen(e->d_name) > 16)
+			continue;
+		snprintf(path, sizeof(path), SB_DEVSRC "/input/%s", e->d_name);
+		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+		if (fd < 0)
+			continue;
+		memset(keys, 0, sizeof(keys));
+		if (fstat(fd, &st) || !S_ISCHR(st.st_mode) ||
+		    ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) < 0 ||
+		    ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0) {
+			close(fd);
+			continue;
+		}
+		ok = strcmp(name, PAD_NAME) &&
+		     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP)) &&
+		     !TEST(keys, BTN_MODE) && !TEST(keys, KEY_POWER) &&
+		     !TEST(keys, KEY_VOLUMEUP) && !TEST(keys, KEY_VOLUMEDOWN);
+		close(fd);
+		if (ok) {
+			snprintf(node, sizeof(node), "input/%s", e->d_name);
+			add_node(node, st.st_rdev);
+		}
+	}
+	closedir(d);
+}
+
+/* the sound card's nodes; mixer_only: just the controls (volume) */
+static void sound_nodes(int mixer_only)
+{
+	DIR *d = opendir(SB_DEVSRC "/snd");
+	struct dirent *e;
+	int n = 0;
+
+	if (!d)
+		fail("read " SB_DEVSRC "/snd");
+	while ((e = readdir(d)) != NULL) {
+		char path[PATH_MAX], node[32];
+		struct stat st;
+		int want;
+
+		want = !strncmp(e->d_name, "controlC", 8) ||
+		       (!mixer_only && (!strncmp(e->d_name, "pcmC", 4) ||
+					!strcmp(e->d_name, "timer")));
+		if (!want || strlen(e->d_name) > 20)
+			continue;
+		snprintf(path, sizeof(path), SB_DEVSRC "/snd/%s", e->d_name);
+		if (lstat(path, &st) || !S_ISCHR(st.st_mode))
+			continue;
+		snprintf(node, sizeof(node), "snd/%s", e->d_name);
+		add_node(node, st.st_rdev);
+		n++;
+	}
+	closedir(d);
+	if (!n) {
+		errno = 0;
+		fail("find the sound card in " SB_DEVSRC "/snd");
+	}
+}
+
+static void collect_nodes(void)
+{
+	static const char *const always[] = {
+		"null", "zero", "full", "random", "urandom", "tty",
+	};
+	size_t i;
+
+	for (i = 0; i < sizeof(always) / sizeof(always[0]); i++)
+		need_node(always[i]);
+	if (req.display)
+		need_node("fb0");
+	if (req.input)
+		input_nodes();
+	if (req.audio)
+		sound_nodes(0);
+	if (req.settings && !req.audio)
+		sound_nodes(1);
+}
+
+/* ------------------------------------------------------------- mounts */
+
+static void mount_or_fail(const char *src, const char *dst, const char *type,
+			  unsigned long flags, const char *data, const char *step)
+{
+	if (mount(src, dst, type, flags, data))
+		fail("%s (%s)", step, dst);
+}
+
+/* an empty tmpfs over dst: what was there is simply not in the box */
+static void cover(const char *dst, unsigned long flags, const char *data)
+{
+	mount_or_fail("tmpfs", dst, "tmpfs", flags, data, "cover");
+}
+
+/* make one mount read-only; only this mount, not the file system */
+static void make_ro(const char *dst, unsigned long flags)
+{
+	mount_or_fail(NULL, dst, NULL,
+		      MS_REMOUNT | MS_BIND | MS_RDONLY | flags, NULL,
+		      "make read-only");
+}
+
+static void mkdir_p(const char *path)
+{
+	char buf[PATH_MAX], *p;
+
+	snprintf(buf, sizeof(buf), "%s", path);
+	for (p = buf + 1; *p; p++) {
+		if (*p != '/')
+			continue;
+		*p = 0;
+		if (mkdir(buf, 0755) && errno != EEXIST)
+			fail("make %s", buf);
+		*p = '/';
+	}
+	if (mkdir(buf, 0755) && errno != EEXIST)
+		fail("make %s", buf);
+}
+
+static void do_binds(void)
+{
+	int i;
+
+	for (i = 0; i < nbinds; i++) {
+		struct bind *b = &binds[i];
+		char src[64];
+
+		mkdir_p(b->dst);
+		/* the opened directory itself, not a path that could have
+		 * changed since it was checked. Not MS_REC: a mount below
+		 * the folder is not carried into the box. */
+		snprintf(src, sizeof(src), "/proc/self/fd/%d", b->fd);
+		mount_or_fail(src, b->dst, NULL, MS_BIND, NULL, "bind");
+		mount_or_fail(NULL, b->dst, NULL,
+			      MS_REMOUNT | MS_BIND | MS_NOSUID | MS_NODEV |
+			      (b->rw ? 0 : MS_RDONLY), NULL,
+			      b->rw ? "set the flags of" : "make read-only");
+		close(b->fd);
+	}
+}
+
+static void make_dev(void)
+{
+	int i;
+
+	cover(SB_DEV, MS_NOSUID | MS_NOEXEC, "mode=0755,size=64k,nr_inodes=256");
+	for (i = 0; i < nnodes; i++) {
+		char path[PATH_MAX], *slash;
+
+		snprintf(path, sizeof(path), SB_DEV "/%s", nodes[i].name);
+		slash = strrchr(path, '/');
+		*slash = 0;
+		mkdir_p(path);
+		*slash = '/';
+		/* 0600 and the app's own: /dev/snd is root:audio on the
+		 * console, which a bind would keep out of reach */
+		if (mknod(path, S_IFCHR | 0600, nodes[i].rdev))
+			fail("make the device node %s", path);
+		if (chown(path, APP_UID, APP_GID))
+			fail("give %s to the app", path);
+	}
+	if (symlink("/proc/self/fd", SB_DEV "/fd") ||
+	    symlink("/proc/self/fd/0", SB_DEV "/stdin") ||
+	    symlink("/proc/self/fd/1", SB_DEV "/stdout") ||
+	    symlink("/proc/self/fd/2", SB_DEV "/stderr"))
+		fail("make the links in " SB_DEV);
+	mkdir_p(SB_DEV "/shm");
+	mount_or_fail("tmpfs", SB_DEV "/shm", "tmpfs",
+		      MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=1777,size=1m",
+		      "mount");
+	make_ro(SB_DEV, MS_NOSUID | MS_NOEXEC);
+}
+
+/* ------------------------------------------------------------ the app */
+
+static char env_home[PATH_MAX], env_id[64], env_areas[256], env_lang[48],
+	    env_dir[PATH_MAX];
+
+/* LANG passes only as a plain locale name */
+static void keep_lang(void)
+{
+	const char *l = getenv("LANG");
+	size_t i, n;
+
+	if (!l)
+		return;
+	n = strlen(l);
+	if (!n || n > 32)
+		return;
+	for (i = 0; i < n; i++)
+		if (!((l[i] >= 'a' && l[i] <= 'z') || (l[i] >= 'A' && l[i] <= 'Z') ||
+		      (l[i] >= '0' && l[i] <= '9') ||
+		      l[i] == '_' || l[i] == '.' || l[i] == '-' || l[i] == '@'))
+			return;
+	snprintf(env_lang, sizeof(env_lang), "LANG=%s", l);
+}
+
+/* The box's /run/x7-display.req: brightness for "settings", and active=1
+ * for "input" (an app reading the raw pad, or holding it, takes the
+ * presses x7-hwmon counts as activity: it says so instead) */
+static int has_request_file(void)
+{
+	return req.settings || req.input;
+}
+
+static void build_env(char **envp)
+{
+	size_t k;
+	int n = 0;
+	char *p = env_areas;
+
+	p += sprintf(p, "X7_APP_AREAS=");
+	for (k = 0; k < NAREAS; k++)
+		if (req.area[k])
+			p += sprintf(p, "%s%s:%s", p[-1] == '=' ? "" : ",",
+				     areas[k].name, req.area[k] == RW ? "rw" : "ro");
+	snprintf(env_home, sizeof(env_home), "HOME=" SB_SHARE "/appdata/%s", req.id);
+	snprintf(env_dir, sizeof(env_dir), "X7_APP_DIR=" SB_SHARE "/apps/%s", req.id);
+	snprintf(env_id, sizeof(env_id), "X7_APP_ID=%s", req.id);
+	envp[n++] = req.root ? "PATH=/usr/sbin:/usr/bin:/sbin:/bin" :
+			       "PATH=/usr/bin:/bin";
+	envp[n++] = env_home;
+	envp[n++] = "TMPDIR=/tmp";
+	if (env_lang[0])
+		envp[n++] = env_lang;
+	envp[n++] = env_id;
+	envp[n++] = env_dir;
+	envp[n++] = env_areas;
+	envp[n++] = "X7_UI=/usr/bin/x7ui";
+	if (has_request_file() && !req.root)
+		envp[n++] = "X7_DISPLAY_REQ=" SB_RUN "/" REQ_NAME;
+	if (req.root)
+		envp[n++] = "X7_APP_ROOT=1";
+	envp[n] = NULL;
+}
+
+static void reset_signals(void)
+{
+	sigset_t none;
+	int s;
+
+	for (s = 1; s < NSIG; s++)
+		signal(s, SIG_DFL);	/* EINVAL for KILL/STOP and gaps: fine */
+	sigemptyset(&none);
+	sigprocmask(SIG_SETMASK, &none, NULL);
+}
+
+static void close_others(void)
+{
+	int fd;
+
+	if (!close_range(3, ~0U, 0))
+		return;
+	for (fd = 3; fd < 1024; fd++)
+		close(fd);
+}
+
+static void exec_app(void)
+{
+	char path[PATH_MAX], *argv[ARGS_MAX + 2], *envp[16];
+	int i;
+
+	snprintf(path, sizeof(path), SB_SHARE "/apps/%s/%s", req.id, req.entry);
+	argv[0] = path;
+	for (i = 0; i < req.nargs; i++)
+		argv[i + 1] = req.args[i];
+	argv[req.nargs + 1] = NULL;
+	build_env(envp);
+	reset_signals();
+	close_others();
+	execve(path, argv, envp);
+	fprintf(stderr, "x7-sandbox: %s: cannot start %s: %s\n",
+		req.id, req.entry, strerror(errno));
+	_exit(EXIT_EXEC);
+}
+
+/* Read back what the kernel says the app is: a uid that did not change or
+ * a capability that stayed would be a box with a hole in it. */
+static void verify_creds(void)
+{
+	char uid[64], gid[64], groups[32];
+	const char *const want[] = {
+		uid, gid, groups,
+		"CapInh:\t0000000000000000\n",
+		"CapPrm:\t0000000000000000\n",
+		"CapEff:\t0000000000000000\n",
+		"CapAmb:\t0000000000000000\n",
+		"NoNewPrivs:\t1\n",
+	};
+	char buf[4096];
+	ssize_t n;
+	size_t i;
+	int fd;
+
+	snprintf(uid, sizeof(uid), "Uid:\t%d\t%d\t%d\t%d\n",
+		 APP_UID, APP_UID, APP_UID, APP_UID);
+	snprintf(gid, sizeof(gid), "Gid:\t%d\t%d\t%d\t%d\n",
+		 APP_GID, APP_GID, APP_GID, APP_GID);
+	snprintf(groups, sizeof(groups), "Groups:\t%d", APP_GID);
+	fd = open(SB_PROC "/self/status", O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		fail("read " SB_PROC "/self/status");
+	n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n <= 0)
+		fail("read " SB_PROC "/self/status");
+	buf[n] = 0;
+	errno = 0;
+	for (i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
+		char *at = strstr(buf, want[i]);
+
+		/* "Groups:\t1000" must be the whole line (one group) */
+		if (at && want[i] == groups) {
+			at += strlen(want[i]);
+			while (*at == ' ')
+				at++;
+			if (*at != '\n')
+				at = NULL;
+		}
+		if (!at)
+			fail("confirm the app's identity (%.*s)",
+			     (int)strcspn(want[i], ":"), want[i]);
+	}
+}
+
+static int oom_first(void)
+{
+	int fd = open(SB_PROC "/self/oom_score_adj", O_WRONLY | O_CLOEXEC);
+	int ok;
+
+	if (fd < 0)
+		return -1;
+	ok = write(fd, "1000\n", 5) == 5;
+	close(fd);
+	return ok ? 0 : -1;
+}
+
+/* the app's process: drop to "apps", then exec */
+static void __attribute__((noreturn)) run_app(void)
+{
+	gid_t g = APP_GID;
+	uid_t ru, eu, su;
+	gid_t rg, eg, sg;
+	struct rlimit core = { 0, 0 }, nproc = { NPROC_MAX, NPROC_MAX };
+	char home[PATH_MAX];
+
+	if (setrlimit(RLIMIT_CORE, &core) || setrlimit(RLIMIT_NPROC, &nproc))
+		fail("set the process limits");
+	/* when memory runs out, the app goes first, not the frontend or
+	 * x7-hwmon (an app cannot lower this again without root) */
+	if (oom_first())
+		fail("make the app the first to go when memory runs out");
+	if (setgroups(1, &g))
+		fail("set the groups");
+	if (setresgid(APP_GID, APP_GID, APP_GID))
+		fail("set the group id");
+	if (setresuid(APP_UID, APP_UID, APP_UID))
+		fail("set the user id");
+	if (getresuid(&ru, &eu, &su) || getresgid(&rg, &eg, &sg) ||
+	    ru != APP_UID || eu != APP_UID || su != APP_UID ||
+	    rg != APP_GID || eg != APP_GID || sg != APP_GID) {
+		errno = EPERM;
+		fail("drop root");
+	}
+	verify_creds();
+	snprintf(home, sizeof(home), SB_SHARE "/appdata/%s", req.id);
+	if (chdir(home))
+		fail("enter %s", home);
+	umask(022);
+	exec_app();
+	_exit(EXIT_EXEC);
+}
+
+/* ------------------------------------------- process 1 of the namespace */
+
+/*
+ * Requests from the app for x7-hwmon: it writes into its own
+ * /run/x7-display.req (a file in the box), and this copies what it may ask,
+ * checked, into the real request file: brightness=10..255 with "settings",
+ * active=1 (resets the idle timers) with "input", at most once a second.
+ * The display timers are not an app's business. The real /run never
+ * enters the box: it holds other programs' requests and the in-game
+ * command channel.
+ */
+static int run_dir = -1;
+static int last_bright = -1;		/* sent; x7-hwmon may not have it yet */
+static long long active_sent = -1000000;	/* ms */
+
+#define ACTIVE_EVERY_MS	1000
+
+static long long mono_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
+}
+
+/* a "key=<number>" line; -1 if it is not one */
+static long num_of(const char *line, const char *key)
+{
+	size_t k = strlen(key);
+	char *end;
+	long v;
+
+	if (strncmp(line, key, k) || line[k] != '=')
+		return -1;
+	errno = 0;
+	v = strtol(line + k + 1, &end, 10);
+	if (errno || end == line + k + 1 || (*end && *end != '\r') || v < 0)
+		return -1;
+	return v;
+}
+
+static void relay_request(void)
+{
+	char buf[256], out[48], *line, *p;
+	int fd, bright = -1, active = 0, len;
+	long long now = mono_ms();
+	ssize_t n;
+
+	/* Read-only, then emptied by name: closing a descriptor opened for
+	 * writing would be another IN_CLOSE_WRITE, and this loop would wake
+	 * itself for good. (The app cannot swap the file: /run in the box is
+	 * not writable for it.) */
+	fd = open(SB_RUN "/" REQ_NAME, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n <= 0 || truncate(SB_RUN "/" REQ_NAME, 0))
+		return;
+	buf[n] = 0;
+	for (p = buf; (line = strsep(&p, "\n")) != NULL; ) {
+		long v;
+
+		if (req.settings && (v = num_of(line, "brightness")) >= 10 && v <= 255)
+			bright = (int)v;
+		else if (req.input && num_of(line, "active") == 1)
+			active = 1;
+	}
+	if (active && now - active_sent < ACTIVE_EVERY_MS)
+		active = 0;
+	/* a brightness sent earlier and not taken yet would be lost under
+	 * this new file: send it again */
+	if (bright < 0 && last_bright >= 0 && !faccessat(run_dir, REQ_NAME, F_OK, 0))
+		bright = last_bright;
+	if (bright < 0 && !active)
+		return;
+	len = 0;
+	if (bright >= 0)
+		len += snprintf(out + len, sizeof(out) - len, "brightness=%d\n", bright);
+	if (active)
+		len += snprintf(out + len, sizeof(out) - len, "active=1\n");
+	fd = openat(run_dir, REQ_NAME ".app",
+		    O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return;
+	if (write(fd, out, len) != len) {
+		close(fd);
+		unlinkat(run_dir, REQ_NAME ".app", 0);
+		return;
+	}
+	close(fd);
+	if (renameat(run_dir, REQ_NAME ".app", run_dir, REQ_NAME)) {
+		unlinkat(run_dir, REQ_NAME ".app", 0);
+		return;
+	}
+	if (active)
+		active_sent = now;
+	if (bright >= 0)
+		last_bright = bright;
+}
+
+static void __attribute__((noreturn))
+ns_init(sigset_t *fwd, int status_w, int life_r)
+{
+	struct pollfd pfd[3];
+	int sfd, ifd = -1, npfd = 2, st;
+	pid_t app;
+
+	/* The parent's death (also SIGKILL) ends the box. A death before
+	 * this line is seen on the life pipe: getppid() cannot tell, it is
+	 * 0 for every parent outside a new PID namespace. */
+	if (prctl(PR_SET_PDEATHSIG, SIGKILL))
+		fail("follow x7-sandbox's end");
+	pfd[0].fd = life_r;
+	pfd[0].events = POLLIN;
+	if (poll(pfd, 1, 0) != 0)
+		_exit(EXIT_BOX);
+	if (mount("proc", SB_PROC, "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL))
+		fail("mount the box's " SB_PROC);
+	/* blocked, so they queue for the signalfd (SIGCHLD would otherwise
+	 * be dropped: its default is to be ignored) */
+	sigaddset(fwd, SIGCHLD);
+	sigprocmask(SIG_BLOCK, fwd, NULL);
+	sfd = signalfd(-1, fwd, SFD_CLOEXEC | SFD_NONBLOCK);
+	if (sfd < 0)
+		fail("watch the signals");
+	if (has_request_file()) {
+		ifd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+		if (ifd < 0 || inotify_add_watch(ifd, SB_RUN "/" REQ_NAME,
+						 IN_CLOSE_WRITE) < 0)
+			fail("watch the request file");
+	}
+	app = fork();
+	if (app < 0)
+		fail("start the app process");
+	if (!app) {
+		close(sfd);
+		close(status_w);
+		close(life_r);
+		if (ifd >= 0)
+			close(ifd);
+		if (run_dir >= 0)
+			close(run_dir);
+		run_app();
+	}
+	pfd[0].fd = sfd;
+	pfd[0].events = POLLIN;
+	pfd[1].fd = life_r;
+	pfd[1].events = POLLIN;
+	if (ifd >= 0) {
+		pfd[2].fd = ifd;
+		pfd[2].events = POLLIN;
+		npfd = 3;
+	}
+	for (;;) {
+		struct signalfd_siginfo si;
+		pid_t pid;
+
+		if (poll(pfd, npfd, -1) < 0) {
+			if (errno == EINTR)
+				continue;
+			_exit(EXIT_BOX);
+		}
+		/* x7-sandbox is gone: so is the app (the kernel ends every
+		 * process of the namespace when this one ends) */
+		if (pfd[1].revents)
+			_exit(EXIT_BOX);
+		if (npfd == 3 && pfd[2].revents) {
+			char ev[512];
+
+			while (read(ifd, ev, sizeof(ev)) > 0)
+				;
+			relay_request();
+		}
+		while (read(sfd, &si, sizeof(si)) == sizeof(si)) {
+			if (si.ssi_signo != SIGCHLD)
+				/* to every process of the app (not to this
+				 * one): each gets its chance to save */
+				kill(-1, (int)si.ssi_signo);
+		}
+		while ((pid = waitpid(-1, &st, WNOHANG)) > 0) {
+			if (pid != app)
+				continue;	/* an orphan of the app */
+			if (write(status_w, &st, sizeof(st)) != sizeof(st))
+				_exit(EXIT_BOX);
+			_exit(0);
+		}
+	}
+}
+
+/* ------------------------------------------------------------- outside */
+
+static volatile pid_t box_pid;
+
+static void pass_on(int sig)
+{
+	if (box_pid > 0)
+		kill(box_pid, sig);
+}
+
+static const int fwd_sigs[] = {
+	SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGUSR1, SIGUSR2,
+};
+
+#define NFWD	(sizeof(fwd_sigs) / sizeof(fwd_sigs[0]))
+
+/* end the same way the app did, so the frontend sees its exit or signal */
+static void __attribute__((noreturn)) mirror(int st)
+{
+	if (WIFEXITED(st))
+		_exit(WEXITSTATUS(st));
+	if (WIFSIGNALED(st)) {
+		int sig = WTERMSIG(st);
+		sigset_t none;
+
+		signal(sig, SIG_DFL);
+		sigemptyset(&none);
+		sigprocmask(SIG_SETMASK, &none, NULL);
+		raise(sig);
+		_exit(128 + sig);
+	}
+	_exit(EXIT_BOX);
+}
+
+static void open_standard_fds(void)
+{
+	int fd;
+
+	/* a closed 0, 1 or 2 would be taken by the next open() */
+	while ((fd = open("/dev/null", O_RDWR)) >= 0 && fd <= 2)
+		;
+	if (fd > 2)
+		close(fd);
+}
+
+/* the card, the app's folder (with its entry checked) and its data folder
+ * (made at the first start); returns the card's fd */
+static int open_app(int *appfd, int *datafd)
+{
+	char rel[64];
+	int share = open(SB_SHARE, O_PATH | O_DIRECTORY | O_CLOEXEC);
+
+	if (share < 0)
+		fail("open " SB_SHARE);
+	snprintf(rel, sizeof(rel), "apps/%s", req.id);
+	*appfd = open_dir_beneath(share, rel, 0);
+	if (*appfd < 0)
+		fail("open the app folder " SB_SHARE "/%s", rel);
+	check_entry(*appfd);
+	snprintf(rel, sizeof(rel), "appdata/%s", req.id);
+	*datafd = open_dir_beneath(share, rel, 1);
+	if (*datafd < 0)
+		fail("open the data folder " SB_SHARE "/%s", rel);
+	return share;
+}
+
+/* --root: no box (half a box would only pretend), the checks still apply */
+static void __attribute__((noreturn)) run_root(int appfd, int datafd)
+{
+	char home[PATH_MAX];
+
+	close(appfd);
+	close(datafd);
+	snprintf(home, sizeof(home), SB_SHARE "/appdata/%s", req.id);
+	if (chdir(home))
+		fail("enter %s", home);
+	/* the same default as boxed apps; root could undo it */
+	oom_first();
+	exec_app();
+	_exit(EXIT_EXEC);
+}
+
+/* Pass the signals on to pid, wait for it and end as it did (or as the
+ * app did, when status_fd brings the app's own status). */
+static void __attribute__((noreturn))
+stand_by(pid_t pid, const sigset_t *fwd, const sigset_t *old, int status_fd)
+{
+	size_t k;
+	int st, app_st;
+
+	box_pid = pid;
+	for (k = 0; k < NFWD; k++) {
+		struct sigaction sa;
+
+		memset(&sa, 0, sizeof(sa));
+		sa.sa_handler = pass_on;
+		sigemptyset(&sa.sa_mask);
+		sigaction(fwd_sigs[k], &sa, NULL);
+	}
+	sigprocmask(SIG_SETMASK, old, NULL);
+	sigprocmask(SIG_UNBLOCK, fwd, NULL);
+	while (waitpid(pid, &st, 0) < 0)
+		if (errno != EINTR)
+			fail("wait for the box");
+	if (status_fd >= 0 &&
+	    read(status_fd, &app_st, sizeof(app_st)) == sizeof(app_st))
+		mirror(app_st);
+	mirror(st);
+}
+
+/*
+ * Its own session: no controlling terminal for the app (so /dev/tty leads
+ * nowhere) and one process group the frontend can stop. A process group
+ * leader cannot start one (a job started from the USB shell is one): a
+ * child can, and this process then only waits for it.
+ */
+static void own_session(const sigset_t *fwd, const sigset_t *old)
+{
+	pid_t pid;
+
+	if (setsid() >= 0)
+		return;
+	if (errno != EPERM)
+		fail("start a session of its own");
+	pid = fork();
+	if (pid < 0)
+		fail("start a session of its own");
+	if (!pid) {
+		if (setsid() < 0)
+			fail("start a session of its own");
+		return;
+	}
+	stand_by(pid, fwd, old, -1);
+}
+
+int main(int argc, char **argv)
+{
+	sigset_t fwd, old;
+	int share, appfd, datafd, sp[2], lp[2];
+	struct rlimit core = { 0, 0 };
+	size_t k;
+	pid_t pid;
+
+	open_standard_fds();
+	/* mirror() may raise the app's fatal signal here: no core file */
+	if (setrlimit(RLIMIT_CORE, &core))
+		fail("set the core size limit");
+	/* signals wait until the box can pass them on (none is lost) */
+	sigemptyset(&fwd);
+	for (k = 0; k < NFWD; k++)
+		sigaddset(&fwd, fwd_sigs[k]);
+	sigprocmask(SIG_BLOCK, &fwd, &old);
+
+	parse(argc, argv);
+	keep_lang();
+	if (geteuid() != 0) {
+		errno = EPERM;
+		fail("build the box without root");
+	}
+	own_session(&fwd, &old);
+
+	if (req.root) {
+		share = open_app(&appfd, &datafd);
+		close(share);
+		run_root(appfd, datafd);
+	}
+
+	/* step 2: no exec can ever give the app more rights than it has */
+	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))
+		fail("set no_new_privs");
+
+	/* step 3: a mount, PID and network namespace of its own; the
+	 * console's mounts reach the box, nothing goes back */
+	if (unshare(CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET))
+		fail("make the namespaces");
+	mount_or_fail(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL,
+		      "stop mount propagation from the box");
+
+	/* Everything the box shows is opened now: inside the new mount
+	 * namespace (the kernel binds only from mounts of the caller's own)
+	 * and before the covers hide the real paths. */
+	share = open_app(&appfd, &datafd);
+	add_bind(appfd, 0, SB_SHARE "/apps/%s", req.id);
+	add_bind(datafd, 1, SB_SHARE "/appdata/%s", req.id);
+	for (k = 0; k < NAREAS; k++) {
+		int j;
+
+		if (!req.area[k])
+			continue;
+		for (j = 0; j < 2 && areas[k].dirs[j]; j++) {
+			const char *dir = areas[k].dirs[j];
+			char src[64];
+			int fd;
+
+			/* a child's saves and screenshots stay apart from
+			 * the parent's, where x7-launch puts them */
+			if (req.profile[0] && !strcmp(dir, "saves")) {
+				snprintf(src, sizeof(src), "saves-%s", req.profile);
+				dir = src;
+			} else if (req.profile[0] && !strcmp(dir, "screenshots")) {
+				snprintf(src, sizeof(src), "saves-%s/screenshots",
+					 req.profile);
+				dir = src;
+			}
+			fd = open_dir_beneath(share, dir, 1);
+			if (fd < 0)
+				fail("open " SB_SHARE "/%s", dir);
+			add_bind(fd, req.area[k] == RW, SB_SHARE "/%s",
+				 areas[k].dirs[j]);
+		}
+	}
+	close(share);
+	collect_nodes();
+	if (has_request_file()) {
+		run_dir = open(SB_RUN, O_PATH | O_DIRECTORY | O_CLOEXEC);
+		if (run_dir < 0)
+			fail("open " SB_RUN);
+	}
+
+	/* steps 4 and 7: the card is an empty folder with the binds in it */
+	cover(SB_SHARE, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=64k");
+	do_binds();
+	make_ro(SB_SHARE, MS_NOSUID | MS_NODEV | MS_NOEXEC);
+	cover(SB_BOOT, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=16k");
+	make_ro(SB_BOOT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
+	cover(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=64k");
+	if (has_request_file()) {
+		/* step 8: the one file the app may write in /run */
+		int fd = open(SB_RUN "/" REQ_NAME,
+			      O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+
+		if (fd < 0 || fchown(fd, APP_UID, APP_GID))
+			fail("make the request file");
+		close(fd);
+	} else {
+		make_ro(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC);
+	}
+	cover(SB_TMP, MS_NOSUID | MS_NODEV, "mode=1777,size=4m");
+	/* /sys: a fresh read-only one (of the box's own network namespace),
+	 * without what is mounted below the console's (configfs: the USB
+	 * gadget) */
+	mount_or_fail("sysfs", SB_SYS, "sysfs",
+		      MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL,
+		      "mount a read-only");
+	/* step 5 */
+	make_dev();
+
+	if (pipe2(sp, O_CLOEXEC) || pipe2(lp, O_CLOEXEC))
+		fail("make the status pipes");
+	/* step 6: process 1 of the new PID namespace mounts its /proc */
+	pid = fork();
+	if (pid < 0)
+		fail("start the box");
+	if (!pid) {
+		close(sp[0]);
+		close(lp[1]);
+		ns_init(&fwd, sp[1], lp[0]);
+	}
+	close(sp[1]);
+	close(lp[0]);
+	if (run_dir >= 0)
+		close(run_dir);
+	stand_by(pid, &fwd, &old, sp[0]);
+}

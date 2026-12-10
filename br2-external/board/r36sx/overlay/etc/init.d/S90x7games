@@ -2,16 +2,41 @@
 # X7 Game: at power-off, ask a running game to quit before the data
 # partition is unmounted, so the emulator writes the game's save first
 # (RetroArch and PCSX4All save when they get SIGTERM). Waits up to 5 s.
+# A user app gets the same: its x7-sandbox (pid in /run/x7-app.pid) passes
+# SIGTERM to every process of the app; continuing its process group wakes
+# an app the in-game menu left stopped.
 test "$1" = stop || exit 0
 EMUS="retroarch pcsx4all"
 pids=$(pidof $EMUS)
-test -n "$pids" || exit 0
-kill -TERM $pids 2>/dev/null
+app=
+test -f /run/x7-app.pid && read -r app < /run/x7-app.pid
+case "$app" in
+''|*[!0-9]*) app= ;;
+esac
+# only a live x7-sandbox, or the root app it became (the file can outlive
+# a crash, and the number can belong to another process by now)
+if test -n "$app"; then
+	first=$(tr '\0' '\n' < "/proc/$app/cmdline" 2>/dev/null | head -n 1)
+	case "$first" in
+	*/x7-sandbox|/share/apps/*) ;;
+	*) app= ;;
+	esac
+fi
+test -n "$pids$app" || exit 0
+kill -TERM $pids $app 2>/dev/null
+running() {
+	pidof $EMUS > /dev/null || { test -n "$app" && kill -0 "$app" 2>/dev/null; }
+}
 i=0
-while test $i -lt 50 && pidof $EMUS > /dev/null; do
+while test $i -lt 50 && running; do
 	# a game left stopped (by the in-game menu) only acts on it once
 	# continued; again each time, in case the menu stops it as it saves
 	kill -CONT $pids 2>/dev/null
+	# the whole process group (BusyBox wants no "--" before it, dash
+	# wants one; a second SIGCONT does no harm)
+	if test -n "$app"; then
+		kill -s CONT -- "-$app" 2>/dev/null || kill -s CONT "-$app" 2>/dev/null
+	fi
 	usleep 100000
 	i=$((i + 1))
 done

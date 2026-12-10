@@ -1,0 +1,11 @@
+config BR2_PACKAGE_X7_SANDBOX
+	bool "x7-sandbox"
+	depends on BR2_USE_MMU # fork
+	help
+	  Starts a user app from the SD card (X7DATA/apps/<id>) in a box
+	  of its own: as the user "apps" (uid/gid 1000, added by this
+	  package), in its own mount, PID and network namespace, with
+	  only its own folder, its data folder and the storage areas
+	  the user granted, and a /dev holding only the devices its
+	  permissions allow. "x7-launch --userapp <id>" builds the
+	  request; nothing else should call it.

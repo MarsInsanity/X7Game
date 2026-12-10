@@ -1,5 +1,6 @@
 source "$BR2_EXTERNAL_X7GAME_PATH/package/x7-hwmon/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/x7-frontend/Config.in"
+source "$BR2_EXTERNAL_X7GAME_PATH/package/x7-sandbox/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/libudev-zero/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/retroarch/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/pcsx4all/Config.in"

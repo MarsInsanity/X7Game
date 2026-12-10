@@ -13,6 +13,9 @@ overlays
 shaders
 system
 userscripts
+# user apps (one folder each, copied from a PC) and their own data
+apps
+appdata
 # One folder per system; a starting set for what this console can run.
 roms/atari2600
 roms/atari7800

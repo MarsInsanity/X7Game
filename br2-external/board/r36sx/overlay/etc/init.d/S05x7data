@@ -110,10 +110,14 @@ start)
 		fi
 		;;
 	esac
+	# root:apps (gid 1000), group-writable, nothing for others: user
+	# apps run as "apps" and x7-sandbox decides which folders they see
+	# and whether read-only (a mount flag: exFAT and FAT32 keep no owners
+	# or permission bits, so these options are the only DAC there is).
 	if test "$fs" = exfat; then
-		mount -t exfat -o rw,noatime,iocharset=utf8,dmask=0022,fmask=0022 "$PART" "$MNT" 2>/dev/null
+		mount -t exfat -o rw,noatime,iocharset=utf8,gid=1000,dmask=0007,fmask=0007 "$PART" "$MNT" 2>/dev/null
 	else
-		mount -t vfat -o rw,noatime,utf8,umask=022,flush "$PART" "$MNT" 2>/dev/null
+		mount -t vfat -o rw,noatime,utf8,gid=1000,umask=0007,flush "$PART" "$MNT" 2>/dev/null
 	fi
 	if ! mountpoint -q "$MNT"; then
 		say "could not mount the data partition ($fs)$note"
