@@ -163,7 +163,7 @@ static void time_build(struct page *p)
 	wl_toggle(l, T_24H, T("24-hour clock"), NULL, sysclock_24h());
 	/* off by default: there is no clock battery, so the time is often
 	 * wrong after the console was off */
-	wl_toggle(l, T_SHOW, T("Show in status bar"), NULL, ui_clock_shown());
+	wl_toggle(l, T_SHOW, T("Show time in status bar"), NULL, ui_clock_shown());
 	wl_end(l);
 }
 

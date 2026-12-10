@@ -479,7 +479,7 @@ Share of battery use	Anteil am Verbrauch
 SHIFT	UMSCHALT
 Shift	Shift
 Show frame time	Bildzeit anzeigen
-Show in status bar	In der Statusleiste zeigen
+Show time in status bar	Uhrzeit in der Statusleiste zeigen
 Show the charge in the status bar	Ladestand in der Statusleiste zeigen
 Show the system messages while starting and stopping	Systemmeldungen beim Starten und Beenden anzeigen
 Silent while the console's volume is 0	Stumm, solange die Konsolenlautstärke 0 ist
