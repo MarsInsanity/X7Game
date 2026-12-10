@@ -19,6 +19,7 @@
 
 /* the module's own test views */
 int sec_test_writable(void);
+unsigned long long sec_test_blocks(void);
 
 static int fails;
 
@@ -220,6 +221,21 @@ static void test_pbkdf2(void)
 	}
 }
 
+/* the key pads are hashed once per PBKDF2, not once per iteration: N
+ * iterations cost 2N + 2 compressions (the two keyed pad blocks, then
+ * the inner and the outer pad per iteration); the naive per-call HMAC
+ * would cost 4N */
+static void test_pbkdf2_blocks(void)
+{
+	unsigned char out[32];
+	unsigned long long before, after;
+
+	before = sec_test_blocks();
+	sec_pbkdf2_sha256("password", 8, "salt", 4, 1000, out, 32);
+	after = sec_test_blocks();
+	CHECK(after - before == 2002);
+}
+
 /* --------------------------------------------------------------- PIN */
 
 static void test_pin(void)
@@ -295,6 +311,30 @@ static void test_pin_damaged(void)
 	write_text(SEC_FILE, text);
 	CHECK(sec_init() == 0);
 	CHECK(!sec_pin_set());
+}
+
+/* pin_iters past the cap: the line counts as damaged, not as a setting —
+ * the default rounds stand, the PIN is salvaged, and sec_init says so */
+static void test_pin_iters_capped(void)
+{
+	char hash[65], text[512];
+
+	fresh();
+	hex_of("1973", "000102030405060708090a0b0c0d0e0f", SEC_KDF_ITERS,
+	       hash);
+	snprintf(text, sizeof(text),
+		 "version=1\npin_len=4\npin_iters=400000\n"
+		 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+		 "pin_hash=%s\nchild=1\n", hash);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == -1);
+	CHECK(sec_pin_set());
+	CHECK(sec_child_on());
+	/* the salvaged rounds are the default, so the PIN still verifies */
+	CHECK(sec_verify_pin("1973") == SEC_OK);
+	/* and a write puts the default on the card */
+	CHECK(sec_limit_set(10) == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "pin_iters=20000") != NULL);
 }
 
 static void test_attempts(void)
@@ -648,7 +688,7 @@ static void test_play_limit(void)
 }
 
 /* counting stops when the game ends, and the count is written at least
- * every 15 s so a power cut loses little */
+ * every 90 s so a power cut loses little */
 static void test_play_flush(void)
 {
 	long long t;
@@ -659,18 +699,68 @@ static void test_play_flush(void)
 	CHECK(sec_child_set(1) == SEC_OK);
 
 	sec_play_start(0);
-	t = play_for(0, 14, NULL);
-	/* the file is still the old one: the 15 s mark has not come */
+	t = play_for(0, 89, NULL);
+	/* the file is still the old one: the 90 s mark has not come */
 	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=") == NULL);
 	t = play_for(t, 1, NULL);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=15") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=90") != NULL);
 
 	/* a game that ends writes at once, and the time between games
 	 * does not count */
 	sec_play_stop(t + 100);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=15") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=90") != NULL);
 	CHECK(sec_play_tick(t + 600000) == 0);	/* not playing: nothing */
-	CHECK(sec_play_used_s() == 15);
+	CHECK(sec_play_used_s() == 90);
+}
+
+/* an event (a warning, the limit going up) writes the card at once,
+ * between events the 90 s cadence stands */
+static void test_play_event_flush(void)
+{
+	int e;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(1) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+
+	sec_play_start(0);
+	e = sec_play_tick(1000);
+	CHECK(e == SEC_WARN_2);		/* a minute left: warn now */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=1\n") != NULL);
+
+	play_for(1000, 57, &e);		/* ticks 2..58: nothing new */
+	CHECK(e == 0);
+	/* the file is still the one the warning wrote */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=1\n") != NULL);
+
+	CHECK(sec_play_tick(59000) == 0);	/* one second left */
+	CHECK(sec_play_tick(60000) == SEC_OVER);	/* the limit is up */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=60\n") != NULL);
+	sec_play_stop(61000);
+}
+
+/* a correct PIN after a clean run must not rewrite the card: only a
+ * changed fail counter justifies a write */
+static void test_verify_saves_only_on_change(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	write_text(SEC_FILE, "marker=1\n");
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	/* nothing changed: the file is untouched */
+	CHECK(strstr(slurp(SEC_FILE), "marker=1") != NULL);
+
+	/* a failed try below the cool-down keeps its count in memory only:
+	 * the card is written when the cool-down comes (failed_try) */
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(strstr(slurp(SEC_FILE), "marker=1") != NULL);
+
+	/* the right PIN then resets the count, and that reset is the change
+	 * worth writing: the file is new, the marker gone with it */
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "marker=1") == NULL);
+	CHECK(strstr(slurp(SEC_FILE), "fail=0") != NULL);
 }
 
 /* a stalled tick counts at most a minute, a clock that jumps does not
@@ -701,7 +791,7 @@ static void test_rest_completes(void)
 
 	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
-	CHECK(sec_limit_set(1) == SEC_OK);
+	CHECK(sec_limit_set(2) == SEC_OK);
 	CHECK(sec_child_set(1) == SEC_OK);
 
 	/* not locked: the rest tick does nothing */
@@ -709,31 +799,34 @@ static void test_rest_completes(void)
 	CHECK(sec_rest_left_s() == -1);
 
 	sec_play_start(0);
-	t = play_for(0, 60, NULL);
+	t = play_for(0, 120, NULL);
 	sec_play_stop(t);
 	CHECK(sec_limit_locked());
 
-	/* the rest is the console's ON-time while locked: 30 s of it */
+	/* the rest is the console's ON-time while locked: 120 s of it, in
+	 * steps no bigger than the tick cap */
 	CHECK(sec_rest_tick(t + 30000) == 0);	/* the run's first tick */
-	CHECK(sec_rest_tick(t + 60000) == 0);	/* 30 s more */
-	CHECK(sec_rest_left_s() == 30);
+	CHECK(sec_rest_tick(t + 60000) == 0);
+	CHECK(sec_rest_tick(t + 90000) == 0);	/* the 90 s cadence writes */
+	CHECK(sec_rest_left_s() == 60);
 	CHECK(sec_limit_locked());
 	/* the rest counted must be on the card at once */
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=30") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=60") != NULL);
 
 	/* the power goes off and comes back: the rest counted so far stays */
 	CHECK(sec_init() == 0);
 	CHECK(sec_limit_locked());
-	CHECK(sec_rest_left_s() == 30);
+	CHECK(sec_rest_left_s() == 60);
 
 	/* the rest continues and completes: the lock lifts by itself and a
 	 * fresh round starts */
-	CHECK(sec_rest_tick(t + 60000) == 0);	/* first tick of the run */
-	CHECK(sec_rest_tick(t + 120000) == 1);	/* 60 s more: the rest is
+	CHECK(sec_rest_tick(t + 120000) == 0);	/* first tick of the run */
+	CHECK(sec_rest_tick(t + 150000) == 0);
+	CHECK(sec_rest_tick(t + 180000) == 1);	/* 30 s more: the rest is
 						 * over */
 	CHECK(!sec_limit_locked());
 	CHECK(sec_play_used_s() == 0);
-	CHECK(sec_play_left_s() == 60);
+	CHECK(sec_play_left_s() == 120);
 	CHECK(sec_rest_left_s() == -1);
 }
 
@@ -822,8 +915,8 @@ static void test_usage_damaged(void)
 	CHECK(sec_rest_left_s() == 540);
 }
 
-/* a file that cannot be read whole is not written over: a card error must
- * not throw the parent's setup away */
+/* a file that cannot be read whole leaves the defaults in force and says
+ * so; the card is never written over, so the parent's setup there stays */
 static void test_readonly(void)
 {
 	fresh();
@@ -831,9 +924,11 @@ static void test_readonly(void)
 	unlink(SEC_FILE);
 	CHECK(mkdir(SEC_FILE, 0700) == 0);
 	CHECK(sec_init() == -1);
-	CHECK(!sec_test_writable());
+	/* a failed read is not a bad card: the next write is tried, and
+	 * fails on its own */
+	CHECK(sec_test_writable());
 	CHECK(sec_set_pin("1234") == SEC_IO);
-	CHECK(sec_child_set(1) == -1);
+	CHECK(sec_child_set(1) == SEC_IO);
 	CHECK(rmdir(SEC_FILE) == 0);
 	CHECK(sec_init() == 0);
 }
@@ -854,6 +949,72 @@ static void test_crlf(void)
 	CHECK(sec_pin_set());
 	CHECK(sec_child_on());
 	CHECK(sec_verify_pin("4321") == SEC_OK);
+}
+
+/* 2500 blocked games with long names: more than the old 128 KiB read
+ * bound, so the old code dropped the whole file (PIN and child mode
+ * with it); the new bound reads it whole */
+static void test_big_list(void)
+{
+	char hash[65], line[160];
+	FILE *f;
+	int i;
+
+	fresh();
+	hex_of("1973", "000102030405060708090a0b0c0d0e0f", 1000, hash);
+	f = fopen(SEC_FILE, "we");
+	CHECK(f != NULL);
+	if (f) {
+		fprintf(f, "version=1\npin_len=4\npin_iters=1000\n"
+			"pin_salt=000102030405060708090a0b0c0d0e0f\n"
+			"pin_hash=%s\nchild=1\nmode=block\n", hash);
+		for (i = 0; i < 2500; i++) {
+			snprintf(line, sizeof(line),
+				 "block_game=nes/game%04d-"
+				 "0123456789abcdefghijklmnopqrstuvwxyz"
+				 "ABCDEFGHIJ\n", i);
+			fputs(line, f);
+		}
+		fclose(f);
+	}
+	CHECK(sec_init() == 0);
+	CHECK(sec_pin_set());
+	CHECK(sec_child_on());
+	CHECK(sec_list_count(SEC_LIST_GAME) == 2500);
+	CHECK(sec_test_writable());
+	CHECK(sec_game_rule("nes", "game0000-0123456789abcdefghijklmnopqrstuvwxyz"
+			     "ABCDEFGHIJ") == 0);
+	CHECK(sec_game_rule("snes", "game0000") == 1);
+}
+
+/* a NUL in the file (a power cut on FAT) must not drop the whole file:
+ * the lines around it still load, and sec_init says the file is damaged */
+static void test_nul_salvage(void)
+{
+	char hash[65], text[512];
+	FILE *f;
+
+	fresh();
+	hex_of("1973", "000102030405060708090a0b0c0d0e0f", 1000, hash);
+	snprintf(text, sizeof(text),
+		 "version=1\npin_len=4\npin_iters=1000\n"
+		 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+		 "pin_hash=%s\nchild=1\n", hash);
+	write_text(SEC_FILE, text);
+	f = fopen(SEC_FILE, "ae");	/* a NUL tail, as a cut write leaves */
+	CHECK(f != NULL);
+	if (f) {
+		fputc(0, f);
+		fclose(f);
+	}
+	CHECK(sec_init() == -1);	/* damaged: the boot toast says so */
+	CHECK(sec_pin_set());
+	CHECK(sec_child_on());
+	CHECK(sec_verify_pin("1973") == SEC_OK);
+	/* the next write repairs the file */
+	CHECK(sec_test_writable());
+	CHECK(sec_set_pin("43210") == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "pin_len=5") != NULL);
 }
 
 /* no allowance in force: no counting and no card write at all */
@@ -1053,16 +1214,20 @@ int main(void)
 	test_sha256();
 	test_hmac();
 	test_pbkdf2();
+	test_pbkdf2_blocks();
 	test_pin();
 	test_pin_iters_kept();
 	test_pin_damaged();
+	test_pin_iters_capped();
 	test_attempts();
+	test_verify_saves_only_on_change();
 	test_block_mode();
 	test_allow_mode();
 	test_child_needs_pin();
 	test_save_profile();
 	test_play_limit();
 	test_play_flush();
+	test_play_event_flush();
 	test_play_tick_cap();
 	test_play_no_limit();
 	test_limit_locked();
@@ -1076,6 +1241,8 @@ int main(void)
 	test_usage_damaged();
 	test_readonly();
 	test_crlf();
+	test_big_list();
+	test_nul_salvage();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);

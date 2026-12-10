@@ -72,6 +72,13 @@ static int phase;			/* PP_SET: 0 length, 1 enter, 2 confirm;
 					   2 enter, 3 confirm */
 static int locked;			/* the whole-screen lock is up */
 static int lockmode;			/* enum pp_lock, while the lock is up */
+static int lock_dirty;		/* the lock screen has something new
+					   since the last draw: the keys
+					   mark it; the two counters below
+					   are what pinpick_lock_dirty()
+					   compares the timers with */
+static int lock_wait_s;		/* the cool-down's seconds then */
+static int lock_rest_min;		/* the rest's minutes then */
 
 static pp_done done_cb;
 static void *done_ctx;
@@ -493,6 +500,7 @@ void pinpick_lock_start(int mode, pp_done done, void *ctx)
 	done_cb = done;
 	done_ctx = ctx;
 	wrong_seen = 0;
+	lock_dirty = 1;		/* the first frame always shows */
 	ndig = sec_pin_len();	/* every lock mode has a PIN set */
 	clear_digits();
 	trace("lock %s", mode == PP_LOCK_BOOT ? "boot"
@@ -553,10 +561,13 @@ void pinpick_lock_key(int k)
 {
 	if (!locked)
 		return;
-	if (wheel_move(k))
-		return;
 	if (sec_wait_s() > 0 && (k == K_A || k == K_START))
 		return;		/* cool-down: A does nothing until zero */
+	/* every button the lock takes shows on the screen: the wheel
+	 * moves, the tries line appears, the view switches */
+	lock_dirty = 1;
+	if (wheel_move(k))
+		return;
 	switch (k) {
 	case K_B:
 		if (field > 0) {
@@ -576,6 +587,29 @@ void pinpick_lock_key(int k)
 		lock_enter();
 		return;
 	}
+}
+
+/* the lock screen has something new to show: a key marked it, or the
+ * cool-down counted a second on, or the play-time rest counted a minute
+ * on. frame.c draws and presents only then - an idle lock would
+ * otherwise paint the same screen over and over */
+int pinpick_lock_dirty(void)
+{
+	int wait = sec_wait_s(), rest_min = 0;
+
+	if (lockmode == PP_LOCK_PLAY) {
+		int left = sec_rest_left_s();
+
+		rest_min = left >= 0 ? (left + 59) / 60 : 0;
+	}
+	if (lock_dirty || wait != lock_wait_s ||
+	    (lockmode == PP_LOCK_PLAY && rest_min != lock_rest_min)) {
+		lock_dirty = 0;
+		lock_wait_s = wait;
+		lock_rest_min = rest_min;
+		return 1;
+	}
+	return 0;
 }
 
 void pinpick_lock_draw(void)

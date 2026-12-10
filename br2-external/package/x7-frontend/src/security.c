@@ -43,7 +43,8 @@
 
 #include "security.h"
 
-#define FILE_MAX	(128 * 1024)	/* a list of a few thousand games */
+#define FILE_MAX	(1024 * 1024)	/* the bound both read and save take:
+					   the lists can write up to this */
 #define SALT_LEN	16
 #define HASH_LEN	32
 #define HEX_HASH	(HASH_LEN * 2)
@@ -55,8 +56,16 @@
 #define TRIES		5		/* tries before a cool-down */
 #define COOL_MIN	30		/* s; doubles, up to COOL_MAX */
 #define COOL_MAX	600
-#define FLUSH_MS	15000		/* count at most this much unflushed */
+#define FLUSH_MS	90000		/* count at most this much unflushed:
+					   mid of the 60..120 s the review
+					   asked for; events flush at once */
 #define TICK_CAP_MS	60000		/* a stall counts, a clock jump not */
+
+/* The rounds a PIN may ask for. Past this a stored value counts as
+ * damaged, not as a setting: the boot lock's first check runs the KDF on
+ * the UI thread, and a hand-edited file must not be able to freeze the
+ * frontend for hours. The default rounds stand for such a file. */
+#define ITERS_MAX	(16 * SEC_KDF_ITERS)
 
 /* The save state a game gets when its time runs out. Slots 1..9 belong to
  * the in-game menu and 0 is its quick save, so the "Time's up" state has a
@@ -90,6 +99,7 @@ static struct sec_list l_block_sys, l_block_game, l_block_app;
 static struct sec_list l_allow_sys, l_allow_game, l_allow_hide_game;
 static struct sec_list l_allow_app;
 static int limit_min;
+static int iters_damaged;	/* pin_iters was past ITERS_MAX */
 
 static int writable;
 
@@ -121,7 +131,11 @@ static long long clock_override;
 
 /* --------------------------------------------------------------- paths */
 
-/* whether the file was read whole: 1 yes, 0 no, -1 it is not there */
+/* whether the file was read whole: 1 yes; 0 it is there but damaged
+ * (oversized, a NUL in it, or a read error) — the bytes read so far are
+ * NUL-terminated in buf and *len says how many, so the caller can still
+ * take the lines that parse; -1 it is not there. The caller allocates
+ * n + 1 bytes: the oversized case ends buf[n] for the same reason. */
 static int read_whole(const char *path, char *buf, size_t n, int *len)
 {
 	int fd;
@@ -129,6 +143,7 @@ static int read_whole(const char *path, char *buf, size_t n, int *len)
 	size_t have = 0;
 
 	*len = 0;
+	buf[0] = 0;
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
 		return errno == ENOENT ? -1 : 0;
@@ -140,6 +155,8 @@ static int read_whole(const char *path, char *buf, size_t n, int *len)
 			if (errno == EINTR)
 				continue;
 			close(fd);
+			buf[have] = 0;	/* salvage what was read */
+			*len = (int)have;
 			return 0;
 		}
 		if (!r)
@@ -148,8 +165,10 @@ static int read_whole(const char *path, char *buf, size_t n, int *len)
 	}
 	close(fd);
 	*len = (int)have;
-	if (have >= n)			/* filled it: there may be more */
+	if (have >= n) {			/* filled it: there may be more */
+		buf[n] = 0;
 		return 0;
+	}
 	buf[have] = 0;
 	if (memchr(buf, 0, have))
 		return 0;		/* a NUL would cut the file short */
@@ -371,11 +390,16 @@ static const unsigned int k256[64] = {
 
 #define ROR32(x, n)	(((x) >> (n)) | ((x) << (32 - (n))))
 
+/* compressions run so far, for the tests' view (they measure deltas; on
+ * the device it is one increment per block, nothing next to the block) */
+static unsigned long long sha_blocks;
+
 static void sha256_block(struct sec_sha256 *s, const unsigned char *p)
 {
 	unsigned int w[64], a, b, c, d, e, f, g, h, t1, t2;
 	int i;
 
+	sha_blocks++;
 	for (i = 0; i < 16; i++)
 		w[i] = (unsigned int)p[i * 4] << 24 |
 		       (unsigned int)p[i * 4 + 1] << 16 |
@@ -465,13 +489,15 @@ void sec_sha256(const void *data, size_t n, unsigned char out[32])
 	sec_sha256_final(&s, out);
 }
 
-/* HMAC-SHA256 (RFC 2104): the key is hashed when it is longer than a block,
- * then that block and its complement pad the message on the two sides */
-void sec_hmac_sha256(const void *key, size_t keylen, const void *msg,
-		     size_t msglen, unsigned char out[32])
+/* The two keyed states of an HMAC (RFC 2104): the key is hashed when it
+ * is longer than a block, then that block and its complement pad the
+ * message on the two sides. Both states have absorbed their pad block,
+ * so a caller that runs the same key over many messages (PBKDF2's
+ * iterations) copies them instead of hashing the pads again each time. */
+static void hmac_key(const void *key, size_t keylen,
+		     struct sec_sha256 *inner, struct sec_sha256 *outer)
 {
-	unsigned char k[64], ipad[64], opad[64], inner[32];
-	struct sec_sha256 s;
+	unsigned char k[64], pad[64];
 	size_t i;
 
 	memset(k, 0, sizeof(k));
@@ -479,27 +505,57 @@ void sec_hmac_sha256(const void *key, size_t keylen, const void *msg,
 		sec_sha256(key, keylen, k);
 	else if (keylen)
 		memcpy(k, key, keylen);
-	for (i = 0; i < 64; i++) {
-		ipad[i] = k[i] ^ 0x36;
-		opad[i] = k[i] ^ 0x5c;
-	}
-	sec_sha256_init(&s);
-	sec_sha256_update(&s, ipad, 64);
+	for (i = 0; i < 64; i++)
+		pad[i] = k[i] ^ 0x36;
+	sec_sha256_init(inner);
+	sec_sha256_update(inner, pad, 64);
+	for (i = 0; i < 64; i++)
+		pad[i] = k[i] ^ 0x5c;
+	sec_sha256_init(outer);
+	sec_sha256_update(outer, pad, 64);
+}
+
+/* one HMAC over a message with the two keyed states hmac_key() prepared:
+ * the pads are not hashed again, which is what PBKDF2's iterations need.
+ * msg and out may be the same buffer: the message is fully absorbed
+ * before out is written */
+static void hmac_run(const struct sec_sha256 *inner,
+		     const struct sec_sha256 *outer,
+		     const void *msg, size_t msglen, unsigned char out[32])
+{
+	struct sec_sha256 s;
+	unsigned char hash[32];
+
+	s = *inner;
 	sec_sha256_update(&s, msg, msglen);
-	sec_sha256_final(&s, inner);
-	sec_sha256_init(&s);
-	sec_sha256_update(&s, opad, 64);
-	sec_sha256_update(&s, inner, 32);
+	sec_sha256_final(&s, hash);
+	s = *outer;
+	sec_sha256_update(&s, hash, 32);
 	sec_sha256_final(&s, out);
 }
 
+/* HMAC-SHA256 (RFC 2104): the key is hashed when it is longer than a block,
+ * then that block and its complement pad the message on the two sides */
+void sec_hmac_sha256(const void *key, size_t keylen, const void *msg,
+		     size_t msglen, unsigned char out[32])
+{
+	struct sec_sha256 inner, outer;
+
+	hmac_key(key, keylen, &inner, &outer);
+	hmac_run(&inner, &outer, msg, msglen, out);
+}
+
 /* PBKDF2 (RFC 8018): U1 = HMAC(pass, salt || INT(i)), Uj = HMAC(pass, Uj-1),
- * the block is the xor of them all */
+ * the block is the xor of them all. The key pads are hashed once (hmac_key)
+ * and the two keyed states copied per iteration, so each iteration costs
+ * two compressions instead of four: the output is the same, only the work
+ * is halved. */
 void sec_pbkdf2_sha256(const void *pass, size_t passlen, const void *salt,
 		       size_t saltlen, unsigned int iters,
 		       unsigned char *out, size_t outlen)
 {
 	unsigned char u[32], t[32], *saltblock;
+	struct sec_sha256 inner, outer;
 	unsigned int i, j;
 	size_t done = 0, take;
 
@@ -509,15 +565,16 @@ void sec_pbkdf2_sha256(const void *pass, size_t passlen, const void *salt,
 	if (!saltblock)
 		return;
 	memcpy(saltblock, salt, saltlen);
+	hmac_key(pass, passlen, &inner, &outer);
 	for (i = 1; done < outlen; i++) {
 		saltblock[saltlen] = (unsigned char)(i >> 24);
 		saltblock[saltlen + 1] = (unsigned char)(i >> 16);
 		saltblock[saltlen + 2] = (unsigned char)(i >> 8);
 		saltblock[saltlen + 3] = (unsigned char)i;
-		sec_hmac_sha256(pass, passlen, saltblock, saltlen + 4, u);
+		hmac_run(&inner, &outer, saltblock, saltlen + 4, u);
 		memcpy(t, u, 32);
 		for (j = 1; j < iters; j++) {
-			sec_hmac_sha256(pass, passlen, u, 32, u);
+			hmac_run(&inner, &outer, u, 32, u);
 			for (size_t k = 0; k < 32; k++)
 				t[k] ^= u[k];
 		}
@@ -591,6 +648,7 @@ static void set_defaults(void)
 	child = 0;
 	mode = SEC_MODE_BLOCK;
 	limit_min = 0;
+	iters_damaged = 0;
 	fail_boot = 0;
 	wait_until = 0;
 	resume_folder[0] = resume_entry[0] = resume_state[0] = 0;
@@ -627,8 +685,15 @@ static void take_line(char *line)
 		    x <= SEC_PIN_MAX)
 			pin_len = (int)x;
 	} else if (!strcmp(k, "pin_iters")) {
-		if (!parse_int(v, &x) && x >= 1 && x <= 100000000L)
-			pin_iters = (unsigned int)x;
+		if (!parse_int(v, &x)) {
+			if (x >= 1 && x <= ITERS_MAX)
+				pin_iters = (unsigned int)x;
+			else if (x > ITERS_MAX)
+				/* past the cap the PIN would be unusable:
+				 * the line counts as damaged (sec_init says
+				 * so) and the default rounds stand */
+				iters_damaged = 1;
+		}
 	} else if (!strcmp(k, "pin_salt")) {
 		have_salt = hex_decode(v, pin_salt, SALT_LEN) == 0;
 	} else if (!strcmp(k, "pin_hash")) {
@@ -696,7 +761,10 @@ static int save_config(void)
 	for (i = 0; i < l_allow_app.n; i++)
 		fprintf(f, "allow_app=%s\n", l_allow_app.v[i]);
 	fprintf(f, "limit_min=%d\n", limit_min);
-	if (!fclose(f) && !write_whole(SEC_FILE, text))
+	/* a file larger than the read bound could never be read back whole,
+	 * so refuse it before writing rather than make the file unreadable
+	 * at the next boot (the page tells the parent: SEC_IO is the toast) */
+	if (!fclose(f) && len <= FILE_MAX && !write_whole(SEC_FILE, text))
 		rc = 0;
 	free(text);
 	return rc;
@@ -738,7 +806,7 @@ static int take_seconds(const char *v, long long *out)
 int sec_init(void)
 {
 	char *buf;
-	int len, ok;
+	int len, ok, rc = 0;
 
 	list_free(&l_block_sys);
 	list_free(&l_block_game);
@@ -756,19 +824,32 @@ int sec_init(void)
 		return -1;
 	}
 	ok = read_whole(SEC_FILE, buf, FILE_MAX, &len);
-	if (ok == 0)
-		writable = 0;
-	else if (ok > 0)
+	if (ok >= 0) {
+		/* a damaged file still gives up the lines that parse (the
+		 * PIN, child mode): the lock must not fail open over a NUL
+		 * tail or a list that outgrew the old bound. The next write
+		 * repairs the file, so writable stays. */
+		if (ok == 0)
+			rc = -1;
 		for (char *p = buf, *e; p && *p; p = e) {
 			e = strchr(p, '\n');
 			if (e)
 				*e++ = 0;
 			take_line(p);
 		}
+	}
 	free(buf);
+	if (iters_damaged)
+		rc = -1;	/* the rounds are past the cap: damaged */
 
 	/* both halves of the hash must have been there */
 	have_pin = have_salt && have_hash;
+
+	/* child mode without a PIN could never be left: leaving it asks
+	 * for the PIN, which was never set (the config can say it from a
+	 * time when one was, or the PIN file can have gone) */
+	if (!have_pin)
+		child = 0;
 
 	/* the cool-down that a restart must not skip: it is a wall time, so
 	 * it only means something while the clock is set */
@@ -827,7 +908,7 @@ int sec_init(void)
 			rest_need_ms = (long long)limit_min * 60000;
 		locked = rest_ms < rest_need_ms;
 	}
-	return writable ? 0 : -1;
+	return rc;
 }
 
 /* ---------------------------------------------------------- the PIN */
@@ -983,15 +1064,14 @@ int sec_verify_pin(const char *digits)
 		failed_try();
 		return sec_wait_s() ? SEC_WAIT : SEC_WRONG;
 	}
-	if (fail_boot || fail_total) {
-		fail_boot = 0;
-		fail_total = 0;
+	/* only write when something is there to reset: a correct PIN after a
+	 * clean run must not rewrite the card, and failed_try() has already
+	 * kept the failed tries */
+	if (fail_boot || fail_total || fail_until || wait_until) {
+		fail_boot = fail_total = 0;
+		fail_until = wait_until = 0;
+		save_config();
 	}
-	if (fail_until || wait_until) {
-		fail_until = 0;
-		wait_until = 0;
-	}
-	save_config();
 	return SEC_OK;
 }
 
@@ -1371,7 +1451,10 @@ int sec_play_tick(long long mono_ms)
 			events |= SEC_WARN_10;
 		}
 	}
-	if (mono_ms - last_flush >= FLUSH_MS) {
+	/* an event (a warning, the limit going up) writes the card at once:
+	 * after a power cut the count at that moment matters more than the
+	 * 90 s cadence. Stop and the end of the rest already write at once. */
+	if (events || mono_ms - last_flush >= FLUSH_MS) {
 		last_flush = mono_ms;
 		sec_play_flush();
 	}
@@ -1388,10 +1471,11 @@ void sec_play_stop(long long mono_ms)
 }
 
 /* The console's ON-time while locked: the main loop calls this every frame
- * with now_ms(). Menus, the lock screen and (when the clock the frontend
- * passes counts it) standby add up toward the rest; a powered-off console
- * adds nothing, because the clock stops with it. 1 when the rest is done
- * and a fresh round starts, 0 otherwise. */
+ * with now_ms(). Menus, the lock screen and standby add up toward the rest;
+ * a powered-off console adds nothing, because the clock stops with it. The
+ * loop sleeps through a standby, so one gap counts for at most
+ * TICK_CAP_MS: a long standby does not finish the rest by itself. 1 when
+ * the rest is done and a fresh round starts, 0 otherwise. */
 int sec_rest_tick(long long mono_ms)
 {
 	long long delta;
@@ -1574,4 +1658,11 @@ int sec_resume_done(const char *folder, const char *entry)
 int sec_test_writable(void)
 {
 	return writable;
+}
+
+/* the tests' own view: SHA-256 compressions run so far (they measure
+ * deltas): a reused HMAC key must not re-hash the key pads per iteration */
+unsigned long long sec_test_blocks(void)
+{
+	return sha_blocks;
 }

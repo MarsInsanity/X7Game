@@ -229,5 +229,8 @@ void sec_clock_override(long long wall);
 /* the tests' own view: whether a write is refused, and what is in memory
  * with it (tests/security links it; the console never calls it) */
 int sec_test_writable(void);
+/* the tests' own view: SHA-256 compressions run so far, to measure deltas
+ * (tests/security links it; the console never calls it) */
+unsigned long long sec_test_blocks(void);
 
 #endif
