@@ -1,6 +1,7 @@
 # French - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	« %s » (%s) est retiré de %s. C'est définitif.
 "%s" is there already. Replace it?	"%s" existe déjà. Le remplacer ?
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	« %s » : %d état sauvegardé sera supprimé (%s). Le jeu, ses sauvegardes et celles du mode enfant restent. | « %s » : %d états sauvegardés seront supprimés (%s). Le jeu, ses sauvegardes et celles du mode enfant restent.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	« %s » : le fichier du jeu et son image sont supprimés de X7DATA. Les sauvegardes et états sauvegardés restent, ceux du mode enfant aussi.
@@ -122,6 +123,7 @@ Controls	Commandes
 Copy each game into the folder for its system on the SD card.	Copiez chaque jeu dans le dossier de son système sur la carte SD.
 Could not clear everything: %s freed	Impossible de tout vider : %s libérés
 Could not create the bug report	Impossible de créer le rapport de bug
+Could not delete %s	Impossible de supprimer %s
 Could not delete every old save state: %s freed	Impossible de supprimer tous les anciens états sauvegardés : %s libérés
 Could not delete every save state: %s freed	Impossible de supprimer tous les états sauvegardés : %s libérés
 Could not delete everything of %s	Impossible de tout supprimer de %s
@@ -158,6 +160,8 @@ Delete old save states?	Supprimer les anciens états sauvegardés ?
 Delete the game, its saves and states?	Supprimer le jeu, ses sauvegardes et états ?
 Delete the game, keep its saves	Supprimer le jeu, garder ses sauvegardes
 Delete the game, saves and states	Supprimer le jeu, ses sauvegardes et états
+Delete this file	Supprimer ce fichier
+Delete this file?	Supprimer ce fichier ?
 Delete this game?	Supprimer ce jeu ?
 Deleted %s	%s supprimé
 Deleted %s (gamelist.xml not updated)	%s supprimé (gamelist.xml non mis à jour)
@@ -165,6 +169,7 @@ Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s f
 Deleted %s, but not every save could be deleted: %s freed	%s supprimé, mais toutes les sauvegardes n'ont pas pu être supprimées : %s libérés
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s, ses sauvegardes et états sauvegardés supprimés (gamelist.xml non mis à jour) : %s libérés
 Deleted %s, its saves and states: %s freed	%s, ses sauvegardes et états sauvegardés supprimés : %s libérés
+Deleted %s: %s freed	%s supprimé : %s libérés
 Deleting...	Suppression...
 Developer	Développeur
 Developer options	Options pour les développeurs
@@ -205,6 +210,7 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+Folder: %s	Dossier : %s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Pour chaque jeu, les %d états sauvegardés les plus récents restent et les plus anciens sont supprimés : %d fichier, %s. Les sauvegardes et celles du mode enfant restent. | Pour chaque jeu, les %d états sauvegardés les plus récents restent et les plus anciens sont supprimés : %d fichiers, %s. Les sauvegardes et celles du mode enfant restent.
 Forget the colors picked for single games	Oublier les couleurs choisies pour des jeux individuels
 Free	Libre
@@ -263,6 +269,7 @@ Month	Mois
 MOVE	DÉPLACER
 Music	Musique
 Name	Nom
+name too long	nom trop long
 Native Menu	Menu natif
 Never	Jamais
 New best!	Nouveau record !
@@ -284,6 +291,7 @@ No music on the card	Aucune musique sur la carte
 No need, you are already a developer	Inutile, vous êtes déjà développeur
 No other files on the card	Aucun autre fichier sur la carte
 No photos or screenshots on the card	Aucune photo ni capture d'écran sur la carte
+No preview	Pas d'aperçu
 No saves on the card	Aucune sauvegarde sur la carte
 No systems with games	Aucun système avec des jeux
 No videos on the card	Aucune vidéo sur la carte
@@ -335,6 +343,7 @@ Preparing memory, the game starts in a few seconds...	Préparation de la mémoir
 Press A to hop	Appuyez sur A pour sauter
 Press A to start	Appuyez sur A pour commencer
 Press any button	Appuyez sur un bouton
+protected	protégé
 Publisher	Éditeur
 PUNCH	FRAPPER
 Purple	Violet
@@ -407,6 +416,7 @@ Shift	Maj
 Show frame time	Afficher le temps par image
 Show the charge in the status bar	Afficher la charge dans la barre d'état
 Show the system messages while starting and stopping	Afficher les messages du système au démarrage et à l'arrêt
+Size	Taille
 Size: %.1f MB	Taille : %.1f Mo
 Size: %lld KB	Taille : %lld Ko
 Size: ?	Taille : ?

@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "app.h"
 #include "colors.h"
@@ -32,6 +33,7 @@
 #include "storscan.h"
 #include "sysinfo.h"
 #include "theme.h"
+#include "thumb.h"
 #include "toast.h"
 #include "ui.h"
 #include "views.h"
@@ -46,9 +48,21 @@
 #define KEEP_STATES	3	/* "Delete old save states" keeps these */
 #define PANEL_X		90	/* the panels: options.c's */
 #define PANEL_W		460
-#define LIST_Y		LK_Y	/* the lists: rows of LK_ROW_H from here */
-#define ROW_H		LK_ROW_H
-#define LIST_ROWS	LK_ROWS
+#define LIST_Y		LK_Y	/* the lists: rows of ROW_H from here */
+/* the lists' rows: the list views' roomy ones (listkit.h) */
+static const struct lk_rows *const LR = &lk_rows48;
+#define ROW_H		(LR->row_h)
+#define LIST_ROWS	(LR->rows)
+/* the Games page's front starts at this screen row at most: the name, the
+ * system and the three sizes fit above its foot (FOOT_Y); a model too
+ * tall for it is made smaller (shelf_setup_room()) */
+#define GAME_PANEL_MAX	300
+/* the light page's bar (bar_light()): Free a light grey, apart from
+ * System's #ADAAC6; the faces turned from the light lifted this share of
+ * the way back to full light; the bar's shadows on the shelf this strong */
+#define LIGHT_FREE	RGB(0xD9, 0xDC, 0xE3)
+#define LIGHT_SIDE	0.45f
+#define LIGHT_SHADOW	0.55f
 #define GAME_X		202	/* the Games page's shelf column, frame px */
 #define GAME_INSET	4	/* its ledge's end, frame px into the column */
 #define FOOT_Y		442	/* the hint row's band starts here (hints.c:
@@ -134,6 +148,8 @@ static struct {
 enum { LS_ROWS, LS_CHECKING, LS_NOREAD, LS_EMPTY };
 static int list_state(int rows);
 static void state_text(char *buf, size_t n, int st, const char *empty);
+static int photo_tick(void);
+static int photo_pending(void);
 
 #ifdef X7_HEADLESS
 /* the test build reports what the scenes cost (CPU time, this PC's) */
@@ -447,12 +463,15 @@ static void panel_row(int y, int picked, int off, const char *label,
 /* ------------------------------------------------------------ panels */
 
 /* the options panels and the confirmations, over any Storage page */
-enum { P_NONE, P_CLEAN, P_GAME, P_CONFIRM };
-enum { A_CACHE, A_OLD_STATES, A_DEL_GAME, A_DEL_STATES, A_DEL_ALL };
+enum { P_NONE, P_CLEAN, P_GAME, P_CONFIRM, P_FILE };
+enum { A_CACHE, A_OLD_STATES, A_DEL_GAME, A_DEL_STATES, A_DEL_ALL,
+       A_DEL_FILE };
 
 /* work that reads or writes the card while the frame waits: the panel
  * says so in a frame of its own first, the work runs at the next tick */
-enum { B_NONE, B_CLEAN_DRY, B_GAME_DRY, B_RUN };
+enum { B_NONE, B_CLEAN_DRY, B_GAME_DRY, B_RUN, B_FILE_DRY };
+
+static int panel_top(int h);
 
 static struct {
 	int kind, sel;
@@ -463,13 +482,17 @@ static struct {
 	int g_folder;			/* the game is a folder (its discs) */
 	struct stors_free cache, old;	/* the clean-ups' dry runs */
 	struct stors_free gdry;		/* the game's saves/states dry run */
+	struct stors_item it;		/* the file (a copy, as the game) */
+	int it_cat;			/* its storscan category */
+	int it_ok;			/* it can be deleted from here */
+	struct stors_free fdry;		/* the file checked on the card */
 	int busy, busy_drawn;		/* B_*: the "Counting..." frame is up */
 } P;
 
 static int panel_rows(void)
 {
 	return P.kind == P_CLEAN ? 2 : P.kind == P_GAME ? 3 :
-	       P.kind == P_CONFIRM ? 2 : 0;
+	       P.kind == P_CONFIRM ? 2 : P.kind == P_FILE ? 1 : 0;
 }
 
 /* row i of the open panel can be chosen */
@@ -482,7 +505,79 @@ static int row_on(int i)
 			return P.g.state_bytes > 0 || P.g.states > 0;
 		return P.g_sys >= 0;
 	}
+	if (P.kind == P_FILE)
+		return P.it_ok;
 	return 1;
+}
+
+/* X on a file of Photos, Music, Video, Books or Other. Whether it can go
+ * is what the delete itself would say (a dry run: a few look-ups): a
+ * path cut in the list, an app's file, a folder of the system's under
+ * another name, a link, show their Delete off rather than fail later */
+static void open_file_panel(const struct stors_item *it, int cat)
+{
+	struct stors_free f;
+
+	memset(&P, 0, sizeof(P));
+	P.kind = P_FILE;
+	P.it = *it;
+	P.it_cat = cat;
+	P.it_ok = !it->cut &&
+		  storscan_delete_item(D.ss, cat, it->path, 1, &f) == 0;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: storage file panel ok=%d %s\n", P.it_ok,
+		it->path);
+#endif
+}
+
+/* "X7DATA/music/Album" for a file's path under /share */
+static void folder_of(char *dst, size_t n, const char *path)
+{
+	const char *b = strrchr(path, '/');
+
+	/* a file directly on the card is in X7DATA itself */
+	snprintf(dst, n, "X7DATA/%.*s", b ? (int)(b - path) : 0, path);
+	if (!b && n > 6)
+		dst[6] = 0;
+}
+
+/* a file's time as the lists show it */
+static void date_of(char *dst, size_t n, int64_t mtime_ns, int with_time)
+{
+	time_t t = (time_t)(mtime_ns / 1000000000LL);
+	struct tm tmv;
+
+	if (localtime_r(&t, &tmv))
+		strftime(dst, n, with_time ? "%Y-%m-%d %H:%M" : "%Y-%m-%d",
+			 &tmv);
+	else if (n)
+		dst[0] = 0;
+}
+
+static void draw_file_panel(void)
+{
+	char line[260], buf[200], dir[220], sz[32], when[32], note[48];
+	int h = 70 + 22 * 2 + 34, T0 = panel_top(h), y;
+
+	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
+	gfx_text_fit(buf, sizeof(buf), 20, PANEL_W - 40, base_of(P.it.path));
+	gfx_text(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
+	y = T0 + 48;
+	folder_of(dir, sizeof(dir), P.it.path);
+	snprintf(line, sizeof(line), T("Folder: %s"), dir);
+	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
+	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	y += 22;
+	size_str(sz, sizeof(sz), P.it.bytes);
+	date_of(when, sizeof(when), P.it.mtime, 1);
+	snprintf(line, sizeof(line), "%s · %s", sz, when);
+	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
+	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	y += 32;
+	snprintf(note, sizeof(note), T("frees %s"), sz);
+	panel_row(y, P.sel == 0, !row_on(0), T("Delete this file"),
+		  row_on(0) ? note : P.it.cut ? T("name too long") :
+		  T("protected"));
 }
 
 static void open_clean(void)
@@ -629,6 +724,19 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 				 P.g.name);
 		*yes = N_("Delete");
 		break;
+	case A_DEL_FILE: {
+		char dir[220];
+
+		/* the numbers are the file's as checked on the card now */
+		size_str(sz, sizeof(sz), P.fdry.bytes);
+		folder_of(dir, sizeof(dir), P.it.path);
+		snprintf(title, tn, "%s", T("Delete this file?"));
+		snprintf(para, pn, T("\"%s\" (%s) is removed from %s. This "
+				     "cannot be undone."),
+			 base_of(P.it.path), sz, dir);
+		*yes = N_("Delete");
+		break;
+	}
 	case A_DEL_STATES:
 		size_str(sz, sizeof(sz), P.gdry.bytes);
 		snprintf(title, tn, "%s", T("Delete its save states?"));
@@ -720,6 +828,8 @@ static void draw_panel(void)
 		draw_clean();
 	else if (P.kind == P_GAME)
 		draw_game_panel();
+	else if (P.kind == P_FILE)
+		draw_file_panel();
 	else if (P.kind == P_CONFIRM)
 		draw_confirm();
 }
@@ -812,6 +922,21 @@ static void run_action(void)
 	int rc, gl_rc;
 
 	switch (P.action) {
+	case A_DEL_FILE:
+		/* the same checks as the dry run, again: the card may have
+		 * changed under the confirmation */
+		rc = storscan_delete_item(D.ss, P.it_cat, P.it.path, 0, &f);
+		if (rc) {
+			snprintf(msg, sizeof(msg), T("Could not delete %s"),
+				 base_of(P.it.path));
+		} else {
+			gone_add(P.it.path, GONE_GAME);
+			size_str(sz, sizeof(sz), f.bytes);
+			snprintf(msg, sizeof(msg), T("Deleted %s: %s freed"),
+				 base_of(P.it.path), sz);
+		}
+		set_toast(msg);
+		break;
 	case A_CACHE:
 		rc = storscan_clear_cache(D.ss, 0, &f);
 		size_str(sz, sizeof(sz), f.bytes);
@@ -913,6 +1038,24 @@ static int busy_tick(void)
 			(unsigned long long)P.gdry.bytes);
 #endif
 		break;
+	case B_FILE_DRY:
+		/* still there, still the category's, still a plain file: or
+		 * no confirmation at all */
+		if (storscan_delete_item(D.ss, P.it_cat, P.it.path, 1,
+					 &P.fdry)) {
+			char msg[240];
+
+			snprintf(msg, sizeof(msg), T("Could not delete %s"),
+				 base_of(P.it.path));
+			set_toast(msg);
+			P.kind = P_NONE;
+		}
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: storage file dry ok=%d bytes=%llu %s\n",
+			P.kind == P_CONFIRM, (unsigned long long)P.fdry.bytes,
+			P.it.path);
+#endif
+		break;
 	case B_RUN:
 		run_action();
 		P.kind = P_NONE;
@@ -934,7 +1077,10 @@ static int panel_key(int k)
 		k = K_B;
 	if (k == K_B) {
 		/* a confirmation goes back to the panel it came from */
-		if (P.kind == P_CONFIRM && P.action >= A_DEL_GAME) {
+		if (P.kind == P_CONFIRM && P.action == A_DEL_FILE) {
+			P.kind = P_FILE;
+			P.sel = 0;
+		} else if (P.kind == P_CONFIRM && P.action >= A_DEL_GAME) {
 			P.kind = P_GAME;
 			P.sel = P.action - A_DEL_GAME;
 		} else if (P.kind == P_CONFIRM) {
@@ -960,6 +1106,17 @@ static int panel_key(int k)
 	if (!row_on(P.sel))
 		return 1;
 	/* (no press ripple: the panel it was on is replaced at once) */
+	if (P.kind == P_FILE) {
+		P.action = A_DEL_FILE;
+		P.kind = P_CONFIRM;
+		P.sel = 0;		/* Cancel first */
+		P.busy = B_FILE_DRY;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: storage confirm action=%d file=%s\n",
+			P.action, P.it.path);
+#endif
+		return 1;
+	}
 	if (P.kind == P_CLEAN || P.kind == P_GAME) {
 		P.action = P.kind == P_CLEAN ? P.sel : A_DEL_GAME + P.sel;
 		P.kind = P_CONFIRM;
@@ -1242,6 +1399,86 @@ static void add_cap(float x, int dir, float off, uint16_t col, uint8_t fl)
 	bar.nverts += nring + 1;
 }
 
+/* a category's colour square, s px; Free's as the bar draws it: on the
+ * light page a light grey, ringed so it still shows on the light shelf */
+static void swatch(int x, int y, int s, int c)
+{
+	if (c != C_FREE) {
+		gfx_round_rect(x, y, s, s, 3, cat_col[c]);
+	} else if (theme_is_dark()) {
+		gfx_round_rect(x, y, s, s, 3, RGB(0x8C, 0x90, 0x9C));
+	} else {
+		gfx_round_rect(x, y, s, s, 3, RGB(0x9A, 0x9E, 0xA8));
+		gfx_round_rect(x + 1, y + 1, s - 2, s - 2, 2, LIGHT_FREE);
+	}
+}
+
+static int is_free_group(int group)
+{
+	int j;
+
+	for (j = 0; j < model->cfg.seg.nfree; j++)
+		if (group == model->cfg.seg.free_group[j])
+			return 1;
+	return 0;
+}
+
+/* The light page's bar: on a card mostly free, the model's near-black
+ * Free was a heavy block on the light page; there it is a light grey,
+ * still apart from System's. And the faces turned from the light are
+ * less dark: each triangle's colour is lifted by what r3d's own shading
+ * (r3d_draw(): k = 0.42 + 0.58 d1 + 0.18 d2) will take off it, by
+ * LIGHT_SIDE of the way back to full light. The dark page keeps both. */
+static void bar_light(void)
+{
+	const float L[3] = { -0.45f, 0.80f, 0.55f }, F[3] = { 0.6f, 0.2f, -0.4f };
+	float ln[3], fn[3], l1 = 0, l2 = 0;
+	int i, k;
+
+	for (k = 0; k < 3; k++) {
+		l1 += L[k] * L[k];
+		l2 += F[k] * F[k];
+	}
+	for (k = 0; k < 3; k++) {
+		ln[k] = L[k] / sqrtf(l1);
+		fn[k] = F[k] / sqrtf(l2);
+	}
+	for (i = 0; i < bar.ntris; i++) {
+		struct x7_tri *t = &bar_t[i];
+		const float *a = bar_v[t->a].p, *b = bar_v[t->b].p,
+			    *c = bar_v[t->c].p;
+		float e1[3], e2[3], n[3], len, d1, d2, kk, lift;
+		int r, g, bl;
+
+		if (is_free_group(t->group))
+			t->color = LIGHT_FREE;
+		if (t->flags & (X7_TRI_GLOW | X7_TRI_GLASS | X7_TRI_IMAGE))
+			continue;
+		for (k = 0; k < 3; k++) {
+			e1[k] = b[k] - a[k];
+			e2[k] = c[k] - a[k];
+		}
+		n[0] = e1[1] * e2[2] - e1[2] * e2[1];
+		n[1] = e1[2] * e2[0] - e1[0] * e2[2];
+		n[2] = e1[0] * e2[1] - e1[1] * e2[0];
+		len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+		if (len <= 0)
+			continue;
+		d1 = (n[0] * ln[0] + n[1] * ln[1] + n[2] * ln[2]) / len;
+		d2 = (n[0] * fn[0] + n[1] * fn[1] + n[2] * fn[2]) / len;
+		kk = 0.42f + 0.58f * fmaxf(d1, 0) + 0.18f * fmaxf(d2, 0);
+		if (kk >= 1)
+			continue;
+		lift = (1 - (1 - kk) * (1 - LIGHT_SIDE)) / kk;
+		r = (int)(((t->color >> 11) & 31) * lift + 0.5f);
+		g = (int)(((t->color >> 5) & 63) * lift + 0.5f);
+		bl = (int)((t->color & 31) * lift + 0.5f);
+		t->color = (uint16_t)((r > 31 ? 31 : r) << 11 |
+				      (g > 63 ? 63 : g) << 5 |
+				      (bl > 31 ? 31 : bl));
+	}
+}
+
 /* the bar with each category's drawer out by off[c] (0 in .. 1 out) */
 static void bar_build(const float off[NCAT])
 {
@@ -1298,9 +1535,12 @@ static void bar_build(const float off[NCAT])
 			add_cap(span[c][1], 1, off[c], cat_col[c], 0);
 			add_cap(span[c][1], -1, off[nb], cat_col[nb], 0);
 		} else if (free_end) {
-			add_cap(span[c][1], -1, 0, free_col, free_flags);
+			add_cap(span[c][1], -1, 0, theme_is_dark() ? free_col :
+				LIGHT_FREE, free_flags);
 		}
 	}
+	if (!theme_is_dark())
+		bar_light();
 	for (k = 0; k < 3; k++) {
 		bar.bmin[k] = 1e30f;
 		bar.bmax[k] = -1e30f;
@@ -1320,7 +1560,7 @@ static int pick = C_GAMES, was_pick = -1;
 static float drawer_t = 1;		/* the slide, 0..1 */
 static int scene_key = -1;		/* look and language it was set for */
 static int scene_seq = -1, scene_pick = -1;
-static int leg_ns = 20, leg_ss = 15;	/* the legend's text sizes */
+static int leg_ns = 20, leg_ss = 16;	/* the legend's text sizes */
 static int leg_h, leg_row_h, leg_line1, leg_line2;
 static char leg_size[NCAT][24];
 static int leg_rect[NCAT][4];		/* each label's pill, on the canvas */
@@ -1329,7 +1569,14 @@ static int leg_rect[NCAT][4];		/* each label's pill, on the canvas */
  * shelf's own */
 static const struct shelf_look *look_for(uint16_t bg, float gap)
 {
-	return shelf_look_theme(bg, gap);
+	static struct shelf_look l;
+
+	l = *shelf_look_theme(bg, gap);
+	/* on the light page the long bar's shadow is a dark band under it:
+	 * softer there (the dark page keeps its own) */
+	if (!theme_is_dark())
+		l.shadow = LIGHT_SHADOW;
+	return &l;
 }
 
 /* the Games page's, as on the Games tab's lists: a ledge built into the
@@ -1375,9 +1622,6 @@ static void legend_draw(void *vctx)
 	for (n = 0; n < NCAT; n++) {
 		int r = n / 5, k = n % 5, x, y, j;
 		float fx = 10;
-		uint16_t sw = n == C_FREE ? (theme_is_dark() ?
-					     RGB(0x8C, 0x90, 0x9C) :
-					     RGB(64, 68, 80)) : cat_col[n];
 
 		for (j = 0; j < k; j++)
 			fx += (float)c->colw[j] + c->space;
@@ -1391,8 +1635,7 @@ static void legend_draw(void *vctx)
 			gfx_round_rect(x - 8, y - 4, c->iw[n] + 16,
 				       leg_row_h + 6, 9, C_SEL);
 		}
-		gfx_round_rect(x, y + leg_line1 - gfx_text_ascent(leg_ns) + 3,
-			       11, 11, 3, sw);
+		swatch(x, y + leg_line1 - gfx_text_ascent(leg_ns) + 3, 11, n);
 		gfx_text(x + 17, y + leg_line1 - gfx_text_ascent(leg_ns),
 			 leg_ns, n == pick ? C_ACCENT : name_ink, c->name[n]);
 		gfx_text(x + 17, y + leg_line2 - gfx_text_ascent(leg_ss),
@@ -1443,13 +1686,14 @@ static int scene_setup(void)
 		pts[3 * i + 1] = model->mesh.v[i].p[1];
 		pts[3 * i + 2] = model->mesh.v[i].p[2];
 	}
-	/* the names at 20 and the sizes at 15; a language whose names do
-	 * not fit takes 16 and 12 */
+	/* the names at 20 and the sizes at 16; a language whose names do
+	 * not fit takes 16 and 15 (never smaller: 12 could not be read on
+	 * the console) */
 	for (tries = 0; tries < 2; tries++) {
 		struct legend_ctx c;
 
 		leg_ns = tries ? 16 : 20;
-		leg_ss = tries ? 12 : 15;
+		leg_ss = tries ? 15 : 16;
 		legend_measure();
 		cw = shelf_setup(&msh, pts, n, 30, 0.56f, 0, SCENE_Y, 320,
 				 leg_h, (float)(5 + leg_row_h + 8) +
@@ -1541,7 +1785,107 @@ static void scene_build(void)
 
 static void draw_crumb_info(const char *s)
 {
-	gfx_text_right(630, 50, 12, C_INK2, s);
+	/* the breadcrumb's own size and top (nav.c) */
+	gfx_text_right(630, 48, 15, C_INK2, s);
+}
+
+/* The picked category under the bar, at the left: its swatch and name at
+ * 24 px, its lines at 20 (the owner's sizes, to be read on the 3.5"
+ * screen), never into the figure at the right (right_l: the leftmost x
+ * of what is drawn there). Each block sits on the figure's lines: the
+ * name's capitals level with the figure's digits, then the lines right
+ * under it as one block, each line's capitals FRONT_LEAD below the
+ * baseline above (the block may end above the figure's baseline: the
+ * name and its lines read together). A fourth line (space no category
+ * explains) follows the same way at 16 px, below the others in rank; even
+ * then the block ends above the hint row. A language whose name does not fit
+ * takes 20 for it; whose lines do not, 16 for them all (one size, not a
+ * mix); only then is a text cut with "...". The CJK and Arabic tables
+ * have their UI glyphs at 24 and 20 too: no language falls back. */
+#define FRONT_NAME	24
+#define FRONT_LINE	20
+#define FRONT_SMALL	16
+#define FRONT_GAP	20	/* to the figure */
+#define FRONT_LEAD	8	/* a baseline to the capitals under it */
+
+/* Roboto's capitals: 0.711 of the size (17 px at 24, 14 at 20, 11 at
+ * 16) */
+static int cap_h(int size)
+{
+	return (size * 711 + 500) / 1000;
+}
+
+static void draw_front_left(const char *l2, const char *l3, const char *l4,
+			    int right_l)
+{
+	const char *lines[3];
+	char buf[160];
+	uint16_t ink2 = frame_ink2();
+	int w = right_l - FRONT_GAP - 10, ns = FRONT_NAME, ls = FRONT_LINE;
+	int n = 0, i, cut = 0, nb, b[3];
+	int fig_b = 330 + gfx_text_ascent(75);
+	const char *name = T(cats[pick].name);
+
+	if (l2[0])
+		lines[n++] = l2;
+	if (l3[0])
+		lines[n++] = l3;
+	if (l4[0] && n < 2) {
+		lines[n++] = l4;	/* a free row: its slot, its size */
+		l4 = "";
+	} else if (l4[0] && gfx_text_width(FRONT_SMALL, l4) > w) {
+		cut |= 4;
+	}
+	/* the name beside its swatch (18 + 8): 24, else 20 */
+	if (gfx_text_width(ns, name) > w - 26)
+		ns = FRONT_LINE;
+	for (i = 0; i < n; i++)
+		if (gfx_text_width(ls, lines[i]) > w)
+			ls = FRONT_SMALL;
+	/* each line's capitals FRONT_LEAD under the baseline above it */
+	nb = fig_b - 35;
+	b[0] = nb + FRONT_LEAD + cap_h(ls);
+	b[1] = b[0] + FRONT_LEAD + cap_h(ls);
+	b[2] = b[1] + FRONT_LEAD + cap_h(FRONT_SMALL);
+	swatch(10, nb - 18, 18, pick);
+	if (gfx_text_width(ns, name) > w - 26)
+		cut |= 1;
+	gfx_text_fit(buf, sizeof(buf), ns, w - 26, name);
+	gfx_text(36, nb - gfx_text_ascent(ns), ns, C_INK, buf);
+	for (i = 0; i < n; i++) {
+		if (gfx_text_width(ls, lines[i]) > w)
+			cut |= 2;
+		gfx_text_fit(buf, sizeof(buf), ls, w, lines[i]);
+		gfx_text(10, b[i] - gfx_text_ascent(ls), ls,
+			 lines[i] == l2 || lines[i] == l3 ? ink2 : C_INK, buf);
+	}
+	if (l4[0]) {
+		gfx_text_fit(buf, sizeof(buf), FRONT_SMALL, w, l4);
+		gfx_text(10, b[2] - gfx_text_ascent(FRONT_SMALL), FRONT_SMALL,
+			 C_INK, buf);
+	}
+#ifdef X7_HEADLESS
+	{
+		/* the test build says the sizes it took and what it cut */
+		static char last[200];
+		char now[200];
+
+		/* and where the block ends: its last baseline and the
+		 * descent under it, against the hint row's band */
+		int end = l4[0] ? b[2] + (FRONT_SMALL + 3) / 4 :
+			  b[n - 1] + (ls + 3) / 4;
+
+		snprintf(now, sizeof(now), "%s name=%d lines=%d width=%d "
+			 "end=%d/%d cut=%s%s%s%s", cats[pick].id, ns, ls, w,
+			 end, FOOT_Y, cut & 1 ? "name," : "",
+			 cut & 2 ? "line," : "", cut & 4 ? "unseen," : "",
+			 cut ? "" : "none");
+		if (strcmp(now, last)) {
+			snprintf(last, sizeof(last), "%s", now);
+			fprintf(stderr, "x7fe: storage left %s\n", now);
+		}
+	}
+#endif
 }
 
 /* the shelf's front as the owner's Storage frame has it: the picked
@@ -1550,10 +1894,11 @@ static void draw_crumb_info(const char *s)
  * tops gfx_text() takes. */
 static void draw_front(void)
 {
-	char num[24], unit_s[96], buf[160], l2[160], l3[160], a[32], b[32];
+	char num[24], unit_s[96], buf[160], l2[160], l3[160], l4[160], a[32],
+	     b[32];
 	const char *unit;
 	uint16_t ink2 = frame_ink2();
-	int nw, uw, base, pct;
+	int nw, uw, base, pct, free_l;
 
 	/* "37.6" at 75 px and "GB used" at 25 px on one baseline */
 	size_split(num, sizeof(num), &unit, D.used);
@@ -1567,7 +1912,8 @@ static void draw_front(void)
 	size_str(a, sizeof(a), D.total);
 	size_str(b, sizeof(b), D.freeb);
 	snprintf(buf, sizeof(buf), T("of %s · %s free"), a, b);
-	gfx_text_right(633, 408, 12, ink2, buf);
+	gfx_text_right(633, 408, 16, ink2, buf);
+	free_l = 633 - gfx_text_width(16, buf);
 #ifdef X7_HEADLESS
 	{
 		/* the test build says what the figure says, when it changes */
@@ -1615,26 +1961,15 @@ static void draw_front(void)
 			snprintf(l3, sizeof(l3), i18n_ntr("%d files",
 				 (long)D.files[pick]), (int)D.files[pick]);
 	}
-	/* the left half keeps clear of the figure */
-	gfx_round_rect(10, 346, 16, 16, 3, pick == C_FREE ?
-		       (theme_is_dark() ? RGB(0x8C, 0x90, 0x9C) :
-			RGB(64, 68, 80)) : cat_col[pick]);
-	gfx_text_fit(buf, sizeof(buf), 16, 300, T(cats[pick].name));
-	gfx_text(31, 345, 16, C_INK, buf);
-	gfx_text_fit(buf, sizeof(buf), 12, 320, l2);
-	gfx_text(10, 367, 12, ink2, buf);
-	if (l3[0]) {
-		gfx_text_fit(buf, sizeof(buf), 12, 320, l3);
-		gfx_text(10, 381, 12, ink2, buf);
-	}
 	/* whatever is picked: space no category explains is never quiet
 	 * (the System page says why) */
+	l4[0] = 0;
 	if (D.have && D.unseen) {
 		size_str(a, sizeof(a), D.unseen);
-		snprintf(l2, sizeof(l2), T("Not accounted for: %s"), a);
-		gfx_text_fit(buf, sizeof(buf), 12, 320, l2);
-		gfx_text(10, 395, 12, C_INK, buf);
+		snprintf(l4, sizeof(l4), T("Not accounted for: %s"), a);
 	}
+	draw_front_left(l2, l3, l4, 633 - uw - nw < free_l ?
+			633 - uw - nw : free_l);
 #ifdef X7_HEADLESS
 	{
 		static uint64_t last_unseen = ~0ULL;
@@ -1833,7 +2168,7 @@ static void list_clamp(struct list *l)
 		l->sel = l->n - 1;
 	if (l->sel < 0)
 		l->sel = 0;
-	lk_first_follow(&l->first, l->sel, l->n);
+	lk_first_follow_g(LR, &l->first, l->sel, l->n);
 }
 
 /* Up/Down a row, L2/R2 a screen; 1 used */
@@ -1856,7 +2191,7 @@ static int list_key(struct list *l, int k)
 /* the 4 px track that says where the list is */
 static void list_track(const struct list *l, int x)
 {
-	lk_track((float)l->first, l->n, x);
+	lk_track_g(LR, (float)l->first, l->n, x);
 }
 
 /* one row: the title and a line under it, the size at the right with a
@@ -1866,24 +2201,31 @@ static void list_row(int x0, int x1, int y, int picked, const char *title,
 		     uint16_t col)
 {
 	char sz[32], buf[200];
-	int sw, bw = 72, bx = x1 - 12 - bw, len;
+	int sw, bw = 72, bx = x1 - LR->inset - bw, len;
 
 	size_str(sz, sizeof(sz), bytes);
 	sw = gfx_text_width(16, sz);
-	lk_row_back(x0, x1, y, picked);
-	gfx_text_fit(buf, sizeof(buf), 16, x1 - x0 - 24 - (sw > bw ? sw : bw) -
-		     12, title);
-	gfx_text(x0 + 12, y + 5, 16, picked ? C_ACCENT : C_INK, buf);
-	gfx_text_fit(buf, sizeof(buf), 12, x1 - x0 - 24 - bw - 12, sub);
-	gfx_text(x0 + 12, y + 23, 12, picked ? C_ACCENT : C_INK2, buf);
-	gfx_text_right(x1 - 12, y + 5, 16, picked ? C_ACCENT : C_INK, sz);
-	gfx_round_rect(bx, y + 27, bw, 5, 2, picked ? C_PANEL : C_SURFACE);
+	lk_row_back_g(LR, x0, x1, y, picked);
+	gfx_text_fit(buf, sizeof(buf), 16, x1 - x0 - 2 * LR->inset -
+		     (sw > bw ? sw : bw) - 12, title);
+	gfx_text(x0 + LR->inset, y + LR->name_y, 16, picked ? C_ACCENT : C_INK,
+		 buf);
+	/* the second line at 15, as the list views have it */
+	gfx_text_fit(buf, sizeof(buf), 15, x1 - x0 - 2 * LR->inset - bw - 12,
+		     sub);
+	gfx_text(x0 + LR->inset, y + LR->sub_y, 15, picked ? C_ACCENT : C_INK2,
+		 buf);
+	gfx_text_right(x1 - LR->inset, y + LR->name_y, 16,
+		       picked ? C_ACCENT : C_INK, sz);
+	/* the size bar beside the second line */
+	gfx_round_rect(bx, y + LR->sub_y + 7, bw, 5, 2,
+		       picked ? C_PANEL : C_SURFACE);
 	len = big ? (int)((double)bw * (double)bytes / (double)big + 0.5) : 0;
 	if (len < 4)
 		len = 4;
 	if (len > bw)
 		len = bw;
-	gfx_round_rect(bx, y + 27, len, 5, 2, col);
+	gfx_round_rect(bx, y + LR->sub_y + 7, len, 5, 2, col);
 }
 
 /* what a list with no rows is: nothing read yet (or a scan checking a
@@ -2085,8 +2427,9 @@ static void game_scene(const struct stors_game *g)
 		pts = shelf_points(&gpm);
 		if (!pts)
 			return;
-		shelf_setup(&gsh, pts, gpm.m.nverts, 16, 0.62f, GAME_X,
-			    SCENE_Y, 320 - GAME_X, 0, 0, look_game());
+		shelf_setup_room(&gsh, pts, gpm.m.nverts, 16, 0.62f, GAME_X,
+				 SCENE_Y, 320 - GAME_X, look_game(),
+				 GAME_PANEL_MAX);
 		shelf_points_free(pts);
 		{
 #ifdef X7_HEADLESS
@@ -2294,9 +2637,10 @@ static int list_anim(struct page *p, double dt)
 {
 	(void)p;
 	(void)dt;
-	if (data_tick() | busy_tick())
+	if (data_tick() | busy_tick() | photo_tick())
 		ui_seq++;
-	return 0;
+	/* while a picture is due, the frame loop keeps coming back */
+	return photo_pending();
 }
 
 static void games_build(struct page *p)
@@ -2501,74 +2845,418 @@ static const char *files_empty(int c)
 	}
 }
 
+/* the list's rows: indices of the category's items, without the ones
+ * deleted since the last scan */
+static int fidx[STORS_MAX_ITEMS];
+
+static int item_gone(const struct stors_item *it)
+{
+	int k;
+
+	for (k = 0; k < D.ngone; k++)
+		if ((D.gone[k].what & GONE_GAME) &&
+		    !strcmp(D.gone[k].file, it->path))
+			return 1;
+	return 0;
+}
+
+static int files_rows(void)
+{
+	int scan = cats[list_cat].scan, n, i, k = 0;
+
+	n = D.ss ? storscan_nitems(D.ss, scan) : 0;
+	for (i = 0; i < n && k < STORS_MAX_ITEMS; i++) {
+		const struct stors_item *it = storscan_item(D.ss, scan, i);
+
+		if (it && !item_gone(it))
+			fidx[k++] = i;
+	}
+	return k;
+}
+
+static const struct stors_item *files_picked(void)
+{
+	if (!D.ss || fl.n <= 0 || fl.sel < 0 || fl.sel >= fl.n)
+		return NULL;
+	return storscan_item(D.ss, cats[list_cat].scan, fidx[fl.sel]);
+}
+
+/* ----------------------- Photos: the picked picture as a framed print */
+
+/* the print: a frame round the picture, 7 quads of 4 corners of their own
+ * (flat shading: nothing shared), standing on its foot */
+#define PRINT_QUADS	7
+#define PRINT_BORDER	0.11f	/* the frame, a share of the picture's height */
+/* deep enough that its sides are a strip, not a flicker of single pixels
+ * in the half-resolution 3D frame */
+#define PRINT_DEPTH	0.16f
+#define PRINT_PROUD	0.01f	/* the picture in front of the frame's face */
+#define PRINT_ASPECT0	(4.0f / 3.0f)	/* until the picture says its own */
+static struct x7_vert pv[PRINT_QUADS * 4];
+static struct x7_tri ptri[PRINT_QUADS * 2];
+static struct x7_mesh pmesh;
+static struct shelf_mesh ppm;		/* the print, posed */
+static struct shelf psh;
+static int psh_key = -1, psh_model;
+static float psh_aspect;
+static char psh_file[192];
+/* the picture: made by thumb.c in a process of its own, once per pick */
+static struct thumb *thb;
+static int thb_state;			/* 0 none, 3 the pick resting, 1 being
+					   made, 2 here, -1 none to be had */
+static char thb_file[192];
+static int thb_cut;			/* thb_file's path was cut */
+static long long thb_since;		/* the pick's time */
+/* the pick rests this long before its picture is asked for */
+#define PHOTO_REST_MS	180
+
+static void print_quad(int *nv, int *nt, const float c[4][3], uint16_t col,
+		       int image)
+{
+	static const float uv[2][6] = {
+		{ 0, 0, 1, 0, 1, 1 }, { 0, 0, 1, 1, 0, 1 },
+	};
+	int b = *nv, k;
+
+	for (k = 0; k < 4; k++) {
+		memcpy(pv[b + k].p, c[k], sizeof(pv[0].p));
+		pv[b + k].part = 0xFF;
+	}
+	for (k = 0; k < 2; k++) {
+		struct x7_tri *t = &ptri[*nt + k];
+
+		memset(t, 0, sizeof(*t));
+		t->a = (uint16_t)b;
+		t->b = (uint16_t)(b + 1 + k);
+		t->c = (uint16_t)(b + 2 + k);
+		t->color = col;
+		t->flags = image ? X7_TRI_IMAGE : 0;
+		memcpy(t->uv, uv[k], sizeof(t->uv));
+	}
+	*nv += 4;
+	*nt += 2;
+}
+
+/* the print for a picture of this aspect (width / height); every quad
+ * goes round counter-clockwise seen from outside, as the models' do */
+static void print_build(float aspect)
+{
+	const uint16_t frame = RGB(0xF4, 0xF2, 0xEC);
+	float b = PRINT_BORDER, d = PRINT_DEPTH / 2, ph = 1, pw = aspect * ph;
+	float x0 = -pw / 2 - b, x1 = pw / 2 + b, y0 = 0, y1 = ph + 2 * b;
+	float xi0 = -pw / 2, xi1 = pw / 2, yi0 = b, yi1 = b + ph;
+	int nv = 0, nt = 0, i, k;
+	/* the picture stands a hair proud of the frame's front: one whole
+	 * front behind it rather than four strips round it, so no seam
+	 * between edge-sharing triangles shows the page through */
+	float dp = d + PRINT_PROUD;
+	const float q[PRINT_QUADS][4][3] = {
+		/* the front, then the picture */
+		{ { x0, y0, d }, { x1, y0, d }, { x1, y1, d }, { x0, y1, d } },
+		{ { xi0, yi0, dp }, { xi1, yi0, dp }, { xi1, yi1, dp },
+		  { xi0, yi1, dp } },
+		/* the back, the sides, the top and the foot */
+		{ { x1, y0, -d }, { x0, y0, -d }, { x0, y1, -d }, { x1, y1, -d } },
+		{ { x0, y0, -d }, { x0, y0, d }, { x0, y1, d }, { x0, y1, -d } },
+		{ { x1, y0, d }, { x1, y0, -d }, { x1, y1, -d }, { x1, y1, d } },
+		{ { x0, y1, d }, { x1, y1, d }, { x1, y1, -d }, { x0, y1, -d } },
+		{ { x0, y0, -d }, { x1, y0, -d }, { x1, y0, d }, { x0, y0, d } },
+	};
+
+	for (i = 0; i < PRINT_QUADS; i++)
+		print_quad(&nv, &nt, q[i], frame, i == 1);
+	memset(&pmesh, 0, sizeof(pmesh));
+	pmesh.nverts = nv;
+	pmesh.ntris = nt;
+	pmesh.v = pv;
+	pmesh.t = ptri;
+	/* the picture's own aspect: r3d then crops nothing of it */
+	pmesh.aspect = aspect;
+	/* no picture (yet, or none to be had): a pale card */
+	pmesh.fallback = theme_is_dark() ? RGB(0x5A, 0x5E, 0x6A) :
+					   RGB(0xD4, 0xD7, 0xDE);
+	for (k = 0; k < 3; k++) {
+		pmesh.bmin[k] = 1e30f;
+		pmesh.bmax[k] = -1e30f;
+	}
+	for (i = 0; i < nv; i++)
+		for (k = 0; k < 3; k++) {
+			pmesh.bmin[k] = fminf(pmesh.bmin[k], pv[i].p[k]);
+			pmesh.bmax[k] = fmaxf(pmesh.bmax[k], pv[i].p[k]);
+		}
+}
+
+static float thb_aspect(const char *file)
+{
+	if (thb_state == 2 && !strcmp(thb_file, file) && thb->h > 0)
+		return (float)thb->w / (float)thb->h;
+	return PRINT_ASPECT0;
+}
+
+/* the column's scene for the picked file: built again for another file,
+ * another look, or a picture whose shape is not the print's */
+static void photo_scene(const struct stors_item *it)
+{
+	static const float box[8 * 3] = {
+		-6, 0, -0.5f, 6, 0, -0.5f, -6, 9, -0.5f, 6, 9, -0.5f,
+		-6, 0, 0.5f, 6, 0, 0.5f, -6, 9, 0.5f, 6, 9, 0.5f,
+	};
+	const char *file = it ? it->path : "";
+	float aspect = thb_aspect(file);
+	const struct x7_mesh *m;
+	float *pts;
+
+	if (psh_key == look_key() && !strcmp(psh_file, file) && psh.pic[0] &&
+	    fabsf(aspect - psh_aspect) < 0.02f)
+		return;
+	psh_key = look_key();
+	snprintf(psh_file, sizeof(psh_file), "%s", file);
+	psh_aspect = aspect;
+	shelf_pose_free(&ppm);
+	psh_model = 0;
+	if (it) {
+		print_build(aspect);
+		psh_model = shelf_pose(&ppm, &pmesh, 10.0f, -16.0f) == 0;
+	}
+	if (psh_model) {
+		pts = shelf_points(&ppm);
+		if (!pts)
+			return;
+		shelf_setup_room(&psh, pts, ppm.m.nverts, 16, 0.62f, GAME_X,
+				 SCENE_Y, 320 - GAME_X, look_game(),
+				 GAME_PANEL_MAX);
+		shelf_points_free(pts);
+		m = &ppm.m;
+		shelf_build(&psh, &m, 1, NULL, NULL, 0);
+	} else {
+		shelf_setup(&psh, box, 8, 16, 0.62f, GAME_X, SCENE_Y,
+			    320 - GAME_X, 0, 0, look_game());
+		shelf_build(&psh, NULL, 0, NULL, NULL, 0);
+	}
+}
+
+/* the picture for the picked file: asked for once the pick has rested
+ * (holding Down through the list starts no decoder per row) */
+static void photo_want(const struct stors_item *it)
+{
+	if (!it) {
+		thumb_cancel();
+		thb_state = 0;
+		thb_file[0] = 0;
+		return;
+	}
+	if (!strcmp(thb_file, it->path))
+		return;
+	thumb_cancel();
+	snprintf(thb_file, sizeof(thb_file), "%s", it->path);
+	thb_cut = it->cut;
+	thb_state = 3;
+	thb_since = now_ms();
+}
+
+static int photo_pending(void)
+{
+	return thb_state == 1 || thb_state == 3;
+}
+
+/* the decoder started on the rested pick */
+static void photo_start(void)
+{
+	char root[600], helper[600];
+
+	thb_state = -1;
+	if (!thb)
+		thb = st_alloc(sizeof(*thb));
+	/* a cut path names another file (or none): no picture of it. The
+	 * file is opened a part of the path at a time under the card's
+	 * root; the decoder is a program of its own (thumb.h), and without
+	 * it there is no picture */
+	if (thb && !thb_cut) {
+		path_of(root, sizeof(root), "/share");
+		path_of(helper, sizeof(helper), THUMB_HELPER);
+		if (thumb_start(helper, root, thb_file) == 0)
+			thb_state = 1;
+	}
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: storage thumb start %s state=%d\n", thb_file,
+		thb_state);
+#endif
+}
+
+/* from the frame loop: 1 when the picture came (or will not) */
+static int photo_tick(void)
+{
+	int r;
+
+	if (thb_state == 3) {
+		if (now_ms() - thb_since < PHOTO_REST_MS)
+			return 0;
+		photo_start();
+		if (thb_state != 1)
+			return 1;	/* "No preview" at once */
+	}
+	if (thb_state != 1)
+		return 0;
+	r = thumb_poll(thb);
+#ifdef X7_HEADLESS
+	/* the test build's clock is not the wall's: a script can ask the
+	 * page to wait for the picture, so what it sees does not depend on
+	 * how fast the PC decodes */
+	if (getenv("X7FE_THUMB_WAIT"))
+		while (r == THUMB_WAIT) {
+			usleep(2000);
+			r = thumb_poll(thb);
+		}
+#endif
+	if (r == THUMB_WAIT)
+		return 0;
+	thb_state = r == THUMB_DONE ? 2 : -1;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: storage thumb %s %dx%d %s\n",
+		r == THUMB_DONE ? "done" : "none", r == THUMB_DONE ? thb->w : 0,
+		r == THUMB_DONE ? thb->h : 0, thb_file);
+#endif
+	return 1;
+}
+
+static void draw_photo_column(const struct stors_item *it)
+{
+	char buf[200], dir[220], v[48];
+	struct r3d_item ri;
+	uint16_t ink2 = lk_ink_front();
+	int P0, n = 0, tx, tr, tw, i;
+
+	photo_want(it);
+	photo_scene(it);
+	memset(&ri, 0, sizeof(ri));
+	if (psh_model) {
+		shelf_item(&psh, &ri, &ppm.m);
+		if (it && thb_state == 2 && !strcmp(thb_file, it->path)) {
+			ri.tex = thb->px;
+			ri.tw = thb->w;
+			ri.th = thb->h;
+		}
+		n = 1;
+	}
+	shelf_draw(&psh, 1, &ri, n);
+	gfx_set_clip(0, 0, 640, 480);
+	/* the hint row on the page colour, as on the Games page */
+	gfx_fill(2 * GAME_X, FOOT_Y, 640 - 2 * GAME_X, 480 - FOOT_Y,
+		 psh.look.page);
+	if (!it)
+		return;
+	P0 = psh.panel_top;
+	tx = psh.face_x0 + GAME_PAD;
+	tr = psh.face_x1 - GAME_RIGHT;
+	tw = tr - tx;
+	gfx_text_fit(buf, sizeof(buf), 20, tw, base_of(it->path));
+	gfx_text(tx, P0 + 14, 20, C_INK, buf);
+	folder_of(dir, sizeof(dir), it->path);
+	gfx_text_fit(buf, sizeof(buf), 15, tw, dir);
+	gfx_text(tx, P0 + 40, 15, ink2, buf);
+	for (i = 0; i < 2; i++) {
+		static const char *const lab[2] = { N_("Size"), N_("Date") };
+		int y = P0 + 70 + 22 * i;
+
+		if (i == 0)
+			size_str(v, sizeof(v), it->bytes);
+		else
+			date_of(v, sizeof(v), it->mtime, 1);
+		gfx_text_fit(buf, sizeof(buf), 15,
+			     tw - 8 - gfx_text_width(15, v), T(lab[i]));
+		gfx_text(tx, y, 15, ink2, buf);
+		gfx_text_right(tr, y, 15, C_INK, v);
+	}
+	if (thb_state == -1) {
+		gfx_text_fit(buf, sizeof(buf), 15, tw, T("No preview"));
+		gfx_text(tx, P0 + 70 + 44, 15, ink2, buf);
+	}
+}
+
 static void files_draw(struct page *p)
 {
-	int scan = cats[list_cat].scan, n, i;
-	char sub[260], dir[200], when[32], sz[32];
+	int scan = cats[list_cat].scan, i, photos = list_cat == C_PHOTOS;
+	int x1 = photos ? 390 : 620;
+	char sub[260], dir[220], when[32], sz[32];
 	uint64_t big = 0;
 
 	(void)p;
 	data_open();
 	gfx_set_clip(0, 0, 640, 480);
 	if (!D.ss) {
-		list_status(320, cats[list_cat].id, 0, "");
+		list_status(photos ? 200 : 320, cats[list_cat].id, 0, "");
 		return;
 	}
-	n = storscan_nitems(D.ss, scan);
-	fl.n = n;
+	fl.n = files_rows();
 	list_clamp(&fl);
-	for (i = 0; i < n; i++) {
-		const struct stors_item *it = storscan_item(D.ss, scan, i);
+	for (i = 0; i < fl.n; i++) {
+		const struct stors_item *it = storscan_item(D.ss, scan, fidx[i]);
 
 		if (it && it->bytes > big)
 			big = it->bytes;
 	}
-	list_status(320, cats[list_cat].id, n, T(files_empty(list_cat)));
-	for (i = fl.first; i < n && i < fl.first + LIST_ROWS; i++) {
-		const struct stors_item *it = storscan_item(D.ss, scan, i);
-		const char *b;
+	if (photos)
+		draw_photo_column(files_picked());
+	list_status(photos ? 200 : 320, cats[list_cat].id, fl.n,
+		    T(files_empty(list_cat)));
+	for (i = fl.first; i < fl.n && i < fl.first + LIST_ROWS; i++) {
+		const struct stors_item *it = storscan_item(D.ss, scan, fidx[i]);
 
 		if (!it)
 			continue;
-		b = base_of(it->path);
-		snprintf(dir, sizeof(dir), "X7DATA/%.*s",
-			 b > it->path ? (int)(b - it->path - 1) : 0, it->path);
-		if (list_cat == C_PHOTOS) {
-			time_t t = (time_t)(it->mtime / 1000000000LL);
-			struct tm tmv;
-
-			if (localtime_r(&t, &tmv))
-				strftime(when, sizeof(when), "%Y-%m-%d", &tmv);
-			else
-				when[0] = 0;
+		folder_of(dir, sizeof(dir), it->path);
+		if (photos) {
+			date_of(when, sizeof(when), it->mtime, 0);
 			snprintf(sub, sizeof(sub), "%s · %s", when, dir);
 		} else {
 			snprintf(sub, sizeof(sub), "%s", dir);
 		}
-		list_row(10, 620, LIST_Y + (i - fl.first) * ROW_H, i == fl.sel,
-			 b, sub, it->bytes, big, cat_col[list_cat]);
+		list_row(10, x1, LIST_Y + (i - fl.first) * ROW_H, i == fl.sel,
+			 base_of(it->path), sub, it->bytes, big,
+			 cat_col[list_cat]);
 	}
-	list_track(&fl, 625);
+	list_track(&fl, x1 + 5);
 	size_str(sz, sizeof(sz), D.bytes[list_cat]);
 	draw_crumb_info(D.scanning ? T("Checking the card...") : sz);
+	if (P.kind)
+		draw_panel();
 }
 
 static int files_key(struct page *p, int k)
 {
+	const struct stors_item *it;
+
 	(void)p;
-	return list_key(&fl, k);
+	if (P.kind)
+		return panel_key(k);
+	if (list_key(&fl, k))
+		return 1;
+	if (k == K_X) {
+		it = files_picked();
+		if (it)
+			open_file_panel(it, cats[list_cat].scan);
+		return 1;
+	}
+	return 0;
 }
 
 static int files_hints(struct page *p, const char *const **l,
 		       const char *const **n)
 {
-	static const char *const letters[] = { "B" };
-	static const char *const labels[] = { N_("BACK") };
+	static const char *const letters[] = { "X", "B" };
+	static const char *const labels[] = { N_("OPTIONS"), N_("BACK") };
 
 	(void)p;
+	if (P.kind)
+		return panel_hints(l, n);
 	*l = letters;
 	*n = labels;
-	return 1;
+	if (!files_picked()) {	/* X is for a file */
+		*l = letters + 1;
+		*n = labels + 1;
+		return 1;
+	}
+	return 2;
 }
 
 static void files_build(struct page *p)
@@ -2580,12 +3268,20 @@ static void files_build(struct page *p)
 	}
 }
 
+/* back to Storage: no picture is made for a page no longer shown */
+static void files_leave(struct page *p)
+{
+	(void)p;
+	photo_want(NULL);
+}
+
 static const struct page_def pd_st_files = {
 	.name = N_("Music"),
 	.build = files_build,
 	.key = files_key,
 	.draw = files_draw,
 	.hints = files_hints,
+	.leave = files_leave,
 	.anim = list_anim,
 	.bg = page_bg,
 };
@@ -2706,6 +3402,18 @@ void storage_release(void)
 	gmesh_free();
 	gsh_key = -1;
 	gsh_file[0] = 0;
+	/* the photo's print and its picture (a picture still being made
+	 * is dropped: its process ended) */
+	thumb_cancel();
+	st_free(thb);
+	thb = NULL;
+	thb_state = 0;
+	thb_file[0] = 0;
+	shelf_free(&psh);
+	shelf_pose_free(&ppm);
+	psh_model = 0;
+	psh_key = -1;
+	psh_file[0] = 0;
 	st_free(gidx);
 	gidx = NULL;
 	gidx_seq = -1;

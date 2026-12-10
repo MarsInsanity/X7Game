@@ -55,7 +55,27 @@ Every byte is counted (more trees under the same directory):
 
 The trees are removed at the end.
 
-`make run` then runs `reopen.sh` (alone: `make scenario`, or
+Deleting one file of a file category (`storscan_delete_item()`, in
+`test_storscan`): every refusal (a path that climbs out, an absolute one,
+an empty, "." or backslash part, a folder, a missing file, another
+category's folder, a link to a BIOS file, a path through a linked folder,
+a FIFO, Games, Saves, BIOS and System, an app's folders, a path past
+`PATH_MAX`), nothing touched by any of them; a dry run; each category's
+delete; the Photos total after a rescan; a path longer than a list item
+holds is listed, marked cut (and the mark survives the cache).
+
+`test_thumb` (thumb.c, the photo thumbnails; `fixtures/make.py` made the
+kept pictures): the PNGs and JPEGs (baseline and progressive, RGB, RGBA,
+grey) come out the right size and the right way round, in this process
+and through the child, the same; a PNG cut in half, a JPEG cut short, a
+header and noise, a GIF, a BMP, text, a 20000 x 20000 header, a picture
+past the pixel bound and one needing more than the decoder's heap all
+come out as "no picture" through the child, never a crash or a hang; a
+folder, a FIFO, a link, an empty file and a relative path are not even
+started; a cancel ends and reaps the child. The valid pictures are
+decoded in the test's own process with UBSan stopping on any report.
+
+`make run` then runs `reopen.sh` and `photos.sh` (alone: `make scenario`, or
 `bash tests/storscan/reopen.sh`): the frontend's ASan test build
 (`tests/frontend/common.sh`, in a work directory and a `/share` of its
 own) drives Settings > Storage > Games: opened, left and opened again
@@ -67,6 +87,19 @@ snapshots: every visit shows the rows or "Checking the card... N%",
 never an empty list where there are games and never a blank list area;
 the empty message only once the card is read; the progress never goes
 back.
+
+`photos.sh`, on a card two thirds free with a screenshot, a photo, a
+picture too big to open, one with a name too long for the list and one
+that is no picture: in both themes, the print on the ledge shows the
+thumbnail (its red and blue halves found on the screen), the big one and
+the one that is no picture show none, the long name gets none; X, Delete
+and the confirmation (a dry run of the picked file) for a photo and for
+a song: the file gone, the others kept, exactly its bytes freed, a toast,
+a rescan; the long name's Delete is off and the file stays; the BIOS file
+is untouched. And the storage block: the light page's Free part light
+and apart from System's grey, the dark page's still dark.
+(`X7FE_THUMB_WAIT=1` makes the test build wait for each picture, so the
+result does not depend on how fast the PC decodes.)
 
 Then `gone.sh` (alone: `bash tests/storscan/gone.sh`): on Storage >
 Games, a game's save states deleted, then the game with its saves and

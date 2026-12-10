@@ -46,6 +46,10 @@ struct shelf_look {
 	int end;
 	int end_inset;		/* frame px from the column's left edge */
 	int end_cut;		/* the frame row the page covers it from */
+	/* the model's shadows on the shelf (the soft one and the contact
+	 * one), times this; 0: their own strength (1). The Storage page's
+	 * light look softens them, its bar being long and low */
+	float shadow;
 };
 
 /* a canvas laid on the shelf: premultiplied colour and coverage, w x h

@@ -69,6 +69,9 @@ struct stors_item {
 	char path[192];		/* path under /share */
 	uint64_t bytes;
 	int64_t mtime;
+	uint8_t cut;		/* the path was longer than path[]: shown cut,
+				   never deleted (a cut path names another
+				   file, or none) */
 };
 
 struct stors_free {
@@ -179,5 +182,18 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 #define STORS_DEL_STATES	2
 int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			       int what, int dry_run, struct stors_free *freed);
+
+/* One file of a file category (STORS_PHOTOS, MUSIC, VIDEO, BOOKS, OTHER),
+ * rel its path under /share as the item lists have it. Refused (-1,
+ * nothing touched) unless rel is a plain relative path (no "." or ".."
+ * part, no empty part, no backslash) inside that category's own folders
+ * (Photos: screenshots/ and photos/; Other: a file directly on the card or
+ * in a folder no category or the system owns), every folder on the way a
+ * real folder on the card (a link is refused, not followed) and the file
+ * itself a regular file there. Games, Saves, BIOS and System are never
+ * deleted here. dry_run only checks and counts. 0 done (freed: 1 file,
+ * its size), -1 refused or failed. */
+int storscan_delete_item(struct storscan *s, int cat, const char *rel,
+			 int dry_run, struct stors_free *freed);
 
 #endif

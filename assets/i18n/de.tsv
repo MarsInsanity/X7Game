@@ -1,6 +1,7 @@
 # German - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	„%s“ (%s) wird aus %s entfernt. Das lässt sich nicht rückgängig machen.
 "%s" is there already. Replace it?	"%s" gibt es schon. Ersetzen?
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d Savestate wird gelöscht (%s). Das Spiel, seine Spielstände und die des Kindermodus bleiben erhalten. | "%s": %d Savestates werden gelöscht (%s). Das Spiel, seine Spielstände und die des Kindermodus bleiben erhalten.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": Die Spieldatei und ihr Bild werden aus X7DATA entfernt. Spielstände und Savestates bleiben erhalten, auch die des Kindermodus.
@@ -122,6 +123,7 @@ Controls	Steuerung
 Copy each game into the folder for its system on the SD card.	Kopiere jedes Spiel in den Ordner seines Systems auf der SD-Karte.
 Could not clear everything: %s freed	Nicht alles konnte geleert werden: %s frei
 Could not create the bug report	Der Fehlerbericht konnte nicht erstellt werden
+Could not delete %s	%s konnte nicht gelöscht werden
 Could not delete every old save state: %s freed	Nicht alle alten Savestates konnten gelöscht werden: %s frei
 Could not delete every save state: %s freed	Nicht alle Savestates konnten gelöscht werden: %s frei
 Could not delete everything of %s	%s konnte nicht vollständig gelöscht werden
@@ -158,6 +160,8 @@ Delete old save states?	Alte Savestates löschen?
 Delete the game, its saves and states?	Spiel, Spielstände und Savestates löschen?
 Delete the game, keep its saves	Spiel löschen, Spielstände behalten
 Delete the game, saves and states	Spiel, Spielstände und Savestates löschen
+Delete this file	Diese Datei löschen
+Delete this file?	Diese Datei löschen?
 Delete this game?	Dieses Spiel löschen?
 Deleted %s	%s gelöscht
 Deleted %s (gamelist.xml not updated)	%s gelöscht (gamelist.xml nicht aktualisiert)
@@ -165,6 +169,7 @@ Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s f
 Deleted %s, but not every save could be deleted: %s freed	%s gelöscht, aber nicht alle Spielstände ließen sich löschen: %s frei
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s mit Spielständen und Savestates gelöscht (gamelist.xml nicht aktualisiert): %s frei
 Deleted %s, its saves and states: %s freed	%s mit Spielständen und Savestates gelöscht: %s frei
+Deleted %s: %s freed	%s gelöscht: %s frei
 Deleting...	Wird gelöscht...
 Developer	Entwickler
 Developer options	Entwickleroptionen
@@ -205,6 +210,7 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+Folder: %s	Ordner: %s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Bei jedem Spiel bleiben die %d neuesten Savestates, ältere werden gelöscht: %d Datei, %s. Spielstände und die des Kindermodus bleiben erhalten. | Bei jedem Spiel bleiben die %d neuesten Savestates, ältere werden gelöscht: %d Dateien, %s. Spielstände und die des Kindermodus bleiben erhalten.
 Forget the colors picked for single games	Die für einzelne Spiele gewählten Farben vergessen
 Free	Frei
@@ -263,6 +269,7 @@ Month	Monat
 MOVE	BEWEGEN
 Music	Musik
 Name	Name
+name too long	Name zu lang
 Native Menu	Eigenes Menü
 Never	Nie
 New best!	Neuer Bestwert!
@@ -284,6 +291,7 @@ No music on the card	Keine Musik auf der Karte
 No need, you are already a developer	Nicht nötig, du bist bereits Entwickler
 No other files on the card	Keine sonstigen Dateien auf der Karte
 No photos or screenshots on the card	Keine Fotos oder Screenshots auf der Karte
+No preview	Keine Vorschau
 No saves on the card	Keine Spielstände auf der Karte
 No systems with games	Keine Systeme mit Spielen
 No videos on the card	Keine Videos auf der Karte
@@ -335,6 +343,7 @@ Preparing memory, the game starts in a few seconds...	Speicher wird vorbereitet,
 Press A to hop	Drück A zum Hüpfen
 Press A to start	Drück A zum Starten
 Press any button	Beliebige Taste drücken
+protected	geschützt
 Publisher	Publisher
 PUNCH	BOXEN
 Purple	Lila
@@ -407,6 +416,7 @@ Shift	Shift
 Show frame time	Bildzeit anzeigen
 Show the charge in the status bar	Ladestand in der Statusleiste zeigen
 Show the system messages while starting and stopping	Systemmeldungen beim Starten und Beenden anzeigen
+Size	Größe
 Size: %.1f MB	Größe: %.1f MB
 Size: %lld KB	Größe: %lld KB
 Size: ?	Größe: ?

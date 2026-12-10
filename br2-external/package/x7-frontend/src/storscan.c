@@ -51,6 +51,7 @@
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,8 +68,9 @@
  * state names, the child-mode saves; 4: every folder walked (a cache of
  * 3 can miss whole system folders), the unmatched, allocated and skipped
  * numbers; 5: the card's used bytes in the header, whole save keys up
- * to STORS_KEY_MAX (a cache of 4 has keys cut at 63 bytes) */
-#define CACHE_VERSION	5u
+ * to STORS_KEY_MAX (a cache of 4 has keys cut at 63 bytes); 6: a list
+ * item says when its path was cut (such an item is never deleted) */
+#define CACHE_VERSION	6u
 /* a file name and its NUL: a name is at most 255 bytes, so a key made
  * from one in a buffer of this size is never cut */
 #define NAME_BUF	256
@@ -574,6 +576,7 @@ static void item_add(struct stors_result *r, int cat, const char *rel,
 		return;
 	if (n < STORS_MAX_ITEMS) {
 		copy_str(v[n].path, sizeof(v[n].path), rel);
+		v[n].cut = strlen(rel) >= sizeof(v[n].path);
 		v[n].bytes = bytes;
 		v[n].mtime = mtime;
 		r->nlist[cat] = n + 1;
@@ -595,6 +598,7 @@ static void item_add(struct stors_result *r, int cat, const char *rel,
 		return;
 	}
 	copy_str(v[worst].path, sizeof(v[worst].path), rel);
+	v[worst].cut = strlen(rel) >= sizeof(v[worst].path);
 	v[worst].bytes = bytes;
 	v[worst].mtime = mtime;
 }
@@ -1322,8 +1326,10 @@ static void scan_root_other(struct storscan *s)
 
 		if (!strcmp(rel, ".") || !strcmp(rel, ".."))
 			continue;
+		/* "Roms" made on a PC is roms on the card (exFAT and FAT
+		 * do not tell case apart): its category's, never Other's */
 		for (i = 0; known_dirs[i]; i++)
-			if (!strcmp(rel, known_dirs[i])) {
+			if (!strcasecmp(rel, known_dirs[i])) {
 				known = 1;
 				break;
 			}
@@ -1766,6 +1772,7 @@ static uint64_t result_hash(const struct stors_result *r)
 		hash_u64(&h, (uint64_t)r->nlist[c]);
 		for (j = 0; j < r->nlist[c]; j++) {
 			hash_str(&h, r->list[c][j].path);
+			hash_u64(&h, r->list[c][j].cut);
 			hash_u64(&h, r->list[c][j].bytes);
 			hash_u64(&h, (uint64_t)r->list[c][j].mtime);
 		}
@@ -1968,6 +1975,7 @@ static void save_one(struct storscan *s)
 				put_u64(s->cf, it->bytes);
 				put_u64(s->cf, (uint64_t)it->mtime);
 				put_str(s->cf, it->path);
+				put_u32(s->cf, it->cut);
 				s->save_j++;
 			} else {
 				s->save_i++;
@@ -2100,13 +2108,16 @@ int storscan_load_cache(struct storscan *s)
 
 		for (j = 0; j < (int)nl[i]; j++) {
 			uint64_t b, m;
+			uint32_t cut;
 
 			if (get_u64(f, &b) || get_u64(f, &m) ||
 			    get_str(f, s->view.list[c][j].path,
-				    sizeof(s->view.list[c][j].path)))
+				    sizeof(s->view.list[c][j].path)) ||
+			    get_u32(f, &cut) || cut > 1)
 				goto bad;
 			s->view.list[c][j].bytes = b;
 			s->view.list[c][j].mtime = (int64_t)m;
+			s->view.list[c][j].cut = (uint8_t)cut;
 		}
 		s->view.nlist[c] = (int)nl[i];
 	}
@@ -2887,6 +2898,152 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			rc = -1;
 	}
 	closedir(d);
+	if (freed)
+		*freed = f;
+	return rc;
+}
+
+/* ------------------------------------------------ one file of a category */
+
+/* folders of the card that look like Other's but are an app's: the Apps
+ * tab installs and removes them whole, a file taken out of one could
+ * break the app */
+static const char *const app_dirs[] = { "apps", "appdata", NULL };
+
+/* the card's file systems (exFAT, FAT) do not tell "Roms" from "roms":
+ * neither does this */
+static int in_list(const char *name, const char *const *v)
+{
+	int i;
+
+	for (i = 0; v[i]; i++)
+		if (!strcasecmp(name, v[i]))
+			return 1;
+	return 0;
+}
+
+static int cat_owns(int cat, const char *first, int last);
+
+/* is the folder st (just opened from the card's root rfd) one of the
+ * card's own folders that cat does not own, under another name? The
+ * names differ only in case, or one is FAT's 8.3 name of the other: the
+ * file system finds the same folder by both, so the folder itself is
+ * compared, not its name */
+static int alias_of_protected(int rfd, int cat, const struct stat *st)
+{
+	const char *const *lists[2] = { known_dirs, app_dirs };
+	struct stat p;
+	int l, i;
+
+	for (l = 0; l < 2; l++)
+		for (i = 0; lists[l][i]; i++) {
+			if (cat_owns(cat, lists[l][i], 0))
+				continue;	/* its own folder */
+			if (!fstatat(rfd, lists[l][i], &p, AT_SYMLINK_NOFOLLOW) &&
+			    S_ISDIR(p.st_mode) && p.st_dev == st->st_dev &&
+			    p.st_ino == st->st_ino)
+				return 1;
+		}
+	return 0;
+}
+
+/* may a file whose path starts with folder first (or is the file itself,
+ * last 1) be deleted as one of cat's? */
+static int cat_owns(int cat, const char *first, int last)
+{
+	static const char *const photos[] = { "screenshots", "photos", NULL };
+	static const char *const music[] = { "music", NULL };
+	static const char *const videos[] = { "videos", NULL };
+	static const char *const books[] = { "books", NULL };
+
+	switch (cat) {
+	case STORS_PHOTOS:
+		return !last && in_list(first, photos);
+	case STORS_MUSIC:
+		return !last && in_list(first, music);
+	case STORS_VIDEO:
+		return !last && in_list(first, videos);
+	case STORS_BOOKS:
+		return !last && in_list(first, books);
+	case STORS_OTHER:
+		/* a file directly on the card, or in a folder that is no
+		 * category's and no app's */
+		return last || (!in_list(first, known_dirs) &&
+				!in_list(first, app_dirs));
+	default:
+		/* Games, Saves, BIOS, System: never from here */
+		return 0;
+	}
+}
+
+int storscan_delete_item(struct storscan *s, int cat, const char *rel,
+			 int dry_run, struct stors_free *freed)
+{
+	char buf[STORS_REL_MAX], *part, *next;
+	struct stors_free f = { 0, 0 };
+	struct stat st;
+	int dfd, rc = -1, first = 1;
+	size_t l;
+
+	if (freed)
+		*freed = f;
+	if (!s || !s->have_root || !rel)
+		return -1;
+	l = strlen(rel);
+	/* a plain relative path: no root, no backslash, no empty, "." or
+	 * ".." part (so it cannot climb out of the folder it names); and no
+	 * longer than a list item holds whole (a cut path names another
+	 * file, or none) */
+	if (!l || l >= sizeof(((struct stors_item *)0)->path) - 1 ||
+	    rel[0] == '/' || rel[l - 1] == '/' || strchr(rel, '\\'))
+		return -1;
+	memcpy(buf, rel, l + 1);
+	dfd = open(s->root, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (dfd < 0)
+		return -1;
+	if (fstat(dfd, &st) || st.st_dev != s->root_dev)
+		goto out;
+	for (part = buf; ; part = next) {
+		char *slash = strchr(part, '/');
+		int nfd;
+
+		if (slash)
+			*slash = 0;
+		next = slash ? slash + 1 : NULL;
+		if (!part[0] || !strcmp(part, ".") || !strcmp(part, ".."))
+			goto out;
+		if (first && !cat_owns(cat, part, !next))
+			goto out;
+		if (!next)
+			break;
+		/* a real folder of the card, opened without following a
+		 * link: what was checked is what is walked into */
+		nfd = openat(dfd, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW |
+			     O_CLOEXEC);
+		if (nfd < 0 || fstat(nfd, &st) || st.st_dev != s->root_dev ||
+		    (first && alias_of_protected(dfd, cat, &st))) {
+			if (nfd >= 0)
+				close(nfd);
+			goto out;
+		}
+		close(dfd);
+		dfd = nfd;
+		first = 0;
+	}
+	if (fstatat(dfd, part, &st, AT_SYMLINK_NOFOLLOW) ||
+	    !S_ISREG(st.st_mode) || st.st_dev != s->root_dev)
+		goto out;
+	/* the storage cache is the scanner's own, never a user's file */
+	if (cat == STORS_OTHER && !strcmp(rel, CACHE_NAME))
+		goto out;
+	if (!dry_run && unlinkat(dfd, part, 0))
+		goto out;
+	f.bytes = (uint64_t)st.st_size;
+	f.files = 1;
+	rc = 0;
+out:
+	if (dfd >= 0)
+		close(dfd);
 	if (freed)
 		*freed = f;
 	return rc;

@@ -1,6 +1,7 @@
 # Japanese - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	「%s」（%s）を%sから削除します。元に戻せません。
 "%s" is there already. Replace it?	"%s" はすでにあります。上書きしますか？
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s"：%d 個のステートセーブを削除します（%s）。ゲーム、セーブ、子供モードのセーブは残ります。
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：ゲームファイルとその画像が X7DATA から削除されます。セーブとステートセーブは残ります。子供モードのセーブも残ります。
@@ -122,6 +123,7 @@ Controls	操作
 Copy each game into the folder for its system on the SD card.	各ゲームを SD カード上のそのシステムのフォルダーにコピーしてください。
 Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
 Could not create the bug report	バグレポートを作成できませんでした
+Could not delete %s	%sを削除できませんでした
 Could not delete every old save state: %s freed	古いステートセーブをすべては削除できませんでした：%s 解放
 Could not delete every save state: %s freed	ステートセーブをすべては削除できませんでした：%s 解放
 Could not delete everything of %s	%s をすべて削除できませんでした
@@ -158,6 +160,8 @@ Delete old save states?	古いステートセーブを削除しますか？
 Delete the game, its saves and states?	ゲームとセーブ、ステートセーブを削除しますか？
 Delete the game, keep its saves	ゲームを削除（セーブは残す）
 Delete the game, saves and states	ゲーム・セーブ・ステートセーブを削除
+Delete this file	このファイルを削除
+Delete this file?	このファイルを削除しますか？
 Delete this game?	このゲームを削除しますか？
 Deleted %s	%s を削除しました
 Deleted %s (gamelist.xml not updated)	%s を削除しました（gamelist.xml は未更新）
@@ -165,6 +169,7 @@ Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s f
 Deleted %s, but not every save could be deleted: %s freed	%s を削除しましたが、一部のセーブを削除できませんでした：%s 解放
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s とセーブ、ステートセーブを削除しました（gamelist.xml は未更新）：%s 解放
 Deleted %s, its saves and states: %s freed	%s とセーブ、ステートセーブを削除しました：%s 解放
+Deleted %s: %s freed	%sを削除しました：%s空きました
 Deleting...	削除中...
 Developer	開発元
 Developer options	開発者向けオプション
@@ -205,6 +210,7 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+Folder: %s	フォルダー：%s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	各ゲームで最新の %d 個のステートセーブを残し、それより古いものを削除します：%d 個のファイル、%s。セーブと子供モードのセーブは残ります。
 Forget the colors picked for single games	個々のゲームで選んだ色を忘れる
 Free	空き
@@ -263,6 +269,7 @@ Month	月
 MOVE	移動
 Music	音楽
 Name	名前
+name too long	名前が長すぎます
 Native Menu	本体メニュー
 Never	なし
 New best!	ベスト更新！
@@ -284,6 +291,7 @@ No music on the card	カードに音楽がありません
 No need, you are already a developer	不要です。すでに開発者です
 No other files on the card	カードにその他のファイルはありません
 No photos or screenshots on the card	カードに写真やスクリーンショットがありません
+No preview	プレビューなし
 No saves on the card	カードにセーブがありません
 No systems with games	ゲームのあるシステムがありません
 No videos on the card	カードに動画がありません
@@ -335,6 +343,7 @@ Preparing memory, the game starts in a few seconds...	メモリを準備中で�
 Press A to hop	A でジャンプ
 Press A to start	A でスタート
 Press any button	どのボタンでも続けます
+protected	保護
 Publisher	発売元
 PUNCH	パンチ
 Purple	紫
@@ -407,6 +416,7 @@ Shift	Shift
 Show frame time	フレーム時間を表示
 Show the charge in the status bar	ステータスバーに残量を表示
 Show the system messages while starting and stopping	起動・終了時にシステムメッセージを表示します
+Size	サイズ
 Size: %.1f MB	サイズ：%.1f MB
 Size: %lld KB	サイズ：%lld KB
 Size: ?	サイズ：？

@@ -1,6 +1,7 @@
 # Portuguese (Brazil) - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) será removido de %s. Não dá para desfazer.
 "%s" is there already. Replace it?	"%s" já existe. Substituir?
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d estado salvo será removido (%s). O jogo, os saves e os saves do modo infantil ficam. | "%s": %d estados salvos serão removidos (%s). O jogo, os saves e os saves do modo infantil ficam.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": o arquivo do jogo e sua imagem são removidos do X7DATA. Os saves e estados salvos ficam, assim como os do modo infantil.
@@ -122,6 +123,7 @@ Controls	Controles
 Copy each game into the folder for its system on the SD card.	Copie cada jogo para a pasta do sistema dele no cartão SD.
 Could not clear everything: %s freed	Não foi possível limpar tudo: %s liberados
 Could not create the bug report	Não foi possível criar o relatório de erro
+Could not delete %s	Não foi possível excluir %s
 Could not delete every old save state: %s freed	Não foi possível excluir todos os estados salvos antigos: %s liberados
 Could not delete every save state: %s freed	Não foi possível excluir todos os estados salvos: %s liberados
 Could not delete everything of %s	Não foi possível excluir tudo de %s
@@ -158,6 +160,8 @@ Delete old save states?	Excluir estados salvos antigos?
 Delete the game, its saves and states?	Excluir o jogo, seus saves e estados?
 Delete the game, keep its saves	Excluir o jogo, manter os saves
 Delete the game, saves and states	Excluir o jogo, saves e estados
+Delete this file	Excluir este arquivo
+Delete this file?	Excluir este arquivo?
 Delete this game?	Excluir este jogo?
 Deleted %s	%s excluído
 Deleted %s (gamelist.xml not updated)	%s excluído (gamelist.xml não atualizado)
@@ -165,6 +169,7 @@ Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s f
 Deleted %s, but not every save could be deleted: %s freed	%s excluído, mas nem todos os saves puderam ser excluídos: %s liberados
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s, os saves e os estados salvos foram excluídos (gamelist.xml não atualizado): %s liberados
 Deleted %s, its saves and states: %s freed	%s, os saves e os estados salvos foram excluídos: %s liberados
+Deleted %s: %s freed	%s excluído: %s liberados
 Deleting...	Excluindo...
 Developer	Desenvolvedor
 Developer options	Opções do desenvolvedor
@@ -205,6 +210,7 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+Folder: %s	Pasta: %s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Em cada jogo, os %d estados salvos mais recentes ficam e os mais antigos são removidos: %d arquivo, %s. Os saves e os saves do modo infantil ficam. | Em cada jogo, os %d estados salvos mais recentes ficam e os mais antigos são removidos: %d arquivos, %s. Os saves e os saves do modo infantil ficam.
 Forget the colors picked for single games	Esquecer as cores escolhidas para jogos individuais
 Free	Livre
@@ -263,6 +269,7 @@ Month	Mês
 MOVE	MOVER
 Music	Música
 Name	Nome
+name too long	nome longo demais
 Native Menu	Menu nativo
 Never	Nunca
 New best!	Novo recorde!
@@ -284,6 +291,7 @@ No music on the card	Nenhuma música no cartão
 No need, you are already a developer	Não precisa, você já é um desenvolvedor
 No other files on the card	Nenhum outro arquivo no cartão
 No photos or screenshots on the card	Nenhuma foto ou captura de tela no cartão
+No preview	Sem prévia
 No saves on the card	Nenhum save no cartão
 No systems with games	Nenhum sistema com jogos
 No videos on the card	Nenhum vídeo no cartão
@@ -335,6 +343,7 @@ Preparing memory, the game starts in a few seconds...	Preparando a memória, o j
 Press A to hop	Aperte A para pular
 Press A to start	Aperte A para começar
 Press any button	Pressione qualquer botão
+protected	protegido
 Publisher	Publicadora
 PUNCH	SOCAR
 Purple	Roxo
@@ -407,6 +416,7 @@ Shift	Shift
 Show frame time	Mostrar tempo de quadro
 Show the charge in the status bar	Mostrar a carga na barra de status
 Show the system messages while starting and stopping	Mostrar as mensagens do sistema ao ligar e desligar
+Size	Tamanho
 Size: %.1f MB	Tamanho: %.1f MB
 Size: %lld KB	Tamanho: %lld KB
 Size: ?	Tamanho: ?

@@ -6,6 +6,7 @@
 # Digits stay 0-9 (printf writes them); tashkeel is not used.
 # key	translation
 "%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	‏سيُحذف "%s" (%s) من %s. لا يمكن التراجع عن ذلك.
 "%s" is there already. Replace it?	‏«%s» موجود بالفعل. هل تريد استبداله؟
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالات حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	‏«%s»: سيزال ملف اللعبة وصورتها من X7DATA. تبقى ملفات حفظها وحالات حفظها، وكذلك ملفات وضع الأطفال.
@@ -127,6 +128,7 @@ Controls	عناصر التحكم
 Copy each game into the folder for its system on the SD card.	انسخ كل لعبة إلى مجلد نظامها على بطاقة SD.
 Could not clear everything: %s freed	تعذر مسح كل شيء: تم تحرير %s
 Could not create the bug report	تعذر إنشاء تقرير الأخطاء
+Could not delete %s	تعذر حذف %s
 Could not delete every old save state: %s freed	تعذر حذف كل حالات الحفظ القديمة: تم تحرير %s
 Could not delete every save state: %s freed	تعذر حذف كل حالات الحفظ: تم تحرير %s
 Could not delete everything of %s	تعذر حذف كل ما يخص %s
@@ -163,6 +165,8 @@ Delete old save states?	حذف حالات الحفظ القديمة؟
 Delete the game, its saves and states?	حذف اللعبة وملفات حفظها وحالاتها؟
 Delete the game, keep its saves	حذف اللعبة مع الاحتفاظ بملفات حفظها
 Delete the game, saves and states	حذف اللعبة وملفات الحفظ والحالات
+Delete this file	حذف هذا الملف
+Delete this file?	هل تريد حذف هذا الملف؟
 Delete this game?	حذف هذه اللعبة؟
 Deleted %s	تم حذف %s
 Deleted %s (gamelist.xml not updated)	تم حذف %s (لم يتم تحديث gamelist.xml)
@@ -170,6 +174,7 @@ Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s f
 Deleted %s, but not every save could be deleted: %s freed	تم حذف %s، لكن تعذر حذف بعض ملفات الحفظ: تم تحرير %s
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	تم حذف %s وملفات حفظها وحالاتها (لم يتم تحديث gamelist.xml): تم تحرير %s
 Deleted %s, its saves and states: %s freed	تم حذف %s وملفات حفظها وحالاتها: تم تحرير %s
+Deleted %s: %s freed	‏تم حذف %s: تحرر %s
 Deleting...	جار الحذف...
 Developer	المطور
 Developer options	خيارات المطور
@@ -210,6 +215,7 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+Folder: %s	المجلد: %s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملف، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملف، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملف، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملفات، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملفا، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملف، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال.
 Forget the colors picked for single games	نسيان الألوان المختارة لألعاب بعينها
 Free	المتاح
@@ -260,11 +266,13 @@ load state	تحميل الحالة
 Loading games...	جار تحميل الألعاب...
 Low-battery warning	تحذير انخفاض البطارية
 MOVE	تنقل
+name too long	الاسم طويل جدا
 No battery history yet	لا يوجد سجل بعد
 No button pressed: standby comes soon.	لم يتم الضغط على أي زر: سيبدأ وضع الاستعداد قريبا.
 No button pressed: the console switches off soon.	لم يتم الضغط على أي زر: سيتم إيقاف تشغيل الجهاز قريبا.
 No estimate yet	لا يوجد تقدير بعد
 No full charge yet	لم تُشحن بالكامل بعد
+No preview	لا توجد معاينة
 Non-games, unscraped files	ما ليس ألعابا، الملفات غير المعروفة
 Not supported on this console	غير مدعوم على هذا الجهاز
 Now	الآن
@@ -274,6 +282,7 @@ Options	الخيارات
 Other apps	تطبيقات أخرى
 PLAY	العب
 POWER puts it to sleep; hold POWER to switch off	‏POWER للاستعداد؛ اضغط عليه مطولًا لإيقاف التشغيل
+protected	محمي
 Save the battery when it sleeps long	يوفّر البطارية عند الاستعداد الطويل
 SCAN AGAIN	إعادة الفحص
 Scanning for games...	جارٍ البحث عن الألعاب...
@@ -412,6 +421,7 @@ Shift	Shift
 Show frame time	عرض زمن الإطار
 Show the charge in the status bar	إظهار الشحن في شريط الحالة
 Show the system messages while starting and stopping	عرض رسائل النظام أثناء التشغيل والإيقاف
+Size	الحجم
 Size: %.1f MB	الحجم: %.1f م.ب
 Size: %lld KB	الحجم: %lld ك.ب
 Size: ?	الحجم: ؟

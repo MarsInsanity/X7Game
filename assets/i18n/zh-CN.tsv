@@ -1,6 +1,7 @@
 # Chinese (Simplified) - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	“%s”（%s）将从%s中删除。此操作无法撤消。
 "%s" is there already. Replace it?	"%s" 已存在。要替换吗？
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s"：将删除 %d 个即时存档（%s）。游戏、存档和儿童模式的存档会保留。
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：游戏文件及其图片将从 X7DATA 中删除。存档和即时存档会保留，儿童模式的存档也会保留。
@@ -122,6 +123,7 @@ Controls	操作
 Copy each game into the folder for its system on the SD card.	将每个游戏复制到 SD 卡上对应系统的文件夹中。
 Could not clear everything: %s freed	未能全部清除，已释放 %s
 Could not create the bug report	无法创建错误报告
+Could not delete %s	无法删除%s
 Could not delete every old save state: %s freed	未能删除全部旧即时存档，已释放 %s
 Could not delete every save state: %s freed	未能删除全部即时存档，已释放 %s
 Could not delete everything of %s	无法完全删除 %s
@@ -158,6 +160,8 @@ Delete old save states?	删除旧即时存档？
 Delete the game, its saves and states?	删除游戏及其存档和即时存档？
 Delete the game, keep its saves	删除游戏，保留存档
 Delete the game, saves and states	删除游戏、存档和即时存档
+Delete this file	删除此文件
+Delete this file?	删除此文件？
 Delete this game?	删除此游戏？
 Deleted %s	已删除 %s
 Deleted %s (gamelist.xml not updated)	已删除 %s（gamelist.xml 未更新）
@@ -165,6 +169,7 @@ Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s f
 Deleted %s, but not every save could be deleted: %s freed	已删除 %s，但部分存档无法删除：释放 %s
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	已删除 %s 及其存档和即时存档（gamelist.xml 未更新）：释放 %s
 Deleted %s, its saves and states: %s freed	已删除 %s 及其存档和即时存档：释放 %s
+Deleted %s: %s freed	已删除%s：释放了%s
 Deleting...	正在删除...
 Developer	开发商
 Developer options	开发者选项
@@ -205,6 +210,7 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+Folder: %s	文件夹：%s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	每个游戏保留最新的 %d 个即时存档，删除更早的：%d 个文件，%s。存档和儿童模式的存档会保留。
 Forget the colors picked for single games	忘记为单个游戏选择的颜色
 Free	可用
@@ -263,6 +269,7 @@ Month	月
 MOVE	移动
 Music	音乐
 Name	名称
+name too long	名称过长
 Native Menu	原生菜单
 Never	永不
 New best!	新纪录！
@@ -284,6 +291,7 @@ No music on the card	存储卡中没有音乐
 No need, you are already a developer	不需要，你已经是开发者了
 No other files on the card	存储卡中没有其他文件
 No photos or screenshots on the card	存储卡中没有照片或截图
+No preview	无法显示
 No saves on the card	存储卡中没有存档
 No systems with games	没有含游戏的系统
 No videos on the card	存储卡中没有视频
@@ -335,6 +343,7 @@ Preparing memory, the game starts in a few seconds...	正在准备内存，游�
 Press A to hop	按 A 跳跃
 Press A to start	按 A 开始
 Press any button	按任一键继续
+protected	受保护
 Publisher	发行商
 PUNCH	出拳
 Purple	紫色
@@ -407,6 +416,7 @@ Shift	Shift
 Show frame time	显示帧时间
 Show the charge in the status bar	在状态栏显示电量
 Show the system messages while starting and stopping	在启动和关机时显示系统消息
+Size	大小
 Size: %.1f MB	大小：%.1f MB
 Size: %lld KB	大小：%lld KB
 Size: ?	大小：？

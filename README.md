@@ -503,6 +503,12 @@ Frontend:
   frontend's font, built into it as pre-rendered glyphs
   (`br2-external/package/x7-frontend/src/font_roboto.h`, made by
   `tools/frontend/mkfont.py`).
+- **[stb_image](https://github.com/nothings/stb)** 2.34 by Sean Barrett and
+  contributors (commit `6b5799bae8a1fe3792691ef4b72ae26434c3e799`,
+  `stb_image.h` unmodified, sha256 `dfc2aadd…e020`), MIT or public domain
+  (Unlicense): reads the pictures of the Storage page's photo previews,
+  PNG and JPEG only, in a separate process locked down before it reads a
+  byte (`thumb.c`; the licence text in `LICENSE.stb_image`).
 
 Hardware research used (no code copied):
 
