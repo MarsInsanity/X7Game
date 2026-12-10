@@ -17,8 +17,11 @@
  *   - USB storage inserted / removed, with its size.
  * POWER pressed turns the console off, and so does a battery that stays at
  * or below battery_off_level (x7game.cfg) or an idle time set in the Display
- * settings. VOL+/VOL- change the volume, FN + VOL+/VOL- the screen
- * brightness; an idle time can also dim the screen first.
+ * settings (after a dim). With "Use standby" on (Settings > Battery) a short
+ * press of POWER and that idle time go to standby instead (screen off, game
+ * paused, any button wakes it), holding POWER 1.5 s turns the console off,
+ * and a long standby ends in a clean power-off. VOL+/VOL- change the volume,
+ * FN + VOL+/VOL- the screen brightness.
  * Started by hand from a terminal, it prints the lines there too.
  *
  *   x7-hwmon               monitor (what init runs)
@@ -46,6 +49,7 @@
 #include <sys/statvfs.h>
 #include <sys/sysinfo.h>
 #include <sys/utsname.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -94,6 +98,13 @@
 #define EMU_CMD			"/run/x7-emu.cmd"	/* FIFO x7-launch made */
 #define OVERLAY_LINE_MAX	32	/* one X7_OSD line, well under PIPE_BUF */
 
+/* standby: what it pauses and how it puts things back */
+#define PROC_DIR		"/proc"
+#define APP_PID			"/run/x7-app.pid"	/* x7-launch: a user app runs */
+#define STANDBY_SAVED		"/run/x7-standby.paused"
+#define STANDBY_SAVED_TMP	"/run/x7-standby.paused.tmp"
+#define AMIXER			"/usr/bin/amixer"
+
 enum cat { C_SYS, C_BTN, C_AUDIO, C_POWER, C_USB, C_CARDS };
 static const char *const cat_name[] = { "SYSTEM", "BUTTON", "AUDIO", "POWER", "USB", "CARDS" };
 static const char *const cat_color[] = { "1;37", "1;36", "1;35", "1;33", "1;34", "1;32" };
@@ -117,6 +128,7 @@ struct input {
 	int abs_rest[8];
 	int abs_min[8];
 	int abs_max[8];
+	int grabbed;		/* we hold it (standby) */
 };
 static struct input inputs[MAX_INPUTS];
 static int ninputs;
@@ -311,6 +323,8 @@ static const char *key_name(unsigned int code)
 	return NULL;
 }
 
+static void input_grab_new(struct input *in);
+
 static void add_input(const char *node)
 {
 	struct input *in;
@@ -347,6 +361,7 @@ static void add_input(const char *node)
 			abs_set_info(in, i, &info);
 	}
 	ninputs++;
+	input_grab_new(in);
 }
 
 static void scan_inputs(void)
@@ -410,7 +425,7 @@ static int volume_percent(void)
 static void volume_step(int up)
 {
 	char value[16];
-	char *argv[] = { "/usr/bin/amixer", "-q", "-c", "0", "cset",
+	char *argv[] = { AMIXER, "-q", "-c", "0", "cset",
 			 "name=Master Playback Volume", value, NULL };
 
 	if (volume < 0)
@@ -482,22 +497,28 @@ static int dc_online = -1, dc_candidate = -1;
 /*
  * FN + VOL+ / VOL- change the screen brightness; the level is saved on the
  * SD card and set again at the next start. After an idle time the screen dims,
- * and after a longer one the console switches off cleanly (the same shutdown
- * as the POWER button, so a running game can still save). Any button brings
- * the level back. Neither happens while the charger is plugged in.
+ * and after a longer one (off_after_s, "Auto-sleep") the console switches off
+ * cleanly (the same shutdown as the POWER button, so a running game can still
+ * save); with "Use standby" on it goes to standby instead, and switches off
+ * after off_after_standby_s in standby. Any button brings the level back.
+ * Neither the dim nor Auto-sleep happens while the charger is plugged in.
  *
- * The frontend's Display settings only ask: it writes /run/x7-display.req and
- * reads /run/x7-display.state. The request holds any of the lines
+ * The frontend's settings pages only ask: they write /run/x7-display.req and
+ * read /run/x7-display.state. The request holds any of the lines
  *   brightness=<10..255>
  *   dim_after_s=<0 = never, 10..86400 seconds>
  *   off_after_s=<0 = never, 60..86400 seconds>
+ *   off_after_standby_s=<0 = never, 60..86400 seconds>
+ *   use_standby=0|1      what POWER and Auto-sleep do (0: switch off)
  *   active=1
+ *   standby=1|0          go to standby now / wake up
  * and is deleted after it has been applied (the frontend writes it with a
  * temporary file and rename, so we never read half a request). "active=1"
- * changes nothing but resets the idle timers, for a program that has taken
- * the raw pad over so that we no longer see its button presses. The state
- * holds brightness, dim_after_s, off_after_s and dimmed=0|1 and is written
- * the same way. The settings are kept in /boot/x7game/brightness and
+ * changes nothing but resets the idle timers (and wakes a standby), for a
+ * program that has taken the raw pad over so that we no longer see its
+ * button presses. The state holds brightness, dim_after_s, off_after_s,
+ * dimmed=0|1, standby=0|1, off_after_standby_s and use_standby and is
+ * written the same way. The settings are kept in /boot/x7game/brightness and
  * /boot/x7game/display.
  *
  * Waking a dimmed screen is visible to the game too: we never grab the input
@@ -524,6 +545,10 @@ static int dc_online = -1, dc_candidate = -1;
 #define SLEEP_MIN	60	/* auto-sleep is never shorter than a minute */
 #define TIMER_MAX	86400
 #define REQUEST_MAX	4096	/* more than any request needs */
+#define STANDBY_OFF_DEFAULT 7200	/* power off after 2 h in standby */
+#define STANDBY_RETRY	10	/* automatic standby refused: look again after this */
+#define POWER_HOLD	1.5	/* POWER held this long turns the console off */
+#define PAUSED_MAX	8
 
 static int bl_level = -1;	/* the user's level; -1 = not known yet */
 static int bl_now = -1;		/* what it is set to now (level or dimmed) */
@@ -537,9 +562,20 @@ static int dim_after, off_after, dim_level;	/* seconds, seconds, 0..255 */
 static int fn_held;
 static volatile sig_atomic_t stopping;	/* SIGTERM from init: save and exit */
 
+static int standby;		/* screen off, game paused, waiting for a button */
+static double standby_since;	/* when it began (or the charger was pulled) */
+static double standby_retry_at;	/* an automatic standby was refused: not before */
+static int off_after_standby;	/* seconds in standby before power-off; 0 = never */
+static int use_standby;		/* "Use standby": POWER and Auto-sleep go to standby */
+static double power_down_at;	/* uptime POWER went down; 0 = not held */
+static int power_woke;		/* that press woke the console: its release is spent */
+
 static void power_off(const char *why);
 static void activity_at(double now);
 static void battery_save(double now, int force);
+static int standby_enter(double now, const char *why);
+static void standby_wake(double now, const char *why);
+static int standby_tick(double now);
 
 /* KEY in x7game.cfg as a number in [lo, hi], else def */
 static int conf_num(const char *key, int def, int lo, int hi)
@@ -591,7 +627,9 @@ static void display_save(void)
 
 	disp_save_at = 0;
 	if (f) {
-		fprintf(f, "dim_after_s=%d\noff_after_s=%d\n", dim_after, off_after);
+		fprintf(f, "dim_after_s=%d\noff_after_s=%d\noff_after_standby_s=%d\n"
+			"use_standby=%d\n",
+			dim_after, off_after, off_after_standby, use_standby);
 		fclose(f);
 	}
 }
@@ -692,8 +730,11 @@ static void display_state_write(void)
 
 	if (!f)
 		return;
-	fprintf(f, "brightness=%d\ndim_after_s=%d\noff_after_s=%d\ndimmed=%d\n",
-		level, dim_after, off_after, dimmed);
+	/* the newer keys last: an older reader that stops early still works */
+	fprintf(f, "brightness=%d\ndim_after_s=%d\noff_after_s=%d\ndimmed=%d\n"
+		"standby=%d\noff_after_standby_s=%d\nuse_standby=%d\n",
+		level, dim_after, off_after, dimmed, standby, off_after_standby,
+		use_standby);
 	if (volume >= 0)
 		fprintf(f, "volume=%d\n", volume_percent());
 	if (fclose(f) || rename(DISPLAY_STATE_TMP, DISPLAY_STATE))
@@ -775,7 +816,10 @@ static void display_request(double now)
 		}
 		line[strcspn(line, "\r\n")] = 0;
 		if ((value = value_of(line, "active"))) {
-			if (!parse_num(value, &v) && v == 1)
+			/* not in standby: a program that reads the pad
+			 * sends it on a timer too, and only a real key or
+			 * standby=0 may wake the console */
+			if (!parse_num(value, &v) && v == 1 && !standby)
 				activity_at(now);
 			continue;
 		}
@@ -786,9 +830,11 @@ static void display_request(double now)
 				v = BL_MIN;
 			if (v > BL_MAX)
 				v = BL_MAX;
+			/* in standby the level is kept for the wake-up;
+			 * the screen stays dark */
 			if (bl_level != (int)v) {
 				bl_level = (int)v;
-				if (bl_ready)
+				if (bl_ready && !standby)
 					bl_write(bl_level);
 				dimmed = 0;
 				dimmed_at = 0;
@@ -798,7 +844,7 @@ static void display_request(double now)
 			} else if (dimmed) {	/* same level, but bring it back */
 				dimmed = 0;
 				dimmed_at = 0;
-				if (bl_ready)
+				if (bl_ready && !standby)
 					bl_write(bl_level);
 				changed = 1;
 			}
@@ -825,6 +871,34 @@ static void display_request(double now)
 				changed = 1;
 			}
 			idle_since = now;
+		} else if ((value = value_of(line, "off_after_standby_s"))) {
+			if (parse_num(value, &v))
+				continue;
+			v = sleep_clamp(v);
+			if (v < 0)
+				continue;
+			if (off_after_standby != (int)v) {
+				off_after_standby = (int)v;
+				disp_save_at = now + 3;
+				changed = 1;
+			}
+		} else if ((value = value_of(line, "use_standby"))) {
+			if (parse_num(value, &v) || (v != 0 && v != 1))
+				continue;
+			if (use_standby != (int)v) {
+				use_standby = (int)v;
+				disp_save_at = now + 3;
+				changed = 1;
+			}
+		} else if ((value = value_of(line, "standby"))) {
+			/* an explicit request works with "Use standby" off
+			 * too: it only decides what POWER and Auto-sleep do */
+			if (parse_num(value, &v))
+				continue;
+			if (v == 1)
+				standby_enter(now, "asked by the menu");
+			else if (v == 0)
+				standby_wake(now, "asked by the menu");
 		}
 	}
 	fclose(f);
@@ -872,9 +946,14 @@ static void display_load(void)
 	 * not "switch the console off", so it is only reported, never used */
 	if (!conf_get("screen_off_after_s", old, sizeof(old)))
 		say(C_SYS, "screen_off_after_s is no longer used; see dim_after_s and off_after_s");
+	/* from a test image: POWER is now decided by use_standby */
+	if (!conf_get("power_button", old, sizeof(old)))
+		say(C_SYS, "power_button is no longer used; see use_standby");
 
 	dim_after = -1;
 	off_after = -1;
+	off_after_standby = -1;
+	use_standby = -1;
 	f = fopen(DISPLAY_SAVED, "re");
 	if (f) {
 		while (fgets(line, sizeof(line), f)) {
@@ -888,10 +967,26 @@ static void display_load(void)
 				v = sleep_clamp(n);
 				if (v >= 0)
 					off_after = v;
+			} else if ((value = value_of(line, "off_after_standby_s")) &&
+				   !parse_num(value, &n)) {
+				v = sleep_clamp(n);
+				if (v >= 0)
+					off_after_standby = v;
+			} else if ((value = value_of(line, "use_standby")) &&
+				   !parse_num(value, &n) && (n == 0 || n == 1)) {
+				use_standby = (int)n;
 			}
 		}
 		fclose(f);
 	}
+	if (off_after_standby < 0) {
+		v = sleep_clamp(conf_num("off_after_standby_s", STANDBY_OFF_DEFAULT, 0, TIMER_MAX));
+		off_after_standby = v < 0 ? STANDBY_OFF_DEFAULT : v;
+	}
+	/* off unless asked for: switching off saves more battery than standby,
+	 * and the console starts quickly */
+	if (use_standby < 0)
+		use_standby = conf_num("use_standby", 0, 0, 1);
 	if (dim_after < 0)
 		dim_after = timer_clamp(conf_num("dim_after_s", DIM_DEFAULT, 0, TIMER_MAX));
 	if (off_after < 0) {
@@ -1083,6 +1178,10 @@ static void brightness_step(int up)
  * back. The press itself still reaches the game: the devices are not grabbed. */
 static void activity_at(double now)
 {
+	if (standby) {
+		standby_wake(now, "input");
+		return;
+	}
 	idle_since = now;
 	if (bl_ready && (dimmed || bl_now != bl_level)) {
 		bl_write(bl_level);
@@ -1127,6 +1226,8 @@ static void backlight_tick(double now)
 		if (!bl_ready)
 			return;
 	}
+	if (standby_tick(now))
+		return;		/* dark and waiting: no dim, no idle timers */
 	idle = now - idle_since;
 	if (dc_online == 1) {		/* on the charger: no dimming, no sleep */
 		/* the idle clock stops here; otherwise a long charge would
@@ -1143,15 +1244,23 @@ static void backlight_tick(double now)
 	}
 	dim_in = dim_threshold();
 	if (off_after && idle >= off_after) {
-		/* never switch off straight from full brightness: if the sleep
+		/* never go dark straight from full brightness: if the sleep
 		 * time was reached without a dim (a long stall, or no auto-dim),
 		 * dim now and come back 10 s later */
 		if (!dimmed) {
 			dim_now(now);
 			return;
 		}
-		if (now - dimmed_at >= 10)
+		if (now - dimmed_at < 10)
+			return;
+		if (!use_standby) {
 			power_off("Auto-sleep");
+			return;
+		}
+		/* refused (an update is being written...): stay dimmed and
+		 * look again a little later, not every tick */
+		if (now >= standby_retry_at && standby_enter(now, "Auto-sleep"))
+			standby_retry_at = now + STANDBY_RETRY;
 		return;
 	}
 	if (dim_in && idle >= dim_in && !dimmed)
@@ -1161,6 +1270,7 @@ static void backlight_tick(double now)
 /* ---------------------------------------------------------- power off */
 
 static int powering_off;
+static void standby_resume(void);
 
 static void power_off(const char *why)
 {
@@ -1169,6 +1279,11 @@ static void power_off(const char *why)
 	if (powering_off)
 		return;
 	powering_off = 1;
+	/* A game paused in standby must run again to save: the power-off
+	 * script sends it SIGTERM, which a stopped process only keeps
+	 * pending. The screen stays dark and the sound off. */
+	if (standby)
+		standby_resume();
 	if (bl_save_at)
 		bl_save();		/* a level changed just before */
 	if (disp_save_at)
@@ -1182,6 +1297,479 @@ static void power_off(const char *why)
 
 		powering_off = 0;	/* let the next try work */
 		say(C_POWER, "Could not start %s: %s", argv[0], strerror(err));
+	}
+}
+
+/* ------------------------------------------------------------ standby */
+
+/*
+ * Standby is not a kernel suspend (this SoC has none that comes back, and
+ * the clock would stop): the system stays up, so the clock and the play-time
+ * counters keep running. Going in, in this order:
+ *   1. the backlight goes to 0 (at once, so the press feels answered);
+ *   2. the input devices are grabbed, so the button that wakes the console
+ *      reaches neither the game nor the frontend;
+ *   3. the mixer goes to 0, which also switches the speaker amp off, before
+ *      the game stops, so the speaker does not pop on a half-played buffer;
+ *   4. RetroArch / PCSX4All get SIGSTOP, a user app's whole process group
+ *      too. A game that is already stopped (the in-game menu holds it) is
+ *      left alone and stays the menu's.
+ * Any button, a stick, POWER, active=1 or standby=0 wakes it in the reverse
+ * order: SIGCONT, the mixer back, the backlight back. The grab is let go
+ * when the waking key is released.
+ *
+ * What was paused and the mixer level are also kept in /run, so a monitor
+ * that died in standby and is started again by init lets the game go on.
+ * Standby is refused while an update is being installed or X7DATA is being
+ * checked: both write the card for minutes, and a dark screen invites a
+ * power cut. Holding POWER for 7 s still cuts the power in hardware.
+ */
+struct paused {
+	pid_t pid;
+	int group;		/* the signal went to the process group */
+	char comm[16];
+};
+static struct paused paused[PAUSED_MAX];
+static int npaused;
+static int standby_volume = -1;	/* the mixer level to put back; -1 = not muted */
+static int grabbed;		/* we hold the input devices */
+static double ungrab_at;	/* let them go at the latest then; 0 = no limit */
+
+/* PROC_DIR/<pid>/<name> into buf; the byte count, -1 = not there */
+static ssize_t proc_read(pid_t pid, const char *name, char *buf, size_t len)
+{
+	char path[128];
+	ssize_t n;
+	int fd;
+
+	snprintf(path, sizeof(path), PROC_DIR "/%d/%s", (int)pid, name);
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	n = read(fd, buf, len - 1);
+	close(fd);
+	if (n < 0)
+		return -1;
+	buf[n] = 0;
+	return n;
+}
+
+static int proc_comm(pid_t pid, char *out, size_t len)
+{
+	if (proc_read(pid, "comm", out, len) <= 0)
+		return -1;
+	out[strcspn(out, "\n")] = 0;
+	return 0;
+}
+
+/* 'T' = stopped, 'Z' = dead...; 0 = gone */
+static char proc_state(pid_t pid)
+{
+	char buf[512], *s;
+
+	if (proc_read(pid, "status", buf, sizeof(buf)) <= 0)
+		return 0;
+	s = strstr(buf, "State:");
+	if (!s)
+		return 0;
+	s += 6;
+	return s[strspn(s, " \t")];
+}
+
+static const char *base_name(const char *path)
+{
+	const char *s = strrchr(path, '/');
+
+	return s ? s + 1 : path;
+}
+
+/* Is something running that must not be left with a dark screen? A script
+ * shows as "/bin/sh /usr/sbin/x7-update ...", so the first two words are
+ * looked at. Only run when standby is asked for, never on a tick. */
+static const char *standby_busy(void)
+{
+	static const char *const repair[] = {
+		"x7-datarepair", "fsck.fat", "fsck.vfat", "fsck.exfat",
+		"mkfs.fat", "mkfs.vfat", "mkfs.exfat", NULL
+	};
+	const char *why = NULL;
+	DIR *d = opendir(PROC_DIR);
+	struct dirent *e;
+
+	if (!d)
+		return NULL;
+	while (!why && (e = readdir(d))) {
+		char cmd[512], *arg[3] = { NULL, NULL, NULL };
+		ssize_t n, i;
+		int k = 0, j;
+
+		if (e->d_name[0] < '0' || e->d_name[0] > '9')
+			continue;
+		n = proc_read((pid_t)atoi(e->d_name), "cmdline", cmd, sizeof(cmd));
+		if (n <= 0)
+			continue;
+		for (i = 0; i < n && k < 3; i += strlen(cmd + i) + 1)
+			arg[k++] = cmd + i;
+		for (j = 0; j < 2 && arg[j]; j++) {
+			const char *b = base_name(arg[j]);
+			int r;
+
+			/* --status only prints */
+			if (!strcmp(b, "x7-update") &&
+			    !(arg[j + 1] && !strcmp(arg[j + 1], "--status"))) {
+				why = "an update is being installed";
+				break;
+			}
+			for (r = 0; repair[r]; r++)
+				if (!strcmp(b, repair[r]))
+					break;
+			if (repair[r]) {
+				why = "X7DATA is being checked or repaired";
+				break;
+			}
+		}
+	}
+	closedir(d);
+	return why;
+}
+
+/* run a program and wait for it, but not for ever: a stuck mixer must not
+ * hold up the buttons. 0 = it ran (or finished before we could look). */
+static int run_wait(char *const argv[], int ms)
+{
+	pid_t pid = fork(), r;
+	int st, i;
+
+	if (pid < 0)
+		return -1;
+	if (pid == 0) {
+		execv(argv[0], argv);
+		_exit(127);
+	}
+	for (i = 0; i <= ms / 10; i++) {
+		r = waitpid(pid, &st, WNOHANG);
+		if (r == pid)
+			return WIFEXITED(st) && WEXITSTATUS(st) == 0 ? 0 : -1;
+		/* the monitor ignores SIGCHLD, so the kernel reaps it: gone
+		 * means done */
+		if (r < 0 && errno == ECHILD)
+			return 0;
+		usleep(10000);
+	}
+	return -1;
+}
+
+static int mixer_set(int v)
+{
+	char value[16];
+	char *argv[] = { AMIXER, "-q", "-c", "0", "cset",
+			 "name=Master Playback Volume", value, NULL };
+
+	snprintf(value, sizeof(value), "%d", v);
+	return run_wait(argv, 1000);
+}
+
+/* Take one device or give it back. Only what we took is given back. A
+ * device another program holds (the frontend's in-game menu) says EBUSY:
+ * its keys go to that program, which must ask for standby=0 itself. */
+static void input_grab_one(struct input *in, int on)
+{
+	/* the jack only reports; the frontend may want to know */
+	if (!strcmp(in->name, "R36S headphone jack"))
+		return;
+	if (on && !in->grabbed) {
+		if (ioctl(in->fd, EVIOCGRAB, 1) == 0)
+			in->grabbed = 1;
+		else
+			say(C_SYS, "Standby: %s is not ours (%s): its keys do not wake the console here",
+			    in->name, strerror(errno));
+	} else if (!on && in->grabbed) {
+		ioctl(in->fd, EVIOCGRAB, 0);
+		in->grabbed = 0;
+	}
+}
+
+static void inputs_grab(int on)
+{
+	int i;
+
+	for (i = 0; i < ninputs; i++)
+		input_grab_one(&inputs[i], on);
+	grabbed = on;
+	ungrab_at = 0;
+}
+
+/* a device that appears in standby is ours too */
+static void input_grab_new(struct input *in)
+{
+	in->grabbed = 0;
+	if (grabbed)
+		input_grab_one(in, 1);
+}
+
+/* noted, not stopped yet: the recovery file is written first */
+static void pause_note(pid_t pid, const char *comm, int group)
+{
+	struct paused *p;
+
+	if (npaused >= PAUSED_MAX)
+		return;
+	if (proc_state(pid) == 'T') {
+		say(C_SYS, "Standby: %s (%d) is already paused (the in-game menu?): left as it is",
+		    comm, (int)pid);
+		return;
+	}
+	p = &paused[npaused++];
+	p->pid = pid;
+	p->group = group;
+	snprintf(p->comm, sizeof(p->comm), "%s", comm);
+}
+
+/* the emulators, whoever started them (x7-launch execs them, so they carry
+ * their own names), and a user app, whose x7-sandbox leads its own process
+ * group. The emulators share the frontend's group: only they are stopped. */
+static void standby_find(void)
+{
+	char comm[16], buf[32], cmd[256];
+	DIR *d = opendir(PROC_DIR);
+	struct dirent *e;
+	long v;
+
+	npaused = 0;
+	if (d) {
+		while ((e = readdir(d))) {
+			pid_t pid;
+
+			if (e->d_name[0] < '0' || e->d_name[0] > '9')
+				continue;
+			pid = (pid_t)atoi(e->d_name);
+			if (proc_comm(pid, comm, sizeof(comm)) ||
+			    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all")))
+				continue;
+			pause_note(pid, comm, 0);
+		}
+		closedir(d);
+	}
+	/* the file can outlive a crash and the number be reused: only a
+	 * live x7-sandbox, or the root app it became, counts */
+	if (read_file(APP_PID, buf, sizeof(buf)) || parse_num(buf, &v) || v <= 1)
+		return;
+	if (proc_read((pid_t)v, "cmdline", cmd, sizeof(cmd)) <= 0)
+		return;
+	if (strcmp(base_name(cmd), "x7-sandbox") && strncmp(cmd, "/share/apps/", 12))
+		return;
+	if (proc_comm((pid_t)v, comm, sizeof(comm)))
+		return;
+	pause_note((pid_t)v, comm, getpgid((pid_t)v) == (pid_t)v);
+}
+
+/* SIGSTOP what standby_find() noted; 1 = one could not be stopped (it
+ * left the list, so the recovery file must be written again) */
+static int standby_stop(void)
+{
+	int i, n = 0, changed = 0;
+
+	for (i = 0; i < npaused; i++) {
+		if (kill(paused[i].group ? -paused[i].pid : paused[i].pid, SIGSTOP)) {
+			changed = 1;
+			continue;
+		}
+		paused[n++] = paused[i];
+	}
+	npaused = n;
+	return changed;
+}
+
+/* only what we paused, and only if it is still the same program */
+static void standby_resume(void)
+{
+	char comm[16];
+	int i;
+
+	for (i = 0; i < npaused; i++) {
+		if (proc_comm(paused[i].pid, comm, sizeof(comm)) ||
+		    strcmp(comm, paused[i].comm))
+			continue;
+		kill(paused[i].group ? -paused[i].pid : paused[i].pid, SIGCONT);
+	}
+	npaused = 0;
+}
+
+/* the level to put back after standby; -1 = leave the mixer alone (not
+ * known, so it could not be put back: the paused game's stream runs dry
+ * and the driver switches the amp off by itself) */
+static int standby_mute_level(void)
+{
+	int v = volume >= 0 ? volume : volume_read();
+
+	return v > 0 ? v : -1;
+}
+
+/* 1 = it failed: nothing to put back, the recovery file must say so */
+static int standby_mute(void)
+{
+	if (standby_volume < 0 || mixer_set(0) == 0)
+		return 0;
+	standby_volume = -1;
+	return 1;
+}
+
+static void standby_unmute(void)
+{
+	if (standby_volume >= 0)
+		mixer_set(standby_volume);
+	standby_volume = -1;
+}
+
+/* for a monitor started again while the console is in standby */
+static void standby_save(void)
+{
+	FILE *f = fopen(STANDBY_SAVED_TMP, "we");
+	int i;
+
+	if (!f)
+		return;
+	fprintf(f, "volume=%d\n", standby_volume);
+	for (i = 0; i < npaused; i++)
+		fprintf(f, "pid=%d %d %s\n", (int)paused[i].pid, paused[i].group,
+			paused[i].comm);
+	if (fclose(f) || rename(STANDBY_SAVED_TMP, STANDBY_SAVED))
+		unlink(STANDBY_SAVED_TMP);
+}
+
+/* At start: a file left by a monitor that died in standby. Whatever it
+ * paused goes on and the mixer comes back; the backlight is set by
+ * backlight_init() as at every start. */
+static void standby_recover(void)
+{
+	char line[128];
+	FILE *f = fopen(STANDBY_SAVED, "re");
+	long v;
+
+	if (!f)
+		return;
+	npaused = 0;
+	standby_volume = -1;
+	while (fgets(line, sizeof(line), f)) {
+		char *value;
+		int pid, group;
+		char comm[16];
+
+		line[strcspn(line, "\r\n")] = 0;
+		if ((value = value_of(line, "volume"))) {
+			if (!parse_num(value, &v) && v >= 0 && v <= 255)
+				standby_volume = (int)v;
+		} else if ((value = value_of(line, "pid")) &&
+			   sscanf(value, "%d %d %15s", &pid, &group, comm) == 3 &&
+			   pid > 1 && npaused < PAUSED_MAX) {
+			paused[npaused].pid = pid;
+			paused[npaused].group = !!group;
+			snprintf(paused[npaused].comm, sizeof(paused[0].comm), "%s", comm);
+			npaused++;
+		}
+	}
+	fclose(f);
+	say(C_SYS, "Standby was left on by the monitor before it stopped: the game goes on");
+	standby_resume();
+	standby_unmute();
+	unlink(STANDBY_SAVED);
+}
+
+/* 0 = in standby now (or already was) */
+static int standby_enter(double now, const char *why)
+{
+	const char *busy;
+	int changed;
+
+	if (standby)
+		return 0;
+	if (powering_off || !bl_ready)
+		return -1;
+	busy = standby_busy();
+	if (busy) {
+		say(C_SYS, "Standby not now: %s", busy);
+		return -1;
+	}
+	standby = 1;
+	standby_since = now;
+	power_down_at = 0;
+	dimmed = 0;
+	dimmed_at = 0;
+	bl_write(0);
+	inputs_grab(1);
+	/* what is about to change goes to /run first: a monitor that dies
+	 * half-way is started again and puts it back */
+	standby_volume = standby_mute_level();
+	standby_find();
+	standby_save();
+	changed = standby_mute();	/* before the stop: no pop */
+	changed |= standby_stop();
+	if (changed)
+		standby_save();
+	display_state_write();
+	say(C_SYS, "Standby (%s): screen off, %d program(s) paused; any button wakes",
+	    why, npaused);
+	return 0;
+}
+
+static void standby_wake(double now, const char *why)
+{
+	if (!standby)
+		return;
+	standby_resume();
+	standby_unmute();
+	standby = 0;
+	unlink(STANDBY_SAVED);
+	idle_since = now;
+	if (bl_ready)
+		bl_write(bl_level);
+	/* the grab goes with the waking key's release; a wake without a key
+	 * (a request, a stick) has none, so a time limit lets it go too */
+	if (grabbed)
+		ungrab_at = now + 2;
+	display_state_write();
+	say(C_SYS, "Awake (%s)", why);
+}
+
+/* The monitor is stopping. Never leave a game stopped behind us. During
+ * our own power-off that is all: lighting the screen and running the mixer
+ * would only spend the short wait S00x7boot gives us. Otherwise init may be
+ * starting us again, so the console wakes fully. */
+static void standby_exit(void)
+{
+	if (!standby)
+		return;
+	if (powering_off) {
+		standby_resume();
+		return;
+	}
+	standby_wake(uptime(), "the monitor is stopping");
+}
+
+/* every 0.5 s; 1 = in standby (the caller does nothing else) */
+static int standby_tick(double now)
+{
+	if (grabbed && !standby && ungrab_at && now >= ungrab_at)
+		inputs_grab(0);
+	if (!standby)
+		return 0;
+	/* on the charger it may stay in standby: the count to the power-off
+	 * starts when the cable is pulled */
+	if (dc_online == 1)
+		standby_since = now;
+	else if (off_after_standby && now - standby_since >= off_after_standby)
+		power_off("Auto-sleep: a long standby");
+	return 1;
+}
+
+/* POWER held down long enough: turn off, released or not */
+static void power_tick(double now)
+{
+	if (power_down_at > 0 && now - power_down_at >= POWER_HOLD) {
+		power_down_at = 0;
+		power_woke = 0;
+		say(C_BTN, "POWER held %.1f s", POWER_HOLD);
+		power_off("Power button");
 	}
 }
 
@@ -1251,20 +1839,56 @@ static void handle_event(struct input *in, const struct input_event *ev)
 	}
 	if (ev->type != EV_KEY)
 		return;
+	name = key_name(ev->code);
+	if (ev->code == BTN_MODE)
+		fn_held = ev->value != 0;
+	/* the waking key is let go: the game and the frontend may have the
+	 * buttons again (they never saw its press) */
+	if (grabbed && !standby && ev->value == 0)
+		inputs_grab(0);
+	if (standby) {
+		/* a key let go is not a wake-up: it was held from before */
+		if (ev->value == 0)
+			return;
+		/* the press only wakes; holding POWER on still switches off */
+		if (ev->code == KEY_POWER && ev->value == 1) {
+			power_down_at = uptime();
+			power_woke = 1;
+		}
+		say(C_BTN, "%s pressed: waking up", name ? name : "a button");
+		standby_wake(uptime(), "button");
+		return;
+	}
 	if (ev->value == 2) {		/* auto-repeat: the button is still held */
 		activity();
 		return;
 	}
-	name = key_name(ev->code);
 	activity();		/* presses and releases both count */
-	if (ev->code == BTN_MODE)
-		fn_held = ev->value != 0;
 	if (ev->code == KEY_POWER) {
 		/* Only a press seen while running counts: if the button is still
 		 * held from switching on, the first event is its release. */
 		if (ev->value == 1) {
 			say(C_BTN, "POWER pressed");
-			power_off("Power button");
+			if (!use_standby) {	/* off on the press, no wait */
+				power_off("Power button");
+				return;
+			}
+			power_down_at = uptime();
+			power_woke = 0;
+		} else if (ev->value == 0 && power_down_at > 0) {
+			double held = uptime() - power_down_at;
+
+			power_down_at = 0;
+			if (power_woke) {	/* it woke the console: done */
+				power_woke = 0;
+				return;
+			}
+			/* decided on the release: until then it may still
+			 * become a hold, which switches off */
+			if (held < POWER_HOLD) {
+				say(C_BTN, "POWER released after %.1f s: standby", held);
+				standby_enter(uptime(), "Power button");
+			}
 		}
 		return;
 	}
@@ -2163,6 +2787,7 @@ int main(int argc, char **argv)
 	status_lines(restarted ? 2 : 1);
 	read_battery_off_level();
 	display_load();
+	standby_recover();
 	battery_load();
 	overlay_load();
 	battery_state_tick(uptime());
@@ -2196,6 +2821,8 @@ int main(int argc, char **argv)
 		/* sleep until the next tick is due (rounded up to whole ms) */
 		now = uptime();
 		next = next_fast < next_battery ? next_fast : next_battery;
+		if (power_down_at > 0 && power_down_at + POWER_HOLD < next)
+			next = power_down_at + POWER_HOLD;
 		timeout = next > now ? (int)((next - now) * 1000) + 1 : 0;
 		poll(fds, n, timeout);
 		if (stopping)
@@ -2223,6 +2850,7 @@ int main(int argc, char **argv)
 			usleep(100000);		/* let the device node settle */
 			scan_inputs();
 		}
+		power_tick(uptime());
 		/* both ticks keep a fixed rhythm, so the 1 s tick shares a wakeup
 		 * with every second 0.5 s tick; after a long stall they start
 		 * again from now instead of catching up */
@@ -2246,6 +2874,7 @@ int main(int argc, char **argv)
 			critical_tick();
 		}
 	}
+	standby_exit();
 	/* init is stopping us: write out a change that is still waiting for its
 	 * delay, so it reaches the card before S00x7boot unmounts it */
 	if (bl_save_at)

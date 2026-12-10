@@ -82,7 +82,12 @@ Builds the real `x7-hwmon.c` with its runtime paths rewritten into the
 work directory (plus a test-only delay at the request-claim site, which
 the script grep-verifies in the source) and runs `harness.c` against it:
 the display channel contract, the battery states, the overlay states, the
-poweroff path. Then the MIPS cross compile, the init-script syntax check
+poweroff path, and standby (real stand-in processes found through a fake
+proc directory are really stopped and continued; a fake `amixer` logs the
+stopped state and the backlight at each mixer change, which checks the
+order: dark, recovery file, muted, paused, and back in reverse; the input
+grab goes to a harness stub that can answer EBUSY, also grep-verified).
+Then the MIPS cross compile, the init-script syntax check
 (`sh -n`, `dash -n`, and BusyBox `sh -n` when a BusyBox is around), and
 the `S00x7boot` clock save/restore and stop-wait tests with fake
 `mount`/`umount`/`date` and a fake monitor process.

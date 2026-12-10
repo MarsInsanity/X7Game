@@ -9,6 +9,38 @@
 
 static int fails;
 
+/* the input grab of the test build: every call is logged; one fd can be
+ * made to answer EBUSY, as when another program holds the device */
+#define GRAB_LOG_MAX 32
+static int grab_busy_fd = -1;
+static int grab_n;
+static int grab_fd[GRAB_LOG_MAX], grab_on[GRAB_LOG_MAX];
+
+int test_grab(int fd, int on)
+{
+	if (grab_n < GRAB_LOG_MAX) {
+		grab_fd[grab_n] = fd;
+		grab_on[grab_n] = on;
+		grab_n++;
+	}
+	if (on && fd == grab_busy_fd) {
+		errno = EBUSY;
+		return -1;
+	}
+	return 0;
+}
+
+/* how many calls for fd with this on/off */
+static int grab_count(int fd, int on)
+{
+	int i, n = 0;
+
+	for (i = 0; i < grab_n; i++)
+		if (grab_fd[i] == fd && grab_on[i] == on)
+			n++;
+	return n;
+}
+
 #define CHECK(cond) do { \
 	if (!(cond)) { \
 		printf("FAIL line %d: %s\n", __LINE__, #cond); \
@@ -54,6 +86,13 @@ static void clean_files(void)
 	unlink(OVERLAY_STATE_TMP);
 	unlink(EMU_INFO);
 	unlink(EMU_CMD);
+	unlink(APP_PID);
+	unlink(STANDBY_SAVED);
+	unlink(STANDBY_SAVED_TMP);
+	unlink(TROOT "/amixer.log");
+	unlink(TROOT "/childpid");
+	if (system("rm -rf '" PROC_DIR "'"))
+		printf("could not clear the fake proc\n");
 	write_text(CONF, "");
 }
 
@@ -102,6 +141,23 @@ static void reset_state(void)
 	overlay_pending = 0;
 	overlay_kind = OV_VOLUME;
 	overlay_percent = 0;
+	standby = 0;
+	standby_since = 0;
+	standby_retry_at = 0;
+	off_after_standby = STANDBY_OFF_DEFAULT;
+	use_standby = 0;
+	power_down_at = 0;
+	power_woke = 0;
+	npaused = 0;
+	standby_volume = -1;
+	grabbed = 0;
+	ungrab_at = 0;
+	critical_seconds = -1;
+	critical_last = 0;
+	battery_off_level = BATTERY_OFF_DEFAULT;
+	ninputs = 0;
+	grab_busy_fd = -1;
+	grab_n = 0;
 }
 
 static void wait_powered_off(void)
@@ -135,7 +191,7 @@ static void test_request_parsing(void)
 	CHECK(off_after == 86400);	/* a day is the maximum */
 	CHECK(access(DISPLAY_REQ, F_OK) != 0);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=200\ndim_after_s=10\noff_after_s=86400\ndimmed=0"));
+		      "brightness=200\ndim_after_s=10\noff_after_s=86400\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
 	CHECK(bl_save_at == 103.0);
 
 	/* clamps on the short side */
@@ -259,7 +315,7 @@ static void test_brightness_step_saves(void)
 	CHECK(file_eq(BACKLIGHT, "125"));
 	CHECK(access(BL_SAVED, F_OK) != 0);	/* not saved yet */
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=125\ndim_after_s=0\noff_after_s=0\ndimmed=0"));
+		      "brightness=125\ndim_after_s=0\noff_after_s=0\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
 	backlight_tick(bl_save_at);	/* 3 s later: one card write */
 	CHECK(file_eq(BL_SAVED, "125"));
 	CHECK(bl_save_at == 0);
@@ -378,9 +434,10 @@ static void test_dim_warning(void)
 	backlight_tick(1090);		/* 30 s before the sleep: dim */
 	CHECK(dimmed == 1);
 	CHECK(file_eq(BACKLIGHT, "20"));
-	backlight_tick(1120);		/* 120 s: sleep */
+	backlight_tick(1120);		/* 120 s: sleep (standby is off) */
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
+	CHECK(!standby);
 
 	/* a later auto-dim does not push the warning out */
 	clean_files();
@@ -445,14 +502,14 @@ static void test_dim_restore_sleep(void)
 	CHECK(file_eq(BACKLIGHT, "20"));
 	CHECK(dimmed == 1);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=1"));
+		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=1\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
 
 	activity();			/* any button */
 	idle_since = 1070;
 	CHECK(file_eq(BACKLIGHT, "200"));
 	CHECK(!dimmed);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=0"));
+		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
 
 	backlight_tick(1150);		/* dim again after 80 s */
 	CHECK(dimmed == 1);
@@ -519,7 +576,7 @@ static void test_timer_persistence(void)
 	CHECK(off_after == 600);
 	CHECK(disp_save_at == 503.0);
 	backlight_tick(503.0);
-	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=300\noff_after_s=600"));
+	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=300\noff_after_s=600\noff_after_standby_s=7200\nuse_standby=0"));
 	CHECK(disp_save_at == 0);
 
 	/* a timer change is saved even when the backlight device is not there */
@@ -532,7 +589,7 @@ static void test_timer_persistence(void)
 	display_request(700.0);
 	backlight_tick(703.0);		/* no BACKLIGHT file: init fails */
 	CHECK(!bl_ready);
-	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0"));
+	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0\noff_after_standby_s=7200\nuse_standby=0"));
 	CHECK(disp_save_at == 0);
 }
 
@@ -549,7 +606,7 @@ static void test_load(void)
 	CHECK(off_after == 200);
 	CHECK(dim_level == 20);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=123\ndim_after_s=45\noff_after_s=200\ndimmed=0"));
+		      "brightness=123\ndim_after_s=45\noff_after_s=200\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
 
 	/* the saved timer wins over x7game.cfg */
 	write_text(CONF, "dim_after_s=90\noff_after_s=250\n");
@@ -658,7 +715,7 @@ static void test_stop_flush(void)
 	}
 	CHECK(WIFEXITED(status));
 	CHECK(WEXITSTATUS(status) == 0);
-	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0"));
+	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0\noff_after_standby_s=7200\nuse_standby=0"));
 }
 
 static void test_battery_state_contents(void)
@@ -1114,7 +1171,7 @@ static void test_overlay_display_volume(void)
 	display_state_write();
 	CHECK(file_eq(DISPLAY_STATE,
 		      "brightness=100\ndim_after_s=0\noff_after_s=0\n"
-		      "dimmed=0\nvolume=50"));
+		      "dimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nvolume=50"));
 }
 
 /* with an emulator and a reader the line arrives; no emulator or no reader
@@ -1215,6 +1272,879 @@ static void test_overlay_fifo_full(void)
 	close(rfd);
 }
 
+/* ------------------------------------------------------------ standby */
+
+/* a stand-in for a game: sleeps until killed. own_group: it leads its own
+ * process group (like x7-sandbox) with a second process in it */
+static pid_t spawn(int own_group, pid_t *second)
+{
+	int fd[2];
+	pid_t pid;
+
+	if (pipe(fd))
+		return -1;
+	pid = fork();
+	if (pid == 0) {
+		close(fd[0]);
+		if (own_group) {
+			pid_t c;
+
+			setsid();
+			c = fork();
+			if (c == 0)
+				for (;;)
+					pause();
+			if (write(fd[1], &c, sizeof(c)) < 0)
+				_exit(1);
+		}
+		close(fd[1]);
+		for (;;)
+			pause();
+	}
+	close(fd[1]);
+	if (own_group && second &&
+	    read(fd[0], second, sizeof(*second)) != (ssize_t)sizeof(*second))
+		*second = -1;
+	close(fd[0]);
+	return pid;
+}
+
+static void reap(pid_t pid, int group)
+{
+	kill(group ? -pid : pid, SIGKILL);
+	kill(pid, SIGKILL);
+	waitpid(pid, NULL, 0);
+}
+
+/* what x7-hwmon finds in its proc directory for one process */
+static void fake_proc(pid_t pid, const char *comm, char state,
+		      const char *cmdline, size_t cmdlen)
+{
+	char path[512], text[128];
+	FILE *f;
+
+	mkdir(PROC_DIR, 0755);
+	snprintf(path, sizeof(path), PROC_DIR "/%d", (int)pid);
+	mkdir(path, 0755);
+	snprintf(path, sizeof(path), PROC_DIR "/%d/comm", (int)pid);
+	snprintf(text, sizeof(text), "%s\n", comm);
+	write_text(path, text);
+	snprintf(path, sizeof(path), PROC_DIR "/%d/status", (int)pid);
+	snprintf(text, sizeof(text), "Name:\t%s\nState:\t%c (x)\n", comm, state);
+	write_text(path, text);
+	snprintf(path, sizeof(path), PROC_DIR "/%d/cmdline", (int)pid);
+	f = fopen(path, "we");
+	if (f) {
+		fwrite(cmdline, 1, cmdlen, f);
+		fclose(f);
+	}
+}
+
+/* the real state of a test process: 'T' = stopped */
+static char real_state(pid_t pid)
+{
+	char path[64], buf[512], *s;
+
+	snprintf(path, sizeof(path), "/proc/%d/status", (int)pid);
+	if (read_file(path, buf, sizeof(buf)))
+		return 0;
+	s = strstr(buf, "State:");
+	return s ? s[6 + strspn(s + 6, " \t")] : 0;
+}
+
+static int wait_stopped(pid_t pid, int stopped)
+{
+	int i;
+
+	for (i = 0; i < 100; i++) {
+		if ((real_state(pid) == 'T') == stopped)
+			return 1;
+		usleep(10000);
+	}
+	return 0;
+}
+
+/* line n (from 0) of the fake mixer's log: the level, the paused process's
+ * state at that moment, the backlight */
+static int mixer_line(int n, int *level, char *st, int *bl)
+{
+	char buf[1024], *line = buf;
+
+	if (read_file(TROOT "/amixer.log", buf, sizeof(buf)))
+		return -1;
+	while (n-- > 0) {
+		line = strchr(line, '\n');
+		if (!line)
+			return -1;
+		line++;
+	}
+	return sscanf(line, "%d %c %d", level, st, bl) == 3 ? 0 : -1;
+}
+
+/* line n: the test process was in the recovery file at that moment */
+static int mixer_saved(int n)
+{
+	char buf[1024], *line = buf, *end;
+
+	if (read_file(TROOT "/amixer.log", buf, sizeof(buf)))
+		return 0;
+	while (n-- > 0) {
+		line = strchr(line, '\n');
+		if (!line)
+			return 0;
+		line++;
+	}
+	end = strchr(line, '\n');
+	if (end)
+		*end = 0;
+	return strstr(line, " saved") != NULL;
+}
+
+static void key(unsigned int code, int value)
+{
+	struct input in;
+	struct input_event ev;
+
+	memset(&in, 0, sizeof(in));
+	in.fd = -1;
+	snprintf(in.name, sizeof(in.name), "test pad");
+	memset(&ev, 0, sizeof(ev));
+	ev.type = EV_KEY;
+	ev.code = code;
+	ev.value = value;
+	handle_event(&in, &ev);
+}
+
+static void lit(int level)
+{
+	char text[16];
+
+	bl_level = level;
+	bl_now = level;
+	bl_ready = 1;
+	snprintf(text, sizeof(text), "%d\n", level);
+	write_text(BACKLIGHT, text);
+}
+
+static void child_pid_file(pid_t pid)
+{
+	char text[16];
+
+	snprintf(text, sizeof(text), "%d\n", (int)pid);
+	write_text(TROOT "/childpid", text);
+}
+
+/* in: dark, muted, paused, in that order; out: the reverse */
+static void test_standby_enter_wake(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch\0-L\0core.so";
+	pid_t pid;
+	int level, bl;
+	char st;
+
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 128;
+	dim_after = 0;
+	off_after = 0;
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
+	child_pid_file(pid);
+
+	CHECK(standby_enter(100.0, "test") == 0);
+	CHECK(standby == 1);
+	CHECK(file_eq(BACKLIGHT, "0"));
+	CHECK(npaused == 1);
+	CHECK(wait_stopped(pid, 1));
+	CHECK(grabbed);
+	/* the mixer went to 0 with the screen already dark and the game
+	 * still running */
+	CHECK(mixer_line(0, &level, &st, &bl) == 0);
+	CHECK(level == 0 && st != 'T' && bl == 0);
+	CHECK(mixer_saved(0));		/* the recovery file came first */
+	CHECK(mixer_line(1, &level, &st, &bl) != 0);
+	CHECK(file_eq(DISPLAY_STATE,
+		      "brightness=200\ndim_after_s=0\noff_after_s=0\ndimmed=0\n"
+		      "standby=1\noff_after_standby_s=7200\nuse_standby=0\nvolume=50"));
+	CHECK(file_has(STANDBY_SAVED, "volume=128\n"));
+	CHECK(file_has(STANDBY_SAVED, " 0 retroarch"));
+	/* the user's level is still the one published */
+	CHECK(bl_level == 200);
+
+	/* a second request changes nothing */
+	CHECK(standby_enter(101.0, "again") == 0);
+	CHECK(npaused == 1);
+
+	/* VOL+ only wakes: no volume step */
+	key(KEY_VOLUMEUP, 1);
+	CHECK(!standby);
+	CHECK(volume == 128);
+	CHECK(wait_stopped(pid, 0));
+	/* the mixer came back with the game already running and the screen
+	 * still dark; the light came last */
+	CHECK(mixer_line(1, &level, &st, &bl) == 0);
+	CHECK(level == 128 && st != 'T' && bl == 0);
+	CHECK(mixer_line(2, &level, &st, &bl) != 0);
+	CHECK(file_eq(BACKLIGHT, "200"));
+	CHECK(access(STANDBY_SAVED, F_OK) != 0);
+	CHECK(file_has(DISPLAY_STATE, "standby=0\n"));
+	CHECK(grabbed);			/* until the key is let go */
+	key(KEY_VOLUMEUP, 0);
+	CHECK(!grabbed);
+	CHECK(volume == 128);
+	CHECK(mixer_line(2, &level, &st, &bl) != 0);
+
+	/* a release alone in standby is not a wake-up */
+	CHECK(standby_enter(200.0, "test") == 0);
+	key(BTN_EAST, 0);
+	CHECK(standby == 1);
+	key(BTN_EAST, 1);
+	CHECK(!standby);
+
+	/* a wake without a key lets the grab go after 2 s */
+	CHECK(standby_enter(300.0, "test") == 0);
+	write_text(DISPLAY_REQ, "standby=0\n");
+	backlight_tick(301.0);
+	CHECK(!standby);
+	CHECK(grabbed);
+	backlight_tick(302.5);
+	CHECK(grabbed);
+	backlight_tick(303.0);
+	CHECK(!grabbed);
+	reap(pid, 0);
+}
+
+/* a game the in-game menu holds stopped stays the menu's */
+static void test_standby_menu_paused(void)
+{
+	static const char cmd[] = "/usr/bin/pcsx4all\0-iso\0x.cue";
+	pid_t pid;
+
+	clean_files();
+	reset_state();
+	lit(150);
+	volume = 0;
+	pid = spawn(0, NULL);
+	kill(pid, SIGSTOP);
+	CHECK(wait_stopped(pid, 1));
+	fake_proc(pid, "pcsx4all", 'T', cmd, sizeof(cmd));
+
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(npaused == 0);
+	activity_at(20.0);
+	CHECK(!standby);
+	usleep(50000);
+	CHECK(real_state(pid) == 'T');	/* not continued by us */
+	/* the mixer was at 0 already: never touched */
+	CHECK(access(TROOT "/amixer.log", F_OK) != 0);
+	reap(pid, 0);
+}
+
+/* a user app: its whole process group, only while x7-sandbox is live */
+static void test_standby_app_group(void)
+{
+	static const char cmd[] = "/usr/bin/x7-sandbox\0--\0demo\0run.sh";
+	static const char other[] = "/bin/sh\0-c\0true";
+	pid_t pid, second = -1;
+	char text[16];
+
+	clean_files();
+	reset_state();
+	lit(150);
+	volume = 0;
+	pid = spawn(1, &second);
+	CHECK(second > 0);
+	fake_proc(pid, "x7-sandbox", 'S', cmd, sizeof(cmd));
+	snprintf(text, sizeof(text), "%d\n", (int)pid);
+	write_text(APP_PID, text);
+
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(npaused == 1);
+	CHECK(paused[0].group == 1);
+	CHECK(wait_stopped(pid, 1));
+	CHECK(wait_stopped(second, 1));
+	standby_wake(20.0, "test");
+	CHECK(wait_stopped(pid, 0));
+	CHECK(wait_stopped(second, 0));
+
+	/* the pid file names something else now: left alone */
+	fake_proc(pid, "sh", 'S', other, sizeof(other));
+	CHECK(standby_enter(30.0, "test") == 0);
+	CHECK(npaused == 0);
+	standby_wake(40.0, "test");
+	reap(pid, 1);
+	if (second > 0)
+		kill(second, SIGKILL);
+}
+
+/* "Use standby" off (the default): the press itself switches off, at once */
+static void test_power_button_off(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	CHECK(!use_standby);
+
+	/* a release with no press seen (held from switching on) */
+	key(KEY_POWER, 0);
+	CHECK(access(MARKER, F_OK) != 0);
+
+	key(KEY_POWER, 1);
+	CHECK(power_down_at == 0);	/* no hold to wait for */
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(!standby);
+	CHECK(!grabbed);
+}
+
+/* "Use standby" on: short press = standby; a press wakes; a hold
+ * switches off */
+static void test_power_button(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	use_standby = 1;
+
+	/* a release with no press seen (held from switching on) */
+	key(KEY_POWER, 0);
+	CHECK(!standby);
+	CHECK(access(MARKER, F_OK) != 0);
+
+	key(KEY_POWER, 1);
+	CHECK(!standby);		/* decided on the release */
+	CHECK(power_down_at > 0);
+	key(KEY_POWER, 0);
+	CHECK(standby == 1);
+	CHECK(file_eq(BACKLIGHT, "0"));
+
+	key(KEY_POWER, 1);		/* wakes at once */
+	CHECK(!standby);
+	CHECK(file_eq(BACKLIGHT, "200"));
+	key(KEY_POWER, 0);		/* its release does not go back */
+	CHECK(!standby);
+	CHECK(power_down_at == 0);
+
+	/* held: off after 1.5 s, while still held */
+	key(KEY_POWER, 1);
+	power_tick(power_down_at + 1.0);
+	CHECK(access(MARKER, F_OK) != 0);
+	power_tick(power_down_at + POWER_HOLD);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(!standby);
+
+	/* held from standby: wakes, then still switches off */
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	use_standby = 1;
+	CHECK(standby_enter(10.0, "test") == 0);
+	key(KEY_POWER, 1);
+	CHECK(!standby);
+	power_tick(power_down_at + POWER_HOLD);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+
+	/* a standby the menu asked for, with the setting off: POWER wakes
+	 * it like any button, it does not switch off */
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	CHECK(standby_enter(10.0, "test") == 0);
+	key(KEY_POWER, 1);
+	CHECK(!standby);
+	key(KEY_POWER, 0);
+	CHECK(!standby);
+	CHECK(access(MARKER, F_OK) != 0);
+}
+
+/* Auto-sleep: dim, standby, then a clean power-off after the standby
+ * time, which a charger holds back; the game runs again before it */
+static void test_auto_standby_then_off(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch";
+	pid_t pid;
+	double t;
+
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	use_standby = 1;
+	dim_after = 60;
+	off_after = 120;
+	idle_since = 1000;
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
+
+	backlight_tick(1060);
+	CHECK(dimmed == 1);
+	backlight_tick(1120);
+	CHECK(standby == 1);
+	CHECK(wait_stopped(pid, 1));
+	t = 1120;
+	backlight_tick(t + 7199);
+	CHECK(access(MARKER, F_OK) != 0);
+	CHECK(real_state(pid) == 'T');
+
+	/* on the charger it stays in standby, dark */
+	dc_online = 1;
+	backlight_tick(t + 7300);
+	backlight_tick(t + 20000);
+	CHECK(standby == 1);
+	CHECK(file_eq(BACKLIGHT, "0"));
+	CHECK(access(MARKER, F_OK) != 0);
+	/* unplugged: the full standby time from then */
+	dc_online = 0;
+	t += 20000.5;
+	backlight_tick(t);
+	backlight_tick(t + 7199);
+	CHECK(access(MARKER, F_OK) != 0);
+	backlight_tick(t + 7200);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	/* continued before the power-off asks it to save */
+	CHECK(wait_stopped(pid, 0));
+	CHECK(file_eq(BACKLIGHT, "0"));
+	reap(pid, 0);
+
+	/* off_after_standby_s=0: standby for ever (until the battery cutoff) */
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	off_after_standby = 0;
+	CHECK(standby_enter(10.0, "test") == 0);
+	backlight_tick(10 + 86400 * 2);
+	CHECK(standby == 1);
+	CHECK(access(MARKER, F_OK) != 0);
+}
+
+/* the low-battery cutoff works in standby and lets the game save */
+static void test_low_battery_standby(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch";
+	pid_t pid;
+	int i;
+
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(wait_stopped(pid, 1));
+
+	bat_n = BAT_SAMPLES;
+	for (i = 0; i < BAT_SAMPLES; i++)
+		bat_samples[i] = 129;
+	battery_off_level = 130;
+	critical_last = uptime() - 1;
+	critical_tick();
+	CHECK(critical_seconds >= 0);
+	CHECK(access(MARKER, F_OK) != 0);
+	critical_last = uptime() - 31;
+	critical_tick();
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(wait_stopped(pid, 0));
+	reap(pid, 0);
+}
+
+/* never while an update is written or X7DATA repaired */
+static void test_standby_busy(void)
+{
+	static const char update[] = "/bin/sh\0/usr/sbin/x7-update\0--boot";
+	static const char status[] = "/bin/sh\0/usr/sbin/x7-update\0--status";
+	static const char repair[] = "/bin/sh\0/usr/sbin/x7-datarepair";
+	static const char fsck[] = "fsck.exfat\0-y\0/dev/mmcblk0p4";
+
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	use_standby = 1;
+	fake_proc(4242, "sh", 'S', update, sizeof(update));
+	CHECK(standby_enter(10.0, "test") != 0);
+	CHECK(!standby);
+	CHECK(file_eq(BACKLIGHT, "200"));
+	key(KEY_POWER, 1);
+	key(KEY_POWER, 0);
+	CHECK(!standby);
+	CHECK(access(MARKER, F_OK) != 0);	/* and not off either */
+
+	fake_proc(4242, "sh", 'S', status, sizeof(status));
+	CHECK(standby_enter(20.0, "test") == 0);
+	standby_wake(21.0, "test");
+
+	fake_proc(4242, "sh", 'S', repair, sizeof(repair));
+	CHECK(standby_enter(30.0, "test") != 0);
+	fake_proc(4242, "fsck.exfat", 'R', fsck, sizeof(fsck));
+	CHECK(standby_enter(40.0, "test") != 0);
+	CHECK(!standby);
+
+	/* the automatic one stays dimmed and looks again 10 s later */
+	dim_after = 0;
+	off_after = 120;
+	idle_since = 1000;
+	backlight_tick(1100);
+	CHECK(dimmed == 1);
+	backlight_tick(1120);
+	CHECK(!standby);
+	CHECK(standby_retry_at == 1130);
+	if (system("rm -rf '" PROC_DIR "'"))
+		printf("could not clear the fake proc\n");
+	backlight_tick(1125);
+	CHECK(!standby);
+	backlight_tick(1130);
+	CHECK(standby == 1);
+	CHECK(access(MARKER, F_OK) != 0);
+}
+
+/* the frontend's keys: standby=1|0, off_after_standby_s, and a brightness
+ * change in standby keeps the screen dark */
+static void test_standby_request(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	write_text(DISPLAY_REQ, "standby=1\n");
+	display_request(50.0);
+	CHECK(standby == 1);
+	CHECK(file_eq(BACKLIGHT, "0"));
+
+	write_text(DISPLAY_REQ, "brightness=150\noff_after_standby_s=600\nuse_standby=1\n");
+	display_request(51.0);
+	CHECK(bl_level == 150);
+	CHECK(file_eq(BACKLIGHT, "0"));
+	CHECK(off_after_standby == 600);
+	CHECK(use_standby == 1);
+	CHECK(file_eq(DISPLAY_STATE,
+		      "brightness=150\ndim_after_s=60\noff_after_s=0\ndimmed=0\n"
+		      "standby=1\noff_after_standby_s=600\nuse_standby=1\nvolume=0"));
+	backlight_tick(54.0);
+	CHECK(file_eq(DISPLAY_SAVED,
+		      "dim_after_s=60\noff_after_s=0\noff_after_standby_s=600\nuse_standby=1"));
+	CHECK(standby == 1);
+
+	/* only 0 or 1 */
+	write_text(DISPLAY_REQ, "use_standby=2\nuse_standby=yes\n");
+	display_request(54.5);
+	CHECK(use_standby == 1);
+	write_text(DISPLAY_REQ, "use_standby=0\n");
+	display_request(54.6);
+	CHECK(use_standby == 0);
+	CHECK(file_has(DISPLAY_STATE, "use_standby=0"));
+	CHECK(disp_save_at > 54.6);
+	CHECK(standby == 1);		/* the setting does not wake it */
+
+	/* below a minute is ignored; 0 = never */
+	write_text(DISPLAY_REQ, "off_after_standby_s=30\n");
+	display_request(55.0);
+	CHECK(off_after_standby == 600);
+	write_text(DISPLAY_REQ, "off_after_standby_s=0\n");
+	display_request(56.0);
+	CHECK(off_after_standby == 0);
+
+	write_text(DISPLAY_REQ, "standby=0\n");
+	display_request(60.0);
+	CHECK(!standby);
+	CHECK(file_eq(BACKLIGHT, "150"));
+	CHECK(idle_since == 60.0);
+
+	/* active=1 (a program reading the pad, also on a timer) does not
+	 * wake it: only a real key or standby=0 */
+	write_text(DISPLAY_REQ, "standby=1\n");
+	display_request(70.0);
+	CHECK(standby == 1);
+	idle_since = 70.0;
+	write_text(DISPLAY_REQ, "active=1\n");
+	display_request(71.0);
+	CHECK(standby == 1);
+	CHECK(file_eq(BACKLIGHT, "0"));
+	CHECK(idle_since == 70.0);
+	write_text(DISPLAY_REQ, "standby=0\n");
+	display_request(72.0);
+	CHECK(!standby);
+	/* awake, it counts as a press again */
+	write_text(DISPLAY_REQ, "active=1\n");
+	display_request(73.0);
+	CHECK(idle_since == 73.0);
+
+	/* standby=2 or garbage: nothing */
+	write_text(DISPLAY_REQ, "standby=2\nstandby=x\n");
+	display_request(74.0);
+	CHECK(!standby);
+}
+
+/* a monitor started again finds what the last one paused */
+static void test_standby_recover(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch";
+	char text[128];
+	pid_t pid, other;
+	int level, bl;
+	char st;
+
+	clean_files();
+	reset_state();
+	write_text(BACKLIGHT, "0\n");		/* as the dead monitor left it */
+	pid = spawn(0, NULL);
+	other = spawn(0, NULL);
+	kill(pid, SIGSTOP);
+	kill(other, SIGSTOP);
+	CHECK(wait_stopped(pid, 1));
+	CHECK(wait_stopped(other, 1));
+	fake_proc(pid, "retroarch", 'T', cmd, sizeof(cmd));
+	/* this number belongs to another program by now */
+	fake_proc(other, "bash", 'T', cmd, sizeof(cmd));
+	child_pid_file(pid);
+	snprintf(text, sizeof(text), "volume=100\npid=%d 0 retroarch\npid=%d 0 retroarch\n",
+		 (int)pid, (int)other);
+	write_text(STANDBY_SAVED, text);
+
+	standby_recover();
+	CHECK(wait_stopped(pid, 0));
+	usleep(50000);
+	CHECK(real_state(other) == 'T');
+	CHECK(mixer_line(0, &level, &st, &bl) == 0);
+	CHECK(level == 100);
+	CHECK(access(STANDBY_SAVED, F_OK) != 0);
+	CHECK(!standby);
+	reap(pid, 0);
+	reap(other, 0);
+}
+
+/* the standby time: saved, from x7game.cfg, the default */
+static void test_standby_load(void)
+{
+	clean_files();
+	reset_state();
+	display_load();
+	CHECK(off_after_standby == STANDBY_OFF_DEFAULT);
+
+	write_text(CONF, "off_after_standby_s=0\n");
+	display_load();
+	CHECK(off_after_standby == 0);
+
+	write_text(CONF, "off_after_standby_s=30\n");	/* below a minute */
+	display_load();
+	CHECK(off_after_standby == STANDBY_OFF_DEFAULT);
+
+	write_text(CONF, "off_after_standby_s=900\n");
+	write_text(DISPLAY_SAVED, "off_after_standby_s=600\n");
+	display_load();
+	CHECK(off_after_standby == 600);	/* the saved one wins */
+
+	/* "Use standby": off by default, x7game.cfg can turn it on for the
+	 * image, the saved setting wins, anything but 0/1 is ignored */
+	clean_files();
+	reset_state();
+	use_standby = 1;
+	display_load();
+	CHECK(use_standby == 0);
+	write_text(CONF, "use_standby=1\n");
+	display_load();
+	CHECK(use_standby == 1);
+	write_text(CONF, "use_standby=2\n");
+	display_load();
+	CHECK(use_standby == 0);
+	write_text(CONF, "use_standby=1\n");
+	write_text(DISPLAY_SAVED, "use_standby=0\n");
+	display_load();
+	CHECK(use_standby == 0);
+	write_text(DISPLAY_SAVED, "use_standby=7\n");
+	display_load();
+	CHECK(use_standby == 1);		/* a bad saved value: the cfg's */
+}
+
+/* POWER pressed and never released (the release lost, or the 7 s hold on
+ * its way): the hold timer alone switches off */
+static void test_power_no_release(void)
+{
+	/* "Use standby" on, awake */
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	use_standby = 1;
+	key(KEY_POWER, 1);
+	CHECK(!standby);
+	power_tick(power_down_at + POWER_HOLD - 0.1);
+	CHECK(access(MARKER, F_OK) != 0);
+	power_tick(power_down_at + POWER_HOLD);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(!standby);
+	CHECK(power_down_at == 0);
+
+	/* from standby: the press wakes, the hold still switches off */
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	use_standby = 1;
+	CHECK(standby_enter(10.0, "test") == 0);
+	key(KEY_POWER, 1);
+	CHECK(!standby);
+	CHECK(power_woke);
+	power_tick(power_down_at + POWER_HOLD);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+}
+
+/* a device another program holds: standby goes on without it, and only
+ * what we took is given back */
+static void test_grab_busy(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	ninputs = 2;
+	memset(inputs, 0, 2 * sizeof(inputs[0]));
+	inputs[0].fd = 100;
+	snprintf(inputs[0].name, sizeof(inputs[0].name), "R36S gamepad");
+	inputs[1].fd = 101;
+	snprintf(inputs[1].name, sizeof(inputs[1].name), "gpio-keys");
+	grab_busy_fd = 101;
+
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(standby == 1);
+	CHECK(inputs[0].grabbed == 1);
+	CHECK(inputs[1].grabbed == 0);
+	CHECK(grab_count(101, 1) == 1);
+	key(BTN_EAST, 1);
+	CHECK(!standby);
+	key(BTN_EAST, 0);
+	CHECK(!grabbed);
+	CHECK(grab_count(100, 0) == 1);
+	CHECK(grab_count(101, 0) == 0);	/* never ours */
+	CHECK(inputs[0].grabbed == 0);
+
+	/* the headphone jack is never taken */
+	grab_n = 0;
+	grab_busy_fd = -1;
+	snprintf(inputs[1].name, sizeof(inputs[1].name), "R36S headphone jack");
+	CHECK(standby_enter(20.0, "test") == 0);
+	CHECK(grab_count(100, 1) == 1);
+	CHECK(grab_count(101, 1) == 0);
+	standby_wake(21.0, "test");
+	ninputs = 0;
+}
+
+/* a device plugged in during standby is taken too, and given back */
+static void test_grab_new_device(void)
+{
+	int fd;
+
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 0;
+	write_text(TROOT "/event9", "");
+	CHECK(standby_enter(10.0, "test") == 0);
+	add_input(TROOT "/event9");
+	CHECK(ninputs == 1);
+	if (ninputs != 1)
+		return;
+	fd = inputs[0].fd;
+	CHECK(inputs[0].grabbed == 1);
+	CHECK(grab_count(fd, 1) == 1);
+	key(BTN_SOUTH, 1);
+	CHECK(!standby);
+	key(BTN_SOUTH, 0);
+	CHECK(grab_count(fd, 0) == 1);
+	CHECK(inputs[0].grabbed == 0);
+
+	/* added while awake: not taken */
+	drop_input(0);
+	add_input(TROOT "/event9");
+	CHECK(ninputs == 1);
+	CHECK(inputs[0].grabbed == 0);
+	CHECK(grab_count(inputs[0].fd, 1) == (inputs[0].fd == fd ? 1 : 0));
+	drop_input(0);
+	unlink(TROOT "/event9");
+}
+
+/* the monitor stops (SIGTERM) during a power-off from standby: the game
+ * runs again, but the screen stays dark and the mixer untouched; stopped
+ * without a power-off of ours, the console wakes fully */
+static void test_standby_exit(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch";
+	pid_t pid;
+	int level, bl;
+	char st;
+
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 128;
+	use_standby = 1;
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
+	child_pid_file(pid);
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(wait_stopped(pid, 1));
+	power_off("test");
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(wait_stopped(pid, 0));
+	kill(pid, SIGSTOP);		/* as if still paused at the SIGTERM */
+	CHECK(wait_stopped(pid, 1));
+	npaused = 1;
+	paused[0].pid = pid;
+	paused[0].group = 0;
+	snprintf(paused[0].comm, sizeof(paused[0].comm), "retroarch");
+	standby_exit();
+	CHECK(wait_stopped(pid, 0));
+	CHECK(file_eq(BACKLIGHT, "0"));
+	CHECK(mixer_line(1, &level, &st, &bl) != 0);	/* only the mute */
+
+	/* not our power-off (init restarting us, a shell poweroff): wake */
+	clean_files();
+	reset_state();
+	lit(200);
+	volume = 128;
+	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
+	child_pid_file(pid);
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(wait_stopped(pid, 1));
+	standby_exit();
+	CHECK(!standby);
+	CHECK(wait_stopped(pid, 0));
+	CHECK(file_eq(BACKLIGHT, "200"));
+	CHECK(mixer_line(1, &level, &st, &bl) == 0);
+	CHECK(level == 128);
+	reap(pid, 0);
+}
+
+/* an old power_button= line is reported, not used */
+static void test_power_button_cfg(void)
+{
+	clean_files();
+	reset_state();
+	unlink(TROOT "/events.log");
+	event_log = fopen(TROOT "/events.log", "a+e");
+	write_text(CONF, "power_button=off\n");
+	display_load();
+	if (event_log)
+		fclose(event_log);
+	event_log = NULL;
+	CHECK(file_has(TROOT "/events.log", "power_button is no longer used"));
+	CHECK(use_standby == 0);
+	unlink(TROOT "/events.log");
+}
+
 int main(void)
 {
 	to_stdout = 0;
@@ -1251,6 +2181,22 @@ int main(void)
 	test_overlay_display_volume();
 	test_overlay_fifo();
 	test_overlay_fifo_full();
+	test_standby_enter_wake();
+	test_standby_menu_paused();
+	test_standby_app_group();
+	test_power_button_off();
+	test_power_button();
+	test_auto_standby_then_off();
+	test_low_battery_standby();
+	test_standby_busy();
+	test_standby_request();
+	test_standby_recover();
+	test_standby_load();
+	test_power_no_release();
+	test_grab_busy();
+	test_grab_new_device();
+	test_standby_exit();
+	test_power_button_cfg();
 	test_stop_flush();
 
 	if (fails) {

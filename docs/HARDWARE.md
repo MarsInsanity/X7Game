@@ -95,6 +95,15 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   a slow card cannot delay them.
 - POWER button L14 only senses the button; the power-off line is L01 (drive
   low = off) (NZEUS). Holding POWER about 7 s cuts power in hardware.
+- No suspend: the kernel has no suspend-to-RAM for this SoC, and without an
+  RTC the clock would stop in one. X7 Game's standby (x7-hwmon; opt-in,
+  "Use standby" in Settings > Battery, `use_standby=0|1` in the display
+  request and state, kept in `/boot/x7game/display`) keeps the system up:
+  backlight 0, mixer 0 (the speaker amp goes off with it), the
+  emulator or user app stopped with SIGSTOP, input devices grabbed until the
+  waking key is released. `/run/x7-display.state` has `standby=0|1`;
+  `standby=1|0` in `/run/x7-display.req` enters or leaves it. What it paused
+  is kept in `/run/x7-standby.paused` so a restarted x7-hwmon resumes it.
 - Restart: watchdog at 0x18818500 (NZEUS).
 
 ## Display
