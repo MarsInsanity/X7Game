@@ -8,7 +8,6 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>
 
 #include "app.h"
 #include "colors.h"
@@ -100,22 +99,6 @@ static int shown_index(const char *f)
 	return -1;
 }
 
-/* games.c's list order (by_game()): the names that do not start with an
- * ASCII letter first, then the names in any case, then the files */
-static int game_cmp(const struct ggame *a, const struct ggame *b)
-{
-	unsigned char ca = (unsigned char)a->name[0];
-	unsigned char cb = (unsigned char)b->name[0];
-	int la = (ca >= 'A' && ca <= 'Z') || (ca >= 'a' && ca <= 'z');
-	int lb = (cb >= 'A' && cb <= 'Z') || (cb >= 'a' && cb <= 'z');
-	int r;
-
-	if (la != lb)
-		return la ? 1 : -1;
-	r = strcasecmp(a->name, b->name);
-	return r ? r : strcmp(a->file, b->file);
-}
-
 /* the place of the game <was> in the Game page's new list: the same file
  * (as games_rename() finds it), else, when it is hidden now, the game
  * that took its place in the order, or the last one */
@@ -127,12 +110,13 @@ static int find_again(const struct ggame *was)
 		if (!strcmp(cur_games[i].file, was->file))
 			return i;
 	for (i = 0; i < cur_ngames; i++)
-		if (game_cmp(&cur_games[i], was) > 0)
+		if (games_cmp(&cur_games[i], was) > 0)	/* the list's order */
 			return i;
 	return cur_ngames > 0 ? cur_ngames - 1 : 0;
 }
 
-/* A switch changed what is hidden: the lists and counts are made again,
+/* what hides games changed (a Hide switch, a settings reset, child
+ * mode's rules or lists): the lists and counts are made again,
  * so the Games tab's indexes and its list pointer are found again by the
  * systems' folders. The Game page stays open when its
  * system still has games, else the tab goes back to Home. */
@@ -259,6 +243,10 @@ const struct page_def pd_custom = {
 };
 
 /* ------------------------------------------------------- the systems */
+
+/* a row per shown system: a row past the list's end could not be reached */
+_Static_assert(WL_MAX >= G_MAX_SYSTEMS + 1,
+	       "the Systems page needs a row for every system");
 
 static void systems_build(struct page *p)
 {

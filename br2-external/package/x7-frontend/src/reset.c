@@ -57,7 +57,9 @@ static int do_reset(void)
 		bad++;
 	if (display_reset())
 		bad++;
-	if (devopts_reset())	/* the system's developer options too */
+	/* the system's developer options too, but a USB shell that is off
+	 * stays off: a reset must not open a root shell the PIN guards */
+	if (devopts_reset())
 		bad++;
 	/* read it all again: the look, the motion, the developer option, the
 	 * cartridge colors the games showed */

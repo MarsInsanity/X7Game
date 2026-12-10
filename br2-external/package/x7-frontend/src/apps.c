@@ -22,6 +22,7 @@
 
 #include "app.h"
 #include "apps.h"
+#include "bugrep.h"
 #include "ease.h"
 #include "games.h"
 #include "gfx.h"
@@ -42,6 +43,7 @@
 #define FILE_MAX	4096	/* a .app is a few lines */
 #define ORDER_NONE	1000
 #define APP_MAX_ARGS	8	/* as many as launch.c passes on */
+#define RESET_MS	30000	/* the RetroArch reset: a few file moves */
 
 struct app {
 	char name[48];
@@ -622,10 +624,10 @@ static void child_signals(void)
 	signal(SIGHUP, SIG_DFL);
 }
 
-/* x7-launch --reset-config retroarch, waited for; its exit status */
+/* x7-launch --reset-config retroarch, waited for (30 s at most: then it
+ * is stopped); its exit status, -1 when it could not run or hung */
 static int run_reset(void)
 {
-	int status = 0;
 	pid_t pid;
 
 #ifdef X7_HEADLESS
@@ -638,6 +640,7 @@ static int run_reset(void)
 	pid = fork();
 	if (pid == 0) {
 		child_signals();
+		setpgid(0, 0);
 		execl("/bin/sh", "sh", "-c", fake, "x7-launch",
 		      "--reset-config", "retroarch", (char *)NULL);
 		_exit(127);
@@ -646,6 +649,7 @@ static int run_reset(void)
 	pid = fork();
 	if (pid == 0) {
 		child_signals();
+		setpgid(0, 0);
 		execl(LAUNCHER, LAUNCHER, "--reset-config", "retroarch",
 		      (char *)NULL);
 		_exit(127);
@@ -653,9 +657,8 @@ static int run_reset(void)
 #endif
 	if (pid < 0)
 		return -1;
-	while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
-		;
-	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+	setpgid(pid, pid);
+	return child_wait(pid, RESET_MS);
 }
 
 static void do_reset(void)

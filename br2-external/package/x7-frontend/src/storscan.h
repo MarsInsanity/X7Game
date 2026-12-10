@@ -33,9 +33,13 @@ enum {
  * frontend's memory; the totals still count every file */
 #define STORS_MAX_ITEMS		500
 /* the games list: enough for a very large set. It grows as the card
- * needs (about 470 bytes a game); past this the extra games still count
+ * needs (about 610 bytes a game); past this the extra games still count
  * in the Games total, as bytes of no game, but get no row. */
 #define STORS_MAX_GAMES		8192
+/* a game's save folder and content name, with the NUL: a longer one is
+ * kept empty, so the game is given no saves rather than another game's
+ * (a cut name could equal a real one) */
+#define STORS_KEY_MAX		128
 /* how many directory stamps the cheap "changed?" check keeps */
 #define STORS_MAX_WATCH		64
 
@@ -48,9 +52,11 @@ struct stors_game {
 	char sys[24];		/* the roms/ folder, e.g. "snes" */
 	char name[96];		/* shown name: file/folder without tags */
 	char file[192];		/* path under /share, file or game folder */
-	char savedir[48];	/* save folder: the rom folder, or a game
-				   folder for a multi-disc game */
-	char key[64];		/* content name RetroArch/PCSX4All use */
+	char savedir[STORS_KEY_MAX];	/* save folder: the rom folder, or a
+					   game folder for a multi-disc game;
+					   lowercase, "" when too long */
+	char key[STORS_KEY_MAX];	/* content name RetroArch/PCSX4All
+					   use; lowercase, "" when too long */
 	uint64_t game_bytes;
 	uint64_t save_bytes;
 	uint64_t state_bytes;
@@ -80,8 +86,11 @@ void storscan_close(struct storscan *s);
 /* load the last result; 1 when a usable cache was found. The page shows
  * that at once and starts storscan_start() behind it. */
 int storscan_load_cache(struct storscan *s);
-/* a cheap hint (a few stats): 1 when there is no cache or a watched
- * directory changed, 0 when the cache is probably still right */
+/* a cheap hint (a statvfs and a few stats): 1 when there is no cache, a
+ * watched directory changed or the card's used space moved by more than
+ * a few megabytes since the scan (files deep in a folder, or rewritten in
+ * place, change no watched stamp); 0 when the cache is probably still
+ * right */
 int storscan_changed(struct storscan *s);
 
 void storscan_start(struct storscan *s);
@@ -141,9 +150,6 @@ const struct stors_item *storscan_item(const struct storscan *s, int cat, int i)
 int storscan_card(struct storscan *s, uint64_t *total, uint64_t *used,
 		  uint64_t *freeb);
 
-/* write the current result; 1 written, 0 nothing to write or it failed */
-int storscan_save_cache(struct storscan *s);
-
 /* The clean-up actions. Both only ever look under the folders they name,
  * never follow a link and never cross to another device. dry_run reports
  * what would go without touching anything; otherwise the files are
@@ -158,7 +164,8 @@ int storscan_save_cache(struct storscan *s);
  * newest `keep` and removes the older ones (RetroArch .state slots and
  * PCSX4All .sav states), a state's picture (.png) with it; files counts the
  * states, bytes their pictures too. 0 done, -1 partly (some files may be
- * gone). */
+ * gone, or there were more states than one go sorts out: the rest stays
+ * for the next one), the dry run the same. */
 int storscan_clear_cache(struct storscan *s, int dry_run,
 			 struct stors_free *freed);
 int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,

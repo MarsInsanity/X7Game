@@ -42,6 +42,17 @@ Every byte is counted (more trees under the same directory):
   shared between the file system's overhead (System) and the bytes the
   scan did not see (shown apart past 2 % of the card, 1 GB at most).
 
+- `deep`, `deepsys`: the cheap changed check after a cached scan: a 24 MB
+  file four folders deep (no watched stamp moves) is noticed by the
+  card's used bytes; what RetroArch writes under `system/` after a game is
+  no change.
+- `long`: save keys are whole or nothing: a 70-character game name keeps
+  its save and state (the key was once cut at 63 bytes), a 150-character
+  one gets no key and no saves, and its delete is refused.
+- `sdeep`: a state whose folder is past 160 bytes: "delete old" must not
+  write past its buffers (ASan).
+- `scap`: more states than one "delete old" takes: it says partly (-1).
+
 The trees are removed at the end.
 
 `make run` then runs `reopen.sh` (alone: `make scenario`, or
@@ -56,6 +67,11 @@ snapshots: every visit shows the rows or "Checking the card... N%",
 never an empty list where there are games and never a blank list area;
 the empty message only once the card is read; the progress never goes
 back.
+
+Then `gone.sh` (alone: `bash tests/storscan/gone.sh`): on Storage >
+Games, a game's save states deleted, then the game with its saves and
+states, while the rescan the first delete started still runs (one entry a
+frame): the list has one row fewer at once, before the rescan ends.
 
 MIPS cross-compile, no warnings:
 

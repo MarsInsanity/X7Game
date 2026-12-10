@@ -5,15 +5,51 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "bootfile.h"
+#include "bugrep.h"
 #include "devopts.h"
 #include "games.h"
 
 #define DEVOPTS_FILE	"/boot/x7game/devopts"
+#define USB_SHELL	"/usr/libexec/x7-usb-shell"
+#define APPLY_MS	5000	/* it answers within about a second */
+
+/* The USB shell follows a change of usb_shell at once: x7-usb-shell only
+ * looks at the option every 30 s by itself. Off ends a running session,
+ * on offers the shell. Its status does not matter (the change happens
+ * anyway, later); a hang is cut short. The test build runs a stand-in
+ * (X7FE_FAKE_USBSHELL) or nothing. */
+static void usb_shell_apply(void)
+{
+	const char *prog = USB_SHELL;
+	pid_t pid;
+
+#ifdef X7_HEADLESS
+	prog = getenv("X7FE_FAKE_USBSHELL");
+	if (!prog)
+		return;
+#endif
+	pid = fork();
+	if (pid == 0) {
+		signal(SIGPIPE, SIG_DFL);
+		signal(SIGINT, SIG_DFL);
+		signal(SIGTERM, SIG_DFL);
+		signal(SIGHUP, SIG_DFL);
+		setpgid(0, 0);
+		execl(prog, prog, "apply", (char *)NULL);
+		_exit(127);
+	}
+	if (pid < 0)
+		return;
+	setpgid(pid, pid);
+	child_wait(pid, APPLY_MS);
+}
 
 /* i18n: no */
 static const char *const keys[] = { "usb_shell", "boot_console" };
@@ -88,14 +124,36 @@ int devopts_set(enum devopt o, int on)
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: devopts %s=%s\n", keys[o], v[o] ? "on" : "off");
 #endif
-	return bootfile_write(DEVOPTS_FILE, text);
+	if (bootfile_write(DEVOPTS_FILE, text))
+		return -1;
+	if (o == DEVOPT_USB_SHELL)
+		usb_shell_apply();
+	return 0;
 }
 
 int devopts_reset(void)
 {
 	char full[600], *slash;
-	int fd;
+	int fd, v[2];
 
+	/* a reset never opens the root shell: one that was off stays off
+	 * (the default is on, and turning it on asks for the PIN), the
+	 * boot text goes back to its default */
+	read_all(v);
+	if (!v[DEVOPT_USB_SHELL]) {
+		char text[96];
+
+		/* i18n: no */
+		snprintf(text, sizeof(text), "%s=off\n%s=%s\n", keys[0],
+			 keys[1], defaults[1] ? "on" : "off");
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: devopts reset, the shell kept off\n");
+#endif
+		if (bootfile_write(DEVOPTS_FILE, text))
+			return -1;
+		usb_shell_apply();	/* the same as a switch */
+		return 0;
+	}
 	path_of(full, sizeof(full), DEVOPTS_FILE);
 	if (unlink(full)) {
 		if (errno == ENOENT)
@@ -115,5 +173,6 @@ int devopts_reset(void)
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: devopts reset\n");
 #endif
+	usb_shell_apply();	/* the defaults: the shell offered again */
 	return 0;
 }

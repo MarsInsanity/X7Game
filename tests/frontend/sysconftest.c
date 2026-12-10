@@ -21,6 +21,16 @@ void path_of(char *dst, size_t n, const char *path)
 	snprintf(dst, n, "%s%s", r ? r : "", path);
 }
 
+/* the main loop's clock, given to sysconf_tick() in the burst checks (the
+ * checks before them never tick: every change is written at once) */
+static long long clk = 1000000;
+
+static void at(long long t)
+{
+	clk = t;
+	sysconf_tick(clk);
+}
+
 static int fails;
 
 static void ck(const char *what, int cond)
@@ -341,6 +351,47 @@ int main(void)
 	rmdir(tmp);
 	ck("then it works again", sysconf_set("a", "9") == 0 &&
 				   is("a=9\nb=2\n"));
+
+	/* a burst of changes (a held D-pad going round a choice): the first
+	 * is written at once, the rest once they stop for SC_SETTLE_MS */
+	PUTS("a=1\n");
+	sysconf_init();
+	at(clk + 10000);
+	ck("burst: the first change is written at once",
+	   sysconf_set("a", "2") == 0 && is("a=2\n"));
+	at(clk + 90);
+	ck("burst: the next one 90 ms later waits",
+	   sysconf_set("a", "3") == 0 && is("a=2\n") &&
+	   sysconf_get_int("a", 0) == 3);
+	at(clk + 90);
+	ck("burst: and the one after", sysconf_set("a", "4") == 0 &&
+	   is("a=2\n") && sysconf_get_int("a", 0) == 4);
+	at(clk + SC_SETTLE_MS - 1);
+	ck("burst: not written before the changes have stopped long enough",
+	   is("a=2\n"));
+	at(clk + 1);
+	ck("burst: then the last value is written", is("a=4\n"));
+	at(clk + 10000);
+	sysconf_set("a", "5");
+	at(clk + 10);
+	sysconf_set("b", "1");
+	ck("burst: a new line waits too", is("a=5\n"));
+	ck("burst: flush writes what waits", sysconf_flush() == 0 &&
+	   is("a=5\nb=1\n"));
+	at(clk + 10000);
+	sysconf_set("a", "6");
+	at(clk + 10);
+	sysconf_set("b", NULL);
+	ck("burst: a removal waits", is("a=6\nb=1\n") && !sysconf_get("b", NULL));
+	sysconf_init();
+	ck("burst: reading the file again writes what waited first",
+	   is("a=6\n") && !sysconf_get("b", NULL));
+	at(clk + 10000);
+	sysconf_set("a", "7");
+	at(clk + 10);
+	sysconf_set("c", "3");
+	ck("burst: the reset writes at once, what waited included",
+	   sysconf_clear() == 0 && is(""));
 
 	/* only the settings file and nothing hidden is in the directory */
 	stray = 0;

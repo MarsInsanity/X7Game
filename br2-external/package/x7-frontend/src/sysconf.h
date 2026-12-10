@@ -47,14 +47,32 @@ int  sysconf_get_bool(const char *key, int def);
  * failure leaves the old file as it was. 0 ok, -1 refused: the file was
  * not read whole, the key or value is not allowed (a key is letters,
  * digits and _ . -; a value has no line break), or the card said no.
- * On failure the value in memory is the old one again. */
+ * On failure the value in memory is the old one again.
+ *
+ * A change that comes less than SC_SETTLE_MS after the one before (a
+ * held D-pad going round a choice) is not written at once: the value is
+ * in memory, and the file is written once the changes stop for
+ * SC_SETTLE_MS (sysconf_tick()), at the next write, sysconf_flush() or
+ * sysconf_init(). The first change of a burst is written at once, so its
+ * result says whether the card takes it. The time is the one the last
+ * sysconf_tick() gave; a program that never calls it (x7ui, a test)
+ * has every change written at once. */
+#define SC_SETTLE_MS	600
 int  sysconf_set(const char *key, const char *value);
 int  sysconf_set_int(const char *key, int value);
 
 /* Remove every key=value line (the settings reset): comments, blank lines
- * and anything that is not a setting stay. Same writing rules and results
- * as sysconf_set(). */
+ * and anything that is not a setting stay. Same results as sysconf_set(),
+ * always written at once (with any change still waiting). */
 int  sysconf_clear(void);
+
+/* the main loop, once a frame (now_ms()'s clock): the time the changes
+ * go by, and a change still waiting written once the changes have
+ * stopped for SC_SETTLE_MS */
+void sysconf_tick(long long now);
+/* a change still waiting written now (before a game starts, at the end);
+ * 0 written or nothing waiting, -1 the card said no */
+int  sysconf_flush(void);
 
 /* the device's name: device_name, or SC_DEVICE_DEFAULT while it is unset
  * or empty (same lifetime as sysconf_get()) */

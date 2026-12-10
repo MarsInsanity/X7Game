@@ -13,9 +13,9 @@
 
 extern const struct page_def pd_custom;
 
-/* what the Hide switches hide changed (a switch, a settings reset): the
- * game lists and counts are made again and the Games tab finds its place
- * in them */
+/* what hides games changed (a Hide switch, a settings reset, child
+ * mode's rules or lists): the game lists and counts are made again and
+ * the Games tab finds its place in them */
 void custpage_hidden_changed(void);
 
 #endif

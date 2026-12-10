@@ -31,13 +31,25 @@ struct sc_line {
 	char *raw;		/* the line as the file has it, ending included */
 	char key[KEY_LEN];	/* "" when the line is not key=value */
 	char *val;		/* the value, trimmed; NULL without a key */
-	int dead;		/* marked for removal on the next write */
+	int dead;		/* marked for removal on the next write: the
+				   number of the call that marked it */
 };
 
 static struct sc_line *lines;
 static int nlines, lines_cap;
 static int loaded;	/* the file was read to the end, or there is none */
+static int dead_mark;	/* the last number a removal marked lines with */
 
+/* the writes a burst of changes makes: the first at once, the rest once
+ * they stop (see sysconf.h). The clock is the main loop's, given to
+ * sysconf_tick(): without a tick nothing could write a waiting change,
+ * so nothing waits (every change is written at once) */
+static int pending;		/* memory holds what the file does not */
+static int ticking;		/* sysconf_tick() has been called */
+static long long tick_now;	/* the time it gave last */
+static long long changed_at;	/* tick_now at the last change */
+static int changed_once;	/* changed_at is set */
+static int write_file(void);
 static int key_ok(const char *k)
 {
 	size_t i, n = strlen(k);
@@ -173,8 +185,10 @@ void sysconf_init(void)
 	size_t n;
 	int whole = 1;
 
+	sysconf_flush();	/* a change still waiting is not lost */
 	free_lines();
 	loaded = 0;
+	pending = 0;
 	path_of(path, sizeof(path), CFG_FILE);
 	f = fopen(path, "re");
 	if (!f) {
@@ -351,6 +365,58 @@ static int write_file(void)
 	}
 	compact();
 	sync();	/* the swap must reach the card without a clean shutdown */
+	pending = 0;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: sysconf written\n");
+#endif
+	return 0;
+}
+
+/* a change made in memory: written now, or - when it comes close after
+ * the one before - once the changes stop. 0 written or waiting, -1 the
+ * card said no (the caller puts the old value back) */
+static int commit(void)
+{
+	int soon = ticking && changed_once &&
+		   tick_now - changed_at < SC_SETTLE_MS;
+
+	changed_at = tick_now;
+	changed_once = 1;
+	if (soon) {
+		pending = 1;
+		return 0;
+	}
+	return write_file();
+}
+
+void sysconf_tick(long long now)
+{
+	ticking = 1;
+	tick_now = now;
+	if (pending && now - changed_at >= SC_SETTLE_MS)
+		sysconf_flush();
+}
+
+int sysconf_flush(void)
+{
+	int i;
+
+	if (!pending)
+		return 0;
+	if (write_file()) {
+		/* the first change of the burst was written, so the card
+		 * took it then: this one is given up (memory keeps it, the
+		 * next change writes the file whole again) */
+		fprintf(stderr, "x7-frontend: %s could not be written\n",
+			CFG_FILE);
+		pending = 0;
+		for (i = 0; i < nlines; i++)
+			if (lines[i].dead)
+				break;
+		if (i < nlines)
+			compact();	/* the removed lines stay removed */
+		return -1;
+	}
 	return 0;
 }
 
@@ -387,23 +453,23 @@ int sysconf_set(const char *key, const char *value)
 		return -1;
 	sl = find_line(key);
 	if (!value) {
-		int i, n = 0;
+		int i, n = 0, mark = ++dead_mark;
 
 		/* every line with the key goes, not just the one that counts:
 		 * an older duplicate would otherwise come back as the value */
 		for (i = 0; i < nlines; i++)
 			if (!lines[i].dead && lines[i].val &&
 			    !strcmp(lines[i].key, key)) {
-				lines[i].dead = 1;
+				lines[i].dead = mark;
 				n++;
 			}
 		if (!n)
 			return 0;	/* nothing to remove */
-		rc = write_file();
-		if (rc)		/* the card said no: all of them are back
-				   (no other line is dead before a write) */
+		rc = commit();
+		if (rc)		/* the card said no: these are back */
 			for (i = 0; i < nlines; i++)
-				lines[i].dead = 0;
+				if (lines[i].dead == mark)
+					lines[i].dead = 0;
 		return rc;
 	}
 	if (strchr(value, '\n') || strchr(value, '\r'))
@@ -432,7 +498,7 @@ int sysconf_set(const char *key, const char *value)
 		old_val = sl->val;
 		sl->raw = raw;
 		sl->val = val;
-		rc = write_file();
+		rc = commit();
 		if (rc) {	/* the card refused: back to the old line */
 			sl->raw = old_raw;
 			sl->val = old_val;
@@ -455,7 +521,7 @@ int sysconf_set(const char *key, const char *value)
 	sl->val = val;
 	snprintf(sl->key, sizeof(sl->key), "%s", key);
 	nlines++;
-	rc = write_file();
+	rc = commit();
 	if (rc) {
 		nlines--;
 		free(raw);
@@ -466,21 +532,23 @@ int sysconf_set(const char *key, const char *value)
 
 int sysconf_clear(void)
 {
-	int i, n = 0, rc;
+	int i, n = 0, rc, mark = ++dead_mark;
 
 	if (!loaded)
 		return -1;
 	for (i = 0; i < nlines; i++)
 		if (!lines[i].dead && lines[i].val) {
-			lines[i].dead = 1;
+			lines[i].dead = mark;
 			n++;
 		}
-	if (!n)
+	if (!n && !pending)
 		return 0;
+	/* at once, whatever came just before: a reset is no burst */
 	rc = write_file();
 	if (rc)		/* the card said no: they are all back */
 		for (i = 0; i < nlines; i++)
-			lines[i].dead = 0;
+			if (lines[i].dead == mark)
+				lines[i].dead = 0;
 	return rc;
 }
 

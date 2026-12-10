@@ -305,6 +305,7 @@ static void gone_add(const char *file, int what)
 	for (i = 0; i < D.ngone; i++)
 		if (!strcmp(D.gone[i].file, file)) {
 			D.gone[i].what |= what;
+			D.seq++;	/* the rows are made again: it shows */
 			return;
 		}
 	if (D.ngone >= GONE_MAX)

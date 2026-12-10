@@ -662,11 +662,35 @@ static void test_step_bound(void)
 			break;
 		}
 	}
+	/* a time bound alone is a guess under ASan on a busy machine: the
+	 * budget is checked after every entry, so with no budget at all a
+	 * step is one entry - 400 songs take at least 400 steps, whatever
+	 * the speed. The time stays a loose catch for a step that never
+	 * stops. */
 	printf("   worst step: %llu ms\n", worst);
-	if (worst < 200)
+	if (worst < 1000)
 		ok("steps stay short");
 	else
 		fail("a step took too long");
+	{
+		struct storscan *z = storscan_open(root);
+		int steps = 0;
+
+		if (z) {
+			storscan_start(z);
+			while (!storscan_step(z, 0) && steps < 1000000)
+				steps++;
+		}
+		if (steps >= 400)
+			ok("with no budget a step is one entry (400 songs, "
+			   "steps >= 400)");
+		else {
+			fprintf(stderr, "FAIL: no budget: %d steps for 400 "
+				"songs\n", steps);
+			failures++;
+		}
+		storscan_close(z);
+	}
 	if (storscan_progress(s) == 1000)
 		ok("progress reaches 1000");
 	else
@@ -1113,6 +1137,187 @@ static void test_split(void)
 	storscan_close(s);
 }
 
+/* a cached result is reused while storscan_changed() says 0: files added
+ * deep in a folder (no watched stamp moves) must still be noticed, by the
+ * card's used space; RetroArch's own files under system/ must not make
+ * every visit after a game a full rescan */
+static struct storscan *cached_card(const char *name)
+{
+	struct storscan *a, *b;
+
+	use_root(name);
+	file("music/Artist/Album/one.mp3", 1000, 0);
+	file("system/retroarch/retroarch.cfg", 100, 0);
+	file("roms/nes/a.nes", 100, 0);
+	a = storscan_open(root);
+	if (!a || scan(a, 1000000)) {
+		fail("deep: scan");
+		storscan_close(a);
+		return NULL;
+	}
+	storscan_close(a);	/* the cache is written by then */
+	b = storscan_open(root);
+	if (!b || !storscan_load_cache(b)) {
+		fail("deep: cache load");
+		storscan_close(b);
+		return NULL;
+	}
+	eq("deep: unchanged right after the scan", storscan_changed(b), 0);
+	return b;
+}
+
+static void test_changed_deep(void)
+{
+	struct storscan *b;
+	char path[700];
+	int fd;
+
+	b = cached_card("deepsys");
+	if (!b)
+		return;
+	/* what RetroArch writes after every game */
+	file("system/retroarch/retroarch.cfg.bak", 100, 0);
+	file("system/retroarch/logs/retroarch.log", 300, 0);
+	eq("deep: RetroArch's files in system/ are no change",
+	   storscan_changed(b), 0);
+	storscan_close(b);
+
+	b = cached_card("deep");
+	if (!b)
+		return;
+	/* an album's new song: 24 MB at depth 4, written for real (no hole) */
+	snprintf(path, sizeof(path), "%s/music/Artist/Album/two.mp3", root);
+	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd >= 0) {
+		static char blk[1 << 16];
+		int i;
+
+		memset(blk, 'm', sizeof(blk));
+		for (i = 0; i < 384; i++)
+			if (write(fd, blk, sizeof(blk)) != (ssize_t)sizeof(blk))
+				break;
+		fsync(fd);
+		close(fd);
+	}
+	eq("deep: a 24 MB file deep in music/ is noticed",
+	   storscan_changed(b), 1);
+	storscan_close(b);
+}
+
+/* long names: the save keys are the whole names or nothing, never a cut
+ * one; a game whose name is too long gets no saves (and none of its saves
+ * is deleted by a key that might be another game's) */
+static void test_long_names(void)
+{
+	/* 70 characters: past the old 63-byte key */
+	const char *n70 = "Legend of Zelda, The - Oracle of Seasons "
+			  "(USA, Europe, Australia) (Rev1)";
+	char n150[160], rel[400];
+	const struct stors_game *g;
+	struct stors_free f;
+	struct storscan *s;
+	int i;
+
+	use_root("long");
+	for (i = 0; i < 150; i++)
+		n150[i] = (char)('a' + i % 26);
+	n150[150] = 0;
+	snprintf(rel, sizeof(rel), "roms/gba/%s.gba", n70);
+	file(rel, 4000, 0);
+	snprintf(rel, sizeof(rel), "saves/gba/%s.srm", n70);
+	file(rel, 100, 0);
+	snprintf(rel, sizeof(rel), "saves/gba/%s.state1", n70);
+	file(rel, 200, 0);
+	snprintf(rel, sizeof(rel), "roms/gba/%s.gba", n150);
+	file(rel, 3000, 0);
+	snprintf(rel, sizeof(rel), "saves/gba/%s.srm", n150);
+	file(rel, 50, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("long: scan");
+		storscan_close(s);
+		return;
+	}
+	g = NULL;
+	for (i = 0; i < storscan_ngames(s); i++)
+		if (storscan_game(s, i)->game_bytes == 4000)
+			g = storscan_game(s, i);
+	if (!g || g->saves != 1 || g->states != 1 || g->save_bytes != 100 ||
+	    g->state_bytes != 200) {
+		fprintf(stderr, "FAIL: long: a 70-character name's saves "
+			"(%u saves, %u states)\n", g ? g->saves : 0,
+			g ? g->states : 0);
+		failures++;
+	} else {
+		ok("long: a 70-character name keeps its save and state");
+	}
+	if (g && (storscan_delete_game_saves(s, g, STORS_DEL_SAVES |
+					     STORS_DEL_STATES, 1, &f) ||
+		  f.files != 2 || f.bytes != 300))
+		fail("long: its dry run counts both");
+	g = NULL;
+	for (i = 0; i < storscan_ngames(s); i++)
+		if (storscan_game(s, i)->game_bytes == 3000)
+			g = storscan_game(s, i);
+	if (!g || g->saves || g->key[0])
+		fail("long: a 150-character name has no key and no saves");
+	else
+		ok("long: a 150-character name has no key and no saves");
+	if (g && storscan_delete_game_saves(s, g, STORS_DEL_SAVES, 0, &f) == 0)
+		fail("long: a game without a key is refused");
+	snprintf(rel, sizeof(rel), "saves/gba/%s.srm", n150);
+	if (!exists(rel))
+		fail("long: the 150-character name's save is gone");
+	storscan_close(s);
+}
+
+/* a state deep in saves/ (its folder past 160 bytes): the delete-old
+ * grouping must not write past its buffers (ASan) */
+static void test_states_deep_dir(void)
+{
+	char a[90], b[90], rel[300];
+	struct stors_free f;
+	struct storscan *s;
+
+	use_root("sdeep");
+	memset(a, 'a', 80);
+	a[80] = 0;
+	memset(b, 'b', 80);
+	b[80] = 0;
+	snprintf(rel, sizeof(rel), "saves/%s/%s/s.state", a, b);
+	file(rel, 10, 10);
+	snprintf(rel, sizeof(rel), "saves/%s/%s/s.state1", a, b);
+	file(rel, 20, 20);
+	s = storscan_open(root);
+	if (!s || storscan_delete_old_states(s, 1, 1, &f) || f.files != 1 ||
+	    f.bytes != 10)
+		fail("deep states folder: the older state counted");
+	else
+		ok("deep states folder: the older state counted");
+	storscan_close(s);
+}
+
+/* more states than one "delete old" takes: said (-1), not done quietly */
+static void test_states_cap(void)
+{
+	struct stors_free f;
+	struct storscan *s;
+	int i, rc;
+
+	use_root("scap");
+	for (i = 0; i < 2100; i++) {
+		char rel[64];
+
+		snprintf(rel, sizeof(rel), "saves/nes/g%04d.state", i);
+		file(rel, 1, 0);
+	}
+	s = storscan_open(root);
+	rc = s ? storscan_delete_old_states(s, 1, 1, &f) : 0;
+	eq("states cap: more than it takes says partly", (unsigned)rc,
+	   (unsigned)-1);
+	storscan_close(s);
+}
+
 /* where the fake X7DATA trees go: the work directory of tests/run.sh when
  * set, /tmp otherwise (the -<pid> suffix keeps two runs apart) */
 static const char *tmp_base(void)
@@ -1140,6 +1345,10 @@ int main(void)
 	test_game_cap();
 	test_unreadable();
 	test_split();
+	test_changed_deep();
+	test_long_names();
+	test_states_deep_dir();
+	test_states_cap();
 	{
 		char cmd[700];
 
