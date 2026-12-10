@@ -6,6 +6,7 @@
  *   x7-datapart probe       DEVICE START_LBA
  *   x7-datapart write-entry DEVICE START_LBA TYPE      (TYPE: 07 exFAT, 0c FAT32)
  *   x7-datapart fix-length  DEVICE START_LBA
+ *   x7-datapart fat-state   DEVICE
  *
  * The card: partition 1 = the FAT32 boot partition at LBA 2048 (in the
  * image), then the two hidden system slots, then from START_LBA (1 GiB) to
@@ -39,6 +40,10 @@
  * else in it, and refuses when partition 3 or 4 exists.
  * Both read the sector back from the card to check. Only sector 0 is ever
  * written.
+ * "fat-state" reads a FAT32 file system's own first sector (DEVICE is the
+ * partition, e.g. the boot partition /dev/mmcblk0p1) and prints
+ *   fs=fat32|other  dirty=0|1
+ * for S00x7boot, which checks X7GAME before mounting it when it is dirty.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -57,6 +62,9 @@
 #define MIN_DATA	(64 * MIB_SECTORS)	/* at least 64 MiB, or no data partition */
 #define MBR_LIMIT	0xFFFFFFFFULL		/* start + length must fit in 32 bits: 2 TiB */
 #define EXFAT_BACKUP	12			/* exFAT's backup boot sector, from its start */
+#define FAT32_BACKUP	6			/* FAT32's (BPB_BkBootSec; 6 is what every
+						   mkfs writes, and the main sector that
+						   would say otherwise is the lost one) */
 
 static uint32_t le32(const uint8_t *p)
 {
@@ -138,6 +146,22 @@ static uint64_t exfat_sectors(const uint8_t *b, uint64_t room)
 	return len << shift;
 }
 
+/*
+ * The size of the FAT32 volume a boot sector describes, in 512-byte
+ * sectors, or 0 if it fails the structural checks or doesn't fit in room.
+ */
+static uint64_t fat32_sectors(const uint8_t *b, uint64_t room)
+{
+	unsigned int bps = b[11] | b[12] << 8;
+	uint64_t len;
+
+	if (b[510] != 0x55 || b[511] != 0xAA || memcmp(b + 82, "FAT32   ", 8) ||
+	    (bps != 512 && bps != 1024 && bps != 2048 && bps != 4096))
+		return 0;
+	len = (uint64_t)le32(b + 32) * (bps / SECTOR);
+	return len > 0 && len <= room ? len : 0;
+}
+
 struct card {
 	uint8_t mbr[SECTOR], boot[SECTOR];
 	uint64_t sectors, start, data;
@@ -188,10 +212,10 @@ static int load(const char *dev, uint64_t start, struct card *c, int flags)
 	/*
 	 * A file system at the data partition's start? (structural checks) A
 	 * known signature that fails them is "unknown", and so is a damaged
-	 * exFAT boot sector with a good backup (Linux rewrites the main one on
-	 * every mount, so a power cut can tear it): somebody's data either way,
-	 * never formatted. Anything else - zeros, or leftovers of old files on
-	 * a reused card - is "none".
+	 * exFAT or FAT32 boot sector with a good backup (Linux rewrites the
+	 * main one on mounting, so a power cut can tear it): somebody's data
+	 * either way, never formatted. Anything else - zeros, or leftovers of
+	 * old files on a reused card - is "none".
 	 */
 	c->fs = "none";
 	c->fs_sectors = 0;
@@ -213,26 +237,27 @@ static int load(const char *dev, uint64_t start, struct card *c, int flags)
 				c->fs = "unknown";
 			}
 		} else if (!memcmp(b + 82, "FAT32   ", 8)) {
-			unsigned int bps = b[11] | b[12] << 8;
-			uint64_t len = (uint64_t)le32(b + 32) * (bps / SECTOR);
-
-			if (marker && (bps == 512 || bps == 1024 || bps == 2048 || bps == 4096) &&
-			    len > 0 && len <= c->data) {
-				c->fs = "fat32";
-				c->fs_sectors = len;
-				/* the boot sector's state byte: Linux sets bit 0 while mounted */
-				c->dirty = b[0x41] & 0x01;
-			} else {
-				c->fs = "unknown";
-			}
+			c->fs_sectors = fat32_sectors(b, c->data);
+			c->fs = c->fs_sectors ? "fat32" : "unknown";
+			/* the boot sector's state byte: Linux sets bit 0 while mounted */
+			c->dirty = c->fs_sectors && (b[0x41] & 0x01);
 		} else if (!memcmp(b + 54, "FAT16   ", 8) || !memcmp(b + 54, "FAT12   ", 8)) {
 			c->fs = "unknown";	/* X7 Game makes neither */
 		} else {
+			/* Nothing recognisable: a backup boot sector says
+			 * whether a file system lost its main one. FAT32
+			 * needs this as much as exFAT: Linux rewrites its
+			 * state byte at every mount and unmount, so a power
+			 * cut can tear that sector too. */
 			uint8_t backup[SECTOR];
 
 			if (start + EXFAT_BACKUP < c->sectors &&
 			    pread(fd, backup, SECTOR, (off_t)(start + EXFAT_BACKUP) * SECTOR) == SECTOR &&
 			    exfat_sectors(backup, c->data))
+				c->fs = "unknown";
+			else if (start + FAT32_BACKUP < c->sectors &&
+				 pread(fd, backup, SECTOR, (off_t)(start + FAT32_BACKUP) * SECTOR) == SECTOR &&
+				 fat32_sectors(backup, c->data))
 				c->fs = "unknown";
 		}
 	}
@@ -336,6 +361,34 @@ static int fix_length(const char *dev, uint64_t start)
 	return 0;
 }
 
+/*
+ * A FAT32 partition's own boot sector: is it marked dirty (Linux sets bit 0
+ * of the state byte while the file system is mounted, so it stays set when
+ * the power went before the unmount)?
+ */
+static int fat_state(const char *dev)
+{
+	uint8_t b[SECTOR];
+	uint64_t bytes;
+	int fd = open(dev, O_RDONLY | O_CLOEXEC), fat32;
+
+	if (fd < 0) {
+		fprintf(stderr, "x7-datapart: %s: %s\n", dev, strerror(errno));
+		return 1;
+	}
+	drop_cache(fd);
+	if ((ioctl(fd, BLKGETSIZE64, &bytes) < 0 && file_size(fd, &bytes)) ||
+	    pread(fd, b, SECTOR, 0) != SECTOR) {
+		fprintf(stderr, "x7-datapart: cannot read %s: %s\n", dev, strerror(errno));
+		close(fd);
+		return 1;
+	}
+	close(fd);
+	fat32 = fat32_sectors(b, bytes / SECTOR) != 0;
+	printf("fs=%s\ndirty=%d\n", fat32 ? "fat32" : "other", fat32 && (b[0x41] & 0x01));
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	struct card c;
@@ -344,12 +397,15 @@ int main(int argc, char **argv)
 	uint64_t start;
 	int fd;
 
+	if (argc == 3 && !strcmp(argv[1], "fat-state"))
+		return fat_state(argv[2]);
 	if (argc < 4 || (strcmp(argv[1], "probe") && strcmp(argv[1], "write-entry") &&
 			 strcmp(argv[1], "fix-length")) ||
 	    (!strcmp(argv[1], "write-entry") && argc != 5)) {
 		fprintf(stderr, "usage: x7-datapart probe DEVICE START_LBA\n"
 				"       x7-datapart write-entry DEVICE START_LBA TYPE\n"
-				"       x7-datapart fix-length DEVICE START_LBA\n");
+				"       x7-datapart fix-length DEVICE START_LBA\n"
+				"       x7-datapart fat-state DEVICE\n");
 		return 2;
 	}
 	start = strtoull(argv[3], NULL, 0);

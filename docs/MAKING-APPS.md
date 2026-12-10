@@ -552,8 +552,9 @@ X7 Game does not check such an app. **Only give this to an app you trust
 completely.**
 
 The grant belongs to exactly one version of the app. If its `Author`, `Entry`,
-`Version` or `Args` changes, or the entry file's bytes do, the app runs boxed again
-until the user grants root anew. A root app sees every storage folder read-write in
+`Version` or `Args` changes, or any file in the app's folder does, the app runs boxed
+again until the user grants root anew. A root app's folder may hold only plain files and
+folders (no links), at most 1000 files and 32 MiB, or it never gets root. A root app sees every storage folder read-write in
 `X7_APP_AREAS`.
 
 ### Child mode

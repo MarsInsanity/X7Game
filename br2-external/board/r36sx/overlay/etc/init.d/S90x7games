@@ -4,7 +4,9 @@
 # (RetroArch and PCSX4All save when they get SIGTERM). Waits up to 5 s.
 # A user app gets the same: its x7-sandbox (pid in /run/x7-app.pid) passes
 # SIGTERM to every process of the app; continuing its process group wakes
-# an app the in-game menu left stopped.
+# an app the in-game menu left stopped. (Started from the USB shell as a
+# process group leader, x7-sandbox writes there the pid of its child, which
+# leads the app's session: the same signals reach the same app.)
 test "$1" = stop || exit 0
 EMUS="retroarch pcsx4all"
 pids=$(pidof $EMUS)

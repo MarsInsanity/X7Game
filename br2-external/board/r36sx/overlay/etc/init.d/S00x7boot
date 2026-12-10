@@ -2,6 +2,43 @@
 # X7 Game: mount the SD card's FAT32 partition (TF1, /dev/mmcblk0p1, the one a
 # PC shows) at /boot and collect the settings: /etc/x7game.conf (defaults),
 # then x7game/x7game.cfg from the card (simple KEY=VALUE lines only).
+BOOTDEV=/dev/mmcblk0p1
+FATSTATE=/run/x7-boot-fat.state
+
+# X7GAME holds the kernels and is written all the time (logs, battery and
+# display settings, the clock), so a power cut leaves its FAT marked dirty,
+# and nothing else ever checks it. When it is dirty, check it before the
+# mount: a damaged FAT gets worse with every write, and an update writes
+# kernels into it. About a second for 48 MiB; the time limit keeps a
+# misbehaving check from holding the start up. The result is for x7-update,
+# which writes no kernels on "unchecked": clean, checked or unchecked.
+check_boot_fat() {
+	s=$(/usr/sbin/x7-datapart fat-state "$BOOTDEV" 2>/dev/null)
+	# (not FAT32, or unreadable: nothing to check or say here; the mount
+	# below reports a card it can't use)
+	case "$s" in
+	*fs=fat32*dirty=1*) ;;
+	*fs=fat32*dirty=0*) echo clean > "$FATSTATE"; return 0 ;;
+	*) return 0 ;;
+	esac
+	# on the screen: a start that pauses for the check says why
+	/usr/libexec/x7-say "X7 Game: X7GAME was not closed cleanly: checking it..."
+	timeout 120 fsck.fat -a -w "$BOOTDEV" > /run/x7-boot-fsck.log 2>&1
+	rc=$?
+	# repaired means the check ran (0 or 1) and the dirty mark is gone
+	s=$(/usr/sbin/x7-datapart fat-state "$BOOTDEV" 2>/dev/null)
+	case "$rc:$s" in
+	[01]:*fs=fat32*dirty=0*)
+		echo checked > "$FATSTATE"
+		echo "<5>x7game: X7GAME was not closed cleanly: checked (fsck.fat $rc)" > /dev/kmsg 2>/dev/null
+		;;
+	*)
+		echo unchecked > "$FATSTATE"
+		echo "<4>x7game: X7GAME was not closed cleanly and the check failed (fsck.fat $rc): see /run/x7-boot-fsck.log" > /dev/kmsg 2>/dev/null
+		;;
+	esac
+}
+
 case "$1" in
 start)
 	# The display driver takes the screen over from the boot logo when it
@@ -11,6 +48,7 @@ start)
 	test -e /sys/class/graphics/fb0/blank &&
 		echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null
 	cp /etc/x7game.conf /run/x7game.conf
+	check_boot_fat
 	if mount -t vfat -o rw,noatime,flush,utf8,umask=022 /dev/mmcblk0p1 /boot 2>/dev/null; then
 		mkdir -p /boot/x7game/logs 2>/dev/null
 		# No clock battery: put back the time saved at the last switch-off.
@@ -77,11 +115,8 @@ stop)
 		/usr/sbin/x7-report session > /boot/x7game/logs/last-session.log 2>&1
 	fi
 	# Keep the time for the next start (no clock battery). /boot is still
-	# mounted here. A time before 2025 means the clock was never set, so the
-	# old file stays until the user sets one.
-	if test -d /boot/x7game && [ "$(date +%Y)" -ge 2025 ] 2>/dev/null; then
-		date '+%Y-%m-%d %H:%M:%S' > /boot/x7game/clock
-	fi
+	# mounted here; x7-clock keeps the old file when the clock was never set.
+	/usr/libexec/x7-clock save
 	sync
 	umount /boot 2>/dev/null
 	;;

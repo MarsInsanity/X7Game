@@ -36,3 +36,21 @@ CONFIG_SHA256SUM=y
 CONFIG_CMP=y
 CONFIG_FEATURE_FANCY_HEAD=y
 CONFIG_FEATURE_DD_IBS_OBS=y
+# x7-update (free space, the update log, retries) and x7-launch's root
+# fingerprint (every file of the app's folder: find -exec ... {} +, the size
+# caps checked before anything is read). Without find -exec + or du a root
+# app would always run boxed.
+CONFIG_FIND=y
+CONFIG_FEATURE_FIND_TYPE=y
+CONFIG_FEATURE_FIND_SIZE=y
+CONFIG_FEATURE_FIND_NOT=y
+CONFIG_FEATURE_FIND_EXEC=y
+CONFIG_FEATURE_FIND_EXEC_PLUS=y
+CONFIG_DU=y
+CONFIG_DF=y
+CONFIG_WC=y
+CONFIG_SORT=y
+CONFIG_AWK=y
+CONFIG_FEATURE_FANCY_TAIL=y
+# S01x7power and x7-update read the battery 8 times, 50 ms apart
+CONFIG_USLEEP=y
