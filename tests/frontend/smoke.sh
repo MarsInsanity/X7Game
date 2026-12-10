@@ -24,3 +24,4 @@ else
 	echo "SKIP: the PNG conversion (no Pillow)"
 fi
 echo "== result: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
+exit "$fail"

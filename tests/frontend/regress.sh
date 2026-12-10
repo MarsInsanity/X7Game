@@ -25,17 +25,6 @@ if [ ! -x "$BIN" ]; then
 	[ -x "$BIN" ] || { echo "== result: FAIL =="; exit 1; }
 fi
 
-ck() {	# ck <msg> <command...>: run it, report ok/FAIL
-	local m=$1
-	shift
-	if "$@" >/dev/null 2>&1; then
-		echo "ok: $m"
-	else
-		echo "FAIL: $m"
-		fail=1
-	fi
-}
-
 echo "== fake tree =="
 rm -rf "$R" "$OUT"
 mkdir -p "$R/share/roms/snes/media/x7" "$R/share/roms/psx/Chrono Cross" \
@@ -94,25 +83,10 @@ EOF
 ck "label files written" test -s "$R/share/roms/snes/media/x7/mario.smc.x7l"
 ck "no X7DATA dirty flag" test ! -e "$R/run/x7-data.dirty"
 
-# one scripted process over the tree; its stdout/stderr land in the log
-run() {	# run <log> <tokens>
-	local log=$1 rc
-	X7FE_ROOT="$R" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=0 \
-	    X7FE_SCRIPT="$2" $BIN \
-	    >"$LOG/$log.out" 2>"$LOG/$log.err"
-	rc=$?
-	echo "-- run $log: exit $rc"
-	if [ "$rc" -ne 0 ]; then
-		echo "FAIL: run $log exited $rc"
-		fail=1
-	fi
-	if grep -qE 'AddressSanitizer|UndefinedBehaviorSanitizer|runtime error' \
-	    "$LOG/$log.err"; then
-		echo "FAIL: sanitizer report in run $log:"
-		grep -nE 'AddressSanitizer|UndefinedBehaviorSanitizer|runtime error' \
-		     "$LOG/$log.err" | head -5
-		fail=1
-	fi
+# one scripted process over the tree $R (common.sh's run); its
+# stdout/stderr land in the log
+rrun() {	# rrun <log> <tokens>
+	run "$1" "$R" "$2"
 }
 
 echo "== run A: search, the keyboard, the results, open the psx page =="
@@ -125,14 +99,14 @@ echo "== run A: search, the keyboard, the results, open the psx page =="
 # r = Up (y), Left x2; o = Right x5; n = Down x2 (-), Left x2; o = Up x2
 # (u), Right x2. The padding wait keeps the time to the next snapshot
 # what it was with the old layout's shorter sequence
-run a 'w200,sa01-home,ST,D,D,D,R,R,R,A,U,R,R,A,U,L,L,A,R,R,R,R,R,A,D,D,L,L,A,U,U,R,R,A,w50,sa02-search-kbd,ST,w50,sa03-results,A,w1024,sb02-psx-page'
+rrun a 'w200,sa01-home,ST,D,D,D,R,R,R,A,U,R,R,A,U,L,L,A,R,R,R,R,R,A,D,D,L,L,A,U,U,R,R,A,w50,sa02-search-kbd,ST,w50,sa03-results,A,w1024,sb02-psx-page'
 
 echo "== run B: the empty search, the home panel, the rename =="
 # the rename: Y types a space after "Chrono Cross" (Shift lights by
 # itself), then "Deluxe": d = Down x2 (a), Right x2 (Shift gives the
 # capital); e = Up; l = Down (d), Right x6; u = Up (o), Left x2;
 # x = Down x2 (n), Left x4; e = Up x2
-run b 'ST,w50,sb03-search-empty,B,X,w50,sb04-panel,B,R,A,w900,X,D,A,Y,D,D,R,R,A,U,A,D,R,R,R,R,R,R,A,U,L,L,A,D,D,L,L,L,L,A,U,U,A,ST,w600'
+rrun b 'ST,w50,sb03-search-empty,B,X,w50,sb04-panel,B,R,A,w900,X,D,A,Y,D,D,R,R,A,U,A,D,R,R,R,R,R,R,A,U,L,L,A,D,D,L,L,L,L,A,U,U,A,ST,w600'
 
 # run A opened the all-games search with no list read yet: the loading
 # frame went up first, the same picture as the boot frame
@@ -154,17 +128,17 @@ echo "== run H: the keyboard on the Search page (shots for the report) =="
 # Caps Lock (X), off + one key again (X X) and Up to the digit row
 # (shifted symbols), off again (X X), down to the bottom row (Down x4 is
 # "!") and Right x4 to Done, then START to the results
-run h 'w200,ST,w50,sh01-search-empty,D,R,R,A,w50,sh02-search-results,X,w50,sh03-shift-one,X,w50,sh04-caps-lock,X,X,U,w50,sh05-shifted-numbers,X,X,D,D,D,D,R,R,R,R,w50,sh06-done-focus,ST,w50,sh07-results-focus,q'
+rrun h 'w200,ST,w50,sh01-search-empty,D,R,R,A,w50,sh02-search-results,X,w50,sh03-shift-one,X,w50,sh04-caps-lock,X,X,U,w50,sh05-shifted-numbers,X,X,D,D,D,D,R,R,R,R,w50,sh06-done-focus,ST,w50,sh07-results-focus,q'
 
 echo "== run I: the keyboard on the Rename page (shots for the report) =="
 # the psx page, X, A = Rename; the name ends in a letter, Shift is off;
 # Y types a space and Shift lights by itself; SE cancels
-run i 'w200,R,A,w1200,X,w50,D,A,w50,si01-rename-open,Y,w50,si02-rename-auto,SE,w300,q'
+rrun i 'w200,R,A,w1200,X,w50,D,A,w50,si01-rename-open,Y,w50,si02-rename-auto,SE,w300,q'
 ck "run I: the Rename page did not change the name" \
    grep -q '<name>Chrono Cross Deluxe</name>' "$R/share/roms/psx/gamelist.xml"
 
 echo "== run C: delete the psx game (its folder goes with it) =="
-run c 'R,A,w800,X,D,D,D,A,w50,sc01-panel2,D,A,w400,sc03-home'
+rrun c 'R,A,w800,X,D,D,D,A,w50,sc01-panel2,D,A,w400,sc03-home'
 
 # run C: the delete took the game's folder, its label and its gamelist
 # entry; the psx folder itself stays (the gamelist is rewritten without
@@ -182,18 +156,18 @@ ck "the snes games are untouched" \
    test -s "$R/share/roms/snes/mario.smc" -a -s "$R/share/roms/snes/sonic.smc"
 
 echo "== run D: delete Sonic from the snes list =="
-run d 'A,w800,R,X,D,D,D,D,A,w50,sd06-deleted,D,A,w400,sd07-game,B,w1000,sd08-home,X,B'
+rrun d 'A,w800,R,X,D,D,D,D,A,w50,sd06-deleted,D,A,w400,sd07-game,B,w1000,sd08-home,X,B'
 
 echo "== run E: the emulator choices on fbneo, then the launch =="
 # Home wraps now: with two systems left (snes, fbneo) one R reaches fbneo;
 # the old second R stopped at the last system, now it would go round to snes
-run e 'R,X,w50,se01-panel-home,R,R,w50,se02-emu-cycled,B,A,w1200,X,w50,se03-panel-game,R,R,w50,se04-emu-own,B,A,w3500,w2700'
+rrun e 'R,X,w50,se01-panel-home,R,R,w50,se02-emu-cycled,B,A,w1200,X,w50,se03-panel-game,R,R,w50,se04-emu-own,B,A,w3500,w2700'
 
 echo "== run F: B on a whitespace-only query deletes, then closes (N7) =="
 # the tree by now: snes (mario, zelda) and fbneo (two zips); the search
 # opens from Home, Y types a space, the first B must delete the space
 # and keep the page, the second B closes it back to Home
-run f 'ST,w50,sf01-open,Y,w50,sf02-space,B,w50,sf03-after-b,B,w50,sf04-after-bb'
+rrun f 'ST,w50,sf01-open,Y,w50,sf02-space,B,w50,sf03-after-b,B,w50,sf04-after-bb'
 
 echo "== run G: a rename on a gamelist too big to edit =="
 R2=$FE/soroot-big
@@ -210,7 +184,7 @@ EOF
 cp "$R2/share/roms/psx/gamelist.xml" "$LOG/big.xml"
 RMAIN=$R
 R=$R2
-run g 'w200,A,w1200,X,w50,D,A,Y,ST,w100,sg01-too-big,A,w100,sg02-still-there'
+rrun g 'w200,A,w1200,X,w50,D,A,Y,ST,w100,sg01-too-big,A,w100,sg02-still-there'
 R=$RMAIN
 ck "the too-big gamelist was not touched" \
    cmp "$R2/share/roms/psx/gamelist.xml" "$LOG/big.xml"

@@ -5,6 +5,7 @@ extract.py - find the x7-frontend's user-visible English strings.
 
     python3 tools/i18n/extract.py [--src DIR] [--out FILE] [--stats]
     python3 tools/i18n/extract.py --check
+    python3 tools/i18n/extract.py --check-keys
 
 Scans the frontend C sources (br2-external/package/x7-frontend/src by
 default) and writes assets/i18n/strings.tsv: one row per distinct string,
@@ -17,7 +18,10 @@ keys are the literals the code marks: T("..."), N_("...") (kept in a table,
 translated where it is used) and i18n_ntr("...", n) (a plural).
 
 --check writes nothing: it lists the literals that look user-visible (the
-heuristic below) but are not marked, and exits 1 when there is one.  A
+heuristic below) but are not marked, and exits 1 when there is one.
+--check-keys writes nothing either: it exits 1 when the keys of
+strings.tsv are not exactly the marked literals of the sources (a new T()
+string nobody extracted would otherwise stay English everywhere).  A
 tab-separated file is used instead of .pot because it is trivial for the
 native reviewers to edit (one string per line, no quoting), keeps the
 source locations beside each key, and needs only the Python standard
@@ -99,7 +103,7 @@ DENY = [re.compile(p) for p in (
     r'',                                   # empty
     r'[A-Z]',                              # bare button letters, replaced below
     r'%[-+ #0-9.*hlLzjt]*[diouxXeEfgGcspn%]+',
-    r'/', r'\S+\.(?:c|h|o|so|xml|json|txt|png|ppm|x7[slm]|cfg|log|cht|sav|state)',
+    r'/', r'\S+\.(?:c|h|o|so|xml|json|txt|png|ppm|x7[slmf]|cfg|log|cht|sav|state)',
     r'(?:X7DATA|X7FE_\w*|SC_\w+|K_\w+)',
     r'(?:[A-Za-z0-9_]+=.*|.*=.*)',         # config keys and "key=value"
     r'(?:%s|%d|%u|%lld|%02d|%04d)(?:[/: .-]*(?:%s|%d|%u|%lld|%02d|%04d))*',
@@ -121,6 +125,9 @@ DENY_KEYS = {
     'MemAvailable: %ld', "' ? '", '/proc/meminfo', '/share', '/share/',
     'X7DATA/%s', 'X7DATA/system/pcsx4all/cheats/', '-', '.', ',', '&', '!',
     '%.1f GB', '%llu GB', '%llu KB', '%llu MB',
+    # arcadedb.c: a game name with its region ("Street Fighter II (USA)")
+    # and a players range, both built from the arcade cores' own data
+    '%s (%s)', '1-%u',
 }
 # Fragments that mark a log/trace line.
 LOG_MARKS = ('x7fe:', 'x7-frontend:', 'warning:', 'error:')
@@ -436,6 +443,9 @@ def main(argv):
     ap.add_argument('--out', default=OUT)
     ap.add_argument('--stats', action='store_true')
     ap.add_argument('--check', action='store_true')
+    ap.add_argument('--check-keys', action='store_true',
+                    help='write nothing: exit 1 when the keys of --out '
+                         '(strings.tsv) differ from the sources\' keys')
     ap.add_argument('--wrap', nargs='*', metavar='FILE.c',
                     help='mark the unmarked literals of these files '
                          'in place (development aid)')
@@ -460,6 +470,23 @@ def main(argv):
         print('%d keys, %d unmarked user-visible strings'
               % (len(found), len(unwrapped)))
         return 1 if unwrapped else 0
+    if a.check_keys:
+        # the keys only: the file:line column moves with every edit
+        have = set()
+        with open(a.out, encoding='utf-8') as f:
+            for line in f:
+                if not line.startswith('#') and '\t' in line:
+                    have.add(line.split('\t', 1)[0])
+        want = set(k.replace('\t', ' ') for k in found)
+        for k in sorted(want - have):
+            print('not in %s: %r' % (os.path.basename(a.out), k))
+        for k in sorted(have - want):
+            print('no longer in the sources: %r' % k)
+        print('%d keys in the sources, %d in %s: %s'
+              % (len(want), len(have), os.path.basename(a.out),
+                 'up to date' if want == have else
+                 'out of date (run tools/i18n/extract.py)'))
+        return 0 if want == have else 1
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     keys = sorted(found, key=lambda s: (s.lower(), s))
     with open(a.out, 'w', encoding='utf-8', newline='\n') as f:

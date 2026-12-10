@@ -43,6 +43,14 @@ fi
 if [ -f "$PGDIR/hide.sh" ]; then
 	. "$PGDIR/hide.sh"
 fi
+# G4's page fixes (reset and the USB shell, settings bursts, ...)
+if [ -f "$PGDIR/g4pages.sh" ]; then
+	. "$PGDIR/g4pages.sh"
+fi
+# G3's core fixes (also runs alone)
+if [ -f "$PGDIR/g3core.sh" ]; then
+	. "$PGDIR/g3core.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then

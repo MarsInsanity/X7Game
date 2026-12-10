@@ -118,36 +118,25 @@ cp "$PGROOT/$HDCFG" "$LOG/hd_reset.cfg"
 
 # the built-in arcade names (arcadedb.c): a BIOS is a non-game, and a
 # switch turned off and on again keeps the names. The fbneo Game page
-# (four to the right of nes) is open meanwhile. Only once games.c calls
-# them
-HD_ARCADE=0
-if grep -q 'arcadedb_apply' "$SRC/games.c"; then
-	HD_ARCADE=1
-	hd_fresh
-	printf 'bios' >"$PGROOT/share/roms/fbneo/neogeo.zip"
-	printf 'pac' >"$PGROOT/share/roms/fbneo/pacman.zip"
-	hd_run hd_arc "w300,R,w400,R,w400,R,w400,R,w400,A,w1200,sHD-arc-before,${CUST},${NONG},A,w300,A,w300,R1,w800,sHD-arc-after,q"
-	# a set no core here runs (pacman: MAME's, not these cores'), between
-	# Metal Slug and Street Fighter II': listed, greyed, "Not supported
-	# on this console"; A on it says so instead of starting it, and the
-	# message ends when the selection moves on. The list, the carousel
-	hd_fresh
-	printf 'pac' >"$PGROOT/share/roms/fbneo/pacman.zip"
-	hd_cfg games_view=list
-	hd_run hd_unl "w300,R,w400,R,w400,R,w400,R,w400,A,w1200,D,w600,sHD-unsup-list,A,w300,sHD-unsup-list-a,D,w600,sHD-unsup-list-ok,q"
-	hd_fresh
-	printf 'pac' >"$PGROOT/share/roms/fbneo/pacman.zip"
-	hd_run hd_unc "w300,R,w400,R,w400,R,w400,R,w400,A,w1200,R,w800,sHD-unsup-car,A,w300,sHD-unsup-car-a,R,w800,sHD-unsup-car-ok,q"
-else
-	echo "SKIP: HD: the arcade names (games.c does not use arcadedb yet)"
-fi
+# (four to the right of nes) is open meanwhile
+hd_fresh
+printf 'bios' >"$PGROOT/share/roms/fbneo/neogeo.zip"
+printf 'pac' >"$PGROOT/share/roms/fbneo/pacman.zip"
+hd_run hd_arc "w300,R,w400,R,w400,R,w400,R,w400,A,w1200,sHD-arc-before,${CUST},${NONG},A,w300,A,w300,R1,w800,sHD-arc-after,q"
+# a set no core here runs (pacman: MAME's, not these cores'), between
+# Metal Slug and Street Fighter II': listed, greyed, "Not supported
+# on this console"; A on it says so instead of starting it, and the
+# message ends when the selection moves on. The list, the carousel
+hd_fresh
+printf 'pac' >"$PGROOT/share/roms/fbneo/pacman.zip"
+hd_cfg games_view=list
+hd_run hd_unl "w300,R,w400,R,w400,R,w400,R,w400,A,w1200,D,w600,sHD-unsup-list,A,w300,sHD-unsup-list-a,D,w600,sHD-unsup-list-ok,q"
+hd_fresh
+printf 'pac' >"$PGROOT/share/roms/fbneo/pacman.zip"
+hd_run hd_unc "w300,R,w400,R,w400,R,w400,R,w400,A,w1200,R,w800,sHD-unsup-car,A,w300,sHD-unsup-car-a,R,w800,sHD-unsup-car-ok,q"
 
 echo "== HD: the checks =="
-# A on a set no core runs: the toast once start_game() (launch.c) knows
-HD_UNSUP_A=0
-grep -q 'views_game_unsupported' "$SRC/launch.c" && HD_UNSUP_A=1
-HD_ARCADE=$HD_ARCADE HD_UNSUP_A=$HD_UNSUP_A \
-	python3 -B "$PGDIR/hide_check.py" "$LOG" "$OUT" || fail=1
+python3 -B "$PGDIR/hide_check.py" "$LOG" "$OUT" || fail=1
 if [ -n "${HD_ALONE:-}" ]; then
 	echo "== hide: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"

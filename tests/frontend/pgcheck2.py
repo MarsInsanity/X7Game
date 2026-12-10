@@ -2151,7 +2151,7 @@ def main():
            diag(load("EMPTY-found")) != diag(load("EMPTY-L-0")) and
            "x7fe: hints [START SEARCH] [X OPTIONS] [A OPEN]" in fo)
     else:
-        print("SKIP: EMPTY SCAN AGAIN checks (no main.c hook yet)")
+        ck("EMPTY: the SCAN AGAIN runs happened (empty_found)", False)
 
     # =========================================================== DV
     for T in ("L", "D"):
@@ -2185,9 +2185,9 @@ def main():
        (log("dvfail.err") or "") and
        "x7fe: toast Could not create the bug report" in
        (log("dvnorun.err") or ""))
-    ck("DV: Reset all settings: the developer options back to the "
-       "defaults (the file gone: %r)" % log("dvreset.devopts"),
-       log("dvreset.devopts") is None and
+    ck("DV: Reset all settings: the boot text back to its default, a USB "
+       "shell that was off kept off (%r)" % log("dvreset.devopts"),
+       log("dvreset.devopts") == "usb_shell=off\nboot_console=off\n" and
        "devopts reset" in (log("dvreset.err") or ""))
 
     return 1 if fails else 0

@@ -9,13 +9,10 @@
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-SRC=$REPO/br2-external/package/x7-frontend/src
+SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
 GEN=$REPO/tools/arcade/mkarcade.py
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	export X7TEST_WORK
-	[ "${X7TEST_KEEP:-0}" = 1 ] || trap "rm -rf '$X7TEST_WORK'" EXIT
-fi
+. "$REPO/tests/lib/common.sh"
+x7_work_init
 WORK=$X7TEST_WORK/arcade
 rm -rf "$WORK"
 mkdir -p "$WORK"
@@ -28,23 +25,14 @@ echo "== the lookup, the fallback, systems.txt and the mame system =="
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 -I"$SRC" \
 	-o "$WORK/test_arcade" "$HERE/test_arcade.c" "$SRC/arcadedb.c" \
 	"$SRC/gmeta.c"; then
-	"$WORK/test_arcade" "$SYSTEMS" || rc=1
+	"$WORK/test_arcade" "$SYSTEMS" | tee "$WORK/test_arcade.out"
+	[ "${PIPESTATUS[0]}" = 0 ] || rc=1
+	# gmeta.h defines the "not supported" flag: its checks must have run
+	grep -q 'checked with GMETA_UNSUPPORTED' "$WORK/test_arcade.out" ||
+		{ echo "FAIL: the GMETA_UNSUPPORTED checks did not run"; rc=1; }
 else
 	echo "FAIL: test_arcade does not build"
 	rc=1
-fi
-# the "not supported" mark, as it works once gmeta.h defines the flag (a
-# bit gmeta.h does not use yet)
-if ! grep -q 'GMETA_UNSUPPORTED' "$SRC/gmeta.h"; then
-	echo "== the same with GMETA_UNSUPPORTED defined (16) =="
-	if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 -I"$SRC" \
-		-DGMETA_UNSUPPORTED=16 -o "$WORK/test_arcade_u" \
-		"$HERE/test_arcade.c" "$SRC/arcadedb.c" "$SRC/gmeta.c"; then
-		"$WORK/test_arcade_u" "$SYSTEMS" || rc=1
-	else
-		echo "FAIL: test_arcade with GMETA_UNSUPPORTED does not build"
-		rc=1
-	fi
 fi
 
 # x7-arcadeset, built by the frontend Makefile's own rule in a copy of the
@@ -61,7 +49,7 @@ else
 	echo "FAIL: x7-arcadeset does not build"
 	rc=1
 fi
-if command -v mipsel-linux-gnu-gcc >/dev/null; then
+if have_mips; then
 	if make -s -C "$WORK/build-mips" CC=mipsel-linux-gnu-gcc \
 		CFLAGS="-O2 -Werror" x7-arcadeset; then
 		echo "MIPS: clean"
@@ -112,7 +100,7 @@ launch_test() {	# launch_test <shell>
 	    -e "s|@USRSHARE@|/usr/share/|g" "$LAUNCH" > "$L/x7-launch"
 	run() {
 		if [ "$sh" = busybox ]; then
-			/tmp/bbx/usr/bin/busybox sh "$L/x7-launch" "$@" 2>"$L/err"
+			"$X7_BUSYBOX" sh "$L/x7-launch" "$@" 2>"$L/err"
 		else
 			"$sh" "$L/x7-launch" "$@" 2>"$L/err"
 		fi
@@ -161,10 +149,15 @@ if [ -x "$WORK/bin/x7-arcadeset" ]; then
 		if command -v "$sh" >/dev/null; then
 			launch_test "$sh"
 		else
-			echo "SKIP: $sh not installed"
+			x7_skip "$sh not installed"
 		fi
 	done
-	[ -x /tmp/bbx/usr/bin/busybox ] && launch_test busybox
+	# the console's own shell
+	if [ -n "$X7_BUSYBOX" ]; then
+		launch_test busybox
+	else
+		x7_no_busybox "x7-launch under BusyBox"
+	fi
 fi
 
 echo "== arcadedb.c: the frontend's flags, and MIPS =="
@@ -175,7 +168,7 @@ else
 	echo "FAIL: host"
 	rc=1
 fi
-if command -v mipsel-linux-gnu-gcc >/dev/null; then
+if have_mips; then
 	if mipsel-linux-gnu-gcc $FLAGS -c -o "$WORK/a-mips.o" "$SRC/arcadedb.c"; then
 		echo "MIPS: clean"
 	else
@@ -183,14 +176,14 @@ if command -v mipsel-linux-gnu-gcc >/dev/null; then
 		rc=1
 	fi
 else
-	echo "SKIP: the MIPS compile - no mipsel-linux-gnu-gcc"
+	x7_skip "the MIPS compile - no mipsel-linux-gnu-gcc"
 fi
 
 echo "== the generator on the pinned cores =="
 if python3 -B "$GEN" --check "$SRC/arcade_db.h" 2> "$WORK/gen.log"; then
 	cat "$WORK/gen.log"
 elif grep -q "no .*tar.gz in" "$WORK/gen.log"; then
-	echo "SKIP: the arcade cores' archives are not here (set X7_DL_DIR," \
+	x7_skip "the arcade cores' archives are not here (set X7_DL_DIR," \
 		"or: tools/arcade/mkarcade.py --fetch-only --dl DIR)"
 else
 	cat "$WORK/gen.log"

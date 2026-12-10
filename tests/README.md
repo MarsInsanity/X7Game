@@ -6,26 +6,54 @@ writes inside the repository: each run makes one work directory
 snapshots there, and removes it at the end — unless `X7TEST_KEEP=1`.
 
 ```
-tests/run.sh                 everything, in order, with a summary
+tests/run.sh                 everything, with a summary and the skips
 X7TEST_KEEP=1 tests/run.sh   keep the work directory (its path is printed)
 tests/frontend/pages.sh      the frontend page scenarios alone
 tests/frontend/smoke.sh      a quick build + a few snapshots
 tests/frontend/builds.sh     the strict-flags compile checks alone
-tests/frontend/chk.sh        the per-file compile check alone
+tests/frontend/chk.sh        the per-file compile check, one object at a time
 tests/x7ui/run-tests.sh      x7ui and libx7ui.a alone
 tests/arabic/run-tests.sh    Arabic text, layout helpers, the ar build
 tests/hints/run-tests.sh     the hint line's D-pad pills (◄► and ▲▼)
 tests/hwmon/run-tests.sh     the x7-hwmon tests alone
+tests/boot/run-tests.sh      the boot, update and storage scripts
 tests/osd/run-tests.sh       the emulators' X7_OSD patches (needs the archives)
 tests/arcade/run-tests.sh    the built-in arcade names
-tests/security/run-tests.sh  the security.c tests alone (optional module)
+tests/security/run-tests.sh  the security.c tests alone
 tests/storscan               the storscan tests alone (make run)
 ```
 
-`tests/run.sh` runs the suites one after another — the builds are single
-threaded and several use sanitizers, so nothing runs in parallel. The exit
-status is non-zero when a suite failed; the summary at the end lists each
-suite's verdict, time and skips.
+`tests/run.sh` first runs the suites that measure real time (hwmon,
+sandbox, boot, storscan: waits, timeouts, a step budget) one after another
+with nothing else going on; then the others, which only compile or count
+the frontend's virtual time, side by side. Each compiles in parallel
+itself. A suite's log is shown whole when it ends. The exit status is
+non-zero when a suite failed; the summary at the end lists each suite's
+verdict and time, then every `SKIP` line any suite printed.
+
+Shared by the suites: `tests/lib/common.sh` (the work directory, the MIPS
+compiler check, BusyBox, `x7_skip`, parallel compiles). The frontend test
+build is made once per set of flags in a run and reused by every suite
+that asks for it.
+
+Environment (all optional):
+
+```
+X7_SRC           the frontend sources (default: the repository's own)
+X7TEST_WORK      reuse this work directory
+X7TEST_KEEP=1    keep the work directory
+X7TEST_JOBS      parallel compiles in each suite (default: the CPUs)
+X7TEST_PARALLEL=0  run.sh: the suites one after another
+X7TEST_STRICT=1  run.sh: a SKIP the allow list does not name fails the
+                 run (CI). Allowed: the PNG copies (Pillow), the phase 1
+                 baseline, the MIPS passes when there is no cross compiler
+X7TEST_SKIP_OK   more skips to allow (an extended regex on the line)
+X7_BUSYBOX       the BusyBox binary (default: busybox on the PATH, then
+                 /tmp/bbx/usr/bin/busybox)
+X7_FONT_DIR      the pinned fonts (tools/i18n/fetch-fonts.sh DIR): the
+                 glyph tables are baked again and compared
+X7_DL_DIR        the emulators' and arcade cores' source archives
+```
 
 ## The suites
 
@@ -40,30 +68,47 @@ suite's verdict, time and skips.
   warnings only.
 - `tools/i18n/gen.py assets/i18n <out> --check` — the tables the frontend
   build uses must be complete (nothing dropped).
+- `tools/i18n/extract.py --check-keys` — `strings.tsv` has exactly the
+  keys the sources mark (`T()`, `N_()`, `i18n_ntr()`): a new string nobody
+  extracted would have no translation anywhere. Run `extract.py` after
+  adding strings. `extract.py --check` — no user-visible literal is left
+  unmarked.
+- `tools/i18n/rebake-check.sh` (with `X7_FONT_DIR`) — the glyph tables
+  (`NotoSansSC/JP/Arabic.x7f`, `font_roboto.h`) baked again from the
+  pinned fonts (`tools/i18n/fonts.txt`): every glyph the fonts and the
+  translations give must be in the committed table, the same
+  (`tools/i18n/x7fcmp.py`; a glyph no translation uses any more is only a
+  note), `font_roboto.h` byte for byte. Needs Pillow 10.2.0 with FreeType
+  2.13.2 (Ubuntu 24.04's `python3-pil`), else it says SKIP. A translation
+  that gains a zh-CN, ja or ar character needs its table baked again
+  (docs/I18N.md).
 
 ### frontend (`tests/frontend/`)
 
 The frontend is built from the Makefile's own `SOURCES` list (via
-`mk_sources`, so modules not wired into the build — like `security.c`
-today — stay out), with `-DX7_HEADLESS`, ASan + UBSan and strict warning
-flags at zero warnings, in a copy outside the tree. The translation header
-is generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
+`mk_sources`, so a file in `src/` that is not wired in stays out, as the
+Buildroot build leaves it out), with `-DX7_HEADLESS`, ASan + UBSan and
+strict warning flags at zero warnings (`build_fe` in `common.sh`, objects
+compiled in parallel), outside the tree. The translation header is
+generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
 `I18N_GEN` paths.
 
 - `builds.sh` — the Makefile's own targets (`make host`, native `make`)
   and the MIPS cross build, all `-Werror` with `-Wmissing-prototypes` /
   `-Wmissing-declarations`; then every source file once more with extra
-  warnings (`-Wshadow`, `-Wstrict-prototypes`, `-Wformat=2`), headless and
-  device code paths.
-- `chk.sh` — the same per-file check object by object (memory is tight);
-  host and MIPS.
+  warnings (`-Wshadow`, `-Wstrict-prototypes`, `-Wformat=2`), `-Werror`:
+  host headless, host device code path, and MIPS.
+- `chk.sh` — the same per-file checks one object at a time, for a machine
+  short of memory (`-Werror`; `tests/run.sh` does not run it).
 - `pages.sh` — the whole frontend run: the ASan build, the sysconf unit
   test (`sysconftest.c`), `regress.sh` (the five scripted scenario runs
   plus the filesystem and pixel checks), then the page scenarios
   (`scenarios.sh`, `scenarios2.sh`): navigation, search, the apps tab,
   settings pages, the display contract, the clock, the reset, the
   in-game menu over a fake framebuffer (`igaux/`), the battery and
-  overlay states, themes, languages.
+  overlay states, themes, languages; then `views.sh`, `battery.sh`,
+  `hide.sh` and `g4pages.sh`. Every part runs unconditionally: a checker
+  fails when a run it expects is missing.
 - `views.sh` — the Games tab's views (Customization: Systems view, Games
   view), sourced by `pages.sh` or run alone: both lists in both themes and
   in German and Japanese, the buttons in list mode (moves, L2/R2 jumps, the
@@ -112,7 +157,8 @@ a `base-phase1/` directory sits next to the scripts — the snapshots are
 - `text --file` with a 1 MB one-paragraph file (Latin words, Latin with
   no space, Arabic words) laid out within a time bound;
 - `capp.c` run through the C API, and `sample-app/run.sh`, a shell app
-  on `x7ui.sh` whose every call gets its own buttons;
+  on `x7ui.sh` whose every call gets its own buttons, under dash and again
+  under BusyBox sh (`X7_BUSYBOX`) with the same answers;
 - the start-up time of `x7ui msgbox` on the PC (printed);
 - `guide-check.sh`: `docs/MAKING-APPS.md` against what is built: its files
   equal `apps-samples/`, the manifests pass `x7-launch`'s own checker, the
@@ -124,11 +170,11 @@ a `base-phase1/` directory sits next to the scripts — the snapshots are
 ### arabic (`tests/arabic/`)
 
 `run-tests.sh` covers right-to-left text (docs/I18N.md, "Right-to-left
-text"), with the frontend's own `common.sh`:
+text"), with the frontend's own `common.sh` (in a frontend directory of
+its own, `arabic-fe/`):
 
 - `check.py` and `gen.py --check` with `ar.tsv`, Arabic behind
-  `#ifdef X7_ARABIC`, and `NotoSansArabic.x7f` re-baked byte for byte when
-  the pinned TTF is at `/tmp/arfont/dl/NotoSansArabic.ttf`;
+  `#ifdef X7_ARABIC` (`NotoSansArabic.x7f` re-baked: the i18n suite);
 - `test_arabic.py`: known answers of `tools/i18n/arabic.py` ("لا", the
   lam-alefs, joining, ZWJ/ZWNJ, marks, "X7 Game 2.0" inside Arabic,
   brackets and bracket pairs, digits, RLM), then `tsdump` (`textshape.c`,
@@ -205,8 +251,8 @@ misses, every row found by its own lookup, no two names alike in a core,
 and the fallback over a scanned list (a gamelist entry wins, the BIOS
 becomes a non-game); the real `systems.txt` read the way `games.c` reads
 it, and the `mame` system (Arcade) named from the table with each set on
-the core that runs it (built a second time with `GMETA_UNSUPPORTED`
-defined, for the "not supported" mark). `x7-arcadeset`, built by the
+the core that runs it, and the "not supported" mark (`GMETA_UNSUPPORTED`;
+the suite checks that these checks ran). `x7-arcadeset`, built by the
 frontend Makefile's own rule: the core of each set and its refusals
 (exit 1, 2, 3). `x7-launch` with its paths moved into the work directory,
 under `sh`, `dash` and BusyBox when there: a core list becomes the core that
@@ -218,21 +264,26 @@ committed `arcade_db.h`; skipped when the archives are not there
 (`mkarcade.py --fetch-only --dl DIR` gets them, checked against
 `tools/arcade/sources.sha256`; CI does).
 
-### security (`tests/security/`) — optional
+### security (`tests/security/`)
 
-`test_security.c` plus the KDF bench, built against the frontend's
-`security.c` with `SEC_FILE`/`SEC_USAGE_FILE`/`WORKDIR` pointed at the
-work directory; then MIPS at `-O2`/`-Os` and host at `-O0`, all
-zero-warning. `tests/run.sh` skips the suite when `security.c` is not
-there (the module is not wired into the build yet).
+`test_security.c` (ASan + UBSan, leaks checked) plus the KDF bench, built
+against the frontend's `security.c` with
+`SEC_FILE`/`SEC_USAGE_FILE`/`WORKDIR` pointed at the work directory; then
+MIPS at `-O2`/`-Os` and host at `-O0`, all zero-warning.
 
-### storscan (`tests/storscan/`) — optional
+### boot (`tests/boot/`)
+
+The boot, update and storage scripts and `x7-datapart` in dry runs on a
+fake card, under sh, dash and BusyBox; see the script's header.
+
+### storscan (`tests/storscan/`)
 
 `test_storscan.c` builds `storscan.c` with ASan + UBSan and runs it
 against a fake X7DATA tree under `$X7TEST_TMP/x7storscan-<pid>/share`
-(`/tmp` when run alone). `tests/run.sh` copies the suite into the work
-directory and runs `make` there, so no artifacts land in the repository.
-Skipped when `storscan.c` is not there. See `storscan/README.md`.
+(`tests/run.sh` sets `X7TEST_TMP` to its work directory; `/tmp` when run
+alone). `tests/run.sh` copies the suite into the work directory and runs
+`make` there, so no artifacts land in the repository. See
+`storscan/README.md`.
 
 ## Dependencies
 
@@ -242,10 +293,19 @@ absent:
 
 - `gcc-mipsel-linux-gnu` — the MIPS cross-compile passes
   (`apt install gcc-mipsel-linux-gnu`).
-- BusyBox — the extra `sh -n` syntax check (looked for at
-  `/tmp/bbx/usr/bin/busybox`).
-- Pillow — the PNG conversions of the snapshots and `cmpbase.py`
-  (`apt install python3-pil`).
+- BusyBox — the console's shell: the scripts, x7-launch and x7ui.sh run
+  under it too (`X7_BUSYBOX`, else `busybox` on the PATH, else
+  `/tmp/bbx/usr/bin/busybox`; `apt install busybox`). Not
+  `busybox-static`: it runs its own applets (mount, date, pidof, ...)
+  before the PATH, so the tests' stubs would be bypassed;
+  `tests/lib/common.sh` finds that out and skips the BusyBox passes.
+- Pillow — the PNG conversions of the snapshots and `cmpbase.py`, and the
+  glyph tables re-baked (`apt install python3-pil`; 10.2.0 with FreeType
+  2.13.2 for the re-bake).
+- The pinned fonts (`tools/i18n/fetch-fonts.sh DIR`, then
+  `X7_FONT_DIR=DIR`) and the source archives (`tests/osd/fetch-archives.sh
+  DIR` and `tools/arcade/mkarcade.py --fetch-only --dl DIR`, then
+  `X7_DL_DIR=DIR`).
 
 ## Local use (WSL)
 
@@ -274,6 +334,14 @@ WSL and the CI runners satisfy this by default.
 request to `main`, twice side by side: on `ubuntu-24.04` with the MIPS
 cross compiler (the MIPS passes) and on `ubuntu-latest` for the newest GCC
 (no MIPS there: those passes are skipped). Each installs gcc, make,
-python3, patch and curl, and fetches the emulators' and arcade cores'
-source archives (one cache for both) for the osd and arcade suites; it
-never touches the Buildroot build.
+python3, patch, curl, busybox (checked to run what is first on the PATH)
+and python3-pil, and fetches the
+emulators' and arcade cores' source archives (one cache for both) and the
+pinned fonts (a cache of their own); it never touches the Buildroot
+build. It runs with `X7TEST_STRICT=1`: a skip off the allow list fails it
+(ubuntu-latest also allows the re-bake's "another Pillow/FreeType"). A
+failed run keeps the suites' logs as an artifact for 7 days.
+
+`.github/workflows/build.yml` (the SD card image) calls `tests.yml` first:
+an image, and above all a release, is only built from a commit whose
+tests pass.

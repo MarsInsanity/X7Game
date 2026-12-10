@@ -1,7 +1,13 @@
 #!/bin/bash
-# run.sh - every test suite, one after another (the builds are single
-# threaded and some use sanitizers: no parallel runs, memory stays modest),
-# then a summary; the exit status is non-zero when anything failed.
+# run.sh - every test suite, then a summary; the exit status is non-zero
+# when anything failed.
+#
+# The suites that measure real time (hwmon, sandbox, storscan: waits,
+# timeouts, a step budget) run first, one after another, with nothing else
+# going on. The others only count virtual time or compile: they then run
+# side by side (X7TEST_PARALLEL=0: one after another), each compiling in
+# parallel itself (X7TEST_JOBS, default: the CPUs). A suite's log is shown
+# whole when it ends.
 #
 # Everything a run makes lives under one work directory (mktemp, removed by
 # a trap at the end). Run a suite alone instead - they each make and clean
@@ -11,26 +17,37 @@
 #   X7TEST_KEEP=1 tests/run.sh   keep the work directory, print its path
 #
 # Environment:
-#   X7_SRC        the frontend sources (default: the repo's own)
-#   X7TEST_WORK   reuse an existing work directory
-#   X7TEST_KEEP   1: keep the work directory instead of removing it
+#   X7_SRC          the frontend sources (default: the repo's own)
+#   X7TEST_WORK     reuse an existing work directory
+#   X7TEST_KEEP     1: keep the work directory instead of removing it
+#   X7TEST_JOBS     parallel compiles in each suite (default: the CPUs)
+#   X7TEST_PARALLEL 0: the suites one after another
+#   X7TEST_STRICT   1: a SKIP the allow list does not name fails the run
+#                   (CI); every skip is listed in the summary either way
+#   X7TEST_SKIP_OK  more skips to allow (an extended regex on the line)
+#   X7_FONT_DIR     the pinned fonts (tools/i18n/fetch-fonts.sh): the
+#                   glyph tables are re-baked and compared
+#   X7_DL_DIR       the emulators' and arcade cores' source archives
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 FE_SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
+X7_WORK_NO_TRAP=1	# cleanup() below
+. "$HERE/lib/common.sh"
 
-# the fake /share partition (another device than the work directory) and
-# the tmp root the C tests put their fake trees under
+# the fake /share partition (another device than the work directory)
 PGSHARE=${PGSHARE:-/dev/shm/x7-pgshare-$$}
-export PGSHARE X7TEST_TMP
+export PGSHARE
 
 # the work directory, shared by all the suites
-made_work=0
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	export X7TEST_WORK
-	made_work=1
-fi
+x7_work_init
+# the tmp root the C tests put their fake trees under (storscan): inside
+# the work directory, so a test that dies leaves nothing behind
+X7TEST_TMP=${X7TEST_TMP:-$X7TEST_WORK}
+# one frontend test build per set of flags for the whole run
+X7TEST_BINCACHE=${X7TEST_BINCACHE:-$X7TEST_WORK/bincache}
+X7TEST_JOBS=$X7_JOBS
+export X7TEST_TMP X7TEST_BINCACHE X7TEST_JOBS
 # Every way out: the /share folder goes when it is ours (its name ends in
 # our pid; the suites' common.sh leaves it to us), X7TEST_KEEP=1 or not -
 # it is memory, not disk; kept, its files move into the work directory. The
@@ -38,6 +55,9 @@ fi
 cleanup() {
 	local rc=$?
 
+	# suites still running (Ctrl+C in the parallel part) go first
+	jobs -p | xargs -r kill 2>/dev/null
+	wait 2>/dev/null
 	if [ "${PGSHARE##*-}" = "$$" ] && [ -e "$PGSHARE" ]; then
 		if [ "${X7TEST_KEEP:-0}" = 1 ]; then
 			rm -rf "$X7TEST_WORK/pgshare"
@@ -46,7 +66,7 @@ cleanup() {
 		fi
 		rm -rf "$PGSHARE"
 	fi
-	if [ "$made_work" = 1 ]; then
+	if [ "$X7_MADE_WORK" = 1 ]; then
 		if [ "${X7TEST_KEEP:-0}" = 1 ]; then
 			echo "work dir kept: $X7TEST_WORK"
 		else
@@ -59,26 +79,61 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-names=() results=() times=()
+names=() results=() times=() pending=()
 t0_all=$(date +%s)
 
-suite() {	# suite <name> <command...>
-	local name=$1 t0 t1 rc
+logof() { echo "$X7TEST_WORK/${1//\//_}.log"; }
+
+record() {	# record <name> <rc> <seconds>
+	names+=("$1")
+	results+=("$2")
+	times+=("$3")
+	if [ "$2" -eq 0 ]; then
+		echo "######## $1: PASS ($3 s) ########"
+	else
+		echo "######## $1: FAIL ($3 s) ########"
+	fi
+}
+
+suite() {	# suite <name> <command...>: now, its output as it comes
+	local name=$1 t0 rc
 	shift
 	printf '\n######## %s ########\n' "$name"
 	t0=$(date +%s)
-	"$@" 2>&1 | tee "$X7TEST_WORK/${name//\//_}.log"
+	"$@" 2>&1 | tee "$(logof "$name")"
 	rc=${PIPESTATUS[0]}
-	t1=$(date +%s)
-	names+=("$name")
-	results+=("$rc")
-	times+=("$((t1 - t0))")
-	if [ "$rc" -eq 0 ]; then
-		echo "######## $name: PASS ($((t1 - t0)) s) ########"
-	else
-		echo "######## $name: FAIL ($((t1 - t0)) s) ########"
-	fi
+	record "$name" "$rc" "$(($(date +%s) - t0))"
 	return 0
+}
+
+suite_bg() {	# suite_bg <name> <command...>: started now, shown by suite_join
+	local name=$1 log
+	shift
+	if [ "${X7TEST_PARALLEL:-1}" = 0 ]; then
+		suite "$name" "$@"
+		return 0
+	fi
+	log=$(logof "$name")
+	(
+		t0=$(date +%s)
+		"$@" >"$log" 2>&1
+		echo "$? $(($(date +%s) - t0))" >"$log.rc"
+	) &
+	pending+=("$name")
+}
+
+suite_join() {	# wait for the suite_bg ones; their logs, in the order started
+	local name log rc t
+	wait
+	for name in "${pending[@]}"; do
+		log=$(logof "$name")
+		printf '\n######## %s ########\n' "$name"
+		cat "$log"
+		read -r rc t <"$log.rc" 2>/dev/null || { rc=1; t=0; }
+		rm -f "$log.rc"
+		record "$name" "$rc" "$t"
+	done
+	pending=()
 }
 
 skipped() {	# skipped <name> <why>
@@ -86,6 +141,7 @@ skipped() {	# skipped <name> <why>
 	results+=(skip)
 	times+=(0)
 	echo "######## $1: SKIP - $2 ########"
+	echo "SKIP: $2" >"$(logof "$1")"
 }
 
 # --- i18n: the generator's own tests, the drafts against the strings, and
@@ -99,44 +155,35 @@ i18n() {
 	echo "== gen.py --check (nothing left out of the tables) =="
 	python3 "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" \
 		"$X7TEST_WORK/i18n_data.h" --check || rc=1
+	# strings.tsv is written by hand (extract.py): a T() string nobody
+	# extracted would have no translation anywhere, and nothing else says so
+	echo "== extract.py --check-keys (strings.tsv has the sources' keys) =="
+	python3 -B "$REPO/tools/i18n/extract.py" --src "$FE_SRC" \
+		--out "$REPO/assets/i18n/strings.tsv" --check-keys || rc=1
+	echo "== extract.py --check (no user-visible literal left unmarked) =="
+	python3 -B "$REPO/tools/i18n/extract.py" --src "$FE_SRC" --check || rc=1
+	# the glyph tables, baked again from the pinned fonts (X7_FONT_DIR:
+	# tools/i18n/fetch-fonts.sh fills it; CI does)
+	echo "== the glyph tables re-baked =="
+	if [ -n "${X7_FONT_DIR:-}" ] && [ -d "$X7_FONT_DIR" ]; then
+		X7_SRC=$FE_SRC bash "$REPO/tools/i18n/rebake-check.sh" \
+			"$X7_FONT_DIR" "$X7TEST_WORK/rebake"
+		case $? in
+		0) ;;
+		2) echo "SKIP: the glyph tables re-bake (another Pillow/FreeType)" ;;
+		*) rc=1 ;;
+		esac
+	else
+		echo "SKIP: the glyph tables re-bake (no X7_FONT_DIR: tools/i18n/fetch-fonts.sh DIR)"
+	fi
 	return $rc
 }
 
-suite i18n i18n
-suite frontend/builds bash "$HERE/frontend/builds.sh"
-suite frontend/chk bash "$HERE/frontend/chk.sh"
-suite frontend/pages bash "$HERE/frontend/pages.sh"
-suite x7ui bash "$HERE/x7ui/run-tests.sh"
-suite arabic bash "$HERE/arabic/run-tests.sh"
-suite hints bash "$HERE/hints/run-tests.sh"
-suite hwmon bash "$HERE/hwmon/run-tests.sh"
-# the emulators' patches on their pinned sources (needs the archives)
-if bash "$HERE/osd/run-tests.sh" --check; then
-	suite osd bash "$HERE/osd/run-tests.sh"
-else
-	skipped osd "no pinned RetroArch/PCSX4All archives (set X7_DL_DIR)"
-fi
-suite sandbox bash "$HERE/sandbox/run-tests.sh"
-# the built-in arcade names (its generator check needs the cores' archives)
-suite arcade bash "$HERE/arcade/run-tests.sh"
-if [ -f "$FE_SRC/security.c" ]; then
-	suite security bash "$HERE/security/run-tests.sh"
-else
-	skipped security "no $FE_SRC/security.c (the module is not wired in yet)"
-fi
-if [ -f "$FE_SRC/storscan.c" ]; then
-	# build and run in the work directory: no artifacts in the repository
-	rm -rf "$X7TEST_WORK/storscan-build"
-	cp -a "$HERE/storscan" "$X7TEST_WORK/storscan-build"
-	suite storscan make -C "$X7TEST_WORK/storscan-build" SRC="$FE_SRC" run
-else
-	skipped storscan "no $FE_SRC/storscan.c"
-fi
 # --- nothing generated left in the source tree (an i18n_data.h there
 # --- would shadow the fresh one the suites make, as it did once)
 clean_tree() {
 	local left
-	left=$(ls "$FE_SRC"/i18n_data.h* "$FE_SRC"/*.o "$FE_SRC"/x7-frontend \
+	left=$(ls "$FE_SRC"/i18n_data.h* "$FE_SRC"/*.o "$FE_SRC"/*.d "$FE_SRC"/x7-frontend \
 		"$FE_SRC"/x7-frontend-host 2>/dev/null)
 	if [ -n "$left" ]; then
 		echo "FAIL: generated files in the source tree:"
@@ -145,6 +192,45 @@ clean_tree() {
 	fi
 	echo "ok: no generated files in $FE_SRC"
 }
+
+# --- the suites that measure real time, alone
+suite hwmon bash "$HERE/hwmon/run-tests.sh"
+suite sandbox bash "$HERE/sandbox/run-tests.sh"
+# the boot, update and storage scripts (every overlay script parsed by
+# sh, dash and BusyBox, the update round trip): once the suite is there
+if [ -f "$HERE/boot/run-tests.sh" ]; then
+	suite boot bash "$HERE/boot/run-tests.sh"
+fi
+if [ -f "$FE_SRC/storscan.c" ]; then
+	# build and run in the work directory: no artifacts in the repository
+	rm -rf "$X7TEST_WORK/storscan-build"
+	cp -a "$HERE/storscan" "$X7TEST_WORK/storscan-build"
+	# (REPO: the Makefile would derive it from SRC, wrong when X7_SRC
+	# points outside the repository)
+	suite storscan make -C "$X7TEST_WORK/storscan-build" SRC="$FE_SRC" \
+		REPO="$REPO" run
+else
+	skipped storscan "no $FE_SRC/storscan.c"
+fi
+
+# --- the rest, side by side (the longest first)
+suite_bg frontend/pages bash "$HERE/frontend/pages.sh"
+suite_bg frontend/builds bash "$HERE/frontend/builds.sh"
+suite_bg x7ui bash "$HERE/x7ui/run-tests.sh"
+suite_bg arabic bash "$HERE/arabic/run-tests.sh"
+suite_bg i18n i18n
+suite_bg hints bash "$HERE/hints/run-tests.sh"
+# the emulators' patches on their pinned sources (needs the archives)
+if bash "$HERE/osd/run-tests.sh" --check; then
+	suite_bg osd bash "$HERE/osd/run-tests.sh"
+else
+	skipped osd "no pinned RetroArch/PCSX4All archives (set X7_DL_DIR)"
+fi
+# the built-in arcade names (its generator check needs the cores' archives)
+suite_bg arcade bash "$HERE/arcade/run-tests.sh"
+suite_bg security bash "$HERE/security/run-tests.sh"
+suite_join
+
 suite clean-tree clean_tree
 
 # --- the summary
@@ -160,6 +246,39 @@ for i in "${!names[@]}"; do
 	esac
 	printf '%-20s %5s s  %s\n' "${names[$i]}" "${times[$i]}" "$st"
 done
+
+# --- every skip inside the suites, and with X7TEST_STRICT=1 the ones the
+# --- allow list does not name as failures: the PNG copies (Pillow), the
+# --- phase 1 baseline (not committed), and the MIPS passes where there is
+# --- no cross compiler
+ok_re='Pillow|PNG|base-phase1|phase 1 baseline'
+have_mips || ok_re="$ok_re|mipsel|MIPS"
+[ -n "${X7TEST_SKIP_OK:-}" ] && ok_re="$ok_re|$X7TEST_SKIP_OK"
+bad_skips=0
+echo
+echo "== skips =="
+for i in "${!names[@]}"; do
+	log=$(logof "${names[$i]}")
+	[ -f "$log" ] || continue
+	while IFS= read -r line; do
+		if printf '%s\n' "$line" | grep -qE "$ok_re"; then
+			echo "  ${names[$i]}: $line"
+		else
+			echo "  ${names[$i]}: $line   <- not on the allow list"
+			bad_skips=$((bad_skips + 1))
+		fi
+	done < <(grep -aE '^(SKIP|skip)\b' "$log")
+done
+# (found once, by tests/lib/common.sh here: the suites only say "no busybox")
+if [ -n "$X7_BUSYBOX_IGNORED" ]; then
+	echo "  run.sh: SKIP: the BusyBox passes: $X7_BUSYBOX_IGNORED runs its own applets before the PATH (use the plain busybox package)   <- not on the allow list"
+	bad_skips=$((bad_skips + 1))
+fi
+[ "$bad_skips" = 0 ] || echo "($bad_skips not on the allow list$([ "${X7TEST_STRICT:-0}" = 1 ] && echo ': X7TEST_STRICT=1 fails the run'))"
+if [ "${X7TEST_STRICT:-0}" = 1 ] && [ "$bad_skips" != 0 ]; then
+	failed=$((failed + 1))
+fi
+
 echo
 if [ "$failed" -eq 0 ]; then
 	echo "== overall: PASS ($passed passed, $skips skipped) in $((t1_all - t0_all)) s =="
