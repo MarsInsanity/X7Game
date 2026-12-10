@@ -136,6 +136,50 @@ blank frame. The command channels stay harmless: RetroArch receives nothing
 when the info files are missing, and PCSX4All only reads commands while its
 game menu is open or a game is running.
 
+### Save profiles (child mode)
+
+The frontend will set `X7_SAVE_PROFILE=child` in `x7-launch`'s environment
+for a child-mode launch (games and apps; it doesn't send it yet). `x7-launch`
+reads it once and then removes it from the environment:
+
+- a plain word of 1-16 characters from `[a-z0-9]` is a profile;
+- anything else is ignored: the variable is removed from the emulator's
+  environment and the normal folders are used, exactly as without it.
+
+With a profile, the parent's saves are never read or written. The folders
+mirror the normal tree one level down (shown for `child`; another word uses
+`saves-<word>` the same way):
+
+| What | Normal | Child mode |
+|---|---|---|
+| RetroArch battery saves | `/share/saves` | `/share/saves-child` |
+| RetroArch save states | `/share/saves` | `/share/saves-child` |
+| RetroArch screenshots | `/share/screenshots` | `/share/saves-child/screenshots` |
+| PCSX4All memory cards | `/share/saves/psx/memcards` | `/share/saves-child/psx/memcards` |
+| PCSX4All save states | `/share/saves/psx/states` | `/share/saves-child/psx/states` |
+
+When X7DATA is not mounted, the same tree is under
+`/tmp/x7-system/saves-child`. BIOS, cheats, the emulator config, core
+options and the game lists stay shared.
+
+How it is applied:
+
+- **RetroArch:** `x7-launch` creates the folders and writes
+  `/run/x7-profile.cfg` with `savefile_directory`, `savestate_directory` and
+  `screenshot_directory`. It is passed as a second append config after the
+  fixed one, `--appendconfig "/usr/share/x7game/retroarch-fixed.cfg|/run/x7-profile.cfg"`
+  (RetroArch accepts several paths separated by `|`, and the later file
+  wins), so it also overrides an edited `savefile_directory` in the user's
+  config for this launch.
+- **PCSX4All:** the same tree is exported as
+  `PCSX4ALL_SAVE_DIR=/share/saves-child/psx` (its default is
+  `/share/saves/psx`), with `memcards/` and `states/` under it.
+
+The first line of `last-game.log` names the profile, for example
+`X7 Game: fceumm: /share/roms/nes/game.nes (save profile child)`. If the
+folders or `/run/x7-profile.cfg` cannot be made, the launch stops with exit
+3 instead of falling back to the parent's folders.
+
 ## The tab
 
 A grid, like a small app drawer, because the icons were drawn for one and
