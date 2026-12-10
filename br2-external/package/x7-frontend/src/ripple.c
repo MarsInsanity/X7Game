@@ -8,17 +8,13 @@
 #endif
 #include <stdlib.h>
 
-#include "app.h"
-#include "apps.h"
 #include "ease.h"
 #include "gfx.h"
-#include "ginfo.h"
 #include "layer.h"
 #include "main.h"
 #include "motion.h"
-#include "nav.h"
-#include "options.h"
 #include "ripple.h"
+#include "theme.h"
 
 #define GROW_MS		250
 #define FADE_MS		150
@@ -75,12 +71,11 @@ int ripple_at(long long t, float *grow, int *a256)
 	return 1;
 }
 
-long screen_id(void)
+/* The frontend tells its screens apart (hooks.c has the real one). x7ui
+ * shows one screen per run, so it is always the same one. */
+long __attribute__((weak)) screen_id(void)
 {
-	return (long)state * 1000003L + (long)nav_tab() * 7919L +
-	       (long)nav_depth() * 523L + (long)panel * 61L +
-	       (long)apps_mode() * 11L + (long)color_page_open() * 5L +
-	       (long)repair_open * 3L + (long)ginfo_is_open();
+	return 0;
 }
 
 static void drop(void)

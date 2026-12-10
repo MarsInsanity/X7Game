@@ -42,8 +42,18 @@ void i18n_init(void);
 /* change to language index i: everything is drawn again, the copy is
  * written; the setting is the caller's */
 void i18n_set(int i);
+/* language index i for the strings alone: nothing drawn again, no copy
+ * written (x7ui, which runs for an app and may write nothing of the
+ * system's) */
+void i18n_set_silent(int i);
+/* what has to follow a new language: the frontend drops its toast and
+ * draws everything again. It defines it; without it, nothing follows */
+void i18n_follow(void);
 
 int i18n_count(void);
+/* the UI language is written right to left (Arabic): pages mirror their
+ * layout (mirror.h) */
+int i18n_rtl(void);
 int i18n_current(void);
 const char *i18n_id(int i);	/* "en", "pt-BR", ... */
 const char *i18n_name(int i);	/* the language's own name */

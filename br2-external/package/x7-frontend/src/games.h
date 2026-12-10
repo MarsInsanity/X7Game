@@ -43,6 +43,9 @@ struct ggame {
 /* prefix every absolute path with $X7FE_ROOT in a headless build */
 void path_of(char *dst, size_t n, const char *path);
 
+/* the system of the rom folder <folder>, shown or not (while
+ * games_init() counts, the one being counted too); NULL: none */
+const struct gsystem *games_sys_folder(const char *folder);
 int  games_init(void);			/* systems + game counts; 0 ok */
 int  games_nshown(void);		/* systems with at least 1 game */
 const struct gsystem *games_get(int i);	/* i-th shown system */

@@ -15,14 +15,23 @@
  *   System   system/               (settings, configs, logs, caches)
  *   Other    everything else on the card, root files included
  *
- * A file is counted once, in the category of the folder it is in. The
- * card's total, used and free come from statvfs, not from the sums: the
- * file system's own overhead is part of those numbers.
+ * A file is counted once, in the category of the folder it is in, the
+ * moment the walk meets it. The category totals never depend on which
+ * game a file is given to: that is a best effort on top, and what it
+ * cannot place is kept as the Games bytes of no game (unmatched), so the
+ * games' rows and that remainder always add up to Games. The card's
+ * total, used and free come from statvfs, not from the sums: the file
+ * system's own overhead is part of those numbers. What the walked files
+ * and folders really take (whole clusters) is summed apart, so the page
+ * can tell that overhead from bytes the scan never saw.
  *
  * The scan is a stack of directories, never a recursive call and never
  * a follow of a link or a crossing into another device. One directory
  * entry costs one lstat; the caller's budget is checked after each one,
- * so a slow card can make a single step slow but never a whole walk.
+ * so a slow card can make a single step slow but never a whole walk. The
+ * stack, the sheet bookkeeping and the games list grow as the card needs,
+ * each within a fixed bound; a folder or file the scan has to leave out
+ * (unreadable, too deep, a bound reached) is counted in skipped.
  *
  * RetroArch (retroarch-fixed.cfg) puts saves and states in
  * /share/saves, sorted by content directory name:
@@ -41,6 +50,7 @@
  */
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,22 +64,39 @@
 
 #define CACHE_NAME	"system/x7-storage.cache"
 /* 2: a state's picture is no longer counted as a state; 3: the strict
- * state names, the child-mode saves */
-#define CACHE_VERSION	3u
+ * state names, the child-mode saves; 4: every folder walked (a cache of
+ * 3 can miss whole system folders), the unmatched, allocated and skipped
+ * numbers */
+#define CACHE_VERSION	4u
 #define CACHE_HDR_SIZE	80u
 #define CACHE_MAGIC	"X7STOR1"
 
-/* the walker: deep enough for a media tree, shallow enough to keep the
- * stack small and to stop a link farm from running away */
-#define STORS_MAX_DEPTH	16
-/* names claimed by a CD sheet in the system folder being read */
-#define STORS_MAX_CLAIM	1024
-/* track files met before the sheet that names them */
-#define STORS_MAX_PENDING 1024
+/* a path under the root: Linux's own limit, so a path the walk cannot
+ * hold is one no call could open anyway */
+#define STORS_REL_MAX	4096
+#define STORS_ABS_MAX	(256 + 1 + STORS_REL_MAX)
+/* the walker never follows a link, so only a bind mount could loop;
+ * the depth bound ends that, and is far deeper than any real tree */
+#define STORS_MAX_DEPTH	128
+/* directories waiting to be read, and the bytes of their paths */
+#define STORS_MAX_DIRS	65536
+#define STORS_DIRPOOL_MAX	(8u << 20)
+/* names claimed by a CD sheet in the system folder being read, track
+ * files met before the sheet that names them, and the bytes of their
+ * names: room for a few ten thousand tracks in one folder */
+#define STORS_MAX_CLAIM	65536
+#define STORS_MAX_PENDING 65536
+#define STORS_NAMEPOOL_MAX	(8u << 20)
 /* save states collected for "delete old" in one go */
 #define STORS_MAX_STATES	2048
-/* the (save folder, content name) lookup for the save pass */
-#define STORS_KHASH	4096
+/* the (save folder, content name) lookup for the save pass: at least
+ * twice the games, so a probe always meets an empty slot */
+#define STORS_KHASH	16384
+#if STORS_KHASH < 2 * STORS_MAX_GAMES
+#error "STORS_KHASH must be at least twice STORS_MAX_GAMES"
+#endif
+/* the games list starts this big and doubles up to STORS_MAX_GAMES */
+#define STORS_GAMES0	256
 
 /* a save state or a save file in the delete-old list */
 struct st_state {
@@ -92,9 +119,14 @@ struct stors_result {
 	uint64_t child_bytes;	/* within STORS_SAVES: saves-child/ */
 	uint32_t child_files;
 	uint64_t card_total;	/* statvfs total when scanned */
+	uint64_t unmatched;	/* within STORS_GAMES: given to no game */
+	uint64_t alloc;		/* what the walked files and folders take
+				   on the card, whole clusters */
+	uint32_t skipped;	/* folders and files left out */
 
 	struct stors_game *games;
 	int ngames;
+	int gcap;
 
 	/* the capped lists: PHOTOS, MUSIC, VIDEO, BOOKS, OTHER */
 	struct stors_item *list[STORS_CATS];
@@ -106,21 +138,25 @@ struct stors_result {
 	uint64_t hash;
 };
 
+/* a directory waiting on the stack; its path is in the stack's own
+ * string pool, which grows and shrinks with the stack (last in, first
+ * out), so a path costs its length and nothing more */
 struct stors_dir {
-	char rel[192];
+	uint32_t rel;		/* offset of the path in dpool */
 	uint32_t depth;
-	int16_t game;		/* -1, or the game whose folder this is */
+	int32_t game;		/* -1, or the game whose folder this is */
 	uint8_t cat;
 	uint8_t level;
 };
 
+/* the names are offsets in the system folder's name pool */
 struct stors_claim {
-	char name[128];
-	int game;
+	uint32_t name;
+	int32_t game;
 };
 
 struct stors_pending {
-	char name[128];
+	uint32_t name;
 	uint64_t bytes;
 };
 
@@ -149,6 +185,9 @@ struct storscan {
 	int phase;
 	int phase_started;
 	int progress;
+	int dirs_seen, dirs_done;	/* this category's folders */
+	unsigned entries;		/* walked, for the progress */
+	uint64_t used0;			/* statvfs used at the start */
 	int changed;
 
 	/* the cache is written a record at a time, from the frame loop,
@@ -161,21 +200,30 @@ struct storscan {
 	char save_tmp[360];
 
 	/* the walker */
-	struct stors_dir stack[STORS_MAX_DEPTH];
-	int sp;
+	struct stors_dir *stack;
+	int sp, cstack;
+	char *dpool;
+	size_t dlen, dcap;
 	DIR *dir;
-	char cur_rel[192];
+	char cur_rel[STORS_REL_MAX];
 	int cur_depth;
 	int cur_cat;
 	int cur_level;
 	int cur_game;
 	char cur_sys[24];
+	/* one entry's paths, kept here rather than on the stack */
+	char wrel[STORS_REL_MAX];
+	char wabs[STORS_ABS_MAX];
 
 	/* the CD sheet bookkeeping of the system folder being read */
-	struct stors_claim claim[STORS_MAX_CLAIM];
-	int nclaim;
-	struct stors_pending pending[STORS_MAX_PENDING];
-	int npend;
+	char *names;
+	size_t nnames, cnames;
+	struct stors_claim *claim;
+	int nclaim, cclaim;
+	int32_t *chash;		/* claim index by lowercase name, -1 empty */
+	uint32_t chcap;
+	struct stors_pending *pending;
+	int npend, cpend;
 	int saw_sheet;
 
 	/* (save folder, content name) -> game, for the save pass */
@@ -242,21 +290,89 @@ static const char *base_name(const char *path)
 	return p ? p + 1 : path;
 }
 
-static void abs_of(const struct storscan *s, const char *rel, char *dst,
-		   size_t n)
+/* the path on the card of rel; -1 when it does not fit (the caller then
+ * leaves the file alone rather than touch a cut, other path) */
+static int rel_join(char *dst, size_t n, const char *dir, const char *name)
 {
-	if (rel && rel[0])
-		snprintf(dst, n, "%s/%s", s->root, rel);
-	else
-		snprintf(dst, n, "%s", s->root);
+	size_t ld = dir ? strlen(dir) : 0, ln = strlen(name);
+
+	if (ld + (ld ? 1 : 0) + ln >= n) {
+		if (n)
+			dst[0] = 0;
+		return -1;
+	}
+	if (ld) {
+		memcpy(dst, dir, ld);
+		dst[ld++] = '/';
+	}
+	memcpy(dst + ld, name, ln + 1);
+	return 0;
 }
 
-static void rel_join(char *dst, size_t n, const char *dir, const char *name)
+static int abs_of(const struct storscan *s, const char *rel, char *dst,
+		  size_t n)
 {
-	if (dir && dir[0])
-		snprintf(dst, n, "%s/%s", dir, name);
-	else
-		snprintf(dst, n, "%s", name);
+	if (rel && rel[0])
+		return rel_join(dst, n, s->root, rel);
+	return rel_join(dst, n, NULL, s->root);
+}
+
+/* make room for need elements in *p (capacity *cap), doubling, never past
+ * max; -1 when the bound is reached or memory ran out (the old array is
+ * kept either way) */
+static int grow(void **p, int *cap, size_t elem, int need, int first,
+		int max)
+{
+	void *q;
+	int n = *cap;
+
+	if (need <= n)
+		return 0;
+	if (need > max)
+		return -1;
+	if (n < first)
+		n = first;
+	while (n < need)
+		n = n > max / 2 ? max : n * 2;
+	q = realloc(*p, (size_t)n * elem);
+	if (!q)
+		return -1;
+	*p = q;
+	*cap = n;
+	return 0;
+}
+
+/* the same for a byte pool */
+static int grow_pool(char **p, size_t *cap, size_t need, size_t first,
+		     size_t max)
+{
+	char *q;
+	size_t n = *cap;
+
+	if (need <= n)
+		return 0;
+	if (need > max)
+		return -1;
+	if (n < first)
+		n = first;
+	while (n < need)
+		n = n > max / 2 ? max : n * 2;
+	q = realloc(*p, n);
+	if (!q)
+		return -1;
+	*p = q;
+	*cap = n;
+	return 0;
+}
+
+/* what a file or folder takes on the card: whole clusters, or its size
+ * when the file system says less (a sparse file on a test PC) */
+static uint64_t alloc_of(const struct stat *st)
+{
+	uint64_t a = (uint64_t)st->st_blocks * 512u;
+	uint64_t z = st->st_size > 0 ? (uint64_t)st->st_size : 0;
+
+	return a > z ? a : z;
 }
 
 static int ext_is(const char *name, const char *ext)
@@ -395,9 +511,10 @@ static int result_alloc(struct stors_result *r)
 	int i;
 
 	memset(r, 0, sizeof(*r));
-	r->games = calloc(STORS_MAX_GAMES, sizeof(*r->games));
+	r->games = calloc(STORS_GAMES0, sizeof(*r->games));
 	if (!r->games)
 		return -1;
+	r->gcap = STORS_GAMES0;
 	for (i = 0; i < (int)(sizeof(list_cats) / sizeof(list_cats[0])); i++) {
 		int c = list_cats[i];
 
@@ -420,6 +537,9 @@ static void result_clear(struct stors_result *r)
 	r->child_bytes = 0;
 	r->child_files = 0;
 	r->card_total = 0;
+	r->unmatched = 0;
+	r->alloc = 0;
+	r->skipped = 0;
 	r->ngames = 0;
 	for (i = 0; i < STORS_CATS; i++)
 		r->nlist[i] = 0;
@@ -497,7 +617,9 @@ static int game_new(struct storscan *s, const char *name, const char *rel,
 	struct stors_result *r = &s->work;
 	struct stors_game *g;
 
-	if (r->ngames >= STORS_MAX_GAMES) {
+	if (grow((void **)&r->games, &r->gcap, sizeof(*r->games),
+		 r->ngames + 1, STORS_GAMES0, STORS_MAX_GAMES)) {
+		/* no row, but its bytes still count (unmatched) */
 		s->dropped_games++;
 		return -1;
 	}
@@ -512,10 +634,14 @@ static int game_new(struct storscan *s, const char *name, const char *rel,
 	return r->ngames++;
 }
 
+/* a Games file's bytes to its game, or to no game when there is none:
+ * either way they are counted exactly once */
 static void game_add(struct storscan *s, int game, uint64_t bytes)
 {
 	if (game >= 0 && game < s->work.ngames)
 		s->work.games[game].game_bytes += bytes;
+	else
+		s->work.unmatched += bytes;
 }
 
 /* ------------------------------------------------- the sheet bookkeeping */
@@ -524,45 +650,164 @@ static void claim_reset(struct storscan *s)
 {
 	s->nclaim = 0;
 	s->npend = 0;
+	s->nnames = 0;
 	s->saw_sheet = 0;
+	if (s->chash)
+		memset(s->chash, 0xff, s->chcap * sizeof(*s->chash));
 }
 
+/* the walk is over (or stopped): its bookkeeping goes back to the heap,
+ * so the frontend holds none of it between scans */
+static void walk_free(struct storscan *s)
+{
+	free(s->stack);
+	s->stack = NULL;
+	s->sp = s->cstack = 0;
+	free(s->dpool);
+	s->dpool = NULL;
+	s->dlen = s->dcap = 0;
+	free(s->names);
+	s->names = NULL;
+	s->nnames = s->cnames = 0;
+	free(s->claim);
+	s->claim = NULL;
+	s->nclaim = s->cclaim = 0;
+	free(s->chash);
+	s->chash = NULL;
+	s->chcap = 0;
+	free(s->pending);
+	s->pending = NULL;
+	s->npend = s->cpend = 0;
+}
+
+/* a name into the system folder's pool: its offset, or -1 */
+static int64_t name_put(struct storscan *s, const char *name)
+{
+	size_t l = strlen(name) + 1;
+	size_t at = s->nnames;
+
+	if (grow_pool(&s->names, &s->cnames, at + l, 4096,
+		      STORS_NAMEPOOL_MAX))
+		return -1;
+	memcpy(s->names + at, name, l);
+	s->nnames += l;
+	return (int64_t)at;
+}
+
+/* sheets and file systems do not agree on case: the lookup ignores it */
+static uint32_t ci_hash(const char *p)
+{
+	uint32_t h = 2166136261u;
+
+	for (; *p; p++) {
+		unsigned char c = (unsigned char)*p;
+
+		if (c >= 'A' && c <= 'Z')
+			c = (unsigned char)(c + 'a' - 'A');
+		h = (h ^ c) * 16777619u;
+	}
+	return h;
+}
+
+static int claim_find(const struct storscan *s, const char *name)
+{
+	uint32_t h;
+
+	if (!s->chcap)
+		return -1;
+	h = ci_hash(name) & (s->chcap - 1);
+	while (s->chash[h] >= 0) {
+		const struct stors_claim *c = &s->claim[s->chash[h]];
+
+		if (!strcasecmp(s->names + c->name, name))
+			return s->chash[h];
+		h = (h + 1) & (s->chcap - 1);
+	}
+	return -1;
+}
+
+/* the table is kept at most half full: a probe always ends */
+static int chash_fit(struct storscan *s, int n)
+{
+	uint32_t cap = s->chcap ? s->chcap : 256;
+	int32_t *t;
+	int i;
+
+	while ((uint64_t)n * 2 > cap)
+		cap *= 2;
+	if (cap == s->chcap)
+		return 0;
+	t = malloc(cap * sizeof(*t));
+	if (!t)
+		return -1;
+	memset(t, 0xff, cap * sizeof(*t));
+	for (i = 0; i < s->nclaim; i++) {
+		uint32_t h = ci_hash(s->names + s->claim[i].name) & (cap - 1);
+
+		while (t[h] >= 0)
+			h = (h + 1) & (cap - 1);
+		t[h] = i;
+	}
+	free(s->chash);
+	s->chash = t;
+	s->chcap = cap;
+	return 0;
+}
+
+/* a name a sheet gives to game; when a bound is reached the name is not
+ * kept, and the file is then counted as a game's of its own or of no
+ * game, never lost */
 static void claim_add(struct storscan *s, const char *name, int game)
 {
+	int64_t at;
 	int i;
+	uint32_t h;
 
 	if (!name[0] || strchr(name, '/') || strchr(name, '\\') ||
 	    strstr(name, ".."))
 		return;
-	for (i = 0; i < s->nclaim; i++)
-		if (!strcasecmp(s->claim[i].name, name)) {
-			if (s->claim[i].game < 0)
-				s->claim[i].game = game;
-			return;
-		}
-	if (s->nclaim >= STORS_MAX_CLAIM)
+	i = claim_find(s, name);
+	if (i >= 0) {
+		if (s->claim[i].game < 0)
+			s->claim[i].game = game;
 		return;
-	copy_str(s->claim[s->nclaim].name, sizeof(s->claim[0].name), name);
+	}
+	if (grow((void **)&s->claim, &s->cclaim, sizeof(*s->claim),
+		 s->nclaim + 1, 64, STORS_MAX_CLAIM) ||
+	    chash_fit(s, s->nclaim + 1))
+		return;
+	at = name_put(s, name);
+	if (at < 0)
+		return;
+	s->claim[s->nclaim].name = (uint32_t)at;
 	s->claim[s->nclaim].game = game;
+	h = ci_hash(name) & (s->chcap - 1);
+	while (s->chash[h] >= 0)
+		h = (h + 1) & (s->chcap - 1);
+	s->chash[h] = s->nclaim;
 	s->nclaim++;
 }
 
 static int claim_game(const struct storscan *s, const char *name)
 {
-	int i;
+	int i = claim_find(s, name);
 
-	for (i = 0; i < s->nclaim; i++)
-		if (!strcasecmp(s->claim[i].name, name))
-			return s->claim[i].game;
-	return -1;
+	return i >= 0 ? s->claim[i].game : -1;
 }
 
+/* a track met before its sheet: decided when the folder is done. When it
+ * cannot wait (a bound reached) its bytes are no game's at once */
 static void pending_add(struct storscan *s, const char *name, uint64_t bytes)
 {
-	if (s->npend >= STORS_MAX_PENDING)
+	int64_t at;
+
+	if (grow((void **)&s->pending, &s->cpend, sizeof(*s->pending),
+		 s->npend + 1, 64, STORS_MAX_PENDING) ||
+	    (at = name_put(s, name)) < 0) {
+		s->work.unmatched += bytes;
 		return;
-	copy_str(s->pending[s->npend].name, sizeof(s->pending[0].name),
-		 name);
+	}
+	s->pending[s->npend].name = (uint32_t)at;
 	s->pending[s->npend].bytes = bytes;
 	s->npend++;
 }
@@ -597,7 +842,8 @@ static char *sheet_field(char **pp)
 static void claim_sheet(struct storscan *s, const char *abs, int game,
 			int depth)
 {
-	char line[512], stem[128], tmp[1200];
+	/* a name is at most 255 bytes: a line naming one fits whole */
+	char line[1024], stem[256], tmp[300];
 	const char *ext = strrchr(abs, '.');
 	struct stat st;
 	int lines = 0;
@@ -626,19 +872,21 @@ static void claim_sheet(struct storscan *s, const char *abs, int game,
 			claim_add(s, p, game);
 			if (ext_is(p, "cue") && !strchr(p, '/') &&
 			    !strchr(p, '\\') && !strstr(p, "..")) {
-				char sub[600];
+				const char *slash = strrchr(abs, '/');
+				char sub[STORS_ABS_MAX];
+				size_t dl, pl = strlen(p);
 
-				snprintf(sub, sizeof(sub), "%s", abs);
-				{
-					char *slash = strrchr(sub, '/');
-
-					if (!slash)
-						continue;
-					*slash = 0;
-					snprintf(tmp, sizeof(tmp), "%s/%s",
-						 sub, p);
-				}
-				claim_sheet(s, tmp, game, depth + 1);
+				if (!slash)
+					continue;
+				/* the sheet's folder and the name, whole
+				 * or not at all */
+				dl = (size_t)(slash - abs);
+				if (dl + 1 + pl >= sizeof(sub))
+					continue;
+				memcpy(sub, abs, dl);
+				sub[dl] = '/';
+				memcpy(sub + dl + 1, p, pl + 1);
+				claim_sheet(s, sub, game, depth + 1);
 			}
 		}
 		fclose(f);
@@ -706,30 +954,31 @@ static void claim_sheet(struct storscan *s, const char *abs, int game,
 
 /* the system folder is done: tracks met before their sheet go to the
  * game that named them; if no sheet named them at all they are games of
- * their own (some systems use .bin as the rom) */
+ * their own (some systems use .bin as the rom), unless the folder has
+ * sheets: then a track no sheet names is a leftover, counted in Games
+ * but given to no game (as games.c shows no row for it either) */
 static void resolve_pending(struct storscan *s)
 {
 	int i;
 
 	for (i = 0; i < s->npend; i++) {
-		const char *nm = s->pending[i].name;
+		const char *nm = s->names + s->pending[i].name;
 		uint64_t bytes = s->pending[i].bytes;
 		int g = claim_game(s, nm);
 
-		if (g >= 0) {
-			game_add(s, g, bytes);
-		} else if (!s->saw_sheet &&
-			   (ext_is(nm, "bin") || ext_is(nm, "img") ||
-			    ext_is(nm, "raw"))) {
-			char rel[600], key[128];
-			int ng;
+		if (g < 0 && !s->saw_sheet &&
+		    (ext_is(nm, "bin") || ext_is(nm, "img") ||
+		     ext_is(nm, "raw"))) {
+			char key[128];
 
-			rel_join(rel, sizeof(rel), s->cur_rel, nm);
-			stem_of(key, sizeof(key), nm);
-			ng = game_new(s, nm, rel, s->cur_sys, key, 1);
-			if (ng >= 0)
-				game_add(s, ng, bytes);
+			if (!rel_join(s->wrel, sizeof(s->wrel), s->cur_rel,
+				      nm)) {
+				stem_of(key, sizeof(key), nm);
+				g = game_new(s, nm, s->wrel, s->cur_sys, key,
+					     1);
+			}
 		}
+		game_add(s, g, bytes);
 	}
 	s->npend = 0;
 }
@@ -915,12 +1164,11 @@ static void save_match(struct storscan *s, const char *rel, const char *name,
 	 * deleted as a game's */
 	p = rel + 6;		/* past "saves/" */
 	slash = strchr(p, '/');
-	if (!slash) {
-		/* a file directly in saves/: split it, no game row */
+	if (!slash || (size_t)(slash - p) >= sizeof(dir)) {
+		/* a file directly in saves/, or a folder name too long:
+		 * counted, but no game's */
 		dir[0] = 0;
 	} else {
-		if ((size_t)(slash - p) >= sizeof(dir))
-			return;
 		memcpy(dir, p, (size_t)(slash - p));
 		dir[slash - p] = 0;
 	}
@@ -949,19 +1197,33 @@ static void save_match(struct storscan *s, const char *rel, const char *name,
 
 /* ------------------------------------------------------ the incremental walk */
 
+/* a folder to read later. A folder with a thousand game folders puts a
+ * thousand entries here at once, so the stack grows with them; a folder
+ * it cannot take is counted as skipped, and the page then says the scan
+ * missed something rather than show its bytes as System's */
 static int push_dir(struct storscan *s, const char *rel, int depth, int cat,
 		    int level, int game)
 {
 	struct stors_dir *d;
+	size_t l = strlen(rel) + 1;
 
-	if (s->sp >= STORS_MAX_DEPTH || depth > STORS_MAX_DEPTH)
+	if (depth > STORS_MAX_DEPTH ||
+	    grow((void **)&s->stack, &s->cstack, sizeof(*s->stack),
+		 s->sp + 1, 64, STORS_MAX_DIRS) ||
+	    grow_pool(&s->dpool, &s->dcap, s->dlen + l, 16384,
+		      STORS_DIRPOOL_MAX)) {
+		s->work.skipped++;
 		return 0;
+	}
 	d = &s->stack[s->sp++];
-	copy_str(d->rel, sizeof(d->rel), rel);
+	d->rel = (uint32_t)s->dlen;
+	memcpy(s->dpool + s->dlen, rel, l);
+	s->dlen += l;
 	d->depth = (uint32_t)depth;
 	d->cat = (uint8_t)cat;
 	d->level = (uint8_t)level;
-	d->game = (int16_t)game;
+	d->game = game;
+	s->dirs_seen++;
 	return 1;
 }
 
@@ -981,14 +1243,14 @@ static int dir_is_ours(const struct storscan *s, const char *abs,
 static int push_child(struct storscan *s, const char *rel, int depth,
 		      int cat, int level, int game)
 {
-	char abs[600];
 	struct stat st;
 
-	abs_of(s, rel, abs, sizeof(abs));
-	if (!dir_is_ours(s, abs, &st))
+	if (abs_of(s, rel, s->wabs, sizeof(s->wabs)) ||
+	    !dir_is_ours(s, s->wabs, &st))
 		return 0;
 	if (!push_dir(s, rel, depth, cat, level, game))
 		return 0;
+	s->work.alloc += alloc_of(&st);
 	if (depth <= 2)
 		watch_add(&s->work, rel, stamp_ns(&st));
 	return 1;
@@ -997,16 +1259,16 @@ static int push_child(struct storscan *s, const char *rel, int depth,
 /* X7DATA itself and each category root, for the cheap check */
 static void watch_roots(struct storscan *s)
 {
-	char abs[600];
 	struct stat st;
 	int i;
 
-	abs_of(s, "", abs, sizeof(abs));
-	if (!stat(abs, &st))
+	if (!abs_of(s, "", s->wabs, sizeof(s->wabs)) && !stat(s->wabs, &st)) {
 		watch_add(&s->work, "", stamp_ns(&st));
+		s->work.alloc += alloc_of(&st);
+	}
 	for (i = 0; known_dirs[i]; i++) {
-		abs_of(s, known_dirs[i], abs, sizeof(abs));
-		if (!stat(abs, &st))
+		if (!abs_of(s, known_dirs[i], s->wabs, sizeof(s->wabs)) &&
+		    !stat(s->wabs, &st))
 			watch_add(&s->work, known_dirs[i],
 				  stamp_ns(&st));
 	}
@@ -1016,39 +1278,45 @@ static void watch_roots(struct storscan *s)
  * directly on the card and unknown folders */
 static void scan_root_other(struct storscan *s)
 {
-	char abs[600], rel[600];
 	struct dirent *de;
 	DIR *d;
 	int i;
 	struct stat st;
 
-	abs_of(s, "", abs, sizeof(abs));
-	d = opendir(abs);
-	if (!d)
+	if (abs_of(s, "", s->wabs, sizeof(s->wabs)))
 		return;
+	d = opendir(s->wabs);
+	if (!d) {
+		s->work.skipped++;
+		return;
+	}
 	while ((de = readdir(d))) {
+		const char *rel = de->d_name;
 		int known = 0;
 
-		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
-			continue;
-		snprintf(rel, sizeof(rel), "%s", de->d_name);
-		abs_of(s, rel, abs, sizeof(abs));
-		if (lstat(abs, &st))
-			continue;
-		if (S_ISLNK(st.st_mode) || st.st_dev != s->root_dev)
+		if (!strcmp(rel, ".") || !strcmp(rel, ".."))
 			continue;
 		for (i = 0; known_dirs[i]; i++)
-			if (!strcmp(de->d_name, known_dirs[i])) {
+			if (!strcmp(rel, known_dirs[i])) {
 				known = 1;
 				break;
 			}
 		if (known)
 			continue;
+		if (abs_of(s, rel, s->wabs, sizeof(s->wabs)) ||
+		    lstat(s->wabs, &st)) {
+			s->work.skipped++;
+			continue;
+		}
+		if (S_ISLNK(st.st_mode) || st.st_dev != s->root_dev)
+			continue;
 		if (S_ISDIR(st.st_mode)) {
-			push_dir(s, rel, 1, STORS_OTHER, LV_CAT, -1);
+			if (push_dir(s, rel, 1, STORS_OTHER, LV_CAT, -1))
+				s->work.alloc += alloc_of(&st);
 			watch_add(&s->work, rel, stamp_ns(&st));
 		} else if (S_ISREG(st.st_mode)) {
 			cat_add(&s->work, STORS_OTHER, (uint64_t)st.st_size);
+			s->work.alloc += alloc_of(&st);
 			item_add(&s->work, STORS_OTHER, rel,
 				 (uint64_t)st.st_size, stamp_ns(&st));
 		}
@@ -1098,6 +1366,36 @@ static void finish_scan(struct storscan *s);
 static void start_save(struct storscan *s);
 static void save_one(struct storscan *s);
 
+/* the progress figure: each category's share of the walk, Games the
+ * bulk of it, and within one the folders read of those found so far.
+ * It never goes back (a folder full of game folders adds many at once) */
+static void phase_progress(struct storscan *s)
+{
+	static const int share[STORS_CATS] = {
+		600, 120, 60, 40, 40, 20, 20, 60, 40
+	};
+	int base = 0, i, p;
+
+	for (i = 0; i < s->phase && i < STORS_CATS; i++)
+		base += share[i];
+	p = base;
+	if (s->phase < STORS_CATS && s->dirs_seen > 0)
+		p += (int)((long long)share[s->phase] * s->dirs_done /
+			   s->dirs_seen);
+	/* one folder of 3000 discs is one folder: what is read of the
+	 * card's used bytes moves the figure inside it */
+	if (s->used0 && s->work.alloc < s->used0) {
+		int q = (int)(s->work.alloc * 1000 / s->used0);
+
+		if (q > p)
+			p = q;
+	}
+	if (p > 999)
+		p = 999;
+	if (p > s->progress)
+		s->progress = p;
+}
+
 /* move to the next category that has a folder, or finish */
 static void advance_phase(struct storscan *s)
 {
@@ -1111,7 +1409,8 @@ static void advance_phase(struct storscan *s)
 			return;
 		}
 		s->phase_started = 1;
-		s->progress = s->phase * 1000 / STORS_CATS;
+		s->dirs_seen = s->dirs_done = 0;
+		phase_progress(s);
 		start_phase(s);
 		if (s->sp > 0)
 			return;
@@ -1123,20 +1422,23 @@ static int next_dir(struct storscan *s)
 {
 	while (s->sp > 0) {
 		struct stors_dir d = s->stack[--s->sp];
-		char abs[600];
 
-		abs_of(s, d.rel, abs, sizeof(abs));
-		s->dir = opendir(abs);
-		if (!s->dir)
+		/* the top entry's path is the last in the pool */
+		copy_str(s->cur_rel, sizeof(s->cur_rel), s->dpool + d.rel);
+		s->dlen = d.rel;
+		if (abs_of(s, s->cur_rel, s->wabs, sizeof(s->wabs)) ||
+		    !(s->dir = opendir(s->wabs))) {
+			s->work.skipped++;
+			s->dirs_done++;
 			continue;
-		copy_str(s->cur_rel, sizeof(s->cur_rel), d.rel);
+		}
 		s->cur_depth = (int)d.depth;
 		s->cur_cat = d.cat;
 		s->cur_level = d.level;
 		s->cur_game = d.game;
 		if (d.level == LV_SYS) {
 			copy_str(s->cur_sys, sizeof(s->cur_sys),
-				 base_name(d.rel));
+				 base_name(s->cur_rel));
 			claim_reset(s);
 		}
 		return 1;
@@ -1154,6 +1456,10 @@ static void end_dir(struct storscan *s)
 		closedir(s->dir);
 		s->dir = NULL;
 	}
+	/* a folder counts as done once read: its subfolders are on the
+	 * stack by then, so the share done never runs ahead */
+	s->dirs_done++;
+	phase_progress(s);
 }
 
 /* one regular file in a game folder: its size, and the startable file
@@ -1163,8 +1469,10 @@ static void game_folder_file(struct storscan *s, const char *name,
 {
 	struct stors_game *g;
 
-	if (s->cur_game < 0 || s->cur_game >= s->work.ngames)
+	if (s->cur_game < 0 || s->cur_game >= s->work.ngames) {
+		game_add(s, -1, bytes);
 		return;
+	}
 	g = &s->work.games[s->cur_game];
 	g->game_bytes += bytes;
 	if (startable_prio(name) > g->key_prio) {
@@ -1207,8 +1515,10 @@ static void system_entry(struct storscan *s, const char *rel,
 		pending_add(s, name, bytes);
 		return;
 	}
-	if (not_a_game(name))
+	if (not_a_game(name)) {
+		game_add(s, -1, bytes);
 		return;
+	}
 	{
 		char key[128];
 
@@ -1221,19 +1531,20 @@ static void system_entry(struct storscan *s, const char *rel,
 /* one entry while walking: count it, then act for the level it is in */
 static void one_entry(struct storscan *s, const struct dirent *de)
 {
-	char rel[600], abs[600];
+	char *rel = s->wrel, *abs = s->wabs;
 	const char *name = de->d_name;
 	struct stat st;
 	int depth = s->cur_depth + 1;
 
 	if (!strcmp(name, ".") || !strcmp(name, ".."))
 		return;
-	if ((size_t)snprintf(rel, sizeof(rel), "%s/%s", s->cur_rel, name) >=
-	    sizeof(rel))
+	/* a path too long to open, or a file that cannot be read: left
+	 * out, and said so */
+	if (rel_join(rel, sizeof(s->wrel), s->cur_rel, name) ||
+	    abs_of(s, rel, abs, sizeof(s->wabs)) || lstat(abs, &st)) {
+		s->work.skipped++;
 		return;
-	abs_of(s, rel, abs, sizeof(abs));
-	if (lstat(abs, &st))
-		return;
+	}
 	/* a link, a FIFO, a device or a mount point is not ours */
 	if (S_ISLNK(st.st_mode) || st.st_dev != s->root_dev)
 		return;
@@ -1260,19 +1571,21 @@ static void one_entry(struct storscan *s, const struct dirent *de)
 				level = LV_GAME;
 			}
 		}
-		if (depth > STORS_MAX_DEPTH)
-			return;
-		push_dir(s, rel, depth, cat, level, game);
+		if (push_dir(s, rel, depth, cat, level, game))
+			s->work.alloc += alloc_of(&st);
 		if (depth <= 2)
 			watch_add(&s->work, rel, stamp_ns(&st));
 		return;
 	}
 	if (!S_ISREG(st.st_mode))
 		return;
+	/* our own bookkeeping is not user data, and a result must not
+	 * change because its cache was written */
 	if (!strcmp(rel, CACHE_NAME) ||
 	    !strcmp(rel, CACHE_NAME ".tmp"))
-		return;		/* our own bookkeeping is not user data */
+		return;
 
+	s->work.alloc += alloc_of(&st);
 	cat_add(&s->work, s->cur_cat, (uint64_t)st.st_size);
 	if (s->cur_level == LV_GAME) {
 		game_folder_file(s, name, (uint64_t)st.st_size);
@@ -1282,7 +1595,12 @@ static void one_entry(struct storscan *s, const struct dirent *de)
 		system_entry(s, rel, name, abs, &st);
 		return;
 	}
-	/* LV_CAT */
+	/* LV_CAT and LV_PLAIN: in Games, a file of no game (media/,
+	 * gamelist.xml next to the system folders, hidden folders) */
+	if (s->cur_cat == STORS_GAMES) {
+		game_add(s, -1, (uint64_t)st.st_size);
+		return;
+	}
 	if (s->cur_cat == STORS_SAVES)
 		save_match(s, rel, name, (uint64_t)st.st_size);
 	else if (s->cur_cat == STORS_PHOTOS || s->cur_cat == STORS_MUSIC ||
@@ -1307,12 +1625,19 @@ static void scan_one(struct storscan *s)
 				return;
 		}
 	}
+	errno = 0;
 	de = readdir(s->dir);
 	if (!de) {
+		/* a card read error ends the folder early: the rest of it
+		 * is missing from the sums, and the page is told so */
+		if (errno)
+			s->work.skipped++;
 		end_dir(s);
 		return;
 	}
 	one_entry(s, de);
+	if (!(++s->entries & 31))
+		phase_progress(s);
 }
 
 /* ------------------------------------------------------ sorting results */
@@ -1390,6 +1715,9 @@ static uint64_t result_hash(const struct stors_result *r)
 	hash_u64(&h, r->states_bytes);
 	hash_u64(&h, r->child_bytes);
 	hash_u64(&h, r->card_total);
+	hash_u64(&h, r->unmatched);
+	hash_u64(&h, r->alloc);
+	hash_u64(&h, r->skipped);
 	hash_u64(&h, (uint64_t)r->ngames);
 	for (i = 0; i < r->ngames; i++) {
 		const struct stors_game *g = &r->games[i];
@@ -1570,6 +1898,9 @@ static void save_one(struct storscan *s)
 			put_u64(s->cf, s->view.states_bytes);
 			put_u64(s->cf, s->view.child_bytes);
 			put_u32(s->cf, s->view.child_files);
+			put_u64(s->cf, s->view.unmatched);
+			put_u64(s->cf, s->view.alloc);
+			put_u32(s->cf, s->view.skipped);
 			s->save_i++;
 		} else {
 			s->save_phase = 1;
@@ -1675,6 +2006,9 @@ int storscan_save_cache(struct storscan *s)
 	put_u64(f, s->view.states_bytes);
 	put_u64(f, s->view.child_bytes);
 	put_u32(f, s->view.child_files);
+	put_u64(f, s->view.unmatched);
+	put_u64(f, s->view.alloc);
+	put_u32(f, s->view.skipped);
 	for (i = 0; i < s->view.ngames; i++) {
 		const struct stors_game *g = &s->view.games[i];
 
@@ -1772,7 +2106,14 @@ int storscan_load_cache(struct storscan *s)
 	if (get_u64(f, &s->view.saves_bytes) ||
 	    get_u64(f, &s->view.states_bytes) ||
 	    get_u64(f, &s->view.child_bytes) ||
-	    get_u32(f, &s->view.child_files))
+	    get_u32(f, &s->view.child_files) ||
+	    get_u64(f, &s->view.unmatched) ||
+	    get_u64(f, &s->view.alloc) ||
+	    get_u32(f, &s->view.skipped))
+		goto bad;
+	if (grow((void **)&s->view.games, &s->view.gcap,
+		 sizeof(*s->view.games), (int)ngames, STORS_GAMES0,
+		 STORS_MAX_GAMES))
 		goto bad;
 	for (i = 0; i < (int)ngames; i++) {
 		struct stors_game *g = &s->view.games[i];
@@ -1849,8 +2190,8 @@ int storscan_changed(struct storscan *s)
 	if (s->view.nwatch == 0)
 		return 1;
 	for (i = 0; i < s->view.nwatch; i++) {
-		abs_of(s, s->view.watch[i].path, abs, sizeof(abs));
-		if (lstat(abs, &st) || !S_ISDIR(st.st_mode) ||
+		if (abs_of(s, s->view.watch[i].path, abs, sizeof(abs)) ||
+		    lstat(abs, &st) || !S_ISDIR(st.st_mode) ||
 		    stamp_ns(&st) != s->view.watch[i].mtime)
 			return 1;
 	}
@@ -1867,7 +2208,7 @@ static void finish_scan(struct storscan *s)
 		closedir(s->dir);
 		s->dir = NULL;
 	}
-	s->sp = 0;
+	walk_free(s);
 	s->scanning = 0;
 	s->progress = 999;
 
@@ -1925,17 +2266,18 @@ void storscan_start(struct storscan *s)
 	s->phase = 0;
 	s->phase_started = 0;
 	s->progress = 0;
-	s->sp = 0;
 	s->dir = NULL;
-	abs_of(s, "", abs, sizeof(abs));
-	if (stat(abs, &st) || !S_ISDIR(st.st_mode) ||
+	walk_free(s);
+	if (abs_of(s, "", abs, sizeof(abs)) ||
+	    stat(abs, &st) || !S_ISDIR(st.st_mode) ||
 	    storscan_card(s, &total, &used, &freeb)) {
 		s->have_work = 0;
 		result_free(&s->work);
 		return;
 	}
-	(void)used;
 	(void)freeb;
+	s->used0 = used;
+	s->entries = 0;
 	s->root_dev = st.st_dev;
 	s->work.card_total = total;
 	watch_roots(s);
@@ -1971,6 +2313,11 @@ int storscan_scanning(const struct storscan *s)
 	return s && (s->scanning || s->saving);
 }
 
+int storscan_saving(const struct storscan *s)
+{
+	return s && !s->scanning && s->saving;
+}
+
 void storscan_abort(struct storscan *s)
 {
 	if (!s)
@@ -1985,7 +2332,7 @@ void storscan_abort(struct storscan *s)
 		unlink(s->save_tmp);
 	}
 	s->saving = 0;
-	s->sp = 0;
+	walk_free(s);
 	s->scanning = 0;
 	if (s->have_work) {
 		result_free(&s->work);
@@ -2025,10 +2372,14 @@ struct storscan *storscan_open(const char *root)
 	} else {
 #ifdef X7_HEADLESS
 		const char *r = getenv("X7FE_ROOT");
+		int l = r && r[0] ? snprintf(s->root, sizeof(s->root),
+					     "%s/share", r) : -1;
 
-		if (r && r[0])
-			snprintf(s->root, sizeof(s->root), "%s/share", r);
-		else
+		/* a root too long to hold is no root (have_root stays 0
+		 * below), never a cut path to another folder */
+		if (l >= (int)sizeof(s->root))
+			s->root[0] = 0;
+		else if (l < 0)
 			copy_str(s->root, sizeof(s->root), "/share");
 #else
 		copy_str(s->root, sizeof(s->root), "/share");
@@ -2042,8 +2393,8 @@ struct storscan *storscan_open(const char *root)
 			s->root[--l] = 0;
 	}
 	snprintf(s->cache, sizeof(s->cache), "%s/%s", s->root, CACHE_NAME);
-	abs_of(s, "", abs, sizeof(abs));
-	if (!stat(abs, &st) && S_ISDIR(st.st_mode)) {
+	if (s->root[0] && !abs_of(s, "", abs, sizeof(abs)) &&
+	    !stat(abs, &st) && S_ISDIR(st.st_mode)) {
 		s->have_root = 1;
 		s->root_dev = st.st_dev;
 	} else {
@@ -2102,6 +2453,44 @@ uint64_t storscan_used_sum(const struct storscan *s)
 	return n;
 }
 
+uint64_t storscan_unmatched_bytes(const struct storscan *s)
+{
+	return s ? s->view.unmatched : 0;
+}
+
+uint64_t storscan_alloc_bytes(const struct storscan *s)
+{
+	return s ? s->view.alloc : 0;
+}
+
+uint32_t storscan_skipped(const struct storscan *s)
+{
+	return s ? s->view.skipped : 0;
+}
+
+void storscan_split(const struct storscan *s, uint64_t total, uint64_t used,
+		    uint64_t *overhead, uint64_t *unseen)
+{
+	uint64_t sum = storscan_used_sum(s), took, lim, over;
+
+	*overhead = *unseen = 0;
+	if (!s || used <= sum)
+		return;
+	/* whole clusters are the file system's way of keeping files, not
+	 * bytes the scan missed: a card of small roms loses gigabytes so */
+	took = s->view.alloc > sum ? s->view.alloc : sum;
+	over = used > took ? used - took : 0;
+	/* what is left is the file system's tables (a few megabytes) or
+	 * files the scan never saw; past 2 % of the card (1 GB at most) it
+	 * is no table */
+	lim = total / 50;
+	if (lim > STORS_UNSEEN_MAX)
+		lim = STORS_UNSEEN_MAX;
+	if (over > lim)
+		*unseen = over;
+	*overhead = used - sum - *unseen;
+}
+
 int storscan_ngames(const struct storscan *s)
 {
 	return s ? s->view.ngames : 0;
@@ -2139,8 +2528,8 @@ int storscan_card(struct storscan *s, uint64_t *total, uint64_t *used,
 
 	if (!s || !s->have_root)
 		return -1;
-	abs_of(s, "", abs, sizeof(abs));
-	if (statvfs(abs, &v) || !v.f_blocks)
+	if (abs_of(s, "", abs, sizeof(abs)) || statvfs(abs, &v) ||
+	    !v.f_blocks)
 		return -1;
 	bs = v.f_frsize ? (uint64_t)v.f_frsize : (uint64_t)v.f_bsize;
 	*total = (uint64_t)v.f_blocks * bs;
@@ -2164,19 +2553,21 @@ static int clear_walk(struct storscan *s, const char *rel, int depth,
 
 	if (depth > 12)
 		return -1;
-	abs_of(s, rel, abs, sizeof(abs));
+	if (abs_of(s, rel, abs, sizeof(abs)))
+		return -1;
 	d = opendir(abs);
 	if (!d)
 		return -1;
 	while ((de = readdir(d))) {
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
-		if ((size_t)snprintf(child, sizeof(child), "%s/%s", rel,
-				    de->d_name) >= sizeof(child)) {
+		/* a path that does not fit is never cut into another one
+		 * that might be removed in its place */
+		if (rel_join(child, sizeof(child), rel, de->d_name) ||
+		    abs_of(s, child, abs, sizeof(abs))) {
 			rc = -1;
 			continue;
 		}
-		abs_of(s, child, abs, sizeof(abs));
 		if (lstat(abs, &st) || st.st_dev != s->root_dev)
 			continue;
 		if (S_ISLNK(st.st_mode) || S_ISFIFO(st.st_mode) ||
@@ -2222,8 +2613,8 @@ int storscan_clear_cache(struct storscan *s, int dry_run,
 		char abs[600];
 		struct stat st;
 
-		abs_of(s, dirs[i], abs, sizeof(abs));
-		if (lstat(abs, &st) || !S_ISDIR(st.st_mode) ||
+		if (abs_of(s, dirs[i], abs, sizeof(abs)) ||
+		    lstat(abs, &st) || !S_ISDIR(st.st_mode) ||
 		    st.st_dev != s->root_dev)
 			continue;
 		if (clear_walk(s, dirs[i], 0, dry_run, &f))
@@ -2243,7 +2634,9 @@ static void state_collect_add(struct st_state *v, int *n, const char *rel,
 	if (*n >= STORS_MAX_STATES)
 		return;
 	slash = strrchr(rel, '/');
-	if (!slash)
+	/* a path longer than the list holds is left alone: a cut path
+	 * could name another file, and this list is for deleting */
+	if (!slash || strlen(rel) >= sizeof(v[0].path))
 		return;
 	copy_str(dir, sizeof(dir), rel);
 	dir[slash - rel] = 0;
@@ -2265,17 +2658,17 @@ static void state_collect(struct storscan *s, const char *rel, int depth,
 
 	if (depth > 12)
 		return;
-	abs_of(s, rel, abs, sizeof(abs));
+	if (abs_of(s, rel, abs, sizeof(abs)))
+		return;
 	d = opendir(abs);
 	if (!d)
 		return;
 	while ((de = readdir(d))) {
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
-		if ((size_t)snprintf(child, sizeof(child), "%s/%s", rel,
-				    de->d_name) >= sizeof(child))
+		if (rel_join(child, sizeof(child), rel, de->d_name) ||
+		    abs_of(s, child, abs, sizeof(abs)))
 			continue;
-		abs_of(s, child, abs, sizeof(abs));
 		if (lstat(abs, &st) || st.st_dev != s->root_dev)
 			continue;
 		if (S_ISLNK(st.st_mode) || S_ISFIFO(st.st_mode) ||
@@ -2339,7 +2732,10 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 				char abs[600], thumb[620];
 				struct stat st;
 
-				abs_of(s, v[k].path, abs, sizeof(abs));
+				if (abs_of(s, v[k].path, abs, sizeof(abs))) {
+					rc = -1;
+					continue;
+				}
 				/* the path came from the walk, but check
 				 * once more that it is still a plain file;
 				 * the state goes first, its picture after,
@@ -2389,7 +2785,8 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 
 	if (depth > 12)
 		return -1;
-	abs_of(s, rel, abs, sizeof(abs));
+	if (abs_of(s, rel, abs, sizeof(abs)))
+		return -1;
 	d = opendir(abs);
 	if (!d)
 		return depth ? -1 : 0;	/* no saves/ at all: nothing to do */
@@ -2400,10 +2797,11 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
-		if ((size_t)snprintf(child, sizeof(child), "%s/%s", rel,
-				    de->d_name) >= sizeof(child))
+		if (rel_join(child, sizeof(child), rel, de->d_name) ||
+		    abs_of(s, child, abs, sizeof(abs))) {
+			rc = -1;
 			continue;
-		abs_of(s, child, abs, sizeof(abs));
+		}
 		if (lstat(abs, &st) || st.st_dev != s->root_dev ||
 		    S_ISLNK(st.st_mode))
 			continue;
@@ -2447,7 +2845,7 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			       int what, int dry_run, struct stors_free *freed)
 {
 	struct stors_free f = { 0, 0 };
-	char dir[512];
+	char dir[600];
 	struct dirent *de;
 	struct stat st;
 	DIR *d;
@@ -2459,7 +2857,8 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 		return -1;
 	/* only saves/<its folder>/ (the folder's name as on the card: the
 	 * scan keeps it lowercased); never saves-child/ */
-	abs_of(s, "saves", dir, sizeof(dir));
+	if (abs_of(s, "saves", dir, sizeof(dir)))
+		return -1;
 	d = opendir(dir);
 	if (!d)
 		return 0;	/* no saves at all: nothing to do */
@@ -2472,9 +2871,12 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 		lower_str(low, sizeof(low), de->d_name);
 		if (strcmp(low, g->savedir))
 			continue;
-		snprintf(rel, sizeof(rel), "saves/%s", de->d_name);
 		/* a real folder on the card, as the walk below wants it */
-		abs_of(s, rel, dir, sizeof(dir));
+		if (rel_join(rel, sizeof(rel), "saves", de->d_name) ||
+		    abs_of(s, rel, dir, sizeof(dir))) {
+			rc = -1;
+			continue;
+		}
 		if (lstat(dir, &st) || !S_ISDIR(st.st_mode) ||
 		    st.st_dev != s->root_dev)
 			continue;

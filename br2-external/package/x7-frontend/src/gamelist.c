@@ -50,6 +50,7 @@ struct gl_entry {
 	char *publisher, *publisher_e;
 	char *desc, *desc_e;		/* raw, never decoded here: its place
 					   in the file is what is kept */
+	char *hidden, *hidden_e;	/* EmulationStation's <hidden> */
 	int seq;			/* its place in the file, for ties */
 };
 
@@ -612,6 +613,9 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 					 &ent[nent].publisher_e);
 				opt_text(o + 1, lim, "desc", &ent[nent].desc,
 					 &ent[nent].desc_e);
+				opt_text(o + 1, lim, "hidden",
+					 &ent[nent].hidden,
+					 &ent[nent].hidden_e);
 				ent[nent].seq = (int)nent;	/* file order */
 				nent++;
 			}
@@ -635,6 +639,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		opt_decode(&ent[j].players, ent[j].players_e);
 		opt_decode(&ent[j].developer, ent[j].developer_e);
 		opt_decode(&ent[j].publisher, ent[j].publisher_e);
+		opt_decode(&ent[j].hidden, ent[j].hidden_e);
 	}
 	if (nent > 1)
 		qsort(ent, nent, sizeof(*ent), by_path);
@@ -643,6 +648,11 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		const char *rel;
 		const struct gl_entry *hit;
 
+		/* a folder the scraper went through: a file it has no
+		 * entry for is one it did not find (Customization can hide
+		 * those) */
+		if (nent)
+			g[i].meta.flags |= GMETA_SCRAPED;
 		/* the game's file is under the folder's path: the part
 		 * below it is what the gamelist <path> speaks of */
 		if (strncmp(g[i].file, base, bl) || g[i].file[bl] != '/')
@@ -657,6 +667,9 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 			set_name(&g[i], hit->name);
 		gmeta_fill(&g[i].meta, hit->rating, hit->date, hit->genre,
 			   hit->players, hit->developer, hit->publisher);
+		g[i].meta.flags = GMETA_SCRAPED | GMETA_LISTED |
+			(gmeta_notgame_name(hit->name) ? GMETA_NOTGAME : 0) |
+			(gmeta_true(hit->hidden) ? GMETA_HIDDEN : 0);
 		/* where its description is in the file (comments were
 		 * blanked to spaces of the same length, so the offsets
 		 * are the file's): Game info reads just that */

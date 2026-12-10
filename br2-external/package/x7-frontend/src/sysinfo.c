@@ -306,7 +306,9 @@ void sysinfo_size_split(char *num, size_t nn, const char **unit,
 		snprintf(num, nn, "%llu", (bytes + 500000ULL) / 1000000ULL);
 		*unit = T("MB");
 	} else {
-		snprintf(num, nn, "%llu", (bytes + 500ULL) / 1000ULL);
+		/* a file of a few bytes is not "0 KB" */
+		snprintf(num, nn, "%llu", bytes && bytes < 500ULL ? 1ULL :
+			 (bytes + 500ULL) / 1000ULL);
 		*unit = T("KB");
 	}
 }

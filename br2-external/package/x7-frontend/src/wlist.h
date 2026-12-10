@@ -20,7 +20,8 @@ enum wkind {
 	W_ENTRY,	/* the Settings list's entry: icon, title, subtitle */
 	W_ROW,		/* title, optional subtitle, optional value / chevron */
 	W_TOGGLE,	/* a switch */
-	W_CHOICE,	/* one of a few options, shown as the value */
+	W_CHOICE,	/* one of a few options, shown as "‹ value ›" whether
+			   focused or not (Left and Right change it) */
 	W_SLIDER,	/* a bar the D-pad moves */
 	W_RADIO,	/* an entry of a list, ticked when chosen */
 	W_INFO,		/* a key on the left and its value on the right */
@@ -34,7 +35,8 @@ enum wkind {
 };
 
 #define WF_DISABLED	1	/* greyed, can be focused but does nothing */
-#define WF_CHEVRON	2	/* a row that opens another page */
+#define WF_CHEVRON	2	/* a row that opens another page or a panel
+				   (the only rows with a lone "›") */
 #define WF_DIVIDER	4	/* a spacer with a line in it */
 #define WF_ACTION	8	/* an info row that A does something on */
 #define WF_SECRET	16	/* the same, but no hint says so */

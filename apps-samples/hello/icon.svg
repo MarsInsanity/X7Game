@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- a speech bubble with a smile: the hole is in the path (evenodd) -->
+  <path fill-rule="evenodd" fill="#4F43AE"
+        d="M10 6 H38 A6 6 0 0 1 44 12 V30 A6 6 0 0 1 38 36 H22 L12 44 V36 H10 A6 6 0 0 1 4 30 V12 A6 6 0 0 1 10 6 Z
+           M15 16 A3 3 0 1 0 21 16 A3 3 0 1 0 15 16 Z
+           M27 16 A3 3 0 1 0 33 16 A3 3 0 1 0 27 16 Z
+           M14 24 H34 A10 7 0 0 1 14 24 Z"/>
+</svg>

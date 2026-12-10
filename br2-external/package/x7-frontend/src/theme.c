@@ -8,10 +8,8 @@
  */
 #include <string.h>
 
-#include "app.h"
 #include "bootfile.h"
-#include "frame.h"
-#include "slide.h"
+#include "gfx.h"
 #include "sysconf.h"
 #include "theme.h"
 
@@ -86,6 +84,14 @@ const struct palette *pal = &pal_light;
  * follows it. */
 static int mirror_dark = -1;
 
+/* The frontend repaints its pages when the palette changes (hooks.c has
+ * the real one). x7ui and the apps that link libx7ui.a draw every frame
+ * whole from the palette, so they have nothing to follow it with. */
+void __attribute__((weak)) theme_follow(int boot)
+{
+	(void)boot;
+}
+
 static void mirror_sync(void)
 {
 	int dark = theme_is_dark();
@@ -107,7 +113,7 @@ void theme_boot(void)
 		buf[--n] = 0;
 	mirror_dark = n == 4 && !strcmp(buf, "dark");
 	pal = mirror_dark ? &pal_dark : &pal_light;
-	slide_set_background(pal->bg);
+	theme_follow(1);
 }
 
 void theme_set(int dark)
@@ -121,12 +127,15 @@ void theme_set(int dark)
 		return;
 	}
 	pal = np;
-	slide_set_background(pal->bg);
 	/* every pixel of every page changes, the 3D pages' clear colour
 	 * with it */
-	force_next_full = 1;
-	ui_seq++;
+	theme_follow(0);
 	mirror_sync();
+}
+
+void theme_set_silent(int dark)
+{
+	pal = dark ? &pal_dark : &pal_light;
 }
 
 int theme_is_dark(void)

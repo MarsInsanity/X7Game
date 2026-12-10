@@ -1,0 +1,8 @@
+# The arcade cores' source archives mkarcade.py reads, as Buildroot
+# downloads them (the github helper's names). The packages have no .hash
+# file of their own; when one is added, mkarcade.py checks against it
+# instead. A version change in a .mk file needs its line here.
+# Format: Buildroot's (<type> <hash> <file>).
+sha256  444d5f0e4f60862dbc0fecaeb700c515a5fd156c07aa7bbbcda287b9c1615717  libretro-fbalpha2012-cps1-5542c1848ef81e92db311193b01dc349bc29d7cc.tar.gz
+sha256  34d1f2d30995c51c4631e2ca34650d831b8b92cd3b02bca3d320772c671dd426  libretro-fbalpha2012-cps2-e3f3ae46f120228b74d41e2b2862f1fbf1d7eb5b.tar.gz
+sha256  ab2258eb154e590715c081e72d84e39162a0f6f0dd2053a1d9489f79461a6d3f  libretro-fbalpha2012-neogeo-e092097037d494c50d17c5144a2758d68538061b.tar.gz

@@ -1,0 +1,1577 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * security - the device PIN, child mode and the play time allowance.
+ *
+ * Two files on the boot partition, read and written here:
+ *
+ *   /boot/x7game/security  the PIN (a salted PBKDF2 hash), the child mode
+ *                          choice and its two lists, the play allowance
+ *   /boot/x7game/playtime  how much was played and rested this round
+ *
+ * The play time rule is "rest as long as play": the parent sets an
+ * allowance, only game and app time counts against it, and when it is used
+ * up the console locks. The lock lifts by itself once the same amount of
+ * console ON-time has passed (menus and the lock screen count, a powered-off
+ * console does not); then a fresh round starts. No clock or date is used for
+ * any of it: both counters only grow while the console is on, and they are
+ * written to the card as they grow, so a restart picks the round up where it
+ * stopped. (The wall clock is still used for the PIN's cool-down, which is a
+ * separate subsystem.)
+ *
+ * Both files are plain "key=value" text, ASCII, one key per line. The boot
+ * partition is the one that must be there for the console to start, so a
+ * data partition that is missing, pulled or damaged can neither hide the
+ * lock nor reset this round's usage. The lists may repeat their key (one line per
+ * system or game), because a game's name may hold a comma. A key this build
+ * does not know is dropped when the file is written again; these two files
+ * are the program's, not the user's general settings (that is sysconf).
+ *
+ * Child mode has two ways to describe what a child may use, and one of them
+ * is chosen: "Block selected" (everything but the listed systems and games)
+ * and "Allow selected" (nothing but the listed ones). Each keeps its own
+ * lists, so switching back and forth loses neither. See docs/SECURITY.md.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "security.h"
+
+#define FILE_MAX	(128 * 1024)	/* a list of a few thousand games */
+#define SALT_LEN	16
+#define HASH_LEN	32
+#define HEX_HASH	(HASH_LEN * 2)
+#define FOLDER_MAX	32		/* games.h's gsystem.folder */
+#define ITEM_MAX	340		/* folder + '/' + a game entry */
+#define LIST_MAX	4096		/* entries per list */
+#define WALL_MIN	1735689600LL	/* 2025-01-01 UTC: the clock was set */
+
+#define TRIES		5		/* tries before a cool-down */
+#define COOL_MIN	30		/* s; doubles, up to COOL_MAX */
+#define COOL_MAX	600
+#define FLUSH_MS	15000		/* count at most this much unflushed */
+#define TICK_CAP_MS	60000		/* a stall counts, a clock jump not */
+
+/* The save state a game gets when its time runs out. Slots 1..9 belong to
+ * the in-game menu and 0 is its quick save, so the "Time's up" state has a
+ * slot of its own above them: RetroArch takes 0..999, and PCSX4All's
+ * channel takes the same number once its cap is raised from 9 (its file
+ * names already take any number). */
+#define SEC_LIMIT_SLOT	10
+
+#define RESUME_PATH_MAX	512
+#define RESUME_ENTRY_MAX 320
+
+/* one stored system or game, per list */
+struct sec_list {
+	char **v;
+	int n;
+};
+
+/* the file's fields */
+static int version;
+static int pin_len;
+static unsigned int pin_iters;
+static unsigned char pin_salt[SALT_LEN];
+static unsigned char pin_hash[HASH_LEN];
+static int have_salt, have_hash;
+static int have_pin;		/* both halves were there */
+static int fail_total;
+static long long fail_until;	/* wall seconds; 0 = no cool-down */
+static int child;
+static int mode;		/* SEC_MODE_BLOCK / SEC_MODE_ALLOW */
+static struct sec_list l_block_sys, l_block_game, l_block_app;
+static struct sec_list l_allow_sys, l_allow_game, l_allow_hide_game;
+static struct sec_list l_allow_app;
+static int limit_min;
+
+static int writable;
+
+/* the lock file's own state that is not written back every time */
+static int fail_boot;		/* failed tries in this run */
+static long long wait_until;	/* wall seconds; the cool-down ends then */
+
+/* play time: one round is "play the allowance, rest as long, start fresh".
+ * played_ms and rest_ms are whole seconds on the card; the rest target is
+ * what the round's allowance was when the lock went up. */
+static int playing;
+static long long play_from;	/* mono_ms of the last play tick */
+static long long rest_from;	/* mono_ms of the last rest tick, -1 unset */
+static long long last_flush;	/* mono_ms of the last write */
+static long long played_ms;	/* played this round */
+static long long rest_ms;	/* rested since the lock went up */
+static long long rest_need_ms;	/* the rest this round needs */
+static int locked;		/* the allowance is used up */
+static int warned;		/* SEC_WARN_* already said */
+static int counted;		/* something was counted since loading */
+
+/* the game whose time ran out and the state saved for it, kept in the
+ * playtime file so the next start can pick it up */
+static char resume_folder[FOLDER_MAX];
+static char resume_entry[RESUME_ENTRY_MAX];
+static char resume_state[RESUME_PATH_MAX];
+
+static long long clock_override;
+
+/* --------------------------------------------------------------- paths */
+
+/* whether the file was read whole: 1 yes, 0 no, -1 it is not there */
+static int read_whole(const char *path, char *buf, size_t n, int *len)
+{
+	int fd;
+	ssize_t r;
+	size_t have = 0;
+
+	*len = 0;
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return errno == ENOENT ? -1 : 0;
+	for (;;) {
+		if (have >= n)
+			break;		/* too big to be ours */
+		r = read(fd, buf + have, n - have);
+		if (r < 0) {
+			if (errno == EINTR)
+				continue;
+			close(fd);
+			return 0;
+		}
+		if (!r)
+			break;
+		have += (size_t)r;
+	}
+	close(fd);
+	*len = (int)have;
+	if (have >= n)			/* filled it: there may be more */
+		return 0;
+	buf[have] = 0;
+	if (memchr(buf, 0, have))
+		return 0;		/* a NUL would cut the file short */
+	return 1;
+}
+
+/* Write text as the whole file: a temporary file beside it, synced, renamed
+ * over it, then the file and the directory synced, so a power cut finds the
+ * old file or the new one. 0 ok, -1 not written. */
+static int write_whole(const char *path, const char *text)
+{
+	char tmp[600], dir[600];
+	const char *slash;
+	FILE *f;
+	size_t len = strlen(text);
+	int ok;
+
+	slash = strrchr(path, '/');
+	if (!slash)
+		return -1;
+	snprintf(tmp, sizeof(tmp), "%.*s/.%s.tmp", (int)(slash - path), path,
+		 slash + 1);
+	f = fopen(tmp, "we");
+	if (!f)
+		return -1;
+	ok = fwrite(text, 1, len, f) == len && !fflush(f) &&
+	     !fsync(fileno(f));
+	if (fclose(f))
+		ok = 0;
+	if (!ok || rename(tmp, path)) {
+		unlink(tmp);
+		return -1;
+	}
+	snprintf(dir, sizeof(dir), "%.*s", (int)(slash - path), path);
+	{
+		int fd = open(path, O_RDONLY | O_CLOEXEC);
+
+		if (fd >= 0) {
+			fsync(fd);
+			close(fd);
+		}
+		fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+		if (fd >= 0) {
+			fsync(fd);
+			close(fd);
+		}
+	}
+	return 0;
+}
+
+/* ---------------------------------------------------------------- hex */
+
+static void hex_encode(const unsigned char *in, size_t n, char *out)
+{
+	static const char d[] = "0123456789abcdef";
+	size_t i;
+
+	for (i = 0; i < n; i++) {
+		out[i * 2] = d[in[i] >> 4];
+		out[i * 2 + 1] = d[in[i] & 15];
+	}
+	out[n * 2] = 0;
+}
+
+static int hex_nibble(char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+/* exactly n bytes as 2n hex digits; 0 ok */
+static int hex_decode(const char *in, unsigned char *out, size_t n)
+{
+	size_t i;
+	int hi, lo;
+
+	if (strlen(in) != n * 2)
+		return -1;
+	for (i = 0; i < n; i++) {
+		hi = hex_nibble(in[i * 2]);
+		lo = hex_nibble(in[i * 2 + 1]);
+		if (hi < 0 || lo < 0)
+			return -1;
+		out[i] = (unsigned char)(hi << 4 | lo);
+	}
+	return 0;
+}
+
+/* ----------------------------------------------------------- the lists */
+
+static void list_free(struct sec_list *l)
+{
+	int i;
+
+	for (i = 0; i < l->n; i++)
+		free(l->v[i]);
+	free(l->v);
+	l->v = NULL;
+	l->n = 0;
+}
+
+static int list_find(const struct sec_list *l, const char *s)
+{
+	int i;
+
+	for (i = 0; i < l->n; i++)
+		if (!strcmp(l->v[i], s))
+			return i;
+	return -1;
+}
+
+/* 0 ok, -1 full or out of memory; an entry that is there is left alone */
+static int list_add(struct sec_list *l, const char *s)
+{
+	char **nv;
+
+	if (list_find(l, s) >= 0)
+		return 0;
+	if (l->n >= LIST_MAX)
+		return -1;
+	nv = realloc(l->v, (size_t)(l->n + 1) * sizeof(*nv));
+	if (!nv)
+		return -1;
+	l->v = nv;
+	l->v[l->n] = strdup(s);
+	if (!l->v[l->n])
+		return -1;
+	l->n++;
+	return 0;
+}
+
+static void list_del(struct sec_list *l, const char *s)
+{
+	int i = list_find(l, s);
+
+	if (i < 0)
+		return;
+	free(l->v[i]);
+	l->v[i] = l->v[--l->n];
+}
+
+static void list_del_at(struct sec_list *l, int i)
+{
+	if (i < 0 || i >= l->n)
+		return;
+	free(l->v[i]);
+	l->v[i] = l->v[--l->n];
+}
+
+/* drop every entry that starts with prefix (a system's "nes/", or its
+ * bare name and everything under it) */
+static void list_del_prefix(struct sec_list *l, const char *prefix, int whole)
+{
+	size_t pl = strlen(prefix);
+	int i;
+
+	for (i = l->n - 1; i >= 0; i--) {
+		if (strncmp(l->v[i], prefix, pl))
+			continue;
+		if (l->v[i][pl] == 0 ? whole : l->v[i][pl] == '/')
+			list_del_at(l, i);
+	}
+}
+
+/* every stored entry of the list in the file's order */
+static const char *list_item(const struct sec_list *l, int i)
+{
+	return i >= 0 && i < l->n ? l->v[i] : NULL;
+}
+
+/* folder/entry in one buffer; 0 ok, -1 too long */
+static int game_key(char *dst, size_t n, const char *folder, const char *entry)
+{
+	int r = snprintf(dst, n, "%s/%s", folder, entry);
+
+	return r < 0 || (size_t)r >= n ? -1 : 0;
+}
+
+/* is s "folder/..."? */
+static int under_folder(const char *s, const char *folder)
+{
+	size_t n = strlen(folder);
+
+	return !strncmp(s, folder, n) && s[n] == '/';
+}
+
+/* ----------------------------------------------------------- the clock */
+
+/* The wall clock, for the PIN's cool-down only: the play time never reads
+ * it, it runs on the monotonic clock the frontend passes in. */
+static long long now_wall(void)
+{
+	return clock_override ? clock_override : (long long)time(NULL);
+}
+
+/* ------------------------------------------------------- the KDF */
+
+/* SHA-256 (FIPS 180-4) */
+static const unsigned int k256[64] = {
+	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b,
+	0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
+	0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7,
+	0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+	0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152,
+	0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+	0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+	0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+	0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+	0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
+	0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
+	0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+	0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+};
+
+#define ROR32(x, n)	(((x) >> (n)) | ((x) << (32 - (n))))
+
+static void sha256_block(struct sec_sha256 *s, const unsigned char *p)
+{
+	unsigned int w[64], a, b, c, d, e, f, g, h, t1, t2;
+	int i;
+
+	for (i = 0; i < 16; i++)
+		w[i] = (unsigned int)p[i * 4] << 24 |
+		       (unsigned int)p[i * 4 + 1] << 16 |
+		       (unsigned int)p[i * 4 + 2] << 8 |
+		       (unsigned int)p[i * 4 + 3];
+	for (i = 16; i < 64; i++) {
+		unsigned int s0 = ROR32(w[i - 15], 7) ^ ROR32(w[i - 15], 18) ^
+				  (w[i - 15] >> 3);
+		unsigned int s1 = ROR32(w[i - 2], 17) ^ ROR32(w[i - 2], 19) ^
+				  (w[i - 2] >> 10);
+
+		w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+	}
+	a = s->h[0]; b = s->h[1]; c = s->h[2]; d = s->h[3];
+	e = s->h[4]; f = s->h[5]; g = s->h[6]; h = s->h[7];
+	for (i = 0; i < 64; i++) {
+		t1 = h + (ROR32(e, 6) ^ ROR32(e, 11) ^ ROR32(e, 25)) +
+		     ((e & f) ^ (~e & g)) + k256[i] + w[i];
+		t2 = (ROR32(a, 2) ^ ROR32(a, 13) ^ ROR32(a, 22)) +
+		     ((a & b) ^ (a & c) ^ (b & c));
+		h = g; g = f; f = e; e = d + t1;
+		d = c; c = b; b = a; a = t1 + t2;
+	}
+	s->h[0] += a; s->h[1] += b; s->h[2] += c; s->h[3] += d;
+	s->h[4] += e; s->h[5] += f; s->h[6] += g; s->h[7] += h;
+}
+
+void sec_sha256_init(struct sec_sha256 *s)
+{
+	s->h[0] = 0x6a09e667; s->h[1] = 0xbb67ae85;
+	s->h[2] = 0x3c6ef372; s->h[3] = 0xa54ff53a;
+	s->h[4] = 0x510e527f; s->h[5] = 0x9b05688c;
+	s->h[6] = 0x1f83d9ab; s->h[7] = 0x5be0cd19;
+	s->n = 0;
+	s->fill = 0;
+}
+
+void sec_sha256_update(struct sec_sha256 *s, const void *data, size_t n)
+{
+	const unsigned char *p = data;
+
+	s->n += n;
+	while (n) {
+		size_t take = 64 - s->fill;
+
+		if (take > n)
+			take = n;
+		memcpy(s->buf + s->fill, p, take);
+		s->fill += take;
+		p += take;
+		n -= take;
+		if (s->fill == 64) {
+			sha256_block(s, s->buf);
+			s->fill = 0;
+		}
+	}
+}
+
+void sec_sha256_final(struct sec_sha256 *s, unsigned char out[32])
+{
+	unsigned long long bits = s->n * 8;
+	unsigned char pad[72];
+	size_t padlen;
+	int i;
+
+	pad[0] = 0x80;
+	padlen = s->fill < 56 ? 56 - s->fill : 120 - s->fill;
+	memset(pad + 1, 0, padlen - 1);
+	sec_sha256_update(s, pad, padlen);
+	for (i = 0; i < 8; i++)
+		pad[i] = (unsigned char)(bits >> (56 - i * 8));
+	sec_sha256_update(s, pad, 8);
+	for (i = 0; i < 8; i++) {
+		out[i * 4] = (unsigned char)(s->h[i] >> 24);
+		out[i * 4 + 1] = (unsigned char)(s->h[i] >> 16);
+		out[i * 4 + 2] = (unsigned char)(s->h[i] >> 8);
+		out[i * 4 + 3] = (unsigned char)s->h[i];
+	}
+}
+
+void sec_sha256(const void *data, size_t n, unsigned char out[32])
+{
+	struct sec_sha256 s;
+
+	sec_sha256_init(&s);
+	sec_sha256_update(&s, data, n);
+	sec_sha256_final(&s, out);
+}
+
+/* HMAC-SHA256 (RFC 2104): the key is hashed when it is longer than a block,
+ * then that block and its complement pad the message on the two sides */
+void sec_hmac_sha256(const void *key, size_t keylen, const void *msg,
+		     size_t msglen, unsigned char out[32])
+{
+	unsigned char k[64], ipad[64], opad[64], inner[32];
+	struct sec_sha256 s;
+	size_t i;
+
+	memset(k, 0, sizeof(k));
+	if (keylen > 64)
+		sec_sha256(key, keylen, k);
+	else if (keylen)
+		memcpy(k, key, keylen);
+	for (i = 0; i < 64; i++) {
+		ipad[i] = k[i] ^ 0x36;
+		opad[i] = k[i] ^ 0x5c;
+	}
+	sec_sha256_init(&s);
+	sec_sha256_update(&s, ipad, 64);
+	sec_sha256_update(&s, msg, msglen);
+	sec_sha256_final(&s, inner);
+	sec_sha256_init(&s);
+	sec_sha256_update(&s, opad, 64);
+	sec_sha256_update(&s, inner, 32);
+	sec_sha256_final(&s, out);
+}
+
+/* PBKDF2 (RFC 8018): U1 = HMAC(pass, salt || INT(i)), Uj = HMAC(pass, Uj-1),
+ * the block is the xor of them all */
+void sec_pbkdf2_sha256(const void *pass, size_t passlen, const void *salt,
+		       size_t saltlen, unsigned int iters,
+		       unsigned char *out, size_t outlen)
+{
+	unsigned char u[32], t[32], *saltblock;
+	unsigned int i, j;
+	size_t done = 0, take;
+
+	if (!iters)
+		iters = 1;
+	saltblock = malloc(saltlen + 4);
+	if (!saltblock)
+		return;
+	memcpy(saltblock, salt, saltlen);
+	for (i = 1; done < outlen; i++) {
+		saltblock[saltlen] = (unsigned char)(i >> 24);
+		saltblock[saltlen + 1] = (unsigned char)(i >> 16);
+		saltblock[saltlen + 2] = (unsigned char)(i >> 8);
+		saltblock[saltlen + 3] = (unsigned char)i;
+		sec_hmac_sha256(pass, passlen, saltblock, saltlen + 4, u);
+		memcpy(t, u, 32);
+		for (j = 1; j < iters; j++) {
+			sec_hmac_sha256(pass, passlen, u, 32, u);
+			for (size_t k = 0; k < 32; k++)
+				t[k] ^= u[k];
+		}
+		take = outlen - done < 32 ? outlen - done : 32;
+		memcpy(out + done, t, take);
+		done += take;
+	}
+	free(saltblock);
+}
+
+/* compare without telling where the first difference is */
+static int same_bytes(const unsigned char *a, const unsigned char *b, size_t n)
+{
+	unsigned char d = 0;
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		d |= a[i] ^ b[i];
+	return d == 0;
+}
+
+/* ---------------------------------------------------------- the fields */
+
+static int parse_int(const char *s, long *out)
+{
+	char *end;
+	long v;
+
+	errno = 0;
+	v = strtol(s, &end, 10);
+	if (end == s || errno)
+		return -1;
+	while (*end == ' ' || *end == '\t')
+		end++;
+	if (*end)
+		return -1;
+	*out = v;
+	return 0;
+}
+
+/* the list a key names, or NULL */
+static struct sec_list *list_of(const char *k)
+{
+	if (!strcmp(k, "block_sys"))
+		return &l_block_sys;
+	if (!strcmp(k, "block_game"))
+		return &l_block_game;
+	if (!strcmp(k, "block_app"))
+		return &l_block_app;
+	if (!strcmp(k, "allow_sys"))
+		return &l_allow_sys;
+	if (!strcmp(k, "allow_game"))
+		return &l_allow_game;
+	if (!strcmp(k, "allow_hide_game"))
+		return &l_allow_hide_game;
+	if (!strcmp(k, "allow_app"))
+		return &l_allow_app;
+	return NULL;
+}
+
+static void set_defaults(void)
+{
+	version = 1;
+	pin_len = SEC_PIN_MIN;
+	pin_iters = SEC_KDF_ITERS;
+	memset(pin_salt, 0, sizeof(pin_salt));
+	memset(pin_hash, 0, sizeof(pin_hash));
+	have_salt = have_hash = have_pin = 0;
+	fail_total = 0;
+	fail_until = 0;
+	child = 0;
+	mode = SEC_MODE_BLOCK;
+	limit_min = 0;
+	fail_boot = 0;
+	wait_until = 0;
+	resume_folder[0] = resume_entry[0] = resume_state[0] = 0;
+}
+
+/* one line of the file; 0 ok, -1 the line is not ours (ignored) */
+static void take_line(char *line)
+{
+	char *eq, *k, *v;
+	long x;
+	struct sec_list *l;
+
+	while (*line == ' ' || *line == '\t')
+		line++;
+	if (*line == '#' || *line == '\r' || *line == '\n' || !*line)
+		return;
+	line[strcspn(line, "\r\n")] = 0;
+	eq = strchr(line, '=');
+	if (!eq)
+		return;
+	*eq = 0;
+	k = line;
+	v = eq + 1;
+	if ((l = list_of(k)) != NULL) {
+		if (*v && strlen(v) < ITEM_MAX)
+			list_add(l, v);
+		return;
+	}
+	if (!strcmp(k, "version")) {
+		if (!parse_int(v, &x) && x >= 1 && x <= 100)
+			version = (int)x;
+	} else if (!strcmp(k, "pin_len")) {
+		if (!parse_int(v, &x) && x >= SEC_PIN_MIN &&
+		    x <= SEC_PIN_MAX)
+			pin_len = (int)x;
+	} else if (!strcmp(k, "pin_iters")) {
+		if (!parse_int(v, &x) && x >= 1 && x <= 100000000L)
+			pin_iters = (unsigned int)x;
+	} else if (!strcmp(k, "pin_salt")) {
+		have_salt = hex_decode(v, pin_salt, SALT_LEN) == 0;
+	} else if (!strcmp(k, "pin_hash")) {
+		have_hash = hex_decode(v, pin_hash, HASH_LEN) == 0;
+	} else if (!strcmp(k, "fail")) {
+		if (!parse_int(v, &x) && x >= 0 && x < 1000000L)
+			fail_total = (int)x;
+	} else if (!strcmp(k, "fail_until")) {
+		long long ll;
+		char *end;
+
+		errno = 0;
+		ll = strtoll(v, &end, 10);
+		if (!errno && end != v && !*end && ll >= 0)
+			fail_until = ll;
+	} else if (!strcmp(k, "child")) {
+		if (!parse_int(v, &x))
+			child = x != 0;
+	} else if (!strcmp(k, "mode")) {
+		if (!strcmp(v, "allow"))
+			mode = SEC_MODE_ALLOW;
+		else if (!strcmp(v, "block"))
+			mode = SEC_MODE_BLOCK;
+	} else if (!strcmp(k, "limit_min")) {
+		if (!parse_int(v, &x) && x >= 0 && x <= 1440)
+			limit_min = (int)x;
+	}
+}
+
+/* the whole file's text, for writing */
+static int save_config(void)
+{
+	char *text = NULL;
+	size_t len = 0;
+	char hex[HEX_HASH + 1];
+	int i, rc = -1;
+	FILE *f;
+
+	f = open_memstream(&text, &len);
+	if (!f)
+		return -1;
+	fprintf(f, "version=%d\n", version);
+	if (have_pin) {
+		hex_encode(pin_salt, SALT_LEN, hex);
+		fprintf(f, "pin_len=%d\npin_iters=%u\npin_salt=%s\n",
+			pin_len, pin_iters, hex);
+		hex_encode(pin_hash, HASH_LEN, hex);
+		fprintf(f, "pin_hash=%s\n", hex);
+	}
+	fprintf(f, "fail=%d\nfail_until=%lld\n", fail_total, fail_until);
+	fprintf(f, "child=%d\nmode=%s\n", child ? 1 : 0,
+		mode == SEC_MODE_ALLOW ? "allow" : "block");
+	for (i = 0; i < l_block_sys.n; i++)
+		fprintf(f, "block_sys=%s\n", l_block_sys.v[i]);
+	for (i = 0; i < l_block_game.n; i++)
+		fprintf(f, "block_game=%s\n", l_block_game.v[i]);
+	for (i = 0; i < l_allow_sys.n; i++)
+		fprintf(f, "allow_sys=%s\n", l_allow_sys.v[i]);
+	for (i = 0; i < l_allow_game.n; i++)
+		fprintf(f, "allow_game=%s\n", l_allow_game.v[i]);
+	for (i = 0; i < l_allow_hide_game.n; i++)
+		fprintf(f, "allow_hide_game=%s\n", l_allow_hide_game.v[i]);
+	for (i = 0; i < l_block_app.n; i++)
+		fprintf(f, "block_app=%s\n", l_block_app.v[i]);
+	for (i = 0; i < l_allow_app.n; i++)
+		fprintf(f, "allow_app=%s\n", l_allow_app.v[i]);
+	fprintf(f, "limit_min=%d\n", limit_min);
+	if (!fclose(f) && !write_whole(SEC_FILE, text))
+		rc = 0;
+	free(text);
+	return rc;
+}
+
+static int save_usage(void)
+{
+	char text[96 + RESUME_PATH_MAX + RESUME_ENTRY_MAX + FOLDER_MAX];
+	int n = 0;
+
+	n = snprintf(text, sizeof(text),
+		     "played_s=%lld\nrest_s=%lld\nrest_need_s=%lld\n",
+		     played_ms / 1000, rest_ms / 1000, rest_need_ms / 1000);
+	if (resume_entry[0])
+		n += snprintf(text + n, sizeof(text) - (size_t)n,
+			      "resume_folder=%s\nresume_entry=%s\n"
+			      "resume_state=%s\n", resume_folder,
+			      resume_entry, resume_state);
+	return write_whole(SEC_USAGE_FILE, text);
+}
+
+/* ------------------------------------------------------------- loading */
+
+/* one whole-seconds counter of the usage file into ms: 0 ok, -1 not a
+ * number this build takes (the counter keeps its default) */
+static int take_seconds(const char *v, long long *out)
+{
+	long long ll;
+	char *end;
+
+	errno = 0;
+	ll = strtoll(v, &end, 10);
+	if (errno || end == v || *end || ll < 0 || ll > 86400LL * 365)
+		return -1;
+	*out = ll * 1000;
+	return 0;
+}
+
+int sec_init(void)
+{
+	char *buf;
+	int len, ok;
+
+	list_free(&l_block_sys);
+	list_free(&l_block_game);
+	list_free(&l_block_app);
+	list_free(&l_allow_sys);
+	list_free(&l_allow_game);
+	list_free(&l_allow_hide_game);
+	list_free(&l_allow_app);
+	set_defaults();
+	writable = 1;
+
+	buf = malloc(FILE_MAX + 1);
+	if (!buf) {
+		writable = 0;
+		return -1;
+	}
+	ok = read_whole(SEC_FILE, buf, FILE_MAX, &len);
+	if (ok == 0)
+		writable = 0;
+	else if (ok > 0)
+		for (char *p = buf, *e; p && *p; p = e) {
+			e = strchr(p, '\n');
+			if (e)
+				*e++ = 0;
+			take_line(p);
+		}
+	free(buf);
+
+	/* both halves of the hash must have been there */
+	have_pin = have_salt && have_hash;
+
+	/* the cool-down that a restart must not skip: it is a wall time, so
+	 * it only means something while the clock is set */
+	wait_until = fail_until;
+	if (wait_until && now_wall() < WALL_MIN)
+		wait_until = 0;
+
+	playing = 0;
+	played_ms = rest_ms = rest_need_ms = 0;
+	rest_from = -1;
+	locked = 0;
+	warned = 0;
+	counted = 0;
+	buf = malloc(FILE_MAX + 1);
+	if (buf) {
+		ok = read_whole(SEC_USAGE_FILE, buf, FILE_MAX, &len);
+		if (ok > 0) {
+			char *p = buf, *e;
+
+			for (; p && *p; p = e) {
+				e = strchr(p, '\n');
+				if (e)
+					*e++ = 0;
+				p[strcspn(p, "\r\n")] = 0;
+				if (!strncmp(p, "played_s=", 9)) {
+					take_seconds(p + 9, &played_ms);
+				} else if (!strncmp(p, "rest_s=", 7)) {
+					take_seconds(p + 7, &rest_ms);
+				} else if (!strncmp(p, "rest_need_s=", 12)) {
+					take_seconds(p + 12, &rest_need_ms);
+				} else if (!strncmp(p, "resume_folder=", 14)) {
+					snprintf(resume_folder,
+						 sizeof(resume_folder), "%s",
+						 p + 14);
+				} else if (!strncmp(p, "resume_entry=", 13)) {
+					snprintf(resume_entry,
+						 sizeof(resume_entry), "%s",
+						 p + 13);
+				} else if (!strncmp(p, "resume_state=", 13)) {
+					snprintf(resume_state,
+						 sizeof(resume_state), "%s",
+						 p + 13);
+				}
+			}
+		}
+		free(buf);
+	}
+	/* a lock that was up when the power went off is still up, with the
+	 * rest counted so far; a file that says "used up" without a rest
+	 * target gets the allowance as its target. The file is written on the
+	 * next tick, not now (a read-only card must not keep the console from
+	 * starting) */
+	if (child && limit_min &&
+	    played_ms >= (long long)limit_min * 60000) {
+		if (rest_need_ms <= 0)
+			rest_need_ms = (long long)limit_min * 60000;
+		locked = rest_ms < rest_need_ms;
+	}
+	return writable ? 0 : -1;
+}
+
+/* ---------------------------------------------------------- the PIN */
+
+int sec_pin_set(void)
+{
+	return have_pin;
+}
+
+int sec_pin_len(void)
+{
+	return have_pin ? pin_len : SEC_PIN_MIN;
+}
+
+int sec_child_on(void)
+{
+	return child;
+}
+
+int sec_pin_valid(const char *digits)
+{
+	size_t i, n;
+
+	if (!digits)
+		return 0;
+	n = strlen(digits);
+	if (n < SEC_PIN_MIN || n > SEC_PIN_MAX)
+		return 0;
+	for (i = 0; i < n; i++)
+		if (digits[i] < '0' || digits[i] > '9')
+			return 0;
+	return 1;
+}
+
+/* a salt from the kernel's random device; a fallback of the time and the
+ * process's own numbers if that is not there (the console has devtmpfs, so
+ * in practice it is) */
+static void make_salt(unsigned char *salt)
+{
+	int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+	size_t have = 0;
+
+	if (fd >= 0) {
+		while (have < SALT_LEN) {
+			ssize_t r = read(fd, salt + have, SALT_LEN - have);
+
+			if (r <= 0)
+				break;
+			have += (size_t)r;
+		}
+		close(fd);
+	}
+	if (have < SALT_LEN) {
+		unsigned long long mix = (unsigned long long)now_wall() ^
+					 ((unsigned long long)getpid() << 32);
+
+		for (; have < SALT_LEN; have++) {
+			mix = mix * 6364136223846793005ULL + 1442695040888963407ULL;
+			salt[have] = (unsigned char)(mix >> 33);
+		}
+	}
+}
+
+int sec_set_pin(const char *digits)
+{
+	if (!sec_pin_valid(digits))
+		return SEC_BADARG;
+	if (!writable)
+		return SEC_IO;
+	pin_len = (int)strlen(digits);
+	pin_iters = SEC_KDF_ITERS;
+	make_salt(pin_salt);
+	sec_pbkdf2_sha256(digits, strlen(digits), pin_salt, SALT_LEN,
+			  pin_iters, pin_hash, HASH_LEN);
+	have_pin = 1;
+	fail_total = 0;
+	fail_boot = 0;
+	fail_until = 0;
+	wait_until = 0;
+	/* a new PIN starts the setup from a known place: child mode is the
+	 * parent's next choice, not a leftover of the old PIN */
+	child = 0;
+	return save_config() ? SEC_IO : SEC_OK;
+}
+
+int sec_remove_pin(void)
+{
+	if (!writable)
+		return SEC_IO;
+	have_pin = 0;
+	memset(pin_hash, 0, sizeof(pin_hash));
+	memset(pin_salt, 0, sizeof(pin_salt));
+	pin_len = SEC_PIN_MIN;
+	pin_iters = SEC_KDF_ITERS;
+	child = 0;
+	fail_total = 0;
+	fail_boot = 0;
+	fail_until = 0;
+	wait_until = 0;
+	return save_config() ? SEC_IO : SEC_OK;
+}
+
+int sec_wait_s(void)
+{
+	long long now = now_wall();
+	long long left = wait_until - now;
+
+	return left > 0 ? (int)left : 0;
+}
+
+int sec_tries_left(void)
+{
+	if (sec_wait_s())
+		return 0;
+	return fail_boot < TRIES ? TRIES - fail_boot : 0;
+}
+
+/* the cool-down grows with the tries made in this run: 30 s, 60 s, 2 min,
+ * 4 min, 10 min and then 10 min */
+static void failed_try(void)
+{
+	long long cool;
+
+	fail_total++;
+	fail_boot++;
+	if (fail_boot < TRIES)
+		return;
+	cool = COOL_MIN;
+	for (int i = TRIES; i < fail_boot && cool < COOL_MAX; i++)
+		cool *= 2;
+	if (cool > COOL_MAX)
+		cool = COOL_MAX;
+	wait_until = now_wall() + cool;
+	/* kept across a restart only while the clock is set: without it the
+	 * number would mean nothing after the next start */
+	fail_until = now_wall() >= WALL_MIN ? wait_until : 0;
+	save_config();
+}
+
+int sec_verify_pin(const char *digits)
+{
+	unsigned char hash[HASH_LEN];
+
+	if (!sec_pin_valid(digits))
+		return SEC_BADARG;
+	if (!have_pin)
+		return SEC_OK;		/* no PIN: nothing to check against */
+	if (sec_wait_s())
+		return SEC_WAIT;
+	sec_pbkdf2_sha256(digits, strlen(digits), pin_salt, SALT_LEN,
+			  pin_iters, hash, HASH_LEN);
+	if (!same_bytes(hash, pin_hash, HASH_LEN)) {
+		failed_try();
+		return sec_wait_s() ? SEC_WAIT : SEC_WRONG;
+	}
+	if (fail_boot || fail_total) {
+		fail_boot = 0;
+		fail_total = 0;
+	}
+	if (fail_until || wait_until) {
+		fail_until = 0;
+		wait_until = 0;
+	}
+	save_config();
+	return SEC_OK;
+}
+
+/* ------------------------------------------------------- what is shown */
+
+int sec_settings_allowed(void)
+{
+	return !child;
+}
+
+int sec_native_menu_allowed(void)
+{
+	return !child;
+}
+
+const char *sec_save_profile(void)
+{
+	return child ? "child" : "";
+}
+
+/* an app, by the id it is started with (the <id> of
+ * Exec=x7-launch --app <id>, or the .app file's name without its
+ * extension for an app started another way). Only what the parent chose:
+ * in child mode the Apps tab is there while at least one app passes this;
+ * the page counts its entries with it and hides the tab when none does. */
+int sec_app_visible(const char *id)
+{
+	if (!child || !id)
+		return 1;
+	if (mode == SEC_MODE_ALLOW)
+		return list_find(&l_allow_app, id) >= 0;
+	return list_find(&l_block_app, id) < 0;
+}
+
+int sec_system_visible(const char *folder)
+{
+	if (!child || !folder)
+		return 1;
+	switch (mode) {
+	case SEC_MODE_ALLOW:
+		if (list_find(&l_allow_sys, folder) >= 0)
+			return 1;
+		/* allowed single games still need their system */
+		for (int i = 0; i < l_allow_game.n; i++)
+			if (under_folder(l_allow_game.v[i], folder))
+				return 1;
+		return 0;
+	default:
+		return list_find(&l_block_sys, folder) < 0;
+	}
+}
+
+int sec_game_visible(const char *folder, const char *entry)
+{
+	char key[ITEM_MAX];
+
+	if (!child || !folder || !entry)
+		return 1;
+	if (!sec_system_visible(folder))
+		return 0;
+	if (game_key(key, sizeof(key), folder, entry))
+		return 0;
+	if (mode == SEC_MODE_ALLOW) {
+		if (list_find(&l_allow_hide_game, key) >= 0)
+			return 0;
+		if (list_find(&l_allow_sys, folder) >= 0)
+			return 1;
+		return list_find(&l_allow_game, key) >= 0;
+	}
+	return list_find(&l_block_game, key) < 0;
+}
+
+/* --------------------------------------------------------- child mode */
+
+int sec_child_set(int on)
+{
+	if (on && !have_pin)
+		return -1;
+	child = on ? 1 : 0;
+	return save_config() ? SEC_IO : SEC_OK;
+}
+
+int sec_mode(void)
+{
+	return mode;
+}
+
+int sec_mode_set(int m)
+{
+	if (m != SEC_MODE_ALLOW && m != SEC_MODE_BLOCK)
+		return -1;
+	mode = m;
+	return save_config() ? SEC_IO : SEC_OK;
+}
+
+/* the switch of one system, in the mode child mode uses: 1 visible (or
+ * "everything under it allowed"), 0 blocked / not allowed */
+int sec_system_rule(const char *folder)
+{
+	if (!folder)
+		return 1;
+	if (mode == SEC_MODE_ALLOW)
+		return list_find(&l_allow_sys, folder) >= 0;
+	return list_find(&l_block_sys, folder) < 0;
+}
+
+int sec_system_set(const char *folder, int on)
+{
+	int rc;
+
+	if (!folder || strlen(folder) >= FOLDER_MAX)
+		return -1;
+	if (mode == SEC_MODE_ALLOW) {
+		if (on) {
+			rc = list_add(&l_allow_sys, folder);
+		} else {
+			/* the whole system goes: its single games and its
+			 * exceptions go with it, or it would come back */
+			list_del(&l_allow_sys, folder);
+			list_del_prefix(&l_allow_game, folder, 0);
+			list_del_prefix(&l_allow_hide_game, folder, 0);
+			rc = 0;
+		}
+	} else {
+		if (on) {
+			list_del(&l_block_sys, folder);
+			rc = 0;
+		} else {
+			rc = list_add(&l_block_sys, folder);
+		}
+	}
+	if (rc)
+		return -1;
+	return save_config() ? SEC_IO : SEC_OK;
+}
+
+/* the switch of one game, in the mode child mode uses */
+int sec_game_rule(const char *folder, const char *entry)
+{
+	char key[ITEM_MAX];
+
+	if (!folder || !entry)
+		return 1;
+	if (game_key(key, sizeof(key), folder, entry))
+		return 1;
+	if (mode == SEC_MODE_ALLOW) {
+		if (list_find(&l_allow_hide_game, key) >= 0)
+			return 0;
+		return list_find(&l_allow_sys, folder) >= 0 ||
+		       list_find(&l_allow_game, key) >= 0;
+	}
+	return list_find(&l_block_game, key) < 0;
+}
+
+int sec_game_set(const char *folder, const char *entry, int on)
+{
+	char key[ITEM_MAX];
+	int rc;
+
+	if (!folder || !entry || strlen(folder) >= FOLDER_MAX)
+		return -1;
+	if (game_key(key, sizeof(key), folder, entry))
+		return -1;
+	if (mode == SEC_MODE_ALLOW) {
+		if (on) {
+			list_del(&l_allow_hide_game, key);
+			list_add(&l_allow_game, key);
+		} else if (list_find(&l_allow_sys, folder) >= 0) {
+			/* its system is allowed: hide just this one */
+			list_add(&l_allow_hide_game, key);
+			list_del(&l_allow_game, key);
+		} else {
+			list_del(&l_allow_game, key);
+			list_del(&l_allow_hide_game, key);
+		}
+		rc = 0;
+	} else if (on) {
+		list_del(&l_block_game, key);
+		rc = 0;
+	} else {
+		rc = list_add(&l_block_game, key);
+	}
+	if (rc)
+		return -1;
+	return save_config() ? SEC_IO : SEC_OK;
+}
+
+/* the switch of one app, in the mode child mode uses */
+int sec_app_rule(const char *id)
+{
+	if (!id)
+		return 1;
+	if (mode == SEC_MODE_ALLOW)
+		return list_find(&l_allow_app, id) >= 0;
+	return list_find(&l_block_app, id) < 0;
+}
+
+int sec_app_set(const char *id, int on)
+{
+	int rc;
+
+	if (!id || !*id || strlen(id) >= FOLDER_MAX)
+		return -1;
+	if (mode == SEC_MODE_ALLOW) {
+		if (on) {
+			rc = list_add(&l_allow_app, id);
+		} else {
+			list_del(&l_allow_app, id);
+			rc = 0;
+		}
+	} else {
+		if (on) {
+			list_del(&l_block_app, id);
+			rc = 0;
+		} else {
+			rc = list_add(&l_block_app, id);
+		}
+	}
+	if (rc)
+		return -1;
+	return save_config() ? SEC_IO : SEC_OK;
+}
+
+/* ------------------------------------------------------- the lists */
+
+int sec_list_count(int kind)
+{
+	switch (kind) {
+	case SEC_LIST_SYS:
+		return mode == SEC_MODE_ALLOW ? l_allow_sys.n :
+						l_block_sys.n;
+	case SEC_LIST_GAME:
+		return mode == SEC_MODE_ALLOW ? l_allow_game.n :
+						l_block_game.n;
+	case SEC_LIST_GAME_HIDDEN:
+		return mode == SEC_MODE_ALLOW ? l_allow_hide_game.n : 0;
+	case SEC_LIST_APP:
+		return mode == SEC_MODE_ALLOW ? l_allow_app.n :
+						l_block_app.n;
+	}
+	return 0;
+}
+
+const char *sec_list_item(int kind, int i)
+{
+	switch (kind) {
+	case SEC_LIST_SYS:
+		return list_item(mode == SEC_MODE_ALLOW ? &l_allow_sys :
+							&l_block_sys, i);
+	case SEC_LIST_GAME:
+		return list_item(mode == SEC_MODE_ALLOW ? &l_allow_game :
+							&l_block_game, i);
+	case SEC_LIST_GAME_HIDDEN:
+		return list_item(mode == SEC_MODE_ALLOW ? &l_allow_hide_game :
+							NULL, i);
+	case SEC_LIST_APP:
+		return list_item(mode == SEC_MODE_ALLOW ? &l_allow_app :
+							&l_block_app, i);
+	}
+	return NULL;
+}
+
+/* ------------------------------------------------- the play allowance */
+
+int sec_limit_min(void)
+{
+	return limit_min;
+}
+
+/* The parent's allowance, in minutes. Setting it (changed or not) starts a
+ * fresh round: the terms changed, so what the last round counted is behind
+ * and the child gets the whole allowance from now. */
+int sec_limit_set(int minutes)
+{
+	if (minutes < 0 || minutes > 1440)
+		return -1;
+	limit_min = minutes;
+	played_ms = rest_ms = rest_need_ms = 0;
+	locked = 0;
+	warned = 0;
+	return save_config() ? SEC_IO : SEC_OK;
+}
+
+int sec_play_left_s(void)
+{
+	long long left;
+
+	if (!child || !limit_min)
+		return -1;
+	left = (long long)limit_min * 60 - played_ms / 1000;
+	return left > 0 ? (int)left : 0;
+}
+
+/* the lock screen and the launch check: the allowance is used up and the
+ * rest that lifts the lock is not done */
+int sec_limit_locked(void)
+{
+	return locked && child && limit_min;
+}
+
+int sec_play_used_s(void)
+{
+	return (int)(played_ms / 1000);
+}
+
+/* seconds of rest left ("Play again in N min"), -1 when not locked */
+int sec_rest_left_s(void)
+{
+	long long left;
+
+	if (!sec_limit_locked())
+		return -1;
+	left = (rest_need_ms - rest_ms) / 1000;
+	return left > 0 ? (int)left : 0;
+}
+
+/* "New day" from the lock screen, after the PIN: both counters at once and
+ * a fresh round starts. 0 ok, SEC_IO the card would not take it (the
+ * counters are reset either way, until the next start). */
+int sec_new_day(void)
+{
+	played_ms = rest_ms = rest_need_ms = 0;
+	locked = 0;
+	warned = 0;
+	return save_usage() ? SEC_IO : SEC_OK;
+}
+
+void sec_play_start(long long mono_ms)
+{
+	playing = 1;
+	play_from = mono_ms;
+	last_flush = mono_ms;
+}
+
+int sec_play_tick(long long mono_ms)
+{
+	long long delta, limit_ms;
+	int left, events = 0;
+
+	if (!playing)
+		return 0;
+	/* no allowance in force: nothing counted, nothing written to the
+	 * card */
+	if (!child || !limit_min) {
+		play_from = mono_ms;
+		return 0;
+	}
+	delta = mono_ms - play_from;
+	play_from = mono_ms;
+	if (delta < 0)
+		delta = 0;
+	if (delta > TICK_CAP_MS)	/* a stall counts, a jumped clock not */
+		delta = TICK_CAP_MS;
+	played_ms += delta;
+	counted = 1;
+	/* the allowance is used up: the lock goes up and the rest starts from
+	 * now (the console's ON-time from here, not before) */
+	limit_ms = (long long)limit_min * 60000;
+	if (!locked && played_ms >= limit_ms) {
+		locked = 1;
+		rest_ms = 0;
+		rest_need_ms = limit_ms;
+		rest_from = -1;
+	}
+	left = sec_play_left_s();
+	if (left >= 0) {
+		if (left <= 0 && !(warned & SEC_OVER)) {
+			warned |= SEC_OVER;
+			events |= SEC_OVER;
+		} else if (left <= 120 && left > 0 &&
+			   !(warned & SEC_WARN_2)) {
+			warned |= SEC_WARN_2 | SEC_WARN_10;
+			events |= SEC_WARN_2;
+		} else if (left <= 600 && left > 120 &&
+			   !(warned & SEC_WARN_10)) {
+			warned |= SEC_WARN_10;
+			events |= SEC_WARN_10;
+		}
+	}
+	if (mono_ms - last_flush >= FLUSH_MS) {
+		last_flush = mono_ms;
+		sec_play_flush();
+	}
+	return events;
+}
+
+void sec_play_stop(long long mono_ms)
+{
+	if (playing) {
+		sec_play_tick(mono_ms);
+		playing = 0;
+	}
+	sec_play_flush();
+}
+
+/* The console's ON-time while locked: the main loop calls this every frame
+ * with now_ms(). Menus, the lock screen and (when the clock the frontend
+ * passes counts it) standby add up toward the rest; a powered-off console
+ * adds nothing, because the clock stops with it. 1 when the rest is done
+ * and a fresh round starts, 0 otherwise. */
+int sec_rest_tick(long long mono_ms)
+{
+	long long delta;
+	int done = 0;
+
+	if (!sec_limit_locked())
+		return 0;
+	if (rest_from < 0)	/* the first tick of a run: from here on */
+		rest_from = mono_ms;
+	delta = mono_ms - rest_from;
+	rest_from = mono_ms;
+	if (delta < 0)
+		delta = 0;
+	if (delta > TICK_CAP_MS)	/* a stall counts, a jumped clock not */
+		delta = TICK_CAP_MS;
+	rest_ms += delta;
+	counted = 1;
+	if (rest_ms >= rest_need_ms) {
+		/* the rest is done: the lock lifts by itself and a fresh
+		 * round starts, both counters at nothing */
+		played_ms = rest_ms = rest_need_ms = 0;
+		locked = 0;
+		warned = 0;
+		done = 1;
+	}
+	/* the round's end must be on the card at once: a power cut before
+	 * the next flush would otherwise find the old counters and lock
+	 * again */
+	if (done || mono_ms - last_flush >= FLUSH_MS) {
+		last_flush = mono_ms;
+		sec_play_flush();
+	}
+	return done;
+}
+
+/* The line the frontend writes to the emulator's command FIFO for a tick's
+ * events, so the emulator draws the banner over the game:
+ *
+ *	X7_OSD timer <minutes left>
+ *
+ * (the timer OSD, the same channel the volume and brightness pills use;
+ * 0 at the limit). 1 written, 0 when the events say nothing. */
+int sec_play_banner(char *dst, size_t n, int events)
+{
+	int minutes;
+
+	if (events & SEC_OVER)
+		minutes = 0;
+	else if (events & SEC_WARN_2)
+		minutes = 2;
+	else if (events & SEC_WARN_10)
+		minutes = 10;
+	else
+		return 0;
+	return snprintf(dst, n, "X7_OSD timer %d\n", minutes) > 0;
+}
+
+void sec_play_flush(void)
+{
+	/* a console with no limit never writes the card for this */
+	if (writable && (counted || (child && limit_min)))
+		save_usage();
+}
+
+void sec_clock_override(long long wall)
+{
+	clock_override = wall;
+}
+
+/* ------------------------------------------------- the time's-up state */
+
+int sec_play_limit_slot(void)
+{
+	return SEC_LIMIT_SLOT;
+}
+
+/* The emulator's state pattern ("%d" for the slot, "%%" for a percent, the
+ * way /run/x7-emu.info gives it) with slot filled in. 0 ok, -1 it does not
+ * fit. */
+int sec_state_path(char *dst, size_t n, const char *pattern, int slot)
+{
+	char number[16];
+	size_t used = 0;
+
+	if (!dst || !n || !pattern)
+		return -1;
+	snprintf(number, sizeof(number), "%d", slot);
+	for (; *pattern; pattern++) {
+		if (pattern[0] == '%' && pattern[1] == 'd') {
+			const char *s = number;
+
+			pattern++;
+			while (*s) {
+				if (used + 1 >= n)
+					return -1;
+				dst[used++] = *s++;
+			}
+			continue;
+		}
+		if (pattern[0] == '%' && pattern[1] == '%')
+			pattern++;	/* an escaped percent is one */
+		if (used + 1 >= n)
+			return -1;
+		dst[used++] = *pattern;
+	}
+	dst[used] = 0;
+	return 0;
+}
+
+/* The frontend's wait for the time's-up state: 0 keep waiting, 1 the file
+ * is there, 2 the wait is over (SEC_STATE_WAIT_MS passed). The caller
+ * deletes the slot's old file first, so "it is there" means "it was just
+ * written". */
+int sec_wait_state(const char *path, long long started_ms, long long now_ms)
+{
+	struct stat st;
+
+	if (path && !stat(path, &st) && S_ISREG(st.st_mode))
+		return 1;
+	if (now_ms - started_ms >= SEC_STATE_WAIT_MS)
+		return 2;
+	return 0;
+}
+
+/* Remember the state saved because the time ran out: the next start of this
+ * game in child mode picks it up once. Written with the playtime file. */
+int sec_resume_note(const char *folder, const char *entry, const char *state)
+{
+	if (!folder || !entry || !state || !*state ||
+	    strlen(folder) >= sizeof(resume_folder) ||
+	    strlen(entry) >= sizeof(resume_entry) ||
+	    strlen(state) >= sizeof(resume_state))
+		return -1;
+	snprintf(resume_folder, sizeof(resume_folder), "%s", folder);
+	snprintf(resume_entry, sizeof(resume_entry), "%s", entry);
+	snprintf(resume_state, sizeof(resume_state), "%s", state);
+	return writable ? (save_usage() ? -1 : 0) : -1;
+}
+
+/* Is there a time's-up state for this game to load, once? */
+int sec_resume_pending(const char *folder, const char *entry)
+{
+	struct stat st;
+
+	if (!child || !folder || !entry || !resume_entry[0])
+		return 0;
+	/* another game's limit: not this game's business */
+	if (strcmp(folder, resume_folder) || strcmp(entry, resume_entry))
+		return 0;
+	/* the parent removed it (Storage, or the FN menu): forget it */
+	if (stat(resume_state, &st) || !S_ISREG(st.st_mode)) {
+		resume_folder[0] = resume_entry[0] = resume_state[0] = 0;
+		if (writable)
+			save_usage();
+		return 0;
+	}
+	return 1;
+}
+
+const char *sec_resume_state(void)
+{
+	return resume_state;
+}
+
+/* The state was loaded (or could not be): it is not to be loaded again. */
+int sec_resume_done(const char *folder, const char *entry)
+{
+	if (!resume_entry[0] || !folder || !entry ||
+	    strcmp(folder, resume_folder) || strcmp(entry, resume_entry))
+		return 0;
+	resume_folder[0] = resume_entry[0] = resume_state[0] = 0;
+	if (writable)
+		save_usage();
+	return 1;
+}
+
+/* ------------------------------------------------------------- tests */
+
+/* the tests need to see whether a write is refused and what is in memory */
+int sec_test_writable(void)
+{
+	return writable;
+}

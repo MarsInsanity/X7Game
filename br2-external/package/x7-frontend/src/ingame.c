@@ -676,6 +676,25 @@ static int top_item(const struct menu *m, int i)
 	return m->app ? app_items[i] : i;
 }
 
+/* what A does on the focused row: OPEN where a page opens, CONFIRM on the
+ * overwrite question (Yes/No), SELECT where it acts at once (Continue,
+ * Native Menu, Exit Game, a slot, a cheat) */
+static const char *a_label(const struct menu *m)
+{
+	int it;
+
+	switch (m->page) {
+	case PAGE_TOP:
+		it = top_item(m, m->top);
+		return it == IT_SAVE || it == IT_LOAD || it == IT_CHEATS ||
+		       it == IT_CONTROLS ? N_("OPEN") : N_("SELECT");
+	case PAGE_OVERWRITE:
+		return N_("CONFIRM");
+	default:
+		return N_("SELECT");
+	}
+}
+
 static void draw_top(struct menu *m)
 {
 	int i;
@@ -901,7 +920,7 @@ static void draw_menu(struct menu *m)
 	case PAGE_CONTROLS:	draw_controls(m);	break;
 	}
 	if (m->page != PAGE_CONTROLS)
-		right = draw_hint(right, "A", T("OPEN"));
+		right = draw_hint(right, "A", T(a_label(m)));
 	draw_hint(right, "B", T("BACK"));
 	if (m->toast[0]) {
 		gfx_set_clip(0, 0, 640, 480);

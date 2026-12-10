@@ -9,7 +9,6 @@
 #include "nav.h"
 
 extern const struct page_def pd_settings;	/* the list */
-extern const struct page_def pd_battery;
 extern const struct page_def pd_storage;
 extern const struct page_def pd_security;
 

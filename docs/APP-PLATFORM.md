@@ -728,8 +728,9 @@ script never sees the argument syntax. `set -e`-friendly: they return the exit c
 Exactly as a game does, with one difference: the frontend has already left the screen in
 KD_GRAPHICS with a black frame (`fb.h`, `fb_release()`), so `x7ui` opens `/dev/fb0`,
 `FBIOGET_VSCREENINFO`, and draws. Input: `/dev/input/event*` directly (the `input.c`
-path, `input_open(1000)`), grabbed per command (`EVIOCGRAB`) so a fast D-pad does not
-double-deliver to the app — but only while a dialog is up; on exit it is released. The
+path, `input_open_raw()`), read beside the app **without grabbing**: an `EVIOCGRAB` would
+also keep the presses from the frontend's FN watch and from x7-hwmon (volume, power), and
+an app waiting on a dialog is not reading its own pad anyway. The
 virtual pad (`x7-padd`) is not used by `x7ui`: it is a writable uinput device and an
 unprivileged app could forge presses; the raw nodes are also what the frontend's
 in-game menu grabs today (`input.c:watch_menu`).
@@ -870,6 +871,9 @@ visual language.
 ---
 
 ## 6. docs/MAKING-APPS.md (outline)
+
+Written: [MAKING-APPS.md](MAKING-APPS.md) (samples in `apps-samples/`, kept in step by
+`tests/x7ui/guide-check.sh`).
 
 The owner wants this document, ending with an AI prompt. Outline:
 

@@ -225,7 +225,8 @@ struct wrow *wl_choice(struct wlist *l, int id, const char *title,
 	r->opts = opts;
 	r->nopts = nopts;
 	r->pos = pos;
-	r->flags = WF_CHEVRON;
+	/* no chevron: that one marks rows that open a page, and a choice
+	 * shows its own arrows (draw_row) */
 	set_text(r->title, sizeof(r->title), title);
 	if (nopts > 0)
 		set_text(r->value, sizeof(r->value), T(opts[pos]));
@@ -527,6 +528,46 @@ static void draw_entry(const struct wrow *r, int y, int sel)
 	gfx_text(86, y + 54, 16, ink, r->sub);
 }
 
+/* a choice row's "‹ value ›": the arrow, its gap to the value, and the
+ * widest a value may be (a longer one is cut with "...", so the arrows
+ * and the title always keep their room) */
+#define CH_ARROW	7
+#define CH_GAP		10
+#define CH_VALUE_MAX	260
+
+/* A choice row's right-hand side, ending at right: the value between two
+ * arrows, in the same place whether the row is focused or not (nothing
+ * moves when the focus does). The arrows are the row's secondary grey,
+ * the accent colour when focused, the disabled grey when disabled; the
+ * value keeps the colours a value has. Returns where the title must end.
+ * The arrows are shapes in screen directions (Left and Right change the
+ * value), so a mirrored page mirrors them with the row (rtl_points). */
+static int draw_choice(const struct wrow *r, int right, int cy, int sel,
+		       int dis, uint16_t ink)
+{
+	char v[sizeof(r->value) + 4];
+	uint16_t ac = dis ? ink : sel ? C_ACCENT : C_INK2;
+	uint16_t vc = dis ? ink : sel ? C_ACCENT : C_INK2;
+	int vw, vr = right - CH_ARROW - CH_GAP;
+	float rx, lx;
+
+	gfx_text_fit(v, sizeof(v), 16, CH_VALUE_MAX, r->value);
+	vw = gfx_text_width(16, v);
+	rx = (float)right;
+	lx = (float)(vr - vw - CH_GAP - CH_ARROW);
+	{
+		float ra[6] = { rx - CH_ARROW, (float)cy - 6,
+				rx - CH_ARROW, (float)cy + 6, rx, (float)cy };
+		float la[6] = { lx + CH_ARROW, (float)cy - 6,
+				lx + CH_ARROW, (float)cy + 6, lx, (float)cy };
+
+		gfx_triangle(ra, ac);
+		gfx_triangle(la, ac);
+	}
+	gfx_text_right(vr, cy - 10, 16, vc, v);
+	return (int)lx - 16;
+}
+
 static void draw_row(const struct wrow *r, int y, int sel)
 {
 	int h = row_h(r);
@@ -582,25 +623,11 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	case W_CARDS:
 		break;
 	case W_CHOICE:
-		if (sel && !dis && r->nopts > 1) {
-			/* focused: "< value >", Left and Right change it in
-			 * place (round: there is no end) */
-			int vw = gfx_text_width(16, r->value);
-			float rx = (float)right, lx = (float)(right - 7 - 10 -
-							       vw - 10 - 7);
-			float ra[6] = { rx - 7, (float)cy - 6, rx - 7,
-					(float)cy + 6, rx, (float)cy };
-			float la[6] = { lx + 7, (float)cy - 6, lx + 7,
-					(float)cy + 6, lx, (float)cy };
-
-			gfx_triangle(ra, C_ACCENT);
-			gfx_triangle(la, C_ACCENT);
-			gfx_text_right(right - 7 - 10, cy - 10, 16, C_ACCENT,
-				       r->value);
-			right = (int)lx - 16;
+		if (r->nopts > 1) {
+			right = draw_choice(r, right, cy, sel, dis, ink);
 			break;
 		}
-		/* fall through - unfocused: the value and its chevron */
+		/* fall through - one option, nothing to choose: the value */
 	default:
 		if (r->flags & WF_CHEVRON) {
 			int iw = icon_width(ICON_CHEVRON, 16);

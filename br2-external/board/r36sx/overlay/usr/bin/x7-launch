@@ -1,7 +1,13 @@
 #!/bin/sh
 # X7 Game: start a game.  x7-launch <emulator> <game file>
 #   <emulator>  a RetroArch core name (/usr/lib/libretro/<name>_libretro.so)
-#               or "pcsx4all"
+#               or "pcsx4all", or a comma-separated list of cores (as in
+#               systems.txt): for arcade cores the one that runs the set
+#               (the file's name: sf2.zip is the set "sf2") is picked, for
+#               others the first
+# An arcade set (FB Alpha 2012: CPS-1, CPS-2, Neo Geo) that the core given,
+# or none of the cores listed, runs is refused before anything starts:
+# exit 5, the reason on stderr and in last-game.log.
 # An app takes the same way out of the frontend, but starts at its own menu
 # instead of a game:  x7-launch --app retroarch
 #                     x7-launch --app pcsx4all
@@ -12,7 +18,8 @@
 # takes this way, through its manifest, the user's grants and x7-sandbox:
 #                     x7-launch --userapp <id>
 #   exit 2 bad usage, 3 the app can't be started (the reason is in the log),
-#   4 a game or an app is already running, 125 the box could not be built,
+#   4 a game or an app is already running, 5 an arcade set no core of this
+#   console runs (or not the core given), 125 the box could not be built,
 #   126 the entry could not be executed; else the app's own exit status.
 # The emulator's output goes to /share/system/logs/last-game.log
 # (/tmp/x7-system/logs/last-game.log when the data partition is missing, or
@@ -102,6 +109,42 @@ if mountpoint -q /share; then
 else
 	SYS=/tmp/x7-system
 	DATA=/tmp/x7-system
+fi
+
+# Arcade sets. An FB Alpha core knows a set only by the zip's name and runs
+# only the sets of its driver list, so the core is not tried in turn: the
+# arcade table built into x7-arcadeset (the frontend's) says which core runs
+# the set. A list of cores (a system's line in systems.txt) becomes that
+# core; a set that the core given, or none of the listed ones, runs stops
+# here with a clear reason instead of a failure inside RetroArch. Anything
+# that is not an arcade core goes on as before (a list: its first core).
+ARCADESET=/usr/bin/x7-arcadeset
+if test -n "$rom" && test -n "$emu"; then
+	pick=
+	pick_rc=2
+	if test -x "$ARCADESET"; then
+		aset=${rom##*/}
+		aset=${aset%.*}
+		pick=$("$ARCADESET" "$aset" "$emu" 2>/dev/null)
+		pick_rc=$?
+	fi
+	case $pick_rc in
+	0)
+		emu=$pick
+		;;
+	1)
+		mkdir -p "$SYS/logs" 2>/dev/null
+		echo "X7 Game: ${rom##*/}: $pick" >&2
+		{
+			echo "X7 Game: ${rom##*/}: not started: $pick"
+			date
+		} > "$SYS/logs/last-game.log" 2>/dev/null
+		exit 5
+		;;
+	*)
+		emu=${emu%%,*}
+		;;
+	esac
 fi
 
 # Move the user's RetroArch config aside; the start below copies the image's

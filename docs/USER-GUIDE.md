@@ -65,7 +65,14 @@ folder names are the same as RecalBox's:
 | `lynx` | Atari Lynx | Handy | `lynxboot.img` |
 | `psx` | PlayStation | PCSX4All | `scph1001.bin` (or `scph5501.bin`, `scph7001.bin`, …; without one a built-in BIOS is used, which most games accept) |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` (put it next to the games, in `roms/neogeo/`) |
-| `fbneo` | Arcade (CPS-1, CPS-2, Neo Geo) | FB Alpha 2012 (X picks the one) | FB Alpha 2012 romsets |
+| `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `neogeo.zip` next to the Neo Geo games |
+| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` |
+
+**Arcade games** (`mame`, `fbneo`): the console has no MAME emulator. The
+games run on FB Alpha 2012, which knows the CPS-1, CPS-2 and Neo Geo games of
+its time, each by its zip's name (`sf2.zip`, `mslug.zip`: don't rename them).
+A game they don't know (most MAME-only sets) can't start: the console says
+so instead of starting it.
 
 A system only appears on the Games page when its emulator is installed and
 its folder holds at least one game.

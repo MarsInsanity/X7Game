@@ -27,4 +27,8 @@ atari7800      prosystem                                       Atari 7800
 lynx           handy                                           Atari Lynx
 psx            pcsx4all                                        PlayStation
 neogeo         fbalpha2012_neogeo                              Neo Geo
-fbneo          fbalpha2012_cps1,fbalpha2012_cps2,fbalpha2012_neogeo Arcade (CPS-1, CPS-2, Neo Geo)
+# Arcade: the folder other handheld firmwares use; there is no MAME core,
+# so the FB Alpha 2012 cores run what they know (x7-launch picks the one
+# that runs each set)
+mame           fbalpha2012_cps1,fbalpha2012_cps2,fbalpha2012_neogeo Arcade
+fbneo          fbalpha2012_cps1,fbalpha2012_cps2,fbalpha2012_neogeo FB Alpha (CPS-1, CPS-2, Neo Geo)

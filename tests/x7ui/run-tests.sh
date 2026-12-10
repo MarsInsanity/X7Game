@@ -1,0 +1,605 @@
+#!/bin/bash
+# run-tests - x7ui and libx7ui.a:
+#  - the test build (X7_HEADLESS, ASan + UBSan, strict warnings at zero),
+#    every file once more with extra warnings (host, device code, MIPS);
+#  - the Makefile's own targets in a copy of the sources: libx7ui.a
+#    exports nothing but x7ui_*, a C app links against it with x7ui.h
+#    alone; the MIPS build and its sizes; the start-up time on this PC;
+#  - every command, driven by a script of buttons (X7FE_SCRIPT, as the
+#    frontend's tests are) over a fake screen: the exit codes, the answer
+#    on stdout, the screen put back byte for byte, snapshots XU-* in the
+#    light and the dark theme with pixel checks;
+#  - the C API sample (capp.c) and a shell app on x7ui.sh (sample-app/).
+# Nothing is written inside the repository.
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
+if [ -z "${X7TEST_WORK:-}" ]; then
+	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
+	export X7TEST_WORK
+	if [ "${X7TEST_KEEP:-0}" = 1 ]; then
+		echo "work dir kept: $X7TEST_WORK"
+	else
+		trap 'rm -rf "$X7TEST_WORK"' EXIT
+	fi
+fi
+XU=$X7TEST_WORK/x7ui
+LOG=$XU/logs
+OUT=$XU/shots
+GEN=$XU/gen
+BIN=$XU/x7ui-test
+rc=0
+rm -rf "$XU"
+mkdir -p "$LOG" "$OUT" "$GEN"
+
+ok() { echo "ok: $*"; }
+bad() { echo "FAIL: $*"; rc=1; }
+
+# the Makefile's variables
+mkvar() {	# mkvar <dir> <name>
+	make -s --no-print-directory -C "$1" -f Makefile \
+	    -f <(printf 'print-var:\n\t@echo $(%s)\n' "$2") print-var
+}
+
+LIBSRC=$(mkvar "$SRC" X7UI_LIB_SOURCES | tr ' ' '\n' | sed "s|^|$SRC/|")
+WARN="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations"
+XWARN="$WARN -Wshadow -Wstrict-prototypes -Wformat=2"
+
+# ------------------------------------------------------------- builds
+echo "== builds =="
+python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$GEN/i18n_data.h" \
+	--check >"$LOG/gen.log" 2>&1 || { bad "gen.py"; cat "$LOG/gen.log"; }
+if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
+    -I"$SRC" -I"$GEN" -o "$BIN" "$SRC/x7ui_main.c" $LIBSRC -lm \
+    2>"$LOG/build.log" && [ ! -s "$LOG/build.log" ]; then
+	ok "test build (ASan + UBSan), zero warnings"
+else
+	bad "test build"; head -30 "$LOG/build.log"
+fi
+if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
+    -I"$SRC" -I"$GEN" -o "$XU/capp-test" "$HERE/capp.c" $LIBSRC -lm \
+    2>"$LOG/capp-build.log" && [ ! -s "$LOG/capp-build.log" ]; then
+	ok "C app test build, zero warnings"
+else
+	bad "C app test build"; head -30 "$LOG/capp-build.log"
+fi
+for f in x7ui_core.c x7ui_main.c hints.c; do
+	gcc -O2 -std=gnu11 -DX7_HEADLESS $XWARN -Werror -I"$GEN" -c \
+		-o "$XU/x.o" "$SRC/$f" || bad "$f (host headless)"
+	gcc -O2 -std=gnu11 $XWARN -Werror -I"$GEN" -c -o "$XU/x.o" \
+		"$SRC/$f" || bad "$f (host, device code)"
+	if which mipsel-linux-gnu-gcc >/dev/null; then
+		mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 \
+			-ffast-math $XWARN -Werror -I"$GEN" -c -o "$XU/x.o" \
+			"$SRC/$f" || bad "$f (MIPS)"
+	fi
+done
+ok "extra warnings: x7ui_core.c x7ui_main.c hints.c"
+
+# the Makefile's targets, in a copy (the translations' paths as Buildroot
+# passes them)
+I18N="I18N_DIR=$REPO/assets/i18n I18N_GEN=$REPO/tools/i18n/gen.py"
+MK=$XU/mk
+mkdir -p "$MK"
+cp "$SRC"/* "$MK"/
+rm -f "$MK/i18n_data.h"
+if make -s -C "$MK" $I18N CFLAGS="-Wmissing-prototypes -Werror" x7ui \
+    libx7ui.a >"$LOG/make.log" 2>&1; then
+	ok "make x7ui libx7ui.a"
+else
+	bad "make x7ui libx7ui.a"; tail -20 "$LOG/make.log"
+fi
+# every name defined starts with x7ui_: an app's own names never clash;
+# the API is exactly what x7ui.h declares
+leak=$(nm -g --defined-only "$MK/libx7ui.a" 2>/dev/null |
+       awk 'NF == 3 { print $3 }' | grep -v '^x7ui_' | head -5)
+api=$(nm -g --defined-only "$MK/libx7ui.a" 2>/dev/null |
+      awk 'NF == 3 && $3 ~ /^x7ui_[a-z]/ { print $3 }' | sort)
+hdr=$(grep -oE '\bx7ui_[a-z_]+\(' "$SRC/x7ui.h" | tr -d '(' | sort -u)
+if [ -f "$MK/libx7ui.a" ] && [ -z "$leak" ]; then
+	ok "libx7ui.a defines only x7ui_* names"
+else
+	bad "libx7ui.a defines more than x7ui_*: $leak"
+fi
+if [ -n "$api" ] && [ "$api" = "$hdr" ]; then
+	ok "libx7ui.a's API is x7ui.h's $(echo "$api" | wc -l) functions"
+else
+	bad "libx7ui.a's API and x7ui.h differ:"
+	diff <(echo "$api") <(echo "$hdr")
+fi
+# a C app needs x7ui.h and the library, nothing else (and may use names
+# the frontend uses itself)
+mkdir -p "$XU/sdk"
+cp "$SRC/x7ui.h" "$XU/sdk/"
+printf 'int gfx_fill, now_ms, path_of;\n' >"$XU/sdk/clash.c"
+if gcc -O2 -std=gnu11 $WARN -Werror -I"$XU/sdk" -o "$XU/capp" \
+    "$HERE/capp.c" "$XU/sdk/clash.c" "$MK/libx7ui.a" -lm \
+    >"$LOG/capp-link.log" 2>&1; then
+	ok "a C app links against libx7ui.a with x7ui.h alone"
+else
+	bad "C app against libx7ui.a"; head -20 "$LOG/capp-link.log"
+fi
+# the start-up on this PC: the optimised test build, a message box that
+# the first button closes (the device is estimated from it in the report)
+make -s -C "$MK" $I18N x7ui-host >>"$LOG/make.log" 2>&1 &&
+	cp "$MK/x7ui-host" "$XU/x7ui-fast" || bad "make x7ui-host"
+# the frontend links its own hooks (hooks.c), never the weak stand-ins of
+# theme.c, i18n.c and ripple.c, which would leave its pages undrawn
+if make -s -C "$MK" $I18N x7-frontend >"$LOG/make-fe.log" 2>&1; then
+	hooks=$(nm "$MK/x7-frontend" | awk '$3 == "theme_follow" ||
+		$3 == "i18n_follow" || $3 == "screen_id" { print $2 $3 }' |
+		sort | tr '\n' ' ')
+	if [ "$hooks" = "Ti18n_follow Tscreen_id Ttheme_follow " ]; then
+		ok "x7-frontend links the strong hooks (no weak stand-in)"
+	else
+		bad "x7-frontend's hooks: $hooks"
+	fi
+else
+	echo "SKIP: the hooks check - x7-frontend does not build here" \
+	     "(frontend/builds says why)"
+fi
+echo "size: x7ui (this PC, -O2) $(stat -c %s "$MK/x7ui" 2>/dev/null) bytes"
+if which mipsel-linux-gnu-gcc >/dev/null; then
+	make -s -C "$MK" clean >/dev/null
+	if make -s -C "$MK" $I18N CC=mipsel-linux-gnu-gcc \
+	    CFLAGS="-march=mips32r2 -mtune=74kf2_1 -Wmissing-prototypes -Werror" \
+	    x7ui libx7ui.a >"$LOG/make-mips.log" 2>&1; then
+		mipsel-linux-gnu-strip -o "$XU/x7ui.mips" "$MK/x7ui"
+		sz=$(stat -c %s "$XU/x7ui.mips")
+		ok "make (MIPS) x7ui libx7ui.a"
+		echo "size: x7ui (MIPS, -O2, stripped) $sz bytes = $((sz / 1024)) KiB"
+		mipsel-linux-gnu-size "$MK/x7ui" | sed 's/^/size: /'
+		echo "size: libx7ui.a $(stat -c %s "$MK/libx7ui.a") bytes"
+		mipsel-linux-gnu-size -A "$MK/x7ui" |
+			awk '$1 == ".rodata" || $1 == ".text" || $1 == ".data" || $1 == ".bss" { printf "size:   %-8s %7d KiB\n", $1, $2 / 1024 }'
+		[ "$sz" -le $((450 * 1024)) ] ||
+			echo "NOTE: x7ui is over the 450 KiB target"
+	else
+		bad "make (MIPS)"; tail -20 "$LOG/make-mips.log"
+	fi
+	# as a PIE toolchain builds it (-fPIE, -pie): the library, x7ui and
+	# a C app on it; and what linking it adds to an app
+	make -s -C "$MK" clean >/dev/null
+	if make -s -C "$MK" $I18N CC=mipsel-linux-gnu-gcc \
+	    CFLAGS="-march=mips32r2 -fPIE" LDFLAGS=-pie x7ui libx7ui.a \
+	    >"$LOG/make-pie.log" 2>&1 &&
+	   mipsel-linux-gnu-gcc -O2 -fPIE -pie -I"$XU/sdk" -o "$XU/capp.pie" \
+	    "$HERE/capp.c" "$MK/libx7ui.a" -lm >>"$LOG/make-pie.log" 2>&1; then
+		ok "PIE: libx7ui.a, x7ui and a C app link as position-independent"
+		printf '#include <stdio.h>\nint main(void){puts("hi");return 0;}\n' \
+			>"$XU/plain.c"
+		printf '#include "x7ui.h"\nint main(void){if(x7ui_open())return 3;x7ui_msgbox("hi","hi",0);x7ui_close();return 0;}\n' \
+			>"$XU/min.c"
+		mipsel-linux-gnu-gcc -O2 -fPIE -pie -o "$XU/plain" "$XU/plain.c" &&
+		mipsel-linux-gnu-gcc -O2 -fPIE -pie -I"$XU/sdk" -o "$XU/min" \
+			"$XU/min.c" "$MK/libx7ui.a" -lm &&
+		mipsel-linux-gnu-strip "$XU/plain" "$XU/min" &&
+		echo "size: an app gains $(( ($(stat -c %s "$XU/min") - $(stat -c %s "$XU/plain")) / 1024 )) KiB (MIPS, stripped) by linking libx7ui.a for one x7ui_msgbox"
+	else
+		bad "PIE build (MIPS)"; tail -20 "$LOG/make-pie.log"
+	fi
+else
+	echo "SKIP: MIPS build - no mipsel-linux-gnu-gcc"
+fi
+
+# ------------------------------------------------------ the fake world
+# a screen of one colour (red) on both pages, the theme's settings, a
+# card with games and saves, a link out of the games, the CJK fonts
+R=$XU/root
+mktree() {	# mktree <theme>
+	rm -rf "$R"
+	mkdir -p "$R/dev" "$R/run" "$R/share/system" "$R/share/saves" \
+		 "$R/share/roms/snes/sub" "$R/share/roms/psx" "$R/etc/secret" \
+		 "$R/usr/share/x7game/frontend/fonts" "$R/share/appdata/demo"
+	python3 -c 'import sys; sys.stdout.buffer.write(b"\x00\xf8" * 640 * 960)' \
+		>"$R/dev/fb0"
+	cp "$R/dev/fb0" "$XU/fb0.orig"
+	printf '# test\ntheme=%s\n' "$1" >"$R/share/system/x7-settings.cfg"
+	cp "$REPO/assets/i18n/fonts/NotoSansSC.x7f" \
+	   "$REPO/assets/i18n/fonts/NotoSansJP.x7f" \
+	   "$REPO/assets/i18n/fonts/NotoSansArabic.x7f" \
+	   "$R/usr/share/x7game/frontend/fonts/"
+	for g in mario zelda sonic; do printf '%s' "$g" >"$R/share/roms/snes/$g.smc"; done
+	printf 'read me' >"$R/share/roms/snes/readme.txt"
+	printf 'deep' >"$R/share/roms/snes/sub/deep.smc"
+	printf 'cue' >"$R/share/roms/psx/game.cue"
+	printf 'hidden' >"$R/share/roms/.hidden"
+	printf 'secret' >"$R/etc/secret/key.smc"
+	ln -s "$R/etc/secret" "$R/share/roms/away"
+	printf 'old' >"$R/share/saves/slot1.sav"
+	for d in screenshots videos downloads userscripts photos; do
+		mkdir -p "$R/share/$d"
+		printf 'x' >"$R/share/$d/in-$d.txt"
+	done
+}
+
+# images in X7 Game's own formats, and a text to read
+python3 - "$XU" <<'EOF'
+import struct, sys, math
+d = sys.argv[1]
+w = h = 32
+px = b''.join(struct.pack('<H', ((x * 31 // 31) << 11) | ((y * 63 // 31) << 5) | 12)
+              for y in range(h) for x in range(w))
+open(d + '/pic.x7c', 'wb').write(b'X7C1' + struct.pack('<HH', w, h) + px)
+w = h = 48
+m = bytes(255 if math.hypot(x - 23.5, y - 23.5) < 20 else 0
+          for y in range(h) for x in range(w))
+open(d + '/icon.x7i', 'wb').write(b'X7I1' + struct.pack('<HH', w, h) + m)
+open(d + '/bad.x7c', 'wb').write(b'X7C1' + struct.pack('<HH', 64, 64) + b'\0' * 10)
+t = ['Chapter %d\n\n' % (i + 1) + 'The quick brown fox jumps over the lazy '
+     'dog, again and again, until the line is long enough to wrap twice on '
+     'the screen. ' * 2 for i in range(8)]
+open(d + '/story.txt', 'w').write('\n'.join(t))
+EOF
+
+# xu <tag> <exit> <script> [VAR=value ...] -- <x7ui arguments>: one run;
+# its stdout in $LOG/<tag>.out
+xu() {
+	local tag=$1 want=$2 toks=$3 got envs=()
+	shift 3
+	while [ $# -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
+	shift
+	env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT="$toks" \
+	    ASAN_OPTIONS=detect_leaks=1 "${envs[@]}" "$BIN" "$@" \
+	    <"${XU_STDIN:-/dev/null}" >"$LOG/$tag.out" 2>"$LOG/$tag.err"
+	got=$?
+	if [ "$got" != "$want" ]; then
+		bad "$tag: exit $got, wanted $want"; tail -3 "$LOG/$tag.err"
+	elif grep -qE 'AddressSanitizer|LeakSanitizer|runtime error' \
+	    "$LOG/$tag.err"; then
+		bad "$tag: sanitizer report"; grep -m3 -E 'Sanitizer|runtime error' "$LOG/$tag.err"
+	elif ! cmp -s "$R/dev/fb0" "$XU/fb0.orig"; then
+		bad "$tag: the screen was not put back"
+	else
+		ok "$tag: exit $got"
+	fi
+}
+
+# said <tag> <text>: the answer on stdout
+said() {
+	if [ "$(cat "$LOG/$1.out")" = "$2" ]; then
+		ok "$1 said \"$2\""
+	else
+		bad "$1 said \"$(cat "$LOG/$1.out")\", wanted \"$2\""
+	fi
+}
+
+# px <shot> <checks...>: the snapshot exists, nothing showed as '?', and
+# its pixels are as said
+px() {
+	local s=$1 f=$OUT/$1.ppm
+	shift
+	if [ ! -s "$f" ]; then
+		bad "no snapshot $s"
+		return
+	fi
+	if grep -q "snapshot $s missing=[1-9]" "$LOG"/*.err; then
+		bad "$s: characters without a glyph"
+	fi
+	python3 "$HERE/xucheck.py" "$f" "$@" && ok "$s pixels" || bad "$s pixels"
+}
+
+# ------------------------------------------------------------ commands
+TXT="This file goes for good. The line is long enough to wrap onto a second line in the panel."
+for th in light dark; do
+	echo "== commands, $th theme =="
+	mktree "$th"
+	if [ "$th" = light ]; then
+		BG=FFFFFF SEL=B5B6E4 SURF=D9D9D9 KB=EEF0F6 FILL=4F43AE
+	else
+		BG=121214 SEL=2D2A5A SURF=2C2C33 KB=1E1E24 FILL=6A5EE0
+	fi
+	t=-$th
+	xu "msgbox$t" 0 "sXU-msgbox$t,A" -- msgbox --title "Saved" --text "$TXT"
+	px "XU-msgbox$t" "5,5=$BG" "110,300!=$BG"
+	xu "msgbox-b$t" 0 "B" -- msgbox --title "Saved" --text "x"
+	xu "yesno$t" 1 "D,sXU-yesno$t,A" -- yesno --title "Delete?" --text "$TXT"
+	px "XU-yesno$t" "5,5=$BG" "105,290=$SEL"
+	xu "yesno-yes$t" 0 "A" -- yesno --title "Q" --text "T"
+	xu "yesno-defno$t" 1 "A" -- yesno --title "Q" --text "T" --default no
+	xu "yesno-b$t" 1 "B" -- yesno --title "Q" --text "T"
+	xu "menu$t" 0 "D,D,w300,sXU-menu$t,A" -- menu --title "Main" --item Play --item Settings --item Quit
+	said "menu$t" 2
+	px "XU-menu$t" "630,5=$BG" "600,170=$SEL" "600,120=$BG"
+	xu "menu-b$t" 1 "D,B" -- menu --title "Main" -- Play Quit
+	printf 'Alpha\tfirst game\t12 MB\nBeta\tsecond\t3 MB\nGamma\tthird\t1 KB\n' >"$XU/list.txt"
+	XU_STDIN=$XU/list.txt xu "list$t" 0 "D,w300,sXU-list$t,A" -- list --title "Files" --stdin --cols 3
+	said "list$t" "$(printf 'Beta\tsecond\t3 MB')"
+	px "XU-list$t" "600,140=$SEL" "600,62=$BG"
+	XU_STDIN=$XU/list.txt xu "list-index$t" 0 "D,D,A" -- list --title "Files" --stdin --cols 3 --index
+	said "list-index$t" 2
+	XU_STDIN=$XU/list.txt xu "list-multi$t" 0 "A,D,D,A,w300,sXU-list-multi$t,ST" -- list --title "Pick some" --stdin --cols 2 --select --index
+	said "list-multi$t" "$(printf '0\n2')"
+	px "XU-list-multi$t" "5,5=$BG"
+	XU_STDIN=$XU/list.txt xu "list-b$t" 1 "B" -- list --title "Files" --stdin
+	# "Rex" typed: Shift, down to q, right to r; e left of it; two rows
+	# down from e is x
+	xu "input$t" 0 "X,D,R,R,R,A,L,A,D,D,A,w300,sXU-input$t,ST" -- input --title "Name"
+	said "input$t" "Rex"
+	px "XU-input$t" "23,370=$KB" "5,5=$BG"
+	xu "input-text$t" 0 "B,ST" -- input --title "Name" --text "Anna"
+	said "input-text$t" "Ann"
+	xu "input-b$t" 1 "B" -- input --title "Name"
+	xu "input-select$t" 1 "A,SE" -- input --title "Name" --text "x"
+	xu "input-max$t" 0 "A,A,A,A,ST" -- input --title "Name" --max 2
+	said "input-max$t" "11"
+	xu "input-secret$t" 0 "A,R,A,w300,sXU-input-secret$t,ST" -- input --title "Secret" --password
+	said "input-secret$t" "12"
+	# the digits: 1 2 3 4; a letter is not taken; too short says so
+	xu "password$t" 0 "A,R,A,R,A,ST,w300,sXU-password$t,R,A,D,A,ST" -- password --title "PIN"
+	said "password$t" "1234"
+	px "XU-password$t" "5,5=$BG"
+	grep -q 'snapshot XU-password' "$LOG/password$t.err" || bad "no password snapshot"
+	xu "password-b$t" 1 "B" -- password --title "PIN"
+	xu "slider$t" 0 "R,R,R,sXU-slider$t,A" -- slider --title "Volume" --min 0 --max 10 --value 5 --text "Level"
+	said "slider$t" 8
+	px "XU-slider$t" "5,5=$BG" "600,80=$SEL"
+	xu "slider-step$t" 0 "R1,L,A" -- slider --title "S" --min 0 --max 100 --step 5
+	said "slider-step$t" 45
+	# L2/R2 never reach an app: they do nothing here
+	xu "slider-l2$t" 0 "R2,L2,L1,A" -- slider --title "S" --min 0 --max 100 --value 50
+	said "slider-l2$t" 40
+	grep -q 'hints \[L1/R1 FASTER\] \[DPAD CHANGE\]' "$LOG/slider$t.err" &&
+		ok "the slider's hints name L1/R1" ||
+		bad "the slider's hints do not name L1/R1"
+	xu "slider-b$t" 1 "R,B" -- slider --title "S" --min 0 --max 10
+	# the values arrive on stdin while the page is up
+	mkfifo "$XU/prog.fifo"
+	( printf '40\n#Copying saves\n'; sleep 1.5; printf '100\n' ) >"$XU/prog.fifo" &
+	XU_STDIN=$XU/prog.fifo xu "progress$t" 0 "w100,sXU-progress$t" -- progress --title "Copying" --text "Starting" --max 100
+	wait
+	rm -f "$XU/prog.fifo"
+	px "XU-progress$t" "5,5=$BG" "70,253=$FILL" "500,253=$SURF"
+	mkfifo "$XU/prog.fifo"
+	( printf -- '-1\n'; sleep 3 ) >"$XU/prog.fifo" &
+	XU_STDIN=$XU/prog.fifo xu "progress-b$t" 1 "w200,sXU-progress-busy$t,B" -- progress --title "Working"
+	kill %1 2>/dev/null; wait 2>/dev/null
+	rm -f "$XU/prog.fifo"
+	px "XU-progress-busy$t" "5,5=$BG"
+	printf '10\n20\n' >"$XU/prog.txt"
+	XU_STDIN=$XU/prog.txt xu "progress-eof$t" 0 "" -- progress --title "Fast"
+	# the picker: folders first, a filter, B goes up, the area's rules
+	A="X7_APP_AREAS=games:ro,saves:rw"
+	# the root: away (the link), psx, snes; snes: sub, then the games
+	xu "picker$t" 0 "sXU-picker$t,D,D,A,w300,sXU-picker-snes$t,D,A" "$A" -- picker --title "A game" --area games --filter '*.smc'
+	said "picker$t" "/share/roms/snes/mario.smc"
+	px "XU-picker$t" "5,5=$BG" "600,90=$SEL"
+	px "XU-picker-snes$t" "5,5=$BG"
+	# up from snes/sub lands on sub; the next row is mario.smc
+	xu "picker-up$t" 0 "B,D,A" "$A" -- picker --title "A game" --area games --dir snes/sub
+	said "picker-up$t" "/share/roms/snes/mario.smc"
+	xu "picker-dir$t" 0 "A" "$A" -- picker --title "A game" --area games --dir "psx/../snes/sub"
+	said "picker-dir$t" "/share/roms/snes/sub/deep.smc"
+	xu "picker-b$t" 1 "B" "$A" -- picker --title "A game" --area games
+	xu "picker-denied$t" 2 "" "X7_APP_AREAS=saves:rw" -- picker --title "A game" --area games
+	xu "picker-noenv$t" 2 "" -- picker --title "A game" --area games
+	xu "picker-escape$t" 2 "" "$A" -- picker --title "A game" --area games --dir ../../etc
+	xu "picker-link$t" 2 "" "$A" -- picker --title "A game" --area games --dir away
+	xu "picker-ro-save$t" 2 "" "$A" -- picker --title "Save" --area games --save
+	# the link out of the area is listed but never followed
+	xu "picker-linkin$t" 1 "A,B" "$A" -- picker --title "A game" --area games
+	# save: "Save here", a name typed, an existing one replaced on yes
+	xu "picker-save$t" 0 "sXU-picker-save$t,A,A,R,A,ST" "$A" -- picker --title "Save" --area saves --save
+	said "picker-save$t" "/share/saves/12"
+	xu "picker-replace$t" 0 "D,A,w200,sXU-picker-replace$t,U,A" "$A" -- picker --title "Save" --area saves --save
+	said "picker-replace$t" "/share/saves/slot1.sav"
+	xu "picker-appdata$t" 1 "B" "X7_APP_ID=demo" -- picker --title "Mine" --area appdata
+	xu "picker-badid$t" 2 "" "X7_APP_ID=../x" -- picker --title "Mine" --area appdata
+	# the toast over what is on the screen, then the screen as it was
+	xu "toast$t" 0 "w300,sXU-toast$t" -- toast --text "Saved to the card" --ms 600
+	px "XU-toast$t" "5,5=FF0000" "320,393=$SURF"
+	xu "toast-wait$t" 0 "w300,A" -- toast --text "Press a button" --wait
+	xu "image-x7c$t" 0 "sXU-image-x7c$t,B" -- image --file "$XU/pic.x7c" --title "Colour"
+	px "XU-image-x7c$t" "5,5=$BG" "320,248!=$BG"
+	xu "image-x7i$t" 0 "sXU-image-x7i$t,A" -- image --file "$XU/icon.x7i" --title "Icon"
+	px "XU-image-x7i$t" "5,5=$BG" "320,248=$( [ $th = light ] && echo 4F43AE || echo B3ACFF)"
+	xu "image-bad$t" 2 "" -- image --file "$XU/bad.x7c"
+	xu "image-none$t" 2 "" -- image --file "$XU/none.png"
+	xu "text$t" 0 "D,D,w300,sXU-text$t,R,w300,B" -- text --file "$XU/story.txt" --title "Story"
+	px "XU-text$t" "5,5=$BG"
+	xu "text-none$t" 2 "" -- text --file "$XU/none.txt"
+	xu "wait$t" 0 "sXU-wait$t,X,ST" -- wait --text "Press START to go on" --key START
+	said "wait$t" START
+	px "XU-wait$t" "5,5=$BG"
+	xu "wait-any$t" 0 "sXU-wait-any$t,Y" -- wait --text "Ready?" --key any
+	said "wait-any$t" Y
+	xu "wait-b$t" 1 "B" -- wait --text "Press A" --key A
+	xu "wait-timeout$t" 1 "w2000" -- wait --text "Soon" --ms 500
+done
+
+echo "== a 1 MB paragraph: text lays it out in time =="
+# one paragraph each, just under --file's 1 MiB: Latin words, Latin with
+# no space, Arabic words; breaking it into lines must not read the rest of
+# the text again for every line (the ASan build: a generous bound)
+python3 - "$XU" <<'EOF'
+import sys
+d = sys.argv[1]
+n = 1000000
+for name, unit in (('latin', 'word '), ('nospace', 'x'),
+                   ('arabic', 'بيت ')):
+    b = unit.encode() * (n // len(unit.encode()))
+    open('%s/big-%s.txt' % (d, name), 'wb').write(b)
+EOF
+for k in latin nospace arabic; do
+	t0=$(date +%s%N)
+	timeout 120 env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT="w100,B" \
+	    ASAN_OPTIONS=detect_leaks=1 "$BIN" text --file "$XU/big-$k.txt" \
+	    --title "Big" >"$LOG/big-$k.out" 2>"$LOG/big-$k.err"
+	st=$?
+	ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+	if [ $st = 0 ] && [ $ms -lt 30000 ] &&
+	    ! grep -qE 'Sanitizer|runtime error' "$LOG/big-$k.err"; then
+		ok "text --file big-$k.txt (1 MB, one paragraph): $ms ms"
+	else
+		bad "text --file big-$k.txt: exit $st after $ms ms (bound 30 s)"
+	fi
+done
+
+echo "== languages, the script running out, usage =="
+mktree light
+for l in de ja zh-CN ru; do
+	xu "yesno-$l" 0 "sXU-yesno-$l,A" "X7_LANG=$l" -- yesno --title "?" --text "x"
+	px "XU-yesno-$l" "5,5=FFFFFF"
+done
+grep -q 'hints \[B CANCEL\]' "$LOG/yesno-de.err" && ok "hints keep their English keys in the log"
+xu "theme-env" 0 "sXU-theme-env,A" "X7_THEME=dark" -- msgbox --title "Dark" --text "From the environment"
+px "XU-theme-env" "5,5=121214"
+xu "stopped" 130 "D" -- menu --title "Main" -- A B
+xu "usage" 3 "" -- frobnicate
+xu "usage-cols" 3 "" -- list --title x --stdin --cols 9
+xu "usage-slider" 3 "" -- slider --title x --min 5 --max 5
+xu "usage-key" 3 "" -- wait --text x --key Z9
+xu "usage-novalue" 3 "" -- msgbox --title
+xu "usage-text" 3 "" -- text --title x
+xu "unknown-option" 0 "A" -- msgbox --title x --text y --bogus 1
+grep -q -- '--bogus is not an option' "$LOG/unknown-option.err" &&
+	ok "an unknown option is said on stderr" ||
+	bad "no word on stderr about --bogus"
+# more --item than the 64 options there is room for
+set -- menu --title Many
+for i in $(seq 1 100); do set -- "$@" --item "Item $i"; done
+xu "items-100" 0 "R,R,A" -- "$@"
+said "items-100" "$(( 2 * (390 / 52) ))"
+# five rows a shoulder press, L1/R1 (L2/R2 do nothing)
+xu "items-r1" 0 "R1,R1,L1,R2,A" -- "$@"
+said "items-r1" 5
+# no button device (an app without the input permission): exit 3 at once,
+# with the reason, instead of a dialog nobody can answer
+xu "no-buttons" 3 "A" "X7FE_NOPAD=1" -- msgbox --title x --text y
+grep -q 'no buttons.*input permission' "$LOG/no-buttons.err" &&
+	ok "no buttons: x7ui says why (the input permission)" ||
+	bad "no buttons: stderr does not say why"
+# the picker's folders and the sandbox's grants (X7_APP_AREAS names)
+for pair in screenshots:photos videos:video video:video downloads:other \
+	    userscripts:other photos:photos; do
+	f=${pair%%:*} g=${pair#*:}
+	d=$f; [ "$f" = video ] && d=videos
+	xu "area-$f" 0 "A" "X7_APP_AREAS=$g:ro" -- picker --title P --area "$f"
+	said "area-$f" "/share/$d/in-$d.txt"
+done
+xu "area-screenshots-denied" 2 "" "X7_APP_AREAS=games:rw" -- picker --title P --area screenshots
+xu "area-other-is-a-grant" 2 "" "X7_APP_AREAS=other:rw" -- picker --title P --area other
+xu "area-downloads-save" 0 "A,A,ST" "X7_APP_AREAS=other:rw" -- picker --title P --area downloads --save
+said "area-downloads-save" "/share/downloads/1"
+xu "area-ro-save" 2 "" "X7_APP_AREAS=other:ro" -- picker --title P --area userscripts --save
+# a writer that never pauses: the page still draws and B still ends it
+env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT="w100,sXU-progress-yes,B" \
+    ASAN_OPTIONS=detect_leaks=1 timeout 30 sh -c "yes 50 | '$BIN' progress \
+    --title Flood" >"$LOG/progress-yes.out" 2>"$LOG/progress-yes.err"
+st=$?
+if [ "$st" = 1 ] && ! grep -qE 'Sanitizer|runtime error' "$LOG/progress-yes.err"; then
+	ok "yes 50 | x7ui progress: drawn, B ends it (exit 1)"
+else
+	bad "yes 50 | x7ui progress: exit $st"; tail -3 "$LOG/progress-yes.err"
+fi
+px XU-progress-yes "70,253=4F43AE" "5,5=FFFFFF"
+
+echo "== the C API (capp.c) =="
+env X7FE_ROOT="$R" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=1 \
+    X7FE_SCRIPT="D,A,B,ST,R,R,A,w200,sXU-capp,A" "$XU/capp-test" \
+    >"$LOG/capp.out" 2>"$LOG/capp.err"
+want=$(printf 'menu 0 1\ninput 0 An\nslider 0 6\nprogress 5\nkey A lang en dark 0')
+if [ "$(cat "$LOG/capp.out")" = "$want" ] && ! grep -qE 'Sanitizer|runtime error' "$LOG/capp.err"; then
+	ok "capp: $(tr '\n' ';' <"$LOG/capp.out")"
+else
+	bad "capp said: $(tr '\n' ';' <"$LOG/capp.out")"; tail -3 "$LOG/capp.err"
+fi
+px XU-capp "200,170=D9D9D9" "5,5=FFFFFF"
+
+echo "== a shell app on x7ui.sh (sample-app/run.sh) =="
+mktree light
+# every x7ui the app starts takes the next line of the steps as its
+# buttons
+cat >"$XU/steps" <<'EOF'
+A
+A
+B
+ST
+B
+D,D,A
+w100
+R,R,R,A
+R,R,A
+D,D,A,D,A
+A
+A,D,A,ST
+w100
+X,ST
+B
+A
+EOF
+cat >"$XU/step.sh" <<EOF
+#!/bin/sh
+n=\$(cat "$XU/steps.n" 2>/dev/null || echo 0)
+n=\$((n + 1))
+echo \$n >"$XU/steps.n"
+X7FE_SCRIPT=\$(sed -n "\${n}p" "$XU/steps") exec "$BIN" "\$@"
+EOF
+chmod +x "$XU/step.sh"
+rm -f "$XU/steps.n"
+env X7UI="$XU/step.sh" X7UI_SH="$SRC/x7ui.sh" X7FE_ROOT="$R" \
+    X7_APP_AREAS=games:ro,saves:ro ASAN_OPTIONS=detect_leaks=1 \
+    sh "$HERE/sample-app/run.sh" >"$LOG/app.out" 2>"$LOG/app.err"
+cat >"$XU/app.want" <<'EOF'
+msgbox ok
+yes
+no
+name=Ann
+input cancelled 1
+menu=2
+progress done
+slider=8
+slider=20
+picked=/share/roms/snes/mario.smc
+picker refused 2
+list=Beta	second Alpha	first 
+toast ok
+key=START
+pin cancelled
+textview 2
+done
+EOF
+if diff -u "$XU/app.want" "$LOG/app.out" >"$LOG/app.diff"; then
+	ok "sample app: every function gave what its buttons said"
+else
+	bad "sample app:"; cat "$LOG/app.diff"
+fi
+grep -qE 'Sanitizer|runtime error' "$LOG/app.err" && bad "sample app: sanitizer report"
+if which dash >/dev/null; then
+	dash -n "$SRC/x7ui.sh" && ok "x7ui.sh: dash -n" || bad "x7ui.sh: dash -n"
+fi
+[ -x /tmp/bbx/usr/bin/busybox ] && { /tmp/bbx/usr/bin/busybox sh -n "$SRC/x7ui.sh" && ok "x7ui.sh: busybox sh -n" || bad "x7ui.sh: busybox sh -n"; }
+
+echo "== start-up (this PC; optimised test build, no sanitizers) =="
+mktree light
+if [ -x "$XU/x7ui-fast" ]; then
+	t0=$(date +%s%N)
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		X7FE_ROOT="$R" X7FE_SCRIPT=A "$XU/x7ui-fast" msgbox \
+			--title hi --text hi >/dev/null 2>&1 ||
+			bad "x7ui-fast msgbox"
+	done
+	t1=$(date +%s%N)
+	echo "time: x7ui msgbox, start to exit, $(( (t1 - t0) / 10000 )) us per run (mean of 10)"
+else
+	echo "SKIP: the start-up time (no optimised test build)"
+fi
+
+echo "== docs/MAKING-APPS.md, apps-samples/, tools/apps/ (guide-check.sh) =="
+BIN=$BIN bash "$HERE/guide-check.sh" || rc=1
+
+# the pictures as PNG, for a human look (needs Pillow; never a check)
+if python3 -c 'import PIL' 2>/dev/null; then
+	mkdir -p "$XU/png"
+	python3 - "$OUT" "$XU/png" <<'EOF'
+import os, sys
+from PIL import Image
+for f in sorted(os.listdir(sys.argv[1])):
+    if f.startswith('XU-') and f.endswith('.ppm'):
+        Image.open(os.path.join(sys.argv[1], f)).save(
+            os.path.join(sys.argv[2], f[:-4] + '.png'))
+EOF
+fi
+
+echo "== x7ui: $([ $rc -eq 0 ] && echo PASS || echo FAIL) =="
+exit $rc

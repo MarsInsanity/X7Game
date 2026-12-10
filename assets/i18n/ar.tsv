@@ -1,0 +1,504 @@
+# Arabic - DRAFT, machine-translated (Modern Standard Arabic); needs
+# native review. In the build only with X7_ARABIC=1 (docs/I18N.md).
+# Plurals: zero | one | two | few (3-10) | many (11-99) | other.
+# A line that would start with a number, a name or Latin text begins
+# with an invisible RLM (U+200F) so that it reads right to left.
+# Digits stay 0-9 (printf writes them); tashkeel is not used.
+# key	translation
+"%s"	"%s"
+"%s" is there already. Replace it?	‏«%s» موجود بالفعل. هل تريد استبداله؟
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالات حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال. | ‏«%s»: ستحذف %d حالة حفظ (%s). تبقى اللعبة وملفات حفظها وملفات حفظ وضع الأطفال.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	‏«%s»: سيزال ملف اللعبة وصورتها من X7DATA. تبقى ملفات حفظها وحالات حفظها، وكذلك ملفات وضع الأطفال.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	‏«%s»: سيزال ملف اللعبة وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	‏«%s»: سيزال مجلد اللعبة بكل أقراصها وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال مجلد اللعبة بكل أقراصها وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال مجلد اللعبة بكل أقراصها وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال مجلد اللعبة بكل أقراصها وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال مجلد اللعبة بكل أقراصها وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال مجلد اللعبة بكل أقراصها وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	‏«%s»: سيزال مجلد اللعبة بكل أقراصها وملفاتها، وصورتها، من X7DATA. تبقى ملفات حفظها وحالات حفظها، وكذلك ملفات وضع الأطفال.
+%d file, kept apart; nothing here deletes it	لا ملفات محفوظة على حدة | ملف واحد محفوظ على حدة؛ لا شيء هنا يحذفه | ملفان محفوظان على حدة؛ لا شيء هنا يحذفهما | %d ملفات محفوظة على حدة؛ لا شيء هنا يحذفها | %d ملفا محفوظا على حدة؛ لا شيء هنا يحذفها | %d ملف محفوظ على حدة؛ لا شيء هنا يحذفها
+%d files	لا ملفات | ملف واحد | ملفان | %d ملفات | %d ملفا | %d ملف
+%d Games	لا ألعاب | لعبة واحدة | لعبتان | %d ألعاب | %d لعبة | %d لعبة
+%d games	لا ألعاب | لعبة واحدة | لعبتان | %d ألعاب | %d لعبة | %d لعبة
+%d h ago	قبل %d س
+%d min ago	قبل %d د
+%d old save state deleted: %s freed	حذفت %d حالة حفظ قديمة: تم تحرير %s | حذفت %d حالة حفظ قديمة: تم تحرير %s | حذفت %d حالة حفظ قديمة: تم تحرير %s | حذفت %d حالات حفظ قديمة: تم تحرير %s | حذفت %d حالة حفظ قديمة: تم تحرير %s | حذفت %d حالة حفظ قديمة: تم تحرير %s
+%d save states	لا حالات حفظ | حالة حفظ واحدة | حالتا حفظ | %d حالات حفظ | %d حالة حفظ | %d حالة حفظ
+%d saves	لا ملفات حفظ | ملف حفظ واحد | ملفا حفظ | %d ملفات حفظ | %d ملف حفظ | %d ملف حفظ
+%d%% used - %s free	مستخدم %d%% - المتاح %s
+%d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d ص
+%d:%02d:%02d PM	%d:%02d:%02d م
+%d:%02dAM	%d:%02d ص
+%d:%02dPM	%d:%02d م
+%dh %02dm	%d س %02d د
+%dm	%d د
+%s of %s	‏%s من %s
+%s used	مستخدم: %s
+%s · %d%% of the card	‏%s · %d%% من البطاقة
+%s, X7 Game %s	‏%s، X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- إعدادات الشاشة: السطوع والتعتيم التلقائي والسكون التلقائي
+- the per-game choices: emulators and cartridge colors	- خيارات كل لعبة: المحاكيات وألوان الخراطيش
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- إعدادات النظام: المظهر وتقليل الحركة وتنسيق الساعة واسم الجهاز وبقية x7-settings.cfg
+1 h	ساعة واحدة
+1 min	دقيقة واحدة
+10 min	10 دقائق
+12h	12 س
+2 h	ساعتان
+2 min	دقيقتان
+24-hour clock	نظام 24 ساعة
+24h ago	قبل 24 س
+3 min	3 دقائق
+30 min	30 دقيقة
+30 s	30 ثانية
+4 h	4 ساعات
+5 min	5 دقائق
+8 h	8 ساعات
+< %s >	< %s >
+A file for a PC, in x7game/logs	ملف للحاسوب، في x7game/logs
+A game is already running (started from the USB shell?)	هناك لعبة قيد التشغيل بالفعل (هل بدأت من سطر أوامر USB؟)
+A readout in the corner, in ms	قراءة في الزاوية، بالمللي ثانية
+A root shell on the USB cable	سطر أوامر بصلاحيات الجذر عبر كابل USB
+A: hop. Every hop uses some battery.	الزر A: اقفز. كل قفزة تستهلك بعض البطارية.
+About handheld	حول الجهاز
+Active %s	نشط %s
+All systems	كل الأنظمة
+ALPHABETIC	أبجدي
+AM	ص
+AM/PM	ص/م
+An emulator is running: RetroArch settings not reset	يعمل محاك: لم تتم إعادة ضبط إعدادات RetroArch
+Applications	التطبيقات
+Apps	التطبيقات
+At %d%%	عند %d%%
+Attribution	الإسناد
+Auto	تلقائي
+Auto-dim	التعتيم التلقائي
+Auto-sleep	السكون التلقائي
+Automatic colors for %s: < %s >	ألوان تلقائية لـ %s: < %s >
+Automatic colors from the pictures	ألوان تلقائية من الصور
+BACK	رجوع
+Back	رجوع
+Battery	البطارية
+Battery low	البطارية منخفضة
+Battery low: %d%%	البطارية منخفضة: %d%%
+Battery percentage	نسبة البطارية
+Best: %d	الأفضل: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	ملفات BIOS هي برامج بدء التشغيل الخاصة بأجهزة الألعاب نفسها. تحتاجها بعض المحاكيات لتشغيل ألعاب تلك الأنظمة، لذا قد تمنع إزالتها تلك الألعاب من العمل. توجد في X7DATA/bios.
+Black	أسود
+Blue	أزرق
+Blue light care	الحماية من الضوء الأزرق
+Books	الكتب
+Boot and shutdown text	نص التشغيل والإيقاف
+Bug report saved: %s	تم حفظ تقرير الأخطاء: %s
+Build number	رقم الإصدار
+Buttons	الأزرار
+Cache cleared: %s freed	تم مسح ذاكرة التخزين المؤقت: تم تحرير %s
+CANCEL	إلغاء
+Cancel	إلغاء
+Carousel	عرض دوار
+Cartridge colors	ألوان الخراطيش
+Cartridge colors reset	تمت إعادة ضبط ألوان الخراطيش
+Cartridges	الخراطيش
+Catch the lightning bolts to charge up.	التقط البرق لتشحن طاقتك.
+CATEGORY	الفئة
+CHANGE	تغيير
+Change cartridge color	تغيير لون الخرطوشة
+Charge cycles	دورات الشحن
+Charge Hop	قفزة الشحن
+Charger	الشاحن
+Charging	جارٍ الشحن
+Charging · about %s to full	جارٍ الشحن · نحو %s حتى الامتلاء
+Cheat files go here:	توضع ملفات الغش هنا:
+Cheats	الغش
+Check and repair it now? It takes about a minute on a big card.	هل تريد فحصها وإصلاحها الآن؟ يستغرق ذلك نحو دقيقة على بطاقة كبيرة.
+Checking the card...	جار فحص البطاقة...
+Checking the card... %d%%	جار فحص البطاقة... %d%%
+Child mode	وضع الأطفال
+Circle	دائرة
+Clear	مسح
+Clear the cache	مسح ذاكرة التخزين المؤقت
+Clear the cache?	مسح ذاكرة التخزين المؤقت؟
+CLOSE	إغلاق
+Color profiles	ملفات تعريف الألوان
+Coming soon	قريبا
+CONFIRM	تأكيد
+CONTINUE	متابعة
+Continue	متابعة
+Controls	عناصر التحكم
+Copy each game into the folder for its system on the SD card.	انسخ كل لعبة إلى مجلد نظامها على بطاقة SD.
+Could not clear everything: %s freed	تعذر مسح كل شيء: تم تحرير %s
+Could not create the bug report	تعذر إنشاء تقرير الأخطاء
+Could not delete every old save state: %s freed	تعذر حذف كل حالات الحفظ القديمة: تم تحرير %s
+Could not delete every save state: %s freed	تعذر حذف كل حالات الحفظ: تم تحرير %s
+Could not delete everything of %s	تعذر حذف كل ما يخص %s
+Could not delete the game.	تعذر حذف اللعبة.
+Could not reset the cartridge colors	تعذرت إعادة ضبط ألوان الخراطيش
+Could not reset the RetroArch settings	تعذرت إعادة ضبط إعدادات RetroArch
+Could not reset the RetroArch settings (error %d)	تعذرت إعادة ضبط إعدادات RetroArch (الخطأ %d)
+Could not save the name	تعذر حفظ الاسم
+Could not save the name.	تعذر حفظ الاسم.
+Could not save the name: the card refused the write.	تعذر حفظ الاسم: رفضت البطاقة الكتابة.
+Could not save the setting	تعذر حفظ الإعداد
+Could not save the setting.	تعذر حفظ الإعداد.
+Could not set the clock	تعذر ضبط الساعة
+Could not start the app.	تعذر تشغيل التطبيق.
+Could not start the emulator.	تعذر تشغيل المحاكي.
+Counting...	جار العد...
+Crash!	اصطدام!
+Create bug report	إنشاء تقرير أخطاء
+Creating the report...	جار إنشاء التقرير...
+Cross	علامة X
+Customization	التخصيص
+Dark mode	الوضع الداكن
+Dark mode, sleep, brightness	الوضع الداكن، السكون، السطوع
+Date	التاريخ
+Date set	تم ضبط التاريخ
+Day	اليوم
+DEFAULT ORDER	الترتيب الافتراضي
+DELETE	حذف
+Delete	حذف
+Delete its save states	حذف حالات حفظها
+Delete its save states?	حذف حالات حفظها؟
+Delete old save states	حذف حالات الحفظ القديمة
+Delete old save states?	حذف حالات الحفظ القديمة؟
+Delete the game, its saves and states?	حذف اللعبة وملفات حفظها وحالاتها؟
+Delete the game, keep its saves	حذف اللعبة مع الاحتفاظ بملفات حفظها
+Delete the game, saves and states	حذف اللعبة وملفات الحفظ والحالات
+Delete this game?	حذف هذه اللعبة؟
+Deleted %s	تم حذف %s
+Deleted %s (gamelist.xml not updated)	تم حذف %s (لم يتم تحديث gamelist.xml)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	تم حذف %s (لم يتم تحديث gamelist.xml)، لكن تعذر حذف بعض ملفات الحفظ: تم تحرير %s
+Deleted %s, but not every save could be deleted: %s freed	تم حذف %s، لكن تعذر حذف بعض ملفات الحفظ: تم تحرير %s
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	تم حذف %s وملفات حفظها وحالاتها (لم يتم تحديث gamelist.xml): تم تحرير %s
+Deleted %s, its saves and states: %s freed	تم حذف %s وملفات حفظها وحالاتها: تم تحرير %s
+Deleting...	جار الحذف...
+Developer	المطور
+Developer options	خيارات المطور
+Developer options are off	خيارات المطور متوقفة
+Device lock	قفل الجهاز
+Device lock, child mode	قفل الجهاز، وضع الأطفال
+Device name	اسم الجهاز
+Discharging	جارٍ التفريغ
+Discharging · about %s left	جارٍ التفريغ · يتبقى نحو %s
+Display	الشاشة
+DONE	تم
+Done	تم
+Downloads	التنزيلات
+Empty	فارغ
+Emulator: %s	المحاكي: %s
+Emulator: < %s >	المحاكي: < %s >
+Emulator: < System default (%s) >	المحاكي: < الافتراضي للنظام (%s) >
+Entries the scraper marked as not a game	عناصر وسمتها أداة الجمع بأنها ليست لعبة
+Estimated battery use	الاستهلاك المقدّر
+Estimated over the last 24 hours switched on	تقدير خلال آخر 24 ساعة من التشغيل
+Everything moves as designed	كل شيء يتحرك كما صمم
+Exit App	الخروج من التطبيق
+Exit Game	الخروج من اللعبة
+fast forward	تسريع
+FASTER	أسرع
+File folder	مجلد الملفات
+File name	اسم الملف
+File: %s	الملف: %s
+Files not matched to a game	ملفات لا تطابق أي لعبة
+First, set the date	أولا، اضبط التاريخ
+FN (tap)	‏FN (نقرة)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	‏FN + يسار / يمين
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملف، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملف، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملف، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملفات، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملفا، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال. | لكل لعبة تبقى أحدث %d من حالات الحفظ وتحذف الأقدم: %d ملف، %s. تبقى ملفات الحفظ وملفات حفظ وضع الأطفال.
+Forget the colors picked for single games	نسيان الألوان المختارة لألعاب بعينها
+Free	المتاح
+Free memory	الذاكرة المتاحة
+Free up space	إخلاء مساحة
+frees %s	يحرر %s
+Fully charged	مشحونة بالكامل
+Game files	ملفات الألعاب
+Game info	معلومات اللعبة
+gamelist.xml is damaged: rename not saved	ملف gamelist.xml تالف: لم تحفظ إعادة التسمية
+gamelist.xml is too big to edit	ملف gamelist.xml أكبر من أن يحرر
+Games	الألعاب
+Games view	عرض الألعاب
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	لا تمس الألعاب وملفات الحفظ وحالات الحفظ ولقطات الشاشة وإعدادات المحاكيات الخاصة.
+GB	غ.ب
+Genre	النوع
+Gold	ذهبي
+Graph	الرسم
+Green	أخضر
+Hide non-games	إخفاء ما ليس ألعابًا
+Hide unscraped files	إخفاء الملفات غير المعروفة
+Hooray! You are now a developer	رائع! أصبحت الآن مطورا
+HOP	قفز
+Hour	الساعة
+I want to play a game!	أريد أن ألعب!
+In scraped systems, files the scraper didn't find	في الأنظمة المجمَّعة، الملفات التي لم تجدها أداة الجمع
+In standby %s	في الاستعداد %s
+KB	ك.ب
+KEEP	إبقاء
+Kernel version	إصدار النواة
+KEYBOARD	لوحة المفاتيح
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	اللغات
+Languages, buttons, time	اللغات، الأزرار، الوقت
+Last 24 hours switched on	آخر 24 ساعة تشغيل
+Last full charge %s	آخر شحن كامل %s
+Last in standby	آخر استعداد
+Last used	آخر استخدام
+Left and Right pick a field, Up and Down change it	اليسار واليمين لاختيار حقل، والأعلى والأسفل لتغييره
+Legal	المعلومات القانونية
+Light mode	الوضع الفاتح
+List	قائمة
+Load	تحميل
+load state	تحميل الحالة
+Loading games...	جار تحميل الألعاب...
+Low-battery warning	تحذير انخفاض البطارية
+MOVE	تنقل
+No battery history yet	لا يوجد سجل بعد
+No estimate yet	لا يوجد تقدير بعد
+No full charge yet	لم تُشحن بالكامل بعد
+Not supported on this console	غير مدعوم على هذا الجهاز
+Now	الآن
+now	الآن
+On battery	على البطارية
+Options	الخيارات
+Other apps	تطبيقات أخرى
+PLAY	العب
+POWER puts it to sleep; hold POWER to switch off	‏POWER للاستعداد؛ اضغط عليه مطولًا لإيقاف التشغيل
+Save the battery when it sleeps long	يوفّر البطارية عند الاستعداد الطويل
+SCAN AGAIN	إعادة الفحص
+Scanning for games...	جارٍ البحث عن الألعاب...
+Max	الحد الأقصى
+MB	م.ب
+Mild	خفيف
+Minute	الدقيقة
+Model	الطراز
+Month	الشهر
+Music	الموسيقى
+Name	الاسم
+Native Menu	القائمة الأصلية
+Never	أبدا
+New best!	رقم قياسي جديد!
+No	لا
+No animation	بلا حركة
+No apps yet	لا توجد تطبيقات بعد
+No books on the card	لا توجد كتب على البطاقة
+No cheats for this game	لا توجد رموز غش لهذه اللعبة
+No description	لا يوجد وصف
+No games found	لم يعثر على ألعاب
+No games on the card	لا توجد ألعاب على البطاقة
+No games yet	لا توجد ألعاب بعد
+No music on the card	لا توجد موسيقى على البطاقة
+No need, you are already a developer	لا داعي، أنت مطور بالفعل
+No other files on the card	لا توجد ملفات أخرى على البطاقة
+No photos or screenshots on the card	لا توجد صور أو لقطات شاشة على البطاقة
+No saves on the card	لا توجد ملفات حفظ على البطاقة
+No systems with games	لا توجد أنظمة بها ألعاب
+No videos on the card	لا توجد مقاطع فيديو على البطاقة
+Not accounted for: %s	غير محسوب: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	غير محسوب: %s. لم يكتمل آخر فحص أو تعذرت قراءة بعض الملفات، لذا لا تنتمي هذه المساحة إلى أي فئة.
+Not available	غير متاح
+Not available yet	غير متاح بعد
+NOT NOW	ليس الآن
+Not plugged in	غير موصول
+Not right now!	ليس الآن!
+Not set	غير مضبوط
+Nothing here	لا شيء هنا
+nothing to clear	لا شيء لمسحه
+nothing to delete	لا شيء لحذفه
+Now set the time	الآن اضبط الوقت
+of %s · %s free	من %s · المتاح %s
+Off	إيقاف
+OK	حسنا
+Ok! Fine!	حسنا! لا بأس!
+On	تشغيل
+OPEN	فتح
+Open	فتح
+OPTIONS	خيارات
+Orange	برتقالي
+Original	الأصلي
+Other	أخرى
+Overwrite slot %d?	الكتابة فوق الخانة %d؟
+Ow! What was that for?	آه! لماذا فعلت ذلك؟
+Pages and consoles open instantly	تفتح الصفحات وأجهزة الألعاب فورا
+pause	إيقاف مؤقت
+Per system	لكل نظام
+Photos	الصور
+Pictures, lists and tracks no game names	صور وقوائم ومسارات لا تشير إليها أي لعبة
+Pink	وردي
+Play a random game from your library	العب لعبة عشوائية من مكتبتك
+Players	اللاعبون
+Plugged in	موصول
+PM	م
+Preparing memory, the game starts in a few seconds...	جار تجهيز الذاكرة، ستبدأ اللعبة خلال ثوان...
+Press A to hop	اضغط A للقفز
+Press A to start	اضغط A للبدء
+Press any button	اضغط أي زر
+Publisher	الناشر
+PUNCH	لكمة
+Purple	أرجواني
+Quick save	حفظ سريع
+quit the game	الخروج من اللعبة
+R36S	R36S
+R36SX (plain boot files)	‏R36SX (ملفات إقلاع عادية)
+R36SX (V2.7 protected boot)	‏R36SX (إقلاع محمي V2.7)
+Rating	التقييم
+Reading mode	وضع القراءة
+Red	أحمر
+Reduce motion	تقليل الحركة
+Released	تاريخ الإصدار
+Rename	إعادة تسمية
+REPAIR	إصلاح
+reset	إعادة الضبط
+Reset all settings	إعادة ضبط كل الإعدادات
+Reset all settings?	إعادة ضبط كل الإعدادات؟
+Reset cartridge colors	إعادة ضبط ألوان الخراطيش
+Reset cartridge colors?	إعادة ضبط ألوان الخراطيش؟
+Reset RetroArch settings	إعادة ضبط إعدادات RetroArch
+Reset RetroArch settings?	إعادة ضبط إعدادات RetroArch؟
+Reset, but not everything could be saved	تمت إعادة الضبط، لكن تعذر حفظ كل شيء
+RESULTS	النتائج
+RetroArch menu	قائمة RetroArch
+RetroArch settings reset	تمت إعادة ضبط إعدادات RetroArch
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	ستحذف ذاكرة التخزين المؤقت وسجلات RetroArch: %d ملف، %s. يعاد إنشاؤها عند الحاجة. تبقى الصور المصغرة وملفات الحفظ وحالات الحفظ والإعدادات. | ستحذف ذاكرة التخزين المؤقت وسجلات RetroArch: %d ملف، %s. يعاد إنشاؤها عند الحاجة. تبقى الصور المصغرة وملفات الحفظ وحالات الحفظ والإعدادات. | ستحذف ذاكرة التخزين المؤقت وسجلات RetroArch: %d ملف، %s. يعاد إنشاؤها عند الحاجة. تبقى الصور المصغرة وملفات الحفظ وحالات الحفظ والإعدادات. | ستحذف ذاكرة التخزين المؤقت وسجلات RetroArch: %d ملفات، %s. يعاد إنشاؤها عند الحاجة. تبقى الصور المصغرة وملفات الحفظ وحالات الحفظ والإعدادات. | ستحذف ذاكرة التخزين المؤقت وسجلات RetroArch: %d ملفا، %s. يعاد إنشاؤها عند الحاجة. تبقى الصور المصغرة وملفات الحفظ وحالات الحفظ والإعدادات. | ستحذف ذاكرة التخزين المؤقت وسجلات RetroArch: %d ملف، %s. يعاد إنشاؤها عند الحاجة. تبقى الصور المصغرة وملفات الحفظ وحالات الحفظ والإعدادات.
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	تعود إعدادات RetroArch إلى ما جاء مع الجهاز: عناصر التحكم ومفاتيح الاختصار وخيارات القائمة. يحتفظ بالملف القديم باسم retroarch.cfg.old. لا تمس الألعاب وملفات الحفظ وخيارات النوى.
+RetroArch: %s	RetroArch: %s
+Retry	إعادة المحاولة
+SAVE	حفظ
+Save	حفظ
+Save here	الحفظ هنا
+save state	حفظ الحالة
+Save states	حالات الحفظ
+Save states deleted: %s freed	تم حذف حالات الحفظ: تم تحرير %s
+Saved	تم الحفظ
+Saves	ملفات الحفظ
+Saves %s · save states %s	ملفات الحفظ %s · حالات الحفظ %s
+Saves and save states are kept.	يحتفظ بملفات الحفظ وحالات الحفظ.
+Saves of no game	ملفات حفظ بلا لعبة
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	ملفات حفظ لا تطابق أي لعبة: ملفات حفظ معرف القرص، وملفات الألعاب المحذوفة، والملفات الموجودة مباشرة في saves/
+Saves: %u (%s)   Save states: %u (%s)	ملفات الحفظ: %u (%s)   حالات الحفظ: %u (%s)
+Score: %d   Best: %d	النتيجة: %d   الأفضل: %d
+Screen brightness	سطوع الشاشة
+screenshot	لقطة شاشة
+SD card	بطاقة SD
+SD card maker	الشركة المصنعة لبطاقة SD
+SD card name	اسم بطاقة SD
+SD card size	حجم بطاقة SD
+SEARCH	بحث
+Search %s	البحث في %s
+Search all games	البحث في كل الألعاب
+Search this system	البحث في هذا النظام
+Security	الأمان
+SELECT	SELECT
+SET	ضبط
+Set	ضبط
+Set the date	ضبط التاريخ
+Set the time	ضبط الوقت
+Set, but not saved for the next start	تم الضبط، لكن لم يحفظ للتشغيل التالي
+Settings	الإعدادات
+Settings reset	تمت إعادة ضبط الإعدادات
+Share of battery use	حصة الاستهلاك
+SHIFT	SHIFT
+Shift	Shift
+Show frame time	عرض زمن الإطار
+Show the charge in the status bar	إظهار الشحن في شريط الحالة
+Show the system messages while starting and stopping	عرض رسائل النظام أثناء التشغيل والإيقاف
+Size: %.1f MB	الحجم: %.1f م.ب
+Size: %lld KB	الحجم: %lld ك.ب
+Size: ?	الحجم: ؟
+Slip through the gaps in the cartridge stacks!	انسل عبر الفجوات بين أكوام الخراطيش!
+Slot %d	الخانة %d
+slot 0	الخانة 0
+Smoke	دخاني
+SORT	ترتيب
+SPACE	مسافة
+Space	مسافة
+Square	مربع
+Standby	الاستعداد
+START	START
+state slot - / +	خانة الحالة - / +
+Status	الحالة
+Step 1 of 2	الخطوة 1 من 2
+Step 2 of 2	الخطوة 2 من 2
+Still no games on the card	لا توجد ألعاب على البطاقة حتى الآن
+Storage	التخزين
+Switch off after standby	إيقاف التشغيل بعد الاستعداد
+System	النظام
+System profiles	ملفات تعريف الأنظمة
+System: %s	النظام: %s
+Systems	الأنظمة
+Systems view	عرض الأنظمة
+Teal	أزرق مخضر
+That name cannot be used	لا يمكن استخدام هذا الاسم
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	تعطل التطبيق (الإشارة %d). السجل: /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	توقف التطبيق بالخطأ %d. السجل: /share/system/logs/last-game.log
+The card could not be read.	تعذرت قراءة البطاقة.
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	نسيت الألوان المختارة لألعاب بعينها: تظهر تلك الألعاب بما يمنحها إعداد ألوان الخراطيش.
+The data partition (X7DATA) is not ready.	قسم البيانات (X7DATA) غير جاهز.
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	تعطل المحاكي (الإشارة %d). السجل: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	توقف المحاكي بالخطأ %d. السجل: /share/system/logs/last-game.log
+The game can't take commands yet.	لا تستطيع اللعبة تلقي الأوامر بعد.
+The game can't take commands: cheats unchanged.	لا تستطيع اللعبة تلقي الأوامر: لم تتغير رموز الغش.
+The game file and its picture are removed from X7DATA.	سيزال ملف اللعبة وصورتها من X7DATA.
+The setting itself, the emulators and the games stay.	يبقى الإعداد نفسه والمحاكيات والألعاب.
+The storage page could not be drawn.	تعذر رسم صفحة التخزين.
+There are no games in your library yet.	لا توجد ألعاب في مكتبتك بعد.
+Third party licenses	تراخيص الجهات الخارجية
+This app may not open that folder	لا يسمح لهذا التطبيق بفتح هذا المجلد
+this menu	هذه القائمة
+This PC	هذا الحاسوب
+This puts these back to what they were when the console was new:	يعيد هذا ما يلي إلى ما كان عليه عندما كان الجهاز جديدا:
+Time	الوقت
+Time & date	الوقت والتاريخ
+Time in standby	الوقت في الاستعداد
+Time on battery	الوقت على البطارية
+Time set	تم ضبط الوقت
+TOGGLE	تبديل
+Too short (at least %d)	قصير جدا (%d على الأقل)
+Triangle	مثلث
+Turn off developer options	إيقاف خيارات المطور
+Turns the console off	يطفئ الجهاز
+TYPE	كتابة
+Type	النوع
+Type a name	اكتب اسما
+unknown	غير معروف
+Up time	مدة التشغيل
+USB debug shell	سطر أوامر تصحيح الأخطاء عبر USB
+Use standby	استخدام الاستعداد
+Video	الفيديو
+VIEW	العرض
+View power management	عرض إدارة الطاقة
+Warn before the battery runs out	التحذير قبل نفاد البطارية
+Which systems have them	الأنظمة التي تشملها
+White	أبيض
+X7 Game menus	قوائم X7 Game
+X7 Game version	إصدار X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	ملفات X7 Game الخاصة: الإعدادات، وتهيئات المحاكيات، والسجلات وذاكرات التخزين المؤقت في X7DATA/system، والمساحة التي يحتفظ بها نظام ملفات البطاقة لنفسه. لتحرير مساحة هنا، استخدم مسح ذاكرة التخزين المؤقت في خيارات صفحة التخزين (X).
+X7DATA (SD card)	‏X7DATA (بطاقة SD)
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	لم يغلق X7DATA (ألعابك وملفات حفظك) بشكل سليم في المرة الأخيرة، مثلا لأن البطارية نفدت أو لأن الجهاز تجمد. قد يكون تالفا، وقد تفشل الألعاب حينها في الحفظ.
+X7DATA free	المتاح في X7DATA
+X7DATA is almost full: games may not save.	أوشك X7DATA على الامتلاء: قد لا تحفظ الألعاب.
+X7DATA is read-only: games will not save. Check the card on a PC.	القسم X7DATA للقراءة فقط: لن تحفظ الألعاب. افحص البطاقة على حاسوب.
+X7DATA still has problems: check the card on a PC.	لا تزال في X7DATA مشكلات: افحص البطاقة على حاسوب.
+X7DATA total	إجمالي X7DATA
+X7DATA used	المستخدم من X7DATA
+Year	السنة
+Yellow	أصفر
+Yes	نعم
+You are now %d steps away from being a developer	لم تتبق أي خطوة لتصبح مطورا | تبقت خطوة واحدة لتصبح مطورا | تبقت خطوتان لتصبح مطورا | تبقت %d خطوات لتصبح مطورا | تبقت %d خطوة لتصبح مطورا | تبقت %d خطوة لتصبح مطورا
+4, 5 or 6 digits?	4، 5 أو 6 أرقام؟
+Child mode - enter PIN to leave	وضع الطفل - أدخل رقم PIN للخروج
+Enter PIN	أدخل رقم PIN
+Enter it again	أدخله مرة أخرى
+Enter the PIN to start a new day	أدخل رقم PIN لبدء يوم جديد
+New day	يوم جديد
+PIN	رقم PIN
+Play again in %d min	العب مرة أخرى بعد %d دقيقة
+Play time is over for today	انتهى وقت اللعب لهذا اليوم
+The time only counts while the console is on	الوقت يحسب فقط أثناء تشغيل الجهاز
+The two PINs did not match	رمزا PIN غير متطابقين
+This arcade game doesn't run on this console.	لا تعمل لعبة الأركيد هذه على هذا الجهاز.
+Try again in %d:%02d	حاول مرة أخرى بعد %d:%02d
+tries left: %d	محاولات متبقية: %d

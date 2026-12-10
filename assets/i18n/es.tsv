@@ -1,6 +1,7 @@
 # Spanish - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" is there already. Replace it?	"%s" ya existe. ¿Reemplazarlo?
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": se eliminará %d estado guardado (%s). El juego, sus partidas y las del modo infantil se quedan. | "%s": se eliminarán %d estados guardados (%s). El juego, sus partidas y las del modo infantil se quedan.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": el archivo del juego y su imagen se eliminan de X7DATA. Las partidas y los estados guardados se quedan, también los del modo infantil.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": el archivo del juego, su imagen y %d partida o estado guardado (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer. | "%s": el archivo del juego, su imagen y %d partidas y estados guardados (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer.
@@ -10,6 +11,8 @@
 %d files	1 archivo | %d archivos
 %d Games	1 juego | %d juegos
 %d games	1 juego | %d juegos
+%d h ago	hace %d h
+%d min ago	hace %d min
 %d old save state deleted: %s freed	%d estado guardado antiguo eliminado: %s liberados | %d estados guardados antiguos eliminados: %s liberados
 %d save states	1 estado guardado | %d estados guardados
 %d saves	1 partida | %d partidas
@@ -19,6 +22,8 @@
 %d:%02d:%02d PM	%d:%02d:%02d p. m.
 %d:%02dAM	%d:%02d a. m.
 %d:%02dPM	%d:%02d p. m.
+%dh %02dm	%d h %02d min
+%dm	%d min
 %s of %s	%s de %s
 %s used	%s usados
 %s · %d%% of the card	%s · %d %% de la tarjeta
@@ -26,19 +31,28 @@
 - the display settings: brightness, auto-dim and auto-sleep	- los ajustes de pantalla: brillo, atenuación y suspensión automáticas
 - the per-game choices: emulators and cartridge colors	- las elecciones por juego: emuladores y colores del cartucho
 - the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- los ajustes del sistema: tema, reducir movimiento, formato del reloj, nombre del dispositivo y el resto de x7-settings.cfg
+1 h	1 h
 1 min	1 min
 10 min	10 min
+12h	12 h
+2 h	2 h
 2 min	2 min
 24-hour clock	Reloj de 24 horas
+24h ago	hace 24 h
 3 min	3 min
 30 min	30 min
 30 s	30 s
+4 h	4 h
 5 min	5 min
+8 h	8 h
 < %s >	< %s >
+A file for a PC, in x7game/logs	Un archivo para un PC, en x7game/logs
 A game is already running (started from the USB shell?)	Ya hay un juego en ejecución (¿iniciado desde el shell USB?)
 A readout in the corner, in ms	Una lectura en la esquina, en ms
+A root shell on the USB cable	Una shell de root por el cable USB
 A: hop. Every hop uses some battery.	A: saltar. Cada salto gasta algo de batería.
 About handheld	Acerca del dispositivo
+Active %s	Activo %s
 All systems	Todos los sistemas
 ALPHABETIC	ALFABÉTICO
 AM	a. m.
@@ -46,6 +60,7 @@ AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Hay un emulador en ejecución: no se restablecieron los ajustes de RetroArch
 Applications	Aplicaciones
 Apps	Aplicaciones
+At %d%%	Al %d %%
 Attribution	Atribuciones
 Auto	Automático
 Auto-dim	Atenuación automática
@@ -55,6 +70,9 @@ Automatic colors from the pictures	Colores automáticos a partir de las imágene
 BACK	ATRÁS
 Back	Volver
 Battery	Batería
+Battery low	Batería baja
+Battery low: %d%%	Batería baja: %d %%
+Battery percentage	Porcentaje de batería
 Best: %d	Récord: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Los archivos BIOS son los programas de arranque de las propias consolas. Algunos emuladores los necesitan para ejecutar los juegos de esos sistemas, así que quitarlos puede impedir que esos juegos arranquen. Están en X7DATA/bios.
@@ -62,19 +80,26 @@ Black	Negro
 Blue	Azul
 Blue light care	Protección contra la luz azul
 Books	Libros
+Boot and shutdown text	Texto de arranque y apagado
+Bug report saved: %s	Informe de errores guardado: %s
 Build number	Número de compilación
 Buttons	Botones
 Cache cleared: %s freed	Caché vaciada: %s liberados
 CANCEL	CANCELAR
 Cancel	Cancelar
+Carousel	Carrusel
 Cartridge colors	Colores del cartucho
 Cartridge colors reset	Colores del cartucho restablecidos
+Cartridges	Cartuchos
 Catch the lightning bolts to charge up.	Atrapa los rayos para recargar.
 CATEGORY	CATEGORÍA
 CHANGE	CAMBIAR
 Change cartridge color	Cambiar color del cartucho
+Charge cycles	Ciclos de carga
 Charge Hop	Charge Hop
 Charger	Cargador
+Charging	Cargando
+Charging · about %s to full	Cargando · unos %s para completar
 Cheat files go here:	Los archivos de trucos van aquí:
 Cheats	Trucos
 Check and repair it now? It takes about a minute on a big card.	¿Comprobarla y repararla ahora? En una tarjeta grande tarda alrededor de un minuto.
@@ -89,10 +114,12 @@ CLOSE	CERRAR
 Color profiles	Perfiles de color
 Coming soon	Próximamente
 CONFIRM	CONFIRMAR
+CONTINUE	CONTINUAR
 Continue	Continuar
 Controls	Controles
-Copy games to X7DATA/roms/<system> on a PC.	Copia juegos en X7DATA/roms/<sistema> desde un PC.
+Copy each game into the folder for its system on the SD card.	Copia cada juego en la carpeta de su sistema en la tarjeta SD.
 Could not clear everything: %s freed	No se pudo vaciar todo: %s liberados
+Could not create the bug report	No se pudo crear el informe de errores
 Could not delete every old save state: %s freed	No se pudieron eliminar todos los estados guardados antiguos: %s liberados
 Could not delete every save state: %s freed	No se pudieron eliminar todos los estados guardados: %s liberados
 Could not delete everything of %s	No se pudo eliminar todo de %s
@@ -110,6 +137,8 @@ Could not start the app.	No se pudo iniciar la aplicación.
 Could not start the emulator.	No se pudo iniciar el emulador.
 Counting...	Contando...
 Crash!	¡Choque!
+Create bug report	Crear informe de errores
+Creating the report...	Creando el informe...
 Cross	Cruz
 Customization	Personalización
 Dark mode	Modo oscuro
@@ -130,7 +159,9 @@ Delete the game, saves and states	Eliminar el juego, partidas y estados
 Delete this game?	¿Eliminar este juego?
 Deleted %s	%s eliminado
 Deleted %s (gamelist.xml not updated)	%s eliminado (gamelist.xml no actualizado)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	%s eliminado (gamelist.xml no actualizado), pero no se pudieron eliminar todas las partidas: %s liberados
 Deleted %s, but not every save could be deleted: %s freed	%s eliminado, pero no se pudieron eliminar todas las partidas: %s liberados
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s, sus partidas y estados guardados eliminados (gamelist.xml no actualizado): %s liberados
 Deleted %s, its saves and states: %s freed	%s, sus partidas y estados guardados eliminados: %s liberados
 Deleting...	Eliminando...
 Developer	Desarrollador
@@ -139,17 +170,28 @@ Developer options are off	Las opciones de desarrollador están desactivadas
 Device lock	Bloqueo del dispositivo
 Device lock, child mode	Bloqueo del dispositivo, modo infantil
 Device name	Nombre del dispositivo
+Discharging	Descargando
+Discharging · about %s left	Descargando · quedan unos %s
 Display	Pantalla
+DONE	LISTO
 Done	Listo
+Downloads	Descargas
 Empty	Vacío
 Emulator: %s	Emulador: %s
 Emulator: < %s >	Emulador: < %s >
 Emulator: < System default (%s) >	Emulador: < Predeterminado del sistema (%s) >
+Entries the scraper marked as not a game	Entradas que el scraper marcó como no juego
+Estimated battery use	Uso estimado de batería
+Estimated over the last 24 hours switched on	Estimado en las últimas 24 horas encendido
 Everything moves as designed	Todo se mueve como se diseñó
 Exit App	Salir de la aplicación
 Exit Game	Salir del juego
 fast forward	avance rápido
+FASTER	MÁS RÁPIDO
+File folder	Carpeta de archivos
+File name	Nombre del archivo
 File: %s	Archivo: %s
+Files not matched to a game	Archivos sin juego
 First, set the date	Primero, establece la fecha
 FN (tap)	FN (toque)
 FN + B	FN + B
@@ -167,20 +209,27 @@ Free	Libre
 Free memory	Memoria libre
 Free up space	Liberar espacio
 frees %s	libera %s
+Fully charged	Carga completa
 Game files	Archivos del juego
 Game info	Información del juego
 gamelist.xml is damaged: rename not saved	gamelist.xml está dañado: cambio de nombre no guardado
 gamelist.xml is too big to edit	gamelist.xml es demasiado grande para editarlo
 Games	Juegos
+Games view	Vista de juegos
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Los juegos, las partidas guardadas, los estados guardados, las capturas y los ajustes de los propios emuladores no se tocan.
 GB	GB
 Genre	Género
 Gold	Dorado
+Graph	Gráfico
 Green	Verde
+Hide non-games	Ocultar lo que no es juego
+Hide unscraped files	Ocultar archivos no reconocidos
 Hooray! You are now a developer	¡Bien! Ahora eres desarrollador
 HOP	SALTAR
 Hour	Hora
 I want to play a game!	¡Quiero jugar a un juego!
+In scraped systems, files the scraper didn't find	En sistemas con scraper, los archivos que no encontró
+In standby %s	En espera %s
 KB	KB
 KEEP	MANTENER
 Kernel version	Versión del kernel
@@ -189,69 +238,96 @@ L1 / R1	L1 / R1
 L2 / R2	L2 / R2
 Languages	Idiomas
 Languages, buttons, time	Idiomas, botones, hora
+Last 24 hours switched on	Últimas 24 h encendido
+Last full charge %s	Última carga completa %s
+Last in standby	Última espera
+Last used	Último uso
 Left and Right pick a field, Up and Down change it	Izquierda y derecha eligen un campo, arriba y abajo lo cambian
 Legal	Legal
 Light mode	Modo claro
+List	Lista
 Load	Cargar
 load state	cargar estado
 Loading games...	Cargando juegos...
-Looking at the card...	Leyendo la tarjeta...
+Low-battery warning	Aviso de batería baja
 Max	Máximo
 MB	MB
-Memory cards and states named after a disc's id	Tarjetas de memoria y estados con el código de un disco
 Mild	Suave
 Minute	Minuto
 Model	Modelo
 Month	Mes
+MOVE	MOVER
 Music	Música
+Name	Nombre
 Native Menu	Menú nativo
 Never	Nunca
 New best!	¡Nuevo récord!
 No	No
 No animation	Sin animación
 No apps yet	Aún no hay aplicaciones
+No battery history yet	Aún no hay historial
+No books on the card	No hay libros en la tarjeta
 No cheats for this game	No hay trucos para este juego
 No description	Sin descripción
+No estimate yet	Aún no hay estimación
+No full charge yet	Aún sin carga completa
 No games found	No se encontraron juegos
 No games on the card	No hay juegos en la tarjeta
 No games yet	Aún no hay juegos
+No music on the card	No hay música en la tarjeta
 No need, you are already a developer	No hace falta, ya eres desarrollador
+No other files on the card	No hay otros archivos en la tarjeta
+No photos or screenshots on the card	No hay fotos ni capturas en la tarjeta
 No saves on the card	No hay partidas en la tarjeta
 No systems with games	Ningún sistema con juegos
+No videos on the card	No hay vídeos en la tarjeta
+Not accounted for: %s	Sin contabilizar: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Sin contabilizar: %s. La última revisión no terminó o no pudo leer algunos archivos, así que este espacio no está en ninguna categoría.
 Not available	No disponible
 Not available yet	Aún no disponible
 NOT NOW	AHORA NO
 Not plugged in	Desconectado
 Not right now!	¡Ahora no!
 Not set	Sin establecer
+Not supported on this console	No compatible con esta consola
 Nothing here	Aquí no hay nada
 nothing to clear	nada que vaciar
 nothing to delete	nada que eliminar
+Now	Ahora
+now	ahora
 Now set the time	Ahora establece la hora
 of %s · %s free	de %s · %s libres
 Off	Desactivado
+OK	Aceptar
 Ok! Fine!	¡Vale! ¡Está bien!
 On	Activado
+On battery	Con batería
 OPEN	ABRIR
 Open	Abrir
 OPTIONS	OPCIONES
+Options	Opciones
 Orange	Naranja
 Original	Original
 Other	Otros
+Other apps	Otras aplicaciones
 Overwrite slot %d?	¿Sobrescribir la ranura %d?
 Ow! What was that for?	¡Ay! ¿Y eso por qué?
 Pages and consoles open instantly	Las páginas y consolas se abren al instante
 pause	pausar
 Per system	Por sistema
 Photos	Fotos
+Pictures, lists and tracks no game names	Imágenes, listas y pistas que ningún juego nombra
 Pink	Rosa
+PLAY	JUGAR
 Play a random game from your library	Jugar a un juego al azar de tu biblioteca
 Players	Jugadores
 Plugged in	Conectado
 PM	p. m.
+POWER puts it to sleep; hold POWER to switch off	POWER pone en espera; mantén POWER para apagar
 Preparing memory, the game starts in a few seconds...	Preparando la memoria, el juego empieza en unos segundos...
 Press A to hop	Pulsa A para saltar
 Press A to start	Pulsa A para empezar
+Press any button	Pulsa cualquier botón
 Publisher	Distribuidora
 PUNCH	GOLPEAR
 Purple	Morado
@@ -284,15 +360,20 @@ RetroArch: %s	RetroArch: %s
 Retry	Reintentar
 SAVE	GUARDAR
 Save	Guardar
+Save here	Guardar aquí
 save state	guardar estado
 Save states	Estados guardados
 Save states deleted: %s freed	Estados guardados eliminados: %s liberados
+Save the battery when it sleeps long	Ahorra batería en esperas largas
 Saved	Guardado
 Saves	Partidas
 Saves %s · save states %s	Partidas %s · estados guardados %s
 Saves and save states are kept.	Las partidas y los estados guardados se conservan.
 Saves of no game	Partidas sin juego
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Partidas sin juego: por ID de disco, de juegos eliminados, archivos sueltos en saves/
 Saves: %u (%s)   Save states: %u (%s)	Partidas: %u (%s)   Estados: %u (%s)
+SCAN AGAIN	VOLVER A ESCANEAR
+Scanning for games...	Buscando juegos...
 Score: %d   Best: %d	Puntos: %d   Récord: %d
 Screen brightness	Brillo de la pantalla
 screenshot	captura de pantalla
@@ -313,9 +394,12 @@ Set the time	Establecer la hora
 Set, but not saved for the next start	Establecido, pero no guardado para el próximo inicio
 Settings	Ajustes
 Settings reset	Ajustes restablecidos
+Share of battery use	Parte del consumo
 SHIFT	MAYÚS
 Shift	Mayús
 Show frame time	Mostrar tiempo de fotograma
+Show the charge in the status bar	Mostrar la carga en la barra de estado
+Show the system messages while starting and stopping	Mostrar los mensajes del sistema al arrancar y al apagar
 Size: %.1f MB	Tamaño: %.1f MB
 Size: %lld KB	Tamaño: %lld KB
 Size: ?	Tamaño: ?
@@ -327,20 +411,25 @@ SORT	ORDENAR
 SPACE	ESPACIO
 Space	Espacio
 Square	Cuadrado
+Standby	En espera
 START	EMPEZAR
 state slot - / +	ranura de estado - / +
 Status	Estado
 Step 1 of 2	Paso 1 de 2
 Step 2 of 2	Paso 2 de 2
+Still no games on the card	Todavía no hay juegos en la tarjeta
 Storage	Almacenamiento
+Switch off after standby	Apagar tras la espera
 System	Sistema
 System profiles	Perfiles del sistema
 System: %s	Sistema: %s
 Systems	Sistemas
+Systems view	Vista de sistemas
 Teal	Verde azulado
-The %s page is coming soon.	La página %s llegará pronto.
+That name cannot be used	Ese nombre no se puede usar
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	La aplicación falló (señal %d). Registro: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	La aplicación se detuvo con el error %d. Registro: /share/system/logs/last-game.log
+The card could not be read.	No se pudo leer la tarjeta.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Se olvidan los colores elegidos para juegos concretos: esos juegos muestran lo que da el ajuste Colores del cartucho.
 The data partition (X7DATA) is not ready.	La partición de datos (X7DATA) no está lista.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	El emulador se bloqueó (señal %d). Registro: /share/system/logs/last-game.log
@@ -352,25 +441,37 @@ The setting itself, the emulators and the games stay.	El ajuste en sí, los emul
 The storage page could not be drawn.	No se pudo mostrar la página de almacenamiento.
 There are no games in your library yet.	Todavía no hay juegos en tu biblioteca.
 Third party licenses	Licencias de terceros
+This app may not open that folder	Esta app no puede abrir esa carpeta
 this menu	este menú
+This PC	Este equipo
 This puts these back to what they were when the console was new:	Esto restaura lo que eran cuando la consola era nueva:
 Time	Hora
 Time & date	Hora y fecha
+Time in standby	Tiempo en espera
+Time on battery	Tiempo con batería
 Time set	Hora establecida
 TOGGLE	CAMBIAR
+Too short (at least %d)	Demasiado corto (mínimo %d)
 Triangle	Triángulo
 Turn off developer options	Desactivar opciones de desarrollador
 Turns the console off	Apaga la consola
 TYPE	ESCRIBIR
+Type	Tipo
 Type a name	Escribe un nombre
 unknown	desconocido
 Up time	Tiempo encendido
+USB debug shell	Shell de depuración USB
+Use standby	Usar modo de espera
 Video	Vídeos
+VIEW	VISTA
 View power management	Ver gestión de energía
+Warn before the battery runs out	Avisar antes de que se agote
 Which systems have them	Qué sistemas los tienen
 White	Blanco
+X7 Game menus	Menús de X7 Game
 X7 Game version	Versión de X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Los archivos propios de X7 Game: los ajustes, las configuraciones de los emuladores, los registros y las cachés en X7DATA/system, y el espacio que el sistema de archivos de la tarjeta se reserva. Para liberar espacio aquí, usa Vaciar la caché en las opciones de la página Almacenamiento (X).
+X7DATA (SD card)	X7DATA (tarjeta SD)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (tus juegos y partidas) no se cerró correctamente la última vez, por ejemplo porque se agotó la batería o la consola se colgó. Puede estar dañado y los juegos podrían no guardar.
 X7DATA free	X7DATA libre
 X7DATA is almost full: games may not save.	X7DATA está casi lleno: es posible que los juegos no se guarden.
@@ -382,3 +483,17 @@ Year	Año
 Yellow	Amarillo
 Yes	Sí
 You are now %d steps away from being a developer	Te falta %d paso para ser desarrollador | Te faltan %d pasos para ser desarrollador
+4, 5 or 6 digits?	¿4, 5 o 6 dígitos?
+Child mode - enter PIN to leave	Modo infantil - introduce el PIN para salir
+Enter PIN	Introduce el PIN
+Enter it again	Introducirlo de nuevo
+Enter the PIN to start a new day	Introduce el PIN para empezar un nuevo día
+New day	Nuevo día
+PIN	PIN
+Play again in %d min	Jugar otra vez en %d min
+Play time is over for today	El tiempo de juego de hoy se ha acabado
+The time only counts while the console is on	El tiempo solo cuenta con la consola encendida
+The two PINs did not match	Los dos PIN no coinciden
+This arcade game doesn't run on this console.	Este juego de arcade no funciona en esta consola.
+Try again in %d:%02d	Inténtalo de nuevo en %d:%02d
+tries left: %d	intentos restantes: %d

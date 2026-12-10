@@ -16,6 +16,7 @@
 #include "r3d.h"
 #include "scene.h"
 #include "shelf.h"
+#include "theme.h"
 
 #define STRETCH		1.4f	/* the legend, longer front to back */
 #define TEXT_PAD	46	/* clear screen pixels each side of it */
@@ -151,6 +152,107 @@ static float hit(const float p0[3], const float v[3], const float n[3],
 	return d > 0 ? d : -1;
 }
 
+/* ------------------------------------------------- a ledge with an end */
+
+/* The end is seen by the model's own camera, which looks straight at the
+ * ledge: a square end would not show. So the end's plane leans back to
+ * the left (its back edge further left than its front edge): it shows as
+ * a narrow sliver left of the front, a hint of the ledge's end rather
+ * than a face turned to the viewer. */
+#define END_SHADE	0.76f	/* the end against the front: darker, so it
+				   reads at a glance on the small screen */
+#define END_SLIVER	8.5f	/* how wide the end shows at the top, frame px
+				   (17 on the screen) */
+
+/* the end's plane: x - slant * z = k (inside the ledge: more) */
+static float end_k(const struct shelf *sh)
+{
+	return sh->ex - sh->slant * sh->zf;
+}
+
+/* where the end shows its leftmost: its corners from the top down to the
+ * world height ycut, where the page covers it */
+static float end_left(const struct shelf *sh, float ycut)
+{
+	float lo = 1e30f, sx, sy;
+	int k;
+
+	for (k = 0; k < 4; k++) {
+		float z = k & 2 ? sh->zb : sh->zf;
+
+		screen(sh, sh->ex - sh->slant * (sh->zf - z),
+		       k & 1 ? ycut : sh->ytop, z, &sx, &sy);
+		lo = sx < lo ? sx : lo;
+	}
+	return lo;
+}
+
+/* The ledge's measures: the model where a ledge has it, the frame from 4
+ * rows above it or the ledge's back; the end's slant so that it shows
+ * END_SLIVER wide, and its place so that its leftmost is look.end_inset
+ * in from the column; the box on the front where text goes. 0 (no legend
+ * canvas). */
+static int end_setup(struct shelf *sh, const float *pts, int n)
+{
+	float top = 1e30f, sx, sy, sx2, lo, hi, p0[3], v[3], d, ycut, fx[2];
+	int i, pass;
+
+	for (i = 0; i < n; i++) {
+		screen(sh, pts[3 * i], pts[3 * i + 1], pts[3 * i + 2], &sx, &sy);
+		top = sy < top ? sy : top;
+	}
+	screen(sh, sh->cx, sh->ytop, sh->zb, &sx, &sy);
+	top = sy < top ? sy : top;
+	sh->iy = (float)sh->y0 + 4 - top;
+	/* the height the page covers the front from */
+	ray(sh, (float)sh->x0 + (float)sh->w / 2, (float)sh->look.end_cut, p0,
+	    v);
+	d = hit(p0, v, (const float[3]){ 0, 0, 1 }, sh->zf);
+	ycut = d > 0 ? p0[1] + d * v[1] : sh->ytop - 10 * sh->U;
+	sh->ybot = ycut;
+	sh->ex = sh->cx - sh->wid;
+	sh->slant = 0;
+	for (pass = 0; pass < 2; pass++) {
+		/* the slant: the back top corner END_SLIVER left of the
+		 * front top corner */
+		lo = 0;
+		hi = 4;
+		screen(sh, sh->ex, sh->ytop, sh->zf, &sx, &sy);
+		for (i = 0; i < 40; i++) {
+			float s = (lo + hi) / 2;
+
+			screen(sh, sh->ex - s * (sh->zf - sh->zb), sh->ytop,
+			       sh->zb, &sx2, &sy);
+			if (sx - sx2 > END_SLIVER)
+				hi = s;
+			else
+				lo = s;
+		}
+		sh->slant = lo;
+		/* the place: the leftmost on the asked column */
+		lo = sh->cx - 20 * sh->wid;
+		hi = sh->cx;
+		for (i = 0; i < 40; i++) {
+			sh->ex = (lo + hi) / 2;
+			if (end_left(sh, ycut) <
+			    (float)(sh->x0 + sh->look.end_inset))
+				lo = sh->ex;
+			else
+				hi = sh->ex;
+		}
+		sh->ex = hi;
+	}
+	/* the front's box: right of its edge with the end (which leans a
+	 * little with the pitch), under its top edge, to the column's right */
+	screen(sh, sh->ex, sh->ytop - sh->ch, sh->zf, &fx[0], &sy);
+	sh->panel_top = (int)ceilf(2 * sy);
+	screen(sh, sh->ex, ycut, sh->zf, &fx[1], &sy);
+	sh->face_x0 = (int)ceilf(2 * fmaxf(fx[0], fx[1]));
+	sh->face_x1 = 2 * (sh->x0 + sh->w);
+	sh->face_y1 = 2 * sh->look.end_cut;
+	return 0;
+}
+
 int shelf_setup(struct shelf *sh, const float *pts, int n, float pitch,
 		float fill, int x0, int y0, int w, int legend_h,
 		float legend_mid, const struct shelf_look *look)
@@ -189,6 +291,10 @@ int shelf_setup(struct shelf *sh, const float *pts, int n, float pitch,
 	r3d_fit(&sh->cam, 0, pitch, pts, n, fill * (float)w, 1e6f);
 	sh->ix = (float)x0 + (float)w / 2;
 	sh->iy = 0;
+	if (look->end) {
+		sh->zf = hi[2] + 2.2f * sh->U;
+		return end_setup(sh, pts, n);
+	}
 	if (legend_h > 0) {
 		/* the shelf comes forward far enough to carry the legend in
 		 * front of the model, as wide as it can be with TEXT_PAD
@@ -237,6 +343,123 @@ void shelf_item(const struct shelf *sh, struct r3d_item *it,
 	it->x = sh->ix;
 	it->y = sh->iy;
 	it->scale = 1;
+}
+
+const struct shelf_look *shelf_look_theme(uint16_t page, float legend_gap)
+{
+	static struct shelf_look l;
+
+	if (theme_is_dark()) {
+		l.top[0] = 0x3A;
+		l.top[1] = 0x3D;
+		l.top[2] = 0x48;
+		l.edge_lift = 0.25f;
+		/* the front darker than in the light, so the hint buttons
+		 * (C_SURFACE) stand out on it as on a dark page */
+		l.face = 0.45f;
+	} else {
+		l.top[0] = 0xF0;
+		l.top[1] = 0xF2;
+		l.top[2] = 0xF6;
+		l.edge_lift = 0.45f;
+		l.face = 0.84f;
+	}
+	l.page = page;
+	l.legend_gap = legend_gap;
+	l.end = 0;
+	l.end_inset = 0;
+	l.end_cut = 0;
+	return &l;
+}
+
+const struct shelf_look *shelf_look_end(uint16_t page, int inset, int cut)
+{
+	static struct shelf_look l;
+
+	l = *shelf_look_theme(page, 0);
+	l.end = 1;
+	l.end_inset = inset;
+	l.end_cut = cut;
+	return &l;
+}
+
+/* ------------------------------------------------------ a posed model */
+
+void shelf_pose_free(struct shelf_mesh *pm)
+{
+	give(pm->v);
+	give(pm->t);
+	memset(pm, 0, sizeof(*pm));
+}
+
+int shelf_pose(struct shelf_mesh *pm, const struct x7_mesh *src, float lean,
+	       float turn)
+{
+	float a = lean * (float)M_PI / 180.0f, b = turn * (float)M_PI / 180.0f;
+	float ca = cosf(a), sa = sinf(a), cb = cosf(b), sb = sinf(b);
+	float lo = 1e30f;
+	int i, k;
+
+	shelf_pose_free(pm);
+	if (!src || src->nverts <= 0 || src->ntris <= 0)
+		return -1;
+	pm->v = take((size_t)src->nverts * sizeof(*pm->v));
+	pm->t = take((size_t)src->ntris * sizeof(*pm->t));
+	if (!pm->v || !pm->t) {
+		shelf_pose_free(pm);
+		return -1;
+	}
+	memcpy(pm->t, src->t, (size_t)src->ntris * sizeof(*pm->t));
+	for (i = 0; i < src->nverts; i++) {
+		float x = src->v[i].p[0], y = src->v[i].p[1];
+		float z = src->v[i].p[2];
+		float y1 = y * ca + z * sa, z1 = z * ca - y * sa;
+
+		pm->v[i].p[0] = x * cb + z1 * sb;
+		pm->v[i].p[1] = y1;
+		pm->v[i].p[2] = -x * sb + z1 * cb;
+		pm->v[i].part = 0xFF;
+		if (y1 < lo)
+			lo = y1;
+	}
+	pm->m = *src;
+	pm->m.v = pm->v;
+	pm->m.t = pm->t;
+	for (k = 0; k < 3; k++) {
+		pm->m.bmin[k] = 1e30f;
+		pm->m.bmax[k] = -1e30f;
+	}
+	for (i = 0; i < src->nverts; i++) {
+		pm->v[i].p[1] -= lo;
+		for (k = 0; k < 3; k++) {
+			pm->m.bmin[k] = fminf(pm->m.bmin[k], pm->v[i].p[k]);
+			pm->m.bmax[k] = fmaxf(pm->m.bmax[k], pm->v[i].p[k]);
+		}
+	}
+	return 0;
+}
+
+float *shelf_points(const struct shelf_mesh *pm)
+{
+	float *pts;
+	int i;
+
+	if (!pm->v || pm->m.nverts <= 0)
+		return NULL;
+	pts = take((size_t)pm->m.nverts * 3 * sizeof(float));
+	if (!pts)
+		return NULL;
+	for (i = 0; i < pm->m.nverts; i++) {
+		pts[3 * i] = pm->v[i].p[0];
+		pts[3 * i + 1] = pm->v[i].p[1];
+		pts[3 * i + 2] = pm->v[i].p[2];
+	}
+	return pts;
+}
+
+void shelf_points_free(float *pts)
+{
+	give(pts);
 }
 
 /* ------------------------------------------------------------ the grids */
@@ -968,6 +1191,133 @@ static void legend_lay(struct shelf *sh, const struct shadows *s,
 	}
 }
 
+/* ---------------------------------------------- a ledge with an end */
+
+/* the face of a ledge with an end a frame pixel shows: 0 none, 1 the
+ * top, 2 the bevel along the top's front edge (its highlight), 3 the
+ * front, 4 the end; *x, *y, *z where */
+static int end_hit(const struct shelf *sh, float sx, float sy, float *x,
+		   float *y, float *z)
+{
+	float p0[3], v[3], best = 1e30f, d, X, Y, Z, k = end_k(sh), den;
+	int what = 0;
+
+	ray(sh, sx, sy, p0, v);
+#define AT(dd)	(X = p0[0] + (dd) * v[0], Y = p0[1] + (dd) * v[1], \
+		 Z = p0[2] + (dd) * v[2])
+#define IN()	(X - sh->slant * Z >= k)
+	if (v[1] < -1e-9f) {
+		d = (sh->ytop - p0[1]) / v[1];
+		AT(d);
+		if (d > 0 && IN() && Z >= sh->zb && Z <= sh->zf - sh->ch) {
+			best = d;
+			what = 1;
+		}
+	}
+	if (fabsf(v[1] + v[2]) > 1e-9f) {
+		d = (sh->ytop + sh->zf - sh->ch - p0[1] - p0[2]) / (v[1] + v[2]);
+		AT(d);
+		if (d > 0 && d < best && IN() && Y >= sh->ytop - sh->ch &&
+		    Y <= sh->ytop) {
+			best = d;
+			what = 2;
+		}
+	}
+	if (fabsf(v[2]) > 1e-9f) {
+		d = (sh->zf - p0[2]) / v[2];
+		AT(d);
+		if (d > 0 && d < best && IN() && Y <= sh->ytop - sh->ch) {
+			best = d;
+			what = 3;
+		}
+	}
+	/* the end, its outline following the bevel at the top front corner */
+	den = v[0] - sh->slant * v[2];
+	if (p0[0] - sh->slant * p0[2] < k && fabsf(den) > 1e-9f) {
+		d = (k - p0[0] + sh->slant * p0[2]) / den;
+		AT(d);
+		if (d > 0 && d < best && Y <= sh->ytop && Z >= sh->zb &&
+		    Z <= sh->zf && Y + Z <= sh->ytop + sh->zf - sh->ch + 1e-4f) {
+			best = d;
+			what = 4;
+		}
+	}
+#undef IN
+#undef AT
+	if (what) {
+		*x = p0[0] + best * v[0];
+		*y = p0[1] + best * v[1];
+		*z = p0[2] + best * v[2];
+	}
+	return what;
+}
+
+/* The whole picture of a ledge with an end: its top lit as the ledge's
+ * (with the model's shadows), the bright bevel along the top's front
+ * edge, the front a little darker lower down, the end a little darker
+ * than the front; the page elsewhere. Every pixel is traced to the face
+ * it shows: done once, when the scene is built. */
+static void end_picture(const struct shelf *sh, const struct shadows *s,
+			uint16_t *pic)
+{
+	const uint8_t *col = sh->look.top;
+	int rows = 240 - sh->y0, w = sh->w, i, j, k;
+	float fh = sh->ytop - sh->ch - sh->ybot;
+
+	for (j = 0; j < rows; j++) {
+		int fy = sh->y0 + j;
+
+		for (i = 0; i < w; i++) {
+			float x, y, z, c[3], base[3], f, t, p;
+			int fx = sh->x0 + i;
+			int what = end_hit(sh, (float)fx + 0.5f, (float)fy + 0.5f,
+					   &x, &y, &z);
+
+			if (!what) {
+				pic[(size_t)j * w + i] = sh->look.page;
+				continue;
+			}
+			p = pool_x(sh, x);
+			t = fh > 0 ? (sh->ytop - sh->ch - y) / fh : 0;
+			t = t < 0 ? 0 : t > 1 ? 1 : t;
+			for (k = 0; k < 3; k++)
+				base[k] = col[k];
+			switch (what) {
+			case 1: {
+				float back = (sh->zf - z) / (sh->zf - sh->zb);
+
+				back = back < 0 ? 0 : back > 1 ? 1 : back;
+				f = (0.90f + 0.10f * p * pool_z(sh, z)) *
+				    (1 - 0.10f * back) * shade(s, x, z);
+				break;
+			}
+			case 2:
+				for (k = 0; k < 3; k++)
+					base[k] = col[k] + (255 - col[k]) *
+						  sh->look.edge_lift;
+				f = 0.94f + 0.06f * p;
+				break;
+			case 3:
+				for (k = 0; k < 3; k++)
+					base[k] = col[k] * sh->look.face;
+				f = (0.92f + 0.08f * p) * (1 - 0.12f * t);
+				break;
+			default:
+				for (k = 0; k < 3; k++)
+					base[k] = col[k] * sh->look.face *
+						  END_SHADE;
+				/* a little darker further back */
+				f = (1 - 0.06f * (sh->zf - z) /
+					 (sh->zf - sh->zb)) * (1 - 0.12f * t);
+				break;
+			}
+			for (k = 0; k < 3; k++)
+				c[k] = base[k] * f;
+			pic[(size_t)j * w + i] = dith(c, fx, fy);
+		}
+	}
+}
+
 /* ------------------------------------------------------------ building */
 
 int shelf_build(struct shelf *sh, const struct x7_mesh *const *meshes,
@@ -1016,12 +1366,15 @@ int shelf_build(struct shelf *sh, const struct x7_mesh *const *meshes,
 	ybot = hit(p0, v, fwd, sh->zf);
 	ybot = ybot > 0 ? p0[1] + ybot * v[1] : sh->ytop - 10 * sh->U;
 	pic = sh->pic[next];
+	if (sh->look.end)
+		end_picture(sh, &s, pic);
 	for (y = 0; y < rows; y++) {
 		uint16_t *row = pic + (size_t)y * (size_t)sh->w;
 
-		picture_row(sh, &s, sh->y0 + y, ybot, row,
-			    prev ? prev + (size_t)y * (size_t)sh->w : NULL,
-			    win);
+		if (!sh->look.end)
+			picture_row(sh, &s, sh->y0 + y, ybot, row,
+				    prev ? prev + (size_t)y * (size_t)sh->w :
+				    NULL, win);
 		sh->rowdiff[sh->y0 + y] = !prev ||
 			memcmp(row, prev + (size_t)y * (size_t)sh->w,
 			       (size_t)sh->w * sizeof(*row)) != 0;
@@ -1117,6 +1470,31 @@ void shelf_draw(struct shelf *sh, float mix, struct r3d_item *items,
 					a + (a >> 7));
 		}
 	}
+}
+
+void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems)
+{
+	const uint16_t *now = sh->pic[sh->cur];
+	int y, i;
+
+	for (y = sh->y0; y < 240; y++) {
+		uint16_t *row = gfx_lo[y] + sh->x0;
+		int x;
+
+		if (now) {
+			memcpy(row, now + (size_t)(y - sh->y0) * (size_t)sh->w,
+			       (size_t)sh->w * sizeof(*row));
+		} else {
+			for (x = 0; x < sh->w; x++)
+				row[x] = sh->look.page;
+		}
+		memset(gfx_zb[y] + sh->x0, 0, (size_t)sh->w * sizeof(float));
+	}
+	for (i = 0; i < nitems; i++)
+		r3d_draw(&items[i], sh->y0, 240);
+	r3d_flush_glass();
+	if (r3d_glow_pending())
+		r3d_glow_halo(0);	/* no glow on a shelf model */
 }
 
 void shelf_free(struct shelf *sh)

@@ -20,6 +20,7 @@
 #include "gfx.h"
 #include "cjkfont.h"
 #include "font_roboto.h"
+#include "textshape.h"
 
 #define HI_N	(480 * 640)
 #define LO_N	(240 * 320)
@@ -361,35 +362,10 @@ static int sparse_find(const struct x7_font *x, int cp)
 }
 
 /* the next code point; *s advances past it. A broken sequence or a
- * control character: '?'. */
+ * control character: '?'. (textshape.c reads the same way.) */
 static int utf8_next(const char **s)
 {
-	const unsigned char *p = (const unsigned char *)*s;
-	int cp;
-
-	if (p[0] < 0x80) {
-		cp = p[0];
-		*s += 1;
-	} else if ((p[0] & 0xe0) == 0xc0 && (p[1] & 0xc0) == 0x80) {
-		cp = ((p[0] & 0x1f) << 6) | (p[1] & 0x3f);
-		*s += 2;
-	} else if ((p[0] & 0xf0) == 0xe0 && (p[1] & 0xc0) == 0x80 &&
-		   (p[2] & 0xc0) == 0x80) {
-		cp = ((p[0] & 0x0f) << 12) | ((p[1] & 0x3f) << 6) |
-		     (p[2] & 0x3f);
-		*s += 3;
-	} else if ((p[0] & 0xf8) == 0xf0 && (p[1] & 0xc0) == 0x80 &&
-		   (p[2] & 0xc0) == 0x80 && (p[3] & 0xc0) == 0x80) {
-		cp = ((p[0] & 0x07) << 18) | ((p[1] & 0x3f) << 12) |
-		     ((p[2] & 0x3f) << 6) | (p[3] & 0x3f);
-		*s += 4;
-	} else {
-		cp = '?';
-		*s += 1;
-	}
-	if (cp < 32)
-		cp = '?';
-	return cp;
+	return ts_utf8_next(s);
 }
 
 /* the glyph of cp in the text size whose Latin-1 table is f, and the
@@ -453,11 +429,112 @@ static const struct x7_glyph *glyph_of(const struct x7_font *f, int cp,
 	return &f->glyphs['?' - f->first];
 }
 
+/* ------------------------------------------------- right-to-left text */
+
+static int ui_rtl;		/* the UI reads right to left */
+static int para_dir = -1;	/* gfx_text_para()'s direction for all its
+				   lines (TS_LTR, TS_RTL); -1 each line its
+				   first strong character's */
+
+void gfx_text_set_rtl(int rtl)
+{
+	ui_rtl = rtl != 0;
+}
+
+int gfx_text_is_rtl(const char *utf8)
+{
+	return ts_direction(utf8, ui_rtl);
+}
+
+/* the bytes looked at for right-to-left characters: the most a line's
+ * layout reads (TS_MAX characters), so that breaking a long text into
+ * lines does not read the rest of it again for every line */
+#define SCAN_BYTES	((size_t)TS_MAX * 4)
+
+/* Text drawn as it always was. Every function here asks the same
+ * question of the same bytes, so a text is measured the way it is drawn.
+ * Plain: no right-to-left character, joiner or direction mark in it, and
+ * either a left-to-right UI, or a line that reads left to right anyway
+ * (its first strong character is Latin, or gfx_text_para() said so): then
+ * every level is 0 and nothing is reshaped, reordered or mirrored, the
+ * very pixels of the plain path. Anything else is shaped and put in bidi
+ * order (in a right-to-left UI "(3)" and "-5" turn). */
+static int plain(const char *utf8)
+{
+	if (ts_has_rtl(utf8, SCAN_BYTES))
+		return 0;
+	if (!ui_rtl || para_dir == TS_LTR)
+		return 1;
+	return para_dir != TS_RTL && ts_direction(utf8, 1) == 0;
+}
+
+static int line_dir(void)
+{
+	return para_dir >= 0 ? para_dir : ui_rtl ? TS_AUTO_RTL : TS_AUTO_LTR;
+}
+
+/* a shaped character's advance, 1/64 px (0: not drawn) */
+static int adv_of(const struct x7_font *f, uint32_t cp)
+{
+	struct x7_glyph buf;
+	const uint8_t *alpha;
+
+	return cp ? (int)glyph_of(f, (int)cp, &buf, &alpha)->adv : 0;
+}
+
+static int shaped_adv(const struct x7_font *f, const struct ts_char *c)
+{
+	return adv_of(f, c->cp);
+}
+
+/* The glyphs of one line: shaped, with their levels. A bracket on a
+ * right-to-left level is drawn mirrored (ts_reorder() swaps it), and its
+ * mirror image may be wider or narrower: drawn() is the glyph drawing and
+ * measuring both use. */
+static int shape_line(const char *utf8, struct ts_char *c)
+{
+	int n = ts_shape(utf8, c, TS_MAX);
+
+	ts_levels(c, n, line_dir());
+	return n;
+}
+
+static uint32_t drawn(const struct ts_char *c)
+{
+	return (c->level & 1) && c->cp ? ts_mirror(c->cp) : c->cp;
+}
+
+/* the width of shaped text: exactly the glyphs complex_text() draws (the
+ * order does not change it, so it is not made) */
+static int complex_width(const struct x7_font *f, const char *utf8)
+{
+	struct ts_char c[TS_MAX];
+	int n = shape_line(utf8, c), pen = 0, i;
+
+	for (i = 0; i < n; i++)
+		pen += adv_of(f, drawn(&c[i]));
+	return (pen + 32) >> 6;
+}
+
 int gfx_text_has(int size, const char *utf8)
 {
 	const struct x7_font *f = font_for(size);
 	const char *s = utf8;
 
+	if (!plain(utf8)) {
+		struct ts_char c[TS_MAX];
+		int n = shape_line(utf8, c), i;
+
+		for (i = 0; i < n; i++) {
+			struct x7_glyph buf;
+			const uint8_t *alpha;
+
+			if (c[i].cp && !find_glyph(f, (int)drawn(&c[i]), &buf,
+						   &alpha))
+				return 0;
+		}
+		return 1;
+	}
 	while (*s) {
 		struct x7_glyph buf;
 		const uint8_t *alpha;
@@ -515,12 +592,14 @@ int gfx_text_ascent(int size)
 	return (int)font_for(size)->ascent;
 }
 
-int gfx_text_width(int size, const char *utf8)
+/* the width gfx_text() draws the text at, whichever path it takes */
+static int text_width(const struct x7_font *f, const char *utf8)
 {
-	const struct x7_font *f = font_for(size);
 	const char *s = utf8;
 	int pen = 0;
 
+	if (!plain(utf8))
+		return complex_width(f, utf8);
 	while (*s) {
 		struct x7_glyph buf;
 		const uint8_t *alpha;
@@ -531,40 +610,95 @@ int gfx_text_width(int size, const char *utf8)
 	return (pen + 32) >> 6;
 }
 
+int gfx_text_width(int size, const char *utf8)
+{
+	return text_width(font_for(size), utf8);
+}
+
+/* one glyph with its pen at pen (1/64 px), on Roboto's baseline (every
+ * glyph, CJK and Arabic too) */
+static void put_glyph(const struct x7_font *f, const struct x7_glyph *g,
+		      const uint8_t *alpha, int pen, int top, uint16_t c)
+{
+	int gx = (pen + 32) >> 6;
+	int gy = top + (int)f->ascent + g->yoff;
+	int i, j;
+
+	if (g->w == 0 || g->h == 0)
+		return;
+	for (j = 0; j < (int)g->h; j++) {
+		int y = gy + j;
+		const uint8_t *row;
+
+		if (y < clip_y0 || y >= clip_y1)
+			continue;
+		row = &alpha[g->off + (size_t)j * g->w];
+		for (i = 0; i < (int)g->w; i++) {
+			int a = row[i];
+
+			if (a)
+				cover(gx + g->xoff + i, y, c, a);
+		}
+	}
+}
+
+#ifdef X7_HEADLESS
+/* the test build: how far the last gfx_text() moved its pen, 1/64 px */
+static int drawn_adv;
+
+int gfx_text_drawn_width(void)
+{
+	return (drawn_adv + 32) >> 6;
+}
+#define DRAWN(adv)	(drawn_adv = (adv))
+#else
+#define DRAWN(adv)	((void)0)
+#endif
+
+/* right-to-left text: shaped, in bidi order, from the left at x */
+static void complex_text(const struct x7_font *f, int x, int top,
+			 uint16_t c, const char *utf8)
+{
+	struct ts_char ch[TS_MAX];
+	uint16_t order[TS_MAX];
+	int n = shape_line(utf8, ch), pen = x * 64, i;
+
+	ts_reorder(ch, n, order);	/* mirrors as drawn() says */
+	for (i = 0; i < n; i++) {
+		const struct ts_char *t = &ch[order[i]];
+		struct x7_glyph buf;
+		const uint8_t *alpha;
+		const struct x7_glyph *g;
+
+		if (!t->cp)
+			continue;
+		g = glyph_of(f, (int)t->cp, &buf, &alpha);
+		put_glyph(f, g, alpha, pen, top, c);
+		pen += (int)g->adv;
+	}
+	DRAWN(pen - x * 64);
+}
+
 void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 {
 	const struct x7_font *f = font_for(size);
 	const char *s = utf8;
 	int pen = x * 64;	/* x may be left of the screen */
 
+	if (!plain(utf8)) {
+		complex_text(f, x, top, c, utf8);
+		return;
+	}
 	while (*s) {
 		struct x7_glyph buf;
 		const uint8_t *alpha;
 		const struct x7_glyph *g = glyph_of(f, utf8_next(&s), &buf,
 						    &alpha);
-		/* every glyph, CJK too, on Roboto's baseline */
-		int gx = (pen + 32) >> 6;
-		int gy = top + (int)f->ascent + g->yoff;
-		int i, j;
 
+		put_glyph(f, g, alpha, pen, top, c);
 		pen += (int)g->adv;
-		if (g->w == 0 || g->h == 0)
-			continue;
-		for (j = 0; j < (int)g->h; j++) {
-			int y = gy + j;
-			const uint8_t *row;
-
-			if (y < clip_y0 || y >= clip_y1)
-				continue;
-			row = &alpha[g->off + (size_t)j * g->w];
-			for (i = 0; i < (int)g->w; i++) {
-				int a = row[i];
-
-				if (a)
-					cover(gx + g->xoff + i, y, c, a);
-			}
-		}
 	}
+	DRAWN(pen - x * 64);
 }
 
 void gfx_text_center(int cx, int top, int size, uint16_t c, const char *utf8)
@@ -575,6 +709,43 @@ void gfx_text_center(int cx, int top, int size, uint16_t c, const char *utf8)
 void gfx_text_right(int right, int top, int size, uint16_t c, const char *utf8)
 {
 	gfx_text(right - gfx_text_width(size, utf8), top, size, c, utf8);
+}
+
+/* Shaped text cut with "...": whole characters in logical order (the
+ * "..." then goes to the line's end, the left in right-to-left text).
+ * The cut changes the last letter's form, so the result is measured
+ * shaped and shortened until it fits. */
+static void complex_fit(char *dst, size_t n, const struct x7_font *f,
+			int maxw, const char *utf8)
+{
+	struct ts_char c[TS_MAX];
+	int cnt = ts_shape(utf8, c, TS_MAX), k, pen = 0, limit;
+	size_t len;
+
+	/* a first guess from the logical advances, then the exact width */
+	limit = (maxw - text_width(f, "...")) * 64;
+	for (k = 0; k < cnt; k++) {
+		int adv = shaped_adv(f, &c[k]);
+
+		if (pen + adv > limit)
+			break;
+		pen += adv;
+	}
+	for (;;) {
+		/* k characters kept (a text longer than TS_MAX characters
+		 * keeps at most those) */
+		len = k < cnt ? c[k].src :
+		      cnt ? (size_t)c[cnt - 1].src + c[cnt - 1].len : 0;
+		if (len + 4 > n) {
+			k--;
+			continue;
+		}
+		memcpy(dst, utf8, len);
+		memcpy(dst + len, "...", 4);
+		if (k <= 0 || text_width(f, dst) <= maxw)
+			return;
+		k--;
+	}
 }
 
 /* cut with "..." so the text fits maxw px; the result is in dst */
@@ -595,6 +766,10 @@ void gfx_text_fit(char *dst, size_t n, int size, int maxw, const char *utf8)
 
 	if (gfx_text_width(size, utf8) <= maxw) {
 		snprintf(dst, n, "%s", utf8);
+		return;
+	}
+	if (!plain(utf8)) {
+		complex_fit(dst, n, f, maxw, utf8);
 		return;
 	}
 	limit = (maxw - gfx_text_width(size, "...")) * 64;
@@ -653,6 +828,7 @@ static int no_line_start(int cp)
 
 	if (cp < 0x3000)
 		return cp == 0x2019 || cp == 0x201D || cp == 0x2026 ||
+		       cp == 0x060C || cp == 0x061B || cp == 0x061F ||
 		       (cp > 0 && cp < 0x80 && strchr(",.;:!?)]}", cp));
 	for (i = 0; i < sizeof(marks) / sizeof(marks[0]); i++)
 		if (marks[i] == cp)
@@ -678,12 +854,131 @@ static int no_line_end(int cp)
 	return 0;
 }
 
+/* the width [s, s + len) is drawn at, alone on its line */
+static int span_width(const struct x7_font *f, const char *s, size_t len)
+{
+	char tmp[TS_MAX * 4 + 1];
+
+	if (len >= sizeof(tmp))
+		len = sizeof(tmp) - 1;
+	memcpy(tmp, s, len);
+	tmp[len] = 0;
+	return text_width(f, tmp);
+}
+
+/* gfx_text_line() for shaped text: the same rules over the shaped
+ * advances. A bracket counts at the wider of its two shapes (its level,
+ * and so whether it is mirrored, is only known for the line). The line
+ * chosen is then measured as it will be drawn (its last letter may take
+ * another form alone) and goes back a break, or a character, while it is
+ * too wide. A line's worth of characters is shaped, with a margin: every
+ * drawn character is 2 px wide or more. */
+/* what complex_line()'s first pass found, as byte offsets into the text
+ * (the shaped characters are gone by then: the stack stays shallow while
+ * the line is measured) */
+struct line_scan {
+	uint16_t at[TS_MAX + 1];	/* each character's start, then the end */
+	uint16_t brk[TS_MAX];		/* the breaks that fit */
+	int n, nb;
+	size_t best;
+};
+
+static __attribute__((noinline)) void
+line_scan(const struct x7_font *f, int maxw, const char *s,
+	  struct line_scan *ls)
+{
+	struct ts_char c[TS_MAX];
+	int want = maxw / 2 + 64, n, i;
+	size_t best = 0, cut = 0, end;
+	int have_best = 0, have_cut = 0;
+	int pen = 0, prev_cjk = 0, prev_cp = 0, limit = maxw * 64;
+
+	n = ts_shape(s, c, want < TS_MAX ? want : TS_MAX);
+	end = n ? (size_t)c[n - 1].src + c[n - 1].len : 0;
+	ls->nb = 0;
+	for (i = 0; i < n; i++) {
+		size_t at = c[i].src;
+		int cp = (int)c[i].orig, cjk = cjk_cp(cp);
+		int adv = shaped_adv(f, &c[i]), alt;
+
+		ls->at[i] = (uint16_t)at;
+		alt = adv_of(f, ts_mirror(c[i].cp));
+		if (alt > adv)
+			adv = alt;
+		if (at > 0 && !no_line_end(prev_cp) &&
+		    (cp == ' ' || ((cjk || prev_cjk) && !no_line_start(cp)))) {
+			if (pen + 32 > limit + 63)
+				break;
+			best = at;
+			have_best = 1;
+			ls->brk[ls->nb++] = (uint16_t)at;
+		}
+		if (!have_cut && pen + adv + 32 > limit + 63) {
+			cut = at;
+			have_cut = 1;
+		}
+		pen += adv;
+		prev_cjk = cjk;
+		prev_cp = cp;
+		if (have_cut && pen + 32 > limit + 63)
+			break;		/* no later break can fit */
+	}
+	for (; i < n; i++)
+		ls->at[i] = c[i].src;
+	ls->at[n] = (uint16_t)end;
+	ls->n = n;
+	if (n && i == n && !s[end] && pen + 32 <= limit + 63) {
+		best = end;
+		have_best = 1;
+	}
+	if (!have_best)
+		best = have_cut && cut > 0 ? cut : i == n ? end : 0;
+	ls->best = best;
+}
+
+static size_t complex_line(const struct x7_font *f, int maxw, const char *s,
+			   const char **next)
+{
+	struct line_scan ls;
+	const char *best;
+	int nb, k;
+
+	line_scan(f, maxw, s, &ls);
+	best = s + ls.best;
+	nb = ls.nb;
+	/* measured as drawn: back to the break before, else a character */
+	while (best > s && span_width(f, s, (size_t)(best - s)) > maxw) {
+		const char *was = best;
+
+		while (nb > 0 && s + ls.brk[nb - 1] >= best)
+			nb--;
+		if (nb > 0) {
+			best = s + ls.brk[--nb];
+			continue;
+		}
+		for (k = ls.n - 1; k > 0 && s + ls.at[k] >= best; k--)
+			;
+		best = s + ls.at[k];
+		if (best == was || k == 0)
+			break;
+	}
+	if (best == s && *s)
+		utf8_next(&best);
+	for (*next = best; **next == ' '; (*next)++)
+		;
+	while (best > s && best[-1] == ' ')
+		best--;
+	return (size_t)(best - s);
+}
+
 size_t gfx_text_line(int size, int maxw, const char *s, const char **next)
 {
 	const struct x7_font *f = font_for(size);
 	const char *p = s, *best = NULL, *cut = NULL;
 	int pen = 0, prev_cjk = 0, prev_cp = 0, limit = maxw * 64;
 
+	if (!plain(s))
+		return complex_line(f, maxw, s, next);
 	while (*p) {
 		struct x7_glyph buf;
 		const uint8_t *alpha;
@@ -706,6 +1001,10 @@ size_t gfx_text_line(int size, int maxw, const char *s, const char **next)
 		pen += adv;
 		prev_cjk = cjk;
 		prev_cp = cp;
+		/* past the edge no later break can fit: the rest of a long
+		 * text with no space is not read for every line */
+		if (cut && pen + 32 > limit + 63)
+			break;
 	}
 	if (!*p && pen + 32 <= limit + 63)
 		best = p;		/* the whole rest fits */
@@ -734,8 +1033,14 @@ int gfx_text_nlines(int size, int maxw, const char *s)
 int gfx_text_para(int x, int y, int size, int lh, int maxw, uint16_t c,
 		  const char *s)
 {
-	char line[256];
+	char line[TS_MAX * 4 + 1];	/* the longest line laid out */
+	int saved = para_dir;
 
+	/* every line in the paragraph's direction (a line of an Arabic
+	 * paragraph that starts with a Latin word stays right-to-left),
+	 * and a right-to-left paragraph's lines end at its right edge */
+	if (ui_rtl || ts_has_rtl(s, SCAN_BYTES))
+		para_dir = ts_direction(s, ui_rtl) ? TS_RTL : TS_LTR;
 	while (*s) {
 		const char *next;
 		size_t n = gfx_text_line(size, maxw, s, &next);
@@ -744,10 +1049,14 @@ int gfx_text_para(int x, int y, int size, int lh, int maxw, uint16_t c,
 			n = sizeof(line) - 1;
 		memcpy(line, s, n);
 		line[n] = 0;
-		gfx_text(x, y, size, c, line);
+		if (para_dir == TS_RTL)
+			gfx_text_right(x + maxw, y, size, c, line);
+		else
+			gfx_text(x, y, size, c, line);
 		y += lh;
 		s = next;
 	}
+	para_dir = saved;
 	return y;
 }
 

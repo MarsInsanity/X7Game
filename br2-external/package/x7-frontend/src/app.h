@@ -26,6 +26,8 @@ enum {
 			   page's own state waits in nav.c */
 	ST_SLIDE,	/* a move between pages: nav.c puts the frame together
 			   from two pictures */
+	ST_LOCK,	/* the PIN wheel before anything else: a PIN is set,
+			   or the play time is over for today */
 };
 
 extern int state;			/* the enum above */

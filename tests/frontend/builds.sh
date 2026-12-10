@@ -35,7 +35,14 @@ else
 	echo "SKIP: make (MIPS) - no mipsel-linux-gnu-gcc (install gcc-mipsel-linux-gnu)"
 fi
 echo "== extra warnings, one file at a time =="
-X="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror"
+# the translation header of its own, in the work directory: what make left
+# in the copy is gone after make clean (or never there when the MIPS pass
+# is skipped), and nothing is ever written into the source tree
+G=$X7TEST_WORK/builds-gen
+mkdir -p "$G"
+rm -f "$W"/i18n_data.h
+python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$G/i18n_data.h" >/dev/null || { echo "FAIL: gen.py"; rc=1; }
+X="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror -I$G"
 for f in $(make -s --no-print-directory -f Makefile -f <(printf 'print-sources:\n\t@echo $(SOURCES)\n') print-sources); do
 	gcc -O2 -std=gnu11 -DX7_HEADLESS $X -c -o "$X7TEST_WORK/pgx.o" "$f" || { echo "FAIL: $f (host headless)"; rc=1; }
 	gcc -O2 -std=gnu11 $X -c -o "$X7TEST_WORK/pgx.o" "$f" || { echo "FAIL: $f (host, device code path)"; rc=1; }

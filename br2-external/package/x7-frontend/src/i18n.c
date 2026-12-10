@@ -6,13 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "app.h"
 #include "bootfile.h"
 #include "cjkfont.h"
-#include "frame.h"
+#include "gfx.h"
 #include "i18n.h"
 #include "sysconf.h"
-#include "toast.h"
 
 /* how a language picks a plural form */
 enum {
@@ -20,16 +18,28 @@ enum {
 	PL_ONE,		/* 1, everything else */
 	PL_ZERO_ONE,	/* 0 and 1, everything else (French, Brazilian) */
 	PL_SLAVIC,	/* 1, 21, ...; 2-4, 22-24, ...; everything else */
+	PL_ARABIC,	/* 0; 1; 2; 3-10, 103-110 ...; 11-99, 111-199 ...;
+			   everything else (CLDR's six) */
 };
+
+/* Arabic, the one language with six plural forms, is in the tables only
+ * in a build with X7_ARABIC (until the pages are mirrored): the others
+ * keep their three slots */
+#ifdef X7_ARABIC
+#define I18N_FORMS	6
+#else
+#define I18N_FORMS	3
+#endif
 
 struct i18n_entry {
 	const char *key;
-	const char *val[3];	/* the string, or a plural's forms */
+	const char *val[I18N_FORMS];	/* the string, or a plural's forms */
 };
 
 struct i18n_lang {
 	const char *id, *name;
 	int rule;
+	int rtl;		/* written right to left */
 	const struct i18n_entry *e;
 	int n;
 };
@@ -70,10 +80,11 @@ const char *i18n_tr(const char *key)
 	return e ? e->val[0] : key;
 }
 
-/* the form of rule for n: 0, 1 or 2 */
+/* the form of rule for n: 0 .. 5 (pick() keeps it within the table) */
 static int form_of(int rule, long n)
 {
-	long a = n < 0 ? -n : n;
+	/* unsigned: LONG_MIN has no positive twin */
+	unsigned long a = n < 0 ? 0UL - (unsigned long)n : (unsigned long)n;
 
 	switch (rule) {
 	case PL_ONE:
@@ -87,6 +98,14 @@ static int form_of(int rule, long n)
 		    (a % 100 < 12 || a % 100 > 14))
 			return 1;
 		return 2;
+	case PL_ARABIC:
+		if (a <= 2)
+			return (int)a;		/* zero, one, two */
+		if (a % 100 >= 3 && a % 100 <= 10)
+			return 3;		/* few */
+		if (a % 100 >= 11)
+			return 4;		/* many */
+		return 5;			/* other: 100, 101, 102 ... */
 	}
 	return 0;
 }
@@ -94,7 +113,11 @@ static int form_of(int rule, long n)
 static const char *pick(const struct i18n_entry *e, int f)
 {
 	/* a language with fewer forms than its rule names: the last one
-	 * it has */
+	 * it has (and never a slot the build's tables do not have) */
+	if (f >= I18N_FORMS)
+		f = I18N_FORMS - 1;
+	if (f < 0)
+		f = 0;
 	while (f > 0 && !e->val[f])
 		f--;
 	return e->val[f];
@@ -145,11 +168,25 @@ int i18n_find(const char *id)
 	return -1;
 }
 
+int i18n_rtl(void)
+{
+	return i18n_langs[cur].rtl;
+}
+
 static void use(int i)
 {
 	cur = i;
 	/* Japanese takes the Japanese glyph shapes */
 	cjk_prefer_jp(!strcmp(i18n_langs[i].id, "ja"));
+	/* a line with no strong character reads the UI's way */
+	gfx_text_set_rtl(i18n_langs[i].rtl);
+}
+
+/* The frontend drops its toast and repaints every page when the language
+ * changes (hooks.c has the real one). x7ui draws every frame whole and
+ * has no toast up at that moment, so it has nothing to follow it with. */
+void __attribute__((weak)) i18n_follow(void)
+{
 }
 
 static void mirror_sync(void)
@@ -185,13 +222,16 @@ void i18n_set(int i)
 		use(i);
 		/* every text on every page changes; a toast up says its
 		 * words in the old language: it goes */
-		toast_drop();
-		force_next_full = 1;
-		ui_seq++;
+		i18n_follow();
 	}
 	/* checked even when the language stays: a write that failed
 	 * earlier is tried again */
 	mirror_sync();
+}
+
+void i18n_set_silent(int i)
+{
+	use(i < 0 || i >= NLANG ? 0 : i);
 }
 
 void i18n_init(void)

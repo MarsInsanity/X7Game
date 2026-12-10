@@ -9,10 +9,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "gamelist.h"
 #include "games.h"
 #include "gmeta.h"
+#include "sysconf.h"
 
 /* copy the text [src, end) into dst (capacity cap, NUL included) without
  * cutting a UTF-8 character in half; a broken sequence counts as its
@@ -149,6 +151,101 @@ void gmeta_fill(struct gmeta *m, const char *rating, const char *releasedate,
 		gm_text(m->developer, sizeof(m->developer), developer);
 	if (publisher)
 		gm_text(m->publisher, sizeof(m->publisher), publisher);
+}
+
+/* ------------------------------------------------------ what is hidden */
+
+int gmeta_hide_nongames(void)
+{
+	return sysconf_get_bool(SC_HIDE_NONGAMES, 1);
+}
+
+int gmeta_hide_unscraped(void)
+{
+	return sysconf_get_bool(SC_HIDE_UNSCRAPED, 0);
+}
+
+int gmeta_hiding(void)
+{
+	return gmeta_hide_nongames() || gmeta_hide_unscraped();
+}
+
+int gmeta_set_hide(const char *which, int on)
+{
+	return sysconf_set_int(which, on ? 1 : 0);
+}
+
+static int hides_with(const struct gmeta *m, int nongames, int unscraped)
+{
+	if (nongames && (m->flags & (GMETA_NOTGAME | GMETA_HIDDEN)))
+		return 1;
+	return unscraped && (m->flags & GMETA_SCRAPED) &&
+	       !(m->flags & GMETA_LISTED);
+}
+
+int gmeta_hides(const struct gmeta *m)
+{
+	return hides_with(m, gmeta_hide_nongames(), gmeta_hide_unscraped());
+}
+
+static const char *skip_blanks(const char *s)
+{
+	while (*s == ' ' || *s == '\t')
+		s++;
+	return s;
+}
+
+int gmeta_notgame_name(const char *name)
+{
+	const char *s;
+
+	if (!name)
+		return 0;
+	s = skip_blanks(name);
+	if (strncasecmp(s, "zzz", 3))
+		return 0;
+	s = skip_blanks(s + 3);
+	if (*s != '(')
+		return 0;
+	s = skip_blanks(s + 1);
+	if (strncasecmp(s, "notgame", 7))
+		return 0;
+	return *skip_blanks(s + 7) == ')';
+}
+
+int gmeta_true(const char *s)
+{
+	const char *e;
+	size_t n;
+
+	if (!s)
+		return 0;
+	s = skip_blanks(s);
+	for (e = s; *e && *e != ' ' && *e != '\t' && *e != '\r' && *e != '\n';
+	     e++)
+		;
+	n = (size_t)(e - s);
+	return (n == 4 && !strncasecmp(s, "true", 4)) ||
+	       (n == 3 && !strncasecmp(s, "yes", 3)) ||
+	       (n == 1 && *s == '1');
+}
+
+int gmeta_keep_shown(struct ggame *g, int n)
+{
+	/* the settings once, not once a game (a set holds thousands) */
+	int nongames = gmeta_hide_nongames(), unscraped = gmeta_hide_unscraped();
+	int i, k = 0;
+
+	if (!nongames && !unscraped)
+		return n;
+	for (i = 0; i < n; i++) {
+		if (hides_with(&g[i].meta, nongames, unscraped))
+			continue;
+		if (k != i)
+			g[k] = g[i];
+		k++;
+	}
+	return k;
 }
 
 const struct gmeta *gmeta_get(int sys, int game)

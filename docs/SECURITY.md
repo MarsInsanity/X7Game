@@ -1,0 +1,884 @@
+# Security: the PIN, child mode and the play time limit
+
+The console is a shared toy. This page is the parent's side of it: a PIN at
+start-up, a child mode that hides part of the games and the Settings, and a
+play time allowance - rest as long as play - with a warning before it runs
+out.
+
+The code is `br2-external/package/x7-frontend/src/security.c` (with
+`security.h`); the pages that show it are the frontend's, like every other
+Settings page. This file is the design: what it stores, how the pieces fit,
+and what it honestly cannot do.
+
+## 1. What it is for, and what it is not
+
+**It stops** someone who picks up the console: a child, a younger sibling, a
+guest. They cannot get past the start-up PIN, cannot see the systems and
+games the parent blocked, cannot open Settings to undo it, and cannot play
+past the allowance: the lock lifts by itself only after the same amount of
+rest, and a restart hands out nothing and does not reset the PIN.
+
+**It does not stop** anyone with the SD card, a card reader or the USB
+cable. Every part of this lives on the same SD card the games live on:
+
+- The boot partition is a FAT32 partition a PC mounts without a password.
+  The PIN is a salted hash, but a 4-digit PIN has 10,000 values; a PC can
+  try all of them off the card in minutes (see 3.3). The parent's lists of
+  blocked systems, games and apps are plain text there too.
+- The USB shell (`x7-console`) gives a root login to anyone who plugs the
+  cable in, and the console is root-only: from that shell the files can be
+  read, changed or deleted, and a hidden game can be started with
+  `x7-launch` directly.
+- Pulling the card out removes the games, but it also removes the lock
+  files, so the console starts unlocked (and with nothing to play).
+
+So this is a **parental-control and casual lock**, not security against an
+adult with a PC and the card. The recovery story is the same fact seen from
+the other side: whoever can delete a file on a PC can always get back in
+(3.6).
+
+Two smaller, real holes worth knowing:
+
+- The emulators have their own menus. RetroArch's menu can browse the card
+  and load any content it finds, and PCSX4All can load a disc image. Child
+  mode can hide an app (Apps > the app's switch), and the Apps tab goes
+  when no app is left; hiding RetroArch also takes away the only way to
+  browse the card, and the page says so. A game that *is* allowed still
+  runs an emulator that can reach the card: the limit and the hiding are
+  about the frontend's lists, not about the emulator.
+- The buttons are also read by `x7-hwmon` (for volume, brightness and the
+  idle timers). Nothing here depends on that; it is only mentioned so the
+  next reader does not expect a second lock there.
+
+## 2. Where the data lives
+
+Two files on the **boot partition** (`/boot/x7game/`, FAT32 "X7GAME",
+visible as `X7GAME/x7game/` on a PC):
+
+| File | Holds | Written |
+|---|---|---|
+| `/boot/x7game/security` | PIN hash + salt, attempts, child mode on/off and its lists, the play allowance | when the parent changes something, on a wrong PIN, when the PIN is entered |
+| `/boot/x7game/playtime` | this round's played, rested and rest-needed seconds | every 15 s of counting, when a game ends, when the rest completes |
+
+**Why the boot partition and not X7DATA:** the lock has to be there before
+X7DATA is. X7DATA can be missing, unformatted, pulled mid-game or turned
+read-only by an exFAT error, and the console must still boot locked and
+still know how much was played. The boot partition is the one that must be
+present for the console to start at all; the clock, the theme, the language
+and the brightness already live there for the same reason. It is also the
+partition the recovery story names (one file to delete, see 3.6).
+
+Both files are plain ASCII `key=value`, one key per line, written whole to a
+temporary file and renamed into place (a power cut leaves the old file or
+the new one, never half). A key this build does not know is dropped when the
+file is rewritten; unlike `x7-settings.cfg`, these two files belong to the
+program, not to the user.
+
+Exact formats are in section 8.
+
+## 3. The PIN
+
+### 3.1 What is stored
+
+A salted PBKDF2-HMAC-SHA256 hash, never the PIN:
+
+    pin_len=4
+    pin_iters=20000
+    pin_salt=<32 hex: 16 random bytes from /dev/urandom>
+    pin_hash=<64 hex: PBKDF2-HMAC-SHA256(digits, salt, iters), 32 bytes>
+
+`pin_len` and `pin_iters` are stored so a PIN keeps verifying after this
+build's constants change; raising the round count later only affects new
+PINs. The comparison is constant-time.
+
+**The KDF is in the frontend** (`security.c`): SHA-256, HMAC-SHA256 and
+PBKDF2 written out, about 250 lines, with no new dependency. The frontend
+links no crypto library (`-lm` only), and forking busybox `sha256sum` for
+each round would be far slower and no safer. The implementation is checked
+against the published FIPS 180-4, RFC 4231 and RFC 7914 vectors by the
+host tests.
+
+### 3.2 The cost, and where 20000 comes from
+
+The console's CPU is a 900 MHz MIPS. Generic C SHA-256 on a CPU of that
+class costs about 30-40 cycles per byte, so one PBKDF2 round (four 64-byte
+compressions, 256 bytes) is roughly 9-10 us, and 20000 rounds about
+**0.2 s** (say 0.15-0.3 s until it is measured on the device).
+
+The host timing, for reference, is about 0.96 us per round (a 4 GHz
+desktop), i.e. about 10 times faster. `SEC_KDF_ITERS` is a time budget,
+not a security number: 0.2 s is what a boot and an unlock can afford
+without feeling broken. To check the console once, change a PIN with
+`time` around it, or time `security`'s own bench in the test directory on
+the device.
+
+Raising it is safe at any time (the stored `pin_iters` wins). Lowering the
+constant does not weaken existing PINs.
+
+### 3.3 What a 4-digit PIN means against a PC
+
+At 1 us per round on a PC, one candidate costs 20 ms:
+
+- 4 digits (10,000): the whole space in about 3-4 minutes;
+- 6 digits (1,000,000): about 5-6 hours.
+
+That is the honest reason 4 digits is the default: it stops a child, not a
+parent's determined colleague. **Six digits is recommended** for a PIN the
+parent expects to matter beyond the room; the wheel takes them as easily as
+four (the boot screen shows as many slots as the PIN has).
+
+### 3.4 Entering it: the digit wheel
+
+A handheld has a D-pad, A/B, X/Y, START/SELECT, L1/R1, L2/R2 and VOL. A
+digit wheel is the same interaction as the console's own pickers (the clock
+and the brightness), so it is what a handheld user already knows:
+
+```
+                 Enter PIN
+        [ 4 ]  [ 2 ]  [ _ ]  [ _ ]
+          ^
+        D-pad left/right: which digit
+        D-pad up/down:     that digit, 0-9, wraps at the ends
+        A:                 next digit (on the last: enter)
+        START:             enter
+        B:                 back one digit, or cancel on the first
+        tries left: 5      (and, after too many: "Try again in 0:27")
+```
+
+- **Why a wheel and not a keypad grid:** a 3x4 keypad needs two dimensions
+  of movement and a visible cursor; a wheel needs one direction at a time
+  and shows every digit at once. Holding up/down repeats (the frontend's
+  key repeat already does), so 9 is a short press.
+- **Why not a button sequence** (press A, B, Y, ...): no progress to show,
+  no way to correct a mistake, and short sequences are easy to watch over
+  someone's shoulder.
+- Digits are **shown, not masked**: the screen is only readable from in
+  front, the parent is normally beside the child, and a child who can see a
+  typo can fix it instead of failing a try.
+- The same wheel page is used for the start-up lock, for the play-time lock
+  and for confirming a change in Settings; only the title and the hint row
+  change. Layout in the frontend's style: a centred card, the wheel, the
+  hint bar.
+
+**The length is the parent's choice when setting it.** Settings > Security >
+Device lock > PIN first asks "4, 5 or 6 digits?" (three cards, 4 suggested
+and already picked), then the wheel shows that many slots, twice (enter,
+then again to confirm). A PIN already set keeps its length; changing it
+asks again. 4 digits is the suggestion because it is quick to type on a
+D-pad; 6 is the one that matters against a PC with the card (3.3).
+
+At start-up the wheel is the whole screen: the Games page is not read or
+drawn before the PIN matches. With no PIN set, the console starts straight
+into Games.
+
+### 3.5 Wrong tries and waiting
+
+- Five tries, then a cool-down: **30 s, 60 s, 2 min, 4 min, 10 min**, and
+  10 min for every failure after that. The screen counts down; A does
+  nothing until it reaches zero.
+- The wait is a wall-clock time, so a restart does not skip it - as long as
+  the clock is set. With the clock unset (fresh card, first start) the wait
+  lives in RAM and a restart does clear it. That is accepted: a reboot
+  costs a boot, buys five more tries against a 4-digit PIN, and the child
+  who thinks of rebooting has usually already been stopped by the lock
+  screen itself.
+- A right PIN clears the count (and the stored cool-down).
+- Every wrong try costs one 0.2 s KDF, not more, so a child holding A
+  cannot burn the battery.
+
+### 3.6 Forgetting the PIN: the recovery
+
+**Delete `X7GAME/x7game/security` on a PC.** The console then starts with
+no PIN, no child mode and no limit; the games are untouched. That is the
+whole recovery, and it is deliberate: no reset button, no secret code and no
+"forgot PIN" link, because each of those would be a way for the child to get
+in too. It also means this file is the one thing to keep a copy of if the
+parent ever changes the PIN and forgets it (a copy back restores the old
+PIN, lists and limit).
+
+Deleting `X7GAME/x7game/playtime` resets **this round's** play time (the
+allowance starts from zero and any lock lifts), which is also useful when
+the allowance was reached early by mistake.
+
+## 4. Child mode
+
+Child mode is on or off, with a PIN (the same PIN as the lock), and it does
+four things:
+
+1. **The Settings tab is gone.** It cannot be reached with L1/R1; Games is
+   the only tab left.
+2. **Apps are chosen one by one.** The parent lists the apps a child may
+   use (4.1); the Apps tab disappears only when no app the card has is
+   visible. Hiding RetroArch also closes the card browser its menu is
+   (1).
+3. **Systems and games are hidden** as the parent chose them (below).
+4. **The play time allowance is active** (section 5).
+
+Leaving child mode needs the PIN: on the Games page, **SELECT** opens a
+small panel ("Child mode - enter PIN to leave"), and the same PIN page as
+the lock is shown. Wrong tries count against the same five, and the same
+cool-down applies. Turning child mode **on** needs no PIN (it only makes
+the console stricter); turning it **off** always goes through that panel,
+never through a Settings switch alone, because Settings is what it hides.
+
+### 4.1 Two ways to describe the list
+
+The parent picks one, and each keeps its own lists, so switching back and
+forth loses nothing:
+
+| | **Block selected** (the default) | **Allow selected** |
+|---|---|---|
+| For | "everything but these few" | "only these" |
+| A system is | visible unless the parent blocked it | visible only if the parent allowed it, or if one of its games is allowed |
+| A game is | visible unless it is blocked, or its system is | visible if its system is allowed (unless that one game was removed), or if the game itself is allowed |
+| An app is | visible unless the parent blocked it | visible only if the parent allowed it |
+| A new game in an allowed system | visible | visible |
+| A new game in a blocked / unlisted system | hidden | hidden |
+| A new app | visible | hidden until the parent allows it |
+| A new system added later | visible | hidden until the parent allows it |
+
+In **Block selected** a blocked system hides all of its games, and single
+games can be blocked inside a system that stays visible.
+
+In **Allow selected** an allowed system shows all of its games; to hide one
+of them only (a game the parent considers too hard, or a duplicate), the
+parent removes that single game from the review list, and the file records
+it as an exception (`allow_hide_game`). A game from a system that is *not*
+allowed can be allowed on its own; its system then shows, with only that
+game in it.
+
+Apps follow the same shape in both modes, on their own list: Block mode
+hides the apps on it, Allow mode shows only the apps on it. An app is
+identified by the id it is started with (the `<id>` of
+`Exec=x7-launch --app <id>`, or the `.app` file's name without its
+extension).
+
+This covers both cases with one rule set: "Block selected" for taking away
+a few games, "Allow selected" for when almost everything should go.
+
+**Empty Allow list = nothing visible.** Switching to Allow selected before
+choosing anything shows an empty Games page; the Child mode page says so
+("Nothing is allowed yet - add systems or games below") and offers a "Start
+from all systems, then remove" action (the page calls `sec_system_set()`
+for every system the card has, so the file gets one line per system).
+
+### 4.2 The pages
+
+Settings > Security (the PIN is needed to be here when child mode is on -
+which is to say the parent has already entered it):
+
+- **Device lock**: None / PIN. Choosing PIN asks the length first (4, 5 or
+  6; 4 suggested), then opens the wheel twice (enter, then again to
+  confirm). The row's subtitle shows "PIN, 4 digits" (its own length).
+- **Change PIN / Remove PIN** (asks for the current PIN; Remove asks for a
+  confirmation as well; Change asks the length again).
+- **Child mode**: a switch. Below it, when it is on:
+  - **Block selected / Allow selected**: two radio cards, with one line
+    each explaining the rule above.
+  - **Allowed systems**: every system the card has, with a switch each,
+    plus a search field like the Games page. A switch that is on means
+    "this system is usable in child mode, with all its games". Off means
+    the system is hidden (Block: blocked; Allow: not allowed). In Allow
+    mode a system whose switch is off can still be in the Games page
+    because one of its games was allowed on its own; the review list shows
+    exactly that.
+  - **Allowed apps**: every `.app` the card has, with a switch each (the
+    same switch meaning as the systems). Hiding RetroArch is the way to
+    take the card browser away, and the row says so.
+  - **Allowed games**: the review list (4.3), grouped by system.
+- **Play time**: Off, 30 min, 1 h, 1 h 30, 2 h, 3 h, and a row showing this
+  round's usage ("1 h 12 m of the 2 h allowance played") and, while the
+  console is locked, the rest left. Under it, always: "The time only
+  counts while the console is on".
+- A short paragraph at the bottom: "Forgot the PIN? Delete
+  X7GAME/x7game/security on a PC."
+
+Per-game choices are made on these pages, not in a game's own options panel:
+that panel stays about the game (its emulator, its cartridge colour).
+
+The page opens with `pd_security` in `setpages.c`; today that page is the
+"coming soon" placeholder. It follows the Settings pages' look (rows,
+switches, cards).
+
+### 4.3 The review list ("what a child can use")
+
+The list the parent needs is **everything** that ends up visible in child
+mode, with the ability to remove any of it in place, whatever the mode. It
+is built from the card and the lists together, not from the lists alone:
+
+- Walk the systems the card has. For each, show it if
+  `sec_system_visible(folder)`.
+- Under a shown system, walk its games and show the ones that
+  `sec_game_visible(folder, entry)` passes.
+- **Apps** are a short list of their own at the top of the page: every
+  `.app` the card has that `sec_app_visible(id)` passes.
+- Each row has a **Remove** action (X, with the usual confirmation): it
+  calls `sec_system_set(folder, 0)`, `sec_game_set(folder, entry, 0)` or
+  `sec_app_set(id, 0)`, in the mode child mode currently uses. In Allow
+  mode removing the last visible game of a system makes the system
+  disappear with it, and removing the last app makes the Apps tab go.
+- **Add** is the same page's other half: "Add systems" and "Add apps" (the
+  full lists with switches, from 4.2) and "Add games" (pick a system, then
+  its games, A to add, A again to remove). All of them write the same
+  lists.
+- Rows for entries that are **on the list but not on the card** (a game
+  deleted after it was blocked) are shown greyed at the end with the same
+  Remove action, so a stale entry can be cleaned up; the module's
+  `sec_list_count()` / `sec_list_item()` enumerate the stored entries for
+  exactly this (`SEC_LIST_SYS`, `SEC_LIST_GAME`, `SEC_LIST_GAME_HIDDEN`,
+  `SEC_LIST_APP`).
+- The list is capped by the card's own size (64 systems, 4096 entries per
+  list); a name longer than 340 bytes is skipped rather than cut.
+
+Because the review list is derived, it is always exact: what it shows is
+what the Games page will show, including games added to an allowed system
+since the parent last looked.
+
+## 5. The play time allowance
+
+### 5.1 What counts
+
+**Only time in a game or an app.** The frontend is a launcher; the minutes
+spent looking at the carousel are not what an allowance is about, and
+counting them would make a child's saved game end while they are reading a
+game's name. Counting starts when the emulator has been launched (`run_game`)
+and stops when it exits. An app counts as well (it is screen time too).
+
+The count is `CLOCK_MONOTONIC` time (the frontend's `now_ms()`), in one
+second ticks from the loop that already waits for the game. That loop is
+also where the limit acts, so nothing has to be added to `x7-hwmon`: the
+frontend is alive while a game runs (it forks and waits), and the emulator
+is its child.
+
+Two honest gaps:
+
+- A game started **from the USB shell** (not through the frontend) is not
+  counted, because no frontend is waiting on it.
+- If the frontend is killed while a game runs, the time since the last
+  write (at most 15 s) is lost. A restart picks the count up from the
+  card, so a crash in the in-game menu costs the same few seconds and
+  nothing more.
+
+Counting and writing stop entirely when the allowance is off or child mode
+is off, so an ordinary console never writes `playtime` at all.
+
+### 5.2 The rule: rest as long as play
+
+The parent sets an **allowance** (30 min, 1 h, ...). Only time in games and
+apps counts toward it. When it is used up the console **locks**: the
+Time's-up save and exit happen (5.5), and the lock lifts **by itself** once
+the same amount of console ON-time has passed as was played - play 1 h,
+rest 1 h. Menus, the lock screen and (where the clock counts it) standby
+add up toward the rest; a powered-off console adds nothing, because the
+clock stops with it. When the rest completes, both counters start from
+nothing and a fresh allowance begins.
+
+**No clock or date is used at all for this.** There is no "today", no
+midnight reset and no day key in the file: the counters run on the
+monotonic clock the frontend passes in, so setting the date forward or
+back changes nothing, and a console that was never given a date works
+exactly like one that was. The screens say plainly what the child can
+verify: **"The time only counts while the console is on"**, and the lock
+screen shows what is left - **"Play again in 42 min"**, counting down
+live (`sec_rest_left_s()`).
+
+One exception, and it is a different subsystem: the PIN's cool-down (3.5)
+is a wall-clock time, because a cool-down a restart could clear would be
+no cool-down at all. The play time never reads the wall clock.
+
+**"New day"** on the lock screen (after the PIN) is the parent's way to
+start over without waiting: it resets the played and rested counters at
+once, and a fresh allowance begins.
+
+### 5.3 Persistence
+
+`played_ms`, `rest_ms` and `rest_need_ms` are kept in memory and written to
+`playtime` **every 15 s of counting** (play or rest) and whenever a game
+ends; the rest completing writes at once. 15 s is short enough that a
+reboot does not buy meaningful time and long enough that the FAT writes
+stay negligible (about four small writes a minute while counting, and none
+otherwise). A reboot reloads both counters: a lock that was up when the
+power went off is still up, with the rest counted so far, and a round that
+completed stays completed. There is no way to reset it but the parent's
+"New day", setting a new allowance, or deleting the file on a PC.
+
+### 5.4 Warnings
+
+The tick reports `SEC_WARN_10` when ten minutes are left, `SEC_WARN_2` at
+two minutes (each once per round), and `SEC_OVER` at zero.
+
+- **On the frontend's pages**: a toast ("10 minutes of play time left"), the
+  usual look.
+- **In a game**: the frontend writes one line to the emulator's command
+  FIFO (`/run/x7-emu.cmd`, the same channel the in-game menu and the
+  volume/brightness pills use):
+
+      X7_OSD timer <minutes left>
+
+  The emulator (which already draws `X7_OSD volume|brightness <percent>`)
+  draws a timer banner over the game for a few seconds and carries on;
+  nothing is stopped, nothing is saved, and the game does not know it
+  happened. `sec_play_banner()` builds the line from the tick's events
+  (`10`, `2`, and `0` at the limit), so the thresholds live in one place.
+  A number of minutes is all the banner needs: no words to translate at
+  the emulator.
+
+**At zero**: the same line goes with 0, and the game is saved and closed as
+5.5 describes - a state into the "Time's up" slot, a short wait, then
+`SIGTERM` (which writes the saves and config and never skips the save: only
+one is ever sent). Then the frontend returns to its own screen and shows
+the **lock screen**: "Play time is over for today", the line "The time
+only counts while the console is on", and "Play again in 42 min" (live,
+5.2). B on that screen does not leave it (there is nothing behind it).
+
+The lock lifts by itself when the rest is done. The parent's PIN on that
+screen does **not** lift it - being present is not a new round - it opens
+the **"New day"** action instead, which resets both counters at once
+(5.2). The start-up lock shows the same PIN page; there, a correct PIN
+ends in the Games page - or, when the allowance is still used up, in this
+lock screen.
+
+### 5.5 Time's up: the save, the exit, and the resume
+
+The lock must not cost the child their progress, and it must not let the
+game keep running. So the exit is: save a state into a slot of its own, wait
+for it to be on the card, then the clean exit - and the next start of that
+game picks it up once.
+
+**The slot is 10.** The in-game menu uses 1..9 and its quick save is slot
+0, so 10 is the first number that belongs to nobody. RetroArch's command
+channel takes 0..999 and names the file from `runloop_get_savestate_path()`
+(so slot 10 is an ordinary numbered state); PCSX4All's channel takes 0..9
+today, and its state files are `<disc id>.<n>.sav` - the number is already
+free-form, so its parse cap becomes 99 (one line in its command channel;
+the in-game menu keeps its 1..9). Neither emulator has an "auto" state, so
+a numbered slot is the way.
+
+**At the limit**, in `wait_game()` when the tick reports `SEC_OVER`:
+
+1. write `X7_OSD timer 0` (5.4) - the timer banner;
+2. work out the state path for slot 10 from the emulator's `state=`
+   pattern (`/run/x7-emu.info`; in child mode it is under
+   `/share/saves-child/...`, 6.2) with `sec_state_path(pattern, 10)`, and
+   `unlink()` that one file - it is the dedicated slot, so "a file is
+   there" then means "this save wrote it", and no user state is touched;
+3. send `SAVE_STATE_SLOT 10` on the command FIFO;
+4. each loop iteration (about twice a second) call
+   `sec_wait_state(path, start, now_ms())`: 0 keep waiting, 1 the file is
+   there, 2 five seconds passed. Leave when (1 and at least
+   `SEC_LIMIT_BANNER_MS` (2 s) have passed, so the banner is seen) or on
+   2. A save that does not confirm still exits: the child does not get to
+   keep playing because the card was slow; it is logged, and the usual
+   `SIGTERM` still flushes the in-game SRAM and the emulator's config;
+5. on 1, `sec_resume_note(folder, entry, path)` - the record the next start
+   reads;
+6. `game_quit(&g)` (one SIGTERM: saves what it saves, then leaves), and the
+   lock screen from 5.4.
+
+Neither emulator finishes a save instantly: RetroArch's state task runs on
+the next frame and PCSX4All writes beside the file and renames it when
+complete, so the wait is a real one. 5 s is generous for a few hundred
+kilobytes on X7DATA.
+
+**Next start in child mode**, if `sec_resume_pending(folder, entry)`:
+
+- In `start_game()` the launch stage already knows (the record is on the
+  card, the game's folder and entry are at hand), so the toast
+  "Continuing where you left off" goes up with the launch animation, before
+  the emulator takes the screen.
+- The load itself needs content up: in `wait_game()`, as soon as
+  `/run/x7-emu.info` exists (the emulator writes it once its save folders
+  and pattern are known), send `LOAD_STATE_SLOT 10` on the FIFO, then call
+  `sec_resume_done(folder, entry)`. The record is cleared whether or not
+  the emulator took the load: a state that cannot be read is not tried
+  again every start, and the child lands in a new game instead of a loop.
+- In the in-game menu's **Load** page the state shows as an extra row,
+  **"Time's up"**, until it is overwritten (a later time's-up save replaces
+  it; loading it in the menu is allowed like any other state).
+
+The record lives in the playtime file (`resume_folder`, `resume_entry`,
+`resume_state`), so it survives a restart; it is cleared when the state is
+loaded, when the file is gone (deleted in Storage or by the menu), or when
+a new time's-up save replaces it. While child mode is off the record is
+ignored (the parent's session never loads the child's state) but kept, so
+the child picks it up when child mode comes back. The whole thing only
+ever happens in child mode, because only child mode has a limit.
+
+This is a convenience, not a rescue: if the card is full or pulled, the
+state is not written, the game still exits, and the child starts fresh
+next time (the SRAM saves the emulator flushed are still there).
+
+## 6. Saves in child mode
+
+Child mode uses **its own saves and save states for every game, starting
+fresh**. The parent's saves are never read and never written while child
+mode is on, and a child's progress never lands in the parent's files: a
+child cannot overwrite a parent's late-game state by pressing Save, and a
+parent cannot lose the child's progress by loading their own.
+
+### 6.1 One switch, in the environment
+
+The frontend has one fact to pass down: `sec_save_profile()` returns
+`"child"` while child mode is on and `""` otherwise. `launch.c` puts it in
+the game's environment, next to the existing `X7_EXTERNAL_MENU=1`:
+
+```c
+	setenv("X7_SAVE_PROFILE", sec_save_profile(), 1);
+```
+
+`x7-launch` reads it once and turns it into directories. Nothing in the
+emulator is patched: both already take their save locations from
+configuration or environment.
+
+### 6.2 The folders
+
+`/share/saves-child/` mirrors the normal layout one level down:
+
+| What | Normal | Child mode |
+|---|---|---|
+| RetroArch battery saves | `/share/saves` | `/share/saves-child` |
+| RetroArch save states | `/share/saves` | `/share/saves-child` |
+| RetroArch screenshots | `/share/screenshots` | `/share/saves-child/screenshots` |
+| PCSX4All memory cards | `/share/saves/psx/memcards` | `/share/saves-child/psx/memcards` |
+| PCSX4All save states | `/share/saves/psx/states` | `/share/saves-child/psx/states` |
+
+How `x7-launch` gets there:
+
+- **RetroArch** takes `savefile_directory`, `savestate_directory` and
+  `screenshot_directory` from its config. `x7-launch` writes the three lines
+  for the child profile to `/run/x7-profile.cfg` (RAM) and passes it after
+  the fixed append config, as
+  `--appendconfig "/usr/share/x7game/retroarch-fixed.cfg|/run/x7-profile.cfg"`
+  (RetroArch loads `|`-separated files in order, so the profile's values
+  win; the fixed file stays read-only and is used alone for normal
+  launches):
+
+      savefile_directory = "/share/saves-child"
+      savestate_directory = "/share/saves-child"
+      screenshot_directory = "/share/saves-child/screenshots"
+
+- **PCSX4All** already reads `PCSX4ALL_SAVE_DIR` (its default is
+  `/share/saves/psx`), with `memcards/` and `states/` under it:
+
+      PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+
+- The directories are made (`mkdir -p`) before the emulator starts, the
+  same way the normal ones are. With X7DATA missing they go under
+  `/tmp/x7-system/saves-child` like every other save.
+
+Everything else stays shared: BIOS, cheats, the emulator config, the game
+list, and the cartridge labels. Only saves, states and screenshots move.
+
+### 6.3 What the frontend shows
+
+- The **FN menu** needs nothing new. It reads the emulator's save-state
+  pattern from `/run/x7-emu.info`, and that pattern is built from the
+  savestate directory the emulator was given, so Save/Load, the slot list
+  and the quick save (slot 0) all point into the child folders in child
+  mode. The dates it shows are the child's files' dates.
+- **Storage** counts `/share/saves-child` as a "Saves (child)" row inside
+  the Saves category (a sub-total, not a new top-level category), with the
+  same drill-down as the other save rows: by game, newest first for states.
+  A "Time's up" state (5.5) is just one of them.
+- **Deleting a game** from its options (the existing confirmation) also
+  offers the child copies: the dialog gains one line when the game has
+  files under `/share/saves-child` ("Also delete the child-mode saves"),
+  ticked by default, and the delete removes the same base names there. If
+  the card has no child folder, nothing changes.
+
+### 6.4 Leaving child mode
+
+Nothing is merged and nothing is deleted. Turning child mode off switches
+the profile back to `""`; the next game reads and writes the parent's
+files, and `/share/saves-child` stays on the card (visible in Storage, and
+in a PC's file manager) for the next time child mode is on. A parent who
+wants that space back uses Storage's delete or a PC, exactly like any other
+save. Turning child mode on again resumes the same child saves where they
+were.
+
+This is not a security boundary: the child's files are ordinary files on
+the same card, and a game the parent plays in normal mode *could* be given
+the child folder by editing the config by hand. It is there so the two
+people using the console do not step on each other's progress, which is
+what the rest of child mode is for too.
+
+## 7. No change to x7-hwmon
+
+None is needed, and none was made. The frontend is the parent of the game
+and is waiting on it in `wait_game()`; that loop already ticks, already
+watches the buttons for FN, and can already stop the game cleanly
+(`game_quit()`), so it is the natural owner of the count and of the limit's
+action. `x7-hwmon` still owns everything it owns today (buttons, backlight,
+idle timers, power-off) and neither knows nor needs to know about child
+mode.
+
+## 8. Files, exactly
+
+`/boot/x7game/security` (all lines optional; a missing file is "no PIN,
+child mode off, no limit"):
+
+```
+version=1
+pin_len=4
+pin_iters=20000
+pin_salt=00112233445566778899aabbccddeeff
+pin_hash=<64 hex>
+fail=0
+fail_until=0
+child=0
+mode=block
+block_sys=nes
+block_sys=snes
+block_game=nes/Super Mario Bros.nes
+block_game=psx/Final Fantasy, Disc 1/cue.cue
+allow_sys=gb
+allow_game=psx/Metal Gear Solid.cue
+allow_hide_game=gb/Zelda.gb
+block_app=retroarch
+allow_app=pcsx4all
+limit_min=120
+```
+
+- `mode` is `block` or `allow`; each mode writes only its own list keys.
+- `block_sys` / `allow_sys` values are `/share/roms` folder names.
+- `*_game` values are `<folder>/<entry>`, where entry is the game's file
+  name or, for a game in a sub-folder, the sub-folder's name - the same key
+  the gamelist uses.
+- `block_app` / `allow_app` values are app ids (the `<id>` of
+  `Exec=x7-launch --app <id>`, or the `.app` file's name without its
+  extension).
+- `fail` is a lifetime count of wrong tries (for diagnostics; the
+  per-boot count is in RAM); `fail_until` is a wall time and is written
+  only when the clock is set.
+- `limit_min` is 0 (off) or 1..1440; the Settings page offers 0, 30, 60,
+  90, 120 and 180 minutes.
+
+`/boot/x7game/playtime`:
+
+```
+played_s=1234
+rest_s=0
+rest_need_s=1234
+resume_folder=nes
+resume_entry=Super Mario Bros.nes
+resume_state=/share/saves-child/nes/Super Mario Bros.state10
+```
+
+`played_s` is the seconds played this round, `rest_s` the console ON-time
+rested so far, `rest_need_s` the rest this round's play asks for (the
+allowance in seconds; 0 while nothing was played). All whole seconds,
+capped at a year's worth on reading (a damaged number cannot poison it).
+The three `resume_` lines are the time's-up state waiting for its one
+resume (5.5); they are absent when there is none.
+
+## 9. Code and its API
+
+`security.h` is the whole interface; there is no drawing or pad reading in
+it:
+
+- read/write the state: `sec_init()`, `sec_pin_set()`, `sec_child_on()`,
+  `sec_set_pin()`, `sec_remove_pin()`, `sec_verify_pin()`, `sec_wait_s()`,
+  `sec_tries_left()`, `sec_pin_valid()`, `sec_pin_len()`
+- what is shown: `sec_settings_allowed()`, `sec_native_menu_allowed()`,
+  `sec_system_visible(folder)`, `sec_game_visible(folder, entry)`,
+  `sec_app_visible(id)`, `sec_save_profile()`
+- child mode's lists: `sec_mode()`, `sec_mode_set()`,
+  `sec_system_rule()/sec_system_set()`, `sec_game_rule()/sec_game_set()`,
+  `sec_app_rule()/sec_app_set()`, `sec_list_count()/sec_list_item()`,
+  `sec_child_set()`
+- play time: `sec_limit_min()`, `sec_limit_set()`, `sec_rest_tick()`,
+  `sec_play_start()/sec_play_tick()/sec_play_stop()`, `sec_play_left_s()`,
+  `sec_limit_locked()`, `sec_play_used_s()`, `sec_rest_left_s()`,
+  `sec_new_day()`, `sec_play_flush()`, `sec_play_banner()`
+- time's up (5.5): `sec_play_limit_slot()`, `sec_state_path()`,
+  `sec_wait_state()`, `sec_resume_note()`, `sec_resume_pending()`,
+  `sec_resume_state()`, `sec_resume_done()`
+- the KDF, exposed for the test vectors: `sec_sha256*()`,
+  `sec_hmac_sha256()`, `sec_pbkdf2_sha256()`
+- the tests' clock and view: `sec_clock_override()`, `sec_test_writable()`
+
+### 9.1 The hooks the pages need (existing files, not changed here)
+
+`Makefile`: add `security.c` to `SOURCES`, `security.h` to `HEADERS`, and
+
+```make
+security.o: security.c security.h
+```
+
+`app.h`: one more state,
+
+```c
+	ST_LOCK,	/* the PIN wheel before anything else */
+```
+
+`main.c`: `#include "security.h"`, then after `i18n_boot()` and before the
+dirty check / `load_games()`:
+
+```c
+	sec_init();
+	if (sec_pin_set())
+		state = ST_LOCK;
+```
+
+and in `handle_key()`, before anything else:
+
+```c
+	if (state == ST_LOCK) {
+		lock_key(k);		/* the wheel; on success:
+					 * state = ST_HOME; load_games(); */
+		return;
+	}
+```
+
+`nav.c`: the tab switch must skip what is hidden. In `switch_tab()` and in
+`nav_key()`'s L1/R1 handling, step over a tab the mode hides:
+
+```c
+	if (!sec_settings_allowed() && to == TAB_SETTINGS)
+		to = (to + dir + TAB_COUNT) % TAB_COUNT;	/* one more step */
+	if (!apps_any_visible() && to == TAB_APPS)
+		to = (to + dir + TAB_COUNT) % TAB_COUNT;
+```
+
+`apps.c`: add `apps_any_visible()` (walk `apps[]`, 0 when none passes
+`sec_app_visible(app_id)`), and in the grid skip a tile the mode hides:
+
+```c
+	if (!sec_app_visible(id))
+		continue;
+```
+
+`games.c` callers (Home's system list and a system's game list): skip what
+the mode hides when the lists are filled:
+
+```c
+	if (!sec_system_visible(games_get(i)->folder))
+		continue;
+	...
+	if (!sec_game_visible(s->folder, entry))
+		continue;
+```
+
+`launch.c`: refuse to start a game or an app, and count the time. In
+`exec_game()` and `exec_app()`, beside `X7_EXTERNAL_MENU=1`:
+
+```c
+	setenv("X7_SAVE_PROFILE", sec_save_profile(), 1);
+```
+
+In `start_game()` / `start_app()`:
+
+```c
+	if (sec_limit_locked() || !sec_game_visible(s->folder, entry)) {
+		set_toast(T("Play time is over for today."));
+		return;
+	}
+```
+
+in `wait_game()`: start the count before the loop, tick it in the loop (it
+runs about twice a second), stop it after, and send the banner line on the
+same FIFO the in-game menu uses:
+
+```c
+	static char line[48];
+
+	sec_play_start(now_ms());
+	for (;;) {
+		int events;
+		...
+		events = sec_play_tick(now_ms());
+		if (sec_play_banner(line, sizeof(line), events))
+			write_to_emu_fifo(line);	/* already whole lines */
+		if (events & SEC_OVER)
+			limit_save_and_exit(&g, folder, entry);
+		/* the resume needs content up (5.5) */
+		if (!resumed && emu_info_ready()) {
+			if (sec_resume_pending(folder, entry)) {
+				sec_state_path(line, sizeof(line),
+					       state_pattern,
+					       sec_play_limit_slot());
+				write_to_emu_fifo("LOAD_STATE_SLOT 10\n");
+			}
+			sec_resume_done(folder, entry);
+			resumed = 1;
+		}
+		...
+	}
+	sec_play_stop(now_ms());
+```
+
+(`state_pattern` is the `state=` line of `/run/x7-emu.info`; "the info is
+ready" is just that file being there with a `state=` line. The load goes
+out once per launch.)
+
+`limit_save_and_exit()` (in `launch.c`, the 5.5 sequence) needs about this:
+
+```c
+	static char path[RESUME_PATH_MAX];
+
+	sec_state_path(path, sizeof(path), state_pattern,
+		       sec_play_limit_slot());
+	unlink(path);				/* the dedicated slot only */
+	write_to_emu_fifo("SAVE_STATE_SLOT 10\n");
+	start = now_ms();
+	for (;;) {
+		r = sec_wait_state(path, start, now_ms());
+		if (r == 1 && now_ms() - start >= SEC_LIMIT_BANNER_MS)
+			break;			/* the banner was seen */
+		if (r == 2) {
+			fprintf(stderr, "x7-frontend: the time's-up "
+				"state did not appear\n");
+			break;			/* out anyway */
+		}
+		nap the loop as usual;
+	}
+	if (r == 1)
+		sec_resume_note(folder, entry, path);
+	game_quit(&g);
+```
+
+and in `start_game()`, before the launch stage, for the toast:
+
+```c
+	if (sec_resume_pending(s->folder, entry))
+		set_toast(T("Continuing where you left off"));
+```
+
+`ingame.c`: draw the *Native Menu* row only when
+`sec_native_menu_allowed()` (the file browser the Apps tab no longer is),
+and in its Load page add the slot 10 row when that file exists:
+
+```c
+	/* the time's-up state has its own row in Load */
+	if (m->page == PAGE_LOAD && state_file_ok(sec_play_limit_slot()))
+		row with T("Time's up"), loading it as LOAD_STATE_SLOT 10
+```
+
+`x7-launch` (the shell script): read `X7_SAVE_PROFILE` after the emulator
+name is known, and for `child`
+
+- RetroArch: build the append config under `/run` (the fixed file plus
+  `savefile_directory`, `savestate_directory`,
+  `screenshot_directory` = `/share/saves-child[/screenshots]`) and pass
+  that as `--appendconfig`;
+- PCSX4All: `PCSX4ALL_SAVE_DIR=/share/saves-child/psx` in its environment;
+- `mkdir -p` the folders first (`/tmp/x7-system/saves-child...` when
+  `/share` is not mounted), next to where it already makes
+  `/share/saves`.
+
+`storscan` / the Storage page and the game-delete dialog: the Saves
+category adds a "Saves (child)" sub-total from `/share/saves-child`, and
+the delete confirmation's extra line removes the same base names there
+(6.3). No security API is involved; the path is fixed.
+
+`setpages.c`: `pd_security` becomes the page described in 4.2 (the
+placeholder `security_build()` goes).
+
+## 10. Open questions for the owner
+
+1. **Console time counting toward the allowance too** (not only games and
+   apps). The rest rule counts all console ON-time; the allowance
+   deliberately counts only play, because the launcher is not what an
+   allowance is for. Say the word if the whole console should count.
+2. **"Start from all systems"** for the first switch to Allow selected:
+   wanted, or is an empty list and a bit of ticking fine?

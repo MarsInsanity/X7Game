@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * security - the device PIN, child mode (what it hides) and the play time
+ * allowance. The data lives on the boot partition, /boot/x7game/security
+ * and /boot/x7game/playtime, so a missing data partition can neither hide
+ * the lock nor reset this round's usage. See docs/SECURITY.md for the
+ * design and what this can and cannot stop.
+ *
+ * The play time rule is "rest as long as play": the allowance counts only
+ * game and app time; when it is used up the console locks, and the lock
+ * lifts by itself once the same amount of console ON-time has passed. No
+ * clock or date is used for it - see the play allowance section below.
+ *
+ * Nothing here draws or reads the pad: the pages that show a PIN wheel call
+ * these functions and act on what they return.
+ */
+#ifndef X7_SECURITY_H
+#define X7_SECURITY_H
+
+#include <stddef.h>
+
+#define SEC_PIN_MIN	4	/* digits; the wheel shows this many slots */
+#define SEC_PIN_MAX	6	/* a long enough PIN for a parent's taste */
+
+/* PBKDF2-SHA256 rounds for a new PIN. The cost on the console is a time
+ * budget, not a number to copy from a desktop: about 10 us a round on the
+ * 900 MHz MIPS puts 20000 rounds at some 0.2 s, which is what an unlock and
+ * the boot can afford. The console should be timed once with `time` around
+ * a PIN change; a PIN set with another count keeps that count, so the value
+ * can be raised later without asking for the PIN again. */
+#ifndef SEC_KDF_ITERS
+#define SEC_KDF_ITERS	20000
+#endif
+
+/* where the two files live (the tests point these elsewhere) */
+#ifndef SEC_FILE
+#define SEC_FILE	"/boot/x7game/security"
+#endif
+#ifndef SEC_USAGE_FILE
+#define SEC_USAGE_FILE	"/boot/x7game/playtime"
+#endif
+
+/* sec_verify_pin() and sec_set_pin() say */
+enum {
+	SEC_OK = 0,		/* the PIN matched, or was stored */
+	SEC_WRONG = -1,		/* not this PIN */
+	SEC_WAIT = -2,		/* too many tries: wait, see sec_wait_s() */
+	SEC_BADARG = -3,	/* not 4..6 digits */
+	SEC_IO = -4,		/* the boot file could not be written */
+};
+
+/* what sec_play_tick() reports, a bit each; a warning is said once */
+enum {
+	SEC_WARN_10 = 1,	/* ten minutes are left */
+	SEC_WARN_2 = 2,		/* two minutes are left */
+	SEC_OVER = 4,		/* the limit is reached: leave the game */
+};
+
+/* Read both files. A missing file is a console without a PIN, without
+ * child mode and without a limit. 0 ok, -1 a file is there but could not
+ * be read whole (the defaults are used and writes are refused, so that what
+ * is in it is not thrown away). */
+int sec_init(void);
+
+/* the state the pages ask about */
+int sec_pin_set(void);		/* a PIN is stored: lock at boot */
+int sec_pin_len(void);		/* its digits (SEC_PIN_MIN when none) */
+int sec_child_on(void);		/* child mode is on */
+
+/* ------------------------------------------------------------- the PIN */
+
+/* Store digits as the PIN (4..6 of '0'..'9'), with a fresh salt and
+ * SEC_KDF_ITERS. Turning a PIN on also turns child mode off: the parent
+ * sets that up afterwards. */
+int sec_set_pin(const char *digits);
+/* Forget the PIN and child mode (the parent's "Remove PIN"). */
+int sec_remove_pin(void);
+
+/* Check digits. SEC_OK, SEC_WRONG (a failed try is counted), SEC_WAIT while
+ * a cool-down still runs, SEC_BADARG. */
+int sec_verify_pin(const char *digits);
+/* seconds still to wait before another try (0: now) */
+int sec_wait_s(void);
+/* tries left in this run before the next cool-down */
+int sec_tries_left(void);
+/* 1 when digits is what sec_set_pin() takes */
+int sec_pin_valid(const char *digits);
+
+/* ------------------------------------------------------- what is shown */
+
+/* These are 1 outside child mode, so a page can call them without asking
+ * sec_child_on() first. */
+int sec_settings_allowed(void);	/* the Settings tab is there */
+int sec_native_menu_allowed(void);	/* the in-game menu's Native Menu
+					   row (RetroArch's file browser) */
+/* "child" while child mode is on, else "": the frontend puts it in the
+ * game's environment as X7_SAVE_PROFILE, and x7-launch turns it into the
+ * separate save folders. Never NULL. */
+const char *sec_save_profile(void);
+int sec_system_visible(const char *folder);	/* a system, by its
+						   /share/roms folder */
+int sec_game_visible(const char *folder, const char *entry);	/* one game,
+					   by folder and entry key (the rom
+					   file name, or a sub-folder's) */
+/* One app, by the id it is started with (the <id> of
+ * Exec=x7-launch --app <id>, or the .app file's name without its extension
+ * for an app started another way). The Apps tab is hidden when no app the
+ * card has passes this. */
+int sec_app_visible(const char *id);
+
+/* --------------------------------------------------------- child mode */
+
+/* The two ways child mode describes what may be used. Each keeps its own
+ * lists, so switching between them loses neither. */
+enum { SEC_MODE_BLOCK, SEC_MODE_ALLOW };
+
+/* Turn child mode on or off. On needs a PIN (a way to leave it); off is the
+ * parent's business, which the page asks for with sec_verify_pin() first. */
+int sec_child_set(int on);
+int sec_mode(void);
+int sec_mode_set(int mode);
+
+/* One system's, game's or app's switch in the mode child mode uses: 1 means
+ * visible, 0 hidden. sec_system_set(folder, 0) in allow mode also drops
+ * that system's single games and exceptions from the list.
+ * sec_game_set(folder, entry, 0) inside an allowed system hides that one
+ * game; outside it, it removes it from the allowed list. */
+int sec_system_rule(const char *folder);
+int sec_system_set(const char *folder, int on);
+int sec_game_rule(const char *folder, const char *entry);
+int sec_game_set(const char *folder, const char *entry, int on);
+int sec_app_rule(const char *id);
+int sec_app_set(const char *id, int on);
+
+/* What the lists hold, for the page that shows them even while the card is
+ * pulled: SEC_LIST_SYS entries are folder names, SEC_LIST_GAME and
+ * SEC_LIST_GAME_HIDDEN entries are "folder/entry", SEC_LIST_APP entries are
+ * app ids. */
+enum { SEC_LIST_SYS, SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN, SEC_LIST_APP };
+int sec_list_count(int kind);
+const char *sec_list_item(int kind, int i);
+
+/* ------------------------------------------------- the play allowance */
+
+int sec_limit_min(void);		/* 0: no allowance */
+/* The allowance in minutes (0..1440). Setting it starts a fresh round: the
+ * terms changed, so what the last round counted is behind. */
+int sec_limit_set(int minutes);
+
+/* While a game or an app runs: sec_play_start() when it starts,
+ * sec_play_tick() about once a second (it returns the SEC_WARN_* bits),
+ * sec_play_stop() when it ends. mono_ms is now_ms()'s clock: it does not
+ * jump when the user sets the time. */
+void sec_play_start(long long mono_ms);
+int sec_play_tick(long long mono_ms);
+void sec_play_stop(long long mono_ms);
+
+/* While the console is locked, the main loop calls this every frame: the
+ * console's ON-time adds up toward the rest that lifts the lock. 1 when the
+ * rest is done and a fresh round starts, 0 otherwise. */
+int sec_rest_tick(long long mono_ms);
+
+int sec_play_left_s(void);	/* -1: no allowance in force */
+int sec_limit_locked(void);	/* used up and not rested: the lock screen */
+int sec_play_used_s(void);	/* played this round */
+int sec_rest_left_s(void);	/* -1: not locked; else seconds of rest left
+				   ("Play again in N min") */
+/* "New day" from the lock screen, after the PIN: both counters at once.
+ * 0 ok, SEC_IO the card would not take it (reset either way). */
+int sec_new_day(void);
+/* write what was counted now (a switch-off, or the end of a game) */
+void sec_play_flush(void);
+
+/* ------------------------------------------------ the time's-up state */
+
+/* The slot the "Time's up" state is saved in: 10 (1..9 are the in-game
+ * menu's, 0 is its quick save). */
+int sec_play_limit_slot(void);
+#define SEC_STATE_WAIT_MS 5000		/* how long the save may take */
+#define SEC_LIMIT_BANNER_MS 2000	/* the timer banner before the exit */
+/* The emulator's state pattern from /run/x7-emu.info with the slot filled
+ * in ("%d" and "%%" only). 0 ok, -1 it does not fit. */
+int sec_state_path(char *dst, size_t n, const char *pattern, int slot);
+/* The wait for that file after SAVE_STATE_SLOT: 0 keep waiting, 1 it is
+ * there, 2 SEC_STATE_WAIT_MS has passed (the caller still exits). */
+int sec_wait_state(const char *path, long long started_ms,
+		   long long now_ms);
+
+/* Remember (for one resume) the state saved when time ran out, and ask
+ * later whether this game has one to load. Kept with the playtime file, so
+ * it survives a restart. */
+int sec_resume_note(const char *folder, const char *entry,
+		    const char *state);
+int sec_resume_pending(const char *folder, const char *entry);
+const char *sec_resume_state(void);
+/* it was loaded (or could not be): never again for this record */
+int sec_resume_done(const char *folder, const char *entry);
+/* The warning line for the emulator's command FIFO from a tick's events:
+ * "X7_OSD timer <minutes left>\n" (the emulator draws the timer banner over
+ * the game). 1 written, 0 when the events say nothing. */
+int sec_play_banner(char *dst, size_t n, int events);
+
+/* ------------------------------------------------------------- the KDF */
+
+/* SHA-256, HMAC-SHA256 and PBKDF2-HMAC-SHA256 (RFC 8018), written here
+ * because the frontend links no crypto library and forking sha256sum per
+ * try would be slower and no safer. Exposed for the tests' test vectors. */
+struct sec_sha256 {
+	unsigned int h[8];
+	unsigned long long n;	/* bytes hashed so far */
+	unsigned char buf[64];
+	size_t fill;
+};
+void sec_sha256_init(struct sec_sha256 *s);
+void sec_sha256_update(struct sec_sha256 *s, const void *data, size_t n);
+void sec_sha256_final(struct sec_sha256 *s, unsigned char out[32]);
+void sec_sha256(const void *data, size_t n, unsigned char out[32]);
+void sec_hmac_sha256(const void *key, size_t keylen, const void *msg,
+		     size_t msglen, unsigned char out[32]);
+void sec_pbkdf2_sha256(const void *pass, size_t passlen, const void *salt,
+		       size_t saltlen, unsigned int iters,
+		       unsigned char *out, size_t outlen);
+
+/* the tests' clock: wall seconds to read instead of time(NULL); 0 restores
+ * the real clock. The play time does not use the clock at all any more;
+ * only the PIN's cool-down does. */
+void sec_clock_override(long long wall);
+
+/* the tests' own view: whether a write is refused, and what is in memory
+ * with it (tests/security links it; the console never calls it) */
+int sec_test_writable(void);
+
+#endif

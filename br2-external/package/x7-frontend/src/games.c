@@ -5,7 +5,8 @@
  * system in /share/roms/<folder>.
  *
  * A system's display name is the name column of systems.txt;
- * the model id is the folder, except fbneo -> arcade.
+ * the model id is the folder, except the "Arcade" system: its folder
+ * is mame, its model the MAME cabinet called arcade.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -19,6 +20,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
+#include "arcadedb.h"
 #include "games.h"
 #include "gamelist.h"
 #include "i18n.h"
@@ -390,11 +392,17 @@ static int scan_games(const char *base, const char *folder,
 			 base, e[i].name);
 		ng++;
 	}
-	/* the gamelist names replace the file-name ones (the count at
-	 * start does not need the gamelist), then the sort follows the
-	 * new display names */
-	if (out && ng)
+	/* the gamelist names replace the file-name ones, then the sort
+	 * follows the new display names. The count at start needs the
+	 * gamelist and the arcade names only when Customization hides some
+	 * of what they mark (gmeta.h) */
+	if (ng && (out || gmeta_hiding())) {
 		apply_gamelist(base, g, ng);
+		/* arcade sets no gamelist entry covers: the built-in names */
+		arcadedb_apply_folder(folder, g, ng);
+	}
+	/* what is hidden goes before the count and the sort */
+	ng = gmeta_keep_shown(g, ng);
 	free(e);
 	if (ng > 1)
 		qsort(g, ng, sizeof(g[0]), by_game);
@@ -403,6 +411,13 @@ static int scan_games(const char *base, const char *folder,
 	else
 		free(g);
 	return ng;
+}
+
+/* the model id is the folder, except the "Arcade" system: its folder is
+ * mame, its model the MAME cabinet called arcade */
+static const char *model_id(const char *folder)
+{
+	return strcmp(folder, "mame") ? folder : "arcade";
 }
 
 int games_init(void)
@@ -436,15 +451,17 @@ int games_init(void)
 				snprintf(s->emu[s->nemu++], sizeof(s->emu[0]), "%s", tok);
 		if (!s->nemu)
 			continue;
-		/* the model id: the folder, except fbneo -> arcade */
 		{
 			char path[300];
-			const char *id = !strcmp(folder, "fbneo") ? "arcade" : folder;
+			const char *id = model_id(folder);
 
 			snprintf(path, sizeof(path), "%s/%s.x7s", MODELS_DIR, id);
 			path_of(full, sizeof(full), path);
 			s->has_model = access(full, R_OK) == 0;
 		}
+		/* in the list before it is counted: the arcade names find
+		 * its cores by its folder (games_sys_folder()) */
+		nsys++;
 		{
 			char path[300];
 
@@ -452,13 +469,22 @@ int games_init(void)
 			path_of(full, sizeof(full), path);
 			s->ngames = scan_games(full, folder, NULL);
 		}
-		nsys++;
 	}
 	fclose(f);
 	for (i = 0; i < nsys; i++)
 		if (sys[i].ngames > 0)
 			shown[nshown++] = i;
 	return 0;
+}
+
+const struct gsystem *games_sys_folder(const char *folder)
+{
+	int i;
+
+	for (i = 0; i < nsys; i++)
+		if (!strcmp(sys[i].folder, folder))
+			return &sys[i];
+	return NULL;
 }
 
 int games_nshown(void)
@@ -1052,7 +1078,7 @@ struct x7_system *games_model(int i)
 	if (model_failed[si])
 		return NULL;	/* not again every frame */
 	snprintf(base, sizeof(base), "%s/%s.x7s", MODELS_DIR,
-		 !strcmp(s->folder, "fbneo") ? "arcade" : s->folder);
+		 model_id(s->folder));
 	path_of(path, sizeof(path), base);
 	if (x7s_load(path, &model_store[si])) {
 		model_failed[si] = 1;

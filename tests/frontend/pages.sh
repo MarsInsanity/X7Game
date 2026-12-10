@@ -34,6 +34,15 @@ fi
 if [ -f "$PGDIR/scenarios2.sh" ]; then
 	. "$PGDIR/scenarios2.sh"
 fi
+if [ -f "$PGDIR/views.sh" ]; then
+	. "$PGDIR/views.sh"
+fi
+if [ -f "$PGDIR/battery.sh" ]; then
+	. "$PGDIR/battery.sh"
+fi
+if [ -f "$PGDIR/hide.sh" ]; then
+	. "$PGDIR/hide.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then

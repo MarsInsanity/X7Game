@@ -7,9 +7,12 @@
  * with a soft shadow of the model on the top and a darker contact shadow
  * where it stands.
  *
- * The camera looks straight at the shelf (no yaw), so the shelf is not a
- * mesh: every pixel of the 3D frame (gfx_lo) is traced to the plane it
- * shows. The picture of the shelf with its shadows is worked out once per
+ * The shelf is not a mesh: every pixel of the 3D frame (gfx_lo) is traced
+ * to the plane it shows. A ledge runs across its column and the camera
+ * looks straight at it; a ledge with an end (shelf_look_end(), the lists
+ * and Storage > Games) is built into the right wall: it starts a little in
+ * from the column's left edge, where a sliver of its end shows (the end
+ * leans back to the left, so the same straight-on camera sees it). The picture of the shelf with its shadows is worked out once per
  * change (shelf_build(): a new model, a new pose) and kept; a frame copies
  * it into gfx_lo, draws the model over it with r3d and doubles the rows.
  * Two pictures can be blended while the model moves between them (the
@@ -36,6 +39,13 @@ struct shelf_look {
 	uint16_t page;		/* the page around the shelf */
 	float legend_gap;	/* from the model to the legend, in the
 				   shelf's units (0: 0.45) */
+	/* a ledge with an end (shelf_look_end()): built into the right wall,
+	 * it runs off the right of its column and down past the bottom, and
+	 * starts a little in from the column's left edge, where a narrow
+	 * sliver of its end shows */
+	int end;
+	int end_inset;		/* frame px from the column's left edge */
+	int end_cut;		/* the frame row the page covers it from */
 };
 
 /* a canvas laid on the shelf: premultiplied colour and coverage, w x h
@@ -58,6 +68,12 @@ struct shelf {
 	float zl;		/* where the legend's far edge lies */
 	float ppc;		/* screen pixels per unit across, legend scale */
 	int panel_top;		/* the first screen row of the front face */
+	/* a ledge with an end: where the end meets the front, how far it
+	 * leans back to the left (x per z), how far down the page leaves the
+	 * front showing (model units), and the front's screen box where text
+	 * fits (columns face_x0..face_x1, rows panel_top..face_y1) */
+	float ex, slant, ybot;
+	int face_x0, face_x1, face_y1;
 	struct shelf_look look;
 
 	/* the pictures of the shelf, w x (240 - y0) RGB565: the current
@@ -103,6 +119,37 @@ void shelf_draw(struct shelf *sh, float mix, struct r3d_item *items,
 /* an r3d_item for a mesh of this scene */
 void shelf_item(const struct shelf *sh, struct r3d_item *it,
 		const struct x7_mesh *mesh);
+/* The scene into gfx_lo alone, for a page whose frame doubles the rows
+ * itself: the shelf's columns (x0..x0+w) from y0 down, their depth
+ * cleared, the items over them. The rest of each row is left as it is,
+ * nothing is doubled and no legend is laid. */
+void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems);
+
+/* The shelf's colours on a page of colour page in the theme in use;
+ * legend_gap as in struct shelf_look (0: the shelf's own). The answer is
+ * one static copy, overwritten by the next call. */
+const struct shelf_look *shelf_look_theme(uint16_t page, float legend_gap);
+/* the same colours for a ledge with an end (see struct shelf_look): the
+ * end inset frame px from the column's left edge, the page covering the
+ * ledge from frame row cut down */
+const struct shelf_look *shelf_look_end(uint16_t page, int inset, int cut);
+
+/* A model posed to stand on a shelf: a copy of its mesh leaning back lean
+ * degrees (about x), then turned turn degrees (about y), its lowest
+ * point on y = 0, the parts flattened (a console stands closed). */
+struct shelf_mesh {
+	struct x7_mesh m;	/* the copy; m.v and m.t are the ones below */
+	struct x7_vert *v;
+	struct x7_tri *t;
+};
+/* 0 ok; -1 no usable mesh or no memory (pm is then empty) */
+int  shelf_pose(struct shelf_mesh *pm, const struct x7_mesh *src, float lean,
+		float turn);
+void shelf_pose_free(struct shelf_mesh *pm);
+/* the posed mesh's points as shelf_setup() takes them (n x 3 floats,
+ * freed with shelf_points_free()); NULL out of memory */
+float *shelf_points(const struct shelf_mesh *pm);
+void shelf_points_free(float *pts);
 /* everything the scene holds goes (the pictures, the legend) */
 void shelf_free(struct shelf *sh);
 

@@ -17,6 +17,8 @@
 #include "app.h"
 #include "cjkfont.h"
 #include "ease.h"
+#include "emptyhome.h"
+#include "standby.h"
 #include "fb.h"
 #include "frame.h"
 #include "frametime.h"
@@ -31,11 +33,15 @@
 #include "nav.h"
 #include "options.h"
 #include "overlay.h"
+#include "pinpick.h"
 #include "ripple.h"
 #include "scenes.h"
 #include "search.h"
+#include "security.h"
 #include "settings.h"
+#include "sysconf.h"
 #include "ui.h"
+#include "views.h"
 
 #define BROWSER		"/usr/bin/x7-browser"
 #define DIRTY_FILE	"/run/x7-data.dirty"
@@ -162,6 +168,9 @@ static void load_games(void)
 {
 	const char *warn;
 
+	/* the settings first: the Hide switches (Customization) decide
+	 * what the systems count */
+	sysconf_init();
 	games_init();
 	settings_init();
 	nav_init();
@@ -184,7 +193,8 @@ static int sliding(void)
 		fabsf(scroll_target - scroll) > 0.002f ||
 		fabsf(gscroll_target - gscroll) > 0.002f ||
 		nav_animating() || toast_animating() || ginfo_moving() ||
-		overlay_animating() || ripple_animating() || lift_animating();
+		overlay_animating() || ripple_animating() || lift_animating() ||
+		views_animating();
 }
 
 /* once the first frame is up: the CJK glyph tables are walked whole */
@@ -201,6 +211,25 @@ static void first_frame_done(void)
 /* the transitions end: called after draw_frame() */
 static void tick_state(void)
 {
+	/* the play-time rest: the console's ON-time while the lock is up
+	 * counts toward it (menus, the lock screen; a powered-off console
+	 * adds nothing, its clock stops). When the rest is done the lock
+	 * lifts by itself and a fresh round starts. Only the play-time view
+	 * of the lock closes by itself - the start-up PIN must still be
+	 * entered (the wheel switches to the play-time view once the
+	 * allowance shows there) */
+	if (sec_rest_tick(now_ms()) && state == ST_LOCK &&
+	    pinpick_lock_mode() == PP_LOCK_PLAY)
+		pinpick_lock_stop();
+
+	/* LOOK AGAIN on the empty Games page found games: Home as at the
+	 * start (the systems and their counts are read already) */
+	if (emptyhome_poll()) {
+		settings_init();
+		nav_init();
+		read_state_file();
+		force_next_full = 1;
+	}
 	if (state == ST_TO_GAME && trans_t >= 0.75) {
 		state = ST_GAME;
 		trans_t = 0;
@@ -232,6 +261,16 @@ static char game_letter(int i)
 	return isalpha(c) ? (char)toupper(c) : '#';
 }
 
+/* the start-up lock is over: the Games page. The wheel is down by the
+ * time done() runs (pinpick.c takes it down first); nothing is loaded
+ * again - the lists were read at the boot, behind the lock */
+static void boot_lock_done(int ok, void *ctx)
+{
+	(void)ok;
+	(void)ctx;
+	state = ST_HOME;
+}
+
 /* the buttons: ignored during the transitions,
  * the launch and the return */
 static void handle_key(int k)
@@ -240,6 +279,13 @@ static void handle_key(int k)
 
 	if (k < 0)
 		return;
+
+	/* the lock owns every button while it is up: nothing behind it -
+	 * the repair panel, the pages, the keyboard - takes one */
+	if (state == ST_LOCK) {
+		pinpick_lock_key(k);
+		return;
+	}
 
 	/* the X7DATA repair panel owns the buttons */
 	if (repair_open) {
@@ -272,6 +318,9 @@ static void handle_key(int k)
 
 	switch (state) {
 	case ST_HOME:
+		/* the chosen view moves its own selection (views.c) */
+		if (views_key(k))
+			break;
 		/* the carousel is endless: the ends wrap round */
 		if (k == K_LEFT)
 			home_move(-1);
@@ -283,6 +332,8 @@ static void handle_key(int k)
 			home_move(5);
 		else if (k == K_A && n > 0)
 			open_system(sel_sys);
+		else if (k == K_A && n == 0)
+			emptyhome_look_again();	/* LOOK AGAIN */
 		else if (k == K_X && n > 0)
 			open_opts(1);
 		else if (k == K_START && n > 0)
@@ -292,6 +343,8 @@ static void handle_key(int k)
 		/* the folder emptied since the count (card pulled, out of
 		 * memory): only B, never an index into an empty list */
 		if (cur_ngames <= 0 && k != K_B)
+			break;
+		if (views_key(k))
 			break;
 		if (k == K_LEFT) {
 			if (sel_game > 0)
@@ -411,6 +464,14 @@ int main(void)
 	 * are mapped from their files first */
 	cjk_open();
 	i18n_boot();
+	/* the PIN and the play time: from the boot partition, before the
+	 * data card is touched - a PIN set means the lock is up before
+	 * anything else (docs/SECURITY.md) */
+	sec_init();
+	if (sec_pin_set()) {
+		state = ST_LOCK;
+		pinpick_lock_start(PP_LOCK_BOOT, boot_lock_done, NULL);
+	}
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, 480, C_BG);
 	gfx_text_center(320, 232, 16, C_INK2, T("Loading games..."));
@@ -486,6 +547,17 @@ int main(void)
 
 			vm_now += 16;
 			now = vm_now;
+			k = standby_hold();	/* x7-hwmon's standby */
+			if (k == 1) {
+				/* no frame; the script goes on, its
+				 * keys are x7-hwmon's */
+				input_poll(0);
+				if (script_done())
+					break;
+				continue;
+			}
+			if (k == 2)
+				next_frame = 0;	/* a fresh frame clock */
 			if (!next_frame) {
 				next_frame = now;
 				last_frame = now;
@@ -557,6 +629,13 @@ int main(void)
 
 			if (quit_sig)
 				break;
+			/* x7-hwmon's standby: sleeps until it ends (1: a
+			 * signal woke it, see quit_sig) */
+			k = standby_hold();
+			if (k == 1)
+				continue;
+			if (k == 2)
+				next_frame = 0;	/* a fresh frame clock */
 			now = now_ms();
 			if (!next_frame) {
 				next_frame = now;

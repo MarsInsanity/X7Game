@@ -33,7 +33,45 @@ struct gmeta {
 	/* where the <desc> text is in the gamelist.xml (desc_len 0: none),
 	 * and the file's size then, so the description is read alone */
 	uint32_t desc_off, desc_len, gl_size;
+	uint8_t flags;		/* GMETA_*: what the gamelist says of it */
 };
+
+/* what the gamelist says of an entry, for Customization's switches */
+#define GMETA_SCRAPED	1	/* its folder's gamelist has entries */
+#define GMETA_LISTED	2	/* and one of them is this game's */
+#define GMETA_NOTGAME	4	/* named "ZZZ(notgame)...", ScreenScraper's
+				   mark for a file that is not a game */
+#define GMETA_HIDDEN	8	/* <hidden>true</hidden> (EmulationStation) */
+#define GMETA_UNSUPPORTED 16	/* an arcade set no core of this console
+				   runs: listed, greyed, never started
+				   (not hidden by "Hide non-games") */
+
+/* the switches, in the system settings: "Hide non-games" (on unless
+ * set off) hides NOTGAME and HIDDEN entries; "Hide unscraped files" (off
+ * unless set on) hides the files a scraped folder has no entry for */
+#define SC_HIDE_NONGAMES	"hide_nongames"
+#define SC_HIDE_UNSCRAPED	"hide_unscraped"
+int gmeta_hide_nongames(void);
+int gmeta_hide_unscraped(void);
+/* either is on: the gamelist must be read to know what a folder shows */
+int gmeta_hiding(void);
+/* save a switch (which: SC_HIDE_NONGAMES or SC_HIDE_UNSCRAPED); 0 ok,
+ * -1 the setting could not be written */
+int gmeta_set_hide(const char *which, int on);
+
+/* the game is hidden by the switches as they are now */
+int gmeta_hides(const struct gmeta *m);
+/* a scraped name that marks a file as not a game: "ZZZ(notgame)" at its
+ * start, in any case, with or without spaces around the brackets
+ * ("ZZZ(notgame):#NONGAME", "zzz (notgame) ...") */
+int gmeta_notgame_name(const char *name);
+/* a <hidden> text that says true ("true", "1", "yes"; any case) */
+int gmeta_true(const char *s);
+
+struct ggame;
+/* the games of a freshly built list the switches do not hide, moved to
+ * its front in their order; the new count */
+int gmeta_keep_shown(struct ggame *g, int n);
 
 /* empty every field (rating -1, year 0) */
 void gmeta_clear(struct gmeta *m);

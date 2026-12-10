@@ -17,6 +17,8 @@
 #include "app.h"
 #include "apps.h"
 #include "colors.h"
+#include "custpage.h"
+#include "devopts.h"
 #include "display.h"
 #include "frametime.h"
 #include "i18n.h"
@@ -55,6 +57,8 @@ static int do_reset(void)
 		bad++;
 	if (display_reset())
 		bad++;
+	if (devopts_reset())	/* the system's developer options too */
+		bad++;
 	/* read it all again: the look, the motion, the developer option, the
 	 * cartridge colors the games showed */
 	colors_invalidate();
@@ -63,6 +67,8 @@ static int do_reset(void)
 	motion_init();
 	frametime_reload();
 	apps_resort();
+	/* non-games hidden again, unscraped files shown: the lists */
+	custpage_hidden_changed();
 	return bad;
 }
 

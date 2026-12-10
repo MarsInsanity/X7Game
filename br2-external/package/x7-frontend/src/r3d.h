@@ -22,6 +22,9 @@ struct r3d_cam {			/* tools/models/render.py Camera */
 void r3d_fit(struct r3d_cam *cam, float yaw, float pitch,
 	     const float *pts, int n, float box_w, float box_h);
 
+/* struct r3d_item has .grey (views.c sets it only then) */
+#define R3D_GREY	1
+
 struct r3d_item {
 	const struct x7_mesh *mesh;
 	const struct r3d_cam *cam;
@@ -35,6 +38,8 @@ struct r3d_item {
 	int nparts;
 	const uint16_t *tex; int tw, th;	/* label picture (RGB565), or NULL */
 	uint16_t tint, tint_ref;	/* recolour the shell: tint 0 = none */
+	int grey;			/* 1: every colour and the label in greys,
+					   lifted (a game that cannot start) */
 	int bbox[4];			/* out: x0, y0, x1, y1 drawn, for dirty rows */
 };
 

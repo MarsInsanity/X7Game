@@ -31,12 +31,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/x7-dl
-          key: osd-archives-${{ hashFiles('br2-external/package/retroarch/retroarch.mk', 'br2-external/package/pcsx4all/pcsx4all.mk', 'br2-external/package/retroarch/*.hash', 'br2-external/package/pcsx4all/*.hash', 'tests/osd/archives.sha256') }}
+          key: osd-archives-${{ hashFiles('br2-external/package/retroarch/retroarch.mk', 'br2-external/package/pcsx4all/pcsx4all.mk', 'br2-external/package/retroarch/*.hash', 'br2-external/package/pcsx4all/*.hash', 'tests/osd/archives.sha256', 'br2-external/package/libretro-fbalpha2012-*/*.mk', 'br2-external/package/libretro-fbalpha2012-*/*.hash', 'tools/arcade/sources.sha256') }}
 
       - name: Fetch the emulators' source archives
         # versions and sites from the .mk files; each archive is checked
         # against the package's .hash file or tests/osd/archives.sha256
-        run: bash tests/osd/fetch-archives.sh "$HOME/x7-dl"
+        # (the arcade cores', about 2.5 MB, for tests/arcade's generator
+        # check: tools/arcade/sources.sha256)
+        run: |
+          bash tests/osd/fetch-archives.sh "$HOME/x7-dl"
+          python3 -B tools/arcade/mkarcade.py --fetch-only --dl "$HOME/x7-dl"
 
       - name: Run the test suites
         # tests/run.sh: i18n, the frontend builds and page scenarios,

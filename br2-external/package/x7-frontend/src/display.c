@@ -16,20 +16,26 @@
 #define REQ_FILE	"/run/x7-display.req"
 #define STATE_FILE	"/run/x7-display.state"
 
-/* the keys, in the order they are written */
-enum { DK_BRIGHT, DK_DIM, DK_OFF, DK_N };
+/* the keys, in the order they are written; standby is read only */
+enum { DK_BRIGHT, DK_DIM, DK_OFF, DK_USE_STBY, DK_OFF_STBY, DK_LOW_WARN,
+       DK_STANDBY, DK_N };
 static const char *const key_name[DK_N] = { "brightness", "dim_after_s",
-					   "off_after_s" };
+					   "off_after_s", "use_standby",
+					   "off_after_standby_s",
+					   "low_warn_pct", "standby" };
 
-static int pend[DK_N] = { -1, -1, -1 };	/* asked, not taken yet; -1: none */
+static int pend[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };	/* asked, not taken
+							   yet; -1: none */
 static int pend_active;			/* "active=1" is waiting too */
 static long long active_at = -1000000;	/* when it was last sent */
-static int asked[DK_N] = { -1, -1, -1 };	/* the last asked for */
+static int asked[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };	/* the last
+								   asked for */
 /* taken by x7-hwmon, the state file not rewritten since: still what the
  * screen should say (x7-hwmon may delete the request before it writes the
  * new state) */
-static int held[DK_N] = { -1, -1, -1 };
-static int st[DK_N] = { -1, -1, -1 };	/* the state file's (-1: none) */
+static int held[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };
+static int st[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };	/* the state file's
+							   (-1: none) */
 static struct timespec st_stamp;
 static int forget_taken(void);
 static off_t st_size = -1;
@@ -53,10 +59,16 @@ int display_level_of_pct(int pct)
 
 /* ------------------------------------------------------------- the state */
 
-int display_poll(void)
+/* counts the changes display_refresh() found; display_poll() tells its
+ * callers (the pages) about the ones since it last looked, whoever read
+ * the file meanwhile */
+static unsigned st_gen, st_told;
+
+/* the state file read again if it changed; 1 when what is shown changed */
+static int refresh(void)
 {
 	char path[600], line[96];
-	int val[DK_N] = { -1, -1, -1 };
+	int val[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };
 	struct stat sb;
 	FILE *f;
 	int k, i, changed;
@@ -101,6 +113,21 @@ int display_poll(void)
 	}
 	return 1;
 }
+
+void display_refresh(void)
+{
+	if (refresh())
+		st_gen++;
+}
+
+int display_poll(void)
+{
+	display_refresh();
+	if (st_gen == st_told)
+		return 0;
+	st_told = st_gen;
+	return 1;
+}
 static int shown(int k, int def)
 {
 	if (pend[k] >= 0)
@@ -125,6 +152,26 @@ int display_dim_s(void)
 int display_off_s(void)
 {
 	return shown(DK_OFF, DISP_OFF_DEFAULT);
+}
+
+int display_use_standby(void)
+{
+	return shown(DK_USE_STBY, DISP_USE_STANDBY_DEFAULT) != 0;
+}
+
+int display_off_standby_s(void)
+{
+	return shown(DK_OFF_STBY, DISP_OFF_STANDBY_DEFAULT);
+}
+
+int display_low_warn_pct(void)
+{
+	return shown(DK_LOW_WARN, DISP_LOW_WARN_DEFAULT);
+}
+
+int display_in_standby(void)
+{
+	return st[DK_STANDBY] == 1;
 }
 
 /* -------------------------------------------------------------- the ask */
@@ -193,7 +240,7 @@ int display_ask(const char *key, int value)
 {
 	int k;
 
-	for (k = 0; k < DK_N; k++)
+	for (k = 0; k < DK_STANDBY; k++)	/* standby is not ours */
 		if (!strcmp(key, key_name[k]))
 			return ask_key(k, value);
 	return -1;
@@ -203,6 +250,10 @@ int display_active(void)
 {
 	long long now = now_ms();
 
+	/* in standby nothing is sent: a button press would wake it */
+	display_refresh();
+	if (display_in_standby())
+		return 0;
 	if (now - active_at < 1000)
 		return 0;
 	active_at = now;
@@ -217,5 +268,8 @@ int display_reset(void)
 	pend[DK_BRIGHT] = asked[DK_BRIGHT] = DISP_BRIGHT_DEFAULT;
 	pend[DK_DIM] = asked[DK_DIM] = DISP_DIM_DEFAULT;
 	pend[DK_OFF] = asked[DK_OFF] = DISP_OFF_DEFAULT;
+	pend[DK_USE_STBY] = asked[DK_USE_STBY] = DISP_USE_STANDBY_DEFAULT;
+	pend[DK_OFF_STBY] = asked[DK_OFF_STBY] = DISP_OFF_STANDBY_DEFAULT;
+	pend[DK_LOW_WARN] = asked[DK_LOW_WARN] = DISP_LOW_WARN_DEFAULT;
 	return write_request();
 }

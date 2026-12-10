@@ -22,6 +22,41 @@ clean-ups (dry run and action) including that configs, saves, the
 support log and the thumbnails survive (the thumbnails are never
 cleared: they cannot be fetched again without a network).
 
+Every byte is counted (more trees under the same directory):
+
+- `big`: 3000 PS1 discs as `.cue` + `.bin` (multi-track sheets, sheets
+  naming a missing track, tracks no sheet names; about half the tracks
+  come before their sheet in readdir order, whatever the file system's
+  order is), 300 game folders, 60 system folders, a system of 2500
+  games, a 244-byte name, a path over 600 bytes, a file 40 folders deep.
+  Games must equal the sum of every file under `roms/` exactly, System
+  only `system/`'s files, the rows plus the unmatched bytes must equal
+  Games, nothing may be skipped; stepped scan, cache round trip, and a
+  rescan after the cache write finding no change.
+- `cap`: more games than `STORS_MAX_GAMES`: every byte still in Games,
+  the rest as unmatched.
+- `unread`: a path longer than `PATH_MAX` and a folder that cannot be
+  opened (not checked as root): only their bytes are missing, and the
+  scan says it skipped something.
+- `split`: `storscan_split()`, how statvfs's used beyond the sums is
+  shared between the file system's overhead (System) and the bytes the
+  scan did not see (shown apart past 2 % of the card, 1 GB at most).
+
+The trees are removed at the end.
+
+`make run` then runs `reopen.sh` (alone: `make scenario`, or
+`bash tests/storscan/reopen.sh`): the frontend's ASan test build
+(`tests/frontend/common.sh`, in a work directory and a `/share` of its
+own) drives Settings > Storage > Games: opened, left and opened again
+with no cache while the first scan runs, with the cache, with the cache
+and a scan running (the card changed), after leaving the Settings tab,
+after leaving Storage in the middle of a first scan, and on a card with
+no games. From the test build's `storage list` log lines and the
+snapshots: every visit shows the rows or "Checking the card... N%",
+never an empty list where there are games and never a blank list area;
+the empty message only once the card is read; the progress never goes
+back.
+
 MIPS cross-compile, no warnings:
 
 ```

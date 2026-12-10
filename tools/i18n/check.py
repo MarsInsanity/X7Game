@@ -15,12 +15,17 @@ Checks every assets/i18n/<lang>.tsv against assets/i18n/strings.tsv:
   * line width, measured with the advances the frontend draws with:
     br2-external/package/x7-frontend/src/font_roboto.h (Latin-1 and its
     Cyrillic table) and assets/i18n/fonts/*.x7f (Chinese, Japanese; the
-    Japanese UI looks in the JP table first): an all-caps hint over 120 px
+    Japanese UI looks in the JP table first; Arabic shaped as the frontend
+    shapes it, tools/i18n/arabic.py): an all-caps hint over 120 px
     at size 12, a short label over 440 px at size 20, or a long word over
     600 px at size 15 is reported;
   * plurals: the keys of en.tsv; in a language whose first form also
     serves other numbers (0 in French and Brazilian Portuguese, 21, 31
-    ... in Russian) every form keeps its %d;
+    ... in Russian) every form keeps its %d; Arabic's zero, one and two
+    may say the number in words;
+  * direction: Arabic text whose first strong character would be Latin
+    (a Latin word, or a %s that may be a game name) must start with RLM,
+    else the line reads left to right;
   * glyphs: a character that neither Roboto nor a CJK table has at every
     UI size is an error (it would show as '?'): add it to mkfont.py's
     EXTRA_CPS or re-bake the .x7f tables (docs/I18N.md).
@@ -39,11 +44,20 @@ I18N = os.path.join(ROOT, 'assets', 'i18n')
 STRINGS = os.path.join(I18N, 'strings.tsv')
 FONT_H = os.path.join(ROOT, 'br2-external', 'package', 'x7-frontend',
                       'src', 'font_roboto.h')
-LANGS = ['pt-BR', 'zh-CN', 'ru', 'de', 'it', 'fr', 'es', 'ja']
+LANGS = ['pt-BR', 'zh-CN', 'ru', 'de', 'it', 'fr', 'es', 'ja', 'ar']
 CJK_FONTS = [os.path.join(I18N, 'fonts', f)
              for f in ('NotoSansSC.x7f', 'NotoSansJP.x7f')]
+ARABIC_FONT = os.path.join(I18N, 'fonts', 'NotoSansArabic.x7f')
 # the first form serves more numbers than 1 here: it must say which
 KEEP_NUMBER = {'pt-BR', 'fr', 'ru'}
+# the forms that serve one number each and may say it in words (Arabic's
+# zero, one and two); every other language: the first
+WORD_FORMS = {'ar': {0, 1, 2}}
+# every form written out: zero, one, two, few, many, other
+EXACT_FORMS = {'ar': 6}
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import arabic  # noqa: E402
 
 
 def plural_keys():
@@ -148,7 +162,25 @@ def parse_x7f(path):
 
 
 CJK = [parse_x7f(p) for p in CJK_FONTS]
+ARABIC = parse_x7f(ARABIC_FONT)
 LANG = ['']        # the language measured (Japanese: JP shapes first)
+
+
+def is_arabic(cp):
+    """the Arabic table's code points (cjkfont.c's arabic_cp())"""
+    return 0x0600 <= cp <= 0x08FF or 0xFB50 <= cp <= 0xFDFF or \
+        0xFE70 <= cp <= 0xFEFF
+
+
+def drawn(text):
+    """The code points the frontend draws for text: Arabic is shaped
+    (contextual forms, lam-alef, the marks and RLM not drawn), as gfx.c
+    does for any text with a right-to-left character or in an Arabic UI.
+    The order does not change a width."""
+    if LANG[0] == 'ar' or any(arabic.bidi_class(ord(c)) in ('R', 'AL')
+                              for c in text):
+        return [d for d, _ in arabic.shape(text) if d]
+    return [ord(c) for c in text]
 
 
 def width(fonts, size, text):
@@ -159,10 +191,9 @@ def width(fonts, size, text):
         return None
     order = CJK[::-1] if LANG[0] == 'ja' else CJK
     pen = 0
-    for ch in text:
-        cp = ord(ch)
+    for cp in drawn(text):
         a = adv.get(cp)
-        for t in order:
+        for t in ([ARABIC] if is_arabic(cp) else order):
             if a is None:
                 a = t.get(size, {}).get(cp)
         pen += a if a is not None else adv[ord('?')]
@@ -170,10 +201,12 @@ def width(fonts, size, text):
 
 
 def has_glyph(fonts, cp):
-    """cp is drawn at every UI size (12-24 px) by Roboto or a CJK table"""
+    """cp is drawn at every UI size (12-24 px) by Roboto or a CJK table
+    (an Arabic code point: by the Arabic table alone)"""
+    tables = [ARABIC] if is_arabic(cp) else CJK
     for size in (12, 15, 16, 20, 24):
         if cp not in fonts.get(size, {}) and \
-                not any(cp in t.get(size, {}) for t in CJK):
+                not any(cp in t.get(size, {}) for t in tables):
             return False
     return True
 
@@ -205,9 +238,14 @@ def check_lang(lang, keys, fonts):
         if '\t' in v or '\n' in v:
             errors.append('control char: %s' % k)
         forms = v.split(' | ') if k in PLURAL_KEYS else [v]
+        if k in PLURAL_KEYS and lang in EXACT_FORMS and \
+                len(forms) != EXACT_FORMS[lang]:
+            errors.append('%d plural forms, %s has %d: %s'
+                          % (len(forms), lang, EXACT_FORMS[lang], k))
         if k in PLURAL_KEYS:
             for i, f in enumerate(forms):
-                if i and '%s' not in phs(k) and '%d' in phs(k) and \
+                if i not in WORD_FORMS.get(lang, {0}) and \
+                        '%s' not in phs(k) and '%d' in phs(k) and \
                         '%d' not in phs(f):
                     errors.append('plural form %d has no %%d: %s' % (i, k))
                 if len(forms) == 1 and '%d' in phs(k) and '%d' not in phs(f):
@@ -224,24 +262,34 @@ def check_lang(lang, keys, fonts):
                               (phs(v), phs(k), k))
         if v == k and len(v) > 15 and ' ' in v:
             warns.append('same as English: %s' % k)
-        lost = sorted({c for c in v if not has_glyph(fonts, ord(c))})
+        lost = sorted({chr(c) for c in drawn(v) if not has_glyph(fonts, c)})
         if lost:
             errors.append('no glyph for %s: %s' % (''.join(lost), k))
-        # Width: only the shapes that do not wrap or fit are checked.
+        if lang in arabic.RTL_LANGS and any(is_arabic(ord(c)) for c in v) \
+                and arabic.first_strong(PH.sub(
+                    lambda m: 'A' if m.group(0)[-1] == 's' else '0', v)) != 1:
+            # Arabic text that starts with a Latin word or a %s (a game
+            # name ...) would read left to right: start it with RLM
+            errors.append('reads left to right (start it with RLM): %s' % k)
+        # Width: only the shapes that do not wrap or fit are checked, each
+        # plural form on its own (one of them is drawn).
+        def wmax(size):
+            ws = [width(fonts, size, f) for f in forms]
+            return None if None in ws else max(ws)
         if re.fullmatch(r'[A-Z0-9 ./+_-]+', k):
-            w = width(fonts, 12, v)
+            w = wmax(12)
             if w is not None and w > 120:
                 warns.append('%d px at 12 (hint): %s' % (w, v))
         elif len(k) <= 40:
-            w = width(fonts, 20, v)
+            w = wmax(20)
             if w is not None and w > 440:
                 warns.append('%d px at 20 (short label): %s' % (w, v))
         elif ' ' not in v and not any(ord(c) >= 0x2E80 for c in v):
             # (CJK text breaks between its characters: no long word)
-            w = width(fonts, 15, v)
+            w = wmax(15)
             if w is not None and w > 600:
                 warns.append('%d px at 15 (long word): %s' % (w, v))
-        w20 = width(fonts, 20, v)
+        w20 = wmax(20)
         if w20 is not None and w20 > widest[0]:
             widest = (w20, v)
     print('%-6s %3d keys, %3d errors, %3d warnings; widest %d px: %r'

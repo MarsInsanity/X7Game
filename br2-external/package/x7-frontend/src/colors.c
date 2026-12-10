@@ -198,27 +198,76 @@ int colors_set_choice(int sys, int game, const char *value)
 
 /* --------------------------------------------- the automatic colours */
 
+/* the systems the default colours: the Game Boys (systems.txt's folders) */
+/* i18n: no */
+static const char *const default_on[] = { "gb", "gbc", "gba", NULL };
+
+/* nothing stored: the default is in force */
+static int auto_default(void)
+{
+	return !settings_get("*", "*", "auto_colors");
+}
+
+static int default_has(const char *folder)
+{
+	int i;
+
+	for (i = 0; default_on[i]; i++)
+		if (!strcmp(folder, default_on[i]))
+			return 1;
+	return 0;
+}
+
+/* the default written out, before the first change made from it: Per
+ * system, and the three systems' own lines (also those with no games
+ * yet: theirs applies once games appear). Inside a hold, one write. */
+static int auto_materialize(void)
+{
+	int i, rc = 0;
+
+	if (!auto_default())
+		return 0;
+	settings_hold();
+	/* i18n: no */
+	rc |= settings_set("*", "*", "auto_colors", "system");
+	for (i = 0; default_on[i]; i++)
+		rc |= settings_set(default_on[i], "*", "auto_colors", "on");
+	rc |= settings_release();
+	return rc ? -1 : 0;
+}
+
 int colors_auto_mode(void)
 {
 	if (auto_mode < 0) {
 		const char *v = settings_get("*", "*", "auto_colors");
 
-		auto_mode = !v ? COLORS_AUTO_OFF :
+		/* i18n: no */
+		auto_mode = !v ? COLORS_AUTO_SYSTEMS :
 			    !strcmp(v, "on") ? COLORS_AUTO_ALL :
 			    !strcmp(v, "system") ? COLORS_AUTO_SYSTEMS :
 			    COLORS_AUTO_OFF;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: colors mode=%d stored=%s\n", auto_mode,
+			v ? v : "-");
+#endif
 	}
 	return auto_mode;
 }
 
 int colors_auto_set_mode(int mode)
 {
+	/* Off is a line of its own now: no line is the default */
+	/* i18n: no */
 	const char *v = mode == COLORS_AUTO_ALL ? "on" :
-			mode == COLORS_AUTO_SYSTEMS ? "system" : NULL;
+			mode == COLORS_AUTO_SYSTEMS ? "system" : "off";
 
+	/* Per system chosen from the default keeps the Game Boys on */
+	if (mode == COLORS_AUTO_SYSTEMS && auto_materialize())
+		return -1;
 	if (settings_set("*", "*", "auto_colors", v))
 		return -1;
-	auto_mode = v ? mode : COLORS_AUTO_OFF;
+	auto_mode = mode;
+	memset(sys_auto, 0, sizeof(sys_auto));
 	return 0;
 }
 
@@ -232,7 +281,15 @@ int colors_auto_sys(int sys)
 	if (!sys_auto[si]) {
 		const char *v = settings_get(s->folder, "*", "auto_colors");
 
-		sys_auto[si] = v && !strcmp(v, "on") ? 2 : 1;
+		if (auto_default())
+			sys_auto[si] = default_has(s->folder) ? 2 : 1;
+		else
+			sys_auto[si] = v && !strcmp(v, "on") ? 2 : 1;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: colors auto %s=%d mode=%d default=%d\n",
+			s->folder, sys_auto[si] == 2, colors_auto_mode(),
+			auto_default());
+#endif
 	}
 	return sys_auto[si] == 2;
 }
@@ -244,8 +301,11 @@ int colors_auto_sys_set(int sys, int on)
 
 	if (!s || si < 0)
 		return -1;
+	if (auto_materialize())
+		return -1;
 	if (settings_set(s->folder, "*", "auto_colors", on ? "on" : NULL))
 		return -1;
+	memset(sys_auto, 0, sizeof(sys_auto));
 	sys_auto[si] = on ? 2 : 1;
 	return 0;
 }
@@ -266,7 +326,10 @@ int colors_auto_toggle_system(int sys)
 	int mode = colors_auto_mode(), on = colors_auto_for(sys);
 	int n = games_nshown(), i, rc = 0;
 
-	/* several lines change: they are written to the card once */
+	/* the default written out first (a hold of its own: holds do not
+	 * nest), then several lines change, written to the card once */
+	if (auto_materialize())
+		return -1;
 	settings_hold();
 	if (mode == COLORS_AUTO_SYSTEMS) {
 		rc |= colors_auto_sys_set(sys, !on);

@@ -5,7 +5,7 @@
 # message when the cross compiler is absent.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-SRC=$REPO/br2-external/package/x7-frontend/src
+SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
 if [ -z "${X7TEST_WORK:-}" ]; then
 	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
 	export X7TEST_WORK
@@ -14,6 +14,13 @@ fi
 G=$X7TEST_WORK/chk_gen
 mkdir -p "$G"
 cd "$SRC" || exit 1
+# the files are compiled where they are: a header generated into the tree
+# (make run there by hand) would be found before -I"$G" and hide a stale
+# table; it is not this check's to delete
+if [ -e i18n_data.h ]; then
+	echo "FAIL: $SRC/i18n_data.h exists (a generated file; remove it): it would shadow the fresh header"
+	exit 1
+fi
 python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$G/i18n_data.h" || exit 1
 W="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes"
 rc=0
