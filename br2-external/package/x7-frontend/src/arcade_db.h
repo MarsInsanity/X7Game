@@ -49,8 +49,9 @@ static const char *const arcade_db_genres[] = {
 	"Sports",
 };
 
-/* every string once, each ended by its NUL */
-static const char arcade_db_pool[ARCADE_DB_POOL] =
+/* every string once, each ended by its NUL; the + 1 is the NUL the
+ * compiler puts after the whole literal (unused) */
+static const char arcade_db_pool[ARCADE_DB_POOL + 1] =
 	"" "\0"
 	"1941" "\0"
 	"1941: Counter Attack" "\0"

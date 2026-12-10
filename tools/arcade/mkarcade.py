@@ -551,8 +551,9 @@ def render(paths):
         o.append("\t%s," % c_literal(g))
     o.append("};")
     o.append("")
-    o.append("/* every string once, each ended by its NUL */")
-    o.append("static const char arcade_db_pool[ARCADE_DB_POOL] =")
+    o.append("/* every string once, each ended by its NUL; the + 1 is the NUL the")
+    o.append(" * compiler puts after the whole literal (unused) */")
+    o.append("static const char arcade_db_pool[ARCADE_DB_POOL + 1] =")
     for p in pool:
         o.append("\t%s \"\\0\"" % c_literal(p))
     o.append(";")
@@ -565,8 +566,9 @@ def render(paths):
     o.append("};")
     o.append("")
     o.append("#endif")
-    # (the pool array is declared exactly its size: each string brings its
-    # own "\0", so the compiler adds no NUL of its own)
+    # (each string brings its own "\0"; the array has one byte more for the
+    # compiler's NUL after the literal: declared without it, GCC 15 warns
+    # -Wunterminated-string-initialization, an error under -Werror)
     stats = "%d sets, a string pool of %d bytes (%s offsets)" % (
         len(table), size, off_t)
     return "\n".join(o) + "\n", rows, stats

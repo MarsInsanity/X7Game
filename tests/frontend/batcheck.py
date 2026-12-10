@@ -236,6 +236,22 @@ if ran('batstby'):
                      r'CPU per frame, [1-9]\d* full', after),
            'batstby: a whole frame after it woke')
     shots('BAT-after-standby')
+    # a key held into the standby: its release went to x7-hwmon's grab;
+    # after waking it must not repeat by itself
+    e = err('batheld')
+    w = re.search(r'x7fe: standby woke t=\d+', e)
+    before = len(re.findall(r'x7fe: key repeat', e[:w.start()])) if w else 0
+    after = len(re.findall(r'x7fe: key repeat', e[w.end():])) if w else -1
+    h = re.search(r'x7fe: standby hold t=\d+', e)
+    # woke() lets go of the input, then says it woke
+    ok(w and h and before > 0 and after == 0 and
+       'x7fe: input released (held 1)' in e[h.end():w.start()],
+       'batheld: repeats while held (%d), the hold let go at the wake, none after (%d)'
+       % (before, after))
+    e0 = err('batheld0')
+    n0 = len(re.findall(r'x7fe: key repeat', e0))
+    ok(n0 > before and 'input released' not in e0,
+       'batheld0: held without a standby it repeats on (%d) until let go' % n0)
 else:
     print('SKIP: BAT standby (not run)')
 

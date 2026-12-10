@@ -20,6 +20,10 @@ int  input_ndev(void);		/* button devices open now */
 void input_close(void);
 int  input_poll(int timeout_ms);	/* next key press, or -1 */
 void pad_poll(int ms);		/* the pad's sampling interval */
+/* forget every button held, its auto-repeat and the presses not taken yet:
+ * after x7-hwmon's standby, whose grab took the releases (a key held into
+ * the standby would repeat by itself after it) */
+void input_release_all(void);
 
 /*
  * While a game runs: every input device is read beside the emulator, which

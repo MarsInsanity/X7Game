@@ -133,6 +133,26 @@ ck('live: snapshots', shot('HD-live-before') and shot('HD-live-after'))
 ck('live: the Game page changed', ppm('HD-live-before') !=
    ppm('HD-live-after'))
 
+# the picked game after a change: the name at the picked place of the
+# list logged with each change
+def picks(tag):
+    e = err(tag)
+    sels = [int(s) for s in re.findall(
+        r'x7fe: hide games tab state=\d+ cur=\S* n=\d+ sel=(\d+)', e)]
+    lists = [re.findall(r'\[([^\]]*)\]', l)
+             for l in re.findall(r'x7fe: hide list:(.*)', e)]
+    return [(s, l[s] if s < len(l) else None, len(l))
+            for s, l in zip(sels, lists)]
+
+
+p = picks('hd_keep')
+ck('the picked game stays picked while games come before it and go '
+   '(Super Mario Bros. 3rd of 6, then 2nd of 3)',
+   p == [(2, 'Super Mario Bros.', 6), (1, 'Super Mario Bros.', 3)], p)
+p = picks('hd_next')
+ck('a picked game that is hidden gives its place to the next one '
+   '(ZZZ Top Hits)', len(p) == 1 and p[0][1] == 'ZZZ Top Hits', p)
+
 # the Game page of a system that loses every game
 t = tab('hd_gone')
 c = counts('hd_gone', 'changed')

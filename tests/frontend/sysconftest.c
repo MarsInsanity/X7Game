@@ -30,7 +30,7 @@ static void ck(const char *what, int cond)
 		fails++;
 }
 
-static char cfg[600], dir[600], tmp[620];
+static char cfg[600], dir[600], tmp[640];	/* dir + the temp name's 21 */
 
 static void put(const char *data, size_t n)
 {

@@ -65,6 +65,14 @@ static void close_inputs(void)
 	last_scan = now_ms();	/* open_inputs() scans right after */
 }
 
+void input_release_all(void)
+{
+	memset(held, 0, sizeof(held));
+	hat_x = hat_y = 0;
+	qhead = qtail = 0;
+	rep_key = -1;
+}
+
 /* want_pad: open only the virtual pad; else every device with buttons */
 static int scan_inputs(int want_pad)
 {
@@ -644,12 +652,35 @@ int watch_wait_ms(void)
  * The test script (X7FE_SCRIPT) drives the program instead of the pad:
  * comma-separated tokens run in order, one per loop iteration. w<ms>
  * waits that long in 16 ms steps (the virtual clock of main.c advances
- * 16 ms per iteration too), s<name> snapshots, q quits.
+ * 16 ms per iteration too), s<name> snapshots, q quits. +<key> presses a
+ * key and holds it (a movement key then repeats as on the console: after
+ * 300 ms, every 90 ms), -<key> lets it go.
  */
 #define SCRIPT_MAX	512
 static char *script[SCRIPT_MAX];
 static int nscript, sidx;
 static int wait_left, done, script_ready;
+static int rep_key = -1, rep_left;	/* the key held, and its repeat */
+
+void input_release_all(void)
+{
+	if (rep_key >= 0)
+		fprintf(stderr, "x7fe: input released (held %d)\n", rep_key);
+	rep_key = -1;
+}
+
+/* the held key's repeat this iteration, or -1 */
+static int repeat_due(void)
+{
+	if (rep_key < 0)
+		return -1;
+	rep_left -= 16;
+	if (rep_left > 0)
+		return -1;
+	rep_left += 90;
+	fprintf(stderr, "x7fe: key repeat %d\n", rep_key);
+	return rep_key;
+}
 
 static void script_init(void)
 {
@@ -767,13 +798,16 @@ static void script_world(const char *tok)
 
 static int script_poll(void)
 {
+	int rep;
+
 	if (done)
 		return -1;
+	rep = repeat_due();
 	if (wait_left > 0) {
 		wait_left -= 16;
 		if (wait_left < 0)
 			wait_left = 0;
-		return -1;
+		return rep;
 	}
 	while (sidx < nscript) {
 		char *t = script[sidx];
@@ -782,8 +816,24 @@ static int script_poll(void)
 		if (t[0] == 'w') {
 			wait_left = atoi(t + 1);
 			if (wait_left > 0)
-				return -1;
+				return rep;
 			continue;
+		}
+		if (t[0] == '+' || t[0] == '-') {
+			int k = script_key(t + 1);
+
+			if (k < 0)
+				continue;
+			if (t[0] == '-') {
+				if (rep_key == k)
+					rep_key = -1;
+				continue;
+			}
+			if (k <= K_RIGHT || k == K_L2 || k == K_R2) {
+				rep_key = k;
+				rep_left = 300;
+			}
+			return k;
 		}
 		if (t[0] == 's') {
 			script_snapshot(t + 1);

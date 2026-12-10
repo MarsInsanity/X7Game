@@ -93,6 +93,15 @@ SRCH='ST,w300,D,D,A,w300,B,w300,B,w500'
 # the search of that system with it
 hd_fresh
 hd_run hd_live "w300,A,w1200,sHD-live-before,${SRCH},${CUST},${UNSC},A,w300,R1,w800,sHD-live-after,${SRCH},q"
+# the picked game stays picked: Super Mario Bros. (2nd of 3) while the
+# non-games come before it and go again (3rd of 6, then 2nd of 3)
+hd_fresh
+hd_run hd_keep "w300,A,w1200,R,w600,${CUST},${NONG},A,w300,A,w300,R1,w800,sHD-keep,q"
+# a non-game picked (zzz (NotGame) Menu, 4th of 6) is hidden: the game
+# that took its place is picked (ZZZ Top Hits)
+hd_fresh
+hd_cfg hide_nongames=0
+hd_run hd_next "w300,A,w1200,R,w400,R,w400,R,w600,${CUST},${NONG},A,w300,R1,w800,sHD-next,q"
 # the Game page of a system that loses all its games (gb, two to the
 # right of nes): back to Home, on the system that took its place
 hd_fresh
