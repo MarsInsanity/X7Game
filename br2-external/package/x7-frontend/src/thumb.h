@@ -95,7 +95,8 @@ int thumb_decode_fd(int fd, struct thumb *out);
 /* the host tests' hooks, passed to x7-thumb on its command line: it
  * sleeps this long before locking itself down (the frontend's timeout),
  * spins once locked down (its CPU limit), or once locked down makes
- * forbidden call number thumb_test_escape (1..9, 10: all of them; the
+ * forbidden call number thumb_test_escape (1..9, 10: all of them; 11: 40
+ * MB, past its address space; 12: 8 MB, within it, the control; the
  * answer says w = 7 when one went through); and the frontend's timeout */
 extern int thumb_test_sleep_s, thumb_test_spin, thumb_test_escape;
 extern int thumb_timeout_ms;

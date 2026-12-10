@@ -500,11 +500,23 @@ static int escape(int which, pid_t parent)
 	/* (not in 10) 40 MB past the capped heap: the address space limit
 	 * must refuse it */
 	if (which == 11) {
-		char *m = malloc(40u << 20);
+		/* volatile: a block only written is no block to GCC 15 (it
+		 * drops the malloc() and takes it as a success); kept in a
+		 * volatile it is really asked for, its pages really touched */
+		char *volatile m = malloc(40u << 20);
 
 		if (m) {
 			memset(m, 1, 40u << 20);
-			got = 1;
+			got = m[(40u << 20) - 1] == 1;
+		}
+	}
+	/* (not in 10) the control: 8 MB fits in the limit, and is said to */
+	if (which == 12) {
+		char *volatile m = malloc(8u << 20);
+
+		if (m) {
+			memset(m, 1, 8u << 20);
+			got = m[(8u << 20) - 1] == 1;
 		}
 	}
 	return got;
