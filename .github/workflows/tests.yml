@@ -8,7 +8,19 @@ on:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    # Two runners side by side (the wall time stays one run's): 24.04 has
+    # the MIPS cross compiler, so the MIPS passes run there; ubuntu-latest
+    # has the newest GCC, whose new warnings the -Werror builds would
+    # otherwise only meet when the runner image moves.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            mips: true
+          - os: ubuntu-latest
+            mips: false
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -18,15 +30,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             gcc make python3 patch curl
-          # the MIPS cross compiler: when the package is not available the
-          # suites skip their MIPS passes with a message, not fail
-          sudo apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu || \
-            echo "::warning::gcc-mipsel-linux-gnu unavailable; the MIPS passes will be skipped"
+          # the MIPS cross compiler, required where the matrix says so;
+          # elsewhere the suites skip their MIPS passes with a message
+          if [ "${{ matrix.mips }}" = true ]; then
+            sudo apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu
+          fi
+          gcc --version | head -n 1
+          if command -v mipsel-linux-gnu-gcc >/dev/null; then
+            mipsel-linux-gnu-gcc --version | head -n 1
+          fi
 
       # The emulators' source archives (about 72 MB), for tests/osd: it
       # applies the RetroArch and PCSX4All patch series to them strictly.
       # Cached until a .mk file (the pinned versions) or a recorded hash
-      # changes, so a normal run downloads nothing.
+      # changes, so a normal run downloads nothing. The key names no
+      # runner: both matrix jobs share one entry (when both miss, the
+      # second to finish only warns that the key is already saved).
       - name: Cache the emulators' source archives
         uses: actions/cache@v4
         with:

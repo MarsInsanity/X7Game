@@ -271,7 +271,9 @@ WSL and the CI runners satisfy this by default.
 ## CI
 
 `.github/workflows/tests.yml` runs `tests/run.sh` on every push and pull
-request to `main` (`ubuntu-latest`), installing gcc, make, python3, patch,
-curl and the MIPS cross compiler, and fetching the emulators' and arcade
-cores' source archives (cached) for the osd and arcade suites; it never
-touches the Buildroot build.
+request to `main`, twice side by side: on `ubuntu-24.04` with the MIPS
+cross compiler (the MIPS passes) and on `ubuntu-latest` for the newest GCC
+(no MIPS there: those passes are skipped). Each installs gcc, make,
+python3, patch and curl, and fetches the emulators' and arcade cores'
+source archives (one cache for both) for the osd and arcade suites; it
+never touches the Buildroot build.

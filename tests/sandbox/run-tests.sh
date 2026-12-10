@@ -157,6 +157,28 @@ refused() {	# <id> <what the log must say> <name>
 	fi
 }
 
+# A running user app as x7-launch and S90x7games see it: a process whose
+# command line starts with .../x7-sandbox. Built here, not a copy of the
+# system's sleep: a multi-call coreutils (uutils) picks its program from
+# the name it is started as, and refuses this one.
+cat > "$T/standin.c" <<'EOF'
+/* sleeps argv[1] seconds (30 without one), under any name */
+#include <stdlib.h>
+#include <unistd.h>
+
+int main(int argc, char **argv)
+{
+	unsigned int left = argc > 1 ? (unsigned int)atoi(argv[1]) : 30;
+
+	while (left)
+		left = sleep(left);
+	return 0;
+}
+EOF
+if ! gcc -std=gnu11 -Wall -Wextra -O2 -o "$T/x7-sandbox" "$T/standin.c"; then
+	bad "could not build the running-app stand-in"
+fi
+
 # every awk at hand: the console's is BusyBox's, so nothing GNU-only
 dry_runs() {
 mkapp hello <<'EOF'
@@ -451,7 +473,6 @@ launch hello
 [ "$lrc" = 0 ] && ok "a stale /run/x7-app.pid does not block" || bad "stale pid"
 sleep 30 &
 fake=$!
-cp /bin/sleep "$T/x7-sandbox"
 "$T/x7-sandbox" 30 &
 live=$!
 echo "$live" > "$T/run/x7-app.pid"

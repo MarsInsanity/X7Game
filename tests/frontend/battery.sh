@@ -199,6 +199,14 @@ fi
 if [ $BAT_STBY = 1 ]; then
 	echo "== BAT: standby: no frames while x7-hwmon has the screen =="
 	bat_fresh
+	# Down held into the standby and let go there (x7-hwmon's grab has
+	# it: no -D reaches the frontend): no repeats after it wakes. The
+	# control holds it the same way without a standby, then lets go
+	bat_fresh
+	bat_run batheld "R1,w500,R1,w800,+D,w800,Wstate=brightness=0;dim_after_s=60;off_after_s=0;dimmed=0;standby=1,w1000,Wstate=brightness=153;dim_after_s=60;off_after_s=0;dimmed=0;standby=0,w1500,q"
+	bat_fresh
+	bat_run batheld0 "R1,w500,R1,w800,+D,w2600,-D,w1500,q"
+	bat_fresh
 	bat_run batstby "R1,w500,R1,w800,Wstate=brightness=0;dim_after_s=60;off_after_s=0;dimmed=0;standby=1,w2000,R1,w500,Wstate=brightness=153;dim_after_s=60;off_after_s=0;dimmed=0;standby=0,w800,sBAT-after-standby,q"
 else
 	echo "SKIP: BAT standby (main.c's hook lines are not in yet)"

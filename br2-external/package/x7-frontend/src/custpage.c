@@ -8,6 +8,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "app.h"
 #include "colors.h"
@@ -99,6 +100,38 @@ static int shown_index(const char *f)
 	return -1;
 }
 
+/* games.c's list order (by_game()): the names that do not start with an
+ * ASCII letter first, then the names in any case, then the files */
+static int game_cmp(const struct ggame *a, const struct ggame *b)
+{
+	unsigned char ca = (unsigned char)a->name[0];
+	unsigned char cb = (unsigned char)b->name[0];
+	int la = (ca >= 'A' && ca <= 'Z') || (ca >= 'a' && ca <= 'z');
+	int lb = (cb >= 'A' && cb <= 'Z') || (cb >= 'a' && cb <= 'z');
+	int r;
+
+	if (la != lb)
+		return la ? 1 : -1;
+	r = strcasecmp(a->name, b->name);
+	return r ? r : strcmp(a->file, b->file);
+}
+
+/* the place of the game <was> in the Game page's new list: the same file
+ * (as games_rename() finds it), else, when it is hidden now, the game
+ * that took its place in the order, or the last one */
+static int find_again(const struct ggame *was)
+{
+	int i;
+
+	for (i = 0; i < cur_ngames; i++)
+		if (!strcmp(cur_games[i].file, was->file))
+			return i;
+	for (i = 0; i < cur_ngames; i++)
+		if (game_cmp(&cur_games[i], was) > 0)
+			return i;
+	return cur_ngames > 0 ? cur_ngames - 1 : 0;
+}
+
 /* A switch changed what is hidden: the lists and counts are made again,
  * so the Games tab's indexes and its list pointer are found again by the
  * systems' folders. The Game page stays open when its
@@ -106,9 +139,15 @@ static int shown_index(const char *f)
 void custpage_hidden_changed(void)
 {
 	const struct gsystem *s;
+	/* the picked game, kept by value: its list goes below */
+	static struct ggame was;
 	char self[32] = "", curf[32] = "";
-	int i, old_sel = sel_sys;
+	int i, old_sel = sel_sys, had = 0;
 
+	if (cur_games && sel_game >= 0 && sel_game < cur_ngames) {
+		was = cur_games[sel_game];
+		had = 1;
+	}
 	s = games_get(sel_sys);
 	if (s)
 		snprintf(self, sizeof(self), "%s", s->folder);
@@ -142,6 +181,10 @@ void custpage_hidden_changed(void)
 		cur_games = NULL;
 		cur_ngames = 0;
 	}
+	/* the same game again, wherever it is now: games that appear or go
+	 * before it move its place in the list */
+	if (cur_ngames > 0 && had)
+		sel_game = find_again(&was);
 	if (sel_game >= cur_ngames)
 		sel_game = cur_ngames > 0 ? cur_ngames - 1 : 0;
 	gscroll = gscroll_target = (float)sel_game;

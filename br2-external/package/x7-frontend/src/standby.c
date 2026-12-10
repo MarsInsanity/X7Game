@@ -14,6 +14,7 @@
 #include "display.h"
 #include "frame.h"
 #include "games.h"
+#include "input.h"
 #include "main.h"
 #include "standby.h"
 
@@ -67,6 +68,9 @@ static int wait_change(void)
 static int woke(void)
 {
 	was_on = 0;
+	/* a key held into the standby was let go in x7-hwmon's grab: the
+	 * frontend never saw it, so it would repeat by itself now */
+	input_release_all();
 	force_next_full = 1;
 	ui_seq++;
 #ifdef X7_HEADLESS
