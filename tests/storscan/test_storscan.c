@@ -671,13 +671,15 @@ static void test_step_bound(void)
 		ok("progress reaches 1000");
 	else
 		fail("progress did not finish");
-	/* the pages show it as "Checking the card... N%" (that it moves in
-	 * many steps: test_big()) */
-	if (!back && moves >= 2)
+	/* the pages show it as "Checking the card... N%". Steps of 2 ms
+	 * are a time budget: a fast machine walks this card in one step,
+	 * so how many values were seen says nothing here. That it moves in
+	 * many steps is test_big()'s, one entry a step, whatever the speed */
+	if (!back)
 		ok("progress never goes back");
 	else {
-		fprintf(stderr, "FAIL: progress back=%d moves=%d\n", back,
-			moves);
+		fprintf(stderr, "FAIL: progress back=%d (%d values seen)\n",
+			back, moves);
 		failures++;
 	}
 	(void)f;

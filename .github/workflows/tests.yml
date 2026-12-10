@@ -31,9 +31,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             gcc make python3 patch curl
           # the MIPS cross compiler, required where the matrix says so;
-          # elsewhere the suites skip their MIPS passes with a message
+          # elsewhere the suites skip their MIPS passes with a message.
+          # Its C library headers come separately: without recommends the
+          # compiler would fall back on the host's /usr/include and fail
           if [ "${{ matrix.mips }}" = true ]; then
-            sudo apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu
+            sudo apt-get install -y --no-install-recommends \
+              gcc-mipsel-linux-gnu libc6-dev-mipsel-cross
           fi
           gcc --version | head -n 1
           if command -v mipsel-linux-gnu-gcc >/dev/null; then
