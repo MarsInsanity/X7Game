@@ -284,15 +284,28 @@ static void reset_state(void)
 	fg_scan_next = 0;
 }
 
+/* Polls COND every 10 ms for up to 15 s and is 1 as soon as it holds:
+ * generous for a loaded machine (a full parallel tests/run.sh), free when
+ * the thing is quick. */
+#define WAIT_MS 15000
+#define WAIT_UNTIL(cond) ({						\
+	int wait_i_, wait_ok_ = 0;					\
+	for (wait_i_ = 0; wait_i_ <= WAIT_MS / 10; wait_i_++) {		\
+		if (cond) {						\
+			wait_ok_ = 1;					\
+			break;						\
+		}							\
+		usleep(10000);						\
+	}								\
+	wait_ok_;							\
+})
+
+/* the detached poweroff.sh has written its marker whole: the shell makes
+ * the file before echo writes "off" into it, so its mere existence is not
+ * enough; and a marker still being written would land in the next test */
 static void wait_powered_off(void)
 {
-	int i;
-
-	for (i = 0; i < 200; i++) {
-		if (access(MARKER, F_OK) == 0)
-			return;
-		usleep(10000);
-	}
+	WAIT_UNTIL(file_eq(MARKER, "off"));
 }
 
 static void test_request_parsing(void)
@@ -377,14 +390,7 @@ static int claim_armed;
 
 static int wait_file(const char *path)
 {
-	int i;
-
-	for (i = 0; i < 500; i++) {
-		if (access(path, F_OK) == 0)
-			return 0;
-		usleep(10000);
-	}
-	return -1;
+	return WAIT_UNTIL(access(path, F_OK) == 0) ? 0 : -1;
 }
 
 void test_claimed(void)
@@ -842,7 +848,7 @@ static void test_load(void)
 static void test_stop_flush(void)
 {
 	pid_t pid;
-	int status = 0, i;
+	int status = 0;
 
 	clean_files();
 	reset_state();
@@ -859,16 +865,9 @@ static void test_stop_flush(void)
 		_exit(0);
 	}
 	/* the first tick takes the request (the save is due 3 s later) */
-	for (i = 0; i < 500 && access(DISPLAY_REQ, F_OK) == 0; i++)
-		usleep(10000);
-	CHECK(access(DISPLAY_REQ, F_OK) != 0);
+	CHECK(WAIT_UNTIL(access(DISPLAY_REQ, F_OK) != 0));
 	kill(pid, SIGTERM);
-	for (i = 0; i < 50; i++) {
-		if (waitpid(pid, &status, WNOHANG) == pid)
-			break;
-		usleep(100000);
-	}
-	if (i == 50) {
+	if (!WAIT_UNTIL(waitpid(pid, &status, WNOHANG) == pid)) {
 		printf("FAIL line %d: monitor did not exit on SIGTERM\n", __LINE__);
 		fails++;
 		kill(pid, SIGKILL);
@@ -1516,14 +1515,7 @@ static char real_state(pid_t pid)
 
 static int wait_stopped(pid_t pid, int stopped)
 {
-	int i;
-
-	for (i = 0; i < 100; i++) {
-		if ((real_state(pid) == 'T') == stopped)
-			return 1;
-		usleep(10000);
-	}
-	return 0;
+	return WAIT_UNTIL((real_state(pid) == 'T') == stopped);
 }
 
 /* line n (from 0) of the fake mixer's log: the level, the paused process's
@@ -2161,6 +2153,26 @@ static void test_power_no_release(void)
 	power_tick(power_down_at + POWER_HOLD);
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
+
+	/* the deadline itself, for an uptime where (t + 1.5) - t rounds to
+	 * just under 1.5 (the flake: about 1 uptime in 30,000) */
+	{
+		/* one such uptime (2.5 s after boot); checked to be one, so
+		 * the test means something */
+		volatile double t = 2.504500000000031;
+
+		CHECK((t + POWER_HOLD) - t < POWER_HOLD);
+		clean_files();
+		reset_state();
+		lit(200);
+		set_volume(0);
+		use_standby = 1;
+		power_down_at = t;
+		power_tick(t + POWER_HOLD);
+		CHECK(power_down_at == 0);
+		wait_powered_off();
+		CHECK(file_eq(MARKER, "off"));
+	}
 }
 
 /* a device another program holds: standby goes on without it, and only
