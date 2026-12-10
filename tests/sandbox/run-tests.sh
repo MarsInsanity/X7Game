@@ -12,11 +12,9 @@ SRC=$REPO/br2-external/package/x7-sandbox/src/x7-sandbox.c
 LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
 DATA=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S05x7data
 GAMES=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S90x7games
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	export X7TEST_WORK
-	[ "${X7TEST_KEEP:-0}" = 1 ] || trap "rm -rf '$X7TEST_WORK'" EXIT
-fi
+# x7_work_init, X7_BUSYBOX, have_mips, x7_skip
+. "$REPO/tests/lib/common.sh"
+x7_work_init
 WORK=$X7TEST_WORK/sandbox
 rc=0
 pass=0
@@ -38,7 +36,7 @@ else
 	bad "host build"
 fi
 echo "== MIPS cross-compile -Wall -Wextra =="
-if command -v mipsel-linux-gnu-gcc > /dev/null; then
+if have_mips; then
 	if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -O2 -mips32r2 \
 		-o "$WORK/x7-sandbox-mips" "$SRC" 2> "$WORK/mips.err" &&
 	   ! [ -s "$WORK/mips.err" ]; then
@@ -48,7 +46,7 @@ if command -v mipsel-linux-gnu-gcc > /dev/null; then
 		bad "mipsel build"
 	fi
 else
-	echo "SKIP no mipsel-linux-gnu-gcc"
+	x7_skip "the MIPS build - no mipsel-linux-gnu-gcc"
 fi
 
 # --- the scripts parse in every shell the console or a PC may use --------
@@ -56,20 +54,22 @@ echo "== sh -n =="
 for f in "$LAUNCH" "$DATA" "$GAMES"; do
 	for sh in sh dash busybox; do
 		case $sh in
-		busybox) command -v busybox > /dev/null || continue
-			 cmd="busybox sh -n" ;;
+		busybox) [ -n "$X7_BUSYBOX" ] || continue
+			 cmd=("$X7_BUSYBOX" sh -n) ;;
 		*) command -v $sh > /dev/null || continue
-		   cmd="$sh -n" ;;
+		   cmd=("$sh" -n) ;;
 		esac
-		if $cmd "$f"; then
-			ok "$cmd $(basename "$f")"
+		label="$sh -n"
+		[ $sh = busybox ] && label="busybox sh -n"
+		if "${cmd[@]}" "$f"; then
+			ok "$label $(basename "$f")"
 		else
-			bad "$cmd $(basename "$f")"
+			bad "$label $(basename "$f")"
 		fi
 	done
 done
-command -v busybox > /dev/null ||
-	echo "note: no busybox here; dash is the stand-in for BusyBox ash"
+[ -n "$X7_BUSYBOX" ] ||
+	x7_skip "BusyBox sh -n: none here (set X7_BUSYBOX); dash is the stand-in for BusyBox ash"
 
 # --- the boot path: only the mount options changed ------------------------
 echo "== S05x7data mount options =="
@@ -339,10 +339,16 @@ ln -sf perm.perms "$T/boot/x7game/apps/permlink.perms"
 printf 'Id=permlink\nName=P\nEntry=run.sh\nPermissions=display\n' | mkapp permlink
 refused permlink "is a link" "a grants file that is a link refused"
 
-# root: the fingerprint as docs/APP-PLATFORM.md 2.7 defines it
-fp() {	# <id> <author> <entry> <version> <args> <entry file>
+# root: the fingerprint as docs/APP-PLATFORM.md 2.7 defines it (the last
+# line: the digest of the whole app folder, as x7-launch's ua_folder_sum)
+fp() {	# <id> <author> <entry> <version> <args> <app folder>
+	local list
+	list=$(cd "$6" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do
+		printf '%s  %s  %s\n' "$(sha256sum < "$f" | cut -d' ' -f1)" \
+			"$(wc -c < "$f" | tr -d ' ')" "${f#./}"
+	done)
 	printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$1" "$2" "$3" "$4" "$5" \
-		"$(sha256sum < "$6" | cut -d' ' -f1)" | sha256sum | cut -d' ' -f1
+		"$(printf '%s\n' "$list" | sha256sum | cut -d' ' -f1)" | sha256sum | cut -d' ' -f1
 }
 mkapp rooty <<'EOF'
 Id=rooty
@@ -355,7 +361,7 @@ Author=Ann
 Version=2.0
 EOF
 printf 'root=1\nroot_author=%s\nstorage.games=rw\n' \
-	"$(fp rooty Ann run.sh 2.0 '-v --fast' "$T/share/apps/rooty/run.sh")" \
+	"$(fp rooty Ann run.sh 2.0 '-v --fast' "$T/share/apps/rooty")" \
 	> "$T/boot/x7game/apps/rooty.perms"
 launch rooty
 [ "$lrc" = 0 ] && args_are "--area
@@ -412,7 +418,8 @@ launch rooty
 sed -i 's/^Author=Bob/Author=Ann/; s/^Args=.*/Args=-v --slow/' "$T/share/apps/rooty/app.conf"
 launch rooty
 ! grep -qx -- --root "$T/args" && ok "other Args drop root" || bad "root, Args"
-sed -i 's/^Args=.*/Args=-v --fast/' "$T/share/apps/rooty/app.conf"
+# (app.conf is one of the hashed files now: back byte for byte, three spaces)
+sed -i 's/^Args=.*/Args=-v   --fast/' "$T/share/apps/rooty/app.conf"
 launch rooty
 grep -qx -- --root "$T/args" && ok "back as granted: root again" || bad "root, restored"
 echo '# changed' >> "$T/share/apps/rooty/run.sh"
@@ -496,7 +503,14 @@ printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
 # (what the console runs) when a busybox binary is at hand
 LSH=dash
 for awk in gawk mawk busybox; do
-	path=$(command -v $awk) || { echo "note: no $awk here"; continue; }
+	if [ $awk = busybox ]; then
+		path=$X7_BUSYBOX
+		[ -n "$path" ] || {
+			x7_skip "x7-launch under BusyBox sh and awk: none here (set X7_BUSYBOX)"
+			continue; }
+	else
+		path=$(command -v $awk) || { echo "note: no $awk here"; continue; }
+	fi
 	if [ $awk = busybox ]; then
 		LSH="$path sh"
 		mkdir -p "$T/bb"
@@ -556,7 +570,7 @@ if [ "$(id -u)" = 0 ]; then
 elif sudo -n true 2> /dev/null; then
 	sudo -n bash "$ROOT_TESTS" "$SRC" || rc=1
 else
-	echo "SKIP the box itself: it needs root (run this as root, or allow sudo without a password)"
+	x7_skip "the box itself: it needs root (run this as root, or allow sudo without a password)"
 fi
 
 echo "== sandbox (non-root part): $pass passed, $failn failed =="

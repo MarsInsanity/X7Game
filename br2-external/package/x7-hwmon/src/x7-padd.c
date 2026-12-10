@@ -18,10 +18,15 @@
  * Volume and power keys are not forwarded (x7-hwmon handles them). The raw
  * devices are not grabbed, so x7-hwmon still sees every press.
  *
+ * The virtual pad shows what all sources hold together: a button (or D-pad
+ * direction) is up only when no source holds it, so a USB pad and the
+ * console's own buttons can be used at once.
+ *
  * A source device that goes away (a USB pad unplugged, a driver unbound) is
  * dropped and the buttons it held are released; the virtual pad stays, since
- * a running emulator holds it. Only when no source is left does x7-padd
- * exit, so init starts it again and it looks for devices anew.
+ * a running emulator holds it. One that appears later (a USB pad plugged in)
+ * is read from then on. Only when no source is left does x7-padd exit, so
+ * init starts it again and it looks for devices anew.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -34,7 +39,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define PAD_NAME	"X7 Game Gamepad"
@@ -46,13 +53,19 @@ static const unsigned short buttons[] = {
 };
 
 #define NBUTTONS	(sizeof(buttons) / sizeof(buttons[0]))
+#define BIT_UP		(1u << NBUTTONS)
+#define BIT_DOWN	(1u << (NBUTTONS + 1))
+#define BIT_LEFT	(1u << (NBUTTONS + 2))
+#define BIT_RIGHT	(1u << (NBUTTONS + 3))
 
 static int src_fd[MAX_SRC], nsrc, ufd = -1;
-static struct pollfd fds[MAX_SRC];	/* fds[i] polls src_fd[i] */
+static struct stat src_st[MAX_SRC];	/* which node each one is */
+/* fds[i] polls src_fd[i]; one more for the /dev/input watch */
+static struct pollfd fds[MAX_SRC + 1];
 /* per source: what it holds down, bit n = buttons[n], then bits NBUTTONS..+3
  * = D-pad up, down, left, right (released if the device goes away) */
 static unsigned int held[MAX_SRC];
-static int dpad_up, dpad_down, dpad_left, dpad_right;
+static unsigned int sent;	/* what the virtual pad shows: every held[] together */
 
 #define LONG_BITS (8 * sizeof(long))
 #define TEST(bits, n) ((bits[(n) / LONG_BITS] >> ((n) % LONG_BITS)) & 1)
@@ -75,7 +88,19 @@ static int is_forwarded(unsigned int code)
 	return held_bit(code) >= 0;
 }
 
-/* open every input device that has at least one of our buttons */
+/* that node is read already (a rescan after a device appeared) */
+static int is_source(const struct stat *st)
+{
+	int i;
+
+	for (i = 0; i < nsrc; i++)
+		if (src_st[i].st_dev == st->st_dev && src_st[i].st_ino == st->st_ino)
+			return 1;
+	return 0;
+}
+
+/* open every input device that has at least one of our buttons and is not
+ * read yet */
 static void open_sources(void)
 {
 	DIR *d = opendir("/dev/input");
@@ -86,6 +111,7 @@ static void open_sources(void)
 	while ((e = readdir(d)) && nsrc < MAX_SRC) {
 		unsigned long keys[(KEY_MAX + LONG_BITS) / LONG_BITS];
 		char path[sizeof("/dev/input/") + sizeof(e->d_name)], name[96] = "";
+		struct stat st;
 		unsigned int c;
 		int fd, useful = 0;
 
@@ -95,12 +121,20 @@ static void open_sources(void)
 		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd < 0)
 			continue;
+		if (fstat(fd, &st) || is_source(&st)) {
+			close(fd);
+			continue;
+		}
 		ioctl(fd, EVIOCGNAME(sizeof(name)), name);
 		memset(keys, 0, sizeof(keys));
 		if (strcmp(name, PAD_NAME) && ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) >= 0)
 			for (c = BTN_MISC; c <= BTN_DPAD_RIGHT && !useful; c++)
 				useful = TEST(keys, c) && is_forwarded(c);
 		if (useful) {
+			src_st[nsrc] = st;
+			held[nsrc] = 0;
+			fds[nsrc].fd = fd;
+			fds[nsrc].events = POLLIN;
 			src_fd[nsrc++] = fd;
 			fprintf(stderr, "x7-padd: reading %s (%s)\n", path, name);
 		} else {
@@ -170,6 +204,28 @@ static void emit(unsigned short type, unsigned short code, int value)
 		perror("x7-padd: write");
 }
 
+/* show what all sources hold together: only what changed, then one report */
+static void sync_pad(void)
+{
+	unsigned int now = 0, diff;
+	int j;
+
+	for (j = 0; j < nsrc; j++)
+		now |= held[j];
+	diff = now ^ sent;
+	if (!diff)
+		return;
+	for (j = 0; j < (int)NBUTTONS; j++)
+		if (diff & (1u << j))
+			emit(EV_KEY, buttons[j], !!(now & (1u << j)));
+	if (diff & (BIT_UP | BIT_DOWN | BIT_LEFT | BIT_RIGHT)) {
+		emit(EV_ABS, ABS_HAT0X, !!(now & BIT_RIGHT) - !!(now & BIT_LEFT));
+		emit(EV_ABS, ABS_HAT0Y, !!(now & BIT_DOWN) - !!(now & BIT_UP));
+	}
+	emit(EV_SYN, SYN_REPORT, 0);
+	sent = now;
+}
+
 static void forward(int src, const struct input_event *ev)
 {
 	int bit;
@@ -180,54 +236,40 @@ static void forward(int src, const struct input_event *ev)
 		held[src] |= 1u << bit;
 	else
 		held[src] &= ~(1u << bit);
-	switch (ev->code) {
-	case BTN_DPAD_UP:	dpad_up = ev->value;	break;
-	case BTN_DPAD_DOWN:	dpad_down = ev->value;	break;
-	case BTN_DPAD_LEFT:	dpad_left = ev->value;	break;
-	case BTN_DPAD_RIGHT:	dpad_right = ev->value;	break;
-	default:
-		emit(EV_KEY, ev->code, ev->value);
-		emit(EV_SYN, SYN_REPORT, 0);
-		return;
-	}
-	emit(EV_ABS, ABS_HAT0X, dpad_right - dpad_left);
-	emit(EV_ABS, ABS_HAT0Y, dpad_down - dpad_up);
-	emit(EV_SYN, SYN_REPORT, 0);
+	sync_pad();
 }
 
 /* source i went away: close it and release what only it was holding, so no
  * button or D-pad direction stays stuck in a running game */
 static void drop_source(int i)
 {
-	unsigned int others = 0, gone;
 	int j;
 
-	for (j = 0; j < nsrc; j++)
-		if (j != i)
-			others |= held[j];
-	gone = held[i] & ~others;
 	close(src_fd[i]);
-	for (j = 0; j < (int)NBUTTONS; j++)
-		if (gone & (1u << j))
-			emit(EV_KEY, buttons[j], 0);
-	if (gone & (1u << NBUTTONS))
-		dpad_up = 0;
-	if (gone & (1u << (NBUTTONS + 1)))
-		dpad_down = 0;
-	if (gone & (1u << (NBUTTONS + 2)))
-		dpad_left = 0;
-	if (gone & (1u << (NBUTTONS + 3)))
-		dpad_right = 0;
-	emit(EV_ABS, ABS_HAT0X, dpad_right - dpad_left);
-	emit(EV_ABS, ABS_HAT0Y, dpad_down - dpad_up);
-	emit(EV_SYN, SYN_REPORT, 0);
 	for (j = i; j < nsrc - 1; j++) {
 		src_fd[j] = src_fd[j + 1];
+		src_st[j] = src_st[j + 1];
 		fds[j] = fds[j + 1];
 		held[j] = held[j + 1];
 	}
 	nsrc--;
+	sync_pad();
 	fprintf(stderr, "x7-padd: a button device went away (%d left)\n", nsrc);
+}
+
+/* 1 = one of the inotify events read into buf names an eventN node */
+static int names_event_node(const char *buf, ssize_t len)
+{
+	const char *p = buf;
+
+	while (p + sizeof(struct inotify_event) <= buf + len) {
+		const struct inotify_event *e = (const struct inotify_event *)p;
+
+		if (e->len && !strncmp(e->name, "event", 5))
+			return 1;
+		p += sizeof(struct inotify_event) + e->len;
+	}
+	return 0;
 }
 
 static void on_term(int sig)
@@ -240,7 +282,7 @@ static void on_term(int sig)
 
 int main(void)
 {
-	int i, tries;
+	int i, tries, ino;
 
 	signal(SIGTERM, on_term);
 	signal(SIGINT, on_term);
@@ -258,12 +300,20 @@ int main(void)
 		return 1;
 	fprintf(stderr, "x7-padd: \"%s\" ready\n", PAD_NAME);
 
-	for (i = 0; i < nsrc; i++) {
-		fds[i].fd = src_fd[i];
-		fds[i].events = POLLIN;
+	/* a device plugged in later: its node appears here */
+	ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+	if (ino >= 0 && inotify_add_watch(ino, "/dev/input", IN_CREATE) < 0) {
+		close(ino);
+		ino = -1;
 	}
 	for (;;) {
-		if (poll(fds, nsrc, -1) < 0) {
+		int n = nsrc;
+
+		if (ino >= 0) {
+			fds[n].fd = ino;
+			fds[n++].events = POLLIN;
+		}
+		if (poll(fds, n, -1) < 0) {
 			if (errno == EINTR)
 				continue;
 			perror("x7-padd: poll");
@@ -285,6 +335,19 @@ int main(void)
 				forward(i, &ev[k]);
 			if ((r < 0 && errno != EAGAIN && errno != EINTR) || (gone && r <= 0))
 				drop_source(i);
+		}
+		/* the watch's slot was after the sources as they were */
+		if (ino >= 0 && (fds[n - 1].revents & POLLIN)) {
+			char buf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
+			ssize_t r;
+			int ev = 0;
+
+			while ((r = read(ino, buf, sizeof(buf))) > 0)
+				ev |= names_event_node(buf, r);
+			if (ev) {	/* not for js*, mouse*... */
+				usleep(100000);	/* let the device node settle */
+				open_sources();
+			}
 		}
 		if (!nsrc) {
 			fprintf(stderr, "x7-padd: no button devices left\n");

@@ -217,20 +217,28 @@ else
 		bad "input nodes"
 fi
 
-rm -f "$T/run/x7-display.req"
+# the app's requests go to a file of their own: a request of the
+# frontend's waiting in x7-display.req is not replaced (HW-5)
+REL=$T/run/x7-display.req.app
+rm -f "$REL"
+echo "dim_after_s=30" > "$T/run/x7-display.req"
 box --settings -- probe run.sh settings "$T" "$outpid" "$TUID"
 results "settings"
-if [ "$(cat "$T/run/x7-display.req" 2> /dev/null)" = "brightness=77" ]; then
-	ok "settings: only brightness=77 reached the real request file"
+if [ "$(cat "$REL" 2> /dev/null)" = "brightness=77" ]; then
+	ok "settings: only brightness=77 reached the relay file"
 else
-	echo "got: $(cat "$T/run/x7-display.req" 2>&1)"
+	echo "got: $(cat "$REL" 2>&1)"
 	bad "settings relay"
 fi
-ls "$T/run" | grep -qv -e '^x7-display.req$' -e '^x7-emu.cmd$' &&
+[ "$(cat "$T/run/x7-display.req" 2> /dev/null)" = "dim_after_s=30" ] &&
+	ok "settings: the frontend's waiting request is untouched" ||
+	bad "settings: the frontend's request was replaced ($(cat "$T/run/x7-display.req" 2>&1))"
+rm -f "$T/run/x7-display.req"
+ls "$T/run" | grep -qv -e '^x7-display.req.app$' -e '^x7-emu.cmd$' &&
 	bad "settings: other files left in /run" || ok "settings: nothing else in the real /run"
 
 # after one request, process 1 must sleep (it once woke itself for good)
-rm -f "$T/run/x7-display.req" "$H/ready"
+rm -f "$REL" "$H/ready"
 box_bg --settings --input -- probe run.sh spin "$T" "$outpid" "$TUID"
 wait_file "$H/ready"
 sleep 0.3
@@ -245,22 +253,22 @@ if [ -n "$init" ] && [ -n "$t0" ] && [ -n "$t1" ] && [ $((t1 - t0)) -le 5 ] && [
 else
 	bad "process 1 busy after a request (pid '$init', ticks '$t0' -> '$t1', rc $brc)"
 fi
-[ "$(cat "$T/run/x7-display.req" 2> /dev/null)" = "brightness=60" ] &&
+[ "$(cat "$REL" 2> /dev/null)" = "brightness=60" ] &&
 	ok "the request reached x7-hwmon's file" || bad "spin: request not relayed"
 
 # active=1: input only, at most once a second, brightness needs settings
-rm -f "$T/run/x7-display.req" "$H"/w1 "$H"/w2 "$H"/ack1 "$H"/ack2
+rm -f "$REL" "$H"/w1 "$H"/w2 "$H"/ack1 "$H"/ack2
 box_bg --input -- probe run.sh active "$T" "$outpid" "$TUID"
 wait_file "$H/w1"
-a1=$(cat "$T/run/x7-display.req" 2> /dev/null)
-rm -f "$T/run/x7-display.req"	# as x7-hwmon does once it has read it
+a1=$(cat "$REL" 2> /dev/null)
+rm -f "$REL"	# as x7-hwmon does once it has read it
 touch "$H/ack1"
 wait_file "$H/w2"
-[ -e "$T/run/x7-display.req" ] && a2=present || a2=absent
+[ -e "$REL" ] && a2=present || a2=absent
 touch "$H/ack2"
 wait "$bp"
 brc=$?
-a3=$(cat "$T/run/x7-display.req" 2> /dev/null)
+a3=$(cat "$REL" 2> /dev/null)
 if [ "$a1" = "active=1" ] && [ "$a2" = absent ] && [ "$a3" = "active=1" ] && [ "$brc" = 0 ]; then
 	ok "active=1 is passed on, at most once a second, brightness without settings is not"
 else
@@ -345,6 +353,21 @@ else
 	bad "an orphan of the app survived (rc $brc)"
 fi
 
+# the app counts on (continued): the first count above $1, polled for up
+# to 5 s (one sample after a fixed wait was too short under load), or the
+# last one seen
+count_after() {
+	local i=0 c=
+
+	while [ $i -lt 50 ]; do
+		c=$(cat "$H/count" 2> /dev/null)
+		[ -n "$c" ] && [ "$c" -gt "$1" ] && break
+		sleep 0.1
+		i=$((i + 1))
+	done
+	echo "$c"
+}
+
 rm -f "$H/ready" "$H/count"
 box_bg -- probe run.sh count "$T" "$outpid" "$TUID"
 wait_file "$H/ready"
@@ -355,8 +378,7 @@ c1=$(cat "$H/count")
 sleep 0.5
 c2=$(cat "$H/count")
 kill -CONT -- "-$bp"
-sleep 0.5
-c3=$(cat "$H/count")
+c3=$(count_after "$c2")
 [ "$c1" = "$c2" ] && [ "$c3" -gt "$c2" ] &&
 	ok "kill(-pid, SIGSTOP/SIGCONT) stops and continues the whole app ($c1 $c2 $c3)" ||
 	bad "group stop ($c1 $c2 $c3)"
@@ -419,8 +441,7 @@ c1=$(cat "$H/count")
 sleep 0.4
 c2=$(cat "$H/count")
 kill -CONT -- "-$bp"	# what S90x7games sends: the pid file holds $bp
-sleep 0.5
-c3=$(cat "$H/count")
+c3=$(count_after "$c2")
 [ -n "$sess" ] && [ "$c1" = "$c2" ] && [ "$c3" -gt "$c2" ] &&
 	ok "group leader start: SIGCONT to the waiting parent's group continues the app ($c1 $c2 $c3)" ||
 	bad "group leader start: SIGCONT ($sess: $c1 $c2 $c3)"
@@ -433,6 +454,46 @@ if pgrep -u "$TUID" -f "run.sh count" > /dev/null; then
 else
 	ok "group leader start: killing the waiting parent ends the box"
 fi
+
+# HW-12: x7-launch wrote the waiting parent's pid; the app runs in the
+# child's session, so the pid file moves to the child, and what standby
+# does with it (kill -STOP -pid) stops the app. A file naming another
+# process is left alone.
+rm -f "$H/ready" "$H/count"
+sh -c 'echo $$ > "$1/run/x7-app.pid"; exec setsid "$2" -- probe run.sh count "$1" "$3" "$4"' \
+	sh "$T" "$SB" "$outpid" "$TUID" > "$T/out" 2>&1 < /dev/null &
+bp=$!
+wait_file "$H/ready"
+sleep 0.3
+sess=$(pgrep -P "$bp" | head -n 1)
+apid=$(cat "$T/run/x7-app.pid" 2> /dev/null)
+[ -n "$sess" ] && [ "$apid" = "$sess" ] &&
+	ok "group leader start: /run/x7-app.pid names the app's session ($bp -> $apid)" ||
+	bad "group leader start: /run/x7-app.pid is '$apid' (parent $bp, session '$sess')"
+kill -STOP -- "-$apid" 2> /dev/null
+sleep 0.2
+c1=$(cat "$H/count")
+sleep 0.4
+c2=$(cat "$H/count")
+kill -CONT -- "-$apid" 2> /dev/null
+[ -n "$apid" ] && [ "$c1" = "$c2" ] &&
+	ok "group leader start: standby's stop through the pid file pauses the app" ||
+	bad "group leader start: the app ran on under kill -STOP -<pid file> ($c1 $c2)"
+kill -KILL "$bp"
+wait "$bp" 2> /dev/null
+echo 1 > "$T/run/x7-app.pid"
+rm -f "$H/ready"
+setsid "$SB" -- probe run.sh count "$T" "$outpid" "$TUID" > "$T/out" 2>&1 < /dev/null &
+bp=$!
+wait_file "$H/ready"
+[ "$(cat "$T/run/x7-app.pid")" = 1 ] &&
+	ok "group leader start: a pid file naming another process is left alone" ||
+	bad "group leader start: a foreign pid file was changed"
+kill -KILL "$bp"
+wait "$bp" 2> /dev/null
+rm -f "$T/run/x7-app.pid"
+sleep 0.3
+pkill -9 -u "$TUID" -f "run.sh count" 2> /dev/null
 
 echo "== fail closed: exit 125 and one line naming the step =="
 box -- probe nothere.sh
