@@ -316,7 +316,7 @@ int views_games_carousel(void)
 
 /* the letter a game jumps by: the first character of its display name
  * uppercased, or '#' for anything that is not an ASCII letter. The '#'
- * group comes first: by_game() in games.c sorts the names that do not
+ * group comes first: games_cmp() in games.c sorts the names that do not
  * start with an ASCII letter before the A-Z ones, so the groups are
  * contiguous and ordered */
 static char game_letter(int i)

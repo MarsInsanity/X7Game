@@ -19,6 +19,7 @@
 #include "search.h"
 #include "settings.h"
 #include "ui.h"
+#include "views.h"
 
 static int panel_home;		/* the options panel was opened on
 					   Home (else on the Game page) */
@@ -456,6 +457,10 @@ static void do_delete(void)
 	if (rc != -3)
 		settings_drop_entry(folder, entry);
 	colors_invalidate();
+	/* a list view's shelf is kept by the system's place in the shown
+	 * list, which the delete may have shifted (custpage.c does the same
+	 * after a hide) */
+	views_release();
 	panel = 0;
 	/* the shown indices moved (the system may be gone): find the
 	 * system again by its folder */

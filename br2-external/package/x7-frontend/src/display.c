@@ -16,25 +16,29 @@
 #define REQ_FILE	"/run/x7-display.req"
 #define STATE_FILE	"/run/x7-display.state"
 
-/* the keys, in the order they are written; standby is read only */
+/* the keys, in the order they are written; the ones from DK_STANDBY on
+ * are read only (x7-hwmon's). Every table below starts all -1 whatever
+ * DK_N is: a 0 left by a short initialiser would be written as a
+ * request */
 enum { DK_BRIGHT, DK_DIM, DK_OFF, DK_USE_STBY, DK_OFF_STBY, DK_LOW_WARN,
-       DK_STANDBY, DK_N };
+       DK_STANDBY, DK_DIMMED, DK_DIM_VISIBLE, DK_N };
 static const char *const key_name[DK_N] = { "brightness", "dim_after_s",
 					   "off_after_s", "use_standby",
 					   "off_after_standby_s",
-					   "low_warn_pct", "standby" };
+					   "low_warn_pct", "standby",
+					   "dimmed", "dim_visible" };
 
-static int pend[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };	/* asked, not taken
+static int pend[DK_N] = { [0 ... DK_N - 1] = -1 };	/* asked, not taken
 							   yet; -1: none */
 static int pend_active;			/* "active=1" is waiting too */
 static long long active_at = -1000000;	/* when it was last sent */
-static int asked[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };	/* the last
+static int asked[DK_N] = { [0 ... DK_N - 1] = -1 };	/* the last
 								   asked for */
 /* taken by x7-hwmon, the state file not rewritten since: still what the
  * screen should say (x7-hwmon may delete the request before it writes the
  * new state) */
-static int held[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };
-static int st[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };	/* the state file's
+static int held[DK_N] = { [0 ... DK_N - 1] = -1 };
+static int st[DK_N] = { [0 ... DK_N - 1] = -1 };	/* the state file's
 							   (-1: none) */
 static struct timespec st_stamp;
 static int forget_taken(void);
@@ -68,7 +72,7 @@ static unsigned st_gen, st_told;
 static int refresh(void)
 {
 	char path[600], line[96];
-	int val[DK_N] = { -1, -1, -1, -1, -1, -1, -1 };
+	int val[DK_N] = { [0 ... DK_N - 1] = -1 };
 	struct stat sb;
 	FILE *f;
 	int k, i, changed;
@@ -174,6 +178,18 @@ int display_in_standby(void)
 	return st[DK_STANDBY] == 1;
 }
 
+int display_dimmed(void)
+{
+	return st[DK_DIMMED] == 1;
+}
+
+/* dimmed by the idle timer, but too little to be seen (the level is at
+ * x7-hwmon's dim floor): the user gets no visible warning before Auto-sleep */
+int display_dim_unseen(void)
+{
+	return st[DK_DIMMED] == 1 && st[DK_DIM_VISIBLE] == 0;
+}
+
 /* -------------------------------------------------------------- the ask */
 
 static int write_request(void)
@@ -240,7 +256,7 @@ int display_ask(const char *key, int value)
 {
 	int k;
 
-	for (k = 0; k < DK_STANDBY; k++)	/* standby is not ours */
+	for (k = 0; k < DK_STANDBY; k++)	/* standby, dimmed: not ours */
 		if (!strcmp(key, key_name[k]))
 			return ask_key(k, value);
 	return -1;

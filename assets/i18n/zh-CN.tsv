@@ -267,6 +267,8 @@ No animation	无动画
 No apps yet	暂无应用
 No battery history yet	暂无电池记录
 No books on the card	存储卡中没有电子书
+No button pressed: standby comes soon.	没有按键操作：即将进入待机。
+No button pressed: the console switches off soon.	没有按键操作：即将关机。
 No cheats for this game	此游戏没有金手指
 No description	无描述
 No estimate yet	暂无估算
@@ -494,6 +496,6 @@ Play again in %d min	%d 分钟后可再玩
 Play time is over for today	本日游戏时间已用完
 The time only counts while the console is on	只有主机开机时才计算时间
 The two PINs did not match	2 次输入的 PIN 不正确
-This arcade game doesn't run on this console.	此游戏无法在此主机上运行。
+This arcade game needs another emulator; see last-game.log.	此游戏需要其他模拟器。日志：last-game.log
 Try again in %d:%02d	请在 %d:%02d 后重试
 tries left: %d	剩余次数：%d

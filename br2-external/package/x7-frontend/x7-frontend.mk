@@ -20,28 +20,32 @@ X7_FRONTEND_FONTS = $(X7_FRONTEND_ROOT)/assets/i18n/fonts
 # pages are mirrored, docs/I18N.md
 X7_FRONTEND_ARABIC ?= 0
 
+# One set of variables for every make call: an install whose dependencies
+# reach a source (a touched TSV makes i18n_data.h, and with it objects, out
+# of date) must rebuild with the target's compiler and flags, never with
+# the host's cc
+X7_FRONTEND_MAKE_OPTS = CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" \
+	LDFLAGS="$(TARGET_LDFLAGS)" AR="$(TARGET_AR)" NM="$(TARGET_NM)" \
+	OBJCOPY="$(TARGET_OBJCOPY)" X7_ARABIC=$(X7_FRONTEND_ARABIC) \
+	I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
+	I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py
+
 define X7_FRONTEND_BUILD_CMDS
 	# objects of a PC test build ("make host" in src/) come along with
 	# the local copy, and would be newer than the sources
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) clean
-	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CC="$(TARGET_CC)" \
-		CFLAGS="$(TARGET_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)" \
-		AR="$(TARGET_AR)" NM="$(TARGET_NM)" \
-		OBJCOPY="$(TARGET_OBJCOPY)" \
-		X7_ARABIC=$(X7_FRONTEND_ARABIC) \
-		I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
-		I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) $(X7_FRONTEND_MAKE_OPTS)
 	python3 -B $(X7_FRONTEND_ROOT)/tools/frontend/mkmodels.py \
 		$(X7_FRONTEND_ROOT)/assets/models $(@D)/models
 endef
 
 define X7_FRONTEND_INSTALL_TARGET_CMDS
-	# the same translation inputs as the build: install's dependencies
-	# reach i18n_data.h, whose default paths only exist in the repository.
-	# This also puts x7ui in /usr/bin and x7ui.sh in /usr/share/x7game.
-	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR="$(TARGET_DIR)" PREFIX=/usr \
-		I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
-		I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py install
+	# the same variables as the build: install's dependencies reach
+	# i18n_data.h, whose default paths only exist in the repository, and
+	# anything rebuilt must be the target's. This also puts x7ui in
+	# /usr/bin and x7ui.sh in /usr/share/x7game.
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) $(X7_FRONTEND_MAKE_OPTS) \
+		DESTDIR="$(TARGET_DIR)" PREFIX=/usr install
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models
 	for f in $(@D)/models/*.x7s; do \
 		if [ -e "$$f" ]; then \
@@ -75,9 +79,8 @@ endef
 X7_FRONTEND_INSTALL_STAGING = YES
 
 define X7_FRONTEND_INSTALL_STAGING_CMDS
-	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR="$(STAGING_DIR)" PREFIX=/usr \
-		I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
-		I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py \
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) $(X7_FRONTEND_MAKE_OPTS) \
+		DESTDIR="$(STAGING_DIR)" PREFIX=/usr \
 		X7_LICENSE=$(X7_FRONTEND_ROOT)/LICENSE install-sdk
 endef
 

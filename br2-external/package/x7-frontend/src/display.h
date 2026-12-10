@@ -54,6 +54,12 @@ int  display_low_warn_pct(void);	/* 0 off */
 /* the state file says the console is in standby (no request ever sets
  * this from here: it is x7-hwmon's) */
 int  display_in_standby(void);
+/* the state file says x7-hwmon has dimmed the screen (no button for a
+ * while): the pages stop what only moves for the eye (the floating) */
+int  display_dimmed(void);
+/* dimmed, but by too little to be seen (x7-hwmon's dim floor: the state
+ * file says dim_visible=0): no visible warning comes before Auto-sleep */
+int  display_dim_unseen(void);
 
 /* ask for a value (key as above); 0 ok, -1 the request could not be
  * written. A request that is still waiting is rewritten with the new one,

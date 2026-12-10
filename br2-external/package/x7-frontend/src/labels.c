@@ -13,6 +13,7 @@
 
 struct label_slot lslot[LABELS];
 unsigned long long lclock;
+unsigned games_label_gen;
 
 /* the automatic colour of a cached picture: computed when the picture is
  * loaded, so the per-frame path is just a slot lookup */
@@ -179,6 +180,7 @@ int games_label_load(int i, int g)
 	lslot[j].auto_color = auto_c;
 	lslot[j].auto_ok = auto_ok;
 	lslot[j].used = ++lclock;
+	games_label_gen++;	/* new pixels, maybe at a freed one's address */
 	return 1;
 
 missing:

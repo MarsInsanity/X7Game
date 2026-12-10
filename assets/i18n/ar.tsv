@@ -257,6 +257,8 @@ Loading games...	جار تحميل الألعاب...
 Low-battery warning	تحذير انخفاض البطارية
 MOVE	تنقل
 No battery history yet	لا يوجد سجل بعد
+No button pressed: standby comes soon.	لم يتم الضغط على أي زر: سيبدأ وضع الاستعداد قريبا.
+No button pressed: the console switches off soon.	لم يتم الضغط على أي زر: سيتم إيقاف تشغيل الجهاز قريبا.
 No estimate yet	لا يوجد تقدير بعد
 No full charge yet	لم تُشحن بالكامل بعد
 Not supported on this console	غير مدعوم على هذا الجهاز
@@ -499,6 +501,6 @@ Play again in %d min	العب مرة أخرى بعد %d دقيقة
 Play time is over for today	انتهى وقت اللعب لهذا اليوم
 The time only counts while the console is on	الوقت يحسب فقط أثناء تشغيل الجهاز
 The two PINs did not match	رمزا PIN غير متطابقين
-This arcade game doesn't run on this console.	لا تعمل لعبة الأركيد هذه على هذا الجهاز.
+This arcade game needs another emulator; see last-game.log.	تحتاج لعبة الأركيد هذه إلى محاك آخر؛ راجع last-game.log.
 Try again in %d:%02d	حاول مرة أخرى بعد %d:%02d
 tries left: %d	محاولات متبقية: %d

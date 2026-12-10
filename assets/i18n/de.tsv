@@ -267,6 +267,8 @@ No animation	Keine Animation
 No apps yet	Noch keine Apps
 No battery history yet	Noch kein Akkuverlauf
 No books on the card	Keine Bücher auf der Karte
+No button pressed: standby comes soon.	Keine Taste gedrückt: Gleich geht es in den Standby.
+No button pressed: the console switches off soon.	Keine Taste gedrückt: Die Konsole schaltet sich gleich aus.
 No cheats for this game	Keine Cheats für dieses Spiel
 No description	Keine Beschreibung
 No estimate yet	Noch keine Schätzung
@@ -494,6 +496,6 @@ Play again in %d min	Nochmal spielen in %d Min
 Play time is over for today	Die Spielzeit ist für heute vorbei
 The time only counts while the console is on	Zeit zählt nur bei eingeschalteter Konsole
 The two PINs did not match	Die beiden PINs sind nicht gleich
-This arcade game doesn't run on this console.	Dieses Arcade-Spiel läuft nicht auf dieser Konsole.
+This arcade game needs another emulator; see last-game.log.	Dieses Arcade-Spiel braucht einen anderen Emulator; siehe last-game.log.
 Try again in %d:%02d	Erneut versuchen in %d:%02d
 tries left: %d	Versuche übrig: %d

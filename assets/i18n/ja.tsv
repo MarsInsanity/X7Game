@@ -267,6 +267,8 @@ No animation	アニメーションなし
 No apps yet	アプリはまだありません
 No battery history yet	まだ履歴がありません
 No books on the card	カードに本がありません
+No button pressed: standby comes soon.	ボタン操作がありません：まもなくスタンバイします。
+No button pressed: the console switches off soon.	ボタン操作がありません：まもなく電源が切れます。
 No cheats for this game	このゲームのチートはありません
 No description	説明なし
 No estimate yet	まだ推定がありません
@@ -494,6 +496,6 @@ Play again in %d min	%d分後に再度遊べます
 Play time is over for today	本日のプレイ時間は終了しました
 The time only counts while the console is on	本体の電源が入っている間だけ時間が数えられます
 The two PINs did not match	2つのPINが合いませんでした
-This arcade game doesn't run on this console.	このアーケードゲームはこの本体では動作しません。
+This arcade game needs another emulator; see last-game.log.	このアーケードゲームには別のエミュレーターが必要です。last-game.log を見てください。
 Try again in %d:%02d	リトライまで %d:%02d
 tries left: %d	残り回数：%d

@@ -17,6 +17,9 @@ struct game {
 	int exited;
 	int stopped;
 	int term_sent;		/* SIGTERM is on its way: never a second */
+	int group;		/* a user app: pid is the x7-sandbox that leads
+				   the app's own session, and the menu stops
+				   and continues that whole process group */
 	sigset_t wait_mask;	/* for ppoll(): what may wake it */
 };
 

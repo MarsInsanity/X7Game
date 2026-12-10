@@ -218,20 +218,13 @@ static int res_rank(const char *low, const char *q,
 	return 2;
 }
 
-/* does the game name a come before b in the lists' own order? As in
- * by_game() in games.c: names that do not start with an ASCII letter
- * form the '#' group and come first, within a group the comparison is
- * case-insensitive. Equal names: 0, the caller keeps the system order */
+/* does the game name a come before b in the lists' own order? The
+ * lists' own comparison, so the merged results can never be ordered
+ * differently from the systems' lists. Equal names: 0, the caller keeps
+ * the system order */
 static int res_cmp(const char *a, const char *b)
 {
-	unsigned char ca = (unsigned char)a[0];
-	unsigned char cb = (unsigned char)b[0];
-	int la = (ca >= 'A' && ca <= 'Z') || (ca >= 'a' && ca <= 'z');
-	int lb = (cb >= 'A' && cb <= 'Z') || (cb >= 'a' && cb <= 'z');
-
-	if (la != lb)
-		return la ? 1 : -1;
-	return strcasecmp(a, b);
+	return games_name_cmp(a, b);
 }
 
 /* the first game at or after g in the system si with the rank, or the
