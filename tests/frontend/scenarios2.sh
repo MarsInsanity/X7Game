@@ -211,7 +211,7 @@ run2 d1 "$SYSTEM,D,D,D,D,A,w500,sV-0-dev,A,w1300,sV-1-frametime,B,w500,D,w100,sV
 cp "$PGROOT/$CFG" "$LOG/d1.cfg"
 fresh
 cfg_add dev_options=1 dev_frametime=1
-run2 d2 "$SYSTEM,D,D,D,D,A,w500,D,A,w600,sV-3-off,q"
+run2 d2 "$SYSTEM,D,D,D,D,A,w500,D,D,D,D,A,w600,sV-3-off,q"
 cp "$PGROOT/$CFG" "$LOG/d2.cfg"
 # the readout's update once a second redraws its own rows, not the frame:
 # Home (floating) and the Settings list; the same with every frame full
@@ -223,6 +223,58 @@ run2 d3 "$FTRUN"
 fresh
 cfg_add dev_options=1 dev_frametime=1
 run2 d4 "${FTRUN//readout/readout-full}" X7FE_FULLDIRTY=1
+
+# ------------------------------------- DV: the system's developer options
+echo "== DV: USB debug shell, boot text, bug report =="
+DEV="$SYSTEM,D,D,D,D,A,w500"
+DVFILE=boot/x7game/devopts
+# a file as a PC editor may leave it (blanks, CR, a line of another kind):
+# read as the system reads it; the switches rewrite it whole
+for th in light dark; do
+	fresh
+	[ $th = dark ] && cfg_add theme=dark
+	cfg_add dev_options=1
+	T=$(echo ${th:0:1} | tr a-z A-Z)
+	printf 'usb_shell = on\r\nboot_console=off\r\nother=1\n' >"$PGROOT/$DVFILE"
+	run2 dv$T "$DEV,sDV-$T-page,D,A,w300,D,A,w300,sDV-$T-toggled,q"
+	cp "$PGROOT/$DVFILE" "$LOG/dv$T.devopts"
+done
+# no file: the defaults (shell on, text off); one switch writes both
+fresh
+cfg_add dev_options=1
+rm -f "$PGROOT/$DVFILE"
+run2 dvnone "$DEV,sDV-defaults,D,D,A,w300,q"
+cp "$PGROOT/$DVFILE" "$LOG/dvnone.devopts" 2>/dev/null
+# Create bug report: a stand-in printing the path, what it was given kept
+fresh
+cfg_add dev_options=1
+mkdir -p "$PGROOT/run"
+cat >"$PGROOT/run/fake-bugreport" <<EOF
+#!/bin/sh
+echo "\$#" >"$PGROOT/run/bugreport-args"
+echo /boot/x7game/logs/bugreport-20261209-120000.txt
+exit 0
+EOF
+chmod +x "$PGROOT/run/fake-bugreport"
+run2 dvrep "$DEV,D,D,D,A,sDV-creating,w16,sDV-creating2,w400,sDV-saved,q" \
+    X7FE_FAKE_BUGREPORT="$PGROOT/run/fake-bugreport"
+cp "$PGROOT/run/bugreport-args" "$LOG/dvrep.args" 2>/dev/null
+# it fails (no boot partition: 1), or cannot be run at all
+fresh
+cfg_add dev_options=1
+printf '#!/bin/sh\necho "no /boot" >&2\nexit 1\n' >"$PGROOT/run/fake-bugreport1"
+chmod +x "$PGROOT/run/fake-bugreport1"
+run2 dvfail "$DEV,D,D,D,A,w400,sDV-failed,q" \
+    X7FE_FAKE_BUGREPORT="$PGROOT/run/fake-bugreport1"
+fresh
+cfg_add dev_options=1
+run2 dvnorun "$DEV,D,D,D,A,w400,q" X7FE_FAKE_BUGREPORT="$PGROOT/run/missing"
+# Reset all settings: the developer options back to their defaults
+fresh
+cfg_add dev_options=1
+printf 'usb_shell=off\nboot_console=on\n' >"$PGROOT/$DVFILE"
+run2 dvreset "$SYSTEM,D,D,D,D,D,A,w500,D,w100,A,w500,q"
+test -e "$PGROOT/$DVFILE" && cp "$PGROOT/$DVFILE" "$LOG/dvreset.devopts"
 
 # --------------------------------------------------------- R: the reset
 echo "== R: Reset all settings =="
@@ -746,6 +798,192 @@ for th in light dark; do
 	    X7FE_FAKE_GAME="$FNGAME"
 done
 rm -rf "$PGFN"
+
+# ---------------------------------------------- SH: the rows' hints
+echo "== SH: the D-pad CHANGE hint, A's labels, the choice rows =="
+STATE5='Wstate=brightness=255;dim_after_s=300;off_after_s=600;dimmed=0,w600'
+# every kind of row on the Display page, focused in turn, both themes
+for th in light dark; do
+	fresh
+	[ $th = dark ] && cfg_add theme=dark
+	t=${th:0:1}; T=$(echo $t | tr a-z A-Z)
+	run2 sh$t "$DISP,$STATE5,sSH-$T-cards,D,w300,sSH-$T-bar,D,w300,sSH-$T-dim,D,w300,sSH-$T-sleep,D,w300,sSH-$T-disabled,D,D,D,w300,sSH-$T-motion,A,w600,sSH-$T-radio,B,w600,q"
+done
+# Right on the last choice (5 min) goes round to the first (Never)
+fresh
+run2 sh_wrap_r "$DISP,$STATE5,D,D,w300,sSH-dim-last,R,w300,sSH-dim-wrapped,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/sh_wrap_r.req" 2>/dev/null || echo none >"$LOG/sh_wrap_r.req"
+# Left on 5 min: 2 min, asked of x7-hwmon as the list would
+fresh
+run2 sh_left "$DISP,$STATE5,D,D,w300,L,w300,sSH-dim-left,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/sh_left.req" 2>/dev/null || echo none >"$LOG/sh_left.req"
+# Left on the first choice (Reduce motion Off) goes round to the last (Max),
+# saved and used at once
+fresh
+run2 sh_motion "$DISP,$STATE5,D,D,D,D,D,D,D,w300,L,w600,sSH-motion-max,q"
+cp "$PGROOT/$CFG" "$LOG/sh_motion.cfg"
+# a toggle and a chevron row (the System page), the Customization choice
+fresh
+run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,A,w500,w300,D,D,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
+cp "$PGROOT/$CFG" "$LOG/sh_other.cfg"
+
+# ---------------------------------------------- EG: About's Easter egg
+echo "== EG: the R36S on About =="
+# About > X7 Game version, five times
+EGG='R1,w500,R1,w600,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w700'
+for th in light dark; do
+	fresh
+	[ $th = dark ] && cfg_add theme=dark
+	t=${th:0:1}; T=$(echo $t | tr a-z A-Z)
+	run2 eg$t "$EGG,sEG-$T-open,A,w48,sEG-$T-rock,w52,sEG-$T-ow,w2300,sEG-$T-player,w2300,sEG-$T-notnow,A,A,A,A,w100,sEG-$T-cry,w3000,w4000,sEG-$T-calm,A,A,A,A,A,w100,sEG-$T-okfine,A,A,w1800,sEG-$T-title,A,w300,sEG-$T-ready,A,w200,sEG-$T-play,w3000,sEG-$T-play2,w40000,sEG-$T-over,q" \
+	    X7FE_EGG_AUTO=1
+	cp "$PGROOT/$CFG" "$LOG/eg$t.cfg"
+done
+# every face, in both themes: the five on the model (a punch each), the
+# tears' drip; the game's three on its sprite (the autopilot lets go at
+# 2 points: flying, a stack close, the crash held 4 s before the panel)
+for th in light dark; do
+	fresh
+	[ $th = dark ] && cfg_add theme=dark
+	T=$(echo ${th:0:1} | tr a-z A-Z)
+	run2 egf${th:0:1} "$EGG,sEG-$T-f0,A,w400,sEG-$T-f1,A,w400,sEG-$T-f2,A,w400,sEG-$T-f3,A,w1200,sEG-$T-f4,w300,sEG-$T-f4b,A,A,A,A,A,A,w1800,A,w300,A,w200,sEG-$T-gsmile,w5600,sEG-$T-gworried,w1600,sEG-$T-gcry,w3500,sEG-$T-gover,q" \
+	    X7FE_EGG_AUTO=1 X7FE_EGG_STOP=2 X7FE_EGG_OVER_MS=4000
+done
+# no games at all: the random game says so
+fresh
+rm -rf "$PGROOT/share/roms/"*
+run2 eg_empty "$EGG,A,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w9000,D,w100,A,w300,sEG-empty,q" \
+    X7FE_EGG_AUTO=1 X7FE_EGG_STOP=1 X7FE_EGG_OVER_MS=300
+# Reduce motion Max: no rock
+fresh
+cfg_add reduce_motion=2
+run2 eg_rm "$EGG,sEG-rm-0,A,w48,sEG-rm-1,w300,sEG-rm-2,q"
+# the game-over panel's random game: the launch the Game page makes
+fresh
+run2 eg_rand "$EGG,A,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w40000,D,w100,sEG-over-random,A,w9000,q" \
+    X7FE_EGG_AUTO=1
+# the pages in German and Japanese: every glyph found
+for lang in de ja; do
+	fresh
+	cfg_add language=$lang
+	run2 eg_$lang "$EGG,A,w100,sEG-$lang-ow,w2300,sEG-$lang-player,w2300,sEG-$lang-notnow,A,A,A,A,A,A,A,A,A,w100,sEG-$lang-okfine,w1800,sEG-$lang-title,A,w300,sEG-$lang-ready,A,w40000,sEG-$lang-over,q" \
+	    X7FE_EGG_AUTO=1
+done
+
+# ---------------------------------------------------------- ST: Storage
+echo "== ST: Settings > Storage =="
+STOR='R1,w500,R1,w600,D,A,w900'
+# the test build's card: 64 GB, 26.2 GB free (the PC's disk is neither)
+STCARD=X7FE_STOR_CARD=64000000000,26200000000
+# something in every category; sparse files, the sizes of a real card
+st_fill() {
+	local S=$PGROOT/share
+	mkdir -p "$S/music/Album" "$S/videos" "$S/books" "$S/screenshots" \
+		 "$S/photos" "$S/bios" "$S/system/retroarch/cache" \
+		 "$S/system/retroarch/thumbnails/snes" "$S/system/retroarch/logs" \
+		 "$S/saves/snes" "$S/saves/psx/states" "$S/roms/psx/big"
+	truncate -s 3M "$S/roms/snes/mario.smc"
+	truncate -s 2M "$S/roms/snes/zelda.smc"
+	truncate -s 684M "$S/roms/psx/Chrono Cross/game.bin"
+	for i in 1 2 3 4 5 6; do truncate -s 3G "$S/roms/psx/big/disc$i.iso"; done
+	truncate -s 1200M "$S/saves/psx/states/SLUS01234.1.sav"
+	truncate -s 8K "$S/saves/snes/mario.srm" "$S/saves/snes/zelda.srm"
+	for s in state state1 state2 state3 state4; do
+		truncate -s 2M "$S/saves/snes/mario.$s"
+	done
+	truncate -s 40K "$S/saves/snes/mario.state1.png"
+	truncate -s 5M "$S/music/Album/01 Song.mp3"
+	truncate -s 3200M "$S/music/Album/02 Long song.flac"
+	truncate -s 5100M "$S/videos/clip.mp4"
+	truncate -s 655M "$S/books/novel.epub"
+	truncate -s 300K "$S/screenshots/shot1.png"
+	truncate -s 1300M "$S/photos/beach.jpg"
+	truncate -s 1900M "$S/bios/scph1001.bin"
+	truncate -s 3M "$S/system/retroarch/cache/core.tmp"
+	truncate -s 1M "$S/system/retroarch/thumbnails/snes/a.png"
+	truncate -s 200K "$S/system/retroarch/logs/retroarch.log"
+	truncate -s 2600M "$S/stuff.zip"
+	# a save whose name has ".state" in it, not a state; a state with
+	# .auto; child mode's own saves, never touched here
+	truncate -s 8K "$S/saves/snes/mario.statement.srm"
+	truncate -s 2M "$S/saves/snes/mario.state.auto"
+	mkdir -p "$S/saves-child/snes"
+	truncate -s 8K "$S/saves-child/snes/mario.srm"
+	truncate -s 2M "$S/saves-child/snes/mario.state1"
+	touch -d '2025-12-31' "$S/saves/snes/mario.state.auto"
+	# the states one after the other, oldest first; the photos too
+	touch -d '2026-01-01' "$S/saves/snes/mario.state"
+	touch -d '2026-01-02' "$S/saves/snes/mario.state1" \
+	      "$S/saves/snes/mario.state1.png"
+	touch -d '2026-01-03' "$S/saves/snes/mario.state2"
+	touch -d '2026-01-04' "$S/saves/snes/mario.state3"
+	touch -d '2026-01-05' "$S/saves/snes/mario.state4"
+	touch -d '2026-02-01' "$S/photos/beach.jpg"
+	touch -d '2026-02-02' "$S/screenshots/shot1.png"
+}
+st_files() { (cd "$PGROOT/share" && find . -type f | sort) >"$LOG/$1.files"; }
+# every page and panel in both themes: the drawer, the lists, the panels
+# and their confirmations (nothing is deleted here: every one cancelled)
+for th in light dark; do
+	fresh
+	st_fill
+	[ $th = dark ] && cfg_add theme=dark
+	t=${th:0:1}; T=$(echo $t | tr a-z A-Z)
+	run2 st$t "$STOR,sST-$T-main,R,w48,sST-$T-slide-mid,w300,sST-$T-saves,L,w300,sST-$T-games-back,A,w600,sST-$T-games,D,D,w300,sST-$T-games-mario,X,w300,sST-$T-gopts,A,w300,sST-$T-gconfirm,B,D,A,w300,sST-$T-sconfirm,B,D,A,w300,sST-$T-aconfirm,B,B,w300,B,w600,X,w300,sST-$T-clean,A,w300,sST-$T-cconfirm,B,D,A,w300,sST-$T-oconfirm,B,B,w300,R,A,w600,sST-$T-saves-list,B,w600,R,A,w600,sST-$T-music,B,w600,R,R,A,w600,sST-$T-photos,B,w600,R,R,A,w600,sST-$T-bios,B,w600,R,R,A,w600,sST-$T-system,B,w600,R,w300,sST-$T-free,A,w300,sST-$T-free-a,q" \
+	    $STCARD
+	st_files st$t
+done
+# the owner's frame in French: the units and the decimal comma
+fresh; st_fill
+cfg_add language=fr
+run2 st_fr "$STOR,sST-fr-main,q" $STCARD
+# a game kept in a folder with its discs: the confirmations say so
+fresh; st_fill
+run2 st_folder "$STOR,A,w600,X,w300,A,w300,sST-folder-confirm,B,D,D,A,w300,sST-folder-all,q" $STCARD
+# a delete confirmed and the tab left at once: it is done, not dropped
+fresh; st_fill
+run2 st_leave "$STOR,A,w600,D,D,X,w300,D,A,w300,D,A,R1,w900,q" $STCARD
+st_files st_leave
+# the deletes and the clean-ups, each on a fresh card
+fresh; st_fill
+run2 st_del1 "$STOR,A,w600,D,D,D,X,w300,A,w300,D,A,w900,sST-del-game,q" $STCARD
+st_files st_del1
+fresh; st_fill
+run2 st_del2 "$STOR,A,w600,D,D,X,w300,D,A,w300,D,A,w900,sST-del-states,q" $STCARD
+st_files st_del2
+fresh; st_fill
+run2 st_del3 "$STOR,A,w600,D,D,X,w300,D,D,A,w300,D,A,w900,sST-del-all,q" $STCARD
+st_files st_del3
+fresh; st_fill
+run2 st_clean "$STOR,X,w300,A,w300,D,A,w900,sST-cleaned,X,w300,D,A,w300,D,A,w900,sST-old-deleted,q" $STCARD
+st_files st_clean
+# a scan that takes many frames (one entry a frame): the pages while it
+# runs, out and in again, then it ends
+fresh; st_fill
+run2 st_slow "R1,w500,R1,w600,D,A,w100,sST-scan-main,R,w100,A,w300,sST-scan-saves,B,w300,B,w600,D,U,A,w300,R1,w600,L1,w600,w30000,sST-scan-done,q" \
+    $STCARD X7FE_STOR_BUDGET=0
+# the cache: the second start shows the first one's result at once, while
+# its own scan (slow here) still runs behind it
+fresh; st_fill
+cfg_add reduce_motion=2
+run2 st_cache1 "$STOR,w600,sST-cache1,q" $STCARD
+ls -l "$PGROOT/share/system/x7-storage.cache" >"$LOG/st_cache1.cache" 2>&1
+run2 st_cache2 "R1,w500,R1,w600,D,A,w100,sST-cache2,q" $STCARD X7FE_STOR_BUDGET=0
+# memory: out of the Settings tab from Storage > Games, back, then closed;
+# A on a game opens it on the Games page
+fresh; st_fill
+run2 st_mem "$STOR,A,w600,R1,w600,L1,w600,w300,B,w600,B,w600,A,w900,A,w600,D,A,w900,sST-goto,q" $STCARD
+# Reduce motion Max: the drawer is out at once
+fresh; st_fill
+cfg_add reduce_motion=2
+run2 st_rm "$STOR,R,w16,sST-rm-1,w400,sST-rm-2,q" $STCARD
+# the pages in the longest and the CJK languages: every glyph found
+for lang in de ja; do
+	fresh; st_fill
+	cfg_add language=$lang
+	run2 st_$lang "$STOR,sST-$lang-main,A,w600,D,D,w300,sST-$lang-games,X,w300,sST-$lang-gopts,D,A,w300,sST-$lang-confirm,B,B,B,w600,X,w300,sST-$lang-clean,B,R,R,R,R,R,R,A,w600,sST-$lang-bios,q" \
+	    $STCARD
+done
 
 echo "== page checks 2 (files) =="
 python3 "$PGDIR/pgcheck2.py" "$OUT" "$LOG" "$PGROOT" || fail=1

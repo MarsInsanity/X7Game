@@ -30,7 +30,11 @@ define X7_FRONTEND_BUILD_CMDS
 endef
 
 define X7_FRONTEND_INSTALL_TARGET_CMDS
-	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR="$(TARGET_DIR)" PREFIX=/usr install
+	# the same translation inputs as the build: install's dependencies
+	# reach i18n_data.h, whose default paths only exist in the repository
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR="$(TARGET_DIR)" PREFIX=/usr \
+		I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
+		I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py install
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models
 	for f in $(@D)/models/*.x7s; do \
 		if [ -e "$$f" ]; then \
