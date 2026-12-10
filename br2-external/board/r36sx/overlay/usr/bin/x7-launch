@@ -54,8 +54,10 @@ fi
 
 if mountpoint -q /share; then
 	SYS=/share/system
+	DATA=/share
 else
 	SYS=/tmp/x7-system
+	DATA=/tmp/x7-system
 fi
 
 # Move the user's RetroArch config aside; the start below copies the image's
@@ -87,7 +89,7 @@ fi
 
 # What the last game or app left about itself (and its command FIFO) goes
 # now, not after the wait below, so that nobody takes it for this game's.
-rm -f /run/x7-emu.* 2>/dev/null
+rm -f /run/x7-emu.* /run/x7-profile.cfg 2>/dev/null
 
 # The AVP memory (S40x7ram) reaches Linux only some 15-20 s after start-up;
 # a game started before that has about 38 MiB instead of 117. Wait for it,
@@ -112,17 +114,63 @@ fi
 mkdir -p "$SYS/logs" 2>/dev/null
 LOG=$SYS/logs/last-game.log
 
+# A child launch (X7_SAVE_PROFILE=child, set by the frontend) keeps its own
+# saves and save states: the parent's are never read or written. Only a
+# plain word is a profile; anything else is ignored and the normal folders
+# are used. The variable itself is dropped either way, so no other program
+# acts on it. A
+# child profile is applied by a generated appendconfig (RetroArch) or by
+# PCSX4All itself; the normal folders come from retroarch-fixed.cfg.
+profile=
+bad_profile=
+case "$X7_SAVE_PROFILE" in
+''|*[!a-z0-9]*) ;;
+*)
+	test ${#X7_SAVE_PROFILE} -le 16 && profile=$X7_SAVE_PROFILE
+	;;
+esac
+if test -z "$profile" && test -n "$X7_SAVE_PROFILE"; then
+	bad_profile=1
+fi
+# the profile now lives in $profile; the emulators get their folders below
+# (RetroArch's appendconfig, PCSX4ALL_SAVE_DIR), never the variable itself
+unset X7_SAVE_PROFILE
+
 # (the outer 2>/dev/null keeps a failed redirection's message off tty1)
 {
 	{
 		if test -n "$app"; then
-			echo "X7 Game: app $app"
+			echo "X7 Game: app $app${profile:+ (save profile $profile)}"
 		else
-			echo "X7 Game: $emu: $rom"
+			echo "X7 Game: $emu: $rom${profile:+ (save profile $profile)}"
 		fi
 		date
 	} > "$LOG"
 } 2>/dev/null || LOG=/dev/null
+if test -n "$bad_profile"; then
+	echo "X7 Game: ignoring X7_SAVE_PROFILE: not a plain word of 1-16 chars" >> "$LOG"
+fi
+
+# The profile's folders: the normal layout one level down, screenshots
+# included (they are a sibling folder normally), and PCSX4All's psx/ tree
+# under it. With X7DATA missing they live under /tmp/x7-system like the
+# rest of the state. Nothing is started if they cannot be made: falling
+# back to the parent's folders would mix the two sets of saves.
+PROFILE_SAVES=
+if test -n "$profile"; then
+	PROFILE_SAVES=$DATA/saves-$profile
+	if ! mkdir -p "$PROFILE_SAVES/screenshots" \
+		"$PROFILE_SAVES/psx/memcards" "$PROFILE_SAVES/psx/states" \
+		2>> "$LOG"; then
+		echo "X7 Game: cannot create $PROFILE_SAVES: not starting with the parent's saves" >> "$LOG"
+		exit 3
+	fi
+	# PCSX4All keeps memcards/ and states/ under this (its own default is
+	# /share/saves/psx, so this is the same tree with another root).
+	PCSX4ALL_SAVE_DIR=$PROFILE_SAVES/psx
+	export PCSX4ALL_SAVE_DIR
+fi
+
 awk -v s="${ram:-unknown}" '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
 	END { printf "X7 Game: AVP memory %s, MemTotal %s kB, MemAvailable %s kB\n", s, t, a }' \
 	/proc/meminfo >> "$LOG" 2>&1
@@ -172,6 +220,22 @@ pcsx4all)
 	RA=$SYS/retroarch
 	mkdir -p "$RA/cache" "$RA/logs" "$RA/remaps" "$RA/playlists" \
 		/share/saves /share/screenshots /share/bios /share/cheats 2>/dev/null
+	# A child profile keeps its saves and states away from the parent's:
+	# same layout, another root. The profile config comes after the fixed
+	# one, so these paths win over the ones there.
+	APPEND=/usr/share/x7game/retroarch-fixed.cfg
+	if test -n "$profile"; then
+		if ! {
+			echo "# X7 Game: save profile $profile, made by x7-launch"
+			echo "savefile_directory = \"$PROFILE_SAVES\""
+			echo "savestate_directory = \"$PROFILE_SAVES\""
+			echo "screenshot_directory = \"$PROFILE_SAVES/screenshots\""
+		} > /run/x7-profile.cfg 2>> "$LOG"; then
+			echo "X7 Game: cannot write /run/x7-profile.cfg: not starting with the parent's saves" >> "$LOG"
+			exit 3
+		fi
+		APPEND=$APPEND"|/run/x7-profile.cfg"
+	fi
 	# The user's copy of the defaults (RetroArch saves menu changes into it),
 	# checked before every start. A bad copy is replaced through a temporary
 	# file, so a full card can't leave a half-written one in its place. If
@@ -213,12 +277,12 @@ pcsx4all)
 		# the ones games get)
 		exec /usr/bin/retroarch --verbose \
 			--config "$CFG" \
-			--appendconfig /usr/share/x7game/retroarch-fixed.cfg \
+			--appendconfig "$APPEND" \
 			--menu 0<> "$IN" >> "$LOG" 2>&1
 	fi
 	exec /usr/bin/retroarch --verbose \
 		--config "$CFG" \
-		--appendconfig /usr/share/x7game/retroarch-fixed.cfg \
+		--appendconfig "$APPEND" \
 		-L "$core" "$rom" 0<> "$IN" >> "$LOG" 2>&1
 	;;
 esac
