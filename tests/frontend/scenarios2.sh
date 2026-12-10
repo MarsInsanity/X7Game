@@ -1,0 +1,774 @@
+#!/bin/bash
+# scenarios2 - the phase 2 scenarios (Display, System, dark mode, Reduce
+# motion, the clock, the reset, the display contract); sourced by pages.sh
+# after scenarios.sh, or by p2.sh alone. A token "s<name>" writes <name>.ppm.
+# PGROOT/PGBASE/PGFN/PGSHARE come from common.sh.
+NOW='2026-03-04 10:11:12'	# the clock of the test build at its start
+
+if [ ! -d "$PGBASE" ]; then
+	mktree "$PGBASE"
+	chmod -R u+w "$PGBASE"
+fi
+mkdir -p "$PGBASE/boot/x7game"
+if ! type fresh >/dev/null 2>&1; then
+	fresh() {
+		rm -rf "$PGROOT" "$PGSHARE"
+		cp -a "$PGBASE" "$PGROOT"
+		if [ "${PG_SEPARATE:-1}" = 1 ]; then
+			mv "$PGROOT/share" "$PGSHARE" &&
+				ln -s "$PGSHARE" "$PGROOT/share"
+		fi
+	}
+fi
+# n copies of a token for a token list: reps U 3 -> U,U,U,
+reps() { local i s=''; for ((i = 0; i < $2; i++)); do s="$s$1,"; done; printf '%s' "$s"; }
+CFG=share/system/x7-settings.cfg
+cfg_add() { printf '%s\n' "$@" >>"$PGROOT/$CFG"; }
+GAMESCFG=share/system/frontend-games.cfg
+
+# run2 <tag> <tokens> [ENV=VALUE...]: a fresh tree must be made before
+run2() {
+	local tag=$1 toks=$2
+	shift 2
+	run "$tag" "$PGROOT" "$toks" X7FE_NOW="$NOW" "$@"
+}
+
+# ------------------------------------------------- the tours, both themes
+# every main page and panel, in both themes: the same keys, the names
+# differ (@ is L- or D-)
+TOUR_GAMES='w300,s@home,X,w100,s@opt-home,B,w100,ST,w100,s@search,B,w300,A,w1300,s@game,R2,w100,s@badge,w900,X,w100,s@opt-game,D,D,D,A,w200,s@colour,B,w200,X,w100,D,D,D,D,A,w100,s@delete,B,w300,B,w300,B,w1500,s@home2,'
+TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,A,w500,s@display,D,D,D,D,D,D,D,w500,s@display-end,B,w500,D,D,D,A,w500,s@system,D,D,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,D,w100,s@reset-sel,B,w500,B,w500,D,A,w500,s@about,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
+echo "== T: the tours, light and dark =="
+fresh
+cfg_add dev_options=1
+run2 tourL "${TOUR_GAMES//@/L-}${TOUR_SET//@/L-}"
+fresh
+cfg_add dev_options=1 theme=dark
+run2 tourD "${TOUR_GAMES//@/D-}${TOUR_SET//@/D-}"
+
+echo "== K: the Dark mode cards: A, Left, Right, saved and used at once =="
+fresh
+run2 k1 'R1,w500,R1,w600,D,D,A,w500,sK-0-light,A,w100,sK-1-dark-now,w300,sK-1b-dark,A,w300,sK-2-light,R,w300,sK-3-dark,R,w200,sK-4-still-dark,L,w300,sK-5-light,R,w100,sK-6-slide-mid,B,w50,sK-7-close-mid,w500,q'
+cp "$PGROOT/$CFG" "$LOG/k1.cfg"
+cp "$PGROOT/boot/x7game/theme" "$LOG/k1.theme" 2>/dev/null || echo none >"$LOG/k1.theme"
+echo "== K2: the theme the settings name is used from the start =="
+fresh
+cfg_add theme=dark
+run2 k2 'w300,sK-start-dark,R1,w40,sK-slide-mid-dark,w500,q'
+cp "$PGROOT/boot/x7game/theme" "$LOG/k2.theme" 2>/dev/null || echo none >"$LOG/k2.theme"
+
+echo "== H: the theme's copy in /boot/x7game/theme =="
+# a dark copy: the loading screen and the X7DATA question are dark; X7DATA
+# (no theme line: light) then wins and the copy says light again
+fresh
+printf 'dark\n' >"$PGROOT/boot/x7game/theme"
+: >"$PGROOT/run/x7-data.dirty"
+run2 h1 'w300,sH-1-repair-dark,B,w500,sH-2-x7data-light,q'
+mv "$OUT/boot.ppm" "$OUT/H-0-loading-dark.ppm"
+cp "$PGROOT/boot/x7game/theme" "$LOG/h1.theme"
+ls -A "$PGROOT/boot/x7game" >"$LOG/h1.ls"
+# the copy and X7DATA both dark: dark throughout, the copy not rewritten
+fresh
+printf 'dark\n' >"$PGROOT/boot/x7game/theme"
+touch -d '2001-01-01 00:00:00' "$PGROOT/boot/x7game/theme"
+cfg_add theme=dark
+: >"$PGROOT/run/x7-data.dirty"
+run2 h2 'w300,sH-4-repair-dark2,B,w500,sH-5-x7data-dark,q'
+mv "$OUT/boot.ppm" "$OUT/H-3-loading-dark2.ppm"
+stat -c %Y "$PGROOT/boot/x7game/theme" >"$LOG/h2.mtime"
+# garbage in the copy: light (X7DATA light too: nothing to write)
+fresh
+printf 'Dark mode\n' >"$PGROOT/boot/x7game/theme"
+run2 h3 'w300,q'
+mv "$OUT/boot.ppm" "$OUT/H-6-loading-garbage-light.ppm"
+cp "$PGROOT/boot/x7game/theme" "$LOG/h3.theme"
+# no copy, X7DATA dark: the loading screen is light, then the copy is made
+fresh
+cfg_add theme=dark
+run2 h4 'w300,sH-8-x7data-dark,q'
+mv "$OUT/boot.ppm" "$OUT/H-7-loading-nocopy-light.ppm"
+cp "$PGROOT/boot/x7game/theme" "$LOG/h4.theme" 2>/dev/null || echo none >"$LOG/h4.theme"
+
+# ---------------------------------------------------- B: the brightness
+echo "== B: brightness, auto-dim, auto-sleep and the request file =="
+state() { printf '%s\n' "$@" >"$PGROOT/run/x7-display.state"; }
+DISP='R1,w500,R1,w600,D,D,A,w500'
+fresh; state brightness=100 dim_after_s=60 off_after_s=0 dimmed=0
+run2 b1 "$DISP,D,w100,sB-0-start,R,R,R,w100,sB-1-up,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/b1.req"
+fresh; state brightness=100 dim_after_s=60 off_after_s=0 dimmed=0
+run2 b2 "$DISP,D,R,R,R,D,R,w100,sB-2-merged,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/b2.req"
+fresh; state brightness=100 dim_after_s=60 off_after_s=0 dimmed=0
+run2 b3 "$DISP,D,R,Wconsume,D,R,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/b3.req"
+fresh; state brightness=100 dim_after_s=60 off_after_s=0 dimmed=0
+run2 b4 "$DISP,D,w100,sB-3-before,Wstate=brightness=255;dim_after_s=300;off_after_s=600;dimmed=0,w600,sB-4-after-fn-vol,D,w100,sB-5-dim-from-state,D,w100,sB-6-sleep-from-state,q"
+test -e "$PGROOT/run/x7-display.req" && echo "FAIL: b4 wrote a request it was not asked for" && fail=1
+fresh; state brightness=100 dim_after_s=60 off_after_s=0 dimmed=0
+# the ends: Left at 0 % and Right at 100 % stay; auto-dim Left: 30 s, Never, round to 5 min
+run2 b5 "$DISP,D,L,L,L,L,L,L,L,L,L,L,L,L,L,L,L,L,L,L,L,L,w100,sB-7-zero,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,R,w100,sB-8-full,D,L,L,w100,sB-9-never,L,w100,sB-10-wrap,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/b5.req"
+fresh; state brightness=100 dim_after_s=60 off_after_s=0 dimmed=0
+run2 b6 "$DISP,D,D,D,R,w100,sB-11-sleep-1min,Wconsume,A,w500,sB-12-sleep-list,D,D,D,D,A,w500,sB-13-sleep-30,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/b6.req"
+test ! -e "$PGROOT/boot/x7game/brightness" || { echo "FAIL: the frontend wrote the saved brightness"; fail=1; }
+fresh
+run2 b7 "$DISP,D,w100,sB-14-no-state,D,R,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/b7.req"
+# asked from the page (50 % -> 80 %), taken by x7-hwmon, then FN+VOL to
+# 40 %: the slider follows the state again, and Right asks 45 %
+fresh; state brightness=132 dim_after_s=60 off_after_s=0 dimmed=0
+run2 b8 "$DISP,D,R,R,R,R,R,R,w100,sB-15-asked-80,Wconsume,w300,Wstate=brightness=108;dim_after_s=60;off_after_s=0;dimmed=0,w600,sB-16-fn-vol-40-after-own-ask,R,w100,sB-17-right-45,q"
+cp "$PGROOT/run/x7-display.req" "$LOG/b8.req"
+# the same after Reset all settings (it asks 153 by request)
+fresh; state brightness=132 dim_after_s=60 off_after_s=0 dimmed=0
+run2 b9 "R1,w500,R1,w600,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w500,Wconsume,B,w500,U,U,U,A,w500,Wstate=brightness=108;dim_after_s=60;off_after_s=0;dimmed=0,w600,D,w100,sB-18-fn-vol-40-after-reset,q"
+
+# ------------------------------------------------------- M: Reduce motion
+echo "== M: Reduce motion Off, Mild, Max =="
+MOTION='w300,R1,w40,sM-mid,w500,sM-end,L1,w900,R,w32,sM-car-1,w900,sM-car-2,w1500,sM-f1,w700,sM-f2,A,w1500,sM-game,B,w1500,sM-home,q'
+for lv in 0 1 2; do
+	fresh
+	[ $lv != 0 ] && cfg_add reduce_motion=$lv
+	run2 m$lv "$MOTION"
+	mv "$OUT/M-mid.ppm" "$OUT/M$lv-mid.ppm"
+	mv "$OUT/M-end.ppm" "$OUT/M$lv-end.ppm"
+	for n in car-1 car-2 f1 f2 game home; do
+		mv "$OUT/M-$n.ppm" "$OUT/M$lv-$n.ppm"
+	done
+done
+echo "== M: the launch and the return (a fake game) =="
+for lv in 0 1 2; do
+	fresh
+	[ $lv != 0 ] && cfg_add reduce_motion=$lv
+	run2 ml$lv 'w300,A,w1300,A,w6000,q'
+done
+echo "== M: the Display page's Reduce motion row saves it, lists it =="
+fresh
+run2 m9 "$DISP,D,D,D,D,D,D,D,R,w100,sM-row-mild,R,w100,sM-row-max,A,w500,sM-row-list,U,A,w500,q"
+cp "$PGROOT/$CFG" "$LOG/m9.cfg"
+
+# --------------------------------------------------------- C: the clock
+echo "== C: Time & date, the pickers, the clock file =="
+SYSTEM='R1,w500,R1,w600,D,D,D,D,D,A,w500'
+TIME="$SYSTEM,D,D,D,A,w500"
+fresh
+run2 c1 "$TIME,w100,sC-0-time,D,D,A,w100,sC-1-24h,w1200,sC-2-24h-later,A,w100,sC-3-12h,A,A,q"
+cp "$PGROOT/$CFG" "$LOG/c1.cfg"
+# the clock's default follows the language until the user chooses
+fresh
+run2 ck_en "$TIME,w100,q"
+fresh
+cfg_add language=de
+run2 ck_de "$TIME,w100,sC-de-24h-default,q"
+fresh
+cfg_add language=ja
+run2 ck_ja "$TIME,w100,q"
+fresh
+cfg_add language=de clock_24h=0
+run2 ck_de12 "$TIME,w100,q"
+fresh
+cfg_add language=de
+run2 ck_detog "$TIME,D,D,A,w300,q"
+cp "$PGROOT/$CFG" "$LOG/ck_detog.cfg"
+fresh
+run2 ck_switch "$SYSTEM,A,w600,D,D,D,D,A,w900,D,D,D,A,w500,q"
+fresh
+cfg_add language=ru clock_24h=0
+run2 ck_reset "$SYSTEM,D,D,D,D,A,w500,D,A,w900,q"
+cp "$PGROOT/$CFG" "$LOG/ck_reset.cfg"
+fresh
+# the 12-hour clock (the default): hour 10 + 5 = 3, minute 11 - 11 = 0, PM
+run2 c2 "$TIME,A,w500,sC-4-date-picker,U,R,U,U,R,$(reps U 27)w100,sC-5-date-set-up,A,w300,sC-6-date-set,D,A,w500,sC-7-time-picker-12h,$(reps U 5)R,$(reps D 11)R,U,w100,sC-8-time-set-up-12h,A,w300,sC-9-time-set,q"
+cp "$PGROOT/boot/x7game/clock" "$LOG/c2.clock"
+ls -A "$PGROOT/boot/x7game" >"$LOG/c2.ls"
+fresh
+run2 c3 "$TIME,A,w300,R,D,D,D,w100,sC-10-month-wrap,R,D,D,D,D,w100,sC-11-day-wrap,L,D,w100,sC-12-day-clamp,B,w300,sC-13-cancelled,q"
+test ! -e "$PGROOT/boot/x7game/clock" || { echo "FAIL: a cancelled picker wrote the clock file"; fail=1; }
+fresh
+run2 c4 "$TIME,w100,sC-14-not-set,A,w300,sC-15-first-date,q" X7FE_NOW='1970-01-01 00:00:05'
+fresh
+rm -rf "$PGROOT/boot/x7game"
+run2 c5 "$TIME,A,w300,A,w100,sC-16-not-saved,q"
+# the 24-hour clock: hour and minute only, 10 + 5 = 15
+fresh
+cfg_add clock_24h=1
+run2 c6 "$TIME,D,A,w500,sC-17-time-picker-24h,$(reps U 5)R,$(reps D 11)w100,sC-17b-time-set-up-24h,A,w300,q"
+# 12-hour: 12 AM is 00, 12 PM is 12
+fresh
+run2 c7 "$TIME,D,A,w500,U,U,w100,sC-18-12am,A,w300,A,w500,R,R,U,w100,sC-19-12pm,A,w300,q"
+# a clock never set: A on Time opens the date first, then the time
+fresh
+run2 c8 "$TIME,D,A,w500,sC-20-unset-time-opens-date,A,w300,sC-21-then-the-time,U,A,w300,sC-22-after-both,q" X7FE_NOW='1970-01-01 00:00:05'
+# the years: 2025 to 2037 (32-bit time), wrapping
+fresh
+run2 c9 "$TIME,A,w300,D,w100,D,w100,sC-23-year-2037,U,w100,q"
+echo "== C: the Developer options page =="
+fresh
+cfg_add dev_options=1
+run2 d1 "$SYSTEM,D,D,D,D,A,w500,sV-0-dev,A,w1300,sV-1-frametime,B,w500,D,w100,sV-2-back,q"
+cp "$PGROOT/$CFG" "$LOG/d1.cfg"
+fresh
+cfg_add dev_options=1 dev_frametime=1
+run2 d2 "$SYSTEM,D,D,D,D,A,w500,D,A,w600,sV-3-off,q"
+cp "$PGROOT/$CFG" "$LOG/d2.cfg"
+# the readout's update once a second redraws its own rows, not the frame:
+# Home (floating) and the Settings list; the same with every frame full
+# must give the same pictures outside the readout's digits
+FTRUN='w4000,sV-4-home-readout,R1,w500,R1,w3600,sV-5-page-readout,q'
+fresh
+cfg_add dev_options=1 dev_frametime=1
+run2 d3 "$FTRUN"
+fresh
+cfg_add dev_options=1 dev_frametime=1
+run2 d4 "${FTRUN//readout/readout-full}" X7FE_FULLDIRTY=1
+
+# --------------------------------------------------------- R: the reset
+echo "== R: Reset all settings =="
+reset_seed() {
+	fresh
+	cfg_add dev_options=1 theme=dark reduce_motion=1 clock_24h=1 device_name=Zed
+	printf '# frontend choices\nfbneo\t*\temulator\tfbalpha2012_neogeo\nsnes\tmario.smc\tcolor\tred\n*\t*\tauto_colors\ton\nsnes\t*\tauto_colors\ton\nfuture\t*\tfuturekey\t1\n' >"$PGROOT/$GAMESCFG"
+	cp "$PGROOT/$CFG" "$LOG/r.cfg.before"
+	cp "$PGROOT/$GAMESCFG" "$LOG/r.games.before"
+}
+reset_seed
+# Cancel is picked first: A on it changes nothing; B too
+run2 r1 "$SYSTEM,D,D,D,D,D,A,w500,sR-0-confirm,A,w500,sR-1-cancelled,A,w500,B,w500,q"
+cp "$PGROOT/$CFG" "$LOG/r1.cfg"
+cp "$PGROOT/$GAMESCFG" "$LOG/r1.games"
+test ! -e "$PGROOT/run/x7-display.req" || { echo "FAIL: a cancelled reset sent a request"; fail=1; }
+reset_seed
+run2 r2 "$SYSTEM,D,D,D,D,D,A,w500,D,w100,sR-2-reset-picked,A,w500,sR-3-after,B,w500,sR-4-list,q"
+cp "$PGROOT/$CFG" "$LOG/r2.cfg"
+cp "$PGROOT/$GAMESCFG" "$LOG/r2.games"
+cp "$PGROOT/run/x7-display.req" "$LOG/r2.req"
+cp "$PGROOT/boot/x7game/theme" "$LOG/r2.theme" 2>/dev/null || echo none >"$LOG/r2.theme"
+ls "$PGROOT/share/roms/snes" >"$LOG/r2.roms"
+ls "$PGROOT/share/saves" >"$LOG/r2.saves"
+
+# ------------------------------------------------ F: the in-game menu
+echo "== F: the in-game menu in both themes; active=1 with the raw pad =="
+fn_tree() {
+	fresh
+	mkdir -p "$PGROOT/dev" "$PGROOT/share/saves/snes" \
+		 "$PGROOT/sys/bus/platform/devices/1883a000.framebuffer"
+	python3 -I "$PG/igaux/mkpics.py" "$PGFN" >/dev/null 2>&1 || {
+		mkdir -p "$PGFN"; python3 -I "$PG/igaux/mkpics.py" "$PGFN"; }
+	cp "$PGFN/fb-plain" "$PGROOT/dev/fb0"
+	echo off >"$PGROOT/sys/bus/platform/devices/1883a000.framebuffer/scale"
+	printf 'emu=retroarch\nstate=/share/saves/snes/Mario %%d.state\ncheats=/share/cheats/x.cht\n' >"$PGROOT/run/x7-emu.info"
+	: >"$PGROOT/run/x7-emu.cheats"
+	rm -f "$PGROOT/run/x7-emu.cmd"
+	mkfifo -m 600 "$PGROOT/run/x7-emu.cmd"
+}
+mkdir -p "$PGFN"
+FNGAME="exec python3 -I $PG/igaux/fakeemu.py $PGROOT"
+for th in light dark; do
+	fn_tree
+	[ $th = dark ] && cfg_add theme=dark
+	t=${th:0:1}; T=$(echo $t | tr a-z A-Z)
+	run2 fn_$th "w500,A,w1500,A,w4500,FN,!state,sF-$T-top,D,D,A,sF-$T-slots,B,D,D,D,A,sF-$T-cheats,B,B,w100" \
+	    X7FE_FAKE_GAME="$FNGAME"
+done
+fn_tree
+run2 fn_raw "w300,R1,w500,R1,w600,D,D,A,w500,D,R,w100,B,w500,L1,w500,L1,w500,A,w1500,A,w4500,FN,!state,D,w1200,D,B,B,w100" X7FE_FAKE_GAME="$FNGAME" X7FE_RAWPAD=1
+cp "$PGROOT/run/x7-display.req" "$LOG/fn_raw.req"
+fn_tree
+run2 fn_pad "w300,R1,w500,R1,w600,D,D,A,w500,D,R,w100,B,w500,L1,w500,L1,w500,A,w1500,A,w4500,FN,!state,D,w1200,D,B,B,w100" X7FE_FAKE_GAME="$FNGAME"
+cp "$PGROOT/run/x7-display.req" "$LOG/fn_pad.req"
+fn_tree
+# a press, the request taken, a second press within the second: none; then a
+# press after the second: one again
+run2 fn_raw2 "w500,A,w1500,A,w4500,FN,!state,D,Wconsume,D,w1200,D,B,B,w100" X7FE_FAKE_GAME="$FNGAME" X7FE_RAWPAD=1
+cp "$PGROOT/run/x7-display.req" "$LOG/fn_raw2.req" 2>/dev/null || echo none >"$LOG/fn_raw2.req"
+fn_tree
+run2 fn_raw3 "w500,A,w1500,A,w4500,FN,!state,D,Wconsume,D,U,B,B,w100" X7FE_FAKE_GAME="$FNGAME" X7FE_RAWPAD=1
+cp "$PGROOT/run/x7-display.req" "$LOG/fn_raw3.req" 2>/dev/null || echo none >"$LOG/fn_raw3.req"
+rm -rf "$PGFN"
+
+# ---------------------------------------------------- CU: Customization
+echo "== CU: Customization: cartridge colors =="
+# red labels for Mario and Sonic (their automatic colour is red); Mario has
+# a colour of his own (blue), Sonic has none, Zelda has no label
+labels() {
+	python3 - "$PGROOT" <<'EOF'
+import struct, sys
+px = struct.pack("<H", 0xF800) * 64
+for g in ("mario.smc", "sonic.smc"):
+    open(sys.argv[1] + "/share/roms/snes/media/x7/" + g + ".x7l", "wb").write(
+        b"X7L1" + struct.pack("<HH", 8, 8) + px)
+EOF
+}
+games_cfg() { printf '%b' "$1" >"$PGROOT/$GAMESCFG"; }
+OWN='# frontend choices\nsnes\tmario.smc\tcolor\tblue\n'
+# the mode as the file has it: all (the old one-switch file), off, per
+# system with SNES on, per system with only another system on
+for m in all off peron peroff; do
+	fresh; labels
+	case $m in
+	all) games_cfg "$OWN"'*\t*\tauto_colors\ton\n' ;;
+	off) games_cfg "$OWN" ;;
+	peron) games_cfg "$OWN"'*\t*\tauto_colors\tsystem\nsnes\t*\tauto_colors\ton\n' ;;
+	peroff) games_cfg "$OWN"'*\t*\tauto_colors\tsystem\npsx\t*\tauto_colors\ton\n' ;;
+	esac
+	run2 cum_$m "w300,A,w1300,sCU-mode-$m-mario,R,w800,sCU-mode-$m-sonic,q"
+done
+# the mode changed on the page: the carousel follows at once
+fresh; labels; games_cfg "$OWN"
+run2 cu_live "w300,A,w1300,R,w800,sCU-live-sonic-before,R1,w500,R1,w600,D,D,D,A,w500,sCU-L-page-off,A,w500,sCU-L-mode-list,U,U,A,w500,sCU-L-page-all,B,w500,L1,w500,L1,w800,sCU-live-sonic-after,L,w800,sCU-live-mario-after,q"
+cp "$PGROOT/$GAMESCFG" "$LOG/cu_live.games"
+# the page, the systems and the reset's confirmation, both themes
+for th in L D; do
+	fresh; labels; games_cfg "$OWN"'*\t*\tauto_colors\tsystem\n'
+	[ $th = D ] && cfg_add theme=dark
+	run2 cu_sys$th "R1,w500,R1,w600,sCU-$th-settings-list,D,D,D,A,w500,sCU-$th-page,D,A,w500,sCU-$th-systems,A,w300,sCU-$th-systems-first-on,B,w500,D,A,w500,sCU-$th-reset-confirm,B,w500,q"
+	cp "$PGROOT/$GAMESCFG" "$LOG/cu_sys$th.games"
+done
+# Reset cartridge colors: Cancel changes nothing; Reset removes the games'
+# own colours and nothing else
+RSEED='# frontend choices\nsnes\tmario.smc\tcolor\tblue\nsnes\tsonic.smc\tcolor\tgreen\nfbneo\t*\temulator\tfbalpha2012_neogeo\n*\t*\tauto_colors\ton\nsnes\t*\tauto_colors\ton\nfuture\t*\tfuturekey\t1\n'
+fresh; labels; games_cfg "$RSEED"
+cp "$PGROOT/$GAMESCFG" "$LOG/cu.games.before"
+run2 cu_cancel "R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,sCU-L-reset-cancel-picked,A,w500,q"
+cp "$PGROOT/$GAMESCFG" "$LOG/cu_cancel.games"
+fresh; labels; games_cfg "$RSEED"
+run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,D,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
+cp "$PGROOT/$GAMESCFG" "$LOG/cu_reset.games"
+# the switch in Home's options (for the selected system, SNES)
+for m in all off peron; do
+	fresh; labels
+	case $m in
+	all) games_cfg '*\t*\tauto_colors\ton\n' ;;
+	off) games_cfg '' ;;
+	peron) games_cfg '*\t*\tauto_colors\tsystem\nsnes\t*\tauto_colors\ton\npsx\t*\tauto_colors\ton\n' ;;
+	esac
+	run2 cut_$m "w300,X,w100,D,w100,sCU-auto-row-$m,A,w100,sCU-auto-row-$m-after,B,w300,q"
+	cp "$PGROOT/$GAMESCFG" "$LOG/cut_$m.games"
+done
+
+# ------------------------------------------- MM: Reduce motion Mild
+echo "== MM: Reduce motion Mild =="
+fresh
+cfg_add reduce_motion=1
+run2 mm_float "w1500,sMM-float-1,w700,sMM-float-2,q"
+for lv in 0 1; do
+	fresh
+	[ $lv = 1 ] && cfg_add reduce_motion=1
+	run2 mm_moves$lv "w300,R1,w40,sMM-$lv-tab-mid,w500,R1,w600,D,D,A,w32,sMM-$lv-push-first,w600,sMM-$lv-push-rest,B,w32,sMM-$lv-pop-first,w600,sMM-$lv-pop-rest,L1,w500,L1,w600,A,w32,sMM-$lv-open-first,w1200,B,w1000,q"
+done
+fresh
+run2 mm_row "$DISP,D,D,D,D,D,D,D,w300,sMM-row-off,R,w300,sMM-row-mild,R,w300,sMM-row-max,L,L,q"
+
+# ------------------------------------------------------ GI: game info
+echo "== GI: the game's metadata: the line under the name, Game info =="
+gi_list() {
+	cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./mario.smc</path>
+    <name>Super Mario World</name>
+    <desc>Mario and Luigi set out for Dinosaur Land, a world of green hills, ghost houses and fortresses, to rescue Princess Toadstool from Bowser and his seven Koopalings.
+
+On the way they meet Yoshi, a friendly dinosaur who eats enemies, spits shells and flies with a blue shell in his mouth. Every land has secret exits that open new paths on the map, and the Star Road links them all.
+
+The game has 96 exits in all. Finding every one opens the Special Zone, eight hard levels named after surfing slang, and changes the colours of the whole map.
+
+Two players take turns: one plays Mario, the other Luigi, and lives can be passed from one to the other on the map.</desc>
+    <rating>0.55</rating>
+    <releasedate>19901121T000000</releasedate>
+    <developer>Nintendo EAD</developer>
+    <publisher>Nintendo</publisher>
+    <genre>Platform, Action</genre>
+    <players>1-2</players>
+  </game>
+  <game>
+    <path>./sonic.smc</path>
+    <name>Sonic</name>
+    <rating>0.65</rating>
+    <releasedate>19910623T000000</releasedate>
+  </game>
+</gameList>
+EOF
+}
+for th in L D; do
+	fresh; gi_list
+	[ $th = D ] && cfg_add theme=dark
+	run2 gi$th "w300,A,w1300,sGI-$th-sonic-line,R,w800,sGI-$th-mario-line,R,w800,sGI-$th-zelda-noline,L,w800,X,w200,sGI-$th-options,A,w400,sGI-$th-info-top,D,D,w600,sGI-$th-info-scrolled,R2,R2,R2,w600,sGI-$th-info-end,B,w300,sGI-$th-back-options,B,w300,L,w800,X,w200,A,w400,sGI-$th-info-sonic,B,B,w300,R,R,w800,X,w200,A,w400,sGI-$th-info-zelda,B,B,w300,q"
+done
+
+# ------------------------------------------------- OV: the volume pill
+echo "== OV: the volume / brightness pill =="
+ovseed() { printf 'seq=5\nkind=volume\npercent=30\n' >"$PGROOT/run/x7-overlay.state"; }
+OVRUN='w600,sOV-@-none,Woverlay=seq=6;kind=volume;percent=40,w48,sOV-@-fadein-mid,w300,sOV-@-vol-40,Woverlay=seq=7;kind=volume;percent=80,w48,sOV-@-vol-80-update,w1520,sOV-@-fadeout-mid,w300,sOV-@-gone,Woverlay=seq=8;kind=brightness;percent=60,w300,sOV-@-bright-60,Woverlay=seq=9;kind=volume;percent=0,w100,sOV-@-mute,Woverlay=seq=10;kind=volume;percent=100,w100,sOV-@-vol-100,w2200,sOV-@-after,Woverlay=seq=10;kind=volume;percent=50,w300,sOV-@-same-seq,q'
+for th in L D; do
+	for fd in 0 1; do
+		sfx=; env=
+		[ $fd = 1 ] && { sfx=-fd; env=X7FE_FULLDIRTY=1; }
+		fresh; ovseed
+		[ $th = D ] && cfg_add theme=dark
+		run2 ovh$th$fd "${OVRUN//@/$th-home$sfx}" $env
+		fresh; ovseed
+		[ $th = D ] && cfg_add theme=dark
+		run2 ovp$th$fd "R1,w500,R1,w600,${OVRUN//@/$th-page$sfx}" $env
+	done
+done
+# no file at the start: the first one is a step to show
+fresh
+run2 ovfirst "w600,Woverlay=seq=1;kind=volume;percent=40,w300,sOV-first-file,q"
+# the file there and still, nothing shown: no frame drawn for it
+fresh; ovseed
+run2 ovidle "R1,w500,R1,w600,w4000,q"
+
+# ------------------------------------------- BT: the battery's percent
+echo "== BT: the header's battery from x7-hwmon's smoothed percent =="
+btseed() { printf '%b' "$1" >"$PGROOT/run/x7-battery.state"; }
+fresh
+run2 bt_sysfs "w1500,sBT-sysfs-86-charging,R1,w500,R1,w600,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-sysfs,q"
+fresh; btseed 'percent=63\ncharging=0\ncharger=0\npercent_raw=78\n'
+run2 bt_63 "w1500,sBT-state-63,R1,w500,R1,w600,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-state-63,q"
+fresh; btseed 'percent=86\ncharging=1\n'
+run2 bt_86 "w1500,sBT-state-86-charging,q"
+fresh; btseed 'percent=-1\ncharging=0\n'
+run2 bt_none "w1500,sBT-state-none-yet,q"
+fresh
+run2 bt_late "w1500,Wbattery=percent=55;charging=0,w1500,sBT-state-55-later,q"
+
+# ---------------------------------------------------------- AP: the apps
+echo "== AP: the Apps tab =="
+APPSRC=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/apps
+ap_tree() {
+	local d="$PGROOT/usr/share/x7game/apps" i n
+	mkdir -p "$d"
+	cp "$APPSRC/retroarch.app" "$APPSRC/pcsx4all.app" "$d/"
+	printf 'Name=Music\nIcon=music\nOrder=30\nExec=--app music\n' >"$d/zz-music.app"
+	printf 'Name=Alpha Notes\nExec=--app notes\n' >"$d/a-notes.app"
+	printf 'Name=Broken\nOrder=5\n' >"$d/broken.app"
+	printf '# a comment\n  Name = Into The Breach Extended Edition Deluxe  \nExec=--app itb\nOrder=abc\nFoo=bar\nno equals here\n' >"$d/itb.app"
+	i=40
+	for n in Calculator Clock Files Weather; do
+		printf 'Name=%s\nOrder=%d\nExec=--app %s\n' "$n" $i "$n" >"$d/$n.app"
+		i=$((i + 10))
+	done
+}
+for th in L D; do
+	fresh; ap_tree
+	[ $th = D ] && cfg_add theme=dark
+	run2 ap$th "R1,w600,sAP-$th-grid,R,w200,sAP-$th-focus-2,D,D,w600,sAP-$th-scrolled,U,U,w600,sAP-$th-top-again,L,X,w300,sAP-$th-options,D,A,w300,sAP-$th-confirm,B,B,R,X,w300,sAP-$th-options-pcsx4all,B,Y,w300,sAP-$th-sorted-alpha,q"
+	cp "$PGROOT/$CFG" "$LOG/ap$th.cfg"
+done
+# A starts the app through x7-launch; back on the tab, the focus kept
+FAKEAPP='printf "%s %s\n" "$0" "$*" >"'$PGROOT'/run/app-args"; printf "%s\n" "$X7_EXTERNAL_MENU" >"'$PGROOT'/run/app-env"; printf "pcsx4all\n" >"'$PGROOT'/run/x7-emu.app"; exit 0'
+fresh; ap_tree
+run2 aplaunch "R1,w600,R,w300,sAP-before-launch,A,w2000,sAP-after-launch,q" X7FE_FAKE_GAME="$FAKEAPP"
+cp "$PGROOT/run/app-args" "$LOG/aplaunch.args" 2>/dev/null || echo none >"$LOG/aplaunch.args"
+cp "$PGROOT/run/app-env" "$LOG/aplaunch.env" 2>/dev/null || echo none >"$LOG/aplaunch.env"
+test -e "$PGROOT/run/x7-emu.app" && echo present >"$LOG/aplaunch.appfile" || echo gone >"$LOG/aplaunch.appfile"
+# Reset RetroArch settings: the command, the toast; refused while an
+# emulator runs (exit 4)
+fresh; ap_tree
+run2 apreset "R1,w600,X,w200,D,A,w200,D,w100,sAP-L-confirm-reset-picked,A,w400,sAP-L-reset-toast,q" X7FE_FAKE_RESET='printf "%s %s\n" "$0" "$*" >"'$PGROOT'/run/reset-args"; exit 0'
+cp "$PGROOT/run/reset-args" "$LOG/apreset.args" 2>/dev/null || echo none >"$LOG/apreset.args"
+fresh; ap_tree
+run2 apreset4 "R1,w600,X,w200,D,A,w200,D,A,w400,sAP-L-reset-refused,q" X7FE_FAKE_RESET='exit 4'
+fresh; ap_tree
+run2 apcancel "R1,w600,X,w200,D,A,w200,A,w400,sAP-L-reset-cancelled,q" X7FE_FAKE_RESET='printf x >"'$PGROOT'/run/reset-args"; exit 0'
+test -e "$PGROOT/run/reset-args" && echo ran >"$LOG/apcancel.ran" || echo not >"$LOG/apcancel.ran"
+# the in-game menu while an app runs: Continue and Exit App only
+fn_tree
+printf 'retroarch\n' >"$PGROOT/run/x7-emu.app"
+run2 apfn "w500,A,w1500,A,w4500,FN,!state,sAP-fn-app-menu,D,sAP-fn-app-exit,B,w100" X7FE_FAKE_GAME="$FNGAME"
+rm -rf "$PGFN"
+
+# ------------------------------------- MD: Material (Android 5 to 11)
+echo "== MD: Material motion: curves, ripple, lift, toast corners =="
+fresh
+run2 mdease "q" X7FE_EASE_DUMP=1
+for th in L D; do
+	for fd in 0 1; do
+		sfx=; env=
+		[ $fd = 1 ] && { sfx=-fd; env=X7FE_FULLDIRTY=1; }
+		# a Settings row: the 24-hour switch (A leaves the page up)
+		fresh
+		[ $th = D ] && cfg_add theme=dark
+		run2 mdrow$th$fd "$TIME,D,D,w300,sMD-$th-row-before$sfx,A,w96,sMD-$th-row-mid$sfx,w600,sMD-$th-row-after$sfx,q" $env
+		# a key of the keyboard (Search: a letter typed)
+		fresh
+		[ $th = D ] && cfg_add theme=dark
+		run2 mdkey$th$fd "w300,ST,w400,sMD-$th-key-before$sfx,A,w96,sMD-$th-key-mid$sfx,w600,sMD-$th-key-after$sfx,q" $env
+	done
+	# the lift of an Apps tile: rising, risen
+	fresh; ap_tree
+	[ $th = D ] && cfg_add theme=dark
+	run2 mdlift$th "R1,w600,sMD-$th-lift-0,R,w48,sMD-$th-lift-mid,w300,sMD-$th-lift-up,q"
+	# the toast's corners
+	fresh
+	[ $th = D ] && cfg_add theme=dark
+	run2 mdtoast$th "w300,T=Time_set,w600,sMD-$th-toast,q"
+done
+# Reduce motion: Mild has a shorter ripple, Max none (and the lift at once)
+for lv in 0 1 2; do
+	fresh
+	[ $lv != 0 ] && cfg_add reduce_motion=$lv
+	run2 mdlv$lv "$TIME,D,D,w300,A,w96,sMD-lv$lv-mid,w130,sMD-lv$lv-late,w600,sMD-lv$lv-after,q"
+done
+fresh
+cfg_add reduce_motion=2
+ap_tree
+run2 mdliftmax "R1,w600,R,w16,sMD-max-lift-now,w300,sMD-max-lift-up,q"
+# the theme cards: the chosen one lifted while their row has the focus
+fresh
+run2 mdcards "$DISP,w300,sMD-L-cards-focused,D,w400,sMD-L-cards-unfocused,q"
+# a lift cut short by going to Home: no frames for it there
+fresh; ap_tree
+run2 mdhome "R1,w600,R,L1,w4000,q"
+# a page opening and closing on the new curves (the frames in between)
+fresh
+run2 mdpage "$SYSTEM,w300,sMD-page-under,D,D,D,A,w64,sMD-page-open-mid,w500,sMD-page-over,B,w64,sMD-page-close-mid,w500,q"
+
+# ------------------------------------------------- LG: the languages
+echo "== LG: languages: every page in de, ru, ja, zh-CN; switching; mirror =="
+# the plural rules and a lookup, in every language
+fresh
+run2 lgdump "q" X7FE_I18N_DUMP=1
+for lang in de ru ja zh-CN; do
+	# the tour of the main pages and panels, then the Apps grid (with
+	# apps), Customization and Game info
+	fresh; ap_tree
+	cfg_add dev_options=1 language=$lang
+	run2 lgtour-$lang "${TOUR_GAMES//@/LG-$lang-}${TOUR_SET//@/LG-$lang-}"
+	fresh; ap_tree
+	cfg_add language=$lang
+	run2 lgmore-$lang "w300,A,w1300,X,w200,A,w600,sLG-$lang-ginfo,B,w300,B,w300,B,w1500,R1,w600,sLG-$lang-apps-grid,X,w300,D,A,w300,sLG-$lang-apps-confirm,B,B,R1,w600,D,D,D,A,w600,sLG-$lang-custom,D,D,A,w600,sLG-$lang-custom-reset,B,w600,B,w600,D,D,A,w600,A,w600,sLG-$lang-languages,q"
+done
+# the switch: System > Languages > Deutsch; everything German at once, the
+# setting and the boot partition's copy written
+fresh
+run2 lgswitch "$SYSTEM,A,w600,sLG-switch-list,D,D,D,D,A,w900,sLG-switch-system,B,w600,sLG-switch-settings,q"
+cp "$PGROOT/$CFG" "$LOG/lgswitch.cfg"
+cat "$PGROOT/boot/x7game/language" >"$LOG/lgswitch.mirror" 2>/dev/null
+fresh
+cfg_add language=de
+run2 lgde "$SYSTEM,w300,sLG-de-start-system,B,w600,sLG-de-start-settings,q"
+# the copy on the boot partition says Japanese, X7DATA was not closed
+# cleanly: the loading line and the repair question are Japanese; then
+# X7DATA (no language= line) says English and the copy follows
+fresh
+mkdir -p "$PGROOT/boot/x7game"
+printf 'ja\n' >"$PGROOT/boot/x7game/language"
+: >"$PGROOT/run/x7-data.dirty"
+run2 lgboot "w300,sLG-boot-repair,B,w600,sLG-boot-after,q"
+cp "$OUT/boot.ppm" "$OUT/LG-boot-ja.ppm"
+cat "$PGROOT/boot/x7game/language" >"$LOG/lgboot.mirror" 2>/dev/null
+fresh
+: >"$PGROOT/run/x7-data.dirty"
+run2 lgboot-en "w300,sLG-boot-repair-en,q"
+cp "$OUT/boot.ppm" "$OUT/LG-boot-en.ppm"
+fresh
+mkdir -p "$PGROOT/boot/x7game"
+printf 'xx-garbage\n' >"$PGROOT/boot/x7game/language"
+run2 lgboot-bad "w300,q"
+cp "$OUT/boot.ppm" "$OUT/LG-boot-garbage.ppm"
+# Reset all settings: back to English
+fresh
+cfg_add language=ru
+run2 lgreset "$SYSTEM,D,D,D,D,A,w500,D,A,w900,sLG-reset-after,q"
+cp "$PGROOT/$CFG" "$LOG/lgreset.cfg"
+cat "$PGROOT/boot/x7game/language" >"$LOG/lgreset.mirror" 2>/dev/null
+# game names in Japanese, Chinese and Russian from a gamelist, in an
+# English and a Japanese UI
+for lang in en ja; do
+	fresh
+	[ $lang = ja ] && cfg_add language=ja
+	cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+  <game><path>./mario.smc</path><name>スーパーマリオワールド</name></game>
+  <game><path>./sonic.smc</path><name>超级马里奥：银河</name></game>
+  <game><path>./zelda.smc</path><name>Легенда о Зельде</name></game>
+</gameList>
+EOF
+	run2 lgnames-$lang "w300,A,w1300,sLG-names-$lang-1,R,w700,sLG-names-$lang-2,R,w700,sLG-names-$lang-3,q"
+done
+# a Chinese and a Japanese description: the 15 px text (the description,
+# the rows, the line under the name, the options panel) has the common
+# characters from the nearest baked size
+for run in zh-CN:zh zh-CN:ja ja:ja en:ja; do
+	ui=${run%%:*}; list=${run##*:}
+	fresh
+	[ $ui != en ] && cfg_add language=$ui
+	if [ $list = zh ]; then
+		cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./mario.smc</path>
+    <name>超级马力欧世界</name>
+    <desc>马力欧和路易吉来到恐龙岛，穿过绿色的山丘、鬼屋和城堡，去救出被库巴抓走的公主。路上他们遇到了耀西，一只会吃掉敌人的友好恐龙。</desc>
+    <developer>任天堂情报开发部</developer>
+    <publisher>任天堂</publisher>
+    <genre>平台，动作</genre>
+  </game>
+</gameList>
+EOF
+	else
+		cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./mario.smc</path>
+    <name>スーパーマリオワールド</name>
+    <desc>マリオとルイージは恐竜ランドへ向かい、緑の丘やおばけ屋敷、城をこえてピーチ姫を助け出す。途中で出会うヨッシーは敵を食べる仲間だ。</desc>
+    <developer>任天堂情報開発本部</developer>
+    <publisher>任天堂</publisher>
+    <genre>アクション</genre>
+  </game>
+</gameList>
+EOF
+	fi
+	tag=$ui-$list
+	run2 lgdesc-$tag "w300,A,w1300,sLG-desc-$tag-games,X,w200,sLG-desc-$tag-options,A,w600,sLG-desc-$tag-info,q"
+done
+
+# ------------------------------------------- RV: the review's fixes
+echo "== RV: the round 3 review's fixes =="
+# the clock moves on inside each frame (Max: no fade): the toast and the
+# pill must not stay up after they ended
+for lv in 2 0; do
+	for fd in 0 1; do
+		sfx=; env=
+		[ $fd = 1 ] && { sfx=-fd; env=X7FE_FULLDIRTY=1; }
+		fresh
+		[ $lv = 2 ] && cfg_add reduce_motion=2
+		run2 rvskew$lv$fd "w300,sRV-skew$lv-before$sfx,T=Time_set,Woverlay=seq=1;kind=volume;percent=50,w300,sRV-skew$lv-up$sfx,w4500,sRV-skew$lv-after$sfx,q" X7FE_MIDFRAME_SKEW=8 $env
+	done
+done
+# a step made in the game is not shown again when the frontend is back
+fresh
+printf 'seq=5\nkind=volume\npercent=30\n' >"$PGROOT/run/x7-overlay.state"
+run2 rvgame "w300,A,w1300,A,w6000,sRV-after-game,q" X7FE_FAKE_GAME='printf "seq=6\nkind=volume\npercent=70\n" >"'$PGROOT'/run/x7-overlay.state"; exit 0'
+# the toast over the colour page, and its fade there
+for fd in 0 1; do
+	sfx=; env=
+	[ $fd = 1 ] && { sfx=-fd; env=X7FE_FULLDIRTY=1; }
+	fresh
+	run2 rvcol$fd "w300,A,w1300,X,w200,D,D,D,A,w400,T=Time_set,w48,sRV-colour-fadein$sfx,w300,sRV-colour-toast$sfx,q" $env
+done
+# the Search page under a fading toast: the query is not drawn over itself
+for fd in 0 1; do
+	sfx=; env=
+	[ $fd = 1 ] && { sfx=-fd; env=X7FE_FULLDIRTY=1; }
+	fresh
+	run2 rvsearch$fd "w300,ST,w300,A,A,A,w300,T=Time_set,w48,sRV-search-fadein$sfx,w300,sRV-search-toast$sfx,w4000,sRV-search-after$sfx,q" $env
+done
+# gamelist descriptions: a name that decodes to markup makes no element,
+# an exact path without a name is not the one taken, the marks the font
+# lacks are made plain; ratings that are not plain decimals are none
+fresh
+cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./mario.smc</path>
+    <desc>FIRST, NO NAME</desc>
+  </game>
+  <game>
+    <path>./mario.smc</path>
+    <name>Mario &lt;/name&gt;&lt;/game&gt;&lt;game&gt;&lt;path&gt;./sonic.smc&lt;/path&gt;&lt;name&gt;Fake&lt;/name&gt;&lt;desc&gt;PHANTOM&lt;/desc&gt;&lt;/game&gt;</name>
+    <desc>Mario &#8220;quoted&#8221; &#8216;single&#8217; &#8230; end &#8212; dash &lt;![CDATA[ kept</desc>
+  </game>
+  <game>
+    <path>./sonic.smc</path>
+    <name>Sonic</name>
+    <desc><![CDATA[The real Sonic <b>description</b>]]></desc>
+  </game>
+</gameList>
+EOF
+printf '<gameList><game><path>./Chrono Cross</path><name>Chrono Cross</name><rating>inf</rating><releasedate>19991118</releasedate></game></gameList>\n' >"$PGROOT/share/roms/psx/gamelist.xml"
+printf '<gameList><game><path>./game1.zip</path><name>Game One</name><rating>nan</rating></game><game><path>./game2.zip</path><name>Game Two</name><rating>0x1p-1</rating></game></gameList>\n' >"$PGROOT/share/roms/fbneo/gamelist.xml"
+run2 rvgl "w300,A,w1300,X,w200,A,w400,B,B,w300,R,w800,X,w200,A,w400,B,B,w300,B,w1200,R,A,w1300,B,w1200,R,A,w1300,R,w600,q"
+
+# ------------------------------------------------------------ T: toasts
+echo "== T: the toast: look, fade, replace, Reduce motion =="
+SHORT='T=Time_set'
+LONG='T=You_are_now_4_steps_away_from_being_a_developer'
+WRAP='T=X7DATA_still_has_problems:_check_the_card_on_a_PC_and_then_put_it_back_and_start_the_console_again'
+ELLI='T=This_message_is_far_too_long_for_two_lines_of_a_toast_so_the_second_line_must_end_with_three_dots_where_the_text_is_cut_and_nothing_may_spill_out_of_the_box_at_all'
+SETPG='R1,w500,R1,w600,'
+# the look, both themes, on the Settings list and on Home
+for th in L D; do
+	fresh
+	[ $th = D ] && cfg_add theme=dark
+	run2 tlook$th "${SETPG}sT-$th-none,${SHORT},w400,sT-$th-short,${LONG},w100,sT-$th-long,${WRAP},w100,sT-$th-wrap,${ELLI},w100,sT-$th-ellipsis,L1,w500,L1,w4600,sT-$th-home-none,${SHORT},w400,sT-$th-home,q"
+done
+fresh
+run2 tclassic "${SETPG}${SHORT},w400,sT-alt-classic-settings,L1,w500,L1,w600,${LONG},w400,sT-alt-classic-home,q" X7FE_TOAST_CLASSIC=1
+# the fade, on a page drawn whole or not at all (the Settings list) and on
+# Home (3D, floating); the same with every frame drawn whole must give the
+# same pictures, the fades included
+FADE='w600,sT-@-before,'"$SHORT"',w48,sT-@-fadein-mid,w400,sT-@-full,w3376,sT-@-fadeout-mid,w300,sT-@-after,q'
+for fd in 0 1; do
+	sfx=; env=
+	[ $fd = 1 ] && { sfx=-fd; env=X7FE_FULLDIRTY=1; }
+	fresh
+	run2 tfs$fd "${SETPG}${FADE//@/settings$sfx}" $env
+	fresh
+	run2 tfh$fd "${FADE//@/home$sfx}" $env
+done
+# a new message while one is up: in place at once, no fade
+fresh
+run2 trepl "${SETPG}${SHORT},w400,sT-repl-before,${LONG},w48,sT-repl-after,q"
+# Reduce motion: Mild fades in half the time, Max not at all
+fresh
+cfg_add reduce_motion=1
+run2 tmild "${SETPG}${FADE//@/mild}"
+fresh
+cfg_add reduce_motion=2
+run2 tmax "${SETPG}sT-max-before,${SHORT},w16,sT-max-1,w16,sT-max-2,w32,sT-max-3,w3700,sT-max-4,w48,sT-max-5,w48,sT-max-6,w300,sT-max-after,q"
+# the in-game menu's toast: the game takes no commands (no command pipe)
+for th in light dark; do
+	fn_tree
+	[ $th = dark ] && cfg_add theme=dark
+	rm -f "$PGROOT/run/x7-emu.cmd"
+	t=${th:0:1}; T=$(echo $t | tr a-z A-Z)
+	run2 tig$t "w500,A,w1500,A,w4500,FN,!state,D,A,w100,A,w48,sT-ingame-$T-fadein-mid,w400,sT-ingame-$T,B,B,B,B,w100" \
+	    X7FE_FAKE_GAME="$FNGAME"
+done
+# the volume/brightness pill over the in-game menu: a step made in the game
+# (seq 20) is not shown again, the menu's own steps are, in the dark look
+for th in light dark; do
+	fn_tree
+	[ $th = dark ] && cfg_add theme=dark
+	t=${th:0:1}; T=$(echo $t | tr a-z A-Z)
+	run2 ovg$t "w500,A,w1500,A,w4500,Woverlay=seq=20;kind=volume;percent=90,w100,FN,!state,w300,sOVG-$T-none,Woverlay=seq=21;kind=volume;percent=40,w48,sOVG-$T-fadein-mid,w300,sOVG-$T-vol-40,Woverlay=seq=22;kind=brightness;percent=60,w100,sOVG-$T-bright-60,w1520,sOVG-$T-fadeout-mid,w300,sOVG-$T-gone,D,w100,sOVG-$T-down,B,w100" \
+	    X7FE_FAKE_GAME="$FNGAME"
+done
+rm -rf "$PGFN"
+
+echo "== page checks 2 (files) =="
+python3 "$PGDIR/pgcheck2.py" "$OUT" "$LOG" "$PGROOT" || fail=1
+
+# the phase 2 snapshots as PNGs (their names start with a capital); a
+# convenience, it skips itself without Pillow
+if png_available; then
+	python3 - "$OUT" "$SHOTS_WIN/phase2" <<'EOF'
+import glob, os, sys
+from PIL import Image
+src, dst = sys.argv[1], sys.argv[2]
+os.makedirs(dst, exist_ok=True)
+for f in glob.glob(os.path.join(dst, "*.png")):
+    os.remove(f)
+n = 0
+for p in sorted(glob.glob(os.path.join(src, "*.ppm"))):
+    name = os.path.basename(p)[:-4]
+    if name[0].isupper():
+        Image.open(p).save(os.path.join(dst, name + ".png"))
+        n += 1
+print("png: %d phase 2 snapshots written" % n)
+EOF
+else
+	echo "SKIP: PNG conversion (no Pillow)"
+fi
+rm -rf "$PGSHARE"

@@ -37,6 +37,7 @@ enum wkind {
 #define WF_CHEVRON	2	/* a row that opens another page */
 #define WF_DIVIDER	4	/* a spacer with a line in it */
 #define WF_ACTION	8	/* an info row that A does something on */
+#define WF_SECRET	16	/* the same, but no hint says so */
 
 #define WL_MAX		40
 #define WL_NOICON	(-1)

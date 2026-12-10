@@ -13,7 +13,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	theme.c motion.c sysclock.c display.c frametime.c themecards.c \
 	dispage.c syspage.c clockpick.c reset.c bootfile.c toast.c custpage.c \
 	stars.c ginfo.c layer.c overlay.c battery.c apps.c ease.c ripple.c \
-	lift.c i18n.c cjkfont.c
+	lift.c i18n.c cjkfont.c storscan.c shelf.c storage.c egg.c sfx.c
 OBJS = $(SOURCES:.c=.o)
 HEADERS = app.h main.h ui.h frame.h scenes.h search.h options.h launch.h \
 	games.h gamelist.h gmeta.h labels.h settings.h kbd.h fb.h input.h gfx.h r3d.h \
@@ -23,7 +23,8 @@ HEADERS = app.h main.h ui.h frame.h scenes.h search.h options.h launch.h \
 	display.h frametime.h themecards.h dispage.h syspage.h clockpick.h \
 	reset.h bootfile.h toast.h blend.h custpage.h \
 	stars.h ginfo.h layer.h overlay.h battery.h apps.h ease.h ripple.h \
-	lift.h i18n.h cjkfont.h i18n_data.h
+	lift.h i18n.h cjkfont.h i18n_data.h storscan.h shelf.h storage.h \
+	egg.h sfx.h
 
 # the translation tables, made from the TSV files (tools/i18n/gen.py; the
 # Buildroot package passes the two paths, these are the source tree's)
@@ -56,9 +57,9 @@ search.o: search.c app.h fb.h frame.h games.h gfx.h gmeta.h i18n.h \
 options.o: options.c app.h colors.h games.h gfx.h ginfo.h gmeta.h \
 	i18n.h input.h options.h ripple.h scene.h search.h settings.h theme.h \
 	toast.h ui.h
-launch.o: launch.c app.h fb.h frame.h games.h gfx.h gmeta.h i18n.h \
-	ingame.h input.h launch.h main.h motion.h overlay.h r3d.h scene.h \
-	scenes.h settings.h slide.h theme.h toast.h ui.h
+launch.o: launch.c app.h egg.h fb.h frame.h games.h gfx.h gmeta.h \
+	i18n.h ingame.h input.h launch.h main.h motion.h overlay.h r3d.h \
+	scene.h scenes.h settings.h slide.h storage.h theme.h toast.h ui.h
 games.o: games.c gamelist.h games.h gmeta.h i18n.h labels.h scene.h
 gamelist.o: gamelist.c gamelist.h games.h gmeta.h scene.h
 gmeta.o: gmeta.c gamelist.h games.h gmeta.h scene.h
@@ -74,7 +75,7 @@ colors.o: colors.c colors.h games.h gmeta.h labels.h scene.h \
 	settings.h tint.h
 tint.o: tint.c i18n.h scene.h tint.h
 ingame.o: ingame.c app.h display.h fb.h games.h gfx.h gmeta.h i18n.h \
-	ingame.h input.h main.h ripple.h scene.h theme.h toast.h
+	ingame.h input.h main.h overlay.h ripple.h scene.h theme.h toast.h
 setmodel.o: setmodel.c scene.h setmodel.h
 icons.o: icons.c gfx.h icons.h icons_data.h
 sysconf.o: sysconf.c games.h gmeta.h scene.h sysconf.h
@@ -85,14 +86,14 @@ slide.o: slide.c app.h blend.h games.h gfx.h gmeta.h motion.h scene.h \
 wlist.o: wlist.c app.h ease.h games.h gfx.h gmeta.h i18n.h icons.h \
 	input.h lift.h scene.h theme.h themecards.h wlist.h
 nav.o: nav.c app.h apps.h ease.h frame.h frametime.h games.h gfx.h \
-	gmeta.h i18n.h icons.h input.h main.h motion.h nav.h overlay.h \
-	ripple.h scene.h setpages.h slide.h sysconf.h theme.h toast.h ui.h \
-	wlist.h
+	gmeta.h i18n.h icons.h input.h launch.h main.h motion.h nav.h \
+	overlay.h ripple.h scene.h setpages.h slide.h sysconf.h theme.h \
+	toast.h ui.h wlist.h
 setpages.o: setpages.c about.h custpage.h dispage.h ease.h i18n.h \
 	icons.h nav.h setpages.h sysconf.h sysinfo.h syspage.h wlist.h
-about.o: about.c about.h app.h ease.h games.h gfx.h gmeta.h i18n.h \
-	input.h kbd.h legal.h nav.h scene.h sysconf.h sysinfo.h theme.h \
-	toast.h ui.h wlist.h
+about.o: about.c about.h app.h ease.h egg.h games.h gfx.h gmeta.h \
+	i18n.h input.h kbd.h legal.h nav.h scene.h sysconf.h sysinfo.h \
+	theme.h toast.h ui.h wlist.h
 legal.o: legal.c app.h ease.h games.h gfx.h gmeta.h input.h legal.h \
 	nav.h scene.h theme.h wlist.h
 radio.o: radio.c ease.h i18n.h nav.h radio.h wlist.h
@@ -101,7 +102,7 @@ widgetdemo.o: widgetdemo.c ease.h icons.h nav.h radio.h widgetdemo.h \
 theme.o: theme.c app.h bootfile.h frame.h games.h gfx.h gmeta.h \
 	scene.h slide.h sysconf.h theme.h
 motion.o: motion.c motion.h sysconf.h
-sysclock.o: sysclock.c bootfile.h main.h sysclock.h sysconf.h
+sysclock.o: sysclock.c bootfile.h i18n.h main.h sysclock.h sysconf.h
 display.o: display.c display.h games.h gmeta.h main.h scene.h
 frametime.o: frametime.c app.h frametime.h games.h gfx.h gmeta.h \
 	main.h scene.h sysconf.h theme.h
@@ -110,8 +111,8 @@ themecards.o: themecards.c app.h games.h gfx.h gmeta.h i18n.h icons.h \
 dispage.o: dispage.c dispage.h display.h ease.h i18n.h icons.h \
 	motion.h nav.h radio.h sysconf.h theme.h toast.h ui.h wlist.h
 syspage.o: syspage.c clockpick.h ease.h frametime.h i18n.h nav.h \
-	reset.h sysclock.h sysconf.h syspage.h toast.h ui.h widgetdemo.h \
-	wlist.h
+	radio.h reset.h sysclock.h sysconf.h syspage.h toast.h ui.h \
+	widgetdemo.h wlist.h
 clockpick.o: clockpick.c app.h clockpick.h ease.h games.h gfx.h \
 	gmeta.h i18n.h input.h nav.h scene.h sysclock.h theme.h toast.h ui.h \
 	wlist.h
@@ -141,8 +142,18 @@ ripple.o: ripple.c app.h apps.h ease.h games.h gfx.h ginfo.h gmeta.h \
 lift.o: lift.c app.h ease.h games.h gfx.h gmeta.h lift.h motion.h \
 	ripple.h scene.h theme.h
 i18n.o: i18n.c app.h bootfile.h cjkfont.h frame.h games.h gfx.h \
-	gmeta.h i18n.h i18n_data.h scene.h sysconf.h theme.h
+	gmeta.h i18n.h i18n_data.h scene.h sysconf.h theme.h toast.h
 cjkfont.o: cjkfont.c cjkfont.h games.h gmeta.h scene.h
+storscan.o: storscan.c storscan.h
+shelf.o: shelf.c gfx.h r3d.h scene.h shelf.h
+storage.o: storage.c app.h colors.h ease.h frame.h games.h gfx.h \
+	gmeta.h i18n.h input.h main.h nav.h r3d.h ripple.h scene.h setmodel.h \
+	setpages.h settings.h shelf.h storage.h storscan.h sysinfo.h theme.h \
+	toast.h ui.h wlist.h
+egg.o: egg.c app.h ease.h egg.h games.h gfx.h gmeta.h i18n.h input.h \
+	main.h motion.h nav.h r3d.h scene.h setmodel.h sfx.h shelf.h \
+	sysconf.h theme.h toast.h ui.h wlist.h
+sfx.o: sfx.c sfx.h
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<

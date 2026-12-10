@@ -49,16 +49,16 @@ int force_next_full;
 
 /* a row of the 3D buffer cleared to the page colour: the models are drawn
  * on it, so the theme's background is what shows round them */
-static void clear_lo(int y)
+static void clear_lo(int y, uint16_t bg)
 {
 	uint16_t *row = &gfx_lo[y][0];
 	int x;
 
-	if (pal->bg == 0xFFFF) {
+	if (bg == 0xFFFF) {
 		memset(row, 0xff, 320 * sizeof(uint16_t));
 	} else {
 		for (x = 0; x < 320; x++)
-			row[x] = pal->bg;
+			row[x] = bg;
 	}
 }
 
@@ -481,8 +481,10 @@ void draw_frame(double dt)
 	 * that copy: the stage need not be drawn underneath */
 	if (!(crt && crt_begun)) {
 		/* 1. clear the dirty lo rows, 2. draw the items (scissor) */
+		uint16_t bg = nav_bg();	/* a Settings page may have its own */
+
 		for (y = dy0; y < dy1; y++) {
-			clear_lo(y);
+			clear_lo(y, bg);
 			memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 		}
 		for (i = 0; i < nit; i++)
@@ -521,7 +523,7 @@ void draw_frame(double dt)
 			gfx_set_clip(FRAMETIME_X0, FRAMETIME_Y0, 640,
 				     FRAMETIME_Y1);
 			gfx_fill(FRAMETIME_X0, FRAMETIME_Y0, 640 - FRAMETIME_X0,
-				 FRAMETIME_Y1 - FRAMETIME_Y0, C_BG);
+				 FRAMETIME_Y1 - FRAMETIME_Y0, nav_bg());
 			draw_header();
 			gfx_set_clip(0, 0, 640, 480);
 		}
@@ -636,7 +638,7 @@ void frame_render_games(int gstate, int leaving)
 	nit = gstate == ST_GAME ? build_game(items, 12) :
 				  build_home(items, 12);
 	for (y = 0; y < 240; y++) {
-		clear_lo(y);
+		clear_lo(y, pal->bg);
 		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	}
 	for (i = 0; i < nit; i++)

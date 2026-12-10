@@ -6,3 +6,13 @@
 %d Games	1 Game | %d Games
 %d games	1 game | %d games
 You are now %d steps away from being a developer	You are now 1 step away from being a developer | You are now %d steps away from being a developer
+%d files	1 file | %d files
+%d saves	1 save | %d saves
+%d save states	1 save state | %d save states
+%d old save state deleted: %s freed	%d old save state deleted: %s freed | %d old save states deleted: %s freed
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay. | RetroArch's cache and logs go: %d files, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay. | For every game the newest %d save states stay and the older ones go: %d files, %s. Saves and child mode's saves stay.
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay. | "%s": its %d save states go (%s). The game, its saves and child mode's saves stay.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone. | "%s": the game file, its picture and %d save files and save states (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone. | "%s": the game's folder with all its discs, its picture and %d save files and save states (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.
+%d file, kept apart; nothing here deletes it	%d file, kept apart; nothing here deletes it | %d files, kept apart; nothing here deletes them

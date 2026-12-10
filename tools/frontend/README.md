@@ -91,11 +91,12 @@ one is loaded per frame).
 Generates `br2-external/package/x7-frontend/src/font_roboto.h` (generated,
 committed; the build needs neither Pillow nor the TTF) from a Roboto TTF:
 Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16,
-20, 24 and 48, 8-bit coverage bitmaps, advances in 1/64 px; plus, at every
-size but 48, a sparse table (sorted code points beside the glyphs) with
-the Cyrillic block U+0400..U+045F and the typographic marks of
+20, 24, 25 and 48, 8-bit coverage bitmaps, advances in 1/64 px; plus, at
+every size but 48, a sparse table (sorted code points beside the glyphs)
+with the Cyrillic block U+0400..U+045F and the typographic marks of
 `EXTRA_CPS` (Œ œ, dashes, curly quotes, bullet, ellipsis, single
-guillemets, €, №, ™). Needs Pillow; selects the Regular instance of the
+guillemets, €, №, ™); and at 75 px a sparse table alone with the digits,
+`.`, `,` and the space (`DIGIT_CPS`, the Storage page's used figure). Needs Pillow; selects the Regular instance of the
 variable font. `ttfcmap.py` (stdlib) reads the font's `cmap`, so only
 characters the font has are baked.
 
@@ -139,8 +140,8 @@ From the repository root, with the files saved as `NotoSansSC.ttf` and
         --out assets/i18n/fonts/NotoSansJP.x7f
 
 With today's translations this reproduces the committed files byte for
-byte (SC sha256 `5246f7f0c31d93946fbbfd226dfd48436d04dfd7b7596fb5629fc16d395c78dc`,
-JP sha256 `2cd5bc4549f166718f80dc09cc814f1df2a5f6f12b7b0e350c5f31bfa48df8f8`).
+byte (SC sha256 `30f7d2a90f400107388a5e4cc0e59b585793a088a8f08f1ad02630896a3e6d3b`,
+JP sha256 `333e8b304f0b71ef9b018f9f346d9ccd6d5539c3ad4032ee11489903ac15b238`).
 Re-bake both whenever a zh-CN or ja translation gains a character;
 `tools/i18n/check.py` reports such a character as an error. The OFL texts
 are `OFL-NotoSansSC.txt` and `OFL-NotoSansJP.txt` in the package's `src/`.

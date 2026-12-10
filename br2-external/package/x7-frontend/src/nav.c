@@ -21,6 +21,7 @@
 #include "i18n.h"
 #include "icons.h"
 #include "input.h"
+#include "launch.h"
 #include "main.h"
 #include "motion.h"
 #include "nav.h"
@@ -44,6 +45,7 @@ static struct page stack[NAV_DEPTH];
 static int depth;		/* pages on the stack; 0 before Settings
 				   was first opened */
 static int anim;		/* the top page's scroll still moves */
+static int start_after;		/* a game starts when the Games page is up */
 
 /* the move in progress */
 static struct {
@@ -59,8 +61,19 @@ static float clamp01(float f)
 }
 
 
+/* every page on the stack is told it goes */
+static void leave_all(void)
+{
+	int i;
+
+	for (i = depth - 1; i >= 0; i--)
+		if (stack[i].def->leave)
+			stack[i].def->leave(&stack[i]);
+}
+
 void nav_init(void)
 {
+	leave_all();
 	tab = TAB_GAMES;
 	depth = 0;
 	anim = 0;
@@ -183,25 +196,34 @@ static void draw_breadcrumb(void)
 	}
 }
 
-/* the hint groups of a list page: B always, A for what A does on the
- * focused row (none when it does nothing there). The array of labels is
- * the caller's, the letters are constant. */
+/* the hint groups of a list page: the D-pad's CHANGE on a row Left and
+ * Right change (the cards, a slider, the brightness bar, a choice), B
+ * always, A for what A does on the focused row (none when it does nothing
+ * there): CHANGE where it changes the setting (the cards, an entry of a
+ * radio list), OPEN where it opens the choice's list, TOGGLE on a switch,
+ * CONFIRM on the rest */
 static void draw_list_hints(const struct page *p)
 {
-	static const char *const letters[] = { "B", "A" };
-	const char *labels[2] = { N_("BACK"), N_("CONFIRM") };
+	static const char *const letters[] = { HINT_DPAD_LR, "B", "A" };
+	const char *labels[3] = { N_("CHANGE"), N_("BACK"), N_("CONFIRM") };
 	const struct wrow *r = wl_focused(&p->wl);
-	int n = 2;
+	int dpad = 0, a = 1;
 
+	if (r && !(r->flags & WF_DISABLED))
+		dpad = r->kind == W_CARDS || r->kind == W_SLIDER ||
+		       r->kind == W_BAR ||
+		       (r->kind == W_CHOICE && r->nopts > 1);
 	if (!r || (r->flags & WF_DISABLED) || r->kind == W_SLIDER ||
 	    r->kind == W_BAR ||
 	    (r->kind == W_INFO && !(r->flags & WF_ACTION)))
-		n = 1;
+		a = 0;
 	else if (r->kind == W_TOGGLE)
-		labels[1] = N_("TOGGLE");
+		labels[2] = N_("TOGGLE");
 	else if (r->kind == W_RADIO || r->kind == W_CARDS)
-		labels[1] = N_("SELECT");
-	draw_hints(letters, labels, n);
+		labels[2] = N_("CHANGE");
+	else if (r->kind == W_CHOICE)
+		labels[2] = N_("OPEN");
+	draw_hints(letters + !dpad, labels + !dpad, 1 + dpad + a);
 }
 
 static void draw_page(struct page *p)
@@ -238,12 +260,21 @@ void nav_draw_page(void)
 	}
 }
 
-/* the page that is up, as a picture under the header: white, then the
- * page (without the toast, see grab_shown()) */
+uint16_t nav_bg(void)
+{
+	const struct page *p = top_page();
+
+	if (tab == TAB_SETTINGS && p && p->def->bg)
+		return p->def->bg();
+	return C_BG;
+}
+
+/* the page that is up, as a picture under the header: its background,
+ * then the page (without the toast, see grab_shown()) */
 static void render_shown(void)
 {
 	gfx_set_clip(0, 0, 640, 480);
-	gfx_fill(0, SL_Y0, 640, 480 - SL_Y0, C_BG);
+	gfx_fill(0, SL_Y0, 640, 480 - SL_Y0, nav_bg());
 	nav_draw_page();
 }
 
@@ -263,6 +294,16 @@ static void start_move(int axis, int dir)
 }
 
 /* the move is over: the destination is the page that is up now */
+/* the game nav_open_game_start() asked for: the Games page is up */
+static void start_pending(void)
+{
+	if (start_after && tab == TAB_GAMES && state == ST_GAME) {
+		start_after = 0;
+		start_game();
+	}
+	start_after = 0;
+}
+
 static void end_move(void)
 {
 	slide_end();
@@ -270,6 +311,7 @@ static void end_move(void)
 	trans_t = 0;
 	force_next_full = 1;
 	ui_seq++;
+	start_pending();
 }
 
 /* The destination's picture: the Games page is drawn whole, the others
@@ -305,6 +347,8 @@ static void switch_tab(int to, int dir)
 			scroll = scroll_target;
 			gscroll = gscroll_target;
 		}
+		if (from == TAB_SETTINGS)
+			leave_all();
 		tab = to;
 		if (to == TAB_SETTINGS) {
 			ensure_root();
@@ -313,6 +357,7 @@ static void switch_tab(int to, int dir)
 		state = to == TAB_GAMES ? games_state : ST_PAGE;
 		force_next_full = 1;
 		ui_seq++;
+		start_pending();
 		return;
 	}
 	if (from == TAB_GAMES) {
@@ -326,6 +371,9 @@ static void switch_tab(int to, int dir)
 	} else {
 		grab_shown(SLIDE_OUT);
 	}
+	/* the pages left behind may give back what they hold */
+	if (from == TAB_SETTINGS)
+		leave_all();
 	tab = to;
 	if (to == TAB_SETTINGS) {
 		ensure_root();
@@ -369,6 +417,8 @@ void nav_pop(void)
 	if (moving)
 		grab_shown(SLIDE_OUT);
 	depth--;
+	if (stack[depth].def->leave)
+		stack[depth].def->leave(&stack[depth]);
 	page_build(top_page());	/* what the page above changed shows */
 	if (!moving) {
 		force_next_full = 1;
@@ -418,12 +468,58 @@ void nav_slide_frame(void)
 			     1.0f - pos);
 	}
 	gfx_set_clip(0, 0, 640, 480);
-	gfx_fill(0, 0, 640, SL_Y0, C_BG);
+	gfx_fill(0, 0, 640, SL_Y0, nav_bg());
 	draw_header();
 	draw_toast_if_up();
 	overlay_draw_if_up();
 	if (t >= 1.0f)
 		end_move();
+}
+
+void nav_open_game(int sys, int game)
+{
+	int n = 0;
+
+	if (state != ST_PAGE || tab != TAB_SETTINGS || !games_get(sys))
+		return;
+	/* the Game page of that system, resting, the game in the middle:
+	 * what open_system() and a Search result set, without the
+	 * transition (the tabs' slide is the move) */
+	cur_sys = sys;
+	cur_games = games_list(sys, &n);
+	cur_ngames = n;
+	games_label_forget(sys);
+	sel_game = game < 0 ? 0 : game >= n ? n - 1 : game;
+	if (sel_game < 0)
+		sel_game = 0;
+	gscroll = gscroll_target = (float)sel_game;
+	sel_sys = sys;
+	scroll = scroll_target = (float)sys;
+	letter_badge = 0;
+	games_state = ST_GAME;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: open game %s / %s\n", games_get(sys)->folder,
+		n > 0 ? cur_games[sel_game].name : "-");
+#endif
+	switch_tab(TAB_GAMES, 1);
+}
+
+void nav_open_game_start(int sys, int game)
+{
+	start_after = 1;
+	nav_open_game(sys, game);
+	if (tab != TAB_GAMES)
+		start_after = 0;	/* it did not go */
+}
+
+void nav_games_state(int st)
+{
+	games_state = st;
+}
+
+int nav_games_state_get(void)
+{
+	return games_state;
 }
 
 /* ----------------------------------------------------------- buttons */

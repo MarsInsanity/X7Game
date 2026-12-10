@@ -1,8 +1,18 @@
 # Japanese - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s"：%d 個のステートセーブを削除します（%s）。ゲーム、セーブ、子供モードのセーブは残ります。
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：ゲームファイルとその画像が X7DATA から削除されます。セーブとステートセーブは残ります。子供モードのセーブも残ります。
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：ゲームファイル、画像、%d 個のセーブまたはステートセーブ（%s）が X7DATA から削除されます。子供モードのセーブは残ります。元に戻せません。
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：すべてのディスクを含むゲームフォルダー、画像、%d 個のセーブまたはステートセーブ（%s）が X7DATA から削除されます。子供モードのセーブは残ります。元に戻せません。
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：すべてのディスクとファイルを含むゲームフォルダーとその画像が X7DATA から削除されます。セーブとステートセーブは残ります。子供モードのセーブも残ります。
+%d file, kept apart; nothing here deletes it	%d 個のファイル（別に保管、ここでは削除されません）
+%d files	%d 個のファイル
 %d Games	%d 個のゲーム
 %d games	%d 個のゲーム
+%d old save state deleted: %s freed	古いステートセーブを %d 個削除しました：%s 解放
+%d save states	%d 個のステートセーブ
+%d saves	%d 個のセーブ
 %d%% used - %s free	使用 %d%% - 空き %s
 %d.%d / 5	%d.%d / 5
 %d:%02d:%02d AM	午前%d:%02d:%02d
@@ -10,6 +20,8 @@
 %d:%02dAM	午前%d:%02d
 %d:%02dPM	午後%d:%02d
 %s of %s	%s / %s
+%s used	%s 使用中
+%s · %d%% of the card	%s · カードの %d%%
 %s, X7 Game %s	%s、X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- 画面設定：明るさ、自動調光、自動スリープ
 - the per-game choices: emulators and cartridge colors	- ゲームごとの選択：エミュレーターとカートリッジの色
@@ -25,6 +37,7 @@
 < %s >	< %s >
 A game is already running (started from the USB shell?)	ゲームがすでに実行中です（USB シェルから起動？）
 A readout in the corner, in ms	隅に読み取り値を表示（ミリ秒）
+A: hop. Every hop uses some battery.	A：ジャンプ。ジャンプするたびにバッテリーを少し使います。
 About handheld	デバイス情報
 All systems	すべてのシステム
 ALPHABETIC	名前順
@@ -40,23 +53,38 @@ Auto-sleep	自動スリープ
 Automatic colors for %s: < %s >	%s の自動カラー：< %s >
 Automatic colors from the pictures	画像から自動で色を決める
 BACK	戻る
+Back	戻る
 Battery	バッテリー
+Best: %d	ベスト：%d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	BIOS ファイルはゲーム機本体の起動プログラムです。一部のエミュレーターはそのシステムのゲームを動かすのに必要とするため、削除するとそれらのゲームが起動しなくなることがあります。X7DATA/bios にあります。
 Black	黒
 Blue	青
 Blue light care	ブルーライト対策
+Books	電子書籍
 Build number	ビルド番号
 Buttons	ボタン
+Cache cleared: %s freed	キャッシュを消去しました：%s 解放
 CANCEL	キャンセル
 Cancel	キャンセル
 Cartridge colors	カートリッジの色
 Cartridge colors reset	カートリッジの色をリセットしました
+Catch the lightning bolts to charge up.	稲妻をつかんで充電しよう。
+CATEGORY	カテゴリー
+CHANGE	変更
 Change cartridge color	カートリッジの色を変更
+Charge Hop	Charge Hop
 Charger	充電器
 Cheat files go here:	チートファイルの場所：
 Cheats	チート
 Check and repair it now? It takes about a minute on a big card.	今すぐ確認して修復しますか？大容量のカードでは約1分かかります。
+Checking the card...	カードを確認中...
+Checking the card... %d%%	カードを確認中... %d%%
 Child mode	子供モード
 Circle	丸
+Clear	消去
+Clear the cache	キャッシュを消去
+Clear the cache?	キャッシュを消去しますか？
 CLOSE	閉じる
 Color profiles	カラープロファイル
 Coming soon	近日公開
@@ -64,6 +92,9 @@ CONFIRM	確認
 Continue	続ける
 Controls	操作
 Copy games to X7DATA/roms/<system> on a PC.	PC で X7DATA/roms/<システム> にゲームをコピーしてください。
+Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
+Could not delete every old save state: %s freed	古いステートセーブをすべては削除できませんでした：%s 解放
+Could not delete every save state: %s freed	ステートセーブをすべては削除できませんでした：%s 解放
 Could not delete everything of %s	%s をすべて削除できませんでした
 Could not delete the game.	ゲームを削除できませんでした。
 Could not reset the cartridge colors	カートリッジの色をリセットできませんでした
@@ -77,6 +108,8 @@ Could not save the setting.	設定を保存できませんでした。
 Could not set the clock	時計を設定できませんでした
 Could not start the app.	アプリを起動できませんでした。
 Could not start the emulator.	エミュレーターを起動できませんでした。
+Counting...	計算中...
+Crash!	ぶつかった！
 Cross	バツ
 Customization	カスタマイズ
 Dark mode	ダークモード
@@ -87,9 +120,19 @@ Day	日
 DEFAULT ORDER	標準の順序
 DELETE	削除
 Delete	削除
+Delete its save states	ステートセーブを削除
+Delete its save states?	ステートセーブを削除しますか？
+Delete old save states	古いステートセーブを削除
+Delete old save states?	古いステートセーブを削除しますか？
+Delete the game, its saves and states?	ゲームとセーブ、ステートセーブを削除しますか？
+Delete the game, keep its saves	ゲームを削除（セーブは残す）
+Delete the game, saves and states	ゲーム・セーブ・ステートセーブを削除
 Delete this game?	このゲームを削除しますか？
 Deleted %s	%s を削除しました
 Deleted %s (gamelist.xml not updated)	%s を削除しました（gamelist.xml は未更新）
+Deleted %s, but not every save could be deleted: %s freed	%s を削除しましたが、一部のセーブを削除できませんでした：%s 解放
+Deleted %s, its saves and states: %s freed	%s とセーブ、ステートセーブを削除しました：%s 解放
+Deleting...	削除中...
 Developer	開発元
 Developer options	開発者向けオプション
 Developer options are off	開発者向けオプションはオフです
@@ -118,18 +161,27 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	各ゲームで最新の %d 個のステートセーブを残し、それより古いものを削除します：%d 個のファイル、%s。セーブと子供モードのセーブは残ります。
 Forget the colors picked for single games	個々のゲームで選んだ色を忘れる
+Free	空き
 Free memory	空きメモリ
+Free up space	空き容量を増やす
+frees %s	%s 解放
+Game files	ゲームファイル
 Game info	ゲーム情報
 gamelist.xml is damaged: rename not saved	gamelist.xml が破損しています：名前の変更は保存されません
 gamelist.xml is too big to edit	gamelist.xml が大きすぎて編集できません
 Games	ゲーム
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	ゲーム、セーブ、ステートセーブ、スクリーンショット、エミュレーター自体の設定は変更されません。
+GB	GB
 Genre	ジャンル
 Gold	ゴールド
 Green	緑
 Hooray! You are now a developer	やった！ これで開発者です
+HOP	ジャンプ
 Hour	時
+I want to play a game!	ゲームがしたい！
+KB	KB
 KEEP	決定
 Kernel version	カーネルバージョン
 KEYBOARD	キーボード
@@ -143,48 +195,69 @@ Light mode	ライトモード
 Load	ロード
 load state	ステートをロード
 Loading games...	ゲームを読み込み中...
+Looking at the card...	カードを読み込み中...
 Max	最大
+MB	MB
+Memory cards and states named after a disc's id	ディスクの ID で名付けられたメモリーカードとステートセーブ
 Mild	控えめ
 Minute	分
 Model	モデル
 Month	月
+Music	音楽
 Native Menu	本体メニュー
 Never	なし
+New best!	ベスト更新！
 No	いいえ
 No animation	アニメーションなし
 No apps yet	アプリはまだありません
 No cheats for this game	このゲームのチートはありません
 No description	説明なし
 No games found	ゲームが見つかりません
+No games on the card	カードにゲームがありません
 No games yet	ゲームはまだありません
 No need, you are already a developer	不要です。すでに開発者です
+No saves on the card	カードにセーブがありません
 No systems with games	ゲームのあるシステムがありません
 Not available	利用不可
 Not available yet	まだ利用できません
 NOT NOW	後で
 Not plugged in	未接続
+Not right now!	今はダメ！
 Not set	未設定
+Nothing here	何もありません
+nothing to clear	消去するものなし
+nothing to delete	削除するものなし
 Now set the time	次に時刻を設定してください
+of %s · %s free	%s 中 · 空き %s
 Off	オフ
+Ok! Fine!	わかった！いいよ！
 On	オン
 OPEN	開く
 Open	開く
 OPTIONS	オプション
 Orange	オレンジ
 Original	オリジナル
+Other	その他
 Overwrite slot %d?	スロット %d に上書きしますか？
+Ow! What was that for?	いたっ！なにするの？
 Pages and consoles open instantly	ページと本体がすぐに開きます
 pause	一時停止
 Per system	システムごと
+Photos	写真
 Pink	ピンク
+Play a random game from your library	ライブラリからランダムにゲームを遊ぶ
 Players	プレイヤー数
 Plugged in	接続済み
 PM	午後
 Preparing memory, the game starts in a few seconds...	メモリを準備中です。数秒でゲームが始まります...
+Press A to hop	A でジャンプ
+Press A to start	A でスタート
 Publisher	発売元
+PUNCH	パンチ
 Purple	紫
 Quick save	クイックセーブ
 quit the game	ゲームを終了
+R36S	R36S
 R36SX (plain boot files)	R36SX（通常の起動ファイル）
 R36SX (V2.7 protected boot)	R36SX（V2.7 保護起動）
 Rating	評価
@@ -205,13 +278,22 @@ Reset, but not everything could be saved	リセットしましたが、すべて
 RESULTS	結果
 RetroArch menu	RetroArch メニュー
 RetroArch settings reset	RetroArch の設定をリセットしました
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	RetroArch のキャッシュとログを削除します：%d 個のファイル、%s。必要なときに再作成されます。サムネイル、セーブ、ステートセーブ、設定は残ります。
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	RetroArch の設定を本体の出荷時の状態に戻します：操作、ホットキー、メニューのオプション。古いファイルは retroarch.cfg.old として残ります。ゲーム、セーブデータ、コアのオプションは変更されません。
 RetroArch: %s	RetroArch：%s
+Retry	もう一度
 SAVE	保存
 Save	セーブ
 save state	ステートをセーブ
+Save states	ステートセーブ
+Save states deleted: %s freed	ステートセーブを削除しました：%s 解放
 Saved	保存済み
+Saves	セーブ
+Saves %s · save states %s	セーブ %s · ステートセーブ %s
 Saves and save states are kept.	セーブとステートセーブは保持されます。
+Saves of no game	ゲームのないセーブ
+Saves: %u (%s)   Save states: %u (%s)	セーブ：%u（%s）   ステートセーブ：%u（%s）
+Score: %d   Best: %d	スコア：%d   ベスト：%d
 Screen brightness	画面の明るさ
 screenshot	スクリーンショット
 SD card	SD カード
@@ -237,6 +319,7 @@ Show frame time	フレーム時間を表示
 Size: %.1f MB	サイズ：%.1f MB
 Size: %lld KB	サイズ：%lld KB
 Size: ?	サイズ：？
+Slip through the gaps in the cartridge stacks!	カートリッジの山のすきまをすり抜けよう！
 Slot %d	スロット %d
 slot 0	スロット 0
 Smoke	スモーク
@@ -244,6 +327,7 @@ SORT	並べ替え
 SPACE	スペース
 Space	スペース
 Square	四角
+START	スタート
 state slot - / +	ステートスロット - / +
 Status	状態
 Step 1 of 2	ステップ 1 / 2
@@ -265,6 +349,8 @@ The game can't take commands yet.	ゲームはまだコマンドを受け付け�
 The game can't take commands: cheats unchanged.	ゲームがコマンドを受け付けません：チートは変更されていません。
 The game file and its picture are removed from X7DATA.	ゲームファイルとその画像が X7DATA から削除されます。
 The setting itself, the emulators and the games stay.	設定自体、エミュレーター、ゲームは残ります。
+The storage page could not be drawn.	ストレージのページを表示できませんでした。
+There are no games in your library yet.	ライブラリにはまだゲームがありません。
 Third party licenses	サードパーティライセンス
 this menu	このメニュー
 This puts these back to what they were when the console was new:	これを元の新品時の状態に戻します：
@@ -279,10 +365,12 @@ TYPE	入力
 Type a name	名前を入力
 unknown	不明
 Up time	稼働時間
+Video	動画
 View power management	電源管理を表示
 Which systems have them	どのシステムにあるか
 White	白
 X7 Game version	X7 Game バージョン
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	X7 Game 自身のファイル：X7DATA/system にある設定、エミュレーターの構成、ログ、キャッシュ、およびカードのファイルシステムが自身のために確保している領域です。ここで空き容量を増やすには、ストレージページのオプション（X）の「キャッシュを消去」を使ってください。
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA（ゲームとセーブデータ）は前回正しく閉じられませんでした（バッテリー切れや本体のフリーズなど）。破損している可能性があり、ゲームが保存できないことがあります。
 X7DATA free	X7DATA 空き
 X7DATA is almost full: games may not save.	X7DATA がほぼ満杯です：ゲームが保存できない可能性があります。

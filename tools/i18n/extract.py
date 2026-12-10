@@ -59,6 +59,7 @@ SKIP_FILES = {
     'gfx.c', 'fb.c', 'bootfile.c', 'display.c', 'input.c', 'sysclock.c',
     'sysconf.c', 'settings.c', 'scene.c', 'setmodel.c', 'r3d.c',
     'motion.c', 'slide.c', 'stars.c', 'colors.c',
+    'storscan.c', 'shelf.c',     # the Storage scan's file names, the shelf
     'labels.c', 'gmeta.c', 'frametime.c', 'theme.c', 'radio.c',
 }
 

@@ -25,6 +25,7 @@
 #endif
 
 #include "app.h"
+#include "egg.h"
 #include "fb.h"
 #include "frame.h"
 #include "games.h"
@@ -40,6 +41,7 @@
 #include "scenes.h"
 #include "settings.h"
 #include "slide.h"
+#include "storage.h"
 #include "ui.h"
 
 #define LAUNCH		"/usr/bin/x7-launch"
@@ -536,6 +538,8 @@ static void run_app(void)
 	/* the same memory as for a game: the emulators need nearly all
 	 * of it. The Games tab's open system keeps its list */
 	slide_end();
+	storage_release();	/* the Storage pages' scan and shelves */
+	egg_release();		/* About's Easter egg */
 	games_models_free(cur_sys);
 	games_lists_free(cur_sys);
 	gfx_release();
@@ -695,6 +699,8 @@ void run_game(void)
 	 * the label picture and the label cache, then give the freed
 	 * memory back */
 	slide_end();		/* the move's pictures, should one be left */
+	storage_release();	/* the Storage pages' scan and shelves */
+	egg_release();		/* About's Easter egg */
 	games_models_free(cur_sys);
 	games_lists_free(cur_sys);
 	gfx_release();

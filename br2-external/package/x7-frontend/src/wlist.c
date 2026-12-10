@@ -418,7 +418,9 @@ int wl_key(struct wlist *l, int k)
 			return WL_CHANGED;
 		}
 		if (r->kind == W_CHOICE && r->nopts > 1) {
+			/* in place, round from the last to the first */
 			r->pos = (r->pos + d + r->nopts) % r->nopts;
+			set_text(r->value, sizeof(r->value), T(r->opts[r->pos]));
 			return WL_CHANGED;
 		}
 		if (r->kind == W_TOGGLE) {
@@ -438,7 +440,7 @@ int wl_key(struct wlist *l, int k)
 			r->pos = !r->pos;
 			return WL_CHANGED;
 		}
-		if (r->kind == W_INFO && !(r->flags & WF_ACTION))
+		if (r->kind == W_INFO && !(r->flags & (WF_ACTION | WF_SECRET)))
 			return WL_NONE;	/* a plain reading */
 		if (r->kind == W_TOGGLE) {
 			r->on = !r->on;
@@ -579,6 +581,26 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	case W_BAR:
 	case W_CARDS:
 		break;
+	case W_CHOICE:
+		if (sel && !dis && r->nopts > 1) {
+			/* focused: "< value >", Left and Right change it in
+			 * place (round: there is no end) */
+			int vw = gfx_text_width(16, r->value);
+			float rx = (float)right, lx = (float)(right - 7 - 10 -
+							       vw - 10 - 7);
+			float ra[6] = { rx - 7, (float)cy - 6, rx - 7,
+					(float)cy + 6, rx, (float)cy };
+			float la[6] = { lx + 7, (float)cy - 6, lx + 7,
+					(float)cy + 6, lx, (float)cy };
+
+			gfx_triangle(ra, C_ACCENT);
+			gfx_triangle(la, C_ACCENT);
+			gfx_text_right(right - 7 - 10, cy - 10, 16, C_ACCENT,
+				       r->value);
+			right = (int)lx - 16;
+			break;
+		}
+		/* fall through - unfocused: the value and its chevron */
 	default:
 		if (r->flags & WF_CHEVRON) {
 			int iw = icon_width(ICON_CHEVRON, 16);

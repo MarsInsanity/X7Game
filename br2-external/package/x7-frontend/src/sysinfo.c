@@ -264,15 +264,58 @@ int sysinfo_ram(unsigned long long *avail, unsigned long long *total)
 	return 0;
 }
 
+/* the languages that write 1,3 rather than 1.3 (as sysclock_24h()
+ * picks the clock: by the language, no locale on the console) */
+static int decimal_comma(void)
+{
+	static const char *const v[] = {
+		/* i18n: no */
+		"de", "es", "fr", "it", "pt-BR", "ru", NULL
+	};
+	const char *id = i18n_id(i18n_current());
+	int i;
+
+	for (i = 0; v[i]; i++)
+		if (id && !strcmp(id, v[i]))
+			return 1;
+	return 0;
+}
+
+void sysinfo_size_split(char *num, size_t nn, const char **unit,
+			unsigned long long bytes)
+{
+	unsigned long long tenths;
+
+	/* each unit from where the one below would round to 1000 */
+	if (bytes >= 99950000000ULL) {
+		snprintf(num, nn, "%llu", (bytes + 500000000ULL) /
+					  1000000000ULL);
+		*unit = T("GB");
+	} else if (bytes >= 999500000ULL) {
+		/* integers, so the mark is the language's alone; a whole
+		 * number without its ".0" (64 GB) */
+		tenths = (bytes + 50000000ULL) / 100000000ULL;
+		if (tenths % 10)
+			/* i18n: no */
+			snprintf(num, nn, "%llu%c%llu", tenths / 10,
+				 decimal_comma() ? ',' : '.', tenths % 10);
+		else
+			snprintf(num, nn, "%llu", tenths / 10);
+		*unit = T("GB");
+	} else if (bytes >= 999500ULL) {
+		snprintf(num, nn, "%llu", (bytes + 500000ULL) / 1000000ULL);
+		*unit = T("MB");
+	} else {
+		snprintf(num, nn, "%llu", (bytes + 500ULL) / 1000ULL);
+		*unit = T("KB");
+	}
+}
+
 void sysinfo_size(char *dst, size_t n, unsigned long long bytes)
 {
-	if (bytes >= 100000000000ULL)
-		snprintf(dst, n, "%llu GB", (bytes + 500000000ULL) /
-					      1000000000ULL);
-	else if (bytes >= 1000000000ULL)
-		snprintf(dst, n, "%.1f GB", (double)bytes / 1e9);
-	else if (bytes >= 1000000ULL)
-		snprintf(dst, n, "%llu MB", (bytes + 500000ULL) / 1000000ULL);
-	else
-		snprintf(dst, n, "%llu KB", (bytes + 500ULL) / 1000ULL);
+	char num[24];
+	const char *unit;
+
+	sysinfo_size_split(num, sizeof(num), &unit, bytes);
+	snprintf(dst, n, "%s %s", num, unit);
 }
