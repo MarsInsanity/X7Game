@@ -4,9 +4,13 @@ Low-poly models of each system's console and its cartridge (or disc, card,
 disk or board) for the frontend game list. When a game is selected, its
 media moves into the console, while lids, doors and trays open and close.
 
-- `consoles/<id>.obj` + `.mtl`: the 24 consoles (`arcade` is an upright cabinet)
-- `media/<id>.obj` + `.mtl`: the 24 cartridges/media. The disc systems (segacd,
-  pcenginecd, psx) are bare discs, `fds` is a disk card, and `arcade` is a game board
+- `consoles/<id>.obj` + `.mtl`: the 25 consoles. Two are upright arcade
+  cabinets: `arcade` (MAME) is a two-player multi-game cabinet in the look
+  of MAME's branding (indigo space, a blue planet, chrome-blue strokes, no
+  logo), and `fbneo` a classic single-game one
+- `media/<id>.obj` + `.mtl`: the 25 cartridges/media. The disc systems (segacd,
+  pcenginecd, psx) are bare discs, `fds` is a disk card, and `arcade` and
+  `fbneo` are the same game board (`src/media_arcade.py` writes both)
 - `systems/<id>.json`: how that system's media goes into its console (see below)
 - `settings/<id>.obj` + `.mtl` + `.json`: the settings-page models (the R36S,
   the storage block, the battery), drawn to follow live values (see
@@ -19,12 +23,13 @@ media moves into the console, while lids, doors and trays open and close.
   - `console_*` and `media_*`, one per model
   - `system_*`, a four-frame insertion strip per system
   - contact sheets: `sheet_console`, `sheet_media`, and `sheet_system_1` to `_4`
+    (`_3` has seven systems, the others six)
   - `settings_*`, the settings-page models in several states, on a flat grey
     (`404040`), because glass shows the background
 
 Ids are the ROM folder names: nes, fds, snes, gb, gbc, gba, mastersystem,
 megadrive, gamegear, sg1000, segacd, sega32x, pcengine, pcenginecd, ngp, ngpc,
-wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, arcade.
+wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, fbneo, arcade.
 
 ## Conventions
 
@@ -34,7 +39,7 @@ wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, arcade.
   be culled.
 - Flat colours. Each material `c_RRGGBB` is an exact RGB565 colour, and each
   model uses at most 14 of them.
-- Triangle limits: consoles and the arcade cabinet 600, handhelds 450, and
+- Triangle limits: consoles and the arcade cabinets 600, handhelds 450, and
   cartridges/media 250. Moving parts count towards the limit. The one
   exception is `sega32x`, the 32X plugged into a Genesis: 850. Settings-page
   models: the R36S 600; the storage block and the battery are counted as

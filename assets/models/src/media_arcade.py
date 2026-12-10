@@ -16,6 +16,9 @@ The game's sticker is the picture area (4:3, upper right of the board).
 Insertion: the board goes into the cabinet's back through a service door
 and slides flat onto a shelf, connector first. Laid flat (rot [-90, 0, 0])
 the component side faces up and the nylon stand-offs are its feet.
+
+Both arcade folders use this board: it is written as media/arcade.obj
+(MAME's cabinet) and as media/fbneo.obj (FBNeo's classic cabinet).
 """
 import os
 import sys
@@ -103,4 +106,6 @@ for sx in (-14.2, 14.2):
         pad(sx - 0.4, sy - 0.4, sx + 0.4, sy + 0.4, NYLON, lift=0.03)    # the post's head
 
 print(m.stats())
+m.save()
+m.name = 'fbneo'               # the same board for FBNeo's cabinet
 m.save()

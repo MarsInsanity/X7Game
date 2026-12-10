@@ -256,7 +256,7 @@ is RetroArch's `x7fb` driver, in
 
 ### Assets ready to use
 
-**`assets/models/`**: 24 consoles and 24 cartridges or other media, plus a
+**`assets/models/`**: 25 consoles and 25 cartridges or other media, plus a
 system file per system. `assets/models/README.md` has all the conventions.
 - **Format:** OBJ + MTL. Centimetres, Y up, the front faces +Z,
   counter-clockwise triangles, and flat RGB565 colours.
@@ -268,9 +268,12 @@ system file per system. `assets/models/README.md` has all the conventions.
   the media's insertion path and the timed steps. `tools/models/scene.py` is
   the reference implementation of their meaning (poses, easing, parts).
   `check.py` proves that nothing passes through anything.
-- **Ids:** they are the ROM folder names, with one exception: the model
-  `arcade` (a cabinet and a game board) belongs to the `fbneo` folder.
-  `neogeo` has its own models.
+- **Ids:** they are the ROM folder names, with no exceptions. `arcade`
+  (MAME) is a two-player multi-game cabinet in MAME's space-and-chrome
+  look, and `fbneo` the classic single-game cabinet; both take the same
+  game board, in the same way.
+  `neogeo` has its own models. (`games.c` still maps the `fbneo` folder to
+  the `arcade` model; with `fbneo` models of its own that exception goes.)
 - **Combined models:** `segacd` carries a Genesis on top, and `sega32x` is
   the 32X plugged into a Genesis. Both reuse `consoles/megadrive.obj`.
 - **Triangle limits:** consoles 600, handhelds 450, media 250; `sega32x` is
