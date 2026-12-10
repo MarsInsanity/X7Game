@@ -15,14 +15,31 @@
 # must send its stdout AND stderr elsewhere (>/dev/null 2>&1 or a log).
 # With boot_console=on the script's output is read through a pipe until its
 # end; a background job still holding that pipe would keep boot waiting.
+#
+# With boot_console off (the default) the screen shows the boot page
+# instead (/usr/libexec/x7-bootpage): a logo and one line per thing found,
+# drawn as the scripts finish. With it on there is no page, only the text.
 BOOTLOG=/run/x7-boot-console.log
 if ! ( : > "$BOOTLOG" ) 2>/dev/null; then
 	BOOTLOG=
 fi
 
+# The option, read once S00x7boot has mounted /boot (before that it is
+# unreadable, so off); it can't change while the console starts.
+console=off
 console_on() {
-	test "$(/usr/libexec/x7-devopts boot_console 2>/dev/null)" = on
+	test "$console" = on
 }
+
+# the page's functions (none: no page, the start goes on)
+BOOTPAGE=/usr/libexec/x7-bootpage
+if test -r "$BOOTPAGE"; then
+	. "$BOOTPAGE"
+else
+	bp_start() { :; }
+	bp_after() { :; }
+	bp_end() { :; }
+fi
 
 start_one() {
 	case "$1" in
@@ -58,5 +75,16 @@ run_one() {
 
 for i in /etc/init.d/S??*; do
 	run_one "$i"
+	case ${i##*/} in
+	S00x7boot)
+		test "$(/usr/libexec/x7-devopts boot_console 2>/dev/null)" = on &&
+			console=on
+		console_on || bp_start
+		;;
+	*)
+		bp_after "${i##*/}"
+		;;
+	esac
 done
+bp_end
 exit 0

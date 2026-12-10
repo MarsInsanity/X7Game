@@ -27,6 +27,9 @@
  *   x7-hwmon               monitor (what init runs)
  *   x7-hwmon --status      print the state to stdout once and exit (used by
  *                          x7-status, x7-console and the game list)
+ *   x7-hwmon --battery-percent LEVEL
+ *                          the percentage the monitor shows for an averaged
+ *                          battery level (the boot page's battery line)
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -2144,22 +2147,53 @@ static int battery_level(void)
 	return s ? atoi(s + 8) : -1;
 }
 
-/* percentage x10 from the averaged ADC level (straight line, like the kernel) */
+/* percentage x10 from an averaged ADC level in tenths (straight line, like
+ * the kernel). The boot page's battery line uses this very code, through
+ * "x7-hwmon --battery-percent LEVEL", so the two can't differ. */
+static int level_pct10(long avg10)
+{
+	long pct10 = (avg10 - LEVEL_EMPTY * 10) * 100 / (LEVEL_FULL - LEVEL_EMPTY);
+
+	if (pct10 < 0)
+		pct10 = 0;
+	if (pct10 > 1000)
+		pct10 = 1000;
+	return (int)pct10;
+}
+
+/* the percentage shown for a percentage x10 (battery_tick's rounding) */
+static int pct_shown(int pct10)
+{
+	return (pct10 + 5) / 10;
+}
+
+/* percentage x10 from the averaged ADC level */
 static int battery_pct10(void)
 {
 	long sum = 0;
-	int i, pct10;
+	int i;
 
 	if (!bat_n)
 		return (int)read_long(BATTERY_CAPACITY, -1) * 10;
 	for (i = 0; i < bat_n; i++)
 		sum += bat_samples[i];
-	pct10 = (int)((sum * 10 / bat_n - LEVEL_EMPTY * 10) * 100 / (LEVEL_FULL - LEVEL_EMPTY));
-	if (pct10 < 0)
-		pct10 = 0;
-	if (pct10 > 1000)
-		pct10 = 1000;
-	return pct10;
+	return level_pct10(sum * 10 / bat_n);
+}
+
+/* x7-hwmon --battery-percent LEVEL: the percentage the monitor would show
+ * for that averaged level (x7-battery's, at power-on), for the boot page;
+ * nothing and exit 2 for anything but a level 0..1000 */
+static int battery_percent_cli(const char *arg)
+{
+	char *end;
+	long v;
+
+	errno = 0;
+	v = strtol(arg, &end, 10);
+	if (end == arg || *end || errno || v < 0 || v > 1000 || *arg < '0' || *arg > '9')
+		return 2;
+	printf("%d\n", pct_shown(level_pct10(v * 10)));
+	return 0;
 }
 
 static const char *battery_status(void)
@@ -2186,7 +2220,7 @@ static void battery_tick(int initial)
 	pct10 = battery_pct10();
 	if (pct10 < 0)
 		return;
-	shown = (pct10 + 5) / 10;
+	shown = pct_shown(pct10);
 	if (bat_shown < 0 || initial) {
 		bat_shown = shown;
 		if (initial)
@@ -4005,6 +4039,9 @@ int main(int argc, char **argv)
 	double next_battery, next_fast;
 	struct sigaction sa = { .sa_handler = SIG_IGN, .sa_flags = SA_NOCLDWAIT };
 
+	/* a calculation only (the boot page): nothing is read or opened */
+	if (argc == 3 && !strcmp(argv[1], "--battery-percent"))
+		return battery_percent_cli(argv[2]);
 	sigaction(SIGCHLD, &sa, NULL);
 	sigaction(SIGPIPE, &sa, NULL);
 	setvbuf(stdout, NULL, _IOLBF, 0);

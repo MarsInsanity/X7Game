@@ -10,6 +10,8 @@ test "$(cat /sys/class/power_supply/charger/online 2>/dev/null)" = 1 && exit 0
 # averaged over reads 50 ms apart (the same reading x7-update uses)
 level=$(/usr/libexec/x7-battery)
 test -n "$level" || exit 0
+# for the boot page's battery line (x7-bootpage): no second reading
+echo "$level" > /run/x7-boot-battery 2>/dev/null
 cutoff=${battery_boot_level:-132}
 if test "$level" -le "$cutoff"; then
 	/usr/libexec/x7-say "X7 Game: the battery is too low to start (level $level, needs more than $cutoff)."

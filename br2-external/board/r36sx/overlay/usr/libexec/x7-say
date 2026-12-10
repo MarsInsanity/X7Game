@@ -16,6 +16,13 @@ if test "$1" = -l; then
 	shift 2
 fi
 [ -t 1 ] && printf '%s\n' "$*"
+# The boot page (x7-bootpage) is up: it gives way, so the message is read
+# plainly from the top of a clear screen, with the console's own colours.
+# The page draws nothing more after that (its flag is empty).
+if test -s /run/x7-bootpage; then
+	printf '' 2>/dev/null > /run/x7-bootpage
+	printf '\033]R\033[0m\033[H\033[2J' 2>/dev/null >> /dev/tty1
+fi
 printf '%s\n' "$*" >> /dev/tty1 2>/dev/null
 printf '%s\n' "$*" >> /run/x7-boot-console.log 2>/dev/null
 test -n "$log" && printf '%s\n' "$*" >> "$log" 2>/dev/null

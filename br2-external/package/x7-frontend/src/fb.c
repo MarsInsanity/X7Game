@@ -120,10 +120,22 @@ int fb_open(void)
 	 * its 32-bit colours in 16 bits). fb_close() does the reverse:
 	 * KD_TEXT first, then 32 bpp. Opened first, so that the fail path
 	 * (fb_close) gives the console back. */
-	tty_fd = open("/dev/tty0", O_RDWR | O_CLOEXEC);
-	if (tty_fd >= 0 && ioctl(tty_fd, KDSETMODE, KD_GRAPHICS)) {
-		/* no console to grab: the screen may still work */
+	/* O_NONBLOCK: the console write below must never hold the start
+	 * up (the ioctls do not care) */
+	tty_fd = open("/dev/tty0", O_RDWR | O_NONBLOCK | O_CLOEXEC);
+	if (tty_fd >= 0 && ioctl(tty_fd, KDSETMODE, KD_GRAPHICS) == 0) {
+		/* the boot page's palette and cursor (x7-bootpage): the
+		 * console's own again, for text after us (shutdown,
+		 * x7-browser) - the palette reset, plain attributes and no
+		 * cursor, as vt.global_cursor_default=0 has it. In
+		 * KD_GRAPHICS nothing of it shows */
+		static const char reset[] = "\033]R\033[0m\033[?25l";
+
+		if (write(tty_fd, reset, sizeof(reset) - 1) < 0) {
+			/* nothing to do: the screen is ours either way */
+		}
 	}
+	/* else no console to grab: the screen may still work */
 	if (set_mode(16, 2) == 0 && var.yres_virtual >= 2 * var.yres) {
 		npages = 2;
 	} else if (set_mode(16, 1) == 0) {

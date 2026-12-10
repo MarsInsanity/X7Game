@@ -587,7 +587,9 @@ static void screen_setup(void)
 		cols = ws.ws_col;
 	}
 	/* no cursor, no line wrap, clear */
-	put("\033[0m\033[?25l\033[?7l\033[2J");
+	/* the console's own palette first: the boot page changes some
+	 * colours (x7-bootpage), and these screens use them */
+	put("\033]R\033[0m\033[?25l\033[?7l\033[2J");
 	flush_out();
 }
 
