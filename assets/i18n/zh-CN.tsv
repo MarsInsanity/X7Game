@@ -479,7 +479,7 @@ Share of battery use	耗电占比
 SHIFT	大写
 Shift	Shift
 Show frame time	显示帧时间
-Show in status bar	在状态栏显示
+Show time in status bar	在状态栏显示时间
 Show the charge in the status bar	在状态栏显示电量
 Show the system messages while starting and stopping	在启动和关机时显示系统消息
 Silent while the console's volume is 0	主机音量为 0 时静音

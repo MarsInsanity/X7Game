@@ -488,9 +488,9 @@ Share of battery use	batpage.c:826
 SHIFT	about.c:275; search.c:492; search.c:494; x7ui_core.c:1029
 Shift	kbd.c:350
 Show frame time	syspage.c:225
-Show in status bar	syspage.c:166
 Show the charge in the status bar	batpage.c:897
 Show the system messages while starting and stopping	syspage.c:233
+Show time in status bar	syspage.c:166
 Silent while the console's volume is 0	sndpage.c:40
 Size	storage.c:3160
 Size: %.1f MB	options.c:57

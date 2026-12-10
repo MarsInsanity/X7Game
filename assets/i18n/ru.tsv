@@ -479,7 +479,7 @@ Share of battery use	Доля расхода
 SHIFT	SHIFT
 Shift	Shift
 Show frame time	Показывать время кадра
-Show in status bar	Показывать в строке состояния
+Show time in status bar	Показывать время в строке состояния
 Show the charge in the status bar	Показывать заряд в строке состояния
 Show the system messages while starting and stopping	Показывать системные сообщения при запуске и выключении
 Silent while the console's volume is 0	Без звука, пока громкость консоли 0

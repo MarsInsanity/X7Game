@@ -479,7 +479,7 @@ Share of battery use	使用量の割合
 SHIFT	シフト
 Shift	Shift
 Show frame time	フレーム時間を表示
-Show in status bar	ステータスバーに表示
+Show time in status bar	ステータスバーに時刻を表示
 Show the charge in the status bar	ステータスバーに残量を表示
 Show the system messages while starting and stopping	起動・終了時にシステムメッセージを表示します
 Silent while the console's volume is 0	本体の音量が 0 の間は鳴りません

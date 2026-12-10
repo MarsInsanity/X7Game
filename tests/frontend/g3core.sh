@@ -434,10 +434,10 @@ run g3clk3b "$PGROOT" "w300,R1,w600,R1,w800,$(g3c_downs "$ks")A,w800,q" X7FE_NOW
 kt=$(g3c_row g3clk3b 2 'Time & date'); kr=$(g3c_row g3clk3b 2 'Reset all settings')
 G3TIME="w300,R1,w600,R1,w800,$(g3c_downs "$ks")A,w800,$(g3c_downs "$kt")A,w800"
 run g3clk3c "$PGROOT" "$G3TIME,q" X7FE_NOW="$G3NOW"
-kc=$(g3c_row g3clk3c 3 'Show in status bar')
+kc=$(g3c_row g3clk3c 3 'Show time in status bar')
 run g3clk3 "$PGROOT" "$G3TIME,sg3clk-page-off,$(g3c_downs "$kc")A,w600,sg3clk-page-on,q" \
     X7FE_NOW="$G3NOW"
-g3_ck "Time & date: 'Show in status bar' is row $kc (after 24-hour clock)" \
+g3_ck "Time & date: 'Show time in status bar' is row $kc (after 24-hour clock)" \
 	test -n "$kc" -a "$kc" = "$(( $(g3c_row g3clk3c 3 '24-hour clock') + 1 ))"
 g3_ck "the toggle saves clock_show=1" \
 	grep -qx 'clock_show=1' "$PGROOT/share/system/x7-settings.cfg"
