@@ -229,6 +229,8 @@ fi
 # the built-in arcade names (its generator check needs the cores' archives)
 suite_bg arcade bash "$HERE/arcade/run-tests.sh"
 suite_bg security bash "$HERE/security/run-tests.sh"
+# the power-on picture (mklogo.py) against its mockup and handheld.c
+suite_bg bootlogo bash "$HERE/bootlogo/run-tests.sh"
 suite_join
 
 suite clean-tree clean_tree

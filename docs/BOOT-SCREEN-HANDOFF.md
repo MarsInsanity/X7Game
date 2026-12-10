@@ -221,6 +221,10 @@ python3 tools/mockups/bootscreen.py post          # just the text page
   git); copy what you want into `docs/mockups/boot/`.
 - The picture uses `tools/models/render.py`, `x7model.py` and the R36S
   model, so the handhelds match the reference renderer.
+- The picture is drawn by `br2-external/board/r36sx/mklogo.py` (the mark,
+  colourways, faces and layout are there); the firmware build runs it for
+  `xgame-logo.bmp` and `bootscreen.py picture` saves the same pixels as a
+  PNG. `tests/bootlogo` compares them with `boot_picture.png`.
 - The text page needs an 8x16 VGA font as a PSF1 file at
   `tools/mockups/out/vga16.psf` (the same design as the kernel's
   `font_8x16`, for example console-setup's `Lat15-VGA16.psf`, unzipped). It

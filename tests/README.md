@@ -17,6 +17,7 @@ tests/arabic/run-tests.sh    Arabic text, layout helpers, the ar build
 tests/hints/run-tests.sh     the hint line's D-pad pills (◄► and ▲▼)
 tests/hwmon/run-tests.sh     the x7-hwmon tests alone
 tests/boot/run-tests.sh      the boot, update and storage scripts
+tests/bootlogo/run-tests.sh  the power-on picture (mklogo.py)
 tests/osd/run-tests.sh       the emulators' X7_OSD patches (needs the archives)
 tests/arcade/run-tests.sh    the built-in arcade names
 tests/security/run-tests.sh  the security.c tests alone
@@ -275,6 +276,16 @@ MIPS at `-O2`/`-Os` and host at `-O0`, all zero-warning.
 
 The boot, update and storage scripts and `x7-datapart` in dry runs on a
 fake card, under sh, dash and BusyBox; see the script's header.
+
+### bootlogo (`tests/bootlogo/`)
+
+The power-on picture: `mklogo.py` run with Pillow and numpy made
+unimportable; the BMP's size (1,228,856 bytes), its stock 54-byte header and
+alpha 255; its pixels against `docs/mockups/boot/boot_picture.png` (every
+channel within 2 on all but 0.1% of the pixels, none off by more than 24:
+room for another C library rounding a float the other way, none for a moved
+band or a missing face); the four colourways' shell colour and opacity
+against `handheld.c`. About 10 s.
 
 ### storscan (`tests/storscan/`)
 
