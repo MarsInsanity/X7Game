@@ -17,15 +17,30 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc make python3
+            gcc make python3 patch curl
           # the MIPS cross compiler: when the package is not available the
           # suites skip their MIPS passes with a message, not fail
           sudo apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu || \
             echo "::warning::gcc-mipsel-linux-gnu unavailable; the MIPS passes will be skipped"
 
+      # The emulators' source archives (about 72 MB), for tests/osd: it
+      # applies the RetroArch and PCSX4All patch series to them strictly.
+      # Cached until a .mk file (the pinned versions) or a recorded hash
+      # changes, so a normal run downloads nothing.
+      - name: Cache the emulators' source archives
+        uses: actions/cache@v4
+        with:
+          path: ~/x7-dl
+          key: osd-archives-${{ hashFiles('br2-external/package/retroarch/retroarch.mk', 'br2-external/package/pcsx4all/pcsx4all.mk', 'br2-external/package/retroarch/*.hash', 'br2-external/package/pcsx4all/*.hash', 'tests/osd/archives.sha256') }}
+
+      - name: Fetch the emulators' source archives
+        # versions and sites from the .mk files; each archive is checked
+        # against the package's .hash file or tests/osd/archives.sha256
+        run: bash tests/osd/fetch-archives.sh "$HOME/x7-dl"
+
       - name: Run the test suites
         # tests/run.sh: i18n, the frontend builds and page scenarios,
-        # x7-hwmon, and the optional security/storscan suites; it
-        # summarises and exits non-zero on any failure. Nothing here
-        # touches the Buildroot build.
-        run: tests/run.sh
+        # x7-hwmon, the emulator patches (osd), and the optional
+        # security/storscan suites; it summarises and exits non-zero on
+        # any failure. Nothing here touches the Buildroot build.
+        run: X7_DL_DIR="$HOME/x7-dl" tests/run.sh

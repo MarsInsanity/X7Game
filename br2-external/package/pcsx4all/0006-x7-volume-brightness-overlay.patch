@@ -23,7 +23,9 @@ brightness change replaces it.
 
 With hardware scaling the pill is drawn at the PS1 picture's size and the
 display enlarges it, so it lands in the same place and size on the 640x480
-screen. The emulator's own menu presents only when it changes; the menu's
+screen; a picture that stops short of the screen's edge (letterboxed or
+integer scaled) gets the whole pill moved inside its window, as RetroArch
+does. The emulator's own menu presents only when it changes; the menu's
 command poll repaints it when the pill appears or its opacity changes, and
 its sleep is shortened to the pill's next step so the fade and its end are
 shown there too.
@@ -196,7 +198,7 @@ index 7887b50..82fce18 100644
   * off. Readable means x7_cmd_poll() has something to take. */
  int x7_cmd_fd(void);
 diff --git a/src/port/r36sx/x7_hw.c b/src/port/r36sx/x7_hw.c
-index f466fbe..a074b2e 100644
+index f466fbe..f221ebf 100644
 --- a/src/port/r36sx/x7_hw.c
 +++ b/src/port/r36sx/x7_hw.c
 @@ -310,6 +310,8 @@ void x7_present_canvas_2x(const uint16_t *canvas)
@@ -216,7 +218,7 @@ index f466fbe..a074b2e 100644
  	x7_present();
  }
  
-@@ -360,6 +363,510 @@ void x7_fb_text(int x, int y, const char *text)
+@@ -360,6 +363,526 @@ void x7_fb_text(int x, int y, const char *text)
  	}
  }
  
@@ -575,24 +577,36 @@ index f466fbe..a074b2e 100644
 +}
 +
 +/* Where the pill goes on the page and which screen pixel each of those
-+ * page pixels shows. With hardware scaling the pill is drawn at the
-+ * picture's own size and the display enlarges it, so it lands in the same
-+ * place and size on the 640x480 screen. */
++ * page pixels shows; (*sx, *sy) is the pill's top left corner on the
++ * screen. With hardware scaling the pill is drawn at the picture's own
++ * size and the display enlarges it, so it lands in the same size on the
++ * 640x480 screen. */
 +static int x7_osd_rect(int hw, int sw, int sh, int ox, int oy, int ow, int oh,
 +		       int *rx, int *ry, int *rw, int *rh,
-+		       int *mapx, int *mapy)
++		       int *mapx, int *mapy, int *sx, int *sy)
 +{
-+	int i;
++	int i, px = OSD_X, py = OSD_Y;
 +
 +	if (hw) {
 +		int x0, x1, y0, y1;
 +
 +		if (sw <= 0 || sh <= 0 || ow <= 0 || oh <= 0)
 +			return 0;
-+		x0 = ((OSD_X - ox) * sw + ow - 1) / ow;
-+		x1 = ((OSD_X + OSD_W - ox) * sw + ow - 1) / ow;
-+		y0 = ((OSD_Y - oy) * sh + oh - 1) / oh;
-+		y1 = ((OSD_Y + OSD_H - oy) * sh + oh - 1) / oh;
++		/* the display shows only its window: a picture that stops
++		 * short of the screen's edge (letterboxed, integer scaled)
++		 * gets the whole pill moved inside, not cut */
++		if (px + OSD_W > ox + ow)
++			px = ox + ow - OSD_W;
++		if (px < ox)
++			px = ox;
++		if (py + OSD_H > oy + oh)
++			py = oy + oh - OSD_H;
++		if (py < oy)
++			py = oy;
++		x0 = ((px - ox) * sw + ow - 1) / ow;
++		x1 = ((px + OSD_W - ox) * sw + ow - 1) / ow;
++		y0 = ((py - oy) * sh + oh - 1) / oh;
++		y1 = ((py + OSD_H - oy) * sh + oh - 1) / oh;
 +		x0 &= ~1;
 +		if (x1 & 1)
 +			x1++;
@@ -616,6 +630,8 @@ index f466fbe..a074b2e 100644
 +			mapx[i] = ox + ((2 * (x0 + i) + 1) * ow) / (2 * sw);
 +		for (i = 0; i < *rh; i++)
 +			mapy[i] = oy + ((2 * (y0 + i) + 1) * oh) / (2 * sh);
++		*sx = px;
++		*sy = py;
 +		return 1;
 +	}
 +
@@ -627,6 +643,8 @@ index f466fbe..a074b2e 100644
 +		mapx[i] = OSD_X + i;
 +	for (i = 0; i < *rh; i++)
 +		mapy[i] = OSD_Y + i;
++	*sx = OSD_X;
++	*sy = OSD_Y;
 +	return 1;
 +}
 +
@@ -635,7 +653,7 @@ index f466fbe..a074b2e 100644
 + * (ox, oy). */
 +void x7_osd_draw(int hw, int sw, int sh, int ox, int oy, int ow, int oh)
 +{
-+	int alpha, kind, percent, rx, ry, rw, rh, x, y;
++	int alpha, kind, percent, rx, ry, rw, rh, sx, sy, x, y;
 +	int mapx[64], mapy[200];
 +	uint16_t row[64];
 +
@@ -650,7 +668,7 @@ index f466fbe..a074b2e 100644
 +
 +	if (!x7_osd_state(&alpha, &kind, &percent) ||
 +	    !x7_osd_rect(hw, sw, sh, ox, oy, ow, oh,
-+			 &rx, &ry, &rw, &rh, mapx, mapy)) {
++			 &rx, &ry, &rw, &rh, mapx, mapy, &sx, &sy)) {
 +		if (x7_osd.drawn && !hw && oh > 0)
 +			x7_osd_erase_bands(oy, oh);
 +		x7_osd.drawn = 0;
@@ -665,8 +683,8 @@ index f466fbe..a074b2e 100644
 +		for (x = 0; x < rw; x++) {
 +			uint16_t c;
 +
-+			if (!x7_osd_pixel(mapx[x] - OSD_X,
-+					  mapy[y] - OSD_Y, &c)) {
++			if (!x7_osd_pixel(mapx[x] - sx,
++					  mapy[y] - sy, &c)) {
 +				row[x] = d16[x];	/* the rounded corners */
 +			} else if (alpha >= 255) {
 +				row[x] = c;
