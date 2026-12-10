@@ -27,7 +27,7 @@ sed \
 	-e "s|^#define DISPLAY_REQ[[:space:]].*|#define DISPLAY_REQ \"$T/x7-display.req\"|" \
 	-e "s|^#define DISPLAY_STATE[[:space:]].*|#define DISPLAY_STATE \"$T/x7-display.state\"|" \
 	-e "s|^#define DISPLAY_STATE_TMP[[:space:]].*|#define DISPLAY_STATE_TMP \"$T/x7-display.state.tmp\"|" \
-	-e "s|^#define CONF[[:space:]].*|#define CONF \"$T/x7game.conf\"\n#define POWERED_OFF \"$T/poweroff.sh\"\n#define MARKER \"$T/powered_off\"|" \
+	-e "s|^#define CONF[[:space:]].*|#define CONF \"$T/x7game.conf\"\n#define TROOT \"$T\"\n#define POWERED_OFF \"$T/poweroff.sh\"\n#define MARKER \"$T/powered_off\"|" \
 	-e "s|^#define EVENT_LOG[[:space:]].*|#define EVENT_LOG \"$T/x7-events.log\"|" \
 	-e "s|^#define BATTERY_STATE_TMP[[:space:]].*|#define BATTERY_STATE_TMP \"$T/x7-battery.state.tmp\"|" \
 	-e "s|^#define BATTERY_STATE[[:space:]].*|#define BATTERY_STATE \"$T/x7-battery.state\"|" \
@@ -39,8 +39,18 @@ sed \
 	-e "s|^#define OVERLAY_STATE[[:space:]].*|#define OVERLAY_STATE \"$T/x7-overlay.state\"|" \
 	-e "s|^#define EMU_INFO[[:space:]].*|#define EMU_INFO \"$T/x7-emu.info\"|" \
 	-e "s|^#define EMU_CMD[[:space:]].*|#define EMU_CMD \"$T/x7-emu.cmd\"|" \
+	-e "s|^#define PROC_DIR[[:space:]].*|#define PROC_DIR \"$T/proc\"|" \
+	-e "s|^#define APP_PID[[:space:]].*|#define APP_PID \"$T/x7-app.pid\"|" \
+	-e "s|^#define STANDBY_SAVED_TMP[[:space:]].*|#define STANDBY_SAVED_TMP \"$T/x7-standby.paused.tmp\"|" \
+	-e "s|^#define STANDBY_SAVED[[:space:]].*|#define STANDBY_SAVED \"$T/x7-standby.paused\"|" \
+	-e "s|^#define AMIXER[[:space:]].*|#define AMIXER \"$T/amixer.sh\"|" \
 	-e "s|\"/sbin/poweroff\"|POWERED_OFF|" \
+	-e "s|ioctl(in->fd, EVIOCGRAB, |test_grab(in->fd, |g" \
+	-e "s|^#define CONF[[:space:]].*|&\nint test_grab(int fd, int on);|" \
 	"$SRC" > "$WORK/x7-hwmon-test.c"
+# the input grab goes to the harness, which can say EBUSY (test build only)
+[ "$(grep -c 'test_grab(in->fd' "$WORK/x7-hwmon-test.c")" = 2 ] || {
+	echo "could not prepare the input-grab test"; rc=1; }
 
 # make the claim test deterministic: slow the read after the request has been
 # claimed (test build only)
@@ -54,6 +64,24 @@ cat > "$T/poweroff.sh" <<EOF
 echo off > "$T/powered_off"
 EOF
 chmod +x "$T/poweroff.sh"
+
+# the mixer: logs the level set, the state of the paused test process at that
+# moment (T = stopped) and the backlight, so the order can be checked
+cat > "$T/amixer.sh" <<EOF
+#!/bin/sh
+for a; do v=\$a; done
+st=-
+if [ -f "$T/childpid" ]; then
+	st=\$(sed -n 's/^State:[[:space:]]*\\(.\\).*/\\1/p' "/proc/\$(cat "$T/childpid")/status" 2>/dev/null)
+fi
+# was the paused process already in the recovery file?
+saved=none
+if [ -f "$T/childpid" ] && grep -q "^pid=\$(cat "$T/childpid") " "$T/x7-standby.paused" 2>/dev/null; then
+	saved=saved
+fi
+echo "\$v \${st:--} \$(cat "$T/backlight" 2>/dev/null) \$saved" >> "$T/amixer.log"
+EOF
+chmod +x "$T/amixer.sh"
 
 cp "$HERE/harness.c" "$WORK/harness.c"
 echo "== host build (real code, scratch paths, fake poweroff) =="
