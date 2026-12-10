@@ -1613,6 +1613,388 @@ def main():
     ck("in-game menu: the pill is the same in both themes",
        region(load("OVG-L-vol-40"), 586, 160, 618, 320) ==
        region(load("OVG-D-vol-40"), 586, 160, 618, 320))
+    # =========================================================== SH
+    def hint_lines(tag):
+        return re.findall(r"x7fe: hints (.*)", log(tag + ".err") or "")
+
+    for T in ("L", "D"):
+        h = hint_lines("sh" + T.lower())
+        want = ["[DPAD CHANGE] [B BACK] [A CHANGE]",   # the cards
+                "[DPAD CHANGE] [B BACK]",              # the brightness bar
+                "[DPAD CHANGE] [B BACK] [A OPEN]",     # Auto-dim, Auto-sleep
+                "[B BACK]",                            # a row not there yet
+                "[DPAD CHANGE] [B BACK] [A OPEN]",     # Reduce motion
+                "[B BACK] [A CHANGE]"]                 # its radio list
+        i = h.index(want[0]) if want[0] in h else -1
+        ck("SH %s: the hints follow the focused row (%s)" % (T, h[-8:]),
+           i >= 0 and h[i:i + 6] == want)
+        dim, sleep = load("SH-%s-dim" % T), load("SH-%s-sleep" % T)
+        ck("SH %s: a focused choice row shows its value between two "
+           "arrows, an unfocused one keeps its chevron (%d px)"
+           % (T, diff(region(dim, 380, 170, 640, 260),
+                      region(sleep, 380, 170, 640, 260))),
+           diff(region(dim, 380, 170, 640, 260),
+                region(sleep, 380, 170, 640, 260)) > 200)
+        ck("SH %s: the D-pad's round icon is drawn in the hint line" % T,
+           region(load("SH-%s-cards" % T), 300, 448, 640, 472) !=
+           region(load("SH-%s-disabled" % T), 300, 448, 640, 472))
+    ck("Right on the last choice (5 min) goes round to the first: Never, "
+       "asked of x7-hwmon (%r)" % (log("sh_wrap_r.req"),),
+       "dim_after_s=0" in (log("sh_wrap_r.req") or "") and
+       load("SH-dim-wrapped") != load("SH-dim-last"))
+    ck("Left on 5 min: 2 min, asked at once (%r)" % (log("sh_left.req"),),
+       "dim_after_s=120" in (log("sh_left.req") or ""))
+    ck("Left on the first choice (Reduce motion Off) goes round to Max, "
+       "saved", "reduce_motion=2" in (log("sh_motion.cfg") or ""))
+    ho = hint_lines("sh_other")
+    ck("a switch still says TOGGLE, a row that opens a page CONFIRM, the "
+       "Cartridge colors choice the D-pad CHANGE and OPEN (%s)" % ho,
+       "[B BACK] [A TOGGLE]" in ho and "[B BACK] [A CONFIRM]" in ho and
+       "[DPAD CHANGE] [B BACK] [A OPEN]" in ho and
+       load("SH-custom") != load("SH-custom-r"))
+
+    # =========================================================== EG
+    def eg_err(tag):
+        return log(tag + ".err") or ""
+
+    def model(im):
+        return region(im, 200, 74, 440, 330)
+
+    for T in ("L", "D"):
+        e = eg_err("eg" + T.lower())
+        h = re.findall(r"x7fe: hints (.*)", e)
+        i = h.index("[B BACK] [A PUNCH]") if "[B BACK] [A PUNCH]" in h \
+            else -1
+        ck("EG %s: five presses on X7 Game version open it; the row says "
+           "nothing about A (%s)" % (T, h[max(0, i - 2):i + 1]),
+           "x7fe: egg open" in e and i >= 2 and
+           h[i - 2:i] == ["[B BACK] [A CONFIRM]", "[B BACK]"])
+        says = re.findall(r"egg say (\d)", e)
+        ck("EG %s: it speaks: Ow, the player, Not right now, then Ok! "
+           "Fine! (%s)" % (T, says), says == ["1", "2", "3", "4"])
+        moods = re.findall(r"egg punch n=(\d+) mood=(\d)", e)
+        # the first punch, its bubbles (it calms down meanwhile), then
+        # four in a row: a sadder face each, crying at the fourth
+        ck("EG %s: every punch a sadder face, crying after four in a row; "
+           "after Ok! Fine! no more punches (%s)" % (T, moods),
+           moods[:5] == [("1", "1"), ("2", "1"), ("3", "2"), ("4", "3"),
+                         ("5", "4")] and moods[-1][0] == "10" and
+           len(moods) == 10)
+        op, rk, ow = (load("EG-%s-%s" % (T, s)) for s in ("open", "rock",
+                                                           "ow"))
+        ck("EG %s: a punch rocks it (a frame between) and changes its "
+           "face" % T, model(rk) != model(ow) and model(ow) != model(op))
+        ck("EG %s: crying after five punches, smiling again when left "
+           "alone (%d px from the start)"
+           % (T, diff(model(load("EG-%s-calm" % T)), model(op))),
+           model(load("EG-%s-cry" % T)) != model(ow) and
+           model(load("EG-%s-calm" % T)) == model(op))
+        bubbles = [region(load("EG-%s-%s" % (T, s)), 0, 74, 640, 450)
+                   for s in ("ow", "player", "notnow", "okfine")]
+        ck("EG %s: each line in its own bubble" % T, len(set(bubbles)) == 4)
+        ck("EG %s: the game: its title, a start, bolts caught, a crash "
+           "with a score" % T, "egg game start" in e and "egg bolt" in e
+           and re.search(r"egg crash score=([1-9]\d*)", e) is not None)
+        best = re.search(r"egg crash score=(\d+) best=(\d+)", e)
+        ck("EG %s: the best score kept in x7-settings.cfg (%s)"
+           % (T, best and best.group(2)),
+           best is not None and ("egg_best=%s" % best.group(2)) in
+           (log("eg%s.cfg" % T.lower()) or ""))
+        ck("EG %s: the game moves (two moments differ), its game-over "
+           "panel" % T, load("EG-%s-play" % T) != load("EG-%s-play2" % T)
+           and load("EG-%s-over" % T) != load("EG-%s-play2" % T))
+    # the faces: lines, one after the other, and the game's three
+    def sprite_face(im):
+        body = q565(0x73, 0x59, 0xDE)
+        ys = [y for y in range(70, 440) if px_at(im, 170, y) == body]
+        y0 = min(ys) if ys else 70
+        return region(im, 155, y0 + 5, 186, y0 + 28)
+
+    for T in ("L", "D"):
+        e = eg_err("egf" + T.lower())
+        seen = []
+        for k in re.findall(r"egg face model=(\d)", e):
+            if k not in seen:
+                seen.append(k)
+        fs = [model(load("EG-%s-f%d" % (T, i))) for i in range(5)]
+        ck("EG %s: smile, neutral, worried, sad, crying: a face a punch, "
+           "each its own (%s)" % (T, seen),
+           seen == ["0", "1", "2", "3", "4"] and len(set(fs)) == 5)
+        ck("EG %s: the tears run (two moments of crying differ by %d px)"
+           % (T, diff(fs[4], model(load("EG-%s-f4b" % T)))),
+           0 < diff(fs[4], model(load("EG-%s-f4b" % T))) < 3000)
+        gf = re.findall(r"egg face game=(\d)", e)
+        sp = [sprite_face(load("EG-%s-%s" % (T, s)))
+              for s in ("gsmile", "gworried", "gcry")]
+        ck("EG %s: the game's sprite: ^‿^ flying, >_< by a stack, T_T on "
+           "the crash, its own each (%s)" % (T, gf),
+           gf[:1] == ["0"] and "2" in gf and gf[-1] == "4" and
+           len(set(sp)) == 3)
+        cry, over = load("EG-%s-gcry" % T), load("EG-%s-gover" % T)
+        ck("EG %s: the crash's face first, the panel after it" % T,
+           diff(region(cry, 90, 150, 550, 330),
+                region(over, 90, 150, 550, 330)) > 5000 and
+           "egg crash" in e)
+    ck("EG: no game on the card: Play a random game says so",
+       "x7fe: toast There are no games in your library yet." in
+       eg_err("eg_empty") and "open game" not in eg_err("eg_empty"))
+    ck("EG: Reduce motion Max: a punch does not rock it",
+       model(load("EG-rm-1")) == model(load("EG-rm-2")))
+    er = eg_err("eg_rand")
+    m = re.search(r"egg random (\S+)", er)
+    ck("EG: Play a random game: a game of the library opens and starts the "
+       "normal way, the egg's memory given back first (%s)"
+       % (m and m.group(1)),
+       m is not None and "open game" in er and "launching" in er and
+       er.find("egg released") < er.find("launching"))
+    shots = []
+    for lang in ("de", "ja"):
+        shots += re.findall(r"x7fe: snapshot (EG-\S+) missing=(\d+)",
+                            eg_err("eg_" + lang))
+    ck("EG in German and Japanese: %d pictures, every character found (%s)"
+       % (len(shots), [s for s in shots if s[1] != "0"]),
+       len(shots) == 14 and all(x == "0" for _, x in shots))
+
+    # =========================================================== ST
+    def st_err(tag):
+        return log(tag + ".err") or ""
+
+    def st_files(tag):
+        return set((log(tag + ".files") or "").split("\n"))
+
+    STBG = {"L": q565(0xE6, 0xE8, 0xEE), "D": q565(0x12, 0x12, 0x14)}
+    # the Storage page itself is the owner's frame: the theme's page
+    MAINBG = {"L": q565(255, 255, 255), "D": q565(0x12, 0x12, 0x14)}
+
+    def lum(c):
+        return c[0] * 3 + c[1] * 6 + c[2]
+
+    def bar(im):
+        return region(im, 100, 74, 540, 200)
+
+    def legend(im):
+        return region(im, 40, 196, 600, 290)
+
+    for T, th in (("L", LIGHT), ("D", DARK)):
+        n = "Storage %s" % T
+        m = load("ST-%s-main" % T)
+        ck("%s: the page white as in the owner's frame (dark: the "
+           "theme's), the header's too (%s, %s)"
+           % (n, px_at(m, 400, 4), px_at(m, 400, 66)),
+           px_at(m, 400, 4) == MAINBG[T] and px_at(m, 400, 66) == MAINBG[T])
+        g = load("ST-%s-games" % T)
+        ck("%s: its sub-pages keep their own colour (%s)"
+           % (n, px_at(g, 400, 4)),
+           px_at(g, 400, 4) == STBG[T] and px_at(g, 400, 66) == STBG[T])
+        e = st_err("st" + T.lower())
+        h = re.findall(r"x7fe: hints (.*)", e)
+        ck("%s: the hints: the D-pad CATEGORY, B BACK, A CONFIRM (and X "
+           "OPTIONS, the clean-ups) (%s)" % (n, h[:3]),
+           "[DPAD CATEGORY] [X OPTIONS] [B BACK] [A CONFIRM]" in h)
+        ck("%s: the picked category's 16 px swatch at (10, 346) (%s)"
+           % (n, px_at(m, 18, 354)),
+           px_at(m, 18, 354) == q565(0xF7, 0xCB, 0x31) and
+           px_at(m, 18, 344) != px_at(m, 18, 354))
+        # the shelf's front edge as in the owner's render: the top till
+        # y 325, the darker face from 326
+        ck("%s: the shelf's front as deep as in the owner's render "
+           "(%s at y 318, %s at y 334)" % (n, px_at(m, 600, 318),
+                                          px_at(m, 600, 334)),
+           lum(px_at(m, 600, 318)) > lum(px_at(m, 600, 334)) + 150 and
+           lum(px_at(m, 600, 300)) > lum(px_at(m, 600, 334)) + 150)
+        fronts = re.findall(r"storage front (.*)", e)
+        ck("%s: the figure: 37.8 GB used, of 64 GB, 26.2 GB free (%s)"
+           % (n, fronts[:1]),
+           "37.8GB used | of 64 GB · 26.2 GB free" in fronts)
+        sv0 = load("ST-%s-saves" % T)
+        ck("%s: a pick changes the left (the category), not the figure"
+           % n, region(m, 10, 340, 340, 400) != region(sv0, 10, 340, 340,
+                                                        400) and
+           region(m, 380, 330, 640, 425) == region(sv0, 380, 330, 640, 425))
+        sv, mid = load("ST-%s-saves" % T), load("ST-%s-slide-mid" % T)
+        ck("%s: Right picks Saves: the drawers move, the pill moves "
+           "(%d, %d px)" % (n, diff(bar(m), bar(sv)), diff(legend(m),
+                                                          legend(sv))),
+           diff(bar(m), bar(sv)) > 300 and diff(legend(m), legend(sv)) > 300)
+        ck("%s: the drawer slides: a frame between the two" % n,
+           bar(mid) != bar(m) and bar(mid) != bar(sv))
+        ck("%s: Left again: the page as it was, the shelf rebuilt in part "
+           "only (%d px differ)" % (n, diff(load("ST-%s-games-back" % T), m)),
+           load("ST-%s-games-back" % T) == m)
+        fr, fa = load("ST-%s-free" % T), load("ST-%s-free-a" % T)
+        ck("%s: Free picked: no A in the hints, A does nothing" % n,
+           region(fr, 560, 448, 640, 472) != region(m, 560, 448, 640, 472)
+           and fr == fa)
+        g = load("ST-%s-games" % T)
+        ck("%s: Storage > Games: the biggest game picked, its media on the "
+           "shelf" % n, px_at(g, 200, 86) == th["sel"] and
+           diff(region(g, 404, 74, 640, 260),
+                region(load("ST-%s-games-mario" % T), 404, 74, 640, 260))
+           > 2000)
+        acts = re.findall(r"storage confirm action=(\d)", st_err("st" +
+                                                                T.lower()))
+        ck("%s: each choice has its own confirmation (game, states, all; "
+           "cache, old states): %s" % (n, acts),
+           acts == ["2", "3", "4", "0", "1"])
+        texts = [region(load("ST-%s-%s" % (T, s)), 90, 150, 550, 330)
+                 for s in ("gconfirm", "sconfirm", "aconfirm", "cconfirm",
+                           "oconfirm")]
+        ck("%s: and every confirmation says something else" % n,
+           len(set(texts)) == 5)
+        fl = st_files("st" + T.lower())
+        ck("%s: nothing deleted while every choice was cancelled" % n,
+           "./roms/snes/mario.smc" in fl and "./saves/snes/mario.state" in fl
+           and "./system/retroarch/cache/core.tmp" in fl)
+        for s in ("saves-list", "music", "photos", "bios", "system"):
+            im = load("ST-%s-%s" % (T, s))
+            ck("%s: %s opens (%d px differ from the Storage page)"
+               % (n, s, diff(im, m)), diff(im, m) > 20000)
+    # the deletes do what their confirmation says
+    f1, f2, f3 = st_files("st_del1"), st_files("st_del2"), st_files("st_del3")
+    ck("Delete the game, keep its saves: zelda.smc gone, zelda.srm kept",
+       "./roms/snes/zelda.smc" not in f1 and "./saves/snes/zelda.srm" in f1)
+    mstates = {"./saves/snes/mario." + s for s in
+              ("state", "state1", "state1.png", "state2", "state3", "state4",
+               "state.auto")}
+    ck("Delete its save states: mario's states (and the picture) gone, the "
+       "game and mario.srm kept", not (mstates & f2) and
+       "./saves/snes/mario.srm" in f2 and "./roms/snes/mario.smc" in f2)
+    ck("Delete the game, saves and states: all of mario gone, zelda's "
+       "kept", not (mstates & f3) and "./saves/snes/mario.srm" not in f3 and
+       "./roms/snes/mario.smc" not in f3 and "./saves/snes/zelda.srm" in f3)
+    fc = st_files("st_clean")
+    ck("Clear the cache: RetroArch's cache and logs gone, its thumbnails "
+       "and the storage cache kept",
+       not {"./system/retroarch/cache/core.tmp",
+            "./system/retroarch/logs/retroarch.log"} & fc and
+       "./system/retroarch/thumbnails/snes/a.png" in fc and
+       "./system/x7-storage.cache" in fc)
+    # the strict state names; child mode's saves never touched
+    ck("Delete its save states: mario.state.auto goes, "
+       "mario.statement.srm (a save, not a state) stays",
+       "./saves/snes/mario.state.auto" not in f2 and
+       "./saves/snes/mario.statement.srm" in f2 and
+       "./saves/snes/mario.statement.srm" in f3)
+    child = {"./saves-child/snes/mario.srm", "./saves-child/snes/mario.state1"}
+    ck("child mode's saves stay through every delete and clean-up",
+       child <= f1 and child <= f2 and child <= f3 and child <= fc)
+    ck("child mode's saves counted within Saves (%s)"
+       % re.findall(r"scan done changed=\d+ (child=\S+)", st_err("st_del2")),
+       "child=2/2105344" in st_err("st_del2"))
+    d2 = st_err("st_del2")
+    dry = re.search(r"storage dry action=3 files=(\d+) bytes=(\d+)", d2)
+    done = re.search(r"storage freed action=3 bytes=(\d+) files=(\d+)", d2)
+    ck("Delete its save states: the confirmation's numbers are a dry run, "
+       "the delete frees exactly that (%s, %s)"
+       % (dry and dry.groups(), done and done.groups()),
+       dry is not None and done is not None and dry.group(1) == "7" and
+       dry.group(1) == done.group(2) and dry.group(2) == done.group(1))
+    ck("a \"Deleting...\" frame before the work, a \"Counting...\" one "
+       "before the dry run",
+       d2.find("storage busy 3") >= 0 and
+       d2.find("storage busy 3") < d2.find("storage freed") and
+       d2.find("storage busy 2") < d2.find("storage dry"))
+    d3 = st_err("st_del3")
+    ck("Delete the game, saves and states: the game first, one toast for "
+       "both (%s)" % re.findall(r"x7fe: toast (.*)", d3)[-1:],
+       re.search(r"x7fe: toast Deleted .+, its saves and states: .+ freed",
+                 d3) is not None)
+    fo = st_err("st_folder")
+    ck("a game in a folder: its confirmations say so (%s)"
+       % re.findall(r"storage confirm action=\d folder=\d", fo),
+       "storage confirm action=2 folder=1" in fo and
+       "storage confirm action=4 folder=1" in fo and
+       load("ST-folder-confirm") != load("ST-folder-all"))
+    frf = re.findall(r"storage front (.*)", st_err("st_fr"))
+    ck("in French: the units and the decimal comma (%s)" % frf[:1],
+       "37,8Go utilisés | sur 64 Go · 26,2 Go libres" in frf)
+    ck("Delete old save states: the newest 3 stay, the 3 older go, one "
+       "with its picture", {"./saves/snes/mario.state2",
+                         "./saves/snes/mario.state3",
+                         "./saves/snes/mario.state4"} <= fc and
+       not {"./saves/snes/mario.state", "./saves/snes/mario.state1",
+            "./saves/snes/mario.state1.png",
+            "./saves/snes/mario.state.auto"} & fc)
+    ck("the clean-ups' toasts: 3 old save states (not 4 files)",
+       re.search(r"freed action=1 bytes=\d+ files=3\b", st_err("st_clean"))
+       is not None)
+    fl = st_files("st_leave")
+    ck("a delete confirmed, the tab left at once: done all the same (%s)"
+       % ("finished on leaving" if "storage delete finished on leaving"
+          in st_err("st_leave") else "before leaving"),
+       not (mstates & fl) and "./saves/snes/mario.srm" in fl and
+       "storage freed action=3" in st_err("st_leave"))
+    # a scan running while the pages are used
+    sl = st_err("st_slow")
+    rel = re.findall(r"storage released held=(-?\d+) shelf=(-?\d+)", sl)
+    ck("a slow scan: the pages while it runs, closed and opened again, the "
+       "tab left and back (%d releases %s), then it ends" % (len(rel), rel),
+       "cache=0 scanning=1" in sl and len(rel) >= 2 and
+       all(r == ("0", "0") for r in rel) and "storage scan done" in sl and
+       diff(load("ST-scan-main"), load("ST-scan-done")) > 0)
+    # the cache
+    ck("the cache is written (%s)" % (log("st_cache1.cache") or "").strip(),
+       "x7-storage.cache" in (log("st_cache1.cache") or "") and
+       "No such" not in (log("st_cache1.cache") or ""))
+    c2 = st_err("st_cache2")
+    ck("the next start shows the cached result at once, its own scan still "
+       "running behind it (%d px differ under the breadcrumb)"
+       % diff(region(load("ST-cache2"), 0, 70, 640, 480),
+              region(load("ST-cache1"), 0, 70, 640, 480)),
+       "cache=1" in c2 and "storage scan done" not in c2 and
+       region(load("ST-cache2"), 0, 70, 640, 480) ==
+       region(load("ST-cache1"), 0, 70, 640, 480))
+    # memory
+    mm = st_err("st_mem")
+    rel = re.findall(r"storage released held=(-?\d+) shelf=(-?\d+)", mm)
+    ck("everything the Storage pages hold goes: the tab left, the page "
+       "closed, a game opened (%s)" % (rel,),
+       len(rel) >= 3 and all(r == ("0", "0") for r in rel))
+    ck("A on a game in Storage > Games opens it on the Games page",
+       "open game psx / Chrono Cross" in mm)
+    ck("Reduce motion Max: the drawer is out at once",
+       load("ST-rm-1") == load("ST-rm-2"))
+    shots = []
+    for lang in ("de", "ja"):
+        shots += re.findall(r"x7fe: snapshot (ST-\S+) missing=(\d+)",
+                            st_err("st_" + lang))
+    ck("Storage in German and Japanese: %d pictures, every character "
+       "found (%s)" % (len(shots), [s for s in shots if s[1] != "0"]),
+       len(shots) == 12 and all(m == "0" for _, m in shots))
+
+    # =========================================================== DV
+    for T in ("L", "D"):
+        f = log("dv%s.devopts" % T) or ""
+        ck("DV %s: the switches read the file as the system does (blanks, "
+           "CR) and rewrite it whole: USB shell off, boot text on (%r)"
+           % (T, f), f == "usb_shell=off\nboot_console=on\n")
+        ck("DV %s: the rows drawn, the two switches flipped" % T,
+           load("DV-%s-page" % T) != load("DV-%s-toggled" % T))
+    ck("DV: no file: the defaults; one switch writes both (%r)"
+       % log("dvnone.devopts"),
+       log("dvnone.devopts") == "usb_shell=on\nboot_console=on\n")
+    e = log("dvrep.err") or ""
+    ck("DV: Create bug report: x7-bugreport run once, with no arguments "
+       "(%r)" % (log("dvrep.args") or "").strip(),
+       (log("dvrep.args") or "").strip() == "0" and
+       e.count("bugreport rc=") == 1)
+    ck("DV: the row says Creating the report... before it is made",
+       load("DV-creating") != load("DV-saved") or
+       load("DV-creating2") != load("DV-saved"))
+    ck("DV: saved: the toast names the file as the card shows it (%s)"
+       % re.findall(r"x7fe: toast (.*)", e)[-1:],
+       "x7fe: toast Bug report saved: x7game/logs/"
+       "bugreport-20261209-120000.txt" in e)
+    ck("DV: a report that failed (1) or could not run says so",
+       "x7fe: toast Could not create the bug report" in
+       (log("dvfail.err") or "") and "bugreport rc=1" in
+       (log("dvfail.err") or "") and
+       "x7fe: toast Could not create the bug report" in
+       (log("dvnorun.err") or ""))
+    ck("DV: Reset all settings: the developer options back to the "
+       "defaults (the file gone: %r)" % log("dvreset.devopts"),
+       log("dvreset.devopts") is None and
+       "devopts reset" in (log("dvreset.err") or ""))
 
     return 1 if fails else 0
 
