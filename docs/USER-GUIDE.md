@@ -521,6 +521,14 @@ repair X7DATA), `x7-update --status` and `poweroff`.
 This section is deliberately short — the full instructions and the whole
 command list are in the project **README.md** ("USB serial shell").
 
+The shell can be switched off under Settings > System > Developer options
+and is switched off automatically when a Security PIN is set; the COM port
+still appears on the PC but no shell answers, and turning the switch back
+on works without a restart. The same pages hold **Boot/shutdown console
+text** (hidden by default) and **Create bug report**, which writes one file
+to `X7GAME/x7game/logs/` for a bug report (its PIN hash and salt are never
+included, and the device name is removed).
+
 ## 11. Troubleshooting
 
 ### "X7DATA was not closed cleanly"

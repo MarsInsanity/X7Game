@@ -1,0 +1,34 @@
+#!/bin/sh
+# X7 Game: the developer options from the card, normalised.
+#   /boot/x7game/devopts  (vfat, written by the frontend)
+#   usb_shell=on|off       root shell on the USB cable (default on)
+#   boot_console=on|off    text on screen while starting and stopping
+#                          (default off)
+# Missing file, missing line or any other value means the default. Read,
+# never written. With no argument both key=value lines are printed; with
+# usb_shell or boot_console only that value.
+FILE=/boot/x7game/devopts
+usb=on
+console=off
+cr=$(printf '\r')
+
+if test -r "$FILE"; then
+	while IFS='=' read -r k v || test -n "$k"; do
+		v=${v%"$cr"}
+		k=${k#"${k%%[![:space:]]*}"}	# trim, through parameter expansion
+		k=${k%"${k##*[![:space:]]}"}
+		v=${v#"${v%%[![:space:]]*}"}
+		v=${v%"${v##*[![:space:]]}"}
+		case "$k=$v" in
+		usb_shell=on|usb_shell=off)	usb=$v ;;
+		boot_console=on|boot_console=off) console=$v ;;
+		esac
+	done < "$FILE"
+fi
+
+case "${1:-all}" in
+usb_shell)	echo "$usb" ;;
+boot_console)	echo "$console" ;;
+*)		echo "usb_shell=$usb"; echo "boot_console=$console" ;;
+esac
+exit 0

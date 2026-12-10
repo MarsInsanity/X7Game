@@ -309,6 +309,7 @@ x7-launch --app retroarch|pcsx4all
                              open an app at its own menu, no game loaded
 x7-launch --reset-config retroarch
                              put RetroArch's settings back to the defaults
+x7-bugreport                 write one bug report file to x7game/logs
 x7-soundtest                 test tones (speaker or headphones)
 x7-datarepair                check and repair X7DATA
 x7-fbspeed                   screen write speed, uncached and write-combined
@@ -329,6 +330,44 @@ enlarges the top-left quarter of the screen; `off` puts it back):
 echo "320 240" > /sys/bus/platform/devices/1883a000.framebuffer/scale
 echo off > /sys/bus/platform/devices/1883a000.framebuffer/scale
 ```
+
+### Developer options
+
+The three switches live in Settings > System > Developer options and are
+kept in `x7game/devopts` on the **X7GAME** drive (plain lines
+`usb_shell=on|off` and `boot_console=on|off`; a missing file or any other
+value means the defaults). The console only reads it.
+
+- **USB debug shell** (default on). The serial gadget is always made, so
+  the PC's COM port stays the same; when the option is off, `x7-usb-shell`
+  stays idle and checks again every 2 seconds, and no shell answers. Turning
+  it back on works without a reboot. A shell that is open when it is turned
+  off is hung up within about 2 seconds. Setting a **Security PIN** writes
+  `usb_shell=off` automatically; the switch can turn it back on. If the
+  switch cannot be reached, switch the console off, put the card in a PC and
+  delete `x7game/devopts` (or set `usb_shell=on` in it); the next start has
+  the shell again.
+- **Boot/shutdown console text** (default hidden). When on, the start and
+  stop scripts' output is shown on the console as well as kept in
+  `x7game/logs/boot.log` and `last-session.log`. The kernel's own early
+  boot messages cannot be turned back on from the card: the image's command
+  line uses `loglevel=3` (critical and worse only), and messages before
+  userspace have already been decided. While hidden the screen shows the
+  bootloader's picture until the framebuffer driver takes the panel over
+  (then black) and stays black until the frontend draws.
+- **Create bug report** writes one file,
+  `x7game/logs/bugreport-YYYYMMDD-HHMMSS.txt` (or `bugreport-up-<seconds>s.txt`
+  when the clock was never set): `x7-report`'s system report, dmesg, boot
+  and last-session reports, the boot console output, last-game.log, the
+  hardware and gamepad event logs, `/run/x7-*` state files, memory/disk,
+  and the settings files. `x7game/security` is never read (its PIN hash and
+  salt are not in the report) and `device_name` is replaced with
+  `<redacted>`; everything else in the settings is kept (the boot settings
+  `devopts`, `playtime`, `theme`, `language`, `clock`, `brightness`,
+  `x7game.cfg`, plus `x7-settings.cfg`, `frontend-games.cfg` and the
+  RetroArch/PCSX4All configs). The file is capped
+  at 512 KiB (long logs keep their tail) and written atomically; the frontend
+  shows its path. `x7-bugreport` does the same over the USB shell.
 
 ## Known limits
 

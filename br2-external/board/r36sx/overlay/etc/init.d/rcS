@@ -1,0 +1,62 @@
+#!/bin/sh
+# X7 Game: run the start scripts (BusyBox init calls this).
+#
+# Their output goes to /run/x7-boot-console.log, which x7-report puts in
+# boot.log and last-session.log, so a bug report always has it. On screen it
+# follows the card's developer option boot_console (default hidden) and is
+# copied line by line while the script runs, so a script that never returns
+# (the update install, a battery power-off) still shows its progress. A few
+# messages must always be seen and use /usr/libexec/x7-say instead.
+#
+# /boot is mounted by S00x7boot; before that the option is unreadable and
+# the default (hidden) applies.
+#
+# RULE for every start script: a job it leaves running in the background
+# must send its stdout AND stderr elsewhere (>/dev/null 2>&1 or a log).
+# With boot_console=on the script's output is read through a pipe until its
+# end; a background job still holding that pipe would keep boot waiting.
+BOOTLOG=/run/x7-boot-console.log
+if ! ( : > "$BOOTLOG" ) 2>/dev/null; then
+	BOOTLOG=
+fi
+
+console_on() {
+	test "$(/usr/libexec/x7-devopts boot_console 2>/dev/null)" = on
+}
+
+start_one() {
+	case "$1" in
+	*.sh)
+		# as Buildroot's rcS: source these, they are meant to be fast
+		( trap - INT QUIT TSTP; set start; . "$1" )
+		;;
+	*)
+		"$1" start
+		;;
+	esac
+}
+
+run_one() {
+	i=$1
+	test -f "$i" || return 0
+	# No log (read-only or full /run): run as Buildroot does, uncaptured.
+	if test -z "$BOOTLOG"; then
+		start_one "$i"
+		return
+	fi
+	printf '== %s ==\n' "${i##*/}" >> "$BOOTLOG"
+	if console_on; then
+		start_one "$i" 2>&1 |
+			while IFS= read -r line || test -n "$line"; do
+				printf '%s\n' "$line" >> "$BOOTLOG"
+				printf '%s\n' "$line" >> /dev/tty1 2>/dev/null
+			done
+	else
+		start_one "$i" >> "$BOOTLOG" 2>&1
+	fi
+}
+
+for i in /etc/init.d/S??*; do
+	run_one "$i"
+done
+exit 0

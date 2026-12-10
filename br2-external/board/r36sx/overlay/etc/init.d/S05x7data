@@ -66,10 +66,14 @@ start)
 	note=
 	case "$fs" in
 	none)
-		say "first start: creating the data partition X7DATA (exFAT, $gib GiB)..."
+		msg="first start: creating the data partition X7DATA (exFAT, $gib GiB)..."
+		echo "$msg" > "$STATE"
+		/usr/libexec/x7-say "X7 Game: $msg"
 		mkfs.exfat -L X7DATA "$PART" > /dev/null 2>&1 && fs=exfat && ptype=07
 		if test "$fs" = none; then
-			say "formatting the data partition failed"
+			msg="formatting the data partition failed"
+			echo "$msg" > "$STATE"
+			/usr/libexec/x7-say "X7 Game: $msg"
 			exit 0
 		fi
 		/usr/sbin/x7-datapart write-entry "$DEV" "$START" "$ptype" > /dev/null ||

@@ -1,7 +1,9 @@
 #!/bin/sh
 # X7 Game: the USB serial shell on the OTG port. The gadget (and with it
-# /dev/ttyGS0 for the shell in /etc/inittab) is made now; if the USB
-# controller is not ready yet, x7-usb-gadget waits for it in the background.
+# /dev/ttyGS0 for the shell in /etc/inittab) is always made: the developer
+# option usb_shell only makes x7-usb-shell idle, so the PC's COM port stays
+# the same and the switch works without re-plugging. If the USB controller
+# is not ready yet, x7-usb-gadget waits for it in the background.
 case "$1" in
 start) /usr/sbin/x7-usb-gadget ;;
 esac

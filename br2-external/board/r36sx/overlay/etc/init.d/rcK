@@ -1,0 +1,62 @@
+#!/bin/sh
+# X7 Game: stop the services at power-off (BusyBox init calls this).
+#
+# Like rcS: output goes to /run/x7-boot-console.log (last-session.log and the
+# bug report read it) and to tty1 only while the card's developer option
+# boot_console is on, copied while each script runs. S00x7boot runs last and
+# unmounts the card, so the option is readable for every script before it.
+# The same rule as in rcS: a stop script's background jobs must send stdout
+# and stderr elsewhere, or shutdown would wait for them with boot_console on.
+BOOTLOG=/run/x7-boot-console.log
+if ! ( : >> "$BOOTLOG" ) 2>/dev/null; then
+	BOOTLOG=
+fi
+
+console_on() {
+	test "$(/usr/libexec/x7-devopts boot_console 2>/dev/null)" = on
+}
+
+# Kernel messages during shutdown follow the same switch. S99x7done turned
+# them off for the game list; open them again only for this shutdown when
+# the card asks for the console (the card is still mounted here).
+if console_on; then
+	dmesg -n 7
+else
+	dmesg -n 1
+fi
+
+stop_one() {
+	case "$1" in
+	*.sh)
+		( trap - INT QUIT TSTP; set stop; . "$1" )
+		;;
+	*)
+		"$1" stop
+		;;
+	esac
+}
+
+run_one() {
+	i=$1
+	test -f "$i" || return 0
+	# No log: run as Buildroot does, uncaptured.
+	if test -z "$BOOTLOG"; then
+		stop_one "$i"
+		return
+	fi
+	printf '== %s ==\n' "${i##*/}" >> "$BOOTLOG"
+	if console_on; then
+		stop_one "$i" 2>&1 |
+			while IFS= read -r line || test -n "$line"; do
+				printf '%s\n' "$line" >> "$BOOTLOG"
+				printf '%s\n' "$line" >> /dev/tty1 2>/dev/null
+			done
+	else
+		stop_one "$i" >> "$BOOTLOG" 2>&1
+	fi
+}
+
+for i in $(ls -r /etc/init.d/S??* 2>/dev/null); do
+	run_one "$i"
+done
+exit 0

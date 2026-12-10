@@ -1,7 +1,13 @@
 #!/bin/sh
 # X7 Game: root shell on the USB serial port (/dev/ttyGS0), started and
 # restarted by init (/etc/inittab). No password: the cable to your own PC is
-# the way in.
+# the way in, unless the card's developer option usb_shell is off.
+#
+# The USB serial gadget itself is always made (S20x7usb): keeping it lets
+# the PC's COM port stay the same and makes the switch take effect without
+# re-plugging. The shell is what the option turns off; while it is off this
+# process stays here and checks again every 2 seconds, so turning it back
+# on from the frontend needs no reboot.
 #
 # Same method as NZEUS Deck's nzeus-usb-shell (GPL-3.0,
 # https://github.com/nzeuslab/nzeus-deck), which runs on this kernel and USB
@@ -10,6 +16,11 @@
 # shell. On the PC: PuTTY, Serial, the COM port, any speed, then press Enter.
 TTY=/dev/ttyGS0
 STATE=/run/x7-usb-shell.state
+OPTS=/usr/libexec/x7-devopts
+
+shell_on() {
+	test "$("$OPTS" usb_shell 2>/dev/null)" != off
+}
 
 # No port yet (gadget not made): wait a little, then let init start us again.
 if ! test -c "$TTY"; then
@@ -30,7 +41,20 @@ sid=$(sed 's/^.*) //' "/proc/$$/stat" | cut -d' ' -f4)
 if test "$sid" != "$$"; then
 	exec setsid -c /bin/sh "$0" "$@" < "$TTY" > "$TTY" 2>&1
 fi
+
+# Off: no shell is offered. Point the descriptors at /dev/null so nothing
+# typed on the PC waits for the next shell to execute it, and just poll.
+while ! shell_on; do
+	echo "shell off (usb_shell=off)" > "$STATE"
+	exec 0</dev/null 1>/dev/null 2>/dev/null
+	sleep 2
+done
+
 exec 0<> "$TTY" 1>&0 2>&0 || exit 1
+# Anything typed while the shell was off must not run as its first command:
+# read it in raw mode (so a partial line is delivered too), then restore.
+stty -echo raw 2>/dev/null
+timeout 1 dd if="$TTY" of=/dev/null bs=4096 2>/dev/null
 stty sane 2>/dev/null
 echo "shell started on $TTY (pid $$, $(cut -d' ' -f1 /proc/uptime) s)" > "$STATE"
 echo
@@ -39,5 +63,43 @@ echo "  x7-status       hardware state      x7-console     state + live events"
 echo "  x7-soundtest    play a test sound   poweroff       switch the console off"
 echo "  x7-datarepair   check and repair X7DATA (unmounts it while it runs)"
 echo "  x7-update       install an update (x7-update --status, --rollback)"
+echo "  x7-bugreport    one file for a bug report (x7game/logs)"
 echo "  x7-report       diagnostic report (as in x7game/logs/boot.log on the SD card)"
+
+# An open session must not outlive the switch: the frontend writes
+# usb_shell=off (also when a Security PIN is set). The watcher ends the whole
+# session (the shell and every job it started): SIGHUP first, SIGKILL a
+# second later for anything that ignored it. pkill -s is used when BusyBox
+# has it; otherwise /proc tells which processes are in this session.
+# The watcher ignores SIGHUP (it is in the same session), and its own
+# descriptors are away from the port so it cannot hold ttyGS0 open.
+end_session() {
+	pids=
+	if command -v pkill >/dev/null 2>&1 &&
+		pkill -HUP -s "$$" 2>/dev/null; then
+		sleep 1
+		pkill -KILL -s "$$" 2>/dev/null
+		return
+	fi
+	for d in /proc/[0-9]*; do
+		sid=$(sed 's/^.*) //' "$d/stat" 2>/dev/null | cut -d' ' -f4)
+		test "$sid" = "$$" || continue
+		pids="$pids ${d#/proc/}"
+	done
+	test -n "$pids" || return
+	kill -HUP $pids 2>/dev/null
+	sleep 1
+	kill -KILL $pids 2>/dev/null
+}
+(
+	trap '' HUP
+	while kill -0 $$ 2>/dev/null; do
+		sleep 2
+		if ! shell_on; then
+			end_session
+			exit 0
+		fi
+	done
+) </dev/null >/dev/null 2>&1 &
+
 exec /bin/sh -l

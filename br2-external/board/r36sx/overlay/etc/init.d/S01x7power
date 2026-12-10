@@ -20,9 +20,8 @@ test "$n" -gt 0 || exit 0
 level=$((sum / n))
 cutoff=${battery_boot_level:-132}
 if test "$level" -le "$cutoff"; then
-	echo
-	echo "X7 Game: the battery is too low to start (level $level, needs more than $cutoff)."
-	echo "Plug a charger into the DC port, then switch on again."
+	/usr/libexec/x7-say "X7 Game: the battery is too low to start (level $level, needs more than $cutoff)."
+	/usr/libexec/x7-say "Plug a charger into the DC port, then switch on again."
 	echo "battery too low at power-on: level $level <= $cutoff" >> /boot/x7game/logs/power.log 2>/dev/null
 	sleep 5
 	sync

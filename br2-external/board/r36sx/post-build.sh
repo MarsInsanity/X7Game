@@ -6,8 +6,12 @@ TARGET=$1
 mkdir -p "$TARGET/boot" "$TARGET/root" "$TARGET/share" "$TARGET/usr/share/x7game"
 # the legacy uImage magic, for x7-update (plain or V2.7-wrapped boot files)
 printf '\047\005\031\126' > "$TARGET/usr/share/x7game/uimage-magic"
-chmod 0755 "$TARGET"/etc/init.d/S*x7* "$TARGET"/usr/bin/x7-* \
-	"$TARGET/usr/sbin/x7-usb-gadget" "$TARGET/usr/sbin/x7-report" "$TARGET/usr/sbin/x7-update" "$TARGET/usr/sbin/x7-datarepair" "$TARGET/usr/libexec/x7-usb-shell"
+chmod 0755 "$TARGET"/etc/init.d/S*x7* "$TARGET"/etc/init.d/rcS \
+	"$TARGET"/etc/init.d/rcK "$TARGET"/usr/bin/x7-* \
+	"$TARGET/usr/sbin/x7-usb-gadget" "$TARGET/usr/sbin/x7-report" "$TARGET/usr/sbin/x7-update" "$TARGET/usr/sbin/x7-datarepair" \
+	"$TARGET/usr/sbin/x7-bugreport" \
+	"$TARGET/usr/libexec/x7-usb-shell" "$TARGET/usr/libexec/x7-devopts" \
+	"$TARGET/usr/libexec/x7-say"
 
 # Start scripts with nothing to do: there is no /etc/sysctl.conf or
 # /etc/sysctl.d (S02sysctl would still run find, xargs and logger at every

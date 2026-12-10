@@ -34,7 +34,11 @@ PENDING=/run/x7-update.pending
 LAYOUT=2
 
 say() {
-	echo "X7 Game update: $*"
+	# Always on the screen: an update in progress must be visible even with
+	# the boot console hidden (a black screen invites a power-off mid-write).
+	# x7-say keeps it off stdout at boot (no duplicate in boot.log) and
+	# prints it when x7-update is run by hand.
+	/usr/libexec/x7-say "X7 Game update: $*"
 	echo "[$(cut -d' ' -f1 /proc/uptime) s] $*" >> "$LOG" 2>/dev/null
 }
 # stop: 1 = this file can't be installed, 3 = try again later
