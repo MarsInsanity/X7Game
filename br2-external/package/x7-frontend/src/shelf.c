@@ -696,6 +696,7 @@ static void project_all(struct grid *g, const struct x7_mesh *const *ms,
 /* the soft shadow and the contact shadow (near and far) of the meshes */
 struct shadows {
 	struct grid cast, near, far;
+	float k;		/* their strength (struct shelf_look's shadow) */
 };
 
 static void shadows_free(struct shadows *s)
@@ -717,6 +718,7 @@ static int shadows_make(const struct shelf *sh, const struct x7_mesh *const *ms,
 	int m, i, k;
 
 	memset(s, 0, sizeof(*s));
+	s->k = sh->look.shadow > 0 ? sh->look.shadow : 1;
 	for (m = 0; m < nm; m++)
 		for (i = 0; i < ms[m]->nverts; i++)
 			for (k = 0; k < 3; k++) {
@@ -845,9 +847,9 @@ static float shade(const struct shadows *s, float x, float z)
 	if (!s->far.v || x < s->far.x0 ||
 	    x > s->far.x0 + s->far.res * (float)s->far.w)
 		return 1;
-	v = 1 - CAST * grid_at(&s->cast, x, z) -
-	    AO_NEAR * grid_at(&s->near, x, z) -
-	    AO_FAR * grid_at(&s->far, x, z);
+	v = 1 - s->k * (CAST * grid_at(&s->cast, x, z) +
+			AO_NEAR * grid_at(&s->near, x, z) +
+			AO_FAR * grid_at(&s->far, x, z));
 	return v > 0.16f ? v : 0.16f;
 }
 

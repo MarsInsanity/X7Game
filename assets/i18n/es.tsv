@@ -1,6 +1,7 @@
 # Spanish - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	«%s» (%s) se quita de %s. No se puede deshacer.
 "%s" is there already. Replace it?	"%s" ya existe. ¿Reemplazarlo?
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": se eliminará %d estado guardado (%s). El juego, sus partidas y las del modo infantil se quedan. | "%s": se eliminarán %d estados guardados (%s). El juego, sus partidas y las del modo infantil se quedan.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": el archivo del juego y su imagen se eliminan de X7DATA. Las partidas y los estados guardados se quedan, también los del modo infantil.
@@ -122,6 +123,7 @@ Controls	Controles
 Copy each game into the folder for its system on the SD card.	Copia cada juego en la carpeta de su sistema en la tarjeta SD.
 Could not clear everything: %s freed	No se pudo vaciar todo: %s liberados
 Could not create the bug report	No se pudo crear el informe de errores
+Could not delete %s	No se pudo borrar %s
 Could not delete every old save state: %s freed	No se pudieron eliminar todos los estados guardados antiguos: %s liberados
 Could not delete every save state: %s freed	No se pudieron eliminar todos los estados guardados: %s liberados
 Could not delete everything of %s	No se pudo eliminar todo de %s
@@ -158,6 +160,8 @@ Delete old save states?	¿Eliminar estados guardados antiguos?
 Delete the game, its saves and states?	¿Eliminar el juego, sus partidas y estados?
 Delete the game, keep its saves	Eliminar el juego, conservar sus partidas
 Delete the game, saves and states	Eliminar el juego, partidas y estados
+Delete this file	Borrar este archivo
+Delete this file?	¿Borrar este archivo?
 Delete this game?	¿Eliminar este juego?
 Deleted %s	%s eliminado
 Deleted %s (gamelist.xml not updated)	%s eliminado (gamelist.xml no actualizado)
@@ -165,6 +169,7 @@ Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s f
 Deleted %s, but not every save could be deleted: %s freed	%s eliminado, pero no se pudieron eliminar todas las partidas: %s liberados
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s, sus partidas y estados guardados eliminados (gamelist.xml no actualizado): %s liberados
 Deleted %s, its saves and states: %s freed	%s, sus partidas y estados guardados eliminados: %s liberados
+Deleted %s: %s freed	%s borrado: %s liberados
 Deleting...	Eliminando...
 Developer	Desarrollador
 Developer options	Opciones de desarrollador
@@ -205,6 +210,7 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+Folder: %s	Carpeta: %s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	En cada juego se quedan los %d estados guardados más recientes y se eliminan los más antiguos: %d archivo, %s. Las partidas y las del modo infantil se quedan. | En cada juego se quedan los %d estados guardados más recientes y se eliminan los más antiguos: %d archivos, %s. Las partidas y las del modo infantil se quedan.
 Forget the colors picked for single games	Olvidar los colores elegidos para juegos individuales
 Free	Libre
@@ -263,6 +269,7 @@ Month	Mes
 MOVE	MOVER
 Music	Música
 Name	Nombre
+name too long	nombre demasiado largo
 Native Menu	Menú nativo
 Never	Nunca
 New best!	¡Nuevo récord!
@@ -284,6 +291,7 @@ No music on the card	No hay música en la tarjeta
 No need, you are already a developer	No hace falta, ya eres desarrollador
 No other files on the card	No hay otros archivos en la tarjeta
 No photos or screenshots on the card	No hay fotos ni capturas en la tarjeta
+No preview	Sin vista previa
 No saves on the card	No hay partidas en la tarjeta
 No systems with games	Ningún sistema con juegos
 No videos on the card	No hay vídeos en la tarjeta
@@ -335,6 +343,7 @@ Preparing memory, the game starts in a few seconds...	Preparando la memoria, el 
 Press A to hop	Pulsa A para saltar
 Press A to start	Pulsa A para empezar
 Press any button	Pulsa cualquier botón
+protected	protegido
 Publisher	Distribuidora
 PUNCH	GOLPEAR
 Purple	Morado
@@ -407,6 +416,7 @@ Shift	Mayús
 Show frame time	Mostrar tiempo de fotograma
 Show the charge in the status bar	Mostrar la carga en la barra de estado
 Show the system messages while starting and stopping	Mostrar los mensajes del sistema al arrancar y al apagar
+Size	Tamaño
 Size: %.1f MB	Tamaño: %.1f MB
 Size: %lld KB	Tamaño: %lld KB
 Size: ?	Tamaño: ?

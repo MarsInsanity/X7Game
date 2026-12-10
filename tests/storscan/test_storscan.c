@@ -34,6 +34,14 @@ static void ok(const char *what)
 	printf("ok: %s\n", what);
 }
 
+static void ck_ok(const char *what, int c)
+{
+	if (c)
+		ok(what);
+	else
+		fail(what);
+}
+
 static void scopy(char *dst, size_t n, const char *src)
 {
 	size_t l = strlen(src);
@@ -1318,6 +1326,307 @@ static void test_states_cap(void)
 	storscan_close(s);
 }
 
+/* ------------------------------------------- deleting one file of a category */
+
+static void test_delete(void)
+{
+	static const struct {
+		int cat;
+		const char *rel, *why;
+	} refused[] = {
+		{ STORS_PHOTOS, "../bios/bios.bin", "climbs out" },
+		{ STORS_PHOTOS, "photos/../bios/bios.bin", "climbs out inside" },
+		{ STORS_PHOTOS, "/etc/hostname", "absolute" },
+		{ STORS_PHOTOS, "photos//a.jpg", "an empty part" },
+		{ STORS_PHOTOS, "photos/./a.jpg", "a \".\" part" },
+		{ STORS_PHOTOS, "photos/", "a folder's name" },
+		{ STORS_PHOTOS, "", "empty" },
+		{ STORS_PHOTOS, "photos\\a.jpg", "a backslash" },
+		{ STORS_PHOTOS, "photos", "the category's folder itself" },
+		{ STORS_PHOTOS, "photos/sub", "a folder" },
+		{ STORS_PHOTOS, "photos/none.jpg", "not there" },
+		{ STORS_PHOTOS, "bios/bios.bin", "another category's folder" },
+		{ STORS_PHOTOS, "music/Album/song.mp3", "Music's file as a photo" },
+		{ STORS_MUSIC, "photos/a.jpg", "a photo as music" },
+		{ STORS_PHOTOS, "photos/link.jpg", "a link to a BIOS file" },
+		{ STORS_PHOTOS, "photos/ldir/bios.bin", "through a linked folder" },
+		{ STORS_PHOTOS, "photos/fifo.jpg", "a FIFO" },
+		{ STORS_GAMES, "roms/nes/a.nes", "Games: never here" },
+		{ STORS_SAVES, "saves/nes/a.srm", "Saves: never here" },
+		{ STORS_BIOS, "bios/bios.bin", "BIOS: protected" },
+		{ STORS_SYSTEM, "system/x.cfg", "System: protected" },
+		{ STORS_OTHER, "system/x.cfg", "System's file as Other" },
+		{ STORS_OTHER, "bios/bios.bin", "BIOS's file as Other" },
+		{ STORS_OTHER, "roms/nes/a.nes", "a game as Other" },
+		{ STORS_OTHER, "apps/myapp/run", "an app's file" },
+		{ STORS_OTHER, "appdata/myapp/data", "an app's data" },
+		{ STORS_OTHER, "system/x7-storage.cache", "the scanner's cache" },
+		{ STORS_CATS, "other.bin", "no such category" },
+	};
+	static const struct {
+		int cat;
+		const char *rel;
+		size_t bytes;
+	} allowed[] = {
+		{ STORS_PHOTOS, "screenshots/s.png", 210 },
+		{ STORS_PHOTOS, "photos/sub/deep.jpg", 230 },
+		{ STORS_MUSIC, "music/Album/song.mp3", 240 },
+		{ STORS_VIDEO, "videos/v.mp4", 250 },
+		{ STORS_BOOKS, "books/b.epub", 260 },
+		{ STORS_OTHER, "other.bin", 270 },
+		{ STORS_OTHER, "overlays/o.bin", 280 },
+	};
+	static const char *const kept[] = {
+		"bios/bios.bin", "system/x.cfg", "roms/nes/a.nes",
+		"saves/nes/a.srm", "apps/myapp/run", "appdata/myapp/data",
+	};
+	struct storscan *s;
+	struct stors_free f;
+	char path[1200], what[300], longrel[4200];
+	unsigned long long photos0;
+	size_t i;
+
+	use_root("delete");
+	file("photos/a.jpg", 200, 0);
+	file("screenshots/s.png", 210, 0);
+	file("photos/sub/deep.jpg", 230, 0);
+	file("music/Album/song.mp3", 240, 0);
+	file("videos/v.mp4", 250, 0);
+	file("books/b.epub", 260, 0);
+	file("other.bin", 270, 0);
+	file("overlays/o.bin", 280, 0);
+	file("bios/bios.bin", 300, 0);
+	file("system/x.cfg", 310, 0);
+	file("roms/nes/a.nes", 320, 0);
+	file("saves/nes/a.srm", 330, 0);
+	file("apps/myapp/run", 340, 0);
+	file("appdata/myapp/data", 350, 0);
+	snprintf(path, sizeof(path), "%s/photos/link.jpg", root);
+	if (symlink("../bios/bios.bin", path))
+		perror("symlink");
+	snprintf(path, sizeof(path), "%s/photos/ldir", root);
+	if (symlink("../bios", path))
+		perror("symlink");
+	snprintf(path, sizeof(path), "%s/photos/fifo.jpg", root);
+	if (mkfifo(path, 0644))
+		perror("mkfifo");
+	/* a photo whose path is longer than an item holds (191 bytes) */
+	{
+		char rel[400];
+
+		snprintf(rel, sizeof(rel), "photos/%0200d.jpg", 5);
+		file(rel, 220, 0);
+	}
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("delete: scan");
+		storscan_close(s);
+		return;
+	}
+	photos0 = storscan_cats(s)[STORS_PHOTOS].bytes;
+
+	for (i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+		int r0 = storscan_delete_item(s, refused[i].cat, refused[i].rel,
+					      1, &f);
+		int r1 = storscan_delete_item(s, refused[i].cat, refused[i].rel,
+					      0, &f);
+
+		snprintf(what, sizeof(what), "delete refused: %s (\"%s\")",
+			 refused[i].why, refused[i].rel);
+		ck_ok(what, r0 == -1 && r1 == -1 && f.files == 0 &&
+		      f.bytes == 0);
+	}
+	memset(longrel, 'p', sizeof(longrel) - 1);
+	memcpy(longrel, "photos/", 7);
+	longrel[sizeof(longrel) - 1] = 0;
+	ck_ok("delete refused: a path longer than PATH_MAX",
+	      storscan_delete_item(s, STORS_PHOTOS, longrel, 0, &f) == -1);
+	ck_ok("delete refused: no scanner",
+	      storscan_delete_item(NULL, STORS_PHOTOS, "photos/a.jpg", 0,
+				   &f) == -1);
+	for (i = 0; i < sizeof(kept) / sizeof(kept[0]); i++) {
+		snprintf(what, sizeof(what), "still there after the refusals: %s",
+			 kept[i]);
+		ck_ok(what, exists(kept[i]));
+	}
+	ck_ok("the linked BIOS file is still there, the link too",
+	      exists("bios/bios.bin") && exists("photos/link.jpg"));
+
+	/* a dry run counts and touches nothing; the delete removes */
+	ck_ok("dry run of photos/a.jpg: counted, kept",
+	      storscan_delete_item(s, STORS_PHOTOS, "photos/a.jpg", 1, &f) == 0 &&
+	      f.files == 1 && f.bytes == 200 && exists("photos/a.jpg"));
+	ck_ok("delete of photos/a.jpg: gone, 200 bytes freed",
+	      storscan_delete_item(s, STORS_PHOTOS, "photos/a.jpg", 0, &f) == 0 &&
+	      f.files == 1 && f.bytes == 200 && !exists("photos/a.jpg"));
+	ck_ok("a second delete of it is refused (not there)",
+	      storscan_delete_item(s, STORS_PHOTOS, "photos/a.jpg", 0, &f) == -1);
+	for (i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
+		int r = storscan_delete_item(s, allowed[i].cat, allowed[i].rel, 0,
+					     &f);
+
+		snprintf(what, sizeof(what), "delete of %s: gone, %zu bytes",
+			 allowed[i].rel, allowed[i].bytes);
+		ck_ok(what, r == 0 && f.bytes == allowed[i].bytes &&
+		      !exists(allowed[i].rel));
+	}
+	/* the scan's numbers follow */
+	if (scan(s, 1000000) == 0)
+		eq("delete: Photos after the deletes, rescanned",
+		   storscan_cats(s)[STORS_PHOTOS].bytes,
+		   photos0 - 200 - 210 - 230);
+	/* the long name: listed, marked cut, so never deleted from the list */
+	{
+		int k, cut = 0, n = storscan_nitems(s, STORS_PHOTOS);
+
+		for (k = 0; k < n; k++)
+			cut += storscan_item(s, STORS_PHOTOS, k)->cut;
+		ck_ok("a path longer than the list's is listed, marked cut",
+		      n == 1 && cut == 1);
+	}
+	{
+		struct storscan *c = storscan_open(root);
+
+		ck_ok("the cut mark comes back from the cache",
+		      c && storscan_load_cache(c) &&
+		      storscan_nitems(c, STORS_PHOTOS) == 1 &&
+		      storscan_item(c, STORS_PHOTOS, 0)->cut == 1);
+		storscan_close(c);
+	}
+	storscan_close(s);
+}
+
+/* folders a PC made with other cases: never Other's, never deletable */
+static void test_case_aliases(void)
+{
+	static const char *const refused[] = {
+		"Roms/nes/a.nes", "ROMS/nes/a.nes", "Saves-Child/nes/a.srm",
+		"SAVES/nes/a.srm", "Apps/myapp/run", "AppData/myapp/data",
+		"BIOS/bios.bin", "System/x.cfg",
+	};
+	struct storscan *s;
+	struct stors_free f;
+	char what[200];
+	size_t i;
+	int k, n, other = 0;
+
+	use_root("alias");
+	file("Roms/nes/a.nes", 100, 0);
+	file("ROMS/nes/a.nes", 100, 0);
+	file("Saves-Child/nes/a.srm", 100, 0);
+	file("SAVES/nes/a.srm", 100, 0);
+	file("Apps/myapp/run", 100, 0);
+	file("AppData/myapp/data", 100, 0);
+	file("BIOS/bios.bin", 100, 0);
+	file("System/x.cfg", 100, 0);
+	file("pcstuff/keep.bin", 100, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("alias: scan");
+		storscan_close(s);
+		return;
+	}
+	/* Other lists pcstuff/ and the app folders (shown, never deleted
+	 * from here), nothing under a system folder in any case */
+	n = storscan_nitems(s, STORS_OTHER);
+	for (k = 0; k < n; k++) {
+		const char *p = storscan_item(s, STORS_OTHER, k)->path;
+
+		other += !strncasecmp(p, "roms/", 5) ||
+			 !strncasecmp(p, "saves", 5) ||
+			 !strncasecmp(p, "bios/", 5) ||
+			 !strncasecmp(p, "system/", 7);
+	}
+	ck_ok("a folder named like the system's in another case is not Other",
+	      n == 3 && other == 0);
+	for (i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+		snprintf(what, sizeof(what), "delete refused as Other: %s",
+			 refused[i]);
+		ck_ok(what, storscan_delete_item(s, STORS_OTHER, refused[i], 0,
+						 &f) == -1 && exists(refused[i]));
+	}
+	ck_ok("a PC folder of no one's stays deletable as Other",
+	      storscan_delete_item(s, STORS_OTHER, "pcstuff/keep.bin", 1,
+				   &f) == 0);
+	{
+		/* no longer than a list item holds whole: 190 is, 191 not */
+		char rel[200];
+
+		memset(rel, 'p', sizeof(rel));
+		memcpy(rel, "pcstuff/", 8);
+		rel[191] = 0;
+		ck_ok("delete refused: a 191-byte path (a list item's is cut "
+		      "there)", storscan_delete_item(s, STORS_OTHER, rel, 1,
+						     &f) == -1);
+	}
+	storscan_close(s);
+}
+
+/* On FAT (as root, with mkfs.vfat and a loop device): a folder's 8.3
+ * name is the folder itself under another name. Made as Saves-Child, its
+ * short name SAVES-~1 matches no name of the list; the folder itself
+ * must be refused all the same. */
+static void test_vfat_alias(void)
+{
+	char img[700], mnt[700], cmd[2200], sub[800];
+	struct storscan *s;
+	struct stors_free f;
+	struct stat st;
+	int fd;
+
+	if (geteuid() != 0 || access("/usr/sbin/mkfs.vfat", X_OK)) {
+		printf("SKIP: the FAT alias test (needs root and mkfs.vfat)\n");
+		return;
+	}
+	snprintf(img, sizeof(img), "%s/x7storscan-%d/fat.img", tmp_base(),
+		 (int)getpid());
+	snprintf(mnt, sizeof(mnt), "%s/x7storscan-%d/fat", tmp_base(),
+		 (int)getpid());
+	mkdirs(mnt);
+	fd = open(img, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+	if (fd < 0 || ftruncate(fd, 16 << 20)) {
+		fail("vfat: image");
+		return;
+	}
+	close(fd);
+	snprintf(cmd, sizeof(cmd), "mkfs.vfat -n X7DATA '%s' >/dev/null && "
+		 "mount -o loop,uid=0,gid=0 '%s' '%s'", img, img, mnt);
+	if (system(cmd)) {
+		printf("SKIP: the FAT alias test (no loop mount here)\n");
+		return;
+	}
+	snprintf(sub, sizeof(sub), "%s/Saves-Child/nes", mnt);
+	mkdirs(sub);
+	snprintf(sub, sizeof(sub), "%s/Saves-Child/nes/a.srm", mnt);
+	fd = open(sub, O_WRONLY | O_CREAT, 0644);
+	if (fd >= 0) {
+		if (write(fd, "save", 4) != 4)
+			perror("write");
+		close(fd);
+	}
+	snprintf(sub, sizeof(sub), "%s/other.bin", mnt);
+	fd = open(sub, O_WRONLY | O_CREAT, 0644);
+	if (fd >= 0)
+		close(fd);
+	snprintf(sub, sizeof(sub), "%s/SAVES-~1/nes/a.srm", mnt);
+	if (stat(sub, &st)) {
+		printf("SKIP: the FAT alias test (no 8.3 name SAVES-~1)\n");
+	} else {
+		s = storscan_open(mnt);
+		ck_ok("FAT: SAVES-~1, Saves-Child's 8.3 name, refused as Other",
+		      s && storscan_delete_item(s, STORS_OTHER,
+						"SAVES-~1/nes/a.srm", 0, &f) == -1 &&
+		      stat(sub, &st) == 0);
+		ck_ok("FAT: saves-child in lower case, refused as Other",
+		      s && storscan_delete_item(s, STORS_OTHER,
+						"saves-child/nes/a.srm", 0, &f) == -1);
+		storscan_close(s);
+	}
+	snprintf(cmd, sizeof(cmd), "umount '%s'", mnt);
+	if (system(cmd))
+		fail("vfat: umount");
+}
+
 /* where the fake X7DATA trees go: the work directory of tests/run.sh when
  * set, /tmp otherwise (the -<pid> suffix keeps two runs apart) */
 static const char *tmp_base(void)
@@ -1330,10 +1639,22 @@ static const char *tmp_base(void)
 	return b;
 }
 
-int main(void)
+/* --fat: only the FAT alias test (the Makefile runs it as root) */
+int main(int argc, char **argv)
 {
 	snprintf(root, sizeof(root), "%s/x7storscan-%d/share", tmp_base(),
 		 (int)getpid());
+	if (argc > 1 && !strcmp(argv[1], "--fat")) {
+		char cmd[700];
+
+		test_vfat_alias();
+		snprintf(cmd, sizeof(cmd), "rm -rf '%s/x7storscan-%d'",
+			 tmp_base(), (int)getpid());
+		if (system(cmd))
+			fprintf(stderr, "could not remove the test trees\n");
+		printf("%s\n", failures ? "FAILURES" : "all FAT tests passed");
+		return failures ? 1 : 0;
+	}
 	make_tree();
 	test_scan();
 	test_cache();
@@ -1349,6 +1670,8 @@ int main(void)
 	test_long_names();
 	test_states_deep_dir();
 	test_states_cap();
+	test_delete();
+	test_case_aliases();
 	{
 		char cmd[700];
 

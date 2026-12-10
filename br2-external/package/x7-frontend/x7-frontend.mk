@@ -9,9 +9,11 @@ X7_FRONTEND_SITE = $(BR2_EXTERNAL_X7GAME_PATH)/package/x7-frontend/src
 X7_FRONTEND_SITE_METHOD = local
 # OFL-1.1: the Roboto glyphs in src/font_roboto.h, the Noto Sans SC, JP and
 # Arabic glyphs in assets/i18n/fonts/*.x7f
-X7_FRONTEND_LICENSE = GPL-3.0-or-later, OFL-1.1
+# stb_image.h (the Storage page's photo thumbnails, thumb.c): MIT or public
+# domain, its licence at the end of the file
+X7_FRONTEND_LICENSE = GPL-3.0-or-later, OFL-1.1, MIT or Unlicense (stb_image)
 X7_FRONTEND_LICENSE_FILES = OFL-Roboto.txt OFL-NotoSansSC.txt \
-	OFL-NotoSansJP.txt OFL-NotoSansArabic.txt
+	OFL-NotoSansJP.txt OFL-NotoSansArabic.txt LICENSE.stb_image
 # the models, the translations and their tools live outside the package
 # (repository root)
 X7_FRONTEND_ROOT = $(BR2_EXTERNAL_X7GAME_PATH)/..
@@ -71,6 +73,13 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/settings/; \
 		fi; \
 	done
+endef
+
+# x7-thumb (the photo previews' decoder, installed by the Makefile's
+# install): root's, not writable by anyone else, never setuid (it starts
+# as the frontend's root and drops to nobody itself)
+define X7_FRONTEND_PERMISSIONS
+	/usr/libexec/x7-thumb f 0755 0 0 - - - - -
 endef
 
 # libx7ui.a, x7ui.h and the licences an app linking it ships (in

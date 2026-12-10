@@ -93,6 +93,11 @@ static const struct para licenses[] = {
 	{ P_BULLET, "Noto Sans Arabic, Copyright 2022 The Noto Project "
 		    "Authors (https://github.com/notofonts/arabic), SIL Open "
 		    "Font License 1.1: the Arabic characters." },
+	{ P_BULLET, "stb_image 2.34 by Sean Barrett and contributors "
+		    "(github.com/nothings/stb, commit 6b5799b), MIT or public "
+		    "domain (Unlicense): reads the pictures of the Storage "
+		    "page's photo previews, PNG and JPEG only, in a separate "
+		    "locked-down process." },
 };
 
 static const struct para attribution[] = {

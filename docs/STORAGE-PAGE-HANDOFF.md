@@ -53,7 +53,8 @@ Settings tab in the accent colour. The 3D is the 320-wide frame doubled.
   (`storage_scene_640.png`):
   - the storage bar, about 56% of the width, on the shelf top;
   - a label for each category lying flat on the shelf in front of it
-    (two rows of five: swatch, name at 20, size at 15);
+    (two rows of five: swatch, name at 20, size at 16; a language whose
+    names do not fit takes 16 and 15, never smaller);
   - the shelf's front face, from y 327, is the panel the page's text goes
     on.
 - **The panel:**
@@ -61,6 +62,14 @@ Settings tab in the accent colour. The 3D is the 320-wide frame doubled.
     baseline; under it "of 64 GB · 26.2 GB free" at 16.
   - Right, right edge at 630: the picked category, a swatch and its name at
     20, then "19.2 GB · 30% of the card" and "412 games" at 16.
+    (Built since: the owner's frame put the figure at the right and the
+    picked category at the left, and the owner asked for it bigger: the
+    name at 24, its capitals level with the digits' tops, its lines at 20
+    right under it as one block, each line's capitals 8 px below the
+    baseline above. A language whose name does not fit beside the figure
+    takes 20 for it, whose lines do not 16 for them; only then is a text
+    cut. "Not accounted for" as a fourth line is 16 px, the same 8 px
+    under; the block ends above the hint row.)
   - Secondary text on the panel is `#5C5E66` (`C_MGREY` is too light on the
     grey panel).
 - **Hints:** D-pad CATEGORY, X OPTIONS, B BACK, A OPEN.
@@ -79,8 +88,9 @@ Settings tab in the accent colour. The 3D is the 320-wide frame doubled.
 
 - **Breadcrumb:** "Settings › Storage › Games"; on the right "412 games ·
   19.2 GB".
-- **The list**, biggest first, x 10 to 390, rows 40 px from y 78:
-  - the title at 16, the system under it at 12 (the names of
+- **The list**, biggest first, x 10 to 390, rows 48 px from y 78 (the
+  list views' roomy rows, `lk_rows48`: seven on the screen):
+  - the title at 16, the system under it at 15 (the names of
     `systems.txt`), the size at 16 right-aligned;
   - under the size, a 72x5 bar in the Games colour (`#F7CB31`) on
     `C_GREY`, as long as the game is next to the biggest one;

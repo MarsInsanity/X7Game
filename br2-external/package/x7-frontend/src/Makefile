@@ -22,7 +22,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	theme.c motion.c sysclock.c display.c frametime.c themecards.c \
 	dispage.c syspage.c clockpick.c reset.c bootfile.c toast.c custpage.c \
 	stars.c ginfo.c layer.c overlay.c battery.c apps.c ease.c ripple.c \
-	lift.c i18n.c cjkfont.c storscan.c shelf.c storage.c egg.c sfx.c \
+	lift.c i18n.c cjkfont.c storscan.c shelf.c storage.c thumb.c egg.c sfx.c \
 	devopts.c bugrep.c emptyhome.c \
 	batlog.c batpage.c standby.c \
 	hints.c hooks.c textshape.c mirror.c \
@@ -41,6 +41,12 @@ SOURCES += arcadedb.c
 all: x7-arcadeset
 install: install-arcadeset
 clean: clean-arcadeset
+# x7-thumb: the decoder of the Storage page's photo previews, a program of
+# its own (thumb.h): a fresh process that locks itself down before it
+# reads a picture. stb_image is built into it alone, never the frontend.
+all: x7-thumb
+install: install-thumb
+clean: clean-thumb
 
 # x7ui, the dialogs for apps, is a thin command line over libx7ui.a, which
 # compiled apps link too: the frontend's own drawing files (the same
@@ -110,6 +116,14 @@ clean-arcadeset:
 	rm -f x7-arcadeset x7-arcadeset.o arcadedb_lookup.o \
 		x7-arcadeset.d arcadedb_lookup.d
 .PHONY: install-arcadeset clean-arcadeset
+
+x7-thumb: x7thumb.o
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ x7thumb.o
+install-thumb: x7-thumb
+	install -D -m 0755 x7-thumb $(DESTDIR)$(PREFIX)/libexec/x7-thumb
+clean-thumb:
+	rm -f x7-thumb x7thumb.o x7thumb.d
+.PHONY: install-thumb clean-thumb
 
 %.o: %.c
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<

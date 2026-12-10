@@ -1,6 +1,7 @@
 # Russian - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	«%s» (%s) будет удалён из %s. Отменить это нельзя.
 "%s" is there already. Replace it?	"%s" уже есть. Заменить?
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": будет удалено %d состояние (%s). Игра, сохранения и сохранения детского режима останутся. | "%s": будут удалены %d состояния (%s). Игра, сохранения и сохранения детского режима останутся. | "%s": будут удалены %d состояний (%s). Игра, сохранения и сохранения детского режима останутся.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": файл игры и её изображение удаляются из X7DATA. Сохранения и состояния останутся, как и сохранения детского режима.
@@ -122,6 +123,7 @@ Controls	Управление
 Copy each game into the folder for its system on the SD card.	Скопируйте каждую игру в папку её системы на SD-карте.
 Could not clear everything: %s freed	Не удалось очистить всё: освобождено %s
 Could not create the bug report	Не удалось создать отчёт об ошибке
+Could not delete %s	Не удалось удалить %s
 Could not delete every old save state: %s freed	Не удалось удалить все старые состояния: освобождено %s
 Could not delete every save state: %s freed	Не удалось удалить все состояния: освобождено %s
 Could not delete everything of %s	Не удалось удалить всё для %s
@@ -158,6 +160,8 @@ Delete old save states?	Удалить старые состояния?
 Delete the game, its saves and states?	Удалить игру, её сохранения и состояния?
 Delete the game, keep its saves	Удалить игру, оставить сохранения
 Delete the game, saves and states	Удалить игру, сохранения и состояния
+Delete this file	Удалить этот файл
+Delete this file?	Удалить этот файл?
 Delete this game?	Удалить эту игру?
 Deleted %s	%s удалена
 Deleted %s (gamelist.xml not updated)	%s удалена (gamelist.xml не обновлён)
@@ -165,6 +169,7 @@ Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s f
 Deleted %s, but not every save could be deleted: %s freed	%s удалена, но не все сохранения удалось удалить: освобождено %s
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s, сохранения и состояния удалены (gamelist.xml не обновлён): освобождено %s
 Deleted %s, its saves and states: %s freed	%s, сохранения и состояния удалены: освобождено %s
+Deleted %s: %s freed	%s удалён: освобождено %s
 Deleting...	Удаление...
 Developer	Разработчик
 Developer options	Для разработчиков
@@ -205,6 +210,7 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+Folder: %s	Папка: %s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Для каждой игры остаются %d последних состояния, более старые удаляются: %d файл, %s. Сохранения и сохранения детского режима останутся. | Для каждой игры остаются %d последних состояния, более старые удаляются: %d файла, %s. Сохранения и сохранения детского режима останутся. | Для каждой игры остаются %d последних состояния, более старые удаляются: %d файлов, %s. Сохранения и сохранения детского режима останутся.
 Forget the colors picked for single games	Забыть цвета, выбранные для отдельных игр
 Free	Свободно
@@ -263,6 +269,7 @@ Month	Месяц
 MOVE	ПЕРЕЙТИ
 Music	Музыка
 Name	Имя
+name too long	имя слишком длинное
 Native Menu	Собственное меню
 Never	Никогда
 New best!	Новый рекорд!
@@ -284,6 +291,7 @@ No music on the card	На карте нет музыки
 No need, you are already a developer	Не нужно, вы уже разработчик
 No other files on the card	На карте нет других файлов
 No photos or screenshots on the card	На карте нет фото и снимков экрана
+No preview	Нет предпросмотра
 No saves on the card	На карте нет сохранений
 No systems with games	Нет систем с играми
 No videos on the card	На карте нет видео
@@ -335,6 +343,7 @@ Preparing memory, the game starts in a few seconds...	Подготовка па�
 Press A to hop	Нажмите A, чтобы прыгнуть
 Press A to start	Нажмите A, чтобы начать
 Press any button	Нажмите любую кнопку
+protected	защищено
 Publisher	Издатель
 PUNCH	УДАР
 Purple	Фиолетовый
@@ -407,6 +416,7 @@ Shift	Shift
 Show frame time	Показывать время кадра
 Show the charge in the status bar	Показывать заряд в строке состояния
 Show the system messages while starting and stopping	Показывать системные сообщения при запуске и выключении
+Size	Размер
 Size: %.1f MB	Размер: %.1f МБ
 Size: %lld KB	Размер: %lld КБ
 Size: ?	Размер: ?
