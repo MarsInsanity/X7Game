@@ -33,7 +33,9 @@ enum pp_flow {
 
 /* the whole-screen lock (main.c's ST_LOCK) */
 enum pp_lock {
-	PP_LOCK_BOOT,	/* a PIN is set: the wheel before anything else */
+	PP_LOCK_BOOT,	/* a PIN is set and child mode is off (or the
+			   security file cannot be read): the wheel before
+			   anything else. Child mode starts without it */
 	PP_LOCK_PLAY,	/* the play time is over: the lock screen */
 	PP_LOCK_CHILD,	/* leaving child mode: the PIN, then it is off */
 };

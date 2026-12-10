@@ -1,7 +1,8 @@
 # Security: the PIN, child mode and the play time limit
 
 The console is a shared toy. This page is the parent's side of it: a PIN at
-start-up, a child mode that hides part of the games and the Settings, and a
+start-up (while child mode is off), a child mode that hides part of the
+games and the Settings and starts without a PIN, and a
 play time allowance - rest as long as play - with a warning before it runs
 out.
 
@@ -13,10 +14,13 @@ and what it honestly cannot do.
 ## 1. What it is for, and what it is not
 
 **It stops** someone who picks up the console: a child, a younger sibling, a
-guest. They cannot get past the start-up PIN, cannot see the systems and
-games the parent blocked, cannot open Settings to undo it, and cannot play
-past the allowance: the lock lifts by itself only after the same amount of
-rest, and a restart hands out nothing and does not reset the PIN.
+guest. With child mode off they cannot get past the start-up PIN. With child
+mode on the console starts straight into child mode, no parent needed at
+power-on, and they cannot see the systems and games the parent
+blocked, cannot open Settings to undo it, cannot leave child mode without
+the PIN, and cannot play past the allowance: the lock lifts by itself only
+after the same amount of rest, and a restart hands out at most the last
+30 s of play (5.3) and does not reset the PIN.
 
 **It does not stop** anyone with the SD card, a card reader or the USB
 cable. Every part of this lives on the same SD card the games live on:
@@ -58,7 +62,7 @@ visible as `X7GAME/x7game/` on a PC):
 | File | Holds | Written |
 |---|---|---|
 | `/boot/x7game/security` | PIN hash + salt, attempts, child mode on/off and its lists, the play allowance | when the parent changes something, on every wrong PIN, when the right PIN clears a count |
-| `/boot/x7game/playtime` | this round's played, rested and rest-needed seconds | every 90 s of counting, when a game ends, when the rest completes |
+| `/boot/x7game/playtime` | this round's played, rested and rest-needed seconds | every 30 s of counting, when a game starts or ends, at the warnings, when standby begins, at shutdown, when the rest completes |
 
 **Why the boot partition and not X7DATA:** the lock has to be there before
 X7DATA is. X7DATA can be missing, unformatted, pulled mid-game or turned
@@ -183,6 +187,18 @@ D-pad; 6 is the one that matters against a PC with the card (3.3).
 At start-up the wheel is the whole screen: the Games page is not read or
 drawn before the PIN matches. With no PIN set, the console starts straight
 into Games.
+
+**The start-up PIN is for child mode off only** (the owner's decision).
+With child mode on the console is the child's: it starts without the PIN,
+straight into child mode - the filtered Games page, or the play-time lock
+screen (5.4) when the allowance is used up or a rest is still running. A
+PIN at every power-on would need a parent at every power-on. The PIN is
+then only asked to leave child mode (SELECT, 4) and for what it guards
+anyway ("New day", the Security page is out of reach). What the start-up
+PIN used to cover in child mode is covered elsewhere: a power cycle gains
+at most 30 s of play (5.3), and a lock or a rest survives it (5.3). A
+security file that cannot be read keeps its own start-up lock (3.6):
+whether child mode is on cannot be known then.
 
 ### 3.5 Wrong tries and waiting
 
@@ -401,10 +417,11 @@ Two honest gaps:
 
 - A game started **from the USB shell** (not through the frontend) is not
   counted, because no frontend is waiting on it.
-- If the frontend is killed while a game runs, the time since the last
-  write (at most 90 s) is lost. A restart picks the count up from the
-  card, so a crash in the in-game menu costs the same few seconds and
-  nothing more.
+- If the frontend is killed while a game runs, or the power is cut (POWER
+  held 7 s, the battery pulled), the time since the last write (at most
+  30 s) is lost. A restart picks the count up from the card and, in child
+  mode, asks no PIN (3.4): a power cycle buys at most those 30 s, and
+  costs a boot.
 
 Counting and writing stop entirely when the allowance is off or child mode
 is off, so an ordinary console never writes `playtime` at all.
@@ -440,14 +457,19 @@ once, and a fresh allowance begins.
 ### 5.3 Persistence
 
 `played_ms`, `rest_ms` and `rest_need_ms` are kept in memory and written to
-`playtime` **every 90 s of counting** (play or rest) and whenever a game
-ends; the rest completing writes at once. 90 s is short enough that a
-reboot does not buy meaningful time and long enough that the FAT writes
-stay negligible (about four small writes a minute while counting, and none
-otherwise). A reboot reloads both counters: a lock that was up when the
-power went off is still up, with the rest counted so far, and a round that
-completed stays completed. There is no way to reset it but the parent's
-"New day", setting a new allowance, or deleting the file on a PC.
+`playtime` **every 30 s of counting** (play or rest), when a game starts and
+when it ends, at each warning and at the limit, when standby begins, at a
+clean shutdown, and when the rest completes. Child mode starts without a
+PIN (3.4), so a hard power-off is the cheap way to try for more time; 30 s
+is what it can gain, and each try costs a boot. The writes stay small: one
+`playtime` of under 100 bytes, written whole (temp file, sync, rename), about
+120 times an hour of play plus a few per game - nothing while no allowance
+is in force. A reboot reloads both counters: a lock that was up when the
+power went off is up again at once (the start-up shows the lock screen, no
+PIN needed), with the rest counted up to the last write, and the rest goes
+on from there; a round that completed stays completed. There is no way to
+reset it but the parent's "New day", setting a new allowance, or deleting
+the file on a PC.
 
 ### 5.4 Warnings
 
@@ -481,9 +503,9 @@ only counts while the console is on", and "Play again in 42 min" (live,
 The lock lifts by itself when the rest is done. The parent's PIN on that
 screen does **not** lift it - being present is not a new round - it opens
 the **"New day"** action instead, which resets both counters at once
-(5.2). The start-up lock shows the same PIN page; there, a correct PIN
-ends in the Games page - or, when the allowance is still used up, in this
-lock screen.
+(5.2). Child mode starts without a PIN (3.4): when the allowance is used
+up or a rest is still running, the start-up goes straight to this lock
+screen, with the rest left as it was last written.
 
 ### 5.5 Time's up: the save, the exit, and the resume
 
@@ -554,6 +576,14 @@ ever happens in child mode, because only child mode has a limit.
 This is a convenience, not a rescue: if the card is full or pulled, the
 state is not written, the game still exits, and the child starts fresh
 next time (the SRAM saves the emulator flushed are still there).
+
+**A power cut during the save's wait** (the 5 s of step 4): the limit is
+already on the card - reaching it writes `playtime` at once - so the next
+start is the lock screen, with the rest from zero. The record of step 5 is
+written only once the state file is there; cut before that, there is no
+record, and the next start of the game is a fresh one (the state, if the
+emulator got it written, still shows as the Load page's "Time's up" row).
+No record ever points at a state that was not there.
 
 ## 6. Saves in child mode
 

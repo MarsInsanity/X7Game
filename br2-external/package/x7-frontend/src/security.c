@@ -78,9 +78,12 @@
 #define TRIES		5		/* tries before a cool-down */
 #define COOL_MIN	30		/* s; doubles, up to COOL_MAX */
 #define COOL_MAX	600
-#define FLUSH_MS	90000		/* count at most this much unflushed:
-					   mid of the 60..120 s the review
-					   asked for; events flush at once */
+#define FLUSH_MS	30000		/* count at most this much unflushed:
+					   a hard power-off (POWER held, the
+					   battery pulled) gains at most this
+					   much play - child mode has no
+					   start-up PIN, so a power cycle is
+					   free. Events flush at once */
 #define TICK_CAP_MS	60000		/* a stall counts, a clock jump not */
 
 /* The rounds a PIN may ask for. Past this a stored value counts as
@@ -1653,6 +1656,10 @@ void sec_play_start(long long mono_ms)
 	playing = 1;
 	play_from = mono_ms;
 	last_flush = mono_ms;
+	/* the count as it stands, on the card as the game starts: the
+	 * 30 s cadence runs from here (one write per launch, and only with
+	 * an allowance in force) */
+	sec_play_flush();
 }
 
 int sec_play_tick(long long mono_ms)
@@ -1702,7 +1709,7 @@ int sec_play_tick(long long mono_ms)
 	}
 	/* an event (a warning, the limit going up) writes the card at once:
 	 * after a power cut the count at that moment matters more than the
-	 * 90 s cadence. Stop and the end of the rest already write at once. */
+	 * 30 s cadence. Stop and the end of the rest already write at once. */
 	if (events || mono_ms - last_flush >= FLUSH_MS) {
 		last_flush = mono_ms;
 		sec_play_flush();

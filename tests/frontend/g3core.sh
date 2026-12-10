@@ -501,7 +501,7 @@ g3_sec child=1 mode=block block_sys=psx block_game=snes/sonic.smc
 # many systems Home has). Then the first system (snes) opened, its games
 # started one after the other (R past the last stays on it); back to Home,
 # SELECT and the PIN, a move again
-g3_srun g3secA "$PGROOT" "w300,$G3PIN,w500,L1,w600,R1,w600,R,w300,R1,w600,L,w300,L1,w600,$G3GAMES,B,w800,SE,w300,$G3PIN,w800,R,w300,q" \
+g3_srun g3secA "$PGROOT" "w300,w500,L1,w600,R1,w600,R,w300,R1,w600,L,w300,L1,w600,$G3GAMES,B,w800,SE,w300,$G3PIN,w800,R,w300,q" \
     X7FE_FAKE_GAME='exit 0'
 na=$(g3_nsys g3secA 1); nb=$(g3_nsys g3secA 3)
 cp "$G3SEC/security" "$LOG/g3secA.security"
@@ -545,7 +545,7 @@ G3ST=$PGROOT/share/saves-child/snes/mario.state10
 # the game runs into the limit (10 s, the banner's 2 s, the save), the lock
 # is up; the rest (as long as the allowance, 60 s) lifts it; A again starts
 # the game, which loads the Time's-up state
-g3_srun g3secB "$PGROOT" "w300,$G3PIN,w500,A,w800,A,w16000,sg3sec-lock,w30000,sg3sec-mid,w32000,sg3sec-rested,A,w1500,w3000,q" \
+g3_srun g3secB "$PGROOT" "w300,w500,A,w800,A,w16000,sg3sec-lock,w30000,sg3sec-mid,w32000,sg3sec-rested,A,w1500,w3000,q" \
     X7FE_FAKE_GAME="$G3EMU"
 GL=$PGROOT/run/game.log
 cp "$GL" "$LOG/g3secB.game.log" 2>/dev/null
@@ -580,7 +580,7 @@ g3_fresh
 g3_cfg reduce_motion=2
 g3_sec child=1 limit_min=1
 g3_play played_s=55 rest_s=0 rest_need_s=0
-g3_srun g3secC "$PGROOT" "w300,$G3PIN,w500,A,w800,A,w12000,sg3sec-lock2,$G3PIN,w800,A,w1500,w2000,q" \
+g3_srun g3secC "$PGROOT" "w300,w500,A,w800,A,w12000,sg3sec-lock2,$G3PIN,w800,A,w1500,w2000,q" \
     X7FE_FAKE_GAME="$G3EMU"
 E=$LOG/g3secC.err
 l=$(g3_at "$E" 'pinpick lock play'); d=$(g3_at "$E" 'toast New day')
@@ -625,7 +625,7 @@ for v in child none; do
 	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
 	if [ $v = child ]; then
 		g3_sec child=1
-		toks="w300,$G3PIN,w500"
+		toks="w300,w500"
 	else
 		g3_nosec
 		toks="w300"
@@ -651,7 +651,7 @@ for v in child none; do
 	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
 	if [ $v = child ]; then
 		g3_sec child=1
-		toks="w300,$G3PIN,w500"
+		toks="w300,w500"
 	else
 		g3_nosec
 		toks="w300"
@@ -675,7 +675,7 @@ g3_sec child=1
 echo state >"$PGROOT/share/saves-child/snes/mario.state10"
 rm -f "$PGROOT/run/game.log"
 # no other state: Load opens on that row; A loads it
-g3_srun g3secL "$PGROOT" "w300,$G3PIN,w500,A,w800,A,w2500,FN,w500,D,D,A,w300,sg3sec-load,A,w1500,q" \
+g3_srun g3secL "$PGROOT" "w300,w500,A,w800,A,w2500,FN,w500,D,D,A,w300,sg3sec-load,A,w1500,q" \
     X7FE_FAKE_GAME="$G3EMU"
 cp "$PGROOT/run/game.log" "$LOG/g3secL.game.log" 2>/dev/null
 g3_ck "Load: the 'Time's up' row is there and loads slot 10" \
@@ -772,6 +772,78 @@ else
 fi
 unset ga gg G3SECP
 
+echo "-- the start-up: no PIN in child mode (owner's decision), the lock otherwise"
+g3_home_moves() { grep -c '^x7fe: home [+-]' "$LOG/$1.err"; }
+# child mode on: two starts in a row, straight to Home both times
+g3_fresh
+g3_sec child=1
+g3_srun g3secS1 "$PGROOT" "w800,R,w300,q"
+g3_srun g3secS1b "$PGROOT" "w800,R,w300,q"
+g3_ck "child mode on: the start asks no PIN, Home is up (and again after a restart)" \
+	sh -c "! grep -q 'pinpick lock' '$LOG/g3secS1.err' &&
+	       ! grep -q 'pinpick lock' '$LOG/g3secS1b.err' &&
+	       test \$(grep -c '^x7fe: home [+-]' '$LOG/g3secS1.err') -ge 1 &&
+	       test \$(grep -c '^x7fe: home [+-]' '$LOG/g3secS1b.err') -ge 1"
+# child mode off with a PIN: the start-up lock, as before
+g3_sec child=0
+g3_srun g3secS2 "$PGROOT" "w800,R,w300,q"
+g3_ck "child mode off + PIN: the start-up PIN lock as before (R moves the wheel, not Home)" \
+	sh -c "grep -q 'pinpick lock boot' '$LOG/g3secS2.err' &&
+	       test $(g3_home_moves g3secS2) -eq 0"
+# child mode on, the allowance used up: the play-time lock at once
+g3_sec child=1 limit_min=1
+g3_play played_s=60 rest_s=0 rest_need_s=60
+g3_srun g3secS3 "$PGROOT" "w800,R,w300,sg3sec-boot-used-up,q"
+g3_ck "child mode on, allowance used up: the start shows the play-time lock, no PIN" \
+	sh -c "grep -q 'pinpick lock play' '$LOG/g3secS3.err' &&
+	       ! grep -q 'pinpick lock boot' '$LOG/g3secS3.err' &&
+	       test $(g3_home_moves g3secS3) -eq 0"
+# a rest running (50 of 60 s done before the restart): the lock, then the
+# rest goes on from there and lifts it after about 10 s
+g3_sec child=1 limit_min=1
+g3_play played_s=60 rest_s=50 rest_need_s=60
+g3_srun g3secS4 "$PGROOT" "w800,sg3sec-rest-a,w6000,sg3sec-rest-b,w6000,sg3sec-rest-c,R,w300,q"
+E=$LOG/g3secS4.err
+l=$(g3_at "$E" 'pinpick lock play'); m=$(g3_at "$E" 'snapshot g3sec-rest-b')
+o=$(g3_at "$E" 'pinpick lock over ok=1'); r=$(g3_at "$E" 'snapshot g3sec-rest-c')
+g3_ck "a rest running at the restart: the lock (line $l), still up 7 s in, lifted by 13 s ($m < $o < $r)" \
+	test "$l" -gt 0 -a "$o" -gt "$m" -a "$r" -gt "$o"
+g3_ck "then Home, and the round starts fresh on the card" \
+	sh -c "test $(g3_home_moves g3secS4) -ge 1 &&
+	       grep -qx 'played_s=0' '$G3SEC/playtime' && grep -qx 'rest_s=0' '$G3SEC/playtime'"
+# an unreadable file in child mode: the "could not be read" lock still
+# (child mode cannot be known)
+if [ "$(id -u)" != 0 ]; then
+	g3_sec child=1
+	chmod 000 "$G3SEC/security"
+	g3_srun g3secS5 "$PGROOT" "w800,R,w300,q"
+	chmod 600 "$G3SEC/security"
+	g3_ck "child mode on but the file unreadable: the 'could not be read' lock" \
+		sh -c "grep -q 'pinpick lock: the security file could not be read' '$LOG/g3secS5.err' &&
+		       test $(g3_home_moves g3secS5) -eq 0"
+fi
+# a damaged file in child mode: no lock to wait for, the toast at once
+g3_sec child=1
+printf 'pin_iters=999999999\n' >>"$G3SEC/security"
+g3_srun g3secS6 "$PGROOT" "w1500,q"
+g3_ck "child mode on, a damaged file: no lock, the 'could not be read' toast shows" \
+	sh -c "grep -q 'toast Security settings could not be read' '$LOG/g3secS6.err' &&
+	       ! grep -q 'pinpick lock' '$LOG/g3secS6.err'"
+# the 30 s cadence: the frontend dies 33 s into a game (a power cut, as
+# far as the card knows: no stop, no shutdown): the card has 30 s
+g3_fresh
+g3_sec child=1 limit_min=10
+rm -f "$G3SEC/playtime"
+env X7FE_ROOT="$PGROOT" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=0:handle_abort=0 \
+    X7FE_SCRIPT="w300,w500,A,w800,A,w33000,!abort" \
+    X7FE_FAKE_GAME="echo \$\$ >'$PGROOT/run/g3flush.pid'; exec sleep 90" \
+    "$G3SECBIN" >"$LOG/g3secS7.out" 2>"$LOG/g3secS7.err"
+[ -s "$PGROOT/run/g3flush.pid" ] && kill "$(cat "$PGROOT/run/g3flush.pid")" 2>/dev/null
+ps7=$(sed -n 's/^played_s=//p' "$G3SEC/playtime" 2>/dev/null)
+g3_ck "the play count is on the card every 30 s: cut 33 s into a game, $ps7 s kept (30)" \
+	test "${ps7:-0}" -ge 30 -a "${ps7:-0}" -le 33
+unset l m o r ps7
+
 echo "-- SF1: no text game list while a PIN (or child mode) is set"
 for v in none pin child; do
 	g3_fresh
@@ -803,7 +875,7 @@ for v in child none; do
 	g3_cfg reduce_motion=2
 	if [ $v = child ]; then
 		g3_sec child=1
-		toks="w300,$G3PIN,w500,A,w800,X,w500,q"
+		toks="w300,w500,A,w800,X,w500,q"
 	else
 		g3_nosec
 		toks="w300,A,w800,X,w500,q"
