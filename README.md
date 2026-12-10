@@ -10,8 +10,9 @@ the console is exactly as it was.
 The base OS is done; **emulation is being added now**. The screen shows the
 first version of the X7 Game **frontend**: the Games page, a carousel of 3D
 consoles and their cartridges drawn on the CPU, which starts each game in
-its emulator (see [Playing games](#playing-games)). Apps and Settings come
-later.
+its emulator (see [Playing games](#playing-games)), an Apps tab (RetroArch
+and PCSX4All at their own menus) and Settings. The user guide is
+[docs/USER-GUIDE.md](docs/USER-GUIDE.md).
 
 > **Status:** the base OS (boot, screen, buttons, sound, data partition, USB
 > shell, updates) works on a real R36SX. Emulation is new and still being
@@ -176,8 +177,9 @@ case and never capitalises.
 The last game started is remembered (`X7DATA/system/frontend.state`) and
 selected again next time. The time in the top bar only shows once the clock
 is set (the console has no clock battery); it is set under Settings > System
-> Time & date, saved on the SD card when the console is switched off and
-restored at the next start.
+> Time & date, saved on the card's small X7GAME partition
+(`x7game/clock`) when the console is switched off and restored at the next
+start.
 
 | Folder | System | Emulator | BIOS (in `bios/`) |
 |---|---|---|---|

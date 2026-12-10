@@ -1062,7 +1062,7 @@ static void overlay_load(void)
 static void brightness_step(int up)
 {
 	if (!bl_ready) {
-		say(C_BTN, "FN+VOL%c: no brightness control yet (it starts a moment after power-on)",
+		say(C_BTN, "FN+VOL%c: brightness not ready yet, a second or two after power-on (the press is ignored)",
 		    up ? '+' : '-');
 		return;
 	}
