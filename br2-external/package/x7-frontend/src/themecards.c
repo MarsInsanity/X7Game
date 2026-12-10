@@ -107,7 +107,8 @@ void themecards_draw(int y, int chosen, int focused)
 			lift_shadow(x, top, CARD_W, CARD_H, 10, a);
 			top -= lift_dy(a);
 		}
-		card(x, top, i ? &pal_dark : &pal_light, i == chosen,
+		/* each theme in the accent in use */
+		card(x, top, theme_preview(i, theme_accent()), i == chosen,
 		     i ? T("Dark mode") : T("Light mode"), y + CARD_TOP);
 	}
 }

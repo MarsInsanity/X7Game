@@ -7,16 +7,20 @@
  * in use, so the card looks like the page it stands for at a glance.
  */
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "app.h"
 #include "colors.h"
 #include "ease.h"
 #include "gfx.h"
+#include "handheld.h"
 #include "i18n.h"
 #include "input.h"
 #include "radio.h"
 #include "ripple.h"
 #include "shelf.h"
+#include "sysconf.h"
 #include "theme.h"
 #include "ui.h"
 #include "viewcards.h"
@@ -254,8 +258,12 @@ static void mock_colours(int x, int y, int w, int h)
 
 /* ------------------------------------------------------------ the card */
 
-/* the slide to a new view: from the one before, dir +1 the new one comes
- * from the right */
+/* what a row's card shows: a page's views (VIEW_SYSTEMS, VIEW_GAMES), the
+ * accent, the handheld, or (any other row) the cartridges' shelf */
+enum { K_SHELF = -1, K_ACCENT = VIEW_NPAGES, K_HANDHELD };
+
+/* the slide to a new choice: from the one before, dir +1 the new one
+ * comes from the right */
 static struct {
 	int page, from, dir;
 	float t;		/* 0..1; 1 at rest */
@@ -263,17 +271,144 @@ static struct {
 
 static int row_page(int id)
 {
-	if (id == VIEWCARDS_ROW_SYSTEMS)
+	switch (id) {
+	case VIEWCARDS_ROW_SYSTEMS:
 		return VIEW_SYSTEMS;
-	if (id == VIEWCARDS_ROW_GAMES)
+	case VIEWCARDS_ROW_GAMES:
 		return VIEW_GAMES;
-	return -1;
+	case VIEWCARDS_ROW_ACCENT:
+		return K_ACCENT;
+	case VIEWCARDS_ROW_HANDHELD:
+		return K_HANDHELD;
+	}
+	return K_SHELF;
 }
 
-static void mock_of(const struct view *v, int x, int y, int w, int h)
+/* a kind's choices: how many, the one chosen */
+static int kind_count(int k)
 {
-	if (v->mock)
-		v->mock(x, y, w, h);
+	return k == K_ACCENT ? THEME_NACCENTS : k == K_HANDHELD ? HANDHELD_N :
+	       view_count(k);
+}
+
+static int kind_pos(int k)
+{
+	return k == K_ACCENT ? theme_accent() :
+	       k == K_HANDHELD ? handheld_current() : view_pos(k);
+}
+
+/* ------------------------------------------------------- the accent card */
+
+/* one theme's page in miniature in the accent: the header's L and R pills
+ * in the tint, a tab in the accent, a picked row (the tint, the words in
+ * the accent), a switch that is on, a filled button, the hints */
+static void mock_accent_one(int x, int y, int w, int h)
+{
+	gfx_fill(x, y, w, h, C_BG);
+	gfx_round_rect(x + 4, y + 4, 10, 10, 3, C_SEL);
+	gfx_fill(x + 18, y + 8, 14, 3, C_ACCENT);
+	gfx_fill(x + 35, y + 8, 10, 3, C_INK);
+	gfx_round_rect(x + 49, y + 4, 10, 10, 3, C_SEL);
+	gfx_round_rect(x + 3, y + 20, w - 6, 20, 5, C_SEL);
+	gfx_fill(x + 8, y + 25, 34, 3, C_ACCENT);
+	gfx_fill(x + 8, y + 32, 22, 2, C_ACCENT);
+	gfx_fill(x + 8, y + 47, 30, 3, C_INK);
+	gfx_fill(x + 8, y + 54, 20, 2, C_INK2);
+	gfx_round_rect(x + w - 24, y + 46, 18, 10, 5, C_FILL);
+	gfx_circle((float)(x + w - 11), (float)y + 51, 3.4f, C_KNOB);
+	gfx_round_rect(x + 8, y + 66, w - 16, 16, 5, C_FILL);
+	gfx_fill(x + w / 2 - 11, y + 73, 22, 2, C_ONACC);
+	gfx_circle((float)(x + w - 30), (float)(y + h - 8), 3.0f, C_SURFACE);
+	gfx_fill(x + w - 25, y + h - 9, 8, 2, C_INK);
+	gfx_circle((float)(x + w - 13), (float)(y + h - 8), 3.0f, C_SURFACE);
+	gfx_fill(x + w - 8, y + h - 9, 5, 2, C_INK);
+}
+
+/* the accent i in the light theme (left) and the dark one (right) */
+static void mock_accent(int i, int x, int y, int w, int h)
+{
+	const struct palette *was = pal;
+	int half = w / 2;
+
+	pal = theme_preview(0, i);
+	mock_accent_one(x, y, half, h);
+	pal = theme_preview(1, i);
+	mock_accent_one(x + half, y, w - half, h);
+	pal = was;
+}
+
+/* ------------------------------------------------------ the R36S's card */
+
+/* the R36S in a shell, drawn in 3D once per shell (and palette: the glass
+ * shows the card's colour through), the two last ones kept for a slide */
+static struct {
+	int shell, key;
+	uint16_t *px;
+} hand[2] = { { -1, -1, NULL }, { -1, -1, NULL } };
+static int hand_last;
+
+static const uint16_t *hand_pic(int shell, int w, int h)
+{
+	int i, k = theme_key();
+
+	for (i = 0; i < 2; i++)
+		if (hand[i].px && hand[i].shell == shell && hand[i].key == k) {
+			hand_last = i;
+			return hand[i].px;
+		}
+	i = !hand_last;		/* the older one goes */
+	if (!hand[i].px)
+		hand[i].px = malloc((size_t)w * (size_t)h * sizeof(uint16_t));
+	if (!hand[i].px || handheld_render(shell, hand[i].px, w, h, C_BG)) {
+		hand[i].shell = -1;
+		return NULL;
+	}
+	hand[i].shell = shell;
+	hand[i].key = k;
+	hand_last = i;
+	return hand[i].px;
+}
+
+/* the picture at x (it may stand partly outside the card in a slide: the
+ * card's columns only, cx0..cx1) */
+static void mock_handheld(int shell, int x, int y, int w, int h, int cx0,
+			  int cx1)
+{
+	const uint16_t *px = hand_pic(shell, w, h);
+	int r, a = x < cx0 ? cx0 : x, b = x + w > cx1 ? cx1 : x + w;
+
+	if (!px) {
+		gfx_fill(a, y, b - a, h, C_BG);
+		return;
+	}
+	for (r = 0; r < h && b > a; r++)
+		memcpy(&gfx_hi[y + r][a], &px[r * w + (a - x)],
+		       (size_t)(b - a) * sizeof(*px));
+}
+
+void viewcards_page_leave(struct page *p)
+{
+	int i;
+
+	(void)p;
+	for (i = 0; i < 2; i++) {
+		free(hand[i].px);
+		hand[i].px = NULL;
+		hand[i].shell = -1;
+	}
+	handheld_release();
+}
+
+/* a kind's choice n in the card's picture */
+static void mock_kind(int k, int n, int x, int y, int w, int h, int cx0,
+		      int cx1)
+{
+	if (k == K_ACCENT)
+		mock_accent(n, x, y, w, h);
+	else if (k == K_HANDHELD)
+		mock_handheld(n, x, y, w, h, cx0, cx1);
+	else if (view_nth(k, n) && view_nth(k, n)->mock)
+		view_nth(k, n)->mock(x, y, w, h);
 	else
 		gfx_fill(x, y, w, h, C_BG);
 }
@@ -300,28 +435,37 @@ static void card(int page)
 		int off = (int)((float)(sl.dir * iw) *
 				(1.0f - ease_fosi(sl.t)) + 0.5f);
 
-		mock_of(view_nth(page, sl.from), ix + off - sl.dir * iw, iy,
-			iw, ih);
-		mock_of(view_of(page), ix + off, iy, iw, ih);
+		mock_kind(page, sl.from, ix + off - sl.dir * iw, iy, iw, ih,
+			  ix, ix + iw);
+		mock_kind(page, kind_pos(page), ix + off, iy, iw, ih, ix,
+			  ix + iw);
 	} else {
-		mock_of(view_of(page), ix, iy, iw, ih);
+		mock_kind(page, kind_pos(page), ix, iy, iw, ih, ix, ix + iw);
 	}
 	gfx_set_clip(cx0, cy0, cx1, cy1);
 }
 
-/* the dots under the card: one per view, the chosen one filled */
+/* the dots under the card: one per view, the chosen one filled; for the
+ * colours a swatch each, the chosen one ringed */
 static void dots(int page)
 {
-	int n = view_count(page), cur = view_pos(page), i;
+	int n = kind_count(page), cur = kind_pos(page), i;
+	int colours = page == K_ACCENT || page == K_HANDHELD;
+	float gap = colours ? 16.0f : DOT_GAP;
 
 	for (i = 0; i < n; i++) {
-		float cx = 320.0f + ((float)i - (float)(n - 1) / 2.0f) *
-			   DOT_GAP;
+		float cx = 320.0f + ((float)i - (float)(n - 1) / 2.0f) * gap;
 
-		if (i == cur)
+		if (colours) {
+			gfx_circle(cx, DOTS_Y, 5.0f, page == K_ACCENT ?
+				   theme_accent_swatch(i) : handheld_color(i));
+			if (i == cur)
+				gfx_ring(cx, DOTS_Y, 8.0f, 1.5f, C_ACCENT);
+		} else if (i == cur) {
 			gfx_circle(cx, DOTS_Y, 3.5f, C_ACCENT);
-		else
+		} else {
 			gfx_ring(cx, DOTS_Y, 3.5f, 1.0f, C_INK3);
+		}
 	}
 }
 
@@ -338,7 +482,8 @@ void viewcards_page_draw(struct page *p)
 
 /* ------------------------------------------------------------ the rows */
 
-static const int row_pages[VIEW_NPAGES] = { VIEW_SYSTEMS, VIEW_GAMES };
+static const int row_pages[VIEW_NPAGES + 2] = { VIEW_SYSTEMS, VIEW_GAMES,
+						K_ACCENT, K_HANDHELD };
 
 void viewcards_rows(struct wlist *l)
 {
@@ -350,16 +495,52 @@ void viewcards_rows(struct wlist *l)
 		  view_pos(VIEW_GAMES));
 }
 
-/* a view chosen; dir: where the new one comes from on the card (0: no
+/* the Colors rows: their options are the presets' names (the accents in
+ * theme.c's order) */
+static const char *const accent_opts[THEME_NACCENTS] = {
+	N_("SNES purple"), N_("Blue"), N_("Teal"), N_("Green"),
+	N_("Orange"), N_("Red"), N_("Pink"), N_("Graphite"),
+};
+static const char *hand_opts[HANDHELD_N];
+
+void viewcards_color_rows(struct wlist *l)
+{
+	int i;
+
+	for (i = 0; i < HANDHELD_N; i++)
+		hand_opts[i] = handheld_name(i);
+	wl_choice(l, VIEWCARDS_ROW_ACCENT, T("Accent color"), accent_opts,
+		  THEME_NACCENTS, theme_accent());
+	wl_choice(l, VIEWCARDS_ROW_HANDHELD, T("Handheld color"), hand_opts,
+		  HANDHELD_N, handheld_current());
+}
+
+/* a choice made: saved and used at once (the accent everywhere) */
+static int kind_set(int page, int n)
+{
+	if (page == K_ACCENT) {
+		theme_set_accent(n);
+		return sysconf_set(SC_ACCENT, theme_accent_id(n));
+	}
+	if (page == K_HANDHELD)
+		return handheld_set(n);
+	return view_set(page, n);
+}
+
+/* a choice made; dir: where the new one comes from on the card (0: no
  * slide, a choice from the list) */
 static void choose(int page, int n, int dir)
 {
-	int was = view_pos(page);
+	int was = kind_pos(page);
 
 	if (n == was)
 		return;
-	if (view_set(page, n))
+	if (kind_set(page, n))
 		set_toast(T("Could not save the setting"));
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: viewcards choose kind=%d %d -> %d\n", page, was,
+		n);
+#endif
 	if (dir) {
 		sl.page = page;
 		sl.from = was;
@@ -378,7 +559,14 @@ static void row_act(struct page *p, int ev, int id, int k)
 	int page = row_page(id);
 	const struct wrow *r = &p->wl.rows[p->wl.focus];
 
-	if (ev == WL_ACTIVATE)
+	if (ev == WL_ACTIVATE && page == K_ACCENT)
+		radio_open("Accent color", accent_opts, THEME_NACCENTS,
+			   theme_accent(), picked, (void *)&row_pages[page]);
+	else if (ev == WL_ACTIVATE && page == K_HANDHELD)
+		radio_open("Handheld color", hand_opts, HANDHELD_N,
+			   handheld_current(), picked,
+			   (void *)&row_pages[page]);
+	else if (ev == WL_ACTIVATE)
 		radio_open(page == VIEW_GAMES ? "Games view" : "Systems view",
 			   view_names(page), view_count(page), view_pos(page),
 			   picked, (void *)&row_pages[page]);

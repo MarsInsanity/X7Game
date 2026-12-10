@@ -53,6 +53,8 @@ A readout in the corner, in ms	Eine Anzeige in der Ecke, in ms
 A root shell on the USB cable	Eine Root-Shell über das USB-Kabel
 A: hop. Every hop uses some battery.	A: hüpfen. Jeder Hüpfer kostet etwas Akku.
 About handheld	Über das Gerät
+Accent color	Akzentfarbe
+Accent color, handheld color	Akzentfarbe, Farbe des Handhelds
 Active %s	Aktiv %s
 All systems	Alle Systeme
 ALPHABETIC	ALPHABETISCH
@@ -115,6 +117,7 @@ Clear the cache	Cache leeren
 Clear the cache?	Cache leeren?
 CLOSE	SCHLIESSEN
 Color profiles	Farbprofile
+Colors	Farben
 Coming soon	Demnächst
 CONFIRM	BESTÄTIGEN
 CONTINUE	WEITER
@@ -230,7 +233,9 @@ GB	GB
 Genre	Genre
 Gold	Gold
 Graph	Verlauf
+Graphite	Graphit
 Green	Grün
+Handheld color	Farbe des Handhelds
 Hide Games	Spiele ausblenden
 Hide non-games	Nicht-Spiele ausblenden
 Hide unscraped files	Nicht erkannte Dateien ausblenden
@@ -424,6 +429,7 @@ Slip through the gaps in the cartridge stacks!	Schlüpf durch die Lücken in den
 Slot %d	Slot %d
 slot 0	Slot 0
 Smoke	Rauchgrau
+SNES purple	SNES-Lila
 SORT	SORTIEREN
 SPACE	LEERZEICHEN
 Space	Leertaste
@@ -470,6 +476,12 @@ Time on battery	Zeit im Akkubetrieb
 Time set	Uhrzeit gesetzt
 TOGGLE	UMSCHALTEN
 Too short (at least %d)	Zu kurz (mindestens %d)
+Transparent black	Transparentes Schwarz
+Transparent blue	Transparentes Blau
+Transparent green	Transparentes Grün
+Transparent orange	Transparentes Orange
+Transparent purple	Transparentes Lila
+Transparent red	Transparentes Rot
 Triangle	Dreieck
 Turn off developer options	Entwickleroptionen ausschalten
 Turns the console off	Schaltet die Konsole aus

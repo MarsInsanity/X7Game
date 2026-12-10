@@ -53,6 +53,8 @@ A readout in the corner, in ms	隅に読み取り値を表示（ミリ秒）
 A root shell on the USB cable	USB ケーブル経由の root シェル
 A: hop. Every hop uses some battery.	A：ジャンプ。ジャンプするたびにバッテリーを少し使います。
 About handheld	デバイス情報
+Accent color	アクセントカラー
+Accent color, handheld color	アクセントカラー、本体の色
 Active %s	使用 %s
 All systems	すべてのシステム
 ALPHABETIC	名前順
@@ -115,6 +117,7 @@ Clear the cache	キャッシュを消去
 Clear the cache?	キャッシュを消去しますか？
 CLOSE	閉じる
 Color profiles	カラープロファイル
+Colors	カラー
 Coming soon	近日公開
 CONFIRM	確認
 CONTINUE	続ける
@@ -230,7 +233,9 @@ GB	GB
 Genre	ジャンル
 Gold	ゴールド
 Graph	グラフ
+Graphite	グラファイト
 Green	緑
+Handheld color	本体の色
 Hide Games	ゲームを表示しない
 Hide non-games	ゲームでない項目を表示しない
 Hide unscraped files	未取得のファイルを表示しない
@@ -424,6 +429,7 @@ Slip through the gaps in the cartridge stacks!	カートリッジの山のすき
 Slot %d	スロット %d
 slot 0	スロット 0
 Smoke	スモーク
+SNES purple	SNESパープル
 SORT	並べ替え
 SPACE	スペース
 Space	スペース
@@ -470,6 +476,12 @@ Time on battery	バッテリー駆動時間
 Time set	時刻を設定しました
 TOGGLE	切り替え
 Too short (at least %d)	%d 文字以上にしてください
+Transparent black	クリアブラック
+Transparent blue	クリアブルー
+Transparent green	クリアグリーン
+Transparent orange	クリアオレンジ
+Transparent purple	クリアパープル
+Transparent red	クリアレッド
 Triangle	三角
 Turn off developer options	開発者向けオプションをオフにする
 Turns the console off	本体をオフにします

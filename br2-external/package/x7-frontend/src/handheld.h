@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * handheld - the colour of the R36S as the frontend draws it (the Easter
+ * egg, the card in Settings > Customization > Colors): one of the shells
+ * the R36S is really sold in, the ones with black buttons (the model's
+ * buttons are black). A transparent shell stays see-through (the model's
+ * glass); a solid one is the same material at full opacity.
+ */
+#ifndef X7_HANDHELD_H
+#define X7_HANDHELD_H
+
+#include <stdint.h>
+
+#include "scene.h"
+#include "setmodel.h"
+
+/* the setting in x7-settings.cfg: an id below; the first when unset */
+#define SC_HANDHELD	"handheld_color"
+#define HANDHELD_N	9
+#define HANDHELD_MODEL	"/usr/share/x7game/frontend/models/settings/r36s.x7m"
+
+const char *handheld_id(int i);		/* "transparent_purple", ... */
+const char *handheld_name(int i);	/* N_(): "Transparent purple", ... */
+uint16_t handheld_color(int i);		/* the shell's colour */
+int  handheld_opacity8(int i);		/* in eighths, 8 = solid */
+
+int  handheld_current(void);		/* the one set */
+int  handheld_set(int i);		/* saved: 0, or -1 not saved */
+
+/* the R36S m in shell i (x7m_shell()); 0 ok */
+int  handheld_shell(struct x7m *m, int i, struct x7_mesh *out);
+
+/* the R36S in shell i drawn into dst (w x h, w and h at most 320 and 240,
+ * the screen's resolution), on bg; the model is loaded on first use. 0 ok */
+int  handheld_render(int i, uint16_t *dst, int w, int h, uint16_t bg);
+/* the model and the canvases go (the page that drew it went) */
+void handheld_release(void);
+
+#endif

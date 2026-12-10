@@ -53,6 +53,8 @@ A readout in the corner, in ms	Показатель в углу, в мс
 A root shell on the USB cable	Оболочка root по USB-кабелю
 A: hop. Every hop uses some battery.	A: прыжок. Каждый прыжок расходует немного заряда.
 About handheld	О устройстве
+Accent color	Акцентный цвет
+Accent color, handheld color	Акцентный цвет, цвет консоли
 Active %s	Активно %s
 All systems	Все системы
 ALPHABETIC	ПО АЛФАВИТУ
@@ -115,6 +117,7 @@ Clear the cache	Очистить кэш
 Clear the cache?	Очистить кэш?
 CLOSE	ЗАКРЫТЬ
 Color profiles	Профили цвета
+Colors	Цвета
 Coming soon	Скоро
 CONFIRM	ПОДТВЕРДИТЬ
 CONTINUE	ДАЛЕЕ
@@ -230,7 +233,9 @@ GB	ГБ
 Genre	Жанр
 Gold	Золотой
 Graph	График
+Graphite	Графит
 Green	Зелёный
+Handheld color	Цвет консоли
 Hide Games	Скрытие игр
 Hide non-games	Скрывать не игры
 Hide unscraped files	Скрывать нераспознанные файлы
@@ -424,6 +429,7 @@ Slip through the gaps in the cartridge stacks!	Проскакивайте в щ�
 Slot %d	Слот %d
 slot 0	слот 0
 Smoke	Дымчатый
+SNES purple	Фиолетовый SNES
 SORT	СОРТИРОВКА
 SPACE	ПРОБЕЛ
 Space	Пробел
@@ -470,6 +476,12 @@ Time on battery	Время от аккумулятора
 Time set	Время установлено
 TOGGLE	ПЕРЕКЛЮЧИТЬ
 Too short (at least %d)	Слишком коротко (минимум %d)
+Transparent black	Прозрачный чёрный
+Transparent blue	Прозрачный синий
+Transparent green	Прозрачный зелёный
+Transparent orange	Прозрачный оранжевый
+Transparent purple	Прозрачный фиолетовый
+Transparent red	Прозрачный красный
 Triangle	Треугольник
 Turn off developer options	Отключить «Для разработчиков»
 Turns the console off	Выключает консоль

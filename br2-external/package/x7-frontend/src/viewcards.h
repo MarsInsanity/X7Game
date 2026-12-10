@@ -8,6 +8,10 @@
  * views there are. On the other rows it shows a little shelf of
  * cartridges in the colours the Cartridge colors setting gives them.
  *
+ * On the Colors page's rows it shows the accent in both themes (a page in
+ * miniature: the L and R pills, a picked row, a switch, a button) or the
+ * R36S in its shell, in 3D; swatches under it instead of the dots.
+ *
  * The page stays a list page (wlist.h): the card is drawn above the rows,
  * and the page's buttons go through viewcards_page_key(), which hands the
  * list's events for its own rows to the page's act() as nav.c would.
@@ -20,10 +24,13 @@
 #define VIEWCARDS_LIST_TOP	222	/* the rows start under the card */
 
 /* the rows' ids: above the page's own */
-enum { VIEWCARDS_ROW_SYSTEMS = 100, VIEWCARDS_ROW_GAMES };
+enum { VIEWCARDS_ROW_SYSTEMS = 100, VIEWCARDS_ROW_GAMES,
+       VIEWCARDS_ROW_ACCENT, VIEWCARDS_ROW_HANDHELD };
 
 /* the two choice rows, "Systems view" and "Games view" */
 void viewcards_rows(struct wlist *l);
+/* the two Colors rows, "Accent color" and "Handheld color" */
+void viewcards_color_rows(struct wlist *l);
 
 /* the views in miniature (struct view's mock) */
 void viewcards_mock_home_carousel(int x, int y, int w, int h);
@@ -35,5 +42,7 @@ void viewcards_mock_game_list(int x, int y, int w, int h);
 void viewcards_page_draw(struct page *p);
 int  viewcards_page_key(struct page *p, int k);
 int  viewcards_page_anim(struct page *p, double dt);
+/* what the card holds goes (the R36S's pictures and model) */
+void viewcards_page_leave(struct page *p);
 
 #endif
