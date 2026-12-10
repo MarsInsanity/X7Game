@@ -15,6 +15,7 @@
 
 #include "battery.h"
 #include "games.h"
+#include "i18n.h"
 #include "sysinfo.h"
 #ifdef X7_HEADLESS
 #include "main.h"
@@ -79,7 +80,7 @@ void sysinfo_kernel(char *dst, size_t n)
 	if (uname(&u) == 0)
 		snprintf(dst, n, "%s", u.release);
 	else
-		snprintf(dst, n, "unknown");
+		snprintf(dst, n, "%s", T("unknown"));
 }
 
 void sysinfo_model(char *dst, size_t n)
@@ -111,9 +112,9 @@ void sysinfo_model(char *dst, size_t n)
 	if (got != sizeof(b))
 		snprintf(dst, n, "R36SX");	/* no boot files to look at */
 	else if (!memcmp(b, magic, sizeof(b)))
-		snprintf(dst, n, "R36SX (plain boot files)");
+		snprintf(dst, n, "%s", T("R36SX (plain boot files)"));
 	else
-		snprintf(dst, n, "R36SX (V2.7 protected boot)");
+		snprintf(dst, n, "%s", T("R36SX (V2.7 protected boot)"));
 }
 
 /* the value of KEY= in the release file, "unknown" when it has none */
@@ -123,7 +124,7 @@ static void release_value(const char *key, char *dst, size_t n)
 	size_t kl = strlen(key);
 	FILE *f;
 
-	snprintf(dst, n, "unknown");
+	snprintf(dst, n, "%s", T("unknown"));
 	path_of(p, sizeof(p), RELEASE_FILE);
 	f = fopen(p, "re");
 	if (!f)

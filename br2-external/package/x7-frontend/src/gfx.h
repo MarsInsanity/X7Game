@@ -36,6 +36,25 @@ void gfx_text(int x, int top, int size, uint16_t c, const char *utf8);
 void gfx_text_center(int cx, int top, int size, uint16_t c, const char *utf8);
 void gfx_text_right(int right, int top, int size, uint16_t c, const char *utf8);
 void gfx_text_fit(char *dst, size_t n, int size, int maxw, const char *utf8);
+/* every character of the text has a glyph at size (else it shows '?') */
+int gfx_text_has(int size, const char *utf8);
+#ifdef X7_HEADLESS
+/* the test build: the characters looked up that no table had (drawn,
+ * measured or tested as '?'), counted between two snapshots */
+extern int gfx_missing;
+#endif
+/* One line of s that fits maxw px at size: its length in bytes (the
+ * spaces at its end left out); *next is where the next line starts. It
+ * breaks after the last space that fits, or between two CJK characters
+ * (not before a closing mark); a word wider than the line is cut at a
+ * character. At least one character when s is not empty. */
+size_t gfx_text_line(int size, int maxw, const char *s, const char **next);
+/* the lines gfx_text_para() makes of s */
+int gfx_text_nlines(int size, int maxw, const char *s);
+/* the paragraph s in lines of at most maxw px, the first at top y, one
+ * every lh px; the y under the last line */
+int gfx_text_para(int x, int y, int size, int lh, int maxw, uint16_t c,
+		  const char *s);
 void gfx_double_rows(int ly0, int ly1);		/* lo rows -> hi 2*ly0..2*ly1 */
 void gfx_crt_begin(void);			/* copy hi once, at effect start */
 void gfx_crt(float t, int off);		/* CRT effect on that copy */

@@ -12,6 +12,7 @@
 #include "games.h"
 #include "gfx.h"
 #include "ginfo.h"
+#include "i18n.h"
 #include "input.h"
 #include "options.h"
 #include "ripple.h"
@@ -50,12 +51,13 @@ static void update_info_size(void)
 
 		if (mb >= 1.0f)
 			snprintf(info_size, sizeof(info_size),
-				 "Size: %.1f MB", mb);
+				 T("Size: %.1f MB"), mb);
 		else
-			snprintf(info_size, sizeof(info_size), "Size: %lld KB",
+			snprintf(info_size, sizeof(info_size),
+				 T("Size: %lld KB"),
 				 (long long)((st.st_size + 1023) / 1024));
 	} else {
-		snprintf(info_size, sizeof(info_size), "Size: ?");
+		snprintf(info_size, sizeof(info_size), "%s", T("Size: ?"));
 	}
 }
 
@@ -65,7 +67,7 @@ static void emu_label(const char *emu, char *dst, size_t n)
 	if (!strcmp(emu, "pcsx4all"))
 		snprintf(dst, n, "PCSX4All");
 	else
-		snprintf(dst, n, "RetroArch: %s", emu);
+		snprintf(dst, n, T("RetroArch: %s"), emu);
 }
 
 /* the options panel's rows. The Emulator row is row 0 and selectable
@@ -85,16 +87,17 @@ static void auto_row(char *dst, size_t n, const struct gsystem *s, int sys)
 {
 	char name[64], fit[64];
 	const char *slash = strstr(s->name, " / ");
-	const char *val = colors_auto_for(sys) ? "On" : "Off";
+	const char *val = colors_auto_for(sys) ? T("On") : T("Off");
 	int room;
 
 	snprintf(name, sizeof(name), "%.*s",
 		 slash ? (int)(slash - s->name) : (int)strlen(s->name),
 		 s->name);
-	snprintf(dst, n, "Automatic colors for : < %s >", val);
+	/* the room the name has: the row's own words without it */
+	snprintf(dst, n, T("Automatic colors for %s: < %s >"), "", val);
 	room = OPT_W - 40 - gfx_text_width(16, dst);
 	gfx_text_fit(fit, sizeof(fit), 16, room > 40 ? room : 40, name);
-	snprintf(dst, n, "Automatic colors for %s: < %s >", fit, val);
+	snprintf(dst, n, T("Automatic colors for %s: < %s >"), fit, val);
 }
 
 /* Build the panel's rows once, so the drawing and the key handling can
@@ -115,21 +118,22 @@ static int opt_rows(const struct gsystem *s, int sys,
 	if (!panel_home) {
 		/* first: what the game is (the description and the rest of
 		 * its metadata, ginfo.c) */
-		snprintf(lab[n], sizeof(lab[n]), "Game info");
+		snprintf(lab[n], sizeof(lab[n]), "%s", T("Game info"));
 		kinds[n] = ROW_INFO;
 		labels[n] = lab[n];
 		n++;
-		snprintf(lab[n], sizeof(lab[n]), "Rename");
+		snprintf(lab[n], sizeof(lab[n]), "%s", T("Rename"));
 		kinds[n] = ROW_RENAME;
 		labels[n] = lab[n];
 		n++;
 	}
-	snprintf(lab[n], sizeof(lab[n]), "Search this system");
+	snprintf(lab[n], sizeof(lab[n]), "%s", T("Search this system"));
 	kinds[n] = ROW_SEARCH;
 	labels[n] = lab[n];
 	n++;
 	if (!panel_home && colors_shell_ref(sys, NULL)) {
-		snprintf(lab[n], sizeof(lab[n]), "Change cartridge color");
+		snprintf(lab[n], sizeof(lab[n]), "%s",
+			 T("Change cartridge color"));
 		kinds[n] = ROW_COLOUR;
 		labels[n] = lab[n];
 		n++;
@@ -137,7 +141,7 @@ static int opt_rows(const struct gsystem *s, int sys,
 	if (!panel_home) {
 		/* Delete stays last: the destructive row is never next to
 		 * Rename/Search when the list changes */
-		snprintf(lab[n], sizeof(lab[n]), "Delete");
+		snprintf(lab[n], sizeof(lab[n]), "%s", T("Delete"));
 		kinds[n] = ROW_DELETE;
 		labels[n] = lab[n];
 		n++;
@@ -168,11 +172,11 @@ static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
 				break;
 		emu_label(i < s->nemu ? s->emu[i] : s->emu[0], elabel,
 			  sizeof(elabel));
-		snprintf(dst, n, "Emulator: < System default (%s) >",
+		snprintf(dst, n, T("Emulator: < System default (%s) >"),
 			 elabel);
 	} else {
 		emu_label(s->emu[emu_choice - 1], elabel, sizeof(elabel));
-		snprintf(dst, n, "Emulator: < %s >", elabel);
+		snprintf(dst, n, T("Emulator: < %s >"), elabel);
 	}
 }
 
@@ -230,14 +234,14 @@ void draw_options(void)
 	gfx_text(110, T + 16, 20, C_INK, buf);
 	y = T + 48;
 	if (panel_home) {
-		snprintf(line, sizeof(line), "%d game%s", s->ngames,
-			 s->ngames == 1 ? "" : "s");
+		snprintf(line, sizeof(line), i18n_ntr("%d games", s->ngames),
+			 s->ngames);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
 		gfx_text(110, y, 15, C_INK, buf);
 		y += 22;
 		if (s->nemu == 1) {
 			emu_label(s->emu[0], elab, sizeof(elab));
-			snprintf(buf, sizeof(buf), "Emulator: %s", elab);
+			snprintf(buf, sizeof(buf), T("Emulator: %s"), elab);
 			gfx_text(110, y, 15, C_INK, buf);
 			y += 22;
 		}
@@ -246,11 +250,11 @@ void draw_options(void)
 		const char *base = strrchr(g->file, '/');
 
 		base = base ? base + 1 : g->file;
-		snprintf(line, sizeof(line), "System: %s", s->name);
+		snprintf(line, sizeof(line), T("System: %s"), s->name);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
 		gfx_text(110, y, 15, C_INK, buf);
 		y += 22;
-		snprintf(line, sizeof(line), "File: %s", base);
+		snprintf(line, sizeof(line), T("File: %s"), base);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
 		gfx_text(110, y, 15, C_INK, buf);
 		y += 22;
@@ -258,7 +262,7 @@ void draw_options(void)
 		y += 22;
 		if (s->nemu == 1) {
 			emu_label(s->emu[0], elab, sizeof(elab));
-			snprintf(buf, sizeof(buf), "Emulator: %s", elab);
+			snprintf(buf, sizeof(buf), T("Emulator: %s"), elab);
 			gfx_text(110, y, 15, C_INK, buf);
 			y += 22;
 		}
@@ -281,7 +285,7 @@ void draw_options(void)
 void draw_delete(void)
 {
 	const struct ggame *g = &cur_games[sel_game];
-	static const char *const rows[] = { "Cancel", "Delete" };
+	static const char *const rows[] = { N_("Cancel"), N_("Delete") };
 	char buf[160], line[160];
 	int h, T, y, i;
 
@@ -296,25 +300,25 @@ void draw_delete(void)
 	h = 70 + 22 * 3 + 34 * 2;
 	T = (480 - h) / 2;
 	draw_panel_chrome(OPT_X, T, OPT_W, h);
-	gfx_text(110, T + 16, 20, C_INK, "Delete this game?");
+	gfx_text(110, T + 16, 20, C_INK, T("Delete this game?"));
 	y = T + 48;
-	snprintf(line, sizeof(line), "\"%s\"", g->name);
+	snprintf(line, sizeof(line), T("\"%s\""), g->name);
 	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
 	gfx_text(110, y, 15, C_INK, buf);
 	y += 22;
 	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40,
-		     "The game file and its picture are removed from "
-		     "X7DATA.");
+		     T("The game file and its picture are removed from "
+		     "X7DATA."));
 	gfx_text(110, y, 15, C_INK, buf);
 	y += 22;
-	gfx_text(110, y, 15, C_INK, "Saves and save states are kept.");
+	gfx_text(110, y, 15, C_INK, T("Saves and save states are kept."));
 	y = del_row_y(0);	/* 48 + 3*22 + 10: rows after the info */
 	for (i = 0; i < 2; i++) {
 		if (i == del_sel) {
 			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-			gfx_text(110, y + 7, 16, C_ACCENT, rows[i]);
+			gfx_text(110, y + 7, 16, C_ACCENT, T(rows[i]));
 		} else {
-			gfx_text(110, y + 7, 16, C_INK, rows[i]);
+			gfx_text(110, y + 7, 16, C_INK, T(rows[i]));
 		}
 		y += 34;
 	}
@@ -386,7 +390,7 @@ static void emu_cycle(int right)
 			next = 1;
 		if (settings_set(s->folder, "*", "emulator",
 				 s->emu[next - 1])) {
-			set_toast("Could not save the setting.");
+			set_toast(T("Could not save the setting."));
 			return;
 		}
 		emu_choice = next;
@@ -399,7 +403,7 @@ static void emu_cycle(int right)
 			return;
 		if (settings_set(s->folder, entry, "emulator",
 				 next ? s->emu[next - 1] : NULL)) {
-			set_toast("Could not save the setting.");
+			set_toast(T("Could not save the setting."));
 			return;
 		}
 		emu_choice = next;
@@ -440,7 +444,7 @@ static void do_delete(void)
 	rc = games_delete(cur_sys, sel_game);
 	if (rc == -2) {
 		/* the files could not be removed: nothing changed */
-		set_toast("Could not delete the game.");
+		set_toast(T("Could not delete the game."));
 		panel = 1;
 		ui_seq++;
 		return;
@@ -489,12 +493,12 @@ static void do_delete(void)
 	}
 	if (rc == -1)
 		snprintf(msg, sizeof(msg),
-			 "Deleted %s (gamelist.xml not updated)", name);
+			 T("Deleted %s (gamelist.xml not updated)"), name);
 	else if (rc == -3)
 		snprintf(msg, sizeof(msg),
-			 "Could not delete everything of %s", name);
+			 T("Could not delete everything of %s"), name);
 	else
-		snprintf(msg, sizeof(msg), "Deleted %s", name);
+		snprintf(msg, sizeof(msg), T("Deleted %s"), name);
 	set_toast(msg);
 	ui_seq++;
 }
@@ -542,11 +546,11 @@ static const char *col_name(int idx)
 	int p;
 
 	if (idx == 0)
-		return "Original";
+		return T("Original");
 	if (col_has_auto && idx == 1)
-		return "Auto";
+		return T("Auto");
 	p = col_preset(idx);
-	return colors_preset_label(p);
+	return T(colors_preset_label(p));
 }
 
 static const char *col_value(int idx)
@@ -609,7 +613,10 @@ int color_page_open(void)
 
 static void col_hint(int *cursor, const char *key, const char *label)
 {
-	int lw = gfx_text_width(12, label);
+	int lw;
+
+	label = T(label);
+	lw = gfx_text_width(12, label);
 	int gw = 25 + lw;
 	int gx = *cursor - gw;
 
@@ -636,10 +643,10 @@ void draw_color_page(void)
 	sw = col_swatch(col_sel);
 	gfx_fill(190, 376, 20, 20, sw);
 	gfx_ring(200.0f, 386.0f, 10.0f, 1.0f, C_INK3);
-	snprintf(buf, sizeof(buf), "< %s >", col_name(col_sel));
+	snprintf(buf, sizeof(buf), T("< %s >"), col_name(col_sel));
 	gfx_text_center(335, 378, 16, C_INK, buf);
-	col_hint(&cursor, "A", "KEEP");
-	col_hint(&cursor, "B", "CANCEL");
+	col_hint(&cursor, "A", N_("KEEP"));
+	col_hint(&cursor, "B", N_("CANCEL"));
 }
 
 /* the system's automatic colours: Left/Right or A flips them and saves
@@ -647,7 +654,7 @@ void draw_color_page(void)
 static void auto_toggle(int sys)
 {
 	if (colors_auto_toggle_system(sys))
-		set_toast("Could not save the setting.");
+		set_toast(T("Could not save the setting."));
 	ui_seq++;
 }
 
@@ -690,7 +697,7 @@ void panel_key(int k)
 				ui_seq++;
 			} else if (colors_set_choice(col_sys, col_game,
 						     want)) {
-				set_toast("Could not save the setting.");
+				set_toast(T("Could not save the setting."));
 			} else {
 				colors_preview_clear();
 				panel = 0;

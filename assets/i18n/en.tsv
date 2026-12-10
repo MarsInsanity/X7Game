@@ -1,0 +1,8 @@
+# English plural forms: the keys the C code passes to i18n_ntr(), with
+# their singular and plural ("one | other"). Every other English string is
+# its own key and has no line here. A key of this file is a plural in
+# every language (tools/i18n/gen.py, check.py).
+# key	one | other
+%d Games	1 Game | %d Games
+%d games	1 game | %d games
+You are now %d steps away from being a developer	You are now 1 step away from being a developer | You are now %d steps away from being a developer

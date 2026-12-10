@@ -29,6 +29,7 @@
 #include "frame.h"
 #include "games.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "ingame.h"
 #include "input.h"
 #include "launch.h"
@@ -305,7 +306,8 @@ void start_game(void)
 	if (cur_ngames <= 0 || sel_game >= cur_ngames)
 		return;
 	if (game_running()) {
-		set_toast("A game is already running (started from the USB shell?)");
+		set_toast(T("A game is already running (started from the "
+			    "USB shell?)"));
 		return;
 	}
 	write_state_file();
@@ -455,7 +457,8 @@ static char app_exec[96], app_name[32];
 void start_app(const char *exec, const char *id)
 {
 	if (game_running()) {
-		set_toast("A game is already running (started from the USB shell?)");
+		set_toast(T("A game is already running (started from the "
+			    "USB shell?)"));
 		return;
 	}
 	snprintf(app_exec, sizeof(app_exec), "%s", exec);
@@ -523,7 +526,8 @@ static void run_app(void)
 	black_done = 0;
 	app_launch = 0;
 	if (game_running()) {
-		set_toast("A game is already running (started from the USB shell?)");
+		set_toast(T("A game is already running (started from the "
+			    "USB shell?)"));
 		state = ST_PAGE;
 		trans_t = 0;
 		force_next_full = 1;
@@ -576,13 +580,14 @@ static void run_app(void)
 
 	msg[0] = 0;
 	if (pid < 0)
-		snprintf(msg, sizeof(msg), "Could not start the app.");
+		snprintf(msg, sizeof(msg), "%s", T("Could not start the app."));
 	else if (WIFSIGNALED(status))
-		snprintf(msg, sizeof(msg), "The app crashed (signal %d). Log: "
-			 "/share/system/logs/last-game.log", WTERMSIG(status));
+		snprintf(msg, sizeof(msg), T("The app crashed (signal %d). "
+			 "Log: /share/system/logs/last-game.log"),
+			 WTERMSIG(status));
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
-		snprintf(msg, sizeof(msg), "The app stopped with error %d. "
-			 "Log: /share/system/logs/last-game.log",
+		snprintf(msg, sizeof(msg), T("The app stopped with error %d. "
+			 "Log: /share/system/logs/last-game.log"),
 			 WEXITSTATUS(status));
 	if (gfx_alloc())
 		to_browser();
@@ -673,7 +678,8 @@ void run_game(void)
 	 * USB shell during the launch animation would make x7-launch refuse
 	 * (exit 4); say so instead and stay on the Game page */
 	if (game_running()) {
-		set_toast("A game is already running (started from the USB shell?)");
+		set_toast(T("A game is already running (started from the "
+			    "USB shell?)"));
 		state = ST_GAME;
 		trans_t = 0;
 		force_next_full = 1;
@@ -739,16 +745,17 @@ void run_game(void)
 	overlay_resync();	/* the game showed its own volume steps */
 	msg[0] = 0;
 	if (pid < 0)
-		snprintf(msg, sizeof(msg), "Could not start the emulator.");
+		snprintf(msg, sizeof(msg), "%s",
+			 T("Could not start the emulator."));
 	else if (WIFSIGNALED(status))
 		snprintf(msg, sizeof(msg),
-			 "The emulator crashed (signal %d). Log: "
-			 "/share/system/logs/last-game.log",
+			 T("The emulator crashed (signal %d). Log: "
+			 "/share/system/logs/last-game.log"),
 			 WTERMSIG(status));
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
 		snprintf(msg, sizeof(msg),
-			 "The emulator stopped with error %d. Log: "
-			 "/share/system/logs/last-game.log",
+			 T("The emulator stopped with error %d. Log: "
+			 "/share/system/logs/last-game.log"),
 			 WEXITSTATUS(status));
 	else {
 		/* the exFAT driver turns X7DATA read-only after an error,
@@ -822,7 +829,8 @@ void run_repair(void)
 	pid = 0;
 #endif
 	if (pid < 0 || !WIFEXITED(status) || WEXITSTATUS(status) >= 2)
-		set_toast("X7DATA still has problems: check the card on a PC.");
+		set_toast(T("X7DATA still has problems: check the card on "
+			    "a PC."));
 #ifndef X7_HEADLESS
 	if (fb_open())
 		to_browser();

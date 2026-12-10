@@ -28,6 +28,17 @@ void overlay_draw_if_up(void);
  * test build, after it wrote the file) */
 void overlay_poll_now(void);
 
+/* Over the in-game menu (ingame.c), which is drawn whole each time: the
+ * same steps and timing, in the emulators' dark look. open: when the menu
+ * comes up (the steps made in the game are not shown again); tick: every
+ * pass of its loop, before drawing: 1 when the pill looks different (the
+ * menu is to be drawn), and *wait_ms lowered to when it next will (or
+ * the file's next look); draw: last, over the menu; close: as it goes */
+void overlay_menu_open(void);
+int  overlay_menu_tick(int *wait_ms);
+void overlay_menu_draw(void);
+void overlay_menu_close(void);
+
 
 /* as toast.h's */
 int  overlay_changed(void);

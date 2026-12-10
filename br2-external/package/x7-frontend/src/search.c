@@ -16,6 +16,7 @@
 #include "frame.h"
 #include "games.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "input.h"
 #include "kbd.h"
 #include "main.h"
@@ -390,7 +391,7 @@ static void show_search_loading(void)
 		return;
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, 480, C_BG);
-	gfx_text_center(320, 232, 16, C_INK2, "Loading games...");
+	gfx_text_center(320, 232, 16, C_INK2, T("Loading games..."));
 	fb_present(gfx_hi[0], 0, 480);
 	/* every row of the screen changed behind draw_frame()'s back */
 	prev_hy0 = 0;
@@ -443,14 +444,15 @@ static void rename_save(void)
 
 	if (ni < 0) {
 		if (ni == -2)
-			set_toast("gamelist.xml is damaged: rename not saved");
+			set_toast(T("gamelist.xml is damaged: rename not "
+				    "saved"));
 		else if (ni == -3)
-			set_toast("Could not save the name: the card "
-				  "refused the write.");
+			set_toast(T("Could not save the name: the card "
+				  "refused the write."));
 		else if (ni == -4)
-			set_toast("gamelist.xml is too big to edit");
+			set_toast(T("gamelist.xml is too big to edit"));
 		else
-			set_toast("Could not save the name.");
+			set_toast(T("Could not save the name."));
 		return;
 	}
 	sel_game = ni;
@@ -486,20 +488,19 @@ static void open_result(void)
 
 /* the hint groups of the page while the keyboard has the focus, for
  * draw_ui(): the letters and labels (the arrays stay valid until the
- * next call) and how many fit. 0 when the results have the focus (ui.c
- * has the hints of that). The line is right-aligned to x 630 with 10 px
- * between the groups; when it would be wider than the screen allows,
- * the last group (A TYPE) goes. */
+ * next call) and how many there are. 0 when the results have the focus
+ * (ui.c has the hints of that). draw_hints() shortens a line that is
+ * wider than the screen, from the left. */
 int search_hints(const char *const **letters, const char *const **labels)
 {
 	static const char *const sl[] = { "X", "Y", "B", "START", "A" };
 	static const char *const rl[] = { "SELECT", "X", "Y", "B", "START",
 		"A" };
-	static const char *sn[5] = { "SHIFT", "SPACE", "DELETE", "RESULTS",
-		"TYPE" };
-	static const char *rn[6] = { "CANCEL", "SHIFT", "SPACE", "DELETE",
-		"SAVE", "TYPE" };
-	int n = search_ren ? 6 : 5, i, total;
+	static const char *sn[5] = { N_("SHIFT"), N_("SPACE"), N_("DELETE"),
+		N_("RESULTS"), N_("TYPE") };
+	static const char *rn[6] = { N_("CANCEL"), N_("SHIFT"), N_("SPACE"),
+		N_("DELETE"), N_("SAVE"), N_("TYPE") };
+	int n = search_ren ? 6 : 5;
 
 	if (!search_ren && !kbd_focus_on())
 		return 0;
@@ -507,19 +508,8 @@ int search_hints(const char *const **letters, const char *const **labels)
 	*labels = search_ren ? rn : sn;
 	/* B closes the page while the query is truly empty (not even
 	 * spaces), deletes a character otherwise */
-	sn[2] = srch_text[0] ? "DELETE" : "CLOSE";
-	for (;;) {
-		total = 10 * (n - 1);
-		for (i = 0; i < n; i++) {
-			int bw = (*letters)[i][1] ?
-				 gfx_text_width(12, (*letters)[i]) + 16 : 20;
-
-			total += bw + 5 + gfx_text_width(12, (*labels)[i]);
-		}
-		if (total <= 620 || n <= 2)
-			break;
-		n--;
-	}
+	sn[2] = srch_text[0] ? N_("DELETE") : N_("CLOSE");
+	/* a line too wide for the screen is draw_hints()'s to shorten */
 	return n;
 }
 
@@ -533,13 +523,13 @@ void draw_search(void)
 	int i, win, y, titlew = 560;
 
 	if (search_ren)
-		snprintf(title, sizeof(title), "Rename");
+		snprintf(title, sizeof(title), "%s", T("Rename"));
 	else if (search_all)
-		snprintf(title, sizeof(title), "Search all games");
+		snprintf(title, sizeof(title), "%s", T("Search all games"));
 	else {
 		const struct gsystem *s = games_get(srch_sys);
 
-		snprintf(title, sizeof(title), "Search %s",
+		snprintf(title, sizeof(title), T("Search %s"),
 			 s ? s->name : "?");
 	}
 	/* the count line: nothing when there is no query. The title
@@ -547,12 +537,11 @@ void draw_search(void)
 	count[0] = 0;
 	if (!search_ren && res_hasq) {
 		if (!res_total)
-			snprintf(count, sizeof(count), "No games found");
-		else if (res_total == 1)
-			snprintf(count, sizeof(count), "1 game");
+			snprintf(count, sizeof(count), "%s",
+				 T("No games found"));
 		else
-			snprintf(count, sizeof(count), "%d games",
-				 res_total);
+			snprintf(count, sizeof(count),
+				 i18n_ntr("%d games", res_total), res_total);
 		titlew -= gfx_text_width(12, count) + 12;
 	}
 	gfx_text_fit(buf, sizeof(buf), 20, titlew, title);
@@ -580,7 +569,7 @@ void draw_search(void)
 		gfx_fill(52 + tw - off + 2, 104, 2, 24, C_ACCENT);
 		gfx_set_clip(c[0], c[1], c[2], c[3]);
 	} else {
-		gfx_text(52, 106, 20, C_INK2, "Type a name");
+		gfx_text(52, 106, 20, C_INK2, T("Type a name"));
 	}
 	if (!search_ren) {
 		/* the rows: the window scrolls to keep the selected one

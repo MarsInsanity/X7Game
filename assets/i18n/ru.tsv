@@ -1,18 +1,19 @@
 # Russian - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
-%d game%s	1 игра | %d игры | %d игр
-%d Games	1 игра | %d игры | %d игр
-%d games	1 игра | %d игры | %d игр
+%d Games	%d игра | %d игры | %d игр
+%d games	%d игра | %d игры | %d игр
 %d%% used - %s free	%d%% занято - %s свободно
 %d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d ДП
+%d:%02d:%02d PM	%d:%02d:%02d ПП
+%d:%02dAM	%d:%02d ДП
+%d:%02dPM	%d:%02d ПП
 %s of %s	%s из %s
 %s, X7 Game %s	%s, X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- настройки экрана: яркость, авто-затемнение и авто-сон
 - the per-game choices: emulators and cartridge colors	- выбор для каждой игры: эмуляторы и цвета картриджа
 - the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- системные настройки: тема, уменьшение анимации, формат часов, имя устройства и остальное из x7-settings.cfg
-1 Game	1 игра
-1 game	1 игра
 1 min	1 мин
 10 min	10 мин
 2 min	2 мин
@@ -26,17 +27,22 @@ A game is already running (started from the USB shell?)	Игра уже запу
 A readout in the corner, in ms	Показатель в углу, в мс
 About handheld	О устройстве
 All systems	Все системы
+ALPHABETIC	ПО АЛФАВИТУ
+AM	ДП
 AM/PM	AM/PM
+An emulator is running: RetroArch settings not reset	Запущен эмулятор: настройки RetroArch не сброшены
+Applications	Приложения
 Apps	Приложения
 Attribution	Атрибуция
+Auto	Авто
 Auto-dim	Авто-затемнение
 Auto-sleep	Авто-сон
 Automatic colors for %s: < %s >	Автоцвета для %s: < %s >
-Automatic colors for : < %s >	Автоцвета для : < %s >
 Automatic colors from the pictures	Автоцвета по изображениям
 BACK	НАЗАД
 Battery	Аккумулятор
-big card.	большой карте.
+Black	Чёрный
+Blue	Синий
 Blue light care	Защита от синего света
 Build number	Номер сборки
 Buttons	Кнопки
@@ -48,24 +54,28 @@ Change cartridge color	Изменить цвет картриджа
 Charger	Зарядное устройство
 Cheat files go here:	Файлы читов находятся здесь:
 Cheats	Читы
-Check and repair it now? It takes about a minute on a	Проверить и восстановить сейчас? Это займёт около минуты на
+Check and repair it now? It takes about a minute on a big card.	Проверить и восстановить сейчас? На большой карте это займёт около минуты.
 Child mode	Детский режим
 Circle	Круг
 CLOSE	ЗАКРЫТЬ
 Color profiles	Профили цвета
+Coming soon	Скоро
 CONFIRM	ПОДТВЕРДИТЬ
-console hung. It may be damaged, and games may then fail	консоль зависла. Он может быть повреждён, и игры могут не
 Continue	Продолжить
 Controls	Управление
+Copy games to X7DATA/roms/<system> on a PC.	Скопируйте игры в X7DATA/roms/<система> на ПК.
 Could not delete everything of %s	Не удалось удалить всё для %s
 Could not delete the game.	Не удалось удалить игру.
 Could not reset the cartridge colors	Не удалось сбросить цвета картриджа
+Could not reset the RetroArch settings	Не удалось сбросить настройки RetroArch
+Could not reset the RetroArch settings (error %d)	Не удалось сбросить настройки RetroArch (ошибка %d)
 Could not save the name	Не удалось сохранить имя
 Could not save the name.	Не удалось сохранить имя.
 Could not save the name: the card refused the write.	Не удалось сохранить имя: карта отклонила запись.
 Could not save the setting	Не удалось сохранить настройку
 Could not save the setting.	Не удалось сохранить настройку.
 Could not set the clock	Не удалось установить часы
+Could not start the app.	Не удалось запустить приложение.
 Could not start the emulator.	Не удалось запустить эмулятор.
 Cross	Крест
 Customization	Настройка вида
@@ -74,6 +84,8 @@ Dark mode, sleep, brightness	Тёмная тема, сон, яркость
 Date	Дата
 Date set	Дата установлена
 Day	День
+DEFAULT ORDER	ПО УМОЛЧАНИЮ
+DELETE	УДАЛИТЬ
 Delete	Удалить
 Delete this game?	Удалить эту игру?
 Deleted %s	%s удалена
@@ -85,11 +97,13 @@ Device lock	Блокировка устройства
 Device lock, child mode	Блокировка устройства, детский режим
 Device name	Имя устройства
 Display	Экран
+Done	Готово
 Empty	Пусто
 Emulator: %s	Эмулятор: %s
 Emulator: < %s >	Эмулятор: < %s >
 Emulator: < System default (%s) >	Эмулятор: < По умолчанию (%s) >
 Everything moves as designed	Всё движется как задумано
+Exit App	Выйти из приложения
 Exit Game	Выйти из игры
 fast forward	ускорение
 File: %s	Файл: %s
@@ -110,11 +124,13 @@ Game info	Информация об игре
 gamelist.xml is damaged: rename not saved	gamelist.xml повреждён: переименование не сохранено
 gamelist.xml is too big to edit	gamelist.xml слишком большой для правки
 Games	Игры
-games show what the Cartridge colors setting gives them.	игры показывают то, что задаёт настройка «Цвета картриджа».
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Игры, сохранения, состояния, снимки экрана и собственные настройки эмуляторов не затрагиваются.
 Genre	Жанр
+Gold	Золотой
+Green	Зелёный
 Hooray! You are now a developer	Ура! Теперь вы разработчик
 Hour	Час
+KEEP	ОСТАВИТЬ
 Kernel version	Версия ядра
 KEYBOARD	КЛАВИАТУРА
 L1 / R1	L1 / R1
@@ -152,21 +168,28 @@ Now set the time	Теперь установите время
 Off	Выкл.
 On	Вкл.
 OPEN	ОТКРЫТЬ
+Open	Открыть
 OPTIONS	ПАРАМЕТРЫ
+Orange	Оранжевый
+Original	Оригинал
 Overwrite slot %d?	Перезаписать слот %d?
 Pages and consoles open instantly	Страницы и консоли открываются мгновенно
 pause	пауза
 Per system	По системам
+Pink	Розовый
 Players	Игроки
 Plugged in	Подключено
+PM	ПП
 Preparing memory, the game starts in a few seconds...	Подготовка памяти, игра начнётся через несколько секунд...
 Publisher	Издатель
+Purple	Фиолетовый
 Quick save	Быстрое сохранение
 quit the game	выйти из игры
 R36SX (plain boot files)	R36SX (простые загрузочные файлы)
 R36SX (V2.7 protected boot)	R36SX (защищённая загрузка V2.7)
 Rating	Рейтинг
 Reading mode	Режим чтения
+Red	Красный
 Reduce motion	Уменьшить анимацию
 Released	Выпуск
 Rename	Переименовать
@@ -176,9 +199,15 @@ Reset all settings	Сбросить все настройки
 Reset all settings?	Сбросить все настройки?
 Reset cartridge colors	Сбросить цвета картриджа
 Reset cartridge colors?	Сбросить цвета картриджа?
+Reset RetroArch settings	Сбросить настройки RetroArch
+Reset RetroArch settings?	Сбросить настройки RetroArch?
 Reset, but not everything could be saved	Сброшено, но не всё удалось сохранить
+RESULTS	РЕЗУЛЬТАТЫ
 RetroArch menu	Меню RetroArch
+RetroArch settings reset	Настройки RetroArch сброшены
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Настройки RetroArch вернутся к заводским: управление, горячие клавиши и параметры меню. Старый файл сохранится как retroarch.cfg.old. Игры, сохранения и параметры ядер не затрагиваются.
 RetroArch: %s	RetroArch: %s
+SAVE	СОХРАНИТЬ
 Save	Сохранить
 save state	сохранить состояние
 Saved	Сохранено
@@ -194,6 +223,7 @@ Search %s	Поиск: %s
 Search all games	Искать все игры
 Search this system	Искать в этой системе
 Security	Безопасность
+SELECT	ВЫБРАТЬ
 SET	УСТАНОВИТЬ
 Set	Установить
 Set the date	Установить дату
@@ -201,11 +231,18 @@ Set the time	Установить время
 Set, but not saved for the next start	Установлено, но не сохранено для следующего запуска
 Settings	Настройки
 Settings reset	Настройки сброшены
+SHIFT	SHIFT
+Shift	Shift
 Show frame time	Показывать время кадра
 Size: %.1f MB	Размер: %.1f МБ
 Size: %lld KB	Размер: %lld КБ
 Size: ?	Размер: ?
 Slot %d	Слот %d
+slot 0	слот 0
+Smoke	Дымчатый
+SORT	СОРТИРОВКА
+SPACE	ПРОБЕЛ
+Space	Пробел
 Square	Квадрат
 state slot - / +	слот состояния - / +
 Status	Состояние
@@ -216,8 +253,12 @@ System	Система
 System profiles	Профили системы
 System: %s	Система: %s
 Systems	Системы
+Teal	Бирюзовый
 The %s page is coming soon.	Страница %s скоро появится.
-The colors picked for single games are forgotten: those	Цвета, выбранные для отдельных игр, забываются:
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	Приложение аварийно завершилось (сигнал %d). Журнал: /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	Приложение остановилось с ошибкой %d. Журнал: /share/system/logs/last-game.log
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Цвета, выбранные для отдельных игр, будут забыты: эти игры покажут то, что задаёт настройка «Цвета картриджа».
+The data partition (X7DATA) is not ready.	Раздел данных (X7DATA) не готов.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Эмулятор упал (сигнал %d). Журнал: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Эмулятор остановился с ошибкой %d. Журнал: /share/system/logs/last-game.log
 The game can't take commands yet.	Игра пока не принимает команды.
@@ -230,18 +271,19 @@ This puts these back to what they were when the console was new:	Это верн
 Time	Время
 Time & date	Время и дата
 Time set	Время установлено
-time, for example because the battery ran out or the	время, например потому что сел аккумулятор или
-to save.	сохраняться.
+TOGGLE	ПЕРЕКЛЮЧИТЬ
 Triangle	Треугольник
 Turn off developer options	Отключить «Для разработчиков»
 Turns the console off	Выключает консоль
+TYPE	ВВОД
 Type a name	Введите имя
 unknown	неизвестно
 Up time	Время работы
 View power management	Управление питанием
 Which systems have them	Какие системы их имеют
+White	Белый
 X7 Game version	Версия X7 Game
-X7DATA (your games and saves) was not closed cleanly last	X7DATA (ваши игры и сохранения) не был корректно закрыт в прошлый
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (ваши игры и сохранения) в прошлый раз не был закрыт корректно — например, сел аккумулятор или консоль зависла. Он может быть повреждён, и игры могут не сохраняться.
 X7DATA free	X7DATA свободно
 X7DATA is almost full: games may not save.	X7DATA почти заполнен: игры могут не сохраняться.
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA только для чтения: игры не будут сохраняться. Проверьте карту на ПК.
@@ -249,5 +291,6 @@ X7DATA still has problems: check the card on a PC.	В X7DATA всё ещё ес�
 X7DATA total	X7DATA всего
 X7DATA used	X7DATA занято
 Year	Год
+Yellow	Жёлтый
 Yes	Да
-You are now %d step%s away from being a developer	Вам осталось %d шаг%s до статуса разработчика
+You are now %d steps away from being a developer	Вам остался %d шаг до статуса разработчика | Вам осталось %d шага до статуса разработчика | Вам осталось %d шагов до статуса разработчика

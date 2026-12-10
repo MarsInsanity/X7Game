@@ -17,13 +17,30 @@ Code points 32..255 (Latin-1), contiguous; 127..159 are empty glyphs
 (w = h = adv = 0). Every glyph: bounding box from font.getbbox(ch,
 anchor='ls') relative to the baseline origin, rendered into an 'L' image of
 that size, advance in 1/64 px.
+
+A second, sparse table per size (not 48: the clock's digits) holds what
+the translations need beyond Latin-1: the Cyrillic block U+0400..U+045F
+and a few typographic marks (dashes, curly quotes, the ellipsis, ...),
+those of EXTRA_CPS that Roboto has. Its code points are a sorted array
+beside the glyphs; the Latin-1 tables are unchanged by it.
 """
+import os
 import sys
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ttfcmap  # noqa: E402
 
 SIZES = (12, 15, 16, 20, 24, 48)
 FIRST, LAST = 32, 255                 # Latin-1, contiguous
 EMPTY = set(range(127, 160))          # no glyph on the screen uses them
+EXTRA_SIZES = (12, 15, 16, 20, 24)
+# Cyrillic (Russian and its neighbours), OE ligatures, dashes, quotes,
+# bullet, ellipsis, single guillemets, euro, numero, trade mark
+EXTRA_CPS = (list(range(0x400, 0x460)) +
+             [0x152, 0x153, 0x2013, 0x2014, 0x2018, 0x2019, 0x201A, 0x201C,
+              0x201D, 0x201E, 0x2022, 0x2026, 0x2039, 0x203A, 0x20AC,
+              0x2116, 0x2122])
 
 
 def load(path, size):
@@ -53,7 +70,14 @@ def rasterize(font, ch):
     return w, h, x0, y0, img.tobytes()
 
 
-def build(path, size):
+def extra_cps(path):
+    """EXTRA_CPS that the font has, sorted."""
+    have = ttfcmap.code_points(path)
+    return sorted(cp for cp in EXTRA_CPS if cp in have)
+
+
+def build(path, size, cps=None):
+    """The glyphs of size: Latin-1 (cps None) or the sorted code points."""
     font = load(path, size)
     ascent, descent = font.getmetrics()
     if not (0 <= ascent <= 255 and 0 <= descent <= 255):
@@ -61,9 +85,9 @@ def build(path, size):
                          % (size, ascent, descent))
     glyphs = []
     alpha = bytearray()
-    for cp in range(FIRST, LAST + 1):
+    for cp in (cps if cps is not None else range(FIRST, LAST + 1)):
         ch = chr(cp)
-        if cp in EMPTY:
+        if cps is None and cp in EMPTY:
             w = h = xoff = yoff = 0
             adv = 0
             data = b''
@@ -82,7 +106,7 @@ def build(path, size):
         glyphs.append((len(alpha), w, h, xoff, yoff, adv))
         alpha += data
     return {'size': size, 'ascent': ascent, 'descent': descent,
-            'glyphs': glyphs, 'alpha': bytes(alpha)}
+            'glyphs': glyphs, 'alpha': bytes(alpha), 'cps': cps}
 
 
 HEADER = """\
@@ -101,7 +125,9 @@ HEADER = """\
  * https://github.com/google/fonts/tree/main/ofl/roboto
  *
  * Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16,
- * 20, 24 and 48; 8-bit coverage bitmaps, advances in 1/64 px.
+ * 20, 24 and 48; 8-bit coverage bitmaps, advances in 1/64 px. Beside each
+ * size but 48, a sparse table (x7_roboto<size>x): Cyrillic and a few
+ * typographic marks, its code points in cps[].
  */
 
 #ifndef X7_FONT_ROBOTO_H
@@ -118,7 +144,9 @@ struct x7_glyph {
 
 struct x7_font {
 \tuint8_t size, ascent, descent, pad;
-\tuint16_t first, count;\t\t/* 32, 224 */
+\tuint16_t first, count;\t\t/* 32, 224; a sparse table: 0, n */
+\tconst uint16_t *cps;\t\t/* NULL: first..first+count-1; else the
+\t\t\t\t\t   count code points, sorted */
 \tconst struct x7_glyph *glyphs;
 \tconst uint8_t *alpha;\t\t/* 8-bit coverage, rows of w bytes */
 };
@@ -130,7 +158,8 @@ FOOTER = """\
 
 
 def emit_font(f, d):
-    name = 'x7_roboto%d' % d['size']
+    sparse = d['cps'] is not None
+    name = 'x7_roboto%d%s' % (d['size'], 'x' if sparse else '')
     n = len(d['glyphs'])
     f.write('\n/* size %d: %d glyphs, %d alpha bytes */\n' % (d['size'], n, len(d['alpha'])))
     f.write('static const uint8_t %s_alpha[] = {\n' % name)
@@ -142,8 +171,20 @@ def emit_font(f, d):
     for off, w, h, xoff, yoff, adv in d['glyphs']:
         f.write('\t{ %d, %d, %d, %d, %d, %d },\n' % (off, w, h, xoff, yoff, adv))
     f.write('};\n\n')
+    if sparse:
+        f.write('static const uint16_t %s_cps[%d] = {\n' % (name, n))
+        c = d['cps']
+        for i in range(0, n, 8):
+            f.write('\t' + ' '.join('0x%04X,' % v for v in c[i:i + 8]) +
+                    '\n')
+        f.write('};\n\n')
+        f.write('static const struct x7_font %s = { %d, %d, %d, 0, 0, %d,\n'
+                '\t%s_cps, %s_glyphs, %s_alpha };\n'
+                % (name, d['size'], d['ascent'], d['descent'], n, name,
+                   name, name))
+        return
     f.write('static const struct x7_font %s = { %d, %d, %d, 0, %d, %d,\n'
-            '\t%s_glyphs, %s_alpha };\n'
+            '\tNULL, %s_glyphs, %s_alpha };\n'
             % (name, d['size'], d['ascent'], d['descent'], FIRST, n, name, name))
 
 
@@ -153,6 +194,8 @@ def main(argv):
         return 2
     ttf, out = argv[1], argv[2]
     built = [build(ttf, size) for size in SIZES]
+    ext = extra_cps(ttf)
+    built += [build(ttf, size, ext) for size in EXTRA_SIZES]
     with open(out, 'w', newline='\n') as f:
         f.write(HEADER)
         for d in built:

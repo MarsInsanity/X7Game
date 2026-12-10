@@ -14,6 +14,7 @@
 #include "about.h"
 #include "app.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "input.h"
 #include "kbd.h"
 #include "legal.h"
@@ -47,7 +48,7 @@ static void build_tap(void)
 	int left;
 
 	if (sysconf_get_bool(SC_DEV_OPTIONS, 0)) {
-		set_toast("No need, you are already a developer");
+		set_toast(T("No need, you are already a developer"));
 		taps = 0;
 		return;
 	}
@@ -56,16 +57,16 @@ static void build_tap(void)
 		return;
 	if (left > 0) {
 		snprintf(msg, sizeof(msg),
-			 "You are now %d step%s away from being a developer",
-			 left, left == 1 ? "" : "s");
+			 i18n_ntr("You are now %d steps away from being a "
+				  "developer", left), left);
 		set_toast(msg);
 		return;
 	}
 	taps = 0;
 	if (sysconf_set_int(SC_DEV_OPTIONS, 1))
-		set_toast("Could not save the setting");
+		set_toast(T("Could not save the setting"));
 	else
-		set_toast("Hooray! You are now a developer");
+		set_toast(T("Hooray! You are now a developer"));
 }
 
 /* ---------------------------------------------------------- the page */
@@ -100,57 +101,57 @@ static void about_build(struct page *p)
 		sysinfo_build(a_build, sizeof(a_build));
 	}
 	wl_begin(l, l->view_top);
-	wl_row(l, A_NAME, "Device name", NULL, sysconf_device_name(),
+	wl_row(l, A_NAME, T("Device name"), NULL, sysconf_device_name(),
 	       WF_CHEVRON);
-	wl_info(l, A_MODEL, "Model", a_model);
-	wl_info(l, A_VERSION, "X7 Game version", a_version);
-	wl_info(l, A_KERNEL, "Kernel version", a_kernel);
+	wl_info(l, A_MODEL, T("Model"), a_model);
+	wl_info(l, A_VERSION, T("X7 Game version"), a_version);
+	wl_info(l, A_KERNEL, T("Kernel version"), a_kernel);
 	sysinfo_uptime(a, sizeof(a));
-	wl_info(l, A_UPTIME, "Up time", a);
-	wl_info(l, A_BUILD, "Build number", a_build)->flags |= WF_ACTION;
+	wl_info(l, A_UPTIME, T("Up time"), a);
+	wl_info(l, A_BUILD, T("Build number"), a_build)->flags |= WF_ACTION;
 
-	wl_section(l, "Status");
+	wl_section(l, T("Status"));
 	sysinfo_battery(&bat);
 	if (bat.pct >= 0)
 		snprintf(a, sizeof(a), "%d%%", bat.pct);
 	else
-		snprintf(a, sizeof(a), "Not available");
-	wl_info(l, A_BAT, "Battery", a);
-	wl_info(l, A_CHG, "Charger", bat.charging ? "Plugged in" :
-						    "Not plugged in");
+		snprintf(a, sizeof(a), "%s", T("Not available"));
+	wl_info(l, A_BAT, T("Battery"), a);
+	wl_info(l, A_CHG, T("Charger"), bat.charging ? T("Plugged in") :
+						    T("Not plugged in"));
 	if (!sysinfo_data(&total, &avail)) {
 		if (avail > total)
 			avail = total;
 		sysinfo_size(a, sizeof(a), total - avail);
 		sysinfo_size(b, sizeof(b), avail);
 		sysinfo_size(c, sizeof(c), total);
-		wl_info(l, A_DUSED, "X7DATA used", a);
-		wl_info(l, A_DFREE, "X7DATA free", b);
-		wl_info(l, A_DTOTAL, "X7DATA total", c);
+		wl_info(l, A_DUSED, T("X7DATA used"), a);
+		wl_info(l, A_DFREE, T("X7DATA free"), b);
+		wl_info(l, A_DTOTAL, T("X7DATA total"), c);
 	} else {
-		wl_info(l, A_DUSED, "X7DATA", "Not available");
+		wl_info(l, A_DUSED, "X7DATA", T("Not available"));
 	}
 	sysinfo_sd(&sd);
 	if (sd.bytes) {
 		sysinfo_size(a, sizeof(a), sd.bytes);
-		wl_info(l, A_SDSIZE, "SD card size", a);
+		wl_info(l, A_SDSIZE, T("SD card size"), a);
 	} else if (!sd.name[0] && !sd.maker[0]) {
-		wl_info(l, A_SD, "SD card", "Not available");
+		wl_info(l, A_SD, T("SD card"), T("Not available"));
 	}
 	if (sd.name[0])
-		wl_info(l, A_SDNAME, "SD card name", sd.name);
+		wl_info(l, A_SDNAME, T("SD card name"), sd.name);
 	if (sd.maker[0])
-		wl_info(l, A_SDMAKER, "SD card maker", sd.maker);
+		wl_info(l, A_SDMAKER, T("SD card maker"), sd.maker);
 	if (!sysinfo_ram(&avail, &total)) {
 		sysinfo_size(a, sizeof(a), avail);
 		sysinfo_size(b, sizeof(b), total);
-		snprintf(c, sizeof(c), "%s of %s", a, b);
-		wl_info(l, A_RAM, "Free memory", c);
+		snprintf(c, sizeof(c), T("%s of %s"), a, b);
+		wl_info(l, A_RAM, T("Free memory"), c);
 	}
 
-	wl_section(l, "Legal");
-	wl_row(l, A_LIC, "Third party licenses", NULL, NULL, WF_CHEVRON);
-	wl_row(l, A_ATTR, "Attribution", NULL, NULL, WF_CHEVRON);
+	wl_section(l, T("Legal"));
+	wl_row(l, A_LIC, T("Third party licenses"), NULL, NULL, WF_CHEVRON);
+	wl_row(l, A_ATTR, T("Attribution"), NULL, NULL, WF_CHEVRON);
 	wl_end(l);
 #ifdef X7_HEADLESS
 	if (fresh)
@@ -181,7 +182,7 @@ static void about_act(struct page *p, int ev, int id)
 }
 
 const struct page_def pd_about = {
-	.name = "About handheld",
+	.name = N_("About handheld"),
 	.build = about_build,
 	.act = about_act,
 	.tick_ms = 1000,
@@ -214,7 +215,7 @@ static void rename_save(void)
 	memcpy(name, s, n);
 	name[n] = 0;
 	if (sysconf_set(SC_DEVICE_NAME, n ? name : NULL)) {
-		set_toast("Could not save the name");
+		set_toast(T("Could not save the name"));
 		return;		/* the page stays: fix it, or cancel */
 	}
 	nav_pop();
@@ -236,7 +237,7 @@ static int rename_key(struct page *p, int k)
 /* the field the way the Rename page has it, then the keyboard */
 static void rename_draw(struct page *p)
 {
-	gfx_text(40, 70, 15, C_INK2, "Device name");
+	gfx_text(40, 70, 15, C_INK2, T("Device name"));
 	gfx_round_rect(40, 96, 560, 40, 10, C_BORDER);
 	gfx_round_rect(42, 98, 556, 36, 8, C_PANEL);
 	if (ren[0]) {
@@ -247,7 +248,7 @@ static void rename_draw(struct page *p)
 		gfx_fill(52 + tw + 2, 104, 2, 24, C_ACCENT);
 		gfx_set_clip(0, 0, 640, 480);
 	} else {
-		gfx_text(52, 106, 20, C_INK2, "Type a name");
+		gfx_text(52, 106, 20, C_INK2, T("Type a name"));
 	}
 	kbd_draw();
 }
@@ -257,17 +258,17 @@ static int rename_hints(struct page *p, const char *const **letters,
 {
 	static const char *const l[] = { "SELECT", "X", "Y", "B", "START",
 					 "A" };
-	static const char *n[] = { "CANCEL", "SHIFT", "SPACE", "DELETE",
-				   "SAVE", "TYPE" };
+	static const char *n[] = { N_("CANCEL"), N_("SHIFT"), N_("SPACE"),
+				   N_("DELETE"), N_("SAVE"), N_("TYPE") };
 
-	n[3] = ren[0] ? "DELETE" : "CLOSE";
+	n[3] = ren[0] ? N_("DELETE") : N_("CLOSE");
 	*letters = l;
 	*labels = n;
 	return 6;
 }
 
 const struct page_def pd_rename = {
-	.name = "Device name",
+	.name = N_("Device name"),
 	.key = rename_key,
 	.draw = rename_draw,
 	.hints = rename_hints,

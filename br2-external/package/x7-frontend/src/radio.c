@@ -6,6 +6,7 @@
  */
 #include <stddef.h>
 
+#include "i18n.h"
 #include "nav.h"
 #include "radio.h"
 #include "wlist.h"
@@ -21,7 +22,7 @@ static void radio_build(struct page *p)
 
 	wl_begin(&p->wl, p->wl.view_top);
 	for (i = 0; i < r_n; i++)
-		wl_radio(&p->wl, i + 1, r_opts[i], NULL, i == r_cur);
+		wl_radio(&p->wl, i + 1, T(r_opts[i]), NULL, i == r_cur);
 	if (fresh)
 		p->wl.focus = r_cur;	/* the chosen one is where the focus is */
 	wl_end(&p->wl);

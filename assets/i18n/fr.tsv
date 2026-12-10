@@ -1,18 +1,19 @@
 # French - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
-%d game%s	1 jeu | %d jeux
-%d Games	1 jeu | %d jeux
-%d games	1 jeu | %d jeux
+%d Games	%d jeu | %d jeux
+%d games	%d jeu | %d jeux
 %d%% used - %s free	%d%% utilisé - %s libres
 %d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d AM
+%d:%02d:%02d PM	%d:%02d:%02d PM
+%d:%02dAM	%d:%02dAM
+%d:%02dPM	%d:%02dPM
 %s of %s	%s sur %s
 %s, X7 Game %s	%s, X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- les réglages d'affichage : luminosité, atténuation et veille automatiques
 - the per-game choices: emulators and cartridge colors	- les choix par jeu : émulateurs et couleurs de cartouche
 - the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- les réglages système : thème, réduire les animations, format de l'horloge, nom de l'appareil et le reste de x7-settings.cfg
-1 Game	1 jeu
-1 game	1 jeu
 1 min	1 min
 10 min	10 min
 2 min	2 min
@@ -26,17 +27,22 @@ A game is already running (started from the USB shell?)	Un jeu est déjà en cou
 A readout in the corner, in ms	Une mesure dans le coin, en ms
 About handheld	À propos de l'appareil
 All systems	Tous les systèmes
+ALPHABETIC	ALPHABÉTIQUE
+AM	AM
 AM/PM	AM/PM
+An emulator is running: RetroArch settings not reset	Un émulateur est en cours : réglages de RetroArch non réinitialisés
+Applications	Applications
 Apps	Applis
 Attribution	Attributions
+Auto	Auto
 Auto-dim	Atténuation auto
 Auto-sleep	Veille auto
 Automatic colors for %s: < %s >	Couleurs automatiques pour %s : < %s >
-Automatic colors for : < %s >	Couleurs automatiques pour : < %s >
 Automatic colors from the pictures	Couleurs automatiques d'après les images
 BACK	RETOUR
 Battery	Batterie
-big card.	une grande carte.
+Black	Noir
+Blue	Bleu
 Blue light care	Protection contre la lumière bleue
 Build number	Numéro de build
 Buttons	Boutons
@@ -48,24 +54,28 @@ Change cartridge color	Changer la couleur de la cartouche
 Charger	Chargeur
 Cheat files go here:	Les fichiers de codes vont ici :
 Cheats	Codes
-Check and repair it now? It takes about a minute on a	Vérifier et réparer maintenant ? Cela prend environ une minute sur
+Check and repair it now? It takes about a minute on a big card.	Vérifier et réparer maintenant ? Cela prend environ une minute sur une grande carte.
 Child mode	Mode enfant
 Circle	Cercle
 CLOSE	FERMER
 Color profiles	Profils de couleur
+Coming soon	Bientôt
 CONFIRM	CONFIRMER
-console hung. It may be damaged, and games may then fail	la console s'est figée. Il est peut-être endommagé, et les jeux risquent de
 Continue	Continuer
 Controls	Commandes
+Copy games to X7DATA/roms/<system> on a PC.	Copiez des jeux dans X7DATA/roms/<système> depuis un PC.
 Could not delete everything of %s	Impossible de tout supprimer de %s
 Could not delete the game.	Impossible de supprimer le jeu.
 Could not reset the cartridge colors	Impossible de réinitialiser les couleurs de cartouche
+Could not reset the RetroArch settings	Impossible de réinitialiser les réglages de RetroArch
+Could not reset the RetroArch settings (error %d)	Impossible de réinitialiser les réglages de RetroArch (erreur %d)
 Could not save the name	Impossible d'enregistrer le nom
 Could not save the name.	Impossible d'enregistrer le nom.
 Could not save the name: the card refused the write.	Impossible d'enregistrer le nom : la carte a refusé l'écriture.
 Could not save the setting	Impossible d'enregistrer le réglage
 Could not save the setting.	Impossible d'enregistrer le réglage.
 Could not set the clock	Impossible de régler l'horloge
+Could not start the app.	Impossible de lancer l'appli.
 Could not start the emulator.	Impossible de lancer l'émulateur.
 Cross	Croix
 Customization	Personnalisation
@@ -74,6 +84,8 @@ Dark mode, sleep, brightness	Mode sombre, veille, luminosité
 Date	Date
 Date set	Date réglée
 Day	Jour
+DEFAULT ORDER	PAR DÉFAUT
+DELETE	EFFACER
 Delete	Supprimer
 Delete this game?	Supprimer ce jeu ?
 Deleted %s	%s supprimé
@@ -85,11 +97,13 @@ Device lock	Verrouillage de l'appareil
 Device lock, child mode	Verrouillage de l'appareil, mode enfant
 Device name	Nom de l'appareil
 Display	Écran
+Done	OK
 Empty	Vide
 Emulator: %s	Émulateur : %s
 Emulator: < %s >	Émulateur : < %s >
 Emulator: < System default (%s) >	Émulateur : < Par défaut du système (%s) >
 Everything moves as designed	Tout bouge comme prévu
+Exit App	Quitter l'appli
 Exit Game	Quitter le jeu
 fast forward	avance rapide
 File: %s	Fichier : %s
@@ -110,11 +124,13 @@ Game info	Infos du jeu
 gamelist.xml is damaged: rename not saved	gamelist.xml est endommagé : renommage non enregistré
 gamelist.xml is too big to edit	gamelist.xml est trop gros pour être modifié
 Games	Jeux
-games show what the Cartridge colors setting gives them.	les jeux affichent ce que donne le réglage Couleurs de cartouche.
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Les jeux, sauvegardes, états sauvegardés, captures d'écran et les réglages propres aux émulateurs ne sont pas touchés.
 Genre	Genre
+Gold	Or
+Green	Vert
 Hooray! You are now a developer	Hourra ! Vous êtes maintenant développeur
 Hour	Heure
+KEEP	GARDER
 Kernel version	Version du noyau
 KEYBOARD	CLAVIER
 L1 / R1	L1 / R1
@@ -152,21 +168,28 @@ Now set the time	Réglez maintenant l'heure
 Off	Désactivé
 On	Activé
 OPEN	OUVRIR
+Open	Ouvrir
 OPTIONS	OPTIONS
+Orange	Orange
+Original	Original
 Overwrite slot %d?	Remplacer l'emplacement %d ?
 Pages and consoles open instantly	Les pages et consoles s'ouvrent instantanément
 pause	mettre en pause
 Per system	Par système
+Pink	Rose
 Players	Joueurs
 Plugged in	Branché
+PM	PM
 Preparing memory, the game starts in a few seconds...	Préparation de la mémoire, le jeu démarre dans quelques secondes...
 Publisher	Éditeur
+Purple	Violet
 Quick save	Sauvegarde rapide
 quit the game	quitter le jeu
 R36SX (plain boot files)	R36SX (fichiers de démarrage simples)
 R36SX (V2.7 protected boot)	R36SX (démarrage protégé V2.7)
 Rating	Note
 Reading mode	Mode lecture
+Red	Rouge
 Reduce motion	Réduire les animations
 Released	Sortie
 Rename	Renommer
@@ -176,9 +199,15 @@ Reset all settings	Réinitialiser tous les réglages
 Reset all settings?	Réinitialiser tous les réglages ?
 Reset cartridge colors	Réinitialiser les couleurs de cartouche
 Reset cartridge colors?	Réinitialiser les couleurs de cartouche ?
+Reset RetroArch settings	Réinitialiser les réglages de RetroArch
+Reset RetroArch settings?	Réinitialiser les réglages de RetroArch ?
 Reset, but not everything could be saved	Réinitialisé, mais tout n'a pas pu être enregistré
+RESULTS	RÉSULTATS
 RetroArch menu	Menu RetroArch
+RetroArch settings reset	Réglages de RetroArch réinitialisés
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Les réglages de RetroArch reviennent à ceux d'origine de la console : les commandes, les raccourcis et les options du menu. L'ancien fichier est conservé sous retroarch.cfg.old. Les jeux, les sauvegardes et les options des cores ne sont pas touchés.
 RetroArch: %s	RetroArch : %s
+SAVE	ENREGISTRER
 Save	Enregistrer
 save state	enregistrer l'état
 Saved	Enregistré
@@ -194,6 +223,7 @@ Search %s	Rechercher dans %s
 Search all games	Rechercher tous les jeux
 Search this system	Rechercher dans ce système
 Security	Sécurité
+SELECT	CHOISIR
 SET	RÉGLER
 Set	Régler
 Set the date	Régler la date
@@ -201,11 +231,18 @@ Set the time	Régler l'heure
 Set, but not saved for the next start	Réglé, mais non enregistré pour le prochain démarrage
 Settings	Paramètres
 Settings reset	Paramètres réinitialisés
+SHIFT	MAJ
+Shift	Maj
 Show frame time	Afficher le temps par image
 Size: %.1f MB	Taille : %.1f Mo
 Size: %lld KB	Taille : %lld Ko
 Size: ?	Taille : ?
 Slot %d	Emplacement %d
+slot 0	empl. 0
+Smoke	Fumée
+SORT	TRIER
+SPACE	ESPACE
+Space	Espace
 Square	Carré
 state slot - / +	emplacement d'état - / +
 Status	État
@@ -216,8 +253,12 @@ System	Système
 System profiles	Profils système
 System: %s	Système : %s
 Systems	Systèmes
+Teal	Bleu canard
 The %s page is coming soon.	La page %s arrive bientôt.
-The colors picked for single games are forgotten: those	Les couleurs choisies pour des jeux individuels sont oubliées :
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	L'appli a planté (signal %d). Journal : /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	L'appli s'est arrêtée avec l'erreur %d. Journal : /share/system/logs/last-game.log
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Les couleurs choisies pour des jeux précis sont oubliées : ces jeux affichent ce que donne le réglage Couleurs de cartouche.
+The data partition (X7DATA) is not ready.	La partition de données (X7DATA) n'est pas prête.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	L'émulateur a planté (signal %d). Journal : /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	L'émulateur s'est arrêté avec l'erreur %d. Journal : /share/system/logs/last-game.log
 The game can't take commands yet.	Le jeu n'accepte pas encore de commandes.
@@ -230,18 +271,19 @@ This puts these back to what they were when the console was new:	Cela les remet 
 Time	Heure
 Time & date	Heure et date
 Time set	Heure réglée
-time, for example because the battery ran out or the	temps, par exemple parce que la batterie s'est vidée ou que la
-to save.	sauvegarder.
+TOGGLE	BASCULER
 Triangle	Triangle
 Turn off developer options	Désactiver les options pour les développeurs
 Turns the console off	Éteint la console
+TYPE	SAISIR
 Type a name	Saisissez un nom
 unknown	inconnu
 Up time	Temps de marche
 View power management	Voir la gestion de l'énergie
 Which systems have them	Quels systèmes les ont
+White	Blanc
 X7 Game version	Version de X7 Game
-X7DATA (your games and saves) was not closed cleanly last	X7DATA (vos jeux et sauvegardes) n'a pas été fermé proprement la dernière
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (vos jeux et sauvegardes) n'a pas été fermé proprement la dernière fois, par exemple parce que la batterie s'est vidée ou que la console s'est figée. Il est peut-être endommagé, et les jeux risquent de ne pas pouvoir sauvegarder.
 X7DATA free	X7DATA libre
 X7DATA is almost full: games may not save.	X7DATA est presque plein : les jeux risquent de ne pas se sauvegarder.
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA est en lecture seule : les jeux ne se sauvegarderont pas. Vérifiez la carte sur un PC.
@@ -249,5 +291,6 @@ X7DATA still has problems: check the card on a PC.	X7DATA a encore des problème
 X7DATA total	X7DATA total
 X7DATA used	X7DATA utilisé
 Year	Année
+Yellow	Jaune
 Yes	Oui
-You are now %d step%s away from being a developer	Il vous reste %d étape%s avant d'être développeur
+You are now %d steps away from being a developer	Plus que %d étape avant d'être développeur | Plus que %d étapes avant d'être développeur

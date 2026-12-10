@@ -1,0 +1,12 @@
+# Translations tools/i18n/gen.py must keep.
+# lang	key	translation
+de	%d games	1 Spiel | %d Spiele
+de	%s of %s	%s von %s
+de	Size: %lld KB	Größe: %lld KB
+de	Size: %.1f MB	Größe: %.1f MB
+de	%d%% used - %s free	%d%% belegt - %s frei
+de	Slot %d	Platz %02d
+de	Deleted %s	%s gelöscht
+fr	%d games	%d jeu | %d jeux
+ru	%d games	%d игра | %d игры | %d игр
+ja	%d games	%d 個のゲーム

@@ -15,12 +15,14 @@
 #include <unistd.h>
 
 #include "app.h"
+#include "cjkfont.h"
 #include "ease.h"
 #include "fb.h"
 #include "frame.h"
 #include "frametime.h"
 #include "games.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "ginfo.h"
 #include "input.h"
 #include "launch.h"
@@ -183,6 +185,17 @@ static int sliding(void)
 		fabsf(gscroll_target - gscroll) > 0.002f ||
 		nav_animating() || toast_animating() || ginfo_moving() ||
 		overlay_animating() || ripple_animating() || lift_animating();
+}
+
+/* once the first frame is up: the CJK glyph tables are walked whole */
+static void first_frame_done(void)
+{
+	static int done;
+
+	if (!done) {
+		done = 1;
+		cjk_verify();
+	}
 }
 
 /* the transitions end: called after draw_frame() */
@@ -353,6 +366,9 @@ static void handle_key(int k)
 void script_snapshot(const char *name)
 {
 	fb_snapshot(name);
+	/* the characters since the last snapshot that had no glyph */
+	fprintf(stderr, "x7fe: snapshot %s missing=%d\n", name, gfx_missing);
+	gfx_missing = 0;
 }
 #endif
 
@@ -391,9 +407,13 @@ int main(void)
 	 * stuck. The theme comes from its copy on the boot partition:
 	 * X7DATA, where the setting is, is not read yet */
 	theme_boot();
+	/* the language too, from its copy; the Chinese and Japanese glyphs
+	 * are mapped from their files first */
+	cjk_open();
+	i18n_boot();
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, 480, C_BG);
-	gfx_text_center(320, 232, 16, C_INK2, "Loading games...");
+	gfx_text_center(320, 232, 16, C_INK2, T("Loading games..."));
 	fb_present(gfx_hi[0], 0, 480);
 #ifdef X7_HEADLESS
 	/* the test harness checks this frame: the loading line is up
@@ -418,6 +438,29 @@ int main(void)
 	 * loop iteration, input_poll() runs one script token per
 	 * iteration, and the frame pacing mirrors the device */
 	full_dirty = getenv("X7FE_FULLDIRTY") != NULL;
+	if (getenv("X7FE_I18N_DUMP")) {
+		/* the test build says what the plural rules give, in every
+		 * language, and the language it then goes back to */
+		static const int ns[] = { 0, 1, 2, 3, 4, 5, 11, 12, 21, 22,
+					  25, 101, 111 };
+		int was = i18n_current(), l;
+		size_t i;
+
+		for (l = 0; l < i18n_count(); l++) {
+			char b[160];
+
+			i18n_set(l);
+			for (i = 0; i < sizeof(ns) / sizeof(ns[0]); i++) {
+				snprintf(b, sizeof(b),
+					 i18n_ntr("%d games", ns[i]), ns[i]);
+				fprintf(stderr, "x7fe: i18n %s %d %s\n",
+					i18n_id(l), ns[i], b);
+			}
+			fprintf(stderr, "x7fe: i18n %s T Settings=%s\n",
+				i18n_id(l), T("Settings"));
+		}
+		i18n_set(was);
+	}
 	if (getenv("X7FE_EASE_DUMP")) {
 		/* the test build says what the motion curves give */
 		static const char *const names[EASE_COUNT] = {
@@ -464,6 +507,7 @@ int main(void)
 					  1000.0);
 				frametime_end();
 				last_frame = now;
+				first_frame_done();
 				next_frame = now + (sliding() ? 16 : 33);
 				tick_state();
 				if (state == ST_LAUNCH && black_done) {
@@ -540,6 +584,7 @@ int main(void)
 					  1000.0);
 				frametime_end();
 				last_frame = now;
+				first_frame_done();
 				next_frame = now + (sliding() ? 16 : 33);
 				tick_state();
 				if (state == ST_LAUNCH && black_done) {
