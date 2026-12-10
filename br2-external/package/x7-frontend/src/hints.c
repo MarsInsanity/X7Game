@@ -16,7 +16,7 @@
  * the button with its label 5 px into the group at top 453. A one
  * character button is drawn in a 20 px circle (#D9D9D9) as before; a
  * word (START, SELECT) goes in a pill (round rect, height 20, radius
- * 10, #D9D9D9) with the word at size 12 centred in it. The D-pad is a
+ * 10, #D9D9D9) with the word at HINT_TEXT centred in it. The D-pad is a
  * circle like a letter's, a cross in it; its ◄► and ▲▼ are a 34 px pill
  * with two triangles */
 
@@ -31,13 +31,13 @@ static int is_dpad_pill(const char *letter)
 /* one hint group's width: the button (circle or pill) and its label */
 static int hint_w(const char *letter, const char *label)
 {
-	int lw = gfx_text_width(12, T(label));
+	int lw = gfx_text_width(HINT_TEXT, T(label));
 
 	if (letter[0] == HINT_DPAD_LR[0])
 		return 25 + lw;
 	if (is_dpad_pill(letter))
 		return DPAD_PILL_W + 5 + lw;
-	return letter[1] ? gfx_text_width(12, letter) + 16 + 5 + lw : 25 + lw;
+	return letter[1] ? gfx_text_width(HINT_TEXT, letter) + 16 + 5 + lw : 25 + lw;
 }
 
 /* The D-pad pills of the settings mock-ups (Battery, Storage): a 34 x 20
@@ -151,7 +151,7 @@ void draw_hints(const char *const *letters, const char *const *labels,
 	for (i = n - 1; i >= 0; i--) {
 		/* the labels are English keys (N_): translated here */
 		const char *label = T(labels[i]);
-		int lw = gfx_text_width(12, label);
+		int lw = gfx_text_width(HINT_TEXT, label);
 		int bw, gw, gx, tw;
 
 		if (letters[i][0] == HINT_DPAD_LR[0]) {
@@ -167,22 +167,22 @@ void draw_hints(const char *const *letters, const char *const *labels,
 			draw_dpad_pill(M(gx, bw),
 				       letters[i][0] == HINT_DPAD_V[0]);
 		} else if (letters[i][1]) {	/* a word: the pill */
-			tw = gfx_text_width(12, letters[i]);
+			tw = gfx_text_width(HINT_TEXT, letters[i]);
 			bw = tw + 16;
 			gw = bw + 5 + lw;
 			gx = cursor - gw;
 			gfx_round_rect(M(gx, bw), 450, bw, 20, 10, C_SURFACE);
-			gfx_text_center(M(gx, bw) + bw / 2, 453, 12, C_INK,
+			gfx_text_center(M(gx, bw) + bw / 2, HINT_TOP, HINT_TEXT, C_INK,
 					letters[i]);
 		} else {		/* a letter: the circle */
 			bw = 20;
 			gw = 25 + lw;
 			gx = cursor - gw;
 			gfx_circle((float)M(gx, 20) + 10, 460, 10, C_SURFACE);
-			gfx_text_center(M(gx, 20) + 10, 452, 12, C_INK,
+			gfx_text_center(M(gx, 20) + 10, HINT_TOP, HINT_TEXT, C_INK,
 					letters[i]);
 		}
-		gfx_text(M(gx + bw + 5, lw), 453, 12, C_INK, label);
+		gfx_text(M(gx + bw + 5, lw), HINT_TOP, HINT_TEXT, C_INK, label);
 		cursor = gx - 10;
 	}
 #undef M

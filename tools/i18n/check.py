@@ -16,9 +16,9 @@ Checks every assets/i18n/<lang>.tsv against assets/i18n/strings.tsv:
     br2-external/package/x7-frontend/src/font_roboto.h (Latin-1 and its
     Cyrillic table) and assets/i18n/fonts/*.x7f (Chinese, Japanese; the
     Japanese UI looks in the JP table first; Arabic shaped as the frontend
-    shapes it, tools/i18n/arabic.py): an all-caps hint over 120 px
-    at size 12, a short label over 440 px at size 20, or a long word over
-    600 px at size 15 is reported;
+    shapes it, tools/i18n/arabic.py): an all-caps hint over 150 px
+    at size 15 (hints.h's HINT_TEXT), a short label over 440 px at size
+    20, or a long word over 600 px at size 15 is reported;
   * plurals: the keys of en.tsv; in a language whose first form also
     serves other numbers (0 in French and Brazilian Portuguese, 21, 31
     ... in Russian) every form keeps its %d; Arabic's zero, one and two
@@ -48,6 +48,9 @@ LANGS = ['pt-BR', 'zh-CN', 'ru', 'de', 'it', 'fr', 'es', 'ja', 'ar']
 CJK_FONTS = [os.path.join(I18N, 'fonts', f)
              for f in ('NotoSansSC.x7f', 'NotoSansJP.x7f')]
 ARABIC_FONT = os.path.join(I18N, 'fonts', 'NotoSansArabic.x7f')
+# the hint row: its text size (hints.h HINT_TEXT) and the widest a hint
+# label should get (review.py uses the same two)
+HINT_SIZE, HINT_MAX = 15, 150
 # the first form serves more numbers than 1 here: it must say which
 KEEP_NUMBER = {'pt-BR', 'fr', 'ru'}
 # the forms that serve one number each and may say it in words (Arabic's
@@ -277,9 +280,11 @@ def check_lang(lang, keys, fonts):
             ws = [width(fonts, size, f) for f in forms]
             return None if None in ws else max(ws)
         if re.fullmatch(r'[A-Z0-9 ./+_-]+', k):
-            w = wmax(12)
-            if w is not None and w > 120:
-                warns.append('%d px at 12 (hint): %s' % (w, v))
+            # the hint row's text size (hints.h HINT_TEXT); a label of
+            # more than ~150 px pushes the groups on its left off the row
+            w = wmax(HINT_SIZE)
+            if w is not None and w > HINT_MAX:
+                warns.append('%d px at %d (hint): %s' % (w, HINT_SIZE, v))
         elif len(k) <= 40:
             w = wmax(20)
             if w is not None and w > 440:

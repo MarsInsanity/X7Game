@@ -13,7 +13,7 @@ const struct lk_rows lk_rows40 = {
 
 const struct lk_rows lk_rows48 = {
 	.row_h = 48, .rows = 7, .band_dy = 3, .band_r = 12,
-	.inset = 16, .name_y = 8, .sub_y = 27, .star_y = 29, .mid_y = 14,
+	.inset = 16, .name_y = 6, .sub_y = 26, .star_y = 28, .mid_y = 14,
 };
 
 void lk_first_follow_g(const struct lk_rows *g, int *first, int sel, int n)

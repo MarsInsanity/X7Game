@@ -11,6 +11,7 @@
 #include "colors.h"
 #include "games.h"
 #include "gfx.h"
+#include "hints.h"
 #include "ginfo.h"
 #include "i18n.h"
 #include "input.h"
@@ -621,13 +622,13 @@ static void col_hint(int *cursor, const char *key, const char *label)
 	int lw;
 
 	label = T(label);
-	lw = gfx_text_width(12, label);
+	lw = gfx_text_width(HINT_TEXT, label);
 	int gw = 25 + lw;
 	int gx = *cursor - gw;
 
 	gfx_circle((float)gx + 10, 460, 10, C_SURFACE);
-	gfx_text_center(gx + 10, 452, 12, C_INK, key);
-	gfx_text(gx + 25, 453, 12, C_INK, label);
+	gfx_text_center(gx + 10, HINT_TOP, HINT_TEXT, C_INK, key);
+	gfx_text(gx + 25, HINT_TOP, HINT_TEXT, C_INK, label);
 	*cursor = gx - 10;
 }
 

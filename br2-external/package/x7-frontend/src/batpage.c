@@ -70,6 +70,7 @@
 #define PLOT_X1		620
 #define PLOT_Y0		258
 #define PLOT_Y1		426
+#define AXIS_TEXT	15	/* the graph's numbers and times (12 was too small) */
 
 enum { VIEW_GRAPH, VIEW_APPS, VIEW_OPTIONS, NVIEWS };
 enum { O_PCT = 1, O_STANDBY, O_OFF_AFTER, O_LOW_WARN, O_CYCLES };
@@ -453,7 +454,7 @@ static void draw_top(void)
 	/* the breadcrumb's line: on battery or on the charger */
 	where = bs.charging ? T("Charging") : bs.charger ? T("Plugged in") :
 		T("On battery");
-	gfx_text_right(630, 50, 12, C_INK2, where);	/* the crumb's 10 */
+	gfx_text_right(630, 48, 15, C_INK2, where);	/* the crumb's line */
 
 	draw_battery3d();
 	if (bs.pct >= 0)
@@ -556,12 +557,12 @@ static void draw_graph(void)
 
 		gfx_fill(PLOT_X0, y, PLOT_X1 - PLOT_X0, 1, grid_col());
 		snprintf(lab, sizeof(lab), "%d", lv[i]);
-		text_cap(42, y, 12, C_INK3, lab, 1);
+		text_cap(42, y, AXIS_TEXT, C_INK3, lab, 1);
 	}
-	text_cap(PLOT_X0, PLOT_Y1 + 12, 12, C_INK3, T("24h ago"), -1);
-	text_cap((PLOT_X0 + PLOT_X1) / 2, PLOT_Y1 + 12, 12, C_INK3, T("12h"),
+	text_cap(PLOT_X0, PLOT_Y1 + 12, AXIS_TEXT, C_INK3, T("24h ago"), -1);
+	text_cap((PLOT_X0 + PLOT_X1) / 2, PLOT_Y1 + 12, AXIS_TEXT, C_INK3, T("12h"),
 		 0);
-	text_cap(PLOT_X1, PLOT_Y1 + 12, 12, C_INK3, T("now"), 1);
+	text_cap(PLOT_X1, PLOT_Y1 + 12, AXIS_TEXT, C_INK3, T("now"), 1);
 	if (n <= 0) {
 		text_cap((PLOT_X0 + PLOT_X1) / 2, (PLOT_Y0 + PLOT_Y1) / 2, 16,
 			 C_INK2, T("No battery history yet"), 0);

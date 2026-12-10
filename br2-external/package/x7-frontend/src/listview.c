@@ -14,6 +14,7 @@
 #include "ease.h"
 #include "games.h"
 #include "gfx.h"
+#include "hints.h"
 #include "gmeta.h"
 #include "i18n.h"
 #include "input.h"
@@ -41,7 +42,9 @@ static const struct lk_rows *const LV = &lk_rows48;
 /* the shelf's column, in 3D frame pixels, from screen row 74 down */
 #define COL_X		202
 #define SCENE_Y		37
-#define STAR		11	/* the rows' stars */
+#define STAR		13	/* the rows' stars, beside the line under the name */
+#define SUB_TEXT	15	/* that line ("12 Games", the stars, year, genre;
+				   12 was too small on the device) */
 #define INFO_STAR	13	/* the shelf front's */
 /* The model stands on a ledge built into the right wall: it starts a
  * little right of the list (its end shows there) and runs off the right
@@ -550,7 +553,7 @@ static void rows_draw(struct rows *r, int sel, int n,
 	/* where the pick is, as the carousel says it (the page at rest) */
 	if (n > 0 && !placed()) {
 		snprintf(buf, sizeof(buf), "%d/%d", sel + 1, n);
-		gfx_text(10, 457, 12, C_INK, buf);
+		gfx_text(10, HINT_TOP, HINT_TEXT, C_INK, buf);
 	}
 }
 
@@ -626,7 +629,7 @@ static void sys_row(int i, int y, int picked)
 	gfx_text(x0 + LV->inset, y + LV->name_y, 16, picked ? C_ACCENT : C_INK,
 		 buf);
 	games_count(buf, sizeof(buf), s);
-	gfx_text(x0 + LV->inset, y + LV->sub_y, 12, picked ? C_ACCENT : C_INK2,
+	gfx_text(x0 + LV->inset, y + LV->sub_y, SUB_TEXT, picked ? C_ACCENT : C_INK2,
 		 buf);
 }
 
@@ -772,8 +775,8 @@ static void game_row(int i, int y, int picked)
 	if (m->flags & GMETA_UNSUPPORTED) {
 		ink = picked ? C_INK2 : C_INK3;
 		gfx_text(x, y + LV->name_y, 16, ink, buf);
-		gfx_text_fit(buf, sizeof(buf), 12, w, views_unsupported_text());
-		gfx_text(x, y + LV->sub_y, 12, ink, buf);
+		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w, views_unsupported_text());
+		gfx_text(x, y + LV->sub_y, SUB_TEXT, ink, buf);
 		return;
 	}
 	meta_text(t, sizeof(t), m, m->rating >= 0);
@@ -788,8 +791,8 @@ static void game_row(int i, int y, int picked)
 		sw = stars_width(STAR);
 	}
 	if (t[0]) {
-		gfx_text_fit(buf, sizeof(buf), 12, w - sw, t);
-		gfx_text(x + sw, y + LV->sub_y, 12, picked ? C_ACCENT : C_INK2,
+		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w - sw, t);
+		gfx_text(x + sw, y + LV->sub_y, SUB_TEXT, picked ? C_ACCENT : C_INK2,
 			 buf);
 	}
 }

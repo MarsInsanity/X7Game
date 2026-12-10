@@ -26,7 +26,8 @@ struct lk_rows {
 	int band_dy, band_r;	/* the band: row_h - 2 * band_dy high, radius */
 	int inset;		/* the text, in from the row's sides */
 	int name_y;		/* the name (16 px), from the row's top */
-	int sub_y;		/* the line under it (12 px) */
+	int sub_y;		/* the line under it (15 px in the roomy rows,
+				   12 in today's) */
 	int star_y;		/* stars on that line */
 	int mid_y;		/* a name with nothing under it */
 };

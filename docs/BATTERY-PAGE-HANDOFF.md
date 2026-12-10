@@ -92,6 +92,8 @@ it visibly low.
 - Now: a `C_GREEN` dot of radius 5 with a page-coloured centre of radius
   2, at the right end of the line.
 - Under the plot at 12 in `C_LGREY`: "24h ago", "12h", "now".
+- As built, these labels (and the gridline labels) are 15 px: on the 3.5" screen
+  nothing secondary is drawn below 15 px (the owner's legibility rule).
 - Hints: ◄► VIEW, B BACK. The bar has the focus; there is nothing else to
   pick on this view.
 
