@@ -9,6 +9,14 @@
  * The light palette is the colours the frontend always had; the names tell
  * what a colour is for, not what it looks like (the "ink" of the dark theme
  * is near white).
+ *
+ * The accent (Settings > Customization > Colors) is one of a few presets:
+ * each gives a primary colour, and the accent's family in both themes (the
+ * accent text, the filled accent, the selection and the L/R pills' tint,
+ * the borders, the keyboard's accent edges) is derived from it, checked
+ * for contrast. The first preset is the purple the frontend always had,
+ * its values unchanged. pal points at the palette of the theme in use with
+ * the accent in use; pal_light and pal_dark are the bases.
  */
 #ifndef X7_THEME_H
 #define X7_THEME_H
@@ -42,8 +50,28 @@ struct palette {
 	uint8_t ovl_tint[3];	/* the panel's colour over the dimmed picture */
 };
 
-extern const struct palette pal_light, pal_dark;
+extern const struct palette pal_light, pal_dark;	/* the bases */
 extern const struct palette *pal;	/* the one in use */
+
+/* the accent: its setting (in x7-settings.cfg, an id below; the first
+ * preset when unset) and the presets */
+#define SC_ACCENT	"accent"
+#define THEME_NACCENTS	8
+/* "purple", "blue", "teal", "green", "orange", "red", "pink", "graphite"
+ * (their names on the page: viewcards.c) */
+const char *theme_accent_id(int i);
+uint16_t theme_accent_swatch(int i);	/* its primary, for a swatch */
+int  theme_accent(void);		/* the one in use */
+/* use accent i from now on and redraw everything; the copy on the boot
+ * partition (/boot/x7game/accent) follows. The setting is the caller's
+ * to save */
+void theme_set_accent(int i);
+/* the palette of a theme (0 light, 1 dark) with accent i, for a preview:
+ * a copy kept until the next call with the same theme */
+const struct palette *theme_preview(int dark, int accent);
+/* differs for every palette (theme and accent): a key for what caches
+ * pictures drawn in the palette's colours */
+int  theme_key(void);
 
 /* the colours as the code reads them */
 #define C_BG		(pal->bg)

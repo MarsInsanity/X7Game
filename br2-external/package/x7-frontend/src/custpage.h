@@ -9,9 +9,10 @@
  *    for the one-by-one choice and the reset of the colours picked for
  *    single games, with the card's shelf of cartridges in those colours;
  *  - Hide Games: the switches that hide what the scraper says is no game
- *    (gmeta.h).
- * A category is a line of cats[] in custpage.c (the colours of the UI and
- * the handheld are to come as a fourth).
+ *    (gmeta.h);
+ *  - Colors: the accent colour of the whole UI (theme.h) and the colour of
+ *    the R36S's shell (handheld.h), each with its card.
+ * A category is a line of cats[] in custpage.c.
  */
 #ifndef X7_CUSTPAGE_H
 #define X7_CUSTPAGE_H

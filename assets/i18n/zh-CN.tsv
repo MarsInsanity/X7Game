@@ -53,6 +53,8 @@ A readout in the corner, in ms	在角落显示读数，单位毫秒
 A root shell on the USB cable	通过 USB 线提供 root Shell
 A: hop. Every hop uses some battery.	A：跳跃。每次跳跃都会消耗一些电量。
 About handheld	关于设备
+Accent color	强调色
+Accent color, handheld color	强调色、掌机颜色
 Active %s	使用 %s
 All systems	所有系统
 ALPHABETIC	按字母
@@ -115,6 +117,7 @@ Clear the cache	清除缓存
 Clear the cache?	清除缓存？
 CLOSE	关闭
 Color profiles	色彩配置
+Colors	颜色
 Coming soon	即将推出
 CONFIRM	确认
 CONTINUE	继续
@@ -230,7 +233,9 @@ GB	GB
 Genre	类型
 Gold	金色
 Graph	图表
+Graphite	石墨灰
 Green	绿色
+Handheld color	掌机颜色
 Hide Games	不显示游戏
 Hide non-games	不显示不是游戏的内容
 Hide unscraped files	不显示未抓取到的文件
@@ -424,6 +429,7 @@ Slip through the gaps in the cartridge stacks!	从卡带堆的缝隙中穿过去
 Slot %d	存档位 %d
 slot 0	存档位 0
 Smoke	烟灰
+SNES purple	SNES紫
 SORT	排序
 SPACE	空格
 Space	空格
@@ -470,6 +476,12 @@ Time on battery	电池使用时间
 Time set	时间已设置
 TOGGLE	切换
 Too short (at least %d)	太少了（最少 %d 个）
+Transparent black	透明黑
+Transparent blue	透明蓝
+Transparent green	透明绿
+Transparent orange	透明橙
+Transparent purple	透明紫
+Transparent red	透明红
 Triangle	三角
 Turn off developer options	关闭开发者选项
 Turns the console off	关闭主机

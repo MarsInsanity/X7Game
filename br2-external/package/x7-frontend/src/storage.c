@@ -1587,9 +1587,11 @@ static const struct shelf_look *look_game(void)
 	return shelf_look_end(page_bg(), GAME_INSET, FOOT_Y / 2);
 }
 
+/* the pictures hold the palette's colours (the legend's pick in the
+ * accent) and the language's words */
 static int look_key(void)
 {
-	return theme_is_dark() * 64 + i18n_current();
+	return theme_key() * 64 + i18n_current();
 }
 
 /* the legend's measures for its text sizes */

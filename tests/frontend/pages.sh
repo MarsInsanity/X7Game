@@ -40,6 +40,9 @@ fi
 if [ -f "$PGDIR/battery.sh" ]; then
 	. "$PGDIR/battery.sh"
 fi
+if [ -f "$PGDIR/colors.sh" ]; then
+	. "$PGDIR/colors.sh"
+fi
 if [ -f "$PGDIR/hide.sh" ]; then
 	. "$PGDIR/hide.sh"
 fi

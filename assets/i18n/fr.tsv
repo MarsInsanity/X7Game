@@ -53,6 +53,8 @@ A readout in the corner, in ms	Une mesure dans le coin, en ms
 A root shell on the USB cable	Un shell root par le câble USB
 A: hop. Every hop uses some battery.	A : sauter. Chaque saut use un peu de batterie.
 About handheld	À propos de l'appareil
+Accent color	Couleur d'accent
+Accent color, handheld color	Couleur d'accent, couleur de la console
 Active %s	Actif %s
 All systems	Tous les systèmes
 ALPHABETIC	ALPHABÉTIQUE
@@ -115,6 +117,7 @@ Clear the cache	Vider le cache
 Clear the cache?	Vider le cache ?
 CLOSE	FERMER
 Color profiles	Profils de couleur
+Colors	Couleurs
 Coming soon	Bientôt
 CONFIRM	CONFIRMER
 CONTINUE	CONTINUER
@@ -230,7 +233,9 @@ GB	Go
 Genre	Genre
 Gold	Or
 Graph	Graphique
+Graphite	Graphite
 Green	Vert
+Handheld color	Couleur de la console
 Hide Games	Masquer des jeux
 Hide non-games	Masquer les non-jeux
 Hide unscraped files	Masquer les fichiers non reconnus
@@ -424,6 +429,7 @@ Slip through the gaps in the cartridge stacks!	Faufilez-vous entre les piles de 
 Slot %d	Emplacement %d
 slot 0	empl. 0
 Smoke	Fumée
+SNES purple	Violet SNES
 SORT	TRIER
 SPACE	ESPACE
 Space	Espace
@@ -470,6 +476,12 @@ Time on battery	Temps sur batterie
 Time set	Heure réglée
 TOGGLE	BASCULER
 Too short (at least %d)	Trop court (au moins %d)
+Transparent black	Noir transparent
+Transparent blue	Bleu transparent
+Transparent green	Vert transparent
+Transparent orange	Orange transparent
+Transparent purple	Violet transparent
+Transparent red	Rouge transparent
 Triangle	Triangle
 Turn off developer options	Désactiver les options pour les développeurs
 Turns the console off	Éteint la console

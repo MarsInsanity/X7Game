@@ -58,6 +58,8 @@ A readout in the corner, in ms	قراءة في الزاوية، بالمللي �
 A root shell on the USB cable	سطر أوامر بصلاحيات الجذر عبر كابل USB
 A: hop. Every hop uses some battery.	الزر A: اقفز. كل قفزة تستهلك بعض البطارية.
 About handheld	حول الجهاز
+Accent color	لون التمييز
+Accent color, handheld color	لون التمييز، لون الجهاز
 Active %s	نشط %s
 All systems	كل الأنظمة
 ALPHABETIC	أبجدي
@@ -120,6 +122,7 @@ Clear the cache	مسح ذاكرة التخزين المؤقت
 Clear the cache?	مسح ذاكرة التخزين المؤقت؟
 CLOSE	إغلاق
 Color profiles	ملفات تعريف الألوان
+Colors	الألوان
 Coming soon	قريبا
 CONFIRM	تأكيد
 CONTINUE	متابعة
@@ -235,7 +238,9 @@ GB	غ.ب
 Genre	النوع
 Gold	ذهبي
 Graph	الرسم
+Graphite	جرافيت
 Green	أخضر
+Handheld color	لون الجهاز
 Hide Games	إخفاء الألعاب
 Hide non-games	إخفاء ما ليس ألعابًا
 Hide unscraped files	إخفاء الملفات غير المعروفة
@@ -429,6 +434,7 @@ Slip through the gaps in the cartridge stacks!	انسل عبر الفجوات ب
 Slot %d	الخانة %d
 slot 0	الخانة 0
 Smoke	دخاني
+SNES purple	‏بنفسجي SNES
 SORT	ترتيب
 SPACE	مسافة
 Space	مسافة
@@ -475,6 +481,12 @@ Time on battery	الوقت على البطارية
 Time set	تم ضبط الوقت
 TOGGLE	تبديل
 Too short (at least %d)	قصير جدا (%d على الأقل)
+Transparent black	أسود شفاف
+Transparent blue	أزرق شفاف
+Transparent green	أخضر شفاف
+Transparent orange	برتقالي شفاف
+Transparent purple	بنفسجي شفاف
+Transparent red	أحمر شفاف
 Triangle	مثلث
 Turn off developer options	إيقاف خيارات المطور
 Turns the console off	يطفئ الجهاز

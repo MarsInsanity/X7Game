@@ -15,6 +15,7 @@
 #include "egg.h"
 #include "games.h"
 #include "gfx.h"
+#include "handheld.h"
 #include "i18n.h"
 #include "input.h"
 #include "main.h"
@@ -102,6 +103,7 @@ static struct {
 /* ------------------------------------------------------------ memory */
 
 static struct x7m *rm;
+static int rm_shell = -1;	/* the shell rm was built in */
 static struct x7_mesh rest;		/* the shell at rest, posed */
 static struct x7_vert *rv, *pv;		/* rest and rocked vertices */
 static struct x7_mesh now_mesh;
@@ -285,11 +287,16 @@ static int model_ready(void)
 	float yaw = -20.0f * (float)M_PI / 180.0f, lo = 1e30f;
 	int i, k;
 
+	/* the handheld colour changed since (Customization > Colors): the
+	 * model is made again in it */
+	if (rm && rm_shell != handheld_current())
+		egg_release();
 	if (rm)
 		return 0;
 	path_of(path, sizeof(path), MODEL_FILE);
 	rm = x7m_load(path);
-	if (!rm || x7m_shell(rm, x7m_default_preset(rm), 0, 0, &out)) {
+	rm_shell = handheld_current();
+	if (!rm || handheld_shell(rm, rm_shell, &out)) {
 		x7m_free(rm);
 		rm = NULL;
 		return -1;
@@ -335,12 +342,13 @@ static int scene_ready(void)
 	struct shelf_look look;
 	const struct x7_mesh *m = &rest;
 	float *pts;
-	int key = theme_is_dark(), i;
+	/* the picture holds the palette's colours and the shell's */
+	int key = theme_key() * HANDHELD_N + rm_shell, i;
 
 	if (esh_key == key && esh.pic[0])
 		return 0;
 	memset(&look, 0, sizeof(look));
-	if (key) {
+	if (theme_is_dark()) {
 		look.top[0] = 0x3A;
 		look.top[1] = 0x3D;
 		look.top[2] = 0x48;
@@ -664,7 +672,8 @@ static void stack_draw(int x, int y0, int y1, int col)
 /* the R36S, flat, its face on its screen */
 static void player_draw(int cx, int cy)
 {
-	uint16_t body = RGB(0x73, 0x59, 0xDE), dark = RGB(0x2A, 0x2B, 0x33);
+	uint16_t body = handheld_color(handheld_current());
+	uint16_t dark = RGB(0x2A, 0x2B, 0x33);
 	int x = cx - G_PW / 2, y = cy - G_PH / 2;
 
 	gfx_round_rect(x, y, G_PW, G_PH, 7, body);

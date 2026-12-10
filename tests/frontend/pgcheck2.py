@@ -729,8 +729,8 @@ def main():
         pages = re.findall(r"x7fe: page ([^:]+):(.*)", e)
         rows = dict((n, r.strip()) for n, r in pages)
         cats = load("CU-%s-cats" % v)
-        ck("Customization %s: three categories (%s)" % (v, rows.get("Customization")),
-           len(re.findall(r"\[[^]]+\]", rows.get("Customization", ""))) == 3)
+        ck("Customization %s: four categories (%s)" % (v, rows.get("Customization")),
+           len(re.findall(r"\[[^]]+\]", rows.get("Customization", ""))) == 4)
         ck("Customization %s: Games View has the two views (%s)"
            % (v, rows.get("Games View")),
            len(re.findall(r"\[[^]]+\]", rows.get("Games View", ""))) == 2)
@@ -1809,7 +1809,9 @@ def main():
            and load("EG-%s-over" % T) != load("EG-%s-play2" % T))
     # the faces: lines, one after the other, and the game's three
     def sprite_face(im):
-        body = q565(0x73, 0x59, 0xDE)
+        # the player in the handheld colour set: the default shell
+        # (handheld.c's transparent purple)
+        body = q565(0x8C, 0x7B, 0xD6)
         ys = [y for y in range(70, 440) if px_at(im, 170, y) == body]
         y0 = min(ys) if ys else 70
         return region(im, 155, y0 + 5, 186, y0 + 28)

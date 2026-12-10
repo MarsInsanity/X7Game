@@ -33,7 +33,8 @@ static const int mode_of[] = { COLORS_AUTO_ALL, COLORS_AUTO_SYSTEMS,
 
 enum { C_MODE = 1, C_SYSTEMS, C_RESET, C_NONGAMES, C_UNSCRAPED };
 
-static const struct page_def pd_cust_view, pd_cust_colors, pd_cust_hide;
+static const struct page_def pd_cust_view, pd_cust_colors, pd_cust_hide,
+			     pd_cust_ui;
 
 /* the categories, in their order on the page: a row each (its name, what
  * is in it), opening its page */
@@ -45,6 +46,7 @@ static const struct {
 	{ N_("Cartridge Colors"), N_("Automatic colors, reset"),
 	  &pd_cust_colors },
 	{ N_("Hide Games"), N_("Non-games, unscraped files"), &pd_cust_hide },
+	{ N_("Colors"), N_("Accent color, handheld color"), &pd_cust_ui },
 };
 
 static int mode_pos(void)
@@ -114,6 +116,26 @@ static const struct page_def pd_cust_view = {
 	.key = viewcards_page_key,
 	.draw = viewcards_page_draw,
 	.anim = viewcards_page_anim,
+};
+
+/* -------------------------------------------------------------- Colors */
+
+/* the accent and the handheld under the card (viewcards.c: both themes in
+ * the accent, the R36S in its shell; the rows' buttons go through it) */
+static void ui_build(struct page *p)
+{
+	wl_begin(&p->wl, VIEWCARDS_LIST_TOP);
+	viewcards_color_rows(&p->wl);
+	wl_end(&p->wl);
+}
+
+static const struct page_def pd_cust_ui = {
+	.name = N_("Colors"),
+	.build = ui_build,
+	.key = viewcards_page_key,
+	.draw = viewcards_page_draw,
+	.anim = viewcards_page_anim,
+	.leave = viewcards_page_leave,
 };
 
 /* --------------------------------------------------- Cartridge Colors */
