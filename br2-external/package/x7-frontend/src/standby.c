@@ -17,6 +17,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "main.h"
+#include "security.h"
 #include "standby.h"
 #include "toast.h"
 
@@ -107,6 +108,9 @@ int standby_hold(void)
 		return was_on ? woke() : 0;
 	if (!was_on) {
 		was_on = 1;
+		/* the play-time rest counted so far, on the card before the
+		 * console sleeps: it may never wake (the battery runs out) */
+		sec_play_flush();
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: standby hold t=%lld\n", now);
 #endif

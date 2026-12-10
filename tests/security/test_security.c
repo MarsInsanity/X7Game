@@ -759,8 +759,9 @@ static void test_play_limit(void)
 	CHECK(!sec_limit_locked());
 }
 
-/* counting stops when the game ends, and the count is written at least
- * every 90 s so a power cut loses little */
+/* counting stops when the game ends, and the count is written when the
+ * game starts and at least every 30 s, so a hard power-off gains at most
+ * 30 s of play (child mode starts without a PIN: a power cycle is free) */
 static void test_play_flush(void)
 {
 	long long t;
@@ -769,24 +770,104 @@ static void test_play_flush(void)
 	CHECK(sec_set_pin("1234") == SEC_OK);
 	CHECK(sec_limit_set(60) == SEC_OK);
 	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(access(SEC_USAGE_FILE, F_OK) != 0);
 
 	sec_play_start(0);
-	t = play_for(0, 89, NULL);
-	/* the file is still the old one: the 90 s mark has not come */
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=") == NULL);
+	/* the start writes the count as it stands */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=0\n") != NULL);
+	t = play_for(0, 29, NULL);
+	/* the file is still the start's: the 30 s mark has not come */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=0\n") != NULL);
 	t = play_for(t, 1, NULL);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=90") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=30\n") != NULL);
+	t = play_for(t, 29, NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=30\n") != NULL);
+	t = play_for(t, 1, NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=60\n") != NULL);
+	/* a power cut now (no stop, no flush): the next start has 60 */
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_used_s() == 60);
 
 	/* a game that ends writes at once, and the time between games
 	 * does not count */
+	sec_play_start(t);
+	t = play_for(t, 5, NULL);
 	sec_play_stop(t + 100);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=90") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=65\n") != NULL);
 	CHECK(sec_play_tick(t + 600000) == 0);	/* not playing: nothing */
-	CHECK(sec_play_used_s() == 90);
+	CHECK(sec_play_used_s() == 65);
+}
+
+/* a rest that is running survives a power cut: the start finds the lock
+ * up, with the rest written last (at most 30 s behind), and the rest goes
+ * on from there */
+static void test_rest_survives_restart(void)
+{
+	long long t;
+	int e;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(1) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	sec_play_start(0);
+	t = play_for(0, 60, &e);
+	CHECK(e & SEC_OVER);
+	sec_play_stop(t);
+	CHECK(sec_limit_locked());
+	/* 39 s of rest: the cadence wrote it at 29 s (30 s after the limit's
+	 * own write) */
+	for (t = 61000; t <= 100000; t += 1000)
+		CHECK(sec_rest_tick(t) == 0);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=29\n") != NULL);
+	/* the power is cut: the start finds the lock, 31 s of rest left */
+	CHECK(sec_init() == 0);
+	CHECK(sec_limit_locked());
+	CHECK(sec_rest_left_s() == 31);
+	/* the monotonic clock starts again after a boot: the rest goes on */
+	CHECK(sec_rest_tick(5000) == 0);
+	CHECK(sec_rest_tick(35000) == 0);
+	CHECK(sec_rest_left_s() == 1);
+	CHECK(sec_rest_tick(36000) == 1);	/* done: the lock lifts */
+	CHECK(!sec_limit_locked());
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=0\n") != NULL);
+}
+
+/* the writes an hour of play costs: one at the start, one every 30 s,
+ * one at the end (the warnings and the limit fall outside an allowance
+ * this long) - about 120, never one a tick */
+static void test_flush_count(void)
+{
+	char *was;
+	long long t = 0;
+	int i, writes = 0;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(180) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	sec_play_start(0);
+	was = strdup(slurp(SEC_USAGE_FILE));
+	writes = 1;
+	for (i = 0; i < 3600; i++) {
+		t += 1000;
+		sec_play_tick(t);
+		if (strcmp(slurp(SEC_USAGE_FILE), was)) {
+			writes++;
+			free(was);
+			was = strdup(slurp(SEC_USAGE_FILE));
+		}
+	}
+	sec_play_stop(t);
+	if (strcmp(slurp(SEC_USAGE_FILE), was))
+		writes++;
+	free(was);
+	printf("note: an hour of play wrote playtime %d times\n", writes);
+	CHECK(writes >= 120 && writes <= 122);
 }
 
 /* an event (a warning, the limit going up) writes the card at once,
- * between events the 90 s cadence stands */
+ * between events the 30 s cadence stands */
 static void test_play_event_flush(void)
 {
 	int e;
@@ -801,10 +882,13 @@ static void test_play_event_flush(void)
 	CHECK(e == SEC_WARN_2);		/* a minute left: warn now */
 	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=1\n") != NULL);
 
-	play_for(1000, 57, &e);		/* ticks 2..58: nothing new */
+	play_for(1000, 29, &e);		/* ticks 2..30: nothing new */
 	CHECK(e == 0);
 	/* the file is still the one the warning wrote */
 	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=1\n") != NULL);
+	play_for(30000, 28, &e);	/* ticks 31..58: the cadence's write */
+	CHECK(e == 0);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=31\n") != NULL);
 
 	CHECK(sec_play_tick(59000) == 0);	/* one second left */
 	CHECK(sec_play_tick(60000) == SEC_OVER);	/* the limit is up */
@@ -1574,6 +1658,8 @@ int main(void)
 	test_save_profile();
 	test_play_limit();
 	test_play_flush();
+	test_rest_survives_restart();
+	test_flush_count();
 	test_play_event_flush();
 	test_play_tick_cap();
 	test_play_no_limit();

@@ -80,6 +80,8 @@ static void catch_term(void)
 void __attribute__((noreturn)) to_browser(void)
 {
 	sysconf_flush();	/* a settings change still waiting */
+	if (sec_ready)
+		sec_play_flush();	/* the rest counted so far */
 	sfx_release();
 	fb_close();
 	input_close();
@@ -350,9 +352,11 @@ static void child_leave(void)
 	force_next_full = 1;
 }
 
-/* the start-up lock is over: the Games page. The wheel is down by the
- * time done() runs (pinpick.c takes it down first); nothing is loaded
- * again - the lists were read at the boot, behind the lock */
+/* the start-up lock is over - the PIN (child mode off), or, in child
+ * mode, the play-time lock the boot put up (the rest done, or "New day"):
+ * the Games page. The wheel is down by the time done() runs (pinpick.c
+ * takes it down first); nothing is loaded again - the lists were read at
+ * the boot, behind the lock */
 static void boot_lock_done(int ok, void *ctx)
 {
 	(void)ok;
@@ -680,10 +684,20 @@ int main(void)
 	 * are mapped from their files first */
 	cjk_open();
 	i18n_boot();
-	/* a PIN set (read above): the lock is up before anything else */
-	if (sec_pin_set()) {
+	/* The start-up lock (read above), before anything else:
+	 *  - a PIN with child mode off: the PIN wheel, as always;
+	 *  - child mode on: no PIN at start-up - the console is the child's
+	 *    and boots into child mode; the PIN only leaves it (SELECT) and
+	 *    guards what it guarded. A used-up allowance or a rest still
+	 *    running is the play-time lock screen at once;
+	 *  - a security file that cannot be read: its own lock screen, as
+	 *    whether child mode is on cannot be known (fail-closed) */
+	if (sec_unreadable() || (sec_pin_set() && !sec_child_on())) {
 		state = ST_LOCK;
 		pinpick_lock_start(PP_LOCK_BOOT, boot_lock_done, NULL);
+	} else if (sec_limit_locked()) {
+		state = ST_LOCK;
+		pinpick_lock_start(PP_LOCK_PLAY, boot_lock_done, NULL);
 	}
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, 480, C_BG);
@@ -751,6 +765,7 @@ int main(void)
 	main_loop();
 
 	sysconf_flush();	/* a settings change still waiting */
+	sec_play_flush();	/* the rest counted since the last write */
 	sfx_release();
 	fb_close();
 	return 0;
