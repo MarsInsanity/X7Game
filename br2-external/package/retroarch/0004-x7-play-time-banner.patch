@@ -1,0 +1,723 @@
+Show the play-time warning banner over a running game
+
+The frontend writes `X7_OSD timer <minutes>` on the command channel at 10
+and 2 minutes left (and 0 when the limit is reached; the game is closed
+shortly after). The banner is language-neutral because the fonts and the
+UI are not: a 200x48 rounded banner 24 px from the top (radius 24, the
+pill's #2C2C33), a pre-rasterised white hourglass and the minutes as large
+seven-segment digits with a drawn prime (U+2032 is not in the fonts). The
+digits and the prime are #6A5EE0 when 2 minutes or less are left.
+
+It shows at once, stays 4 s and fades over 300 ms, counted with monotonic
+time so frame skipping does not matter. It is drawn beside the volume
+pill, over the game picture and RetroArch's messages, just before the
+flip, and over paused frames and RGUI through the same saved-pixels
+mechanism as the pill. With hardware upscaling it is drawn at the source
+picture's size, and moved inside the window when the picture stops short
+of the screen edge. Nothing is drawn or computed while it is hidden beyond
+one compare. Black bars under it are wiped on both pages when it ends.
+diff --git a/command.c b/command.c
+--- a/command.c
++++ b/command.c
+@@ -804,6 +804,16 @@
+ unsigned command_x7_osd_seq;
+ static int command_x7_osd_kind;
+ static int command_x7_osd_percent;
++/* the play-time warning is separate: both overlays may be up at once */
++unsigned command_x7_timer_seq;
++static int command_x7_timer_minutes;
++
++unsigned command_x7_timer_state(int *minutes)
++{
++   if (minutes)
++      *minutes = command_x7_timer_minutes;
++   return command_x7_timer_seq;
++}
+ 
+ unsigned command_x7_osd_state(int *kind, int *percent)
+ {
+@@ -814,7 +824,7 @@
+    return command_x7_osd_seq;
+ }
+ 
+-/* <volume|brightness> <0..100>, and nothing else */
++/* <volume|brightness> <0..100>, <timer> <0..99>, and nothing else */
+ static bool command_x7_osd_parse(const char *arg, int *kind, unsigned *percent)
+ {
+    const char *s = arg;
+@@ -824,7 +834,12 @@
+ 
+    while (*s == ' ' || *s == '\t')
+       s++;
+-   if (strncmp(s, "volume", 6) == 0)
++   if (strncmp(s, "timer", 5) == 0)
++   {
++      k  = 2;
++      s += 5;
++   }
++   else if (strncmp(s, "volume", 6) == 0)
+    {
+       k  = 0;
+       s += 6;
+@@ -840,17 +855,31 @@
+       return false;
+    while (*s == ' ' || *s == '\t')
+       s++;
+-   if (*s < '0' || *s > '9')
+-      return false;
+-   while (*s >= '0' && *s <= '9')
++   if (k == 2)
+    {
+-      if (++digits > 3)
++      /* one or two digits, 0..99 */
++      if (*s < '0' || *s > '9')
++         return false;
++      v = (unsigned)(*s++ - '0');
++      if (*s >= '0' && *s <= '9')
++         v = v * 10 + (unsigned)(*s++ - '0');
++      if (v > 99)
++         return false;
++   }
++   else
++   {
++      if (*s < '0' || *s > '9')
++         return false;
++      while (*s >= '0' && *s <= '9')
++      {
++         if (++digits > 3)
++            return false;
++         v  = v * 10 + (unsigned)(*s - '0');
++         s++;
++      }
++      if (v > 100)
+          return false;
+-      v  = v * 10 + (unsigned)(*s - '0');
+-      s++;
+    }
+-   if (v > 100)
+-      return false;
+    while (*s == ' ' || *s == '\t')
+       s++;
+    if (*s != '\0')
+@@ -868,6 +897,12 @@
+    (void)cmd;
+    if (!command_x7_osd_parse(arg, &kind, &percent))
+       return false;
++   if (kind == 2)
++   {
++      command_x7_timer_minutes = (int)percent;
++      command_x7_timer_seq++;
++      return true;
++   }
+    command_x7_osd_kind    = kind;
+    command_x7_osd_percent = (int)percent;
+    command_x7_osd_seq++;
+diff --git a/command.h b/command.h
+--- a/command.h
++++ b/command.h
+@@ -360,6 +360,9 @@
+  * a frame with no pill costs one compare. */
+ extern unsigned command_x7_osd_seq;
+ unsigned command_x7_osd_state(int *kind, int *percent);
++/* X7_OSD timer <minutes>: the play-time warning banner */
++extern unsigned command_x7_timer_seq;
++unsigned command_x7_timer_state(int *minutes);
+ #endif
+ #ifdef LAKKA
+ command_t* command_uds_new(void);
+diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
+--- a/gfx/drivers/x7fb_gfx.c
++++ b/gfx/drivers/x7fb_gfx.c
+@@ -80,6 +80,27 @@
+ #define X7FB_PILL_SURFACE 0x2966 /* #2C2C33 */
+ #define X7FB_PILL_FILL    0x6AFB /* #6A5EE0 */
+ #define X7FB_PILL_WHITE   0xEF7E /* #F0F0F4 */
++#define X7FB_TIMER_W       200
++#define X7FB_TIMER_H       48
++#define X7FB_TIMER_R       24
++#define X7FB_TIMER_X       ((X7FB_MAX_W - X7FB_TIMER_W) / 2)
++#define X7FB_TIMER_Y       24
++#define X7FB_TIMER_HOLD_US 4000000
++#define X7FB_TIMER_FADE_US 300000
++/* the source rectangle where the display enlarges a smaller picture */
++#define X7FB_TIMER_BACK_W  202
++#define X7FB_TIMER_BACK_H  50
++/* content: 24 px hourglass, 10 px, digits 18x28 (2 px apart), 3 px, prime */
++#define X7FB_TIMER_ICON_W  24
++#define X7FB_TIMER_ICON_H  24
++#define X7FB_TIMER_ICON_Y  12
++#define X7FB_TIMER_DIGIT_W 18
++#define X7FB_TIMER_DIGIT_H 28
++#define X7FB_TIMER_DIGIT_Y 10
++#define X7FB_TIMER_STRIDE  20
++#define X7FB_TIMER_PRIME_W 5
++#define X7FB_TIMER_PRIME_H 10
++#define X7FB_TIMER_PRIME_Y 8
+ 
+ /* X7 Game's GMA hardware upscaling (kernel patch 0019), used only when the
+  * system turned it on (x7game.cfg fb_hwscale=1 makes S32x7display create
+@@ -150,6 +171,22 @@
+    bool pill_back_valid;             /* pill_back is the clean page */
+    int pill_back_x, pill_back_y, pill_back_w, pill_back_h;
+    uint16_t pill_back[X7FB_PILL_BACK_W * X7FB_PILL_BACK_H];
++   /* the play-time warning banner; see x7fb_timer_init() */
++   int16_t timer_x0[X7FB_TIMER_H];
++   int16_t timer_x1[X7FB_TIMER_H];
++   uint8_t timer_digit[10][X7FB_TIMER_DIGIT_W * X7FB_TIMER_DIGIT_H];
++   uint8_t timer_glass[X7FB_TIMER_ICON_W * X7FB_TIMER_ICON_H];
++   uint8_t timer_prime[X7FB_TIMER_PRIME_W * X7FB_TIMER_PRIME_H];
++   unsigned timer_seq;
++   int timer_minutes;
++   retro_time_t timer_until;
++   bool timer_shown;
++   int timer_shown_alpha, timer_shown_minutes;
++   bool timer_done;
++   bool timer_back_valid;
++   int timer_back_x, timer_back_y, timer_back_w, timer_back_h;
++   int timer_screen_x, timer_screen_y;
++   uint16_t timer_back[X7FB_TIMER_BACK_W * X7FB_TIMER_BACK_H];
+ } x7fb_video_t;
+ 
+ static INLINE uint16_t x7fb_xrgb8888_to_rgb565(uint32_t p)
+@@ -980,6 +1017,413 @@
+ #endif
+ }
+ 
++/* ---- play-time warning banner ------------------------------------
++ * X7_OSD timer <minutes> comes from the frontend at 10 and 2 minutes
++ * left. The banner is language-neutral: an hourglass, the minutes in large
++ * seven-segment digits and a drawn prime (U+2032 is not in the fonts).
++ * It shows for 4 s and fades over 300 ms, and lives beside the volume
++ * pill: both may be up at once. */
++static void x7fb_timer_px(uint8_t *m, int w, int h, int x, int y)
++{
++   if (x >= 0 && x < w && y >= 0 && y < h)
++      m[y * w + x] = 1;
++}
++
++static void x7fb_timer_hseg(uint8_t *m, int y)
++{
++   int x, i;
++
++   for (x = 3; x <= 14; x++)
++      for (i = 0; i < 4; i++)
++         x7fb_timer_px(m, X7FB_TIMER_DIGIT_W, X7FB_TIMER_DIGIT_H, x, y + i);
++}
++
++static void x7fb_timer_vseg(uint8_t *m, int x, int y0, int y1)
++{
++   int y, i;
++
++   for (y = y0; y <= y1; y++)
++      for (i = 0; i < 4; i++)
++         x7fb_timer_px(m, X7FB_TIMER_DIGIT_W, X7FB_TIMER_DIGIT_H, x + i, y);
++}
++
++static void x7fb_timer_digit(uint8_t *m, int seg)
++{
++   memset(m, 0, X7FB_TIMER_DIGIT_W * X7FB_TIMER_DIGIT_H);
++   if (seg & 0x01) x7fb_timer_hseg(m, 0);
++   if (seg & 0x02) x7fb_timer_vseg(m, 14, 3, 12);
++   if (seg & 0x04) x7fb_timer_vseg(m, 14, 15, 24);
++   if (seg & 0x08) x7fb_timer_hseg(m, 24);
++   if (seg & 0x10) x7fb_timer_vseg(m, 0, 15, 24);
++   if (seg & 0x20) x7fb_timer_vseg(m, 0, 3, 12);
++   if (seg & 0x40) x7fb_timer_hseg(m, 12);
++}
++
++static void x7fb_timer_glass(uint8_t *m)
++{
++   int x, y;
++
++   memset(m, 0, X7FB_TIMER_ICON_W * X7FB_TIMER_ICON_H);
++   for (x = 5; x <= 18; x++)
++   {
++      x7fb_timer_px(m, X7FB_TIMER_ICON_W, X7FB_TIMER_ICON_H, x, 4);
++      x7fb_timer_px(m, X7FB_TIMER_ICON_W, X7FB_TIMER_ICON_H, x, 5);
++      x7fb_timer_px(m, X7FB_TIMER_ICON_W, X7FB_TIMER_ICON_H, x, 18);
++      x7fb_timer_px(m, X7FB_TIMER_ICON_W, X7FB_TIMER_ICON_H, x, 19);
++   }
++   for (y = 4; y <= 19; y++)
++   {
++      int dx = (y - 4) * 11 / 15;
++
++      x7fb_timer_px(m, X7FB_TIMER_ICON_W, X7FB_TIMER_ICON_H, 6 + dx, y);
++      x7fb_timer_px(m, X7FB_TIMER_ICON_W, X7FB_TIMER_ICON_H, 7 + dx, y);
++      x7fb_timer_px(m, X7FB_TIMER_ICON_W, X7FB_TIMER_ICON_H, 17 - dx, y);
++      x7fb_timer_px(m, X7FB_TIMER_ICON_W, X7FB_TIMER_ICON_H, 16 - dx, y);
++   }
++}
++
++static void x7fb_timer_prime(uint8_t *m)
++{
++   int y;
++
++   memset(m, 0, X7FB_TIMER_PRIME_W * X7FB_TIMER_PRIME_H);
++   for (y = 0; y < X7FB_TIMER_PRIME_H; y++)
++   {
++      int x = y * 3 / (X7FB_TIMER_PRIME_H - 1);
++
++      x7fb_timer_px(m, X7FB_TIMER_PRIME_W, X7FB_TIMER_PRIME_H, x, y);
++      x7fb_timer_px(m, X7FB_TIMER_PRIME_W, X7FB_TIMER_PRIME_H, x + 1, y);
++      if (x + 2 < X7FB_TIMER_PRIME_W)
++         x7fb_timer_px(m, X7FB_TIMER_PRIME_W, X7FB_TIMER_PRIME_H, x + 2, y);
++   }
++}
++
++static void x7fb_timer_init(x7fb_video_t *vid)
++{
++   static const int segs[10] = {
++      0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F
++   };
++   int i, y;
++
++   for (i = 0; i < 10; i++)
++      x7fb_timer_digit(vid->timer_digit[i], segs[i]);
++   x7fb_timer_glass(vid->timer_glass);
++   x7fb_timer_prime(vid->timer_prime);
++
++   for (y = 0; y < X7FB_TIMER_H; y++)
++   {
++      int dy2, dx2;
++
++      if (y < X7FB_TIMER_R)
++         dy2 = 2 * X7FB_TIMER_R - (2 * y + 1);
++      else
++         dy2 = (2 * y + 1) - 2 * (X7FB_TIMER_H - X7FB_TIMER_R);
++      dx2 = x7fb_pill_isqrt(4 * X7FB_TIMER_R * X7FB_TIMER_R - dy2 * dy2);
++      vid->timer_x0[y] = (int16_t)((2 * X7FB_TIMER_R - dx2) / 2);
++      vid->timer_x1[y] = (int16_t)((2 * (X7FB_TIMER_W - X7FB_TIMER_R) +
++            dx2 + 1) / 2);
++      if (vid->timer_x0[y] < 0)
++         vid->timer_x0[y] = 0;
++      if (vid->timer_x1[y] > X7FB_TIMER_W)
++         vid->timer_x1[y] = X7FB_TIMER_W;
++   }
++
++   vid->timer_done = true;
++}
++
++static int x7fb_timer_digits(int minutes)
++{
++   return minutes >= 10 ? 2 : 1;
++}
++
++/* the colour at (px, py), relative to the banner's top left corner */
++static int x7fb_timer_colour(x7fb_video_t *vid, int px, int py, uint16_t *out)
++{
++   int n = x7fb_timer_digits(vid->timer_minutes);
++   int content_w = 40 + n * X7FB_TIMER_STRIDE;
++   int cx = (X7FB_TIMER_W - content_w) / 2;
++   int dx = cx + 34;
++   int prime_x = dx + n * X7FB_TIMER_STRIDE + 1;
++   uint16_t digit_col = vid->timer_minutes <= 2 ?
++         X7FB_PILL_FILL : X7FB_PILL_WHITE;
++   int ix, iy;
++
++   if (px < 0 || px >= X7FB_TIMER_W || py < 0 || py >= X7FB_TIMER_H)
++      return 0;
++   if (px < vid->timer_x0[py] || px >= vid->timer_x1[py])
++      return 0;
++
++   ix = px - cx;
++   iy = py - X7FB_TIMER_ICON_Y;
++   if (ix >= 0 && ix < X7FB_TIMER_ICON_W &&
++         iy >= 0 && iy < X7FB_TIMER_ICON_H &&
++         vid->timer_glass[iy * X7FB_TIMER_ICON_W + ix])
++   {
++      *out = X7FB_PILL_WHITE;
++      return 1;
++   }
++   if (py >= X7FB_TIMER_DIGIT_Y && py < X7FB_TIMER_DIGIT_Y + X7FB_TIMER_DIGIT_H &&
++         px >= dx && px < dx + n * X7FB_TIMER_STRIDE - 2)
++   {
++      int d  = (px - dx) / X7FB_TIMER_STRIDE;
++      int lx = (px - dx) % X7FB_TIMER_STRIDE;
++      int value = n == 2 && d == 0 ? vid->timer_minutes / 10
++                                   : vid->timer_minutes % 10;
++
++      if (lx < X7FB_TIMER_DIGIT_W &&
++            vid->timer_digit[value]
++               [(py - X7FB_TIMER_DIGIT_Y) * X7FB_TIMER_DIGIT_W + lx])
++      {
++         *out = digit_col;
++         return 1;
++      }
++   }
++   if (px >= prime_x && px < prime_x + X7FB_TIMER_PRIME_W &&
++         py >= X7FB_TIMER_PRIME_Y &&
++         py < X7FB_TIMER_PRIME_Y + X7FB_TIMER_PRIME_H &&
++         vid->timer_prime[(py - X7FB_TIMER_PRIME_Y) * X7FB_TIMER_PRIME_W +
++            px - prime_x])
++   {
++      *out = digit_col;
++      return 1;
++   }
++
++   *out = X7FB_PILL_SURFACE;
++   return 1;
++}
++
++static bool x7fb_timer_rect(x7fb_video_t *vid, int *rx, int *ry,
++      int *rw, int *rh, int *mapx, int *mapy)
++{
++   int i;
++   int px = X7FB_TIMER_X, py = X7FB_TIMER_Y;
++
++   if (vid->hw)
++   {
++      int sw = vid->hw_w, sh = vid->hw_h;
++      int ow = vid->out_w & ~1u, oh = vid->out_h & ~1u;
++      int x0, x1, y0, y1;
++
++      if (sw <= 0 || sh <= 0 || ow <= 0 || oh <= 0)
++         return false;
++      /* see the pill: the GMA only shows its window, so move the banner
++       * inside when the picture stops short of the top or the sides */
++      if (px < (int)vid->out_x)
++         px = (int)vid->out_x;
++      if (px + X7FB_TIMER_W > (int)vid->out_x + (int)vid->out_w)
++         px = (int)vid->out_x + (int)vid->out_w - X7FB_TIMER_W;
++      if (py < (int)vid->out_y)
++         py = (int)vid->out_y;
++      if (py + X7FB_TIMER_H > (int)vid->out_y + (int)vid->out_h)
++         py = (int)vid->out_y + (int)vid->out_h - X7FB_TIMER_H;
++      x0 = ((px - (int)vid->out_x) * sw + ow - 1) / ow;
++      x1 = ((px + X7FB_TIMER_W - (int)vid->out_x) * sw + ow - 1) / ow;
++      y0 = ((py - (int)vid->out_y) * sh + oh - 1) / oh;
++      y1 = ((py + X7FB_TIMER_H - (int)vid->out_y) * sh + oh - 1) / oh;
++      x0 &= ~1;
++      if (x1 & 1)
++         x1++;
++      if (x0 < 0)
++         x0 = 0;
++      if (y0 < 0)
++         y0 = 0;
++      if (x1 > sw)
++         x1 = sw;
++      if (y1 > sh)
++         y1 = sh;
++      if (x1 - x0 <= 0 || y1 - y0 <= 0)
++         return false;
++      if (x1 - x0 > X7FB_TIMER_BACK_W || y1 - y0 > X7FB_TIMER_BACK_H)
++         return false;
++      *rx = x0;
++      *ry = y0;
++      *rw = x1 - x0;
++      *rh = y1 - y0;
++      vid->timer_screen_x = px;
++      vid->timer_screen_y = py;
++      for (i = 0; i < *rw; i++)
++         mapx[i] = (int)vid->out_x + ((2 * (x0 + i) + 1) * ow) / (2 * sw);
++      for (i = 0; i < *rh; i++)
++         mapy[i] = (int)vid->out_y + ((2 * (y0 + i) + 1) * oh) / (2 * sh);
++      return true;
++   }
++
++   *rx = px;
++   *ry = py;
++   *rw = X7FB_TIMER_W;
++   *rh = X7FB_TIMER_H;
++   vid->timer_screen_x = px;
++   vid->timer_screen_y = py;
++   for (i = 0; i < *rw; i++)
++      mapx[i] = px + i;
++   for (i = 0; i < *rh; i++)
++      mapy[i] = py + i;
++   return true;
++}
++
++static void x7fb_timer_capture(x7fb_video_t *vid)
++{
++   int rx, ry, rw, rh, x, y;
++   int mapx[X7FB_TIMER_BACK_W], mapy[X7FB_TIMER_BACK_H];
++
++   vid->timer_back_valid = false;
++   if (!x7fb_timer_rect(vid, &rx, &ry, &rw, &rh, mapx, mapy))
++      return;
++   for (y = 0; y < rh; y++)
++   {
++      volatile uint32_t *src = (volatile uint32_t*)(vid->draw +
++            (size_t)(ry + y) * vid->line_length) + rx / 2;
++
++      for (x = 0; x < rw; x += 2)
++      {
++         uint32_t w = src[x / 2];
++
++         vid->timer_back[y * rw + x]     = (uint16_t)w;
++         vid->timer_back[y * rw + x + 1] = (uint16_t)(w >> 16);
++      }
++   }
++   vid->timer_back_x     = rx;
++   vid->timer_back_y     = ry;
++   vid->timer_back_w     = rw;
++   vid->timer_back_h     = rh;
++   vid->timer_back_valid = true;
++}
++
++static void x7fb_timer_restore(x7fb_video_t *vid)
++{
++   int x, y;
++
++   if (!vid->timer_back_valid)
++      return;
++   for (y = 0; y < vid->timer_back_h; y++)
++   {
++      volatile uint32_t *dst = (volatile uint32_t*)(vid->draw +
++            (size_t)(vid->timer_back_y + y) * vid->line_length) +
++            vid->timer_back_x / 2;
++
++      for (x = 0; x < vid->timer_back_w; x += 2)
++         dst[x / 2] = (uint32_t)vid->timer_back[y * vid->timer_back_w + x] |
++               ((uint32_t)vid->timer_back[y * vid->timer_back_w + x + 1] << 16);
++   }
++}
++
++static bool x7fb_timer_draw(x7fb_video_t *vid, int alpha)
++{
++   int rx, ry, rw, rh, x, y;
++   int mapx[X7FB_TIMER_BACK_W], mapy[X7FB_TIMER_BACK_H];
++   uint16_t row[X7FB_TIMER_BACK_W];
++
++   if (!vid->timer_back_valid)
++      return false;
++   if (!x7fb_timer_rect(vid, &rx, &ry, &rw, &rh, mapx, mapy))
++      return false;
++   if (     rx != vid->timer_back_x || ry != vid->timer_back_y ||
++            rw != vid->timer_back_w || rh != vid->timer_back_h)
++      return false;
++
++   for (y = 0; y < rh; y++)
++   {
++      uint16_t *back = vid->timer_back + y * rw;
++      volatile uint32_t *dst = (volatile uint32_t*)(vid->draw +
++            (size_t)(ry + y) * vid->line_length) + rx / 2;
++
++      for (x = 0; x < rw; x++)
++      {
++         uint16_t c;
++
++         if (x7fb_timer_colour(vid, mapx[x] - vid->timer_screen_x,
++                  mapy[y] - vid->timer_screen_y, &c))
++            row[x] = alpha >= 255 ? c : x7fb_pill_blend(c, back[x], alpha);
++         else
++            row[x] = back[x];
++      }
++      for (x = 0; x < rw; x += 2)
++         dst[x / 2] = (uint32_t)row[x] | ((uint32_t)row[x + 1] << 16);
++   }
++   return true;
++}
++
++static void x7fb_timer_erase_bars(x7fb_video_t *vid)
++{
++   unsigned page;
++   int x, y;
++
++   if (vid->hw)
++      return;
++   for (page = 0; page < MAX(vid->pages, 1u); page++)
++   {
++      uint8_t *base = x7fb_page(vid, page);
++
++      for (y = 0; y < X7FB_TIMER_H; y++)
++      {
++         int sy = X7FB_TIMER_Y + y;
++         volatile uint16_t *row;
++
++         if (sy < vid->out_y || sy >= vid->out_y + vid->out_h)
++         {
++            volatile uint32_t *dst = (volatile uint32_t*)(base +
++                  (size_t)sy * vid->line_length) + X7FB_TIMER_X / 2;
++
++            for (x = 0; x < X7FB_TIMER_W / 2; x++)
++               dst[x] = 0;
++            continue;
++         }
++         /* a picture narrower than the screen leaves side bars too */
++         row = (volatile uint16_t*)(base + (size_t)sy * vid->line_length);
++         for (x = 0; x < X7FB_TIMER_W; x++)
++         {
++            int sx = X7FB_TIMER_X + x;
++
++            if (sx < vid->out_x || sx >= vid->out_x + vid->out_w)
++               row[sx] = 0;
++         }
++      }
++   }
++}
++
++static bool x7fb_timer_update(x7fb_video_t *vid, int *alpha)
++{
++#ifdef HAVE_COMMAND
++   unsigned seq = command_x7_timer_seq;
++   int minutes = 0;
++   retro_time_t now, left;
++
++   if (seq == vid->timer_seq && vid->timer_done)
++      return false;
++
++   seq = command_x7_timer_state(&minutes);
++   if (seq != vid->timer_seq)
++   {
++      vid->timer_seq         = seq;
++      vid->timer_minutes     = minutes;
++      vid->timer_until       = cpu_features_get_time_usec() + X7FB_TIMER_HOLD_US;
++      vid->timer_back_valid  = false;
++      vid->timer_done        = false;
++   }
++   if (!vid->timer_seq)
++      return false;
++
++   now = cpu_features_get_time_usec();
++   if (now < vid->timer_until)
++   {
++      *alpha = 255;
++      return true;
++   }
++   left = now - vid->timer_until;
++   if (left >= X7FB_TIMER_FADE_US)
++   {
++      vid->timer_done = true;
++      return false;
++   }
++   *alpha = 255 - (int)((left * 255) / X7FB_TIMER_FADE_US);
++   return true;
++#else
++   (void)vid;
++   (void)alpha;
++   return false;
++#endif
++}
++
+ static void x7fb_gfx_free(void *data)
+ {
+    x7fb_video_t *vid = (x7fb_video_t*)data;
+@@ -1182,6 +1626,7 @@
+    }
+ 
+    x7fb_pill_init(vid);
++   x7fb_timer_init(vid);
+ 
+    x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2, false, false);
+    RARCH_LOG("[x7fb] %ux%u RGB565 framebuffer, line %u bytes, %s.\n",
+@@ -1205,6 +1650,9 @@
+    bool pill_on          = false;
+    bool pill_page_needed = false;
+    int pill_alpha        = 255;
++   bool timer_on          = false;
++   bool timer_page_needed = false;
++   int timer_alpha        = 255;
+ 
+    if (unlikely(!vid))
+       return true;
+@@ -1241,6 +1689,12 @@
+             vid->pill_kind != vid->pill_shown_kind ||
+             vid->pill_percent != vid->pill_shown_percent)
+          : vid->pill_shown;
++   timer_on          = x7fb_timer_update(vid, &timer_alpha);
++   timer_page_needed = timer_on
++         ? (!vid->timer_shown ||
++            timer_alpha != vid->timer_shown_alpha ||
++            vid->timer_minutes != vid->timer_shown_minutes)
++         : vid->timer_shown;
+ 
+    /* RetroArch passes "" when there is no message. The text is drawn over
+     * the picture, so a message that appears, changes or goes away needs a
+@@ -1263,7 +1717,9 @@
+        * pass 0x0 and a zero pitch with it; then the last size is the one to
+        * draw. Only a size the core did give has to match, so a window
+        * change still stops the reuse. */
+-      if (unlikely(!frame && pill_page_needed && !vid->pill_back_valid &&
++      if (unlikely(!frame &&
++            ((pill_page_needed && !vid->pill_back_valid) ||
++             (timer_page_needed && !vid->timer_back_valid)) &&
+             vid->last_frame &&
+             (width  == 0 || width  == vid->last_w) &&
+             (height == 0 || height == vid->last_h)))
+@@ -1295,7 +1751,8 @@
+                   height == vid->last_h     &&
+                   pitch  == vid->last_pitch &&
+                   hash   == vid->last_hash &&
+-                  !(pill_page_needed && !vid->pill_back_valid);
++                  !(pill_page_needed && !vid->pill_back_valid) &&
++                  !(timer_page_needed && !vid->timer_back_valid);
+          }
+ 
+          if (likely(!skip))
+@@ -1323,7 +1780,8 @@
+        * on the next call): redraw only then, after an output change
+        * (need_clear, also set on entering the menu) or for a new message */
+       if (vid->menu_dirty || vid->need_clear || msg_changed ||
+-            (pill_page_needed && !vid->pill_back_valid))
++            (pill_page_needed && !vid->pill_back_valid) ||
++            (timer_page_needed && !vid->timer_back_valid))
+       {
+          x7fb_begin_draw(vid);
+          x7fb_blit(vid, vid->menu_texture, vid->menu_w, vid->menu_h,
+@@ -1342,12 +1800,16 @@
+          x7fb_blit_text(vid, msg);
+       strlcpy(vid->last_msg, msg, sizeof(vid->last_msg));
+       {
+-         bool pill_was_shown = vid->pill_shown;
++         bool pill_was_shown  = vid->pill_shown;
++         bool timer_was_shown = vid->timer_shown;
+ 
+          vid->pill_shown         = false;
+          vid->pill_shown_alpha   = -1;
+          vid->pill_shown_kind    = vid->pill_kind;
+          vid->pill_shown_percent = vid->pill_percent;
++         vid->timer_shown         = false;
++         vid->timer_shown_alpha   = -1;
++         vid->timer_shown_minutes = vid->timer_minutes;
+          if (pill_on)
+          {
+             x7fb_pill_capture(vid);
+@@ -1359,10 +1821,21 @@
+          }
+          else if (pill_was_shown)
+             x7fb_pill_erase_bars(vid);
++         if (timer_on)
++         {
++            x7fb_timer_capture(vid);
++            if (x7fb_timer_draw(vid, timer_alpha))
++            {
++               vid->timer_shown       = true;
++               vid->timer_shown_alpha = timer_alpha;
++            }
++         }
++         else if (timer_was_shown)
++            x7fb_timer_erase_bars(vid);
+       }
+       x7fb_flip(vid);
+    }
+-   else if (msg_changed || pill_page_needed)
++   else if (msg_changed || pill_page_needed || timer_page_needed)
+    {
+       /* The core repeated its frame or the game is paused: write what
+        * changed straight onto the page on the screen; the hidden one
+@@ -1395,6 +1868,24 @@
+             vid->pill_shown_alpha = pill_alpha;
+          }
+       }
++      if (timer_page_needed && vid->timer_back_valid)
++      {
++         x7fb_timer_restore(vid);
++         vid->timer_shown         = false;
++         vid->timer_shown_alpha   = -1;
++         vid->timer_shown_minutes = vid->timer_minutes;
++         if (timer_on && x7fb_timer_draw(vid, timer_alpha))
++         {
++            vid->timer_shown       = true;
++            vid->timer_shown_alpha = timer_alpha;
++         }
++      }
++      /* A banner that ends on a frame that was not redrawn leaves its band
++       * on the hidden page; wipe both pages, as the drawn path does. */
++      if (timer_page_needed && !timer_on)
++         x7fb_timer_erase_bars(vid);
++      if (pill_page_needed && !pill_on)
++         x7fb_pill_erase_bars(vid);
+       vid->draw = drawing;
+    }
+ 
