@@ -228,7 +228,11 @@ fi
 
 # --- S00x7boot stop waits for x7-hwmon, but not forever --------------------
 stop_wait_test() {
-	local shell=$1 W=$WORK/stop-$1 ok=1 m0 m1 ms
+	# The fake monitor gets a name of its own for this run: with the real
+	# name, the script's pidof would also find (and stop early) the fake
+	# monitor of another test run going on at the same time, and that
+	# monitor's wait would then look too short.
+	local shell=$1 W=$WORK/stop-$1 ok=1 m0 m1 ms hw=x7hw-$$ n
 
 	rm -rf "$W"
 	mkdir -p "$W/root/x7game" "$W/bin" "$W/etc"
@@ -239,7 +243,10 @@ stop_wait_test() {
 		-e "s|/run/x7game.conf|$W/run.conf|g" \
 		-e "s|/run/x7game.cfg|$W/run.cfg|g" \
 		-e "s|/dev/kmsg|$W/kmsg|g" \
+		-e "s|pidof x7-hwmon|pidof $hw|g" \
 		"$REPO/br2-external/board/r36sx/overlay/etc/init.d/S00x7boot" > "$W/S00x7boot"
+	[ "$(grep -c "pidof $hw" "$W/S00x7boot")" = 2 ] ||
+		{ echo "$shell: could not rename the monitor for the stop-wait test FAILED"; rc=1; return; }
 	if [ "$shell" = busybox ]; then
 		sed -i 's|^[[:space:]]*if mount -t vfat.*then$|if true; then|; s|^[[:space:]]*umount .*|:|' "$W/S00x7boot"
 	fi
@@ -249,6 +256,7 @@ stop_wait_test() {
 	chmod +x "$W/bin/mount" "$W/bin/umount" "$W/bin/usleep"
 
 	cat > "$W/helper.c" <<'EOF'
+#include <fcntl.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -264,11 +272,14 @@ int main(int argc, char **argv)
 		signal(SIGTERM, SIG_IGN);
 	else
 		signal(SIGTERM, on_term);
+	/* only now does SIGTERM do what the test expects: tell it so */
+	if (argc > 2)
+		close(open(argv[2], O_WRONLY | O_CREAT, 0644));
 	for (;;)
 		pause();
 }
 EOF
-	gcc -D_DEFAULT_SOURCE -O2 -o "$W/bin/x7-hwmon" "$W/helper.c" ||
+	gcc -D_DEFAULT_SOURCE -O2 -o "$W/bin/$hw" "$W/helper.c" ||
 		{ echo "$shell: stop-wait helper build FAILED"; rc=1; return; }
 
 	run_stop() {
@@ -279,9 +290,22 @@ EOF
 		fi
 	}
 
-	"$W/bin/x7-hwmon" slow &
+	# Wait until the fake monitor has its SIGTERM handling set up instead
+	# of a fixed pause: under load a SIGTERM sent before that ends it at
+	# once, and the stop's wait would look too short. Time only the stop.
+	ready() {
+		n=0
+		while [ ! -e "$W/ready" ] && [ $n -lt 100 ]; do
+			sleep 0.1
+			n=$((n + 1))
+		done
+		[ -e "$W/ready" ] || { echo "$shell: fake monitor never started FAILED"; ok=0; }
+	}
+
+	rm -f "$W/ready"
+	"$W/bin/$hw" slow "$W/ready" &
+	ready
 	m0=$(date +%s%N)
-	sleep 0.2
 	run_stop
 	m1=$(date +%s%N)
 	ms=$(( (m1 - m0) / 1000000 ))
@@ -289,9 +313,10 @@ EOF
 	wait $! 2>/dev/null
 	[ "$ms" -ge 900 ] || { echo "$shell: slow monitor wait too short (${ms} ms) FAILED"; ok=0; }
 
-	"$W/bin/x7-hwmon" never &
+	rm -f "$W/ready"
+	"$W/bin/$hw" never "$W/ready" &
+	ready
 	m0=$(date +%s%N)
-	sleep 0.2
 	run_stop
 	m1=$(date +%s%N)
 	ms=$(( (m1 - m0) / 1000000 ))
