@@ -93,6 +93,17 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   charger for 10 minutes), and at a clean SIGTERM. POWER and the
   low-battery cutoff start the shutdown first and save on that SIGTERM, so
   a slow card cannot delay them.
+- For the Battery page x7-hwmon also keeps a 24 h charge log
+  (`/run/x7-battery.log`, a sample every 5 min) and an estimate of what used
+  the battery (`/run/x7-battery.apps`: the X7 Game menus, each emulator and
+  user app, standby), both over the last 24 h of ON time: with no RTC the
+  time a console spent off is never known, so every start is a new segment
+  and the graph shows a gap. They are saved to `/boot/x7game/battlog` at the
+  clean shutdown only. The low-battery warning (`low_warn_pct`, default
+  15 %) counts up `warn_seq` in the battery state (next to `warn_armed`, so a
+  restarted x7-hwmon does not warn twice) and sends a running game
+  `X7_OSD battery <percent>`, which RetroArch and PCSX4All draw as an amber
+  (red at 10 % or below) pill for 4 s. The formats are in x7-hwmon.c.
 - POWER button L14 only senses the button; the power-off line is L01 (drive
   low = off) (NZEUS). Holding POWER about 7 s cuts power in hardware.
 - No suspend: the kernel has no suspend-to-RAM for this SoC, and without an
