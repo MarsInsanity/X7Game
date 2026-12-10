@@ -548,18 +548,24 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 	uint16_t bg = nav_bg();	/* a Settings page may have its own */
 	int i, y;
 
-	/* 1. clear the dirty lo rows, 2. draw the items (scissor) */
+	/* 1. clear the dirty lo rows, 2. the page's own part of the 3D
+	 * frame (a list's shelf), 3. the items over it (scissor): what moves
+	 * in a move or the launch (the carousel's consoles, the stage's
+	 * console) goes in front of a list's ledge, whose model's depth is
+	 * another camera's */
 	for (y = dy0; y < dy1; y++) {
 		clear_lo(y, bg);
 		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	}
+	views_draw_lo(dy0, dy1);
+	if (nit > 0)
+		for (y = dy0; y < dy1; y++)
+			memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	for (i = 0; i < nit; i++)
 		r3d_draw(&items[i], dy0, dy1);
-	/* the page's own part of the 3D frame (a list's shelf) */
-	views_draw_lo(dy0, dy1);
-	/* 3. double the rows into hi */
+	/* 4. double the rows into hi */
 	gfx_double_rows(dy0, dy1);
-	/* 4. the UI, clipped to the matching hi rows. The Apps and
+	/* 5. the UI, clipped to the matching hi rows. The Apps and
 	 * Settings pages set clips of their own inside the page, so they
 	 * draw only when every row is dirty (they redraw whole on every
 	 * change): drawn over an unchanged page, the anti-aliased edges
@@ -567,6 +573,9 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 	if ((!flat && dy0 < dy1) || all_rows(dy0, dy1)) {
 		gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
 		draw_ui(textvis);
+		/* a list page in a move: its rows and its ledge's text,
+		 * which the page text above leaves out then */
+		views_draw_over();
 		/* the colour page over the carousel (and over the Game
 		 * page's hints), in the same rows: the rows not drawn again
 		 * show it already, and drawn over itself its edges would
@@ -640,6 +649,15 @@ void draw_frame(double dt)
 	if (crt)
 		force_full = 1;
 	item_rows(items, nit, full || force_full, &dy0, &dy1);
+	/* what the page moves by itself (a list's model floating or
+	 * spinning, a list in a move): its rows. Asked every frame, so the
+	 * page knows the rows it took the frame before */
+	if (!flat) {
+		int v0, v1;
+
+		if (views_rows(&v0, &v1) && !all_rows(dy0, dy1))
+			rows_add(&dy0, &dy1, v0, v1);
+	}
 
 	/* the frame time readout has a new number: its rows only. On the
 	 * Apps and Settings pages (drawn whole or not at all) the corner is
@@ -753,9 +771,9 @@ void frame_render_games(int gstate, int leaving)
 		clear_lo(y, pal->bg);
 		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	}
+	views_draw_lo(0, 240);
 	for (i = 0; i < nit; i++)
 		r3d_draw(&items[i], 0, 240);
-	views_draw_lo(0, 240);
 	gfx_double_rows(0, 240);
 	gfx_set_clip(0, 0, 640, 480);
 	draw_ui(1);

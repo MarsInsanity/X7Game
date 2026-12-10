@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "app.h"
-#include "colors.h"
 #include "ease.h"
 #include "games.h"
 #include "gfx.h"
@@ -23,6 +22,7 @@
 #include "main.h"
 #include "motion.h"
 #include "r3d.h"
+#include "scenes.h"
 #include "shelf.h"
 #include "stars.h"
 #include "theme.h"
@@ -30,10 +30,11 @@
 #include "viewcards.h"
 #include "views.h"
 
-/* the rows: Storage > Games's */
+/* the rows: listkit's roomy ones (Storage's look, a little taller) */
+static const struct lk_rows *const LV = &lk_rows48;
 #define LIST_Y		LK_Y	/* rows of ROW_H from here */
-#define ROW_H		LK_ROW_H
-#define LIST_ROWS	LK_ROWS
+#define ROW_H		(LV->row_h)
+#define LIST_ROWS	(LV->rows)
 #define LIST_X0		10
 #define LIST_X1		390
 #define TRACK_X		395
@@ -42,7 +43,6 @@
 #define SCENE_Y		37
 #define STAR		11	/* the rows' stars */
 #define INFO_STAR	13	/* the shelf front's */
-#define MODEL_H		62.0f	/* a model's height at most, 3D frame px */
 /* The model stands on a ledge built into the right wall: it starts a
  * little right of the list (its end shows there) and runs off the right
  * edge. Its front stops above the hint row (hints.c: 450..470), which sits
@@ -55,55 +55,92 @@
 #define TEXT_RIGHT	16	/* and left of the screen's edge */
 #define NAME_SIZE	20	/* the name on the shelf's front, two lines */
 #define NAME_LH		24
-/* a pick this soon after the one before is a held button: the slow work
- * waits until the pick has rested REST_MS */
+/* The ledge's height goes with the model on it: as wide as its share of
+ * the column, a tall one (a handheld standing up) only as tall as leaves
+ * the text on the front its room. The front's top (screen row) at most:
+ * a game's name on two lines and four lines of what is known of it, a
+ * system's name and its number of games, above the front's foot (442) */
+#define PANEL_MAX_GAMES	282
+#define PANEL_MAX_SYS	330
+/* a whole spin, away to edge-on and back to the front, s */
+#define SPIN_S		0.40f
+/* a pick this soon after the one before is a held button: the model
+ * waits edge-on (the slow work with it) until the pick has rested */
 #define FAST_MS		200
 #define REST_MS		150
-/* a list not drawn for this long is shown again: it starts where it
- * rests, it does not glide in from where it was */
+/* a list not shown for this long comes back as it rests: no spin from
+ * what it showed before, no glide of its rows */
 #define AWAY_MS		200
 
 #define DOT		" \xC2\xB7 "	/* " · " between the fields */
 
 /* ------------------------------------------------------------ the shelf */
 
-struct col {
+/* a shelf with a model posed on it, for one system */
+struct slot {
 	struct shelf sh;
 	struct shelf_mesh pm;	/* the model, posed */
-	int console;		/* the systems' column: consoles */
 	int have;		/* sh is set up for sys in look */
 	int model;		/* pm holds the model */
 	int sys, look;
-	/* the column as last drawn into gfx_lo, and what it showed */
-	uint16_t *pic;
-	int ok, psys, pgame;
-	uint16_t ptint, pref;
-	const uint16_t *ptex;
-	unsigned plgen;		/* games_label_gen then: the same pointer
-				   may hold another label since */
-	/* the pick, and when it changed */
-	int last_sys, last_game;
-	long long changed_at;
-	int pending;		/* the slow work waits for a rest */
-	long long rest_at;	/* until then */
+	int bare;		/* the shelf's picture is the one without the
+				   model's shadow (the launch lifted it off);
+				   the one with it is the picture before */
 };
 
-static struct col cs = { .console = 1, .sys = -1, .last_sys = -1 };
-static struct col cg = { .sys = -1, .last_sys = -1 };
+struct col {
+	int console;		/* the systems' column: consoles */
+	struct slot s[2];	/* s[cur] is on the ledge; the other is the
+				   next system's while a spin brings it */
+	int cur;
+	int shown, sys, game;	/* what stands there (its front says it) */
+	/* the pick, when it last changed, and whether that was a held
+	 * button's (soon after the change before) */
+	int psys, pgame, fast;
+	long long picked_at;
+	/* the spin: p from 0 to 1, out to edge-on until 0.5, the swap
+	 * there, in after it; dir: the way it turns (the pick's) */
+	int spin, swapped, dir;
+	float p;
+	/* the ledge moves from the old model's height to the new one's in
+	 * the spin's second half: from (frame px, old minus new) and where
+	 * it is this frame */
+	float ledge_from;
+	int ledge_dy;
+	long long seen;		/* the last tick */
+	int r0, r1;		/* the model's rows last frame (r1 <= r0:
+				   none) */
+#ifdef X7_HEADLESS
+	/* the label last drawn, for the test build's line when it changes */
+	const uint16_t *ltex;
+	unsigned lgen;
+	int lsys, lgame;
+#endif
+};
+
+static struct col cs = { .console = 1, .psys = -1 };
+static struct col cg = { .psys = -1 };
+
+static void slot_free(struct slot *s)
+{
+	shelf_free(&s->sh);
+	shelf_pose_free(&s->pm);
+	s->have = s->model = s->bare = 0;
+	s->sys = -1;
+}
 
 static void col_free(struct col *c)
 {
-	shelf_free(&c->sh);
-	shelf_pose_free(&c->pm);
-	free(c->pic);
-	c->pic = NULL;
-	c->have = c->model = c->ok = 0;
-	c->sys = -1;
-	c->pending = 0;
+	slot_free(&c->s[0]);
+	slot_free(&c->s[1]);
+	c->shown = 0;
+	c->spin = 0;
+	c->ledge_dy = 0;
+	c->r0 = c->r1 = 0;
 }
 
 /* the shelf for system sys's console or media, in the theme in use */
-static void col_scene(struct col *c, int sys)
+static void slot_scene(const struct col *c, struct slot *sl, int sys)
 {
 	static const float box[8 * 3] = {
 		-6, 0, -0.5f, 6, 0, -0.5f, -6, 9, -0.5f, 6, 9, -0.5f,
@@ -120,141 +157,327 @@ static void col_scene(struct col *c, int sys)
 	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t0);
 #endif
 
-	if (c->have && c->sys == sys && c->look == dark)
+	if (sl->have && sl->sys == sys && sl->look == dark)
 		return;
-	c->ok = 0;
-	c->model = 0;
-	shelf_pose_free(&c->pm);
+	sl->model = 0;
+	sl->bare = 0;
+	shelf_pose_free(&sl->pm);
 	look = shelf_look_end(C_BG, END_INSET, FOOT_Y);
 	s = sys >= 0 ? games_model(sys) : NULL;
 	/* a console stands as it is, turned like the Home carousel's; a
 	 * cartridge or a disc leans back a little, as on Storage > Games */
-	if (s && !shelf_pose(&c->pm, c->console ? &s->console : &s->media,
+	if (s && !shelf_pose(&sl->pm, c->console ? &s->console : &s->media,
 			     c->console ? 0.0f : 9.0f,
 			     c->console ? -30.0f : -24.0f)) {
-		float fill = c->console ? 0.70f : 0.62f;
-		float wid = c->pm.m.bmax[0] - c->pm.m.bmin[0];
-		float hei = c->pm.m.bmax[1] - c->pm.m.bmin[1];
-
-		/* the shelf fits the model's width; a tall one (a handheld
-		 * standing up) is made narrower so that it stays about
-		 * MODEL_H high and the shelf's front keeps room for the
-		 * text */
-		if (wid > 0 && hei > 0 &&
-		    fill * (float)(320 - COL_X) * hei / wid > MODEL_H)
-			fill = MODEL_H * wid / (hei * (float)(320 - COL_X));
-		pts = shelf_points(&c->pm);
-		if (pts && shelf_setup(&c->sh, pts, c->pm.m.nverts,
-				       c->console ? 20.0f : 16.0f, fill, COL_X,
-				       SCENE_Y, 320 - COL_X, 0, 0, look) >= 0) {
-			m = &c->pm.m;
-			c->model = shelf_build(&c->sh, &m, 1, NULL, NULL, 0) == 0;
+		pts = shelf_points(&sl->pm);
+		if (pts && shelf_setup_room(&sl->sh, pts, sl->pm.m.nverts,
+					    c->console ? 20.0f : 16.0f,
+					    c->console ? 0.70f : 0.62f, COL_X,
+					    SCENE_Y, 320 - COL_X, look,
+					    c->console ? PANEL_MAX_SYS :
+					    PANEL_MAX_GAMES) >= 0) {
+			m = &sl->pm.m;
+			sl->model = shelf_build(&sl->sh, &m, 1, NULL, NULL,
+						0) == 0;
 		}
 		shelf_points_free(pts);
 	}
-	if (!c->model) {
+	if (!sl->model) {
 		/* no model for it: the shelf alone */
-		shelf_pose_free(&c->pm);
-		shelf_setup(&c->sh, box, 8, 16, 0.62f, COL_X, SCENE_Y,
+		shelf_pose_free(&sl->pm);
+		shelf_setup(&sl->sh, box, 8, 16, 0.62f, COL_X, SCENE_Y,
 			    320 - COL_X, 0, 0, look);
-		shelf_build(&c->sh, NULL, 0, NULL, NULL, 0);
+		shelf_build(&sl->sh, NULL, 0, NULL, NULL, 0);
 	}
-	c->have = 1;
-	c->sys = sys;
-	c->look = dark;
+	sl->have = 1;
+	sl->sys = sys;
+	sl->look = dark;
 #ifdef X7_HEADLESS
 	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t1);
 	fprintf(stderr, "x7fe: t=%lld ms: listview shelf %s sys=%d model=%d "
-		"%ld us\n", now_ms(), c->console ? "console" : "media", sys,
-		c->model,
+		"panel=%d %ld us\n", now_ms(), c->console ? "console" : "media",
+		sys, sl->model, sl->sh.panel_top,
 		(long)((t1.tv_sec - t0.tv_sec) * 1000000L +
 		       (t1.tv_nsec - t0.tv_nsec) / 1000));
 #endif
 }
 
-/* The column into gfx_lo, rows y0..y1: the copy kept when it shows the
- * same as last time, else the shelf and the model drawn again (and
- * kept). */
-static void col_put(struct col *c, int game, struct r3d_item *it, int n,
-		    int y0, int y1)
+/* the slot for sys in the theme in use is ready */
+static int slot_ready(const struct slot *sl, int sys)
 {
-	const struct shelf *sh = &c->sh;
-	int w = sh->w, y;
-	uint16_t tint = n ? it->tint : 0, ref = n ? it->tint_ref : 0;
-	const uint16_t *tex = n ? it->tex : NULL;
-
-	if (y0 < sh->y0)
-		y0 = sh->y0;
-	if (y1 > 240)
-		y1 = 240;
-	if (c->ok && c->pic && c->psys == c->sys && c->pgame == game &&
-	    c->ptint == tint && c->pref == ref && c->ptex == tex &&
-	    c->plgen == games_label_gen) {
-		for (y = y0; y < y1; y++)
-			memcpy(gfx_lo[y] + sh->x0,
-			       c->pic + (size_t)(y - sh->y0) * (size_t)w,
-			       (size_t)w * sizeof(uint16_t));
-		return;
-	}
-	shelf_draw_lo(&c->sh, it, n);
-	for (y = FOOT_Y; y < 240; y++) {
-		uint16_t *row = gfx_lo[y] + sh->x0;
-		int x;
-
-		for (x = 0; x < w; x++)
-			row[x] = sh->look.page;
-	}
-#ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: t=%lld ms: listview model drawn %s sys=%d "
-		"game=%d label=%d\n", now_ms(), c->console ? "console" : "media",
-		c->sys, game, tex && tex != r3d_default_label(NULL, NULL));
-#endif
-	if (!c->pic)
-		c->pic = malloc((size_t)w * (size_t)(240 - sh->y0) *
-				sizeof(uint16_t));
-	c->ok = 0;
-	if (!c->pic)
-		return;		/* drawn every time, then */
-	for (y = sh->y0; y < 240; y++)
-		memcpy(c->pic + (size_t)(y - sh->y0) * (size_t)w,
-		       gfx_lo[y] + sh->x0, (size_t)w * sizeof(uint16_t));
-	c->ok = 1;
-	c->psys = c->sys;
-	c->pgame = game;
-	c->ptint = tint;
-	c->pref = ref;
-	c->ptex = tex;
-	c->plgen = games_label_gen;
+	return sl->have && sl->sys == sys && sl->look == theme_is_dark();
 }
 
-/* The pick moved: a quick one after another waits for the rest. A
- * console's new shelf (the shadows: the slow part) always waits at least
- * for the next frame, so the row the pick moved to shows at once and the
- * shelf follows a frame later. */
-static void col_pick(struct col *c, int sys, int game)
+/* what stands on the ledge becomes sys / game: its system's shelf (the
+ * other slot when it is another system's, made now unless it is ready),
+ * the ledge's move from the old height, its label read from the card */
+static void col_swap(struct col *c, int sys, int game)
+{
+	struct slot *now = &c->s[c->cur], *nx = &c->s[!c->cur];
+	int top = now->have ? now->sh.panel_top : 0;
+
+	if (!slot_ready(now, sys)) {
+		if (!slot_ready(nx, sys))
+			slot_scene(c, nx, sys);
+		c->cur = !c->cur;
+		now = nx;
+	}
+	/* the front's top, screen rows; the ledge moves in frame rows */
+	c->ledge_from = top && now->have ?
+		(float)(top - now->sh.panel_top) / 2.0f : 0.0f;
+	c->shown = 1;
+	c->sys = sys;
+	c->game = game;
+	if (!c->console && game >= 0 && game < cur_ngames &&
+	    games_label_state(sys, game) == 0)
+		games_label_load(sys, game);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: t=%lld ms: listview swap %s sys=%d game=%d "
+		"ledge=%.1f\n", now_ms(), c->console ? "console" : "media", sys,
+		game, (double)c->ledge_from);
+#endif
+}
+
+/* what stands there is the pick at once, at its own height */
+static void col_snap(struct col *c, int sys, int game)
+{
+	col_swap(c, sys, game);
+	c->spin = 0;
+	c->p = 0;
+	c->ledge_from = 0;
+	c->ledge_dy = 0;
+	slot_free(&c->s[!c->cur]);
+}
+
+/* the spin's angle (degrees about the vertical): away with the pick's way
+ * to edge-on, then from the other edge back to the front */
+static float col_angle(const struct col *c)
+{
+	if (!c->spin)
+		return 0.0f;
+	if (!c->swapped)
+		return (float)c->dir * 90.0f * ease_foli(c->p / 0.5f);
+	return -(float)c->dir * 90.0f *
+	       (1.0f - ease_losi((c->p - 0.5f) / 0.5f));
+}
+
+/* where the pick is: sys / game */
+static int col_pick(struct col *c, int sys, int game, long long now)
+{
+	if (sys == c->psys && game == c->pgame)
+		return 0;
+	c->fast = c->psys >= 0 && now - c->picked_at < FAST_MS;
+	c->picked_at = now;
+	c->psys = sys;
+	c->pgame = game;
+	return 1;
+}
+
+/* A frame's time: the spin and the ledge's height. 2: it moves (frames
+ * at 60 fps), 1 with it: the page is drawn whole (what the front says
+ * or where it is changed). */
+static int col_tick(struct col *c, int sys, int game, double dt)
 {
 	long long now = now_ms();
-	int fast;
+	int away = now - c->seen > AWAY_MS, rested, r = 0, dy;
+	float k;
 
-	if (sys == c->last_sys && game == c->last_game)
-		return;
-	fast = c->last_sys >= 0 && now - c->changed_at < FAST_MS;
-	c->changed_at = now;
-	c->last_sys = sys;
-	c->last_game = game;
-	c->pending = fast || (c->console && c->have && c->sys != sys);
-	c->rest_at = now + (fast ? REST_MS : 1);
-}
-
-/* 1 when the pick has rested and the waiting work can be done now */
-static int col_rested(struct col *c)
-{
-	if (c->pending && now_ms() >= c->rest_at) {
-		c->pending = 0;
-		c->ok = 0;
+	c->seen = now;
+	col_pick(c, sys, game, now);
+	rested = !c->fast || now - c->picked_at >= REST_MS;
+	/* back after a while, or the theme changed: as it rests */
+	if (!c->shown || away || !slot_ready(&c->s[c->cur], c->sys)) {
+		col_snap(c, sys, game);
 		return 1;
 	}
-	return 0;
+	if (motion_level() == MOTION_MAX) {
+		/* no spin: the new one at once, once a held button rests */
+		if ((sys != c->sys || game != c->game) && rested) {
+			col_snap(c, sys, game);
+			return 1;
+		}
+		return 0;
+	}
+	if (!c->spin) {
+		if (sys == c->sys && game == c->game) {
+			/* a label not read yet (the pick came back here
+			 * while a held button ran) */
+			if (!c->console && game < cur_ngames &&
+			    games_label_state(sys, game) == 0) {
+				games_label_load(sys, game);
+				return 1;
+			}
+			return 0;
+		}
+		c->spin = 1;
+		c->swapped = 0;
+		c->p = 0;
+		c->dir = (c->console ? sys - c->sys : game - c->game) >= 0 ?
+			 1 : -1;
+		/* a single press: the next console's shelf now, in the
+		 * frame that draws the moved pick anyway, not at the turn */
+		if (c->console && sys != c->sys && !c->fast &&
+		    !slot_ready(&c->s[!c->cur], sys))
+			slot_scene(c, &c->s[!c->cur], sys);
+	}
+	c->p += (float)(dt * (double)motion_speed()) / SPIN_S;
+	r = 2;
+	if (!c->swapped && c->p >= 0.5f) {
+		if (!rested) {
+			c->p = 0.5f;	/* edge-on until the pick rests */
+		} else {
+			col_swap(c, sys, game);
+			c->swapped = 1;
+			r |= 1;		/* the front says the new one */
+		}
+	}
+	if (c->swapped) {
+		k = c->p >= 1.0f ? 1.0f : ease_fosi((c->p - 0.5f) / 0.5f);
+		dy = (int)lroundf(c->ledge_from * (1.0f - k));
+		if (dy != c->ledge_dy)
+			r |= 1;		/* the front and its text moved */
+		c->ledge_dy = dy;
+		if (c->p >= 1.0f) {
+			/* at the front: its rows are drawn once more (col_rows
+			 * keeps last frame's), nothing else changed */
+			c->spin = 0;
+			c->p = 0;
+			c->ledge_from = 0;
+			c->ledge_dy = 0;
+			slot_free(&c->s[!c->cur]);
+		}
+	}
+	return r;
+}
+
+/* the model as it stands this frame (where views.c places the page, the
+ * spin, the floating): 0 when there is none */
+static int col_item(struct col *c, struct r3d_item *it)
+{
+	struct slot *sl = &c->s[c->cur];
+	struct r3d_item f;
+	float angle = views_place.model_dy || views_place.model_dx ? 0.0f :
+		      col_angle(c);
+
+	if (!c->shown || !sl->have || !sl->model)
+		return 0;
+	shelf_item(&sl->sh, it, &sl->pm.m);
+	it->x += (float)views_place.model_dx;
+	it->y += (float)(c->ledge_dy + views_place.model_dy);
+	/* the carousel's floating over the spin (it only floats where the
+	 * carousel would: the page at rest, the launch's lift-off) */
+	f = *it;
+	float_item(&f);
+	it->tilt[0] = f.tilt[0];
+	it->tilt[1] = angle + f.tilt[1];
+	it->tilt[2] = f.tilt[2];
+	it->y = f.y;
+	if (!c->console) {
+		int g = c->game;
+
+		if (g >= 0 && g < cur_ngames) {
+			it->tex = games_label(c->sys, g, &it->tw, &it->th);
+			views_game_look(it, c->sys, g);
+		}
+		if (!it->tex)
+			it->tex = r3d_default_label(&it->tw, &it->th);
+	}
+	return 1;
+}
+
+/* a page drawn off its place shows its pick as it rests */
+static void col_placed(struct col *c, int sys, int game)
+{
+	if (!c->shown || c->sys != sys || c->game != game ||
+	    !slot_ready(&c->s[c->cur], sys))
+		col_snap(c, sys, game);
+	c->seen = now_ms();
+}
+
+static int placed(void)
+{
+	return views_place.rows_dx || views_place.rows_dy ||
+	       views_place.ledge_dx || views_place.ledge_dy ||
+	       views_place.model_dx || views_place.model_dy;
+}
+
+/* the column into gfx_lo, rows y0..y1: the shelf's picture where the
+ * ledge is this frame, the model over it */
+static void col_draw_lo(struct col *c, int sys, int game, int y0, int y1)
+{
+	struct slot *sl;
+	struct r3d_item it;
+	int n, top;
+
+	if (placed() || !c->shown)
+		col_placed(c, sys, game);
+	sl = &c->s[c->cur];
+	if (!sl->have)
+		return;
+	/* the launch lifts the model off the ledge: its shadow fades as it
+	 * goes (the ledge's picture without it, worked out once: only the
+	 * rows the shadow reached), and comes back with it on the return */
+	if (views_place.fade > 0 && sl->model && !sl->bare) {
+		if (!shelf_build(&sl->sh, NULL, 0, NULL, NULL, 0))
+			sl->bare = 1;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: t=%lld ms: listview shadow fades "
+			"bare=%d\n", now_ms(), sl->bare);
+#endif
+	} else if (views_place.fade <= 0 && sl->bare) {
+		sl->sh.cur = !sl->sh.cur;	/* the one with the shadow */
+		sl->bare = 0;
+	}
+	n = col_item(c, &it);
+#ifdef X7_HEADLESS
+	/* the test build says which label the model is drawn with, when it
+	 * changes (a pick, a label read, another game in the same place) */
+	if (n && !c->console &&
+	    (it.tex != c->ltex || games_label_gen != c->lgen ||
+	     c->sys != c->lsys || c->game != c->lgame)) {
+		c->ltex = it.tex;
+		c->lgen = games_label_gen;
+		c->lsys = c->sys;
+		c->lgame = c->game;
+		fprintf(stderr, "x7fe: t=%lld ms: listview label media sys=%d "
+			"game=%d label=%d\n", now_ms(), c->sys, c->game,
+			it.tex != r3d_default_label(NULL, NULL));
+	}
+#endif
+	/* the ledge stays under the header, and so does the model, but for
+	 * the launch, which lifts it off the top as the carousel does */
+	top = y0 > SCENE_Y ? y0 : SCENE_Y;
+	shelf_draw_lo_at(&sl->sh, &it, n, views_place.ledge_dx,
+			 c->ledge_dy + views_place.ledge_dy,
+			 views_place.ledge_dy, top, y1,
+			 views_place.ledge_dx ? y0 : top,
+			 y1 < FOOT_Y ? y1 : FOOT_Y,
+			 sl->bare ? views_place.fade : 1.0f);
+}
+
+/* the rows the model takes this frame and took the last: drawn again
+ * while it floats or spins, nothing else of the page */
+static int col_rows(struct col *c, int *y0, int *y1)
+{
+	struct r3d_item it;
+	int r0 = 240, r1 = 0, moving = c->spin || float_on();
+
+	if (moving && col_item(c, &it)) {
+		r3d_bbox(&it);
+		r0 = it.bbox[1] - 1;
+		r1 = it.bbox[3] + 1;
+		r0 = r0 < 0 ? 0 : r0;
+		r1 = r1 > FOOT_Y ? FOOT_Y : r1;
+	}
+	*y0 = r0;
+	*y1 = r1;
+	if (c->r1 > c->r0) {
+		*y0 = c->r0 < *y0 ? c->r0 : *y0;
+		*y1 = c->r1 > *y1 ? c->r1 : *y1;
+	}
+	c->r0 = r0;
+	c->r1 = r1;
+	return *y1 > *y0;
 }
 
 /* ------------------------------------------------------------ the rows */
@@ -275,7 +498,7 @@ static int rows_step(struct rows *r, int sel, int n, double dt)
 	int away = now - r->seen > AWAY_MS;
 
 	r->seen = now;
-	lk_first_follow(&r->first, sel, n);
+	lk_first_follow_g(LV, &r->first, sel, n);
 	if (away || motion_level() == MOTION_MAX) {
 		r->pos = (float)r->first;
 		memset(&r->g, 0, sizeof(r->g));
@@ -285,43 +508,79 @@ static int rows_step(struct rows *r, int sel, int n, double dt)
 			  dt * (double)motion_speed(), EASE_SCROLL);
 }
 
+/* the rows' x this frame (the launch moves them left) */
+static int row_x0(void)
+{
+	return LIST_X0 + views_place.rows_dx;
+}
+
+static int row_x1(void)
+{
+	return LIST_X1 + views_place.rows_dx;
+}
+
 /* the rows on screen: row(i, y, picked) for each, clipped to the list
- * within the frame's own clip */
+ * within the frame's own clip, off their place as views.c says */
 static void rows_draw(struct rows *r, int sel, int n,
 		      void (*row)(int i, int y, int picked))
 {
-	int cx0, cy0, cx1, cy1, y0, y1, i, i0;
+	int cx0, cy0, cx1, cy1, y0, y1, i, i0, dy = views_place.rows_dy;
 	char buf[24];
 
-	if (now_ms() - r->seen > AWAY_MS)
+	if (now_ms() - r->seen > AWAY_MS || placed())
 		rows_step(r, sel, n, 0);	/* a picture of the page */
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	y0 = cy0 > LIST_Y ? cy0 : LIST_Y;
 	y1 = cy1 < LIST_Y + LIST_ROWS * ROW_H ? cy1 :
 		 LIST_Y + LIST_ROWS * ROW_H;
 	if (y0 < y1) {
-		gfx_set_clip(cx0, y0, cx1 < TRACK_X ? cx1 : TRACK_X, y1);
-		i0 = (int)floorf(r->pos);
-		for (i = i0 < 0 ? 0 : i0; i < n && i <= i0 + LIST_ROWS; i++)
-			row(i, LIST_Y + (int)lroundf(((float)i - r->pos) *
-						      ROW_H), i == sel);
+		gfx_set_clip(cx0, y0, cx1 < TRACK_X + 6 ? cx1 : TRACK_X + 6,
+			     y1);
+		i0 = (int)floorf(r->pos - (float)dy / ROW_H) - 1;
+		for (i = i0 < 0 ? 0 : i0;
+		     i < n && i <= i0 + LIST_ROWS + 2; i++)
+			row(i, LIST_Y + dy + (int)lroundf(((float)i - r->pos) *
+							  ROW_H), i == sel);
+		/* the track goes with the rows sideways; in a move up or
+		 * down the rows alone go (the track would stand still) */
+		if (!dy)
+			lk_track_g(LV, r->pos, n, TRACK_X + views_place.rows_dx);
 		gfx_set_clip(cx0, cy0, cx1, cy1);
 	}
-	lk_track(r->pos, n, TRACK_X);
-	/* where the pick is, as the carousel says it */
-	if (n > 0) {
+	/* where the pick is, as the carousel says it (the page at rest) */
+	if (n > 0 && !placed()) {
 		snprintf(buf, sizeof(buf), "%d/%d", sel + 1, n);
 		gfx_text(10, 457, 12, C_INK, buf);
 	}
 }
 
-/* where the text goes on the ledge's front (its box, less the margins) */
-static int info_x, info_w;
+/* where the text goes on the ledge's front (its box, less the margins),
+ * and how far down it is this frame (the ledge's height, a move) */
+static int info_x, info_w, info_dy;
 
-static void front_box(const struct shelf *sh)
+/* the front's box: 1 and the clip set to it, 0 when it is off the frame's
+ * clip (the caller sets the clip back) */
+static int front_box(const struct col *c)
 {
-	info_x = sh->face_x0 + TEXT_PAD;
-	info_w = sh->face_x1 - TEXT_RIGHT - info_x;
+	const struct shelf *sh = &c->s[c->cur].sh;
+	int cx0, cy0, cx1, cy1, y0, y1;
+
+	info_x = sh->face_x0 + TEXT_PAD + 2 * views_place.ledge_dx;
+	info_w = sh->face_x1 - TEXT_RIGHT - sh->face_x0 - TEXT_PAD;
+	info_dy = 2 * (c->ledge_dy + views_place.ledge_dy);
+	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
+	y0 = sh->panel_top + info_dy;
+	y0 = y0 > 2 * SCENE_Y ? y0 : 2 * SCENE_Y;
+	y0 = y0 > cy0 ? y0 : cy0;
+	/* the page covers the front from its foot, which a page moving up
+	 * takes along (shelf_draw_lo_at()) */
+	y1 = sh->face_y1 + (views_place.ledge_dy < 0 ? 2 * views_place.ledge_dy :
+			    0);
+	y1 = y1 < cy1 ? y1 : cy1;
+	if (y0 >= y1)
+		return 0;
+	gfx_set_clip(cx0, y0, cx1, y1);
+	return 1;
 }
 
 /* the name on the shelf's front: two lines when it needs them, the
@@ -358,54 +617,51 @@ static void sys_row(int i, int y, int picked)
 {
 	const struct gsystem *s = games_get(i);
 	char buf[160];
-	int w = LIST_X1 - LIST_X0 - 24;
+	int x0 = row_x0(), x1 = row_x1(), w = x1 - x0 - 2 * LV->inset;
 
 	if (!s)
 		return;
-	lk_row_back(LIST_X0, LIST_X1, y, picked);
+	lk_row_back_g(LV, x0, x1, y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, w, s->name);
-	gfx_text(LIST_X0 + 12, y + 5, 16, picked ? C_ACCENT : C_INK, buf);
+	gfx_text(x0 + LV->inset, y + LV->name_y, 16, picked ? C_ACCENT : C_INK,
+		 buf);
 	games_count(buf, sizeof(buf), s);
-	gfx_text(LIST_X0 + 12, y + 23, 12, picked ? C_ACCENT : C_INK2, buf);
+	gfx_text(x0 + LV->inset, y + LV->sub_y, 12, picked ? C_ACCENT : C_INK2,
+		 buf);
 }
 
-/* the console of the shown system on the shelf; while a held button runs
- * through the list the one before stays until the pick rests */
+/* the console of the picked system on the shelf (while a held button runs
+ * through the list, the one it turned away from until the pick rests) */
 static void sys_draw_lo(int y0, int y1)
 {
-	struct r3d_item it;
-	int sys = cs.pending && cs.have ? cs.sys : sel_sys, n = 0;
-
 	/* no systems: the empty page has the screen (emptyhome.c) */
 	if (games_nshown() <= 0)
 		return;
-	col_scene(&cs, sys);
-	if (cs.model) {
-		shelf_item(&cs.sh, &it, &cs.pm.m);
-		n = 1;
-	}
-	col_put(&cs, 0, &it, n, y0, y1);
+	col_draw_lo(&cs, sel_sys, 0, y0, y1);
 }
 
 static void sys_draw(void)
 {
 	const struct gsystem *s;
 	char buf[160], cnt[64];
-	int n = games_nshown(), p0;
+	int n = games_nshown(), p0, cx0, cy0, cx1, cy1;
 
 	if (n <= 0)
 		return;
 	rows_draw(&rs, sel_sys, n, sys_row);
-	/* the system whose console stands there (a held button: the one
-	 * before, until the pick rests) */
-	s = cs.have ? games_get(cs.sys) : NULL;
+	/* the system whose console stands there */
+	s = cs.shown && cs.s[cs.cur].have ? games_get(cs.sys) : NULL;
 	if (!s)
 		return;
-	front_box(&cs.sh);
-	p0 = front_name(cs.sh.panel_top + 14, s->name);
-	games_count(cnt, sizeof(cnt), s);
-	gfx_text_fit(buf, sizeof(buf), 15, info_w, cnt);
-	gfx_text(info_x, p0 + 2, 15, lk_ink_front(), buf);
+	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
+	if (front_box(&cs)) {
+		p0 = front_name(cs.s[cs.cur].sh.panel_top + 14 + info_dy,
+				s->name);
+		games_count(cnt, sizeof(cnt), s);
+		gfx_text_fit(buf, sizeof(buf), 15, info_w, cnt);
+		gfx_text(info_x, p0 + 2, 15, lk_ink_front(), buf);
+	}
+	gfx_set_clip(cx0, cy0, cx1, cy1);
 }
 
 static int sys_key(int k)
@@ -451,11 +707,18 @@ static int sys_key(int k)
 
 static int sys_tick(double dt)
 {
-	int moved;
+	int r = 0;
 
-	col_pick(&cs, sel_sys, 0);
-	moved = rows_step(&rs, sel_sys, games_nshown(), dt);
-	return col_rested(&cs) | moved;
+	if (games_nshown() > 0)
+		r = col_tick(&cs, sel_sys, 0, dt);
+	if (rows_step(&rs, sel_sys, games_nshown(), dt))
+		r |= 3;		/* the rows glide: drawn whole */
+	return r;
+}
+
+static int sys_rows(int *y0, int *y1)
+{
+	return games_nshown() > 0 && col_rows(&cs, y0, y1);
 }
 
 static void sys_release(void)
@@ -472,6 +735,8 @@ const struct view listview_systems = {
 	.tick = sys_tick,
 	.release = sys_release,
 	.mock = viewcards_mock_home_list,
+	.draws_moves = 1,
+	.rows = sys_rows,
 };
 
 /* --------------------------------------------------------------- Games */
@@ -497,67 +762,50 @@ static void game_row(int i, int y, int picked)
 	const struct gmeta *m = &g->meta;
 	uint16_t ink = picked ? C_ACCENT : C_INK;
 	char buf[160], t[96];
-	int x = LIST_X0 + 12, w = LIST_X1 - LIST_X0 - 24, sw = 0;
+	int x0 = row_x0(), x = x0 + LV->inset;
+	int w = row_x1() - x0 - 2 * LV->inset, sw = 0;
 
-	lk_row_back(LIST_X0, LIST_X1, y, picked);
+	lk_row_back_g(LV, x0, row_x1(), y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, w, g->name);
 	/* a set no core here runs: greyed, and why in place of what is
 	 * known of it */
 	if (m->flags & GMETA_UNSUPPORTED) {
 		ink = picked ? C_INK2 : C_INK3;
-		gfx_text(x, y + 5, 16, ink, buf);
+		gfx_text(x, y + LV->name_y, 16, ink, buf);
 		gfx_text_fit(buf, sizeof(buf), 12, w, views_unsupported_text());
-		gfx_text(x, y + 23, 12, ink, buf);
+		gfx_text(x, y + LV->sub_y, 12, ink, buf);
 		return;
 	}
 	meta_text(t, sizeof(t), m, m->rating >= 0);
 	/* a game the list knows nothing about: its name in the middle */
 	if (m->rating < 0 && !t[0]) {
-		gfx_text(x, y + 11, 16, ink, buf);
+		gfx_text(x, y + LV->mid_y, 16, ink, buf);
 		return;
 	}
-	gfx_text(x, y + 5, 16, ink, buf);
+	gfx_text(x, y + LV->name_y, 16, ink, buf);
 	if (m->rating >= 0) {
-		stars_draw(x, y + 25, STAR, m->rating, C_ACCENT, C_INK3);
+		stars_draw(x, y + LV->star_y, STAR, m->rating, C_ACCENT, C_INK3);
 		sw = stars_width(STAR);
 	}
 	if (t[0]) {
 		gfx_text_fit(buf, sizeof(buf), 12, w - sw, t);
-		gfx_text(x + sw, y + 23, 12, picked ? C_ACCENT : C_INK2, buf);
+		gfx_text(x + sw, y + LV->sub_y, 12, picked ? C_ACCENT : C_INK2,
+			 buf);
 	}
 }
 
 /* the picked game's cartridge or disc, with its label and its colour */
 static void games_draw_lo(int y0, int y1)
 {
-	struct r3d_item it;
-	int n = 0, tw = 0, th = 0, g = sel_game;
-
 	/* the folder emptied (the card was changed): no shelf, only B */
 	if (cur_ngames <= 0)
 		return;
-	col_scene(&cg, cur_sys);
-	if (cg.model && g >= 0 && g < cur_ngames) {
-		shelf_item(&cg.sh, &it, &cg.pm.m);
-		it.tex = games_label(cur_sys, g, &tw, &th);
-		/* the label is read from the card only once the pick
-		 * rests: a held button runs on with the plain one */
-		if (!it.tex && !cg.pending &&
-		    games_label_state(cur_sys, g) == 0 &&
-		    games_label_load(cur_sys, g))
-			it.tex = games_label(cur_sys, g, &tw, &th);
-		if (!it.tex)
-			it.tex = r3d_default_label(&tw, &th);
-		it.tw = tw;
-		it.th = th;
-		views_game_look(&it, cur_sys, g);
-		n = 1;
-	}
-	col_put(&cg, n ? g : -1, &it, n, y0, y1);
+	col_draw_lo(&cg, cur_sys, sel_game < cur_ngames ? sel_game : 0, y0,
+		    y1);
 }
 
-/* the picked game's information on the shelf's front: what the list
- * knows of it, the unknown left out */
+/* the game on the ledge's information on its front: what the list knows
+ * of it, the unknown left out */
 static void games_info(void)
 {
 	const struct ggame *g;
@@ -566,12 +814,12 @@ static void games_info(void)
 	uint16_t ink2 = lk_ink_front();
 	int y;
 
-	if (!cg.have || cur_ngames <= 0 || sel_game >= cur_ngames)
+	if (!cg.shown || !cg.s[cg.cur].have || cg.sys != cur_sys ||
+	    cg.game < 0 || cg.game >= cur_ngames || !front_box(&cg))
 		return;
-	g = &cur_games[sel_game];
+	g = &cur_games[cg.game];
 	m = &g->meta;
-	front_box(&cg.sh);
-	y = front_name(cg.sh.panel_top + 14, g->name) + 8;
+	y = front_name(cg.s[cg.cur].sh.panel_top + 14 + info_dy, g->name) + 8;
 	if (m->flags & GMETA_UNSUPPORTED) {
 		/* only why it does not start: the rest would invite A */
 		gfx_text_para(info_x, y, 15, 20, info_w, ink2,
@@ -606,8 +854,12 @@ static void games_info(void)
 
 static void games_draw(void)
 {
+	int cx0, cy0, cx1, cy1;
+
 	rows_draw(&rg, sel_game, cur_ngames, game_row);
+	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	games_info();
+	gfx_set_clip(cx0, cy0, cx1, cy1);
 }
 
 static int games_key(int k)
@@ -643,16 +895,27 @@ static int games_key(int k)
 		s = 0;
 	sel_game = s;
 	gscroll = gscroll_target = (float)s;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: t=%lld ms: listview pick game=%d\n", now_ms(), s);
+#endif
 	return 1;
 }
 
 static int games_tick(double dt)
 {
-	int moved;
+	int r = 0;
 
-	col_pick(&cg, cur_sys, sel_game);
-	moved = rows_step(&rg, sel_game, cur_ngames, dt);
-	return col_rested(&cg) | moved;
+	if (cur_ngames > 0)
+		r = col_tick(&cg, cur_sys, sel_game < cur_ngames ? sel_game : 0,
+			     dt);
+	if (rows_step(&rg, sel_game, cur_ngames, dt))
+		r |= 3;		/* the rows glide: drawn whole */
+	return r;
+}
+
+static int games_rows(int *y0, int *y1)
+{
+	return cur_ngames > 0 && col_rows(&cg, y0, y1);
 }
 
 static void games_release(void)
@@ -669,4 +932,6 @@ const struct view listview_games = {
 	.tick = games_tick,
 	.release = games_release,
 	.mock = viewcards_mock_game_list,
+	.draws_moves = 1,
+	.rows = games_rows,
 };

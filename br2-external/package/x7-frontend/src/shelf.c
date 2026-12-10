@@ -1497,6 +1497,93 @@ void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems)
 		r3d_glow_halo(0);	/* no glow on a shelf model */
 }
 
+void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
+		      int dx, int dy, int cut_dy, int y0, int y1, int iy0,
+		      int iy1, float mix)
+{
+	const uint16_t *now = sh->pic[sh->cur], *was = sh->pic[!sh->cur];
+	int t = (int)(mix * 256);
+	int cut = sh->look.end ? sh->look.end_cut : 240, page_cut;
+	int c0 = sh->x0 + (dx < 0 ? dx : 0), c1 = sh->x0 + sh->w + (dx > 0 ? dx : 0);
+	int y, i;
+
+	c0 = c0 < 0 ? 0 : c0;
+	c1 = c1 > 320 ? 320 : c1;
+	y0 = y0 < 0 ? 0 : y0;
+	y1 = y1 > 240 ? 240 : y1;
+	if (t >= 256 || !was)
+		was = NULL;
+	t = t < 0 ? 0 : t;
+	/* where the page covers the ledge this frame: a page moving up takes
+	 * it along, a ledge that only changes its height does not; never
+	 * lower than always (a page going down leaves through it, as its
+	 * rows leave through the list's bottom) */
+	page_cut = cut + (cut_dy < 0 ? cut_dy : 0);
+	for (y = y0; y < y1 && c0 < c1; y++) {
+		uint16_t *row = gfx_lo[y];
+		const uint16_t *src = NULL, *old = NULL;
+		int ys = y - dy, x;
+
+		/* the page covers the ledge from the cut down; above its
+		 * picture is the page; a ledge moved up has its front go on
+		 * below where the picture's front stops (rows of the same
+		 * dither phase) */
+		if (now && y < page_cut && ys >= sh->y0) {
+			if (ys >= cut)
+				ys = cut - 4 + ((ys - cut) & 3);
+			if (ys >= sh->y0) {
+				size_t o = (size_t)(ys - sh->y0) * (size_t)sh->w;
+
+				src = now + o;
+				/* the picture before, blended in where the
+				 * two differ */
+				if (was && sh->rowdiff[ys])
+					old = was + o;
+			}
+		}
+		for (x = c0; x < c1; x++) {
+			int sx = x - sh->x0 - dx;
+
+			if (!src || sx < 0 || sx >= sh->w)
+				row[x] = sh->look.page;
+			else if (old)
+				row[x] = mix565(old[sx], src[sx], t);
+			else
+				row[x] = src[sx];
+		}
+		memset(gfx_zb[y] + c0, 0, (size_t)(c1 - c0) * sizeof(float));
+	}
+	for (i = 0; i < nitems; i++)
+		r3d_draw(&items[i], iy0, iy1);
+	r3d_flush_glass();
+	if (r3d_glow_pending())
+		r3d_glow_halo(0);	/* no glow on a shelf model */
+}
+
+int shelf_setup_room(struct shelf *sh, const float *pts, int n, float pitch,
+		     float fill, int x0, int y0, int w,
+		     const struct shelf_look *look, int panel_max)
+{
+	int k, rc = -1;
+
+	/* the front's top moves down with the model's height on the screen,
+	 * which goes with fill: a model too tall is made as much smaller as
+	 * the front is too low (twice: the camera's fit is not linear) */
+	for (k = 0; k < 3; k++) {
+		int over, span;
+
+		rc = shelf_setup(sh, pts, n, pitch, fill, x0, y0, w, 0, 0, look);
+		if (rc < 0)
+			return rc;
+		over = sh->panel_top - panel_max;
+		span = sh->panel_top - 2 * (y0 + 4);
+		if (over <= 0 || span <= over)
+			break;
+		fill *= (float)(span - over) / (float)span;
+	}
+	return rc;
+}
+
 void shelf_free(struct shelf *sh)
 {
 	give(sh->pic[0]);

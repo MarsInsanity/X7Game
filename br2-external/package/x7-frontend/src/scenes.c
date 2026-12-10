@@ -263,6 +263,16 @@ static void float_bob(struct r3d_item *it, float o)
 	}
 }
 
+void float_item(struct r3d_item *it)
+{
+	float_bob(it, 0.0f);
+}
+
+int float_on(void)
+{
+	return float_a * motion_float() > 0.0f;
+}
+
 static void float_apply(struct r3d_item *it, float o, float y)
 {
 	it->y = y;
@@ -361,10 +371,14 @@ float return_end(void)
 {
 	if (motion_level() == MOTION_MILD)
 		return R_CRT + stage_steps();
-	/* a Game page that is no carousel has nothing to bring back: it is
-	 * there as soon as the console has gone */
-	return R_CRT + stage_total() + 0.1f + R_RISE +
-	       (views_games_carousel() ? R_CAR : 0.0f);
+	/* the Game page comes back once the console has gone, a carousel or
+	 * a list (its rows and its ledge slide back in, views.c) */
+	return return_car_at() + R_CAR;
+}
+
+float return_car_at(void)
+{
+	return R_CRT + stage_steps() + 0.1f + R_RISE;
 }
 
 /* at most one label is loaded per frame (SD-card I/O): the visible game

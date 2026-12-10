@@ -132,24 +132,25 @@ static void ledge(int fx0, int x1, int ft, int fb, int td)
 	gfx_fill(fx0, ft, x1 - fx0, 1, hl);
 }
 
-/* the rows of a list, the second one picked; stars on the games' */
+/* the rows of a list (listkit.h's, a third the size), the second one
+ * picked; stars on the games' */
 static void rows(int x, int y, int stars)
 {
-	static const int len[6] = { 44, 56, 36, 50, 30, 46 };
+	static const int len[5] = { 44, 56, 36, 50, 30 };
 	int i;
 
-	for (i = 0; i < 6; i++) {
-		int ry = y + 19 + i * 13, picked = i == 1;
+	for (i = 0; i < 5; i++) {
+		int ry = y + 19 + i * 16, picked = i == 1;
 
 		if (picked)
-			gfx_round_rect(x + 2, ry, 70, 12, 3, C_SEL);
-		gfx_fill(x + 6, ry + 3, len[i], 2, picked ? C_ACCENT : C_INK);
+			gfx_round_rect(x + 2, ry + 1, 70, 14, 4, C_SEL);
+		gfx_fill(x + 7, ry + 4, len[i], 2, picked ? C_ACCENT : C_INK);
 		if (stars) {
-			star_dots(x + 6, ry + 7, 3 + i % 3);
-			gfx_fill(x + 28, ry + 8, len[i] / 3, 1,
+			star_dots(x + 7, ry + 9, 3 + i % 3);
+			gfx_fill(x + 29, ry + 10, len[i] / 3, 1,
 				 picked ? C_ACCENT : C_INK2);
 		} else {
-			gfx_fill(x + 6, ry + 8, len[i] / 2, 1,
+			gfx_fill(x + 7, ry + 10, len[i] / 2, 1,
 				 picked ? C_ACCENT : C_INK2);
 		}
 	}
@@ -186,10 +187,12 @@ void viewcards_mock_home_list(int x, int y, int w, int h)
 	gfx_fill(x, y, w, h, C_BG);
 	hdr(x, y, w);
 	rows(x, y, 0);
-	ledge(sx + 4, x + w, y + 64, y + h - 13, 6);
-	console(sx + 4 + (x + w - sx - 4) / 2 - 16, y + 41, 32, 20);
-	gfx_fill(sx + 8, y + 70, 30, 3, C_INK);
-	gfx_fill(sx + 8, y + 77, 20, 2, C_INK2);
+	/* the ledge goes with the model: a console stands taller than a
+	 * cartridge, its ledge lower */
+	ledge(sx + 4, x + w, y + 68, y + h - 13, 6);
+	console(sx + 4 + (x + w - sx - 4) / 2 - 18, y + 40, 36, 24);
+	gfx_fill(sx + 8, y + 74, 30, 3, C_INK);
+	gfx_fill(sx + 8, y + 81, 20, 2, C_INK2);
 	hints(x, y, w, h, 3);
 }
 
@@ -216,12 +219,12 @@ void viewcards_mock_game_list(int x, int y, int w, int h)
 	gfx_fill(x, y, w, h, C_BG);
 	hdr(x, y, w);
 	rows(x, y, 1);
-	ledge(sx + 4, x + w, y + 64, y + h - 13, 6);
-	cart(sx + 4 + (x + w - sx - 4) / 2 - 11, y + 34, 22, 27, C_CART);
-	gfx_fill(sx + 8, y + 69, 30, 3, C_INK);
+	ledge(sx + 4, x + w, y + 62, y + h - 13, 6);
+	cart(sx + 4 + (x + w - sx - 4) / 2 - 11, y + 32, 22, 27, C_CART);
+	gfx_fill(sx + 8, y + 67, 30, 3, C_INK);
 	for (i = 0; i < 3; i++) {
-		gfx_fill(sx + 8, y + 76 + 6 * i, 12, 1, C_INK2);
-		gfx_fill(x + w - 14, y + 76 + 6 * i, 10, 1, C_INK);
+		gfx_fill(sx + 8, y + 74 + 6 * i, 12, 1, C_INK2);
+		gfx_fill(x + w - 14, y + 74 + 6 * i, 10, 1, C_INK);
 	}
 	hints(x, y, w, h, 4);
 }

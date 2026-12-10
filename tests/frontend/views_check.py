@@ -13,7 +13,7 @@ fails = 0
 # the palettes (theme.c)
 SEL = {'L': (0xB5, 0xB6, 0xE4), 'D': (0x2D, 0x2A, 0x5A)}
 BG = {'L': (0xFF, 0xFF, 0xFF), 'D': (0x12, 0x12, 0x14)}
-LIST_Y, ROW_H, ROWS = 78, 40, 9
+LIST_Y, ROW_H, ROWS = 78, 48, 7	# listkit.h
 SEL_X = 375		# inside a picked row's band, right of any text
 COL = (404, 74, 640, 210)	# the shelf column above its front
 
@@ -50,7 +50,7 @@ def near(a, b, tol=12):
 
 
 def picked_row(img, th):
-    """the screen row (0..8) whose band has the selection colour; None
+    """the screen row (0..6) whose band has the selection colour; None
     when no row has it, -1 without the snapshot"""
     if img is None:
         return -1
@@ -140,10 +140,13 @@ for th in ('L', 'D'):
     back = ppm('VW-%s-back-home' % th)
     ck('%s: B back to the Home list, the system still picked' % th,
        back is not None and picked_row(back, th) == 1)
-    ck('%s: list -> list: the system opens at once (<= 50 ms)' % th,
-       (move_ms(tag, 0, 1, 2) or 999) <= 50)
-    ck('%s: and Home comes back at once' % th,
-       (move_ms(tag, 2, 3, 0) or 999) <= 50)
+    t = move_ms(tag, 0, 1, 2)
+    ck('%s: list -> list: the lists\' move, Home down and the Game page '
+       'down from above (%s ms, about 750)' % (th, t),
+       t is not None and 700 <= t <= 800)
+    t = move_ms(tag, 2, 3, 0)
+    ck('%s: and back: the Game page up, Home up from below (%s ms, about '
+       '650)' % (th, t), t is not None and 600 <= t <= 700)
     ck('%s: no character without a glyph' % th,
        not any(v for k, v in missing(tag).items() if k.startswith('VW-')))
 
@@ -157,15 +160,15 @@ for lg in ('de', 'ja'):
 
 # ---------------------------------------------------------- Home's list
 ck('Home list: Up at the top stays', picked_row(ppm('VW-sys-top'), 'L') == 0)
-ck('Home list: R2 stops at the last system (row 8 of the scrolled list)',
-   picked_row(ppm('VW-sys-end'), 'L') == 8)
-ck('Home list: L2 jumps five back (system 4, row 3)',
-   picked_row(ppm('VW-sys-l2'), 'L') == 3)
+ck('Home list: R2 stops at the last system (row 6 of the scrolled list)',
+   picked_row(ppm('VW-sys-end'), 'L') == 6)
+ck('Home list: L2 jumps five back (system 4, row 1: the list stays)',
+   picked_row(ppm('VW-sys-l2'), 'L') == 1)
 ck('Home list: Right a page and Left a page back to the first',
    picked_row(ppm('VW-sys-rl'), 'L') == 0)
 t = move_ms('vwsys', 0, 1, 2)
-ck('list -> cartridges: only the cartridges\' move (%s ms, about 400)' % t,
-   t is not None and 350 <= t <= 450)
+ck('list -> cartridges: the list goes down, the cartridges come (%s ms, '
+   'about 750)' % t, t is not None and 700 <= t <= 800)
 ck('the cartridges show (no list on the Game page)',
    picked_row(ppm('VW-sys-carts'), 'L') is None)
 ck('B: back to the Home list', picked_row(ppm('VW-sys-back'), 'L') == 0)
@@ -173,26 +176,25 @@ ck('B: back to the Home list', picked_row(ppm('VW-sys-back'), 'L') == 0)
 # ------------------------------------------------------ the Game page's list
 g = 'vwgame'
 t = move_ms(g, 0, 1, 2)
-ck('carousel -> list: only the consoles\' move (%s ms, about 350)' % t,
-   t is not None and 300 <= t <= 400)
+ck('carousel -> list: the consoles go, the list comes down (%s ms, about '
+   '750)' % t, t is not None and 700 <= t <= 800)
 ck('the list opens on the first game', picked_row(ppm('VW-g-list'), 'L') == 0)
 ck('R2 x3: #, A, B -> C (castlevania)',
    picked_row(ppm('VW-g-r2x3'), 'L') == 4)
 ck('L2 from the first C: the first B (bomberman)',
    picked_row(ppm('VW-g-l2'), 'L') == 3)
-ck('Right: a page down (metroid, the last row)',
-   picked_row(ppm('VW-g-page'), 'L') == 8)
+ck('Right: a page down (kirby, the last row)',
+   picked_row(ppm('VW-g-page'), 'L') == 6)
 st = [s[2] for s in states(g)]
 ck('A launches: the stage, the game, the return, the list (2 4 5 2)',
    '2,4,5,2' in ','.join(map(str, st)))
 early = ppm('VW-g-launch-early')
-ck('the list is gone at once when the stage starts',
-   early is not None and picked_row(early, 'L') is None)
+ck('the list is still there as the stage starts (it slides out)',
+   early is not None and picked_row(early, 'L') == 0)
 ck('the black frame came', 'snapshot black' in err(g))
-ret = [s for s in states(g) if s[1] == 5 and s[2] == 2]
-lau = [s for s in states(g) if s[2] == 5]
-ck('the return ends without the carousel\'s coming back',
-   bool(ret and lau) and ret[0][0] - lau[0][0] < 2200)
+ck('the launch slides the list out and the return brings it back',
+   'list page 1 moves in state 4' in err(g) and
+   'list page 1 moves in state 5' in err(g))
 ck('after the return: the list, the game still picked',
    picked_row(ppm('VW-g-returned'), 'L') == 0)
 ck('B: Home (the carousel)', picked_row(ppm('VW-g-home'), 'L') is None)
@@ -218,41 +220,167 @@ ck('a red label with automatic colours: a red cartridge on the shelf',
    red is not None and reds(red) > 200)
 
 # ------------------------------------------------ the work the shelf does
+def swaps(e, what):
+    """(t, sys, game, ledge) of every swap on a column (the first: the
+    page coming up as it rests)"""
+    return [(int(t), int(s), int(gm), float(lg)) for t, s, gm, lg in
+            re.findall(r't=(\d+) ms: listview swap %s sys=(\d+) game=(-?\d+) '
+                       r'ledge=(-?[\d.]+)' % what, e)]
+
+
+def shelves(e, what):
+    """(t, sys, panel) of every shelf worked out (its shadows)"""
+    return [(int(t), int(s), int(p)) for t, s, p in re.findall(
+        r't=(\d+) ms: listview shelf %s sys=(\d+) model=\d panel=(\d+)' %
+        what, e)]
+
+
 e = err('vwheld')
-drawn = [(int(t), int(gm), int(lb)) for t, gm, lb in re.findall(
-    r't=(\d+) ms: listview model drawn media sys=\d+ game=(-?\d+) '
-    r'label=(\d)', e)]
-shelves = re.findall(r'listview shelf media sys=(\d+)', e)
 ck('one shelf for the system, however far the list goes (%d)' %
-   len(shelves), len(shelves) == 1)
-# the drawings after the list opened on game 0 (a frame draws every 33 ms,
-# the presses come every 16: some picks are never drawn)
-moved = [d for d in drawn if d[1] > 0]
-ck('the first press reads its label at once',
-   bool(moved) and moved[0][2] == 1)
-ck('a held button runs on with the plain label',
-   len(moved) >= 3 and not any(lb for _, gm, lb in moved[1:-1]))
-last = [d for d in drawn if d[1] == 6]
-ck('the pick rests: its label is read and the model drawn again',
-   len(last) == 2 and last[0][2] == 0 and last[1][2] == 1 and
-   last[1][0] - last[0][0] >= 150)
-ck('at rest the model is not drawn again (one drawing per pick)',
-   len(drawn) <= 8 and drawn[-1][1] == 6)
+   len(shelves(e, 'media')), len(shelves(e, 'media')) == 1)
+sw = swaps(e, 'media')
+picks = [int(t) for t in re.findall(r't=(\d+) ms: listview pick game=', e)]
+ck('a held button: the model waits edge-on and becomes the last pick once '
+   '(%s)' % [s[2] for s in sw], [s[2] for s in sw[1:]] == [6])
+ck('it waits for the pick to rest (150 ms after the last press)',
+   len(sw) == 2 and bool(picks) and sw[1][0] - picks[-1] >= 140)
 e = err('vwheldsys')
-cons = [(int(t), int(s)) for t, s in re.findall(
-    r't=(\d+) ms: listview shelf console sys=(\d+)', e)]
-ck('a held button: the consoles\' shelves wait for the rest (%d built)' %
-   len(cons), len(cons) == 2 and cons[-1][1] == 5)
+cs = [s[1] for s in shelves(e, 'console')]
+ck('a held button: a shelf for the first pick a frame saw, then only the '
+   'rested one\'s (%s)' % cs,
+   len(cs) == 3 and cs[0] == 0 and 0 < cs[1] < 5 and cs[2] == 5)
+ck('and the console becomes the rested pick\'s once',
+   [s[1] for s in swaps(e, 'console')[1:]] == [5])
 e = err('vwL')
 picks = [int(t) for t in re.findall(r't=(\d+) ms: listview pick sys=1\b', e)]
-cons = [int(t) for t in re.findall(
-    r't=(\d+) ms: listview shelf console sys=1 ', e)]
+cons = [int(t) for t, s, p in shelves(e, 'console') if s == 1]
+sw = [s for s in swaps(e, 'console') if s[1] == 1]
 ck('a single press: the row moves at once, the console\'s shelf comes a '
    'frame later', bool(picks and cons) and 0 < cons[0] - picks[0] <= 70)
+ck('the spin swaps the model edge-on, half its 0.4 s after the press (%s)' %
+   ([s[0] - picks[0] for s in sw[:1]] if picks else None),
+   bool(picks and sw) and 170 <= sw[0][0] - picks[0] <= 260)
 ck('the console shown while moving is the one before',
    ppm('VW-heldsys-moving') is not None and
    region(ppm('VW-heldsys-moving'), COL) != region(ppm('VW-heldsys-rest'),
                                                    COL))
+
+# ------------------------------------------------------ the ledge's height
+e = err('vwmvL')
+cp = {s: p for t, s, p in shelves(e, 'console')}
+mp = [p for t, s, p in shelves(e, 'media')]
+ck('the front\'s top leaves the text its room (consoles <= 330, '
+   'cartridges <= 282: %s %s)' % (sorted(cp.values()), mp),
+   bool(cp and mp) and max(cp.values()) <= 330 and max(mp) <= 282)
+ck('the ledge goes with the model: the NES and SNES cartridges\' fronts '
+   'differ (%s)' % mp, len(set(mp)) >= 2)
+sw = [s for s in swaps(e, 'console') if s[1] == 1]
+ck('NES -> SNES: the ledge moves from one height to the other (%s)' %
+   [s[3] for s in sw],
+   bool(sw) and 0 in cp and 1 in cp and
+   abs(sw[0][3] - (cp[0] - cp[1]) / 2.0) < 0.6 and sw[0][3] != 0)
+
+# ----------------------------------------------- the moves, the spin, launch
+for th in ('L', 'D'):
+    e = err('vwmv' + th)
+    mv = [ppm('VW-%s-mv-%d' % (th, i)) for i in range(6)]
+    ck('%s: Home -> Game: the lists move (every key frame differs)' % th,
+       all(m is not None for m in mv) and
+       len({region(m, (0, 60, 640, 444)) for m in mv}) == 6)
+    for page, st in ((0, 1), (1, 1), (1, 3), (0, 3), (1, 4), (1, 5)):
+        ck('%s: list page %d moves in state %d' % (th, page, st),
+           'list page %d moves in state %d' % (page, st) in e)
+    mvb = [ppm('VW-%s-mvb-%d' % (th, i)) for i in range(1, 6)]
+    ck('%s: Game -> Home: the lists move back (every key frame differs)' %
+       th, all(m is not None for m in mvb) and
+       len({region(m, (0, 60, 640, 444)) for m in mvb}) == 5)
+    ck('%s: back Home, the first system picked again' % th,
+       picked_row(mvb[-1], th) == 0)
+    sp = [ppm('VW-%s-sp-%d' % (th, i)) for i in range(1, 6)]
+    ck('%s: a pick spins the console (the column changes all the way)' % th,
+       all(m is not None for m in sp) and
+       len({region(m, COL) for m in sp}) == 5)
+    ck('%s: the row moves at once' % th, picked_row(sp[0], th) == 1)
+    gs = [ppm('VW-%s-gs-%d' % (th, i)) for i in range(1, 5)]
+    ck('%s: a game\'s pick spins its cartridge' % th,
+       all(m is not None for m in gs) and
+       len({region(m, COL) for m in gs}) == 4)
+    ln = [ppm('VW-%s-ln-%d' % (th, i)) for i in range(1, 6)]
+    ck('%s: the launch: the rows go left (the picked one\'s band at x 60, '
+       'not at its place)' % th,
+       ln[1] is not None and picked_row(ln[1], th) is None and
+       any(near(at(ln[1], 60, LIST_Y + r * ROW_H + ROW_H // 2), SEL[th])
+           for r in range(ROWS)))
+    ck('%s: the model\'s shadow fades as it lifts off (the ledge without '
+       'it worked out once per launch and return)' % th,
+       e.count('listview shadow fades bare=1') == 2)
+    ck('%s: the ledge goes right (its front gone from x 430)' % th,
+       ln[1] is not None and near(at(ln[1], 430, 330), BG[th], 16))
+    ck('%s: the stage takes the screen, then the list comes back' % th,
+       ln[4] is not None and picked_row(ln[4], th) is None and
+       picked_row(ppm('VW-%s-ln-back' % th), th) == 2)
+
+# ---------------------------------------------------- carousel <-> list
+e = err('vwmx1')
+t = move_ms('vwmx1', 0, 1, 2)
+ck('carousel Home -> a list: the consoles go, the list comes (%s ms)' % t,
+   t is not None and 700 <= t <= 800 and
+   'list page 1 moves in state 1' in e and
+   'list page 0 moves' not in e)
+ck('and back: the list goes up', 'list page 1 moves in state 3' in e)
+ck('the list is on its way in, then up',
+   region(ppm('VW-mx1-2'), (0, 60, 640, 444)) !=
+   region(ppm('VW-mx1-3'), (0, 60, 640, 444)) and
+   picked_row(ppm('VW-mx1-3'), 'L') == 0)
+e = err('vwmx2')
+t = move_ms('vwmx2', 0, 1, 2)
+ck('a list Home -> cartridges: the list goes, the cartridges come (%s ms)' %
+   t, t is not None and 700 <= t <= 800 and
+   'list page 0 moves in state 1' in e and 'list page 1 moves' not in e)
+ck('and back: the list rises', 'list page 0 moves in state 3' in e)
+ck('the list on its way out is not the resting list',
+   region(ppm('VW-mx2-1'), (0, 60, 640, 444)) is not None and
+   picked_row(ppm('VW-mx2-1'), 'L') != 0)
+
+# ------------------------------------------- Reduce motion, the idle list
+
+
+def reports(tag):
+    """(second, frames, redrawn, ms CPU per frame, full) of the test build's
+    once-a-second report"""
+    return [(int(s), int(f), int(r), float(c), int(u)) for s, f, r, c, u in
+            re.findall(r'x7fe: t=(\d+) s: (\d+) frames, (\d+) redrawn, '
+                       r'([\d.]+) ms CPU per frame, (\d+) full', err(tag))]
+
+
+rp = reports('vwidle')
+idle = [r for r in rp if r[0] >= 2]
+ck('idle list: the model floats, every frame its rows only (%s)' %
+   [(r[1], r[2], r[4]) for r in idle],
+   bool(idle) and all(r[1] >= 15 and r[2] == r[1] and r[4] == 0
+                      for r in idle))
+ck('Mild: the system opens at once and Home comes back at once',
+   (move_ms('vwmild', 0, 1, 2) or 999) <= 50 and
+   (move_ms('vwmild', 2, 3, 0) or 999) <= 50)
+e = err('vwmild')
+picks = [int(t) for t in re.findall(r't=(\d+) ms: listview pick sys=1\b', e)]
+sw = [s for s in swaps(e, 'console') if s[1] == 1]
+ck('Mild: a pick still spins (the swap edge-on)',
+   bool(picks and sw) and sw[0][0] - picks[0] >= 150)
+rp = [r for r in reports('vwmild') if r[0] >= 3]
+ck('Mild: the idle model floats (%s)' % [(r[2], r[4]) for r in rp],
+   bool(rp) and rp[-1][2] >= 15 and rp[-1][4] == 0)
+ck('Max: the system opens at once and Home comes back at once',
+   (move_ms('vwmax', 0, 1, 2) or 999) <= 50 and
+   (move_ms('vwmax', 2, 3, 0) or 999) <= 50)
+e = err('vwmax')
+picks = [int(t) for t in re.findall(r't=(\d+) ms: listview pick sys=1\b', e)]
+sw = [s for s in swaps(e, 'console') if s[1] == 1]
+ck('Max: a pick swaps at once, no spin',
+   bool(picks and sw) and sw[0][0] - picks[0] <= 40)
+rp = [r for r in reports('vwmax') if r[0] >= 3]
+ck('Max: the idle list costs nothing (%s)' % [(r[1], r[2]) for r in rp],
+   bool(rp) and rp[-1][2] == 0)
 
 # ------------------------------------------------------- Customization
 card = (244, 82, 396, 194)

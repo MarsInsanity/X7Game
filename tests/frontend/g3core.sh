@@ -125,7 +125,7 @@ run g3dellab "$PGROOT" "A,w800,D,w1500,X,D,D,D,D,A,w50,D,A,w1500,q" \
     ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=0
 g3_ck "Sonic was deleted" test ! -e "$PGROOT/share/roms/snes/sonic.smc"
 g3_ck "the shelf drew Zelda's label, in Sonic's place" \
-	g3_after_delete g3dellab 'listview model drawn media sys=0 game=1 label=1'
+	g3_after_delete g3dellab 'listview label media sys=0 game=1 label=1'
 
 # ------------------------------------------------------------------ FC-6
 echo "== G3/FC-6: asked to stop, the frontend leaves at once =="
