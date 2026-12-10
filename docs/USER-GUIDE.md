@@ -1,0 +1,753 @@
+# X7 Game — Owner's Guide
+
+Welcome to X7 Game on your R36S / R36SX handheld. This guide explains
+everything you can do with the console: setting up the SD card, finding and
+playing your games, the in-game menu, the Apps and Settings tabs, keeping
+the console updated, and what to do when something goes wrong.
+
+You don't need any technical knowledge. If a step is not finished yet, this
+guide says **coming soon** — the console tells you the same thing on screen.
+
+---
+
+## 1. First start
+
+1. Put the microSD card in the **TF1** slot (the first one) and switch the
+   console on with **POWER**.
+2. The first start takes a few seconds longer than the ones after it: X7
+   Game is preparing the rest of the card for your files.
+3. You should see the X7 Game screen with a carousel of 3D consoles. If the
+   card has no games yet, it says **No games yet** — that is normal, keep
+   reading.
+
+> The second card slot (TF2) is not used. Always use the TF1 slot.
+
+Keep the stock card that came with the console: putting it back makes the
+handheld exactly what it was before. X7 Game never touches the console's
+internal memory.
+
+## 2. The SD card: where your files go
+
+When the card is in a PC (card reader), it shows two drives:
+
+| Drive | What it is |
+|---|---|
+| **X7GAME** (small, ~48 MB) | The console's system files. You normally never need it. It holds the settings file `x7game/x7game.cfg` (all settings are commented out, so the defaults apply) and the logs in `x7game/logs/` (`boot.log` from the last start, `last-session.log` from the last session). |
+| **X7DATA** (the rest of the card) | **Your files**: games, saves, BIOS files, music, videos, photos. |
+
+### Where games go
+
+Copy each game into the folder of its system inside `X7DATA/roms/`. The
+folder names are the same as RecalBox's:
+
+| Folder | Systems | Emulator | BIOS file (goes in `X7DATA/bios/`) |
+|---|---|---|---|
+| `nes` | Nintendo NES / Famicom | FCEUmm | — |
+| `fds` | Famicom Disk System | FCEUmm | `disksys.rom` |
+| `snes` | Super Nintendo / Super Famicom | Snes9x 2005 | — |
+| `gb` | Game Boy | Gambatte | — |
+| `gbc` | Game Boy Color | Gambatte | — |
+| `gba` | Game Boy Advance | gpSP | `gba_bios.bin` (optional; a built-in one is used otherwise) |
+| `mastersystem` | Sega Master System | PicoDrive | — |
+| `megadrive` | Sega Mega Drive / Genesis | PicoDrive | — |
+| `gamegear` | Sega Game Gear | PicoDrive | — |
+| `sg1000` | Sega SG-1000 | PicoDrive | — |
+| `segacd` | Sega CD / Mega CD | PicoDrive | `bios_CD_U.bin`, `bios_CD_E.bin`, `bios_CD_J.bin` |
+| `sega32x` | Sega 32X | PicoDrive | — |
+| `pcengine` | PC Engine / TurboGrafx-16 | Beetle PCE Fast | — |
+| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast | `syscard3.pce` |
+| `ngp` | Neo Geo Pocket | RACE | — |
+| `ngpc` | Neo Geo Pocket Color | RACE | — |
+| `wswan` | WonderSwan | Beetle WonderSwan | — |
+| `wswanc` | WonderSwan Color | Beetle WonderSwan | — |
+| `atari2600` | Atari 2600 | Stella 2014 | — |
+| `atari7800` | Atari 7800 | ProSystem | `7800 BIOS (U).rom` (optional) |
+| `lynx` | Atari Lynx | Handy | `lynxboot.img` |
+| `psx` | PlayStation | PCSX4All | `scph1001.bin` (or `scph5501.bin`, `scph7001.bin`, …; without one a built-in BIOS is used, which most games accept) |
+| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` (put it next to the games, in `roms/neogeo/`) |
+| `fbneo` | Arcade (CPS-1, CPS-2, Neo Geo) | FB Alpha 2012 (X picks the one) | FB Alpha 2012 romsets |
+
+A system only appears on the Games page when its emulator is installed and
+its folder holds at least one game.
+
+### How to copy games
+
+- **Zipped games work** (`.zip`). You don't need to unzip them.
+- A game made of several files (for example a CD game's `.cue` and `.bin`
+  tracks) goes in **its own sub-folder**. Each sub-folder counts as one
+  game; don't sort several games into one sub-folder.
+- Names are shown without their tags: `Tetris (USA) [!].gb` shows as
+  "Tetris". **X** on a game shows its file name and size.
+- PlayStation games can be `.cue`/`.bin`, `.chd`, `.pbp` or `.iso`.
+
+### The other X7DATA folders
+
+| Folder | What's in it |
+|---|---|
+| `bios/` | BIOS files some systems need (table above) |
+| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`) |
+| `screenshots/` | Screenshots you take in a game |
+| `cheats/` | Cheat files (RetroArch: `cheats/<core name>/<game>.cht`; PlayStation: `system/pcsx4all/cheats/`) |
+| `music/`, `videos/`, `photos/` | Media |
+| `system/` | The frontend's and the emulators' own settings and logs |
+
+Missing folders are created again at every start, and nothing in X7DATA is
+ever deleted by the console.
+
+Re-flashing a newer X7 Game image keeps your games and saves: only the
+system part of the card is rewritten. Back up anyway before re-flashing.
+
+### Game names, box art and ratings: the scraper app (coming soon)
+
+The **X7 Game scraper app** on your PC (coming soon) will fill in nice
+names, label pictures, stars, year and genre for your games. When its
+output is in place — a `gamelist.xml` and a `media/x7/` folder inside
+`roms/<system>/` — the console shows the scraped names and label pictures
+instead of the file names and the default pictures. Until then, every game
+keeps the name from its file and the default cartridge picture.
+
+## 3. Getting around: the three tabs
+
+The console has three tabs, shown at the top of the screen:
+
+**Games → Apps → Settings**
+
+- **L1 / R1** move between the tabs (from Games: R1 goes to Apps, L1 goes
+  to Settings; the tabs wrap around). They are ignored while the
+  on-screen keyboard is up.
+- **B** on the top of the Settings tab, or on the Apps tab, goes back to
+  Games.
+
+The top bar shows the **time** (only once the clock is set — see
+[Time & date](#8-time--date)) and the **battery percentage** with a little
+battery icon: green while charging, amber at 20% or less, red at 10% or
+less when you're on battery.
+
+## 4. The Games tab
+
+### Home: the console carousel
+
+Home shows one 3D console per system that has games; the console in the
+middle is the one you picked.
+
+| Button | What it does |
+|---|---|
+| D-pad left / right | Previous / next system (the list wraps around) |
+| L2 / R2 | 5 systems back / forward |
+| **A** | Open the system: its games come in as cartridges (or discs, cards, boards) |
+| **X** | Options for the selected system (see below) |
+| **START** | Search all games |
+
+Under the console you see the system's name and how many games it holds.
+
+**X on a system** opens its options panel:
+
+- **Emulator** (only when the system has more than one, like Arcade):
+  Left/Right picks which emulator the system starts with; the choice is
+  saved.
+- **Search this system**: opens Search with this system's games.
+- **Automatic colors for ⟨system⟩**: Left/Right turns the automatic
+  cartridge colors on or off for this system (see
+  [Customization](#6-customization)).
+
+### The game page
+
+Inside a system, games stand as cartridges. Under the selected game you
+see its name, a line with **stars, year and genre** (when the scraper app
+has filled them in), and the position in the list (like "3/27") at the
+bottom left.
+
+| Button | What it does |
+|---|---|
+| D-pad left / right | Previous / next game |
+| D-pad up / down | 10 games back / forward |
+| L2 / R2 | Jump to the previous / next letter (a badge shows the letter you land on) |
+| **A** | Start the game |
+| **B** | Back to the systems |
+| **START** | Search this system's games |
+| **X** | Options for the selected game (see below) |
+
+The last game you started is remembered and selected again the next time
+you open the system.
+
+### X options on a game
+
+The panel shows the game's system, file name and size, then these rows
+(not all appear — the emulator row only when the system has more than one
+emulator installed, the colour row only for systems that have one):
+
+| Row | What it does |
+|---|---|
+| **Emulator** | Left/Right picks the emulator this one game starts with: "System default (…)" or one of the installed emulators. Saved per game. |
+| **Game info** | The game's description and details (see below) |
+| **Rename** | Give the game a display name (see below) |
+| **Search this system** | Opens Search within this system |
+| **Change cartridge color** | Pick the cartridge's color for this game |
+| **Delete** | Removes the game from the card — asks first (see below) |
+
+Up/Down moves, **A** chooses, **B** (or **X**) closes the panel.
+
+### Game info
+
+The game's page with its description (or "No description"), and rows for
+**Rating** (with stars), **Released**, **Genre**, **Players**, **Developer**
+and **Publisher** — whatever the scraper app found. Up/Down scrolls a line,
+L2/R2 a page, **B** or **X** goes back.
+
+### Rename
+
+Opens the on-screen keyboard with the game's current name. Type the new
+name and press **START** (Done). An empty name removes the game's own name
+and the file name is shown again. **SELECT** (or **B** on an empty field)
+cancels. Names come out in Title Case automatically: Shift turns itself on
+for a letter when the name is empty or ends with a space; press Shift to
+type that letter in lowercase.
+
+### Delete
+
+Asks "Delete this game?" and tells you plainly: the game file and its
+picture are removed from X7DATA, **saves and save states are kept**.
+Cancel is selected first.
+
+### Starting a game
+
+**A** on a game puts the cartridge into the console, and the screen
+switches off like an old TV before the game starts. After the game, the
+cartridge comes back out.
+
+In the first 15–20 seconds after switching the console on, a game may wait
+a few seconds ("Preparing memory…") until all of the memory is available.
+This is normal.
+
+### Search
+
+**START** opens Search with the QWERTY on-screen keyboard:
+
+| Button | What it does |
+|---|---|
+| D-pad | Move over the keys (left/right wrap around the row) |
+| A | Press the key |
+| B | Delete the last character (on an empty query: close Search) |
+| Y | Space |
+| X | Shift — the next letter in capitals, or the symbol of a number key; twice for Caps Lock (letters only), a third time to turn it off |
+| START | Done: shows the matching games |
+| SELECT | Rename only: cancel |
+
+From Home, Search looks through **every** system; from a game page,
+through **that system** only. Search ignores case. With results on screen,
+Up/Down moves (L2/R2 jumps), **A** opens the game (its system's page comes
+up with the game selected), **B** or **START** goes back to the keyboard.
+
+## 5. In a game
+
+### The FN menu
+
+While a game runs, **tap FN** (press and release it on its own) and the X7
+Game menu appears over the paused game:
+
+| Row | What it does |
+|---|---|
+| **Continue** | Back to the game (tapping FN does the same) |
+| **Save** | Save state into a slot |
+| **Load** | Load a saved state |
+| **Cheats** | Turn the game's cheats on and off |
+| **Controls** | Shows the button list for this game |
+| **Native Menu** | The emulator's own menu |
+| **Exit Game** | Leave the game cleanly |
+
+The D-pad moves, **A** chooses, **B** goes back.
+
+Inside an app from the Apps tab (there is no game to save), the FN menu
+shows only **Continue** and **Exit App**.
+
+### Save and load
+
+- **Save** lists slots 1 to 9. Each row shows whether it is empty or holds
+  a state, with its date. Saving over a used slot asks first (No is
+  selected first).
+- **Load** lists the same slots, plus a **Quick save** row when one exists.
+  Empty slots are skipped.
+- The **quick save** is slot 0, the emulator's own: RetroArch saves there
+  with **FN + R1** (or the slot FN + left/right chose), and it can only be
+  loaded, not overwritten from this menu.
+- Saves and save states go to `X7DATA/saves/<system>/`. RetroArch also
+  writes in-game saves every 30 seconds when they change.
+
+### Cheats
+
+The cheats of the running game, each with On/Off. If the game has no
+cheats, the page says so and tells you where the file would go:
+
+- RetroArch: `X7DATA/cheats/<core name>/<game>.cht`
+- PlayStation: `X7DATA/system/pcsx4all/cheats/<disc ID>.txt`
+
+### Controls
+
+The button list for the game you're playing — the FN shortcuts below, or
+the PlayStation mapping.
+
+### Leaving a game
+
+**Exit Game** in the FN menu, or **POWER** — both write the game's save
+first and return you to the Games tab.
+
+### Volume, brightness and the pill
+
+- **VOL+ / VOL-** change the volume.
+- **FN + VOL+ / FN + VOL-** change the screen brightness (the same 0–100%
+  range as the Display settings).
+- A little **pill** slides in showing the level; it stays about a second
+  and a half after your last press, then fades. It appears over the
+  frontend, over games and over the FN menu.
+
+### POWER
+
+One press of **POWER** switches the console off cleanly — the running
+game's save is written first. (Holding it is not needed.)
+
+### FN shortcuts in a RetroArch game
+
+Hold **FN** and press:
+
+| | |
+|---|---|
+| X | RetroArch's menu |
+| START | Quit to the Games page |
+| R1 | Save state |
+| L1 | Load state |
+| D-pad left / right | State slot − / + |
+| R2 | Fast forward on / off |
+| Y | Screenshot |
+| B | Pause |
+| SELECT | Reset |
+
+In RetroArch's menu, as everywhere on the console, A chooses and B goes
+back.
+
+### PlayStation (PCSX4All) buttons
+
+| Console button | PlayStation |
+|---|---|
+| B | Cross |
+| A | Circle |
+| X | Triangle |
+| Y | Square |
+| L1 / R1, L2 / R2, SELECT, START, D-pad | the same |
+
+The emulator's own menu is under **Native Menu** in the FN menu; "Quit to
+game list" is at the bottom of it.
+
+## 6. The Apps tab
+
+The Apps tab is a small grid of apps that take over the whole console.
+Today it holds two:
+
+- **RetroArch** — opens RetroArch's own menu without a game loaded. The
+  settings you change here are the settings your games use (same config
+  file), so this is the place to set up controllers, hotkeys and menu
+  options. A wrong setting here can make games unplayable — that is what
+  **Reset RetroArch settings** below is for.
+- **PCSX4All** — opens the PlayStation emulator's main menu (Load game,
+  core/GPU/SPU settings, Credits, Quit). "Load game" browses from the
+  folder you last picked (it starts at `X7DATA/roms/psx`); picking a game
+  there starts it just like from the Games tab. "Quit" is the way out —
+  in the FN menu it is **Exit App**.
+
+More apps (music, video, photos, e-book) are **coming soon**; they appear
+on the tab when they are ready.
+
+| Button | What it does |
+|---|---|
+| D-pad | Move over the apps |
+| **A** | Open the selected app |
+| **X** | Options for the selected app: **Open**, and for RetroArch also **Reset RetroArch settings** |
+| **Y** | Sort the grid alphabetically or in the built-in order (saved) |
+| L1 / R1 | Change tabs |
+
+### Reset RetroArch settings
+
+On the RetroArch app's options panel, **Reset RetroArch settings** asks
+first: RetroArch's settings go back to the ones the console came with
+(controls, hotkeys, the menu's options). The old file is kept as
+`retroarch.cfg.old`. Games, saves and core options are not touched. The
+reset can't run while an emulator is running.
+
+## 7. Settings
+
+Open the Settings tab (L1 from Games). The list:
+
+| Row | Sub-text | What's inside |
+|---|---|---|
+| **Battery** | View power management | The Battery page is **coming soon**. |
+| **Storage** | ⟨n⟩% used – ⟨x⟩ free | The Storage page is **coming soon**. |
+| **Display** | Dark mode, sleep, brightness | See below |
+| **Customization** | Cartridge colors | See below |
+| **Security** | Device lock, child mode | The Device lock and Child mode rows are greyed out — not available yet. |
+| **System** | Languages, buttons, time | See below |
+| **About handheld** | ⟨device name⟩, X7 Game ⟨version⟩ | See below |
+
+Up/Down moves, **A** opens a row, **B** goes back one level.
+
+### Display
+
+| Row | What it does |
+|---|---|
+| **Dark mode** | Two preview cards: pick the light or the dark look. Applied at once. |
+| **Screen brightness** | A 0–100% slider (steps of 5%). FN + VOL± works too, and the slider follows it. |
+| **Auto-dim** | After no button press for a while, the screen dims: Never, 30 s, 1 min (the default), 2 min or 5 min. |
+| **Auto-sleep** | After idle time, the console **turns itself off**: Never (the default), 1, 3, 5, 10 or 30 min. |
+| **Blue light care**, **Reading mode**, **Color profiles** | Greyed out — not available yet. |
+| **Reduce motion** | Off ("Everything moves as designed"), Mild ("Pages and consoles open instantly") or Max ("No animation"). |
+
+### Customization
+
+| Row | What it does |
+|---|---|
+| **Cartridge colors** | Automatic colors from the pictures: **All systems**, **Per system** or **Off**. |
+| **Systems** | Only shown when the mode is Per system: which systems have automatic colors (a row per system, on/off). |
+| **Reset cartridge colors** | Forgets only the colors picked for single games. Asks first; your settings, emulators and games are not touched. |
+
+You can also change one game's cartridge color from its X options panel
+(**Change cartridge color**).
+
+### System
+
+| Row | What it does |
+|---|---|
+| **Languages** | The console's language, applied at once: English, Portuguese (Brazil), Chinese (Simplified), Russian, German, Italian, French, Spanish, Japanese. |
+| **Buttons** | Greyed out — not available yet. |
+| **System profiles** | Greyed out — not available yet. |
+| **Time & date** | Sets the clock (see below). |
+| **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms) and **Turn off developer options**. |
+| **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
+
+### Time & date
+
+The console has **no clock battery**: the time is saved to the SD card when
+you switch off with POWER, and put back at the next start. If the battery
+ran out completely while the console was off, the time is gone and the
+status bar shows no time until you set it again.
+
+**Time & date** opens with the **Date** and **Time** rows (they say "Not
+set" while the clock is unset) and a **24-hour clock** toggle. Tapping Date
+or Time opens a picker — when the clock was never set, it asks for the
+date first, then the time ("Step 1 of 2", "Step 2 of 2"). Left and Right
+pick a field, Up and Down change it, **A** sets it. If the card can't be
+written, it says "Set, but not saved for the next start".
+
+### Reset all settings
+
+Asks first, and lists exactly what happens:
+
+- the system settings go back: theme, reduce motion, clock format, device
+  name and the rest;
+- the per-game choices go back: emulators and cartridge colors;
+- the display settings go back: brightness, auto-dim and auto-sleep.
+
+**Games, saves, save states, screenshots and the emulators' own settings
+(RetroArch, PCSX4All) are not touched.** The console comes back in English.
+
+### About handheld
+
+| Row | What it shows |
+|---|---|
+| **Device name** | The console's name (used in the Settings list). A opens the keyboard to rename it. |
+| **Model** | The console model |
+| **X7 Game version** | The firmware version |
+| **Kernel version** | The Linux kernel version |
+| **Up time** | How long the console has been on (updates live) |
+| **Build number** | Press **A** seven times to unlock the **Developer options** in System (a message counts the steps left; when it's already on: "No need, you are already a developer") |
+| **Battery** | The charge percentage |
+| **Charger** | Plugged in / Not plugged in |
+| **X7DATA used / free / total** | The data card's space |
+| **SD card size / name / maker** | The card's details |
+| **Free memory** | Memory free of total |
+| **Third party licenses**, **Attribution** | The legal pages |
+
+## 8. Battery and power
+
+- The **battery percentage** is in the top bar all the time; the icon is
+  green while the charger is plugged in.
+- The percentage is an estimate: the console reads the battery's own scale
+  and draws a straight line between empty and full. It can jump a point or
+  two; that is normal.
+- **Low battery:** when the charge gets critically low, the console warns
+  and switches itself off after about 30 seconds so your saves are not
+  lost — but never while the charger is plugged in. Plug in and it keeps
+  running.
+- **POWER** switches the console off cleanly at any time (the running
+  game's save is written first).
+- The console plays while charging. Updates wait for a charger when the
+  battery is low (see below).
+
+## 9. Updating X7 Game
+
+Updates don't need a PC:
+
+1. Download the `x7game-r36sx-<version>.x7update` file.
+2. Copy it into the **X7DATA** drive (or into `X7DATA/update/`).
+3. Put the card back and switch the console on.
+
+The console checks the file, installs it (a few seconds, shown on the
+screen), and restarts straight into the new version. Your games, saves and
+settings are not touched.
+
+- The update is checked against its checksums before anything is written,
+  and it **waits for a charger if the battery is low**.
+- A file for another console or card layout is rejected, and the log
+  (`x7game/logs/update.log`) says why.
+- An update file for the version that is already running is only renamed,
+  not installed again. Other waiting update files are renamed to "skipped"
+  so an older one can't be installed over the new system later.
+- The card has two system slots. If the power fails while an update is
+  being written, the old system is untouched and the update simply runs
+  again at the next start.
+
+**Going back** to the previous version: over the USB shell, `x7-update
+--rollback` then `reboot` (see below), or on a PC copy the files from
+`x7game/previous/` into `cubegm/`.
+
+From version 0.2 or older, flash the 0.3 image once first (X7DATA is
+kept); the update slots came with 0.3.
+
+## 10. The USB shell (for when you need more)
+
+The console has a serial shell over its **OTG** USB-C port: connect it to
+a PC, open the new COM port in PuTTY at 115200 baud and press Enter. It
+gives a root prompt (`x7game:~#`) with commands like `x7-status` (hardware
+state), `x7-console` (live hardware events), `x7-datarepair` (check and
+repair X7DATA), `x7-update --status` and `poweroff`.
+
+This section is deliberately short — the full instructions and the whole
+command list are in the project **README.md** ("USB serial shell").
+
+## 11. Troubleshooting
+
+### "X7DATA was not closed cleanly"
+
+If the battery ran out or the console hung, the next start asks — before
+the games — whether to **check and repair** the data card. It takes about
+a minute on a big card. **A** repairs, **B** means "not now" (you're asked
+again next time). Answering A is always safe: nothing in X7DATA is ever
+deleted. Over the USB shell, the same check is `x7-datarepair`.
+
+### "No games yet"
+
+The Games page has nothing to show when no `roms/<system>/` folder holds a
+game, or when X7DATA is not ready. Copy games into the folders from
+[section 2](#where-games-go) and restart the console.
+
+### A game won't start
+
+- The frontend shows the error when a game fails. The emulator's full
+  output is in `X7DATA/system/logs/last-game.log` (on a PC, in the X7DATA
+  drive).
+- Check the game is in the right folder (table in section 2), that the
+  file format is supported, and — for the systems that need one — that the
+  BIOS file is in `X7DATA/bios/`.
+- Zipped games work; a multi-file game must be alone in its sub-folder.
+- Emulation is new on this console: if a game misbehaves, please report it
+  (with a photo of the screen and, if the console got that far,
+  `x7game/logs/boot.log` from the card).
+
+### The clock is wrong after the console was off
+
+The console has no clock battery. The time is saved when you switch off
+with **POWER** and restored at the next start. If the battery ran out
+completely while the console was off, the time was not saved — set it
+again under Settings → System → Time & date. Until the clock is set, the
+status bar shows no time (that is normal, not a bug).
+
+### Warnings about the card being full or read-only
+
+The frontend warns at the start and after each game when X7DATA is
+read-only or almost full, because saves would fail. Free space on the
+card, or re-seat it, and run the repair check if it keeps happening.
+
+### The console switched itself off
+
+- **Auto-sleep** (Settings → Display) turns the console off after idle
+  time if you set it to something other than Never.
+- **Low battery** switches it off before the battery is fully drained
+  (section 8). Plug in the charger.
+
+### Something else
+
+Open an issue on the project's page with a photo of the screen and, if the
+console got that far, `x7game/logs/boot.log` from the card.
+
+## 12. FAQ
+
+**Where do my saves go?**
+`X7DATA/saves/<system>/` — PlayStation memory cards in
+`saves/psx/memcards/`, save states in `saves/psx/states/`. They survive
+deleting a game and survive updates.
+
+**Do zipped games work?**
+Yes. Copy the `.zip` into the system's folder; no unzipping needed.
+
+**How do I delete a game?**
+X on the game → Delete. The game file and its picture are removed; saves
+and save states are kept.
+
+**Can one system use two emulators?**
+Yes, when both are installed (for example the Arcade systems). X on the
+system picks the default; X on a single game picks it just for that game.
+
+**How do I get nicer names and box art?**
+The X7 Game scraper app on your PC — **coming soon**.
+
+**Can I use the second card slot?**
+No. The R36SX's TF2 slot can't be used by this firmware; use TF1.
+
+**How do I go back to the previous X7 Game version?**
+Over the USB shell: `x7-update --rollback`, then `reboot`. The previous
+version stays available until the next update.
+
+**Will an update delete my games or saves?**
+No. Updates only touch the system part of the card; X7DATA and
+`x7game.cfg` are not touched.
+
+**How do I change the language?**
+Settings → System → Languages. It applies at once.
+
+**Why is there no time in the top bar?**
+The clock hasn't been set (or was lost with a dead battery). Set it under
+Settings → System → Time & date; it is then kept across switch-offs.
+
+**How do I see why a game failed?**
+`X7DATA/system/logs/last-game.log` holds the emulator's output.
+
+## 13. Buttons, screen by screen
+
+### Games tab — Home (console carousel)
+
+| Button | Action |
+|---|---|
+| Left / Right | Previous / next system |
+| L2 / R2 | 5 systems back / forward |
+| A | Open the system |
+| X | System options |
+| START | Search all games |
+
+### Games tab — game page
+
+| Button | Action |
+|---|---|
+| Left / Right | Previous / next game |
+| Up / Down | 10 games back / forward |
+| L2 / R2 | Previous / next letter |
+| A | Start the game |
+| B | Back to the systems |
+| START | Search this system |
+| X | Game options |
+
+### Options panel (game or system)
+
+| Button | Action |
+|---|---|
+| Up / Down | Move between rows |
+| Left / Right | Change the Emulator / Automatic colors choice |
+| A | Choose the row |
+| B / X | Close the panel |
+
+### Delete confirmation
+
+| Button | Action |
+|---|---|
+| Up / Down | Cancel / Delete |
+| A | Choose |
+
+### Search / Rename keyboard
+
+| Button | Action |
+|---|---|
+| D-pad | Move over the keys |
+| A | Press the key |
+| B | Delete last character (Search: close when the query is empty) |
+| Y | Space |
+| X | Shift |
+| START | Done (Search: results; Rename: save) |
+| SELECT | Rename only: cancel |
+
+### Search results
+
+| Button | Action |
+|---|---|
+| Up / Down | Move |
+| L2 / R2 | Jump |
+| A | Open the game |
+| B / START | Back to the keyboard |
+
+### Game info page
+
+| Button | Action |
+|---|---|
+| Up / Down | Scroll a line |
+| L2 / R2 | Scroll a page |
+| B / X | Back |
+
+### Apps tab
+
+| Button | Action |
+|---|---|
+| D-pad | Move over the apps |
+| A | Open the app |
+| X | App options (Open; Reset RetroArch settings) |
+| Y | Sort alphabetically / by order |
+| L1 / R1 | Change tabs |
+
+### Settings lists and pages
+
+| Button | Action |
+|---|---|
+| Up / Down | Move between rows |
+| A | Open the row / change the choice |
+| Left / Right | Change a choice row's value (radio, toggle, slider) |
+| B | Back one level (from the top of Settings or from Apps: to Games) |
+| L1 / R1 | Change tabs (ignored on keyboard pages) |
+
+### Time & date picker
+
+| Button | Action |
+|---|---|
+| Left / Right | Pick a field |
+| Up / Down | Change the field's value |
+| A | Set and continue (date first, then time) |
+| B | Back |
+
+### In a game — the FN menu
+
+| Button | Action |
+|---|---|
+| FN (tap) | Open the menu / continue |
+| Up / Down | Move between rows |
+| A | Choose |
+| B | Back / continue |
+
+### In a RetroArch game
+
+| Button | Action |
+|---|---|
+| FN (tap) | X7 Game menu |
+| FN + X | RetroArch menu |
+| FN + START | Quit the game |
+| FN + R1 / FN + L1 | Save state / load state |
+| FN + Left / Right | State slot − / + |
+| FN + R2 | Fast forward |
+| FN + Y | Screenshot |
+| FN + B | Pause |
+| FN + SELECT | Reset |
+
+### Anywhere
+
+| Button | Action |
+|---|---|
+| VOL+ / VOL− | Volume |
+| FN + VOL+ / FN + VOL− | Screen brightness |
+| POWER | Switch the console off cleanly |
+
+---
+
+*X7 Game is free software. The project's README.md covers installing the
+firmware, the card layout in detail, the USB shell and the known limits.*
