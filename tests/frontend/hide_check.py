@@ -218,6 +218,6 @@ for tag in ('hd_unl', 'hd_unc'):
        'moves on' % tag,
        'x7fe: toast ends: the selection moved' in err(tag), tag)
 
-ck('the Customization page snapshots',
+ck('the Hide Games page snapshots',
    shot('HD-cust') and shot('HD-off') and shot('HD-uns'))
 sys.exit(fail)

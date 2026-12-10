@@ -118,7 +118,7 @@ g4_fresh
 	done
 } >"$PGROOT/usr/share/x7game/systems.txt"
 # Customization > Systems, down 44 rows to the 45th, A
-g4_run g4sys "R1,w500,R1,w600,D,D,D,A,w500,D,D,D,A,w500,$(printf 'D,%.0s' $(seq 1 44))w300,A,w500,q"
+g4_run g4sys "R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,D,A,w500,$(printf 'D,%.0s' $(seq 1 44))w300,A,w500,q"
 g4_ck "the 45th system switched ($(grep -c auto_colors "$PGROOT/$G4GAMES" 2>/dev/null) lines)" \
 	grep -qP '^tsys45\t\*\tauto_colors\ton$' "$PGROOT/$G4GAMES"
 g4_ck "and not the 40th" \

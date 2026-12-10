@@ -67,6 +67,7 @@ Auto-dim	Atténuation auto
 Auto-sleep	Veille auto
 Automatic colors for %s: < %s >	Couleurs automatiques pour %s : < %s >
 Automatic colors from the pictures	Couleurs automatiques d'après les images
+Automatic colors, reset	Couleurs automatiques, réinitialiser
 BACK	RETOUR
 Back	Retour
 Battery	Batterie
@@ -89,6 +90,7 @@ CANCEL	ANNULER
 Cancel	Annuler
 Carousel	Carrousel
 Cartridge colors	Couleurs de cartouche
+Cartridge Colors	Couleurs de cartouche
 Cartridge colors reset	Couleurs de cartouche réinitialisées
 Cartridges	Cartouches
 Catch the lightning bolts to charge up.	Attrapez les éclairs pour recharger.
@@ -216,12 +218,14 @@ gamelist.xml is damaged: rename not saved	gamelist.xml est endommagé : renommag
 gamelist.xml is too big to edit	gamelist.xml est trop gros pour être modifié
 Games	Jeux
 Games view	Vue des jeux
+Games View	Vue des jeux
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Les jeux, sauvegardes, états sauvegardés, captures d'écran et les réglages propres aux émulateurs ne sont pas touchés.
 GB	Go
 Genre	Genre
 Gold	Or
 Graph	Graphique
 Green	Vert
+Hide Games	Masquer des jeux
 Hide non-games	Masquer les non-jeux
 Hide unscraped files	Masquer les fichiers non reconnus
 Hooray! You are now a developer	Hourra ! Vous êtes maintenant développeur
@@ -283,6 +287,7 @@ No photos or screenshots on the card	Aucune photo ni capture d'écran sur la car
 No saves on the card	Aucune sauvegarde sur la carte
 No systems with games	Aucun système avec des jeux
 No videos on the card	Aucune vidéo sur la carte
+Non-games, unscraped files	Non-jeux, fichiers non reconnus
 Not accounted for: %s	Non comptabilisé : %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Non comptabilisé : %s. La dernière analyse n'est pas allée au bout ou n'a pas pu lire certains fichiers : cet espace n'est dans aucune catégorie.
 Not available	Indisponible
@@ -427,6 +432,7 @@ System profiles	Profils système
 System: %s	Système : %s
 Systems	Systèmes
 Systems view	Vue des systèmes
+Systems view, Games view	Vue des systèmes, vue des jeux
 Teal	Bleu canard
 That name cannot be used	Ce nom ne peut pas être utilisé
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	L'appli a planté (signal %d). Journal : /share/system/logs/last-game.log

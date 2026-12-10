@@ -67,6 +67,7 @@ Auto-dim	Авто-затемнение
 Auto-sleep	Авто-сон
 Automatic colors for %s: < %s >	Автоцвета для %s: < %s >
 Automatic colors from the pictures	Автоцвета по изображениям
+Automatic colors, reset	Автоматические цвета, сброс
 BACK	НАЗАД
 Back	Назад
 Battery	Аккумулятор
@@ -89,6 +90,7 @@ CANCEL	ОТМЕНА
 Cancel	Отмена
 Carousel	Карусель
 Cartridge colors	Цвета картриджа
+Cartridge Colors	Цвета картриджа
 Cartridge colors reset	Цвета картриджа сброшены
 Cartridges	Картриджи
 Catch the lightning bolts to charge up.	Ловите молнии, чтобы зарядиться.
@@ -216,12 +218,14 @@ gamelist.xml is damaged: rename not saved	gamelist.xml повреждён: пе�
 gamelist.xml is too big to edit	gamelist.xml слишком большой для правки
 Games	Игры
 Games view	Вид игр
+Games View	Вид игр
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Игры, сохранения, состояния, снимки экрана и собственные настройки эмуляторов не затрагиваются.
 GB	ГБ
 Genre	Жанр
 Gold	Золотой
 Graph	График
 Green	Зелёный
+Hide Games	Скрытие игр
 Hide non-games	Скрывать не игры
 Hide unscraped files	Скрывать нераспознанные файлы
 Hooray! You are now a developer	Ура! Теперь вы разработчик
@@ -283,6 +287,7 @@ No photos or screenshots on the card	На карте нет фото и сним
 No saves on the card	На карте нет сохранений
 No systems with games	Нет систем с играми
 No videos on the card	На карте нет видео
+Non-games, unscraped files	Не игры, нераспознанные файлы
 Not accounted for: %s	Не учтено: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Не учтено: %s. Последняя проверка не завершилась или не смогла прочитать некоторые файлы, поэтому это место не относится ни к одной категории.
 Not available	Недоступно
@@ -427,6 +432,7 @@ System profiles	Профили системы
 System: %s	Система: %s
 Systems	Системы
 Systems view	Вид систем
+Systems view, Games view	Вид систем, вид игр
 Teal	Бирюзовый
 That name cannot be used	Это имя использовать нельзя
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Приложение аварийно завершилось (сигнал %d). Журнал: /share/system/logs/last-game.log

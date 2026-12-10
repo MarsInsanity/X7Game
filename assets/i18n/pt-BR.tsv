@@ -67,6 +67,7 @@ Auto-dim	Escurecer automaticamente
 Auto-sleep	Suspender automaticamente
 Automatic colors for %s: < %s >	Cores automáticas para %s: < %s >
 Automatic colors from the pictures	Cores automáticas a partir das imagens
+Automatic colors, reset	Cores automáticas, redefinir
 BACK	VOLTAR
 Back	Voltar
 Battery	Bateria
@@ -89,6 +90,7 @@ CANCEL	CANCELAR
 Cancel	Cancelar
 Carousel	Carrossel
 Cartridge colors	Cores do cartucho
+Cartridge Colors	Cores do cartucho
 Cartridge colors reset	Cores do cartucho redefinidas
 Cartridges	Cartuchos
 Catch the lightning bolts to charge up.	Pegue os raios para recarregar.
@@ -216,12 +218,14 @@ gamelist.xml is damaged: rename not saved	gamelist.xml está danificado: renomea
 gamelist.xml is too big to edit	gamelist.xml é grande demais para editar
 Games	Jogos
 Games view	Exibição dos jogos
+Games View	Exibição dos jogos
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Jogos, saves, estados salvos, capturas de tela e as configurações dos próprios emuladores não são alterados.
 GB	GB
 Genre	Gênero
 Gold	Dourado
 Graph	Gráfico
 Green	Verde
+Hide Games	Ocultar jogos
 Hide non-games	Ocultar não jogos
 Hide unscraped files	Ocultar arquivos não identificados
 Hooray! You are now a developer	Parabéns! Agora você é um desenvolvedor
@@ -283,6 +287,7 @@ No photos or screenshots on the card	Nenhuma foto ou captura de tela no cartão
 No saves on the card	Nenhum save no cartão
 No systems with games	Nenhum sistema com jogos
 No videos on the card	Nenhum vídeo no cartão
+Non-games, unscraped files	Não jogos, arquivos não identificados
 Not accounted for: %s	Não contabilizado: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Não contabilizado: %s. A última verificação não terminou ou não conseguiu ler alguns arquivos, então este espaço não está em nenhuma categoria.
 Not available	Não disponível
@@ -427,6 +432,7 @@ System profiles	Perfis do sistema
 System: %s	Sistema: %s
 Systems	Sistemas
 Systems view	Exibição dos sistemas
+Systems view, Games view	Exibição dos sistemas e dos jogos
 Teal	Verde-azulado
 That name cannot be used	Esse nome não pode ser usado
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	O aplicativo travou (sinal %d). Log: /share/system/logs/last-game.log

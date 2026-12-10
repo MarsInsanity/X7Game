@@ -67,6 +67,7 @@ Auto-dim	自動調光
 Auto-sleep	自動スリープ
 Automatic colors for %s: < %s >	%s の自動カラー：< %s >
 Automatic colors from the pictures	画像から自動で色を決める
+Automatic colors, reset	自動の色、リセット
 BACK	戻る
 Back	戻る
 Battery	バッテリー
@@ -89,6 +90,7 @@ CANCEL	キャンセル
 Cancel	キャンセル
 Carousel	カルーセル
 Cartridge colors	カートリッジの色
+Cartridge Colors	カートリッジの色
 Cartridge colors reset	カートリッジの色をリセットしました
 Cartridges	カートリッジ
 Catch the lightning bolts to charge up.	稲妻をつかんで充電しよう。
@@ -216,12 +218,14 @@ gamelist.xml is damaged: rename not saved	gamelist.xml が破損しています�
 gamelist.xml is too big to edit	gamelist.xml が大きすぎて編集できません
 Games	ゲーム
 Games view	ゲームの表示
+Games View	ゲームの表示
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	ゲーム、セーブ、ステートセーブ、スクリーンショット、エミュレーター自体の設定は変更されません。
 GB	GB
 Genre	ジャンル
 Gold	ゴールド
 Graph	グラフ
 Green	緑
+Hide Games	ゲームを表示しない
 Hide non-games	ゲームでない項目を表示しない
 Hide unscraped files	未取得のファイルを表示しない
 Hooray! You are now a developer	やった！ これで開発者です
@@ -283,6 +287,7 @@ No photos or screenshots on the card	カードに写真やスクリーンショ�
 No saves on the card	カードにセーブがありません
 No systems with games	ゲームのあるシステムがありません
 No videos on the card	カードに動画がありません
+Non-games, unscraped files	ゲームでない項目、未取得のファイル
 Not accounted for: %s	未集計：%s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	未集計：%s。前回のチェックが終わらなかったか、一部のファイルを読み取れなかったため、この容量はどのカテゴリーにも入っていません。
 Not available	利用不可
@@ -427,6 +432,7 @@ System profiles	システムプロファイル
 System: %s	システム：%s
 Systems	システム
 Systems view	システムの表示
+Systems view, Games view	システムの表示、ゲームの表示
 Teal	ティール
 That name cannot be used	その名前は使えません
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	アプリがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log

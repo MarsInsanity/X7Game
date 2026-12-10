@@ -5,7 +5,9 @@
 # cartridge colours on the shelf, the Customization card, the setting saved
 # and used at once, a reset, and the work the shelf does (built when the
 # model changes, drawn when the pick changes, the slow work waiting while a
-# button is held). Snapshots VW-*. Sourced by pages.sh after the other
+# button is held), the lists' moves (both lists, the mixed pages, the
+# launch and the return), the model's spin and swap, the ledge's height,
+# Reduce motion, and what an idle list costs. Snapshots VW-*. Sourced by pages.sh after the other
 # scenarios, or run alone (it then builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
 	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -103,15 +105,51 @@ for th in L D; do
 	vw_fresh
 	vw_cfg systems_view=list games_view=list
 	[ $th = D ] && vw_cfg theme=dark
-	vw_run vw$th "w300,sVW-$th-home,D,w300,sVW-$th-home-snes,R2,w300,sVW-$th-home-r2,L2,w300,U,w300,D,A,w100,sVW-$th-games,D,w300,sVW-$th-games-meta,D,D,w400,sVW-$th-games-3,R2,w100,sVW-$th-badge,w900,X,w200,sVW-$th-opt,B,w200,ST,w300,sVW-$th-search,B,w300,B,w300,sVW-$th-back-home,q"
+	vw_run vw$th "w300,sVW-$th-home,D,w600,sVW-$th-home-snes,R2,w600,sVW-$th-home-r2,L2,w300,U,w300,D,A,w900,sVW-$th-games,D,w600,sVW-$th-games-meta,D,D,w700,sVW-$th-games-3,R2,w100,sVW-$th-badge,w900,X,w200,sVW-$th-opt,B,w200,ST,w300,sVW-$th-search,B,w300,B,w800,sVW-$th-back-home,q"
 done
 
 echo "== VW: the languages =="
 for lg in de ja; do
 	vw_fresh
 	vw_cfg systems_view=list games_view=list language=$lg
-	vw_run vw$lg "w300,sVW-$lg-home,D,A,w300,D,w300,sVW-$lg-games,q"
+	vw_run vw$lg "w300,sVW-$lg-home,D,A,w900,D,w600,sVW-$lg-games,q"
 done
+
+# The moves of the lists (light and dark): Home -> a Game page and back
+# with both lists (key frames for the owner's sheet), the model's spin
+# and swap on a pick (a game: the same cartridge, another label; a
+# system: another console, the ledge to its height), and the launch's
+# slide-out
+echo "== VW: the lists' moves, the spin, the launch =="
+for th in L D; do
+	vw_fresh
+	vw_cfg systems_view=list games_view=list
+	[ $th = D ] && vw_cfg theme=dark
+	vw_run vwmv$th "w300,sVW-$th-mv-0,A,w150,sVW-$th-mv-1,w150,sVW-$th-mv-2,w150,sVW-$th-mv-3,w150,sVW-$th-mv-4,w600,sVW-$th-mv-5,B,w150,sVW-$th-mvb-1,w150,sVW-$th-mvb-2,w150,sVW-$th-mvb-3,w150,sVW-$th-mvb-4,w600,sVW-$th-mvb-5,D,w100,sVW-$th-sp-1,w100,sVW-$th-sp-2,w100,sVW-$th-sp-3,w100,sVW-$th-sp-4,w400,sVW-$th-sp-5,A,w900,D,D,w100,sVW-$th-gs-1,w100,sVW-$th-gs-2,w100,sVW-$th-gs-3,w500,sVW-$th-gs-4,A,w100,sVW-$th-ln-1,w100,sVW-$th-ln-2,w100,sVW-$th-ln-3,w150,sVW-$th-ln-4,w200,sVW-$th-ln-5,w3000,w3000,sVW-$th-ln-back,q"
+done
+
+# the mixed pages: Home a carousel, the Game page a list, and the other
+# way round; both ways
+echo "== VW: carousel <-> list =="
+vw_fresh
+vw_cfg games_view=list
+vw_run vwmx1 "w300,A,w200,sVW-mx1-1,w300,sVW-mx1-2,w600,sVW-mx1-3,B,w200,sVW-mx1-4,w800,q"
+vw_fresh
+vw_cfg systems_view=list
+vw_run vwmx2 "w300,A,w200,sVW-mx2-1,w300,sVW-mx2-2,w600,sVW-mx2-3,B,w200,sVW-mx2-4,w800,q"
+
+# Reduce motion: Mild opens at once but floats and spins; Max: at once,
+# still; both on an idle list for the cost (the test build's report)
+echo "== VW: Reduce motion and the idle list =="
+vw_fresh
+vw_cfg systems_view=list games_view=list
+vw_run vwidle "w3200,q"
+vw_fresh
+vw_cfg systems_view=list games_view=list reduce_motion=1
+vw_run vwmild "w300,A,w60,sVW-mild-open,w1000,B,w60,sVW-mild-back,w300,D,w40,sVW-mild-spin,w3000,q"
+vw_fresh
+vw_cfg systems_view=list games_view=list reduce_motion=2
+vw_run vwmax "w300,A,w60,sVW-max-open,w600,B,w60,sVW-max-back,w300,D,w40,sVW-max-pick,w3000,q"
 
 echo "== VW: Home's list: the jumps, its ends, a Game page of cartridges =="
 vw_fresh
@@ -127,27 +165,27 @@ echo "== VW: cartridge colours on the shelf =="
 vw_fresh
 vw_cfg games_view=list
 printf '*\t*\tauto_colors\ton\n' >"$PGROOT/$VWGAMES"
-vw_run vwcolor "w300,R,w600,A,w1200,sVW-color-plain,D,w300,sVW-color-red,q"
+vw_run vwcolor "w300,R,w600,A,w1200,sVW-color-plain,D,w600,sVW-color-red,q"
 
 echo "== VW: a held button, then a rest =="
 vw_fresh
 vw_cfg systems_view=list games_view=list
-vw_run vwheld "w300,D,A,w300,D,D,D,D,D,D,w20,sVW-held-moving,w400,sVW-held-rest,w1000,q"
+vw_run vwheld "w300,D,A,w900,D,D,D,D,D,D,w20,sVW-held-moving,w400,sVW-held-rest,w1000,q"
 vw_run vwheldsys "w300,D,D,D,D,D,w20,sVW-heldsys-moving,w400,sVW-heldsys-rest,w1000,q"
 
 echo "== VW: Customization: the card, the rows, saved and used at once =="
 vw_fresh
-vw_run vwcust "w300,L1,w600,D,D,D,A,w600,sVW-cust-sys,R,w60,sVW-cust-slide,w500,sVW-cust-sys-list,D,w300,sVW-cust-games,R,w500,sVW-cust-games-list,D,w300,sVW-cust-colors,D,w300,sVW-cust-colors2,U,U,U,A,w600,sVW-cust-radio,U,A,w600,sVW-cust-back,R1,w800,sVW-cust-home,q"
+vw_run vwcust "w300,L1,w600,D,D,D,A,w600,A,w600,sVW-cust-sys,R,w60,sVW-cust-slide,w500,sVW-cust-sys-list,D,w300,sVW-cust-games,R,w500,sVW-cust-games-list,B,w600,D,A,w600,sVW-cust-colors,D,w300,sVW-cust-colors2,B,w600,U,A,w600,A,w600,sVW-cust-radio,U,A,w600,sVW-cust-back,R1,w800,sVW-cust-home,q"
 cp "$PGROOT/$VWCFG" "$LOG/vwcust.cfg"
 vw_fresh
-vw_run vwlive "w300,L1,w600,D,D,D,A,w600,R,w500,D,R,w500,R1,w800,sVW-live-home,A,w300,sVW-live-games,q"
+vw_run vwlive "w300,L1,w600,D,D,D,A,w600,A,w600,R,w500,D,R,w500,R1,w800,sVW-live-home,A,w900,sVW-live-games,q"
 cp "$PGROOT/$VWCFG" "$LOG/vwlive.cfg"
 vw_fresh
 vw_cfg theme=dark
-vw_run vwcustD "w300,L1,w600,D,D,D,A,w600,sVW-D-cust-sys,R,w500,sVW-D-cust-sys-list,D,w300,sVW-D-cust-games,D,w300,sVW-D-cust-colors,q"
+vw_run vwcustD "w300,L1,w600,D,D,D,A,w600,A,w600,sVW-D-cust-sys,R,w500,sVW-D-cust-sys-list,D,w300,sVW-D-cust-games,B,w600,D,A,w600,sVW-D-cust-colors,q"
 vw_fresh
 vw_cfg reduce_motion=2
-vw_run vwcustM "w300,L1,w600,D,D,D,A,w600,R,w20,sVW-M-cust-slide,q"
+vw_run vwcustM "w300,L1,w600,D,D,D,A,w600,A,w600,R,w20,sVW-M-cust-slide,q"
 
 echo "== VW: a reset brings the carousels back =="
 vw_fresh

@@ -66,12 +66,11 @@ EOF
 	printf 'b' >"$R/gba/beta.gba"
 fi
 
-# Settings > Customization from Home; its rows: Systems view, Games view,
-# Cartridge colors, Systems (Per system), Reset cartridge colors, Hide
-# non-games, Hide unscraped files
-CUST='L1,w600,D,D,D,A,w600'
-NONG='D,D,D,D,D'
-UNSC='D,D,D,D,D,D'
+# Settings > Customization > Hide Games from Home (Customization's third
+# category); its rows: Hide non-games, Hide unscraped files
+CUST='L1,w600,D,D,D,A,w600,D,D,A,w600'
+NONG='w16'
+UNSC='D'
 
 echo "== HD: Hide non-games, Hide unscraped files =="
 hd_fresh

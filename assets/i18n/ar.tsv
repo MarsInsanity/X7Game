@@ -72,6 +72,7 @@ Auto-dim	التعتيم التلقائي
 Auto-sleep	السكون التلقائي
 Automatic colors for %s: < %s >	ألوان تلقائية لـ %s: < %s >
 Automatic colors from the pictures	ألوان تلقائية من الصور
+Automatic colors, reset	ألوان تلقائية، إعادة الضبط
 BACK	رجوع
 Back	رجوع
 Battery	البطارية
@@ -94,6 +95,7 @@ CANCEL	إلغاء
 Cancel	إلغاء
 Carousel	عرض دوار
 Cartridge colors	ألوان الخراطيش
+Cartridge Colors	ألوان الخراطيش
 Cartridge colors reset	تمت إعادة ضبط ألوان الخراطيش
 Cartridges	الخراطيش
 Catch the lightning bolts to charge up.	التقط البرق لتشحن طاقتك.
@@ -221,12 +223,14 @@ gamelist.xml is damaged: rename not saved	ملف gamelist.xml تالف: لم ت�
 gamelist.xml is too big to edit	ملف gamelist.xml أكبر من أن يحرر
 Games	الألعاب
 Games view	عرض الألعاب
+Games View	عرض الألعاب
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	لا تمس الألعاب وملفات الحفظ وحالات الحفظ ولقطات الشاشة وإعدادات المحاكيات الخاصة.
 GB	غ.ب
 Genre	النوع
 Gold	ذهبي
 Graph	الرسم
 Green	أخضر
+Hide Games	إخفاء الألعاب
 Hide non-games	إخفاء ما ليس ألعابًا
 Hide unscraped files	إخفاء الملفات غير المعروفة
 Hooray! You are now a developer	رائع! أصبحت الآن مطورا
@@ -261,6 +265,7 @@ No button pressed: standby comes soon.	لم يتم الضغط على أي زر: 
 No button pressed: the console switches off soon.	لم يتم الضغط على أي زر: سيتم إيقاف تشغيل الجهاز قريبا.
 No estimate yet	لا يوجد تقدير بعد
 No full charge yet	لم تُشحن بالكامل بعد
+Non-games, unscraped files	ما ليس ألعابا، الملفات غير المعروفة
 Not supported on this console	غير مدعوم على هذا الجهاز
 Now	الآن
 now	الآن
@@ -432,6 +437,7 @@ System profiles	ملفات تعريف الأنظمة
 System: %s	النظام: %s
 Systems	الأنظمة
 Systems view	عرض الأنظمة
+Systems view, Games view	عرض الأنظمة، عرض الألعاب
 Teal	أزرق مخضر
 That name cannot be used	لا يمكن استخدام هذا الاسم
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	تعطل التطبيق (الإشارة %d). السجل: /share/system/logs/last-game.log

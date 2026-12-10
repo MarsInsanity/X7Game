@@ -722,6 +722,34 @@ def main():
         ck("Settings list %s: Customization with its icon between Display "
            "and Security" % T,
            near(region(sl, 0, 50, 640, 450), th["accent"], 40) > 50)
+    # the categories: each a row that opens its page (nav.c's trace lists
+    # a page's rows as it opens), the breadcrumb one step longer
+    for v in ("L", "D", "de"):
+        e = log("cux_%s.err" % v) or ""
+        pages = re.findall(r"x7fe: page ([^:]+):(.*)", e)
+        rows = dict((n, r.strip()) for n, r in pages)
+        cats = load("CU-%s-cats" % v)
+        ck("Customization %s: three categories (%s)" % (v, rows.get("Customization")),
+           len(re.findall(r"\[[^]]+\]", rows.get("Customization", ""))) == 3)
+        ck("Customization %s: Games View has the two views (%s)"
+           % (v, rows.get("Games View")),
+           len(re.findall(r"\[[^]]+\]", rows.get("Games View", ""))) == 2)
+        ck("Customization %s: Cartridge Colors has the mode, Systems "
+           "(Per system) and the reset (%s)" % (v, rows.get("Cartridge Colors")),
+           len(re.findall(r"\[[^]]+\]", rows.get("Cartridge Colors", ""))) == 3)
+        ck("Customization %s: Hide Games has the two switches (%s)"
+           % (v, rows.get("Hide Games")),
+           len(re.findall(r"\[[^]]+\]", rows.get("Hide Games", ""))) == 2)
+        ck("Customization %s: each page's breadcrumb its own" % v,
+           all(cats is not None and load("CU-%s-cat-%s" % (v, c)) is not None
+               and diff(region(cats, 0, 44, 640, 68),
+                        region(load("CU-%s-cat-%s" % (v, c)), 0, 44, 640, 68)) > 20
+               for c in ("view", "colors", "hide")))
+        ck("Customization %s: back from a category, the focus stays on it" % v,
+           load("CU-%s-cats-back" % v) is not None and
+           diff(cats, load("CU-%s-cats-back" % v)) > 1000)
+        ck("Customization %s: every glyph found" % v,
+           not re.search(r"x7fe: snapshot CU-\S+ missing=[1-9]", e))
     before = log("cu.games.before") or ""
     ck("reset cartridge colors, Cancel: the file is as it was",
        log("cu_cancel.games") == before)
