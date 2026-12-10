@@ -1963,7 +1963,11 @@ static int power_key_state(void)
 /* POWER held down long enough: turn off, released or not */
 static void power_tick(double now)
 {
-	if (power_down_at > 0 && now - power_down_at >= POWER_HOLD) {
+	/* "now >= power_down_at + POWER_HOLD", the very sum the main loop
+	 * sleeps until: "now - power_down_at >= POWER_HOLD" can round to just
+	 * under POWER_HOLD for some uptimes (about 1 in 30,000) and miss the
+	 * deadline it was woken for */
+	if (power_down_at > 0 && now >= power_down_at + POWER_HOLD) {
 		/* The time may include a stall of ours (the mixer when a
 		 * press woke the console) with the release still unread: if
 		 * the key is up, it was a press, not a hold. Its release (if
