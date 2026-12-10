@@ -36,7 +36,10 @@ case $rc in
 esac
 echo "<5>x7game: X7DATA check: $msg" > /dev/kmsg
 rm -f /run/x7-data.dirty
-/etc/init.d/S05x7data start > /dev/null 2>&1
+# "mount", not "start": only mount what is there. start's first-start
+# branches would format a partition whose boot sector reads as nothing
+# after the check.
+/etc/init.d/S05x7data mount > /dev/null 2>&1
 if mountpoint -q "$MNT"; then
 	echo "X7DATA: $msg."
 else

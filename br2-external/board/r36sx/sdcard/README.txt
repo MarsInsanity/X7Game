@@ -22,6 +22,13 @@ Updates: copy an x7game-...x7update file into X7DATA and switch the console
 on. It installs itself and restarts; your files and settings stay.
 previous\ holds the kernel files of the system that ran before the last
 update (to go back: copy them into cubegm\, or x7-update --rollback).
+While an update writes the new system previous\ is empty, and it stays
+empty when the update stops there: there is nothing to go back to then
+(that system is the one being overwritten), so don't copy anything into
+cubegm\. An update that stops later, at the files in cubegm\, leaves
+previous\ complete: it then holds the system that is still running.
+An update that fails 3 times at start-up is renamed .failed (the reason is
+in x7game\logs\update.log); copy the file again to try once more.
 
 USB shell: connect the console's OTG port to a PC. Windows 10/11 shows a new
 "USB Serial Device (COMx)" in Device Manager. In PuTTY, on the Session page

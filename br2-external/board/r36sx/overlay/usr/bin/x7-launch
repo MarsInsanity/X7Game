@@ -333,6 +333,73 @@ ua_child_mode() {
 	return 0
 }
 
+# The digest of a whole app folder, for the root fingerprint: the SHA-256 of
+# the list of every plain file, one line "<sha256>  <bytes>  <path>" each,
+# sorted by path (C locale), paths relative to the folder. Covering every
+# file, not only the entry, is what makes "an update loses root" true for a
+# script entry that runs other files. Fails (no digest, so no root) for a
+# folder holding anything but plain files and folders (a link could point
+# anywhere), a name with a control character or a backslash (a line break
+# could forge the list, and sha256sum writes such names escaped), or more
+# than 1000 files or 32 MiB, which would take too long to read at each start.
+# The limits are checked from the file system's sizes before anything is
+# read; the sizes and the hashes then come from one pass each (find -exec
+# ... {} +: a few processes, not two per file).
+ua_folder_sum() {	# <folder>
+	(
+		cd "$1" 2>/dev/null || exit 1
+		ctl=$(printf '\001-\037')
+		sep=$(printf '\001')
+		test -z "$(find . ! -type f ! -type d 2>/dev/null | head -n 1)" || exit 1
+		test -z "$(find . -name "*[$ctl]*" 2>/dev/null | head -n 1)" || exit 1
+		test -z "$(find . -name '*\\*' 2>/dev/null | head -n 1)" || exit 1
+		n=$(find . -type f 2>/dev/null | wc -l)
+		test "$n" -le 1000 2>/dev/null || exit 1
+		test -z "$(find . -type f -size +32768k 2>/dev/null | head -n 1)" || exit 1
+		kb=$(du -sk . 2>/dev/null | cut -f1)
+		# (the folders' own blocks on top of 32 MiB of files)
+		test "$kb" -le 33792 2>/dev/null || exit 1
+		sizes=$(find . -type f -exec wc -c {} + 2>/dev/null) || exit 1
+		# one line per file, "<path><sep><sha256>  <bytes>  <path without ./>",
+		# sorted on the path, then the path cut off; x7-bad for a file
+		# without a size or a total over 32 MiB
+		# (the sizes through the environment: an awk -v value has its
+		# backslashes and line breaks treated differently by each awk)
+		list=$(find . -type f -exec sha256sum {} + 2>/dev/null |
+			X7_SIZES=$sizes LC_ALL=C awk -v sep="$sep" '
+			BEGIN {
+				n = split(ENVIRON["X7_SIZES"], l, "\n")
+				for (i = 1; i <= n; i++) {
+					line = l[i]
+					sub(/^[ \t]+/, "", line)
+					s = line
+					sub(/[ \t].*/, "", s)
+					p = line
+					sub(/^[0-9]+[ \t]/, "", p)
+					if (substr(p, 1, 2) == "./") {
+						size[p] = s
+						total += s
+					}
+				}
+			}
+			{
+				h = $1
+				p = $0
+				sub(/^[0-9a-f]+  /, "", p)
+				if (!(p in size))
+					bad = 1
+				print p sep h "  " size[p] "  " substr(p, 3)
+			}
+			END {
+				if (bad || total > 33554432)
+					print "x7-bad"
+			}' | LC_ALL=C sort -t "$sep" -k1,1 | cut -d "$sep" -f2-)
+		test -n "$list" || exit 1
+		printf '%s\n' "$list" | grep -qx x7-bad && exit 1
+		printf '%s\n' "$list" | sha256sum | cut -d' ' -f1
+	)
+}
+
 # one setting of x7-settings.cfg, read as the frontend's sysconf does: the
 # last "key=value" line wins, blanks round key and value and a CR at the
 # end are not part of them, "#" and ";" start comments
@@ -482,10 +549,10 @@ EOF
 		esac
 	done
 	# Root: offered by the manifest, granted by the user for exactly
-	# this app (Id, Author, Entry, Version, Args and the entry file's
-	# own bytes: an update, or another app put in the folder, does not
-	# inherit it), and never in child mode, where the app runs boxed with
-	# its other grants. Args are the words joined by one space.
+	# this app as it was then (Id, Author, Entry, Version, Args and every
+	# file in its folder: any update, or another app put in the folder,
+	# loses the grant), and never in child mode, where the app runs boxed
+	# with its other grants. Args are the words joined by one space.
 	ua_root=
 	ua_root_note=
 	if test "$ua_wants_root" = 1 && test "$g_root" = 1; then
@@ -495,20 +562,19 @@ EOF
 			n=$((n + 1))
 			test "$n" -le "$ua_nargs" && ua_argline=${ua_argline:+$ua_argline }$a
 		done
-		ua_filesum=
-		test -f "$UA_DIR/$ua_entry" &&
-			ua_filesum=$(sha256sum < "$UA_DIR/$ua_entry" 2>/dev/null)
-		ua_filesum=${ua_filesum%% *}
-		fp=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$userapp" "$ua_author" \
-			"$ua_entry" "$ua_version" "$ua_argline" "$ua_filesum" | sha256sum)
-		fp=${fp%% *}
-		test -n "$ua_filesum" || fp=
 		if ua_child_mode; then
 			ua_root_note="root granted, but not in child mode: boxed"
-		elif test -n "$g_author" && test "$fp" = "$g_author"; then
-			ua_root=1
+		elif ! ua_dirsum=$(ua_folder_sum "$UA_DIR"); then
+			ua_root_note="root granted, but the app's folder cannot be checked (a link or a special file in it, a line break in a name, or more than 1000 files or 32 MiB): boxed"
 		else
-			ua_root_note="root granted to another version of this app: boxed"
+			fp=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$userapp" "$ua_author" \
+				"$ua_entry" "$ua_version" "$ua_argline" "$ua_dirsum" | sha256sum)
+			fp=${fp%% *}
+			if test -n "$g_author" && test "$fp" = "$g_author"; then
+				ua_root=1
+			else
+				ua_root_note="root granted to another version of this app: boxed"
+			fi
 		fi
 	fi
 
@@ -540,7 +606,12 @@ fi
 
 # What the last game or app left about itself (and its command FIFO) goes
 # now, not after the wait below, so that nobody takes it for this game's.
-rm -f /run/x7-emu.* /run/x7-profile.cfg "$APP_PID" 2>/dev/null
+# The two .tmp files are what x7-sandbox leaves only when it dies between a
+# write and its rename (the pid hand-over, the request relay). Not
+# /run/x7-display.req.app itself: x7-hwmon takes it within 0.5 s, and a
+# brightness an app asked for just before quitting may still be on its way.
+rm -f /run/x7-emu.* /run/x7-profile.cfg "$APP_PID" "$APP_PID.tmp" \
+	/run/x7-display.req.app.tmp 2>/dev/null
 
 # The AVP memory (S40x7ram) reaches Linux only some 15-20 s after start-up;
 # a game started before that has about 38 MiB instead of 117. Wait for it,
@@ -655,8 +726,11 @@ fi
 
 # A user app: the same short in-app menu as a built-in one (its id never
 # equals a built-in's, see above), the pid for Settings > Apps and for the
-# one-at-a-time check (x7-launch's pid is x7-sandbox's after the exec),
-# then the box. stdin, the log and the session are set up as for a game.
+# one-at-a-time check (x7-launch's pid is x7-sandbox's after the exec; when
+# it was started as a process group leader, a job of the USB shell,
+# x7-sandbox puts its child's pid there instead, the x7-sandbox that leads
+# the app's session - app_running() still finds an x7-sandbox), then the
+# box. stdin, the log and the session are set up as for a game.
 if test -n "$userapp"; then
 	echo "$userapp" > /run/x7-emu.app 2>/dev/null
 	echo $$ > "$APP_PID" 2>/dev/null

@@ -6,8 +6,13 @@
 # The USB serial gadget itself is always made (S20x7usb): keeping it lets
 # the PC's COM port stay the same and makes the switch take effect without
 # re-plugging. The shell is what the option turns off; while it is off this
-# process stays here and checks again every 2 seconds, so turning it back
-# on from the frontend needs no reboot.
+# process stays here and waits, so turning it back on needs no reboot.
+#
+#   x7-usb-shell apply   the frontend has just written usb_shell: off ends
+#                        the session that runs now, on wakes the waiting
+#                        instance. Without it a change is seen at the next
+#                        check, every POLL seconds (a backstop: each check
+#                        starts a shell for x7-devopts, so not every 2 s).
 #
 # Same method as NZEUS Deck's nzeus-usb-shell (GPL-3.0,
 # https://github.com/nzeuslab/nzeus-deck), which runs on this kernel and USB
@@ -16,11 +21,60 @@
 # shell. On the PC: PuTTY, Serial, the COM port, any speed, then press Enter.
 TTY=/dev/ttyGS0
 STATE=/run/x7-usb-shell.state
+PIDFILE=/run/x7-usb-shell.pid
 OPTS=/usr/libexec/x7-devopts
+POLL=30
 
 shell_on() {
 	test "$("$OPTS" usb_shell 2>/dev/null)" != off
 }
+
+# the session id of a process (field 6 of /proc/PID/stat, counted after the
+# command name, which may hold blanks)
+sid_of() {
+	sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f4
+}
+
+# End a whole session (the shell and every job it started): SIGHUP first,
+# SIGKILL a second later for anything that ignored it. pkill -s is used
+# when BusyBox has it; otherwise /proc tells which processes are in it.
+end_session() {	# <session id>
+	pids=
+	if command -v pkill >/dev/null 2>&1 &&
+		pkill -HUP -s "$1" 2>/dev/null; then
+		sleep 1
+		pkill -KILL -s "$1" 2>/dev/null
+		return
+	fi
+	for d in /proc/[0-9]*; do
+		test "$(sid_of "${d#/proc/}")" = "$1" || continue
+		pids="$pids ${d#/proc/}"
+	done
+	test -n "$pids" || return
+	kill -HUP $pids 2>/dev/null
+	sleep 1
+	kill -KILL $pids 2>/dev/null
+}
+
+if test "$1" = apply; then
+	pid=$(cat "$PIDFILE" 2>/dev/null)
+	case "$pid" in ''|*[!0-9]*) exit 0 ;; esac
+	# Only our own session leader: the file can be stale, and every
+	# service init starts leads a session of its own (the frontend too).
+	test "$(sid_of "$pid")" = "$pid" || exit 0
+	cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)
+	case "$cmd" in
+	*x7-usb-shell*)
+		# waiting while off: wake it to look again now
+		shell_on && kill -USR1 "$pid" 2>/dev/null
+		;;
+	"/bin/sh -l "|"/bin/sh -l "*)
+		# the shell runs: an open session must not outlive the switch
+		shell_on || end_session "$pid"
+		;;
+	esac
+	exit 0
+fi
 
 # No port yet (gadget not made): wait a little, then let init start us again.
 if ! test -c "$TTY"; then
@@ -37,18 +91,23 @@ cd /root 2>/dev/null || cd /
 # it our controlling terminal (job control, Ctrl+C, and a hang-up when the
 # USB link goes away, after which init starts a new shell). Started by hand
 # instead: make a new session first.
-sid=$(sed 's/^.*) //' "/proc/$$/stat" | cut -d' ' -f4)
-if test "$sid" != "$$"; then
+if test "$(sid_of $$)" != "$$"; then
 	exec setsid -c /bin/sh "$0" "$@" < "$TTY" > "$TTY" 2>&1
 fi
 
 # Off: no shell is offered. Point the descriptors at /dev/null so nothing
-# typed on the PC waits for the next shell to execute it, and just poll.
+# typed on the PC waits for the next shell to execute it, and wait: for
+# "x7-usb-shell apply" (SIGUSR1, which cuts the wait short), or POLL seconds.
+trap ':' USR1
+echo $$ > "$PIDFILE"
 while ! shell_on; do
 	echo "shell off (usb_shell=off)" > "$STATE"
 	exec 0</dev/null 1>/dev/null 2>/dev/null
-	sleep 2
+	sleep "$POLL" &
+	wait $!
+	kill $! 2>/dev/null
 done
+trap - USR1
 
 exec 0<> "$TTY" 1>&0 2>&0 || exit 1
 # Anything typed while the shell was off must not run as its first command:
@@ -67,39 +126,21 @@ echo "  x7-bugreport    one file for a bug report (x7game/logs)"
 echo "  x7-report       diagnostic report (as in x7game/logs/boot.log on the SD card)"
 
 # An open session must not outlive the switch: the frontend writes
-# usb_shell=off (also when a Security PIN is set). The watcher ends the whole
-# session (the shell and every job it started): SIGHUP first, SIGKILL a
-# second later for anything that ignored it. pkill -s is used when BusyBox
-# has it; otherwise /proc tells which processes are in this session.
-# The watcher ignores SIGHUP (it is in the same session), and its own
+# usb_shell=off (also when a Security PIN is set) and runs "x7-usb-shell
+# apply". This watcher is the backstop for anything else that changes the
+# file. It ignores SIGHUP (it is in the same session), and its own
 # descriptors are away from the port so it cannot hold ttyGS0 open.
-end_session() {
-	pids=
-	if command -v pkill >/dev/null 2>&1 &&
-		pkill -HUP -s "$$" 2>/dev/null; then
-		sleep 1
-		pkill -KILL -s "$$" 2>/dev/null
-		return
-	fi
-	for d in /proc/[0-9]*; do
-		sid=$(sed 's/^.*) //' "$d/stat" 2>/dev/null | cut -d' ' -f4)
-		test "$sid" = "$$" || continue
-		pids="$pids ${d#/proc/}"
-	done
-	test -n "$pids" || return
-	kill -HUP $pids 2>/dev/null
-	sleep 1
-	kill -KILL $pids 2>/dev/null
-}
 (
 	trap '' HUP
 	while kill -0 $$ 2>/dev/null; do
-		sleep 2
+		sleep "$POLL"
 		if ! shell_on; then
-			end_session
+			end_session $$
 			exit 0
 		fi
 	done
 ) </dev/null >/dev/null 2>&1 &
 
+# the session's leader from here on is the login shell (same pid)
+echo $$ > "$PIDFILE"
 exec /bin/sh -l

@@ -1,0 +1,900 @@
+#!/bin/bash
+# The boot, update and storage scripts (S00x7boot, S01x7power, S05x7data,
+# x7-update, x7-datarepair, x7-bugreport, x7-usb-shell, x7-launch's root
+# fingerprint) and x7-datapart, in dry runs on a fake card: each script is
+# copied with its absolute paths moved under a work directory, and the
+# commands that would touch a real card or the machine (dd, mount, umount,
+# fsck.fat, mkfs.exfat, reboot, poweroff, df...) are stubs that log what
+# they were asked to do. Every test runs under sh, dash and BusyBox ash
+# (with BusyBox's own applets, as on the console) when they are at hand.
+#
+#   tests/boot/run-tests.sh
+#   X7BOOT_ROOT=<tree>  test another checkout's scripts (a tree holding
+#                       br2-external/...; to see that a test fails without
+#                       its fix, point it at the previous commit's files)
+#   X7_BUSYBOX=<path>   the busybox binary (default: /tmp/bbx/busybox, then
+#                       busybox on PATH)
+set -u
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+ROOT=${X7BOOT_ROOT:-$REPO}
+OVL=$ROOT/br2-external/board/r36sx/overlay
+DATAPART_SRC=$ROOT/br2-external/package/x7-hwmon/src/x7-datapart.c
+MKUPDATE=$REPO/br2-external/board/r36sx/mkupdate.py
+if [ -z "${X7TEST_WORK:-}" ]; then
+	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
+	export X7TEST_WORK
+	[ "${X7TEST_KEEP:-0}" = 1 ] || trap 'rm -rf "$X7TEST_WORK"' EXIT
+fi
+# (not ".../boot": the checks look for /boot in logged paths)
+WORK=$X7TEST_WORK/initscripts
+rm -rf "$WORK"
+mkdir -p "$WORK"
+rc=0
+pass=0
+failn=0
+ok() { pass=$((pass + 1)); echo "ok   [$SHN] $*"; }
+bad() { failn=$((failn + 1)); rc=1; echo "FAIL [$SHN] $*"; }
+check() {	# check <name> <command...>
+	local name=$1
+	shift
+	if "$@"; then ok "$name"; else bad "$name"; fi
+}
+
+# --- the host build of x7-datapart --------------------------------------------
+SHN=build
+if gcc -std=gnu11 -Wall -Wextra -O2 -o "$WORK/x7-datapart" "$DATAPART_SRC" 2> "$WORK/dp.err" &&
+   ! [ -s "$WORK/dp.err" ]; then
+	ok "x7-datapart builds without warnings"
+else
+	cat "$WORK/dp.err"
+	bad "x7-datapart build"
+fi
+if command -v mipsel-linux-gnu-gcc > /dev/null; then
+	if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -O2 -c -o "$WORK/dp-mips.o" \
+		"$DATAPART_SRC" 2> "$WORK/dpm.err" && ! [ -s "$WORK/dpm.err" ]; then
+		ok "x7-datapart cross-compiles for MIPS without warnings"
+	else
+		cat "$WORK/dpm.err"
+		bad "x7-datapart MIPS build"
+	fi
+fi
+
+# --- the shells ---------------------------------------------------------------
+BB=${X7_BUSYBOX:-/tmp/bbx/busybox}
+[ -x "$BB" ] || BB=$(command -v busybox || true)
+# A BusyBox built with FEATURE_SH_STANDALONE (Ubuntu's busybox-static) runs
+# its own applets before anything on PATH, so the stubs would never be
+# called; the console's (Buildroot's default) and Ubuntu's plain "busybox"
+# package look on PATH first.
+if [ -n "$BB" ]; then
+	mkdir -p "$WORK/bbprobe"
+	printf '#!/bin/sh\necho stub\n' > "$WORK/bbprobe/uname"
+	chmod +x "$WORK/bbprobe/uname"
+	if [ "$(cd / && env -i PATH="$WORK/bbprobe:/usr/bin:/bin" "$BB" sh -c uname 2>&1)" != stub ]; then
+		echo "note: $BB runs its applets before PATH (FEATURE_SH_STANDALONE, e.g. busybox-static):"
+		echo "      skipped; use the plain busybox package (apt download busybox) for X7_BUSYBOX"
+		BB=
+	fi
+fi
+SHELLS="sh dash"
+[ -n "$BB" ] && SHELLS="$SHELLS busybox"
+
+# the commands the scripts use, as the real thing (system or BusyBox)
+TOOLS="awk basename cat chmod cmp cp cut date dd df dirname du echo env expr false find grep
+head id kill ln ls mkdir mkfifo mktemp mv od pkill printf readlink rm rmdir sed setsid
+sha256sum sleep sort stat stty sync tail tar timeout touch tr true uname wc xargs"
+
+# --- one fake console ---------------------------------------------------------
+# new_env: a fresh $T with the card, the stubs and the scripts under test
+new_env() {
+	T=$WORK/$SHN.$1
+	rm -rf "$T"
+	mkdir -p "$T"/real "$T"/stub "$T"/boot/cubegm "$T"/boot/x7game/logs "$T"/share \
+		"$T"/run "$T"/dev "$T"/proc "$T"/sbin "$T"/libexec "$T"/initd "$T"/etc \
+		"$T"/usrshare/x7game "$T"/tmp "$T"/sys/class/block/mmcblk0p2 \
+		"$T"/sys/class/block/mmcblk0p3 "$T"/sys/class/power_supply/charger \
+		"$T"/sys/bus/platform/devices/x.power
+	EV=$T/events
+	: > "$EV"
+	for t in $TOOLS; do
+		if [ "$SHN" = busybox ]; then
+			ln -s "$BB" "$T/real/$t"
+		elif p=$(command -v "$t"); then
+			ln -s "$p" "$T/real/$t"
+		fi
+	done
+	make_stubs
+	echo "root=$T/dev/mmcblk0p2 rootwait" > "$T/proc/cmdline"
+	printf 'X7_VERSION=1.0\nX7_COMMIT=aaaaaaa\n' > "$T/etc/x7game-release"
+	: > "$T/etc/x7game.conf"
+	printf '\047\005\031\126' > "$T/usrshare/x7game/uimage-magic"
+	echo 1 > "$T/sys/class/power_supply/charger/online"
+	echo "battery=150 charger=0" > "$T/sys/bus/platform/devices/x.power/stock_levels"
+	for s in 2 3; do
+		head -c $((4 * 1024 * 1024)) /dev/zero > "$T/dev/mmcblk0p$s"
+		echo 8192 > "$T/sys/class/block/mmcblk0p$s/size"
+	done
+	# the running system's boot files (a "plain" console: uImage magic)
+	for f in advapi32.dll vmlinux.uImage; do
+		{ printf '\047\005\031\126'; echo "old kernel"; } > "$T/boot/cubegm/$f"
+	done
+	for f in ApplicationFrame.dll avp.uImage Bubbles.scr dtb.bin xgame-logo.bmp; do
+		echo "old $f" > "$T/boot/cubegm/$f"
+	done
+	echo "X7 Game 1.0" > "$T/boot/x7game/VERSION.txt"
+	echo "$T/boot" > "$T/mounted"
+	install_scripts
+}
+
+stub() {	# stub <name> <body>: a logging stand-in, first on PATH
+	printf '#!/bin/sh\nEV=%s\nT=%s\nREAL=%s\n%s\n' "$EV" "$T" "$T/real" "$2" > "$T/stub/$1"
+	chmod +x "$T/stub/$1"
+}
+
+make_stubs() {
+	stub sync 'echo sync >> "$EV"; exec "$REAL/sync"'
+	# which file a hash reads (stdin is a file or a pipe)
+	stub sha256sum 'echo "sha256 $(readlink /proc/$$/fd/0)" >> "$EV"; exec "$REAL/sha256sum" "$@"'
+	stub cmp 'echo "cmp $*" >> "$EV"; exec "$REAL/cmp" "$@"'
+	stub tar 'echo "tar $*" >> "$EV"; exec "$REAL/tar" "$@"'
+	stub mv 'for a; do last=$a; done
+case "$last" in "$T"/share/*) test -e "$T/ro.share" && { echo "mv-refused $last" >> "$EV"; exit 1; } ;; esac
+echo "mv $last" >> "$EV"; exec "$REAL/mv" "$@"'
+	stub cp 'for a; do last=$a; done
+case "$last" in */previous/*)
+	test -e "$T/fail.prevcp" && exit 1
+	# a copy that lands wrong on the card
+	if test -e "$T/corrupt.prevcp"; then "$REAL/cp" "$@" && echo X >> "$last"; exit; fi
+	;;
+esac
+exec "$REAL/cp" "$@"'
+	stub dd 'echo "dd $*" >> "$EV"; test -e "$T/fail.dd" && exit 1
+"$REAL/dd" "$@" || exit
+# a card that does not keep what was written: one byte differs on read-back
+if test -e "$T/corrupt.dd"; then
+	for a; do case "$a" in of=*) of=${a#of=} ;; esac; done
+	printf X | "$REAL/dd" of="$of" bs=1 seek=100 conv=notrunc 2>/dev/null
+fi
+exit 0'
+	stub df 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/x 49152 0 $(cat "$T/df.free" 2>/dev/null || echo 40000) 0% ${2:-/}"'
+	stub mountpoint 'for a; do d=$a; done; grep -qx "$d" "$T/mounted"'
+	stub mount 'echo "mount $*" >> "$EV"
+for a; do d=$a; done
+case "$*" in
+*remount,ro*) test -e "$T/fail.remount" && exit 1; exit 0 ;;
+esac
+test -e "$T/fail.mount" && exit 1
+echo "$d" >> "$T/mounted"'
+	stub umount 'echo "umount $*" >> "$EV"
+n=$(cat "$T/umount.fails" 2>/dev/null || echo 0)
+if test "$n" -gt 0; then echo $((n - 1)) > "$T/umount.fails"; exit 1; fi
+grep -vx "$1" "$T/mounted" > "$T/mounted.new"; mv "$T/mounted.new" "$T/mounted"'
+	stub reboot 'echo "reboot $*" >> "$EV"'
+	stub poweroff 'echo "poweroff $*" >> "$EV"'
+	stub usleep 'echo "usleep $*" >> "$EV"'
+	stub sleep 'echo "sleep $*" >> "$EV"'
+	stub fsck.fat 'echo "fsck.fat $*" >> "$EV"
+for a; do d=$a; done
+rc=$(cat "$T/fsck.rc" 2>/dev/null || echo 0)
+# a working check takes the dirty mark off (byte 0x41, bit 0)
+test "$rc" -le 1 && printf "\000" | "$REAL/dd" of="$d" bs=1 seek=65 conv=notrunc 2>/dev/null
+exit "$rc"'
+	stub mkfs.exfat 'echo "mkfs.exfat $*" >> "$EV"'
+	stub x7-say-stub 'echo "say $*" >> "$EV"'
+	ln -s "$WORK/x7-datapart" "$T/sbin/x7-datapart" 2> /dev/null
+}
+
+# A script copied with its paths under $T and the calls of other scripts
+# made with the shell under test. Each rule must apply where the script has
+# that path; prep says so when a script no longer has one it was given.
+prep() {	# prep <source> <dest>
+	perl -pe '
+		BEGIN { $T = $ENV{T}; $EV = $ENV{EV}; $SH = $ENV{SH} }
+		s{echo 3 (?:2>/dev/null )?> /proc/sys/vm/drop_caches}{echo drop >> "$EV"}g;
+		s{\$\{dev#/dev/\}}{\$\{dev##*/\}}g;
+		s{test -b }{test -f }g;
+		s{/usr/libexec/x7-say}{$T/stub/x7-say-stub}g;
+		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts)}{$SH $T/libexec/$1}g;
+		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
+		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
+		s{(?<![\w./-])/usr/share/x7game/}{$T/usrshare/x7game/}g;
+		s{(?<![\w./-])/etc/x7game}{$T/etc/x7game}g;
+		s{(?<![\w./-])/proc/cmdline}{$T/proc/cmdline}g;
+		s{(?<![\w./-])/sys/}{$T/sys/}g;
+		s{(?<![\w./-])/dev/(mmcblk0|kmsg)}{$T/dev/$1}g;
+		s{(?<![\w./-])/tmp/x7}{$T/tmp/x7}g;
+		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{(?<![\w./-])/boot(?=[/\s"\x27;)]|$)}{$T/boot}g;
+		s{(?<![\w./-])/share(?=[/\s"\x27;)*]|$)}{$T/share}g;
+	' "$1" > "$2"
+}
+
+install_scripts() {
+	export T EV SH="$SHC"
+	for s in x7-update x7-datarepair x7-bugreport; do
+		[ -f "$OVL/usr/sbin/$s" ] && prep "$OVL/usr/sbin/$s" "$T/sbin/$s"
+	done
+	for s in S00x7boot S01x7power S05x7data; do
+		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
+	done
+	for s in x7-clock x7-battery x7-devopts; do
+		[ -f "$OVL/usr/libexec/$s" ] && prep "$OVL/usr/libexec/$s" "$T/libexec/$s"
+	done
+	cp "$OVL/usr/share/x7game/data-folders.txt" "$T/usrshare/x7game/" 2> /dev/null
+	echo readme > "$T/usrshare/x7game/data-README.txt"
+}
+
+# run <script> [args]: under the shell being tested, PATH = stubs + tools
+run() {
+	local s=$1
+	shift
+	env -i PATH="$T/stub:$T/real" HOME="$T" $SHC "$s" "$@" > "$T/out" 2>&1
+	lrc=$?
+}
+has() { grep -q -- "$1" "$EV"; }	# has <text>: the event log holds it
+
+# --- update files -------------------------------------------------------------
+# mkpkg <out> <version> <commit> [tag]: a real update file (mkupdate.py);
+# tag makes its content different from another with the same version
+mkpkg() {
+	local d=$WORK/pkgsrc.$$
+	rm -rf "$d"
+	mkdir -p "$d/stock"
+	{ printf '\047\005\031\126'; echo "kernel a $2 ${4:-}"; } > "$d/ka"
+	{ printf '\047\005\031\126'; echo "kernel b $2 ${4:-}"; } > "$d/kb"
+	echo "avp $2" > "$d/avp"
+	echo "bubbles $2" > "$d/stock/Bubbles.scr"
+	echo "dtb $2" > "$d/stock/dtb.bin"
+	echo "logo $2" > "$d/logo"
+	echo "readme $2" > "$d/readme"
+	echo "X7 Game $2" > "$d/ver"
+	{ printf 'hsqs'; head -c 100000 /dev/urandom; } > "$d/root"
+	python3 "$MKUPDATE" --out "$1" --kernel-a "$d/ka" --kernel-b "$d/kb" --avp "$d/avp" \
+		--stock "$d/stock" --logo "$d/logo" --readme "$d/readme" --version-txt "$d/ver" \
+		--root "$d/root" --version "$2" --commit "$3" --variant plain --layout 2 > /dev/null
+	rm -rf "$d"
+}
+PKG=$WORK/u-2.0.x7update
+mkpkg "$PKG" 2.0 bbbbbbb
+
+# restart_into <A|B>: what a restart leaves: that slot runs, /run is empty
+# again, both partitions mounted
+restart_into() {
+	local dev=2
+	[ "$1" = B ] && dev=3
+	rm -rf "$T/run"
+	mkdir -p "$T/run"
+	echo "root=$T/dev/mmcblk0p$dev rootwait" > "$T/proc/cmdline"
+	printf '%s\n' "$T/boot" "$T/share" > "$T/mounted"
+}
+
+# the earlier update's previous/ (slot B ran before: what --rollback goes to)
+old_previous() {
+	mkdir -p "$T/boot/x7game/previous"
+	for f in advapi32.dll vmlinux.uImage ApplicationFrame.dll avp.uImage xgame-logo.bmp; do
+		echo "B $f" > "$T/boot/x7game/previous/$f"
+	done
+	printf 'slot=B\nversion=0.9\n' > "$T/boot/x7game/previous/slot"
+}
+
+# --- the tests ----------------------------------------------------------------
+
+t_sys1() {	# SYS-1: rollback never goes to the slot an update was writing
+	new_env sys1
+	old_previous
+	cp "$PKG" "$T/share/u.x7update"
+	touch "$T/fail.dd"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-1 a failed slot write stops with exit 3" [ "$lrc" = 3 ]
+	cp -r "$T/boot/cubegm" "$T/cube.before"
+	run "$T/sbin/x7-update" --rollback
+	check "SYS-1 --rollback refuses after an interrupted update" [ "$lrc" != 0 ]
+	check "SYS-1 ...and the boot files are untouched" diff -r "$T/cube.before" "$T/boot/cubegm"
+	check "SYS-1 previous/ is emptied before the slot is written" \
+		[ ! -e "$T/boot/x7game/previous/advapi32.dll" ]
+	# the slot written but reading back wrong
+	new_env sys1b
+	old_previous
+	cp "$PKG" "$T/share/u.x7update"
+	touch "$T/corrupt.dd"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-1 a slot that reads back wrong stops with exit 3" \
+		eval '[ "$lrc" = 3 ] && has "reads back wrong"'
+	cp -r "$T/boot/cubegm" "$T/cube.before"
+	run "$T/sbin/x7-update" --rollback
+	check "SYS-1 ...and --rollback refuses then too" \
+		eval '[ "$lrc" != 0 ] && diff -r "$T/cube.before" "$T/boot/cubegm"'
+}
+
+t_sys4() {	# SYS-4: boot files checked on the card, renames made to stick
+	new_env sys4
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-4 an install works (exit 0)" [ "$lrc" = 0 ]
+	# every hash of a file just written in cubegm/ comes after a cache drop
+	# (syncs aside), and every rename there is followed by a sync before
+	# anything else is extracted or renamed
+	check "SYS-4 each boot file is hashed after a cache drop" awk -v cube="$T/boot/cubegm/" '
+		$1 == "drop" { d = 1; next }
+		$1 == "sync" { next }
+		$1 == "sha256" && index($2, cube) == 1 { n++; if (!d) bad = 1 }
+		{ d = 0 }
+		END { exit !(n >= 7 && !bad) }' "$EV"
+	check "SYS-4 each rename in cubegm/ is synced before the next write" awk -v cube="$T/boot/cubegm/" '
+		w && $1 == "sync" { w = 0; next }
+		w && ($1 == "tar" || $1 == "mv") { bad = 1 }
+		$1 == "mv" && index($2, cube) == 1 { w = 1; n++ }
+		END { exit !(n >= 7 && !bad && !w) }' "$EV"
+	# rollback: each copy compared on the card (after a drop) before its rename
+	rm -f "$T/run/x7-update.pending"
+	echo "root=$T/dev/mmcblk0p3 rootwait" > "$T/proc/cmdline"
+	: > "$EV"
+	run "$T/sbin/x7-update" --rollback
+	check "SYS-4 rollback works (exit 0)" [ "$lrc" = 0 ]
+	check "SYS-4 rollback compares each copy after a cache drop" awk '
+		$1 == "drop" { d = 1; next }
+		$1 == "sync" { next }
+		$1 == "cmp" { n++; if (!d) bad = 1 }
+		{ d = 0 }
+		END { exit !(n >= 7 && !bad) }' "$EV"
+}
+
+t_sys3() {	# SYS-3: X7GAME checked before the mount when it is dirty
+	local img
+	new_env sys3
+	img=$T/dev/mmcblk0p1
+	if ! command -v mkfs.vfat > /dev/null; then
+		echo "note: no mkfs.vfat: SYS-3 skipped"
+		return
+	fi
+	mkfs.vfat -F 32 -s 1 -C "$img" 40960 > /dev/null 2>&1 || { bad "SYS-3 mkfs.vfat"; return; }
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "SYS-3 a clean X7GAME is not checked" eval '! has fsck.fat'
+	check "SYS-3 ...and says clean" [ "$(cat "$T/run/x7-boot-fat.state" 2> /dev/null)" = clean ]
+	printf '\001' | dd of="$img" bs=1 seek=65 conv=notrunc 2> /dev/null
+	: > "$EV"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "SYS-3 a dirty X7GAME is checked (fsck.fat -a -w)" has "fsck.fat -a -w $img"
+	check "SYS-3 ...before it is mounted" awk '/^fsck.fat/ { f = NR } /^mount / && !m { m = NR }
+		END { exit !(f && m && f < m) }' "$EV"
+	check "SYS-3 ...and says checked" [ "$(cat "$T/run/x7-boot-fat.state" 2> /dev/null)" = checked ]
+	# a check that fails: mounted all the same, and no update writes kernels
+	printf '\001' | dd of="$img" bs=1 seek=65 conv=notrunc 2> /dev/null
+	echo 4 > "$T/fsck.rc"
+	: > "$EV"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "SYS-3 a failed check still mounts X7GAME" has "mount -t vfat"
+	check "SYS-3 ...and says unchecked" [ "$(cat "$T/run/x7-boot-fat.state" 2> /dev/null)" = unchecked ]
+	echo "$T/boot" > "$T/mounted"
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-3 x7-update refuses (exit 3) on an unchecked X7GAME" [ "$lrc" = 3 ]
+	check "SYS-3 ...before writing anything" eval '! has "^dd "'
+	check "SYS-3 ...said on the screen before the check ran" \
+		awk '/^say .*checking/ { s = NR } /^fsck.fat/ { f = NR } END { exit !(s && f && s < f) }' "$EV"
+	# fsck.fat missing (127) or cut off by the time limit (124, 143):
+	# unchecked, never "checked"
+	local r
+	for r in 127 124 143; do
+		printf '\001' | dd of="$img" bs=1 seek=65 conv=notrunc 2> /dev/null
+		echo "$r" > "$T/fsck.rc"
+		printf '%s\n' "$T/share" > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+		check "SYS-3 fsck.fat ending with $r: unchecked" \
+			[ "$(cat "$T/run/x7-boot-fat.state" 2> /dev/null)" = unchecked ]
+		run "$T/sbin/x7-update" "$T/share/u.x7update"
+		check "SYS-3 ...and the update refuses (exit 3)" [ "$lrc" = 3 ]
+	done
+	rm -f "$T/fsck.rc"
+	# x7-datapart fat-state only reads
+	local before
+	before=$(sha256sum < "$img")
+	"$WORK/x7-datapart" fat-state "$img" > /dev/null
+	check "SYS-3 fat-state leaves X7GAME byte for byte as it was" [ "$(sha256sum < "$img")" = "$before" ]
+	# the real fsck.fat on a real dirty FAT32: the byte S00x7boot reads is
+	# the one it clears
+	if command -v fsck.fat > /dev/null; then
+		printf '\001' | dd of="$img" bs=1 seek=65 conv=notrunc 2> /dev/null
+		rm -f "$T/stub/fsck.fat" "$T/fsck.rc"
+		ln -s "$(command -v fsck.fat)" "$T/stub/fsck.fat"
+		: > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+		check "SYS-3 with the real fsck.fat: checked, dirty mark gone" \
+			[ "$(cat "$T/run/x7-boot-fat.state" 2> /dev/null)" = checked ]
+	fi
+	# a boot partition that is not FAT32: nothing checked, nothing recorded
+	head -c 1048576 /dev/zero > "$img"
+	rm -f "$T/run/x7-boot-fat.state"
+	: > "$EV"
+	run "$T/initd/S00x7boot" start
+	check "SYS-3 a non-FAT32 X7GAME: no check, no state" \
+		eval '! has fsck.fat && [ ! -e "$T/run/x7-boot-fat.state" ]'
+}
+
+t_sys5() {	# SYS-5: room, previous/ copies, local errors, report housekeeping
+	new_env sys5a
+	old_previous
+	cp "$PKG" "$T/share/u.x7update"
+	echo 100 > "$T/df.free"		# 100 KiB free
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-5 too little room on X7GAME: exit 3" [ "$lrc" = 3 ]
+	check "SYS-5 ...before the slot is written" eval '! has "^dd "'
+	check "SYS-5 ...and previous/ is kept" [ -f "$T/boot/x7game/previous/slot" ]
+
+	new_env sys5b
+	cp "$PKG" "$T/share/u.x7update"
+	cp -r "$T/boot/cubegm" "$T/cube.before"
+	touch "$T/fail.prevcp"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-5 a failed copy into previous/: exit 3" [ "$lrc" = 3 ]
+	check "SYS-5 ...cubegm/ untouched" diff -r "$T/cube.before" "$T/boot/cubegm"
+	check "SYS-5 ...and no half previous/ to roll back to" [ ! -f "$T/boot/x7game/previous/slot" ]
+
+	# a copy into previous/ that lands wrong on the card (review S4)
+	new_env sys5f
+	cp "$PKG" "$T/share/u.x7update"
+	cp -r "$T/boot/cubegm" "$T/cube.before"
+	touch "$T/corrupt.prevcp"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-5 a previous/ copy that differs from cubegm/: exit 3, nothing switched" \
+		eval '[ "$lrc" = 3 ] && diff -r "$T/cube.before" "$T/boot/cubegm" > /dev/null'
+	check "SYS-5 ...and no previous/ that looks usable" [ ! -f "$T/boot/x7game/previous/slot" ]
+
+	new_env sys5c
+	cp "$PKG" "$T/share/u.x7update"
+	mkdir "$T/boot/cubegm/avp.uImage.x7new"	# the write of a boot file fails
+	run "$T/sbin/x7-update" --boot
+	check "SYS-5 a boot file that can't be written: the file is not rejected" \
+		eval '[ -f "$T/share/u.x7update" ] && [ ! -e "$T/share/u.x7update.rejected" ]'
+	# The next try (review S3): previous/ was refilled with the running
+	# system and names its slot; cubegm/ already has a new
+	# ApplicationFrame.dll. previous/ must stay as it is, not be refilled.
+	check "SYS-5 ...previous/ then holds the running system, complete" \
+		eval 'grep -qx slot=A "$T/boot/x7game/previous/slot" &&
+		[ "$(cat "$T/boot/x7game/previous/ApplicationFrame.dll")" = "old ApplicationFrame.dll" ] &&
+		[ "$(cat "$T/boot/cubegm/ApplicationFrame.dll")" != "old ApplicationFrame.dll" ]'
+	rmdir "$T/boot/cubegm/avp.uImage.x7new"
+	restart_into A
+	run "$T/sbin/x7-update" --boot
+	check "SYS-5 the next try installs and keeps that previous/" \
+		eval 'has "^reboot" && [ "$(cat "$T/boot/x7game/previous/ApplicationFrame.dll")" = "old ApplicationFrame.dll" ]'
+
+	new_env sys5d
+	head -c 70000 /dev/zero > "$T/boot/x7game/logs/update.log"
+	run "$T/sbin/x7-update" --status
+	check "SYS-5 update.log over 64 KiB is set aside" [ -f "$T/boot/x7game/logs/update.log.old" ]
+	rm -f "$T/boot/x7game/logs/update.log"*
+	run "$T/sbin/x7-update" --status
+	check "SYS-5 ...and no complaint when there is none yet" eval '! grep -q update.log "$T/out"'
+
+	new_env sys5e
+	local L=$T/boot/x7game/logs i
+	for i in $(seq 10 21); do
+		echo old > "$L/bugreport-202601${i}-000000.txt"
+		touch -d "2026-01-$i" "$L/bugreport-202601${i}-000000.txt"
+	done
+	echo stale > "$L/.bugreport.tmp.999999"
+	echo stale > "$L/.bugreport.tmp.999999.cut"
+	sleep 30 &
+	local live=$!
+	echo live > "$L/.bugreport.tmp.$live"
+	stub x7-report 'echo report'
+	stub dmesg 'echo kernel'
+	perl -pi -e 's{\Q'"$T"'\E/sbin/x7-report}{x7-report}g' "$T/sbin/x7-bugreport"
+	run "$T/sbin/x7-bugreport"
+	kill "$live" 2> /dev/null
+	wait "$live" 2> /dev/null
+	check "SYS-5 bug report written" [ "$lrc" = 0 ]
+	check "SYS-5 ...the newest 10 reports are kept" \
+		eval '[ "$(ls "$L"/bugreport-*.txt | wc -l)" = 10 ] && [ ! -e "$L/bugreport-20260110-000000.txt" ]'
+	check "SYS-5 ...stale temporary files removed, a live one kept" \
+		eval '[ ! -e "$L/.bugreport.tmp.999999" ] && [ ! -e "$L/.bugreport.tmp.999999.cut" ] &&
+		[ -e "$L/.bugreport.tmp.$live" ]'
+}
+
+t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
+	new_env sys6
+	local card=$T/card.img fs=$T/fs.img
+	if ! command -v mkfs.vfat > /dev/null; then
+		echo "note: no mkfs.vfat: SYS-6 probe test skipped"
+	else
+		mkfs.vfat -F 32 -s 1 -C "$fs" 70000 > /dev/null 2>&1
+		head -c $((2048 * 512)) /dev/zero > "$card"
+		cat "$fs" >> "$card"
+		"$WORK/x7-datapart" probe "$card" 2048 > "$T/probe1"
+		check "SYS-6 a FAT32 data partition probes as fat32" grep -qx fs=fat32 "$T/probe1"
+		dd if=/dev/zero of="$card" bs=512 seek=2048 count=1 conv=notrunc 2> /dev/null
+		"$WORK/x7-datapart" probe "$card" 2048 > "$T/probe2"
+		check "SYS-6 ...with its boot sector torn: unknown (its backup is good), not none" \
+			grep -qx fs=unknown "$T/probe2"
+		"$WORK/x7-datapart" fat-state "$fs" > "$T/fs1"
+		check "SYS-6 fat-state reads a clean FAT32" grep -qx dirty=0 "$T/fs1"
+		# nothing at all where the data partition starts (zeros, backups
+		# too): a card that gets X7DATA made at its first start
+		head -c $((2048 * 512 + 70000 * 1024)) /dev/zero > "$card"
+		"$WORK/x7-datapart" probe "$card" 2048 > "$T/probe3"
+		check "SYS-6 a zeroed data area probes as none" grep -qx fs=none "$T/probe3"
+	fi
+	# x7-datarepair's remount: a partition that now probes as nothing (and
+	# no partition 2: a re-flashed card) is left alone, not formatted
+	rm -f "$T/sbin/x7-datapart"
+	stub x7-datapart-stub 'case "$1" in
+probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=absent entry2_sectors=0 fs=none fs_sectors=0 dirty=0" | tr " " "\n" ;;
+*) exit 1 ;;
+esac'
+	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	: > "$T/dev/mmcblk0p4"
+	echo fat32 > "$T/run/x7-data.dirty"
+	echo "$T/share" >> "$T/mounted"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 x7-datarepair checks the card" has "fsck.fat"
+	check "SYS-6 ...and its remount never formats" eval '! has mkfs.exfat'
+	check "SYS-6 S05x7data start still formats an empty card (first start)" sh -c '
+		: > "$0/events"; env -i PATH="$0/stub:$0/real" $1 "$0/initd/S05x7data" start > /dev/null 2>&1
+		grep -q mkfs.exfat "$0/events"' "$T" "$SHC"
+}
+
+t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
+	new_env sys9
+	echo "$T/share" >> "$T/mounted"
+	echo 3 > "$T/umount.fails"
+	run "$T/initd/S05x7data" stop
+	check "SYS-9 a busy X7DATA is unmounted on a later try" eval '! grep -qx "$T/share" "$T/mounted"'
+	check "SYS-9 ...after 4 tries" [ "$(grep -c '^umount' "$EV")" = 4 ]
+	: > "$EV"
+	echo "$T/share" >> "$T/mounted"
+	echo 99 > "$T/umount.fails"
+	local t0
+	t0=$(date +%s)
+	run "$T/initd/S05x7data" stop
+	check "SYS-9 one that stays busy: 10 tries, then read-only" \
+		eval '[ "$(grep -c "^umount" "$EV")" = 10 ] && has "remount,ro"'
+	check "SYS-9 ...and power-off does not wait long" [ $(($(date +%s) - t0)) -le 3 ]
+	check "SYS-9 ...said in the kernel log" grep -q "made read-only" "$T/dev/kmsg"
+}
+
+t_sys8() {	# SYS-8: an installed update is not installed again
+	new_env sys8a
+	local P=$WORK/u-unknown.x7update
+	mkpkg "$P" 2.0 unknown
+	cp "$P" "$T/share/u.x7update"
+	touch "$T/ro.share"		# X7DATA read-only: the rename fails
+	run "$T/sbin/x7-update" --boot
+	check "SYS-8 first start: installed and restarted" has "^reboot"
+	# the restart: slot B runs, nothing pending, the cards mounted again
+	restart_into B
+	rm -f "$T/run/x7-update.pending"
+	echo "root=$T/dev/mmcblk0p3 rootwait" > "$T/proc/cmdline"
+	printf 'X7_VERSION=2.0\nX7_COMMIT=unknown\n' > "$T/etc/x7game-release"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "SYS-8 second start: commit unknown, X7DATA read-only - not installed again" \
+		eval '! has "^dd " && ! has "^reboot"'
+
+	new_env sys8b
+	local P1=$WORK/u-dev1.x7update P2=$WORK/u-dev2.x7update
+	mkpkg "$P1" dev ccccccc one
+	mkpkg "$P2" dev ccccccc two
+	cp "$P1" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" --boot
+	restart_into B
+	rm -f "$T/run/x7-update.pending"
+	echo "root=$T/dev/mmcblk0p3 rootwait" > "$T/proc/cmdline"
+	printf 'X7_VERSION=dev\nX7_COMMIT=ccccccc\n' > "$T/etc/x7game-release"
+	cp "$P2" "$T/share/u2.x7update"
+	: > "$EV"
+	# at start-up the running version and commit count as installed (so a
+	# power cut before the record never reinstalls over the previous
+	# system); a rebuild with the same ones is installed by hand
+	run "$T/sbin/x7-update" --boot
+	check "SYS-8 at start-up, the same version and commit count as installed" \
+		eval '! has "^dd "'
+	: > "$EV"
+	run "$T/sbin/x7-update" "$T/share/u2.x7update.installed"
+	check "SYS-8 a rebuild with the same commit and version installs by hand" \
+		eval '[ "$lrc" = 0 ] && has "^dd "'
+
+	# a power cut between the kernel switch and the record: the new
+	# system starts without update-installed; its file must not install
+	# again over the previous system
+	new_env sys8c
+	cp "$PKG" "$T/share/u.x7update"
+	touch "$T/ro.share"
+	run "$T/sbin/x7-update" --boot
+	# the record still names an older update: this one's never got written
+	echo 0000000000000000000000000000000000000000000000000000000000000000 \
+		> "$T/boot/x7game/update-installed"
+	restart_into B
+	printf 'X7_VERSION=2.0\nX7_COMMIT=bbbbbbb\n' > "$T/etc/x7game-release"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "SYS-8 no record (power cut), the running version: not installed again" \
+		eval '! has "^dd " && ! has "^reboot"'
+}
+
+t_tries() {	# review S2: cheap checks first; a file that keeps failing stops
+	new_env tries
+	cp "$PKG" "$T/share/u.x7update"
+	echo 0 > "$T/sys/class/power_supply/charger/online"
+	echo "battery=100 charger=0" > "$T/sys/bus/platform/devices/x.power/stock_levels"
+	run "$T/sbin/x7-update" --boot
+	check "S2 battery too low: exit 3 before the file is read through" \
+		eval '! has "x7update/root/rootfs.squashfs"'
+	echo 1 > "$T/sys/class/power_supply/charger/online"
+	touch "$T/fail.dd"
+	local i
+	for i in 1 2 3; do
+		: > "$EV"
+		run "$T/sbin/x7-update" --boot
+	done
+	check "S2 three tries that start writing and fail" eval 'has "^dd " && [ -f "$T/share/u.x7update" ]'
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "S2 the fourth start renames the file .failed, writing nothing" \
+		eval '! has "^dd " && [ -f "$T/share/u.x7update.failed" ] && [ ! -e "$T/share/u.x7update" ]'
+	check "S2 ...and says so in update.log" grep -q "tried 3 times" "$T/boot/x7game/logs/update.log"
+	# a fresh copy gets fresh tries
+	rm -f "$T/fail.dd"
+	cp "$PKG" "$T/share/u.x7update"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "S2 a fresh copy is tried again (and installs)" has "^reboot"
+}
+
+t_sys13() {	# SYS-13: one x7-update at a time
+	new_env sys13
+	cp "$PKG" "$T/share/u.x7update"
+	# a running x7-update (its command line says so)
+	sh -c 'sleep 30; :' x7-update-running &
+	local live=$!
+	mkdir "$T/run/x7-update.lock"
+	echo "$live" > "$T/run/x7-update.lock/pid"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-13 a second run waits (exit 3) while one runs" [ "$lrc" = 3 ]
+	check "SYS-13 ...writing nothing" eval '! has "^dd "'
+	kill "$live" 2> /dev/null
+	wait "$live" 2> /dev/null
+	# the pid now belongs to some other program (reused after a kill)
+	sleep 30 &
+	local other=$!
+	echo "$other" > "$T/run/x7-update.lock/pid"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-13 a lock whose pid is no x7-update any more is taken over" [ "$lrc" = 0 ]
+	check "SYS-13 ...and removed at the end" [ ! -e "$T/run/x7-update.lock" ]
+	kill "$other" 2> /dev/null
+	wait "$other" 2> /dev/null
+}
+
+t_sys11() {	# SYS-11: the time is kept across an update's restart
+	new_env sys11
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" --boot
+	check "SYS-11 the clock is saved before the update's restart" \
+		awk -v c="$T/boot/x7game/clock" '$1 == "mv" && $2 == c { s = NR }
+		/^umount/ && index($0, "/boot") { u = NR } END { exit !(s && u && s < u) }' "$EV"
+	check "SYS-11 ...as one line" grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}' "$T/boot/x7game/clock"
+	: > "$EV"
+	rm -f "$T/boot/x7game/clock"
+	run "$T/initd/S00x7boot" stop
+	check "SYS-11 power-off writes the clock next to the old one and renames it" \
+		has "mv $T/boot/x7game/clock"
+}
+
+t_sys12() {	# SYS-12: the battery read 8 times, 50 ms apart
+	new_env sys12
+	echo 0 > "$T/sys/class/power_supply/charger/online"
+	echo "battery=120 charger=0" > "$T/sys/bus/platform/devices/x.power/stock_levels"
+	run "$T/initd/S01x7power" start
+	check "SYS-12 a low battery at power-on switches off" has "^poweroff"
+	check "SYS-12 ...after reads 50 ms apart" [ "$(grep -c '^usleep 50000' "$EV")" = 7 ]
+	: > "$EV"
+	echo "$T/boot" > "$T/mounted"	# (the power-off path unmounted it)
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-12 x7-update: battery too low, exit 3" [ "$lrc" = 3 ]
+	check "SYS-12 ...from the same averaged reading" [ "$(grep -c '^usleep 50000' "$EV")" = 7 ]
+}
+
+t_sys14() {	# SYS-14: Bubbles.scr and dtb.bin go back with a rollback
+	new_env sys14
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-14 previous/ keeps Bubbles.scr and dtb.bin" \
+		eval '[ "$(cat "$T/boot/x7game/previous/Bubbles.scr" 2> /dev/null)" = "old Bubbles.scr" ] &&
+		[ "$(cat "$T/boot/x7game/previous/dtb.bin" 2> /dev/null)" = "old dtb.bin" ]'
+	rm -f "$T/run/x7-update.pending"
+	echo "root=$T/dev/mmcblk0p3 rootwait" > "$T/proc/cmdline"
+	run "$T/sbin/x7-update" --rollback
+	check "SYS-14 ...and a rollback puts them back" \
+		eval '[ "$(cat "$T/boot/cubegm/Bubbles.scr")" = "old Bubbles.scr" ] &&
+		[ "$(cat "$T/boot/cubegm/dtb.bin")" = "old dtb.bin" ]'
+	check "SYS-14 ...keeping the record of the update gone back from (N7)" \
+		[ -s "$T/boot/x7game/update-installed" ]
+}
+
+t_hw7() {	# HW-7: the root grant covers every file of the app's folder
+	new_env hw7
+	local L=$T/x7-launch A=$T/share/apps/rooty
+	mkdir -p "$T/bin" "$T/share/system/logs" "$T/share/appdata" "$T/boot/x7game/apps" "$A/lib"
+	perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{/usr/share/}{\@USRSHARE\@}g;
+		s{(?<![\w./-])/share}{$T/share}g;
+		s{\@USRSHARE\@}{$T/usrshare/}g;
+		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
+		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
+		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
+	' "$OVL/usr/bin/x7-launch" > "$L"
+	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
+	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
+	printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
+	chmod +x "$T/bin/sandbox" "$T/bin/mountpoint" "$T/bin/pidof"
+	printf 'Id=rooty\nName=R\nEntry=run.sh\nRoot=ask\nAuthor=Ann\nVersion=1\n' > "$A/app.conf"
+	echo 'echo hi' > "$A/run.sh"
+	echo 'helper v1' > "$A/lib/helper.sh"
+	# the grant, as docs/APP-PLATFORM.md 2.7 defines the fingerprint
+	fingerprint() {
+		python3 - "$A" <<'EOF'
+import hashlib, os, sys
+top = sys.argv[1]
+rows = []
+for d, _, files in os.walk(top):
+    for f in files:
+        p = os.path.join(d, f)
+        b = open(p, 'rb').read()
+        rows.append((os.path.relpath(p, top), b))
+lst = ''.join('%s  %d  %s\n' % (hashlib.sha256(b).hexdigest(), len(b), r)
+              for r, b in sorted(rows, key=lambda x: x[0].encode()))
+folder = hashlib.sha256(lst.encode()).hexdigest()
+fp = 'rooty\nAnn\nrun.sh\n1\n\n%s\n' % folder
+print(hashlib.sha256(fp.encode()).hexdigest())
+EOF
+	}
+	printf 'root=1\nroot_author=%s\n' "$(fingerprint)" > "$T/boot/x7game/apps/rooty.perms"
+	launch() {
+		rm -f "$T/args"
+		env -i PATH="$T/bin:$T/stub:$T/real" $SHC "$L" --userapp rooty > "$T/out" 2>&1
+	}
+	launch
+	check "HW-7 a root grant for the app as it is: --root" grep -qx -- --root "$T/args"
+	echo 'helper v2' > "$A/lib/helper.sh"
+	launch
+	check "HW-7 another file of the folder changed (not the entry): no root" \
+		eval '[ -f "$T/args" ] && ! grep -qx -- --root "$T/args"'
+	echo 'helper v1' > "$A/lib/helper.sh"
+	launch
+	check "HW-7 ...back as granted: root again" grep -qx -- --root "$T/args"
+	ln -s /etc/passwd "$A/lib/link"
+	launch
+	check "HW-7 a link in the folder: no root" eval '[ -f "$T/args" ] && ! grep -qx -- --root "$T/args"'
+	rm "$A/lib/link"
+	touch "$A/$(printf 'a\nb')"
+	launch
+	check "HW-7 a line break in a name: no root" eval '[ -f "$T/args" ] && ! grep -qx -- --root "$T/args"'
+	rm -f "$A/$(printf 'a\nb')"
+	touch "$A/back\\slash"
+	launch
+	check "HW-7 a backslash in a name: no root" eval '[ -f "$T/args" ] && ! grep -qx -- --root "$T/args"'
+	rm -f "$A/back\\slash"
+	# The caps, each with a grant made for the folder as it then is, so
+	# that only the cap can refuse: 1000 files still get root, 1001 not;
+	# a folder over 32 MiB not.
+	regrant() { printf 'root=1\nroot_author=%s\n' "$(fingerprint)" > "$T/boot/x7game/apps/rooty.perms"; }
+	mkdir -p "$A/many"
+	local i
+	for i in $(seq 997); do echo "$i" > "$A/many/f$i"; done
+	regrant
+	launch
+	check "HW-7 1000 files: root" grep -qx -- --root "$T/args"
+	echo 998 > "$A/many/f998"
+	regrant
+	launch
+	check "HW-7 1001 files: no root" eval '[ -f "$T/args" ] && ! grep -qx -- --root "$T/args"'
+	rm -rf "$A/many"
+	head -c $((33 * 1024 * 1024)) /dev/zero > "$A/big.dat"
+	regrant
+	launch
+	check "HW-7 more than 32 MiB: no root" eval '[ -f "$T/args" ] && ! grep -qx -- --root "$T/args"'
+	rm -f "$A/big.dat"
+	regrant
+	launch
+	check "HW-7 ...and the small folder again: root" grep -qx -- --root "$T/args"
+}
+
+t_sys10() {	# SYS-10: the USB shell follows the switch without polling every 2 s
+	new_env sys10
+	local S=$T/x7-usb-shell OPT=$T/devopts.value
+	# here: real sleep (the waits are what is tested), /dev/null as the port
+	rm -f "$T/stub/sleep"
+	echo off > "$OPT"
+	printf '#!/bin/sh\necho call >> %s/devopts.calls\ncat %s\n' "$T" "$OPT" > "$T/stub/devopts"
+	chmod +x "$T/stub/devopts"
+	perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{^TTY=.*}{TTY=/dev/null};
+		s{^OPTS=.*}{OPTS=$T/stub/devopts};
+		s{(?<![\w./-])/run/}{$T/run/}g;
+	' "$OVL/usr/libexec/x7-usb-shell" > "$S"
+	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$S" > /dev/null 2>&1 &
+	local pid=$! i
+	sleep 4.5
+	check "SYS-10 off: the option is read once in 4.5 s, not every 2 s" \
+		[ "$(wc -l < "$T/devopts.calls")" -le 1 ]
+	echo on > "$OPT"
+	env -i PATH="$T/stub:$T/real" $SHC "$S" apply > /dev/null 2>&1
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "shell started" "$T/run/x7-usb-shell.state" 2> /dev/null && break
+		sleep 0.1
+	done
+	check "SYS-10 apply with on: the waiting instance starts the shell at once" \
+		grep -q "shell started" "$T/run/x7-usb-shell.state"
+	kill "$pid" 2> /dev/null
+	pkill -f "$S" 2> /dev/null
+	# a running session ends when the switch goes off
+	echo on > "$OPT"
+	# (": " after the sleep, so the shell stays the leader instead of
+	# becoming the sleep: the leader of a real session is /bin/sh -l)
+	setsid /bin/sh -l -c "echo \$\$ > $T/run/x7-usb-shell.pid; sleep 100; :" < /dev/null > /dev/null 2>&1 &
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		[ -s "$T/run/x7-usb-shell.pid" ] && break
+		sleep 0.1
+	done
+	local leader
+	leader=$(cat "$T/run/x7-usb-shell.pid")
+	echo off > "$OPT"
+	env -i PATH="$T/stub:$T/real" $SHC "$S" apply > /dev/null 2>&1
+	sleep 0.3
+	check "SYS-10 apply with off ends the running session" eval '! kill -0 "$leader" 2> /dev/null'
+	kill -9 "$leader" 2> /dev/null
+	# a stale pid file naming some other session leader is left alone
+	setsid sleep 100 < /dev/null > /dev/null 2>&1 &
+	local other=$!
+	sleep 0.2
+	echo "$other" > "$T/run/x7-usb-shell.pid"
+	env -i PATH="$T/stub:$T/real" $SHC "$S" apply > /dev/null 2>&1
+	sleep 0.3
+	check "SYS-10 ...but never another program's session" kill -0 "$other"
+	kill "$other" 2> /dev/null
+	pkill -f "$S" 2> /dev/null
+}
+
+# --- run everything under each shell ------------------------------------------
+for SHN in $SHELLS; do
+	case $SHN in
+	busybox) SHC="$BB sh" ;;
+	# (a full path: the scripts run with only the stubs and tools on PATH)
+	*) SHC=$(command -v "$SHN") || continue ;;
+	esac
+	echo "== $SHN =="
+	for f in "$OVL"/etc/init.d/* "$OVL"/usr/sbin/* "$OVL"/usr/libexec/* "$OVL/usr/bin/x7-launch" \
+		"$ROOT"/br2-external/board/r36sx/post-build.sh "$ROOT"/br2-external/board/r36sx/post-image.sh; do
+		[ -f "$f" ] || continue
+		head -n 1 "$f" | grep -q '^#!/bin/sh' || continue
+		check "syntax ($SHN -n) ${f#"$ROOT"/}" $SHC -n "$f"
+	done
+	t_sys1
+	t_sys4
+	t_sys3
+	t_sys5
+	t_sys6
+	t_sys9
+	t_sys8
+	t_sys13
+	t_tries
+	t_sys11
+	t_sys12
+	t_sys14
+	t_hw7
+	t_sys10
+done
+[ -n "$BB" ] || echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"
+
+echo "== boot: $pass passed, $failn failed =="
+exit $rc

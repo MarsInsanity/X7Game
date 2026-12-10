@@ -364,7 +364,7 @@ and never inside `appdata/`:
 
 ```
 root=1
-root_author=<the fingerprint of 2.7: Id, Author, Entry, Version, Args, entry file>
+root_author=<the fingerprint of 2.7: Id, Author, Entry, Version, Args, the app's folder>
 root_at=2026-12-09T18:20:11
 storage.games=rw
 input=1
@@ -400,9 +400,9 @@ again" but said in one line).
 the switch is disabled with the line "Stop the app first" and the Force stop row next
 to it; revoking while it runs cannot take back a capability the process already has. A
 root grant is also lost automatically when:
-* the app's `Author`, `Entry`, `Version` or `Args` changes, or the entry file's bytes do
-  (the `root_author` fingerprint, 2.7, no longer matches — an update cannot inherit
-  root; other files a script entry runs are not covered);
+* the app's `Author`, `Entry`, `Version` or `Args` changes, or any file in its folder
+  does (the `root_author` fingerprint, 2.7, no longer matches — an update cannot inherit
+  root);
 * child mode is on (see below);
 * the app is uninstalled (the `.perms` file goes with it).
 
@@ -501,19 +501,19 @@ display=1                   1 = granted (also input, audio, settings)
 In effect = listed in the manifest's `Permissions` **and** granted here. The fingerprint
 is the SHA-256 (64 lowercase hex digits) of six lines, each ending in `\n`: the Id, the
 Author, the Entry, the Version (trimmed manifest values, empty when absent), the Args
-words joined by one space, and the SHA-256 hex of the entry file's bytes:
+words joined by one space, and the digest of the app's folder: the SHA-256 of the list
+of every plain file in `apps/<id>/`, one line `<sha256>  <bytes>  <path>` each, paths
+relative to the folder, sorted by path as bytes (C locale), each line ending in `\n`.
+A folder holding anything but plain files and folders (a link could point anywhere), a
+name with a line break (the list could be forged), more than 1000 files or more than
+32 MiB has no digest, so no root: it runs boxed and the log says why.
 
-```
-printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$id" "$author" "$entry" "$version" \
-       "$args_joined" "$(sha256sum < "$entry_file" | cut -d' ' -f1)" | sha256sum
-```
-
-The frontend must write exactly this (`security.c` already has SHA-256). It covers 1.4's
-"a new Version drops root", 2.6's "a new Author or Entry drops root", and also other
-Args or a replaced entry file under the same version. It does not cover other files a
-script entry runs: an app whose entry is a script calling more files keeps root across a
-change to those (say so in the root prompt's docs). Hashing reads the whole entry file,
-once per start of a root-granted app. Root is in effect only with `Root=ask`,
+The frontend must write exactly this (`security.c` already has SHA-256); `x7-launch`
+holds the reference implementation. It covers 1.4's "a new Version drops root", 2.6's
+"a new Author or Entry drops root", other Args, and any changed, added or removed file
+of the app. x7-launch reads the whole folder once per start of a root-granted app (at
+most 32 MiB). The root prompt can say: "Any change to the app, also an update, takes
+full control away again." Root is in effect only with `Root=ask`,
 `root=1`, a matching fingerprint and child mode off. Child mode = `X7_SAVE_PROFILE` set
 (any value) **or** `/boot/x7game/security`'s last `child=` not `0`, **or** that file
 existing but unreadable. In child mode a root app runs boxed with its other grants and

@@ -10,6 +10,9 @@
 # which rewrites only the first part of the card - keeps it: the file system
 # is adopted and only its partition table entry is restored. Never formats a
 # partition that holds a file system.
+#   start   at power-on (rcS): all of the above
+#   mount   only mount what is there (x7-datarepair, after its check)
+#   stop    at power-off (rcK)
 DEV=/dev/mmcblk0
 PART=/dev/mmcblk0p4
 START=2097152			# 1 GiB in 512-byte sectors (post-image.sh DATA_START_MIB)
@@ -20,6 +23,18 @@ FOLDERS=/usr/share/x7game/data-folders.txt
 say() {
 	echo "X7 Game: $*"
 	echo "$*" > "$STATE"
+}
+
+# root:apps (gid 1000), group-writable, nothing for others: user apps run
+# as "apps" and x7-sandbox decides which folders they see and whether
+# read-only (a mount flag: exFAT and FAT32 keep no owners or permission
+# bits, so these options are the only DAC there is).
+mount_data() {
+	if test "$fs" = exfat; then
+		mount -t exfat -o rw,noatime,iocharset=utf8,gid=1000,dmask=0007,fmask=0007 "$PART" "$MNT" 2>/dev/null
+	else
+		mount -t vfat -o rw,noatime,utf8,gid=1000,umask=0007,flush "$PART" "$MNT" 2>/dev/null
+	fi
 }
 
 case "$1" in
@@ -110,15 +125,7 @@ start)
 		fi
 		;;
 	esac
-	# root:apps (gid 1000), group-writable, nothing for others: user
-	# apps run as "apps" and x7-sandbox decides which folders they see
-	# and whether read-only (a mount flag: exFAT and FAT32 keep no owners
-	# or permission bits, so these options are the only DAC there is).
-	if test "$fs" = exfat; then
-		mount -t exfat -o rw,noatime,iocharset=utf8,gid=1000,dmask=0007,fmask=0007 "$PART" "$MNT" 2>/dev/null
-	else
-		mount -t vfat -o rw,noatime,utf8,gid=1000,umask=0007,flush "$PART" "$MNT" 2>/dev/null
-	fi
+	mount_data
 	if ! mountpoint -q "$MNT"; then
 		say "could not mount the data partition ($fs)$note"
 		exit 0
@@ -143,9 +150,48 @@ start)
 		echo "X7DATA ($fs) mounted at $MNT$note" > "$STATE"
 	fi
 	;;
+mount)
+	# x7-datarepair's way back after its check: mount what is there, never
+	# the first-start branches of "start" (formatting, the partition
+	# table). A check that leaves the boot sector unreadable, or a torn one
+	# on a re-flashed card without partition 2, must not end in a format.
+	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
+	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card"; exit 0; }
+	eval "$probe"
+	case "$fs" in
+	exfat|fat32) ;;
+	*)
+		say "the data partition shows no exFAT/FAT32 file system now ($fs): left alone (check it on a PC)"
+		exit 0
+		;;
+	esac
+	mount_data
+	if ! mountpoint -q "$MNT"; then
+		say "could not mount the data partition ($fs)"
+		exit 0
+	fi
+	echo "X7DATA ($fs) mounted at $MNT" > "$STATE"
+	;;
 stop)
 	sync
-	umount "$MNT" 2>/dev/null
+	# Something may still have a file open (the frontend, an emulator that
+	# is slow to save): try again for about a second, then make it
+	# read-only, which closes the file system cleanly enough that the next
+	# start does not ask for a repair. Bounded: power-off never waits long
+	# here, and a failure is only noted.
+	i=0
+	while mountpoint -q "$MNT" && ! umount "$MNT" 2>/dev/null; do
+		i=$((i + 1))
+		test $i -ge 10 && break
+		usleep 100000 2>/dev/null || sleep 1
+	done
+	if mountpoint -q "$MNT"; then
+		if mount -o remount,ro "$MNT" 2>/dev/null; then
+			echo "<5>x7game: X7DATA still in use at power-off: made read-only" > /dev/kmsg 2>/dev/null
+		else
+			echo "<4>x7game: X7DATA still in use at power-off and could not be made read-only" > /dev/kmsg 2>/dev/null
+		fi
+	fi
 	;;
 esac
 exit 0

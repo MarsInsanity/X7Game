@@ -21,17 +21,47 @@
 # next start. The previous kernel files stay in x7game/previous/ and the
 # previous system in its slot, until the next update.
 #
+# While the slot is written, previous/ is empty: it described the system in
+# that very slot, so going back to it then would start a half-written one.
+#
+# One exception: an update that stopped at the boot files (after the slot was
+# written and previous/ refilled with the running system) leaves previous/
+# complete, naming the running slot; trying again keeps it as it is.
+#
 # After an install the file is renamed to .installed and every other waiting
 # .x7update to .skipped, so that an older one isn't installed over the new
-# system at the next start. At start-up a file that holds the running system
-# (same version and commit) is not installed again, only renamed.
+# system at the next start. At start-up a file that was installed already is
+# not installed again, only renamed: its checksum list matches
+# x7game/update-installed (written on X7GAME after each install, also when
+# X7DATA is read-only and the rename fails or the build's commit is unknown;
+# a rollback keeps it, so the update gone back from does not return), or it
+# holds the running version and commit (a freshly flashed image, or a power
+# cut between the kernel switch and that record). A rebuild with the same
+# version and commit is installed by hand: x7-update FILE.
+#
+# An install that starts writing and does not finish is counted per file
+# (x7game/update-tries): after MAX_TRIES at start-up, the file is renamed
+# .failed instead of being tried at every start.
+#
+# Exit status: 0 done, 1 this file can't be installed (renamed .rejected at
+# start-up), 3 not now (this console: battery, room, a card error...; the file
+# stays and is tried again).
 BOOT=/boot
 CUBE=$BOOT/cubegm
 PREV=$BOOT/x7game/previous
 LOG=$BOOT/x7game/logs/update.log
+INSTALLED=$BOOT/x7game/update-installed
+TRIES=$BOOT/x7game/update-tries
+MAX_TRIES=3
 WORK=/tmp/x7update
 PENDING=/run/x7-update.pending
+LOCK=/run/x7-update.lock
+BOOTFAT=/run/x7-boot-fat.state
 LAYOUT=2
+# the running system's boot files, kept in previous/ for --rollback; the
+# kernel pair (the switch) last, so a copy back starts it only when the rest
+# is in place
+PREV_FILES="ApplicationFrame.dll avp.uImage Bubbles.scr dtb.bin xgame-logo.bmp advapi32.dll vmlinux.uImage"
 
 say() {
 	# Always on the screen: an update in progress must be visible even with
@@ -44,6 +74,83 @@ say() {
 # stop: 1 = this file can't be installed, 3 = try again later
 die() { say "STOPPED: $*"; exit 1; }
 later() { say "NOT NOW: $*"; exit 3; }
+
+# update.log is on X7GAME, a 48 MiB partition that also holds the kernels:
+# from 64 KiB on, the next run starts a new one (one older log is kept)
+size=$(wc -c 2>/dev/null < "$LOG" | tr -d ' ')
+test "${size:-0}" -gt 65536 2>/dev/null && mv -f "$LOG" "$LOG.old" 2>/dev/null
+
+# What was just written must be read back from the card itself: after a
+# write the page cache still holds the data, and hashing that would only
+# check the copy in RAM. (Never fails the caller: without the drop, the
+# check still runs, only less strictly.)
+from_card() {
+	sync
+	echo 3 2>/dev/null > /proc/sys/vm/drop_caches
+	return 0
+}
+
+# One run at a time: two would write the same slot and the same boot files.
+# The lock is a folder in /run (RAM, so a restart clears it) holding the
+# owner's pid; one left by a run that was killed is taken over.
+take_lock() {
+	if ! mkdir "$LOCK" 2>/dev/null; then
+		other=$(cat "$LOCK/pid" 2>/dev/null)
+		if test -z "$other"; then
+			# just made, its pid not written yet: look once more
+			sleep 1
+			other=$(cat "$LOCK/pid" 2>/dev/null)
+		fi
+		# alive and an x7-update: a pid reused by another program since
+		# (after a kill) does not hold the lock
+		case "$other" in
+		''|*[!0-9]*) ;;
+		*)
+			if kill -0 "$other" 2>/dev/null &&
+			   tr '\0' ' ' < "/proc/$other/cmdline" 2>/dev/null | grep -q x7-update; then
+				later "another x7-update is running (pid $other)"
+			fi
+			;;
+		esac
+		rm -rf "$LOCK"
+		mkdir "$LOCK" 2>/dev/null || later "another x7-update is starting"
+	fi
+	echo $$ > "$LOCK/pid"
+	trap 'rm -rf "$LOCK"' EXIT
+}
+
+# the identity of an update file: the checksum of its checksum list
+# (nothing for a file without one)
+pkg_sum() {
+	mkdir -p "$WORK"
+	tar -xOf "$1" x7update/SHA256SUMS > "$WORK/id" 2>/dev/null && test -s "$WORK/id" &&
+		sha256sum < "$WORK/id" | cut -d' ' -f1
+}
+
+# already_installed FILE: installed before (see the top): the record on
+# X7GAME says so, or the file holds the running version and commit. Either
+# is enough: the record is missing after a power cut right after the kernel
+# switch, and the version check alone fails for a commit-less build.
+already_installed() {
+	s=$(pkg_sum "$1")
+	{ test -n "$s" && test "$s" = "$(cat "$INSTALLED" 2>/dev/null)"; } || is_running "$1"
+}
+
+# tries_of SUM: installs of the file with that sum that started writing and
+# did not finish (the counter holds one file at a time)
+tries_of() {
+	n=
+	test "$(sed -n 's/^sum=//p' "$TRIES" 2>/dev/null)" = "$1" &&
+		n=$(sed -n 's/^tries=//p' "$TRIES" 2>/dev/null)
+	case "$n" in ''|*[!0-9]*) n=0 ;; esac
+	echo "$n"
+}
+
+count_try() {	# count_try SUM
+	n=$(($(tries_of "$1") + 1))
+	{ echo "sum=$1" && echo "tries=$n"; } > "$TRIES.x7new" && mv -f "$TRIES.x7new" "$TRIES"
+	sync
+}
 
 active_slot() {
 	case " $(cat /proc/cmdline) " in
@@ -134,22 +241,67 @@ check() {
 
 power_ok() {
 	test "$(cat /sys/class/power_supply/charger/online 2>/dev/null)" = 1 && return 0
-	p=$(ls -d /sys/bus/platform/devices/*.power 2>/dev/null | head -n 1)
-	l=$(sed -n 's/.*battery=\([0-9][0-9]*\).*/\1/p' "$p/stock_levels" 2>/dev/null)
+	# the same averaged reading as the power-on check (S01x7power)
+	l=$(/usr/libexec/x7-battery)
 	test -n "$l" && test "$l" -ge "${battery_update_level:-140}"
 }
 
-# put NAME TARGET: write a boot file next to TARGET, check it, rename over it
-# (a copy that failed is removed again: X7GAME is small)
+# S00x7boot checks X7GAME when it was not closed cleanly; it says
+# "unchecked" when that check could not run or failed. Kernels are not
+# written into a FAT that may be damaged.
+boot_fat_ok() {
+	test "$(cat "$BOOTFAT" 2>/dev/null)" != unchecked
+}
+
+# put NAME TARGET: write a boot file next to TARGET, check it on the card,
+# rename it over TARGET and make the rename stick (a copy that failed is
+# removed again: X7GAME is small)
 put() {
 	if tar -xOf "$pkg" "x7update/boot/$1" > "$2.x7new" 2>/dev/null; then
-		sync
+		from_card
 		want=$(grep "  boot/$1\$" "$WORK/SHA256SUMS" | cut -d' ' -f1)
-		test "$(sha256sum < "$2.x7new" | cut -d' ' -f1)" = "$want" &&
-			mv -f "$2.x7new" "$2" && return 0
+		if test "$(sha256sum < "$2.x7new" | cut -d' ' -f1)" = "$want" &&
+		   mv -f "$2.x7new" "$2"; then
+			sync
+			return 0
+		fi
 	fi
 	rm -f "$2.x7new"
 	return 1
+}
+
+# bytes in the files given (missing ones count 0)
+bytes_of() {
+	t=0
+	for f in "$@"; do
+		test -f "$f" && t=$((t + $(wc -c < "$f")))
+	done
+	echo "$t"
+}
+
+# Room on X7GAME for this install: the running system's boot files go to
+# previous/ (whose old content is replaced; nothing when it is kept, $1 = 1)
+# and each new boot file is written next to the old one before the rename;
+# 1 MiB to spare for the logs. Checked before anything is touched.
+room_ok() {
+	keep=0
+	old=0
+	if test "$1" != 1; then
+		for f in $PREV_FILES; do
+			keep=$((keep + $(bytes_of "$CUBE/$f")))
+		done
+		for f in $PREV_FILES VERSION.txt slot; do
+			old=$((old + $(bytes_of "$PREV/$f")))
+		done
+	fi
+	big=0
+	for f in $(sed -n 's/^[0-9a-f]*  boot\///p' "$WORK/SHA256SUMS"); do
+		s=$(($(tar -xOf "$pkg" "x7update/boot/$f" 2>/dev/null | wc -c)))
+		test "$s" -gt "$big" && big=$s
+	done
+	free=$(df -Pk "$BOOT" 2>/dev/null | awk 'NR == 2 { print $4 }')
+	case "$free" in ''|*[!0-9]*) return 1 ;; esac
+	test $((free * 1024 + old)) -ge $((keep + big + 1048576))
 }
 
 install_update() {
@@ -159,55 +311,109 @@ install_update() {
 	# x7game/previous/ as the running system's
 	test ! -f "$PENDING" || later "an update is waiting for a restart: type reboot first"
 	test -f /run/x7game.conf && . /run/x7game.conf
-	check "$pkg"
+	# This console's problems first: they are quick to see, and the check
+	# below reads the whole file (some 400 MB) for nothing when one of them
+	# stops the install anyway. They are "not now", not the file's fault:
+	# it must not be renamed .rejected for them.
 	power_ok || later "the battery is too low for an update: plug in the charger"
+	boot_fat_ok ||
+		later "X7GAME (the SD card's first drive) was not closed cleanly and could not be checked: check it on a PC"
 	cur=$(active_slot)
 	case "$cur" in
 	A) new=B dev=/dev/mmcblk0p3 kern=kernel-b.uImage ;;
 	B) new=A dev=/dev/mmcblk0p2 kern=kernel-a.uImage ;;
-	*) die "can't tell which system slot is running" ;;
+	*) later "can't tell which system slot is running" ;;
 	esac
-	test -b "$dev" || die "system slot $new ($dev) is missing"
+	test -b "$dev" || later "system slot $new ($dev) is missing"
+	check "$pkg"
 	room=$(($(cat "/sys/class/block/${dev#/dev/}/size") * 512))
 	test "$ROOTBYTES" -le "$room" || die "the new system doesn't fit into slot $new"
 
+	# previous/ normally describes the system in slot $new, about to be
+	# overwritten. When it names the running slot instead, complete ("slot"
+	# is written last), an earlier try of this update stopped at the boot
+	# files after refilling it: it is the way back, and cubegm/ may already
+	# hold some new files, so it is kept and not refilled from there.
+	keep_prev=
+	test "$(sed -n 's/^slot=//p' "$PREV/slot" 2>/dev/null)" = "$cur" && keep_prev=1
+
 	# half-written copies from an earlier attempt only take room on X7GAME
 	rm -f "$CUBE"/*.x7new "$PREV"/*.x7new "$BOOT"/x7game/*.x7new
+	room_ok "$keep_prev" ||
+		later "not enough room on X7GAME (the SD card's first drive): delete old bug reports in x7game/logs"
+
+	# from here on a stop counts as a try of this file (see the top)
+	s=$(pkg_sum "$pkg")
+	test -n "$s" && count_try "$s"
+
+	if test -z "$keep_prev"; then
+		# Nothing to go back to from here until this install has finished
+		# (--rollback, or a PC copying previous/ into cubegm/, would start
+		# a half-written system). "slot" goes first, on its own: a power
+		# cut in the middle of removing the folder must not leave files
+		# that still look like a previous system.
+		rm -f "$PREV/slot"
+		sync
+		rm -rf "$PREV"
+		sync
+		say "x7game/previous emptied: no going back until this update has finished"
+	fi
 
 	say "writing the new system into slot $new (running: slot $cur)..."
 	tar -xOf "$pkg" x7update/root/rootfs.squashfs | dd of="$dev" bs=1M conv=fsync 2>/dev/null ||
 		later "writing slot $new failed - the running system is unchanged"
-	sync
-	echo 3 > /proc/sys/vm/drop_caches		# read back from the card itself
+	from_card
 	want=$(grep '  root/rootfs.squashfs$' "$WORK/SHA256SUMS" | cut -d' ' -f1)
 	got=$(head -c "$ROOTBYTES" "$dev" | sha256sum | cut -d' ' -f1)
 	test "$got" = "$want" || later "slot $new reads back wrong - the running system is unchanged"
 	say "slot $new written and checked"
 
-	# keep the running system's boot files (x7-update --rollback)
-	mkdir -p "$PREV"
-	for f in advapi32.dll vmlinux.uImage ApplicationFrame.dll avp.uImage xgame-logo.bmp; do
-		if test -f "$CUBE/$f"; then
-			cp "$CUBE/$f" "$PREV/$f.x7new" && mv -f "$PREV/$f.x7new" "$PREV/$f" ||
-				rm -f "$PREV/$f.x7new"
+	# Keep the running system's boot files (x7-update --rollback). All of
+	# them or none: each copy is compared with the original on the card,
+	# "slot" is written last, and --rollback needs it, so a copy that
+	# failed half-way never looks like a previous system. Nothing in
+	# cubegm/ has changed yet: the old system still starts.
+	if test -z "$keep_prev"; then
+		mkdir -p "$PREV" || later "could not make x7game/previous"
+		for f in $PREV_FILES; do
+			test -f "$CUBE/$f" || continue
+			if ! { cp "$CUBE/$f" "$PREV/$f.x7new" && from_card &&
+			       cmp -s "$CUBE/$f" "$PREV/$f.x7new" &&
+			       mv -f "$PREV/$f.x7new" "$PREV/$f"; }; then
+				rm -rf "$PREV"
+				later "could not keep cubegm/$f in x7game/previous (X7GAME full or failing?) - the running system is unchanged"
+			fi
+		done
+		cp "$BOOT/x7game/VERSION.txt" "$PREV/VERSION.txt" 2>/dev/null
+		if ! { echo "slot=$cur" && echo "version=$(installed_version)"; } > "$PREV/slot.x7new" ||
+		   ! mv -f "$PREV/slot.x7new" "$PREV/slot"; then
+			rm -rf "$PREV"
+			later "could not write x7game/previous/slot - the running system is unchanged"
 		fi
-	done
-	cp "$BOOT/x7game/VERSION.txt" "$PREV/VERSION.txt" 2>/dev/null
-	echo "slot=$cur" > "$PREV/slot"
-	echo "version=$(installed_version)" >> "$PREV/slot"
-	sync
+		sync
+	else
+		say "x7game/previous already holds the running system (an earlier try of this update): kept"
+	fi
 
 	# boot files: the support files first, the kernel (the switch) last
 	for f in ApplicationFrame.dll:avp.uImage avp.uImage:avp.uImage Bubbles.scr:Bubbles.scr \
 		 dtb.bin:dtb.bin xgame-logo.bmp:xgame-logo.bmp; do
 		put "${f#*:}" "$CUBE/${f%%:*}" ||
-			die "writing cubegm/${f%%:*} failed (the old system still starts)"
+			later "writing cubegm/${f%%:*} failed (the old system still starts)"
 	done
 	put "$kern" "$CUBE/advapi32.dll" && put "$kern" "$CUBE/vmlinux.uImage" ||
-		die "switching the kernel failed: on a PC, copy x7game/previous/* into cubegm/"
+		later "switching the kernel failed: on a PC, copy x7game/previous/* into cubegm/"
 	# cubegm/ now starts slot $new: no further install or rollback until the
 	# restart (/run is RAM, so the mark is gone after it)
 	: > "$PENDING"
+	# What was installed, on X7GAME (always writable, unlike X7DATA, which
+	# may be read-only after an error): the next start must not install it
+	# again, whatever its commit says and whether or not the rename works.
+	if test -n "$s"; then
+		echo "$s" > "$INSTALLED.x7new" && mv -f "$INSTALLED.x7new" "$INSTALLED" ||
+			say "could not write $(basename "$INSTALLED")"
+	fi
+	rm -f "$TRIES"
 	put README.txt "$BOOT/x7game/README.txt"
 	put VERSION.txt "$BOOT/x7game/VERSION.txt"
 	sync
@@ -218,16 +424,28 @@ rollback() {
 	# an install or a rollback since this start isn't running yet
 	test ! -f "$PENDING" || die "an update is waiting for a restart: type reboot first"
 	mountpoint -q "$BOOT" || die "the boot partition (X7GAME) is not mounted"
-	test -f "$PREV/advapi32.dll" || die "there is no previous system (x7game/previous is empty)"
+	# "slot" is written last when previous/ is filled, and previous/ is
+	# emptied while an update writes that slot: without it, nothing to go to
+	test -f "$PREV/advapi32.dll" && test -f "$PREV/slot" ||
+		die "there is no previous system (x7game/previous is empty)"
 	prev=$(sed -n 's/^slot=//p' "$PREV/slot" 2>/dev/null)
+	case "$prev" in A|B) ;; *) die "x7game/previous/slot is damaged" ;; esac
 	test "$prev" != "$(active_slot)" || die "the previous system is the one running now"
-	for f in ApplicationFrame.dll avp.uImage xgame-logo.bmp advapi32.dll vmlinux.uImage; do
-		if test -f "$PREV/$f"; then
-			cp "$PREV/$f" "$CUBE/$f.x7new" && mv -f "$CUBE/$f.x7new" "$CUBE/$f" ||
-				{ rm -f "$CUBE/$f.x7new"; die "copying $f back failed"; }
+	# each file checked on the card before it replaces the running one, and
+	# each rename made to stick before the next (the kernel pair last)
+	for f in $PREV_FILES; do
+		test -f "$PREV/$f" || continue
+		if cp "$PREV/$f" "$CUBE/$f.x7new" && from_card &&
+		   cmp -s "$PREV/$f" "$CUBE/$f.x7new" && mv -f "$CUBE/$f.x7new" "$CUBE/$f"; then
+			sync
+		else
+			rm -f "$CUBE/$f.x7new"
+			die "copying $f back failed"
 		fi
 	done
 	cp "$PREV/VERSION.txt" "$BOOT/x7game/VERSION.txt" 2>/dev/null
+	# (x7game/update-installed stays: the update gone back from, still on
+	# X7DATA when it could not be renamed, must not install itself again)
 	sync
 	: > "$PENDING"			# cubegm/ now starts slot $prev, as after an install
 	say "the previous system (slot $prev, $(sed -n 's/^version=//p' "$PREV/slot")) starts next: type reboot"
@@ -246,7 +464,10 @@ status() {
 
 case "$1" in
 --status) status ;;
---rollback) rollback ;;
+--rollback)
+	take_lock
+	rollback
+	;;
 --check)
 	p=${2:-$(find_update)}
 	test -n "$p" || die "no update file found (copy a .x7update file into X7DATA)"
@@ -255,13 +476,28 @@ case "$1" in
 --boot)
 	p=$(find_update)
 	test -n "$p" || exit 0
+	take_lock
 	say "found $(basename "$p") on X7DATA"
-	# the running system itself (a file that couldn't be renamed, or a second
-	# copy): installing it again would only replace the previous system with
-	# the same one - and with X7DATA read-only it would happen at every start
-	if is_running "$p"; then
+	# installed already (a file that couldn't be renamed, or a second copy):
+	# installing it again would only replace the previous system with the
+	# same one - and with X7DATA read-only it would happen at every start,
+	# each start restarting into the other slot
+	if already_installed "$p"; then
 		say "$(basename "$p") is already installed (X7 Game $(installed_version), $(installed_commit))"
 		mark "$p" installed
+		sync
+		exit 0
+	fi
+	# Started writing MAX_TRIES times without finishing (a failing card, a
+	# power cut each time): not again at every start, each try reading and
+	# writing hundreds of MB. A fresh copy gets fresh tries.
+	s=$(pkg_sum "$p")
+	if test -n "$s" && test "$(tries_of "$s")" -ge "$MAX_TRIES"; then
+		say "$(basename "$p") was tried $MAX_TRIES times and did not install (see x7game/logs/update.log)"
+		if mark "$p" failed; then
+			rm -f "$TRIES"
+			say "renamed to $(basename "$p").failed"
+		fi
 		sync
 		exit 0
 	fi
@@ -278,6 +514,9 @@ case "$1" in
 		# the start-up scripts (this is one of them) have finished, so the
 		# old system would go on starting first. Everything is written;
 		# update.log is on /boot, so nothing can be logged after this.
+		# The time is kept as at a normal power-off (no clock battery):
+		# S00x7boot's stop does not run on this way out.
+		/usr/libexec/x7-clock save
 		sync
 		umount /share 2>/dev/null
 		umount /boot 2>/dev/null
@@ -295,6 +534,7 @@ case "$1" in
 *)
 	p=${1:-$(find_update)}
 	test -n "$p" || die "no update file found (copy a .x7update file into X7DATA)"
+	take_lock
 	( install_update "$p" ) || exit $?
 	case "$(readlink -f "$p")" in /share/*) mark "$p" installed ;; esac
 	skip_others "$p"

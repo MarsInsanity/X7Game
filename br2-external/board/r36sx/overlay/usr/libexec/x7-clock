@@ -1,0 +1,28 @@
+#!/bin/sh
+# X7 Game: keep the time for the next start. The console has no clock
+# battery; S00x7boot puts this time back at power-on.
+#   x7-clock save   write the time to /boot/x7game/clock, one line
+#                   "YYYY-MM-DD HH:MM:SS" (the frontend writes the same line
+#                   when the user sets the time)
+# Used at power-off (S00x7boot) and before an update's restart (x7-update),
+# which does not go through the power-off scripts. A time before 2025 means
+# the clock was never set: the old file stays until the user sets one.
+# Written next to the old file and renamed over it, so a power cut in
+# between leaves the last good time, never half a line.
+FILE=/boot/x7game/clock
+
+case "$1" in
+save)
+	test -d "${FILE%/*}" || exit 0
+	[ "$(date +%Y)" -ge 2025 ] 2>/dev/null || exit 0
+	if date '+%Y-%m-%d %H:%M:%S' > "$FILE.x7new" 2>/dev/null; then
+		mv -f "$FILE.x7new" "$FILE" 2>/dev/null && exit 0
+	fi
+	rm -f "$FILE.x7new"
+	exit 1
+	;;
+*)
+	echo "usage: x7-clock save" >&2
+	exit 2
+	;;
+esac

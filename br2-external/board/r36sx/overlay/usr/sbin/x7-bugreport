@@ -36,6 +36,26 @@ test $# -eq 0 || {
 test -d /boot/x7game || die "the boot partition is not mounted at /boot"
 mkdir -p "$LOGDIR" 2>/dev/null || die "cannot create $LOGDIR"
 
+# X7GAME is small (48 MiB, the kernels and the update's previous/ too), and
+# a full one stops updates. A run that lost its power leaves its temporary
+# file behind, and reports pile up: remove the temporary files of runs that
+# are gone, and keep the newest reports only (KEEP with this one).
+KEEP=10
+for t in "$LOGDIR"/.bugreport.tmp.*; do
+	test -e "$t" || continue
+	p=${t%.cut}
+	p=${p##*.}
+	case "$p" in
+	''|*[!0-9]*) ;;
+	*) kill -0 "$p" 2>/dev/null && continue ;;
+	esac
+	rm -f "$t"
+done
+ls -t "$LOGDIR"/bugreport-*.txt 2>/dev/null | tail -n +"$KEEP" |
+	while IFS= read -r old; do
+		rm -f "$old"
+	done
+
 up=$(cut -d' ' -f1 /proc/uptime)
 up=${up%%.*}
 year=$(date +%Y 2>/dev/null)
