@@ -63,6 +63,10 @@ void pinpick_lock_start(int mode, pp_done done, void *ctx);
 void pinpick_lock_key(int k);
 /* the whole frame: the wheel, the lock's lines and the hints */
 void pinpick_lock_draw(void);
+/* the screen has something new to show since the last draw: a key
+ * changed it, or a counter on it counted. main.c's frame loop draws and
+ * presents only then; an idle lock stays still */
+int pinpick_lock_dirty(void);
 /* the lock is over from outside (the rest finished and lifted it, or
  * something else ended the lock): the wheel forgets what it held and
  * done() runs, as when the wheel ended it itself */
