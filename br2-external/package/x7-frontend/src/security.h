@@ -58,30 +58,42 @@ enum {
 
 /* Read both files. A missing file is a console without a PIN, without
  * child mode and without a limit. 0 ok, -1 a file is there but could not
- * be read whole (the defaults are used and writes are refused, so that what
- * is in it is not thrown away). */
+ * be read whole (damaged, or not openable at all): the lines that parse are
+ * loaded - the lock does not fail open - the defaults stand, and writes are
+ * refused until the PIN has been entered in this session, so that what is
+ * in the file is not thrown away over a guess. */
 int sec_init(void);
 
 /* the state the pages ask about */
 int sec_pin_set(void);		/* a PIN is stored: lock at boot */
 int sec_pin_len(void);		/* its digits (SEC_PIN_MIN when none) */
 int sec_child_on(void);		/* child mode is on */
+/* the security file is there but could not be read at all (or there was no
+ * memory to read it): the boot lock says so and how to recover, as no PIN
+ * can be checked */
+int sec_unreadable(void);
 
 /* ------------------------------------------------------------- the PIN */
 
 /* Store digits as the PIN (4..6 of '0'..'9'), with a fresh salt and
- * SEC_KDF_ITERS. Turning a PIN on also turns child mode off: the parent
- * sets that up afterwards. */
+ * SEC_KDF_ITERS. A new PIN keeps child mode and its lists: the parent's
+ * rules are not a leftover of the old PIN. Removing the PIN (below) is the
+ * one that takes child mode with it. */
 int sec_set_pin(const char *digits);
 /* Forget the PIN and child mode (the parent's "Remove PIN"). */
 int sec_remove_pin(void);
 
 /* Check digits. SEC_OK, SEC_WRONG (a failed try is counted), SEC_WAIT while
- * a cool-down still runs, SEC_BADARG. */
+ * a cool-down still runs, SEC_BADARG. While the file could not be read at
+ * all, every input is SEC_WRONG and no try is counted: there is nothing to
+ * count against. */
 int sec_verify_pin(const char *digits);
-/* seconds still to wait before another try (0: now) */
+/* seconds still to wait before another try (0: now). Never more than the
+ * longest cool-down: a wait that ends further out (a clock that went back,
+ * a hand-edited file) is pulled in to that, so it runs out. */
 int sec_wait_s(void);
-/* tries left in this run before the next cool-down */
+/* tries left in this run before the next cool-down (1 once a cool-down
+ * has passed: one try is taken, a wrong one waits again) */
 int sec_tries_left(void);
 /* 1 when digits is what sec_set_pin() takes */
 int sec_pin_valid(const char *digits);
@@ -105,7 +117,11 @@ int sec_game_visible(const char *folder, const char *entry);	/* one game,
 /* One app, by the id it is started with (the <id> of
  * Exec=x7-launch --app <id>, or the .app file's name without its extension
  * for an app started another way). The Apps tab is hidden when no app the
- * card has passes this. */
+ * card has passes this. The two built-in emulators (sec_app_never_child)
+ * never pass while child mode is on, whatever the lists say. */
+int sec_app_never_child(const char *id);	/* the id is one of them:
+						   pure check, gate on
+						   sec_child_on() */
 int sec_app_visible(const char *id);
 
 /* --------------------------------------------------------- child mode */
@@ -115,7 +131,8 @@ int sec_app_visible(const char *id);
 enum { SEC_MODE_BLOCK, SEC_MODE_ALLOW };
 
 /* Turn child mode on or off. On needs a PIN (a way to leave it); off is the
- * parent's business, which the page asks for with sec_verify_pin() first. */
+ * parent's business, which the page asks for with sec_verify_pin() first.
+ * SEC_OK, -1 no PIN, SEC_IO not saved: the mode then stays as it was. */
 int sec_child_set(int on);
 int sec_mode(void);
 int sec_mode_set(int mode);
@@ -139,6 +156,12 @@ int sec_app_set(const char *id, int on);
 enum { SEC_LIST_SYS, SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN, SEC_LIST_APP };
 int sec_list_count(int kind);
 const char *sec_list_item(int kind, int i);
+/* Remove one stored entry from the list the kind maps to in the mode child
+ * mode uses: 0 removed and written, SEC_IO the write was refused, -1 it was
+ * not on that list (or the kind is not one of the four, or entry is NULL).
+ * The setters are no-ops for an entry already on the list, so a stale entry
+ * the card no longer has is removed this way (docs/SECURITY.md 4.3). */
+int sec_list_remove(int kind, const char *entry);
 
 /* ------------------------------------------------- the play allowance */
 

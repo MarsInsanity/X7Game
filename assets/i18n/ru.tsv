@@ -33,6 +33,7 @@
 - the per-game choices: emulators and cartridge colors	- выбор для каждой игры: эмуляторы и цвета картриджа
 - the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- системные настройки: тема, уменьшение анимации, формат часов, имя устройства и остальное из x7-settings.cfg
 1 h	1 ч
+1 h 30	1 ч 30
 1 min	1 мин
 10 min	10 мин
 12h	12 ч
@@ -40,6 +41,7 @@
 2 min	2 мин
 24-hour clock	24-часовой формат
 24h ago	24 ч назад
+3 h	3 ч
 3 min	3 мин
 30 min	30 мин
 30 s	30 с
@@ -57,6 +59,11 @@ Accent color	Акцентный цвет
 Accent color, handheld color	Акцентный цвет, цвет консоли
 Active %s	Активно %s
 All systems	Все системы
+Allow selected	Разрешить выбранное
+Allowed	Разрешено
+Allowed apps	Разрешённые приложения
+Allowed games	Разрешённые игры
+Allowed systems	Разрешённые системы
 ALPHABETIC	ПО АЛФАВИТУ
 AM	ДП
 AM/PM	AM/PM
@@ -81,17 +88,27 @@ Best: %d	Рекорд: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Файлы BIOS — это загрузочные программы самих консолей. Некоторым эмуляторам они нужны для запуска игр этих систем, поэтому после их удаления такие игры могут не запуститься. Они находятся в X7DATA/bios.
 Black	Чёрный
+Blip	Блип
+Block selected	Заблокировать выбранное
+Blocked apps	Заблокированные приложения
+Blocked games	Заблокированные игры
+Blocked systems	Заблокированные системы
+Bloop	Бульк
 Blue	Синий
 Blue light care	Защита от синего света
+Boing	Бойнг
+Bonk	Бонк
 Books	Книги
 Boot and shutdown text	Текст при запуске и выключении
 Bug report saved: %s	Отчёт об ошибке сохранён: %s
 Build number	Номер сборки
+Button sounds and their volume	Звуки кнопок и их громкость
 Buttons	Кнопки
 Cache cleared: %s freed	Кэш очищен: освобождено %s
 CANCEL	ОТМЕНА
 Cancel	Отмена
 Carousel	Карусель
+Cartridge	Картридж
 Cartridge colors	Цвета картриджа
 Cartridge Colors	Цвета картриджа
 Cartridge colors reset	Цвета картриджа сброшены
@@ -100,6 +117,8 @@ Catch the lightning bolts to charge up.	Ловите молнии, чтобы з
 CATEGORY	КАТЕГОРИЯ
 CHANGE	ИЗМЕНИТЬ
 Change cartridge color	Изменить цвет картриджа
+Change PIN	Изменить PIN
+Change tab	Смена вкладки
 Charge cycles	Циклы заряда
 Charge Hop	Charge Hop
 Charger	Зарядное устройство
@@ -111,17 +130,24 @@ Check and repair it now? It takes about a minute on a big card.	Проверит
 Checking the card...	Проверка карты...
 Checking the card... %d%%	Проверка карты... %d%%
 Child mode	Детский режим
+Child mode hides it. Nothing is deleted from the card.	Детский режим скрывает это. С карты ничего не удаляется.
+Chime	Звон
+Chirp	Чирик
 Circle	Круг
 Clear	Очистить
 Clear the cache	Очистить кэш
 Clear the cache?	Очистить кэш?
+Click	Клик
 CLOSE	ЗАКРЫТЬ
+Coin	Монета
+Collect	Сбор
 Color profiles	Профили цвета
 Colors	Цвета
 Coming soon	Скоро
 CONFIRM	ПОДТВЕРДИТЬ
 CONTINUE	ДАЛЕЕ
 Continue	Продолжить
+Continuing where you left off	Продолжаем с того же места
 Controls	Управление
 Copy each game into the folder for its system on the SD card.	Скопируйте каждую игру в папку её системы на SD-карте.
 Could not clear everything: %s freed	Не удалось очистить всё: освобождено %s
@@ -147,6 +173,7 @@ Crash!	Авария!
 Create bug report	Создать отчёт об ошибке
 Creating the report...	Создание отчёта...
 Cross	Крест
+Crunch	Хрусь
 Customization	Настройка вида
 Dark mode	Тёмная тема
 Dark mode, sleep, brightness	Тёмная тема, сон, яркость
@@ -156,6 +183,7 @@ Day	День
 DEFAULT ORDER	ПО УМОЛЧАНИЮ
 DELETE	УДАЛИТЬ
 Delete	Удалить
+Delete %s?	Удалить %s?
 Delete its save states	Удалить состояния
 Delete its save states?	Удалить состояния?
 Delete old save states	Удалить старые состояния
@@ -163,9 +191,11 @@ Delete old save states?	Удалить старые состояния?
 Delete the game, its saves and states?	Удалить игру, её сохранения и состояния?
 Delete the game, keep its saves	Удалить игру, оставить сохранения
 Delete the game, saves and states	Удалить игру, сохранения и состояния
+Delete the security files in X7GAME/x7game on a PC.	Удалите файлы безопасности в X7GAME/x7game на компьютере.
 Delete this file	Удалить этот файл
 Delete this file?	Удалить этот файл?
 Delete this game?	Удалить эту игру?
+Delete?	Удалить?
 Deleted %s	%s удалена
 Deleted %s (gamelist.xml not updated)	%s удалена (gamelist.xml не обновлён)
 Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	%s удалена (gamelist.xml не обновлён), но не все сохранения удалось удалить: освобождено %s
@@ -190,12 +220,15 @@ Empty	Пусто
 Emulator: %s	Эмулятор: %s
 Emulator: < %s >	Эмулятор: < %s >
 Emulator: < System default (%s) >	Эмулятор: < По умолчанию (%s) >
+End of a list	Конец списка
 Entries the scraper marked as not a game	Записи, которые скрейпер отметил как не игру
 Estimated battery use	Примерный расход
 Estimated over the last 24 hours switched on	Оценка за последние 24 часа работы
+Everything except what is blocked	Всё, кроме заблокированного
 Everything moves as designed	Всё движется как задумано
 Exit App	Выйти из приложения
 Exit Game	Выйти из игры
+Fall	Падение
 fast forward	ускорение
 FASTER	БЫСТРЕЕ
 File folder	Папка с файлами
@@ -216,6 +249,7 @@ FN + Y	FN + Y
 Folder: %s	Папка: %s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Для каждой игры остаются %d последних состояния, более старые удаляются: %d файл, %s. Сохранения и сохранения детского режима останутся. | Для каждой игры остаются %d последних состояния, более старые удаляются: %d файла, %s. Сохранения и сохранения детского режима останутся. | Для каждой игры остаются %d последних состояния, более старые удаляются: %d файлов, %s. Сохранения и сохранения детского режима останутся.
 Forget the colors picked for single games	Забыть цвета, выбранные для отдельных игр
+Forgot the PIN?	Забыли PIN?
 Free	Свободно
 Free memory	Свободная память
 Free up space	Освободить место
@@ -223,6 +257,7 @@ frees %s	освободит %s
 Fully charged	Полностью заряжен
 Game files	Файлы игры
 Game info	Информация об игре
+Game over	Конец игры
 gamelist.xml is damaged: rename not saved	gamelist.xml повреждён: переименование не сохранено
 gamelist.xml is too big to edit	gamelist.xml слишком большой для правки
 Games	Игры
@@ -231,24 +266,29 @@ Games View	Вид игр
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Игры, сохранения, состояния, снимки экрана и собственные настройки эмуляторов не затрагиваются.
 GB	ГБ
 Genre	Жанр
+Glide	Парение
 Gold	Золотой
 Graph	График
 Graphite	Графит
 Green	Зелёный
 Handheld color	Цвет консоли
+Hidden	Скрыто
 Hide Games	Скрытие игр
 Hide non-games	Скрывать не игры
 Hide unscraped files	Скрывать нераспознанные файлы
+Hit	Столкновение
 Hooray! You are now a developer	Ура! Теперь вы разработчик
 HOP	ПРЫЖОК
 Hour	Час
 I want to play a game!	Я хочу поиграть!
 In scraped systems, files the scraper didn't find	В системах после скрейпера — файлы, которых он не нашёл
 In standby %s	В ожидании %s
+Jump	Прыжок
 KB	КБ
 KEEP	ОСТАВИТЬ
 Kernel version	Версия ядра
 KEYBOARD	КЛАВИАТУРА
+Knock	Стук
 L1 / R1	L1 / R1
 L2 / R2	L2 / R2
 Languages	Языки
@@ -272,10 +312,12 @@ Minute	Минута
 Model	Модель
 Month	Месяц
 MOVE	ПЕРЕЙТИ
+Move	Перемещение
 Music	Музыка
 Name	Имя
 name too long	имя слишком длинное
 Native Menu	Собственное меню
+Navigation	Навигация
 Never	Никогда
 New best!	Новый рекорд!
 No	Нет
@@ -301,29 +343,36 @@ No saves on the card	На карте нет сохранений
 No systems with games	Нет систем с играми
 No videos on the card	На карте нет видео
 Non-games, unscraped files	Не игры, нераспознанные файлы
+None	Нет
 Not accounted for: %s	Не учтено: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Не учтено: %s. Последняя проверка не завершилась или не смогла прочитать некоторые файлы, поэтому это место не относится ни к одной категории.
 Not available	Недоступно
+Not available in child mode	Недоступно в детском режиме
 Not available yet	Пока недоступно
 NOT NOW	НЕ СЕЙЧАС
+Not on the card	Нет на карте
 Not plugged in	Не подключено
 Not right now!	Не сейчас!
 Not set	Не установлено
 Not supported on this console	Не поддерживается на этой консоли
 Nothing here	Здесь ничего нет
+Nothing is allowed yet - add systems or games below	Пока ничего не разрешено - добавьте системы или игры ниже
 nothing to clear	нечего очищать
 nothing to delete	нечего удалять
 Now	Сейчас
 now	сейчас
 Now set the time	Теперь установите время
 of %s · %s free	из %s · свободно %s
+of the %s allowance played	из %s игрового времени
 Off	Выкл.
 OK	ОК
 Ok! Fine!	Ладно! Хорошо!
 On	Вкл.
 On battery	От аккумулятора
+Only what is allowed	Только разрешённое
 OPEN	ОТКРЫТЬ
 Open	Открыть
+Open, confirm	Открыть, подтвердить
 OPTIONS	ПАРАМЕТРЫ
 Options	Параметры
 Orange	Оранжевый
@@ -337,12 +386,16 @@ pause	пауза
 Per system	По системам
 Photos	Фото
 Pictures, lists and tracks no game names	Картинки, списки и дорожки, не указанные ни одной игрой
+PIN, %d digits	PIN, %d цифра | PIN, %d цифры | PIN, %d цифр
 Pink	Розовый
+Pip	Пип
 PLAY	ИГРАТЬ
 Play a random game from your library	Сыграть в случайную игру из библиотеки
+Play time	Игровое время
 Players	Игроки
 Plugged in	Подключено
 PM	ПП
+Pop	Поп
 POWER puts it to sleep; hold POWER to switch off	POWER — ожидание; удерживайте POWER для выключения
 Preparing memory, the game starts in a few seconds...	Подготовка памяти, игра начнётся через несколько секунд...
 Press A to hop	Нажмите A, чтобы прыгнуть
@@ -351,6 +404,7 @@ Press any button	Нажмите любую кнопку
 protected	защищено
 Publisher	Издатель
 PUNCH	УДАР
+Punch	Удар
 Purple	Фиолетовый
 Quick save	Быстрое сохранение
 quit the game	выйти из игры
@@ -362,6 +416,10 @@ Reading mode	Режим чтения
 Red	Красный
 Reduce motion	Уменьшить анимацию
 Released	Выпуск
+REMOVE	УБРАТЬ
+Remove	Убрать
+Remove PIN	Удалить PIN
+Remove?	Убрать?
 Rename	Переименовать
 REPAIR	ВОССТАНОВИТЬ
 reset	сброс
@@ -379,6 +437,7 @@ RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thu
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Настройки RetroArch вернутся к заводским: управление, горячие клавиши и параметры меню. Старый файл сохранится как retroarch.cfg.old. Игры, сохранения и параметры ядер не затрагиваются.
 RetroArch: %s	RetroArch: %s
 Retry	Ещё раз
+Rule	Правило
 SAVE	СОХРАНИТЬ
 Save	Сохранить
 Save here	Сохранить здесь
@@ -407,6 +466,7 @@ Search %s	Поиск: %s
 Search all games	Искать все игры
 Search this system	Искать в этой системе
 Security	Безопасность
+Security settings could not be read	Не удалось прочитать настройки безопасности
 SELECT	ВЫБРАТЬ
 SET	УСТАНОВИТЬ
 Set	Установить
@@ -419,29 +479,41 @@ Share of battery use	Доля расхода
 SHIFT	SHIFT
 Shift	Shift
 Show frame time	Показывать время кадра
+Show in status bar	Показывать в строке состояния
 Show the charge in the status bar	Показывать заряд в строке состояния
 Show the system messages while starting and stopping	Показывать системные сообщения при запуске и выключении
+Silent while the console's volume is 0	Без звука, пока громкость консоли 0
 Size	Размер
 Size: %.1f MB	Размер: %.1f МБ
 Size: %lld KB	Размер: %lld КБ
 Size: ?	Размер: ?
+Slide	Скольжение
+Slide in	Вставка
 Slip through the gaps in the cartridge stacks!	Проскакивайте в щели между стопками картриджей!
 Slot %d	Слот %d
 slot 0	слот 0
+Smack	Шлёп
 Smoke	Дымчатый
+Snap	Щелчок
 SNES purple	Фиолетовый SNES
 SORT	СОРТИРОВКА
+Sound	Звук
 SPACE	ПРОБЕЛ
 Space	Пробел
+Sparkle	Блеск
+Spring	Пружина
 Square	Квадрат
 Standby	Ожидание
 START	СТАРТ
+Start from all systems, then remove	Начать со всех систем, затем убрать
 state slot - / +	слот состояния - / +
 Status	Состояние
 Step 1 of 2	Шаг 1 из 2
 Step 2 of 2	Шаг 2 из 2
 Still no games on the card	На карте по-прежнему нет игр
 Storage	Память
+Swish	Вжух
+Switch	Переключатель
 Switch off after standby	Выключать после ожидания
 System	Система
 System profiles	Профили системы
@@ -449,6 +521,7 @@ System: %s	Система: %s
 Systems	Системы
 Systems view	Вид систем
 Systems view, Games view	Вид систем, вид игр
+Tap	Тук
 Teal	Бирюзовый
 That name cannot be used	Это имя использовать нельзя
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Приложение аварийно завершилось (сигнал %d). Журнал: /share/system/logs/last-game.log
@@ -461,6 +534,7 @@ The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Эму
 The game can't take commands yet.	Игра пока не принимает команды.
 The game can't take commands: cheats unchanged.	Игра не принимает команды: читы не изменены.
 The game file and its picture are removed from X7DATA.	Файл игры и её изображение удаляются из X7DATA.
+The R36S in About	R36S в «О устройстве»
 The setting itself, the emulators and the games stay.	Сама настройка, эмуляторы и игры остаются.
 The storage page could not be drawn.	Не удалось показать страницу памяти.
 There are no games in your library yet.	В вашей библиотеке пока нет игр.
@@ -469,11 +543,15 @@ This app may not open that folder	Этому приложению нельзя �
 this menu	это меню
 This PC	Этот компьютер
 This puts these back to what they were when the console was new:	Это вернёт их к состоянию новой консоли:
+Thud	Бух
+Thump	Бам
+Tick	Тик
 Time	Время
 Time & date	Время и дата
 Time in standby	Время в ожидании
 Time on battery	Время от аккумулятора
 Time set	Время установлено
+Time's up	Время вышло
 TOGGLE	ПЕРЕКЛЮЧИТЬ
 Too short (at least %d)	Слишком коротко (минимум %d)
 Transparent black	Прозрачный чёрный
@@ -483,21 +561,26 @@ Transparent orange	Прозрачный оранжевый
 Transparent purple	Прозрачный фиолетовый
 Transparent red	Прозрачный красный
 Triangle	Треугольник
+Tune	Мелодия
 Turn off developer options	Отключить «Для разработчиков»
 Turns the console off	Выключает консоль
 TYPE	ВВОД
 Type	Тип
 Type a name	Введите имя
+UI sounds	Звуки интерфейса
 unknown	неизвестно
+Unplugged	Отключено
 Up time	Время работы
 USB debug shell	Отладочная оболочка USB
 Use standby	Режим ожидания
 Video	Видео
 VIEW	ВИД
 View power management	Управление питанием
+Visible	Видно
 Warn before the battery runs out	Предупреждать до разряда
 Which systems have them	Какие системы их имеют
 White	Белый
+Wood	Дерево
 X7 Game menus	Меню X7 Game
 X7 Game version	Версия X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Собственные файлы X7 Game: настройки, конфигурации эмуляторов, журналы и кэши в X7DATA/system, а также место, которое файловая система карты оставляет себе. Чтобы освободить здесь место, используйте «Очистить кэш» в параметрах страницы «Память» (X).

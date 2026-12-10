@@ -26,8 +26,8 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	devopts.c bugrep.c emptyhome.c \
 	batlog.c batpage.c standby.c handheld.c \
 	hints.c hooks.c textshape.c mirror.c \
-	security.c pinpick.c \
-	views.c listview.c listkit.c viewcards.c
+	security.c pinpick.c secpage.c \
+	views.c listview.c listkit.c viewcards.c sndpage.c
 OBJS = $(SOURCES:.c=.o)
 # every header of the folder, and the generated one: what the test build
 # (make host) rebuilds after; the objects know their own (-MMD below)
@@ -81,8 +81,9 @@ I18N_TSV = $(wildcard $(I18N_DIR)/*.tsv)
 
 all: $(PROGRAM) x7ui
 
+# -pthread: the sounds are played by a thread of their own (sfx.c)
 $(PROGRAM): $(OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) -lm
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) -lm -pthread
 
 # the frontend's names inside move to x7ui__*; they stay global, as MIPS
 # position-independent code needs for what it calls through the GOT

@@ -67,6 +67,12 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 		$(INSTALL) -D -m 0644 $(X7_FRONTEND_FONTS)/$$f \
 			$(TARGET_DIR)/usr/share/x7game/frontend/fonts/$$f; \
 	done
+	# the UI sounds, read by the frontend as they are first played
+	# (assets/sfx: tools/sfx/mksfx.py makes them)
+	for f in $(X7_FRONTEND_ROOT)/assets/sfx/*.wav; do \
+		$(INSTALL) -D -m 0644 "$$f" \
+			$(TARGET_DIR)/usr/share/x7game/frontend/sfx/$$(basename "$$f"); \
+	done
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models/settings
 	for f in $(@D)/models/settings/*.x7m; do \
 		if [ -e "$$f" ]; then \

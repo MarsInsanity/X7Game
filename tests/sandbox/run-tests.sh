@@ -100,6 +100,9 @@ sed -e "s|/usr/share/|@USRSHARE@|g" \
 	-e "s|/share|$T/share|g" \
 	-e "s|@USRSHARE@|$T/usrshare/|g" \
 	-e "s|/run/|$T/run/|g" \
+	-e "s|/usr/lib/libretro/|$T/libretro/|g" \
+	-e "s|/usr/bin/retroarch|$T/bin/stub-retroarch|g" \
+	-e "s|/usr/bin/pcsx4all|$T/bin/stub-pcsx4all|g" \
 	-e "s|^UA_BOOT=.*|UA_BOOT=$T/boot/x7game|" \
 	-e "s|^SANDBOX=.*|SANDBOX=$T/bin/stub-sandbox|" \
 	-e "s|^RELEASE=.*|RELEASE=$T/release|" \
@@ -113,9 +116,29 @@ for a in "\$@"; do printf '%s\n' "\$a"; done > "$T/args"
 env > "$T/env"
 exit 0
 EOF
+# RetroArch for the game launches: what it was given, and the profile
+# config as it was when it started
+cat > "$T/bin/stub-retroarch" <<EOF
+#!/bin/sh
+for a in "\$@"; do printf '%s\n' "\$a"; done > "$T/ra-args"
+cp "$T/run/x7-profile.cfg" "$T/ra-profile" 2>/dev/null
+exit 0
+EOF
+cat > "$T/bin/stub-pcsx4all" <<EOF
+#!/bin/sh
+for a in "\$@"; do printf '%s\n' "\$a"; done > "$T/pc-args"
+exit 0
+EOF
+chmod +x "$T/bin/stub-pcsx4all"
+mkdir -p "$T/libretro" "$T/share/roms/snes"
+: > "$T/libretro/snes9x_libretro.so"
+: > "$T/share/roms/snes/game.sfc"
+cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch.cfg" \
+	"$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch-fixed.cfg" \
+	"$T/usrshare/x7game/"
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
 printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
-chmod +x "$T/bin/stub-sandbox" "$T/bin/mountpoint" "$T/bin/pidof"
+chmod +x "$T/bin/stub-sandbox" "$T/bin/stub-retroarch" "$T/bin/mountpoint" "$T/bin/pidof"
 LOGF=$T/share/system/logs/last-game.log
 
 # one app: <id> then the manifest text on stdin
@@ -131,6 +154,22 @@ launch() {
 	shift
 	rm -f "$T/args" "$T/env"
 	env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" "$@" $LSH "$T/x7-launch" --userapp "$id" \
+		> "$T/out" 2>&1
+	lrc=$?
+}
+# a game in RetroArch: launch_game [env...]; sets lrc
+launch_game() {
+	rm -f "$T/ra-args" "$T/ra-profile" "$T/run/x7-profile.cfg"
+	env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" "$@" $LSH "$T/x7-launch" snes9x \
+		"$T/share/roms/snes/game.sfc" > "$T/out" 2>&1
+	lrc=$?
+}
+# an app tile: launch_tile <retroarch|pcsx4all> [env...]; sets lrc
+launch_tile() {
+	local a=$1
+	shift
+	rm -f "$T/ra-args" "$T/pc-args" "$T/ra-profile"
+	env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" "$@" $LSH "$T/x7-launch" --app "$a" \
 		> "$T/out" 2>&1
 	lrc=$?
 }
@@ -497,6 +536,152 @@ printf '#!/bin/sh\nexit 1\n' > "$T/bin/mountpoint"
 launch hello
 [ "$lrc" = 3 ] && ok "no data partition: refused" || bad "no /share"
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
+
+# The accent for the emulators' pill: x7-launch exports X7_OSD_FILL,
+# _TRACK and _TEXT from /run/x7-accent.state, only when all three are
+# exactly RRGGBB; else none (and none that came from the caller)
+accent_env() {	# accent_env <fill> <track> <text>: what the launch exported
+	local got
+	got=$(grep -E '^X7_OSD_(FILL|TRACK|TEXT)=' "$T/env" 2>/dev/null | sort | tr '\n' ' ')
+	[ "$got" = "${1:+X7_OSD_FILL=$1 X7_OSD_TEXT=${3:-} X7_OSD_TRACK=${2:-} }" ] ||
+		{ echo "accent: got '$got', want '${1:-} ${2:-} ${3:-}'"; return 1; }
+}
+A=$T/run/x7-accent.state
+printf 'fill=0A84FF\ntrack=1c1c1e\ntext=FFFFFF\n' > "$A"
+launch hello
+[ "$lrc" = 0 ] && accent_env 0A84FF 1c1c1e FFFFFF &&
+	ok "accent: all three exported as given" || bad "accent: a good file"
+printf 'text=F0F0F4\nfill=6A5EE0\ntrack=2C2C33' > "$A"	# any order, no last line end
+launch hello
+accent_env 6A5EE0 2C2C33 F0F0F4 && ok "accent: any order, no final line end" ||
+	bad "accent: order"
+rm -f "$A"
+launch hello X7_OSD_FILL=123456 X7_OSD_TRACK=123456 X7_OSD_TEXT=123456
+[ "$lrc" = 0 ] && accent_env && ! grep -q "x7-accent" "$LOGF" &&
+	ok "accent: no file, no variables (not even the caller's)" || bad "accent: no file"
+for bad_file in 'fill=#0A84FF\ntrack=1C1C1E\ntext=FFFFFF\n' \
+	'fill=0A84F\ntrack=1C1C1E\ntext=FFFFFF\n' \
+	'fill=0A84FFF\ntrack=1C1C1E\ntext=FFFFFF\n' \
+	'fill=0A84FG\ntrack=1C1C1E\ntext=FFFFFF\n' \
+	'fill=0A84FF\r\ntrack=1C1C1E\r\ntext=FFFFFF\r\n' \
+	'fill = 0A84FF\ntrack=1C1C1E\ntext=FFFFFF\n' \
+	'fill=0A84FF\ntrack=1C1C1E\n' \
+	''; do
+	printf "$bad_file" > "$A"
+	launch hello
+	if ! { [ "$lrc" = 0 ] && accent_env &&
+	       grep -q "x7-accent.state is not three RRGGBB" "$LOGF"; }; then
+		bad "accent: a bad file was used ($(printf '%s' "$bad_file" | head -c 40))"
+		accent_bad=1
+	fi
+done
+[ "${accent_bad:-0}" = 0 ] &&
+	ok "accent: a bad file (#, 5 or 7 digits, not hex, CRLF, spaces, a key missing, empty) is ignored and logged"
+accent_bad=0
+rm -f "$A"
+
+# B2: in child mode RetroArch's own menu stays shut (its Load Content
+# would start a blocked game) and nothing is saved into the parent's
+# retroarch.cfg; outside it, no such file at all
+LOCK='config_save_on_exit = "false"
+input_menu_toggle = "nul"
+input_menu_toggle_btn = "nul"
+input_menu_toggle_axis = "nul"
+input_menu_toggle_mbtn = "nul"
+input_close_content = "nul"
+input_close_content_btn = "nul"
+input_close_content_axis = "nul"
+input_close_content_mbtn = "nul"
+input_menu_toggle_gamepad_combo = "0"
+input_autodetect_enable = "false"
+quit_on_close_content = "1"
+load_dummy_on_core_shutdown = "false"
+pause_on_disconnect = "false"
+network_cmd_enable = "false"
+menu_show_load_content = "false"
+menu_show_load_core = "false"
+content_show_history = "false"
+content_show_playlists = "false"'
+has_lock() {	# the profile RetroArch started with holds every lock line
+	local l
+	[ -f "$T/ra-profile" ] || return 1
+	printf '%s\n' "$LOCK" | while IFS= read -r l; do
+		grep -qxF -- "$l" "$T/ra-profile" || { echo "missing: $l"; exit 1; }
+	done
+}
+appended() { grep -A1 -x -- --appendconfig "$T/ra-args" 2>/dev/null | tail -n 1; }
+launch_game
+[ "$lrc" = 0 ] && [ -f "$T/ra-args" ] && [ ! -e "$T/ra-profile" ] &&
+	[ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg" ] &&
+	ok "RetroArch, not child mode: no profile config, the menu as usual" ||
+	{ cat "$T/out"; bad "RetroArch outside child mode (rc $lrc, append '$(appended)')"; }
+launch_game X7_SAVE_PROFILE=kid
+[ "$lrc" = 0 ] && has_lock &&
+	grep -qx "savefile_directory = \"$T/share/saves-kid\"" "$T/ra-profile" &&
+	[ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg|$T/run/x7-profile.cfg" ] &&
+	! grep -qx -- --load-menu-on-error "$T/ra-args" &&
+	ok "RetroArch, save profile: its folders, the menu shut, nothing saved, a failed load quits" ||
+	{ cat "$T/ra-profile" 2>/dev/null; bad "RetroArch child profile (rc $lrc)"; }
+launch_game X7_SAVE_PROFILE='bad word!'
+[ "$lrc" = 0 ] && has_lock && ! grep -q '^savefile_directory' "$T/ra-profile" &&
+	ok "RetroArch, an invalid save profile: still child mode, the parent's folders" ||
+	{ cat "$T/ra-profile" 2>/dev/null; bad "RetroArch with a bad profile (rc $lrc)"; }
+printf 'version=1\nchild=1\n' > "$T/boot/x7game/security"
+launch_game
+[ "$lrc" = 0 ] && has_lock && ! grep -q '^savefile_directory' "$T/ra-profile" &&
+	ok "RetroArch, child mode without a profile: the menu shut, the parent's folders" ||
+	{ cat "$T/ra-profile" 2>/dev/null; bad "RetroArch child mode from the security file (rc $lrc)"; }
+printf 'version=1\nchild=0\n' > "$T/boot/x7game/security"
+launch_game
+[ "$lrc" = 0 ] && [ ! -e "$T/ra-profile" ] &&
+	ok "RetroArch, child=0: no profile config" || bad "RetroArch with child=0"
+
+# The app tiles (the emulators' own menus load any game): never for a
+# child, exit 6 before anything starts; outside child mode as before, and
+# a game in the same emulator still starts in child mode
+tile_refused() {	# <app>: refused with exit 6, nothing started, said so
+	[ "$lrc" = 6 ] && [ ! -e "$T/ra-args" ] && [ ! -e "$T/pc-args" ] &&
+		grep -qx "X7 Game: app $1: not started: not available in child mode" "$LOGF" &&
+		grep -q "not available in child mode" "$T/out"
+}
+for a in retroarch pcsx4all; do
+	printf 'version=1\nchild=1\n' > "$T/boot/x7game/security"
+	launch_tile $a
+	tile_refused $a && ok "--app $a, child=1: refused (exit 6), nothing started" ||
+		{ cat "$T/out"; bad "--app $a in child mode (rc $lrc)"; }
+	rm -f "$T/boot/x7game/security"
+	launch_tile $a X7_SAVE_PROFILE=kid
+	tile_refused $a && ok "--app $a, a save profile: refused (exit 6)" ||
+		bad "--app $a with a save profile (rc $lrc)"
+	launch_tile $a X7_SAVE_PROFILE='bad word!'
+	tile_refused $a && ok "--app $a, an invalid save profile: refused (exit 6)" ||
+		bad "--app $a with a bad profile (rc $lrc)"
+	printf 'version=1\nchild=0\n' > "$T/boot/x7game/security"
+	launch_tile $a
+	if [ "$lrc" = 0 ] && { [ -e "$T/ra-args" ] || [ -e "$T/pc-args" ]; }; then
+		ok "--app $a, child=0: started as before"
+	else
+		cat "$T/out"; bad "--app $a with child=0 (rc $lrc)"
+	fi
+done
+grep -qx -- --menu "$T/ra-args" 2>/dev/null || launch_tile retroarch
+grep -qx -- --menu "$T/ra-args" && ok "--app retroarch outside child mode opens its menu" ||
+	bad "--app retroarch without --menu"
+printf 'version=1\nchild=1\n' > "$T/boot/x7game/security"
+launch_game
+[ "$lrc" = 0 ] && [ -e "$T/ra-args" ] && has_lock &&
+	ok "child=1: a game in RetroArch still starts (with the menu shut)" ||
+	bad "child=1: the game did not start (rc $lrc)"
+mkdir -p "$T/share/roms/psx"
+: > "$T/share/roms/psx/game.cue"
+rm -f "$T/pc-args"
+env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" $LSH "$T/x7-launch" pcsx4all \
+	"$T/share/roms/psx/game.cue" > "$T/out" 2>&1
+lrc=$?
+[ "$lrc" = 0 ] && grep -qx -- -iso "$T/pc-args" 2>/dev/null &&
+	ok "child=1: a game in PCSX4All still starts" ||
+	{ cat "$T/out"; bad "child=1: the PCSX4All game did not start (rc $lrc)"; }
+rm -f "$T/boot/x7game/security"
 }
 
 # shell and awk: dash with GNU awk and mawk, then BusyBox's own ash and awk

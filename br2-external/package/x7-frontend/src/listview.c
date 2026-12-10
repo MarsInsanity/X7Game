@@ -31,11 +31,10 @@
 #include "viewcards.h"
 #include "views.h"
 
-/* the rows: listkit's roomy ones (Storage's look, a little taller) */
-static const struct lk_rows *const LV = &lk_rows48;
-#define LIST_Y		LK_Y	/* rows of ROW_H from here */
-#define ROW_H		(LV->row_h)
-#define LIST_ROWS	(LV->rows)
+/* the rows: listkit's 56 px ones with a second line, 40 px with the name
+ * alone (struct lk_var: vs, vg below) */
+static const struct lk_rows *const LV = &lk_rows56;
+#define LIST_Y		LK_Y	/* the rows from here, as tall as six of LV */
 #define LIST_X0		10
 #define LIST_X1		390
 #define TRACK_X		395
@@ -485,29 +484,78 @@ static int col_rows(struct col *c, int *y0, int *y1)
 
 /* ------------------------------------------------------------ the rows */
 
+/* A game's row has a second line when the list knows something of it
+ * (stars, a year, a genre) or it does not start ("Not supported"): 56 px;
+ * a name alone is a 40 px row. Every system's row says its number of
+ * games: all tall. */
+static int game_tall(int i)
+{
+	const struct gmeta *m = &cur_games[i].meta;
+
+	return (m->flags & GMETA_UNSUPPORTED) || m->rating >= 0 || m->year ||
+	       m->genre[0];
+}
+
+static struct lk_var vs = { .g = &lk_rows56, .s = &lk_rows56_short };
+static struct lk_var vg = { .g = &lk_rows56, .s = &lk_rows56_short,
+			    .tall = game_tall };
+
 struct rows {
-	float pos;		/* the first row on screen, gliding */
-	int first;		/* where it heads */
+	struct lk_var *v;
+	const char *what;	/* the test build's word for it */
+	float pos;		/* the first pixel on screen, gliding */
+	int off;		/* where it heads: a row's top */
 	struct glide g;
 	long long seen;		/* when it was last drawn or ticked */
+#ifdef X7_HEADLESS
+	int lsel, loff, ln;	/* the resting place last said */
+#endif
 };
 
-static struct rows rs, rg;
+static struct rows rs = { .v = &vs, .what = "sys" };
+static struct rows rg = { .v = &vg, .what = "games" };
+
+/* the list's rows as they are now: the tops worked out again only when
+ * the list changed (another system, a scan, the hide filter, a delete, a
+ * rename: games_lists_gen) */
+static struct lk_var *rows_sync(struct rows *r, int n)
+{
+	if (r == &rg)
+		lk_var_sync(r->v, n, games_lists_gen ^ (unsigned)cur_sys << 20,
+			    cur_games);
+	else
+		lk_var_sync(r->v, n, 0, NULL);
+	return r->v;
+}
 
 /* where the rows are this frame; 1 while they glide */
 static int rows_step(struct rows *r, int sel, int n, double dt)
 {
 	long long now = now_ms();
 	int away = now - r->seen > AWAY_MS;
+	struct lk_var *v = rows_sync(r, n);
 
 	r->seen = now;
-	lk_first_follow_g(LV, &r->first, sel, n);
+	lk_var_follow(v, &r->off, sel);
+#ifdef X7_HEADLESS
+	/* the test build says where the pick rests: its row's place on the
+	 * screen and its height (the pictures are checked against it) */
+	if (n > 0 && (sel != r->lsel || r->off != r->loff || n != r->ln)) {
+		r->lsel = sel;
+		r->loff = r->off;
+		r->ln = n;
+		fprintf(stderr, "x7fe: t=%lld ms: listview rows %s sel=%d "
+			"off=%d y=%d h=%d n=%d\n", now_ms(), r->what, sel,
+			r->off, LIST_Y + lk_var_top(v, sel) - r->off,
+			lk_var_h(v, sel), n);
+	}
+#endif
 	if (away || motion_level() == MOTION_MAX) {
-		r->pos = (float)r->first;
+		r->pos = (float)r->off;
 		memset(&r->g, 0, sizeof(r->g));
 		return 0;
 	}
-	return glide_step(&r->g, &r->pos, (float)r->first,
+	return glide_step(&r->g, &r->pos, (float)r->off,
 			  dt * (double)motion_speed(), EASE_SCROLL);
 }
 
@@ -527,27 +575,34 @@ static int row_x1(void)
 static void rows_draw(struct rows *r, int sel, int n,
 		      void (*row)(int i, int y, int picked))
 {
-	int cx0, cy0, cx1, cy1, y0, y1, i, i0, dy = views_place.rows_dy;
+	int cx0, cy0, cx1, cy1, y0, y1, i, y, off, dy = views_place.rows_dy;
+	int view;
+	struct lk_var *v;
 	char buf[24];
 
 	if (now_ms() - r->seen > AWAY_MS || placed())
 		rows_step(r, sel, n, 0);	/* a picture of the page */
+	v = rows_sync(r, n);
+	view = lk_var_view(v);
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	y0 = cy0 > LIST_Y ? cy0 : LIST_Y;
-	y1 = cy1 < LIST_Y + LIST_ROWS * ROW_H ? cy1 :
-		 LIST_Y + LIST_ROWS * ROW_H;
+	y1 = cy1 < LIST_Y + view ? cy1 : LIST_Y + view;
 	if (y0 < y1) {
 		gfx_set_clip(cx0, y0, cx1 < TRACK_X + 6 ? cx1 : TRACK_X + 6,
 			     y1);
-		i0 = (int)floorf(r->pos - (float)dy / ROW_H) - 1;
-		for (i = i0 < 0 ? 0 : i0;
-		     i < n && i <= i0 + LIST_ROWS + 2; i++)
-			row(i, LIST_Y + dy + (int)lroundf(((float)i - r->pos) *
-							  ROW_H), i == sel);
+		/* from the row at the list's top (a page moving down shows
+		 * rows from above it) to the first below the list */
+		off = (int)lroundf(r->pos);
+		for (i = n > 0 ? lk_var_at(v, off - dy) : 0; i < n; i++) {
+			y = LIST_Y + dy + lk_var_top(v, i) - off;
+			if (y >= LIST_Y + view)
+				break;
+			row(i, y, i == sel);
+		}
 		/* the track goes with the rows sideways; in a move up or
 		 * down the rows alone go (the track would stand still) */
 		if (!dy)
-			lk_track_g(LV, r->pos, n, TRACK_X + views_place.rows_dx);
+			lk_var_track(v, r->pos, TRACK_X + views_place.rows_dx);
 		gfx_set_clip(cx0, cy0, cx1, cy1);
 	}
 	/* where the pick is, as the carousel says it (the page at rest) */
@@ -624,7 +679,7 @@ static void sys_row(int i, int y, int picked)
 
 	if (!s)
 		return;
-	lk_row_back_g(LV, x0, x1, y, picked);
+	lk_var_back(&vs, i, x0, x1, y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, w, s->name);
 	gfx_text(x0 + LV->inset, y + LV->name_y, 16, picked ? C_ACCENT : C_INK,
 		 buf);
@@ -679,10 +734,9 @@ static int sys_key(int k)
 		s++;
 		break;
 	case K_LEFT:
-		s -= LIST_ROWS;
-		break;
 	case K_RIGHT:
-		s += LIST_ROWS;
+		/* a screen's height of rows */
+		s = lk_var_page(rows_sync(&rs, n), s, k == K_RIGHT ? 1 : -1);
 		break;
 	case K_L2:
 		s -= 5;
@@ -768,7 +822,7 @@ static void game_row(int i, int y, int picked)
 	int x0 = row_x0(), x = x0 + LV->inset;
 	int w = row_x1() - x0 - 2 * LV->inset, sw = 0;
 
-	lk_row_back_g(LV, x0, row_x1(), y, picked);
+	lk_var_back(&vg, i, x0, row_x1(), y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, w, g->name);
 	/* a set no core here runs: greyed, and why in place of what is
 	 * known of it */
@@ -780,9 +834,10 @@ static void game_row(int i, int y, int picked)
 		return;
 	}
 	meta_text(t, sizeof(t), m, m->rating >= 0);
-	/* a game the list knows nothing about: its name in the middle */
+	/* a game the list knows nothing about: its name in the middle of
+	 * its short row (game_tall()) */
 	if (m->rating < 0 && !t[0]) {
-		gfx_text(x, y + LV->mid_y, 16, ink, buf);
+		gfx_text(x, y + lk_var_geom(&vg, i)->mid_y, 16, ink, buf);
 		return;
 	}
 	gfx_text(x, y + LV->name_y, 16, ink, buf);
@@ -877,10 +932,10 @@ static int games_key(int k)
 		s++;
 		break;
 	case K_LEFT:
-		s -= LIST_ROWS;
-		break;
 	case K_RIGHT:
-		s += LIST_ROWS;
+		/* a screen's height of rows: more of the short ones */
+		s = lk_var_page(rows_sync(&rg, cur_ngames), s,
+				k == K_RIGHT ? 1 : -1);
 		break;
 	case K_L2:
 	case K_R2:
@@ -924,6 +979,11 @@ static int games_rows(int *y0, int *y1)
 static void games_release(void)
 {
 	col_free(&cg);
+	/* the tops go too (up to 16 KB): worked out again when shown */
+	free(vg.top);
+	vg.top = NULL;
+	vg.cap = 0;
+	vg.built = 0;
 }
 
 const struct view listview_games = {

@@ -295,11 +295,16 @@ static void frame_ticks(double dt)
 	if (views_tick(dt))
 		ui_seq++;	/* a list glides, or its shelf has news */
 	frametime_tick();
-	{
+	/* the status bar's minute: a new one redraws the frame - only
+	 * while the bar shows the time (clock_show); otherwise it stays -1
+	 * and nothing wakes for it */
+	if (ui_clock_shown()) {
 		struct tm tm;
 
 		sysclock_now(&tm);
 		minute = tm.tm_min;
+	} else {
+		minute = -1;
 	}
 
 	/* the smooth scrolling (FastOutSlowIn) and the floating envelope */

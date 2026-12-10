@@ -25,6 +25,7 @@
 #include "gamelist.h"
 #include "i18n.h"
 #include "labels.h"
+#include "security.h"
 
 #define SYSTEMS_FILE	"/usr/share/x7game/systems.txt"
 #define MODELS_DIR	"/usr/share/x7game/frontend/models"
@@ -45,6 +46,7 @@ static int model_failed[G_MAX_SYSTEMS];	/* bad file or no memory */
 /* the game lists, built when a system is first opened and kept; keyed
  * by the system's own index, as the models are */
 struct ggame *lists[G_MAX_SYSTEMS];
+unsigned games_lists_gen;
 int listn[G_MAX_SYSTEMS];
 
 /* prefix every absolute path with $X7FE_ROOT in a headless build */
@@ -327,6 +329,51 @@ static void display_name(char *dst, size_t n, const char *file)
 	snprintf(dst, n, "%s", buf);
 }
 
+/* the entry key of the game whose file is <file>, under the system
+ * folder <base>: its file name, or the sub-folder's name for a
+ * sub-folder game - the key the gamelist and security.c use. The file
+ * must be under <base> (games_entry() has checked the same); 0 ok,
+ * -1 it is not */
+static int entry_key_of(const char *base, const char *file,
+			char *dst, size_t n)
+{
+	size_t bl = strlen(base);
+	const char *rel, *slash;
+
+	if (strncmp(file, base, bl) || file[bl] != '/')
+		return -1;
+	rel = file + bl + 1;
+	slash = strchr(rel, '/');
+	if (slash)
+		snprintf(dst, n, "%.*s", (int)(slash - rel), rel);
+	else
+		snprintf(dst, n, "%s", rel);
+	return 0;
+}
+
+/* child mode's rule on the games of one system: what it hides goes, and
+ * the count follows (the same shape as gmeta_keep_shown()). Outside
+ * child mode every game passes, so the list is left alone */
+static int sec_keep_shown(struct ggame *g, int ng, const char *base,
+			  const char *folder)
+{
+	int i, w = 0;
+
+	if (!sec_child_on())
+		return ng;
+	for (i = 0; i < ng; i++) {
+		char entry[G_ENTRY_MAX];
+
+		if (entry_key_of(base, g[i].file, entry, sizeof(entry)) ||
+		    !sec_game_visible(folder, entry))
+			continue;
+		if (w != i)
+			g[w] = g[i];
+		w++;
+	}
+	return w;
+}
+
 /* the games of the folder <base>, the rom folder of the system <folder>
  * (a systems.txt folder name): the entries of read_dir() turned into
  * games. A sub-folder is one game when it holds a startable file (the
@@ -334,9 +381,10 @@ static void display_name(char *dst, size_t n, const char *file)
  * hidden by the rules above; one level deep), otherwise it is left out.
  * When a CD image is in the folder, the tracks are skipped. Sorted by
  * display name. Returns the count; *out: malloc'd (the caller frees), or
- * NULL to only count. */
+ * NULL to only count. <sec_filter>: child mode's rule applies too
+ * (security.h); 0 for the Security page, which lists what it hides. */
 static int scan_games(const char *base, const char *folder,
-		      struct ggame **out)
+		      struct ggame **out, int sec_filter)
 {
 	struct ent *e = NULL;
 	struct ggame *g;
@@ -410,6 +458,8 @@ static int scan_games(const char *base, const char *folder,
 	}
 	/* what is hidden goes before the count and the sort */
 	ng = gmeta_keep_shown(g, ng);
+	if (sec_filter)
+		ng = sec_keep_shown(g, ng, base, folder);
 	free(e);
 	if (ng > 1)
 		qsort(g, ng, sizeof(g[0]), by_game);
@@ -474,7 +524,7 @@ int games_init(void)
 
 			snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
 			path_of(full, sizeof(full), path);
-			s->ngames = scan_games(full, folder, NULL);
+			s->ngames = scan_games(full, folder, NULL, 1);
 		}
 	}
 	fclose(f);
@@ -516,6 +566,52 @@ int games_sys_index(int i)
 	return shown[i];
 }
 
+int games_total(void)
+{
+	return nsys;
+}
+
+/* the i-th system the card has (0..games_total()-1), shown or not, in
+ * the order of systems.txt: the Security page lists them all */
+const struct gsystem *games_sys(int i)
+{
+	if (i < 0 || i >= nsys)
+		return NULL;
+	return &sys[i];
+}
+
+/* the games of one system folder as the card holds them, with only
+ * Customization's hiding (gmeta.h) and no child mode's rule: the
+ * Security page needs the games child mode hides now, to allow them.
+ * The list is malloc'd (the caller frees); the count comes back, or
+ * -1 out of memory or the folder is not one of the card's systems */
+int games_scan_folder(const char *folder, struct ggame **out)
+{
+	char path[300], full[600];
+
+	if (!folder || !games_sys_folder(folder))
+		return -1;
+	snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
+	path_of(full, sizeof(full), path);
+	return scan_games(full, folder, out, 0);
+}
+
+/* the entry key of the game <g> of the system folder <folder> (the key
+ * games_scan_folder() listed): its file name, or the sub-folder's name
+ * for a sub-folder game - the key the gamelist and security.c use.
+ * 0 ok, -1 the game is not under the folder */
+int games_key_of(const char *folder, const struct ggame *g,
+		 char *dst, size_t n)
+{
+	char tmp[300], base[600];
+
+	if (!folder || !g)
+		return -1;
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
+	path_of(base, sizeof(base), tmp);
+	return entry_key_of(base, g->file, dst, n);
+}
+
 const struct ggame *games_list(int i, int *n)
 {
 	char path[300], full[600];
@@ -532,11 +628,12 @@ const struct ggame *games_list(int i, int *n)
 
 		snprintf(path, sizeof(path), "%s/%s", ROMS, s->folder);
 		path_of(full, sizeof(full), path);
-		ng = scan_games(full, s->folder, &g);
+		ng = scan_games(full, s->folder, &g, 1);
 		if (!g)
 			return NULL;		/* out of memory: nothing shown */
 		lists[si] = g;
 		listn[si] = ng;
+		games_lists_gen++;
 	}
 	*n = listn[si];
 	return lists[si];
@@ -933,6 +1030,7 @@ int games_rename(int i, int g, const char *name)
 	}
 	if (ng > 1)
 		qsort(list, (size_t)ng, sizeof(*list), by_game);
+	games_lists_gen++;	/* the same array, its rows moved */
 	/* the list moved: the cached labels are keyed by the game's
 	 * place in it, so they would show the wrong picture - the
 	 * slots of this system go (keyed by the system, not by its
@@ -957,7 +1055,7 @@ static void games_recount(int i, const char *base)
 	int si = shown[i], j;
 
 	games_reload(i);
-	sys[si].ngames = scan_games(base, sys[si].folder, NULL);
+	sys[si].ngames = scan_games(base, sys[si].folder, NULL, 1);
 	nshown = 0;
 	for (j = 0; j < nsys; j++)
 		if (sys[j].ngames > 0)

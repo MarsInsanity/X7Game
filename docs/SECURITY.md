@@ -57,8 +57,8 @@ visible as `X7GAME/x7game/` on a PC):
 
 | File | Holds | Written |
 |---|---|---|
-| `/boot/x7game/security` | PIN hash + salt, attempts, child mode on/off and its lists, the play allowance | when the parent changes something, on a wrong PIN, when the PIN is entered |
-| `/boot/x7game/playtime` | this round's played, rested and rest-needed seconds | every 15 s of counting, when a game ends, when the rest completes |
+| `/boot/x7game/security` | PIN hash + salt, attempts, child mode on/off and its lists, the play allowance | when the parent changes something, on every wrong PIN, when the right PIN clears a count |
+| `/boot/x7game/playtime` | this round's played, rested and rest-needed seconds | every 90 s of counting, when a game ends, when the rest completes |
 
 **Why the boot partition and not X7DATA:** the lock has to be there before
 X7DATA is. X7DATA can be missing, unformatted, pulled mid-game or turned
@@ -66,13 +66,26 @@ read-only by an exFAT error, and the console must still boot locked and
 still know how much was played. The boot partition is the one that must be
 present for the console to start at all; the clock, the theme, the language
 and the brightness already live there for the same reason. It is also the
-partition the recovery story names (one file to delete, see 3.6).
+partition the recovery story names (the security files to delete, see 3.6).
 
-Both files are plain ASCII `key=value`, one key per line, written whole to a
-temporary file and renamed into place (a power cut leaves the old file or
-the new one, never half). A key this build does not know is dropped when the
-file is rewritten; unlike `x7-settings.cfg`, these two files belong to the
-program, not to the user.
+Both files are plain ASCII `key=value`, one key per line, written whole to
+a temporary file beside the file written (`security.tmp` beside
+`security`; not a dot file, so a PC shows it), synced and renamed into
+place: a power cut leaves the old file or the new one, never half. A crash
+between the write and the rename can leave that temporary file behind. If
+`security` is then still there and reads fine, it is the last good file and
+the next start deletes the leftover (kept, it could bring an old PIN back
+the day the parent deletes `security` on a PC). If `security` is missing,
+a whole `security.tmp` is renamed into its place, so the settings are not
+lost; a damaged one is read for what parses, like a damaged file. A key this build does not know is
+dropped when the file is rewritten; unlike `x7-settings.cfg`, these two
+files belong to the program, not to the user. A file that is there but
+cannot be read whole - a read error, one too big for this build, a NUL in
+it - is damaged: the lines that do parse still load, so the lock does not
+fail open over a NUL tail, but the console writes nothing until the PIN has
+been entered in this session; what it can only guess at is not written over
+the parent's file. A file that cannot be opened at all is never mistaken
+for "no file": the boot stays locked.
 
 Exact formats are in section 8.
 
@@ -173,28 +186,47 @@ into Games.
 
 ### 3.5 Wrong tries and waiting
 
-- Five tries, then a cool-down: **30 s, 60 s, 2 min, 4 min, 10 min**, and
-  10 min for every failure after that. The screen counts down; A does
-  nothing until it reaches zero.
-- The wait is a wall-clock time, so a restart does not skip it - as long as
-  the clock is set. With the clock unset (fresh card, first start) the wait
-  lives in RAM and a restart does clear it. That is accepted: a reboot
-  costs a boot, buys five more tries against a 4-digit PIN, and the child
-  who thinks of rebooting has usually already been stopped by the lock
-  screen itself.
+- Five wrong tries **in one run** start a cool-down, and its length is set
+  by the tries on the card, across runs: **30 s, 60 s, 2 min, 4 min,
+  10 min**, and 10 min for every failure after that (the count doubles the
+  wait per lifetime wrong try, capped at 10 min). The screen shows a
+  countdown; A does nothing until it reaches zero. The "tries left" count
+  on the screen is this run's: five wrong tries in one run start the wait;
+  after a wait one try is taken ("tries left: 1"), and a wrong one waits
+  again.
+- Every wrong try is written to the card at once (`fail`). A restart does
+  not restore the short cool-down: the level comes from that lifetime
+  count, so four wrong tries, a restart and one more are already past the
+  first level. The wait itself is a wall-clock time, so
+  a restart does not skip it - as long as the clock is set. With the clock
+  unset (fresh card, first start) the wait lives in RAM and a restart does
+  clear it; the level the next wait starts from does not, because it is on
+  the card. That is accepted: a reboot costs a boot, buys five more tries
+  against a 4-digit PIN, and the child who thinks of rebooting has usually
+  already been stopped by the lock screen itself.
 - A right PIN clears the count (and the stored cool-down).
+- A wait never ends more than 10 min from now: a stored end further out (a
+  clock set wrongly and then corrected, a hand edit) is pulled in to 10 min
+  and runs out like any other.
 - Every wrong try costs one 0.2 s KDF, not more, so a child holding A
   cannot burn the battery.
 
 ### 3.6 Forgetting the PIN: the recovery
 
-**Delete `X7GAME/x7game/security` on a PC.** The console then starts with
+**Delete the security files in `X7GAME/x7game` on a PC**: `security`, and
+`security.tmp` if a crash left one beside it. The console then starts with
 no PIN, no child mode and no limit; the games are untouched. That is the
 whole recovery, and it is deliberate: no reset button, no secret code and no
 "forgot PIN" link, because each of those would be a way for the child to get
 in too. It also means this file is the one thing to keep a copy of if the
 parent ever changes the PIN and forgets it (a copy back restores the old
 PIN, lists and limit).
+
+A security file that is there but cannot be read at all (a card error, a
+file the console has no right to open) keeps the start-up lock up - it is
+never taken for "no PIN". The lock then shows no wheel, as no PIN can be
+checked; it says "Security settings could not be read" and "Delete the
+security files in X7GAME/x7game on a PC."
 
 Deleting `X7GAME/x7game/playtime` resets **this round's** play time (the
 allowance starts from zero and any lock lifts), which is also useful when
@@ -209,8 +241,8 @@ four things:
    the only tab left.
 2. **Apps are chosen one by one.** The parent lists the apps a child may
    use (4.1); the Apps tab disappears only when no app the card has is
-   visible. Hiding RetroArch also closes the card browser its menu is
-   (1).
+   visible. RetroArch, whose menu is the card browser (1), and PCSX4All
+   are never available in child mode (4.1).
 3. **Systems and games are hidden** as the parent chose them (below).
 4. **The play time allowance is active** (section 5).
 
@@ -234,8 +266,16 @@ forth loses nothing:
 | An app is | visible unless the parent blocked it | visible only if the parent allowed it |
 | A new game in an allowed system | visible | visible |
 | A new game in a blocked / unlisted system | hidden | hidden |
-| A new app | visible | hidden until the parent allows it |
+| A new app | visible, except the two built-in emulators (below) | hidden until the parent allows it (same exception) |
 | A new system added later | visible | hidden until the parent allows it |
+
+The exception in that last app row is the owner's decision: RetroArch and
+PCSX4All, the two built-in emulators, are **never available in child
+mode**, whatever the lists say. The Apps page greys their rows out with
+"Not available in child mode", the review list does not count them on the
+visible side, and `x7-launch` refuses them too. RetroArch's menu is the
+card browser (4 above): the decision is that the child never gets either
+of them - allowing them in the lists does not change that.
 
 In **Block selected** a blocked system hides all of its games, and single
 games can be blocked inside a system that stays visible.
@@ -248,10 +288,11 @@ allowed can be allowed on its own; its system then shows, with only that
 game in it.
 
 Apps follow the same shape in both modes, on their own list: Block mode
-hides the apps on it, Allow mode shows only the apps on it. An app is
-identified by the id it is started with (the `<id>` of
-`Exec=x7-launch --app <id>`, or the `.app` file's name without its
-extension).
+hides the apps on it, Allow mode shows only the apps on it. The two built-in
+emulators are the exception (above): in child mode they are never available,
+whatever this shape says. An app is identified by the id it is started with
+(the `<id>` of `Exec=x7-launch --app <id>`, or the `.app` file's name
+without its extension).
 
 This covers both cases with one rule set: "Block selected" for taking away
 a few games, "Allow selected" for when almost everything should go.
@@ -271,10 +312,14 @@ which is to say the parent has already entered it):
   6; 4 suggested), then opens the wheel twice (enter, then again to
   confirm). The row's subtitle shows "PIN, 4 digits" (its own length).
 - **Change PIN / Remove PIN** (asks for the current PIN; Remove asks for a
-  confirmation as well; Change asks the length again).
-- **Child mode**: a switch. Below it, when it is on:
+  confirmation as well; Change asks the length again). Changing the PIN
+  keeps child mode and its lists - the parent's rules are not a leftover
+  of the old PIN. Removing the PIN takes child mode with it.
+- **Child mode**: a switch. Below it, always:
   - **Block selected / Allow selected**: two radio cards, with one line
-    each explaining the rule above.
+    each explaining the rule (4.1). The rule is visible and settable with
+    child mode off too: it is what child mode will do, and the parent
+    sets it before turning child mode on.
   - **Allowed systems**: every system the card has, with a switch each,
     plus a search field like the Games page. A switch that is on means
     "this system is usable in child mode, with all its games". Off means
@@ -283,22 +328,24 @@ which is to say the parent has already entered it):
     because one of its games was allowed on its own; the review list shows
     exactly that.
   - **Allowed apps**: every `.app` the card has, with a switch each (the
-    same switch meaning as the systems). Hiding RetroArch is the way to
-    take the card browser away, and the row says so.
+    same switch meaning as the systems). The two built-in emulators are
+    greyed, their switches off and inert, with "Not available in child
+    mode" (4.1): the parent sees it here, with child mode off, before
+    handing the console over. The review list does not show them.
   - **Allowed games**: the review list (4.3), grouped by system.
 - **Play time**: Off, 30 min, 1 h, 1 h 30, 2 h, 3 h, and a row showing this
   round's usage ("1 h 12 m of the 2 h allowance played") and, while the
   console is locked, the rest left. Under it, always: "The time only
   counts while the console is on".
-- A short paragraph at the bottom: "Forgot the PIN? Delete
-  X7GAME/x7game/security on a PC."
+- Two short lines at the bottom: "Forgot the PIN?" and "Delete the
+  security files in X7GAME/x7game on a PC." (3.6).
 
 Per-game choices are made on these pages, not in a game's own options panel:
 that panel stays about the game (its emulator, its cartridge colour).
 
-The page opens with `pd_security` in `setpages.c`; today that page is the
-"coming soon" placeholder. It follows the Settings pages' look (rows,
-switches, cards).
+The page is `pd_security` in `secpage.c`, and the Settings list opens it -
+the "coming soon" placeholder is gone. It follows the Settings pages' look
+(rows, switches, cards).
 
 ### 4.3 The review list ("what a child can use")
 
@@ -355,7 +402,7 @@ Two honest gaps:
 - A game started **from the USB shell** (not through the frontend) is not
   counted, because no frontend is waiting on it.
 - If the frontend is killed while a game runs, the time since the last
-  write (at most 15 s) is lost. A restart picks the count up from the
+  write (at most 90 s) is lost. A restart picks the count up from the
   card, so a crash in the in-game menu costs the same few seconds and
   nothing more.
 
@@ -393,8 +440,8 @@ once, and a fresh allowance begins.
 ### 5.3 Persistence
 
 `played_ms`, `rest_ms` and `rest_need_ms` are kept in memory and written to
-`playtime` **every 15 s of counting** (play or rest) and whenever a game
-ends; the rest completing writes at once. 15 s is short enough that a
+`playtime` **every 90 s of counting** (play or rest) and whenever a game
+ends; the rest completing writes at once. 90 s is short enough that a
 reboot does not buy meaningful time and long enough that the FAT writes
 stay negligible (about four small writes a minute while counting, and none
 otherwise). A reboot reloads both counters: a lock that was up when the
@@ -627,6 +674,7 @@ fail=0
 fail_until=0
 child=0
 mode=block
+limit_min=120
 block_sys=nes
 block_sys=snes
 block_game=nes/Super Mario Bros.nes
@@ -636,9 +684,12 @@ allow_game=psx/Metal Gear Solid.cue
 allow_hide_game=gb/Zelda.gb
 block_app=retroarch
 allow_app=pcsx4all
-limit_min=120
 ```
 
+- The order above is the write order: scalars first, lists last. A power
+  cut between the temporary file's write and the rename leaves a
+  truncated temporary file, and the next start reads that one (2 above) -
+  the settings that survive are the ones worth keeping.
 - `mode` is `block` or `allow`; each mode writes only its own list keys.
 - `block_sys` / `allow_sys` values are `/share/roms` folder names.
 - `*_game` values are `<folder>/<entry>`, where entry is the game's file
@@ -647,9 +698,10 @@ limit_min=120
 - `block_app` / `allow_app` values are app ids (the `<id>` of
   `Exec=x7-launch --app <id>`, or the `.app` file's name without its
   extension).
-- `fail` is a lifetime count of wrong tries (for diagnostics; the
-  per-boot count is in RAM); `fail_until` is a wall time and is written
-  only when the clock is set.
+- `fail` is a lifetime count of wrong tries, and the cool-down's level
+  comes from it (3.5), so a restart does not restore the short cool-down;
+  the per-boot count that triggers the cool-down is in RAM. `fail_until`
+  is a wall time and is written only when the clock is set.
 - `limit_min` is 0 (off) or 1..1440; the Settings page offers 0, 30, 60,
   90, 120 and 180 minutes.
 
@@ -871,8 +923,9 @@ category adds a "Saves (child)" sub-total from `/share/saves-child`, and
 the delete confirmation's extra line removes the same base names there
 (6.3). No security API is involved; the path is fixed.
 
-`setpages.c`: `pd_security` becomes the page described in 4.2 (the
-placeholder `security_build()` goes).
+`secpage.c`: the page described in 4.2 - done (G5). The `setpages.c`
+placeholder is gone; the Settings list opens `pd_security` from
+`secpage.c`.
 
 ## 10. Open questions for the owner
 

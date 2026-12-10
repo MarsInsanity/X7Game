@@ -13,8 +13,12 @@ fails = 0
 # the palettes (theme.c)
 SEL = {'L': (0xB5, 0xB6, 0xE4), 'D': (0x2D, 0x2A, 0x5A)}
 BG = {'L': (0xFF, 0xFF, 0xFF), 'D': (0x12, 0x12, 0x14)}
-LIST_Y, ROW_H, ROWS = 78, 48, 7	# listkit.h
+LIST_Y, ROW_H, ROWS = 78, 56, 6	# listkit.h: lk_rows56
+VIEW = ROW_H * ROWS		# the rows' pixels on screen
+SHORT_H = 40			# lk_rows56_short: a name alone
+BAND_DY = {56: 4, 40: 3}	# the band's inset in each
 SEL_X = 375		# inside a picked row's band, right of any text
+TRACK_X = 396		# inside the track (listview.c: TRACK_X 395, 4 wide)
 COL = (404, 74, 640, 210)	# the shelf column above its front
 
 
@@ -50,7 +54,7 @@ def near(a, b, tol=12):
 
 
 def picked_row(img, th):
-    """the screen row (0..6) whose band has the selection colour; None
+    """the screen row (0..5) whose band has the selection colour; None
     when no row has it, -1 without the snapshot"""
     if img is None:
         return -1
@@ -99,6 +103,70 @@ def missing(tag):
             re.findall(r'snapshot (\S+) missing=(\d+)', err(tag))}
 
 
+ROWS_RE = (r'listview rows (\w+) sel=(\d+) off=(\d+) y=(-?\d+) h=(\d+) '
+           r'n=(\d+)')
+
+
+def rests(tag, what='games'):
+    """every resting place the test build said for a list, in order:
+    dicts of sel, off, y (the pick's row's top on screen), h, n"""
+    return [dict(sel=int(s), off=int(o), y=int(y), h=int(h), n=int(n))
+            for w, s, o, y, h, n in re.findall(ROWS_RE, err(tag)) if w == what]
+
+
+def rest_at(tag, snap, what='games'):
+    """the list's resting place last said before the snapshot snap"""
+    e = err(tag)
+    i = e.find('snapshot %s missing=' % snap)
+    if i < 0:
+        return None
+    r = [m for m in re.finditer(ROWS_RE, e[:i]) if m.group(1) == what]
+    if not r:
+        return None
+    s, o, y, h, n = (int(r[-1].group(k)) for k in range(2, 7))
+    return dict(sel=s, off=o, y=y, h=h, n=n)
+
+
+def sel_runs(img, th, x=SEL_X, y0=LIST_Y, y1=LIST_Y + VIEW):
+    """the runs (first, last) of the selection colour down column x"""
+    runs, cur = [], None
+    for y in range(y0, y1):
+        if near(at(img, x, y), SEL[th]):
+            cur = [y, y] if cur is None else [cur[0], y]
+        elif cur is not None:
+            runs.append(tuple(cur))
+            cur = None
+    if cur is not None:
+        runs.append(tuple(cur))
+    return runs
+
+
+def band_ok(img, th, r):
+    """the picture has the pick's band where the resting place says, whole
+    on the screen: the only band, from y + inset to y + h - inset"""
+    if img is None or r is None or r['h'] not in BAND_DY:
+        return False
+    d = BAND_DY[r['h']]
+    want = (r['y'] + d, r['y'] + r['h'] - d - 1)
+    runs = sel_runs(img, th)
+    return (LIST_Y <= r['y'] and r['y'] + r['h'] <= LIST_Y + VIEW and
+            len(runs) == 1 and abs(runs[0][0] - want[0]) <= 1 and
+            abs(runs[0][1] - want[1]) <= 1)
+
+
+def gpick(tag, snap, th='L', what='games'):
+    """the picked row of the list in the snapshot (its index in the list),
+    the picture checked against what the test build said: None when they
+    disagree or the pick is not whole on the screen"""
+    r = rest_at(tag, snap, what)
+    return r['sel'] if band_ok(ppm(snap), th, r) else None
+
+
+def track_colours(img):
+    """the track's colour at its top and at its foot (x TRACK_X)"""
+    return at(img, TRACK_X, LIST_Y + 4), at(img, TRACK_X, LIST_Y + VIEW - 4)
+
+
 # ---------------------------------------------------- the lists themselves
 for th in ('L', 'D'):
     tag = 'vw' + th
@@ -114,25 +182,28 @@ for th in ('L', 'D'):
     ck('%s: Down picks the second system' % th, picked_row(snes, th) == 1)
     ck('%s: another system, another console on the shelf' % th,
        region(home, COL) != region(snes, COL))
-    ck('%s: R2 jumps five systems (row 6)' % th,
-       picked_row(ppm('VW-%s-home-r2' % th), th) == 6)
+    ck('%s: R2 jumps five systems (system 6, row 5)' % th,
+       picked_row(ppm('VW-%s-home-r2' % th), th) == 5)
     games = ppm('VW-%s-games' % th)
     ck('%s: A on the list opens the system\'s list, first game picked' % th,
-       games is not None and picked_row(games, th) == 0)
-    ck('%s: Down: Aladdin, and its information' % th,
-       picked_row(ppm('VW-%s-games-meta' % th), th) == 1)
-    ck('%s: bomberman picked (row 3)' % th,
-       picked_row(ppm('VW-%s-games-3' % th), th) == 3)
+       games is not None and gpick(tag, 'VW-%s-games' % th, th) == 0)
+    ck('%s: Down: Aladdin, and its information (a 56 px row under the '
+       '40 px 1942)' % th,
+       gpick(tag, 'VW-%s-games-meta' % th, th) == 1 and
+       rest_at(tag, 'VW-%s-games-meta' % th) ==
+       dict(sel=1, off=0, y=LIST_Y + 40, h=56, n=19))
+    ck('%s: bomberman picked (a short row)' % th,
+       gpick(tag, 'VW-%s-games-3' % th, th) == 3)
     badge = ppm('VW-%s-badge' % th)
-    ck('%s: R2 jumps to the next letter (castlevania, row 4)' % th,
-       picked_row(badge, th) == 4)
+    ck('%s: R2 jumps to the next letter (castlevania)' % th,
+       gpick(tag, 'VW-%s-badge' % th, th) == 4)
     ck('%s: the letter badge is up' % th,
        near(at(badge, 296, 214), SEL[th]))
     opt = ppm('VW-%s-opt' % th)
     ck('%s: X opens the options panel over the list' % th,
        opt is not None and region(opt, (100, 90, 540, 400)) !=
        region(badge, (100, 90, 540, 400)) and
-       picked_row(opt, th) != 4)
+       gpick(tag, 'VW-%s-opt' % th, th) is None)
     srch = ppm('VW-%s-search' % th)
     ck('%s: START opens Search' % th,
        srch is not None and region(srch, (0, 60, 640, 440)) !=
@@ -160,10 +231,10 @@ for lg in ('de', 'ja'):
 
 # ---------------------------------------------------------- Home's list
 ck('Home list: Up at the top stays', picked_row(ppm('VW-sys-top'), 'L') == 0)
-ck('Home list: R2 stops at the last system (row 6 of the scrolled list)',
-   picked_row(ppm('VW-sys-end'), 'L') == 6)
-ck('Home list: L2 jumps five back (system 4, row 1: the list stays)',
-   picked_row(ppm('VW-sys-l2'), 'L') == 1)
+ck('Home list: R2 stops at the last system (row 5 of the scrolled list)',
+   picked_row(ppm('VW-sys-end'), 'L') == 5)
+ck('Home list: L2 jumps five back (system 4, row 0: the list stays)',
+   picked_row(ppm('VW-sys-l2'), 'L') == 0)
 ck('Home list: Right a page and Left a page back to the first',
    picked_row(ppm('VW-sys-rl'), 'L') == 0)
 t = move_ms('vwsys', 0, 1, 2)
@@ -178,25 +249,33 @@ g = 'vwgame'
 t = move_ms(g, 0, 1, 2)
 ck('carousel -> list: the consoles go, the list comes down (%s ms, about '
    '750)' % t, t is not None and 700 <= t <= 800)
-ck('the list opens on the first game', picked_row(ppm('VW-g-list'), 'L') == 0)
-ck('R2 x3: #, A, B -> C (castlevania)',
-   picked_row(ppm('VW-g-r2x3'), 'L') == 4)
+ck('the list opens on the first game', gpick(g, 'VW-g-list') == 0)
+ck('R2 x3: #, A, B -> C (castlevania)', gpick(g, 'VW-g-r2x3') == 4)
 ck('L2 from the first C: the first B (bomberman)',
-   picked_row(ppm('VW-g-l2'), 'L') == 3)
-ck('Right: a page down (kirby, the last row)',
-   picked_row(ppm('VW-g-page'), 'L') == 6)
+   gpick(g, 'VW-g-l2') == 3)
+# a page is a screen's height of pixels: from bomberman's top (152) 336
+# down is megaman's (488; seven short rows and Contra's tall one between),
+# which comes up as the last row, its foot on the list's
+r = rest_at(g, 'VW-g-page')
+ck('Right: a page down (megaman, the last row: %s)' % r,
+   gpick(g, 'VW-g-page') == 11 and r['y'] + r['h'] == LIST_Y + VIEW)
 st = [s[2] for s in states(g)]
 ck('A launches: the stage, the game, the return, the list (2 4 5 2)',
    '2,4,5,2' in ','.join(map(str, st)))
 early = ppm('VW-g-launch-early')
-ck('the list is still there as the stage starts (it slides out)',
-   early is not None and picked_row(early, 'L') == 0)
+# (the press's ripple is on the band then: its middle only)
+r = rest_at(g, 'VW-g-launch-early')
+ck('Left: a page up, bomberman again at the top, as the stage starts '
+   '(the list still there: it slides out; %s)' % r,
+   early is not None and r is not None and r['sel'] == 3 and
+   r['y'] == LIST_Y and near(at(early, SEL_X, r['y'] + r['h'] // 2), SEL['L']))
 ck('the black frame came', 'snapshot black' in err(g))
 ck('the launch slides the list out and the return brings it back',
    'list page 1 moves in state 4' in err(g) and
    'list page 1 moves in state 5' in err(g))
-ck('after the return: the list, the game still picked',
-   picked_row(ppm('VW-g-returned'), 'L') == 0)
+ck('after the return: the list, the game still picked in its place',
+   gpick(g, 'VW-g-returned') == 3 and
+   rest_at(g, 'VW-g-returned')['y'] == LIST_Y)
 ck('B: Home (the carousel)', picked_row(ppm('VW-g-home'), 'L') is None)
 
 # ------------------------------------------------- the cartridge colours
@@ -306,11 +385,15 @@ for th in ('L', 'D'):
        all(m is not None for m in gs) and
        len({region(m, COL) for m in gs}) == 4)
     ln = [ppm('VW-%s-ln-%d' % (th, i)) for i in range(1, 6)]
+    # the band at x 60 as tall as the pick's row says (Axelay: 56 px)
+    rl = rest_at('vwmv' + th, 'VW-%s-ln-2' % th)
+    run60 = sel_runs(ln[1], th, x=60) if ln[1] is not None else []
     ck('%s: the launch: the rows go left (the picked one\'s band at x 60, '
-       'not at its place)' % th,
-       ln[1] is not None and picked_row(ln[1], th) is None and
-       any(near(at(ln[1], 60, LIST_Y + r * ROW_H + ROW_H // 2), SEL[th])
-           for r in range(ROWS)))
+       'not at its place, its height: %s %s)' % (th, run60, rl),
+       ln[1] is not None and not sel_runs(ln[1], th) and
+       rl is not None and len(run60) == 1 and
+       run60[0][1] - run60[0][0] + 1 == rl['h'] - 2 * BAND_DY[rl['h']] and
+       abs(run60[0][0] - (rl['y'] + BAND_DY[rl['h']])) <= 1)
     ck('%s: the model\'s shadow fades as it lifts off (the ledge without '
        'it worked out once per launch and return)' % th,
        e.count('listview shadow fades bare=1') == 2)
@@ -318,7 +401,7 @@ for th in ('L', 'D'):
        ln[1] is not None and near(at(ln[1], 430, 330), BG[th], 16))
     ck('%s: the stage takes the screen, then the list comes back' % th,
        ln[4] is not None and picked_row(ln[4], th) is None and
-       picked_row(ppm('VW-%s-ln-back' % th), th) == 2)
+       gpick('vwmv' + th, 'VW-%s-ln-back' % th, th) == 2)
 
 # ---------------------------------------------------- carousel <-> list
 e = err('vwmx1')
@@ -331,7 +414,7 @@ ck('and back: the list goes up', 'list page 1 moves in state 3' in e)
 ck('the list is on its way in, then up',
    region(ppm('VW-mx1-2'), (0, 60, 640, 444)) !=
    region(ppm('VW-mx1-3'), (0, 60, 640, 444)) and
-   picked_row(ppm('VW-mx1-3'), 'L') == 0)
+   gpick('vwmx1', 'VW-mx1-3') == 0)
 e = err('vwmx2')
 t = move_ms('vwmx2', 0, 1, 2)
 ck('a list Home -> cartridges: the list goes, the cartridges come (%s ms)' %
@@ -414,7 +497,7 @@ ck('Left/Right saved both views',
    'systems_view=list' in cfg and 'games_view=list' in cfg)
 ck('used at once: Home is a list', picked_row(ppm('VW-live-home'), 'L') == 0)
 ck('and the Game page is a list',
-   picked_row(ppm('VW-live-games'), 'L') == 0)
+   gpick('vwlive', 'VW-live-games') == 0)
 for n in ('VW-D-cust-sys', 'VW-D-cust-sys-list', 'VW-D-cust-games',
           'VW-D-cust-colors'):
     img = ppm(n)
@@ -424,6 +507,61 @@ cfg = open(os.path.join(LOG, 'vwreset.cfg'), encoding='utf-8').read()
 ck('Reset all settings: the views go back to the carousels',
    'systems_view' not in cfg and 'games_view' not in cfg and
    picked_row(ppm('VW-reset-home'), 'L') is None)
+
+# ------------------------------------------------- rows of two heights
+
+
+def tops_of(tall):
+    t = [0]
+    for x in tall:
+        t.append(t[-1] + (ROW_H if x else SHORT_H))
+    return t
+
+
+def max_off(t):
+    """the last offset: the first row top at or past total - view"""
+    if t[-1] <= VIEW:
+        return 0
+    return min(x for x in t[:-1] if x >= t[-1] - VIEW)
+
+
+# the snes list (views.sh): 1942, Aladdin*, Axelay*, bomberman,
+# castlevania, Contra III*, donkey ... starfox, Super Mario World*, tetris,
+# zelda; * with a second line
+WALKS = (('mix', 'vwmix', [i in (1, 2, 5, 16) for i in range(19)], 7),
+         ('short', 'vwshort', [False] * 14, 8),
+         ('tall', 'vwtall', [True] * 14, 6))
+for name, tag, tall, page in WALKS:
+    t = tops_of(tall)
+    mo = max_off(t)
+    rs = rests(tag)
+    bad = [r for r in rs if r['n'] == len(tall) and not (
+        r['h'] == t[r['sel'] + 1] - t[r['sel']] and r['off'] in t and
+        0 <= r['off'] <= mo and r['y'] == LIST_Y + t[r['sel']] - r['off'] and
+        LIST_Y <= r['y'] and r['y'] + r['h'] <= LIST_Y + VIEW)]
+    ck('%s: %d resting places, each pick whole on the screen at its row\'s '
+       'real place (tops worked out here too; bad: %s)' % (name, len(rs),
+                                                            bad[:2]),
+       len(rs) >= len(tall) and not bad)
+    ck('%s: the heights: %s' % (name, sorted({r['h'] for r in rs})),
+       {r['h'] for r in rs} == {ROW_H if x else SHORT_H for x in tall})
+    for s in ('top', 'page', 'end'):
+        ck('%s: the picture %s agrees (band where the pick rests)' %
+           (name, s), gpick(tag, 'VW-%s-%s' % (name, s)) is not None)
+    r = rest_at(tag, 'VW-%s-page' % name)
+    ck('%s: Right from the top: a screen of pixels down, row %d (%s)' %
+       (name, page, r and r['sel']),
+       r is not None and r['sel'] == page and t[page] <= VIEW < t[page + 1])
+    r = rest_at(tag, 'VW-%s-end' % name)
+    ck('%s: Down to the end: the last row, the list at its last offset '
+       '(%d) (%s)' % (name, mo, r),
+       r is not None and r['sel'] == len(tall) - 1 and r['off'] == mo)
+    top, end = ppm('VW-%s-top' % name), ppm('VW-%s-end' % name)
+    tt, te = track_colours(top), track_colours(end)
+    ck('%s: the track: its thumb at the top first, at the foot at the end '
+       '(%s %s)' % (name, tt, te),
+       top is not None and end is not None and not near(tt[0], tt[1]) and
+       near(te[0], tt[1]) and near(te[1], tt[0]))
 
 print('views checks: %s' % ('PASS' if not fails else '%d FAILED' % fails))
 sys.exit(1 if fails else 0)

@@ -37,7 +37,7 @@ run2() {
 # every main page and panel, in both themes: the same keys, the names
 # differ (@ is L- or D-)
 TOUR_GAMES='w300,s@home,X,w100,s@opt-home,B,w100,ST,w100,s@search,B,w300,A,w1300,s@game,R2,w100,s@badge,w900,X,w100,s@opt-game,D,D,D,A,w200,s@colour,B,w200,X,w100,D,D,D,D,A,w100,s@delete,B,w300,B,w300,B,w1500,s@home2,'
-TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,A,w500,s@display,D,D,D,D,D,D,D,w500,s@display-end,B,w500,D,D,D,A,w500,s@system,D,D,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,D,w100,s@reset-sel,B,w500,B,w500,D,A,w500,s@about,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
+TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,A,w500,s@display,D,D,D,D,D,D,D,w500,s@display-end,B,w500,D,D,D,A,w500,s@system,D,D,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,D,w100,s@reset-sel,B,w500,B,w500,D,D,A,w500,s@about,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
 echo "== T: the tours, light and dark =="
 fresh
 cfg_add dev_options=1
@@ -154,6 +154,9 @@ echo "== C: Time & date, the pickers, the clock file =="
 SYSTEM='R1,w500,R1,w600,D,D,D,D,D,A,w500'
 TIME="$SYSTEM,D,D,D,A,w500"
 fresh
+# the header clock is off by default (no clock battery): on here, to see
+# it follow the 24-hour toggle
+cfg_add clock_show=1
 run2 c1 "$TIME,w100,sC-0-time,D,D,A,w100,sC-1-24h,w1200,sC-2-24h-later,A,w100,sC-3-12h,A,A,q"
 cp "$PGROOT/$CFG" "$LOG/c1.cfg"
 # the clock's default follows the language until the user chooses
@@ -518,9 +521,9 @@ run2 ovidle "R1,w500,R1,w600,w4000,q"
 echo "== BT: the header's battery from x7-hwmon's smoothed percent =="
 btseed() { printf '%b' "$1" >"$PGROOT/run/x7-battery.state"; }
 fresh
-run2 bt_sysfs "w1500,sBT-sysfs-86-charging,R1,w500,R1,w600,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-sysfs,q"
+run2 bt_sysfs "w1500,sBT-sysfs-86-charging,R1,w500,R1,w600,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-sysfs,q"
 fresh; btseed 'percent=63\ncharging=0\ncharger=0\npercent_raw=78\n'
-run2 bt_63 "w1500,sBT-state-63,R1,w500,R1,w600,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-state-63,q"
+run2 bt_63 "w1500,sBT-state-63,R1,w500,R1,w600,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-state-63,q"
 fresh; btseed 'percent=86\ncharging=1\n'
 run2 bt_86 "w1500,sBT-state-86-charging,q"
 fresh; btseed 'percent=-1\ncharging=0\n'
@@ -629,7 +632,9 @@ for lang in de ru ja zh-CN; do
 	# the tour of the main pages and panels, then the Apps grid (with
 	# apps), Customization and Game info
 	fresh; ap_tree
-	cfg_add dev_options=1 language=$lang
+	# the header clock on (off by default): the long tab names must
+	# keep clear of it
+	cfg_add dev_options=1 language=$lang clock_show=1
 	run2 lgtour-$lang "${TOUR_GAMES//@/LG-$lang-}${TOUR_SET//@/LG-$lang-}"
 	fresh; ap_tree
 	cfg_add language=$lang
@@ -870,7 +875,7 @@ cp "$PGROOT/$CFG" "$LOG/sh_other.cfg"
 # ---------------------------------------------- EG: About's Easter egg
 echo "== EG: the R36S on About =="
 # About > X7 Game version, five times
-EGG='R1,w500,R1,w600,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w700'
+EGG='R1,w500,R1,w600,D,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w700'
 for th in light dark; do
 	fresh
 	[ $th = dark ] && cfg_add theme=dark

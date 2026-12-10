@@ -6,7 +6,9 @@ shortly after). The banner is language-neutral because the fonts and the
 UI are not: a 200x48 rounded banner 24 px from the top (radius 24, the
 pill's #2C2C33), a pre-rasterised white hourglass and the minutes as large
 seven-segment digits with a drawn prime (U+2032 is not in the fonts). The
-digits and the prime are #6A5EE0 when 2 minutes or less are left.
+digits and the prime are #6A5EE0 when 2 minutes or less are left. These
+are the pill's colours, so they follow the user's accent the same way
+(X7_OSD_TRACK, X7_OSD_TEXT, X7_OSD_FILL; see 0006).
 
 It shows at once, stays 4 s and fades over 300 ms, counted with monotonic
 time so frame skipping does not matter. It is drawn beside the volume pill
@@ -167,7 +169,7 @@ diff --git a/src/port/r36sx/x7_hw.c b/src/port/r36sx/x7_hw.c
  	x7_present();
  }
  
-@@ -883,6 +886,399 @@
+@@ -924,6 +927,399 @@
  	return 16;	/* the next fade step */
  }
  

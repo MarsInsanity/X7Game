@@ -17,6 +17,7 @@
 #ifdef X7_HEADLESS
 #include <sys/prctl.h>
 #endif
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -39,9 +40,12 @@
 #include "main.h"
 #include "motion.h"
 #include "overlay.h"
+#include "pinpick.h"
 #include "r3d.h"
 #include "scenes.h"
+#include "security.h"
 #include "settings.h"
+#include "sfx.h"
 #include "slide.h"
 #include "storage.h"
 #include "sysconf.h"
@@ -309,6 +313,10 @@ char launch_msg[160];
  * and start the launch animation */
 void start_game(void)
 {
+	const struct gsystem *s = games_get(cur_sys);
+	char entry[G_ENTRY_MAX];
+	int have_entry;
+
 	if (cur_ngames <= 0 || sel_game >= cur_ngames)
 		return;
 	/* listed, never started: no core of this console runs it */
@@ -316,11 +324,27 @@ void start_game(void)
 		set_toast(views_unsupported_text());
 		return;
 	}
+	/* child mode (docs/SECURITY.md 5.4): the allowance is used up and
+	 * not rested, or the game is one the mode hides - the lists leave
+	 * those out, so this is the last word, not the usual way */
+	have_entry = s && !games_entry(cur_sys, sel_game, entry, sizeof(entry));
+	if (sec_limit_locked()) {
+		set_toast(T("Play time is over for today"));
+		return;
+	}
+	if (s && sec_child_on() &&
+	    (!have_entry || !sec_game_visible(s->folder, entry)))
+		return;
 	if (game_running()) {
 		set_toast(T("A game is already running (started from the "
 			    "USB shell?)"));
 		return;
 	}
+	/* the time ran out in this game last time: its state is loaded
+	 * once the emulator is up (wait_game()); said with the launch
+	 * stage, before the emulator takes the screen (5.5) */
+	if (have_entry && sec_resume_pending(s->folder, entry))
+		set_toast(T("Continuing where you left off"));
 	write_state_file();
 	read_ram_state();
 	launch_msg[0] = 0;
@@ -396,14 +420,236 @@ static void on_child(int sig)
 	(void)sig;
 }
 
+/* ------------------------------ the play time (security.h, SECURITY.md 5) */
+
+#define EMU_INFO	"/run/x7-emu.info"	/* x7-launch: state=<pattern> */
+#define EMU_CMD		"/run/x7-emu.cmd"	/* the emulator's command FIFO */
+#define RESUME_WAIT_MS	30000	/* how long the resume's load waits for an
+				   emulator that takes commands */
+
+static int time_up;		/* the allowance ran out in the last game or
+				   app: the lock screen, not the page */
+static int after_lock;		/* the state the play-time lock gives back */
+
+/* the play time of the game or app that runs */
+struct play {
+	const char *folder, *entry;	/* the game; NULL for an app */
+	long long started;		/* the launch, now_ms() */
+	long long over_at;		/* the limit was reached then; 0 not */
+	int resumed;			/* the resume is settled */
+	char state[600];		/* the time's-up slot's file, "" none */
+	char banner[48];		/* a timer banner the emulator did not
+					   take yet (it was still starting) */
+};
+
+/* One whole line to the emulator's command FIFO, the channel ingame.c's
+ * menu uses. No O_CREAT: the FIFO is there only while an emulator listens;
+ * O_NONBLOCK fails at once when nobody has it open (the test build's
+ * stand-in game may have none). A line is far below PIPE_BUF: it goes
+ * whole or not at all. 0 sent, -1 not */
+static int emu_send(const char *line)
+{
+	char path[600];
+	struct stat st;
+	size_t len = strlen(line);
+	ssize_t r = -1;
+	int fd;
+
+	path_of(path, sizeof(path), EMU_CMD);
+	fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd >= 0) {
+		if (!fstat(fd, &st) && S_ISFIFO(st.st_mode))
+			do
+				r = write(fd, line, len);
+			while (r < 0 && errno == EINTR);
+		close(fd);
+	}
+#ifdef X7_HEADLESS
+	/* what the emulator took (a line not taken is tried again) */
+	if (r == (ssize_t)len)
+		fprintf(stderr, "x7fe: t=%lld ms: to the emulator: %s",
+			vm_now, line);
+#endif
+	return r == (ssize_t)len ? 0 : -1;
+}
+
+/* The time's-up slot's file of the emulator that runs, from the state=
+ * pattern of /run/x7-emu.info (ingame.c reads the same line), as this
+ * build finds it (path_of). 0 ok, -1 no pattern yet */
+static int limit_state_path(char *dst, size_t n)
+{
+	char path[600], line[700], file[600];
+	FILE *f;
+	int rc = -1;
+
+	path_of(path, sizeof(path), EMU_INFO);
+	f = fopen(path, "re");
+	if (!f)
+		return -1;
+	while (fgets(line, sizeof(line), f)) {
+		line[strcspn(line, "\r\n")] = 0;
+		if (strncmp(line, "state=", 6) || !line[6])
+			continue;
+		if (!sec_state_path(file, sizeof(file), line + 6,
+				    sec_play_limit_slot())) {
+			path_of(dst, n, file);
+			rc = 0;
+		}
+		break;
+	}
+	fclose(f);
+	return rc;
+}
+
+/* The allowance ran out (5.5): the timer banner has gone out; a game saves
+ * a state into the time's-up slot, then quits (play_tick() waits for the
+ * file). Only the dedicated slot's old file is removed, so "the file is
+ * there" then means "this save wrote it". An app has no state to keep: it
+ * is asked to quit at once. */
+static void limit_reached(struct play *p, struct game *g, long long now)
+{
+	char cmd[32];
+
+	p->over_at = now > 0 ? now : 1;
+	time_up = 1;
+	fprintf(stderr, "x7-frontend: the play time is used up\n");
+	if (!p->folder) {
+		game_quit(g);
+		return;
+	}
+	if (limit_state_path(p->state, sizeof(p->state))) {
+		p->state[0] = 0;	/* no pattern: the banner, then out */
+		return;
+	}
+	unlink(p->state);
+	snprintf(cmd, sizeof(cmd), "SAVE_STATE_SLOT %d\n",
+		 sec_play_limit_slot());
+	emu_send(cmd);
+}
+
+/* The time's-up save is on its way: out once the file is there and the
+ * banner had its time, or when the wait is over (a save that does not
+ * confirm still ends the game: the one SIGTERM still flushes the SRAM) */
+static void limit_wait(struct play *p, struct game *g, long long now)
+{
+	int r;
+
+	if (!p->state[0]) {
+		if (now - p->over_at >= SEC_LIMIT_BANNER_MS)
+			game_quit(g);
+		return;
+	}
+	r = sec_wait_state(p->state, p->over_at, now);
+	if (r == 0 || (r == 1 && now - p->over_at < SEC_LIMIT_BANNER_MS))
+		return;
+	if (r == 1)
+		sec_resume_note(p->folder, p->entry, p->state);
+	else
+		fprintf(stderr, "x7-frontend: the time's-up state did not "
+			"appear: %s\n", p->state);
+	game_quit(g);
+}
+
+/* The state the time ran out on, loaded once (5.5): when the emulator
+ * says where its states go and takes commands. Its slot file must be the
+ * one noted (a /run/x7-emu.info left from before is another game's, or
+ * says nothing yet). The record goes whether or not the load works: a
+ * state that cannot be read is not tried at every start. */
+static void resume_tick(struct play *p, long long now)
+{
+	char want[600], cmd[32];
+
+	if (p->resumed)
+		return;
+	if (!sec_resume_pending(p->folder, p->entry)) {
+		p->resumed = 1;
+		return;
+	}
+	snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n",
+		 sec_play_limit_slot());
+	if (!limit_state_path(want, sizeof(want)) &&
+	    !strcmp(want, sec_resume_state()) && !emu_send(cmd)) {
+		sec_resume_done(p->folder, p->entry);
+		p->resumed = 1;
+	} else if (now - p->started >= RESUME_WAIT_MS) {
+		fprintf(stderr, "x7-frontend: the time's-up state was not "
+			"loaded: the emulator did not take it\n");
+		sec_resume_done(p->folder, p->entry);
+		p->resumed = 1;
+	}
+}
+
+/* about twice a second while it runs: the count, the warnings as the
+ * emulator's timer banner (5.4), the limit, the resume */
+static void play_tick(struct play *p, struct game *g)
+{
+	long long now = now_ms();
+	int events = sec_play_tick(now);
+
+	/* a warning due at the launch (little time left) comes before the
+	 * emulator listens: it is sent again until it is taken; a newer
+	 * one replaces it */
+	sec_play_banner(p->banner, sizeof(p->banner), events);
+	if (p->banner[0] && !emu_send(p->banner))
+		p->banner[0] = 0;
+	if ((events & SEC_OVER) && !p->over_at)
+		limit_reached(p, g, now);
+	if (p->over_at && !g->term_sent)
+		limit_wait(p, g, now);
+	if (!p->over_at)
+		resume_tick(p, now);
+}
+
+/* the play-time lock is over: the rest lifted it, or the PIN's "New day"
+ * (pinpick.c). B does not end it: there is nothing behind it */
+static void play_lock_done(int ok, void *ctx)
+{
+	(void)ok;
+	(void)ctx;
+	state = after_lock;
+	trans_t = 0;
+	force_next_full = 1;
+	ui_seq++;
+}
+
+/* after a game or an app the time ran out in: the lock screen (5.4);
+ * back is the state it gives back */
+static void play_lock(int back)
+{
+	time_up = 0;
+	after_lock = back;
+	launch_msg[0] = 0;	/* the exit was ours */
+	state = ST_LOCK;
+	trans_t = 0;
+	pinpick_lock_start(PP_LOCK_PLAY, play_lock_done, NULL);
+	force_next_full = 1;
+	clock_reset = 1;
+}
+
+/* The game's environment for child mode's saves (6.1): x7-launch takes
+ * X7_SAVE_PROFILE=child to the separate folders. Outside child mode it is
+ * not set at all, as before */
+static void save_profile_env(void)
+{
+	const char *p = sec_save_profile();
+
+	if (*p)
+		setenv("X7_SAVE_PROFILE", p, 1);
+	else
+		unsetenv("X7_SAVE_PROFILE");
+}
+
 /* Wait for the game, watching the buttons beside it for a tap of FN;
  * returns its wait status. group: a user app, whose x7-sandbox leads the
- * process group the in-game menu stops (struct game) */
-static int wait_game(pid_t pid, const char *emu, int group)
+ * process group the in-game menu stops (struct game). folder and entry:
+ * the game's (its resume and time's-up save), NULL for an app */
+static int wait_game(pid_t pid, const char *emu, int group,
+		     const char *folder, const char *entry)
 {
 	struct game g = { .pid = pid, .emu = emu, .group = group };
 	struct sigaction sa, old_sa;
 	sigset_t block, old_mask;
+	struct play p;
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_child;
@@ -421,6 +667,15 @@ static int wait_game(pid_t pid, const char *emu, int group)
 	sigdelset(&g.wait_mask, SIGTERM);
 	sigdelset(&g.wait_mask, SIGHUP);
 
+	/* the play time counts from the launch (docs/SECURITY.md 5.1);
+	 * nothing is counted or written without an allowance in force */
+	memset(&p, 0, sizeof(p));
+	p.folder = folder;
+	p.entry = entry;
+	p.resumed = !folder || !entry;
+	p.started = now_ms();
+	time_up = 0;
+	sec_play_start(p.started);
 	watch_open();
 	for (;;) {
 		struct pollfd fds[WATCH_MAX];
@@ -434,13 +689,16 @@ static int wait_game(pid_t pid, const char *emu, int group)
 		 * started): pass it on once, so it saves and quits */
 		if (quit_sig)
 			game_quit(&g);
+		play_tick(&p, &g);
 		n = watch_fds(fds, WATCH_MAX);
 #ifdef X7_HEADLESS
 		ts.tv_nsec = 16 * 1000000L;
 		vm_now += 16;
 #endif
 		ppoll(fds, n, &ts, &g.wait_mask);
-		if (watch_read() && !quit_sig)
+		/* no menu once the time is up: the save and the exit are
+		 * under way (FN is taken and dropped) */
+		if (watch_read() && !quit_sig && !p.over_at)
 			ingame_menu(&g);
 #ifdef X7_HEADLESS
 		if (script_done())
@@ -448,6 +706,11 @@ static int wait_game(pid_t pid, const char *emu, int group)
 #endif
 	}
 	watch_close();
+	sec_play_stop(now_ms());
+	/* the limit reached in the last count, as the game ended by
+	 * itself: the lock screen all the same */
+	if (sec_limit_locked())
+		time_up = 1;
 	sigprocmask(SIG_SETMASK, &old_mask, NULL);
 	sigaction(SIGCHLD, &old_sa, NULL);
 	/* Exit Game before the emulator could catch it (x7-launch still
@@ -490,6 +753,14 @@ static char app_exec[96], app_name[32];
 
 void start_app(const char *exec, const char *id)
 {
+	/* child mode: the allowance counts apps too; an app the mode hides
+	 * is not on the Apps tab - this is the last word (5.4) */
+	if (sec_limit_locked()) {
+		set_toast(T("Play time is over for today"));
+		return;
+	}
+	if (!sec_app_visible(id))
+		return;
 	if (game_running()) {
 		set_toast(T("A game is already running (started from the "
 			    "USB shell?)"));
@@ -524,6 +795,7 @@ static void __attribute__((noreturn)) exec_app(char *exec)
 	signal(SIGTERM, SIG_DFL);
 	signal(SIGHUP, SIG_DFL);
 	setenv("X7_EXTERNAL_MENU", "1", 1);
+	save_profile_env();
 	/* the launcher is always ours: a .app gives only its arguments
 	 * (no shell, no other program) */
 	argv[n++] = (char *)LAUNCH;
@@ -581,6 +853,7 @@ static void run_app(void)
 #ifdef __GLIBC__
 	malloc_trim(0);
 #endif
+	sfx_release();		/* the sound card is the app's now */
 #ifndef X7_HEADLESS
 	fb_release();
 	input_close();
@@ -589,7 +862,7 @@ static void run_app(void)
 	if (pid == 0)
 		exec_app(app_exec);
 	if (pid > 0)
-		status = wait_game(pid, app_name, 1);
+		status = wait_game(pid, app_name, 1, NULL, NULL);
 	pad_poll(16);
 	sync();
 	if (!quitting_after_game() && fb_open())
@@ -604,7 +877,7 @@ static void run_app(void)
 			exec_app(app_exec);
 		if (pid > 0) {
 			fake_pid = pid;
-			status = wait_game(pid, app_name, 1);
+			status = wait_game(pid, app_name, 1, NULL, NULL);
 			fprintf(stderr, "x7fe: t=%lld ms: app over, status "
 				"%d\n", vm_now, status);
 		}
@@ -624,11 +897,21 @@ static void run_app(void)
 		snprintf(msg, sizeof(msg), T("The app crashed (signal %d). "
 			 "Log: /share/system/logs/last-game.log"),
 			 WTERMSIG(status));
+	else if (WIFEXITED(status) && WEXITSTATUS(status) == 6)
+		/* x7-launch refused it: one of the two built-in emulators,
+		 * which child mode never offers */
+		snprintf(msg, sizeof(msg), "%s",
+			 T("Not available in child mode"));
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
 		snprintf(msg, sizeof(msg), T("The app stopped with error %d. "
 			 "Log: /share/system/logs/last-game.log"),
 			 WEXITSTATUS(status));
 	back_to_menu();
+	/* the time ran out in the app: the lock screen, then the Apps tab */
+	if (time_up) {
+		play_lock(ST_PAGE);
+		return;
+	}
 	/* back on the Apps tab, where it was left: no return animation */
 	state = ST_PAGE;
 	trans_t = 0;
@@ -652,6 +935,7 @@ static void __attribute__((noreturn)) exec_game(const char *emu,
 	signal(SIGHUP, SIG_DFL);
 	/* FN belongs to our menu, not to PCSX4All's */
 	setenv("X7_EXTERNAL_MENU", "1", 1);
+	save_profile_env();
 #ifdef X7_HEADLESS
 	(void)emu;
 	(void)file;
@@ -671,9 +955,10 @@ void run_game(void)
 	/* the entry buffer is as wide as the stored keys can get
 	 * (G_ENTRY_MAX): a long name must not cut the lookup short */
 	char emu_name[32], game_path[600], msg[160], entry[G_ENTRY_MAX];
+	char folder[32];	/* gsystem.folder's size */
 	const char *emu, *saved;
 	pid_t pid;
-	int status = 0;
+	int status = 0, have_entry = 0;
 
 	sysconf_flush();	/* a settings change still waiting */
 	if (app_launch) {
@@ -691,9 +976,9 @@ void run_game(void)
 	emu = NULL;
 	if (s && s->nemu) {
 		int i;
-		int have_entry =
-			!games_entry(cur_sys, sel_game, entry,
-				     sizeof(entry));
+
+		have_entry = !games_entry(cur_sys, sel_game, entry,
+					  sizeof(entry));
 
 		saved = have_entry ?
 			settings_get_own(s->folder, entry, "emulator") :
@@ -743,6 +1028,9 @@ void run_game(void)
 	snprintf(emu_name, sizeof(emu_name), "%s", emu);
 	snprintf(game_path, sizeof(game_path), "%s",
 		 cur_games[sel_game].file);
+	/* the game's identity for the play time's resume and time's-up
+	 * save (wait_game()) */
+	snprintf(folder, sizeof(folder), "%s", s->folder);
 
 	/* the emulators need nearly all of the ~114 MiB:
 	 * free the other models, the other game lists, the gfx buffers,
@@ -760,6 +1048,8 @@ void run_game(void)
 #ifdef __GLIBC__
 	malloc_trim(0);
 #endif
+	/* the sound card is the game's now, its menu (FN) included */
+	sfx_release();
 
 #ifndef X7_HEADLESS
 	fb_release();		/* keep KD_GRAPHICS, the mode and the black
@@ -772,7 +1062,8 @@ void run_game(void)
 	if (pid == 0)
 		exec_game(emu_name, game_path);
 	if (pid > 0)
-		status = wait_game(pid, emu_name, 0);
+		status = wait_game(pid, emu_name, 0, folder,
+				   have_entry ? entry : NULL);
 	pad_poll(16);
 	/* the emulator has just written its saves and its config: get
 	 * them onto the card now, not at the next writeback ~30 s later
@@ -792,7 +1083,8 @@ void run_game(void)
 			exec_game(emu_name, game_path);
 		if (pid > 0) {
 			fake_pid = pid;
-			status = wait_game(pid, emu_name, 0);
+			status = wait_game(pid, emu_name, 0, folder,
+					   have_entry ? entry : NULL);
 			fprintf(stderr, "x7fe: t=%lld ms: game over, status "
 				"%d\n", vm_now, status);
 		}
@@ -834,6 +1126,12 @@ void run_game(void)
 	/* back: the buffers (if they do not fit any more,
 	 * the text list), the buttons, then the return animation */
 	back_to_menu();
+	/* the time ran out in the game: the lock screen (docs/SECURITY.md
+	 * 5.4), then the Game page, without the return stage */
+	if (time_up) {
+		play_lock(ST_GAME);
+		return;
+	}
 	state = ST_RETURN;
 	trans_t = 0;
 	crt_begun = 0;

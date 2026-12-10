@@ -493,6 +493,14 @@ static void lock_finish(int ok)
 		cb(ok, ctx);
 }
 
+/* The start-up lock over a security file that could not be read: no PIN
+ * can be checked, so no wheel - the screen says what happened and the
+ * way out (the files deleted on a PC), and takes no button */
+static int unreadable_lock(void)
+{
+	return lockmode == PP_LOCK_BOOT && sec_unreadable();
+}
+
 void pinpick_lock_start(int mode, pp_done done, void *ctx)
 {
 	locked = 1;
@@ -505,6 +513,8 @@ void pinpick_lock_start(int mode, pp_done done, void *ctx)
 	clear_digits();
 	trace("lock %s", mode == PP_LOCK_BOOT ? "boot"
 			 : mode == PP_LOCK_PLAY ? "play" : "child");
+	if (unreadable_lock())
+		trace("lock: the security file could not be read");
 }
 
 int pinpick_lock_mode(void)
@@ -559,7 +569,7 @@ static void lock_enter(void)
 
 void pinpick_lock_key(int k)
 {
-	if (!locked)
+	if (!locked || unreadable_lock())
 		return;
 	if (sec_wait_s() > 0 && (k == K_A || k == K_START))
 		return;		/* cool-down: A does nothing until zero */
@@ -621,6 +631,14 @@ void pinpick_lock_draw(void)
 
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, 480, C_BG);
+	if (unreadable_lock()) {
+		gfx_text_center(320, 190, 20, C_INK,
+				T("Security settings could not be read"));
+		gfx_text_center(320, 232, 15, C_INK2,
+				T("Delete the security files in X7GAME/x7game "
+				  "on a PC."));
+		return;
+	}
 	if (lockmode == PP_LOCK_PLAY) {
 		gfx_text_center(320, 76, 20, C_INK,
 				T("Play time is over for today"));

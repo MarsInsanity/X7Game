@@ -27,7 +27,9 @@
 #include "nav.h"
 #include "overlay.h"
 #include "ripple.h"
+#include "security.h"
 #include "setpages.h"
+#include "sfx.h"
 #include "slide.h"
 #include "sysconf.h"
 #include "ui.h"
@@ -365,6 +367,16 @@ static void switch_tab(int to, int dir)
 {
 	int from = tab;
 
+	/* step over a tab the mode hides: child mode takes Settings
+	 * away, and its Apps tab goes when no app the card has is
+	 * visible (outside child mode an empty Apps tab stays, with its
+	 * "No apps yet"). Games is always there, so the stepping ends */
+	while ((to == TAB_SETTINGS && !sec_settings_allowed()) ||
+	       (to == TAB_APPS && sec_child_on() && !apps_any_visible())) {
+		to += dir;
+		if (to >= TAB_COUNT)
+			to = TAB_GAMES;	/* the wrap the tabs make */
+	}
 	if (to < 0 || to >= TAB_COUNT || to == from)
 		return;
 	if (from == TAB_GAMES)
@@ -410,6 +422,33 @@ static void switch_tab(int to, int dir)
 	}
 	grab_shown(SLIDE_IN);
 	start_move(0, dir);
+}
+
+/* Child mode has just gone on (secpage.c): the moment the console is
+ * handed over (the review's B1). Settings closes at once - every page on
+ * its stack is told it goes, a move under way ends - and Home is up, with
+ * no Settings tab to go back to. No slide: nothing of the parent's pages
+ * is left on the screen. secpage.c has made the lists again (custpage's
+ * hidden_changed()) before this; Home starts on them. */
+void nav_child_mode_entered(void)
+{
+	if (state == ST_SLIDE)
+		slide_end();
+	leave_all();
+	depth = 0;
+	tab = TAB_GAMES;
+	games_state = ST_HOME;
+	start_after = 0;
+	state = ST_HOME;
+	trans_t = 0;
+	float_a = 0;
+	anim = 0;
+	ripple_cancel();
+	force_next_full = 1;
+	ui_seq++;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: child mode on: Settings closed, Home\n");
+#endif
 }
 
 struct page *nav_push(const struct page_def *def, const char *title)
@@ -572,6 +611,11 @@ static int page_key(struct page *p, int k)
 		ui_seq++;
 		return 1;
 	}
+	/* a switch, a choice or a slider changed: its own sound (main.c's
+	 * loop would take it for an opening); a page's preview that follows
+	 * replaces it (sfx_preview()) */
+	if (ev == WL_CHANGED)
+		sfx_play(SFX_TOGGLE);
 	/* A on a row: the press shows on it, where it is now (a change
 	 * with Left/Right is no press) */
 	if (k == K_A) {

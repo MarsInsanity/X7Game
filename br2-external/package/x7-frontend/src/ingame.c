@@ -43,6 +43,7 @@
 #include "main.h"
 #include "overlay.h"
 #include "ripple.h"
+#include "security.h"
 #include "toast.h"
 
 #define INFO_FILE	"/run/x7-emu.info"
@@ -50,6 +51,8 @@
 #define CMD_FIFO	"/run/x7-emu.cmd"
 
 #define SLOTS		9
+#define TU		(SLOTS + 1)	/* used[]'s place of the "Time's up"
+					   state (docs/SECURITY.md 5.5) */
 #define CHEATS_MAX	2000
 #define DESC_MAX	200	/* bytes of a cheat's description */
 
@@ -93,12 +96,16 @@ struct menu {
 	int retroarch;		/* else PCSX4All */
 	int app;		/* an app runs (/run/x7-emu.app): only Continue
 				   and Exit App */
+	int no_native;		/* child mode hides Native Menu (RetroArch's
+				   file browser, docs/SECURITY.md 9.1) */
 	char *pattern;		/* state=, as written */
 	char *cheat_file;	/* cheats= */
 	struct cheat *cheats;
 	int ncheats;
-	int used[SLOTS + 1];
-	time_t when[SLOTS + 1];
+	/* 0 the quick save, 1..SLOTS the menu's slots, TU the state the
+	 * play time's limit saved (its slot is sec_play_limit_slot()) */
+	int used[SLOTS + 2];
+	time_t when[SLOTS + 2];
 	int slot;		/* the one to be overwritten */
 	int done;
 	int dirty;		/* draw again */
@@ -412,12 +419,16 @@ static void read_slots(struct menu *m)
 	int i;
 
 	read_info(m);
-	for (i = 0; i <= SLOTS; i++) {
+	for (i = 0; i <= TU; i++) {
 		m->used[i] = 0;
 		if (!m->pattern)
 			continue;
-		/* RetroArch's slot 0 has no number in its name */
-		if (i || !m->retroarch)
+		/* RetroArch's slot 0 has no number in its name; the
+		 * time's-up state is slot 10 for both (5.5) */
+		if (i == TU)
+			snprintf(number, sizeof(number), "%d",
+				 sec_play_limit_slot());
+		else if (i || !m->retroarch)
 			snprintf(number, sizeof(number), "%d", i);
 		else
 			number[0] = 0;
@@ -682,13 +693,18 @@ static const int app_items[] = { IT_CONTINUE, IT_EXIT };
 
 static int top_count(const struct menu *m)
 {
-	return m->app ? (int)(sizeof(app_items) / sizeof(app_items[0])) :
-			IT_COUNT;
+	if (m->app)
+		return (int)(sizeof(app_items) / sizeof(app_items[0]));
+	return IT_COUNT - (m->no_native != 0);
 }
 
+/* the i-th row's item: the rows after a hidden Native Menu move up one,
+ * so what is drawn and what the buttons see stay the IT_* items */
 static int top_item(const struct menu *m, int i)
 {
-	return m->app ? app_items[i] : i;
+	if (m->app)
+		return app_items[i];
+	return m->no_native && i >= IT_NATIVE ? i + 1 : i;
 }
 
 /* what A does on the focused row: OPEN where a page opens, CONFIRM on the
@@ -734,14 +750,28 @@ static int quick_row(const struct menu *m)
 	return m->page == PAGE_LOAD && m->used[0];
 }
 
-static int slot_rows(const struct menu *m)
+/* The state the play time's limit saved has its own row on the Load page,
+ * after the slots, while it is there (docs/SECURITY.md 5.5) */
+static int tu_row(const struct menu *m)
 {
-	return SLOTS + quick_row(m);
+	return m->page == PAGE_LOAD && m->used[TU];
 }
 
+static int slot_rows(const struct menu *m)
+{
+	return SLOTS + quick_row(m) + tu_row(m);
+}
+
+/* the row's place in used[]: 0 the quick save, 1..SLOTS, TU */
 static int row_slot(const struct menu *m, int row)
 {
 	return row + 1 - quick_row(m);
+}
+
+/* the slot number the emulator knows the row's state by */
+static int slot_number(int slot)
+{
+	return slot == TU ? sec_play_limit_slot() : slot;
 }
 
 static void draw_slots(struct menu *m)
@@ -758,12 +788,14 @@ static void draw_slots(struct menu *m)
 	for (i = first; i < n && i < first + SUB_ROWS; i++) {
 		int slot = row_slot(m, i), y = SUB_Y + (i - first) * ROW_H;
 		int grey = m->page == PAGE_LOAD && !m->used[slot];
-		char name[32], when[32];
+		char name[64], when[32];
 		struct tm tm;
 
 		snprintf(when, sizeof(when), "%s", T("Empty"));
 		draw_row(m, y, i == m->sel);
-		if (slot)
+		if (slot == TU)
+			snprintf(name, sizeof(name), "%s", T("Time's up"));
+		else if (slot)
 			snprintf(name, sizeof(name), T("Slot %d"), slot);
 		else
 			snprintf(name, sizeof(name), "%s", T("Quick save"));
@@ -908,15 +940,31 @@ static void draw_controls(struct menu *m)
 		{ NULL, NULL },
 	};
 	const char *const (*line)[2] = m->retroarch ? ra : psx;
-	int i;
+	int i, row = 0;
 
 	draw_title(T("Controls"), -1, 0);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: controls:");
+#endif
 	for (i = 0; line[i][0]; i++) {
-		int y = SUB_Y + 8 + i * 28;
+		int y = SUB_Y + 8 + row * 28;
 
+		/* child mode: x7-launch's child profile takes RetroArch's
+		 * own menu away (FN + X does nothing), as Native Menu is
+		 * gone from the first page */
+		if (line == ra && m->no_native &&
+		    !strcmp(line[i][1], "RetroArch menu"))
+			continue;
 		gfx_text(20, y, 15, C_OVL_TEXT, T(line[i][0]));
 		gfx_text_right(PANEL_W - 15, y, 15, C_OVL_HI, T(line[i][1]));
+		row++;
+#ifdef X7_HEADLESS
+		fprintf(stderr, " [%s]", line[i][0]);
+#endif
 	}
+#ifdef X7_HEADLESS
+	fprintf(stderr, "\n");
+#endif
 }
 
 /* a button and what it does, ending at x right; returns where the next one
@@ -1039,7 +1087,8 @@ static void slots_key(struct menu *m, int k)
 		if (i >= 0 && i < slot_rows(m))
 			m->sel = i;
 	} else if (k == K_A && load) {
-		slot_command(m, "LOAD_STATE_SLOT", row_slot(m, m->sel));
+		slot_command(m, "LOAD_STATE_SLOT",
+			     slot_number(row_slot(m, m->sel)));
 	} else if (k == K_A && !m->used[row_slot(m, m->sel)]) {
 		slot_command(m, "SAVE_STATE_SLOT", row_slot(m, m->sel));
 	} else if (k == K_A) {
@@ -1225,6 +1274,7 @@ void ingame_menu(struct game *g)
 		path_of(path, sizeof(path), "/run/x7-emu.app");
 		m.app = !access(path, F_OK);
 	}
+	m.no_native = !sec_native_menu_allowed();
 	m.dirty = 1;
 	if (!fb_overlay_open()) {
 		/* only the composed frame, not all of gfx_alloc(): the

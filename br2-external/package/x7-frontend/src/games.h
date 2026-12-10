@@ -89,6 +89,21 @@ int gamelist_remove_entry(const char *folder, const char *entry);
  * order of systems.txt): the caches that must not move when the shown
  * list changes are keyed by it. -1 when there is no such system. */
 int games_sys_index(int i);
+/* every system the card has, shown or not, in the order of systems.txt:
+ * the Security page lists them all */
+int games_total(void);
+const struct gsystem *games_sys(int i);
+/* the games of one system folder as the card holds them, with only
+ * Customization's hiding and no child mode's rule: the Security page
+ * needs the games child mode hides now, to allow them. The list is
+ * malloc'd (the caller frees); the count comes back, or -1 out of
+ * memory or the folder is not one of the card's systems */
+int games_scan_folder(const char *folder, struct ggame **out);
+/* the entry key of the game <g> of the system folder <folder> (the key
+ * games_scan_folder() listed): its file name, or the sub-folder's name
+ * for a sub-folder game. 0 ok, -1 the game is not under the folder */
+int games_key_of(const char *folder, const struct ggame *g,
+		 char *dst, size_t n);
 /* Rename the game <g> of the i-th shown system: the gamelist gets the
  * new name (NULL or empty removes it and the file name shows), the
  * list is sorted again. The game's new place in its list; -1 bad
@@ -129,5 +144,9 @@ void games_label_forget(int i);		/* forget the missing marks of the
  * compares equal to an earlier one may hold other pixels once this moved
  * (a freed slot's memory given to the next label) */
 extern unsigned games_label_gen;
+/* bumped whenever a games list is built or its order changes (a scan, a
+ * rescan, the hide filter, a delete, a rename): what a list's rows look
+ * like may differ though its array and length do not */
+extern unsigned games_lists_gen;
 
 #endif

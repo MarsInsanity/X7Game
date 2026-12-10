@@ -1,9 +1,11 @@
-/* The X7_OSD parser and the pill's helpers of both emulators, as the
- * patches leave them: run-tests.sh takes the functions out of the patched
- * sources into ra_osd.h and pc_osd.h. */
+/* The X7_OSD parser, the pill's helpers and the accent colours
+ * (X7_OSD_FILL/TRACK/TEXT) of both emulators, as the patches leave them:
+ * run-tests.sh takes the functions out of the patched sources into
+ * ra_osd.h and pc_osd.h. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef int64_t retro_time_t;	/* RetroArch's */
@@ -15,6 +17,13 @@ typedef struct {
 	unsigned out_x, out_y, out_w, out_h;	/* its window on the screen */
 	int pill_screen_x, pill_screen_y;
 } x7fb_video_t;
+/* RetroArch's command handle, the part its slot commands use */
+struct command_handler;
+typedef void (*command_replier_t)(struct command_handler *cmd,
+		const char *data, size_t len);
+typedef struct command_handler {
+	command_replier_t replier;
+} command_t;
 #include "ra_osd.h"
 
 static int x7_fb_bgr;		/* PCSX4All's panel order: RGB */
@@ -269,6 +278,212 @@ static void test_rect(void)
 		check_place(&places[i]);
 }
 
+/* ---- the accent: X7_OSD_FILL / X7_OSD_TRACK / X7_OSD_TEXT ---------- */
+
+/* both parsers on one value: the same answer, -1 = refused */
+static void hex(const char *s, long want)
+{
+	long ra = x7fb_osd_hex(s), pc = x7_osd_hex(s);
+
+	if (ra != want || pc != want) {
+		printf("FAIL: hex \"%s\": RetroArch %ld, PCSX4All %ld, want %ld\n",
+		       s ? s : "(null)", ra, pc, want);
+		fails++;
+	}
+}
+
+static void test_accent_parse(void)
+{
+	hex("6A5EE0", 0x6A5EE0);
+	hex("6a5ee0", 0x6A5EE0);
+	hex("000000", 0);
+	hex("FFFFFF", 0xFFFFFF);
+	hex("aBcDeF", 0xABCDEF);
+	/* refused: only exactly six hex digits */
+	hex(NULL, -1);
+	hex("", -1);
+	hex("6A5EE", -1);
+	hex("6A5EE00", -1);
+	hex("#6A5EE0", -1);
+	hex("0x6A5E", -1);
+	hex("6A5EEG", -1);
+	hex(" 6A5EE0", -1);
+	hex("6A5EE0 ", -1);
+	hex("6A5EE0\n", -1);
+	hex("+A5EE0", -1);
+	hex("-A5EE0", -1);
+	hex("6A 5EE0", -1);
+}
+
+/* RRGGBB to the 16-bit pixel: today's constants come out of their own
+ * hex values, the corners are exact, and both emulators agree */
+static void test_accent_colours(void)
+{
+	static const long some[] = {
+		0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0x808080,
+		0x6A5EE0, 0x2C2C33, 0xF0F0F4, 0x0A84FF, 0x30D158, 0xFF9F0A,
+		0xFF375F, 0x123456, 0xFEDCBA, 0x7F7F7F,
+	};
+	size_t i;
+
+	CHECK(x7fb_osd_rgb565(0x6A5EE0) == X7FB_PILL_FILL);
+	CHECK(x7fb_osd_rgb565(0x2C2C33) == X7FB_PILL_SURFACE);
+	CHECK(x7fb_osd_rgb565(0xF0F0F4) == X7FB_PILL_WHITE);
+	CHECK(x7fb_osd_rgb565(0xF5A524) == X7FB_PILL_AMBER);
+	CHECK(x7fb_osd_rgb565(0xE5484D) == X7FB_PILL_RED);
+	CHECK(x7fb_osd_rgb565(0x000000) == 0x0000);
+	CHECK(x7fb_osd_rgb565(0xFFFFFF) == 0xFFFF);
+	CHECK(x7fb_osd_rgb565(0xFF0000) == 0xF800);
+	CHECK(x7fb_osd_rgb565(0x00FF00) == 0x07E0);
+	CHECK(x7fb_osd_rgb565(0x0000FF) == 0x001F);
+	CHECK(x7fb_osd_rgb565(0x808080) == 0x8410);
+	for (i = 0; i < sizeof(some) / sizeof(some[0]); i++) {
+		long v = some[i];
+		int r = (int)(v >> 16) & 255, g = (int)(v >> 8) & 255, b = (int)v & 255;
+		uint16_t ra = x7fb_osd_rgb565(v);
+
+		x7_fb_bgr = 0;
+		CHECK(x7_osd_colour(r, g, b) == ra);
+		/* PCSX4All on a BGR panel: red and blue swap places */
+		x7_fb_bgr = 1;
+		CHECK(x7_osd_colour(r, g, b) ==
+		      (uint16_t)(((ra & 31) << 11) | (ra & 0x7E0) | (ra >> 11)));
+	}
+	x7_fb_bgr = 0;
+}
+
+static void env3(const char *fill, const char *track, const char *text)
+{
+	const char *v[3] = { fill, track, text };
+	const char *n[3] = { "X7_OSD_FILL", "X7_OSD_TRACK", "X7_OSD_TEXT" };
+	int i;
+
+	for (i = 0; i < 3; i++) {
+		if (v[i])
+			setenv(n[i], v[i], 1);
+		else
+			unsetenv(n[i]);
+	}
+}
+
+/* what each emulator takes from the environment at start */
+static void accent(uint16_t fill, uint16_t track, uint16_t text)
+{
+	x7fb_osd_accent();
+	CHECK(x7fb_osd_fill == fill && x7fb_osd_track == track && x7fb_osd_text == text);
+	CHECK(x7_osd_env("X7_OSD_FILL", 0x6A, 0x5E, 0xE0) == fill);
+	CHECK(x7_osd_env("X7_OSD_TRACK", 0x2C, 0x2C, 0x33) == track);
+	CHECK(x7_osd_env("X7_OSD_TEXT", 0xF0, 0xF0, 0xF4) == text);
+}
+
+static void test_accent_env(void)
+{
+	int p;
+
+	/* none: today's colours, exactly */
+	CHECK(x7fb_osd_fill == X7FB_PILL_FILL);
+	CHECK(x7fb_osd_track == X7FB_PILL_SURFACE);
+	CHECK(x7fb_osd_text == X7FB_PILL_WHITE);
+	env3(NULL, NULL, NULL);
+	accent(X7FB_PILL_FILL, X7FB_PILL_SURFACE, X7FB_PILL_WHITE);
+
+	/* all three */
+	env3("0A84FF", "1C1C1E", "FFFFFF");
+	accent(x7fb_osd_rgb565(0x0A84FF), x7fb_osd_rgb565(0x1C1C1E), 0xFFFF);
+	/* the level is the accent; the battery's amber and red stay */
+	for (p = 0; p <= 100; p++) {
+		CHECK(x7fb_pill_fill_colour(0, p) == x7fb_osd_rgb565(0x0A84FF));
+		CHECK(x7fb_pill_fill_colour(1, p) == x7fb_osd_rgb565(0x0A84FF));
+		CHECK(x7fb_pill_fill_colour(2, p) ==
+		      (p <= 10 ? X7FB_PILL_RED : X7FB_PILL_AMBER));
+	}
+
+	/* each one on its own: a bad one is today's, the others the accent */
+	env3("0A84FF", "#1C1C1E", "FFFFFF");
+	accent(x7fb_osd_rgb565(0x0A84FF), X7FB_PILL_SURFACE, 0xFFFF);
+	env3("", "1C1C1E", "FFFFFFF");
+	accent(X7FB_PILL_FILL, x7fb_osd_rgb565(0x1C1C1E), X7FB_PILL_WHITE);
+	env3("zzzzzz", " 1C1C1E", "fff");
+	accent(X7FB_PILL_FILL, X7FB_PILL_SURFACE, X7FB_PILL_WHITE);
+
+	/* gone again: today's */
+	env3(NULL, NULL, NULL);
+	accent(X7FB_PILL_FILL, X7FB_PILL_SURFACE, X7FB_PILL_WHITE);
+	for (p = 0; p <= 100; p++)
+		CHECK(x7fb_pill_fill_colour(0, p) == X7FB_PILL_FILL);
+}
+
+/* ---- SAVE_STATE_SLOT / LOAD_STATE_SLOT: the Time's-up state is slot 10 */
+
+static void ra_replier(struct command_handler *cmd, const char *data, size_t len)
+{
+	(void)cmd;
+	(void)data;
+	(void)len;
+}
+
+/* the slot RetroArch noted, -1 = refused */
+static int ra_slot(const char *arg, bool save)
+{
+	command_t cmd = { ra_replier };
+
+	x7_state_slot = -1;
+	if (!command_state_slot(&cmd, arg, save ? "SAVE_STATE_SLOT" : "LOAD_STATE_SLOT", save))
+		return -1;
+	return x7_state_slot;
+}
+
+static int pc_saved, pc_loaded;
+static void pc_save(int slot) { pc_saved = slot; }
+static void pc_load(int slot) { pc_loaded = slot; }
+
+/* the slot PCSX4All's command line ran, -1 = refused */
+static int pc_slot(const char *line, bool save)
+{
+	struct x7_cmd_ops ops;
+	char buf[64];
+
+	memset(&ops, 0, sizeof(ops));
+	ops.save_state = pc_save;
+	ops.load_state = pc_load;
+	pc_saved = pc_loaded = -1;
+	snprintf(buf, sizeof(buf), "%s %s", save ? "SAVE_STATE_SLOT" : "LOAD_STATE_SLOT", line);
+	if (!run_line(buf, &ops))
+		return -1;
+	return save ? pc_saved : pc_loaded;
+}
+
+static void slot(const char *arg, int want_ra, int want_pc)
+{
+	int s;
+
+	for (s = 0; s < 2; s++) {
+		int ra = ra_slot(arg, s), pc = pc_slot(arg, s);
+
+		if (ra != want_ra || pc != want_pc) {
+			printf("FAIL: %s_STATE_SLOT \"%s\": RetroArch %d, PCSX4All %d, want %d, %d\n",
+			       s ? "SAVE" : "LOAD", arg, ra, pc, want_ra, want_pc);
+			fails++;
+		}
+	}
+}
+
+static void test_slots(void)
+{
+	slot("0", 0, 0);
+	slot("9", 9, 9);
+	slot("10", 10, 10);	/* Time's up */
+	slot("99", 99, 99);
+	/* PCSX4All's channel stops at 99 (0008), RetroArch's at 999 */
+	slot("100", 100, -1);
+	slot("999", 999, -1);
+	slot("1000", -1, -1);
+	slot("-1", -1, -1);
+	slot("10x", -1, -1);
+	slot("", -1, -1);
+	slot("1 0", -1, -1);
+}
+
 int main(void)
 {
 	test_parse();
@@ -276,6 +491,10 @@ int main(void)
 	test_timing();
 	test_icon();
 	test_rect();
+	test_accent_parse();
+	test_accent_colours();
+	test_accent_env();
+	test_slots();
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);
 		return 1;

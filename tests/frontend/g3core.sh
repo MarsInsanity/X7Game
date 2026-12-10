@@ -14,6 +14,14 @@
 #   FC-8  make follows the headers (-MMD -MP), not a hand-written list
 #   LEG   the legibility pass: hints, breadcrumbs, list rows at 15 px
 #   HW-13 (G1's frontend lines) a dim too small to see says what comes
+#   SEC   Security's hooks in the core (docs/SECURITY.md 9.1): child mode's
+#         lists and its SELECT panel, the play time's count, limit,
+#         Time's-up save, lock, rest and "New day", the resume, the Native
+#         Menu gate; and none of it with no PIN or child mode off; the
+#         review's B1 (child mode on closes Settings), SF1 (no text game
+#         list while locked), SF8 (no Rename/Delete in child mode)
+#   CLK   the time in the status bar: off by default, a switch on Time &
+#         date, 12/24-hour, kept over a restart, gone with Reset
 # Sourced by pages.sh after the other scenarios, or run alone (it then
 # builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
@@ -265,7 +273,7 @@ echo "== legibility: the small text is 15 px (it was 12) =="
 # The height of the ink in a box of a snapshot: the hint label "PLAY"
 # (capitals: the cap height, 9 rows at 12 px, 11 at 15), the breadcrumb's
 # "Settings" (with its g: 11 rows at 12 px, 14 at 15) and a list row's
-# second line ("1990 · Platform": 9 at 12, 11 at 15)
+# second line ("1990 · Platform": 9 or 10 at 12, 12 at 15)
 g3_ink() {	# g3_ink <ppm> x0 y0 x1 y1 <max luma>: the rows with ink, top to bottom
 	python3 -I - "$@" <<'EOF'
 import sys
@@ -300,10 +308,13 @@ cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
 </gameList>
 EOF
 run g3leg3 "$PGROOT" "w1500,A,w1500,sg3leg-list,q"
-# the second row's line (Super Mario World: sonic, unscraped, sorts first;`n# the rows are 48 px from 78)
-n=$(g3_ink "$OUT/g3leg-list.ppm" 30 155 200 175 160)
-g3_ck "a list row's second line: '1990 · Platform' is $n rows tall (15 px: 11)" \
-	test "$n" -ge 10
+# the second row's line (Super Mario World: sonic, unscraped, sorts first;
+# rows from 78: sonic's is 40 px, a name alone; Mario's 56 from 118, its
+# second line's box at 148, the ink 150..161: 12 rows with Platform's l and
+# f, about 9 or 10 at the old 12 px - so 11 at least)
+n=$(g3_ink "$OUT/g3leg-list.ppm" 30 146 200 172 160)
+g3_ck "a list row's second line: '1990 · Platform' is $n rows tall (15 px: 12)" \
+	test "$n" -ge 11
 
 # ------------------------------------------------ HW-13: the unseen dim
 echo "== G3/HW-13: a dim too small to see is said, once a dim =="
@@ -371,6 +382,450 @@ g3_ck "the app ended by itself, not by the script's kill" \
 	grep -q 'app over, status 0' "$LOG/g3hw2.err"
 
 unset g3gaps g3n g3big g3after
+
+# ------------------------------------- CLK: the status bar's clock (owner)
+echo "== G3/CLK: the time in the status bar is off by default (no clock battery) =="
+G3NOW='2026-03-04 10:11:12'
+# the left edge of the status text (the ink between the tabs and the
+# battery icon, x 380..597): further left the longer the text
+g3_left() {
+	python3 -I - "$1" <<'EOF'
+import sys
+d = open(sys.argv[1], 'rb').read().split(b'\n', 3)[3]
+xs = [x for x in range(380, 598) for y in range(10, 40)
+      if (lambda i: (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) // 1000)
+      ((y * 640 + x) * 3) < 160]
+print(min(xs) if xs else 999)
+EOF
+}
+# the status text's box (x 380..597, the header's rows), as a checksum
+g3_hdr() { python3 -I -c 'import hashlib, sys
+d = open(sys.argv[1], "rb").read().split(b"\n", 3)[3]
+print(hashlib.md5(b"".join(d[(y * 640 + 380) * 3:(y * 640 + 598) * 3] for y in range(0, 50))).hexdigest())' "$1"; }
+# a row's place (1 first) in the nth page log line: g3c_row <tag> <n> <title>
+g3c_row() {
+	grep '^x7fe: page ' "$LOG/$1.err" | sed -n "$2p" | grep -o '\[[^]]*\]' |
+		grep -n -x -F "[$3]" | cut -d: -f1 | head -1
+}
+g3c_downs() { local i s=; for ((i = 1; i < ${1:-1}; i++)); do s+="D,w150,"; done; printf %s "$s"; }
+g3_fresh
+run g3clk0 "$PGROOT" "w1500,sg3clk-home-off,q" X7FE_NOW="$G3NOW"
+run g3clk0u "$PGROOT" "w1500,sg3clk-home-unset,q" X7FE_NOW='1970-01-01 00:00:05'
+g3_fresh
+g3_cfg clock_show=1
+run g3clk1 "$PGROOT" "w1500,sg3clk-home-on,q" X7FE_NOW="$G3NOW"
+g3_fresh
+g3_cfg clock_show=1 clock_24h=1
+run g3clk2 "$PGROOT" "w1500,sg3clk-home-on24,q" X7FE_NOW="$G3NOW"
+x0=$(g3_left "$OUT/g3clk-home-off.ppm"); x1=$(g3_left "$OUT/g3clk-home-on.ppm")
+x2=$(g3_left "$OUT/g3clk-home-on24.ppm")
+g3_ck "default, the clock set: no time - the bar as with a clock never set" \
+	test "$(g3_hdr "$OUT/g3clk-home-off.ppm")" = "$(g3_hdr "$OUT/g3clk-home-unset.ppm")"
+g3_ck "default: only the battery's 86% (the text from x $x0)" test "$x0" -ge 540
+g3_ck "switched on: the time is there, 12-hour '10:11AM' (from x $x1)" \
+	test "$x1" -lt $((x0 - 60))
+g3_ck "and 24-hour '10:11' when that is on (from x $x2, between)" \
+	test "$x2" -gt "$x1" -a "$x2" -lt $((x0 - 30))
+# the switch on its page, then a restart, then Reset all settings
+g3_fresh
+run g3clk3a "$PGROOT" "w300,R1,w600,R1,w800,q" X7FE_NOW="$G3NOW"
+ks=$(g3c_row g3clk3a 1 System)
+run g3clk3b "$PGROOT" "w300,R1,w600,R1,w800,$(g3c_downs "$ks")A,w800,q" X7FE_NOW="$G3NOW"
+kt=$(g3c_row g3clk3b 2 'Time & date'); kr=$(g3c_row g3clk3b 2 'Reset all settings')
+G3TIME="w300,R1,w600,R1,w800,$(g3c_downs "$ks")A,w800,$(g3c_downs "$kt")A,w800"
+run g3clk3c "$PGROOT" "$G3TIME,q" X7FE_NOW="$G3NOW"
+kc=$(g3c_row g3clk3c 3 'Show in status bar')
+run g3clk3 "$PGROOT" "$G3TIME,sg3clk-page-off,$(g3c_downs "$kc")A,w600,sg3clk-page-on,q" \
+    X7FE_NOW="$G3NOW"
+g3_ck "Time & date: 'Show in status bar' is row $kc (after 24-hour clock)" \
+	test -n "$kc" -a "$kc" = "$(( $(g3c_row g3clk3c 3 '24-hour clock') + 1 ))"
+g3_ck "the toggle saves clock_show=1" \
+	grep -qx 'clock_show=1' "$PGROOT/share/system/x7-settings.cfg"
+g3_ck "and the header shows the time at once (from x $(g3_left "$OUT/g3clk-page-on.ppm"))" \
+	test "$(g3_left "$OUT/g3clk-page-on.ppm")" -lt $((x0 - 60)) -a \
+	     "$(g3_left "$OUT/g3clk-page-off.ppm")" -ge 540
+run g3clk4 "$PGROOT" "w1500,sg3clk-home-restart,q" X7FE_NOW="$G3NOW"
+g3_ck "a restart keeps it: Home's bar as with clock_show=1" \
+	test "$(g3_hdr "$OUT/g3clk-home-restart.ppm")" = "$(g3_hdr "$OUT/g3clk-home-on.ppm")"
+run g3clk5 "$PGROOT" "w300,R1,w600,R1,w800,$(g3c_downs "$ks")A,w800,$(g3c_downs "$kr")A,w500,D,A,w900,q" \
+    X7FE_NOW="$G3NOW"
+run g3clk6 "$PGROOT" "w1500,sg3clk-home-reset,q" X7FE_NOW="$G3NOW"
+g3_ck "Reset all settings: clock_show gone, no time in the bar again" \
+	sh -c "! grep -q '^clock_show=' '$PGROOT/share/system/x7-settings.cfg' &&
+	       test '$(g3_hdr "$OUT/g3clk-home-reset.ppm")' = '$(g3_hdr "$OUT/g3clk-home-off.ppm")'"
+unset G3NOW G3TIME x0 x1 x2 ks kt kr kc
+
+# --------------------------------------------------- SEC: Security's hooks
+echo "== G3/SEC: child mode, the play time and the PIN in the frontend core =="
+# A build whose two security files are in the test's own folder (the console
+# reads /boot/x7game/security and .../playtime); the rest as the others
+G3SEC=$FE/g3sec
+G3SECBIN=$FE/x7-frontend-sec
+mkdir -p "$G3SEC"
+build_fe "$G3SECBIN" "-DSEC_FILE=\"$G3SEC/security\"" \
+	"-DSEC_USAGE_FILE=\"$G3SEC/playtime\"" || fail=1
+g3_srun() { local BIN=$G3SECBIN; run "$@"; }
+# the PIN 0000 with one PBKDF2 round (the file says how many); on the wheel:
+# Up puts 0 in a slot, A goes to the next, A on the last enters
+G3SALT=00112233445566778899aabbccddeeff
+G3HASH=$(python3 -I -c 'import hashlib, sys
+print(hashlib.pbkdf2_hmac("sha256", b"0000", bytes.fromhex(sys.argv[1]), 1).hex())' "$G3SALT")
+G3PIN="U,A,U,A,U,A,U,A,w300"
+g3_nosec() { rm -f "$G3SEC/security" "$G3SEC/playtime"; }
+g3_sec() {	# g3_sec <lines...>: a PIN set, then these lines
+	g3_nosec
+	printf 'version=1\npin_len=4\npin_iters=1\npin_salt=%s\npin_hash=%s\n' \
+		"$G3SALT" "$G3HASH" >"$G3SEC/security"
+	printf '%s\n' "$@" >>"$G3SEC/security"
+}
+g3_play() { printf '%s\n' "$@" >"$G3SEC/playtime"; }
+# the systems Home has (its log line for a move: "system i of n")
+g3_nsys() {
+	sed -nE 's/^x7fe: home [+-][0-9]+: target -?[0-9]+, system [0-9]+ of ([0-9]+)$/\1/p' \
+		"$LOG/$1.err" | sed -n "${2:-1}p"
+}
+# the line number of the first line of a file matching a pattern (0: none)
+g3_at() { grep -n -m1 -E "$2" "$1" 2>/dev/null | cut -d: -f1 | grep . || echo 0; }
+# the same after line n: g3_after <file> <n> <pattern>
+g3_after() { awk -v n="$2" -v re="$3" 'NR > n && $0 ~ re { print NR; f = 1; exit } END { if (!f) print 0 }' "$1"; }
+G3EMU="exec python3 -I $PG/igaux/secemu.py $PGROOT /share/saves-child/snes/mario.state%d"
+G3GAMES="A,w800,A,w1500,w1500,R,w300,A,w1500,w1500,R,w300,A,w1500,w1500"
+G3SEQ="w300,R,w300,L,w300,$G3GAMES"
+
+echo "-- child mode hides what the parent chose, and SELECT + PIN leaves it"
+g3_fresh
+g3_cfg reduce_motion=2
+g3_sec child=1 mode=block block_sys=psx block_game=snes/sonic.smc
+# L1 first: no Settings tab, Home stays (R1 there would come back); then
+# R1: no app visible, no Apps tab - L after it moves Home (a move says how
+# many systems Home has). Then the first system (snes) opened, its games
+# started one after the other (R past the last stays on it); back to Home,
+# SELECT and the PIN, a move again
+g3_srun g3secA "$PGROOT" "w300,$G3PIN,w500,L1,w600,R1,w600,R,w300,R1,w600,L,w300,L1,w600,$G3GAMES,B,w800,SE,w300,$G3PIN,w800,R,w300,q" \
+    X7FE_FAKE_GAME='exit 0'
+na=$(g3_nsys g3secA 1); nb=$(g3_nsys g3secA 3)
+cp "$G3SEC/security" "$LOG/g3secA.security"
+g3_nosec
+g3_fresh
+g3_cfg reduce_motion=2
+g3_srun g3secA0 "$PGROOT" "$G3SEQ,SE,w300,R,w300,R1,w600,sg3secA0-apps,R1,w600,q" \
+    X7FE_FAKE_GAME='exit 0'
+n0=$(g3_nsys g3secA0 1)
+g3_ck "child mode: Home has one system fewer (psx blocked: $na, without: $n0)" \
+	test "${na:-0}" -gt 0 -a "$((na + 1))" = "${n0:-x}"
+g3_ck "child mode: the blocked game was never started, the others were" \
+	sh -c "! grep -q 'launching .*sonic.smc' '$LOG/g3secA.err' &&
+	       grep -q 'launching .*mario.smc' '$LOG/g3secA.err' &&
+	       grep -q 'launching .*zelda.smc' '$LOG/g3secA.err'"
+g3_ck "SELECT on Home asked for the PIN (the child-mode panel)" \
+	grep -q 'pinpick lock child' "$LOG/g3secA.err"
+g3_ck "the PIN turned child mode off: psx is back ($nb systems)" \
+	test "${nb:-0}" = "$n0"
+g3_ck "and the security file says so (child=0)" grep -qx 'child=0' "$LOG/g3secA.security"
+g3_ck "child mode: L1 stays on Home (no Settings tab)" \
+	sh -c "! grep -q '^x7fe: page ' '$LOG/g3secA.err'"
+hm=$(awk '/launching/ { exit } /^x7fe: home [+-]/ { n++ } END { print n + 0 }' "$LOG/g3secA.err")
+g3_ck "child mode: R1 stays on Home too (no app visible: no Apps tab; $hm Home moves of 2)" \
+	test "$hm" -eq 2
+g3_ck "no PIN, no child mode: every game starts (sonic too) and SELECT does nothing" \
+	sh -c "grep -q 'launching .*sonic.smc' '$LOG/g3secA0.err' &&
+	       ! grep -q 'pinpick' '$LOG/g3secA0.err'"
+a=$(g3_at "$LOG/g3secA0.err" 'snapshot g3secA0-apps'); p=$(g3_at "$LOG/g3secA0.err" '^x7fe: page ')
+g3_ck "no child mode: R1 goes to the Apps tab, empty as it is; R1 again to Settings ($a < $p)" \
+	test "$a" -gt 0 -a "$p" -gt "$a"
+g3_ck "and no security or playtime file is written" \
+	test ! -e "$G3SEC/security" -a ! -e "$G3SEC/playtime"
+
+echo "-- the play time: counted, the limit's banner, the Time's-up save, the lock, the rest"
+g3_fresh
+g3_cfg reduce_motion=2
+g3_sec child=1 limit_min=1
+g3_play played_s=50 rest_s=0 rest_need_s=0	# 10 s of the minute left
+G3ST=$PGROOT/share/saves-child/snes/mario.state10
+# the game runs into the limit (10 s, the banner's 2 s, the save), the lock
+# is up; the rest (as long as the allowance, 60 s) lifts it; A again starts
+# the game, which loads the Time's-up state
+g3_srun g3secB "$PGROOT" "w300,$G3PIN,w500,A,w800,A,w16000,sg3sec-lock,w30000,sg3sec-mid,w32000,sg3sec-rested,A,w1500,w3000,q" \
+    X7FE_FAKE_GAME="$G3EMU"
+GL=$PGROOT/run/game.log
+cp "$GL" "$LOG/g3secB.game.log" 2>/dev/null
+E=$LOG/g3secB.err
+g3_ck "the game got X7_SAVE_PROFILE=child" grep -q 'start X7_SAVE_PROFILE=child' "$GL"
+# (the first is due before the emulator listens: it is sent again until the
+# emulator takes it)
+g3_ck "the emulator's banner: 2 minutes left at the start, then 0 at the limit" \
+	sh -c "grep -q 'command: X7_OSD timer 2' '$GL' &&
+	       grep -q 'command: X7_OSD timer 0' '$GL'"
+g3_ck "the Time's-up save went to slot 10, and its file is there" \
+	sh -c "grep -q 'command: SAVE_STATE_SLOT 10' '$GL' && test -f '$G3ST'"
+s=$(g3_at "$GL" 'SAVE_STATE_SLOT 10'); t=$(g3_at "$GL" 'SIGTERM #1')
+g3_ck "then one SIGTERM, after the save (lines $s, $t of the game's log)" \
+	sh -c "test $s -gt 0 -a $t -gt $s && ! grep -q 'SIGTERM #2' '$GL'"
+g3_ck "the game ended well (status 0)" grep -q 'game over, status 0' "$E"
+l=$(g3_at "$E" 'pinpick lock play'); m=$(g3_at "$E" 'snapshot g3sec-mid')
+o=$(g3_after "$E" "$l" 'pinpick lock over ok=1'); r=$(g3_at "$E" 'snapshot g3sec-rested')
+g3_ck "the lock screen came after the game (line $l)" test "$l" -gt 0
+g3_ck "it was still up 30 s into the rest, gone by 62 s (lines $m < $o < $r)" \
+	test "$m" -gt "$l" -a "$o" -gt "$m" -a "$r" -gt "$o"
+c=$(g3_at "$E" 'toast Continuing where you left off')
+g3_ck "A again: 'Continuing where you left off' (line $c)" test "$c" -gt "$r"
+g3_ck "and the emulator was told to load slot 10" \
+	grep -q 'command: LOAD_STATE_SLOT 10' "$GL"
+g3_ck "the resume is used up: the playtime file no longer holds it" \
+	sh -c "test -f '$G3SEC/playtime' && ! grep -q '^resume_' '$G3SEC/playtime'"
+cp "$G3SEC/playtime" "$LOG/g3secB.playtime"
+
+echo "-- the lock after the limit: the PIN starts a new day"
+g3_fresh
+g3_cfg reduce_motion=2
+g3_sec child=1 limit_min=1
+g3_play played_s=55 rest_s=0 rest_need_s=0
+g3_srun g3secC "$PGROOT" "w300,$G3PIN,w500,A,w800,A,w12000,sg3sec-lock2,$G3PIN,w800,A,w1500,w2000,q" \
+    X7FE_FAKE_GAME="$G3EMU"
+E=$LOG/g3secC.err
+l=$(g3_at "$E" 'pinpick lock play'); d=$(g3_at "$E" 'toast New day')
+g3_ck "the PIN on the lock: 'New day' (lines $l, $d)" test "$l" -gt 0 -a "$d" -gt "$l"
+g3_ck "and the game starts again at once" \
+	test "$(grep -c 'launching .*mario.smc' "$E")" -eq 2
+g3_ck "the round starts from nothing (played_s $(sed -n 's/^played_s=//p' "$G3SEC/playtime"))" \
+	test "$(sed -n 's/^played_s=//p' "$G3SEC/playtime")" -lt 10
+
+echo "-- a PIN without child mode, and no PIN at all: no count, no banner, no profile"
+for v in pin none; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	if [ $v = pin ]; then
+		g3_sec child=0 limit_min=1
+		g3_play played_s=55 rest_s=0 rest_need_s=0
+		cp "$G3SEC/playtime" "$G3SEC/playtime.was"
+		toks="w300,$G3PIN,w500,A,w800,A,w9000,q"
+	else
+		g3_nosec
+		toks="w300,A,w800,A,w9000,q"
+	fi
+	rm -f "$PGROOT/run/game.log"
+	g3_srun g3secN$v "$PGROOT" "$toks" X7FE_FAKE_GAME="$G3EMU"
+	g3_ck "$v: the game ran without X7_SAVE_PROFILE" \
+		grep -q 'start X7_SAVE_PROFILE=(unset)' "$PGROOT/run/game.log"
+	g3_ck "$v: nothing was said to the emulator, no lock came" \
+		sh -c "! grep -qE 'to the emulator|pinpick lock play' '$LOG/g3secN$v.err'"
+	if [ $v = pin ]; then
+		g3_ck "$v: the playtime file is as it was" \
+			cmp -s "$G3SEC/playtime" "$G3SEC/playtime.was"
+	else
+		g3_ck "$v: no playtime file" test ! -e "$G3SEC/playtime"
+	fi
+done
+
+echo "-- the in-game menu: Native Menu only outside child mode"
+for v in child none; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	if [ $v = child ]; then
+		g3_sec child=1
+		toks="w300,$G3PIN,w500"
+	else
+		g3_nosec
+		toks="w300"
+	fi
+	rm -f "$PGROOT/run/game.log"
+	# the sixth row: Native Menu with it, Exit Game without it
+	g3_srun g3secM$v "$PGROOT" "$toks,A,w800,A,w2500,FN,w500,D,D,D,D,D,A,w1500,q" \
+	    X7FE_FAKE_GAME="$G3EMU"
+	cp "$PGROOT/run/game.log" "$LOG/g3secM$v.game.log" 2>/dev/null
+done
+g3_ck "no child mode: the sixth row is Native Menu (MENU_TOGGLE sent)" \
+	sh -c "grep -q 'command: MENU_TOGGLE' '$LOG/g3secMnone.game.log' &&
+	       ! grep -q 'SIGTERM' '$LOG/g3secMnone.game.log'"
+g3_ck "child mode: no Native Menu - the sixth row is Exit Game (one SIGTERM)" \
+	sh -c "! grep -q 'MENU_TOGGLE' '$LOG/g3secMchild.game.log' &&
+	       grep -q 'SIGTERM #1' '$LOG/g3secMchild.game.log'"
+
+echo "-- the in-game Controls page: FN + X (RetroArch's menu) only outside child mode"
+for v in child none; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	if [ $v = child ]; then
+		g3_sec child=1
+		toks="w300,$G3PIN,w500"
+	else
+		g3_nosec
+		toks="w300"
+	fi
+	# the fifth row is Controls either way (Native Menu comes after it)
+	g3_srun g3secK$v "$PGROOT" "$toks,A,w800,A,w2500,FN,w500,D,D,D,D,A,w500,B,B,w800,q" \
+	    X7FE_FAKE_GAME="$G3EMU"
+done
+g3_ck "no child mode: Controls lists FN + X and the other hotkeys" \
+	sh -c "grep '^x7fe: controls:' '$LOG/g3secKnone.err' | grep -q '\[FN + X\].*\[FN + START\]'"
+g3_ck "child mode: no FN + X; the other hotkeys stay" \
+	sh -c "grep '^x7fe: controls:' '$LOG/g3secKchild.err' | grep -q '\[FN (tap)\] \[FN + START\]' &&
+	       ! grep '^x7fe: controls:' '$LOG/g3secKchild.err' | grep -qF '[FN + X]'"
+
+echo "-- the in-game menu's Load page: the Time's-up state has a row of its own"
+g3_fresh
+g3_cfg reduce_motion=2
+mkdir -p "$PGROOT/dev" "$PGROOT/share/saves-child/snes"
+truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+g3_sec child=1
+echo state >"$PGROOT/share/saves-child/snes/mario.state10"
+rm -f "$PGROOT/run/game.log"
+# no other state: Load opens on that row; A loads it
+g3_srun g3secL "$PGROOT" "w300,$G3PIN,w500,A,w800,A,w2500,FN,w500,D,D,A,w300,sg3sec-load,A,w1500,q" \
+    X7FE_FAKE_GAME="$G3EMU"
+cp "$PGROOT/run/game.log" "$LOG/g3secL.game.log" 2>/dev/null
+g3_ck "Load: the 'Time's up' row is there and loads slot 10" \
+	grep -q 'command: LOAD_STATE_SLOT 10' "$LOG/g3secL.game.log"
+
+echo "-- B1: child mode turned on in Settings: Settings closes, Home is up"
+g3_fresh
+g3_cfg reduce_motion=2
+g3_sec child=0
+# a row's place (1 first) in a page's log line: g3_row <tag> <nth page> <title>
+g3_row() {
+	grep '^x7fe: page ' "$LOG/$1.err" | sed -n "$2p" | grep -o '\[[^]]*\]' |
+		grep -n -x -F "[$3]" | cut -d: -f1 | head -1
+}
+g3_downs() { local i s=; for ((i = 1; i < ${1:-1}; i++)); do s+="D,w150,"; done; printf %s "$s"; }
+# where Security is in Settings, and Child mode on the Security page
+g3_srun g3secB1a "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,q"
+k=$(g3_row g3secB1a 1 Security)
+g3_srun g3secB1b "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$k")A,w800,q"
+j=$(g3_row g3secB1b 2 'Child mode')
+# Child mode on, then L1, R1 and a move of Home
+g3_srun g3secB1 "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$j")A,w800,L1,w600,R1,w600,R,w300,q"
+E=$LOG/g3secB1.err
+c=$(g3_at "$E" 'child mode on: Settings closed')
+g3_ck "Security is row $k of Settings, Child mode row $j of it" test -n "$k" -a -n "$j"
+g3_ck "the toggle turned child mode on (child=1)" grep -qx 'child=1' "$G3SEC/security"
+g3_ck "Settings closed at once, Home is up (line $c)" test "$c" -gt 0
+g3_ck "and stays: no Settings page after it, L1/R1 stay on Home, R moves Home" \
+	test "$(g3_after "$E" "$c" '^x7fe: page ')" -eq 0 -a \
+	     "$(g3_after "$E" "$c" '^x7fe: home [+]1')" -gt 0
+
+echo "-- re-review: the recovery, the temp file, the emulators' rows, the unreadable file"
+# the Security page's rows, its Apps page and its review list, with three
+# apps on the card (the two built-in emulators and one other)
+g3_apps() {
+	mkdir -p "$PGROOT/usr/share/x7game/apps"
+	printf 'Name=RetroArch\nExec=--app retroarch\n' >"$PGROOT/usr/share/x7game/apps/retroarch.app"
+	printf 'Name=PCSX4All\nExec=--app pcsx4all\n' >"$PGROOT/usr/share/x7game/apps/pcsx4all.app"
+	printf 'Name=Demo\nExec=--app demo\n' >"$PGROOT/usr/share/x7game/apps/demo.app"
+}
+G3SECP="w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$k")A,w800"
+g3_fresh
+g3_apps
+g3_sec child=0 mode=block
+# a stale temp file beside a file that reads fine (a crash's leftover)
+cp "$G3SEC/security" "$G3SEC/security.tmp"
+g3_srun g3secR1 "$PGROOT" "$G3SECP,q"
+ga=$(g3_row g3secR1 2 Apps); gg=$(g3_row g3secR1 2 Games)
+g3_ck "the boot deleted the stale security.tmp beside a good file" \
+	test ! -e "$G3SEC/security.tmp"
+g3_ck "the Security page ends with 'Forgot the PIN?' and the files to delete" \
+	sh -c "grep '^x7fe: page Security:' '$LOG/g3secR1.err' |
+	       grep -qF '[Forgot the PIN?] [Delete the security files in X7GAME/x7game on a PC.]'"
+# A on every row of the Apps page: the emulators' switches are inert
+g3_srun g3secR2 "$PGROOT" "$G3SECP,$(g3_downs "$ga")A,w800,A,w300,D,w150,A,w300,D,w150,A,w300,q"
+g3_ck "Apps: RetroArch and PCSX4All cannot be switched (greyed), Demo can" \
+	sh -c "! grep -qE '^block_app=(retroarch|pcsx4all)$' '$G3SEC/security' &&
+	       grep -qx 'block_app=demo' '$G3SEC/security'"
+g3_sec child=0 mode=block
+g3_srun g3secR3 "$PGROOT" "$G3SECP,$(g3_downs "$gg")A,w800,q"
+g3_ck "the review list (child mode off) lists Demo, not the two emulators" \
+	sh -c "grep '^x7fe: page ' '$LOG/g3secR3.err' | sed -n 3p | grep -qF '[Demo]' &&
+	       ! grep '^x7fe: page ' '$LOG/g3secR3.err' | sed -n 3p | grep -qE '\[(RetroArch|PCSX4All)\]'"
+# child mode on, its save refused: it stays off, the page stays, a toast
+g3_sec child=0
+mkdir "$G3SEC/security.tmp"
+g3_srun g3secR4 "$PGROOT" "$G3SECP,$(g3_downs "$j")A,w800,q"
+rmdir "$G3SEC/security.tmp"
+g3_ck "child mode on, not saved: off again, Settings stays, the toast says it" \
+	sh -c "grep -q 'toast Could not save the setting' '$LOG/g3secR4.err' &&
+	       ! grep -q 'child mode on: Settings closed' '$LOG/g3secR4.err' &&
+	       grep -qx 'child=0' '$G3SEC/security'"
+# x7-launch's exit 6: the app is one child mode never offers
+g3_fresh
+g3_apps
+g3_nosec
+g3_srun g3secR5 "$PGROOT" "w300,R1,w600,A,w2000,q" X7FE_FAKE_GAME='exit 6'
+g3_ck "an app x7-launch refuses (exit 6): 'Not available in child mode'" \
+	grep -q 'toast Not available in child mode' "$LOG/g3secR5.err"
+# a security file that cannot be read at all: the boot lock says so, no
+# wheel, no "wrong PIN"
+if [ "$(id -u)" != 0 ]; then
+	g3_fresh
+	g3_sec child=0
+	chmod 000 "$G3SEC/security"
+	g3_srun g3secR6 "$PGROOT" "w300,$G3PIN,w500,sg3sec-unreadable,q"
+	chmod 600 "$G3SEC/security"
+	g3_ck "unreadable file: the boot lock says it could not be read, takes no PIN" \
+		sh -c "grep -q 'pinpick lock: the security file could not be read' '$LOG/g3secR6.err' &&
+		       ! grep -q 'pinpick wrong PIN' '$LOG/g3secR6.err' &&
+		       ! grep -q 'pinpick lock over' '$LOG/g3secR6.err'"
+else
+	echo "note: the unreadable-file check skipped (root reads any file)"
+fi
+unset ga gg G3SECP
+
+echo "-- SF1: no text game list while a PIN (or child mode) is set"
+for v in none pin child; do
+	g3_fresh
+	rm -rf "$PGROOT/usr/share/x7game/frontend/models"	# to_browser()
+	case $v in
+	none) g3_nosec ;;
+	pin) g3_sec child=0 ;;
+	child) g3_sec child=1 ;;
+	esac
+	env X7FE_ROOT="$PGROOT" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=0 \
+	    X7FE_SCRIPT="w300,q" "$G3SECBIN" >"$LOG/g3secT$v.out" \
+	    2>"$LOG/g3secT$v.err"
+	echo $? >"$LOG/g3secT$v.rc"
+done
+g3_ck "no PIN: no screen, the text game list as before" \
+	grep -q 'the text game list (x7-browser)' "$LOG/g3secTnone.err"
+for v in pin child; do
+	g3_ck "$v: the text list is refused, 'X7 Game is locked' on the console, exit 0" \
+		sh -c "! grep -q 'text game list (x7-browser)' '$LOG/g3secT$v.err' &&
+		       grep -q 'locked: no text game list' '$LOG/g3secT$v.err' &&
+		       grep -q 'X7 Game is locked' '$LOG/g3secT$v.out' &&
+		       test \"\$(cat '$LOG/g3secT$v.rc')\" = 0 &&
+		       ! grep -qE 'AddressSanitizer|runtime error' '$LOG/g3secT$v.err'"
+done
+
+echo "-- SF8: child mode's game options have no Rename and no Delete"
+for v in child none; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	if [ $v = child ]; then
+		g3_sec child=1
+		toks="w300,$G3PIN,w500,A,w800,X,w500,q"
+	else
+		g3_nosec
+		toks="w300,A,w800,X,w500,q"
+	fi
+	g3_srun g3secO$v "$PGROOT" "$toks"
+done
+g3_ck "child mode: the panel has Game info, no Rename, no Delete" \
+	sh -c "grep '^x7fe: options:' '$LOG/g3secOchild.err' | grep -q '\[Game info\]' &&
+	       ! grep '^x7fe: options:' '$LOG/g3secOchild.err' | grep -qE '\[(Rename|Delete)\]'"
+g3_ck "no child mode: Rename and Delete are there" \
+	sh -c "grep '^x7fe: options:' '$LOG/g3secOnone.err' | grep -q '\[Rename\].*\[Delete\]'"
+
+echo "-- a security file that cannot be read whole is said once"
+g3_fresh
+g3_nosec
+printf 'version=1\npin_iters=999999999\n' >"$G3SEC/security"
+g3_srun g3secW "$PGROOT" "w1500,q"
+g3_ck "the toast: 'Security settings could not be read'" \
+	test "$(grep -c 'toast Security settings could not be read' "$LOG/g3secW.err")" -eq 1
+g3_nosec
+unset G3SEC G3SECBIN G3SALT G3HASH G3PIN G3EMU G3SEQ G3GAMES hm k j G3ST GL E na nb n0 s t l m o r c d v a p toks
+
 echo "== g3core: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 if [ "${G3_ALONE:-0}" = 1 ]; then
 	exit "$fail"

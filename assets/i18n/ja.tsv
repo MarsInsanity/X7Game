@@ -33,6 +33,7 @@
 - the per-game choices: emulators and cartridge colors	- ゲームごとの選択：エミュレーターとカートリッジの色
 - the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- システム設定：テーマ、モーションを減らす、時計の形式、デバイス名、および x7-settings.cfg のその他
 1 h	1 時間
+1 h 30	1 時間 30 分
 1 min	1 分
 10 min	10 分
 12h	12 時間
@@ -40,6 +41,7 @@
 2 min	2 分
 24-hour clock	24 時間表示
 24h ago	24 時間前
+3 h	3 時間
 3 min	3 分
 30 min	30 分
 30 s	30 秒
@@ -57,6 +59,11 @@ Accent color	アクセントカラー
 Accent color, handheld color	アクセントカラー、本体の色
 Active %s	使用 %s
 All systems	すべてのシステム
+Allow selected	選んだものを許可
+Allowed	許可
+Allowed apps	許可するアプリ
+Allowed games	許可するゲーム
+Allowed systems	許可するシステム
 ALPHABETIC	名前順
 AM	午前
 AM/PM	午前/午後
@@ -81,17 +88,27 @@ Best: %d	ベスト：%d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	BIOS ファイルはゲーム機本体の起動プログラムです。一部のエミュレーターはそのシステムのゲームを動かすのに必要とするため、削除するとそれらのゲームが起動しなくなることがあります。X7DATA/bios にあります。
 Black	黒
+Blip	ピコッ
+Block selected	選んだものをブロック
+Blocked apps	ブロックするアプリ
+Blocked games	ブロックするゲーム
+Blocked systems	ブロックするシステム
+Bloop	ボワン
 Blue	青
 Blue light care	ブルーライト対策
+Boing	ボヨン
+Bonk	ゴツン
 Books	電子書籍
 Boot and shutdown text	起動・終了時のテキスト
 Bug report saved: %s	バグレポートを保存しました：%s
 Build number	ビルド番号
+Button sounds and their volume	ボタンの音と音量
 Buttons	ボタン
 Cache cleared: %s freed	キャッシュを消去しました：%s 解放
 CANCEL	キャンセル
 Cancel	キャンセル
 Carousel	カルーセル
+Cartridge	カートリッジ
 Cartridge colors	カートリッジの色
 Cartridge Colors	カートリッジの色
 Cartridge colors reset	カートリッジの色をリセットしました
@@ -100,6 +117,8 @@ Catch the lightning bolts to charge up.	稲妻をつかんで充電しよう。
 CATEGORY	カテゴリー
 CHANGE	変更
 Change cartridge color	カートリッジの色を変更
+Change PIN	PINを変更
+Change tab	タブ切り替え
 Charge cycles	充電サイクル
 Charge Hop	Charge Hop
 Charger	充電器
@@ -111,17 +130,24 @@ Check and repair it now? It takes about a minute on a big card.	今すぐ確認�
 Checking the card...	カードを確認中...
 Checking the card... %d%%	カードを確認中... %d%%
 Child mode	子供モード
+Child mode hides it. Nothing is deleted from the card.	子供モードで非表示になります。カードからは何も削除されません。
+Chime	チャイム
+Chirp	チュン
 Circle	丸
 Clear	消去
 Clear the cache	キャッシュを消去
 Clear the cache?	キャッシュを消去しますか？
+Click	カチャ
 CLOSE	閉じる
+Coin	コイン
+Collect	アイテム取得
 Color profiles	カラープロファイル
 Colors	カラー
 Coming soon	近日公開
 CONFIRM	確認
 CONTINUE	続ける
 Continue	続ける
+Continuing where you left off	前回の続きから再開します
 Controls	操作
 Copy each game into the folder for its system on the SD card.	各ゲームを SD カード上のそのシステムのフォルダーにコピーしてください。
 Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
@@ -147,6 +173,7 @@ Crash!	ぶつかった！
 Create bug report	バグレポートを作成
 Creating the report...	レポートを作成中...
 Cross	バツ
+Crunch	グシャ
 Customization	カスタマイズ
 Dark mode	ダークモード
 Dark mode, sleep, brightness	ダークモード、スリープ、明るさ
@@ -156,6 +183,7 @@ Day	日
 DEFAULT ORDER	標準の順序
 DELETE	削除
 Delete	削除
+Delete %s?	%s を削除しますか？
 Delete its save states	ステートセーブを削除
 Delete its save states?	ステートセーブを削除しますか？
 Delete old save states	古いステートセーブを削除
@@ -163,9 +191,11 @@ Delete old save states?	古いステートセーブを削除しますか？
 Delete the game, its saves and states?	ゲームとセーブ、ステートセーブを削除しますか？
 Delete the game, keep its saves	ゲームを削除（セーブは残す）
 Delete the game, saves and states	ゲーム・セーブ・ステートセーブを削除
+Delete the security files in X7GAME/x7game on a PC.	PCで X7GAME/x7game のセキュリティファイルを削除してください。
 Delete this file	このファイルを削除
 Delete this file?	このファイルを削除しますか？
 Delete this game?	このゲームを削除しますか？
+Delete?	削除しますか？
 Deleted %s	%s を削除しました
 Deleted %s (gamelist.xml not updated)	%s を削除しました（gamelist.xml は未更新）
 Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	%s を削除しましたが（gamelist.xml は未更新）、一部のセーブを削除できませんでした：%s 解放
@@ -190,12 +220,15 @@ Empty	空き
 Emulator: %s	エミュレーター：%s
 Emulator: < %s >	エミュレーター：< %s >
 Emulator: < System default (%s) >	エミュレーター：< システム既定 (%s) >
+End of a list	リストの端
 Entries the scraper marked as not a game	スクレイパーがゲームではないとした項目
 Estimated battery use	推定バッテリー使用量
 Estimated over the last 24 hours switched on	電源オンの直近 24 時間で推定
+Everything except what is blocked	ブロックしたもの以外すべて
 Everything moves as designed	すべて設計どおりに動きます
 Exit App	アプリを終了
 Exit Game	ゲームを終了
+Fall	ヒューン
 fast forward	早送り
 FASTER	速く
 File folder	ファイル フォルダー
@@ -216,6 +249,7 @@ FN + Y	FN + Y
 Folder: %s	フォルダー：%s
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	各ゲームで最新の %d 個のステートセーブを残し、それより古いものを削除します：%d 個のファイル、%s。セーブと子供モードのセーブは残ります。
 Forget the colors picked for single games	個々のゲームで選んだ色を忘れる
+Forgot the PIN?	PINを忘れましたか？
 Free	空き
 Free memory	空きメモリ
 Free up space	空き容量を増やす
@@ -223,6 +257,7 @@ frees %s	%s 解放
 Fully charged	充電完了
 Game files	ゲームファイル
 Game info	ゲーム情報
+Game over	ゲームオーバー
 gamelist.xml is damaged: rename not saved	gamelist.xml が破損しています：名前の変更は保存されません
 gamelist.xml is too big to edit	gamelist.xml が大きすぎて編集できません
 Games	ゲーム
@@ -231,24 +266,29 @@ Games View	ゲームの表示
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	ゲーム、セーブ、ステートセーブ、スクリーンショット、エミュレーター自体の設定は変更されません。
 GB	GB
 Genre	ジャンル
+Glide	スーッ
 Gold	ゴールド
 Graph	グラフ
 Graphite	グラファイト
 Green	緑
 Handheld color	本体の色
+Hidden	非表示
 Hide Games	ゲームを表示しない
 Hide non-games	ゲームでない項目を表示しない
 Hide unscraped files	未取得のファイルを表示しない
+Hit	衝突
 Hooray! You are now a developer	やった！ これで開発者です
 HOP	ジャンプ
 Hour	時
 I want to play a game!	ゲームがしたい！
 In scraped systems, files the scraper didn't find	スクレイプ済みのシステムで、見つからなかったファイル
 In standby %s	スタンバイ %s
+Jump	ジャンプ
 KB	KB
 KEEP	決定
 Kernel version	カーネルバージョン
 KEYBOARD	キーボード
+Knock	コンコン
 L1 / R1	L1 / R1
 L2 / R2	L2 / R2
 Languages	言語
@@ -272,10 +312,12 @@ Minute	分
 Model	モデル
 Month	月
 MOVE	移動
+Move	移動
 Music	音楽
 Name	名前
 name too long	名前が長すぎます
 Native Menu	本体メニュー
+Navigation	操作
 Never	なし
 New best!	ベスト更新！
 No	いいえ
@@ -301,29 +343,36 @@ No saves on the card	カードにセーブがありません
 No systems with games	ゲームのあるシステムがありません
 No videos on the card	カードに動画がありません
 Non-games, unscraped files	ゲームでない項目、未取得のファイル
+None	なし
 Not accounted for: %s	未集計：%s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	未集計：%s。前回のチェックが終わらなかったか、一部のファイルを読み取れなかったため、この容量はどのカテゴリーにも入っていません。
 Not available	利用不可
+Not available in child mode	子供モードでは使えません
 Not available yet	まだ利用できません
 NOT NOW	後で
+Not on the card	カードにありません
 Not plugged in	未接続
 Not right now!	今はダメ！
 Not set	未設定
 Not supported on this console	この本体では動作しません
 Nothing here	何もありません
+Nothing is allowed yet - add systems or games below	まだ何も許可されていません - 下でシステムやゲームを追加してください
 nothing to clear	消去するものなし
 nothing to delete	削除するものなし
 Now	現在
 now	現在
 Now set the time	次に時刻を設定してください
 of %s · %s free	%s 中 · 空き %s
+of the %s allowance played	プレイ済み（上限 %s）
 Off	オフ
 OK	OK
 Ok! Fine!	わかった！いいよ！
 On	オン
 On battery	バッテリー駆動
+Only what is allowed	許可したものだけ
 OPEN	開く
 Open	開く
+Open, confirm	開く・決定
 OPTIONS	オプション
 Options	オプション
 Orange	オレンジ
@@ -337,12 +386,16 @@ pause	一時停止
 Per system	システムごと
 Photos	写真
 Pictures, lists and tracks no game names	画像、リスト、どのゲームにも使われていないトラック
+PIN, %d digits	PIN、%d 桁
 Pink	ピンク
+Pip	ピッ
 PLAY	プレイ
 Play a random game from your library	ライブラリからランダムにゲームを遊ぶ
+Play time	プレイ時間
 Players	プレイヤー数
 Plugged in	接続済み
 PM	午後
+Pop	ポン
 POWER puts it to sleep; hold POWER to switch off	POWER でスタンバイ、長押しで電源オフ
 Preparing memory, the game starts in a few seconds...	メモリを準備中です。数秒でゲームが始まります...
 Press A to hop	A でジャンプ
@@ -351,6 +404,7 @@ Press any button	どのボタンでも続けます
 protected	保護
 Publisher	発売元
 PUNCH	パンチ
+Punch	パンチ
 Purple	紫
 Quick save	クイックセーブ
 quit the game	ゲームを終了
@@ -362,6 +416,10 @@ Reading mode	読書モード
 Red	赤
 Reduce motion	モーションを減らす
 Released	発売日
+REMOVE	外す
+Remove	外す
+Remove PIN	PINを解除
+Remove?	外しますか？
 Rename	名前を変更
 REPAIR	修復
 reset	リセット
@@ -379,6 +437,7 @@ RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thu
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	RetroArch の設定を本体の出荷時の状態に戻します：操作、ホットキー、メニューのオプション。古いファイルは retroarch.cfg.old として残ります。ゲーム、セーブデータ、コアのオプションは変更されません。
 RetroArch: %s	RetroArch：%s
 Retry	もう一度
+Rule	ルール
 SAVE	保存
 Save	セーブ
 Save here	ここに保存
@@ -407,6 +466,7 @@ Search %s	%s を検索
 Search all games	すべてのゲームを検索
 Search this system	このシステムを検索
 Security	セキュリティ
+Security settings could not be read	セキュリティ設定を読み込めませんでした
 SELECT	選択
 SET	設定
 Set	設定
@@ -419,29 +479,41 @@ Share of battery use	使用量の割合
 SHIFT	シフト
 Shift	Shift
 Show frame time	フレーム時間を表示
+Show in status bar	ステータスバーに表示
 Show the charge in the status bar	ステータスバーに残量を表示
 Show the system messages while starting and stopping	起動・終了時にシステムメッセージを表示します
+Silent while the console's volume is 0	本体の音量が 0 の間は鳴りません
 Size	サイズ
 Size: %.1f MB	サイズ：%.1f MB
 Size: %lld KB	サイズ：%lld KB
 Size: ?	サイズ：？
+Slide	スライド
+Slide in	差し込み
 Slip through the gaps in the cartridge stacks!	カートリッジの山のすきまをすり抜けよう！
 Slot %d	スロット %d
 slot 0	スロット 0
+Smack	バシッ
 Smoke	スモーク
+Snap	パチッ
 SNES purple	SNESパープル
 SORT	並べ替え
+Sound	サウンド
 SPACE	スペース
 Space	スペース
+Sparkle	キラリ
+Spring	ビヨン
 Square	四角
 Standby	スタンバイ
 START	スタート
+Start from all systems, then remove	すべてのシステムから始めて外す
 state slot - / +	ステートスロット - / +
 Status	状態
 Step 1 of 2	ステップ 1 / 2
 Step 2 of 2	ステップ 2 / 2
 Still no games on the card	カードにはまだゲームがありません
 Storage	ストレージ
+Swish	シュッ
+Switch	スイッチ
 Switch off after standby	スタンバイ後に電源オフ
 System	システム
 System profiles	システムプロファイル
@@ -449,6 +521,7 @@ System: %s	システム：%s
 Systems	システム
 Systems view	システムの表示
 Systems view, Games view	システムの表示、ゲームの表示
+Tap	トン
 Teal	ティール
 That name cannot be used	その名前は使えません
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	アプリがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
@@ -461,6 +534,7 @@ The emulator stopped with error %d. Log: /share/system/logs/last-game.log	エミ
 The game can't take commands yet.	ゲームはまだコマンドを受け付けません。
 The game can't take commands: cheats unchanged.	ゲームがコマンドを受け付けません：チートは変更されていません。
 The game file and its picture are removed from X7DATA.	ゲームファイルとその画像が X7DATA から削除されます。
+The R36S in About	デバイス情報の R36S
 The setting itself, the emulators and the games stay.	設定自体、エミュレーター、ゲームは残ります。
 The storage page could not be drawn.	ストレージのページを表示できませんでした。
 There are no games in your library yet.	ライブラリにはまだゲームがありません。
@@ -469,11 +543,15 @@ This app may not open that folder	このアプリはそのフォルダーを開�
 this menu	このメニュー
 This PC	PC
 This puts these back to what they were when the console was new:	これを元の新品時の状態に戻します：
+Thud	ドスン
+Thump	ドン
+Tick	カチッ
 Time	時刻
 Time & date	時刻と日付
 Time in standby	スタンバイ時間
 Time on battery	バッテリー駆動時間
 Time set	時刻を設定しました
+Time's up	時間切れ
 TOGGLE	切り替え
 Too short (at least %d)	%d 文字以上にしてください
 Transparent black	クリアブラック
@@ -483,21 +561,26 @@ Transparent orange	クリアオレンジ
 Transparent purple	クリアパープル
 Transparent red	クリアレッド
 Triangle	三角
+Tune	メロディ
 Turn off developer options	開発者向けオプションをオフにする
 Turns the console off	本体をオフにします
 TYPE	入力
 Type	種類
 Type a name	名前を入力
+UI sounds	操作音
 unknown	不明
+Unplugged	取り外し
 Up time	稼働時間
 USB debug shell	USB デバッグシェル
 Use standby	スタンバイを使う
 Video	動画
 VIEW	表示
 View power management	電源管理を表示
+Visible	表示
 Warn before the battery runs out	バッテリー切れの前に警告
 Which systems have them	どのシステムにあるか
 White	白
+Wood	木の音
 X7 Game menus	X7 Game のメニュー
 X7 Game version	X7 Game バージョン
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	X7 Game 自身のファイル：X7DATA/system にある設定、エミュレーターの構成、ログ、キャッシュ、およびカードのファイルシステムが自身のために確保している領域です。ここで空き容量を増やすには、ストレージページのオプション（X）の「キャッシュを消去」を使ってください。

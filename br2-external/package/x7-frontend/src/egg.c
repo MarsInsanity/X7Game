@@ -1044,6 +1044,7 @@ static int egg_step(void)
 	if (E.phase == PH_OVER && !G.panel && now - G.over_at >= over_ms()) {
 		G.panel = 1;
 		moved = 1;
+		sfx_play(SFX_GAMEOVER);	/* with the panel, after the crash's */
 	}
 	if (E.phase != PH_PUNCH)
 		return moved;

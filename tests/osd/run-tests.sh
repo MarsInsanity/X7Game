@@ -90,28 +90,44 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 {
 	echo "/* taken from the patched RetroArch */"
 	grep -E '^#define X7FB_(PILL|BATT|MAX)_' "$RA_FB"
+	# the colours drawn (the accent, else the constants)
+	grep -E '^static uint16_t x7fb_osd_(fill|track|text) ' "$RA_FB"
 	for f in x7fb_pill_px x7fb_pill_battery x7fb_pill_hold_us \
 		 x7fb_pill_fade_us x7fb_pill_fill_top x7fb_pill_fill_colour \
-		 x7fb_pill_rect; do
+		 x7fb_pill_rect x7fb_osd_hex x7fb_osd_rgb565 x7fb_osd_env \
+		 x7fb_osd_accent; do
 		fn "$RA_FB" "$f"
 	done
 	fn "$RA_CMD" command_x7_osd_parse
+	# SAVE_STATE_SLOT / LOAD_STATE_SLOT (the Time's-up state is slot 10)
+	grep -E '^static (int|bool) +x7_state_(slot|save) ' "$RA_CMD"
+	fn "$RA_CMD" command_parse_uint
+	fn "$RA_CMD" command_state_slot
 } > "$WORK/ra_osd.h"
 {
 	echo "/* taken from the patched PCSX4All */"
 	grep -E '^#define X7_FB_[WH] ' "$WORK/pc/src/port/r36sx/x7_hw.h"
 	grep -E '^#define OSD_' "$PC_HW"
+	sed -n '/^struct x7_cmd_ops {/,/^};/p' "$WORK/pc/src/port/r36sx/x7_cmd.h"
 	fn "$PC_CMD" skip_blank
 	fn "$PC_CMD" x7_osd_parse
+	# the command lines themselves (slots 0..99 since 0008)
+	for f in parse_one parse_two match_cmd run_line; do
+		fn "$PC_CMD" "$f"
+	done
 	for f in x7_osd_px x7_osd_battery x7_osd_hold_ms x7_osd_fade_ms \
-		 x7_osd_fill_top x7_osd_fill_colour x7_osd_colour x7_osd_rect; do
+		 x7_osd_fill_top x7_osd_fill_colour x7_osd_colour x7_osd_rect \
+		 x7_osd_hex x7_osd_env; do
 		fn "$PC_HW" "$f"
 	done
 } > "$WORK/pc_osd.h"
-for f in command_x7_osd_parse x7fb_pill_fill_colour x7fb_pill_rect; do
+for f in command_x7_osd_parse x7fb_pill_fill_colour x7fb_pill_rect \
+	 'static uint16_t x7fb_osd_fill ' x7fb_osd_hex x7fb_osd_accent \
+	 'static int x7_state_slot' command_state_slot; do
 	grep -q "$f" "$WORK/ra_osd.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
-for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect; do
+for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect \
+	 x7_osd_hex x7_osd_env 'struct x7_cmd_ops {' run_line; do
 	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
 done
 
