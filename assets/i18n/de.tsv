@@ -67,6 +67,7 @@ Auto-dim	Automatisch dimmen
 Auto-sleep	Automatischer Ruhezustand
 Automatic colors for %s: < %s >	Automatische Farben für %s: < %s >
 Automatic colors from the pictures	Automatische Farben aus den Bildern
+Automatic colors, reset	Automatische Farben, zurücksetzen
 BACK	ZURÜCK
 Back	Zurück
 Battery	Akku
@@ -89,6 +90,7 @@ CANCEL	ABBRECHEN
 Cancel	Abbrechen
 Carousel	Karussell
 Cartridge colors	Cartridge-Farben
+Cartridge Colors	Cartridge-Farben
 Cartridge colors reset	Cartridge-Farben zurückgesetzt
 Cartridges	Cartridges
 Catch the lightning bolts to charge up.	Fang die Blitze, um aufzuladen.
@@ -216,12 +218,14 @@ gamelist.xml is damaged: rename not saved	gamelist.xml ist beschädigt: Umbenenn
 gamelist.xml is too big to edit	gamelist.xml ist zu groß zum Bearbeiten
 Games	Spiele
 Games view	Spielansicht
+Games View	Spieleansicht
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Spiele, Spielstände, Savestates, Screenshots und die eigenen Einstellungen der Emulatoren bleiben unberührt.
 GB	GB
 Genre	Genre
 Gold	Gold
 Graph	Verlauf
 Green	Grün
+Hide Games	Spiele ausblenden
 Hide non-games	Nicht-Spiele ausblenden
 Hide unscraped files	Nicht erkannte Dateien ausblenden
 Hooray! You are now a developer	Hurra! Du bist jetzt Entwickler
@@ -283,6 +287,7 @@ No photos or screenshots on the card	Keine Fotos oder Screenshots auf der Karte
 No saves on the card	Keine Spielstände auf der Karte
 No systems with games	Keine Systeme mit Spielen
 No videos on the card	Keine Videos auf der Karte
+Non-games, unscraped files	Nicht-Spiele, nicht erkannte Dateien
 Not accounted for: %s	Nicht zugeordnet: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Nicht zugeordnet: %s. Die letzte Prüfung wurde nicht beendet oder konnte einige Dateien nicht lesen, daher gehört dieser Platz zu keiner Kategorie.
 Not available	Nicht verfügbar
@@ -427,6 +432,7 @@ System profiles	Systemprofile
 System: %s	System: %s
 Systems	Systeme
 Systems view	Systemansicht
+Systems view, Games view	Systemansicht, Spielansicht
 Teal	Petrol
 That name cannot be used	Dieser Name ist nicht möglich
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Die App ist abgestürzt (Signal %d). Log: /share/system/logs/last-game.log

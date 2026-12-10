@@ -67,6 +67,7 @@ Auto-dim	Oscuramento automatico
 Auto-sleep	Sospensione automatica
 Automatic colors for %s: < %s >	Colori automatici per %s: < %s >
 Automatic colors from the pictures	Colori automatici dalle immagini
+Automatic colors, reset	Colori automatici, ripristino
 BACK	INDIETRO
 Back	Indietro
 Battery	Batteria
@@ -89,6 +90,7 @@ CANCEL	ANNULLA
 Cancel	Annulla
 Carousel	Carosello
 Cartridge colors	Colori della cartuccia
+Cartridge Colors	Colori della cartuccia
 Cartridge colors reset	Colori della cartuccia ripristinati
 Cartridges	Cartucce
 Catch the lightning bolts to charge up.	Prendi i fulmini per ricaricarti.
@@ -216,12 +218,14 @@ gamelist.xml is damaged: rename not saved	gamelist.xml è danneggiato: rinomina 
 gamelist.xml is too big to edit	gamelist.xml è troppo grande per la modifica
 Games	Giochi
 Games view	Vista giochi
+Games View	Vista giochi
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Giochi, salvataggi, stati salvati, screenshot e le impostazioni degli emulatori non vengono toccati.
 GB	GB
 Genre	Genere
 Gold	Oro
 Graph	Grafico
 Green	Verde
+Hide Games	Nascondi giochi
 Hide non-games	Nascondi i non giochi
 Hide unscraped files	Nascondi i file non riconosciuti
 Hooray! You are now a developer	Evviva! Ora sei uno sviluppatore
@@ -283,6 +287,7 @@ No photos or screenshots on the card	Nessuna foto o screenshot sulla scheda
 No saves on the card	Nessun salvataggio sulla scheda
 No systems with games	Nessun sistema con giochi
 No videos on the card	Nessun video sulla scheda
+Non-games, unscraped files	Non giochi, file non riconosciuti
 Not accounted for: %s	Non conteggiato: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Non conteggiato: %s. L'ultimo controllo non è terminato o non ha potuto leggere alcuni file, quindi questo spazio non è in nessuna categoria.
 Not available	Non disponibile
@@ -427,6 +432,7 @@ System profiles	Profili di sistema
 System: %s	Sistema: %s
 Systems	Sistemi
 Systems view	Vista sistemi
+Systems view, Games view	Vista sistemi, vista giochi
 Teal	Verde acqua
 That name cannot be used	Questo nome non si può usare
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	L'app si è bloccata (segnale %d). Log: /share/system/logs/last-game.log

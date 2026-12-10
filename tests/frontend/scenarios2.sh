@@ -369,24 +369,32 @@ for m in all off peron peroff; do
 done
 # the mode changed on the page: the carousel follows at once
 fresh; labels; games_cfg "$OWN"
-run2 cu_live "w300,A,w1300,R,w800,sCU-live-sonic-before,R1,w500,R1,w600,D,D,D,A,w500,D,D,sCU-L-page-off,A,w500,sCU-L-mode-list,U,U,A,w500,sCU-L-page-all,B,w500,L1,w500,L1,w800,sCU-live-sonic-after,L,w800,sCU-live-mario-after,q"
+run2 cu_live "w300,A,w1300,R,w800,sCU-live-sonic-before,R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,sCU-L-page-off,A,w500,sCU-L-mode-list,U,U,A,w500,sCU-L-page-all,B,w500,L1,w500,L1,w800,sCU-live-sonic-after,L,w800,sCU-live-mario-after,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_live.games"
 # the page, the systems and the reset's confirmation, both themes
 for th in L D; do
 	fresh; labels; games_cfg "$OWN"'*\t*\tauto_colors\tsystem\n'
 	[ $th = D ] && cfg_add theme=dark
-	run2 cu_sys$th "R1,w500,R1,w600,sCU-$th-settings-list,D,D,D,A,w500,D,D,sCU-$th-page,D,A,w500,sCU-$th-systems,A,w300,sCU-$th-systems-first-on,B,w500,D,A,w500,sCU-$th-reset-confirm,B,w500,q"
+	run2 cu_sys$th "R1,w500,R1,w600,sCU-$th-settings-list,D,D,D,A,w500,D,A,w500,sCU-$th-page,D,A,w500,sCU-$th-systems,A,w300,sCU-$th-systems-first-on,B,w500,D,A,w500,sCU-$th-reset-confirm,B,w500,q"
 	cp "$PGROOT/$GAMESCFG" "$LOG/cu_sys$th.games"
+done
+# Customization's categories, each opening its page (Settings >
+# Customization > <category>), light, dark and German; back on the page
+# its focus stays where it was
+for v in L D de; do
+	fresh; labels; games_cfg "$OWN"'*\t*\tauto_colors\tsystem\n'
+	case $v in D) cfg_add theme=dark ;; de) cfg_add language=de ;; esac
+	run2 cux_$v "R1,w500,R1,w600,D,D,D,A,w600,sCU-$v-cats,A,w600,sCU-$v-cat-view,B,w600,D,A,w600,sCU-$v-cat-colors,B,w600,D,A,w600,sCU-$v-cat-hide,B,w600,sCU-$v-cats-back,q"
 done
 # Reset cartridge colors: Cancel changes nothing; Reset removes the games'
 # own colours and nothing else
 RSEED='# frontend choices\nsnes\tmario.smc\tcolor\tblue\nsnes\tsonic.smc\tcolor\tgreen\nfbneo\t*\temulator\tfbalpha2012_neogeo\n*\t*\tauto_colors\ton\nsnes\t*\tauto_colors\ton\nfuture\t*\tfuturekey\t1\n'
 fresh; labels; games_cfg "$RSEED"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu.games.before"
-run2 cu_cancel "R1,w500,R1,w600,D,D,D,A,w500,D,D,D,A,w500,sCU-L-reset-cancel-picked,A,w500,q"
+run2 cu_cancel "R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,D,A,w500,sCU-L-reset-cancel-picked,A,w500,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_cancel.games"
 fresh; labels; games_cfg "$RSEED"
-run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,A,w500,D,D,D,A,w500,D,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
+run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,D,A,w500,D,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_reset.games"
 # the switch in Home's options (for the selected system, SNES)
 for m in all off peron; do
@@ -413,7 +421,7 @@ gameboys() {
 	printf 'gbc' >"$PGROOT/share/roms/gbc/pocket.gbc"
 	printf 'gba' >"$PGROOT/share/roms/gba/minish.gba"
 }
-SYSLIST="R1,w500,R1,w600,D,D,D,A,w500,D,D,sCO-page,D,A,w500,sCO-systems,q"
+SYSLIST="R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,sCO-page,D,A,w500,sCO-systems,q"
 # nothing stored: Per system on the page, the three on, SNES not
 fresh; gameboys; games_cfg ''
 run2 co_def "$SYSLIST"
@@ -856,7 +864,7 @@ run2 sh_motion "$DISP,$STATE5,D,D,D,D,D,D,D,w300,L,w600,sSH-motion-max,q"
 cp "$PGROOT/$CFG" "$LOG/sh_motion.cfg"
 # a toggle and a chevron row (the System page), the Customization choice
 fresh
-run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,A,w500,w300,D,D,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
+run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,A,w500,w300,D,D,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,A,w500,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
 cp "$PGROOT/$CFG" "$LOG/sh_other.cfg"
 
 # ---------------------------------------------- EG: About's Easter egg

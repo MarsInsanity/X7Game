@@ -33,6 +33,20 @@ static const int mode_of[] = { COLORS_AUTO_ALL, COLORS_AUTO_SYSTEMS,
 
 enum { C_MODE = 1, C_SYSTEMS, C_RESET, C_NONGAMES, C_UNSCRAPED };
 
+static const struct page_def pd_cust_view, pd_cust_colors, pd_cust_hide;
+
+/* the categories, in their order on the page: a row each (its name, what
+ * is in it), opening its page */
+static const struct {
+	const char *title, *sub;
+	const struct page_def *page;
+} cats[] = {
+	{ N_("Games View"), N_("Systems view, Games view"), &pd_cust_view },
+	{ N_("Cartridge Colors"), N_("Automatic colors, reset"),
+	  &pd_cust_colors },
+	{ N_("Hide Games"), N_("Non-games, unscraped files"), &pd_cust_hide },
+};
+
 static int mode_pos(void)
 {
 	int m = colors_auto_mode(), i;
@@ -62,13 +76,56 @@ static void log_counts(const char *why)
 static void custom_build(struct page *p)
 {
 	struct wlist *l = &p->wl;
+	int i;
+
+	wl_begin(l, l->view_top);
+	for (i = 0; i < N(cats); i++)
+		wl_row(l, 1 + i, T(cats[i].title), T(cats[i].sub), NULL,
+		       WF_CHEVRON);
+	wl_end(l);
+}
+
+static void custom_act(struct page *p, int ev, int id)
+{
+	if (ev == WL_ACTIVATE && id >= 1 && id <= N(cats))
+		nav_push(cats[id - 1].page, NULL);
+}
+
+const struct page_def pd_custom = {
+	.name = N_("Customization"),
+	.build = custom_build,
+	.act = custom_act,
+};
+
+/* --------------------------------------------------------- Games View */
+
+/* the two view rows under the card (viewcards.c: the card follows the
+ * focused row and the rows' buttons go through viewcards_page_key()) */
+static void view_build(struct page *p)
+{
+	wl_begin(&p->wl, VIEWCARDS_LIST_TOP);
+	viewcards_rows(&p->wl);
+	wl_end(&p->wl);
+}
+
+static const struct page_def pd_cust_view = {
+	.name = N_("Games View"),
+	.build = view_build,
+	.key = viewcards_page_key,
+	.draw = viewcards_page_draw,
+	.anim = viewcards_page_anim,
+};
+
+/* --------------------------------------------------- Cartridge Colors */
+
+/* the mode, the systems (per system only) and the reset, under the card
+ * (its shelf of cartridges in the colours the mode gives) */
+static void colors_build(struct page *p)
+{
+	struct wlist *l = &p->wl;
 	struct wrow *r;
 
-#ifdef X7_HEADLESS
-	log_counts("page");
-#endif
 	wl_begin(l, VIEWCARDS_LIST_TOP);
-	viewcards_rows(l);
 	r = wl_choice(l, C_MODE, T("Cartridge colors"), mode_opts, N(mode_opts),
 		      mode_pos());
 	snprintf(r->sub, sizeof(r->sub), "%s",
@@ -79,6 +136,19 @@ static void custom_build(struct page *p)
 	wl_row(l, C_RESET, T("Reset cartridge colors"),
 	       T("Forget the colors picked for single games"), NULL,
 	       WF_CHEVRON);
+	wl_end(l);
+}
+
+/* ---------------------------------------------------------- Hide Games */
+
+static void hide_build(struct page *p)
+{
+	struct wlist *l = &p->wl;
+
+#ifdef X7_HEADLESS
+	log_counts("page");
+#endif
+	wl_begin(l, l->view_top);
 	wl_toggle(l, C_NONGAMES, T("Hide non-games"),
 		  T("Entries the scraper marked as not a game"),
 		  gmeta_hide_nongames());
@@ -206,7 +276,8 @@ static void mode_picked(int idx, void *ctx)
 static void reset_colors_open(void);
 static const struct page_def pd_systems;
 
-static void custom_act(struct page *p, int ev, int id)
+/* the Cartridge Colors and Hide Games rows */
+static void rows_act(struct page *p, int ev, int id)
 {
 	const struct wrow *r = &p->wl.rows[p->wl.focus];
 
@@ -233,13 +304,19 @@ static void custom_act(struct page *p, int ev, int id)
 	}
 }
 
-const struct page_def pd_custom = {
-	.name = N_("Customization"),
-	.build = custom_build,
-	.act = custom_act,
+static const struct page_def pd_cust_colors = {
+	.name = N_("Cartridge Colors"),
+	.build = colors_build,
+	.act = rows_act,
 	.key = viewcards_page_key,
 	.draw = viewcards_page_draw,
 	.anim = viewcards_page_anim,
+};
+
+static const struct page_def pd_cust_hide = {
+	.name = N_("Hide Games"),
+	.build = hide_build,
+	.act = rows_act,
 };
 
 /* ------------------------------------------------------- the systems */

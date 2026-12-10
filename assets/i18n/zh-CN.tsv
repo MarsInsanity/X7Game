@@ -67,6 +67,7 @@ Auto-dim	自动变暗
 Auto-sleep	自动休眠
 Automatic colors for %s: < %s >	%s 的自动颜色：< %s >
 Automatic colors from the pictures	根据图片自动取色
+Automatic colors, reset	自动颜色、重置
 BACK	返回
 Back	返回
 Battery	电池
@@ -89,6 +90,7 @@ CANCEL	取消
 Cancel	取消
 Carousel	立体
 Cartridge colors	卡带颜色
+Cartridge Colors	卡带颜色
 Cartridge colors reset	卡带颜色已重置
 Cartridges	卡带
 Catch the lightning bolts to charge up.	抓住闪电来充电。
@@ -216,12 +218,14 @@ gamelist.xml is damaged: rename not saved	gamelist.xml 已损坏：重命名未�
 gamelist.xml is too big to edit	gamelist.xml 太大，无法编辑
 Games	游戏
 Games view	游戏视图
+Games View	游戏视图
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	游戏、存档、即时存档、截图和模拟器自身的设置不会受到影响。
 GB	GB
 Genre	类型
 Gold	金色
 Graph	图表
 Green	绿色
+Hide Games	不显示游戏
 Hide non-games	不显示不是游戏的内容
 Hide unscraped files	不显示未抓取到的文件
 Hooray! You are now a developer	太棒了！你现在是开发者了
@@ -283,6 +287,7 @@ No photos or screenshots on the card	存储卡中没有照片或截图
 No saves on the card	存储卡中没有存档
 No systems with games	没有含游戏的系统
 No videos on the card	存储卡中没有视频
+Non-games, unscraped files	不是游戏的内容、未抓取到的文件
 Not accounted for: %s	未计入：%s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	未计入：%s。上次检查没有完成或无法读取部分文件，因此这部分空间不在任何类别中。
 Not available	不可用
@@ -427,6 +432,7 @@ System profiles	系统配置
 System: %s	系统：%s
 Systems	系统
 Systems view	系统视图
+Systems view, Games view	系统视图、游戏视图
 Teal	青色
 That name cannot be used	不能使用这个名称
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	应用崩溃（信号 %d）。日志：/share/system/logs/last-game.log
