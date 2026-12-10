@@ -12,7 +12,8 @@
 #define THEMECARDS_H	232	/* the height of the row */
 
 /* draw the cards of a row whose top is y; chosen is 0 (light) or 1
- * (dark). The row's own background is the caller's. */
-void themecards_draw(int y, int chosen);
+ * (dark); in the focused row the chosen card is lifted (lift.h). The
+ * row's own background is the caller's. */
+void themecards_draw(int y, int chosen, int focused);
 
 #endif

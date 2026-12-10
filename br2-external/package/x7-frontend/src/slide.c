@@ -119,27 +119,24 @@ static void lay_row(uint16_t *d, const uint16_t *src, int off, uint32_t a)
 		d[x] = mix565(d[x], src[x - off], a);
 }
 
-void slide_axis(int dir, float pos, float fade_out, float fade_in)
+void slide_layers(int under, int under_off, int over, int over_off,
+		  float over_alpha)
 {
-	int off_out = -dir * (int)(SLIDE_AXIS_DIST * pos + 0.5f);
-	int off_in = dir * (int)(SLIDE_AXIS_DIST * (1.0f - pos) + 0.5f);
-	uint32_t ao = (uint32_t)(fade_out * 32.0f + 0.5f);
-	uint32_t ai = (uint32_t)(fade_in * 32.0f + 0.5f);
+	uint32_t a = (uint32_t)(over_alpha * 32.0f + 0.5f);
 	int x, y;
 
 	if (!pic[0] || !pic[1])
 		return;
-	if (ao > 32)
-		ao = 32;
-	if (ai > 32)
-		ai = 32;
+	if (a > 32)
+		a = 32;
 	for (y = 0; y < PIC_H; y++) {
 		uint16_t *d = &gfx_hi[SL_Y0 + y][0];
 
-		/* both pages stand on the background: each fades through it */
+		/* the page below whole where it is, the background where
+		 * it has moved away from */
 		for (x = 0; x < PIC_W; x++)
 			d[x] = bg;
-		lay_row(d, &pic[SLIDE_OUT][(size_t)y * PIC_W], off_out, ao);
-		lay_row(d, &pic[SLIDE_IN][(size_t)y * PIC_W], off_in, ai);
+		lay_row(d, &pic[under][(size_t)y * PIC_W], under_off, 32);
+		lay_row(d, &pic[over][(size_t)y * PIC_W], over_off, a);
 	}
 }

@@ -14,6 +14,8 @@
 #ifndef X7_WLIST_H
 #define X7_WLIST_H
 
+#include "ease.h"
+
 enum wkind {
 	W_ENTRY,	/* the Settings list's entry: icon, title, subtitle */
 	W_ROW,		/* title, optional subtitle, optional value / chevron */
@@ -68,6 +70,7 @@ struct wlist {
 				   the place in the list is kept instead) */
 	float scroll, target;	/* px; the page's own scroll and where it
 				   is heading */
+	struct glide glide;	/* how it gets there */
 };
 
 /* refilling: wl_begin() empties the list, the adders add rows, wl_end()
@@ -112,6 +115,11 @@ int wl_key(struct wlist *l, int k);
 const struct wrow *wl_focused(const struct wlist *l);
 /* the scroll moves toward its target; 1 while it is still moving */
 int wl_tick(struct wlist *l, double dt);
+/* the focused row's band on the screen (x, y, w, h) and the rows the
+ * list shows in (cy0..cy1); 0 when there is none or it is not pressed
+ * (the theme cards) */
+int wl_focus_box(const struct wlist *l, int *x, int *y, int *w, int *h,
+		 int *cy0, int *cy1);
 /* draw the rows under l->view_top, clipped to the list's area */
 void wl_draw(const struct wlist *l);
 

@@ -14,6 +14,7 @@
 #include "ginfo.h"
 #include "input.h"
 #include "options.h"
+#include "ripple.h"
 #include "search.h"
 #include "settings.h"
 #include "ui.h"
@@ -175,6 +176,27 @@ static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
 	}
 }
 
+/* the panel's info lines: the count or the game's three, and the
+ * emulator when there is only one */
+static int opt_ninfo(const struct gsystem *s)
+{
+	return 1 + (s->nemu == 1 ? 1 : 0) + (panel_home ? 0 : 2);
+}
+
+/* where draw_options() puts its row i, of nrows */
+static int opt_row_y(int ninfo, int nrows, int i)
+{
+	int h = 70 + 22 * ninfo + 34 * nrows;
+
+	return (480 - h) / 2 + 48 + 22 * ninfo + 10 + 34 * i;
+}
+
+/* where draw_delete() puts its row i */
+static int del_row_y(int i)
+{
+	return (480 - (70 + 22 * 3 + 34 * 2)) / 2 + 124 + 34 * i;
+}
+
 /* the options panel (X on Home or on the Game page): the title, the
  * info lines, then the option rows; the selected row has a C_SEL
  * round-rect background and C_ACCENT text. It replaced the INFO
@@ -197,9 +219,7 @@ void draw_options(void)
 	/* the panel fits its content and sits centred on the screen:
 	 * the title 16 px below the top, the info lines from 48 px,
 	 * the rows from 10 px below them, 16 px below the last row */
-	ninfo = 1 + (s->nemu == 1 ? 1 : 0);
-	if (!panel_home)
-		ninfo += 2;
+	ninfo = opt_ninfo(s);
 	nrows = opt_rows(s, panel_home ? sel_sys : cur_sys, kinds, lab,
 			 labels);
 	h = 70 + 22 * ninfo + 34 * nrows;
@@ -244,7 +264,7 @@ void draw_options(void)
 		}
 	}
 	/* the rows */
-	ry = y + 10;
+	ry = opt_row_y(ninfo, nrows, 0);
 	for (i = 0; i < nrows; i++) {
 		if (i == opts_sel) {
 			gfx_round_rect(100, ry, 440, 30, 10, C_SEL);
@@ -288,7 +308,7 @@ void draw_delete(void)
 	gfx_text(110, y, 15, C_INK, buf);
 	y += 22;
 	gfx_text(110, y, 15, C_INK, "Saves and save states are kept.");
-	y = T + 124;		/* 48 + 3*22 + 10: rows after the info */
+	y = del_row_y(0);	/* 48 + 3*22 + 10: rows after the info */
 	for (i = 0; i < 2; i++) {
 		if (i == del_sel) {
 			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
@@ -688,6 +708,10 @@ void panel_key(int k)
 			del_sel = !del_sel;
 			ui_seq++;
 		} else if (k == K_A) {
+			/* the press shows on the row (it goes with the
+			 * dialog when it closes) */
+			ripple_press(100, del_row_y(del_sel), 440, 30, 10,
+				     C_INK, 0, 480);
 			if (del_sel)
 				do_delete();
 			else {
@@ -730,6 +754,8 @@ void panel_key(int k)
 	} else if (k == K_A) {
 		if (opts_sel >= nrows)
 			return;
+		ripple_press(100, opt_row_y(opt_ninfo(s), nrows, opts_sel),
+			     440, 30, 10, C_INK, 0, 480);
 		switch (kinds[opts_sel]) {
 		case ROW_INFO:
 			ginfo_open(cur_sys, sel_game);

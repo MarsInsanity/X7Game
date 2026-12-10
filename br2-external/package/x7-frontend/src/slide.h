@@ -19,8 +19,8 @@
 int  slide_begin(int axis);
 void slide_end(void);
 int  slide_active(void);
-/* the colour the pages stand on (the shared-axis fade goes through it);
- * white until the theme says otherwise */
+/* the colour the pages stand on (it shows where a page has moved away
+ * from); white until the theme says otherwise */
 void slide_set_background(uint16_t c);
 
 #define SLIDE_OUT	0	/* the page that leaves */
@@ -32,12 +32,12 @@ void slide_grab(int which);
  * content moves left (the next page comes from the right), -1 for the
  * other way; pos is how far it has gone, 0..1, already eased.
  *
- * slide_full: the pages follow each other edge to edge.
- * slide_axis: the shared-axis move of a page that opens another: each
- * page travels only SLIDE_AXIS_DIST px and fades; fade_out and fade_in
- * are 0..1 (1 = fully visible). */
-#define SLIDE_AXIS_DIST	128	/* a fifth of the screen */
+ * slide_full: the pages follow each other edge to edge (the tabs). */
 void slide_full(int dir, float pos);
-void slide_axis(int dir, float pos, float fade_out, float fade_in);
+/* A page over another (Android 5 to 11's page moves): the picture under
+ * (SLIDE_OUT or SLIDE_IN) whole at its offset, the one over it at its
+ * offset and alpha 0..1 */
+void slide_layers(int under, int under_off, int over, int over_off,
+		  float over_alpha);
 
 #endif

@@ -22,12 +22,15 @@
 
 #include "app.h"
 #include "apps.h"
+#include "ease.h"
 #include "games.h"
 #include "gfx.h"
 #include "icons.h"
 #include "input.h"
 #include "launch.h"
+#include "lift.h"
 #include "motion.h"
+#include "ripple.h"
 #include "sysconf.h"
 #include "ui.h"
 
@@ -296,13 +299,21 @@ static void draw_sort(void)
 		gfx_fill(x - 20, TITLE_Y + 11 + i * 5, 12 - 4 * i, 2, C_ACCENT);
 }
 
-static void draw_tile(const struct app *a, int cx, int top, int focused)
+static void draw_tile(const struct app *a, int cx, int top, int focused,
+		      float lift)
 {
 	char name[64];
-	int id = icon_of(a), tx = cx - TILE / 2, ty = top + 14;
+	int id, tx, ty;
 
-	if (focused)
+	if (focused) {
+		/* the focused tile stands up from the page */
+		lift_shadow(cx - 68, top + 4, 136, 122, 16, lift);
+		top -= lift_dy(lift);
 		gfx_round_rect(cx - 68, top + 4, 136, 122, 16, C_SEL);
+	}
+	id = icon_of(a);
+	tx = cx - TILE / 2;
+	ty = top + 14;
 	/* the app's glyph on a tinted rounded square, or its first letter
 	 * when it has no icon */
 	gfx_round_rect(tx, ty, TILE, TILE, TILE_R, C_SURFACE);
@@ -329,6 +340,18 @@ static void draw_tile(const struct app *a, int cx, int top, int focused)
 
 static void draw_panel(void);
 
+/* the app's own number for the lift, from its file: the same app keeps
+ * it when Y sorts the grid again (FNV-1a) */
+static unsigned app_key(const struct app *a)
+{
+	unsigned h = 2166136261u;
+	const char *s;
+
+	for (s = a->file; *s; s++)
+		h = (h ^ (unsigned char)*s) * 16777619u;
+	return h;
+}
+
 int apps_draw(void)
 {
 	static const char *const l[] = { "Y", "X", "A" };
@@ -348,7 +371,9 @@ int apps_draw(void)
 		if (top + ROW_H <= GRID_Y0 || top >= GRID_Y1)
 			continue;
 		draw_tile(&apps[i], GRID_X + COL_W / 2 + (i % COLS) * COL_W,
-			  top, i == focus);
+			  top, i == focus,
+			  i == focus ? lift_amount(LIFT_APP(app_key(&apps[i]))) :
+				       0.0f);
 	}
 	gfx_set_clip(0, 0, 640, 480);
 	if (panel_on)
@@ -374,17 +399,16 @@ static void follow(void)
 
 int apps_tick(double dt)
 {
-	float d = target - scr;
+	static struct glide g;
 
-	if (fabsf(d) < 0.5f || motion_level() == MOTION_MAX) {
+	if (motion_level() == MOTION_MAX) {
 		if (scr != target) {
 			scr = target;
 			return 1;
 		}
 		return 0;
 	}
-	scr += d * (1.0f - expf(-(float)dt / 0.07f));
-	return 1;
+	return glide_step(&g, &scr, target, dt, EASE_SCROLL);
 }
 
 /* ------------------------------------------------- the options panel */
@@ -405,6 +429,16 @@ static int panel_rows(int *rows)
 	return n;
 }
 
+/* where draw_panel() puts row i: of the n options, or of the
+ * confirmation's two */
+#define CONFIRM_H	(70 + 22 * 5 + 10 + 34 * 2 + 6)
+static int panel_row_y(int n, int i)
+{
+	if (confirm_on)
+		return (480 - CONFIRM_H) / 2 + 52 + 5 * 22 + 10 + 34 * i;
+	return (480 - (70 + 34 * n)) / 2 + 56 + 34 * i;
+}
+
 static void draw_panel(void)
 {
 	static const char *const names[] = { "Open", "Reset RetroArch settings" };
@@ -423,13 +457,13 @@ static void draw_panel(void)
 		static const char *const opts[] = { "Cancel",
 						    "Reset RetroArch settings" };
 
-		h = 70 + 22 * 5 + 10 + 34 * 2 + 6;
+		h = CONFIRM_H;
 		t = (480 - h) / 2;
 		draw_panel_chrome(PX, t, PW, h);
 		gfx_text(110, t + 16, 20, C_INK, "Reset RetroArch settings?");
 		for (i = 0; i < 5; i++)
 			gfx_text(110, t + 52 + i * 22, 15, C_INK, text[i]);
-		y = t + 52 + 5 * 22 + 10;
+		y = panel_row_y(2, 0);
 		for (i = 0; i < 2; i++, y += 34) {
 			if (i == psel) {
 				gfx_round_rect(100, y, 440, 30, 10, C_SEL);
@@ -445,7 +479,7 @@ static void draw_panel(void)
 	t = (480 - h) / 2;
 	draw_panel_chrome(PX, t, PW, h);
 	gfx_text(110, t + 16, 20, C_INK, apps[focus].name);
-	y = t + 56;
+	y = panel_row_y(n, 0);
 	for (i = 0; i < n; i++, y += 34) {
 		if (i == psel) {
 			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
@@ -539,6 +573,11 @@ static int panel_key(int k)
 {
 	int rows[2], n = panel_rows(rows);
 
+	/* A: the press shows on the row (it goes with the panel when the
+	 * panel closes or turns into the confirmation) */
+	if (k == K_A)
+		ripple_press(100, panel_row_y(n, psel), 440, 30, 10, C_INK, 0,
+			     480);
 	if (confirm_on) {
 		if (k == K_UP || k == K_DOWN) {
 			psel = k == K_DOWN;
@@ -573,6 +612,11 @@ static int panel_key(int k)
 int apps_modal(void)
 {
 	return panel_on;
+}
+
+int apps_mode(void)
+{
+	return !panel_on ? 0 : confirm_on ? 2 : 1;
 }
 
 int apps_key(int k)

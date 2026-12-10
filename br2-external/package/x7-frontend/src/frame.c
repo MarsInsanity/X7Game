@@ -17,6 +17,7 @@
 #include <time.h>
 
 #include "app.h"
+#include "ease.h"
 #include "fb.h"
 #include "frame.h"
 #include "frametime.h"
@@ -25,12 +26,14 @@
 #include "input.h"
 #include "kbd.h"
 #include "launch.h"
+#include "lift.h"
 #include "main.h"
 #include "motion.h"
 #include "nav.h"
 #include "options.h"
 #include "overlay.h"
 #include "r3d.h"
+#include "ripple.h"
 #include "scenes.h"
 #include "sysclock.h"
 #include "ui.h"
@@ -82,6 +85,12 @@ static int pv_minute = -1, pv_textvis = -1, pv_cap = -1;
 static int pv_uiseq = -1, pv_kbdseq = -1;
 static int pv_badge = -1;
 
+/* the rows a0..a1 and b0..b1 have one in common */
+static int meets(int a0, int a1, int b0, int b1)
+{
+	return a0 < b1 && b0 < a1;
+}
+
 void draw_frame(double dt)
 {
 	struct r3d_item items[12];
@@ -90,6 +99,7 @@ void draw_frame(double dt)
 	int textvis, full, crt = 0, force_full = 0, ft_corner = 0;
 	int toast_box = 0, ty0 = 0, ty1 = 0;
 	int ov_box = 0, oy0 = 0, oy1 = 0;
+	int rip_box = 0, ry0 = 0, ry1 = 0;
 	/* a flat page, drawn whole or not at all: the Apps and Settings
 	 * pages, and the Game info page over the Game page */
 	int flat = state == ST_PAGE || ginfo_is_open();
@@ -111,6 +121,10 @@ void draw_frame(double dt)
 	 * what decides the rows and what is drawn agree */
 	toast_tick();
 	overlay_tick();
+	ripple_tick();
+	/* the focused tile, card or key rises: the page is drawn again */
+	if (lift_tick(dt))
+		ui_seq++;
 #ifdef X7_HEADLESS
 	{
 		/* the test build can make the clock move on inside a frame,
@@ -136,20 +150,22 @@ void draw_frame(double dt)
 		minute = tm.tm_min;
 	}
 
-	/* the smooth scrolling and the floating envelope */
+	/* the smooth scrolling (FastOutSlowIn) and the floating envelope */
 	{
-		float d = scroll_target - scroll;
-		float k = (float)dt * motion_speed() / 0.07f;
+		static struct glide gs, ggs;
+		double sdt = dt * (double)motion_speed();
 
-		if (fabsf(d) < 0.002f || motion_level() == MOTION_MAX)
+		if (motion_level() == MOTION_MAX) {
 			scroll = scroll_target;
-		else
-			scroll += d * (1.0f - expf(-k));
-		d = gscroll_target - gscroll;
-		if (fabsf(d) < 0.002f || motion_level() == MOTION_MAX)
 			gscroll = gscroll_target;
-		else
-			gscroll += d * (1.0f - expf(-k));
+		} else {
+			/* the carousels' positions are in items: the
+			 * scroll's time is the same however far it goes */
+			glide_step(&gs, &scroll, scroll_target, sdt,
+				   EASE_SCROLL);
+			glide_step(&ggs, &gscroll, gscroll_target, sdt,
+				   EASE_SCROLL);
+		}
 		/* the carousel wraps: once it rests, the numbers go back
 		 * into the range of the systems */
 		home_settle();
@@ -416,9 +432,44 @@ void draw_frame(double dt)
 			toast_box = 0;	/* the whole frame draws it too */
 		}
 	}
+	/* the ripple: the same again, its rows only. On the Apps and
+	 * Settings pages it is laid again over the kept pixels; a toast or
+	 * the pill in its rows would be cut by that, so the page is drawn
+	 * whole then */
+	if (ripple_changed() && !(dy0 == 0 && dy1 == 240) &&
+	    ripple_rows(&ry0, &ry1)) {
+		int s0, s1;
+
+		if (!flat) {
+			if (dy0 >= dy1) {
+				dy0 = ry0 / 2;
+				dy1 = (ry1 + 1) / 2;
+			} else {
+				if (dy0 > ry0 / 2)
+					dy0 = ry0 / 2;
+				if (dy1 < (ry1 + 1) / 2)
+					dy1 = (ry1 + 1) / 2;
+			}
+		} else if (ripple_can_repaint() &&
+			   !(toast_shown_rows(&s0, &s1) && meets(s0, s1, ry0, ry1)) &&
+			   !(toast_box && meets(ty0, ty1, ry0, ry1)) &&
+			   !(overlay_shown_rows(&s0, &s1) &&
+			     meets(s0, s1, ry0, ry1)) &&
+			   !(ov_box && meets(oy0, oy1, ry0, ry1))) {
+			rip_box = 1;
+		} else {
+			dy0 = 0;
+			dy1 = 240;
+			toast_box = ov_box = 0;	/* the whole frame draws them */
+		}
+	}
 #ifdef X7_HEADLESS
+	/* the test build says how a press is drawn: its rows, or all */
+	if (ripple_animating())
+		fprintf(stderr, "x7fe: ripple frame full=%d box=%d\n",
+			dy0 == 0 && dy1 == 240, rip_box);
 	vm_now += midframe_skew;
-	if (dy0 < dy1 || ft_corner || toast_box || ov_box)
+	if (dy0 < dy1 || ft_corner || toast_box || ov_box || rip_box)
 		frame_redraws++;
 	if (dy0 == 0 && dy1 == 240)
 		frame_fulls++;
@@ -454,8 +505,10 @@ void draw_frame(double dt)
 			 * it is drawn whole or not at all) */
 			if (ginfo_is_open())
 				ginfo_draw();
-			/* the toast and the pill over everything */
+			/* the press over the page; the toast and the pill
+			 * over everything */
 			gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
+			ripple_draw();
 			draw_toast_if_up();
 			overlay_draw_if_up();
 			gfx_set_clip(0, 0, 640, 480);
@@ -470,6 +523,8 @@ void draw_frame(double dt)
 			draw_header();
 			gfx_set_clip(0, 0, 640, 480);
 		}
+		if (rip_box)
+			ripple_repaint();
 		if (toast_box)
 			toast_repaint();
 		if (ov_box)
@@ -508,6 +563,15 @@ void draw_frame(double dt)
 		} else {
 			hy0 = hy0 < FRAMETIME_Y0 ? hy0 : FRAMETIME_Y0;
 			hy1 = hy1 > FRAMETIME_Y1 ? hy1 : FRAMETIME_Y1;
+		}
+	}
+	if (rip_box) {
+		if (hy0 >= hy1) {
+			hy0 = ry0;
+			hy1 = ry1;
+		} else {
+			hy0 = hy0 < ry0 ? hy0 : ry0;
+			hy1 = hy1 > ry1 ? hy1 : ry1;
 		}
 	}
 	if (toast_box) {

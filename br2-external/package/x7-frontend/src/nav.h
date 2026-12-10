@@ -6,9 +6,10 @@
  * them with a slide (the old page goes out, the next comes in, the header
  * stays). The Games tab keeps its own state (Home, or a system's Game
  * page) while another tab is up. The Settings tab holds a stack of pages:
- * its list, and the pages that open from it, which open and close with
- * the shared-axis move (the new page comes in from the right a short way
- * while fading in, the old one leaves to the left fading out).
+ * its list, and the pages that open from it. A page opens over the one
+ * below: it comes in from the right a short way while fading in, the one
+ * below moving a little to the left; closing, it goes back out to the
+ * right, fading, and the one below comes back.
  *
  * A settings page is a page_def: it fills a widget list (wlist.h) from its
  * own data and acts on what the list reports, or draws and handles the
@@ -68,6 +69,8 @@ struct page {
 void nav_init(void);
 /* the tab the header shows as the current one */
 int  nav_tab(void);
+/* how many pages are open on the Settings tab */
+int  nav_depth(void);
 /* A button; 1 when the page logic used it up. Called for every button
  * after the panels and the Search page had theirs. */
 int  nav_key(int k);
@@ -81,8 +84,8 @@ void nav_draw_page(void);
 /* one frame of a slide, whole, header included */
 void nav_slide_frame(void);
 
-/* Open a page above the top one (title NULL: the def's name), with the
- * shared-axis move; the page that was filled in is returned, NULL when
+/* Open a page above the top one (title NULL: the def's name), moving in
+ * over it; the page that was filled in is returned, NULL when
  * the stack is full or no Settings page is up. */
 struct page *nav_push(const struct page_def *def, const char *title);
 /* close the top page, back to the one below (not the Settings list) */

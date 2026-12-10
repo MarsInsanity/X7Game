@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "ease.h"
 #include "games.h"
 #include "ginfo.h"
 #include "gfx.h"
@@ -340,22 +341,22 @@ void ginfo_key(int k)
 
 int ginfo_tick(double dt)
 {
-	float d;
+	static struct glide g;
 
 	moving = 0;
 	if (!ginfo_is_open())
 		return 0;
-	d = target - scr;
-	if (fabsf(d) < 0.5f || motion_level() == MOTION_MAX) {
+	if (motion_level() == MOTION_MAX) {
 		if (scr != target) {
 			scr = target;
 			return 1;	/* one last redraw where it rests */
 		}
 		return 0;
 	}
-	scr += d * (1.0f - expf(-(float)dt / 0.07f));
-	moving = 1;
-	return 1;
+	/* the frame where it lands is drawn too */
+	moving = glide_step(&g, &scr, target, dt * (double)motion_speed(),
+			    EASE_SCROLL);
+	return moving;
 }
 
 int ginfo_moving(void)
