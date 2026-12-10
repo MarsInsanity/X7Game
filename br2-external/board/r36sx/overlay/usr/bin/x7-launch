@@ -290,6 +290,39 @@ ua_child_mode() {
 	return 0
 }
 
+# one setting of x7-settings.cfg, read as the frontend's sysconf does: the
+# last "key=value" line wins, blanks round key and value and a CR at the
+# end are not part of them, "#" and ";" start comments
+ua_setting() {	# <file> <key>
+	LC_ALL=C awk -v want="$2" '
+	{
+		sub(/\r$/, "")
+		s = $0
+		sub(/^[ \t]+/, "", s)
+		c = substr(s, 1, 1)
+		eq = index(s, "=")
+		if (c == "#" || c == ";" || !eq)
+			next
+		k = substr(s, 1, eq - 1)
+		sub(/[ \t]+$/, "", k)
+		if (k != want)
+			next
+		v = substr(s, eq + 1)
+		sub(/^[ \t]+/, "", v)
+		sub(/[ \t]+$/, "", v)
+		val = v
+	}
+	END { print val }' "$1" 2>/dev/null
+}
+
+# a boot copy (theme, language) read as the frontend's theme_boot() and
+# i18n_boot() read it: the first 15 bytes, blanks, CR and LF at the end
+# dropped; a line break inside stays, so "dark" then more is not "dark"
+ua_bootfile() {	# <file>
+	head -c 15 "$1" 2>/dev/null | LC_ALL=C awk 'BEGIN { RS = "\001" }
+		{ s = s $0 } END { sub(/[ \t\r\n]+$/, "", s); printf "%s", s }'
+}
+
 # "is MinVersion newer than this image": dotted numbers; a build whose
 # version is not one (a "dev" build) runs everything
 ua_too_new() {	# <MinVersion>
@@ -435,6 +468,31 @@ EOF
 			ua_root_note="root granted to another version of this app: boxed"
 		fi
 	fi
+
+	# The look x7ui draws with, which it cannot read inside the box: as
+	# the frontend, x7-settings.cfg when it can be read (theme=, language=;
+	# light and en when a key is missing), else the boot partition's
+	# copies. Anything but a known value is the default.
+	# (over 1 MiB the frontend does not read the file either)
+	ua_cfg=$SYS/x7-settings.cfg
+	size=$(wc -c < "$ua_cfg" 2>/dev/null | tr -d ' ')
+	case "$size" in
+	''|*[!0-9]*) size=-1 ;;
+	esac
+	if test -f "$ua_cfg" && test -r "$ua_cfg" && test "$size" -ge 0 &&
+	   test "$size" -le 1048576; then
+		t=$(ua_setting "$ua_cfg" theme)
+		l=$(ua_setting "$ua_cfg" language)
+	else
+		t=$(ua_bootfile "$UA_BOOT/theme")
+		l=$(ua_bootfile "$UA_BOOT/language")
+	fi
+	ua_theme=light
+	test "$t" = dark && ua_theme=dark
+	ua_lang=en
+	case "$l" in
+	en|pt-BR|zh-CN|ru|de|it|fr|es|ja) ua_lang=$l ;;
+	esac
 fi
 
 # What the last game or app left about itself (and its command FIFO) goes
@@ -571,7 +629,7 @@ if test -n "$userapp"; then
 	set -- $ua_args
 	test -n "$profile" && set -- "$@" --saves-profile "$profile"
 	test -n "$ua_root" && set -- "$@" --root
-	set -- "$@" -- "$userapp" "$ua_entry"
+	set -- "$@" --theme "$ua_theme" --lang "$ua_lang" -- "$userapp" "$ua_entry"
 	n=0
 	for a in "$ua_a1" "$ua_a2" "$ua_a3" "$ua_a4"; do
 		n=$((n + 1))

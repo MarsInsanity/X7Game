@@ -115,6 +115,7 @@
 #define PROFILE_MAX	16
 #define PAD_NAME	"X7 Game Gamepad"
 #define REQ_NAME	"x7-display.req"
+#define OVL_NAME	"x7-overlay.state"
 /* fork bombs: one app at a time runs as "apps", and none needs this many */
 #define NPROC_MAX	256
 
@@ -162,14 +163,33 @@ static const struct area areas[] = {
 
 enum { NONE, RO, RW };
 
+/* the look x7ui draws with (the frontend's theme and i18n_id() values):
+ * inside the box it cannot read /boot or /share/system itself */
+static const char *const themes[] = { "light", "dark" };
+static const char *const langs[] = {
+	"en", "pt-BR", "zh-CN", "ru", "de", "it", "fr", "es", "ja",
+};
+
 static struct {
 	int area[NAREAS];
 	int display, input, audio, settings, root;
 	char profile[PROFILE_MAX + 1];
+	const char *theme, *lang;	/* from the lists above, or NULL */
 	const char *id, *entry;
 	char *const *args;
 	int nargs;
 } req;
+
+/* the list's own string for s, or NULL */
+static const char *one_of(const char *s, const char *const *list, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		if (!strcmp(s, list[i]))
+			return list[i];
+	return NULL;
+}
 
 /* the app id: the manifest's rule, [a-z][a-z0-9._-]{0,30}, no "..", no
  * '.' at the end (Windows drops it, so the folder on a PC is another) */
@@ -248,7 +268,7 @@ static void __attribute__((noreturn)) usage(void)
 	errno = 0;
 	fail("read the request (x7-sandbox [--area NAME:ro|rw]... [--display] "
 	     "[--input] [--audio] [--settings] [--saves-profile WORD] [--root] "
-	     "-- ID ENTRY [ARG]...)");
+	     "[--theme light|dark] [--lang ID] -- ID ENTRY [ARG]...)");
 }
 
 static void parse(int argc, char **argv)
@@ -261,6 +281,8 @@ static void parse(int argc, char **argv)
 		{ "settings", no_argument, NULL, 's' },
 		{ "saves-profile", required_argument, NULL, 'p' },
 		{ "root", no_argument, NULL, 'r' },
+		{ "theme", required_argument, NULL, 't' },
+		{ "lang", required_argument, NULL, 'l' },
 		{ NULL, 0, NULL, 0 }
 	};
 	int c, i;
@@ -300,6 +322,18 @@ static void parse(int argc, char **argv)
 		case 'u': req.audio = 1; break;
 		case 's': req.settings = 1; break;
 		case 'r': req.root = 1; break;
+		case 't':
+			req.theme = one_of(optarg, themes,
+					   sizeof(themes) / sizeof(themes[0]));
+			if (!req.theme)
+				usage();
+			break;
+		case 'l':
+			req.lang = one_of(optarg, langs,
+					  sizeof(langs) / sizeof(langs[0]));
+			if (!req.lang)
+				usage();
+			break;
 		case 'p':
 			if (!word_ok(optarg, PROFILE_MAX)) {
 				errno = 0;
@@ -669,6 +703,7 @@ static void make_dev(void)
 
 /* ------------------------------------------------------------ the app */
 
+static char env_theme[32], env_xlang[32];
 static char env_home[PATH_MAX], env_id[64], env_areas[256], env_lang[48],
 	    env_dir[PATH_MAX];
 
@@ -705,11 +740,18 @@ static void build_env(char **envp)
 	int n = 0;
 	char *p = env_areas;
 
+	/* a root app can reach every area anyway: say so, so x7ui's picker
+	 * offers them all */
 	p += sprintf(p, "X7_APP_AREAS=");
 	for (k = 0; k < NAREAS; k++)
-		if (req.area[k])
+		if (req.area[k] || req.root)
 			p += sprintf(p, "%s%s:%s", p[-1] == '=' ? "" : ",",
-				     areas[k].name, req.area[k] == RW ? "rw" : "ro");
+				     areas[k].name,
+				     req.root || req.area[k] == RW ? "rw" : "ro");
+	if (req.theme)
+		snprintf(env_theme, sizeof(env_theme), "X7_THEME=%s", req.theme);
+	if (req.lang)
+		snprintf(env_xlang, sizeof(env_xlang), "X7_LANG=%s", req.lang);
 	snprintf(env_home, sizeof(env_home), "HOME=" SB_SHARE "/appdata/%s", req.id);
 	snprintf(env_dir, sizeof(env_dir), "X7_APP_DIR=" SB_SHARE "/apps/%s", req.id);
 	snprintf(env_id, sizeof(env_id), "X7_APP_ID=%s", req.id);
@@ -723,6 +765,10 @@ static void build_env(char **envp)
 	envp[n++] = env_dir;
 	envp[n++] = env_areas;
 	envp[n++] = "X7_UI=/usr/bin/x7ui";
+	if (env_theme[0])
+		envp[n++] = env_theme;
+	if (env_xlang[0])
+		envp[n++] = env_xlang;
 	if (has_request_file() && !req.root)
 		envp[n++] = "X7_DISPLAY_REQ=" SB_RUN "/" REQ_NAME;
 	if (req.root)
@@ -985,11 +1031,79 @@ static void relay_request(void)
 		last_bright = bright;
 }
 
+/*
+ * The volume/brightness pill's state for x7ui (it draws the pill while a
+ * dialog is up): x7-hwmon writes /run/x7-overlay.state with temp + rename,
+ * so a bind of the file would keep showing the first version, and binding
+ * /run itself would bring the other programs' files in. Process 1 copies
+ * the file's bytes into the box's /run whenever x7-hwmon replaces it: the
+ * app gets a read-only copy (root's file in root's directory) and nothing
+ * else of the real /run.
+ */
+static void copy_overlay(void)
+{
+	char buf[256];
+	ssize_t n;
+	int fd;
+
+	fd = openat(run_dir, OVL_NAME, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	n = read(fd, buf, sizeof(buf));
+	close(fd);
+	if (n <= 0)
+		return;
+	fd = open(SB_RUN "/" OVL_NAME ".new",
+		  O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return;
+	if (write(fd, buf, n) != n) {
+		close(fd);
+		unlink(SB_RUN "/" OVL_NAME ".new");
+		return;
+	}
+	close(fd);
+	if (rename(SB_RUN "/" OVL_NAME ".new", SB_RUN "/" OVL_NAME))
+		unlink(SB_RUN "/" OVL_NAME ".new");
+}
+
+/* what the queued inotify events ask for: *req the app's request file
+ * (watch wd_req, -1 without one), *ovl the pill's state in the real /run
+ * (watch wd_run) */
+static void take_events(int ifd, int wd_req, int wd_run, int *req, int *ovl)
+{
+	char ev[2048] __attribute__((aligned(__alignof__(struct inotify_event))));
+	ssize_t n;
+
+	while ((n = read(ifd, ev, sizeof(ev))) > 0) {
+		char *p = ev;
+
+		while (p < ev + n) {
+			struct inotify_event *e = (struct inotify_event *)p;
+
+			if (e->mask & IN_Q_OVERFLOW) {
+				/* events were lost: do both. (Its wd is -1,
+				 * as wd_req's without a request file, so
+				 * this is tested first.) */
+				*req = wd_req >= 0;
+				*ovl = 1;
+			} else if (wd_req >= 0 && e->wd == wd_req) {
+				*req = 1;
+			} else if (e->wd == wd_run && e->len &&
+				   !strcmp(e->name, OVL_NAME)) {
+				*ovl = 1;
+			}
+			p += sizeof(*e) + e->len;
+		}
+	}
+}
+
 static void __attribute__((noreturn))
 ns_init(sigset_t *fwd, int status_w, int life_r)
 {
 	struct pollfd pfd[3];
-	int sfd, ifd = -1, npfd = 2, st;
+	int sfd, ifd, wd_req = -1, wd_run, st;
+	char runpath[64];
 	pid_t app;
 
 	/* The parent's death (also SIGKILL) ends the box. A death before
@@ -1010,12 +1124,20 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 	sfd = signalfd(-1, fwd, SFD_CLOEXEC | SFD_NONBLOCK);
 	if (sfd < 0)
 		fail("watch the signals");
+	ifd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+	if (ifd < 0)
+		fail("watch the files");
 	if (has_request_file()) {
-		ifd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
-		if (ifd < 0 || inotify_add_watch(ifd, SB_RUN "/" REQ_NAME,
-						 IN_CLOSE_WRITE) < 0)
+		wd_req = inotify_add_watch(ifd, SB_RUN "/" REQ_NAME, IN_CLOSE_WRITE);
+		if (wd_req < 0)
 			fail("watch the request file");
 	}
+	/* the real /run, through the descriptor opened before the cover */
+	snprintf(runpath, sizeof(runpath), SB_PROC "/self/fd/%d", run_dir);
+	wd_run = inotify_add_watch(ifd, runpath, IN_CLOSE_WRITE | IN_MOVED_TO);
+	if (wd_run < 0)
+		fail("watch " SB_RUN " for " OVL_NAME);
+	copy_overlay();
 	app = fork();
 	if (app < 0)
 		fail("start the app process");
@@ -1023,26 +1145,21 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 		close(sfd);
 		close(status_w);
 		close(life_r);
-		if (ifd >= 0)
-			close(ifd);
-		if (run_dir >= 0)
-			close(run_dir);
+		close(ifd);
+		close(run_dir);
 		run_app();
 	}
 	pfd[0].fd = sfd;
 	pfd[0].events = POLLIN;
 	pfd[1].fd = life_r;
 	pfd[1].events = POLLIN;
-	if (ifd >= 0) {
-		pfd[2].fd = ifd;
-		pfd[2].events = POLLIN;
-		npfd = 3;
-	}
+	pfd[2].fd = ifd;
+	pfd[2].events = POLLIN;
 	for (;;) {
 		struct signalfd_siginfo si;
 		pid_t pid;
 
-		if (poll(pfd, npfd, -1) < 0) {
+		if (poll(pfd, 3, -1) < 0) {
 			if (errno == EINTR)
 				continue;
 			_exit(EXIT_BOX);
@@ -1051,12 +1168,14 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 		 * process of the namespace when this one ends) */
 		if (pfd[1].revents)
 			_exit(EXIT_BOX);
-		if (npfd == 3 && pfd[2].revents) {
-			char ev[512];
+		if (pfd[2].revents) {
+			int req = 0, ovl = 0;
 
-			while (read(ifd, ev, sizeof(ev)) > 0)
-				;
-			relay_request();
+			take_events(ifd, wd_req, wd_run, &req, &ovl);
+			if (req)
+				relay_request();
+			if (ovl)
+				copy_overlay();
 		}
 		while (read(sfd, &si, sizeof(si)) == sizeof(si)) {
 			if (si.ssi_signo != SIGCHLD)
@@ -1349,11 +1468,11 @@ int main(int argc, char **argv)
 	}
 	close(share);
 	collect_nodes();
-	if (has_request_file()) {
-		run_dir = open(SB_RUN, O_PATH | O_DIRECTORY | O_CLOEXEC);
-		if (run_dir < 0)
-			fail("open " SB_RUN);
-	}
+	/* the real /run for process 1: the requests it relays, the pill's
+	 * state it copies */
+	run_dir = open(SB_RUN, O_PATH | O_DIRECTORY | O_CLOEXEC);
+	if (run_dir < 0)
+		fail("open " SB_RUN);
 
 	/* steps 4 and 7: the card is an empty folder with the binds in it */
 	cover(SB_SHARE, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=64k");
@@ -1361,6 +1480,9 @@ int main(int argc, char **argv)
 	make_ro(SB_SHARE, MS_NOSUID | MS_NODEV | MS_NOEXEC);
 	cover(SB_BOOT, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=16k");
 	make_ro(SB_BOOT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
+	/* /run stays writable for root (process 1 keeps the pill's state
+	 * there); the folder is root's 0755, so the app writes nothing in it
+	 * but its own request file */
 	cover(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=64k");
 	if (has_request_file()) {
 		/* step 8: the one file the app may write in /run */
@@ -1370,8 +1492,6 @@ int main(int argc, char **argv)
 		if (fd < 0 || fchown(fd, APP_UID, APP_GID))
 			fail("make the request file");
 		close(fd);
-	} else {
-		make_ro(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC);
 	}
 	cover(SB_TMP, MS_NOSUID | MS_NODEV, "mode=1777,size=4m");
 	/* /sys: a fresh read-only one (of the box's own network namespace),

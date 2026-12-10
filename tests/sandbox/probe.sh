@@ -106,7 +106,7 @@ devices)
 	t "write fb0" sh -c 'echo > /dev/fb0'
 	t "pcm node" test -c /dev/snd/pcmC0D0p
 	t "mixer node" test -c /dev/snd/controlC0
-	n "a non-pad input node" test -e /dev/input/event0
+	n "a non-pad input node" test -e /dev/input/event99
 	echo "R done"
 	;;
 settings)
@@ -153,6 +153,23 @@ active)
 	sleep 0.3
 	echo "R done"
 	;;
+look)
+	is "X7_THEME" "$X7_THEME" dark
+	is "X7_LANG" "$X7_LANG" pt-BR
+	# the pill's state: a copy, root's, kept up to date
+	is "the pill's state is there" "$(cat "$run/x7-overlay.state")" "seq=1"
+	is "and it is root's, read-only for the app" "$(stat -c %u:%a "$run/x7-overlay.state")" "0:644"
+	n "write the pill's state" sh -c "echo seq=9 > '$run/x7-overlay.state'"
+	is "/run holds the copy alone" "$(words "$run")" "x7-overlay.state "
+	echo ready > "$HOME/ready"
+	i=0
+	while [ "$(cat "$run/x7-overlay.state")" != "seq=2" ] && [ $i -lt 40 ]; do
+		sleep 0.05
+		i=$((i + 1))
+	done
+	is "x7-hwmon's next version reaches the copy" "$(cat "$run/x7-overlay.state")" "seq=2"
+	echo "R done"
+	;;
 profile)
 	t "write screenshots" sh -c "echo s > '$share/screenshots/shot.png'"
 	t "write saves" sh -c "echo s > '$share/saves/game.srm'"
@@ -191,7 +208,7 @@ count)
 root)
 	is "root: uid" "$(id -u)" 0
 	is "root: environment" "$(tr '\0' '\n' < /proc/$$/environ | sort | tr '\n' ' ')" \
-		"HOME=$share/appdata/probe LANG=pt_BR.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin TMPDIR=/tmp X7_APP_AREAS= X7_APP_DIR=$share/apps/probe X7_APP_ID=probe X7_APP_ROOT=1 X7_UI=/usr/bin/x7ui "
+		"HOME=$share/appdata/probe LANG=pt_BR.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin TMPDIR=/tmp X7_APP_AREAS=games:rw,saves:rw,photos:rw,music:rw,video:rw,books:rw,other:rw X7_APP_DIR=$share/apps/probe X7_APP_ID=probe X7_APP_ROOT=1 X7_LANG=ja X7_THEME=dark X7_UI=/usr/bin/x7ui "
 	is "root: cwd" "$(pwd)" "$share/appdata/probe"
 	echo "R done"
 	;;

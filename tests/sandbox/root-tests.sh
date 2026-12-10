@@ -22,6 +22,23 @@ if getent passwd "$TUID" > /dev/null; then
 fi
 AS_APP="setpriv --reuid $TUID --regid $TUID --clear-groups"
 
+# One run at a time on this machine: two would share the test uid (each
+# one's clean-up kills that uid's processes) and the marker in /tmp. The
+# lock lives in a folder only root may write (in a world-writable one,
+# another user could leave a link under its name for root to open), and
+# is opened without truncating. No such folder: run without it, say so.
+LOCK=/run/x7-sandbox-root-tests.lock
+if [ -d /run ] && [ "$(stat -c %u /run)" = 0 ] &&
+   [ "$(( $(stat -c '%#a' /run) & 0022 ))" = 0 ] && [ ! -L "$LOCK" ] &&
+   { [ ! -e "$LOCK" ] || [ -f "$LOCK" ]; } && exec 9>> "$LOCK"; then
+	if ! flock -w 900 9; then
+		echo "FAIL another root-tests.sh run held $LOCK for 15 minutes"
+		exit 1
+	fi
+else
+	echo "note: no root-only folder for $LOCK: runs at the same time may disturb each other"
+fi
+
 T=$(mktemp -d /var/tmp/x7sb.XXXXXX)
 # the app walks through it to the card, as through / on the console
 chmod 755 "$T"
@@ -36,6 +53,8 @@ cleanup() {
 	pkill -9 -f "$T/share/apps/probe/run.sh" 2> /dev/null
 	umount -l "$T/share" "$T/fat27" 2> /dev/null
 	rm -rf "$T" /tmp/x7sb-host-marker
+	# (a process that kept descriptor 9 must not hold the next run up)
+	flock -u 9 2> /dev/null
 }
 trap cleanup EXIT
 
@@ -79,9 +98,10 @@ for d in null zero full random urandom tty; do
 	maj=$((16#$(stat -c %t "/dev/$d"))) min=$((16#$(stat -c %T "/dev/$d")))
 	mknod "$T/realdev/$d" c "$maj" "$min"
 done
-# stand-ins with /dev/null's numbers (writable, and no evdev: event0 is
-# a device that must not be taken for the pad)
-for d in fb0 snd/controlC0 snd/pcmC0D0p input/event0; do
+# stand-ins with /dev/null's numbers (writable, and no evdev: event99 is
+# a device that must not be taken for the pad; a high number, so the
+# uinput devices below never want its name)
+for d in fb0 snd/controlC0 snd/pcmC0D0p input/event99; do
 	mknod "$T/realdev/$d" c 1 3
 done
 touch /tmp/x7sb-host-marker
@@ -89,20 +109,28 @@ touch /tmp/x7sb-host-marker
 # real evdev devices through uinput, when there is one: the virtual pad
 # (must stay out), a plain pad (in), a pad with FN (out)
 PAD_IN=
-if [ -c /dev/uinput ] && gcc -std=gnu11 -Wall -Wextra -O2 -o "$T/mkpad" "$HERE/mkpad.c"; then
-	"$T/mkpad" "X7 Game Gamepad:304,305,316" "test pad:304,544" \
-		"test pad with fn:304,316" > "$T/pads" &
-	pids="$pids $!"
-	for i in $(seq 50); do
-		[ "$(wc -l < "$T/pads")" = 3 ] && break
-		sleep 0.1
-	done
-	while IFS="$(printf '\t')" read -r name dev ev; do
-		mknod "$T/realdev/input/$ev" c "${dev%%:*}" "${dev##*:}"
-		[ "$name" = "test pad" ] && PAD_IN=$ev
-	done < "$T/pads"
+why="no /dev/uinput"
+if [ -c /dev/uinput ]; then
+	why="mkpad did not build"
+	if gcc -std=gnu11 -Wall -Wextra -O2 -o "$T/mkpad" "$HERE/mkpad.c" 2> "$T/pads.err"; then
+		"$T/mkpad" "X7 Game Gamepad:304,305,316" "test pad:304,544" \
+			"test pad with fn:304,316" > "$T/pads" 2>> "$T/pads.err" &
+		pids="$pids $!"
+		for i in $(seq 50); do
+			[ "$(wc -l < "$T/pads")" = 3 ] && break
+			sleep 0.1
+		done
+		why="mkpad made $(wc -l < "$T/pads") of 3 devices"
+		while IFS="$(printf '\t')" read -r name dev ev; do
+			mknod "$T/realdev/input/$ev" c "${dev%%:*}" "${dev##*:}" 2>> "$T/pads.err"
+			[ "$name" = "test pad" ] && PAD_IN=$ev
+		done < "$T/pads"
+	fi
 fi
-[ -n "$PAD_IN" ] || echo "note: no uinput here: the pad choice is only tested with a non-evdev node"
+if [ -z "$PAD_IN" ]; then
+	echo "note: $why: the pad choice is only tested with a non-evdev node"
+	cat "$T/pads.err" 2> /dev/null
+fi
 
 # --- builds: the card's paths moved under $T, the test uid -----------------
 build() {	# build <out> <share>
@@ -248,8 +276,23 @@ results "save profile"
 	ok "save profile: saves and screenshots went to saves-kid" ||
 	bad "save profile folders"
 
-box --root -- probe run.sh root "$T" "$outpid" "$TUID"
-results "root grant: no box, clean environment"
+box --root --theme dark --lang ja -- probe run.sh root "$T" "$outpid" "$TUID"
+results "root grant: no box, clean environment (every area, the look)"
+
+# the look, and the pill's state copied in from the real /run
+printf 'seq=1\n' > "$T/run/x7-overlay.state.tmp"
+mv "$T/run/x7-overlay.state.tmp" "$T/run/x7-overlay.state"
+rm -f "$H/ready"
+box_bg --theme dark --lang pt-BR -- probe run.sh look "$T" "$outpid" "$TUID"
+wait_file "$H/ready"
+printf 'seq=2\n' > "$T/run/x7-overlay.state.tmp"	# as x7-hwmon: temp + rename
+mv "$T/run/x7-overlay.state.tmp" "$T/run/x7-overlay.state"
+wait "$bp"
+brc=$?
+results "look and pill state"
+[ "$(cat "$T/run/x7-overlay.state")" = "seq=2" ] &&
+	ok "the real pill state is untouched by the box" || bad "the real pill state changed"
+rm -f "$T/run/x7-overlay.state"
 
 box -- probe run.sh args "$T" "$outpid" '$(id) `id` ;x'
 grep -qxF 'R arg $(id) `id` ;x' "$T/out" && ok "arguments reach the app as they are" ||
@@ -418,6 +461,10 @@ box -- probe run.sh "$(printf 'a\033b')"
 refused "a control character in an argument" "pass argument 1"
 box --saves-profile 'Kid!' -- probe run.sh
 refused "a bad save profile" "save profile"
+box --theme blue -- probe run.sh
+refused "a theme not in the list" "read the request"
+box --lang 'en;x' -- probe run.sh
+refused "a language not in the list" "read the request"
 box -- probe data.bin
 refused "an entry that is not a program" "cannot start data.bin" 126
 mv "$T/realdev/fb0" "$T/fb0.away"

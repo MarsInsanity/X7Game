@@ -134,12 +134,18 @@ launch() {
 		> "$T/out" 2>&1
 	lrc=$?
 }
-args_are() {	# <expected, one per line>
-	if [ -f "$T/args" ] && [ "$(cat "$T/args")" = "$1" ]; then
+args_are() {	# <expected, one per line; the look (--theme, --lang) aside>
+	if [ -f "$T/args" ] && [ "$(no_look < "$T/args")" = "$1" ]; then
 		return 0
 	fi
 	echo "--- got:"; cat "$T/args" 2>/dev/null; echo "--- want:"; echo "$1"
 	return 1
+}
+no_look() { awk 'skip { skip = 0; next } /^--(theme|lang)$/ { skip = 1; next } { print }'; }
+look_is() {	# <theme> <lang>: what x7-sandbox was given
+	local got
+	got=$(awk 'w { print; w = 0 } /^--(theme|lang)$/ { w = 1 }' "$T/args" 2>/dev/null | tr '\n' ' ')
+	[ "$got" = "$1 $2 " ] || { echo "look: got '$got', want '$1 $2 '"; return 1; }
 }
 refused() {	# <id> <what the log must say> <name>
 	launch "$1"
@@ -396,6 +402,48 @@ sed -i 's/^Root=ask/Root=yes/' "$T/share/apps/rooty/app.conf"
 launch rooty
 ! grep -qx -- --root "$T/args" && ok "root only when the manifest says Root=ask" ||
 	bad "root without Root=ask"
+
+# the look: x7-settings.cfg when readable, else the boot copies
+CFG=$T/share/system/x7-settings.cfg
+look() {	# <name> <theme> <lang>
+	launch hello
+	[ "$lrc" = 0 ] && look_is "$2" "$3" && ok "look: $1" || bad "look: $1"
+}
+rm -f "$CFG" "$T/boot/x7game/theme" "$T/boot/x7game/language"
+look "nothing anywhere: light, en" light en
+printf 'dark\n' > "$T/boot/x7game/theme"
+printf 'ja \r\n' > "$T/boot/x7game/language"
+look "no settings file: the boot copies" dark ja
+printf 'Dark\n' > "$T/boot/x7game/theme"
+printf ' ru\n' > "$T/boot/x7game/language"
+look "boot copies not exactly a value: defaults" light en
+printf 'dark \r\n\n\t' > "$T/boot/x7game/theme"
+printf 'pt-BR\t\r\n\n' > "$T/boot/x7game/language"
+look "boot copies: blanks, CR and LF at the end dropped" dark pt-BR
+printf 'dark\nlight\n' > "$T/boot/x7game/theme"
+printf 'de\nfr\n' > "$T/boot/x7game/language"
+look "boot copies: more after a line break is not the value" light en
+printf 'darkxxxxxxxxxxxxxxxxxxx\n' > "$T/boot/x7game/theme"
+look "boot copies: only the first 15 bytes are read" light en
+printf 'dark\n' > "$T/boot/x7game/theme"
+printf 'ja\n' > "$T/boot/x7game/language"
+{ printf 'theme=light\nlanguage=de\n'; head -c 1048577 /dev/zero | tr '\0' '#'; } > "$CFG"
+look "a settings file over 1 MiB: the boot copies" dark ja
+printf 'dark\n' > "$T/boot/x7game/theme"
+printf 'ja\n' > "$T/boot/x7game/language"
+printf '# x\nwifi=0\n' > "$CFG"
+look "a settings file without the keys wins: light, en" light en
+printf 'theme=light\n ; language=ru\n  theme = dark \r\nlanguage=de\nlanguage =  pt-BR\t\r\n' > "$CFG"
+look "settings: last one wins, blanks and CR trimmed" dark pt-BR
+printf 'theme=$(id)\nlanguage=pt-BR;id\n' > "$CFG"
+look "settings: unknown values are the defaults" light en
+printf 'theme=dark\nlanguage=fr\n' > "$CFG"
+if [ "$(id -u)" != 0 ]; then
+	chmod 000 "$CFG"
+	look "an unreadable settings file: the boot copies" dark ja
+	chmod 644 "$CFG"
+fi
+rm -f "$CFG" "$T/boot/x7game/theme" "$T/boot/x7game/language"
 
 # one at a time
 printf '999999\n' > "$T/run/x7-app.pid"
