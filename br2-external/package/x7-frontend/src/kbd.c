@@ -26,6 +26,8 @@
 #include "gfx.h"
 #include "input.h"
 #include "kbd.h"
+#include "lift.h"
+#include "ripple.h"
 #include "theme.h"
 
 /* the keyboard's colours are the theme's: the face and the lower edge of
@@ -247,6 +249,14 @@ static void shift_press(const char *text)
 	seq++;
 }
 
+/* a key whose face is coloured already (Shift lit, Done): focused, it is
+ * the accent colour as an outline round a light face */
+static int coloured(const struct key *k)
+{
+	if (k->kind == KT_SHIFT)
+		return shift != SH_OFF;
+	return k->kind == KT_DONE;
+}
 int kbd_key(int k, char *text, size_t textn, size_t limit)
 {
 	size_t l0 = strlen(text);
@@ -263,6 +273,15 @@ int kbd_key(int k, char *text, size_t textn, size_t limit)
 	}
 	if (k == K_START)
 		return 1;	/* START is Done */
+	if (k == K_A && focus_on) {
+		/* the press on the key, where it is (risen), in its ink */
+		int x, y, w;
+
+		key_box(focus, &x, &y, &w);
+		y -= lift_dy(lift_amount(LIFT_KEY(focus)));
+		ripple_press(x, y, w, KEY_H, 6,
+			     coloured(kp) ? C_INK : C_ONACC, 0, 480);
+	}
 	if (k == K_X || (k == K_A && kp->kind == KT_SHIFT)) {
 		shift_press(text);
 		return 0;
@@ -310,68 +329,85 @@ static void draw_key(int x, int y, int w, uint16_t face, uint16_t edge,
 	gfx_round_rect(x, y, w, FACE_H, 6, face);
 }
 
+
+/* key f, focused or not, dy px higher than its place */
+static void draw_one(int f, int foc, int dy)
+{
+	const struct key *k = &keys[f];
+	int x, y, w, size = 16, ring = foc && coloured(k);
+	uint16_t face = K_C_KEY, edge = K_C_KEY_SH, ink = C_INK;
+	char buf[2] = { 0, 0 };
+	const char *label = buf;
+
+	key_box(f, &x, &y, &w);
+	y -= dy;
+	switch (k->kind) {
+	case KT_CH:
+		buf[0] = key_char(k);
+		break;
+	case KT_SHIFT:
+		label = "Shift";
+		size = 15;
+		face = K_C_SPEC;
+		edge = K_C_SPEC_SH;
+		if (shift != SH_OFF) {
+			face = C_SEL;
+			edge = K_C_TRIG_SH;
+			ink = C_ACCENT;
+		}
+		break;
+	case KT_SPACE:
+		label = "Space";
+		size = 15;
+		break;
+	case KT_DEL:
+		label = "Delete";
+		size = 15;
+		face = K_C_SPEC;
+		edge = K_C_SPEC_SH;
+		break;
+	default:
+		label = "Done";
+		size = 15;
+		face = C_FILL;
+		edge = K_C_ACC_SH;
+		ink = C_ONACC;
+		break;
+	}
+	if (foc && !ring) {
+		face = C_FILL;
+		edge = K_C_ACC_SH;
+		ink = C_ONACC;
+	}
+	if (ring)
+		ink = C_ACCENT;
+	draw_key(x, y, w, face, edge, ring);
+	gfx_text_center(x + w / 2, y + (FACE_H - size) / 2 - 1, size, ink,
+			label);
+	/* Caps Lock: a small bar at the foot of the key, clear of the
+	 * word */
+	if (k->kind == KT_SHIFT && shift == SH_CAPS)
+		gfx_fill(x + w / 2 - 8, y + 18, 16, 2, ink);
+}
+
 void kbd_draw(void)
 {
 	int f;
 
 	gfx_round_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 12, K_C_PANEL);
-	for (f = 0; f < N_KEYS; f++) {
-		const struct key *k = &keys[f];
-		int x, y, w, foc = focus_on && f == focus;
-		int size = 16, ring = 0;
-		uint16_t face = K_C_KEY, edge = K_C_KEY_SH, ink = C_INK;
-		char buf[2] = { 0, 0 };
-		const char *label = buf;
+	for (f = 0; f < N_KEYS; f++)
+		if (!focus_on || f != focus)
+			draw_one(f, 0, 0);
+	if (focus_on) {
+		/* the focused key stands up from the panel: its shadow over
+		 * the keys round it, then the key on top */
+		float a = lift_amount(LIFT_KEY(focus));
+		int x, y, w;
 
-		key_box(f, &x, &y, &w);
-		switch (k->kind) {
-		case KT_CH:
-			buf[0] = key_char(k);
-			break;
-		case KT_SHIFT:
-			label = "Shift";
-			size = 15;
-			face = K_C_SPEC;
-			edge = K_C_SPEC_SH;
-			if (shift != SH_OFF) {
-				face = C_SEL;
-				edge = K_C_TRIG_SH;
-				ink = C_ACCENT;
-				ring = foc;
-			}
-			break;
-		case KT_SPACE:
-			label = "Space";
-			size = 15;
-			break;
-		case KT_DEL:
-			label = "Delete";
-			size = 15;
-			face = K_C_SPEC;
-			edge = K_C_SPEC_SH;
-			break;
-		default:
-			label = "Done";
-			size = 15;
-			face = C_FILL;
-			edge = K_C_ACC_SH;
-			ink = C_ONACC;
-			ring = foc;
-			break;
-		}
-		if (foc && !ring) {
-			face = C_FILL;
-			edge = K_C_ACC_SH;
-			ink = C_ONACC;
-		}
-		if (ring)
-			ink = C_ACCENT;
-		draw_key(x, y, w, face, edge, ring);
-		gfx_text_center(x + w / 2, y + (FACE_H - size) / 2 - 1, size,
-				ink, label);
-		/* Caps Lock: a small bar at the foot of the key, clear of
-		 * the word */
-		if (k->kind == KT_SHIFT && shift == SH_CAPS)
-			gfx_fill(x + w / 2 - 8, y + 18, 16, 2, ink);
+		key_box(focus, &x, &y, &w);
+		lift_shadow(x, y, w, KEY_H, 6, a);
+		draw_one(focus, 1, lift_dy(a));
+	} else {
+		lift_amount(LIFT_NONE);	/* the results have the focus */
 	}
 }

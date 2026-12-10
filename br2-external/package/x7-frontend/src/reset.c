@@ -24,6 +24,7 @@
 #include "motion.h"
 #include "nav.h"
 #include "reset.h"
+#include "ripple.h"
 #include "settings.h"
 #include "sysconf.h"
 #include "theme.h"
@@ -33,6 +34,8 @@
 #define PANEL_Y		76
 #define PANEL_W		520
 #define PANEL_H		352
+#define ROW_Y(i)	(PANEL_Y + PANEL_H - 80 + (i) * 36)	/* Cancel,
+								   Reset */
 #define TEXT_X		84
 #define TEXT_W		470
 
@@ -124,7 +127,7 @@ static void reset_draw(struct page *p)
 	wrap("Games, saves, save states, screenshots and the emulators' "
 	     "own settings are not touched.", TEXT_X, y + 8, TEXT_W, 0);
 	for (i = 0; i < 2; i++) {
-		int ry = PANEL_Y + PANEL_H - 80 + i * 36;
+		int ry = ROW_Y(i);
 
 		if (i == sel) {
 			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
@@ -144,6 +147,9 @@ static int reset_key(struct page *p, int k)
 	}
 	if (k != K_A)
 		return 0;	/* B cancels, like the Cancel row */
+	/* the press on the row; the page carries it as it closes */
+	ripple_press(PANEL_X + 16, ROW_Y(sel), PANEL_W - 32, 30, 10, C_INK, 0,
+		     480);
 	if (sel) {
 		int bad = do_reset();
 

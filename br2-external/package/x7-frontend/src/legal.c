@@ -402,14 +402,10 @@ static int text_key(struct page *p, int k)
 
 static int text_anim(struct page *p, double dt)
 {
-	float d = target - scr;
+	static struct glide g;
 
-	if (fabsf(d) < 0.5f) {
-		scr = target;
-		return 0;
-	}
-	scr += d * (1.0f - expf(-(float)dt / 0.07f));
-	return 1;
+	(void)p;
+	return glide_step(&g, &scr, target, dt, EASE_SCROLL);
 }
 
 static int text_hints(struct page *p, const char *const **letters,

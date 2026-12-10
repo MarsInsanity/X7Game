@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "app.h"
+#include "ease.h"
 #include "fb.h"
 #include "frame.h"
 #include "frametime.h"
@@ -23,10 +24,12 @@
 #include "ginfo.h"
 #include "input.h"
 #include "launch.h"
+#include "lift.h"
 #include "main.h"
 #include "nav.h"
 #include "options.h"
 #include "overlay.h"
+#include "ripple.h"
 #include "scenes.h"
 #include "search.h"
 #include "settings.h"
@@ -169,7 +172,8 @@ static void load_games(void)
 /* ---------------------------------------------------------- the loop */
 
 /* is something moving? the frame pacing: 60 fps while
- * sliding (or while the toast fades), 30 fps when only floating; the
+ * sliding (or while the toast fades, a press shows or a tile rises),
+ * 30 fps when only floating; the
  * static pages (Home, the Game page, the Search page) pace at 30 */
 static int sliding(void)
 {
@@ -178,7 +182,7 @@ static int sliding(void)
 		fabsf(scroll_target - scroll) > 0.002f ||
 		fabsf(gscroll_target - gscroll) > 0.002f ||
 		nav_animating() || toast_animating() || ginfo_moving() ||
-		overlay_animating();
+		overlay_animating() || ripple_animating() || lift_animating();
 }
 
 /* the transitions end: called after draw_frame() */
@@ -361,6 +365,8 @@ int main(void)
 	signal(SIGINT, SIG_IGN);
 	signal(SIGQUIT, SIG_IGN);
 	catch_term();
+	/* the motion curves' tables: made now, not in the first frame */
+	ease_init();
 	/* a game left by a frontend that died keeps the screen until it is
 	 * gone */
 	end_orphans();
@@ -412,6 +418,18 @@ int main(void)
 	 * loop iteration, input_poll() runs one script token per
 	 * iteration, and the frame pacing mirrors the device */
 	full_dirty = getenv("X7FE_FULLDIRTY") != NULL;
+	if (getenv("X7FE_EASE_DUMP")) {
+		/* the test build says what the motion curves give */
+		static const char *const names[EASE_COUNT] = {
+			"fosi", "losi", "foli" };
+		int c, i;
+
+		for (c = 0; c < EASE_COUNT; c++)
+			for (i = 0; i <= 20; i++)
+				fprintf(stderr, "x7fe: ease %s %.2f %.5f\n",
+					names[c], i / 20.0,
+					(double)ease(c, i / 20.0f));
+	}
 	{
 		long long next_frame = 0, last_frame = 0,
 			    next_report = 1000;

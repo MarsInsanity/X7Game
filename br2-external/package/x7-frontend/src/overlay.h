@@ -35,6 +35,8 @@ int  overlay_animating(void);
 int  overlay_rows(int *y0, int *y1);
 int  overlay_can_repaint(void);
 void overlay_repaint(void);
+/* the rows it is drawn in now (0: none) */
+int  overlay_shown_rows(int *y0, int *y1);
 
 
 #endif

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * toast - the short message at the bottom of the screen, the way Android 12
- * shows one: a rounded box (fully round ends on one line), the text in it
- * with room around it, centred above the hint bar, at most two lines. It
+ * toast - the short message at the bottom of the screen, the way Android 5
+ * to 11 shows one: a box with rounded corners (14 px), the text in it with
+ * room around it, centred above the hint bar, at most two lines. It
  * fades in, stays, and fades out within its 4 s; a new message while one
  * is up takes its place at once, without fading.
  *
@@ -41,6 +41,8 @@ int  toast_rows(int *y0, int *y1);
  * the whole screen; 0 means the page has to be drawn again. */
 int  toast_can_repaint(void);
 void toast_repaint(void);
+/* the rows it is drawn in now (0: none) */
+int  toast_shown_rows(int *y0, int *y1);
 
 
 /* the in-game menu's own toasts, the same look: how much of it shows at

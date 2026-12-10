@@ -14,6 +14,7 @@
 
 #include "app.h"
 #include "apps.h"
+#include "ease.h"
 #include "frame.h"
 #include "frametime.h"
 #include "gfx.h"
@@ -23,13 +24,16 @@
 #include "motion.h"
 #include "nav.h"
 #include "overlay.h"
+#include "ripple.h"
 #include "setpages.h"
 #include "slide.h"
 #include "sysconf.h"
 #include "ui.h"
 
-#define SLIDE_TIME	0.3	/* s, both kinds of move */
-#define FADE_OUT_END	0.3f	/* the old page has faded out by then ... */
+#define SLIDE_TIME	EASE_PAGE	/* s, both kinds of move */
+#define OVER_SHIFT	96	/* how far a page comes in from (opening) or
+				   goes out to (closing), px */
+#define UNDER_SHIFT	40	/* how far the page under it moves aside */
 #define VIEW_ROOT	50	/* the Settings list starts under the header */
 #define VIEW_SUB	70	/* a page under its breadcrumb */
 
@@ -42,7 +46,7 @@ static int anim;		/* the top page's scroll still moves */
 
 /* the move in progress */
 static struct {
-	int axis;		/* shared-axis (a page opens a page), else
+	int axis;		/* a page opens or closes over another, else
 				   the full-width slide of the tabs */
 	int dir;		/* +1: the content moves left */
 	int to_tab;
@@ -53,11 +57,6 @@ static float clamp01(float f)
 	return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
 }
 
-static float ease_out(float f)
-{
-	f = clamp01(f);
-	return 1.0f - (1.0f - f) * (1.0f - f);
-}
 
 void nav_init(void)
 {
@@ -77,6 +76,11 @@ int nav_tab(void)
 	return tab;
 }
 
+int nav_depth(void)
+{
+	return depth;
+}
+
 int nav_animating(void)
 {
 	return state == ST_SLIDE || anim;
@@ -94,6 +98,22 @@ static void page_build(struct page *p)
 	if (p->def->build)
 		p->def->build(p);
 	p->built = 1;
+}
+
+/* the page that is up, filled again: a press on its focused row ends if
+ * the row is not where it was any more (a page that draws itself keeps
+ * its things where they are) */
+static void rebuild(struct page *p)
+{
+	int x, y, w, h, c0, c1;
+
+	page_build(p);
+	if (p->def->draw)
+		return;
+	if (wl_focus_box(&p->wl, &x, &y, &w, &h, &c0, &c1))
+		ripple_follow(x, y, w, h);
+	else
+		ripple_cancel();
 }
 
 static void page_init(struct page *p, const struct page_def *def,
@@ -258,6 +278,9 @@ static void grab_shown(int which)
 		frame_render_games(games_state, 0);
 	else
 		render_shown();
+	/* the page that goes shows the press that sent it away */
+	if (which == SLIDE_OUT)
+		ripple_pressed();
 	slide_grab(which);
 }
 
@@ -357,7 +380,7 @@ void nav_refresh(void)
 	struct page *p = top_page();
 
 	if (p && state == ST_PAGE) {
-		page_build(p);
+		rebuild(p);
 		ui_seq++;
 	}
 }
@@ -368,13 +391,28 @@ void nav_slide_frame(void)
 
 	if (t > 1.0f)
 		t = 1.0f;
-	pos = ease_out(t);
-	if (tr.axis)
-		slide_axis(tr.dir, pos, 1.0f - clamp01(t / FADE_OUT_END),
-			   clamp01((t - FADE_OUT_END) /
-				   (1.0f - FADE_OUT_END)));
-	else
-		slide_full(tr.dir, pos);
+	if (!tr.axis) {
+		/* the tabs: both pages move together, FastOutSlowIn */
+		slide_full(tr.dir, ease_fosi(t));
+	} else if (tr.dir > 0) {
+		/* a page opens (Android 5 to 11): the new one comes in from
+		 * the right over the old one, fading in (LinearOutSlowIn,
+		 * it enters); the old one moves aside a little, left
+		 * (FastOutSlowIn, it moves on the screen) */
+		pos = ease_losi(t);
+		slide_layers(SLIDE_OUT, -(int)(UNDER_SHIFT * ease_fosi(t) + 0.5f),
+			     SLIDE_IN, (int)(OVER_SHIFT * (1.0f - pos) + 0.5f),
+			     ease_losi(clamp01(t / 0.6f)));
+	} else {
+		/* a page closes: it goes out to the right, fading
+		 * (FastOutLinearIn, it leaves); the one below comes back
+		 * from the left */
+		pos = ease_foli(t);
+		slide_layers(SLIDE_IN,
+			     -(int)(UNDER_SHIFT * (1.0f - ease_fosi(t)) + 0.5f),
+			     SLIDE_OUT, (int)(OVER_SHIFT * pos + 0.5f),
+			     1.0f - pos);
+	}
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, SL_Y0, C_BG);
 	draw_header();
@@ -385,6 +423,7 @@ void nav_slide_frame(void)
 }
 
 /* ----------------------------------------------------------- buttons */
+
 
 /* the page's buttons: its own first, then the list's */
 static int page_key(struct page *p, int k)
@@ -404,12 +443,20 @@ static int page_key(struct page *p, int k)
 		ui_seq++;
 		return 1;
 	}
+	/* A on a row: the press shows on it, where it is now (a change
+	 * with Left/Right is no press) */
+	if (k == K_A) {
+		int x, y, w, h, c0, c1;
+
+		if (wl_focus_box(&p->wl, &x, &y, &w, &h, &c0, &c1))
+			ripple_press(x, y, w, h, 0, C_INK, c0, c1);
+	}
 	if (p->def->act)
 		p->def->act(p, ev, p->wl.ev_id);
 	/* the page may have opened or closed a page: rebuild only if it is
 	 * still the one that is up */
 	if (state == ST_PAGE && p == top_page())
-		page_build(p);
+		rebuild(p);
 	ui_seq++;
 	return 1;
 }
@@ -472,9 +519,11 @@ void nav_tick(double dt)
 
 	anim = 0;
 	if (state == ST_PAGE && tab == TAB_APPS) {
-		anim = apps_tick(dt);	/* the grid's scroll */
-		if (anim)
+		anim = apps_tick(mdt);	/* the grid's scroll */
+		if (anim) {
 			ui_seq++;
+			ripple_cancel();
+		}
 		return;
 	}
 	if (state != ST_PAGE || tab != TAB_SETTINGS)
@@ -491,10 +540,12 @@ void nav_tick(double dt)
 		if (p->next_tick <= now_ms())
 			p->next_tick = now_ms() + p->def->tick_ms;
 		if (!p->def->poll || p->def->poll(p)) {
-			page_build(p);
+			rebuild(p);
 			ui_seq++;
 		}
 	}
-	if (anim)
+	if (anim) {
 		ui_seq++;
+		ripple_cancel();	/* the rows move under it */
+	}
 }

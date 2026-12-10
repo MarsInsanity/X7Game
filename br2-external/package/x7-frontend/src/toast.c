@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "ease.h"
 #include "gfx.h"
 #include "layer.h"
 #include "main.h"
@@ -22,7 +23,8 @@
 #define T_MAX_W		512	/* 80 % of the screen */
 #define T_MAX_H		(2 * T_PAD_Y + T_TEXT_H + T_LINE)
 #define T_TEXT_W	(T_MAX_W - 2 * T_PAD_X)
-#define T_WRAP_R	24	/* the corners of a box of two lines */
+#define T_RADIUS	14	/* the corners: a rounded box, not a pill
+				   (Android 5 to 11) */
 #define T_LIFE		4000	/* ms, the fade-out included */
 #define T_FADE_IN	150
 #define T_FADE_OUT	200
@@ -105,7 +107,7 @@ static void layout(const char *msg, struct box *b)
 	if (w1 > w)
 		w = w1;
 	b->h = b->n == 1 ? 2 * T_PAD_Y + T_TEXT_H : T_MAX_H;
-	b->r = b->n == 1 ? b->h / 2 : T_WRAP_R;	/* one line: round ends */
+	b->r = T_RADIUS;
 	b->w = w + 2 * T_PAD_X;
 	if (b->w < b->h)
 		b->w = b->h;
@@ -149,10 +151,13 @@ int toast_alpha_at(long long from, long long until)
 
 	if (now >= until || now < from)
 		return 0;
+	/* it comes in on LinearOutSlowIn and goes out on FastOutLinearIn,
+	 * Material's curves for what enters and what leaves */
 	if (fi > 0 && now - from < fi)
-		a = (int)((now - from) * 32 / fi);
+		a = (int)(32.0f * ease_losi((float)(now - from) / fi) + 0.5f);
 	if (fo > 0 && until - now < fo) {
-		int b = (int)((until - now) * 32 / fo);
+		float p = 1.0f - (float)(until - now) / fo;
+		int b = (int)(32.0f * (1.0f - ease_foli(p)) + 0.5f);
 
 		if (b < a)
 			a = b;
@@ -260,6 +265,13 @@ int toast_rows(int *y0, int *y1)
 int toast_can_repaint(void)
 {
 	return layer_can_repaint(&tl);
+}
+
+int toast_shown_rows(int *y0, int *y1)
+{
+	*y0 = tl.y;
+	*y1 = tl.y + tl.h;
+	return tl.on;
 }
 
 void toast_repaint(void)

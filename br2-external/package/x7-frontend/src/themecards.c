@@ -7,6 +7,7 @@
 #include "app.h"
 #include "gfx.h"
 #include "icons.h"
+#include "lift.h"
 #include "theme.h"
 #include "themecards.h"
 
@@ -67,8 +68,9 @@ static void mock(int x, int y, int w, int h, const struct palette *p)
 	}
 }
 
+/* the card at x, y; its label under ly, where the card is at rest */
 static void card(int x, int y, const struct palette *p, int chosen,
-		 const char *label)
+		 const char *label, int ly)
 {
 	int b = chosen ? 3 : 1;
 	int lw = gfx_text_width(16, label);
@@ -83,17 +85,28 @@ static void card(int x, int y, const struct palette *p, int chosen,
 		       p->bg);
 	mock(x + b + 2, y + b + 2, CARD_W - 2 * b - 4, CARD_H - 2 * b - 4, p);
 	if (chosen) {
-		icon_draw(ICON_CHECK, tx, y + CARD_H + 11, 16, C_ACCENT);
+		icon_draw(ICON_CHECK, tx, ly + CARD_H + 11, 16, C_ACCENT);
 		tx += iw + 6;
 	}
-	gfx_text(tx, y + CARD_H + 10, 16, chosen ? C_ACCENT : C_INK, label);
+	gfx_text(tx, ly + CARD_H + 10, 16, chosen ? C_ACCENT : C_INK, label);
 }
 
-void themecards_draw(int y, int chosen)
+void themecards_draw(int y, int chosen, int focused)
 {
-	int x0 = 320 - CARD_GAP / 2 - CARD_W;
+	int x0 = 320 - CARD_GAP / 2 - CARD_W, i;
 
-	card(x0, y + CARD_TOP, &pal_light, chosen == 0, "Light mode");
-	card(x0 + CARD_W + CARD_GAP, y + CARD_TOP, &pal_dark, chosen == 1,
-	     "Dark mode");
+	for (i = 0; i < 2; i++) {
+		int x = x0 + i * (CARD_W + CARD_GAP), top = y + CARD_TOP;
+
+		/* the chosen card of the focused row stands up from the
+		 * page (its label stays where it is) */
+		if (focused && i == chosen) {
+			float a = lift_amount(LIFT_CARD(i));
+
+			lift_shadow(x, top, CARD_W, CARD_H, 10, a);
+			top -= lift_dy(a);
+		}
+		card(x, top, i ? &pal_dark : &pal_light, i == chosen,
+		     i ? "Dark mode" : "Light mode", y + CARD_TOP);
+	}
 }

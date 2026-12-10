@@ -39,6 +39,7 @@
 #include "ingame.h"
 #include "input.h"
 #include "main.h"
+#include "ripple.h"
 #include "toast.h"
 
 #define INFO_FILE	"/run/x7-emu.info"
@@ -101,6 +102,8 @@ struct menu {
 	char toast[96];
 	long long toast_from, toast_until;	/* it fades in from, out by
 						   until (toast.c) */
+	long long rip_from;	/* A pressed the selected row then (the
+				   ripple, ripple.h); 0: none */
 };
 
 /* ----------------------------------------------------------- the child */
@@ -615,11 +618,19 @@ static int draw_wrapped(int x, int top, int step, int size, uint16_t col,
 	return line;
 }
 
-/* one row of the panel: its background, if it is the selected one */
-static void draw_row(int y, int selected)
+/* one row of the panel: its background, if it is the selected one, and
+ * the press on it */
+static void draw_row(const struct menu *m, int y, int selected)
 {
-	if (selected)
-		gfx_fill(0, y, PANEL_W, ROW_H, C_FILL);
+	float grow;
+	int a;
+
+	if (!selected)
+		return;
+	gfx_fill(0, y, PANEL_W, ROW_H, C_FILL);
+	if (m->rip_from && ripple_at(now_ms() - m->rip_from, &grow, &a))
+		ripple_paint(0, y, PANEL_W, ROW_H, 0, grow, a, C_OVL_TEXT, 0,
+			     480);
 }
 
 static void draw_title(const char *title, int sel, int n)
@@ -670,7 +681,7 @@ static void draw_top(struct menu *m)
 	for (i = 0; i < top_count(m); i++) {
 		int y = TOP_Y + i * ROW_H, it = top_item(m, i);
 
-		draw_row(y, i == m->top);
+		draw_row(m, y, i == m->top);
 		gfx_text(20, y + 14, 20, C_OVL_TEXT, m->app && it == IT_EXIT ?
 			 "Exit App" : item_name[it]);
 		if (it >= IT_SAVE && it <= IT_CONTROLS)
@@ -711,7 +722,7 @@ static void draw_slots(struct menu *m)
 		char name[32], when[32] = "Empty";
 		struct tm tm;
 
-		draw_row(y, i == m->sel);
+		draw_row(m, y, i == m->sel);
 		if (slot)
 			snprintf(name, sizeof(name), "Slot %d", slot);
 		else
@@ -747,7 +758,7 @@ static void draw_overwrite(struct menu *m)
 	for (i = 0; i < 2; i++) {
 		int y = SUB_Y + i * ROW_H;
 
-		draw_row(y, i == m->sel);
+		draw_row(m, y, i == m->sel);
 		gfx_text(20, y + 14, 20, C_OVL_TEXT, answer[i]);
 	}
 }
@@ -806,7 +817,7 @@ static void draw_cheats(struct menu *m)
 		int y = SUB_Y + (i - first) * ROW_H;
 		int w = PANEL_W - 70;
 
-		draw_row(y, i == m->sel);
+		draw_row(m, y, i == m->sel);
 		/* two lines: names often differ only at their ends */
 		if (gfx_text_width(15, c->desc) <= w)
 			gfx_text(20, y + 17, 15, C_OVL_TEXT, c->desc);
@@ -1004,6 +1015,9 @@ static void overwrite_key(struct menu *m, int k)
 
 static void menu_key(struct menu *m, int k)
 {
+	int page = m->page;
+
+	m->rip_from = 0;
 	switch (m->page) {
 	case PAGE_TOP:
 		top_key(m, k);
@@ -1031,6 +1045,11 @@ static void menu_key(struct menu *m, int k)
 			m->page = PAGE_TOP;
 		break;
 	}
+	/* A that left the menu where it is (a cheat on or off): the press
+	 * shows on the row. One that opened a page or closed the menu
+	 * shows the result at once */
+	if (k == K_A && m->page == page && !m->done && m->page != PAGE_CONTROLS)
+		m->rip_from = now_ms();
 	m->dirty = 1;
 }
 
@@ -1067,6 +1086,17 @@ static void menu_loop(struct menu *m, struct game *g)
 		 * all 2D, over a still picture) */
 		if (m->toast[0] && now_ms() < m->toast_until &&
 		    toast_alpha_at(m->toast_from, m->toast_until) < 32) {
+			m->dirty = 1;
+			if (wait > 16)
+				wait = 16;
+		}
+		/* the same while a press shows, and once more as it ends */
+		if (m->rip_from) {
+			float grow;
+			int a;
+
+			if (!ripple_at(now_ms() - m->rip_from, &grow, &a))
+				m->rip_from = 0;
 			m->dirty = 1;
 			if (wait > 16)
 				wait = 16;

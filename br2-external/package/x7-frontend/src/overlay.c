@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 
 #include "app.h"
+#include "ease.h"
 #include "games.h"
 #include "gfx.h"
 #include "icons.h"
@@ -151,10 +152,13 @@ static int alpha_raw(void)
 
 	if (now >= until || now < from)
 		return 0;
+	/* it comes in on LinearOutSlowIn and goes out on FastOutLinearIn,
+	 * Material's curves for what enters and what leaves */
 	if (fi > 0 && now - from < fi)
-		a = (int)((now - from) * 32 / fi);
+		a = (int)(32.0f * ease_losi((float)(now - from) / fi) + 0.5f);
 	if (fo > 0 && until - now < fo) {
-		int b = (int)((until - now) * 32 / fo);
+		float p = 1.0f - (float)(until - now) / fo;
+		int b = (int)(32.0f * (1.0f - ease_foli(p)) + 0.5f);
 
 		if (b < a)
 			a = b;
@@ -243,6 +247,13 @@ int overlay_rows(int *y0, int *y1)
 int overlay_can_repaint(void)
 {
 	return layer_can_repaint(&ol);
+}
+
+int overlay_shown_rows(int *y0, int *y1)
+{
+	*y0 = ol.y;
+	*y1 = ol.y + ol.h;
+	return ol.on;
 }
 
 void overlay_repaint(void)

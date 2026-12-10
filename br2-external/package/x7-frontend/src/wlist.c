@@ -15,6 +15,7 @@
 #include "gfx.h"
 #include "icons.h"
 #include "input.h"
+#include "lift.h"
 #include "themecards.h"
 #include "wlist.h"
 
@@ -449,15 +450,8 @@ int wl_key(struct wlist *l, int k)
 
 int wl_tick(struct wlist *l, double dt)
 {
-	float d = l->target - l->scroll;
-
-	if (fabsf(d) < 0.5f) {
-		l->scroll = l->target;
-		return 0;
-	}
-	/* the same ease as the carousels' scroll */
-	l->scroll += d * (1.0f - expf(-(float)dt / 0.07f));
-	return 1;
+	/* the same curve as the carousels' scroll */
+	return glide_step(&l->glide, &l->scroll, l->target, dt, EASE_SCROLL);
 }
 
 /* ------------------------------------------------------------- drawing */
@@ -601,7 +595,7 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	}
 
 	if (r->kind == W_CARDS) {
-		themecards_draw(y, r->pos);
+		themecards_draw(y, r->pos, sel);
 		return;
 	}
 	if (r->kind == W_BAR) {
@@ -648,6 +642,24 @@ static void draw_scrollbar(const struct wlist *l)
 	gfx_round_rect(SCREEN_W - 5, ty, 3, th, 1, C_INK3);
 }
 
+int wl_focus_box(const struct wlist *l, int *x, int *y, int *w, int *h,
+		 int *cy0, int *cy1)
+{
+	const struct wrow *r;
+
+	if (l->focus < 0 || l->focus >= l->n)
+		return 0;
+	r = &l->rows[l->focus];
+	/* where wl_draw() puts it */
+	*x = 0;
+	*y = l->view_top - (int)(l->scroll + 0.5f) + row_top(l, l->focus);
+	*w = SCREEN_W;
+	*h = row_h(r);
+	*cy0 = l->view_top;
+	*cy1 = l->peek ? 480 : WL_BOTTOM;
+	return r->kind != W_CARDS;
+}
+
 void wl_draw(const struct wlist *l)
 {
 	int bottom = l->peek ? 480 : WL_BOTTOM;
@@ -656,12 +668,18 @@ void wl_draw(const struct wlist *l)
 
 	gfx_set_clip(0, l->view_top, SCREEN_W, bottom);
 	for (i = 0; i < l->n; i++) {
-		int h = row_h(&l->rows[i]);
+		const struct wrow *r = &l->rows[i];
+		int h = row_h(r);
 
+		/* only the theme cards lift (themecards_draw()) */
+		if (i == l->focus && r->kind != W_CARDS)
+			lift_amount(LIFT_NONE);
 		if (y + h > l->view_top && y < bottom)
-			draw_row(&l->rows[i], y, i == l->focus);
+			draw_row(r, y, i == l->focus);
 		y += h;
 	}
+	if (l->focus < 0)
+		lift_amount(LIFT_NONE);
 	if (!l->peek)
 		draw_scrollbar(l);
 	gfx_set_clip(0, 0, SCREEN_W, 480);
