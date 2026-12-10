@@ -656,8 +656,11 @@ static void test_step_bound(void)
 		clock_gettime(CLOCK_MONOTONIC, &a);
 		done = storscan_step(s, 2);
 		clock_gettime(CLOCK_MONOTONIC, &b);
-		ms = (unsigned long long)(b.tv_sec - a.tv_sec) * 1000 +
-		     (unsigned long long)(b.tv_nsec - a.tv_nsec) / 1000000;
+		/* signed first: the nanoseconds go negative when the step
+		 * crosses a second, and the sum never does */
+		ms = (unsigned long long)(((long long)(b.tv_sec - a.tv_sec) *
+					   1000000000LL +
+					   (b.tv_nsec - a.tv_nsec)) / 1000000);
 		if (ms > worst)
 			worst = ms;
 		if (storscan_progress(s) < last)
