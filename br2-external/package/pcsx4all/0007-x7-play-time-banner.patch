@@ -167,7 +167,7 @@ diff --git a/src/port/r36sx/x7_hw.c b/src/port/r36sx/x7_hw.c
  	x7_present();
  }
  
-@@ -867,6 +870,399 @@
+@@ -883,6 +886,399 @@
  	return 16;	/* the next fade step */
  }
  

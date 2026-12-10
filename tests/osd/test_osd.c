@@ -7,6 +7,14 @@
 #include <string.h>
 
 typedef int64_t retro_time_t;	/* RetroArch's */
+/* the fields of x7fb's video state that the pill's rectangle reads and
+ * writes, with their types there */
+typedef struct {
+	bool hw;			/* the GMA enlarges the picture */
+	unsigned hw_w, hw_h;		/* the source size it is given */
+	unsigned out_x, out_y, out_w, out_h;	/* its window on the screen */
+	int pill_screen_x, pill_screen_y;
+} x7fb_video_t;
 #include "ra_osd.h"
 
 static int x7_fb_bgr;		/* PCSX4All's panel order: RGB */
@@ -140,12 +148,134 @@ static void test_icon(void)
 	CHECK(!ra[0] && !ra[23 * 24 + 23]);
 }
 
+/* One placement in both emulators. hw = 0: no scaling. Else the display
+ * enlarges the top-left sw x sh source to an ow x oh window at (ox, oy).
+ * want_sx/want_sy: the pill's top left on the screen; -1 = must refuse. */
+struct place {
+	const char *what;
+	int hw, sw, sh, ox, oy, ow, oh;
+	int want_sx, want_sy;
+	int rx, ry, rw, rh;		/* the source rectangle, when given */
+};
+
+static void check_place(const struct place *p)
+{
+	x7fb_video_t vid;
+	int rx, ry, rw, rh, sx = -1, sy = -1, i, ok_ra, ok_pc;
+	int prx, pry, prw, prh;
+	int mapx[64], mapy[200], pmapx[64], pmapy[200];
+
+	memset(&vid, 0, sizeof(vid));
+	vid.hw = p->hw;
+	vid.hw_w = p->sw;
+	vid.hw_h = p->sh;
+	vid.out_x = p->ox;
+	vid.out_y = p->oy;
+	vid.out_w = p->ow;
+	vid.out_h = p->oh;
+	ok_ra = x7fb_pill_rect(&vid, &rx, &ry, &rw, &rh, mapx, mapy);
+	ok_pc = x7_osd_rect(p->hw, p->sw, p->sh, p->ox, p->oy, p->ow, p->oh,
+			    &prx, &pry, &prw, &prh, pmapx, pmapy, &sx, &sy);
+	if (p->want_sx < 0) {
+		if (ok_ra || ok_pc) {
+			printf("FAIL: %s: drawn (RetroArch %d, PCSX4All %d)\n",
+			       p->what, ok_ra, ok_pc);
+			fails++;
+		}
+		return;
+	}
+	if (!ok_ra || !ok_pc) {
+		printf("FAIL: %s: refused (RetroArch %d, PCSX4All %d)\n",
+		       p->what, ok_ra, ok_pc);
+		fails++;
+		return;
+	}
+	/* where the pill is on the screen: as wanted, the same in both */
+	if (vid.pill_screen_x != p->want_sx || vid.pill_screen_y != p->want_sy ||
+	    sx != p->want_sx || sy != p->want_sy) {
+		printf("FAIL: %s: pill at RetroArch %d,%d, PCSX4All %d,%d, want %d,%d\n",
+		       p->what, vid.pill_screen_x, vid.pill_screen_y, sx, sy,
+		       p->want_sx, p->want_sy);
+		fails++;
+	}
+	/* the same source rectangle and the same screen pixels */
+	CHECK(rx == prx && ry == pry && rw == prw && rh == prh);
+	if (p->rw) {
+		if (rx != p->rx || ry != p->ry || rw != p->rw || rh != p->rh) {
+			printf("FAIL: %s: source %d,%d %dx%d, want %d,%d %dx%d\n",
+			       p->what, rx, ry, rw, rh, p->rx, p->ry, p->rw, p->rh);
+			fails++;
+		}
+	}
+	/* even, so whole 32-bit words are written; inside the source */
+	CHECK(rx % 2 == 0 && rw % 2 == 0);
+	CHECK(rx >= 0 && ry >= 0);
+	if (p->hw)
+		CHECK(rx + rw <= p->sw && ry + rh <= p->sh);
+	/* every page pixel shows a screen pixel inside the window, so
+	 * nothing of the pill is cut off by the display, and at most the
+	 * pixel or two the even start adds lies outside the pill's box (drawn
+	 * as the picture: the pill's colour is only asked for inside it) */
+	for (i = 0; i < rw; i++) {
+		CHECK(mapx[i] == pmapx[i]);
+		CHECK(mapx[i] >= sx - 2 && mapx[i] < sx + X7FB_PILL_W + 2);
+		if (p->hw)
+			CHECK(mapx[i] >= p->ox && mapx[i] < p->ox + p->ow);
+	}
+	for (i = 0; i < rh; i++) {
+		CHECK(mapy[i] == pmapy[i]);
+		CHECK(mapy[i] >= sy - 2 && mapy[i] < sy + X7FB_PILL_H + 2);
+		if (p->hw)
+			CHECK(mapy[i] >= p->oy && mapy[i] < p->oy + p->oh);
+	}
+	/* the whole pill is covered: its first and last columns and rows */
+	CHECK(mapx[0] - sx <= 2 && sx + X7FB_PILL_W - 1 - mapx[rw - 1] <= 2);
+	CHECK(mapy[0] - sy <= 2 && sy + X7FB_PILL_H - 1 - mapy[rh - 1] <= 2);
+}
+
+static void test_rect(void)
+{
+	static const struct place places[] = {
+		/* no scaling: the pill's own place, 1:1 */
+		{ "unscaled", 0, 0, 0, 0, 0, 0, 0, 580, 150, 580, 150, 44, 180 },
+		/* a 320x240 picture enlarged to the whole screen: half size
+		 * in the source, the same place on the screen */
+		{ "320x240 full screen", 1, 320, 240, 0, 0, 640, 480,
+		  580, 150, 290, 75, 22, 90 },
+		/* 256x224 doubled and centred (integer scaling): the window
+		 * ends at x 576, so the pill moves left to stay whole */
+		{ "256x224 pillarboxed", 1, 256, 224, 64, 16, 512, 448,
+		  532, 150, 234, 67, 22, 90 },
+		/* 640x240 to a letterboxed 640x360 band: the pill fits as
+		 * it is, its source rows follow the band */
+		{ "640x240 letterboxed", 1, 640, 240, 0, 60, 640, 360,
+		  580, 150, 580, 60, 44, 120 },
+		/* a band shorter than the screen's middle: moved up into it */
+		{ "320x120 low band", 1, 320, 120, 0, 280, 640, 200,
+		  580, 280, 290, 0, 22, 108 },
+		/* 368x240, a PS1 width, to 552x360 (1.5x), centred */
+		{ "368x240 at 1.5x", 1, 368, 240, 44, 60, 552, 360,
+		  552, 150, 338, 60, 30, 120 },
+		/* the source a pill would need is bigger than the saved
+		 * copy: a window much smaller than the picture refuses */
+		{ "shrunk window", 1, 640, 480, 0, 0, 160, 480,
+		  -1, -1, 0, 0, 0, 0 },
+		{ "no picture", 1, 0, 240, 0, 0, 640, 480, -1, -1, 0, 0, 0, 0 },
+		{ "no window", 1, 320, 240, 0, 0, 0, 480, -1, -1, 0, 0, 0, 0 },
+	};
+	size_t i;
+
+	for (i = 0; i < sizeof(places) / sizeof(places[0]); i++)
+		check_place(&places[i]);
+}
+
 int main(void)
 {
 	test_parse();
 	test_fill();
 	test_timing();
 	test_icon();
+	test_rect();
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);
 		return 1;

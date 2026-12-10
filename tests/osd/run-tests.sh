@@ -91,27 +91,29 @@ PC_CMD=$WORK/pc/src/port/r36sx/x7_cmd.c
 PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 {
 	echo "/* taken from the patched RetroArch */"
-	grep -E '^#define X7FB_(PILL|BATT)_' "$RA_FB"
+	grep -E '^#define X7FB_(PILL|BATT|MAX)_' "$RA_FB"
 	for f in x7fb_pill_px x7fb_pill_battery x7fb_pill_hold_us \
-		 x7fb_pill_fade_us x7fb_pill_fill_top x7fb_pill_fill_colour; do
+		 x7fb_pill_fade_us x7fb_pill_fill_top x7fb_pill_fill_colour \
+		 x7fb_pill_rect; do
 		fn "$RA_FB" "$f"
 	done
 	fn "$RA_CMD" command_x7_osd_parse
 } > "$WORK/ra_osd.h"
 {
 	echo "/* taken from the patched PCSX4All */"
+	grep -E '^#define X7_FB_[WH] ' "$WORK/pc/src/port/r36sx/x7_hw.h"
 	grep -E '^#define OSD_' "$PC_HW"
 	fn "$PC_CMD" skip_blank
 	fn "$PC_CMD" x7_osd_parse
 	for f in x7_osd_px x7_osd_battery x7_osd_hold_ms x7_osd_fade_ms \
-		 x7_osd_fill_top x7_osd_fill_colour x7_osd_colour; do
+		 x7_osd_fill_top x7_osd_fill_colour x7_osd_colour x7_osd_rect; do
 		fn "$PC_HW" "$f"
 	done
 } > "$WORK/pc_osd.h"
-for f in command_x7_osd_parse x7fb_pill_fill_colour; do
+for f in command_x7_osd_parse x7fb_pill_fill_colour x7fb_pill_rect; do
 	grep -q "$f" "$WORK/ra_osd.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
-for f in x7_osd_parse x7_osd_fill_colour skip_blank; do
+for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect; do
 	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
 done
 
