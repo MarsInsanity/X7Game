@@ -297,6 +297,11 @@ file saying how it follows a live value.
   shelf, the list A opens, the X options):
   [STORAGE-PAGE-HANDOFF.md](STORAGE-PAGE-HANDOFF.md), images in
   `docs/mockups/settings/`.
+- **Mockups of the Battery page** (the battery and its charge, then Graph,
+  Apps and Options views switched with the D-pad), with what the console
+  can and can't report about its battery:
+  [BATTERY-PAGE-HANDOFF.md](BATTERY-PAGE-HANDOFF.md), images in
+  `docs/mockups/settings/`.
 
 **`assets/icons/`**: the six app icons as one-colour SVGs on a 48x48 grid,
 in the accent colour.
