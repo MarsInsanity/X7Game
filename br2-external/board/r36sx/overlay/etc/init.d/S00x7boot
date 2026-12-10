@@ -45,7 +45,16 @@ start)
 			rm -f /run/x7game.cfg
 		fi
 	else
-		echo "X7 Game: could not mount the SD card's FAT32 partition (/dev/mmcblk0p1)"
+		/usr/libexec/x7-say "X7 Game: could not mount the SD card's FAT32 partition (/dev/mmcblk0p1)"
+	fi
+	# Kernel messages on the framebuffer console follow the developer
+	# option from here on. The kernel command line's loglevel=3 already
+	# kept the earlier ones off the screen, and boot_console=on cannot
+	# bring those back; this only affects what happens after this point.
+	if test "$(/usr/libexec/x7-devopts boot_console 2>/dev/null)" = on; then
+		dmesg -n 7
+	else
+		dmesg -n 1
 	fi
 	;;
 stop)

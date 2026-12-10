@@ -1,0 +1,227 @@
+#!/bin/sh
+# X7 Game: write one bug report file for a PC.
+#
+#   x7-bugreport
+#
+# Writes /boot/x7game/logs/bugreport-YYYYMMDD-HHMMSS.txt (or
+# bugreport-up-<uptime>s.txt when the clock was never set), replacing nothing,
+# and prints the path. The boot partition is used because it is always
+# mounted and readable on a PC, also when X7DATA is missing.
+#
+# The file is bounded to 512 KiB: long logs keep their tail, and the whole
+# report is cut at 512 KiB if the sections still do not fit. It is written
+# under a temporary name and renamed into place, so a power cut never leaves
+# half a report with the final name.
+#
+# Never included: /boot/x7game/security (the PIN hash and salt). The device
+# name is replaced with <redacted>; everything else in the settings files is
+# kept (settings are what a bug report is for).
+LIMIT=524288
+LOGDIR=/boot/x7game/logs
+OUT=
+FINAL=
+n=
+
+die() {
+	echo "X7 Game: x7-bugreport: $*" >&2
+	test -n "$OUT" && rm -f "$OUT" "$OUT.cut"
+	exit 1
+}
+
+test $# -eq 0 || {
+	echo "usage: x7-bugreport" >&2
+	exit 2
+}
+
+test -d /boot/x7game || die "the boot partition is not mounted at /boot"
+mkdir -p "$LOGDIR" 2>/dev/null || die "cannot create $LOGDIR"
+
+up=$(cut -d' ' -f1 /proc/uptime)
+up=${up%%.*}
+year=$(date +%Y 2>/dev/null)
+if test "$year" -ge 2025 2>/dev/null; then
+	base=bugreport-$(date +%Y%m%d-%H%M%S)
+else
+	base=bugreport-up-${up}s
+fi
+FINAL=$LOGDIR/$base.txt
+n=2
+while test -e "$FINAL"; do
+	FINAL=$LOGDIR/$base-$n.txt
+	n=$((n + 1))
+done
+OUT=$LOGDIR/.bugreport.tmp.$$
+: > "$OUT" || die "cannot write $LOGDIR"
+
+section() {
+	echo
+	echo "== $* =="
+} >> "$OUT"
+
+# a file's tail, at most ~60 KiB of it
+show_file() {
+	label=$1
+	file=$2
+	lines=${3:-1000}
+	section "$label ($file)"
+	if test -f "$file"; then
+		tail -n "$lines" "$file" 2>/dev/null | head -c 60000 >> "$OUT"
+	else
+		echo "(missing)" >> "$OUT"
+	fi
+}
+
+# a command's output, at most ~120 KiB of it
+show_cmd() {
+	label=$1
+	shift
+	section "$label"
+	"$@" 2>&1 | head -c 120000 >> "$OUT"
+}
+
+# Hide the values of keys that can hold a password or a token, and the
+# device name, in any config file. The key is what is before the first '='
+# or ':'; the match is case-insensitive.
+redact() {
+	awk '{
+		line = $0
+		p = index(line, "=")
+		q = index(line, ":")
+		if (q && (!p || q < p))
+			p = q
+		if (p) {
+			key = tolower(substr(line, 1, p - 1))
+			sub(/^[ \t]+/, "", key)
+			sub(/[ \t]+$/, "", key)
+			if (key ~ /password|passwd|token|secret/ ||
+			    key == "device_name") {
+				print substr(line, 1, p) "<redacted>"
+				next
+			}
+		}
+		print
+	}'
+}
+
+section "X7 Game bug report"
+{
+	if test "$year" -ge 2025 2>/dev/null; then
+		date
+	else
+		echo "clock not set (the file name uses the uptime instead)"
+	fi
+	echo "uptime: $up s"
+	cat /etc/x7game-release 2>/dev/null
+	uname -a
+	echo "boot console: $(/usr/libexec/x7-devopts boot_console 2>/dev/null)"
+	echo "usb shell: $(/usr/libexec/x7-devopts usb_shell 2>/dev/null)"
+} >> "$OUT"
+
+show_cmd "system report (x7-report system)" /usr/sbin/x7-report system
+show_cmd "kernel log (last 1500 lines)" sh -c 'dmesg | tail -n 1500'
+
+section "developer options and other boot settings"
+{
+	for f in devopts playtime theme language clock brightness; do
+		echo "--- /boot/x7game/$f"
+		if test -f "/boot/x7game/$f"; then
+			redact < "/boot/x7game/$f" | head -c 4000
+		else
+			echo "(missing)"
+		fi
+	done
+} >> "$OUT"
+section "settings (device_name redacted)"
+{
+	for f in /share/system/x7-settings.cfg /share/system/frontend-games.cfg \
+		/share/system/retroarch/retroarch.cfg \
+		/share/system/pcsx4all/pcsx4all.cfg; do
+		echo "--- $f"
+		if test -f "$f"; then
+			redact < "$f" | head -c 40000
+		else
+			echo "(missing)"
+		fi
+	done
+	echo "--- /boot/x7game/x7game.cfg"
+	if test -f /boot/x7game/x7game.cfg; then
+		redact < /boot/x7game/x7game.cfg | head -c 40000
+	else
+		echo "(missing)"
+	fi
+	echo "--- /boot/x7game/security"
+	if test -e /boot/x7game/security; then
+		echo "(excluded: it holds the PIN hash and salt)"
+	else
+		echo "(none)"
+	fi
+} >> "$OUT"
+
+section "memory"
+{
+	cat /proc/meminfo 2>/dev/null | head -n 40
+	free 2>/dev/null
+} >> "$OUT"
+section "disk"
+df -h 2>/dev/null >> "$OUT"
+section "mounts"
+cat /proc/mounts 2>/dev/null >> "$OUT"
+
+show_file "boot console output" /run/x7-boot-console.log 1000
+show_file "previous boot report" /boot/x7game/logs/boot.log 1000
+show_file "before that boot report" /boot/x7game/logs/boot-previous.log 600
+show_file "last session report" /boot/x7game/logs/last-session.log 1000
+if test -f /share/system/logs/last-game.log; then
+	show_file "last game" /share/system/logs/last-game.log 1000
+else
+	show_file "last game" /tmp/x7-system/logs/last-game.log 1000
+fi
+show_file "hardware events" /run/x7-events.log 1000
+show_file "older hardware events" /run/x7-events.log.1 300
+show_file "virtual gamepad log" /run/x7-padd.log 200
+show_file "frontend state (last game)" /share/system/frontend.state 200
+show_file "system log" /var/log/messages 300
+
+section "log files on X7DATA and in RAM"
+{
+	ls -l /share/system/logs 2>/dev/null
+	ls -l /share/system/retroarch/logs 2>/dev/null
+	ls -l /run/x7-* 2>/dev/null
+} >> "$OUT"
+
+section "state files in /run"
+{
+	for f in /run/x7-*; do
+		test -f "$f" || continue
+		case "$f" in
+		*.cmd) continue ;;	# a FIFO, never read here
+		esac
+		echo "--- $f"
+		head -c 4000 "$f" 2>/dev/null
+		echo
+	done
+} >> "$OUT"
+
+section "end of report"
+
+# A card that filled up loses the end of the report: no end marker means the
+# write did not finish, and a half report with the final name is worse than
+# no report.
+if ! tail -n 1 "$OUT" 2>/dev/null | grep -qx '== end of report =='; then
+	die "the report was not written completely (card full?)"
+fi
+
+# Bounded: settings and state are above, so cutting the end only loses log
+# lines. The marker still fits inside the limit.
+size=$(wc -c < "$OUT" 2>/dev/null)
+if test "${size:-0}" -gt "$LIMIT"; then
+	head -c $((LIMIT - 40)) "$OUT" > "$OUT.cut" &&
+		printf '\n[report truncated at %s bytes]\n' "$LIMIT" >> "$OUT.cut" &&
+		mv -f "$OUT.cut" "$OUT" || die "cannot bound the report"
+fi
+sync
+mv -f "$OUT" "$FINAL" || die "cannot write $FINAL"
+OUT=
+sync
+echo "$FINAL"
+exit 0

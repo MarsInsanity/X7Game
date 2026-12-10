@@ -1,0 +1,22 @@
+#!/bin/sh
+# X7 Game: a message for the console whatever the boot_console option says.
+# Used for the few start-up messages a user must see (battery too low, the
+# card could not be mounted, the first X7DATA format, update progress): the
+# start scripts otherwise follow boot_console.
+#
+#   x7-say [-l LOG] TEXT
+#
+# Always writes to tty1 (if it exists) and to /run/x7-boot-console.log (the
+# start scripts' log). Writes to stdout only when that is a terminal, so a
+# message from a boot script is not logged twice and a manual x7-update over
+# the USB shell still prints it. -l also appends TEXT to LOG.
+log=
+if test "$1" = -l; then
+	log=$2
+	shift 2
+fi
+[ -t 1 ] && printf '%s\n' "$*"
+printf '%s\n' "$*" >> /dev/tty1 2>/dev/null
+printf '%s\n' "$*" >> /run/x7-boot-console.log 2>/dev/null
+test -n "$log" && printf '%s\n' "$*" >> "$log" 2>/dev/null
+exit 0

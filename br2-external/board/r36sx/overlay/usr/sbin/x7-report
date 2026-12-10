@@ -1,16 +1,24 @@
 #!/bin/sh
 # X7 Game: print a diagnostic report (used for x7game/logs/boot.log and
-# last-session.log on the SD card, and handy over the USB shell).
-#   x7-report [boot|session]
+# last-session.log on the SD card, handy over the USB shell, and the base of
+# x7-bugreport).
+#   x7-report [boot|session|system]
 # The session report is written at power-off after the data partition has
 # been unmounted (rcK stops S05x7data before S00x7boot), so its data
 # partition and update lines show X7DATA as gone.
+case "$1" in
+boot|session) kind=$1 ;;
+*) kind=system ;;
+esac
 note=
-test "$1" = session && note=" (power-off: X7DATA is already unmounted)"
-echo "== X7 Game $1 report =="
+test "$kind" = session && note=" (power-off: X7DATA is already unmounted)"
+echo "== X7 Game $kind report =="
 cat /etc/x7game-release 2>/dev/null
 uname -a
 echo "uptime: $(cut -d' ' -f1 /proc/uptime) s"
+echo
+echo "== developer options (/boot/x7game/devopts) =="
+/usr/libexec/x7-devopts 2>/dev/null
 echo
 echo "== USB serial shell =="
 for f in /sys/kernel/config/usb_gadget/x7game2/UDC /sys/class/udc/*/state /run/x7-usb-shell.state; do
@@ -32,7 +40,7 @@ ps
 echo
 echo "== virtual gamepad (x7-padd) =="
 # at boot this runs while init is still starting x7-padd: give it a moment
-if test "$1" = boot; then
+if test "$kind" = boot; then
 	for i in 1 2 3 4 5; do
 		grep -lq 'X7 Game Gamepad' /sys/class/input/*/name 2>/dev/null && break
 		sleep 1
@@ -52,7 +60,7 @@ echo
 # grow when they are pressed / plugged (patch 0017, gpio-keys)
 echo "== interrupts =="
 cat /proc/interrupts
-if test "$1" = session; then
+if test "$kind" = session; then
 	echo
 	echo "== console events (last 500 lines) =="
 	# older lines first, from x7-events.log.1 if the log was ever rotated
@@ -61,6 +69,9 @@ if test "$1" = session; then
 	echo "== system log (last 200 lines) =="
 	tail -n 200 /var/log/messages 2>/dev/null
 fi
+echo
+echo "== boot/shutdown console output =="
+tail -n 1000 /run/x7-boot-console.log 2>/dev/null
 echo
 echo "== kernel log =="
 dmesg

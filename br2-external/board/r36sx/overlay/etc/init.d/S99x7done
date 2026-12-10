@@ -2,7 +2,8 @@
 # X7 Game: end of start-up. Save a report to the SD card
 # (x7game/logs/boot.log, readable on a PC; the previous one is kept as
 # boot-previous.log) and keep kernel messages off the console from now on,
-# so they don't draw over the game list on tty1.
+# so they don't draw over the game list on tty1. This stays off even with
+# boot_console=on: that setting is about start-up and shutdown only.
 test "$1" = start || exit 0
 dmesg -n 1
 # The report runs in the background: init starts the game list, the power

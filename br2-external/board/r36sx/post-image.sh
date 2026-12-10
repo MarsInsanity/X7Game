@@ -57,8 +57,14 @@ PARTS="blkdevparts=mmcblk0:${FAT_MIB}M@1M(x7boot),${SLOT_A_MIB}M(x7rootA),${SLOT
 bootargs() {
 	local root=/dev/mmcblk0p2
 	[ "$1" = B ] && root=/dev/mmcblk0p3
+	# loglevel=3 (not 5): the boot/shutdown console is hidden by default
+	# (Developer options, /boot/x7game/devopts boot_console=on brings the
+	# scripts' text back), so only kernel critical messages and worse reach
+	# tty1; errors, warnings, info and debug still go to dmesg, boot.log
+	# and the bug report. This has to be baked in: messages before
+	# userspace cannot be turned back on from a file on the card.
 	echo "console=tty0 root=$root rootfstype=squashfs ro rootwait $PARTS" \
-		"panic=0 clk_ignore_unused nzclk=900 consoleblank=0 loglevel=5 vt.global_cursor_default=0" \
+		"panic=0 clk_ignore_unused nzclk=900 consoleblank=0 loglevel=3 vt.global_cursor_default=0" \
 		"sysctl.vm.compaction_proactiveness=0"
 }
 
