@@ -469,6 +469,14 @@ static void test_escape(void)
 		thumb_test_escape = 0;
 		ck("its whole address space is bounded: 40 MB more is refused",
 		   r == THUMB_DONE && t.w == 192 && settled());
+		/* the control: the hook really allocates (a compiler that
+		 * dropped the allocation would pass the check above for
+		 * nothing) */
+		thumb_test_escape = 12;
+		r = via_helper(fix, "shot.png", &t, &ms);
+		thumb_test_escape = 0;
+		ck("and 8 MB, within the bound, is allocated and said so",
+		   r == THUMB_DONE && t.w == 7 && settled());
 	}
 }
 
