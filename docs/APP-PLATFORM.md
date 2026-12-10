@@ -523,8 +523,18 @@ the log says so.
 
 ```
 x7-sandbox [--area NAME:ro|rw]... [--display] [--input] [--audio] [--settings]
-           [--saves-profile WORD] [--root] -- ID ENTRY [ARG]...
+           [--saves-profile WORD] [--root] [--theme light|dark] [--lang ID]
+           -- ID ENTRY [ARG]...
 ```
+
+`--theme`/`--lang` carry the frontend's look into the app (x7ui inside the box can read
+neither `/boot` nor `/share/system`): x7-launch reads them as the frontend does —
+`x7-settings.cfg`'s `theme=`/`language=` when the file can be read (last line wins,
+blanks and CR trimmed, `light`/`en` when a key is missing), else the boot copies
+`/boot/x7game/theme` (exactly `dark`, else light) and `/boot/x7game/language`. Anything
+not in the fixed lists (`light dark`; `en pt-BR zh-CN ru de it fr es ja`) is the default
+in x7-launch and refused by x7-sandbox. They become `X7_THEME` and `X7_LANG`, for boxed
+and root apps alike.
 
 `NAME` is an area name from the table in `x7-sandbox.c` (paths never come from the
 command line); `--saves-profile` binds `/share/saves-<word>` at `/share/saves` and
@@ -540,7 +550,8 @@ open the sources *inside* the new mount namespace (the kernel binds only from th
 caller's own mounts); tmpfs over `/share` with read-only binds of `apps/<id>` and the
 `ro` areas and read-write binds of `appdata/<id>` and the `rw` areas (all
 `nosuid,nodev`, not recursive), then `/share` itself read-only; tmpfs over `/boot`
-(read-only), `/run` (read-only, or with the one request file for `settings`/`input`), `/tmp`
+(read-only), `/run` (root's 0755: the app writes nothing there but its own request file
+with `settings`/`input`; process 1 keeps the copy of the pill's state in it), `/tmp`
 (4 MiB, 1777); a fresh read-only `sysfs` on `/sys` (the box's own: nothing mounted below
 the console's `/sys`, such as configfs with the USB gadget, is reachable); a tmpfs `/dev` with `null zero full random urandom tty` + `fb0`
 (display) + the pad nodes (input) + `snd/controlC* pcmC* timer` (audio; settings alone:
@@ -554,8 +565,19 @@ x7-hwmon; it cannot lower that without root), `setgroups({1000})`, `setresgid`/`
 `NoNewPrivs: 1`), `chdir(appdata/<id>)`, closes every fd above 2, and execs
 `/share/apps/<id>/<Entry>` with exactly `PATH=/usr/bin:/bin HOME TMPDIR=/tmp LANG`
 (only if a plain locale name) `X7_APP_ID X7_APP_DIR X7_APP_AREAS=games:ro,…
-X7_UI=/usr/bin/x7ui` (+ `X7_DISPLAY_REQ=/run/x7-display.req` with `settings` or
-`input`). An app writes that file by replacing it (`>` or a write from the start), never by
+X7_UI=/usr/bin/x7ui X7_THEME X7_LANG` (+ `X7_DISPLAY_REQ=/run/x7-display.req` with
+`settings` or `input`). A root app gets the same, `X7_APP_ROOT=1`, and every area as
+`rw` in `X7_APP_AREAS` (it can reach them all, and x7ui's picker goes by the variable).
+
+**The pill's state** (`/run/x7-overlay.state`, which x7ui reads to draw the volume and
+brightness pill during its dialogs): x7-hwmon replaces it with temp + rename, so a bind
+of the file would keep the first version forever, and binding the real `/run` would
+bring in the command FIFO and the other programs' files; a descriptor handed to the app
+would go stale the same way as the bind. So process 1 watches the real `/run` (inotify
+on the folder, through the descriptor opened before the cover; only that name counts)
+and copies the file's bytes into the box's `/run` with temp + rename, once at the start
+and after every replacement. The copy is root's `0644` in root's folder: the app can
+read it and nothing more. An app writes that file by replacing it (`>` or a write from the start), never by
 appending: only its first 255 bytes are read, so an appended file would keep sending the
 old request once it grows past that.
 
