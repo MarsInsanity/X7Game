@@ -3548,6 +3548,43 @@ static void test_mixer_control(void)
 	write_text(MIXER_DEV, "");
 }
 
+/* the boot page's battery line: "x7-hwmon --battery-percent LEVEL" gives
+ * what the running monitor shows for 16 readings of that level */
+static void test_battery_percent_cli(void)
+{
+	int l, i, out, fd[2], saved;
+	char buf[16];
+	ssize_t n;
+
+	for (l = 0; l <= 260; l++) {
+		bat_n = BAT_SAMPLES;
+		for (i = 0; i < BAT_SAMPLES; i++)
+			bat_samples[i] = l;
+		CHECK(pct_shown(level_pct10(l * 10L)) == pct_shown(battery_pct10()));
+	}
+	CHECK(pct_shown(level_pct10(1280)) == 0 && pct_shown(level_pct10(1750)) == 100);
+	CHECK(pct_shown(level_pct10(1500)) == 47);	/* 46.8 rounded */
+	/* what the command prints, and what it refuses */
+	fflush(stdout);
+	saved = dup(1);
+	if (pipe(fd) == 0) {
+		dup2(fd[1], 1);
+		out = battery_percent_cli("150");
+		fflush(stdout);
+		dup2(saved, 1);
+		close(fd[1]);
+		n = read(fd[0], buf, sizeof(buf) - 1);
+		close(fd[0]);
+		buf[n > 0 ? n : 0] = 0;
+		CHECK(out == 0 && !strcmp(buf, "47\n"));
+	}
+	close(saved);
+	CHECK(battery_percent_cli("") == 2 && battery_percent_cli("-1") == 2 &&
+	      battery_percent_cli("1001") == 2 && battery_percent_cli("15x") == 2 &&
+	      battery_percent_cli(" 15") == 2 && battery_percent_cli("+15") == 2);
+	bat_n = 0;
+}
+
 int main(void)
 {
 	to_stdout = 0;
@@ -3624,6 +3661,7 @@ int main(void)
 	test_stop_order();
 	test_power_off_no_save();
 	test_mixer_control();
+	test_battery_percent_cli();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);

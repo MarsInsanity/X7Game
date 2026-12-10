@@ -59,6 +59,14 @@ if command -v mipsel-linux-gnu-gcc > /dev/null; then
 		bad "x7-datapart MIPS build"
 	fi
 fi
+# x7-hwmon for the boot page's battery line (--battery-percent)
+HWMON_SRC=$ROOT/br2-external/package/x7-hwmon/src/x7-hwmon.c
+if gcc -std=gnu11 -O2 -o "$WORK/x7-hwmon" "$HWMON_SRC" 2> "$WORK/hw.err"; then
+	ok "x7-hwmon builds (for the boot page)"
+else
+	cat "$WORK/hw.err"
+	bad "x7-hwmon build"
+fi
 
 # --- the shells ---------------------------------------------------------------
 BB=${X7_BUSYBOX:-/tmp/bbx/busybox}
@@ -865,6 +873,207 @@ t_sys10() {	# SYS-10: the USB shell follows the switch without polling every 2 s
 	pkill -f "$S" 2> /dev/null
 }
 
+# --- the boot page (x7-bootpage, rcS, x7-say) ---------------------------------
+BOOTPAGE=$OVL/usr/libexec/x7-bootpage
+TERM_PY=$HERE/bootpage_term.py
+
+# the fake system the expected page (bootpage.expected) was drawn from
+bp_env() {
+	new_env bootpage
+	mkdir -p "$T/sys/block/mmcblk0/device" "$T/sys/class/block/mmcblk0" \
+		"$T/sys/class/block/mmcblk0p1" "$T/sys/class/block/mmcblk0p4"
+	echo 'panic=0 clk_ignore_unused nzclk=900 consoleblank=0 loglevel=3 vt.global_cursor_default=0' \
+		> "$T/proc/cmdline"
+	printf 'MemTotal:         120320 kB\nMemFree:          80000 kB\n' > "$T/proc/meminfo"
+	printf 'X7_VERSION=1.0\nX7_BOARD=r36sx\n' > "$T/etc/x7game-release"
+	echo SD64G > "$T/sys/block/mmcblk0/device/name"
+	echo 116277248 > "$T/sys/class/block/mmcblk0/size"	# 59.5 GB
+	echo 98304 > "$T/sys/class/block/mmcblk0p1/size"	# 50 MB
+	echo 114257813 > "$T/sys/class/block/mmcblk0p4/size"	# 58.5 GB
+	printf '/dev/root / squashfs ro 0 0\n/dev/mmcblk0p1 /boot vfat rw 0 0\n/dev/mmcblk0p4 /share exfat rw 0 0\n' \
+		> "$T/proc/mounts"
+	echo 0 > "$T/sys/class/power_supply/charger/online"
+	echo 150 > "$T/run/x7-boot-battery"
+	TTY=$T/tty1
+	rm -f "$TTY"
+}
+
+# the page's three steps, as rcS calls them, with this shell
+bp_drive() {	# bp_drive [tty]
+	cat > "$T/drive.sh" <<EOF
+. "$BOOTPAGE"
+bp_start
+bp_after S01x7power
+bp_after S05x7data
+bp_end
+EOF
+	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="${1:-$TTY}" \
+		BP_HWMON="$WORK/x7-hwmon" $SHC "$T/drive.sh" > "$T/out" 2>&1
+	lrc=$?
+}
+bp_text() { python3 "$TERM_PY" "$TTY" --text; }
+bp_row() { bp_text | sed -n "$(($1 + 1))p"; }	# bp_row ROW: that row's text
+
+# rcS with its paths under $T: start scripts that only say they ran, the
+# page with this shell, tty1 a file
+bp_rcs() {
+	mkdir -p "$T/rcsinit"
+	printf '#!/bin/sh\necho "S00 ran"; echo S00 >> %s/ran\n' "$T" > "$T/rcsinit/S00x7boot"
+	printf '#!/bin/sh\necho "S01 ran"; echo S01 >> %s/ran\n' "$T" > "$T/rcsinit/S01x7power"
+	printf '#!/bin/sh\necho "S05 ran"; echo S05 >> %s/ran\n' "$T" > "$T/rcsinit/S05x7data"
+	printf '#!/bin/sh\necho "S99 ran"; echo S99 >> %s/ran\n' "$T" > "$T/rcsinit/S99x7done"
+	chmod +x "$T"/rcsinit/S*
+	export T EV SH="$SHC"
+	perl -pe '
+		BEGIN { $T = $ENV{T}; $SH = $ENV{SH} }
+		s{/etc/init.d/S\?\?\*}{$T/rcsinit/S??*}g;
+		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
+		s{/usr/libexec/x7-devopts}{$SH $T/libexec/x7-devopts}g;
+		s{/dev/tty1}{$ENV{TTY}}g;
+		s{(?<![\w./-])/run/}{$T/run/}g;
+	' "$OVL/etc/init.d/rcS" > "$T/rcS"
+	grep -q "$T/rcsinit/S" "$T/rcS" && grep -q "$BOOTPAGE" "$T/rcS"
+}
+bp_run_rcs() {
+	rm -f "$T/ran"
+	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="$TTY" \
+		BP_HWMON="$WORK/x7-hwmon" $SHC "$T/rcS" > "$T/out" 2>&1
+	lrc=$?
+}
+
+t_bootpage() {
+	export BOOTPAGE TTY
+	# the exact bytes for the fake system: palette, clear, logo, lines,
+	# "Starting X7 Game..." and the cursor
+	bp_env
+	bp_drive
+	check "boot page: the exact byte stream" cmp -s "$TTY" "$HERE/bootpage.expected"
+	[ "$lrc" = 0 ] && ! [ -s "$T/out" ] || { cat "$T/out"; bad "boot page: quiet, exit 0"; }
+	if command -v python3 > /dev/null; then
+		check "boot page: within 80x30, no scroll, palette 0 and 7 untouched" \
+			python3 "$TERM_PY" "$TTY" --check
+		check "boot page: the lines where the handoff puts them" \
+			test "$(bp_row 16)" = " X7 Game 1.0  (C) 2026, GPL-3.0" -a \
+			"$(bp_row 26)" = "  X7DATA: exFAT  58.5GB" -a \
+			"$(bp_row 27)" = " Battery: 47% (on battery)" -a \
+			"$(bp_row 29)" = " Starting X7 Game..."
+		# row 8: the handheld's fourth step (4) with Y (a) and A (9), the
+		# "X7" white (f); row 27: the label grey (8), the value white
+		check "boot page: the colours" test \
+			"$(python3 "$TERM_PY" "$TTY" --colours | sed -n '9p;28p')" = \
+			"$(printf '.4..44.44.4.4.4.a...9..4......f...ff...f...........f...f\n.88888888.fff.fff.ffffffff')"
+	fi
+
+	# the percentage is x7-hwmon's, and what x7-hwmon's formula gives
+	fails=
+	for l in 1 120 128 129 135 140 150 160 174 175 176 200 255; do
+		echo "$l" > "$T/run/x7-boot-battery"
+		bp_drive
+		want=$(( (l * 10 - 1280) * 100 / 47 ))
+		[ "$want" -lt 0 ] && want=0
+		[ "$want" -gt 1000 ] && want=1000
+		want=$(( (want + 5) / 10 ))
+		got=$(bp_row 27)
+		[ "$got" = " Battery: $want% (on battery)" ] &&
+			[ "$("$WORK/x7-hwmon" --battery-percent "$l")" = "$want" ] ||
+			fails="$fails $l:'$got'/$want"
+	done
+	check "boot page: the battery percentage agrees with x7-hwmon${fails:+ ($fails)}" test -z "$fails"
+
+	# no level: no battery line; on the charger: one reading, "(charging)"
+	rm -f "$T/run/x7-boot-battery"
+	bp_drive
+	check "boot page: no battery level, no battery line" test -z "$(bp_row 27)"
+	echo 1 > "$T/sys/class/power_supply/charger/online"
+	echo 'battery=160 charger=1' > "$T/sys/bus/platform/devices/x.power/stock_levels"
+	bp_drive
+	check "boot page: on the charger, one reading: (charging)" \
+		test "$(bp_row 27)" = " Battery: 68% (charging)"
+	echo 'garbage' > "$T/sys/bus/platform/devices/x.power/stock_levels"
+	bp_drive
+	check "boot page: on the charger, no reading: no line" test -z "$(bp_row 27)"
+	echo 0 > "$T/sys/class/power_supply/charger/online"
+
+	# a long or strange card name: cut to 24, or "?"; no clock: no speed
+	echo 'An Extremely Long Card Name From Somewhere' > "$T/sys/block/mmcblk0/device/name"
+	printf 'quiet\n' > "$T/proc/cmdline"
+	bp_drive
+	check "boot page: a long card name cut, still within 80 columns" \
+		test "$(bp_row 24)" = " Card TF1: An Extremely Long Card N  59.5GB"
+	check "boot page: no nzclk=: no clock, no speed line" \
+		test "$(bp_row 19)" = " CPU: MIPS 74Kc" -a -z "$(bp_row 20)"
+	printf 'SD\001x\n' > "$T/sys/block/mmcblk0/device/name"
+	bp_drive
+	check "boot page: a control character in the card name: ?" \
+		test "$(bp_row 24)" = " Card TF1: ?  59.5GB"
+	if command -v python3 > /dev/null; then
+		check "boot page: those still within 80x30" python3 "$TERM_PY" "$TTY" --check
+	fi
+
+	# tty1 can't be written (none, a folder): no page, nothing on stderr
+	bp_env
+	bp_drive "$T/no/such/tty"
+	check "boot page: no tty1: exit 0, quiet" test "$lrc" = 0 -a ! -s "$T/out"
+	mkdir -p "$T/ttydir"
+	bp_drive "$T/ttydir"
+	check "boot page: tty1 a folder: exit 0, quiet" test "$lrc" = 0 -a ! -s "$T/out"
+
+	# rcS: with boot_console off the page and none of the scripts' text;
+	# with it on, the text as before and no page; an unwritable tty1 stops
+	# nothing
+	bp_env
+	if bp_rcs; then
+		bp_run_rcs
+		check "rcS: boot_console off: the page, every script ran" \
+			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 S99 "
+		check "rcS: boot_console off: the page is the screen (no script text)" \
+			cmp -s "$TTY" "$HERE/bootpage.expected"
+		grep -q "S05 ran" "$T/run/x7-boot-console.log" &&
+			ok "rcS: the scripts' text still in the boot log" || bad "rcS: boot log"
+		echo "boot_console=on" > "$T/boot/x7game/devopts"
+		rm -f "$TTY"
+		bp_run_rcs
+		check "rcS: boot_console on: no page, the scripts' text as before" \
+			test "$lrc" = 0 -a "$(cat "$TTY")" = "$(printf 'S01 ran\nS05 ran\nS99 ran')"
+		rm -f "$T/boot/x7game/devopts" "$TTY"
+		mkdir -p "$TTY"
+		bp_run_rcs
+		check "rcS: tty1 unwritable: every script still ran, exit 0" \
+			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 S99 "
+		rmdir "$TTY"
+		# no page library at all (an old image): the start goes on
+		sed -i "s|$BOOTPAGE|$T/none|" "$T/rcS"
+		bp_run_rcs
+		check "rcS: without x7-bootpage: every script ran" \
+			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 S99 "
+	else
+		bad "rcS: could not move its paths for the test"
+	fi
+
+	# x7-say: the page gives way (clear screen, plain colours, the message
+	# from the top), and draws nothing more
+	bp_env
+	perl -pe 's{/dev/tty1}{$ENV{TTY}}g; s{(?<![\w./-])/run/}{$ENV{T}/run/}g' \
+		"$OVL/usr/libexec/x7-say" > "$T/x7-say"
+	cat > "$T/drive.sh" <<EOF
+. "$BOOTPAGE"
+bp_start
+$SHC "$T/x7-say" "X7 Game: first start: creating the data partition X7DATA..."
+bp_after S01x7power
+bp_after S05x7data
+bp_end
+EOF
+	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="$TTY" \
+		BP_HWMON="$WORK/x7-hwmon" $SHC "$T/drive.sh" > "$T/out" 2>&1
+	if command -v python3 > /dev/null; then
+		check "x7-say: the page gives way, the message alone on a clear screen" \
+			test "$(bp_text | grep -c .)" = 1 -a \
+			"$(bp_row 0)" = "X7 Game: first start: creating the data partition X7DATA..."
+	fi
+	check "x7-say: the console's palette back, the page's flag empty" \
+		test ! -s "$T/run/x7-bootpage" -a "$(grep -c "$(printf '\033]R')" "$TTY")" = 1
+}
+
 # --- run everything under each shell ------------------------------------------
 for SHN in $SHELLS; do
 	case $SHN in
@@ -893,6 +1102,7 @@ for SHN in $SHELLS; do
 	t_sys14
 	t_hw7
 	t_sys10
+	t_bootpage
 done
 [ -n "$BB" ] || echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"
 

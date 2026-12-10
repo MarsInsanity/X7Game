@@ -1,0 +1,340 @@
+#!/bin/sh
+# X7 Game: the text page on the screen while the console starts
+# (docs/BOOT-SCREEN-HANDOFF.md sections 3-5). rcS sources this file and
+# calls three functions:
+#
+#   bp_start         after S00x7boot, when boot_console is off: the palette,
+#                    a clear tty1, the R36S, "X7" and "G A M E", then the
+#                    lines known by then (version, hardware, memory, the
+#                    devices, the card, BOOT)
+#   bp_after NAME    after each start script: the line it made known
+#                    (S01x7power: the battery; S05x7data: X7DATA)
+#   bp_end           at the end of rcS: "Starting X7 Game..." and the cursor
+#
+# With boot_console on there is no page: the scripts' messages go to the
+# screen as plain text, as before.
+#
+# It never slows the start: everything is read with the shell's own read,
+# printf and test (BusyBox ash has them built in), so the page costs no
+# process except one "x7-hwmon --battery-percent" for the battery line, and
+# nothing waits. Each line goes up with absolute cursor positions, so a
+# line can come in any order and nothing ever scrolls (80x30, the kernel's
+# 8x16 font). A tty1 that can't be written means no page, nothing else.
+#
+# x7-say messages (battery too low, the card, the first X7DATA format,
+# update progress) clear the page and are printed plain from the top: they
+# matter more than the page, and the screen has no free rows for them.
+# x7-say empties $BP_FLAG, and the page then draws nothing more.
+#
+# Palette 0 (the background) and 7 (plain text) are never changed, so
+# nothing repaints when the page starts, and plain text after it (x7-say,
+# shutdown messages) looks as before. The other slots: 1-6 the handheld's
+# six steps, 8 labels, 9-12 A, Y, B, X, 13 "G A M E", 15 white. Programs
+# that use the console's colours reset the palette themselves (x7-browser,
+# the frontend when it takes tty1).
+
+# the paths, moved under a test directory by the tests
+BP_ROOT=${BP_ROOT:-}
+BP_TTY=${BP_TTY:-/dev/tty1}
+BP_HWMON=${BP_HWMON:-/usr/bin/x7-hwmon}
+BP_FLAG=$BP_ROOT/run/x7-bootpage
+bp_on=
+
+# colours as printf format text (no escape character in a variable: that
+# would take a command substitution, a process)
+BP_H1='\033[0;31m'
+BP_H2='\033[0;32m'
+BP_H3='\033[0;33m'
+BP_H4='\033[0;34m'
+BP_H5='\033[0;35m'
+BP_H6='\033[0;36m'
+BP_L='\033[0;1;30m'	# labels
+BP_A='\033[0;1;31m'
+BP_Y='\033[0;1;32m'
+BP_B='\033[0;1;33m'
+BP_X='\033[0;1;34m'
+BP_G='\033[0;1;35m'	# "G A M E"
+BP_W='\033[0;1;37m'	# values, "X7", the face
+
+# A failed redirection stops a non-interactive shell when it is on a
+# special builtin (":", ".", exec...) or on a compound command (a loop):
+# here they are only on printf and read, and a file a loop reads is
+# checked first. rcS must never stop because of the page.
+
+# bp_put FORMAT [ARGS]: to tty1; a write that fails ends the page
+bp_put() {
+	test -n "$bp_on" || return 0
+	printf "$@" 2>/dev/null >> "$BP_TTY" || bp_on=
+}
+
+# the page is up and x7-say has not cleared it (it empties the flag)
+bp_live() {
+	test -n "$bp_on" && test -s "$BP_FLAG"
+}
+
+# bp_at ROW COL: the cursor (0-based)
+bp_at() {
+	bp_put '\033[%d;%dH' $(($1 + 1)) $(($2 + 1))
+}
+
+# bp_kv ROW LABEL VALUE: a label in its colour, the value in white
+bp_kv() {
+	bp_at "$1" 1
+	bp_put "$BP_L%s$BP_W%s" "$2" "$3"
+}
+
+# bp_size BYTES: bp_sz = the size as the frontend writes it (decimal
+# units), one decimal under 100 GB
+bp_size() {
+	if test "$1" -ge 99950000000; then
+		bp_sz="$((($1 + 500000000) / 1000000000))GB"
+	elif test "$1" -ge 999500000; then
+		bp_sz=$((($1 + 50000000) / 100000000))
+		bp_sz="$((bp_sz / 10)).$((bp_sz % 10))GB"
+	else
+		bp_sz="$((($1 + 500000) / 1000000))MB"
+	fi
+}
+
+# bp_sectors DEV: bp_bytes = the block device's size (sysfs, 512-byte
+# sectors); 1 when it can't be read
+bp_sectors() {
+	bp_bytes=
+	read -r s 2>/dev/null < "$BP_ROOT/sys/class/block/$1/size" || return 1
+	case $s in
+	''|*[!0-9]*) return 1 ;;
+	esac
+	bp_bytes=$((s * 512))
+}
+
+# bp_mount DIR: bp_dev (sda1, ...) and bp_fs of what is mounted there
+bp_mount() {
+	bp_dev=
+	bp_fs=
+	test -r "$BP_ROOT/proc/mounts" || return 1
+	while read -r d m t r; do
+		test "$m" = "$1" || continue
+		bp_dev=${d##*/}
+		bp_fs=$t
+	done < "$BP_ROOT/proc/mounts" 2>/dev/null
+	test -n "$bp_dev"
+}
+
+# bp_part ROW LABEL DIR: " BOOT:   FAT32    50MB"; nothing when DIR is
+# not mounted
+bp_part() {
+	bp_mount "$3" || return 0
+	case $bp_fs in
+	vfat) fs=FAT32 ;;
+	exfat) fs=exFAT ;;
+	*) fs=${bp_fs%"${bp_fs#?????}"} ;;
+	esac
+	bp_sectors "$bp_dev" || return 0
+	bp_size "$bp_bytes"
+	bp_at "$1" 1
+	bp_put "$BP_L%-9s$BP_W%-5s%8s" "$2" "$fs" "$bp_sz"
+}
+
+# a plain word of at most N characters (version, card name): anything
+# else, or a control character, is "?"
+bp_word() {	# bp_word TEXT N
+	w=$1
+	case $w in
+	''|*[!\ -~]*) w='?' ;;
+	esac
+	while test ${#w} -gt "$2"; do
+		w=${w%?}
+	done
+}
+
+bp_logo() {
+	# the R36S, 23 columns at row 0, column 1; its rows in the six
+	# handheld colours top to bottom, the face white, X Y A B in theirs
+	bp_at 0 1
+	bp_put "$BP_H1%s" '.---------------------.'
+	bp_at 1 1
+	bp_put "$BP_H1%s" '|.-------------------.|'
+	bp_at 2 1
+	bp_put "$BP_H1%s" '||                   ||'
+	bp_at 3 1
+	bp_put "$BP_H2%s$BP_W%s$BP_H2%s" '||        ' '^_^' '        ||'
+	bp_at 4 1
+	bp_put "$BP_H2%s" '||                   ||'
+	bp_at 5 1
+	bp_put "$BP_H3%s" '||                   ||'
+	bp_at 6 1
+	bp_put "$BP_H3%s" "|'-------------------'|"
+	bp_at 7 1
+	bp_put "$BP_H3%s$BP_X%s$BP_H3%s" '|    _    = =    ' 'o' '    |'
+	bp_at 8 1
+	bp_put "$BP_H4%s$BP_Y%s$BP_H4%s$BP_A%s$BP_H4%s" '|  _| |_ = = = ' 'o' '   ' 'o' '  |'
+	bp_at 9 1
+	bp_put "$BP_H4%s$BP_B%s$BP_H4%s" '| |_   _| = =    ' 'o' '    |'
+	bp_at 10 1
+	bp_put "$BP_H5%s" '|   |_|    o          |'
+	bp_at 11 1
+	bp_put "$BP_H5%s" '|   .-.  o   o  .-.   |'
+	bp_at 12 1
+	bp_put "$BP_H5%s" '|  ( @ )       ( @ )  |'
+	bp_at 13 1
+	bp_put "$BP_H6%s" "|   '-'         '-'   |"
+	bp_at 14 1
+	bp_put "$BP_H6%s" "'---------------------'"
+	# "X7", white, rows 3 to 10 from column 27
+	bp_at 3 27
+	bp_put "$BP_W%s" ' ____      ____    ______________'
+	bp_at 4 27
+	bp_put '%s' ' \   \    /   /   |_________    /'
+	bp_at 5 27
+	bp_put '%s' '  \   \  /   /             /   /'
+	bp_at 6 27
+	bp_put '%s' '   \   \/   /             /   /'
+	bp_at 7 27
+	bp_put '%s' '    >      <             /   /'
+	bp_at 8 27
+	bp_put '%s' '   /   /\   \           /   /'
+	bp_at 9 27
+	bp_put '%s' '  /   /  \   \         /   /'
+	bp_at 10 27
+	bp_put '%s' ' /___/    \___\       /___/'
+	bp_at 12 34
+	bp_put "$BP_G%s" 'G     A     M     E'
+}
+
+# the lines known once /boot is there
+bp_lines() {
+	# the version (the build's, /etc/x7game-release)
+	v=
+	if test -r "$BP_ROOT/etc/x7game-release"; then
+		while IFS='=' read -r k val; do
+			test "$k" = X7_VERSION && v=$val
+		done < "$BP_ROOT/etc/x7game-release"
+	fi
+	bp_word "$v" 20
+	bp_at 16 1
+	bp_put "$BP_W%s" "X7 Game $w  (C) 2026, GPL-3.0"
+	bp_at 18 1
+	bp_put "$BP_W%s" 'R36SX Handheld  HiChip E3100  Board HC16E3100V20'
+	# the CPU clock from the kernel command line (nzclk=900)
+	clk=
+	cmdline=
+	read -r cmdline 2>/dev/null < "$BP_ROOT/proc/cmdline"
+	set -f		# its words, not file names
+	for a in $cmdline; do
+		case $a in
+		nzclk=[0-9]*) clk=${a#nzclk=} ;;
+		esac
+	done
+	set +f
+	case $clk in
+	*[!0-9]*) clk= ;;
+	esac
+	bp_word "$clk" 5
+	clk=$w
+	test "$clk" = '?' && clk=
+	if test -n "$clk"; then
+		bp_kv 19 'CPU: ' "MIPS 74Kc @ ${clk}MHz"
+		bp_kv 20 ' Speed: ' "${clk}MHz"
+	else
+		bp_kv 19 'CPU: ' 'MIPS 74Kc'
+	fi
+	mem=
+	if test -r "$BP_ROOT/proc/meminfo"; then
+		while read -r k n u; do
+			test "$k" = MemTotal: && mem=$n && break
+		done < "$BP_ROOT/proc/meminfo"
+	fi
+	case $mem in
+	''|*[!0-9]*) ;;
+	*) bp_kv 21 'Total Memory: ' "$((mem / 1024))MB (DDR3)" ;;
+	esac
+	# what was found: the cards (TF1, TF2), the pad and its sticks, the
+	# battery
+	cards=0
+	for d in "$BP_ROOT"/sys/block/mmcblk[0-9]; do
+		test -d "$d" && cards=$((cards + 1))
+	done
+	dev="$cards Card"
+	test "$cards" = 1 || dev="${dev}s"
+	dev="$dev, 1 Gamepad, 2 Sticks"
+	for p in "$BP_ROOT"/sys/bus/platform/devices/*.power; do
+		test -e "$p" && dev="$dev, 1 Battery"
+		break
+	done
+	bp_kv 23 'Devices total: ' "$dev"
+	# the card in TF1 (its name from its CID, at most 24 characters)
+	name=
+	read -r name 2>/dev/null < "$BP_ROOT/sys/block/mmcblk0/device/name"
+	if bp_sectors mmcblk0; then
+		bp_word "$name" 24
+		bp_size "$bp_bytes"
+		bp_kv 24 'Card TF1: ' "$w  $bp_sz"
+	fi
+	bp_part 25 ' BOOT:' /boot
+}
+
+# the battery after S01x7power: the level it averaged at power-on, or on
+# the charger (where it reads none) one reading of the driver's level; the
+# percentage is x7-hwmon's own, the line is left out without a level
+bp_battery() {
+	l=
+	read -r l 2>/dev/null < "$BP_ROOT/run/x7-boot-battery"
+	on=
+	read -r on 2>/dev/null < "$BP_ROOT/sys/class/power_supply/charger/online"
+	if test -z "$l" && test "$on" = 1; then
+		for p in "$BP_ROOT"/sys/bus/platform/devices/*.power; do
+			read -r sl 2>/dev/null < "$p/stock_levels"
+			case $sl in
+			*battery=[0-9]*)
+				l=${sl#*battery=}
+				l=${l%%[!0-9]*}
+				;;
+			esac
+			break
+		done
+	fi
+	case $l in
+	''|*[!0-9]*) return 0 ;;
+	esac
+	test "$l" -gt 0 || return 0
+	pct=$("$BP_HWMON" --battery-percent "$l" 2>/dev/null)
+	case $pct in
+	''|*[!0-9]*) return 0 ;;
+	esac
+	if test "$on" = 1; then
+		bp_kv 27 'Battery: ' "$pct% (charging)"
+	else
+		bp_kv 27 'Battery: ' "$pct% (on battery)"
+	fi
+}
+
+bp_start() {
+	# no tty1, or not writable: no page
+	printf '' 2>/dev/null >> "$BP_TTY" || return 0
+	printf 1 2>/dev/null > "$BP_FLAG" || return 0
+	bp_on=1
+	# the palette (not 0, the background, nor 7, plain text), then a
+	# clear screen with plain colours and no cursor
+	bp_put '\033]P1D6D2FF\033]P2C2BCFF\033]P3AAA2FA\033]P49389F2\033]P57D72E8\033]P66A5EE0'
+	bp_put '\033]P8B8BDCC\033]P9EB4646\033]PA50C85A\033]PBF5D23C\033]PC4682F0\033]PDB3ACFF\033]PFFFFFFF'
+	bp_put '\033[?25l\033[0m\033[H\033[2J'
+	bp_logo
+	bp_lines
+}
+
+bp_after() {
+	bp_live || return 0
+	case $1 in
+	S01x7power) bp_battery ;;
+	S05x7data) bp_part 26 ' X7DATA:' /share ;;
+	esac
+}
+
+bp_end() {
+	bp_live || return 0
+	bp_at 29 1
+	bp_put "$BP_W%s\033[0m\033[?25h" 'Starting X7 Game...'
+	bp_on=
+	# the page is over: x7-say no longer clears anything
+	printf '' 2>/dev/null > "$BP_FLAG"
+}
