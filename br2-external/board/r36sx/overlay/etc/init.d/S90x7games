@@ -13,12 +13,13 @@ test -f /run/x7-app.pid && read -r app < /run/x7-app.pid
 case "$app" in
 ''|*[!0-9]*) app= ;;
 esac
-# only a live x7-sandbox, or the root app it became (the file can outlive
-# a crash, and the number can belong to another process by now)
+# only a live x7-sandbox (it stays as the parent of every user app, root
+# or not; the file can outlive a crash, and the number can belong to
+# another process by now)
 if test -n "$app"; then
 	first=$(tr '\0' '\n' < "/proc/$app/cmdline" 2>/dev/null | head -n 1)
 	case "$first" in
-	*/x7-sandbox|/share/apps/*) ;;
+	*/x7-sandbox) ;;
 	*) app= ;;
 	esac
 fi

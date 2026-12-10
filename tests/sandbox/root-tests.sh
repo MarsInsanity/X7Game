@@ -32,6 +32,8 @@ pids=
 cleanup() {
 	for p in $pids; do kill -9 "$p" 2> /dev/null; done
 	pkill -9 -u "$TUID" 2> /dev/null
+	pkill -9 -f 'sleep 4343' 2> /dev/null
+	pkill -9 -f "$T/share/apps/probe/run.sh" 2> /dev/null
 	umount -l "$T/share" "$T/fat27" 2> /dev/null
 	rm -rf "$T" /tmp/x7sb-host-marker
 }
@@ -323,6 +325,70 @@ if pgrep -u "$TUID" -f "run.sh count" > /dev/null; then
 	bad "SIGKILL to x7-sandbox left the app running"
 else
 	ok "SIGKILL to x7-sandbox ends the app too"
+fi
+
+# a root app with a script entry: x7-sandbox stays its parent, so the pid
+# x7-launch writes names an x7-sandbox, and signals behave as in the box
+cmd1() { tr '\0' '\n' < "/proc/$1/cmdline" 2> /dev/null | head -n 1; }
+rm -f "$H/ready"
+box_bg --root -- probe run.sh kids "$T" "$outpid" "$TUID"
+wait_file "$H/ready"
+sleep 0.2
+first=$(cmd1 "$bp")
+kill -TERM "$bp"
+wait "$bp"
+brc=$?
+sleep 0.3
+case "$first" in
+*/x7-sandbox) ok "root app: the waited-for pid is x7-sandbox ($first)" ;;
+*) bad "root app: the waited-for pid is '$first'" ;;
+esac
+if [ "$brc" = 143 ] && ! pgrep -f 'sleep 4343' > /dev/null; then
+	ok "root app: SIGTERM reaches every process of the app (143)"
+else
+	pkill -9 -f 'sleep 4343'
+	bad "root app: SIGTERM (rc $brc, helper left: $(pgrep -f 'sleep 4343'))"
+fi
+rm -f "$H/ready"
+box_bg --root -- probe run.sh count "$T" "$outpid" "$TUID"
+wait_file "$H/ready"
+kill -KILL "$bp"
+wait "$bp" 2> /dev/null
+sleep 0.3
+if pgrep -f "$S/apps/probe/run.sh count" > /dev/null; then
+	pkill -9 -f "$S/apps/probe/run.sh count"
+	bad "root app: SIGKILL to x7-sandbox left the app running"
+else
+	ok "root app: SIGKILL to x7-sandbox ends the app too"
+fi
+
+# started as a process group leader (the USB shell): the waiting parent
+# killed ends the box; SIGCONT to its group reaches the app's session
+rm -f "$H/ready" "$H/count"
+setsid "$SB" -- probe run.sh count "$T" "$outpid" "$TUID" > "$T/out" 2>&1 < /dev/null &
+bp=$!
+wait_file "$H/ready"
+sleep 0.3
+sess=$(pgrep -P "$bp" | head -n 1)
+kill -STOP -- "-$sess"
+sleep 0.2
+c1=$(cat "$H/count")
+sleep 0.4
+c2=$(cat "$H/count")
+kill -CONT -- "-$bp"	# what S90x7games sends: the pid file holds $bp
+sleep 0.5
+c3=$(cat "$H/count")
+[ -n "$sess" ] && [ "$c1" = "$c2" ] && [ "$c3" -gt "$c2" ] &&
+	ok "group leader start: SIGCONT to the waiting parent's group continues the app ($c1 $c2 $c3)" ||
+	bad "group leader start: SIGCONT ($sess: $c1 $c2 $c3)"
+kill -KILL "$bp"
+wait "$bp" 2> /dev/null
+sleep 0.3
+if pgrep -u "$TUID" -f "run.sh count" > /dev/null; then
+	pkill -9 -u "$TUID" -f "run.sh count"
+	bad "group leader start: killing the waiting parent left the app running"
+else
+	ok "group leader start: killing the waiting parent ends the box"
 fi
 
 echo "== fail closed: exit 125 and one line naming the step =="
