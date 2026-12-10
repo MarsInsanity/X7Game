@@ -27,7 +27,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	batlog.c batpage.c standby.c \
 	hints.c hooks.c textshape.c mirror.c \
 	security.c pinpick.c \
-	views.c listview.c viewcards.c
+	views.c listview.c listkit.c viewcards.c
 OBJS = $(SOURCES:.c=.o)
 # every header of the folder, and the generated one: what the test build
 # (make host) rebuilds after; the objects know their own (-MMD below)

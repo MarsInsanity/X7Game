@@ -196,8 +196,15 @@ void draw_header(void)
 	static const char *const tabs[] = { N_("Games"), N_("Apps"),
 					    N_("Settings") };
 	char buf[64];
-	int x = 50, en = 50, i, gap = gfx_text_width(20, "  ");
+	int x = 50, en = 50, i, gap, cx0, cy0, cx1, cy1;
 
+	/* the header lives in rows 0..50 (the frame time's corner
+	 * included): a frame that draws only rows below them (the floating
+	 * carousel's) does not even lay its tabs out */
+	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
+	if (cy0 >= 50 || cy1 <= cy0)
+		return;
+	gap = gfx_text_width(20, "  ");
 	gfx_round_rect(10, 10, 30, 30, 10, C_SEL);
 	gfx_text_center(25, 13, 20, C_ACCENT, "L");
 	for (i = 0; i < 3; i++) {
@@ -222,8 +229,13 @@ void draw_header(void)
 /* one 10x10 ring per shown system, the current one filled */
 static void draw_rings(void)
 {
-	int n = games_nshown(), i;
+	int n = games_nshown(), i, cx0, cy0, cx1, cy1;
 
+	/* their rows (465 +- 5, with the anti-aliased edge) outside the
+	 * clip: not one pixel of them would be drawn */
+	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
+	if (cy1 <= 458 || cy0 >= 472)
+		return;
 	for (i = 0; i < n; i++) {
 		float cx = 15.0f + 12.0f * i;
 

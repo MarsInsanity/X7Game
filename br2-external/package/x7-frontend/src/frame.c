@@ -118,25 +118,144 @@ static int meets(int a0, int a1, int b0, int b1)
 	return a0 < b1 && b0 < a1;
 }
 
-void draw_frame(double dt)
+/* the rows a..b added to y0..y1 (an empty y0..y1 becomes a..b) */
+static void rows_add(int *y0, int *y1, int a, int b)
 {
-	struct r3d_item items[12];
-	int nit = 0, i, y;
-	int dy0 = 240, dy1 = 0, hy0, hy1, py0, py1;
-	int textvis, full, crt = 0, force_full = 0, ft_corner = 0;
-	int toast_box = 0, ty0 = 0, ty1 = 0;
-	int ov_box = 0, oy0 = 0, oy1 = 0;
-	int rip_box = 0, ry0 = 0, ry1 = 0;
-	int bat_box = 0, by0 = 0, by1 = 0;
-	/* a flat page, drawn whole or not at all: the Apps and Settings
-	 * pages, and the Game info page over the Game page */
-	int flat = state == ST_PAGE || ginfo_is_open();
-	float t = (float)trans_t;
+	if (*y0 >= *y1) {
+		*y0 = a;
+		*y1 = b;
+		return;
+	}
+	if (*y0 > a)
+		*y0 = a;
+	if (*y1 < b)
+		*y1 = b;
+}
 
-	if (dt > 0.1)
-		dt = 0.1;	/* a late frame must not jump the transitions;
-				   the loops also resync the clock after a
-				   game or a repair */
+/* the lo rows a band of hi rows y0..y1 covers, added to the dirty rows */
+static void lo_add(int *dy0, int *dy1, int y0, int y1)
+{
+	rows_add(dy0, dy1, y0 / 2, (y1 + 1) / 2);
+}
+
+/* every lo row dirty: the whole frame is drawn */
+static int all_rows(int dy0, int dy1)
+{
+	return dy0 == 0 && dy1 == 240;
+}
+
+/* ------------------------------------------------------ the box layers */
+
+/* The things drawn over the page that change by themselves: the toast,
+ * the volume / brightness pill, the press ripple and the Battery page's
+ * floating battery. On the 3D pages a change adds its rows to the dirty
+ * rows. The flat pages (Apps, Settings, the Game info page) are drawn
+ * whole or not at all, so there a layer that can is laid again over the
+ * kept pixels on its own ("a box"); one that would cut a layer above it
+ * (shown there, or boxed there this frame), or that cannot, makes the
+ * frame whole. */
+enum { LY_TOAST, LY_OVERLAY, LY_RIPPLE, LY_BATTERY, LY_N };
+
+static int bat_y0, bat_y1;
+
+static int toast_take(void) { return toast_changed(); }
+static int overlay_take(void) { return overlay_changed(); }
+static int ripple_take(void) { return ripple_changed(); }
+static int bat_take(void) { return batpage_float_take(&bat_y0, &bat_y1); }
+static int bat_rows(int *y0, int *y1)
+{
+	*y0 = bat_y0;
+	*y1 = bat_y1;
+	return 1;
+}
+static int always(void) { return 1; }
+
+static const struct layer {
+	int (*changed)(void);		/* called every frame (it takes the
+					   change in) */
+	int (*rows)(int *y0, int *y1);	/* its hi rows, 0: none */
+	int (*shown)(int *y0, int *y1);	/* on screen in these rows (NULL:
+					   not asked) */
+	int (*can_repaint)(void);	/* the pixels under it were kept */
+	void (*repaint)(void);
+	unsigned above;			/* the layers a repaint would cut */
+	int flat_only;			/* off a flat page a change makes the
+					   frame whole */
+} layers[LY_N] = {
+	[LY_TOAST] = { toast_take, toast_rows, toast_shown_rows,
+		       toast_can_repaint, toast_repaint, 0, 0 },
+	[LY_OVERLAY] = { overlay_take, overlay_rows, overlay_shown_rows,
+			 overlay_can_repaint, overlay_repaint, 0, 0 },
+	[LY_RIPPLE] = { ripple_take, ripple_rows, NULL, ripple_can_repaint,
+			ripple_repaint,
+			1u << LY_TOAST | 1u << LY_OVERLAY, 0 },
+	[LY_BATTERY] = { bat_take, bat_rows, NULL, always,
+			 batpage_float_repaint,
+			 1u << LY_TOAST | 1u << LY_OVERLAY | 1u << LY_RIPPLE, 1 },
+};
+
+/* the order the boxes are painted in: the page's battery first, the pill
+ * last, over everything */
+static const int paint_order[LY_N] = { LY_BATTERY, LY_RIPPLE, LY_TOAST,
+				       LY_OVERLAY };
+
+struct boxes {
+	int on[LY_N];			/* repainted on its own this frame */
+	int y0[LY_N], y1[LY_N];		/* its rows */
+};
+
+/* would a repaint of the rows y0..y1 cut one of the layers in mask? */
+static int cuts(const struct boxes *b, unsigned mask, int y0, int y1)
+{
+	int j, s0, s1;
+
+	for (j = 0; j < LY_N; j++) {
+		if (!(mask & 1u << j))
+			continue;
+		if (layers[j].shown && layers[j].shown(&s0, &s1) &&
+		    meets(s0, s1, y0, y1))
+			return 1;
+		if (b->on[j] && meets(b->y0[j], b->y1[j], y0, y1))
+			return 1;
+	}
+	return 0;
+}
+
+/* each layer's change: its rows dirty, a box, or the whole frame */
+static void layer_rows(struct boxes *b, int flat, int *dy0, int *dy1)
+{
+	int i, j;
+
+	for (i = 0; i < LY_N; i++) {
+		const struct layer *l = &layers[i];
+		int y0, y1;
+
+		if (!l->changed() || all_rows(*dy0, *dy1) || !l->rows(&y0, &y1))
+			continue;
+		b->y0[i] = y0;
+		b->y1[i] = y1;
+		if (!flat && !l->flat_only) {
+			lo_add(dy0, dy1, y0, y1);
+		} else if (flat && l->can_repaint() &&
+			   !cuts(b, l->above, y0, y1)) {
+			b->on[i] = 1;
+		} else {
+			*dy0 = 0;
+			*dy1 = 240;
+			for (j = 0; j < i; j++)
+				b->on[j] = 0;	/* the whole frame draws them */
+		}
+	}
+}
+
+/* --------------------------------------------------- the frame's parts */
+
+/* everything that moves with time: the transitions' clock, the scrolls,
+ * the floating envelope, the toast, the pill, the pages' ticks */
+static void frame_ticks(double dt)
+{
+	float t;
+
 	/* Reduce motion: every transition runs on this clock, so a faster
 	 * clock is a shorter move (Max: over in the first frame; Mild: a
 	 * system opens and Home comes back at once too) */
@@ -233,35 +352,36 @@ void draw_frame(double dt)
 			float_a = 0;
 		}
 	}
+}
 
-	/* is the page text on screen? (it decides the full-row rule and
-	 * what draw_ui() shows) */
+/* is the page text on screen? (it decides the full-row rule and what
+ * draw_ui() shows) */
+static int text_visible(float t)
+{
 	switch (state) {
 	case ST_HOME:
-		textvis = 1;
-		break;
-	case ST_TO_GAME:
-		textvis = t >= 0.75f;
-		break;
 	case ST_GAME:
-		textvis = 1;
-		break;
-	case ST_TO_HOME:
-		textvis = t >= 0.65f;
-		break;
 	case ST_SEARCH:
 	case ST_PAGE:
-		textvis = 1;
-		break;
+		return 1;
+	case ST_TO_GAME:
+		return t >= 0.75f;
+	case ST_TO_HOME:
+		return t >= 0.65f;
 	default:
-		textvis = 0;
-		break;
+		return 0;
 	}
+}
 
-	/* the whole UI changed: every row is dirty. The static pages
-	 * (the Search page and the panels) bump ui_seq / kbd_seq on
-	 * every change they act on, so watching the counters catches
-	 * them without the page listing every piece of its state */
+/* The whole UI changed: every row is dirty. The static pages (the Search
+ * page and the panels) bump ui_seq / kbd_seq on every change they act on,
+ * so watching the counters catches them without the page listing every
+ * piece of its state */
+static int ui_changed(int textvis)
+{
+	int badge = letter_badge && now_ms() < badge_until;
+	int full;
+
 	full = state != pv_state || sel_sys != pv_sel ||
 	       sel_game != pv_selg || panel != pv_panel ||
 	       ui_seq != pv_uiseq || kbd_seq() != pv_kbdseq ||
@@ -269,32 +389,23 @@ void draw_frame(double dt)
 	       /* the letter badge comes and goes: its first and last
 		frame must be full (the toast redraws only its own rows,
 		see below) */
-	       (letter_badge && now_ms() < badge_until) != pv_badge ||
+	       badge != pv_badge ||
 	       (int)scroll_target != pv_st || (int)gscroll_target != pv_gt ||
 	       minute != pv_minute || textvis != pv_textvis ||
 	       cap_pct != pv_cap;
 	pv_state = state; pv_sel = sel_sys; pv_selg = sel_game;
 	pv_panel = panel; pv_repair = repair_open;
 	pv_uiseq = ui_seq; pv_kbdseq = kbd_seq();
-
-	pv_badge = letter_badge && now_ms() < badge_until;
+	pv_badge = badge;
 	pv_st = (int)scroll_target; pv_gt = (int)gscroll_target;
 	pv_minute = minute; pv_textvis = textvis; pv_cap = cap_pct;
+	return full;
+}
 
-#ifdef X7_HEADLESS
-	{
-		/* the test build says when the state changes: how long a move
-		 * lasted is read off these lines */
-		static int traced = -1;
-
-		if (state != traced) {
-			fprintf(stderr, "x7fe: t=%lld ms: state %d -> %d\n",
-				now_ms(), traced, state);
-			traced = state;
-		}
-	}
-#endif
-
+/* The frames drawn whole by someone else: the lock screen, a move between
+ * tabs, the black frame before a launch. 1: this frame was one of them */
+static int other_frame(float t)
+{
 	/* ------------------------------------------------ the lock screen */
 	if (state == ST_LOCK) {
 		/* pinpick.c paints the whole screen itself - the wheel,
@@ -309,7 +420,7 @@ void draw_frame(double dt)
 			prev_hy1 = 480;
 			force_next_full = 1;
 		}
-		return;
+		return 1;
 	}
 
 	/* ------------------------------------------- a move between pages */
@@ -322,7 +433,7 @@ void draw_frame(double dt)
 		prev_hy0 = 0;
 		prev_hy1 = 480;
 		force_next_full = 1;
-		return;
+		return 1;
 	}
 
 	/* ------------------------------------------------ the black phase */
@@ -353,12 +464,14 @@ void draw_frame(double dt)
 			script_snapshot("black");
 #endif
 		}
-		return;
+		return 1;
 	}
+	return 0;
+}
 
-	label_tick();
-
-	/* -------------------------------------------- build the 3D items */
+/* the 3D items of the page (12 at most); *crt: the CRT effect runs */
+static int build_items(struct r3d_item *items, float t, int *crt)
+{
 	switch (state) {
 	case ST_HOME:
 	case ST_GAME:
@@ -369,266 +482,202 @@ void draw_frame(double dt)
 		 * 0.05 later), then the cartridges come down into their
 		 * slots; Game -> Home the reverse. The Game info page covers
 		 * the Game page: nothing is drawn under it */
-		nit = views_build(items, 12, t);
-		break;
+		return views_build(items, 12, t);
 	case ST_LAUNCH:
 	case ST_RETURN:
-		nit = build_stage(items, 12, t, &crt);
-		if (crt)
-			force_full = 1;
-		break;
-	case ST_SEARCH:
-		/* the page is flat: no 3D items, the white page and the
-		 * UI are all there is */
-		break;
+		return build_stage(items, 12, t, crt);
+	default:
+		/* the Search page is flat: no 3D items, the white page and
+		 * the UI are all there is */
+		return 0;
 	}
+}
 
-	/* the dirty lo rows: the items' bbox rows (+1 margin) THIS frame
-	 * unioned with LAST frame's (otherwise a moving item
-	 * smears), or all rows when the UI changed or a full-screen
-	 * effect just ran */
+/* The dirty lo rows: the items' bbox rows (+1 margin) THIS frame unioned
+ * with LAST frame's (otherwise a moving item smears), none when the items
+ * are the very ones of the last frame, or all rows when the UI changed
+ * or a full-screen effect just ran */
+static void item_rows(const struct r3d_item *items, int nit, int whole,
+		      int *dy0, int *dy1)
+{
+	int idy0 = 240, idy1 = 0, i;
+	int still = items_unchanged(items, nit);
+
+	for (i = 0; i < nit; i++) {
+		int b0 = items[i].bbox[1] - 1, b1 = items[i].bbox[3] + 1;
+
+		if (b0 < 0)
+			b0 = 0;
+		if (b1 > 240)
+			b1 = 240;
+		if (b1 > b0) {
+			if (b0 < idy0)
+				idy0 = b0;
+			if (b1 > idy1)
+				idy1 = b1;
+		}
+	}
+	/* the stage (launch/return): the lid or door swings outside the
+	 * body box r3d_bbox() estimates, so its rows would be clipped by
+	 * the scissor; the stage is the only thing on screen then, so
+	 * dirty every row */
+	if (whole || force_next_full || full_dirty ||
+	    state == ST_LAUNCH || state == ST_RETURN) {
+		*dy0 = 0;
+		*dy1 = 240;
+	} else if (still) {
+		/* the very items of the last frame, which drew them (and
+		 * cleared what they left): nothing to do for them */
+		*dy0 = 240;
+		*dy1 = 0;
+	} else {
+		*dy0 = idy0 < prev_dy0 ? idy0 : prev_dy0;
+		*dy1 = idy1 > prev_dy1 ? idy1 : prev_dy1;
+	}
+	prev_dy0 = idy0;
+	prev_dy1 = idy1;
+	force_next_full = 0;
+}
+
+/* the dirty rows drawn: the 3D buffer, doubled into hi, the UI over it,
+ * then the corner and the boxes laid over the kept page */
+static void render(struct r3d_item *items, int nit, int dy0, int dy1,
+		   int flat, int textvis, int ft_corner,
+		   const struct boxes *b)
+{
+	uint16_t bg = nav_bg();	/* a Settings page may have its own */
+	int i, y;
+
+	/* 1. clear the dirty lo rows, 2. draw the items (scissor) */
+	for (y = dy0; y < dy1; y++) {
+		clear_lo(y, bg);
+		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
+	}
+	for (i = 0; i < nit; i++)
+		r3d_draw(&items[i], dy0, dy1);
+	/* the page's own part of the 3D frame (a list's shelf) */
+	views_draw_lo(dy0, dy1);
+	/* 3. double the rows into hi */
+	gfx_double_rows(dy0, dy1);
+	/* 4. the UI, clipped to the matching hi rows. The Apps and
+	 * Settings pages set clips of their own inside the page, so they
+	 * draw only when every row is dirty (they redraw whole on every
+	 * change): drawn over an unchanged page, the anti-aliased edges
+	 * would thicken. No row dirty: no UI either */
+	if ((!flat && dy0 < dy1) || all_rows(dy0, dy1)) {
+		gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
+		draw_ui(textvis);
+		/* the colour page over the carousel (and over the Game
+		 * page's hints), in the same rows: the rows not drawn again
+		 * show it already, and drawn over itself its edges would
+		 * thicken */
+		if (color_page_open())
+			draw_color_page();
+		/* the Game info page over all of it (a whole frame: it is
+		 * drawn whole or not at all) */
+		if (ginfo_is_open())
+			ginfo_draw();
+		/* the press over the page; the toast and the pill over
+		 * everything */
+		gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
+		ripple_draw();
+		draw_toast_if_up();
+		overlay_draw_if_up();
+		gfx_set_clip(0, 0, 640, 480);
+	}
+	/* the readout's corner of a page: the header there again on the
+	 * page colour (nothing of the page reaches it) */
+	if (ft_corner) {
+		gfx_set_clip(FRAMETIME_X0, FRAMETIME_Y0, 640, FRAMETIME_Y1);
+		gfx_fill(FRAMETIME_X0, FRAMETIME_Y0, 640 - FRAMETIME_X0,
+			 FRAMETIME_Y1 - FRAMETIME_Y0, nav_bg());
+		draw_header();
+		gfx_set_clip(0, 0, 640, 480);
+	}
+	for (i = 0; i < LY_N; i++)
+		if (b->on[paint_order[i]])
+			layers[paint_order[i]].repaint();
+}
+
+void draw_frame(double dt)
+{
+	struct r3d_item items[12];
+	struct boxes b;
+	int nit, dy0 = 240, dy1 = 0, hy0, hy1, py0, py1, i;
+	int textvis, full, crt = 0, force_full = 0, ft_corner = 0;
+	/* a flat page, drawn whole or not at all: the Apps and Settings
+	 * pages, and the Game info page over the Game page */
+	int flat = state == ST_PAGE || ginfo_is_open();
+	float t;
+
+	if (dt > 0.1)
+		dt = 0.1;	/* a late frame must not jump the transitions;
+				   the loops also resync the clock after a
+				   game or a repair */
+	frame_ticks(dt);
+	t = (float)trans_t;
+	textvis = text_visible(t);
+	full = ui_changed(textvis);
+
+#ifdef X7_HEADLESS
 	{
-		int idy0 = 240, idy1 = 0;
-		int still = items_unchanged(items, nit);
+		/* the test build says when the state changes: how long a move
+		 * lasted is read off these lines */
+		static int traced = -1;
 
-		for (i = 0; i < nit; i++) {
-			int b0 = items[i].bbox[1] - 1,
-			    b1 = items[i].bbox[3] + 1;
-
-			if (b0 < 0)
-				b0 = 0;
-			if (b1 > 240)
-				b1 = 240;
-			if (b1 > b0) {
-				if (b0 < idy0)
-					idy0 = b0;
-				if (b1 > idy1)
-					idy1 = b1;
-			}
+		if (state != traced) {
+			fprintf(stderr, "x7fe: t=%lld ms: state %d -> %d\n",
+				now_ms(), traced, state);
+			traced = state;
 		}
-		/* the stage (launch/return): the lid or door swings outside
-		 * the body box r3d_bbox() estimates, so its rows would be
-		 * clipped by the scissor; the stage is the only thing on
-		 * screen then, so dirty every row */
-		if (full || force_full || force_next_full || full_dirty ||
-		    state == ST_LAUNCH || state == ST_RETURN) {
-			dy0 = 0;
-			dy1 = 240;
-		} else if (still) {
-			/* the very items of the last frame, which drew
-			 * them (and cleared what they left): nothing to do
-			 * for them */
-			dy0 = 240;
-			dy1 = 0;
-		} else {
-			dy0 = idy0 < prev_dy0 ? idy0 : prev_dy0;
-			dy1 = idy1 > prev_dy1 ? idy1 : prev_dy1;
-		}
-		prev_dy0 = idy0;
-		prev_dy1 = idy1;
-		force_next_full = 0;
 	}
+#endif
+	if (other_frame(t))
+		return;
+
+	label_tick();
+	nit = build_items(items, t, &crt);
+	if (crt)
+		force_full = 1;
+	item_rows(items, nit, full || force_full, &dy0, &dy1);
 
 	/* the frame time readout has a new number: its rows only. On the
 	 * Apps and Settings pages (drawn whole or not at all) the corner is
 	 * painted on its own further down */
-	if (frametime_take_change() && !(dy0 == 0 && dy1 == 240)) {
-		if (flat) {
+	if (frametime_take_change() && !all_rows(dy0, dy1)) {
+		if (flat)
 			ft_corner = 1;
-		} else if (dy0 >= dy1) {
-			dy0 = FRAMETIME_Y0 / 2;
-			dy1 = (FRAMETIME_Y1 + 1) / 2;
-		} else {
-			if (dy0 > FRAMETIME_Y0 / 2)
-				dy0 = FRAMETIME_Y0 / 2;
-			if (dy1 < (FRAMETIME_Y1 + 1) / 2)
-				dy1 = (FRAMETIME_Y1 + 1) / 2;
-		}
+		else
+			lo_add(&dy0, &dy1, FRAMETIME_Y0, FRAMETIME_Y1);
 	}
 	/* the empty Games page's animation moved: its rows only */
 	{
 		int e0, e1;
 
-		if (emptyhome_tick(&e0, &e1) && !(dy0 == 0 && dy1 == 240)) {
-			if (dy0 >= dy1) {
-				dy0 = e0 / 2;
-				dy1 = (e1 + 1) / 2;
-			} else {
-				if (dy0 > e0 / 2)
-					dy0 = e0 / 2;
-				if (dy1 < (e1 + 1) / 2)
-					dy1 = (e1 + 1) / 2;
-			}
-		}
+		if (emptyhome_tick(&e0, &e1) && !all_rows(dy0, dy1))
+			lo_add(&dy0, &dy1, e0, e1);
 	}
-	/* the toast came, faded a step, went or changed: its rows only (it
-	 * must never cost a whole 3D frame). The Apps and Settings pages put
-	 * it back over the pixels kept under it instead, or are drawn whole
-	 * when those were not kept */
-	if (toast_changed() && !(dy0 == 0 && dy1 == 240) &&
-	    toast_rows(&ty0, &ty1)) {
-		if (!flat) {
-			if (dy0 >= dy1) {
-				dy0 = ty0 / 2;
-				dy1 = (ty1 + 1) / 2;
-			} else {
-				if (dy0 > ty0 / 2)
-					dy0 = ty0 / 2;
-				if (dy1 < (ty1 + 1) / 2)
-					dy1 = (ty1 + 1) / 2;
-			}
-		} else if (toast_can_repaint()) {
-			toast_box = 1;
-		} else {
-			dy0 = 0;
-			dy1 = 240;
-		}
-	}
-	/* the volume / brightness pill: the same as the toast */
-	if (overlay_changed() && !(dy0 == 0 && dy1 == 240) &&
-	    overlay_rows(&oy0, &oy1)) {
-		if (!flat) {
-			if (dy0 >= dy1) {
-				dy0 = oy0 / 2;
-				dy1 = (oy1 + 1) / 2;
-			} else {
-				if (dy0 > oy0 / 2)
-					dy0 = oy0 / 2;
-				if (dy1 < (oy1 + 1) / 2)
-					dy1 = (oy1 + 1) / 2;
-			}
-		} else if (overlay_can_repaint()) {
-			ov_box = 1;
-		} else {
-			dy0 = 0;
-			dy1 = 240;
-			toast_box = 0;	/* the whole frame draws it too */
-		}
-	}
-	/* the ripple: the same again, its rows only. On the Apps and
-	 * Settings pages it is laid again over the kept pixels; a toast or
-	 * the pill in its rows would be cut by that, so the page is drawn
-	 * whole then */
-	if (ripple_changed() && !(dy0 == 0 && dy1 == 240) &&
-	    ripple_rows(&ry0, &ry1)) {
-		int s0, s1;
-
-		if (!flat) {
-			if (dy0 >= dy1) {
-				dy0 = ry0 / 2;
-				dy1 = (ry1 + 1) / 2;
-			} else {
-				if (dy0 > ry0 / 2)
-					dy0 = ry0 / 2;
-				if (dy1 < (ry1 + 1) / 2)
-					dy1 = (ry1 + 1) / 2;
-			}
-		} else if (ripple_can_repaint() &&
-			   !(toast_shown_rows(&s0, &s1) && meets(s0, s1, ry0, ry1)) &&
-			   !(toast_box && meets(ty0, ty1, ry0, ry1)) &&
-			   !(overlay_shown_rows(&s0, &s1) &&
-			     meets(s0, s1, ry0, ry1)) &&
-			   !(ov_box && meets(oy0, oy1, ry0, ry1))) {
-			rip_box = 1;
-		} else {
-			dy0 = 0;
-			dy1 = 240;
-			toast_box = ov_box = 0;	/* the whole frame draws them */
-		}
-	}
-	/* the Battery page's battery floated to another pixel: its box only,
-	 * laid over the kept page; a toast, the pill or a press in its rows
-	 * would be cut by that, so the page is drawn whole then */
-	if (batpage_float_take(&by0, &by1) && !(dy0 == 0 && dy1 == 240)) {
-		int s0, s1;
-
-		if (flat &&
-		    !(toast_shown_rows(&s0, &s1) && meets(s0, s1, by0, by1)) &&
-		    !(toast_box && meets(ty0, ty1, by0, by1)) &&
-		    !(overlay_shown_rows(&s0, &s1) && meets(s0, s1, by0, by1)) &&
-		    !(ov_box && meets(oy0, oy1, by0, by1)) &&
-		    !(rip_box && meets(ry0, ry1, by0, by1))) {
-			bat_box = 1;
-		} else {
-			dy0 = 0;
-			dy1 = 240;
-			toast_box = ov_box = rip_box = 0;
-		}
-	}
+	/* the toast, the pill, the press, the battery: their rows, a box,
+	 * or the whole frame */
+	memset(&b, 0, sizeof(b));
+	layer_rows(&b, flat, &dy0, &dy1);
 #ifdef X7_HEADLESS
 	/* the test build says how a press is drawn: its rows, or all */
 	if (ripple_animating())
 		fprintf(stderr, "x7fe: ripple frame full=%d box=%d\n",
-			dy0 == 0 && dy1 == 240, rip_box);
+			all_rows(dy0, dy1), b.on[LY_RIPPLE]);
 	vm_now += midframe_skew;
-	if (dy0 < dy1 || ft_corner || toast_box || ov_box || rip_box ||
-	    bat_box)
+	if (dy0 < dy1 || ft_corner || b.on[LY_TOAST] || b.on[LY_OVERLAY] ||
+	    b.on[LY_RIPPLE] || b.on[LY_BATTERY])
 		frame_redraws++;
-	if (dy0 == 0 && dy1 == 240)
+	if (all_rows(dy0, dy1))
 		frame_fulls++;
 #endif
 
 	/* once the CRT effect has its copy, it overwrites every pixel from
 	 * that copy: the stage need not be drawn underneath */
-	if (!(crt && crt_begun)) {
-		/* 1. clear the dirty lo rows, 2. draw the items (scissor) */
-		uint16_t bg = nav_bg();	/* a Settings page may have its own */
-
-		for (y = dy0; y < dy1; y++) {
-			clear_lo(y, bg);
-			memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
-		}
-		for (i = 0; i < nit; i++)
-			r3d_draw(&items[i], dy0, dy1);
-		/* the page's own part of the 3D frame (a list's shelf) */
-		views_draw_lo(dy0, dy1);
-		/* 3. double the rows into hi */
-		gfx_double_rows(dy0, dy1);
-		/* 4. the UI, clipped to the matching hi rows. The Apps and
-		 * Settings pages set clips of their own inside the page, so
-		 * they draw only when every row is dirty (they redraw whole
-		 * on every change): drawn over an unchanged page, the
-		 * anti-aliased edges would thicken */
-		if ((!flat && dy0 < dy1) || (dy0 == 0 && dy1 == 240)) {
-			gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
-			draw_ui(textvis);
-			/* the colour page over the carousel (and over the
-			 * Game page's hints), in the same rows: the rows not
-			 * drawn again show it already, and drawn over itself
-			 * its edges would thicken */
-			if (color_page_open())
-				draw_color_page();
-			/* the Game info page over all of it (a whole frame:
-			 * it is drawn whole or not at all) */
-			if (ginfo_is_open())
-				ginfo_draw();
-			/* the press over the page; the toast and the pill
-			 * over everything */
-			gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
-			ripple_draw();
-			draw_toast_if_up();
-			overlay_draw_if_up();
-			gfx_set_clip(0, 0, 640, 480);
-		}
-		/* the readout's corner of a page: the header there again
-		 * on the page colour (nothing of the page reaches it) */
-		if (ft_corner) {
-			gfx_set_clip(FRAMETIME_X0, FRAMETIME_Y0, 640,
-				     FRAMETIME_Y1);
-			gfx_fill(FRAMETIME_X0, FRAMETIME_Y0, 640 - FRAMETIME_X0,
-				 FRAMETIME_Y1 - FRAMETIME_Y0, nav_bg());
-			draw_header();
-			gfx_set_clip(0, 0, 640, 480);
-		}
-		if (bat_box)
-			batpage_float_repaint();
-		if (rip_box)
-			ripple_repaint();
-		if (toast_box)
-			toast_repaint();
-		if (ov_box)
-			overlay_repaint();
-	}
+	if (!(crt && crt_begun))
+		render(items, nit, dy0, dy1, flat, textvis, ft_corner, &b);
 	/* the CRT effect runs on the whole frame (the copy is made once,
 	 * at the effect's first frame, when hi is complete) */
 	if (crt) {
@@ -655,51 +704,11 @@ void draw_frame(double dt)
 	/* 5. present the union of this and the previous frame's rows */
 	hy0 = 2 * dy0;
 	hy1 = 2 * dy1;
-	if (ft_corner) {
-		if (hy0 >= hy1) {
-			hy0 = FRAMETIME_Y0;
-			hy1 = FRAMETIME_Y1;
-		} else {
-			hy0 = hy0 < FRAMETIME_Y0 ? hy0 : FRAMETIME_Y0;
-			hy1 = hy1 > FRAMETIME_Y1 ? hy1 : FRAMETIME_Y1;
-		}
-	}
-	if (rip_box) {
-		if (hy0 >= hy1) {
-			hy0 = ry0;
-			hy1 = ry1;
-		} else {
-			hy0 = hy0 < ry0 ? hy0 : ry0;
-			hy1 = hy1 > ry1 ? hy1 : ry1;
-		}
-	}
-	if (toast_box) {
-		if (hy0 >= hy1) {
-			hy0 = ty0;
-			hy1 = ty1;
-		} else {
-			hy0 = hy0 < ty0 ? hy0 : ty0;
-			hy1 = hy1 > ty1 ? hy1 : ty1;
-		}
-	}
-	if (ov_box) {
-		if (hy0 >= hy1) {
-			hy0 = oy0;
-			hy1 = oy1;
-		} else {
-			hy0 = hy0 < oy0 ? hy0 : oy0;
-			hy1 = hy1 > oy1 ? hy1 : oy1;
-		}
-	}
-	if (bat_box) {
-		if (hy0 >= hy1) {
-			hy0 = by0;
-			hy1 = by1;
-		} else {
-			hy0 = hy0 < by0 ? hy0 : by0;
-			hy1 = hy1 > by1 ? hy1 : by1;
-		}
-	}
+	if (ft_corner)
+		rows_add(&hy0, &hy1, FRAMETIME_Y0, FRAMETIME_Y1);
+	for (i = 0; i < LY_N; i++)
+		if (b.on[i])
+			rows_add(&hy0, &hy1, b.y0[i], b.y1[i]);
 	if (hy0 < hy1) {
 		py0 = hy0 < prev_hy0 ? hy0 : prev_hy0;
 		py1 = hy1 > prev_hy1 ? hy1 : prev_hy1;
