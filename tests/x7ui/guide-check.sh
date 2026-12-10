@@ -185,7 +185,14 @@ chmod +x "$G/step.sh"
 sed "s#/usr/share/x7game/x7ui.sh#$SRC/x7ui.sh#" "$SAMPLES/hello/run.sh" \
 	>"$G/run-pc.sh"
 SHELLS="dash"
-[ -x /tmp/bbx/usr/bin/busybox ] && SHELLS="$SHELLS busybox"
+# the console's shell: tests/lib/common.sh's choice (X7_BUSYBOX, empty when
+# there is none or the one found ignores the PATH: X7_BUSYBOX_IGNORED)
+. "$REPO/tests/lib/common.sh"
+if [ -n "${X7_BUSYBOX:-}" ]; then
+	SHELLS="$SHELLS busybox"
+else
+	echo "SKIP: the hello app under BusyBox sh (${X7_BUSYBOX_IGNORED:+$X7_BUSYBOX_IGNORED ignores the PATH; }no usable BusyBox: X7_BUSYBOX)"
+fi
 # hello <tag> <exit> <steps...>: one run with a fresh step counter
 hello() {
 	local tag=$1 want=$2 sh got
@@ -194,7 +201,7 @@ hello() {
 	for sh in $SHELLS; do
 		rm -f "$G/steps.n"
 		if [ "$sh" = busybox ]; then
-			set -- /tmp/bbx/usr/bin/busybox sh
+			set -- "$X7_BUSYBOX" sh
 		else
 			set -- dash
 		fi
@@ -239,7 +246,7 @@ for sh in $SHELLS; do
 done
 for sh in $SHELLS; do
 	if [ "$sh" = busybox ]; then
-		/tmp/bbx/usr/bin/busybox sh -n "$SAMPLES/hello/run.sh"
+		"$X7_BUSYBOX" sh -n "$SAMPLES/hello/run.sh"
 	else
 		dash -n "$SAMPLES/hello/run.sh"
 	fi && ok "run.sh: $sh -n" || bad "run.sh: $sh -n"

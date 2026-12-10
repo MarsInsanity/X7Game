@@ -3,9 +3,10 @@
 # frontend src); override on the command line for another checkout:
 #   make SRC=/path/to/frontend/src run
 SRC ?= $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../../br2-external/package/x7-frontend/src)
-# the repository of SRC: the Storage pages' scenario lives there (this
-# directory is copied elsewhere by tests/run.sh)
-REPO ?= $(abspath $(SRC)/../../../..)
+# the repository: the Storage pages' scenarios live there (this directory
+# is copied elsewhere by tests/run.sh). X7_REPO when given (SRC may be a
+# copy outside any repository: X7_SRC), else the repository of SRC
+REPO ?= $(if $(X7_REPO),$(X7_REPO),$(abspath $(SRC)/../../../..))
 CC ?= cc
 CFLAGS = -std=gnu11 -Wall -Wextra -Werror -g -O1 \
 	-fsanitize=address,undefined -fno-omit-frame-pointer -I$(SRC)
@@ -25,6 +26,11 @@ scenario:
 		X7_SRC="$(SRC)" bash "$(REPO)/tests/storscan/reopen.sh"; \
 	else \
 		echo "SKIP: no $(REPO)/tests/storscan/reopen.sh"; \
+	fi
+	@if [ -f "$(REPO)/tests/storscan/gone.sh" ]; then \
+		X7_SRC="$(SRC)" bash "$(REPO)/tests/storscan/gone.sh"; \
+	else \
+		echo "SKIP: no $(REPO)/tests/storscan/gone.sh"; \
 	fi
 
 clean:

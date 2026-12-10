@@ -41,7 +41,9 @@ enum wkind {
 #define WF_ACTION	8	/* an info row that A does something on */
 #define WF_SECRET	16	/* the same, but no hint says so */
 
-#define WL_MAX		40
+#define WL_MAX		72	/* the most rows of a page: Customization's
+				   Systems page has a row per system (up to
+				   G_MAX_SYSTEMS, checked there) */
 #define WL_NOICON	(-1)
 
 struct wrow {

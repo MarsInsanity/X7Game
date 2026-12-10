@@ -16,8 +16,10 @@
 #include "i18n.h"
 #include "main.h"
 #include "nav.h"
+#include "pinpick.h"
 #include "radio.h"
 #include "reset.h"
+#include "security.h"
 #include "sysclock.h"
 #include "sysconf.h"
 #include "syspage.h"
@@ -282,12 +284,35 @@ static void dev_leave(struct page *p)
 		report_now();
 }
 
+/* the wheel guarded the root shell: ok when the PIN matched */
+static void usb_guard_done(int ok, void *ctx)
+{
+	(void)ctx;
+	if (!ok)
+		return;		/* the page below shows the shell still shut */
+	if (devopts_set(DEVOPT_USB_SHELL, 1))
+		set_toast(T("Could not save the setting"));
+	nav_refresh();	/* the row shows what is saved now */
+}
+
 static void dev_act(struct page *p, int ev, int id)
 {
 	if (id == V_USB || id == V_CONSOLE) {
+		int on = p->wl.rows[p->wl.focus].on;
+
+		if (id == V_USB && on && sec_pin_set()) {
+			/* the root shell is what a PIN guards: the wheel
+			 * comes up first and the shell opens only when the
+			 * PIN matched. The row sits flipped meanwhile; the
+			 * page below is filled from the saved state when
+			 * the wheel closes, so a cancel or a wrong PIN
+			 * leaves it showing the shell shut again */
+			sec_confirm_pin(T("USB debug shell"),
+					usb_guard_done, NULL);
+			return;
+		}
 		if (devopts_set(id == V_USB ? DEVOPT_USB_SHELL :
-				DEVOPT_BOOT_CONSOLE,
-				p->wl.rows[p->wl.focus].on))
+				DEVOPT_BOOT_CONSOLE, on))
 			set_toast(T("Could not save the setting"));
 	} else if (id == V_REPORT) {
 		report_step = 1;

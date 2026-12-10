@@ -383,9 +383,11 @@ static void row_act(struct page *p, int ev, int id, int k)
 		choose(page, r->pos, k == K_LEFT ? -1 : 1);
 }
 
+/* nav.c's page_key() does this for list pages; a page that draws itself
+ * (the card) gets no list events from it, so the same steps are here */
 int viewcards_page_key(struct page *p, int k)
 {
-	int ev = wl_key(&p->wl, k), id = p->wl.ev_id;
+	int ev = wl_key(&p->wl, k), id = p->wl.ev_id, depth;
 
 	if (ev == WL_NONE)
 		return 0;	/* B closes the page, as on every list */
@@ -399,13 +401,15 @@ int viewcards_page_key(struct page *p, int k)
 		if (wl_focus_box(&p->wl, &x, &y, &w, &h, &c0, &c1))
 			ripple_press(x, y, w, h, 0, C_INK, c0, c1);
 	}
+	depth = nav_depth();
 	if (row_page(id) >= 0)
 		row_act(p, ev, id, k);
 	else if (p->def->act)
 		p->def->act(p, ev, id);
-	/* what changed shows; a page that opened over this one is left
-	 * alone (this one is built again when it is back) */
-	if (state == ST_PAGE && p->def->build)
+	/* what changed shows - only while this page is still the one up: a
+	 * page that opened over it (with or without its slide) or closed it
+	 * is left alone; this one is built again when it is back */
+	if (state == ST_PAGE && nav_depth() == depth && p->def->build)
 		p->def->build(p);
 	return 1;
 }

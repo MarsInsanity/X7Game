@@ -66,8 +66,15 @@
 /* 2: a state's picture is no longer counted as a state; 3: the strict
  * state names, the child-mode saves; 4: every folder walked (a cache of
  * 3 can miss whole system folders), the unmatched, allocated and skipped
- * numbers */
-#define CACHE_VERSION	4u
+ * numbers; 5: the card's used bytes in the header, whole save keys up
+ * to STORS_KEY_MAX (a cache of 4 has keys cut at 63 bytes) */
+#define CACHE_VERSION	5u
+/* a file name and its NUL: a name is at most 255 bytes, so a key made
+ * from one in a buffer of this size is never cut */
+#define NAME_BUF	256
+/* the changed check's slack on the card's used bytes: the cache file's
+ * own size is added (writing it moves used after the scan) */
+#define USED_SLACK	(8ULL << 20)
 #define CACHE_HDR_SIZE	80u
 #define CACHE_MAGIC	"X7STOR1"
 
@@ -101,7 +108,7 @@
 /* a save state or a save file in the delete-old list */
 struct st_state {
 	char path[192];
-	char grp[320];
+	char grp[448];	/* its folder (< 192) / its key (< 256) */
 	uint64_t bytes;
 	int64_t mtime;
 };
@@ -119,6 +126,8 @@ struct stors_result {
 	uint64_t child_bytes;	/* within STORS_SAVES: saves-child/ */
 	uint32_t child_files;
 	uint64_t card_total;	/* statvfs total when scanned */
+	uint64_t card_used;	/* statvfs used when the walk ended (for the
+				   changed check; not part of the hash) */
 	uint64_t unmatched;	/* within STORS_GAMES: given to no game */
 	uint64_t alloc;		/* what the walked files and folders take
 				   on the card, whole clusters */
@@ -537,6 +546,7 @@ static void result_clear(struct stors_result *r)
 	r->child_bytes = 0;
 	r->child_files = 0;
 	r->card_total = 0;
+	r->card_used = 0;
 	r->unmatched = 0;
 	r->alloc = 0;
 	r->skipped = 0;
@@ -594,8 +604,10 @@ static void watch_add(struct stors_result *r, const char *rel, int64_t mtime)
 	int i;
 
 	/* the storage cache itself lives in system/: writing it moves the
-	 * folder's stamp and would make every visit look changed */
-	if (!strcmp(rel, "system"))
+	 * folder's stamp and would make every visit look changed; and
+	 * RetroArch writes its config and logs under system/ after every
+	 * game (the used bytes still notice a real change there) */
+	if (!strcmp(rel, "system") || !strncmp(rel, "system/", 7))
 		return;
 	if (r->nwatch >= STORS_MAX_WATCH)
 		return;
@@ -610,6 +622,16 @@ static void watch_add(struct stors_result *r, const char *rel, int64_t mtime)
 }
 
 /* --------------------------------------------------------- the games */
+
+/* a save folder or content name into a game's field, lowercase: whole or
+ * not at all (a cut name could be another game's whole one) */
+static void set_key(char dst[STORS_KEY_MAX], const char *src)
+{
+	if (strlen(src) >= STORS_KEY_MAX)
+		dst[0] = 0;
+	else
+		lower_str(dst, STORS_KEY_MAX, src);
+}
 
 static int game_new(struct storscan *s, const char *name, const char *rel,
 		    const char *savedir, const char *key, int prio)
@@ -628,8 +650,8 @@ static int game_new(struct storscan *s, const char *name, const char *rel,
 	copy_str(g->sys, sizeof(g->sys), s->cur_sys);
 	display_name(g->name, sizeof(g->name), name);
 	copy_str(g->file, sizeof(g->file), rel);
-	lower_str(g->savedir, sizeof(g->savedir), savedir);
-	lower_str(g->key, sizeof(g->key), key);
+	set_key(g->savedir, savedir);
+	set_key(g->key, key);
 	g->key_prio = (uint8_t)prio;
 	return r->ngames++;
 }
@@ -969,7 +991,7 @@ static void resolve_pending(struct storscan *s)
 		if (g < 0 && !s->saw_sheet &&
 		    (ext_is(nm, "bin") || ext_is(nm, "img") ||
 		     ext_is(nm, "raw"))) {
-			char key[128];
+			char key[NAME_BUF];
 
 			if (!rel_join(s->wrel, sizeof(s->wrel), s->cur_rel,
 				      nm)) {
@@ -1009,6 +1031,8 @@ static void key_index_build(struct storscan *s)
 		uint32_t h = (uint32_t)str_hash(g->savedir, g->key) &
 			     (STORS_KHASH - 1);
 
+		if (!g->savedir[0] || !g->key[0])
+			continue;	/* a name too long: no saves */
 		while (s->khash[h] >= 0)
 			h = (h + 1) & (STORS_KHASH - 1);
 		s->khash[h] = i;
@@ -1021,6 +1045,8 @@ static int game_by_key(const struct storscan *s, const char *dir,
 	uint32_t h = (uint32_t)str_hash(dir, key) & (STORS_KHASH - 1);
 	int guard = 0;
 
+	if (!dir[0] || !key[0])
+		return -1;
 	while (s->khash[h] >= 0) {
 		const struct stors_game *g = &s->work.games[s->khash[h]];
 
@@ -1075,7 +1101,7 @@ static int is_state_thumb(const char *name)
 /* the name RetroArch/PCSX4All use for a state, without its slot */
 static void state_key(char *dst, size_t n, const char *rel, const char *name)
 {
-	char buf[128];
+	char buf[NAME_BUF];
 	char *dot;
 
 	copy_str(buf, sizeof(buf), name);
@@ -1123,7 +1149,7 @@ static void state_key(char *dst, size_t n, const char *rel, const char *name)
  * card slot before the extension */
 static void save_key(char *dst, size_t n, const char *name)
 {
-	char buf[128];
+	char buf[NAME_BUF];
 	char *dot;
 
 	copy_str(buf, sizeof(buf), name);
@@ -1145,7 +1171,7 @@ static void save_key(char *dst, size_t n, const char *name)
 static void save_match(struct storscan *s, const char *rel, const char *name,
 		       uint64_t bytes)
 {
-	char dir[128], key[128], low[128], lowkey[128];
+	char dir[NAME_BUF], key[NAME_BUF], low[NAME_BUF], lowkey[NAME_BUF];
 	const char *p;
 	const char *slash;
 	int state = is_state_name(rel, name);
@@ -1476,10 +1502,10 @@ static void game_folder_file(struct storscan *s, const char *name,
 	g = &s->work.games[s->cur_game];
 	g->game_bytes += bytes;
 	if (startable_prio(name) > g->key_prio) {
-		char key[128];
+		char key[NAME_BUF];
 
 		stem_of(key, sizeof(key), name);
-		lower_str(g->key, sizeof(g->key), key);
+		set_key(g->key, key);
 		g->key_prio = (uint8_t)startable_prio(name);
 	}
 }
@@ -1501,7 +1527,7 @@ static void system_entry(struct storscan *s, const char *rel,
 		return;
 	}
 	if (is_sheet(name)) {
-		char key[128];
+		char key[NAME_BUF];
 		int prio = startable_prio(name);
 
 		stem_of(key, sizeof(key), name);
@@ -1520,7 +1546,7 @@ static void system_entry(struct storscan *s, const char *rel,
 		return;
 	}
 	{
-		char key[128];
+		char key[NAME_BUF];
 
 		stem_of(key, sizeof(key), name);
 		g = game_new(s, name, rel, s->cur_sys, key, 1);
@@ -1564,7 +1590,7 @@ static void one_entry(struct storscan *s, const struct dirent *de)
 				game = -1;
 			} else {
 				/* a game folder: it is one game */
-				char key[128];
+				char key[NAME_BUF];
 
 				lower_str(key, sizeof(key), name);
 				game = game_new(s, name, rel, name, key, 0);
@@ -1838,7 +1864,7 @@ static void cache_header(FILE *f, const struct stors_result *r)
 	put_u64(f, r->card_total);
 	put_u64(f, r->hash);
 	put_u64(f, (uint64_t)time(NULL));
-	put_u64(f, 0);
+	put_u64(f, r->card_used);
 	fwrite(pad, 1, 4, f);
 }
 
@@ -1985,73 +2011,11 @@ static void save_one(struct storscan *s)
 		save_fail(s);
 }
 
-int storscan_save_cache(struct storscan *s)
-{
-	char tmp[360];
-	FILE *f;
-	int i, j, ok;
-
-	if (!s->have_root || !s->view.games || s->scanning || s->saving)
-		return 0;
-	snprintf(tmp, sizeof(tmp), "%s.tmp", s->cache);
-	f = fopen(tmp, "wb");
-	if (!f)
-		return 0;
-	cache_header(f, &s->view);
-	for (i = 0; i < STORS_CATS; i++) {
-		put_u64(f, s->view.cats[i].bytes);
-		put_u32(f, s->view.cats[i].files);
-	}
-	put_u64(f, s->view.saves_bytes);
-	put_u64(f, s->view.states_bytes);
-	put_u64(f, s->view.child_bytes);
-	put_u32(f, s->view.child_files);
-	put_u64(f, s->view.unmatched);
-	put_u64(f, s->view.alloc);
-	put_u32(f, s->view.skipped);
-	for (i = 0; i < s->view.ngames; i++) {
-		const struct stors_game *g = &s->view.games[i];
-
-		put_str(f, g->sys);
-		put_str(f, g->name);
-		put_str(f, g->file);
-		put_str(f, g->savedir);
-		put_str(f, g->key);
-		put_u64(f, g->game_bytes);
-		put_u64(f, g->save_bytes);
-		put_u64(f, g->state_bytes);
-		put_u32(f, g->saves);
-		put_u32(f, g->states);
-		put_u32(f, g->key_prio);
-	}
-	for (i = 0; i < (int)(sizeof(list_cats) / sizeof(list_cats[0])); i++) {
-		int c = list_cats[i];
-
-		for (j = 0; j < s->view.nlist[c]; j++) {
-			put_u64(f, s->view.list[c][j].bytes);
-			put_u64(f, (uint64_t)s->view.list[c][j].mtime);
-			put_str(f, s->view.list[c][j].path);
-		}
-	}
-	for (i = 0; i < s->view.nwatch; i++) {
-		put_u64(f, (uint64_t)s->view.watch[i].mtime);
-		put_str(f, s->view.watch[i].path);
-	}
-	ok = !ferror(f) && !fflush(f) && !fsync(fileno(f));
-	if (fclose(f))
-		ok = 0;
-	if (!ok || rename(tmp, s->cache)) {
-		unlink(tmp);
-		return 0;
-	}
-	return 1;
-}
-
 int storscan_load_cache(struct storscan *s)
 {
 	char path[360], magic[9], pad[4];
 	uint32_t version, hdr, ngames, nwatch, nl[5];
-	uint64_t card_total, hash, when, extra;
+	uint64_t card_total, hash, when, card_used;
 	FILE *f;
 	int i, j;
 
@@ -2069,10 +2033,9 @@ int storscan_load_cache(struct storscan *s)
 		if (get_u32(f, &nl[i]))
 			goto bad;
 	if (get_u64(f, &card_total) || get_u64(f, &hash) ||
-	    get_u64(f, &when) || get_u64(f, &extra))
+	    get_u64(f, &when) || get_u64(f, &card_used))
 		goto bad;
 	(void)when;
-	(void)extra;
 	if (fread(pad, 1, 4, f) != 4)
 		goto bad;
 	if (version != CACHE_VERSION || hdr != CACHE_HDR_SIZE ||
@@ -2094,6 +2057,7 @@ int storscan_load_cache(struct storscan *s)
 
 	result_clear(&s->view);
 	s->view.card_total = card_total;
+	s->view.card_used = card_used;
 	for (i = 0; i < STORS_CATS; i++) {
 		uint64_t b;
 		uint32_t n;
@@ -2172,6 +2136,18 @@ bad_nofile:
 	return 0;
 }
 
+/* the used bytes moved by more than the slack (8 MB and what the cache
+ * file itself takes on the card) */
+static int used_moved(const struct storscan *s, uint64_t now, uint64_t then)
+{
+	uint64_t slack = USED_SLACK, d = now > then ? now - then : then - now;
+	struct stat st;
+
+	if (!stat(s->cache, &st))
+		slack += alloc_of(&st);
+	return d > slack;
+}
+
 int storscan_changed(struct storscan *s)
 {
 	char abs[600];
@@ -2183,11 +2159,14 @@ int storscan_changed(struct storscan *s)
 		return 1;
 	if (storscan_card(s, &total, &used, &freeb))
 		return 1;
-	(void)used;
 	(void)freeb;
 	if (total != s->view.card_total)
 		return 1;
 	if (s->view.nwatch == 0)
+		return 1;
+	/* files added, removed or grown deep in a folder, or rewritten in
+	 * place, move no watched stamp: the card's used bytes say it */
+	if (used_moved(s, used, s->view.card_used))
 		return 1;
 	for (i = 0; i < s->view.nwatch; i++) {
 		if (abs_of(s, s->view.watch[i].path, abs, sizeof(abs)) ||
@@ -2211,6 +2190,12 @@ static void finish_scan(struct storscan *s)
 	walk_free(s);
 	s->scanning = 0;
 	s->progress = 999;
+	{
+		uint64_t total, used, freeb;
+
+		if (!storscan_card(s, &total, &used, &freeb))
+			s->work.card_used = used;
+	}
 
 	qsort(s->work.games, (size_t)s->work.ngames,
 	      sizeof(s->work.games[0]), by_game);
@@ -2232,11 +2217,19 @@ static void finish_scan(struct storscan *s)
 	s->work.hash = result_hash(&s->work);
 
 	if (s->view_valid && s->view.hash == s->work.hash) {
-		/* same card, same files: the cache on screen was right */
+		/* same card, same files: the cache on screen was right. Its
+		 * used bytes are brought up to date (written again when they
+		 * moved past the slack, or every visit would scan again) */
+		int stale = used_moved(s, s->work.card_used,
+				       s->view.card_used);
+
+		s->view.card_used = s->work.card_used;
 		result_free(&s->work);
 		s->have_work = 0;
 		s->changed = 0;
 		s->progress = 1000;
+		if (stale)
+			start_save(s);
 		return;
 	}
 	tmp = s->view;
@@ -2628,11 +2621,13 @@ int storscan_clear_cache(struct storscan *s, int dry_run,
 static void state_collect_add(struct st_state *v, int *n, const char *rel,
 			      const char *name, uint64_t bytes, int64_t mtime)
 {
-	char dir[160], key[128];
+	char dir[sizeof(v->path)], key[NAME_BUF];
 	const char *slash;
 
-	if (*n >= STORS_MAX_STATES)
+	if (*n >= STORS_MAX_STATES) {
+		(*n)++;		/* counted, not kept: the caller says partly */
 		return;
+	}
 	slash = strrchr(rel, '/');
 	/* a path longer than the list holds is left alone: a cut path
 	 * could name another file, and this list is for deleting */
@@ -2717,6 +2712,13 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 	if (!v)
 		return -1;
 	state_collect(s, "saves", 0, v, &n);
+	if (n > STORS_MAX_STATES) {
+		/* more than one go takes: these are sorted out (never one of
+		 * a game's newest: those of the rest are newer or not
+		 * there), the others wait for the next go, and it is said */
+		n = STORS_MAX_STATES;
+		rc = -1;
+	}
 	if (n > 1)
 		qsort(v, (size_t)n, sizeof(v[0]), by_state);
 	for (i = 0; i < n; ) {
@@ -2791,7 +2793,8 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 	if (!d)
 		return depth ? -1 : 0;	/* no saves/ at all: nothing to do */
 	while ((de = readdir(d))) {
-		char dir[128], key[128], low[128], lowkey[128];
+		char dir[NAME_BUF], key[NAME_BUF], low[NAME_BUF];
+		char lowkey[NAME_BUF];
 		const char *p, *slash;
 		int state;
 
@@ -2864,7 +2867,7 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 		return 0;	/* no saves at all: nothing to do */
 	rc = 0;
 	while ((de = readdir(d))) {
-		char low[128], rel[300];
+		char low[NAME_BUF], rel[300];
 
 		if (de->d_name[0] == '.')
 			continue;
