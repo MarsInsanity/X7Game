@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * setpages - the Settings list, and the pages that open from it that are
- * small: Security lists what it will hold as rows that are not there yet,
- * Battery says that its page is coming. Storage is storage.c, Display is
- * dispage.c, Customization is custpage.c, System is syspage.c, About is
- * about.c.
+ * small: Security lists what it will hold as rows that are not there yet.
+ * Storage is storage.c, Display is dispage.c, Customization is custpage.c,
+ * System is syspage.c, About is about.c, Battery is batpage.c.
  */
 #include <stdio.h>
 
 #include "about.h"
+#include "batpage.h"
 #include "custpage.h"
 #include "dispage.h"
 #include "i18n.h"
@@ -76,7 +76,7 @@ static void settings_act(struct page *p, int ev, int id)
 {
 	switch (id) {
 	case E_BATTERY:
-		nav_push(&pd_battery, NULL);
+		nav_push(&pd_batpage, NULL);
 		break;
 	case E_STORAGE:
 		nav_push(&pd_storage, NULL);
@@ -106,28 +106,6 @@ const struct page_def pd_settings = {
 };
 
 /* ------------------------------------------- the pages to come */
-
-/* a page that is not made yet: one line, in the middle of the screen */
-static void coming(struct page *p, const char *what)
-{
-	char line[64];
-
-	wl_begin(&p->wl, p->wl.view_top);
-	wl_spacer(&p->wl, 150, 0);
-	snprintf(line, sizeof(line), T("The %s page is coming soon."),
-		 T(what));
-	wl_text(&p->wl, line);
-	wl_end(&p->wl);
-}
-
-static void battery_build(struct page *p)
-{
-	coming(p, "Battery");
-}
-
-
-const struct page_def pd_battery = { .name = N_("Battery"),
-				     .build = battery_build };
 
 static void security_build(struct page *p)
 {

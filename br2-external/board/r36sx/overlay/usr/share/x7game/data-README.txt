@@ -8,6 +8,8 @@ once it exists, also when you flash a newer X7 Game image onto the card
   roms\<system>\   your games, one folder per system (RecalBox names):
                    nes, snes, gb, gbc, gba, megadrive, mastersystem,
                    gamegear, pcengine, psx, neogeo, mame, fbneo, ...
+                   (mame and fbneo: arcade games, run by FB Alpha 2012:
+                   CPS-1, CPS-2 and Neo Geo sets, by their zip names)
   bios\            BIOS files some systems need (e.g. PlayStation)
   saves\           game saves and save states
   screenshots\     screenshots

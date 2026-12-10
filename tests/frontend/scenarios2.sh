@@ -256,8 +256,8 @@ echo /boot/x7game/logs/bugreport-20261209-120000.txt
 exit 0
 EOF
 chmod +x "$PGROOT/run/fake-bugreport"
-run2 dvrep "$DEV,D,D,D,A,sDV-creating,w16,sDV-creating2,w400,sDV-saved,q" \
-    X7FE_FAKE_BUGREPORT="$PGROOT/run/fake-bugreport"
+run2 dvrep "$DEV,D,D,D,w300,A,w200,sDV-creating,w800,sDV-saved,q" \
+    X7FE_FAKE_BUGREPORT="$PGROOT/run/fake-bugreport" X7FE_BUGREPORT_HOLD_MS=500
 cp "$PGROOT/run/bugreport-args" "$LOG/dvrep.args" 2>/dev/null
 # it fails (no boot partition: 1), or cannot be run at all
 fresh
@@ -361,7 +361,7 @@ for m in all off peron peroff; do
 	fresh; labels
 	case $m in
 	all) games_cfg "$OWN"'*\t*\tauto_colors\ton\n' ;;
-	off) games_cfg "$OWN" ;;
+	off) games_cfg "$OWN"'*\t*\tauto_colors\toff\n' ;;
 	peron) games_cfg "$OWN"'*\t*\tauto_colors\tsystem\nsnes\t*\tauto_colors\ton\n' ;;
 	peroff) games_cfg "$OWN"'*\t*\tauto_colors\tsystem\npsx\t*\tauto_colors\ton\n' ;;
 	esac
@@ -369,13 +369,13 @@ for m in all off peron peroff; do
 done
 # the mode changed on the page: the carousel follows at once
 fresh; labels; games_cfg "$OWN"
-run2 cu_live "w300,A,w1300,R,w800,sCU-live-sonic-before,R1,w500,R1,w600,D,D,D,A,w500,sCU-L-page-off,A,w500,sCU-L-mode-list,U,U,A,w500,sCU-L-page-all,B,w500,L1,w500,L1,w800,sCU-live-sonic-after,L,w800,sCU-live-mario-after,q"
+run2 cu_live "w300,A,w1300,R,w800,sCU-live-sonic-before,R1,w500,R1,w600,D,D,D,A,w500,D,D,sCU-L-page-off,A,w500,sCU-L-mode-list,U,U,A,w500,sCU-L-page-all,B,w500,L1,w500,L1,w800,sCU-live-sonic-after,L,w800,sCU-live-mario-after,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_live.games"
 # the page, the systems and the reset's confirmation, both themes
 for th in L D; do
 	fresh; labels; games_cfg "$OWN"'*\t*\tauto_colors\tsystem\n'
 	[ $th = D ] && cfg_add theme=dark
-	run2 cu_sys$th "R1,w500,R1,w600,sCU-$th-settings-list,D,D,D,A,w500,sCU-$th-page,D,A,w500,sCU-$th-systems,A,w300,sCU-$th-systems-first-on,B,w500,D,A,w500,sCU-$th-reset-confirm,B,w500,q"
+	run2 cu_sys$th "R1,w500,R1,w600,sCU-$th-settings-list,D,D,D,A,w500,D,D,sCU-$th-page,D,A,w500,sCU-$th-systems,A,w300,sCU-$th-systems-first-on,B,w500,D,A,w500,sCU-$th-reset-confirm,B,w500,q"
 	cp "$PGROOT/$GAMESCFG" "$LOG/cu_sys$th.games"
 done
 # Reset cartridge colors: Cancel changes nothing; Reset removes the games'
@@ -383,22 +383,54 @@ done
 RSEED='# frontend choices\nsnes\tmario.smc\tcolor\tblue\nsnes\tsonic.smc\tcolor\tgreen\nfbneo\t*\temulator\tfbalpha2012_neogeo\n*\t*\tauto_colors\ton\nsnes\t*\tauto_colors\ton\nfuture\t*\tfuturekey\t1\n'
 fresh; labels; games_cfg "$RSEED"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu.games.before"
-run2 cu_cancel "R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,sCU-L-reset-cancel-picked,A,w500,q"
+run2 cu_cancel "R1,w500,R1,w600,D,D,D,A,w500,D,D,D,A,w500,sCU-L-reset-cancel-picked,A,w500,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_cancel.games"
 fresh; labels; games_cfg "$RSEED"
-run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,D,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
+run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,A,w500,D,D,D,A,w500,D,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_reset.games"
 # the switch in Home's options (for the selected system, SNES)
 for m in all off peron; do
 	fresh; labels
 	case $m in
 	all) games_cfg '*\t*\tauto_colors\ton\n' ;;
-	off) games_cfg '' ;;
+	off) games_cfg '*\t*\tauto_colors\toff\n' ;;
 	peron) games_cfg '*\t*\tauto_colors\tsystem\nsnes\t*\tauto_colors\ton\npsx\t*\tauto_colors\ton\n' ;;
 	esac
 	run2 cut_$m "w300,X,w100,D,w100,sCU-auto-row-$m,A,w100,sCU-auto-row-$m-after,B,w300,q"
 	cp "$PGROOT/$GAMESCFG" "$LOG/cut_$m.games"
 done
+# the same from the default (nothing stored): the default is written out
+# first, then SNES joins the Game Boys
+fresh; labels; games_cfg ''
+run2 cut_def "w300,X,w100,D,w100,A,w100,B,w300,q"
+cp "$PGROOT/$GAMESCFG" "$LOG/cut_def.games"
+
+# ------------------------------------- CO: the cartridge colours' default
+echo "== CO: the default: Per system, the Game Boys on =="
+gameboys() {
+	mkdir -p "$PGROOT/share/roms/gb" "$PGROOT/share/roms/gbc" "$PGROOT/share/roms/gba"
+	printf 'gb' >"$PGROOT/share/roms/gb/tetris.gb"
+	printf 'gbc' >"$PGROOT/share/roms/gbc/pocket.gbc"
+	printf 'gba' >"$PGROOT/share/roms/gba/minish.gba"
+}
+SYSLIST="R1,w500,R1,w600,D,D,D,A,w500,D,D,sCO-page,D,A,w500,sCO-systems,q"
+# nothing stored: Per system on the page, the three on, SNES not
+fresh; gameboys; games_cfg ''
+run2 co_def "$SYSLIST"
+# a stored choice wins: the old one-switch file (All), an explicit Off
+fresh; gameboys; games_cfg '*\t*\tauto_colors\ton\n'
+run2 co_all "w300,A,w1300,q"
+fresh; gameboys; games_cfg '*\t*\tauto_colors\toff\n'
+run2 co_off "w300,A,w1300,q"
+# explicit Per system with only SNES: the Game Boys stay off
+fresh; gameboys; games_cfg '*\t*\tauto_colors\tsystem\nsnes\t*\tauto_colors\ton\n'
+run2 co_per "$SYSLIST"
+# Reset all settings: the default again
+fresh; gameboys; games_cfg '*\t*\tauto_colors\toff\n'
+run2 co_reset "$SYSTEM,D,D,D,D,A,w500,D,w100,A,w500,q"
+cp "$PGROOT/$GAMESCFG" "$LOG/co_reset.games"
+# ... and what the next start finds
+run2 co_reset2 "$SYSLIST"
 
 # ------------------------------------------- MM: Reduce motion Mild
 echo "== MM: Reduce motion Mild =="
@@ -739,7 +771,7 @@ cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
 </gameList>
 EOF
 printf '<gameList><game><path>./Chrono Cross</path><name>Chrono Cross</name><rating>inf</rating><releasedate>19991118</releasedate></game></gameList>\n' >"$PGROOT/share/roms/psx/gamelist.xml"
-printf '<gameList><game><path>./game1.zip</path><name>Game One</name><rating>nan</rating></game><game><path>./game2.zip</path><name>Game Two</name><rating>0x1p-1</rating></game></gameList>\n' >"$PGROOT/share/roms/fbneo/gamelist.xml"
+printf '<gameList><game><path>./mslug.zip</path><name>Game One</name><rating>nan</rating></game><game><path>./sf2ce.zip</path><name>Game Two</name><rating>0x1p-1</rating></game></gameList>\n' >"$PGROOT/share/roms/fbneo/gamelist.xml"
 run2 rvgl "w300,A,w1300,X,w200,A,w400,B,B,w300,R,w800,X,w200,A,w400,B,B,w300,B,w1200,R,A,w1300,B,w1200,R,A,w1300,R,w600,q"
 
 # ------------------------------------------------------------ T: toasts
@@ -854,10 +886,14 @@ fresh
 rm -rf "$PGROOT/share/roms/"*
 run2 eg_empty "$EGG,A,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w9000,D,w100,A,w300,sEG-empty,q" \
     X7FE_EGG_AUTO=1 X7FE_EGG_STOP=1 X7FE_EGG_OVER_MS=300
-# Reduce motion Max: no rock
+# Reduce motion Max: a punch still rocks it (the answer to the press),
+# for as long as without Reduce motion (about 1.5 s); at rest nothing
+# moves (the two rest pictures fall between the rock's end and the next
+# bubble, at 2.2 s); the game after it moves as always
 fresh
 cfg_add reduce_motion=2
-run2 eg_rm "$EGG,sEG-rm-0,A,w48,sEG-rm-1,w300,sEG-rm-2,q"
+run2 eg_rm "$EGG,sEG-rm-0,A,w48,sEG-rm-1,w100,sEG-rm-2,w1500,sEG-rm-rest,w450,sEG-rm-rest2,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w200,sEG-rm-g1,w300,sEG-rm-g2,q" \
+    X7FE_EGG_AUTO=1
 # the game-over panel's random game: the launch the Game page makes
 fresh
 run2 eg_rand "$EGG,A,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w40000,D,w100,sEG-over-random,A,w9000,q" \
@@ -984,6 +1020,48 @@ for lang in de ja; do
 	run2 st_$lang "$STOR,sST-$lang-main,A,w600,D,D,w300,sST-$lang-games,X,w300,sST-$lang-gopts,D,A,w300,sST-$lang-confirm,B,B,B,w600,X,w300,sST-$lang-clean,B,R,R,R,R,R,R,A,w600,sST-$lang-bios,q" \
 	    $STCARD
 done
+
+# ------------------------------------------ EMPTY: the Games tab, no games
+echo "== EMPTY: no games yet =="
+no_roms() { rm -rf "$PGROOT/share/roms/"*; }
+for th in light dark; do
+	fresh; no_roms
+	[ $th = dark ] && cfg_add theme=dark
+	T=$(echo ${th:0:1} | tr a-z A-Z)
+	run2 empty$T "w800,sEMPTY-$T-0,w300,sEMPTY-$T-1,w500,sEMPTY-$T-2,w2400,q"
+done
+# the same with every frame drawn whole: the rows-only frames must agree
+fresh; no_roms
+run2 emptyF "w800,sEMPTYF-L-0,w300,sEMPTYF-L-1,w500,sEMPTYF-L-2,q" X7FE_FULLDIRTY=1
+# Reduce motion: Max still, Mild slower and shorter
+fresh; no_roms
+cfg_add reduce_motion=2
+run2 empty_max "w800,sEMPTY-max-0,w700,sEMPTY-max-1,q"
+fresh; no_roms
+cfg_add reduce_motion=1
+run2 empty_mild "w800,sEMPTY-mild-0,w600,sEMPTY-mild-1,q"
+# every language: the glyphs, and the subtitle's lines of even width
+for lang in de ja zh-CN ru fr es it pt-BR; do
+	fresh; no_roms
+	# the still moment (Max): the layout, the file resting on its row
+	cfg_add language=$lang reduce_motion=2
+	run2 empty_$lang "w800,sEMPTY-$lang,q"
+	[ $lang = de ] || [ $lang = ja ] &&
+		run2 empty_${lang}_still "w800,A,w600,sEMPTY-$lang-still,q"
+done
+# SCAN AGAIN (A): main.c's two hook lines (handle_key, tick_state) call
+# emptyhome; until they are in, this part says it is skipped
+if grep -q emptyhome_look_again "$SRC/main.c"; then
+	fresh; no_roms
+	run2 empty_still "w800,A,w600,sEMPTY-still,q" \
+	    X7FE_SCAN_AGAIN_SH="sleep 0"
+	# games copied to the card while the page was up: Home shows them
+	fresh; no_roms
+	run2 empty_found "w800,A,w900,sEMPTY-found,q" \
+	    X7FE_SCAN_AGAIN_SH="cp -a '$PGBASE/share/roms/snes' '$PGROOT/share/roms/'"
+else
+	echo "SKIP: EMPTY SCAN AGAIN - main.c has no emptyhome hook yet"
+fi
 
 echo "== page checks 2 (files) =="
 python3 "$PGDIR/pgcheck2.py" "$OUT" "$LOG" "$PGROOT" || fail=1

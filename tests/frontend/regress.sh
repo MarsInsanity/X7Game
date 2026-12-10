@@ -54,8 +54,10 @@ printf 'mario' >"$R/share/roms/snes/mario.smc"
 printf 'sonic' >"$R/share/roms/snes/sonic.smc"
 printf 'zelda' >"$R/share/roms/snes/zelda.smc"
 printf 'cue'   >"$R/share/roms/psx/Chrono Cross/game.cue"
-printf 'zip1'  >"$R/share/roms/fbneo/game1.zip"
-printf 'zip2'  >"$R/share/roms/fbneo/game2.zip"
+# arcade sets the cores run: a name no core knows is "not supported"
+# and never starts
+printf 'zip1'  >"$R/share/roms/fbneo/mslug.zip"
+printf 'zip2'  >"$R/share/roms/fbneo/sf2ce.zip"
 printf 'save'  >"$R/share/saves/keepme.srm"
 
 # the snes gamelist: a comment that must survive every write, Mario and
@@ -235,7 +237,7 @@ ck "the mario entry remains" \
 # run E: the launch line and the two choices the cycles saved
 echo "== filesystem checks after run E =="
 ck "the launch used the game's own emulator" \
-   grep -qF "launching $R/share/roms/fbneo/game1.zip on fbalpha2012_cps2" \
+   grep -qF "launching $R/share/roms/fbneo/mslug.zip on fbalpha2012_cps2" \
    "$LOG/e.err"
 ck "the choices file kept its comment" \
    grep -q '^# frontend choices$' "$R/share/system/frontend-games.cfg"
@@ -243,7 +245,7 @@ ck "the system default line is the last cycled emulator" \
    grep -qP '^fbneo\t\*\temulator\tfbalpha2012_neogeo$' \
    "$R/share/system/frontend-games.cfg"
 ck "the game's own line is cps2" \
-   grep -qP '^fbneo\tgame1\.zip\temulator\tfbalpha2012_cps2$' \
+   grep -qP '^fbneo\tmslug\.zip\temulator\tfbalpha2012_cps2$' \
    "$R/share/system/frontend-games.cfg"
 ck "the state file remembers the launch" \
    grep -q '^system=fbneo$' "$R/share/system/frontend.state"

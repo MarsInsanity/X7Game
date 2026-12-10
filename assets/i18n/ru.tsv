@@ -1,6 +1,7 @@
 # Russian - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" is there already. Replace it?	"%s" уже есть. Заменить?
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": будет удалено %d состояние (%s). Игра, сохранения и сохранения детского режима останутся. | "%s": будут удалены %d состояния (%s). Игра, сохранения и сохранения детского режима останутся. | "%s": будут удалены %d состояний (%s). Игра, сохранения и сохранения детского режима останутся.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": файл игры и её изображение удаляются из X7DATA. Сохранения и состояния останутся, как и сохранения детского режима.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": файл игры, изображение и %d файл сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": файл игры, изображение и %d файла сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": файл игры, изображение и %d файлов сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить.
@@ -10,6 +11,8 @@
 %d files	%d файл | %d файла | %d файлов
 %d Games	%d игра | %d игры | %d игр
 %d games	%d игра | %d игры | %d игр
+%d h ago	%d ч назад
+%d min ago	%d мин назад
 %d old save state deleted: %s freed	Удалено %d старое состояние: освобождено %s | Удалено %d старых состояния: освобождено %s | Удалено %d старых состояний: освобождено %s
 %d save states	%d состояние | %d состояния | %d состояний
 %d saves	%d сохранение | %d сохранения | %d сохранений
@@ -19,6 +22,8 @@
 %d:%02d:%02d PM	%d:%02d:%02d ПП
 %d:%02dAM	%d:%02d ДП
 %d:%02dPM	%d:%02d ПП
+%dh %02dm	%d ч %02d мин
+%dm	%d мин
 %s of %s	%s из %s
 %s used	%s занято
 %s · %d%% of the card	%s · %d%% карты
@@ -26,19 +31,28 @@
 - the display settings: brightness, auto-dim and auto-sleep	- настройки экрана: яркость, авто-затемнение и авто-сон
 - the per-game choices: emulators and cartridge colors	- выбор для каждой игры: эмуляторы и цвета картриджа
 - the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- системные настройки: тема, уменьшение анимации, формат часов, имя устройства и остальное из x7-settings.cfg
+1 h	1 ч
 1 min	1 мин
 10 min	10 мин
+12h	12 ч
+2 h	2 ч
 2 min	2 мин
 24-hour clock	24-часовой формат
+24h ago	24 ч назад
 3 min	3 мин
 30 min	30 мин
 30 s	30 с
+4 h	4 ч
 5 min	5 мин
+8 h	8 ч
 < %s >	< %s >
+A file for a PC, in x7game/logs	Файл для ПК в x7game/logs
 A game is already running (started from the USB shell?)	Игра уже запущена (запущена из USB-оболочки?)
 A readout in the corner, in ms	Показатель в углу, в мс
+A root shell on the USB cable	Оболочка root по USB-кабелю
 A: hop. Every hop uses some battery.	A: прыжок. Каждый прыжок расходует немного заряда.
 About handheld	О устройстве
+Active %s	Активно %s
 All systems	Все системы
 ALPHABETIC	ПО АЛФАВИТУ
 AM	ДП
@@ -46,6 +60,7 @@ AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Запущен эмулятор: настройки RetroArch не сброшены
 Applications	Приложения
 Apps	Приложения
+At %d%%	При %d%%
 Attribution	Атрибуция
 Auto	Авто
 Auto-dim	Авто-затемнение
@@ -55,6 +70,9 @@ Automatic colors from the pictures	Автоцвета по изображени�
 BACK	НАЗАД
 Back	Назад
 Battery	Аккумулятор
+Battery low	Низкий заряд
+Battery low: %d%%	Низкий заряд: %d%%
+Battery percentage	Заряд в процентах
 Best: %d	Рекорд: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Файлы BIOS — это загрузочные программы самих консолей. Некоторым эмуляторам они нужны для запуска игр этих систем, поэтому после их удаления такие игры могут не запуститься. Они находятся в X7DATA/bios.
@@ -62,19 +80,26 @@ Black	Чёрный
 Blue	Синий
 Blue light care	Защита от синего света
 Books	Книги
+Boot and shutdown text	Текст при запуске и выключении
+Bug report saved: %s	Отчёт об ошибке сохранён: %s
 Build number	Номер сборки
 Buttons	Кнопки
 Cache cleared: %s freed	Кэш очищен: освобождено %s
 CANCEL	ОТМЕНА
 Cancel	Отмена
+Carousel	Карусель
 Cartridge colors	Цвета картриджа
 Cartridge colors reset	Цвета картриджа сброшены
+Cartridges	Картриджи
 Catch the lightning bolts to charge up.	Ловите молнии, чтобы зарядиться.
 CATEGORY	КАТЕГОРИЯ
 CHANGE	ИЗМЕНИТЬ
 Change cartridge color	Изменить цвет картриджа
+Charge cycles	Циклы заряда
 Charge Hop	Charge Hop
 Charger	Зарядное устройство
+Charging	Заряжается
+Charging · about %s to full	Заряжается · примерно %s до полного
 Cheat files go here:	Файлы читов находятся здесь:
 Cheats	Читы
 Check and repair it now? It takes about a minute on a big card.	Проверить и восстановить сейчас? На большой карте это займёт около минуты.
@@ -89,10 +114,12 @@ CLOSE	ЗАКРЫТЬ
 Color profiles	Профили цвета
 Coming soon	Скоро
 CONFIRM	ПОДТВЕРДИТЬ
+CONTINUE	ДАЛЕЕ
 Continue	Продолжить
 Controls	Управление
-Copy games to X7DATA/roms/<system> on a PC.	Скопируйте игры в X7DATA/roms/<система> на ПК.
+Copy each game into the folder for its system on the SD card.	Скопируйте каждую игру в папку её системы на SD-карте.
 Could not clear everything: %s freed	Не удалось очистить всё: освобождено %s
+Could not create the bug report	Не удалось создать отчёт об ошибке
 Could not delete every old save state: %s freed	Не удалось удалить все старые состояния: освобождено %s
 Could not delete every save state: %s freed	Не удалось удалить все состояния: освобождено %s
 Could not delete everything of %s	Не удалось удалить всё для %s
@@ -110,6 +137,8 @@ Could not start the app.	Не удалось запустить приложен
 Could not start the emulator.	Не удалось запустить эмулятор.
 Counting...	Подсчёт...
 Crash!	Авария!
+Create bug report	Создать отчёт об ошибке
+Creating the report...	Создание отчёта...
 Cross	Крест
 Customization	Настройка вида
 Dark mode	Тёмная тема
@@ -130,7 +159,9 @@ Delete the game, saves and states	Удалить игру, сохранения 
 Delete this game?	Удалить эту игру?
 Deleted %s	%s удалена
 Deleted %s (gamelist.xml not updated)	%s удалена (gamelist.xml не обновлён)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	%s удалена (gamelist.xml не обновлён), но не все сохранения удалось удалить: освобождено %s
 Deleted %s, but not every save could be deleted: %s freed	%s удалена, но не все сохранения удалось удалить: освобождено %s
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s, сохранения и состояния удалены (gamelist.xml не обновлён): освобождено %s
 Deleted %s, its saves and states: %s freed	%s, сохранения и состояния удалены: освобождено %s
 Deleting...	Удаление...
 Developer	Разработчик
@@ -139,17 +170,28 @@ Developer options are off	Для разработчиков отключено
 Device lock	Блокировка устройства
 Device lock, child mode	Блокировка устройства, детский режим
 Device name	Имя устройства
+Discharging	Разряжается
+Discharging · about %s left	Разряжается · осталось примерно %s
 Display	Экран
+DONE	ГОТОВО
 Done	Готово
+Downloads	Загрузки
 Empty	Пусто
 Emulator: %s	Эмулятор: %s
 Emulator: < %s >	Эмулятор: < %s >
 Emulator: < System default (%s) >	Эмулятор: < По умолчанию (%s) >
+Entries the scraper marked as not a game	Записи, которые скрейпер отметил как не игру
+Estimated battery use	Примерный расход
+Estimated over the last 24 hours switched on	Оценка за последние 24 часа работы
 Everything moves as designed	Всё движется как задумано
 Exit App	Выйти из приложения
 Exit Game	Выйти из игры
 fast forward	ускорение
+FASTER	БЫСТРЕЕ
+File folder	Папка с файлами
+File name	Имя файла
 File: %s	Файл: %s
+Files not matched to a game	Файлы без игры
 First, set the date	Сначала установите дату
 FN (tap)	FN (касание)
 FN + B	FN + B
@@ -167,20 +209,27 @@ Free	Свободно
 Free memory	Свободная память
 Free up space	Освободить место
 frees %s	освободит %s
+Fully charged	Полностью заряжен
 Game files	Файлы игры
 Game info	Информация об игре
 gamelist.xml is damaged: rename not saved	gamelist.xml повреждён: переименование не сохранено
 gamelist.xml is too big to edit	gamelist.xml слишком большой для правки
 Games	Игры
+Games view	Вид игр
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Игры, сохранения, состояния, снимки экрана и собственные настройки эмуляторов не затрагиваются.
 GB	ГБ
 Genre	Жанр
 Gold	Золотой
+Graph	График
 Green	Зелёный
+Hide non-games	Скрывать не игры
+Hide unscraped files	Скрывать нераспознанные файлы
 Hooray! You are now a developer	Ура! Теперь вы разработчик
 HOP	ПРЫЖОК
 Hour	Час
 I want to play a game!	Я хочу поиграть!
+In scraped systems, files the scraper didn't find	В системах после скрейпера — файлы, которых он не нашёл
+In standby %s	В ожидании %s
 KB	КБ
 KEEP	ОСТАВИТЬ
 Kernel version	Версия ядра
@@ -189,69 +238,96 @@ L1 / R1	L1 / R1
 L2 / R2	L2 / R2
 Languages	Языки
 Languages, buttons, time	Языки, кнопки, время
+Last 24 hours switched on	24 ч работы
+Last full charge %s	Последняя полная зарядка %s
+Last in standby	Последнее ожидание
+Last used	Последнее использование
 Left and Right pick a field, Up and Down change it	Влево и вправо выбирают поле, вверх и вниз меняют его
 Legal	Правовая информация
 Light mode	Светлая тема
+List	Список
 Load	Загрузить
 load state	загрузить состояние
 Loading games...	Загрузка игр...
-Looking at the card...	Просмотр карты...
+Low-battery warning	Предупреждение о разряде
 Max	Максимум
 MB	МБ
-Memory cards and states named after a disc's id	Карты памяти и состояния, названные по коду диска
 Mild	Слабо
 Minute	Минута
 Model	Модель
 Month	Месяц
+MOVE	ПЕРЕЙТИ
 Music	Музыка
+Name	Имя
 Native Menu	Собственное меню
 Never	Никогда
 New best!	Новый рекорд!
 No	Нет
 No animation	Без анимации
 No apps yet	Приложений пока нет
+No battery history yet	Истории пока нет
+No books on the card	На карте нет книг
 No cheats for this game	Для этой игры нет читов
 No description	Нет описания
+No estimate yet	Оценки пока нет
+No full charge yet	Полной зарядки ещё не было
 No games found	Игры не найдены
 No games on the card	На карте нет игр
 No games yet	Игр пока нет
+No music on the card	На карте нет музыки
 No need, you are already a developer	Не нужно, вы уже разработчик
+No other files on the card	На карте нет других файлов
+No photos or screenshots on the card	На карте нет фото и снимков экрана
 No saves on the card	На карте нет сохранений
 No systems with games	Нет систем с играми
+No videos on the card	На карте нет видео
+Not accounted for: %s	Не учтено: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Не учтено: %s. Последняя проверка не завершилась или не смогла прочитать некоторые файлы, поэтому это место не относится ни к одной категории.
 Not available	Недоступно
 Not available yet	Пока недоступно
 NOT NOW	НЕ СЕЙЧАС
 Not plugged in	Не подключено
 Not right now!	Не сейчас!
 Not set	Не установлено
+Not supported on this console	Не поддерживается на этой консоли
 Nothing here	Здесь ничего нет
 nothing to clear	нечего очищать
 nothing to delete	нечего удалять
+Now	Сейчас
+now	сейчас
 Now set the time	Теперь установите время
 of %s · %s free	из %s · свободно %s
 Off	Выкл.
+OK	ОК
 Ok! Fine!	Ладно! Хорошо!
 On	Вкл.
+On battery	От аккумулятора
 OPEN	ОТКРЫТЬ
 Open	Открыть
 OPTIONS	ПАРАМЕТРЫ
+Options	Параметры
 Orange	Оранжевый
 Original	Оригинал
 Other	Другое
+Other apps	Другие приложения
 Overwrite slot %d?	Перезаписать слот %d?
 Ow! What was that for?	Ай! За что?
 Pages and consoles open instantly	Страницы и консоли открываются мгновенно
 pause	пауза
 Per system	По системам
 Photos	Фото
+Pictures, lists and tracks no game names	Картинки, списки и дорожки, не указанные ни одной игрой
 Pink	Розовый
+PLAY	ИГРАТЬ
 Play a random game from your library	Сыграть в случайную игру из библиотеки
 Players	Игроки
 Plugged in	Подключено
 PM	ПП
+POWER puts it to sleep; hold POWER to switch off	POWER — ожидание; удерживайте POWER для выключения
 Preparing memory, the game starts in a few seconds...	Подготовка памяти, игра начнётся через несколько секунд...
 Press A to hop	Нажмите A, чтобы прыгнуть
 Press A to start	Нажмите A, чтобы начать
+Press any button	Нажмите любую кнопку
 Publisher	Издатель
 PUNCH	УДАР
 Purple	Фиолетовый
@@ -284,15 +360,20 @@ RetroArch: %s	RetroArch: %s
 Retry	Ещё раз
 SAVE	СОХРАНИТЬ
 Save	Сохранить
+Save here	Сохранить здесь
 save state	сохранить состояние
 Save states	Состояния
 Save states deleted: %s freed	Состояния удалены: освобождено %s
+Save the battery when it sleeps long	Бережёт заряд при долгом ожидании
 Saved	Сохранено
 Saves	Сохранения
 Saves %s · save states %s	Сохранения %s · состояния %s
 Saves and save states are kept.	Сохранения и состояния сохраняются.
 Saves of no game	Сохранения без игры
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Сохранения без игры: по ID диска, от удалённых игр, файлы прямо в saves/
 Saves: %u (%s)   Save states: %u (%s)	Сохранения: %u (%s)   Состояния: %u (%s)
+SCAN AGAIN	СКАНИРОВАТЬ СНОВА
+Scanning for games...	Поиск игр...
 Score: %d   Best: %d	Очки: %d   Рекорд: %d
 Screen brightness	Яркость экрана
 screenshot	снимок экрана
@@ -313,9 +394,12 @@ Set the time	Установить время
 Set, but not saved for the next start	Установлено, но не сохранено для следующего запуска
 Settings	Настройки
 Settings reset	Настройки сброшены
+Share of battery use	Доля расхода
 SHIFT	SHIFT
 Shift	Shift
 Show frame time	Показывать время кадра
+Show the charge in the status bar	Показывать заряд в строке состояния
+Show the system messages while starting and stopping	Показывать системные сообщения при запуске и выключении
 Size: %.1f MB	Размер: %.1f МБ
 Size: %lld KB	Размер: %lld КБ
 Size: ?	Размер: ?
@@ -327,20 +411,25 @@ SORT	СОРТИРОВКА
 SPACE	ПРОБЕЛ
 Space	Пробел
 Square	Квадрат
+Standby	Ожидание
 START	СТАРТ
 state slot - / +	слот состояния - / +
 Status	Состояние
 Step 1 of 2	Шаг 1 из 2
 Step 2 of 2	Шаг 2 из 2
+Still no games on the card	На карте по-прежнему нет игр
 Storage	Память
+Switch off after standby	Выключать после ожидания
 System	Система
 System profiles	Профили системы
 System: %s	Система: %s
 Systems	Системы
+Systems view	Вид систем
 Teal	Бирюзовый
-The %s page is coming soon.	Страница %s скоро появится.
+That name cannot be used	Это имя использовать нельзя
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Приложение аварийно завершилось (сигнал %d). Журнал: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Приложение остановилось с ошибкой %d. Журнал: /share/system/logs/last-game.log
+The card could not be read.	Не удалось прочитать карту.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Цвета, выбранные для отдельных игр, будут забыты: эти игры покажут то, что задаёт настройка «Цвета картриджа».
 The data partition (X7DATA) is not ready.	Раздел данных (X7DATA) не готов.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Эмулятор упал (сигнал %d). Журнал: /share/system/logs/last-game.log
@@ -352,25 +441,37 @@ The setting itself, the emulators and the games stay.	Сама настройк�
 The storage page could not be drawn.	Не удалось показать страницу памяти.
 There are no games in your library yet.	В вашей библиотеке пока нет игр.
 Third party licenses	Лицензии третьих сторон
+This app may not open that folder	Этому приложению нельзя открывать эту папку
 this menu	это меню
+This PC	Этот компьютер
 This puts these back to what they were when the console was new:	Это вернёт их к состоянию новой консоли:
 Time	Время
 Time & date	Время и дата
+Time in standby	Время в ожидании
+Time on battery	Время от аккумулятора
 Time set	Время установлено
 TOGGLE	ПЕРЕКЛЮЧИТЬ
+Too short (at least %d)	Слишком коротко (минимум %d)
 Triangle	Треугольник
 Turn off developer options	Отключить «Для разработчиков»
 Turns the console off	Выключает консоль
 TYPE	ВВОД
+Type	Тип
 Type a name	Введите имя
 unknown	неизвестно
 Up time	Время работы
+USB debug shell	Отладочная оболочка USB
+Use standby	Режим ожидания
 Video	Видео
+VIEW	ВИД
 View power management	Управление питанием
+Warn before the battery runs out	Предупреждать до разряда
 Which systems have them	Какие системы их имеют
 White	Белый
+X7 Game menus	Меню X7 Game
 X7 Game version	Версия X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Собственные файлы X7 Game: настройки, конфигурации эмуляторов, журналы и кэши в X7DATA/system, а также место, которое файловая система карты оставляет себе. Чтобы освободить здесь место, используйте «Очистить кэш» в параметрах страницы «Память» (X).
+X7DATA (SD card)	X7DATA (SD-карта)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (ваши игры и сохранения) в прошлый раз не был закрыт корректно — например, сел аккумулятор или консоль зависла. Он может быть повреждён, и игры могут не сохраняться.
 X7DATA free	X7DATA свободно
 X7DATA is almost full: games may not save.	X7DATA почти заполнен: игры могут не сохраняться.
@@ -382,3 +483,17 @@ Year	Год
 Yellow	Жёлтый
 Yes	Да
 You are now %d steps away from being a developer	Вам остался %d шаг до статуса разработчика | Вам осталось %d шага до статуса разработчика | Вам осталось %d шагов до статуса разработчика
+4, 5 or 6 digits?	4, 5 или 6 цифр?
+Child mode - enter PIN to leave	Детский режим - введите PIN для выхода
+Enter PIN	Введите PIN
+Enter it again	Введите ещё раз
+Enter the PIN to start a new day	Введите PIN, чтобы начать новый день
+New day	Новый день
+PIN	PIN
+Play again in %d min	Играть снова через %d мин
+Play time is over for today	Время игры на сегодня закончилось
+The time only counts while the console is on	Время идёт только при включённой консоли
+The two PINs did not match	Два PIN не совпали
+This arcade game doesn't run on this console.	Эта аркадная игра не работает на этой консоли.
+Try again in %d:%02d	Повторите через %d:%02d
+tries left: %d	осталось попыток: %d

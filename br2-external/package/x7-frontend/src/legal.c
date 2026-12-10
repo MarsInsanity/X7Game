@@ -90,6 +90,9 @@ static const struct para licenses[] = {
 		    "Adobe (http://www.adobe.com/), with Reserved Font Name "
 		    "'Source', SIL Open Font License 1.1: the Chinese and "
 		    "Japanese characters." },
+	{ P_BULLET, "Noto Sans Arabic, Copyright 2022 The Noto Project "
+		    "Authors (https://github.com/notofonts/arabic), SIL Open "
+		    "Font License 1.1: the Arabic characters." },
 };
 
 static const struct para attribution[] = {
@@ -109,6 +112,11 @@ static const struct para attribution[] = {
 		  "each as pre-rendered glyphs: the characters of its Chinese "
 		  "and Japanese text and the common characters of game "
 		  "names." },
+	{ P_BODY, "Noto Sans Arabic, Copyright 2022 The Noto Project "
+		  "Authors (https://github.com/notofonts/arabic), SIL Open "
+		  "Font License 1.1. The frontend carries a part of it as "
+		  "pre-rendered glyphs: the letters of Arabic in their "
+		  "joined forms and Arabic punctuation." },
 	{ P_HEAD, "Hardware research (no code copied)" },
 	{ P_BULLET, "TreeFrogUI (frontend CC BY-NC-SA 4.0, other parts "
 		    "under their own licences): the R36SX card format, the "
@@ -146,6 +154,8 @@ static const struct {
 	{ "OFL-Roboto.txt", "Roboto: the SIL Open Font License 1.1" },
 	{ "OFL-NotoSansSC.txt", "Noto Sans SC: the SIL Open Font License 1.1" },
 	{ "OFL-NotoSansJP.txt", "Noto Sans JP: the SIL Open Font License 1.1" },
+	{ "OFL-NotoSansArabic.txt",
+	  "Noto Sans Arabic: the SIL Open Font License 1.1" },
 };
 #define NOFL	((int)(sizeof(ofl) / sizeof(ofl[0])))
 

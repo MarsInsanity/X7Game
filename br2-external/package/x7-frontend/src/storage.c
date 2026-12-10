@@ -48,6 +48,11 @@
 #define ROW_H		40
 #define LIST_ROWS	9
 #define GAME_X		202	/* the Games page's shelf column, frame px */
+#define GAME_INSET	4	/* its ledge's end, frame px into the column */
+#define FOOT_Y		442	/* the hint row's band starts here (hints.c:
+				   450..470) */
+#define GAME_PAD	8	/* the text's margin right of the ledge's end */
+#define GAME_RIGHT	16	/* and left of the screen's edge */
 
 /* the categories in the order the bar and the labels have them */
 enum { C_GAMES, C_SAVES, C_MUSIC, C_VIDEO, C_PHOTOS, C_BOOKS, C_BIOS,
@@ -106,18 +111,27 @@ static struct {
 	struct storscan *ss;
 	int have;		/* a result (the cache or a scan) */
 	int scanning;
+	int changed;		/* this scan swapped a new result in */
 	int progress;		/* 0..1000, as last drawn */
 	long long next_progress;
 	int seq;		/* bumped when the numbers change */
 	uint64_t bytes[NCAT];
 	uint32_t files[NCAT];
 	uint64_t total, used, freeb, card;
+	uint64_t unseen;	/* used that the scan cannot explain: in no
+				   category, said so on the page */
 	struct {
 		char file[192];
 		int what;	/* GONE_GAME | STORS_DEL_SAVES | ..._STATES */
 	} gone[GONE_MAX];
 	int ngone;
 } D;
+
+/* what a page shows where its list (or its numbers) would be: see
+ * list_state() */
+enum { LS_ROWS, LS_CHECKING, LS_NOREAD, LS_EMPTY };
+static int list_state(int rows);
+static void state_text(char *buf, size_t n, int st, const char *empty);
 
 #ifdef X7_HEADLESS
 /* the test build reports what the scenes cost (CPU time, this PC's) */
@@ -156,6 +170,7 @@ static void refresh(void)
 	memset(D.bytes, 0, sizeof(D.bytes));
 	memset(D.files, 0, sizeof(D.files));
 	D.total = D.used = D.freeb = 0;
+	D.unseen = 0;
 	if (!D.ss || storscan_card(D.ss, &D.total, &D.used, &D.freeb))
 		D.total = D.used = D.freeb = 0;
 #ifdef X7_HEADLESS
@@ -181,9 +196,17 @@ static void refresh(void)
 		}
 	/* what the file system keeps for itself is the console's too: the
 	 * bar's used part is statvfs's used. Before a first result that is
-	 * all there is to show */
-	if (D.used > sum)
+	 * all there is to show. With a result, a large part the scan cannot
+	 * explain is kept apart: shown as System it once hid a scan that
+	 * had missed most of the games */
+	if (D.have && D.ss) {
+		uint64_t over;
+
+		storscan_split(D.ss, D.total, D.used, &over, &D.unseen);
+		D.bytes[C_SYSTEM] += over;
+	} else if (D.used > sum) {
 		D.bytes[C_SYSTEM] += D.used - sum;
+	}
 	D.bytes[C_FREE] = D.freeb;
 	sysinfo_sd(&sd);
 	D.card = sd.bytes ? sd.bytes : D.total;
@@ -219,8 +242,9 @@ static void rescan(void)
 	if (!D.ss)
 		return;
 	storscan_start(D.ss);
-	D.scanning = 1;
+	D.scanning = storscan_scanning(D.ss);
 	D.progress = 0;
+	D.changed = 0;
 }
 
 /* a few milliseconds of the scan; 1 when what the pages show changed */
@@ -236,25 +260,37 @@ static int data_tick(void)
 		return 0;
 	}
 	storscan_step(D.ss, step_budget());
-	if (!storscan_scanning(D.ss)) {
-		int changed = storscan_take_changed(D.ss);
-
+	/* a new result is swapped in when the walk ends, a few frames
+	 * before its cache is written: the pages follow it at once (their
+	 * rows are indices into it) */
+	if (storscan_take_changed(D.ss)) {
+		D.changed = 1;
+		D.have = 1;
+		D.ngone = 0;
+		refresh();
+	}
+	/* the walk is over: the result is complete, whatever is left of
+	 * its cache write goes on behind the pages (D.scanning is "the
+	 * card is being read", never "a file is being written") */
+	if (D.scanning && (!storscan_scanning(D.ss) ||
+			   storscan_saving(D.ss))) {
 		D.scanning = 0;
 		D.have = 1;
 		D.ngone = 0;
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: storage scan done changed=%d "
-			"child=%u/%llu\n", changed,
+			"child=%u/%llu\n", D.changed,
 			(unsigned)storscan_child_files(D.ss),
 			(unsigned long long)storscan_child_bytes(D.ss));
 #endif
-		(void)changed;
+		D.changed = 0;
 		refresh();
 		return 1;
 	}
-	/* the quiet progress: a step of 5 % at most twice a second */
+	/* the quiet progress: a step of 1 % at most twice a second (the
+	 * lists show it while there is nothing else to show) */
 	if (now >= D.next_progress &&
-	    storscan_progress(D.ss) / 50 != D.progress / 50) {
+	    storscan_progress(D.ss) / 10 != D.progress / 10) {
 		D.progress = storscan_progress(D.ss);
 		D.next_progress = now + 500;
 		return 1;
@@ -726,8 +762,9 @@ static void games_page_fix(const char *cur_folder, const char *sel_folder)
 }
 
 /* the game file (and its picture), as the Game page's Delete does it;
- * 0 done (a toast says how unless quiet). -1 nothing removed; with
- * whole, also -1 when only a part of it went */
+ * 0 done (a toast says how unless quiet), 1 done but gamelist.xml not
+ * updated. -1 nothing removed; with whole, also -1 when only a part of
+ * it went */
 static int delete_game_files(int whole, int quiet)
 {
 	char folder[32], entry[G_ENTRY_MAX], name[120], msg[160];
@@ -767,14 +804,16 @@ static int delete_game_files(int whole, int quiet)
 		snprintf(msg, sizeof(msg), T("Deleted %s"), name);
 	if (rc == -3 || !quiet)
 		set_toast(msg);
-	return rc == -3 && whole ? -1 : 0;
+	if (rc == -3 && whole)
+		return -1;
+	return rc == -1;	/* 1: gone, gamelist.xml not updated */
 }
 
 static void run_action(void)
 {
 	struct stors_free f;
-	char sz[32], msg[200];
-	int rc;
+	char sz[32], msg[240];
+	int rc, gl_rc;
 
 	switch (P.action) {
 	case A_CACHE:
@@ -800,7 +839,7 @@ static void run_action(void)
 		break;
 	case A_DEL_GAME:
 		f.bytes = f.files = 0;
-		if (!delete_game_files(0, 0)) {
+		if (delete_game_files(0, 0) >= 0) {
 			gone_add(P.g.file, GONE_GAME);
 			f.bytes = P.g.game_bytes;
 			f.files = 1;
@@ -819,7 +858,8 @@ static void run_action(void)
 	default:
 		/* the game first: when it cannot go, its saves stay */
 		f.bytes = f.files = 0;
-		if (delete_game_files(1, 1))
+		gl_rc = delete_game_files(1, 1);
+		if (gl_rc < 0)
 			break;	/* its toast says so; the rescan shows the rest */
 		gone_add(P.g.file, GONE_GAME);
 		rc = storscan_delete_game_saves(D.ss, &P.g, STORS_DEL_SAVES |
@@ -828,11 +868,23 @@ static void run_action(void)
 		f.bytes += P.g.game_bytes;
 		f.files++;
 		size_str(sz, sizeof(sz), f.bytes);
-		snprintf(msg, sizeof(msg), rc ? T("Deleted %s, but not every "
-						  "save could be deleted: %s "
-						  "freed") :
-			 T("Deleted %s, its saves and states: %s freed"),
-			 P.g.name, sz);
+		if (rc && gl_rc)
+			snprintf(msg, sizeof(msg), T("Deleted %s (gamelist.xml "
+						     "not updated), but not "
+						     "every save could be "
+						     "deleted: %s freed"),
+				 P.g.name, sz);
+		else if (gl_rc)
+			snprintf(msg, sizeof(msg), T("Deleted %s, its saves and "
+						     "states (gamelist.xml not "
+						     "updated): %s freed"),
+				 P.g.name, sz);
+		else
+			snprintf(msg, sizeof(msg), rc ?
+				 T("Deleted %s, but not every save could be "
+				   "deleted: %s freed") :
+				 T("Deleted %s, its saves and states: %s "
+				   "freed"), P.g.name, sz);
 		set_toast(msg);
 		break;
 	}
@@ -1080,9 +1132,13 @@ static void bar_segments(void)
 	bar_seq = D.seq;
 	for (i = 0; i < C_FREE; i++)
 		if (cat_of_model[i] >= 0 && D.total) {
+			/* the bar's used part stays statvfs's used: what
+			 * no category explains is drawn next to Free, in
+			 * System's stretch, and named on the front */
+			uint64_t b = D.bytes[i] + (i == C_SYSTEM ? D.unseen : 0);
+
 			sh[n].category = cat_of_model[i];
-			sh[n].share = (float)((double)D.bytes[i] /
-					      (double)D.total);
+			sh[n].share = (float)((double)b / (double)D.total);
 			n++;
 		}
 	if (x7m_segments(model, n ? sh : NULL, n, &seg_out)) {
@@ -1273,37 +1329,19 @@ static int leg_h, leg_row_h, leg_line1, leg_line2;
 static char leg_size[NCAT][24];
 static int leg_rect[NCAT][4];		/* each label's pill, on the canvas */
 
-static const struct shelf_look *look_for(uint16_t bg, float gap);
-
-static const struct shelf_look *look_now(void)
-{
-	return look_for(page_bg(), 0);
-}
-
 /* the shelf's look on a page of colour bg; the legend gap 0: the
  * shelf's own */
 static const struct shelf_look *look_for(uint16_t bg, float gap)
 {
-	static struct shelf_look l;
+	return shelf_look_theme(bg, gap);
+}
 
-	if (theme_is_dark()) {
-		l.top[0] = 0x3A;
-		l.top[1] = 0x3D;
-		l.top[2] = 0x48;
-		l.edge_lift = 0.25f;
-		/* the front darker than in the light, so the hint buttons
-		 * (C_SURFACE) stand out on it as on a dark page */
-		l.face = 0.45f;
-	} else {
-		l.top[0] = 0xF0;
-		l.top[1] = 0xF2;
-		l.top[2] = 0xF6;
-		l.edge_lift = 0.45f;
-		l.face = 0.84f;
-	}
-	l.page = bg;
-	l.legend_gap = gap;
-	return &l;
+/* the Games page's, as on the Games tab's lists: a ledge built into the
+ * right wall, its end a little right of the list, its front covered by
+ * the page from the hint row's band down */
+static const struct shelf_look *look_game(void)
+{
+	return shelf_look_end(page_bg(), GAME_INSET, FOOT_Y / 2);
 }
 
 static int look_key(void)
@@ -1473,7 +1511,7 @@ static void scene_build(void)
 		nredo = 2;
 	}
 	for (i = 0; i < NCAT; i++) {
-		if (!D.have && i != C_FREE && i != C_SYSTEM)
+		if (!D.have && i != C_FREE)
 			snprintf(leg_size[i], sizeof(leg_size[i]), "%s", "...");
 		else
 			size_str(leg_size[i], sizeof(leg_size[i]), D.bytes[i]);
@@ -1553,8 +1591,20 @@ static void draw_front(void)
 	pct = D.total ? (int)((D.bytes[pick] * 100 + D.total / 2) / D.total) :
 	      0;
 	l3[0] = 0;
-	if (!D.have && pick != C_FREE && pick != C_SYSTEM) {
-		snprintf(l2, sizeof(l2), "%s", T("Looking at the card..."));
+	if (!D.have && pick != C_FREE) {
+		/* no result yet: how far the card is read (System too: all
+		 * of used is not System's, it is only not counted yet) */
+		state_text(l2, sizeof(l2), list_state(0), "");
+#ifdef X7_HEADLESS
+		{
+			static char last[160];
+
+			if (strcmp(last, l2)) {
+				snprintf(last, sizeof(last), "%s", l2);
+				fprintf(stderr, "x7fe: storage main %s\n", l2);
+			}
+		}
+#endif
 	} else {
 		snprintf(l2, sizeof(l2), T("%s · %d%% of the card"), a, pct);
 		if (pick == C_GAMES)
@@ -1581,6 +1631,26 @@ static void draw_front(void)
 		gfx_text_fit(buf, sizeof(buf), 12, 320, l3);
 		gfx_text(10, 381, 12, ink2, buf);
 	}
+	/* whatever is picked: space no category explains is never quiet
+	 * (the System page says why) */
+	if (D.have && D.unseen) {
+		size_str(a, sizeof(a), D.unseen);
+		snprintf(l2, sizeof(l2), T("Not accounted for: %s"), a);
+		gfx_text_fit(buf, sizeof(buf), 12, 320, l2);
+		gfx_text(10, 395, 12, C_INK, buf);
+	}
+#ifdef X7_HEADLESS
+	{
+		static uint64_t last_unseen = ~0ULL;
+
+		if (D.have && D.unseen != last_unseen) {
+			last_unseen = D.unseen;
+			fprintf(stderr, "x7fe: storage unseen %llu skipped %u\n",
+				(unsigned long long)D.unseen,
+				(unsigned)storscan_skipped(D.ss));
+		}
+	}
+#endif
 }
 
 /* the frame has nothing at the right of the breadcrumb: only while the
@@ -1701,9 +1771,11 @@ static int storage_key(struct page *p, int k)
 static int storage_hints(struct page *p, const char *const **l,
 			 const char *const **n)
 {
-	static const char *const letters[] = { HINT_DPAD_LR, "X", "B", "A" };
+	/* A opens the picked category's page: OPEN (CONFIRM is for real
+	 * confirmations only) */
+	static const char *const letters[] = { HINT_DPAD_H, "X", "B", "A" };
 	static const char *const labels[] = { N_("CATEGORY"), N_("OPTIONS"),
-		N_("BACK"), N_("CONFIRM") };
+		N_("BACK"), N_("OPEN") };
 
 	(void)p;
 	if (P.kind)
@@ -1835,9 +1907,68 @@ static void list_row(int x0, int x1, int y, int picked, const char *title,
 	gfx_round_rect(bx, y + 27, len, 5, 2, col);
 }
 
-static void list_empty(const char *s)
+/* what a list with no rows is: nothing read yet (or a scan checking a
+ * category that may not be empty any more), a card that cannot be read,
+ * or a category truly empty. A list is never just blank. */
+static int list_state(int rows)
 {
-	gfx_text_center(320, 238, 16, C_INK2, s);
+	if (rows > 0)
+		return LS_ROWS;
+	if (!D.ss || (!D.have && !D.scanning))
+		return LS_NOREAD;
+	if (!D.have || D.scanning)
+		return LS_CHECKING;
+	return LS_EMPTY;
+}
+
+/* "Checking the card... 40%", or why there is nothing */
+static void state_text(char *buf, size_t n, int st, const char *empty)
+{
+	if (st == LS_CHECKING)
+		snprintf(buf, n, T("Checking the card... %d%%"),
+			 D.progress / 10);
+	else if (st == LS_NOREAD)
+		snprintf(buf, n, "%s", T("The card could not be read."));
+	else
+		snprintf(buf, n, "%s", st == LS_EMPTY ? empty : "");
+}
+
+static int list_visit;		/* bumped each time a sub-page opens */
+
+#ifdef X7_HEADLESS
+/* the test build says what each page's list shows, when it changes */
+static void log_list(const char *page, int st, int rows)
+{
+	static const char *const names[] = { "rows", "checking", "noread",
+		"empty" };
+	static char last[64];
+	char now[64];
+
+	snprintf(now, sizeof(now), "%s %s rows=%d visit=%d", page, names[st],
+		 rows, list_visit);
+	if (strcmp(now, last)) {
+		snprintf(last, sizeof(last), "%s", now);
+		fprintf(stderr, "x7fe: storage list %s\n", now);
+	}
+}
+#endif
+
+/* the list area's state when it has no rows to draw; cx its centre */
+static void list_status(int cx, const char *page, int rows,
+			const char *empty)
+{
+	char buf[160];
+	int st = list_state(rows);
+
+#ifdef X7_HEADLESS
+	log_list(page, st, rows);
+#else
+	(void)page;
+#endif
+	if (st == LS_ROWS)
+		return;
+	state_text(buf, sizeof(buf), st, empty);
+	gfx_text_center(cx, 238, 16, C_INK2, buf);
 }
 
 /* ------------------------------------------------------------ Games */
@@ -1875,8 +2006,10 @@ static void games_rows(void)
 		return;
 	if (!gidx)
 		gidx = st_alloc(STORS_MAX_GAMES * sizeof(int));
-	if (!gidx)
+	if (!gidx) {
+		gl_games = 0;	/* no rows to index (tried again next frame) */
 		return;
+	}
 	gidx_seq = D.seq * 2 + saves_view;
 	n = D.ss ? storscan_ngames(D.ss) : 0;
 	gl.n = 0;
@@ -1925,19 +2058,13 @@ static int games_picked(struct stors_game *g)
 
 /* the picked game's media on its own shelf */
 static struct shelf gsh;
-static struct x7_mesh gmesh;		/* its media, posed */
-static struct x7_vert *gm_v;
-static struct x7_tri *gm_t;
+static struct shelf_mesh gpm;		/* its media, posed */
 static char gsh_file[192];		/* the game it was built for */
 static int gsh_key = -1, gsh_sys = -1, gsh_game = -1, gsh_model;
 
 static void gmesh_free(void)
 {
-	st_free(gm_v);
-	st_free(gm_t);
-	gm_v = NULL;
-	gm_t = NULL;
-	memset(&gmesh, 0, sizeof(gmesh));
+	shelf_pose_free(&gpm);
 	gsh_model = 0;
 }
 
@@ -1946,47 +2073,10 @@ static void gmesh_free(void)
 static int gmesh_pose(int sys)
 {
 	struct x7_system *s = games_model(sys);
-	const struct x7_mesh *m = s ? &s->media : NULL;
-	float a = 9.0f * (float)M_PI / 180.0f, b = -24.0f * (float)M_PI / 180.0f;
-	float lo = 1e30f;
-	int i, k;
 
 	gmesh_free();
-	if (!m || m->nverts <= 0 || m->ntris <= 0)
+	if (!s || shelf_pose(&gpm, &s->media, 9.0f, -24.0f))
 		return -1;
-	gm_v = st_alloc((size_t)m->nverts * sizeof(*gm_v));
-	gm_t = st_alloc((size_t)m->ntris * sizeof(*gm_t));
-	if (!gm_v || !gm_t) {
-		gmesh_free();
-		return -1;
-	}
-	memcpy(gm_t, m->t, (size_t)m->ntris * sizeof(*gm_t));
-	for (i = 0; i < m->nverts; i++) {
-		float x = m->v[i].p[0], y = m->v[i].p[1], z = m->v[i].p[2];
-		float y1 = y * cosf(a) + z * sinf(a);
-		float z1 = z * cosf(a) - y * sinf(a);
-
-		gm_v[i].p[0] = x * cosf(b) + z1 * sinf(b);
-		gm_v[i].p[1] = y1;
-		gm_v[i].p[2] = -x * sinf(b) + z1 * cosf(b);
-		gm_v[i].part = 0xFF;
-		if (y1 < lo)
-			lo = y1;
-	}
-	gmesh = *m;
-	gmesh.v = gm_v;
-	gmesh.t = gm_t;
-	for (k = 0; k < 3; k++) {
-		gmesh.bmin[k] = 1e30f;
-		gmesh.bmax[k] = -1e30f;
-	}
-	for (i = 0; i < m->nverts; i++) {
-		gm_v[i].p[1] -= lo;
-		for (k = 0; k < 3; k++) {
-			gmesh.bmin[k] = fminf(gmesh.bmin[k], gm_v[i].p[k]);
-			gmesh.bmax[k] = fmaxf(gmesh.bmax[k], gm_v[i].p[k]);
-		}
-	}
 	gsh_model = 1;
 	return 0;
 }
@@ -1998,9 +2088,9 @@ static void game_scene(const struct stors_game *g)
 		-6, 0, -0.5f, 6, 0, -0.5f, -6, 9, -0.5f, 6, 9, -0.5f,
 		-6, 0, 0.5f, 6, 0, 0.5f, -6, 9, 0.5f, 6, 9, 0.5f,
 	};
-	const struct x7_mesh *m = &gmesh;
+	const struct x7_mesh *m = &gpm.m;
 	float *pts;
-	int sys = -1, game = -1, i;
+	int sys = -1, game = -1;
 
 	if (gsh_key == look_key() && !strcmp(gsh_file, g ? g->file : "") &&
 	    gsh.pic[0])
@@ -2013,17 +2103,12 @@ static void game_scene(const struct stors_game *g)
 	gsh_sys = sys;
 	gsh_game = game;
 	if (gsh_model) {
-		pts = st_alloc((size_t)gmesh.nverts * 3 * sizeof(float));
+		pts = shelf_points(&gpm);
 		if (!pts)
 			return;
-		for (i = 0; i < gmesh.nverts; i++) {
-			pts[3 * i] = gmesh.v[i].p[0];
-			pts[3 * i + 1] = gmesh.v[i].p[1];
-			pts[3 * i + 2] = gmesh.v[i].p[2];
-		}
-		shelf_setup(&gsh, pts, gmesh.nverts, 16, 0.62f, GAME_X,
-			    SCENE_Y, 320 - GAME_X, 0, 0, look_now());
-		st_free(pts);
+		shelf_setup(&gsh, pts, gpm.m.nverts, 16, 0.62f, GAME_X,
+			    SCENE_Y, 320 - GAME_X, 0, 0, look_game());
+		shelf_points_free(pts);
 		{
 #ifdef X7_HEADLESS
 			long t0 = cpu_us();
@@ -2037,7 +2122,7 @@ static void game_scene(const struct stors_game *g)
 	} else {
 		/* no model for it: the shelf alone */
 		shelf_setup(&gsh, box, 8, 16, 0.62f, GAME_X, SCENE_Y,
-			    320 - GAME_X, 0, 0, look_now());
+			    320 - GAME_X, 0, 0, look_game());
 		shelf_build(&gsh, NULL, 0, NULL, NULL, 0);
 	}
 }
@@ -2047,13 +2132,13 @@ static void draw_game_column(const struct stors_game *g)
 	char buf[200], v[48], sz[32];
 	struct r3d_item it;
 	uint16_t ink2 = ink_2nd();
-	int P0, i, n = 0, tw, th;
+	int P0, i, n = 0, tw, th, tx, tw2, tr;
 
 	game_scene(g);
 	if (gsh_model) {
 		uint16_t tint, ref;
 
-		shelf_item(&gsh, &it, &gmesh);
+		shelf_item(&gsh, &it, &gpm.m);
 		it.tex = games_label(gsh_sys, gsh_game, &tw, &th);
 		if (!it.tex && games_label_state(gsh_sys, gsh_game) == 0 &&
 		    games_label_load(gsh_sys, gsh_game))
@@ -2070,13 +2155,23 @@ static void draw_game_column(const struct stors_game *g)
 	}
 	shelf_draw(&gsh, 1, &it, n);
 	gfx_set_clip(0, 0, 640, 480);
+	/* the ledge's front stops above the hint row, which sits on the page
+	 * colour across the whole width (as on the Games tab's lists): drawn
+	 * half on the list and half on the ledge, a hint had the edge running
+	 * through its word */
+	gfx_fill(2 * GAME_X, FOOT_Y, 640 - 2 * GAME_X, 480 - FOOT_Y,
+		 gsh.look.page);
 	if (!g)
 		return;
+	/* the text on the ledge's front, inside its box */
 	P0 = gsh.panel_top;
-	gfx_text_fit(buf, sizeof(buf), 20, 204, g->name);
-	gfx_text(2 * GAME_X + 16, P0 + 14, 20, C_INK, buf);
-	gfx_text_fit(buf, sizeof(buf), 15, 204, sys_name(g->sys));
-	gfx_text(2 * GAME_X + 16, P0 + 40, 15, ink2, buf);
+	tx = gsh.face_x0 + GAME_PAD;
+	tr = gsh.face_x1 - GAME_RIGHT;
+	tw2 = tr - tx;
+	gfx_text_fit(buf, sizeof(buf), 20, tw2, g->name);
+	gfx_text(tx, P0 + 14, 20, C_INK, buf);
+	gfx_text_fit(buf, sizeof(buf), 15, tw2, sys_name(g->sys));
+	gfx_text(tx, P0 + 40, 15, ink2, buf);
 	for (i = 0; i < 3; i++) {
 		static const char *const lab[3] = { N_("Game files"),
 			N_("Saves"), N_("Save states") };
@@ -2090,10 +2185,10 @@ static void draw_game_column(const struct stors_game *g)
 			snprintf(v, sizeof(v), "%u · %s",
 				 (unsigned)(i == 1 ? g->saves : g->states), sz);
 		}
-		gfx_text_fit(buf, sizeof(buf), 15, 200 - gfx_text_width(15, v),
-			     T(lab[i]));
-		gfx_text(2 * GAME_X + 16, y, 15, ink2, buf);
-		gfx_text_right(624, y, 15, C_INK, v);
+		gfx_text_fit(buf, sizeof(buf), 15,
+			     tw2 - 8 - gfx_text_width(15, v), T(lab[i]));
+		gfx_text(tx, y, 15, ink2, buf);
+		gfx_text_right(tr, y, 15, C_INK, v);
 	}
 }
 
@@ -2101,17 +2196,26 @@ static void games_draw(struct page *p)
 {
 	struct stors_game g, pg;
 	char sub[160], buf[200], sz[32];
-	uint64_t big = 0, total = 0;
+	uint64_t big, total, none;
 	int i, have_pg;
 
 	(void)p;
 	data_open();
 	gfx_set_clip(0, 0, 640, 480);
-	if (!D.ss)
+	if (!D.ss) {
+		list_status(200, "games", 0, "");
 		return;
+	}
 	saves_view = 0;
 	games_rows();
-	for (i = 0; i < gl.n; i++)
+	/* the last row: the Games bytes of no game, so the rows add up to
+	 * the Games total (it cannot be picked: it is no game) */
+	none = D.have ? storscan_unmatched_bytes(D.ss) : 0;
+	gl.n = gl_games + (none > 0);
+	list_clamp(&gl);
+	big = none;
+	total = none;
+	for (i = 0; i < gl_games; i++)
 		if (!game_view(gidx[i], &g)) {
 			uint64_t t = g.game_bytes + g.save_bytes +
 				     g.state_bytes;
@@ -2123,12 +2227,15 @@ static void games_draw(struct page *p)
 	if (have_pg)
 		snprintf(gsel_file, sizeof(gsel_file), "%s", pg.file);
 	draw_game_column(have_pg ? &pg : NULL);
-	if (!gl.n) {
-		gfx_text_center(200, 238, 16, C_INK2,
-				D.have ? T("No games on the card") :
-				T("Looking at the card..."));
-	}
+	list_status(200, "games", gl.n, T("No games on the card"));
 	for (i = gl.first; i < gl.n && i < gl.first + LIST_ROWS; i++) {
+		if (i >= gl_games) {
+			list_row(10, 390, LIST_Y + (i - gl.first) * ROW_H,
+				 i == gl.sel, T("Files not matched to a game"),
+				 T("Pictures, lists and tracks no game names"),
+				 none, big, cat_col[C_GAMES]);
+			continue;
+		}
 		if (game_view(gidx[i], &g))
 			continue;
 		snprintf(sub, sizeof(sub), "%s", sys_name(g.sys));
@@ -2138,7 +2245,7 @@ static void games_draw(struct page *p)
 	}
 	list_track(&gl, 395);
 	size_str(sz, sizeof(sz), total);
-	snprintf(sub, sizeof(sub), i18n_ntr("%d games", gl.n), gl.n);
+	snprintf(sub, sizeof(sub), i18n_ntr("%d games", gl_games), gl_games);
 	snprintf(buf, sizeof(buf), "%s · %s", sub, sz);
 	draw_crumb_info(D.scanning ? T("Checking the card...") : buf);
 	if (P.kind)
@@ -2206,8 +2313,14 @@ static void games_build(struct page *p)
 {
 	data_open();
 	if (!p->built) {
+		/* a fresh list: its rows are made again too. Kept, they
+		 * were the reason a list opened a second time was empty
+		 * (the rows were still "made" for this result, so its row
+		 * count, just cleared, was never set again) */
 		memset(&gl, 0, sizeof(gl));
 		gsel_file[0] = 0;
+		gidx_seq = -1;
+		list_visit++;
 	}
 }
 
@@ -2263,8 +2376,10 @@ static void saves_draw(struct page *p)
 	(void)p;
 	data_open();
 	gfx_set_clip(0, 0, 640, 480);
-	if (!D.ss)
+	if (!D.ss) {
+		list_status(320, "saves", 0, "");
 		return;
+	}
 	saves_rows();
 	none = saves_of_none();
 	child = storscan_child_bytes(D.ss);
@@ -2273,9 +2388,7 @@ static void saves_draw(struct page *p)
 		if (!game_view(gidx[i], &g) &&
 		    g.save_bytes + g.state_bytes > big)
 			big = g.save_bytes + g.state_bytes;
-	if (!sl.n)
-		list_empty(D.have ? T("No saves on the card") :
-			   T("Looking at the card..."));
+	list_status(320, "saves", sl.n, T("No saves on the card"));
 	for (i = sl.first; i < sl.n && i < sl.first + LIST_ROWS; i++) {
 		if (i >= gl_games && (i > gl_games || !none)) {
 			snprintf(sub, sizeof(sub),
@@ -2290,8 +2403,9 @@ static void saves_draw(struct page *p)
 		if (i >= gl_games) {
 			list_row(10, 620, LIST_Y + (i - sl.first) * ROW_H,
 				 i == sl.sel, T("Saves of no game"),
-				 T("Memory cards and states named after a disc's "
-				   "id"), none, big, cat_col[C_SAVES]);
+				 T("Saves that match no game: disc-ID saves, "
+				   "those of deleted games, files directly in "
+				   "saves/"), none, big, cat_col[C_SAVES]);
 			continue;
 		}
 		if (game_view(gidx[i], &g))
@@ -2361,6 +2475,8 @@ static void saves_build(struct page *p)
 	if (!p->built) {
 		memset(&sl, 0, sizeof(sl));
 		gsel_file[0] = 0;
+		gidx_seq = -1;	/* the rows made again (games_build()) */
+		list_visit++;
 	}
 }
 
@@ -2378,6 +2494,23 @@ static const struct page_def pd_st_saves = {
 
 static struct list fl;
 
+/* an empty category in its own words */
+static const char *files_empty(int c)
+{
+	switch (c) {
+	case C_MUSIC:
+		return N_("No music on the card");
+	case C_VIDEO:
+		return N_("No videos on the card");
+	case C_PHOTOS:
+		return N_("No photos or screenshots on the card");
+	case C_BOOKS:
+		return N_("No books on the card");
+	default:
+		return N_("No other files on the card");
+	}
+}
+
 static void files_draw(struct page *p)
 {
 	int scan = cats[list_cat].scan, n, i;
@@ -2387,8 +2520,10 @@ static void files_draw(struct page *p)
 	(void)p;
 	data_open();
 	gfx_set_clip(0, 0, 640, 480);
-	if (!D.ss)
+	if (!D.ss) {
+		list_status(320, cats[list_cat].id, 0, "");
 		return;
+	}
 	n = storscan_nitems(D.ss, scan);
 	fl.n = n;
 	list_clamp(&fl);
@@ -2398,9 +2533,7 @@ static void files_draw(struct page *p)
 		if (it && it->bytes > big)
 			big = it->bytes;
 	}
-	if (!n)
-		list_empty(D.have ? T("Nothing here") :
-			   T("Looking at the card..."));
+	list_status(320, cats[list_cat].id, n, T(files_empty(list_cat)));
 	for (i = fl.first; i < n && i < fl.first + LIST_ROWS; i++) {
 		const struct stors_item *it = storscan_item(D.ss, scan, i);
 		const char *b;
@@ -2450,10 +2583,11 @@ static int files_hints(struct page *p, const char *const **l,
 
 static void files_build(struct page *p)
 {
-	(void)p;
 	data_open();
-	if (!p->built)
+	if (!p->built) {
 		memset(&fl, 0, sizeof(fl));
+		list_visit++;
+	}
 }
 
 static const struct page_def pd_st_files = {
@@ -2491,14 +2625,32 @@ static void info_draw(struct page *p)
 	gfx_text(20, 90, 20, C_INK, T(cats[list_cat].name));
 	y = gfx_text_para(20, 130, 15, 22, 600, C_INK, text);
 	size_str(sz, sizeof(sz), D.bytes[list_cat]);
-	if (D.have || list_cat == C_SYSTEM) {
+	if (D.have && D.ss) {
 		snprintf(cnt, sizeof(cnt), i18n_ntr("%d files",
 			 (long)D.files[list_cat]), (int)D.files[list_cat]);
 		snprintf(buf, sizeof(buf), "%s · %s", sz, cnt);
 	} else {
-		snprintf(buf, sizeof(buf), "%s", T("Looking at the card..."));
+		/* nothing read yet: how far, not a number that is not
+		 * the category's yet */
+		state_text(buf, sizeof(buf), list_state(0), "");
+		snprintf(sz, sizeof(sz), "%s", "...");
 	}
+#ifdef X7_HEADLESS
+	log_list(cats[list_cat].id, D.have && D.ss ? LS_ROWS : list_state(0),
+		 D.have && D.ss);
+#endif
 	gfx_text(20, y + 16, 16, ink_2nd(), buf);
+	if (list_cat == C_SYSTEM && D.have && D.unseen) {
+		char para[400];
+
+		size_str(sz, sizeof(sz), D.unseen);
+		snprintf(para, sizeof(para), T("Not accounted for: %s. The last "
+					       "scan didn't finish or couldn't "
+					       "read some files, so this space "
+					       "is in no category."), sz);
+		gfx_text_para(20, y + 52, 15, 22, 600, C_INK, para);
+		size_str(sz, sizeof(sz), D.bytes[list_cat]);
+	}
 	draw_crumb_info(sz);
 }
 
@@ -2525,6 +2677,24 @@ void storage_release(void)
 {
 	int had = D.ss != NULL;
 
+	/* a delete confirmed but not yet run (the tab left, a game started
+	 * before its "Deleting..." frame came): it is done first, never
+	 * dropped; a dry run still waiting is just dropped with its panel */
+	if (P.busy == B_RUN && D.ss) {
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: storage delete finished on leaving\n");
+#endif
+		run_action();
+	}
+	/* a result is complete and only its cache is being written: the
+	 * write is finished (a second at most), or the next visit would
+	 * find no cache and show nothing until a whole new scan */
+	if (D.ss && storscan_saving(D.ss)) {
+		storscan_step(D.ss, 1000);
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: storage cache written on leaving\n");
+#endif
+	}
 	if (D.ss)
 		storscan_close(D.ss);
 	memset(&D, 0, sizeof(D));
@@ -2549,6 +2719,7 @@ void storage_release(void)
 	st_free(gidx);
 	gidx = NULL;
 	gidx_seq = -1;
+	gl_games = 0;
 #ifdef X7_HEADLESS
 	if (had)
 		fprintf(stderr, "x7fe: storage released held=%ld shelf=%ld\n",

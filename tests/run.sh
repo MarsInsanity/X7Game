@@ -25,11 +25,39 @@ PGSHARE=${PGSHARE:-/dev/shm/x7-pgshare-$$}
 export PGSHARE X7TEST_TMP
 
 # the work directory, shared by all the suites
+made_work=0
 if [ -z "${X7TEST_WORK:-}" ]; then
 	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
 	export X7TEST_WORK
-	trap '[ "${X7TEST_KEEP:-0}" = 1 ] && echo "work dir kept: $X7TEST_WORK" || rm -rf "$X7TEST_WORK" "$PGSHARE"' EXIT
+	made_work=1
 fi
+# Every way out: the /share folder goes when it is ours (its name ends in
+# our pid; the suites' common.sh leaves it to us), X7TEST_KEEP=1 or not -
+# it is memory, not disk; kept, its files move into the work directory. The
+# work directory goes when we made it, unless it is to be kept.
+cleanup() {
+	local rc=$?
+
+	if [ "${PGSHARE##*-}" = "$$" ] && [ -e "$PGSHARE" ]; then
+		if [ "${X7TEST_KEEP:-0}" = 1 ]; then
+			rm -rf "$X7TEST_WORK/pgshare"
+			mv "$PGSHARE" "$X7TEST_WORK/pgshare" &&
+				echo "the last /share kept: $X7TEST_WORK/pgshare"
+		fi
+		rm -rf "$PGSHARE"
+	fi
+	if [ "$made_work" = 1 ]; then
+		if [ "${X7TEST_KEEP:-0}" = 1 ]; then
+			echo "work dir kept: $X7TEST_WORK"
+		else
+			rm -rf "$X7TEST_WORK"
+		fi
+	fi
+	return $rc
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 names=() results=() times=()
 t0_all=$(date +%s)
@@ -78,6 +106,9 @@ suite i18n i18n
 suite frontend/builds bash "$HERE/frontend/builds.sh"
 suite frontend/chk bash "$HERE/frontend/chk.sh"
 suite frontend/pages bash "$HERE/frontend/pages.sh"
+suite x7ui bash "$HERE/x7ui/run-tests.sh"
+suite arabic bash "$HERE/arabic/run-tests.sh"
+suite hints bash "$HERE/hints/run-tests.sh"
 suite hwmon bash "$HERE/hwmon/run-tests.sh"
 # the emulators' patches on their pinned sources (needs the archives)
 if bash "$HERE/osd/run-tests.sh" --check; then
@@ -86,6 +117,8 @@ else
 	skipped osd "no pinned RetroArch/PCSX4All archives (set X7_DL_DIR)"
 fi
 suite sandbox bash "$HERE/sandbox/run-tests.sh"
+# the built-in arcade names (its generator check needs the cores' archives)
+suite arcade bash "$HERE/arcade/run-tests.sh"
 if [ -f "$FE_SRC/security.c" ]; then
 	suite security bash "$HERE/security/run-tests.sh"
 else

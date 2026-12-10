@@ -532,6 +532,8 @@ static const char *emu_label(const char *emu, char *buf, size_t len)
 {
 	if (!strcmp(emu, "pcsx4all"))
 		snprintf(buf, len, "PCSX4All");
+	else if (strchr(emu, ','))	/* a list: x7-launch picks the core */
+		snprintf(buf, len, "RetroArch");
 	else
 		snprintf(buf, len, "RetroArch: %s", emu);
 	return buf;
@@ -768,6 +770,8 @@ static void launch(const char *emu, const char *path, const char *game)
 	else if (WIFSIGNALED(status))
 		snprintf(msg, sizeof(msg), "The emulator crashed (signal %d). Log: /share/system/logs/last-game.log",
 			 WTERMSIG(status));
+	else if (WIFEXITED(status) && WEXITSTATUS(status) == 5)
+		snprintf(msg, sizeof(msg), "Not an arcade game this console runs (see /share/system/logs/last-game.log).");
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
 		snprintf(msg, sizeof(msg), "The emulator stopped with error %d. Log: /share/system/logs/last-game.log",
 			 WEXITSTATUS(status));
@@ -866,7 +870,26 @@ static void browse(const struct system *s, const char *rel)
 					continue;
 			}
 			snprintf(file, sizeof(file), "%s/%s", path, e->name);
-			launch(s->emu[emu], file, e->name);
+			if (k == K_A && s->nemu > 1) {
+				/* the whole list: x7-launch takes the arcade
+				 * core that runs the set (else the first) */
+				char list[MAX_EMUS * 33];
+				size_t used = 0;
+				int j;
+
+				list[0] = 0;
+				for (j = 0; j < s->nemu && used < sizeof(list); j++) {
+					int w = snprintf(list + used, sizeof(list) - used,
+							 "%s%s", j ? "," : "", s->emu[j]);
+
+					if (w < 0)
+						break;
+					used += (size_t)w;
+				}
+				launch(list, file, e->name);
+			} else {
+				launch(s->emu[emu], file, e->name);
+			}
 			reload = 1;
 		}
 	}

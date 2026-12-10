@@ -1,7 +1,9 @@
 /*
  * Host tests for storscan.c: a fake X7DATA under $X7TEST_TMP (or /tmp)
  * with every category, a multi-disc folder, a .m3u, .cue + .bin, saves
- * and states for both emulators, symlinks, a FIFO and a deep tree.
+ * and states for both emulators, symlinks, a FIFO and a deep tree; then
+ * cards built to check that every byte under roms/ lands in Games
+ * whatever the game attribution makes of it (README.md).
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -44,7 +46,7 @@ static void scopy(char *dst, size_t n, const char *src)
 
 static void mkdirs(const char *path)
 {
-	char buf[600];
+	char buf[1024];
 	char *p;
 
 	scopy(buf, sizeof(buf), path);
@@ -60,7 +62,7 @@ static void mkdirs(const char *path)
 
 static void mkdir_parent(const char *path)
 {
-	char buf[600];
+	char buf[1024];
 	char *p;
 
 	scopy(buf, sizeof(buf), path);
@@ -73,7 +75,7 @@ static void mkdir_parent(const char *path)
 
 static void put(const char *rel, const char *data, size_t len, time_t when)
 {
-	char path[700];
+	char path[1024];
 	FILE *f;
 
 	snprintf(path, sizeof(path), "%s/%s", root, rel);
@@ -622,7 +624,7 @@ static void test_step_bound(void)
 {	char many[600];
 	struct storscan *s;
 	struct stors_free f;
-	int i, guard = 0, done = 0;
+	int i, guard = 0, done = 0, last = 0, back = 0, moves = 0;
 	unsigned long long worst = 0;
 
 	snprintf(many, sizeof(many), "%s/many", root);
@@ -650,6 +652,11 @@ static void test_step_bound(void)
 		     (unsigned long long)(b.tv_nsec - a.tv_nsec) / 1000000;
 		if (ms > worst)
 			worst = ms;
+		if (storscan_progress(s) < last)
+			back = 1;
+		if (storscan_progress(s) != last)
+			moves++;
+		last = storscan_progress(s);
 		if (++guard > 100000) {
 			fail("step bound: no finish");
 			break;
@@ -664,7 +671,443 @@ static void test_step_bound(void)
 		ok("progress reaches 1000");
 	else
 		fail("progress did not finish");
+	/* the pages show it as "Checking the card... N%" (that it moves in
+	 * many steps: test_big()) */
+	if (!back && moves >= 2)
+		ok("progress never goes back");
+	else {
+		fprintf(stderr, "FAIL: progress back=%d moves=%d\n", back,
+			moves);
+		failures++;
+	}
 	(void)f;
+	storscan_close(s);
+}
+
+/* ------------------------------------------------ every byte is counted */
+
+/* the regular files under dir (a fd), by openat so a path longer than
+ * PATH_MAX is reached too; links are not followed; the storage cache is
+ * the scanner's own and not counted */
+static unsigned long long tree_sum_at(int dfd)
+{
+	unsigned long long sum = 0;
+	struct dirent *de;
+	DIR *d = fdopendir(dfd);
+
+	if (!d) {
+		close(dfd);
+		return 0;
+	}
+	while ((de = readdir(d))) {
+		struct stat st;
+
+		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
+			continue;
+		if (!strcmp(de->d_name, "x7-storage.cache") ||
+		    !strcmp(de->d_name, "x7-storage.cache.tmp"))
+			continue;
+		if (fstatat(dirfd(d), de->d_name, &st, AT_SYMLINK_NOFOLLOW))
+			continue;
+		if (S_ISREG(st.st_mode)) {
+			sum += (unsigned long long)st.st_size;
+		} else if (S_ISDIR(st.st_mode)) {
+			int fd = openat(dirfd(d), de->d_name,
+					O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+
+			if (fd >= 0)
+				sum += tree_sum_at(fd);
+		}
+	}
+	closedir(d);
+	return sum;
+}
+
+static unsigned long long tree_sum(const char *rel)
+{
+	char path[700];
+	int fd;
+
+	snprintf(path, sizeof(path), "%s/%s", root, rel);
+	fd = open(path, O_RDONLY | O_DIRECTORY);
+	return fd < 0 ? 0 : tree_sum_at(fd);
+}
+
+static unsigned long long rows_sum(const struct storscan *s)
+{
+	unsigned long long sum = 0;
+	int i;
+
+	for (i = 0; i < storscan_ngames(s); i++)
+		sum += storscan_game(s, i)->game_bytes;
+	return sum;
+}
+
+static void eq(const char *what, unsigned long long got,
+	       unsigned long long want)
+{
+	if (got != want) {
+		fprintf(stderr, "FAIL: %s: %llu, want %llu\n", what, got, want);
+		failures++;
+	} else {
+		printf("ok: %s (%llu)\n", what, got);
+	}
+}
+
+static void use_root(const char *name)
+{
+	char cmd[700];
+
+	snprintf(root, sizeof(root), "%s/x7storscan-%d/%s/share", tmp_base(),
+		 (int)getpid(), name);
+	snprintf(cmd, sizeof(cmd), "rm -rf '%s'", root);
+	if (system(cmd))
+		exit(2);
+	mkdirs(root);
+}
+
+/* a .cue of 200 bytes naming its tracks */
+static void cue(const char *rel, const char *const *tracks, int n)
+{
+	char buf[200];
+	size_t l = 0;
+	int i;
+
+	for (i = 0; i < n; i++)
+		l += (size_t)snprintf(buf + l, sizeof(buf) - l,
+				      "FILE \"%s\" BINARY\n", tracks[i]);
+	sheet(rel, buf, sizeof(buf));
+}
+
+/* the card of the report: thousands of PS1 discs, tracks that come
+ * before their sheets in readdir order (about half of them, whatever
+ * the file system's order is), multi-track sheets, sheets naming a
+ * missing track, tracks no sheet names, hundreds of game folders, more
+ * system folders than the old walker could hold, a system of 2500 games,
+ * a long name, a path longer than the old buffers, a deep folder */
+static void make_big(unsigned long long *want_unmatched,
+		     unsigned long long *g5, unsigned long long *g7,
+		     unsigned long long *folder42)
+{
+	char rel[700], t[3][64], deep[256];
+	const char *tv[3] = { t[0], t[1], t[2] };
+	int i;
+
+	*want_unmatched = 0;
+	for (i = 0; i < 3000; i++) {
+		size_t a = 100 + (size_t)(i % 50);
+
+		if (i % 5 == 0) {
+			int k;
+
+			for (k = 0; k < 3; k++) {
+				snprintf(t[k], sizeof(t[k]),
+					 "g%04d (Track %d).bin", i, k + 1);
+				snprintf(rel, sizeof(rel), "roms/psx/%s", t[k]);
+				file(rel, a + (size_t)k, 0);
+			}
+			snprintf(rel, sizeof(rel), "roms/psx/g%04d.cue", i);
+			cue(rel, tv, 3);
+			if (i == 5)
+				*g5 = 200 + 3 * a + 3;
+		} else if (i % 7 == 0) {
+			snprintf(t[0], sizeof(t[0]), "g%04d.bin", i);
+			snprintf(t[1], sizeof(t[1]), "g%04d (Track 9).bin", i);
+			snprintf(rel, sizeof(rel), "roms/psx/%s", t[0]);
+			file(rel, a, 0);
+			snprintf(rel, sizeof(rel), "roms/psx/g%04d.cue", i);
+			cue(rel, tv, 2);
+			if (i == 7)
+				*g7 = 200 + a;
+		} else {
+			snprintf(t[0], sizeof(t[0]), "g%04d.bin", i);
+			snprintf(rel, sizeof(rel), "roms/psx/%s", t[0]);
+			file(rel, a, 0);
+			snprintf(rel, sizeof(rel), "roms/psx/g%04d.cue", i);
+			cue(rel, tv, 1);
+		}
+	}
+	for (i = 0; i < 40; i++) {
+		snprintf(rel, sizeof(rel), "roms/psx/orphan%02d.bin", i);
+		file(rel, 1000, 0);
+		snprintf(rel, sizeof(rel), "roms/psx/lone%02d.wav", i);
+		file(rel, 300, 0);
+		*want_unmatched += 1300;
+	}
+	file("roms/psx/gamelist.xml", 500, 0);
+	file("roms/psx/media/x7/g0001.png", 700, 0);
+	file("roms/gamelist-all.txt", 11, 0);
+	*want_unmatched += 500 + 700 + 11;
+	for (i = 0; i < 300; i++) {
+		snprintf(t[0], sizeof(t[0]), "disc.bin");
+		snprintf(rel, sizeof(rel), "roms/psx/Folder %03d/disc.cue", i);
+		cue(rel, tv, 1);
+		snprintf(rel, sizeof(rel), "roms/psx/Folder %03d/disc.bin", i);
+		file(rel, 400 + (size_t)i, 0);
+		if (i == 42)
+			*folder42 = 200 + 400 + 42;
+	}
+	for (i = 0; i < 2500; i++) {
+		snprintf(rel, sizeof(rel), "roms/nes/n%04d.nes", i);
+		file(rel, 10 + (size_t)(i % 13), 0);
+	}
+	for (i = 0; i < 60; i++) {
+		snprintf(rel, sizeof(rel), "roms/sys%02d/a.rom", i);
+		file(rel, 7, 0);
+	}
+	/* a 244-byte name, and a path of more than 600 bytes */
+	snprintf(rel, sizeof(rel), "roms/snes/%0240d.sfc", 7);
+	file(rel, 333, 0);
+	{
+		char a[201], b[201], c[201], p[700];
+
+		memset(a, 'L', 200);
+		memset(b, 'M', 200);
+		memset(c, 'N', 200);
+		a[200] = b[200] = c[200] = 0;
+		snprintf(p, sizeof(p), "roms/snes/Long/%s/%s/%s/inner.sfc",
+			 a, b, c);
+		file(p, 444, 0);
+	}
+	/* 40 levels below the game folder */
+	snprintf(deep, sizeof(deep), "roms/gba/Deep");
+	for (i = 1; i <= 40; i++) {
+		size_t l = strlen(deep);
+
+		snprintf(deep + l, sizeof(deep) - l, "/d%02d", i);
+	}
+	snprintf(rel, sizeof(rel), "%s/x.gba", deep);
+	file(rel, 555, 0);
+
+	file("system/x7-settings.cfg", 50, 0);
+	file("system/retroarch/retroarch.cfg", 200, 0);
+	file("system/logs/a.log", 70, 0);
+	file("saves/psx/g0001.srm", 128, 0);
+	file("music/a.mp3", 99, 0);
+}
+
+static void test_big(void)
+{
+	unsigned long long um = 0, g5 = 0, g7 = 0, f42 = 0;
+	struct storscan *one, *inc, *c;
+	const struct stors_cat *cats;
+	const struct stors_game *g;
+
+	use_root("big");
+	make_big(&um, &g5, &g7, &f42);
+	one = storscan_open(root);
+	inc = storscan_open(root);
+	if (!one || !inc || scan(one, 1000000)) {
+		fail("big: scan");
+		goto out;
+	}
+	{
+		/* one entry a step, the progress watched as the pages show
+		 * it: never back, and in many steps on a card of folders */
+		int last = 0, back = 0, moves = 0, guard = 0;
+
+		storscan_start(inc);
+		while (!storscan_step(inc, 0) && ++guard < 1000000) {
+			int p = storscan_progress(inc);
+
+			back |= p < last;
+			moves += p / 10 != last / 10;
+			last = p;
+		}
+		if (!back && moves >= 20)
+			ok("big: the progress moves on, never back");
+		else {
+			fprintf(stderr, "FAIL: big: progress back=%d moves=%d\n",
+				back, moves);
+			failures++;
+		}
+	}
+	cats = storscan_cats(one);
+	eq("big: Games is every byte under roms/", cats[STORS_GAMES].bytes,
+	   tree_sum("roms"));
+	eq("big: System is only system/'s files", cats[STORS_SYSTEM].bytes,
+	   tree_sum("system"));
+	eq("big: Saves", cats[STORS_SAVES].bytes, tree_sum("saves"));
+	eq("big: the rows and the unmatched add up to Games",
+	   rows_sum(one) + storscan_unmatched_bytes(one),
+	   cats[STORS_GAMES].bytes);
+	eq("big: unmatched: orphan tracks, lone tracks, lists, media",
+	   storscan_unmatched_bytes(one), um);
+	eq("big: game rows (3000 discs, 300 folders, 2500 + 60 + 3)",
+	   (unsigned long long)storscan_ngames(one), 3000 + 300 + 2500 + 60 + 3);
+	eq("big: nothing skipped", storscan_skipped(one), 0);
+	g = find_game(one, "g0005");
+	eq("big: a three-track disc has all its tracks",
+	   g ? g->game_bytes : 0, g5);
+	g = find_game(one, "g0007");
+	eq("big: a sheet naming a missing track", g ? g->game_bytes : 0, g7);
+	g = find_game(one, "Folder 042");
+	eq("big: a game folder", g ? g->game_bytes : 0, f42);
+	g = find_game(one, "Deep");
+	eq("big: a file 40 folders deep", g ? g->game_bytes : 0, 555);
+	g = find_game(one, "Long");
+	eq("big: a path over 600 bytes", g ? g->game_bytes : 0, 444);
+	if (find_game(one, "orphan00"))
+		fail("big: a track no sheet names became a game");
+	if (same(one, inc))
+		ok("big: a stepped scan equals a one-shot scan");
+	else
+		fail("big: a stepped scan differs");
+	c = storscan_open(root);
+	if (c && storscan_load_cache(c) && same(one, c) &&
+	    storscan_unmatched_bytes(c) == storscan_unmatched_bytes(one) &&
+	    storscan_alloc_bytes(c) == storscan_alloc_bytes(one))
+		ok("big: cache round trip of 5863 games");
+	else
+		fail("big: cache round trip");
+	storscan_close(c);
+	/* its own cache on the card does not make the next scan differ */
+	storscan_take_changed(one);
+	if (!scan(one, 1000000) && !storscan_take_changed(one))
+		ok("big: a rescan after the cache write finds no change");
+	else
+		fail("big: a rescan after the cache write changed");
+	if (storscan_alloc_bytes(one) >= storscan_used_sum(one))
+		ok("big: what the files take is at least their sizes");
+	else
+		fail("big: allocated below the sizes");
+out:
+	storscan_close(one);
+	storscan_close(inc);
+}
+
+/* more games than rows: the extra ones count, as bytes of no game */
+static void test_game_cap(void)
+{
+	struct storscan *s;
+	char rel[64];
+	int i, n = STORS_MAX_GAMES + 108;
+
+	use_root("cap");
+	for (i = 0; i < n; i++) {
+		snprintf(rel, sizeof(rel), "roms/nes/c%05d.nes", i);
+		file(rel, 1, 0);
+	}
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("cap: scan");
+		storscan_close(s);
+		return;
+	}
+	eq("cap: Games counts every game past the rows",
+	   storscan_cats(s)[STORS_GAMES].bytes, (unsigned long long)n);
+	eq("cap: the rows stop at STORS_MAX_GAMES",
+	   (unsigned long long)storscan_ngames(s), STORS_MAX_GAMES);
+	eq("cap: the rest is unmatched", storscan_unmatched_bytes(s), 108);
+	storscan_close(s);
+}
+
+/* what the scan cannot read: left out, and said so (the page then shows
+ * the bytes as not accounted for, never as System) */
+static void test_unreadable(void)
+{
+	struct storscan *s;
+	char path[700], name[201];
+	int fd, i;
+	unsigned long long all;
+
+	use_root("unread");
+	file("roms/nes/ok.nes", 100, 0);
+	file("system/x7-settings.cfg", 10, 0);
+	/* a path longer than PATH_MAX, made a folder at a time */
+	snprintf(path, sizeof(path), "%s/roms/nes", root);
+	fd = open(path, O_RDONLY | O_DIRECTORY);
+	memset(name, 'P', 200);
+	name[200] = 0;
+	for (i = 0; i < 22 && fd >= 0; i++) {
+		int nfd;
+
+		if (mkdirat(fd, name, 0755) && errno != EEXIST)
+			break;
+		nfd = openat(fd, name, O_RDONLY | O_DIRECTORY);
+		close(fd);
+		fd = nfd;
+	}
+	if (fd >= 0) {
+		int ffd = openat(fd, "far.nes", O_WRONLY | O_CREAT, 0644);
+
+		if (ffd >= 0) {
+			char b[1234];
+
+			memset(b, 'x', sizeof(b));
+			if (write(ffd, b, sizeof(b)) != (ssize_t)sizeof(b))
+				perror("write");
+			close(ffd);
+		}
+		close(fd);
+	}
+	all = tree_sum("roms");
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("unreadable: scan");
+		storscan_close(s);
+		return;
+	}
+	eq("a path past PATH_MAX: its bytes are the only ones missing",
+	   storscan_cats(s)[STORS_GAMES].bytes + 1234, all);
+	if (storscan_skipped(s) > 0)
+		ok("a path past PATH_MAX is counted as skipped");
+	else
+		fail("a path past PATH_MAX not counted as skipped");
+	eq("the rows and the unmatched still add up to Games",
+	   rows_sum(s) + storscan_unmatched_bytes(s),
+	   storscan_cats(s)[STORS_GAMES].bytes);
+	storscan_close(s);
+
+	/* a folder that cannot be opened (not as root: root opens all) */
+	if (geteuid() != 0) {
+		file("roms/snes/Locked/a.sfc", 500, 0);
+		snprintf(path, sizeof(path), "%s/roms/snes/Locked", root);
+		chmod(path, 0);
+		s = storscan_open(root);
+		if (s && !scan(s, 1000000) && storscan_skipped(s) >= 2)
+			ok("a folder that cannot be opened is skipped");
+		else
+			fail("a folder that cannot be opened");
+		storscan_close(s);
+		chmod(path, 0755);
+	}
+}
+
+/* the remainder of statvfs's used: overhead to System, a large unseen
+ * part apart */
+static void test_split(void)
+{
+	struct storscan *s;
+	uint64_t sum, al, over, unseen;
+	const uint64_t G = 1000000000ULL;
+
+	use_root("split");
+	file("roms/nes/a.nes", 1000, 0);
+	file("system/x7-settings.cfg", 10, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("split: scan");
+		storscan_close(s);
+		return;
+	}
+	sum = storscan_used_sum(s);
+	al = storscan_alloc_bytes(s);
+	storscan_split(s, 64 * G, sum, &over, &unseen);
+	eq("split: used is the sum: no overhead", over, 0);
+	eq("split: used is the sum: nothing unseen", unseen, 0);
+	storscan_split(s, 64 * G, al + 5000000, &over, &unseen);
+	eq("split: the file system's tables are System's", over,
+	   al - sum + 5000000);
+	eq("split: and not unseen", unseen, 0);
+	storscan_split(s, 64 * G, al + 24 * G, &over, &unseen);
+	eq("split: 24 GB the scan did not see: unseen", unseen, 24 * G);
+	eq("split: and only the clusters' slack is overhead", over, al - sum);
+	/* 2 % of a 16 GB card is 320 MB: 400 MB unexplained is unseen */
+	storscan_split(s, 16 * G, al + 400000000ULL, &over, &unseen);
+	eq("split: a small card's limit is 2 %", unseen, 400000000ULL);
+	storscan_split(s, 16 * G, al + 300000000ULL, &over, &unseen);
+	eq("split: under it, System's", unseen, 0);
 	storscan_close(s);
 }
 
@@ -691,6 +1134,18 @@ int main(void)
 	test_states();
 	test_empty_and_missing();
 	test_step_bound();
+	test_big();
+	test_game_cap();
+	test_unreadable();
+	test_split();
+	{
+		char cmd[700];
+
+		snprintf(cmd, sizeof(cmd), "rm -rf '%s/x7storscan-%d'",
+			 tmp_base(), (int)getpid());
+		if (system(cmd))
+			fprintf(stderr, "could not remove the test trees\n");
+	}
 	printf("%s\n", failures ? "FAILURES" : "all tests passed");
 	return failures ? 1 : 0;
 }

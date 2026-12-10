@@ -5,6 +5,8 @@
  * icons_data.h holds one mask per icon at each height the pages use, so
  * drawing is a mask blend in one colour, clipped like text.
  */
+#include <stdlib.h>
+
 #include "icons.h"
 
 #include "gfx.h"
@@ -41,6 +43,25 @@ void icon_draw(int id, int x, int y, int h, uint16_t c)
 	if (!img)
 		return;
 	gfx_mask(x, y, img->w, img->h, c, &x7_icon_alpha[img->off]);
+}
+
+void icon_draw_flipped(int id, int x, int y, int h, uint16_t c)
+{
+	const struct x7_icon_img *img = icon_for(id, h);
+	uint8_t *m;
+	int i, j;
+
+	if (!img)
+		return;
+	m = malloc((size_t)img->w * img->h);
+	if (!m)
+		return;
+	for (j = 0; j < img->h; j++)
+		for (i = 0; i < img->w; i++)
+			m[j * img->w + i] = x7_icon_alpha[img->off +
+				(size_t)j * img->w + (size_t)(img->w - 1 - i)];
+	gfx_mask(x, y, img->w, img->h, c, m);
+	free(m);
 }
 
 int icon_width(int id, int h)

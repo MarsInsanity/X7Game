@@ -32,10 +32,10 @@ enum {
 /* a per-category list is capped so a card full of music cannot eat the
  * frontend's memory; the totals still count every file */
 #define STORS_MAX_ITEMS		500
-/* the games list: enough for a very large set. Past this the extra games
- * still count in the Games total but get no row; the per-game list is
- * capped so the frontend's memory stays bounded. */
-#define STORS_MAX_GAMES		2048
+/* the games list: enough for a very large set. It grows as the card
+ * needs (about 470 bytes a game); past this the extra games still count
+ * in the Games total, as bytes of no game, but get no row. */
+#define STORS_MAX_GAMES		8192
 /* how many directory stamps the cheap "changed?" check keeps */
 #define STORS_MAX_WATCH		64
 
@@ -90,6 +90,9 @@ void storscan_start(struct storscan *s);
 int storscan_step(struct storscan *s, int budget_ms);
 /* 1 while the scan or its cache write is still in progress */
 int storscan_scanning(const struct storscan *s);
+/* 1 while only the cache write is left: the result is complete, and
+ * storscan_step() finishes the write in a few calls */
+int storscan_saving(const struct storscan *s);
 void storscan_abort(struct storscan *s);
 /* 0..1000, for a quiet progress bar */
 int storscan_progress(const struct storscan *s);
@@ -105,6 +108,25 @@ uint64_t storscan_states_bytes(const struct storscan *s);
 uint64_t storscan_child_bytes(const struct storscan *s);
 uint32_t storscan_child_files(const struct storscan *s);
 uint64_t storscan_used_sum(const struct storscan *s);
+/* within Games: the bytes given to no game row (media/, lists, tracks no
+ * sheet names, games past STORS_MAX_GAMES); the rows' game_bytes and this
+ * add up to the Games total exactly */
+uint64_t storscan_unmatched_bytes(const struct storscan *s);
+/* what the walked files and folders take on the card in whole clusters
+ * (at least their sizes): statvfs's used less this is what the file
+ * system keeps for itself, plus anything the scan did not see */
+uint64_t storscan_alloc_bytes(const struct storscan *s);
+/* folders and files the last scan had to leave out (unreadable, too
+ * deep, a path too long, a bound reached); 0 when it saw everything */
+uint32_t storscan_skipped(const struct storscan *s);
+/* statvfs's used beyond the categories' sum, in two: overhead, what the
+ * file system keeps for itself (whole clusters, its tables: System's),
+ * and unseen, bytes the scan cannot explain, nonzero only past 2 % of
+ * total (STORS_UNSEEN_MAX at most) so a scan that missed files shows
+ * that rather than a big System */
+#define STORS_UNSEEN_MAX	1000000000ULL
+void storscan_split(const struct storscan *s, uint64_t total, uint64_t used,
+		    uint64_t *overhead, uint64_t *unseen);
 
 /* the games, biggest total (files + saves + states) first */
 int storscan_ngames(const struct storscan *s);

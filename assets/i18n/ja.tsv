@@ -1,6 +1,7 @@
 # Japanese - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s" is there already. Replace it?	"%s" はすでにあります。上書きしますか？
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s"：%d 個のステートセーブを削除します（%s）。ゲーム、セーブ、子供モードのセーブは残ります。
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：ゲームファイルとその画像が X7DATA から削除されます。セーブとステートセーブは残ります。子供モードのセーブも残ります。
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：ゲームファイル、画像、%d 個のセーブまたはステートセーブ（%s）が X7DATA から削除されます。子供モードのセーブは残ります。元に戻せません。
@@ -10,6 +11,8 @@
 %d files	%d 個のファイル
 %d Games	%d 個のゲーム
 %d games	%d 個のゲーム
+%d h ago	%d 時間前
+%d min ago	%d 分前
 %d old save state deleted: %s freed	古いステートセーブを %d 個削除しました：%s 解放
 %d save states	%d 個のステートセーブ
 %d saves	%d 個のセーブ
@@ -19,6 +22,8 @@
 %d:%02d:%02d PM	午後%d:%02d:%02d
 %d:%02dAM	午前%d:%02d
 %d:%02dPM	午後%d:%02d
+%dh %02dm	%d 時間 %02d 分
+%dm	%d 分
 %s of %s	%s / %s
 %s used	%s 使用中
 %s · %d%% of the card	%s · カードの %d%%
@@ -26,19 +31,28 @@
 - the display settings: brightness, auto-dim and auto-sleep	- 画面設定：明るさ、自動調光、自動スリープ
 - the per-game choices: emulators and cartridge colors	- ゲームごとの選択：エミュレーターとカートリッジの色
 - the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- システム設定：テーマ、モーションを減らす、時計の形式、デバイス名、および x7-settings.cfg のその他
+1 h	1 時間
 1 min	1 分
 10 min	10 分
+12h	12 時間
+2 h	2 時間
 2 min	2 分
 24-hour clock	24 時間表示
+24h ago	24 時間前
 3 min	3 分
 30 min	30 分
 30 s	30 秒
+4 h	4 時間
 5 min	5 分
+8 h	8 時間
 < %s >	< %s >
+A file for a PC, in x7game/logs	PC 用のファイル（x7game/logs）
 A game is already running (started from the USB shell?)	ゲームがすでに実行中です（USB シェルから起動？）
 A readout in the corner, in ms	隅に読み取り値を表示（ミリ秒）
+A root shell on the USB cable	USB ケーブル経由の root シェル
 A: hop. Every hop uses some battery.	A：ジャンプ。ジャンプするたびにバッテリーを少し使います。
 About handheld	デバイス情報
+Active %s	使用 %s
 All systems	すべてのシステム
 ALPHABETIC	名前順
 AM	午前
@@ -46,6 +60,7 @@ AM/PM	午前/午後
 An emulator is running: RetroArch settings not reset	エミュレーターが実行中です：RetroArch の設定はリセットされませんでした
 Applications	アプリ
 Apps	アプリ
+At %d%%	%d%% で
 Attribution	著作権表示
 Auto	自動
 Auto-dim	自動調光
@@ -55,6 +70,9 @@ Automatic colors from the pictures	画像から自動で色を決める
 BACK	戻る
 Back	戻る
 Battery	バッテリー
+Battery low	バッテリー残量低下
+Battery low: %d%%	バッテリー残量低下：%d%%
+Battery percentage	バッテリー残量の表示
 Best: %d	ベスト：%d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	BIOS ファイルはゲーム機本体の起動プログラムです。一部のエミュレーターはそのシステムのゲームを動かすのに必要とするため、削除するとそれらのゲームが起動しなくなることがあります。X7DATA/bios にあります。
@@ -62,19 +80,26 @@ Black	黒
 Blue	青
 Blue light care	ブルーライト対策
 Books	電子書籍
+Boot and shutdown text	起動・終了時のテキスト
+Bug report saved: %s	バグレポートを保存しました：%s
 Build number	ビルド番号
 Buttons	ボタン
 Cache cleared: %s freed	キャッシュを消去しました：%s 解放
 CANCEL	キャンセル
 Cancel	キャンセル
+Carousel	カルーセル
 Cartridge colors	カートリッジの色
 Cartridge colors reset	カートリッジの色をリセットしました
+Cartridges	カートリッジ
 Catch the lightning bolts to charge up.	稲妻をつかんで充電しよう。
 CATEGORY	カテゴリー
 CHANGE	変更
 Change cartridge color	カートリッジの色を変更
+Charge cycles	充電サイクル
 Charge Hop	Charge Hop
 Charger	充電器
+Charging	充電中
+Charging · about %s to full	充電中 · フル充電まで約 %s
 Cheat files go here:	チートファイルの場所：
 Cheats	チート
 Check and repair it now? It takes about a minute on a big card.	今すぐ確認して修復しますか？大容量のカードでは約1分かかります。
@@ -89,10 +114,12 @@ CLOSE	閉じる
 Color profiles	カラープロファイル
 Coming soon	近日公開
 CONFIRM	確認
+CONTINUE	続ける
 Continue	続ける
 Controls	操作
-Copy games to X7DATA/roms/<system> on a PC.	PC で X7DATA/roms/<システム> にゲームをコピーしてください。
+Copy each game into the folder for its system on the SD card.	各ゲームを SD カード上のそのシステムのフォルダーにコピーしてください。
 Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
+Could not create the bug report	バグレポートを作成できませんでした
 Could not delete every old save state: %s freed	古いステートセーブをすべては削除できませんでした：%s 解放
 Could not delete every save state: %s freed	ステートセーブをすべては削除できませんでした：%s 解放
 Could not delete everything of %s	%s をすべて削除できませんでした
@@ -110,6 +137,8 @@ Could not start the app.	アプリを起動できませんでした。
 Could not start the emulator.	エミュレーターを起動できませんでした。
 Counting...	計算中...
 Crash!	ぶつかった！
+Create bug report	バグレポートを作成
+Creating the report...	レポートを作成中...
 Cross	バツ
 Customization	カスタマイズ
 Dark mode	ダークモード
@@ -130,7 +159,9 @@ Delete the game, saves and states	ゲーム・セーブ・ステートセーブ�
 Delete this game?	このゲームを削除しますか？
 Deleted %s	%s を削除しました
 Deleted %s (gamelist.xml not updated)	%s を削除しました（gamelist.xml は未更新）
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	%s を削除しましたが（gamelist.xml は未更新）、一部のセーブを削除できませんでした：%s 解放
 Deleted %s, but not every save could be deleted: %s freed	%s を削除しましたが、一部のセーブを削除できませんでした：%s 解放
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s とセーブ、ステートセーブを削除しました（gamelist.xml は未更新）：%s 解放
 Deleted %s, its saves and states: %s freed	%s とセーブ、ステートセーブを削除しました：%s 解放
 Deleting...	削除中...
 Developer	開発元
@@ -139,17 +170,28 @@ Developer options are off	開発者向けオプションはオフです
 Device lock	デバイスロック
 Device lock, child mode	デバイスロック、子供モード
 Device name	デバイス名
+Discharging	放電中
+Discharging · about %s left	放電中 · 残り約 %s
 Display	ディスプレイ
+DONE	完了
 Done	完了
+Downloads	ダウンロード
 Empty	空き
 Emulator: %s	エミュレーター：%s
 Emulator: < %s >	エミュレーター：< %s >
 Emulator: < System default (%s) >	エミュレーター：< システム既定 (%s) >
+Entries the scraper marked as not a game	スクレイパーがゲームではないとした項目
+Estimated battery use	推定バッテリー使用量
+Estimated over the last 24 hours switched on	電源オンの直近 24 時間で推定
 Everything moves as designed	すべて設計どおりに動きます
 Exit App	アプリを終了
 Exit Game	ゲームを終了
 fast forward	早送り
+FASTER	速く
+File folder	ファイル フォルダー
+File name	ファイル名
 File: %s	ファイル：%s
+Files not matched to a game	どのゲームのものでもないファイル
 First, set the date	まず日付を設定してください
 FN (tap)	FN（タップ）
 FN + B	FN + B
@@ -167,20 +209,27 @@ Free	空き
 Free memory	空きメモリ
 Free up space	空き容量を増やす
 frees %s	%s 解放
+Fully charged	充電完了
 Game files	ゲームファイル
 Game info	ゲーム情報
 gamelist.xml is damaged: rename not saved	gamelist.xml が破損しています：名前の変更は保存されません
 gamelist.xml is too big to edit	gamelist.xml が大きすぎて編集できません
 Games	ゲーム
+Games view	ゲームの表示
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	ゲーム、セーブ、ステートセーブ、スクリーンショット、エミュレーター自体の設定は変更されません。
 GB	GB
 Genre	ジャンル
 Gold	ゴールド
+Graph	グラフ
 Green	緑
+Hide non-games	ゲームでない項目を表示しない
+Hide unscraped files	未取得のファイルを表示しない
 Hooray! You are now a developer	やった！ これで開発者です
 HOP	ジャンプ
 Hour	時
 I want to play a game!	ゲームがしたい！
+In scraped systems, files the scraper didn't find	スクレイプ済みのシステムで、見つからなかったファイル
+In standby %s	スタンバイ %s
 KB	KB
 KEEP	決定
 Kernel version	カーネルバージョン
@@ -189,69 +238,96 @@ L1 / R1	L1 / R1
 L2 / R2	L2 / R2
 Languages	言語
 Languages, buttons, time	言語、ボタン、時刻
+Last 24 hours switched on	電源オンの直近 24 時間
+Last full charge %s	最後のフル充電 %s
+Last in standby	最後のスタンバイ
+Last used	最終使用
 Left and Right pick a field, Up and Down change it	左右で項目を選び、上下で値を変更します
 Legal	法的情報
 Light mode	ライトモード
+List	リスト
 Load	ロード
 load state	ステートをロード
 Loading games...	ゲームを読み込み中...
-Looking at the card...	カードを読み込み中...
+Low-battery warning	低残量の警告
 Max	最大
 MB	MB
-Memory cards and states named after a disc's id	ディスクの ID で名付けられたメモリーカードとステートセーブ
 Mild	控えめ
 Minute	分
 Model	モデル
 Month	月
+MOVE	移動
 Music	音楽
+Name	名前
 Native Menu	本体メニュー
 Never	なし
 New best!	ベスト更新！
 No	いいえ
 No animation	アニメーションなし
 No apps yet	アプリはまだありません
+No battery history yet	まだ履歴がありません
+No books on the card	カードに本がありません
 No cheats for this game	このゲームのチートはありません
 No description	説明なし
+No estimate yet	まだ推定がありません
+No full charge yet	まだフル充電していません
 No games found	ゲームが見つかりません
 No games on the card	カードにゲームがありません
 No games yet	ゲームはまだありません
+No music on the card	カードに音楽がありません
 No need, you are already a developer	不要です。すでに開発者です
+No other files on the card	カードにその他のファイルはありません
+No photos or screenshots on the card	カードに写真やスクリーンショットがありません
 No saves on the card	カードにセーブがありません
 No systems with games	ゲームのあるシステムがありません
+No videos on the card	カードに動画がありません
+Not accounted for: %s	未集計：%s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	未集計：%s。前回のチェックが終わらなかったか、一部のファイルを読み取れなかったため、この容量はどのカテゴリーにも入っていません。
 Not available	利用不可
 Not available yet	まだ利用できません
 NOT NOW	後で
 Not plugged in	未接続
 Not right now!	今はダメ！
 Not set	未設定
+Not supported on this console	この本体では動作しません
 Nothing here	何もありません
 nothing to clear	消去するものなし
 nothing to delete	削除するものなし
+Now	現在
+now	現在
 Now set the time	次に時刻を設定してください
 of %s · %s free	%s 中 · 空き %s
 Off	オフ
+OK	OK
 Ok! Fine!	わかった！いいよ！
 On	オン
+On battery	バッテリー駆動
 OPEN	開く
 Open	開く
 OPTIONS	オプション
+Options	オプション
 Orange	オレンジ
 Original	オリジナル
 Other	その他
+Other apps	その他のアプリ
 Overwrite slot %d?	スロット %d に上書きしますか？
 Ow! What was that for?	いたっ！なにするの？
 Pages and consoles open instantly	ページと本体がすぐに開きます
 pause	一時停止
 Per system	システムごと
 Photos	写真
+Pictures, lists and tracks no game names	画像、リスト、どのゲームにも使われていないトラック
 Pink	ピンク
+PLAY	プレイ
 Play a random game from your library	ライブラリからランダムにゲームを遊ぶ
 Players	プレイヤー数
 Plugged in	接続済み
 PM	午後
+POWER puts it to sleep; hold POWER to switch off	POWER でスタンバイ、長押しで電源オフ
 Preparing memory, the game starts in a few seconds...	メモリを準備中です。数秒でゲームが始まります...
 Press A to hop	A でジャンプ
 Press A to start	A でスタート
+Press any button	どのボタンでも続けます
 Publisher	発売元
 PUNCH	パンチ
 Purple	紫
@@ -284,15 +360,20 @@ RetroArch: %s	RetroArch：%s
 Retry	もう一度
 SAVE	保存
 Save	セーブ
+Save here	ここに保存
 save state	ステートをセーブ
 Save states	ステートセーブ
 Save states deleted: %s freed	ステートセーブを削除しました：%s 解放
+Save the battery when it sleeps long	長いスタンバイでバッテリーを節約
 Saved	保存済み
 Saves	セーブ
 Saves %s · save states %s	セーブ %s · ステートセーブ %s
 Saves and save states are kept.	セーブとステートセーブは保持されます。
 Saves of no game	ゲームのないセーブ
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	どのゲームにも合わないセーブ：ディスク ID 名のセーブ、削除したゲームのセーブ、saves/ 直下のファイル
 Saves: %u (%s)   Save states: %u (%s)	セーブ：%u（%s）   ステートセーブ：%u（%s）
+SCAN AGAIN	再スキャン
+Scanning for games...	ゲームをスキャン中...
 Score: %d   Best: %d	スコア：%d   ベスト：%d
 Screen brightness	画面の明るさ
 screenshot	スクリーンショット
@@ -313,9 +394,12 @@ Set the time	時刻を設定
 Set, but not saved for the next start	設定しましたが、次回起動用に保存されませんでした
 Settings	設定
 Settings reset	設定をリセットしました
+Share of battery use	使用量の割合
 SHIFT	シフト
 Shift	Shift
 Show frame time	フレーム時間を表示
+Show the charge in the status bar	ステータスバーに残量を表示
+Show the system messages while starting and stopping	起動・終了時にシステムメッセージを表示します
 Size: %.1f MB	サイズ：%.1f MB
 Size: %lld KB	サイズ：%lld KB
 Size: ?	サイズ：？
@@ -327,20 +411,25 @@ SORT	並べ替え
 SPACE	スペース
 Space	スペース
 Square	四角
+Standby	スタンバイ
 START	スタート
 state slot - / +	ステートスロット - / +
 Status	状態
 Step 1 of 2	ステップ 1 / 2
 Step 2 of 2	ステップ 2 / 2
+Still no games on the card	カードにはまだゲームがありません
 Storage	ストレージ
+Switch off after standby	スタンバイ後に電源オフ
 System	システム
 System profiles	システムプロファイル
 System: %s	システム：%s
 Systems	システム
+Systems view	システムの表示
 Teal	ティール
-The %s page is coming soon.	%s ページは近日公開です。
+That name cannot be used	その名前は使えません
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	アプリがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	アプリがエラー %d で終了しました。ログ：/share/system/logs/last-game.log
+The card could not be read.	カードを読み取れませんでした。
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	個々のゲームで選んだ色は消去され、それらのゲームには「カートリッジの色」設定の色が表示されます。
 The data partition (X7DATA) is not ready.	データ領域（X7DATA）の準備ができていません。
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	エミュレーターがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
@@ -352,25 +441,37 @@ The setting itself, the emulators and the games stay.	設定自体、エミュ�
 The storage page could not be drawn.	ストレージのページを表示できませんでした。
 There are no games in your library yet.	ライブラリにはまだゲームがありません。
 Third party licenses	サードパーティライセンス
+This app may not open that folder	このアプリはそのフォルダーを開けません
 this menu	このメニュー
+This PC	PC
 This puts these back to what they were when the console was new:	これを元の新品時の状態に戻します：
 Time	時刻
 Time & date	時刻と日付
+Time in standby	スタンバイ時間
+Time on battery	バッテリー駆動時間
 Time set	時刻を設定しました
 TOGGLE	切り替え
+Too short (at least %d)	%d 文字以上にしてください
 Triangle	三角
 Turn off developer options	開発者向けオプションをオフにする
 Turns the console off	本体をオフにします
 TYPE	入力
+Type	種類
 Type a name	名前を入力
 unknown	不明
 Up time	稼働時間
+USB debug shell	USB デバッグシェル
+Use standby	スタンバイを使う
 Video	動画
+VIEW	表示
 View power management	電源管理を表示
+Warn before the battery runs out	バッテリー切れの前に警告
 Which systems have them	どのシステムにあるか
 White	白
+X7 Game menus	X7 Game のメニュー
 X7 Game version	X7 Game バージョン
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	X7 Game 自身のファイル：X7DATA/system にある設定、エミュレーターの構成、ログ、キャッシュ、およびカードのファイルシステムが自身のために確保している領域です。ここで空き容量を増やすには、ストレージページのオプション（X）の「キャッシュを消去」を使ってください。
+X7DATA (SD card)	X7DATA (SD カード)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA（ゲームとセーブデータ）は前回正しく閉じられませんでした（バッテリー切れや本体のフリーズなど）。破損している可能性があり、ゲームが保存できないことがあります。
 X7DATA free	X7DATA 空き
 X7DATA is almost full: games may not save.	X7DATA がほぼ満杯です：ゲームが保存できない可能性があります。
@@ -382,3 +483,17 @@ Year	年
 Yellow	黄
 Yes	はい
 You are now %d steps away from being a developer	開発者まであと %d ステップです
+4, 5 or 6 digits?	4、5または6ケタ？
+Child mode - enter PIN to leave	子モード - PINを入力して終了
+Enter PIN	PINを入力
+Enter it again	もう一度入力してください
+Enter the PIN to start a new day	新しい日を開始するPINを入力してください
+New day	新しい日
+PIN	PIN
+Play again in %d min	%d分後に再度遊べます
+Play time is over for today	本日のプレイ時間は終了しました
+The time only counts while the console is on	本体の電源が入っている間だけ時間が数えられます
+The two PINs did not match	2つのPINが合いませんでした
+This arcade game doesn't run on this console.	このアーケードゲームはこの本体では動作しません。
+Try again in %d:%02d	リトライまで %d:%02d
+tries left: %d	残り回数：%d

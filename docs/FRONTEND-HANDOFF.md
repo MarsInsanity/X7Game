@@ -268,12 +268,12 @@ system file per system. `assets/models/README.md` has all the conventions.
   the media's insertion path and the timed steps. `tools/models/scene.py` is
   the reference implementation of their meaning (poses, easing, parts).
   `check.py` proves that nothing passes through anything.
-- **Ids:** they are the ROM folder names, with no exceptions. `arcade`
-  (MAME) is a two-player multi-game cabinet in MAME's space-and-chrome
-  look, and `fbneo` the classic single-game cabinet; both take the same
-  game board, in the same way.
-  `neogeo` has its own models. (`games.c` still maps the `fbneo` folder to
-  the `arcade` model; with `fbneo` models of its own that exception goes.)
+- **Ids:** they are the ROM folder names, with one exception: the `mame`
+  folder (the "Arcade" system) uses the `arcade` model, a two-player
+  multi-game cabinet in MAME's space-and-chrome look. `fbneo` ("FB Alpha
+  (CPS-1, CPS-2, Neo Geo)") has the classic single-game cabinet; both take
+  the same game board, in the same way. `games.c`'s `model_id()` does the
+  mapping. `neogeo` has its own models.
 - **Combined models:** `segacd` carries a Genesis on top, and `sega32x` is
   the 32X plugged into a Genesis. Both reuse `consoles/megadrive.obj`.
 - **Triangle limits:** consoles 600, handhelds 450, media 250; `sega32x` is

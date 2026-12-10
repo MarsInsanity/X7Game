@@ -49,9 +49,18 @@ LANGS = [
     ('fr', 'Français', 'ZERO_ONE'),
     ('es', 'Español', 'ONE'),
     ('ja', '日本語', 'NONE'),
+    ('ar', 'العربية', 'ARABIC'),
 ]
 # the forms a rule has
-FORMS = {'ONE': 2, 'ZERO_ONE': 2, 'SLAVIC': 3, 'NONE': 1}
+FORMS = {'ONE': 2, 'ZERO_ONE': 2, 'SLAVIC': 3, 'NONE': 1, 'ARABIC': 6}
+# written right to left
+RTL = {'ar'}
+# in the tables only when the build defines the macro: Arabic until the
+# pages are mirrored (the Languages page lists what the tables have)
+GATED = {'ar': 'X7_ARABIC'}
+# the forms that serve one number each (Arabic's zero, one, two): they
+# may say it in words, without %d
+ONE_NUMBER_FORMS = {'ONE': {0}, 'ARABIC': {0, 1, 2}}
 
 # one conversion, matched at a '%': flags, width, precision, length, type
 SPEC = re.compile(r'%([-+ #0]*)(\*|\d+)?(?:\.(\*|\d*))?'
@@ -139,11 +148,11 @@ def forms_ok(key, forms, rule, warn):
             return False
         if got == want:
             continue
-        # only where the first form serves 1 alone may it write the
-        # number out ("1 game"); fr and pt-BR use it for 0 too, Russian
-        # for 21, 31 ...
-        if rule == 'ONE' and i == 0 and len(forms) > 1 and want and \
-                want[-1] == 'int' and got == want[:-1]:
+        # only where a form serves one number alone may it write the
+        # number out ("1 game", Arabic's zero, one and two); fr and pt-BR
+        # use the first for 0 too, Russian for 21, 31 ...
+        if i in ONE_NUMBER_FORMS.get(rule, ()) and len(forms) > 1 and \
+                want and want[-1] == 'int' and got == want[:-1]:
             continue
         warn('arguments %s, not %s' % (got, want))
         return False
@@ -193,6 +202,8 @@ def build(i18n_dir, out):
                 '- do not edit */\n\n')
         for lid, name, rule, entries in tables:
             cname = 'i18n_' + lid.replace('-', '_')
+            if lid in GATED:
+                f.write('#ifdef %s\n' % GATED[lid])
             f.write('static const struct i18n_entry %s[%d] = {\n'
                     % (cname, max(1, len(entries))))
             for _, key, forms in entries:
@@ -200,12 +211,20 @@ def build(i18n_dir, out):
                 f.write('\t{ %s, { %s } },\n' % (cstr(key), vals))
             if not entries:
                 f.write('\t{ "", { "" } },\n')
-            f.write('};\n\n')
+            f.write('};\n')
+            if lid in GATED:
+                f.write('#endif\n')
+            f.write('\n')
         f.write('static const struct i18n_lang i18n_langs[] = {\n')
         for lid, name, rule, entries in tables:
             cname = 'i18n_' + lid.replace('-', '_')
-            f.write('\t{ %s, %s, PL_%s, %s, %d },\n'
-                    % (cstr(lid), cstr(name), rule, cname, len(entries)))
+            if lid in GATED:
+                f.write('#ifdef %s\n' % GATED[lid])
+            f.write('\t{ %s, %s, PL_%s, %d, %s, %d },\n'
+                    % (cstr(lid), cstr(name), rule, lid in RTL, cname,
+                       len(entries)))
+            if lid in GATED:
+                f.write('#endif\n')
         f.write('};\n')
     os.replace(out + '.tmp', out)
     return dropped

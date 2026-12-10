@@ -12,7 +12,9 @@
 #include <time.h>
 
 #include "app.h"
+#include "batpage.h"
 #include "battery.h"
+#include "emptyhome.h"
 #include "frametime.h"
 #include "games.h"
 #include "gfx.h"
@@ -23,7 +25,9 @@
 #include "options.h"
 #include "search.h"
 #include "sysclock.h"
+#include "sysconf.h"
 #include "ui.h"
+#include "views.h"
 
 #define CAPACITY	"/sys/class/power_supply/battery/capacity"
 #define CHARGER		"/sys/class/power_supply/charger/online"
@@ -80,6 +84,7 @@ void status_tick(void)
 	if (chg_at && t - chg_at < 1000)
 		return;
 	chg_at = t;
+	batpage_warn_tick();	/* the low-battery toast, in the menus */
 	if (battery_from_state(&p, &c, &plugged)) {
 		/* the icon is green while it charges; a file without
 		 * charging= says it by the charger */
@@ -118,7 +123,8 @@ static void status_text(char *buf, size_t n)
 {
 	struct tm tm;
 	char hm[32];
-	int pct_on = cap_pct >= 0;
+	/* the number can be switched off (Settings > Battery) */
+	int pct_on = cap_pct >= 0 && sysconf_get_bool(SC_BATTERY_PCT, 1);
 
 	buf[0] = 0;
 	sysclock_now(&tm);
@@ -190,7 +196,7 @@ void draw_header(void)
 	static const char *const tabs[] = { N_("Games"), N_("Apps"),
 					    N_("Settings") };
 	char buf[64];
-	int x = 50, i, gap = gfx_text_width(20, "  ");
+	int x = 50, en = 50, i, gap = gfx_text_width(20, "  ");
 
 	gfx_round_rect(10, 10, 30, 30, 10, C_SEL);
 	gfx_text_center(25, 13, 20, C_ACCENT, "L");
@@ -198,10 +204,12 @@ void draw_header(void)
 		gfx_text(x, 14, 20, i == nav_tab() ? C_ACCENT : C_INK,
 			 T(tabs[i]));
 		x += gfx_text_width(20, T(tabs[i])) + gap;
+		en += gfx_text_width(20, tabs[i]) + gap;
 	}
-	/* R 10 px after the tabs, where the English ones put it (262) or
-	 * further right for longer names */
-	x = x - gap + 10 > 262 ? x - gap + 10 : 262;
+	/* R keeps the distance from the last tab that the design gives it in
+	 * English (R at 262), whether the names are longer (German) or much
+	 * shorter (Chinese, Japanese) */
+	x += 262 - en;
 	gfx_round_rect(x, 10, 30, 30, 10, C_SEL);
 	gfx_text_center(x + 15, 13, 20, C_ACCENT, "R");
 
@@ -209,118 +217,6 @@ void draw_header(void)
 	gfx_text_right(590, 16, 16, C_INK, buf);
 	draw_battery();
 	frametime_draw();		/* a developer option, in the corner */
-}
-
-/* the hint groups, right-aligned ending at x=630, 10 px apart: each =
- * the button with its label 5 px into the group at top 453. A one
- * character button is drawn in a 20 px circle (#D9D9D9) as before; a
- * word (START, SELECT) goes in a pill (round rect, height 20, radius
- * 10, #D9D9D9) with the word at size 12 centred in it. The D-pad is a
- * circle like a letter's, a cross in it */
-
-/* one hint group's width: the button (circle or pill) and its label */
-static int hint_w(const char *letter, const char *label)
-{
-	int lw = gfx_text_width(12, T(label));
-
-	if (letter[0] == HINT_DPAD_LR[0])
-		return 25 + lw;
-	return letter[1] ? gfx_text_width(12, letter) + 16 + 5 + lw : 25 + lw;
-}
-
-/* the owner's D-pad (its left and right): in the 20 px circle at x a
- * cross 16 px wide, two 6 x 16 bars, outlined; a dot in each of its
- * left and right arms */
-static void draw_dpad_lr(int x)
-{
-	/* the outline 1 px inside the cross's edge (on pixel centres) */
-	static const float o[2 * 13] = {
-		7.5f, 2.5f, 12.5f, 2.5f, 12.5f, 7.5f, 17.5f, 7.5f,
-		17.5f, 12.5f, 12.5f, 12.5f, 12.5f, 17.5f, 7.5f, 17.5f,
-		7.5f, 12.5f, 2.5f, 12.5f, 2.5f, 7.5f, 7.5f, 7.5f, 7.5f, 2.5f,
-	};
-	float v[2 * 13];
-	int i;
-
-	gfx_circle((float)x + 10, 460, 10, C_SURFACE);
-	for (i = 0; i < 13; i++) {
-		v[2 * i] = (float)x + o[2 * i];
-		v[2 * i + 1] = 450 + o[2 * i + 1];
-	}
-	gfx_stroke(v, 13, 1, C_INK);
-	gfx_fill(x + 4, 459, 2, 2, C_INK);
-	gfx_fill(x + 14, 459, 2, 2, C_INK);
-}
-
-void draw_hints(const char *const *letters, const char *const *labels,
-		int n)
-{
-	int cursor, i, total;
-
-	/* a line wider than the screen (a longer language): the group at
-	 * the left goes, then the next; the main action, A at the right,
-	 * stays */
-	for (;;) {
-		total = 10 * (n - 1);
-		for (i = 0; i < n; i++)
-			total += hint_w(letters[i], labels[i]);
-		if (total <= 620 || n <= 1)
-			break;
-		letters++;
-		labels++;
-		n--;
-	}
-#ifdef X7_HEADLESS
-	{
-		/* the test build says what the hint line holds, when it
-		 * changes */
-		static char last[256];
-		char line[256];
-		size_t o = 0;
-
-		line[0] = 0;
-		for (i = 0; i < n && o < sizeof(line); i++)
-			o += (size_t)snprintf(line + o, sizeof(line) - o, "%s[%s %s]",
-					      i ? " " : "",
-					      letters[i][0] == HINT_DPAD_LR[0] ?
-					      "DPAD" : letters[i], labels[i]);
-		if (strcmp(line, last)) {
-			snprintf(last, sizeof(last), "%s", line);
-			fprintf(stderr, "x7fe: hints %s\n", line);
-		}
-	}
-#endif
-	cursor = 630;
-	for (i = n - 1; i >= 0; i--) {
-		/* the labels are English keys (N_): translated here */
-		const char *label = T(labels[i]);
-		int lw = gfx_text_width(12, label);
-		int bw, gw, gx, tw;
-
-		if (letters[i][0] == HINT_DPAD_LR[0]) {
-			bw = 20;
-			gw = 25 + lw;
-			gx = cursor - gw;
-			draw_dpad_lr(gx);
-		} else if (letters[i][1]) {	/* a word: the pill */
-			tw = gfx_text_width(12, letters[i]);
-			bw = tw + 16;
-			gw = bw + 5 + lw;
-			gx = cursor - gw;
-			gfx_round_rect(gx, 450, bw, 20, 10, C_SURFACE);
-			gfx_text_center(gx + bw / 2, 453, 12, C_INK,
-					letters[i]);
-		} else {		/* a letter: the circle */
-			bw = 20;
-			gw = 25 + lw;
-			gx = cursor - gw;
-			gfx_circle((float)gx + 10, 460, 10, C_SURFACE);
-			gfx_text_center(gx + 10, 452, 12, C_INK,
-					letters[i]);
-		}
-		gfx_text(gx + bw + 5, 453, 12, C_INK, label);
-		cursor = gx - 10;
-	}
 }
 
 /* one 10x10 ring per shown system, the current one filled */
@@ -356,14 +252,6 @@ static void draw_letter_badge(void)
 #define PANEL_W	460
 #define PANEL_H	210
 
-/* a panel: a round rect (radius 10) in the border colour with the panel
- * colour inside, inset 2 px (radius 8) */
-void draw_panel_chrome(int x, int y, int w, int h)
-{
-	gfx_round_rect(x, y, w, h, 10, C_BORDER);
-	gfx_round_rect(x + 2, y + 2, w - 4, h - 4, 8, C_PANEL);
-}
-
 /* the X7DATA repair panel, x7-browser's repair_prompt() text: two
  * paragraphs, wrapped to the panel; it grows down for a longer language */
 #define REPAIR_W	420
@@ -384,28 +272,27 @@ static void draw_repair(void)
 	gfx_text_para(110, y + 22, 15, 22, REPAIR_W, C_INK, p2);
 }
 
-/* the empty states */
+/* the empty states: where the games go (emptyhome.c) */
 static void draw_empty(void)
 {
-	const char *sub = games_share_ready() ?
-		T("Copy games to X7DATA/roms/<system> on a PC.") :
-		T("The data partition (X7DATA) is not ready.");
-
-	gfx_text_center(320, 220, 20, C_INK, T("No games yet"));
-	gfx_text_center(320, 252, 15, C_INK, sub);
+	emptyhome_draw();
 }
 
 /* the whole UI of one frame, clipped by the caller to
  * the dirty hi rows */
 void draw_ui(int textvis)
 {
+	/* Home (the carousel and the Systems list view): A opens the
+	 * system, so OPEN; CONFIRM is for real confirmations only */
 	static const char *const home_letters[] = { "START", "X", "A" };
 	static const char *const home_labels[] = { N_("SEARCH"), N_("OPTIONS"),
-		N_("CONFIRM") };
+		N_("OPEN") };
+	/* the Game page (the carousel and the Games list view): A starts
+	 * the game, PLAY */
 	static const char *const game_letters[] = { "START", "X", "B",
 		"A" };
 	static const char *const game_labels[] = { N_("SEARCH"), N_("OPTIONS"),
-		N_("BACK"), N_("CONFIRM") };
+		N_("BACK"), N_("PLAY") };
 	static const char *const opt_letters[] = { "B", "A" };
 	static const char *const opt_labels[] = { N_("CLOSE"), N_("SELECT") };
 	static const char *const del_letters[] = { "B", "A" };
@@ -435,6 +322,8 @@ void draw_ui(int textvis)
 	if (textvis) {
 		if (state == ST_SEARCH) {
 			/* the search page draws its own text */
+		} else if (views_draw()) {
+			/* the chosen view drew the page (a list) */
 		} else if (state == ST_HOME || state == ST_TO_HOME) {
 			s = games_get(sel_sys);
 
@@ -452,13 +341,20 @@ void draw_ui(int textvis)
 			}
 			draw_rings();
 		} else if (cur_ngames > 0 && !panel) {
+			/* a set no core here runs: greyed, and why */
+			int un = views_game_unsupported(cur_sys, sel_game);
+
 			gfx_text_fit(buf, sizeof(buf), 20, 600,
 				     cur_games[sel_game].name);
-			gfx_text_center(320, 367, 20, C_INK, buf);
+			gfx_text_center(320, 367, 20, un ? C_INK3 : C_INK, buf);
 			/* the rating, year and genre: a line of its own under
 			 * the name, only when the game has them (the name
 			 * stays where it is either way) */
-			ginfo_draw_line(cur_sys, sel_game);
+			if (un)
+				gfx_text_center(320, 395, 15, C_INK2,
+						 views_unsupported_text());
+			else
+				ginfo_draw_line(cur_sys, sel_game);
 			snprintf(buf, sizeof(buf), "%d/%d", sel_game + 1,
 				 cur_ngames);
 			gfx_text(10, 457, 12, C_INK, buf);
@@ -482,8 +378,14 @@ void draw_ui(int textvis)
 			draw_hints(res_letters, res_labels, 2);
 	} else if (textvis) {
 		if (state == ST_HOME || state == ST_TO_HOME) {
-			if (games_nshown() > 0)	/* nothing to confirm */
+			if (games_nshown() > 0) {
 				draw_hints(home_letters, home_labels, 3);
+			} else {	/* A looks at the card again */
+				const char *const *el, *const *en;
+				int ne = emptyhome_hints(&el, &en);
+
+				draw_hints(el, en, ne);
+			}
 		}
 		else if (state == ST_GAME)
 			draw_hints(game_letters, game_labels, 4);

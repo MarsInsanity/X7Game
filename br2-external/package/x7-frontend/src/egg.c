@@ -28,6 +28,7 @@
 #include "theme.h"
 #include "toast.h"
 #include "ui.h"
+#include "views.h"
 
 #define MODEL_FILE	"/usr/share/x7game/frontend/models/settings/r36s.x7m"
 #define SC_EGG_BEST	"egg_best"	/* the mini-game's best score */
@@ -850,15 +851,18 @@ static void punch(void)
 	if (E.mood < F_CRY)
 		E.mood++;
 	E.calm_at = now_ms() + CALM_MS;
-	/* it rocks back and springs forward (Reduce motion: less, none) */
-	if (level != MOTION_MAX)
-		E.spin -= level == MOTION_MILD ? 1.4f : 2.8f;
+	/* it rocks back and springs forward: the answer to the press, so it
+	 * plays with Reduce motion Max too (without it a punch shows nothing
+	 * moving at all). It is the model's own move about its base, not the
+	 * screen's or the camera's; Mild rocks it half as far */
+	E.spin -= level == MOTION_MILD ? 1.4f : 2.8f;
 	if (E.punches == 1)
 		say(1, SAY_MS);
 	else if (E.punches == TO_PLAY)
 		say(4, 1600);
 #ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: egg punch n=%d mood=%d\n", E.punches, E.mood);
+	fprintf(stderr, "x7fe: egg punch n=%d mood=%d t=%lld\n", E.punches,
+		E.mood, now_ms());
 #endif
 }
 
@@ -866,32 +870,49 @@ static void punch(void)
  * every game as likely as any other, whatever its system. The systems
  * are the ones the Games page shows (games_nshown()), so a filter of
  * what may be played (child mode's list) applies here once it applies
- * there. */
+ * there. The counts are the ones taken at start; only the chosen
+ * system's list is read (it may have changed since: the pick is kept
+ * within what it really holds). */
 static void random_game(void)
 {
-	int n = games_nshown(), sys, ng, total = 0, pick;
+	int n = games_nshown(), sys, ng = 0, total = 0, pick, k;
 
-	for (sys = 0; sys < n; sys++) {
-		ng = 0;
-		games_list(sys, &ng);
-		total += ng > 0 ? ng : 0;
-	}
+	for (sys = 0; sys < n; sys++)
+		if (games_get(sys) && games_get(sys)->ngames > 0)
+			total += games_get(sys)->ngames;
 	if (total <= 0) {
 		set_toast(T("There are no games in your library yet."));
 		return;
 	}
 	pick = (int)(rnd() % (uint32_t)total);
 	for (sys = 0; sys < n; sys++) {
-		ng = 0;
-		games_list(sys, &ng);
-		if (ng <= 0)
+		int c = games_get(sys) ? games_get(sys)->ngames : 0;
+
+		if (c <= 0)
 			continue;
-		if (pick < ng)
+		if (pick < c)
 			break;
-		pick -= ng;
+		pick -= c;
 	}
 	if (sys >= n)
 		return;
+	games_list(sys, &ng);
+	if (ng <= 0) {
+		set_toast(T("There are no games in your library yet."));
+		return;
+	}
+	if (pick >= ng)
+		pick = ng - 1;
+	/* a set no core here runs is listed but never starts: the next one
+	 * in its list that does */
+	for (k = 0; k < ng && views_game_unsupported(sys, (pick + k) % ng);
+	     k++)
+		;
+	if (k == ng) {
+		set_toast(views_unsupported_text());
+		return;
+	}
+	pick = (pick + k) % ng;
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: egg random %s %d/%d\n", games_get(sys)->folder,
 		pick, total);
@@ -995,8 +1016,15 @@ static int egg_step(void)
 			/* a damped spring back to standing */
 			E.spin += (-158.0f * E.theta - 5.5f * E.spin) * dt;
 			E.theta += E.spin * dt;
-			if (fabsf(E.theta) < 0.002f && fabsf(E.spin) < 0.02f)
+			if (fabsf(E.theta) < 0.002f && fabsf(E.spin) < 0.02f) {
+#ifdef X7_HEADLESS
+				/* the test build says when the rock ends */
+				if (was != 0)
+					fprintf(stderr, "x7fe: egg rock still "
+						"t=%lld\n", now);
+#endif
 				E.theta = E.spin = 0;
+			}
 			if (E.theta != was)
 				moved = 1;
 		} else if (E.phase == PH_PLAY) {
@@ -1010,7 +1038,8 @@ static int egg_step(void)
 	}
 	if (E.phase != PH_PUNCH)
 		return moved;
-	/* the tears drip (Reduce motion Max: they stand still) */
+	/* the tears drip (Reduce motion Max: they stand still: a loop that
+	 * goes on by itself, not an answer to a press) */
 	tear = E.mood == F_CRY && motion_level() != MOTION_MAX ?
 	       (int)(now / TEAR_MS % TEAR_STEPS) : 0;
 	if (tear != E.tear) {

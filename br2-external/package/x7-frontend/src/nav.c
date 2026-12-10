@@ -200,12 +200,13 @@ static void draw_breadcrumb(void)
  * Right change (the cards, a slider, the brightness bar, a choice), B
  * always, A for what A does on the focused row (none when it does nothing
  * there): CHANGE where it changes the setting (the cards, an entry of a
- * radio list), OPEN where it opens the choice's list, TOGGLE on a switch,
- * CONFIRM on the rest */
+ * radio list, a choice row: A opens its list), TOGGLE on a switch,
+ * OPEN on a row that opens a page or a panel (an entry, a chevron row),
+ * SELECT on a row that acts at once (Create bug report ...) */
 static void draw_list_hints(const struct page *p)
 {
 	static const char *const letters[] = { HINT_DPAD_LR, "B", "A" };
-	const char *labels[3] = { N_("CHANGE"), N_("BACK"), N_("CONFIRM") };
+	const char *labels[3] = { N_("CHANGE"), N_("BACK"), N_("SELECT") };
 	const struct wrow *r = wl_focused(&p->wl);
 	int dpad = 0, a = 1;
 
@@ -219,9 +220,10 @@ static void draw_list_hints(const struct page *p)
 		a = 0;
 	else if (r->kind == W_TOGGLE)
 		labels[2] = N_("TOGGLE");
-	else if (r->kind == W_RADIO || r->kind == W_CARDS)
+	else if (r->kind == W_RADIO || r->kind == W_CARDS ||
+		 r->kind == W_CHOICE)
 		labels[2] = N_("CHANGE");
-	else if (r->kind == W_CHOICE)
+	else if (r->kind == W_ENTRY || (r->flags & WF_CHEVRON))
 		labels[2] = N_("OPEN");
 	draw_hints(letters + !dpad, labels + !dpad, 1 + dpad + a);
 }

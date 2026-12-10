@@ -13,18 +13,60 @@ SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
 PG=$HERE		# this directory (the scripts and their igaux/)
 PGDIR=$PG
 # /share is a partition of its own on the console: here a folder on
-# /dev/shm (another device than the work directory) behind a link; the name
-# is unique per run so two runs never clash
+# /dev/shm (another device than the work directory) behind a link. The name
+# ends in the pid of the run that owns it: two runs never clash, and a
+# folder whose run is gone (killed with -9, the machine stopped) can be told
+# from one in use
 PGSHARE=${PGSHARE:-/dev/shm/x7-pgshare-$$}
+X7_MADE_WORK=0
 if [ -z "${X7TEST_WORK:-}" ]; then
 	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
 	export X7TEST_WORK
-	if [ "${X7TEST_KEEP:-0}" = 1 ]; then
-		echo "work dir kept: $X7TEST_WORK"
-	else
-		trap 'rm -rf "$X7TEST_WORK" "$PGSHARE"' EXIT
-	fi
+	X7_MADE_WORK=1
+	[ "${X7TEST_KEEP:-0}" = 1 ] && echo "work dir kept: $X7TEST_WORK"
 fi
+
+# The folders of runs that are gone: nothing removes them any more. Only
+# those whose owner (the pid at the end of the name) no longer runs.
+for _d in /dev/shm/x7-pgshare-* /dev/shm/x7-reopen-*; do
+	_p=${_d##*-}
+	case $_p in
+	'' | *[!0-9]*) continue ;;
+	esac
+	if [ -d "$_d" ] && [ ! -d "/proc/$_p" ]; then
+		rm -rf "$_d" && echo "removed an abandoned $_d"
+	fi
+done
+unset _d _p
+
+# Every way out (the end, an error, Ctrl+C, a kill): the /share folder goes
+# when this run owns it (its name ends in our pid; tests/run.sh names one for
+# the suites it runs and removes it itself), and the work directory when this
+# run made it. X7TEST_KEEP=1 keeps the work directory; the /share folder
+# still leaves /dev/shm (memory, not disk) and moves into the kept tree,
+# where its link was, so the last run's files can still be looked at. A
+# script that holds more defines x7_cleanup_more before sourcing this.
+x7_cleanup() {
+	local rc=$?
+
+	if [ "${PGSHARE##*-}" = "$$" ] && [ -e "$PGSHARE" ]; then
+		if [ "${X7TEST_KEEP:-0}" = 1 ] && [ -L "$PGROOT/share" ] &&
+		   [ "$(readlink "$PGROOT/share")" = "$PGSHARE" ]; then
+			rm -f "$PGROOT/share" && mv "$PGSHARE" "$PGROOT/share"
+		fi
+		rm -rf "$PGSHARE"
+	fi
+	if type x7_cleanup_more >/dev/null 2>&1; then
+		x7_cleanup_more
+	fi
+	if [ "$X7_MADE_WORK" = 1 ] && [ "${X7TEST_KEEP:-0}" != 1 ]; then
+		rm -rf "$X7TEST_WORK"
+	fi
+	return $rc
+}
+trap x7_cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 FE=$X7TEST_WORK/frontend
 BIN=$FE/x7-frontend
 LOG=$FE/logs
@@ -96,17 +138,21 @@ mktree() {
 	printf 'sonic' >"$R/share/roms/snes/sonic.smc"
 	printf 'zelda' >"$R/share/roms/snes/zelda.smc"
 	printf 'cue'   >"$R/share/roms/psx/Chrono Cross/game.cue"
-	printf 'zip1'  >"$R/share/roms/fbneo/game1.zip"
-	printf 'zip2'  >"$R/share/roms/fbneo/game2.zip"
+	# arcade sets the cores run: a name no core knows is "not
+	# supported" and never starts
+	printf 'zip1'  >"$R/share/roms/fbneo/mslug.zip"
+	printf 'zip2'  >"$R/share/roms/fbneo/sf2ce.zip"
 	# the fake system: 1:23:45 up, 109 MiB of RAM of which 69 free, the
 	# battery at 86 % on the charger at 3.92 V, a 64 GB SanDisk card
 	mkdir -p "$R/usr/share/x7game/licenses" \
 		 "$R/usr/share/x7game/frontend/fonts"
 	cp "$SRC/OFL-Roboto.txt" "$SRC/OFL-NotoSansSC.txt" \
-	   "$SRC/OFL-NotoSansJP.txt" "$R/usr/share/x7game/licenses/"
-	# the CJK glyph tables, as x7-frontend.mk installs them
+	   "$SRC/OFL-NotoSansJP.txt" "$SRC/OFL-NotoSansArabic.txt" \
+	   "$R/usr/share/x7game/licenses/"
+	# the CJK and Arabic glyph tables, as x7-frontend.mk installs them
 	cp "$REPO/assets/i18n/fonts/NotoSansSC.x7f" \
 	   "$REPO/assets/i18n/fonts/NotoSansJP.x7f" \
+	   "$REPO/assets/i18n/fonts/NotoSansArabic.x7f" \
 	   "$R/usr/share/x7game/frontend/fonts/"
 	printf '5025.37 1000.00\n' >"$R/proc/uptime"
 	printf 'MemTotal:         111616 kB\nMemFree:           30000 kB\nMemAvailable:      70912 kB\n' \

@@ -9,11 +9,23 @@
 #ifndef X7_APPS_H
 #define X7_APPS_H
 
+#include <stddef.h>
+
 /* read the .app files (at start, and after the X7DATA repair) */
 void apps_init(void);
 int  apps_count(void);
 /* the sort (sysconf apps_sort) was changed elsewhere: the Reset */
 void apps_resort(void);
+/* child mode's rules or lists changed: the tab walks the visible apps
+ * again (called from apps_resort(); the Security page calls it after a
+ * rule change) */
+void apps_vis_changed(void);
+/* the tab is worth a press: at least one app the card has is visible */
+int  apps_any_visible(void);
+/* the app at full-list index i (0..apps_count()-1, hidden or not): the id
+ * child mode's rules know it by, and its name. 0 ok, -1 out of range */
+int  apps_id(int i, char *dst, size_t n);
+const char *apps_name(int i);
 
 /* the tab under the header; 0 when there is no app to show (the caller
  * shows its "No apps yet") */

@@ -14,6 +14,11 @@
  * gfx.c asks here for what Roboto does not draw. The UI language decides
  * which table is asked first: Japanese takes the JP shapes, every other
  * language the SC ones, the other table filling in what the first lacks.
+ *
+ * A third table in the same format, NotoSansArabic.x7f, holds the Arabic
+ * glyphs textshape.c's shaping draws (the contextual forms and lam-alef
+ * ligatures of Modern Standard Arabic, Arabic punctuation) at every UI
+ * size: an Arabic code point is looked up there alone.
  */
 #ifndef X7_CJKFONT_H
 #define X7_CJKFONT_H
@@ -43,7 +48,7 @@ void cjk_prefer_jp(int on);
  * 20, 24), or at the nearest size that has it (a 15 px description shows
  * the 16 px glyph of a character baked for game names only). 1 found */
 int  cjk_glyph(int size, int cp, struct cjk_glyph *g);
-/* the tables mapped: 0 none, 1 SC, 2 JP, 3 both (for the tests) */
+/* the tables mapped, for the tests: 1 SC, 2 JP, 4 Arabic, or'ed */
 int  cjk_loaded(void);
 
 #endif

@@ -11,6 +11,10 @@ mkfont_cjk.py - bake (or only measure) a CJK glyph table for the frontend.
     python3 tools/i18n/mkfont_cjk.py --font NotoSansJP.ttf \\
         --translations assets/i18n --langs ja --jis1 \\
         --out assets/i18n/fonts/NotoSansJP.x7f
+    # the Arabic one: what the shaper draws (tools/i18n/arabic.py)
+    python3 tools/i18n/mkfont_cjk.py --font NotoSansArabic.ttf \\
+        --translations assets/i18n --langs ar --arabic \\
+        --out assets/i18n/fonts/NotoSansArabic.x7f
     # without --out: print the sizes only
     python3 tools/i18n/mkfont_cjk.py --font Roboto.ttf --cps 0x400-0x4ff
 
@@ -29,6 +33,13 @@ the baseline. Two sets of code points:
 Code points Roboto draws (Latin-1 and the extra table of mkfont.py) are
 left out: the frontend looks there first. So are those the font has no
 glyph for (its 'cmap', read by tools/frontend/ttfcmap.py).
+
+--arabic: the UI set is what the frontend's shaper draws (arabic.py): every
+contextual form and lam-alef ligature of the letters it shapes, and the
+shaped characters of the translations (Arabic punctuation ...), never the
+base letters (the screen never draws those) or the marks (dropped). The
+glyphs are rasterised without text layout (Pillow's basic engine), so a
+presentation form is the font's own glyph, never reshaped. No common set.
 
 The .x7f file (little-endian), mapped read-only by the frontend's gfx.c:
 
@@ -53,7 +64,9 @@ except ImportError:
     sys.exit('mkfont_cjk.py needs Pillow (host python3)')
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'frontend'))
+sys.path.insert(0, HERE)
+sys.path.insert(1, os.path.join(HERE, '..', 'frontend'))
+import arabic  # noqa: E402
 import mkfont  # noqa: E402
 import ttfcmap  # noqa: E402
 
@@ -61,10 +74,16 @@ STRUCT = 12          # bytes per glyph record (sizeof(struct x7_glyph))
 # the Languages page shows every language in its own name, in any UI
 ENDONYMS = 'English Português (Brasil) 简体中文 Русский Deutsch Italiano ' \
            'Français Español 日本語'
+AR_ENDONYM = 'العربية'
+BASIC = [False]      # --arabic: no text layout (no reshaping)
 
 
 def load(path, size):
-    font = ImageFont.truetype(path, size)
+    if BASIC[0]:
+        font = ImageFont.truetype(path, size,
+                                  layout_engine=ImageFont.Layout.BASIC)
+    else:
+        font = ImageFont.truetype(path, size)
     try:
         font.set_variation_by_name('Regular')
     except (AttributeError, ValueError):
@@ -209,20 +228,32 @@ def main(argv):
                     help='languages whose non-ASCII characters to take')
     ap.add_argument('--gb2312-1', action='store_true')
     ap.add_argument('--jis1', action='store_true')
+    ap.add_argument('--arabic', action='store_true',
+                    help='the glyphs the Arabic shaper draws (no common set)')
     ap.add_argument('--out', help='write the .x7f table here')
     a = ap.parse_args(argv)
 
     sizes = [int(s) for s in a.sizes.split(',')]
-    csizes = [int(s) for s in a.common_sizes.split(',')]
+    csizes = [int(s) for s in a.common_sizes.split(',') if s] \
+        if not a.arabic else []
     have = ttfcmap.code_points(a.font)
     skip = roboto_has()
+    BASIC[0] = a.arabic
 
     ui = parse_cps(a.cps) if a.cps else set()
-    ui.update(ord(c) for c in ENDONYMS)
+    if a.arabic:
+        ui |= arabic.all_forms() | arabic.drawn_cps(AR_ENDONYM)
+        for lang in [s for s in a.langs.split(',') if s]:
+            path = os.path.join(a.translations or '', lang + '.tsv')
+            for line in open(path, encoding='utf-8'):
+                if not line.startswith('#') and '\t' in line:
+                    ui |= arabic.drawn_cps(line.rstrip('\n').split('\t')[1])
+    else:
+        ui.update(ord(c) for c in ENDONYMS)
     if a.charset_file:
         ui.update(ord(c) for c in open(a.charset_file,
                                        encoding='utf-8').read())
-    if a.translations:
+    if a.translations and not a.arabic:
         ui.update(translation_cps(a.translations,
                                   [s for s in a.langs.split(',') if s]))
     common = set()
@@ -230,11 +261,18 @@ def main(argv):
         common |= gb2312_common()
     if a.jis1:
         common |= jis_common()
+    if a.arabic:
+        lack = sorted(c for c in ui if c not in have and c not in skip and
+                      c > 0x7e)
+        if lack:
+            print('warning: the font lacks %s (shown as ?)' %
+                  ' '.join('U+%04X' % c for c in lack), file=sys.stderr)
     ui = {c for c in ui if c in have and c not in skip and c > 0x7e}
     common = {c for c in common if c in have and c not in skip}
     missing = sorted(c for c in translation_cps(
         a.translations, [s for s in a.langs.split(',') if s])
-        if c not in have and c not in skip) if a.translations else []
+        if c not in have and c not in skip) \
+        if a.translations and not a.arabic else []
     if missing:
         print('warning: the font lacks %s' %
               ' '.join('U+%04X' % c for c in missing), file=sys.stderr)

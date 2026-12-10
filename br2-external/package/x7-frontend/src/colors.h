@@ -39,9 +39,13 @@ void colors_invalidate(void);
 
 /* The Cartridge colors setting, in frontend-games.cfg: "*" "*"
  * auto_colors = on (all systems; what older builds wrote for their one
- * switch) or system (per system: a system's own "<folder>" "*" auto_colors
- * = on turns it on); no line is off, the default. The setters save at
- * once: 0 ok, -1 the file could not be written. */
+ * switch), system (per system: a system's own "<folder>" "*" auto_colors
+ * = on turns it on, no line is off) or off. No line at all is the
+ * default: Per system with the Game Boys (gb, gbc, gba) on, whether they
+ * have games yet or not. The first change made from the default writes
+ * it out first (system, and the three lines), so a switch turned off is
+ * never taken for "not set". The setters save at once: 0 ok, -1 the file
+ * could not be written. */
 enum { COLORS_AUTO_OFF, COLORS_AUTO_ALL, COLORS_AUTO_SYSTEMS };
 int colors_auto_mode(void);
 int colors_auto_set_mode(int mode);

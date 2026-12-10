@@ -31,9 +31,12 @@ struct table {
 	struct size_tab s[MAX_SIZES];
 };
 
-enum { SC, JP, NTAB };
+enum { SC, JP, AR, NTAB };
 
 static struct table tab[NTAB];
+static const char *const tab_file[NTAB] = {
+	"NotoSansSC.x7f", "NotoSansJP.x7f", "NotoSansArabic.x7f",
+};
 static int prefer_jp;
 
 static uint32_t rd32(const uint8_t *p)
@@ -112,7 +115,8 @@ static int walk(const struct table *t)
 
 static void drop_table(struct table *t, const char *why)
 {
-	fprintf(stderr, "x7-frontend: a CJK glyph table %s: left out\n", why);
+	fprintf(stderr, "x7-frontend: the glyph table %s %s: left out\n",
+		tab_file[t - tab], why);
 	munmap((void *)t->map, t->len);
 	memset(t, 0, sizeof(*t));
 }
@@ -159,10 +163,11 @@ void cjk_verify(void)
 
 void cjk_open(void)
 {
-	if (!tab[SC].map)
-		open_one(&tab[SC], "NotoSansSC.x7f");
-	if (!tab[JP].map)
-		open_one(&tab[JP], "NotoSansJP.x7f");
+	int i;
+
+	for (i = 0; i < NTAB; i++)
+		if (!tab[i].map)
+			open_one(&tab[i], tab_file[i]);
 }
 
 void cjk_prefer_jp(int on)
@@ -172,7 +177,8 @@ void cjk_prefer_jp(int on)
 
 int cjk_loaded(void)
 {
-	return (tab[SC].map ? 1 : 0) | (tab[JP].map ? 2 : 0);
+	return (tab[SC].map ? 1 : 0) | (tab[JP].map ? 2 : 0) |
+	       (tab[AR].map ? 4 : 0);
 }
 
 static int find(const struct table *t, int size, int cp,
@@ -214,13 +220,28 @@ static int find(const struct table *t, int size, int cp,
 	return 0;
 }
 
+/* the Arabic block, its supplements and its presentation forms: the
+ * Arabic table has them (and nothing else) */
+static int arabic_cp(int cp)
+{
+	return (cp >= 0x0600 && cp <= 0x08FF) ||
+	       (cp >= 0xFB50 && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFF);
+}
+
 int cjk_glyph(int size, int cp, struct cjk_glyph *g)
 {
 	int first = prefer_jp ? JP : SC;
-	int sizes[2 * MAX_SIZES], n = 0, i, j, k;
+	int sizes[NTAB * MAX_SIZES], n = 0, i, j, k;
 
-	if (find(&tab[first], size, cp, g) || find(&tab[!first], size, cp, g))
+	if (arabic_cp(cp)) {
+		/* the CJK tables' order does not concern it */
+		first = AR;
+		if (find(&tab[AR], size, cp, g))
+			return 1;
+	} else if (find(&tab[first], size, cp, g) ||
+		   find(&tab[!first], size, cp, g)) {
 		return 1;
+	}
 	/* not baked at this size (the common characters of game names are
 	 * at 16 and 20 only): the nearest size that has it, the larger one
 	 * when two are as near */
@@ -244,9 +265,14 @@ int cjk_glyph(int size, int cp, struct cjk_glyph *g)
 				sizes[j] = a;
 			}
 		}
-	for (i = 0; i < n; i++)
-		if (find(&tab[first], sizes[i], cp, g) ||
-		    find(&tab[!first], sizes[i], cp, g))
+	for (i = 0; i < n; i++) {
+		if (first == AR) {
+			if (find(&tab[AR], sizes[i], cp, g))
+				return 1;
+		} else if (find(&tab[first], sizes[i], cp, g) ||
+			   find(&tab[!first], sizes[i], cp, g)) {
 			return 1;
+		}
+	}
 	return 0;
 }

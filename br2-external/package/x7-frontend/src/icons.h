@@ -37,6 +37,9 @@ enum icon_id {
  * follows its own aspect), in colour c, clipped like the rest of gfx. An
  * h the icon was not rendered at uses the nearest rendered height. */
 void icon_draw(int id, int x, int y, int h, uint16_t c);
+/* the same, turned round left to right (a chevron in a right-to-left
+ * page, mirror.h) */
+void icon_draw_flipped(int id, int x, int y, int h, uint16_t c);
 /* the width icon_draw() uses for that height */
 int icon_width(int id, int h);
 

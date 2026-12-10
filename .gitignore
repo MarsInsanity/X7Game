@@ -11,6 +11,10 @@ __pycache__/
 /br2-external/package/x7-frontend/src/*.o
 /br2-external/package/x7-frontend/src/x7-frontend
 /br2-external/package/x7-frontend/src/x7-frontend-host
+/br2-external/package/x7-frontend/src/x7ui
+/br2-external/package/x7-frontend/src/x7ui-host
+/br2-external/package/x7-frontend/src/libx7ui.a
+/br2-external/package/x7-frontend/src/x7ui_lib.syms
 # made from assets/i18n/*.tsv by the frontend's Makefile
 /br2-external/package/x7-frontend/src/i18n_data.h
 /br2-external/package/x7-frontend/src/i18n_data.h.tmp

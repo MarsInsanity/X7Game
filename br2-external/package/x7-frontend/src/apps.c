@@ -32,6 +32,7 @@
 #include "lift.h"
 #include "motion.h"
 #include "ripple.h"
+#include "security.h"
 #include "sysconf.h"
 #include "ui.h"
 
@@ -53,6 +54,12 @@ struct app {
 static struct app apps[APPS_MAX];
 static int napps;
 static int by_name;		/* the sort: by name, else by Order */
+
+/* the visible apps: the grid walks these positions - a position is an
+ * apps[] index - rebuilt by apps_vis_changed() when child mode's rules or
+ * the list change */
+static int vis[APPS_MAX];
+static int nvis;
 
 /* ------------------------------------------------------------ the files */
 
@@ -201,6 +208,7 @@ void apps_resort(void)
 		fprintf(stderr, "\n");
 	}
 #endif
+	apps_vis_changed();
 }
 
 static int focus, panel_on, confirm_on, psel;
@@ -245,6 +253,92 @@ static const char *app_id(const struct app *a, char *dst, size_t n)
 		sscanf(a->exec + 6, "%31s", dst);
 	(void)n;
 	return dst;
+}
+
+/* the id the app is started with, as child mode's rules know it: the
+ * "--app <id>" token, else the .app file's name without its extension */
+static void app_id_full(const struct app *a, char *dst, size_t n)
+{
+	char id[33];
+	size_t l;
+
+	app_id(a, id, sizeof(id));
+	if (!id[0]) {
+		l = strlen(a->file);
+		if (l > 4 && !strcmp(a->file + l - 4, ".app"))
+			l -= 4;
+		if (l >= sizeof(id))
+			l = sizeof(id) - 1;
+		memcpy(id, a->file, l);
+		id[l] = 0;
+	}
+	snprintf(dst, n, "%s", id);
+}
+
+/* the visible position of an apps[] index, -1 when it is hidden */
+static int vis_of(int i)
+{
+	int v;
+
+	for (v = 0; v < nvis; v++)
+		if (vis[v] == i)
+			return v;
+	return -1;
+}
+
+/* the focus sits on a visible app: when the rules hide it, the nearest
+ * visible app takes it */
+static void focus_fix(void)
+{
+	int i, v = vis_of(focus);
+
+	if (v >= 0)
+		return;
+	if (!nvis) {
+		focus = 0;
+		return;
+	}
+	v = 0;
+	for (i = 1; i < nvis; i++)
+		if (abs(vis[i] - focus) < abs(vis[v] - focus))
+			v = i;
+	focus = vis[v];
+}
+
+void apps_vis_changed(void)
+{
+	int i;
+
+	nvis = 0;
+	for (i = 0; i < napps; i++) {
+		char id[36];
+
+		app_id_full(&apps[i], id, sizeof(id));
+		if (sec_app_visible(id))
+			vis[nvis++] = i;
+	}
+	focus_fix();
+}
+
+/* the app at full-list index i (0..apps_count()-1, hidden or not) */
+int apps_id(int i, char *dst, size_t n)
+{
+	if (i < 0 || i >= napps) {
+		dst[0] = 0;
+		return -1;
+	}
+	app_id_full(&apps[i], dst, n);
+	return 0;
+}
+
+const char *apps_name(int i)
+{
+	return i >= 0 && i < napps ? apps[i].name : NULL;
+}
+
+int apps_any_visible(void)
+{
+	return nvis > 0;
 }
 
 /* ---------------------------------------------------------- the drawer */
@@ -358,24 +452,26 @@ int apps_draw(void)
 	static const char *const l[] = { "Y", "X", "A" };
 	static const char *const n[] = { N_("SORT"), N_("OPTIONS"),
 					 N_("OPEN") };
-	int i, off = (int)(scr + 0.5f);
+	int i, vf, off = (int)(scr + 0.5f);
 
-	if (!napps)
+	if (!nvis)
 		return 0;
 	drawer_mark(22, TITLE_Y + 8);
 	gfx_text(52, TITLE_Y + 4, 20, C_INK, T("Applications"));
 	draw_sort();
 	gfx_fill(GRID_X, DIVIDER_Y, 640 - 2 * GRID_X, 1, C_SURFACE);
 	gfx_set_clip(0, GRID_Y0, 640, GRID_Y1);
-	for (i = 0; i < napps; i++) {
+	vf = vis_of(focus);
+	for (i = 0; i < nvis; i++) {
+		const struct app *a = &apps[vis[i]];
 		int top = GRID_Y0 + (i / COLS) * ROW_H - off;
 
 		if (top + ROW_H <= GRID_Y0 || top >= GRID_Y1)
 			continue;
-		draw_tile(&apps[i], GRID_X + COL_W / 2 + (i % COLS) * COL_W,
-			  top, i == focus,
-			  i == focus ? lift_amount(LIFT_APP(app_key(&apps[i]))) :
-				       0.0f);
+		draw_tile(a, GRID_X + COL_W / 2 + (i % COLS) * COL_W,
+			  top, i == vf,
+			  i == vf ? lift_amount(LIFT_APP(app_key(a))) :
+				   0.0f);
 	}
 	gfx_set_clip(0, 0, 640, 480);
 	if (panel_on)
@@ -388,9 +484,12 @@ int apps_draw(void)
 /* the focused row in view: the scroll heads there */
 static void follow(void)
 {
-	float top = (float)((focus / COLS) * ROW_H);
-	float vh = (float)(GRID_Y1 - GRID_Y0);
+	int v = vis_of(focus);
+	float top, vh = (float)(GRID_Y1 - GRID_Y0);
 
+	if (v < 0)
+		return;
+	top = (float)((v / COLS) * ROW_H);
 	if (top < target)
 		target = top;
 	if (top + ROW_H > target + vh)
@@ -639,30 +738,32 @@ int apps_mode(void)
 
 int apps_key(int k)
 {
-	int f = focus;
+	int v = vis_of(focus);
 
-	if (!napps)
+	if (!nvis)
 		return 0;
 	if (panel_on)
 		return panel_key(k);
+	if (v < 0)
+		v = 0;
 	switch (k) {
 	case K_LEFT:
-		if (f % COLS)
-			f--;
+		if (v % COLS)
+			v--;
 		break;
 	case K_RIGHT:
-		if (f % COLS < COLS - 1 && f + 1 < napps)
-			f++;
+		if (v % COLS < COLS - 1 && v + 1 < nvis)
+			v++;
 		break;
 	case K_UP:
-		if (f >= COLS)
-			f -= COLS;
+		if (v >= COLS)
+			v -= COLS;
 		break;
 	case K_DOWN:
-		if (f + COLS < napps)
-			f += COLS;
-		else if (f / COLS < (napps - 1) / COLS)
-			f = napps - 1;	/* the last row is shorter */
+		if (v + COLS < nvis)
+			v += COLS;
+		else if (v / COLS < (nvis - 1) / COLS)
+			v = nvis - 1;	/* the last row is shorter */
 		break;
 	case K_A:
 		launch_focused();
@@ -685,8 +786,11 @@ int apps_key(int k)
 			snprintf(keep, sizeof(keep), "%s", apps[focus].file);
 			apps_resort();
 			for (i = 0; i < napps; i++)
-				if (!strcmp(apps[i].file, keep))
+				if (!strcmp(apps[i].file, keep)) {
 					focus = i;
+					break;
+				}
+			focus_fix();
 		}
 		follow();
 		ui_seq++;
@@ -694,8 +798,8 @@ int apps_key(int k)
 	default:
 		return 0;
 	}
-	if (f != focus) {
-		focus = f;
+	if (focus != vis[v]) {
+		focus = vis[v];
 		follow();
 		ui_seq++;
 	}

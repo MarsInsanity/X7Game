@@ -195,7 +195,8 @@ start.
 | `atari7800` | Atari 7800 | ProSystem | `7800 BIOS (U).rom` (optional) |
 | `lynx` | Atari Lynx | Handy | `lynxboot.img` |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` (next to the games) |
-| `fbneo` | Arcade: CPS-1, CPS-2, Neo Geo | FB Alpha 2012 CPS-1 / CPS-2 / Neo Geo (X picks) | FB Alpha 2012 romsets |
+| `mame` | Arcade (there is no MAME core: the sets FB Alpha 2012 runs, CPS-1, CPS-2, Neo Geo) | FB Alpha 2012 CPS-1 / CPS-2 / Neo Geo: the one that runs the set, by the zip's name (X picks another) | FB Alpha 2012 romsets; `neogeo.zip` next to the Neo Geo games |
+| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` |
 | `psx` | PlayStation (`.cue`/`.bin`, `.chd`, `.pbp`, `.iso`, `.img`) | PCSX4All | `scph1001.bin` (or `scph5501.bin`, `scph7001.bin`, ...; without one a built-in BIOS is used, which most games accept) |
 
 **In a game:** tap **FN** (press and release it on its own) for the X7 Game

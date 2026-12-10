@@ -5,11 +5,16 @@
  * page) and Reset all settings.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "app.h"
+#include "bugrep.h"
 #include "clockpick.h"
+#include "devopts.h"
 #include "frametime.h"
 #include "i18n.h"
+#include "main.h"
 #include "nav.h"
 #include "radio.h"
 #include "reset.h"
@@ -17,6 +22,7 @@
 #include "sysconf.h"
 #include "syspage.h"
 #include "ui.h"
+#include "toast.h"
 #include "wlist.h"
 #ifdef X7_HEADLESS
 #include "widgetdemo.h"
@@ -193,7 +199,11 @@ const struct page_def pd_time = {
 
 /* --------------------------------------------------- Developer options */
 
-enum { V_FRAMETIME = 1, V_OFF };
+enum { V_FRAMETIME = 1, V_USB, V_CONSOLE, V_REPORT, V_OFF };
+
+/* Create bug report: 1 asked (the row says so in the next frame), 2 that
+ * frame is up, the report is made at the next step */
+static int report_step;
 
 static void dev_build(struct page *p)
 {
@@ -203,13 +213,85 @@ static void dev_build(struct page *p)
 	wl_toggle(l, V_FRAMETIME, T("Show frame time"),
 		  T("A readout in the corner, in ms"),
 		  sysconf_get_bool(SC_DEV_FRAMETIME, 0));
+	/* the system's own, from /boot/x7game/devopts */
+	wl_toggle(l, V_USB, T("USB debug shell"),
+		  T("A root shell on the USB cable"),
+		  devopts_get(DEVOPT_USB_SHELL));
+	wl_toggle(l, V_CONSOLE, T("Boot and shutdown text"),
+		  T("Show the system messages while starting and stopping"),
+		  devopts_get(DEVOPT_BOOT_CONSOLE));
+	wl_row(l, V_REPORT, T("Create bug report"),
+	       report_step ? T("Creating the report...") :
+	       T("A file for a PC, in x7game/logs"), NULL, 0);
 	wl_row(l, V_OFF, T("Turn off developer options"), NULL, NULL, 0);
 	wl_end(l);
 }
 
+/* x7-bugreport, run once its row has said so on the screen */
+static void report_now(void)
+{
+	char where[200], msg[260];
+	int rc = bugrep_run(where, sizeof(where));
+
+	report_step = 0;
+	if (rc == 0) {
+		snprintf(msg, sizeof(msg), T("Bug report saved: %s"), where);
+		set_toast(msg);
+	} else {
+		set_toast(T("Could not create the bug report"));
+	}
+}
+
+static int dev_anim(struct page *p, double dt)
+{
+	static long long asked;
+
+	if (report_step == 1) {
+		report_step = 2;	/* drawn after this step */
+		asked = now_ms();
+	} else if (report_step == 2) {
+#ifdef X7_HEADLESS
+		/* the test build can hold the frame, for its picture */
+		const char *e = getenv("X7FE_BUGREPORT_HOLD_MS");
+
+		if (e && now_ms() < asked + atoll(e))
+			return 1;
+#endif
+		(void)asked;
+		report_now();
+		dev_build(p);
+		ui_seq++;
+	}
+	return wl_tick(&p->wl, dt);
+}
+
+/* the buttons wait while the report is made */
+static int dev_key(struct page *p, int k)
+{
+	(void)p;
+	(void)k;
+	return report_step != 0;
+}
+
+/* left with a report asked for (the tab switched): it is made all the
+ * same, its toast shows where the user is */
+static void dev_leave(struct page *p)
+{
+	(void)p;
+	if (report_step)
+		report_now();
+}
+
 static void dev_act(struct page *p, int ev, int id)
 {
-	if (id == V_FRAMETIME) {
+	if (id == V_USB || id == V_CONSOLE) {
+		if (devopts_set(id == V_USB ? DEVOPT_USB_SHELL :
+				DEVOPT_BOOT_CONSOLE,
+				p->wl.rows[p->wl.focus].on))
+			set_toast(T("Could not save the setting"));
+	} else if (id == V_REPORT) {
+		report_step = 1;
+	} else if (id == V_FRAMETIME) {
 		if (sysconf_set_int(SC_DEV_FRAMETIME,
 				    p->wl.rows[p->wl.focus].on))
 			set_toast(T("Could not save the setting"));
@@ -229,4 +311,7 @@ const struct page_def pd_dev = {
 	.name = N_("Developer options"),
 	.build = dev_build,
 	.act = dev_act,
+	.key = dev_key,
+	.anim = dev_anim,
+	.leave = dev_leave,
 };

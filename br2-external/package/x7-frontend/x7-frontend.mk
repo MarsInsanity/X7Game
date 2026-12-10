@@ -7,15 +7,18 @@
 X7_FRONTEND_VERSION = 1.0
 X7_FRONTEND_SITE = $(BR2_EXTERNAL_X7GAME_PATH)/package/x7-frontend/src
 X7_FRONTEND_SITE_METHOD = local
-# OFL-1.1: the Roboto glyphs in src/font_roboto.h, the Noto Sans SC and JP
-# glyphs in assets/i18n/fonts/*.x7f
+# OFL-1.1: the Roboto glyphs in src/font_roboto.h, the Noto Sans SC, JP and
+# Arabic glyphs in assets/i18n/fonts/*.x7f
 X7_FRONTEND_LICENSE = GPL-3.0-or-later, OFL-1.1
 X7_FRONTEND_LICENSE_FILES = OFL-Roboto.txt OFL-NotoSansSC.txt \
-	OFL-NotoSansJP.txt
+	OFL-NotoSansJP.txt OFL-NotoSansArabic.txt
 # the models, the translations and their tools live outside the package
 # (repository root)
 X7_FRONTEND_ROOT = $(BR2_EXTERNAL_X7GAME_PATH)/..
 X7_FRONTEND_FONTS = $(X7_FRONTEND_ROOT)/assets/i18n/fonts
+# Arabic in the Languages page (make X7_FRONTEND_ARABIC=1 ...) until the
+# pages are mirrored, docs/I18N.md
+X7_FRONTEND_ARABIC ?= 0
 
 define X7_FRONTEND_BUILD_CMDS
 	# objects of a PC test build ("make host" in src/) come along with
@@ -23,6 +26,9 @@ define X7_FRONTEND_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) clean
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CC="$(TARGET_CC)" \
 		CFLAGS="$(TARGET_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)" \
+		AR="$(TARGET_AR)" NM="$(TARGET_NM)" \
+		OBJCOPY="$(TARGET_OBJCOPY)" \
+		X7_ARABIC=$(X7_FRONTEND_ARABIC) \
 		I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
 		I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py
 	python3 -B $(X7_FRONTEND_ROOT)/tools/frontend/mkmodels.py \
@@ -31,7 +37,8 @@ endef
 
 define X7_FRONTEND_INSTALL_TARGET_CMDS
 	# the same translation inputs as the build: install's dependencies
-	# reach i18n_data.h, whose default paths only exist in the repository
+	# reach i18n_data.h, whose default paths only exist in the repository.
+	# This also puts x7ui in /usr/bin and x7ui.sh in /usr/share/x7game.
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR="$(TARGET_DIR)" PREFIX=/usr \
 		I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
 		I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py install
@@ -43,12 +50,14 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 	done
 	# the fonts' licences travel with them: the Third party licenses page
 	# of the Settings reads these files
-	for f in OFL-Roboto.txt OFL-NotoSansSC.txt OFL-NotoSansJP.txt; do \
+	for f in OFL-Roboto.txt OFL-NotoSansSC.txt OFL-NotoSansJP.txt \
+		 OFL-NotoSansArabic.txt; do \
 		$(INSTALL) -D -m 0644 $(@D)/$$f \
 			$(TARGET_DIR)/usr/share/x7game/licenses/$$f; \
 	done
-	# the Chinese and Japanese glyphs, mapped by the frontend at start
-	for f in NotoSansSC.x7f NotoSansJP.x7f; do \
+	# the Chinese, Japanese and Arabic glyphs, mapped by the frontend at
+	# start (Arabic in every build: game names can be Arabic)
+	for f in NotoSansSC.x7f NotoSansJP.x7f NotoSansArabic.x7f; do \
 		$(INSTALL) -D -m 0644 $(X7_FRONTEND_FONTS)/$$f \
 			$(TARGET_DIR)/usr/share/x7game/frontend/fonts/$$f; \
 	done
@@ -58,6 +67,18 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/settings/; \
 		fi; \
 	done
+endef
+
+# libx7ui.a, x7ui.h and the licences an app linking it ships (in
+# usr/share/x7ui/licenses): in the sysroot, so the SDK (make sdk) carries
+# them
+X7_FRONTEND_INSTALL_STAGING = YES
+
+define X7_FRONTEND_INSTALL_STAGING_CMDS
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR="$(STAGING_DIR)" PREFIX=/usr \
+		I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
+		I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py \
+		X7_LICENSE=$(X7_FRONTEND_ROOT)/LICENSE install-sdk
 endef
 
 $(eval $(generic-package))

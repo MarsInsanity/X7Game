@@ -19,6 +19,8 @@
 #include "nav.h"
 #include "radio.h"
 #include "ui.h"
+#include "viewcards.h"
+#include "views.h"
 #include "wlist.h"
 
 #define N(a)	((int)(sizeof(a) / sizeof((a)[0])))
@@ -29,7 +31,7 @@ static const char *const mode_opts[] = { N_("All systems"),
 static const int mode_of[] = { COLORS_AUTO_ALL, COLORS_AUTO_SYSTEMS,
 			       COLORS_AUTO_OFF };
 
-enum { C_MODE = 1, C_SYSTEMS, C_RESET };
+enum { C_MODE = 1, C_SYSTEMS, C_RESET, C_NONGAMES, C_UNSCRAPED };
 
 static int mode_pos(void)
 {
@@ -41,12 +43,32 @@ static int mode_pos(void)
 	return N(mode_of) - 1;
 }
 
+#ifdef X7_HEADLESS
+/* the test harness reads what the switches left: every shown system's
+ * folder and count */
+static void log_counts(const char *why)
+{
+	int i;
+
+	fprintf(stderr, "x7fe: hide %s nongames=%d unscraped=%d:", why,
+		gmeta_hide_nongames(), gmeta_hide_unscraped());
+	for (i = 0; i < games_nshown(); i++)
+		fprintf(stderr, " %s=%d", games_get(i)->folder,
+			games_get(i)->ngames);
+	fprintf(stderr, "\n");
+}
+#endif
+
 static void custom_build(struct page *p)
 {
 	struct wlist *l = &p->wl;
 	struct wrow *r;
 
-	wl_begin(l, l->view_top);
+#ifdef X7_HEADLESS
+	log_counts("page");
+#endif
+	wl_begin(l, VIEWCARDS_LIST_TOP);
+	viewcards_rows(l);
 	r = wl_choice(l, C_MODE, T("Cartridge colors"), mode_opts, N(mode_opts),
 		      mode_pos());
 	snprintf(r->sub, sizeof(r->sub), "%s",
@@ -57,7 +79,88 @@ static void custom_build(struct page *p)
 	wl_row(l, C_RESET, T("Reset cartridge colors"),
 	       T("Forget the colors picked for single games"), NULL,
 	       WF_CHEVRON);
+	wl_toggle(l, C_NONGAMES, T("Hide non-games"),
+		  T("Entries the scraper marked as not a game"),
+		  gmeta_hide_nongames());
+	wl_toggle(l, C_UNSCRAPED, T("Hide unscraped files"),
+		  T("In scraped systems, files the scraper didn't find"),
+		  gmeta_hide_unscraped());
 	wl_end(l);
+}
+
+/* the shown system whose folder is f, -1 when it has no games now */
+static int shown_index(const char *f)
+{
+	int i;
+
+	for (i = 0; f[0] && i < games_nshown(); i++)
+		if (!strcmp(games_get(i)->folder, f))
+			return i;
+	return -1;
+}
+
+/* A switch changed what is hidden: the lists and counts are made again,
+ * so the Games tab's indexes and its list pointer are found again by the
+ * systems' folders. The Game page stays open when its
+ * system still has games, else the tab goes back to Home. */
+void custpage_hidden_changed(void)
+{
+	const struct gsystem *s;
+	char self[32] = "", curf[32] = "";
+	int i, old_sel = sel_sys;
+
+	s = games_get(sel_sys);
+	if (s)
+		snprintf(self, sizeof(self), "%s", s->folder);
+	s = games_get(cur_sys);
+	if (s)
+		snprintf(curf, sizeof(curf), "%s", s->folder);
+	/* every list goes and every system is counted again, as at start
+	 * (the systems keep their places: systems.txt has not changed) */
+	games_lists_free(-1);
+	games_init();
+	colors_invalidate();
+	views_release();	/* a list view's shelf was keyed by index */
+	/* Home stays on its system; when that one is gone, on the one that
+	 * took its place */
+	i = shown_index(self);
+	sel_sys = i >= 0 ? i : old_sel;
+	if (sel_sys >= games_nshown())
+		sel_sys = games_nshown() > 0 ? games_nshown() - 1 : 0;
+	scroll = scroll_target = (float)sel_sys;
+	cur_games = NULL;
+	cur_ngames = 0;
+	/* only a Game page is kept (anything else that held a list, as
+	 * Search, starts again from Home) */
+	i = shown_index(curf);
+	if (nav_games_state_get() == ST_GAME && i >= 0) {
+		cur_sys = i;
+		cur_games = games_list(i, &cur_ngames);
+	}
+	if (nav_games_state_get() != ST_HOME && cur_ngames <= 0) {
+		nav_games_state(ST_HOME);
+		cur_games = NULL;
+		cur_ngames = 0;
+	}
+	if (sel_game >= cur_ngames)
+		sel_game = cur_ngames > 0 ? cur_ngames - 1 : 0;
+	gscroll = gscroll_target = (float)sel_game;
+#ifdef X7_HEADLESS
+	log_counts("changed");
+	fprintf(stderr, "x7fe: hide games tab state=%d cur=%s n=%d sel=%d\n",
+		nav_games_state_get(), curf, cur_ngames, sel_game);
+	fprintf(stderr, "x7fe: hide list:");
+	for (i = 0; i < cur_ngames; i++)
+		fprintf(stderr, " [%s]", cur_games[i].name);
+	fprintf(stderr, "\n");
+#endif
+}
+
+static void set_hide(const char *which, int on)
+{
+	if (gmeta_set_hide(which, on))
+		set_toast(T("Could not save the setting"));
+	custpage_hidden_changed();
 }
 
 static void set_mode(int pos)
@@ -94,6 +197,12 @@ static void custom_act(struct page *p, int ev, int id)
 	case C_RESET:
 		reset_colors_open();
 		break;
+	case C_NONGAMES:
+		set_hide(SC_HIDE_NONGAMES, r->on);
+		break;
+	case C_UNSCRAPED:
+		set_hide(SC_HIDE_UNSCRAPED, r->on);
+		break;
 	}
 }
 
@@ -101,6 +210,9 @@ const struct page_def pd_custom = {
 	.name = N_("Customization"),
 	.build = custom_build,
 	.act = custom_act,
+	.key = viewcards_page_key,
+	.draw = viewcards_page_draw,
+	.anim = viewcards_page_anim,
 };
 
 /* ------------------------------------------------------- the systems */

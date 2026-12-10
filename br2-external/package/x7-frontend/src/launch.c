@@ -25,6 +25,8 @@
 #endif
 
 #include "app.h"
+#include "arcadedb.h"
+#include "batpage.h"
 #include "egg.h"
 #include "fb.h"
 #include "frame.h"
@@ -43,6 +45,7 @@
 #include "slide.h"
 #include "storage.h"
 #include "ui.h"
+#include "views.h"
 
 #define LAUNCH		"/usr/bin/x7-launch"
 #define DATA_REPAIR	"/usr/sbin/x7-datarepair"
@@ -307,6 +310,11 @@ void start_game(void)
 {
 	if (cur_ngames <= 0 || sel_game >= cur_ngames)
 		return;
+	/* listed, never started: no core of this console runs it */
+	if (views_game_unsupported(cur_sys, sel_game)) {
+		set_toast(views_unsupported_text());
+		return;
+	}
 	if (game_running()) {
 		set_toast(T("A game is already running (started from the "
 			    "USB shell?)"));
@@ -540,6 +548,7 @@ static void run_app(void)
 	slide_end();
 	storage_release();	/* the Storage pages' scan and shelves */
 	egg_release();		/* About's Easter egg */
+	batpage_release();	/* the Battery page's picture */
 	games_models_free(cur_sys);
 	games_lists_free(cur_sys);
 	gfx_release();
@@ -662,6 +671,20 @@ void run_game(void)
 		saved = have_entry ?
 			settings_get_own(s->folder, entry, "emulator") :
 			NULL;
+		/* an arcade system: the core that runs the set, before the
+		 * system's default (the game's own choice still wins) */
+		if (!saved && s->nemu > 1) {
+			const char *cores[G_MAX_EMU];
+			struct arcade_info a;
+			char set[32];
+			int k;
+
+			for (k = 0; k < s->nemu; k++)
+				cores[k] = s->emu[k];
+			if (!arcadedb_set_of(cur_games[sel_game].file, set, sizeof(set)) &&
+			    !arcadedb_find_any(cores, s->nemu, set, &a))
+				saved = a.core;
+		}
 		if (!saved)
 			saved = settings_get(s->folder, "*",
 					    "emulator");
@@ -701,6 +724,7 @@ void run_game(void)
 	slide_end();		/* the move's pictures, should one be left */
 	storage_release();	/* the Storage pages' scan and shelves */
 	egg_release();		/* About's Easter egg */
+	batpage_release();	/* the Battery page's picture */
 	games_models_free(cur_sys);
 	games_lists_free(cur_sys);
 	gfx_release();
@@ -758,6 +782,9 @@ void run_game(void)
 			 T("The emulator crashed (signal %d). Log: "
 			 "/share/system/logs/last-game.log"),
 			 WTERMSIG(status));
+	else if (WIFEXITED(status) && WEXITSTATUS(status) == 5)
+		snprintf(msg, sizeof(msg), "%s",
+			 T("This arcade game doesn't run on this console."));
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
 		snprintf(msg, sizeof(msg),
 			 T("The emulator stopped with error %d. Log: "

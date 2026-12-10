@@ -17,6 +17,7 @@
 #include "r3d.h"
 #include "scene.h"
 #include "scenes.h"
+#include "views.h"
 
 /* ---------------------------------------------------------- easing etc. */
 
@@ -275,12 +276,8 @@ static void item_init(struct r3d_item *it)
  * the console items never do */
 static void item_color(struct r3d_item *it, int i, int g)
 {
-	uint16_t tint, ref;
-
-	if (colors_game_tint(i, g, &tint, &ref)) {
-		it->tint = tint;
-		it->tint_ref = ref;
-	}
+	/* its colour, or greyed when no core here runs it (views.c) */
+	views_game_look(it, i, g);
 }
 
 /* the offsets that take an item fully off the screen (lo px, 400 native):
@@ -323,7 +320,10 @@ float return_end(void)
 {
 	if (motion_level() == MOTION_MILD)
 		return R_CRT + stage_steps();
-	return R_CRT + stage_total() + 0.1f + R_RISE + R_CAR;
+	/* a Game page that is no carousel has nothing to bring back: it is
+	 * there as soon as the console has gone */
+	return R_CRT + stage_total() + 0.1f + R_RISE +
+	       (views_games_carousel() ? R_CAR : 0.0f);
 }
 
 /* at most one label is loaded per frame (SD-card I/O): the visible game
@@ -370,6 +370,10 @@ void label_tick(void)
 		return;
 	}
 	if ((state == ST_TO_GAME || state == ST_LAUNCH) && t >= L_TXT)
+		return;
+	/* a Game page that is no carousel loads its own pictures, when its
+	 * pick rests (listview.c) */
+	if (!views_games_carousel())
 		return;
 	for (i = 0; i < cur_ngames; i++) {
 		float o = fabsf((float)i - gscroll);
@@ -704,7 +708,9 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 		 * (OUT_Y), ease-in over L_TXT s */
 		float p = ease_in(clamp01(t / L_TXT));
 
-		if (t < L_TXT) {
+		/* a Game page that is no carousel (a list) is gone at once:
+		 * the stage plays alone */
+		if (t < L_TXT && views_games_carousel()) {
 			for (i = 0; i < cur_ngames && nit < cap; i++) {
 				float o = (float)i - gscroll, x, y, scale;
 				struct r3d_item *it;
@@ -793,7 +799,8 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 		/* 4. the game carousel comes back: the selected cartridge
 		 * drops from the top into the centre slot, the sides slide in
 		 * from the sides (ease-out, 0.40), once the console is gone */
-		if (t >= t1 + 0.1f + R_RISE && nit + 4 <= cap) {
+		if (t >= t1 + 0.1f + R_RISE && nit + 4 <= cap &&
+		    views_games_carousel()) {
 			float p = ease_out(clamp01((t - t1 - 0.1f - R_RISE) /
 						   R_CAR));
 

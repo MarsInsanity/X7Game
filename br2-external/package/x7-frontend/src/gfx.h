@@ -44,6 +44,21 @@ void gfx_text_right(int right, int top, int size, uint16_t c, const char *utf8);
 void gfx_text_fit(char *dst, size_t n, int size, int maxw, const char *utf8);
 /* every character of the text has a glyph at size (else it shows '?') */
 int gfx_text_has(int size, const char *utf8);
+
+/* Right-to-left text (Arabic) is shaped and drawn in bidi order by every
+ * text function here, measured as it is drawn. The UI's direction (set
+ * by i18n.c with the language) is the direction of a line with no strong
+ * character, and in a right-to-left UI every line goes through the bidi
+ * order. */
+void gfx_text_set_rtl(int rtl);
+#ifdef X7_HEADLESS
+/* the test build: the width the last gfx_text() drew (its pen's travel),
+ * to hold it to gfx_text_width() to the pixel */
+int  gfx_text_drawn_width(void);
+#endif
+/* a paragraph of this text reads right to left (its first strong
+ * character, else the UI's direction): to align it to its start */
+int  gfx_text_is_rtl(const char *utf8);
 #ifdef X7_HEADLESS
 /* the test build: the characters looked up that no table had (drawn,
  * measured or tested as '?'), counted between two snapshots */

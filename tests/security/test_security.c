@@ -19,7 +19,6 @@
 
 /* the module's own test views */
 int sec_test_writable(void);
-const char *sec_test_day(void);
 
 static int fails;
 
@@ -585,7 +584,7 @@ static void test_play_limit(void)
 
 	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
-	/* a limit only counts in child mode */
+	/* the allowance only counts in child mode */
 	CHECK(sec_limit_set(12) == SEC_OK);
 	CHECK(sec_play_left_s() == -1);
 	CHECK(sec_child_set(1) == SEC_OK);
@@ -611,34 +610,41 @@ static void test_play_limit(void)
 	CHECK_STR(banner, "X7_OSD timer 2\n");
 	t = play_for(t, 119, &e);	/* 719 s used: 1 s left */
 	CHECK(e == 0);
-	t = play_for(t, 1, &e);		/* the limit */
+	t = play_for(t, 1, &e);		/* the allowance is used up */
 	CHECK(e == SEC_OVER);
 	CHECK(sec_play_banner(banner, sizeof(banner), e) == 1);
 	CHECK_STR(banner, "X7_OSD timer 0\n");
 	CHECK(sec_play_left_s() == 0);
 	CHECK(sec_play_used_s() == 720);
+	/* the lock is up: the rest is the same amount of ON-time */
+	CHECK(sec_limit_locked());
+	CHECK(sec_rest_left_s() == 12 * 60);
 	/* it is said once */
 	CHECK(sec_play_tick(t + 1000) == 0);
 	sec_play_stop(t + 1000);
 
-	/* today's use is on the card and survives a restart */
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=721") != NULL);
+	/* the round is on the card and survives a restart: still locked */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=721") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_need_s=720") != NULL);
 	CHECK(sec_init() == 0);
 	CHECK(sec_play_used_s() == 721);
 	CHECK(sec_play_left_s() == 0);
+	CHECK(sec_limit_locked());
+	CHECK(sec_rest_left_s() == 720);
 
-	/* the parent's PIN sets today's limit aside, not the next day's */
+	/* the PIN alone does not lift the lock: it is not a new round */
 	CHECK(sec_verify_pin("1234") == SEC_OK);
-	CHECK(sec_limit_skipped());
-	CHECK(sec_play_left_s() == -1);
-	CHECK(sec_init() == 0);
-	CHECK(sec_play_left_s() == -1);
+	CHECK(sec_limit_locked());
 
-	sec_clock_override(NOON + 86400);	/* the next day */
-	CHECK(sec_init() == 0);
-	CHECK(!sec_limit_skipped());
+	/* "New day" after the PIN: both counters at once, a fresh round */
+	CHECK(sec_new_day() == SEC_OK);
+	CHECK(!sec_limit_locked());
 	CHECK(sec_play_used_s() == 0);
 	CHECK(sec_play_left_s() == 12 * 60);
+	CHECK(sec_rest_left_s() == -1);
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_used_s() == 0);
+	CHECK(!sec_limit_locked());
 }
 
 /* counting stops when the game ends, and the count is written at least
@@ -655,14 +661,14 @@ static void test_play_flush(void)
 	sec_play_start(0);
 	t = play_for(0, 14, NULL);
 	/* the file is still the old one: the 15 s mark has not come */
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=") == NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=") == NULL);
 	t = play_for(t, 1, NULL);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=15") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=15") != NULL);
 
 	/* a game that ends writes at once, and the time between games
 	 * does not count */
 	sec_play_stop(t + 100);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=15") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=15") != NULL);
 	CHECK(sec_play_tick(t + 600000) == 0);	/* not playing: nothing */
 	CHECK(sec_play_used_s() == 15);
 }
@@ -685,80 +691,105 @@ static void test_play_tick_cap(void)
 	sec_play_stop(502);
 }
 
-/* ------------------------------------------------------------- days */
+/* --------------------------------------------------- the rest rule */
 
-/* a clock that was never set: the count goes on across restarts and a day
- * never changes by itself */
-static void test_day_unset(void)
+/* rest counts only while the lock is up, and finishing it starts a fresh
+ * round; the power going off in between keeps what was counted */
+static void test_rest_completes(void)
 {
+	long long t;
+
 	fresh();
-	sec_clock_override(1000000);	/* 1970 */
-	CHECK(sec_init() == 0);
-	CHECK_STR(sec_test_day(), "unset");
 	CHECK(sec_set_pin("1234") == SEC_OK);
-	CHECK(sec_limit_set(60) == SEC_OK);
+	CHECK(sec_limit_set(1) == SEC_OK);
 	CHECK(sec_child_set(1) == SEC_OK);
+
+	/* not locked: the rest tick does nothing */
+	CHECK(sec_rest_tick(1000) == 0);
+	CHECK(sec_rest_left_s() == -1);
+
 	sec_play_start(0);
-	play_for(0, 30, NULL);
-	sec_play_stop(30000);
-	CHECK(sec_play_used_s() == 30);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "day=unset") != NULL);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=30") != NULL);
+	t = play_for(0, 60, NULL);
+	sec_play_stop(t);
+	CHECK(sec_limit_locked());
 
-	/* a restart on the same unset clock keeps today's use */
-	CHECK(sec_init() == 0);
-	CHECK(sec_play_used_s() == 30);
-	CHECK(sec_play_left_s() == 60 * 60 - 30);
+	/* the rest is the console's ON-time while locked: 30 s of it */
+	CHECK(sec_rest_tick(t + 30000) == 0);	/* the run's first tick */
+	CHECK(sec_rest_tick(t + 60000) == 0);	/* 30 s more */
+	CHECK(sec_rest_left_s() == 30);
+	CHECK(sec_limit_locked());
+	/* the rest counted must be on the card at once */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=30") != NULL);
 
-	/* setting the time at last does not hand out a second morning */
-	sec_clock_override(NOON);
+	/* the power goes off and comes back: the rest counted so far stays */
 	CHECK(sec_init() == 0);
-	CHECK(sec_play_used_s() == 30);
-	CHECK_STR(sec_test_day(), "2026-12-09");
+	CHECK(sec_limit_locked());
+	CHECK(sec_rest_left_s() == 30);
+
+	/* the rest continues and completes: the lock lifts by itself and a
+	 * fresh round starts */
+	CHECK(sec_rest_tick(t + 60000) == 0);	/* first tick of the run */
+	CHECK(sec_rest_tick(t + 120000) == 1);	/* 60 s more: the rest is
+						 * over */
+	CHECK(!sec_limit_locked());
+	CHECK(sec_play_used_s() == 0);
+	CHECK(sec_play_left_s() == 60);
+	CHECK(sec_rest_left_s() == -1);
 }
 
-/* the day moves at midnight; a date set back does not start a new day */
-static void test_day_rollover(void)
+/* a stalled rest tick counts at most a minute, a backwards one nothing */
+static void test_rest_tick_cap(void)
 {
-	long long late = (long long)mk(2026, 12, 9, 23, 58, 0);
+	long long t;
 
 	fresh();
-	sec_clock_override(late);
-	CHECK(sec_init() == 0);
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(1) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	sec_play_start(0);
+	t = play_for(0, 60, NULL);
+	sec_play_stop(t);
+	CHECK(sec_limit_locked());
+	CHECK(sec_rest_tick(t + 1) == 0);
+	CHECK(sec_rest_tick(t) == 0);		/* backwards: nothing */
+	CHECK(sec_rest_left_s() == 60);
+	CHECK(sec_rest_tick(t + 900001) == 1);	/* a 15 minute stall counts a
+						 * minute: the rest is over */
+	CHECK(!sec_limit_locked());
+	CHECK(sec_play_left_s() == 60);
+}
+
+/* "New day" from the lock screen resets both counters at once */
+static void test_new_day(void)
+{
+	long long t;
+
+	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
 	CHECK(sec_limit_set(10) == SEC_OK);
 	CHECK(sec_child_set(1) == SEC_OK);
 	sec_play_start(0);
-	play_for(0, 60, NULL);
-	CHECK(sec_play_used_s() == 60);
-	/* 23:59:00; two minutes later the date has moved. The second that
-	 * straddles midnight belongs to the old day and is dropped with it */
-	sec_clock_override(late + 120);
-	play_for(60000, 5, NULL);
-	CHECK_STR(sec_test_day(), "2026-12-10");
-	CHECK(sec_play_used_s() == 4);
-	CHECK(sec_play_left_s() == 10 * 60 - 4);
+	t = play_for(0, 600, NULL);	/* the 10 minute allowance */
+	sec_play_stop(t);
+	CHECK(sec_limit_locked());
+	CHECK(sec_rest_tick(t + 1) == 0);
+	CHECK(sec_rest_tick(t + 60001) == 0);	/* 60 s of rest */
+	CHECK(sec_rest_tick(t + 120001) == 0);	/* 2 minutes of rest */
+	CHECK(sec_rest_left_s() == 8 * 60);
 
-	/* an earlier date does not hand out another day */
-	sec_clock_override(late - 3600);
-	play_for(65000, 2, NULL);
-	CHECK_STR(sec_test_day(), "2026-12-10");
-	CHECK(sec_play_used_s() == 6);
+	/* "New day" with the PIN: both counters at once */
+	CHECK(sec_new_day() == SEC_OK);
+	CHECK(!sec_limit_locked());
+	CHECK(sec_play_used_s() == 0);
+	CHECK(sec_play_left_s() == 10 * 60);
+	CHECK(sec_rest_left_s() == -1);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=0") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=0") != NULL);
 
-	/* what was counted reaches the card when the game ends, and a restart
-	 * on the next day still sees it as today */
-	sec_play_stop(67000);
-	sec_clock_override(late + 130);
+	/* and a restart sees the fresh round, not the old lock */
 	CHECK(sec_init() == 0);
-	CHECK_STR(sec_test_day(), "2026-12-10");
-	CHECK(sec_play_used_s() == 6);
-
-	/* the clock back to 1970 (a card changed for one never set): the day
-	 * we have is kept, not wiped */
-	sec_clock_override(1000000);
-	CHECK(sec_init() == 0);
-	CHECK_STR(sec_test_day(), "2026-12-10");
-	CHECK(sec_play_used_s() == 6);
+	CHECK(!sec_limit_locked());
+	CHECK(sec_play_left_s() == 10 * 60);
 }
 
 /* a usage file that is there but damaged: start from nothing rather than
@@ -766,17 +797,29 @@ static void test_day_rollover(void)
 static void test_usage_damaged(void)
 {
 	fresh();
-	write_text(SEC_USAGE_FILE, "day=2026-12-09\nused_s=nonsense\n");
+	write_text(SEC_USAGE_FILE, "played_s=nonsense\nrest_s=30\n");
 	CHECK(sec_init() == 0);
 	CHECK(sec_play_used_s() == 0);
-	write_text(SEC_USAGE_FILE, "day=2026-12-09\nused_s=-5\n");
+	write_text(SEC_USAGE_FILE, "played_s=-5\n");
 	CHECK(sec_init() == 0);
 	CHECK(sec_play_used_s() == 0);
-	/* a day from the future: no reset backwards */
-	write_text(SEC_USAGE_FILE, "day=2030-01-01\nused_s=99\n");
+
+	/* used up without a rest target on the card: the allowance becomes
+	 * it, and the lock is up after the restart */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(10) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	write_text(SEC_USAGE_FILE, "played_s=700\n");
 	CHECK(sec_init() == 0);
-	CHECK(sec_play_used_s() == 99);
-	CHECK_STR(sec_test_day(), "2030-01-01");
+	CHECK(sec_limit_locked());
+	CHECK(sec_rest_left_s() == 600);
+	/* and a rest counted so far is kept */
+	write_text(SEC_USAGE_FILE,
+		   "played_s=700\nrest_s=60\nrest_need_s=600\n");
+	CHECK(sec_init() == 0);
+	CHECK(sec_limit_locked());
+	CHECK(sec_rest_left_s() == 540);
 }
 
 /* a file that cannot be read whole is not written over: a card error must
@@ -813,7 +856,7 @@ static void test_crlf(void)
 	CHECK(sec_verify_pin("4321") == SEC_OK);
 }
 
-/* no limit in force: no counting and no card write at all */
+/* no allowance in force: no counting and no card write at all */
 static void test_play_no_limit(void)
 {
 	fresh();
@@ -821,13 +864,13 @@ static void test_play_no_limit(void)
 	sec_play_start(0);
 	play_for(0, 20, NULL);
 	CHECK(sec_play_used_s() == 0);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=") == NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=") == NULL);
 	sec_play_stop(20000);
 	CHECK(sec_play_used_s() == 0);
 	CHECK(!sec_limit_locked());
 }
 
-/* a limit that is used up locks the launch */
+/* a used-up allowance locks the launch until the rest is done */
 static void test_limit_locked(void)
 {
 	fresh();
@@ -842,7 +885,10 @@ static void test_limit_locked(void)
 	CHECK(sec_limit_locked());
 	sec_play_stop(30 * 60 * 1000);
 	CHECK(sec_limit_locked());
+	/* the PIN alone does not lift it: only the rest, or "New day" */
 	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_limit_locked());
+	CHECK(sec_new_day() == SEC_OK);
 	CHECK(!sec_limit_locked());
 }
 
@@ -1020,12 +1066,13 @@ int main(void)
 	test_play_tick_cap();
 	test_play_no_limit();
 	test_limit_locked();
+	test_rest_completes();
+	test_rest_tick_cap();
+	test_new_day();
 	test_state_path();
 	test_wait_state();
 	test_resume_record();
 	test_limit_sequence();
-	test_day_unset();
-	test_day_rollover();
 	test_usage_damaged();
 	test_readonly();
 	test_crlf();

@@ -41,6 +41,7 @@ static int queue[16], qhead, qtail;
 static int rep_key = -1;
 static long long rep_at;
 static long long last_scan;	/* when the devices were last looked for */
+static int raw_only;		/* never the virtual pad (input_open_raw) */
 
 #define LONG_BITS (8 * sizeof(long))
 #define TEST(bits, n) ((bits[(n) / LONG_BITS] >> ((n) % LONG_BITS)) & 1)
@@ -108,6 +109,8 @@ static void open_inputs(int wait_ms)
 
 	close_inputs();
 	for (;;) {
+		if (raw_only)
+			break;
 		if (scan_inputs(1))
 			return;
 		if (now_ms() >= end)
@@ -264,7 +267,7 @@ static int get_key(int timeout_ms)
 			t = now_ms();
 			if (t - last_scan >= 500) {
 				last_scan = t;
-				if (!scan_inputs(1))
+				if (raw_only || !scan_inputs(1))
 					scan_inputs(0);
 			}
 			if (end >= 0 && t >= end)
@@ -324,6 +327,20 @@ void input_open(int wait_ms)
 {
 	pad_poll(PAD_POLL_MENU);
 	open_inputs(wait_ms);
+}
+
+/* For x7ui, run by an app: the virtual pad is a uinput device, and what
+ * may write to one could press buttons in a dialog, so only the pad's own
+ * nodes. The sampling interval stays what the app or game set. */
+void input_open_raw(void)
+{
+	raw_only = 1;
+	open_inputs(0);
+}
+
+int input_ndev(void)
+{
+	return nin;
 }
 
 void input_close(void)
@@ -808,6 +825,18 @@ void input_open(int wait_ms)
 {
 	(void)wait_ms;
 	script_init();
+}
+
+void input_open_raw(void)
+{
+	script_init();
+}
+
+/* the test build has the script for buttons; X7FE_NOPAD plays a box
+ * without the input permission */
+int input_ndev(void)
+{
+	return getenv("X7FE_NOPAD") ? 0 : 1;
 }
 
 void input_close(void)

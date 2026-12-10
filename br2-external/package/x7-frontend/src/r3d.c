@@ -32,6 +32,13 @@
 static uint16_t tcache_in[TINT_CACHE], tcache_out[TINT_CACHE];
 static int tcache_n;
 
+/* a greyed item's colour: its lightness alone, lifted towards white so
+ * the item reads as switched off in the light and the dark theme */
+static int grey_level(int r, int g, int b)
+{
+	return 96 + ((77 * r + 150 * g + 29 * b) >> 8) * 5 / 8;
+}
+
 static uint16_t tint_cached(uint16_t orig, uint16_t ref, uint16_t target)
 {
 	int i;
@@ -1519,6 +1526,8 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 		if ((tr->flags & X7_TRI_SHELL) && it->tint)
 			base = tint_cached(tr->color, it->tint_ref, it->tint);
 		unpack565(base, &r, &g, &b);
+		if (it->grey)
+			r = g = b = grey_level(r, g, b);
 		r = (int)(r * k + 0.5f);
 		g = (int)(g * k + 0.5f);
 		b = (int)(b * k + 0.5f);
@@ -1744,6 +1753,8 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 						}
 						/* shade the sample by k */
 						unpack565(pix, &r, &g, &b);
+						if (it->grey)
+							r = g = b = grey_level(r, g, b);
 						r = (int)(r * k + 0.5f);
 						g = (int)(g * k + 0.5f);
 						b = (int)(b * k + 0.5f);

@@ -304,7 +304,7 @@ def main():
        dark(region(s01, 20, 177, 70, 223)) > 100)
     ck("list: the fifth entry shows under the hints (peeks at y 450+)",
        dark(region(s01, 0, 460, 400, 480)) > 20)
-    ck("list: hints are B BACK and A CONFIRM only (no START, no X)",
+    ck("list: hints are B BACK and A OPEN only (no START, no X)",
        near(region(s01, 0, 448, 480, 480), GREY) == 0 and
        near(region(s01, 480, 448, 640, 480), GREY) > 300)
     ck("list: D moves the selection to Storage (band at y 150..250)",
@@ -389,9 +389,13 @@ def main():
     # Battery is still the one-line placeholder; Storage is a real page
     # now (storage.c), so it must differ from the placeholder layout
     pg = load("pg-battery")
-    ck("battery page: one line saying it is coming (centred, grey)",
-       near(region(pg, 140, 200, 500, 300), MGREY, 12) > 80 and
-       nonwhite(region(pg, 0, 80, 640, 190)) == 0)
+    # the real page (batpage.c) once setpages.c pushes it, with its
+    # battery and number from y 80 (tests/frontend/battery.sh checks it);
+    # until then the placeholder's one grey line
+    ck("battery page: the real page, or the line saying it is coming",
+       nonwhite(region(pg, 0, 80, 640, 190)) > 2000 or
+       (near(region(pg, 140, 200, 500, 300), MGREY, 12) > 80 and
+        nonwhite(region(pg, 0, 80, 640, 190)) == 0))
     ck("storage page: the real page, not the coming-soon line",
        diff(load("pg-storage"), pg) > 2000)
     ck("Security page: its two rows are greyed",
@@ -470,7 +474,7 @@ def main():
        diff(region(a01, 400, 278, 640, 330),
             region(a02, 400, 278, 640, 330)) > 20)
     ck("About: Build number focused (band at y 330..382), A does something "
-       "there (A CONFIRM hint)",
+       "there (A SELECT hint)",
        near(region(a03, 0, 330, 640, 382), TRIG) > 30000 and
        near(region(a03, 480, 448, 640, 480), GREY) > 300)
     ck("About: scrolled to the end: the scroll bar's thumb is low",
@@ -529,10 +533,10 @@ def main():
     ofl = read(os.path.join(LOG, "p3.err")) or ""
     got = dict(re.findall(r"x7fe: licenses ofl (OFL-\w+\.txt) (\d+) bytes",
                           ofl))
-    ck("Licenses: the fonts' licence files (Roboto, Noto Sans SC and JP) "
-       "are read at run time (%s)" % (got,),
-       sorted(got) == ["OFL-NotoSansJP.txt", "OFL-NotoSansSC.txt",
-                       "OFL-Roboto.txt"] and
+    ck("Licenses: the fonts' licence files (Roboto, Noto Sans SC, JP and "
+       "Arabic) are read at run time (%s)" % (got,),
+       sorted(got) == ["OFL-NotoSansArabic.txt", "OFL-NotoSansJP.txt",
+                       "OFL-NotoSansSC.txt", "OFL-Roboto.txt"] and
        all(3000 < int(v) < 16384 for v in got.values()))
     a12 = load("abt09b-licenses-end")
     ck("Licenses: the end of the page is the licence text (bottom of the "
@@ -543,7 +547,7 @@ def main():
        diff(a12, a07) > 10000)
     ofl = read(os.path.join(LOG, "p3o.err")) or ""
     ck("Licenses: with the files missing the page says so, for each",
-       len(re.findall(r"x7fe: licenses ofl OFL-\w+\.txt missing", ofl)) == 3
+       len(re.findall(r"x7fe: licenses ofl OFL-\w+\.txt missing", ofl)) == 4
        and not re.search(r"x7fe: licenses ofl \S+ \d+ bytes", ofl))
     ck("Licenses: with the file missing the end of the page is still drawn",
        dark(region(load("abt21-no-ofl-end"), 0, 70, 640, 440)) > 500)
@@ -722,7 +726,7 @@ def main():
     ck("widgets: the toggle is off (grey track), then on (accent track)",
        near(region(w01, 570, 132, 625, 166), ACCENT, 40) < 30 and
        near(region(w02, 570, 132, 625, 166), ACCENT, 40) > 300)
-    ck("widgets: the choice row shows its value (Mild) and a chevron",
+    ck("widgets: the choice row shows its value (Mild) between its arrows",
        near(region(w03, 540, 196, 625, 222), ACCENT, 40) > 40)
     ck("widgets: the radio list: the chosen entry has the tick "
        "(Max, third row)",

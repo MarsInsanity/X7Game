@@ -173,6 +173,17 @@ def main():
             3) > 1500 and
        near(region(load("L-toast"), 128, 391, 512, 434), LIGHT["surface"],
             8) > 1500)
+    for t in ("tourL", "tourD"):
+        th = re.findall(r"x7fe: hints (.*)", log(t + ".err") or "")
+        ck("%s: Home says A OPEN (a system opens), the Game page A PLAY "
+           "(the game starts); no page that opens says CONFIRM (%s)"
+           % (t, sorted(set(h for h in th if "SEARCH" in h))),
+           "[START SEARCH] [X OPTIONS] [A OPEN]" in th and
+           "[START SEARCH] [X OPTIONS] [B BACK] [A PLAY]" in th and
+           not any("SEARCH" in h and "CONFIRM" in h for h in th))
+        ck("%s: Settings rows that open a page say A OPEN; none says A "
+           "CONFIRM (rows that act at once say A SELECT)" % t,
+           "[B BACK] [A OPEN]" in th and "[B BACK] [A CONFIRM]" not in th)
     ck("dark: the 3D pages' clear colour is the theme's (Home, the Game "
        "page, with the models on it)",
        px_at(load("D-home"), 200, 440) == DARK["bg"] and
@@ -462,8 +473,10 @@ def main():
     ck("reset: the per-game choices are gone, the unknown line and the "
        "comment stay",
        log("r2.games") == "# frontend choices\nfuture\t*\tfuturekey\t1\n")
-    ck("reset: the display settings go back by request: 153, 1 min, never",
-       log("r2.req") == "brightness=153\ndim_after_s=60\noff_after_s=0\n")
+    ck("reset: the display and power settings go back by request: 153, "
+       "1 min, never; standby off, off 2 h after standby, warning at 15 %",
+       log("r2.req") == "brightness=153\ndim_after_s=60\noff_after_s=0\n"
+       "use_standby=0\noff_after_standby_s=7200\nlow_warn_pct=15\n")
     ck("reset: games and saves are still there",
        "mario.smc" in (log("r2.roms") or "") and
        "sonic.smc" in (log("r2.roms") or ""))
@@ -690,7 +703,8 @@ def main():
        hue_count(load("CU-live-sonic-before"), "red") < RED_LABEL and
        hue_count(load("CU-live-sonic-after"), "red") > RED_SHELL and
        hue_count(load("CU-live-mario-after"), "blue") > 3000)
-    ck("the page: the choice says Off, then All systems",
+    ck("the page: the choice says Per system (the default), then All "
+       "systems",
        diff(load("CU-L-page-off"), load("CU-L-page-all")) > 100)
     for T, th in (("L", LIGHT), ("D", DARK)):
         pg = load("CU-%s-page" % T)
@@ -742,6 +756,39 @@ def main():
        has(gp, "psx\t*\tauto_colors\ton"))
     ck("Home's switch: its row names the system and changes On/Off",
        diff(load("CU-auto-row-all"), load("CU-auto-row-all-after")) > 30)
+    gd = log("cut_def.games") or ""
+    ck("Home's switch from the default: the default written out, SNES on "
+       "too (%r)" % gd, has(gd, "*\t*\tauto_colors\tsystem") and
+       all(has(gd, "%s\t*\tauto_colors\ton" % f)
+           for f in ("gb", "gbc", "gba", "snes")))
+
+    # =========================================================== CO
+    def auto_of(tag):
+        return dict((f, (int(on), int(mode), int(df))) for f, on, mode, df in
+                    re.findall(r"colors auto (\S+)=(\d) mode=(\d) "
+                               r"default=(\d)", log(tag + ".err") or ""))
+
+    a = auto_of("co_def")
+    ck("CO: nothing stored: Per system, gb, gbc and gba coloured, SNES not "
+       "(%s)" % a, all(a.get(f) == (1, 2, 1) for f in ("gb", "gbc", "gba"))
+       and a.get("snes") == (0, 2, 1))
+    ck("CO: the page shows Per system with the Systems row",
+       diff(load("CO-page"), load("CO-systems")) > 3000)
+    a = auto_of("co_per")
+    ck("CO: an explicit Per system keeps its own switches: SNES on, the "
+       "Game Boys off (%s)" % a, a.get("snes") == (1, 2, 0) and
+       all(a.get(f) == (0, 2, 0) for f in ("gb", "gbc", "gba")))
+    ck("CO: an old auto_colors=on still reads as All systems; an explicit "
+       "Off stays Off",
+       "colors mode=1 stored=on" in (log("co_all.err") or "") and
+       "colors mode=0 stored=off" in (log("co_off.err") or ""))
+    ck("CO: Per system is the mode when nothing is stored",
+       "colors mode=2 stored=-" in (log("co_def.err") or ""))
+    a = auto_of("co_reset2")
+    ck("CO: Reset all settings: the keys gone, the default again (%s; %r)"
+       % (a, log("co_reset.games")),
+       "auto_colors" not in (log("co_reset.games") or "x") and
+       a.get("gba") == (1, 2, 1) and a.get("snes") == (0, 2, 1))
     ck("Reset all settings clears the per-system switches too",
        "auto_colors" not in (log("r2.games") or "x"))
 
@@ -1621,20 +1668,42 @@ def main():
         h = hint_lines("sh" + T.lower())
         want = ["[DPAD CHANGE] [B BACK] [A CHANGE]",   # the cards
                 "[DPAD CHANGE] [B BACK]",              # the brightness bar
-                "[DPAD CHANGE] [B BACK] [A OPEN]",     # Auto-dim, Auto-sleep
+                "[DPAD CHANGE] [B BACK] [A CHANGE]",   # Auto-dim, Auto-sleep
                 "[B BACK]",                            # a row not there yet
-                "[DPAD CHANGE] [B BACK] [A OPEN]",     # Reduce motion
+                "[DPAD CHANGE] [B BACK] [A CHANGE]",   # Reduce motion
                 "[B BACK] [A CHANGE]"]                 # its radio list
         i = h.index(want[0]) if want[0] in h else -1
         ck("SH %s: the hints follow the focused row (%s)" % (T, h[-8:]),
            i >= 0 and h[i:i + 6] == want)
         dim, sleep = load("SH-%s-dim" % T), load("SH-%s-sleep" % T)
-        ck("SH %s: a focused choice row shows its value between two "
-           "arrows, an unfocused one keeps its chevron (%d px)"
+        ck("SH %s: the focus moves from one choice row to the next (%d px)"
            % (T, diff(region(dim, 380, 170, 640, 260),
                       region(sleep, 380, 170, 640, 260))),
            diff(region(dim, 380, 170, 640, 260),
                 region(sleep, 380, 170, 640, 260)) > 200)
+        # Auto-dim (centre y 424): unfocused while the cards have the
+        # focus, focused next; "< value >" either way, in the same place
+        pal = LIGHT if T == "L" else DARK
+        cards = load("SH-%s-cards" % T)
+
+        def choice_cols(im, cy=424):
+            bg = px_at(im, 5, cy)
+            xs = [x for x in range(380, 630)
+                  if any(px_at(im, x, y) != bg for y in range(cy - 12,
+                                                              cy + 13))]
+            return (min(xs), max(xs)) if xs else None
+        cu, cf = choice_cols(cards), choice_cols(dim)
+        ck("SH %s: a choice row shows < value > focused or not, in the "
+           "same columns (nothing moves with the focus: %s, %s)"
+           % (T, cu, cf), cu is not None and cu == cf and cu[0] < 560)
+        ck("SH %s: its arrows: the secondary grey unfocused, the accent "
+           "focused (%s, %s)" % (T, px_at(cards, 616, 424),
+                                 px_at(dim, 616, 424)),
+           cu is not None and
+           px_at(cards, 616, 424) == pal["ink2"] and
+           px_at(dim, 616, 424) == pal["accent"] and
+           px_at(cards, cu[0] + 4, 424) == pal["ink2"] and
+           px_at(dim, cu[0] + 4, 424) == pal["accent"])
         ck("SH %s: the D-pad's round icon is drawn in the hint line" % T,
            region(load("SH-%s-cards" % T), 300, 448, 640, 472) !=
            region(load("SH-%s-disabled" % T), 300, 448, 640, 472))
@@ -1647,11 +1716,18 @@ def main():
     ck("Left on the first choice (Reduce motion Off) goes round to Max, "
        "saved", "reduce_motion=2" in (log("sh_motion.cfg") or ""))
     ho = hint_lines("sh_other")
-    ck("a switch still says TOGGLE, a row that opens a page CONFIRM, the "
-       "Cartridge colors choice the D-pad CHANGE and OPEN (%s)" % ho,
-       "[B BACK] [A TOGGLE]" in ho and "[B BACK] [A CONFIRM]" in ho and
-       "[DPAD CHANGE] [B BACK] [A OPEN]" in ho and
+    ck("a switch still says TOGGLE, a row that opens a page OPEN, the "
+       "Cartridge colors choice the D-pad CHANGE and A CHANGE (%s)" % ho,
+       "[B BACK] [A TOGGLE]" in ho and "[B BACK] [A OPEN]" in ho and
+       "[DPAD CHANGE] [B BACK] [A CHANGE]" in ho and
        load("SH-custom") != load("SH-custom-r"))
+    ck("no choice row says A OPEN (Display and Customization, both "
+       "themes: the choices say A CHANGE)",
+       not any("[DPAD CHANGE] [B BACK] [A OPEN]" in h
+               for t in ("shl", "shd", "sh_other") for h in hint_lines(t)))
+    ck("a row that opens a page says A OPEN, never A CONFIRM (CONFIRM is "
+       "for real confirmations; %s)" % ho,
+       "[B BACK] [A CONFIRM]" not in ho)
 
     # =========================================================== EG
     def eg_err(tag):
@@ -1668,7 +1744,7 @@ def main():
         ck("EG %s: five presses on X7 Game version open it; the row says "
            "nothing about A (%s)" % (T, h[max(0, i - 2):i + 1]),
            "x7fe: egg open" in e and i >= 2 and
-           h[i - 2:i] == ["[B BACK] [A CONFIRM]", "[B BACK]"])
+           h[i - 2:i] == ["[B BACK] [A OPEN]", "[B BACK]"])
         says = re.findall(r"egg say (\d)", e)
         ck("EG %s: it speaks: Ow, the player, Not right now, then Ok! "
            "Fine! (%s)" % (T, says), says == ["1", "2", "3", "4"])
@@ -1738,8 +1814,32 @@ def main():
     ck("EG: no game on the card: Play a random game says so",
        "x7fe: toast There are no games in your library yet." in
        eg_err("eg_empty") and "open game" not in eg_err("eg_empty"))
-    ck("EG: Reduce motion Max: a punch does not rock it",
-       model(load("EG-rm-1")) == model(load("EG-rm-2")))
+    # Reduce motion Max: the rock is the answer to the press, it plays
+    def rock_ms(tag):
+        t = eg_err(tag)
+        p = re.search(r"egg punch n=1 mood=\d t=(\d+)", t)
+        s = re.search(r"egg rock still t=(\d+)", t)
+        return int(s.group(1)) - int(p.group(1)) if p and s else None
+    def body(im):
+        # the model alone: left of the R36S's bubbles, above the player's
+        return region(im, 210, 74, 396, 300)
+
+    r0, r1, r2 = (body(load("EG-rm-%s" % s)) for s in ("0", "1", "2"))
+    rest, rest2 = body(load("EG-rm-rest")), body(load("EG-rm-rest2"))
+    ck("EG: Reduce motion Max: a punch rocks it (two moments of the rock "
+       "differ, and differ from the rest after it)",
+       r1 != r2 and r1 != rest and r2 != rest and r0 != r1)
+    ck("EG: Reduce motion Max: the rock lasts as long as without Reduce "
+       "motion (%s ms, %s ms)" % (rock_ms("eg_rm"), rock_ms("egl")),
+       rock_ms("eg_rm") is not None and rock_ms("egl") is not None and
+       rock_ms("eg_rm") >= 300 and
+       abs(rock_ms("eg_rm") - rock_ms("egl")) <= 70)
+    ck("EG: Reduce motion Max: at rest it stands still (the face changed "
+       "by the punch, nothing moving)", rest == rest2 and rest != r0)
+    g1, g2 = load("EG-rm-g1"), load("EG-rm-g2")
+    ck("EG: Reduce motion Max: the game after it moves as always",
+       "egg game start" in eg_err("eg_rm") and g1 != g2 and
+       region(g1, 150, 70, 190, 440) != region(g2, 150, 70, 190, 440))
     er = eg_err("eg_rand")
     m = re.search(r"egg random (\S+)", er)
     ck("EG: Play a random game: a game of the library opens and starts the "
@@ -1788,9 +1888,26 @@ def main():
            px_at(g, 400, 4) == STBG[T] and px_at(g, 400, 66) == STBG[T])
         e = st_err("st" + T.lower())
         h = re.findall(r"x7fe: hints (.*)", e)
-        ck("%s: the hints: the D-pad CATEGORY, B BACK, A CONFIRM (and X "
-           "OPTIONS, the clean-ups) (%s)" % (n, h[:3]),
-           "[DPAD CATEGORY] [X OPTIONS] [B BACK] [A CONFIRM]" in h)
+        ck("%s: the hints: the D-pad's ◄► CATEGORY, B BACK, A OPEN (and "
+           "X OPTIONS, the clean-ups) (%s)" % (n, h[:3]),
+           "[DPAD-H CATEGORY] [X OPTIONS] [B BACK] [A OPEN]" in h)
+        # the ◄► pill as in the mock-up: 34 x 20 in the hint-button grey,
+        # two triangles in the ink 8 px apart (the cross's circle is 20)
+        pal = LIGHT if T == "L" else DARK
+        xs = [x for x in range(200, 640) if px_at(m, x, 460) == pal["surface"]]
+        x0 = xs[0] - 1 if xs else -100
+        ck("%s: the CATEGORY hint is the ◄► pill (34 x 20, at x %d)"
+           % (n, x0), xs != [] and
+           px_at(m, x0 + 11, 460) == pal["ink"] and
+           px_at(m, x0 + 22, 460) == pal["ink"] and
+           px_at(m, x0 + 17, 460) == pal["surface"] and
+           px_at(m, x0 + 5, 460) == pal["surface"] and
+           px_at(m, x0 + 28, 460) == pal["surface"] and
+           px_at(m, x0 + 32, 460) == pal["surface"] and
+           px_at(m, x0 + 17, 451) == pal["surface"] and
+           px_at(m, x0 + 17, 468) == pal["surface"] and
+           px_at(m, x0 + 34, 460) != pal["surface"] and
+           px_at(m, x0 + 17, 449) != pal["surface"])
         ck("%s: the picked category's 16 px swatch at (10, 346) (%s)"
            % (n, px_at(m, 18, 354)),
            px_at(m, 18, 354) == q565(0xF7, 0xCB, 0x31) and
@@ -1962,6 +2079,80 @@ def main():
        "found (%s)" % (len(shots), [s for s in shots if s[1] != "0"]),
        len(shots) == 12 and all(m == "0" for _, m in shots))
 
+    # ======================================================== EMPTY
+    def diag(im):
+        return region(im, 0, 180, 640, 440)
+
+    for T in ("L", "D"):
+        e = log("empty%s.err" % T) or ""
+        ck("EMPTY %s: systems.txt's folders, sorted, as many rows as fit, "
+           "gba the drop target fourth from the top: %s"
+           % (T, re.findall(r"emptyhome folders (.*)", e)[:1]),
+           "emptyhome folders 25, rows 8 from fds, into gba (row 3)" in e)
+        ck("EMPTY %s: A SCAN AGAIN is the hint" % T,
+           "x7fe: hints [A SCAN AGAIN]" in e)
+        pics = [load("EMPTY-%s-%d" % (T, i)) for i in range(3)]
+        ck("EMPTY %s: the file moves into its folder (three moments)" % T,
+           len(set(diag(p) for p in pics)) == 3 and
+           region(pics[0], 0, 74, 640, 170) == region(pics[1], 0, 74, 640, 170))
+        stats = [(int(a), int(b), int(c)) for a, b, c in re.findall(
+            r"t=(\d+) s: \d+ frames, (\d+) redrawn, [\d.]+ ms CPU per frame, "
+            r"(\d+) full", e)]
+        late = [s for s in stats if s[0] >= 2]
+        ck("EMPTY %s: animated, its rows only: no full frame once up (%s)"
+           % (T, late[:3]), late and all(f == 0 and r > 10 for _, r, f in late))
+    ck("EMPTY: the rows-only frames are the whole frames",
+       all(load("EMPTY-L-%d" % i) == load("EMPTYF-L-%d" % i) for i in range(3)))
+    ck("EMPTY: Reduce motion Max: still",
+       load("EMPTY-max-0") == load("EMPTY-max-1"))
+    ck("EMPTY: Reduce motion Mild: it moves, the way shorter than Off's",
+       diag(load("EMPTY-mild-0")) != diag(load("EMPTY-mild-1")))
+    LANGS8 = ("de", "ja", "zh-CN", "ru", "fr", "es", "it", "pt-BR")
+    shots = []
+    for lang in LANGS8:
+        shots += re.findall(r"x7fe: snapshot (EMPTY-\S+) missing=(\d+)",
+                            log("empty_%s.err" % lang) or "")
+    ck("EMPTY in every language: every character found (%s)"
+       % [s for s in shots if s[1] != "0"],
+       len(shots) == 8 and all(m == "0" for _, m in shots))
+
+    def ink_span(im, y0, y1):
+        """the leftmost and rightmost pixel unlike the page in rows
+        y0..y1, (0, 0) when there is none"""
+        bg = px_at(im, 5, y0)
+        xs = [x for y in range(y0, y1) for x in range(0, 640)
+              if px_at(im, x, y) != bg]
+        return (min(xs), max(xs)) if xs else (0, 0)
+
+    spans = {}
+    for lang in LANGS8:
+        im = load("EMPTY-%s" % lang)
+        l1, l2 = ink_span(im, 88, 104), ink_span(im, 110, 124)
+        spans[lang] = (l1[1] - l1[0], l2[1] - l2[0])
+    ck("EMPTY: the subtitle on two lines splits them evenly, one line "
+       "otherwise (widths %s)" % spans,
+       all(b == 0 or min(a, b) >= 0.6 * max(a, b)
+           for a, b in spans.values()))
+    if log("empty_found.err") is not None:
+        st, fo = log("empty_still.err") or "", log("empty_found.err") or ""
+        ck("EMPTY: SCAN AGAIN: a \"Scanning for games...\" frame, then the "
+           "card read again: still none says so",
+           0 <= st.find("emptyhome scanning frame") <
+           st.find("emptyhome rescan found=0") and
+           "x7fe: toast Still no games on the card" in st)
+        low = [int(v) for v in re.findall(r"emptyhome moving rows to (\d+)",
+                                          log("emptyL.err") or "")]
+        ck("EMPTY: the moving file stays clear of the toast's place (its "
+           "rows end at %s, the toast starts at about 396)"
+           % (max(low) if low else None), low and max(low) <= 380)
+        ck("EMPTY: games copied meanwhile: SCAN AGAIN finds them, Home "
+           "shows them (%s)" % re.findall(r"rescan found=\d systems=\d+", fo),
+           "emptyhome rescan found=1 systems=1" in fo and
+           diag(load("EMPTY-found")) != diag(load("EMPTY-L-0")) and
+           "x7fe: hints [START SEARCH] [X OPTIONS] [A OPEN]" in fo)
+    else:
+        print("SKIP: EMPTY SCAN AGAIN checks (no main.c hook yet)")
+
     # =========================================================== DV
     for T in ("L", "D"):
         f = log("dv%s.devopts" % T) or ""
@@ -1978,9 +2169,12 @@ def main():
        "(%r)" % (log("dvrep.args") or "").strip(),
        (log("dvrep.args") or "").strip() == "0" and
        e.count("bugreport rc=") == 1)
-    ck("DV: the row says Creating the report... before it is made",
-       load("DV-creating") != load("DV-saved") or
-       load("DV-creating2") != load("DV-saved"))
+    sn, rc = e.find("snapshot DV-creating "), e.find("bugreport rc=")
+    ck("DV: the row says Creating the report... on the screen before the "
+       "report is made (a picture between A and the run)",
+       0 <= e.rfind("[A SELECT]", 0, sn) and 0 <= sn < rc and
+       region(load("DV-creating"), 0, 285, 640, 340) !=
+       region(load("DV-saved"), 0, 285, 640, 340))
     ck("DV: saved: the toast names the file as the card shows it (%s)"
        % re.findall(r"x7fe: toast (.*)", e)[-1:],
        "x7fe: toast Bug report saved: x7game/logs/"

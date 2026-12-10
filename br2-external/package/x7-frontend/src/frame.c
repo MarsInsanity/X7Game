@@ -18,6 +18,8 @@
 
 #include "app.h"
 #include "ease.h"
+#include "batpage.h"
+#include "emptyhome.h"
 #include "fb.h"
 #include "frame.h"
 #include "frametime.h"
@@ -33,11 +35,13 @@
 #include "nav.h"
 #include "options.h"
 #include "overlay.h"
+#include "pinpick.h"
 #include "r3d.h"
 #include "ripple.h"
 #include "scenes.h"
 #include "sysclock.h"
 #include "ui.h"
+#include "views.h"
 
 /* the rows the last frame presented, and a request for the next one to
  * be full: set by whatever draws on the screen outside draw_frame()
@@ -101,6 +105,7 @@ void draw_frame(double dt)
 	int toast_box = 0, ty0 = 0, ty1 = 0;
 	int ov_box = 0, oy0 = 0, oy1 = 0;
 	int rip_box = 0, ry0 = 0, ry1 = 0;
+	int bat_box = 0, by0 = 0, by1 = 0;
 	/* a flat page, drawn whole or not at all: the Apps and Settings
 	 * pages, and the Game info page over the Game page */
 	int flat = state == ST_PAGE || ginfo_is_open();
@@ -115,6 +120,9 @@ void draw_frame(double dt)
 	 * system opens and Home comes back at once too) */
 	trans_t += dt * (double)((state == ST_TO_GAME || state == ST_TO_HOME) &&
 				 !motion_opens() ? 1000.0f : motion_speed());
+	/* a view with no move of its own (a list) is gone or there at
+	 * once: its part of the move is skipped */
+	views_skip_moves();
 	t = (float)trans_t;
 	float_tick(dt);
 	status_tick();
@@ -143,6 +151,8 @@ void draw_frame(double dt)
 	nav_tick(dt);
 	if (ginfo_tick(dt))
 		ui_seq++;	/* the Game info page scrolls: drawn again */
+	if (views_tick(dt))
+		ui_seq++;	/* a list glides, or its shelf has news */
 	frametime_tick();
 	{
 		struct tm tm;
@@ -255,6 +265,19 @@ void draw_frame(double dt)
 	}
 #endif
 
+	/* ------------------------------------------------ the lock screen */
+	if (state == ST_LOCK) {
+		/* pinpick.c paints the whole screen itself - the wheel,
+		 * the lock's lines, the hints - so nothing else of the
+		 * page is drawn and the whole frame is presented */
+		pinpick_lock_draw();
+		fb_present(gfx_hi[0], 0, 480);
+		prev_hy0 = 0;
+		prev_hy1 = 480;
+		force_next_full = 1;
+		return;
+	}
+
 	/* ------------------------------------------- a move between pages */
 	if (state == ST_SLIDE) {
 		/* nav.c puts the whole frame together from its two pictures;
@@ -304,25 +327,16 @@ void draw_frame(double dt)
 	/* -------------------------------------------- build the 3D items */
 	switch (state) {
 	case ST_HOME:
-		nit = build_home(items, 12);
-		break;
 	case ST_GAME:
-		/* the Game info page covers it: nothing to draw under it */
-		nit = ginfo_is_open() ? 0 : build_game(items, 12);
-		break;
 	case ST_TO_GAME:
-		/* the consoles slide down (centre first, sides 0.05 later),
-		 * then the cartridges come down into their slots */
-		nit = build_home_off(items, 12, t);
-		if (t >= 0.35f)
-			nit += build_game_off(items + nit, 12 - nit, t);
+	case ST_TO_HOME:
+		/* the chosen views' items (views.c): with the carousels, Home
+		 * -> Game has the consoles slide down (centre first, sides
+		 * 0.05 later), then the cartridges come down into their
+		 * slots; Game -> Home the reverse. The Game info page covers
+		 * the Game page: nothing is drawn under it */
+		nit = views_build(items, 12, t);
 		break;
-	case ST_TO_HOME: {
-		int n1 = build_game_out(items, 12, t);
-
-		nit = n1 + build_home_off2(items + n1, 12 - n1, t);
-		break;
-	}
 	case ST_LAUNCH:
 	case ST_RETURN:
 		nit = build_stage(items, 12, t, &crt);
@@ -388,6 +402,22 @@ void draw_frame(double dt)
 				dy0 = FRAMETIME_Y0 / 2;
 			if (dy1 < (FRAMETIME_Y1 + 1) / 2)
 				dy1 = (FRAMETIME_Y1 + 1) / 2;
+		}
+	}
+	/* the empty Games page's animation moved: its rows only */
+	{
+		int e0, e1;
+
+		if (emptyhome_tick(&e0, &e1) && !(dy0 == 0 && dy1 == 240)) {
+			if (dy0 >= dy1) {
+				dy0 = e0 / 2;
+				dy1 = (e1 + 1) / 2;
+			} else {
+				if (dy0 > e0 / 2)
+					dy0 = e0 / 2;
+				if (dy1 < (e1 + 1) / 2)
+					dy1 = (e1 + 1) / 2;
+			}
 		}
 	}
 	/* the toast came, faded a step, went or changed: its rows only (it
@@ -465,13 +495,33 @@ void draw_frame(double dt)
 			toast_box = ov_box = 0;	/* the whole frame draws them */
 		}
 	}
+	/* the Battery page's battery floated to another pixel: its box only,
+	 * laid over the kept page; a toast, the pill or a press in its rows
+	 * would be cut by that, so the page is drawn whole then */
+	if (batpage_float_take(&by0, &by1) && !(dy0 == 0 && dy1 == 240)) {
+		int s0, s1;
+
+		if (flat &&
+		    !(toast_shown_rows(&s0, &s1) && meets(s0, s1, by0, by1)) &&
+		    !(toast_box && meets(ty0, ty1, by0, by1)) &&
+		    !(overlay_shown_rows(&s0, &s1) && meets(s0, s1, by0, by1)) &&
+		    !(ov_box && meets(oy0, oy1, by0, by1)) &&
+		    !(rip_box && meets(ry0, ry1, by0, by1))) {
+			bat_box = 1;
+		} else {
+			dy0 = 0;
+			dy1 = 240;
+			toast_box = ov_box = rip_box = 0;
+		}
+	}
 #ifdef X7_HEADLESS
 	/* the test build says how a press is drawn: its rows, or all */
 	if (ripple_animating())
 		fprintf(stderr, "x7fe: ripple frame full=%d box=%d\n",
 			dy0 == 0 && dy1 == 240, rip_box);
 	vm_now += midframe_skew;
-	if (dy0 < dy1 || ft_corner || toast_box || ov_box || rip_box)
+	if (dy0 < dy1 || ft_corner || toast_box || ov_box || rip_box ||
+	    bat_box)
 		frame_redraws++;
 	if (dy0 == 0 && dy1 == 240)
 		frame_fulls++;
@@ -489,6 +539,8 @@ void draw_frame(double dt)
 		}
 		for (i = 0; i < nit; i++)
 			r3d_draw(&items[i], dy0, dy1);
+		/* the page's own part of the 3D frame (a list's shelf) */
+		views_draw_lo(dy0, dy1);
 		/* 3. double the rows into hi */
 		gfx_double_rows(dy0, dy1);
 		/* 4. the UI, clipped to the matching hi rows. The Apps and
@@ -527,6 +579,8 @@ void draw_frame(double dt)
 			draw_header();
 			gfx_set_clip(0, 0, 640, 480);
 		}
+		if (bat_box)
+			batpage_float_repaint();
 		if (rip_box)
 			ripple_repaint();
 		if (toast_box)
@@ -596,6 +650,15 @@ void draw_frame(double dt)
 			hy1 = hy1 > oy1 ? hy1 : oy1;
 		}
 	}
+	if (bat_box) {
+		if (hy0 >= hy1) {
+			hy0 = by0;
+			hy1 = by1;
+		} else {
+			hy0 = hy0 < by0 ? hy0 : by0;
+			hy1 = hy1 > by1 ? hy1 : by1;
+		}
+	}
 	if (hy0 < hy1) {
 		py0 = hy0 < prev_hy0 ? hy0 : prev_hy0;
 		py1 = hy1 > prev_hy1 ? hy1 : prev_hy1;
@@ -635,14 +698,14 @@ void frame_render_games(int gstate, int leaving)
 	 * drawn over a slide by nav.c, and the badge stays with the page at
 	 * rest */
 	badge_until = 0;
-	nit = gstate == ST_GAME ? build_game(items, 12) :
-				  build_home(items, 12);
+	nit = views_build(items, 12, 0);
 	for (y = 0; y < 240; y++) {
 		clear_lo(y, pal->bg);
 		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	}
 	for (i = 0; i < nit; i++)
 		r3d_draw(&items[i], 0, 240);
+	views_draw_lo(0, 240);
 	gfx_double_rows(0, 240);
 	gfx_set_clip(0, 0, 640, 480);
 	draw_ui(1);
