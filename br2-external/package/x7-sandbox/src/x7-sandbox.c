@@ -28,7 +28,7 @@
  * With --root (x7-launch passes it only for a valid root grant outside
  * child mode) the app runs as root with no box at all: half a box would
  * only pretend. The checks on ID and ENTRY and the clean environment still
- * apply.
+ * apply, and x7-sandbox still stays as the parent the frontend waits on.
  *
  * Processes: x7-sandbox stays the parent the frontend waits on. Its child
  * is process 1 of the new PID namespace, a small init that passes on
@@ -910,21 +910,38 @@ static long num_of(const char *line, const char *key)
 
 static void relay_request(void)
 {
+	/* the version last read */
+	static char seen_buf[256];
+	static ssize_t seen_n = -1;
+	static struct timespec seen_at;
+	struct stat st;
 	char buf[256], out[48], *line, *p;
 	int fd, bright = -1, active = 0, len;
 	long long now = mono_ms();
 	ssize_t n;
 
-	/* Read-only, then emptied by name: closing a descriptor opened for
-	 * writing would be another IN_CLOSE_WRITE, and this loop would wake
-	 * itself for good. (The app cannot swap the file: /run in the box is
-	 * not writable for it.) */
+	/* Only read, never written or emptied: closing a descriptor opened
+	 * for writing would be another IN_CLOSE_WRITE (this loop would wake
+	 * itself for good), and truncate() waits up to 45 s for a lease the
+	 * app may hold on its own file (O_NONBLOCK makes open() say so
+	 * instead). What was relayed is known by its time stamp and bytes: a
+	 * close that changed nothing is not relayed twice, while the same
+	 * text written again (a new time stamp) or new text written within
+	 * one clock tick (new bytes) is. (The app cannot swap the file: /run
+	 * in the box is not writable for it.) */
 	fd = open(SB_RUN "/" REQ_NAME, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
 	if (fd < 0)
 		return;
-	n = read(fd, buf, sizeof(buf) - 1);
+	n = fstat(fd, &st) ? -1 : read(fd, buf, sizeof(buf) - 1);
 	close(fd);
-	if (n <= 0 || truncate(SB_RUN "/" REQ_NAME, 0))
+	if (n < 0 || (n == seen_n && !memcmp(buf, seen_buf, n) &&
+		      st.st_mtim.tv_sec == seen_at.tv_sec &&
+		      st.st_mtim.tv_nsec == seen_at.tv_nsec))
+		return;
+	seen_n = n;
+	memcpy(seen_buf, buf, n);
+	seen_at = st.st_mtim;
+	if (!n)
 		return;
 	buf[n] = 0;
 	for (p = buf; (line = strsep(&p, "\n")) != NULL; ) {
@@ -1059,12 +1076,42 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 
 /* ------------------------------------------------------------- outside */
 
+/* how a waiting x7-sandbox passes a signal on */
+enum {
+	PASS_PID,	/* to the one process it waits for (process 1 of the box,
+			 * which passes it to every process of the app) */
+	PASS_GROUP,	/* to its whole process group: a root app and what it
+			 * started, as the box does for a boxed one */
+	PASS_SESSION,	/* to the child that started the session, and SIGCONT
+			 * to that session's group (the USB shell case) */
+};
+
 static volatile pid_t box_pid;
+static int pass_how;
 
 static void pass_on(int sig)
 {
-	if (box_pid > 0)
+	int e = errno;
+
+	if (box_pid <= 0)
+		return;
+	if (pass_how == PASS_GROUP) {
+		struct sigaction ign, me;
+
+		/* this process is in the group too: it ignores its own copy.
+		 * That works only while the signal is not blocked (a blocked
+		 * one is queued even when ignored), hence SA_NODEFER. */
+		memset(&ign, 0, sizeof(ign));
+		ign.sa_handler = SIG_IGN;
+		sigaction(sig, &ign, &me);
+		kill(0, sig);
+		sigaction(sig, &me, NULL);
+	} else if (sig == SIGCONT) {
+		kill(-box_pid, SIGCONT);
+	} else {
 		kill(box_pid, sig);
+	}
+	errno = e;
 }
 
 static const int fwd_sigs[] = {
@@ -1123,39 +1170,26 @@ static int open_app(int *appfd, int *datafd)
 	return share;
 }
 
-/* --root: no box (half a box would only pretend), the checks still apply */
-static void __attribute__((noreturn)) run_root(int appfd, int datafd)
-{
-	char home[PATH_MAX];
-
-	close(appfd);
-	close(datafd);
-	snprintf(home, sizeof(home), SB_SHARE "/appdata/%s", req.id);
-	if (chdir(home))
-		fail("enter %s", home);
-	/* the same default as boxed apps; root could undo it */
-	oom_first();
-	exec_app();
-	_exit(EXIT_EXEC);
-}
-
-/* Pass the signals on to pid, wait for it and end as it did (or as the
- * app did, when status_fd brings the app's own status). */
+/* Pass the signals on (as "how" says), wait for pid and end as it did (or
+ * as the app did, when status_fd brings the app's own status). */
 static void __attribute__((noreturn))
-stand_by(pid_t pid, const sigset_t *fwd, const sigset_t *old, int status_fd)
+stand_by(pid_t pid, const sigset_t *fwd, const sigset_t *old, int status_fd,
+	 int how)
 {
+	struct sigaction sa;
 	size_t k;
 	int st, app_st;
 
 	box_pid = pid;
-	for (k = 0; k < NFWD; k++) {
-		struct sigaction sa;
-
-		memset(&sa, 0, sizeof(sa));
-		sa.sa_handler = pass_on;
-		sigemptyset(&sa.sa_mask);
+	pass_how = how;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = pass_on;
+	sa.sa_flags = how == PASS_GROUP ? SA_NODEFER : 0;
+	sigemptyset(&sa.sa_mask);
+	for (k = 0; k < NFWD; k++)
 		sigaction(fwd_sigs[k], &sa, NULL);
-	}
+	if (how == PASS_SESSION)
+		sigaction(SIGCONT, &sa, NULL);
 	sigprocmask(SIG_SETMASK, old, NULL);
 	sigprocmask(SIG_UNBLOCK, fwd, NULL);
 	while (waitpid(pid, &st, 0) < 0)
@@ -1175,7 +1209,7 @@ stand_by(pid_t pid, const sigset_t *fwd, const sigset_t *old, int status_fd)
  */
 static void own_session(const sigset_t *fwd, const sigset_t *old)
 {
-	pid_t pid;
+	pid_t parent = getpid(), pid;
 
 	if (setsid() >= 0)
 		return;
@@ -1187,9 +1221,54 @@ static void own_session(const sigset_t *fwd, const sigset_t *old)
 	if (!pid) {
 		if (setsid() < 0)
 			fail("start a session of its own");
+		/* the waiting parent killed: this ends, and the box with it
+		 * (the same PID namespace here, so getppid() tells a parent
+		 * that died before this line) */
+		if (prctl(PR_SET_PDEATHSIG, SIGKILL))
+			fail("follow the waiting x7-sandbox's end");
+		if (getppid() != parent)
+			_exit(EXIT_BOX);
 		return;
 	}
-	stand_by(pid, fwd, old, -1);
+	/* SIGTERM and friends to the child, SIGCONT to its whole session:
+	 * a "kill -CONT -<pid>" for the pid x7-launch wrote (power-off)
+	 * reaches only this process's own group otherwise */
+	stand_by(pid, fwd, old, -1, PASS_SESSION);
+}
+
+/*
+ * --root: no box (half a box would only pretend), the checks still apply.
+ * x7-sandbox stays as the waiting parent, so /run/x7-app.pid always names
+ * an x7-sandbox (a script entry's process is "/bin/sh ...") and signals
+ * behave as for a boxed app: SIGTERM to every process of the app.
+ */
+static void __attribute__((noreturn))
+run_root(int appfd, int datafd, const sigset_t *fwd, const sigset_t *old)
+{
+	pid_t parent = getpid(), pid;
+	char home[PATH_MAX];
+
+	close(appfd);
+	close(datafd);
+	pid = fork();
+	if (pid < 0)
+		fail("start the app process");
+	if (pid) {
+		stand_by(pid, fwd, old, -1, PASS_GROUP);
+	}
+	/* x7-sandbox killed: the app ends too (it is root, it could undo
+	 * this; a boxed app cannot) */
+	if (prctl(PR_SET_PDEATHSIG, SIGKILL))
+		fail("follow x7-sandbox's end");
+	if (getppid() != parent)
+		_exit(EXIT_BOX);
+	snprintf(home, sizeof(home), SB_SHARE "/appdata/%s", req.id);
+	if (chdir(home))
+		fail("enter %s", home);
+	/* the same default as boxed apps; root could undo it */
+	oom_first();
+	exec_app();
+	_exit(EXIT_EXEC);
 }
 
 int main(int argc, char **argv)
@@ -1221,7 +1300,7 @@ int main(int argc, char **argv)
 	if (req.root) {
 		share = open_app(&appfd, &datafd);
 		close(share);
-		run_root(appfd, datafd);
+		run_root(appfd, datafd, &fwd, &old);
 	}
 
 	/* step 2: no exec can ever give the app more rights than it has */
@@ -1319,5 +1398,5 @@ int main(int argc, char **argv)
 	close(lp[0]);
 	if (run_dir >= 0)
 		close(run_dir);
-	stand_by(pid, &fwd, &old, sp[0]);
+	stand_by(pid, &fwd, &old, sp[0], PASS_PID);
 }

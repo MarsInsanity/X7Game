@@ -68,8 +68,10 @@ elif test -z "$emu" || test -z "$rom"; then
 	exit 2
 fi
 
-# A user app's x7-sandbox writes its pid here; the file can outlive a crash,
-# so only a live x7-sandbox (or the root app it became) counts.
+# A user app's pid: x7-launch's, which becomes x7-sandbox's (it stays as
+# the waiting parent, also for a root app). The file can outlive a crash,
+# and the number can belong to another process by now: only a live
+# x7-sandbox counts.
 APP_PID=/run/x7-app.pid
 app_running() {
 	p=
@@ -79,7 +81,7 @@ app_running() {
 	esac
 	first=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | head -n 1)
 	case "$first" in
-	*/x7-sandbox|/share/apps/*) return 0 ;;
+	*/x7-sandbox) return 0 ;;
 	esac
 	return 1
 }

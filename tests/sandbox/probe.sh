@@ -119,6 +119,9 @@ settings)
 	sleep 0.5
 	printf 'brightness=5\n' > "$X7_DISPLAY_REQ"
 	sleep 0.5
+	# read, never emptied (an empty-by-truncate could be held up by a
+	# lease the app takes on its own file)
+	is "the request file is left as written" "$(cat "$X7_DISPLAY_REQ")" "brightness=5"
 	echo "R done"
 	;;
 spin)
@@ -158,6 +161,12 @@ profile)
 	;;
 term)
 	trap 'echo TERM > "$HOME/term"; exit 3' TERM
+	echo ready > "$HOME/ready"
+	while :; do sleep 0.1; done
+	;;
+kids)
+	# a helper process of its own, then wait: SIGTERM must reach both
+	sleep 4343 &
 	echo ready > "$HOME/ready"
 	while :; do sleep 0.1; done
 	;;

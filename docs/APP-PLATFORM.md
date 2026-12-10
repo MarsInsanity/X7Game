@@ -336,7 +336,7 @@ filter is a silent crash. It is listed as a follow-up with its own size.
 | `storage.books` | Books | `/share/books` | |
 | `storage.other` | The rest of the card | `/share/downloads`, `/share/userscripts` | never `/share/system` |
 | `display` | Draw on the screen | `/dev/fb0`, `KD_GRAPHICS` already set, the framebuffer size | the app owns the screen while it runs |
-| `input` | Use the buttons | the pad's event nodes | one app at a time; the FN menu still grabs them |
+| `input` | Use the buttons | the raw pad's event nodes (D-pad, A/B/X/Y, L1/R1, SELECT, START) | never the virtual pad (the FN menu grabs and reads it) and never L2/R2: they sit on one device with FN and the volume keys, which no app gets; FN held 3 s stops an app that holds the pad (2.7) |
 | `audio` | Play sound | `/dev/snd/*` | ALSA mixer already set |
 | `settings` | Change brightness and volume | `/run/x7-display.req` (write), the volume through ALSA | the only system-settings door |
 | `root` | Full control of the console | everything, outside the sandbox | section 2.6 |
@@ -364,7 +364,7 @@ and never inside `appdata/`:
 
 ```
 root=1
-root_author=<hash of Author and Entry at the time of the grant>
+root_author=<the fingerprint of 2.7: Id, Author, Entry, Version, Args, entry file>
 root_at=2026-12-09T18:20:11
 storage.games=rw
 input=1
@@ -400,8 +400,9 @@ again" but said in one line).
 the switch is disabled with the line "Stop the app first" and the Force stop row next
 to it; revoking while it runs cannot take back a capability the process already has. A
 root grant is also lost automatically when:
-* the app's `Author` or `Entry` changes (the `root_author` hash no longer matches — an
-  update cannot inherit root);
+* the app's `Author`, `Entry`, `Version` or `Args` changes, or the entry file's bytes do
+  (the `root_author` fingerprint, 2.7, no longer matches — an update cannot inherit
+  root; other files a script entry runs are not covered);
 * child mode is on (see below);
 * the app is uninstalled (the `.perms` file goes with it).
 
@@ -470,7 +471,10 @@ return path with a toast saying the app was stopped. It applies whether or not t
 menu is open, and a held FN must not first open the menu in a way that needs another
 press to leave. `x7-launch` started from the USB shell is the same box: x7-sandbox,
 being a process group leader there, forks once for its session and the first process
-waits and passes signals on.
+waits and passes signals on (SIGCONT to the child's whole session, so S90x7games'
+`kill -CONT -<pid>` still wakes a stopped app); the child dies with it
+(`PR_SET_PDEATHSIG`, checked with `getppid()` against a death before that), and the box
+with the child.
 
 **The manifest check** (x7-launch, before anything starts): `app.conf` regular file, not a
 link, ≤ 8 KiB, no NUL, no control character but tab/CR; folder and `apps/` not links;
@@ -551,7 +555,9 @@ x7-hwmon; it cannot lower that without root), `setgroups({1000})`, `setresgid`/`
 `/share/apps/<id>/<Entry>` with exactly `PATH=/usr/bin:/bin HOME TMPDIR=/tmp LANG`
 (only if a plain locale name) `X7_APP_ID X7_APP_DIR X7_APP_AREAS=games:ro,…
 X7_UI=/usr/bin/x7ui` (+ `X7_DISPLAY_REQ=/run/x7-display.req` with `settings` or
-`input`).
+`input`). An app writes that file by replacing it (`>` or a write from the start), never by
+appending: only its first 255 bytes are read, so an appended file would keep sending the
+old request once it grows past that.
 
 Differences from 2.3, and why:
 
@@ -565,13 +571,19 @@ Differences from 2.3, and why:
   terminal, so the app cannot reach tty1 (`KDSETMODE`, writing to the console).
 * **Input** = the raw devices with `BTN_SOUTH`/`BTN_DPAD_UP` and no `BTN_MODE`,
   `KEY_POWER` or volume keys — **not the virtual pad** (the FN menu grabs and reads it).
+  **Apps never get L2 and R2**: on this console they are on the directly wired keys'
+  device together with FN and VOL+/VOL-, which is left out as a whole (the kernel gives
+  no way to hand over part of a device). docs/MAKING-APPS.md must say so: an app's
+  controls are the D-pad, A, B, X, Y, L1, R1, SELECT and START.
   An app that `EVIOCGRAB`s what it got cannot take FN from the frontend or power/volume
   from x7-hwmon; it can silence the virtual pad, hence the FN hold above.
 * **Requests for x7-hwmon (step 8)**: a bind of the real request file cannot work
   (x7-hwmon deletes it after reading, which leaves the bind on a dead file, and the file
   is root's). The app writes into its own `/run/x7-display.req` (a file in the box, the
   only writable thing in its `/run`); process 1 watches it (inotify, `IN_CLOSE_WRITE`;
-  it reads it read-only and empties it with `truncate()`, so it never wakes itself),
+  it only reads it, with `O_NONBLOCK`, and never writes or empties it: that would wake
+  itself again, and `truncate()` waits up to 45 s for a lease the app may hold on its
+  own file; a close that changed neither the bytes nor the time stamp is not relayed),
   takes `brightness=` 10..255 (with `settings`) and `active=1` (with `input`, at most
   once a second: it resets x7-hwmon's idle timers, for an app reading the raw pad), and
   writes them to the real `/run/x7-display.req` with temp + rename (a brightness not yet
@@ -594,7 +606,12 @@ What the box does not cover (said here so nobody counts on it):
 
 `--root`: the same checks on id, Entry and Args, the data folder made, the clean
 environment (`PATH` with the `sbin` folders, `X7_APP_ROOT=1`), its own session, then the
-entry runs as root with no namespace, no binds and no uid change.
+entry runs as root with no namespace, no binds and no uid change — as a child of
+x7-sandbox, which stays the process the frontend waits on (so `/run/x7-app.pid` always
+names an x7-sandbox, also when the entry is a script and the app's own process is
+`/bin/sh …`). It passes SIGTERM and friends to its whole process group (every process
+of the app, as process 1 does in the box), mirrors the app's exit, and kills the app
+when it is killed itself (`PR_SET_PDEATHSIG`, which a root app could undo).
 
 ---
 
