@@ -91,15 +91,60 @@ one is loaded per frame).
 Generates `br2-external/package/x7-frontend/src/font_roboto.h` (generated,
 committed; the build needs neither Pillow nor the TTF) from a Roboto TTF:
 Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16,
-20, 24 and 48, 8-bit coverage bitmaps, advances in 1/64 px. Needs Pillow;
-selects the Regular instance of the variable font.
+20, 24 and 48, 8-bit coverage bitmaps, advances in 1/64 px; plus, at every
+size but 48, a sparse table (sorted code points beside the glyphs) with
+the Cyrillic block U+0400..U+045F and the typographic marks of
+`EXTRA_CPS` (Œ œ, dashes, curly quotes, bullet, ellipsis, single
+guillemets, €, №, ™). Needs Pillow; selects the Regular instance of the
+variable font. `ttfcmap.py` (stdlib) reads the font's `cmap`, so only
+characters the font has are baked.
 
     python3 tools/frontend/mkfont.py Roboto.ttf \
         br2-external/package/x7-frontend/src/font_roboto.h
 
-Roboto: Copyright 2011 The Roboto Project Authors,
-https://github.com/google/fonts/tree/main/ofl/roboto,
-SIL Open Font License 1.1.
+Roboto: Copyright 2011 The Roboto Project Authors, SIL Open Font License
+1.1. The committed header was baked from
+https://github.com/google/fonts/raw/6183fc0d26361f6ddfd6f6b7a736e1467c6d8a43/ofl/roboto/Roboto%5Bwdth,wght%5D.ttf
+(version 3.015, 488,584 B, sha256
+`d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134`) with
+Python 3.12.3, Pillow 10.2.0 and FreeType 2.13.2, and the command above
+reproduces it byte for byte.
+
+### The CJK tables (`tools/i18n/mkfont_cjk.py`)
+
+Chinese and Japanese glyphs are not in the header: they are two files,
+`assets/i18n/fonts/NotoSansSC.x7f` and `NotoSansJP.x7f` (committed),
+installed to `/usr/share/x7game/frontend/fonts/` and mapped read-only by
+the frontend. `tools/i18n/mkfont_cjk.py` bakes them with the same
+rasteriser (the format is in its docstring): the characters of the zh-CN
+or ja translation and the language names at 12, 15, 16, 20 and 24 px, plus
+GB2312 level 1 or JIS X 0208 level 1 (with their symbol, full-width and
+kana rows) at 16 and 20 px, the sizes game names are drawn at.
+
+Sources (google/fonts, SIL Open Font License 1.1; Version 2.004-H2):
+
+| font | file | sha256 |
+|---|---|---|
+| Noto Sans SC | https://github.com/google/fonts/raw/2894aab31764f10f29c421bdfd2340d3b382d384/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf (17,772,300 B) | `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da` |
+| Noto Sans JP | https://github.com/google/fonts/raw/295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf (9,589,900 B) | `c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f` |
+
+From the repository root, with the files saved as `NotoSansSC.ttf` and
+`NotoSansJP.ttf` (Python 3.12.3, Pillow 10.2.0, FreeType 2.13.2):
+
+    python3 tools/i18n/mkfont_cjk.py --font NotoSansSC.ttf \
+        --translations assets/i18n --langs zh-CN --gb2312-1 \
+        --out assets/i18n/fonts/NotoSansSC.x7f
+    python3 tools/i18n/mkfont_cjk.py --font NotoSansJP.ttf \
+        --translations assets/i18n --langs ja --jis1 \
+        --out assets/i18n/fonts/NotoSansJP.x7f
+
+With today's translations this reproduces the committed files byte for
+byte (SC sha256 `5246f7f0c31d93946fbbfd226dfd48436d04dfd7b7596fb5629fc16d395c78dc`,
+JP sha256 `2cd5bc4549f166718f80dc09cc814f1df2a5f6f12b7b0e350c5f31bfa48df8f8`).
+Re-bake both whenever a zh-CN or ja translation gains a character;
+`tools/i18n/check.py` reports such a character as an error. The OFL texts
+are `OFL-NotoSansSC.txt` and `OFL-NotoSansJP.txt` in the package's `src/`.
+See `docs/I18N.md`.
 
 ## mkicons.py
 

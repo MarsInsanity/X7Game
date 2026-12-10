@@ -25,6 +25,7 @@
 #include "ease.h"
 #include "games.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "icons.h"
 #include "input.h"
 #include "launch.h"
@@ -291,7 +292,7 @@ static void drawer_mark(int x, int y)
 /* the sort: three lines, each shorter, then the word */
 static void draw_sort(void)
 {
-	const char *w = by_name ? "ALPHABETIC" : "DEFAULT ORDER";
+	const char *w = by_name ? T("ALPHABETIC") : T("DEFAULT ORDER");
 	int x = 620 - gfx_text_width(15, w), i;
 
 	gfx_text(x, TITLE_Y + 8, 15, C_ACCENT, w);
@@ -355,13 +356,14 @@ static unsigned app_key(const struct app *a)
 int apps_draw(void)
 {
 	static const char *const l[] = { "Y", "X", "A" };
-	static const char *const n[] = { "SORT", "OPTIONS", "OPEN" };
+	static const char *const n[] = { N_("SORT"), N_("OPTIONS"),
+					 N_("OPEN") };
 	int i, off = (int)(scr + 0.5f);
 
 	if (!napps)
 		return 0;
 	drawer_mark(22, TITLE_Y + 8);
-	gfx_text(52, TITLE_Y + 4, 20, C_INK, "Applications");
+	gfx_text(52, TITLE_Y + 4, 20, C_INK, T("Applications"));
 	draw_sort();
 	gfx_fill(GRID_X, DIVIDER_Y, 640 - 2 * GRID_X, 1, C_SURFACE);
 	gfx_set_clip(0, GRID_Y0, 640, GRID_Y1);
@@ -429,47 +431,62 @@ static int panel_rows(int *rows)
 	return n;
 }
 
+/* the confirmation's text, and its lines */
+#define CONFIRM_W	420
+static const char *confirm_text(void)
+{
+	return T("RetroArch's settings go back to the ones the console came "
+		 "with: the controls, the hotkeys, the menu's options. The "
+		 "old file is kept as retroarch.cfg.old. Games, saves and "
+		 "core options are not touched.");
+}
+
+static int confirm_lines(void)
+{
+	return gfx_text_nlines(15, CONFIRM_W, confirm_text());
+}
+
+static int confirm_h(void)
+{
+	return 70 + 22 * confirm_lines() + 10 + 34 * 2 + 6;
+}
+
 /* where draw_panel() puts row i: of the n options, or of the
  * confirmation's two */
-#define CONFIRM_H	(70 + 22 * 5 + 10 + 34 * 2 + 6)
 static int panel_row_y(int n, int i)
 {
 	if (confirm_on)
-		return (480 - CONFIRM_H) / 2 + 52 + 5 * 22 + 10 + 34 * i;
+		return (480 - confirm_h()) / 2 + 52 + 22 * confirm_lines() +
+		       10 + 34 * i;
 	return (480 - (70 + 34 * n)) / 2 + 56 + 34 * i;
 }
 
 static void draw_panel(void)
 {
-	static const char *const names[] = { "Open", "Reset RetroArch settings" };
+	static const char *const names[] = { N_("Open"),
+					     N_("Reset RetroArch settings") };
 	static const char *const cl[] = { "B", "A" };
-	static const char *const cn[] = { "CANCEL", "SELECT" };
+	static const char *const cn[] = { N_("CANCEL"), N_("SELECT") };
 	int rows[2], n = panel_rows(rows), h, t, i, y;
 
 	if (confirm_on) {
-		static const char *const text[] = {
-			"RetroArch's settings go back to the ones the",
-			"console came with: the controls, the hotkeys, the",
-			"menu's options. The old file is kept as",
-			"retroarch.cfg.old. Games, saves and core options",
-			"are not touched.",
-		};
-		static const char *const opts[] = { "Cancel",
-						    "Reset RetroArch settings" };
+		static const char *const opts[] = {
+			N_("Cancel"), N_("Reset RetroArch settings") };
 
-		h = CONFIRM_H;
+		h = confirm_h();
 		t = (480 - h) / 2;
 		draw_panel_chrome(PX, t, PW, h);
-		gfx_text(110, t + 16, 20, C_INK, "Reset RetroArch settings?");
-		for (i = 0; i < 5; i++)
-			gfx_text(110, t + 52 + i * 22, 15, C_INK, text[i]);
+		gfx_text(110, t + 16, 20, C_INK,
+			 T("Reset RetroArch settings?"));
+		gfx_text_para(110, t + 52, 15, 22, CONFIRM_W, C_INK,
+			      confirm_text());
 		y = panel_row_y(2, 0);
 		for (i = 0; i < 2; i++, y += 34) {
 			if (i == psel) {
 				gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-				gfx_text(110, y + 7, 16, C_ACCENT, opts[i]);
+				gfx_text(110, y + 7, 16, C_ACCENT, T(opts[i]));
 			} else {
-				gfx_text(110, y + 7, 16, C_INK, opts[i]);
+				gfx_text(110, y + 7, 16, C_INK, T(opts[i]));
 			}
 		}
 		draw_hints(cl, cn, 2);
@@ -483,14 +500,14 @@ static void draw_panel(void)
 	for (i = 0; i < n; i++, y += 34) {
 		if (i == psel) {
 			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-			gfx_text(110, y + 7, 16, C_ACCENT, names[rows[i]]);
+			gfx_text(110, y + 7, 16, C_ACCENT, T(names[rows[i]]));
 		} else {
-			gfx_text(110, y + 7, 16, C_INK, names[rows[i]]);
+			gfx_text(110, y + 7, 16, C_INK, T(names[rows[i]]));
 		}
 	}
 	{
 		static const char *const pl[] = { "B", "A" };
-		static const char *const pn[] = { "CLOSE", "SELECT" };
+		static const char *const pn[] = { N_("CLOSE"), N_("SELECT") };
 
 		draw_hints(pl, pn, 2);
 	}
@@ -547,16 +564,17 @@ static void do_reset(void)
 	int rc = run_reset();
 
 	if (rc == 0)
-		set_toast("RetroArch settings reset");
+		set_toast(T("RetroArch settings reset"));
 	else if (rc == 4)
-		set_toast("An emulator is running: RetroArch settings not reset");
+		set_toast(T("An emulator is running: RetroArch settings not "
+			    "reset"));
 	else if (rc == 1)
-		set_toast("Could not reset the RetroArch settings");
+		set_toast(T("Could not reset the RetroArch settings"));
 	else {
 		char m[64];
 
-		snprintf(m, sizeof(m), "Could not reset the RetroArch "
-			 "settings (error %d)", rc);
+		snprintf(m, sizeof(m), T("Could not reset the RetroArch "
+			 "settings (error %d)"), rc);
 		set_toast(m);
 	}
 }
@@ -658,7 +676,7 @@ int apps_key(int k)
 	case K_Y:
 		by_name = !by_name;
 		if (sysconf_set(SC_APPS_SORT, by_name ? "alpha" : "order"))
-			set_toast("Could not save the setting");
+			set_toast(T("Could not save the setting"));
 		{
 			char keep[256];
 			int i;

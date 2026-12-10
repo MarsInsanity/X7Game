@@ -19,6 +19,7 @@
 #include "colors.h"
 #include "display.h"
 #include "frametime.h"
+#include "i18n.h"
 #include "gfx.h"
 #include "input.h"
 #include "motion.h"
@@ -58,6 +59,7 @@ static int do_reset(void)
 	 * cartridge colors the games showed */
 	colors_invalidate();
 	theme_init();
+	i18n_init();		/* English again */
 	motion_init();
 	frametime_reload();
 	apps_resort();
@@ -66,75 +68,58 @@ static int do_reset(void)
 
 /* ------------------------------------------------------- the confirmation */
 
-/* The words of s on lines of at most w px at size 15, the first at x, the
- * others indented; the lines go at y, y + 22 ... Returns the y below. */
+/* The paragraph s on lines of at most w px at size 15, the first at x,
+ * the others indented; the lines go at y, y + 22 ... Returns the y below.
+ */
 static int wrap(const char *s, int x, int y, int w, int indent)
 {
 	char line[200];
 	int first = 1;
 
 	while (*s) {
-		int avail = first ? w : w - indent;
-		const char *end = s, *we = s;
+		const char *next;
+		size_t n = gfx_text_line(15, first ? w : w - indent, s, &next);
 
-		/* the longest run of whole words that fits */
-		for (;;) {
-			size_t n;
-
-			while (*we && *we != ' ')
-				we++;
-			n = (size_t)(we - s);
-			if (n >= sizeof(line))
-				break;
-			memcpy(line, s, n);
-			line[n] = 0;
-			if (end != s && gfx_text_width(15, line) > avail)
-				break;
-			end = we;
-			if (!*we)
-				break;
-			we++;
-		}
-		memcpy(line, s, (size_t)(end - s));
-		line[end - s] = 0;
+		if (n >= sizeof(line))
+			n = sizeof(line) - 1;
+		memcpy(line, s, n);
+		line[n] = 0;
 		gfx_text(x + (first ? 0 : indent), y, 15, C_INK, line);
 		y += 22;
 		first = 0;
-		s = end;
-		while (*s == ' ')
-			s++;
+		s = next;
 	}
 	return y;
 }
-
 static void reset_draw(struct page *p)
 {
-	static const char *const rows[2] = { "Cancel", "Reset all settings" };
+	static const char *const rows[2] = { N_("Cancel"),
+					     N_("Reset all settings") };
 	int y, i;
 
 	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
-	gfx_text(TEXT_X, PANEL_Y + 16, 20, C_INK, "Reset all settings?");
+	gfx_text(TEXT_X, PANEL_Y + 16, 20, C_INK, T("Reset all settings?"));
 	y = PANEL_Y + 52;
-	y = wrap("This puts these back to what they were when the console "
-		 "was new:", TEXT_X, y, TEXT_W, 0);
-	y = wrap("- the system settings: theme, reduce motion, clock "
-		 "format, device name and the rest of x7-settings.cfg",
+	y = wrap(T("This puts these back to what they were when the console "
+		 "was new:"), TEXT_X, y, TEXT_W, 0);
+	y = wrap(T("- the system settings: theme, reduce motion, clock "
+		 "format, device name and the rest of x7-settings.cfg"),
 		 TEXT_X, y + 4, TEXT_W, 12);
-	y = wrap("- the per-game choices: emulators and cartridge colors",
+	y = wrap(T("- the per-game choices: emulators and cartridge colors"),
 		 TEXT_X, y, TEXT_W, 12);
-	y = wrap("- the display settings: brightness, auto-dim and "
-		 "auto-sleep", TEXT_X, y, TEXT_W, 12);
-	wrap("Games, saves, save states, screenshots and the emulators' "
-	     "own settings are not touched.", TEXT_X, y + 8, TEXT_W, 0);
+	y = wrap(T("- the display settings: brightness, auto-dim and "
+		 "auto-sleep"), TEXT_X, y, TEXT_W, 12);
+	wrap(T("Games, saves, save states, screenshots and the emulators' "
+	     "own settings are not touched."), TEXT_X, y + 8, TEXT_W, 0);
 	for (i = 0; i < 2; i++) {
 		int ry = ROW_Y(i);
 
 		if (i == sel) {
 			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
 				       C_SEL);
-			gfx_text(TEXT_X, ry + 7, 16, C_ACCENT, rows[i]);
+			gfx_text(TEXT_X, ry + 7, 16, C_ACCENT, T(rows[i]));
 		} else {
-			gfx_text(TEXT_X, ry + 7, 16, C_INK, rows[i]);
+			gfx_text(TEXT_X, ry + 7, 16, C_INK, T(rows[i]));
 		}
 	}
 }
@@ -154,8 +139,8 @@ static int reset_key(struct page *p, int k)
 		int bad = do_reset();
 
 		nav_pop();
-		set_toast(bad ? "Reset, but not everything could be saved" :
-				"Settings reset");
+		set_toast(bad ? T("Reset, but not everything could be saved") :
+				T("Settings reset"));
 	} else {
 		nav_pop();
 	}
@@ -166,7 +151,7 @@ static int reset_hints(struct page *p, const char *const **letters,
 		       const char *const **labels)
 {
 	static const char *const l[] = { "B", "A" };
-	static const char *const n[] = { "CANCEL", "SELECT" };
+	static const char *const n[] = { N_("CANCEL"), N_("SELECT") };
 
 	*letters = l;
 	*labels = n;
@@ -174,7 +159,7 @@ static int reset_hints(struct page *p, const char *const **letters,
 }
 
 static const struct page_def pd_reset = {
-	.name = "Reset all settings",
+	.name = N_("Reset all settings"),
 	.key = reset_key,
 	.draw = reset_draw,
 	.hints = reset_hints,

@@ -12,12 +12,18 @@ Checks every assets/i18n/<lang>.tsv against assets/i18n/strings.tsv:
     plural forms use " | " and may omit %d in the one-form, as a language
     with no plural does);
   * control characters (tab/newline) and empty translations;
-  * line width, measured with the advances baked into
-    br2-external/package/x7-frontend/src/font_roboto.h: an all-caps hint
-    over 120 px at size 12, a short label over 440 px at size 20, or any
-    string over 600 px at size 20 is reported.  Strings with characters
-    outside Latin-1 cannot be measured with that font and are skipped
-    (the CJK/Roboto extension fonts are not in the tree yet).
+  * line width, measured with the advances the frontend draws with:
+    br2-external/package/x7-frontend/src/font_roboto.h (Latin-1 and its
+    Cyrillic table) and assets/i18n/fonts/*.x7f (Chinese, Japanese; the
+    Japanese UI looks in the JP table first): an all-caps hint over 120 px
+    at size 12, a short label over 440 px at size 20, or a long word over
+    600 px at size 15 is reported;
+  * plurals: the keys of en.tsv; in a language whose first form also
+    serves other numbers (0 in French and Brazilian Portuguese, 21, 31
+    ... in Russian) every form keeps its %d;
+  * glyphs: a character that neither Roboto nor a CJK table has at every
+    UI size is an error (it would show as '?'): add it to mkfont.py's
+    EXTRA_CPS or re-bake the .x7f tables (docs/I18N.md).
 
 Exit status: 1 when there is an error, else 0.  Width problems and
 untranslated values are warnings, not errors.
@@ -25,6 +31,7 @@ untranslated values are warnings, not errors.
 import argparse
 import os
 import re
+import struct
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -33,14 +40,26 @@ STRINGS = os.path.join(I18N, 'strings.tsv')
 FONT_H = os.path.join(ROOT, 'br2-external', 'package', 'x7-frontend',
                       'src', 'font_roboto.h')
 LANGS = ['pt-BR', 'zh-CN', 'ru', 'de', 'it', 'fr', 'es', 'ja']
+CJK_FONTS = [os.path.join(I18N, 'fonts', f)
+             for f in ('NotoSansSC.x7f', 'NotoSansJP.x7f')]
+# the first form serves more numbers than 1 here: it must say which
+KEEP_NUMBER = {'pt-BR', 'fr', 'ru'}
 
-# Keys the C code chooses singular/plural for.  A value may hold several
-# forms separated by " | " (one | few | many); the one-form may leave out
-# the %d, because it is written out ("1 game").
-PLURAL_KEYS = {
-    '%d Games', '%d games', '%d game%s',
-    'You are now %d step%s away from being a developer',
-}
+
+def plural_keys():
+    """The keys the C code passes to i18n_ntr(): those of en.tsv. A value
+    may hold several forms separated by " | " (one | few | many); the
+    one-form may leave out the %d where it only serves 1 ("1 game")."""
+    path = os.path.join(I18N, 'en.tsv')
+    out = set()
+    for line in open(path, encoding='utf-8'):
+        if line.startswith('#') or '\t' not in line:
+            continue
+        out.add(line.split('\t', 1)[0])
+    return out
+
+
+PLURAL_KEYS = plural_keys()
 # Placeholders, %% excluded.
 PH = re.compile(r'%(?:%|[-+ #0-9.*]*[diouxXeEfgGcs])')
 
@@ -76,36 +95,87 @@ def phs(s):
 
 
 def parse_font(path):
-    """size -> list of advances (1/64 px) for code points 32..255."""
+    """size -> {code point: advance (1/64 px)}: Roboto's Latin-1 tables
+    and their sparse Cyrillic ones."""
     fonts = {}
-    size = None
-    advances = []
+    blocks = []         # [size, advances, cps]
+    in_cps = False
     for line in open(path, encoding='utf-8'):
         m = re.match(r'/\* size (\d+):', line)
         if m:
-            size = int(m.group(1))
-            advances = []
+            blocks.append([int(m.group(1)), [], []])
+            continue
+        if re.match(r'static const uint16_t x7_roboto\d+x_cps', line):
+            in_cps = True
+            continue
+        if in_cps:
+            if line.startswith('}'):
+                in_cps = False
+            else:
+                blocks[-1][2] += [int(v, 16) for v in
+                                  re.findall(r'0x([0-9A-F]+)', line)]
             continue
         m = re.match(r'\s*\{ \d+, \d+, \d+, -?\d+, -?\d+, (\d+) \},', line)
-        if m and size is not None:
-            advances.append(int(m.group(1)))
-            if len(advances) == 224:
-                fonts[size] = advances
+        if m and blocks:
+            blocks[-1][1].append(int(m.group(1)))
+    for size, advs, cps in blocks:
+        t = fonts.setdefault(size, {})
+        if cps:
+            t.update(zip(cps, advs))
+        else:
+            t.update((32 + i, a) for i, a in enumerate(advs))
     return fonts
 
 
+def parse_x7f(path):
+    """size -> {code point: advance} of a CJK table, {} without it."""
+    out = {}
+    try:
+        data = open(path, 'rb').read()
+    except OSError:
+        return out
+    if data[:4] != b'X7F1':
+        return out
+    n = struct.unpack_from('<H', data, 4)[0]
+    for i in range(n):
+        size, _, _, _, cnt, co, go, _, _ = struct.unpack_from(
+            '<BBBBIIIII', data, 8 + 24 * i)
+        cps = struct.unpack_from('<%dI' % cnt, data, co)
+        t = out.setdefault(size, {})
+        for j, cp in enumerate(cps):
+            t[cp] = struct.unpack_from('<H', data, go + 12 * j + 8)[0]
+    return out
+
+
+CJK = [parse_x7f(p) for p in CJK_FONTS]
+LANG = ['']        # the language measured (Japanese: JP shapes first)
+
+
 def width(fonts, size, text):
-    """Width in px, or None when a code point is outside the baked font."""
+    """Width in px as the frontend draws it ('?' for a code point that no
+    table has, as on the screen); None when the size is not baked."""
     adv = fonts.get(size)
     if not adv:
         return None
+    order = CJK[::-1] if LANG[0] == 'ja' else CJK
     pen = 0
     for ch in text:
         cp = ord(ch)
-        if cp < 32 or cp > 255:
-            return None
-        pen += adv[cp - 32]
+        a = adv.get(cp)
+        for t in order:
+            if a is None:
+                a = t.get(size, {}).get(cp)
+        pen += a if a is not None else adv[ord('?')]
     return (pen + 32) >> 6
+
+
+def has_glyph(fonts, cp):
+    """cp is drawn at every UI size (12-24 px) by Roboto or a CJK table"""
+    for size in (12, 15, 16, 20, 24):
+        if cp not in fonts.get(size, {}) and \
+                not any(cp in t.get(size, {}) for t in CJK):
+            return False
+    return True
 
 
 def check_lang(lang, keys, fonts):
@@ -114,6 +184,7 @@ def check_lang(lang, keys, fonts):
         print('%s: MISSING FILE' % lang)
         return 1, 0
     vals, dup = read_lang(path)
+    LANG[0] = lang
     errors = []
     warns = []
     for d in dup:
@@ -141,6 +212,9 @@ def check_lang(lang, keys, fonts):
                     errors.append('plural form %d has no %%d: %s' % (i, k))
                 if len(forms) == 1 and '%d' in phs(k) and '%d' not in phs(f):
                     errors.append('plural form has no %%d: %s' % k)
+                if lang in KEEP_NUMBER and '%d' not in phs(f):
+                    errors.append('form %d has no %%d (it serves more '
+                                  'numbers than 1): %s' % (i, k))
                 extra = [p for p in phs(f) if p not in phs(k)]
                 if extra:
                     errors.append('extra placeholder %s: %s' % (extra, k))
@@ -150,6 +224,9 @@ def check_lang(lang, keys, fonts):
                               (phs(v), phs(k), k))
         if v == k and len(v) > 15 and ' ' in v:
             warns.append('same as English: %s' % k)
+        lost = sorted({c for c in v if not has_glyph(fonts, ord(c))})
+        if lost:
+            errors.append('no glyph for %s: %s' % (''.join(lost), k))
         # Width: only the shapes that do not wrap or fit are checked.
         if re.fullmatch(r'[A-Z0-9 ./+_-]+', k):
             w = width(fonts, 12, v)
@@ -159,7 +236,8 @@ def check_lang(lang, keys, fonts):
             w = width(fonts, 20, v)
             if w is not None and w > 440:
                 warns.append('%d px at 20 (short label): %s' % (w, v))
-        elif ' ' not in v:
+        elif ' ' not in v and not any(ord(c) >= 0x2E80 for c in v):
+            # (CJK text breaks between its characters: no long word)
             w = width(fonts, 15, v)
             if w is not None and w > 600:
                 warns.append('%d px at 15 (long word): %s' % (w, v))

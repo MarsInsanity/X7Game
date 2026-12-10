@@ -86,6 +86,10 @@ static const struct para licenses[] = {
 	{ P_HEAD, "Frontend" },
 	{ P_BULLET, "Roboto, Copyright 2011 The Roboto Project Authors, SIL "
 		    "Open Font License 1.1: the frontend's font." },
+	{ P_BULLET, "Noto Sans SC and Noto Sans JP, Copyright 2014-2021 "
+		    "Adobe (http://www.adobe.com/), with Reserved Font Name "
+		    "'Source', SIL Open Font License 1.1: the Chinese and "
+		    "Japanese characters." },
 };
 
 static const struct para attribution[] = {
@@ -99,6 +103,12 @@ static const struct para attribution[] = {
 	{ P_BODY, "Roboto, Copyright 2011 The Roboto Project Authors, SIL "
 		  "Open Font License 1.1. The frontend has it built in as "
 		  "pre-rendered glyphs." },
+	{ P_BODY, "Noto Sans SC and Noto Sans JP, Copyright 2014-2021 Adobe "
+		  "(http://www.adobe.com/), with Reserved Font Name 'Source', "
+		  "SIL Open Font License 1.1. The frontend carries a part of "
+		  "each as pre-rendered glyphs: the characters of its Chinese "
+		  "and Japanese text and the common characters of game "
+		  "names." },
 	{ P_HEAD, "Hardware research (no code copied)" },
 	{ P_BULLET, "TreeFrogUI (frontend CC BY-NC-SA 4.0, other parts "
 		    "under their own licences): the R36SX card format, the "
@@ -120,58 +130,69 @@ static const struct para attribution[] = {
 		  "under Third party licenses." },
 };
 
-/* ------------------------------------------------- the font's licence */
+/* ------------------------------------------------- the fonts' licences */
 
 /* The SIL Open Font License wants its text to travel with the font: the
- * image carries the file, and the Third party licenses page shows it
- * after the summary above. It is read when the page opens, at most
+ * image carries the files, and the Third party licenses page shows them
+ * after the summary above. Each is read when the page opens, at most
  * OFL_MAX bytes. */
-#define OFL_FILE	"/usr/share/x7game/licenses/OFL-Roboto.txt"
+#define OFL_DIR		"/usr/share/x7game/licenses"
 #define OFL_MAX		16384
 #define OFL_PARAS	96
 
-static char ofl_text[OFL_MAX + 1];
-static struct para lic_paras[sizeof(licenses) / sizeof(licenses[0]) +
-			     OFL_PARAS + 2];
+static const struct {
+	const char *file, *head;
+} ofl[] = {
+	{ "OFL-Roboto.txt", "Roboto: the SIL Open Font License 1.1" },
+	{ "OFL-NotoSansSC.txt", "Noto Sans SC: the SIL Open Font License 1.1" },
+	{ "OFL-NotoSansJP.txt", "Noto Sans JP: the SIL Open Font License 1.1" },
+};
+#define NOFL	((int)(sizeof(ofl) / sizeof(ofl[0])))
 
-/* the licence file as paragraphs: a blank line ends one, the line breaks
+static char ofl_text[NOFL][OFL_MAX + 1];
+static char ofl_missing[NOFL][160];
+static struct para lic_paras[sizeof(licenses) / sizeof(licenses[0]) +
+			     NOFL * (OFL_PARAS + 2)];
+
+/* licence file k as paragraphs: a blank line ends one, the line breaks
  * inside it are blanks (the wrapping is the page's own). Returns how many
  * were added after n. A missing file is said, not hidden. */
-static int add_ofl(struct para *ps, int n)
+static int add_ofl(struct para *ps, int n, int k)
 {
-	static const char missing[] =
-		"The licence text file (" OFL_FILE ") is missing from this "
-		"system.";
-	char path[600];
+	char path[600], rel[120];
 	struct stat st;
 	ssize_t got = -1;
 	char *r, *w, *par;
 	int fd, start = n;
 
 	ps[n].style = P_HEAD;
-	ps[n++].text = "Roboto: the SIL Open Font License 1.1";
-	path_of(path, sizeof(path), OFL_FILE);
+	ps[n++].text = ofl[k].head;
+	snprintf(rel, sizeof(rel), "%s/%s", OFL_DIR, ofl[k].file);
+	path_of(path, sizeof(path), rel);
 	fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
 	if (fd >= 0) {
 		if (!fstat(fd, &st) && S_ISREG(st.st_mode))
-			got = read(fd, ofl_text, OFL_MAX);
+			got = read(fd, ofl_text[k], OFL_MAX);
 		close(fd);
 	}
 	if (got <= 0) {
+		snprintf(ofl_missing[k], sizeof(ofl_missing[k]),
+			 "The licence text file (" OFL_DIR "/%s) is missing "
+			 "from this system.", ofl[k].file);
 		ps[n].style = P_BODY;
-		ps[n++].text = missing;
+		ps[n++].text = ofl_missing[k];
 #ifdef X7_HEADLESS
-		fprintf(stderr, "x7fe: licenses ofl missing\n");
+		fprintf(stderr, "x7fe: licenses ofl %s missing\n", ofl[k].file);
 #endif
 		return n - start;
 	}
-	ofl_text[got] = 0;
+	ofl_text[k][got] = 0;
 #ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: licenses ofl %zd bytes\n", got);
+	fprintf(stderr, "x7fe: licenses ofl %s %zd bytes\n", ofl[k].file, got);
 #endif
 	/* in place: paragraphs split at blank lines, runs of white space
 	 * made one blank */
-	r = w = par = ofl_text;
+	r = w = par = ofl_text[k];
 	for (;;) {
 		int blank_line = 0;
 		char *e = strchr(r, '\n');
@@ -225,7 +246,7 @@ static int add_ofl(struct para *ps, int n)
 
 /* ------------------------------------------------------- the wrapping */
 
-#define LINES_MAX	400
+#define LINES_MAX	600	/* the summary and three licence texts */
 #define TEXT_X		20
 #define BULLET_X	34	/* the text of a bullet */
 #define TEXT_W		590	/* the room for a line of body text */
@@ -326,8 +347,11 @@ static void open_text(struct page *p)
 	if (p->def == &pd_licenses) {
 		int n = (int)(sizeof(licenses) / sizeof(licenses[0]));
 
+		int k;
+
 		memcpy(lic_paras, licenses, sizeof(licenses));
-		n += add_ofl(lic_paras, n);
+		for (k = 0; k < NOFL; k++)
+			n += add_ofl(lic_paras, n, k);
 		wrap(lic_paras, n);
 	} else {
 		wrap(attribution,

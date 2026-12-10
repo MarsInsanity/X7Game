@@ -187,34 +187,95 @@ static void clip_rows(int c[4], int y0, int y1)
 	gfx_set_clip(c[0], y0 > c[1] ? y0 : c[1], c[2], y1 < c[3] ? y1 : c[3]);
 }
 
+/* the pill's colours: the theme's in the frontend, the emulators' own
+ * dark ones over the in-game menu */
+struct pill_look {
+	uint16_t surface, fill, on_fill, ink;
+};
+
 static void draw_pill(const void *ctx)
 {
+	const struct pill_look *k = ctx;
 	int c[4], fh = OV_H * pct / 100, ftop = OV_Y + OV_H - fh;
 	int id = icon_of(), iw = icon_width(id, OV_ICON);
 	int ix = OV_X + (OV_W - iw) / 2, iy = OV_Y + OV_H - OV_ICON_BOT -
 					     OV_ICON;
 
-	(void)ctx;
 	gfx_get_clip(&c[0], &c[1], &c[2], &c[3]);
-	gfx_round_rect(OV_X, OV_Y, OV_W, OV_H, OV_R, C_SURFACE);
+	gfx_round_rect(OV_X, OV_Y, OV_W, OV_H, OV_R, k->surface);
 	/* the level: the same pill in the fill colour, cut at its top */
 	if (fh > 0) {
 		clip_rows(c, ftop, 480);
-		gfx_round_rect(OV_X, OV_Y, OV_W, OV_H, OV_R, C_FILL);
+		gfx_round_rect(OV_X, OV_Y, OV_W, OV_H, OV_R, k->fill);
 	}
 	/* the icon: the ink on the fill where the level covers it, the
 	 * page's ink above it, so it reads on both in either theme */
 	clip_rows(c, ftop, 480);
-	icon_draw(id, ix, iy, OV_ICON, C_ONACC);
+	icon_draw(id, ix, iy, OV_ICON, k->on_fill);
 	clip_rows(c, 0, ftop);
-	icon_draw(id, ix, iy, OV_ICON, C_INK);
+	icon_draw(id, ix, iy, OV_ICON, k->ink);
 	gfx_set_clip(c[0], c[1], c[2], c[3]);
 }
 
 void overlay_draw_if_up(void)
 {
+	struct pill_look k = { C_SURFACE, C_FILL, C_ONACC, C_INK };
+
 	layer_draw(&ol, OV_X, OV_Y, OV_W, OV_H, alpha_now(), cseq, draw_pill,
-		   NULL);
+		   &k);
+}
+
+/* ------------------------------------------------- over the in-game menu */
+
+void overlay_menu_open(void)
+{
+	/* the steps made in the game were the emulator's to show: what the
+	 * file holds now is learnt, not shown */
+	overlay_resync();
+}
+
+int overlay_menu_tick(int *wait_ms)
+{
+	long long now;
+
+	overlay_tick();
+	now = now_ms();
+	if (now >= from && now < until) {
+		/* fading: every frame; staying: nothing to draw until the
+		 * fade-out starts */
+		long long out = until - fade_ms(OV_FADE_OUT);
+		int w = frame_a < 32 || now >= out ? 16 : (int)(out - now);
+
+		if (w < *wait_ms)
+			*wait_ms = w;
+	}
+	/* the file is looked at as often as the frontend does */
+	if (*wait_ms > POLL_MS)
+		*wait_ms = POLL_MS;
+	return layer_changed(&ol, frame_a, cseq);
+}
+
+void overlay_menu_draw(void)
+{
+	/* in game the pill is always the dark one (the emulators draw the
+	 * same colours); the menu under it is drawn whole every time */
+	static const struct pill_look k = {
+		RGB(0x2C, 0x2C, 0x33), RGB(0x6A, 0x5E, 0xE0),
+		RGB(0xF0, 0xF0, 0xF4), RGB(0xF0, 0xF0, 0xF4),
+	};
+
+	gfx_set_clip(0, 0, 640, 480);
+	layer_draw(&ol, OV_X, OV_Y, OV_W, OV_H, alpha_now(), cseq, draw_pill,
+		   &k);
+}
+
+void overlay_menu_close(void)
+{
+	/* the pixels kept were the menu's: the frontend's screen comes
+	 * back whole, and the pill is learnt again from the file */
+	ol.on = 0;
+	ol.under_ok = 0;
+	overlay_resync();
 }
 
 void overlay_poll_now(void)

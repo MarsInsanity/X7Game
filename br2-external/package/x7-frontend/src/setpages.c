@@ -10,6 +10,7 @@
 #include "about.h"
 #include "custpage.h"
 #include "dispage.h"
+#include "i18n.h"
 #include "icons.h"
 #include "nav.h"
 #include "setpages.h"
@@ -30,13 +31,13 @@ static void storage_sub(char *dst, size_t n)
 	char free_s[24];
 
 	if (sysinfo_data(&total, &avail)) {
-		snprintf(dst, n, "Not available");
+		snprintf(dst, n, "%s", T("Not available"));
 		return;
 	}
 	if (avail > total)
 		avail = total;
 	sysinfo_size(free_s, sizeof(free_s), avail);
-	snprintf(dst, n, "%d%% used - %s free",
+	snprintf(dst, n, T("%d%% used - %s free"),
 		 (int)(((total - avail) * 100 + total / 2) / total), free_s);
 }
 
@@ -46,22 +47,22 @@ static void settings_build(struct page *p)
 
 	wl_begin(&p->wl, p->wl.view_top);
 	p->wl.peek = 1;		/* the sixth entry shows under the hints */
-	wl_entry(&p->wl, E_BATTERY, ICON_BATTERY, "Battery",
-		 "View power management");
+	wl_entry(&p->wl, E_BATTERY, ICON_BATTERY, T("Battery"),
+		 T("View power management"));
 	storage_sub(sub, sizeof(sub));
-	wl_entry(&p->wl, E_STORAGE, ICON_STORAGE, "Storage", sub);
-	wl_entry(&p->wl, E_DISPLAY, ICON_DISPLAY, "Display",
-		 "Dark mode, sleep, brightness");
-	wl_entry(&p->wl, E_CUSTOM, ICON_PALETTE, "Customization",
-		 "Cartridge colors");
-	wl_entry(&p->wl, E_SECURITY, ICON_SECURITY, "Security",
-		 "Device lock, child mode");
-	wl_entry(&p->wl, E_SYSTEM, ICON_SYSTEM, "System",
-		 "Languages, buttons, time");
+	wl_entry(&p->wl, E_STORAGE, ICON_STORAGE, T("Storage"), sub);
+	wl_entry(&p->wl, E_DISPLAY, ICON_DISPLAY, T("Display"),
+		 T("Dark mode, sleep, brightness"));
+	wl_entry(&p->wl, E_CUSTOM, ICON_PALETTE, T("Customization"),
+		 T("Cartridge colors"));
+	wl_entry(&p->wl, E_SECURITY, ICON_SECURITY, T("Security"),
+		 T("Device lock, child mode"));
+	wl_entry(&p->wl, E_SYSTEM, ICON_SYSTEM, T("System"),
+		 T("Languages, buttons, time"));
 	sysinfo_version(ver, sizeof(ver));
-	snprintf(sub, sizeof(sub), "%s, X7 Game %s", sysconf_device_name(),
+	snprintf(sub, sizeof(sub), T("%s, X7 Game %s"), sysconf_device_name(),
 		 ver);
-	wl_entry(&p->wl, E_ABOUT, ICON_ABOUT, "About handheld", sub);
+	wl_entry(&p->wl, E_ABOUT, ICON_ABOUT, T("About handheld"), sub);
 	wl_end(&p->wl);
 #ifdef X7_HEADLESS
 	/* the test build says what the list shows */
@@ -98,7 +99,7 @@ static void settings_act(struct page *p, int ev, int id)
 }
 
 const struct page_def pd_settings = {
-	.name = "Settings",
+	.name = N_("Settings"),
 	.build = settings_build,
 	.act = settings_act,
 };
@@ -112,7 +113,8 @@ static void coming(struct page *p, const char *what)
 
 	wl_begin(&p->wl, p->wl.view_top);
 	wl_spacer(&p->wl, 150, 0);
-	snprintf(line, sizeof(line), "The %s page is coming soon.", what);
+	snprintf(line, sizeof(line), T("The %s page is coming soon."),
+		 T(what));
 	wl_text(&p->wl, line);
 	wl_end(&p->wl);
 }
@@ -127,18 +129,18 @@ static void storage_build(struct page *p)
 	coming(p, "Storage");
 }
 
-const struct page_def pd_battery = { .name = "Battery",
+const struct page_def pd_battery = { .name = N_("Battery"),
 				     .build = battery_build };
-const struct page_def pd_storage = { .name = "Storage",
+const struct page_def pd_storage = { .name = N_("Storage"),
 				     .build = storage_build };
 
 static void security_build(struct page *p)
 {
 	wl_begin(&p->wl, p->wl.view_top);
-	wl_disabled(&p->wl, 1, "Device lock");
-	wl_disabled(&p->wl, 2, "Child mode");
+	wl_disabled(&p->wl, 1, T("Device lock"));
+	wl_disabled(&p->wl, 2, T("Child mode"));
 	wl_end(&p->wl);
 }
 
-const struct page_def pd_security = { .name = "Security",
+const struct page_def pd_security = { .name = N_("Security"),
 				      .build = security_build };

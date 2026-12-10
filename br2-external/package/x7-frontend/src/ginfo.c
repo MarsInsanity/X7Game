@@ -12,6 +12,7 @@
 #include "ginfo.h"
 #include "gfx.h"
 #include "gmeta.h"
+#include "i18n.h"
 #include "input.h"
 #include "motion.h"
 #include "stars.h"
@@ -144,55 +145,23 @@ static void add_line(const char *s, int len, int style, int *y)
 	*y += height_of(style);
 }
 
-static int width_of(const char *s, int len, int size)
-{
-	char b[256];
-
-	if (len >= (int)sizeof(b))
-		len = sizeof(b) - 1;
-	memcpy(b, s, (size_t)len);
-	b[len] = 0;
-	return gfx_text_width(size, b);
-}
-
-/* one paragraph (s, len) as lines of whole words that fit TEXT_W; a word
- * longer than a line is cut between characters */
-static void wrap(const char *s, int len, int style, int *y)
+/* one paragraph (s, len; the page's own text) as lines that fit TEXT_W:
+ * whole words, or between CJK characters; a word longer than a line is
+ * cut between characters (gfx_text_line()) */
+static void wrap(char *s, int len, int style, int *y)
 {
 	int size = size_of(style);
+	char *end = s + len, keep = *end;
 
-	while (len > 0) {
-		int end = 0, i;
+	*end = 0;		/* the paragraph alone, for the measure */
+	while (*s) {
+		const char *next;
+		size_t n = gfx_text_line(size, TEXT_W, s, &next);
 
-		for (i = 0; i <= len; i++) {
-			if (i < len && s[i] != ' ')
-				continue;
-			if (width_of(s, i, size) > TEXT_W)
-				break;
-			end = i;
-			if (i == len)
-				break;
-		}
-		if (!end) {	/* one long word */
-			for (i = 1; i <= len; i++) {
-				if (i < len &&
-				    ((unsigned char)s[i] & 0xC0) == 0x80)
-					continue;
-				if (width_of(s, i, size) > TEXT_W)
-					break;
-				end = i;
-			}
-			if (!end)
-				end = len;
-		}
-		add_line(s, end, style, y);
-		s += end;
-		len -= end;
-		while (len > 0 && *s == ' ') {
-			s++;
-			len--;
-		}
+		add_line(s, (int)n, style, y);
+		s += next - s;
 	}
+	*end = keep;
 }
 
 static void add_row(const char *key, const char *value, int stars)
@@ -208,18 +177,18 @@ static void add_row(const char *key, const char *value, int stars)
 static void layout(void)
 {
 	const struct gmeta *m = gmeta_get(g_sys, g_game);
-	const char *p;
-	char v[48];
+	char *p, v[48];
 	int y = 0;
 
 	nlines = nrows = 0;
 	wrap(title, (int)strlen(title), L_TITLE, &y);
 	y += 10;
 	if (!desc[0]) {
-		add_line("No description", 14, L_NONE, &y);
+		add_line(T("No description"), (int)strlen(T("No description")),
+			 L_NONE, &y);
 	} else {
 		for (p = desc; *p; ) {
-			const char *e = strchr(p, '\n');
+			char *e = strchr(p, '\n');
 			int len = e ? (int)(e - p) : (int)strlen(p);
 
 			if (len)
@@ -235,22 +204,22 @@ static void layout(void)
 	rows_y = y;
 	if (m) {
 		if (m->rating >= 0) {
-			snprintf(v, sizeof(v), "%d.%d / 5", m->rating / 2,
+			snprintf(v, sizeof(v), T("%d.%d / 5"), m->rating / 2,
 				 m->rating % 2 ? 5 : 0);
-			add_row("Rating", v, m->rating);
+			add_row(T("Rating"), v, m->rating);
 		}
 		if (m->year) {
 			snprintf(v, sizeof(v), "%u", m->year);
-			add_row("Released", v, -1);
+			add_row(T("Released"), v, -1);
 		}
 		if (m->genre[0])
-			add_row("Genre", m->genre, -1);
+			add_row(T("Genre"), m->genre, -1);
 		if (m->players[0])
-			add_row("Players", m->players, -1);
+			add_row(T("Players"), m->players, -1);
 		if (m->developer[0])
-			add_row("Developer", m->developer, -1);
+			add_row(T("Developer"), m->developer, -1);
 		if (m->publisher[0])
-			add_row("Publisher", m->publisher, -1);
+			add_row(T("Publisher"), m->publisher, -1);
 	}
 	total_h = rows_y + nrows * ROW_H;
 }
@@ -367,13 +336,13 @@ int ginfo_moving(void)
 void ginfo_draw(void)
 {
 	static const char *const bl[] = { "B" };
-	static const char *const bn[] = { "BACK" };
+	static const char *const bn[] = { N_("BACK") };
 	char buf[256];
 	int i, off = (int)(scr + 0.5f), vh = VIEW_Y1 - VIEW_Y0;
 
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, TOP, 640, 480 - TOP, C_BG);
-	gfx_text(TEXT_X, 58, 15, C_ACCENT, "Game info");
+	gfx_text(TEXT_X, 58, 15, C_ACCENT, T("Game info"));
 	gfx_set_clip(0, VIEW_Y0, 640, VIEW_Y1);
 	for (i = 0; i < nlines; i++) {
 		const struct tline *l = &lines[i];

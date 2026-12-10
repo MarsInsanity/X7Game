@@ -4,14 +4,20 @@
 extract.py - find the x7-frontend's user-visible English strings.
 
     python3 tools/i18n/extract.py [--src DIR] [--out FILE] [--stats]
+    python3 tools/i18n/extract.py --check
 
 Scans the frontend C sources (br2-external/package/x7-frontend/src by
 default) and writes assets/i18n/strings.tsv: one row per distinct string,
 
-    <English key>\t<file:line; file:line ...>\t<flags>
+    <English key>\t<file:line; file:line ...>
 
 The key is the English text itself (English-as-key): the C code keeps its
-literals, and the translation table is looked up by them at run time.  A
+literals, and the translation table is looked up by them at run time.  The
+keys are the literals the code marks: T("..."), N_("...") (kept in a table,
+translated where it is used) and i18n_ntr("...", n) (a plural).
+
+--check writes nothing: it lists the literals that look user-visible (the
+heuristic below) but are not marked, and exits 1 when there is one.  A
 tab-separated file is used instead of .pot because it is trivial for the
 native reviewers to edit (one string per line, no quoting), keeps the
 source locations beside each key, and needs only the Python standard
@@ -52,9 +58,12 @@ SKIP_FILES = {
     'widgetdemo.c',     # X7_HEADLESS test page
     'gfx.c', 'fb.c', 'bootfile.c', 'display.c', 'input.c', 'sysclock.c',
     'sysconf.c', 'settings.c', 'scene.c', 'setmodel.c', 'r3d.c',
-    'motion.c', 'slide.c', 'stars.c', 'tint.c', 'colors.c',
+    'motion.c', 'slide.c', 'stars.c', 'colors.c',
     'labels.c', 'gmeta.c', 'frametime.c', 'theme.c', 'radio.c',
 }
+
+# The marks: a literal that is an argument of one of these is a key.
+WRAPS = {'T', 'N_', 'i18n_tr', 'i18n_ntr'}
 
 # A string literal whose preceding call is one of these is user-visible.
 SINKS = {
@@ -110,7 +119,7 @@ DENY_KEYS = {
     '%.*s.img', '%.*s.sub', '%.*s/.%s.tmp', 'ID 0x%02lx',
     'MemAvailable: %ld', "' ? '", '/proc/meminfo', '/share', '/share/',
     'X7DATA/%s', 'X7DATA/system/pcsx4all/cheats/', '-', '.', ',', '&', '!',
-    '%.1f GB', '%llu GB', '%llu KB', '%llu MB', 'slot 0',
+    '%.1f GB', '%llu GB', '%llu KB', '%llu MB',
 }
 # Fragments that mark a log/trace line.
 LOG_MARKS = ('x7fe:', 'x7-frontend:', 'warning:', 'error:')
@@ -183,11 +192,22 @@ def denied(key, prev_line):
 
 
 def strip_comments(text):
-    """Blank out // and /* */ comments, keeping every byte offset."""
+    """Blank out // and /* */ comments and the inside of character
+    literals (a '"' would start a string), keeping every byte offset."""
     out = list(text)
     i, n = 0, len(text)
     while i < n:
         c = text[i]
+        if c == "'":
+            i += 1
+            while i < n and text[i] != "'" and text[i] != '\n':
+                if text[i] == '\\':
+                    out[i] = ' '
+                    i += 1
+                out[i] = ' '
+                i += 1
+            i += 1
+            continue
         if c == '"':
             i += 1
             while i < n:
@@ -251,10 +271,11 @@ def strip_headless(text):
     return ''.join(out)
 
 
-def scan_file(path, add):
+def scan_file(path, add, unwrapped, wrap=False):
     name = os.path.basename(path)
     if name in SKIP_FILES:
         return
+    edits = [] if wrap else None
     raw = open(path, encoding='utf-8').read()
     text = strip_headless(strip_comments(raw))
     lines = raw.splitlines()
@@ -363,6 +384,12 @@ def scan_file(path, add):
         cut = max(before.rfind(';'), before.rfind('{'), before.rfind('}'))
         frag = before[cut + 1:]
 
+        # marked: a key (the first argument of i18n_ntr only)
+        if frames and frames[-1][0] in WRAPS:
+            if frames[-1][0] != 'i18n_ntr' or frames[-1][1] == 0:
+                add(key, '%s:%d' % (name, lineno(pos)))
+            continue
+
         visible = False
         for func, argi in reversed(frames):
             if func in SINKS:
@@ -388,7 +415,18 @@ def scan_file(path, add):
                     visible = True
         if not visible or denied(key, prev_line):
             continue
-        add(key, '%s:%d' % (name, lineno(pos)))
+        unwrapped.append('%s:%d: %s' % (name, lineno(pos), key))
+        if edits is not None:
+            # a table's entry or a page's name: marked, translated where
+            # it is used; anything else is translated where it stands
+            table = array_at(pos) or re.search(r'\.name\s*=\s*$', frag)
+            edits.append((m.start(), grp[-1].end(), 'N_' if table else 'T'))
+    if edits:
+        out = raw
+        for start, end, mark in sorted(edits, reverse=True):
+            out = out[:start] + mark + '(' + out[start:end] + ')' + out[end:]
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(out)
 
 
 def main(argv):
@@ -396,9 +434,14 @@ def main(argv):
     ap.add_argument('--src', default=SRC)
     ap.add_argument('--out', default=OUT)
     ap.add_argument('--stats', action='store_true')
+    ap.add_argument('--check', action='store_true')
+    ap.add_argument('--wrap', nargs='*', metavar='FILE.c',
+                    help='mark the unmarked literals of these files '
+                         'in place (development aid)')
     a = ap.parse_args(argv)
 
     found = {}          # key -> list of sources
+    unwrapped = []
 
     def add(key, where):
         found.setdefault(key, [])
@@ -407,8 +450,15 @@ def main(argv):
 
     for fn in sorted(os.listdir(a.src)):
         if fn.endswith('.c'):
-            scan_file(os.path.join(a.src, fn), add)
+            scan_file(os.path.join(a.src, fn), add, unwrapped,
+                      a.wrap is not None and fn in a.wrap)
 
+    if a.check:
+        for u in unwrapped:
+            print('not marked: %s' % u)
+        print('%d keys, %d unmarked user-visible strings'
+              % (len(found), len(unwrapped)))
+        return 1 if unwrapped else 0
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     keys = sorted(found, key=lambda s: (s.lower(), s))
     with open(a.out, 'w', encoding='utf-8', newline='\n') as f:

@@ -19,6 +19,7 @@
  */
 #include <stdint.h>
 
+#include "i18n.h"
 #include "scene.h"
 #include "tint.h"
 
@@ -420,6 +421,7 @@ const uint16_t tint_presets[TINT_NPRESETS] = {
 };
 
 const char *const tint_preset_names[TINT_NPRESETS] = {
-	"Black", "White", "Red", "Orange", "Yellow", "Green",
-	"Teal", "Blue", "Purple", "Pink", "Gold", "Smoke",
+	N_("Black"), N_("White"), N_("Red"), N_("Orange"), N_("Yellow"),
+	N_("Green"), N_("Teal"), N_("Blue"), N_("Purple"), N_("Pink"),
+	N_("Gold"), N_("Smoke"),
 };

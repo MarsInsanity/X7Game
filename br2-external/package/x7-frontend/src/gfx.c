@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "gfx.h"
+#include "cjkfont.h"
 #include "font_roboto.h"
 
 #define HI_N	(480 * 640)
@@ -249,6 +250,12 @@ void gfx_ring(float cx, float cy, float r, float width, uint16_t c)
 
 /* --------------------------------------------------------------- text */
 
+#ifdef X7_HEADLESS
+int gfx_missing;
+#endif
+
+/* Roboto's Latin-1 table for a text size, and beside it the sparse one
+ * (Cyrillic, typographic marks; none at 48, the clock's digits) */
 static const struct x7_font *font_for(int size)
 {
 	if (size <= 13)
@@ -264,7 +271,20 @@ static const struct x7_font *font_for(int size)
 	return &x7_roboto48;
 }
 
-/* the next code point; *s advances past it. Outside the font: '?'. */
+static const struct x7_font *extra_for(const struct x7_font *f)
+{
+	switch (f->size) {
+	case 12: return &x7_roboto12x;
+	case 15: return &x7_roboto15x;
+	case 16: return &x7_roboto16x;
+	case 20: return &x7_roboto20x;
+	case 24: return &x7_roboto24x;
+	}
+	return NULL;
+}
+
+/* the next code point; *s advances past it. A broken sequence or a
+ * control character: '?'. */
 static int utf8_next(const char **s)
 {
 	const unsigned char *p = (const unsigned char *)*s;
@@ -290,16 +310,88 @@ static int utf8_next(const char **s)
 		cp = '?';
 		*s += 1;
 	}
-	if (cp < 32 || cp > 255)
+	if (cp < 32)
 		cp = '?';
 	return cp;
 }
 
-static const struct x7_glyph *glyph_of(const struct x7_font *f, int cp)
+/* the glyph of cp in the text size whose Latin-1 table is f, and the
+ * coverage bytes it points into: Roboto's Latin-1, Roboto's sparse
+ * table, then the CJK tables (the UI language's first); NULL when none
+ * has it */
+static const struct x7_glyph *find_glyph(const struct x7_font *f, int cp,
+					 struct x7_glyph *buf,
+					 const uint8_t **alpha)
 {
-	if (cp < f->first || cp - f->first >= f->count)
-		cp = '?';
-	return &f->glyphs[cp - f->first];
+	const struct x7_font *x;
+
+	*alpha = f->alpha;
+	if (cp >= f->first && cp - f->first < f->count)
+		return &f->glyphs[cp - f->first];
+	x = extra_for(f);
+	if (x) {
+		int lo = 0, hi = (int)x->count - 1;
+
+		while (lo <= hi) {
+			int mid = (lo + hi) / 2;
+
+			if (x->cps[mid] < cp) {
+				lo = mid + 1;
+			} else if (x->cps[mid] > cp) {
+				hi = mid - 1;
+			} else {
+				*alpha = x->alpha;
+				return &x->glyphs[mid];
+			}
+		}
+	}
+	if (cp > 255) {
+		struct cjk_glyph cg;
+
+		if (cjk_glyph(f->size, cp, &cg)) {
+			buf->off = cg.off;
+			buf->w = (uint8_t)cg.w;
+			buf->h = (uint8_t)cg.h;
+			buf->xoff = (int8_t)cg.xoff;
+			buf->yoff = (int8_t)cg.yoff;
+			buf->adv = (uint16_t)cg.adv;
+			*alpha = cg.alpha;
+			return buf;
+		}
+	}
+	return NULL;
+}
+
+/* the same, '?' when no table has it */
+static const struct x7_glyph *glyph_of(const struct x7_font *f, int cp,
+				       struct x7_glyph *buf,
+				       const uint8_t **alpha)
+{
+	const struct x7_glyph *g = find_glyph(f, cp, buf, alpha);
+
+	if (g)
+		return g;
+#ifdef X7_HEADLESS
+	gfx_missing++;		/* the tests: a character no table has */
+#endif
+	*alpha = f->alpha;
+	return &f->glyphs['?' - f->first];
+}
+
+int gfx_text_has(int size, const char *utf8)
+{
+	const struct x7_font *f = font_for(size);
+	const char *s = utf8;
+
+	while (*s) {
+		struct x7_glyph buf;
+		const uint8_t *alpha;
+		int cp = utf8_next(&s);
+
+		if (!find_glyph(f, cp, &buf, &alpha))
+			return 0;
+	}
+	return 1;
 }
 
 int gfx_text_width(int size, const char *utf8)
@@ -309,9 +401,11 @@ int gfx_text_width(int size, const char *utf8)
 	int pen = 0;
 
 	while (*s) {
+		struct x7_glyph buf;
+		const uint8_t *alpha;
 		int cp = utf8_next(&s);
 
-		pen += (int)glyph_of(f, cp)->adv;
+		pen += (int)glyph_of(f, cp, &buf, &alpha)->adv;
 	}
 	return (pen + 32) >> 6;
 }
@@ -320,10 +414,14 @@ void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 {
 	const struct x7_font *f = font_for(size);
 	const char *s = utf8;
-	int pen = x << 6;
+	int pen = x * 64;	/* x may be left of the screen */
 
 	while (*s) {
-		const struct x7_glyph *g = glyph_of(f, utf8_next(&s));
+		struct x7_glyph buf;
+		const uint8_t *alpha;
+		const struct x7_glyph *g = glyph_of(f, utf8_next(&s), &buf,
+						    &alpha);
+		/* every glyph, CJK too, on Roboto's baseline */
 		int gx = (pen + 32) >> 6;
 		int gy = top + (int)f->ascent + g->yoff;
 		int i, j;
@@ -337,7 +435,7 @@ void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 
 			if (y < clip_y0 || y >= clip_y1)
 				continue;
-			row = &f->alpha[g->off + (size_t)j * g->w];
+			row = &alpha[g->off + (size_t)j * g->w];
 			for (i = 0; i < (int)g->w; i++) {
 				int a = row[i];
 
@@ -382,20 +480,154 @@ void gfx_text_fit(char *dst, size_t n, int size, int maxw, const char *utf8)
 	if (limit < 0)
 		limit = 0;
 	while (*s && room > 3) {
+		struct x7_glyph buf;
+		const uint8_t *alpha;
 		const char *from = s;
 		int cp = utf8_next(&s);
-		int adv = (int)glyph_of(f, cp)->adv;
+		int adv = (int)glyph_of(f, cp, &buf, &alpha)->adv;
 
 		if (pen + adv > limit)
 			break;
+		/* a whole character or none (room keeps 3 for "...") */
+		if ((size_t)(s - from) > room - 3)
+			break;
 		pen += adv;
-		while (from < s && room > 3)
-			*p++ = *from++, room--;
+		while (from < s) {
+			*p++ = *from++;
+			room--;
+		}
 	}
 	*p++ = '.';
 	*p++ = '.';
 	*p++ = '.';
 	*p = 0;
+}
+
+/* -------------------------------------------------------- line breaks */
+
+/* Han, kana, Hangul, the CJK marks and the full-width forms: a line may
+ * break before or after any of them */
+static int cjk_cp(int cp)
+{
+	return (cp >= 0x2E80 && cp <= 0x9FFF) ||
+	       (cp >= 0xAC00 && cp <= 0xD7A3) ||
+	       (cp >= 0xF900 && cp <= 0xFAFF) ||
+	       (cp >= 0xFF00 && cp <= 0xFFEF);
+}
+
+/* what may not start a line: closing marks, the long vowel and the small
+ * kana (the usual kinsoku rule, the common part of it) */
+static int no_line_start(int cp)
+{
+	static const uint16_t marks[] = {
+		0x3001, 0x3002, 0x3005, 0x3009, 0x300B, 0x300D, 0x300F,
+		0x3011, 0x3015, 0x3017, 0x3019, 0x301F, 0x3041, 0x3043,
+		0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087,
+		0x308E, 0x309D, 0x309E, 0x30A1, 0x30A3, 0x30A5, 0x30A7,
+		0x30A9, 0x30C3, 0x30E3, 0x30E5, 0x30E7, 0x30EE, 0x30F5,
+		0x30F6, 0x30FB, 0x30FC, 0x30FD, 0x30FE, 0xFF01, 0xFF09,
+		0xFF0C, 0xFF0E, 0xFF1A, 0xFF1B, 0xFF1F, 0xFF3D, 0xFF5D,
+	};
+	size_t i;
+
+	if (cp < 0x3000)
+		return cp == 0x2019 || cp == 0x201D || cp == 0x2026 ||
+		       (cp > 0 && cp < 0x80 && strchr(",.;:!?)]}", cp));
+	for (i = 0; i < sizeof(marks) / sizeof(marks[0]); i++)
+		if (marks[i] == cp)
+			return 1;
+	return 0;
+}
+
+/* what may not end a line: the opening brackets and quotes */
+static int no_line_end(int cp)
+{
+	static const uint16_t marks[] = {
+		0x2018, 0x201C, 0x00AB, 0x3008, 0x300A, 0x300C, 0x300E,
+		0x3010, 0x3014, 0x3016, 0x3018, 0x301D, 0xFF08, 0xFF3B,
+		0xFF5B, 0xFF1C,
+	};
+	size_t i;
+
+	if (cp > 0 && cp < 0x80)
+		return strchr("([{", cp) != NULL;
+	for (i = 0; i < sizeof(marks) / sizeof(marks[0]); i++)
+		if (marks[i] == cp)
+			return 1;
+	return 0;
+}
+
+size_t gfx_text_line(int size, int maxw, const char *s, const char **next)
+{
+	const struct x7_font *f = font_for(size);
+	const char *p = s, *best = NULL, *cut = NULL;
+	int pen = 0, prev_cjk = 0, prev_cp = 0, limit = maxw * 64;
+
+	while (*p) {
+		struct x7_glyph buf;
+		const uint8_t *alpha;
+		const char *at = p;
+		int cp = utf8_next(&p), cjk = cjk_cp(cp);
+		int adv = (int)glyph_of(f, cp, &buf, &alpha)->adv;
+
+		/* a break before this character: after a space (the
+		 * spaces are left at the line's end), or next to a CJK
+		 * character that may start a line; never right after an
+		 * opening bracket */
+		if (at > s && !no_line_end(prev_cp) &&
+		    (cp == ' ' || ((cjk || prev_cjk) && !no_line_start(cp)))) {
+			if (pen + 32 > limit + 63)
+				break;		/* [s, at) is too wide */
+			best = at;
+		}
+		if (!cut && pen + adv + 32 > limit + 63)
+			cut = at;	/* the first character that overflows */
+		pen += adv;
+		prev_cjk = cjk;
+		prev_cp = cp;
+	}
+	if (!*p && pen + 32 <= limit + 63)
+		best = p;		/* the whole rest fits */
+	if (!best)			/* one word wider than the line */
+		best = cut && cut > s ? cut : s;
+	if (best == s && *s)		/* at least one whole character */
+		utf8_next(&best);
+	for (*next = best; **next == ' '; (*next)++)
+		;
+	while (best > s && best[-1] == ' ')
+		best--;
+	return (size_t)(best - s);
+}
+
+int gfx_text_nlines(int size, int maxw, const char *s)
+{
+	int n = 0;
+
+	while (*s) {
+		gfx_text_line(size, maxw, s, &s);
+		n++;
+	}
+	return n;
+}
+
+int gfx_text_para(int x, int y, int size, int lh, int maxw, uint16_t c,
+		  const char *s)
+{
+	char line[256];
+
+	while (*s) {
+		const char *next;
+		size_t n = gfx_text_line(size, maxw, s, &next);
+
+		if (n >= sizeof(line))
+			n = sizeof(line) - 1;
+		memcpy(line, s, n);
+		line[n] = 0;
+		gfx_text(x, y, size, c, line);
+		y += lh;
+		s = next;
+	}
+	return y;
 }
 
 /* ------------------------------------------------------ the 2x blit */

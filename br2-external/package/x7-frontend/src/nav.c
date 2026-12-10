@@ -18,6 +18,7 @@
 #include "frame.h"
 #include "frametime.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "icons.h"
 #include "input.h"
 #include "main.h"
@@ -64,8 +65,10 @@ void nav_init(void)
 	depth = 0;
 	anim = 0;
 	sysconf_init();
-	/* the settings decide the look and the motion from the first page */
+	/* the settings decide the look, the language and the motion from
+	 * the first page */
 	theme_init();
+	i18n_init();
 	motion_init();
 	frametime_reload();
 	apps_init();	/* the Apps tab's entries, sorted as it says */
@@ -164,7 +167,8 @@ static void draw_breadcrumb(void)
 	int cw = icon_width(ICON_CHEVRON, 12);
 
 	for (i = 0; i < depth; i++) {
-		const char *name = i ? stack[i].title : "Settings";
+		/* the titles are English keys: translated here */
+		const char *name = T(i ? stack[i].title : "Settings");
 		int last = i == depth - 1;
 		char buf[64];
 
@@ -185,7 +189,7 @@ static void draw_breadcrumb(void)
 static void draw_list_hints(const struct page *p)
 {
 	static const char *const letters[] = { "B", "A" };
-	const char *labels[2] = { "BACK", "CONFIRM" };
+	const char *labels[2] = { N_("BACK"), N_("CONFIRM") };
 	const struct wrow *r = wl_focused(&p->wl);
 	int n = 2;
 
@@ -194,9 +198,9 @@ static void draw_list_hints(const struct page *p)
 	    (r->kind == W_INFO && !(r->flags & WF_ACTION)))
 		n = 1;
 	else if (r->kind == W_TOGGLE)
-		labels[1] = "TOGGLE";
+		labels[1] = N_("TOGGLE");
 	else if (r->kind == W_RADIO || r->kind == W_CARDS)
-		labels[1] = "SELECT";
+		labels[1] = N_("SELECT");
 	draw_hints(letters, labels, n);
 }
 
@@ -222,11 +226,11 @@ static void draw_page(struct page *p)
 
 void nav_draw_page(void)
 {
-	static const char *const bl[] = { "B" }, *const bn[] = { "BACK" };
+	static const char *const bl[] = { "B" }, *const bn[] = { N_("BACK") };
 
 	if (tab == TAB_APPS) {
 		if (!apps_draw()) {
-			gfx_text_center(320, 238, 20, C_INK, "No apps yet");
+			gfx_text_center(320, 238, 20, C_INK, T("No apps yet"));
 			draw_hints(bl, bn, 1);
 		}
 	} else if (tab == TAB_SETTINGS && depth > 0) {

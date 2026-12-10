@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "gfx.h"
+#include "i18n.h"
 #include "input.h"
 #include "kbd.h"
 #include "lift.h"
@@ -346,7 +347,7 @@ static void draw_one(int f, int foc, int dy)
 		buf[0] = key_char(k);
 		break;
 	case KT_SHIFT:
-		label = "Shift";
+		label = T("Shift");
 		size = 15;
 		face = K_C_SPEC;
 		edge = K_C_SPEC_SH;
@@ -357,17 +358,17 @@ static void draw_one(int f, int foc, int dy)
 		}
 		break;
 	case KT_SPACE:
-		label = "Space";
+		label = T("Space");
 		size = 15;
 		break;
 	case KT_DEL:
-		label = "Delete";
+		label = T("Delete");
 		size = 15;
 		face = K_C_SPEC;
 		edge = K_C_SPEC_SH;
 		break;
 	default:
-		label = "Done";
+		label = T("Done");
 		size = 15;
 		face = C_FILL;
 		edge = K_C_ACC_SH;

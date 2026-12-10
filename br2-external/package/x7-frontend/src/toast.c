@@ -54,24 +54,13 @@ struct box_look {
 
 /* ------------------------------------------------------------ the look */
 
-static int fits(const char *s, size_t n)
-{
-	char b[160];
-
-	if (n >= sizeof(b))
-		return 0;
-	memcpy(b, s, n);
-	b[n] = 0;
-	return gfx_text_width(T_SIZE, b) <= T_TEXT_W;
-}
-
 /* one line when it fits; else the words that fit on the first line and
  * the rest on the second, cut with "..." when that is still too long (a
  * word longer than a line is cut between two characters) */
 static void layout(const char *msg, struct box *b)
 {
-	size_t len = strlen(msg), cut = 0, i;
 	const char *rest;
+	size_t cut;
 	int w, w1;
 
 	memset(b, 0, sizeof(*b));
@@ -79,25 +68,11 @@ static void layout(const char *msg, struct box *b)
 		snprintf(b->line[0], sizeof(b->line[0]), "%s", msg);
 		b->n = 1;
 	} else {
-		for (i = 1; i < len; i++) {
-			if (msg[i] != ' ')
-				continue;
-			if (!fits(msg, i))
-				break;
-			cut = i;
-		}
-		if (!cut)
-			for (i = 1; i < len; i++) {
-				if (((unsigned char)msg[i] & 0xC0) == 0x80)
-					continue;	/* inside a character */
-				if (!fits(msg, i))
-					break;
-				cut = i;
-			}
+		/* after the last space that fits (or between two CJK
+		 * characters; a word too long for the line is cut) */
+		cut = gfx_text_line(T_SIZE, T_TEXT_W, msg, &rest);
 		snprintf(b->line[0], sizeof(b->line[0]), "%.*s", (int)cut,
 			 msg);
-		for (rest = msg + cut; *rest == ' '; rest++)
-			;
 		gfx_text_fit(b->line[1], sizeof(b->line[1]), T_SIZE, T_TEXT_W,
 			     rest);
 		b->n = 2;
@@ -200,6 +175,15 @@ void set_toast(const char *msg)
 	 * once, no fade out and in again */
 	toast_from = up ? now - toast_fade_in_ms() : now;
 	toast_until = now + T_LIFE;
+}
+
+void toast_drop(void)
+{
+	toast[0] = 0;
+	toast_from = toast_until = 0;
+	frame_a = 0;
+	tl.on = 0;
+	tl.under_ok = 0;
 }
 
 /* ----------------------------------------------------- on the screen */

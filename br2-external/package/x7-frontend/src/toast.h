@@ -22,6 +22,9 @@ extern char toast[160];		/* the message, "" when none (it is
 extern long long toast_until;	/* when it is gone (now_ms() time) */
 
 void set_toast(const char *msg);
+/* the toast goes at once (the language changed under its text; the
+ * frame drawn next is a whole one) */
+void toast_drop(void);
 /* once a frame, first: the toast's alpha for the whole frame */
 void toast_tick(void);
 /* the toast as it is now (any clip; frame.c and the slides call it) */

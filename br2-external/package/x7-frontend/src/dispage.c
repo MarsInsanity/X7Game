@@ -15,6 +15,7 @@
 
 #include "dispage.h"
 #include "display.h"
+#include "i18n.h"
 #include "icons.h"
 #include "motion.h"
 #include "nav.h"
@@ -32,18 +33,20 @@ enum {
 #define STATE_POLL_MS	250	/* how often the state file is looked at */
 #define BRIGHT_STEP	5	/* percent per press */
 
-static const char *const dim_opts[] = { "Never", "30 s", "1 min", "2 min",
-					"5 min" };
+static const char *const dim_opts[] = { N_("Never"), N_("30 s"),
+					N_("1 min"), N_("2 min"),
+					N_("5 min") };
 static const int dim_val[] = { 0, 30, 60, 120, 300 };
-static const char *const sleep_opts[] = { "Never", "1 min", "3 min", "5 min",
-					  "10 min", "30 min" };
+static const char *const sleep_opts[] = { N_("Never"), N_("1 min"),
+					  N_("3 min"), N_("5 min"),
+					  N_("10 min"), N_("30 min") };
 static const int sleep_val[] = { 0, 60, 180, 300, 600, 1800 };
-static const char *const motion_opts[] = { "Off", "Mild", "Max" };
+static const char *const motion_opts[] = { N_("Off"), N_("Mild"), N_("Max") };
 /* what each level does, under the row */
 static const char *const motion_what[] = {
-	"Everything moves as designed",
-	"Pages and consoles open instantly",
-	"No animation",
+	N_("Everything moves as designed"),
+	N_("Pages and consoles open instantly"),
+	N_("No animation"),
 };
 
 #define N(a)	((int)(sizeof(a) / sizeof((a)[0])))
@@ -70,27 +73,27 @@ static void display_build(struct page *p)
 		display_poll();	/* what x7-hwmon says now */
 	pct = display_pct_of_level(display_brightness());
 	wl_begin(l, l->view_top);
-	wl_cards(l, D_THEME, "Dark mode", theme_is_dark());
-	r = wl_bar(l, D_BRIGHT, "Screen brightness", ICON_SUN, 0, 100,
+	wl_cards(l, D_THEME, T("Dark mode"), theme_is_dark());
+	r = wl_bar(l, D_BRIGHT, T("Screen brightness"), ICON_SUN, 0, 100,
 		   BRIGHT_STEP, pct);
 	snprintf(r->value, sizeof(r->value), "%d%%", pct);
-	wl_choice(l, D_DIM, "Auto-dim", dim_opts, N(dim_opts),
+	wl_choice(l, D_DIM, T("Auto-dim"), dim_opts, N(dim_opts),
 		  nearest(dim_val, N(dim_val), display_dim_s()));
-	r = wl_choice(l, D_SLEEP, "Auto-sleep", sleep_opts, N(sleep_opts),
+	r = wl_choice(l, D_SLEEP, T("Auto-sleep"), sleep_opts, N(sleep_opts),
 		      nearest(sleep_val, N(sleep_val), display_off_s()));
-	snprintf(r->sub, sizeof(r->sub), "Turns the console off");
-	wl_disabled(l, D_BLUE, "Blue light care");
-	wl_disabled(l, D_READ, "Reading mode");
-	wl_disabled(l, D_COLOR, "Color profiles");
-	r = wl_choice(l, D_MOTION, "Reduce motion", motion_opts,
+	snprintf(r->sub, sizeof(r->sub), "%s", T("Turns the console off"));
+	wl_disabled(l, D_BLUE, T("Blue light care"));
+	wl_disabled(l, D_READ, T("Reading mode"));
+	wl_disabled(l, D_COLOR, T("Color profiles"));
+	r = wl_choice(l, D_MOTION, T("Reduce motion"), motion_opts,
 		      N(motion_opts), motion_level());
-	snprintf(r->sub, sizeof(r->sub), "%s", motion_what[motion_level()]);
+	snprintf(r->sub, sizeof(r->sub), "%s", T(motion_what[motion_level()]));
 	wl_end(l);
 }
 
 static void save_failed(void)
 {
-	set_toast("Could not save the setting");
+	set_toast(T("Could not save the setting"));
 }
 
 static void set_theme(int dark)
@@ -181,7 +184,7 @@ static int display_poll_page(struct page *p)
 }
 
 const struct page_def pd_display = {
-	.name = "Display",
+	.name = N_("Display"),
 	.build = display_build,
 	.act = display_act,
 	.tick_ms = STATE_POLL_MS,

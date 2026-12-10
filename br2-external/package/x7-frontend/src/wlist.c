@@ -13,6 +13,7 @@
 
 #include "app.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "icons.h"
 #include "input.h"
 #include "lift.h"
@@ -227,7 +228,7 @@ struct wrow *wl_choice(struct wlist *l, int id, const char *title,
 	r->flags = WF_CHEVRON;
 	set_text(r->title, sizeof(r->title), title);
 	if (nopts > 0)
-		set_text(r->value, sizeof(r->value), opts[pos]);
+		set_text(r->value, sizeof(r->value), T(opts[pos]));
 	return r;
 }
 
@@ -326,7 +327,7 @@ struct wrow *wl_disabled(struct wlist *l, int id, const char *title)
 
 	r->flags = WF_DISABLED;
 	set_text(r->title, sizeof(r->title), title);
-	set_text(r->value, sizeof(r->value), "Coming soon");
+	set_text(r->value, sizeof(r->value), T("Coming soon"));
 	return r;
 }
 

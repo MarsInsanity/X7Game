@@ -23,6 +23,7 @@
 #include "frametime.h"
 #include "gfx.h"
 #include "ginfo.h"
+#include "i18n.h"
 #include "input.h"
 #include "kbd.h"
 #include "launch.h"
@@ -278,7 +279,8 @@ void draw_frame(double dt)
 			gfx_fill(0, 0, 640, 480, COLOR_BLACK);
 			if (ram_pending)
 				gfx_text_center(320, 231, 16, C_OVL_TEXT2,
-					"Preparing memory, the game starts in a few seconds...");
+					T("Preparing memory, the game starts "
+					  "in a few seconds..."));
 			fb_present(gfx_hi[0], 0, 480);
 			fb_present(gfx_hi[0], 0, 480);
 			prev_hy0 = 0;

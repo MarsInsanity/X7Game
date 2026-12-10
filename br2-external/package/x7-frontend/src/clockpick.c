@@ -10,6 +10,7 @@
 #include "app.h"
 #include "clockpick.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "input.h"
 #include "nav.h"
 #include "sysclock.h"
@@ -98,8 +99,10 @@ static void arrow(int cx, int y, int up, uint16_t c)
 
 static void pick_draw(struct page *p)
 {
-	static const char *const date_names[3] = { "Year", "Month", "Day" };
-	static const char *const time_names[3] = { "Hour", "Minute", "AM/PM" };
+	static const char *const date_names[3] = { N_("Year"), N_("Month"),
+						   N_("Day") };
+	static const char *const time_names[3] = { N_("Hour"), N_("Minute"),
+						   N_("AM/PM") };
 	static const int date_w[3] = { 150, 100, 100 };
 	static const int time_w[2] = { 130, 130 };
 	static const int time12_w[3] = { 120, 120, 120 };
@@ -111,12 +114,12 @@ static void pick_draw(struct page *p)
 	for (f = 0; f < nfields; f++)
 		total += bw[f];
 	/* in line with the breadcrumb above it */
-	gfx_text(10, 80, 20, C_INK, step == 1 ? "First, set the date" :
-		 step == 2 ? "Now set the time" :
-		 mode == PICK_DATE ? "Set the date" : "Set the time");
+	gfx_text(10, 80, 20, C_INK, step == 1 ? T("First, set the date") :
+		 step == 2 ? T("Now set the time") :
+		 mode == PICK_DATE ? T("Set the date") : T("Set the time"));
 	if (step)
-		gfx_text_right(630, 84, 15, C_INK2, step == 1 ? "Step 1 of 2" :
-							       "Step 2 of 2");
+		gfx_text_right(630, 84, 15, C_INK2,
+			       step == 1 ? T("Step 1 of 2") : T("Step 2 of 2"));
 	x = 320 - total / 2;
 	for (f = 0; f < nfields; f++) {
 		int foc = f == field, cx = x + bw[f] / 2;
@@ -129,20 +132,28 @@ static void pick_draw(struct page *p)
 			       bw[f] - (foc ? 6 : 2),
 			       BOX_H - (foc ? 6 : 2), foc ? 11 : 13,
 			       foc ? C_SEL : C_PANEL);
-		gfx_text_center(cx, BOX_Y + 12, 15, C_INK2, names[f]);
+		gfx_text_center(cx, BOX_Y + 12, 15, C_INK2, T(names[f]));
 		arrow(cx, BOX_Y + 44, 1, ac);
 		if (mode == PICK_TIME && f == 2)
-			snprintf(buf, sizeof(buf), "%s", val[2] ? "PM" : "AM");
+			snprintf(buf, sizeof(buf), "%s",
+				 val[2] ? T("PM") : T("AM"));
 		else
 			snprintf(buf, sizeof(buf), f == 0 &&
 				 mode == PICK_DATE ? "%d" : "%02d", val[f]);
-		gfx_text_center(cx, BOX_Y + 72, 48, foc ? C_ACCENT : C_INK,
-				buf);
+		/* the big size has digits and Latin only: a translated
+		 * AM/PM that it lacks goes at 24, on the same middle */
+		if (gfx_text_has(48, buf))
+			gfx_text_center(cx, BOX_Y + 72, 48,
+					foc ? C_ACCENT : C_INK, buf);
+		else
+			gfx_text_center(cx, BOX_Y + 84, 24,
+					foc ? C_ACCENT : C_INK, buf);
 		arrow(cx, BOX_Y + BOX_H - 44, 0, ac);
 		x += bw[f] + BOX_GAP;
 	}
 	gfx_text_center(320, BOX_Y + BOX_H + 28, 15, C_INK2,
-			"Left and Right pick a field, Up and Down change it");
+			T("Left and Right pick a field, Up and Down change "
+			  "it"));
 }
 
 /* the time fields as they are now on the clock */
@@ -178,11 +189,11 @@ static void apply(void)
 				  tm.tm_mday, hour, val[1], 0);
 	}
 	if (rc == -1)
-		set_toast("Could not set the clock");
+		set_toast(T("Could not set the clock"));
 	else if (rc == -2)
-		set_toast("Set, but not saved for the next start");
+		set_toast(T("Set, but not saved for the next start"));
 	else
-		set_toast(mode == PICK_DATE ? "Date set" : "Time set");
+		set_toast(mode == PICK_DATE ? T("Date set") : T("Time set"));
 	if (step == 1 && rc != -1) {
 		step = 2;
 		mode = PICK_TIME;
@@ -222,7 +233,7 @@ static int pick_hints(struct page *p, const char *const **letters,
 		      const char *const **labels)
 {
 	static const char *const l[] = { "B", "A" };
-	static const char *const n[] = { "CANCEL", "SET" };
+	static const char *const n[] = { N_("CANCEL"), N_("SET") };
 
 	*letters = l;
 	*labels = n;
@@ -230,7 +241,7 @@ static int pick_hints(struct page *p, const char *const **letters,
 }
 
 static const struct page_def pd_pick = {
-	.name = "Set",
+	.name = N_("Set"),
 	.key = pick_key,
 	.draw = pick_draw,
 	.hints = pick_hints,

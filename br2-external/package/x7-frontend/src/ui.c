@@ -16,6 +16,7 @@
 #include "games.h"
 #include "gfx.h"
 #include "ginfo.h"
+#include "i18n.h"
 #include "main.h"
 #include "nav.h"
 #include "options.h"
@@ -130,8 +131,11 @@ static void status_text(char *buf, size_t n)
 		} else {
 			if (!h)
 				h = 12;
-			snprintf(hm, sizeof(hm), "%d:%02d%s", h, tm.tm_min,
-				 tm.tm_hour < 12 ? "AM" : "PM");
+			/* the whole time is the key: a language puts its
+			 * mark before the hour */
+			snprintf(hm, sizeof(hm), tm.tm_hour < 12 ?
+				 T("%d:%02dAM") : T("%d:%02dPM"), h,
+				 tm.tm_min);
 		}
 		snprintf(buf, n, "%s%s", hm, pct_on ? "  " : "");
 	}
@@ -182,7 +186,8 @@ static void draw_battery(void)
  * colour, between the L and R shoulder buttons */
 void draw_header(void)
 {
-	static const char *const tabs[] = { "Games", "Apps", "Settings" };
+	static const char *const tabs[] = { N_("Games"), N_("Apps"),
+					    N_("Settings") };
 	char buf[64];
 	int x = 50, i, gap = gfx_text_width(20, "  ");
 
@@ -190,11 +195,14 @@ void draw_header(void)
 	gfx_text_center(25, 13, 20, C_ACCENT, "L");
 	for (i = 0; i < 3; i++) {
 		gfx_text(x, 14, 20, i == nav_tab() ? C_ACCENT : C_INK,
-			 tabs[i]);
-		x += gfx_text_width(20, tabs[i]) + gap;
+			 T(tabs[i]));
+		x += gfx_text_width(20, T(tabs[i])) + gap;
 	}
-	gfx_round_rect(262, 10, 30, 30, 10, C_SEL);
-	gfx_text_center(277, 13, 20, C_ACCENT, "R");
+	/* R 10 px after the tabs, where the English ones put it (262) or
+	 * further right for longer names */
+	x = x - gap + 10 > 262 ? x - gap + 10 : 262;
+	gfx_round_rect(x, 10, 30, 30, 10, C_SEL);
+	gfx_text_center(x + 15, 13, 20, C_ACCENT, "R");
 
 	status_text(buf, sizeof(buf));
 	gfx_text_right(590, 16, 16, C_INK, buf);
@@ -207,13 +215,37 @@ void draw_header(void)
  * character button is drawn in a 20 px circle (#D9D9D9) as before; a
  * word (START, SELECT) goes in a pill (round rect, height 20, radius
  * 10, #D9D9D9) with the word at size 12 centred in it */
+/* one hint group's width: the button (circle or pill) and its label */
+static int hint_w(const char *letter, const char *label)
+{
+	int lw = gfx_text_width(12, T(label));
+
+	return letter[1] ? gfx_text_width(12, letter) + 16 + 5 + lw : 25 + lw;
+}
+
 void draw_hints(const char *const *letters, const char *const *labels,
 		int n)
 {
-	int cursor = 630, i;
+	int cursor, i, total;
 
+	/* a line wider than the screen (a longer language): the group at
+	 * the left goes, then the next; the main action, A at the right,
+	 * stays */
+	for (;;) {
+		total = 10 * (n - 1);
+		for (i = 0; i < n; i++)
+			total += hint_w(letters[i], labels[i]);
+		if (total <= 620 || n <= 1)
+			break;
+		letters++;
+		labels++;
+		n--;
+	}
+	cursor = 630;
 	for (i = n - 1; i >= 0; i--) {
-		int lw = gfx_text_width(12, labels[i]);
+		/* the labels are English keys (N_): translated here */
+		const char *label = T(labels[i]);
+		int lw = gfx_text_width(12, label);
 		int bw, gw, gx, tw;
 
 		if (letters[i][1]) {	/* a word: the pill */
@@ -232,7 +264,7 @@ void draw_hints(const char *const *letters, const char *const *labels,
 			gfx_text_center(gx + 10, 452, 12, C_INK,
 					letters[i]);
 		}
-		gfx_text(gx + bw + 5, 453, 12, C_INK, labels[i]);
+		gfx_text(gx + bw + 5, 453, 12, C_INK, label);
 		cursor = gx - 10;
 	}
 }
@@ -278,33 +310,34 @@ void draw_panel_chrome(int x, int y, int w, int h)
 	gfx_round_rect(x + 2, y + 2, w - 4, h - 4, 8, C_PANEL);
 }
 
-/* the X7DATA repair panel, x7-browser's repair_prompt() text */
+/* the X7DATA repair panel, x7-browser's repair_prompt() text: two
+ * paragraphs, wrapped to the panel; it grows down for a longer language */
+#define REPAIR_W	420
 static void draw_repair(void)
 {
-	static const char *const lines[] = {
-		"X7DATA (your games and saves) was not closed cleanly last",
-		"time, for example because the battery ran out or the",
-		"console hung. It may be damaged, and games may then fail",
-		"to save.",
-		"",
-		"Check and repair it now? It takes about a minute on a",
-		"big card.",
-	};
-	int i;
+	const char *p1 = T("X7DATA (your games and saves) was not closed "
+			   "cleanly last time, for example because the battery "
+			   "ran out or the console hung. It may be damaged, "
+			   "and games may then fail to save.");
+	const char *p2 = T("Check and repair it now? It takes about a minute "
+			   "on a big card.");
+	int n = gfx_text_nlines(15, REPAIR_W, p1) +
+		gfx_text_nlines(15, REPAIR_W, p2) + 1;
+	int h = 20 + 22 * n + 24, y;
 
-	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
-	for (i = 0; i < (int)(sizeof(lines) / sizeof(lines[0])); i++)
-		gfx_text(110, 165 + i * 22, 15, C_INK, lines[i]);
+	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, h > PANEL_H ? h : PANEL_H);
+	y = gfx_text_para(110, 165, 15, 22, REPAIR_W, C_INK, p1);
+	gfx_text_para(110, y + 22, 15, 22, REPAIR_W, C_INK, p2);
 }
 
 /* the empty states */
 static void draw_empty(void)
 {
 	const char *sub = games_share_ready() ?
-		"Copy games to X7DATA/roms/<system> on a PC." :
-		"The data partition (X7DATA) is not ready.";
+		T("Copy games to X7DATA/roms/<system> on a PC.") :
+		T("The data partition (X7DATA) is not ready.");
 
-	gfx_text_center(320, 220, 20, C_INK, "No games yet");
+	gfx_text_center(320, 220, 20, C_INK, T("No games yet"));
 	gfx_text_center(320, 252, 15, C_INK, sub);
 }
 
@@ -313,20 +346,20 @@ static void draw_empty(void)
 void draw_ui(int textvis)
 {
 	static const char *const home_letters[] = { "START", "X", "A" };
-	static const char *const home_labels[] = { "SEARCH", "OPTIONS",
-		"CONFIRM" };
+	static const char *const home_labels[] = { N_("SEARCH"), N_("OPTIONS"),
+		N_("CONFIRM") };
 	static const char *const game_letters[] = { "START", "X", "B",
 		"A" };
-	static const char *const game_labels[] = { "SEARCH", "OPTIONS",
-		"BACK", "CONFIRM" };
+	static const char *const game_labels[] = { N_("SEARCH"), N_("OPTIONS"),
+		N_("BACK"), N_("CONFIRM") };
 	static const char *const opt_letters[] = { "B", "A" };
-	static const char *const opt_labels[] = { "CLOSE", "SELECT" };
+	static const char *const opt_labels[] = { N_("CLOSE"), N_("SELECT") };
 	static const char *const del_letters[] = { "B", "A" };
-	static const char *const del_labels[] = { "CANCEL", "SELECT" };
+	static const char *const del_labels[] = { N_("CANCEL"), N_("SELECT") };
 	static const char *const res_letters[] = { "B", "A" };
-	static const char *const res_labels[] = { "KEYBOARD", "OPEN" };
+	static const char *const res_labels[] = { N_("KEYBOARD"), N_("OPEN") };
 	static const char *const rep_letters[] = { "B", "A" };
-	static const char *const rep_labels[] = { "NOT NOW", "REPAIR" };
+	static const char *const rep_labels[] = { N_("NOT NOW"), N_("REPAIR") };
 	const struct gsystem *s;
 	char buf[160];
 
@@ -358,11 +391,9 @@ void draw_ui(int textvis)
 				gfx_text_fit(buf, sizeof(buf), 20, 600,
 					     s->name);
 				gfx_text_center(320, 367, 20, C_INK, buf);
-				if (s->ngames == 1)
-					snprintf(buf, sizeof(buf), "1 Game");
-				else
-					snprintf(buf, sizeof(buf),
-						 "%d Games", s->ngames);
+				snprintf(buf, sizeof(buf),
+					 i18n_ntr("%d Games", s->ngames),
+					 s->ngames);
 				gfx_text_center(320, 393, 15, C_INK, buf);
 			}
 			draw_rings();

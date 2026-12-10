@@ -1,0 +1,24 @@
+# Translations tools/i18n/gen.py must refuse (each falls back to English).
+# lang	key	translation
+de	%d games	%ld Spiele | %ld Spiele
+de	%s of %s	%ls von %s
+de	Size: %lld KB	Größe: %d KB
+de	Size: %lld KB	Größe: %lld KB %n
+de	%s of %s	%2$s von %1$s
+de	Size: %.1f MB	Größe: %a MB
+de	Could not save the setting	Speichern fehlgeschlagen: %m
+de	Slot %d	Platz %'d
+de	Slot %d	Platz %u
+de	Slot %d	Platz %d %
+de	%d%% used - %s free	%d% belegt - %s frei
+de	%d%% used - %s free	%d%%% belegt - %s frei
+de	Deleted %s	Gelöscht: %y
+de	Deleted %s	Gelöscht: %s und %s
+de	%s of %s	%s von
+de	Emulator: %s	Emulator: %d
+de	Slot %d	Platz %-%d
+de	%d games	%d Spiel | %d Spiele | %d Spiele
+fr	%d games	jeu | %d jeux
+pt-BR	%d games	jogo | %d jogos
+ru	%d games	игра | %d игры | %d игр
+ja	%d games	ゲーム

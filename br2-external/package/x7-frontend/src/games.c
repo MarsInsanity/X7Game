@@ -21,6 +21,7 @@
 
 #include "games.h"
 #include "gamelist.h"
+#include "i18n.h"
 #include "labels.h"
 
 #define SYSTEMS_FILE	"/usr/share/x7game/systems.txt"
@@ -1027,9 +1028,10 @@ const char *games_share_problem(void)
 	if (statvfs(sh, &v))
 		return NULL;
 	if (v.f_flag & ST_RDONLY)
-		return "X7DATA is read-only: games will not save. Check the card on a PC.";
+		return T("X7DATA is read-only: games will not save. Check "
+			 "the card on a PC.");
 	if ((unsigned long long)v.f_bavail * v.f_frsize < SHARE_LOW)
-		return "X7DATA is almost full: games may not save.";
+		return T("X7DATA is almost full: games may not save.");
 	return NULL;
 }
 

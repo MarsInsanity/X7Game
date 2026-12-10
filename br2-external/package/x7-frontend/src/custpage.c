@@ -14,6 +14,7 @@
 #include "custpage.h"
 #include "games.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "input.h"
 #include "nav.h"
 #include "radio.h"
@@ -23,7 +24,8 @@
 #define N(a)	((int)(sizeof(a) / sizeof((a)[0])))
 
 /* the choice's order, and the setting's mode for each */
-static const char *const mode_opts[] = { "All systems", "Per system", "Off" };
+static const char *const mode_opts[] = { N_("All systems"),
+					 N_("Per system"), N_("Off") };
 static const int mode_of[] = { COLORS_AUTO_ALL, COLORS_AUTO_SYSTEMS,
 			       COLORS_AUTO_OFF };
 
@@ -45,21 +47,23 @@ static void custom_build(struct page *p)
 	struct wrow *r;
 
 	wl_begin(l, l->view_top);
-	r = wl_choice(l, C_MODE, "Cartridge colors", mode_opts, N(mode_opts),
+	r = wl_choice(l, C_MODE, T("Cartridge colors"), mode_opts, N(mode_opts),
 		      mode_pos());
-	snprintf(r->sub, sizeof(r->sub), "Automatic colors from the pictures");
+	snprintf(r->sub, sizeof(r->sub), "%s",
+		 T("Automatic colors from the pictures"));
 	if (colors_auto_mode() == COLORS_AUTO_SYSTEMS)
-		wl_row(l, C_SYSTEMS, "Systems", "Which systems have them",
+		wl_row(l, C_SYSTEMS, T("Systems"), T("Which systems have them"),
 		       NULL, WF_CHEVRON);
-	wl_row(l, C_RESET, "Reset cartridge colors",
-	       "Forget the colors picked for single games", NULL, WF_CHEVRON);
+	wl_row(l, C_RESET, T("Reset cartridge colors"),
+	       T("Forget the colors picked for single games"), NULL,
+	       WF_CHEVRON);
 	wl_end(l);
 }
 
 static void set_mode(int pos)
 {
 	if (colors_auto_set_mode(mode_of[pos]))
-		set_toast("Could not save the setting");
+		set_toast(T("Could not save the setting"));
 	/* the carousels show the new colours: every cached answer goes */
 	colors_invalidate();
 }
@@ -94,7 +98,7 @@ static void custom_act(struct page *p, int ev, int id)
 }
 
 const struct page_def pd_custom = {
-	.name = "Customization",
+	.name = N_("Customization"),
 	.build = custom_build,
 	.act = custom_act,
 };
@@ -114,7 +118,7 @@ static void systems_build(struct page *p)
 			wl_toggle(l, 1 + i, s->name, NULL, colors_auto_sys(i));
 	}
 	if (!n)
-		wl_text(l, "No systems with games");
+		wl_text(l, T("No systems with games"));
 	wl_end(l);
 }
 
@@ -123,12 +127,12 @@ static void systems_act(struct page *p, int ev, int id)
 	if (id < 1)
 		return;
 	if (colors_auto_sys_set(id - 1, p->wl.rows[p->wl.focus].on))
-		set_toast("Could not save the setting");
+		set_toast(T("Could not save the setting"));
 	colors_invalidate();
 }
 
 static const struct page_def pd_systems = {
-	.name = "Systems",
+	.name = N_("Systems"),
 	.build = systems_build,
 	.act = systems_act,
 };
@@ -140,34 +144,40 @@ static const struct page_def pd_systems = {
 #define PANEL_W		520
 #define PANEL_H		270
 #define TEXT_X		84
+#define TEXT_W		400	/* the paragraphs' lines */
 
 static int sel;			/* 0 Cancel, 1 Reset */
 
 static void reset_draw(struct page *p)
 {
-	static const char *const rows[2] = { "Cancel",
-					     "Reset cartridge colors" };
-	static const char *const text[] = {
-		"The colors picked for single games are forgotten: those",
-		"games show what the Cartridge colors setting gives them.",
-		"",
-		"The setting itself, the emulators and the games stay.",
-	};
-	int i;
+	static const char *const rows[2] = { N_("Cancel"),
+					     N_("Reset cartridge colors") };
+	const char *p1 = T("The colors picked for single games are "
+			   "forgotten: those games show what the Cartridge "
+			   "colors setting gives them.");
+	const char *p2 = T("The setting itself, the emulators and the games "
+			   "stay.");
+	/* the panel grows down when a language needs more lines */
+	int n = gfx_text_nlines(15, TEXT_W, p1) +
+		gfx_text_nlines(15, TEXT_W, p2) + 1;
+	int extra = 56 + 22 * n + 46 - (PANEL_H - 80), i;
 
-	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
-	gfx_text(TEXT_X, PANEL_Y + 16, 20, C_INK, "Reset cartridge colors?");
-	for (i = 0; i < N(text); i++)
-		gfx_text(TEXT_X, PANEL_Y + 56 + i * 22, 15, C_INK, text[i]);
+	if (extra < 0)
+		extra = 0;
+	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H + extra);
+	gfx_text(TEXT_X, PANEL_Y + 16, 20, C_INK, T("Reset cartridge colors?"));
+	gfx_text_para(TEXT_X, gfx_text_para(TEXT_X, PANEL_Y + 56, 15, 22,
+					    TEXT_W, C_INK, p1) + 22,
+		      15, 22, TEXT_W, C_INK, p2);
 	for (i = 0; i < 2; i++) {
-		int ry = PANEL_Y + PANEL_H - 80 + i * 36;
+		int ry = PANEL_Y + PANEL_H + extra - 80 + i * 36;
 
 		if (i == sel) {
 			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
 				       C_SEL);
-			gfx_text(TEXT_X, ry + 7, 16, C_ACCENT, rows[i]);
+			gfx_text(TEXT_X, ry + 7, 16, C_ACCENT, T(rows[i]));
 		} else {
-			gfx_text(TEXT_X, ry + 7, 16, C_INK, rows[i]);
+			gfx_text(TEXT_X, ry + 7, 16, C_INK, T(rows[i]));
 		}
 	}
 }
@@ -184,8 +194,8 @@ static int reset_key(struct page *p, int k)
 		int bad = colors_reset_choices();
 
 		nav_pop();
-		set_toast(bad ? "Could not reset the cartridge colors" :
-				"Cartridge colors reset");
+		set_toast(bad ? T("Could not reset the cartridge colors") :
+				T("Cartridge colors reset"));
 	} else {
 		nav_pop();
 	}
@@ -196,7 +206,7 @@ static int reset_hints(struct page *p, const char *const **letters,
 		       const char *const **labels)
 {
 	static const char *const l[] = { "B", "A" };
-	static const char *const n[] = { "CANCEL", "SELECT" };
+	static const char *const n[] = { N_("CANCEL"), N_("SELECT") };
 
 	*letters = l;
 	*labels = n;
@@ -204,7 +214,7 @@ static int reset_hints(struct page *p, const char *const **letters,
 }
 
 static const struct page_def pd_reset_colors = {
-	.name = "Reset cartridge colors",
+	.name = N_("Reset cartridge colors"),
 	.key = reset_key,
 	.draw = reset_draw,
 	.hints = reset_hints,

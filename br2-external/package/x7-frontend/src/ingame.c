@@ -36,9 +36,11 @@
 #include "fb.h"
 #include "games.h"
 #include "gfx.h"
+#include "i18n.h"
 #include "ingame.h"
 #include "input.h"
 #include "main.h"
+#include "overlay.h"
 #include "ripple.h"
 #include "toast.h"
 
@@ -70,8 +72,8 @@ enum { IT_CONTINUE, IT_SAVE, IT_LOAD, IT_CHEATS, IT_CONTROLS, IT_NATIVE,
 	IT_EXIT, IT_COUNT };
 
 static const char *const item_name[IT_COUNT] = {
-	"Continue", "Save", "Load", "Cheats", "Controls", "Native Menu",
-	"Exit Game",
+	N_("Continue"), N_("Save"), N_("Load"), N_("Cheats"), N_("Controls"),
+	N_("Native Menu"), N_("Exit Game"),
 };
 
 enum { DONE_NO, DONE_RESUME, DONE_EXIT, DONE_FORCED };
@@ -503,13 +505,13 @@ static void resume_with(struct menu *m, const char *action)
 		return;
 	}
 	if (action) {
-		say(m, "The game can't take commands yet.");
+		say(m, T("The game can't take commands yet."));
 		return;
 	}
 	/* Continue must always work: drop the changes, and say it */
 	for (i = 0; i < m->ncheats; i++)
 		m->cheats[i].on = m->cheats[i].was;
-	say(m, "The game can't take commands: cheats unchanged.");
+	say(m, T("The game can't take commands: cheats unchanged."));
 }
 
 /* ------------------------------------------------------------- drawing */
@@ -683,7 +685,7 @@ static void draw_top(struct menu *m)
 
 		draw_row(m, y, i == m->top);
 		gfx_text(20, y + 14, 20, C_OVL_TEXT, m->app && it == IT_EXIT ?
-			 "Exit App" : item_name[it]);
+			 T("Exit App") : T(item_name[it]));
 		if (it >= IT_SAVE && it <= IT_CONTROLS)
 			gfx_text_right(PANEL_W - 15, y + 14, 20, C_OVL_TEXT, ">");
 	}
@@ -710,33 +712,36 @@ static void draw_slots(struct menu *m)
 {
 	int i, first, n = slot_rows(m);
 
-	draw_title(m->page == PAGE_SAVE ? "Save" : "Load", m->sel, n);
+	draw_title(m->page == PAGE_SAVE ? T("Save") : T("Load"), m->sel, n);
 	if (!m->pattern) {
-		gfx_text(20, SUB_Y + 14, 16, C_OVL_TEXT2, "Not available yet");
+		gfx_text(20, SUB_Y + 14, 16, C_OVL_TEXT2,
+			 T("Not available yet"));
 		return;
 	}
 	first = scroll_to(m, n);
 	for (i = first; i < n && i < first + SUB_ROWS; i++) {
 		int slot = row_slot(m, i), y = SUB_Y + (i - first) * ROW_H;
 		int grey = m->page == PAGE_LOAD && !m->used[slot];
-		char name[32], when[32] = "Empty";
+		char name[32], when[32];
 		struct tm tm;
 
+		snprintf(when, sizeof(when), "%s", T("Empty"));
 		draw_row(m, y, i == m->sel);
 		if (slot)
-			snprintf(name, sizeof(name), "Slot %d", slot);
+			snprintf(name, sizeof(name), T("Slot %d"), slot);
 		else
-			snprintf(name, sizeof(name), "Quick save");
+			snprintf(name, sizeof(name), "%s", T("Quick save"));
 		gfx_text(20, y + 14, 20, grey ? C_OVL_TEXT3 : C_OVL_TEXT, name);
 		if (!slot)
 			gfx_text(28 + gfx_text_width(20, name), y + 20, 12,
-				 i == m->sel ? C_OVL_HI : C_OVL_TEXT2, "slot 0");
+				 i == m->sel ? C_OVL_HI : C_OVL_TEXT2,
+				 T("slot 0"));
 		if (m->used[slot]) {
 			localtime_r(&m->when[slot], &tm);
 			/* without a clock battery the time may never have
 			 * been set: no date rather than a wrong one */
 			if (tm.tm_year + 1900 < 2025)
-				snprintf(when, sizeof(when), "Saved");
+				snprintf(when, sizeof(when), "%s", T("Saved"));
 			else
 				strftime(when, sizeof(when), "%d %b %H:%M",
 					 &tm);
@@ -749,17 +754,17 @@ static void draw_slots(struct menu *m)
 
 static void draw_overwrite(struct menu *m)
 {
-	static const char *const answer[2] = { "No", "Yes" };
+	static const char *const answer[2] = { N_("No"), N_("Yes") };
 	char title[32];
 	int i;
 
-	snprintf(title, sizeof(title), "Overwrite slot %d?", m->slot);
+	snprintf(title, sizeof(title), T("Overwrite slot %d?"), m->slot);
 	draw_title(title, -1, 0);
 	for (i = 0; i < 2; i++) {
 		int y = SUB_Y + i * ROW_H;
 
 		draw_row(m, y, i == m->sel);
-		gfx_text(20, y + 14, 20, C_OVL_TEXT, answer[i]);
+		gfx_text(20, y + 14, 20, C_OVL_TEXT, T(answer[i]));
 	}
 }
 
@@ -777,8 +782,8 @@ static void draw_no_cheats(struct menu *m)
 	char path[4200];
 	size_t n;
 
-	gfx_text(20, SUB_Y + 14, 16, C_OVL_TEXT2, "No cheats for this game");
-	gfx_text(20, SUB_Y + 54, 15, C_OVL_TEXT2, "Cheat files go here:");
+	gfx_text(20, SUB_Y + 14, 16, C_OVL_TEXT2, T("No cheats for this game"));
+	gfx_text(20, SUB_Y + 54, 15, C_OVL_TEXT2, T("Cheat files go here:"));
 	if (!m->cheat_file) {
 		snprintf(path, sizeof(path), "%s", m->retroarch ?
 			 "X7DATA/cheats/<core name>/<game>.cht" :
@@ -806,7 +811,7 @@ static void draw_cheats(struct menu *m)
 {
 	int i, first;
 
-	draw_title("Cheats", m->sel, m->ncheats);
+	draw_title(T("Cheats"), m->sel, m->ncheats);
 	if (!m->ncheats) {
 		draw_no_cheats(m);
 		return;
@@ -826,33 +831,33 @@ static void draw_cheats(struct menu *m)
 				     c->desc);
 		gfx_text_right(PANEL_W - 15, y + 17, 15,
 			       c->on || i == m->sel ? C_OVL_TEXT : C_OVL_TEXT2,
-			       c->on ? "On" : "Off");
+			       c->on ? T("On") : T("Off"));
 	}
 }
 
 static void draw_controls(struct menu *m)
 {
 	static const char *const ra[][2] = {
-		{ "FN (tap)", "this menu" },
-		{ "FN + X", "RetroArch menu" },
-		{ "FN + START", "quit the game" },
-		{ "FN + R1", "save state" },
-		{ "FN + L1", "load state" },
-		{ "FN + left / right", "state slot - / +" },
-		{ "FN + R2", "fast forward" },
-		{ "FN + Y", "screenshot" },
-		{ "FN + B", "pause" },
-		{ "FN + SELECT", "reset" },
+		{ N_("FN (tap)"), N_("this menu") },
+		{ N_("FN + X"), N_("RetroArch menu") },
+		{ N_("FN + START"), N_("quit the game") },
+		{ N_("FN + R1"), N_("save state") },
+		{ N_("FN + L1"), N_("load state") },
+		{ N_("FN + left / right"), N_("state slot - / +") },
+		{ N_("FN + R2"), N_("fast forward") },
+		{ N_("FN + Y"), N_("screenshot") },
+		{ N_("FN + B"), N_("pause") },
+		{ N_("FN + SELECT"), N_("reset") },
 		{ NULL, NULL },
 	};
 	static const char *const psx[][2] = {
-		{ "FN (tap)", "this menu" },
-		{ "B", "Cross" },
-		{ "A", "Circle" },
-		{ "X", "Triangle" },
-		{ "Y", "Square" },
-		{ "L1 / R1", "L1 / R1" },
-		{ "L2 / R2", "L2 / R2" },
+		{ N_("FN (tap)"), N_("this menu") },
+		{ "B", N_("Cross") },
+		{ "A", N_("Circle") },
+		{ "X", N_("Triangle") },
+		{ "Y", N_("Square") },
+		{ N_("L1 / R1"), N_("L1 / R1") },
+		{ N_("L2 / R2"), N_("L2 / R2") },
 		{ "SELECT", "SELECT" },
 		{ "START", "START" },
 		{ "D-pad", "D-pad" },
@@ -861,12 +866,12 @@ static void draw_controls(struct menu *m)
 	const char *const (*line)[2] = m->retroarch ? ra : psx;
 	int i;
 
-	draw_title("Controls", -1, 0);
+	draw_title(T("Controls"), -1, 0);
 	for (i = 0; line[i][0]; i++) {
 		int y = SUB_Y + 8 + i * 28;
 
-		gfx_text(20, y, 15, C_OVL_TEXT, line[i][0]);
-		gfx_text_right(PANEL_W - 15, y, 15, C_OVL_HI, line[i][1]);
+		gfx_text(20, y, 15, C_OVL_TEXT, T(line[i][0]));
+		gfx_text_right(PANEL_W - 15, y, 15, C_OVL_HI, T(line[i][1]));
 	}
 }
 
@@ -896,14 +901,15 @@ static void draw_menu(struct menu *m)
 	case PAGE_CONTROLS:	draw_controls(m);	break;
 	}
 	if (m->page != PAGE_CONTROLS)
-		right = draw_hint(right, "A", "OPEN");
-	draw_hint(right, "B", "BACK");
+		right = draw_hint(right, "A", T("OPEN"));
+	draw_hint(right, "B", T("BACK"));
 	if (m->toast[0]) {
 		gfx_set_clip(0, 0, 640, 480);
 		toast_draw_at(m->toast, toast_alpha_at(m->toast_from,
 						       m->toast_until),
 			      C_OVL_PILL, C_INK);
 	}
+	overlay_menu_draw();
 	fb_overlay_show(gfx_hi[0]);
 	m->dirty = 0;
 }
@@ -1077,6 +1083,10 @@ static void menu_loop(struct menu *m, struct game *g)
 			m->done = DONE_FORCED;
 			break;
 		}
+		/* a VOL or FN+VOL step while the menu is up: the pill, as
+		 * the frontend and the emulators show it */
+		if (overlay_menu_tick(&wait))
+			m->dirty = 1;
 		if (m->dirty)
 			draw_menu(m);
 		k = watch_wait_ms();
@@ -1180,7 +1190,9 @@ void ingame_menu(struct game *g)
 			gfx_set_clip(0, 0, 640, 480);
 			read_info(&m);
 			read_cheats(&m);
+			overlay_menu_open();
 			menu_loop(&m, g);
+			overlay_menu_close();
 		}
 	}
 

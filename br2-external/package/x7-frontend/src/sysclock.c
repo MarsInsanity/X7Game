@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include "bootfile.h"
+#include "i18n.h"
 #include "sysclock.h"
 #include "sysconf.h"
 #ifdef X7_HEADLESS
@@ -59,7 +60,11 @@ int sysclock_is_set(const struct tm *tm)
 
 int sysclock_24h(void)
 {
-	return sysconf_get_bool(SC_CLOCK_24H, 0);
+	/* the user's choice when there is one (the 24-hour switch writes
+	 * it; Reset all settings removes it), else the language's habit:
+	 * 12 hours in English, 24 in the others */
+	return sysconf_get_bool(SC_CLOCK_24H,
+				strcmp(i18n_id(i18n_current()), "en") != 0);
 }
 
 int sysclock_days_in(int year, int month)
