@@ -8,6 +8,13 @@ level filled from the bottom in #6A5EE0 and a 24 px white icon near the
 bottom (speaker with waves by level, crossed out at 0 %, or a sun for
 brightness).
 
+Those three colours follow the user's accent when x7-launch exports it
+(from the frontend's /run/x7-accent.state): X7_OSD_FILL for the level,
+X7_OSD_TRACK for the bar and X7_OSD_TEXT for the icon, each RRGGBB. They
+are read once at start and turned into RGB565 with the same rounding as
+the constants; a variable that is missing or not exactly six hex digits
+keeps its colour above. The battery's amber and red never change.
+
 The pill shows at once, stays 1.5 s after the last change (monotonic time,
 so frame skipping does not matter) and fades over 200 ms. It is drawn into
 the frame that is about to be flipped, after the game picture and
@@ -157,7 +164,7 @@ index 5b37bec..01a4736 100644
     { "SEEK_REPLAY",command_seek_replay, "<frame number>"},
  
 diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
-index 7b225f7..5e3f9d9 100644
+index 7b225f7..e4a86d0 100644
 --- a/gfx/drivers/x7fb_gfx.c
 +++ b/gfx/drivers/x7fb_gfx.c
 @@ -52,6 +52,9 @@
@@ -170,7 +177,7 @@ index 7b225f7..5e3f9d9 100644
  
  #define likely(x)   __builtin_expect(!!(x), 1)
  #define unlikely(x) __builtin_expect(!!(x), 0)
-@@ -60,6 +63,29 @@
+@@ -60,6 +63,36 @@
  #define X7FB_MAX_H      480
  #define X7FB_NUM_GLYPHS 256
  #define X7FB_FONT_SCALE 2
@@ -196,11 +203,18 @@ index 7b225f7..5e3f9d9 100644
 +#define X7FB_PILL_WHITE   0xEF7E /* #F0F0F4 */
 +#define X7FB_PILL_AMBER   0xF524 /* #F5A524: battery above 10 % */
 +#define X7FB_PILL_RED     0xE249 /* #E5484D: battery at 10 % or below */
++/* The colours drawn: the user's accent, which x7-launch exports from
++ * the frontend's /run/x7-accent.state as X7_OSD_FILL, X7_OSD_TRACK and
++ * X7_OSD_TEXT (RRGGBB), read once at start; else the constants above.
++ * The battery's amber and red stay. */
++static uint16_t x7fb_osd_fill  = X7FB_PILL_FILL;
++static uint16_t x7fb_osd_track = X7FB_PILL_SURFACE;
++static uint16_t x7fb_osd_text  = X7FB_PILL_WHITE;
 +
  /* X7 Game's GMA hardware upscaling (kernel patch 0019), used only when the
   * system turned it on (x7game.cfg fb_hwscale=1 makes S32x7display create
   * X7FB_HWSCALE_ON) */
-@@ -115,6 +141,20 @@ typedef struct x7fb_video
+@@ -115,6 +148,20 @@ typedef struct x7fb_video
     uint32_t line[X7FB_MAX_W / 2];    /* one scaled output row (cached memory) */
     unsigned menu_w, menu_h;
     uint16_t menu_texture[X7FB_MAX_W * X7FB_MAX_H];
@@ -221,7 +235,7 @@ index 7b225f7..5e3f9d9 100644
  } x7fb_video_t;
  
  static INLINE uint16_t x7fb_xrgb8888_to_rgb565(uint32_t p)
-@@ -483,6 +523,521 @@ static void x7fb_blit_text(x7fb_video_t *vid, const char *str)
+@@ -483,6 +530,573 @@ static void x7fb_blit_text(x7fb_video_t *vid, const char *str)
     }
  }
  
@@ -379,8 +393,59 @@ index 7b225f7..5e3f9d9 100644
 +static uint16_t x7fb_pill_fill_colour(int kind, int percent)
 +{
 +   if (kind != 2)
-+      return X7FB_PILL_FILL;
++      return x7fb_osd_fill;
 +   return percent <= 10 ? X7FB_PILL_RED : X7FB_PILL_AMBER;
++}
++
++/* exactly six hex digits, RRGGBB, as 0xRRGGBB; -1 for anything else */
++static long x7fb_osd_hex(const char *s)
++{
++   long v = 0;
++   int i;
++
++   if (!s)
++      return -1;
++   for (i = 0; i < 6; i++)
++   {
++      char c = s[i];
++      int d;
++
++      if (c >= '0' && c <= '9')
++         d = c - '0';
++      else if (c >= 'a' && c <= 'f')
++         d = c - 'a' + 10;
++      else if (c >= 'A' && c <= 'F')
++         d = c - 'A' + 10;
++      else
++         return -1;   /* also the end of a shorter string */
++      v = v * 16 + d;
++   }
++   return s[6] ? -1 : v;
++}
++
++/* 0xRRGGBB in RGB565, rounded as the constants above were made */
++static uint16_t x7fb_osd_rgb565(long v)
++{
++   int r = (int)((v >> 16) & 255) * 31 + 127;
++   int g = (int)((v >> 8) & 255) * 63 + 127;
++   int b = (int)(v & 255) * 31 + 127;
++
++   return (uint16_t)(((r / 255) << 11) | ((g / 255) << 5) | (b / 255));
++}
++
++/* one colour from the environment, or def */
++static uint16_t x7fb_osd_env(const char *name, uint16_t def)
++{
++   long v = x7fb_osd_hex(getenv(name));
++
++   return v < 0 ? def : x7fb_osd_rgb565(v);
++}
++
++static void x7fb_osd_accent(void)
++{
++   x7fb_osd_fill  = x7fb_osd_env("X7_OSD_FILL", X7FB_PILL_FILL);
++   x7fb_osd_track = x7fb_osd_env("X7_OSD_TRACK", X7FB_PILL_SURFACE);
++   x7fb_osd_text  = x7fb_osd_env("X7_OSD_TEXT", X7FB_PILL_WHITE);
 +}
 +
 +/* the pill's outline and its icons, made once */
@@ -410,6 +475,7 @@ index 7b225f7..5e3f9d9 100644
 +   /* Nothing is up before the first command: the frame then costs one
 +    * compare until x7-hwmon sends a level. */
 +   vid->pill_done = true;
++   x7fb_osd_accent();
 +
 +   /* 0: muted, 1..3: the waves by level, 4: brightness, 5: battery */
 +   x7fb_pill_speaker(vid->pill_icon[0]);
@@ -457,14 +523,14 @@ index 7b225f7..5e3f9d9 100644
 +         iy >= 0 && iy < X7FB_PILL_ICON &&
 +         vid->pill_icon[band][iy * X7FB_PILL_ICON + ix])
 +   {
-+      *out = X7FB_PILL_WHITE;
++      *out = x7fb_osd_text;
 +      return 1;
 +   }
 +
 +   fill_top = x7fb_pill_fill_top(vid->pill_percent);
 +   *out = py >= fill_top ?
 +         x7fb_pill_fill_colour(vid->pill_kind, vid->pill_percent) :
-+         X7FB_PILL_SURFACE;
++         x7fb_osd_track;
 +   return 1;
 +}
 +
@@ -743,7 +809,7 @@ index 7b225f7..5e3f9d9 100644
  static void x7fb_gfx_free(void *data)
  {
     x7fb_video_t *vid = (x7fb_video_t*)data;
-@@ -684,6 +1239,8 @@ static void *x7fb_gfx_init(const video_info_t *video,
+@@ -684,6 +1298,8 @@ static void *x7fb_gfx_init(const video_info_t *video,
        goto error;
     }
  
@@ -752,7 +818,7 @@ index 7b225f7..5e3f9d9 100644
     x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2, false, false);
     RARCH_LOG("[x7fb] %ux%u RGB565 framebuffer, line %u bytes, %s.\n",
           vid->screen_w, vid->screen_h, vid->line_length,
-@@ -703,6 +1260,9 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -703,6 +1319,9 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
     bool menu_is_alive = false;
     bool drawn         = false;
     bool msg_changed;
@@ -762,7 +828,7 @@ index 7b225f7..5e3f9d9 100644
  
     if (unlikely(!vid))
        return true;
-@@ -730,6 +1290,16 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -730,6 +1349,16 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
     menu_driver_frame(menu_is_alive, video_info);
  #endif
  
@@ -779,7 +845,7 @@ index 7b225f7..5e3f9d9 100644
     /* RetroArch passes "" when there is no message. The text is drawn over
      * the picture, so a message that appears, changes or goes away needs a
      * full redraw to erase the old text. */
-@@ -745,8 +1315,24 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -745,8 +1374,24 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
           x7fb_set_output(vid, width, height, vid->rgb32, false);
        vid->was_in_menu = false;
  
@@ -805,7 +871,7 @@ index 7b225f7..5e3f9d9 100644
        {
           /* While the game is paused, RetroArch hands over the same cached
            * frame 60 times a second: draw it once. The same pointer and size
-@@ -766,7 +1352,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -766,7 +1411,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
                    width  == vid->last_w     &&
                    height == vid->last_h     &&
                    pitch  == vid->last_pitch &&
@@ -815,7 +881,7 @@ index 7b225f7..5e3f9d9 100644
           }
  
           if (likely(!skip))
-@@ -793,7 +1380,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -793,7 +1439,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
        /* RGUI uploads a new texture only when the menu changed (it is drawn
         * on the next call): redraw only then, after an output change
         * (need_clear, also set on entering the menu) or for a new message */
@@ -825,7 +891,7 @@ index 7b225f7..5e3f9d9 100644
        {
           x7fb_begin_draw(vid);
           x7fb_blit(vid, vid->menu_texture, vid->menu_w, vid->menu_h,
-@@ -804,19 +1392,41 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -804,19 +1451,41 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
        }
     }
  
@@ -872,7 +938,7 @@ index 7b225f7..5e3f9d9 100644
        uint8_t *drawing = vid->draw;
  
        if (vid->pages == 2)
-@@ -824,10 +1434,26 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -824,10 +1493,26 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
           x7fb_begin_draw(vid);
           vid->draw = x7fb_page(vid, vid->back ^ 1);
        }

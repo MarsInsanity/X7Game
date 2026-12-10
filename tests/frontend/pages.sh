@@ -54,6 +54,10 @@ fi
 if [ -f "$PGDIR/g3core.sh" ]; then
 	. "$PGDIR/g3core.sh"
 fi
+# the UI sounds and Settings > Sound (also runs alone)
+if [ -f "$PGDIR/sound.sh" ]; then
+	. "$PGDIR/sound.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then

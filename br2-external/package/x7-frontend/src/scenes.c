@@ -17,6 +17,7 @@
 #include "r3d.h"
 #include "scene.h"
 #include "scenes.h"
+#include "sfx.h"
 #include "views.h"
 
 /* ---------------------------------------------------------- easing etc. */
@@ -710,6 +711,41 @@ int build_home_off2(struct r3d_item *items, int cap, float t)
 #define DROP_CM		90.0f
 #define RISE_PX		200.0f	/* the console's rise/slide, lo px */
 
+/* The cartridge's sounds, once each per launch and per return: on the
+ * launch it slides as it starts to drop and clicks as the steps seat it;
+ * on the return it clicks as it comes loose and slides as it rises out.
+ * Reduce motion Max has no stage, and no sound for one. */
+static void stage_sounds(float t)
+{
+	static int st = -1, slid, clicked;
+
+	if (state != st) {
+		st = state;
+		slid = clicked = 0;
+	}
+	if (motion_level() == MOTION_MAX)
+		return;
+	if (state == ST_LAUNCH) {
+		if (!slid && t >= L_DROP0) {
+			slid = 1;
+			sfx_play(SFX_SLIDE);
+		}
+		if (!clicked && t >= L_STEPS0 + stage_steps()) {
+			clicked = 1;
+			sfx_play(SFX_CLICK);
+		}
+	} else if (state == ST_RETURN) {
+		if (!clicked && t >= R_CRT) {
+			clicked = 1;
+			sfx_play(SFX_CLICK);
+		}
+		if (!slid && t >= R_CRT + stage_steps()) {
+			slid = 1;
+			sfx_play(SFX_SLIDE);
+		}
+	}
+}
+
 int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 {
 	struct x7_system *s = games_model(cur_sys);
@@ -725,6 +761,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 	*crt = 0;
 	if (!s)
 		return 0;
+	stage_sounds(t);
 
 	if (state == ST_LAUNCH) {
 		/* 1. the game carousel leaves: the sides slide out (x +-200

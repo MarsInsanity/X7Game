@@ -118,8 +118,16 @@ void status_tick(void)
 	}
 }
 
-/* "<h:mm><AM|PM>  <pct>%". There is no clock battery: before 2025 the
- * time is not set, so it is left out and only the battery is shown */
+/* the time is in the status bar only when the user asked (Settings >
+ * System > Time & date): there is no clock battery, so it is often wrong */
+int ui_clock_shown(void)
+{
+	return sysconf_get_bool(SC_CLOCK_SHOW, 0);
+}
+
+/* "<h:mm><AM|PM>  <pct>%". There is no clock battery: the time shows only
+ * when it is switched on, and before 2025 (not set) not even then; the
+ * battery alone is the rest */
 static void status_text(char *buf, size_t n)
 {
 	struct tm tm;
@@ -128,6 +136,9 @@ static void status_text(char *buf, size_t n)
 	int pct_on = cap_pct >= 0 && sysconf_get_bool(SC_BATTERY_PCT, 1);
 
 	buf[0] = 0;
+	minute = -1;
+	if (!ui_clock_shown())
+		goto pct;
 	sysclock_now(&tm);
 	minute = tm.tm_min;
 	if (sysclock_is_set(&tm)) {
@@ -147,6 +158,7 @@ static void status_text(char *buf, size_t n)
 		}
 		snprintf(buf, n, "%s%s", hm, pct_on ? "  " : "");
 	}
+pct:
 	if (pct_on) {
 		char pct[16];
 

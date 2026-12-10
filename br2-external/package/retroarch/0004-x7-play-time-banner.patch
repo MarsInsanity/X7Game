@@ -6,7 +6,9 @@ shortly after). The banner is language-neutral because the fonts and the
 UI are not: a 200x48 rounded banner 24 px from the top (radius 24, the
 pill's #2C2C33), a pre-rasterised white hourglass and the minutes as large
 seven-segment digits with a drawn prime (U+2032 is not in the fonts). The
-digits and the prime are #6A5EE0 when 2 minutes or less are left.
+digits and the prime are #6A5EE0 when 2 minutes or less are left. These
+are the pill's colours, so they follow the user's accent the same way
+(X7_OSD_TRACK, X7_OSD_TEXT, X7_OSD_FILL; see 0003).
 
 It shows at once, stays 4 s and fades over 300 ms, counted with monotonic
 time so frame skipping does not matter. It is drawn beside the volume
@@ -156,10 +158,10 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
 +#define X7FB_TIMER_PRIME_W 5
 +#define X7FB_TIMER_PRIME_H 10
 +#define X7FB_TIMER_PRIME_Y 8
- 
- /* X7 Game's GMA hardware upscaling (kernel patch 0019), used only when the
-  * system turned it on (x7game.cfg fb_hwscale=1 makes S32x7display create
-@@ -155,6 +176,22 @@
+ /* The colours drawn: the user's accent, which x7-launch exports from
+  * the frontend's /run/x7-accent.state as X7_OSD_FILL, X7_OSD_TRACK and
+  * X7_OSD_TEXT (RRGGBB), read once at start; else the constants above.
+@@ -162,6 +183,22 @@
     bool pill_back_valid;             /* pill_back is the clean page */
     int pill_back_x, pill_back_y, pill_back_w, pill_back_h;
     uint16_t pill_back[X7FB_PILL_BACK_W * X7FB_PILL_BACK_H];
@@ -182,7 +184,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
  } x7fb_video_t;
  
  static INLINE uint16_t x7fb_xrgb8888_to_rgb565(uint32_t p)
-@@ -1038,6 +1075,413 @@
+@@ -1097,6 +1134,413 @@
  #endif
  }
  
@@ -314,7 +316,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
 +   int dx = cx + 34;
 +   int prime_x = dx + n * X7FB_TIMER_STRIDE + 1;
 +   uint16_t digit_col = vid->timer_minutes <= 2 ?
-+         X7FB_PILL_FILL : X7FB_PILL_WHITE;
++         x7fb_osd_fill : x7fb_osd_text;
 +   int ix, iy;
 +
 +   if (px < 0 || px >= X7FB_TIMER_W || py < 0 || py >= X7FB_TIMER_H)
@@ -328,7 +330,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
 +         iy >= 0 && iy < X7FB_TIMER_ICON_H &&
 +         vid->timer_glass[iy * X7FB_TIMER_ICON_W + ix])
 +   {
-+      *out = X7FB_PILL_WHITE;
++      *out = x7fb_osd_text;
 +      return 1;
 +   }
 +   if (py >= X7FB_TIMER_DIGIT_Y && py < X7FB_TIMER_DIGIT_Y + X7FB_TIMER_DIGIT_H &&
@@ -357,7 +359,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
 +      return 1;
 +   }
 +
-+   *out = X7FB_PILL_SURFACE;
++   *out = x7fb_osd_track;
 +   return 1;
 +}
 +
@@ -596,7 +598,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
  static void x7fb_gfx_free(void *data)
  {
     x7fb_video_t *vid = (x7fb_video_t*)data;
-@@ -1240,6 +1684,7 @@
+@@ -1299,6 +1743,7 @@
     }
  
     x7fb_pill_init(vid);
@@ -604,7 +606,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
  
     x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2, false, false);
     RARCH_LOG("[x7fb] %ux%u RGB565 framebuffer, line %u bytes, %s.\n",
-@@ -1263,6 +1708,9 @@
+@@ -1322,6 +1767,9 @@
     bool pill_on          = false;
     bool pill_page_needed = false;
     int pill_alpha        = 255;
@@ -614,7 +616,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
  
     if (unlikely(!vid))
        return true;
-@@ -1299,6 +1747,12 @@
+@@ -1358,6 +1806,12 @@
              vid->pill_kind != vid->pill_shown_kind ||
              vid->pill_percent != vid->pill_shown_percent)
           : vid->pill_shown;
@@ -627,7 +629,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
  
     /* RetroArch passes "" when there is no message. The text is drawn over
      * the picture, so a message that appears, changes or goes away needs a
-@@ -1321,7 +1775,9 @@
+@@ -1380,7 +1834,9 @@
         * pass 0x0 and a zero pitch with it; then the last size is the one to
         * draw. Only a size the core did give has to match, so a window
         * change still stops the reuse. */
@@ -638,7 +640,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
              vid->last_frame &&
              (width  == 0 || width  == vid->last_w) &&
              (height == 0 || height == vid->last_h)))
-@@ -1353,7 +1809,8 @@
+@@ -1412,7 +1868,8 @@
                    height == vid->last_h     &&
                    pitch  == vid->last_pitch &&
                    hash   == vid->last_hash &&
@@ -648,7 +650,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
           }
  
           if (likely(!skip))
-@@ -1381,7 +1838,8 @@
+@@ -1440,7 +1897,8 @@
         * on the next call): redraw only then, after an output change
         * (need_clear, also set on entering the menu) or for a new message */
        if (vid->menu_dirty || vid->need_clear || msg_changed ||
@@ -658,7 +660,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
        {
           x7fb_begin_draw(vid);
           x7fb_blit(vid, vid->menu_texture, vid->menu_w, vid->menu_h,
-@@ -1400,12 +1858,16 @@
+@@ -1459,12 +1917,16 @@
           x7fb_blit_text(vid, msg);
        strlcpy(vid->last_msg, msg, sizeof(vid->last_msg));
        {
@@ -676,7 +678,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
           if (pill_on)
           {
              x7fb_pill_capture(vid);
-@@ -1417,10 +1879,21 @@
+@@ -1476,10 +1938,21 @@
           }
           else if (pill_was_shown)
              x7fb_pill_erase_bars(vid);
@@ -699,7 +701,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
     {
        /* The core repeated its frame or the game is paused: write what
         * changed straight onto the page on the screen; the hidden one
-@@ -1453,6 +1926,24 @@
+@@ -1512,6 +1985,24 @@
              vid->pill_shown_alpha = pill_alpha;
           }
        }

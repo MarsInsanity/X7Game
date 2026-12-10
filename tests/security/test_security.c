@@ -91,6 +91,13 @@ static void fresh(void)
 	CHECK(sec_init() == 0);
 }
 
+/* the temp file a write of SEC_FILE goes through: "<file>.tmp", not a dot
+ * file (security.c's tmp_path()); fresh() removes it too */
+static void sec_tmp(char *dst, size_t n)
+{
+	snprintf(dst, n, "%s.tmp", SEC_FILE);
+}
+
 static void hex_of(const char *digits, const char *salt_hex, int iters,
 		   char *out)
 {
@@ -359,8 +366,10 @@ static void test_attempts(void)
 	 * without being counted */
 	sec_clock_override(NOON + 31);
 	CHECK(sec_wait_s() == 0);
+	CHECK(sec_tries_left() == 1);	/* the one try taken, not "0" */
 	CHECK(sec_verify_pin("0000") == SEC_WAIT);
 	CHECK(sec_wait_s() == 60);
+	CHECK(sec_tries_left() == 0);
 	CHECK(sec_verify_pin("0000") == SEC_WAIT);
 	CHECK(sec_wait_s() == 60);
 
@@ -409,22 +418,27 @@ static void test_block_mode(void)
 	CHECK(!sec_native_menu_allowed());
 	CHECK(sec_mode() == SEC_MODE_BLOCK);
 
-	/* nothing blocked: all of it shows, apps included */
+	/* nothing blocked: all of it shows, except the two built-in
+	 * emulators, which are never available in child mode whatever the
+	 * lists say (the owner's decision) */
 	CHECK(sec_system_visible("nes"));
 	CHECK(sec_game_visible("nes", "Mario.nes"));
-	CHECK(sec_app_visible("retroarch"));
-	CHECK(sec_app_visible("pcsx4all"));
-
-	/* an app the parent hides in child mode */
-	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
-	CHECK(!sec_app_rule("retroarch"));
 	CHECK(!sec_app_visible("retroarch"));
-	CHECK(sec_app_visible("pcsx4all"));
+	CHECK(!sec_app_visible("pcsx4all"));
+	CHECK(sec_app_visible("mupen64"));
+
+	/* an app the parent hides in child mode: the list is what the
+	 * switch says, the refusal is the decision */
+	CHECK(sec_app_set("mupen64", 0) == SEC_OK);
+	CHECK(!sec_app_rule("mupen64"));
+	CHECK(!sec_app_visible("mupen64"));
+	CHECK(sec_app_set("mupen64", 1) == SEC_OK);
+	CHECK(sec_app_visible("mupen64"));
+	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
+	CHECK(!sec_app_rule("retroarch"));	/* the list took it */
+	CHECK(!sec_app_visible("retroarch"));	/* never visible anyway */
 	CHECK(sec_list_count(SEC_LIST_APP) == 1);
 	CHECK_STR(sec_list_item(SEC_LIST_APP, 0), "retroarch");
-	CHECK(sec_app_set("retroarch", 1) == SEC_OK);
-	CHECK(sec_app_visible("retroarch"));
-	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
 
 	/* a blocked system hides its games with it */
 	CHECK(sec_system_set("nes", 0) == SEC_OK);
@@ -453,8 +467,8 @@ static void test_block_mode(void)
 	CHECK(sec_child_on());
 	CHECK(!sec_game_visible("snes", "Zelda.sfc"));
 	CHECK(!sec_game_visible("psx", "Final Fantasy, Disc 1/cue.cue"));
-	CHECK(!sec_app_visible("retroarch"));
-	CHECK(sec_app_visible("pcsx4all"));
+	CHECK(!sec_app_visible("retroarch"));	/* blocked, and never anyway */
+	CHECK(!sec_app_visible("pcsx4all"));	/* never available */
 	CHECK(sec_list_count(SEC_LIST_APP) == 1);
 	CHECK_STR(sec_list_item(SEC_LIST_APP, 0), "retroarch");
 	CHECK(sec_list_count(SEC_LIST_GAME) == 2);
@@ -487,14 +501,18 @@ static void test_allow_mode(void)
 	CHECK(!sec_app_visible("retroarch"));
 	CHECK(!sec_app_visible("pcsx4all"));
 
-	/* apps are chosen on their own; the tab lives while one is visible */
+	/* apps are chosen on their own; the tab lives while one is visible.
+	 * The two built-in emulators stay hidden whatever the allow list
+	 * says (the owner's decision): the list is what the switch
+	 * recorded, the refusal is the decision */
 	CHECK(sec_app_set("retroarch", 1) == SEC_OK);
-	CHECK(sec_app_visible("retroarch"));
+	CHECK(!sec_app_visible("retroarch"));	/* never in child mode */
 	CHECK(!sec_app_visible("pcsx4all"));
-	CHECK(sec_list_count(SEC_LIST_APP) == 1);
-	CHECK_STR(sec_list_item(SEC_LIST_APP, 0), "retroarch");
+	CHECK(sec_app_set("mupen64", 1) == SEC_OK);
+	CHECK(sec_app_visible("mupen64"));	/* allowed: shows */
+	CHECK(sec_list_count(SEC_LIST_APP) == 2);
 	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
-	CHECK(!sec_app_visible("retroarch"));
+	CHECK(sec_app_set("mupen64", 0) == SEC_OK);
 	CHECK(sec_list_count(SEC_LIST_APP) == 0);
 
 	/* an allowed system brings all its games, including ones added later */
@@ -556,14 +574,62 @@ static void test_allow_mode(void)
 	CHECK(sec_mode() == SEC_MODE_ALLOW);
 	CHECK(sec_child_on());
 	CHECK(sec_system_visible("nes"));
-	CHECK(sec_app_visible("retroarch"));
+	CHECK(!sec_app_visible("retroarch"));	/* allowed, never anyway */
 	CHECK(!sec_app_visible("pcsx4all"));
 	CHECK(sec_list_count(SEC_LIST_SYS) == 1);
-	CHECK(sec_list_count(SEC_LIST_APP) == 1);
+	CHECK(sec_list_count(SEC_LIST_APP) == 1);	/* the rule stands */
 	/* and the Block list stayed empty through all of this */
 	CHECK(sec_mode_set(SEC_MODE_BLOCK) == SEC_OK);
-	CHECK(sec_app_visible("retroarch"));
-	CHECK(sec_app_visible("pcsx4all"));
+	CHECK(!sec_app_visible("retroarch"));	/* child still on */
+	CHECK(!sec_app_visible("pcsx4all"));
+	CHECK(sec_list_count(SEC_LIST_APP) == 0);
+}
+
+static void test_list_remove(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+
+	/* a blocked game, removed through the entry itself: the setter of
+	 * the same state is a no-op for an entry already on the list, so
+	 * the page's stale rows need this */
+	CHECK(sec_game_set("nes", "Mario.nes", 0) == SEC_OK);
+	CHECK(!sec_game_visible("nes", "Mario.nes"));
+	CHECK(sec_list_remove(SEC_LIST_GAME, "nes/Mario.nes") == 0);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 0);
+	CHECK(sec_game_visible("nes", "Mario.nes"));
+	/* not on the list: nothing removed */
+	CHECK(sec_list_remove(SEC_LIST_GAME, "nes/Gone.nes") == -1);
+	CHECK(sec_list_remove(SEC_LIST_GAME, NULL) == -1);
+
+	/* systems and apps, the same shape */
+	CHECK(sec_system_set("snes", 0) == SEC_OK);
+	CHECK(!sec_system_visible("snes"));
+	CHECK(sec_list_remove(SEC_LIST_SYS, "snes") == 0);
+	CHECK(sec_system_visible("snes"));
+	CHECK(sec_app_set("mupen64", 0) == SEC_OK);
+	CHECK(sec_list_remove(SEC_LIST_APP, "mupen64") == 0);
+	CHECK(sec_app_visible("mupen64"));
+
+	/* allow mode: the hidden-game exceptions go too */
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_OK);
+	CHECK(sec_system_set("snes", 1) == SEC_OK);
+	CHECK(sec_game_set("snes", "Zelda.sfc", 0) == SEC_OK);
+	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 1);
+	CHECK(sec_list_remove(SEC_LIST_GAME_HIDDEN, "snes/Zelda.sfc") == 0);
+	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 0);
+	CHECK(sec_game_visible("snes", "Zelda.sfc"));
+	/* block mode has no hidden-game list to remove from */
+	CHECK(sec_mode_set(SEC_MODE_BLOCK) == SEC_OK);
+	CHECK(sec_list_remove(SEC_LIST_GAME_HIDDEN, "snes/Zelda.sfc") == -1);
+	CHECK(sec_list_remove(99, "snes") == -1);
+
+	/* the removals are written back */
+	CHECK(sec_init() == 0);
+	CHECK(sec_child_on());
+	CHECK(sec_list_count(SEC_LIST_GAME) == 0);
+	CHECK(sec_list_count(SEC_LIST_SYS) == 0);
 	CHECK(sec_list_count(SEC_LIST_APP) == 0);
 }
 
@@ -574,8 +640,14 @@ static void test_child_needs_pin(void)
 	CHECK(!sec_child_on());
 	CHECK(sec_set_pin("1234") == SEC_OK);
 	CHECK(sec_child_set(1) == SEC_OK);
-	/* a new PIN is a fresh setup: child mode off again */
+	/* changing the PIN is not a fresh setup: child mode stays on
+	 * (the owner's decision - the old code switched it off in
+	 * silence) */
 	CHECK(sec_set_pin("5678") == SEC_OK);
+	CHECK(sec_child_on());
+	/* removing the PIN is the other thing: leaving child mode asks
+	 * for the PIN, which is about to be gone, so it goes with it */
+	CHECK(sec_remove_pin() == SEC_OK);
 	CHECK(!sec_child_on());
 }
 
@@ -751,15 +823,17 @@ static void test_verify_saves_only_on_change(void)
 	/* nothing changed: the file is untouched */
 	CHECK(strstr(slurp(SEC_FILE), "marker=1") != NULL);
 
-	/* a failed try below the cool-down keeps its count in memory only:
-	 * the card is written when the cool-down comes (failed_try) */
+	/* a failed try is a change: every one is on the card at once (a
+	 * restart must not take it back), the marker gone with the rewrite */
 	CHECK(sec_verify_pin("0000") == SEC_WRONG);
-	CHECK(strstr(slurp(SEC_FILE), "marker=1") != NULL);
+	CHECK(strstr(slurp(SEC_FILE), "marker=1") == NULL);
+	CHECK(strstr(slurp(SEC_FILE), "fail=1\n") != NULL);
 
 	/* the right PIN then resets the count, and that reset is the change
-	 * worth writing: the file is new, the marker gone with it */
+	 * worth writing */
+	write_text(SEC_FILE, "marker=2\n");
 	CHECK(sec_verify_pin("1234") == SEC_OK);
-	CHECK(strstr(slurp(SEC_FILE), "marker=1") == NULL);
+	CHECK(strstr(slurp(SEC_FILE), "marker=2") == NULL);
 	CHECK(strstr(slurp(SEC_FILE), "fail=0") != NULL);
 }
 
@@ -924,13 +998,15 @@ static void test_readonly(void)
 	unlink(SEC_FILE);
 	CHECK(mkdir(SEC_FILE, 0700) == 0);
 	CHECK(sec_init() == -1);
-	/* a failed read is not a bad card: the next write is tried, and
-	 * fails on its own */
-	CHECK(sec_test_writable());
+	/* a read that failed is a file this run does not write over with
+	 * what it can only guess at: the writes stay refused until the
+	 * card can be read again */
+	CHECK(!sec_test_writable());
 	CHECK(sec_set_pin("1234") == SEC_IO);
-	CHECK(sec_child_set(1) == SEC_IO);
+	CHECK(sec_child_set(1) == -1);	/* no PIN could be loaded */
 	CHECK(rmdir(SEC_FILE) == 0);
 	CHECK(sec_init() == 0);
+	CHECK(sec_test_writable());	/* the card reads again */
 }
 
 /* a PIN whose file has CRLF line ends (an editor on a PC) still works */
@@ -1010,11 +1086,277 @@ static void test_nul_salvage(void)
 	CHECK(sec_init() == -1);	/* damaged: the boot toast says so */
 	CHECK(sec_pin_set());
 	CHECK(sec_child_on());
+	CHECK(!sec_test_writable());	/* the guess is not written over */
 	CHECK(sec_verify_pin("1973") == SEC_OK);
-	/* the next write repairs the file */
+	/* the PIN just entered proves the settings in memory: the next
+	 * write repairs the file */
 	CHECK(sec_test_writable());
 	CHECK(sec_set_pin("43210") == SEC_OK);
 	CHECK(strstr(slurp(SEC_FILE), "pin_len=5") != NULL);
+}
+
+/* the cool-down's level comes from the count on the card, not from
+ * this boot's count: a restart does not restore the short cool-down */
+static void test_cool_survives_restart(void)
+{
+	int i;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	for (i = 0; i < 4; i++)
+		CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);	/* the 5th: trigger */
+	CHECK(sec_wait_s() == 30);
+	CHECK(strstr(slurp(SEC_FILE), "fail=5") != NULL);	/* on the card */
+
+	/* a restart: the per-boot count is gone, the wall time and the
+	 * card's count stay */
+	CHECK(sec_init() == 0);
+	CHECK(sec_wait_s() == 30);
+	CHECK(sec_tries_left() == 0);	/* the wait is in force */
+
+	/* the wait passes; the next four tries are this boot's count,
+	 * under the trigger */
+	sec_clock_override(NOON + 31);
+	CHECK(sec_wait_s() == 0);
+	for (i = 0; i < 4; i++)
+		CHECK(sec_verify_pin("0000") == SEC_WRONG);
+
+	/* the 5th triggers again - but the level comes from the card's
+	 * count (5 + 5 = 10), so it is the long cool-down, not 30 s */
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	CHECK(sec_wait_s() == 600);	/* 960 s doubled, capped at COOL_MAX */
+	CHECK(strstr(slurp(SEC_FILE), "fail=10") != NULL);
+}
+
+/* the wait never shows more than the longest cool-down: a wall time
+ * far out (a clock set wrongly once, or a hand-edited file) is capped */
+static void test_wait_cap(void)
+{
+	char text[1024];
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	snprintf(text, sizeof(text), "%sfail_until=%lld\n", slurp(SEC_FILE),
+		 (long long)NOON + 86400LL * 400);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == 0);
+	CHECK(sec_wait_s() == 600);	/* capped, not 400 days */
+	/* the cap does not unlock: the right PIN still waits */
+	CHECK(sec_verify_pin("1234") == SEC_WAIT);
+	/* but the wait itself was pulled in: it runs out like any other
+	 * (it did not stay at 10:00 for 400 days) */
+	sec_clock_override(NOON + 300);
+	CHECK(sec_wait_s() == 300);
+	sec_clock_override(NOON + 601);
+	CHECK(sec_wait_s() == 0);
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "fail_until=0") != NULL);
+
+	/* the same when the far end is reached in a run (no restart): a
+	 * clock set back by a year after a cool-down started */
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	sec_clock_override(NOON + 86400LL * 400);
+	{
+		int i;
+
+		for (i = 0; i < 5; i++)
+			sec_verify_pin("0000");
+	}
+	CHECK(sec_wait_s() == 30);
+	sec_clock_override(NOON);	/* back by 400 days */
+	CHECK(sec_wait_s() == 600);
+	sec_clock_override(NOON + 601);
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+}
+
+/* every wrong try is on the card at once, not only the fifth: four
+ * tries, a restart and five more are the level of nine, not of five */
+static void test_wrong_tries_saved(void)
+{
+	int i;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	for (i = 0; i < 4; i++)
+		CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(strstr(slurp(SEC_FILE), "fail=4\n") != NULL);
+	CHECK(sec_init() == 0);		/* a restart */
+	CHECK(sec_tries_left() == 5);	/* the trigger is per run */
+	for (i = 0; i < 4; i++)
+		CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	/* the 9th lifetime try: 30 s doubled four times */
+	CHECK(sec_wait_s() == 480);
+	CHECK(strstr(slurp(SEC_FILE), "fail=9\n") != NULL);
+}
+
+/* child mode that could not be saved stays off: the console never runs
+ * a mode the next start would not */
+static void test_child_set_rollback(void)
+{
+	char tmp[600];
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	sec_tmp(tmp, sizeof(tmp));
+	CHECK(mkdir(tmp, 0700) == 0);	/* the temp file cannot be made */
+	CHECK(sec_child_set(1) == SEC_IO);
+	CHECK(!sec_child_on());
+	CHECK(rmdir(tmp) == 0);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_child_on());
+	CHECK(mkdir(tmp, 0700) == 0);
+	CHECK(sec_child_set(0) == SEC_IO);	/* off, not saved: stays on */
+	CHECK(sec_child_on());
+	CHECK(rmdir(tmp) == 0);
+}
+
+/* a file that could not be read at all is not "no file": the lock stays
+ * up, no PIN is invented, and nothing is written until the card can be
+ * read again */
+static void test_unreadable(void)
+{
+	if (geteuid() == 0) {
+		/* root walks through the permission bits: nothing to test */
+		printf("note: unreadable test skipped (running as root)\n");
+		return;
+	}
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(!sec_unreadable());
+	CHECK(chmod(SEC_FILE, 000) == 0);
+	CHECK(sec_init() == -1);
+	CHECK(sec_unreadable());	/* the boot lock says so */
+	CHECK(sec_pin_set());		/* the lock stays up */
+	CHECK(!sec_test_writable());
+	/* every input is wrong; nothing is counted against a file that
+	 * could not be written anyway */
+	CHECK(sec_verify_pin("1234") == SEC_WRONG);
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(sec_wait_s() == 0);	/* no try was counted */
+	CHECK(sec_set_pin("5678") == SEC_IO);
+	CHECK(sec_child_set(1) == -1);	/* no PIN could be loaded */
+	/* the card reads again: the settings come back as they were */
+	CHECK(chmod(SEC_FILE, 0600) == 0);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_unreadable());
+	CHECK(sec_pin_set());
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_set_pin("5678") == SEC_OK);
+}
+
+/* a crash between the temp file's write and the rename leaves it
+ * behind. With the file missing, a whole temp file takes its place
+ * (renamed, so it lasts past this boot); beside a file that reads fine it
+ * is a leftover and goes at boot, so deleting "security" on a PC can
+ * never bring an old PIN back from it; and a leftover temp file must not
+ * fail every save from then on */
+static void test_tmp_fallback(void)
+{
+	char hash[65], text[512], tmp[600];
+
+	sec_tmp(tmp, sizeof(tmp));
+	fresh();
+	hex_of("4321", "ffeeddccbbaa99887766554433221100", 1000, hash);
+	snprintf(text, sizeof(text),
+		 "version=1\npin_len=4\npin_iters=1000\n"
+		 "pin_salt=ffeeddccbbaa99887766554433221100\n"
+		 "pin_hash=%s\nchild=1\nmode=block\n", hash);
+	/* the real file is gone (a crash took it between the write and
+	 * the rename); the temp file holds the last saved state */
+	write_text(tmp, text);
+	CHECK(sec_init() == 0);
+	CHECK(sec_pin_set());
+	CHECK(sec_child_on());
+	CHECK(access(tmp, F_OK) != 0);	/* renamed into the file's place */
+	CHECK(strcmp(slurp(SEC_FILE), text) == 0);
+	CHECK(sec_init() == 0);		/* the next boot: still there */
+	CHECK(sec_pin_set());
+	CHECK(sec_verify_pin("4321") == SEC_OK);
+
+	/* a stale temp file beside a file that reads fine (the crash left
+	 * both): the boot deletes it... */
+	write_text(tmp, text);
+	CHECK(sec_init() == 0);
+	CHECK(access(tmp, F_OK) != 0);
+	/* ...so the parent who deletes "security" on a PC gets no PIN back */
+	CHECK(unlink(SEC_FILE) == 0);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_set());
+	CHECK(!sec_child_on());
+
+	/* a damaged temp file with the file missing: what parses loads
+	 * (the lock does not fail open), the writes stay refused, and it
+	 * is not renamed over or dropped - the recovery deletes it */
+	fresh();
+	write_text(tmp, text);
+	{
+		FILE *f = fopen(tmp, "ab");
+
+		CHECK(f != NULL);
+		if (f) {
+			fputc(0, f);	/* a NUL: damaged */
+			fclose(f);
+		}
+	}
+	CHECK(sec_init() == -1);
+	CHECK(sec_pin_set());
+	CHECK(!sec_test_writable());
+	CHECK(access(tmp, F_OK) == 0);
+	CHECK(access(SEC_FILE, F_OK) != 0);
+	CHECK(unlink(tmp) == 0);
+
+	/* a leftover temp file must not fail every save from then on:
+	 * the next write drops it and goes through */
+	fresh();
+	CHECK(sec_set_pin("4321") == SEC_OK);
+	write_text(tmp, "junk\n");
+	CHECK(sec_set_pin("5678") == SEC_OK);
+	CHECK(access(tmp, F_OK) != 0);	/* renamed over the file */
+	CHECK(strstr(slurp(SEC_FILE), "pin_len=4") != NULL);
+	CHECK(sec_verify_pin("5678") == SEC_OK);
+}
+
+/* the two built-in emulators are never available in child mode,
+ * whatever the lists say (the owner's decision) */
+static void test_never_child_apps(void)
+{
+	/* the pure id check: no lists, no child mode involved */
+	CHECK(sec_app_never_child("retroarch"));
+	CHECK(sec_app_never_child("pcsx4all"));
+	CHECK(!sec_app_never_child("mupen64"));
+	CHECK(!sec_app_never_child("RetroArch"));	/* exact ids only */
+	CHECK(!sec_app_never_child(""));
+	CHECK(!sec_app_never_child(NULL));
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	/* child mode off: all of it is available */
+	CHECK(sec_app_visible("retroarch"));
+	CHECK(sec_app_visible("pcsx4all"));
+	CHECK(sec_app_visible("mupen64"));
+
+	CHECK(sec_child_set(1) == SEC_OK);
+	/* child mode on: the two are hidden whatever the lists say */
+	CHECK(!sec_app_visible("retroarch"));
+	CHECK(!sec_app_visible("pcsx4all"));
+	CHECK(sec_app_visible("mupen64"));	/* the block list is empty */
+
+	/* allowed in allow mode: the rule stands, the refusal wins */
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_OK);
+	CHECK(sec_app_set("retroarch", 1) == SEC_OK);
+	CHECK(sec_app_rule("retroarch"));
+	CHECK(!sec_app_visible("retroarch"));
+	CHECK(!sec_app_visible("pcsx4all"));	/* not allowed: hidden too */
+	CHECK(sec_app_set("mupen64", 1) == SEC_OK);
+	CHECK(sec_app_visible("mupen64"));
+
+	/* leaving child mode brings all of it back; the rules stay */
+	CHECK(sec_child_set(0) == SEC_OK);
+	CHECK(sec_app_visible("retroarch"));	/* allowed: shows */
+	CHECK(sec_app_visible("pcsx4all"));	/* the block list is empty */
+	CHECK(sec_app_rule("retroarch"));	/* the rule survived */
 }
 
 /* no allowance in force: no counting and no card write at all */
@@ -1220,9 +1562,14 @@ int main(void)
 	test_pin_damaged();
 	test_pin_iters_capped();
 	test_attempts();
+	test_cool_survives_restart();
+	test_wait_cap();
+	test_wrong_tries_saved();
+	test_child_set_rollback();
 	test_verify_saves_only_on_change();
 	test_block_mode();
 	test_allow_mode();
+	test_list_remove();
 	test_child_needs_pin();
 	test_save_profile();
 	test_play_limit();
@@ -1240,9 +1587,12 @@ int main(void)
 	test_limit_sequence();
 	test_usage_damaged();
 	test_readonly();
+	test_unreadable();
 	test_crlf();
 	test_big_list();
 	test_nul_salvage();
+	test_tmp_fallback();
+	test_never_child_apps();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);

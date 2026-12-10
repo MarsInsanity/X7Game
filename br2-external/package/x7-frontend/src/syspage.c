@@ -118,7 +118,7 @@ const struct page_def pd_system = {
 
 /* ------------------------------------------------------- Time & date */
 
-enum { T_DATE = 1, T_TIME, T_24H };
+enum { T_DATE = 1, T_TIME, T_24H, T_SHOW };
 
 /* what the two rows said when the page was last built: the beat only
  * redraws the page when the text changes (the seconds do) */
@@ -161,6 +161,9 @@ static void time_build(struct page *p)
 	wl_row(l, T_DATE, T("Date"), NULL, shown_date, WF_CHEVRON);
 	wl_row(l, T_TIME, T("Time"), NULL, shown_time, WF_CHEVRON);
 	wl_toggle(l, T_24H, T("24-hour clock"), NULL, sysclock_24h());
+	/* off by default: there is no clock battery, so the time is often
+	 * wrong after the console was off */
+	wl_toggle(l, T_SHOW, T("Show in status bar"), NULL, ui_clock_shown());
 	wl_end(l);
 }
 
@@ -185,6 +188,13 @@ static void time_act(struct page *p, int ev, int id)
 		/* the header clock follows: the toggle's own redraw is a full
 		 * one */
 		if (sysconf_set_int(SC_CLOCK_24H,
+				    p->wl.rows[p->wl.focus].on))
+			set_toast(T("Could not save the setting"));
+		break;
+	case T_SHOW:
+		/* the same: the header shows or drops the time at once (the
+		 * toggle's redraw is a full one, and the minute changes) */
+		if (sysconf_set_int(SC_CLOCK_SHOW,
 				    p->wl.rows[p->wl.focus].on))
 			set_toast(T("Could not save the setting"));
 		break;

@@ -8,6 +8,13 @@ right edge, centred, #2C2C33 with the level filled from the bottom in
 #6A5EE0 and a 24 px white icon near the bottom (speaker with waves by
 level, crossed out at 0 %, or a sun for brightness).
 
+Those three colours follow the user's accent when x7-launch exports it
+(from the frontend's /run/x7-accent.state): X7_OSD_FILL for the level,
+X7_OSD_TRACK for the bar and X7_OSD_TEXT for the icon, each RRGGBB. They
+are read once, when the first overlay is drawn, into the framebuffer's
+own 16-bit order; a variable that is missing or not exactly six hex
+digits keeps its colour above. The battery's amber and red never change.
+
 The pill is drawn over the page vout_update() is about to present, after
 the game picture and the FPS text, every frame while it is up. It shows at
 once, stays 1.5 s after the last change (monotonic time, so frame skipping
@@ -198,7 +205,7 @@ index 7887b50..82fce18 100644
   * off. Readable means x7_cmd_poll() has something to take. */
  int x7_cmd_fd(void);
 diff --git a/src/port/r36sx/x7_hw.c b/src/port/r36sx/x7_hw.c
-index f466fbe..f221ebf 100644
+index f466fbe..71f0da1 100644
 --- a/src/port/r36sx/x7_hw.c
 +++ b/src/port/r36sx/x7_hw.c
 @@ -310,6 +310,8 @@ void x7_present_canvas_2x(const uint16_t *canvas)
@@ -218,7 +225,7 @@ index f466fbe..f221ebf 100644
  	x7_present();
  }
  
-@@ -360,6 +363,526 @@ void x7_fb_text(int x, int y, const char *text)
+@@ -360,6 +363,567 @@ void x7_fb_text(int x, int y, const char *text)
  	}
  }
  
@@ -420,14 +427,55 @@ index f466fbe..f221ebf 100644
 +	return (uint16_t)((r5 << 11) | (g6 << 5) | b5);
 +}
 +
++/* exactly six hex digits, RRGGBB, as 0xRRGGBB; -1 for anything else */
++static long x7_osd_hex(const char *s)
++{
++	long v = 0;
++	int i;
++
++	if (!s)
++		return -1;
++	for (i = 0; i < 6; i++) {
++		char c = s[i];
++		int d;
++
++		if (c >= '0' && c <= '9')
++			d = c - '0';
++		else if (c >= 'a' && c <= 'f')
++			d = c - 'a' + 10;
++		else if (c >= 'A' && c <= 'F')
++			d = c - 'A' + 10;
++		else
++			return -1;	/* also the end of a shorter string */
++		v = v * 16 + d;
++	}
++	return s[6] ? -1 : v;
++}
++
++/* The user's accent, which x7-launch exports from the frontend's
++ * /run/x7-accent.state as X7_OSD_FILL, X7_OSD_TRACK and X7_OSD_TEXT
++ * (RRGGBB); a variable that is missing or not exactly that is the given
++ * colour. Read once, at the first overlay. */
++static uint16_t x7_osd_env(const char *name, int r, int g, int b)
++{
++	long v = x7_osd_hex(getenv(name));
++
++	if (v < 0)
++		return x7_osd_colour(r, g, b);
++	return x7_osd_colour((int)(v >> 16) & 255, (int)(v >> 8) & 255,
++			     (int)v & 255);
++}
++
 +static void x7_osd_init(void)
 +{
 +	int y;
 +
 +	x7_osd_ready = 1;
-+	x7_osd_surface = x7_osd_colour(0x2C, 0x2C, 0x33);
-+	x7_osd_fill = x7_osd_colour(0x6A, 0x5E, 0xE0);
-+	x7_osd_white = x7_osd_colour(0xF0, 0xF0, 0xF4);
++	/* the track, the level and the icons (and the play-time banner):
++	 * the accent; the battery's amber and red stay */
++	x7_osd_surface = x7_osd_env("X7_OSD_TRACK", 0x2C, 0x2C, 0x33);
++	x7_osd_fill = x7_osd_env("X7_OSD_FILL", 0x6A, 0x5E, 0xE0);
++	x7_osd_white = x7_osd_env("X7_OSD_TEXT", 0xF0, 0xF0, 0xF4);
 +	x7_osd_amber = x7_osd_colour(0xF5, 0xA5, 0x24);
 +	x7_osd_red = x7_osd_colour(0xE5, 0x48, 0x4D);
 +

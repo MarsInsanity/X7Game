@@ -12,8 +12,11 @@
 extern char letter_badge;	/* 0 when off */
 extern long long badge_until;
 extern int cap_pct;		/* the battery percent, -1 unreadable */
-extern int minute;		/* the clock's current minute */
+extern int minute;		/* the clock's current minute; -1 while the
+				   status bar shows no time */
 
+/* the time is in the status bar (sysconf clock_show, off by default) */
+int ui_clock_shown(void);
 void status_tick(void);
 void draw_header(void);		/* the tabs, the shoulder buttons, the status */
 void draw_panel_chrome(int x, int y, int w, int h);

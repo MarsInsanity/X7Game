@@ -19,12 +19,18 @@
 #                     x7-launch --userapp <id>
 #   exit 2 bad usage, 3 the app can't be started (the reason is in the log),
 #   4 a game or an app is already running, 5 an arcade set no core of this
-#   console runs (or not the core given), 125 the box could not be built,
+#   console runs (or not the core given), 6 --app in child mode (the
+#   emulators' own menus load any game: never for a child; their games go
+#   on), 125 the box could not be built,
 #   126 the entry could not be executed; else the app's own exit status.
 # The emulator's output goes to /share/system/logs/last-game.log
 # (/tmp/x7-system/logs/last-game.log when the data partition is missing, or
 # nowhere if the log can't be written).
 # Exits with 4, without touching anything, when an emulator is already running.
+# Child mode is X7_SAVE_PROFILE set (any value: the frontend gives a child
+# its own saves) or child= other than 0 in /boot/x7game/security: no app
+# tiles (exit 6), and RetroArch's own menu stays shut (see the profile
+# config below).
 emu=$1
 rom=$2
 app=
@@ -319,6 +325,12 @@ ua_grants() {	# <file>
 # Child mode: a launch the frontend marks with a save profile, or the
 # security file saying so. A security file that exists but can't be read
 # counts as child mode: root is the one thing that must not slip through.
+# This is stricter than the frontend on purpose: security.c counts child=1
+# only together with a PIN (without one child mode could never be left,
+# so it reads as off), while here any child= other than 0 is child mode,
+# PIN or not. A console in that state can see an app tile the frontend
+# offers refused here (exit 6, "Not available in child mode"); it fails
+# closed, and setting a PIN or turning child mode off clears it.
 ua_child_mode() {
 	test -n "$X7_SAVE_PROFILE" && return 0
 	f=$UA_BOOT/security
@@ -658,6 +670,28 @@ fi
 # (RetroArch's appendconfig, PCSX4ALL_SAVE_DIR), never the variable itself
 unset X7_SAVE_PROFILE
 
+# Child mode from here on: a save profile (good or bad: X7_SAVE_PROFILE is
+# gone by now) or the security file saying so. Any save profile counts: the
+# frontend sets one only for a child, and a profile that is not a plain word
+# counts too, so a launch can never pick its way out by its profile's name.
+child_mode() {
+	test -n "$profile" || test -n "$bad_profile" || ua_child_mode
+}
+
+# The emulators' own menus (the RetroArch and PCSX4All app tiles) can load
+# any game from the card, also one child mode blocks: never for a child.
+# A game in those emulators is not an app and goes on. Exit 6, before
+# anything is touched, so the frontend can say "Not available in child mode".
+if test -n "$app" && child_mode; then
+	mkdir -p "$SYS/logs" 2>/dev/null
+	echo "X7 Game: app $app: not available in child mode" >&2
+	{
+		echo "X7 Game: app $app: not started: not available in child mode"
+		date
+	} > "$SYS/logs/last-game.log" 2>/dev/null
+	exit 6
+fi
+
 # (the outer 2>/dev/null keeps a failed redirection's message off tty1)
 {
 	{
@@ -693,6 +727,46 @@ if test -n "$profile"; then
 	# /share/saves/psx, so this is the same tree with another root).
 	PCSX4ALL_SAVE_DIR=$PROFILE_SAVES/psx
 	export PCSX4ALL_SAVE_DIR
+fi
+
+# The emulators' volume/brightness pill and play-time banner take the
+# user's accent colour (Customization > Colors): the frontend writes it to
+# /run/x7-accent.state as fill=, track= and text=, each RRGGBB. Only a file
+# with all three, each exactly six hex digits, is passed on (X7_OSD_FILL,
+# X7_OSD_TRACK, X7_OSD_TEXT); without one the emulators keep their own
+# colours, so none of these may come from whoever started us.
+unset X7_OSD_FILL X7_OSD_TRACK X7_OSD_TEXT
+ACCENT=/run/x7-accent.state
+hex6() {
+	case $1 in
+	[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) return 0 ;;
+	esac
+	return 1
+}
+if test -f "$ACCENT"; then
+	a_fill=
+	a_track=
+	a_text=
+	n=0
+	# a few lines at most (the file has three); the last one may lack
+	# its line end
+	while test "$n" -lt 8 && { IFS='=' read -r k v || test -n "$k"; }; do
+		n=$((n + 1))
+		case $k in
+		fill) a_fill=$v ;;
+		track) a_track=$v ;;
+		text) a_text=$v ;;
+		esac
+		k=
+	done < "$ACCENT" 2>/dev/null
+	if hex6 "$a_fill" && hex6 "$a_track" && hex6 "$a_text"; then
+		X7_OSD_FILL=$a_fill
+		X7_OSD_TRACK=$a_track
+		X7_OSD_TEXT=$a_text
+		export X7_OSD_FILL X7_OSD_TRACK X7_OSD_TEXT
+	else
+		echo "X7 Game: $ACCENT is not three RRGGBB colours: the emulators keep their own" >> "$LOG"
+	fi
 fi
 
 awk -v s="${ram:-unknown}" '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
@@ -777,16 +851,59 @@ pcsx4all)
 		/share/saves /share/screenshots /share/bios /share/cheats 2>/dev/null
 	# A child profile keeps its saves and states away from the parent's:
 	# same layout, another root. The profile config comes after the fixed
-	# one, so these paths win over the ones there.
+	# one, and RetroArch takes an appended file's keys over the main
+	# config's (the last appended wins), so these win over both.
+	#
+	# Child mode (a save profile, or the security file) also keeps
+	# RetroArch's own menu shut: its Load Content browses /share/roms and
+	# would start any game, also one child mode blocks. Every way it
+	# opens a menu here: the menu toggle (FN+X; also its keyboard key,
+	# axis, mouse button and the pad combo, and an autoconfig profile's
+	# toggle, which only counts with autodetection on), close content
+	# (it goes to the menu unless set to quit), a core that shuts itself
+	# down (the dummy core's menu), a pad that disconnects (pause opens
+	# the menu) and the network command port. The stdin channel's
+	# MENU_TOGGLE is the frontend's, which leaves Native Menu out in child
+	# mode. Nothing of this may be saved into the parent's retroarch.cfg
+	# on quit, so the child changes none of the parent's settings either.
+	# And should the menu open some other way, it has no Load Content,
+	# Load Core, history or playlists to start another game from. A game
+	# that fails to load (a missing BIOS, a bad zip) ends RetroArch: it
+	# was started with content on its command line and without
+	# --load-menu-on-error, so it does not fall back to its menu
+	# (retroarch_main_init, RetroArch 1.22.2).
 	APPEND=/usr/share/x7game/retroarch-fixed.cfg
-	if test -n "$profile"; then
+	child=
+	child_mode && child=1
+	if test -n "$profile" || test -n "$child"; then
 		if ! {
-			echo "# X7 Game: save profile $profile, made by x7-launch"
-			echo "savefile_directory = \"$PROFILE_SAVES\""
-			echo "savestate_directory = \"$PROFILE_SAVES\""
-			echo "screenshot_directory = \"$PROFILE_SAVES/screenshots\""
+			echo "# X7 Game: ${profile:+save profile $profile, }${child:+child mode, }made by x7-launch"
+			if test -n "$profile"; then
+				echo "savefile_directory = \"$PROFILE_SAVES\""
+				echo "savestate_directory = \"$PROFILE_SAVES\""
+				echo "screenshot_directory = \"$PROFILE_SAVES/screenshots\""
+			fi
+			if test -n "$child"; then
+				echo 'config_save_on_exit = "false"'
+				for b in menu_toggle close_content; do
+					echo "input_${b} = \"nul\""
+					echo "input_${b}_btn = \"nul\""
+					echo "input_${b}_axis = \"nul\""
+					echo "input_${b}_mbtn = \"nul\""
+				done
+				echo 'input_menu_toggle_gamepad_combo = "0"'
+				echo 'input_autodetect_enable = "false"'
+				echo 'quit_on_close_content = "1"'
+				echo 'load_dummy_on_core_shutdown = "false"'
+				echo 'pause_on_disconnect = "false"'
+				echo 'network_cmd_enable = "false"'
+				echo 'menu_show_load_content = "false"'
+				echo 'menu_show_load_core = "false"'
+				echo 'content_show_history = "false"'
+				echo 'content_show_playlists = "false"'
+			fi
 		} > /run/x7-profile.cfg 2>> "$LOG"; then
-			echo "X7 Game: cannot write /run/x7-profile.cfg: not starting with the parent's saves" >> "$LOG"
+			echo "X7 Game: cannot write /run/x7-profile.cfg: not starting with the parent's saves or open to the menu" >> "$LOG"
 			exit 3
 		fi
 		APPEND=$APPEND"|/run/x7-profile.cfg"

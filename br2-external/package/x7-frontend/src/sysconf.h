@@ -18,6 +18,10 @@
 					   user never chose): the language
 					   says, 12 h in English, 24 h in
 					   the others */
+#define SC_CLOCK_SHOW	"clock_show"	/* 0/1: the time in the status bar;
+					   off by default - there is no
+					   clock battery, so it is often
+					   wrong */
 #define SC_DEV_FRAMETIME "dev_frametime"	/* 0/1: the frame time readout */
 #define SC_APPS_SORT	"apps_sort"	/* the Apps tab: "order" (the
 					   default) or "alpha" */

@@ -1,0 +1,1366 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * secpage - Settings > Security, see secpage.h and docs/SECURITY.md 4.2
+ * and 4.3.
+ *
+ * The page is set up while child mode is off (Settings is gone while it
+ * is on), so what the lists will show is worked out here from the rules
+ * themselves: security.c's sec_*_visible() answer 1 to everything outside
+ * child mode, which is right for the Games tab and useless for a page that
+ * prepares it.
+ *
+ * The depth is the stack's whole: Settings, Security, a list, a system's
+ * games and the confirmation over them are NAV_DEPTH (5) pages. A row
+ * that opens something here never opens it from deeper than that.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include "app.h"
+#include "apps.h"
+#include "custpage.h"
+#include "games.h"
+#include "gfx.h"
+#include "i18n.h"
+#include "input.h"
+#include "listkit.h"
+#include "nav.h"
+#include "pinpick.h"
+#include "radio.h"
+#include "secpage.h"
+#include "security.h"
+#include "ui.h"
+#include "wlist.h"
+
+#define N(a)	((int)(sizeof(a) / sizeof((a)[0])))
+
+/* a stored list entry: security.c's ITEM_MAX (340) with room to spare */
+#define SP_ITEM		344
+
+/* the main page's rows */
+enum { M_LOCK = 1, M_CHANGE, M_REMOVE, M_CHILD, M_MODE, M_START_ALL,
+       M_SYSTEMS, M_APPS, M_GAMES, M_LIMIT };
+
+/* the lists' rows: a base and the app's, the system's or the stale
+ * entry's index (apps.c keeps at most 32 apps, games.c G_MAX_SYSTEMS
+ * systems, a list at most WL_MAX rows) */
+#define R_APP		100
+#define R_SYS		200
+#define R_STALE		300
+
+/* the review list holds a row for every system, its two headers and the
+ * apps' header with at least one app: the stale rows get what is left */
+_Static_assert(WL_MAX >= G_MAX_SYSTEMS + 4,
+	       "the review list needs a row for every system");
+_Static_assert(R_SYS - R_APP >= 32 && R_STALE - R_SYS >= G_MAX_SYSTEMS,
+	       "the row id ranges must not overlap");
+
+static void save_failed(int rc)
+{
+	if (rc)
+		set_toast(T("Could not save the setting"));
+}
+
+/* ----------------------------------------------- what child mode shows */
+
+/* a stored game key "folder/entry" is under folder */
+static int key_under(const char *key, const char *folder)
+{
+	size_t n = strlen(folder);
+
+	return !strncmp(key, folder, n) && key[n] == '/';
+}
+
+/* the system shows in child mode: sec_system_visible() without its
+ * "child mode is off, everything shows" answer. In Allow selected a
+ * system nobody allowed still shows when one of its games was allowed on
+ * its own */
+static int sys_shown(const char *folder)
+{
+	int i, n;
+
+	if (sec_system_rule(folder))
+		return 1;
+	if (sec_mode() != SEC_MODE_ALLOW)
+		return 0;
+	n = sec_list_count(SEC_LIST_GAME);
+	for (i = 0; i < n; i++) {
+		const char *k = sec_list_item(SEC_LIST_GAME, i);
+
+		if (k && key_under(k, folder))
+			return 1;
+	}
+	return 0;
+}
+
+/* The Games tab's lists follow the rules only while child mode is on
+ * (games.c filters by them then): with it off a rule shows nowhere yet,
+ * and counting every system again for nothing is left out */
+static void games_changed(void)
+{
+	if (sec_child_on())
+		custpage_hidden_changed();
+}
+
+/* child mode itself came or went: everything it filters is made again */
+static void child_changed(void)
+{
+	custpage_hidden_changed();
+	apps_vis_changed();
+}
+
+/* ------------------------------------------------------- the card */
+
+/* the systems the card has games for, by games_sys() index. With child
+ * mode on, games.c counts a hidden system's games as none, so those are
+ * counted here without the rule (only they: the rest have their count) */
+static unsigned char card_has[G_MAX_SYSTEMS];
+
+static void card_scan(void)
+{
+	int i, n = games_total();
+
+	memset(card_has, 0, sizeof(card_has));
+	for (i = 0; i < n && i < G_MAX_SYSTEMS; i++) {
+		const struct gsystem *s = games_sys(i);
+		struct ggame *g = NULL;
+		int ng;
+
+		if (!s)
+			continue;
+		if (s->ngames > 0 || !sec_child_on()) {
+			card_has[i] = s->ngames > 0;
+			continue;
+		}
+		ng = games_scan_folder(s->folder, &g);
+		free(g);
+		card_has[i] = ng > 0;
+	}
+}
+
+/* the i-th system when the card has games for it, else NULL */
+static const struct gsystem *card_sys(int i)
+{
+	if (i < 0 || i >= G_MAX_SYSTEMS || !card_has[i])
+		return NULL;
+	return games_sys(i);
+}
+
+/* the card system whose folder is f, -1 none */
+static int card_folder(const char *f)
+{
+	int i;
+
+	for (i = 0; i < G_MAX_SYSTEMS; i++) {
+		const struct gsystem *s = card_sys(i);
+
+		if (s && !strcmp(s->folder, f))
+			return i;
+	}
+	return -1;
+}
+
+/* the app whose id is id, -1 none */
+static int app_index(const char *id)
+{
+	char a[40];
+	int i;
+
+	for (i = 0; i < apps_count(); i++)
+		if (!apps_id(i, a, sizeof(a)) && !strcmp(a, id))
+			return i;
+	return -1;
+}
+
+/* the file of game entry under the system folder is on the card (a game
+ * Customization hides is there all the same: it is no stale entry) */
+static int game_on_card(const char *folder, const char *entry)
+{
+	char tmp[SP_ITEM + 32], full[SP_ITEM + 300];
+	struct stat sb;
+
+	snprintf(tmp, sizeof(tmp), "%s/%s/%s", ROMS, folder, entry);
+	path_of(full, sizeof(full), tmp);
+	return stat(full, &sb) == 0;
+}
+
+/* ---------------------------------------------------- list helpers */
+
+/* a paragraph as centred lines of text (a text row holds one short line:
+ * the lines are cut where they fit the screen and the row) */
+static void wl_para(struct wlist *l, const char *s)
+{
+	char line[sizeof(((struct wrow *)0)->title)];
+
+	while (*s) {
+		const char *next = s;
+		int maxw = 560;
+		size_t len = gfx_text_line(16, maxw, s, &next);
+
+		/* a line of wide characters can be more bytes than the row
+		 * holds: a narrower line until it fits */
+		while (len >= sizeof(line) && maxw > 160) {
+			maxw -= 40;
+			len = gfx_text_line(16, maxw, s, &next);
+		}
+		if (len >= sizeof(line)) {
+			/* still too long: cut at a character */
+			len = sizeof(line) - 1;
+			while (len > 0 &&
+			       ((unsigned char)s[len] & 0xC0) == 0x80)
+				len--;
+			next = s + len;
+		}
+		if (!len)
+			break;
+		memcpy(line, s, len);
+		line[len] = 0;
+		wl_text(l, line);
+		s = next > s ? next : s + len;
+		while (*s == ' ')
+			s++;
+	}
+}
+
+/* "4h 20m", "45m": the Battery page's durations */
+static void fmt_dur(char *dst, size_t n, int minutes)
+{
+	if (minutes >= 60)
+		snprintf(dst, n, T("%dh %02dm"), minutes / 60, minutes % 60);
+	else
+		snprintf(dst, n, T("%dm"), minutes);
+}
+
+/* ------------------------------------------------- the confirmation */
+
+/* the confirmation's look is the Customization reset's (custpage.c) */
+#define PANEL_X		60
+#define PANEL_Y		120
+#define PANEL_W		520
+#define PANEL_H		270
+#define TEXT_X		84
+#define TEXT_W		400	/* the paragraphs' lines */
+
+enum { RM_APP, RM_SYS, RM_GAME };
+
+/* what X asked to remove, kept by value: the row and the list it came
+ * from are built again while the panel is up */
+static struct {
+	int what;		/* RM_* */
+	int stale;		/* an entry of a list the card no longer has */
+	int kind;		/* its SEC_LIST_* (stale only) */
+	char key[SP_ITEM];	/* the app id, the folder, or the stale entry
+				   as the list holds it */
+	char entry[G_ENTRY_MAX];	/* a game's entry key (not stale) */
+	char name[SP_ITEM];	/* what the panel calls it */
+	int sel;		/* 0 Cancel, 1 Remove / Delete */
+} rm;
+
+static const struct page_def pd_sec_confirm;
+
+static void rm_open(void)
+{
+	rm.sel = 0;		/* Cancel is picked first */
+	nav_push(&pd_sec_confirm, rm.stale ? N_("Delete") : N_("Remove"));
+}
+
+/* the removal itself; 0 saved */
+static int rm_apply(void)
+{
+	int rc;
+
+	if (rm.stale) {
+		rc = sec_list_remove(rm.kind, rm.key);
+		if (rc == -1)
+			rc = 0;		/* not on the list any more: gone */
+	} else if (rm.what == RM_APP) {
+		rc = sec_app_set(rm.key, 0);
+	} else if (rm.what == RM_SYS) {
+		rc = sec_system_set(rm.key, 0);
+	} else {
+		rc = sec_game_set(rm.key, rm.entry, 0);
+	}
+	/* in Allow selected a stale single game still showed its system */
+	if (rm.what == RM_APP)
+		apps_vis_changed();
+	else
+		games_changed();
+	return rc;
+}
+
+static void rm_draw(struct page *p)
+{
+	const char *rows[2] = { T("Cancel"),
+				rm.stale ? T("Delete") : T("Remove") };
+	char head[SP_ITEM + 64], fit[SP_ITEM + 64];
+	const char *p1, *p2 = NULL;
+	int n, extra, i, hw = PANEL_W - 2 * (TEXT_X - PANEL_X);
+
+	if (rm.stale) {
+		/* the name in the question when it fits the line, else
+		 * under it */
+		snprintf(head, sizeof(head), T("Delete %s?"), rm.name);
+		if (gfx_text_width(20, head) <= hw) {
+			p1 = T("Not on the card");
+		} else {
+			snprintf(head, sizeof(head), "%s", T("Delete?"));
+			p1 = rm.name;
+			p2 = T("Not on the card");
+		}
+	} else {
+		snprintf(head, sizeof(head), "%s", T("Remove?"));
+		p1 = rm.name;
+		p2 = T("Child mode hides it. Nothing is deleted from the "
+		       "card.");
+	}
+	/* the panel grows down when a language needs more lines */
+	n = gfx_text_nlines(15, TEXT_W, p1) +
+	    (p2 ? gfx_text_nlines(15, TEXT_W, p2) + 1 : 0);
+	extra = 56 + 22 * n + 46 - (PANEL_H - 80);
+	if (extra < 0)
+		extra = 0;
+	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H + extra);
+	gfx_text_fit(fit, sizeof(fit), 20, hw, head);
+	gfx_text(TEXT_X, PANEL_Y + 16, 20, C_INK, fit);
+	i = gfx_text_para(TEXT_X, PANEL_Y + 56, 15, 22, TEXT_W, C_INK, p1);
+	if (p2)
+		gfx_text_para(TEXT_X, i + 22, 15, 22, TEXT_W, C_INK, p2);
+	for (i = 0; i < 2; i++) {
+		int ry = PANEL_Y + PANEL_H + extra - 80 + i * 36;
+
+		if (i == rm.sel) {
+			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
+				       C_SEL);
+			gfx_text(TEXT_X, ry + 7, 16, C_ACCENT, rows[i]);
+		} else {
+			gfx_text(TEXT_X, ry + 7, 16, C_INK, rows[i]);
+		}
+	}
+}
+
+static int rm_key(struct page *p, int k)
+{
+	if (k == K_UP || k == K_DOWN) {
+		rm.sel = k == K_DOWN;
+		return 1;
+	}
+	if (k != K_A)
+		return 0;	/* B cancels, like the Cancel row */
+	if (rm.sel) {
+		/* the change first: closing builds the page below again,
+		 * which then shows it */
+		int bad = rm_apply();
+
+		nav_pop();
+		save_failed(bad);
+	} else {
+		nav_pop();
+	}
+	return 1;
+}
+
+static int rm_hints(struct page *p, const char *const **letters,
+		    const char *const **labels)
+{
+	static const char *const l[] = { "B", "A" };
+	static const char *const n[] = { N_("CANCEL"), N_("SELECT") };
+
+	*letters = l;
+	*labels = n;
+	return 2;
+}
+
+static const struct page_def pd_sec_confirm = {
+	.name = N_("Remove"),
+	.key = rm_key,
+	.draw = rm_draw,
+	.hints = rm_hints,
+};
+
+/* ------------------------------------------------- the switch pages */
+
+/* Every system the card has, a switch each: on means usable in child
+ * mode, in either rule (Block selected: not blocked; Allow selected:
+ * allowed, with all its games).
+ *
+ * docs/SECURITY.md 4.2 puts a search field over this list, the way the
+ * Games page has one; it waits for a case-blind substring match the
+ * frontend does not have yet (the tree has no strcasestr()) */
+static void systems_build(struct page *p)
+{
+	struct wlist *l = &p->wl;
+	int i, any = 0;
+
+	if (!p->built)
+		card_scan();
+	wl_begin(l, l->view_top);
+	for (i = 0; i < G_MAX_SYSTEMS; i++) {
+		const struct gsystem *s = card_sys(i);
+
+		if (!s)
+			continue;
+		wl_toggle(l, R_SYS + i, s->name, NULL,
+			  sec_system_rule(s->folder));
+		any = 1;
+	}
+	if (!any)
+		wl_text(l, T("No systems with games"));
+	wl_end(l);
+}
+
+static void systems_act(struct page *p, int ev, int id)
+{
+	const struct gsystem *s = card_sys(id - R_SYS);
+
+	if (!s || ev != WL_CHANGED)
+		return;
+	/* off in Allow selected also drops the system's single games and
+	 * exceptions (security.c): the switch is the whole system */
+	save_failed(sec_system_set(s->folder, p->wl.rows[p->wl.focus].on));
+	games_changed();
+}
+
+static const struct page_def pd_sec_systems = {
+	.name = N_("Systems"),
+	.build = systems_build,
+	.act = systems_act,
+};
+
+/* Every app, a switch each, the systems' meaning. The names are the
+ * apps' own (RetroArch, PCSX4All): no translation */
+static void apps_build(struct page *p)
+{
+	struct wlist *l = &p->wl;
+	int i;
+
+	wl_begin(l, l->view_top);
+	for (i = 0; i < apps_count() && i < R_SYS - R_APP; i++) {
+		char id[40];
+		struct wrow *r;
+
+		if (apps_id(i, id, sizeof(id)) || !id[0])
+			continue;
+		/* the two built-in emulators are never available in child
+		 * mode, whatever the parent allows (the owner's decision):
+		 * greyed, the switch inert, the line says why. The page is
+		 * only reached with child mode off - the parent sees here
+		 * what child mode will do with them */
+		if (sec_app_never_child(id)) {
+			r = wl_toggle(l, R_APP + i, apps_name(i),
+				      T("Not available in child mode"), 0);
+			if (r)
+				r->flags |= WF_DISABLED;
+			continue;
+		}
+		wl_toggle(l, R_APP + i, apps_name(i), NULL, sec_app_rule(id));
+	}
+	if (!apps_count())
+		wl_text(l, T("No apps yet"));
+	wl_end(l);
+}
+
+static void apps_act(struct page *p, int ev, int id)
+{
+	char app[40];
+
+	if (ev != WL_CHANGED || id < R_APP || id >= R_SYS ||
+	    apps_id(id - R_APP, app, sizeof(app)) || !app[0])
+		return;
+	save_failed(sec_app_set(app, p->wl.rows[p->wl.focus].on));
+	apps_vis_changed();	/* the Apps tab walks its apps again */
+}
+
+static const struct page_def pd_sec_apps = {
+	.name = N_("Apps"),
+	.build = apps_build,
+	.act = apps_act,
+};
+
+/* ------------------------------------------------- a system's games */
+
+/* Every game of one system folder, as the card holds it (with only
+ * Customization's hiding, never child mode's: a hidden game must be here
+ * to be allowed), with its own switch, then the entries the lists hold
+ * for this folder whose file is gone. A folder can hold far more games
+ * than a settings list has rows (WL_MAX): the rows are Storage's long
+ * list (storage.c, listkit.h). */
+#define SG_X0		10
+#define SG_X1		622	/* the track is beside it */
+#define SG_INFO_Y	422	/* the line under the rows */
+
+static const struct lk_rows *const SR = &lk_rows48;
+
+static struct {
+	char folder[32];
+	char name[64];
+	struct ggame *g;	/* the card's games (games_scan_folder()) */
+	char **key;		/* their entry keys (NULL: one did not fit) */
+	int *order;		/* g's indices sorted by key, to find one */
+	int ng;
+	struct {
+		int kind, idx;	/* sec_list_item(kind, idx): read again after
+				   every change, the lists move */
+	} *stale;
+	int nstale, cap;
+	int n, sel, first;	/* the rows: games, then stale entries */
+	int loaded;
+} sg;
+
+static const char *sg_key_at(int i)
+{
+	return i >= 0 && i < sg.ng && sg.key && sg.key[i] ? sg.key[i] : "";
+}
+
+static void sg_free(void)
+{
+	int i;
+
+	for (i = 0; sg.key && i < sg.ng; i++)
+		free(sg.key[i]);
+	free(sg.key);
+	free(sg.order);
+	free(sg.g);
+	free(sg.stale);
+	sg.key = NULL;
+	sg.order = NULL;
+	sg.g = NULL;
+	sg.stale = NULL;
+	sg.ng = sg.nstale = sg.cap = sg.n = 0;
+	sg.loaded = 0;
+}
+
+static int by_key(const void *a, const void *b)
+{
+	return strcmp(sg_key_at(*(const int *)a), sg_key_at(*(const int *)b));
+}
+
+/* the card has a game whose entry key is e */
+static int sg_has_key(const char *e)
+{
+	int lo = 0, hi = sg.ng - 1;
+
+	while (lo <= hi) {
+		int mid = lo + (hi - lo) / 2;
+		int c = strcmp(sg_key_at(sg.order[mid]), e);
+
+		if (!c)
+			return 1;
+		if (c < 0)
+			lo = mid + 1;
+		else
+			hi = mid - 1;
+	}
+	return 0;
+}
+
+static void sg_load(void)
+{
+	struct ggame *g = NULL;
+	int n, i;
+
+	sg_free();
+	n = games_scan_folder(sg.folder, &g);
+	if (n <= 0 || !g) {
+		free(g);
+		g = NULL;
+		n = 0;
+	}
+	if (n) {
+		sg.key = calloc((size_t)n, sizeof(*sg.key));
+		sg.order = malloc((size_t)n * sizeof(*sg.order));
+		if (!sg.key || !sg.order) {
+			/* out of memory: no rows rather than wrong ones */
+			free(sg.key);
+			free(sg.order);
+			free(g);
+			sg.key = NULL;
+			sg.order = NULL;
+			g = NULL;
+			n = 0;
+		}
+	}
+	for (i = 0; i < n; i++) {
+		char k[G_ENTRY_MAX];
+
+		if (!games_key_of(sg.folder, &g[i], k, sizeof(k)))
+			sg.key[i] = strdup(k);
+		sg.order[i] = i;
+	}
+	sg.g = g;
+	sg.ng = n;
+	if (n > 1)
+		qsort(sg.order, (size_t)n, sizeof(*sg.order), by_key);
+	sg.loaded = 1;
+}
+
+/* the entries of the lists under this folder whose game is gone; read
+ * again after every change, as the stored places move */
+static void sg_stale_scan(void)
+{
+	static const int kinds[] = { SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN };
+	size_t fl = strlen(sg.folder);
+	int k, i, want = 0;
+
+	for (k = 0; k < N(kinds); k++)
+		want += sec_list_count(kinds[k]);
+	if (want > sg.cap) {
+		void *v = realloc(sg.stale, (size_t)want * sizeof(*sg.stale));
+
+		if (v) {
+			sg.stale = v;
+			sg.cap = want;
+		}
+	}
+	sg.nstale = 0;
+	for (k = 0; k < N(kinds); k++) {
+		int n = sec_list_count(kinds[k]);
+
+		for (i = 0; i < n && sg.nstale < sg.cap; i++) {
+			const char *e = sec_list_item(kinds[k], i);
+
+			if (!e || !key_under(e, sg.folder) ||
+			    sg_has_key(e + fl + 1) ||
+			    game_on_card(sg.folder, e + fl + 1))
+				continue;
+			sg.stale[sg.nstale].kind = kinds[k];
+			sg.stale[sg.nstale].idx = i;
+			sg.nstale++;
+		}
+	}
+	sg.n = sg.ng + sg.nstale;
+	if (sg.sel >= sg.n)
+		sg.sel = sg.n - 1;
+	if (sg.sel < 0)
+		sg.sel = 0;
+	lk_first_follow_g(SR, &sg.first, sg.sel, sg.n);
+}
+
+/* row i's stored entry when it is a stale one ("folder/entry"), else
+ * NULL */
+static const char *sg_stale_item(int i)
+{
+	i -= sg.ng;
+	if (i < 0 || i >= sg.nstale)
+		return NULL;
+	return sec_list_item(sg.stale[i].kind, sg.stale[i].idx);
+}
+
+/* X does something on row i: a game that shows, or a stale entry */
+static int sg_removable(int i)
+{
+	const char *e = sg_key_at(i);
+
+	if (i < sg.ng)
+		return e[0] && sec_game_rule(sg.folder, e);
+	return sg_stale_item(i) != NULL;
+}
+
+static void sg_build(struct page *p)
+{
+	if (!p->built) {
+		/* a fresh visit: the folder may be another one */
+		sg_free();
+		sg.sel = sg.first = 0;
+	}
+	if (!sg.loaded)
+		sg_load();
+	sg_stale_scan();
+}
+
+static void sg_leave(struct page *p)
+{
+	sg_free();	/* a big folder's list is not kept behind */
+}
+
+/* a switch: the track and the knob, as a settings row draws it */
+static void draw_switch(int x, int cy, int on, int picked)
+{
+	gfx_round_rect(x, cy - 12, 44, 24, 12,
+		       on ? C_FILL : picked ? C_INK2 : C_INK3);
+	gfx_circle((float)x + (on ? 32.0f : 12.0f), (float)cy, 9.0f, C_KNOB);
+}
+
+/* the system's place in child mode, in the rule's words */
+static const char *sys_state(const char *folder)
+{
+	if (sec_mode() == SEC_MODE_ALLOW && sec_system_rule(folder))
+		return T("Allowed");
+	return sys_shown(folder) ? T("Visible") : T("Hidden");
+}
+
+static void sg_draw(struct page *p)
+{
+	char buf[200], cnt[48];
+	int i, tw = SG_X1 - SG_X0 - 2 * SR->inset;
+
+	gfx_set_clip(0, 0, 640, 480);
+	if (!sg.n)
+		gfx_text_center(320, 238, 16, C_INK2, T("No games found"));
+	for (i = sg.first; i < sg.n && i < sg.first + SR->rows; i++) {
+		int y = LK_Y + (i - sg.first) * SR->row_h;
+		int picked = i == sg.sel;
+
+		lk_row_back_g(SR, SG_X0, SG_X1, y, picked);
+		if (i < sg.ng) {
+			int on = sec_game_rule(sg.folder, sg_key_at(i));
+
+			draw_switch(SG_X1 - SR->inset - 44, y + SR->row_h / 2,
+				    on, picked);
+			gfx_text_fit(buf, sizeof(buf), 16, tw - 44 - 12,
+				     sg.g[i].name);
+			gfx_text(SG_X0 + SR->inset, y + SR->mid_y, 16,
+				 picked ? C_ACCENT : C_INK, buf);
+		} else {
+			/* greyed as a settings row that does nothing: only
+			 * X removes it */
+			const char *e = sg_stale_item(i);
+			uint16_t ink = picked ? C_INK2 : C_INK3;
+
+			gfx_text_fit(buf, sizeof(buf), 16, tw,
+				     e ? e + strlen(sg.folder) + 1 : "");
+			gfx_text(SG_X0 + SR->inset, y + SR->name_y, 16, ink,
+				 buf);
+			gfx_text_fit(buf, sizeof(buf), 15, tw,
+				     T("Not on the card"));
+			gfx_text(SG_X0 + SR->inset, y + SR->sub_y, 15, ink,
+				 buf);
+		}
+	}
+	lk_track_g(SR, (float)sg.first, sg.n, SG_X1 + 4);
+	snprintf(cnt, sizeof(cnt), i18n_ntr("%d games", sg.ng), sg.ng);
+	snprintf(buf, sizeof(buf), "%s · %s", sys_state(sg.folder), cnt);
+	gfx_text(SG_X0 + SR->inset, SG_INFO_Y, 15, C_INK2, buf);
+}
+
+static int sg_key(struct page *p, int k)
+{
+	switch (k) {
+	case K_UP:
+		sg.sel--;
+		break;
+	case K_DOWN:
+		sg.sel++;
+		break;
+	case K_L2:
+		sg.sel -= SR->rows;
+		break;
+	case K_R2:
+		sg.sel += SR->rows;
+		break;
+	case K_A:
+		/* A adds, A again removes (docs/SECURITY.md 4.3) */
+		if (sg.sel < sg.ng && sg_key_at(sg.sel)[0]) {
+			const char *e = sg_key_at(sg.sel);
+
+			save_failed(sec_game_set(sg.folder, e,
+						 !sec_game_rule(sg.folder, e)));
+			games_changed();
+			sg_stale_scan();	/* the lists moved */
+		}
+		return 1;
+	case K_X:
+		if (!sg_removable(sg.sel))
+			return 1;
+		memset(&rm, 0, sizeof(rm));
+		rm.what = RM_GAME;
+		if (sg.sel < sg.ng) {
+			snprintf(rm.key, sizeof(rm.key), "%s", sg.folder);
+			snprintf(rm.entry, sizeof(rm.entry), "%s",
+				 sg_key_at(sg.sel));
+			snprintf(rm.name, sizeof(rm.name), "%s",
+				 sg.g[sg.sel].name);
+		} else {
+			int j = sg.sel - sg.ng;
+			const char *e = sg_stale_item(sg.sel);
+
+			rm.stale = 1;
+			rm.kind = sg.stale[j].kind;
+			snprintf(rm.key, sizeof(rm.key), "%s", e);
+			snprintf(rm.name, sizeof(rm.name), "%s",
+				 e + strlen(sg.folder) + 1);
+		}
+		rm_open();
+		return 1;
+	default:
+		return 0;	/* B closes the page */
+	}
+	if (sg.sel >= sg.n)
+		sg.sel = sg.n - 1;
+	if (sg.sel < 0)
+		sg.sel = 0;
+	lk_first_follow_g(SR, &sg.first, sg.sel, sg.n);
+	return 1;
+}
+
+static int sg_hints(struct page *p, const char *const **letters,
+		    const char *const **labels)
+{
+	static const char *const all_letters[] = { "X", "B", "A" };
+	static const char *const all_labels[] = { N_("REMOVE"), N_("BACK"),
+						  N_("TOGGLE") };
+	static const char *hl[3], *hn[3];
+	int n = 0;
+
+	if (sg.n && sg_removable(sg.sel)) {
+		hl[n] = all_letters[0];
+		hn[n++] = all_labels[0];
+	}
+	hl[n] = all_letters[1];
+	hn[n++] = all_labels[1];
+	if (sg.sel < sg.ng && sg_key_at(sg.sel)[0]) {
+		hl[n] = all_letters[2];
+		hn[n++] = all_labels[2];
+	}
+	*letters = hl;
+	*labels = hn;
+	return n;
+}
+
+static const struct page_def pd_sec_sys = {
+	.name = N_("Games"),
+	.build = sg_build,
+	.key = sg_key,
+	.draw = sg_draw,
+	.hints = sg_hints,
+	.leave = sg_leave,
+};
+
+/* --------------------------------------------------- the review list */
+
+/* What a child can use (docs/SECURITY.md 4.3): the apps child mode
+ * shows, then every system the card has, the ones it shows and the ones
+ * it hides (A opens a system's games, to allow or block them one by one),
+ * then, greyed, what the lists hold that the card no longer has. X removes
+ * a row, after the confirmation. The rows are WL_MAX at most: a system
+ * always has its row, the stale entries get what is left (a system's
+ * stale games are on its own games page) */
+static struct {
+	int kind;		/* SEC_LIST_* */
+	char entry[SP_ITEM];	/* as the list holds it */
+} stale[WL_MAX];
+static int nstale;
+
+/* the stale entry's name on its row and in the panel: the game's entry
+ * without its folder */
+static const char *stale_name(int k)
+{
+	const char *e = stale[k].entry, *slash;
+
+	if (stale[k].kind != SEC_LIST_GAME &&
+	    stale[k].kind != SEC_LIST_GAME_HIDDEN)
+		return e;
+	slash = strchr(e, '/');
+	return slash ? slash + 1 : e;
+}
+
+/* an entry of the lists that names nothing the card has; the stale games
+ * of a card system are left to that system's own page */
+static int is_stale(int kind, const char *e)
+{
+	char f[32];
+	const char *slash;
+
+	switch (kind) {
+	case SEC_LIST_APP:
+		return app_index(e) < 0;
+	case SEC_LIST_SYS:
+		return card_folder(e) < 0;
+	}
+	slash = strchr(e, '/');
+	if (!slash || (size_t)(slash - e) >= sizeof(f))
+		return 1;
+	snprintf(f, sizeof(f), "%.*s", (int)(slash - e), e);
+	return card_folder(f) < 0;
+}
+
+static void review_build(struct page *p)
+{
+	static const int kinds[] = { SEC_LIST_APP, SEC_LIST_SYS,
+				     SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN };
+	struct wlist *l = &p->wl;
+	int i, k, pass, ncard = 0, room, any = 0, anysys = 0;
+
+	if (!p->built)
+		card_scan();
+	for (i = 0; i < G_MAX_SYSTEMS; i++)
+		ncard += card_sys(i) != NULL;
+	wl_begin(l, l->view_top);
+	/* the apps on top, as many as leave every system its row (and the
+	 * systems' two headers) */
+	room = WL_MAX - ncard - 2;
+	for (i = 0; i < apps_count() && i < R_SYS - R_APP; i++) {
+		char id[40];
+
+		if (apps_id(i, id, sizeof(id)) || !id[0] ||
+		    !sec_app_rule(id))
+			continue;
+		/* the two built-in emulators are never available in child
+		 * mode, whatever the lists say (the owner's decision):
+		 * the review says what the child will see, so they are not
+		 * listed as allowed even when the rule would let them */
+		if (sec_app_never_child(id))
+			continue;
+		if (room < (any ? 1 : 2))
+			break;
+		if (!any) {
+			wl_section(l, T("Apps"));
+			room--;
+			any = 1;
+		}
+		wl_row(l, R_APP + i, apps_name(i), NULL, NULL, 0);
+		room--;
+	}
+	/* the systems that show, then the ones that do not */
+	for (pass = 1; pass >= 0; pass--) {
+		int head = 0;
+
+		for (i = 0; i < G_MAX_SYSTEMS; i++) {
+			const struct gsystem *s = card_sys(i);
+
+			if (!s || sys_shown(s->folder) != pass)
+				continue;
+			if (!head) {
+				wl_section(l, pass ? T("Visible") :
+						     T("Hidden"));
+				head = 1;
+			}
+			wl_row(l, R_SYS + i, s->name, NULL, NULL, WF_CHEVRON);
+			anysys = 1;
+		}
+	}
+	if (!anysys)
+		wl_text(l, T("No systems with games"));
+	/* the stale entries, greyed, in what is left (the header takes
+	 * one) */
+	nstale = 0;
+	room = WL_MAX - l->n - 1;
+	for (k = 0; k < N(kinds) && nstale < room; k++) {
+		int n = sec_list_count(kinds[k]);
+
+		for (i = 0; i < n && nstale < room; i++) {
+			const char *e = sec_list_item(kinds[k], i);
+			const char *se, *name, *sub = NULL;
+			char f[32];
+
+			if (!e || !is_stale(kinds[k], e))
+				continue;
+			if (!nstale)
+				wl_section(l, T("Not on the card"));
+			stale[nstale].kind = kinds[k];
+			snprintf(stale[nstale].entry,
+				 sizeof(stale[nstale].entry), "%s", e);
+			se = stale[nstale].entry;
+			name = stale_name(nstale);
+			if (name != se) {
+				/* a game: its folder under it */
+				snprintf(f, sizeof(f), "%.*s",
+					 (int)(name - se - 1), se);
+				sub = f;
+			}
+			wl_row(l, R_STALE + nstale, name, sub, NULL,
+			       WF_DISABLED);
+			nstale++;
+		}
+	}
+	wl_end(l);
+}
+
+/* X on this row removes something */
+static int review_removable(int id)
+{
+	if (id >= R_APP && id < R_SYS)
+		return 1;	/* only the apps that show have a row */
+	if (id >= R_SYS && id < R_SYS + G_MAX_SYSTEMS) {
+		const struct gsystem *s = card_sys(id - R_SYS);
+
+		return s && sys_shown(s->folder);
+	}
+	return id >= R_STALE && id < R_STALE + nstale;
+}
+
+static void sys_open(int i)
+{
+	const struct gsystem *s = card_sys(i);
+
+	if (!s)
+		return;
+	snprintf(sg.folder, sizeof(sg.folder), "%s", s->folder);
+	snprintf(sg.name, sizeof(sg.name), "%s", s->name);
+	sg.loaded = 0;		/* another folder: read when it opens */
+	nav_push(&pd_sec_sys, sg.name);
+}
+
+static void review_act(struct page *p, int ev, int id)
+{
+	if (ev == WL_ACTIVATE && id >= R_SYS && id < R_SYS + G_MAX_SYSTEMS)
+		sys_open(id - R_SYS);
+}
+
+/* X: the list never sees it (wl_key() has no use for it), so the page
+ * takes it before the list. The panel's open and close build this page
+ * again */
+static int review_key(struct page *p, int k)
+{
+	const struct wrow *r = wl_focused(&p->wl);
+	int id;
+
+	if (k != K_X)
+		return 0;
+	if (!r || !review_removable(r->id))
+		return 1;
+	id = r->id;
+	memset(&rm, 0, sizeof(rm));
+	if (id < R_SYS) {
+		rm.what = RM_APP;
+		apps_id(id - R_APP, rm.key, sizeof(rm.key));
+		snprintf(rm.name, sizeof(rm.name), "%s",
+			 apps_name(id - R_APP) ? apps_name(id - R_APP) :
+			 rm.key);
+	} else if (id < R_STALE) {
+		const struct gsystem *s = card_sys(id - R_SYS);
+
+		rm.what = RM_SYS;
+		snprintf(rm.key, sizeof(rm.key), "%s", s->folder);
+		snprintf(rm.name, sizeof(rm.name), "%s", s->name);
+	} else {
+		int j = id - R_STALE;
+
+		rm.stale = 1;
+		rm.kind = stale[j].kind;
+		rm.what = rm.kind == SEC_LIST_APP ? RM_APP :
+			  rm.kind == SEC_LIST_SYS ? RM_SYS : RM_GAME;
+		snprintf(rm.key, sizeof(rm.key), "%s", stale[j].entry);
+		snprintf(rm.name, sizeof(rm.name), "%s", stale_name(j));
+	}
+	rm_open();
+	return 1;
+}
+
+static int review_hints(struct page *p, const char *const **letters,
+			const char *const **labels)
+{
+	static const char *const all_letters[] = { "X", "B", "A" };
+	static const char *const all_labels[] = { N_("REMOVE"), N_("BACK"),
+						  N_("OPEN") };
+	static const char *hl[3], *hn[3];
+	const struct wrow *r = wl_focused(&p->wl);
+	int n = 0;
+
+	if (r && review_removable(r->id)) {
+		hl[n] = all_letters[0];
+		hn[n++] = all_labels[0];
+	}
+	hl[n] = all_letters[1];
+	hn[n++] = all_labels[1];
+	if (r && r->id >= R_SYS && r->id < R_SYS + G_MAX_SYSTEMS) {
+		hl[n] = all_letters[2];
+		hn[n++] = all_labels[2];
+	}
+	*letters = hl;
+	*labels = hn;
+	return n;
+}
+
+static const struct page_def pd_sec_review = {
+	.name = N_("Games"),
+	.build = review_build,
+	.act = review_act,
+	.key = review_key,
+	.hints = review_hints,
+};
+
+/* --------------------------------------------------------- Security */
+
+static const char *const lock_opts[] = { N_("None"), N_("PIN") };
+static const char *const mode_opts[] = { N_("Block selected"),
+					 N_("Allow selected") };
+/* the play time choices (docs/SECURITY.md 8: 0, 30, 60, 90, 120, 180) */
+static const char *const limit_opts[] = { N_("Off"), N_("30 min"),
+	N_("1 h"), N_("1 h 30"), N_("2 h"), N_("3 h") };
+static const int limit_mins[] = { 0, 30, 60, 90, 120, 180 };
+
+_Static_assert(N(limit_opts) == N(limit_mins), "a minute count per choice");
+
+/* the choice the allowance is: its own, else the nearest (the file may
+ * hold another number: the usage line still says the real one) */
+static int limit_pos(void)
+{
+	int m = sec_limit_min(), i, best = 0;
+
+	for (i = 1; i < N(limit_mins); i++) {
+		int d = abs(limit_mins[i] - m), bd = abs(limit_mins[best] - m);
+
+		if (d < bd)
+			best = i;
+	}
+	return best;
+}
+
+/* "1h 12m of the 2 h allowance played", or while the console is locked
+ * the rest it still needs; empty without an allowance */
+static void usage_line(char *dst, size_t n)
+{
+	int lim = sec_limit_min(), rest = sec_rest_left_s(), i;
+	char allow[48];
+	size_t u;
+
+	dst[0] = 0;
+	if (!lim)
+		return;
+	if (rest >= 0) {
+		snprintf(dst, n, T("Play again in %d min"), (rest + 59) / 60);
+		return;
+	}
+	fmt_dur(allow, sizeof(allow), lim);
+	for (i = 1; i < N(limit_mins); i++)
+		if (limit_mins[i] == lim)
+			snprintf(allow, sizeof(allow), "%s", T(limit_opts[i]));
+	/* the time played, then the rest of the sentence after a space */
+	fmt_dur(dst, n, sec_play_used_s() / 60);
+	u = strlen(dst);
+	if (u + 1 < n) {
+		dst[u++] = ' ';
+		snprintf(dst + u, n - u, T("of the %s allowance played"),
+			 allow);
+	}
+}
+
+static void set_limit(int pos)
+{
+	if (pos < 0 || pos >= N(limit_mins))
+		return;
+	/* every change starts a fresh round (security.c) */
+	save_failed(sec_limit_set(limit_mins[pos]));
+}
+
+static void limit_picked(int idx, void *ctx)
+{
+	set_limit(idx);
+}
+
+static void set_mode(int allow)
+{
+	save_failed(sec_mode_set(allow ? SEC_MODE_ALLOW : SEC_MODE_BLOCK));
+	/* the other rule's lists are what shows now */
+	games_changed();
+	apps_vis_changed();
+}
+
+/* the page is built again after a wheel: the wheel's close builds it
+ * before done() has changed anything, and while the close still slides
+ * nav_refresh() does nothing, so the page is filled here directly */
+static void refresh(void *ctx)
+{
+	struct page *p = ctx;
+
+	if (p && p->def->build)
+		p->def->build(p);
+	nav_refresh();
+}
+
+/* the wheel stored a new PIN (or was left): the rows say which */
+static void pin_set_done(int ok, void *ctx)
+{
+	refresh(ctx);
+}
+
+/* a new PIN keeps child mode and its lists (security.c): nothing came
+ * or went, the rows only say the new length */
+static void pin_change_done(int ok, void *ctx)
+{
+	refresh(ctx);
+}
+
+/* the PIN matched: the PIN goes, and child mode with it */
+static void pin_remove_done(int ok, void *ctx)
+{
+	if (ok) {
+		int had = sec_child_on();
+
+		save_failed(sec_remove_pin());
+		if (had)
+			child_changed();
+	}
+	refresh(ctx);
+}
+
+static void child_on(void)
+{
+	int rc = sec_child_set(1);
+
+	if (rc != SEC_OK) {
+		/* not saved: security.c left child mode off, so the page
+		 * stays (its switch is built again, off) and says so */
+		save_failed(rc);
+		return;
+	}
+	child_changed();
+	/* the console is the child's now: nav closes every page of
+	 * Settings and puts Home up (nav_child_mode_entered), so there is
+	 * nothing of this page left to fill again */
+	nav_child_mode_entered();
+}
+
+/* child mode needs a PIN to be on: the wheel set one, child mode goes on
+ * now. When it went on, nav left this page for the Games tab: there is
+ * nothing here to refresh (the page is gone) */
+static void child_pin_done(int ok, void *ctx)
+{
+	if (ok) {
+		child_on();
+		if (sec_child_on())
+			return;
+	}
+	refresh(ctx);
+}
+
+/* turning child mode off is the PIN's business (docs/SECURITY.md 4) */
+static void child_off_done(int ok, void *ctx)
+{
+	if (ok) {
+		save_failed(sec_child_set(0));
+		child_changed();
+	}
+	refresh(ctx);
+}
+
+/* Allow selected before anything was allowed shows nothing at all */
+static int allow_empty(void)
+{
+	return sec_mode() == SEC_MODE_ALLOW &&
+	       !sec_list_count(SEC_LIST_SYS) && !sec_list_count(SEC_LIST_GAME);
+}
+
+/* "Start from all systems, then remove": a line per system in the file */
+static void start_all(void)
+{
+	int i, bad = 0;
+
+	for (i = 0; i < G_MAX_SYSTEMS; i++) {
+		const struct gsystem *s = card_sys(i);
+
+		if (s && sec_system_set(s->folder, 1))
+			bad = 1;
+	}
+	save_failed(bad);
+	games_changed();
+}
+
+static void security_build(struct page *p)
+{
+	struct wlist *l = &p->wl;
+	struct wrow *r;
+	int pin = sec_pin_set(), child = sec_child_on();
+	int allow = sec_mode() == SEC_MODE_ALLOW;
+
+	if (!p->built)
+		card_scan();
+	wl_begin(l, l->view_top);
+	r = wl_choice(l, M_LOCK, T("Device lock"), lock_opts, N(lock_opts),
+		      pin);
+	if (pin)
+		snprintf(r->sub, sizeof(r->sub),
+			 i18n_ntr("PIN, %d digits", sec_pin_len()),
+			 sec_pin_len());
+	if (pin) {
+		wl_row(l, M_CHANGE, T("Change PIN"), NULL, NULL, WF_CHEVRON);
+		wl_row(l, M_REMOVE, T("Remove PIN"), NULL, NULL, WF_CHEVRON);
+	}
+	wl_spacer(l, 16, 1);
+	wl_toggle(l, M_CHILD, T("Child mode"), NULL, child);
+	/* the rule is visible and settable with child mode off too (B1):
+	 * it is what child mode will do, and the parent sets it before
+	 * turning child mode on. With child mode on the page itself is
+	 * out of reach (nav steps over the Settings tab), so this row is
+	 * the parent's while the console is still theirs */
+	r = wl_choice(l, M_MODE, T("Rule"), mode_opts, N(mode_opts), allow);
+	snprintf(r->sub, sizeof(r->sub), "%s",
+		 allow ? T("Only what is allowed") :
+			 T("Everything except what is blocked"));
+	if (allow_empty()) {
+		wl_para(l, T("Nothing is allowed yet - add systems or games "
+			     "below"));
+		wl_row(l, M_START_ALL, T("Start from all systems, then remove"),
+		       NULL, NULL, 0);
+	}
+	wl_row(l, M_SYSTEMS, T("Systems"), NULL, NULL, WF_CHEVRON);
+	wl_row(l, M_APPS, T("Apps"), NULL, NULL, WF_CHEVRON);
+	wl_row(l, M_GAMES, T("Games"), NULL, NULL, WF_CHEVRON);
+	wl_spacer(l, 16, 1);
+	r = wl_choice(l, M_LIMIT, T("Play time"), limit_opts, N(limit_opts),
+		      limit_pos());
+	usage_line(r->sub, sizeof(r->sub));
+	wl_para(l, T("The time only counts while the console is on"));
+	wl_spacer(l, 16, 1);
+	/* the recovery: both "security" and the "security.tmp" a crash may
+	 * leave beside it (security.c); the second line is the start-up
+	 * lock's own when the file cannot be read */
+	wl_para(l, T("Forgot the PIN?"));
+	wl_para(l, T("Delete the security files in X7GAME/x7game on a PC."));
+	wl_end(l);
+}
+
+static void security_act(struct page *p, int ev, int id)
+{
+	const struct wrow *r = &p->wl.rows[p->wl.focus];
+	int allow = sec_mode() == SEC_MODE_ALLOW, want;
+
+	switch (id) {
+	case M_LOCK:
+		/* Left/Right moved the choice already; A asks for the other
+		 * one. The wheel is the confirmation either way */
+		want = ev == WL_CHANGED ? r->pos : !sec_pin_set();
+		if (want && !sec_pin_set())
+			pinpick_open(PP_SET, pin_set_done, p);
+		else if (!want && sec_pin_set())
+			sec_confirm_pin(N_("Remove PIN"), pin_remove_done, p);
+		break;
+	case M_CHANGE:
+		pinpick_open(PP_CHANGE, pin_change_done, p);
+		break;
+	case M_REMOVE:
+		sec_confirm_pin(N_("Remove PIN"), pin_remove_done, p);
+		break;
+	case M_CHILD:
+		if (!r->on)
+			sec_confirm_pin(N_("Child mode"), child_off_done, p);
+		else if (!sec_pin_set())
+			pinpick_open(PP_SET, child_pin_done, p);
+		else
+			child_on();
+		break;
+	case M_MODE:
+		set_mode(ev == WL_CHANGED ? r->pos : !allow);
+		break;
+	case M_START_ALL:
+		start_all();
+		break;
+	case M_SYSTEMS:
+		nav_push(&pd_sec_systems, allow ? N_("Allowed systems") :
+						  N_("Blocked systems"));
+		break;
+	case M_APPS:
+		nav_push(&pd_sec_apps, allow ? N_("Allowed apps") :
+					       N_("Blocked apps"));
+		break;
+	case M_GAMES:
+		nav_push(&pd_sec_review, allow ? N_("Allowed games") :
+						 N_("Blocked games"));
+		break;
+	case M_LIMIT:
+		if (ev == WL_ACTIVATE)
+			radio_open(N_("Play time"), limit_opts, N(limit_opts),
+				   r->pos, limit_picked, NULL);
+		else
+			set_limit(r->pos);
+		break;
+	}
+}
+
+const struct page_def pd_security = {
+	.name = N_("Security"),
+	.build = security_build,
+	.act = security_act,
+};

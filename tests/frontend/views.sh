@@ -193,6 +193,41 @@ vw_cfg systems_view=list games_view=list
 vw_run vwreset "w300,L1,w600,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w800,B,w500,R1,w800,sVW-reset-home,q"
 cp "$PGROOT/$VWCFG" "$LOG/vwreset.cfg"
 
+# Rows of two heights: 56 px with a second line, 40 with a name alone.
+# The snes list is mixed (Aladdin, Axelay, Contra III and Super Mario
+# World tall): the top, a page down, then Down one at a time to the end.
+# gba gets 14 games with nothing known (all short), megadrive 14 with a
+# year each (all tall): the same walk in each.
+echo "== VW: rows of two heights =="
+VWWALK='sVW-@-top,R,w500,sVW-@-page,L,w500'
+for i in $(seq 1 18); do VWWALK="$VWWALK,D,w150"; done
+VWWALK="$VWWALK,w500,sVW-@-end,q"
+vw_fresh
+vw_cfg games_view=list
+vw_run vwmix "w300,R,w600,A,w1200,${VWWALK//@/mix}"
+vw_fresh
+vw_cfg systems_view=list games_view=list
+for i in $(seq -w 1 12); do
+	printf 'g%s' "$i" >"$PGROOT/share/roms/gba/g$i.rom"
+	printf 'm%s' "$i" >"$PGROOT/share/roms/megadrive/m$i.rom"
+done
+{
+	echo '<?xml version="1.0"?>'
+	echo '<gameList>'
+	for f in one two $(seq -f 'm%02g' 1 12); do
+		printf '  <game><path>./%s.rom</path><name>Game %s</name><releasedate>1991%s</releasedate></game>\n' \
+			"$f" "$f" '0101T000000'
+	done
+	echo '</gameList>'
+} >"$PGROOT/share/roms/megadrive/gamelist.xml"
+cp -a "$PGROOT/share/roms" "$FE/vwrows-roms"
+vw_run vwshort "w300,D,D,D,D,A,w1200,${VWWALK//@/short}"
+vw_fresh
+vw_cfg systems_view=list games_view=list
+rm -rf "$PGROOT/share/roms" && cp -a "$FE/vwrows-roms" "$PGROOT/share/roms"
+vw_run vwtall "w300,D,D,D,D,D,A,w1200,${VWWALK//@/tall}"
+rm -rf "$FE/vwrows-roms"
+
 echo "== VW: the checks =="
 python3 -B "$PGDIR/views_check.py" "$LOG" "$OUT" || fail=1
 if [ -n "${VW_ALONE:-}" ]; then

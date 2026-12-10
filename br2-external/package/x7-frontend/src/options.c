@@ -18,6 +18,7 @@
 #include "options.h"
 #include "ripple.h"
 #include "search.h"
+#include "security.h"
 #include "settings.h"
 #include "ui.h"
 #include "views.h"
@@ -124,6 +125,11 @@ static int opt_rows(const struct gsystem *s, int sys,
 		kinds[n] = ROW_INFO;
 		labels[n] = lab[n];
 		n++;
+	}
+	/* child mode touches no game on the card: no Rename, no Delete
+	 * (docs/SECURITY.md 4; the review's SF8). The Emulator choice and
+	 * the cartridge colour still save there - settings, not games */
+	if (!panel_home && !sec_child_on()) {
 		snprintf(lab[n], sizeof(lab[n]), "%s", T("Rename"));
 		kinds[n] = ROW_RENAME;
 		labels[n] = lab[n];
@@ -143,10 +149,12 @@ static int opt_rows(const struct gsystem *s, int sys,
 	if (!panel_home) {
 		/* Delete stays last: the destructive row is never next to
 		 * Rename/Search when the list changes */
-		snprintf(lab[n], sizeof(lab[n]), "%s", T("Delete"));
-		kinds[n] = ROW_DELETE;
-		labels[n] = lab[n];
-		n++;
+		if (!sec_child_on()) {
+			snprintf(lab[n], sizeof(lab[n]), "%s", T("Delete"));
+			kinds[n] = ROW_DELETE;
+			labels[n] = lab[n];
+			n++;
+		}
 	} else {
 		auto_row(lab[n], sizeof(lab[n]), s, sys);
 		kinds[n] = ROW_AUTO;
@@ -371,6 +379,20 @@ void open_opts(int home)
 		update_info_size();
 	panel = 1;
 	ui_seq++;
+#ifdef X7_HEADLESS
+	{
+		/* the test build lists the panel's rows */
+		char lab[OPT_MAX_ROWS][128];
+		const char *labels[OPT_MAX_ROWS];
+		int kinds[OPT_MAX_ROWS], i, n;
+
+		n = opt_rows(s, home ? sel_sys : cur_sys, kinds, lab, labels);
+		fprintf(stderr, "x7fe: options:");
+		for (i = 0; i < n; i++)
+			fprintf(stderr, " [%s]", labels[i]);
+		fprintf(stderr, "\n");
+	}
+#endif
 }
 
 /* Left/Right on the Emulator row: cycle the choice and save it at
@@ -427,7 +449,10 @@ static void do_delete(void)
 	int rc, n, j, k;
 
 	s = games_get(cur_sys);
-	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames) {
+	/* child mode offers no Delete: the last word, should the panel
+	 * ever be up when the mode changes under it */
+	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames ||
+	    sec_child_on()) {
 		panel = 0;
 		ui_seq++;
 		return;

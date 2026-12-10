@@ -15,6 +15,7 @@
 
 #include "app.h"
 #include "cjkfont.h"
+#include "colors.h"
 #include "ease.h"
 #include "emptyhome.h"
 #include "standby.h"
@@ -38,6 +39,7 @@
 #include "search.h"
 #include "security.h"
 #include "settings.h"
+#include "sfx.h"
 #include "sysconf.h"
 #include "ui.h"
 #include "views.h"
@@ -47,6 +49,10 @@
 #define MODELS_DIR	"/usr/share/x7game/frontend/models"
 
 volatile sig_atomic_t quit_sig;
+
+static int sec_boot_warn;	/* sec_init() could not read the file whole */
+static int sec_ready;		/* sec_init() has run */
+static int child_back;		/* the page child mode's panel came from */
 
 static void on_term(int sig)
 {
@@ -74,8 +80,40 @@ static void catch_term(void)
 void __attribute__((noreturn)) to_browser(void)
 {
 	sysconf_flush();	/* a settings change still waiting */
+	sfx_release();
 	fb_close();
 	input_close();
+	/* The text list knows nothing of the PIN or child mode: with either
+	 * set it is never opened (the review's SF1). The text console says
+	 * the console is locked; then the frontend ends and init starts it
+	 * again (inittab: respawn), which tries the screen once more - with
+	 * the lock up first. English only: the kernel's console font has no
+	 * other script */
+	if (!sec_ready)
+		sec_init();
+	if (sec_pin_set() || sec_child_on()) {
+		int i;
+
+		/* the console's own palette, plain text, no cursor (the boot
+		 * page's may still be there when fb_open() failed early) */
+		printf("\033]R\033[0m\033[?25l\033[2J\033[H\n"
+		       "  X7 Game is locked.\n\n"
+		       "  The screen could not be started:\n"
+		       "  trying again in a few seconds.\n");
+		fflush(stdout);
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: locked: no text game list\n");
+		i = 50;		/* the test does not wait */
+#else
+		i = 0;
+#endif
+		for (; i < 50 && !quit_sig; i++)
+			usleep(100000);
+		exit(0);
+	}
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: the text game list (x7-browser)\n");
+#endif
 	execl(BROWSER, BROWSER, (char *)NULL);
 	_exit(127);
 }
@@ -223,6 +261,12 @@ static void tick_state(void)
 	if (sec_rest_tick(now_ms()) && state == ST_LOCK &&
 	    pinpick_lock_mode() == PP_LOCK_PLAY)
 		pinpick_lock_stop();
+	/* the security file could not be read whole (FP-1): said once
+	 * something other than the lock is up to say it on */
+	if (sec_boot_warn && state != ST_LOCK) {
+		sec_boot_warn = 0;
+		set_toast(T("Security settings could not be read"));
+	}
 
 	/* SCAN AGAIN on the empty Games page found games: Home as at the
 	 * start (the systems and their counts are read already). Only with
@@ -253,6 +297,57 @@ static void tick_state(void)
 			launch_msg[0] = 0;
 		}
 	}
+}
+
+/* Child mode went off: what the Games tab shows changes, so every list,
+ * model and label goes (they are keyed by the old system indices), the
+ * systems are counted again and Home starts over, as at the start
+ * (emptyhome.c's rescan and custpage.c do the same) */
+static void games_reread(void)
+{
+	games_lists_free(-1);
+	games_models_free(-1);
+	games_label_free();
+	views_release();
+	colors_invalidate();
+	cur_games = NULL;
+	cur_ngames = 0;
+	cur_sys = sel_sys = 0;
+	scroll = scroll_target = 0;
+	games_init();
+	nav_init();
+	read_state_file();
+	force_next_full = 1;
+	ui_seq++;
+}
+
+/* the panel SELECT opens on the Games tab in child mode (docs/SECURITY.md
+ * 4): the PIN turns child mode off; B leaves it as it was */
+static void child_leave_done(int ok, void *ctx)
+{
+	(void)ctx;
+	if (ok) {
+		if (sec_child_set(0) != SEC_OK)
+			set_toast(T("Could not save the setting"));
+		games_reread();
+		child_back = ST_HOME;
+	}
+	state = child_back;
+	trans_t = 0;
+	force_next_full = 1;
+}
+
+/* SELECT on the Games tab: in child mode, the PIN panel that leaves it
+ * ("Child mode - enter PIN to leave"; wrong tries count against the same
+ * five and the same cool-down). Turning it on needs no PIN: Settings */
+static void child_leave(void)
+{
+	if (!sec_child_on())
+		return;
+	child_back = state;
+	state = ST_LOCK;
+	pinpick_lock_start(PP_LOCK_CHILD, child_leave_done, NULL);
+	force_next_full = 1;
 }
 
 /* the start-up lock is over: the Games page. The wheel is down by the
@@ -334,6 +429,8 @@ static void handle_key(int k)
 			open_opts(1);
 		else if (k == K_START && n > 0)
 			open_search_page(1, 0, 1);
+		else if (k == K_SELECT)
+			child_leave();
 		break;
 	case ST_GAME:
 		/* the folder emptied since the count (card pulled, out of
@@ -374,6 +471,8 @@ static void handle_key(int k)
 			float_a = 0;
 		} else if (k == K_A) {
 			start_game();
+		} else if (k == K_SELECT) {
+			child_leave();
 		}
 		break;
 	default:
@@ -461,7 +560,10 @@ static int loop_turn(long long *next_frame, long long *last_frame)
 	 * frame must not swallow the buttons */
 	wait_ms = *next_frame - now;
 	k = input_poll(wait_ms > 0 ? (int)wait_ms : 0);
+	sfx_key_begin();
 	handle_key(k);
+	/* the key's sound (what it changed tells which), the charger's */
+	sfx_turn(k);
 #ifdef X7_HEADLESS
 	if (script_done())
 		return -1;
@@ -539,6 +641,20 @@ int main(void)
 	/* a game left by a frontend that died keeps the screen until it is
 	 * gone */
 	end_orphans();
+	/* the PIN and the play time: from the boot partition, before the
+	 * data card is touched and before anything can open the text list
+	 * (to_browser() refuses it while a PIN or child mode is set) - a
+	 * PIN set means the lock is up before anything else
+	 * (docs/SECURITY.md) */
+	if (sec_init() < 0) {
+		/* the lines that parse are used (a PIN among them still
+		 * locks below); the toast says it once the lock is down.
+		 * Deleting the file on a PC is the recovery (4.2) */
+		fprintf(stderr, "x7-frontend: the security file could not be "
+			"read whole\n");
+		sec_boot_warn = 1;
+	}
+	sec_ready = 1;
 
 	/* no usable screen, or no models: the text list keeps the
 	 * console usable */
@@ -564,10 +680,7 @@ int main(void)
 	 * are mapped from their files first */
 	cjk_open();
 	i18n_boot();
-	/* the PIN and the play time: from the boot partition, before the
-	 * data card is touched - a PIN set means the lock is up before
-	 * anything else (docs/SECURITY.md) */
-	sec_init();
+	/* a PIN set (read above): the lock is up before anything else */
 	if (sec_pin_set()) {
 		state = ST_LOCK;
 		pinpick_lock_start(PP_LOCK_BOOT, boot_lock_done, NULL);
@@ -638,6 +751,7 @@ int main(void)
 	main_loop();
 
 	sysconf_flush();	/* a settings change still waiting */
+	sfx_release();
 	fb_close();
 	return 0;
 }

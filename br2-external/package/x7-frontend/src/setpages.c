@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * setpages - the Settings list, and the pages that open from it that are
- * small: Security lists what it will hold as rows that are not there yet.
- * Storage is storage.c, Display is dispage.c, Customization is custpage.c,
- * System is syspage.c, About is about.c, Battery is batpage.c.
+ * setpages - the Settings list. The pages that open from it are files of
+ * their own: Storage is storage.c, Display is dispage.c, Customization is
+ * custpage.c, Security is secpage.c, System is syspage.c, Sound is
+ * sndpage.c, About is about.c, Battery is batpage.c.
  */
 #include <stdio.h>
 
@@ -14,7 +14,9 @@
 #include "i18n.h"
 #include "icons.h"
 #include "nav.h"
+#include "secpage.h"
 #include "setpages.h"
+#include "sndpage.h"
 #include "sysconf.h"
 #include "sysinfo.h"
 #include "syspage.h"
@@ -23,7 +25,7 @@
 /* ------------------------------------------------------ the list */
 
 enum { E_BATTERY = 1, E_STORAGE, E_DISPLAY, E_CUSTOM, E_SECURITY, E_SYSTEM,
-       E_ABOUT };
+       E_SOUND, E_ABOUT };
 
 /* "<N>% used - <X> free" of X7DATA, read now */
 static void storage_sub(char *dst, size_t n)
@@ -60,15 +62,24 @@ static void settings_build(struct page *p)
 		 T("Device lock, child mode"));
 	wl_entry(&p->wl, E_SYSTEM, ICON_SYSTEM, T("System"),
 		 T("Languages, buttons, time"));
+	wl_entry(&p->wl, E_SOUND, ICON_VOL3, T("Sound"),
+		 T("Button sounds and their volume"));
 	sysinfo_version(ver, sizeof(ver));
 	snprintf(sub, sizeof(sub), T("%s, X7 Game %s"), sysconf_device_name(),
 		 ver);
 	wl_entry(&p->wl, E_ABOUT, ICON_ABOUT, T("About handheld"), sub);
 	wl_end(&p->wl);
 #ifdef X7_HEADLESS
-	/* the test build says what the list shows */
-	fprintf(stderr, "x7fe: settings Storage=%s About=%s\n",
-		p->wl.rows[1].sub, p->wl.rows[6].sub);
+	{
+		/* the test build says what the list shows */
+		int i, about = 0;
+
+		for (i = 0; i < p->wl.n; i++)
+			if (p->wl.rows[i].id == E_ABOUT)
+				about = i;
+		fprintf(stderr, "x7fe: settings Storage=%s About=%s\n",
+			p->wl.rows[1].sub, p->wl.rows[about].sub);
+	}
 #endif
 }
 
@@ -93,6 +104,9 @@ static void settings_act(struct page *p, int ev, int id)
 	case E_SYSTEM:
 		nav_push(&pd_system, NULL);
 		break;
+	case E_SOUND:
+		nav_push(&pd_sound, NULL);
+		break;
 	case E_ABOUT:
 		nav_push(&pd_about, NULL);
 		break;
@@ -104,16 +118,3 @@ const struct page_def pd_settings = {
 	.build = settings_build,
 	.act = settings_act,
 };
-
-/* ------------------------------------------- the pages to come */
-
-static void security_build(struct page *p)
-{
-	wl_begin(&p->wl, p->wl.view_top);
-	wl_disabled(&p->wl, 1, T("Device lock"));
-	wl_disabled(&p->wl, 2, T("Child mode"));
-	wl_end(&p->wl);
-}
-
-const struct page_def pd_security = { .name = N_("Security"),
-				      .build = security_build };
