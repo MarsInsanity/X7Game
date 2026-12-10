@@ -305,6 +305,11 @@ file saying how it follows a live value.
   can and can't report about its battery:
   [BATTERY-PAGE-HANDOFF.md](BATTERY-PAGE-HANDOFF.md), images in
   `docs/mockups/settings/`.
+- **Mockups of the boot screen** (the power-on picture: the R36S in four
+  colourways in slanted bands; then a BIOS-style text page on the Linux
+  console until the menu starts):
+  [BOOT-SCREEN-HANDOFF.md](BOOT-SCREEN-HANDOFF.md), images in
+  `docs/mockups/boot/`.
 
 **`assets/icons/`**: the six app icons as one-colour SVGs on a 48x48 grid,
 in the accent colour.
