@@ -182,40 +182,41 @@ ck('reset: snapshot', shot('HD-reset-home'))
 # the arcade names: fbneo has mslug and sf2ce (games the built-in names
 # know), neogeo (a BIOS) and pacman (no core here runs it: listed, not
 # hidden); Hide non-games off, then on again
-if os.environ.get('HD_ARCADE') == '1':
-    lists = re.findall(r'x7fe: hide list:(.*)', err('hd_arc'))
-    c = counts('hd_arc', 'changed')
-    st = counts('hd_arc', 'page')
-    named = [l for l in lists if 'Street Fighter' in l and 'Metal Slug' in l]
-    ck('arcade: the BIOS is not counted at start (fbneo 3)',
-       bool(st) and st[0][2].get('fbneo') == 3, st[:1])
-    ck('arcade: two changes logged with the fbneo list open',
-       len(lists) == 2 and len(c) == 2, (len(lists), c))
-    ck('arcade: off: the BIOS is listed and counted (4)',
-       len(lists) == 2 and lists[0].count('[') == 4 and
-       c[0][2].get('fbneo') == 4, lists[:1])
-    ck('arcade: on again: the BIOS is gone again (3, counted 3)',
-       len(lists) == 2 and lists[1].count('[') == 3 and
-       c[1][2].get('fbneo') == 3, lists[1:])
-    ck('arcade: the arcade name survives both changes',
-       len(named) == 2, lists)
-    ck('arcade: snapshots', shot('HD-arc-before') and shot('HD-arc-after'))
+ck('arcade: the runs happened (hd_arc, hd_unl, hd_unc)',
+   all(os.path.exists(os.path.join(LOG, t + '.err'))
+       for t in ('hd_arc', 'hd_unl', 'hd_unc')))
+lists = re.findall(r'x7fe: hide list:(.*)', err('hd_arc'))
+c = counts('hd_arc', 'changed')
+st = counts('hd_arc', 'page')
+named = [l for l in lists if 'Street Fighter' in l and 'Metal Slug' in l]
+ck('arcade: the BIOS is not counted at start (fbneo 3)',
+   bool(st) and st[0][2].get('fbneo') == 3, st[:1])
+ck('arcade: two changes logged with the fbneo list open',
+   len(lists) == 2 and len(c) == 2, (len(lists), c))
+ck('arcade: off: the BIOS is listed and counted (4)',
+   len(lists) == 2 and lists[0].count('[') == 4 and
+   c[0][2].get('fbneo') == 4, lists[:1])
+ck('arcade: on again: the BIOS is gone again (3, counted 3)',
+   len(lists) == 2 and lists[1].count('[') == 3 and
+   c[1][2].get('fbneo') == 3, lists[1:])
+ck('arcade: the arcade name survives both changes',
+   len(named) == 2, lists)
+ck('arcade: snapshots', shot('HD-arc-before') and shot('HD-arc-after'))
 
-    # the sets no core here runs, in the list view and the carousel
-    ck('unsupported: snapshots', all(shot(n) for n in (
-        'HD-unsup-list', 'HD-unsup-list-a', 'HD-unsup-list-ok',
-        'HD-unsup-car', 'HD-unsup-car-a', 'HD-unsup-car-ok')))
-    ck('unsupported: a supported game in the same list draws otherwise',
-       ppm('HD-unsup-list-a') != ppm('HD-unsup-list-ok'))
-    for tag in ('hd_unl', 'hd_unc'):
-        ck('unsupported (%s): A starts nothing' % tag,
-           'launching' not in err(tag), tag)
-        if os.environ.get('HD_UNSUP_A') == '1':
-            ck('unsupported (%s): A says why' % tag,
-               'x7fe: toast Not supported on this console' in err(tag), tag)
-            ck('unsupported (%s): the message ends when the selection '
-               'moves on' % tag,
-               'x7fe: toast ends: the selection moved' in err(tag), tag)
+# the sets no core here runs, in the list view and the carousel
+ck('unsupported: snapshots', all(shot(n) for n in (
+    'HD-unsup-list', 'HD-unsup-list-a', 'HD-unsup-list-ok',
+    'HD-unsup-car', 'HD-unsup-car-a', 'HD-unsup-car-ok')))
+ck('unsupported: a supported game in the same list draws otherwise',
+   ppm('HD-unsup-list-a') != ppm('HD-unsup-list-ok'))
+for tag in ('hd_unl', 'hd_unc'):
+    ck('unsupported (%s): A starts nothing' % tag,
+       'launching' not in err(tag), tag)
+    ck('unsupported (%s): A says why' % tag,
+       'x7fe: toast Not supported on this console' in err(tag), tag)
+    ck('unsupported (%s): the message ends when the selection '
+       'moves on' % tag,
+       'x7fe: toast ends: the selection moved' in err(tag), tag)
 
 ck('the Customization page snapshots',
    shot('HD-cust') and shot('HD-off') and shot('HD-uns'))

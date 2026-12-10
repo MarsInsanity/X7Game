@@ -8,14 +8,8 @@ set -u
 HT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HT/../.." && pwd)
 SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	if [ "${X7TEST_KEEP:-0}" = 1 ]; then
-		echo "work dir kept: $X7TEST_WORK"
-	else
-		trap 'rm -rf "$X7TEST_WORK"' EXIT
-	fi
-fi
+. "$REPO/tests/lib/common.sh"
+x7_work_init
 W=$X7TEST_WORK/hints
 mkdir -p "$W/shots"
 fail=0
@@ -42,11 +36,12 @@ fi
 for d in "-DX7_HEADLESS" ""; do
 	gcc -std=gnu11 -O2 $d $STRICT -I"$SRC" -c -o "$W/h.o" "$SRC/hints.c" ||
 		fail=1
-	if command -v mipsel-linux-gnu-gcc >/dev/null; then
+	if have_mips; then
 		mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 -ffast-math \
 		    $d $STRICT -I"$SRC" -c -o "$W/m.o" "$SRC/hints.c" || fail=1
 	fi
 done
+have_mips || x7_skip "hints.c for MIPS - no mipsel-linux-gnu-gcc"
 [ $fail = 0 ] && echo "ok: hints.c, strict -Werror, host and MIPS"
 if python3 -c 'import PIL' 2>/dev/null; then
 	python3 - "$W/shots" <<'EOF'

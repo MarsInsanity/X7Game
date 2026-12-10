@@ -12,19 +12,15 @@ REPO=$(cd "$HERE/../.." && pwd)
 SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
 PG=$HERE		# this directory (the scripts and their igaux/)
 PGDIR=$PG
+X7_WORK_NO_TRAP=1	# the trap below removes the work directory
+. "$REPO/tests/lib/common.sh"
 # /share is a partition of its own on the console: here a folder on
 # /dev/shm (another device than the work directory) behind a link. The name
 # ends in the pid of the run that owns it: two runs never clash, and a
 # folder whose run is gone (killed with -9, the machine stopped) can be told
 # from one in use
 PGSHARE=${PGSHARE:-/dev/shm/x7-pgshare-$$}
-X7_MADE_WORK=0
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	export X7TEST_WORK
-	X7_MADE_WORK=1
-	[ "${X7TEST_KEEP:-0}" = 1 ] && echo "work dir kept: $X7TEST_WORK"
-fi
+x7_work_init
 
 # The folders of runs that are gone: nothing removes them any more. Only
 # those whose owner (the pid at the end of the name) no longer runs.
@@ -67,7 +63,9 @@ x7_cleanup() {
 trap x7_cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-FE=$X7TEST_WORK/frontend
+# (a suite that runs the frontend beside these, like tests/arabic, names a
+# directory of its own: the two never share a binary, tree or snapshot)
+FE=$X7TEST_WORK/${X7FE_SUBDIR:-frontend}
 BIN=$FE/x7-frontend
 LOG=$FE/logs
 OUT=$FE/shots
@@ -95,27 +93,66 @@ mk_sources() {
 	    -f <(printf 'print-sources:\n\t@echo $(SOURCES)\n') print-sources
 }
 
+# build_fe <out> [-DFLAG...]: the frontend's test build (headless, ASan +
+# UBSan, strict warnings at zero, the Makefile's float flags so the
+# scenarios run the console's float code) with these extra flags, at <out>. The
+# objects compile in parallel (X7TEST_JOBS); a flag set is built once per
+# run and copied to every <out> that asks for it again (tests/run.sh shares
+# the cache, X7TEST_BINCACHE, between its suites). Status 1 on failure.
+build_fe() {
+	local out=$1 key dir objs f
+	shift
+	key=$(printf '%s\n' "$SRC" "$@" | md5sum | cut -c1-12)
+	dir=${X7TEST_BINCACHE:-$X7TEST_WORK/bincache}/fe-$key
+	mkdir -p "$(dirname "$out")" "$dir/gen" "$LOG/gen"
+	# suites running side by side (tests/run.sh) wait for each other's
+	# build of the same flags instead of making it twice; the lock goes
+	# with the subshell
+	(
+	flock 9
+	if [ -x "$dir/x7-frontend" ]; then
+		cp "$dir/x7-frontend" "$out"
+		cp "$dir/gen/i18n_data.h" "$LOG/gen/"
+		echo "ok: build ${*:-(no extra flags)}: the one made earlier in this run"
+		exit 0
+	fi
+	# the translation tables, as the Makefile makes them
+	if ! python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" \
+	    "$dir/gen/i18n_data.h" --check 2>"$dir/gen.log"; then
+		echo "FAIL: gen.py:"; cat "$dir/gen.log"
+		exit 1
+	fi
+	cp "$dir/gen/i18n_data.h" "$LOG/gen/"
+	objs=()
+	for f in $(mk_sources "$SRC"); do
+		objs+=("$dir/obj/${f%.c}.o")
+	done
+	if X7_OBJDIR=$dir/obj x7_pcompile "$dir/build.log" \
+	    gcc -O1 -ffast-math -fno-finite-math-only -g \
+	    -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS \
+	    "$@" -Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes \
+	    -Wmissing-declarations -I"$SRC" -I"$dir/gen" -- \
+	    $(mk_sources "$SRC" | tr ' ' '\n' | sed "s|^|$SRC/|") &&
+	   gcc -fsanitize=address,undefined -o "$dir/x7-frontend" "${objs[@]}" \
+	    -lm 2>>"$dir/build.log"; then
+		if [ -s "$dir/build.log" ]; then
+			echo "FAIL: build ${*:-} warnings:"; cat "$dir/build.log"
+			rm -f "$dir/x7-frontend"
+			exit 1
+		fi
+		cp "$dir/x7-frontend" "$out"
+		echo "ok: build ${*:-(no extra flags)}, zero warnings"
+		exit 0
+	fi
+	echo "FAIL: build ${*:-}"; cat "$dir/build.log"
+	exit 1
+	) 9>"$dir.lock"
+}
+
 build_asan() {
 	mkdir -p "$LOG" "$LOG/gen"
 	echo "== build (ASan + UBSan, strict warnings) =="
-	# the translation tables, as the Makefile makes them
-	if ! python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" \
-	    "$LOG/gen/i18n_data.h" --check 2>"$LOG/gen.log"; then
-		echo "FAIL: gen.py:"; cat "$LOG/gen.log"; fail=1
-	fi
-	if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS \
-	    -Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes \
-	    -Wmissing-declarations -I"$SRC" -I"$LOG/gen" -o "$BIN" \
-	    $(mk_sources "$SRC" | tr ' ' '\n' | sed "s|^|$SRC/|") \
-	    -lm 2>"$LOG/build.log"; then
-		if [ -s "$LOG/build.log" ]; then
-			echo "FAIL: build warnings:"; cat "$LOG/build.log"; fail=1
-		else
-			echo "ok: build, zero warnings"
-		fi
-	else
-		echo "FAIL: build"; cat "$LOG/build.log"; fail=1
-	fi
+	build_fe "$BIN" || fail=1
 }
 
 # mktree <dir>: games, models and the fake system files

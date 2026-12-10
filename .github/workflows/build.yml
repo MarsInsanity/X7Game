@@ -24,7 +24,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # the whole test suite on this very commit first (tests.yml, both
+  # runners): an image, and above all a release, is only ever built from
+  # a commit whose tests pass - a tag may name a commit that never ran
+  # them, or one whose run failed
+  tests:
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
   build:
+    needs: tests
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     env:
@@ -72,15 +82,20 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential bc bison flex cpio \
             rsync unzip file wget python3 git xz-utils zip libssl-dev libncurses-dev
 
-      # restored here, saved at the end even when the build fails, so a retry
-      # does not rebuild the toolchain from scratch
+      # One entry per Buildroot version and package set (the defconfig, the
+      # .mk and .hash files): a new entry only when those change, not one
+      # of several GB per run, which would push every other cache of the
+      # repository (the tests' archives and fonts) out of its 10 GB. A
+      # failed build saves what it got under a "-partial" key of its own,
+      # so a retry does not rebuild the toolchain from scratch either.
       - name: Restore Buildroot downloads and ccache
+        id: brcache
         uses: actions/cache/restore@v4
         with:
           path: |
             ~/.buildroot-dl
             ~/.buildroot-ccache
-          key: br-${{ env.BR_VERSION }}-${{ github.run_id }}
+          key: br-${{ env.BR_VERSION }}-${{ hashFiles('br2-external/configs/*_defconfig', 'br2-external/package/**/*.mk', 'br2-external/package/**/*.hash') }}
           restore-keys: |
             br-${{ env.BR_VERSION }}-
 
@@ -94,13 +109,22 @@ jobs:
           exit "${PIPESTATUS[0]}"
 
       - name: Save Buildroot downloads and ccache
-        if: always()
+        if: success() && steps.brcache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
             ~/.buildroot-dl
             ~/.buildroot-ccache
-          key: br-${{ env.BR_VERSION }}-${{ github.run_id }}
+          key: ${{ steps.brcache.outputs.cache-primary-key }}
+
+      - name: Save what a failed build got
+        if: failure() && steps.brcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.buildroot-dl
+            ~/.buildroot-ccache
+          key: ${{ steps.brcache.outputs.cache-primary-key }}-partial-${{ github.run_id }}
 
       - name: Package
         id: pkg

@@ -5,12 +5,25 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # build.yml runs these first: no image is built from a commit whose
+  # tests fail
+  workflow_call:
+
+# a newer push to the same pull request makes the older run pointless
+# (a run called by build.yml has the caller's workflow name: its own group)
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   tests:
     # Two runners side by side (the wall time stays one run's): 24.04 has
-    # the MIPS cross compiler, so the MIPS passes run there; ubuntu-latest
-    # has the newest GCC, whose new warnings the -Werror builds would
+    # the MIPS cross compiler, so the MIPS passes run there, and the
+    # Pillow/FreeType the glyph tables were baked with; ubuntu-latest has
+    # the newest GCC, whose new warnings the -Werror builds would
     # otherwise only meet when the runner image moves.
     strategy:
       fail-fast: false
@@ -18,8 +31,11 @@ jobs:
         include:
           - os: ubuntu-24.04
             mips: true
+            skip_ok: ""
           - os: ubuntu-latest
             mips: false
+            # another Pillow may place a glyph pixel differently
+            skip_ok: "another Pillow/FreeType"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -28,8 +44,14 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
+          # busybox: the console's shell (ash) and tools, for the suites
+          # that run the init scripts, x7-launch and x7ui.sh under it. The
+          # plain package, not busybox-static: that one runs its own
+          # applets (mount, date, pidof ...) before the PATH, so the
+          # tests' stubs would be bypassed (the console's looks on the
+          # PATH first). python3-pil: the glyph tables re-baked
           sudo apt-get install -y --no-install-recommends \
-            gcc make python3 patch curl
+            gcc make python3 patch curl busybox python3-pil
           # the MIPS cross compiler, required where the matrix says so;
           # elsewhere the suites skip their MIPS passes with a message.
           # Its C library headers come separately: without recommends the
@@ -42,6 +64,15 @@ jobs:
           if command -v mipsel-linux-gnu-gcc >/dev/null; then
             mipsel-linux-gnu-gcc --version | head -n 1
           fi
+          busybox | head -n 1
+          # it must run what comes first on the PATH, as the console's
+          # does (tests/lib/common.sh checks it the same way)
+          d=$(mktemp -d)
+          printf '#!/bin/sh\necho stub\n' > "$d/uname"
+          chmod +x "$d/uname"
+          got=$(cd / && env -i PATH="$d:/usr/bin:/bin" busybox sh -c uname)
+          echo "busybox sh, a stub first on the PATH: $got"
+          [ "$got" = stub ] || { echo "this busybox ignores the PATH: the tests' stubs would be bypassed"; exit 1; }
 
       # The emulators' source archives (about 72 MB), for tests/osd: it
       # applies the RetroArch and PCSX4All patch series to them strictly.
@@ -64,9 +95,40 @@ jobs:
           bash tests/osd/fetch-archives.sh "$HOME/x7-dl"
           python3 -B tools/arcade/mkarcade.py --fetch-only --dl "$HOME/x7-dl"
 
+      # The pinned fonts the glyph tables were baked from (about 28 MB):
+      # the i18n suite bakes them again and compares
+      - name: Cache the pinned fonts
+        uses: actions/cache@v4
+        with:
+          path: ~/x7-fonts
+          key: fonts-${{ hashFiles('tools/i18n/fonts.txt') }}
+
+      - name: Fetch the pinned fonts
+        run: bash tools/i18n/fetch-fonts.sh "$HOME/x7-fonts"
+
       - name: Run the test suites
-        # tests/run.sh: i18n, the frontend builds and page scenarios,
-        # x7-hwmon, the emulator patches (osd), and the optional
-        # security/storscan suites; it summarises and exits non-zero on
-        # any failure. Nothing here touches the Buildroot build.
-        run: X7_DL_DIR="$HOME/x7-dl" tests/run.sh
+        # tests/run.sh: every suite and a summary; it exits non-zero on
+        # any failure, and (X7TEST_STRICT) on a skip the allow list does
+        # not name. Nothing here touches the Buildroot build. The work
+        # directory is kept for the logs below.
+        env:
+          X7TEST_STRICT: "1"
+          X7TEST_SKIP_OK: ${{ matrix.skip_ok }}
+          X7TEST_KEEP: "1"
+        run: |
+          export X7_DL_DIR="$HOME/x7-dl" X7_FONT_DIR="$HOME/x7-fonts"
+          export X7TEST_WORK="$RUNNER_TEMP/x7work"
+          mkdir -p "$X7TEST_WORK"
+          tests/run.sh
+
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/x7work/**/*.log
+            ${{ runner.temp }}/x7work/**/*.err
+            ${{ runner.temp }}/x7work/**/*.out
+          retention-days: 7
+          if-no-files-found: ignore

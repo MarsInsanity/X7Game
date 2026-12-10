@@ -13,6 +13,9 @@
 # without it); Pillow only to turn the snapshots into PNGs.
 set -u
 AR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# a frontend directory of its own: frontend/pages' binary, tree and
+# snapshots stay as they were
+X7FE_SUBDIR=arabic-fe
 . "$AR/../frontend/common.sh"
 HERE=$AR
 TS=$X7TEST_WORK/arabic
@@ -29,13 +32,8 @@ ck "gen.py --check: nothing left out" \
 	"$TS/gen/i18n_data.h" --check
 ck "gen.py: Arabic is behind X7_ARABIC, in the strings and the list" \
 	test "$(grep -c '^#ifdef X7_ARABIC' "$TS/gen/i18n_data.h")" = 2
-ck "mkfont_cjk.py --arabic re-bakes NotoSansArabic.x7f byte for byte" \
-	bash -c "[ ! -f /tmp/arfont/dl/NotoSansArabic.ttf ] && exit 0;
-		python3 -B '$REPO/tools/i18n/mkfont_cjk.py' \
-		--font /tmp/arfont/dl/NotoSansArabic.ttf \
-		--translations '$REPO/assets/i18n' --langs ar --arabic \
-		--out '$TS/ar.x7f' && cmp '$TS/ar.x7f' \
-		'$REPO/assets/i18n/fonts/NotoSansArabic.x7f'"
+# (NotoSansArabic.x7f re-baked byte for byte: tests/run.sh's i18n suite,
+# tools/i18n/rebake-check.sh, with the other tables)
 
 echo "== shaping and bidi: C against the Python reference =="
 if gcc -std=gnu11 $ASAN $STRICT -I"$SRC" -o "$TS/tsdump" \
@@ -104,16 +102,9 @@ if command -v mipsel-linux-gnu-size >/dev/null; then
 fi
 
 echo "== the frontend in Arabic (X7_ARABIC, ASan), not mirrored yet =="
-mkdir -p "$LOG/gen"
-cp "$TS/gen/i18n_data.h" "$LOG/gen/"
-build_ar() {	# build_ar <out> <flags>
-	gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $2 \
-	    -Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes \
-	    -Wmissing-declarations -I"$SRC" -I"$LOG/gen" -o "$1" \
-	    $(mk_sources "$SRC" | tr ' ' '\n' | sed "s|^|$SRC/|") \
-	    -lm 2>"$1.log" && [ ! -s "$1.log" ]
-}
-if build_ar "$BIN" -DX7_ARABIC; then
+# (build_fe: frontend/common.sh's test build, ASan, zero warnings; made
+# once per run for each set of flags)
+if build_fe "$BIN" -DX7_ARABIC; then
 	echo "ok: x7-frontend with X7_ARABIC, ASan, zero warnings"
 	mktree "$PGROOT"
 	SET='w300,R1,w500,R1,w600'
@@ -143,10 +134,10 @@ if build_ar "$BIN" -DX7_ARABIC; then
 	ck "the Settings list in Arabic is not the English one (text drawn)" \
 		bash -c "! cmp -s '$OUT/AR-light-settings.ppm' '$OUT/EN-light-settings.ppm'"
 else
-	echo "FAIL: x7-frontend with X7_ARABIC"; cat "$BIN.log"; fail=1
+	echo "FAIL: x7-frontend with X7_ARABIC"; fail=1
 fi
 # without the flag Arabic is not offered and language=ar means English
-if build_ar "$BIN.plain" ""; then
+if build_fe "$BIN.plain"; then
 	mktree "$PGROOT"
 	printf 'language=ar\n' >>"$PGROOT/share/system/x7-settings.cfg"
 	mv "$BIN.plain" "$BIN"

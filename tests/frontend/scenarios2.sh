@@ -1050,18 +1050,14 @@ for lang in de ja zh-CN ru fr es it pt-BR; do
 		run2 empty_${lang}_still "w800,A,w600,sEMPTY-$lang-still,q"
 done
 # SCAN AGAIN (A): main.c's two hook lines (handle_key, tick_state) call
-# emptyhome; until they are in, this part says it is skipped
-if grep -q emptyhome_look_again "$SRC/main.c"; then
-	fresh; no_roms
-	run2 empty_still "w800,A,w600,sEMPTY-still,q" \
-	    X7FE_SCAN_AGAIN_SH="sleep 0"
-	# games copied to the card while the page was up: Home shows them
-	fresh; no_roms
-	run2 empty_found "w800,A,w900,sEMPTY-found,q" \
-	    X7FE_SCAN_AGAIN_SH="cp -a '$PGBASE/share/roms/snes' '$PGROOT/share/roms/'"
-else
-	echo "SKIP: EMPTY SCAN AGAIN - main.c has no emptyhome hook yet"
-fi
+# emptyhome
+fresh; no_roms
+run2 empty_still "w800,A,w600,sEMPTY-still,q" \
+    X7FE_SCAN_AGAIN_SH="sleep 0"
+# games copied to the card while the page was up: Home shows them
+fresh; no_roms
+run2 empty_found "w800,A,w900,sEMPTY-found,q" \
+    X7FE_SCAN_AGAIN_SH="cp -a '$PGBASE/share/roms/snes' '$PGROOT/share/roms/'"
 
 echo "== page checks 2 (files) =="
 python3 "$PGDIR/pgcheck2.py" "$OUT" "$LOG" "$PGROOT" || fail=1

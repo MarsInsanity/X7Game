@@ -152,7 +152,7 @@ if ran('batL'):
     v = views('batagain')
     ok(v and v[-1][:2] == ('0', '1'), 'batagain: opened again on Graph, the bar focused (%s)' % v[-1:])
 else:
-    print('SKIP: BAT the page checks (not run)')
+    ok(False, 'the page runs happened (batL missing)')
 
 # the toast
 toasts = re.findall(r'x7fe: battery low toast pct=(-?\d+)', err('batwarn'))
@@ -163,7 +163,7 @@ if ran('batgame'):
     ok('warn_seq=4' in text('batgame.state') and not toasts,
        'batgame: the warning raised during the game, no toast after it (%d)' % len(toasts))
 else:
-    print('SKIP: BAT the toast after a game (not run)')
+    ok(False, 'the toast-after-a-game run happened (batgame missing)')
 
 # the float: the battery's top edge in the box (the first row in x 20..170
 # that is not the page's colour)
@@ -215,7 +215,7 @@ if ran('batfloat0'):
     pa, pb = ppm('BAT-floatpanel-a'), ppm('BAT-floatpanel-b')
     ok(pa and pb and pa[2] == pb[2], 'batfloatpanel: still under the details panel')
 else:
-    print('SKIP: BAT the float (not run)')
+    ok(False, 'the float runs happened (batfloat0 missing)')
 
 if ran('batstby'):
     # standby: no frames between hold and woke
@@ -253,16 +253,17 @@ if ran('batstby'):
     ok(n0 > before and 'input released' not in e0,
        'batheld0: held without a standby it repeats on (%d) until let go' % n0)
 else:
-    print('SKIP: BAT standby (not run)')
+    ok(False, 'the standby runs happened (batstby missing)')
 
 if ran('bat_de'):
     for lang in ('de', 'ja'):
         shots('BAT-%s-graph' % lang, 'BAT-%s-apps' % lang, 'BAT-%s-details' % lang,
               'BAT-%s-options' % lang)
 else:
-    print('SKIP: BAT the languages (not run)')
+    ok(False, 'the language runs happened (bat_de missing)')
 
 # Arabic: the bar row mirrored, through mirror.h
+ok(ran('bat_ar'), 'the Arabic run happened')
 if ran('bat_ar'):
     a = ppm('BAT-ar-graph')
     ok(a is not None, 'ar: snapshot there')

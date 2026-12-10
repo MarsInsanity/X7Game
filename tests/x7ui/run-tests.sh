@@ -14,15 +14,8 @@
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	export X7TEST_WORK
-	if [ "${X7TEST_KEEP:-0}" = 1 ]; then
-		echo "work dir kept: $X7TEST_WORK"
-	else
-		trap 'rm -rf "$X7TEST_WORK"' EXIT
-	fi
-fi
+. "$REPO/tests/lib/common.sh"
+x7_work_init
 XU=$X7TEST_WORK/x7ui
 LOG=$XU/logs
 OUT=$XU/shots
@@ -68,7 +61,7 @@ for f in x7ui_core.c x7ui_main.c hints.c; do
 		-o "$XU/x.o" "$SRC/$f" || bad "$f (host headless)"
 	gcc -O2 -std=gnu11 $XWARN -Werror -I"$GEN" -c -o "$XU/x.o" \
 		"$SRC/$f" || bad "$f (host, device code)"
-	if which mipsel-linux-gnu-gcc >/dev/null; then
+	if have_mips; then
 		mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 \
 			-ffast-math $XWARN -Werror -I"$GEN" -c -o "$XU/x.o" \
 			"$SRC/$f" || bad "$f (MIPS)"
@@ -83,7 +76,8 @@ MK=$XU/mk
 mkdir -p "$MK"
 cp "$SRC"/* "$MK"/
 rm -f "$MK/i18n_data.h"
-if make -s -C "$MK" $I18N CFLAGS="-Wmissing-prototypes -Werror" x7ui \
+J=-j$X7_JOBS
+if make -s $J -C "$MK" $I18N CFLAGS="-Wmissing-prototypes -Werror" x7ui \
     libx7ui.a >"$LOG/make.log" 2>&1; then
 	ok "make x7ui libx7ui.a"
 else
@@ -121,11 +115,11 @@ else
 fi
 # the start-up on this PC: the optimised test build, a message box that
 # the first button closes (the device is estimated from it in the report)
-make -s -C "$MK" $I18N x7ui-host >>"$LOG/make.log" 2>&1 &&
+make -s $J -C "$MK" $I18N x7ui-host >>"$LOG/make.log" 2>&1 &&
 	cp "$MK/x7ui-host" "$XU/x7ui-fast" || bad "make x7ui-host"
 # the frontend links its own hooks (hooks.c), never the weak stand-ins of
 # theme.c, i18n.c and ripple.c, which would leave its pages undrawn
-if make -s -C "$MK" $I18N x7-frontend >"$LOG/make-fe.log" 2>&1; then
+if make -s $J -C "$MK" $I18N x7-frontend >"$LOG/make-fe.log" 2>&1; then
 	hooks=$(nm "$MK/x7-frontend" | awk '$3 == "theme_follow" ||
 		$3 == "i18n_follow" || $3 == "screen_id" { print $2 $3 }' |
 		sort | tr '\n' ' ')
@@ -135,13 +129,15 @@ if make -s -C "$MK" $I18N x7-frontend >"$LOG/make-fe.log" 2>&1; then
 		bad "x7-frontend's hooks: $hooks"
 	fi
 else
-	echo "SKIP: the hooks check - x7-frontend does not build here" \
-	     "(frontend/builds says why)"
+	# (frontend/builds says why it does not build; this check is lost
+	# meanwhile, so it fails too)
+	bad "the hooks check: x7-frontend does not build here"
+	tail -20 "$LOG/make-fe.log"
 fi
 echo "size: x7ui (this PC, -O2) $(stat -c %s "$MK/x7ui" 2>/dev/null) bytes"
-if which mipsel-linux-gnu-gcc >/dev/null; then
+if have_mips; then
 	make -s -C "$MK" clean >/dev/null
-	if make -s -C "$MK" $I18N CC=mipsel-linux-gnu-gcc \
+	if make -s $J -C "$MK" $I18N CC=mipsel-linux-gnu-gcc \
 	    CFLAGS="-march=mips32r2 -mtune=74kf2_1 -Wmissing-prototypes -Werror" \
 	    x7ui libx7ui.a >"$LOG/make-mips.log" 2>&1; then
 		mipsel-linux-gnu-strip -o "$XU/x7ui.mips" "$MK/x7ui"
@@ -160,7 +156,7 @@ if which mipsel-linux-gnu-gcc >/dev/null; then
 	# as a PIE toolchain builds it (-fPIE, -pie): the library, x7ui and
 	# a C app on it; and what linking it adds to an app
 	make -s -C "$MK" clean >/dev/null
-	if make -s -C "$MK" $I18N CC=mipsel-linux-gnu-gcc \
+	if make -s $J -C "$MK" $I18N CC=mipsel-linux-gnu-gcc \
 	    CFLAGS="-march=mips32r2 -fPIE" LDFLAGS=-pie x7ui libx7ui.a \
 	    >"$LOG/make-pie.log" 2>&1 &&
 	   mipsel-linux-gnu-gcc -O2 -fPIE -pie -I"$XU/sdk" -o "$XU/capp.pie" \
@@ -179,7 +175,7 @@ if which mipsel-linux-gnu-gcc >/dev/null; then
 		bad "PIE build (MIPS)"; tail -20 "$LOG/make-pie.log"
 	fi
 else
-	echo "SKIP: MIPS build - no mipsel-linux-gnu-gcc"
+	x7_skip "MIPS build - no mipsel-linux-gnu-gcc"
 fi
 
 # ------------------------------------------------------ the fake world
@@ -568,7 +564,22 @@ grep -qE 'Sanitizer|runtime error' "$LOG/app.err" && bad "sample app: sanitizer 
 if which dash >/dev/null; then
 	dash -n "$SRC/x7ui.sh" && ok "x7ui.sh: dash -n" || bad "x7ui.sh: dash -n"
 fi
-[ -x /tmp/bbx/usr/bin/busybox ] && { /tmp/bbx/usr/bin/busybox sh -n "$SRC/x7ui.sh" && ok "x7ui.sh: busybox sh -n" || bad "x7ui.sh: busybox sh -n"; }
+if [ -n "$X7_BUSYBOX" ]; then
+	"$X7_BUSYBOX" sh -n "$SRC/x7ui.sh" && ok "x7ui.sh: busybox sh -n" || bad "x7ui.sh: busybox sh -n"
+	# the shell app once more under the console's own shell
+	mktree light
+	rm -f "$XU/steps.n"
+	env X7UI="$XU/step.sh" X7UI_SH="$SRC/x7ui.sh" X7FE_ROOT="$R" \
+	    X7_APP_AREAS=games:ro,saves:ro ASAN_OPTIONS=detect_leaks=1 \
+	    "$X7_BUSYBOX" sh "$HERE/sample-app/run.sh" >"$LOG/app-bb.out" 2>"$LOG/app-bb.err"
+	if diff -u "$XU/app.want" "$LOG/app-bb.out" >"$LOG/app-bb.diff"; then
+		ok "sample app under BusyBox sh: the same answers"
+	else
+		bad "sample app under BusyBox sh:"; cat "$LOG/app-bb.diff"
+	fi
+else
+	x7_no_busybox "x7ui.sh under BusyBox"
+fi
 
 echo "== start-up (this PC; optimised test build, no sanitizers) =="
 mktree light

@@ -41,15 +41,13 @@ if [ "${1:-}" = --check ]; then
 	exit
 fi
 if [ -z "$RA_TGZ" ] || [ -z "$PC_TGZ" ] || [ -z "$CH_TGZ" ]; then
-	echo "SKIP: the pinned source archives are not here (set X7_DL_DIR)"
+	echo "SKIP: the pinned source archives are not here (set X7_DL_DIR," \
+		"or: tests/osd/fetch-archives.sh DIR)"
 	exit 0
 fi
 
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	export X7TEST_WORK
-	[ "${X7TEST_KEEP:-0}" = 1 ] || trap "rm -rf '$X7TEST_WORK'" EXIT
-fi
+. "$REPO/tests/lib/common.sh"
+x7_work_init
 WORK=$X7TEST_WORK/osd
 rm -rf "$WORK"
 mkdir -p "$WORK"

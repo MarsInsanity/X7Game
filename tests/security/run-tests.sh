@@ -1,17 +1,14 @@
 #!/bin/bash
-# Build and run the host tests for security.c, then cross-compile it for the
-# console with -Wall -Wextra and no warnings. Everything lives under the
-# work directory (common to tests/run.sh, or made and cleaned here). The
-# suite is optional: tests/run.sh skips it when security.c is not there.
+# Build and run the host tests for security.c (ASan + UBSan: the PIN and
+# security files are parsed here), then cross-compile it for the console
+# with -Wall -Wextra and no warnings. Everything lives under the work
+# directory (common to tests/run.sh, or made and cleaned here).
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-SRC=$REPO/br2-external/package/x7-frontend/src
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	export X7TEST_WORK
-	[ "${X7TEST_KEEP:-0}" = 1 ] || trap "rm -rf '$X7TEST_WORK'" EXIT
-fi
+SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
+. "$REPO/tests/lib/common.sh"
+x7_work_init
 WORK=$X7TEST_WORK/security
 ROOT=$WORK/root
 rc=0
@@ -21,9 +18,10 @@ mkdir -p "$ROOT"
 
 FILE_DEF="\"$ROOT/security\""
 USAGE_DEF="\"$ROOT/playtime\""
+SAN="-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
 
-echo "== host build =="
-if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
+echo "== host build (ASan + UBSan) =="
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 $SAN \
 	-I"$SRC" -DSEC_FILE="$FILE_DEF" -DSEC_USAGE_FILE="$USAGE_DEF" \
 	-DWORKDIR="\"$ROOT\"" \
 	-o "$WORK/test" "$HERE/test_security.c" "$SRC/security.c"; then
@@ -34,14 +32,20 @@ else
 fi
 
 echo "== tests =="
-"$WORK/test" || rc=1
+ASAN_OPTIONS=detect_leaks=1 "$WORK/test" 2>"$WORK/test.err" || rc=1
+cat "$WORK/test.err"
+if grep -qE 'AddressSanitizer|UndefinedBehaviorSanitizer|LeakSanitizer|runtime error' \
+	"$WORK/test.err"; then
+	echo "FAIL: a sanitizer report"
+	rc=1
+fi
 
 echo "== the KDF's cost on this PC (the console is slower; see docs) =="
 gcc -std=gnu11 -O2 -I"$SRC" -o "$WORK/bench" "$HERE/bench.c" \
 	"$SRC/security.c" && "$WORK/bench" || rc=1
 
 echo "== MIPS cross-compile with -Wall -Wextra =="
-if command -v mipsel-linux-gnu-gcc >/dev/null; then
+if have_mips; then
 	for opt in -O2 -Os; do
 		out=$WORK/security-mips$opt.o
 		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra \
@@ -61,7 +65,7 @@ if command -v mipsel-linux-gnu-gcc >/dev/null; then
 		fi
 	done
 else
-	echo "SKIP: the MIPS cross-compile - no mipsel-linux-gnu-gcc (install gcc-mipsel-linux-gnu)"
+	x7_skip "the MIPS cross-compile - no mipsel-linux-gnu-gcc (install gcc-mipsel-linux-gnu)"
 fi
 # the same for a host -O0 build: the tests compile at -O2, where some
 # warnings do not appear
