@@ -91,6 +91,11 @@ static void clean_files(void)
 	unlink(STANDBY_SAVED_TMP);
 	unlink(TROOT "/amixer.log");
 	unlink(TROOT "/childpid");
+	unlink(BATTLOG_PUB);
+	unlink(BATTAPPS_PUB);
+	unlink(BATTLOG_RUN);
+	unlink(BATTLOG_SAVED);
+	unlink(EMU_APP);
 	if (system("rm -rf '" PROC_DIR "'"))
 		printf("could not clear the fake proc\n");
 	write_text(CONF, "");
@@ -158,6 +163,20 @@ static void reset_state(void)
 	ninputs = 0;
 	grab_busy_fd = -1;
 	grab_n = 0;
+	low_warn_pct = LOW_WARN_DEFAULT;
+	warn_seq = 0;
+	warn_armed = 1;
+	warn_pending = 0;
+	warn_percent = 0;
+	battlog_clear();
+	on_ref = 0;
+	log_next = 0;
+	acct_t = -1;
+	acct_pct = -1;
+	fg_set('m', "menu", 0);
+	fg_watch_reset();
+	fg_scan_until = 0;
+	fg_scan_next = 0;
 }
 
 static void wait_powered_off(void)
@@ -191,7 +210,7 @@ static void test_request_parsing(void)
 	CHECK(off_after == 86400);	/* a day is the maximum */
 	CHECK(access(DISPLAY_REQ, F_OK) != 0);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=200\ndim_after_s=10\noff_after_s=86400\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
+		      "brightness=200\ndim_after_s=10\noff_after_s=86400\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 	CHECK(bl_save_at == 103.0);
 
 	/* clamps on the short side */
@@ -315,7 +334,7 @@ static void test_brightness_step_saves(void)
 	CHECK(file_eq(BACKLIGHT, "125"));
 	CHECK(access(BL_SAVED, F_OK) != 0);	/* not saved yet */
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=125\ndim_after_s=0\noff_after_s=0\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
+		      "brightness=125\ndim_after_s=0\noff_after_s=0\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 	backlight_tick(bl_save_at);	/* 3 s later: one card write */
 	CHECK(file_eq(BL_SAVED, "125"));
 	CHECK(bl_save_at == 0);
@@ -502,14 +521,14 @@ static void test_dim_restore_sleep(void)
 	CHECK(file_eq(BACKLIGHT, "20"));
 	CHECK(dimmed == 1);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=1\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
+		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=1\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 
 	activity();			/* any button */
 	idle_since = 1070;
 	CHECK(file_eq(BACKLIGHT, "200"));
 	CHECK(!dimmed);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
+		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 
 	backlight_tick(1150);		/* dim again after 80 s */
 	CHECK(dimmed == 1);
@@ -576,7 +595,7 @@ static void test_timer_persistence(void)
 	CHECK(off_after == 600);
 	CHECK(disp_save_at == 503.0);
 	backlight_tick(503.0);
-	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=300\noff_after_s=600\noff_after_standby_s=7200\nuse_standby=0"));
+	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=300\noff_after_s=600\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 	CHECK(disp_save_at == 0);
 
 	/* a timer change is saved even when the backlight device is not there */
@@ -589,7 +608,7 @@ static void test_timer_persistence(void)
 	display_request(700.0);
 	backlight_tick(703.0);		/* no BACKLIGHT file: init fails */
 	CHECK(!bl_ready);
-	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0\noff_after_standby_s=7200\nuse_standby=0"));
+	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 	CHECK(disp_save_at == 0);
 }
 
@@ -606,7 +625,7 @@ static void test_load(void)
 	CHECK(off_after == 200);
 	CHECK(dim_level == 20);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=123\ndim_after_s=45\noff_after_s=200\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0"));
+		      "brightness=123\ndim_after_s=45\noff_after_s=200\ndimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 
 	/* the saved timer wins over x7game.cfg */
 	write_text(CONF, "dim_after_s=90\noff_after_s=250\n");
@@ -715,7 +734,7 @@ static void test_stop_flush(void)
 	}
 	CHECK(WIFEXITED(status));
 	CHECK(WEXITSTATUS(status) == 0);
-	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0\noff_after_standby_s=7200\nuse_standby=0"));
+	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 }
 
 static void test_battery_state_contents(void)
@@ -729,7 +748,7 @@ static void test_battery_state_contents(void)
 	CHECK(file_eq(BATTERY_STATE,
 		      "percent=50\npercent_raw=50\ncharging=1\ncharger=1\n"
 		      "minutes_left=-1\nminutes_to_full=-1\ncycles=0.0\n"
-		      "full_at=0\non_since_full_s=-1\nhealth=unknown"));
+		      "full_at=0\non_since_full_s=-1\nhealth=unknown\nwarn_seq=0\nwarn_armed=1"));
 	CHECK(stat(BATTERY_STATE, &a) == 0);
 
 	/* the same values again: the file is not touched */
@@ -744,7 +763,7 @@ static void test_battery_state_contents(void)
 	CHECK(file_eq(BATTERY_STATE,
 		      "percent=49\npercent_raw=49\ncharging=1\ncharger=1\n"
 		      "minutes_left=-1\nminutes_to_full=-1\ncycles=0.0\n"
-		      "full_at=0\non_since_full_s=-1\nhealth=unknown"));
+		      "full_at=0\non_since_full_s=-1\nhealth=unknown\nwarn_seq=0\nwarn_armed=1"));
 }
 
 /* a steady discharge gives a minutes-left estimate after ten minutes */
@@ -1171,7 +1190,7 @@ static void test_overlay_display_volume(void)
 	display_state_write();
 	CHECK(file_eq(DISPLAY_STATE,
 		      "brightness=100\ndim_after_s=0\noff_after_s=0\n"
-		      "dimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nvolume=50"));
+		      "dimmed=0\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15\nvolume=50"));
 }
 
 /* with an emulator and a reader the line arrives; no emulator or no reader
@@ -1466,7 +1485,7 @@ static void test_standby_enter_wake(void)
 	CHECK(mixer_line(1, &level, &st, &bl) != 0);
 	CHECK(file_eq(DISPLAY_STATE,
 		      "brightness=200\ndim_after_s=0\noff_after_s=0\ndimmed=0\n"
-		      "standby=1\noff_after_standby_s=7200\nuse_standby=0\nvolume=50"));
+		      "standby=1\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15\nvolume=50"));
 	CHECK(file_has(STANDBY_SAVED, "volume=128\n"));
 	CHECK(file_has(STANDBY_SAVED, " 0 retroarch"));
 	/* the user's level is still the one published */
@@ -1829,10 +1848,10 @@ static void test_standby_request(void)
 	CHECK(use_standby == 1);
 	CHECK(file_eq(DISPLAY_STATE,
 		      "brightness=150\ndim_after_s=60\noff_after_s=0\ndimmed=0\n"
-		      "standby=1\noff_after_standby_s=600\nuse_standby=1\nvolume=0"));
+		      "standby=1\noff_after_standby_s=600\nuse_standby=1\nlow_warn_pct=15\nvolume=0"));
 	backlight_tick(54.0);
 	CHECK(file_eq(DISPLAY_SAVED,
-		      "dim_after_s=60\noff_after_s=0\noff_after_standby_s=600\nuse_standby=1"));
+		      "dim_after_s=60\noff_after_s=0\noff_after_standby_s=600\nuse_standby=1\nlow_warn_pct=15"));
 	CHECK(standby == 1);
 
 	/* only 0 or 1 */
@@ -1842,7 +1861,7 @@ static void test_standby_request(void)
 	write_text(DISPLAY_REQ, "use_standby=0\n");
 	display_request(54.6);
 	CHECK(use_standby == 0);
-	CHECK(file_has(DISPLAY_STATE, "use_standby=0"));
+	CHECK(file_has(DISPLAY_STATE, "use_standby=0\nlow_warn_pct=15"));
 	CHECK(disp_save_at > 54.6);
 	CHECK(standby == 1);		/* the setting does not wake it */
 
@@ -2145,6 +2164,637 @@ static void test_power_button_cfg(void)
 	unlink(TROOT "/events.log");
 }
 
+/* ------------------------------------------------ charge log and app use */
+
+static char fbuf[16384];
+
+static const char *slurp(const char *path)
+{
+	if (read_file(path, fbuf, sizeof(fbuf)))
+		fbuf[0] = 0;
+	return fbuf;
+}
+
+/* the apps file's row for kind/name; 0 = found */
+static int app_row(const char *kind, const char *name, long *active, long *drop,
+		   long *share, long *ago)
+{
+	char *line = (char *)slurp(BATTAPPS_PUB), *next;
+
+	for (; line && *line; line = next) {
+		char k[16], n[40];
+
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		if (sscanf(line, "%15s %39s %ld %ld %ld %ld", k, n, active, drop, share, ago) == 6 &&
+		    !strcmp(k, kind) && !strcmp(n, name))
+			return 0;
+	}
+	return -1;
+}
+
+/* every 5 min a sample with the screen and charger letters; a stall is a
+ * new segment; no sample without a charge */
+static void test_log_sampling(void)
+{
+	int t;
+
+	clean_files();
+	reset_state();
+	on_ref = 1000;
+	battlog_tick(1000, 80, 1, 0, 0);
+	CHECK(log_count == 1);
+	CHECK(log_at(0)->seg && log_at(0)->on == 0);
+	CHECK(log_at(0)->wall >= WALL_MIN);	/* the PC's clock is set */
+	CHECK(!strncmp(slurp(BATTLOG_PUB), "v=1\ninterval=300\nspan=86400\nend=0\nseg=0 ", 40));
+	for (t = 1001; t < 1300; t++)
+		battlog_tick(t, 80, 1, 0, 0);
+	CHECK(log_count == 1);
+	dimmed = 1;
+	battlog_tick(1300, 79, 1, 0, 0);
+	dimmed = 0;
+	standby = 1;
+	battlog_tick(1600.4, 79, 1, 1, 1);
+	standby = 0;
+	battlog_tick(1900, 100, 1, 0, 1);
+	CHECK(log_count == 4);
+	CHECK(log_at(3)->on == 900);		/* exactly 300 apart */
+	CHECK(strstr(slurp(BATTLOG_PUB), " 80bo 79bd 79cs 100fo") != NULL);
+	CHECK(strstr(slurp(BATTLOG_PUB), "\nend=900\n") != NULL);
+
+	/* a whole interval missed: a new segment */
+	battlog_tick(2500, 99, 1, 0, 0);
+	CHECK(log_count == 5);
+	CHECK(log_at(4)->seg && log_at(4)->on == 1500);
+	CHECK(strstr(slurp(BATTLOG_PUB), " 100fo\nseg=1500 ") != NULL);
+	CHECK(strstr(slurp(BATTLOG_PUB), "\nend=1500\n") != NULL);
+
+	/* no charge known: nothing */
+	battlog_tick(2800, -1, 0, 0, 0);
+	CHECK(log_count == 5);
+}
+
+/* 24 h of ON time: 288 samples; a start that falls out hands its label on */
+static void test_log_window(void)
+{
+	long long wall;
+	int i;
+
+	clean_files();
+	reset_state();
+	for (i = 0; i < 300; i++)
+		battlog_tick(i * 300.0, 50 + i % 10, 1, 0, 0);
+	CHECK(log_count == 288);
+	CHECK(log_at(0)->on == 3600);
+	CHECK(log_at(log_count - 1)->on == 89700);
+	CHECK(log_at(0)->seg == 1);
+	wall = log_at(0)->wall;
+	CHECK(wall >= WALL_MIN);		/* the first start's clock + 3600 */
+	CHECK(strstr(slurp(BATTLOG_PUB), "\nseg=3600 ") != NULL);
+	/* one seg line only */
+	CHECK(strstr(strstr(slurp(BATTLOG_PUB), "seg="), "\nseg=") == NULL);
+}
+
+/* the saved log comes back at the next start, the ON clock goes on, and
+ * the start is a segment of its own; a restart in the same boot takes the
+ * copy in /run */
+static void test_log_restart(void)
+{
+	int i;
+
+	clean_files();
+	reset_state();
+	for (i = 0; i < 3; i++)
+		battlog_tick(i * 300.0, 70 - i, 1, 0, 0);
+	battlog_tick(700, 67, 1, 0, 0);		/* no sample */
+	battlog_save(700);
+	CHECK(file_has(BATTLOG_SAVED, "\non=700\n"));
+
+	/* the next boot: /run is empty, uptime starts again; the new start
+	 * is strictly after everything saved */
+	unlink(BATTLOG_RUN);
+	reset_state();
+	battlog_start(5.0);
+	CHECK(on_base == 701);
+	CHECK(log_count == 3);
+	battlog_tick(5.0, 66, 1, 0, 0);
+	CHECK(log_count == 4);
+	CHECK(log_at(3)->seg && log_at(3)->on == 701);
+	CHECK(strstr(slurp(BATTLOG_PUB), " 70bo 69bo 68bo\nseg=701 ") != NULL);
+
+	/* the monitor started again in this boot: the RAM copy, newer than
+	 * the card's; its first sample was saved with the copy's ON time */
+	battlog_tick(305.0, 65, 1, 0, 0);
+	CHECK(log_at(4)->on == 1001);
+	CHECK(file_has(BATTLOG_RUN, "\non=1001\n"));
+	reset_state();
+	battlog_start(400.0);
+	CHECK(on_base == 1002);
+	CHECK(log_count == 5);
+	battlog_tick(400.0, 65, 1, 0, 0);
+	CHECK(log_at(5)->seg && log_at(5)->on > 1001);
+
+	/* and that start survives the next load: save, load, save, load */
+	battlog_save(400.0);
+	{
+		static char first[16384];
+
+		snprintf(first, sizeof(first), "%s", slurp(BATTLOG_SAVED));
+		unlink(BATTLOG_RUN);
+		reset_state();
+		battlog_start(1.0);
+		CHECK(log_count == 6);
+		CHECK(log_at(5)->seg && log_at(5)->on == 1002);
+		on_ref = 2.0;	/* the same ON time as when it was saved */
+		battlog_save(1.0);
+		/* only on= moved on, by the second a load adds */
+		CHECK(strstr(first, "\non=1002\n") != NULL);
+		CHECK(file_has(BATTLOG_SAVED, "\non=1002\n"));
+		CHECK(!strcmp(slurp(BATTLOG_SAVED), first));
+		unlink(BATTLOG_RUN);
+		reset_state();
+		battlog_start(1.0);
+		CHECK(log_count == 6);
+		CHECK(strstr(slurp(BATTLOG_SAVED), "seg=701 ") != NULL);
+		CHECK(strstr(slurp(BATTLOG_SAVED), "seg=1002 ") != NULL);
+	}
+}
+
+/* two in front during one 1 % step share it by their seconds; standby gets
+ * what fell in standby; the charger counts nothing */
+static void test_acct_shares(void)
+{
+	long active, drop, share, ago;
+	int t;
+
+	clean_files();
+	reset_state();
+	battlog_tick(0, 50, 1, 0, 0);
+	for (t = 10; t <= 100; t += 10)
+		battlog_tick(t, 50, 1, 0, 0);		/* menus 100 s */
+	fg_set('e', "retroarch", 0);
+	for (t = 110; t <= 400; t += 10)
+		battlog_tick(t, t == 400 ? 49 : 50, 1, 0, 0);	/* 300 s */
+	battlog_publish(400);
+	CHECK(strstr(slurp(BATTAPPS_PUB), "v=1\nspan=86400\ntotal_m=1000\nemu retroarch ") ==
+	      fbuf);					/* the biggest first */
+	CHECK(app_row("emu", "retroarch", &active, &drop, &share, &ago) == 0);
+	CHECK(active == 300 && drop == 750 && share == 750 && ago == 0);
+	CHECK(app_row("menu", "menu", &active, &drop, &share, &ago) == 0);
+	CHECK(active == 100 && drop == 250 && share == 250 && ago == 300);
+
+	/* standby: all of the next two steps */
+	standby = 1;
+	for (t = 410; t <= 1000; t += 10)
+		battlog_tick(t, t == 1000 ? 47 : 49, 1, 0, 0);
+	standby = 0;
+	battlog_publish(1000);
+	CHECK(app_row("standby", "standby", &active, &drop, &share, &ago) == 0);
+	CHECK(active == 600 && drop == 2000 && share == 667);
+
+	/* on the charger: no time, no drop; the pending time is forgotten */
+	for (t = 1010; t <= 1100; t += 10)
+		battlog_tick(t, 46, 1, 1, 1);
+	battlog_tick(1110, 46, 1, 0, 0);
+	battlog_publish(1110);
+	CHECK(strstr(slurp(BATTAPPS_PUB), "total_m=3000\n") != NULL);
+	CHECK(app_row("emu", "retroarch", &active, &drop, &share, &ago) == 0);
+	CHECK(active == 310);	/* only the 10 s after the unplug */
+
+	/* three equal parts: nothing lost to rounding */
+	clean_files();
+	reset_state();
+	battlog_tick(0, 30, 1, 0, 0);
+	fg_set('a', "one", 0);
+	for (t = 10; t <= 100; t += 10)
+		battlog_tick(t, 30, 1, 0, 0);
+	fg_set('a', "two", 0);
+	for (t = 110; t <= 200; t += 10)
+		battlog_tick(t, 30, 1, 0, 0);
+	fg_set('a', "three", 0);
+	for (t = 210; t <= 300; t += 10)
+		battlog_tick(t, t == 300 ? 29 : 30, 1, 0, 0);
+	battlog_publish(300);
+	{
+		long d1, d2, d3;
+
+		CHECK(app_row("app", "one", &active, &d1, &share, &ago) == 0);
+		CHECK(app_row("app", "two", &active, &d2, &share, &ago) == 0);
+		CHECK(app_row("app", "three", &active, &d3, &share, &ago) == 0);
+		CHECK(d1 + d2 + d3 == 1000);
+		CHECK(d1 >= 333 && d2 >= 333 && d3 >= 333);
+	}
+	/* before the average is in, a fall is not counted */
+	clean_files();
+	reset_state();
+	for (t = 0; t <= 100; t += 10)
+		battlog_tick(t, 60 - t / 10, 0, 0, 0);
+	battlog_publish(100);
+	CHECK(strstr(slurp(BATTAPPS_PUB), "total_m=0\n") != NULL);
+	/* a stall adds no seconds */
+	battlog_tick(1000, 50, 0, 0, 0);
+	battlog_publish(1000);
+	CHECK(app_row("menu", "menu", &active, &drop, &share, &ago) == 0);
+	CHECK(active == 100);
+}
+
+/* only the last 24 hours of ON time are summed */
+static void test_acct_window(void)
+{
+	double secs[FG_MAX];
+	long drop[FG_MAX];
+	int t, m;
+
+	clean_files();
+	reset_state();
+	battlog_tick(0, 50, 1, 0, 0);
+	for (t = 10; t <= 600; t += 10)
+		battlog_tick(t, t == 600 ? 49 : 50, 1, 0, 0);
+	m = fg_slot('m', "menu", 0);
+	apps_totals(600, secs, drop);
+	CHECK(secs[m] == 600 && drop[m] == 1000);
+	apps_totals(23 * HOUR_S + 3599, secs, drop);	/* hour 0 is still in */
+	CHECK(secs[m] == 600);
+	apps_totals(24 * HOUR_S, secs, drop);		/* 24 hours on: out */
+	CHECK(secs[m] == 0 && drop[m] == 0);
+	/* a new hour in the same slot replaces it */
+	hour_add(24 * HOUR_S + 5, m, 7, 0);
+	apps_totals(24 * HOUR_S + 5, secs, drop);
+	CHECK(secs[m] == 7);
+}
+
+/* save, load: the same files again; a damaged file costs only its bad lines */
+static void test_battlog_persist(void)
+{
+	static char log1[16384], apps1[16384];
+	int t;
+
+	clean_files();
+	reset_state();
+	battlog_tick(0, 90, 1, 0, 0);
+	for (t = 10; t <= 900; t += 10) {
+		if (t == 300)
+			fg_set('a', "demo-app", 0);
+		if (t == 600)
+			standby = 1;
+		battlog_tick(t, t < 450 ? 90 : 89, 1, 0, 0);
+	}
+	standby = 0;
+	battlog_publish(900);
+	snprintf(log1, sizeof(log1), "%s", slurp(BATTLOG_PUB));
+	snprintf(apps1, sizeof(apps1), "%s", slurp(BATTAPPS_PUB));
+	battlog_save(900);
+	CHECK(strlen(slurp(BATTLOG_SAVED)) < 2048);
+
+	unlink(BATTLOG_RUN);
+	reset_state();
+	battlog_start(50.0);
+	CHECK(on_base == 901);
+	on_ref = 51.0;		/* back to the ON time it was saved at */
+	battlog_publish(50.0);
+	CHECK(!strcmp(slurp(BATTLOG_PUB), log1));
+	CHECK(!strcmp(slurp(BATTAPPS_PUB), apps1));
+
+	/* not ours: nothing */
+	clean_files();
+	reset_state();
+	write_text(BATTLOG_SAVED, "garbage\nseg=0 0 50bo\non=10\n");
+	CHECK(battlog_load_file(BATTLOG_SAVED) != 0);
+	CHECK(log_count == 0 && on_base == 0);
+
+	/* damaged here and there */
+	write_text(BATTLOG_SAVED,
+		   "v=1\n"
+		   "seg=0 0 50bo 49bo 4x9bo 48bo\n"	/* stops at the bad one */
+		   "seg=100 0 40bo\n"			/* back in time */
+		   "seg=900 5 101bo\n"			/* no good sample */
+		   "seg=1200 1700000000 45bs 44cd\n"	/* a clock from before 2025 */
+		   "on=1500\n"
+		   "fg=0 e retroarch 1400\n"
+		   "fg=1 x bad 10\n"
+		   "fg=2 a Bad-Name 10\n"
+		   "fg=20 m menu 10\n"
+		   "fg=4 a waytoolongnamewaytoolongnamewaytoolong 10\n"
+		   "h=0 0:120:500 1:50:50 7:9:9 0:abc\n"
+		   "h=99 0:10:10\n"			/* after the saved time */
+		   "fg=3 m menu 99999\n"
+		   "nonsense\n");
+	CHECK(battlog_load_file(BATTLOG_SAVED) == 0);
+	CHECK(on_base == 1501);		/* the saved time + 1 */
+	CHECK(log_count == 4);
+	if (log_count == 4) {
+		CHECK(log_at(1)->pct == 49);
+		CHECK(log_at(2)->seg && log_at(2)->on == 1200 && log_at(2)->wall == 0);
+		CHECK(log_at(3)->chg == 'c' && log_at(3)->scr == 'd');
+	}
+	CHECK(fgs[0].kind == 'e');
+	CHECK(!fgs[1].kind && !fgs[2].kind && !fgs[4].kind);
+	CHECK(fgs[3].kind == 'm' && fgs[3].last_on == 1500);
+	CHECK(hours[0].n == 1 && hours[0].u[0].fg == 0 && hours[0].u[0].drop_m == 500);
+	CHECK(hours[99 % HOURS].n == 0);
+}
+
+/* what is in front: found after a launch, gone with its process */
+static void test_foreground(void)
+{
+	static const char emu[] = "/usr/bin/retroarch";
+	static const char box[] = "/usr/bin/x7-sandbox\0--\0demo-app\0run";
+	char path[256], text[32];
+	pid_t pid;
+
+	clean_files();
+	reset_state();
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', emu, sizeof(emu));
+	fg_tick(10.0);			/* no launch seen: no look */
+	CHECK(fg_kind_now == 'm');
+	make_fifo();			/* x7-launch's FIFO */
+	fg_tick(11.0);
+	CHECK(fg_kind_now == 'e' && !strcmp(fg_name_now, "retroarch") && fg_pid == pid);
+	reap(pid, 0);
+	snprintf(path, sizeof(path), "rm -rf '" PROC_DIR "/%d'", (int)pid);
+	CHECK(system(path) == 0);
+	fg_tick(12.0);
+	CHECK(fg_kind_now == 'm' && fg_pid == 0);
+
+	/* a user app: its id */
+	pid = spawn(1, NULL);
+	fake_proc(pid, "x7-sandbox", 'S', box, sizeof(box));
+	snprintf(text, sizeof(text), "%d\n", (int)pid);
+	write_text(APP_PID, text);
+	write_text(EMU_APP, "demo-app\n");
+	CHECK(mkfifo(EMU_CMD ".new", 0600) == 0);
+	CHECK(rename(EMU_CMD ".new", EMU_CMD) == 0);	/* the next launch */
+	fg_tick(20.0);
+	CHECK(fg_kind_now == 'a' && !strcmp(fg_name_now, "demo-app"));
+	/* an id that is not one: "app" */
+	fg_set('m', "menu", 0);
+	write_text(EMU_APP, "../evil\n");
+	fg_tick(22.0);
+	CHECK(fg_kind_now == 'a' && !strcmp(fg_name_now, "app"));
+	reap(pid, 1);
+}
+
+/* once per discharge at the level; again after the charger or +5 %; off;
+ * the pill in a game, only the counter in the menus */
+static void test_low_warning(void)
+{
+	char buf[64];
+	ssize_t n;
+	int rfd;
+
+	clean_files();
+	reset_state();
+	bat_n = BAT_SAMPLES;
+	battery_state_update(0, 160, 16, 0, 0);
+	CHECK(bat_hyst_pct == 16 && warn_seq == 0);
+	battery_state_update(20, 150, 15, 0, 0);
+	CHECK(bat_hyst_pct == 15);
+	CHECK(warn_seq == 1);
+	CHECK(file_has(BATTERY_STATE, "warn_seq=1"));
+	battery_state_update(40, 140, 14, 0, 0);
+	CHECK(bat_hyst_pct == 14 && warn_seq == 1);	/* once */
+
+	/* the charger re-arms; the next discharge warns again */
+	battery_state_update(50, 140, 14, 1, 1);
+	battery_state_update(60, 140, 14, 0, 0);
+	CHECK(warn_seq == 2);
+
+	/* above the level + 5 re-arms; at + 5 it does not */
+	warn_check(21, 1, 0);
+	warn_check(20, 1, 0);
+	CHECK(warn_seq == 2);
+	warn_check(15, 1, 0);
+	CHECK(warn_seq == 3);
+	warn_check(20, 1, 0);
+	warn_check(15, 1, 0);
+	CHECK(warn_seq == 3);
+
+	/* off; and never on the raw reading before the average */
+	low_warn_pct = 0;
+	warn_armed = 1;
+	warn_check(5, 1, 0);
+	CHECK(warn_seq == 3);
+	low_warn_pct = 15;
+	warn_check(10, 0, 0);
+	CHECK(warn_seq == 3);
+
+	/* the counter and the arming survive a restart that leaves /run: the
+	 * file was last written at the second warning */
+	CHECK(file_has(BATTERY_STATE, "warn_seq=2\nwarn_armed=0"));
+	warn_seq = 0;
+	warn_armed = 1;
+	warn_load();
+	CHECK(warn_seq == 2);
+	CHECK(warn_armed == 0);
+
+	/* in a game: the pill on the FIFO */
+	clean_files();
+	reset_state();
+	make_emu();
+	make_fifo();
+	rfd = open(EMU_CMD, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	CHECK(rfd >= 0);
+	warn_check(15, 1, 0);
+	n = read(rfd, buf, sizeof(buf) - 1);
+	CHECK(n > 0);
+	if (n > 0) {
+		buf[n] = 0;
+		CHECK(!strcmp(buf, "X7_OSD battery 15\n"));
+	}
+	CHECK(!warn_pending);
+	close(rfd);
+
+	/* in the menus: only the counter */
+	clean_files();
+	reset_state();
+	make_fifo();
+	rfd = open(EMU_CMD, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	warn_check(10, 1, 0);
+	CHECK(warn_seq == 1);
+	CHECK(read(rfd, buf, sizeof(buf)) <= 0);
+	close(rfd);
+}
+
+/* numbers too big for the sums: refused at load, and what follows still
+ * lands inside the tables */
+static void test_battlog_overflow(void)
+{
+	int i;
+
+	CHECK(hour_slot(-5) >= 0 && hour_slot(-5) < HOURS);
+	CHECK(hour_slot(-24) == 0);
+	CHECK(hour_slot(0x7fffffffffffffffLL) >= 0 &&
+	      hour_slot(0x7fffffffffffffffLL) < HOURS);
+
+	clean_files();
+	reset_state();
+	write_text(BATTLOG_SAVED,
+		   "v=1\n"
+		   "seg=0 0 50bo 49bo\n"
+		   "seg=99999999999999999999 0 50bo\n"	/* not even a long long */
+		   "seg=1099511627777 0 40bo\n"		/* 2^40 + 1 */
+		   "seg=600 1099511627777 40bo\n"	/* the clock too */
+		   "on=9223372036854775807\n"
+		   "on=-5\n"
+		   "fg=0 m menu 9223372036854775807\n"
+		   "fg=1 e retroarch 99999999999999999999\n"
+		   "fg=2 s standby 300\n"
+		   "h=9223372036854775807 2:10:10\n"
+		   "h=-1 2:10:10\n"
+		   "h=0 2:10:10 2:99999999999999999999:1 2:1:-1\n");
+	CHECK(battlog_load_file(BATTLOG_SAVED) == 0);
+	CHECK(log_count == 2);
+	CHECK(on_base == 301);		/* the samples' and fg's times only */
+	CHECK(!fgs[0].kind && !fgs[1].kind && fgs[2].kind == 's');
+	CHECK(hours[0].n == 1 && hours[0].u[0].drop_m == 10);
+	for (i = 1; i < HOURS; i++)
+		CHECK(hours[i].n == 0);
+	/* a boot after it: every write stays in the tables */
+	on_ref = 0;
+	log_next = 0;
+	for (i = 0; i <= 20; i++)
+		battlog_tick(i * 10.0, 50 - i / 10, 1, 0, 0);
+	CHECK(log_count == 3);
+	CHECK(log_at(2)->seg && log_at(2)->on == 301);
+
+	/* the whole-file limit: only the first 64 KiB are read */
+	clean_files();
+	reset_state();
+	{
+		FILE *f = fopen(BATTLOG_SAVED, "we");
+
+		CHECK(f != NULL);
+		if (f) {
+			fputs("v=1\non=100\n", f);
+			for (i = 0; i < 20000; i++)
+				fputs("nonsense line\n", f);
+			fputs("fg=0 m menu 50\n", f);
+			fclose(f);
+		}
+	}
+	CHECK(battlog_load_file(BATTLOG_SAVED) == 0);
+	CHECK(!fgs[0].kind);		/* beyond the limit: not read */
+	CHECK(on_base == 101);
+}
+
+/* the number of the program in front now belongs to another one: back to
+ * the menus; a launch is also seen by its id file, and the search lasts
+ * long enough for the memory wait */
+static void test_foreground_more(void)
+{
+	static const char emu[] = "/usr/bin/pcsx4all";
+	static const char sh[] = "/bin/sh";
+	pid_t pid;
+
+	clean_files();
+	reset_state();
+	pid = spawn(0, NULL);
+	fake_proc(pid, "pcsx4all", 'S', emu, sizeof(emu));
+	make_fifo();
+	fg_tick(10.0);
+	CHECK(fg_kind_now == 'e' && fg_pid == pid);
+	fake_proc(pid, "sh", 'S', sh, sizeof(sh));	/* the number reused */
+	fg_tick(11.0);
+	CHECK(fg_kind_now == 'm' && fg_pid == 0);
+	reap(pid, 0);
+
+	/* x7-launch writes /run/x7-emu.app; the program comes 80 s later */
+	clean_files();
+	reset_state();
+	make_fifo();
+	fg_tick(100.0);				/* the FIFO is seen */
+	fg_tick(100.0 + FG_SCAN_S);		/* that window is over */
+	write_text(EMU_APP, "retroarch\n");
+	fg_tick(200.0);				/* the id file: a new window */
+	CHECK(fg_kind_now == 'm');
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', emu, sizeof(emu));
+	fg_tick(280.0);
+	CHECK(fg_kind_now == 'e' && !strcmp(fg_name_now, "retroarch"));
+	reap(pid, 0);
+
+	/* nothing changed: no look, even with a program there */
+	clean_files();
+	reset_state();
+	make_fifo();
+	fg_tick(10.0);
+	fg_tick(10.0 + FG_SCAN_S + 1);
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', emu, sizeof(emu));
+	fg_tick(10.0 + FG_SCAN_S + 5);
+	CHECK(fg_kind_now == 'm');
+	reap(pid, 0);
+}
+
+/* a warning the full FIFO held back is dropped when the charger comes:
+ * no stale pill reaches the game */
+static void test_warn_stale_pill(void)
+{
+	char fill[4096], drain[8192];
+	ssize_t n;
+	int rfd, wfd;
+
+	clean_files();
+	reset_state();
+	make_emu();
+	make_fifo();
+	rfd = open(EMU_CMD, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	wfd = open(EMU_CMD, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+	CHECK(rfd >= 0 && wfd >= 0);
+	memset(fill, 'x', sizeof(fill));
+	while (write(wfd, fill, sizeof(fill)) > 0)
+		;
+	warn_check(15, 1, 0);
+	CHECK(warn_seq == 1);
+	CHECK(warn_pending);		/* the pipe is full */
+	warn_check(15, 1, 1);		/* the charger */
+	CHECK(!warn_pending);
+	close(wfd);
+	while (read(rfd, drain, sizeof(drain)) > 0)
+		;
+	warn_flush();			/* the next tick */
+	n = read(rfd, drain, sizeof(drain));
+	CHECK(n <= 0);			/* nothing came */
+	close(rfd);
+}
+
+/* the setting: request, state, saved file, x7game.cfg */
+static void test_low_warn_setting(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	write_text(DISPLAY_REQ, "low_warn_pct=10\n");
+	display_request(10.0);
+	CHECK(low_warn_pct == 10);
+	CHECK(file_has(DISPLAY_STATE, "low_warn_pct=10"));
+	write_text(DISPLAY_REQ, "low_warn_pct=12\nlow_warn_pct=x\n");
+	display_request(11.0);
+	CHECK(low_warn_pct == 10);
+	write_text(DISPLAY_REQ, "low_warn_pct=0\n");
+	display_request(12.0);
+	CHECK(low_warn_pct == 0);
+	backlight_tick(15.0);
+	CHECK(file_has(DISPLAY_SAVED, "low_warn_pct=0"));
+
+	clean_files();
+	reset_state();
+	display_load();
+	CHECK(low_warn_pct == 15);
+	write_text(CONF, "low_warn_pct=20\n");
+	display_load();
+	CHECK(low_warn_pct == 20);
+	write_text(CONF, "low_warn_pct=12\n");
+	display_load();
+	CHECK(low_warn_pct == 15);
+	write_text(CONF, "low_warn_pct=20\n");
+	write_text(DISPLAY_SAVED, "low_warn_pct=10\n");
+	display_load();
+	CHECK(low_warn_pct == 10);
+}
+
 int main(void)
 {
 	to_stdout = 0;
@@ -2197,6 +2847,18 @@ int main(void)
 	test_grab_new_device();
 	test_standby_exit();
 	test_power_button_cfg();
+	test_log_sampling();
+	test_log_window();
+	test_log_restart();
+	test_acct_shares();
+	test_acct_window();
+	test_battlog_persist();
+	test_foreground();
+	test_low_warning();
+	test_low_warn_setting();
+	test_battlog_overflow();
+	test_foreground_more();
+	test_warn_stale_pill();
 	test_stop_flush();
 
 	if (fails) {

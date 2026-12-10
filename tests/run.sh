@@ -79,6 +79,12 @@ suite frontend/builds bash "$HERE/frontend/builds.sh"
 suite frontend/chk bash "$HERE/frontend/chk.sh"
 suite frontend/pages bash "$HERE/frontend/pages.sh"
 suite hwmon bash "$HERE/hwmon/run-tests.sh"
+# the emulators' patches on their pinned sources (needs the archives)
+if bash "$HERE/osd/run-tests.sh" --check; then
+	suite osd bash "$HERE/osd/run-tests.sh"
+else
+	skipped osd "no pinned RetroArch/PCSX4All archives (set X7_DL_DIR)"
+fi
 suite sandbox bash "$HERE/sandbox/run-tests.sh"
 if [ -f "$FE_SRC/security.c" ]; then
 	suite security bash "$HERE/security/run-tests.sh"

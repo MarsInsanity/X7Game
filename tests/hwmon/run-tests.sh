@@ -44,6 +44,15 @@ sed \
 	-e "s|^#define STANDBY_SAVED_TMP[[:space:]].*|#define STANDBY_SAVED_TMP \"$T/x7-standby.paused.tmp\"|" \
 	-e "s|^#define STANDBY_SAVED[[:space:]].*|#define STANDBY_SAVED \"$T/x7-standby.paused\"|" \
 	-e "s|^#define AMIXER[[:space:]].*|#define AMIXER \"$T/amixer.sh\"|" \
+	-e "s|^#define BATTLOG_PUB_TMP[[:space:]].*|#define BATTLOG_PUB_TMP \"$T/x7-battery.log.tmp\"|" \
+	-e "s|^#define BATTLOG_PUB[[:space:]].*|#define BATTLOG_PUB \"$T/x7-battery.log\"|" \
+	-e "s|^#define BATTAPPS_PUB_TMP[[:space:]].*|#define BATTAPPS_PUB_TMP \"$T/x7-battery.apps.tmp\"|" \
+	-e "s|^#define BATTAPPS_PUB[[:space:]].*|#define BATTAPPS_PUB \"$T/x7-battery.apps\"|" \
+	-e "s|^#define BATTLOG_RUN_TMP[[:space:]].*|#define BATTLOG_RUN_TMP \"$T/x7-battlog.tmp\"|" \
+	-e "s|^#define BATTLOG_RUN[[:space:]].*|#define BATTLOG_RUN \"$T/x7-battlog\"|" \
+	-e "s|^#define BATTLOG_SAVED_TMP[[:space:]].*|#define BATTLOG_SAVED_TMP \"$T/battlog.tmp\"|" \
+	-e "s|^#define BATTLOG_SAVED[[:space:]].*|#define BATTLOG_SAVED \"$T/battlog\"|" \
+	-e "s|^#define EMU_APP[[:space:]].*|#define EMU_APP \"$T/x7-emu.app\"|" \
 	-e "s|\"/sbin/poweroff\"|POWERED_OFF|" \
 	-e "s|ioctl(in->fd, EVIOCGRAB, |test_grab(in->fd, |g" \
 	-e "s|^#define CONF[[:space:]].*|&\nint test_grab(int fd, int on);|" \

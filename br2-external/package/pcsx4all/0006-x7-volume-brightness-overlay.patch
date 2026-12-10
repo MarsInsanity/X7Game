@@ -1,4 +1,4 @@
-Show the volume and brightness pill over a running game and its menu
+Show the volume, brightness and battery pill over a game and its menu
 
 x7-hwmon sends `X7_OSD <volume|brightness> <percent>` on the existing
 command channel (the emulator's stdin, a FIFO) when VOL or FN+VOL changes a
@@ -12,7 +12,14 @@ The pill is drawn over the page vout_update() is about to present, after
 the game picture and the FPS text, every frame while it is up. It shows at
 once, stays 1.5 s after the last change (monotonic time, so frame skipping
 does not matter) and fades over 200 ms. While no pill has ever been asked
-for, drawing costs one compare. The shape and the five icons are made once.
+for, drawing costs one compare. The shape and the six icons are made once.
+
+`X7_OSD battery <percent>` is x7-hwmon's low-battery warning (once per
+discharge, at the level set on the Battery page). It is parsed like the
+other two and uses the same pill in the same place: filled from the bottom
+in amber #F5A524, or red #E5484D at 10 % or below, under a white 24 px
+battery outline. It stays 4 s and fades over 300 ms; a volume or
+brightness change replaces it.
 
 With hardware scaling the pill is drawn at the PS1 picture's size and the
 display enlarges it, so it lands in the same place and size on the 640x480
@@ -98,15 +105,15 @@ index de79852..a598f24 100644
  }
  
 diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
-index cb80af6..80e85fe 100644
+index cb80af6..d3f85c6 100644
 --- a/src/port/r36sx/x7_cmd.c
 +++ b/src/port/r36sx/x7_cmd.c
-@@ -134,6 +134,41 @@ static int parse_two(const char *s, long *a, long *b)
+@@ -134,6 +134,44 @@ static int parse_two(const char *s, long *a, long *b)
  	return 0;
  }
  
-+/* X7_OSD <volume|brightness> <percent>: strictly one word and a number
-+ * 0..100, so a garbled line never turns into a level. */
++/* X7_OSD <volume|brightness|battery> <percent>: strictly one word and a
++ * number 0..100, so a garbled line never turns into a level. */
 +int x7_osd_parse(const char *s, int *kind, int *percent)
 +{
 +	int k, v = 0, digits = 0;
@@ -118,6 +125,9 @@ index cb80af6..80e85fe 100644
 +	} else if (strncmp(s, "brightness", 10) == 0) {
 +		k = 1;
 +		s += 10;
++	} else if (strncmp(s, "battery", 7) == 0) {
++		k = 2;
++		s += 7;
 +	} else
 +		return -1;
 +	if (*s != ' ' && *s != '\t')
@@ -143,7 +153,7 @@ index cb80af6..80e85fe 100644
  /* Returns the arguments when line starts with the whole command name, NULL
   * otherwise ("MENU_TOGGLE_X" is not "MENU_TOGGLE"). */
  static const char *match_cmd(const char *line, const char *name)
-@@ -194,6 +229,15 @@ static int run_line(char *line, const struct x7_cmd_ops *ops)
+@@ -194,6 +232,15 @@ static int run_line(char *line, const struct x7_cmd_ops *ops)
  		}
  		return 0;
  	}
@@ -160,31 +170,33 @@ index cb80af6..80e85fe 100644
  }
  
 diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
-index 7887b50..bc6b5bf 100644
+index 7887b50..82fce18 100644
 --- a/src/port/r36sx/x7_cmd.h
 +++ b/src/port/r36sx/x7_cmd.h
-@@ -28,6 +28,8 @@ struct x7_cmd_ops {
+@@ -28,6 +28,9 @@ struct x7_cmd_ops {
  	void (*load_state)(int slot);
  	void (*menu_toggle)(void);
  	void (*cheat_set)(int index, int on);
-+	/* X7_OSD <volume|brightness> <percent>: the overlay x7-hwmon asks for */
++	/* X7_OSD <volume|brightness|battery> <percent>: the overlay x7-hwmon
++	 * asks for */
 +	void (*osd)(int kind, int percent);
  	/* once after a read that carried at least one command */
  	void (*batch_end)(void);
  };
-@@ -41,6 +43,10 @@ void x7_cmd_init(void);
+@@ -41,6 +44,11 @@ void x7_cmd_init(void);
   * the channel off). Run it where the pad is read, once per frame. */
  void x7_cmd_poll(const struct x7_cmd_ops *ops);
  
-+/* X7_OSD <volume|brightness> <0..100>; returns 0 and sets kind (0 volume,
-+ * 1 brightness) and percent when the line is exactly that. */
++/* X7_OSD <volume|brightness|battery> <0..100>; returns 0 and sets kind
++ * (0 volume, 1 brightness, 2 battery) and percent when the line is exactly
++ * that. */
 +int x7_osd_parse(const char *args, int *kind, int *percent);
 +
  /* The channel's fd, for poll() while a menu sleeps; -1 when the channel is
   * off. Readable means x7_cmd_poll() has something to take. */
  int x7_cmd_fd(void);
 diff --git a/src/port/r36sx/x7_hw.c b/src/port/r36sx/x7_hw.c
-index f466fbe..17ad65e 100644
+index f466fbe..a074b2e 100644
 --- a/src/port/r36sx/x7_hw.c
 +++ b/src/port/r36sx/x7_hw.c
 @@ -310,6 +310,8 @@ void x7_present_canvas_2x(const uint16_t *canvas)
@@ -204,19 +216,22 @@ index f466fbe..17ad65e 100644
  	x7_present();
  }
  
-@@ -360,6 +363,453 @@ void x7_fb_text(int x, int y, const char *text)
+@@ -360,6 +363,510 @@ void x7_fb_text(int x, int y, const char *text)
  	}
  }
  
-+/* ------------------------------------------------- volume/brightness pill
++/* ----------------------------------------- volume/brightness/battery pill
 + *
 + * x7-hwmon sends X7_OSD <volume|brightness> <percent> on the command
 + * channel when a level changes. The pill shown over the game and over this
 + * emulator's menu follows the one the frontend draws: a vertical bar 16 px
 + * from the right edge, 44x180, with the level filled from the bottom and a
 + * white icon near the bottom. It stays 1.5 s after the last change and
-+ * fades over 200 ms. Monotonic time is used, so frame skipping does not
-+ * change the timing. The shape and the icons are made once. */
++ * fades over 200 ms. X7_OSD battery <percent> is x7-hwmon's low-battery
++ * warning in the same pill and place: filled amber (red at 10 % or below)
++ * under a battery outline, held 4 s and faded over 300 ms; a volume or
++ * brightness change replaces it. Monotonic time is used, so frame skipping
++ * does not change the timing. The shape and the icons are made once. */
 +
 +#define OSD_W 44
 +#define OSD_H 180
@@ -228,6 +243,9 @@ index f466fbe..17ad65e 100644
 +#define OSD_ICON_Y (OSD_H - 16 - OSD_ICON)
 +#define OSD_HOLD_MS 1500
 +#define OSD_FADE_MS 200
++/* the low-battery warning stays longer: it is a warning, not a step */
++#define OSD_BATT_HOLD_MS 4000
++#define OSD_BATT_FADE_MS 300
 +
 +struct x7_osd_state {
 +	unsigned int seq;		/* 0 until the first command */
@@ -240,8 +258,9 @@ index f466fbe..17ad65e 100644
 +static struct x7_osd_state x7_osd;
 +static int x7_osd_ready;
 +static int16_t x7_osd_x0[OSD_H], x7_osd_x1[OSD_H];
-+static uint8_t x7_osd_icon[5][OSD_ICON * OSD_ICON];
++static uint8_t x7_osd_icon[6][OSD_ICON * OSD_ICON];
 +static uint16_t x7_osd_surface, x7_osd_fill, x7_osd_white;
++static uint16_t x7_osd_amber, x7_osd_red;	/* the battery's fill */
 +
 +static int x7_osd_isqrt(int v)
 +{
@@ -347,6 +366,45 @@ index f466fbe..17ad65e 100644
 +		x7_osd_line(m, rays[i][0], rays[i][1], rays[i][2], rays[i][3]);
 +}
 +
++/* an upright battery: a 2 px outline, hollow so the fill shows through,
++ * with its terminal on top */
++static void x7_osd_battery(uint8_t *m)
++{
++	int x, y;
++
++	for (y = 5; y <= 22; y++)
++		for (x = 6; x <= 17; x++)
++			if (y <= 6 || y >= 21 || x <= 7 || x >= 16)
++				x7_osd_px(m, x, y);
++	for (y = 2; y <= 4; y++)
++		for (x = 9; x <= 14; x++)
++			x7_osd_px(m, x, y);
++}
++
++/* how long a look stays and fades: the battery warning longer */
++static unsigned int x7_osd_hold_ms(int kind)
++{
++	return kind == 2 ? OSD_BATT_HOLD_MS : OSD_HOLD_MS;
++}
++
++static unsigned int x7_osd_fade_ms(int kind)
++{
++	return kind == 2 ? OSD_BATT_FADE_MS : OSD_FADE_MS;
++}
++
++/* the first filled row: the level from the bottom, rounded */
++static int x7_osd_fill_top(int percent)
++{
++	return OSD_H - (OSD_H * percent + 50) / 100;
++}
++
++static uint16_t x7_osd_fill_colour(int kind, int percent)
++{
++	if (kind != 2)
++		return x7_osd_fill;
++	return percent <= 10 ? x7_osd_red : x7_osd_amber;
++}
++
 +/* A colour in the framebuffer's own 16-bit order: on this panel blue is in
 + * the low bits, but the emulator accepts a BGR panel too. */
 +static uint16_t x7_osd_colour(int r, int g, int b)
@@ -368,6 +426,8 @@ index f466fbe..17ad65e 100644
 +	x7_osd_surface = x7_osd_colour(0x2C, 0x2C, 0x33);
 +	x7_osd_fill = x7_osd_colour(0x6A, 0x5E, 0xE0);
 +	x7_osd_white = x7_osd_colour(0xF0, 0xF0, 0xF4);
++	x7_osd_amber = x7_osd_colour(0xF5, 0xA5, 0x24);
++	x7_osd_red = x7_osd_colour(0xE5, 0x48, 0x4D);
 +
 +	for (y = 0; y < OSD_H; y++) {
 +		int dy2 = 0, dx2, x0, x1;
@@ -387,7 +447,7 @@ index f466fbe..17ad65e 100644
 +		x7_osd_x1[y] = (int16_t)x1;	/* exclusive */
 +	}
 +
-+	/* 0: muted, 1..3: the waves by level, 4: brightness */
++	/* 0: muted, 1..3: the waves by level, 4: brightness, 5: battery */
 +	x7_osd_speaker(x7_osd_icon[0]);
 +	x7_osd_line(x7_osd_icon[0], 15, 8, 21, 16);
 +	x7_osd_line(x7_osd_icon[0], 21, 8, 15, 16);
@@ -405,6 +465,8 @@ index f466fbe..17ad65e 100644
 +	x7_osd_wave(x7_osd_icon[3], 11);
 +
 +	x7_osd_sun(x7_osd_icon[4]);
++
++	x7_osd_battery(x7_osd_icon[5]);
 +}
 +
 +/* the colour at (px, py), relative to the pill's top left corner; 0 when
@@ -418,8 +480,13 @@ index f466fbe..17ad65e 100644
 +	if (px < x7_osd_x0[py] || px >= x7_osd_x1[py])
 +		return 0;
 +
-+	band = x7_osd.kind ? 4 : (x7_osd.percent == 0 ? 0 :
-+	       x7_osd.percent <= 33 ? 1 : x7_osd.percent <= 66 ? 2 : 3);
++	if (x7_osd.kind == 2)
++		band = 5;
++	else if (x7_osd.kind)
++		band = 4;
++	else
++		band = x7_osd.percent == 0 ? 0 : x7_osd.percent <= 33 ? 1 :
++		       x7_osd.percent <= 66 ? 2 : 3;
 +	ix = px - OSD_ICON_X;
 +	iy = py - OSD_ICON_Y;
 +	if (ix >= 0 && ix < OSD_ICON && iy >= 0 && iy < OSD_ICON &&
@@ -428,8 +495,9 @@ index f466fbe..17ad65e 100644
 +		return 1;
 +	}
 +
-+	fill_top = OSD_H - (OSD_H * x7_osd.percent + 50) / 100;
-+	*out = py >= fill_top ? x7_osd_fill : x7_osd_surface;
++	fill_top = x7_osd_fill_top(x7_osd.percent);
++	*out = py >= fill_top ? x7_osd_fill_colour(x7_osd.kind, x7_osd.percent) :
++	       x7_osd_surface;
 +	return 1;
 +}
 +
@@ -477,13 +545,13 @@ index f466fbe..17ad65e 100644
 +	x7_osd.done = 0;
 +	x7_osd.kind = kind;
 +	x7_osd.percent = percent;
-+	x7_osd.until = x7_ticks_ms() + OSD_HOLD_MS;
++	x7_osd.until = x7_ticks_ms() + x7_osd_hold_ms(kind);
 +}
 +
 +/* up now? 1 with the opacity, 0 once it is gone */
 +static int x7_osd_state(int *alpha, int *kind, int *percent)
 +{
-+	unsigned int now, left;
++	unsigned int now, left, fade;
 +
 +	if (!x7_osd.seq)
 +		return 0;
@@ -495,11 +563,12 @@ index f466fbe..17ad65e 100644
 +		return 1;
 +	}
 +	left = now - x7_osd.until;
-+	if (left >= OSD_FADE_MS) {
++	fade = x7_osd_fade_ms(x7_osd.kind);
++	if (left >= fade) {
 +		x7_osd.done = 1;
 +		return 0;
 +	}
-+	*alpha = 255 - (int)(left * 255 / OSD_FADE_MS);
++	*alpha = 255 - (int)(left * 255 / fade);
 +	*kind = x7_osd.kind;
 +	*percent = x7_osd.percent;
 +	return 1;
@@ -650,7 +719,7 @@ index f466fbe..17ad65e 100644
 +	left = (int)(x7_osd.until - now);
 +	if (left > 0)
 +		return x7_osd.drawn ? left : 0;
-+	if (-left >= OSD_FADE_MS)
++	if (-left >= (int)x7_osd_fade_ms(x7_osd.kind))
 +		return x7_osd.drawn ? 0 : -1;
 +	return 16;	/* the next fade step */
 +}
@@ -659,15 +728,15 @@ index f466fbe..17ad65e 100644
  
  #define PAD_NAME "X7 Game Gamepad"
 diff --git a/src/port/r36sx/x7_hw.h b/src/port/r36sx/x7_hw.h
-index 26869d4..1e79739 100644
+index 26869d4..3f02eaa 100644
 --- a/src/port/r36sx/x7_hw.h
 +++ b/src/port/r36sx/x7_hw.h
 @@ -75,6 +75,15 @@ void x7_present_canvas_2x(const uint16_t *canvas);
   * to the screen at screen pixel x (even), y. */
  void x7_fb_text(int x, int y, const char *text);
  
-+/* The volume/brightness pill (X7_OSD on the command channel): what was
-+ * asked for, and drawing it before x7_present(). hw != 0 says the display
++/* The volume/brightness/battery pill (X7_OSD on the command channel): what
++ * was asked for, and drawing it before x7_present(). hw != 0 says the display
 + * enlarges the top-left sw x sh picture to an ow x oh window at (ox, oy);
 + * the pill is then drawn at the picture's size and enlarged with it. */
 +void x7_osd_command(int kind, int percent);

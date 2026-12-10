@@ -1,0 +1,126 @@
+#!/bin/bash
+# The emulators' X7_OSD command and pill (RetroArch 0003/0004, PCSX4All
+# 0006/0007): the full patch series of both packages is applied, strictly
+# (no fuzz, as a release build must apply them), to fresh extracts of the
+# pinned source archives; then the parser and the pill's helpers are taken
+# out of the patched files and checked on the PC (test_osd.c).
+#
+# The archives are the ones Buildroot downloads (versions from the .mk
+# files). They are looked for in $X7_DL_DIR, $BR2_DL_DIR and ~/.buildroot-dl,
+# in Buildroot's <dir>/<package>/<file> layout or flat.
+#   run-tests.sh           run (exit 1 when anything fails)
+#   run-tests.sh --check   exit 0 when the archives are there (tests/run.sh
+#                          skips the suite otherwise)
+set -u
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+PKG=$REPO/br2-external/package
+
+mkvar() {	# mkvar <file.mk> <VARIABLE>
+	sed -n "s/^$2[[:space:]]*=[[:space:]]*//p" "$1" | head -n 1
+}
+RA_VER=$(mkvar "$PKG/retroarch/retroarch.mk" RETROARCH_VERSION)
+PC_VER=$(mkvar "$PKG/pcsx4all/pcsx4all.mk" PCSX4ALL_VERSION)
+CH_VER=$(mkvar "$PKG/pcsx4all/pcsx4all.mk" PCSX4ALL_LIBCHDR_VERSION)
+
+find_dl() {	# find_dl <package> <file>
+	local d
+
+	for d in ${X7_DL_DIR:-} ${BR2_DL_DIR:-} "$HOME/.buildroot-dl"; do
+		[ -n "$d" ] || continue
+		[ -f "$d/$1/$2" ] && { echo "$d/$1/$2"; return 0; }
+		[ -f "$d/$2" ] && { echo "$d/$2"; return 0; }
+	done
+	return 1
+}
+RA_TGZ=$(find_dl retroarch "retroarch-$RA_VER.tar.gz")
+PC_TGZ=$(find_dl pcsx4all "pcsx4all-$PC_VER.tar.gz")
+CH_TGZ=$(find_dl pcsx4all "libchdr-$CH_VER.tar.gz")
+if [ "${1:-}" = --check ]; then
+	[ -n "$RA_TGZ" ] && [ -n "$PC_TGZ" ] && [ -n "$CH_TGZ" ]
+	exit
+fi
+if [ -z "$RA_TGZ" ] || [ -z "$PC_TGZ" ] || [ -z "$CH_TGZ" ]; then
+	echo "SKIP: the pinned source archives are not here (set X7_DL_DIR)"
+	exit 0
+fi
+
+if [ -z "${X7TEST_WORK:-}" ]; then
+	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
+	export X7TEST_WORK
+	[ "${X7TEST_KEEP:-0}" = 1 ] || trap "rm -rf '$X7TEST_WORK'" EXIT
+fi
+WORK=$X7TEST_WORK/osd
+rm -rf "$WORK"
+mkdir -p "$WORK"
+rc=0
+
+# fresh extract + the whole series, in order, strictly
+series() {	# series <package> <dest>
+	local p
+
+	for p in "$PKG/$1"/0*.patch; do
+		if ! patch -d "$2" -g0 -p1 -E --no-backup-if-mismatch -t -N --fuzz=0 \
+			-s < "$p"; then
+			echo "FAIL: $(basename "$p") does not apply cleanly to $1"
+			return 1
+		fi
+	done
+	echo "ok: $1's patches apply cleanly ($(ls "$PKG/$1"/0*.patch | wc -l))"
+}
+echo "== the patch series on the pinned sources =="
+mkdir -p "$WORK/ra" "$WORK/pc/src/libchdr"
+tar xzf "$RA_TGZ" -C "$WORK/ra" --strip-components=1 || rc=1
+tar xzf "$PC_TGZ" -C "$WORK/pc" --strip-components=1 || rc=1
+tar xzf "$CH_TGZ" -C "$WORK/pc/src/libchdr" --strip-components=1 || rc=1
+series retroarch "$WORK/ra" || rc=1
+series pcsx4all "$WORK/pc" || rc=1
+[ "$rc" = 0 ] || exit 1
+
+# a whole function, from its definition line to the first "}" alone on a
+# line after it
+fn() {	# fn <file> <name>
+	awk -v n="$2" '
+		!on && $0 ~ "^(static )?[a-z0-9_ ]+[ *]" n "\\(" { on = 1 }
+		on { print }
+		on && /^}/ { exit }' "$1"
+}
+RA_CMD=$WORK/ra/command.c
+RA_FB=$WORK/ra/gfx/drivers/x7fb_gfx.c
+PC_CMD=$WORK/pc/src/port/r36sx/x7_cmd.c
+PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
+{
+	echo "/* taken from the patched RetroArch */"
+	grep -E '^#define X7FB_(PILL|BATT)_' "$RA_FB"
+	for f in x7fb_pill_px x7fb_pill_battery x7fb_pill_hold_us \
+		 x7fb_pill_fade_us x7fb_pill_fill_top x7fb_pill_fill_colour; do
+		fn "$RA_FB" "$f"
+	done
+	fn "$RA_CMD" command_x7_osd_parse
+} > "$WORK/ra_osd.h"
+{
+	echo "/* taken from the patched PCSX4All */"
+	grep -E '^#define OSD_' "$PC_HW"
+	fn "$PC_CMD" skip_blank
+	fn "$PC_CMD" x7_osd_parse
+	for f in x7_osd_px x7_osd_battery x7_osd_hold_ms x7_osd_fade_ms \
+		 x7_osd_fill_top x7_osd_fill_colour x7_osd_colour; do
+		fn "$PC_HW" "$f"
+	done
+} > "$WORK/pc_osd.h"
+for f in command_x7_osd_parse x7fb_pill_fill_colour; do
+	grep -q "$f" "$WORK/ra_osd.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
+done
+for f in x7_osd_parse x7_osd_fill_colour skip_blank; do
+	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
+done
+
+echo "== the parser and the pill =="
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
+	-o "$WORK/test_osd" "$HERE/test_osd.c"; then
+	"$WORK/test_osd" || rc=1
+else
+	echo "FAIL: test_osd does not build"
+	rc=1
+fi
+exit $rc

@@ -1,4 +1,4 @@
-Show the volume and brightness pill over a running game
+Show the volume, brightness and low-battery pill over a running game
 
 x7-hwmon sends `X7_OSD <volume|brightness> <percent>` on the existing stdin
 command channel when VOL or FN+VOL changes a level. This adds the command
@@ -13,7 +13,14 @@ so frame skipping does not matter) and fades over 200 ms. It is drawn into
 the frame that is about to be flipped, after the game picture and
 RetroArch's own OSD text, every frame while it is up. Nothing is drawn and
 nothing is computed while it is hidden beyond one compare. The shape and
-the five icons are rasterised once at start.
+the six icons are rasterised once at start.
+
+`X7_OSD battery <percent>` is x7-hwmon's low-battery warning (once per
+discharge, at the level set on the Battery page). It is parsed like the
+other two and uses the same pill in the same place: filled from the bottom
+in amber #F5A524, or red #E5484D at 10 % or below, under a white 24 px
+battery outline. It stays 4 s and fades over 300 ms; a volume or
+brightness step replaces it.
 
 With hardware upscaling the pill is drawn at the source picture's size and
 the display enlarges it, so it lands in the same place and size on the
@@ -23,16 +30,16 @@ page on the screen is not redrawn; the pill then goes onto that page over a
 pill disappears from the new one. This also works over RGUI, which only
 redraws when the menu changes.
 diff --git a/command.c b/command.c
-index 1a648cf..beeccda 100644
+index 1a648cf..e93ec91 100644
 --- a/command.c
 +++ b/command.c
-@@ -796,6 +796,84 @@ static bool command_parse_uint(const char **arg, unsigned long max,
+@@ -796,6 +796,90 @@ static bool command_parse_uint(const char **arg, unsigned long max,
     return true;
  }
  
-+/* X7_OSD: the volume/brightness pill x7fb draws. The command only notes
-+ * the last look asked for; the video driver reads it once per frame, so a
-+ * burst of steps between two frames costs nothing and none is lost.
++/* X7_OSD: the volume/brightness/battery pill x7fb draws. The command only
++ * notes the last look asked for; the video driver reads it once per frame,
++ * so a burst of steps between two frames costs nothing and none is lost.
 + * The command runs on the frame's thread and x7fb has no threaded video,
 + * so these need no locking. */
 +unsigned command_x7_osd_seq;
@@ -48,7 +55,8 @@ index 1a648cf..beeccda 100644
 +   return command_x7_osd_seq;
 +}
 +
-+/* <volume|brightness> <0..100>, and nothing else */
++/* <volume|brightness|battery> <0..100>, and nothing else; kind 0 volume,
++ * 1 brightness, 2 battery (x7-hwmon's low-battery warning) */
 +static bool command_x7_osd_parse(const char *arg, int *kind, unsigned *percent)
 +{
 +   const char *s = arg;
@@ -67,6 +75,11 @@ index 1a648cf..beeccda 100644
 +   {
 +      k  = 1;
 +      s += 10;
++   }
++   else if (strncmp(s, "battery", 7) == 0)
++   {
++      k  = 2;
++      s += 7;
 +   }
 +   else
 +      return false;
@@ -112,16 +125,16 @@ index 1a648cf..beeccda 100644
   * middle of retro_run() (late polling). Serializing the core or changing
   * its cheats there would catch it half-way through a frame, so the handlers
 diff --git a/command.h b/command.h
-index 5b37bec..19488f2 100644
+index 5b37bec..01a4736 100644
 --- a/command.h
 +++ b/command.h
 @@ -355,6 +355,11 @@ void command_x7_write_info(void);
  void command_x7_frame(bool menu_alive);
  /* other content, or none: nothing of the old one carries over */
  void command_x7_reset(void);
-+/* X7_OSD: the last volume/brightness pill x7fb was asked to draw. The
-+ * sequence number changes with every command and is 0 until the first, so
-+ * a frame with no pill costs one compare. */
++/* X7_OSD: the last volume/brightness/battery pill x7fb was asked to draw.
++ * The sequence number changes with every command and is 0 until the first,
++ * so a frame with no pill costs one compare. */
 +extern unsigned command_x7_osd_seq;
 +unsigned command_x7_osd_state(int *kind, int *percent);
  #endif
@@ -139,12 +152,12 @@ index 5b37bec..19488f2 100644
     { "LOAD_STATE_SLOT",command_load_state_slot, "<slot number>"},
     { "SAVE_STATE_SLOT",command_save_state_slot, "<slot number>"},
     { "CHEAT_SET",command_cheat_set, "<index> <0|1>"},
-+   { "X7_OSD",command_x7_osd_set, "<volume|brightness> <percent>"},
++   { "X7_OSD",command_x7_osd_set, "<volume|brightness|battery> <percent>"},
     { "PLAY_REPLAY_SLOT",command_play_replay_slot, "<slot number>"},
     { "SEEK_REPLAY",command_seek_replay, "<frame number>"},
  
 diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
-index 7b225f7..6037be5 100644
+index 7b225f7..5e3f9d9 100644
 --- a/gfx/drivers/x7fb_gfx.c
 +++ b/gfx/drivers/x7fb_gfx.c
 @@ -52,6 +52,9 @@
@@ -157,7 +170,7 @@ index 7b225f7..6037be5 100644
  
  #define likely(x)   __builtin_expect(!!(x), 1)
  #define unlikely(x) __builtin_expect(!!(x), 0)
-@@ -60,6 +63,24 @@
+@@ -60,6 +63,29 @@
  #define X7FB_MAX_H      480
  #define X7FB_NUM_GLYPHS 256
  #define X7FB_FONT_SCALE 2
@@ -171,6 +184,9 @@ index 7b225f7..6037be5 100644
 +#define X7FB_PILL_ICON_Y  (X7FB_PILL_H - 16 - X7FB_PILL_ICON)
 +#define X7FB_PILL_HOLD_US 1500000
 +#define X7FB_PILL_FADE_US 200000
++/* the low-battery warning stays longer: it is a warning, not a step */
++#define X7FB_BATT_HOLD_US 4000000
++#define X7FB_BATT_FADE_US 300000
 +/* where the display enlarges a smaller picture, the pill covers a source
 + * rectangle up to its own size plus the odd pixel */
 +#define X7FB_PILL_BACK_W  48
@@ -178,18 +194,20 @@ index 7b225f7..6037be5 100644
 +#define X7FB_PILL_SURFACE 0x2966 /* #2C2C33 */
 +#define X7FB_PILL_FILL    0x6AFB /* #6A5EE0 */
 +#define X7FB_PILL_WHITE   0xEF7E /* #F0F0F4 */
++#define X7FB_PILL_AMBER   0xF524 /* #F5A524: battery above 10 % */
++#define X7FB_PILL_RED     0xE249 /* #E5484D: battery at 10 % or below */
 +
  /* X7 Game's GMA hardware upscaling (kernel patch 0019), used only when the
   * system turned it on (x7game.cfg fb_hwscale=1 makes S32x7display create
   * X7FB_HWSCALE_ON) */
-@@ -115,6 +136,20 @@ typedef struct x7fb_video
+@@ -115,6 +141,20 @@ typedef struct x7fb_video
     uint32_t line[X7FB_MAX_W / 2];    /* one scaled output row (cached memory) */
     unsigned menu_w, menu_h;
     uint16_t menu_texture[X7FB_MAX_W * X7FB_MAX_H];
 +   /* the volume/brightness pill (X7_OSD); see x7fb_pill_init() */
 +   int16_t pill_x0[X7FB_PILL_H];
 +   int16_t pill_x1[X7FB_PILL_H];
-+   uint8_t pill_icon[5][X7FB_PILL_ICON * X7FB_PILL_ICON];
++   uint8_t pill_icon[6][X7FB_PILL_ICON * X7FB_PILL_ICON];
 +   unsigned pill_seq;
 +   int pill_kind, pill_percent;
 +   retro_time_t pill_until;
@@ -203,14 +221,17 @@ index 7b225f7..6037be5 100644
  } x7fb_video_t;
  
  static INLINE uint16_t x7fb_xrgb8888_to_rgb565(uint32_t p)
-@@ -483,6 +518,468 @@ static void x7fb_blit_text(x7fb_video_t *vid, const char *str)
+@@ -483,6 +523,521 @@ static void x7fb_blit_text(x7fb_video_t *vid, const char *str)
     }
  }
  
-+/* ---- volume/brightness pill --------------------------------------
++/* ---- volume/brightness/battery pill ------------------------------
 + * x7-hwmon sends X7_OSD <volume|brightness> <percent> when a step is made.
 + * The pill shows at once, stays 1.5 s after the last step and fades over
-+ * 200 ms. The shape and the five icons are made once, at init; a frame
++ * 200 ms. X7_OSD battery <percent> is its low-battery warning: the same
++ * pill and place, filled amber (red at 10 % or below) under a battery
++ * outline, held 4 s and faded over 300 ms; a volume or brightness step
++ * replaces it. The shape and the six icons are made once, at init; a frame
 + * writes only the 44x180 pixels over the picture. Everything costs one
 + * integer compare while no pill is up. */
 +static int x7fb_pill_isqrt(int v)
@@ -323,6 +344,45 @@ index 7b225f7..6037be5 100644
 +      x7fb_pill_line(m, rays[i][0], rays[i][1], rays[i][2], rays[i][3]);
 +}
 +
++/* an upright battery: a 2 px outline, hollow so the fill shows through,
++ * with its terminal on top */
++static void x7fb_pill_battery(uint8_t *m)
++{
++   int x, y;
++
++   for (y = 5; y <= 22; y++)
++      for (x = 6; x <= 17; x++)
++         if (y <= 6 || y >= 21 || x <= 7 || x >= 16)
++            x7fb_pill_px(m, x, y);
++   for (y = 2; y <= 4; y++)
++      for (x = 9; x <= 14; x++)
++         x7fb_pill_px(m, x, y);
++}
++
++/* how long a look stays and fades: the battery warning longer */
++static retro_time_t x7fb_pill_hold_us(int kind)
++{
++   return kind == 2 ? X7FB_BATT_HOLD_US : X7FB_PILL_HOLD_US;
++}
++
++static retro_time_t x7fb_pill_fade_us(int kind)
++{
++   return kind == 2 ? X7FB_BATT_FADE_US : X7FB_PILL_FADE_US;
++}
++
++/* the first filled row: the level from the bottom, rounded */
++static int x7fb_pill_fill_top(int percent)
++{
++   return X7FB_PILL_H - (X7FB_PILL_H * percent + 50) / 100;
++}
++
++static uint16_t x7fb_pill_fill_colour(int kind, int percent)
++{
++   if (kind != 2)
++      return X7FB_PILL_FILL;
++   return percent <= 10 ? X7FB_PILL_RED : X7FB_PILL_AMBER;
++}
++
 +/* the pill's outline and its icons, made once */
 +static void x7fb_pill_init(x7fb_video_t *vid)
 +{
@@ -351,7 +411,7 @@ index 7b225f7..6037be5 100644
 +    * compare until x7-hwmon sends a level. */
 +   vid->pill_done = true;
 +
-+   /* 0: muted, 1..3: the waves by level, 4: brightness */
++   /* 0: muted, 1..3: the waves by level, 4: brightness, 5: battery */
 +   x7fb_pill_speaker(vid->pill_icon[0]);
 +   x7fb_pill_line(vid->pill_icon[0], 15, 8, 21, 16);
 +   x7fb_pill_line(vid->pill_icon[0], 21, 8, 15, 16);
@@ -369,6 +429,8 @@ index 7b225f7..6037be5 100644
 +   x7fb_pill_wave(vid->pill_icon[3], 11);
 +
 +   x7fb_pill_sun(vid->pill_icon[4]);
++
++   x7fb_pill_battery(vid->pill_icon[5]);
 +}
 +
 +/* the colour of the pill at (px, py), relative to its top left corner;
@@ -382,8 +444,13 @@ index 7b225f7..6037be5 100644
 +   if (px < vid->pill_x0[py] || px >= vid->pill_x1[py])
 +      return 0;
 +
-+   band = vid->pill_kind ? 4 : (vid->pill_percent == 0 ? 0 :
-+         vid->pill_percent <= 33 ? 1 : vid->pill_percent <= 66 ? 2 : 3);
++   if (vid->pill_kind == 2)
++      band = 5;
++   else if (vid->pill_kind)
++      band = 4;
++   else
++      band = vid->pill_percent == 0 ? 0 : vid->pill_percent <= 33 ? 1 :
++            vid->pill_percent <= 66 ? 2 : 3;
 +   ix = px - X7FB_PILL_ICON_X;
 +   iy = py - X7FB_PILL_ICON_Y;
 +   if (ix >= 0 && ix < X7FB_PILL_ICON &&
@@ -394,8 +461,10 @@ index 7b225f7..6037be5 100644
 +      return 1;
 +   }
 +
-+   fill_top = X7FB_PILL_H - (X7FB_PILL_H * vid->pill_percent + 50) / 100;
-+   *out = py >= fill_top ? X7FB_PILL_FILL : X7FB_PILL_SURFACE;
++   fill_top = x7fb_pill_fill_top(vid->pill_percent);
++   *out = py >= fill_top ?
++         x7fb_pill_fill_colour(vid->pill_kind, vid->pill_percent) :
++         X7FB_PILL_SURFACE;
 +   return 1;
 +}
 +
@@ -630,7 +699,7 @@ index 7b225f7..6037be5 100644
 +#ifdef HAVE_COMMAND
 +   unsigned seq = command_x7_osd_seq;
 +   int kind = 0, percent = 0;
-+   retro_time_t now, left;
++   retro_time_t now, left, fade;
 +
 +   /* the same command has come and its pill is gone: the one compare a
 +    * hidden pill costs per frame */
@@ -643,7 +712,8 @@ index 7b225f7..6037be5 100644
 +      vid->pill_seq         = seq;
 +      vid->pill_kind        = kind;
 +      vid->pill_percent     = percent;
-+      vid->pill_until       = cpu_features_get_time_usec() + X7FB_PILL_HOLD_US;
++      vid->pill_until       = cpu_features_get_time_usec() +
++            x7fb_pill_hold_us(kind);
 +      vid->pill_back_valid  = false;   /* a fresh look needs a fresh page */
 +      vid->pill_done        = false;
 +   }
@@ -655,12 +725,13 @@ index 7b225f7..6037be5 100644
 +      return true;
 +   }
 +   left = now - vid->pill_until;
-+   if (left >= X7FB_PILL_FADE_US)
++   fade = x7fb_pill_fade_us(vid->pill_kind);
++   if (left >= fade)
 +   {
 +      vid->pill_done = true;
 +      return false;
 +   }
-+   *alpha = 255 - (int)((left * 255) / X7FB_PILL_FADE_US);
++   *alpha = 255 - (int)((left * 255) / fade);
 +   return true;
 +#else
 +   (void)vid;
@@ -672,7 +743,7 @@ index 7b225f7..6037be5 100644
  static void x7fb_gfx_free(void *data)
  {
     x7fb_video_t *vid = (x7fb_video_t*)data;
-@@ -684,6 +1181,8 @@ static void *x7fb_gfx_init(const video_info_t *video,
+@@ -684,6 +1239,8 @@ static void *x7fb_gfx_init(const video_info_t *video,
        goto error;
     }
  
@@ -681,7 +752,7 @@ index 7b225f7..6037be5 100644
     x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2, false, false);
     RARCH_LOG("[x7fb] %ux%u RGB565 framebuffer, line %u bytes, %s.\n",
           vid->screen_w, vid->screen_h, vid->line_length,
-@@ -703,6 +1202,9 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -703,6 +1260,9 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
     bool menu_is_alive = false;
     bool drawn         = false;
     bool msg_changed;
@@ -691,7 +762,7 @@ index 7b225f7..6037be5 100644
  
     if (unlikely(!vid))
        return true;
-@@ -730,6 +1232,16 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -730,6 +1290,16 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
     menu_driver_frame(menu_is_alive, video_info);
  #endif
  
@@ -708,7 +779,7 @@ index 7b225f7..6037be5 100644
     /* RetroArch passes "" when there is no message. The text is drawn over
      * the picture, so a message that appears, changes or goes away needs a
      * full redraw to erase the old text. */
-@@ -745,8 +1257,24 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -745,8 +1315,24 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
           x7fb_set_output(vid, width, height, vid->rgb32, false);
        vid->was_in_menu = false;
  
@@ -734,7 +805,7 @@ index 7b225f7..6037be5 100644
        {
           /* While the game is paused, RetroArch hands over the same cached
            * frame 60 times a second: draw it once. The same pointer and size
-@@ -766,7 +1294,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -766,7 +1352,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
                    width  == vid->last_w     &&
                    height == vid->last_h     &&
                    pitch  == vid->last_pitch &&
@@ -744,7 +815,7 @@ index 7b225f7..6037be5 100644
           }
  
           if (likely(!skip))
-@@ -793,7 +1322,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -793,7 +1380,8 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
        /* RGUI uploads a new texture only when the menu changed (it is drawn
         * on the next call): redraw only then, after an output change
         * (need_clear, also set on entering the menu) or for a new message */
@@ -754,7 +825,7 @@ index 7b225f7..6037be5 100644
        {
           x7fb_begin_draw(vid);
           x7fb_blit(vid, vid->menu_texture, vid->menu_w, vid->menu_h,
-@@ -804,19 +1334,41 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -804,19 +1392,41 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
        }
     }
  
@@ -801,7 +872,7 @@ index 7b225f7..6037be5 100644
        uint8_t *drawing = vid->draw;
  
        if (vid->pages == 2)
-@@ -824,10 +1376,26 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
+@@ -824,10 +1434,26 @@ static bool x7fb_gfx_frame(void *data, const void *frame,
           x7fb_begin_draw(vid);
           vid->draw = x7fb_page(vid, vid->back ^ 1);
        }
