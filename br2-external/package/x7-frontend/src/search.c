@@ -535,7 +535,7 @@ void draw_search(void)
 		else
 			snprintf(count, sizeof(count),
 				 i18n_ntr("%d games", res_total), res_total);
-		titlew -= gfx_text_width(12, count) + 12;
+		titlew -= gfx_text_width(15, count) + 12;
 	}
 	gfx_text_fit(buf, sizeof(buf), 20, titlew, title);
 	gfx_text(40, 62, 20, C_INK, buf);
@@ -586,7 +586,7 @@ void draw_search(void)
 			if (i == res_sel && !kbd_focus_on())
 				gfx_round_rect(40, y, 560, 30, 8, C_SEL);
 			if (search_all && rs) {
-				maxw = 536 - gfx_text_width(12, rs->name) -
+				maxw = 536 - gfx_text_width(15, rs->name) -
 				       12;
 				if (maxw < 40)
 					maxw = 40;
@@ -597,12 +597,12 @@ void draw_search(void)
 				 i == res_sel && !kbd_focus_on() ?
 				 C_ACCENT : C_INK, buf);
 			if (search_all && rs)
-				gfx_text_right(588, y + 9, 12, C_INK2,
+				gfx_text_right(588, y + 8, 15, C_INK2,
 					       rs->name);
 		}
 		/* right-aligned beside the title, on its baseline */
 		if (count[0])
-			gfx_text_right(600, 69, 12, C_INK2, count);
+			gfx_text_right(600, 67, 15, C_INK2, count);
 	}
 	kbd_draw();
 }

@@ -171,25 +171,53 @@ static void ensure_root(void)
 
 /* ------------------------------------------------------------ drawing */
 
+/* the breadcrumb's text (15: legible on the device; it was 12) and its
+ * chevrons, on the line under the header (the pages start at VIEW_SUB) */
+#define CRUMB_SIZE	15
+#define CRUMB_TOP	48
+#define CRUMB_CHEV	12	/* (the icon's heights: 12, 16, 24) */
+
+/* the crumb's names, each cut to at most cap px; its width */
+static int crumb_width(int cap, int cw)
+{
+	int i, w = 0;
+
+	for (i = 0; i < depth; i++) {
+		char buf[64];
+
+		gfx_text_fit(buf, sizeof(buf), CRUMB_SIZE, cap,
+			     T(i ? stack[i].title : "Settings"));
+		w += gfx_text_width(CRUMB_SIZE, buf) +
+		     (i < depth - 1 ? cw + 12 : 0);
+	}
+	return w;
+}
+
 /* "Settings > About handheld > Third party licenses" under the header, the
- * page that is up in the accent colour; a long name is cut to fit */
+ * page that is up in the accent colour; a long name is cut to fit, and
+ * cut shorter while the whole line would not fit the screen (a deep page
+ * in a long language) */
 static void draw_breadcrumb(void)
 {
-	int x = 10, i;
-	int cw = icon_width(ICON_CHEVRON, 12);
+	int x = 10, i, cap = 190;
+	int cw = icon_width(ICON_CHEVRON, CRUMB_CHEV);
 
+	while (cap > 60 && crumb_width(cap, cw) > 620)
+		cap -= 10;
 	for (i = 0; i < depth; i++) {
 		/* the titles are English keys: translated here */
 		const char *name = T(i ? stack[i].title : "Settings");
 		int last = i == depth - 1;
 		char buf[64];
 
-		gfx_text_fit(buf, sizeof(buf), 12, 190, name);
-		gfx_text(x, 50, 12, last ? C_ACCENT : C_INK2, buf);
-		x += gfx_text_width(12, buf);
+		gfx_text_fit(buf, sizeof(buf), CRUMB_SIZE, cap, name);
+		gfx_text(x, CRUMB_TOP, CRUMB_SIZE, last ? C_ACCENT : C_INK2,
+			 buf);
+		x += gfx_text_width(CRUMB_SIZE, buf);
 		if (!last) {
 			x += 6;
-			icon_draw(ICON_CHEVRON, x, 51, 12, C_INK2);
+			icon_draw(ICON_CHEVRON, x, CRUMB_TOP + 3, CRUMB_CHEV,
+				  C_INK2);
 			x += cw + 6;
 		}
 	}

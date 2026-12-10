@@ -12,6 +12,7 @@
 #         frontend leaves at once
 #   FC-7  the build's float flags keep isnan()/isfinite() working
 #   FC-8  make follows the headers (-MMD -MP), not a hand-written list
+#   LEG   the legibility pass: hints, breadcrumbs, list rows at 15 px
 #   HW-13 (G1's frontend lines) a dim too small to see says what comes
 # Sourced by pages.sh after the other scenarios, or run alone (it then
 # builds and makes its own tree).
@@ -258,6 +259,51 @@ g3_ck "R2 R2 L2 and R R L show the same game" g3_same g3jump-l g3jump-s
 run g3jump2 "$PGROOT" "A,w800,R2,w100,R2,w100,R2,w1500,sg3jump-end,q"
 run g3step2 "$PGROOT" "A,w800,R,w100,R,w1500,sg3jump-end2,q"
 g3_ck "R2 past the last group stays on the last game" g3_same g3jump-end g3jump-end2
+
+# ---------------------------------- the legibility pass (owner change #5)
+echo "== legibility: the small text is 15 px (it was 12) =="
+# The height of the ink in a box of a snapshot: the hint label "PLAY"
+# (capitals: the cap height, 9 rows at 12 px, 11 at 15), the breadcrumb's
+# "Settings" (with its g: 11 rows at 12 px, 14 at 15) and a list row's
+# second line ("1990 · Platform": 9 at 12, 11 at 15)
+g3_ink() {	# g3_ink <ppm> x0 y0 x1 y1 <max luma>: the rows with ink, top to bottom
+	python3 -I - "$@" <<'EOF'
+import sys
+p, x0, y0, x1, y1, lim = sys.argv[1], *map(int, sys.argv[2:7])
+d = open(p, 'rb').read().split(b'\n', 3)[3]
+rows = [y for y in range(y0, y1) if any(
+    (lambda i: (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) // 1000 < lim)
+    ((y * 640 + x) * 3) for x in range(x0, x1))]
+print(rows[-1] - rows[0] + 1 if rows else 0)
+EOF
+}
+g3_fresh
+cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+<game><path>./mario.smc</path><name>Super Mario World</name><rating>0.9</rating><releasedate>19901121T000000</releasedate><genre>Platform</genre></game>
+</gameList>
+EOF
+run g3leg "$PGROOT" "w1500,A,w1500,sg3leg-game,q"
+n=$(g3_ink "$OUT/g3leg-game.ppm" 600 440 640 480 90)
+g3_ck "the hints' labels: 'PLAY' is $n rows tall (15 px capitals: 11)" test "$n" -ge 10
+g3_fresh
+run g3leg2 "$PGROOT" "R1,w500,R1,w900,D,D,A,w900,sg3leg-crumb,q"
+n=$(g3_ink "$OUT/g3leg-crumb.ppm" 10 42 70 70 160)
+g3_ck "the breadcrumb: 'Settings' is $n rows tall (15 px: 14)" test "$n" -ge 14
+g3_fresh
+g3_cfg games_view=list
+cat >"$PGROOT/share/roms/snes/gamelist.xml" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+<game><path>./mario.smc</path><name>Super Mario World</name><releasedate>19901121T000000</releasedate><genre>Platform</genre></game>
+</gameList>
+EOF
+run g3leg3 "$PGROOT" "w1500,A,w1500,sg3leg-list,q"
+# the second row's line (Super Mario World: sonic, unscraped, sorts first;`n# the rows are 48 px from 78)
+n=$(g3_ink "$OUT/g3leg-list.ppm" 30 155 200 175 160)
+g3_ck "a list row's second line: '1990 · Platform' is $n rows tall (15 px: 11)" \
+	test "$n" -ge 10
 
 # ------------------------------------------------ HW-13: the unseen dim
 echo "== G3/HW-13: a dim too small to see is said, once a dim =="

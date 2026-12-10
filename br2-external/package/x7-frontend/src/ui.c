@@ -18,6 +18,7 @@
 #include "frametime.h"
 #include "games.h"
 #include "gfx.h"
+#include "hints.h"
 #include "ginfo.h"
 #include "i18n.h"
 #include "main.h"
@@ -369,7 +370,7 @@ void draw_ui(int textvis)
 				ginfo_draw_line(cur_sys, sel_game);
 			snprintf(buf, sizeof(buf), "%d/%d", sel_game + 1,
 				 cur_ngames);
-			gfx_text(10, 457, 12, C_INK, buf);
+			gfx_text(10, HINT_TOP, HINT_TEXT, C_INK, buf);
 		}
 	}
 

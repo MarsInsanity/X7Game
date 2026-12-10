@@ -68,11 +68,12 @@ static void save(const char *dir, const char *name)
 	fclose(f);
 }
 
-/* the pill's left edge as draw_hints() lays out "[pill label] [B BACK]" */
+/* the pill's left edge as draw_hints() lays out "[pill label] [B BACK]"
+ * (the labels at the hints' size, hints.h's HINT_TEXT) */
 static int pill_x(const char *label)
 {
-	int b = 630 - (25 + gfx_text_width(12, "BACK"));
-	int x = b - 10 - (34 + 5 + gfx_text_width(12, label));
+	int b = 630 - (25 + gfx_text_width(HINT_TEXT, "BACK"));
+	int x = b - 10 - (34 + 5 + gfx_text_width(HINT_TEXT, label));
 
 	return rtl_ui ? 640 - x - 34 : x;
 }

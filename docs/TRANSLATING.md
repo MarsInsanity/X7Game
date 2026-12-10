@@ -92,8 +92,8 @@ pushes other controls away, so length matters:
 * **Short labels** (tab names, Settings rows, page titles — keys of
   up to about 40 characters) are drawn at 20 px: keep them under
   **440 px**.
-* **Hints** (the all-caps words under controls, like `CANCEL`): 12 px
-  font, under **120 px**.
+* **Hints** (the all-caps words under controls, like `CANCEL`): 15 px
+  font, under **150 px**.
 * **Long words** in body text (one unbroken run, no spaces): 15 px
   font, under **600 px** — CJK text breaks between characters, so it
   is exempt.

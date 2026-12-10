@@ -28,6 +28,14 @@
 void draw_hints(const char *const *letters, const char *const *labels,
 		int n);
 
+/* the hints' text: the labels, a button's letter and a pill's word, all
+ * at one size (15: legible on the 3.5" screen; 12 was too small), top
+ * HINT_TOP so the capitals sit in the middle of the 20 px buttons at
+ * 450..470. The pages that draw a hint of their own (the colour page, the
+ * in-game menu) use the same two */
+#define HINT_TEXT	15
+#define HINT_TOP	451
+
 /* a panel: a round rect (radius 10) in the border colour with the panel
  * colour inside, inset 2 px (radius 8) */
 void draw_panel_chrome(int x, int y, int w, int h);

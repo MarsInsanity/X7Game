@@ -36,6 +36,7 @@
 #include "fb.h"
 #include "games.h"
 #include "gfx.h"
+#include "hints.h"
 #include "i18n.h"
 #include "ingame.h"
 #include "input.h"
@@ -767,10 +768,6 @@ static void draw_slots(struct menu *m)
 		else
 			snprintf(name, sizeof(name), "%s", T("Quick save"));
 		gfx_text(20, y + 14, 20, grey ? C_OVL_TEXT3 : C_OVL_TEXT, name);
-		if (!slot)
-			gfx_text(28 + gfx_text_width(20, name), y + 20, 12,
-				 i == m->sel ? C_OVL_HI : C_OVL_TEXT2,
-				 T("slot 0"));
 		if (m->used[slot]) {
 			localtime_r(&m->when[slot], &tm);
 			/* without a clock battery the time may never have
@@ -784,6 +781,18 @@ static void draw_slots(struct menu *m)
 		gfx_text_right(PANEL_W - 15, y + 17, 15,
 			       i == m->sel ? C_OVL_TEXT :
 			       m->used[slot] ? C_OVL_HI : C_OVL_TEXT3, when);
+		/* the quick save's "slot 0", on the name's baseline (15 px
+		 * on 20) - only where it fits before the date */
+		if (!slot) {
+			const char *s0 = T("slot 0");
+			int x = 28 + gfx_text_width(20, name);
+
+			if (x + gfx_text_width(15, s0) + 10 <=
+			    PANEL_W - 15 - gfx_text_width(15, when))
+				gfx_text(x, y + 19, 15,
+					 i == m->sel ? C_OVL_HI : C_OVL_TEXT2,
+					 s0);
+		}
 	}
 }
 
@@ -914,11 +923,11 @@ static void draw_controls(struct menu *m)
  * to its left ends */
 static int draw_hint(int right, const char *button, const char *label)
 {
-	int x = right - 25 - gfx_text_width(12, label);
+	int x = right - 25 - gfx_text_width(HINT_TEXT, label);
 
 	gfx_circle((float)x + 10, 460, 10, C_OVL_PILL);
-	gfx_text_center(x + 10, 452, 12, C_INK, button);
-	gfx_text(x + 25, 453, 12, C_OVL_TEXT, label);
+	gfx_text_center(x + 10, HINT_TOP, HINT_TEXT, C_INK, button);
+	gfx_text(x + 25, HINT_TOP, HINT_TEXT, C_OVL_TEXT, label);
 	return x - 10;
 }
 

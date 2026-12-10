@@ -1495,8 +1495,8 @@ static void pick_draw(struct dlg *d)
 	 * folders under it */
 	snprintf(where, sizeof(where), "%s%s%s", pk->root, pk->rel[0] ?
 		 "/" : "", pk->rel);
-	gfx_text_fit(buf, sizeof(buf), 12, 600, where);
-	gfx_text(PAD, 48, 12, C_INK2, buf);
+	gfx_text_fit(buf, sizeof(buf), 15, 600, where);
+	gfx_text(PAD, 48, 15, C_INK2, buf);	/* the crumb's line and size */
 	rows_draw(&pk->rows, T("Nothing here"));
 	hints2(pk->rel[0] ? N_("BACK") : N_("CANCEL"),
 	       !it ? NULL : (pk->fl[pk->rows.focus] & RF_CHEVRON) ?

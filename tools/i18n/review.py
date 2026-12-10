@@ -200,9 +200,9 @@ def validate_value(key, val, lang, fonts):
     # "a | b" string; check.width() and the size/limit rules are check.py's.
     probe = max(forms, key=lambda f: check.width(fonts, 15, f) or 0)
     if re.fullmatch(r'[A-Z0-9 ./+_-]+', key):
-        w = check.width(fonts, 12, probe)
-        if w is not None and w > 120:
-            warns.append(('long', '%d px at 12 (hint)' % w))
+        w = check.width(fonts, check.HINT_SIZE, probe)
+        if w is not None and w > check.HINT_MAX:
+            warns.append(('long', '%d px at %d (hint)' % (w, check.HINT_SIZE)))
     elif len(key) <= 40:
         w = check.width(fonts, 20, probe)
         if w is not None and w > 440:
@@ -222,7 +222,7 @@ def width_row(key, val, lang, fonts):
     forms = val.split(' | ') if key in check.PLURAL_KEYS else [val]
     widest = max(forms, key=lambda f: check.width(fonts, 15, f) or 0)
     if re.fullmatch(r'[A-Z0-9 ./+_-]+', key):
-        size, limit, kind = 12, 120, 'hint'
+        size, limit, kind = check.HINT_SIZE, check.HINT_MAX, 'hint'
     elif len(key) <= 40:
         size, limit, kind = 20, 440, 'short label'
     elif ' ' not in widest and not any(ord(c) >= 0x2E80 for c in widest):
