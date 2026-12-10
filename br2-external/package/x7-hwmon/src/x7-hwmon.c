@@ -52,6 +52,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <sound/asound.h>
 
 #define MAX_INPUTS	16
 #define EVENT_LOG	"/run/x7-events.log"
@@ -65,6 +66,7 @@
 #define LEVEL_FULL	175
 #define BAT_SAMPLES	16
 #define BATTERY_OFF_DEFAULT	130	/* battery_off_level without a valid setting */
+#define BATTERY_OFF_MAX		(LEVEL_EMPTY + 15)	/* higher is taken as this */
 
 /* the kernel battery and charger, and the files this program keeps for the
  * frontend and across a restart */
@@ -103,7 +105,11 @@
 #define APP_PID			"/run/x7-app.pid"	/* x7-launch: a user app runs */
 #define STANDBY_SAVED		"/run/x7-standby.paused"
 #define STANDBY_SAVED_TMP	"/run/x7-standby.paused.tmp"
-#define AMIXER			"/usr/bin/amixer"
+
+/* the sound card's volume (kernel patch 0008): 0..255, and at 0 the driver
+ * switches the speaker amp off (patch 0014) */
+#define MIXER_DEV		"/dev/snd/controlC0"
+#define MIXER_CTL		"Master Playback Volume"
 
 enum cat { C_SYS, C_BTN, C_AUDIO, C_POWER, C_USB, C_CARDS };
 static const char *const cat_name[] = { "SYSTEM", "BUTTON", "AUDIO", "POWER", "USB", "CARDS" };
@@ -129,6 +135,7 @@ struct input {
 	int abs_min[8];
 	int abs_max[8];
 	int grabbed;		/* we hold it (standby) */
+	int grab_wait;		/* standby wants it, a key on it is still down */
 };
 static struct input inputs[MAX_INPUTS];
 static int ninputs;
@@ -395,24 +402,53 @@ static void overlay_publish(enum overlay_kind kind, int percent);
 
 /* ---------------------------------------------------------------- volume */
 
-static int volume = -1;		/* 0..255, the sound card's "Master Playback Volume" */
+static int volume = -1;		/* 0..255, the last MIXER_CTL read or set */
 
+/* Read (set = 0) or set MIXER_CTL through the ALSA control device, by its
+ * name. No amixer process: nothing can hang the monitor or finish late,
+ * after a newer level or standby's mute, and a failure is seen. 0 = done. */
+static int mixer_io(int set, int *v)
+{
+	struct snd_ctl_elem_value ev;
+	int fd, r, err;
+
+	fd = open(MIXER_DEV, O_RDWR | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	memset(&ev, 0, sizeof(ev));
+	ev.id.iface = SNDRV_CTL_ELEM_IFACE_MIXER;
+	snprintf((char *)ev.id.name, sizeof(ev.id.name), "%s", MIXER_CTL);
+	if (set)
+		ev.value.integer.value[0] = *v;
+	r = ioctl(fd, set ? SNDRV_CTL_IOCTL_ELEM_WRITE : SNDRV_CTL_IOCTL_ELEM_READ, &ev);
+	err = errno;
+	close(fd);
+	if (r < 0) {
+		errno = err;
+		return -1;
+	}
+	if (!set) {
+		long x = ev.value.integer.value[0];
+
+		if (x < 0 || x > 255)
+			return -1;
+		*v = (int)x;
+	}
+	return 0;
+}
+
+/* the card's level now, -1 = no card */
 static int volume_read(void)
 {
-	char line[256];
-	int v = -1;
-	FILE *p = popen("amixer -c 0 cget name='Master Playback Volume' 2>/dev/null", "r");
+	int v;
 
-	if (!p)
-		return -1;
-	while (fgets(line, sizeof(line), p)) {
-		char *s = strstr(line, ": values=");
+	return mixer_io(0, &v) ? -1 : v;
+}
 
-		if (s)
-			v = atoi(s + 9);
-	}
-	pclose(p);
-	return v;
+/* 0 = the card took it */
+static int mixer_set(int v)
+{
+	return mixer_io(1, &v);
 }
 
 /* the mixer level as the percent the user hears, mapped the same way the
@@ -424,12 +460,12 @@ static int volume_percent(void)
 
 static void volume_step(int up)
 {
-	char value[16];
-	char *argv[] = { AMIXER, "-q", "-c", "0", "cset",
-			 "name=Master Playback Volume", value, NULL };
+	/* from the card's level, not ours: a boxed app with "settings"
+	 * opens the same control */
+	int v = volume_read();
 
-	if (volume < 0)
-		volume = volume_read();
+	if (v >= 0)
+		volume = v;
 	if (volume < 0)
 		return;
 	volume += up ? 16 : -16;
@@ -437,8 +473,13 @@ static void volume_step(int up)
 		volume = 255;
 	if (volume < 0)
 		volume = 0;
-	snprintf(value, sizeof(value), "%d", volume);
-	run_detached(argv);
+	if (mixer_set(volume)) {
+		say(C_AUDIO, "Volume: the sound card did not take %d (%s)", volume,
+		    strerror(errno));
+		volume = volume_read();
+		if (volume < 0)
+			return;
+	}
 	display_state_write();
 	overlay_publish(OV_VOLUME, volume_percent());
 }
@@ -517,9 +558,14 @@ static int dc_online = -1, dc_candidate = -1;
  * temporary file and rename, so we never read half a request). "active=1"
  * changes nothing but resets the idle timers (and wakes a standby), for a
  * program that has taken the raw pad over so that we no longer see its
- * button presses. The state holds brightness, dim_after_s, off_after_s,
+ * button presses. A boxed app's brightness= and active=1 come in
+ * /run/x7-display.req.app (x7-sandbox relays them there, so they never
+ * replace a request of the frontend's); nothing else counts in that file.
+ * The state holds brightness, dim_after_s, off_after_s,
  * dimmed=0|1, standby=0|1, off_after_standby_s, use_standby and
- * low_warn_pct and is written the same way. The settings are kept in /boot/x7game/brightness and
+ * low_warn_pct, volume, and while dimmed dim_visible=0|1 (0: the level was
+ * at dim_floor already, the dim could not be seen), and is written the same
+ * way. The settings are kept in /boot/x7game/brightness and
  * /boot/x7game/display.
  *
  * Waking a dimmed screen is visible to the game too: we never grab the input
@@ -536,6 +582,10 @@ static int dc_online = -1, dc_candidate = -1;
 #define DISPLAY_SAVED	"/boot/x7game/display"
 #define DISPLAY_REQ	"/run/x7-display.req"
 #define DISPLAY_TAKEN	(DISPLAY_REQ ".taken")
+/* a boxed app's requests, relayed by x7-sandbox into a file of their own:
+ * only brightness= and active=1 are taken from it */
+#define DISPLAY_REQ_APP	(DISPLAY_REQ ".app")
+#define DISPLAY_TAKEN_APP (DISPLAY_REQ ".app.taken")
 #define DISPLAY_STATE	"/run/x7-display.state"
 #define DISPLAY_STATE_TMP "/run/x7-display.state.tmp"
 #define BL_MIN		10	/* FN+VOL never goes darker than this (0 = dark) */
@@ -560,18 +610,23 @@ static double bl_save_at;	/* save the level at this uptime; 0 = saved */
 static double disp_save_at;	/* save the timers at this uptime; 0 = saved */
 static double idle_since;	/* uptime of the last button press */
 static int dim_after, off_after, dim_level;	/* seconds, seconds, 0..255 */
+static int dim_floor = BL_MIN;	/* the dim never goes darker (x7game.cfg dim_floor=) */
+static int dim_visible = 1;	/* the last dim was at least DIM_SEEN darker */
+#define DIM_SEEN	4	/* a smaller step is not seen */
 static int fn_held;
 static volatile sig_atomic_t stopping;	/* SIGTERM from init: save and exit */
 
 static int standby;		/* screen off, game paused, waiting for a button */
 static double standby_since;	/* when it began (or the charger was pulled) */
 static double standby_retry_at;	/* an automatic standby was refused: not before */
+static int auto_off_waiting;	/* an automatic power-off waits for a card job */
 static int off_after_standby;	/* seconds in standby before power-off; 0 = never */
 static int use_standby;		/* "Use standby": POWER and Auto-sleep go to standby */
 #define LOW_WARN_DEFAULT 15
 static int low_warn_pct = LOW_WARN_DEFAULT;	/* 0 = off, 10, 15 or 20 */
 static double power_down_at;	/* uptime POWER went down; 0 = not held */
 static int power_woke;		/* that press woke the console: its release is spent */
+static int power_let_go;	/* power_tick found it up before its release was read */
 
 static void power_off(const char *why);
 static void activity_at(double now);
@@ -579,6 +634,7 @@ static void battery_save(double now, int force);
 static int standby_enter(double now, const char *why);
 static void standby_wake(double now, const char *why);
 static int standby_tick(double now);
+static int auto_off_held(double now);
 
 /* KEY in x7game.cfg as a number in [lo, hi], else def */
 static int conf_num(const char *key, int def, int lo, int hi)
@@ -747,6 +803,10 @@ static void display_state_write(void)
 		use_standby, low_warn_pct);
 	if (volume >= 0)
 		fprintf(f, "volume=%d\n", volume_percent());
+	/* only while dimmed: 0 = the dim could not be seen (the level is at
+	 * the floor already), so Auto-sleep gives no visible warning */
+	if (dimmed)
+		fprintf(f, "dim_visible=%d\n", dim_visible);
 	if (fclose(f) || rename(DISPLAY_STATE_TMP, DISPLAY_STATE))
 		unlink(DISPLAY_STATE_TMP);
 }
@@ -781,8 +841,10 @@ static int state_brightness(int *out)
  * into place. We claim it the same way (rename to .taken) before reading, so
  * a request that arrives while we read is a new file and stays for the next
  * tick. Reading stops at REQUEST_MAX bytes; unknown keys and lines are
- * ignored, and every value is clamped. */
-static void display_request(double now)
+ * ignored, and every value is clamped. app: x7-sandbox's file for a boxed
+ * app, from which only brightness and active count. */
+static void display_request_file(double now, const char *req, const char *taken,
+				 int app)
 {
 	char line[128];
 	struct stat st;
@@ -791,25 +853,25 @@ static void display_request(double now)
 	FILE *f;
 
 	/* one stat per 0.5 s tick: the file is almost always absent */
-	if (stat(DISPLAY_REQ, &st) || !S_ISREG(st.st_mode))
+	if (stat(req, &st) || !S_ISREG(st.st_mode))
 		return;
-	if (rename(DISPLAY_REQ, DISPLAY_TAKEN))
+	if (rename(req, taken))
 		return;
 	/* read what we claimed */
-	fd = open(DISPLAY_TAKEN, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+	fd = open(taken, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
 	if (fd < 0) {
-		unlink(DISPLAY_TAKEN);
+		unlink(taken);
 		return;
 	}
 	if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
 		close(fd);
-		unlink(DISPLAY_TAKEN);
+		unlink(taken);
 		return;
 	}
 	f = fdopen(fd, "r");
 	if (!f) {
 		close(fd);
-		unlink(DISPLAY_TAKEN);
+		unlink(taken);
 		return;
 	}
 	while (total < REQUEST_MAX && fgets(line, sizeof(line), f)) {
@@ -833,6 +895,8 @@ static void display_request(double now)
 				activity_at(now);
 			continue;
 		}
+		if (app && !value_of(line, "brightness"))
+			continue;	/* the only other thing an app may ask */
 		if ((value = value_of(line, "brightness"))) {
 			if (parse_num(value, &v))
 				continue;
@@ -850,7 +914,8 @@ static void display_request(double now)
 				dimmed_at = 0;
 				bl_save_at = now + 3;
 				changed = 1;
-				say(C_SYS, "Brightness set to %d%% (Settings)", bl_percent(bl_level));
+				say(C_SYS, "Brightness set to %d%% (%s)", bl_percent(bl_level),
+				    app ? "app" : "Settings");
 			} else if (dimmed) {	/* same level, but bring it back */
 				dimmed = 0;
 				dimmed_at = 0;
@@ -920,9 +985,15 @@ static void display_request(double now)
 		}
 	}
 	fclose(f);
-	unlink(DISPLAY_TAKEN);
+	unlink(taken);
 	if (changed)
 		display_state_write();
+}
+
+static void display_request(double now)
+{
+	display_request_file(now, DISPLAY_REQ, DISPLAY_TAKEN, 0);
+	display_request_file(now, DISPLAY_REQ_APP, DISPLAY_TAKEN_APP, 1);
 }
 
 /* once the device is there: the saved level, else the bootloader's */
@@ -1039,6 +1110,8 @@ static void display_load(void)
 	dim_level = conf_num("dim_level", 20, 0, BL_MAX);
 	if (dim_level < BL_MIN)
 		dim_level = BL_MIN;
+	/* lower only once the panel was seen to show it (0 would be dark) */
+	dim_floor = conf_num("dim_floor", BL_MIN, 1, BL_MAX);
 
 	/* a restarted monitor must not take the dimmed level for the user's
 	 * one: the state file holds the user's level, then the saved file */
@@ -1230,11 +1303,28 @@ static void activity(void)
  * at the same time still leaves a visible warning first */
 static void dim_now(double now)
 {
+	/* A level at or below the dim level still dims, to half, or the
+	 * warning before Auto-sleep would not show; never below dim_floor
+	 * (BL_MIN unless x7game.cfg says less: the PWM rounds a low level
+	 * to a few ticks, or none, and a black screen would make the POWER
+	 * press meant to wake it a switch-off). A dim too small to see is
+	 * still a dim: dim_visible=0 tells the frontend to say so. */
+	int level = dim_level < bl_level ? dim_level : bl_level / 2;
+
+	if (level < dim_floor)
+		level = dim_floor;
+	if (level > bl_level)
+		level = bl_level;
+	dim_visible = bl_level - level >= DIM_SEEN;
 	dimmed = 1;
 	dimmed_at = now;
-	bl_write(dim_level < bl_level ? dim_level : bl_level);
+	bl_write(level);
 	display_state_write();
-	say(C_SYS, "Screen dimmed (idle); any button brings it back");
+	if (dim_visible)
+		say(C_SYS, "Screen dimmed (idle); any button brings it back");
+	else
+		say(C_SYS, "Idle: the screen is too dark to dim visibly (level %d, floor %d)",
+		    bl_level, dim_floor);
 }
 
 static void backlight_tick(double now)
@@ -1282,7 +1372,8 @@ static void backlight_tick(double now)
 		if (now - dimmed_at < 10)
 			return;
 		if (!use_standby) {
-			power_off("Auto-sleep");
+			if (!auto_off_held(now))
+				power_off("Auto-sleep");
 			return;
 		}
 		/* refused (an update is being written...): stay dimmed and
@@ -1312,13 +1403,10 @@ static void power_off(const char *why)
 	 * pending. The screen stays dark and the sound off. */
 	if (standby)
 		standby_resume();
-	if (bl_save_at)
-		bl_save();		/* a level changed just before */
-	if (disp_save_at)
-		display_save();		/* the timers changed just before */
-	/* Not the battery file: init stops us after starting the power-off,
-	 * and the SIGTERM exit writes it then. A stuck card must not delay
-	 * the POWER key or the low-battery cutoff. */
+	/* Nothing to the card here, not even a level or timer changed just
+	 * before: init stops us after starting the power-off, and the
+	 * SIGTERM exit (monitor_stop) writes them then. A slow card must not
+	 * delay the POWER key or the low-battery cutoff. */
 	say(C_POWER, "%s: turning off. Goodbye!", why);
 	if (run_detached(argv)) {
 		int err = errno;
@@ -1362,6 +1450,8 @@ static int npaused;
 static int standby_volume = -1;	/* the mixer level to put back; -1 = not muted */
 static int grabbed;		/* we hold the input devices */
 static double ungrab_at;	/* let them go at the latest then; 0 = no limit */
+#define GRAB_WAIT_MAX	3	/* a key held at standby: grabbed anyway after this */
+static double grab_force_at;	/* then; 0 = nothing waits */
 
 /* PROC_DIR/<pid>/<name> into buf; the byte count, -1 = not there */
 static ssize_t proc_read(pid_t pid, const char *name, char *buf, size_t len)
@@ -1461,40 +1551,48 @@ static const char *standby_busy(void)
 	return why;
 }
 
-/* run a program and wait for it, but not for ever: a stuck mixer must not
- * hold up the buttons. 0 = it ran (or finished before we could look). */
-static int run_wait(char *const argv[], int ms)
+/* An automatic power-off (Auto-sleep, a long standby) waits while the card
+ * is written for minutes: an update, or X7DATA's check run by the repair
+ * screen or over the USB shell, gives no input, and the power-off would
+ * kill it half-way. The screen stays as it is and it looks again every
+ * STANDBY_RETRY s. POWER and the low-battery cutoff do not wait.
+ * 1 = not now. */
+static int auto_off_held(double now)
 {
-	pid_t pid = fork(), r;
-	int st, i;
+	const char *busy;
 
-	if (pid < 0)
-		return -1;
-	if (pid == 0) {
-		execv(argv[0], argv);
-		_exit(127);
+	if (now < standby_retry_at)
+		return 1;
+	busy = standby_busy();
+	if (!busy) {
+		auto_off_waiting = 0;
+		return 0;
 	}
-	for (i = 0; i <= ms / 10; i++) {
-		r = waitpid(pid, &st, WNOHANG);
-		if (r == pid)
-			return WIFEXITED(st) && WEXITSTATUS(st) == 0 ? 0 : -1;
-		/* the monitor ignores SIGCHLD, so the kernel reaps it: gone
-		 * means done */
-		if (r < 0 && errno == ECHILD)
-			return 0;
-		usleep(10000);
-	}
-	return -1;
+	standby_retry_at = now + STANDBY_RETRY;
+	if (!auto_off_waiting)
+		say(C_POWER, "Auto-sleep: not turning off while %s", busy);
+	auto_off_waiting = 1;
+	return 1;
 }
 
-static int mixer_set(int v)
+/* Is a key of the device down right now (the kernel's own key state, not
+ * the events we have read)? code: that key, -1: any. 1 = down, 0 = up,
+ * -1 = the device can't say. */
+#define KEY_LONGS ((KEY_MAX + 1 + 8 * sizeof(long) - 1) / (8 * sizeof(long)))
+static int input_key_down(struct input *in, int code)
 {
-	char value[16];
-	char *argv[] = { AMIXER, "-q", "-c", "0", "cset",
-			 "name=Master Playback Volume", value, NULL };
+	unsigned long bits[KEY_LONGS];
+	size_t i, b = 8 * sizeof(long);
 
-	snprintf(value, sizeof(value), "%d", v);
-	return run_wait(argv, 1000);
+	memset(bits, 0, sizeof(bits));
+	if (ioctl(in->fd, EVIOCGKEY(sizeof(bits)), bits) < 0)
+		return -1;
+	if (code >= 0)
+		return code <= KEY_MAX && (bits[code / b] >> (code % b)) & 1;
+	for (i = 0; i < KEY_LONGS; i++)
+		if (bits[i])
+			return 1;
+	return 0;
 }
 
 /* Take one device or give it back. Only what we took is given back. A
@@ -1505,15 +1603,28 @@ static void input_grab_one(struct input *in, int on)
 	/* the jack only reports; the frontend may want to know */
 	if (!strcmp(in->name, "R36S headphone jack"))
 		return;
-	if (on && !in->grabbed) {
+	if (on > 0 && !in->grabbed) {
+		/* A key still down (the menu's A that chose Standby): taken
+		 * now, its release would reach neither the frontend nor
+		 * x7-padd, which would keep it held. Taken at that release
+		 * (handle_event), still in standby, or after GRAB_WAIT_MAX s
+		 * (on = 2: a key bit that stays down, a stuck key) */
+		if (on == 1 && input_key_down(in, -1) == 1) {
+			in->grab_wait = 1;
+			return;
+		}
+		in->grab_wait = 0;
 		if (ioctl(in->fd, EVIOCGRAB, 1) == 0)
 			in->grabbed = 1;
 		else
 			say(C_SYS, "Standby: %s is not ours (%s): its keys do not wake the console here",
 			    in->name, strerror(errno));
-	} else if (!on && in->grabbed) {
-		ioctl(in->fd, EVIOCGRAB, 0);
-		in->grabbed = 0;
+	} else if (!on) {
+		in->grab_wait = 0;
+		if (in->grabbed) {
+			ioctl(in->fd, EVIOCGRAB, 0);
+			in->grabbed = 0;
+		}
 	}
 }
 
@@ -1527,12 +1638,33 @@ static void inputs_grab(int on)
 	ungrab_at = 0;
 }
 
-/* a device that appears in standby is ours too */
+/* standby: the devices still waiting for a key's release are taken anyway
+ * once GRAB_WAIT_MAX s have passed (a key bit that never goes up) */
+static void inputs_grab_late(double now)
+{
+	int i;
+
+	if (!grab_force_at || now < grab_force_at)
+		return;
+	grab_force_at = 0;
+	for (i = 0; i < ninputs; i++)
+		if (inputs[i].grab_wait) {
+			say(C_SYS, "Standby: a key on %s is still down: taken anyway",
+			    inputs[i].name);
+			input_grab_one(&inputs[i], 2);
+		}
+}
+
+/* a device that appears in standby is ours too (the slot may be an old
+ * device's: nothing of its grab state stays) */
 static void input_grab_new(struct input *in)
 {
 	in->grabbed = 0;
+	in->grab_wait = 0;
+	/* after the GRAB_WAIT_MAX s of standby nothing waits any more: a key
+	 * down on a device that comes then is not waited for either */
 	if (grabbed)
-		input_grab_one(in, 1);
+		input_grab_one(in, standby && !grab_force_at ? 2 : 1);
 }
 
 /* noted, not stopped yet: the recovery file is written first */
@@ -1639,8 +1771,13 @@ static void standby_resume(void)
  * and the driver switches the amp off by itself) */
 static int standby_mute_level(void)
 {
-	int v = volume >= 0 ? volume : volume_read();
+	/* the card's own level (an app may have changed it), else ours */
+	int v = volume_read();
 
+	if (v >= 0)
+		volume = v;
+	else
+		v = volume;
 	return v > 0 ? v : -1;
 }
 
@@ -1736,6 +1873,7 @@ static int standby_enter(double now, const char *why)
 	dimmed_at = 0;
 	bl_write(0);
 	inputs_grab(1);
+	grab_force_at = now + GRAB_WAIT_MAX;
 	/* what is about to change goes to /run first: a monitor that dies
 	 * half-way is started again and puts it back */
 	standby_volume = standby_mute_level();
@@ -1792,19 +1930,46 @@ static int standby_tick(double now)
 		inputs_grab(0);
 	if (!standby)
 		return 0;
+	inputs_grab_late(now);
 	/* on the charger it may stay in standby: the count to the power-off
 	 * starts when the cable is pulled */
 	if (dc_online == 1)
 		standby_since = now;
-	else if (off_after_standby && now - standby_since >= off_after_standby)
+	else if (off_after_standby && now - standby_since >= off_after_standby &&
+		 !auto_off_held(now))
 		power_off("Auto-sleep: a long standby");
 	return 1;
+}
+
+/* POWER as the devices have it now: 1 down, 0 up, -1 not every device
+ * can say (then the timer alone decides, as before) */
+static int power_key_state(void)
+{
+	int i, r, all = 1;
+
+	for (i = 0; i < ninputs; i++) {
+		r = input_key_down(&inputs[i], KEY_POWER);
+		if (r == 1)
+			return 1;
+		if (r < 0)
+			all = 0;
+	}
+	return ninputs && all ? 0 : -1;
 }
 
 /* POWER held down long enough: turn off, released or not */
 static void power_tick(double now)
 {
 	if (power_down_at > 0 && now - power_down_at >= POWER_HOLD) {
+		/* The time may include a stall of ours (the mixer when a
+		 * press woke the console) with the release still unread: if
+		 * the key is up, it was a press, not a hold. Its release (if
+		 * it comes) decides as for a short press. */
+		if (power_key_state() == 0) {
+			power_down_at = 0;
+			power_let_go = 1;
+			return;
+		}
 		power_down_at = 0;
 		power_woke = 0;
 		say(C_BTN, "POWER held %.1f s", POWER_HOLD);
@@ -1886,13 +2051,18 @@ static void handle_event(struct input *in, const struct input_event *ev)
 	if (grabbed && !standby && ev->value == 0)
 		inputs_grab(0);
 	if (standby) {
-		/* a key let go is not a wake-up: it was held from before */
-		if (ev->value == 0)
+		/* a key let go is not a wake-up: it was held from before.
+		 * A device left free for it is taken once its last key is up */
+		if (ev->value == 0) {
+			if (in->grab_wait)
+				input_grab_one(in, 1);
 			return;
+		}
 		/* the press only wakes; holding POWER on still switches off */
 		if (ev->code == KEY_POWER && ev->value == 1) {
 			power_down_at = uptime();
 			power_woke = 1;
+			power_let_go = 0;
 		}
 		say(C_BTN, "%s pressed: waking up", name ? name : "a button");
 		standby_wake(uptime(), "button");
@@ -1914,10 +2084,13 @@ static void handle_event(struct input *in, const struct input_event *ev)
 			}
 			power_down_at = uptime();
 			power_woke = 0;
-		} else if (ev->value == 0 && power_down_at > 0) {
-			double held = uptime() - power_down_at;
+			power_let_go = 0;
+		} else if (ev->value == 0 && (power_down_at > 0 || power_let_go)) {
+			/* found up before this was read: a short press */
+			double held = power_let_go ? 0 : uptime() - power_down_at;
 
 			power_down_at = 0;
+			power_let_go = 0;
 			if (power_woke) {	/* it woke the console: done */
 				power_woke = 0;
 				return;
@@ -2079,6 +2252,13 @@ static void read_battery_off_level(void)
 		    value, LEVEL_FULL, BATTERY_OFF_DEFAULT);
 		return;
 	}
+	/* higher would switch off with a third of the charge left, or at
+	 * once on a full battery (a typo like 170 for 130) */
+	if (v > BATTERY_OFF_MAX) {
+		say(C_POWER, "battery_off_level=%ld is above %d (about a third of the charge): using %d",
+		    v, BATTERY_OFF_MAX, BATTERY_OFF_MAX);
+		v = BATTERY_OFF_MAX;
+	}
 	battery_off_level = (int)v;
 }
 
@@ -2087,15 +2267,70 @@ static void read_battery_off_level(void)
  * +-2 levels, so this uses the average of the stored samples (in tenths of a
  * level, both sides): it counts the time while the average is at or below
  * battery_off_level, and starts again only once the average is more than one
- * level above it. */
-static void critical_tick(void)
+ * level above it.
+ *
+ * On the charger the driver says "Charging" whatever the battery does (it
+ * knows only the cable and the level: patch 0005), but a weak supply under
+ * a game's drain still lets it run down to the hardware limit with X7DATA
+ * dirty. So there the count runs only while the average has kept falling
+ * for 5 min (TREND_N averages, TREND_EVERY s apart): see trend_falling().
+ * "Full" or a status that can't be read holds it back. */
+#define TREND_EVERY	30
+#define TREND_N		11	/* 5 min */
+#define TREND_DROP	10	/* one level */
+#define TREND_NOISE	5	/* half a level: the 16-reading average's jitter */
+#define TREND_SETTLE	60	/* s after the charger appears: its jump relaxes */
+static long trend[TREND_N];
+static int trend_n;
+static double trend_at;
+static int trend_dc = -1;	/* dc_online at the last tick */
+static double trend_from;	/* no trend samples before (the charger's jump) */
+
+static void trend_add(double now, long avg10)
+{
+	if (trend_n && now - trend_at < TREND_EVERY)
+		return;
+	if (trend_n && now - trend_at > 3 * TREND_EVERY)
+		trend_n = 0;		/* a stall: the window starts again */
+	if (trend_n == TREND_N) {
+		memmove(trend, trend + 1, (TREND_N - 1) * sizeof(trend[0]));
+		trend_n--;
+	}
+	trend[trend_n++] = avg10;
+	trend_at = now;
+}
+
+/* the last three averages at least TREND_DROP below the first three (a
+ * single reading on either side would be the noise), and none above the
+ * start by more than TREND_NOISE */
+static int trend_falling(void)
+{
+	long head, tail, top;
+	int i;
+
+	if (trend_n < TREND_N)
+		return 0;
+	head = (trend[0] + trend[1] + trend[2]) / 3;
+	tail = (trend[TREND_N - 3] + trend[TREND_N - 2] + trend[TREND_N - 1]) / 3;
+	if (tail > head - TREND_DROP)
+		return 0;
+	top = trend[0] > trend[1] ? trend[0] : trend[1];
+	if (trend[2] > top)
+		top = trend[2];
+	for (i = 3; i < TREND_N; i++)
+		if (trend[i] > top + TREND_NOISE)
+			return 0;
+	return 1;
+}
+
+static void critical_tick_at(double now)
 {
 	long sum = 0, avg10;
 	int i, n = 0;
-	double now = uptime(), elapsed = now - critical_last;
+	double elapsed = now - critical_last;
 
 	critical_last = now;
-	if (dc_online == 1 || battery_off_level <= 0) {
+	if (battery_off_level <= 0) {
 		critical_seconds = -1;
 		return;
 	}
@@ -2107,11 +2342,44 @@ static void critical_tick(void)
 	if (!n)
 		return;
 	avg10 = sum * 10 / n;
+	/* the charger just came (or was there at start): its jump in the
+	 * reading relaxes over the first minute, which is no fall */
+	if (dc_online == 1 && trend_dc != 1) {
+		trend_n = 0;
+		trend_from = now + TREND_SETTLE;
+	}
+	trend_dc = dc_online;
+	if (dc_online == 1) {
+		const char *st = battery_status();
+
+		if (strcmp(st, "charging") && strcmp(st, "discharging")) {
+			critical_seconds = -1;	/* full, or not known */
+			trend_n = 0;
+			return;
+		}
+		/* no samples until the ring (restarted by dc_tick) is full
+		 * again and the jump has settled */
+		if (bat_n < BAT_SAMPLES || now < trend_from) {
+			critical_seconds = -1;
+			return;
+		}
+		trend_add(now, avg10);
+		if (!trend_falling()) {
+			critical_seconds = -1;
+			return;
+		}
+	} else {
+		trend_n = 0;
+	}
 	if (avg10 <= battery_off_level * 10L) {
 		if (critical_seconds < 0) {
 			critical_seconds = 0;
-			say(C_POWER, "Battery critically low (level %ld.%ld): turning off in 30 s unless a charger is plugged in",
-			    avg10 / 10, avg10 % 10);
+			if (dc_online == 1)
+				say(C_POWER, "Battery critically low (level %ld.%ld) and still falling on the charger: turning off in 30 s",
+				    avg10 / 10, avg10 % 10);
+			else
+				say(C_POWER, "Battery critically low (level %ld.%ld): turning off in 30 s unless a charger is plugged in",
+				    avg10 / 10, avg10 % 10);
 		} else {
 			critical_seconds += elapsed;
 		}
@@ -2120,6 +2388,11 @@ static void critical_tick(void)
 	} else if (avg10 > (battery_off_level + 1) * 10L) {
 		critical_seconds = -1;		/* clearly above it again */
 	}
+}
+
+static void critical_tick(void)
+{
+	critical_tick_at(uptime());
 }
 
 /* ------------------------------------------------------- battery state */
@@ -3660,10 +3933,68 @@ static void status_lines(int at_boot)
 /* init asks us to stop for a poweroff/reboot: leave the loop and write out a
  * pending brightness or timer change before exiting (S00x7boot waits for
  * that before it unmounts /boot) */
+static int stop_pipe[2] = { -1, -1 };
+
 static void stop_signal(int sig)
 {
+	int err = errno;
+	ssize_t r;
+
 	(void)sig;
 	stopping = 1;
+	/* wakes the poll also when the signal came during the ticks, before
+	 * it (a check of stopping there would leave a gap) */
+	if (stop_pipe[1] >= 0) {
+		r = write(stop_pipe[1], "", 1);
+		(void)r;
+	}
+	errno = err;
+}
+
+/* the stop signals, through stop_pipe; without the pipe they still stop
+ * the loop, only up to a tick later */
+static void stop_setup(void)
+{
+	struct sigaction stop = { .sa_handler = stop_signal };
+
+	if (stop_pipe[0] < 0 && pipe2(stop_pipe, O_NONBLOCK | O_CLOEXEC)) {
+		stop_pipe[0] = -1;
+		stop_pipe[1] = -1;
+	}
+	sigemptyset(&stop.sa_mask);
+	sigaction(SIGTERM, &stop, NULL);
+	sigaction(SIGINT, &stop, NULL);
+	sigaction(SIGHUP, &stop, NULL);
+	sigaction(SIGQUIT, &stop, NULL);
+}
+
+/* sleep until input, the timeout or a stop signal; fds has room for one
+ * more entry (the stop pipe's) */
+static void wait_events(struct pollfd *fds, int n, int timeout)
+{
+	if (stop_pipe[0] >= 0) {
+		fds[n].fd = stop_pipe[0];
+		fds[n].events = POLLIN;
+		fds[n++].revents = 0;
+	}
+	poll(fds, n, timeout);
+}
+
+/* init is stopping us. A game paused in standby goes on first (a signal,
+ * at once: it saves on its own SIGTERM), then the changes still waiting
+ * for their delay go to the card, before S00x7boot unmounts it; the
+ * wake's mixer and backlight come last. */
+static void monitor_stop(void)
+{
+	if (standby)
+		standby_resume();
+	if (bl_save_at)
+		bl_save();
+	if (disp_save_at)
+		display_save();
+	battery_save(uptime(), 1);	/* even a partial cycle is kept */
+	battlog_save(uptime());		/* the graph and the estimate, ~2 KB */
+	standby_exit();
 }
 
 /* ------------------------------------------------------------------ main */
@@ -3673,7 +4004,6 @@ int main(int argc, char **argv)
 	int ino, restarted, status_only = argc > 1 && !strcmp(argv[1], "--status");
 	double next_battery, next_fast;
 	struct sigaction sa = { .sa_handler = SIG_IGN, .sa_flags = SA_NOCLDWAIT };
-	struct sigaction stop = { .sa_handler = stop_signal };
 
 	sigaction(SIGCHLD, &sa, NULL);
 	sigaction(SIGPIPE, &sa, NULL);
@@ -3688,11 +4018,7 @@ int main(int argc, char **argv)
 	}
 	/* only the monitor needs to save on the way out; --status is a quick
 	 * one-shot and must not be held up by a handler */
-	sigemptyset(&stop.sa_mask);
-	sigaction(SIGTERM, &stop, NULL);
-	sigaction(SIGINT, &stop, NULL);
-	sigaction(SIGHUP, &stop, NULL);
-	sigaction(SIGQUIT, &stop, NULL);
+	stop_setup();
 	/* nothing below is urgent: let the kernel run our timeouts up to 50 ms
 	 * late, together with its own wakeups (input events still wake us at
 	 * once) */
@@ -3726,7 +4052,7 @@ int main(int argc, char **argv)
 	next_fast = uptime() + 0.5;
 	next_battery = next_fast + 0.5;
 	for (;;) {
-		struct pollfd fds[MAX_INPUTS + 1];
+		struct pollfd fds[MAX_INPUTS + 2];	/* + inotify, stop pipe */
 		int i, n = 0, timeout;
 		double now, next;
 
@@ -3744,7 +4070,7 @@ int main(int argc, char **argv)
 		if (power_down_at > 0 && power_down_at + POWER_HOLD < next)
 			next = power_down_at + POWER_HOLD;
 		timeout = next > now ? (int)((next - now) * 1000) + 1 : 0;
-		poll(fds, n, timeout);
+		wait_events(fds, n, timeout);
 		if (stopping)
 			break;
 		/* inputs first (their slots match the inputs array) */
@@ -3796,15 +4122,7 @@ int main(int argc, char **argv)
 			critical_tick();
 		}
 	}
-	standby_exit();
-	/* init is stopping us: write out a change that is still waiting for its
-	 * delay, so it reaches the card before S00x7boot unmounts it */
-	if (bl_save_at)
-		bl_save();
-	if (disp_save_at)
-		display_save();
-	battery_save(uptime(), 1);	/* even a partial cycle is kept */
-	battlog_save(uptime());		/* the graph and the estimate, ~2 KB */
+	monitor_stop();
 	if (event_log)
 		fclose(event_log);
 	return 0;

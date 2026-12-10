@@ -115,6 +115,9 @@
 #define PROFILE_MAX	16
 #define PAD_NAME	"X7 Game Gamepad"
 #define REQ_NAME	"x7-display.req"
+/* the real /run's file for what the app asks: its own, not the frontend's
+ * x7-display.req, so neither replaces a request of the other's */
+#define RELAY_NAME	"x7-display.req.app"
 #define OVL_NAME	"x7-overlay.state"
 /* fork bombs: one app at a time runs as "apps", and none needs this many */
 #define NPROC_MAX	256
@@ -918,7 +921,8 @@ static void __attribute__((noreturn)) run_app(void)
 /*
  * Requests from the app for x7-hwmon: it writes into its own
  * /run/x7-display.req (a file in the box), and this copies what it may ask,
- * checked, into the real request file: brightness=10..255 with "settings",
+ * checked, into the real /run/x7-display.req.app (x7-hwmon takes only these
+ * two keys from it): brightness=10..255 with "settings",
  * active=1 (resets the idle timers) with "input", at most once a second.
  * The display timers are not an app's business. The real /run never
  * enters the box: it holds other programs' requests and the in-game
@@ -1002,7 +1006,7 @@ static void relay_request(void)
 		active = 0;
 	/* a brightness sent earlier and not taken yet would be lost under
 	 * this new file: send it again */
-	if (bright < 0 && last_bright >= 0 && !faccessat(run_dir, REQ_NAME, F_OK, 0))
+	if (bright < 0 && last_bright >= 0 && !faccessat(run_dir, RELAY_NAME, F_OK, 0))
 		bright = last_bright;
 	if (bright < 0 && !active)
 		return;
@@ -1011,18 +1015,18 @@ static void relay_request(void)
 		len += snprintf(out + len, sizeof(out) - len, "brightness=%d\n", bright);
 	if (active)
 		len += snprintf(out + len, sizeof(out) - len, "active=1\n");
-	fd = openat(run_dir, REQ_NAME ".app",
+	fd = openat(run_dir, RELAY_NAME ".tmp",
 		    O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
 	if (fd < 0)
 		return;
 	if (write(fd, out, len) != len) {
 		close(fd);
-		unlinkat(run_dir, REQ_NAME ".app", 0);
+		unlinkat(run_dir, RELAY_NAME ".tmp", 0);
 		return;
 	}
 	close(fd);
-	if (renameat(run_dir, REQ_NAME ".app", run_dir, REQ_NAME)) {
-		unlinkat(run_dir, REQ_NAME ".app", 0);
+	if (renameat(run_dir, RELAY_NAME ".tmp", run_dir, RELAY_NAME)) {
+		unlinkat(run_dir, RELAY_NAME ".tmp", 0);
 		return;
 	}
 	if (active)
@@ -1321,6 +1325,39 @@ stand_by(pid_t pid, const sigset_t *fwd, const sigset_t *old, int status_fd,
 }
 
 /*
+ * /run/x7-app.pid names the app for x7-hwmon's standby, which stops its
+ * process group (kill -STOP -pid). x7-launch wrote this process's pid; when
+ * the app runs in a child's session instead, the file must name the child,
+ * or standby would stop only this waiting process. Only a file naming us
+ * is changed (an app x7-launch started); a failure leaves it as it was.
+ */
+static void app_pid_moved(pid_t from, pid_t to)
+{
+	char buf[24];
+	ssize_t n;
+	int fd;
+
+	fd = open(SB_RUN "/x7-app.pid", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n <= 0)
+		return;
+	buf[n] = 0;
+	if (strtol(buf, NULL, 10) != (long)from)
+		return;
+	fd = open(SB_RUN "/x7-app.pid.tmp",
+		  O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return;
+	n = snprintf(buf, sizeof(buf), "%d\n", (int)to);
+	if (write(fd, buf, (size_t)n) != n || close(fd) ||
+	    rename(SB_RUN "/x7-app.pid.tmp", SB_RUN "/x7-app.pid"))
+		unlink(SB_RUN "/x7-app.pid.tmp");
+}
+
+/*
  * Its own session: no controlling terminal for the app (so /dev/tty leads
  * nowhere) and one process group the frontend can stop. A process group
  * leader cannot start one (a job started from the USB shell is one): a
@@ -1349,6 +1386,7 @@ static void own_session(const sigset_t *fwd, const sigset_t *old)
 			_exit(EXIT_BOX);
 		return;
 	}
+	app_pid_moved(parent, pid);
 	/* SIGTERM and friends to the child, SIGCONT to its whole session:
 	 * a "kill -CONT -<pid>" for the pid x7-launch wrote (power-off)
 	 * reaches only this process's own group otherwise */

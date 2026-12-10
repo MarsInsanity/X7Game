@@ -30,6 +30,96 @@ int test_grab(int fd, int on)
 	return 0;
 }
 
+/* the key state of the test build (EVIOCGKEY): on held_fd the key
+ * held_code is down (held_fd -2: on every device); a negative fd can't
+ * say; every other device has every key up */
+static int held_fd = -1, held_code;
+
+int test_getkey(int fd, unsigned long req, void *bits)
+{
+	size_t len = _IOC_SIZE(req), b = 8 * sizeof(long);
+	unsigned long *w = bits;
+
+	if (fd < 0) {
+		errno = EBADF;
+		return -1;
+	}
+	memset(bits, 0, len);
+	if ((fd == held_fd || held_fd == -2) && (size_t)held_code / b < len / sizeof(long))
+		w[held_code / b] |= 1UL << (held_code % b);
+	return 0;
+}
+
+/* The sound card's volume control of the test build (the ALSA control
+ * ioctls, by name): the level is kept here, and every write is logged in
+ * mixer.log as "<level> <state of the test process> <backlight>
+ * <saved|none> <blsaved|->", so the order of the mute, the stop, the light
+ * and the saves can be checked. fake_fail: the card refuses. */
+static int fake_vol, fake_fail, fake_reads;
+
+static void mixer_log(int v)
+{
+	char buf[512], path[64], *s;
+	char st = '-', saved[8] = "none";
+	int bl = -1;
+	long pid = 0;
+	FILE *f;
+
+	if (!read_file(TROOT "/childpid", buf, sizeof(buf)))
+		pid = atol(buf);
+	if (pid > 0) {
+		snprintf(path, sizeof(path), "/proc/%ld/status", pid);
+		if (!read_file(path, buf, sizeof(buf)) && (s = strstr(buf, "State:")))
+			st = s[6 + strspn(s + 6, " \t")];
+		snprintf(path, sizeof(path), "pid=%ld ", pid);
+		if (!read_file(STANDBY_SAVED, buf, sizeof(buf)) && strstr(buf, path))
+			snprintf(saved, sizeof(saved), "saved");
+	}
+	if (!read_file(BACKLIGHT, buf, sizeof(buf)))
+		bl = atoi(buf);
+	f = fopen(TROOT "/mixer.log", "ae");
+	if (f) {
+		fprintf(f, "%d %c %d %s %s\n", v, st, bl, saved,
+			access(BL_SAVED, F_OK) ? "-" : "blsaved");
+		fclose(f);
+	}
+}
+
+int test_ctl(int fd, unsigned long req, void *arg)
+{
+	struct snd_ctl_elem_value *ev = arg;
+
+	(void)fd;
+	if (ev->id.iface != SNDRV_CTL_ELEM_IFACE_MIXER ||
+	    strcmp((const char *)ev->id.name, "Master Playback Volume")) {
+		errno = ENOENT;
+		return -1;
+	}
+	if (fake_fail) {
+		errno = EIO;
+		return -1;
+	}
+	if (req == SNDRV_CTL_IOCTL_ELEM_READ) {
+		ev->value.integer.value[0] = fake_vol;
+		fake_reads++;
+		return 0;
+	}
+	if (req != SNDRV_CTL_IOCTL_ELEM_WRITE) {
+		errno = ENOTTY;
+		return -1;
+	}
+	fake_vol = (int)ev->value.integer.value[0];
+	mixer_log(fake_vol);
+	return 0;
+}
+
+/* the level as the card has it and as the monitor last knew it */
+static void set_volume(int v)
+{
+	volume = v;
+	fake_vol = v;
+}
+
 /* how many calls for fd with this on/off */
 static int grab_count(int fd, int on)
 {
@@ -70,6 +160,8 @@ static void clean_files(void)
 	unlink(DISPLAY_REQ);
 	unlink(DISPLAY_TAKEN);
 	unlink(DISPLAY_REQ ".new");
+	unlink(DISPLAY_REQ_APP);
+	unlink(DISPLAY_TAKEN_APP);
 	unlink(DISPLAY_STATE);
 	unlink(DISPLAY_STATE_TMP);
 	unlink(BL_SAVED);
@@ -89,7 +181,7 @@ static void clean_files(void)
 	unlink(APP_PID);
 	unlink(STANDBY_SAVED);
 	unlink(STANDBY_SAVED_TMP);
-	unlink(TROOT "/amixer.log");
+	unlink(TROOT "/mixer.log");
 	unlink(TROOT "/childpid");
 	unlink(BATTLOG_PUB);
 	unlink(BATTAPPS_PUB);
@@ -114,6 +206,8 @@ static void reset_state(void)
 	dim_after = DIM_DEFAULT;
 	off_after = 0;
 	dim_level = 20;
+	dim_floor = BL_MIN;
+	dim_visible = 1;
 	fn_held = 0;
 	powering_off = 0;
 	dc_online = 0;
@@ -142,6 +236,9 @@ static void reset_state(void)
 	bat_hyst_charger = -1;
 	bat_hyst_at = 0;
 	volume = -1;
+	fake_vol = 0;
+	fake_fail = 0;
+	fake_reads = 0;
 	overlay_seq = 0;
 	overlay_pending = 0;
 	overlay_kind = OV_VOLUME;
@@ -149,20 +246,28 @@ static void reset_state(void)
 	standby = 0;
 	standby_since = 0;
 	standby_retry_at = 0;
+	auto_off_waiting = 0;
 	off_after_standby = STANDBY_OFF_DEFAULT;
 	use_standby = 0;
 	power_down_at = 0;
 	power_woke = 0;
+	power_let_go = 0;
 	npaused = 0;
 	standby_volume = -1;
 	grabbed = 0;
 	ungrab_at = 0;
 	critical_seconds = -1;
 	critical_last = 0;
+	trend_n = 0;
+	trend_at = 0;
+	trend_dc = -1;
+	trend_from = 0;
 	battery_off_level = BATTERY_OFF_DEFAULT;
 	ninputs = 0;
 	grab_busy_fd = -1;
 	grab_n = 0;
+	held_fd = -1;
+	held_code = 0;
 	low_warn_pct = LOW_WARN_DEFAULT;
 	warn_seq = 0;
 	warn_armed = 1;
@@ -264,8 +369,35 @@ static void test_request_parsing(void)
 	CHECK(access(DISPLAY_REQ, F_OK) != 0);
 }
 
-/* a request that arrives while one is being read must survive; run-tests.sh
- * slows the read only in its copy of the source */
+/* run-tests.sh puts test_claimed() into its copy of the source, right after
+ * a request was claimed and before it is read. Armed, it says so (the
+ * file "claimed") and waits until the other process has renamed a new
+ * request into place ("renamed"), up to 5 s: the order, not the timing. */
+static int claim_armed;
+
+static int wait_file(const char *path)
+{
+	int i;
+
+	for (i = 0; i < 500; i++) {
+		if (access(path, F_OK) == 0)
+			return 0;
+		usleep(10000);
+	}
+	return -1;
+}
+
+void test_claimed(void)
+{
+	if (!claim_armed)
+		return;
+	claim_armed = 0;
+	write_text(TROOT "/claimed", "");
+	if (wait_file(TROOT "/renamed"))
+		printf("  the new request never came\n");
+}
+
+/* a request that arrives while one is being read must survive */
 static void test_request_claim(void)
 {
 	pid_t pid;
@@ -273,17 +405,25 @@ static void test_request_claim(void)
 
 	clean_files();
 	reset_state();
+	unlink(TROOT "/claimed");
+	unlink(TROOT "/renamed");
 	bl_level = 100;
 	write_text(DISPLAY_REQ, "brightness=150\n");
 	pid = fork();
 	if (pid == 0) {
-		usleep(100000);
+		if (wait_file(TROOT "/claimed"))
+			_exit(1);
 		write_text(DISPLAY_REQ ".new", "brightness=200\n");
 		rename(DISPLAY_REQ ".new", DISPLAY_REQ);
+		write_text(TROOT "/renamed", "");
 		_exit(0);
 	}
+	claim_armed = 1;
 	display_request(10.0);
 	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	unlink(TROOT "/claimed");
+	unlink(TROOT "/renamed");
 	CHECK(bl_level == 150);			/* the claimed one was applied */
 	CHECK(access(DISPLAY_TAKEN, F_OK) != 0);
 	CHECK(file_eq(DISPLAY_REQ, "brightness=200"));
@@ -521,7 +661,7 @@ static void test_dim_restore_sleep(void)
 	CHECK(file_eq(BACKLIGHT, "20"));
 	CHECK(dimmed == 1);
 	CHECK(file_eq(DISPLAY_STATE,
-		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=1\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
+		      "brightness=200\ndim_after_s=60\noff_after_s=120\ndimmed=1\nstandby=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15\ndim_visible=1"));
 
 	activity();			/* any button */
 	idle_since = 1070;
@@ -718,7 +858,10 @@ static void test_stop_flush(void)
 		hwmon_main(1, argv);
 		_exit(0);
 	}
-	usleep(2000000);		/* the first tick takes the request, save due later */
+	/* the first tick takes the request (the save is due 3 s later) */
+	for (i = 0; i < 500 && access(DISPLAY_REQ, F_OK) == 0; i++)
+		usleep(10000);
+	CHECK(access(DISPLAY_REQ, F_OK) != 0);
 	kill(pid, SIGTERM);
 	for (i = 0; i < 50; i++) {
 		if (waitpid(pid, &status, WNOHANG) == pid)
@@ -1156,11 +1299,11 @@ static void test_overlay_state(void)
 	CHECK(brightness_percent(BL_MIN) == 0);
 	CHECK(brightness_percent(BL_MAX) == 100);
 	CHECK(brightness_percent(153) == 58);	/* the frontend's mapping */
-	volume = 0;
+	set_volume(0);
 	CHECK(volume_percent() == 0);
-	volume = 255;
+	set_volume(255);
 	CHECK(volume_percent() == 100);
-	volume = 128;
+	set_volume(128);
 	CHECK(volume_percent() == 50);
 
 	overlay_publish(OV_VOLUME, volume_percent());
@@ -1181,7 +1324,7 @@ static void test_overlay_display_volume(void)
 {
 	clean_files();
 	reset_state();
-	volume = 128;
+	set_volume(128);
 	bl_level = 100;
 	bl_now = 100;
 	bl_ready = 1;
@@ -1389,7 +1532,7 @@ static int mixer_line(int n, int *level, char *st, int *bl)
 {
 	char buf[1024], *line = buf;
 
-	if (read_file(TROOT "/amixer.log", buf, sizeof(buf)))
+	if (read_file(TROOT "/mixer.log", buf, sizeof(buf)))
 		return -1;
 	while (n-- > 0) {
 		line = strchr(line, '\n');
@@ -1405,7 +1548,7 @@ static int mixer_saved(int n)
 {
 	char buf[1024], *line = buf, *end;
 
-	if (read_file(TROOT "/amixer.log", buf, sizeof(buf)))
+	if (read_file(TROOT "/mixer.log", buf, sizeof(buf)))
 		return 0;
 	while (n-- > 0) {
 		line = strchr(line, '\n');
@@ -1464,7 +1607,7 @@ static void test_standby_enter_wake(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 128;
+	set_volume(128);
 	dim_after = 0;
 	off_after = 0;
 	pid = spawn(0, NULL);
@@ -1543,7 +1686,7 @@ static void test_standby_menu_paused(void)
 	clean_files();
 	reset_state();
 	lit(150);
-	volume = 0;
+	set_volume(0);
 	pid = spawn(0, NULL);
 	kill(pid, SIGSTOP);
 	CHECK(wait_stopped(pid, 1));
@@ -1556,7 +1699,7 @@ static void test_standby_menu_paused(void)
 	usleep(50000);
 	CHECK(real_state(pid) == 'T');	/* not continued by us */
 	/* the mixer was at 0 already: never touched */
-	CHECK(access(TROOT "/amixer.log", F_OK) != 0);
+	CHECK(access(TROOT "/mixer.log", F_OK) != 0);
 	reap(pid, 0);
 }
 
@@ -1571,7 +1714,7 @@ static void test_standby_app_group(void)
 	clean_files();
 	reset_state();
 	lit(150);
-	volume = 0;
+	set_volume(0);
 	pid = spawn(1, &second);
 	CHECK(second > 0);
 	fake_proc(pid, "x7-sandbox", 'S', cmd, sizeof(cmd));
@@ -1603,7 +1746,7 @@ static void test_power_button_off(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	CHECK(!use_standby);
 
 	/* a release with no press seen (held from switching on) */
@@ -1625,7 +1768,7 @@ static void test_power_button(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	use_standby = 1;
 
 	/* a release with no press seen (held from switching on) */
@@ -1660,7 +1803,7 @@ static void test_power_button(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	use_standby = 1;
 	CHECK(standby_enter(10.0, "test") == 0);
 	key(KEY_POWER, 1);
@@ -1674,7 +1817,7 @@ static void test_power_button(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	CHECK(standby_enter(10.0, "test") == 0);
 	key(KEY_POWER, 1);
 	CHECK(!standby);
@@ -1694,7 +1837,7 @@ static void test_auto_standby_then_off(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	use_standby = 1;
 	dim_after = 60;
 	off_after = 120;
@@ -1737,7 +1880,7 @@ static void test_auto_standby_then_off(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	off_after_standby = 0;
 	CHECK(standby_enter(10.0, "test") == 0);
 	backlight_tick(10 + 86400 * 2);
@@ -1755,7 +1898,7 @@ static void test_low_battery_standby(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	pid = spawn(0, NULL);
 	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
 	CHECK(standby_enter(10.0, "test") == 0);
@@ -1788,7 +1931,7 @@ static void test_standby_busy(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	use_standby = 1;
 	fake_proc(4242, "sh", 'S', update, sizeof(update));
 	CHECK(standby_enter(10.0, "test") != 0);
@@ -1834,7 +1977,7 @@ static void test_standby_request(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	write_text(DISPLAY_REQ, "standby=1\n");
 	display_request(50.0);
 	CHECK(standby == 1);
@@ -1993,7 +2136,7 @@ static void test_power_no_release(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	use_standby = 1;
 	key(KEY_POWER, 1);
 	CHECK(!standby);
@@ -2009,7 +2152,7 @@ static void test_power_no_release(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	use_standby = 1;
 	CHECK(standby_enter(10.0, "test") == 0);
 	key(KEY_POWER, 1);
@@ -2027,7 +2170,7 @@ static void test_grab_busy(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	ninputs = 2;
 	memset(inputs, 0, 2 * sizeof(inputs[0]));
 	inputs[0].fd = 100;
@@ -2068,7 +2211,7 @@ static void test_grab_new_device(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 0;
+	set_volume(0);
 	write_text(TROOT "/event9", "");
 	CHECK(standby_enter(10.0, "test") == 0);
 	add_input(TROOT "/event9");
@@ -2107,7 +2250,7 @@ static void test_standby_exit(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 128;
+	set_volume(128);
 	use_standby = 1;
 	pid = spawn(0, NULL);
 	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
@@ -2133,7 +2276,7 @@ static void test_standby_exit(void)
 	clean_files();
 	reset_state();
 	lit(200);
-	volume = 128;
+	set_volume(128);
 	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
 	child_pid_file(pid);
 	CHECK(standby_enter(10.0, "test") == 0);
@@ -2795,6 +2938,616 @@ static void test_low_warn_setting(void)
 	CHECK(low_warn_pct == 10);
 }
 
+/* ------------------------------------------------ review fixes (G1) */
+
+/* HW-1: an automatic power-off waits while X7DATA is checked or an update
+ * written (Auto-sleep without standby, and a long standby); POWER does not */
+static void test_auto_off_busy(void)
+{
+	static const char fsck[] = "fsck.exfat\0-y\0/dev/mmcblk0p4";
+	static const char update[] = "/bin/sh\0/usr/sbin/x7-update\0--boot";
+
+	/* Auto-sleep, "Use standby" off */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	dim_after = 0;
+	off_after = 120;
+	idle_since = 1000;
+	fake_proc(4242, "fsck.exfat", 'R', fsck, sizeof(fsck));
+	backlight_tick(1120);
+	CHECK(dimmed == 1);
+	backlight_tick(1130);
+	CHECK(!powering_off);
+	CHECK(standby_retry_at == 1140);
+	CHECK(dimmed == 1);
+	backlight_tick(1135);
+	CHECK(!powering_off);
+	backlight_tick(1140);			/* still checking */
+	CHECK(!powering_off);
+	if (system("rm -rf '" PROC_DIR "'"))
+		printf("could not clear the fake proc\n");
+	backlight_tick(1145);			/* not before the retry */
+	CHECK(!powering_off);
+	backlight_tick(1150);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+
+	/* a long standby, an update started over the USB shell meanwhile */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	off_after_standby = 600;
+	CHECK(standby_enter(10.0, "test") == 0);
+	fake_proc(4243, "sh", 'S', update, sizeof(update));
+	backlight_tick(610);
+	CHECK(!powering_off);
+	CHECK(standby == 1);
+	if (system("rm -rf '" PROC_DIR "'"))
+		printf("could not clear the fake proc\n");
+	backlight_tick(620);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+
+	/* POWER does not wait */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	fake_proc(4242, "fsck.exfat", 'R', fsck, sizeof(fsck));
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+}
+
+/* a key event from one of the monitor's devices */
+static void key_from(struct input *in, unsigned int code, int value)
+{
+	struct input_event ev;
+
+	memset(&ev, 0, sizeof(ev));
+	ev.type = EV_KEY;
+	ev.code = code;
+	ev.value = value;
+	handle_event(in, &ev);
+}
+
+/* HW-3: a key held as standby begins (the menu's A): its device is taken
+ * only after that key's release, so the release still reaches the
+ * frontend and x7-padd */
+static void test_grab_held_key(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	ninputs = 2;
+	memset(inputs, 0, 2 * sizeof(inputs[0]));
+	inputs[0].fd = 100;
+	snprintf(inputs[0].name, sizeof(inputs[0].name), "R36S gamepad");
+	inputs[1].fd = 101;
+	snprintf(inputs[1].name, sizeof(inputs[1].name), "gpio-keys");
+	held_fd = 100;
+	held_code = BTN_SOUTH;
+
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(standby == 1);
+	CHECK(grab_count(100, 1) == 0);		/* A still down: not yet */
+	CHECK(inputs[0].grabbed == 0 && inputs[0].grab_wait == 1);
+	CHECK(inputs[1].grabbed == 1);		/* the other one at once */
+	held_fd = -1;				/* A let go */
+	key_from(&inputs[0], BTN_SOUTH, 0);
+	CHECK(standby == 1);			/* a release does not wake */
+	CHECK(grab_count(100, 1) == 1);
+	CHECK(inputs[0].grabbed == 1 && inputs[0].grab_wait == 0);
+	key_from(&inputs[0], BTN_EAST, 1);
+	CHECK(!standby);
+	key_from(&inputs[0], BTN_EAST, 0);
+	CHECK(inputs[0].grabbed == 0 && inputs[1].grabbed == 0);
+
+	/* woken while still held: never taken */
+	grab_n = 0;
+	held_fd = 100;
+	CHECK(standby_enter(20.0, "test") == 0);
+	CHECK(inputs[0].grab_wait == 1);
+	write_text(DISPLAY_REQ, "standby=0\n");
+	display_request(21.0);
+	CHECK(!standby);
+	backlight_tick(23.5);			/* the 2 s limit lets the rest go */
+	CHECK(inputs[0].grab_wait == 0);
+	CHECK(grab_count(100, 1) == 0);
+
+	/* a key bit that never goes up (a stuck key): taken after 3 s */
+	grab_n = 0;
+	held_fd = 100;
+	CHECK(standby_enter(30.0, "test") == 0);
+	CHECK(inputs[0].grab_wait == 1);
+	backlight_tick(32.5);
+	CHECK(grab_count(100, 1) == 0);
+	backlight_tick(33.0);
+	CHECK(grab_count(100, 1) == 1);
+	CHECK(inputs[0].grabbed == 1 && inputs[0].grab_wait == 0);
+	held_fd = -1;
+	key_from(&inputs[0], BTN_EAST, 1);
+	CHECK(!standby);
+	key_from(&inputs[0], BTN_EAST, 0);
+	CHECK(inputs[0].grabbed == 0);
+	ninputs = 0;
+
+	/* a device that comes in standby with a key down: waited for within
+	 * the first 3 s, taken at once after them */
+	write_text(TROOT "/event9", "");
+	held_fd = -2;
+	held_code = BTN_SOUTH;
+	CHECK(standby_enter(40.0, "test") == 0);
+	add_input(TROOT "/event9");
+	CHECK(ninputs == 1);
+	CHECK(inputs[0].grab_wait == 1 && inputs[0].grabbed == 0);
+	drop_input(0);
+	backlight_tick(43.0);			/* the 3 s are over */
+	CHECK(grab_force_at == 0);
+	add_input(TROOT "/event9");
+	CHECK(ninputs == 1);
+	CHECK(inputs[0].grabbed == 1 && inputs[0].grab_wait == 0);
+	held_fd = -1;
+	standby_wake(44.0, "test");
+	key_from(&inputs[0], BTN_EAST, 0);
+	CHECK(!grabbed && inputs[0].grabbed == 0);
+	drop_input(0);
+	unlink(TROOT "/event9");
+
+	/* a slot used again by a new device keeps nothing of the old one */
+	write_text(TROOT "/event9", "");
+	inputs[0].grab_wait = 1;
+	inputs[0].grabbed = 1;
+	add_input(TROOT "/event9");
+	CHECK(ninputs == 1);
+	CHECK(inputs[0].grab_wait == 0 && inputs[0].grabbed == 0);
+	if (ninputs)
+		drop_input(0);
+	unlink(TROOT "/event9");
+}
+
+/* HW-4 (S1): on the charger this driver says "Charging" (or "Full"), never
+ * more; the cutoff counts when the averaged level is low and has kept
+ * falling for 5 min. Every 30 s one level for all 16 readings; 0 = end. */
+static int charger_run(const char *status, const int *levels, double t0)
+{
+	int i, k;
+
+	clean_files();
+	reset_state();
+	dc_online = 1;
+	trend_dc = 1;			/* on the charger for long: settled */
+	battery_off_level = 130;
+	if (status)
+		write_text(BATTERY_STATUS, status);
+	bat_n = BAT_SAMPLES;
+	critical_last = t0;
+	for (k = 0; levels[k]; k++) {
+		for (i = 0; i < BAT_SAMPLES; i++)
+			bat_samples[i] = levels[k];
+		critical_tick_at(t0 + 30.0 * k);
+		if (powering_off)
+			return k;
+	}
+	return -1;
+}
+
+static void test_cutoff_on_charger(void)
+{
+	/* losing to the drain: falls one level a minute and a half to 129 */
+	static const int fall[] = { 132, 132, 131, 131, 131, 130, 130, 130, 129, 129,
+				    129, 129, 129, 0 };
+	static const int flat[] = { 129, 129, 129, 129, 129, 129, 129, 129, 129, 129,
+				    129, 129, 129, 129, 129, 129, 129, 129, 129, 0 };
+	/* the average's jitter around a steady level */
+	static const int noisy[] = { 130, 129, 130, 129, 130, 129, 130, 129, 130, 129,
+				     130, 129, 130, 129, 130, 129, 130, 129, 0 };
+	static const int rising[] = { 128, 128, 128, 129, 129, 129, 129, 130, 130, 130,
+				      130, 130, 130, 130, 0 };
+	int k;
+
+	/* 11 averages (5 min) to see it fall, 30 s of count: off at the 12th */
+	k = charger_run("Charging\n", fall, 1000);
+	CHECK(k == 11);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+
+	CHECK(charger_run("Charging\n", flat, 1000) == -1);
+	CHECK(critical_seconds < 0);
+	CHECK(charger_run("Charging\n", noisy, 1000) == -1);
+	CHECK(charger_run("Charging\n", rising, 1000) == -1);
+	/* "Full", or a status that can't be read: held back */
+	CHECK(charger_run("Full\n", fall, 1000) == -1);
+	CHECK(charger_run(NULL, fall, 1000) == -1);
+	/* a stall in the middle starts the window again */
+	CHECK(charger_run("Charging\n", fall, 1000) == 11);
+	wait_powered_off();
+	clean_files();
+	reset_state();
+	dc_online = 1;
+	write_text(BATTERY_STATUS, "Charging\n");
+	bat_n = BAT_SAMPLES;
+	for (k = 0; fall[k]; k++) {
+		int i;
+
+		for (i = 0; i < BAT_SAMPLES; i++)
+			bat_samples[i] = fall[k];
+		critical_tick_at(1000 + 30.0 * k + (k >= 6 ? 600 : 0));
+	}
+	CHECK(!powering_off);
+	/* off the charger: as before, no trend needed */
+	clean_files();
+	reset_state();
+	dc_online = 0;
+	write_text(BATTERY_STATUS, "Discharging\n");
+	bat_n = BAT_SAMPLES;
+	for (k = 0; k < BAT_SAMPLES; k++)
+		bat_samples[k] = 129;
+	critical_last = 1000;
+	critical_tick_at(1001);
+	critical_tick_at(1031);
+	CHECK(powering_off);
+	wait_powered_off();
+
+	/* Plugged in at a low level (the count had started): the reading
+	 * jumps to 134 and relaxes to 130 within the first minute while it
+	 * charges, then stays. That is no fall: no cutoff. (Trend samples
+	 * taken during the jump would make the first 5 min window look like
+	 * a fall of four levels, long enough for the 30 s count.) Every
+	 * second as in the monitor; dc_tick has emptied the ring, it fills
+	 * again one reading a second. */
+	clean_files();
+	reset_state();
+	write_text(BATTERY_STATUS, "Discharging\n");
+	bat_n = BAT_SAMPLES;
+	for (k = 0; k < BAT_SAMPLES; k++)
+		bat_samples[k] = 129;
+	critical_last = 990;
+	for (k = 990; k < 1000; k++)
+		critical_tick_at(k);
+	CHECK(critical_seconds >= 0 && !powering_off);	/* counting */
+	dc_online = 1;
+	write_text(BATTERY_STATUS, "Charging\n");
+	bat_n = 0;
+	bat_i = 0;
+	for (k = 0; k < 900 && !powering_off; k++) {
+		int lvl = k < 35 ? 134 : 130;
+
+		if (bat_n < BAT_SAMPLES)
+			bat_n++;
+		bat_samples[bat_i] = lvl;
+		bat_i = (bat_i + 1) % BAT_SAMPLES;
+		critical_tick_at(1000 + k);
+	}
+	CHECK(!powering_off);
+	CHECK(critical_seconds < 0);
+}
+
+/* HW-6: a POWER press whose release is still unread when the hold time
+ * is up (a stall of ours) is not a hold: the kernel says the key is up */
+static void test_power_stall(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	use_standby = 1;
+	ninputs = 1;
+	memset(inputs, 0, sizeof(inputs[0]));
+	inputs[0].fd = 100;
+	snprintf(inputs[0].name, sizeof(inputs[0].name), "gpio-keys");
+
+	/* the press wakes from standby, let go during the stall */
+	CHECK(standby_enter(10.0, "test") == 0);
+	held_fd = 100;
+	held_code = KEY_POWER;
+	key_from(&inputs[0], KEY_POWER, 1);
+	CHECK(!standby);
+	held_fd = -1;
+	power_tick(power_down_at + POWER_HOLD + 0.5);
+	CHECK(!powering_off);
+	key_from(&inputs[0], KEY_POWER, 0);	/* read late: spent, as woken */
+	CHECK(!standby);
+	CHECK(!powering_off);
+
+	/* awake: a short press read late still means standby */
+	key_from(&inputs[0], KEY_POWER, 0);	/* the grab goes */
+	held_fd = 100;
+	key_from(&inputs[0], KEY_POWER, 1);
+	held_fd = -1;
+	power_tick(power_down_at + POWER_HOLD + 0.5);
+	CHECK(!powering_off);
+	key_from(&inputs[0], KEY_POWER, 0);
+	CHECK(standby == 1);
+	CHECK(!powering_off);
+	key_from(&inputs[0], BTN_SOUTH, 1);
+	CHECK(!standby);
+	key_from(&inputs[0], BTN_SOUTH, 0);
+
+	/* really held: off */
+	held_fd = 100;
+	key_from(&inputs[0], KEY_POWER, 1);
+	power_tick(power_down_at + POWER_HOLD);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	ninputs = 0;
+}
+
+/* HW-5: the frontend's request and a boxed app's (x7-sandbox's file) are
+ * both applied in one tick; from the app's only brightness and active */
+static void test_app_request(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	write_text(DISPLAY_REQ, "dim_after_s=30\n");
+	write_text(DISPLAY_REQ_APP, "active=1\nbrightness=90\ndim_after_s=10\n"
+		   "off_after_s=600\nuse_standby=1\nlow_warn_pct=0\nstandby=1\n");
+	display_request(500.0);
+	CHECK(dim_after == 30);			/* the frontend's, not lost */
+	CHECK(bl_level == 90);			/* the app's */
+	CHECK(file_eq(BACKLIGHT, "90"));
+	CHECK(idle_since == 500.0);
+	CHECK(off_after == 0 && use_standby == 0 && low_warn_pct == 15);
+	CHECK(!standby);
+	CHECK(access(DISPLAY_REQ, F_OK) && access(DISPLAY_REQ_APP, F_OK));
+	CHECK(access(DISPLAY_TAKEN, F_OK) && access(DISPLAY_TAKEN_APP, F_OK));
+
+	/* the log names who asked */
+	unlink(TROOT "/events.log");
+	event_log = fopen(TROOT "/events.log", "a+e");
+	write_text(DISPLAY_REQ_APP, "brightness=70\n");
+	display_request(501.0);
+	write_text(DISPLAY_REQ, "brightness=80\n");
+	display_request(502.0);
+	if (event_log)
+		fclose(event_log);
+	event_log = NULL;
+	CHECK(file_has(TROOT "/events.log", "% (app)"));
+	CHECK(file_has(TROOT "/events.log", "% (Settings)"));
+	unlink(TROOT "/events.log");
+}
+
+/* HW-13: a level at or below the dim level still dims (to half), never
+ * below dim_floor (BL_MIN: a lower PWM level may be black on the panel);
+ * a dim too small to see (under DIM_SEEN) is still a dim, and the state
+ * says dim_visible=0 for the frontend's warning */
+static void test_dim_low_level(void)
+{
+	static const int lv[] = { 30, 20, 13, 12, 10 }, want[] = { 15, 10, 10, 10, 10 },
+			 seen[] = { 1, 1, 0, 0, 0 };
+	char text[16];
+	int k;
+
+	for (k = 0; k < 5; k++) {
+		clean_files();
+		reset_state();
+		lit(lv[k]);
+		dim_level = 40;
+		dim_after = 60;
+		off_after = 0;
+		idle_since = 1000;
+		backlight_tick(1060);
+		CHECK(dimmed == 1);
+		snprintf(text, sizeof(text), "%d", want[k]);
+		CHECK(file_eq(BACKLIGHT, text));
+		snprintf(text, sizeof(text), "dimmed=1\n");
+		CHECK(file_has(DISPLAY_STATE, text));
+		snprintf(text, sizeof(text), "dim_visible=%d", seen[k]);
+		CHECK(file_has(DISPLAY_STATE, text));
+		activity_at(1061);
+		snprintf(text, sizeof(text), "%d", lv[k]);
+		CHECK(file_eq(BACKLIGHT, text));
+		CHECK(!file_has(DISPLAY_STATE, "dim_visible"));	/* only while dimmed */
+	}
+
+	/* dim_floor= in x7game.cfg, once the panel was seen to show it */
+	clean_files();
+	reset_state();
+	write_text(CONF, "dim_floor=2\n");
+	display_load();
+	CHECK(dim_floor == 2);
+	lit(10);
+	dim_level = 40;
+	idle_since = 1000;
+	backlight_tick(1060);
+	CHECK(file_eq(BACKLIGHT, "5"));
+	CHECK(file_has(DISPLAY_STATE, "dim_visible=1"));
+	/* 0 would be dark: not taken */
+	clean_files();
+	reset_state();
+	write_text(CONF, "dim_floor=0\n");
+	display_load();
+	CHECK(dim_floor == BL_MIN);
+	/* above the dim level: the dim level, as before */
+	clean_files();
+	reset_state();
+	lit(200);
+	dim_level = 40;
+	idle_since = 1000;
+	backlight_tick(1060);
+	CHECK(file_eq(BACKLIGHT, "40"));
+}
+
+/* HW-14: battery_off_level above LEVEL_EMPTY + 15 is taken as that */
+static void test_battery_off_level_cap(void)
+{
+	static const char *const cfg[] = {
+		"battery_off_level=175\n", "battery_off_level=144\n",
+		"battery_off_level=143\n", "battery_off_level=131\n",
+		"battery_off_level=0\n", "battery_off_level=176\n"
+	};
+	static const int want[] = { 143, 143, 143, 131, 0, BATTERY_OFF_DEFAULT };
+	int k;
+
+	for (k = 0; k < 6; k++) {
+		clean_files();
+		reset_state();
+		write_text(CONF, cfg[k]);
+		read_battery_off_level();
+		CHECK(battery_off_level == want[k]);
+	}
+}
+
+/* HW-9: a stop signal that came before the poll (during the ticks) still
+ * ends its wait at once */
+static void test_stop_wakes_poll(void)
+{
+	struct pollfd fds[2];
+	struct sigaction dfl = { .sa_handler = SIG_DFL };
+	double t0, took;
+
+	stopping = 0;
+	stop_setup();
+	CHECK(stop_pipe[0] >= 0);
+	raise(SIGTERM);			/* as if during the ticks */
+	CHECK(stopping);
+	t0 = uptime();
+	wait_events(fds, 0, 2000);
+	took = uptime() - t0;
+	CHECK(took < 0.5);
+	if (took >= 0.5)
+		printf("  the wait took %.2f s\n", took);
+	sigaction(SIGTERM, &dfl, NULL);
+	sigaction(SIGINT, &dfl, NULL);
+	sigaction(SIGHUP, &dfl, NULL);
+	sigaction(SIGQUIT, &dfl, NULL);
+	close(stop_pipe[0]);
+	close(stop_pipe[1]);
+	stop_pipe[0] = stop_pipe[1] = -1;
+	stopping = 0;
+}
+
+/* HW-9: stopped in standby: the game goes on, the waiting saves reach
+ * the card, and only then the mixer and the light of the wake */
+static void test_stop_order(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch";
+	char log[1024];
+	pid_t pid;
+
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(128);
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
+	child_pid_file(pid);
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(wait_stopped(pid, 1));
+	write_text(DISPLAY_REQ, "brightness=150\n");
+	display_request(11.0);
+	CHECK(bl_save_at > 0);
+	CHECK(access(BL_SAVED, F_OK) != 0);
+	monitor_stop();
+	CHECK(!standby);
+	CHECK(wait_stopped(pid, 0));
+	CHECK(file_eq(BL_SAVED, "150"));
+	CHECK(file_eq(BACKLIGHT, "150"));
+	/* line 0: the mute going in; line 1: the wake's, after the save */
+	CHECK(!read_file(TROOT "/mixer.log", log, sizeof(log)));
+	CHECK(strstr(log, "128 ") && strstr(strstr(log, "128 "), "blsaved"));
+	reap(pid, 0);
+	unlink(BATTERY_SAVED);
+	unlink(BATTLOG_SAVED);
+}
+
+/* HW-10: the power-off starts without writing the card first; the change
+ * still waiting is written by the stop that follows */
+static void test_power_off_no_save(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	write_text(DISPLAY_REQ, "brightness=120\ndim_after_s=30\n");
+	display_request(5.0);
+	CHECK(bl_save_at > 0 && disp_save_at > 0);
+	power_off("test");
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(access(BL_SAVED, F_OK) != 0);
+	CHECK(access(DISPLAY_SAVED, F_OK) != 0);
+	CHECK(bl_save_at > 0 && disp_save_at > 0);
+	monitor_stop();				/* init's SIGTERM */
+	CHECK(file_eq(BL_SAVED, "120"));
+	CHECK(file_has(DISPLAY_SAVED, "dim_after_s=30\n"));
+	unlink(BATTERY_SAVED);
+	unlink(BATTLOG_SAVED);
+}
+
+/* HW-8: the volume goes through the card's control, by name, at once and
+ * from the card's own level; a refused write is seen */
+static void test_mixer_control(void)
+{
+	char buf[512];
+	pid_t pid;
+	static const char cmd[] = "/usr/bin/retroarch";
+
+	clean_files();
+	reset_state();
+	lit(200);
+	fake_vol = 77;
+	CHECK(volume_read() == 77);
+
+	/* VOL+ from the card's level (a boxed app with "settings" moved it),
+	 * written before the step returns */
+	set_volume(100);
+	fake_vol = 200;
+	volume_step(1);
+	CHECK(fake_vol == 216 && volume == 216);
+	CHECK(file_has(DISPLAY_STATE, "volume=85"));
+	volume_step(0);
+	CHECK(fake_vol == 200);
+	CHECK(!read_file(TROOT "/mixer.log", buf, sizeof(buf)) &&
+	      !strncmp(buf, "216 ", 4) && strstr(buf, "\n200 "));
+
+	/* standby mutes from the card's level and puts that back */
+	unlink(TROOT "/mixer.log");
+	set_volume(100);
+	fake_vol = 180;
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(fake_vol == 0);
+	CHECK(file_eq(STANDBY_SAVED, "volume=180"));
+	standby_wake(11.0, "test");
+	CHECK(fake_vol == 180);
+
+	/* the card refuses: nothing to put back, the recovery file says so,
+	 * and the wake leaves the mixer alone */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(128);
+	pid = spawn(0, NULL);
+	fake_proc(pid, "retroarch", 'S', cmd, sizeof(cmd));
+	child_pid_file(pid);
+	fake_fail = 1;
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(file_has(STANDBY_SAVED, "volume=-1\n"));
+	CHECK(wait_stopped(pid, 1));
+	fake_fail = 0;
+	standby_wake(11.0, "test");
+	CHECK(wait_stopped(pid, 0));
+	CHECK(access(TROOT "/mixer.log", F_OK) != 0);
+	CHECK(fake_vol == 128);
+	reap(pid, 0);
+
+	/* no sound card: no volume, no step */
+	clean_files();
+	reset_state();
+	unlink(MIXER_DEV);
+	CHECK(volume_read() == -1);
+	volume_step(1);
+	CHECK(volume == -1);
+	CHECK(access(TROOT "/mixer.log", F_OK) != 0);
+	write_text(MIXER_DEV, "");
+}
+
 int main(void)
 {
 	to_stdout = 0;
@@ -2860,6 +3613,17 @@ int main(void)
 	test_foreground_more();
 	test_warn_stale_pill();
 	test_stop_flush();
+	test_auto_off_busy();
+	test_grab_held_key();
+	test_cutoff_on_charger();
+	test_power_stall();
+	test_app_request();
+	test_dim_low_level();
+	test_battery_off_level_cap();
+	test_stop_wakes_poll();
+	test_stop_order();
+	test_power_off_no_save();
+	test_mixer_control();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);

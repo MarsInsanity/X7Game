@@ -6,12 +6,29 @@
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-SRC="$REPO/br2-external/package/x7-hwmon/src/x7-hwmon.c"
-if [ -z "${X7TEST_WORK:-}" ]; then
-	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
-	export X7TEST_WORK
-	[ "${X7TEST_KEEP:-0}" = 1 ] || trap "rm -rf '$X7TEST_WORK'" EXIT
-fi
+# x7_work_init, X7_BUSYBOX, have_mips, x7_skip
+. "$REPO/tests/lib/common.sh"
+# X7_HWMON_SRC: another copy of x7-hwmon.c (to see a test fail without its fix)
+SRC=${X7_HWMON_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-hwmon.c}
+x7_work_init
+# the host builds: no warning, and every memory or undefined-behaviour
+# error ends the run (the children _exit, so no leak report)
+HOSTCC=(gcc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -O0 -g
+	-fsanitize=address,undefined -fno-sanitize-recover=all)
+export ASAN_OPTIONS=detect_leaks=0
+# run a sanitized test program; its output is checked for sanitizer reports
+run_checked() {	# run_checked <log> <program> [args...]
+	local log=$1 st
+	shift
+	"$@" > "$log" 2>&1
+	st=$?
+	cat "$log"
+	if grep -qE 'Sanitizer|runtime error' "$log"; then
+		echo "FAIL: a sanitizer report in ${1##*/}"
+		st=1
+	fi
+	return $st
+}
 WORK=$X7TEST_WORK/hwmon
 T=$WORK/root
 rc=0
@@ -43,7 +60,8 @@ sed \
 	-e "s|^#define APP_PID[[:space:]].*|#define APP_PID \"$T/x7-app.pid\"|" \
 	-e "s|^#define STANDBY_SAVED_TMP[[:space:]].*|#define STANDBY_SAVED_TMP \"$T/x7-standby.paused.tmp\"|" \
 	-e "s|^#define STANDBY_SAVED[[:space:]].*|#define STANDBY_SAVED \"$T/x7-standby.paused\"|" \
-	-e "s|^#define AMIXER[[:space:]].*|#define AMIXER \"$T/amixer.sh\"|" \
+	-e "s|^#define MIXER_DEV[[:space:]].*|#define MIXER_DEV \"$T/controlC0\"|" \
+	-e "s|ioctl(fd, set ? SNDRV_CTL_IOCTL_|test_ctl(fd, set ? SNDRV_CTL_IOCTL_|" \
 	-e "s|^#define BATTLOG_PUB_TMP[[:space:]].*|#define BATTLOG_PUB_TMP \"$T/x7-battery.log.tmp\"|" \
 	-e "s|^#define BATTLOG_PUB[[:space:]].*|#define BATTLOG_PUB \"$T/x7-battery.log\"|" \
 	-e "s|^#define BATTAPPS_PUB_TMP[[:space:]].*|#define BATTAPPS_PUB_TMP \"$T/x7-battery.apps.tmp\"|" \
@@ -55,15 +73,30 @@ sed \
 	-e "s|^#define EMU_APP[[:space:]].*|#define EMU_APP \"$T/x7-emu.app\"|" \
 	-e "s|\"/sbin/poweroff\"|POWERED_OFF|" \
 	-e "s|ioctl(in->fd, EVIOCGRAB, |test_grab(in->fd, |g" \
-	-e "s|^#define CONF[[:space:]].*|&\nint test_grab(int fd, int on);|" \
+	-e "s|ioctl(in->fd, EVIOCGKEY(|test_getkey(in->fd, EVIOCGKEY(|g" \
+	-e "s|^#define CONF[[:space:]].*|&\nint test_grab(int fd, int on);\nint test_getkey(int fd, unsigned long req, void *bits);\nint test_ctl(int fd, unsigned long req, void *arg);\nvoid test_claimed(void);|" \
 	"$SRC" > "$WORK/x7-hwmon-test.c"
+# no real system path may be left in the test build (a test must never
+# write the PC's /run or /boot); these few are read-only or only names
+left=$(grep -nE '"/(run|boot|share|etc)/' "$WORK/x7-hwmon-test.c" |
+	grep -vE 'x7-usb-shell.state|x7-data.state|x7game-release|/share/apps/|"/share"')
+[ -z "$left" ] || { echo "FAIL: real paths left in the test build:"; echo "$left"; rc=1; }
 # the input grab goes to the harness, which can say EBUSY (test build only)
 [ "$(grep -c 'test_grab(in->fd' "$WORK/x7-hwmon-test.c")" = 2 ] || {
 	echo "could not prepare the input-grab test"; rc=1; }
+# so does the key state (EVIOCGKEY), which the harness makes up
+grep -q 'test_getkey(in->fd' "$WORK/x7-hwmon-test.c" || {
+	echo "could not prepare the key-state test"; rc=1; }
+# and the sound card's volume control (the ALSA control ioctls): the
+# harness keeps the level and logs every write (test build only)
+grep -q 'test_ctl(fd, set' "$WORK/x7-hwmon-test.c" &&
+	grep -q "MIXER_DEV \"$T/controlC0\"" "$WORK/x7-hwmon-test.c" || {
+	echo "could not prepare the mixer test"; rc=1; }
+: > "$T/controlC0"
 
-# make the claim test deterministic: slow the read after the request has been
-# claimed (test build only)
-sed -i 's|/\* read what we claimed \*/|usleep(300000); /* test-only */|' \
+# the claim test: a hook between claiming a request and reading it, where
+# the harness lets another process put a new request in place (test only)
+sed -i 's|/\* read what we claimed \*/|test_claimed(); /* test-only */|' \
 	"$WORK/x7-hwmon-test.c"
 grep -q "test-only" "$WORK/x7-hwmon-test.c" || {
 	echo "could not prepare the request-claim test"; rc=1; }
@@ -74,28 +107,10 @@ echo off > "$T/powered_off"
 EOF
 chmod +x "$T/poweroff.sh"
 
-# the mixer: logs the level set, the state of the paused test process at that
-# moment (T = stopped) and the backlight, so the order can be checked
-cat > "$T/amixer.sh" <<EOF
-#!/bin/sh
-for a; do v=\$a; done
-st=-
-if [ -f "$T/childpid" ]; then
-	st=\$(sed -n 's/^State:[[:space:]]*\\(.\\).*/\\1/p' "/proc/\$(cat "$T/childpid")/status" 2>/dev/null)
-fi
-# was the paused process already in the recovery file?
-saved=none
-if [ -f "$T/childpid" ] && grep -q "^pid=\$(cat "$T/childpid") " "$T/x7-standby.paused" 2>/dev/null; then
-	saved=saved
-fi
-echo "\$v \${st:--} \$(cat "$T/backlight" 2>/dev/null) \$saved" >> "$T/amixer.log"
-EOF
-chmod +x "$T/amixer.sh"
 
 cp "$HERE/harness.c" "$WORK/harness.c"
-echo "== host build (real code, scratch paths, fake poweroff) =="
-if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O0 \
-	-I"$WORK" -o "$WORK/harness" "$WORK/harness.c"; then
+echo "== host build (real code, scratch paths, fake poweroff; ASan, UBSan) =="
+if "${HOSTCC[@]}" -I"$WORK" -o "$WORK/harness" "$WORK/harness.c"; then
 	:
 else
 	echo "host build FAILED"
@@ -104,22 +119,44 @@ fi
 
 echo "== tests =="
 if [ -x "$WORK/harness" ]; then
-	"$WORK/harness" || rc=1
+	run_checked "$WORK/harness.log" "$WORK/harness" || rc=1
 else
 	rc=1
 fi
 
-echo "== MIPS cross-compile with -Wall -Wextra =="
-if command -v mipsel-linux-gnu-gcc >/dev/null; then
-	if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -O2 -c "$SRC" \
-		-o "$WORK/x7-hwmon-mips.o"; then
-		echo "clean"
-	else
-		echo "MIPS build FAILED"
-		rc=1
-	fi
+# --- x7-padd: the real source, /dev/input a scratch folder, the device
+# ioctls the test's (X7_PADD_SRC: another copy, as X7_HWMON_SRC) ----------
+PADD=${X7_PADD_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-padd.c}
+echo "== x7-padd =="
+mkdir -p "$WORK/input"
+sed \
+	-e "s|\"/dev/input|\"$WORK/input|g" \
+	-e "s|ioctl(fd, EVIOCG|test_evioc(fd, EVIOCG|g" \
+	-e "s|^#define MAX_SRC[[:space:]].*|&\nint test_evioc(int fd, unsigned long req, void *arg);|" \
+	"$PADD" > "$WORK/x7-padd-test.c"
+if [ "$(grep -c 'test_evioc(fd, EVIOCG' "$WORK/x7-padd-test.c")" != 2 ]; then
+	echo "could not prepare the x7-padd test"
+	rc=1
+elif "${HOSTCC[@]}" -I"$WORK" -o "$WORK/padd_test" "$HERE/padd_test.c"; then
+	run_checked "$WORK/padd_test.log" "$WORK/padd_test" "$WORK/input" || rc=1
 else
-	echo "SKIP: the MIPS cross-compile - no mipsel-linux-gnu-gcc (install gcc-mipsel-linux-gnu)"
+	echo "x7-padd test build FAILED"
+	rc=1
+fi
+
+echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
+if have_mips; then
+	for f in "$SRC" "$PADD"; do
+		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -c "$f" \
+			-o "$WORK/mips.o"; then
+			echo "clean: ${f##*/}"
+		else
+			echo "MIPS build FAILED: ${f##*/}"
+			rc=1
+		fi
+	done
+else
+	x7_skip "the MIPS cross-compile - no mipsel-linux-gnu-gcc (install gcc-mipsel-linux-gnu)"
 fi
 
 echo "== init script syntax =="
@@ -136,35 +173,39 @@ for shell in sh dash; do
 		rc=1
 	fi
 done
-if [ -x /tmp/bbx/usr/bin/busybox ]; then
-	if /tmp/bbx/usr/bin/busybox sh -n "$REPO/br2-external/board/r36sx/overlay/etc/init.d/S00x7boot"; then
+if [ -n "$X7_BUSYBOX" ]; then
+	if "$X7_BUSYBOX" sh -n "$REPO/br2-external/board/r36sx/overlay/etc/init.d/S00x7boot"; then
 		echo "busybox sh -n: ok"
 	else
 		echo "busybox sh -n: FAILED"
 		rc=1
 	fi
+else
+	x7_skip "BusyBox sh: none here (set X7_BUSYBOX, or put busybox on the PATH)"
 fi
 
 # --- the clock save/restore in S00x7boot, with fake mount/date -------------
 clock_test() {
-	local shell=$1 W=$WORK/clock-$1 ok=1
+	local shell=$1 W=$WORK/clock-$1 ok=1 SHC=$1
+	[ "$1" = busybox ] && SHC="$X7_BUSYBOX sh"
 
 	rm -rf "$W"
 	mkdir -p "$W/root/x7game" "$W/bin" "$W/etc"
 	echo "volume_percent=25" > "$W/etc/x7game.conf"
+	# the clock itself is saved by x7-clock (S00x7boot's stop runs it):
+	# the same paths, under the same shell
 	sed \
 		-e "s|/boot|$W/root|g" \
 		-e "s|/etc/x7game.conf|$W/etc/x7game.conf|g" \
 		-e "s|/run/x7game.conf|$W/run.conf|g" \
 		-e "s|/run/x7game.cfg|$W/run.cfg|g" \
 		-e "s|/dev/kmsg|$W/kmsg|g" \
+		-e "s|/usr/libexec/x7-clock|$SHC $W/x7-clock|g" \
 		"$REPO/br2-external/board/r36sx/overlay/etc/init.d/S00x7boot" > "$W/S00x7boot"
-	if [ "$shell" = busybox ]; then
-		# BusyBox sh prefers its own mount/umount/date applets over PATH; the
-		# clock logic is what this test is about, so use the fake date
-		sed -i 's|^[[:space:]]*if mount -t vfat.*then$|if true; then|; s|^[[:space:]]*umount .*|:|' "$W/S00x7boot"
-		sed -i "s|\\([^A-Za-z_]\\)date |\\1$W/bin/date |g" "$W/S00x7boot"
-	fi
+	sed -e "s|/boot|$W/root|g" \
+		"$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-clock" > "$W/x7-clock"
+	# (BusyBox runs the same script: the plain busybox package takes the
+	# stubs on PATH over its own applets; busybox-static would not)
 	printf '#!/bin/sh\nexit 0\n' > "$W/bin/mount"
 	printf '#!/bin/sh\nexit 0\n' > "$W/bin/umount"
 	cat > "$W/bin/date" <<EOF
@@ -180,7 +221,7 @@ EOF
 
 	run_script() {
 		if [ "$shell" = busybox ]; then
-			PATH="$W/bin:$PATH" busybox sh "$W/S00x7boot" "$1"
+			PATH="$W/bin:$PATH" "$X7_BUSYBOX" sh "$W/S00x7boot" "$1"
 		else
 			PATH="$W/bin:$PATH" "$shell" "$W/S00x7boot" "$1"
 		fi
@@ -222,8 +263,10 @@ EOF
 echo "== clock save/restore (fake mount and date) =="
 clock_test sh
 clock_test dash
-if [ -x /tmp/bbx/usr/bin/busybox ]; then
-	PATH="/tmp/bbx/usr/bin:$PATH" clock_test busybox
+if [ -n "$X7_BUSYBOX" ]; then
+	clock_test busybox
+else
+	x7_skip "the clock test under BusyBox sh: none here (set X7_BUSYBOX)"
 fi
 
 # --- S00x7boot stop waits for x7-hwmon, but not forever --------------------
@@ -244,12 +287,10 @@ stop_wait_test() {
 		-e "s|/run/x7game.cfg|$W/run.cfg|g" \
 		-e "s|/dev/kmsg|$W/kmsg|g" \
 		-e "s|pidof x7-hwmon|pidof $hw|g" \
+		-e "s|/usr/libexec/x7-clock save|:|g" \
 		"$REPO/br2-external/board/r36sx/overlay/etc/init.d/S00x7boot" > "$W/S00x7boot"
 	[ "$(grep -c "pidof $hw" "$W/S00x7boot")" = 2 ] ||
 		{ echo "$shell: could not rename the monitor for the stop-wait test FAILED"; rc=1; return; }
-	if [ "$shell" = busybox ]; then
-		sed -i 's|^[[:space:]]*if mount -t vfat.*then$|if true; then|; s|^[[:space:]]*umount .*|:|' "$W/S00x7boot"
-	fi
 	printf '#!/bin/sh\nexit 0\n' > "$W/bin/mount"
 	printf '#!/bin/sh\nexit 0\n' > "$W/bin/umount"
 	printf '#!/bin/sh\nsleep 0.1\n' > "$W/bin/usleep"
@@ -284,7 +325,7 @@ EOF
 
 	run_stop() {
 		if [ "$shell" = busybox ]; then
-			PATH="$W/bin:$PATH" busybox sh "$W/S00x7boot" stop
+			PATH="$W/bin:$PATH" "$X7_BUSYBOX" sh "$W/S00x7boot" stop
 		else
 			PATH="$W/bin:$PATH" "$shell" "$W/S00x7boot" stop
 		fi
@@ -331,8 +372,10 @@ EOF
 echo "== S00x7boot stop wait for x7-hwmon =="
 stop_wait_test sh
 stop_wait_test dash
-if [ -x /tmp/bbx/usr/bin/busybox ]; then
-	PATH="/tmp/bbx/usr/bin:$PATH" stop_wait_test busybox
+if [ -n "$X7_BUSYBOX" ]; then
+	stop_wait_test busybox
+else
+	x7_skip "the stop wait under BusyBox sh: none here (set X7_BUSYBOX)"
 fi
 
 exit $rc
