@@ -124,6 +124,24 @@ void shelf_item(const struct shelf *sh, struct r3d_item *it,
  * cleared, the items over them. The rest of each row is left as it is,
  * nothing is doubled and no legend is laid. */
 void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems);
+/* The same, the shelf moved dx, dy frame px off its place, frame rows
+ * y0..y1 only: the page where the moved shelf does not reach (its column
+ * and where it moved to), a ledge with an end cut by the page cut_dy rows
+ * below where it always is (a page moving takes the cut along; a ledge
+ * that only changes height does not), and moved up its front going on
+ * below where its picture stops. The items (placed by the caller) are
+ * drawn within rows iy0..iy1. mix as in shelf_draw(): under 1 the picture
+ * before shows by 1 - mix. */
+void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
+		      int dx, int dy, int cut_dy, int y0, int y1, int iy0,
+		      int iy1, float mix);
+/* shelf_setup() with no legend, the model as wide as fill of the scene
+ * unless it is so tall that the front's top (panel_top, screen rows)
+ * would come below panel_max: then smaller, so the text on the front
+ * keeps its room. The return of shelf_setup(). */
+int  shelf_setup_room(struct shelf *sh, const float *pts, int n, float pitch,
+		      float fill, int x0, int y0, int w,
+		      const struct shelf_look *look, int panel_max);
 
 /* The shelf's colours on a page of colour page in the theme in use;
  * legend_gap as in struct shelf_look (0: the shelf's own). The answer is

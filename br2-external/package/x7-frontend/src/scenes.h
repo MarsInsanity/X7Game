@@ -27,6 +27,12 @@
 #define R_CAR		0.40f	/* the carousel comes back */
 
 void float_tick(double dt);
+/* the centred item's floating on an item of another page (a list's model
+ * on its ledge): the carousel's tilt and bob, none when the floating is
+ * off; float_on(): it floats this frame (the envelope is up and Reduce
+ * motion lets it) */
+void float_item(struct r3d_item *it);
+int  float_on(void);
 /* The Home carousel is endless: it wraps from the last system to the
  * first and back. home_move() takes the selection `steps` systems on
  * (negative: back) round the ring and aims the scroll at it; the scroll
@@ -43,6 +49,8 @@ float stage_total(void);
 float stage_steps(void);
 float launch_black_at(void);
 float return_end(void);
+/* on the return, when the Game page starts coming back (it takes R_CAR) */
+float return_car_at(void);
 void label_tick(void);
 int build_home(struct r3d_item *items, int cap);
 int build_game(struct r3d_item *items, int cap);

@@ -3,6 +3,7 @@
  * views - the views of the Games tab's pages, see views.h.
  */
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -11,6 +12,7 @@
 #include "games.h"
 #include "ginfo.h"
 #include "i18n.h"
+#include "launch.h"
 #include "listview.h"
 #include "main.h"
 #include "scenes.h"
@@ -182,24 +184,175 @@ int views_build(struct r3d_item *items, int cap, float t)
 	}
 }
 
+/* the page goes or comes in a move between Home and a Game page */
+static int moves_out(int page)
+{
+	const struct view *v = view_of(page);
+
+	return v->build_out || v->draws_moves;
+}
+
+static int moves_in(int page)
+{
+	const struct view *v = view_of(page);
+
+	return v->build_in || v->draws_moves;
+}
+
 void views_skip_moves(void)
 {
 	if (state == ST_TO_GAME) {
-		if (!view_of(VIEW_SYSTEMS)->build_out && trans_t < TO_GAME_IN)
+		if (!moves_out(VIEW_SYSTEMS) && trans_t < TO_GAME_IN)
 			trans_t = TO_GAME_IN;
-		if (!view_of(VIEW_GAMES)->build_in && trans_t >= TO_GAME_IN)
+		if (!moves_in(VIEW_GAMES) && trans_t >= TO_GAME_IN)
 			trans_t = TO_GAME_END;
 	} else if (state == ST_TO_HOME) {
-		if (!view_of(VIEW_GAMES)->build_out && trans_t < TO_HOME_IN)
+		if (!moves_out(VIEW_GAMES) && trans_t < TO_HOME_IN)
 			trans_t = TO_HOME_IN;
-		if (!view_of(VIEW_SYSTEMS)->build_in && trans_t >= TO_HOME_IN)
+		if (!moves_in(VIEW_SYSTEMS) && trans_t >= TO_HOME_IN)
 			trans_t = TO_HOME_END;
-	} else if (state == ST_LAUNCH && !views_games_carousel() &&
-		   trans_t < L_RISE0) {
-		/* the stage begins as the carousel lifts off; with no
-		 * carousel to lift, it begins with the console rising */
-		trans_t = L_RISE0;
 	}
+}
+
+/* ------------------------------------------------- a list page moving */
+
+struct views_place views_place;
+
+/* how far a list page goes in a move: as far as the carousels' items
+ * (200 frame px, 400 on the screen): off the page's area below the
+ * header and above the hints */
+#define MOVE_LO		200
+/* the launch: the rows go left by more than their width, the ledge right
+ * by more than its column; the model lifts off the top as the carousel's
+ * picked cartridge does (scenes.c's OUT_Y) */
+#define LAUNCH_ROWS	420
+#define LAUNCH_LEDGE	130
+#define LAUNCH_LIFT	200
+
+static float clamp01(float f)
+{
+	return f < 0 ? 0 : f > 1 ? 1 : f;
+}
+
+static float ease_in(float f)
+{
+	f = clamp01(f);
+	return f * f;
+}
+
+static float ease_out(float f)
+{
+	f = clamp01(f);
+	return 1 - (1 - f) * (1 - f);
+}
+
+/* a page moving down (dy > 0) or up, frame px */
+static int place_dy(struct views_place *p, float dy)
+{
+	int d = (int)lroundf(dy);
+
+	p->rows_dy = 2 * d;
+	p->ledge_dy = p->model_dy = d;
+	return 1;
+}
+
+/* the launch k of the way (0 at rest, 1 gone) */
+static int place_launch(struct views_place *p, float k)
+{
+	p->rows_dx = -(int)lroundf((float)LAUNCH_ROWS * k);
+	p->ledge_dx = (int)lroundf((float)LAUNCH_LEDGE * k);
+	p->model_dy = -(int)lroundf((float)LAUNCH_LIFT * k);
+	p->fade = k;
+	return 1;
+}
+
+/* A page that draws its own moves (a list), where it is this frame: 1 and
+ * *p, or 0 when it is not on the screen. The carousels' timings: Home ->
+ * Game, the Home page goes down (ease-in, 0..TO_GAME_IN) and the Game page
+ * comes down from above (ease-out, to TO_GAME_END); Game -> Home, the Game
+ * page goes up and Home rises from below. The launch: the rows go left,
+ * the ledge right and the model lifts off (ease-in, L_TXT); the return
+ * brings them back once the console has gone (ease-out, R_CAR). */
+static int page_place(int page, struct views_place *p)
+{
+	float t = (float)trans_t, k;
+
+	memset(p, 0, sizeof(*p));
+	if (!view_of(page)->draws_moves)
+		return 0;
+	switch (state) {
+	case ST_TO_GAME:
+		if (page == VIEW_SYSTEMS) {
+			if (t >= TO_GAME_IN)
+				return 0;
+			return place_dy(p, MOVE_LO * ease_in(t / TO_GAME_IN));
+		}
+		if (t < TO_GAME_IN)
+			return 0;
+		k = ease_out((t - TO_GAME_IN) / (TO_GAME_END - TO_GAME_IN));
+		return place_dy(p, -MOVE_LO * (1 - k));
+	case ST_TO_HOME:
+		if (page == VIEW_GAMES) {
+			if (t >= TO_HOME_IN)
+				return 0;
+			return place_dy(p, -MOVE_LO * ease_in(t / TO_HOME_IN));
+		}
+		if (t < TO_HOME_IN)
+			return 0;
+		k = ease_out((t - TO_HOME_IN) / (TO_HOME_END - TO_HOME_IN));
+		return place_dy(p, MOVE_LO * (1 - k));
+	case ST_LAUNCH:
+		if (page != VIEW_GAMES || t >= L_TXT || launch_is_app())
+			return 0;
+		return place_launch(p, ease_in(t / L_TXT));
+	case ST_RETURN:
+		if (page != VIEW_GAMES || t < return_car_at())
+			return 0;
+		return place_launch(p, 1 - ease_out((t - return_car_at()) /
+						    R_CAR));
+	default:
+		return 0;
+	}
+}
+
+/* each page that draws its own moves and is on the screen, placed */
+static void each_moving(void (*fn)(const struct view *v, void *ctx), void *ctx)
+{
+	int p;
+
+	for (p = 0; p < VIEW_NPAGES; p++) {
+		if (!page_place(p, &views_place))
+			continue;
+#ifdef X7_HEADLESS
+		{
+			/* the test build says when a list starts moving in a
+			 * move, the launch or the return */
+			static int st = -1;
+			static unsigned seen;
+
+			if (st != state) {
+				st = state;
+				seen = 0;
+			}
+			if (!(seen & 1u << p)) {
+				seen |= 1u << p;
+				fprintf(stderr, "x7fe: t=%lld ms: list page %d "
+					"moves in state %d\n", now_ms(), p,
+					state);
+			}
+		}
+#endif
+		fn(view_of(p), ctx);
+	}
+	memset(&views_place, 0, sizeof(views_place));
+}
+
+static void lo_moving(const struct view *v, void *ctx)
+{
+	const int *r = ctx;
+
+	if (v->draw_lo)
+		v->draw_lo(r[0], r[1]);
 }
 
 void views_draw_lo(int y0, int y1)
@@ -207,11 +360,49 @@ void views_draw_lo(int y0, int y1)
 	int page = views_page_up();
 	const struct view *v;
 
-	if (page < 0 || y0 >= y1)
+	if (y0 >= y1)
 		return;
+	if (page < 0) {
+		int r[2] = { y0, y1 };
+
+		each_moving(lo_moving, r);
+		return;
+	}
 	v = view_of(page);
 	if (v->draw_lo)
 		v->draw_lo(y0, y1);
+}
+
+static void over_moving(const struct view *v, void *ctx)
+{
+	if (v->draw)
+		v->draw();
+}
+
+void views_draw_over(void)
+{
+	if (views_page_up() < 0)
+		each_moving(over_moving, NULL);
+}
+
+int views_rows(int *y0, int *y1)
+{
+	int page = views_page_up();
+	const struct view *v;
+
+	/* a list in a move between Home and a Game page: every row, until
+	 * the move is over (the frame after its last place clears it) */
+	if ((state == ST_TO_GAME || state == ST_TO_HOME) &&
+	    (view_of(VIEW_SYSTEMS)->draws_moves ||
+	     view_of(VIEW_GAMES)->draws_moves)) {
+		*y0 = 0;
+		*y1 = 240;
+		return 1;
+	}
+	if (page < 0)
+		return 0;
+	v = view_of(page);
+	return v->rows ? v->rows(y0, y1) : 0;
 }
 
 int views_draw(void)
@@ -284,22 +475,27 @@ static void unsupported_toast_follow(void)
 
 int views_tick(double dt)
 {
-	int page = views_page_up();
+	int page = views_page_up(), r;
 	const struct view *v;
 
 	unsupported_toast_follow();
 	animating = 0;
-	/* a game is about to need the memory, or another tab is up: what
-	 * the views hold is made again when the page is back */
-	if (state == ST_LAUNCH || state == ST_PAGE) {
+	/* a game is about to need the memory (once a list has slid out),
+	 * or another tab is up: what the views hold is made again when the
+	 * page is back */
+	if ((state == ST_LAUNCH && (trans_t >= L_TXT || launch_is_app())) ||
+	    state == ST_PAGE) {
 		views_release();
 		return 0;
 	}
 	if (page < 0)
 		return 0;
 	v = view_of(page);
-	animating = v->tick ? v->tick(dt) : 0;
-	return animating;
+	/* 1: drawn whole; 2: it moves (frames at 60 fps), its rows say
+	 * where (views_rows()) */
+	r = v->tick ? v->tick(dt) : 0;
+	animating = r != 0;
+	return r & 1;
 }
 
 int views_animating(void)

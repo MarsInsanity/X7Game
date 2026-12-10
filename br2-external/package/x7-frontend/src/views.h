@@ -45,7 +45,8 @@ struct view {
 	void (*draw)(void);
 	/* a button on the page at rest, before main.c's; 1 used */
 	int (*key)(int k);
-	/* once per frame; 1 when the page must be drawn again whole */
+	/* once per frame: 1 (bit) the page must be drawn again whole, 2 it
+	 * moves (frames at 60 fps; its rows hook says which rows) */
 	int (*tick)(double dt);
 	/* what lets the memory go before a game starts, or while another
 	 * tab is up; NULL: nothing held */
@@ -58,6 +59,15 @@ struct view {
 	 * and brings them back, and the labels around the centre are loaded
 	 * ahead. 0: the stage plays alone and the page loads its own */
 	int carousel;
+	/* a page with no 3D items of its own (a list) that moves all the
+	 * same: draw_lo and draw are also called during the moves, the
+	 * launch's start and the return's end, the page placed off its
+	 * place as views_place says (listview.h) */
+	int draws_moves;
+	/* the frame rows (gfx_lo) the page changes by itself this frame
+	 * (a model floating, spinning), with last frame's; 0: none. NULL:
+	 * it never does */
+	int (*rows)(int *y0, int *y1);
 };
 
 /* the view chosen for a page (VIEW_SYSTEMS, VIEW_GAMES) */
@@ -86,8 +96,17 @@ int  views_build(struct r3d_item *items, int cap, float t);
 /* a move between Home and a Game page skips what the views do not
  * animate */
 void views_skip_moves(void);
-/* the page's own part of the 3D frame, the dirty rows y0..y1 */
+/* the page's own part of the 3D frame, the dirty rows y0..y1; drawn
+ * before the 3D items (a carousel's consoles going over a list's ledge in
+ * a move, the stage's console rising past it), so the items are in front */
 void views_draw_lo(int y0, int y1);
+/* the frame rows the page changes by itself this frame (views' rows);
+ * 0: none */
+int  views_rows(int *y0, int *y1);
+/* over the UI, in its clip: the text of a list page that moves (a move
+ * between Home and a Game page, the launch, the return), which ui.c's
+ * page text does not draw then */
+void views_draw_over(void);
 /* the page's text; 1 when the view drew it (ui.c then draws no name
  * line) */
 int  views_draw(void);
