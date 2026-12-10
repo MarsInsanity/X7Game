@@ -12,13 +12,15 @@ this script selects the Regular instance. Roboto: Copyright 2011 The Roboto
 Project Authors, SIL Open Font License 1.1,
 https://github.com/google/fonts/tree/main/ofl/roboto
 
-Sizes: pixel em size = the Figma font size: 12, 15, 16, 20, 24, 48.
+Sizes: pixel em size = the Figma font size: 12, 15, 16, 20, 24, 25, 48;
+and 75 for the Storage page's figure, its digits only (DIGIT_CPS).
 Code points 32..255 (Latin-1), contiguous; 127..159 are empty glyphs
 (w = h = adv = 0). Every glyph: bounding box from font.getbbox(ch,
 anchor='ls') relative to the baseline origin, rendered into an 'L' image of
 that size, advance in 1/64 px.
 
-A second, sparse table per size (not 48: the clock's digits) holds what
+A second, sparse table per size (not 48: the clock's digits; not 75)
+holds what
 the translations need beyond Latin-1: the Cyrillic block U+0400..U+045F
 and a few typographic marks (dashes, curly quotes, the ellipsis, ...),
 those of EXTRA_CPS that Roboto has. Its code points are a sorted array
@@ -31,10 +33,14 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ttfcmap  # noqa: E402
 
-SIZES = (12, 15, 16, 20, 24, 48)
+SIZES = (12, 15, 16, 20, 24, 25, 48)
 FIRST, LAST = 32, 255                 # Latin-1, contiguous
 EMPTY = set(range(127, 160))          # no glyph on the screen uses them
-EXTRA_SIZES = (12, 15, 16, 20, 24)
+EXTRA_SIZES = (12, 15, 16, 20, 24, 25)
+# the Storage page's used figure: digits, the two decimal marks and a
+# space; a sparse table of its own (x7_roboto75x), no Latin-1 table
+DIGIT_SIZE = 75
+DIGIT_CPS = [0x20, 0x2C, 0x2E] + list(range(0x30, 0x3A))
 # Cyrillic (Russian and its neighbours), OE ligatures, dashes, quotes,
 # bullet, ellipsis, single guillemets, euro, numero, trade mark
 EXTRA_CPS = (list(range(0x400, 0x460)) +
@@ -125,9 +131,10 @@ HEADER = """\
  * https://github.com/google/fonts/tree/main/ofl/roboto
  *
  * Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16,
- * 20, 24 and 48; 8-bit coverage bitmaps, advances in 1/64 px. Beside each
- * size but 48, a sparse table (x7_roboto<size>x): Cyrillic and a few
- * typographic marks, its code points in cps[].
+ * 20, 24, 25 and 48; 8-bit coverage bitmaps, advances in 1/64 px. Beside
+ * each size but 48, a sparse table (x7_roboto<size>x): Cyrillic and a few
+ * typographic marks, its code points in cps[]. At 75 only a sparse table
+ * (x7_roboto75x): the digits, '.', ',' and the space.
  */
 
 #ifndef X7_FONT_ROBOTO_H
@@ -196,6 +203,7 @@ def main(argv):
     built = [build(ttf, size) for size in SIZES]
     ext = extra_cps(ttf)
     built += [build(ttf, size, ext) for size in EXTRA_SIZES]
+    built.append(build(ttf, DIGIT_SIZE, DIGIT_CPS))
     with open(out, 'w', newline='\n') as f:
         f.write(HEADER)
         for d in built:

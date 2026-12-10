@@ -248,6 +248,57 @@ void gfx_ring(float cx, float cy, float r, float width, uint16_t c)
 		}
 }
 
+void gfx_stroke(const float *p, int n, float width, uint16_t c)
+{
+	float h = width / 2, lo_x = 1e30f, lo_y = 1e30f, hi_x = -1e30f;
+	float hi_y = -1e30f;
+	int x, y, i, x0, x1, y0, y1;
+
+	if (n < 1)
+		return;
+	for (i = 0; i < n; i++) {
+		lo_x = fminf(lo_x, p[2 * i]);
+		hi_x = fmaxf(hi_x, p[2 * i]);
+		lo_y = fminf(lo_y, p[2 * i + 1]);
+		hi_y = fmaxf(hi_y, p[2 * i + 1]);
+	}
+	x0 = (int)floorf(lo_x - h) - 1;
+	x1 = (int)ceilf(hi_x + h) + 1;
+	y0 = (int)floorf(lo_y - h) - 1;
+	y1 = (int)ceilf(hi_y + h) + 1;
+	/* each pixel once, by its distance to the nearest segment: the
+	 * joints are not covered twice, so no dark knots on the curves */
+	for (y = y0; y <= y1; y++)
+		for (x = x0; x <= x1; x++) {
+			float px = (float)x + 0.5f, py = (float)y + 0.5f;
+			float best = 1e30f, cov;
+			int a;
+
+			for (i = 0; i < (n > 1 ? n - 1 : 1); i++) {
+				float ax = p[2 * i], ay = p[2 * i + 1];
+				float bx = n > 1 ? p[2 * i + 2] : ax;
+				float by = n > 1 ? p[2 * i + 3] : ay;
+				float vx = bx - ax, vy = by - ay;
+				float wx = px - ax, wy = py - ay;
+				float l2 = vx * vx + vy * vy, t = 0, dx, dy;
+
+				if (l2 > 0) {
+					t = (wx * vx + wy * vy) / l2;
+					t = t < 0 ? 0 : t > 1 ? 1 : t;
+				}
+				dx = wx - t * vx;
+				dy = wy - t * vy;
+				if (dx * dx + dy * dy < best)
+					best = dx * dx + dy * dy;
+			}
+			cov = h + 0.5f - sqrtf(best);
+			if (cov <= 0)
+				continue;
+			a = cov >= 1.0f ? 255 : (int)(cov * 255.0f);
+			cover(x, y, c, a);
+		}
+}
+
 /* --------------------------------------------------------------- text */
 
 #ifdef X7_HEADLESS
@@ -255,7 +306,8 @@ int gfx_missing;
 #endif
 
 /* Roboto's Latin-1 table for a text size, and beside it the sparse one
- * (Cyrillic, typographic marks; none at 48, the clock's digits) */
+ * (Cyrillic, typographic marks; none at 48, the clock's digits). Above
+ * 60 px the Storage page's figure: a sparse table of digits alone. */
 static const struct x7_font *font_for(int size)
 {
 	if (size <= 13)
@@ -266,21 +318,46 @@ static const struct x7_font *font_for(int size)
 		return &x7_roboto16;
 	if (size <= 22)
 		return &x7_roboto20;
-	if (size <= 36)
+	if (size <= 24)
 		return &x7_roboto24;
-	return &x7_roboto48;
+	if (size <= 36)
+		return &x7_roboto25;
+	if (size <= 60)
+		return &x7_roboto48;
+	return &x7_roboto75x;
 }
 
 static const struct x7_font *extra_for(const struct x7_font *f)
 {
+	if (f->cps)
+		return NULL;	/* a sparse table is all there is */
 	switch (f->size) {
 	case 12: return &x7_roboto12x;
 	case 15: return &x7_roboto15x;
 	case 16: return &x7_roboto16x;
 	case 20: return &x7_roboto20x;
 	case 24: return &x7_roboto24x;
+	case 25: return &x7_roboto25x;
 	}
 	return NULL;
+}
+
+/* cp's place in a sparse table, -1 */
+static int sparse_find(const struct x7_font *x, int cp)
+{
+	int lo = 0, hi = (int)x->count - 1;
+
+	while (lo <= hi) {
+		int mid = (lo + hi) / 2;
+
+		if (x->cps[mid] < cp)
+			lo = mid + 1;
+		else if (x->cps[mid] > cp)
+			hi = mid - 1;
+		else
+			return mid;
+	}
+	return -1;
 }
 
 /* the next code point; *s advances past it. A broken sequence or a
@@ -324,25 +401,21 @@ static const struct x7_glyph *find_glyph(const struct x7_font *f, int cp,
 					 const uint8_t **alpha)
 {
 	const struct x7_font *x;
+	int i;
 
 	*alpha = f->alpha;
+	if (f->cps) {
+		i = sparse_find(f, cp);
+		return i >= 0 ? &f->glyphs[i] : NULL;
+	}
 	if (cp >= f->first && cp - f->first < f->count)
 		return &f->glyphs[cp - f->first];
 	x = extra_for(f);
 	if (x) {
-		int lo = 0, hi = (int)x->count - 1;
-
-		while (lo <= hi) {
-			int mid = (lo + hi) / 2;
-
-			if (x->cps[mid] < cp) {
-				lo = mid + 1;
-			} else if (x->cps[mid] > cp) {
-				hi = mid - 1;
-			} else {
-				*alpha = x->alpha;
-				return &x->glyphs[mid];
-			}
+		i = sparse_find(x, cp);
+		if (i >= 0) {
+			*alpha = x->alpha;
+			return &x->glyphs[i];
 		}
 	}
 	if (cp > 255) {
@@ -374,6 +447,8 @@ static const struct x7_glyph *glyph_of(const struct x7_font *f, int cp,
 #ifdef X7_HEADLESS
 	gfx_missing++;		/* the tests: a character no table has */
 #endif
+	if (f->cps)		/* the digits' table has no '?' */
+		f = &x7_roboto48;
 	*alpha = f->alpha;
 	return &f->glyphs['?' - f->first];
 }
@@ -392,6 +467,52 @@ int gfx_text_has(int size, const char *utf8)
 			return 0;
 	}
 	return 1;
+}
+
+void gfx_triangle(const float p[6], uint16_t c)
+{
+	uint8_t mask[16 * 16];
+	float mnx = fminf(p[0], fminf(p[2], p[4]));
+	float mny = fminf(p[1], fminf(p[3], p[5]));
+	int x0 = (int)floorf(mnx), y0 = (int)floorf(mny), x, y, i, j, k;
+
+	memset(mask, 0, sizeof(mask));
+	for (y = 0; y < 16; y++)
+		for (x = 0; x < 16; x++) {
+			int hit = 0;
+
+			for (j = 0; j < 4; j++)
+				for (i = 0; i < 4; i++) {
+					float sx = (float)(x0 + x) +
+						   ((float)i + 0.5f) / 4;
+					float sy = (float)(y0 + y) +
+						   ((float)j + 0.5f) / 4;
+					int in = 1;
+
+					/* inside: on the same side of the
+					 * three edges */
+					for (k = 0; k < 3; k++) {
+						const float *a = &p[2 * k];
+						const float *b = &p[2 * ((k + 1) % 3)];
+						const float *o = &p[2 * ((k + 2) % 3)];
+						float e = (b[0] - a[0]) * (sy - a[1]) -
+							  (b[1] - a[1]) * (sx - a[0]);
+						float eo = (b[0] - a[0]) * (o[1] - a[1]) -
+							   (b[1] - a[1]) * (o[0] - a[0]);
+
+						if (e * eo < 0)
+							in = 0;
+					}
+					hit += in;
+				}
+			mask[y * 16 + x] = (uint8_t)(hit * 255 / 16);
+		}
+	gfx_mask(x0, y0, 16, 16, c, mask);
+}
+
+int gfx_text_ascent(int size)
+{
+	return (int)font_for(size)->ascent;
 }
 
 int gfx_text_width(int size, const char *utf8)

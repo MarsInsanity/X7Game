@@ -1,8 +1,18 @@
 # Russian - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": будет удалено %d состояние (%s). Игра, сохранения и сохранения детского режима останутся. | "%s": будут удалены %d состояния (%s). Игра, сохранения и сохранения детского режима останутся. | "%s": будут удалены %d состояний (%s). Игра, сохранения и сохранения детского режима останутся.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": файл игры и её изображение удаляются из X7DATA. Сохранения и состояния останутся, как и сохранения детского режима.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": файл игры, изображение и %d файл сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": файл игры, изображение и %d файла сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": файл игры, изображение и %d файлов сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": папка игры со всеми дисками, изображение и %d файл сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": папка игры со всеми дисками, изображение и %d файла сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": папка игры со всеми дисками, изображение и %d файлов сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": папка игры со всеми дисками и файлами и её изображение удаляются из X7DATA. Сохранения и состояния останутся, как и сохранения детского режима.
+%d file, kept apart; nothing here deletes it	%d файл, хранится отдельно; здесь ничего его не удаляет | %d файла, хранятся отдельно; здесь ничего их не удаляет | %d файлов, хранятся отдельно; здесь ничего их не удаляет
+%d files	%d файл | %d файла | %d файлов
 %d Games	%d игра | %d игры | %d игр
 %d games	%d игра | %d игры | %d игр
+%d old save state deleted: %s freed	Удалено %d старое состояние: освобождено %s | Удалено %d старых состояния: освобождено %s | Удалено %d старых состояний: освобождено %s
+%d save states	%d состояние | %d состояния | %d состояний
+%d saves	%d сохранение | %d сохранения | %d сохранений
 %d%% used - %s free	%d%% занято - %s свободно
 %d.%d / 5	%d.%d / 5
 %d:%02d:%02d AM	%d:%02d:%02d ДП
@@ -10,6 +20,8 @@
 %d:%02dAM	%d:%02d ДП
 %d:%02dPM	%d:%02d ПП
 %s of %s	%s из %s
+%s used	%s занято
+%s · %d%% of the card	%s · %d%% карты
 %s, X7 Game %s	%s, X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- настройки экрана: яркость, авто-затемнение и авто-сон
 - the per-game choices: emulators and cartridge colors	- выбор для каждой игры: эмуляторы и цвета картриджа
@@ -25,6 +37,7 @@
 < %s >	< %s >
 A game is already running (started from the USB shell?)	Игра уже запущена (запущена из USB-оболочки?)
 A readout in the corner, in ms	Показатель в углу, в мс
+A: hop. Every hop uses some battery.	A: прыжок. Каждый прыжок расходует немного заряда.
 About handheld	О устройстве
 All systems	Все системы
 ALPHABETIC	ПО АЛФАВИТУ
@@ -40,23 +53,38 @@ Auto-sleep	Авто-сон
 Automatic colors for %s: < %s >	Автоцвета для %s: < %s >
 Automatic colors from the pictures	Автоцвета по изображениям
 BACK	НАЗАД
+Back	Назад
 Battery	Аккумулятор
+Best: %d	Рекорд: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Файлы BIOS — это загрузочные программы самих консолей. Некоторым эмуляторам они нужны для запуска игр этих систем, поэтому после их удаления такие игры могут не запуститься. Они находятся в X7DATA/bios.
 Black	Чёрный
 Blue	Синий
 Blue light care	Защита от синего света
+Books	Книги
 Build number	Номер сборки
 Buttons	Кнопки
+Cache cleared: %s freed	Кэш очищен: освобождено %s
 CANCEL	ОТМЕНА
 Cancel	Отмена
 Cartridge colors	Цвета картриджа
 Cartridge colors reset	Цвета картриджа сброшены
+Catch the lightning bolts to charge up.	Ловите молнии, чтобы зарядиться.
+CATEGORY	КАТЕГОРИЯ
+CHANGE	ИЗМЕНИТЬ
 Change cartridge color	Изменить цвет картриджа
+Charge Hop	Charge Hop
 Charger	Зарядное устройство
 Cheat files go here:	Файлы читов находятся здесь:
 Cheats	Читы
 Check and repair it now? It takes about a minute on a big card.	Проверить и восстановить сейчас? На большой карте это займёт около минуты.
+Checking the card...	Проверка карты...
+Checking the card... %d%%	Проверка карты... %d%%
 Child mode	Детский режим
 Circle	Круг
+Clear	Очистить
+Clear the cache	Очистить кэш
+Clear the cache?	Очистить кэш?
 CLOSE	ЗАКРЫТЬ
 Color profiles	Профили цвета
 Coming soon	Скоро
@@ -64,6 +92,9 @@ CONFIRM	ПОДТВЕРДИТЬ
 Continue	Продолжить
 Controls	Управление
 Copy games to X7DATA/roms/<system> on a PC.	Скопируйте игры в X7DATA/roms/<система> на ПК.
+Could not clear everything: %s freed	Не удалось очистить всё: освобождено %s
+Could not delete every old save state: %s freed	Не удалось удалить все старые состояния: освобождено %s
+Could not delete every save state: %s freed	Не удалось удалить все состояния: освобождено %s
 Could not delete everything of %s	Не удалось удалить всё для %s
 Could not delete the game.	Не удалось удалить игру.
 Could not reset the cartridge colors	Не удалось сбросить цвета картриджа
@@ -77,6 +108,8 @@ Could not save the setting.	Не удалось сохранить настро�
 Could not set the clock	Не удалось установить часы
 Could not start the app.	Не удалось запустить приложение.
 Could not start the emulator.	Не удалось запустить эмулятор.
+Counting...	Подсчёт...
+Crash!	Авария!
 Cross	Крест
 Customization	Настройка вида
 Dark mode	Тёмная тема
@@ -87,9 +120,19 @@ Day	День
 DEFAULT ORDER	ПО УМОЛЧАНИЮ
 DELETE	УДАЛИТЬ
 Delete	Удалить
+Delete its save states	Удалить состояния
+Delete its save states?	Удалить состояния?
+Delete old save states	Удалить старые состояния
+Delete old save states?	Удалить старые состояния?
+Delete the game, its saves and states?	Удалить игру, её сохранения и состояния?
+Delete the game, keep its saves	Удалить игру, оставить сохранения
+Delete the game, saves and states	Удалить игру, сохранения и состояния
 Delete this game?	Удалить эту игру?
 Deleted %s	%s удалена
 Deleted %s (gamelist.xml not updated)	%s удалена (gamelist.xml не обновлён)
+Deleted %s, but not every save could be deleted: %s freed	%s удалена, но не все сохранения удалось удалить: освобождено %s
+Deleted %s, its saves and states: %s freed	%s, сохранения и состояния удалены: освобождено %s
+Deleting...	Удаление...
 Developer	Разработчик
 Developer options	Для разработчиков
 Developer options are off	Для разработчиков отключено
@@ -118,18 +161,27 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Для каждой игры остаются %d последних состояния, более старые удаляются: %d файл, %s. Сохранения и сохранения детского режима останутся. | Для каждой игры остаются %d последних состояния, более старые удаляются: %d файла, %s. Сохранения и сохранения детского режима останутся. | Для каждой игры остаются %d последних состояния, более старые удаляются: %d файлов, %s. Сохранения и сохранения детского режима останутся.
 Forget the colors picked for single games	Забыть цвета, выбранные для отдельных игр
+Free	Свободно
 Free memory	Свободная память
+Free up space	Освободить место
+frees %s	освободит %s
+Game files	Файлы игры
 Game info	Информация об игре
 gamelist.xml is damaged: rename not saved	gamelist.xml повреждён: переименование не сохранено
 gamelist.xml is too big to edit	gamelist.xml слишком большой для правки
 Games	Игры
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Игры, сохранения, состояния, снимки экрана и собственные настройки эмуляторов не затрагиваются.
+GB	ГБ
 Genre	Жанр
 Gold	Золотой
 Green	Зелёный
 Hooray! You are now a developer	Ура! Теперь вы разработчик
+HOP	ПРЫЖОК
 Hour	Час
+I want to play a game!	Я хочу поиграть!
+KB	КБ
 KEEP	ОСТАВИТЬ
 Kernel version	Версия ядра
 KEYBOARD	КЛАВИАТУРА
@@ -143,48 +195,69 @@ Light mode	Светлая тема
 Load	Загрузить
 load state	загрузить состояние
 Loading games...	Загрузка игр...
+Looking at the card...	Просмотр карты...
 Max	Максимум
+MB	МБ
+Memory cards and states named after a disc's id	Карты памяти и состояния, названные по коду диска
 Mild	Слабо
 Minute	Минута
 Model	Модель
 Month	Месяц
+Music	Музыка
 Native Menu	Собственное меню
 Never	Никогда
+New best!	Новый рекорд!
 No	Нет
 No animation	Без анимации
 No apps yet	Приложений пока нет
 No cheats for this game	Для этой игры нет читов
 No description	Нет описания
 No games found	Игры не найдены
+No games on the card	На карте нет игр
 No games yet	Игр пока нет
 No need, you are already a developer	Не нужно, вы уже разработчик
+No saves on the card	На карте нет сохранений
 No systems with games	Нет систем с играми
 Not available	Недоступно
 Not available yet	Пока недоступно
 NOT NOW	НЕ СЕЙЧАС
 Not plugged in	Не подключено
+Not right now!	Не сейчас!
 Not set	Не установлено
+Nothing here	Здесь ничего нет
+nothing to clear	нечего очищать
+nothing to delete	нечего удалять
 Now set the time	Теперь установите время
+of %s · %s free	из %s · свободно %s
 Off	Выкл.
+Ok! Fine!	Ладно! Хорошо!
 On	Вкл.
 OPEN	ОТКРЫТЬ
 Open	Открыть
 OPTIONS	ПАРАМЕТРЫ
 Orange	Оранжевый
 Original	Оригинал
+Other	Другое
 Overwrite slot %d?	Перезаписать слот %d?
+Ow! What was that for?	Ай! За что?
 Pages and consoles open instantly	Страницы и консоли открываются мгновенно
 pause	пауза
 Per system	По системам
+Photos	Фото
 Pink	Розовый
+Play a random game from your library	Сыграть в случайную игру из библиотеки
 Players	Игроки
 Plugged in	Подключено
 PM	ПП
 Preparing memory, the game starts in a few seconds...	Подготовка памяти, игра начнётся через несколько секунд...
+Press A to hop	Нажмите A, чтобы прыгнуть
+Press A to start	Нажмите A, чтобы начать
 Publisher	Издатель
+PUNCH	УДАР
 Purple	Фиолетовый
 Quick save	Быстрое сохранение
 quit the game	выйти из игры
+R36S	R36S
 R36SX (plain boot files)	R36SX (простые загрузочные файлы)
 R36SX (V2.7 protected boot)	R36SX (защищённая загрузка V2.7)
 Rating	Рейтинг
@@ -205,13 +278,22 @@ Reset, but not everything could be saved	Сброшено, но не всё уд
 RESULTS	РЕЗУЛЬТАТЫ
 RetroArch menu	Меню RetroArch
 RetroArch settings reset	Настройки RetroArch сброшены
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	Кэш и журналы RetroArch удаляются: %d файл, %s. При необходимости они создаются заново. Миниатюры, сохранения, состояния и настройки останутся. | Кэш и журналы RetroArch удаляются: %d файла, %s. При необходимости они создаются заново. Миниатюры, сохранения, состояния и настройки останутся. | Кэш и журналы RetroArch удаляются: %d файлов, %s. При необходимости они создаются заново. Миниатюры, сохранения, состояния и настройки останутся.
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Настройки RetroArch вернутся к заводским: управление, горячие клавиши и параметры меню. Старый файл сохранится как retroarch.cfg.old. Игры, сохранения и параметры ядер не затрагиваются.
 RetroArch: %s	RetroArch: %s
+Retry	Ещё раз
 SAVE	СОХРАНИТЬ
 Save	Сохранить
 save state	сохранить состояние
+Save states	Состояния
+Save states deleted: %s freed	Состояния удалены: освобождено %s
 Saved	Сохранено
+Saves	Сохранения
+Saves %s · save states %s	Сохранения %s · состояния %s
 Saves and save states are kept.	Сохранения и состояния сохраняются.
+Saves of no game	Сохранения без игры
+Saves: %u (%s)   Save states: %u (%s)	Сохранения: %u (%s)   Состояния: %u (%s)
+Score: %d   Best: %d	Очки: %d   Рекорд: %d
 Screen brightness	Яркость экрана
 screenshot	снимок экрана
 SD card	SD-карта
@@ -237,6 +319,7 @@ Show frame time	Показывать время кадра
 Size: %.1f MB	Размер: %.1f МБ
 Size: %lld KB	Размер: %lld КБ
 Size: ?	Размер: ?
+Slip through the gaps in the cartridge stacks!	Проскакивайте в щели между стопками картриджей!
 Slot %d	Слот %d
 slot 0	слот 0
 Smoke	Дымчатый
@@ -244,6 +327,7 @@ SORT	СОРТИРОВКА
 SPACE	ПРОБЕЛ
 Space	Пробел
 Square	Квадрат
+START	СТАРТ
 state slot - / +	слот состояния - / +
 Status	Состояние
 Step 1 of 2	Шаг 1 из 2
@@ -265,6 +349,8 @@ The game can't take commands yet.	Игра пока не принимает ко
 The game can't take commands: cheats unchanged.	Игра не принимает команды: читы не изменены.
 The game file and its picture are removed from X7DATA.	Файл игры и её изображение удаляются из X7DATA.
 The setting itself, the emulators and the games stay.	Сама настройка, эмуляторы и игры остаются.
+The storage page could not be drawn.	Не удалось показать страницу памяти.
+There are no games in your library yet.	В вашей библиотеке пока нет игр.
 Third party licenses	Лицензии третьих сторон
 this menu	это меню
 This puts these back to what they were when the console was new:	Это вернёт их к состоянию новой консоли:
@@ -279,10 +365,12 @@ TYPE	ВВОД
 Type a name	Введите имя
 unknown	неизвестно
 Up time	Время работы
+Video	Видео
 View power management	Управление питанием
 Which systems have them	Какие системы их имеют
 White	Белый
 X7 Game version	Версия X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Собственные файлы X7 Game: настройки, конфигурации эмуляторов, журналы и кэши в X7DATA/system, а также место, которое файловая система карты оставляет себе. Чтобы освободить здесь место, используйте «Очистить кэш» в параметрах страницы «Память» (X).
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (ваши игры и сохранения) в прошлый раз не был закрыт корректно — например, сел аккумулятор или консоль зависла. Он может быть повреждён, и игры могут не сохраняться.
 X7DATA free	X7DATA свободно
 X7DATA is almost full: games may not save.	X7DATA почти заполнен: игры могут не сохраняться.

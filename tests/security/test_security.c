@@ -1,0 +1,1039 @@
+/*
+ * Host tests for security.c (PIN, child mode's two lists, play time).
+ * Compiled by run-tests.sh with SEC_FILE and SEC_USAGE_FILE pointed at a
+ * scratch directory.
+ */
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "security.h"
+
+#ifndef WORKDIR
+#define WORKDIR "/tmp/x7sec/root"	/* where the run script points SEC_FILE */
+#endif
+
+/* the module's own test views */
+int sec_test_writable(void);
+const char *sec_test_day(void);
+
+static int fails;
+
+#define CHECK(cond) do { \
+	if (!(cond)) { \
+		printf("FAIL line %d: %s\n", __LINE__, #cond); \
+		fails++; \
+	} \
+} while (0)
+
+#define CHECK_STR(a, b) do { \
+	const char *a_ = (a), *b_ = (b); \
+	if (!a_ || strcmp(a_, b_)) { \
+		printf("FAIL line %d: \"%s\" != \"%s\"\n", __LINE__, \
+		       a_ ? a_ : "(null)", b_); \
+		fails++; \
+	} \
+} while (0)
+
+static void write_text(const char *path, const char *text)
+{
+	FILE *f = fopen(path, "we");
+
+	if (f) {
+		fputs(text, f);
+		fclose(f);
+	}
+}
+
+static char *slurp(const char *path)
+{
+	static char buf[8192];
+	FILE *f = fopen(path, "re");
+	size_t n = 0;
+
+	buf[0] = 0;
+	if (!f)
+		return buf;
+	n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	return buf;
+}
+
+static time_t mk(int y, int mo, int d, int h, int mi, int s)
+{
+	struct tm tm;
+
+	memset(&tm, 0, sizeof(tm));
+	tm.tm_year = y - 1900;
+	tm.tm_mon = mo - 1;
+	tm.tm_mday = d;
+	tm.tm_hour = h;
+	tm.tm_min = mi;
+	tm.tm_sec = s;
+	tm.tm_isdst = -1;
+	return mktime(&tm);
+}
+
+static time_t NOON;		/* set in main */
+
+static void fresh(void)
+{
+	unlink(SEC_FILE);
+	unlink(SEC_USAGE_FILE);
+	unlink(SEC_FILE ".tmp");
+	unlink(SEC_USAGE_FILE ".tmp");
+	sec_clock_override(NOON);
+	CHECK(sec_init() == 0);
+}
+
+static void hex_of(const char *digits, const char *salt_hex, int iters,
+		   char *out)
+{
+	unsigned char salt[16], hash[32];
+	size_t i;
+
+	for (i = 0; i < 16; i++) {
+		unsigned int b;
+
+		sscanf(salt_hex + i * 2, "%2x", &b);
+		salt[i] = (unsigned char)b;
+	}
+	sec_pbkdf2_sha256(digits, strlen(digits), salt, 16, iters, hash, 32);
+	for (i = 0; i < 32; i++)
+		sprintf(out + i * 2, "%02x", hash[i]);
+}
+
+/* ------------------------------------------------------------- vectors */
+
+static void test_sha256(void)
+{
+	static const struct {
+		const char *msg;
+		const char *hex;
+	} v[] = {
+		{ "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
+		{ "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" },
+		{ "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+		  "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" },
+		{ "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"
+		  "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu",
+		  "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1" },
+	};
+	unsigned char out[32];
+	char hex[65];
+	size_t i, j;
+
+	for (i = 0; i < sizeof(v) / sizeof(v[0]); i++) {
+		sec_sha256(v[i].msg, strlen(v[i].msg), out);
+		for (j = 0; j < 32; j++)
+			sprintf(hex + j * 2, "%02x", out[j]);
+		CHECK_STR(hex, v[i].hex);
+	}
+	/* one byte at a time is the same hash */
+	{
+		struct sec_sha256 s;
+
+		sec_sha256_init(&s);
+		for (j = 0; j < 3; j++)
+			sec_sha256_update(&s, "abc" + j, 1);
+		sec_sha256_final(&s, out);
+		for (j = 0; j < 32; j++)
+			sprintf(hex + j * 2, "%02x", out[j]);
+		CHECK_STR(hex,
+			  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+	}
+}
+
+static void test_hmac(void)
+{
+	unsigned char key[131], out[32];
+	char hex[65];
+	size_t j;
+
+	sec_hmac_sha256("key", 3, "The quick brown fox jumps over the lazy dog",
+			43, out);
+	for (j = 0; j < 32; j++)
+		sprintf(hex + j * 2, "%02x", out[j]);
+	CHECK_STR(hex, "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8");
+
+	sec_hmac_sha256("Jefe", 4, "what do ya want for nothing?", 28, out);
+	for (j = 0; j < 32; j++)
+		sprintf(hex + j * 2, "%02x", out[j]);
+	CHECK_STR(hex, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+
+	memset(key, 0xaa, sizeof(key));
+	sec_hmac_sha256(key, sizeof(key),
+			"Test Using Larger Than Block-Size Key - Hash Key First",
+			54, out);
+	for (j = 0; j < 32; j++)
+		sprintf(hex + j * 2, "%02x", out[j]);
+	CHECK_STR(hex, "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+}
+
+static void test_pbkdf2(void)
+{
+	unsigned char out[64];
+	char hex[129];
+	size_t j;
+
+	/* RFC 7914's PBKDF2-HMAC-SHA256 vector */
+	sec_pbkdf2_sha256("passwd", 6, "salt", 4, 1, out, 64);
+	for (j = 0; j < 64; j++)
+		sprintf(hex + j * 2, "%02x", out[j]);
+	CHECK_STR(hex,
+		  "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc"
+		  "49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783");
+
+	sec_pbkdf2_sha256("password", 8, "salt", 4, 1, out, 32);
+	for (j = 0; j < 32; j++)
+		sprintf(hex + j * 2, "%02x", out[j]);
+	CHECK_STR(hex, "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b");
+
+	sec_pbkdf2_sha256("password", 8, "salt", 4, 4096, out, 32);
+	for (j = 0; j < 32; j++)
+		sprintf(hex + j * 2, "%02x", out[j]);
+	CHECK_STR(hex, "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
+
+	/* two blocks, and the count the console's own PIN uses */
+	sec_pbkdf2_sha256("passwordPASSWORDpassword", 24,
+			  "saltSALTsaltSALTsaltSALTsaltSALTsalt", 36, 4096,
+			  out, 40);
+	for (j = 0; j < 40; j++)
+		sprintf(hex + j * 2, "%02x", out[j]);
+	CHECK_STR(hex,
+		  "348c89dbcbd32b2f32d814b8116e84cf2b17347ebc1800181c4e2a1fb8dd53e1"
+		  "c635518c7dac47e9");
+
+	{
+		unsigned char salt[16];
+
+		for (j = 0; j < 16; j++)
+			salt[j] = (unsigned char)j;
+		sec_pbkdf2_sha256("1234", 4, salt, 16, 20000, out, 32);
+		for (j = 0; j < 32; j++)
+			sprintf(hex + j * 2, "%02x", out[j]);
+		CHECK_STR(hex, "dfada071ff247e6bec37736dbed1ba93a58af89aa081176a1a026cac038223be");
+	}
+}
+
+/* --------------------------------------------------------------- PIN */
+
+static void test_pin(void)
+{
+	fresh();
+	CHECK(!sec_pin_set());
+	CHECK(sec_pin_len() == SEC_PIN_MIN);
+	CHECK(sec_verify_pin("1234") == SEC_OK);	/* no PIN set */
+
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_pin_set());
+	CHECK(sec_pin_len() == 4);
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_verify_pin("1235") == SEC_WRONG);
+	CHECK(sec_verify_pin("12") == SEC_BADARG);
+	CHECK(sec_verify_pin("12a4") == SEC_BADARG);
+	CHECK(sec_verify_pin("1234567") == SEC_BADARG);
+
+	/* the file holds a hash, not the PIN */
+	CHECK(strstr(slurp(SEC_FILE), "pin_salt=") != NULL);
+	CHECK(strstr(slurp(SEC_FILE), "pin_iters=20000") != NULL);
+	CHECK(strstr(slurp(SEC_FILE), "1234") == NULL);
+
+	/* a restart reads it back */
+	CHECK(sec_init() == 0);
+	CHECK(sec_pin_set());
+	CHECK(sec_pin_len() == 4);
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+
+	/* six digits are fine too */
+	CHECK(sec_set_pin("654321") == SEC_OK);
+	CHECK(sec_pin_len() == 6);
+	CHECK(sec_verify_pin("654321") == SEC_OK);
+	CHECK(sec_verify_pin("6543210") == SEC_BADARG);
+
+	/* remove: no lock any more, and child mode is gone with it */
+	CHECK(sec_child_set(0) == SEC_OK);
+	CHECK(sec_remove_pin() == SEC_OK);
+	CHECK(!sec_pin_set());
+	CHECK(!sec_child_on());
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_set());
+}
+
+/* a PIN stored by an older build with fewer rounds still verifies */
+static void test_pin_iters_kept(void)
+{
+	char hash[65], text[512];
+
+	fresh();
+	hex_of("1973", "000102030405060708090a0b0c0d0e0f", 3000, hash);
+	snprintf(text, sizeof(text),
+		 "version=1\npin_len=4\npin_iters=3000\n"
+		 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+		 "pin_hash=%s\nchild=0\n", hash);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == 0);
+	CHECK(sec_pin_set());
+	CHECK(sec_verify_pin("1973") == SEC_OK);
+	CHECK(sec_verify_pin("1974") == SEC_WRONG);
+}
+
+/* a file that lost one half of the hash has no PIN: the lock screen would
+ * otherwise compare against a zeroed salt */
+static void test_pin_damaged(void)
+{
+	char hash[65], text[512];
+
+	fresh();
+	hex_of("1973", "000102030405060708090a0b0c0d0e0f", 1000, hash);
+	snprintf(text, sizeof(text), "pin_iters=1000\npin_hash=%s\n", hash);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_set());
+}
+
+static void test_attempts(void)
+{
+	int i;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_tries_left() == 5);
+	for (i = 0; i < 4; i++) {
+		CHECK(sec_verify_pin("0000") == SEC_WRONG);
+		CHECK(sec_tries_left() == 5 - (i + 1));
+	}
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	CHECK(sec_wait_s() == 30);
+	CHECK(sec_tries_left() == 0);
+	/* even the right PIN waits */
+	CHECK(sec_verify_pin("1234") == SEC_WAIT);
+
+	/* 31 s later: one more try (which starts the next cool-down at once,
+	 * so it is reported as a wait), and the tries after it are refused
+	 * without being counted */
+	sec_clock_override(NOON + 31);
+	CHECK(sec_wait_s() == 0);
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	CHECK(sec_wait_s() == 60);
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	CHECK(sec_wait_s() == 60);
+
+	/* the wait is a wall time, so a restart does not skip it */
+	CHECK(sec_init() == 0);
+	CHECK(sec_wait_s() == 60);
+
+	/* once it has passed, the right PIN clears every count */
+	sec_clock_override(NOON + 31 + 60);
+	CHECK(sec_wait_s() == 0);
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_tries_left() == 5);
+	CHECK(sec_wait_s() == 0);
+	CHECK(strstr(slurp(SEC_FILE), "fail=0") != NULL);
+
+	/* without a clock the wait is this run's only, as documented: a
+	 * restart gives the tries back, which is why the tries per run are
+	 * few and the PIN is the real lock */
+	sec_clock_override(1000000);	/* 1970 */
+	CHECK(sec_init() == 0);
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	for (i = 0; i < 5; i++)
+		CHECK(sec_verify_pin("0000") ==
+		      (i < 4 ? SEC_WRONG : SEC_WAIT));
+	CHECK(sec_wait_s() == 30);
+	CHECK(sec_init() == 0);
+	CHECK(sec_wait_s() == 0);
+	CHECK(sec_tries_left() == 5);
+}
+
+/* ---------------------------------------------------------- filters */
+
+static void test_block_mode(void)
+{
+	fresh();
+	CHECK(sec_system_visible("nes"));
+	CHECK(sec_game_visible("nes", "Mario.nes"));
+	CHECK(sec_app_visible("retroarch"));
+	CHECK(sec_settings_allowed());
+	CHECK(sec_native_menu_allowed());
+
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_child_on());
+	CHECK(!sec_settings_allowed());
+	CHECK(!sec_native_menu_allowed());
+	CHECK(sec_mode() == SEC_MODE_BLOCK);
+
+	/* nothing blocked: all of it shows, apps included */
+	CHECK(sec_system_visible("nes"));
+	CHECK(sec_game_visible("nes", "Mario.nes"));
+	CHECK(sec_app_visible("retroarch"));
+	CHECK(sec_app_visible("pcsx4all"));
+
+	/* an app the parent hides in child mode */
+	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
+	CHECK(!sec_app_rule("retroarch"));
+	CHECK(!sec_app_visible("retroarch"));
+	CHECK(sec_app_visible("pcsx4all"));
+	CHECK(sec_list_count(SEC_LIST_APP) == 1);
+	CHECK_STR(sec_list_item(SEC_LIST_APP, 0), "retroarch");
+	CHECK(sec_app_set("retroarch", 1) == SEC_OK);
+	CHECK(sec_app_visible("retroarch"));
+	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
+
+	/* a blocked system hides its games with it */
+	CHECK(sec_system_set("nes", 0) == SEC_OK);
+	CHECK(!sec_system_rule("nes"));
+	CHECK(!sec_system_visible("nes"));
+	CHECK(!sec_game_visible("nes", "Mario.nes"));
+	CHECK(sec_system_visible("snes"));
+	CHECK(sec_system_set("nes", 1) == SEC_OK);
+	CHECK(sec_system_visible("nes"));
+
+	/* a single game inside a shown system */
+	CHECK(sec_game_set("snes", "Zelda.sfc", 0) == SEC_OK);
+	CHECK(!sec_game_rule("snes", "Zelda.sfc"));
+	CHECK(!sec_game_visible("snes", "Zelda.sfc"));
+	CHECK(sec_game_visible("snes", "Mario.sfc"));
+	CHECK(sec_system_visible("snes"));	/* still one game left */
+
+	/* a game name with a comma and a sub-folder slash survive */
+	CHECK(sec_game_set("psx", "Final Fantasy, Disc 1/cue.cue", 0) ==
+	      SEC_OK);
+	CHECK(!sec_game_visible("psx", "Final Fantasy, Disc 1/cue.cue"));
+	CHECK(sec_game_visible("psx", "Final Fantasy, Disc 2/cue.cue"));
+
+	/* the lists are in the file and come back */
+	CHECK(sec_init() == 0);
+	CHECK(sec_child_on());
+	CHECK(!sec_game_visible("snes", "Zelda.sfc"));
+	CHECK(!sec_game_visible("psx", "Final Fantasy, Disc 1/cue.cue"));
+	CHECK(!sec_app_visible("retroarch"));
+	CHECK(sec_app_visible("pcsx4all"));
+	CHECK(sec_list_count(SEC_LIST_APP) == 1);
+	CHECK_STR(sec_list_item(SEC_LIST_APP, 0), "retroarch");
+	CHECK(sec_list_count(SEC_LIST_GAME) == 2);
+	CHECK_STR(sec_list_item(SEC_LIST_GAME, 0), "snes/Zelda.sfc");
+	CHECK_STR(sec_list_item(SEC_LIST_GAME, 1),
+		  "psx/Final Fantasy, Disc 1/cue.cue");
+	CHECK(sec_list_item(SEC_LIST_GAME, 2) == NULL);
+	CHECK(sec_list_count(SEC_LIST_SYS) == 0);
+
+	/* leaving child mode brings all of it back; the lists stay for the
+	 * next time child mode is on */
+	CHECK(sec_child_set(0) == SEC_OK);
+	CHECK(sec_settings_allowed());
+	CHECK(sec_game_visible("snes", "Zelda.sfc"));
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(!sec_game_visible("snes", "Zelda.sfc"));
+}
+
+static void test_allow_mode(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_OK);
+	CHECK(sec_mode() == SEC_MODE_ALLOW);
+
+	/* an empty allow list hides everything */
+	CHECK(!sec_system_visible("nes"));
+	CHECK(!sec_game_visible("nes", "Mario.nes"));
+	CHECK(!sec_app_visible("retroarch"));
+	CHECK(!sec_app_visible("pcsx4all"));
+
+	/* apps are chosen on their own; the tab lives while one is visible */
+	CHECK(sec_app_set("retroarch", 1) == SEC_OK);
+	CHECK(sec_app_visible("retroarch"));
+	CHECK(!sec_app_visible("pcsx4all"));
+	CHECK(sec_list_count(SEC_LIST_APP) == 1);
+	CHECK_STR(sec_list_item(SEC_LIST_APP, 0), "retroarch");
+	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
+	CHECK(!sec_app_visible("retroarch"));
+	CHECK(sec_list_count(SEC_LIST_APP) == 0);
+
+	/* an allowed system brings all its games, including ones added later */
+	CHECK(sec_system_set("nes", 1) == SEC_OK);
+	CHECK(sec_system_visible("nes"));
+	CHECK(sec_game_visible("nes", "Mario.nes"));
+	CHECK(sec_game_visible("nes", "Some Game Added Later.nes"));
+	CHECK(!sec_system_visible("snes"));
+
+	/* removing one game from an allowed system hides only that one */
+	CHECK(sec_game_set("nes", "Mario.nes", 0) == SEC_OK);
+	CHECK(!sec_game_visible("nes", "Mario.nes"));
+	CHECK(sec_game_visible("nes", "Some Game Added Later.nes"));
+	CHECK(sec_system_visible("nes"));
+	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 1);
+	CHECK_STR(sec_list_item(SEC_LIST_GAME_HIDDEN, 0), "nes/Mario.nes");
+
+	/* a single game from a system that is not allowed, and its system
+	 * shows only because of it */
+	CHECK(sec_game_set("snes", "Zelda.sfc", 1) == SEC_OK);
+	CHECK(sec_system_visible("snes"));
+	CHECK(sec_game_visible("snes", "Zelda.sfc"));
+	CHECK(!sec_game_visible("snes", "Mario.sfc"));
+	CHECK(sec_list_count(SEC_LIST_SYS) == 1);
+	CHECK_STR(sec_list_item(SEC_LIST_SYS, 0), "nes");
+	CHECK(sec_list_count(SEC_LIST_GAME) == 1);
+	CHECK_STR(sec_list_item(SEC_LIST_GAME, 0), "snes/Zelda.sfc");
+
+	/* a game whose system is not allowed at all: not even listed */
+	CHECK(!sec_system_visible("gb"));
+
+	/* taking the game away leaves the system hidden again */
+	CHECK(sec_game_set("snes", "Zelda.sfc", 0) == SEC_OK);
+	CHECK(!sec_system_visible("snes"));
+	CHECK(sec_list_count(SEC_LIST_GAME) == 0);
+
+	/* switching back to Block keeps Allow's lists untouched, and back */
+	CHECK(sec_mode_set(SEC_MODE_BLOCK) == SEC_OK);
+	CHECK(sec_system_visible("nes"));	/* nothing blocked */
+	CHECK(sec_game_visible("snes", "Mario.sfc"));
+	CHECK(sec_list_count(SEC_LIST_SYS) == 0);
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_OK);
+	CHECK(sec_system_visible("nes"));
+	CHECK(!sec_game_visible("nes", "Mario.nes"));
+	CHECK(sec_list_count(SEC_LIST_SYS) == 1);
+
+	/* turning an allowed system off drops its single games too */
+	CHECK(sec_game_set("nes", "Some Game Added Later.nes", 1) == SEC_OK);
+	CHECK(sec_system_set("nes", 0) == SEC_OK);
+	CHECK(!sec_system_visible("nes"));
+	CHECK(sec_list_count(SEC_LIST_SYS) == 0);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 0);
+	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 0);
+
+	/* all of it comes back after a restart */
+	CHECK(sec_system_set("nes", 1) == SEC_OK);
+	CHECK(sec_app_set("retroarch", 1) == SEC_OK);
+	CHECK(sec_init() == 0);
+	CHECK(sec_mode() == SEC_MODE_ALLOW);
+	CHECK(sec_child_on());
+	CHECK(sec_system_visible("nes"));
+	CHECK(sec_app_visible("retroarch"));
+	CHECK(!sec_app_visible("pcsx4all"));
+	CHECK(sec_list_count(SEC_LIST_SYS) == 1);
+	CHECK(sec_list_count(SEC_LIST_APP) == 1);
+	/* and the Block list stayed empty through all of this */
+	CHECK(sec_mode_set(SEC_MODE_BLOCK) == SEC_OK);
+	CHECK(sec_app_visible("retroarch"));
+	CHECK(sec_app_visible("pcsx4all"));
+	CHECK(sec_list_count(SEC_LIST_APP) == 0);
+}
+
+static void test_child_needs_pin(void)
+{
+	fresh();
+	CHECK(sec_child_set(1) == -1);
+	CHECK(!sec_child_on());
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	/* a new PIN is a fresh setup: child mode off again */
+	CHECK(sec_set_pin("5678") == SEC_OK);
+	CHECK(!sec_child_on());
+}
+
+/* the saves' profile follows child mode, never the mode's lists */
+static void test_save_profile(void)
+{
+	fresh();
+	CHECK_STR(sec_save_profile(), "");
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK_STR(sec_save_profile(), "");
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK_STR(sec_save_profile(), "child");
+	CHECK(sec_init() == 0);
+	CHECK(sec_child_on());
+	CHECK_STR(sec_save_profile(), "child");
+	CHECK(sec_child_set(0) == SEC_OK);
+	CHECK_STR(sec_save_profile(), "");
+	CHECK(sec_init() == 0);
+	CHECK_STR(sec_save_profile(), "");
+	CHECK(sec_remove_pin() == SEC_OK);
+	CHECK_STR(sec_save_profile(), "");
+}
+
+/* ------------------------------------------------------- play limit */
+
+/* tick through seconds, in one-second steps, as the game loop does */
+static long long play_for(long long from, int seconds, int *events)
+{
+	long long t = from;
+	int e = 0, i;
+
+	for (i = 0; i < seconds; i++) {
+		t += 1000;
+		e |= sec_play_tick(t);
+	}
+	if (events)
+		*events = e;
+	return t;
+}
+
+static void test_play_limit(void)
+{
+	long long t;
+	int e;
+	char banner[64];
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	/* a limit only counts in child mode */
+	CHECK(sec_limit_set(12) == SEC_OK);
+	CHECK(sec_play_left_s() == -1);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_play_left_s() == 12 * 60);
+
+	sec_play_start(0);
+	CHECK(sec_play_used_s() == 0);
+	t = play_for(0, 119, &e);
+	CHECK(e == 0);
+	CHECK(sec_play_used_s() == 119);
+	banner[0] = 0;
+	CHECK(sec_play_banner(banner, sizeof(banner), e) == 0);
+	CHECK(banner[0] == 0);
+	t = play_for(t, 1, &e);		/* 2 minutes used: 10 min left */
+	CHECK(e == SEC_WARN_10);
+	CHECK(sec_play_banner(banner, sizeof(banner), e) == 1);
+	CHECK_STR(banner, "X7_OSD timer 10\n");
+	t = play_for(t, 479, &e);	/* 599 s used: 121 s left */
+	CHECK(e == 0);
+	t = play_for(t, 1, &e);		/* 600 s used: 120 s left */
+	CHECK(e == SEC_WARN_2);
+	CHECK(sec_play_banner(banner, sizeof(banner), e) == 1);
+	CHECK_STR(banner, "X7_OSD timer 2\n");
+	t = play_for(t, 119, &e);	/* 719 s used: 1 s left */
+	CHECK(e == 0);
+	t = play_for(t, 1, &e);		/* the limit */
+	CHECK(e == SEC_OVER);
+	CHECK(sec_play_banner(banner, sizeof(banner), e) == 1);
+	CHECK_STR(banner, "X7_OSD timer 0\n");
+	CHECK(sec_play_left_s() == 0);
+	CHECK(sec_play_used_s() == 720);
+	/* it is said once */
+	CHECK(sec_play_tick(t + 1000) == 0);
+	sec_play_stop(t + 1000);
+
+	/* today's use is on the card and survives a restart */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=721") != NULL);
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_used_s() == 721);
+	CHECK(sec_play_left_s() == 0);
+
+	/* the parent's PIN sets today's limit aside, not the next day's */
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_limit_skipped());
+	CHECK(sec_play_left_s() == -1);
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_left_s() == -1);
+
+	sec_clock_override(NOON + 86400);	/* the next day */
+	CHECK(sec_init() == 0);
+	CHECK(!sec_limit_skipped());
+	CHECK(sec_play_used_s() == 0);
+	CHECK(sec_play_left_s() == 12 * 60);
+}
+
+/* counting stops when the game ends, and the count is written at least
+ * every 15 s so a power cut loses little */
+static void test_play_flush(void)
+{
+	long long t;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(60) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+
+	sec_play_start(0);
+	t = play_for(0, 14, NULL);
+	/* the file is still the old one: the 15 s mark has not come */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=") == NULL);
+	t = play_for(t, 1, NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=15") != NULL);
+
+	/* a game that ends writes at once, and the time between games
+	 * does not count */
+	sec_play_stop(t + 100);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=15") != NULL);
+	CHECK(sec_play_tick(t + 600000) == 0);	/* not playing: nothing */
+	CHECK(sec_play_used_s() == 15);
+}
+
+/* a stalled tick counts at most a minute, a clock that jumps does not
+ * count at all */
+static void test_play_tick_cap(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(60) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	sec_play_start(0);
+	CHECK(sec_play_tick(1000) == 0);
+	CHECK(sec_play_used_s() == 1);
+	CHECK(sec_play_tick(1000 + 900000) == 0);	/* a 15 minute stall */
+	CHECK(sec_play_used_s() == 61);			/* one minute */
+	CHECK(sec_play_tick(500) == 0);			/* backwards */
+	CHECK(sec_play_used_s() == 61);
+	sec_play_stop(502);
+}
+
+/* ------------------------------------------------------------- days */
+
+/* a clock that was never set: the count goes on across restarts and a day
+ * never changes by itself */
+static void test_day_unset(void)
+{
+	fresh();
+	sec_clock_override(1000000);	/* 1970 */
+	CHECK(sec_init() == 0);
+	CHECK_STR(sec_test_day(), "unset");
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(60) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	sec_play_start(0);
+	play_for(0, 30, NULL);
+	sec_play_stop(30000);
+	CHECK(sec_play_used_s() == 30);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "day=unset") != NULL);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=30") != NULL);
+
+	/* a restart on the same unset clock keeps today's use */
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_used_s() == 30);
+	CHECK(sec_play_left_s() == 60 * 60 - 30);
+
+	/* setting the time at last does not hand out a second morning */
+	sec_clock_override(NOON);
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_used_s() == 30);
+	CHECK_STR(sec_test_day(), "2026-12-09");
+}
+
+/* the day moves at midnight; a date set back does not start a new day */
+static void test_day_rollover(void)
+{
+	long long late = (long long)mk(2026, 12, 9, 23, 58, 0);
+
+	fresh();
+	sec_clock_override(late);
+	CHECK(sec_init() == 0);
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(10) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	sec_play_start(0);
+	play_for(0, 60, NULL);
+	CHECK(sec_play_used_s() == 60);
+	/* 23:59:00; two minutes later the date has moved. The second that
+	 * straddles midnight belongs to the old day and is dropped with it */
+	sec_clock_override(late + 120);
+	play_for(60000, 5, NULL);
+	CHECK_STR(sec_test_day(), "2026-12-10");
+	CHECK(sec_play_used_s() == 4);
+	CHECK(sec_play_left_s() == 10 * 60 - 4);
+
+	/* an earlier date does not hand out another day */
+	sec_clock_override(late - 3600);
+	play_for(65000, 2, NULL);
+	CHECK_STR(sec_test_day(), "2026-12-10");
+	CHECK(sec_play_used_s() == 6);
+
+	/* what was counted reaches the card when the game ends, and a restart
+	 * on the next day still sees it as today */
+	sec_play_stop(67000);
+	sec_clock_override(late + 130);
+	CHECK(sec_init() == 0);
+	CHECK_STR(sec_test_day(), "2026-12-10");
+	CHECK(sec_play_used_s() == 6);
+
+	/* the clock back to 1970 (a card changed for one never set): the day
+	 * we have is kept, not wiped */
+	sec_clock_override(1000000);
+	CHECK(sec_init() == 0);
+	CHECK_STR(sec_test_day(), "2026-12-10");
+	CHECK(sec_play_used_s() == 6);
+}
+
+/* a usage file that is there but damaged: start from nothing rather than
+ * from a nonsense number */
+static void test_usage_damaged(void)
+{
+	fresh();
+	write_text(SEC_USAGE_FILE, "day=2026-12-09\nused_s=nonsense\n");
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_used_s() == 0);
+	write_text(SEC_USAGE_FILE, "day=2026-12-09\nused_s=-5\n");
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_used_s() == 0);
+	/* a day from the future: no reset backwards */
+	write_text(SEC_USAGE_FILE, "day=2030-01-01\nused_s=99\n");
+	CHECK(sec_init() == 0);
+	CHECK(sec_play_used_s() == 99);
+	CHECK_STR(sec_test_day(), "2030-01-01");
+}
+
+/* a file that cannot be read whole is not written over: a card error must
+ * not throw the parent's setup away */
+static void test_readonly(void)
+{
+	fresh();
+	/* the file is a directory: open() succeeds, read() fails */
+	unlink(SEC_FILE);
+	CHECK(mkdir(SEC_FILE, 0700) == 0);
+	CHECK(sec_init() == -1);
+	CHECK(!sec_test_writable());
+	CHECK(sec_set_pin("1234") == SEC_IO);
+	CHECK(sec_child_set(1) == -1);
+	CHECK(rmdir(SEC_FILE) == 0);
+	CHECK(sec_init() == 0);
+}
+
+/* a PIN whose file has CRLF line ends (an editor on a PC) still works */
+static void test_crlf(void)
+{
+	char hash[65], text[512];
+
+	fresh();
+	hex_of("4321", "ffeeddccbbaa99887766554433221100", 1000, hash);
+	snprintf(text, sizeof(text),
+		 "version=1\r\npin_len=4\r\npin_iters=1000\r\n"
+		 "pin_salt=ffeeddccbbaa99887766554433221100\r\n"
+		 "pin_hash=%s\r\nchild=1\r\nmode=block\r\n", hash);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == 0);
+	CHECK(sec_pin_set());
+	CHECK(sec_child_on());
+	CHECK(sec_verify_pin("4321") == SEC_OK);
+}
+
+/* no limit in force: no counting and no card write at all */
+static void test_play_no_limit(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	sec_play_start(0);
+	play_for(0, 20, NULL);
+	CHECK(sec_play_used_s() == 0);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "used_s=") == NULL);
+	sec_play_stop(20000);
+	CHECK(sec_play_used_s() == 0);
+	CHECK(!sec_limit_locked());
+}
+
+/* a limit that is used up locks the launch */
+static void test_limit_locked(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(!sec_limit_locked());
+	CHECK(sec_limit_set(30) == SEC_OK);
+	CHECK(!sec_limit_locked());	/* child mode is off */
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(!sec_limit_locked());
+	sec_play_start(0);
+	play_for(0, 30 * 60, NULL);
+	CHECK(sec_limit_locked());
+	sec_play_stop(30 * 60 * 1000);
+	CHECK(sec_limit_locked());
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(!sec_limit_locked());
+}
+
+/* ------------------------------------------- time's up: save and resume */
+
+/* the state file the emulator would write, in the child profile's folder */
+static const char *state_path(void)
+{
+	static char path[256];
+
+	snprintf(path, sizeof(path), "%s/game.%d.sav", WORKDIR,
+		 sec_play_limit_slot());
+	return path;
+}
+
+static void test_state_path(void)
+{
+	char path[128], path2[128], tiny[8];
+
+	CHECK(sec_play_limit_slot() == 10);
+	CHECK(sec_play_limit_slot() != 0);
+	CHECK(sec_state_path(path, sizeof(path),
+			     "/share/saves-child/psx/states/game.%d.sav", 10) == 0);
+	CHECK_STR(path, "/share/saves-child/psx/states/game.10.sav");
+	CHECK(sec_state_path(path, sizeof(path), "a%%b%d", 3) == 0);
+	CHECK_STR(path, "a%b3");
+	/* a pattern with no %d is the path as it is (slot 1..9 wording) */
+	CHECK(sec_state_path(path2, sizeof(path2), "/x/y.state", 10) == 0);
+	CHECK_STR(path2, "/x/y.state");
+	/* it will not cut a name short */
+	CHECK(sec_state_path(tiny, sizeof(tiny), "/share/saves/%d.sav", 10) ==
+	      -1);
+}
+
+/* the wait after SAVE_STATE_SLOT: confirmed, still waiting, timed out */
+static void test_wait_state(void)
+{
+	long long t0 = 100000;
+
+	unlink(state_path());
+	CHECK(sec_wait_state(state_path(), t0, t0) == 0);
+	CHECK(sec_wait_state(state_path(), t0, t0 + 4999) == 0);
+	write_text(state_path(), "state");
+	CHECK(sec_wait_state(state_path(), t0, t0 + 1) == 1);
+	unlink(state_path());
+	CHECK(sec_wait_state(state_path(), t0, t0 + 5000) == 2);
+	CHECK(sec_wait_state(state_path(), t0, t0 + 9000) == 2);
+}
+
+/* the note and the one resume: matching game, other game, deleted file,
+ * child mode off, and a restart */
+static void test_resume_record(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	unlink(state_path());
+	CHECK(!sec_resume_pending("nes", "Mario.nes"));
+	CHECK_STR(sec_resume_state(), "");
+	CHECK(sec_resume_done("nes", "Mario.nes") == 0);
+
+	/* the limit's save confirmed: recorded for this game */
+	write_text(state_path(), "state");
+	CHECK(sec_resume_note("nes", "Mario.nes", state_path()) == 0);
+	CHECK(sec_resume_pending("nes", "Mario.nes"));
+	CHECK_STR(sec_resume_state(), state_path());
+	/* another game in the same session is not resumed */
+	CHECK(!sec_resume_pending("snes", "Zelda.sfc"));
+	/* and it is still pending after a restart */
+	CHECK(sec_init() == 0);
+	CHECK(sec_resume_pending("nes", "Mario.nes"));
+	CHECK_STR(sec_resume_state(), state_path());
+	/* loaded once: never again */
+	CHECK(sec_resume_done("nes", "Mario.nes") == 1);
+	CHECK(!sec_resume_pending("nes", "Mario.nes"));
+	CHECK(sec_init() == 0);
+	CHECK(!sec_resume_pending("nes", "Mario.nes"));
+
+	/* the parent deleted the state: the record goes with it */
+	write_text(state_path(), "state");
+	CHECK(sec_resume_note("nes", "Mario.nes", state_path()) == 0);
+	unlink(state_path());
+	CHECK(!sec_resume_pending("nes", "Mario.nes"));
+	CHECK_STR(sec_resume_state(), "");
+	CHECK(sec_init() == 0);
+	CHECK_STR(sec_resume_state(), "");
+
+	/* child mode off: no resume; back on: the same note is not lost by
+	 * the parent's own session */
+	write_text(state_path(), "state");
+	CHECK(sec_resume_note("nes", "Mario.nes", state_path()) == 0);
+	CHECK(sec_child_set(0) == SEC_OK);
+	CHECK(!sec_resume_pending("nes", "Mario.nes"));
+	CHECK(sec_init() == 0);
+	CHECK(!sec_resume_pending("nes", "Mario.nes"));
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_resume_pending("nes", "Mario.nes"));
+	CHECK(sec_resume_done("nes", "Mario.nes") == 1);
+	unlink(state_path());
+}
+
+/* The frontend's whole sequence, with a fake emulator: the old file is
+ * removed, the save is asked for, the file appears and the exit happens at
+ * the banner's 2 s (not before); a save that never lands still exits at the
+ * 5 s wait. */
+static void test_limit_sequence(void)
+{
+	long long t0 = 5000, quit = -1, t;
+	int waited_confirmed = 0, waited_timeout = 0;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_limit_set(1) == SEC_OK);
+	sec_play_start(0);
+	CHECK(sec_play_tick(60000) == SEC_OVER);
+	sec_play_stop(60001);
+
+	/* the emulator writes the state 700 ms after the command */
+	unlink(state_path());
+	for (t = t0; t <= t0 + 6000 && quit < 0; t += 500) {
+		if (t == t0 + 500)
+			write_text(state_path(), "state");
+		switch (sec_wait_state(state_path(), t0, t)) {
+		case 1:
+			waited_confirmed = 1;
+			if (t - t0 >= SEC_LIMIT_BANNER_MS)
+				quit = t;
+			break;
+		case 2:
+			waited_timeout = 1;
+			quit = t;
+			break;
+		}
+	}
+	CHECK(waited_confirmed);
+	CHECK(!waited_timeout);
+	CHECK(quit == t0 + 2000);	/* the banner's time, then out */
+
+	/* a save that never reaches the card: out at the wait's end */
+	unlink(state_path());
+	quit = -1;
+	waited_timeout = 0;
+	for (t = t0; t <= t0 + 7000 && quit < 0; t += 500) {
+		if (sec_wait_state(state_path(), t0, t) == 2) {
+			waited_timeout = 1;
+			quit = t;
+		}
+	}
+	CHECK(waited_timeout);
+	CHECK(quit == t0 + SEC_STATE_WAIT_MS);
+	/* a timed-out save leaves nothing to resume */
+	CHECK(!sec_resume_pending("nes", "Mario.nes"));
+}
+
+int main(void)
+{
+	/* NOON is from mktime, which cannot be a constant initialiser */
+	NOON = mk(2026, 12, 9, 12, 0, 0);
+	sec_clock_override(NOON);
+
+	test_sha256();
+	test_hmac();
+	test_pbkdf2();
+	test_pin();
+	test_pin_iters_kept();
+	test_pin_damaged();
+	test_attempts();
+	test_block_mode();
+	test_allow_mode();
+	test_child_needs_pin();
+	test_save_profile();
+	test_play_limit();
+	test_play_flush();
+	test_play_tick_cap();
+	test_play_no_limit();
+	test_limit_locked();
+	test_state_path();
+	test_wait_state();
+	test_resume_record();
+	test_limit_sequence();
+	test_day_unset();
+	test_day_rollover();
+	test_usage_damaged();
+	test_readonly();
+	test_crlf();
+
+	if (fails) {
+		printf("FAILED: %d check(s)\n", fails);
+		return 1;
+	}
+	printf("all checks passed\n");
+	return 0;
+}

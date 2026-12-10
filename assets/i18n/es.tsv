@@ -1,8 +1,18 @@
 # Spanish - DRAFT, machine-translated; needs native review.
 # key	translation
 "%s"	"%s"
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": se eliminará %d estado guardado (%s). El juego, sus partidas y las del modo infantil se quedan. | "%s": se eliminarán %d estados guardados (%s). El juego, sus partidas y las del modo infantil se quedan.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": el archivo del juego y su imagen se eliminan de X7DATA. Las partidas y los estados guardados se quedan, también los del modo infantil.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": el archivo del juego, su imagen y %d partida o estado guardado (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer. | "%s": el archivo del juego, su imagen y %d partidas y estados guardados (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": la carpeta del juego con todos sus discos, su imagen y %d partida o estado guardado (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer. | "%s": la carpeta del juego con todos sus discos, su imagen y %d partidas y estados guardados (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": la carpeta del juego, con todos sus discos y archivos, y su imagen se eliminan de X7DATA. Las partidas y los estados guardados se quedan, también los del modo infantil.
+%d file, kept apart; nothing here deletes it	%d archivo, guardado aparte; nada de aquí lo elimina | %d archivos, guardados aparte; nada de aquí los elimina
+%d files	1 archivo | %d archivos
 %d Games	1 juego | %d juegos
 %d games	1 juego | %d juegos
+%d old save state deleted: %s freed	%d estado guardado antiguo eliminado: %s liberados | %d estados guardados antiguos eliminados: %s liberados
+%d save states	1 estado guardado | %d estados guardados
+%d saves	1 partida | %d partidas
 %d%% used - %s free	%d%% usado - %s libre
 %d.%d / 5	%d.%d / 5
 %d:%02d:%02d AM	%d:%02d:%02d a. m.
@@ -10,6 +20,8 @@
 %d:%02dAM	%d:%02d a. m.
 %d:%02dPM	%d:%02d p. m.
 %s of %s	%s de %s
+%s used	%s usados
+%s · %d%% of the card	%s · %d %% de la tarjeta
 %s, X7 Game %s	%s, X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- los ajustes de pantalla: brillo, atenuación y suspensión automáticas
 - the per-game choices: emulators and cartridge colors	- las elecciones por juego: emuladores y colores del cartucho
@@ -25,6 +37,7 @@
 < %s >	< %s >
 A game is already running (started from the USB shell?)	Ya hay un juego en ejecución (¿iniciado desde el shell USB?)
 A readout in the corner, in ms	Una lectura en la esquina, en ms
+A: hop. Every hop uses some battery.	A: saltar. Cada salto gasta algo de batería.
 About handheld	Acerca del dispositivo
 All systems	Todos los sistemas
 ALPHABETIC	ALFABÉTICO
@@ -40,23 +53,38 @@ Auto-sleep	Suspensión automática
 Automatic colors for %s: < %s >	Colores automáticos para %s: < %s >
 Automatic colors from the pictures	Colores automáticos a partir de las imágenes
 BACK	ATRÁS
+Back	Volver
 Battery	Batería
+Best: %d	Récord: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Los archivos BIOS son los programas de arranque de las propias consolas. Algunos emuladores los necesitan para ejecutar los juegos de esos sistemas, así que quitarlos puede impedir que esos juegos arranquen. Están en X7DATA/bios.
 Black	Negro
 Blue	Azul
 Blue light care	Protección contra la luz azul
+Books	Libros
 Build number	Número de compilación
 Buttons	Botones
+Cache cleared: %s freed	Caché vaciada: %s liberados
 CANCEL	CANCELAR
 Cancel	Cancelar
 Cartridge colors	Colores del cartucho
 Cartridge colors reset	Colores del cartucho restablecidos
+Catch the lightning bolts to charge up.	Atrapa los rayos para recargar.
+CATEGORY	CATEGORÍA
+CHANGE	CAMBIAR
 Change cartridge color	Cambiar color del cartucho
+Charge Hop	Charge Hop
 Charger	Cargador
 Cheat files go here:	Los archivos de trucos van aquí:
 Cheats	Trucos
 Check and repair it now? It takes about a minute on a big card.	¿Comprobarla y repararla ahora? En una tarjeta grande tarda alrededor de un minuto.
+Checking the card...	Revisando la tarjeta...
+Checking the card... %d%%	Revisando la tarjeta... %d %%
 Child mode	Modo infantil
 Circle	Círculo
+Clear	Vaciar
+Clear the cache	Vaciar la caché
+Clear the cache?	¿Vaciar la caché?
 CLOSE	CERRAR
 Color profiles	Perfiles de color
 Coming soon	Próximamente
@@ -64,6 +92,9 @@ CONFIRM	CONFIRMAR
 Continue	Continuar
 Controls	Controles
 Copy games to X7DATA/roms/<system> on a PC.	Copia juegos en X7DATA/roms/<sistema> desde un PC.
+Could not clear everything: %s freed	No se pudo vaciar todo: %s liberados
+Could not delete every old save state: %s freed	No se pudieron eliminar todos los estados guardados antiguos: %s liberados
+Could not delete every save state: %s freed	No se pudieron eliminar todos los estados guardados: %s liberados
 Could not delete everything of %s	No se pudo eliminar todo de %s
 Could not delete the game.	No se pudo eliminar el juego.
 Could not reset the cartridge colors	No se pudieron restablecer los colores del cartucho
@@ -77,6 +108,8 @@ Could not save the setting.	No se pudo guardar el ajuste.
 Could not set the clock	No se pudo ajustar el reloj
 Could not start the app.	No se pudo iniciar la aplicación.
 Could not start the emulator.	No se pudo iniciar el emulador.
+Counting...	Contando...
+Crash!	¡Choque!
 Cross	Cruz
 Customization	Personalización
 Dark mode	Modo oscuro
@@ -87,9 +120,19 @@ Day	Día
 DEFAULT ORDER	PREDETERMINADO
 DELETE	BORRAR
 Delete	Eliminar
+Delete its save states	Eliminar sus estados guardados
+Delete its save states?	¿Eliminar sus estados guardados?
+Delete old save states	Eliminar estados guardados antiguos
+Delete old save states?	¿Eliminar estados guardados antiguos?
+Delete the game, its saves and states?	¿Eliminar el juego, sus partidas y estados?
+Delete the game, keep its saves	Eliminar el juego, conservar sus partidas
+Delete the game, saves and states	Eliminar el juego, partidas y estados
 Delete this game?	¿Eliminar este juego?
 Deleted %s	%s eliminado
 Deleted %s (gamelist.xml not updated)	%s eliminado (gamelist.xml no actualizado)
+Deleted %s, but not every save could be deleted: %s freed	%s eliminado, pero no se pudieron eliminar todas las partidas: %s liberados
+Deleted %s, its saves and states: %s freed	%s, sus partidas y estados guardados eliminados: %s liberados
+Deleting...	Eliminando...
 Developer	Desarrollador
 Developer options	Opciones de desarrollador
 Developer options are off	Las opciones de desarrollador están desactivadas
@@ -118,18 +161,27 @@ FN + SELECT	FN + SELECT
 FN + START	FN + START
 FN + X	FN + X
 FN + Y	FN + Y
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	En cada juego se quedan los %d estados guardados más recientes y se eliminan los más antiguos: %d archivo, %s. Las partidas y las del modo infantil se quedan. | En cada juego se quedan los %d estados guardados más recientes y se eliminan los más antiguos: %d archivos, %s. Las partidas y las del modo infantil se quedan.
 Forget the colors picked for single games	Olvidar los colores elegidos para juegos individuales
+Free	Libre
 Free memory	Memoria libre
+Free up space	Liberar espacio
+frees %s	libera %s
+Game files	Archivos del juego
 Game info	Información del juego
 gamelist.xml is damaged: rename not saved	gamelist.xml está dañado: cambio de nombre no guardado
 gamelist.xml is too big to edit	gamelist.xml es demasiado grande para editarlo
 Games	Juegos
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Los juegos, las partidas guardadas, los estados guardados, las capturas y los ajustes de los propios emuladores no se tocan.
+GB	GB
 Genre	Género
 Gold	Dorado
 Green	Verde
 Hooray! You are now a developer	¡Bien! Ahora eres desarrollador
+HOP	SALTAR
 Hour	Hora
+I want to play a game!	¡Quiero jugar a un juego!
+KB	KB
 KEEP	MANTENER
 Kernel version	Versión del kernel
 KEYBOARD	TECLADO
@@ -143,48 +195,69 @@ Light mode	Modo claro
 Load	Cargar
 load state	cargar estado
 Loading games...	Cargando juegos...
+Looking at the card...	Leyendo la tarjeta...
 Max	Máximo
+MB	MB
+Memory cards and states named after a disc's id	Tarjetas de memoria y estados con el código de un disco
 Mild	Suave
 Minute	Minuto
 Model	Modelo
 Month	Mes
+Music	Música
 Native Menu	Menú nativo
 Never	Nunca
+New best!	¡Nuevo récord!
 No	No
 No animation	Sin animación
 No apps yet	Aún no hay aplicaciones
 No cheats for this game	No hay trucos para este juego
 No description	Sin descripción
 No games found	No se encontraron juegos
+No games on the card	No hay juegos en la tarjeta
 No games yet	Aún no hay juegos
 No need, you are already a developer	No hace falta, ya eres desarrollador
+No saves on the card	No hay partidas en la tarjeta
 No systems with games	Ningún sistema con juegos
 Not available	No disponible
 Not available yet	Aún no disponible
 NOT NOW	AHORA NO
 Not plugged in	Desconectado
+Not right now!	¡Ahora no!
 Not set	Sin establecer
+Nothing here	Aquí no hay nada
+nothing to clear	nada que vaciar
+nothing to delete	nada que eliminar
 Now set the time	Ahora establece la hora
+of %s · %s free	de %s · %s libres
 Off	Desactivado
+Ok! Fine!	¡Vale! ¡Está bien!
 On	Activado
 OPEN	ABRIR
 Open	Abrir
 OPTIONS	OPCIONES
 Orange	Naranja
 Original	Original
+Other	Otros
 Overwrite slot %d?	¿Sobrescribir la ranura %d?
+Ow! What was that for?	¡Ay! ¿Y eso por qué?
 Pages and consoles open instantly	Las páginas y consolas se abren al instante
 pause	pausar
 Per system	Por sistema
+Photos	Fotos
 Pink	Rosa
+Play a random game from your library	Jugar a un juego al azar de tu biblioteca
 Players	Jugadores
 Plugged in	Conectado
 PM	p. m.
 Preparing memory, the game starts in a few seconds...	Preparando la memoria, el juego empieza en unos segundos...
+Press A to hop	Pulsa A para saltar
+Press A to start	Pulsa A para empezar
 Publisher	Distribuidora
+PUNCH	GOLPEAR
 Purple	Morado
 Quick save	Guardado rápido
 quit the game	salir del juego
+R36S	R36S
 R36SX (plain boot files)	R36SX (archivos de arranque simples)
 R36SX (V2.7 protected boot)	R36SX (arranque protegido V2.7)
 Rating	Valoración
@@ -205,13 +278,22 @@ Reset, but not everything could be saved	Restablecido, pero no se pudo guardar t
 RESULTS	RESULTADOS
 RetroArch menu	Menú de RetroArch
 RetroArch settings reset	Ajustes de RetroArch restablecidos
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	Se eliminan la caché y los registros de RetroArch: %d archivo, %s. Se vuelven a crear cuando hace falta. Las miniaturas, las partidas, los estados guardados y los ajustes se quedan. | Se eliminan la caché y los registros de RetroArch: %d archivos, %s. Se vuelven a crear cuando hace falta. Las miniaturas, las partidas, los estados guardados y los ajustes se quedan.
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Los ajustes de RetroArch vuelven a los de fábrica de la consola: los controles, los atajos y las opciones del menú. El archivo anterior se guarda como retroarch.cfg.old. Los juegos, las partidas guardadas y las opciones de los núcleos no se tocan.
 RetroArch: %s	RetroArch: %s
+Retry	Reintentar
 SAVE	GUARDAR
 Save	Guardar
 save state	guardar estado
+Save states	Estados guardados
+Save states deleted: %s freed	Estados guardados eliminados: %s liberados
 Saved	Guardado
+Saves	Partidas
+Saves %s · save states %s	Partidas %s · estados guardados %s
 Saves and save states are kept.	Las partidas y los estados guardados se conservan.
+Saves of no game	Partidas sin juego
+Saves: %u (%s)   Save states: %u (%s)	Partidas: %u (%s)   Estados: %u (%s)
+Score: %d   Best: %d	Puntos: %d   Récord: %d
 Screen brightness	Brillo de la pantalla
 screenshot	captura de pantalla
 SD card	Tarjeta SD
@@ -237,6 +319,7 @@ Show frame time	Mostrar tiempo de fotograma
 Size: %.1f MB	Tamaño: %.1f MB
 Size: %lld KB	Tamaño: %lld KB
 Size: ?	Tamaño: ?
+Slip through the gaps in the cartridge stacks!	¡Cuélate por los huecos de las pilas de cartuchos!
 Slot %d	Ranura %d
 slot 0	ranura 0
 Smoke	Humo
@@ -244,6 +327,7 @@ SORT	ORDENAR
 SPACE	ESPACIO
 Space	Espacio
 Square	Cuadrado
+START	EMPEZAR
 state slot - / +	ranura de estado - / +
 Status	Estado
 Step 1 of 2	Paso 1 de 2
@@ -265,6 +349,8 @@ The game can't take commands yet.	El juego aún no acepta comandos.
 The game can't take commands: cheats unchanged.	El juego no acepta comandos: trucos sin cambios.
 The game file and its picture are removed from X7DATA.	El archivo del juego y su imagen se eliminan de X7DATA.
 The setting itself, the emulators and the games stay.	El ajuste en sí, los emuladores y los juegos permanecen.
+The storage page could not be drawn.	No se pudo mostrar la página de almacenamiento.
+There are no games in your library yet.	Todavía no hay juegos en tu biblioteca.
 Third party licenses	Licencias de terceros
 this menu	este menú
 This puts these back to what they were when the console was new:	Esto restaura lo que eran cuando la consola era nueva:
@@ -279,10 +365,12 @@ TYPE	ESCRIBIR
 Type a name	Escribe un nombre
 unknown	desconocido
 Up time	Tiempo encendido
+Video	Vídeos
 View power management	Ver gestión de energía
 Which systems have them	Qué sistemas los tienen
 White	Blanco
 X7 Game version	Versión de X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Los archivos propios de X7 Game: los ajustes, las configuraciones de los emuladores, los registros y las cachés en X7DATA/system, y el espacio que el sistema de archivos de la tarjeta se reserva. Para liberar espacio aquí, usa Vaciar la caché en las opciones de la página Almacenamiento (X).
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (tus juegos y partidas) no se cerró correctamente la última vez, por ejemplo porque se agotó la batería o la consola se colgó. Puede estar dañado y los juegos podrían no guardar.
 X7DATA free	X7DATA libre
 X7DATA is almost full: games may not save.	X7DATA está casi lleno: es posible que los juegos no se guarden.

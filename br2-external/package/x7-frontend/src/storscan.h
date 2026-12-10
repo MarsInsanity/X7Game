@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * storscan - what the Settings > Storage page shows: how much of X7DATA
+ * each kind of file takes, the biggest files per category, and the games
+ * with their own files, saves and save states.
+ *
+ * The card can hold thousands of files on a slow SD, so the scan is
+ * incremental: the page calls storscan_step() from its frame loop with a
+ * few milliseconds to spend, and shows the last result from the cache
+ * (/share/system/x7-storage.cache) until the new one is ready.
+ */
+#ifndef X7_STORSCAN_H
+#define X7_STORSCAN_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+/* the bar's categories, in the order the page draws them */
+enum {
+	STORS_GAMES = 0,
+	STORS_SAVES,
+	STORS_PHOTOS,
+	STORS_MUSIC,
+	STORS_VIDEO,
+	STORS_BOOKS,
+	STORS_BIOS,
+	STORS_SYSTEM,
+	STORS_OTHER,
+	STORS_CATS
+};
+
+/* a per-category list is capped so a card full of music cannot eat the
+ * frontend's memory; the totals still count every file */
+#define STORS_MAX_ITEMS		500
+/* the games list: enough for a very large set. Past this the extra games
+ * still count in the Games total but get no row; the per-game list is
+ * capped so the frontend's memory stays bounded. */
+#define STORS_MAX_GAMES		2048
+/* how many directory stamps the cheap "changed?" check keeps */
+#define STORS_MAX_WATCH		64
+
+struct stors_cat {
+	uint64_t bytes;
+	uint32_t files;
+};
+
+struct stors_game {
+	char sys[24];		/* the roms/ folder, e.g. "snes" */
+	char name[96];		/* shown name: file/folder without tags */
+	char file[192];		/* path under /share, file or game folder */
+	char savedir[48];	/* save folder: the rom folder, or a game
+				   folder for a multi-disc game */
+	char key[64];		/* content name RetroArch/PCSX4All use */
+	uint64_t game_bytes;
+	uint64_t save_bytes;
+	uint64_t state_bytes;
+	uint32_t saves;
+	uint32_t states;
+	uint8_t key_prio;	/* which startable file named the key */
+};
+
+struct stors_item {
+	char path[192];		/* path under /share */
+	uint64_t bytes;
+	int64_t mtime;
+};
+
+struct stors_free {
+	uint64_t bytes;
+	uint32_t files;
+};
+
+struct storscan;
+
+/* root: the X7DATA mount point, or NULL for /share (a test build honours
+ * X7FE_ROOT). NULL when memory ran out. */
+struct storscan *storscan_open(const char *root);
+void storscan_close(struct storscan *s);
+
+/* load the last result; 1 when a usable cache was found. The page shows
+ * that at once and starts storscan_start() behind it. */
+int storscan_load_cache(struct storscan *s);
+/* a cheap hint (a few stats): 1 when there is no cache or a watched
+ * directory changed, 0 when the cache is probably still right */
+int storscan_changed(struct storscan *s);
+
+void storscan_start(struct storscan *s);
+/* walk (and then write the cache) for about budget_ms and return; 1 when
+ * all work is complete */
+int storscan_step(struct storscan *s, int budget_ms);
+/* 1 while the scan or its cache write is still in progress */
+int storscan_scanning(const struct storscan *s);
+void storscan_abort(struct storscan *s);
+/* 0..1000, for a quiet progress bar */
+int storscan_progress(const struct storscan *s);
+/* 1 when the last completed scan differed from what was shown before
+ * (and the page should redraw), 0 when it was the same */
+int storscan_take_changed(struct storscan *s);
+
+const struct stors_cat *storscan_cats(const struct storscan *s);
+uint64_t storscan_saves_bytes(const struct storscan *s);
+uint64_t storscan_states_bytes(const struct storscan *s);
+/* within Saves: child mode's own saves (saves-child/, docs/SECURITY.md
+ * 6.2), counted but never given to a game nor deleted by these actions */
+uint64_t storscan_child_bytes(const struct storscan *s);
+uint32_t storscan_child_files(const struct storscan *s);
+uint64_t storscan_used_sum(const struct storscan *s);
+
+/* the games, biggest total (files + saves + states) first */
+int storscan_ngames(const struct storscan *s);
+const struct stors_game *storscan_game(const struct storscan *s, int i);
+
+/* the capped list of a category: PHOTOS newest first, MUSIC, VIDEO,
+ * BOOKS and OTHER biggest first; 0 for the other categories */
+int storscan_nitems(const struct storscan *s, int cat);
+const struct stors_item *storscan_item(const struct storscan *s, int cat, int i);
+
+/* the card numbers, straight from statvfs, never cached */
+int storscan_card(struct storscan *s, uint64_t *total, uint64_t *used,
+		  uint64_t *freeb);
+
+/* write the current result; 1 written, 0 nothing to write or it failed */
+int storscan_save_cache(struct storscan *s);
+
+/* The clean-up actions. Both only ever look under the folders they name,
+ * never follow a link and never cross to another device. dry_run reports
+ * what would go without touching anything; otherwise the files are
+ * removed and the bytes actually freed are reported.
+ *
+ * storscan_clear_cache(): RetroArch's cache and log folders (rebuildable);
+ * never the thumbnails (no network to get them back, and they may be the
+ * user's packs), saves, states, configs, playlists or remaps, and not the
+ * frontend's own storage cache.
+ *
+ * storscan_delete_old_states(): in every game's save states, keeps the
+ * newest `keep` and removes the older ones (RetroArch .state slots and
+ * PCSX4All .sav states), a state's picture (.png) with it; files counts the
+ * states, bytes their pictures too. 0 done, -1 partly (some files may be
+ * gone). */
+int storscan_clear_cache(struct storscan *s, int dry_run,
+			 struct stors_free *freed);
+int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
+			       struct stors_free *freed);
+
+/* One game's save files (STORS_DEL_SAVES) and save states with their
+ * pictures (STORS_DEL_STATES), found by the same rules the scan uses to
+ * give them to the game (so what the page shows is what goes). g is a
+ * game of this scan's result. 0 done, -1 partly or not at all. */
+#define STORS_DEL_SAVES		1
+#define STORS_DEL_STATES	2
+int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
+			       int what, int dry_run, struct stors_free *freed);
+
+#endif

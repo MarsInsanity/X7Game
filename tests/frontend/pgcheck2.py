@@ -1,0 +1,1627 @@
+#!/usr/bin/env python3
+"""
+pgcheck2 - the checks of the phase 2 scenarios (scenarios2.sh): both
+themes on every main page, the Dark mode cards, the brightness and the
+request file, Reduce motion, the clock, the Developer options, the reset
+and the in-game menu.
+
+    pgcheck2.py <snapshot dir> <log dir> <last tree root>
+"""
+import os
+import re
+import sys
+
+OUT, LOG, ROOT = sys.argv[1:4]
+fails = 0
+_cache = {}
+
+
+def q565(r, g, b):
+    """what a colour comes back as through the 565 screen"""
+    r5, g6, b5 = r >> 3, g >> 2, b >> 3
+    return ((r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4),
+            (b5 << 3) | (b5 >> 2))
+
+
+LIGHT = dict(bg=q565(255, 255, 255), ink=q565(0, 0, 0),
+             sel=q565(0xB5, 0xB6, 0xE4), fill=q565(0x4F, 0x43, 0xAE),
+             accent=q565(0x4F, 0x43, 0xAE), surface=q565(0xD9, 0xD9, 0xD9),
+             ink3=q565(0x9A, 0x9A, 0x9A), ink2=q565(0x70, 0x70, 0x70))
+DARK = dict(bg=q565(0x12, 0x12, 0x14), ink=q565(0xF0, 0xF0, 0xF4),
+            sel=q565(0x2D, 0x2A, 0x5A), fill=q565(0x6A, 0x5E, 0xE0),
+            accent=q565(0xB3, 0xAC, 0xFF), surface=q565(0x2C, 0x2C, 0x33),
+            ink3=q565(0x6C, 0x6C, 0x78), ink2=q565(0xA6, 0xA6, 0xB2))
+
+
+def load(name):
+    if name not in _cache:
+        with open(os.path.join(OUT, name + ".ppm"), "rb") as f:
+            data = f.read()
+        parts = data.split(b"\n", 3)
+        assert parts[0] == b"P6" and parts[1] == b"640 480", name
+        _cache[name] = parts[3]
+    return _cache[name]
+
+
+def ck(what, cond):
+    global fails
+    if cond:
+        print("ok: %s" % what)
+    else:
+        print("FAIL: %s" % what)
+        fails += 1
+
+
+def near(px, rgb, tol=8):
+    r0, g0, b0 = rgb
+    n = 0
+    for i in range(0, len(px), 3):
+        if (abs(px[i] - r0) <= tol and abs(px[i + 1] - g0) <= tol
+                and abs(px[i + 2] - b0) <= tol):
+            n += 1
+    return n
+
+
+def region(px, x0, y0, x1, y1):
+    return b"".join(px[(y * 640 + x0) * 3:(y * 640 + x1) * 3]
+                    for y in range(y0, y1))
+
+
+def diff(a, b):
+    return sum(1 for i in range(0, len(a), 3) if a[i:i + 3] != b[i:i + 3])
+
+
+def px_at(img, x, y):
+    i = (y * 640 + x) * 3
+    return (img[i], img[i + 1], img[i + 2])
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def log(name):
+    return read(os.path.join(LOG, name))
+
+
+def frac(img, rgb, tol=3):
+    return near(img, rgb, tol) / (len(img) / 3.0)
+
+
+def white_frac(img):
+    n = 0
+    for i in range(0, len(img), 3):
+        if img[i] >= 250 and img[i + 1] >= 250 and img[i + 2] >= 250:
+            n += 1
+    return n / (len(img) / 3.0)
+
+
+def left_ink(img, theme, x0=440, x1=598, y0=12, y1=38):
+    """the leftmost x of text in the header's status area"""
+    bg = theme["bg"]
+    for x in range(x0, x1):
+        for y in range(y0, y1):
+            p = px_at(img, x, y)
+            if all(abs(p[i] - bg[i]) > 60 for i in range(3)):
+                return x
+    return None
+
+
+def states(tag):
+    out = []
+    for l in (log(tag + ".err") or "").splitlines():
+        m = re.match(r"x7fe: t=(\d+) ms: state (-?\d+) -> (\d+)", l)
+        if m:
+            out.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    return out
+
+
+def durations(tag, state):
+    st = states(tag)
+    d = []
+    for i, (t, _, to) in enumerate(st):
+        if to == state and i + 1 < len(st):
+            d.append(st[i + 1][0] - t)
+    return d
+
+
+def launch_time(tag):
+    m = re.search(r"x7fe: t=(\d+) ms: launching", log(tag + ".err") or "")
+    return int(m.group(1)) if m else None
+
+
+def main():
+    # ============================================================ tours
+    names = ["home", "opt-home", "search", "game", "badge", "opt-game",
+             "colour", "delete", "home2", "apps", "list", "display",
+             "display-end", "system", "time", "pick-date", "pick-date2",
+             "toast", "dev", "reset", "reset-sel", "about", "rename",
+             "licenses", "games-back"]
+    for n in names:
+        L, D = load("L-" + n), load("D-" + n)
+        ck("tour %s: light has the light page (white background)" % n,
+           frac(L, LIGHT["bg"]) > 0.15 or n in ("display",))
+        ck("tour %s: dark has the dark page (near black, no white page)"
+           % n, frac(D, DARK["bg"]) > 0.1 and white_frac(D) < 0.08)
+        ck("tour %s: the two themes differ" % n, diff(L, D) > 30000)
+    L, D = load("L-list"), load("D-list")
+    ck("the list's selection: C_SEL in light, a dark tint of the accent "
+       "in dark", px_at(L, 600, 100) == LIGHT["sel"] and
+       px_at(D, 600, 100) == DARK["sel"])
+    ck("the header buttons L and R keep to the theme",
+       px_at(L, 12, 25) == LIGHT["sel"] and px_at(D, 12, 25) == DARK["sel"])
+    ck("the dark theme's text is near white",
+       near(region(D, 80, 190, 300, 215), DARK["ink"], 24) > 100)
+    ck("dark: the accent is a lighter violet (selected title)",
+       near(region(D, 86, 76, 300, 104), DARK["accent"], 24) > 100)
+    ck("dark: a panel is a slightly lighter surface with a violet edge",
+       near(load("D-opt-home"), DARK["bg"], 3) > 0 and
+       px_at(load("D-opt-home"), 300, 200) == q565(0x1C, 0x1C, 0x22))
+    ck("dark: the keyboard has its own dark panel and keys",
+       px_at(load("D-search"), 320, 439) == q565(0x1E, 0x1E, 0x24) and
+       near(region(load("D-search"), 28, 330, 600, 440),
+            q565(0x3A, 0x3A, 0x42), 3) > 5000)
+    ck("dark: the letter badge is a dark accent tile",
+       px_at(load("D-badge"), 292, 212) == DARK["sel"] and
+       px_at(load("L-badge"), 292, 212) == LIGHT["sel"])
+    ck("dark: the toast is a dark pill",
+       near(region(load("D-toast"), 128, 391, 512, 434), DARK["surface"],
+            3) > 1500 and
+       near(region(load("L-toast"), 128, 391, 512, 434), LIGHT["surface"],
+            8) > 1500)
+    ck("dark: the 3D pages' clear colour is the theme's (Home, the Game "
+       "page, with the models on it)",
+       px_at(load("D-home"), 200, 440) == DARK["bg"] and
+       px_at(load("D-game"), 20, 120) == DARK["bg"])
+
+    # ============================================================ K
+    k = [load("K-0-light"), load("K-1-dark-now"), load("K-1b-dark"),
+         load("K-2-light"), load("K-3-dark"), load("K-4-still-dark"),
+         load("K-5-light"), load("K-6-slide-mid"), load("K-7-close-mid")]
+    cfg = log("k1.cfg") or ""
+    ck("cards: Light mode is chosen first (the left card has the accent "
+       "outline and a tick)",
+       near(region(k[0], 88, 96, 304, 300), LIGHT["accent"], 8) > 200)
+    ck("cards: A picks the other card and the whole frontend is dark "
+       "at once (100 ms later)", frac(k[1], DARK["bg"]) > 0.1 and
+       white_frac(k[1]) < 0.08)
+    ck("cards: dark: the outline moved to the Dark mode card",
+       near(region(k[1], 332, 96, 556, 300), DARK["accent"], 8) > 200)
+    def card_box(img, col, x0, x1):
+        """the outline: its width along the top edge, its height down the
+        middle column (clear of the mock's accent bars)"""
+        ys = [y for y in range(60, 252) if px_at(img, x0 + 104, y) == col]
+        if not ys:
+            return None
+        xs = [x for x in range(x0 - 20, x1) if px_at(img, x, ys[0]) == col]
+        if not xs:
+            return None
+        return (min(xs) - 10, ys[0], max(xs) + 11, ys[-1] + 1)
+
+    for name, img, th, side in (("light chosen", k[0], LIGHT, 0),
+                                ("dark chosen", k[2], DARK, 1)):
+        bx = card_box(img, th["accent"], 92 + side * 248, 320 + side * 248)
+        ck("cards (%s): a landscape 4:3 screen, %s" % (name, bx),
+           bx is not None and
+           abs((bx[2] - bx[0]) * 3 - (bx[3] - bx[1]) * 4) <= 12 and
+           bx[2] - bx[0] > bx[3] - bx[1])
+    ck("cards: the two side by side in the row, the labels under them "
+       "(the row is as tall as before: the brightness bar has not moved)",
+       near(region(k[0], 88, 254, 304, 278), LIGHT["accent"], 40) > 30 and
+       near(region(k[0], 332, 254, 556, 278), LIGHT["ink"], 40) > 30)
+    ck("cards: A again: light", frac(k[3], LIGHT["bg"]) > 0.1 and
+       k[3] != k[1])
+    ck("cards: Right picks Dark, a second Right stays Dark",
+       frac(k[4], DARK["bg"]) > 0.1 and
+       region(k[5], 0, 50, 640, 450) == region(k[4], 0, 50, 640, 450))
+    ck("cards: Left picks Light", frac(k[6], LIGHT["bg"]) > 0.1)
+    ck("cards: saved (theme=dark after the last Right), the user's own "
+       "lines kept", cfg.count("theme=dark\n") == 1 and
+       cfg.startswith("# my settings\nfoo=bar\n"))
+    ck("dark: the shared-axis move fades through the dark background "
+       "(no white in the move)", white_frac(k[8]) < 0.08 and
+       frac(k[8], DARK["bg"]) > 0.3)
+    s0 = load("K-start-dark")
+    s1 = load("K-slide-mid-dark")
+    ck("the saved theme is used from the first page",
+       frac(s0, DARK["bg"]) > 0.1 and white_frac(s0) < 0.02)
+    ck("dark: a slide between tabs has the dark background",
+       white_frac(s1) < 0.02 and frac(s1, DARK["bg"]) > 0.3)
+
+    # ============================================================ B
+    def fill_w(img):
+        return near(region(img, 0, 348, 640, 349), LIGHT["fill"], 8)
+
+    b0, b1 = load("B-0-start"), load("B-1-up")
+    ck("brightness: the bar fills for the state's value (100/255 = 37 %%): "
+       "%d px" % fill_w(b0), 200 < fill_w(b0) < 260)
+    ck("brightness: three Right = +15 %% = %d px more" %
+       (fill_w(b1) - fill_w(b0)), 65 < fill_w(b1) - fill_w(b0) < 100)
+    ck("brightness: a request for 52 % of 10..255 = 137",
+       log("b1.req") == "brightness=137\n")
+    ck("brightness: no knob; the icon is inside the bar, at the left",
+       near(region(b0, 20, 350, 64, 384), (255, 255, 255), 4) > 20)
+    ck("brightness and auto-dim asked together are in one request",
+       log("b2.req") == "brightness=137\ndim_after_s=120\n")
+    ck("a request that x7-hwmon took is not repeated: only the new key",
+       log("b3.req") == "dim_after_s=120\n")
+    b3, b4 = load("B-3-before"), load("B-4-after-fn-vol")
+    ck("FN+VOL (the state file changes): the slider follows (%d -> %d px)"
+       % (fill_w(b3), fill_w(b4)), fill_w(b4) > 560 and fill_w(b3) < 260)
+    ck("... and the Auto-dim and Auto-sleep rows follow the state "
+       "(5 min, 10 min)",
+       diff(region(load("B-3-before"), 400, 400, 640, 448),
+            region(load("B-5-dim-from-state"), 400, 400, 640, 448)) > 20)
+    b7, b8 = load("B-7-zero"), load("B-8-full")
+    ck("brightness: Left at 0 %% stays (only the round end, %d px)" %
+       fill_w(b7), fill_w(b7) < 60)
+    ck("brightness: Right at 100 %% stays full (%d px)" % fill_w(b8),
+       fill_w(b8) > 560)
+    ck("auto-dim: Left from 1 min is 30 s, then Never, then round to "
+       "5 min; the last request wins, merged with the brightness",
+       log("b5.req") == "brightness=255\ndim_after_s=300\n")
+    ck("auto-sleep: the choice, then the list: 30 min = 1800 s",
+       log("b6.req") == "off_after_s=1800\n")
+    ck("auto-sleep: the row says what it does (subtitle)",
+       diff(region(load("B-11-sleep-1min"), 0, 300, 640, 450),
+            region(load("B-13-sleep-30"), 0, 300, 640, 450)) > 20)
+    ck("no state file: the brightness shown is the default (153 = 58 %%): "
+       "%d px" % fill_w(load("B-14-no-state")),
+       330 < fill_w(load("B-14-no-state")) < 375)
+    ck("no state file: auto-dim 1 min -> 2 min asked alone",
+       log("b7.req") == "dim_after_s=120\n")
+    ck("the frontend never writes the saved brightness itself",
+       not os.path.exists(os.path.join(ROOT, "boot", "x7game",
+                                       "brightness")))
+
+    # ============================================================ M
+    def right_edge(img):
+        cols = [x for x in range(640)
+                for y in list(range(120, 230, 4)) + list(range(270, 330, 4))
+                if px_at(img, x, y) != LIGHT["bg"]]
+        return max(cols) + 1 if cols else 0
+
+    m0, m1, m2 = ("M0-mid", "M1-mid", "M2-mid")
+    e0, e1 = right_edge(load(m0)), right_edge(load(m1))
+    ck("reduce motion Off: the tab move is half way at 48 ms (edge %d)"
+       % e0, 0 < e0 < 640)
+    ck("Mild: the tab slide is the same as Off (edge %d, %d)" % (e1, e0),
+       abs(e1 - e0) <= 2)
+    ck("Max: the move is done in the first frame: Apps already there",
+       region(load("M2-mid"), 0, 50, 640, 450) ==
+       region(load("M2-end"), 0, 50, 640, 450) and
+       diff(load("M2-mid"), load("M2-end")) < 300)
+    ck("Off and Mild: the move was still going at 48 ms",
+       diff(load("M0-mid"), load("M0-end")) > 20000 and
+       diff(load("M1-mid"), load("M1-end")) > 20000)
+    sl0, sl1 = durations("m0", 8), durations("m1", 8)
+    ck("a tab slide lasts about 0.3 s, as long with Mild, there is none "
+       "with Max (%s, %s, %s)" % (sl0, sl1, durations("m2", 8)),
+       sl0 and 250 <= sl0[0] <= 400 and sl1 and 250 <= sl1[0] <= 400 and
+       not durations("m2", 8))
+    g0, g1, g2 = durations("m0", 1), durations("m1", 1), durations("m2", 1)
+    ck("opening a system: 0.75 s, at once with Mild and Max "
+       "(%s, %s, %s)" % (g0, g1, g2),
+       g0 and 650 <= g0[0] <= 900 and g1 and g1[0] <= 60 and
+       g2 and g2[0] <= 60)
+    h0, h1, h2 = durations("m0", 3), durations("m1", 3), durations("m2", 3)
+    ck("going back to Home: 0.65 s, at once, at once (%s, %s, %s)" %
+       (h0, h1, h2), h0 and 550 <= h0[0] <= 800 and h1 and
+       h1[0] <= 60 and h2 and h2[0] <= 60)
+    c10, c20 = load("M0-car-1"), load("M0-car-2")
+    c11, c21 = load("M1-car-1"), load("M1-car-2")
+    c12, c22 = load("M2-car-1"), load("M2-car-2")
+    ck("the carousel eases with Off and Mild alike, snaps with Max (the "
+       "picture 32 ms after Right is the settled one)",
+       diff(c10, c20) > 5000 and diff(c11, c21) > 5000 and
+       region(c12, 0, 50, 640, 450) == region(c22, 0, 50, 640, 450))
+    f0 = diff(region(load("M0-f1"), 0, 60, 640, 400),
+              region(load("M0-f2"), 0, 60, 640, 400))
+    f1 = diff(region(load("M1-f1"), 0, 60, 640, 400),
+              region(load("M1-f2"), 0, 60, 640, 400))
+    f2 = diff(region(load("M2-f1"), 0, 60, 640, 400),
+              region(load("M2-f2"), 0, 60, 640, 400))
+    ck("floating: Off and Mild move the console alike, Max not at all "
+       "(%d, %d, %d changed px)" % (f0, f1, f2),
+       f0 > 0 and f1 > 0.7 * f0 and f2 == 0)
+    ll = [launch_time("ml%d" % i) for i in range(3)]
+    st4 = [[t for t, _, to in states("ml%d" % i) if to == 4]
+           for i in range(3)]
+    d = [(ll[i] - st4[i][0]) if ll[i] and st4[i] else None
+         for i in range(3)]
+    crts = [len(re.findall(r"ms: crt", log("ml%d.err" % i) or ""))
+            for i in range(3)]
+    ck("the launch lasts %s ms (Off, Mild, Max): with Mild only the "
+       "cartridge going in (about 0.6 s), skipped with Max" % (d,),
+       all(x is not None for x in d) and d[0] > 1500 and
+       550 <= d[1] <= 680 and d[2] <= 16)
+    ck("CRT frames (launch and return): %s; none with Mild or Max" %
+       (crts,), crts[0] > 10 and crts[1] == 0 and crts[2] == 0)
+    r = [durations("ml%d" % i, 5) for i in range(3)]
+    s2 = [(a, b) for _, a, b in states("ml2")]
+    ck("the return lasts %s ms: with Mild only the cartridge coming out "
+       "(about 0.6 s); with Max not one frame of it (the launch goes "
+       "straight to the Game page: %s)"
+       % (r[:2], s2), r[0] and r[1] and r[0][0] > 1200 and
+       550 <= r[1][0] <= 680 and not r[2] and
+       (4, 2) in s2 and all(b != 5 for _, b in s2))
+    cfg = log("m9.cfg") or ""
+    ck("the Reduce motion row: Right, Right, then the list chose Mild: "
+       "reduce_motion=1 saved once",
+       cfg.count("reduce_motion=1\n") == 1 and
+       cfg.count("reduce_motion") == 1)
+    ml = load("M-row-list")
+    ck("with Max on, the list opened at once (the radio page is up)",
+       near(region(ml, 8, 50, 480, 66), LIGHT["accent"], 40) > 15)
+
+    # ============================================================ C
+    c0, c1_ = load("C-0-time"), load("C-1-24h")
+    cfg = log("c1.cfg") or ""
+    ck("header clock: AM/PM at first, 24-hour after the toggle",
+       left_ink(c0, LIGHT) is not None and
+       left_ink(c1_, LIGHT) is not None and
+       left_ink(c1_, LIGHT) - left_ink(c0, LIGHT) > 12)
+    ck("the Time row follows the toggle (no AM/PM)",
+       diff(region(c0, 400, 122, 640, 174),
+            region(c1_, 400, 122, 640, 174)) > 40)
+    # the 24-hour row's ripple (A on it) is still up in the first
+    # picture: its band (the focused row) is left aside
+    band = [y for y in range(174, 450) if px_at(c1_, 3, y) == LIGHT["sel"]]
+    r0, r1 = (band[0], band[-1] + 1) if band else (0, 0)
+    c2_ = load("C-2-24h-later")
+    rest = [y for y in range(174, 450) if not r0 <= y < r1]
+    ck("the Time row is live: it changes every second (the rest the "
+       "same, the pressed row %d..%d aside)" % (r0, r1),
+       diff(region(c1_, 400, 122, 640, 174),
+            region(c2_, 400, 122, 640, 174)) > 20 and
+       all(region(c2_, 0, y, 640, y + 1) == region(c1_, 0, y, 640, y + 1)
+           for y in rest))
+    ck("toggled back: the AM/PM clock again", left_ink(load("C-3-12h"),
+       LIGHT) == left_ink(c0, LIGHT))
+    ck("clock_24h saved (the four presses end with 0)",
+       cfg.count("clock_24h=0\n") == 1)
+    e = log("c2.err") or ""
+    sets = re.findall(r"x7fe: clock set (.*)", e)
+    ck("the date picker: 2027-05-31 with the time of day kept (%s)" %
+       (sets[:1],), len(sets) == 2 and
+       re.match(r"^2027-05-31 10:11:\d\d$", sets[0]) is not None)
+    ck("the time picker: 15:00:00 on the same date (%s)" % (sets[1:],),
+       len(sets) == 2 and sets[1] == "2027-05-31 15:00:00")
+    ck("the clock file holds the last one, one line, YYYY-MM-DD HH:MM:SS",
+       log("c2.clock") == "2027-05-31 15:00:00\n")
+    ck("... no temporary file next to it",
+       (log("c2.ls") or "").split() == ["clock"])
+    ck("a toast says the time is set", near(region(load("C-9-time-set"),
+       128, 391, 512, 434), LIGHT["surface"], 8) > 1500)
+    ck("the Date row shows the new date",
+       diff(region(load("C-6-date-set"), 400, 70, 640, 122),
+            region(load("C-0-time"), 400, 70, 640, 122)) > 20)
+    pk = re.findall(r"x7fe: pick (.*)", log("c3.err") or "")
+    ck("picker: the date starts at the clock, Month wraps 1 -> 12, Day "
+       "wraps 1 -> 31, a shorter month cuts the day (%s)" % (pk,),
+       pk[:1] == ["date 2026-03-04"] and "date 2026-12-04" in pk and
+       "date 2026-12-31" in pk and pk[-1] == "date 2026-11-30")
+    ck("a cancelled picker sets nothing (no clock set line)",
+       "clock set" not in (log("c3.err") or ""))
+    pk4 = re.findall(r"x7fe: pick (.*)", log("c4.err") or "")
+    n4 = load("C-14-not-set")
+    ck("the clock was never set (before 2025): 'Not set' on both rows, "
+       "no time in the header",
+       left_ink(n4, LIGHT) is not None and left_ink(n4, LIGHT) > 520 and
+       near(region(n4, 480, 70, 640, 174), LIGHT["ink2"], 24) > 20)
+    ck("... the picker then starts at 2025-01-01 (%s)" % (pk4,),
+       pk4[:1] == ["date 2025-01-01"])
+    e5 = log("c5.err") or ""
+    ck("no /boot/x7game: the clock is set, the toast says it is not saved",
+       "x7fe: clock set" in e5 and
+       not os.path.exists(os.path.join(ROOT, "boot", "x7game", "clock")) and
+       diff(region(load("C-16-not-saved"), 128, 391, 512, 434),
+            region(load("C-9-time-set"), 128, 391, 512, 434)) > 40)
+
+    # ======================================================= developer
+    v0, v1, v2 = (load("V-0-dev"), load("V-1-frametime"), load("V-2-back"))
+    cfg = log("d1.cfg") or ""
+    box = (540, 36, 636, 50)
+    ck("frame time: nothing in the corner before it is switched on",
+       near(region(v0, *box), LIGHT["bg"], 2) == 96 * 14)
+    ck("frame time: a readout in the corner a second after (on the "
+       "Developer options page)",
+       near(region(v1, *box), LIGHT["bg"], 2) < 96 * 14 - 30)
+    ck("frame time: also on the page below, after B",
+       near(region(v2, *box), LIGHT["bg"], 2) < 96 * 14 - 30)
+    ck("dev_frametime=1 saved, dev_options kept on",
+       cfg.count("dev_frametime=1\n") == 1 and "dev_options=1" in cfg)
+    cfg = log("d2.cfg") or ""
+    ck("Turn off developer options: dev_options=0 saved, the readout "
+       "goes (it was on)", "dev_options=0\n" in cfg and
+       near(region(load("V-3-off"), *box), LIGHT["bg"], 2) == 96 * 14)
+
+    # ============================================================ R
+    before = log("r.cfg.before") or ""
+    gb = log("r.games.before") or ""
+    ck("reset: the confirmation asks first, Cancel is picked",
+       near(region(load("R-0-confirm"), 60, 344, 580, 380), DARK["sel"],
+            3) > 6000 and
+       near(region(load("R-0-confirm"), 60, 384, 580, 416), DARK["sel"],
+            3) < 200)
+    ck("reset: the dark theme is on while asking (the seed said so)",
+       frac(load("R-0-confirm"), DARK["bg"]) > 0.1)
+    ck("reset, cancelled: nothing changed in either settings file, no "
+       "request", log("r1.cfg") == before and log("r1.games") == gb)
+    ck("reset: the second row picks Reset",
+       near(region(load("R-2-reset-picked"), 60, 384, 580, 416),
+            DARK["sel"], 3) > 6000)
+    cfg = log("r2.cfg") or ""
+    ck("reset: every setting of x7-settings.cfg is gone (theme, motion, "
+       "clock format, device name, developer options, the unknown "
+       "one too); the comment stays", cfg == "# my settings\n")
+    ck("reset: the per-game choices are gone, the unknown line and the "
+       "comment stay",
+       log("r2.games") == "# frontend choices\nfuture\t*\tfuturekey\t1\n")
+    ck("reset: the display settings go back by request: 153, 1 min, never",
+       log("r2.req") == "brightness=153\ndim_after_s=60\noff_after_s=0\n")
+    ck("reset: games and saves are still there",
+       "mario.smc" in (log("r2.roms") or "") and
+       "sonic.smc" in (log("r2.roms") or ""))
+    a = load("R-3-after")
+    ck("reset: everything is live at once: light theme again, toast "
+       "'Settings reset'", frac(a, LIGHT["bg"]) > 0.3 and
+       near(region(a, 128, 391, 512, 434), LIGHT["surface"], 8) > 1500)
+    ck("reset: Developer options gone from System (no row)",
+       diff(region(a, 0, 70, 640, 400),
+            region(load("L-system"), 0, 70, 640, 400)) > 100)
+
+    # ============================================================ F
+    for T, th in (("L", LIGHT), ("D", DARK)):
+        top = load("F-%s-top" % T)
+        sl = load("F-%s-slots" % T)
+        ck("in-game menu (%s): a menu over the dimmed game, the selected "
+           "row in the theme's accent fill" % T,
+           near(region(top, 0, 40, 300, 300), th["fill"], 3) > 3000)
+        ck("in-game menu (%s): the slots page is drawn" % T,
+           diff(top, sl) > 3000)
+    lt, dt = load("F-L-top"), load("F-D-top")
+    ck("in-game menu: the dark theme's panel is darker than the light "
+       "one's", sum(region(dt, 10, 300, 290, 440)) <
+       sum(region(lt, 10, 300, 290, 440)) - 100000)
+    ck("in-game menu: the dark theme's selected row is the lighter "
+       "violet fill", near(region(dt, 0, 40, 300, 300), DARK["fill"], 3)
+       > 3000 and near(region(dt, 0, 40, 300, 300), LIGHT["fill"], 3) < 50)
+    ck("with the raw pad grabbed: active=1 and the pending brightness in "
+       "one request", log("fn_raw.req") in ("active=1\nbrightness=164\n",))
+    ck("with x7-padd (no raw grab): no active line, the brightness as "
+       "asked", log("fn_pad.req") == "brightness=164\n")
+    ck("active=1 again once a second has passed (the first was taken)",
+       log("fn_raw2.req") == "active=1\n")
+    ck("active=1 at most once a second (taken, then keys within the "
+       "second: no new request)", (log("fn_raw3.req") or "").strip() ==
+       "none")
+
+    # ============================================== round 3: the mirror
+    def dark_page(img):
+        return frac(img, DARK["bg"]) > 0.1 and white_frac(img) < 0.08
+
+    def light_page(img):
+        return frac(img, LIGHT["bg"]) > 0.3
+
+    h0 = load("H-0-loading-dark")
+    ck("theme copy dark: the loading screen is dark (with its line)",
+       frac(h0, DARK["bg"]) > 0.95 and white_frac(h0) < 0.01 and
+       near(region(h0, 200, 225, 440, 255), DARK["ink2"], 24) > 50)
+    ck("theme copy dark: the X7DATA question is dark",
+       dark_page(load("H-1-repair-dark")) and
+       diff(load("H-1-repair-dark"), h0) > 5000)
+    ck("... X7DATA says light (no theme line): light once it is read",
+       light_page(load("H-2-x7data-light")))
+    ck("... and the copy is rewritten: 'light' (%r)" % log("h1.theme"),
+       log("h1.theme") == "light\n")
+    ck("... no temporary file left beside it (%r)" % log("h1.ls"),
+       (log("h1.ls") or "").split() == ["theme"])
+    ck("copy and X7DATA both dark: dark from the first frame to the end",
+       dark_page(load("H-3-loading-dark2")) and
+       dark_page(load("H-4-repair-dark2")) and
+       dark_page(load("H-5-x7data-dark")))
+    ck("... the copy is not written again (mtime still 2001: %s)" %
+       (log("h2.mtime") or "").strip(),
+       int((log("h2.mtime") or "0").strip() or 0) < 1000000000)
+    ck("garbage in the copy ('Dark mode'): light, the file left alone",
+       light_page(load("H-6-loading-garbage-light")) and
+       frac(load("H-6-loading-garbage-light"), LIGHT["bg"]) > 0.95 and
+       log("h3.theme") == "Dark mode\n")
+    ck("no copy, X7DATA dark: light loading screen, then dark, and the "
+       "copy is made (%r)" % log("h4.theme"),
+       light_page(load("H-7-loading-nocopy-light")) and
+       dark_page(load("H-8-x7data-dark")) and
+       log("h4.theme") == "dark\n")
+    ck("the Display page's choice goes to the copy (k1 ends dark: %r)"
+       % log("k1.theme"), log("k1.theme") == "dark\n")
+    ck("the theme of X7DATA goes to the copy at the start (k2: %r)"
+       % log("k2.theme"), log("k2.theme") == "dark\n")
+    ck("the reset puts the copy back to light (%r)" % log("r2.theme"),
+       log("r2.theme") == "light\n")
+
+    # ===================================== round 3: the slider follows
+    def fw(name):
+        return fill_w(load(name))
+
+    ck("asked 80 %% from the page: the slider at 80 %% (%d px)" %
+       fw("B-15-asked-80"), 455 < fw("B-15-asked-80") < 495)
+    ck("taken by x7-hwmon, then FN+VOL to 40 %%: the slider follows "
+       "(%d px)" % fw("B-16-fn-vol-40-after-own-ask"),
+       235 < fw("B-16-fn-vol-40-after-own-ask") < 270)
+    ck("... and Right from there is 45 %% (%d px), asked as 120 (%r)" %
+       (fw("B-17-right-45"), log("b8.req")),
+       263 < fw("B-17-right-45") < 298 and log("b8.req") ==
+       "brightness=120\n")
+    ck("the same after Reset all settings: FN+VOL to 40 %% shows (%d px)"
+       % fw("B-18-fn-vol-40-after-reset"),
+       235 < fw("B-18-fn-vol-40-after-reset") < 270)
+
+    # ======================================== round 3: the time pickers
+    def sets_of(tag):
+        return re.findall(r"x7fe: clock set (.*)", log(tag + ".err") or "")
+
+    def picks_of(tag):
+        return re.findall(r"x7fe: pick (.*)", log(tag + ".err") or "")
+
+    p2 = picks_of("c2")
+    ck("12-hour clock: the time picker has hour, minute and AM/PM, from "
+       "10:11 AM to 03:00 PM (%s ... %s)" %
+       ([x for x in p2 if x.startswith("time")][:1], p2[-1:]),
+       "time 10:11 AM" in p2 and p2[-1] == "time 03:00 PM")
+    a12, a24 = load("C-7-time-picker-12h"), load("C-17-time-picker-24h")
+    ck("12-hour: three fields (the third, AM/PM, at the right); 24-hour: "
+       "two", near(region(a12, 470, 140, 524, 310), LIGHT["bg"], 2) <
+       54 * 170 - 500 and
+       near(region(a24, 470, 140, 524, 310), LIGHT["bg"], 2) == 54 * 170)
+    p6, s6 = picks_of("c6"), sets_of("c6")
+    ck("24-hour clock: hour and minute, 10:11 -> 15:00 (%s, %s)" %
+       (p6[:1], s6), p6[:1] == ["time 10:11"] and
+       s6 == ["2026-03-04 15:00:00"])
+    p7, s7 = picks_of("c7"), sets_of("c7")
+    ck("12-hour: 12 AM is 00:11, 12 PM is 12:11 (%s)" % (s7,),
+       "time 12:11 AM" in p7 and "time 12:11 PM" in p7 and
+       s7 == ["2026-03-04 00:11:00", "2026-03-04 12:11:00"])
+    p8, s8 = picks_of("c8"), sets_of("c8")
+    ck("clock never set: A on Time opens the date (2025-01-01) first, "
+       "then the time on the same page (%s, %s)" % (p8, s8),
+       p8[:1] == ["date 2025-01-01"] and "time 12:00 AM" in p8 and
+       p8[-1] == "time 01:00 AM" and len(s8) == 2 and
+       re.match(r"^2025-01-01 00:00:\d\d$", s8[0]) is not None and
+       s8[1] == "2025-01-01 01:00:00")
+    ck("... the breadcrumb says Time in both steps (unchanged)",
+       diff(region(load("C-20-unset-time-opens-date"), 0, 44, 640, 70),
+            region(load("C-21-then-the-time"), 0, 44, 640, 70)) == 0)
+    ck("... the title and the step counter change from step 1 to step 2",
+       diff(region(load("C-20-unset-time-opens-date"), 0, 76, 640, 110),
+            region(load("C-21-then-the-time"), 0, 76, 640, 110)) > 20)
+    p9 = picks_of("c9")
+    ck("years 2025 to 2037, wrapping both ways (%s)" % (p9,),
+       p9 == ["date 2026-03-04", "date 2025-03-04", "date 2037-03-04",
+              "date 2025-03-04"] and not sets_of("c9"))
+
+    # ==================================== round 3: the frame time corner
+    def reports(tag):
+        out = {}
+        for l in (log(tag + ".err") or "").splitlines():
+            m = re.match(r"x7fe: t=(\d+) s: (\d+) frames, (\d+) redrawn,"
+                         r".* (\d+) full$", l)
+            if m:
+                out[int(m.group(1))] = (int(m.group(2)), int(m.group(3)),
+                                        int(m.group(4)))
+        return out
+
+    rp = reports("d3")
+    home = [rp.get(t) for t in (2, 3, 4)]
+    page = [rp.get(t) for t in (7, 8)]
+    ck("frame time on Home: no whole frame in the seconds it updates "
+       "(frames, redrawn, full: %s)" % (home,),
+       all(x and x[2] == 0 for x in home))
+    ck("frame time on the Settings list: one small redraw a second, no "
+       "whole frame (%s)" % (page,),
+       all(x and x[2] == 0 and 1 <= x[1] <= 3 for x in page))
+    BOX = (570, 36, 640, 50)
+
+    def masked(img):
+        b = bytearray(img)
+        for y in range(BOX[1], BOX[3]):
+            i = (y * 640 + BOX[0]) * 3
+            b[i:i + (BOX[2] - BOX[0]) * 3] = bytes((BOX[2] - BOX[0]) * 3)
+        return bytes(b)
+
+    for n in ("V-4-home-readout", "V-5-page-readout"):
+        a, f = load(n), load(n + "-full")
+        ck("%s: the readout is up" % n,
+           near(region(a, *BOX), LIGHT["bg"], 2) < 70 * 14 - 30)
+        ck("%s: the same picture as with every frame drawn whole (the "
+           "digits aside: %d px differ)" % (n, diff(masked(a), masked(f))),
+           masked(a) == masked(f))
+
+    # =========================================================== CU
+    def hue_count(img, kind, box=(200, 60, 440, 350)):
+        """the centred cartridge's red (automatic, from the red label)
+        or blue (Mario's own choice) pixels"""
+        n = 0
+        for y in range(box[1], box[3], 2):
+            for x in range(box[0], box[2], 2):
+                r, g, b = px_at(img, x, y)
+                if kind == "red" and r > g + 60 and r > b + 60:
+                    n += 1
+                elif kind == "blue" and b > r + 50 and b > g + 20:
+                    n += 1
+        return n
+
+    # the red label shows on every cartridge (about 2900 px); a red shell
+    # (the automatic colour) makes it over 8000
+    RED_SHELL, RED_LABEL = 8000, 5000
+
+    def has(text, line):
+        return line in (text or "").splitlines()
+
+    for m in ("all", "off", "peron", "peroff"):
+        ma, so = load("CU-mode-%s-mario" % m), load("CU-mode-%s-sonic" % m)
+        on = m in ("all", "peron")
+        ck("mode %s: Mario keeps his own colour, blue (%d blue, %d red px)"
+           % (m, hue_count(ma, "blue"), hue_count(ma, "red")),
+           hue_count(ma, "blue") > 3000 and
+           hue_count(ma, "red") < RED_LABEL)
+        ck("mode %s: Sonic (no colour of his own) is %s (%d red px)" %
+           (m, "red, from his picture" if on else "the original",
+            hue_count(so, "red")),
+           hue_count(so, "red") > RED_SHELL if on else
+           hue_count(so, "red") < RED_LABEL)
+    ck("the old file (auto_colors=on, no mode) reads as All systems: the "
+       "same pictures as Per system with SNES on",
+       hue_count(load("CU-mode-all-sonic"), "red") > RED_SHELL)
+    g = log("cu_live.games") or ""
+    ck("the mode chosen on the page (All systems) is saved (%r)" % g,
+       has(g, "*\t*\tauto_colors\ton") and g.count("auto_colors") == 1)
+    ck("... and the carousel follows at once: Sonic red (%d -> %d px), "
+       "Mario still blue (%d)" % (hue_count(load("CU-live-sonic-before"),
+                                            "red"),
+                                  hue_count(load("CU-live-sonic-after"),
+                                            "red"),
+                                  hue_count(load("CU-live-mario-after"),
+                                            "blue")),
+       hue_count(load("CU-live-sonic-before"), "red") < RED_LABEL and
+       hue_count(load("CU-live-sonic-after"), "red") > RED_SHELL and
+       hue_count(load("CU-live-mario-after"), "blue") > 3000)
+    ck("the page: the choice says Off, then All systems",
+       diff(load("CU-L-page-off"), load("CU-L-page-all")) > 100)
+    for T, th in (("L", LIGHT), ("D", DARK)):
+        pg = load("CU-%s-page" % T)
+        ck("Customization %s: the page in its theme, with the Systems row "
+           "(Per system)" % T, (frac(pg, th["bg"]) > 0.3) and
+           diff(pg, load("CU-%s-systems" % T)) > 3000)
+        ck("Customization %s: the systems list switches one on" % T,
+           diff(load("CU-%s-systems" % T),
+                load("CU-%s-systems-first-on" % T)) > 100 and
+           has(log("cu_sys%s.games" % T), "snes\t*\tauto_colors\ton"))
+        rc = load("CU-%s-reset-confirm" % T)
+        ck("Customization %s: the reset asks first, Cancel picked" % T,
+           near(region(rc, 60, 300, 580, 330), th["sel"], 3) > 3000)
+        sl = load("CU-%s-settings-list" % T)
+        ck("Settings list %s: Customization with its icon between Display "
+           "and Security" % T,
+           near(region(sl, 0, 50, 640, 450), th["accent"], 40) > 50)
+    before = log("cu.games.before") or ""
+    ck("reset cartridge colors, Cancel: the file is as it was",
+       log("cu_cancel.games") == before)
+    after = log("cu_reset.games") or ""
+    ck("reset cartridge colors: only the games' color lines are gone "
+       "(%r)" % after,
+       after == "".join(l for l in before.splitlines(True)
+                        if "\tcolor\t" not in l))
+    ck("... the toast says so, and Mario follows the setting at once (blue "
+       "%d -> red %d px)" % (hue_count(load("CU-reset-mario-before"),
+                                       "blue"),
+                              hue_count(load("CU-reset-mario-after"),
+                                        "red")),
+       hue_count(load("CU-reset-mario-before"), "blue") > 3000 and
+       hue_count(load("CU-reset-mario-after"), "red") > RED_SHELL and
+       near(region(load("CU-L-reset-toast"), 128, 391, 512, 434),
+            LIGHT["surface"], 8) > 1500)
+    ga, go, gp = (log("cut_%s.games" % m) or "" for m in
+                  ("all", "off", "peron"))
+    ck("Home's switch, All -> SNES off: Per system, every other system on "
+       "(%r)" % ga, has(ga, "*\t*\tauto_colors\tsystem") and
+       "snes\t*\tauto_colors" not in ga and
+       has(ga, "psx\t*\tauto_colors\ton") and
+       has(ga, "fbneo\t*\tauto_colors\ton"))
+    ck("Home's switch, Off -> SNES on: Per system, only SNES (%r)" % go,
+       has(go, "*\t*\tauto_colors\tsystem") and
+       has(go, "snes\t*\tauto_colors\ton") and
+       go.count("auto_colors") == 2)
+    ck("Home's switch, Per system: SNES's own switch only (%r)" % gp,
+       has(gp, "*\t*\tauto_colors\tsystem") and
+       "snes\t*\tauto_colors" not in gp and
+       has(gp, "psx\t*\tauto_colors\ton"))
+    ck("Home's switch: its row names the system and changes On/Off",
+       diff(load("CU-auto-row-all"), load("CU-auto-row-all-after")) > 30)
+    ck("Reset all settings clears the per-system switches too",
+       "auto_colors" not in (log("r2.games") or "x"))
+
+    # =========================================================== MM
+    ck("Mild: the consoles still float (%d px change on idle Home)" %
+       diff(region(load("MM-float-1"), 0, 60, 640, 400),
+            region(load("MM-float-2"), 0, 60, 640, 400)),
+       diff(region(load("MM-float-1"), 0, 60, 640, 400),
+            region(load("MM-float-2"), 0, 60, 640, 400)) > 500)
+    slides = [len([1 for _, a, b in states("mm_moves%d" % lv) if b == 8])
+              for lv in (0, 1)]
+    ck("moves (Off, Mild): %s; with Mild the two tab slides only, no "
+       "page push or pop" % (slides,), slides == [6, 4])
+    for n in ("push", "pop"):
+        a1, a2 = load("MM-1-%s-first" % n), load("MM-1-%s-rest" % n)
+        o1, o2 = load("MM-0-%s-first" % n), load("MM-0-%s-rest" % n)
+        ck("Mild: the page %s is there in its first frame (Off: still "
+           "moving, %d px)" % (n, diff(region(o1, 0, 50, 640, 480),
+                                       region(o2, 0, 50, 640, 480))),
+           region(a1, 0, 50, 640, 480) == region(a2, 0, 50, 640, 480) and
+           diff(region(o1, 0, 50, 640, 480),
+                region(o2, 0, 50, 640, 480)) > 3000)
+    ck("Mild: the tab slide has its middle frame",
+       diff(load("MM-1-tab-mid"), load("MM-0-tab-mid")) < 2000 and
+       right_edge(load("MM-1-tab-mid")) < 640)
+    go1 = durations("mm_moves1", 1)
+    ck("Mild: a system opens at once (%s)" % (go1,), go1 and go1[0] <= 60)
+    rows = [region(load("MM-row-%s" % n), 0, 50, 380, 450)
+            for n in ("off", "mild", "max")]
+    ck("the Reduce motion row says what each level does (three different "
+       "subtitles)", rows[0] != rows[1] and rows[1] != rows[2] and
+       rows[0] != rows[2])
+
+    # =========================================================== GI
+    def stars_of(img, th):
+        """the five stars under the name: 'F' full, 'H' half, 'E' empty"""
+        acc, ink3 = th["accent"], th["ink3"]
+        xs = [x for y in range(397, 412) for x in range(60, 580)
+              if px_at(img, x, y) in (acc, ink3)]
+        if not xs:
+            return ""
+        # the leftmost exact pixel is two in from the star's box (its tip
+        # is anti-aliased); the half star splits at 6 of its 13 px
+        x0, out = min(xs) - 2, ""
+        for i in range(5):
+            bx, cy = x0 + i * 16, 405
+            l, r = px_at(img, bx + 4, cy), px_at(img, bx + 7, cy)
+            out += ("F" if l == acc and r == acc else
+                    "H" if l == acc and r == ink3 else
+                    "E" if l == ink3 and r == ink3 else "?")
+        return out
+
+    def ink_rows(img, col, y0, y1, tol=40):
+        return [y for y in range(y0, y1)
+                if near(region(img, 60, y, 580, y + 1), col, tol) > 0]
+
+    for T, th in (("L", LIGHT), ("D", DARK)):
+        mario, sonic = load("GI-%s-mario-line" % T), load("GI-%s-sonic-line" % T)
+        zelda = load("GI-%s-zelda-noline" % T)
+        ck("GI %s: Mario 0.55 = 3 stars (%s), then the year and the genre"
+           % (T, stars_of(mario, th)), stars_of(mario, th) == "FFFEE" and
+           near(region(mario, 60, 395, 580, 413), th["ink2"], 30) > 100)
+        ck("GI %s: Sonic 0.65 = 3.5 stars (%s)" % (T, stars_of(sonic, th)),
+           stars_of(sonic, th) == "FFFHE")
+        ck("GI %s: Zelda has no metadata: no line at all" % T,
+           near(region(zelda, 0, 395, 640, 415), th["bg"], 2) == 640 * 20)
+        nm, nz = (ink_rows(mario, th["ink"], 360, 394),
+                  ink_rows(zelda, th["ink"], 360, 394))
+        ck("GI %s: the name stays where it is with or without the line "
+           "(rows %s..%s and %s..%s)" % (T, nm[:1], nm[-1:], nz[:1],
+                                         nz[-1:]),
+           nm and nz and nm[0] == nz[0])
+        ck("GI %s: the line stays clear of the hints (nothing of it below "
+           "y 415)" % T, region(mario, 0, 415, 640, 448) ==
+           region(zelda, 0, 415, 640, 448))
+        op = load("GI-%s-options" % T)
+        ck("GI %s: Options: 'Game info' is the first row, picked" % T,
+           near(region(op, 100, 0, 540, 480), th["sel"], 3) > 5000)
+        top, scr = load("GI-%s-info-top" % T), load("GI-%s-info-scrolled" % T)
+        end = load("GI-%s-info-end" % T)
+        ck("GI %s: the info page in its theme, the title and the "
+           "description up" % T,
+           (frac(top, th["bg"]) > 0.6) and
+           near(region(top, 30, 88, 610, 446), th["ink"], 40) > 2000 and
+           near(region(top, 30, 52, 200, 80), th["accent"], 40) > 30)
+        ck("GI %s: Down scrolls the description, R2 to the rows at the "
+           "end (Rating with its stars)" % T,
+           diff(top, scr) > 2000 and diff(scr, end) > 2000 and
+           near(region(end, 300, 88, 610, 446), th["accent"], 3) > 40)
+        ck("GI %s: B goes back to the Options panel" % T,
+           diff(load("GI-%s-back-options" % T), op) < 300)
+        so = load("GI-%s-info-sonic" % T)
+        ck("GI %s: no description: 'No description' (greyed), the rows "
+           "that exist (Rating, Released)" % T,
+           near(region(so, 30, 110, 610, 150), th["ink3"], 30) > 50 and
+           near(region(so, 300, 140, 610, 446), th["accent"], 3) > 40)
+        zi = load("GI-%s-info-zelda" % T)
+        ck("GI %s: nothing known: the title and 'No description' only" % T,
+           near(region(zi, 300, 150, 610, 446), th["accent"], 3) == 0)
+
+    # =========================================================== OV
+    def fill_top(img, th):
+        for y in range(150, 330):
+            if px_at(img, 586, y) == th["fill"]:
+                return y
+        return None
+
+    def pill_px(img, th):
+        return sum(1 for y in range(150, 330) for x in range(580, 624)
+                   if px_at(img, x, y) in (th["surface"], th["fill"]))
+
+    for T, th in (("L", LIGHT), ("D", DARK)):
+        for pg in ("home", "page"):
+            n = "OV-%s-%s-" % (T, pg)
+            ld = lambda s: load(n + s)
+            ck("%s: no pill before a step (the file left from before is "
+               "not a step)" % n[:-1], pill_px(ld("none"), th) < 60)
+            t40, t80 = fill_top(ld("vol-40"), th), fill_top(ld("vol-80-update"),
+                                                            th)
+            ck("%s: the pill at the right edge, the level from the bottom "
+               "(40 %%: top %s, expected 258)" % (n[:-1], t40),
+               t40 is not None and abs(t40 - 258) <= 3 and
+               pill_px(ld("vol-40"), th) > 5000)
+            ck("%s: a step while it is up: the new level at once, no fade "
+               "(80 %%: top %s, expected 186)" % (n[:-1], t80),
+               t80 is not None and abs(t80 - 186) <= 3 and
+               px_at(ld("vol-80-update"), 586, 175) == th["surface"])
+            p = px_at(ld("fadein-mid"), 586, 220)
+            ck("%s: fades in (%s between %s and %s)" % (n[:-1], p,
+                                                         px_at(ld("none"),
+                                                               586, 220),
+                                                         th["surface"]),
+               p != px_at(ld("none"), 586, 220) and p != th["surface"])
+            p = px_at(ld("fadeout-mid"), 586, 220)
+            ck("%s: fades out after 1.5 s (%s)" % (n[:-1], p),
+               p != px_at(ld("gone"), 586, 220) and p != th["fill"])
+            ck("%s: gone, nothing left of it" % n[:-1],
+               pill_px(ld("gone"), th) < 60 and pill_px(ld("after"), th) < 60)
+            t60 = fill_top(ld("bright-60"), th)
+            ck("%s: brightness 60 %% (top %s, expected 222) with the sun; "
+               "the speaker crossed out at 0 %%, three waves at 100 %%"
+               % (n[:-1], t60),
+               t60 is not None and abs(t60 - 222) <= 3 and
+               region(ld("bright-60"), 590, 294, 614, 318) !=
+               region(ld("vol-40"), 590, 294, 614, 318) and
+               region(ld("mute"), 590, 294, 614, 318) !=
+               region(ld("vol-100"), 590, 294, 614, 318))
+            ck("%s: the same seq written again shows nothing" % n[:-1],
+               pill_px(ld("same-seq"), th) < 60)
+            for s in ("none", "fadein-mid", "vol-40", "vol-80-update",
+                      "fadeout-mid", "gone", "bright-60", "mute", "vol-100",
+                      "after"):
+                a, f = ld(s), load("OV-%s-%s-fd-%s" % (T, pg, s))
+                ck("%s%s: the same as with every frame drawn whole (%d px)"
+                   % (n, s, diff(a, f)), a == f)
+    ck("no file at the start: the first step shows",
+       pill_px(load("OV-first-file"), LIGHT) > 5000)
+
+    # =========================================================== BT
+    def head(img):
+        return region(img, 440, 8, 640, 38)
+
+    green = q565(0x3A, 0xA6, 0x52)
+    s86 = load("BT-sysfs-86-charging")
+    ck("battery: x7-hwmon's percent (63) in the header, not the kernel's "
+       "(86)", head(load("BT-state-63")) != head(s86))
+    ck("battery: the same percent and charging from the file look the "
+       "same as from sysfs", head(load("BT-state-86-charging")) == head(s86))
+    ck("battery: percent=-1 (just after boot): the kernel's capacity",
+       head(load("BT-state-none-yet")) == head(s86))
+    ck("battery: a file that comes later is used (55)",
+       head(load("BT-state-55-later")) != head(s86) and
+       head(load("BT-state-55-later")) != head(load("BT-state-63")))
+    ck("battery: charging=0 from the file: the icon is not green (the "
+       "charger is in by sysfs)",
+       near(region(s86, 596, 14, 634, 36), green, 8) > 10 and
+       near(region(load("BT-state-63"), 596, 14, 634, 36), green, 8) == 0)
+    ck("battery: About shows the file's percent too",
+       diff(region(load("BT-about-sysfs"), 0, 88, 640, 446),
+            region(load("BT-about-state-63"), 0, 88, 640, 446)) > 20)
+
+    # =========================================================== AP
+    def order_of(tag):
+        return re.findall(r"x7fe: apps \((\w+)\): (.*)", log(tag + ".err")
+                          or "")
+
+    ords = order_of("apL")
+    ck("apps: the .app files read: Order first, then the name; a file "
+       "with no Exec is left out; Order=abc counts as none (%s)" %
+       (ords[:1],), ords[:1] and ords[0] == (
+           "order", "RetroArch|PCSX4All|Music|Calculator|Clock|Files|"
+           "Weather|Alpha Notes|Into The Breach Extended Edition Deluxe"))
+    ck("apps: Y sorts by name, and the choice is saved (%s)" % (ords[-1:],),
+       ords and ords[-1] == (
+           "alpha", "Alpha Notes|Calculator|Clock|Files|Into The Breach "
+           "Extended Edition Deluxe|Music|PCSX4All|RetroArch|Weather") and
+       "apps_sort=alpha" in (log("apL.cfg") or ""))
+    for T, th in (("L", LIGHT), ("D", DARK)):
+        g = load("AP-%s-grid" % T)
+        ck("apps %s: the title row: the drawer mark and the sort in the "
+           "accent, 'Applications', a divider under it" % T,
+           near(region(g, 20, 64, 46, 90), th["accent"], 8) > 100 and
+           near(region(g, 470, 60, 622, 92), th["accent"], 30) > 60 and
+           near(region(g, 52, 60, 200, 92), th["ink"], 40) > 60 and
+           near(region(g, 30, 96, 610, 97), th["surface"], 2) > 500)
+        ck("apps %s: four tiles to a row, each a rounded square" % T,
+           all(px_at(g, cx, 146) == th["surface"] for cx in
+               (95 - 28, 245 - 28, 395 - 28, 545 - 28)))
+        ck("apps %s: the focused tile on the selection colour, its name "
+           "in the accent" % T,
+           px_at(g, 95 - 64, 200) == th["sel"] and
+           px_at(g, 245 - 64, 200) == th["bg"] and
+           near(region(g, 30, 188, 160, 212), th["accent"], 40) > 30)
+        ck("apps %s: RetroArch's and PCSX4All's own icons, a letter for "
+           "an app without one (Music)" % T,
+           near(region(g, 70, 120, 120, 172), th["accent"], 8) > 150 and
+           near(region(g, 220, 120, 270, 172), th["accent"], 8) > 150 and
+           diff(region(g, 370, 120, 420, 172),
+                region(g, 70, 120, 120, 172)) > 300)
+        ck("apps %s: Down scrolls the grid to the last row, Up back" % T,
+           diff(load("AP-%s-scrolled" % T), g) > 3000 and
+           region(load("AP-%s-top-again" % T), 0, 100, 640, 446) ==
+           region(g, 0, 100, 640, 446))
+        op = load("AP-%s-options" % T)
+        ck("apps %s: X: the options, Open and Reset RetroArch settings" % T,
+           near(region(op, 90, 150, 550, 330), th["sel"], 3) > 3000 and
+           diff(op, load("AP-%s-options-pcsx4all" % T)) > 500)
+        cf = load("AP-%s-confirm" % T)
+        ck("apps %s: the reset asks first, Cancel picked" % T,
+           diff(cf, op) > 3000)
+    args = (log("aplaunch.args") or "").strip()
+    ck("apps: A starts it through x7-launch with the .app's arguments "
+       "(%r), X7_EXTERNAL_MENU=1 (%r)" % (args, (log("aplaunch.env") or
+                                               "").strip()),
+       args == "/usr/bin/x7-launch --app pcsx4all" and
+       (log("aplaunch.env") or "").strip() == "1")
+    ck("apps: back on the Apps tab with the focus where it was, and "
+       "/run/x7-emu.app is gone (%s)" % (log("aplaunch.appfile") or
+                                         "").strip(),
+       region(load("AP-after-launch"), 0, 100, 640, 446) ==
+       region(load("AP-before-launch"), 0, 100, 640, 446) and
+       (log("aplaunch.appfile") or "").strip() == "gone")
+    ra = (log("apreset.args") or "").strip()
+    ck("apps: Reset RetroArch settings runs x7-launch --reset-config "
+       "retroarch (%r), the toast says it" % ra,
+       ra == "x7-launch --reset-config retroarch" and
+       near(region(load("AP-L-reset-toast"), 128, 391, 512, 434),
+            LIGHT["surface"], 8) > 1500)
+    ck("apps: x7-launch says an emulator runs (4): another message",
+       diff(region(load("AP-L-reset-refused"), 60, 380, 580, 440),
+            region(load("AP-L-reset-toast"), 60, 380, 580, 440)) > 100)
+    ck("apps: Cancel runs nothing",
+       (log("apcancel.ran") or "").strip() == "not")
+    fm, ft = load("AP-fn-app-menu"), load("F-L-top")
+    ck("apps: the in-game menu while an app runs: Continue and Exit App "
+       "only (the rows below the second are empty)",
+       diff(region(fm, 0, 24 + 2 * 48, 300, 400),
+            region(ft, 0, 24 + 2 * 48, 300, 400)) > 1000 and
+       diff(load("AP-fn-app-exit"), fm) > 500)
+
+    # =========================================================== MD
+    def bez(p1, p2, s):
+        u = 1 - s
+        return 3 * u * u * s * p1 + 3 * u * s * s * p2 + s ** 3
+
+    def curve(c, x):
+        lo, hi = 0.0, 1.0
+        for _ in range(60):
+            s = (lo + hi) / 2
+            if bez(c[0], c[2], s) < x:
+                lo = s
+            else:
+                hi = s
+        return bez(c[1], c[3], (lo + hi) / 2)
+
+    CURVES = {"fosi": (0.4, 0, 0.2, 1), "losi": (0, 0, 0.2, 1),
+              "foli": (0.4, 0, 1, 1)}
+    got = re.findall(r"x7fe: ease (\w+) ([\d.]+) ([\d.]+)",
+                     log("mdease.err") or "")
+    worst = max([abs(float(v) - curve(CURVES[n], float(t)))
+                 for n, t, v in got] or [1])
+    ck("the curves FastOutSlowIn, LinearOutSlowIn, FastOutLinearIn match "
+       "the cubic beziers (%d points, worst %.4f)" % (len(got), worst),
+       len(got) == 63 and worst < 0.003)
+    mid = {n: float(v) for n, t, v in got if t == "0.50"}
+    ck("their shape: at half time FastOutSlowIn %.3f, LinearOutSlowIn %.3f "
+       "(both past the middle), FastOutLinearIn %.3f (not yet)" %
+       (mid.get("fosi", 0), mid.get("losi", 0), mid.get("foli", 1)),
+       mid.get("fosi", 0) > 0.7 and mid.get("losi", 0) > 0.8 and
+       mid.get("foli", 1) < 0.35)
+
+    def dpts(a, b, box=None):
+        x0, y0, x1, y1 = box or (0, 0, 640, 480)
+        return [(x, y) for y in range(y0, y1) for x in range(x0, x1)
+                if px_at(a, x, y) != px_at(b, x, y)]
+
+    def rbox(tag, rid):
+        m = re.findall(r"x7fe: ripple at (-?\d+),(-?\d+) (\d+)x(\d+)",
+                       log(tag + ".err") or "")
+        if not m:
+            return None
+        x, y, w, h = (int(v) for v in m[-1])
+        return (x, y, x + w, y + h)
+
+    def lum(p):
+        return p[0] + p[1] + p[2]
+
+    for th, P, name in (("L", LIGHT, "light"), ("D", DARK, "dark")):
+        # the row
+        b = rbox("mdrow%s0" % th, 0)
+        ck("%s: A on a Settings row starts a ripple on it (%s)" % (name, b),
+           b is not None and b[2] - b[0] == 640)
+        if b:
+            m, a = load("MD-%s-row-mid" % th), load("MD-%s-row-after" % th)
+            pts = dpts(m, a)
+            inside = all(b[0] <= x < b[2] and b[1] <= y < b[3]
+                         for x, y in pts)
+            cx, cy = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+            ck("%s, row: mid-ripple frame differs from the rest (%d px), "
+               "only inside the row" % (name, len(pts)),
+               len(pts) > 2000 and inside)
+            ck("%s, row: the box taken at the press is the focused band "
+               "as drawn (%s at its top, %s above it)" %
+               (name, px_at(a, 3, b[1]), px_at(a, 3, b[1] - 1)),
+               px_at(a, 3, b[1]) == P["sel"] and
+               px_at(a, 3, b[3] - 1) == P["sel"] and
+               px_at(a, 3, b[1] - 1) != P["sel"] and
+               px_at(a, 3, b[3]) != P["sel"])
+            ck("%s, row: the ink %s the band at its middle (%s -> %s), "
+               "%s; the corners not reached yet" %
+               (name, "darkens" if th == "L" else "lightens",
+                px_at(a, cx, cy), px_at(m, cx, cy),
+                "12 %" if th == "L" else "16 %"),
+               (lum(px_at(m, cx, cy)) < lum(px_at(a, cx, cy))) ==
+               (th == "L") and px_at(m, cx, cy) != px_at(a, cx, cy) and
+               px_at(m, b[0] + 2, b[1] + 2) == px_at(a, b[0] + 2, b[1] + 2))
+        for s in ("before", "mid", "after"):
+            x, y = (load("MD-%s-row-%s" % (th, s)),
+                    load("MD-%s-row-%s-fd" % (th, s)))
+            ck("%s, row %s: as with every frame drawn whole (%d px)" %
+               (name, s, diff(x, y)), x == y)
+        fr = re.findall(r"x7fe: ripple frame full=(\d) box=(\d)",
+                        log("mdrow%s0.err" % th) or "")
+        nf = sum(1 for f, _ in fr if f == "1")
+        nb = sum(1 for _, x in fr if x == "1")
+        ck("%s, row: the ripple redraws its rows only (%d frames: %d whole, "
+           "%d laid over the kept page)" % (name, len(fr), nf, nb),
+           len(fr) >= 15 and nf <= 3 and nb >= len(fr) - 4)
+        # the key
+        b = rbox("mdkey%s0" % th, 2)
+        ck("%s: A on a key starts a ripple on it (%s)" % (name, b),
+           b is not None)
+        if b:
+            m, a = load("MD-%s-key-mid" % th), load("MD-%s-key-after" % th)
+            ck("%s, key: the ripple shows on the key (%d px)" %
+               (name, len(dpts(m, a, b))), len(dpts(m, a, b)) > 200)
+            kx = (b[0] + b[2]) // 2
+            ck("%s, key: the box taken at the press is the risen key as "
+               "drawn (face %s at its top row, %s above)" %
+               (name, px_at(a, kx, b[1] + 1), px_at(a, kx, b[1] - 1)),
+               px_at(a, kx, b[1] + 1) == P["fill"] and
+               px_at(a, kx, b[1] - 1) != P["fill"])
+        for s in ("before", "mid", "after"):
+            x, y = (load("MD-%s-key-%s" % (th, s)),
+                    load("MD-%s-key-%s-fd" % (th, s)))
+            ck("%s, key %s: as with every frame drawn whole (%d px)" %
+               (name, s, diff(x, y)), x == y)
+        fr = re.findall(r"x7fe: ripple frame full=(\d) box=(\d)",
+                        log("mdkey%s0.err" % th) or "")
+        nf = sum(1 for f, _ in fr if f == "1")
+        ck("%s, key: the ripple redraws its rows only (%d frames, %d "
+           "whole)" % (name, len(fr), nf), len(fr) >= 15 and nf <= 3)
+        # the lift of the second tile: shadow under its band
+        def shade(img):
+            return sum(max(0, lum(P["bg"]) - lum(px_at(img, x, y)))
+                       for y in range(227, 238) for x in range(190, 300))
+        s0, sm, su = (shade(load("MD-%s-lift-%s" % (th, s)))
+                      for s in ("0", "mid", "up"))
+        ck("%s: the focused Apps tile rises over a shadow (none %d, rising "
+           "%d, risen %d)" % (name, s0, sm, su), s0 == 0 and 0 < sm < su)
+        up = load("MD-%s-lift-up" % th)
+        ck("%s: risen 2 px: the band starts at row 102 (%s), not 104" %
+           (name, px_at(up, 245, 102)), px_at(up, 245, 102) == P["sel"])
+        # the toast: rounded corners, 14 px, not round ends
+        t = load("MD-%s-toast" % th)
+        row = [x for x in range(100, 320)
+               if all(px_at(t, x + i, 412) == P["surface"]
+                      for i in range(10))]
+        x0 = row[0] if row else 0
+        ck("%s: the toast has corners of about 14 px (inside at +8,+3: %s; "
+           "outside at +1,+1: %s)" % (name, px_at(t, x0 + 8, 394),
+                                      px_at(t, x0 + 1, 392)),
+           row and px_at(t, x0 + 8, 394) == P["surface"] and
+           px_at(t, x0 + 1, 392) != P["surface"])
+    lv = {n: [load("MD-lv%d-%s" % (n, s)) for s in ("mid", "late", "after")]
+          for n in (0, 1, 2)}
+    ck("Off: the ripple up at 96 ms and at 226 ms",
+       lv[0][0] != lv[0][2] and lv[0][1] != lv[0][2])
+    ck("Mild: up at 96 ms, over by 226 ms (half as long)",
+       lv[1][0] != lv[1][2] and lv[1][1] == lv[1][2])
+    ck("Max: no ripple, the highlight alone (%d, %d px)" %
+       (diff(lv[2][0], lv[2][2]), diff(lv[2][1], lv[2][2])),
+       lv[2][0] == lv[2][2] and lv[2][1] == lv[2][2] and
+       "x7fe: ripple" not in (log("mdlv2.err") or "x7fe: ripple"))
+    ck("Max: the tile is risen at once",
+       load("MD-max-lift-now") == load("MD-max-lift-up"))
+
+    def outline_top(img, x, col):
+        for y in range(60, 470):
+            if near(bytes(px_at(img, x, y)), col, 6):
+                return y
+        return -1
+
+    cf, cu = load("MD-L-cards-focused"), load("MD-L-cards-unfocused")
+    lf, rf = outline_top(cf, 196, LIGHT["accent"]), \
+        outline_top(cf, 444, LIGHT["ink3"])
+    lu, ru = outline_top(cu, 196, LIGHT["accent"]), \
+        outline_top(cu, 444, LIGHT["ink3"])
+    ck("theme cards: the chosen card 2 px higher while the row has the "
+       "focus (%d vs %d), level when not (%d vs %d)" % (lf, rf, lu, ru),
+       lf > 0 and lf == rf - 2 and lu > 0 and lu == ru)
+    rep = [(int(t), int(f)) for t, f in
+           re.findall(r"x7fe: t=(\d+) s: \d+ frames, \d+ redrawn, "
+                      r"[\d.]+ ms CPU per frame, (\d+) full",
+                      log("mdhome.err") or "")]
+    ck("Home after a lift cut short: no whole frames for it (%s)" % rep,
+       len([1 for t, f in rep if t >= 3]) >= 2 and
+       all(f == 0 for t, f in rep if t >= 3))
+    pu, po = load("MD-page-under"), load("MD-page-over")
+    om, cm = load("MD-page-open-mid"), load("MD-page-close-mid")
+    ck("a page opening and closing: frames in between (%d, %d px from "
+       "the ends)" % (min(diff(om, pu), diff(om, po)),
+                      min(diff(cm, pu), diff(cm, po))),
+       min(diff(om, pu), diff(om, po)) > 5000 and
+       min(diff(cm, pu), diff(cm, po)) > 5000)
+
+    # =========================================================== LG
+    dump = {}
+    for lid, n, text in re.findall(r"x7fe: i18n (\S+) (\d+) (.*)",
+                                   log("lgdump.err") or ""):
+        dump[(lid, int(n))] = text
+    want = {
+        ("en", 1): "1 game", ("en", 2): "2 games", ("en", 0): "0 games",
+        ("ru", 1): "1 игра", ("ru", 3): "3 игры", ("ru", 5): "5 игр",
+        ("ru", 11): "11 игр", ("ru", 12): "12 игр", ("ru", 21): "21 игра",
+        ("ru", 22): "22 игры", ("ru", 25): "25 игр", ("ru", 101): "101 игра",
+        ("ru", 111): "111 игр",
+        ("fr", 0): "0 jeu", ("fr", 1): "1 jeu", ("fr", 2): "2 jeux",
+        ("pt-BR", 0): "0 jogo", ("pt-BR", 2): "2 jogos",
+        ("de", 1): "1 Spiel", ("de", 2): "2 Spiele",
+        ("ja", 1): "1 個のゲーム", ("ja", 5): "5 個のゲーム",
+        ("zh-CN", 1): "1 个游戏", ("zh-CN", 5): "5 个游戏",
+    }
+    bad = {k: (dump.get(k), v) for k, v in want.items() if dump.get(k) != v}
+    ck("plurals: en 1/2, ru 1/3/5 and 11/12/21/22/25/101/111, fr and "
+       "pt-BR 0, de, ja, zh (%d checked; wrong: %s)" % (len(want), bad),
+       not bad)
+    tset = dict(re.findall(r"x7fe: i18n (\S+) T Settings=(.*)",
+                           log("lgdump.err") or ""))
+    ck("T(): every language has its own word for Settings (%s)" % tset,
+       len(tset) == 9 and tset.get("en") == "Settings" and
+       len(set(tset.values())) == 9)
+
+    lg_logs = ["lgtour-%s.err" % l for l in ("de", "ru", "ja", "zh-CN")] + \
+              ["lgmore-%s.err" % l for l in ("de", "ru", "ja", "zh-CN")] + \
+              ["lgswitch.err", "lgboot.err", "lgreset.err",
+               "lgnames-en.err", "lgnames-ja.err"] + \
+              ["lgdesc-%s.err" % t for t in ("zh-CN-zh", "zh-CN-ja",
+                                             "ja-ja", "en-ja")]
+    shots = []
+    for name in lg_logs:
+        shots += re.findall(r"x7fe: snapshot (LG-\S+) missing=(\d+)",
+                            log(name) or "")
+    miss = [(s, m) for s, m in shots if m != "0"]
+    ck("LG: %d pictures, none with a character drawn as '?' (%s)" %
+       (len(shots), miss[:6]), len(shots) >= 130 and not miss)
+    desc = [(s, m) for s, m in shots if s.startswith("LG-desc-")]
+    ck("Game info: Chinese and Japanese descriptions, rows and the line "
+       "under the name at 15 px, every character found (%s)" % (desc,),
+       len(desc) == 12 and all(m == "0" for _, m in desc))
+    for t in ("zh-CN-zh", "zh-CN-ja", "ja-ja", "en-ja"):
+        info = load("LG-desc-%s-info" % t)
+        bgc = px_at(info, 2, 300)
+        ink = sum(1 for y in range(110, 300) for x in range(30, 610)
+                  if px_at(info, x, y) != bgc)
+        ck("Game info %s: the description is drawn (%d px of ink)"
+           % (t, ink), ink > 3000)
+
+    def bg_cols(img, x0, x1, y0, y1, col):
+        return all(px_at(img, x, y) == col for y in range(y0, y1)
+                   for x in range(x0, x1))
+
+    over = []
+    for s, _ in shots:
+        img = load(s)
+        page = px_at(img, 2, 470)
+        # the hint line keeps inside the screen (a list's row peeking
+        # under it reaches the edge too: there the English page's strip
+        # is the measure); the R button keeps clear of the clock
+        m = re.match(r"LG-(?:de|ru|ja|zh-CN)-(.*)", s)
+        en = "L-" + m.group(1) if m else None
+        strip = region(img, 0, 452, 4, 470)
+        if en and os.path.exists(os.path.join(OUT, en + ".ppm")):
+            hints_ok = strip == region(load(en), 0, 452, 4, 470)
+        else:
+            hints_ok = bg_cols(img, 0, 4, 452, 470, page) or \
+                s.endswith("-settings")
+        if not hints_ok:
+            over.append(s + " (hints)")
+        if not bg_cols(img, 440, 470, 12, 38, px_at(img, 455, 5)) and \
+                "boot" not in s:
+            over.append(s + " (header)")
+    ck("LG: nothing runs off the left edge at the hints, the tabs keep "
+       "clear of the clock (%s)" % over[:6], not over)
+    for lang in ("de", "ru", "ja", "zh-CN"):
+        d = [n for n in ("home", "list", "system", "search", "opt-game",
+                         "reset", "about")
+             if load("LG-%s-%s" % (lang, n)) == load("L-%s" % n)]
+        ck("%s: the pages are translated (none like English: %s)" %
+           (lang, d), not d)
+    cfg = log("lgswitch.cfg") or ""
+    ck("switch: language=de saved once, the copy on the boot partition "
+       "says de (%r)" % (log("lgswitch.mirror"),),
+       cfg.count("language=de\n") == 1 and cfg.count("language=") == 1 and
+       log("lgswitch.mirror") == "de\n")
+    for a, b in (("switch-system", "de-start-system"),
+                 ("switch-settings", "de-start-settings")):
+        x, y = load("LG-" + a), load("LG-" + b)
+        ck("switch: %s is German at once, as a German start shows it (%d "
+           "px)" % (a, diff(x, y)), x == y)
+    ck("boot: the copy (ja) gives the loading line its language",
+       load("LG-boot-ja") != load("LG-boot-en"))
+    ck("boot: a copy that is no language is English",
+       load("LG-boot-garbage") == load("LG-boot-en"))
+    ck("boot: the repair question in Japanese before X7DATA is read",
+       diff(load("LG-boot-repair"), load("LG-boot-repair-en")) > 2000)
+    ck("boot: X7DATA (no language= line) then says English, and the copy "
+       "follows (%r)" % (log("lgboot.mirror"),),
+       log("lgboot.mirror") == "en\n" and
+       region(load("LG-boot-after"), 0, 0, 300, 45) ==
+       region(load("L-home"), 0, 0, 300, 45))
+    ck("reset: Reset all settings is English again (the setting gone, the "
+       "copy en: %r)" % (log("lgreset.mirror"),),
+       "language=" not in (log("lgreset.cfg") or "language=") and
+       log("lgreset.mirror") == "en\n" and
+       region(load("LG-reset-after"), 0, 0, 300, 45) ==
+       region(load("L-system"), 0, 0, 300, 45))
+    for lang in ("en", "ja"):
+        for i in (1, 2, 3):
+            img = load("LG-names-%s-%d" % (lang, i))
+            ink = sum(1 for y in range(360, 400) for x in range(60, 580)
+                      if px_at(img, x, y) != px_at(img, 5, 380))
+            ck("%s UI: game name %d (Japanese, Chinese, Russian) drawn "
+               "(%d px of ink)" % (lang, i, ink), ink > 300)
+
+    # =========================================================== RV
+    def surf_in(img, box):
+        return near(region(img, *box), LIGHT["surface"], 0)
+
+    TOASTBOX = (150, 391, 490, 434)
+    PILLBOX = (580, 150, 624, 330)
+    def surf_new(img, ref, box):
+        """surface pixels the reference does not have there (the text of
+        Home has a few anti-aliased ones of that grey)"""
+        return sum(1 for y in range(box[1], box[3])
+                   for x in range(box[0], box[2])
+                   if px_at(img, x, y) == LIGHT["surface"] and
+                   px_at(ref, x, y) != LIGHT["surface"])
+
+    for lv, name in ((2, "Max"), (0, "Off")):
+        up = load("RV-skew%d-up" % lv)
+        after = load("RV-skew%d-after" % lv)
+        bef = load("RV-skew%d-before" % lv)
+        ck("%s, the clock moving inside the frames: the toast and the pill "
+           "come (%d, %d px)" % (name, surf_in(up, TOASTBOX),
+                                 surf_in(up, PILLBOX)),
+           surf_in(up, TOASTBOX) > 1500 and surf_in(up, PILLBOX) > 1500)
+        ck("%s, the same: both gone when they end, nothing stuck (%d, %d "
+           "px)" % (name, surf_new(after, bef, TOASTBOX),
+                    surf_new(after, bef, PILLBOX)),
+           surf_new(after, bef, TOASTBOX) == 0 and
+           surf_new(after, bef, PILLBOX) == 0)
+        for s in ("before", "up", "after"):
+            a = load("RV-skew%d-%s" % (lv, s))
+            f = load("RV-skew%d-%s-fd" % (lv, s))
+            ck("%s %s: as with every frame drawn whole (%d px)" %
+               (name, s, diff(a, f)), a == f)
+    ck("a volume step made during the game is not shown on the way back",
+       surf_in(load("RV-after-game"), PILLBOX) == 0 and
+       near(region(load("RV-after-game"), *PILLBOX), LIGHT["fill"], 0) == 0)
+    ct = load("RV-colour-toast")
+    ck("the toast over the colour page's panel (%s at 300,400)" %
+       (px_at(ct, 300, 400),), px_at(ct, 300, 400) == LIGHT["surface"])
+    for s in ("colour-fadein", "colour-toast", "search-fadein",
+              "search-toast", "search-after"):
+        a, f = load("RV-%s" % s), load("RV-%s-fd" % s)
+        ck("%s: as with every frame drawn whole (the query not drawn "
+           "over itself; %d px)" % (s, diff(a, f)), a == f)
+    descs = re.findall(r"x7fe: ginfo desc=(.*)", log("rvgl.err") or "")
+    ck("gamelist: the named element of a doubled path, the marks the "
+       "font lacks made plain (%r)" % (descs[:1],),
+       descs[:1] == ["Mario \"quoted\" 'single' ... end - dash "
+                     "<![CDATA[ kept"])
+    ck("gamelist: a name that decodes to markup makes no element: "
+       "Sonic's own description (%r)" % (descs[1:2],),
+       descs[1:2] == ["The real Sonic <b>description</b>"])
+    lines = re.findall(r"x7fe: line rating=(-?\d+) text=(.*)",
+                       log("rvgl.err") or "")
+    rated = [r for r, t in lines]
+    ck("ratings 'inf', 'nan', '0x1p-1' are none (%s)" % (lines,),
+       len(lines) >= 5 and all(r == "-1" for r in rated[2:5]) and
+       lines[2][1] == "1999")
+    ck("apps: Cancel in the reset confirmation goes back to the options",
+       diff(load("AP-L-reset-cancelled"), load("AP-L-confirm-reset-picked"))
+       > diff(load("AP-L-reset-cancelled"), load("AP-L-options")))
+
+    # ============================================================ T
+    def exact(img, col, y0=360, y1=450, x0=0, x1=640):
+        return [(x, y) for y in range(y0, y1) for x in range(x0, x1)
+                if px_at(img, x, y) == col]
+
+    def exact_new(img, ref, col, *a):
+        """the pixels of that colour that the picture without the toast
+        does not have"""
+        return [p for p in exact(img, col, *a) if px_at(ref, *p) != col]
+
+    def bbox(pts):
+        if not pts:
+            return None
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        return (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
+
+    def ink_box(img, b, dark):
+        pts = []
+        for y in range(b[1], b[3]):
+            for x in range(b[0], b[2]):
+                p = px_at(img, x, y)
+                if (min(p) > 170) if dark else (max(p) < 110):
+                    pts.append((x, y))
+        return bbox(pts), sorted(set(p[1] for p in pts))
+
+    def straight_rows(pts, b):
+        """rows whose leftmost box pixel is at the box's left edge"""
+        left = {}
+        for x, y in pts:
+            left[y] = min(left.get(y, 640), x)
+        return sum(1 for y in left if left[y] <= b[0] + 1), left
+
+    def clusters(rows):
+        n, last = 0, -9
+        for y in rows:
+            if y > last + 2:
+                n += 1
+            last = y
+        return n
+
+    for T, th in (("L", LIGHT), ("D", DARK)):
+        dark = T == "D"
+        sh = load("T-%s-short" % T)
+        none = load("T-%s-none" % T)
+        pts = exact_new(sh, none, th["surface"])
+        b = bbox(pts)
+        ck("toast %s: a box in the theme's surface colour (%s)" % (T, b),
+           b is not None and len(pts) > 2000)
+        if not b:
+            continue
+        w, h = b[2] - b[0], b[3] - b[1]
+        ck("toast %s: one line is %d px tall (16 px text, 12 px above and "
+           "below), its bottom at %d: a clear gap above the hints (450)"
+           % (T, h, b[3]), 40 <= h <= 43 and 431 <= b[3] <= 434)
+        ck("toast %s: centred (%d..%d)" % (T, b[0], b[2]),
+           abs((b[0] + b[2]) / 2.0 - 320) <= 2)
+        n, left = straight_rows(pts, b)
+        ck("toast %s: rounded corners of about 14 px, not round ends (%d "
+           "rows touch the side, the top row starts %d px in)" %
+           (T, n, left[b[1]] - b[0]),
+           n >= 20 and 12 <= left[b[1]] - b[0] <= 16)
+        tb, rows = ink_box(sh, b, dark)
+        ck("toast %s: the text's padding: %d left, %d right, %d above the "
+           "capitals, %d below the line (16 and 12 + the font's own room)"
+           % (T, tb[0] - b[0], b[2] - tb[2], tb[1] - b[1], b[3] - tb[3]),
+           tb and 13 <= tb[0] - b[0] <= 20 and 13 <= b[2] - tb[2] <= 20
+           and 13 <= tb[1] - b[1] <= 20 and 13 <= b[3] - tb[3] <= 20)
+        ck("toast %s: the text is 16 px (capitals %d px tall)" %
+           (T, tb[3] - tb[1]), 10 <= tb[3] - tb[1] <= 13)
+        lg = load("T-%s-long" % T)
+        lb = bbox(exact_new(lg, none, th["surface"]))
+        ck("toast %s: 'You are now 4 steps away...' on one line, %s" %
+           (T, lb), lb and lb[3] - lb[1] == h and
+           lb[2] - lb[0] <= 512 and lb[2] - lb[0] > w + 150)
+        for name in ("wrap", "ellipsis"):
+            im = load("T-%s-%s" % (T, name))
+            p2 = exact_new(im, none, th["surface"])
+            b2 = bbox(p2)
+            if not b2:
+                ck("toast %s %s: a box" % (T, name), False)
+                continue
+            n2, left2 = straight_rows(p2, b2)
+            t2, rows2 = ink_box(im, b2, dark)
+            ck("toast %s %s: two lines (%d), %d px tall, %d wide (80 %% of "
+               "the screen at most), corners of about 14 px (%d px in at "
+               "the top, %d straight rows), bottom at %d" %
+               (T, name, clusters(rows2), b2[3] - b2[1], b2[2] - b2[0],
+                left2[b2[1]] - b2[0], n2, b2[3]),
+               clusters(rows2) == 2 and 61 <= b2[3] - b2[1] <= 64 and
+               b2[2] - b2[0] <= 512 and 12 <= left2[b2[1]] - b2[0] <= 16
+               and n2 >= 40 and 431 <= b2[3] <= 434 and
+               13 <= t2[0] - b2[0] and 13 <= b2[2] - t2[2])
+        hb = bbox(exact_new(load("T-%s-home" % T),
+                            load("T-%s-home-none" % T), th["surface"]))
+        ck("toast %s on Home: the same box (%s, %s)" % (T, hb, b),
+           hb is not None and abs(hb[1] - b[1]) <= 1 and
+           abs(hb[3] - b[3]) <= 1 and abs(hb[0] - b[0]) <= 1)
+    ck("the classic look for comparison: dark grey with white text",
+       len(exact_new(load("T-alt-classic-settings"), load("T-L-none"),
+                     q565(0x32, 0x32, 0x32))) > 2000)
+
+    def partial(img, under, full, pts):
+        n = 0
+        for x, y in pts:
+            p = px_at(img, x, y)
+            if p != px_at(under, x, y) and p != px_at(full, x, y):
+                n += 1
+        return n
+
+    for pg in ("settings", "home"):
+        bef, ful = load("T-%s-before" % pg), load("T-%s-full" % pg)
+        S = exact_new(ful, bef, LIGHT["surface"])
+        for mid in ("fadein-mid", "fadeout-mid"):
+            im = load("T-%s-%s" % (pg, mid))
+            n = partial(im, bef, ful, S)
+            ck("%s: the %s frame is part toast, part page (%d of %d box "
+               "pixels in between)" % (pg, mid, n, len(S)),
+               len(S) > 1000 and n >= 0.9 * len(S))
+        for n in ("before", "fadein-mid", "full", "fadeout-mid", "after"):
+            a, f = load("T-%s-%s" % (pg, n)), load("T-%s-fd-%s" % (pg, n))
+            ck("%s %s: the same as with every frame drawn whole (%d px "
+               "differ)" % (pg, n, diff(a, f)), a == f)
+    ck("the Settings page after the toast: as before it, not a stale "
+       "pixel", load("T-settings-after") == load("T-settings-before"))
+
+    def reports3(tag):
+        out = {}
+        for l in (log(tag + ".err") or "").splitlines():
+            m = re.match(r"x7fe: t=(\d+) s: (\d+) frames, (\d+) redrawn,"
+                         r".* (\d+) full$", l)
+            if m:
+                out[int(m.group(1))] = (int(m.group(2)), int(m.group(3)),
+                                        int(m.group(4)))
+        return out
+
+    ri = reports3("ovidle")
+    idle = [ri.get(t) for t in (3, 4)]
+    ck("the pill's file there and still: the Settings page draws nothing "
+       "(frames, redrawn, full: %s)" % (idle,),
+       all(x and x[1] == 0 for x in idle))
+    rh = reports3("tfh0")
+    hs = [rh.get(t) for t in (2, 3, 4)]
+    ck("Home: no whole frame while the toast comes, stays and goes "
+       "(frames, redrawn, full per second: %s)" % (hs,),
+       all(x and x[2] == 0 for x in hs))
+    rs = reports3("tfs0")
+    ss = [rs.get(t) for t in (3, 4, 5)]
+    ck("Settings page: the toast's frames only, never the page (%s)" %
+       (ss,), all(x and x[2] == 0 for x in ss))
+    rb, ra = load("T-repl-before"), load("T-repl-after")
+    full_long = len(exact_new(load("T-L-long"), load("T-L-none"),
+                              LIGHT["surface"]))
+    na = len(exact_new(ra, load("T-L-none"), LIGHT["surface"]))
+    ck("a new message while one is up: in place at once, no fade (%d of "
+       "%d box pixels already at full colour)" % (na, full_long),
+       ra != rb and na >= 0.97 * full_long)
+    mb, mm = load("T-mild-before"), load("T-mild-fadein-mid")
+    S = exact_new(load("T-mild-full"), mb, LIGHT["surface"])
+    so = exact_new(load("T-settings-full"), load("T-settings-before"),
+                   LIGHT["surface"])
+
+    def depth(img, under, pts):
+        return sum(abs(px_at(img, x, y)[0] - px_at(under, x, y)[0])
+                   for x, y in pts) / float(len(pts) or 1)
+
+    dm = depth(mm, mb, S)
+    do = depth(load("T-settings-fadein-mid"), load("T-settings-before"), so)
+    ck("Reduce motion Mild: the fade-in is quicker (%.1f against %.1f at "
+       "the same moment)" % (dm, do), dm > do + 3)
+    mx = [load("T-max-%s" % n) for n in ("1", "2", "3", "4", "5", "6")]
+    bef = load("T-max-before")
+    S = exact_new(mx[2], bef, LIGHT["surface"])
+    parts = [partial(im, bef, mx[2], S) for im in mx]
+    ck("Reduce motion Max: no frame in between, the toast is there or not "
+       "(%s partial pixels)" % (parts,),
+       len(S) > 1000 and all(p == 0 for p in parts) and
+       load("T-max-after") == bef)
+    for T, pill in (("L", q565(0xD9, 0xD9, 0xD9)),
+                    ("D", q565(0x34, 0x34, 0x3C))):
+        f = load("T-ingame-%s" % T)
+        mid = load("T-ingame-%s-fadein-mid" % T)
+        # the toast's pixels: the pill colour now, not yet in the fade
+        S = [p for p in exact(f, pill, 370, 445, 80, 560)
+             if px_at(mid, *p) != pill]
+        b = bbox(S)
+        n = len(S)
+        whole = len(exact(f, pill, b[1], b[3], b[0], b[2])) if b else 1
+        ck("in-game menu %s: the same toast (%s), and it fades in (%d of "
+           "%d not yet at full colour)" % (T, b, n, whole),
+           b is not None and n > 1000 and 40 <= b[3] - b[1] <= 43 and
+           431 <= b[3] <= 434 and n >= 0.9 * whole)
+
+    # =========================================================== CK
+    def time_rows(tag):
+        return re.findall(r"x7fe: time row (.*) 24h=(\d)",
+                          log(tag + ".err") or "")
+
+    def ampm(rows):
+        return any(re.search(r"[AP]M|午|ДП|ПП", r[0]) for r in rows)
+
+    r = time_rows("ck_en")
+    ck("clock: English with no choice made: 12 hours (%r)" % (r,),
+       r and all(x[1] == "0" for x in r) and ampm(r))
+    for lang in ("de", "ja"):
+        r = time_rows("ck_" + lang)
+        ck("clock: %s with no choice made: 24 hours (%r)" % (lang, r),
+           r and all(x[1] == "1" for x in r) and not ampm(r))
+    r = time_rows("ck_de12")
+    ck("clock: German, the user chose 12 hours: kept (%r)" % (r,),
+       r and all(x[1] == "0" for x in r))
+    cfg = log("ck_detog.cfg") or ""
+    ck("clock: German, the switch turned off: the choice is stored "
+       "(clock_24h=0)", "clock_24h=0" in cfg.split("\n"))
+    r = time_rows("ck_switch")
+    ck("clock: English switched to German with no choice made: 24 hours "
+       "(%r)" % (r,), r and r[-1][1] == "1")
+    cfg = log("ck_reset.cfg")
+    ck("clock: Reset all settings forgets the choice (no clock_24h=)",
+       "clock_24h=" not in (cfg or ""))
+
+    # =========================================================== OVG
+    # the pill over the in-game menu: the emulators' dark colours in
+    # either theme
+    GAMEPILL = {"surface": q565(0x2C, 0x2C, 0x33),
+                "fill": q565(0x6A, 0x5E, 0xE0)}
+    for T in ("L", "D"):
+        ld = lambda s: load("OVG-%s-%s" % (T, s))
+        n = "in-game menu %s: the pill" % T
+        ck("%s: a step made in the game is not shown again (%d px)"
+           % (n, pill_px(ld("none"), GAMEPILL)),
+           pill_px(ld("none"), GAMEPILL) < 60)
+        t40 = fill_top(ld("vol-40"), GAMEPILL)
+        ck("%s: a step while the menu is up: 40 %% (top %s, expected 258)"
+           % (n, t40), t40 is not None and abs(t40 - 258) <= 3 and
+           pill_px(ld("vol-40"), GAMEPILL) > 5000)
+        p = px_at(ld("fadein-mid"), 586, 220)
+        ck("%s: fades in (%s)" % (n, p),
+           p != px_at(ld("none"), 586, 220) and p != GAMEPILL["surface"])
+        t60 = fill_top(ld("bright-60"), GAMEPILL)
+        ck("%s: brightness 60 %% with the sun (top %s, expected 222)"
+           % (n, t60), t60 is not None and abs(t60 - 222) <= 3 and
+           region(ld("bright-60"), 590, 294, 614, 318) !=
+           region(ld("vol-40"), 590, 294, 614, 318))
+        p = px_at(ld("fadeout-mid"), 586, 220)
+        ck("%s: fades out after 1.5 s (%s)" % (n, p),
+           p != px_at(ld("gone"), 586, 220) and p != GAMEPILL["fill"])
+        ck("%s: gone, the menu as it was (%d px differ)"
+           % (n, diff(ld("gone"), ld("none"))), ld("gone") == ld("none"))
+        ck("%s: the menu still answers (Down moves the selection)" % n,
+           diff(ld("down"), ld("gone")) > 200 and
+           pill_px(ld("down"), GAMEPILL) < 60)
+    ck("in-game menu: the pill is the same in both themes",
+       region(load("OVG-L-vol-40"), 586, 160, 618, 320) ==
+       region(load("OVG-D-vol-40"), 586, 160, 618, 320))
+
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    try:
+        rc = main()
+    except (OSError, AssertionError, KeyError, IndexError, ValueError,
+            TypeError) as e:
+        print("FAIL: pgcheck2 stopped: %r" % (e,))
+        rc = 1
+    sys.exit(rc)

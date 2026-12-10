@@ -39,7 +39,11 @@ int  sysinfo_data(unsigned long long *total, unsigned long long *avail);
 void sysinfo_sd(struct sys_sd *sd);
 /* memory a program can still get, and the total; 0 ok, -1 unreadable */
 int  sysinfo_ram(unsigned long long *avail, unsigned long long *total);
-/* "128 GB", "37.6 GB", "655 MB", "12 KB": decimal units, as cards are sold */
+/* "128 GB", "37.6 GB", "655 MB", "12 KB": decimal units, as cards are
+ * sold, in the UI language ("37,6 Go"); every size the UI shows */
 void sysinfo_size(char *dst, size_t n, unsigned long long bytes);
+/* the same, the number and its unit apart (the Storage page's figure) */
+void sysinfo_size_split(char *num, size_t nn, const char **unit,
+			unsigned long long bytes);
 
 #endif

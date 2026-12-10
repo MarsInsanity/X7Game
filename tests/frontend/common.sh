@@ -1,0 +1,153 @@
+# common - shared by the frontend tests: paths, the ASan build, the fake
+# tree (games, models, fake /proc /sys /etc files), and the scripted run.
+# Sourced, never run alone.
+#
+# Everything a run makes lives under one work directory (mktemp, cleaned by
+# a trap): the runner (tests/run.sh) exports X7TEST_WORK and owns it; a
+# script run alone makes one of its own and removes it when it ends.
+# X7TEST_KEEP=1 keeps the work directory instead (for looking at logs and
+# snapshots after the run).
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
+PG=$HERE		# this directory (the scripts and their igaux/)
+PGDIR=$PG
+# /share is a partition of its own on the console: here a folder on
+# /dev/shm (another device than the work directory) behind a link; the name
+# is unique per run so two runs never clash
+PGSHARE=${PGSHARE:-/dev/shm/x7-pgshare-$$}
+if [ -z "${X7TEST_WORK:-}" ]; then
+	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
+	export X7TEST_WORK
+	if [ "${X7TEST_KEEP:-0}" = 1 ]; then
+		echo "work dir kept: $X7TEST_WORK"
+	else
+		trap 'rm -rf "$X7TEST_WORK" "$PGSHARE"' EXIT
+	fi
+fi
+FE=$X7TEST_WORK/frontend
+BIN=$FE/x7-frontend
+LOG=$FE/logs
+OUT=$FE/shots
+PGROOT=$FE/tree
+PGBASE=$FE/base
+PGFN=$FE/fn
+SHOTS_WIN=$FE/png
+fail=${fail:-0}
+
+ck() {	# ck <msg> <command...>
+	local m=$1
+	shift
+	if "$@" >/dev/null 2>&1; then
+		echo "ok: $m"
+	else
+		echo "FAIL: $m"
+		fail=1
+	fi
+}
+
+# the Makefile's SOURCES (files in src/ that are not wired in - security.c
+# today - are left out, as the Buildroot build leaves them out)
+mk_sources() {
+	make -s --no-print-directory -C "$1" -f Makefile \
+	    -f <(printf 'print-sources:\n\t@echo $(SOURCES)\n') print-sources
+}
+
+build_asan() {
+	mkdir -p "$LOG" "$LOG/gen"
+	echo "== build (ASan + UBSan, strict warnings) =="
+	# the translation tables, as the Makefile makes them
+	if ! python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" \
+	    "$LOG/gen/i18n_data.h" --check 2>"$LOG/gen.log"; then
+		echo "FAIL: gen.py:"; cat "$LOG/gen.log"; fail=1
+	fi
+	if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS \
+	    -Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes \
+	    -Wmissing-declarations -I"$SRC" -I"$LOG/gen" -o "$BIN" \
+	    $(mk_sources "$SRC" | tr ' ' '\n' | sed "s|^|$SRC/|") \
+	    -lm 2>"$LOG/build.log"; then
+		if [ -s "$LOG/build.log" ]; then
+			echo "FAIL: build warnings:"; cat "$LOG/build.log"; fail=1
+		else
+			echo "ok: build, zero warnings"
+		fi
+	else
+		echo "FAIL: build"; cat "$LOG/build.log"; fail=1
+	fi
+}
+
+# mktree <dir>: games, models and the fake system files
+mktree() {
+	local R=$1
+	rm -rf "$R"
+	mkdir -p "$R/share/roms/snes/media/x7" "$R/share/roms/psx/Chrono Cross" \
+		 "$R/share/roms/psx/media/x7" "$R/share/roms/fbneo" \
+		 "$R/share/saves" "$R/share/system" "$R/run" "$R/etc" \
+		 "$R/proc" "$R/sys/class/power_supply/battery" \
+		 "$R/sys/class/power_supply/charger" \
+		 "$R/sys/block/mmcblk0/device" \
+		 "$R/usr/share/x7game/frontend/models"
+	cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt" \
+	   "$R/usr/share/x7game/systems.txt"
+	python3 -B "$REPO/tools/frontend/mkmodels.py" "$REPO/assets/models" \
+		"$R/usr/share/x7game/frontend/models" >"$LOG/mkmodels.log" 2>&1 \
+		|| { echo "FAIL: mkmodels"; cat "$LOG/mkmodels.log"; fail=1; }
+	printf 'mario' >"$R/share/roms/snes/mario.smc"
+	printf 'sonic' >"$R/share/roms/snes/sonic.smc"
+	printf 'zelda' >"$R/share/roms/snes/zelda.smc"
+	printf 'cue'   >"$R/share/roms/psx/Chrono Cross/game.cue"
+	printf 'zip1'  >"$R/share/roms/fbneo/game1.zip"
+	printf 'zip2'  >"$R/share/roms/fbneo/game2.zip"
+	# the fake system: 1:23:45 up, 109 MiB of RAM of which 69 free, the
+	# battery at 86 % on the charger at 3.92 V, a 64 GB SanDisk card
+	mkdir -p "$R/usr/share/x7game/licenses" \
+		 "$R/usr/share/x7game/frontend/fonts"
+	cp "$SRC/OFL-Roboto.txt" "$SRC/OFL-NotoSansSC.txt" \
+	   "$SRC/OFL-NotoSansJP.txt" "$R/usr/share/x7game/licenses/"
+	# the CJK glyph tables, as x7-frontend.mk installs them
+	cp "$REPO/assets/i18n/fonts/NotoSansSC.x7f" \
+	   "$REPO/assets/i18n/fonts/NotoSansJP.x7f" \
+	   "$R/usr/share/x7game/frontend/fonts/"
+	printf '5025.37 1000.00\n' >"$R/proc/uptime"
+	printf 'MemTotal:         111616 kB\nMemFree:           30000 kB\nMemAvailable:      70912 kB\n' \
+		>"$R/proc/meminfo"
+	printf '86\n' >"$R/sys/class/power_supply/battery/capacity"
+	# the kernel shows no voltage; a file like this must not be shown
+	printf '3920000\n' >"$R/sys/class/power_supply/battery/voltage_now"
+	mkdir -p "$R/boot/cubegm"
+	printf '\x27\x05\x19\x56uImage' >"$R/boot/cubegm/advapi32.dll"
+	printf '1\n' >"$R/sys/class/power_supply/charger/online"
+	printf '124735488\n' >"$R/sys/block/mmcblk0/size"
+	printf 'SD64G\n' >"$R/sys/block/mmcblk0/device/name"
+	printf '0x000003\n' >"$R/sys/block/mmcblk0/device/manfid"
+	printf 'X7_VERSION=1.2.3\nX7_BOARD=r36sx\nX7_COMMIT=abc1234\nBUILDROOT=2024.02\n' \
+		>"$R/etc/x7game-release"
+	printf '# my settings\nfoo=bar\n' >"$R/share/system/x7-settings.cfg"
+}
+
+# run <tag> <root> <tokens> [ENV=VALUE...]: one scripted process
+run() {
+	local tag=$1 R=$2 toks=$3 rc
+	shift 3
+	env X7FE_ROOT="$R" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=0 \
+	    X7FE_SCRIPT="$toks" "$@" "$BIN" \
+	    >"$LOG/$tag.out" 2>"$LOG/$tag.err"
+	rc=$?
+	echo "-- run $tag: exit $rc"
+	if [ "$rc" -ne 0 ]; then
+		echo "FAIL: run $tag exited $rc"; fail=1
+	fi
+	if grep -qE 'AddressSanitizer|UndefinedBehaviorSanitizer|runtime error' \
+	    "$LOG/$tag.err"; then
+		echo "FAIL: sanitizer report in run $tag:"
+		grep -nE 'AddressSanitizer|UndefinedBehaviorSanitizer|runtime error' \
+		     "$LOG/$tag.err" | head -5
+		fail=1
+	fi
+}
+
+# png_available: the snapshots as PNGs are a convenience (a human look at
+# them), never a check; the conversion steps skip themselves without Pillow
+png_available() {
+	python3 -c 'import PIL' >/dev/null 2>&1
+}

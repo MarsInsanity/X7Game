@@ -2,8 +2,9 @@
 /*
  * setpages - the Settings list, and the pages that open from it that are
  * small: Security lists what it will hold as rows that are not there yet,
- * Battery and Storage say that their page is coming. Display is dispage.c,
- * Customization is custpage.c, System is syspage.c, About is about.c.
+ * Battery says that its page is coming. Storage is storage.c, Display is
+ * dispage.c, Customization is custpage.c, System is syspage.c, About is
+ * about.c.
  */
 #include <stdio.h>
 
@@ -124,15 +125,9 @@ static void battery_build(struct page *p)
 	coming(p, "Battery");
 }
 
-static void storage_build(struct page *p)
-{
-	coming(p, "Storage");
-}
 
 const struct page_def pd_battery = { .name = N_("Battery"),
 				     .build = battery_build };
-const struct page_def pd_storage = { .name = N_("Storage"),
-				     .build = storage_build };
 
 static void security_build(struct page *p)
 {

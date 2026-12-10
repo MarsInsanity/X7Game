@@ -6,6 +6,7 @@
  * together.
  */
 #define _GNU_SOURCE
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -214,13 +215,41 @@ void draw_header(void)
  * the button with its label 5 px into the group at top 453. A one
  * character button is drawn in a 20 px circle (#D9D9D9) as before; a
  * word (START, SELECT) goes in a pill (round rect, height 20, radius
- * 10, #D9D9D9) with the word at size 12 centred in it */
+ * 10, #D9D9D9) with the word at size 12 centred in it. The D-pad is a
+ * circle like a letter's, a cross in it */
+
 /* one hint group's width: the button (circle or pill) and its label */
 static int hint_w(const char *letter, const char *label)
 {
 	int lw = gfx_text_width(12, T(label));
 
+	if (letter[0] == HINT_DPAD_LR[0])
+		return 25 + lw;
 	return letter[1] ? gfx_text_width(12, letter) + 16 + 5 + lw : 25 + lw;
+}
+
+/* the owner's D-pad (its left and right): in the 20 px circle at x a
+ * cross 16 px wide, two 6 x 16 bars, outlined; a dot in each of its
+ * left and right arms */
+static void draw_dpad_lr(int x)
+{
+	/* the outline 1 px inside the cross's edge (on pixel centres) */
+	static const float o[2 * 13] = {
+		7.5f, 2.5f, 12.5f, 2.5f, 12.5f, 7.5f, 17.5f, 7.5f,
+		17.5f, 12.5f, 12.5f, 12.5f, 12.5f, 17.5f, 7.5f, 17.5f,
+		7.5f, 12.5f, 2.5f, 12.5f, 2.5f, 7.5f, 7.5f, 7.5f, 7.5f, 2.5f,
+	};
+	float v[2 * 13];
+	int i;
+
+	gfx_circle((float)x + 10, 460, 10, C_SURFACE);
+	for (i = 0; i < 13; i++) {
+		v[2 * i] = (float)x + o[2 * i];
+		v[2 * i + 1] = 450 + o[2 * i + 1];
+	}
+	gfx_stroke(v, 13, 1, C_INK);
+	gfx_fill(x + 4, 459, 2, 2, C_INK);
+	gfx_fill(x + 14, 459, 2, 2, C_INK);
 }
 
 void draw_hints(const char *const *letters, const char *const *labels,
@@ -241,6 +270,26 @@ void draw_hints(const char *const *letters, const char *const *labels,
 		labels++;
 		n--;
 	}
+#ifdef X7_HEADLESS
+	{
+		/* the test build says what the hint line holds, when it
+		 * changes */
+		static char last[256];
+		char line[256];
+		size_t o = 0;
+
+		line[0] = 0;
+		for (i = 0; i < n && o < sizeof(line); i++)
+			o += (size_t)snprintf(line + o, sizeof(line) - o, "%s[%s %s]",
+					      i ? " " : "",
+					      letters[i][0] == HINT_DPAD_LR[0] ?
+					      "DPAD" : letters[i], labels[i]);
+		if (strcmp(line, last)) {
+			snprintf(last, sizeof(last), "%s", line);
+			fprintf(stderr, "x7fe: hints %s\n", line);
+		}
+	}
+#endif
 	cursor = 630;
 	for (i = n - 1; i >= 0; i--) {
 		/* the labels are English keys (N_): translated here */
@@ -248,7 +297,12 @@ void draw_hints(const char *const *letters, const char *const *labels,
 		int lw = gfx_text_width(12, label);
 		int bw, gw, gx, tw;
 
-		if (letters[i][1]) {	/* a word: the pill */
+		if (letters[i][0] == HINT_DPAD_LR[0]) {
+			bw = 20;
+			gw = 25 + lw;
+			gx = cursor - gw;
+			draw_dpad_lr(gx);
+		} else if (letters[i][1]) {	/* a word: the pill */
 			tw = gfx_text_width(12, letters[i]);
 			bw = tw + 16;
 			gw = bw + 5 + lw;

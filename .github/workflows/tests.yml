@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc make python3
+          # the MIPS cross compiler: when the package is not available the
+          # suites skip their MIPS passes with a message, not fail
+          sudo apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu || \
+            echo "::warning::gcc-mipsel-linux-gnu unavailable; the MIPS passes will be skipped"
+
+      - name: Run the test suites
+        # tests/run.sh: i18n, the frontend builds and page scenarios,
+        # x7-hwmon, and the optional security/storscan suites; it
+        # summarises and exits non-zero on any failure. Nothing here
+        # touches the Buildroot build.
+        run: tests/run.sh

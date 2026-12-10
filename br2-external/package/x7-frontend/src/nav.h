@@ -18,6 +18,8 @@
 #ifndef X7_NAV_H
 #define X7_NAV_H
 
+#include <stdint.h>
+
 #include "wlist.h"
 
 enum { TAB_GAMES, TAB_APPS, TAB_SETTINGS, TAB_COUNT };	/* L1/R1 go round */
@@ -48,6 +50,13 @@ struct page_def {
 	/* moves what the page animates (a scroll of its own); 1 while it
 	 * still moves. The list's own scroll is moved by nav otherwise. */
 	int (*anim)(struct page *p, double dt);
+	/* the page's own background, the whole screen while it is up
+	 * (NULL: the theme's) */
+	uint16_t (*bg)(void);
+	/* the page goes away: it is closed, or the Settings tab is left
+	 * with it on the stack. What it holds can go; build() runs again
+	 * when it is back on top */
+	void (*leave)(struct page *p);
 	int tick_ms;		/* > 0: build again this often while on top */
 	/* with tick_ms: asked at every beat, and the page is built (and
 	 * redrawn) only when it says 1; without it every beat builds */
@@ -92,5 +101,18 @@ struct page *nav_push(const struct page_def *def, const char *title);
 void nav_pop(void);
 /* the top page again (its data changed outside its own buttons) */
 void nav_refresh(void);
+/* the background of what is shown under the header: the top Settings
+ * page's own, else the theme's */
+uint16_t nav_bg(void);
+/* From a Settings page: the Games tab comes in with the Game page of
+ * shown system sys up and game selected */
+void nav_open_game(int sys, int game);
+/* the same, and the game starts as the Games page is up (the launch the
+ * Game page's A makes) */
+void nav_open_game_start(int sys, int game);
+/* the state the Games page comes back in (a Settings page deleted the
+ * last game of the system it showed: Home) */
+void nav_games_state(int st);
+int  nav_games_state_get(void);
 
 #endif

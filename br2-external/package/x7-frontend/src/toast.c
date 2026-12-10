@@ -170,6 +170,9 @@ void set_toast(const char *msg)
 	int up = alpha_raw() > 0;
 
 	snprintf(toast, sizeof(toast), "%s", msg);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: toast %s\n", toast);
+#endif
 	seq++;
 	/* one that is up is replaced as Android does it: the new message at
 	 * once, no fade out and in again */

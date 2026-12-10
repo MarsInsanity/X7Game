@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "about.h"
+#include "egg.h"
 #include "app.h"
 #include "gfx.h"
 #include "i18n.h"
@@ -34,6 +35,9 @@ enum {
 #define COUNT_FROM	4	/* steps left when the countdown shows */
 
 static int taps;		/* presses since the page opened */
+static int vtaps;		/* the same on X7 Game version */
+#define EGG_TAPS	5	/* presses of A on the version that open the
+				   Easter egg (egg.c); nothing says so */
 
 /* what does not change while the system runs, read when the page opens
  * (not every second with the up time) */
@@ -95,6 +99,7 @@ static void about_build(struct page *p)
 
 	if (fresh) {
 		taps = 0;
+		vtaps = 0;
 		sysinfo_model(a_model, sizeof(a_model));
 		sysinfo_version(a_version, sizeof(a_version));
 		sysinfo_kernel(a_kernel, sizeof(a_kernel));
@@ -104,7 +109,8 @@ static void about_build(struct page *p)
 	wl_row(l, A_NAME, T("Device name"), NULL, sysconf_device_name(),
 	       WF_CHEVRON);
 	wl_info(l, A_MODEL, T("Model"), a_model);
-	wl_info(l, A_VERSION, T("X7 Game version"), a_version);
+	wl_info(l, A_VERSION, T("X7 Game version"), a_version)->flags |=
+		WF_SECRET;
 	wl_info(l, A_KERNEL, T("Kernel version"), a_kernel);
 	sysinfo_uptime(a, sizeof(a));
 	wl_info(l, A_UPTIME, T("Up time"), a);
@@ -165,7 +171,15 @@ static void about_act(struct page *p, int ev, int id)
 {
 	if (id != A_BUILD)
 		taps = 0;
+	if (id != A_VERSION)
+		vtaps = 0;
 	switch (id) {
+	case A_VERSION:
+		if (++vtaps >= EGG_TAPS) {
+			vtaps = 0;
+			egg_open();
+		}
+		break;
 	case A_NAME:
 		rename_open();
 		break;
