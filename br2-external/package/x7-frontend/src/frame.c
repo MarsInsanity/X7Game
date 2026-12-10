@@ -19,6 +19,7 @@
 #include "app.h"
 #include "ease.h"
 #include "batpage.h"
+#include "display.h"
 #include "emptyhome.h"
 #include "fb.h"
 #include "frame.h"
@@ -89,6 +90,27 @@ static int pv_repair = -1, pv_st = -1, pv_gt = -1;
 static int pv_minute = -1, pv_textvis = -1, pv_cap = -1;
 static int pv_uiseq = -1, pv_kbdseq = -1;
 static int pv_badge = -1;
+
+/* The items as the last frame drew them. Items that are the very same
+ * this frame (nothing floats, slides or changed its picture) are already
+ * in lo and hi as they would be drawn: none of their rows is dirty. A
+ * frame drawn outside this bookkeeping (a slide's pictures, the lock, the
+ * CRT, the black frame) sets force_next_full, which redraws anyway. */
+static struct r3d_item last_items[12];
+static int last_nit = -1;
+static unsigned last_lgen;
+
+static int items_unchanged(const struct r3d_item *it, int n)
+{
+	int same = n == last_nit && games_label_gen == last_lgen &&
+		   (n == 0 || !memcmp(it, last_items, (size_t)n * sizeof(*it)));
+
+	if (n > 0)
+		memcpy(last_items, it, (size_t)n * sizeof(*it));
+	last_nit = n;
+	last_lgen = games_label_gen;
+	return same;
+}
 
 /* the rows a0..a1 and b0..b1 have one in common */
 static int meets(int a0, int a1, int b0, int b1)
@@ -195,10 +217,18 @@ void draw_frame(double dt)
 			      (state == ST_LAUNCH && t < 0.35f)) &&
 			fabsf(o) < 0.05f;
 
-		if (centred) {
+		if (centred && !display_dimmed()) {
 			float_a += (float)dt / 0.3f;
 			if (float_a > 1.0f)
 				float_a = 1.0f;
+		} else if (centred) {
+			/* x7-hwmon dimmed the screen: nobody is looking.
+			 * The floating settles over the same 0.3 s and the
+			 * page is then still, nothing redrawn until a
+			 * button wakes it */
+			float_a -= (float)dt / 0.3f;
+			if (float_a < 0.0f)
+				float_a = 0.0f;
 		} else {
 			float_a = 0;
 		}
@@ -269,12 +299,16 @@ void draw_frame(double dt)
 	if (state == ST_LOCK) {
 		/* pinpick.c paints the whole screen itself - the wheel,
 		 * the lock's lines, the hints - so nothing else of the
-		 * page is drawn and the whole frame is presented */
-		pinpick_lock_draw();
-		fb_present(gfx_hi[0], 0, 480);
-		prev_hy0 = 0;
-		prev_hy1 = 480;
-		force_next_full = 1;
+		 * page is drawn. Only a screen that changed is painted
+		 * and presented: an idle lock would otherwise present
+		 * the same frame over and over */
+		if (pinpick_lock_dirty()) {
+			pinpick_lock_draw();
+			fb_present(gfx_hi[0], 0, 480);
+			prev_hy0 = 0;
+			prev_hy1 = 480;
+			force_next_full = 1;
+		}
 		return;
 	}
 
@@ -355,6 +389,7 @@ void draw_frame(double dt)
 	 * effect just ran */
 	{
 		int idy0 = 240, idy1 = 0;
+		int still = items_unchanged(items, nit);
 
 		for (i = 0; i < nit; i++) {
 			int b0 = items[i].bbox[1] - 1,
@@ -379,6 +414,12 @@ void draw_frame(double dt)
 		    state == ST_LAUNCH || state == ST_RETURN) {
 			dy0 = 0;
 			dy1 = 240;
+		} else if (still) {
+			/* the very items of the last frame, which drew
+			 * them (and cleared what they left): nothing to do
+			 * for them */
+			dy0 = 240;
+			dy1 = 0;
 		} else {
 			dy0 = idy0 < prev_dy0 ? idy0 : prev_dy0;
 			dy1 = idy1 > prev_dy1 ? idy1 : prev_dy1;
@@ -548,7 +589,7 @@ void draw_frame(double dt)
 		 * they draw only when every row is dirty (they redraw whole
 		 * on every change): drawn over an unchanged page, the
 		 * anti-aliased edges would thicken */
-		if (!flat || (dy0 == 0 && dy1 == 240)) {
+		if ((!flat && dy0 < dy1) || (dy0 == 0 && dy1 == 240)) {
 			gfx_set_clip(0, 2 * dy0, 640, 2 * dy1);
 			draw_ui(textvis);
 			/* the colour page over the carousel (and over the

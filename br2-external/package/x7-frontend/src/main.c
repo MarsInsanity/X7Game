@@ -5,7 +5,6 @@
  * tabs and the moves between pages are nav.c's).
  */
 #define _GNU_SOURCE
-#include <ctype.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
@@ -74,6 +73,7 @@ static void catch_term(void)
  * 32 bpp) and leave it to the text game list, which keeps it usable. */
 void __attribute__((noreturn)) to_browser(void)
 {
+	sysconf_flush();	/* a settings change still waiting */
 	fb_close();
 	input_close();
 	execl(BROWSER, BROWSER, (char *)NULL);
@@ -211,6 +211,8 @@ static void first_frame_done(void)
 /* the transitions end: called after draw_frame() */
 static void tick_state(void)
 {
+	/* a settings change still waiting (a burst) */
+	sysconf_tick(now_ms());
 	/* the play-time rest: the console's ON-time while the lock is up
 	 * counts toward it (menus, the lock screen; a powered-off console
 	 * adds nothing, its clock stops). When the rest is done the lock
@@ -222,9 +224,13 @@ static void tick_state(void)
 	    pinpick_lock_mode() == PP_LOCK_PLAY)
 		pinpick_lock_stop();
 
-	/* LOOK AGAIN on the empty Games page found games: Home as at the
-	 * start (the systems and their counts are read already) */
-	if (emptyhome_poll()) {
+	/* SCAN AGAIN on the empty Games page found games: Home as at the
+	 * start (the systems and their counts are read already). Only with
+	 * Home up: nav_init() starts the tabs over, and in the middle of a
+	 * move to another tab (A, then L1 before the next frame: the move's
+	 * picture shows the busy line) the move would end on a tab nav.c no
+	 * longer has. The scan waits for Home to be back */
+	if (state == ST_HOME && emptyhome_poll()) {
 		settings_init();
 		nav_init();
 		read_state_file();
@@ -247,18 +253,6 @@ static void tick_state(void)
 			launch_msg[0] = 0;
 		}
 	}
-}
-
-/* the letter a game jumps by: the first character of its display name
- * uppercased, or '#' for anything that is not an ASCII letter. The '#'
- * group comes first: by_game() in games.c sorts the names that do not
- * start with an ASCII letter before the A-Z ones, so the groups are
- * contiguous and ordered */
-static char game_letter(int i)
-{
-	unsigned char c = (unsigned char)cur_games[i].name[0];
-
-	return isalpha(c) ? (char)toupper(c) : '#';
 }
 
 /* the start-up lock is over: the Games page. The wheel is down by the
@@ -293,8 +287,10 @@ static void handle_key(int k)
 			run_repair();
 		else if (k == K_B)
 			repair_open = 0;
-		if (!repair_open)
-			load_games();	/* now X7DATA may be read */
+		/* now X7DATA may be read - unless the console is going
+		 * down (a SIGTERM during the repair's wait) */
+		if (!repair_open && !quit_sig)
+			load_games();
 		return;
 	}
 
@@ -333,7 +329,7 @@ static void handle_key(int k)
 		else if (k == K_A && n > 0)
 			open_system(sel_sys);
 		else if (k == K_A && n == 0)
-			emptyhome_look_again();	/* LOOK AGAIN */
+			emptyhome_look_again();	/* SCAN AGAIN */
 		else if (k == K_X && n > 0)
 			open_opts(1);
 		else if (k == K_START && n > 0)
@@ -365,38 +361,9 @@ static void handle_key(int k)
 				sel_game = cur_ngames - 1;
 			gscroll_target = sel_game;
 		} else if (k == K_L2 || k == K_R2) {
-			/* jump by first letter: R2 to the first game of
-			 * the next group (or the last game), L2 to the
-			 * first game of the current group, or of the
-			 * previous one (or the first game) */
-			char cur = game_letter(sel_game);
-			int i;
-
-			if (k == K_R2) {
-				for (i = sel_game + 1; i < cur_ngames &&
-				     game_letter(i) == cur; i++)
-					;
-				sel_game = i < cur_ngames ? i :
-							  cur_ngames - 1;
-			} else if (sel_game > 0 &&
-				   game_letter(sel_game - 1) == cur) {
-				for (i = sel_game - 1; i > 0 &&
-				     game_letter(i - 1) == cur; i--)
-					;
-				sel_game = i;
-			} else if (sel_game > 0) {
-				for (i = sel_game - 1; i > 0 &&
-				     game_letter(i - 1) ==
-				     game_letter(i); i--)
-					;
-				sel_game = i;
-			} else {
-				sel_game = 0;
-			}
-			gscroll_target = sel_game;
-			/* say which letter the jump landed on */
-			letter_badge = game_letter(sel_game);
-			badge_until = now_ms() + 700;
+			/* jump by first letter (views.c, the list view's
+			 * jump too) */
+			views_letter_jump(k == K_R2 ? 1 : -1);
 		} else if (k == K_X) {
 			open_opts(0);
 		} else if (k == K_START && cur_ngames > 0) {
@@ -424,6 +391,139 @@ void script_snapshot(const char *name)
 	gfx_missing = 0;
 }
 #endif
+
+/* ----------------------------------------------------------- the loop */
+
+#ifdef X7_HEADLESS
+/* the test build's report, once a (virtual) second: the frames, the ones
+ * that redrew rows, the CPU they took, the whole ones; then the presents
+ * and the page flips */
+static void report_tick(int *nframes)
+{
+	static long long next_report = 1000;
+	static struct timespec c0;
+	struct timespec c1;
+	double ms;
+
+	if (!c0.tv_sec && !c0.tv_nsec)
+		clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c0);
+	if (vm_now < next_report)
+		return;
+	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c1);
+	ms = (double)(c1.tv_sec - c0.tv_sec) * 1000.0 +
+	     (double)(c1.tv_nsec - c0.tv_nsec) / 1e6;
+	fprintf(stderr, "x7fe: t=%lld s: %d frames, %d redrawn, "
+		"%.2f ms CPU per frame, %d full\n", vm_now / 1000, *nframes,
+		frame_redraws, *nframes ? ms / *nframes : 0.0, frame_fulls);
+	/* a line of its own: the one above is matched to its end by the
+	 * checks */
+	fprintf(stderr, "x7fe: t=%lld s: fb %d presents, %d flips\n",
+		vm_now / 1000, fb_presents, fb_flips);
+	fb_presents = fb_flips = 0;
+	c0 = c1;
+	*nframes = 0;
+	frame_redraws = 0;
+	frame_fulls = 0;
+	next_report += 1000;
+}
+#endif
+
+/* One turn of the main loop: x7-hwmon's standby, the pad, and a frame
+ * when it is due. -1: leave; 0: in standby (no frame, no report); 1: a
+ * turn, 2: a turn that drew a frame. The console and the test build run
+ * the very same turn; the test build's clock is virtual (main.c's vm_now,
+ * 16 ms a turn), its pad a script */
+static int loop_turn(long long *next_frame, long long *last_frame)
+{
+	long long now, wait_ms;
+	int k, drew = 0;
+
+	/* x7-hwmon's standby: the console sleeps until it ends (1: a
+	 * signal woke it, see quit_sig); the test build skips the frames,
+	 * the script goes on (its keys are x7-hwmon's) */
+	k = standby_hold();
+	if (k == 1) {
+#ifdef X7_HEADLESS
+		input_poll(0);
+		if (script_done())
+			return -1;
+#endif
+		return 0;
+	}
+	if (k == 2)
+		*next_frame = 0;	/* a fresh frame clock */
+	now = now_ms();
+	if (!*next_frame) {
+		*next_frame = now;
+		*last_frame = now;
+	}
+	/* read the pad every turn, even when the frame is late: a slow
+	 * frame must not swallow the buttons */
+	wait_ms = *next_frame - now;
+	k = input_poll(wait_ms > 0 ? (int)wait_ms : 0);
+	handle_key(k);
+#ifdef X7_HEADLESS
+	if (script_done())
+		return -1;
+#endif
+	if (clock_reset) {
+		/* a game or a repair took time: the next frame starts
+		 * fresh */
+		clock_reset = 0;
+		*last_frame = *next_frame = now_ms();
+		return 1;
+	}
+	now = now_ms();
+	wait_ms = *next_frame - now;
+	if (wait_ms <= 0) {
+		frametime_begin();
+		draw_frame((double)(now - *last_frame) / 1000.0);
+		frametime_end();
+		*last_frame = now;
+		first_frame_done();
+		*next_frame = now + (sliding() ? 16 : 33);
+		tick_state();
+		if (state == ST_LAUNCH && black_done) {
+			run_game();
+			if (clock_reset) {
+				clock_reset = 0;
+				*last_frame = *next_frame = now_ms();
+			}
+		}
+		drew = 1;
+	}
+	return 1 + drew;
+}
+
+/* the main loop: 60 fps while something slides, 30 fps when only
+ * floating, the pad read in between frames; until asked to stop (or, in
+ * the test build, until the script is over) */
+static void main_loop(void)
+{
+	long long next_frame = 0, last_frame = 0;
+#ifdef X7_HEADLESS
+	int nframes = 0;
+#endif
+
+	for (;;) {
+		int r;
+
+		if (quit_sig)
+			break;
+#ifdef X7_HEADLESS
+		vm_now += 16;
+#endif
+		r = loop_turn(&next_frame, &last_frame);
+		if (r < 0)
+			break;
+#ifdef X7_HEADLESS
+		if (r == 0)
+			continue;	/* standby: no report, as before */
+		nframes += r == 2;
+		report_tick(&nframes);
+#endif
+	}
+}
 
 /* ---------------------------------------------------------------- main */
 
@@ -534,152 +634,10 @@ int main(void)
 					names[c], i / 20.0,
 					(double)ease(c, i / 20.0f));
 	}
-	{
-		long long next_frame = 0, last_frame = 0,
-			    next_report = 1000;
-		struct timespec c0;
-		int nframes = 0;
-
-		clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c0);
-		for (;;) {
-			long long now, wait_ms;
-			int k;
-
-			vm_now += 16;
-			now = vm_now;
-			k = standby_hold();	/* x7-hwmon's standby */
-			if (k == 1) {
-				/* no frame; the script goes on, its
-				 * keys are x7-hwmon's */
-				input_poll(0);
-				if (script_done())
-					break;
-				continue;
-			}
-			if (k == 2)
-				next_frame = 0;	/* a fresh frame clock */
-			if (!next_frame) {
-				next_frame = now;
-				last_frame = now;
-			}
-			k = input_poll(0);
-			handle_key(k);
-			if (script_done())
-				break;
-			if (clock_reset) {
-				/* a game or a repair took "time": the next
-				 * frame starts fresh */
-				clock_reset = 0;
-				last_frame = next_frame = now;
-			}
-			wait_ms = next_frame - now;
-			if (wait_ms <= 0) {
-				frametime_begin();
-				draw_frame((double)(now - last_frame) /
-					  1000.0);
-				frametime_end();
-				last_frame = now;
-				first_frame_done();
-				next_frame = now + (sliding() ? 16 : 33);
-				tick_state();
-				if (state == ST_LAUNCH && black_done) {
-					run_game();
-					if (clock_reset) {
-						clock_reset = 0;
-						last_frame = next_frame =
-							now;
-					}
-				}
-				nframes++;
-			}
-			if (vm_now >= next_report) {
-				struct timespec c1;
-				double ms;
-
-				clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c1);
-				ms = (double)(c1.tv_sec - c0.tv_sec) *
-				     1000.0 +
-				     (double)(c1.tv_nsec - c0.tv_nsec) /
-				     1e6;
-				fprintf(stderr,
-					"x7fe: t=%lld s: %d frames, "
-					"%d redrawn, "
-					"%.2f ms CPU per frame, %d full\n",
-					vm_now / 1000, nframes,
-					frame_redraws,
-					nframes ? ms / nframes : 0.0,
-					frame_fulls);
-				c0 = c1;
-				nframes = 0;
-				frame_redraws = 0;
-				frame_fulls = 0;
-				next_report += 1000;
-			}
-		}
-	}
-#else
-	/* the main loop: 60 fps while something slides, 30 fps when only
-	 * floating; the pad is read in between frames */
-	{
-		long long next_frame = 0, last_frame = 0;
-
-		for (;;) {
-			long long now, wait_ms;
-			int k;
-
-			if (quit_sig)
-				break;
-			/* x7-hwmon's standby: sleeps until it ends (1: a
-			 * signal woke it, see quit_sig) */
-			k = standby_hold();
-			if (k == 1)
-				continue;
-			if (k == 2)
-				next_frame = 0;	/* a fresh frame clock */
-			now = now_ms();
-			if (!next_frame) {
-				next_frame = now;
-				last_frame = now;
-			}
-			/* read the pad every iteration, even when the
-			 * frame is late: a slow frame must
-			 * not swallow the buttons */
-			wait_ms = next_frame - now;
-			k = input_poll(wait_ms > 0 ? (int)wait_ms : 0);
-			handle_key(k);
-			if (clock_reset) {
-				/* a game or a repair took time: the next
-				 * frame starts fresh */
-				clock_reset = 0;
-				now = now_ms();
-				last_frame = next_frame = now;
-				continue;
-			}
-			now = now_ms();
-			wait_ms = next_frame - now;
-			if (wait_ms <= 0) {
-				frametime_begin();
-				draw_frame((double)(now - last_frame) /
-					  1000.0);
-				frametime_end();
-				last_frame = now;
-				first_frame_done();
-				next_frame = now + (sliding() ? 16 : 33);
-				tick_state();
-				if (state == ST_LAUNCH && black_done) {
-					run_game();
-					if (clock_reset) {
-						clock_reset = 0;
-						now = now_ms();
-						last_frame = next_frame =
-							now;
-					}
-				}
-			}
-		}
-	}
 #endif
+	main_loop();
 
+	sysconf_flush();	/* a settings change still waiting */
 	fb_close();
 	return 0;
 }

@@ -679,12 +679,26 @@ static void complex_text(const struct x7_font *f, int x, int top,
 	DRAWN(pen - x * 64);
 }
 
+/* Could a line of text at top in this size reach a row of the clip? Its
+ * glyphs stay within top - size .. top + 2 size (a CJK glyph baked at
+ * another size included). A line wholly outside is not even laid out: a
+ * frame that redraws only the 3D items' rows (the floating carousel)
+ * draws the page's text clipped to them, and most of it misses them */
+static int line_in_clip(int top, int size)
+{
+	return top + 2 * size > clip_y0 && top - size < clip_y1;
+}
+
 void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 {
 	const struct x7_font *f = font_for(size);
 	const char *s = utf8;
 	int pen = x * 64;	/* x may be left of the screen */
 
+	if (!line_in_clip(top, size)) {
+		DRAWN(0);
+		return;
+	}
 	if (!plain(utf8)) {
 		complex_text(f, x, top, c, utf8);
 		return;
@@ -703,12 +717,16 @@ void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 
 void gfx_text_center(int cx, int top, int size, uint16_t c, const char *utf8)
 {
-	gfx_text(cx - gfx_text_width(size, utf8) / 2, top, size, c, utf8);
+	if (line_in_clip(top, size))	/* else not even measured */
+		gfx_text(cx - gfx_text_width(size, utf8) / 2, top, size, c,
+			 utf8);
 }
 
 void gfx_text_right(int right, int top, int size, uint16_t c, const char *utf8)
 {
-	gfx_text(right - gfx_text_width(size, utf8), top, size, c, utf8);
+	if (line_in_clip(top, size))
+		gfx_text(right - gfx_text_width(size, utf8), top, size, c,
+			 utf8);
 }
 
 /* Shaped text cut with "...": whole characters in logical order (the

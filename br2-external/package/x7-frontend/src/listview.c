@@ -78,6 +78,8 @@ struct col {
 	int ok, psys, pgame;
 	uint16_t ptint, pref;
 	const uint16_t *ptex;
+	unsigned plgen;		/* games_label_gen then: the same pointer
+				   may hold another label since */
 	/* the pick, and when it changed */
 	int last_sys, last_game;
 	long long changed_at;
@@ -185,7 +187,8 @@ static void col_put(struct col *c, int game, struct r3d_item *it, int n,
 	if (y1 > 240)
 		y1 = 240;
 	if (c->ok && c->pic && c->psys == c->sys && c->pgame == game &&
-	    c->ptint == tint && c->pref == ref && c->ptex == tex) {
+	    c->ptint == tint && c->pref == ref && c->ptex == tex &&
+	    c->plgen == games_label_gen) {
 		for (y = y0; y < y1; y++)
 			memcpy(gfx_lo[y] + sh->x0,
 			       c->pic + (size_t)(y - sh->y0) * (size_t)w,
@@ -220,6 +223,7 @@ static void col_put(struct col *c, int game, struct r3d_item *it, int n,
 	c->ptint = tint;
 	c->pref = ref;
 	c->ptex = tex;
+	c->plgen = games_label_gen;
 }
 
 /* The pick moved: a quick one after another waits for the rest. A

@@ -110,7 +110,8 @@ struct menu {
 
 /* ----------------------------------------------------------- the child */
 
-/* the game we hold stopped, for the crash handler; 0: none */
+/* what we hold stopped (a pid, or minus a process group), for the crash
+ * handler; 0: none */
 static volatile sig_atomic_t guarded_pid;
 
 void game_check(struct game *g)
@@ -148,6 +149,19 @@ void game_quit(struct game *g)
 		return;
 	kill(g->pid, SIGTERM);
 	g->term_sent = 1;
+}
+
+/* What SIGSTOP and SIGCONT go to. An emulator is the child itself. A user
+ * app is not: the child is the waiting x7-sandbox, which leads a session
+ * of its own, and the app runs further down in it - stopping the
+ * x7-sandbox alone would leave the app drawing and playing under the menu.
+ * So the whole process group, once it is the child's own (getpgid; the
+ * child is not reaped yet, so its pid cannot be another's) */
+static pid_t stop_target(const struct game *g)
+{
+	if (g->group && getpgid(g->pid) == g->pid)
+		return -g->pid;
+	return g->pid;
 }
 
 /* Sleep at most ms: a signal in the wait mask, or input, ends it */
@@ -188,7 +202,7 @@ static struct sigaction fatal_old[NFATAL];
 
 static void on_fatal(int sig)
 {
-	if (guarded_pid > 0) {
+	if (guarded_pid != 0) {
 		fb_overlay_scale_back();
 		kill(guarded_pid, SIGCONT);
 	}
@@ -229,8 +243,8 @@ static int game_stop(struct game *g)
 	 * to continue */
 	if (g->exited || g->stopped || is_stopped(g->pid))
 		return -1;
-	guard(g->pid);
-	if (!kill(g->pid, SIGSTOP)) {
+	guard(stop_target(g));
+	if (!kill(stop_target(g), SIGSTOP)) {
 		for (i = 0; i < 100; i++) {
 			game_check(g);
 			if (g->exited)
@@ -241,7 +255,7 @@ static int game_stop(struct game *g)
 		}
 		/* also takes back the stop still pending */
 		if (!g->exited)
-			kill(g->pid, SIGCONT);
+			kill(stop_target(g), SIGCONT);
 	}
 	unguard();
 	return -1;
@@ -677,8 +691,8 @@ static int top_item(const struct menu *m, int i)
 }
 
 /* what A does on the focused row: OPEN where a page opens, CONFIRM on the
- * overwrite question (Yes/No), SELECT where it acts at once (Continue,
- * Native Menu, Exit Game, a slot, a cheat) */
+ * overwrite question (Yes/No), TOGGLE where it switches the row (a cheat),
+ * SELECT where it acts at once (Continue, Native Menu, Exit Game, a slot) */
 static const char *a_label(const struct menu *m)
 {
 	int it;
@@ -690,6 +704,8 @@ static const char *a_label(const struct menu *m)
 		       it == IT_CONTROLS ? N_("OPEN") : N_("SELECT");
 	case PAGE_OVERWRITE:
 		return N_("CONFIRM");
+	case PAGE_CHEATS:
+		return N_("TOGGLE");
 	default:
 		return N_("SELECT");
 	}
@@ -1228,7 +1244,7 @@ void ingame_menu(struct game *g)
 	fb_overlay_close(!g->exited && g->stopped, !g->exited);
 	watch_menu(0);
 	if (!g->exited) {
-		kill(g->pid, SIGCONT);
+		kill(stop_target(g), SIGCONT);
 		g->stopped = 0;
 	}
 	unguard();

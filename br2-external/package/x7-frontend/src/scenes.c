@@ -249,7 +249,9 @@ static void float_bob(struct r3d_item *it, float o)
 	/* Reduce motion: half the amplitude, or none */
 	float amp = float_a * motion_float();
 
-	if (float_centred(o)) {
+	/* none at all, not a sine times zero: -0.0 and 0.0 would make two
+	 * still frames differ (frame.c redraws only items that changed) */
+	if (amp > 0.0f && float_centred(o)) {
 		it->tilt[0] = 3.0f * sinf(2.0f * (float)M_PI * T / 2.9f) *
 			amp;
 		it->tilt[2] = 2.5f * sinf(2.0f * (float)M_PI * T / 3.7f +
@@ -278,6 +280,45 @@ static void item_color(struct r3d_item *it, int i, int g)
 {
 	/* its colour, or greyed when no core here runs it (views.c) */
 	views_game_look(it, i, g);
+}
+
+/* The places of the Game carousel near the view: the games i0..i1 whose
+ * offset from the scroll is under 1.75 slots, at most 4 (the callers still
+ * test |o| < 1.75 for each). A list of thousands is never walked whole on
+ * a frame. 0: none */
+static int near_games(int *i0, int *i1)
+{
+	if (cur_ngames <= 0)
+		return 0;
+	*i0 = (int)floorf(gscroll - 1.75f);
+	*i1 = (int)ceilf(gscroll + 1.75f);
+	if (*i0 < 0)
+		*i0 = 0;
+	if (*i1 > cur_ngames - 1)
+		*i1 = cur_ngames - 1;
+	return *i0 <= *i1;
+}
+
+/* the cartridge of game i of the Game carousel, at offset o from the
+ * scroll: its slot, the system's media, the game's colour and its label
+ * (the built-in sunset until it is cached). The caller moves it, floats
+ * it and takes its bbox */
+static void media_item(struct r3d_item *it, struct x7_system *s, int i,
+		       float o)
+{
+	float x, y, scale;
+
+	item_init(it);
+	it->mesh = &s->media;
+	it->cam = game_cam(cur_sys);
+	game_slot(o, &x, &y, &scale);
+	it->x = x;
+	it->y = y;
+	it->scale = scale;
+	item_color(it, cur_sys, i);
+	it->tex = games_label(cur_sys, i, &it->tw, &it->th);
+	if (!it->tex)
+		it->tex = r3d_default_label(&it->tw, &it->th);
 }
 
 /* the offsets that take an item fully off the screen (lo px, 400 native):
@@ -350,7 +391,7 @@ void label_tick(void)
 {
 	float best = 1.75f;
 	float t = (float)trans_t;
-	int i, pick = -1;
+	int i, i0, i1, pick = -1;
 
 	if (state == ST_HOME || state == ST_TO_HOME ||
 	    state == ST_SEARCH || state == ST_PAGE || !cur_ngames)
@@ -373,9 +414,9 @@ void label_tick(void)
 		return;
 	/* a Game page that is no carousel loads its own pictures, when its
 	 * pick rests (listview.c) */
-	if (!views_games_carousel())
+	if (!views_games_carousel() || !near_games(&i0, &i1))
 		return;
-	for (i = 0; i < cur_ngames; i++) {
+	for (i = i0; i <= i1; i++) {
 		float o = fabsf((float)i - gscroll);
 
 		if (o < best && games_label_state(cur_sys, i) == 0) {
@@ -500,32 +541,19 @@ int build_home(struct r3d_item *items, int cap)
 int build_game(struct r3d_item *items, int cap)
 {
 	struct x7_system *s = games_model(cur_sys);
-	int nit = 0, i;
+	int nit = 0, i, i0, i1;
 
-	if (!s || cur_ngames <= 0)
+	if (!s || !near_games(&i0, &i1))
 		return 0;
-	for (i = 0; i < cur_ngames && nit < cap; i++) {
-		float o = (float)i - gscroll, x, y, scale;
+	for (i = i0; i <= i1 && nit < cap; i++) {
+		float o = (float)i - gscroll;
 		struct r3d_item *it;
-		int tw, th;
 
 		if (fabsf(o) >= 1.75f)
 			continue;
 		it = &items[nit++];
-		item_init(it);
-		it->mesh = &s->media;
-		it->cam = game_cam(cur_sys);
-		game_slot(o, &x, &y, &scale);
-		it->x = x;
-		it->y = y;
-		it->scale = scale;
-		item_color(it, cur_sys, i);
-		it->tex = games_label(cur_sys, i, &tw, &th);
-		if (!it->tex)
-			it->tex = r3d_default_label(&tw, &th);
-		it->tw = tw;
-		it->th = th;
-		float_apply(it, o, y);
+		media_item(it, s, i, o);
+		float_apply(it, o, it->y);
 		r3d_bbox(it);
 	}
 	return nit;
@@ -574,30 +602,20 @@ int build_home_off(struct r3d_item *items, int cap, float t)
 int build_game_off(struct r3d_item *items, int cap, float t)
 {
 	struct x7_system *s = games_model(cur_sys);
-	int nit = 0, i;
+	int nit = 0, i, i0, i1;
 
-	if (!s || cur_ngames <= 0)
+	if (!s || !near_games(&i0, &i1))
 		return 0;
-	for (i = 0; i < cur_ngames && nit < cap; i++) {
-		float o = (float)i - gscroll, x, y, scale, p, yoff;
+	for (i = i0; i <= i1 && nit < cap; i++) {
+		float o = (float)i - gscroll, p;
 		struct r3d_item *it;
 
 		if (fabsf(o) >= 1.75f)
 			continue;
 		p = clamp01((t - 0.35f) / 0.35f);
-		yoff = -200.0f * (1.0f - ease_out(p));
 		it = &items[nit++];
-		item_init(it);
-		it->mesh = &s->media;
-		it->cam = game_cam(cur_sys);
-		game_slot(o, &x, &y, &scale);
-		it->x = x;
-		it->y = y + yoff;
-		it->scale = scale;
-		item_color(it, cur_sys, i);
-		it->tex = games_label(cur_sys, i, &it->tw, &it->th);
-		if (!it->tex)
-			it->tex = r3d_default_label(&it->tw, &it->th);
+		media_item(it, s, i, o);
+		it->y += -200.0f * (1.0f - ease_out(p));
 		r3d_bbox(it);
 	}
 	return nit;
@@ -607,12 +625,12 @@ int build_game_off(struct r3d_item *items, int cap, float t)
 int build_game_out(struct r3d_item *items, int cap, float t)
 {
 	struct x7_system *s = games_model(cur_sys);
-	int nit = 0, i;
+	int nit = 0, i, i0, i1;
 
-	if (!s || cur_ngames <= 0)
+	if (!s || !near_games(&i0, &i1))
 		return 0;
-	for (i = 0; i < cur_ngames && nit < cap; i++) {
-		float o = (float)i - gscroll, x, y, scale, yoff;
+	for (i = i0; i <= i1 && nit < cap; i++) {
+		float o = (float)i - gscroll, yoff;
 		struct r3d_item *it;
 
 		if (fabsf(o) >= 1.75f)
@@ -621,17 +639,8 @@ int build_game_out(struct r3d_item *items, int cap, float t)
 		if (yoff <= -200.0f)
 			continue;	/* fully off the top */
 		it = &items[nit++];
-		item_init(it);
-		it->mesh = &s->media;
-		it->cam = game_cam(cur_sys);
-		game_slot(o, &x, &y, &scale);
-		it->x = x;
-		it->y = y + yoff;
-		it->scale = scale;
-		item_color(it, cur_sys, i);
-		it->tex = games_label(cur_sys, i, &it->tw, &it->th);
-		if (!it->tex)
-			it->tex = r3d_default_label(&it->tw, &it->th);
+		media_item(it, s, i, o);
+		it->y += yoff;
 		r3d_bbox(it);
 	}
 	return nit;
@@ -695,6 +704,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 	static struct x7_pose pose;
 	static float open[8];
 	int nit = 0, i, console_vis = 1, media_vis = 1;
+	int i0 = 0, i1 = -1;	/* the carousel's games near the view */
 	float step_t = 0, yoff = 0;
 
 	memset(open, 0, sizeof(open));	/* the console starts closed */
@@ -710,20 +720,16 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 
 		/* a Game page that is no carousel (a list) is gone at once:
 		 * the stage plays alone */
-		if (t < L_TXT && views_games_carousel()) {
-			for (i = 0; i < cur_ngames && nit < cap; i++) {
-				float o = (float)i - gscroll, x, y, scale;
+		if (t < L_TXT && views_games_carousel() &&
+		    near_games(&i0, &i1)) {
+			for (i = i0; i <= i1 && nit < cap; i++) {
+				float o = (float)i - gscroll;
 				struct r3d_item *it;
 
 				if (fabsf(o) >= 1.75f)
 					continue;
-				game_slot(o, &x, &y, &scale);
 				it = &items[nit++];
-				item_init(it);
-				it->mesh = &s->media;
-				it->cam = game_cam(cur_sys);
-				it->x = x;
-				it->y = y;
+				media_item(it, s, i, o);
 				if (i == sel_game) {
 					it->y += OUT_Y * p;
 					float_bob(it, o);	/* keeps floating */
@@ -731,13 +737,6 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 					it->x += (o > 0 ? OUT_X : -OUT_X) *
 						p;
 				}
-				it->scale = scale;
-				item_color(it, cur_sys, i);
-				it->tex = games_label(cur_sys, i, &it->tw,
-						     &it->th);
-				if (!it->tex)
-					it->tex = r3d_default_label(&it->tw,
-								   &it->th);
 				r3d_bbox(it);
 			}
 		}
@@ -804,31 +803,20 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 			float p = ease_out(clamp01((t - t1 - 0.1f - R_RISE) /
 						   R_CAR));
 
-			for (i = 0; i < cur_ngames && nit < cap; i++) {
-				float o = (float)i - gscroll, x, y, scale;
+			near_games(&i0, &i1);	/* none: i0 > i1 stays */
+			for (i = i0; i <= i1 && nit < cap; i++) {
+				float o = (float)i - gscroll;
 				struct r3d_item *it;
 
 				if (fabsf(o) >= 1.75f)
 					continue;
-				game_slot(o, &x, &y, &scale);
 				it = &items[nit++];
-				item_init(it);
-				it->mesh = &s->media;
-				it->cam = game_cam(cur_sys);
-				it->x = x;
-				it->y = y;
+				media_item(it, s, i, o);
 				if (i == sel_game)
 					it->y += OUT_Y * (1.0f - p);
 				else
 					it->x += (o > 0 ? OUT_X : -OUT_X) *
 						(1.0f - p);
-				it->scale = scale;
-				item_color(it, cur_sys, i);
-				it->tex = games_label(cur_sys, i, &it->tw,
-						     &it->th);
-				if (!it->tex)
-					it->tex = r3d_default_label(&it->tw,
-								   &it->th);
 				r3d_bbox(it);
 			}
 			console_vis = 0;	/* the carousel takes the screen */

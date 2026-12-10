@@ -77,7 +77,6 @@ void nav_init(void)
 	tab = TAB_GAMES;
 	depth = 0;
 	anim = 0;
-	sysconf_init();
 	/* the settings decide the look, the language and the motion from
 	 * the first page */
 	theme_init();

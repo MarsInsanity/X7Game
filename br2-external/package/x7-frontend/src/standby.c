@@ -14,9 +14,11 @@
 #include "display.h"
 #include "frame.h"
 #include "games.h"
+#include "i18n.h"
 #include "input.h"
 #include "main.h"
 #include "standby.h"
+#include "toast.h"
 
 #define RUN_DIR		"/run"
 #define CHECK_MS	100	/* how often the state file is looked at */
@@ -87,6 +89,20 @@ int standby_hold(void)
 		return 0;
 	checked_at = now;
 	display_refresh();
+	/* idle, and the dim could not be seen: say what comes (once a dim) */
+	{
+		static int told;
+
+		if (display_dim_unseen() && display_off_s() > 0) {
+			if (!told)
+				set_toast(display_use_standby() ?
+					  T("No button pressed: standby comes soon.") :
+					  T("No button pressed: the console switches off soon."));
+			told = 1;
+		} else {
+			told = 0;
+		}
+	}
 	if (!display_in_standby())
 		return was_on ? woke() : 0;
 	if (!was_on) {

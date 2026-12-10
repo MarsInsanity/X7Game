@@ -44,6 +44,7 @@
 #include "settings.h"
 #include "slide.h"
 #include "storage.h"
+#include "sysconf.h"
 #include "ui.h"
 #include "views.h"
 
@@ -396,10 +397,11 @@ static void on_child(int sig)
 }
 
 /* Wait for the game, watching the buttons beside it for a tap of FN;
- * returns its wait status */
-static int wait_game(pid_t pid, const char *emu)
+ * returns its wait status. group: a user app, whose x7-sandbox leads the
+ * process group the in-game menu stops (struct game) */
+static int wait_game(pid_t pid, const char *emu, int group)
 {
-	struct game g = { .pid = pid, .emu = emu };
+	struct game g = { .pid = pid, .emu = emu, .group = group };
 	struct sigaction sa, old_sa;
 	sigset_t block, old_mask;
 
@@ -454,6 +456,28 @@ static int wait_game(pid_t pid, const char *emu)
 	    WTERMSIG(g.status) == SIGTERM)
 		return 0;
 	return g.status;
+}
+
+/* After the game or the app. The console is going down (a SIGTERM came
+ * while it ran, and was passed on to it): its saves are on the card
+ * (sync), so the screen and the buttons are not taken back - the main
+ * loop leaves at once, without a mode set or a wait for the pad. 1: leave
+ * now */
+static int quitting_after_game(void)
+{
+	return quit_sig != 0;
+}
+
+/* the screen, the buttons and the buffers again, for the menu */
+static void back_to_menu(void)
+{
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: t=%lld ms: back to the menu: the screen and "
+		"the buttons again\n", vm_now);
+#endif
+	if (gfx_alloc())
+		to_browser();
+	input_open(1000);
 }
 
 /* ------------------------------------------------------------ the apps */
@@ -565,10 +589,10 @@ static void run_app(void)
 	if (pid == 0)
 		exec_app(app_exec);
 	if (pid > 0)
-		status = wait_game(pid, app_name);
+		status = wait_game(pid, app_name, 1);
 	pad_poll(16);
 	sync();
-	if (fb_open())
+	if (!quitting_after_game() && fb_open())
 		to_browser();
 #else
 	pid = 0;
@@ -580,7 +604,7 @@ static void run_app(void)
 			exec_app(app_exec);
 		if (pid > 0) {
 			fake_pid = pid;
-			status = wait_game(pid, app_name);
+			status = wait_game(pid, app_name, 1);
 			fprintf(stderr, "x7fe: t=%lld ms: app over, status "
 				"%d\n", vm_now, status);
 		}
@@ -589,6 +613,8 @@ static void run_app(void)
 	/* x7-launch exec'd the app: nothing else says it is gone */
 	path_of(path, sizeof(path), APP_FILE);
 	unlink(path);
+	if (quitting_after_game())
+		return;
 	overlay_resync();
 
 	msg[0] = 0;
@@ -602,9 +628,7 @@ static void run_app(void)
 		snprintf(msg, sizeof(msg), T("The app stopped with error %d. "
 			 "Log: /share/system/logs/last-game.log"),
 			 WEXITSTATUS(status));
-	if (gfx_alloc())
-		to_browser();
-	input_open(1000);
+	back_to_menu();
 	/* back on the Apps tab, where it was left: no return animation */
 	state = ST_PAGE;
 	trans_t = 0;
@@ -651,16 +675,19 @@ void run_game(void)
 	pid_t pid;
 	int status = 0;
 
+	sysconf_flush();	/* a settings change still waiting */
 	if (app_launch) {
 		run_app();
 		return;
 	}
 	black_done = 0;
 	/* the emulator to launch: the game's own choice, else the
-	 * system's default, else the first installed one; a saved name
-	 * that is not installed any more is ignored. The system default
-	 * is looked up even when the entry cannot be read: the game's
-	 * own choice then simply does not exist */
+	 * system's default, else the first installed one. A name that
+	 * is not installed any more ends the search there: the first
+	 * installed one is used, the steps between are not tried
+	 * again. The system default is looked up even when the entry
+	 * cannot be read: the game's own choice then simply does not
+	 * exist */
 	emu = NULL;
 	if (s && s->nemu) {
 		int i;
@@ -745,13 +772,13 @@ void run_game(void)
 	if (pid == 0)
 		exec_game(emu_name, game_path);
 	if (pid > 0)
-		status = wait_game(pid, emu_name);
+		status = wait_game(pid, emu_name, 0);
 	pad_poll(16);
 	/* the emulator has just written its saves and its config: get
 	 * them onto the card now, not at the next writeback ~30 s later
 	 * (x7-browser) */
 	sync();
-	if (fb_open())
+	if (!quitting_after_game() && fb_open())
 		to_browser();	/* no usable screen any more */
 #else
 	/* the test build: with X7FE_FAKE_GAME set, that command stands in
@@ -765,12 +792,14 @@ void run_game(void)
 			exec_game(emu_name, game_path);
 		if (pid > 0) {
 			fake_pid = pid;
-			status = wait_game(pid, emu_name);
+			status = wait_game(pid, emu_name, 0);
 			fprintf(stderr, "x7fe: t=%lld ms: game over, status "
 				"%d\n", vm_now, status);
 		}
 	}
 #endif
+	if (quitting_after_game())
+		return;
 
 	overlay_resync();	/* the game showed its own volume steps */
 	msg[0] = 0;
@@ -784,7 +813,8 @@ void run_game(void)
 			 WTERMSIG(status));
 	else if (WIFEXITED(status) && WEXITSTATUS(status) == 5)
 		snprintf(msg, sizeof(msg), "%s",
-			 T("This arcade game doesn't run on this console."));
+			 T("This arcade game needs another emulator; see "
+			   "last-game.log."));
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
 		snprintf(msg, sizeof(msg),
 			 T("The emulator stopped with error %d. Log: "
@@ -803,9 +833,7 @@ void run_game(void)
 
 	/* back: the buffers (if they do not fit any more,
 	 * the text list), the buttons, then the return animation */
-	if (gfx_alloc())
-		to_browser();
-	input_open(1000);
+	back_to_menu();
 	state = ST_RETURN;
 	trans_t = 0;
 	crt_begun = 0;
@@ -824,6 +852,32 @@ void run_game(void)
 	}
 	clock_reset = 1;	/* the game took time: the frame clock
 				   resyncs */
+}
+
+/* The repair's "Press A to continue". A power-off (SIGTERM) ends the wait
+ * too: the frontend must not hold the console up until init kills it.
+ * input_poll() returns after at most half a second, so quit_sig is looked
+ * at even while no button comes (or there is no pad at all). The test
+ * build waits as well, its script's w<ms> in real time */
+static void wait_for_a(void)
+{
+	for (;;) {
+		int k;
+
+		if (quit_sig)
+			return;
+#ifdef X7_HEADLESS
+		if (script_done())
+			return;
+#endif
+		k = input_poll(500);
+		if (k == K_A)
+			return;
+#ifdef X7_HEADLESS
+		if (k < 0)
+			usleep(16000);
+#endif
+	}
 }
 
 /* the X7DATA repair, x7-browser's repair_prompt() */
@@ -855,12 +909,13 @@ void run_repair(void)
 	fflush(stdout);
 	/* buttons pressed during the check are stale */
 	input_open(1000);
-	while (input_poll(-1) != K_A)
-		;
 #else
 	/* the test build does not run the tool: pretend it went well */
 	pid = 0;
 #endif
+	wait_for_a();
+	if (quit_sig)
+		return;		/* the console is going down: main() leaves */
 	if (pid < 0 || !WIFEXITED(status) || WEXITSTATUS(status) >= 2)
 		set_toast(T("X7DATA still has problems: check the card on "
 			    "a PC."));

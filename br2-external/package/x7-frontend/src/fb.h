@@ -42,6 +42,9 @@ void fb_overlay_close(int pixels, int scale);
 void fb_overlay_scale_back(void);
 #ifdef X7_HEADLESS
 void fb_overlay_snapshot(const char *name);	/* the stand-in screen */
+/* the test build: fb_present() calls and page flips since the last report
+ * (main.c says them once a second) */
+extern int fb_presents, fb_flips;
 #endif
 
 #endif

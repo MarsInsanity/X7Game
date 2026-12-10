@@ -219,6 +219,14 @@ void fb_present(const uint16_t *hi, int y0, int y1)
 		y0 = 0;
 	if (y1 > 480)
 		y1 = 480;
+	/* no row to write: no flip either. The last present that wrote
+	 * rows was followed by one that wrote them again into the other
+	 * page (frame.c presents the union of this and the last frame's
+	 * rows), so both pages hold the same picture: a flip would change
+	 * nothing but cost a pan and a wait for the vsync, 30 times a
+	 * second on a page at rest */
+	if (y0 >= y1)
+		return;
 	if (pending) {
 		/* the last pan may not have scanned out yet: wait for the
 		 * vsync, then the page we are about to write is hidden */
@@ -259,6 +267,7 @@ void fb_present(const uint16_t *hi, int y0, int y1)
 static uint16_t *pages;		/* two pages in RAM, no ioctls */
 static size_t page_len;
 static int page;
+int fb_presents, fb_flips;
 
 int fb_open(void)
 {
@@ -292,9 +301,13 @@ void fb_present(const uint16_t *hi, int y0, int y1)
 		y0 = 0;
 	if (y1 > 480)
 		y1 = 480;
+	fb_presents++;
+	if (y0 >= y1)
+		return;		/* as on the console: no rows, no flip */
 	for (i = y0; i < y1; i++)
 		memcpy(dst + (size_t)i * stride, &hi[(size_t)i * 640], stride);
 	page = !page;
+	fb_flips++;
 }
 
 #endif

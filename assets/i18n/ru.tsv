@@ -267,6 +267,8 @@ No animation	Без анимации
 No apps yet	Приложений пока нет
 No battery history yet	Истории пока нет
 No books on the card	На карте нет книг
+No button pressed: standby comes soon.	Кнопки не нажимались: скоро режим ожидания.
+No button pressed: the console switches off soon.	Кнопки не нажимались: консоль скоро выключится.
 No cheats for this game	Для этой игры нет читов
 No description	Нет описания
 No estimate yet	Оценки пока нет
@@ -494,6 +496,6 @@ Play again in %d min	Играть снова через %d мин
 Play time is over for today	Время игры на сегодня закончилось
 The time only counts while the console is on	Время идёт только при включённой консоли
 The two PINs did not match	Два PIN не совпали
-This arcade game doesn't run on this console.	Эта аркадная игра не работает на этой консоли.
+This arcade game needs another emulator; see last-game.log.	Этой аркадной игре нужен другой эмулятор; см. last-game.log.
 Try again in %d:%02d	Повторите через %d:%02d
 tries left: %d	осталось попыток: %d

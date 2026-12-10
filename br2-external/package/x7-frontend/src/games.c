@@ -173,25 +173,32 @@ static int by_ent(const void *a, const void *b)
 
 /* the game sort: the names that do not start with an ASCII letter
  * (digits, symbols, non-ASCII) form the '#' group and come first, so
- * the letter groups are contiguous (game_letter() in main.c jumps by
- * the same groups); within a group the comparison is case-insensitive,
+ * the letter groups are contiguous (views_letter_jump() jumps by the
+ * same groups); within a group the comparison is case-insensitive,
  * and names that compare equal fall back to the file name, so the
  * order is stable */
-static int by_game(const void *a, const void *b)
+int games_name_cmp(const char *a, const char *b)
 {
-	const struct ggame *ga = a, *gb = b;
-	unsigned char ca = (unsigned char)ga->name[0];
-	unsigned char cb = (unsigned char)gb->name[0];
+	unsigned char ca = (unsigned char)a[0];
+	unsigned char cb = (unsigned char)b[0];
 	int la = (ca >= 'A' && ca <= 'Z') || (ca >= 'a' && ca <= 'z');
 	int lb = (cb >= 'A' && cb <= 'Z') || (cb >= 'a' && cb <= 'z');
-	int r;
 
 	if (la != lb)
 		return la ? 1 : -1;
-	r = strcasecmp(ga->name, gb->name);
-	if (r)
-		return r;
-	return strcmp(ga->file, gb->file);
+	return strcasecmp(a, b);
+}
+
+int games_cmp(const struct ggame *ga, const struct ggame *gb)
+{
+	int r = games_name_cmp(ga->name, gb->name);
+
+	return r ? r : strcmp(ga->file, gb->file);
+}
+
+static int by_game(const void *a, const void *b)
+{
+	return games_cmp(a, b);
 }
 
 /* read a rom folder (or a game's sub-folder): the entries x7-browser

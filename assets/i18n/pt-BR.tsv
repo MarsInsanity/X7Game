@@ -267,6 +267,8 @@ No animation	Sem animação
 No apps yet	Ainda não há aplicativos
 No battery history yet	Ainda não há histórico
 No books on the card	Nenhum livro no cartão
+No button pressed: standby comes soon.	Nenhum botão pressionado: o modo de espera começa em breve.
+No button pressed: the console switches off soon.	Nenhum botão pressionado: o console vai desligar em breve.
 No cheats for this game	Não há trapaças para este jogo
 No description	Sem descrição
 No estimate yet	Ainda sem estimativa
@@ -494,6 +496,6 @@ Play again in %d min	Jogar de novo em %d min
 Play time is over for today	O tempo de jogo de hoje acabou
 The time only counts while the console is on	O tempo só conta com o console ligado
 The two PINs did not match	Os dois PINs não coincidem
-This arcade game doesn't run on this console.	Este jogo de arcade não roda neste console.
+This arcade game needs another emulator; see last-game.log.	Este jogo de arcade precisa de outro emulador; veja last-game.log.
 Try again in %d:%02d	Tente novamente em %d:%02d
 tries left: %d	tentativas restantes: %d

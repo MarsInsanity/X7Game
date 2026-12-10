@@ -49,6 +49,13 @@ const struct gsystem *games_sys_folder(const char *folder);
 int  games_init(void);			/* systems + game counts; 0 ok */
 int  games_nshown(void);		/* systems with at least 1 game */
 const struct gsystem *games_get(int i);	/* i-th shown system */
+/* The order of a game list: the names that do not start with an ASCII
+ * letter first (the '#' group of the letter jump), then A-Z, without
+ * case; equal names by their file. <0, 0, >0 as strcmp(). Whoever finds a
+ * game's place in a list again uses this, never a copy. games_name_cmp():
+ * the same for two names alone (equal names: 0) */
+int games_cmp(const struct ggame *a, const struct ggame *b);
+int games_name_cmp(const char *a, const char *b);
 /* the games of the i-th system, built on first call and kept */
 const struct ggame *games_list(int i, int *n);
 int  games_loaded(int i);		/* its list is in memory already */
@@ -118,5 +125,9 @@ void games_label_free(void);		/* free the whole cache (before a
 void games_label_forget(int i);		/* forget the missing marks of the
 					   i-th system (when it is opened
 					   again) */
+/* bumped whenever a picture is put in the cache: a label pointer that
+ * compares equal to an earlier one may hold other pixels once this moved
+ * (a freed slot's memory given to the next label) */
+extern unsigned games_label_gen;
 
 #endif
