@@ -18,6 +18,7 @@
 #include "gmeta.h"
 #include "i18n.h"
 #include "input.h"
+#include "listkit.h"
 #include "listview.h"
 #include "main.h"
 #include "motion.h"
@@ -30,9 +31,9 @@
 #include "views.h"
 
 /* the rows: Storage > Games's */
-#define LIST_Y		78	/* rows of ROW_H from here */
-#define ROW_H		40
-#define LIST_ROWS	9
+#define LIST_Y		LK_Y	/* rows of ROW_H from here */
+#define ROW_H		LK_ROW_H
+#define LIST_ROWS	LK_ROWS
 #define LIST_X0		10
 #define LIST_X1		390
 #define TRACK_X		395
@@ -267,20 +268,6 @@ struct rows {
 
 static struct rows rs, rg;
 
-/* the rows follow the pick: the first row moves only when the pick would
- * leave the screen */
-static void rows_follow(struct rows *r, int sel, int n)
-{
-	if (r->first > sel)
-		r->first = sel;
-	if (r->first < sel - (LIST_ROWS - 1))
-		r->first = sel - (LIST_ROWS - 1);
-	if (r->first > n - LIST_ROWS)
-		r->first = n - LIST_ROWS;
-	if (r->first < 0)
-		r->first = 0;
-}
-
 /* where the rows are this frame; 1 while they glide */
 static int rows_step(struct rows *r, int sel, int n, double dt)
 {
@@ -288,7 +275,7 @@ static int rows_step(struct rows *r, int sel, int n, double dt)
 	int away = now - r->seen > AWAY_MS;
 
 	r->seen = now;
-	rows_follow(r, sel, n);
+	lk_first_follow(&r->first, sel, n);
 	if (away || motion_level() == MOTION_MAX) {
 		r->pos = (float)r->first;
 		memset(&r->g, 0, sizeof(r->g));
@@ -296,22 +283,6 @@ static int rows_step(struct rows *r, int sel, int n, double dt)
 	}
 	return glide_step(&r->g, &r->pos, (float)r->first,
 			  dt * (double)motion_speed(), EASE_SCROLL);
-}
-
-/* the 4 px track that says where the list is (Storage's) */
-static void rows_track(const struct rows *r, int n)
-{
-	int h = ROW_H * LIST_ROWS - 4, th, ty;
-
-	if (n <= LIST_ROWS)
-		return;
-	gfx_round_rect(TRACK_X, LIST_Y + 2, 4, h, 2, C_SURFACE);
-	th = h * LIST_ROWS / n;
-	if (th < 18)
-		th = 18;
-	ty = LIST_Y + 2 + (int)((float)(h - th) * r->pos /
-				(float)(n - LIST_ROWS) + 0.5f);
-	gfx_round_rect(TRACK_X, ty, 4, th, 2, C_INK3);
 }
 
 /* the rows on screen: row(i, y, picked) for each, clipped to the list
@@ -336,26 +307,12 @@ static void rows_draw(struct rows *r, int sel, int n,
 						      ROW_H), i == sel);
 		gfx_set_clip(cx0, cy0, cx1, cy1);
 	}
-	rows_track(r, n);
+	lk_track(r->pos, n, TRACK_X);
 	/* where the pick is, as the carousel says it */
 	if (n > 0) {
 		snprintf(buf, sizeof(buf), "%d/%d", sel + 1, n);
 		gfx_text(10, 457, 12, C_INK, buf);
 	}
-}
-
-static void row_back(int y, int picked)
-{
-	if (picked)
-		gfx_round_rect(LIST_X0, y + 2, LIST_X1 - LIST_X0, ROW_H - 4,
-			       10, C_SEL);
-}
-
-/* the secondary text on the shelf's front (C_INK2 is too light on the
- * light grey; Storage's) */
-static uint16_t ink_front(void)
-{
-	return theme_is_dark() ? C_INK2 : RGB(0x5C, 0x5E, 0x66);
 }
 
 /* where the text goes on the ledge's front (its box, less the margins) */
@@ -405,7 +362,7 @@ static void sys_row(int i, int y, int picked)
 
 	if (!s)
 		return;
-	row_back(y, picked);
+	lk_row_back(LIST_X0, LIST_X1, y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, w, s->name);
 	gfx_text(LIST_X0 + 12, y + 5, 16, picked ? C_ACCENT : C_INK, buf);
 	games_count(buf, sizeof(buf), s);
@@ -448,7 +405,7 @@ static void sys_draw(void)
 	p0 = front_name(cs.sh.panel_top + 14, s->name);
 	games_count(cnt, sizeof(cnt), s);
 	gfx_text_fit(buf, sizeof(buf), 15, info_w, cnt);
-	gfx_text(info_x, p0 + 2, 15, ink_front(), buf);
+	gfx_text(info_x, p0 + 2, 15, lk_ink_front(), buf);
 }
 
 static int sys_key(int k)
@@ -542,7 +499,7 @@ static void game_row(int i, int y, int picked)
 	char buf[160], t[96];
 	int x = LIST_X0 + 12, w = LIST_X1 - LIST_X0 - 24, sw = 0;
 
-	row_back(y, picked);
+	lk_row_back(LIST_X0, LIST_X1, y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, w, g->name);
 	/* a set no core here runs: greyed, and why in place of what is
 	 * known of it */
@@ -606,7 +563,7 @@ static void games_info(void)
 	const struct ggame *g;
 	const struct gmeta *m;
 	char buf[160], v[48];
-	uint16_t ink2 = ink_front();
+	uint16_t ink2 = lk_ink_front();
 	int y;
 
 	if (!cg.have || cur_ngames <= 0 || sel_game >= cur_ngames)
