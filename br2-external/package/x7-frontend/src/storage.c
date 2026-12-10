@@ -19,6 +19,7 @@
 #include "gfx.h"
 #include "i18n.h"
 #include "input.h"
+#include "listkit.h"
 #include "main.h"
 #include "nav.h"
 #include "r3d.h"
@@ -33,6 +34,7 @@
 #include "theme.h"
 #include "toast.h"
 #include "ui.h"
+#include "views.h"
 
 #define MODEL_FILE	"/usr/share/x7game/frontend/models/settings/storage.x7m"
 #define SCENE_Y		37	/* the shelf from screen row 74 down */
@@ -44,9 +46,9 @@
 #define KEEP_STATES	3	/* "Delete old save states" keeps these */
 #define PANEL_X		90	/* the panels: options.c's */
 #define PANEL_W		460
-#define LIST_Y		78	/* the lists: rows of 40 from here */
-#define ROW_H		40
-#define LIST_ROWS	9
+#define LIST_Y		LK_Y	/* the lists: rows of LK_ROW_H from here */
+#define ROW_H		LK_ROW_H
+#define LIST_ROWS	LK_ROWS
 #define GAME_X		202	/* the Games page's shelf column, frame px */
 #define GAME_INSET	4	/* its ledge's end, frame px into the column */
 #define FOOT_Y		442	/* the hint row's band starts here (hints.c:
@@ -352,13 +354,6 @@ static uint16_t main_bg(void)
 static uint16_t page_bg(void)
 {
 	return theme_is_dark() ? C_BG : RGB(0xE6, 0xE8, 0xEE);
-}
-
-/* secondary text on the shelf's front and the page (C_INK2 is too light
- * on the light grey) */
-static uint16_t ink_2nd(void)
-{
-	return theme_is_dark() ? C_INK2 : RGB(0x5C, 0x5E, 0x66);
 }
 
 /* the main page's front, as the owner's frame: black at 30 % over the
@@ -1838,14 +1833,7 @@ static void list_clamp(struct list *l)
 		l->sel = l->n - 1;
 	if (l->sel < 0)
 		l->sel = 0;
-	if (l->first > l->sel)
-		l->first = l->sel;
-	if (l->first < l->sel - (LIST_ROWS - 1))
-		l->first = l->sel - (LIST_ROWS - 1);
-	if (l->first > l->n - LIST_ROWS)
-		l->first = l->n - LIST_ROWS;
-	if (l->first < 0)
-		l->first = 0;
+	lk_first_follow(&l->first, l->sel, l->n);
 }
 
 /* Up/Down a row, L2/R2 a screen; 1 used */
@@ -1868,16 +1856,7 @@ static int list_key(struct list *l, int k)
 /* the 4 px track that says where the list is */
 static void list_track(const struct list *l, int x)
 {
-	int h = ROW_H * LIST_ROWS - 4, th, ty;
-
-	if (l->n <= LIST_ROWS)
-		return;
-	gfx_round_rect(x, LIST_Y + 2, 4, h, 2, C_SURFACE);
-	th = h * LIST_ROWS / l->n;
-	if (th < 18)
-		th = 18;
-	ty = LIST_Y + 2 + (h - th) * l->first / (l->n - LIST_ROWS);
-	gfx_round_rect(x, ty, 4, th, 2, C_INK3);
+	lk_track((float)l->first, l->n, x);
 }
 
 /* one row: the title and a line under it, the size at the right with a
@@ -1891,8 +1870,7 @@ static void list_row(int x0, int x1, int y, int picked, const char *title,
 
 	size_str(sz, sizeof(sz), bytes);
 	sw = gfx_text_width(16, sz);
-	if (picked)
-		gfx_round_rect(x0, y + 2, x1 - x0, ROW_H - 4, 10, C_SEL);
+	lk_row_back(x0, x1, y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, x1 - x0 - 24 - (sw > bw ? sw : bw) -
 		     12, title);
 	gfx_text(x0 + 12, y + 5, 16, picked ? C_ACCENT : C_INK, buf);
@@ -2132,13 +2110,11 @@ static void draw_game_column(const struct stors_game *g)
 {
 	char buf[200], v[48], sz[32];
 	struct r3d_item it;
-	uint16_t ink2 = ink_2nd();
+	uint16_t ink2 = lk_ink_front();
 	int P0, i, n = 0, tw, th, tx, tw2, tr;
 
 	game_scene(g);
 	if (gsh_model) {
-		uint16_t tint, ref;
-
 		shelf_item(&gsh, &it, &gpm.m);
 		it.tex = games_label(gsh_sys, gsh_game, &tw, &th);
 		if (!it.tex && games_label_state(gsh_sys, gsh_game) == 0 &&
@@ -2148,11 +2124,24 @@ static void draw_game_column(const struct stors_game *g)
 			it.tex = r3d_default_label(&tw, &th);
 		it.tw = tw;
 		it.th = th;
-		if (colors_game_tint(gsh_sys, gsh_game, &tint, &ref)) {
-			it.tint = tint;
-			it.tint_ref = ref;
-		}
+		/* as the Games tab draws it: its colour, or greyed whole when
+		 * no core of this console runs it */
+		views_game_look(&it, gsh_sys, gsh_game);
 		n = 1;
+#ifdef X7_HEADLESS
+		{
+			/* the test build says how the picked game is drawn */
+			static char last[220];
+			char now[220];
+
+			snprintf(now, sizeof(now), "%s grey=%d", g ? g->file : "-",
+				 (int)it.grey);
+			if (strcmp(now, last)) {
+				snprintf(last, sizeof(last), "%s", now);
+				fprintf(stderr, "x7fe: storage game look %s\n", now);
+			}
+		}
+#endif
 	}
 	shelf_draw(&gsh, 1, &it, n);
 	gfx_set_clip(0, 0, 640, 480);
@@ -2640,7 +2629,7 @@ static void info_draw(struct page *p)
 	log_list(cats[list_cat].id, D.have && D.ss ? LS_ROWS : list_state(0),
 		 D.have && D.ss);
 #endif
-	gfx_text(20, y + 16, 16, ink_2nd(), buf);
+	gfx_text(20, y + 16, 16, lk_ink_front(), buf);
 	if (list_cat == C_SYSTEM && D.have && D.unseen) {
 		char para[400];
 

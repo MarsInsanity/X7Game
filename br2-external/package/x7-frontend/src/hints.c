@@ -104,7 +104,13 @@ void draw_hints(const char *const *letters, const char *const *labels,
 		int n)
 {
 	int cursor, i, total, rtl = i18n_rtl();
+	int cx0, cy0, cx1, cy1;
 
+	/* the hint row (450..470) is not being drawn (the floating carousel's
+	 * frames draw only its rows): nothing to lay out */
+	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
+	if (cy1 <= 448 || cy0 >= 472)
+		return;
 	/* a line wider than the screen (a longer language): the group at
 	 * the left goes, then the next; the main action, A at the right,
 	 * stays */

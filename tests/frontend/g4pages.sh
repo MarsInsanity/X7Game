@@ -8,6 +8,7 @@
 #         not once a step, and the last value lands
 #   FP-9  the Systems page reaches a 45th system (it stopped at 40 rows)
 #   FP-10 a bug report or a RetroArch reset that hangs is stopped
+#   FC-11 Storage's game column greys a game no core runs (views_game_look)
 # Sourced by pages.sh after the other scenarios, or run alone (it then
 # builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
@@ -122,6 +123,19 @@ g4_ck "the 45th system switched ($(grep -c auto_colors "$PGROOT/$G4GAMES" 2>/dev
 	grep -qP '^tsys45\t\*\tauto_colors\ton$' "$PGROOT/$G4GAMES"
 g4_ck "and not the 40th" \
 	sh -c "! grep -qP '^tsys40\t' '$PGROOT/$G4GAMES'"
+
+echo "== G4/FC-11: Storage greys a game no core runs, as the Games tab =="
+g4_fresh
+# an arcade set no core of the console knows: the biggest game, the first
+# row of Storage > Games; mslug (a set the Neo Geo core runs) further down
+head -c 30000 /dev/zero >"$PGROOT/share/roms/fbneo/zzznotaset.zip"
+head -c 20000 /dev/zero >"$PGROOT/share/roms/fbneo/mslug.zip"
+g4_run g4grey 'R1,w500,R1,w600,D,A,w900,A,w900,D,w600,q'
+g4_ck "the set no core runs is drawn greyed" \
+	grep -q 'storage game look roms/fbneo/zzznotaset.zip grey=1' \
+	"$LOG/g4grey.err"
+g4_ck "a set a core runs is not" \
+	grep -q 'storage game look roms/fbneo/mslug.zip grey=0' "$LOG/g4grey.err"
 
 echo "== G4/FP-10: a helper that hangs is stopped =="
 g4_fresh
