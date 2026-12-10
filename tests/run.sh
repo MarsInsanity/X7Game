@@ -79,6 +79,7 @@ suite frontend/builds bash "$HERE/frontend/builds.sh"
 suite frontend/chk bash "$HERE/frontend/chk.sh"
 suite frontend/pages bash "$HERE/frontend/pages.sh"
 suite hwmon bash "$HERE/hwmon/run-tests.sh"
+suite sandbox bash "$HERE/sandbox/run-tests.sh"
 if [ -f "$FE_SRC/security.c" ]; then
 	suite security bash "$HERE/security/run-tests.sh"
 else
@@ -92,6 +93,20 @@ if [ -f "$FE_SRC/storscan.c" ]; then
 else
 	skipped storscan "no $FE_SRC/storscan.c"
 fi
+# --- nothing generated left in the source tree (an i18n_data.h there
+# --- would shadow the fresh one the suites make, as it did once)
+clean_tree() {
+	local left
+	left=$(ls "$FE_SRC"/i18n_data.h* "$FE_SRC"/*.o "$FE_SRC"/x7-frontend \
+		"$FE_SRC"/x7-frontend-host 2>/dev/null)
+	if [ -n "$left" ]; then
+		echo "FAIL: generated files in the source tree:"
+		echo "$left"
+		return 1
+	fi
+	echo "ok: no generated files in $FE_SRC"
+}
+suite clean-tree clean_tree
 
 # --- the summary
 t1_all=$(date +%s)

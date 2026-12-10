@@ -1,0 +1,195 @@
+#!/bin/sh
+# The test app root-tests.sh runs inside x7-sandbox. It is copied onto the
+# test card as apps/probe/run.sh (the card's mount options make it
+# executable; this file needs no execute bit). One result per line:
+# "R ok <name>" or "R FAIL <name>".
+#   run.sh <mode> <test dir> <a pid outside the box> <the app's uid>
+mode=$1
+T=$2
+outpid=$3
+uid=$4
+share=${X7_APP_DIR%/apps/*}
+boot=$T/boot
+run=$T/run
+
+t() {	# t <name> <command...>: must succeed
+	name=$1
+	shift
+	if "$@" > /dev/null 2>&1; then echo "R ok $name"; else echo "R FAIL $name"; fi
+}
+n() {	# n <name> <command...>: must fail
+	name=$1
+	shift
+	if "$@" > /dev/null 2>&1; then echo "R FAIL $name"; else echo "R ok $name"; fi
+}
+is() {	# is <name> <got> <want>
+	if [ "$2" = "$3" ]; then
+		echo "R ok $1"
+	else
+		echo "R FAIL $1 (got '$2', want '$3')"
+	fi
+}
+words() { ls -A "$1" 2> /dev/null | sort | tr '\n' ' '; }
+
+case $mode in
+all)
+	# who the app is
+	is "uid" "$(id -u)" "$uid"
+	is "gid" "$(id -g)" "$uid"
+	is "groups" "$(id -G)" "$uid"
+	is "oom_score_adj" "$(cat /proc/self/oom_score_adj)" 1000
+	st=$(cat /proc/self/status)
+	for l in "Uid:	$uid	$uid	$uid	$uid" "Gid:	$uid	$uid	$uid	$uid" \
+		"CapInh:	0000000000000000" "CapPrm:	0000000000000000" \
+		"CapEff:	0000000000000000" "CapAmb:	0000000000000000" \
+		"NoNewPrivs:	1"; do
+		t "status: ${l%%:*}" sh -c "printf '%s\n' \"\$1\" | grep -qxF \"\$2\"" - "$st" "$l"
+	done
+	# what it was given: exactly this environment
+	is "environment" "$(tr '\0' '\n' < /proc/$$/environ | sort | tr '\n' ' ')" \
+		"HOME=$share/appdata/probe LANG=pt_BR.UTF-8 PATH=/usr/bin:/bin TMPDIR=/tmp X7_APP_AREAS=games:ro,saves:rw X7_APP_DIR=$share/apps/probe X7_APP_ID=probe X7_UI=/usr/bin/x7ui "
+	is "cwd is the data folder" "$(pwd)" "$share/appdata/probe"
+	# the covers
+	n "see /boot's files" test -e "$boot/x7game/security"
+	is "/boot is empty" "$(words "$boot")" ""
+	n "write /boot" touch "$boot/x"
+	is "/run is empty" "$(words "$run")" ""
+	n "write /run" touch "$run/x"
+	n "see the console's /tmp" test -e /tmp/x7sb-host-marker
+	t "write /tmp" touch /tmp/mine
+	# the card
+	is "the card shows only what was granted" "$(words "$share")" "appdata apps roms saves "
+	is "one app folder" "$(words "$share/apps")" "probe "
+	is "one data folder" "$(words "$share/appdata")" "probe "
+	n "see /share/system" test -e "$share/system/secret"
+	n "write the card's top" touch "$share/x"
+	t "write home" sh -c 'echo x > "$HOME/f" && mkdir -p "$HOME/d/e" && echo y > "$HOME/d/e/g"'
+	n "write its own folder" touch "$X7_APP_DIR/x"
+	n "change its own entry" sh -c 'echo >> "$X7_APP_DIR/run.sh"'
+	t "read games (ro)" cat "$share/roms/nes/game.nes"
+	n "write games (ro)" touch "$share/roms/new"
+	n "change a game (ro)" sh -c "echo >> '$share/roms/nes/game.nes'"
+	n "delete a game (ro)" rm -f "$share/roms/nes/game.nes"
+	t "write saves (rw)" sh -c "echo s > '$share/saves/s.srm'"
+	n "see music (not granted)" test -e "$share/music"
+	# devices
+	is "/dev holds only the basics" "$(words /dev)" \
+		"fd full null random shm stderr stdin stdout tty urandom zero "
+	n "open /dev/tty (no terminal)" sh -c ': > /dev/tty'
+	t "write /dev/null" sh -c 'echo > /dev/null'
+	t "read /dev/urandom" head -c 4 /dev/urandom
+	n "mknod" mknod /tmp/node c 1 3
+	n "write /dev" touch /dev/x
+	t "write /dev/shm" touch /dev/shm/x
+	# processes, signals, privileges
+	t "process 1 is x7-sandbox" sh -c 'tr "\0" "\n" < /proc/1/cmdline | head -n 1 | grep -q "x7-sandbox\$"'
+	is "its own pid (process 2 of the box)" "$$" 2
+	n "read process 1's environment" cat /proc/1/environ
+	n "see the outside pid" test -d "/proc/$outpid"
+	n "signal the outside pid" kill -0 "$outpid"
+	kill -9 -1 2> /dev/null	# every process it can reach (builtin: not itself)
+	n "mount" mount -t tmpfs none /tmp
+	n "unmount a cover" umount "$boot"
+	n "sudo (setuid)" sudo -n true
+	is "network: only lo" "$(awk 'NR > 2 { sub(":", "", $1); print $1 }' /proc/net/dev | tr '\n' ' ')" "lo "
+	# the last /sys mount is the one on top
+	is "/sys is read-only" "$(awk '$2 == "/sys" { split($4, o, ","); m = o[1] } END { print m }' /proc/self/mounts)" ro
+	n "write /sys" sh -c 'echo 1 > /sys/kernel/uevent_helper'
+	is "the console's mounts below /sys are out of reach" \
+		"$(words /sys/fs/cgroup)$(words /sys/kernel/config)$(words /sys/kernel/debug)" ""
+	echo "R done"
+	;;
+devices)
+	echo "R input $(words /dev/input)"
+	t "fb0 is a char device" test -c /dev/fb0
+	is "fb0 owner and mode" "$(stat -c %u:%g:%a /dev/fb0)" "$uid:$uid:600"
+	t "write fb0" sh -c 'echo > /dev/fb0'
+	t "pcm node" test -c /dev/snd/pcmC0D0p
+	t "mixer node" test -c /dev/snd/controlC0
+	n "a non-pad input node" test -e /dev/input/event0
+	echo "R done"
+	;;
+settings)
+	is "/run has only the request file" "$(words "$run")" "x7-display.req "
+	is "X7_DISPLAY_REQ" "$X7_DISPLAY_REQ" "$run/x7-display.req"
+	n "make a file in /run" touch "$run/other"
+	t "mixer node (settings)" test -c /dev/snd/controlC0
+	n "pcm node (no audio)" test -e /dev/snd/pcmC0D0p
+	printf 'dim_after_s=0\nbrightness=77\noff_after_s=5\n' > "$X7_DISPLAY_REQ"
+	sleep 0.5
+	printf 'brightness=5\n' > "$X7_DISPLAY_REQ"
+	sleep 0.5
+	echo "R done"
+	;;
+spin)
+	# one request, then quiet: process 1 must go back to sleep
+	printf 'brightness=60\n' > "$X7_DISPLAY_REQ"
+	echo ready > "$HOME/ready"
+	sleep 3
+	echo "R done"
+	;;
+active)
+	# active=1 at most once a second; brightness needs "settings"
+	waitfor() {
+		i=0
+		while [ ! -e "$HOME/$1" ] && [ $i -lt 100 ]; do
+			sleep 0.05
+			i=$((i + 1))
+		done
+	}
+	printf 'active=1\nbrightness=99\n' > "$X7_DISPLAY_REQ"
+	sleep 0.3
+	: > "$HOME/w1"
+	waitfor ack1
+	printf 'active=1\n' > "$X7_DISPLAY_REQ"
+	sleep 0.3
+	: > "$HOME/w2"
+	waitfor ack2
+	sleep 1
+	printf 'active=1\n' > "$X7_DISPLAY_REQ"
+	sleep 0.3
+	echo "R done"
+	;;
+profile)
+	t "write screenshots" sh -c "echo s > '$share/screenshots/shot.png'"
+	t "write saves" sh -c "echo s > '$share/saves/game.srm'"
+	t "read photos" test -f "$share/photos/photo.jpg"
+	echo "R done"
+	;;
+term)
+	trap 'echo TERM > "$HOME/term"; exit 3' TERM
+	echo ready > "$HOME/ready"
+	while :; do sleep 0.1; done
+	;;
+noterm)
+	echo ready > "$HOME/ready"
+	while :; do sleep 0.1; done
+	;;
+orphan)
+	sleep 4242 &
+	echo "R done"
+	exit 0
+	;;
+count)
+	i=0
+	echo ready > "$HOME/ready"
+	while :; do
+		i=$((i + 1))
+		echo $i > "$HOME/count"
+		sleep 0.05
+	done
+	;;
+root)
+	is "root: uid" "$(id -u)" 0
+	is "root: environment" "$(tr '\0' '\n' < /proc/$$/environ | sort | tr '\n' ' ')" \
+		"HOME=$share/appdata/probe LANG=pt_BR.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin TMPDIR=/tmp X7_APP_AREAS= X7_APP_DIR=$share/apps/probe X7_APP_ID=probe X7_APP_ROOT=1 X7_UI=/usr/bin/x7ui "
+	is "root: cwd" "$(pwd)" "$share/appdata/probe"
+	echo "R done"
+	;;
+args)
+	# run.sh args <test dir> <pid> <the argument under test>
+	shift 3
+	printf 'R arg %s\n' "$@"
+	echo "R done"
+	;;
+esac

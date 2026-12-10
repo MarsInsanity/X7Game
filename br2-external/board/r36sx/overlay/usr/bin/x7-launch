@@ -8,6 +8,12 @@
 # (no content is loaded, so the app's menu is what comes up).
 # --reset-config retroarch puts the user's RetroArch settings aside so the
 # next start copies the image's defaults again.
+# A user app from the SD card (X7DATA/apps/<id>, docs/APP-PLATFORM.md) also
+# takes this way, through its manifest, the user's grants and x7-sandbox:
+#                     x7-launch --userapp <id>
+#   exit 2 bad usage, 3 the app can't be started (the reason is in the log),
+#   4 a game or an app is already running, 125 the box could not be built,
+#   126 the entry could not be executed; else the app's own exit status.
 # The emulator's output goes to /share/system/logs/last-game.log
 # (/tmp/x7-system/logs/last-game.log when the data partition is missing, or
 # nowhere if the log can't be written).
@@ -16,7 +22,25 @@ emu=$1
 rom=$2
 app=
 reset=
-if test "$emu" = --app; then
+userapp=
+if test "$emu" = --userapp; then
+	userapp=$2
+	emu=
+	rom=
+	# the folder name rule of the manifest: [a-z][a-z0-9._-]{0,30}, no "..",
+	# no '.' at the end (Windows drops it: the folder on a PC is another)
+	case "$userapp" in
+	[a-z]*) ;;
+	*) userapp= ;;
+	esac
+	case "$userapp" in
+	*[!a-z0-9._-]*|*..*|*.) userapp= ;;
+	esac
+	if test -z "$userapp" || test ${#userapp} -gt 31; then
+		echo "usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)" >&2
+		exit 2
+	fi
+elif test "$emu" = --app; then
 	app=$2
 	emu=$app
 	rom=
@@ -40,14 +64,32 @@ elif test -z "$emu" || test -z "$rom"; then
 	echo "usage: x7-launch <emulator> <game file>" >&2
 	echo "       x7-launch --app retroarch|pcsx4all" >&2
 	echo "       x7-launch --reset-config retroarch" >&2
+	echo "       x7-launch --userapp <id>" >&2
 	exit 2
 fi
+
+# A user app's x7-sandbox writes its pid here; the file can outlive a crash,
+# so only a live x7-sandbox (or the root app it became) counts.
+APP_PID=/run/x7-app.pid
+app_running() {
+	p=
+	test -f "$APP_PID" && read -r p < "$APP_PID" 2>/dev/null
+	case "$p" in
+	''|*[!0-9]*) return 1 ;;
+	esac
+	first=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | head -n 1)
+	case "$first" in
+	*/x7-sandbox|/share/apps/*) return 0 ;;
+	esac
+	return 1
+}
 
 # One emulator at a time: two would fight over the screen, the buttons and
 # the sound card (e.g. a game started from the USB shell while the game list
 # still reacts to the buttons). A reset moves a file the running emulator
-# would write back when it quits, so it waits for it too.
-if pidof retroarch pcsx4all >/dev/null; then
+# would write back when it quits, so it waits for it too. A user app counts
+# as one: it may hold the screen, the buttons and the sound card as well.
+if pidof retroarch pcsx4all >/dev/null || app_running; then
 	echo 'X7 Game: a game is already running' >&2
 	exit 4
 fi
@@ -87,9 +129,315 @@ if test -n "$reset"; then
 	exit 1
 fi
 
+# --- a user app: its manifest, the user's grants, child mode -------------
+UA_BOOT=/boot/x7game
+SANDBOX=/usr/bin/x7-sandbox
+BUILTIN_APPS=/usr/share/x7game/apps
+RELEASE=/etc/x7game-release
+
+# Before the log of this launch exists: the reason goes to the console's
+# stderr and to last-game.log, which then holds only this.
+ua_refuse() {
+	mkdir -p "$SYS/logs" 2>/dev/null
+	echo "X7 Game: user app $userapp: $1" >&2
+	{
+		echo "X7 Game: user app $userapp: not started: $1"
+		date
+	} > "$SYS/logs/last-game.log" 2>/dev/null
+	exit 3
+}
+
+# The manifest (docs/APP-PLATFORM.md 1.2), checked line by line. Prints
+# "ok" and then one value per line in a fixed order: Name, Entry, the
+# number of Args and four argument lines, the Permissions (space
+# separated, known ones only), Root (1 for "ask"), Author, Version,
+# MinVersion. Or one line "bad <reason>". No value is ever evaluated.
+ua_manifest() {	# <app.conf> <folder name>
+	LC_ALL=C awk -v want="$2" '
+	function trim(s) {
+		sub(/^[ \t]+/, "", s)
+		sub(/[ \t]+$/, "", s)
+		return s
+	}
+	function bad(why) {
+		print "bad " why
+		failed = 1
+		exit
+	}
+	# a relative path of plain names: no "/" first, no "." or "..",
+	# no empty name, no name starting with "-"
+	function entry_ok(e,   n, i, c) {
+		if (e == "" || length(e) > 120)
+			return 0
+		n = split(e, c, "/")
+		for (i = 1; i <= n; i++)
+			if (c[i] !~ /^[A-Za-z0-9._+-]+$/ || c[i] == "." ||
+			    c[i] == ".." || substr(c[i], 1, 1) == "-")
+				return 0
+		return 1
+	}
+	{
+		line = $0
+		sub(/\r$/, "", line)
+		t = line
+		gsub(/\t/, " ", t)
+		if (t ~ /[[:cntrl:]]/)
+			bad("control character on line " NR)
+		s = trim(line)
+		if (s == "" || substr(s, 1, 1) == "#")
+			next
+		eq = index(s, "=")
+		if (!eq)
+			next
+		k = trim(substr(s, 1, eq - 1))
+		if (length(k) > 32)
+			bad("a key longer than 32 bytes on line " NR)
+		kv[k] = trim(substr(s, eq + 1))
+		has[k] = 1
+	}
+	END {
+		if (failed)
+			exit
+		if (!has["Id"])
+			bad("no Id")
+		if (kv["Id"] != want)
+			bad("Id is not the folder name")
+		if (!has["Name"] || kv["Name"] == "" || length(kv["Name"]) > 64)
+			bad("Name missing or longer than 64 bytes")
+		if (!entry_ok(kv["Entry"]))
+			bad("Entry missing or not a plain relative path in the folder")
+		nargs = 0
+		if (kv["Args"] != "")
+			nargs = split(kv["Args"], a, /[ \t]+/)
+		if (nargs > 4)
+			bad("more than 4 Args")
+		for (i = 1; i <= nargs; i++)
+			if (length(a[i]) > 256)
+				bad("an argument longer than 256 bytes")
+		known = " storage.games storage.saves storage.photos storage.music" \
+			" storage.video storage.books storage.other display input" \
+			" audio settings "
+		perms = ""
+		np = split(kv["Permissions"], p, ",")
+		for (i = 1; i <= np; i++) {
+			w = trim(p[i])
+			if (w != "" && index(known, " " w " ") &&
+			    !index(" " perms " ", " " w " "))
+				perms = perms (perms == "" ? "" : " ") w
+		}
+		mv = kv["MinVersion"]
+		if (mv != "" && mv !~ /^[0-9]+(\.[0-9]+)*$/)
+			bad("MinVersion is not a version (like 1.2)")
+		print "ok"
+		print kv["Name"]
+		print kv["Entry"]
+		print nargs
+		for (i = 1; i <= 4; i++)
+			print (i <= nargs ? a[i] : "")
+		print perms
+		print (kv["Root"] == "ask" ? 1 : 0)
+		print kv["Author"]
+		print kv["Version"]
+		print mv
+	}' "$1"
+}
+
+# The grants the user gave, /boot/x7game/apps/<id>.perms (written by the
+# frontend; Key=Value, the last one wins). Prints one line per key in a
+# fixed order: root (1 or 0), root_author (64 hex digits or empty), the
+# seven storage areas (ro, rw or empty), display, input, audio, settings
+# (1 or 0). Anything not exactly a grant is no grant.
+ua_grants() {	# <file>
+	LC_ALL=C awk '
+	{
+		sub(/\r$/, "")
+		eq = index($0, "=")
+		if (!eq || substr($0, 1, 1) == "#")
+			next
+		v[substr($0, 1, eq - 1)] = substr($0, eq + 1)
+	}
+	END {
+		print (v["root"] == "1" ? 1 : 0)
+		print (v["root_author"] ~ /^[0-9a-f]+$/ && \
+		       length(v["root_author"]) == 64 ? v["root_author"] : "")
+		n = split("games saves photos music video books other", s, " ")
+		for (i = 1; i <= n; i++) {
+			m = v["storage." s[i]]
+			print (m == "ro" || m == "rw" ? m : "")
+		}
+		n = split("display input audio settings", f, " ")
+		for (i = 1; i <= n; i++)
+			print (v[f[i]] == "1" ? 1 : 0)
+	}' "$1"
+}
+
+# Child mode: a launch the frontend marks with a save profile, or the
+# security file saying so. A security file that exists but can't be read
+# counts as child mode: root is the one thing that must not slip through.
+ua_child_mode() {
+	test -n "$X7_SAVE_PROFILE" && return 0
+	f=$UA_BOOT/security
+	test -e "$f" || test -L "$f" || return 1
+	{ test -f "$f" && test ! -L "$f" && test -r "$f"; } || return 0
+	c=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^[ \t]*child=/ {
+		v = $0; sub(/^[ \t]*child=/, "", v); c = v } END { print c }' "$f" 2>/dev/null) ||
+		return 0
+	case "$c" in
+	''|0) return 1 ;;
+	esac
+	return 0
+}
+
+# "is MinVersion newer than this image": dotted numbers; a build whose
+# version is not one (a "dev" build) runs everything
+ua_too_new() {	# <MinVersion>
+	test -n "$1" || return 1
+	img=$(sed -n 's/^X7_VERSION=//p' "$RELEASE" 2>/dev/null)
+	img=${img#v}
+	case "$img" in
+	''|*[!0-9.]*) return 1 ;;
+	esac
+	LC_ALL=C awk -v need="$1" -v have="$img" 'BEGIN {
+		n = split(need, a, "."); m = split(have, b, ".")
+		for (i = 1; i <= (n > m ? n : m); i++) {
+			x = (i <= n ? a[i] + 0 : 0); y = (i <= m ? b[i] + 0 : 0)
+			if (x != y)
+				exit !(x > y)
+		}
+		exit 1
+	}'
+}
+
+if test -n "$userapp"; then
+	mountpoint -q /share || ua_refuse "no data partition at /share"
+	# a built-in app's id belongs to the built-in (the in-game menu and
+	# the tab find apps by id)
+	test -e "$BUILTIN_APPS/$userapp.app" &&
+		ua_refuse "the id is a built-in app's"
+	UA_DIR=/share/apps/$userapp
+	UA_CONF=$UA_DIR/app.conf
+	# no link anywhere on the way: a link on the card could point at
+	# another app or out of X7DATA (x7-sandbox checks this again)
+	if test -L /share/apps || test -L "$UA_DIR" || test -L "$UA_CONF" ||
+	   ! test -d "$UA_DIR" || ! test -f "$UA_CONF"; then
+		ua_refuse "no $UA_CONF"
+	fi
+	size=$(wc -c < "$UA_CONF" 2>/dev/null | tr -d ' ')
+	case "$size" in
+	''|*[!0-9]*) ua_refuse "cannot read $UA_CONF" ;;
+	esac
+	test "$size" -le 8192 || ua_refuse "app.conf is larger than 8 KiB"
+	nonul=$(tr -d '\000' < "$UA_CONF" | wc -c | tr -d ' ')
+	test "$nonul" = "$size" || ua_refuse "app.conf holds a NUL byte"
+	ua_out=$(ua_manifest "$UA_CONF" "$userapp" 2>&1) ||
+		ua_refuse "cannot read $UA_CONF"
+	{
+		IFS= read -r ua_status
+		IFS= read -r ua_name
+		IFS= read -r ua_entry
+		IFS= read -r ua_nargs
+		IFS= read -r ua_a1
+		IFS= read -r ua_a2
+		IFS= read -r ua_a3
+		IFS= read -r ua_a4
+		IFS= read -r ua_perms
+		IFS= read -r ua_wants_root
+		IFS= read -r ua_author
+		IFS= read -r ua_version
+		IFS= read -r ua_minver
+	} <<EOF
+$ua_out
+EOF
+	case "$ua_status" in
+	ok) ;;
+	bad\ *) ua_refuse "app.conf: ${ua_status#bad }" ;;
+	*) ua_refuse "cannot read $UA_CONF" ;;
+	esac
+	ua_too_new "$ua_minver" &&
+		ua_refuse "needs X7 Game $ua_minver or newer"
+
+	# what is in effect: asked for in the manifest AND granted
+	g_root=0 g_author= g_games= g_saves= g_photos= g_music= g_video=
+	g_books= g_other= g_display=0 g_input=0 g_audio=0 g_settings=0
+	UA_PERMS=$UA_BOOT/apps/$userapp.perms
+	if test -L "$UA_PERMS"; then
+		ua_refuse "$UA_PERMS is a link"
+	elif test -f "$UA_PERMS"; then
+		ua_g=$(ua_grants "$UA_PERMS") || ua_refuse "cannot read $UA_PERMS"
+		{
+			read -r g_root
+			read -r g_author
+			read -r g_games
+			read -r g_saves
+			read -r g_photos
+			read -r g_music
+			read -r g_video
+			read -r g_books
+			read -r g_other
+			read -r g_display
+			read -r g_input
+			read -r g_audio
+			read -r g_settings
+		} <<EOF
+$ua_g
+EOF
+	fi
+	# (the words come from ua_manifest's fixed list: no quoting needed)
+	ua_args=
+	for p in $ua_perms; do
+		m=
+		case "$p" in
+		storage.games) m=$g_games ;;
+		storage.saves) m=$g_saves ;;
+		storage.photos) m=$g_photos ;;
+		storage.music) m=$g_music ;;
+		storage.video) m=$g_video ;;
+		storage.books) m=$g_books ;;
+		storage.other) m=$g_other ;;
+		display) test "$g_display" = 1 && ua_args="$ua_args --display" ;;
+		input) test "$g_input" = 1 && ua_args="$ua_args --input" ;;
+		audio) test "$g_audio" = 1 && ua_args="$ua_args --audio" ;;
+		settings) test "$g_settings" = 1 && ua_args="$ua_args --settings" ;;
+		esac
+		case "$m" in
+		ro|rw) ua_args="$ua_args --area ${p#storage.}:$m" ;;
+		esac
+	done
+	# Root: offered by the manifest, granted by the user for exactly
+	# this app (Id, Author, Entry, Version, Args and the entry file's
+	# own bytes: an update, or another app put in the folder, does not
+	# inherit it), and never in child mode, where the app runs boxed with
+	# its other grants. Args are the words joined by one space.
+	ua_root=
+	ua_root_note=
+	if test "$ua_wants_root" = 1 && test "$g_root" = 1; then
+		ua_argline=
+		n=0
+		for a in "$ua_a1" "$ua_a2" "$ua_a3" "$ua_a4"; do
+			n=$((n + 1))
+			test "$n" -le "$ua_nargs" && ua_argline=${ua_argline:+$ua_argline }$a
+		done
+		ua_filesum=
+		test -f "$UA_DIR/$ua_entry" &&
+			ua_filesum=$(sha256sum < "$UA_DIR/$ua_entry" 2>/dev/null)
+		ua_filesum=${ua_filesum%% *}
+		fp=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$userapp" "$ua_author" \
+			"$ua_entry" "$ua_version" "$ua_argline" "$ua_filesum" | sha256sum)
+		fp=${fp%% *}
+		test -n "$ua_filesum" || fp=
+		if ua_child_mode; then
+			ua_root_note="root granted, but not in child mode: boxed"
+		elif test -n "$g_author" && test "$fp" = "$g_author"; then
+			ua_root=1
+		else
+			ua_root_note="root granted to another version of this app: boxed"
+		fi
+	fi
+fi
+
 # What the last game or app left about itself (and its command FIFO) goes
 # now, not after the wait below, so that nobody takes it for this game's.
-rm -f /run/x7-emu.* /run/x7-profile.cfg 2>/dev/null
+rm -f /run/x7-emu.* /run/x7-profile.cfg "$APP_PID" 2>/dev/null
 
 # The AVP memory (S40x7ram) reaches Linux only some 15-20 s after start-up;
 # a game started before that has about 38 MiB instead of 117. Wait for it,
@@ -139,7 +487,9 @@ unset X7_SAVE_PROFILE
 # (the outer 2>/dev/null keeps a failed redirection's message off tty1)
 {
 	{
-		if test -n "$app"; then
+		if test -n "$userapp"; then
+			echo "X7 Game: user app $userapp${profile:+ (save profile $profile)}"
+		elif test -n "$app"; then
 			echo "X7 Game: app $app${profile:+ (save profile $profile)}"
 		else
 			echo "X7 Game: $emu: $rom${profile:+ (save profile $profile)}"
@@ -198,6 +548,34 @@ fi
 # out save states and cheats (it is removed by the next launch above).
 if test -n "$app"; then
 	echo "$app" > /run/x7-emu.app 2>/dev/null
+fi
+
+# A user app: the same short in-app menu as a built-in one (its id never
+# equals a built-in's, see above), the pid for Settings > Apps and for the
+# one-at-a-time check (x7-launch's pid is x7-sandbox's after the exec),
+# then the box. stdin, the log and the session are set up as for a game.
+if test -n "$userapp"; then
+	echo "$userapp" > /run/x7-emu.app 2>/dev/null
+	echo $$ > "$APP_PID" 2>/dev/null
+	echo "X7 Game: user app $userapp: ${ua_name}${ua_version:+ $ua_version}, entry $ua_entry" >> "$LOG"
+	if test -n "$ua_root"; then
+		echo "X7 Game: user app $userapp: runs as root, outside the box (granted)" >> "$LOG"
+	else
+		echo "X7 Game: user app $userapp: grants:${ua_args:- none}${profile:+ --saves-profile $profile}" >> "$LOG"
+		test -n "$ua_root_note" &&
+			echo "X7 Game: user app $userapp: $ua_root_note" >> "$LOG"
+	fi
+	# unquoted on purpose: ua_args holds only words from the fixed list
+	set -- $ua_args
+	test -n "$profile" && set -- "$@" --saves-profile "$profile"
+	test -n "$ua_root" && set -- "$@" --root
+	set -- "$@" -- "$userapp" "$ua_entry"
+	n=0
+	for a in "$ua_a1" "$ua_a2" "$ua_a3" "$ua_a4"; do
+		n=$((n + 1))
+		test "$n" -le "$ua_nargs" && set -- "$@" "$a"
+	done
+	exec "$SANDBOX" "$@" 0<> "$IN" >> "$LOG" 2>&1
 fi
 
 case "$emu" in

@@ -77,6 +77,8 @@ BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
 BR2_PACKAGE_X7_HWMON=y
 BR2_PACKAGE_X7_FRONTEND=y
+# user apps from the SD card run in its box, as the user "apps"
+BR2_PACKAGE_X7_SANDBOX=y
 # emulation: slim RetroArch (x7fb video, udev input through libudev-zero,
 # ALSA) and the libretro cores
 BR2_PACKAGE_RETROARCH=y
