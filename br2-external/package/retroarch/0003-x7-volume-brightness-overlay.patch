@@ -36,6 +36,12 @@ page on the screen is not redrawn; the pill then goes onto that page over a
 44x180 copy of the clean pixels taken when it was last drawn, so the old
 pill disappears from the new one. This also works over RGUI, which only
 redraws when the menu changes.
+
+input_driver_poll() reads the commands before it returns early for blocked
+libretro input. RetroArch blocks that input while the hotkey enable button
+(FN) is held, so the commands it then skipped (FN+VOL's brightness steps
+among them) were only read once FN was let go: the brightness changed at
+once, the pill only on the release.
 diff --git a/command.c b/command.c
 index 1a648cf..e93ec91 100644
 --- a/command.c
@@ -968,3 +974,53 @@ index 7b225f7..e4a86d0 100644
     }
  
     return true;
+diff --git a/input/input_driver.c b/input/input_driver.c
+index beba85e..df69947 100644
+--- a/input/input_driver.c
++++ b/input/input_driver.c
+@@ -6082,6 +6082,24 @@ void input_driver_poll(void)
+ 
+    input_st->turbo_btns.count++;
+ 
++#ifdef HAVE_COMMAND
++   /* Before the return below: while the hotkey enable button (X7: FN) is
++    * held, libretro input is blocked, and the commands must still be read.
++    * Otherwise FN+VOL's X7_OSD brightness pill would wait for FN to be let
++    * go, while the brightness itself changes at once. */
++   for (i = 0; i < ARRAY_SIZE(input_st->command); i++)
++   {
++      if (input_st->command[i])
++      {
++         memset(input_st->command[i]->state,
++                0, sizeof(input_st->command[i]->state));
++
++         input_st->command[i]->poll(
++            input_st->command[i]);
++      }
++   }
++#endif
++
+    if (input_st->flags & INP_FLAG_BLOCK_LIBRETRO_INPUT)
+    {
+       for (i = 0; i < max_users; i++)
+@@ -6413,20 +6431,6 @@ void input_driver_poll(void)
+       }
+    }
+ 
+-#ifdef HAVE_COMMAND
+-   for (i = 0; i < ARRAY_SIZE(input_st->command); i++)
+-   {
+-      if (input_st->command[i])
+-      {
+-         memset(input_st->command[i]->state,
+-                0, sizeof(input_st->command[i]->state));
+-
+-         input_st->command[i]->poll(
+-            input_st->command[i]);
+-      }
+-   }
+-#endif
+-
+ #ifdef HAVE_NETWORKGAMEPAD
+    /* Poll remote */
+    if (input_st->remote)
