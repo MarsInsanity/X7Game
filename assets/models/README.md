@@ -4,13 +4,16 @@ Low-poly models of each system's console and its cartridge (or disc, card,
 disk or board) for the frontend game list. When a game is selected, its
 media moves into the console, while lids, doors and trays open and close.
 
-- `consoles/<id>.obj` + `.mtl`: the 25 consoles. Two are upright arcade
+- `consoles/<id>.obj` + `.mtl`: the 26 consoles. Two are upright arcade
   cabinets: `arcade` (MAME) is a two-player multi-game cabinet in the look
   of MAME's branding (indigo space, a blue planet, chrome-blue strokes, no
-  logo), and `fbneo` a classic single-game one
-- `media/<id>.obj` + `.mtl`: the 25 cartridges/media. The disc systems (segacd,
-  pcenginecd, psx) are bare discs, `fds` is a disk card, and `arcade` and
-  `fbneo` are the same game board (`src/media_arcade.py` writes both)
+  logo), and `fbneo` a classic single-game one. `ports`, for games ported
+  to the handheld itself, is the R36S in transparent purple: a glass shell
+  over its insides (see "Glass and glow")
+- `media/<id>.obj` + `.mtl`: the 26 cartridges/media. The disc systems (segacd,
+  pcenginecd, psx) are bare discs, `fds` is a disk card, `arcade` and
+  `fbneo` are the same game board (`src/media_arcade.py` writes both), and
+  `ports` is a microSD card, which goes into the R36S's TF1 slot
 - `systems/<id>.json`: how that system's media goes into its console (see below)
 - `settings/<id>.obj` + `.mtl` + `.json`: the settings-page models (the R36S,
   the storage block, the battery), drawn to follow live values (see
@@ -23,13 +26,13 @@ media moves into the console, while lids, doors and trays open and close.
   - `console_*` and `media_*`, one per model
   - `system_*`, a four-frame insertion strip per system
   - contact sheets: `sheet_console`, `sheet_media`, and `sheet_system_1` to `_4`
-    (`_3` has seven systems, the others six)
+    (`_3` and `_4` have seven systems, the others six)
   - `settings_*`, the settings-page models in several states, on a flat grey
     (`404040`), because glass shows the background
 
 Ids are the ROM folder names: nes, fds, snes, gb, gbc, gba, mastersystem,
 megadrive, gamegear, sg1000, segacd, sega32x, pcengine, pcenginecd, ngp, ngpc,
-wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, fbneo, arcade.
+wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, fbneo, arcade, ports.
 
 ## Conventions
 
@@ -116,9 +119,12 @@ anything at any moment.
 
 ## Glass and glow
 
-The settings-page models use two more kinds of material. The frontend's
-renderer (`r3d`) draws them as `tools/models/render.py` does, pixel for pixel;
-`render.py` is the reference.
+The settings-page models and the `ports` R36S use two more kinds of
+material. The frontend's renderer (`r3d`) draws them as
+`tools/models/render.py` does, pixel for pixel; `render.py` is the reference.
+In a console, glass is drawn from both sides, so its faces that point down
+stay: they show through the rest of the shell (the `ports` R36S's
+`drop_undersides()` leaves out only solid ones).
 
 - **Glass, `g_RRGGBB_N`:** a see-through colour. N is the opacity in eighths
   (1 to 7); the MTL says the same as `d` (N/8).

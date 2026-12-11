@@ -41,7 +41,9 @@ runs this while building (x7-frontend.mk); the files go to
       vert[nverts]: f32 x, y, z;  u8 part (0xFF = body / not a moving part,
                     else part index); u8 pad[3]
       tri[ntris]:  u16 a, b, c;  u16 color565;  u8 flags (bit0 = image
-                    triangle, bit1 = shell triangle);  u8 pad[3];
+                    triangle, bit1 = shell triangle, bit2 = glow, bit3 =
+                    glass, bits 4-6 = glass opacity in eighths: scene.h's
+                    X7_TRI_* bits);  u8 pad[3];
                     f32 uv[6] (u0 v0 u1 v1 u2 v2; zeros if not image)
 
 The media OBJ may carry a header comment "shell c_RRGGBB c_RRGGBB ..."
@@ -272,7 +274,9 @@ def read_shell_colors(obj_path):
 def pack_mesh(mdl, part_index, all_body, shell=None):
     """One mesh. mdl: load_model dict; part_index: part name -> index ({}
     for the media, which is all body); shell: RGB565 colours of the plastic
-    shell (media only), flagged with bit1. Vertices shared by triangles of
+    shell (media only), flagged with bit1. Glass and glow materials get
+    their bits as in the settings models (bit2 glow, bit3 glass, the
+    opacity in bits 4-6). Vertices shared by triangles of
     different parts are duplicated, one copy per (vertex, part), like
     scene.py's vmap. Returns (bytes, ntris, nshell)."""
     verts = []                       # (x, y, z, part byte)
@@ -291,7 +295,8 @@ def pack_mesh(mdl, part_index, all_body, shell=None):
                 verts.append((v[0], v[1], v[2], BODY if p is None else p))
             idx.append(vmap[key])
         if uvi is None:
-            flags, uv = 0, (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            _, flags = _tri_color(col)       # glass and glow bits, if any
+            uv = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
             if shell and _color565(col) in shell:
                 flags |= 2
                 nshell += 1

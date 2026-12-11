@@ -30,6 +30,15 @@ screws or windows. The line is optional (no line means no shell, which is
 correct for optical discs and the arcade PCB); an empty line, an unknown
 material, or a material whose MTL `Kd` does not match its name is an error.
 
+### Glass and glow in `.x7s`
+
+A console or media model may use the glass (`g_RRGGBB_N`) and glow
+(`e_RRGGBB`) materials of `assets/models/README.md`, "Glass and glow"; the
+`ports` R36S has a glass shell. Their triangles get the same flag bits as in
+the settings models (scene.h's `X7_TRI_GLOW`, `X7_TRI_GLASS` and the opacity
+in bits 4-6), so `r3d` draws them the same way. A model without them packs
+exactly as before.
+
 ### Settings-page models (`.x7m`)
 
 A settings-page model follows a live value (the battery's charge, the card's
