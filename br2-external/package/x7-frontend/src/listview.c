@@ -292,8 +292,10 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 		col_snap(c, sys, game);
 		return 1;
 	}
-	if (motion_level() == MOTION_MAX) {
-		/* no spin: the new one at once, once a held button rests */
+	if (motion_level() != MOTION_OFF) {
+		/* Mild and Max: no spin (nor the ledge's move with it): the
+		 * new one at once, once a held button rests. It still floats
+		 * at Mild (col_item(): float_item()) */
 		if ((sys != c->sys || game != c->game) && rested) {
 			col_snap(c, sys, game);
 			return 1;
@@ -314,6 +316,10 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 		c->spin = 1;
 		c->swapped = 0;
 		c->p = 0;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: t=%lld ms: listview spin %s\n", now_ms(),
+			c->console ? "console" : "media");
+#endif
 		c->dir = (c->console ? sys - c->sys : game - c->game) >= 0 ?
 			 1 : -1;
 		/* a single press: the next console's shelf now, in the

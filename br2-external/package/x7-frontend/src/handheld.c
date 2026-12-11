@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "games.h"
 #include "gfx.h"
@@ -106,7 +107,11 @@ int handheld_render(int i, uint16_t *dst, int w, int h, uint16_t bg)
 	struct r3d_item it;
 	char path[600];
 	int x, y, n, k, x0, y0;
+#ifdef X7_HEADLESS
+	struct timespec t0, t1;
 
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+#endif
 	if (w <= 0 || h <= 0 || w > 320 || h > 240)
 		return -1;
 	if (!model && !model_bad) {
@@ -161,7 +166,11 @@ int handheld_render(int i, uint16_t *dst, int w, int h, uint16_t bg)
 	free(cv);
 	free(zb);
 #ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: handheld render %s\n", handheld_id(i));
+	clock_gettime(CLOCK_MONOTONIC, &t1);
+	fprintf(stderr, "x7fe: handheld render %s %dx%d %.1f ms\n",
+		handheld_id(i), w, h,
+		(double)(t1.tv_sec - t0.tv_sec) * 1e3 +
+		(double)(t1.tv_nsec - t0.tv_nsec) / 1e6);
 #endif
 	return 0;
 }

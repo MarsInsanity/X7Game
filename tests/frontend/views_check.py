@@ -448,8 +448,36 @@ ck('Mild: the system opens at once and Home comes back at once',
 e = err('vwmild')
 picks = [int(t) for t in re.findall(r't=(\d+) ms: listview pick sys=1\b', e)]
 sw = [s for s in swaps(e, 'console') if s[1] == 1]
-ck('Mild: a pick still spins (the swap edge-on)',
-   bool(picks and sw) and sw[0][0] - picks[0] >= 150)
+ck('Mild: a pick switches the model in its first frame (%s ms), no spin '
+   '(%d spin starts)' % ((sw[0][0] - picks[0]) if picks and sw else None,
+                         e.count('listview spin ')),
+   bool(picks and sw) and sw[0][0] - picks[0] <= 40 and
+   'listview spin ' not in e)
+f1, f2 = ppm('VW-mild-float1'), ppm('VW-mild-float2')
+ck('Mild: the model still floats at rest (the column moves between two '
+   'still moments)',
+   f1 is not None and f2 is not None and region(f1, COL) != region(f2, COL))
+ck('Off: a pick still spins',
+   'listview spin console' in err('vwL') and
+   'listview spin media' in err('vwL'))
+
+
+def move_ks(tag):
+    """(state, k) of each frame of a move between Home and a Game page"""
+    return [(int(s), float(k)) for s, k in re.findall(
+        r'views move state=(\d) k=([\d.]+)', err(tag))]
+
+
+for tag, what in (('vwmild', 'list views'), ('vwopen1', 'carousels')):
+    mk = move_ks(tag)
+    ck('Mild, %s: opening and closing a system draw no frame of the move, '
+       'only its end (%s)' % (what, mk),
+       {s for s, _ in mk} == {1, 3} and all(k >= 1.0 for _, k in mk))
+mk = move_ks('vwopen0')
+ck('Off, carousels: the console turns into its cartridges frame by frame, '
+   'and back (%d frames of the move)' % len([k for _, k in mk if k < 1]),
+   len([k for s, k in mk if s == 1 and k < 1]) >= 20 and
+   len([k for s, k in mk if s == 3 and k < 1]) >= 20)
 rp = [r for r in reports('vwmild') if r[0] >= 3]
 ck('Mild: the idle model floats (%s)' % [(r[2], r[4]) for r in rp],
    bool(rp) and rp[-1][2] >= 15 and rp[-1][4] == 0)
@@ -460,19 +488,27 @@ e = err('vwmax')
 picks = [int(t) for t in re.findall(r't=(\d+) ms: listview pick sys=1\b', e)]
 sw = [s for s in swaps(e, 'console') if s[1] == 1]
 ck('Max: a pick swaps at once, no spin',
-   bool(picks and sw) and sw[0][0] - picks[0] <= 40)
+   bool(picks and sw) and sw[0][0] - picks[0] <= 40 and
+   'listview spin ' not in e)
+ck('Max: opening and closing a system draw only the end',
+   all(k >= 1.0 for _, k in move_ks('vwmax')) and bool(move_ks('vwmax')))
 rp = [r for r in reports('vwmax') if r[0] >= 3]
 ck('Max: the idle list costs nothing (%s)' % [(r[1], r[2]) for r in rp],
    bool(rp) and rp[-1][2] == 0)
 
 # ------------------------------------------------------- Customization
-card = (244, 82, 396, 194)
+# the preview under the two rows (viewcards.c): the focused row's views as
+# cards side by side, from the margins down to the hints; on Cartridge
+# Colors (three rows) the shelf's card under the third
+card = (20, 186, 620, 442)
+shelf = (20, 286, 620, 442)
 sysc, slide = ppm('VW-cust-sys'), ppm('VW-cust-slide')
 lst = ppm('VW-cust-sys-list')
-ck('the card is up on Systems view', sysc is not None)
-ck('Right: the card slides (mid-way it is neither picture)',
+ck('the cards are up on Systems view', sysc is not None)
+ck('Right: the outline goes to the List card at once, nothing slides (the '
+   'cards show both views)',
    slide is not None and region(slide, card) != region(sysc, card) and
-   region(slide, card) != region(lst, card))
+   region(slide, card) == region(lst, card))
 ck('Right: the card shows the list',
    lst is not None and region(lst, card) != region(sysc, card))
 ck('Games view: its own picture',
@@ -483,8 +519,8 @@ ck('Games view, Right: the list picture',
 col = ppm('VW-cust-colors')
 ck('Cartridge colors: the shelf of cartridges',
    col is not None and region(col, card) != region(lst, card))
-ck('the card follows the rows below it too (Systems)',
-   region(ppm('VW-cust-colors2'), card) == region(col, card))
+ck('the card follows the rows above it too (Systems)',
+   region(ppm('VW-cust-colors2'), shelf) == region(col, shelf))
 ck('Reduce motion Max: no slide, the new picture at once',
    region(ppm('VW-M-cust-slide'), card) == region(lst, card))
 cfg = open(os.path.join(LOG, 'vwcust.cfg'), encoding='utf-8').read()
@@ -501,8 +537,9 @@ ck('and the Game page is a list',
 for n in ('VW-D-cust-sys', 'VW-D-cust-sys-list', 'VW-D-cust-games',
           'VW-D-cust-colors'):
     img = ppm(n)
+    # the page's left margin, beside the preview
     ck('dark: %s drawn on the dark page' % n,
-       img is not None and near(at(img, 100, 120), BG['D']))
+       img is not None and near(at(img, 8, 300), BG['D']))
 cfg = open(os.path.join(LOG, 'vwreset.cfg'), encoding='utf-8').read()
 ck('Reset all settings: the views go back to the carousels',
    'systems_view' not in cfg and 'games_view' not in cfg and

@@ -1499,6 +1499,201 @@ static void test_delete(void)
 	storscan_close(s);
 }
 
+/* child mode's saves (saves-child/, docs/SECURITY.md 6.2): given to their
+ * games apart from the parent's, listed per game, deleted one by one, per
+ * game and all at once; never the parent's, never through a link */
+static void test_child(void)
+{
+	static const struct {
+		const char *rel, *why;
+	} refused[] = {
+		{ "saves/snes/mario.srm", "the parent's save" },
+		{ "Saves/snes/mario.srm", "the parent's, another case" },
+		{ "saves-child", "the folder itself" },
+		{ "saves-child/snes", "a folder in it" },
+		{ "saves-child/../saves/snes/mario.srm", "climbs out" },
+		{ "saves-child/snes/link.srm", "a link to the parent's save" },
+		{ "saves-child/ldir/snes/mario.srm", "through a linked folder" },
+		{ "roms/snes/mario.smc", "a game" },
+		{ "bios/bios.bin", "a BIOS file" },
+	};
+	struct stors_cfile v[8];
+	const struct stors_game *mario, *zelda;
+	struct storscan *s;
+	struct stors_free f;
+	struct stors_game mg;
+	char path[1200], what[300];
+	size_t i;
+	int n, mi;
+
+	use_root("child");
+	file("roms/snes/mario.smc", 100, 0);
+	file("roms/snes/zelda.smc", 100, 0);
+	file("bios/bios.bin", 300, 0);
+	file("saves/snes/mario.srm", 330, 0);
+	file("saves/snes/mario.state1", 340, 0);
+	file("saves-child/snes/mario.srm", 30, 0);
+	file("saves-child/snes/mario.state1", 40, 1000);
+	file("saves-child/snes/mario.state1.png", 5, 1000);
+	file("saves-child/snes/mario.state10", 50, 3000);
+	file("saves-child/snes/mario.state2", 60, 2000);
+	file("saves-child/snes/zelda.srm", 70, 0);
+	file("saves-child/screenshots/mario-260101-101010.png", 80, 0);
+	file("saves-child/snes/other.srm", 90, 0);
+	snprintf(path, sizeof(path), "%s/saves-child/snes/link.srm", root);
+	if (symlink("../../saves/snes/mario.srm", path))
+		perror("symlink");
+	snprintf(path, sizeof(path), "%s/saves-child/ldir", root);
+	if (symlink("../saves", path))
+		perror("symlink");
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("child: scan");
+		storscan_close(s);
+		return;
+	}
+	mario = find_game(s, "mario");
+	zelda = find_game(s, "zelda");
+	if (!mario || !zelda) {
+		fail("child: the games");
+		storscan_close(s);
+		return;
+	}
+	mg = *mario;
+	eq("child: every file of saves-child/ counted (links not)",
+	   storscan_child_bytes(s), 30 + 40 + 5 + 50 + 60 + 70 + 80 + 90);
+	eq("child: its files", storscan_child_files(s), 8);
+	eq("child: Saves holds both trees", storscan_cats(s)[STORS_SAVES].bytes,
+	   330 + 340 + 425);
+	ck_ok("child: mario's child copies apart from the parent's",
+	      mario->child_saves == 1 && mario->child_save_bytes == 30 &&
+	      mario->child_states == 3 && mario->child_state_bytes == 155 &&
+	      mario->saves == 1 && mario->save_bytes == 330 &&
+	      mario->states == 1 && mario->state_bytes == 340);
+	ck_ok("child: zelda's child save, no parent's",
+	      zelda->child_saves == 1 && zelda->child_save_bytes == 70 &&
+	      zelda->saves == 0 && zelda->child_states == 0);
+	eq("child: the parent's totals leave the child's out",
+	   storscan_saves_bytes(s) + storscan_states_bytes(s), 330 + 340);
+
+	/* the per-game list: the save, then the states newest first, a
+	 * state's picture in its state */
+	n = storscan_child_game_files(s, mario, v, 8);
+	ck_ok("child: mario's files, the save then the states newest first",
+	      n == 4 && !v[0].state && !strcmp(v[0].it.path,
+					       "saves-child/snes/mario.srm") &&
+	      v[1].state && !strcmp(v[1].it.path,
+				    "saves-child/snes/mario.state10") &&
+	      !strcmp(v[2].it.path, "saves-child/snes/mario.state2") &&
+	      !strcmp(v[3].it.path, "saves-child/snes/mario.state1") &&
+	      v[3].it.bytes == 45 && v[1].it.bytes == 50);
+	ck_ok("child: a list of 2 says 4 were found, fills 2",
+	      storscan_child_game_files(s, mario, v, 2) == 4);
+	mi = (int)(mario - storscan_game(s, 0));
+	ck_ok("child: a child state's game is found by its name",
+	      storscan_child_game_of(s, "saves-child/snes/mario.state10") ==
+	      mi && storscan_child_game_of(s, "saves-child/snes/other.srm") ==
+	      -1 && storscan_child_game_of(s, "saves/snes/mario.srm") == -1);
+
+	for (i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+		int r0 = storscan_delete_item(s, STORS_SAVES, refused[i].rel, 1,
+					      &f);
+		int r1 = storscan_delete_item(s, STORS_SAVES, refused[i].rel, 0,
+					      &f);
+
+		snprintf(what, sizeof(what), "child: delete refused: %s (\"%s\")",
+			 refused[i].why, refused[i].rel);
+		ck_ok(what, r0 == -1 && r1 == -1 && f.files == 0);
+	}
+	ck_ok("child: the link's target and the link stay",
+	      exists("saves/snes/mario.srm") &&
+	      exists("saves-child/snes/link.srm"));
+
+	/* one state: it and its picture */
+	ck_ok("child: one state deleted with its picture, 45 bytes",
+	      storscan_delete_item(s, STORS_SAVES,
+				   "saves-child/snes/mario.state1", 0, &f) == 0 &&
+	      f.files == 1 && f.bytes == 45 &&
+	      !exists("saves-child/snes/mario.state1") &&
+	      !exists("saves-child/snes/mario.state1.png") &&
+	      exists("saves/snes/mario.state1"));
+	/* the game's child states: counted, then gone; the parent's stay */
+	ck_ok("child: mario's child states, a dry run: 2 files, 110 bytes",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_CHILD |
+					 STORS_DEL_STATES, 1, &f) == 0 &&
+	      f.files == 2 && f.bytes == 110 &&
+	      exists("saves-child/snes/mario.state10"));
+	ck_ok("child: mario's child states deleted, the parent's state stays",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_CHILD |
+					 STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 2 && !exists("saves-child/snes/mario.state10") &&
+	      !exists("saves-child/snes/mario.state2") &&
+	      exists("saves/snes/mario.state1") &&
+	      exists("saves-child/snes/mario.srm"));
+	/* the game's own delete of its saves (as "Delete the game, saves
+	 * and states"): the parent's only, the child's stay */
+	ck_ok("child: the parent's saves and states deleted, the child's stay",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 2 && !exists("saves/snes/mario.srm") &&
+	      !exists("saves/snes/mario.state1") &&
+	      exists("saves-child/snes/mario.srm"));
+	file("saves/snes/mario.srm", 330, 0);	/* the link's target again */
+
+	/* all of it: every file, the folders in it once empty, the folder
+	 * itself kept; links neither followed nor removed */
+	ck_ok("child: all of it, a dry run: 4 files, 270 bytes",
+	      storscan_delete_child_all(s, 1, &f) == 0 && f.files == 4 &&
+	      f.bytes == 30 + 70 + 80 + 90 &&
+	      exists("saves-child/snes/zelda.srm"));
+	ck_ok("child: all of it deleted",
+	      storscan_delete_child_all(s, 0, &f) == 0 && f.files == 4 &&
+	      !exists("saves-child/snes/mario.srm") &&
+	      !exists("saves-child/snes/zelda.srm") &&
+	      !exists("saves-child/snes/other.srm") &&
+	      !exists("saves-child/screenshots/mario-260101-101010.png"));
+	ck_ok("child: the folder stays, an emptied folder in it goes",
+	      exists("saves-child") && !exists("saves-child/screenshots"));
+	ck_ok("child: the links stay, and what they point at",
+	      exists("saves-child/snes/link.srm") && exists("saves-child/ldir") &&
+	      exists("saves/snes/mario.srm") && exists("bios/bios.bin") &&
+	      exists("roms/snes/mario.smc"));
+	if (scan(s, 1000000) == 0)
+		eq("child: rescanned, nothing of child mode's left",
+		   storscan_child_bytes(s), 0);
+	storscan_close(s);
+
+	/* saves-child/ itself a link (to the parent's saves): nothing */
+	use_root("childlink");
+	file("roms/snes/mario.smc", 100, 0);
+	file("saves/snes/mario.srm", 330, 0);
+	snprintf(path, sizeof(path), "%s/saves-child", root);
+	if (symlink("saves", path))
+		perror("symlink");
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("child link: scan");
+		storscan_close(s);
+		return;
+	}
+	mario = find_game(s, "mario");
+	ck_ok("child link: not counted as child mode's",
+	      storscan_child_bytes(s) == 0 && mario && mario->child_saves == 0);
+	ck_ok("child link: \"Delete all\" refused, the parent's save stays",
+	      storscan_delete_child_all(s, 1, &f) == -1 &&
+	      storscan_delete_child_all(s, 0, &f) == -1 &&
+	      exists("saves/snes/mario.srm"));
+	ck_ok("child link: a file through it refused",
+	      storscan_delete_item(s, STORS_SAVES, "saves-child/snes/mario.srm",
+				   0, &f) == -1 && exists("saves/snes/mario.srm"));
+	ck_ok("child link: a game's child saves through it: none",
+	      mario && storscan_delete_game_saves(s, mario, STORS_DEL_CHILD |
+						  STORS_DEL_SAVES, 0, &f) == 0 &&
+	      f.files == 0 && exists("saves/snes/mario.srm") &&
+	      storscan_child_game_files(s, mario, v, 8) == 0);
+	storscan_close(s);
+}
+
 /* folders a PC made with other cases: never Other's, never deletable */
 static void test_case_aliases(void)
 {
@@ -1674,6 +1869,7 @@ int main(int argc, char **argv)
 	test_states_deep_dir();
 	test_states_cap();
 	test_delete();
+	test_child();
 	test_case_aliases();
 	{
 		char cmd[700];

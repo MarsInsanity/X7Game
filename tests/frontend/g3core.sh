@@ -296,7 +296,7 @@ run g3leg "$PGROOT" "w1500,A,w1500,sg3leg-game,q"
 n=$(g3_ink "$OUT/g3leg-game.ppm" 600 440 640 480 90)
 g3_ck "the hints' labels: 'PLAY' is $n rows tall (15 px capitals: 11)" test "$n" -ge 10
 g3_fresh
-run g3leg2 "$PGROOT" "R1,w500,R1,w900,D,D,A,w900,sg3leg-crumb,q"
+run g3leg2 "$PGROOT" "R1,w500,R1,w900,D,D,D,A,w900,sg3leg-crumb,q"
 n=$(g3_ink "$OUT/g3leg-crumb.ppm" 10 42 70 70 160)
 g3_ck "the breadcrumb: 'Settings' is $n rows tall (15 px: 14)" test "$n" -ge 14
 g3_fresh

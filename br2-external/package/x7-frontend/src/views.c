@@ -201,6 +201,15 @@ static int moves_in(int page)
 
 void views_skip_moves(void)
 {
+#ifdef X7_HEADLESS
+	/* the test build says each frame of a move between Home and a Game
+	 * page and how far it is (k 1: the end; Reduce motion Mild and Max
+	 * draw no frame before it) */
+	if (state == ST_TO_GAME || state == ST_TO_HOME)
+		fprintf(stderr, "x7fe: t=%lld ms: views move state=%d k=%.3f\n",
+			now_ms(), state, trans_t / (state == ST_TO_GAME ?
+					   TO_GAME_END : TO_HOME_END));
+#endif
 	if (state == ST_TO_GAME) {
 		if (!moves_out(VIEW_SYSTEMS) && trans_t < TO_GAME_IN)
 			trans_t = TO_GAME_IN;

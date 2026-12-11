@@ -45,7 +45,7 @@ static const char *const motion_opts[] = { N_("Off"), N_("Mild"), N_("Max") };
 /* what each level does, under the row */
 static const char *const motion_what[] = {
 	N_("Everything moves as designed"),
-	N_("Pages and consoles open instantly"),
+	N_("Pages open and models switch instantly"),
 	N_("No animation"),
 };
 

@@ -38,10 +38,12 @@ if [ ! -d "$CLBASE" ]; then
 	chmod -R u+w "$CLBASE"
 fi
 
-# Settings > Customization > Colors from Home (Customization's 4th row);
-# Settings is L1 from Home, left of Games whether there is an Apps tab or
-# not, and R1 from Settings goes round to Games
-COLORS='L1,w600,D,D,D,A,w600,D,D,D,A,w700'
+# Settings > Customization (Settings' 5th row, after Sound; Security and
+# System follow it, About is last) > Colors
+# (Customization's 4th row) from Home; Settings is L1 from Home, left of
+# Games whether there is an Apps tab or not, and R1 from Settings goes
+# round to Games
+COLORS='L1,w600,D,D,D,D,D,A,w600,D,D,D,A,w700'
 ACCENTS='purple blue teal green orange red pink graphite'
 SHELLS='transparent_purple transparent_black white transparent_orange transparent_red transparent_green transparent_blue red yellow'
 
@@ -51,7 +53,7 @@ for a in $ACCENTS; do
 		cl_fresh
 		cl_cfg accent=$a games_view=list
 		[ $th = D ] && cl_cfg theme=dark
-		cl_run cl_$a$th "w300,sCL-$a-$th-home,A,w1300,sCL-$a-$th-list,B,w900,L1,w600,sCL-$a-$th-settings,D,D,D,A,w600,D,D,D,A,w700,sCL-$a-$th-colors,q"
+		cl_run cl_$a$th "w300,sCL-$a-$th-home,A,w1300,sCL-$a-$th-list,B,w900,L1,w600,sCL-$a-$th-settings,D,D,D,D,D,A,w600,D,D,D,A,w700,sCL-$a-$th-colors,q"
 		# the in-game pills' colours (the emulators read them)
 		cp "$PGROOT/run/x7-accent.state" "$LOG/cl_$a$th.state" 2>/dev/null ||
 			echo none >"$LOG/cl_$a$th.state"
@@ -73,12 +75,12 @@ cp "$PGROOT/$CLCFG" "$LOG/cl_radio.cfg"
 # Storage's legend (a cached picture) follows a change of accent: Storage,
 # a category picked; Colors, Right (blue); Storage again, a category picked
 cl_fresh
-cl_run cl_store "L1,w600,D,A,w1200,R,w700,sCL-store-purple,B,w600,D,D,A,w600,D,D,D,A,w700,R,w700,B,w600,B,w600,U,U,A,w1200,R,w700,sCL-store-blue,q" \
+cl_run cl_store "L1,w600,D,A,w1200,R,w700,sCL-store-purple,B,w600,D,D,D,D,A,w600,D,D,D,A,w700,R,w700,B,w600,B,w600,U,U,U,U,A,w1200,R,w700,sCL-store-blue,q" \
 	X7FE_STOR_CARD=64000000000,26200000000
 # the Dark mode cards (Display) in the accent
 cl_fresh
 cl_cfg accent=red
-cl_run cl_cards "L1,w600,D,D,A,w700,sCL-cards-red,q"
+cl_run cl_cards "L1,w600,D,D,D,A,w700,sCL-cards-red,q"
 
 echo "== CL: the R36S in every shell =="
 for th in L D; do
@@ -94,7 +96,7 @@ for th in L D; do
 	cp "$PGROOT/$CLCFG" "$LOG/cl_hand$th.cfg"
 done
 # the Easter egg's R36S in the shell set (solid red: easy to tell)
-EGG='L1,w600,D,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w1200'
+EGG='L1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w1200'
 cl_fresh
 cl_cfg handheld_color=red
 cl_run cl_egg "${EGG},sCL-egg-red,q"
@@ -106,7 +108,7 @@ cl_fresh
 cl_cfg accent=red handheld_color=yellow theme=dark
 mkdir -p "$PGROOT/boot/x7game"
 printf 'red\n' >"$PGROOT/boot/x7game/accent"
-cl_run cl_reset "w300,L1,w600,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w900,sCL-reset,q"
+cl_run cl_reset "w300,L1,w600,D,D,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w900,sCL-reset,q"
 cp "$PGROOT/$CLCFG" "$LOG/cl_reset.cfg"
 cp "$PGROOT/boot/x7game/accent" "$LOG/cl_reset.mirror" 2>/dev/null || echo none >"$LOG/cl_reset.mirror"
 

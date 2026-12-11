@@ -575,24 +575,32 @@ int x7m_shell(struct x7m *m, int preset, uint16_t color, float opacity,
 	return 0;
 }
 
+/* a charge as settings.py takes it: 0..1, NaN full */
+static float charge01(float f)
+{
+	if (isnan(f))			/* settings.py's min/max gives 1.0 */
+		return 1.0f;
+	return f < 0 ? 0 : f > 1 ? 1 : f;
+}
+
 int x7m_level(struct x7m *m, float charge, int charging, struct x7_mesh *out)
 {
-	float f = charge;
+	return x7m_level_as(m, charge, charge, charging, out);
+}
+
+int x7m_level_as(struct x7m *m, float charge, float colour_of, int charging,
+		 struct x7_mesh *out)
+{
+	float f = charge01(charge), cf = charge01(colour_of);
 	int axis;
 	uint16_t recolor = 0;
 	int have_recolor = 0;
 
 	if (!m || !out || m->type != X7M_LEVEL)
 		return -1;
-	if (isnan(f))			/* settings.py's min/max gives 1.0 */
-		f = 1.0f;
-	if (f < 0)
-		f = 0;
-	if (f > 1)
-		f = 1;
 	axis = m->cfg.level.axis;
 	for (int i = 0; i < m->cfg.level.ncolors; i++)
-		if (f <= m->cfg.level.color[i].upto) {
+		if (cf <= m->cfg.level.color[i].upto) {
 			recolor = m->cfg.level.color[i].color;
 			have_recolor = 1;
 			break;

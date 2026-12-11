@@ -5,11 +5,13 @@
  *
  *   Off   everything as designed.
  *   Mild  pages and consoles open at once: a Settings page that opens or
- *         closes, a system that opens, the way back to Home. The launch is
- *         the cartridge going in, quicker, with no CRT; the return is the
- *         cartridge coming out, quicker, with no CRT. The tab slides, the
- *         floating, the scrolls stay as designed; the toast fades in half
- *         the time.
+ *         closes, a system that opens (no console turning into its
+ *         cartridges), the way back to Home. A list view's model switches
+ *         to the next pick at once, no spin. The launch is the cartridge
+ *         going in, quicker, with no CRT; the return is the cartridge
+ *         coming out, quicker, with no CRT. The tab slides, the floating,
+ *         the scrolls stay as designed; the toast fades in half the
+ *         time.
  *   Max   no animation: moves are instant, nothing floats, the carousels
  *         snap, the launch and return stages are skipped, the toast does
  *         not fade.

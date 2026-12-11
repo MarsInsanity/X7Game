@@ -68,7 +68,7 @@ fi
 
 # Settings > Customization > Hide Games from Home (Customization's third
 # category); its rows: Hide non-games, Hide unscraped files
-CUST='L1,w600,D,D,D,A,w600,D,D,A,w600'
+CUST='L1,w600,D,D,D,D,D,A,w600,D,D,A,w600'
 NONG='w16'
 UNSC='D'
 
@@ -112,7 +112,7 @@ hd_run hd_search "w300,${SRCH},${CUST},${NONG},A,w300,R1,w800,${SRCH},q"
 # Reset all settings: the defaults again, used at once
 hd_fresh
 hd_cfg hide_nongames=0 hide_unscraped=1
-hd_run hd_reset "w300,L1,w600,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w800,R1,w800,sHD-reset-home,q"
+hd_run hd_reset "w300,L1,w600,D,D,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w800,R1,w800,sHD-reset-home,q"
 cp "$PGROOT/$HDCFG" "$LOG/hd_reset.cfg"
 
 # the built-in arcade names (arcadedb.c): a BIOS is a non-game, and a

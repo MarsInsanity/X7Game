@@ -3,18 +3,21 @@
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	「%s」（%s）を%sから削除します。元に戻せません。
 "%s" is there already. Replace it?	"%s" はすでにあります。上書きしますか？
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	「%s」：子供モードのセーブ %d 個（%s）を削除します。ステートセーブ、ゲーム、子供モード以外で作ったセーブは残ります。元に戻せません。
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	「%s」：子供モードのステートセーブ %d 個（%s）を削除します。セーブ、ゲーム、子供モード以外で作ったセーブは残ります。元に戻せません。
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s"：%d 個のステートセーブを削除します（%s）。ゲーム、セーブ、子供モードのセーブは残ります。
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：ゲームファイルとその画像が X7DATA から削除されます。セーブとステートセーブは残ります。子供モードのセーブも残ります。
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：ゲームファイル、画像、%d 個のセーブまたはステートセーブ（%s）が X7DATA から削除されます。子供モードのセーブは残ります。元に戻せません。
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：すべてのディスクを含むゲームフォルダー、画像、%d 個のセーブまたはステートセーブ（%s）が X7DATA から削除されます。子供モードのセーブは残ります。元に戻せません。
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：すべてのディスクとファイルを含むゲームフォルダーとその画像が X7DATA から削除されます。セーブとステートセーブは残ります。子供モードのセーブも残ります。
-%d file, kept apart; nothing here deletes it	%d 個のファイル（別に保管、ここでは削除されません）
 %d files	%d 個のファイル
 %d Games	%d 個のゲーム
 %d games	%d 個のゲーム
 %d h ago	%d 時間前
+%d kernel threads	カーネルスレッド %d 個
 %d min ago	%d 分前
 %d old save state deleted: %s freed	古いステートセーブを %d 個削除しました：%s 解放
+%d processes	プロセス %d 個
 %d save states	%d 個のステートセーブ
 %d saves	%d 個のセーブ
 %d%% used - %s free	使用 %d%% - 空き %s
@@ -26,8 +29,11 @@
 %dh %02dm	%d 時間 %02d 分
 %dm	%d 分
 %s of %s	%s / %s
+%s RAM - %s free	RAM %s - 空き %s
 %s used	%s 使用中
 %s · %d%% of the card	%s · カードの %d%%
+%s · %d%% of the memory	%s · メモリの %d%%
+%s · PID %d	%s · PID %d
 %s, X7 Game %s	%s、X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- 画面設定：明るさ、自動調光、自動スリープ
 - the per-game choices: emulators and cartridge colors	- ゲームごとの選択：エミュレーターとカートリッジの色
@@ -68,6 +74,7 @@ ALPHABETIC	名前順
 AM	午前
 AM/PM	午前/午後
 An emulator is running: RetroArch settings not reset	エミュレーターが実行中です：RetroArch の設定はリセットされませんでした
+App	アプリ
 Applications	アプリ
 Apps	アプリ
 At %d%%	%d%% で
@@ -84,19 +91,18 @@ Battery	バッテリー
 Battery low	バッテリー残量低下
 Battery low: %d%%	バッテリー残量低下：%d%%
 Battery percentage	バッテリー残量の表示
+Bell	ベル
 Best: %d	ベスト：%d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	BIOS ファイルはゲーム機本体の起動プログラムです。一部のエミュレーターはそのシステムのゲームを動かすのに必要とするため、削除するとそれらのゲームが起動しなくなることがあります。X7DATA/bios にあります。
 Black	黒
-Blip	ピコッ
+Block	ブロック
 Block selected	選んだものをブロック
 Blocked apps	ブロックするアプリ
 Blocked games	ブロックするゲーム
 Blocked systems	ブロックするシステム
-Bloop	ボワン
 Blue	青
 Blue light care	ブルーライト対策
-Boing	ボヨン
 Bonk	ゴツン
 Books	電子書籍
 Boot and shutdown text	起動・終了時のテキスト
@@ -131,14 +137,17 @@ Checking the card...	カードを確認中...
 Checking the card... %d%%	カードを確認中... %d%%
 Child mode	子供モード
 Child mode hides it. Nothing is deleted from the card.	子供モードで非表示になります。カードからは何も削除されません。
+Child mode saves deleted: %s freed	子供モードのセーブを削除しました：%s 解放
 Chime	チャイム
-Chirp	チュン
+Chip	チップ
 Circle	丸
+Clack	カタッ
 Clear	消去
 Clear the cache	キャッシュを消去
 Clear the cache?	キャッシュを消去しますか？
 Click	カチャ
 CLOSE	閉じる
+Clunk	ガコン
 Coin	コイン
 Collect	アイテム取得
 Color profiles	カラープロファイル
@@ -148,13 +157,16 @@ CONFIRM	確認
 CONTINUE	続ける
 Continue	続ける
 Continuing where you left off	前回の続きから再開します
+Controller daemon	コントローラーデーモン
 Controls	操作
 Copy each game into the folder for its system on the SD card.	各ゲームを SD カード上のそのシステムのフォルダーにコピーしてください。
 Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
 Could not create the bug report	バグレポートを作成できませんでした
 Could not delete %s	%sを削除できませんでした
+Could not delete every child mode save: %s freed	子供モードのセーブをすべては削除できませんでした：%s 解放
 Could not delete every old save state: %s freed	古いステートセーブをすべては削除できませんでした：%s 解放
 Could not delete every save state: %s freed	ステートセーブをすべては削除できませんでした：%s 解放
+Could not delete every save: %s freed	セーブの削除に一部失敗：%s 解放
 Could not delete everything of %s	%s をすべて削除できませんでした
 Could not delete the game.	ゲームを削除できませんでした。
 Could not reset the cartridge colors	カートリッジの色をリセットできませんでした
@@ -169,11 +181,11 @@ Could not set the clock	時計を設定できませんでした
 Could not start the app.	アプリを起動できませんでした。
 Could not start the emulator.	エミュレーターを起動できませんでした。
 Counting...	計算中...
+Crack	バキッ
 Crash!	ぶつかった！
 Create bug report	バグレポートを作成
 Creating the report...	レポートを作成中...
 Cross	バツ
-Crunch	グシャ
 Customization	カスタマイズ
 Dark mode	ダークモード
 Dark mode, sleep, brightness	ダークモード、スリープ、明るさ
@@ -184,8 +196,12 @@ DEFAULT ORDER	標準の順序
 DELETE	削除
 Delete	削除
 Delete %s?	%s を削除しますか？
+Delete all child mode saves	子供モードのセーブをすべて削除
+Delete all child mode saves?	子供モードのセーブをすべて削除しますか？
 Delete its save states	ステートセーブを削除
 Delete its save states?	ステートセーブを削除しますか？
+Delete its saves	セーブを削除
+Delete its saves?	セーブを削除しますか？
 Delete old save states	古いステートセーブを削除
 Delete old save states?	古いステートセーブを削除しますか？
 Delete the game, its saves and states?	ゲームとセーブ、ステートセーブを削除しますか？
@@ -210,12 +226,14 @@ Developer options are off	開発者向けオプションはオフです
 Device lock	デバイスロック
 Device lock, child mode	デバイスロック、子供モード
 Device name	デバイス名
+Dial	ダイヤル
 Discharging	放電中
 Discharging · about %s left	放電中 · 残り約 %s
 Display	ディスプレイ
 DONE	完了
 Done	完了
 Downloads	ダウンロード
+Drop	ドロップ
 Empty	空き
 Emulator: %s	エミュレーター：%s
 Emulator: < %s >	エミュレーター：< %s >
@@ -224,18 +242,21 @@ End of a list	リストの端
 Entries the scraper marked as not a game	スクレイパーがゲームではないとした項目
 Estimated battery use	推定バッテリー使用量
 Estimated over the last 24 hours switched on	電源オンの直近 24 時間で推定
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	X7DATA/saves-child のファイルをすべて削除します：%d 個、%s（子供モードのセーブ、ステートセーブ、スクリーンショット）。フォルダーは残り、中のフォルダーは空になると消えます。子供モード以外で作ったセーブは残ります。元に戻せません。
 Everything except what is blocked	ブロックしたもの以外すべて
 Everything moves as designed	すべて設計どおりに動きます
 Exit App	アプリを終了
 Exit Game	ゲームを終了
-Fall	ヒューン
 fast forward	早送り
 FASTER	速く
+File cache	ファイルキャッシュ
 File folder	ファイル フォルダー
 File name	ファイル名
 File: %s	ファイル：%s
 Files not matched to a game	どのゲームのものでもないファイル
 First, set the date	まず日付を設定してください
+Flick	ピン
+Flip	フリップ
 FN (tap)	FN（タップ）
 FN + B	FN + B
 FN + L1	FN + L1
@@ -266,12 +287,13 @@ Games View	ゲームの表示
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	ゲーム、セーブ、ステートセーブ、スクリーンショット、エミュレーター自体の設定は変更されません。
 GB	GB
 Genre	ジャンル
-Glide	スーッ
+Given back when a game needs it	ゲームが必要とするときに解放されます
 Gold	ゴールド
 Graph	グラフ
 Graphite	グラファイト
 Green	緑
 Handheld color	本体の色
+Hardware monitor	ハードウェアモニター
 Hidden	非表示
 Hide Games	ゲームを表示しない
 Hide non-games	ゲームでない項目を表示しない
@@ -283,10 +305,13 @@ Hour	時
 I want to play a game!	ゲームがしたい！
 In scraped systems, files the scraper didn't find	スクレイプ済みのシステムで、見つからなかったファイル
 In standby %s	スタンバイ %s
+Jack	ジャック
 Jump	ジャンプ
 KB	KB
 KEEP	決定
+Kernel	カーネル
 Kernel version	カーネルバージョン
+Key	キー
 KEYBOARD	キーボード
 Knock	コンコン
 L1 / R1	L1 / R1
@@ -295,10 +320,13 @@ Languages	言語
 Languages, buttons, time	言語、ボタン、時刻
 Last 24 hours switched on	電源オンの直近 24 時間
 Last full charge %s	最後のフル充電 %s
+Last game: %s	前回のゲーム：%s
 Last in standby	最後のスタンバイ
 Last used	最終使用
+Latch	ラッチ
 Left and Right pick a field, Up and Down change it	左右で項目を選び、上下で値を変更します
 Legal	法的情報
+Lift	リフト
 Light mode	ライトモード
 List	リスト
 Load	ロード
@@ -307,6 +335,7 @@ Loading games...	ゲームを読み込み中...
 Low-battery warning	低残量の警告
 Max	最大
 MB	MB
+Memory	メモリ
 Mild	控えめ
 Minute	分
 Model	モデル
@@ -328,6 +357,7 @@ No books on the card	カードに本がありません
 No button pressed: standby comes soon.	ボタン操作がありません：まもなくスタンバイします。
 No button pressed: the console switches off soon.	ボタン操作がありません：まもなく電源が切れます。
 No cheats for this game	このゲームのチートはありません
+No child mode saves on the card	カードに子供モードのセーブはありません
 No description	説明なし
 No estimate yet	まだ推定がありません
 No full charge yet	まだフル充電していません
@@ -355,6 +385,7 @@ Not plugged in	未接続
 Not right now!	今はダメ！
 Not set	未設定
 Not supported on this console	この本体では動作しません
+Notch	ノッチ
 Nothing here	何もありません
 Nothing is allowed yet - add systems or games below	まだ何も許可されていません - 下でシステムやゲームを追加してください
 nothing to clear	消去するものなし
@@ -381,14 +412,15 @@ Other	その他
 Other apps	その他のアプリ
 Overwrite slot %d?	スロット %d に上書きしますか？
 Ow! What was that for?	いたっ！なにするの？
-Pages and consoles open instantly	ページと本体がすぐに開きます
+Pad	パッド
+Pages open and models switch instantly	ページとモデルがすぐに切り替わります
 pause	一時停止
 Per system	システムごと
 Photos	写真
 Pictures, lists and tracks no game names	画像、リスト、どのゲームにも使われていないトラック
+PID %d	PID %d
 PIN, %d digits	PIN、%d 桁
 Pink	ピンク
-Pip	ピッ
 PLAY	プレイ
 Play a random game from your library	ライブラリからランダムにゲームを遊ぶ
 Play time	プレイ時間
@@ -398,9 +430,11 @@ PM	午後
 Pop	ポン
 POWER puts it to sleep; hold POWER to switch off	POWER でスタンバイ、長押しで電源オフ
 Preparing memory, the game starts in a few seconds...	メモリを準備中です。数秒でゲームが始まります...
+Press	プッシュ
 Press A to hop	A でジャンプ
 Press A to start	A でスタート
 Press any button	どのボタンでも続けます
+Processes	プロセス
 protected	保護
 Publisher	発売元
 PUNCH	パンチ
@@ -411,6 +445,7 @@ quit the game	ゲームを終了
 R36S	R36S
 R36SX (plain boot files)	R36SX（通常の起動ファイル）
 R36SX (V2.7 protected boot)	R36SX（V2.7 保護起動）
+Rail	レール
 Rating	評価
 Reading mode	読書モード
 Red	赤
@@ -437,10 +472,15 @@ RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thu
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	RetroArch の設定を本体の出荷時の状態に戻します：操作、ホットキー、メニューのオプション。古いファイルは retroarch.cfg.old として残ります。ゲーム、セーブデータ、コアのオプションは変更されません。
 RetroArch: %s	RetroArch：%s
 Retry	もう一度
+Rocker	ロッカー
+RSS sizes: shared memory counts in each	RSS：共有メモリはそれぞれに含まれます
+Rubber	ゴム
 Rule	ルール
 SAVE	保存
 Save	セーブ
+Save file	セーブデータ
 Save here	ここに保存
+Save state	ステートセーブ
 save state	ステートをセーブ
 Save states	ステートセーブ
 Save states deleted: %s freed	ステートセーブを削除しました：%s 解放
@@ -449,6 +489,7 @@ Saved	保存済み
 Saves	セーブ
 Saves %s · save states %s	セーブ %s · ステートセーブ %s
 Saves and save states are kept.	セーブとステートセーブは保持されます。
+Saves deleted: %s freed	セーブを削除しました：%s 解放
 Saves of no game	ゲームのないセーブ
 Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	どのゲームにも合わないセーブ：ディスク ID 名のセーブ、削除したゲームのセーブ、saves/ 直下のファイル
 Saves: %u (%s)   Save states: %u (%s)	セーブ：%u（%s）   ステートセーブ：%u（%s）
@@ -457,6 +498,7 @@ Scanning for games...	ゲームをスキャン中...
 Score: %d   Best: %d	スコア：%d   ベスト：%d
 Screen brightness	画面の明るさ
 screenshot	スクリーンショット
+Screenshots and saves that match no game	ゲームのないスクリーンショットとセーブ
 SD card	SD カード
 SD card maker	SD カードの製造元
 SD card name	SD カード名
@@ -465,6 +507,7 @@ SEARCH	検索
 Search %s	%s を検索
 Search all games	すべてのゲームを検索
 Search this system	このシステムを検索
+Seat	はめ込み
 Security	セキュリティ
 Security settings could not be read	セキュリティ設定を読み込めませんでした
 SELECT	選択
@@ -476,23 +519,26 @@ Set, but not saved for the next start	設定しましたが、次回起動用に
 Settings	設定
 Settings reset	設定をリセットしました
 Share of battery use	使用量の割合
+Shell	シェル
 SHIFT	シフト
 Shift	Shift
 Show frame time	フレーム時間を表示
 Show time in status bar	ステータスバーに時刻を表示
 Show the charge in the status bar	ステータスバーに残量を表示
 Show the system messages while starting and stopping	起動・終了時にシステムメッセージを表示します
+Shutter	シャッター
 Silent while the console's volume is 0	本体の音量が 0 の間は鳴りません
 Size	サイズ
 Size: %.1f MB	サイズ：%.1f MB
 Size: %lld KB	サイズ：%lld KB
 Size: ?	サイズ：？
+Slab %s · page tables %s	Slab %s · ページテーブル %s
 Slide	スライド
 Slide in	差し込み
 Slip through the gaps in the cartridge stacks!	カートリッジの山のすきまをすり抜けよう！
+Slot	スロット
 Slot %d	スロット %d
 slot 0	スロット 0
-Smack	バシッ
 Smoke	スモーク
 Snap	パチッ
 SNES purple	SNESパープル
@@ -500,7 +546,7 @@ SORT	並べ替え
 Sound	サウンド
 SPACE	スペース
 Space	スペース
-Sparkle	キラリ
+Spin	スピン
 Spring	ビヨン
 Square	四角
 Standby	スタンバイ
@@ -511,8 +557,8 @@ Status	状態
 Step 1 of 2	ステップ 1 / 2
 Step 2 of 2	ステップ 2 / 2
 Still no games on the card	カードにはまだゲームがありません
+Stop	ストップ
 Storage	ストレージ
-Swish	シュッ
 Switch	スイッチ
 Switch off after standby	スタンバイ後に電源オフ
 System	システム
@@ -521,7 +567,6 @@ System: %s	システム：%s
 Systems	システム
 Systems view	システムの表示
 Systems view, Games view	システムの表示、ゲームの表示
-Tap	トン
 Teal	ティール
 That name cannot be used	その名前は使えません
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	アプリがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
@@ -534,6 +579,9 @@ The emulator stopped with error %d. Log: /share/system/logs/last-game.log	エミ
 The game can't take commands yet.	ゲームはまだコマンドを受け付けません。
 The game can't take commands: cheats unchanged.	ゲームがコマンドを受け付けません：チートは変更されていません。
 The game file and its picture are removed from X7DATA.	ゲームファイルとその画像が X7DATA から削除されます。
+The memory page could not be drawn.	メモリのページを表示できませんでした。
+The memory use could not be read.	メモリの使用状況を読み取れませんでした。
+The most it used, in %s	最大使用量（%s）
 The R36S in About	デバイス情報の R36S
 The setting itself, the emulators and the games stay.	設定自体、エミュレーター、ゲームは残ります。
 The storage page could not be drawn.	ストレージのページを表示できませんでした。
@@ -543,9 +591,7 @@ This app may not open that folder	このアプリはそのフォルダーを開�
 this menu	このメニュー
 This PC	PC
 This puts these back to what they were when the console was new:	これを元の新品時の状態に戻します：
-Thud	ドスン
 Thump	ドン
-Tick	カチッ
 Time	時刻
 Time & date	時刻と日付
 Time in standby	スタンバイ時間
@@ -561,9 +607,9 @@ Transparent orange	クリアオレンジ
 Transparent purple	クリアパープル
 Transparent red	クリアレッド
 Triangle	三角
-Tune	メロディ
 Turn off developer options	開発者向けオプションをオフにする
 Turns the console off	本体をオフにします
+Twang	ビョーン
 TYPE	入力
 Type	種類
 Type a name	名前を入力
@@ -580,7 +626,8 @@ Visible	表示
 Warn before the battery runs out	バッテリー切れの前に警告
 Which systems have them	どのシステムにあるか
 White	白
-Wood	木の音
+Wind-down	スローダウン
+X7 Game	X7 Game
 X7 Game menus	X7 Game のメニュー
 X7 Game version	X7 Game バージョン
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	X7 Game 自身のファイル：X7DATA/system にある設定、エミュレーターの構成、ログ、キャッシュ、およびカードのファイルシステムが自身のために確保している領域です。ここで空き容量を増やすには、ストレージページのオプション（X）の「キャッシュを消去」を使ってください。

@@ -125,6 +125,66 @@ Settings tab in the accent colour. The 3D is the 320-wide frame doubled.
   out from the list's text around it. The frontend's panels don't do this
   today.
 
+### Storage › Saves › Child mode (built since; no mockup)
+
+Child mode's own saves live in `X7DATA/saves-child`, laid out like
+`saves/` (docs/SECURITY.md §6.2). They are a sub-total of Saves, never
+mixed with the parent's.
+
+- **Saves:** the last row, "Child mode", shows the count of files and their
+  size. A opens it (hints B BACK, A OPEN).
+- **Child mode** (the Saves list's layout, full width): one row per game
+  with child saves, the most first ("System · N saves, M save states");
+  then "Saves of no game" (the child's screenshots and saves that match no
+  game: shown, no action of their own); then **"Delete all child mode
+  saves"** with the file count and the total.
+  - A on a game: its files. X on a game: a panel like the game's options,
+    with the child counts and two rows, "Delete its saves" and "Delete its
+    save states", each leading to a confirmation counted on the card first.
+  - A on "Delete all": a confirmation that names the file count and the
+    size (a dry run). It removes every file under `saves-child/`. The folder
+    itself stays; the folders in it go once they are empty, and the
+    launcher makes them again before the next child-mode game. Links are
+    neither followed nor removed, and a `saves-child` that is itself a link
+    is refused whole.
+- **A game's files:** its child saves by name, then its save states newest
+  first ("Save · date", "Save state · date"; a state's picture is counted
+  in its state). X or A on one: the file panel and its confirmation, as on
+  Photos. A state goes with its picture.
+- **Rules** (`storscan_delete_item()` for Saves): a regular file under
+  `saves-child/` only, never `saves/`, never the folder itself, never
+  through a link. Deleting a game (with or without its saves) never touches
+  the child's copies.
+- **The "Time's up" resume record** (docs/SECURITY.md §5.5): when its state
+  is among the files deleted, the record is cleared with
+  `sec_resume_done()`, so the next start doesn't wait for a missing state.
+- **Child mode on:** Storage sits in Settings, which child mode hides; every
+  delete action refuses anyway ("Not available in child mode").
+
+### The main page's code: `usage.c`, shared with Memory
+
+The bar, the shelf, the legend, the front (the big figure and the picked
+category's text), the grow-in animation and the list rows are in `usage.c`.
+Storage and Settings › Memory (`mempage.c`) both use it. Each page gives a
+`struct usage_client`: its parts (a model category for each one's place,
+and an optional palette colour from the same model), a `numbers()`
+callback, the page background and the legend's room. `storage.c` keeps the
+scan, the category pages, the panels and the deletes.
+
+- **Grow-in:** 600 ms ease-out (`ease.h`'s existing curve) per stretch,
+  staggered 40–60 ms, all done by 760 ms, starting once the page has slid
+  in. It replays on every
+  opening but not on a return from a category page. New numbers while the
+  page is open move the bar in 250 ms. The legend and the front's left
+  text appear as the bar finishes. With Reduce motion Mild or Max, the bar
+  shows its end state at once.
+- **Partial redraw:** the growth's frames paint only the bar's rows, through
+  `frame.c`'s `LY_STORAGE` box layer (`usage_bar_take/can_repaint/
+  repaint`).
+- **Proof that Storage didn't change:** 41 deterministic Storage snapshots
+  (light and dark, every page and panel) taken before and after the move
+  are byte-identical.
+
 ## 3. What the frontend doesn't have yet
 
 - **Roboto 48** for the space used. `font_roboto.h` has 12, 15, 16 and 20;
