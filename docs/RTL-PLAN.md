@@ -332,6 +332,96 @@ The lint also flags:
 
 It runs in `tests/arabic/run-tests.sh` and `tests/run.sh`.
 
+### 4.6 The harness as built (B0)
+
+What exists, and how a batch uses it.
+
+* **Forced RTL** (`i18n.c`, test build only): `X7FE_FORCE_RTL=1` makes
+  `i18n_rtl()` return 1 and sets the text engine's base direction, so every
+  `mirror.h` helper and `hints.c` mirror whatever the language is.  Console
+  builds compile it out.
+* **The draw log** (`gfx.c`, `icons.c`, `fb.c`, test build only):
+  `X7FE_DRAWLOG=1` records each text line (`T`; a `gfx_text_para` line is
+  `P` with its paragraph's box), icon (`I`, flipped `F`), rect (`R`),
+  circle or ring (`C`) and triangle or stroke (`V`, its bounds) drawn in
+  the last whole frame, with its box, clip and tag (the text, `icon<id>`,
+  the colour).  Run it with `X7FE_FULLDIRTY=1` so that every frame is
+  whole; `s<name>` writes `<name>.draw` beside `<name>.ppm`.
+* **The walks** (`tests/frontend/rtlwalks.sh`): `home` (carousel, its
+  options, Search, a Game page and its options), `tabs` (Apps, Settings),
+  `lists` (both list views), `settings` (the root and every Settings page,
+  found by name in `setpages.c`, so the walk follows its order).  In the
+  mirrored script `L`/`R` and `L1`/`R1` swap; write a sideways shoulder
+  jump `~L2`/`~R2` (a carousel) to swap it too.
+* **`tests/frontend/rtl.sh`** runs every walk twice (left to right, and
+  forced RTL with the keys swapped, snapshots `RTLL-<walk>-<name>` and
+  `RTLR-…`) and **`rtlcheck.py`** checks each pair as 4.3 says:
+  behaviour (the trace lines up to the snapshot), geometry (each record's
+  partner at `640 − x − w`, ±1; the chevron flipped, other icons not),
+  pixels (flipped against the mirrored picture with text, unflipped icons
+  and the stay-LTR regions masked: at most 0.1 % differ by more than 48 per
+  channel).  It first proves itself on Settings: a page mirrored by hand
+  must pass and the page unmirrored must not.  About 10 s for all of it.
+  Run alone: `bash tests/frontend/rtl.sh`; in `pages.sh` it is sourced
+  after `g3core.sh` (`if [ -f "$PGDIR/rtl.sh" ]; then . "$PGDIR/rtl.sh"; fi`).
+* **`tools/i18n/rtl-lint.py`** (4.5) with `--selftest`; it runs in
+  `tests/run.sh`'s i18n suite and in `tests/arabic`.  Besides
+  `/* rtl: same — why */` and `/* rtl: screen */`, a helper that draws at
+  a place its caller has already mirrored (hints.c's glyphs at `M(x)`)
+  carries `/* rtl: placed */` in its body.
+* **The Arabic tour** (`tests/arabic/run-tests.sh` + `artour.py`): the same
+  walks with `language=ar` (the left-to-right keys until `nav.c` follows
+  the direction, then the mirrored ones): no `?` glyph, no text off either
+  edge, no overlap on the hint row; and the boot screen from the boot copy
+  alone (`AR-boot`).  What it finds that a later batch fixes is listed in
+  `artour.py`'s `KNOWN` with that batch (reported, not failed; the line
+  goes once it passes).  At B0: the `1/3` counter over the Arabic hints on
+  the Game page (B2, `ui.c`) and in both list views (B3).
+
+**Flipping a page to "mirrored"** (each batch, for each page it lands):
+
+1. Mark the file `/* rtl: mirrored */` near its top and make
+   `rtl-lint.py --src …` clean for it.
+2. Make sure a walk reaches the page with a snapshot (add one to
+   `rtlwalks.sh` if none does: a name, its settings lines, its script).
+3. If the page has parts that stay left to right (1.3), add them to
+   `ALLOW` in `rtlcheck.py`, keyed `<walk>-<snapshot>`, with the reason.
+4. Run `bash tests/frontend/rtl.sh`: the page's line says `… - passes: can
+   be marked mirrored`.  Add `'<walk>-<snapshot>': 'mirrored'` to `EXPECT`
+   in `rtlcheck.py`.  From then on any regression fails the suite.
+5. The English suites stay pixel-identical (every helper is the identity
+   there); look at the Arabic snapshots of the tour.
+
+**B1 (shared widgets), 2026-12-10.**  `listkit.c`, `wlist.c`,
+`themecards.c`, `stars.c` and `hints.c` (`draw_hints`, and
+`draw_panel_chrome`, which now mirrors its box: every panel today is
+symmetric) mirror themselves and are marked `/* rtl: mirrored */`;
+`toast.c` needed nothing (a centred box and centred lines).  In
+`wl_key()` one `rtl_key()` makes Left/Right screen directions for every
+widget: right to left, Right moves a slider's knob right, toward the min
+(the value goes down), turns a switch off (off is the right end), picks
+the right-hand theme card (Light), and steps a choice row to the option
+behind its right-hand arrow.  The `‹ value ›` arrows are triangles laid
+out in the design and mirrored as points (`rtl_points`): the design's
+right arrow becomes the left one, pointing left, and the other way round,
+so the right-hand arrow always means "Right goes there" - the next option
+left to right, the previous one right to left (Android's mirrored
+pickers).  Nothing is swapped by hand.  The walk `widgets` presses
+Left/Right on the brightness bar, Auto-dim, the UI sounds slider, Move's
+choice and a Hide Games switch: the mirrored run reaches the same values
+at the mirrored places.  With B1 and B2 (G3's, in progress) together, 19
+of 25 snapshots pass and can be marked mirrored once B2 lands: `home-home`,
+`home-home-opt`, `home-game`, `home-game-opt`, `tabs-apps`,
+`tabs-settings`, `settings-root`, `settings-set-about`,
+`-customization`, `-display`, `-security`, `-sound`, `-system`, and every
+`widgets-*`.  Still not: `home-search` (B5), `lists-*` (B3: the rows'
+text, the counter), `settings-set-battery`, `-memory`, `-storage` (B4).
+
+The baseline (B0, 2026-12-10): 19 snapshots, all "not yet".  The hint line
+is already mirrored everywhere (`hints.c`); everything else is left to
+right, and the walks that use L1/R1 (Apps, Settings and its pages)
+diverge until `nav.c` mirrors the tabs (B2).
+
 ---
 
 ## 5. Turning it on

@@ -8,7 +8,14 @@
  * ST_SLIDE the frame is put together from them. When it ends, the state is
  * the destination's: ST_PAGE for Apps and Settings, the Games page's own
  * state (kept while away) for Games.
+ *
+ * Right to left (docs/RTL-PLAN.md 1.4, the owner's D1): the tabs keep their
+ * order but are laid out from the right, so L1 and R1 stay screen
+ * directions - L1 goes to the tab on the left, which is the next one - and
+ * every slide goes the other way on the screen: a page that opens comes in
+ * from the left. The breadcrumb starts at the right, its chevrons turned.
  */
+/* rtl: mirrored */
 #include <stdio.h>
 #include <string.h>
 
@@ -23,6 +30,7 @@
 #include "input.h"
 #include "launch.h"
 #include "main.h"
+#include "mirror.h"
 #include "motion.h"
 #include "nav.h"
 #include "overlay.h"
@@ -53,7 +61,8 @@ static int start_after;		/* a game starts when the Games page is up */
 static struct {
 	int axis;		/* a page opens or closes over another, else
 				   the full-width slide of the tabs */
-	int dir;		/* +1: the content moves left */
+	int dir;		/* the tabs: +1, the content moves left on
+				   the screen; a page: +1 opens, -1 closes */
 	int to_tab;
 } tr;
 
@@ -198,7 +207,8 @@ static int crumb_width(int cap, int cw)
 /* "Settings > About handheld > Third party licenses" under the header, the
  * page that is up in the accent colour; a long name is cut to fit, and
  * cut shorter while the whole line would not fit the screen (a deep page
- * in a long language) */
+ * in a long language). Right to left it reads from the right, each
+ * chevron turned to point on (left) */
 static void draw_breadcrumb(void)
 {
 	int x = 10, i, cap = 190;
@@ -213,13 +223,13 @@ static void draw_breadcrumb(void)
 		char buf[64];
 
 		gfx_text_fit(buf, sizeof(buf), CRUMB_SIZE, cap, name);
-		gfx_text(x, CRUMB_TOP, CRUMB_SIZE, last ? C_ACCENT : C_INK2,
-			 buf);
+		rtl_text_start(x, CRUMB_TOP, CRUMB_SIZE,
+			       last ? C_ACCENT : C_INK2, buf);
 		x += gfx_text_width(CRUMB_SIZE, buf);
 		if (!last) {
 			x += 6;
-			icon_draw(ICON_CHEVRON, x, CRUMB_TOP + 3, CRUMB_CHEV,
-				  C_INK2);
+			rtl_icon(ICON_CHEVRON, x, CRUMB_TOP + 3, CRUMB_CHEV,
+				 C_INK2, 1);
 			x += cw + 6;
 		}
 	}
@@ -361,8 +371,10 @@ static void grab_shown(int which)
 	slide_grab(which);
 }
 
-/* dir is +1 when the content moves left (the next tab comes from the
- * right): R1, also from Settings round to Games; -1 for L1 and for B */
+/* dir is the step in the tabs' order: +1 to the next tab (R1, also from
+ * Settings round to Games; L1 right to left), -1 back (L1, and B to
+ * Games). On the screen the next tab comes in from the right, or from the
+ * left when the tabs are laid out right to left (rtl_dir()) */
 static void switch_tab(int to, int dir)
 {
 	int from = tab;
@@ -421,7 +433,7 @@ static void switch_tab(int to, int dir)
 		page_build(top_page());
 	}
 	grab_shown(SLIDE_IN);
-	start_move(0, dir);
+	start_move(0, rtl_dir(dir > 0));
 }
 
 /* Child mode has just gone on (secpage.c): the moment the console is
@@ -510,6 +522,8 @@ void nav_refresh(void)
 void nav_slide_frame(void)
 {
 	float t = (float)(trans_t / SLIDE_TIME), pos;
+	/* +1; -1 right to left, where a page opens from the left */
+	int s = rtl_dir(1);
 
 	if (t > 1.0f)
 		t = 1.0f;
@@ -522,8 +536,9 @@ void nav_slide_frame(void)
 		 * it enters); the old one moves aside a little, left
 		 * (FastOutSlowIn, it moves on the screen) */
 		pos = ease_losi(t);
-		slide_layers(SLIDE_OUT, -(int)(UNDER_SHIFT * ease_fosi(t) + 0.5f),
-			     SLIDE_IN, (int)(OVER_SHIFT * (1.0f - pos) + 0.5f),
+		slide_layers(SLIDE_OUT,
+			     -s * (int)(UNDER_SHIFT * ease_fosi(t) + 0.5f),
+			     SLIDE_IN, s * (int)(OVER_SHIFT * (1.0f - pos) + 0.5f),
 			     ease_losi(clamp01(t / 0.6f)));
 	} else {
 		/* a page closes: it goes out to the right, fading
@@ -531,8 +546,8 @@ void nav_slide_frame(void)
 		 * from the left */
 		pos = ease_foli(t);
 		slide_layers(SLIDE_IN,
-			     -(int)(UNDER_SHIFT * (1.0f - ease_fosi(t)) + 0.5f),
-			     SLIDE_OUT, (int)(OVER_SHIFT * pos + 0.5f),
+			     -s * (int)(UNDER_SHIFT * (1.0f - ease_fosi(t)) + 0.5f),
+			     SLIDE_OUT, s * (int)(OVER_SHIFT * pos + 0.5f),
 			     1.0f - pos);
 	}
 	gfx_set_clip(0, 0, 640, 480);
@@ -641,12 +656,15 @@ int nav_key(int k)
 	if (state == ST_SLIDE)
 		return 1;		/* the move is not interrupted */
 	if (state == ST_HOME || state == ST_GAME) {
-		if (k == K_R1)
-			switch_tab(TAB_APPS, 1);
-		else if (k == K_L1)
-			switch_tab(TAB_SETTINGS, -1);	/* round the other way */
-		else
+		if (k != K_L1 && k != K_R1)
 			return 0;	/* Games is Games's own */
+		/* the shoulder toward the next tab on the screen (R1; L1
+		 * right to left) opens Apps, the other one Settings, round
+		 * the other way */
+		if (rtl_dir(k == K_R1) > 0)
+			switch_tab(TAB_APPS, 1);
+		else
+			switch_tab(TAB_SETTINGS, -1);
 		return 1;
 	}
 	if (state != ST_PAGE)
@@ -660,11 +678,13 @@ int nav_key(int k)
 	}
 	if (k == K_L1 || k == K_R1) {
 		if (!p || !(p->def->flags & PF_KEYBOARD)) {
-			int dir = k == K_R1 ? 1 : -1;
+			/* a screen direction: the tab on the button's
+			 * side, the next one for R1 (L1 right to left) */
+			int dir = rtl_dir(k == K_R1);
 			int to = tab + dir;
 
 			if (to >= TAB_COUNT)
-				to = TAB_GAMES;	/* Settings, R1: round to Games */
+				to = TAB_GAMES;	/* Settings, on: round to Games */
 			switch_tab(to, dir);
 			return 1;
 		}

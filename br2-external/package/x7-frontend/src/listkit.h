@@ -13,6 +13,10 @@
  * functions and names without a geometry are. The list views' rows are
  * of two heights (struct lk_var): 56 px with a second line, 40 with the
  * name alone; Storage's keep one height.
+ *
+ * The pieces that draw (the picked row's band, the track) mirror
+ * themselves right to left (docs/RTL-PLAN.md 1.1): the callers pass the
+ * design's x and never wrap it in rtl_*.
  */
 #ifndef X7_LISTKIT_H
 #define X7_LISTKIT_H

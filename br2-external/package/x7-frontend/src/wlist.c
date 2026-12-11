@@ -6,7 +6,15 @@
  * C_SEL with its text and icons in C_ACCENT, the others C_INK on C_BG.
  * Drawing assumes the whole screen is the clip (the pages only draw on a
  * full frame) and leaves it that way.
+ *
+ * Right to left (docs/RTL-PLAN.md 1.2, D1) the list mirrors itself: the
+ * pages pass nothing in x. Titles and subtitles at the right (the start),
+ * values, switches, ticks, chevrons and "< value >" at the left (the end),
+ * the chevron turned round; a switch that is on has its knob at the left,
+ * a slider its min at the right; Left and Right are screen directions
+ * (wl_key()).
  */
+/* rtl: mirrored */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +25,7 @@
 #include "icons.h"
 #include "input.h"
 #include "lift.h"
+#include "mirror.h"
 #include "themecards.h"
 #include "wlist.h"
 
@@ -406,7 +415,14 @@ int wl_key(struct wlist *l, int k)
 	case K_RIGHT:
 		if (!r || (r->flags & WF_DISABLED))
 			return WL_NONE;
-		d = k == K_LEFT ? -1 : 1;
+		/* Left and Right are screen directions (docs/RTL-PLAN.md
+		 * 1.4, D1): in a mirrored list what the design has on the
+		 * right is on the left, so Right is the design's Left. A
+		 * slider's knob moves right, toward its min: the value goes
+		 * down; a switch's knob moves right: off; a choice row steps
+		 * to the option of its right-hand arrow, the previous one; the
+		 * cards pick the right-hand one, Light mode */
+		d = rtl_key(k) == K_LEFT ? -1 : 1;
 		if (r->kind == W_CARDS) {
 			if (r->pos == (d > 0))
 				return WL_NONE;
@@ -467,18 +483,23 @@ int wl_tick(struct wlist *l, double dt)
 
 /* ------------------------------------------------------------- drawing */
 
-/* a switch: the track and a white knob, at the right edge */
+/* a switch: the track and a white knob, at the end of the row (x: its
+ * left edge in the design). Mirrored, the knob of a switch that is on
+ * sits at the left (Android's Switch in a right-to-left layout) */
 static void draw_switch(int x, int cy, int on, int sel, int disabled)
 {
 	uint16_t track = on ? C_FILL : (sel ? C_INK2 : C_INK3);
 
 	if (disabled)
 		track = C_SURFACE;
-	gfx_round_rect(x, cy - 12, 44, 24, 12, track);
-	gfx_circle((float)x + (on ? 32.0f : 12.0f), (float)cy, 9.0f,
+	gfx_round_rect(rtl_x(x, 44), cy - 12, 44, 24, 12, track);
+	gfx_circle((float)rtl_px(x + (on ? 32 : 12)), (float)cy, 9.0f,
 		   C_KNOB);
 }
 
+/* a slider: laid out in the design (min at the left), then each part
+ * mirrored as a box: right to left the min is at the right and the fill
+ * grows leftwards from it, the icon at the right end */
 static void draw_slider(const struct wrow *r, int y, int sel, uint16_t ink)
 {
 	int tx0 = PAD, tx1 = SCREEN_W - PAD, ty = y + 52;
@@ -487,22 +508,25 @@ static void draw_slider(const struct wrow *r, int y, int sel, uint16_t ink)
 
 	if (r->icon != WL_NOICON) {
 		iw = icon_width(r->icon, 24);
-		icon_draw(r->icon, PAD, ty + 3 - 12, 24, ink);
+		rtl_icon(r->icon, PAD, ty + 3 - 12, 24, ink, 0);
 		tx0 = PAD + iw + 12;
 	}
 	kx0 = tx0 + 10;
 	kx1 = tx1 - 10;
 	kx = kx0 + (int)((float)(kx1 - kx0) * (float)(r->pos - r->min) /
 			 (float)(r->max - r->min) + 0.5f);
-	gfx_round_rect(tx0, ty, tx1 - tx0, 6, 3, sel ? C_BG : C_SURFACE);
+	gfx_round_rect(rtl_x(tx0, tx1 - tx0), ty, tx1 - tx0, 6, 3,
+		       sel ? C_BG : C_SURFACE);
 	if (kx > tx0)
-		gfx_round_rect(tx0, ty, kx - tx0, 6, 3, C_FILL);
-	gfx_circle((float)kx, (float)(ty + 3), 10.0f, C_FILL);
+		gfx_round_rect(rtl_x(tx0, kx - tx0), ty, kx - tx0, 6, 3,
+			       C_FILL);
+	gfx_circle((float)rtl_px(kx), (float)(ty + 3), 10.0f, C_FILL);
 }
 
 /* the brightness bar: a wide rounded track, the filled part (never less
  * than the round end that holds the icon) in the accent fill, a sun inside
- * at the left, no knob */
+ * the round end at the start (the left; the right, mirrored, the fill
+ * growing leftwards), no knob */
 static void draw_bar(const struct wrow *r, int y, int sel, uint16_t ink,
 		     uint16_t subc)
 {
@@ -513,13 +537,14 @@ static void draw_bar(const struct wrow *r, int y, int sel, uint16_t ink,
 	int iw = icon_width(r->icon, 24);
 
 	gfx_text_fit(buf, sizeof(buf), 20, 440, r->title);
-	gfx_text(PAD, y + 8, 20, ink, buf);
-	gfx_text_right(SCREEN_W - PAD, y + 10, 16, subc, r->value);
-	gfx_round_rect(bx, by, bw, bh, bh / 2, sel ? C_BG : C_SURFACE);
-	gfx_round_rect(bx, by, fw, bh, bh / 2, C_FILL);
+	rtl_text_start(PAD, y + 8, 20, ink, buf);
+	rtl_text_end(SCREEN_W - PAD, y + 10, 16, subc, r->value);
+	gfx_round_rect(rtl_x(bx, bw), by, bw, bh, bh / 2,
+		       sel ? C_BG : C_SURFACE);
+	gfx_round_rect(rtl_x(bx, fw), by, fw, bh, bh / 2, C_FILL);
 	if (r->icon != WL_NOICON)
-		icon_draw(r->icon, bx + (bh - iw) / 2, by + (bh - 24) / 2, 24,
-			  C_ONACC);
+		rtl_icon(r->icon, bx + (bh - iw) / 2, by + (bh - 24) / 2, 24,
+			 C_ONACC, 0);
 }
 
 static void draw_entry(const struct wrow *r, int y, int sel)
@@ -536,9 +561,9 @@ static void draw_entry(const struct wrow *r, int y, int sel)
 	if (sel)
 		gfx_fill(0, y, SCREEN_W, ENTRY_H, C_SEL);
 	if (iw)
-		icon_draw(r->icon, 43 - iw / 2, y + 27 + dy, 46, ink);
-	gfx_text(86, y + 26 + dy, 24, ink, r->title);
-	gfx_text(86, y + 54 + dy, 16, ink, r->sub);
+		rtl_icon(r->icon, 43 - iw / 2, y + 27 + dy, 46, ink, 0);
+	rtl_text_start(86, y + 26 + dy, 24, ink, r->title);
+	rtl_text_start(86, y + 54 + dy, 16, ink, r->sub);
 }
 
 /* a choice row's "‹ value ›": the arrow, its gap to the value, and the
@@ -552,9 +577,16 @@ static void draw_entry(const struct wrow *r, int y, int sel)
  * arrows, in the same place whether the row is focused or not (nothing
  * moves when the focus does). The arrows are the row's secondary grey,
  * the accent colour when focused, the disabled grey when disabled; the
- * value keeps the colours a value has. Returns where the title must end.
- * The arrows are shapes in screen directions (Left and Right change the
- * value), so a mirrored page mirrors them with the row (rtl_points). */
+ * value keeps the colours a value has. Returns where the title must end
+ * (in the design). The arrows are shapes in screen directions: each
+ * points at the side of the D-pad that steps toward it, so they are laid
+ * out in the design and mirrored with the row as points (rtl_points),
+ * never swapped by hand. Mirrored, the group is at the row's left end,
+ * the design's right arrow becomes the left one (pointing left) and the
+ * design's left one the right one (pointing right); wl_key() steps with
+ * the screen direction (rtl_key), so Right goes to the option behind the
+ * right-hand arrow either way: the next one left to right, the previous
+ * one right to left, as Android's mirrored pickers do. */
 static int draw_choice(const struct wrow *r, int right, int cy, int sel,
 		       int dis, uint16_t ink)
 {
@@ -574,10 +606,12 @@ static int draw_choice(const struct wrow *r, int right, int cy, int sel,
 		float la[6] = { lx + CH_ARROW, (float)cy - 6,
 				lx + CH_ARROW, (float)cy + 6, lx, (float)cy };
 
+		rtl_points(ra, 3);
+		rtl_points(la, 3);
 		gfx_triangle(ra, ac);
 		gfx_triangle(la, ac);
 	}
-	gfx_text_right(vr, cy - 10, 16, vc, v);
+	rtl_text_end(vr, cy - 10, 16, vc, v);
 	return (int)lx - 16;
 }
 
@@ -597,7 +631,7 @@ static void draw_row(const struct wrow *r, int y, int sel)
 		return;
 	}
 	if (r->kind == W_SECTION) {
-		gfx_text(PAD, y + 20, 15, C_ACCENT, r->title);
+		rtl_text_start(PAD, y + 20, 15, C_ACCENT, r->title);
 		return;
 	}
 	if (r->kind == W_SPACER) {
@@ -617,7 +651,9 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	if (sel)
 		gfx_fill(0, y, SCREEN_W, h, C_SEL);
 
-	/* the right-hand side: a switch, a tick, a chevron, a value */
+	/* the end side (the right; the left, mirrored): a switch, a tick, a
+	 * chevron, a value. "right" is laid out in the design; every draw
+	 * mirrors itself */
 	switch (r->kind) {
 	case W_TOGGLE:
 		draw_switch(right - 44, cy, r->on, sel, dis);
@@ -627,7 +663,9 @@ static void draw_row(const struct wrow *r, int y, int sel)
 		if (r->on) {
 			int iw = icon_width(ICON_CHECK, 16);
 
-			icon_draw(ICON_CHECK, right - iw, cy - 8, 16, ink);
+			/* the tick only moves (Android's ic_check is not
+			 * auto-mirrored) */
+			rtl_icon(ICON_CHECK, right - iw, cy - 8, 16, ink, 0);
 			right -= iw + 12;
 		}
 		break;
@@ -645,13 +683,14 @@ static void draw_row(const struct wrow *r, int y, int sel)
 		if (r->flags & WF_CHEVRON) {
 			int iw = icon_width(ICON_CHEVRON, 16);
 
-			icon_draw(ICON_CHEVRON, right - iw, cy - 8, 16, ink);
+			/* "on": it turns round, pointing left */
+			rtl_icon(ICON_CHEVRON, right - iw, cy - 8, 16, ink, 1);
 			right -= iw + 8;
 		}
 		if (r->value[0]) {
 			uint16_t vc = dis ? ink : (sel ? C_ACCENT : C_INK2);
 
-			gfx_text_right(right, cy - 10, 16, vc, r->value);
+			rtl_text_end(right, cy - 10, 16, vc, r->value);
 			right -= gfx_text_width(16, r->value) + 16;
 		}
 		break;
@@ -667,25 +706,28 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	}
 	if (r->kind == W_SLIDER) {
 		gfx_text_fit(buf, sizeof(buf), 20, 440, r->title);
-		gfx_text(PAD, y + 8, 20, ink, buf);
-		gfx_text_right(SCREEN_W - PAD, y + 10, 16, subc, r->value);
+		rtl_text_start(PAD, y + 8, 20, ink, buf);
+		rtl_text_end(SCREEN_W - PAD, y + 10, 16, subc, r->value);
 		draw_slider(r, y, sel, ink);
 		return;
 	}
+	/* the title and the subtitle at the start side, whatever script
+	 * they are in (Android's viewStart) */
 	maxw = right - PAD;
 	gfx_text_fit(buf, sizeof(buf), 20, maxw, r->title);
 	if (r->sub[0]) {
 		char sb[128];
 
-		gfx_text(PAD, y + 10, 20, ink, buf);
+		rtl_text_start(PAD, y + 10, 20, ink, buf);
 		gfx_text_fit(sb, sizeof(sb), 15, SCREEN_W - 2 * PAD, r->sub);
-		gfx_text(PAD, y + 36, 15, subc, sb);
+		rtl_text_start(PAD, y + 36, 15, subc, sb);
 	} else {
-		gfx_text(PAD, y + (h - 23) / 2, 20, ink, buf);
+		rtl_text_start(PAD, y + (h - 23) / 2, 20, ink, buf);
 	}
 }
 
-/* the thin bar at the right edge of a page taller than the screen */
+/* the thin bar at the end edge of a page taller than the screen (the
+ * right; the left, mirrored, as Android puts it) */
 static void draw_scrollbar(const struct wlist *l)
 {
 	int vh = WL_BOTTOM - l->view_top, total = total_h(l);
@@ -702,7 +744,7 @@ static void draw_scrollbar(const struct wlist *l)
 		ty = l->view_top;
 	if (ty + th > WL_BOTTOM)
 		ty = WL_BOTTOM - th;
-	gfx_round_rect(SCREEN_W - 5, ty, 3, th, 1, C_INK3);
+	gfx_round_rect(rtl_x(SCREEN_W - 5, 3), ty, 3, th, 1, C_INK3);
 }
 
 int wl_focus_box(const struct wlist *l, int *x, int *y, int *w, int *h,

@@ -43,6 +43,9 @@ void icon_draw(int id, int x, int y, int h, uint16_t c)
 	if (!img)
 		return;
 	gfx_mask(x, y, img->w, img->h, c, &x7_icon_alpha[img->off]);
+#ifdef X7_HEADLESS
+	gfx_drawlog_icon(id, x, y, img->w, img->h, 0);	/* the test's log */
+#endif
 }
 
 void icon_draw_flipped(int id, int x, int y, int h, uint16_t c)
@@ -62,6 +65,9 @@ void icon_draw_flipped(int id, int x, int y, int h, uint16_t c)
 				(size_t)j * img->w + (size_t)(img->w - 1 - i)];
 	gfx_mask(x, y, img->w, img->h, c, m);
 	free(m);
+#ifdef X7_HEADLESS
+	gfx_drawlog_icon(id, x, y, img->w, img->h, 1);	/* the test's log */
+#endif
 }
 
 int icon_width(int id, int h)

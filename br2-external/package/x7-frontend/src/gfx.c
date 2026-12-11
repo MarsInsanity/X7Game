@@ -58,6 +58,137 @@ void gfx_release(void)
 
 static int clip_x0, clip_y0, clip_x1, clip_y1;
 
+/* ------------------------------------------------ the test's draw log */
+
+#ifdef X7_HEADLESS
+/* gfx.h: X7FE_DRAWLOG. A record: its kind (T text, P a paragraph's line
+ * - bx/bw its paragraph's box -, I an icon, F a flipped icon, R a rect, C
+ * a circle or ring, V a shape: a triangle or a stroke, its bounds), its
+ * box, the clip it was drawn in, and its tag. */
+#define DL_MAX	4096
+static struct dl_rec {
+	char kind;
+	int x, y, w, h, bx, bw, cx0, cy0, cx1, cy1;
+	char tag[72];
+} dl[DL_MAX];
+static int dl_n, dl_para_x = -1, dl_para_w;
+
+int gfx_drawlog_on(void)
+{
+	static int on = -1;
+
+	if (on < 0) {
+		const char *e = getenv("X7FE_DRAWLOG");
+
+		on = e && e[0] == '1';
+	}
+	return on;
+}
+
+static void dl_add(char kind, int x, int y, int w, int h, const char *tag)
+{
+	struct dl_rec *r;
+
+	if (!gfx_drawlog_on() || dl_n >= DL_MAX || w <= 0 || h <= 0)
+		return;
+	/* what the clip hides is not on the picture */
+	if (x >= clip_x1 || x + w <= clip_x0 || y >= clip_y1 ||
+	    y + h <= clip_y0)
+		return;
+	r = &dl[dl_n++];
+	r->kind = kind;
+	r->x = x;
+	r->y = y;
+	r->w = w;
+	r->h = h;
+	r->bx = dl_para_x;
+	r->bw = dl_para_w;
+	r->cx0 = clip_x0;
+	r->cy0 = clip_y0;
+	r->cx1 = clip_x1;
+	r->cy1 = clip_y1;
+	snprintf(r->tag, sizeof(r->tag), "%s", tag);
+}
+
+static void dl_color(char kind, int x, int y, int w, int h, uint16_t c)
+{
+	char t[16];
+
+	if (!gfx_drawlog_on())
+		return;
+	snprintf(t, sizeof(t), "#%04x", c);
+	dl_add(kind, x, y, w, h, t);
+}
+
+static void dl_points(const float *p, int n, uint16_t c)
+{
+	float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+	int i;
+
+	if (!gfx_drawlog_on())
+		return;
+	for (i = 0; i < n; i++) {
+		x0 = p[2 * i] < x0 ? p[2 * i] : x0;
+		x1 = p[2 * i] > x1 ? p[2 * i] : x1;
+		y0 = p[2 * i + 1] < y0 ? p[2 * i + 1] : y0;
+		y1 = p[2 * i + 1] > y1 ? p[2 * i + 1] : y1;
+	}
+	dl_color('V', (int)floorf(x0), (int)floorf(y0),
+		 (int)ceilf(x1) - (int)floorf(x0) + 1,
+		 (int)ceilf(y1) - (int)floorf(y0) + 1, c);
+}
+
+void gfx_drawlog_icon(int id, int x, int y, int w, int h, int flipped)
+{
+	char t[16];
+
+	snprintf(t, sizeof(t), "icon%d", id);
+	dl_add(flipped ? 'F' : 'I', x, y, w, h, t);
+}
+
+/* one record a line: kind x y w h bx bw clipx0 clipy0 clipx1 clipy1 tag
+ * (tab-separated; the tag last, its tabs and line breaks made spaces) */
+void gfx_drawlog_write(const char *path)
+{
+	FILE *f;
+	int i;
+	char *p;
+
+	if (!gfx_drawlog_on())
+		return;
+	f = fopen(path, "we");
+	if (!f)
+		return;
+	for (i = 0; i < dl_n; i++) {
+		for (p = dl[i].tag; *p; p++)
+			if (*p == '\t' || *p == '\n')
+				*p = ' ';
+		fprintf(f, "%c\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n",
+			dl[i].kind, dl[i].x, dl[i].y, dl[i].w, dl[i].h,
+			dl[i].bx, dl[i].bw, dl[i].cx0, dl[i].cy0, dl[i].cx1,
+			dl[i].cy1, dl[i].tag);
+	}
+	fclose(f);
+}
+
+/* a whole frame starts: the log of the one before goes */
+static void dl_frame(int ly0, int ly1)
+{
+	if (ly0 <= 0 && ly1 >= 240)
+		dl_n = 0;
+}
+#define DL_TEXT(x, top, w, size, s)	dl_add(dl_para_x >= 0 ? 'P' : 'T', \
+					       (x), (top), (w), (size), (s))
+#define DL_COLOR(k, x, y, w, h, c)	dl_color((k), (x), (y), (w), (h), (c))
+#define DL_POINTS(p, n, c)		dl_points((p), (n), (c))
+#define DL_FRAME(a, b)			dl_frame((a), (b))
+#else
+#define DL_TEXT(x, top, w, size, s)	((void)0)
+#define DL_COLOR(k, x, y, w, h, c)	((void)0)
+#define DL_POINTS(p, n, c)		((void)0)
+#define DL_FRAME(a, b)			((void)0)
+#endif
+
 void gfx_set_clip(int x0, int y0, int x1, int y1)
 {
 	if (x0 < 0)
@@ -152,6 +283,7 @@ void gfx_mask(int x, int y, int w, int h, uint16_t c, const uint8_t *mask)
 void gfx_fill(int x, int y, int w, int h, uint16_t c)
 {
 	block(x, y, w, h, c);
+	DL_COLOR('R', x, y, w, h, c);
 }
 
 void gfx_round_rect(int x, int y, int w, int h, int r, uint16_t c)
@@ -159,6 +291,7 @@ void gfx_round_rect(int x, int y, int w, int h, int r, uint16_t c)
 	int cx[4], cy[4];
 	int i, k;
 
+	DL_COLOR('R', x, y, w, h, c);
 	if (w <= 0 || h <= 0)
 		return;
 	if (r > w / 2)
@@ -214,6 +347,7 @@ void gfx_circle(float cx, float cy, float r, uint16_t c)
 	int y0 = (int)floorf(cy - r) - 1, y1 = (int)ceilf(cy + r) + 1;
 	int x, y;
 
+	DL_COLOR('C', x0, y0, x1 - x0 + 1, y1 - y0 + 1, c);
 	for (y = y0; y <= y1; y++)
 		for (x = x0; x <= x1; x++) {
 			float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy;
@@ -234,6 +368,7 @@ void gfx_ring(float cx, float cy, float r, float width, uint16_t c)
 	int y0 = (int)floorf(cy - r) - 1, y1 = (int)ceilf(cy + r) + 1;
 	int x, y;
 
+	DL_COLOR('C', x0, y0, x1 - x0 + 1, y1 - y0 + 1, c);
 	for (y = y0; y <= y1; y++)
 		for (x = x0; x <= x1; x++) {
 			float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy;
@@ -257,6 +392,7 @@ void gfx_stroke(const float *p, int n, float width, uint16_t c)
 
 	if (n < 1)
 		return;
+	DL_POINTS(p, n, c);
 	for (i = 0; i < n; i++) {
 		lo_x = fminf(lo_x, p[2 * i]);
 		hi_x = fmaxf(hi_x, p[2 * i]);
@@ -553,6 +689,7 @@ void gfx_triangle(const float p[6], uint16_t c)
 	float mny = fminf(p[1], fminf(p[3], p[5]));
 	int x0 = (int)floorf(mnx), y0 = (int)floorf(mny), x, y, i, j, k;
 
+	DL_POINTS(p, 3, c);
 	memset(mask, 0, sizeof(mask));
 	for (y = 0; y < 16; y++)
 		for (x = 0; x < 16; x++) {
@@ -701,6 +838,7 @@ void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 	}
 	if (!plain(utf8)) {
 		complex_text(f, x, top, c, utf8);
+		DL_TEXT(x, top, gfx_text_drawn_width(), size, utf8);
 		return;
 	}
 	while (*s) {
@@ -713,6 +851,7 @@ void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 		pen += (int)g->adv;
 	}
 	DRAWN(pen - x * 64);
+	DL_TEXT(x, top, gfx_text_drawn_width(), size, utf8);
 }
 
 void gfx_text_center(int cx, int top, int size, uint16_t c, const char *utf8)
@@ -1059,6 +1198,10 @@ int gfx_text_para(int x, int y, int size, int lh, int maxw, uint16_t c,
 	 * and a right-to-left paragraph's lines end at its right edge */
 	if (ui_rtl || ts_has_rtl(s, SCAN_BYTES))
 		para_dir = ts_direction(s, ui_rtl) ? TS_RTL : TS_LTR;
+#ifdef X7_HEADLESS
+	dl_para_x = x;		/* the lines' records carry the box */
+	dl_para_w = maxw;
+#endif
 	while (*s) {
 		const char *next;
 		size_t n = gfx_text_line(size, maxw, s, &next);
@@ -1075,6 +1218,9 @@ int gfx_text_para(int x, int y, int size, int lh, int maxw, uint16_t c,
 		s = next;
 	}
 	para_dir = saved;
+#ifdef X7_HEADLESS
+	dl_para_x = -1;
+#endif
 	return y;
 }
 
@@ -1084,6 +1230,7 @@ void gfx_double_rows(int ly0, int ly1)
 {
 	int y;
 
+	DL_FRAME(ly0, ly1);
 	if (ly0 < 0)
 		ly0 = 0;
 	if (ly1 > 240)

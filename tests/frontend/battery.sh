@@ -227,7 +227,9 @@ if build_fe "$FE/x7fe-ar" -DX7_ARABIC; then
 	BIN=$FE/x7fe-ar
 	bat_fresh
 	bat_cfg language=ar reduce_motion=2
-	bat_run bat_ar "$BAT,sBAT-ar-graph,R,w300,sBAT-ar-apps,q"
+	# the shoulders as an Arabic UI takes them (docs/RTL-PLAN.md 1.4,
+	# nav.c: L1 is the next tab right to left)
+	bat_run bat_ar "${BAT//R1/L1},sBAT-ar-graph,R,w300,sBAT-ar-apps,q"
 	BIN=$BAT_BIN
 	rm -f "$FE/x7fe-ar"
 else

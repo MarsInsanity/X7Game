@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * hints - the button hints and the panel chrome, see hints.h.
+ * hints - the button hints and the panel chrome, see hints.h. Both mirror
+ * themselves right to left: the callers pass the design's coordinates.
  */
+/* rtl: mirrored */
 #ifdef X7_HEADLESS
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +12,7 @@
 #include "gfx.h"
 #include "hints.h"
 #include "i18n.h"
+#include "mirror.h"
 #include "theme.h"
 
 /* the hint groups, right-aligned ending at x=630, 10 px apart: each =
@@ -50,6 +53,7 @@ static void draw_dpad_pill(int x, int vertical)
 {
 	float fx = (float)x;
 
+	/* rtl: placed - x is draw_hints()' M(); the glyph does not turn */
 	gfx_round_rect(x, 450, DPAD_PILL_W, 20, 10, C_SURFACE);
 	if (!vertical) {
 		float l[6] = { fx + 13, 455, fx + 13, 465, fx + 7, 460 };
@@ -90,6 +94,7 @@ static void draw_dpad_lr(int x)
 	float v[2 * 13];
 	int i;
 
+	/* rtl: placed - x is draw_hints()' M(); the cross is symmetric */
 	gfx_circle((float)x + 10, 460, 10, C_SURFACE);
 	for (i = 0; i < 13; i++) {
 		v[2 * i] = (float)x + o[2 * i];
@@ -188,8 +193,10 @@ void draw_hints(const char *const *letters, const char *const *labels,
 #undef M
 }
 
+/* the panel at the design's box, mirrored as a box right to left (the
+ * panels are symmetric about x 320, but for the in-game menu's) */
 void draw_panel_chrome(int x, int y, int w, int h)
 {
-	gfx_round_rect(x, y, w, h, 10, C_BORDER);
-	gfx_round_rect(x + 2, y + 2, w - 4, h - 4, 8, C_PANEL);
+	gfx_round_rect(rtl_x(x, w), y, w, h, 10, C_BORDER);
+	gfx_round_rect(rtl_x(x + 2, w - 4), y + 2, w - 4, h - 4, 8, C_PANEL);
 }

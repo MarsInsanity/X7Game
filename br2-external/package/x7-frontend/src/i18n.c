@@ -168,9 +168,29 @@ int i18n_find(const char *id)
 	return -1;
 }
 
+#ifdef X7_HEADLESS
+/* The test build's pseudo-RTL (docs/RTL-PLAN.md 4.1, Android's "Force RTL
+ * layout direction"): X7FE_FORCE_RTL=1 lays any language out right to
+ * left, its strings unchanged, so a mirrored page is the mirror image of
+ * the same page in its own language. Never in a console build. */
+static int forced_rtl(void)
+{
+	static int f = -1;
+
+	if (f < 0) {
+		const char *e = getenv("X7FE_FORCE_RTL");
+
+		f = e && e[0] == '1';
+	}
+	return f;
+}
+#else
+#define forced_rtl()	0
+#endif
+
 int i18n_rtl(void)
 {
-	return i18n_langs[cur].rtl;
+	return forced_rtl() || i18n_langs[cur].rtl;
 }
 
 static void use(int i)
@@ -179,7 +199,7 @@ static void use(int i)
 	/* Japanese takes the Japanese glyph shapes */
 	cjk_prefer_jp(!strcmp(i18n_langs[i].id, "ja"));
 	/* a line with no strong character reads the UI's way */
-	gfx_text_set_rtl(i18n_langs[i].rtl);
+	gfx_text_set_rtl(i18n_rtl());
 }
 
 /* The frontend drops its toast and repaints every page when the language

@@ -20,7 +20,8 @@ echo "== the D-pad pills =="
 if gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -DX7_HEADLESS \
     $STRICT -I"$SRC" -o "$W/hinttest" "$HT/hinttest.c" "$SRC/hints.c" \
     "$SRC/gfx.c" "$SRC/theme.c" "$SRC/bootfile.c" "$SRC/sysconf.c" \
-    "$SRC/cjkfont.c" "$SRC/textshape.c" -lm 2>"$W/build.log"; then
+    "$SRC/cjkfont.c" "$SRC/textshape.c" "$SRC/mirror.c" "$SRC/icons.c" \
+    -lm 2>"$W/build.log"; then
 	echo "ok: hinttest builds (ASan, strict, zero warnings)"
 	ASAN_OPTIONS=detect_leaks=0 "$W/hinttest" "$W/shots" \
 		2>"$W/run.err" || fail=1

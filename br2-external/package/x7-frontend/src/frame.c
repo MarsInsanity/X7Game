@@ -7,7 +7,11 @@
  * whole UI changed; the UI is drawn clipped to the matching hi rows; the
  * presented hi rows are the union of this and the previous frame's rows
  * (the hidden page is two frames old).
+ *
+ * Right to left only the frame time's corner moves (to the left, with the
+ * status bar); the rest of what it draws itself is full width or centred.
  */
+/* rtl: mirrored */
 #include <math.h>
 #ifdef X7_HEADLESS
 #include <stdio.h>
@@ -32,6 +36,7 @@
 #include "launch.h"
 #include "lift.h"
 #include "main.h"
+#include "mirror.h"
 #include "motion.h"
 #include "nav.h"
 #include "options.h"
@@ -615,8 +620,12 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 	/* the readout's corner of a page: the header there again on the
 	 * page colour (nothing of the page reaches it) */
 	if (ft_corner) {
-		gfx_set_clip(FRAMETIME_X0, FRAMETIME_Y0, 640, FRAMETIME_Y1);
-		gfx_fill(FRAMETIME_X0, FRAMETIME_Y0, 640 - FRAMETIME_X0,
+		/* the status bar's corner: at the left right to left */
+		int fx = rtl_x(FRAMETIME_X0, 640 - FRAMETIME_X0);
+
+		gfx_set_clip(fx, FRAMETIME_Y0, fx + 640 - FRAMETIME_X0,
+			     FRAMETIME_Y1);
+		gfx_fill(fx, FRAMETIME_Y0, 640 - FRAMETIME_X0,
 			 FRAMETIME_Y1 - FRAMETIME_Y0, nav_bg());
 		draw_header();
 		gfx_set_clip(0, 0, 640, 480);
