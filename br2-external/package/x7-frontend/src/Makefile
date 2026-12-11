@@ -28,7 +28,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	hints.c hooks.c textshape.c mirror.c \
 	security.c pinpick.c secpage.c \
 	views.c listview.c listkit.c viewcards.c sndpage.c \
-	memstat.c mempage.c \
+	memstat.c mempage.c labelfit.c \
 	ports.c
 OBJS = $(SOURCES:.c=.o)
 # every header of the folder, and the generated one: what the test build

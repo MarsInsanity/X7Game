@@ -135,6 +135,15 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   purple and in Yellow at start, and Yellow picked in Settings >
   Customization > Colors while it runs, on Home and in the list view.
   Snapshots `GS-*`.
+- `labelfit.sh` — a port's box art on its microSD label, fitted, not
+  cropped, sourced by `pages.sh` or run alone: `labelfitest.c` (the
+  texture has the label's shape and holds the whole picture, square, wide
+  and tall, centred, the card's colour round it; a picture of the label's
+  own shape is left to the crop; no texture larger than the decoder's;
+  x7-thumb's `--bg` lays a transparent picture over a colour; a `labelfit()`
+  that never fits fails it), then the Ports system with four box arts:
+  fitted or not as the log says, and on the Game page a square art has
+  bars above it. Snapshots `LF-*`.
 - `smoke.sh`, `p2.sh` — quick subsets (a few snapshots; phase 2 alone).
 
 The checkers (`pgcheck.py`, `pgcheck2.py`, `pxcheck.py`) are stdlib-only

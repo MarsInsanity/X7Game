@@ -74,6 +74,12 @@ enum { THUMB_WAIT = 0, THUMB_DONE = 1, THUMB_FAIL = -1 };
  * decoder, not a regular file of a sane size, a link on the way, no
  * process); a picture being made is dropped first */
 int thumb_start(const char *helper, const char *root, const char *rel);
+/* the same for a picture with transparency: x7-thumb --bg=RRGGBB lays it
+ * over that colour (0xRRGGBB, 0 .. 0xFFFFFF), the way a label shows a
+ * picture on its card; bg < 0: as thumb_start() (alpha dropped, the
+ * colours under it kept, as for a photo) */
+int thumb_start_bg(const char *helper, const char *root, const char *rel,
+		   int bg);
 /* THUMB_WAIT, THUMB_DONE (out filled) or THUMB_FAIL (not a picture this
  * reads, too big, too slow, the decoder ended); after DONE or FAIL the
  * decoder is ended (and reaped then or a little later) */
@@ -94,6 +100,9 @@ void thumb_reap(int wait);
  * locked down: 0 ok, -1 not. The host tests call it directly under the
  * sanitizers; the frontend never decodes. */
 int thumb_decode_fd(int fd, struct thumb *out);
+/* the colour a picture with transparency is laid over, 0xRRGGBB, or -1:
+ * none, alpha dropped (x7-thumb --bg=; the default) */
+extern int thumb_decode_bg;
 
 #ifdef X7_THUMB_TEST
 /* the host tests' hooks, passed to x7-thumb on its command line: it

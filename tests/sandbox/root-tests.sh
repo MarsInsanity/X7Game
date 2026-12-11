@@ -620,6 +620,12 @@ int main(int argc, char **argv)
 EOF
 gcc -std=gnu11 -O2 -o "$PNAT/bin/nat" "$T/portbin.c" 2>> "$T/build.err" ||
 	bad "the native port's test program"
+# a port's folder has its config (the layout test looks for it), and another
+# port, which no box may show
+echo '{}' > "$PNAT/config.json"
+echo '{}' > "$PLR/config.json"
+mkdir -p "$S/roms/ports/other"
+echo secret > "$S/roms/ports/other/secret"
 cp "$HERE/portprobe.sh" "$PNAT/portprobe.sh"
 cp "$HERE/portprobe.sh" "$T/portprobe.sh"
 echo 'int x7_test;' > "$T/core.c"
@@ -719,6 +725,48 @@ ls "$T/run" | grep -qv -e '^x7-emu' -e '^x7-port.cfg$' -e '^x7-display' -e '^x7-
 echo 'x7test = "default"' > "$T/expect-cfg"
 pbox --port libretro --ra-config default -- lr core.so
 results "a libretro port on the image's RetroArch defaults, no content"
+
+echo "== ports: TreeFrogUI's card layout, and a child's own folders =="
+# What the ports of the collection hard-code: /mnt/sdcard/roms/ports/<id>
+# (ClassiCube's texpacks, Minecraft PE's storage). The layout checks ran in
+# every box above (portprobe.sh layout); here the writes: where they land
+# on the card, as a port and as a child.
+[ -f "$PNAT/mnt-marker" ] && [ -f "$PLR/mnt-marker" ] && [ -f "$PNAT/mcpe/x" ] && [ -f "$PLR/mcpe/x" ] &&
+	ok "a core's writes, through /mnt or relative to its folder, land in the port's folder on the card" ||
+	bad "writes through the layout (marker or ./mcpe/x missing on the card)"
+[ ! -e "$S/roms/ports/other/mnt-marker" ] && [ "$(cat "$S/roms/ports/other/secret")" = secret ] &&
+	ok "the other port's folder is untouched" || bad "the other port's folder"
+rm -rf "$PNAT/games" "$PLR/games"
+pbox --port native --private games -- nat bin/nat private "$T" "$TUID"
+results "a native port with a private folder, not a child: its own folder"
+[ -f "$PNAT/games/w" ] && [ -f "$PNAT/games/w2" ] && [ ! -e "$S/saves/ports/nat/data" ] &&
+	ok "not a child: games/ is the port's own folder on the card" || bad "private folder, parent"
+rm -rf "$PNAT/games" "$PNAT/mcpe"
+pbox --port native --saves-profile kid --private games -- nat bin/nat private "$T" "$TUID"
+results "a native port as a child, games/ private"
+CH=$S/saves-kid/ports/nat/data/games
+[ -f "$CH/w" ] && [ -f "$CH/w2" ] && [ ! -e "$PNAT/games/w" ] && [ ! -e "$PNAT/games/w2" ] &&
+	[ -f "$PNAT/mcpe/x" ] &&
+	ok "a child's games/ is in saves-kid/ports/nat/data, the parent's folder has none of it (an empty games/); what is not private stays in the port's folder" ||
+	{ find "$S/saves-kid" "$PNAT" -name 'w*' -o -name x | head; bad "a child's private folder"; }
+rm -rf "$PLR/games" "$PLR/mcpe"
+touch "$T/probe-private"
+cp "$T/run-port-cfg" "$T/run/x7-port.cfg"
+echo 'x7test = "user"' > "$T/expect-cfg"
+pbox --port libretro --ra-config user --saves-profile kid --private games -- lr core.so data/game.dat
+rm -f "$T/probe-private"
+results "a libretro port as a child, games/ private"
+CH=$S/saves-kid/ports/lr/data/games
+[ -f "$CH/w" ] && [ -f "$CH/w2" ] && [ ! -e "$PLR/games/w" ] && [ -f "$PLR/mcpe/x" ] &&
+	ok "a child's libretro port: games/ in saves-kid/ports/lr/data, not the parent's" ||
+	{ find "$S/saves-kid" "$PLR" -name 'w*' -o -name x | head; bad "a libretro child's private folder"; }
+rm -f "$T/run/x7-port.cfg"
+pbox --port native --private ../x -- nat bin/nat
+refused "a private folder out of the port's" "private folder"
+pbox --port native --private a --private b --private c --private d --private e -- nat bin/nat
+refused "five private folders" "private folders"
+pbox --private games -- probe run.sh
+refused "a private folder for an app" "to an app"
 
 echo "== ports: fail closed =="
 pbox --port native --area games:ro -- nat bin/nat

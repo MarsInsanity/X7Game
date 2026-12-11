@@ -9,8 +9,10 @@
 #include <unistd.h>
 
 #include "games.h"
+#include "labelfit.h"
 #include "labels.h"
 #include "ports.h"
+#include "scene.h"
 #include "thumb.h"
 #include "tint.h"
 
@@ -56,6 +58,11 @@ static struct {
 	int si;			/* the system (own index) and the game's */
 	char file[512];		/* file: found again by it once it is done
 				   (its list may be built again meanwhile) */
+	float aspect;		/* the card's label (the media mesh's), 0:
+				   none known: the picture as it is */
+	uint16_t bg;		/* the card's colour: what a transparent
+				   picture lies over, and fills the label
+				   round a fitted one */
 } pa;
 static struct thumb *pa_pic;
 
@@ -107,12 +114,30 @@ static int port_art_poll(int si, int g)
 		return 0;
 	if (r == THUMB_DONE) {
 		size_t sz = (size_t)pa_pic->w * pa_pic->h * 2;
-		uint16_t *px = malloc(sz);
+		int w = pa_pic->w, h = pa_pic->h, fw, fh;
+		/* a box art is a whole object (a floppy disk, square), not a
+		 * cover to crop: the whole of it on the label, the rest in
+		 * the card's colour (labelfit.h); NULL: close enough in
+		 * shape to be cropped as any label */
+		uint16_t *px = pa.aspect > 0 ?
+			labelfit(pa_pic->px, w, h, pa.aspect, pa.bg, &fw,
+				 &fh) : NULL;
 
-		if (!px)
-			return 0;	/* no memory: tried again later */
-		memcpy(px, pa_pic->px, sz);
-		label_put(pa.si, k, px, pa_pic->w, pa_pic->h);
+		if (px) {
+#ifdef X7_HEADLESS
+			fprintf(stderr, "x7fe: port art fitted %dx%d -> label "
+				"%dx%d (aspect %.3f)\n", w, h, fw, fh,
+				(double)pa.aspect);
+#endif
+			w = fw;
+			h = fh;
+		} else {
+			px = malloc(sz);
+			if (!px)
+				return 0;	/* no memory: tried again */
+			memcpy(px, pa_pic->px, sz);
+		}
+		label_put(pa.si, k, px, w, h);
 		got = pa.si == si && k == g;
 	} else {
 		lists[pa.si][k].label_missing = 1;	/* no picture */
@@ -120,9 +145,14 @@ static int port_art_poll(int si, int g)
 	return got;
 }
 
-static int port_art_load(int si, int g, struct ggame *gg)
+/* i: the system's place on the Games page (games_label_load()'s), for its
+ * model: the card's label and colour */
+static int port_art_load(int i, int si, int g, struct ggame *gg)
 {
 	char tmp[300], root[600], rel[64], helper[600], id[40];
+	const struct x7_system *model;
+	uint16_t card;
+	int rgb;
 
 	if (port_art_poll(si, g))
 		return 1;
@@ -139,7 +169,17 @@ static int port_art_load(int si, int g, struct ggame *gg)
 	path_of(helper, sizeof(helper), THUMB_HELPER);
 	/* opened a part of the path at a time under the ports folder, no
 	 * link followed (thumb.c); no decoder, no file: no picture */
-	if (thumb_start(helper, root, rel))
+	/* the card's colour (the model's plastic: black on the microSD) for
+	 * what is behind a transparent picture and round a fitted one */
+	model = games_model(i);
+	card = model ? tint_shell_ref(&model->media) : 0;
+	pa.aspect = model && model->media.aspect > 0 ?
+		    model->media.aspect : 0;
+	pa.bg = card;
+	rgb = (((card >> 11) & 31) * 255 / 31) << 16 |
+	      (((card >> 5) & 63) * 255 / 63) << 8 |
+	      ((card & 31) * 255 / 31);
+	if (thumb_start_bg(helper, root, rel, pa.aspect > 0 ? rgb : -1))
 		goto none;
 	pa.job = thumb_job();
 	pa.si = si;
@@ -223,7 +263,7 @@ int games_label_load(int i, int g)
 	s = games_get(i);
 	gg = &lists[si][g];
 	if (gg->port)
-		return port_art_load(si, g, gg);
+		return port_art_load(i, si, g, gg);
 
 	/* the key is the game's entry name in the system folder: the rom
 	 * file name with its extension, or the sub-folder's name */

@@ -1016,6 +1016,10 @@ mkp tbl native bin/tbl exec
 # X7 Game's table of what each run.sh sets (the image's, here the test's)
 cat > "$T/usrshare/x7game/ports.txt" <<'EOF'
 # the test's table
+lr	private=maps
+lr	env=IGNORED=1
+lr	cwd=ignored
+tbl	private=games
 tbl	cwd=gamedata
 tbl  home=home
 tbl	mkdir=home/.cfg
@@ -1056,6 +1060,8 @@ port_dry_runs() {
 	launch_port lr
 	if [ "$lrc" = 0 ] && args_are "--port
 libretro
+--private
+maps
 --ra-config
 user
 --
@@ -1070,7 +1076,7 @@ core_options_path = \"$SV/lr/retroarch-core-options.cfg\"
 cheat_database_path = \"$SV/lr/cheats\"
 rgui_browser_directory = \"$PT/lr\"
 cache_directory = \"/tmp\"" && ! grep -q '^input_menu_toggle' "$T/run/x7-port.cfg"; then
-		ok "a libretro port: RetroArch in the box, its folders, the menu as for games"
+		ok "a libretro port: RetroArch in the box, its folders, the menu as for games, the table's private= only (its cwd= and env= are for native ports)"
 	else
 		cat "$T/out"; cat "$T/run/x7-port.cfg" 2>/dev/null; bad "a libretro port (rc $lrc)"
 	fi
@@ -1089,6 +1095,8 @@ cache_directory = \"/tmp\"" && ! grep -q '^input_menu_toggle' "$T/run/x7-port.cf
 libretro
 --saves-profile
 kid
+--private
+maps
 --ra-config
 user
 --
@@ -1122,6 +1130,8 @@ $(id) ; x' && ! [ -e "$T/run/x7-port.cfg" ] &&
 	launch_port tbl
 	[ "$lrc" = 0 ] && args_are "--port
 native
+--private
+games
 --cwd
 gamedata
 --home
@@ -1139,7 +1149,7 @@ bin/tbl
 game.dcb
 *" && ok "the table: its settings for this port only, {port} filled in, its arguments unglobbed" ||
 		bad "the table's settings (rc $lrc)"
-	grep -q "X7 Game: port tbl: X7 Game's settings: cwd=gamedata" "$LOGF" &&
+	grep -q "X7 Game: port tbl: X7 Game's settings: private=games cwd=gamedata" "$LOGF" &&
 		ok "the table's settings are in the log" || bad "the log of the table's settings"
 
 	# a game already running: exit 4, nothing touched - the running

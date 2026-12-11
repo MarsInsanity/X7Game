@@ -45,6 +45,36 @@ n "a console tty" test -e /dev/tty0
 n "see /boot's files" test -e "$T/boot/x7game/security"
 echo "R input $(ls /dev/input 2> /dev/null | tr '\n' ' ')"
 
+# TreeFrogUI's card layout (bind_mnt()): the port's folder again at
+# /mnt/sdcard/roms/ports/<id>, nothing else of the card, a scratch at the top
+M=$T/mnt/sdcard
+layout() {
+	local id=$X7_PORT_ID
+	t "/mnt/sdcard/roms/ports/<id> is the port's own folder (the config is there)" \
+		test -f "$M/roms/ports/$id/config.json"
+	is "/mnt/sdcard holds only what the layout needs" "$(words "$M")" "$1"
+	is "only this port is at /mnt/sdcard/roms/ports" "$(words "$M/roms/ports")" "$id "
+	n "another port's folder through /mnt" test -e "$M/roms/ports/other"
+	n "a card folder through /mnt (saves, bios, system)" test -e "$M/saves"
+	t "write a file through the /mnt path" sh -c 'echo m > "$1/mnt-marker"' - "$M/roms/ports/$id"
+	is "...it is the same folder (the file is at the real path)" "$(cat "$PD/mnt-marker" 2> /dev/null)" m
+	t "a log at the card's top (the box's own scratch)" touch "$M/q2.log"
+	n "add to /mnt/sdcard/roms (root's folder)" touch "$M/roms/x"
+	n "add to /mnt/sdcard/roms/ports" mkdir "$M/roms/ports/new"
+	n "remove the port's mount point" rmdir "$M/roms/ports/$id"
+	n "write /mnt" touch "$T/mnt/x"
+	# a core's own storage, relative to its working folder
+	t "write ./mcpe/x (storage relative to the cwd)" sh -c 'mkdir -p mcpe && echo w > mcpe/x'
+}
+# a child's private folders (--private games): the same at both paths, the
+# child's own
+private_checks() {
+	local id=$X7_PORT_ID
+	t "write games/w (the cwd's)" sh -c 'mkdir -p games && echo c > games/w'
+	t "write games/w2 through /mnt" sh -c 'mkdir -p "$1/games" && echo d > "$1/games/w2"' - "$M/roms/ports/$id"
+	is "games is the same folder at both paths" "$(cat "$M/roms/ports/$id/games/w" 2> /dev/null)" c
+	is "...and the other way" "$(cat "$PD/games/w2" 2> /dev/null)" d
+}
 native_common() {
 	# TreeFrogUI's driver where three ports look for it: the same file,
 	# read-only; a System V IPC namespace of its own
@@ -60,12 +90,17 @@ case $mode in
 native)
 	is "environment" "$(envl)" "HOME=$PD LANG=pt_BR.UTF-8 LD_PRELOAD=$T/x7-tfdriver.so PATH=/usr/bin:/bin SDL_AUDIODRIVER=dummy SDL_NOMOUSE=1 SDL_NO_SIGNAL_HANDLERS=1 SDL_VIDEODRIVER=dummy TF_DRIVER=$T/x7-tfdriver.so TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_DIR=$PD X7_PORT_ID=$X7_PORT_ID X7_SAVE_DIR=$SD "
 	native_common
+	layout "cubegm roms "
 	for a in "$@"; do echo "R arg $a"; done
 	;;
 profile)
 	# a child's native port: its home is the child's save folder
 	is "HOME is the save folder" "$HOME" "$SD"
 	native_common
+	;;
+private)
+	layout "cubegm roms "
+	private_checks
 	;;
 table)
 	# X7 Game's table (x7-launch passes it): the working folder, HOME,
@@ -86,6 +121,8 @@ retroarch)
 	# before it starts this; the box itself never sets it)
 	is "environment" "$(envl | sed 's/PWD=[^ ]* //')" "HOME=$SD LANG=pt_BR.UTF-8 PATH=/usr/bin:/bin TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_DIR=$PD X7_PORT_ID=$X7_PORT_ID X7_SAVE_DIR=$SD "
 	echo "R ra-args $*"
+	layout "roms "
+	[ -e "$T/probe-private" ] && private_checks
 	is "the config is the one asked for" "$(head -n 1 "$run/x7-ra.cfg")" "$(cat "$T/expect-cfg")"
 	is "x7-launch's port config copied in" "$(cat "$run/x7-port.cfg")" "$(cat "$T/run-port-cfg")"
 	n "change the RetroArch config" sh -c 'echo x >> "$1"' - "$run/x7-ra.cfg"

@@ -16,6 +16,11 @@
 #                  X7_*, TF_DRIVER or SDL's drivers (the box sets those)
 #   args=W W ...   the program's arguments, used when config.json gives
 #                  none (words split at spaces)
+#   private=DIR    (either kind of port) a folder inside the port's folder
+#                  where the port writes its own data (worlds, maps). In
+#                  child mode it is the child's own, from saves-<profile>/
+#                  ports/<id>/data/DIR, so the parent's stay the parent's;
+#                  otherwise nothing changes (at most 4)
 # {port} in a value is the port's folder, /share/roms/ports/<id>. DIR is a
 # relative path of plain names. Read from the collection's release
 # ports-43; what a run.sh does beyond this (a loader run first and its exit
@@ -25,6 +30,9 @@
 bad-onion		args=-b badonion.dcb
 blockdude		home=.
 castleofdemon		cwd=gamedata
+classicube		private=maps
+classicube		private=screenshots
+mcpe			private=games
 chocolatedoom		home=home
 chocolatedoom		env=DOOMWADDIR={port}/gamedata
 chocolatedoom		env=SF3500_MUSIC_PACK={port}/music_pack
