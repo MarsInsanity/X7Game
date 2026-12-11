@@ -1632,14 +1632,55 @@ static void test_state_path(void)
 	CHECK(sec_state_path(path, sizeof(path),
 			     "/share/saves-child/psx/states/game.%d.sav", 10) == 0);
 	CHECK_STR(path, "/share/saves-child/psx/states/game.10.sav");
-	CHECK(sec_state_path(path, sizeof(path), "a%%b%d", 3) == 0);
-	CHECK_STR(path, "a%b3");
-	/* a pattern with no %d is the path as it is (slot 1..9 wording) */
-	CHECK(sec_state_path(path2, sizeof(path2), "/x/y.state", 10) == 0);
-	CHECK_STR(path2, "/x/y.state");
+	CHECK(sec_state_path(path, sizeof(path), "/share/saves/a%%b%d", 3) == 0);
+	CHECK_STR(path, "/share/saves/a%b3");
+	CHECK(sec_state_path(path, sizeof(path),
+			     "/tmp/x7-system/saves/snes/Mario %d.state", 10) == 0);
+	CHECK_STR(path, "/tmp/x7-system/saves/snes/Mario 10.state");
+	/* the file is untrusted (the emulator's, a port's code): a pattern
+	 * with no %d would be any file; anything but the one %d and %% is
+	 * refused, and so is a path outside the data partition, a "." or
+	 * ".." part, a control character, a %d in a folder's name */
+	{
+		static const char *const bad[] = {
+			"/x/y.state%d", "/share/saves/y.state", "a%%b%d",
+			"share/saves/%d", "/share/saves/%d%d",
+			"/share/saves/%s%d", "/share/saves/%n%d",
+			"/share/saves/%x%d", "/share/saves/%5d", "/share/saves/%",
+			"/share/saves/%%%", "/share/../boot/x7game/s%d",
+			"/share/saves/./a%d", "/share/saves//a%d",
+			"/share/saves/a%d/", "/share/saves/a\n%d",
+			"/share/saves/a\x7f%d", "/share/sav%des/a",
+			"/sharex/a%d", "/tmp/a%d", "/boot/x7game/security%d",
+			"", NULL,
+		};
+		char lng[SEC_PATTERN_MAX + 8];
+		int i;
+
+		for (i = 0; bad[i]; i++) {
+			CHECK(!sec_state_pattern_ok(bad[i]));
+			CHECK(sec_state_path(path2, sizeof(path2), bad[i], 1) ==
+			      -1);
+		}
+		CHECK(!sec_state_pattern_ok(NULL));
+		/* bounded */
+		memset(lng, 'a', sizeof(lng) - 1);
+		lng[sizeof(lng) - 1] = 0;
+		memcpy(lng, "/share/", 7);
+		memcpy(lng + sizeof(lng) - 3, "%d", 2);
+		CHECK(!sec_state_pattern_ok(lng));
+		lng[SEC_PATTERN_MAX - 2] = '%';
+		lng[SEC_PATTERN_MAX - 1] = 'd';
+		lng[SEC_PATTERN_MAX] = 0;
+		CHECK(sec_state_pattern_ok(lng));
+		CHECK(sec_state_pattern_ok("/share/saves-child/ports/2048/2048.state%d"));
+	}
 	/* it will not cut a name short */
 	CHECK(sec_state_path(tiny, sizeof(tiny), "/share/saves/%d.sav", 10) ==
 	      -1);
+	/* the playtime file's lines: no control character from the path */
+	CHECK(sec_resume_note("snes", "a.smc", "/share/s/a\nchild=0") == -1);
+	CHECK(sec_resume_note("sn\nes", "a.smc", "/share/s/a10") == -1);
 }
 
 /* the wait after SAVE_STATE_SLOT: confirmed, still waiting, timed out */

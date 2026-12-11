@@ -21,6 +21,8 @@ tests/bootlogo/run-tests.sh  the power-on picture (mklogo.py)
 tests/osd/run-tests.sh       the emulators' X7_OSD patches (needs the archives)
 tests/arcade/run-tests.sh    the built-in arcade names
 tests/security/run-tests.sh  the security.c tests alone
+tests/input/run-tests.sh     the in-game menu's way to the buttons (input.c)
+tests/ports/run-tests.sh     the ports' driver interface (x7-tfdriver.so) alone
 tests/storscan               the storscan tests alone (make run)
 ```
 
@@ -102,7 +104,12 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
 - `chk.sh` — the same per-file checks one object at a time, for a machine
   short of memory (`-Werror`; `tests/run.sh` does not run it).
 - `pages.sh` — the whole frontend run: the ASan build, the sysconf unit
-  test (`sysconftest.c`), `regress.sh` (the five scripted scenario runs
+  test (`sysconftest.c`), the hinge unit test (`hingetest.c` +
+  `hingecheck.py`: r3d.c's `hinge_xf()` against `tools/models/scene.py`
+  about the x, y, z and a skewed axis, points on the axis staying put, a
+  hinge packed by `mkmodels.py` read back by `scene.c` as its JSON gave
+  it, and a copy of `hinge_xf()` with the axis's x and y swapped failing
+  it), `regress.sh` (the five scripted scenario runs
   plus the filesystem and pixel checks), then the page scenarios
   (`scenarios.sh`, `scenarios2.sh`): navigation, search, the apps tab,
   settings pages, the display contract, the clock, the reset, the
@@ -119,6 +126,15 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   work (one shelf per system, one drawing per pick, nothing slow while a
   button is held). `views_check.py` checks the snapshots `VW-*` and the
   logs.
+- `glassshell.sh` — a console whose shell is glass (the Ports R36S),
+  sourced by `pages.sh` or run alone: `shelltest.c` (scene.c keeps a
+  `.x7s`'s glass and glow bits, the triangle counts as the OBJ has them;
+  `x7s_shell()` recolours exactly the shell, see-through or solid, back
+  and forth), then the R36S standing in for the SNES's console: the
+  carousel draws its glass (frame.c flushes it), the shell in Transparent
+  purple and in Yellow at start, and Yellow picked in Settings >
+  Customization > Colors while it runs, on Home and in the list view.
+  Snapshots `GS-*`.
 - `smoke.sh`, `p2.sh` — quick subsets (a few snapshots; phase 2 alone).
 
 The checkers (`pgcheck.py`, `pgcheck2.py`, `pxcheck.py`) are stdlib-only
@@ -275,6 +291,34 @@ committed `arcade_db.h`; skipped when the archives are not there
 against the frontend's `security.c` with
 `SEC_FILE`/`SEC_USAGE_FILE`/`WORKDIR` pointed at the work directory; then
 MIPS at `-O2`/`-Os` and host at `-O0`, all zero-warning.
+
+### input (`tests/input/`)
+
+`test_watch.c` (ASan + UBSan): input.c's `watch_*` (the console's build, not
+the script's) over fake evdev devices (pipes behind `--wrap`ped `open`,
+`ioctl` and `opendir`), with the kernel's grab rules: a device grabbed by
+another process refuses a second `EVIOCGRAB` with EBUSY and gives the
+others none of its events. A port in its box may grab the virtual pad it
+reads: the in-game menu then reads and grabs the raw buttons. Also the free
+pad, no pad, a held pad with no raw buttons, and FN's tap; then MIPS at
+`-O2`, zero-warning.
+
+### ports (`tests/ports/`)
+
+`x7-tfdriver.so` (TreeFrogUI's driver interface for the native ports,
+docs/PORTS-PLAN.md "SDL for ports"), its test build driven by `tftest
+--host` as the ports drive it: a 640x960x2 file as the framebuffer (2x,
+1:1, letterbox, pillarbox, page flips, refused frames, cleared at deinit),
+a file for the sound, a FIFO as the pad's event device with the joy_key
+word read through `ftok`/`shmat` (every button, FN/volume/power kept out, a
+stale segment taken over, the segment gone after `dlclose`); ASan, strict.
+Then the MIPS build (zero warnings, exactly the six functions exported, no
+libasound link) and `tftest --device` for the console. With `X7_BR_OUT`
+(a Buildroot output the firmware was built in), `check-needs.sh` checks its
+`target/` against `port-needs.txt`: every soname, symbol version and
+unversioned symbol the `ports-43` binaries need, and prints the size;
+skipped without it. `gen-needs.sh` regenerates `port-needs.txt` from the
+ELF headers of a newer release (nothing in it is run).
 
 ### boot (`tests/boot/`)
 

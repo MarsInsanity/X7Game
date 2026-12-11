@@ -44,6 +44,37 @@
  * kill(-pid, SIGKILL) ends it all at once. (Started as a process group
  * leader, from the USB shell, it forks once for the session and the first
  * process only waits and passes signals on.)
+ *
+ * A port (docs/PORTS-PLAN.md, x7-launch --port <id> after x7-portcfg
+ * found it valid) runs in the same box, as the same user:
+ *
+ *   x7-sandbox --port native [--saves-profile WORD] [--cwd DIR]
+ *              [--home DIR] [--mkdir DIR]... [--env NAME=VALUE]...
+ *              -- ID BINARY [ARG]...
+ *   x7-sandbox --port libretro --ra-config user|default
+ *              [--saves-profile WORD] -- ID CORE [CONTENT]
+ *
+ *   ID       the port's folder name in /share/roms/ports
+ *   BINARY   its program, CORE its libretro core, CONTENT what the core
+ *            loads: paths inside that folder
+ *   DIR      a folder inside it (--home .: the folder itself)
+ *   NAME=VALUE  a setting from X7 Game's table of what each port's run.sh
+ *            sets (x7-launch reads /usr/share/x7game/ports.txt)
+ *
+ * It sees its own folder and its save folder /share/saves/ports/ID
+ * (saves-WORD/ports/ID with a profile), both writable and at their real
+ * paths, the framebuffer, the sound card and the virtual pad, and nothing
+ * else of the card. A native port draws, plays and reads the buttons
+ * through TreeFrogUI's driver interface, X7 Game's x7-tfdriver.so
+ * (TF_DRIVER, preloaded, and bound read-only at
+ * /mnt/sdcard/cubegm/driver_sf3500.so), with SDL on its dummy drivers and
+ * no library path into its folder; it works in its folder (or --cwd), HOME
+ * there (or --home; a child's in its save folder). A libretro port runs in
+ * RetroArch, also as "apps" (the core is code from the card): the box
+ * holds a copy of the RetroArch config (the user's, or the image's
+ * defaults) and of x7-launch's /run/x7-port.cfg, and process 1 passes the
+ * two files RetroArch writes for the in-game menu (x7-emu.info,
+ * x7-emu.cheats) out to the real /run, checked.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -52,7 +83,10 @@
 #include <getopt.h>
 #include <grp.h>
 #include <limits.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
 #include <linux/input.h>
+#include <linux/seccomp.h>
 #include <poll.h>
 #include <sched.h>
 #include <signal.h>
@@ -67,6 +101,7 @@
 #include <sys/resource.h>
 #include <sys/signalfd.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -98,6 +133,30 @@
 #ifndef SB_SYS
 #define SB_SYS		"/sys"
 #endif
+#ifndef SB_USRSHARE
+#define SB_USRSHARE	"/usr/share"
+#endif
+#ifndef SB_RETROARCH
+#define SB_RETROARCH	"/usr/bin/retroarch"
+#endif
+/* the ELF a native port or a core must be; the tests run the host's */
+#ifndef SB_ELF_MACHINE
+#define SB_ELF_MACHINE	8		/* EM_MIPS */
+#endif
+#ifndef SB_ELF_CLASS
+#define SB_ELF_CLASS	1		/* ELFCLASS32 */
+#endif
+/* TreeFrogUI's device driver interface on X7 Game (package x7-ports): the
+ * native ports draw, play and read the buttons through it */
+#ifndef SB_TFDRIVER
+#define SB_TFDRIVER	"/usr/lib/x7-tfdriver.so"
+#endif
+/* where three ports open it whatever TF_DRIVER says: a bind under a cover
+ * of SB_MNT */
+#ifndef SB_MNT
+#define SB_MNT		"/mnt"
+#endif
+#define TF_DEFAULT_REL	"sdcard/cubegm/driver_sf3500.so"
 
 /* "apps", the image's users table (the tests use an id of their own) */
 #ifndef APP_UID
@@ -121,6 +180,25 @@
 #define OVL_NAME	"x7-overlay.state"
 /* fork bombs: one app at a time runs as "apps", and none needs this many */
 #define NPROC_MAX	256
+
+/* ports */
+#define PORT_ID_MAX	32
+#define PORT_PATH_MAX	255
+#define PORT_ARGS_MAX	8
+#define PORT_ENV_MAX	24	/* the table's settings (x7-launch) */
+#define PORT_MKDIR_MAX	4
+#define RA_CFG_NAME	"x7-ra.cfg"	/* the box's /run: RetroArch's config */
+#define PORT_CFG_NAME	"x7-port.cfg"	/* x7-launch's, copied in */
+#define RA_CFG_MAX	(1024 * 1024)
+#define PORT_CFG_MAX	65536
+/* what RetroArch tells the in-game menu (0002-x7-command-channel.patch) */
+#define INFO_NAME	"x7-emu.info"
+#define CHEATS_NAME	"x7-emu.cheats"
+#define INFO_MAX	16384
+#define CHEATS_MAX	(256 * 1024)
+
+enum { PORT_NONE, PORT_NATIVE, PORT_LIBRETRO };
+enum { RA_NONE, RA_USER, RA_DEFAULT };
 
 #define EXIT_BOX	125
 #define EXIT_EXEC	126
@@ -181,7 +259,20 @@ static struct {
 	const char *id, *entry;
 	char *const *args;
 	int nargs;
+	int port;			/* PORT_* */
+	int ra_config;			/* RA_*: libretro only */
+	int areas_given;		/* --area seen (not for a port) */
+	/* a native port's settings from X7 Game's table (x7-launch) */
+	const char *cwd, *home;		/* in its folder, or NULL */
+	const char *mkdirs[PORT_MKDIR_MAX];
+	int nmkdir;
+	const char *envs[PORT_ENV_MAX];
+	int nenv;
 } req;
+
+/* a port's paths as the box shows them (the real ones too) */
+static char port_dir[256], saves_dir[256];	/* SB_SHARE + at most 62 */
+static char port_home[256 + PORT_PATH_MAX + 2], port_cwd[256 + PORT_PATH_MAX + 2];
 
 /* the list's own string for s, or NULL */
 static const char *one_of(const char *s, const char *const *list, size_t n)
@@ -266,12 +357,131 @@ static int word_ok(const char *s, size_t max)
 	return 1;
 }
 
+/* a port's id: x7-portcfg's rule, 1..32 of [a-z0-9._-], not starting with
+ * '.' or '-', no "..", not ending with '.' */
+static int port_id_ok(const char *s)
+{
+	size_t n = strlen(s), i;
+
+	if (!n || n > PORT_ID_MAX || s[0] == '.' || s[0] == '-' ||
+	    s[n - 1] == '.' || strstr(s, ".."))
+		return 0;
+	for (i = 0; i < n; i++)
+		if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') ||
+		      s[i] == '.' || s[i] == '_' || s[i] == '-'))
+			return 0;
+	return 1;
+}
+
+/* a path in a port's folder: x7-portcfg's rule, plain names joined by '/'
+ * (none empty, "." or ".."), no backslash, no control character */
+static int port_path_ok(const char *s)
+{
+	size_t n = strlen(s), i, start = 0;
+
+	if (!n || n > PORT_PATH_MAX)
+		return 0;
+	for (i = 0; i <= n; i++) {
+		unsigned char c = (unsigned char)s[i];
+
+		if (i < n && (c < 0x20 || c == 0x7f || c == '\\'))
+			return 0;
+		if (i == n || c == '/') {
+			size_t len = i - start;
+
+			if (!len || (len == 1 && s[start] == '.') ||
+			    (len == 2 && s[start] == '.' && s[start + 1] == '.'))
+				return 0;
+			start = i + 1;
+		}
+	}
+	return 1;
+}
+
 static void __attribute__((noreturn)) usage(void)
 {
 	errno = 0;
 	fail("read the request (x7-sandbox [--area NAME:ro|rw]... [--display] "
 	     "[--input] [--audio] [--settings] [--saves-profile WORD] [--root] "
-	     "[--theme light|dark] [--lang ID] -- ID ENTRY [ARG]...)");
+	     "[--theme light|dark] [--lang ID] -- ID ENTRY [ARG]... | "
+	     "x7-sandbox --port native|libretro [--ra-config user|default] "
+	     "[--saves-profile WORD] -- ID BINARY [ARG]...)");
+}
+
+/* A setting from X7 Game's table: NAME=VALUE, NAME [A-Z_][A-Z0-9_]{0,31},
+ * VALUE a line of at most 256 bytes; never one the box sets itself (the
+ * paths, the library path and preload, the driver, SDL's drivers, X7's) */
+static int env_ok(const char *s)
+{
+	static const char *const own[] = {
+		"PATH", "HOME", "TMPDIR", "TF_DRIVER", "SDL_VIDEODRIVER",
+		"SDL_AUDIODRIVER", "SDL_NOMOUSE", "IFS", "ENV", "BASH_ENV",
+	};
+	size_t n = strcspn(s, "="), i;
+
+	if (!n || n > 32 || !s[n] || !arg_ok(s + n + 1) ||
+	    !((s[0] >= 'A' && s[0] <= 'Z') || s[0] == '_'))
+		return 0;
+	for (i = 0; i < n; i++)
+		if (!((s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= '0' && s[i] <= '9') ||
+		      s[i] == '_'))
+			return 0;
+	if (!strncmp(s, "LD_", 3) || !strncmp(s, "X7_", 3) || !strncmp(s, "GCONV", 5))
+		return 0;
+	for (i = 0; i < sizeof(own) / sizeof(own[0]); i++)
+		if (strlen(own[i]) == n && !strncmp(s, own[i], n))
+			return 0;
+	return 1;
+}
+
+/* a port's request: its id and paths, and nothing an app may ask for */
+static void parse_port(void)
+{
+	int i;
+
+	errno = 0;
+	if (req.port != PORT_NATIVE && (req.cwd || req.home || req.nmkdir || req.nenv))
+		fail("give a libretro port a native port's settings");
+	if (req.cwd && !port_path_ok(req.cwd))
+		fail("use \"%s\" as the working folder", req.cwd);
+	if (req.home && strcmp(req.home, ".") && !port_path_ok(req.home))
+		fail("use \"%s\" as the home folder", req.home);
+	for (i = 0; i < req.nmkdir; i++)
+		if (!port_path_ok(req.mkdirs[i]))
+			fail("make the folder \"%s\"", req.mkdirs[i]);
+	for (i = 0; i < req.nenv; i++)
+		if (!env_ok(req.envs[i]))
+			fail("set \"%.40s\" for the port", req.envs[i]);
+	if (req.areas_given || req.display || req.input || req.audio ||
+	    req.settings || req.root || req.theme || req.lang)
+		fail("combine --port with an app's grants");
+	if (!port_id_ok(req.id)) {
+		app_id = "?";
+		fail("use \"%s\" as a port id", req.id);
+	}
+	app_id = req.id;
+	if (!port_path_ok(req.entry))
+		fail("use \"%s\" as the port's %s", req.entry,
+		     req.port == PORT_LIBRETRO ? "core" : "program");
+	if (req.port == PORT_LIBRETRO) {
+		if (req.ra_config == RA_NONE)
+			fail("start RetroArch without --ra-config");
+		if (req.nargs > 1)
+			fail("pass more than one content path to the core");
+		if (req.nargs && !port_path_ok(req.args[0]))
+			fail("use \"%s\" as the content", req.args[0]);
+	} else {
+		if (req.ra_config != RA_NONE)
+			fail("give --ra-config to a native port");
+		if (req.nargs > PORT_ARGS_MAX)
+			fail("pass %d arguments (at most %d)", req.nargs,
+			     PORT_ARGS_MAX);
+		for (i = 0; i < req.nargs; i++)
+			if (!arg_ok(req.args[i]))
+				fail("pass argument %d", i + 1);
+	}
+	/* what every port needs: the screen, the buttons, the sound */
+	req.display = req.input = req.audio = 1;
 }
 
 static void parse(int argc, char **argv)
@@ -286,6 +496,12 @@ static void parse(int argc, char **argv)
 		{ "root", no_argument, NULL, 'r' },
 		{ "theme", required_argument, NULL, 't' },
 		{ "lang", required_argument, NULL, 'l' },
+		{ "port", required_argument, NULL, 'P' },
+		{ "ra-config", required_argument, NULL, 'R' },
+		{ "cwd", required_argument, NULL, 'C' },
+		{ "home", required_argument, NULL, 'H' },
+		{ "mkdir", required_argument, NULL, 'M' },
+		{ "env", required_argument, NULL, 'E' },
 		{ NULL, 0, NULL, 0 }
 	};
 	int c, i;
@@ -318,8 +534,49 @@ static void parse(int argc, char **argv)
 				fail("grant the unknown storage area \"%s\"", optarg);
 			}
 			req.area[k] = mode;
+			req.areas_given = 1;
 			break;
 		}
+		case 'P':
+			if (!strcmp(optarg, "native"))
+				req.port = PORT_NATIVE;
+			else if (!strcmp(optarg, "libretro"))
+				req.port = PORT_LIBRETRO;
+			else
+				usage();
+			break;
+		case 'R':
+			if (!strcmp(optarg, "user"))
+				req.ra_config = RA_USER;
+			else if (!strcmp(optarg, "default"))
+				req.ra_config = RA_DEFAULT;
+			else
+				usage();
+			break;
+		case 'C':
+			if (req.cwd)
+				usage();
+			req.cwd = optarg;
+			break;
+		case 'H':
+			if (req.home)
+				usage();
+			req.home = optarg;
+			break;
+		case 'M':
+			if (req.nmkdir == PORT_MKDIR_MAX) {
+				errno = 0;
+				fail("make more than %d folders", PORT_MKDIR_MAX);
+			}
+			req.mkdirs[req.nmkdir++] = optarg;
+			break;
+		case 'E':
+			if (req.nenv == PORT_ENV_MAX) {
+				errno = 0;
+				fail("set more than %d settings", PORT_ENV_MAX);
+			}
+			req.envs[req.nenv++] = optarg;
+			break;
 		case 'd': req.display = 1; break;
 		case 'i': req.input = 1; break;
 		case 'u': req.audio = 1; break;
@@ -355,6 +612,14 @@ static void parse(int argc, char **argv)
 	req.args = argv + optind + 2;
 	req.nargs = argc - optind - 2;
 	errno = 0;
+	if (req.port) {
+		parse_port();
+		return;
+	}
+	if (req.ra_config != RA_NONE)
+		fail("give --ra-config to an app");
+	if (req.cwd || req.home || req.nmkdir || req.nenv)
+		fail("give a port's settings to an app");
 	if (!id_ok(req.id)) {
 		app_id = "?";
 		fail("use \"%s\" as an app id", req.id);
@@ -444,10 +709,215 @@ static void check_entry(int appfd)
 	close(dfd);
 }
 
+/* a path in a port's folder, reached without any link: an fd (flags
+ * O_PATH or O_RDONLY) and its stat; -1 when it is not there that way */
+static int open_in_port(int portfd, const char *rel, int flags, struct stat *st)
+{
+	char dir[PORT_PATH_MAX + 1], *slash;
+	const char *name = rel;
+	int dfd, fd = -1;
+
+	snprintf(dir, sizeof(dir), "%s", rel);
+	slash = strrchr(dir, '/');
+	if (slash) {
+		*slash = 0;
+		name = rel + (slash - dir) + 1;
+		dfd = open_dir_beneath(portfd, dir, 0);
+	} else {
+		dfd = dup(portfd);
+	}
+	if (dfd >= 0) {
+		fd = openat(dfd, name, flags | O_NOFOLLOW | O_CLOEXEC);
+		close(dfd);
+	}
+	if (fd >= 0 && fstat(fd, st)) {
+		close(fd);
+		fd = -1;
+	}
+	if (fd >= 0 && S_ISLNK(st->st_mode)) {
+		close(fd);
+		errno = ELOOP;
+		fd = -1;
+	}
+	return fd;
+}
+
+/* the port's program or core: a plain file, a 32-bit little-endian MIPS
+ * ELF (o32, MIPS32r2 or older; a core a shared object), as x7-portcfg
+ * found it; checked again on what is opened now */
+static void check_port_binary(int portfd)
+{
+	unsigned char h[52];
+	struct stat st;
+	int fd = open_in_port(portfd, req.entry, O_RDONLY, &st), lib;
+	unsigned short type, machine;
+	unsigned int flags, arch;
+
+	lib = req.port == PORT_LIBRETRO;
+	if (fd < 0)
+		fail("find the port's %s %s", lib ? "core" : "program", req.entry);
+	errno = 0;
+	if (!S_ISREG(st.st_mode))
+		fail("start %s: not a plain file", req.entry);
+	if (pread(fd, h, sizeof(h), 0) != (ssize_t)sizeof(h) ||
+	    memcmp(h, "\177ELF", 4) || h[4] != SB_ELF_CLASS || h[5] != 1)
+		fail("start %s: not a %d-bit little-endian ELF", req.entry,
+		     SB_ELF_CLASS == 1 ? 32 : 64);
+	close(fd);
+	type = (unsigned short)(h[16] | h[17] << 8);
+	machine = (unsigned short)(h[18] | h[19] << 8);
+	if (machine != SB_ELF_MACHINE)
+		fail("start %s: not for this processor", req.entry);
+	if (lib ? type != 3 : (type != 2 && type != 3))
+		fail("start %s: not a %s", req.entry,
+		     lib ? "shared library" : "program");
+	if (SB_ELF_MACHINE == 8) {
+		flags = (unsigned int)h[36] | (unsigned int)h[37] << 8 |
+			(unsigned int)h[38] << 16 | (unsigned int)h[39] << 24;
+		arch = flags & 0xf0000000u;
+		if ((flags & 0x20u) || ((flags & 0xf000u) && (flags & 0xf000u) != 0x1000u) ||
+		    (arch != 0 && arch != 0x10000000u && arch != 0x50000000u &&
+		     arch != 0x70000000u))
+			fail("start %s: not for o32 MIPS32r2", req.entry);
+	}
+	if (req.port == PORT_LIBRETRO && req.nargs) {
+		fd = open_in_port(portfd, req.args[0], O_PATH, &st);
+		if (fd < 0)
+			fail("find the content %s", req.args[0]);
+		close(fd);
+		errno = 0;
+		if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
+			fail("load %s: not a file or a folder", req.args[0]);
+	}
+}
+
+/* a whole small file into a new buffer (at most max bytes); -1 when it
+ * cannot be read so, with *len its length */
+static char *slurp(int fd, size_t max, size_t *len)
+{
+	struct stat st;
+	char *buf;
+	ssize_t n;
+
+	if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) ||
+	    st.st_size > (off_t)max)
+		return NULL;
+	buf = malloc(max + 1);
+	if (!buf)
+		return NULL;
+	n = read(fd, buf, max + 1);
+	if (n < 0 || (size_t)n > max) {
+		free(buf);
+		return NULL;
+	}
+	*len = (size_t)n;
+	return buf;
+}
+
+/* the RetroArch config and x7-launch's port config, read before the
+ * covers hide them; written into the box's /run by put_run_file() */
+static char *ra_cfg, *port_cfg;
+static size_t ra_cfg_len, port_cfg_len;
+
+/*
+ * A key of the config that can hold a secret (RetroArch 1.22.2's
+ * configuration.c): the RetroAchievements login and token, the netplay
+ * passwords, WebDAV's login, the kiosk password, the stream keys, and the
+ * AI service's URL (it can carry an API key). Matched by what the name
+ * holds, in any case, so a key added by a later RetroArch with
+ * "password", "token", "secret", "username" or "stream_key" in it goes
+ * too. A port in the box has no business with any of them, and the config
+ * it reads is the user's whole file.
+ */
+static int secret_key(const char *k, size_t n)
+{
+	static const char *const parts[] = {
+		"password", "token", "secret", "username", "stream_key",
+		"api_key", "service_url",
+	};
+	char low[256];
+	size_t i, j;
+
+	if (n >= sizeof(low))
+		return 1;		/* no key is this long: not kept */
+	for (i = 0; i < n; i++)
+		low[i] = (char)((k[i] >= 'A' && k[i] <= 'Z') ? k[i] + 32 : k[i]);
+	low[n] = 0;
+	for (j = 0; j < sizeof(parts) / sizeof(parts[0]); j++)
+		if (strstr(low, parts[j]))
+			return 1;
+	return 0;
+}
+
+/* the config without its secret lines (in place; the new length) */
+static size_t strip_secrets(char *buf, size_t len)
+{
+	size_t in = 0, out = 0;
+
+	while (in < len) {
+		char *nl = memchr(buf + in, '\n', len - in);
+		size_t end = nl ? (size_t)(nl - buf) + 1 : len, ks = in, ke;
+		const char *eq;
+
+		while (ks < end && (buf[ks] == ' ' || buf[ks] == '\t'))
+			ks++;
+		eq = memchr(buf + ks, '=', end - ks);
+		ke = eq ? (size_t)(eq - buf) : ks;
+		while (ke > ks && (buf[ke - 1] == ' ' || buf[ke - 1] == '\t'))
+			ke--;
+		if (!(eq && secret_key(buf + ks, ke - ks))) {
+			memmove(buf + out, buf + in, end - in);
+			out += end - in;
+		}
+		in = end;
+	}
+	return out;
+}
+
+static void read_port_configs(int share)
+{
+	int fd, dfd;
+
+	if (req.ra_config == RA_USER) {
+		dfd = open_dir_beneath(share, "system/retroarch", 0);
+		fd = dfd < 0 ? -1 : openat(dfd, "retroarch.cfg",
+					   O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+		if (dfd >= 0)
+			close(dfd);
+	} else {
+		fd = open(SB_USRSHARE "/x7game/retroarch.cfg",
+			  O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	}
+	ra_cfg = slurp(fd, RA_CFG_MAX, &ra_cfg_len);
+	if (!ra_cfg)
+		fail("read the RetroArch config (%s, at most 1 MiB)",
+		     req.ra_config == RA_USER ? "the user's" : "the image's");
+	close(fd);
+	ra_cfg_len = strip_secrets(ra_cfg, ra_cfg_len);
+	fd = open(SB_RUN "/" PORT_CFG_NAME, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	port_cfg = slurp(fd, PORT_CFG_MAX, &port_cfg_len);
+	if (!port_cfg)
+		fail("read " SB_RUN "/" PORT_CFG_NAME " (at most 64 KiB)");
+	close(fd);
+}
+
+/* a file of root's in the box's /run that the port may read, not change */
+static void put_run_file(const char *name, const char *buf, size_t len)
+{
+	char path[PATH_MAX];
+	int fd;
+
+	snprintf(path, sizeof(path), SB_RUN "/%s", name);
+	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+	if (fd < 0 || write(fd, buf, len) != (ssize_t)len || close(fd))
+		fail("write %s", path);
+}
+
 struct bind {
 	int fd;			/* the source, opened before the covers */
 	char dst[PATH_MAX];	/* where the app sees it */
 	int rw;
+	int noexec;
 };
 
 static struct bind binds[BINDS_MAX];
@@ -467,6 +937,7 @@ static void add_bind(int fd, int rw, const char *fmt, ...)
 	va_end(ap);
 	b->fd = fd;
 	b->rw = rw;
+	b->noexec = 0;
 	nbinds++;
 }
 
@@ -516,10 +987,26 @@ static void need_node(const char *name)
  * with EVIOCGRAB would take FN from the frontend and power-off and volume
  * from x7-hwmon. The virtual pad is left out too: the frontend's FN menu
  * grabs and reads it, and an app holding it would leave that menu deaf.
- * (An app can still grab the raw pad, which silences the virtual pad fed
- * from it: the way out is FN held down, which no app can take.)
+ * (An app can still grab the raw pad it was given, which silences the
+ * virtual pad fed from it; the frontend's menu does not depend on either
+ * of those two for FN: see the port's case below.)
+ *
+ * A port gets the virtual pad and nothing else: what RetroArch reads for
+ * every game (FN included: its menu combo), what x7-tfdriver.so reads for
+ * a native port (L2 and R2 too, which the raw devices an app gets lack),
+ * and what the frontend's in-game menu grabs while it is up, so the port
+ * goes deaf to the menu's presses exactly as a game does. Volume and
+ * power stay x7-hwmon's (they are not on the virtual pad). A port can
+ * grab the virtual pad itself (EVIOCGRAB), and the kernel then gives the
+ * frontend nothing from it: the frontend notices (input.c, watch_grab())
+ * and reads, and grabs for the menu, the raw button devices instead,
+ * which are not in the box. So FN's tap opens the in-game menu (Exit
+ * stops the port) and POWER held 7 s switches off (x7-hwmon) whatever a
+ * port does with its pad, and the frontend ends a port that does not
+ * answer SIGTERM with SIGKILL to its process group (see keep_in_group()
+ * for why that reaches every process of the box).
  */
-static void input_nodes(void)
+static void input_nodes(int virtual_only)
 {
 	DIR *d = opendir(SB_DEVSRC "/input");
 	struct dirent *e;
@@ -545,10 +1032,13 @@ static void input_nodes(void)
 			close(fd);
 			continue;
 		}
-		ok = strcmp(name, PAD_NAME) &&
-		     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP)) &&
-		     !TEST(keys, BTN_MODE) && !TEST(keys, KEY_POWER) &&
-		     !TEST(keys, KEY_VOLUMEUP) && !TEST(keys, KEY_VOLUMEDOWN);
+		if (virtual_only)
+			ok = !strcmp(name, PAD_NAME);
+		else
+			ok = strcmp(name, PAD_NAME) &&
+			     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP)) &&
+			     !TEST(keys, BTN_MODE) && !TEST(keys, KEY_POWER) &&
+			     !TEST(keys, KEY_VOLUMEUP) && !TEST(keys, KEY_VOLUMEDOWN);
 		close(fd);
 		if (ok) {
 			snprintf(node, sizeof(node), "input/%s", e->d_name);
@@ -558,7 +1048,10 @@ static void input_nodes(void)
 	closedir(d);
 }
 
-/* the sound card's nodes; mixer_only: just the controls (volume) */
+/* the sound card's nodes: the sound itself (audio), or just the controls
+ * (settings: the volume). Playing sound takes no control node (asound.conf's
+ * default pcm is plug over hw), and a mixer setting a port or an app
+ * changed would stay after it, so only "settings" gets one. */
 static void sound_nodes(int mixer_only)
 {
 	DIR *d = opendir(SB_DEVSRC "/snd");
@@ -572,9 +1065,8 @@ static void sound_nodes(int mixer_only)
 		struct stat st;
 		int want;
 
-		want = !strncmp(e->d_name, "controlC", 8) ||
-		       (!mixer_only && (!strncmp(e->d_name, "pcmC", 4) ||
-					!strcmp(e->d_name, "timer")));
+		want = mixer_only ? !strncmp(e->d_name, "controlC", 8) :
+		       (!strncmp(e->d_name, "pcmC", 4) || !strcmp(e->d_name, "timer"));
 		if (!want || strlen(e->d_name) > 20)
 			continue;
 		snprintf(path, sizeof(path), SB_DEVSRC "/snd/%s", e->d_name);
@@ -603,10 +1095,10 @@ static void collect_nodes(void)
 	if (req.display)
 		need_node("fb0");
 	if (req.input)
-		input_nodes();
+		input_nodes(req.port != PORT_NONE);
 	if (req.audio)
 		sound_nodes(0);
-	if (req.settings && !req.audio)
+	if (req.settings)
 		sound_nodes(1);
 }
 
@@ -666,6 +1158,7 @@ static void do_binds(void)
 		mount_or_fail(src, b->dst, NULL, MS_BIND, NULL, "bind");
 		mount_or_fail(NULL, b->dst, NULL,
 			      MS_REMOUNT | MS_BIND | MS_NOSUID | MS_NODEV |
+			      (b->noexec ? MS_NOEXEC : 0) |
 			      (b->rw ? 0 : MS_RDONLY), NULL,
 			      b->rw ? "set the flags of" : "make read-only");
 		close(b->fd);
@@ -734,7 +1227,9 @@ static void keep_lang(void)
  * presses x7-hwmon counts as activity: it says so instead) */
 static int has_request_file(void)
 {
-	return req.settings || req.input;
+	/* (a port asks x7-hwmon for nothing: x7-hwmon sees the presses on
+	 * the raw pad the virtual one is fed from) */
+	return !req.port && (req.settings || req.input);
 }
 
 static void build_env(char **envp)
@@ -779,6 +1274,84 @@ static void build_env(char **envp)
 	envp[n] = NULL;
 }
 
+/* the pill's colours (x7-launch's X7_OSD_*): exactly six hex digits each,
+ * else not passed */
+static char env_osd[3][24];
+
+static void keep_osd(void)
+{
+	static const char *const names[3] = {
+		"X7_OSD_FILL", "X7_OSD_TRACK", "X7_OSD_TEXT"
+	};
+	int i;
+
+	for (i = 0; i < 3; i++) {
+		const char *v = getenv(names[i]);
+
+		if (v && strlen(v) == 6 && strspn(v, "0123456789abcdefABCDEF") == 6)
+			snprintf(env_osd[i], sizeof(env_osd[i]), "%s=%s", names[i], v);
+	}
+}
+
+static char env_pid[64], env_pdir[PATH_MAX + 16], env_sdir[PATH_MAX + 16],
+	    env_phome[sizeof(port_home) + 8];
+
+/* does the table set NAME (the first n bytes of a NAME=VALUE)? */
+static int table_sets(const char *name)
+{
+	size_t n = strcspn(name, "=");
+	int i;
+
+	for (i = 0; i < req.nenv; i++)
+		if (!strncmp(req.envs[i], name, n) && req.envs[i][n] == '=')
+			return 1;
+	return 0;
+}
+
+/* a port's environment: no more than this, whatever started us */
+static void build_port_env(char **envp)
+{
+	int n = 0, i;
+
+	snprintf(env_pid, sizeof(env_pid), "X7_PORT_ID=%s", req.id);
+	snprintf(env_pdir, sizeof(env_pdir), "X7_PORT_DIR=%s", port_dir);
+	snprintf(env_sdir, sizeof(env_sdir), "X7_SAVE_DIR=%s", saves_dir);
+	/* RetroArch's home: the save folder (it writes nothing there
+	 * through HOME: its paths are set); a native port's: open_port()'s */
+	snprintf(env_phome, sizeof(env_phome), "HOME=%s",
+		 req.port == PORT_NATIVE ? port_home : saves_dir);
+	envp[n++] = "PATH=/usr/bin:/bin";
+	envp[n++] = env_phome;
+	envp[n++] = "TMPDIR=/tmp";
+	if (env_lang[0] && !table_sets("LANG="))
+		envp[n++] = env_lang;
+	envp[n++] = env_pid;
+	envp[n++] = env_pdir;
+	envp[n++] = env_sdir;
+	if (req.port == PORT_NATIVE) {
+		/* TreeFrogUI's driver interface, preloaded so that the
+		 * buttons' shared word exists before the port's main(); SDL
+		 * only for timers, surfaces and fonts. No library path: the
+		 * system's SDL_ttf wins over a copy in the port's folder
+		 * (the binaries have no RUNPATH) */
+		envp[n++] = "TF_DRIVER=" SB_TFDRIVER;
+		envp[n++] = "LD_PRELOAD=" SB_TFDRIVER;
+		envp[n++] = "SDL_VIDEODRIVER=dummy";
+		envp[n++] = "SDL_AUDIODRIVER=dummy";
+		envp[n++] = "SDL_NOMOUSE=1";
+		/* SDL2 turns SIGTERM into an SDL_QUIT event a port may
+		 * ignore: with this it keeps the default action, so the
+		 * frontend's SIGTERM ends the port */
+		envp[n++] = "SDL_NO_SIGNAL_HANDLERS=1";
+		for (i = 0; i < req.nenv; i++)
+			envp[n++] = (char *)req.envs[i];
+	}
+	for (i = 0; i < 3; i++)
+		if (env_osd[i][0])
+			envp[n++] = env_osd[i];
+	envp[n] = NULL;
+}
+
 static void reset_signals(void)
 {
 	sigset_t none;
@@ -800,11 +1373,54 @@ static void close_others(void)
 		close(fd);
 }
 
+/* a port: its program with its arguments, or RetroArch with its core and
+ * content, the configs in the box's /run */
+static void exec_port(void)
+{
+	static char path[PATH_MAX], core[PATH_MAX], content[PATH_MAX];
+	char *argv[PORT_ARGS_MAX + 12], *envp[PORT_ENV_MAX + 24];
+	int i, n = 0;
+
+	build_port_env(envp);
+	if (req.port == PORT_NATIVE) {
+		snprintf(path, sizeof(path), "%s/%s", port_dir, req.entry);
+		argv[n++] = path;
+		for (i = 0; i < req.nargs; i++)
+			argv[n++] = req.args[i];
+	} else {
+		snprintf(path, sizeof(path), "%s", SB_RETROARCH);
+		snprintf(core, sizeof(core), "%s/%s", port_dir, req.entry);
+		argv[n++] = path;
+		argv[n++] = "--verbose";
+		argv[n++] = "--config";
+		argv[n++] = SB_RUN "/" RA_CFG_NAME;
+		argv[n++] = "--appendconfig";
+		argv[n++] = SB_USRSHARE "/x7game/retroarch-fixed.cfg|"
+			    SB_RUN "/" PORT_CFG_NAME;
+		argv[n++] = "-L";
+		argv[n++] = core;
+		if (req.nargs) {
+			snprintf(content, sizeof(content), "%s/%s", port_dir,
+				 req.args[0]);
+			argv[n++] = content;
+		}
+	}
+	argv[n] = NULL;
+	reset_signals();
+	close_others();
+	execve(path, argv, envp);
+	fprintf(stderr, "x7-sandbox: %s: cannot start %s: %s\n",
+		req.id, path, strerror(errno));
+	_exit(EXIT_EXEC);
+}
+
 static void exec_app(void)
 {
 	char path[PATH_MAX], *argv[ARGS_MAX + 2], *envp[16];
 	int i;
 
+	if (req.port)
+		exec_port();
 	snprintf(path, sizeof(path), SB_SHARE "/apps/%s/%s", req.id, req.entry);
 	argv[0] = path;
 	for (i = 0; i < req.nargs; i++)
@@ -880,6 +1496,59 @@ static int oom_first(void)
 	return ok ? 0 : -1;
 }
 
+/*
+ * The frontend's in-game menu and x7-hwmon's standby stop an app (or a
+ * port) with kill(-pid, SIGSTOP), the process group x7-sandbox leads, and
+ * SIGSTOP cannot be caught or ignored. A process that left the group
+ * (setsid, setpgid) would be out of reach of that. There is no cgroup
+ * freezer on this kernel and the box's process 1 is stopped with the rest,
+ * so the way out is closed instead: setsid() and setpgid() (setpgrp() is
+ * the same call) fail with EPERM for everything in the box, and so does
+ * the same call in any process it starts (a seccomp filter, inherited;
+ * no_new_privs is on). A call from another ABI (32-bit on a 64-bit
+ * kernel) is refused whole. A --root app is outside the box and the
+ * filter: root can do what it likes.
+ */
+#if defined(__x86_64__)
+#define SB_AUDIT_ARCH	AUDIT_ARCH_X86_64
+#elif defined(__mips__) && defined(__MIPSEL__) && _MIPS_SIM == _MIPS_SIM_ABI32
+#define SB_AUDIT_ARCH	AUDIT_ARCH_MIPSEL
+#elif defined(__aarch64__)
+#define SB_AUDIT_ARCH	AUDIT_ARCH_AARCH64
+#elif defined(__i386__)
+#define SB_AUDIT_ARCH	AUDIT_ARCH_I386
+#elif defined(__arm__)
+#define SB_AUDIT_ARCH	AUDIT_ARCH_ARM
+#else
+#error "no seccomp architecture for the process-group filter: add one"
+#endif
+
+static void __attribute__((unused)) keep_in_group(void)
+{
+	struct sock_filter f[] = {
+		BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+			 offsetof(struct seccomp_data, arch)),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SB_AUDIT_ARCH, 1, 0),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL),
+		BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+			 offsetof(struct seccomp_data, nr)),
+#ifdef __x86_64__
+		/* the x32 ABI shares the arch value: its numbers have this bit */
+		BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000u, 0, 1),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL),
+#endif
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setsid, 2, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setpgid, 1, 0),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+	};
+	struct sock_fprog prog = { .len = sizeof(f) / sizeof(f[0]), .filter = f };
+
+	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) ||
+	    prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog))
+		fail("keep the app in its process group (seccomp)");
+}
+
 /* the app's process: drop to "apps", then exec */
 static void __attribute__((noreturn)) run_app(void)
 {
@@ -908,7 +1577,15 @@ static void __attribute__((noreturn)) run_app(void)
 		fail("drop root");
 	}
 	verify_creds();
-	snprintf(home, sizeof(home), SB_SHARE "/appdata/%s", req.id);
+#ifndef SB_TEST_NO_SECCOMP	/* (the tests prove theirs would notice) */
+	keep_in_group();
+#endif
+	/* a port works in its own folder (its files are relative to it), or
+	 * where the table says, inside it */
+	if (req.port)
+		snprintf(home, sizeof(home), "%s", port_cwd);
+	else
+		snprintf(home, sizeof(home), SB_SHARE "/appdata/%s", req.id);
 	if (chdir(home))
 		fail("enter %s", home);
 	umask(022);
@@ -1071,10 +1748,135 @@ static void copy_overlay(void)
 		unlink(SB_RUN "/" OVL_NAME ".new");
 }
 
+/*
+ * A libretro port: RetroArch (code from the card runs in it) describes the
+ * running game for the in-game menu in the box's /run, and the frontend,
+ * root, reads the real /run. Process 1 copies what may pass: from
+ * x7-emu.info "emu=retroarch", a "state=" printf pattern (the frontend
+ * fills in the slot number: exactly one %d, every other % doubled) and a
+ * "cheats=" path, both in the port's save folder with no "." or ".."; from
+ * x7-emu.cheats the lines "<index> TAB <0|1> TAB <text>", control
+ * characters made spaces. A file too big, or gone, is gone outside too.
+ */
+static int under_saves(const char *v)
+{
+	size_t n = strlen(saves_dir);
+	const char *p;
+
+	if (strncmp(v, saves_dir, n) || v[n] != '/' || strlen(v) >= PATH_MAX)
+		return 0;
+	for (p = v + n; *p == '/'; ) {
+		size_t len = strcspn(p + 1, "/");
+
+		if (!len || (len == 1 && p[1] == '.') ||
+		    (len == 2 && p[1] == '.' && p[2] == '.'))
+			return 0;
+		p += 1 + len;
+	}
+	return 1;
+}
+
+static int one_slot_pattern(const char *v)
+{
+	int slots = 0;
+
+	for (; *v; v++) {
+		if (*v != '%')
+			continue;
+		if (v[1] == '%')
+			v++;
+		else if (v[1] == 'd')
+			slots++, v++;
+		else
+			return 0;
+	}
+	return slots == 1;
+}
+
+/* write len bytes of buf as the real /run's name (temp + rename) */
+static void put_real_run(const char *name, const char *buf, size_t len)
+{
+	char tmp[64];
+	int fd;
+
+	snprintf(tmp, sizeof(tmp), "%s.relay", name);
+	fd = openat(run_dir, tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW |
+		    O_CLOEXEC, 0644);
+	if (fd < 0)
+		return;
+	if (write(fd, buf, len) != (ssize_t)len || close(fd) ||
+	    renameat(run_dir, tmp, run_dir, name))
+		unlinkat(run_dir, tmp, 0);
+}
+
+static void relay_emu_file(const char *name, size_t max, int cheats)
+{
+	char path[PATH_MAX], *in, *out, *line, *p;
+	size_t len, o = 0;
+	int fd;
+
+	snprintf(path, sizeof(path), SB_RUN "/%s", name);
+	fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	in = slurp(fd, max, &len);
+	if (fd >= 0)
+		close(fd);
+	if (!in) {
+		/* gone, or nothing that may pass: none outside either */
+		unlinkat(run_dir, name, 0);
+		return;
+	}
+	in[len] = 0;
+	out = malloc(len + 1);
+	if (!out) {
+		free(in);
+		return;
+	}
+	for (p = in; (line = strsep(&p, "\n")) != NULL; ) {
+		size_t n = strlen(line), i;
+		int keep = 0;
+
+		if (n && line[n - 1] == '\r')
+			line[--n] = 0;
+		if (cheats) {
+			/* "<index>\t<0|1>\t<text>" */
+			size_t d = strspn(line, "0123456789");
+
+			keep = d >= 1 && d <= 6 && line[d] == '\t' &&
+			       (line[d + 1] == '0' || line[d + 1] == '1') &&
+			       line[d + 2] == '\t';
+			/* the text: one field, so no tab either */
+			for (i = d + 3; keep && i < n; i++)
+				if ((unsigned char)line[i] < 0x20 || line[i] == 0x7f)
+					line[i] = ' ';
+		} else {
+			for (i = 0; i < n; i++)
+				if ((unsigned char)line[i] < 0x20 || line[i] == 0x7f)
+					break;
+			if (i < n)
+				continue;
+			keep = !strcmp(line, "emu=retroarch") ||
+			       (!strncmp(line, "state=", 6) && under_saves(line + 6) &&
+				one_slot_pattern(line + 6)) ||
+			       (!strncmp(line, "cheats=", 7) && under_saves(line + 7) &&
+				!strchr(line + 7, '%'));
+		}
+		if (!keep)
+			continue;
+		memcpy(out + o, line, n);
+		o += n;
+		out[o++] = '\n';
+	}
+	put_real_run(name, out, o);
+	free(in);
+	free(out);
+}
+
 /* what the queued inotify events ask for: *req the app's request file
  * (watch wd_req, -1 without one), *ovl the pill's state in the real /run
- * (watch wd_run) */
-static void take_events(int ifd, int wd_req, int wd_run, int *req, int *ovl)
+ * (watch wd_run, -1 for a port), *emu the libretro port's files in the
+ * box's /run (watch wd_box, -1 without; bit 1 the info, bit 2 the cheats) */
+static void take_events(int ifd, int wd_req, int wd_run, int wd_box, int *req,
+			int *ovl, int *emu)
 {
 	char ev[2048] __attribute__((aligned(__alignof__(struct inotify_event))));
 	ssize_t n;
@@ -1086,16 +1888,22 @@ static void take_events(int ifd, int wd_req, int wd_run, int *req, int *ovl)
 			struct inotify_event *e = (struct inotify_event *)p;
 
 			if (e->mask & IN_Q_OVERFLOW) {
-				/* events were lost: do both. (Its wd is -1,
+				/* events were lost: do all. (Its wd is -1,
 				 * as wd_req's without a request file, so
 				 * this is tested first.) */
 				*req = wd_req >= 0;
-				*ovl = 1;
+				*ovl = wd_run >= 0;
+				*emu = wd_box >= 0 ? 3 : 0;
 			} else if (wd_req >= 0 && e->wd == wd_req) {
 				*req = 1;
-			} else if (e->wd == wd_run && e->len &&
+			} else if (wd_run >= 0 && e->wd == wd_run && e->len &&
 				   !strcmp(e->name, OVL_NAME)) {
 				*ovl = 1;
+			} else if (wd_box >= 0 && e->wd == wd_box && e->len) {
+				if (!strcmp(e->name, INFO_NAME))
+					*emu |= 1;
+				else if (!strcmp(e->name, CHEATS_NAME))
+					*emu |= 2;
 			}
 			p += sizeof(*e) + e->len;
 		}
@@ -1106,7 +1914,7 @@ static void __attribute__((noreturn))
 ns_init(sigset_t *fwd, int status_w, int life_r)
 {
 	struct pollfd pfd[3];
-	int sfd, ifd, wd_req = -1, wd_run, st;
+	int sfd, ifd, wd_req = -1, wd_run = -1, wd_box = -1, st;
 	char runpath[64];
 	pid_t app;
 
@@ -1136,12 +1944,22 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 		if (wd_req < 0)
 			fail("watch the request file");
 	}
-	/* the real /run, through the descriptor opened before the cover */
-	snprintf(runpath, sizeof(runpath), SB_PROC "/self/fd/%d", run_dir);
-	wd_run = inotify_add_watch(ifd, runpath, IN_CLOSE_WRITE | IN_MOVED_TO);
-	if (wd_run < 0)
-		fail("watch " SB_RUN " for " OVL_NAME);
-	copy_overlay();
+	if (!req.port) {
+		/* the real /run, through the descriptor opened before the
+		 * cover (x7ui draws the pill; a port does not read it) */
+		snprintf(runpath, sizeof(runpath), SB_PROC "/self/fd/%d", run_dir);
+		wd_run = inotify_add_watch(ifd, runpath, IN_CLOSE_WRITE | IN_MOVED_TO);
+		if (wd_run < 0)
+			fail("watch " SB_RUN " for " OVL_NAME);
+		copy_overlay();
+	}
+	if (req.port == PORT_LIBRETRO) {
+		/* the box's /run, where RetroArch writes for the menu */
+		wd_box = inotify_add_watch(ifd, SB_RUN, IN_CLOSE_WRITE | IN_MOVED_TO |
+					   IN_MOVED_FROM | IN_DELETE);
+		if (wd_box < 0)
+			fail("watch the box's " SB_RUN);
+	}
 	app = fork();
 	if (app < 0)
 		fail("start the app process");
@@ -1173,13 +1991,19 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 		if (pfd[1].revents)
 			_exit(EXIT_BOX);
 		if (pfd[2].revents) {
-			int req = 0, ovl = 0;
+			int req = 0, ovl = 0, emu = 0;
 
-			take_events(ifd, wd_req, wd_run, &req, &ovl);
+			take_events(ifd, wd_req, wd_run, wd_box, &req, &ovl, &emu);
 			if (req)
 				relay_request();
 			if (ovl)
 				copy_overlay();
+			/* the cheat list first: RetroArch writes it before the
+			 * info file, which says it is there */
+			if (emu & 2)
+				relay_emu_file(CHEATS_NAME, CHEATS_MAX, 1);
+			if (emu & 1)
+				relay_emu_file(INFO_NAME, INFO_MAX, 0);
 		}
 		while (read(sfd, &si, sizeof(si)) == sizeof(si)) {
 			if (si.ssi_signo != SIGCHLD)
@@ -1290,6 +2114,118 @@ static int open_app(int *appfd, int *datafd)
 	*datafd = open_dir_beneath(share, rel, 1);
 	if (*datafd < 0)
 		fail("open the data folder " SB_SHARE "/%s", rel);
+	return share;
+}
+
+/* x7-tfdriver.so, opened before the covers: bound in the box where three
+ * ports look for TreeFrogUI's driver */
+static int tf_fd = -1;
+
+/*
+ * A native port's settings from X7 Game's table: the folders it needs made
+ * (in its folder), its working folder (there, it must exist) and HOME: a
+ * folder in its own one (made), or the folder itself; a child's (a save
+ * profile) is in its save folder instead, so the parent's saves stay the
+ * parent's. Nothing is made through a link.
+ */
+static void native_settings(int portfd, int savesfd)
+{
+	int i, fd;
+
+	for (i = 0; i < req.nmkdir; i++) {
+		size_t h = req.home ? strlen(req.home) : 0;
+
+		fd = open_dir_beneath(portfd, req.mkdirs[i], 1);
+		if (fd < 0)
+			fail("make %s in the port's folder", req.mkdirs[i]);
+		close(fd);
+		/* one inside HOME: a child's HOME is in the save folder */
+		if (req.profile[0] && h && strcmp(req.home, ".") &&
+		    !strncmp(req.mkdirs[i], req.home, h) && req.mkdirs[i][h] == '/') {
+			fd = open_dir_beneath(savesfd, req.mkdirs[i], 1);
+			if (fd < 0)
+				fail("make %s in the port's save folder", req.mkdirs[i]);
+			close(fd);
+		}
+	}
+	if (req.cwd) {
+		fd = open_dir_beneath(portfd, req.cwd, 0);
+		if (fd < 0)
+			fail("find the working folder %s", req.cwd);
+		close(fd);
+		snprintf(port_cwd, sizeof(port_cwd), "%s/%s", port_dir, req.cwd);
+	}
+	snprintf(port_home, sizeof(port_home), "%s",
+		 req.profile[0] ? saves_dir : port_dir);
+	if (req.home && strcmp(req.home, ".")) {
+		fd = open_dir_beneath(req.profile[0] ? savesfd : portfd, req.home, 1);
+		if (fd < 0)
+			fail("make the home folder %s", req.home);
+		close(fd);
+		snprintf(port_home, sizeof(port_home), "%s/%s",
+			 req.profile[0] ? saves_dir : port_dir, req.home);
+	}
+	tf_fd = open(SB_TFDRIVER, O_PATH | O_CLOEXEC);
+	if (tf_fd < 0)
+		fail("find " SB_TFDRIVER " (the ports' driver, package x7-ports)");
+}
+
+/* the driver where TreeFrogUI keeps it, read-only: an empty cover of
+ * SB_MNT with the file bound in */
+static void bind_tfdriver(void)
+{
+	char src[64];
+	int fd;
+
+	cover(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=16k");
+	mkdir_p(SB_MNT "/sdcard/cubegm");
+	fd = open(SB_MNT "/" TF_DEFAULT_REL, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+	if (fd < 0)
+		fail("make " SB_MNT "/" TF_DEFAULT_REL);
+	close(fd);
+	snprintf(src, sizeof(src), "/proc/self/fd/%d", tf_fd);
+	mount_or_fail(src, SB_MNT "/" TF_DEFAULT_REL, NULL, MS_BIND, NULL, "bind");
+	mount_or_fail(NULL, SB_MNT "/" TF_DEFAULT_REL, NULL,
+		      MS_REMOUNT | MS_BIND | MS_RDONLY | MS_NOSUID | MS_NODEV, NULL,
+		      "make read-only");
+	close(tf_fd);
+	make_ro(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
+}
+
+/* a port: its folder (its program or core checked) and its save folder
+ * (made at the first start), bound where they are on the card; returns the
+ * card's fd */
+static int open_port(void)
+{
+	char rel[96];	/* saves-WORD/ports/ID: at most 61 */
+	int share = open(SB_SHARE, O_PATH | O_DIRECTORY | O_CLOEXEC), portfd,
+	    savesfd;
+
+	if (share < 0)
+		fail("open " SB_SHARE);
+	snprintf(rel, sizeof(rel), "roms/ports/%s", req.id);
+	portfd = open_dir_beneath(share, rel, 0);
+	if (portfd < 0)
+		fail("open the port folder " SB_SHARE "/%s", rel);
+	snprintf(port_dir, sizeof(port_dir), SB_SHARE "/%s", rel);
+	check_port_binary(portfd);
+	/* a child's saves stay apart from the parent's, as for games */
+	if (req.profile[0])
+		snprintf(rel, sizeof(rel), "saves-%s/ports/%s", req.profile, req.id);
+	else
+		snprintf(rel, sizeof(rel), "saves/ports/%s", req.id);
+	savesfd = open_dir_beneath(share, rel, 1);
+	if (savesfd < 0)
+		fail("open the save folder " SB_SHARE "/%s", rel);
+	snprintf(saves_dir, sizeof(saves_dir), SB_SHARE "/%s", rel);
+	snprintf(port_cwd, sizeof(port_cwd), "%s", port_dir);
+	if (req.port == PORT_NATIVE)
+		native_settings(portfd, savesfd);
+	add_bind(portfd, 1, "%s", port_dir);
+	add_bind(savesfd, 1, "%s", saves_dir);
+	binds[nbinds - 1].noexec = 1;	/* saves are data, never programs */
+	if (req.port == PORT_LIBRETRO)
+		read_port_configs(share);
 	return share;
 }
 
@@ -1428,6 +2364,17 @@ run_root(int appfd, int datafd, const sigset_t *fwd, const sigset_t *old)
 	_exit(EXIT_EXEC);
 }
 
+/* the box's namespaces; the tests can pretend the kernel has no IPC one */
+static int make_namespaces(void)
+{
+#ifdef SB_TEST_NO_IPCNS
+	errno = EINVAL;
+	return -1;
+#else
+	return unshare(CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWIPC);
+#endif
+}
+
 int main(int argc, char **argv)
 {
 	sigset_t fwd, old;
@@ -1448,6 +2395,7 @@ int main(int argc, char **argv)
 
 	parse(argc, argv);
 	keep_lang();
+	keep_osd();
 	if (geteuid() != 0) {
 		errno = EPERM;
 		fail("build the box without root");
@@ -1464,19 +2412,43 @@ int main(int argc, char **argv)
 	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))
 		fail("set no_new_privs");
 
-	/* step 3: a mount, PID and network namespace of its own; the
-	 * console's mounts reach the box, nothing goes back */
-	if (unshare(CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET))
-		fail("make the namespaces");
+	/* step 3: a mount, PID, network and System V IPC namespace of its
+	 * own; the console's mounts reach the box, nothing goes back. (IPC:
+	 * a shared memory segment, as the ports' button word, dies with the
+	 * box, and no segment of the system's is in reach) */
+	if (make_namespaces()) {
+		/* A kernel without CONFIG_IPC_NS: a port needs the namespace
+		 * (its button segment must die with it, and none of the
+		 * system's may be in reach), so it does not start. An app
+		 * never relied on it: it goes on without that one namespace
+		 * as it always has (a kernel older than the image's, say),
+		 * and the log says so. Every other step fails closed. */
+		if (req.port || errno != EINVAL) {
+			if (errno == EINVAL)
+				fprintf(stderr, "x7-sandbox: %s: the kernel has no "
+					"IPC namespace (CONFIG_IPC_NS), which ports need\n",
+					app_id);
+			fail("make the namespaces");
+		}
+		if (unshare(CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET))
+			fail("make the namespaces");
+		fprintf(stderr, "x7-sandbox: %s: no IPC namespace (kernel without "
+			"CONFIG_IPC_NS): System V shared memory is the console's\n",
+			app_id);
+	}
 	mount_or_fail(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL,
 		      "stop mount propagation from the box");
 
 	/* Everything the box shows is opened now: inside the new mount
 	 * namespace (the kernel binds only from mounts of the caller's own)
 	 * and before the covers hide the real paths. */
-	share = open_app(&appfd, &datafd);
-	add_bind(appfd, 0, SB_SHARE "/apps/%s", req.id);
-	add_bind(datafd, 1, SB_SHARE "/appdata/%s", req.id);
+	if (req.port) {
+		share = open_port();
+	} else {
+		share = open_app(&appfd, &datafd);
+		add_bind(appfd, 0, SB_SHARE "/apps/%s", req.id);
+		add_bind(datafd, 1, SB_SHARE "/appdata/%s", req.id);
+	}
 	for (k = 0; k < NAREAS; k++) {
 		int j;
 
@@ -1521,7 +2493,19 @@ int main(int argc, char **argv)
 	/* /run stays writable for root (process 1 keeps the pill's state
 	 * there); the folder is root's 0755, so the app writes nothing in it
 	 * but its own request file */
-	cover(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=64k");
+	if (req.port == PORT_LIBRETRO) {
+		/* RetroArch writes its two files for the menu here: the
+		 * group may add files, the sticky bit keeps root's (the
+		 * configs below) its own */
+		char opts[64];
+
+		snprintf(opts, sizeof(opts), "mode=1775,gid=%d,size=2m", APP_GID);
+		cover(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC, opts);
+		put_run_file(RA_CFG_NAME, ra_cfg, ra_cfg_len);
+		put_run_file(PORT_CFG_NAME, port_cfg, port_cfg_len);
+	} else {
+		cover(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=64k");
+	}
 	if (has_request_file()) {
 		/* step 8: the one file the app may write in /run */
 		int fd = open(SB_RUN "/" REQ_NAME,
@@ -1532,6 +2516,8 @@ int main(int argc, char **argv)
 		close(fd);
 	}
 	cover(SB_TMP, MS_NOSUID | MS_NODEV, "mode=1777,size=4m");
+	if (req.port == PORT_NATIVE)
+		bind_tfdriver();
 	/* /sys: a fresh read-only one (of the box's own network namespace),
 	 * without what is mounted below the console's (configfs: the USB
 	 * gadget) */

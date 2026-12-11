@@ -410,9 +410,9 @@ void draw_ui(int textvis)
 			/* the rating, year and genre: a line of its own under
 			 * the name, only when the game has them (the name
 			 * stays where it is either way) */
-			if (un)
+			if (un || cur_games[sel_game].port == GPORT_FILES)
 				gfx_text_center(320, 395, 15, C_INK2,
-						 views_unsupported_text());
+					views_game_note(&cur_games[sel_game]));
 			else
 				ginfo_draw_line(cur_sys, sel_game);
 			/* at the start side: right to left the hints are

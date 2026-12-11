@@ -22,6 +22,12 @@ void ginfo_draw_line(int sys, int game);
 
 /* the Game info page */
 void ginfo_open(int sys, int game);
+/* the same page as a port's "Needs game files" (ports.h): the files of
+ * its required_file_sets, the folder they go in, its setup guide's address
+ * and QR (frogui/port-help/<id>.png, decoded by x7-thumb). Opened by A on
+ * a GPORT_FILES port; B goes back to the Game page. A port that turned out
+ * damaged or not for this console says so as a toast instead */
+void ginfo_open_port(int sys, int game);
 int  ginfo_is_open(void);
 void ginfo_key(int k);
 /* the scroll moves; 1 while it still does (the page is then redrawn) */

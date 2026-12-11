@@ -23,6 +23,7 @@
 #include "input.h"
 #include "mirror.h"
 #include "options.h"
+#include "ports.h"
 #include "ripple.h"
 #include "search.h"
 #include "security.h"
@@ -56,6 +57,15 @@ static void update_info_size(void)
 	const struct ggame *g = &cur_games[sel_game];
 	struct stat st;
 
+	/* a port: what kind it is (its config.json's size says nothing),
+	 * or why it does not start */
+	if (g->port) {
+		snprintf(info_size, sizeof(info_size), "%s",
+			 g->port == GPORT_ARCH || g->port == GPORT_BAD ?
+			 ports_note(g) : g->port_native ? T("Native port") :
+			 T("Libretro port"));
+		return;
+	}
 	if (stat(g->file, &st) == 0) {
 		float mb = (float)st.st_size / 1048576.0f;
 
@@ -118,6 +128,9 @@ static int opt_rows(const struct gsystem *s, int sys,
 		    const char *labels[OPT_MAX_ROWS])
 {
 	int n = 0;
+	/* a port: its name, its picture and its files are the port's own
+	 * (no Rename, no Delete, no gamelist to say anything of it) */
+	int port = ports_is(s->folder);
 
 	if (s->nemu > 1) {
 		opt_emu_row(lab[n], sizeof(lab[n]), s);
@@ -125,7 +138,7 @@ static int opt_rows(const struct gsystem *s, int sys,
 		labels[n] = lab[n];
 		n++;
 	}
-	if (!panel_home) {
+	if (!panel_home && !port) {
 		/* first: what the game is (the description and the rest of
 		 * its metadata, ginfo.c) */
 		snprintf(lab[n], sizeof(lab[n]), "%s", T("Game info"));
@@ -136,7 +149,7 @@ static int opt_rows(const struct gsystem *s, int sys,
 	/* child mode touches no game on the card: no Rename, no Delete
 	 * (docs/SECURITY.md 4; the review's SF8). The Emulator choice and
 	 * the cartridge colour still save there - settings, not games */
-	if (!panel_home && !sec_child_on()) {
+	if (!panel_home && !sec_child_on() && !port) {
 		snprintf(lab[n], sizeof(lab[n]), "%s", T("Rename"));
 		kinds[n] = ROW_RENAME;
 		labels[n] = lab[n];
@@ -156,7 +169,7 @@ static int opt_rows(const struct gsystem *s, int sys,
 	if (!panel_home) {
 		/* Delete stays last: the destructive row is never next to
 		 * Rename/Search when the list changes */
-		if (!sec_child_on()) {
+		if (!sec_child_on() && !port) {
 			snprintf(lab[n], sizeof(lab[n]), "%s", T("Delete"));
 			kinds[n] = ROW_DELETE;
 			labels[n] = lab[n];
@@ -197,11 +210,18 @@ static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
 	}
 }
 
+/* the emulator as an info line: the system has only one (a port has
+ * none: x7-launch starts it as its config.json says) */
+static int opt_emu_line(const struct gsystem *s)
+{
+	return s->nemu == 1 && !ports_is(s->folder);
+}
+
 /* the panel's info lines: the count or the game's three, and the
  * emulator when there is only one */
 static int opt_ninfo(const struct gsystem *s)
 {
-	return 1 + (s->nemu == 1 ? 1 : 0) + (panel_home ? 0 : 2);
+	return 1 + (opt_emu_line(s) ? 1 : 0) + (panel_home ? 0 : 2);
 }
 
 /* where draw_options() puts its row i, of nrows */
@@ -256,7 +276,7 @@ void draw_options(void)
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
 		rtl_text_start(110, y, 15, C_INK, buf);
 		y += 22;
-		if (s->nemu == 1) {
+		if (opt_emu_line(s)) {
 			emu_label(s->emu[0], elab, sizeof(elab));
 			snprintf(buf, sizeof(buf), T("Emulator: %s"), elab);
 			rtl_text_start(110, y, 15, C_INK, buf);
@@ -265,8 +285,12 @@ void draw_options(void)
 	} else {
 		const struct ggame *g = &cur_games[sel_game];
 		const char *base = strrchr(g->file, '/');
+		char id[48];
 
 		base = base ? base + 1 : g->file;
+		/* a port's file is its folder (config.json says nothing) */
+		if (!ports_id(g, id, sizeof(id)))
+			base = id;
 		snprintf(line, sizeof(line), T("System: %s"), s->name);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
 		rtl_text_start(110, y, 15, C_INK, buf);
@@ -277,7 +301,7 @@ void draw_options(void)
 		y += 22;
 		rtl_text_start(110, y, 15, C_INK, info_size);
 		y += 22;
-		if (s->nemu == 1) {
+		if (opt_emu_line(s)) {
 			emu_label(s->emu[0], elab, sizeof(elab));
 			snprintf(buf, sizeof(buf), T("Emulator: %s"), elab);
 			rtl_text_start(110, y, 15, C_INK, buf);

@@ -11,7 +11,9 @@
 /* rtl: mirrored */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "app.h"
 #include "ease.h"
@@ -23,7 +25,10 @@
 #include "input.h"
 #include "mirror.h"
 #include "motion.h"
+#include "ports.h"
 #include "stars.h"
+#include "thumb.h"
+#include "toast.h"
 #include "ui.h"
 
 #define DOT		" \xC2\xB7 "	/* " · " between the fields */
@@ -112,7 +117,10 @@ void ginfo_draw_line(int sys, int game)
 #define ROWS_MAX	6
 #define ROW_H		38
 
-enum { L_TITLE, L_DESC, L_NONE };
+/* L_KEY: a label of the "Needs game files" page (Set 1, Setup guide);
+ * L_FILE: a file of a set, a little in from the start side */
+enum { L_TITLE, L_DESC, L_NONE, L_KEY, L_FILE };
+#define FILE_IN		20
 
 struct tline {
 	const char *s;		/* into title[] or desc[] */
@@ -136,6 +144,22 @@ static struct {
 } rows[ROWS_MAX];
 static int nrows;
 static float scr, target;
+
+/* the "Needs game files" page of a port (docs/PORTS-PLAN.md rule 4): the
+ * same page with the port's files in place of a description. A opens it
+ * on a port without its game files (launch.c), B goes back to the Game
+ * page. The QR of the setup guide, frogui/port-help/<id>.png, is a picture
+ * from the card: x7-thumb decodes it (thumb.h) */
+#define QR_BOX		THUMB_H		/* room kept while it decodes */
+#define HELP_DIR	"/share/frogui/port-help"
+static int port_mode;		/* the page is the port's */
+static int back_panel = 1;	/* B: the Options panel, or (0) the Game
+				   page the port's page opened on */
+static struct portinfo *pinfo;	/* x7-portcfg's word on it, at open */
+static struct thumb *qr;
+static unsigned qr_job;		/* thumb_job() of the QR's decoder */
+static int qr_state;		/* 0 none, 1 decoding, 2 there */
+static int pic_y;		/* the QR's top in the page */
 
 static int size_of(int style)
 {
@@ -250,6 +274,8 @@ static float max_scroll(void)
 	return m > 0 ? m : 0;
 }
 
+static void qr_drop(void);
+
 void ginfo_open(int sys, int game)
 {
 	const struct ggame *g;
@@ -278,8 +304,166 @@ void ginfo_open(int sys, int game)
 		fprintf(stderr, "x7fe: ginfo desc=%s\n", t);
 	}
 #endif
+	qr_drop();
+	port_mode = 0;
+	back_panel = 1;
 	layout();
 	scr = target = 0;
+	moving = 0;
+	is_open = 1;
+	panel = 4;
+	ui_seq++;
+}
+
+/* ------------------------------------------ a port's "Needs game files" */
+
+static void qr_drop(void)
+{
+	if (qr_job && thumb_job() == qr_job)
+		thumb_cancel();
+	qr_job = 0;
+	qr_state = 0;
+}
+
+static void layout_port(void)
+{
+	static const char more[] = "\xE2\x80\xA6";	/* "…" */
+	size_t at;
+	int y = 0, f;
+
+	nlines = nrows = 0;
+	wrap(title, (int)strlen(title), L_TITLE, &y);
+	y += 10;
+	/* desc holds the paragraph, then the address */
+	at = strlen(desc);
+	wrap(desc, (int)at, L_DESC, &y);
+	y += 8;
+	/* the files still missing of the most complete set (x7-portcfg's
+	 * missing= lines), as paths in the port's folder */
+	for (f = 0; f < pinfo->nmissing && f < PORTS_MISSING_MAX; f++)
+		add_line(pinfo->missing[f], (int)strlen(pinfo->missing[f]),
+			 L_FILE, &y);
+	if (pinfo->nmissing > PORTS_MISSING_MAX)
+		add_line(more, (int)strlen(more), L_FILE, &y);
+	y += 8;
+	if (at + 1 < sizeof(desc) && desc[at + 1]) {
+		const char *k = T("Setup guide");
+
+		y += 8;
+		add_line(k, (int)strlen(k), L_KEY, &y);
+		wrap(desc + at + 1, (int)strlen(desc + at + 1), L_DESC, &y);
+	}
+	pic_y = 0;
+	if (qr_state) {
+		y += 14;
+		pic_y = y;
+		y += qr_state == 2 ? qr->h : QR_BOX;
+	}
+	rows_y = total_h = y + 8;
+	if (target > max_scroll())
+		target = max_scroll();
+}
+
+/* our decoder's answer: 1 when the page changed */
+static int qr_poll(void)
+{
+	int r;
+
+	if (qr_state != 1)
+		return 0;
+	if (thumb_job() != qr_job) {
+		qr_job = 0;
+		qr_state = 0;	/* dropped: no picture */
+		layout_port();
+		return 1;
+	}
+	r = thumb_poll(qr);
+#ifdef X7_HEADLESS
+	if (getenv("X7FE_THUMB_WAIT"))
+		while (r == THUMB_WAIT) {
+			usleep(2000);
+			r = thumb_poll(qr);
+		}
+#endif
+	if (r == THUMB_WAIT)
+		return 0;
+	qr_job = 0;
+	qr_state = r == THUMB_DONE ? 2 : 0;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: port help %s %dx%d\n",
+		r == THUMB_DONE ? "done" : "none", qr_state ? qr->w : 0,
+		qr_state ? qr->h : 0);
+#endif
+	layout_port();
+	return 1;
+}
+
+void ginfo_open_port(int sys, int game)
+{
+	char id[72], tmp[300], base[600], where[96], helper[600], rel[80];
+	const struct ggame *g;
+	int n = 0;
+
+	g = games_list(sys, &n);
+	if (!g || game < 0 || game >= n || ports_id(&g[game], id, sizeof(id)))
+		return;
+	if (!pinfo && !(pinfo = malloc(sizeof(*pinfo))))
+		return;
+	/* checked again now: the card may have changed since the list */
+	if (ports_check(id, pinfo))
+		return;
+	if (pinfo->state == GPORT_ARCH || pinfo->state == GPORT_BAD) {
+		set_toast(pinfo->state == GPORT_ARCH ?
+			  T("Not a port for this console") :
+			  T("Damaged port"));
+		return;
+	}
+	g_sys = sys;
+	g_game = game;
+	snprintf(title, sizeof(title), "%s", g[game].name);
+	/* the folder as the card shows it on a PC */
+	/* i18n: no */	/* a path, not text */
+	snprintf(where, sizeof(where), "roms/%s/%s/", PORTS_FOLDER, id);
+	snprintf(desc, sizeof(desc),
+		 T("Copy these files into %s on the card:"), where);
+	{
+		size_t at = strlen(desc);
+
+		if (at + 1 + strlen(pinfo->url) + 1 <= sizeof(desc)) {
+			memcpy(desc + at + 1, pinfo->url,
+			       strlen(pinfo->url) + 1);
+		} else if (at + 1 < sizeof(desc)) {
+			desc[at + 1] = 0;
+		}
+	}
+	/* the QR, decoded apart (only a picture, never read here) */
+	qr_drop();
+	if (!qr)
+		qr = malloc(sizeof(*qr));
+	snprintf(tmp, sizeof(tmp), "%s", HELP_DIR);
+	path_of(base, sizeof(base), tmp);
+	path_of(helper, sizeof(helper), THUMB_HELPER);
+	snprintf(rel, sizeof(rel), "%s.png", id);
+	if (qr && thumb_start(helper, base, rel) == 0) {
+		qr_job = thumb_job();
+		qr_state = 1;
+	}
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: port files %s missing=%d url=%d qr=%d\n", id,
+		pinfo->nmissing, pinfo->url[0] != 0, qr_state);
+	{
+		int f;
+
+		for (f = 0; f < pinfo->nmissing && f < PORTS_MISSING_MAX; f++)
+			fprintf(stderr, "x7fe: port file [%s]\n",
+				pinfo->missing[f]);
+	}
+#endif
+	port_mode = 1;
+	back_panel = 0;
+	scr = target = 0;
+	layout_port();
+	qr_poll();
 	moving = 0;
 	is_open = 1;
 	panel = 4;
@@ -313,7 +497,10 @@ void ginfo_key(int k)
 	case K_B:
 	case K_X:
 		is_open = 0;
-		panel = 1;	/* back to the Options panel */
+		/* back to the Options panel, or to the Game page the port's
+		 * page opened on */
+		panel = back_panel;
+		qr_drop();
 		ui_seq++;
 		return;
 	default:
@@ -332,8 +519,13 @@ int ginfo_tick(double dt)
 	static struct glide g;
 
 	moving = 0;
-	if (!ginfo_is_open())
+	if (!ginfo_is_open()) {
+		qr_drop();	/* closed another way */
 		return 0;
+	}
+	/* the QR came (or will not): drawn again */
+	if (port_mode && qr_poll())
+		return 1;
 	if (motion_level() == MOTION_MAX) {
 		if (scr != target) {
 			scr = target;
@@ -352,6 +544,26 @@ int ginfo_moving(void)
 	return moving;
 }
 
+/* an RGB565 picture at x, y, inside the clip */
+static void blit(int x, int y, const uint16_t *px, int w, int h)
+{
+	int cx0, cy0, cx1, cy1, r, c;
+
+	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
+	for (r = 0; r < h; r++) {
+		int yy = y + r;
+
+		if (yy < cy0 || yy >= cy1)
+			continue;
+		for (c = 0; c < w; c++) {
+			int xx = x + c;
+
+			if (xx >= cx0 && xx < cx1)
+				gfx_hi[yy][xx] = px[r * w + c];
+		}
+	}
+}
+
 void ginfo_draw(void)
 {
 	static const char *const bl[] = { "B" };
@@ -361,8 +573,13 @@ void ginfo_draw(void)
 
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, TOP, 640, 480 - TOP, C_BG);
-	rtl_text_start(TEXT_X, 58, 15, C_ACCENT, T("Game info"));
+	rtl_text_start(TEXT_X, 58, 15, C_ACCENT,
+		       port_mode ? T("Needs game files") : T("Game info"));
 	gfx_set_clip(0, VIEW_Y0, 640, VIEW_Y1);
+	/* the QR in the middle (a picture: never mirrored) */
+	if (port_mode && qr_state == 2)
+		blit(320 - qr->w / 2, VIEW_Y0 + pic_y - off, qr->px, qr->w,
+		     qr->h);
 	for (i = 0; i < nlines; i++) {
 		const struct tline *l = &lines[i];
 		int y = VIEW_Y0 + l->y - off, len = l->len;
@@ -391,10 +608,21 @@ void ginfo_draw(void)
 			len = sizeof(buf) - 1;
 		memcpy(buf, l->s, (size_t)len);
 		buf[len] = 0;
+		/* a port's file: in from the start side, cut to fit */
+		if (l->style == L_FILE) {
+			char fit[256];
+
+			gfx_text_fit(fit, sizeof(fit), size_of(l->style),
+				     TEXT_W - FILE_IN, buf);
+			rtl_text_start(TEXT_X + FILE_IN, y, size_of(l->style),
+				       C_INK, fit);
+			continue;
+		}
 		/* the game's name and "No description": labels, at the
 		 * start side */
 		rtl_text_start(TEXT_X, y, size_of(l->style),
-			       l->style == L_NONE ? C_INK3 : C_INK, buf);
+			       l->style == L_NONE ? C_INK3 :
+			       l->style == L_KEY ? C_INK2 : C_INK, buf);
 	}
 	for (i = 0; i < nrows; i++) {
 		int y = VIEW_Y0 + rows_y + i * ROW_H - off;

@@ -161,6 +161,7 @@ Continuing where you left off	Si riprende da dove eri rimasto
 Controller daemon	Servizio controller
 Controls	Comandi
 Copy each game into the folder for its system on the SD card.	Copia ogni gioco nella cartella del suo sistema sulla scheda SD.
+Copy these files into %s on the card:	Copia questi file in %s sulla scheda:
 Could not clear everything: %s freed	Impossibile svuotare tutto: %s liberati
 Could not create the bug report	Impossibile creare la segnalazione di errore
 Could not delete %s	Impossibile eliminare %s
@@ -181,6 +182,7 @@ Could not save the setting.	Impossibile salvare l'impostazione.
 Could not set the clock	Impossibile impostare l'orologio
 Could not start the app.	Impossibile avviare l'app.
 Could not start the emulator.	Impossibile avviare l'emulatore.
+Could not start the port.	Impossibile avviare il port.
 Counting...	Conteggio...
 Crack	Crac
 Crash!	Schianto!
@@ -188,6 +190,7 @@ Create bug report	Crea segnalazione di errore
 Creating the report...	Creazione della segnalazione...
 Cross	Croce
 Customization	Personalizzazione
+Damaged port	Port danneggiato
 Dark mode	Modalità scura
 Dark mode, sleep, brightness	Modalità scura, sospensione, luminosità
 Date	Data
@@ -326,6 +329,7 @@ Last used	Ultimo utilizzo
 Latch	Chiavistello
 Left and Right pick a field, Up and Down change it	Sinistra e destra scelgono un campo, su e giù lo cambiano
 Legal	Note legali
+Libretro port	Port libretro
 Lift	Alzata
 Light mode	Modalità chiara
 List	Elenco
@@ -347,7 +351,9 @@ Music	Musica
 Name	Nome
 name too long	nome troppo lungo
 Native Menu	Menu nativo
+Native port	Port nativo
 Navigation	Navigazione
+Needs game files	Servono i file del gioco
 Never	Mai
 New best!	Nuovo record!
 No	No
@@ -374,6 +380,7 @@ No saves on the card	Nessun salvataggio sulla scheda
 No systems with games	Nessun sistema con giochi
 No videos on the card	Nessun video sulla scheda
 Non-games, unscraped files	Non giochi, file non riconosciuti
+Not a port for this console	Non è un port per questa console
 Not accounted for: %s	Non conteggiato: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Non conteggiato: %s. L'ultimo controllo non è terminato o non ha potuto leggere alcuni file, quindi questo spazio non è in nessuna categoria.
 Not available	Non disponibile
@@ -428,6 +435,7 @@ Players	Giocatori
 Plugged in	Collegato
 PM	PM
 Pop	Pop
+Ports	Port
 POWER puts it to sleep; hold POWER to switch off	POWER mette in standby; tieni premuto POWER per spegnere
 Preparing memory, the game starts in a few seconds...	Preparazione della memoria, il gioco parte tra pochi secondi...
 Press	Pressione
@@ -520,6 +528,7 @@ Set the time	Imposta l'ora
 Set, but not saved for the next start	Impostato, ma non salvato per il prossimo avvio
 Settings	Impostazioni
 Settings reset	Impostazioni ripristinate
+Setup guide	Guida all'installazione
 Share of battery use	Quota del consumo
 Shell	Scocca
 SHIFT	MAIUSC
@@ -584,6 +593,8 @@ The game file and its picture are removed from X7DATA.	Il file del gioco e la su
 The memory page could not be drawn.	Impossibile mostrare la pagina della memoria.
 The memory use could not be read.	Impossibile leggere l'uso della memoria.
 The most it used, in %s	Il massimo usato, in %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	Il port si è chiuso in modo anomalo (segnale %d). Log: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	Il port si è fermato con l'errore %d. Log: /share/system/logs/last-game.log
 The R36S in About	L'R36S in Informazioni
 The setting itself, the emulators and the games stay.	L'impostazione stessa, gli emulatori e i giochi restano.
 The storage page could not be drawn.	Impossibile mostrare la pagina dell'archiviazione.

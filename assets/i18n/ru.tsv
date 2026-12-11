@@ -161,6 +161,7 @@ Continuing where you left off	Продолжаем с того же места
 Controller daemon	Служба контроллера
 Controls	Управление
 Copy each game into the folder for its system on the SD card.	Скопируйте каждую игру в папку её системы на SD-карте.
+Copy these files into %s on the card:	Скопируйте эти файлы в %s на карте:
 Could not clear everything: %s freed	Не удалось очистить всё: освобождено %s
 Could not create the bug report	Не удалось создать отчёт об ошибке
 Could not delete %s	Не удалось удалить %s
@@ -181,6 +182,7 @@ Could not save the setting.	Не удалось сохранить настро�
 Could not set the clock	Не удалось установить часы
 Could not start the app.	Не удалось запустить приложение.
 Could not start the emulator.	Не удалось запустить эмулятор.
+Could not start the port.	Не удалось запустить порт.
 Counting...	Подсчёт...
 Crack	Треск
 Crash!	Авария!
@@ -188,6 +190,7 @@ Create bug report	Создать отчёт об ошибке
 Creating the report...	Создание отчёта...
 Cross	Крест
 Customization	Настройка вида
+Damaged port	Повреждённый порт
 Dark mode	Тёмная тема
 Dark mode, sleep, brightness	Тёмная тема, сон, яркость
 Date	Дата
@@ -326,6 +329,7 @@ Last used	Последнее использование
 Latch	Защёлка
 Left and Right pick a field, Up and Down change it	Влево и вправо выбирают поле, вверх и вниз меняют его
 Legal	Правовая информация
+Libretro port	Порт для libretro
 Lift	Подъём
 Light mode	Светлая тема
 List	Список
@@ -347,7 +351,9 @@ Music	Музыка
 Name	Имя
 name too long	имя слишком длинное
 Native Menu	Собственное меню
+Native port	Нативный порт
 Navigation	Навигация
+Needs game files	Нужны файлы игры
 Never	Никогда
 New best!	Новый рекорд!
 No	Нет
@@ -374,6 +380,7 @@ No saves on the card	На карте нет сохранений
 No systems with games	Нет систем с играми
 No videos on the card	На карте нет видео
 Non-games, unscraped files	Не игры, нераспознанные файлы
+Not a port for this console	Порт не для этой консоли
 Not accounted for: %s	Не учтено: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Не учтено: %s. Последняя проверка не завершилась или не смогла прочитать некоторые файлы, поэтому это место не относится ни к одной категории.
 Not available	Недоступно
@@ -428,6 +435,7 @@ Players	Игроки
 Plugged in	Подключено
 PM	ПП
 Pop	Поп
+Ports	Порты
 POWER puts it to sleep; hold POWER to switch off	POWER — ожидание; удерживайте POWER для выключения
 Preparing memory, the game starts in a few seconds...	Подготовка памяти, игра начнётся через несколько секунд...
 Press	Нажатие
@@ -520,6 +528,7 @@ Set the time	Установить время
 Set, but not saved for the next start	Установлено, но не сохранено для следующего запуска
 Settings	Настройки
 Settings reset	Настройки сброшены
+Setup guide	Руководство по установке
 Share of battery use	Доля расхода
 Shell	Корпус
 SHIFT	SHIFT
@@ -584,6 +593,8 @@ The game file and its picture are removed from X7DATA.	Файл игры и её
 The memory page could not be drawn.	Не удалось показать страницу ОЗУ.
 The memory use could not be read.	Не удалось прочитать использование памяти.
 The most it used, in %s	Пик использования, в %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	Порт аварийно завершился (сигнал %d). Журнал: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	Порт завершился с ошибкой %d. Журнал: /share/system/logs/last-game.log
 The R36S in About	R36S в «О устройстве»
 The setting itself, the emulators and the games stay.	Сама настройка, эмуляторы и игры остаются.
 The storage page could not be drawn.	Не удалось показать страницу памяти.

@@ -116,6 +116,10 @@ are under **GPL-2.0**, like the Linux kernel. X7 Game builds on:
   Zlib.
 - **[libchdr](https://github.com/rtissera/libchdr)** by Romain Tisserand,
   BSD-3-Clause.
+- **[SDL](https://www.libsdl.org/)** 1.2, LGPL-2.1-or-later; SDL 2, SDL_image, SDL2_image and SDL_ttf, Zlib.
+- **[FreeType](https://freetype.org/)**, FTL or GPL-2.0-or-later: portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
+- **[libpng](http://www.libpng.org/pub/png/libpng.html)**, libpng License 2.0.
+- **[zlib](https://zlib.net/)** by Jean-loup Gailly and Mark Adler, Zlib.
 - **[Roboto](https://github.com/google/fonts/tree/main/ofl/roboto)** and
   **Noto Sans** SC, JP and Arabic, The Roboto and Noto Project Authors, SIL
   Open Font License 1.1.

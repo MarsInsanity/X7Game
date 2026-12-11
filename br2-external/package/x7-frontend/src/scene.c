@@ -129,6 +129,9 @@ static int mesh_load(struct reader *r, struct x7_mesh *m)
 			r_bytes(r, pad, 3);
 			m->t[i].flags = flags;
 			m->t[i].group = pad[0];
+			/* the glass shell, recoloured by x7s_shell() */
+			m->t[i].glass0 = (flags & X7_TRI_GLASS) != 0;
+			m->nshell += m->t[i].glass0;
 			for (int k = 0; k < 6; k++)
 				m->t[i].uv[k] = r_f32(r);
 		}
@@ -154,6 +157,27 @@ static int mesh_load(struct reader *r, struct x7_mesh *m)
 		m->bmax[0] = m->bmax[1] = m->bmax[2] = 0;
 	}
 	return 0;
+}
+
+void x7s_shell(struct x7_mesh *m, uint16_t c, int opacity8)
+{
+	int n = opacity8 < 1 ? 1 : opacity8 > 8 ? 8 : opacity8;
+	uint32_t key = 0x80000000u | (uint32_t)c << 8 | (uint32_t)n;
+
+	if (!m || !m->nshell || m->shell_key == key)
+		return;
+	for (int i = 0; i < m->ntris; i++) {
+		struct x7_tri *t = &m->t[i];
+
+		if (!t->glass0)
+			continue;
+		t->color = c;
+		t->flags &= (uint8_t)~(X7_TRI_GLASS | X7_TRI_ALPHA_MASK);
+		if (n < 8)
+			t->flags |= (uint8_t)(X7_TRI_GLASS |
+					      n << X7_TRI_ALPHA_SHIFT);
+	}
+	m->shell_key = key;
 }
 
 int x7s_load(const char *path, struct x7_system *s)

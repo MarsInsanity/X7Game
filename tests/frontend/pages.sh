@@ -24,6 +24,44 @@ else
 	echo "FAIL: sysconftest build"; cat "$LOG/sct.log"; fail=1
 fi
 
+echo "== hinge unit test (r3d.c hinge_xf, mkmodels.py, scene.c) =="
+# a moving part's hinge about any axis (the Lynx's door turns about y):
+# hinge_xf() against tools/models/scene.py, and a hinge packed by
+# mkmodels.py read back by scene.c (hingetest.c, hingecheck.py)
+HGT=$X7TEST_WORK/hingetest
+HGFL="-O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS -Wall \
+-Wextra -Wno-unused-parameter"
+rm -rf "$HGT" && mkdir -p "$HGT/mut"
+# shellcheck disable=SC2086 # the flags
+if gcc $HGFL -I"$SRC" -o "$HGT/bin" "$PGDIR/hingetest.c" "$SRC/scene.c" \
+    -lm 2>"$LOG/hinge.log"; then
+	ASAN_OPTIONS=detect_leaks=1 python3 -B "$PGDIR/hingecheck.py" \
+	    "$HGT/bin" "$REPO" "$HGT/work" >"$LOG/hinge.out" 2>&1 || fail=1
+	grep -E '^FAIL' "$LOG/hinge.out"
+	grep -qE 'AddressSanitizer|runtime error' "$LOG/hinge.out" &&
+		{ echo "FAIL: sanitizer in hingetest"; fail=1; }
+	tail -1 "$LOG/hinge.out"
+	# the check itself: a hinge_xf() that mixes up the axis's x and y
+	# must fail it (a copy of r3d.c, found before the real one)
+	sed 's/float kx = axis\[0\], ky = axis\[1\], kz = axis\[2\];/float kx = axis[1], ky = axis[0], kz = axis[2];/' \
+		"$SRC/r3d.c" >"$HGT/mut/r3d.c"
+	if cmp -s "$SRC/r3d.c" "$HGT/mut/r3d.c"; then
+		echo "FAIL: hinge unit test: the swapped-axis copy of hinge_xf() no longer applies (update pages.sh)"
+		fail=1
+	# shellcheck disable=SC2086
+	elif gcc $HGFL -I"$HGT/mut" -I"$SRC" -o "$HGT/bin-mut" \
+	    "$PGDIR/hingetest.c" "$SRC/scene.c" -lm 2>>"$LOG/hinge.log" &&
+	    ! python3 -B "$PGDIR/hingecheck.py" "$HGT/bin-mut" "$REPO" \
+	    "$HGT/work-mut" >"$LOG/hinge-mut.out" 2>&1; then
+		echo "ok: a hinge_xf() with the axis's x and y swapped fails the check ($(grep -c '^FAIL' "$LOG/hinge-mut.out") failures)"
+	else
+		echo "FAIL: a hinge_xf() with the axis's x and y swapped passes the check"
+		fail=1
+	fi
+else
+	echo "FAIL: hingetest build"; cat "$LOG/hinge.log"; fail=1
+fi
+
 echo "== the existing regressions (regress.sh) =="
 bash "$PGDIR/regress.sh" 2>&1 | tee "$LOG/regress.out" | grep -E '^(FAIL|== result|== run|-- run)'
 grep -q '== result: PASS ==' "$LOG/regress.out" || fail=1
@@ -65,6 +103,15 @@ fi
 # Settings > Memory (also runs alone)
 if [ -f "$PGDIR/memory.sh" ]; then
 	. "$PGDIR/memory.sh"
+fi
+# the Ports system (also runs alone)
+if [ -f "$PGDIR/ports.sh" ]; then
+	. "$PGDIR/ports.sh"
+fi
+# a console whose shell is glass: the Ports R36S, its Handheld color
+# (also runs alone)
+if [ -f "$PGDIR/glassshell.sh" ]; then
+	. "$PGDIR/glassshell.sh"
 fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there

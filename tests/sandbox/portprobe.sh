@@ -1,0 +1,108 @@
+#!/bin/sh
+# What root-tests.sh runs inside x7-sandbox --port: as a native port (the
+# test program bin/nat execs this with its arguments) or as RetroArch for
+# a libretro port (the test build's SB_RETROARCH execs this). One result
+# per line, "R ok <name>" or "R FAIL <name>", as probe.sh.
+#   portprobe.sh native <test dir> <uid> [the port's arguments]...
+#   portprobe.sh retroarch <test dir> <uid> [RetroArch's arguments]...
+mode=$1
+T=$2
+uid=$3
+shift 3
+PD=$X7_PORT_DIR
+SD=$X7_SAVE_DIR
+share=${PD%/roms/ports/*}
+run=$T/run
+
+t() { name=$1; shift; if "$@" > /dev/null 2>&1; then echo "R ok $name"; else echo "R FAIL $name"; fi; }
+n() { name=$1; shift; if "$@" > /dev/null 2>&1; then echo "R FAIL $name"; else echo "R ok $name"; fi; }
+is() {
+	if [ "$2" = "$3" ]; then echo "R ok $1"; else echo "R FAIL $1 (got '$2', want '$3')"; fi
+}
+words() { ls -A "$1" 2> /dev/null | LC_ALL=C sort | tr '\n' ' '; }
+envl() { tr '\0' '\n' < /proc/$$/environ | LC_ALL=C sort | tr '\n' ' '; }
+
+# both: who it is, what of the card it sees
+is "uid" "$(id -u)" "$uid"
+is "gid" "$(id -g)" "$uid"
+t "NoNewPrivs" grep -qx 'NoNewPrivs:	1' /proc/self/status
+[ "$mode" = table ] || is "cwd is the port's folder" "$(pwd)" "$PD"
+top=${SD#$share/}
+is "the card: its folder and its saves" "$(words "$share")" "roms ${top%%/*} "
+is "one port folder" "$(words "$share/roms/ports")" "$X7_PORT_ID "
+n "see /share/system" test -e "$share/system/secret"
+n "see another system's games" test -e "$share/roms/nes/game.nes"
+n "write the card's top" touch "$share/x"
+t "write its own folder" sh -c 'echo x > "$X7_PORT_DIR/written"'
+t "write its save folder" sh -c 'echo x > "$X7_SAVE_DIR/written"'
+printf '#!/bin/sh\nexit 0\n' > "$SD/x.sh" 2> /dev/null
+chmod 755 "$SD/x.sh" 2> /dev/null
+n "run a program from the save folder" "$SD/x.sh"
+t "/dev/fb0" test -c /dev/fb0
+t "the sound card" test -c /dev/snd/pcmC0D0p
+n "the mixer (a setting a port left would stay)" test -e /dev/snd/controlC0
+n "a console tty" test -e /dev/tty0
+n "see /boot's files" test -e "$T/boot/x7game/security"
+echo "R input $(ls /dev/input 2> /dev/null | tr '\n' ' ')"
+
+native_common() {
+	# TreeFrogUI's driver where three ports look for it: the same file,
+	# read-only; a System V IPC namespace of its own
+	t "the driver at /mnt/sdcard/cubegm" cmp "$T/mnt/sdcard/cubegm/driver_sf3500.so" "$T/x7-tfdriver.so"
+	n "write the driver" sh -c 'echo x >> "$1"' - "$T/mnt/sdcard/cubegm/driver_sf3500.so"
+	n "write next to it" touch "$T/mnt/sdcard/cubegm/x"
+	is "/mnt holds only the driver's folder" "$(words "$T/mnt")" "sdcard "
+	is "no shared memory of the system's" "$(tail -n +2 /proc/sysvipc/shm | wc -l)" 0
+	is "/run is empty" "$(words "$run")" ""
+	n "write /run" touch "$run/x"
+}
+case $mode in
+native)
+	is "environment" "$(envl)" "HOME=$PD LANG=pt_BR.UTF-8 LD_PRELOAD=$T/x7-tfdriver.so PATH=/usr/bin:/bin SDL_AUDIODRIVER=dummy SDL_NOMOUSE=1 SDL_NO_SIGNAL_HANDLERS=1 SDL_VIDEODRIVER=dummy TF_DRIVER=$T/x7-tfdriver.so TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_DIR=$PD X7_PORT_ID=$X7_PORT_ID X7_SAVE_DIR=$SD "
+	native_common
+	for a in "$@"; do echo "R arg $a"; done
+	;;
+profile)
+	# a child's native port: its home is the child's save folder
+	is "HOME is the save folder" "$HOME" "$SD"
+	native_common
+	;;
+table)
+	# X7 Game's table (x7-launch passes it): the working folder, HOME,
+	# a folder made, its variables (LANG from the table, not the console's)
+	is "cwd is the table's" "$(pwd)" "$PD/gamedata"
+	is "HOME is the table's" "$HOME" "$PD/home"
+	t "the table's folder made" test -d "$PD/home/.cfg"
+	is "the table's variable" "$FOO" "a b"
+	is "LANG from the table" "$LANG" "C"
+	is "the box's own still set" "$TF_DRIVER" "$T/x7-tfdriver.so"
+	;;
+tableprofile)
+	is "a child's HOME: the table's folder in the save folder" "$HOME" "$SD/home"
+	t "...made there, with the folder inside it" test -d "$SD/home/.cfg"
+	;;
+retroarch)
+	# (PWD: the stand-in for RetroArch is a shell script, which exports it
+	# before it starts this; the box itself never sets it)
+	is "environment" "$(envl | sed 's/PWD=[^ ]* //')" "HOME=$SD LANG=pt_BR.UTF-8 PATH=/usr/bin:/bin TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_DIR=$PD X7_PORT_ID=$X7_PORT_ID X7_SAVE_DIR=$SD "
+	echo "R ra-args $*"
+	is "the config is the one asked for" "$(head -n 1 "$run/x7-ra.cfg")" "$(cat "$T/expect-cfg")"
+	is "x7-launch's port config copied in" "$(cat "$run/x7-port.cfg")" "$(cat "$T/run-port-cfg")"
+	n "change the RetroArch config" sh -c 'echo x >> "$1"' - "$run/x7-ra.cfg"
+	n "replace the RetroArch config" sh -c 'echo x > "$1/mine" && mv -f "$1/mine" "$1/x7-ra.cfg"' - "$run"
+	n "delete the port config" rm -f "$run/x7-port.cfg"
+	# the user's secrets (the cfg of the test has some) are not in the copy
+	is "no secret in the config copy" "$(grep -ciE '^[[:space:]]*(cheevos_(username|password|token)|netplay_(spectate_)?password|webdav_(username|password)|kiosk_mode_password|(youtube|twitch|facebook)_stream_key|ai_service_url)[[:space:]]*=' "$run/x7-ra.cfg")" 0
+	is "the other lines of it are all there" "$(grep -c -e '^audio_latency' -e '^input_player1_a_btn' "$run/x7-ra.cfg")" 2
+	t "write a file of its own in /run" touch "$run/x7-emu.test"
+	# what RetroArch writes for the in-game menu, the honest lines and
+	# some that must not reach the frontend
+	printf '1\t1\tInfinite lives\n2\t0\tRed\033[31m\ttext\nnot a cheat\n' > "$run/x7-emu.cheats.tmp"
+	mv "$run/x7-emu.cheats.tmp" "$run/x7-emu.cheats"
+	printf 'emu=retroarch\nstate=%s/game.state%%d\ncheats=%s/cheats/core/game.cht\nstate=%s/x%%s%%d\nstate=/etc/shadow%%d\nstate=%s/a%%d%%d\nstate=%s/../x%%d\ncheats=%s/../../boot\nevil=1\n' \
+		"$SD" "$SD" "$SD" "$SD" "$SD" "$SD" > "$run/x7-emu.info.tmp"
+	mv "$run/x7-emu.info.tmp" "$run/x7-emu.info"
+	sleep 1
+	;;
+esac
+echo "R done"

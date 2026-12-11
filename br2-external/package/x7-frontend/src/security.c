@@ -100,6 +100,15 @@
 #define SEC_LIMIT_SLOT	10
 
 #define RESUME_PATH_MAX	512
+
+/* a control character (or DEL) in s */
+static int has_ctl(const char *s)
+{
+	for (; *s; s++)
+		if ((unsigned char)*s < 0x20 || *s == 0x7f)
+			return 1;
+	return 0;
+}
 #define RESUME_ENTRY_MAX 320
 
 /* The two files' paths. The test build can put them in a folder of the
@@ -1916,15 +1925,60 @@ int sec_play_limit_slot(void)
 	return SEC_LIMIT_SLOT;
 }
 
+/* /run/x7-emu.info's state= comes from the emulator, and for a libretro
+ * port from code on the card (x7-launch checks and copies it, but the
+ * frontend runs as root and builds file names from it: it checks again). A
+ * pattern is: at most SEC_PATTERN_MAX bytes; an absolute path on the data
+ * partition (/share/, or x7-launch's /tmp/x7-system/ without one); no
+ * control character; plain names (no empty, "." or ".." part); '%' only as
+ * "%%" (a percent) or the one "%d" (the slot), which is in the file's name,
+ * not in a folder's. It is never given to printf(). */
+int sec_state_pattern_ok(const char *p)
+{
+	const char *c, *d = NULL, *slash;
+	size_t n = p ? strlen(p) : 0;
+
+	if (!n || n > SEC_PATTERN_MAX ||
+	    (strncmp(p, "/share/", 7) && strncmp(p, "/tmp/x7-system/", 15)))
+		return 0;
+	for (c = p; *c; c++) {
+		if ((unsigned char)*c < 0x20 || *c == 0x7f)
+			return 0;
+		if (*c != '%')
+			continue;
+		if (c[1] == '%') {
+			c++;
+		} else if (c[1] == 'd' && !d) {
+			d = c++;
+		} else {
+			return 0;	/* another conversion, or a second %d */
+		}
+	}
+	slash = strrchr(p, '/');
+	if (!d || d < slash)
+		return 0;
+	for (c = p + 1;; c = slash + 1) {
+		size_t l;
+
+		slash = strchr(c, '/');
+		l = slash ? (size_t)(slash - c) : strlen(c);
+		if (!l || (l == 1 && c[0] == '.') ||
+		    (l == 2 && c[0] == '.' && c[1] == '.'))
+			return 0;
+		if (!slash)
+			return 1;
+	}
+}
+
 /* The emulator's state pattern ("%d" for the slot, "%%" for a percent, the
- * way /run/x7-emu.info gives it) with slot filled in. 0 ok, -1 it does not
- * fit. */
+ * way /run/x7-emu.info gives it) with slot filled in. 0 ok, -1 it is not a
+ * pattern sec_state_pattern_ok() takes, or it does not fit. */
 int sec_state_path(char *dst, size_t n, const char *pattern, int slot)
 {
 	char number[16];
 	size_t used = 0;
 
-	if (!dst || !n || !pattern)
+	if (!dst || !n || !pattern || !sec_state_pattern_ok(pattern))
 		return -1;
 	snprintf(number, sizeof(number), "%d", slot);
 	for (; *pattern; pattern++) {
@@ -1957,7 +2011,8 @@ int sec_wait_state(const char *path, long long started_ms, long long now_ms)
 {
 	struct stat st;
 
-	if (path && !stat(path, &st) && S_ISREG(st.st_mode))
+	/* (lstat: a link put there is not the state just written) */
+	if (path && !lstat(path, &st) && S_ISREG(st.st_mode))
 		return 1;
 	if (now_ms - started_ms >= SEC_STATE_WAIT_MS)
 		return 2;
@@ -1968,10 +2023,14 @@ int sec_wait_state(const char *path, long long started_ms, long long now_ms)
  * game in child mode picks it up once. Written with the playtime file. */
 int sec_resume_note(const char *folder, const char *entry, const char *state)
 {
+	/* one line each in the playtime file: no line break or other control
+	 * character may come in with them (the state's path is the
+	 * emulator's) */
 	if (!folder || !entry || !state || !*state ||
 	    strlen(folder) >= sizeof(resume_folder) ||
 	    strlen(entry) >= sizeof(resume_entry) ||
-	    strlen(state) >= sizeof(resume_state))
+	    strlen(state) >= sizeof(resume_state) ||
+	    has_ctl(folder) || has_ctl(entry) || has_ctl(state))
 		return -1;
 	snprintf(resume_folder, sizeof(resume_folder), "%s", folder);
 	snprintf(resume_entry, sizeof(resume_entry), "%s", entry);
@@ -1990,7 +2049,7 @@ int sec_resume_pending(const char *folder, const char *entry)
 	if (strcmp(folder, resume_folder) || strcmp(entry, resume_entry))
 		return 0;
 	/* the parent removed it (Storage, or the FN menu): forget it */
-	if (stat(resume_state, &st) || !S_ISREG(st.st_mode)) {
+	if (lstat(resume_state, &st) || !S_ISREG(st.st_mode)) {
 		resume_folder[0] = resume_entry[0] = resume_state[0] = 0;
 		if (writable)
 			save_usage();

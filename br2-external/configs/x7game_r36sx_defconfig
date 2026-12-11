@@ -99,6 +99,21 @@ BR2_PACKAGE_LIBRETRO_FBALPHA2012_CPS2=y
 BR2_PACKAGE_LIBRETRO_FBALPHA2012_NEOGEO=y
 # PlayStation: standalone PCSX4All (gameblabla RG350 fork + the X7 port)
 BR2_PACKAGE_PCSX4ALL=y
+# TreeFrogUI's native ports (docs/PORTS-PLAN.md, "SDL for ports"): their
+# driver interface (x7-tfdriver.so) and the libraries they are linked with.
+# SDL 1.2 without fbcon: the ports draw through x7-tfdriver.so, SDL runs
+# with its dummy video driver; SDL_image with PNG and BMP only
+BR2_PACKAGE_X7_PORTS=y
+BR2_PACKAGE_SDL=y
+# BR2_PACKAGE_SDL_FBCON is not set
+BR2_PACKAGE_SDL_IMAGE=y
+BR2_PACKAGE_SDL_IMAGE_BMP=y
+BR2_PACKAGE_SDL_IMAGE_PNG=y
+BR2_PACKAGE_SDL_TTF=y
+BR2_PACKAGE_SDL2=y
+BR2_PACKAGE_SDL2_IMAGE=y
+BR2_PACKAGE_LIBPNG=y
+BR2_PACKAGE_FREETYPE=y
 
 # --- Images: a squashfs root; post-image.sh builds the SD card image ---
 BR2_TARGET_ROOTFS_SQUASHFS=y

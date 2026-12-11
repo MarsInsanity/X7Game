@@ -20,8 +20,28 @@ struct game {
 	int group;		/* a user app: pid is the x7-sandbox that leads
 				   the app's own session, and the menu stops
 				   and continues that whole process group */
+	int app;		/* the menu is an app's (Continue, Exit):
+				   GAME_APP an app, GAME_PORT a native port
+				   (x7-launch's /run/x7-emu.app says so too);
+				   0 the full menu */
+	long long term_at;	/* when the SIGTERM went (game_quit()) */
+	int killed;		/* and the SIGKILL after it (game_reap()) */
 	sigset_t wait_mask;	/* for ppoll(): what may wake it */
 };
+
+/* A port or an app in its box (group) that does not leave within
+ * GAME_KILL_MS of the SIGTERM (it ignores it, or hangs in its saving) is
+ * ended by SIGKILL to its group: nothing else can stop it (the menu and FN
+ * are refused once the SIGTERM is out, and the time's-up lock waits for
+ * it). x7-sandbox is that group's leader, and its death ends the box: the
+ * box's process 1 follows it (PR_SET_PDEATHSIG) and the PID namespace ends
+ * with its init. An emulator is not touched: its one SIGTERM is its save,
+ * however long the card takes. Called from the wait loop; 1 when the
+ * SIGKILL went just now. */
+#define GAME_KILL_MS	5000
+int game_reap(struct game *g, long long now);
+
+enum { GAME_APP = 1, GAME_PORT = 2 };	/* struct game's app */
 
 void game_check(struct game *g);	/* take in what the child did */
 void game_quit(struct game *g);		/* ask it to quit, once */

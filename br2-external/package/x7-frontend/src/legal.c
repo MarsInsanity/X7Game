@@ -90,6 +90,15 @@ static const struct para licenses[] = {
 		    "dynarec MIT, minizip Zlib: the PlayStation emulator." },
 	{ P_BULLET, "libchdr by Romain Tisserand, BSD-3-Clause: CHD disc "
 		    "images for PCSX4All." },
+	{ P_BULLET, "SDL 1.2, LGPL-2.1-or-later; SDL 2, SDL_image, "
+		    "SDL2_image and SDL_ttf, Zlib: for the ports." },
+	{ P_BULLET, "FreeType, FTL or GPL-2.0-or-later: portions of this "
+		    "software are copyright (C) 2026 The FreeType Project "
+		    "(www.freetype.org). All rights reserved." },
+	{ P_BULLET, "libpng, libpng License 2.0." },
+	{ P_BULLET, "zlib by Jean-loup Gailly and Mark Adler, Zlib." },
+	{ P_BULLET, "x7-tfdriver, X7 Game's own, Zlib: the ports' screen, "
+		    "sound and buttons." },
 	{ P_HEAD, "Frontend" },
 	{ P_BULLET, "Roboto, Copyright 2011 The Roboto Project Authors, SIL "
 		    "Open Font License 1.1: the frontend's font." },

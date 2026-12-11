@@ -1,0 +1,494 @@
+# Ports: the TreeFrogUI ports collection on X7 Game (plan)
+
+The owner's decision (2026-12-11): X7 Game runs the ports of
+[TreeFrogUI_PortsCollection](https://github.com/tzubertowski/TreeFrogUI_PortsCollection),
+both its libretro ports and its native (SDL) ports, shown as a **Ports**
+system on the Games page. Nothing of the collection is bundled: users
+download its release archives and extract them to X7DATA.
+
+## What the collection is (checked on release `ports-43`)
+
+- 37 ports. Every binary is a little-endian MIPS32r2 o32 ELF, hard float
+  (FP32 or FPXX), linked against glibc 2.17 or older: compatible with X7
+  Game's glibc and FP mode (FPXX).
+- **17 libretro ports** (`*_libretro.so`): need only libc, libm, libdl,
+  libpthread, librt, libstdc++ and libgcc_s, which X7 Game ships. TreeFrogUI
+  starts them with its `picoarch`; X7 Game starts them with its RetroArch.
+- **20 native ports** (`*.mipsel`, `devilutionx`, ...): most need SDL 1.2
+  (+ SDL_ttf, SDL_image) or SDL2 (+ SDL2_image), some libpng16, zlib,
+  FreeType; a few need no extra library (how they draw is unknown: test).
+- Layout after extracting an archive to the X7DATA root:
+  `roms/ports/<id>/` with `config.json`, `boxart.png`, the binary or core,
+  its assets, `run.sh`, and (game-data ports) `.requires_game_data`;
+  `roms/ports/<Name>.sh` launchers; `frogui/port-help/<id>.png`.
+
+## `config.json` (schema_version 1)
+
+`id`, `name`, `launcher`, `launch.type` (`native` | `libretro`),
+`launch.binary`, `launch.content` (optional), `launch.args` (optional,
+native), `required_file_sets` (list of alternative lists of relative
+paths), `setup_guide`, `setup_guide_url`.
+
+## Rules for X7 Game
+
+1. **Never run a port's `run.sh` or `<Name>.sh`.** They call TreeFrogUI's own
+   paths (`/mnt/sdcard/cubegm/...`). X7 Game reads `config.json` and starts
+   the binary itself. The `.sh` files and `frogui/` are ignored.
+2. **Downloaded code never runs as root.** A port's core or binary comes
+   from the card: it runs inside `x7-sandbox` (uid 1000, as user apps do),
+   for libretro ports RetroArch included (it loads the core). Its write
+   access is its own port folder and a per-port save folder; nothing else on
+   X7DATA, and nothing of the system. Child mode's rules apply (the Ports
+   system can be blocked like any system, and per port like games).
+3. **Strict parsing.** `config.json` is untrusted: bounded size, `id` must
+   match its folder and `[a-z0-9._-]{1,32}`, paths must stay inside the port
+   folder (no `..`, no absolute paths, no links out), the binary must be a
+   MIPS32 LE ELF. A port that fails is listed greyed with the reason.
+4. **Missing game files:** a port whose `required_file_sets` has no
+   complete set on the card shows "Needs game files" with the files and the
+   setup guide's URL (and the QR from `frogui/port-help/<id>.png` if present,
+   only as a picture) instead of starting.
+5. **Launch:** `x7-launch --port <id>`: libretro: RetroArch `-L
+   <core> [<content>]` with the usual X7 config, the in-game menu, save
+   states into `saves/ports/<id>/`; native: the binary with its working
+   directory set to its folder, `HOME` and save paths inside the port
+   folder, `x7-tfdriver.so` as its driver, no library path into its folder,
+   the in-game menu's FN kept by the frontend. As built: "The launcher and
+   the box" below.
+6. **SDL for native ports:** X7 Game ships SDL 1.2, SDL2, SDL_ttf,
+   SDL_image, SDL2_image, libpng, zlib and FreeType, built by Buildroot, at
+   the sonames the ports need (`libSDL-1.2.so.0`, `libSDL2-2.0.so.0`, ...),
+   and `x7-tfdriver.so`, TreeFrogUI's driver interface, through which the
+   ports actually draw, play and read the buttons (SDL runs with its dummy
+   drivers). Ports that bundle their own copy (`libSDL_ttf-2.0.so.0` in the
+   port folder) use X7 Game's. See "SDL for ports" below.
+7. **Memory:** about 117 MB. Ports that need more say so when they fail;
+   zram stays on.
+
+## Work split
+
+- **Frontend (G3):** the Ports system on Home and in the list views, the
+  scan of `roms/ports/*/config.json` (strict, cached like the games), box
+  art, greyed/invalid ports, the "Needs game files" page, search, child-mode
+  filtering, launch through `x7-launch --port`, strings.
+- **Launcher and sandbox (emulator agent):** `x7-launch --port`, the
+  sandbox profile for ports (RetroArch for libretro ports under the sandbox),
+  save paths, the library path, the in-game menu, exit codes, tests.
+- **SDL stack (new agent):** the Buildroot packages and `x7-tfdriver.so`
+  (screen, sound, buttons), host and on-target tests, sizes.
+- **Review (claude-reviewer):** running third-party code: the sandbox, the
+  parser, the paths.
+
+Device checks: one libretro port and one SDL 1.2 and one SDL2 port by hand
+over the USB shell before the frontend work ships.
+
+## The frontend and the launcher
+
+One validator: the frontend never parses a `config.json`. Its scan
+(`ports.c`) runs **`x7-portcfg --root /share --list`** once (one `port=` ...
+`end=` block a port; `truncated=1` past 256 is logged), with `posix_spawn`
+(no shell, an empty environment, stdin and stderr `/dev/null`) and a 20 s
+limit for the whole list (then SIGKILL: the ports read so far are the
+list). The "Needs game files" page and a refusal's toast ask again for one
+port (`x7-portcfg --root /share <id>`, 3 s). Lines are read up to 1 KiB
+(a longer one is skipped whole); it reads `result`, `reason`, `name`,
+`type`, `missing` and `setup_guide_url`. Without `/usr/bin/x7-portcfg`
+there is no Ports system. The list is read at start-up and again with the
+games (Scan again, Customization, child mode off), and kept as a game list
+is.
+
+| `x7-portcfg` | The port on the Games page |
+| --- | --- |
+| 0 `result=ok` | starts (A: `x7-launch --port <id>`) |
+| 2 `result=missing` | "Needs game files"; A opens the page: the `missing=` files, `roms/ports/<id>/`, the guide's address, the QR `frogui/port-help/<id>.png` (decoded by x7-thumb) |
+| 3 `result=arch` | greyed, "Not a port for this console" |
+| 1, any other status or a status and `result=` that disagree, a signal, the limit | greyed, "Damaged port" |
+
+`x7-launch --port <id>`: 6, 7 and 8 are refusals only while
+`/run/x7-emu.port` is absent ("Not available in child mode"; 7: "Not a port
+for this console" when x7-portcfg asked again says `arch`, else "Damaged
+port"; "Needs game files"); with it there they are the port's own exit
+status ("The port stopped with error N"). The frontend removes the file
+after the port. A native port gets the app's in-game menu (Continue, Exit
+Game), a libretro port the game's (states, cheats); the frontend knows which
+from its list (`type=`), the same as `/run/x7-emu.port` says.
+
+Exit statuses the frontend maps, refusals while `/run/x7-emu.port` is
+absent: 6 child mode, 7 damaged / not for this console, 8 game files, **4
+"A game is already running (started from the USB shell?)"** (the same toast
+as the frontend's own check before the start), 3 and 2 "Could not start the
+port." With the file present (the port's own status, or x7-sandbox's 125
+and 126 once it started): "The port stopped with error N". Emulator agent:
+please say here if another status needs its own words.
+
+**Leaving a box.** A port or an app that ignores the SIGTERM of Exit Game
+or of the time's-up save is ended by `kill(-pid, SIGKILL)` on its group 5 s
+after the SIGTERM (`game_reap()`, x7-sandbox leads the group; its death
+ends the box through the box's `PR_SET_PDEATHSIG`, x7-sandbox.c). An
+emulator is left alone: its one SIGTERM is its save. The in-game menu
+reads the raw buttons when a port holds the virtual pad (EVIOCGRAB
+refused). "FN held ends the port" (x7-sandbox.c's header) is nowhere in
+the frontend; x7-hwmon would have to do it.
+
+Port names and the file names on "Needs game files" show C0/C1 controls and
+the bidi and invisible marks (U+061C, U+200B-200F, U+202A-202E,
+U+2060-2064, U+2066-206F, U+FEFF) as "?"; the frontend passes an id to
+x7-portcfg only if it is 1-32 of `a-z 0-9 . _ -`, not starting with `.` or
+`-`.
+
+**`/run/x7-emu.info` and `x7-emu.cheats` are untrusted** (for a libretro
+port they come from code on the card; the frontend checks them for every
+game, whatever x7-launch did): read with a budget (16 KiB, 256 KiB), lines
+up to 1 KiB (a longer one skipped whole, never in parts). `state=` is taken
+only as an absolute path under `/share/` (or `/tmp/x7-system/`) of at most
+480 bytes, plain names, no control character, `%` only as `%%` or the one
+`%d`, in the file's name (`sec_state_pattern_ok()`); it is never given to
+printf(). `cheats=` the same, without `%`. A cheat's text has its control
+characters made spaces. The time's-up save's old file is removed below
+`/share` without following a link (`unlink_state()`), and only a plain file
+or a link itself; the playtime file takes no path with a control character.
+
+Asked of `x7-portcfg` (emulator agent), all three done (see "The launcher
+and the box"):
+
+1. **A status of its own for "not for this console"**: 3 with
+   `result=arch`. The frontend uses it (no reason-text matching).
+2. **`O_NONBLOCK` on the last `open_beneath()` step** of `config.json` and
+   the binary, then `fstat`: a FIFO (anything not a plain file) is refused
+   at once (status 1).
+3. **Several ids in one run**: `x7-portcfg --root /share --list` (or
+   `ID ID...`), each port in a `port=` ... `end=` block. The frontend's
+   scan uses `--list`.
+
+## The launcher and the box (as built)
+
+Code: `br2-external/package/x7-sandbox/src/x7-portcfg.c` and `x7-sandbox.c`
+(package `x7-sandbox`, installed as `/usr/bin/x7-portcfg` and
+`/usr/bin/x7-sandbox`), `overlay/usr/bin/x7-launch`,
+`overlay/usr/share/x7game/ports.txt`. Tests: `tests/sandbox` (x7-portcfg,
+x7-launch dry runs under dash, mawk and BusyBox, and the real box as root)
+and `tests/boot` (`t_ports`, under sh, dash and BusyBox).
+
+### `x7-portcfg`: one validator, a C program
+
+`config.json` is JSON, and a strict reader in shell would be a parser in
+`awk`: the helper is C instead, so x7-launch and the frontend read a port
+the same way. It prints `key=value` lines whose values never hold a control
+character (each line is one field); x7-launch reads them with `read -r` and
+a `case`, never with `eval`.
+
+```
+x7-portcfg [--root DIR] ID          one port (DIR: /share)
+x7-portcfg [--root DIR] ID ID...    several, at most 256
+x7-portcfg [--root DIR] --list      every folder of roms/ports, but hidden
+                                    ones and media, sorted, at most 256
+```
+
+| Status | `result=` | Meaning |
+| --- | --- | --- |
+| 0 | `ok` | the port can start |
+| 1 | `invalid` | damaged: `reason=` says why (the JSON, a path, a link, the folder, not a plain file, a core that is not a shared object, no `launch.type`) |
+| 2 | `missing` | its game files are missing: one `missing=` line per file of the most complete set (or the `content` file) |
+| 3 | `arch` | not for this console: the binary's ELF class, byte order, machine, ABI or ISA, or a `schema_version` or `launch.type` this build does not know |
+| 64 | - | bad usage (nothing on stdout) |
+
+Fields, in this order where present: `id`, `name`, `type`, `binary`,
+`content`, `argc` and `arg` lines, `setup_guide` (control characters made
+spaces, at most 1024 bytes), `setup_guide_url` (only `http(s)://`, at most
+512), `result`, `reason`, `missing`. Several ports: each answered by a
+child process of its own (its lines and status exactly a single run's) in a
+block `port=<folder>` ... `end=<status>`, a check longer than 3 s ended
+(`end=1`, "the check did not finish"), and `truncated=1` after the last
+block when `--list` found more than 256. 40 ports: 14 ms with `--list`
+against 33 ms for 40 runs (host); 276 ms under qemu-mipsel.
+
+x7-portcfg runs as root (x7-launch, the frontend) and **gives root up** (uid
+and gid 1000, no supplementary groups, `no_new_privs`) after the card's
+folder is opened and before a byte of the card's text is parsed; the card
+is mounted for that group. Memory per string is the string's own length.
+The rules: the file at most 64 KiB, valid UTF-8 (a byte order mark is
+allowed), plain JSON (no comments, trailing commas, duplicate keys or more
+than 16 levels; `\u0000` and half surrogate pairs refused); `id` the folder's
+name and 1-32 of `a-z 0-9 . _ -`, not starting with `.` or `-`, no `..`, not
+ending with `.`; `name` 1-128 bytes without control characters; every path
+relative, of plain names (no `.`, `..`, empty name, backslash or control
+character), at most 255 bytes, opened one name at a time without following
+a link (a link anywhere on the way is refused); the binary a plain file and
+a 32-bit little-endian MIPS ELF, o32, MIPS I/II/32/32r2 (not n32, 64-bit or
+r6), a shared object for a core; at most 8 `launch.args` of 256 bytes, 16
+file sets of 64 paths. The last open of `config.json` and the binary is
+`O_NONBLOCK`, then `fstat`: a FIFO there is refused at once. Not checked:
+the float ABI (`.MIPS.abiflags`), the ELF's dynamic needs.
+
+### `x7-launch --port <id>`
+
+1. The id checked (the rule above), `/share` mounted, `x7-portcfg` run:
+   status 0 goes on; 1 and 3 are **exit 7**, 2 is **exit 8**, anything else
+   (no x7-portcfg, a crash) exit 7. The reason goes to stderr and
+   `last-game.log` ("X7 Game: port <id>: not started: ...").
+2. Child mode (a save profile, or `child=` other than 0 in
+   `/boot/x7game/security`): the security file's lists, read as
+   `security.c` reads them, with the system **`ports`** and the game
+   **`ports/<id>`** (the frontend's game key for a port: folder `ports`,
+   entry the id). Block mode: `block_sys=ports` or `block_game=ports/<id>`
+   keep it out; allow mode: `allow_sys=ports` or `allow_game=ports/<id>`,
+   and not `allow_hide_game=ports/<id>`. A security file that cannot be read
+   lets no port through. Refused: **exit 6**.
+3. Written just before the box starts: `/run/x7-app.pid` (x7-sandbox's pid,
+   as for a user app: one game at a time, standby stops its group, the
+   frontend stops `-pid`) and **`/run/x7-emu.port`** (`id=<id>`,
+   `type=libretro|native`); x7-launch removes it first thing, so 6, 7 and 8
+   are refusals only while it is absent. Not `/run/x7-emu.app` (the menu
+   would leave a libretro port's states out). The log's first line: "X7
+   Game: port <id> (<type>): <name>".
+4. **Exit 4**: a game or an app is already running (any kind, a port too).
+   Nothing is touched: the running one's `/run/x7-emu.port`, pid file and
+   FIFO stay, so after a 4 `/run/x7-emu.port` is the *running* port's, not
+   this launch's. The frontend should say "A game is already running" (and
+   not treat the port as stopped or the file as its own).
+   3 (no data partition, no `/run/x7-port.cfg`), 125 and 126 (x7-sandbox),
+   otherwise the port's own status.
+
+### The box: `x7-sandbox --port`
+
+Both kinds run as `apps` (uid/gid 1000), in a mount, PID and network
+namespace of their own (and System V IPC, see below), with the same covers
+as an app (`/share`, `/boot`, `/run`, `/tmp`, `/dev`, a read-only `/sys`), and
+see of the card only, both writable and at their real paths:
+
+* the port's folder `/share/roms/ports/<id>`;
+* its save folder `/share/saves/ports/<id>` (child mode:
+  `/share/saves-<profile>/ports/<id>`), made at the first start, no-exec.
+
+Devices: `/dev/fb0`, the sound card's PCM and timer nodes (**no `controlC`**:
+playing sound needs none, and a mixer setting a port changed would stay
+after it; only the `settings` permission of an app gets the control node,
+as the permission table says), and **the virtual pad only** (`X7 Game
+Gamepad`: RetroArch reads it for every game, x7-tfdriver.so reads it for a
+native port, L2 and R2 included; no raw device, so volume, power and the FN
+device stay x7-hwmon's). No `/dev/tty0`: the frontend leaves the console in
+`KD_GRAPHICS`.
+
+**Ways out of a port, and who owns each** (a port is code from the card):
+
+* FN's tap opens the frontend's in-game menu (Exit ends the port). FN is on
+  the virtual pad too, which a port may grab (`EVIOCGRAB`): the frontend
+  notices (`input.c`, `watch_grab()`) and reads, and grabs for the menu, the
+  raw button devices, which are not in the box. "FN held down" ends nothing
+  by itself: there is no such rule.
+* POWER held 7 s switches off (x7-hwmon, raw devices).
+* The frontend ends a port with SIGTERM to the `x7-sandbox` process, which
+  passes it to every process of the box (process 1 `kill(-1)`s inside the
+  PID namespace); a native port gets `SDL_NO_SIGNAL_HANDLERS=1` so that
+  SDL2 does not turn SIGTERM into an `SDL_QUIT` event it may ignore. After
+  about 5 s the frontend sends SIGKILL to `-pid`. **SIGKILL to
+  `x7-sandbox`, the pid alone or its group, takes the whole box down**:
+  process 1 has `PR_SET_PDEATHSIG` SIGKILL, and when the PID namespace's
+  process 1 dies the kernel kills every process in it; tested with a
+  program that escapes, for ports and apps.
+* **Stopping** (the in-game menu, standby: `kill(-pid, SIGSTOP)`, SIGCONT
+  back): SIGSTOP cannot be caught, so process 1 cannot forward it, and
+  there is no cgroup freezer (no `CONFIG_CGROUPS`). A process that left the
+  process group (`setsid`, `setpgid`) would escape it, so the box closes
+  that: everything in it runs under a seccomp filter (inherited by its
+  children, `no_new_privs` on) that makes `setsid()` and `setpgid()`
+  (`setpgrp()`) fail with `EPERM`; a call from another ABI is refused whole.
+  The frontend and x7-hwmon keep signalling the same pid. Ports, boxed user
+  apps; a `--root` app is outside the box.
+
+**Libretro:** `/usr/bin/retroarch --verbose --config /run/x7-ra.cfg
+--appendconfig "/usr/share/x7game/retroarch-fixed.cfg|/run/x7-port.cfg" -L
+<folder>/<core> [<folder>/<content>]`, as `apps`, working in the port's
+folder, `HOME` its save folder.
+
+* `/run/x7-ra.cfg` is a read-only copy of the user's
+  `system/retroarch/retroarch.cfg` (checked and repaired by x7-launch as
+  for games) or the image's defaults (`--ra-config user|default`): the
+  user's buttons and hotkeys apply, and nothing in the box can change the
+  config a root RetroArch later reads (a `video_filter` or
+  `audio_dsp_plugin` there would be a `.so` loaded as root).
+  `/share/system` is not in the box. **Without the lines that can hold a
+  secret** (RetroArch 1.22.2): `cheevos_username`, `cheevos_password`,
+  `cheevos_token`, `netplay_password`, `netplay_spectate_password`,
+  `webdav_username`, `webdav_password`, `kiosk_mode_password`, the three
+  `*_stream_key`, `ai_service_url` (an API key can be in it) - matched by
+  the key containing `password`, `token`, `secret`, `username`,
+  `stream_key`, `api_key` or `service_url`, in any case, so a later
+  RetroArch's new credential goes too.
+* `/run/x7-port.cfg`, written by x7-launch and copied in: no config saved
+  on quit; saves, states, screenshots, core options, remaps, playlists,
+  logs and cheats in the save folder; `system_directory` the port's folder;
+  history off; cache in the box's `/tmp`; and child mode's menu lock lines
+  (the same as for games).
+* The box's `/run` is `root:apps 1775` there: RetroArch writes
+  `x7-emu.info` and `x7-emu.cheats`, and process 1 copies them to the real
+  `/run` for the in-game menu, checked, because the frontend (root) uses
+  `state=` as a printf pattern: `emu=retroarch`, `state=` in the save
+  folder with exactly one `%d` (any other `%` doubled), `cheats=` in the
+  save folder, no `.` or `..`; cheat lines `<index> TAB <0|1> TAB <text>`
+  with control characters made spaces; at most 16 KiB and 256 KiB; gone in
+  the box, gone outside. **G3:** these files now come from code from the
+  card: parse them as untrusted.
+* Commands and the OSD reach it on stdin (the FIFO) as for games; the
+  accent's `X7_OSD_*` pass, each checked as six hex digits.
+* Not in the box: GMA hardware upscaling (`/run/x7-hwscale` and the sysfs
+  attribute; RetroArch scales in software, its default), the network.
+
+**Native:** `<folder>/<binary> [args]`, working in its folder.
+
+* Environment, nothing else: `PATH`, `HOME`, `TMPDIR`, `LANG` (a plain
+  locale name), `X7_PORT_ID`, `X7_PORT_DIR`, `X7_SAVE_DIR`,
+  `TF_DRIVER=/usr/lib/x7-tfdriver.so`, `LD_PRELOAD=/usr/lib/x7-tfdriver.so`,
+  `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`, `SDL_NOMOUSE=1`,
+  `SDL_NO_SIGNAL_HANDLERS=1`, `X7_OSD_*`, and the table's settings. **No `LD_LIBRARY_PATH`**: the
+  system's SDL_ttf wins over a copy in the port's folder.
+* `/usr/lib/x7-tfdriver.so` bound read-only at
+  `/mnt/sdcard/cubegm/driver_sf3500.so` (a read-only tmpfs over `/mnt`
+  holds only that), the same file, for the three ports that ignore
+  `TF_DRIVER`. Without the driver installed the box refuses (125).
+* `HOME`: the port's folder (TreeFrogUI's habit), or the table's `home=`
+  folder in it; a child's (a save profile) is in its save folder instead,
+  so the parent's saves stay the parent's (a port that writes beside its
+  binary still shares those).
+* **X7 Game's table** (`/usr/share/x7game/ports.txt`, in the image, root's):
+  what each `run.sh` sets that `config.json` does not, as data: `cwd=`,
+  `home=`, `mkdir=`, `env=NAME=VALUE` (`{port}` is the folder) and `args=`
+  (when `config.json` has none). x7-launch passes it as `--cwd`, `--home`,
+  `--mkdir` and `--env`; x7-sandbox checks each again (paths inside the
+  folder, nothing made through a link; at most 24 variables, never `PATH`,
+  `HOME`, `TMPDIR`, `LD_*`, `X7_*`, `GCONV*`, `TF_DRIVER` or SDL's drivers).
+  A table rather than reading `run.sh`: the lines that matter are a handful
+  per port and stable, a shell-subset reader would be a second parser of
+  untrusted text with nothing to gain, and the table is reviewed with the
+  image. Filled from `ports-43`: bad-onion, blockdude, castleofdemon,
+  chocolatedoom, dead-mobsters, defensemania, diablo, formido, hcl, hexahop,
+  neotron-altitude, psychosomnium, sdlzombies, skifree, sorr, watercloset,
+  zombieattack. Not carried (control flow, not data): chocolatedoom's
+  `wadloader` (Chocolate Doom finds the IWAD in `DOOMWADDIR` itself), the
+  Dead Mobsters and Altitude launcher menus (the game starts directly:
+  `-b mobsters.dcb`, `altitude.dcb`), skifree's restart on status 10,
+  `port_check.sh` (x7-portcfg's `required_file_sets` does that),
+  `SF3500_ASPECT` (the screen is 4:3), watercloset's per-user settings file
+  (its defaults are in the table).
+
+**IPC:** x7-sandbox asks for a System V IPC namespace (`CLONE_NEWIPC`) for
+every box, so a port killed by SIGTERM leaves no button segment behind and
+no segment of the system's is in reach. The console's kernel has
+`CONFIG_IPC_NS=y` (`board/r36sx/linux.config`, turned on by the owner on
+2026-12-11). **A port fails closed**: on a kernel without it (an old
+kernel in `/boot` under a new image) the box does not start (exit 125, the
+log says "the kernel has no IPC namespace (CONFIG_IPC_NS), which ports
+need"), because the port's button segment and the isolation rely on it. A
+**user app** keeps the old behaviour: it never relied on it, and refusing
+every app over an extra namespace would be worse than running it as it
+always has; it starts without and the log says "no IPC namespace" once.
+
+Device checks (with G3's frontend and the SDL agent's `tftest --device`):
+a libretro port (2048 or prboom) and nikwi, gweled and hexahop as native
+ports: the picture, sound, buttons (L2/R2), FN's menu (states for libretro,
+Continue/Exit for native), standby (stop and continue of the whole box),
+SIGTERM and the SIGKILL escalation, save files in `saves/ports/<id>`, a
+failed core load ending RetroArch, the volume untouched after a port, and
+no "no IPC namespace" line in the log (the kernel has one now).
+
+## SDL for ports
+
+Read from the ELF headers and strings of the `ports-43` binaries and the
+ports' sources (`gweled-port/plat/`): **the native ports do not draw, play
+or read buttons through SDL.** All 26 native executables (SDL 1.2, SDL2 and
+the ones without SDL alike) use TreeFrogUI's device driver interface:
+
+- **Screen and sound:** `dlopen($TF_DRIVER)`, default
+  `/mnt/sdcard/cubegm/driver_sf3500.so`, then `video_drivers_init()` (> 0:
+  ready), `video_driver_disp_frame(rgb565, w, h, pitch_bytes)` (a frame of at
+  most 640x480, scaled by the driver), `video_driver_deinit()`,
+  `sound_driver_init(NULL, 48000, 2)` (>= 0: ready; init, deinit, init at
+  start), `sound_driver_playframe(s16, 480)` (10 ms, from the port's own
+  audio thread), `sound_driver_deinit()`. 23 executables honour `TF_DRIVER`;
+  `blockdude`, `defensemania` and `formido` only open the default path.
+- **Buttons:** SysV shared memory, `ftok("/tmp/joy_key", 'a')`, 4 bytes,
+  attached by the port (`shmget(key, 4, 0666)`, no `IPC_CREAT`), one bit a
+  button: SELECT 0, START 1, UP 2, DOWN 3, RIGHT 5, LEFT 7, L2 8, R2 9, L1 10,
+  R1 11, X 12, A 13, B 14, Y 15 (`/mnt/sdcard/frogui/keymap.txt` may move
+  them; absent on X7 Game, so these). SDL key codes are not used.
+- **SDL** only gives timers, software surfaces, SDL_ttf and SDL_image: the
+  ports run it with `SDL_VIDEODRIVER=dummy` (some `fbcon`, only so that
+  `SDL_SetVideoMode` succeeds), `SDL_AUDIODRIVER=dummy`, `SDL_NOMOUSE=1`.
+- Optional: `/tmp/tfdevice.env` (`TF_DEVICE`, `TF_PRESENT`, `TF_PANEL_W/H`,
+  `TF_DRIVER`); unset is fine (`TF_PRESENT=dispframe` or unset; anything
+  else only makes the ports log a warning).
+- DevilutionX (`diablo`) is the exception that also knows `/dev/fb1` and a
+  `driver.so`; it uses the same interface when `TF_DRIVER` is set.
+
+What X7 Game ships for them (`BR2_PACKAGE_X7_PORTS`, package `x7-ports`):
+
+- **`/usr/lib/x7-tfdriver.so`**: the driver interface on X7 Game
+  (`br2-external/package/x7-ports/src/x7-tfdriver.c`, Zlib licence since it
+  is loaded into the ports' processes). Screen: `/dev/fb0` RGB565, the frame
+  scaled to fit with its shape kept (nearest; 2x and 1:1 without lookups;
+  320x240 fills the screen, 640x360 is letterboxed), written with sequential
+  32-bit stores (the write-combined rule), two pages with `FBIOPAN_DISPLAY`
+  where the kernel offers them; frames larger than 640x480 are refused as on
+  the SF3500. The framebuffer's mode is put back at `video_driver_deinit`.
+  Sound: ALSA `default`, S16 interleaved, 60 ms in the card, `libasound.so.2`
+  loaded only when sound starts. Buttons: its constructor creates the
+  joy_key segment (or takes over one whose process died) and a thread fills
+  it from the pad's event devices (`X7 Game Gamepad` or the raw button
+  devices, `ABS_HAT0X/Y` and `BTN_DPAD_*`); FN, volume and power are not
+  passed on. The segment is removed when the library is unloaded.
+- **The libraries, at the ports' sonames, in `/usr/lib`** (nothing else on
+  the system has these sonames: no conflict): SDL 1.2.15
+  (`libSDL-1.2.so.0`; fbcon off: dummy video, ALSA/OSS audio), SDL_image
+  (`libSDL_image-1.2.so.0`, PNG and BMP), SDL_ttf (`libSDL_ttf-2.0.so.0`),
+  SDL 2.32.10 (`libSDL2-2.0.so.0`; Buildroot's package with the dummy video
+  driver put back, `x7-ports.mk`; no X11, Wayland, KMS/DRM or OpenGL; ALSA;
+  its Linux joystick), SDL2_image 2.8 (`libSDL2_image-2.0.so.0`; Buildroot's
+  built-in formats and PNG, no JPEG/TIFF/WebP), libpng 1.6 (`libpng16.so.16`,
+  `PNG16_0`), zlib (`libz.so.1`), FreeType 2.14 (`libfreetype.so.6`, no
+  HarfBuzz, Brotli or bzip2). No SDL2 framebuffer video driver: no port
+  would use it. Installed, stripped: SDL 1.2 275 KiB, SDL_image 67 KiB,
+  SDL_ttf 67 KiB, SDL2 1347 KiB, SDL2_image 200 KiB, libpng 273 KiB, zlib
+  134 KiB, FreeType 747 KiB, `x7-tfdriver.so` 70 KiB: 3179 KiB in all
+  (alsa-lib was there already).
+- **Bundled copies:** `blockdude`, `defensemania` and `hexahop` ship
+  `libSDL_ttf-2.0.so.0` next to the binary (TreeFrogUI has no system copy)
+  and their `run.sh` puts the port folder first in `LD_LIBRARY_PATH`. The
+  binaries have no RUNPATH: X7 Game's launcher leaves the port folder out of
+  the library path, so X7 Game's copy (same soname and API) is used.
+
+What `x7-launch --port` must give a native port (emulator agent):
+
+- `TF_DRIVER=/usr/lib/x7-tfdriver.so` and
+  `LD_PRELOAD=/usr/lib/x7-tfdriver.so` (the joy_key segment then exists
+  before the port's `main()`, whatever order it initialises in), and
+  `/usr/lib/x7-tfdriver.so` bound read-only at
+  `/mnt/sdcard/cubegm/driver_sf3500.so` in the box for the three binaries
+  that ignore `TF_DRIVER` (a bind keeps the inode: the same loaded copy).
+- `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_NOMOUSE=1` for every
+  native port (the SDL 1.2 ports that say `fbcon` work with dummy: they only
+  need `SDL_SetVideoMode` to succeed; dummy audio keeps SDL off the card,
+  which `x7-tfdriver.so` holds).
+- The screen, the sound card and the pad's event devices in the box,
+  including L2 and R2 (ports use them), a writable `/tmp`; best a private
+  IPC namespace (`CLONE_NEWIPC`) so that a port killed by SIGTERM leaves no
+  4-byte segment behind (the library removes it on a normal exit only).
+- Settings from `run.sh` that the ports need and `config.json` does not
+  carry (X7 Game never runs `run.sh`): the working directory (`gamedata/`
+  for `hcl`, `castleofdemon`, `skifree`, `sorr`), `HOME` (several),
+  `VIDEO_DEPTH=16` (`sorr`, `neotron-altitude`), `SF3500_MIX_RATE=44100`
+  (`sorr`, `neotron-altitude`), `DOOMWADDIR`, `SKI_ASSETS`, `ZOMBIE_DATA`,
+  `PSY_GAMEDATA`, and the loaders some `run.sh` run first (`wadloader`,
+  `quakeloader`, the Dead Mobsters and Altitude launchers with their exit
+  codes). Not `SF3500_ASPECT` (the X7 screen is 4:3). A per-port table in
+  X7 Game, or reading those few lines of `run.sh` as data, is the
+  launcher's decision.
+
+Tests (`tests/ports/run-tests.sh`): `x7-tfdriver.so`'s test build driven
+the way the ports drive it (a file as the framebuffer, a FIFO as the event
+device, the joy_key word read through `ftok`/`shmat`); the MIPS build and
+its exports; with `X7_BR_OUT`, `check-needs.sh` checks a built
+`output/target` against `port-needs.txt` (every soname, symbol version and
+unversioned symbol of the 46 ELF files of `ports-43`, from their headers;
+`gen-needs.sh` regenerates it from a new release). On the console:
+`tftest --device` (cross-built by the suite) shows colour bars and a square
+moved by the D-pad, beeps while A is held, prints the joy_key bits.

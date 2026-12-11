@@ -161,6 +161,7 @@ Continuing where you left off	从上次离开的地方继续
 Controller daemon	手柄守护进程
 Controls	操作
 Copy each game into the folder for its system on the SD card.	将每个游戏复制到 SD 卡上对应系统的文件夹中。
+Copy these files into %s on the card:	请将以下文件复制到卡上的 %s：
 Could not clear everything: %s freed	未能全部清除，已释放 %s
 Could not create the bug report	无法创建错误报告
 Could not delete %s	无法删除%s
@@ -181,6 +182,7 @@ Could not save the setting.	无法保存设置。
 Could not set the clock	无法设置时钟
 Could not start the app.	无法启动应用。
 Could not start the emulator.	无法启动模拟器。
+Could not start the port.	无法启动移植游戏。
 Counting...	正在统计...
 Crack	咔嚓
 Crash!	撞上了！
@@ -188,6 +190,7 @@ Create bug report	创建错误报告
 Creating the report...	正在创建报告...
 Cross	叉
 Customization	自定义
+Damaged port	移植游戏已损坏
 Dark mode	深色模式
 Dark mode, sleep, brightness	深色模式、休眠、亮度
 Date	日期
@@ -326,6 +329,7 @@ Last used	上次使用
 Latch	卡扣
 Left and Right pick a field, Up and Down change it	左右选择字段，上下更改数值
 Legal	法律信息
+Libretro port	libretro 移植游戏
 Lift	抬起
 Light mode	浅色模式
 List	清单
@@ -347,7 +351,9 @@ Music	音乐
 Name	名称
 name too long	名称过长
 Native Menu	原生菜单
+Native port	原生移植游戏
 Navigation	导航
+Needs game files	需要游戏文件
 Never	永不
 New best!	新纪录！
 No	否
@@ -374,6 +380,7 @@ No saves on the card	存储卡中没有存档
 No systems with games	没有含游戏的系统
 No videos on the card	存储卡中没有视频
 Non-games, unscraped files	不是游戏的内容、未抓取到的文件
+Not a port for this console	不是适用于本机的移植游戏
 Not accounted for: %s	未计入：%s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	未计入：%s。上次检查没有完成或无法读取部分文件，因此这部分空间不在任何类别中。
 Not available	不可用
@@ -428,6 +435,7 @@ Players	玩家数
 Plugged in	已连接
 PM	下午
 Pop	啵
+Ports	移植游戏
 POWER puts it to sleep; hold POWER to switch off	按 POWER 待机，长按 POWER 关机
 Preparing memory, the game starts in a few seconds...	正在准备内存，游戏将在几秒后开始……
 Press	按压
@@ -520,6 +528,7 @@ Set the time	设置时间
 Set, but not saved for the next start	已设置，但未保存供下次启动使用
 Settings	设置
 Settings reset	设置已重置
+Setup guide	设置指南
 Share of battery use	耗电占比
 Shell	外壳
 SHIFT	大写
@@ -584,6 +593,8 @@ The game file and its picture are removed from X7DATA.	游戏文件及其图片�
 The memory page could not be drawn.	无法显示内存页面。
 The memory use could not be read.	无法读取内存使用情况。
 The most it used, in %s	最高占用（%s）
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	移植游戏崩溃了（信号 %d）。日志：/share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	移植游戏因错误 %d 而停止。日志：/share/system/logs/last-game.log
 The R36S in About	关于设备中的 R36S
 The setting itself, the emulators and the games stay.	设置本身、模拟器和游戏都会保留。
 The storage page could not be drawn.	无法显示存储页面。

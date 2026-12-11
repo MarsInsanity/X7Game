@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "gfx.h"
+#include "handheld.h"
 #include "r3d.h"
 #include "scene.h"
 #include "shelf.h"
@@ -459,6 +460,16 @@ int shelf_pose(struct shelf_mesh *pm, const struct x7_mesh *src, float lean,
 	pm->m = *src;
 	pm->m.v = pm->v;
 	pm->m.t = pm->t;
+	/* a console whose shell is glass (the Ports R36S) in the Handheld
+	 * color set now; its shadow follows (shelf_shade(): solid or by the
+	 * glass's opacity). The colour changes only in Settings, and the
+	 * list views are released while another tab is up (views.c): a
+	 * change is posed anew when the page is back */
+	if (pm->m.nshell) {
+		int h = handheld_current();
+
+		x7s_shell(&pm->m, handheld_color(h), handheld_opacity8(h));
+	}
 	for (k = 0; k < 3; k++) {
 		pm->m.bmin[k] = 1e30f;
 		pm->m.bmax[k] = -1e30f;

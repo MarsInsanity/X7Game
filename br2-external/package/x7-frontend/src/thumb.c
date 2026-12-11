@@ -33,6 +33,7 @@ static struct {
 	size_t got;
 	struct timespec t0;
 } J = { .pid = -1, .fd = -1 };
+static unsigned job_no;		/* bumped by every decoder started */
 
 /* decoders killed but not reaped yet: a kill is not waited for (the frame
  * loop never blocks); they are reaped at the next call */
@@ -303,7 +304,14 @@ int thumb_start(const char *helper, const char *root, const char *rel)
 	J.fd = p[0];
 	fcntl(J.fd, F_SETFL, fcntl(J.fd, F_GETFL) | O_NONBLOCK);
 	clock_gettime(CLOCK_MONOTONIC, &J.t0);
+	if (!++job_no)
+		job_no = 1;	/* 0 stays "none" */
 	return 0;
+}
+
+unsigned thumb_job(void)
+{
+	return J.pid > 0 ? job_no : 0;
 }
 
 int thumb_poll(struct thumb *out)

@@ -15,6 +15,7 @@
 #include "launch.h"
 #include "listview.h"
 #include "main.h"
+#include "ports.h"
 #include "scenes.h"
 #include "sysconf.h"
 #include "toast.h"
@@ -457,11 +458,13 @@ static int animating;
  * goes when the selection moves to another one (carousel or list), so it
  * never seems to say it of the next game. The game it came on is the one
  * picked the first frame it is seen. */
+static int why_toast(const char *t);
+
 static void unsupported_toast_follow(void)
 {
 	static int on_sys = -1, on_game = -1;
 
-	if (!toast[0] || strcmp(toast, views_unsupported_text())) {
+	if (!toast[0] || !why_toast(toast)) {
 		on_sys = -1;
 		return;
 	}
@@ -611,4 +614,38 @@ void views_game_look(struct r3d_item *it, int sys, int game)
 const char *views_unsupported_text(void)
 {
 	return T("Not supported on this console");
+}
+
+const char *views_game_note(const struct ggame *g)
+{
+	const char *n = ports_note(g);
+
+	if (n)
+		return n;
+	return (g->meta.flags & GMETA_UNSUPPORTED) ?
+		views_unsupported_text() : NULL;
+}
+
+const char *views_game_why(int sys, int game)
+{
+	const struct ggame *g;
+	const char *n;
+	int k = 0;
+
+	if (sys == cur_sys && cur_games && game >= 0 && game < cur_ngames)
+		g = &cur_games[game];
+	else if (!(g = games_list(sys, &k)) || game < 0 || game >= k)
+		return views_unsupported_text();
+	else
+		g = &g[game];
+	n = views_game_note(g);
+	return n ? n : views_unsupported_text();
+}
+
+/* a toast that says why a greyed game does not start */
+static int why_toast(const char *t)
+{
+	return !strcmp(t, views_unsupported_text()) ||
+	       !strcmp(t, T("Not a port for this console")) ||
+	       !strcmp(t, T("Damaged port"));
 }

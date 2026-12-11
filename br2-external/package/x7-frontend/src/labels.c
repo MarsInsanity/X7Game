@@ -6,9 +6,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "games.h"
 #include "labels.h"
+#include "ports.h"
+#include "thumb.h"
 #include "tint.h"
 
 struct label_slot lslot[LABELS];
@@ -37,6 +40,128 @@ int games_label_auto(int i, int g, uint16_t *out)
 }
 
 /* ---------------------------------------------------------- the labels */
+
+static void label_put(int si, int g, uint16_t *px, int w, int h);
+
+/* ------------------------------------------------- a port's box art */
+
+/* A port's boxart.png comes from the card like a photo: x7-thumb decodes
+ * it (thumb.h), the frontend never does. One at a time, and only while the
+ * decoder is free (Storage's photo preview is never dropped for it); the
+ * loaders call games_label_load() every frame while a label is not there
+ * yet, which polls it. The picture (at most THUMB_W x THUMB_H, its shape
+ * kept) is the port's label then */
+static struct {
+	unsigned job;		/* thumb_job() of ours, 0 none */
+	int si;			/* the system (own index) and the game's */
+	char file[512];		/* file: found again by it once it is done
+				   (its list may be built again meanwhile) */
+} pa;
+static struct thumb *pa_pic;
+
+static int find_game(int si, const char *file)
+{
+	int g;
+
+	if (si < 0 || si >= G_MAX_SYSTEMS || !lists[si])
+		return -1;
+	for (g = 0; g < listn[si]; g++)
+		if (!strcmp(lists[si][g].file, file))
+			return g;
+	return -1;
+}
+
+/* our decoder's answer, if it came: 1 the game (si, g) got its picture
+ * from it, else 0 */
+static int port_art_poll(int si, int g)
+{
+	int r, k, got = 0;
+
+	if (!pa.job)
+		return 0;
+	if (thumb_job() != pa.job) {
+		/* dropped for Storage's photo: asked for again later */
+		pa.job = 0;
+		return 0;
+	}
+	r = thumb_poll(pa_pic);
+#ifdef X7_HEADLESS
+	/* the test build: as Storage's previews (X7FE_THUMB_WAIT) */
+	if (getenv("X7FE_THUMB_WAIT"))
+		while (r == THUMB_WAIT) {
+			usleep(2000);
+			r = thumb_poll(pa_pic);
+		}
+#endif
+	if (r == THUMB_WAIT)
+		return 0;
+	pa.job = 0;
+	k = find_game(pa.si, pa.file);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: port art %s %dx%d %s\n",
+		r == THUMB_DONE ? "done" : "none",
+		r == THUMB_DONE ? pa_pic->w : 0,
+		r == THUMB_DONE ? pa_pic->h : 0, pa.file);
+#endif
+	if (k < 0)
+		return 0;
+	if (r == THUMB_DONE) {
+		size_t sz = (size_t)pa_pic->w * pa_pic->h * 2;
+		uint16_t *px = malloc(sz);
+
+		if (!px)
+			return 0;	/* no memory: tried again later */
+		memcpy(px, pa_pic->px, sz);
+		label_put(pa.si, k, px, pa_pic->w, pa_pic->h);
+		got = pa.si == si && k == g;
+	} else {
+		lists[pa.si][k].label_missing = 1;	/* no picture */
+	}
+	return got;
+}
+
+static int port_art_load(int si, int g, struct ggame *gg)
+{
+	char tmp[300], root[600], rel[64], helper[600], id[40];
+
+	if (port_art_poll(si, g))
+		return 1;
+	if (pa.job || thumb_busy())
+		return 0;	/* ours for another port, or Storage's */
+	if (ports_id(gg, id, sizeof(id)) ||
+	    snprintf(rel, sizeof(rel), "%s/%s", id, PORTS_ART) >=
+	    (int)sizeof(rel))
+		goto none;
+	if (!pa_pic && !(pa_pic = malloc(sizeof(*pa_pic))))
+		return 0;
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, PORTS_FOLDER);
+	path_of(root, sizeof(root), tmp);
+	path_of(helper, sizeof(helper), THUMB_HELPER);
+	/* opened a part of the path at a time under the ports folder, no
+	 * link followed (thumb.c); no decoder, no file: no picture */
+	if (thumb_start(helper, root, rel))
+		goto none;
+	pa.job = thumb_job();
+	pa.si = si;
+	snprintf(pa.file, sizeof(pa.file), "%s", gg->file);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: port art start %s\n", rel);
+#endif
+	return port_art_poll(si, g);
+none:
+	gg->label_missing = 1;
+	return 0;
+}
+
+/* a launch frees the cache: our decoder goes with it */
+static void port_art_drop(void)
+{
+	if (pa.job && thumb_job() == pa.job)
+		thumb_cancel();
+	pa.job = 0;
+	free(pa_pic);
+	pa_pic = NULL;
+}
 
 int games_label_state(int i, int g)
 {
@@ -83,8 +208,7 @@ int games_label_load(int i, int g)
 	struct ggame *gg;
 	uint8_t head[8];
 	uint16_t *px;
-	uint16_t auto_c = 0;
-	int w, h, j, k, st, si, auto_ok;
+	int w, h, st, si;
 	long size;
 	FILE *f;
 
@@ -98,6 +222,8 @@ int games_label_load(int i, int g)
 	si = shown[i];
 	s = games_get(i);
 	gg = &lists[si][g];
+	if (gg->port)
+		return port_art_load(si, g, gg);
 
 	/* the key is the game's entry name in the system folder: the rom
 	 * file name with its extension, or the sub-folder's name */
@@ -157,6 +283,21 @@ int games_label_load(int i, int g)
 	}
 	fclose(f);
 
+	label_put(si, g, px, w, h);
+	return 1;
+
+missing:
+	gg->label_missing = 1;	/* not tried again until opened again */
+	return 0;
+}
+
+/* a picture into the cache as the label of the game g of the system si
+ * (its own index); px is the cache's now */
+static void label_put(int si, int g, uint16_t *px, int w, int h)
+{
+	uint16_t auto_c = 0;
+	int j, k, auto_ok;
+
 	/* the automatic colour is read once, here */
 	auto_ok = tint_from_picture(px, w, h, &auto_c);
 
@@ -181,17 +322,13 @@ int games_label_load(int i, int g)
 	lslot[j].auto_ok = auto_ok;
 	lslot[j].used = ++lclock;
 	games_label_gen++;	/* new pixels, maybe at a freed one's address */
-	return 1;
-
-missing:
-	gg->label_missing = 1;	/* not tried again until opened again */
-	return 0;
 }
 
 void games_label_free(void)
 {
 	int j;
 
+	port_art_drop();
 	for (j = 0; j < LABELS; j++)
 		if (lslot[j].live) {
 			free(lslot[j].px);

@@ -156,6 +156,10 @@ EXPECT.update({
 # ---- Security's PIN rows, the start-up switch and its two questions
 # (secpage.c's ask dialog, mirrored as the removal's)
 EXPECT.update({
+    'ports-home': 'mirrored',
+    'ports-list': 'mirrored',
+    'ports-diablo': 'mirrored',
+    'ports-needs': 'mirrored',
     'sec2-page': 'mirrored',
     'sec2-boot-pin': 'mirrored',
     'sec2-ask-child': 'mirrored',
@@ -224,6 +228,12 @@ ALLOW = {
     'lists-hlist-page': [SHELF_3D],
     'lists-glist': [SHELF_3D],
     'lists-glist-down': [SHELF_3D],
+    # the Ports system: its model (an R36S) on Home, the port's microSD
+    # card on the list's shelf (the box art on it is a picture, not
+    # flipped)
+    'ports-home': [CAROUSEL_3D],
+    'ports-list': [SHELF_3D],
+    'ports-diablo': [SHELF_3D],
 }
 
 # ---- B4: the usage pages (docs/RTL-PLAN.md 2.1, 2.5) ----

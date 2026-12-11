@@ -105,7 +105,7 @@ devices)
 	is "fb0 owner and mode" "$(stat -c %u:%g:%a /dev/fb0)" "$uid:$uid:600"
 	t "write fb0" sh -c 'echo > /dev/fb0'
 	t "pcm node" test -c /dev/snd/pcmC0D0p
-	t "mixer node" test -c /dev/snd/controlC0
+	n "no mixer node with audio alone (a setting left behind)" test -e /dev/snd/controlC0
 	n "a non-pad input node" test -e /dev/input/event99
 	echo "R done"
 	;;

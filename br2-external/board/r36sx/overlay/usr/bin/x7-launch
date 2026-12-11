@@ -23,6 +23,16 @@
 #   emulators' own menus load any game: never for a child; their games go
 #   on), 125 the box could not be built,
 #   126 the entry could not be executed; else the app's own exit status.
+# A port from the SD card (X7DATA/roms/ports/<id>, docs/PORTS-PLAN.md), a
+# libretro core in RetroArch or a native program, both in x7-sandbox:
+#                     x7-launch --port <id>
+#   exit 6 child mode does not allow it, 7 the port is invalid (its
+#   config.json, x7-portcfg says why), 8 its game files are missing; these
+#   three (and 3) come before /run/x7-emu.port is written, so a port's own
+#   exit status of 6-8 is told apart by that file being there. Exit 4 (a
+#   game or an app is already running, whatever it is) touches nothing:
+#   the running port's /run/x7-emu.port stays, and /run/x7-emu.port after
+#   a 4 is the running one's, not this launch's.
 # The emulator's output goes to /share/system/logs/last-game.log
 # (/tmp/x7-system/logs/last-game.log when the data partition is missing, or
 # nowhere if the log can't be written).
@@ -36,7 +46,16 @@ rom=$2
 app=
 reset=
 userapp=
-if test "$emu" = --userapp; then
+port=
+if test "$emu" = --port; then
+	port=$2
+	emu=
+	rom=
+	if test -z "$port"; then
+		echo "usage: x7-launch --port <id>" >&2
+		exit 2
+	fi
+elif test "$emu" = --userapp; then
 	userapp=$2
 	emu=
 	rom=
@@ -78,6 +97,7 @@ elif test -z "$emu" || test -z "$rom"; then
 	echo "       x7-launch --app retroarch|pcsx4all" >&2
 	echo "       x7-launch --reset-config retroarch" >&2
 	echo "       x7-launch --userapp <id>" >&2
+	echo "       x7-launch --port <id>" >&2
 	exit 2
 fi
 
@@ -108,6 +128,11 @@ if pidof retroarch pcsx4all >/dev/null || app_running; then
 	echo 'X7 Game: a game is already running' >&2
 	exit 4
 fi
+# A port's file: what the last port left says nothing about this one (the
+# frontend tells a refusal from the port's own exit status by it). After
+# the check above: a second start that is refused (exit 4) must not wipe
+# the running port's.
+test -n "$port" && rm -f /run/x7-emu.port 2>/dev/null
 
 if mountpoint -q /share; then
 	SYS=/share/system
@@ -616,14 +641,124 @@ EOF
 	esac
 fi
 
+# --- a port: its config.json through x7-portcfg ---------------------------
+PORTCFG=/usr/bin/x7-portcfg
+# what each native port's run.sh sets, as data (the file says how)
+PORTS_TABLE=/usr/share/x7game/ports.txt
+
+# Before the log of this launch exists, as for a user app; status 6, 7 or 8
+pt_refuse() {	# <exit status> <reason>
+	mkdir -p "$SYS/logs" 2>/dev/null
+	echo "X7 Game: port $port: $2" >&2
+	{
+		echo "X7 Game: port $port: not started: $2"
+		date
+	} > "$SYS/logs/last-game.log" 2>/dev/null
+	exit "$1"
+}
+
+# Child mode's lists for a port, as the frontend reads them (security.c):
+# the system is "ports", the game "ports/<id>"; "mode=allow" lets only
+# what is listed through, otherwise ("block") what is listed is kept out.
+# No security file: nothing is listed. One that exists but cannot be read
+# lets nothing through.
+pt_child_allows() {
+	f=$UA_BOOT/security
+	test -e "$f" || test -L "$f" || return 0
+	{ test -f "$f" && test ! -L "$f" && test -r "$f"; } || return 1
+	LC_ALL=C awk -v g="ports/$port" '
+	{
+		sub(/\r$/, "")
+		sub(/^[ \t]+/, "")
+		if (substr($0, 1, 1) == "#")
+			next
+		eq = index($0, "=")
+		if (!eq)
+			next
+		k = substr($0, 1, eq - 1)
+		v = substr($0, eq + 1)
+		if (k == "mode" && (v == "allow" || v == "block"))
+			mode = v
+		else if (k == "block_sys" && v == "ports")
+			bsys = 1
+		else if (k == "block_game" && v == g)
+			bgame = 1
+		else if (k == "allow_sys" && v == "ports")
+			asys = 1
+		else if (k == "allow_game" && v == g)
+			agame = 1
+		else if (k == "allow_hide_game" && v == g)
+			ahide = 1
+	}
+	END {
+		if (mode == "allow")
+			exit !(!ahide && (asys || agame))
+		exit (bsys || bgame)
+	}' "$f" 2>/dev/null
+}
+
+if test -n "$port"; then
+	# the id rule (x7-portcfg's and x7-sandbox's): 1-32 of a-z 0-9 . _ -,
+	# not starting with . or -, no "..", not ending with .
+	case "$port" in
+	[.-]*|*[!a-z0-9._-]*|*..*|*.)
+		pt_refuse 7 "the id is not 1-32 of a-z 0-9 . _ -" ;;
+	esac
+	test ${#port} -le 32 || pt_refuse 7 "the id is longer than 32"
+	mountpoint -q /share || pt_refuse 3 "no data partition at /share"
+	# x7-portcfg checks config.json, the paths and the binary, and says
+	# what it found one "key=value" per line; no value holds a line break,
+	# and none is ever evaluated
+	pt_out=$("$PORTCFG" --root /share "$port" 2>/dev/null)
+	pt_rc=$?
+	pt_result= pt_reason= pt_name= pt_type= pt_bin= pt_content=
+	pt_argc=0 pt_n=0 pt_missing=
+	pt_a1= pt_a2= pt_a3= pt_a4= pt_a5= pt_a6= pt_a7= pt_a8=
+	while IFS= read -r line; do
+		case "$line" in
+		result=*) pt_result=${line#result=} ;;
+		reason=*) pt_reason=${line#reason=} ;;
+		name=*) pt_name=${line#name=} ;;
+		type=*) pt_type=${line#type=} ;;
+		binary=*) pt_bin=${line#binary=} ;;
+		content=*) pt_content=${line#content=} ;;
+		argc=*) pt_argc=${line#argc=} ;;
+		missing=*) pt_missing=$pt_missing${pt_missing:+, }${line#missing=} ;;
+		arg=*)
+			pt_n=$((pt_n + 1))
+			v=${line#arg=}
+			case $pt_n in
+			1) pt_a1=$v ;; 2) pt_a2=$v ;; 3) pt_a3=$v ;; 4) pt_a4=$v ;;
+			5) pt_a5=$v ;; 6) pt_a6=$v ;; 7) pt_a7=$v ;; 8) pt_a8=$v ;;
+			esac
+			;;
+		esac
+	done <<EOF
+$pt_out
+EOF
+	case "$pt_rc:$pt_result" in
+	0:ok) ;;
+	2:missing) pt_refuse 8 "game files missing: ${pt_missing:-?}" ;;
+	1:invalid) pt_refuse 7 "${pt_reason:-invalid config.json}" ;;
+	3:arch) pt_refuse 7 "not a port for this console: ${pt_reason:-?}" ;;
+	*) pt_refuse 7 "config.json could not be checked (x7-portcfg status $pt_rc)" ;;
+	esac
+	case "$pt_type" in
+	native|libretro) ;;
+	*) pt_refuse 7 "no launch type" ;;
+	esac
+	test -n "$pt_bin" && test "$pt_argc" = "$pt_n" && test "$pt_n" -le 8 ||
+		pt_refuse 7 "x7-portcfg's answer is not complete"
+fi
+
 # What the last game or app left about itself (and its command FIFO) goes
 # now, not after the wait below, so that nobody takes it for this game's.
 # The two .tmp files are what x7-sandbox leaves only when it dies between a
 # write and its rename (the pid hand-over, the request relay). Not
 # /run/x7-display.req.app itself: x7-hwmon takes it within 0.5 s, and a
 # brightness an app asked for just before quitting may still be on its way.
-rm -f /run/x7-emu.* /run/x7-profile.cfg "$APP_PID" "$APP_PID.tmp" \
-	/run/x7-display.req.app.tmp 2>/dev/null
+rm -f /run/x7-emu.* /run/x7-profile.cfg /run/x7-port.cfg "$APP_PID" \
+	"$APP_PID.tmp" /run/x7-display.req.app.tmp 2>/dev/null
 
 # The AVP memory (S40x7ram) reaches Linux only some 15-20 s after start-up;
 # a game started before that has about 38 MiB instead of 117. Wait for it,
@@ -691,12 +826,19 @@ if test -n "$app" && child_mode; then
 	} > "$SYS/logs/last-game.log" 2>/dev/null
 	exit 6
 fi
+# A port in child mode: the parent's lists decide, as for a game
+if test -n "$port" && child_mode && ! pt_child_allows; then
+	pt_refuse 6 "not available in child mode"
+fi
 
 # (the outer 2>/dev/null keeps a failed redirection's message off tty1)
 {
 	{
 		if test -n "$userapp"; then
 			echo "X7 Game: user app $userapp${profile:+ (save profile $profile)}"
+		elif test -n "$port"; then
+			printf 'X7 Game: port %s (%s): %s%s\n' "$port" "$pt_type" \
+				"$pt_name" "${profile:+ (save profile $profile)}"
 		elif test -n "$app"; then
 			echo "X7 Game: app $app${profile:+ (save profile $profile)}"
 		else
@@ -805,6 +947,169 @@ fi
 # x7-sandbox puts its child's pid there instead, the x7-sandbox that leads
 # the app's session - app_running() still finds an x7-sandbox), then the
 # box. stdin, the log and the session are set up as for a game.
+# Child mode's RetroArch: the lines that keep its own menu shut (see the
+# RetroArch case below for why each is there)
+ra_lock_lines() {
+	echo 'config_save_on_exit = "false"'
+	for b in menu_toggle close_content; do
+		echo "input_${b} = \"nul\""
+		echo "input_${b}_btn = \"nul\""
+		echo "input_${b}_axis = \"nul\""
+		echo "input_${b}_mbtn = \"nul\""
+	done
+	echo 'input_menu_toggle_gamepad_combo = "0"'
+	echo 'input_autodetect_enable = "false"'
+	echo 'quit_on_close_content = "1"'
+	echo 'load_dummy_on_core_shutdown = "false"'
+	echo 'pause_on_disconnect = "false"'
+	echo 'network_cmd_enable = "false"'
+	echo 'menu_show_load_content = "false"'
+	echo 'menu_show_load_core = "false"'
+	echo 'content_show_history = "false"'
+	echo 'content_show_playlists = "false"'
+}
+
+# The user's copy of the defaults (RetroArch saves menu changes into it),
+# checked before every start; sets CFG. A bad copy is replaced through a
+# temporary file, so a full card can't leave a half-written one in its
+# place. If even that fails, RetroArch gets the read-only defaults: without
+# a readable --config it ignores --appendconfig and shows no picture, and
+# with an empty one no button works, not even quit.
+ra_user_config() {
+	RA=$SYS/retroarch
+	mkdir -p "$RA/cache" "$RA/logs" "$RA/remaps" "$RA/playlists" 2>/dev/null
+	DEF=/usr/share/x7game/retroarch.cfg
+	CFG=$RA/retroarch.cfg
+	# X7 Game's starting core options (automatic frameskip for the heavier
+	# systems), copied once; RetroArch keeps each core's own after that
+	test -s "$RA/retroarch-core-options.cfg" ||
+		cp /usr/share/x7game/retroarch-core-options.cfg "$RA/retroarch-core-options.cfg" 2>> "$LOG"
+	# X7 Game's defaults have a version number. When an update changes them
+	# (buttons, audio...), the user's copy is kept as retroarch.cfg.old and
+	# the new defaults are copied below (RetroArch drops comments when it
+	# saves, so the version lives in its own file).
+	defver=
+	userver=
+	read -r defver 2>/dev/null < /usr/share/x7game/retroarch-defaults.version
+	read -r userver 2>/dev/null < "$RA/defaults.version"
+	if test -n "$defver" && test "$defver" != "$userver"; then
+		if test -f "$CFG" && mv -f "$CFG" "$CFG.old" 2>> "$LOG"; then
+			echo "X7 Game: new RetroArch defaults (version $defver): the old settings are in $CFG.old" >> "$LOG"
+		fi
+		echo "$defver" > "$RA/defaults.version" 2>> "$LOG"
+	fi
+	if ! cfg_ok "$CFG"; then
+		echo "X7 Game: $CFG missing or damaged: copying the defaults" >> "$LOG"
+		cp "$DEF" "$CFG.new" 2>> "$LOG" && mv -f "$CFG.new" "$CFG" 2>> "$LOG"
+		if ! cfg_ok "$CFG"; then
+			rm -f "$CFG.new" 2>/dev/null
+			echo "X7 Game: could not write $CFG: using $DEF, menu changes will not be kept" >> "$LOG"
+			CFG=$DEF
+		fi
+	fi
+}
+
+# A port: x7-sandbox runs it as "apps" (the core or program is code from
+# the card), with its folder and its save folder; the pid and the id are
+# written as for a user app, plus /run/x7-emu.port (id= and type=) for the
+# frontend's in-game menu: a libretro port is a RetroArch game there (save
+# states, cheats), a native one an app (Continue, Exit). Not
+# /run/x7-emu.app: that would make the menu leave the states out.
+if test -n "$port"; then
+	PT_DIR=/share/roms/ports/$port
+	if test -n "$profile"; then
+		PT_SAVES=$DATA/saves-$profile/ports/$port
+	else
+		PT_SAVES=$DATA/saves/ports/$port
+	fi
+	echo "X7 Game: port $port: $pt_type, ${pt_bin}${pt_content:+ with $pt_content}" >> "$LOG"
+	set -- --port "$pt_type"
+	test -n "$profile" && set -- "$@" --saves-profile "$profile"
+	if test "$pt_type" = libretro; then
+		ra_user_config
+		ra_which=user
+		test "$CFG" = "$DEF" && ra_which=default
+		# RetroArch's folders for this port, over the user's config and
+		# the fixed one (the last appended file wins): its saves,
+		# states, screenshots, core options, remaps and cheats in the
+		# save folder, its system files in its own folder (where the
+		# collection's cores look for them), nothing in the user's
+		# RetroArch folder, which the box does not show, and nothing
+		# saved on quit (the box holds a copy of the config)
+		if ! {
+			echo "# X7 Game: port $port${profile:+, save profile $profile}, made by x7-launch"
+			echo 'config_save_on_exit = "false"'
+			echo "savefile_directory = \"$PT_SAVES\""
+			echo "savestate_directory = \"$PT_SAVES\""
+			echo "screenshot_directory = \"$PT_SAVES/screenshots\""
+			echo "system_directory = \"$PT_DIR\""
+			echo "core_options_path = \"$PT_SAVES/retroarch-core-options.cfg\""
+			echo "input_remapping_directory = \"$PT_SAVES/remaps\""
+			echo "playlist_directory = \"$PT_SAVES/playlists\""
+			echo "content_history_path = \"$PT_SAVES/content_history.lpl\""
+			echo 'history_list_enable = "false"'
+			echo 'cache_directory = "/tmp"'
+			echo "log_dir = \"$PT_SAVES/logs\""
+			echo "rgui_config_directory = \"$PT_SAVES\""
+			echo "rgui_browser_directory = \"$PT_DIR\""
+			echo "cheat_database_path = \"$PT_SAVES/cheats\""
+			if child_mode; then
+				ra_lock_lines
+			fi
+		} > /run/x7-port.cfg 2>> "$LOG"; then
+			echo "X7 Game: cannot write /run/x7-port.cfg: not starting" >> "$LOG"
+			exit 3
+		fi
+		set -- "$@" --ra-config "$ra_which" -- "$port" "$pt_bin"
+		test -n "$pt_content" && set -- "$@" "$pt_content"
+	else
+		# X7 Game's table: this port's lines, {port} made its folder;
+		# x7-sandbox checks every value again
+		pt_set=$(LC_ALL=C awk -v id="$port" -v pd="$PT_DIR" '
+			{ sub(/\r$/, "") }
+			/^[ \t]*(#|$)/ || $1 != id { next }
+			{
+				v = $0
+				sub(/^[ \t]*[^ \t]+[ \t]+/, "", v)
+				gsub(/[{]port[}]/, pd, v)
+				print v
+			}' "$PORTS_TABLE" 2>/dev/null)
+		pt_targs=
+		while IFS= read -r line; do
+			case "$line" in
+			cwd=*) set -- "$@" --cwd "${line#cwd=}" ;;
+			home=*) set -- "$@" --home "${line#home=}" ;;
+			mkdir=*) set -- "$@" --mkdir "${line#mkdir=}" ;;
+			env=*) set -- "$@" --env "${line#env=}" ;;
+			args=*) pt_targs=${line#args=} ;;
+			esac
+		done <<EOF
+$pt_set
+EOF
+		test -n "$pt_set" &&
+			echo "X7 Game: port $port: X7 Game's settings: $(printf '%s' "$pt_set" | tr '\n' ' ')" >> "$LOG"
+		set -- "$@" -- "$port" "$pt_bin"
+		if test "$pt_n" -gt 0; then
+			n=0
+			for a in "$pt_a1" "$pt_a2" "$pt_a3" "$pt_a4" "$pt_a5" "$pt_a6" \
+				"$pt_a7" "$pt_a8"; do
+				n=$((n + 1))
+				test "$n" -le "$pt_n" && set -- "$@" "$a"
+			done
+		else
+			# the table's words (config.json gives none); no globbing
+			set -f
+			for a in $pt_targs; do
+				set -- "$@" "$a"
+			done
+			set +f
+		fi
+	fi
+	echo $$ > "$APP_PID" 2>/dev/null
+	printf 'id=%s\ntype=%s\n' "$port" "$pt_type" > /run/x7-emu.port 2>/dev/null
+	exec "$SANDBOX" "$@" 0<> "$IN" >> "$LOG" 2>&1
+fi
+
 if test -n "$userapp"; then
 	echo "$userapp" > /run/x7-emu.app 2>/dev/null
 	echo $$ > "$APP_PID" 2>/dev/null
@@ -846,9 +1151,7 @@ pcsx4all)
 			exit 3
 		fi
 	fi
-	RA=$SYS/retroarch
-	mkdir -p "$RA/cache" "$RA/logs" "$RA/remaps" "$RA/playlists" \
-		/share/saves /share/screenshots /share/bios /share/cheats 2>/dev/null
+	mkdir -p /share/saves /share/screenshots /share/bios /share/cheats 2>/dev/null
 	# A child profile keeps its saves and states away from the parent's:
 	# same layout, another root. The profile config comes after the fixed
 	# one, and RetroArch takes an appended file's keys over the main
@@ -884,23 +1187,7 @@ pcsx4all)
 				echo "screenshot_directory = \"$PROFILE_SAVES/screenshots\""
 			fi
 			if test -n "$child"; then
-				echo 'config_save_on_exit = "false"'
-				for b in menu_toggle close_content; do
-					echo "input_${b} = \"nul\""
-					echo "input_${b}_btn = \"nul\""
-					echo "input_${b}_axis = \"nul\""
-					echo "input_${b}_mbtn = \"nul\""
-				done
-				echo 'input_menu_toggle_gamepad_combo = "0"'
-				echo 'input_autodetect_enable = "false"'
-				echo 'quit_on_close_content = "1"'
-				echo 'load_dummy_on_core_shutdown = "false"'
-				echo 'pause_on_disconnect = "false"'
-				echo 'network_cmd_enable = "false"'
-				echo 'menu_show_load_content = "false"'
-				echo 'menu_show_load_core = "false"'
-				echo 'content_show_history = "false"'
-				echo 'content_show_playlists = "false"'
+				ra_lock_lines
 			fi
 		} > /run/x7-profile.cfg 2>> "$LOG"; then
 			echo "X7 Game: cannot write /run/x7-profile.cfg: not starting with the parent's saves or open to the menu" >> "$LOG"
@@ -908,41 +1195,7 @@ pcsx4all)
 		fi
 		APPEND=$APPEND"|/run/x7-profile.cfg"
 	fi
-	# The user's copy of the defaults (RetroArch saves menu changes into it),
-	# checked before every start. A bad copy is replaced through a temporary
-	# file, so a full card can't leave a half-written one in its place. If
-	# even that fails, RetroArch gets the read-only defaults: without a
-	# readable --config it ignores --appendconfig and shows no picture, and
-	# with an empty one no button works, not even quit.
-	DEF=/usr/share/x7game/retroarch.cfg
-	CFG=$RA/retroarch.cfg
-	# X7 Game's starting core options (automatic frameskip for the heavier
-	# systems), copied once; RetroArch keeps each core's own after that
-	test -s "$RA/retroarch-core-options.cfg" ||
-		cp /usr/share/x7game/retroarch-core-options.cfg "$RA/retroarch-core-options.cfg" 2>> "$LOG"
-	# X7 Game's defaults have a version number. When an update changes them
-	# (buttons, audio...), the user's copy is kept as retroarch.cfg.old and
-	# the new defaults are copied below (RetroArch drops comments when it
-	# saves, so the version lives in its own file).
-	defver=
-	userver=
-	read -r defver 2>/dev/null < /usr/share/x7game/retroarch-defaults.version
-	read -r userver 2>/dev/null < "$RA/defaults.version"
-	if test -n "$defver" && test "$defver" != "$userver"; then
-		if test -f "$CFG" && mv -f "$CFG" "$CFG.old" 2>> "$LOG"; then
-			echo "X7 Game: new RetroArch defaults (version $defver): the old settings are in $CFG.old" >> "$LOG"
-		fi
-		echo "$defver" > "$RA/defaults.version" 2>> "$LOG"
-	fi
-	if ! cfg_ok "$CFG"; then
-		echo "X7 Game: $CFG missing or damaged: copying the defaults" >> "$LOG"
-		cp "$DEF" "$CFG.new" 2>> "$LOG" && mv -f "$CFG.new" "$CFG" 2>> "$LOG"
-		if ! cfg_ok "$CFG"; then
-			rm -f "$CFG.new" 2>/dev/null
-			echo "X7 Game: could not write $CFG: using $DEF, menu changes will not be kept" >> "$LOG"
-			CFG=$DEF
-		fi
-	fi
+	ra_user_config
 	if test -n "$app"; then
 		# --menu: no core and no content, so RetroArch opens its own
 		# menu (the same config as a game, so changes made there are

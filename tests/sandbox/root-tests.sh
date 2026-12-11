@@ -51,6 +51,7 @@ cleanup() {
 	pkill -9 -u "$TUID" 2> /dev/null
 	pkill -9 -f 'sleep 4343' 2> /dev/null
 	pkill -9 -f "$T/share/apps/probe/run.sh" 2> /dev/null
+	[ -n "${SHM_OUT:-}" ] && ipcrm -m "$SHM_OUT" 2> /dev/null
 	umount -l "$T/share" "$T/fat27" 2> /dev/null
 	rm -rf "$T" /tmp/x7sb-host-marker
 	# (a process that kept descriptor 9 must not hold the next run up)
@@ -109,6 +110,7 @@ touch /tmp/x7sb-host-marker
 # real evdev devices through uinput, when there is one: the virtual pad
 # (must stay out), a plain pad (in), a pad with FN (out)
 PAD_IN=
+PAD_VIRT=
 why="no /dev/uinput"
 if [ -c /dev/uinput ]; then
 	why="mkpad did not build"
@@ -124,6 +126,7 @@ if [ -c /dev/uinput ]; then
 		while IFS="$(printf '\t')" read -r name dev ev; do
 			mknod "$T/realdev/input/$ev" c "${dev%%:*}" "${dev##*:}" 2>> "$T/pads.err"
 			[ "$name" = "test pad" ] && PAD_IN=$ev
+			[ "$name" = "X7 Game Gamepad" ] && PAD_VIRT=$ev
 		done < "$T/pads"
 	fi
 fi
@@ -566,6 +569,375 @@ ln -s /etc "$S2/roms"
 box --area games:ro -- probe run.sh
 refused "a storage area that is a link" "open .*roms"
 SB=$T/x7-sandbox
+
+echo "== ports: x7-sandbox --port =="
+# The test build takes this machine's programs for the console's (the
+# box checks a port's ELF), and a stand-in for RetroArch. The ports are
+# on the FAT32 test card; the links test uses the second tree.
+HM=$(od -An -tu2 -j18 -N2 /bin/sh | tr -d ' ')
+HC=$(od -An -tu1 -j4 -N1 /bin/sh | tr -d ' ')
+build_port() {	# build_port <out> <share> [extra gcc flags]
+	gcc -std=gnu11 -Wall -Wextra -O2 ${3:-} \
+		-DSB_SHARE="\"$2\"" -DSB_BOOT="\"$T/boot\"" -DSB_RUN="\"$T/run\"" \
+		-DSB_DEVSRC="\"$T/realdev\"" -DAPP_UID="$TUID" -DAPP_GID="$TUID" \
+		-DSB_ELF_MACHINE="$HM" -DSB_ELF_CLASS="$HC" \
+		-DSB_RETROARCH="\"$T/fake-retroarch\"" -DSB_USRSHARE="\"$T/usrshare\"" \
+		-DSB_TFDRIVER="\"$T/x7-tfdriver.so\"" -DSB_MNT="\"$T/mnt\"" \
+		-o "$1" "$SRC"
+}
+# the ports' driver: a shared object of this machine (it is preloaded)
+mkdir -p "$T/mnt"
+echo 'int x7_tfdriver_test;' > "$T/tf.c"
+gcc -shared -fPIC -o "$T/x7-tfdriver.so" "$T/tf.c" || bad "the test driver"
+# a shared memory segment of the system's, which no box may see
+SHM_OUT=$(ipcmk -M 4 2> /dev/null | awk '{ print $NF }')
+build_port "$T/x7-sandbox-port" "$S" || bad "the port test build"
+PSB=$T/x7-sandbox-port
+PNAT=$S/roms/ports/nat
+PLR=$S/roms/ports/lr
+mkdir -p "$PNAT/bin" "$PLR/data" "$S/system/retroarch" "$T/usrshare/x7game"
+# the native port's program: execs the probe in its folder with its
+# arguments; the libretro port's core: a shared object of this machine
+cat > "$T/portbin.c" <<'EOF'
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+int main(int argc, char **argv)
+{
+	char p[4200], *av[16];
+	int i, n = 0;
+
+	snprintf(p, sizeof(p), "%s/portprobe.sh", getenv("X7_PORT_DIR"));
+	av[n++] = "sh";
+	av[n++] = p;
+	for (i = 1; i < argc && n < 15; i++)
+		av[n++] = argv[i];
+	av[n] = NULL;
+	execv("/bin/sh", av);
+	return 126;
+}
+EOF
+gcc -std=gnu11 -O2 -o "$PNAT/bin/nat" "$T/portbin.c" 2>> "$T/build.err" ||
+	bad "the native port's test program"
+cp "$HERE/portprobe.sh" "$PNAT/portprobe.sh"
+cp "$HERE/portprobe.sh" "$T/portprobe.sh"
+echo 'int x7_test;' > "$T/core.c"
+gcc -shared -fPIC -o "$PLR/core.so" "$T/core.c" || bad "the test core"
+echo game > "$PLR/data/game.dat"
+printf '#!/bin/sh\nexec /bin/sh %s/portprobe.sh retroarch %s %s "$@"\n' "$T" "$T" "$TUID" \
+	> "$T/fake-retroarch"
+chmod 755 "$T/fake-retroarch"
+# the user's RetroArch config, with the secrets it can hold (and the
+# spellings a later RetroArch or a hand edit may use), and what must stay
+cat > "$S/system/retroarch/retroarch.cfg" <<'EOF'
+x7test = "user"
+audio_latency = "64"
+cheevos_username = "bob"
+cheevos_password = "hunter2"
+cheevos_token = "tok"
+netplay_password = "np"
+  Netplay_Spectate_Password	=	"sp"
+webdav_username = "w"
+webdav_password = "w"
+kiosk_mode_password = "k"
+youtube_stream_key = "yk"
+twitch_stream_key = "tk"
+facebook_stream_key = "fk"
+ai_service_url = "http://x/?key=abc"
+some_future_api_token = "t"
+input_player1_a_btn = "1"
+EOF
+printf 'x7test = "default"\naudio_latency = "64"\ninput_player1_a_btn = "1"\n' \
+	> "$T/usrshare/x7game/retroarch.cfg"
+echo '# fixed' > "$T/usrshare/x7game/retroarch-fixed.cfg"
+printf '# X7 Game: port lr, made by x7-launch\nconfig_save_on_exit = "false"\n' > "$T/run-port-cfg"
+SDN=$S/saves/ports/nat
+SDL=$S/saves/ports/lr
+
+# a hostile environment, the accent's colours (one good, two not)
+pbox() {	# (a hang fails, never waits: 124)
+	timeout 20 env -i PATH=/usr/bin:/bin LD_PRELOAD=/nonexistent.so LD_LIBRARY_PATH=/evil \
+		X7_SECRET=1 LANG=pt_BR.UTF-8 HOME=/root X7_OSD_FILL=0A84FF \
+		X7_OSD_TRACK=12345 X7_OSD_TEXT='zz;rm' "$PSB" "$@" > "$T/out" 2>&1 < /dev/null
+	brc=$?
+}
+
+pbox --port native -- nat bin/nat native "$T" "$TUID" 'two words' '$(id) ;x'
+results "a native port in the box"
+grep -qx 'R arg two words' "$T/out" && grep -qxF 'R arg $(id) ;x' "$T/out" &&
+	ok "native port: its arguments as they are" || bad "native port arguments"
+if [ -n "$PAD_VIRT" ]; then
+	grep -qx "R input $PAD_VIRT " "$T/out" &&
+		ok "native port: the virtual pad only (L2/R2 there; no raw device, no volume or power)" ||
+		{ grep '^R input' "$T/out"; bad "native port: input nodes"; }
+fi
+[ -n "$SHM_OUT" ] && ipcs -m | grep -qw "$SHM_OUT" &&
+	ok "the system's shared memory segment is still there outside" ||
+	echo "note: no ipcmk here: the IPC namespace is checked by the empty list inside only"
+mkdir -p "$PNAT/gamedata"
+pbox --port native --cwd gamedata --home home --mkdir home/.cfg --env 'FOO=a b' \
+	--env LANG=C -- nat bin/nat table "$T" "$TUID"
+results "a native port with the table's settings"
+pbox --port native --saves-profile kid --home home --mkdir home/.cfg -- nat bin/nat \
+	tableprofile "$T" "$TUID"
+results "the table's settings in child mode"
+[ -f "$PNAT/written" ] && [ -f "$SDN/written" ] && [ "$(cat "$S/roms/nes/game.nes")" = rom ] &&
+	ok "native port: wrote its folder and its save folder, nothing else" ||
+	bad "native port: the card after the run"
+
+pbox --port native --saves-profile kid -- nat bin/nat profile "$T" "$TUID"
+results "a native port with a save profile"
+[ -f "$S/saves-kid/ports/nat/written" ] &&
+	ok "native port, save profile: saves-kid/ports/nat" || bad "native port, save profile folder"
+
+rm -f "$T/run/x7-emu.info" "$T/run/x7-emu.cheats"
+cp "$T/run-port-cfg" "$T/run/x7-port.cfg"
+echo 'x7test = "user"' > "$T/expect-cfg"
+pbox --port libretro --ra-config user -- lr core.so data/game.dat
+results "a libretro port: RetroArch in the box"
+grep -qxF "R ra-args --verbose --config $T/run/x7-ra.cfg --appendconfig $T/usrshare/x7game/retroarch-fixed.cfg|$T/run/x7-port.cfg -L $PLR/core.so $PLR/data/game.dat" "$T/out" &&
+	ok "libretro port: RetroArch's command line" ||
+	{ grep '^R ra-args' "$T/out"; bad "libretro port: RetroArch's command line"; }
+if [ -n "$PAD_VIRT" ]; then
+	grep -qx "R input $PAD_VIRT " "$T/out" &&
+		ok "libretro port: the virtual pad only, as RetroArch reads it for games" ||
+		{ grep '^R input' "$T/out"; bad "libretro port: input nodes"; }
+fi
+want_info=$(printf 'emu=retroarch\nstate=%s/game.state%%d\ncheats=%s/cheats/core/game.cht' "$SDL" "$SDL")
+[ "$(cat "$T/run/x7-emu.info" 2> /dev/null)" = "$want_info" ] &&
+	ok "x7-emu.info reaches the real /run with only the lines that may pass" ||
+	{ echo "got:"; cat "$T/run/x7-emu.info" 2>&1; bad "the info relay"; }
+[ "$(cat "$T/run/x7-emu.cheats" 2> /dev/null)" = "$(printf '1\t1\tInfinite lives\n2\t0\tRed [31m text')" ] &&
+	ok "x7-emu.cheats: cheat lines only, control characters made spaces" ||
+	{ echo "got:"; od -c "$T/run/x7-emu.cheats" 2>&1 | head; bad "the cheats relay"; }
+[ "$(cat "$T/run/x7-port.cfg")" = "$(cat "$T/run-port-cfg")" ] &&
+	ok "the real port config untouched" || bad "the real port config changed"
+ls "$T/run" | grep -qv -e '^x7-emu' -e '^x7-port.cfg$' -e '^x7-display' -e '^x7-sandbox' &&
+	bad "libretro port: other files in the real /run ($(ls "$T/run" | tr '\n' ' '))" ||
+	ok "libretro port: nothing else in the real /run"
+echo 'x7test = "default"' > "$T/expect-cfg"
+pbox --port libretro --ra-config default -- lr core.so
+results "a libretro port on the image's RetroArch defaults, no content"
+
+echo "== ports: fail closed =="
+pbox --port native --area games:ro -- nat bin/nat
+refused "a port with an app's grant" "combine --port"
+pbox --port native --display -- nat bin/nat
+refused "a port with --display" "combine --port"
+pbox --port native -- Nat bin/nat
+refused "a port id with capitals" "as a port id"
+pbox --port native -- .. bin/nat
+refused "the port id .." "as a port id"
+pbox --port native -- nat ../lr/core.so
+refused "a program path with .." "as the port's program"
+pbox --port native -- nat /bin/sh
+refused "an absolute program path" "as the port's program"
+pbox --port native -- nat portprobe.sh
+refused "a script as a native port's program" "ELF"
+pbox --port native -- nat bin
+refused "a folder as the program" "not a plain file"
+pbox --port native -- nat nothere
+refused "a program that is not there" "find the port's program"
+pbox --port libretro --ra-config user -- lr data/game.dat
+refused "a core that is not an ELF" "ELF"
+pbox --port libretro --ra-config user -- lr bin/../core.so
+refused "a core path with .." "as the port's core"
+pbox --port libretro -- lr core.so
+refused "RetroArch without --ra-config" "without --ra-config"
+pbox --port native --ra-config user -- nat bin/nat
+refused "--ra-config for a native port" "native port"
+pbox --ra-config user -- probe run.sh
+refused "--ra-config for an app" "to an app"
+pbox --port libretro --ra-config user -- lr core.so data/game.dat more
+refused "two content paths" "more than one content"
+pbox --port libretro --ra-config user -- lr core.so nothere.dat
+refused "content that is not there" "find the content"
+pbox --port native -- nat bin/nat 1 2 3 4 5 6 7 8 9
+refused "nine arguments" "at most 8"
+pbox --port retro -- nat bin/nat
+refused "a port type that is neither" "read the request"
+for e in PATH=/x LD_PRELOAD=/x LD_LIBRARY_PATH=/x HOME=/x TF_DRIVER=/x \
+	SDL_VIDEODRIVER=fbcon X7_SAVE_DIR=/x 'lower=x' '1X=x' 'A B=x' NOVALUE \
+	"X=$(printf 'a\nb')"; do
+	pbox --port native --env "$e" -- nat bin/nat
+	refused "the table may not set '${e%%=*}'" "for the port"
+done
+pbox --port native --cwd ../lr -- nat bin/nat
+refused "a working folder out of the port's" "working folder"
+pbox --port native --cwd nothere -- nat bin/nat
+refused "a working folder that is not there" "find the working folder"
+pbox --port native --home /root -- nat bin/nat
+refused "an absolute home" "home folder"
+pbox --port native --mkdir ../../x -- nat bin/nat
+refused "a folder to make out of the port's" "make the folder"
+pbox --port native --cwd a --cwd b -- nat bin/nat
+refused "two working folders" "read the request"
+pbox --port libretro --ra-config user --env A=b -- lr core.so
+refused "a native setting for a libretro port" "native port's settings"
+pbox --cwd x -- probe run.sh
+refused "a port's setting for an app" "to an app"
+mv "$T/x7-tfdriver.so" "$T/tf.away"
+pbox --port native -- nat bin/nat
+refused "no x7-tfdriver.so" "x7-tfdriver.so"
+mv "$T/tf.away" "$T/x7-tfdriver.so"
+pbox --port native -- nosuch bin/nat
+refused "no such port" "open the port folder"
+rm -f "$T/run/x7-port.cfg"
+pbox --port libretro --ra-config user -- lr core.so
+refused "no /run/x7-port.cfg from x7-launch" "x7-port.cfg"
+cp "$T/run-port-cfg" "$T/run/x7-port.cfg"
+mv "$S/system/retroarch/retroarch.cfg" "$T/racfg.away"
+pbox --port libretro --ra-config user -- lr core.so
+refused "no user RetroArch config" "RetroArch config"
+mv "$T/racfg.away" "$S/system/retroarch/retroarch.cfg"
+rm -f "$T/run/x7-port.cfg"
+# links: a tree of their own on the test directory's disk (FAT32 has
+# none; the app tests above left share2/roms a link to /etc, so nothing
+# here may be made through that tree)
+S3=$T/share3
+mkdir "$S3" "$S3/roms" "$S3/roms/ports" "$S3/roms/ports/pl" "$S3/roms/ports/pl/bin" \
+	"$S3/roms/ports/real" "$S3/roms/ports/real/bin" "$S3/saves" "$T/elsewhere3" ||
+	bad "the link test tree"
+build_port "$T/x7-sandbox-port3" "$S3" || bad "the third port test build"
+PSB=$T/x7-sandbox-port3
+cp "$PNAT/bin/nat" "$S3/roms/ports/real/bin/nat"
+ln -s /bin/sh "$S3/roms/ports/pl/bin/sh"
+ln -s /usr/bin "$S3/roms/ports/pl/usrbin"
+ln -s real "$S3/roms/ports/linked"
+pbox --port native -- pl bin/sh
+refused "a program that is a link" "find the port's program"
+pbox --port native -- pl usrbin/id
+refused "a program through a linked folder" "find the port's program"
+pbox --port native -- linked bin/nat
+refused "a port folder that is a link" "open the port folder"
+ln -s "$T/elsewhere3" "$S3/saves/ports"
+pbox --port native -- real bin/nat
+refused "a save folder through a link" "open the save folder"
+[ -z "$(ls -A "$T/elsewhere3")" ] && ok "...and nothing was made where the link points" ||
+	bad "a folder was made through the save folder's link"
+rm "$S3/saves/ports"
+PSB=$T/x7-sandbox-port
+
+echo "== ports and apps: staying in the process group =="
+# The in-game menu and standby stop a box with kill(-pid, SIGSTOP). A
+# process that left the group (setsid, setpgid) would not stop: the box
+# makes both fail with EPERM. esc.c tries, and its child counts in a file.
+gcc -std=gnu11 -Wall -Wextra -O2 -o "$PNAT/bin/esc" "$HERE/esc.c" || bad "the escape test program"
+mkdir -p "$S/apps/esc" "$S/appdata/esc"
+cp "$PNAT/bin/esc" "$S/apps/esc/esc"
+rm -rf "$S/appdata/esc/"* 2> /dev/null
+pbox_bg() {
+	env -i PATH=/usr/bin:/bin "$@" > "$T/out" 2>&1 < /dev/null &
+	bp=$!
+}
+# esc_run <what> <dir of its files> <command...>: starts it, stops and
+# continues its whole group, then ends it (how: "group" kill -KILL -pid,
+# "pid" kill -KILL pid, which must take the box down too); "leaks" for the
+# build without the filter: the test must see the escape
+esc_run() {
+	local what=$1 dir=$2 how=$3 expect=$4 c1 c2 c3 i
+	shift 4
+	rm -f "$dir/count" "$dir/ready" "$dir/child-done"
+	pbox_bg "$@"
+	wait_file "$dir/ready"
+	wait_file "$dir/child-done"
+	sleep 0.4
+	kill -STOP -- "-$bp"
+	sleep 0.3
+	c1=$(cat "$dir/count" 2> /dev/null)
+	sleep 0.6
+	c2=$(cat "$dir/count" 2> /dev/null)
+	kill -CONT -- "-$bp"
+	c3=$c2
+	for i in $(seq 50); do
+		c3=$(cat "$dir/count" 2> /dev/null)
+		[ -n "$c3" ] && [ -n "$c2" ] && [ "$c3" -gt "$c2" ] && break
+		sleep 0.1
+	done
+	case $expect in
+	stops)
+		[ -n "$c1" ] && [ "$c1" = "$c2" ] && [ "$c3" -gt "$c2" ] &&
+			ok "$what: kill(-pid, SIGSTOP) stopped every process, SIGCONT went on ($c1 $c2 $c3)" ||
+			bad "$what: the group stop ($c1 $c2 $c3)" ;;
+	leaks)
+		[ -n "$c1" ] && [ "$c1" != "$c2" ] &&
+			ok "$what: without the filter the child ran on under SIGSTOP ($c1 $c2): the test sees an escape" ||
+			bad "$what: no escape seen without the filter ($c1 $c2)" ;;
+	esac
+	if [ "$expect" = stops ]; then
+		n=$(grep -c '^R ok' "$T/out")
+		! grep -q '^R FAIL' "$T/out" && [ "$n" = 2 ] &&
+			ok "$what: setsid() and setpgid() refused with EPERM, in the program and in its child" ||
+			{ cat "$T/out"; bad "$what: the escape attempts"; }
+	fi
+	if [ "$how" = group ]; then
+		kill -KILL -- "-$bp"
+	else
+		kill -KILL "$bp"
+	fi
+	wait "$bp" 2> /dev/null
+	sleep 0.4
+	if pgrep -u "$TUID" -f 'esc$' > /dev/null; then
+		pkill -9 -u "$TUID" -f 'esc$'
+		bad "$what: SIGKILL ($how) left the program or its child running"
+	else
+		ok "$what: SIGKILL ($how) took the whole box down"
+	fi
+}
+PSB=$T/x7-sandbox-port
+esc_run "a native port" "$SDN" group stops "$PSB" --port native -- nat bin/esc
+esc_run "a native port" "$SDN" pid stops "$PSB" --port native -- nat bin/esc
+esc_run "a user app" "$S/appdata/esc" group stops "$SB" -- esc esc
+esc_run "a user app" "$S/appdata/esc" pid stops "$SB" -- esc esc
+build_port "$T/x7-sandbox-leaky" "$S" -DSB_TEST_NO_SECCOMP || bad "the build without the filter"
+esc_run "a native port" "$SDN" group leaks "$T/x7-sandbox-leaky" --port native -- nat bin/esc
+
+echo "== ports: no IPC namespace in the kernel =="
+build_port "$T/x7-sandbox-noipc" "$S" -DSB_TEST_NO_IPCNS || bad "the build without IPC namespaces"
+pbox_noipc() { env -i PATH=/usr/bin:/bin "$T/x7-sandbox-noipc" "$@" > "$T/out" 2>&1 < /dev/null; brc=$?; }
+pbox_noipc --port native -- nat bin/nat
+[ "$brc" = 125 ] && grep -q 'ports need' "$T/out" &&
+	! grep -q '^R ' "$T/out" &&
+	ok "a port does not start without an IPC namespace (125): $(grep -c . "$T/out") lines" ||
+	{ cat "$T/out"; bad "a port without an IPC namespace (rc $brc)"; }
+pbox_noipc -- probe run.sh args "$T" "$outpid" fine
+[ "$brc" = 0 ] && grep -qx 'R arg fine' "$T/out" &&
+	grep -q 'no IPC namespace' "$T/out" &&
+	ok "a user app still starts without one, and the log says so" ||
+	{ cat "$T/out"; bad "an app without an IPC namespace (rc $brc)"; }
+
+echo "== x7-portcfg as root: it gives up root to read the card =="
+PCD=$T/pcdrop
+mkdir -p "$PCD/roms/ports"
+for id in open grp secret; do
+	mkdir -p "$PCD/roms/ports/$id"
+	python3 "$HERE/mkelf.py" "$PCD/roms/ports/$id/prog" exec
+	printf '{"id": "%s", "name": "N", "launch": {"type": "native", "binary": "prog"}}' "$id" \
+		> "$PCD/roms/ports/$id/config.json"
+done
+chmod 755 "$PCD" "$PCD/roms" "$PCD/roms/ports"
+chmod 755 "$PCD/roms/ports/open"
+chmod 644 "$PCD/roms/ports/open"/*
+chown -R root:"$TUID" "$PCD/roms/ports/grp"
+chmod 750 "$PCD/roms/ports/grp"
+chmod 640 "$PCD/roms/ports/grp"/*
+chmod 700 "$PCD/roms/ports/secret"
+chmod 600 "$PCD/roms/ports/secret"/*
+gcc -std=gnu11 -Wall -Wextra -O2 -DX7P_DROP_UID="$TUID" -DX7P_DROP_GID="$TUID" \
+	-o "$T/x7-portcfg-drop" "$REPO/br2-external/package/x7-sandbox/src/x7-portcfg.c" ||
+	bad "the x7-portcfg build that drops root"
+dropped() {	# dropped <id> <rc wanted> <name>
+	timeout 20 "$T/x7-portcfg-drop" --root "$PCD" "$1" > "$T/out" 2>&1
+	[ $? = "$2" ] && ok "$3" || { cat "$T/out"; bad "$3"; }
+}
+dropped open 0 "root reads a world-readable port"
+dropped grp 0 "...a port readable by the card's group only (it runs as that group)"
+dropped secret 1 "...not a root-only folder: root is gone before the card is read"
+timeout 20 "$T/x7-portcfg-drop" --root "$PCD" --list > "$T/out" 2>&1
+[ "$(grep -c '^port=' "$T/out")" = 3 ] && [ "$(grep -c '^end=0$' "$T/out")" = 2 ] &&
+	ok "--list drops it too: two ports read, the root-only one damaged" ||
+	{ cat "$T/out"; bad "--list as root"; }
 
 echo "== the mount options: why directories are group-writable too =="
 dd if=/dev/zero of="$T/fat27.img" bs=1M count=40 status=none

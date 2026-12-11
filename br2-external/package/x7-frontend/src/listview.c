@@ -529,7 +529,8 @@ static int game_tall(int i)
 {
 	const struct gmeta *m = &cur_games[i].meta;
 
-	return (m->flags & GMETA_UNSUPPORTED) || m->rating >= 0 || m->year ||
+	/* (a port's note: "Needs game files", why it does not start) */
+	return views_game_note(&cur_games[i]) || m->rating >= 0 || m->year ||
 	       m->genre[0];
 }
 
@@ -897,8 +898,17 @@ static void game_row(int i, int y, int picked)
 	if (m->flags & GMETA_UNSUPPORTED) {
 		ink = picked ? C_INK2 : C_INK3;
 		rtl_text_start(x, y + LV->name_y, 16, ink, buf);
-		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w, views_unsupported_text());
+		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w, views_game_note(g));
 		rtl_text_start(x, y + LV->sub_y, SUB_TEXT, ink, buf);
+		return;
+	}
+	/* a port without its game files: not greyed (A says what goes
+	 * where), the note where what is known of a game goes */
+	if (g->port == GPORT_FILES) {
+		rtl_text_start(x, y + LV->name_y, 16, ink, buf);
+		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w, views_game_note(g));
+		rtl_text_start(x, y + LV->sub_y, SUB_TEXT,
+			       picked ? C_ACCENT : C_INK2, buf);
 		return;
 	}
 	meta_text(t, sizeof(t), m, m->rating >= 0);
@@ -948,11 +958,19 @@ static void games_info(void)
 	g = &cur_games[cg.game];
 	m = &g->meta;
 	y = front_name(cg.s[cg.cur].sh.panel_top + 14 + info_dy, g->name) + 8;
-	if (m->flags & GMETA_UNSUPPORTED) {
-		/* only why it does not start: the rest would invite A (a
-		 * paragraph: aligned by its own direction in the box) */
+	/* a port's note ("Needs game files", why it does not start): a
+	 * label of the page, at the start side when it fits one line */
+	if (g->port && views_game_note(g) &&
+	    gfx_text_width(15, views_game_note(g)) <= info_w) {
+		rtl_text_start(info_x, y, 15, ink2, views_game_note(g));
+		return;
+	}
+	if ((m->flags & GMETA_UNSUPPORTED) || g->port == GPORT_FILES) {
+		/* only why it does not start (or a port's "Needs game
+		 * files"): the rest would invite A (a paragraph: aligned by
+		 * its own direction in the box) */
 		gfx_text_para(rtl_x(info_x, info_w), y, 15, 20, info_w, ink2,
-			      views_unsupported_text());
+			      views_game_note(g));
 		return;
 	}
 	if (m->rating >= 0) {

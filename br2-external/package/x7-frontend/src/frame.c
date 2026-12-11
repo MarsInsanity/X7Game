@@ -586,6 +586,12 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 			memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	for (i = 0; i < nit; i++)
 		r3d_draw(&items[i], dy0, dy1);
+	/* 3b. the glass of every item (a see-through shell: the Ports R36S)
+	 * over all their solids, far to near; and no glow halo on the
+	 * carousel (the queued glow goes). Both empty without glass or glow,
+	 * and must run every frame that drew (r3d.h) */
+	r3d_flush_glass();
+	r3d_glow_halo(0);
 	/* 4. double the rows into hi */
 	gfx_double_rows(dy0, dy1);
 	/* 5. the UI, clipped to the matching hi rows. The Apps and
@@ -801,6 +807,8 @@ void frame_render_games(int gstate, int leaving)
 	views_draw_lo(0, 240);
 	for (i = 0; i < nit; i++)
 		r3d_draw(&items[i], 0, 240);
+	r3d_flush_glass();	/* as render() */
+	r3d_glow_halo(0);
 	gfx_double_rows(0, 240);
 	gfx_set_clip(0, 0, 640, 480);
 	draw_ui(1);

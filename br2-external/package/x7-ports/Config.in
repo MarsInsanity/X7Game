@@ -1,0 +1,30 @@
+config BR2_PACKAGE_X7_PORTS
+	bool "x7-ports"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on !BR2_STATIC_LIBS # sdl2, dlopen
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_SDL
+	select BR2_PACKAGE_SDL_IMAGE
+	select BR2_PACKAGE_SDL_IMAGE_PNG
+	select BR2_PACKAGE_SDL_TTF
+	select BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_SDL2_IMAGE
+	select BR2_PACKAGE_LIBPNG
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_FREETYPE
+	help
+	  What TreeFrogUI's native ports need on X7 Game
+	  (docs/PORTS-PLAN.md, "SDL for ports"):
+
+	  x7-tfdriver.so: TreeFrogUI's device driver interface
+	  (video_drivers_init, video_driver_disp_frame,
+	  sound_driver_*, and the /tmp/joy_key buttons) on the
+	  framebuffer, ALSA and the X7 pad.
+
+	  The libraries the ports are linked with, at their sonames:
+	  SDL 1.2, SDL_image, SDL_ttf, SDL2, SDL2_image, libpng16,
+	  zlib and FreeType. The ports use SDL's dummy video and audio
+	  drivers (they draw and play through x7-tfdriver.so).
+
+comment "x7-ports needs a toolchain w/ threads, dynamic library"
+	depends on !BR2_TOOLCHAIN_HAS_THREADS || BR2_STATIC_LIBS

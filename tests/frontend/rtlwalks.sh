@@ -87,6 +87,7 @@ rtl_walks_init() {
 	rtl_walks_b5
 	rtl_walks_b2
 	rtl_walks_sec2
+	rtl_walks_ports
 }
 
 # ---- B4: the usage pages (docs/RTL-PLAN.md 2.1, 2.5) ---------------------
@@ -357,6 +358,26 @@ rtl_walks_sec2() {
 rtl_prep_sec2() {	# rtl_prep_sec2 <tree>
 	mkdir -p "$1/boot/x7game"
 	rm -f "$1/boot/x7game/security" "$1/boot/x7game/playtime"
+}
+
+# ---- Ports (docs/PORTS-PLAN.md) ------------------------------------------
+# Home on the Ports system (the last one: Right three times, mirrored
+# Left), its list (a row that starts, a greyed one with its reason, one
+# that needs its game files), that port picked, its "Needs game files"
+# page (the files, the address, the QR: a picture, the same mirrored)
+rtl_walks_ports() {
+	RTL_CFG_ports='games_view=list'
+	RTL_TOKS_ports='w300,R,w500,R,w500,R,w700,s@home,A,w1200,s@list'
+	RTL_TOKS_ports+=',D,w300,D,w900,s@diablo,A,w600,s@needs,B,w600,q'
+	# the box art and the QR decoded before the frame goes on
+	RTL_ENV_ports='X7FE_THUMB_WAIT=1'
+	RTL_WALKS="$RTL_WALKS ports"
+}
+
+rtl_prep_ports() {	# rtl_prep_ports <tree>
+	. "$RTL_HERE/portsfix.sh"
+	ports_fixture "$1" small >/dev/null 2>&1 ||
+		echo "rtl_prep_ports: no fake ports tree (x7-portcfg.c?)" >&2
 }
 
 # ---- B2: the status bar with its clock (ui.c) ---------------------------

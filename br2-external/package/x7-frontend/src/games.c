@@ -25,6 +25,7 @@
 #include "gamelist.h"
 #include "i18n.h"
 #include "labels.h"
+#include "ports.h"
 #include "security.h"
 
 #define SYSTEMS_FILE	"/usr/share/x7game/systems.txt"
@@ -391,6 +392,23 @@ static int scan_games(const char *base, const char *folder,
 	int md = md_roms(folder);
 	int cd, n, ng = 0, i;
 
+	/* the Ports system: a game per port folder (ports.c), no gamelist,
+	 * no Customization's hiding (a port is in no gamelist: "hide the
+	 * unscraped" would hide them all); child mode's rule all the same */
+	if (ports_is(folder)) {
+		ng = ports_scan(base, &g);
+		if (ng < 0)
+			return 0;
+		if (sec_filter)
+			ng = sec_keep_shown(g, ng, base, folder);
+		if (ng > 1)
+			qsort(g, ng, sizeof(g[0]), by_game);
+		if (out)
+			*out = g;
+		else
+			free(g);
+		return ng;
+	}
 	n = read_dir(base, md, &e, &cd);
 	g = calloc(n ? (size_t)n : 1, sizeof(*g));
 	if (!g) {
@@ -472,9 +490,83 @@ static int scan_games(const char *base, const char *folder,
 
 /* the model id is the folder, except the "Arcade" system: its folder is
  * mame, its model the MAME cabinet called arcade */
+static int ports_own_model;	/* the owner's ports.x7s is there */
+
 static const char *model_id(const char *folder)
 {
+	if (ports_is(folder))
+		return ports_own_model ? PORTS_MODEL : PORTS_MODEL_STANDIN;
 	return strcmp(folder, "mame") ? folder : "arcade";
+}
+
+static int model_there(const char *id)
+{
+	char path[300], full[600];
+
+	snprintf(path, sizeof(path), "%s/%s.x7s", MODELS_DIR, id);
+	path_of(full, sizeof(full), path);
+	return access(full, R_OK) == 0;
+}
+
+/* the Ports system (ports.h), after the systems of systems.txt: only when
+ * the card has a port, child mode or not (the Security page lists it to
+ * allow or block). Its list is read now, once, and kept as a game list
+ * is (games_list() builds it again after games_reload()) */
+static int ports_si = -1;	/* its index in sys[], -1 none */
+static int ports_lang = -1;	/* the language its name is in */
+
+static void ports_name(struct gsystem *s)
+{
+	if (ports_lang != i18n_current()) {
+		ports_lang = i18n_current();
+		snprintf(s->name, sizeof(s->name), "%s", T("Ports"));
+	}
+}
+
+static void ports_system(void)
+{
+	char path[300], full[600];
+	struct gsystem *s;
+	struct ggame *g = NULL;
+	int n;
+
+	ports_si = -1;
+	if (nsys >= G_MAX_SYSTEMS)
+		return;
+	snprintf(path, sizeof(path), "%s/%s", ROMS, PORTS_FOLDER);
+	path_of(full, sizeof(full), path);
+	n = scan_games(full, PORTS_FOLDER, &g, 0);
+	if (n <= 0) {
+		free(g);
+		return;
+	}
+	s = &sys[nsys];
+	memset(s, 0, sizeof(*s));
+	snprintf(s->folder, sizeof(s->folder), "%s", PORTS_FOLDER);
+	ports_lang = -1;
+	ports_name(s);
+	snprintf(s->emu[0], sizeof(s->emu[0]), "%s", PORTS_EMU);
+	s->nemu = 1;
+	ports_own_model = model_there(PORTS_MODEL);
+	s->has_model = model_there(model_id(PORTS_FOLDER));
+	/* child mode's rule on the list read: what it hides goes */
+	{
+		int all = n;
+
+		n = sec_keep_shown(g, n, full, PORTS_FOLDER);
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: ports: %d on the card, %d shown, "
+			"model %s\n", all, n, model_id(PORTS_FOLDER));
+#else
+		(void)all;
+#endif
+	}
+	s->ngames = n;
+	free(lists[nsys]);
+	lists[nsys] = g;
+	listn[nsys] = n;
+	games_lists_gen++;
+	ports_si = nsys++;
 }
 
 int games_init(void)
@@ -485,6 +577,7 @@ int games_init(void)
 	int i;
 
 	nsys = nshown = 0;
+	ports_si = -1;
 	path_of(full, sizeof(full), SYSTEMS_FILE);
 	f = fopen(full, "re");
 	if (!f)
@@ -528,6 +621,7 @@ int games_init(void)
 		}
 	}
 	fclose(f);
+	ports_system();
 	for (i = 0; i < nsys; i++)
 		if (sys[i].ngames > 0)
 			shown[nshown++] = i;
@@ -553,6 +647,9 @@ const struct gsystem *games_get(int i)
 {
 	if (i < 0 || i >= nshown)
 		return NULL;
+	/* "Ports" is a word: in the language shown now */
+	if (shown[i] == ports_si)
+		ports_name(&sys[ports_si]);
 	return &sys[shown[i]];
 }
 
@@ -577,6 +674,8 @@ const struct gsystem *games_sys(int i)
 {
 	if (i < 0 || i >= nsys)
 		return NULL;
+	if (i == ports_si)
+		ports_name(&sys[ports_si]);
 	return &sys[i];
 }
 
@@ -1002,7 +1101,9 @@ int games_rename(int i, int g, const char *name)
 	if (g < 0 || g >= listn[si] || !lists[si])
 		return -1;
 	s = games_get(i);
-	if (games_entry(i, g, entry, sizeof(entry)))
+	/* a port's name is its config.json's: the options offer no Rename */
+	if (ports_is(s->folder) ||
+	    games_entry(i, g, entry, sizeof(entry)))
 		return -1;
 	snprintf(file, sizeof(file), "%s", lists[si][g].file);
 	saved = name;
@@ -1088,7 +1189,10 @@ int games_delete(int i, int g)
 	if (g < 0 || g >= listn[sidx] || !lists[sidx])
 		return -2;
 	s = games_get(i);
-	if (games_entry(i, g, entry, sizeof(entry)))
+	/* a port is a whole folder of someone's program: never from here
+	 * (the options offer no Delete) */
+	if (ports_is(s->folder) ||
+	    games_entry(i, g, entry, sizeof(entry)))
 		return -2;
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
 	path_of(base, sizeof(base), tmp);

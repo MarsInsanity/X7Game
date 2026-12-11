@@ -55,3 +55,6 @@ roms/c64
 roms/dos
 roms/scummvm
 roms/pico8
+# ports (docs/PORTS-PLAN.md): one folder each, extracted from the
+# collection's archives; their saves go to saves/ports/<id>
+roms/ports
