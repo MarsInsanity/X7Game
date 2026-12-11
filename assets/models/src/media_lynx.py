@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Atari Lynx game card, standing upright, label to +Z.
 
-Real size 5.4 wide x 4.5 tall, the card itself 0.3 thick. Signature
-features: the thin, almost square black card, the rounded lip along the top
-edge that bulges out to the back (the grip used to pull the card out of the
-slot; it is all that shows of an inserted card), the big paper label filling
-most of the front, and the row of gold contacts along the bottom edge of the
-back.
+Real size 5.8 wide x 6.1 tall with the lip, the card itself 0.25 thick
+(ConsoleMods' cartridge table and an AtariAge thread: 58 x 61 mm, 2.4 mm at
+the contact end; a homebrew shell spec: 57 x 2.5 mm). Signature features:
+the thin, almost square black card, the rounded lip along the top edge that
+bulges out to the back (the grip used to pull the card out of a Lynx II;
+the later cards have it), the big paper label filling most of the front,
+and the row of gold contacts along the bottom edge of the front, under the
+label. Proportions from photos of the label side: a bare band under the
+lip about a fifth of the height, the label about three fifths, the
+contacts about an eighth.
 
 The label is the game's picture: one image area, a paper sticker 0.02 thick
 standing on the front face (its own little closed slab, so there is no
 surface under it to fight with). The front face around it is a mosaic of
 non-overlapping pieces, the back likewise around the contacts.
 
-Insertion: the flat part of the card (y = 0 .. YB, x = -2.7 .. 2.7,
-z = -0.15 .. 0.15, sticker to z = 0.17) slides into the slot contacts first
-(y = 0 leading); only the lip stays out.
+Insertion: the card slides into the slot contacts first (y = 0 leading);
+the flat part is y = 0 .. YB, x = -2.9 .. 2.9, z = -0.125 .. 0.125 (the
+sticker to z = 0.145), the lip bulges back to z = -0.35 at the top. In the
+Lynx I the whole card goes in under the card door.
 """
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'tools', 'models'))
@@ -27,26 +32,26 @@ PAPER = (226, 222, 208)      # label paper (picture fallback and sticker edge)
 GOLD = (214, 172, 64)        # contacts
 GAP = (16, 16, 20)           # between the contacts / recess
 
-W = 5.4
+W = 5.8
 X0, X1 = -W / 2, W / 2
-ZF, ZB = 0.15, -0.15         # front / back of the card
-YF = 4.05                    # where the flat front ends (the top rounds over)
-YB = 3.75                    # where the flat back ends (the lip bulges back)
+ZF, ZB = 0.125, -0.125       # front / back of the card
+YF = 5.49                    # where the flat front ends (the top rounds over)
+YB = 5.08                    # where the flat back ends (the lip bulges back)
 
 # label (picture) on the front: nearly the full width, from just above the
 # contacts to the bare plastic band under the lip
-LX0, LX1 = -2.55, 2.55
-LY0, LY1 = 0.82, 3.62
+LX0, LX1 = -2.74, 2.74
+LY0, LY1 = 1.11, 4.91
 # gold contact fingers along the bottom of the front
-CX0, CX1 = -2.35, 2.35
-CY0, CY1 = 0.12, 0.70
+CX0, CX1 = -2.52, 2.52
+CY0, CY1 = 0.16, 0.95
 NPAD = 14
 LT = 0.02                    # sticker thickness
 
 # side profile (z, y): flat card, lip rounding over the top and bulging back
-PROFILE = [(ZF, 0.0), (ZF, YF), (0.12, 4.3), (0.02, 4.45), (-0.14, 4.5),
-           (-0.30, 4.45), (-0.40, 4.30), (-0.42, 4.08),
-           (-0.32, 3.86), (ZB, YB), (ZB, 0.0)]
+PROFILE = [(ZF, 0.0), (ZF, YF), (0.10, 5.83), (0.017, 6.03), (-0.117, 6.1),
+           (-0.25, 6.03), (-0.333, 5.83), (-0.35, 5.53),
+           (-0.267, 5.23), (ZB, YB), (ZB, 0.0)]
 
 m = Model('lynx', 'media', shell=[SHELL, LIP])
 

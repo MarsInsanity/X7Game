@@ -44,6 +44,9 @@ wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, fbneo, arcade.
   exception is `sega32x`, the 32X plugged into a Genesis: 850. Settings-page
   models: the R36S 600; the storage block and the battery are counted as
   drawn (see their section).
+- Faces that point straight down may be left out (`faces={'bottom': None}`,
+  or the Lynx's `drop_undersides()`): every frontend camera looks from
+  above, at a pitch of 8 to 30 degrees.
 - No text, logos or trademarks.
 - The shapes and proportions are taken from photos of the real hardware on
   Wikimedia Commons.
