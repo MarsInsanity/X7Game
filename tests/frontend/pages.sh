@@ -58,6 +58,10 @@ fi
 if [ -f "$PGDIR/sound.sh" ]; then
 	. "$PGDIR/sound.sh"
 fi
+# Settings > Memory (also runs alone)
+if [ -f "$PGDIR/memory.sh" ]; then
+	. "$PGDIR/memory.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then

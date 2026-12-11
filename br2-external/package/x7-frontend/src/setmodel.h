@@ -116,6 +116,11 @@ int x7m_shell(struct x7m *m, int preset, uint16_t color, float opacity,
 
 /* The battery at charge (0..1) and whether it is charging. */
 int x7m_level(struct x7m *m, float charge, int charging, struct x7_mesh *out);
+/* The same with the fill coloured as at colour_of (0..1) instead: a fill
+ * on its way to its level (the Battery page opening) already has the
+ * level's colour, not red and amber as it passes them. */
+int x7m_level_as(struct x7m *m, float charge, float colour_of, int charging,
+		 struct x7_mesh *out);
 
 /* The storage bar. shares may be NULL (nshares 0): the json preview is
  * used. Otherwise each pair sets one category's share (fraction of the

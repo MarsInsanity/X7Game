@@ -8,7 +8,8 @@
  * a 320x240 canvas of its own (gfx_lo and gfx_zb point at it meanwhile) at
  * the size it has on the screen, glass and glow halo included, and the
  * part around it is copied 1:1 into the frame. The picture is made again
- * only when the percent, the charging or the theme changes.
+ * only when the percent, the charging or the theme changes, and for the
+ * frames of the fill growing as the page opens (see "the fill").
  */
 #define _GNU_SOURCE
 #include <math.h>
@@ -22,6 +23,7 @@
 #include "batpage.h"
 #include "blend.h"
 #include "display.h"
+#include "ease.h"
 #include "games.h"
 #include "gfx.h"
 #include "hints.h"
@@ -185,7 +187,108 @@ static void read_state(void)
 static struct x7m *model;
 static int model_bad;
 static uint16_t *pic;			/* PIC_W x PIC_H, or NULL */
-static int pic_pct = -2, pic_chg = -1, pic_dark = -1;
+static int pic_pct = -2, pic_tint = -2, pic_chg = -1, pic_dark = -1;
+
+/* ------------------------------------------------------------- the fill */
+
+/* The page opening: the battery's fill grows from empty to the charge
+ * once the page has slid in (nav runs a page's anim only when no slide
+ * is under way), and the number counts up with it: the two say the same
+ * thing at every frame. The motion is shared with Storage's bar: 600 ms
+ * of LinearOutSlowIn, the curve of a page coming in, decelerating. A
+ * charge that changes while the page is up eases there in 200 ms. The
+ * fill keeps the charge's own colour (green, amber, red) all the way.
+ * Reduce motion Mild and Max open on the charge (Mild drops the opening
+ * moves; Max every move). Each frame of it makes the battery's picture
+ * again at the shown percent (only when that percent changed) and paints
+ * the battery's box and the number alone (frame.c, batpage_float_take),
+ * at the 30 fps of the float: never a whole frame for it. */
+#define FILL_OPEN_S	0.6f
+#define FILL_LIVE_S	0.2f
+
+static float fa_pos, fa_from, fa_t, fa_dur;	/* the shown charge, % */
+static float fa_to = -1;	/* where it heads (the charge), -1 unknown */
+static int fa_on;		/* moving */
+static int fa_dirty;		/* the shown percent changed this frame */
+static int fa_opening;		/* the build is the page opening */
+
+/* the percent the battery and the number show: the charge, or on the way
+ * to it */
+static int shown_pct(void)
+{
+	if (bs.pct < 0 || !fa_on)
+		return bs.pct;
+	return (int)lroundf(fa_pos);
+}
+
+static void fill_start(float from, float to, float dur)
+{
+	fa_from = fa_pos = from;
+	fa_to = to;
+	fa_t = 0;
+	fa_dur = dur;
+	fa_on = (int)lroundf(from) != (int)lroundf(to);
+}
+
+static int model_ready(void);
+
+/* after every build: the page opening starts the fill from empty; a
+ * charge that changed eases to it. With the details panel up the box is
+ * not painted on its own (the panel covers a corner of it): a change
+ * snaps, in the whole frame the rebuild draws anyway. */
+static void fill_follow(void)
+{
+	if (bs.pct < 0) {
+		fa_on = 0;
+		fa_to = -1;
+		return;
+	}
+	if (fa_opening) {
+		fa_on = 0;
+		fa_to = (float)bs.pct;
+		if (motion_opens() && bs.pct > 0 && !model_ready())
+			fill_start(0, (float)bs.pct, FILL_OPEN_S);
+		return;
+	}
+	if ((float)bs.pct == fa_to)
+		return;
+	if (fa_to < 0 || panel_app >= 0 || motion_level() == MOTION_MAX) {
+		fa_on = 0;
+		fa_to = (float)bs.pct;
+		return;
+	}
+	fill_start(fa_on ? fa_pos : fa_to, (float)bs.pct, FILL_LIVE_S);
+}
+
+/* from bat_anim(), with the frame's time (Reduce motion's clock) */
+static void fill_step(double dt)
+{
+	int was = shown_pct();
+
+	if (!fa_on)
+		return;
+	if (panel_app >= 0) {
+		/* the panel came up on the way: the end, in a whole frame */
+		fa_on = 0;
+		ui_seq++;
+		return;
+	}
+	fa_t += (float)dt / fa_dur;
+	if (fa_t >= 1.0f) {
+		fa_t = 1.0f;
+		fa_on = 0;
+	}
+	fa_pos = fa_from + (fa_to - fa_from) * ease_losi(fa_t);
+	if (shown_pct() != was)
+		fa_dirty = 1;
+}
+
+/* the fill as if the page were up long: the page goes */
+static void fill_reset(void)
+{
+	fa_on = fa_dirty = 0;
+	fa_to = -1;
+}
 
 static int model_ready(void)
 {
@@ -252,10 +355,10 @@ static uint16_t over_page(uint16_t blk, uint16_t wht, int pr, int pg, int pb)
 	return RGB(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
 }
 
-/* the battery at pct (charging) into pic: r3d in a canvas of its own, at
- * the screen's resolution, twice (on black, on white), matted over the
- * page's colour */
-static void render_battery(int pct, int chg)
+/* the battery at pct, its fill in tint's colour (charging) into pic: r3d
+ * in a canvas of its own, at the screen's resolution, twice (on black, on
+ * white), matted over the page's colour */
+static void render_battery(int pct, int tint, int chg)
 {
 	uint16_t (*cv)[320], (*cw)[320];
 	float (*zb)[320], *pts;
@@ -275,7 +378,8 @@ static void render_battery(int pct, int chg)
 	n = model->mesh.nverts;
 	pts = malloc((size_t)(n > 0 ? n : 1) * 3 * sizeof(*pts));
 	if (!pic || !cv || !cw || !zb || !pts ||
-	    x7m_level(model, (float)(pct < 0 ? 0 : pct) / 100.0f, chg, &out)) {
+	    x7m_level_as(model, (float)(pct < 0 ? 0 : pct) / 100.0f,
+			 (float)(tint < 0 ? 0 : tint) / 100.0f, chg, &out)) {
 		free(cv);
 		free(cw);
 		free(zb);
@@ -316,13 +420,21 @@ static void render_battery(int pct, int chg)
 	free(cw);
 	free(zb);
 	pic_pct = pct;
+	pic_tint = tint;
 	pic_chg = chg;
 	pic_dark = dark();
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: battery render pct=%d charging=%d box=%d,%d,"
-		"%d,%d\n", pct, chg, it.bbox[0] - cx0, it.bbox[1] - cy0 +
-		PIC_Y0, it.bbox[2] - cx0, it.bbox[3] - cy0 + PIC_Y0);
+		"%d,%d t=%lld\n", pct, chg, it.bbox[0] - cx0, it.bbox[1] - cy0 +
+		PIC_Y0, it.bbox[2] - cx0, it.bbox[3] - cy0 + PIC_Y0, now_ms());
 #endif
+}
+
+/* the picture is not the battery as it is to be shown now */
+static int pic_stale(void)
+{
+	return pic_pct != shown_pct() || pic_tint != bs.pct ||
+	       pic_chg != bs.charging || pic_dark != dark();
 }
 
 /* ------------------------------------------------------------ the float */
@@ -399,20 +511,47 @@ static void blit_battery(int fill)
 	}
 }
 
+/* the picture made again when it is not what is shown now; 1 when it is */
+static int battery_ready(void)
+{
+	if (pic_stale())
+		render_battery(shown_pct(), bs.pct, bs.charging);
+	return pic && !pic_stale();
+}
+
 static void draw_battery3d(void)
 {
-	if (pic_pct != bs.pct || pic_chg != bs.charging || pic_dark != dark())
-		render_battery(bs.pct, bs.charging);
-	if (!pic || pic_pct != bs.pct)
-		return;
-	blit_battery(0);	/* a whole frame: the page is under it */
+	if (battery_ready())
+		blit_battery(0);	/* a whole frame: the page is under it */
+}
+
+/* the big percent; with clear its box is painted the page's colour first
+ * (the fill's frames paint it alone: "100%" is the widest it gets, and
+ * the box stops short of the status line under it) */
+static void draw_number(int clear)
+{
+	char num[16];
+	int cap48 = cap_h(48), cap16 = cap_h(16);
+	int top = ICON_CY - (cap48 + 14 + cap16) / 2;	/* the number's caps */
+	int pct = shown_pct();
+
+	if (pct >= 0)
+		snprintf(num, sizeof(num), "%d%%", pct);
+	else
+		/* i18n: no */
+		snprintf(num, sizeof(num), "--%%");
+	if (clear)
+		gfx_fill(NUM_X, top - 4, gfx_text_width(48, "100%") + 8,
+			 cap48 + 8, page_bg());
+	gfx_text(NUM_X, top - (gfx_text_ascent(48) - cap48), 48, C_INK, num);
 }
 
 int batpage_float_take(int *y0, int *y1)
 {
-	int r = fl_moved && fl_ticked && pic && pic_pct == bs.pct;
+	int r = ((fl_moved && fl_ticked) || fa_dirty) && pic;
 
 	fl_moved = fl_ticked = 0;
+	fa_dirty = 0;
 	*y0 = PIC_Y0;
 	*y1 = PIC_Y0 + PIC_H;
 	return r;
@@ -421,9 +560,12 @@ int batpage_float_take(int *y0, int *y1)
 void batpage_float_repaint(void)
 {
 	gfx_set_clip(0, 0, 640, 480);
-	blit_battery(1);
+	if (battery_ready())
+		blit_battery(1);
+	draw_number(1);
 #ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: battery float dy=%d t=%lld\n", fl_dy, now_ms());
+	fprintf(stderr, "x7fe: battery float dy=%d pct=%d t=%lld\n", fl_dy,
+		shown_pct(), now_ms());
 #endif
 }
 
@@ -431,7 +573,7 @@ static void release_pic(void)
 {
 	free(pic);
 	pic = NULL;
-	pic_pct = -2;
+	pic_pct = pic_tint = -2;
 	x7m_free(model);
 	model = NULL;
 	model_bad = 0;
@@ -445,7 +587,7 @@ static const char *const view_name[NVIEWS] = {
 
 static void draw_top(void)
 {
-	char num[16], st[160], d[32];
+	char st[160], d[32];
 	int cap48 = cap_h(48), cap16 = cap_h(16);
 	int top = ICON_CY - (cap48 + 14 + cap16) / 2;	/* the number's caps */
 	int sy = top + cap48 + 14 + cap16 / 2;		/* the line's middle */
@@ -457,12 +599,7 @@ static void draw_top(void)
 	gfx_text_right(630, 48, 15, C_INK2, where);	/* the crumb's line */
 
 	draw_battery3d();
-	if (bs.pct >= 0)
-		snprintf(num, sizeof(num), "%d%%", bs.pct);
-	else
-		/* i18n: no */
-		snprintf(num, sizeof(num), "--%%");
-	gfx_text(NUM_X, top - (gfx_text_ascent(48) - cap48), 48, C_INK, num);
+	draw_number(0);
 
 	/* the status line: what it does, and how long once x7-hwmon knows */
 	if (bs.charging) {
@@ -965,6 +1102,7 @@ static void build(struct page *p)
 		l->focus = -1;
 		l->target = 0;
 	}
+	fill_follow();
 #ifdef X7_HEADLESS
 	{
 		static char last[64];
@@ -1001,8 +1139,10 @@ static void bat_build(struct page *p)
 		p->wl.focus = -1;
 		p->wl.scroll = p->wl.target = 0;
 		float_reset();
+		fa_opening = 1;	/* the fill grows from empty */
 	}
 	build(p);
+	fa_opening = 0;
 }
 
 static void bat_draw(struct page *p)
@@ -1147,6 +1287,9 @@ static int bat_hints(struct page *p, const char *const **letters,
 
 static int bat_anim(struct page *p, double dt)
 {
+	/* the fill's frames paint the box alone (batpage_float_take), so
+	 * they ask for no whole frame here */
+	fill_step(dt);
 	/* the details panel covers a corner of the battery's box: the
 	 * battery holds still under it */
 	if (panel_app < 0)
@@ -1198,6 +1341,7 @@ static void bat_leave(struct page *p)
 	panel_app = -1;
 	release_pic();
 	float_reset();
+	fill_reset();	/* back on this page (another tab): no fill again */
 }
 
 void batpage_release(void)

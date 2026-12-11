@@ -40,6 +40,7 @@
 #include "r3d.h"
 #include "ripple.h"
 #include "scenes.h"
+#include "usage.h"
 #include "sysclock.h"
 #include "ui.h"
 #include "views.h"
@@ -147,16 +148,18 @@ static int all_rows(int dy0, int dy1)
 /* ------------------------------------------------------ the box layers */
 
 /* The things drawn over the page that change by themselves: the toast,
- * the volume / brightness pill, the press ripple and the Battery page's
- * floating battery. On the 3D pages a change adds its rows to the dirty
+ * the volume / brightness pill, the press ripple, the Battery page's
+ * floating battery and the Storage and Memory pages' bar while it grows
+ * (usage.c). On the 3D
+ * pages a change adds its rows to the dirty
  * rows. The flat pages (Apps, Settings, the Game info page) are drawn
  * whole or not at all, so there a layer that can is laid again over the
  * kept pixels on its own ("a box"); one that would cut a layer above it
  * (shown there, or boxed there this frame), or that cannot, makes the
  * frame whole. */
-enum { LY_TOAST, LY_OVERLAY, LY_RIPPLE, LY_BATTERY, LY_N };
+enum { LY_TOAST, LY_OVERLAY, LY_RIPPLE, LY_BATTERY, LY_STORAGE, LY_N };
 
-static int bat_y0, bat_y1;
+static int bat_y0, bat_y1, stor_y0, stor_y1;
 
 static int toast_take(void) { return toast_changed(); }
 static int overlay_take(void) { return overlay_changed(); }
@@ -167,6 +170,13 @@ static int bat_rows(int *y0, int *y1)
 	*y0 = bat_y0;
 	*y1 = bat_y1;
 	return 1;
+}
+static int stor_take(void) { return usage_bar_take(&stor_y0, &stor_y1); }
+static int stor_rows(int *y0, int *y1)
+{
+	*y0 = stor_y0;
+	*y1 = stor_y1;
+	return stor_y1 > stor_y0;
 }
 static int always(void) { return 1; }
 
@@ -192,12 +202,15 @@ static const struct layer {
 	[LY_BATTERY] = { bat_take, bat_rows, NULL, always,
 			 batpage_float_repaint,
 			 1u << LY_TOAST | 1u << LY_OVERLAY | 1u << LY_RIPPLE, 1 },
+	[LY_STORAGE] = { stor_take, stor_rows, NULL, usage_bar_can_repaint,
+			 usage_bar_repaint,
+			 1u << LY_TOAST | 1u << LY_OVERLAY | 1u << LY_RIPPLE, 1 },
 };
 
-/* the order the boxes are painted in: the page's battery first, the pill
- * last, over everything */
-static const int paint_order[LY_N] = { LY_BATTERY, LY_RIPPLE, LY_TOAST,
-				       LY_OVERLAY };
+/* the order the boxes are painted in: the pages' own (the battery, the
+ * storage bar) first, the pill last, over everything */
+static const int paint_order[LY_N] = { LY_BATTERY, LY_STORAGE, LY_RIPPLE,
+				       LY_TOAST, LY_OVERLAY };
 
 struct boxes {
 	int on[LY_N];			/* repainted on its own this frame */
@@ -691,7 +704,7 @@ void draw_frame(double dt)
 			all_rows(dy0, dy1), b.on[LY_RIPPLE]);
 	vm_now += midframe_skew;
 	if (dy0 < dy1 || ft_corner || b.on[LY_TOAST] || b.on[LY_OVERLAY] ||
-	    b.on[LY_RIPPLE] || b.on[LY_BATTERY])
+	    b.on[LY_RIPPLE] || b.on[LY_BATTERY] || b.on[LY_STORAGE])
 		frame_redraws++;
 	if (all_rows(dy0, dy1))
 		frame_fulls++;

@@ -67,8 +67,9 @@ struct wlist {
 	int n;
 	int focus;		/* the focused row, -1 when none can be */
 	int view_top;		/* the first screen row of the list */
-	int peek;		/* the next entry shows under the hints (the
-				   Settings list) and there is no scroll bar */
+	int peek;		/* the next entry peeking above the hints says
+				   there is more (the Settings list, its rows
+				   ENTRY_H tall): no scroll bar */
 	int ev_id;		/* the row the last wl_key() event was on */
 	int keep_id;		/* the id of the focused row when a refill
 				   began: the focus goes back to it (0: none,

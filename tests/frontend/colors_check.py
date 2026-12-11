@@ -9,6 +9,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fillcheck  # noqa: E402
+
 LOG, OUT = sys.argv[1], sys.argv[2]
 fails = 0
 ACCENTS = 'purple blue teal green orange red pink graphite'.split()
@@ -112,8 +115,15 @@ for a in ACCENTS:
         # the picked row of the list view and of Colors in the tint
         ok(count(imgs[1], p['sel'], (0, 40, 640, 470)) > 2000,
            '%s %s: the list view\'s picked row in the tint' % (a, th))
-        ok(count(imgs[3], p['sel'], (0, 222, 640, 470)) > 5000,
+        # the rows start where every page's do; the accent row first
+        ok(count(imgs[3], p['sel'], (0, 70, 640, 174)) > 5000,
            '%s %s: Colors: the picked row in the tint' % (a, th))
+        # the accent's card fills the room under the rows and swatches
+        room = fillcheck.rooms(err('cl_%s%s' % (a, th))).get(names[3])
+        good, what = (fillcheck.check(imgs[3][2], p['bg'], room, foot=1)
+                      if room else (False, 'no room traced'))
+        ok(good, '%s %s: Colors: the accent card fills the free area (%s)'
+           % (a, th, what))
 for th in 'LD':
     base = ppm('CL-purple-%s-settings' % th)
     others = [ppm('CL-%s-%s-settings' % (a, th)) for a in ACCENTS[1:]]
@@ -189,6 +199,19 @@ for th in 'LD':
     # Right past the last goes round to the first (the choices wrap)
     ok('handheld_color=transparent_purple' in text('cl_hand%s.cfg' % th),
        'shells %s: round again to the first, saved' % th)
+    # each picture drawn in 3D once and kept: the three shown when the row
+    # is reached, then one new one (the next) per Right - nine Rights
+    ok(len(rend) <= 3 + len(SHELLS),
+       'shells %s: drawn only on a change (%d 3D drawings for the row and '
+       '%d Rights, at most %d)' % (th, len(rend), len(SHELLS), 3 + len(SHELLS)))
+    # the shells' card fills the room under the rows and swatches
+    rm = fillcheck.rooms(e)
+    pd = pals.get(('purple', th == 'D'))
+    for i, s in enumerate(SHELLS):
+        name = 'CL-hand-%s-%d-%s' % (th, i, s)
+        good, what = (fillcheck.check(shots[i][2], pd['bg'], rm[name], foot=1)
+                      if shots[i] and pd and name in rm else (False, 'no room traced'))
+        ok(good, 'shells %s %s: the card fills the free area (%s)' % (th, s, what))
 def reds(img):
     """clearly red pixels (the shaded shell: red high, green and blue low)"""
     w, h, b = img

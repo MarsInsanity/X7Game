@@ -12,7 +12,10 @@
  *
  * The sound card is opened when a sound first plays (raw ALSA: the
  * kernel's PCM ioctls, as x7-hwmon uses the mixer's) and played by a small
- * thread that sleeps while nothing sounds; it is given back before a game
+ * thread; it keeps playing silence for a few seconds after a sound, as the
+ * speaker amp is on only while the card plays and takes a while to come
+ * up (a cold start plays a pre-roll of silence first), then closes. It is
+ * given back before a game
  * or an app starts (sfx_release()) and not taken again until the frontend's
  * own loop runs once more (sfx_turn()). The in-game menu (FN) is silent:
  * the card is the game's, paused or not, and nothing of ours may take it
@@ -65,6 +68,11 @@ void sfx_turn(int k);
 
 #define SFX_VOL_KEY	"sfx_volume"	/* 0..100, SFX_VOL_DEFAULT unset */
 #define SFX_VOL_DEFAULT	50
+/* the silence the card plays first each time it starts, for the speaker
+ * amp to come up (it is switched on with the stream); no page, a line in
+ * x7-settings.cfg to try another (0..500 ms) */
+#define SFX_PREROLL_KEY	"sfx_preroll_ms"
+#define SFX_PREROLL_MS	150
 
 /* the action's name and its section's on the page (N_() keys) */
 const char *sfx_label(int id);

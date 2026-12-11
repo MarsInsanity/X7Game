@@ -98,7 +98,9 @@ future line that is not an app
 EOF
 fi
 
-BAT='R1,w500,R1,w600,A,w700'
+# the page opened and at rest: the slide (250 ms), then the fill growing
+# (600 ms)
+BAT='R1,w500,R1,w600,A,w1000'
 
 echo "== BAT: the Battery page, the views, light and dark =="
 for th in L D; do
@@ -147,7 +149,7 @@ for th in L D; do
 done
 # opened again: Graph, the bar focused (not where it was left)
 bat_fresh
-bat_run batagain "$BAT,R,R,D,w300,B,w700,A,w700,sBAT-again,q"
+bat_run batagain "$BAT,R,R,D,w300,B,w700,A,w1000,sBAT-again,q"
 
 echo "== BAT: the low-battery toast =="
 # the counter rises in the menus: a toast; already up at the start: none
@@ -172,11 +174,31 @@ echo "== BAT: the battery floats (Off, Mild); still with Max =="
 for rm in 0 1 2; do
 	bat_fresh
 	bat_cfg reduce_motion=$rm
-	bat_run batfloat$rm "$BAT,w2000,sBAT-float$rm-a,w700,sBAT-float$rm-b,w3000,q"
+	bat_run batfloat$rm "$BAT,w1700,sBAT-float$rm-a,w700,sBAT-float$rm-b,w3000,q"
 done
 # the details panel covers a corner of the box: the battery holds still
 bat_fresh
 bat_run batfloatpanel "$BAT,R,w300,D,A,w300,sBAT-floatpanel-a,w700,sBAT-floatpanel-b,q"
+
+echo "== BAT: the fill grows as the page opens; Mild and Max open full =="
+# six frames from the end of the slide (A + 200 ms, the battery still
+# empty) to the rest: the strip, and the checks of a fill that grows
+bat_fresh
+bat_run batfill "R1,w500,R1,w600,A,w200,sBAT-fill-1,w90,sBAT-fill-2,w70,sBAT-fill-3,w90,sBAT-fill-4,w110,sBAT-fill-5,w440,sBAT-fill-6,w500,q"
+# low (amber/red): the fill on its way has the charge's own colour
+bat_fresh
+bat_state percent=15 charging=0 charger=0 minutes_left=40 cycles=12.3 \
+	full_at=0 warn_seq=0
+bat_run batfilllow "R1,w500,R1,w600,A,w320,sBAT-filllow-mid,w700,sBAT-filllow-end,q"
+# Mild and Max: the first frame of the page is the end state
+for rm in 1 2; do
+	bat_fresh
+	bat_cfg reduce_motion=$rm
+	bat_run batfillrm$rm "R1,w500,R1,w600,A,w40,sBAT-fill-rm$rm-first,w1000,sBAT-fill-rm$rm-end,q"
+done
+# back from another tab: no fill again
+bat_fresh
+bat_run batfillback "$BAT,L1,w600,R1,w400,sBAT-fill-back,w300,q"
 
 echo "== BAT: standby: no frames while x7-hwmon has the screen =="
 bat_fresh

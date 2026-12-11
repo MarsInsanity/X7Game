@@ -58,10 +58,10 @@ snd_fresh 60
 snd_run snd_nav "$NAV"
 snd_fresh 0
 snd_run snd_mute "$NAV"
-# Settings > Sound (seventh in the list): the volume up a step (50 -> 60),
-# Move's sound to Pip, then Wood from its list, then Off; a snapshot of
+# Settings > Sound (fourth in the list): the volume up a step (50 -> 60),
+# Move's sound to Pad, then Dial from its list, then Off; a snapshot of
 # each
-SOUND='w300,L1,w700,D,D,D,D,D,D,A,w700'
+SOUND='w300,L1,w700,D,D,D,D,A,w700'
 snd_fresh 60
 snd_run snd_page "$SOUND,sSND-page,R,w300,D,w200,R,w300,sSND-pip,A,w700,sSND-radio,D,w100,A,w700,sSND-wood,R,w300,sSND-off,q"
 cp "$PGROOT/$SNDCFG" "$LOG/snd_page.cfg"
@@ -72,17 +72,29 @@ snd_run snd_quiet "$SOUND,D,w200,R,w300,q"
 # the console's volume at 0: the page says it, a preview is silent
 snd_fresh 0
 snd_run snd_page0 "$SOUND,sSND-silent,R,w300,q"
+# the card's stretches (the speaker amp is on only while it plays): on
+# the Sound page, once the buttons' sounds getting there have died away
+# and the card has closed, the volume previewed (a cold card: the
+# pre-roll first), again 0.3 s later (still playing: at once), then after
+# 3.5 s (closed meanwhile: cold again, the pre-roll again)
+snd_fresh 60
+snd_run snd_idle "$SOUND,w3500,R,w300,R,w3500,R,w300,q"
 # the launch and the return: the cartridge slides in and clicks
 snd_fresh 60
 snd_run snd_launch "w300,A,w1500,A,w9000,q"
+# Reduce motion Max: no stage, the game starts as A's own sound plays:
+# the release lets it end first (at most 0.3 s)
+snd_fresh 60
+snd_cfg reduce_motion=2
+snd_run snd_launchmax "w300,A,w1500,A,w3000,q"
 # the R36S in About (eighth): five taps open it, a press punches it
 snd_fresh 60
-snd_run snd_egg "w300,L1,w700,D,D,D,D,D,D,D,A,w700,D,D,w300,A,A,A,A,A,w1200,A,w800,q" \
+snd_run snd_egg "w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,w300,A,A,A,A,A,w1200,A,w800,q" \
     X7FE_EGG_AUTO=1
 # Charge Hop: punched into playing, the autopilot jumps and collects, then
 # stops (X7FE_EGG_STOP) and is hit; the game-over sound with the panel
 snd_fresh 60
-snd_run snd_hop "w300,L1,w700,D,D,D,D,D,D,D,A,w700,D,D,w300,A,A,A,A,A,w1200,A,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w9000,q" \
+snd_run snd_hop "w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,w300,A,A,A,A,A,w1200,A,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w9000,q" \
     X7FE_EGG_AUTO=1 X7FE_EGG_STOP=1 X7FE_EGG_OVER_MS=300
 if [ "$SND_HOOKS" = 1 ]; then
 	# the charger plugged in and pulled out
@@ -111,6 +123,12 @@ else
 fi
 
 echo "== SND: the checks =="
+# the committed clips are exactly what tools/sfx/mksfx.py makes
+if python3 -B "$REPO/tools/sfx/mksfx.py" --check "$REPO/assets/sfx"; then
+	echo "ok: SND: assets/sfx is what mksfx.py makes"
+else
+	echo "FAIL: SND: assets/sfx is not what mksfx.py makes"; fail=1
+fi
 SND_HOOKS=$SND_HOOKS python3 -B "$PGDIR/sound_check.py" "$LOG" "$OUT" || fail=1
 if [ -n "${SND_ALONE:-}" ]; then
 	echo "== sound: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="

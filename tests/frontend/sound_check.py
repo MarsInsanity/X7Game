@@ -41,10 +41,20 @@ def plays(tag):
         r't=(\d+) ms: sfx (\w+)-(\w+) vol=(\d+)', e) if int(t) not in hush]
 
 
+def heard(tag):
+    """(at ms, action, sound, vol): when each sound is heard (a card that
+    starts plays its pre-roll of silence first)"""
+    e = err(tag)
+    hush = set(int(t) for t in re.findall(r't=(\d+) ms: sfx hush', e))
+    return [(int(at), a, s, int(v)) for t, a, s, v, at in re.findall(
+        r't=(\d+) ms: sfx (\w+)-(\w+) vol=(\d+) at=(\d+)', e)
+        if int(t) not in hush]
+
+
 def previews(tag):
     """the Sound page's previews: (t ms, action, sound, vol)"""
     return [(int(t), a, s, int(v)) for t, a, s, v in re.findall(
-        r't=(\d+) ms: sfx (\w+)-(\w+) vol=(\d+) preview', err(tag))]
+        r't=(\d+) ms: sfx (\w+)-(\w+) vol=(\d+) at=\d+ preview', err(tag))]
 
 
 def pcm(tag):
@@ -72,7 +82,7 @@ def clip_ms(action, sound):
 def heard_as_logged(tag):
     """every sound is in the file from its time on, and nothing sounds
     where none plays: (ok, what failed)"""
-    s, p = pcm(tag), plays(tag)
+    s, p = pcm(tag), heard(tag)
     if s is None or not p:
         return False, 'no file or no sound'
     spans = []
@@ -97,8 +107,8 @@ p = previews('snd_page')
 names = ['%s-%s' % (a, s) for _, a, s, _ in p]
 ck('the Sound page: the volume step previews at 60 (%s)' % names[:1],
    bool(p) and (p[0][1], p[0][3]) == ('move', 60))
-ck('Move -> Pip previewed, Wood chosen from its list previewed, Off silent '
-   '(%s)' % names, names == ['move-tick', 'move-pip', 'move-wood'])
+ck('Move -> Pad previewed, Dial chosen from its list previewed, Off silent '
+   '(%s)' % names, names == ['move-notch', 'move-pad', 'move-dial'])
 last = plays('snd_page')[-1:]
 ck('Off: nothing sounds, the switch\'s own sound hushed with it (%s)' %
    last, bool(p and last) and last[0] == p[-1] and
@@ -112,13 +122,13 @@ for n in ('SND-page', 'SND-pip', 'SND-radio', 'SND-wood', 'SND-off',
           'SND-silent'):
     ck('snapshot %s' % n, os.path.isfile(os.path.join(OUT, n + '.ppm')))
 loud, quiet = pcm('snd_page'), pcm('snd_quiet')
-pl = [t for t, a, s, _ in plays('snd_page') if (a, s) == ('move', 'pip')]
-pq = [t for t, a, s, _ in plays('snd_quiet') if (a, s) == ('move', 'pip')]
+pl = [t for t, a, s, _ in heard('snd_page') if (a, s) == ('move', 'pad')]
+pq = [t for t, a, s, _ in heard('snd_quiet') if (a, s) == ('move', 'pad')]
 if loud and quiet and pl and pq:
     r = peak(quiet, pq[0], pq[0] + 40) / max(1, peak(loud, pl[0], pl[0] + 40))
 else:
     r = None
-ck('the UI volume: Pip at 25 is (25/60)^2 of Pip at 60 (%s)' %
+ck('the UI volume: Pad at 25 is (25/60)^2 of Pad at 60 (%s)' %
    (None if r is None else round(r, 3)),
    r is not None and abs(r - 625.0 / 3600) < 0.02)
 s0 = pcm('snd_page0')
@@ -143,6 +153,63 @@ ck('the slide starts as the cartridge drops (0.2 s into the launch)',
    bool(t4 and seq) and 150 <= seq[0][0] - t4[0] <= 260)
 ok, why = heard_as_logged('snd_launch')
 ck('the launch\'s sounds heard as logged', ok, why)
+
+# ------------------------------------- the card's stretches, the pre-roll
+PRE = 150	# sfx.h: SFX_PREROLL_MS
+
+
+def opens(tag):
+    return [(int(t), int(p)) for t, p in re.findall(
+        r't=(\d+) ms: sfx open cold pre-roll=(\d+) ms', err(tag))]
+
+
+e = err('snd_idle')
+lg = [(int(t), int(at)) for t, at in re.findall(
+    r't=(\d+) ms: sfx move-\w+ vol=\d+ at=(\d+) preview', e)]
+closes = [int(t) for t in re.findall(r't=(\d+) ms: sfx close idle', e)]
+s = pcm('snd_idle')
+ck('a cold card: the first sound after a pre-roll of %d ms, the next at '
+   'once while it plays, a cold one again after it closed (%s, opens %s, '
+   'closes %s)' % (PRE, lg, opens('snd_idle'), closes),
+   len(lg) == 3 and [at - t for t, at in lg] == [PRE, 0, PRE] and
+   [t for t, _ in opens('snd_idle')][-2:] == [lg[0][0], lg[2][0]] and
+   len([c for c in closes if c > lg[0][0]]) == 1 and
+   lg[1][0] < closes[-1] < lg[2][0] and closes[-1] - lg[1][1] >= 3000)
+ck('the pre-roll is silence, the sound right after it',
+   s is not None and len(lg) == 3 and
+   all(peak(s, t, at - 1) == 0 and peak(s, at, at + 30) > 200
+       for t, at in (lg[0], lg[2])))
+ok, why = heard_as_logged('snd_idle')
+ck('the stretches\' sounds heard as logged', ok, why)
+
+# ------------------------------- the release: in full first, then silence
+e = err('snd_launch')
+rel = [int(t) for t in re.findall(r't=(\d+) ms: sfx release\n', e)]
+clk = [(at, s_) for at, a, s_, _ in heard('snd_launch') if a == 'click']
+s = pcm('snd_launch')
+ck('the cartridge\'s click heard in full before the card goes to the game '
+   '(%s, release %s)' % (clk[:1], rel[:1]),
+   bool(clk and rel) and clk[0][0] + clip_ms('click', clk[0][1]) <= rel[0])
+ck('nothing plays once the game has started (the release to the return)',
+   s is not None and bool(rel and t5) and peak(s, rel[0] + 1, t5[0]) == 0)
+e = err('snd_launchmax')
+w = [(int(t), int(ms)) for t, ms in re.findall(
+    r't=(\d+) ms: sfx release waited (\d+) ms', e)]
+hm = heard('snd_launchmax')
+lastsnd = [(at, a, s_) for at, a, s_, _ in hm if w and at <= w[0][0]]
+s = pcm('snd_launchmax')
+ck('Reduce motion Max: the game starts as A\'s sound plays: the release '
+   'waits for it, %s ms (at most 300), it is heard to its end (%s)' %
+   (w[:1], lastsnd[-1:]),
+   bool(w and lastsnd) and 0 < w[0][1] <= 300 and
+   lastsnd[-1][0] + clip_ms(lastsnd[-1][1], lastsnd[-1][2]) <=
+   w[0][0] + w[0][1] + 2 and s is not None and
+   peak(s, lastsnd[-1][0], lastsnd[-1][0] + 30) > 200)
+nxt = [x[0] for x in hm if w and x[0] > w[0][0]]
+end = min(nxt) if nxt else (len(s) / 44.1 if s is not None else 0)
+ck('... then nothing until the game is over (%s ms of silence)' %
+   (int(end - w[0][0] - w[0][1]) if w else None),
+   s is not None and bool(w) and peak(s, w[0][0] + w[0][1] + 2, end) == 0)
 ck('the punch sounds', any(a == 'punch' for _, a, _, _ in plays('snd_egg')))
 p = [(t, a) for t, a, _, _ in plays('snd_hop')
      if a in ('hop', 'collect', 'hit', 'gameover')]

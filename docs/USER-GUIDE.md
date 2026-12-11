@@ -388,6 +388,7 @@ Open the Settings tab (L1 from Games). The list:
 | **Battery** | View power management | The Battery page is **coming soon**. |
 | **Storage** | ⟨n⟩% used – ⟨x⟩ free | The Storage page is **coming soon**. |
 | **Display** | Dark mode, sleep, brightness | See below |
+| **Sound** | Button sounds and their volume | The sounds the buttons make, and how loud |
 | **Customization** | Cartridge colors | See below |
 | **Security** | Device lock, child mode | The Device lock and Child mode rows are greyed out — not available yet. |
 | **System** | Languages, buttons, time | See below |
@@ -404,7 +405,7 @@ Up/Down moves, **A** opens a row, **B** goes back one level.
 | **Auto-dim** | After no button press for a while, the screen dims: Never, 30 s, 1 min (the default), 2 min or 5 min. |
 | **Auto-sleep** | After idle time, the console **turns itself off**: Never (the default), 1, 3, 5, 10 or 30 min. |
 | **Blue light care**, **Reading mode**, **Color profiles** | Greyed out — not available yet. |
-| **Reduce motion** | Off ("Everything moves as designed"), Mild ("Pages and consoles open instantly") or Max ("No animation"). |
+| **Reduce motion** | Off ("Everything moves as designed"), Mild ("Pages open and models switch instantly": pages and systems open and close at once, with no console turning into its cartridges; in the list views the model on the shelf changes to the next pick at once instead of spinning; the models still float gently, the tabs still slide) or Max ("No animation"). |
 
 ### Customization
 

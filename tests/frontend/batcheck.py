@@ -87,9 +87,14 @@ if ran('batL'):
         arrow = o and any(px(o, x, y) != bg for x in range(526, 550)
                           for y in range(409, 422))
         ok(arrow, '%s: the warning row is a choice: its left arrow drawn' % tag)
+        # the fill's frames as it opens, then once at 63 %: never again
+        # while it does not change
         r = re.findall(r'x7fe: battery render pct=(-?\d+) charging=(\d)', err(tag))
-        ok(len(r) == 1 and r[0] == ('63', '0'),
-           '%s: the battery rendered once while it does not change (%s)' % (tag, r))
+        pcts = [int(p) for p, c in r]
+        ok(r and r[-1] == ('63', '0') and pcts.count(63) == 1 and
+           pcts == sorted(pcts) and pcts[0] == 0,
+           '%s: rendered for the fill (0 up to 63), then not again while it '
+           'does not change (%s)' % (tag, pcts))
 
     # the options
     cfg = text('batopt.cfg')
@@ -216,6 +221,116 @@ if ran('batfloat0'):
     ok(pa and pb and pa[2] == pb[2], 'batfloatpanel: still under the details panel')
 else:
     ok(False, 'the float runs happened (batfloat0 missing)')
+
+# the fill growing as the page opens: the battery's box (x 0..188) and the
+# number's (x 190..330 at the caps' rows)
+NUM = (190, 88, 330, 140)
+
+
+def sat_px(img):
+    """the box's saturated pixels (the fill and its glow core)"""
+    out = []
+    for y in range(BOX0, BOX1):
+        for x in range(0, 188):
+            c = px(img, x, y)
+            if max(c) - min(c) > 80:
+                out.append(c)
+    return out
+
+
+def hue(pxs):
+    import colorsys
+    hs = [colorsys.rgb_to_hsv(*(v / 255.0 for v in c))[0] for c in pxs]
+    return 360.0 * sum(hs) / len(hs) if hs else None
+
+
+def region_bytes(img, x0, y0, x1, y1):
+    w = img[0]
+    return b''.join(img[2][(y * w + x0) * 3:(y * w + x1) * 3] for y in range(y0, y1))
+
+
+def box_shifted_same(a, b):
+    """a's battery box is b's moved by the float (-3..3 px)"""
+    for dy in range(-3, 4):
+        if all(region_bytes(a, 0, y, 188, y + 1) == region_bytes(b, 0, y - dy, 188, y - dy + 1)
+               for y in range(BOX0 + 4, BOX1 - 4)):
+            return True
+    return False
+
+
+def renders(tag):
+    return [int(p) for p in re.findall(r'x7fe: battery render pct=(-?\d+)', err(tag))]
+
+
+if ran('batfill'):
+    names = ['BAT-fill-%d' % i for i in range(1, 7)]
+    shots(*names)
+    imgs = [ppm(n) for n in names]
+    if all(imgs):
+        c = [len(sat_px(i)) for i in imgs]
+        ok(c[0] < c[1] < c[2] < c[3] < c[4] <= c[5] and c[0] * 4 < c[5] and c[2] < c[5],
+           'batfill: the fill grows from empty (the slide\'s last frame), '
+           'partial on the way, never shrinks (saturated px %s)' % c)
+        nums = [region_bytes(i, *NUM) for i in imgs]
+        ok(nums[1] != nums[5] and nums[2] != nums[5] and nums[4] != nums[0],
+           'batfill: the number counts with the fill (it differs on the way)')
+        end = imgs[5]
+        st = ppm('BAT-fill-rm2-end')
+        ok(st is not None and same_outside(end, st) and
+           region_bytes(end, *NUM) == region_bytes(st, *NUM) and box_shifted_same(end, st),
+           'batfill: the end state is the static page (Max) - outside the box, '
+           'the number, the battery up to the float')
+    r = renders('batfill')
+    ok(r and r[0] == 0 and r[-1] == 63 and r == sorted(r) and len(r) >= 8 and r.count(63) == 1,
+       'batfill: drawn at a growing percent, 0 to 63, then left alone (%s)' % r)
+    shown = [int(v) for v in re.findall(r'x7fe: battery float dy=-?\d+ pct=(-?\d+)', err('batfill'))]
+    ok(shown and shown == sorted(shown) and shown[-1] == 63,
+       'batfill: the number painted with the box, counting up to 63 (%s)' % sorted(set(shown)))
+    # the fill's frames: the box alone, not whole frames
+    t = [int(v) for v in re.findall(r'x7fe: battery render pct=\d+ charging=\d box=\S+ t=(\d+)',
+                                     err('batfill'))]
+    reps = re.findall(r'x7fe: t=(\d+) s: (\d+) frames, (\d+) redrawn, ([\d.]+) ms '
+                      r'CPU per frame, (\d+) full', err('batfill'))
+    if len(t) > 2:
+        span = (t[1] // 1000, t[-1] // 1000)
+        sec = [x for x in reps if span[0] < int(x[0]) <= span[1] + 1]
+        print('info: batfill frames over the fill (s, frames, redrawn, ms CPU, full): %s' % sec)
+        ok(sec and sum(int(x[4]) for x in sec) <= 3,
+           'batfill: the fill painted in its box, at most the slide\'s end and the '
+           'start whole (%s)' % [(x[0], x[4]) for x in sec])
+else:
+    ok(False, 'the fill run happened (batfill missing)')
+
+if ran('batfilllow'):
+    mid, end = ppm('BAT-filllow-mid'), ppm('BAT-filllow-end')
+    if mid and end:
+        pm, pe = sat_px(mid), sat_px(end)
+        hm, he = hue(pm), hue(pe)
+        ok(pm and pe and len(pm) < len(pe) and abs(hm - he) < 12,
+           'batfilllow: on its way the fill has the charge\'s colour (hue %s vs %s, '
+           '%d < %d px)' % (hm and round(hm), he and round(he), len(pm), len(pe)))
+    else:
+        ok(False, 'batfilllow: snapshots there')
+
+for rm in '12':
+    tag = 'batfillrm' + rm
+    if not ran(tag):
+        ok(False, '%s: ran' % tag)
+        continue
+    r = renders(tag)
+    ok(r and set(r) == {63}, '%s: no fill on the way, the charge at once (%s)' % (tag, r))
+    a, b = ppm('BAT-fill-rm%s-first' % rm), ppm('BAT-fill-rm%s-end' % rm)
+    ok(a and b and region_bytes(a, *NUM) == region_bytes(b, *NUM) and
+       abs(len(sat_px(a)) - len(sat_px(b))) <= len(sat_px(b)) // 50,
+       '%s: the first frame is the end state (the number, the fill)' % tag)
+
+if ran('batfillback'):
+    r = renders('batfillback')
+    k = r.index(63) if 63 in r else len(r)
+    ok(len(r) > k + 1 and all(p == 63 for p in r[k:]),
+       'batfillback: back from another tab the battery is drawn full at once (%s)' % r)
+else:
+    ok(False, 'the back-from-a-tab run happened (batfillback missing)')
 
 if ran('batstby'):
     # standby: no frames between hold and woke

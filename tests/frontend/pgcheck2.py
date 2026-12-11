@@ -11,6 +11,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fillcheck  # noqa: E402
+
 OUT, LOG, ROOT = sys.argv[1:4]
 fails = 0
 _cache = {}
@@ -750,6 +753,18 @@ def main():
            diff(cats, load("CU-%s-cats-back" % v)) > 1000)
         ck("Customization %s: every glyph found" % v,
            not re.search(r"x7fe: snapshot CU-\S+ missing=[1-9]", e))
+        # Games View and Cartridge Colors: the preview fills the room
+        # under the rows, margin to margin, down to the hints (a view
+        # card's name ends a little above the room's foot)
+        rm = fillcheck.rooms(e)
+        bg = (DARK if v == "D" else LIGHT)["bg"]
+        for c, page, foot in (("view", "Games View", 12),
+                              ("colors", "Cartridge Colors", 1)):
+            name = "CU-%s-cat-%s" % (v, c)
+            good, what = (fillcheck.check(load(name), bg, rm[name], foot=foot)
+                          if name in rm else (False, "no room traced"))
+            ck("Customization %s: %s's preview fills the free area (%s)"
+               % (v, page, what), good)
     before = log("cu.games.before") or ""
     ck("reset cartridge colors, Cancel: the file is as it was",
        log("cu_cancel.games") == before)
@@ -2028,6 +2043,22 @@ def main():
     ck("child mode's saves counted within Saves (%s)"
        % re.findall(r"scan done changed=\d+ (child=\S+)", st_err("st_del2")),
        "child=2/2105344" in st_err("st_del2"))
+    # Saves > Child mode: mario's child copies by game, its files (the
+    # save, then the state), the state deleted from there alone
+    ce = st_err("st_child")
+    fch = st_files("st_child")
+    ck("Saves > Child mode lists mario with its child save and state (%s)"
+       % re.findall(r"storage child (.*)", ce)[:1],
+       re.search(r"storage child games=1 none=0 all=2/2105344: "
+                 r"mario\.smc=1/1", ce) is not None)
+    ck("mario's child files: the save, then the state",
+       "storage cgame roms/snes/mario.smc rows=2: mario.srm S:mario.state1"
+       in ce)
+    ck("the child state deleted from there; the child save, the parent's "
+       "state and the game stay",
+       "./saves-child/snes/mario.state1" not in fch and
+       "./saves-child/snes/mario.srm" in fch and
+       "./saves/snes/mario.state1" in fch and "./roms/snes/mario.smc" in fch)
     d2 = st_err("st_del2")
     dry = re.search(r"storage dry action=3 files=(\d+) bytes=(\d+)", d2)
     done = re.search(r"storage freed action=3 bytes=(\d+) files=(\d+)", d2)

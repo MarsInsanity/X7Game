@@ -37,7 +37,7 @@ run2() {
 # every main page and panel, in both themes: the same keys, the names
 # differ (@ is L- or D-)
 TOUR_GAMES='w300,s@home,X,w100,s@opt-home,B,w100,ST,w100,s@search,B,w300,A,w1300,s@game,R2,w100,s@badge,w900,X,w100,s@opt-game,D,D,D,A,w200,s@colour,B,w200,X,w100,D,D,D,D,A,w100,s@delete,B,w300,B,w300,B,w1500,s@home2,'
-TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,A,w500,s@display,D,D,D,D,D,D,D,w500,s@display-end,B,w500,D,D,D,A,w500,s@system,D,D,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,D,w100,s@reset-sel,B,w500,B,w500,D,D,A,w500,s@about,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
+TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,D,A,w500,s@display,D,D,D,D,D,D,D,w500,s@display-end,B,w500,D,D,D,D,A,w500,s@system,D,D,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,D,w100,s@reset-sel,B,w500,B,w500,D,A,w500,s@about,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
 echo "== T: the tours, light and dark =="
 fresh
 cfg_add dev_options=1
@@ -48,7 +48,7 @@ run2 tourD "${TOUR_GAMES//@/D-}${TOUR_SET//@/D-}"
 
 echo "== K: the Dark mode cards: A, Left, Right, saved and used at once =="
 fresh
-run2 k1 'R1,w500,R1,w600,D,D,A,w500,sK-0-light,A,w100,sK-1-dark-now,w300,sK-1b-dark,A,w300,sK-2-light,R,w300,sK-3-dark,R,w200,sK-4-still-dark,L,w300,sK-5-light,R,w100,sK-6-slide-mid,B,w50,sK-7-close-mid,w500,q'
+run2 k1 'R1,w500,R1,w600,D,D,D,A,w500,sK-0-light,A,w100,sK-1-dark-now,w300,sK-1b-dark,A,w300,sK-2-light,R,w300,sK-3-dark,R,w200,sK-4-still-dark,L,w300,sK-5-light,R,w100,sK-6-slide-mid,B,w50,sK-7-close-mid,w500,q'
 cp "$PGROOT/$CFG" "$LOG/k1.cfg"
 cp "$PGROOT/boot/x7game/theme" "$LOG/k1.theme" 2>/dev/null || echo none >"$LOG/k1.theme"
 echo "== K2: the theme the settings name is used from the start =="
@@ -92,7 +92,7 @@ cp "$PGROOT/boot/x7game/theme" "$LOG/h4.theme" 2>/dev/null || echo none >"$LOG/h
 # ---------------------------------------------------- B: the brightness
 echo "== B: brightness, auto-dim, auto-sleep and the request file =="
 state() { printf '%s\n' "$@" >"$PGROOT/run/x7-display.state"; }
-DISP='R1,w500,R1,w600,D,D,A,w500'
+DISP='R1,w500,R1,w600,D,D,D,A,w500'
 fresh; state brightness=100 dim_after_s=60 off_after_s=0 dimmed=0
 run2 b1 "$DISP,D,w100,sB-0-start,R,R,R,w100,sB-1-up,q"
 cp "$PGROOT/run/x7-display.req" "$LOG/b1.req"
@@ -123,7 +123,7 @@ run2 b8 "$DISP,D,R,R,R,R,R,R,w100,sB-15-asked-80,Wconsume,w300,Wstate=brightness
 cp "$PGROOT/run/x7-display.req" "$LOG/b8.req"
 # the same after Reset all settings (it asks 153 by request)
 fresh; state brightness=132 dim_after_s=60 off_after_s=0 dimmed=0
-run2 b9 "R1,w500,R1,w600,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w500,Wconsume,B,w500,U,U,U,A,w500,Wstate=brightness=108;dim_after_s=60;off_after_s=0;dimmed=0,w600,D,w100,sB-18-fn-vol-40-after-reset,q"
+run2 b9 "R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w500,Wconsume,B,w500,U,U,U,U,A,w500,Wstate=brightness=108;dim_after_s=60;off_after_s=0;dimmed=0,w600,D,w100,sB-18-fn-vol-40-after-reset,q"
 
 # ------------------------------------------------------- M: Reduce motion
 echo "== M: Reduce motion Off, Mild, Max =="
@@ -151,7 +151,7 @@ cp "$PGROOT/$CFG" "$LOG/m9.cfg"
 
 # --------------------------------------------------------- C: the clock
 echo "== C: Time & date, the pickers, the clock file =="
-SYSTEM='R1,w500,R1,w600,D,D,D,D,D,A,w500'
+SYSTEM='R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500'
 TIME="$SYSTEM,D,D,D,A,w500"
 fresh
 # the header clock is off by default (no clock battery): on here, to see
@@ -328,10 +328,10 @@ for th in light dark; do
 	    X7FE_FAKE_GAME="$FNGAME"
 done
 fn_tree
-run2 fn_raw "w300,R1,w500,R1,w600,D,D,A,w500,D,R,w100,B,w500,L1,w500,L1,w500,A,w1500,A,w4500,FN,!state,D,w1200,D,B,B,w100" X7FE_FAKE_GAME="$FNGAME" X7FE_RAWPAD=1
+run2 fn_raw "w300,R1,w500,R1,w600,D,D,D,A,w500,D,R,w100,B,w500,L1,w500,L1,w500,A,w1500,A,w4500,FN,!state,D,w1200,D,B,B,w100" X7FE_FAKE_GAME="$FNGAME" X7FE_RAWPAD=1
 cp "$PGROOT/run/x7-display.req" "$LOG/fn_raw.req"
 fn_tree
-run2 fn_pad "w300,R1,w500,R1,w600,D,D,A,w500,D,R,w100,B,w500,L1,w500,L1,w500,A,w1500,A,w4500,FN,!state,D,w1200,D,B,B,w100" X7FE_FAKE_GAME="$FNGAME"
+run2 fn_pad "w300,R1,w500,R1,w600,D,D,D,A,w500,D,R,w100,B,w500,L1,w500,L1,w500,A,w1500,A,w4500,FN,!state,D,w1200,D,B,B,w100" X7FE_FAKE_GAME="$FNGAME"
 cp "$PGROOT/run/x7-display.req" "$LOG/fn_pad.req"
 fn_tree
 # a press, the request taken, a second press within the second: none; then a
@@ -372,13 +372,13 @@ for m in all off peron peroff; do
 done
 # the mode changed on the page: the carousel follows at once
 fresh; labels; games_cfg "$OWN"
-run2 cu_live "w300,A,w1300,R,w800,sCU-live-sonic-before,R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,sCU-L-page-off,A,w500,sCU-L-mode-list,U,U,A,w500,sCU-L-page-all,B,w500,L1,w500,L1,w800,sCU-live-sonic-after,L,w800,sCU-live-mario-after,q"
+run2 cu_live "w300,A,w1300,R,w800,sCU-live-sonic-before,R1,w500,R1,w600,D,D,D,D,D,A,w500,D,A,w500,sCU-L-page-off,A,w500,sCU-L-mode-list,U,U,A,w500,sCU-L-page-all,B,w500,L1,w500,L1,w800,sCU-live-sonic-after,L,w800,sCU-live-mario-after,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_live.games"
 # the page, the systems and the reset's confirmation, both themes
 for th in L D; do
 	fresh; labels; games_cfg "$OWN"'*\t*\tauto_colors\tsystem\n'
 	[ $th = D ] && cfg_add theme=dark
-	run2 cu_sys$th "R1,w500,R1,w600,sCU-$th-settings-list,D,D,D,A,w500,D,A,w500,sCU-$th-page,D,A,w500,sCU-$th-systems,A,w300,sCU-$th-systems-first-on,B,w500,D,A,w500,sCU-$th-reset-confirm,B,w500,q"
+	run2 cu_sys$th "R1,w500,R1,w600,sCU-$th-settings-list,D,D,D,D,D,A,w500,D,A,w500,sCU-$th-page,D,A,w500,sCU-$th-systems,A,w300,sCU-$th-systems-first-on,B,w500,D,A,w500,sCU-$th-reset-confirm,B,w500,q"
 	cp "$PGROOT/$GAMESCFG" "$LOG/cu_sys$th.games"
 done
 # Customization's categories, each opening its page (Settings >
@@ -387,17 +387,17 @@ done
 for v in L D de; do
 	fresh; labels; games_cfg "$OWN"'*\t*\tauto_colors\tsystem\n'
 	case $v in D) cfg_add theme=dark ;; de) cfg_add language=de ;; esac
-	run2 cux_$v "R1,w500,R1,w600,D,D,D,A,w600,sCU-$v-cats,A,w600,sCU-$v-cat-view,B,w600,D,A,w600,sCU-$v-cat-colors,B,w600,D,A,w600,sCU-$v-cat-hide,B,w600,sCU-$v-cats-back,q"
+	run2 cux_$v "R1,w500,R1,w600,D,D,D,D,D,A,w600,sCU-$v-cats,A,w600,sCU-$v-cat-view,B,w600,D,A,w600,sCU-$v-cat-colors,B,w600,D,A,w600,sCU-$v-cat-hide,B,w600,sCU-$v-cats-back,q"
 done
 # Reset cartridge colors: Cancel changes nothing; Reset removes the games'
 # own colours and nothing else
 RSEED='# frontend choices\nsnes\tmario.smc\tcolor\tblue\nsnes\tsonic.smc\tcolor\tgreen\nfbneo\t*\temulator\tfbalpha2012_neogeo\n*\t*\tauto_colors\ton\nsnes\t*\tauto_colors\ton\nfuture\t*\tfuturekey\t1\n'
 fresh; labels; games_cfg "$RSEED"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu.games.before"
-run2 cu_cancel "R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,D,A,w500,sCU-L-reset-cancel-picked,A,w500,q"
+run2 cu_cancel "R1,w500,R1,w600,D,D,D,D,D,A,w500,D,A,w500,D,A,w500,sCU-L-reset-cancel-picked,A,w500,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_cancel.games"
 fresh; labels; games_cfg "$RSEED"
-run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,D,A,w500,D,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
+run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,D,D,A,w500,D,A,w500,D,A,w500,D,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_reset.games"
 # the switch in Home's options (for the selected system, SNES)
 for m in all off peron; do
@@ -424,7 +424,7 @@ gameboys() {
 	printf 'gbc' >"$PGROOT/share/roms/gbc/pocket.gbc"
 	printf 'gba' >"$PGROOT/share/roms/gba/minish.gba"
 }
-SYSLIST="R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,sCO-page,D,A,w500,sCO-systems,q"
+SYSLIST="R1,w500,R1,w600,D,D,D,D,D,A,w500,D,A,w500,sCO-page,D,A,w500,sCO-systems,q"
 # nothing stored: Per system on the page, the three on, SNES not
 fresh; gameboys; games_cfg ''
 run2 co_def "$SYSLIST"
@@ -451,7 +451,7 @@ run2 mm_float "w1500,sMM-float-1,w700,sMM-float-2,q"
 for lv in 0 1; do
 	fresh
 	[ $lv = 1 ] && cfg_add reduce_motion=1
-	run2 mm_moves$lv "w300,R1,w40,sMM-$lv-tab-mid,w500,R1,w600,D,D,A,w32,sMM-$lv-push-first,w600,sMM-$lv-push-rest,B,w32,sMM-$lv-pop-first,w600,sMM-$lv-pop-rest,L1,w500,L1,w600,A,w32,sMM-$lv-open-first,w1200,B,w1000,q"
+	run2 mm_moves$lv "w300,R1,w40,sMM-$lv-tab-mid,w500,R1,w600,D,D,D,A,w32,sMM-$lv-push-first,w600,sMM-$lv-push-rest,B,w32,sMM-$lv-pop-first,w600,sMM-$lv-pop-rest,L1,w500,L1,w600,A,w32,sMM-$lv-open-first,w1200,B,w1000,q"
 done
 fresh
 run2 mm_row "$DISP,D,D,D,D,D,D,D,w300,sMM-row-off,R,w300,sMM-row-mild,R,w300,sMM-row-max,L,L,q"
@@ -521,9 +521,9 @@ run2 ovidle "R1,w500,R1,w600,w4000,q"
 echo "== BT: the header's battery from x7-hwmon's smoothed percent =="
 btseed() { printf '%b' "$1" >"$PGROOT/run/x7-battery.state"; }
 fresh
-run2 bt_sysfs "w1500,sBT-sysfs-86-charging,R1,w500,R1,w600,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-sysfs,q"
+run2 bt_sysfs "w1500,sBT-sysfs-86-charging,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-sysfs,q"
 fresh; btseed 'percent=63\ncharging=0\ncharger=0\npercent_raw=78\n'
-run2 bt_63 "w1500,sBT-state-63,R1,w500,R1,w600,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-state-63,q"
+run2 bt_63 "w1500,sBT-state-63,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-state-63,q"
 fresh; btseed 'percent=86\ncharging=1\n'
 run2 bt_86 "w1500,sBT-state-86-charging,q"
 fresh; btseed 'percent=-1\ncharging=0\n'
@@ -638,7 +638,7 @@ for lang in de ru ja zh-CN; do
 	run2 lgtour-$lang "${TOUR_GAMES//@/LG-$lang-}${TOUR_SET//@/LG-$lang-}"
 	fresh; ap_tree
 	cfg_add language=$lang
-	run2 lgmore-$lang "w300,A,w1300,X,w200,A,w600,sLG-$lang-ginfo,B,w300,B,w300,B,w1500,R1,w600,sLG-$lang-apps-grid,X,w300,D,A,w300,sLG-$lang-apps-confirm,B,B,R1,w600,D,D,D,A,w600,sLG-$lang-custom,D,D,A,w600,sLG-$lang-custom-reset,B,w600,B,w600,D,D,A,w600,A,w600,sLG-$lang-languages,q"
+	run2 lgmore-$lang "w300,A,w1300,X,w200,A,w600,sLG-$lang-ginfo,B,w300,B,w300,B,w1500,R1,w600,sLG-$lang-apps-grid,X,w300,D,A,w300,sLG-$lang-apps-confirm,B,B,R1,w600,D,D,D,D,D,A,w600,sLG-$lang-custom,D,D,A,w600,sLG-$lang-custom-reset,B,w600,B,w600,D,D,A,w600,A,w600,sLG-$lang-languages,q"
 done
 # the switch: System > Languages > Deutsch; everything German at once, the
 # setting and the boot partition's copy written
@@ -869,13 +869,13 @@ run2 sh_motion "$DISP,$STATE5,D,D,D,D,D,D,D,w300,L,w600,sSH-motion-max,q"
 cp "$PGROOT/$CFG" "$LOG/sh_motion.cfg"
 # a toggle and a chevron row (the System page), the Customization choice
 fresh
-run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,A,w500,w300,D,D,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,A,w500,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
+run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500,w300,D,D,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,A,w500,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
 cp "$PGROOT/$CFG" "$LOG/sh_other.cfg"
 
 # ---------------------------------------------- EG: About's Easter egg
 echo "== EG: the R36S on About =="
 # About > X7 Game version, five times
-EGG='R1,w500,R1,w600,D,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w700'
+EGG='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w700'
 for th in light dark; do
 	fresh
 	[ $th = dark ] && cfg_add theme=dark
@@ -921,7 +921,8 @@ done
 
 # ---------------------------------------------------------- ST: Storage
 echo "== ST: Settings > Storage =="
-STOR='R1,w500,R1,w600,D,A,w900'
+# (the page slides in, 250 ms, then its bar grows, 760 ms at most)
+STOR='R1,w500,R1,w600,D,A,w1200'
 # the test build's card: 64 GB, 26.2 GB free (the PC's disk is neither)
 STCARD=X7FE_STOR_CARD=64000000000,26200000000
 # something in every category; sparse files, the sizes of a real card
@@ -1006,6 +1007,11 @@ st_files st_del3
 fresh; st_fill
 run2 st_clean "$STOR,X,w300,A,w300,D,A,w900,sST-cleaned,X,w300,D,A,w300,D,A,w900,sST-old-deleted,q" $STCARD
 st_files st_clean
+# Saves > Child mode (its rows: mario, zelda, those of no game, Child
+# mode): mario's child files, its child state deleted
+fresh; st_fill
+run2 st_child "$STOR,R,A,w600,D,D,D,w300,A,w900,sST-child,A,w900,sST-child-files,D,w300,X,w300,A,w300,D,A,w900,q" $STCARD
+st_files st_child
 # a scan that takes many frames (one entry a frame): the pages while it
 # runs, out and in again, then it ends
 fresh; st_fill

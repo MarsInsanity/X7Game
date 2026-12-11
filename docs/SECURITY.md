@@ -667,15 +667,32 @@ list, and the cartridge labels. Only saves, states and screenshots move.
   savestate directory the emulator was given, so Save/Load, the slot list
   and the quick save (slot 0) all point into the child folders in child
   mode. The dates it shows are the child's files' dates.
-- **Storage** counts `/share/saves-child` as a "Saves (child)" row inside
-  the Saves category (a sub-total, not a new top-level category), with the
-  same drill-down as the other save rows: by game, newest first for states.
-  A "Time's up" state (5.5) is just one of them.
-- **Deleting a game** from its options (the existing confirmation) also
-  offers the child copies: the dialog gains one line when the game has
-  files under `/share/saves-child` ("Also delete the child-mode saves"),
-  ticked by default, and the delete removes the same base names there. If
-  the card has no child folder, nothing changes.
+- **Storage** counts `/share/saves-child` as a "Child mode" row inside the
+  Saves category (a sub-total, not a new top-level category). The row
+  opens a drill-down like the other save rows:
+  - the child's saves **by game**, the most first. X on a game gives
+    **"Delete its saves"** and **"Delete its save states"**, the child's
+    copies only;
+  - A on a game lists its files: its saves, then its states **newest
+    first**. A "Time's up" state (5.5) is just one of them. Each file can be
+    deleted on its own, and a state takes its picture with it;
+  - "Saves of no game": the child's screenshots and the saves that match no
+    game, counted and shown;
+  - at the end, **"Delete all child mode saves"**, with a confirmation that
+    names the file count and the size. It deletes every file under
+    `/share/saves-child` (saves, states, screenshots). The folder itself
+    stays, and the folders in it go once they are empty (`x7-launch`
+    makes them again before the next child-mode game).
+
+  Every one of these deletes only ever touches `/share/saves-child`. They
+  never follow or remove a link, and they refuse a `saves-child` that is
+  itself a link. They are the parent's: Storage is inside Settings, which
+  child mode hides, and the delete actions also refuse while
+  `sec_child_on()` is true.
+- **Deleting a game** (Storage or the Game page, with or without its saves)
+  keeps every save, the parent's and the child's alike: the game's own
+  "Delete the game, saves and states" removes the parent's saves and states
+  only. The child's copies of a game go from Storage › Saves › Child mode.
 
 ### 6.4 Leaving child mode
 
@@ -683,9 +700,13 @@ Nothing is merged and nothing is deleted. Turning child mode off switches
 the profile back to `""`; the next game reads and writes the parent's
 files, and `/share/saves-child` stays on the card (visible in Storage, and
 in a PC's file manager) for the next time child mode is on. A parent who
-wants that space back uses Storage's delete or a PC, exactly like any other
-save. Turning child mode on again resumes the same child saves where they
-were.
+wants that space back uses Storage › Saves › Child mode: a game's saves
+or states, a single file, or "Delete all child mode saves" (a PC works
+too). When the "Time's up" state (5.5) is among the files deleted,
+Storage clears its resume record (`sec_resume_done()`), so the child's
+next start of that game is a fresh one rather than a wait for a missing
+state. Turning child mode on again resumes whatever child saves are
+still there.
 
 This is not a security boundary: the child's files are ordinary files on
 the same card, and a game the parent plays in normal mode *could* be given

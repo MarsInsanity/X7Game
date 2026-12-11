@@ -3,18 +3,21 @@
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	«%s» (%s) будет удалён из %s. Отменить это нельзя.
 "%s" is there already. Replace it?	"%s" уже есть. Заменить?
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s": будет удалено %d сохранение детского режима (%s). Состояния, игра и сохранения вне детского режима останутся. Это нельзя отменить. | "%s": будут удалены %d сохранения детского режима (%s). Состояния, игра и сохранения вне детского режима останутся. Это нельзя отменить. | "%s": будут удалены %d сохранений детского режима (%s). Состояния, игра и сохранения вне детского режима останутся. Это нельзя отменить.
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s": будет удалено %d состояние детского режима (%s). Сохранения, игра и сохранения вне детского режима останутся. Это нельзя отменить. | "%s": будут удалены %d состояния детского режима (%s). Сохранения, игра и сохранения вне детского режима останутся. Это нельзя отменить. | "%s": будут удалены %d состояний детского режима (%s). Сохранения, игра и сохранения вне детского режима останутся. Это нельзя отменить.
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": будет удалено %d состояние (%s). Игра, сохранения и сохранения детского режима останутся. | "%s": будут удалены %d состояния (%s). Игра, сохранения и сохранения детского режима останутся. | "%s": будут удалены %d состояний (%s). Игра, сохранения и сохранения детского режима останутся.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": файл игры и её изображение удаляются из X7DATA. Сохранения и состояния останутся, как и сохранения детского режима.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": файл игры, изображение и %d файл сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": файл игры, изображение и %d файла сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": файл игры, изображение и %d файлов сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": папка игры со всеми дисками, изображение и %d файл сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": папка игры со всеми дисками, изображение и %d файла сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить. | "%s": папка игры со всеми дисками, изображение и %d файлов сохранений (%s) удаляются из X7DATA. Сохранения детского режима останутся. Это нельзя отменить.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": папка игры со всеми дисками и файлами и её изображение удаляются из X7DATA. Сохранения и состояния останутся, как и сохранения детского режима.
-%d file, kept apart; nothing here deletes it	%d файл, хранится отдельно; здесь ничего его не удаляет | %d файла, хранятся отдельно; здесь ничего их не удаляет | %d файлов, хранятся отдельно; здесь ничего их не удаляет
 %d files	%d файл | %d файла | %d файлов
 %d Games	%d игра | %d игры | %d игр
 %d games	%d игра | %d игры | %d игр
 %d h ago	%d ч назад
+%d kernel threads	%d поток ядра | %d потока ядра | %d потоков ядра
 %d min ago	%d мин назад
 %d old save state deleted: %s freed	Удалено %d старое состояние: освобождено %s | Удалено %d старых состояния: освобождено %s | Удалено %d старых состояний: освобождено %s
+%d processes	%d процесс | %d процесса | %d процессов
 %d save states	%d состояние | %d состояния | %d состояний
 %d saves	%d сохранение | %d сохранения | %d сохранений
 %d%% used - %s free	%d%% занято - %s свободно
@@ -26,8 +29,11 @@
 %dh %02dm	%d ч %02d мин
 %dm	%d мин
 %s of %s	%s из %s
+%s RAM - %s free	%s ОЗУ - свободно %s
 %s used	%s занято
 %s · %d%% of the card	%s · %d%% карты
+%s · %d%% of the memory	%s · %d%% памяти
+%s · PID %d	%s · PID %d
 %s, X7 Game %s	%s, X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- настройки экрана: яркость, авто-затемнение и авто-сон
 - the per-game choices: emulators and cartridge colors	- выбор для каждой игры: эмуляторы и цвета картриджа
@@ -68,6 +74,7 @@ ALPHABETIC	ПО АЛФАВИТУ
 AM	ДП
 AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Запущен эмулятор: настройки RetroArch не сброшены
+App	Приложение
 Applications	Приложения
 Apps	Приложения
 At %d%%	При %d%%
@@ -84,19 +91,18 @@ Battery	Аккумулятор
 Battery low	Низкий заряд
 Battery low: %d%%	Низкий заряд: %d%%
 Battery percentage	Заряд в процентах
+Bell	Колокольчик
 Best: %d	Рекорд: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Файлы BIOS — это загрузочные программы самих консолей. Некоторым эмуляторам они нужны для запуска игр этих систем, поэтому после их удаления такие игры могут не запуститься. Они находятся в X7DATA/bios.
 Black	Чёрный
-Blip	Блип
+Block	Брусок
 Block selected	Заблокировать выбранное
 Blocked apps	Заблокированные приложения
 Blocked games	Заблокированные игры
 Blocked systems	Заблокированные системы
-Bloop	Бульк
 Blue	Синий
 Blue light care	Защита от синего света
-Boing	Бойнг
 Bonk	Бонк
 Books	Книги
 Boot and shutdown text	Текст при запуске и выключении
@@ -131,14 +137,17 @@ Checking the card...	Проверка карты...
 Checking the card... %d%%	Проверка карты... %d%%
 Child mode	Детский режим
 Child mode hides it. Nothing is deleted from the card.	Детский режим скрывает это. С карты ничего не удаляется.
+Child mode saves deleted: %s freed	Детские сохранения стёрты: освобождено %s
 Chime	Звон
-Chirp	Чирик
+Chip	Фишка
 Circle	Круг
+Clack	Клац
 Clear	Очистить
 Clear the cache	Очистить кэш
 Clear the cache?	Очистить кэш?
 Click	Клик
 CLOSE	ЗАКРЫТЬ
+Clunk	Бряк
 Coin	Монета
 Collect	Сбор
 Color profiles	Профили цвета
@@ -148,13 +157,16 @@ CONFIRM	ПОДТВЕРДИТЬ
 CONTINUE	ДАЛЕЕ
 Continue	Продолжить
 Continuing where you left off	Продолжаем с того же места
+Controller daemon	Служба контроллера
 Controls	Управление
 Copy each game into the folder for its system on the SD card.	Скопируйте каждую игру в папку её системы на SD-карте.
 Could not clear everything: %s freed	Не удалось очистить всё: освобождено %s
 Could not create the bug report	Не удалось создать отчёт об ошибке
 Could not delete %s	Не удалось удалить %s
+Could not delete every child mode save: %s freed	Не удалось удалить все сохранения детского режима: освобождено %s
 Could not delete every old save state: %s freed	Не удалось удалить все старые состояния: освобождено %s
 Could not delete every save state: %s freed	Не удалось удалить все состояния: освобождено %s
+Could not delete every save: %s freed	Удалены не все сохранения: освобождено %s
 Could not delete everything of %s	Не удалось удалить всё для %s
 Could not delete the game.	Не удалось удалить игру.
 Could not reset the cartridge colors	Не удалось сбросить цвета картриджа
@@ -169,11 +181,11 @@ Could not set the clock	Не удалось установить часы
 Could not start the app.	Не удалось запустить приложение.
 Could not start the emulator.	Не удалось запустить эмулятор.
 Counting...	Подсчёт...
+Crack	Треск
 Crash!	Авария!
 Create bug report	Создать отчёт об ошибке
 Creating the report...	Создание отчёта...
 Cross	Крест
-Crunch	Хрусь
 Customization	Настройка вида
 Dark mode	Тёмная тема
 Dark mode, sleep, brightness	Тёмная тема, сон, яркость
@@ -184,8 +196,12 @@ DEFAULT ORDER	ПО УМОЛЧАНИЮ
 DELETE	УДАЛИТЬ
 Delete	Удалить
 Delete %s?	Удалить %s?
+Delete all child mode saves	Удалить сохранения детского режима
+Delete all child mode saves?	Удалить сохранения детского режима?
 Delete its save states	Удалить состояния
 Delete its save states?	Удалить состояния?
+Delete its saves	Удалить сохранения
+Delete its saves?	Удалить сохранения?
 Delete old save states	Удалить старые состояния
 Delete old save states?	Удалить старые состояния?
 Delete the game, its saves and states?	Удалить игру, её сохранения и состояния?
@@ -210,12 +226,14 @@ Developer options are off	Для разработчиков отключено
 Device lock	Блокировка устройства
 Device lock, child mode	Блокировка устройства, детский режим
 Device name	Имя устройства
+Dial	Колёсико
 Discharging	Разряжается
 Discharging · about %s left	Разряжается · осталось примерно %s
 Display	Экран
 DONE	ГОТОВО
 Done	Готово
 Downloads	Загрузки
+Drop	Падение
 Empty	Пусто
 Emulator: %s	Эмулятор: %s
 Emulator: < %s >	Эмулятор: < %s >
@@ -224,18 +242,21 @@ End of a list	Конец списка
 Entries the scraper marked as not a game	Записи, которые скрейпер отметил как не игру
 Estimated battery use	Примерный расход
 Estimated over the last 24 hours switched on	Оценка за последние 24 часа работы
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	Удаляются все файлы в X7DATA/saves-child: %d файл, %s (сохранения, состояния и снимки экрана детского режима). Папка останется; папки внутри неё удаляются, когда пустеют. Сохранения вне детского режима останутся. Это нельзя отменить. | Удаляются все файлы в X7DATA/saves-child: %d файла, %s (сохранения, состояния и снимки экрана детского режима). Папка останется; папки внутри неё удаляются, когда пустеют. Сохранения вне детского режима останутся. Это нельзя отменить. | Удаляются все файлы в X7DATA/saves-child: %d файлов, %s (сохранения, состояния и снимки экрана детского режима). Папка останется; папки внутри неё удаляются, когда пустеют. Сохранения вне детского режима останутся. Это нельзя отменить.
 Everything except what is blocked	Всё, кроме заблокированного
 Everything moves as designed	Всё движется как задумано
 Exit App	Выйти из приложения
 Exit Game	Выйти из игры
-Fall	Падение
 fast forward	ускорение
 FASTER	БЫСТРЕЕ
+File cache	Файловый кэш
 File folder	Папка с файлами
 File name	Имя файла
 File: %s	Файл: %s
 Files not matched to a game	Файлы без игры
 First, set the date	Сначала установите дату
+Flick	Щелбан
+Flip	Тумблер
 FN (tap)	FN (касание)
 FN + B	FN + B
 FN + L1	FN + L1
@@ -266,12 +287,13 @@ Games View	Вид игр
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Игры, сохранения, состояния, снимки экрана и собственные настройки эмуляторов не затрагиваются.
 GB	ГБ
 Genre	Жанр
-Glide	Парение
+Given back when a game needs it	Освобождается, когда он нужен игре
 Gold	Золотой
 Graph	График
 Graphite	Графит
 Green	Зелёный
 Handheld color	Цвет консоли
+Hardware monitor	Монитор оборудования
 Hidden	Скрыто
 Hide Games	Скрытие игр
 Hide non-games	Скрывать не игры
@@ -283,10 +305,13 @@ Hour	Час
 I want to play a game!	Я хочу поиграть!
 In scraped systems, files the scraper didn't find	В системах после скрейпера — файлы, которых он не нашёл
 In standby %s	В ожидании %s
+Jack	Штекер
 Jump	Прыжок
 KB	КБ
 KEEP	ОСТАВИТЬ
+Kernel	Ядро
 Kernel version	Версия ядра
+Key	Клавиша
 KEYBOARD	КЛАВИАТУРА
 Knock	Стук
 L1 / R1	L1 / R1
@@ -295,10 +320,13 @@ Languages	Языки
 Languages, buttons, time	Языки, кнопки, время
 Last 24 hours switched on	24 ч работы
 Last full charge %s	Последняя полная зарядка %s
+Last game: %s	Последняя игра: %s
 Last in standby	Последнее ожидание
 Last used	Последнее использование
+Latch	Защёлка
 Left and Right pick a field, Up and Down change it	Влево и вправо выбирают поле, вверх и вниз меняют его
 Legal	Правовая информация
+Lift	Подъём
 Light mode	Светлая тема
 List	Список
 Load	Загрузить
@@ -307,6 +335,7 @@ Loading games...	Загрузка игр...
 Low-battery warning	Предупреждение о разряде
 Max	Максимум
 MB	МБ
+Memory	Оперативная память
 Mild	Слабо
 Minute	Минута
 Model	Модель
@@ -328,6 +357,7 @@ No books on the card	На карте нет книг
 No button pressed: standby comes soon.	Кнопки не нажимались: скоро режим ожидания.
 No button pressed: the console switches off soon.	Кнопки не нажимались: консоль скоро выключится.
 No cheats for this game	Для этой игры нет читов
+No child mode saves on the card	На карте нет сохранений детского режима
 No description	Нет описания
 No estimate yet	Оценки пока нет
 No full charge yet	Полной зарядки ещё не было
@@ -355,6 +385,7 @@ Not plugged in	Не подключено
 Not right now!	Не сейчас!
 Not set	Не установлено
 Not supported on this console	Не поддерживается на этой консоли
+Notch	Зубчик
 Nothing here	Здесь ничего нет
 Nothing is allowed yet - add systems or games below	Пока ничего не разрешено - добавьте системы или игры ниже
 nothing to clear	нечего очищать
@@ -381,14 +412,15 @@ Other	Другое
 Other apps	Другие приложения
 Overwrite slot %d?	Перезаписать слот %d?
 Ow! What was that for?	Ай! За что?
-Pages and consoles open instantly	Страницы и консоли открываются мгновенно
+Pad	Подушечка
+Pages open and models switch instantly	Страницы и модели сменяются мгновенно
 pause	пауза
 Per system	По системам
 Photos	Фото
 Pictures, lists and tracks no game names	Картинки, списки и дорожки, не указанные ни одной игрой
+PID %d	PID %d
 PIN, %d digits	PIN, %d цифра | PIN, %d цифры | PIN, %d цифр
 Pink	Розовый
-Pip	Пип
 PLAY	ИГРАТЬ
 Play a random game from your library	Сыграть в случайную игру из библиотеки
 Play time	Игровое время
@@ -398,9 +430,11 @@ PM	ПП
 Pop	Поп
 POWER puts it to sleep; hold POWER to switch off	POWER — ожидание; удерживайте POWER для выключения
 Preparing memory, the game starts in a few seconds...	Подготовка памяти, игра начнётся через несколько секунд...
+Press	Нажатие
 Press A to hop	Нажмите A, чтобы прыгнуть
 Press A to start	Нажмите A, чтобы начать
 Press any button	Нажмите любую кнопку
+Processes	Процессы
 protected	защищено
 Publisher	Издатель
 PUNCH	УДАР
@@ -411,6 +445,7 @@ quit the game	выйти из игры
 R36S	R36S
 R36SX (plain boot files)	R36SX (простые загрузочные файлы)
 R36SX (V2.7 protected boot)	R36SX (защищённая загрузка V2.7)
+Rail	Рельс
 Rating	Рейтинг
 Reading mode	Режим чтения
 Red	Красный
@@ -437,10 +472,15 @@ RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thu
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Настройки RetroArch вернутся к заводским: управление, горячие клавиши и параметры меню. Старый файл сохранится как retroarch.cfg.old. Игры, сохранения и параметры ядер не затрагиваются.
 RetroArch: %s	RetroArch: %s
 Retry	Ещё раз
+Rocker	Качелька
+RSS sizes: shared memory counts in each	RSS: общая память учтена в каждом
+Rubber	Резина
 Rule	Правило
 SAVE	СОХРАНИТЬ
 Save	Сохранить
+Save file	Сохранение
 Save here	Сохранить здесь
+Save state	Состояние
 save state	сохранить состояние
 Save states	Состояния
 Save states deleted: %s freed	Состояния удалены: освобождено %s
@@ -449,6 +489,7 @@ Saved	Сохранено
 Saves	Сохранения
 Saves %s · save states %s	Сохранения %s · состояния %s
 Saves and save states are kept.	Сохранения и состояния сохраняются.
+Saves deleted: %s freed	Сохранения удалены: освобождено %s
 Saves of no game	Сохранения без игры
 Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Сохранения без игры: по ID диска, от удалённых игр, файлы прямо в saves/
 Saves: %u (%s)   Save states: %u (%s)	Сохранения: %u (%s)   Состояния: %u (%s)
@@ -457,6 +498,7 @@ Scanning for games...	Поиск игр...
 Score: %d   Best: %d	Очки: %d   Рекорд: %d
 Screen brightness	Яркость экрана
 screenshot	снимок экрана
+Screenshots and saves that match no game	Снимки экрана и сохранения без игры
 SD card	SD-карта
 SD card maker	Производитель SD-карты
 SD card name	Имя SD-карты
@@ -465,6 +507,7 @@ SEARCH	ПОИСК
 Search %s	Поиск: %s
 Search all games	Искать все игры
 Search this system	Искать в этой системе
+Seat	Посадка
 Security	Безопасность
 Security settings could not be read	Не удалось прочитать настройки безопасности
 SELECT	ВЫБРАТЬ
@@ -476,23 +519,26 @@ Set, but not saved for the next start	Установлено, но не сохр
 Settings	Настройки
 Settings reset	Настройки сброшены
 Share of battery use	Доля расхода
+Shell	Корпус
 SHIFT	SHIFT
 Shift	Shift
 Show frame time	Показывать время кадра
 Show time in status bar	Показывать время в строке состояния
 Show the charge in the status bar	Показывать заряд в строке состояния
 Show the system messages while starting and stopping	Показывать системные сообщения при запуске и выключении
+Shutter	Затвор
 Silent while the console's volume is 0	Без звука, пока громкость консоли 0
 Size	Размер
 Size: %.1f MB	Размер: %.1f МБ
 Size: %lld KB	Размер: %lld КБ
 Size: ?	Размер: ?
+Slab %s · page tables %s	Slab %s · таблицы страниц %s
 Slide	Скольжение
 Slide in	Вставка
 Slip through the gaps in the cartridge stacks!	Проскакивайте в щели между стопками картриджей!
+Slot	Слот
 Slot %d	Слот %d
 slot 0	слот 0
-Smack	Шлёп
 Smoke	Дымчатый
 Snap	Щелчок
 SNES purple	Фиолетовый SNES
@@ -500,7 +546,7 @@ SORT	СОРТИРОВКА
 Sound	Звук
 SPACE	ПРОБЕЛ
 Space	Пробел
-Sparkle	Блеск
+Spin	Вращение
 Spring	Пружина
 Square	Квадрат
 Standby	Ожидание
@@ -511,8 +557,8 @@ Status	Состояние
 Step 1 of 2	Шаг 1 из 2
 Step 2 of 2	Шаг 2 из 2
 Still no games on the card	На карте по-прежнему нет игр
+Stop	Упор
 Storage	Память
-Swish	Вжух
 Switch	Переключатель
 Switch off after standby	Выключать после ожидания
 System	Система
@@ -521,7 +567,6 @@ System: %s	Система: %s
 Systems	Системы
 Systems view	Вид систем
 Systems view, Games view	Вид систем, вид игр
-Tap	Тук
 Teal	Бирюзовый
 That name cannot be used	Это имя использовать нельзя
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Приложение аварийно завершилось (сигнал %d). Журнал: /share/system/logs/last-game.log
@@ -534,6 +579,9 @@ The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Эму
 The game can't take commands yet.	Игра пока не принимает команды.
 The game can't take commands: cheats unchanged.	Игра не принимает команды: читы не изменены.
 The game file and its picture are removed from X7DATA.	Файл игры и её изображение удаляются из X7DATA.
+The memory page could not be drawn.	Не удалось показать страницу ОЗУ.
+The memory use could not be read.	Не удалось прочитать использование памяти.
+The most it used, in %s	Пик использования, в %s
 The R36S in About	R36S в «О устройстве»
 The setting itself, the emulators and the games stay.	Сама настройка, эмуляторы и игры остаются.
 The storage page could not be drawn.	Не удалось показать страницу памяти.
@@ -543,9 +591,7 @@ This app may not open that folder	Этому приложению нельзя �
 this menu	это меню
 This PC	Этот компьютер
 This puts these back to what they were when the console was new:	Это вернёт их к состоянию новой консоли:
-Thud	Бух
 Thump	Бам
-Tick	Тик
 Time	Время
 Time & date	Время и дата
 Time in standby	Время в ожидании
@@ -561,9 +607,9 @@ Transparent orange	Прозрачный оранжевый
 Transparent purple	Прозрачный фиолетовый
 Transparent red	Прозрачный красный
 Triangle	Треугольник
-Tune	Мелодия
 Turn off developer options	Отключить «Для разработчиков»
 Turns the console off	Выключает консоль
+Twang	Дзынь
 TYPE	ВВОД
 Type	Тип
 Type a name	Введите имя
@@ -580,7 +626,8 @@ Visible	Видно
 Warn before the battery runs out	Предупреждать до разряда
 Which systems have them	Какие системы их имеют
 White	Белый
-Wood	Дерево
+Wind-down	Затухание
+X7 Game	X7 Game
 X7 Game menus	Меню X7 Game
 X7 Game version	Версия X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Собственные файлы X7 Game: настройки, конфигурации эмуляторов, журналы и кэши в X7DATA/system, а также место, которое файловая система карты оставляет себе. Чтобы освободить здесь место, используйте «Очистить кэш» в параметрах страницы «Память» (X).

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * setpages - the Settings list. The pages that open from it are files of
- * their own: Storage is storage.c, Display is dispage.c, Customization is
- * custpage.c, Security is secpage.c, System is syspage.c, Sound is
- * sndpage.c, About is about.c, Battery is batpage.c.
+ * their own: Storage is storage.c, Memory is mempage.c, Display is
+ * dispage.c, Sound is sndpage.c, Customization is custpage.c, Security is
+ * secpage.c, System is syspage.c, About is about.c, Battery is batpage.c.
  */
 #include <stdio.h>
 
@@ -13,6 +13,7 @@
 #include "dispage.h"
 #include "i18n.h"
 #include "icons.h"
+#include "mempage.h"
 #include "nav.h"
 #include "secpage.h"
 #include "setpages.h"
@@ -24,8 +25,8 @@
 
 /* ------------------------------------------------------ the list */
 
-enum { E_BATTERY = 1, E_STORAGE, E_DISPLAY, E_CUSTOM, E_SECURITY, E_SYSTEM,
-       E_SOUND, E_ABOUT };
+enum { E_BATTERY = 1, E_STORAGE, E_MEMORY, E_DISPLAY, E_SOUND, E_CUSTOM,
+       E_SECURITY, E_SYSTEM, E_ABOUT };
 
 /* "<N>% used - <X> free" of X7DATA, read now */
 static void storage_sub(char *dst, size_t n)
@@ -49,21 +50,26 @@ static void settings_build(struct page *p)
 	char sub[88], ver[48];
 
 	wl_begin(&p->wl, p->wl.view_top);
-	p->wl.peek = 1;		/* the sixth entry shows under the hints */
+	p->wl.peek = 1;		/* the fifth entry peeks above the hints */
 	wl_entry(&p->wl, E_BATTERY, ICON_BATTERY, T("Battery"),
 		 T("View power management"));
 	storage_sub(sub, sizeof(sub));
 	wl_entry(&p->wl, E_STORAGE, ICON_STORAGE, T("Storage"), sub);
+	/* Memory right under Storage (ICON_SYSTEM stands in until a RAM
+	 * chip icon exists) */
+	mempage_sub(sub, sizeof(sub));
+	wl_entry(&p->wl, E_MEMORY, ICON_SYSTEM, T("Memory"), sub);
 	wl_entry(&p->wl, E_DISPLAY, ICON_DISPLAY, T("Display"),
 		 T("Dark mode, sleep, brightness"));
+	/* Sound right under Display (the owner's order) */
+	wl_entry(&p->wl, E_SOUND, ICON_VOL3, T("Sound"),
+		 T("Button sounds and their volume"));
 	wl_entry(&p->wl, E_CUSTOM, ICON_PALETTE, T("Customization"),
 		 T("Cartridge colors"));
 	wl_entry(&p->wl, E_SECURITY, ICON_SECURITY, T("Security"),
 		 T("Device lock, child mode"));
 	wl_entry(&p->wl, E_SYSTEM, ICON_SYSTEM, T("System"),
 		 T("Languages, buttons, time"));
-	wl_entry(&p->wl, E_SOUND, ICON_VOL3, T("Sound"),
-		 T("Button sounds and their volume"));
 	sysinfo_version(ver, sizeof(ver));
 	snprintf(sub, sizeof(sub), T("%s, X7 Game %s"), sysconf_device_name(),
 		 ver);
@@ -91,6 +97,9 @@ static void settings_act(struct page *p, int ev, int id)
 		break;
 	case E_STORAGE:
 		nav_push(&pd_storage, NULL);
+		break;
+	case E_MEMORY:
+		nav_push(&pd_memory, NULL);
 		break;
 	case E_DISPLAY:
 		nav_push(&pd_display, NULL);

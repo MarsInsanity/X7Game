@@ -146,7 +146,14 @@ vw_cfg systems_view=list games_view=list
 vw_run vwidle "w3200,q"
 vw_fresh
 vw_cfg systems_view=list games_view=list reduce_motion=1
-vw_run vwmild "w300,A,w60,sVW-mild-open,w1000,B,w60,sVW-mild-back,w300,D,w40,sVW-mild-spin,w3000,q"
+vw_run vwmild "w300,A,w60,sVW-mild-open,w1000,B,w60,sVW-mild-back,w300,D,w40,sVW-mild-spin,w500,sVW-mild-float1,w700,sVW-mild-float2,w3000,q"
+# Mild, the carousels: a system opened and closed (Off: the console
+# turning into its cartridges, frame by frame; Mild: the end at once)
+for lv in 0 1; do
+	vw_fresh
+	vw_cfg reduce_motion=$lv
+	vw_run vwopen$lv "w300,A,w1200,B,w1200,q"
+done
 vw_fresh
 vw_cfg systems_view=list games_view=list reduce_motion=2
 vw_run vwmax "w300,A,w60,sVW-max-open,w600,B,w60,sVW-max-back,w300,D,w40,sVW-max-pick,w3000,q"
@@ -175,22 +182,22 @@ vw_run vwheldsys "w300,D,D,D,D,D,w20,sVW-heldsys-moving,w400,sVW-heldsys-rest,w1
 
 echo "== VW: Customization: the card, the rows, saved and used at once =="
 vw_fresh
-vw_run vwcust "w300,L1,w600,D,D,D,A,w600,A,w600,sVW-cust-sys,R,w60,sVW-cust-slide,w500,sVW-cust-sys-list,D,w300,sVW-cust-games,R,w500,sVW-cust-games-list,B,w600,D,A,w600,sVW-cust-colors,D,w300,sVW-cust-colors2,B,w600,U,A,w600,A,w600,sVW-cust-radio,U,A,w600,sVW-cust-back,R1,w800,sVW-cust-home,q"
+vw_run vwcust "w300,L1,w600,D,D,D,D,D,A,w600,A,w600,sVW-cust-sys,R,w60,sVW-cust-slide,w500,sVW-cust-sys-list,D,w300,sVW-cust-games,R,w500,sVW-cust-games-list,B,w600,D,A,w600,sVW-cust-colors,D,w300,sVW-cust-colors2,B,w600,U,A,w600,A,w600,sVW-cust-radio,U,A,w600,sVW-cust-back,R1,w800,sVW-cust-home,q"
 cp "$PGROOT/$VWCFG" "$LOG/vwcust.cfg"
 vw_fresh
-vw_run vwlive "w300,L1,w600,D,D,D,A,w600,A,w600,R,w500,D,R,w500,R1,w800,sVW-live-home,A,w900,sVW-live-games,q"
+vw_run vwlive "w300,L1,w600,D,D,D,D,D,A,w600,A,w600,R,w500,D,R,w500,R1,w800,sVW-live-home,A,w900,sVW-live-games,q"
 cp "$PGROOT/$VWCFG" "$LOG/vwlive.cfg"
 vw_fresh
 vw_cfg theme=dark
-vw_run vwcustD "w300,L1,w600,D,D,D,A,w600,A,w600,sVW-D-cust-sys,R,w500,sVW-D-cust-sys-list,D,w300,sVW-D-cust-games,B,w600,D,A,w600,sVW-D-cust-colors,q"
+vw_run vwcustD "w300,L1,w600,D,D,D,D,D,A,w600,A,w600,sVW-D-cust-sys,R,w500,sVW-D-cust-sys-list,D,w300,sVW-D-cust-games,B,w600,D,A,w600,sVW-D-cust-colors,q"
 vw_fresh
 vw_cfg reduce_motion=2
-vw_run vwcustM "w300,L1,w600,D,D,D,A,w600,A,w600,R,w20,sVW-M-cust-slide,q"
+vw_run vwcustM "w300,L1,w600,D,D,D,D,D,A,w600,A,w600,R,w20,sVW-M-cust-slide,q"
 
 echo "== VW: a reset brings the carousels back =="
 vw_fresh
 vw_cfg systems_view=list games_view=list
-vw_run vwreset "w300,L1,w600,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w800,B,w500,R1,w800,sVW-reset-home,q"
+vw_run vwreset "w300,L1,w600,D,D,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w800,B,w500,R1,w800,sVW-reset-home,q"
 cp "$PGROOT/$VWCFG" "$LOG/vwreset.cfg"
 
 # Rows of two heights: 56 px with a second line, 40 with a name alone.

@@ -60,7 +60,7 @@ unit: test_storscan test_thumb test_thumb_plain x7-thumb-san x7-thumb-plain
 
 # every scenario runs, whatever the one before did; the result is all of
 # them
-SCENARIOS = reopen.sh gone.sh photos.sh
+SCENARIOS = reopen.sh gone.sh photos.sh child.sh grow.sh
 scenario:
 	@rc=0; for s in $(SCENARIOS); do \
 		if [ -f "$(REPO)/tests/storscan/$$s" ]; then \

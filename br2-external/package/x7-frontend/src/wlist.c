@@ -23,6 +23,13 @@
 #define SCREEN_W	640
 #define PAD		20	/* the text's left margin and the right one */
 #define SCROLL_STEP	60	/* a page with nothing to focus scrolls by this */
+/* an entry (the Settings list's rows, the only ones: a big icon, a title
+ * and a subtitle). 92 px, the least shortening from 100 that does it:
+ * four of them end at y 418, and a sliver of the fifth's title and the
+ * very top of its icon show just above the hints (the rows end at 450) -
+ * the list says there is more below it (the owner's "slightly shorter
+ * rows", barely peeking) */
+#define ENTRY_H		92
 
 /* ------------------------------------------------------------ metrics */
 
@@ -30,7 +37,7 @@ static int row_h(const struct wrow *r)
 {
 	switch (r->kind) {
 	case W_ENTRY:
-		return 100;
+		return ENTRY_H;
 	case W_SLIDER:
 		return 76;
 	case W_CARDS:
@@ -520,12 +527,18 @@ static void draw_entry(const struct wrow *r, int y, int sel)
 	uint16_t ink = sel ? C_ACCENT : C_INK;
 	int iw = r->icon != WL_NOICON ? icon_width(r->icon, 46) : 0;
 
+	/* the icon, the title and the subtitle as a block, centred in the
+	 * row to 1 px: 5 px up from where a 100 px row had them (centred
+	 * would be 4; the one more lets the fifth row's icon top show with
+	 * its title's above the hints) */
+	int dy = (ENTRY_H - 100) / 2 - 1;
+
 	if (sel)
-		gfx_fill(0, y, SCREEN_W, 100, C_SEL);
+		gfx_fill(0, y, SCREEN_W, ENTRY_H, C_SEL);
 	if (iw)
-		icon_draw(r->icon, 43 - iw / 2, y + 27, 46, ink);
-	gfx_text(86, y + 26, 24, ink, r->title);
-	gfx_text(86, y + 54, 16, ink, r->sub);
+		icon_draw(r->icon, 43 - iw / 2, y + 27 + dy, 46, ink);
+	gfx_text(86, y + 26 + dy, 24, ink, r->title);
+	gfx_text(86, y + 54 + dy, 16, ink, r->sub);
 }
 
 /* a choice row's "‹ value ›": the arrow, its gap to the value, and the
@@ -706,13 +719,16 @@ int wl_focus_box(const struct wlist *l, int *x, int *y, int *w, int *h,
 	*w = SCREEN_W;
 	*h = row_h(r);
 	*cy0 = l->view_top;
-	*cy1 = l->peek ? 480 : WL_BOTTOM;
+	*cy1 = WL_BOTTOM;
 	return r->kind != W_CARDS;
 }
 
 void wl_draw(const struct wlist *l)
 {
-	int bottom = l->peek ? 480 : WL_BOTTOM;
+	/* the rows end at the hints on every page: the Settings list's next
+	 * entry peeks above them (ENTRY_H), its subtitle is not drawn along
+	 * the hint row */
+	int bottom = WL_BOTTOM;
 	int y = l->view_top - (int)(l->scroll + 0.5f);
 	int i;
 

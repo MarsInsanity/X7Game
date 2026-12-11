@@ -3,18 +3,21 @@
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	“%s”（%s）将从%s中删除。此操作无法撤消。
 "%s" is there already. Replace it?	"%s" 已存在。要替换吗？
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s"：将删除 %d 个儿童模式存档（%s）。即时存档、游戏和儿童模式以外的存档会保留。此操作无法撤销。
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s"：将删除 %d 个儿童模式即时存档（%s）。存档、游戏和儿童模式以外的存档会保留。此操作无法撤销。
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s"：将删除 %d 个即时存档（%s）。游戏、存档和儿童模式的存档会保留。
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：游戏文件及其图片将从 X7DATA 中删除。存档和即时存档会保留，儿童模式的存档也会保留。
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：游戏文件、图片以及 %d 个存档或即时存档（%s）将从 X7DATA 中删除。儿童模式的存档会保留。此操作无法撤销。
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：游戏文件夹（含所有光盘）、图片以及 %d 个存档或即时存档（%s）将从 X7DATA 中删除。儿童模式的存档会保留。此操作无法撤销。
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：游戏文件夹（含所有光盘和文件）及其图片将从 X7DATA 中删除。存档和即时存档会保留，儿童模式的存档也会保留。
-%d file, kept apart; nothing here deletes it	%d 个文件，单独保存；此处不会删除
 %d files	%d 个文件
 %d Games	%d 个游戏
 %d games	%d 个游戏
 %d h ago	%d 小时前
+%d kernel threads	%d 个内核线程
 %d min ago	%d 分钟前
 %d old save state deleted: %s freed	已删除 %d 个旧即时存档，释放 %s
+%d processes	%d 个进程
 %d save states	%d 个即时存档
 %d saves	%d 个存档
 %d%% used - %s free	已用 %d%% - 可用 %s
@@ -26,8 +29,11 @@
 %dh %02dm	%d 小时 %02d 分
 %dm	%d 分钟
 %s of %s	%s / %s
+%s RAM - %s free	内存 %s - 可用 %s
 %s used	已用 %s
 %s · %d%% of the card	%s · 占存储卡 %d%%
+%s · %d%% of the memory	%s · 占内存 %d%%
+%s · PID %d	%s · PID %d
 %s, X7 Game %s	%s，X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- 显示设置：亮度、自动变暗和自动休眠
 - the per-game choices: emulators and cartridge colors	- 每个游戏的选择：模拟器和卡带颜色
@@ -68,6 +74,7 @@ ALPHABETIC	按字母
 AM	上午
 AM/PM	上午/下午
 An emulator is running: RetroArch settings not reset	有模拟器正在运行：未重置 RetroArch 设置
+App	应用
 Applications	应用
 Apps	应用
 At %d%%	%d%% 时
@@ -84,19 +91,18 @@ Battery	电池
 Battery low	电量低
 Battery low: %d%%	电量低：%d%%
 Battery percentage	电池百分比
+Bell	铃铛
 Best: %d	最高分：%d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	BIOS 文件是游戏机本身的启动程序。部分模拟器需要它们才能运行相应系统的游戏，删除后这些游戏可能无法启动。它们位于 X7DATA/bios。
 Black	黑色
-Blip	哔哔
+Block	木块
 Block selected	阻止所选
 Blocked apps	阻止的应用
 Blocked games	阻止的游戏
 Blocked systems	阻止的系统
-Bloop	咕噜
 Blue	蓝色
 Blue light care	护眼模式
-Boing	嘣
 Bonk	咣
 Books	电子书
 Boot and shutdown text	开机和关机文字
@@ -131,14 +137,17 @@ Checking the card...	正在检查存储卡...
 Checking the card... %d%%	正在检查存储卡... %d%%
 Child mode	儿童模式
 Child mode hides it. Nothing is deleted from the card.	儿童模式会隐藏它。卡上的内容不会被删除。
+Child mode saves deleted: %s freed	已删除儿童模式的存档，释放 %s
 Chime	铃声
-Chirp	啾啾
+Chip	筹码
 Circle	圆圈
+Clack	咔嗒
 Clear	清除
 Clear the cache	清除缓存
 Clear the cache?	清除缓存？
 Click	咔哒
 CLOSE	关闭
+Clunk	哐当
 Coin	金币
 Collect	收集
 Color profiles	色彩配置
@@ -148,13 +157,16 @@ CONFIRM	确认
 CONTINUE	继续
 Continue	继续
 Continuing where you left off	从上次离开的地方继续
+Controller daemon	手柄守护进程
 Controls	操作
 Copy each game into the folder for its system on the SD card.	将每个游戏复制到 SD 卡上对应系统的文件夹中。
 Could not clear everything: %s freed	未能全部清除，已释放 %s
 Could not create the bug report	无法创建错误报告
 Could not delete %s	无法删除%s
+Could not delete every child mode save: %s freed	未能删除儿童模式的全部存档，已释放 %s
 Could not delete every old save state: %s freed	未能删除全部旧即时存档，已释放 %s
 Could not delete every save state: %s freed	未能删除全部即时存档，已释放 %s
+Could not delete every save: %s freed	未能删除全部存档，已释放 %s
 Could not delete everything of %s	无法完全删除 %s
 Could not delete the game.	无法删除游戏。
 Could not reset the cartridge colors	无法重置卡带颜色
@@ -169,11 +181,11 @@ Could not set the clock	无法设置时钟
 Could not start the app.	无法启动应用。
 Could not start the emulator.	无法启动模拟器。
 Counting...	正在统计...
+Crack	咔嚓
 Crash!	撞上了！
 Create bug report	创建错误报告
 Creating the report...	正在创建报告...
 Cross	叉
-Crunch	嘎吱
 Customization	自定义
 Dark mode	深色模式
 Dark mode, sleep, brightness	深色模式、休眠、亮度
@@ -184,8 +196,12 @@ DEFAULT ORDER	默认顺序
 DELETE	删除
 Delete	删除
 Delete %s?	删除 %s？
+Delete all child mode saves	删除儿童模式的全部存档
+Delete all child mode saves?	删除儿童模式的全部存档？
 Delete its save states	删除其即时存档
 Delete its save states?	删除其即时存档？
+Delete its saves	删除其存档
+Delete its saves?	删除其存档？
 Delete old save states	删除旧即时存档
 Delete old save states?	删除旧即时存档？
 Delete the game, its saves and states?	删除游戏及其存档和即时存档？
@@ -210,12 +226,14 @@ Developer options are off	开发者选项已关闭
 Device lock	设备锁
 Device lock, child mode	设备锁、儿童模式
 Device name	设备名称
+Dial	旋钮
 Discharging	正在放电
 Discharging · about %s left	正在放电 · 约剩 %s
 Display	显示
 DONE	完成
 Done	完成
 Downloads	下载
+Drop	坠落
 Empty	空
 Emulator: %s	模拟器：%s
 Emulator: < %s >	模拟器：< %s >
@@ -224,18 +242,21 @@ End of a list	列表末端
 Entries the scraper marked as not a game	抓取时认定不是游戏的内容
 Estimated battery use	估计耗电
 Estimated over the last 24 hours switched on	根据最近 24 小时开机时间估算
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	将删除 X7DATA/saves-child 中的所有文件：%d 个文件，%s（儿童模式的存档、即时存档和截图）。文件夹会保留，其中的文件夹清空后会删除。儿童模式以外的存档会保留。此操作无法撤销。
 Everything except what is blocked	除已阻止的以外全部
 Everything moves as designed	一切按设计动态显示
 Exit App	退出应用
 Exit Game	退出游戏
-Fall	坠落
 fast forward	快进
 FASTER	更快
+File cache	文件缓存
 File folder	文件夹
 File name	文件名
 File: %s	文件：%s
 Files not matched to a game	未对应游戏的文件
 First, set the date	先设置日期
+Flick	轻弹
+Flip	翻转
 FN (tap)	FN（轻按）
 FN + B	FN + B
 FN + L1	FN + L1
@@ -266,12 +287,13 @@ Games View	游戏视图
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	游戏、存档、即时存档、截图和模拟器自身的设置不会受到影响。
 GB	GB
 Genre	类型
-Glide	滑行
+Given back when a game needs it	游戏需要时会释放
 Gold	金色
 Graph	图表
 Graphite	石墨灰
 Green	绿色
 Handheld color	掌机颜色
+Hardware monitor	硬件监控
 Hidden	已隐藏
 Hide Games	不显示游戏
 Hide non-games	不显示不是游戏的内容
@@ -283,10 +305,13 @@ Hour	时
 I want to play a game!	我想玩游戏！
 In scraped systems, files the scraper didn't find	已抓取的系统中，没有抓取到的文件
 In standby %s	待机 %s
+Jack	插头
 Jump	跳跃
 KB	KB
 KEEP	保留
+Kernel	内核
 Kernel version	内核版本
+Key	按键
 KEYBOARD	键盘
 Knock	叩
 L1 / R1	L1 / R1
@@ -295,10 +320,13 @@ Languages	语言
 Languages, buttons, time	语言、按键、时间
 Last 24 hours switched on	最近 24 小时开机时间
 Last full charge %s	上次充满 %s
+Last game: %s	上次的游戏：%s
 Last in standby	上次待机
 Last used	上次使用
+Latch	卡扣
 Left and Right pick a field, Up and Down change it	左右选择字段，上下更改数值
 Legal	法律信息
+Lift	抬起
 Light mode	浅色模式
 List	清单
 Load	读取
@@ -307,6 +335,7 @@ Loading games...	正在加载游戏……
 Low-battery warning	低电量警告
 Max	最大
 MB	MB
+Memory	内存
 Mild	轻微
 Minute	分
 Model	型号
@@ -328,6 +357,7 @@ No books on the card	存储卡中没有电子书
 No button pressed: standby comes soon.	没有按键操作：即将进入待机。
 No button pressed: the console switches off soon.	没有按键操作：即将关机。
 No cheats for this game	此游戏没有金手指
+No child mode saves on the card	卡上没有儿童模式的存档
 No description	无描述
 No estimate yet	暂无估算
 No full charge yet	尚未充满过
@@ -355,6 +385,7 @@ Not plugged in	未连接
 Not right now!	现在不行！
 Not set	未设置
 Not supported on this console	本机无法运行
+Notch	卡位
 Nothing here	这里什么都没有
 Nothing is allowed yet - add systems or games below	尚未允许任何内容 - 请在下方添加系统或游戏
 nothing to clear	无需清除
@@ -381,14 +412,15 @@ Other	其他
 Other apps	其他应用
 Overwrite slot %d?	覆盖存档位 %d？
 Ow! What was that for?	哎哟！你干嘛？
-Pages and consoles open instantly	页面和主机立即打开
+Pad	软垫
+Pages open and models switch instantly	页面立即打开，模型立即切换
 pause	暂停
 Per system	按系统
 Photos	照片
 Pictures, lists and tracks no game names	图片、清单和没有游戏使用的文件
+PID %d	PID %d
 PIN, %d digits	PIN，%d 位
 Pink	粉色
-Pip	哔
 PLAY	开始游戏
 Play a random game from your library	从你的游戏库中随机玩一个游戏
 Play time	游戏时间
@@ -398,9 +430,11 @@ PM	下午
 Pop	啵
 POWER puts it to sleep; hold POWER to switch off	按 POWER 待机，长按 POWER 关机
 Preparing memory, the game starts in a few seconds...	正在准备内存，游戏将在几秒后开始……
+Press	按压
 Press A to hop	按 A 跳跃
 Press A to start	按 A 开始
 Press any button	按任一键继续
+Processes	进程
 protected	受保护
 Publisher	发行商
 PUNCH	出拳
@@ -411,6 +445,7 @@ quit the game	退出游戏
 R36S	R36S
 R36SX (plain boot files)	R36SX（普通启动文件）
 R36SX (V2.7 protected boot)	R36SX（V2.7 受保护启动）
+Rail	滑轨
 Rating	评分
 Reading mode	阅读模式
 Red	红色
@@ -437,10 +472,15 @@ RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thu
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	RetroArch 的设置将恢复为主机出厂时的设置：按键、快捷键和菜单选项。旧文件会保存为 retroarch.cfg.old。游戏、存档和核心选项不受影响。
 RetroArch: %s	RetroArch：%s
 Retry	再试一次
+Rocker	跷板
+RSS sizes: shared memory counts in each	RSS：共享内存计入每一项
+Rubber	橡胶
 Rule	规则
 SAVE	保存
 Save	保存
+Save file	存档
 Save here	保存到这里
+Save state	即时存档
 save state	保存即时存档
 Save states	即时存档
 Save states deleted: %s freed	已删除即时存档，释放 %s
@@ -449,6 +489,7 @@ Saved	已保存
 Saves	存档
 Saves %s · save states %s	存档 %s · 即时存档 %s
 Saves and save states are kept.	存档和即时存档会保留。
+Saves deleted: %s freed	已删除存档，释放 %s
 Saves of no game	无对应游戏的存档
 Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	不对应任何游戏的存档：以光盘 ID 命名的存档、已删除游戏的存档、直接位于 saves/ 中的文件
 Saves: %u (%s)   Save states: %u (%s)	存档：%u（%s）   即时存档：%u（%s）
@@ -457,6 +498,7 @@ Scanning for games...	正在扫描游戏...
 Score: %d   Best: %d	得分：%d   最高分：%d
 Screen brightness	屏幕亮度
 screenshot	截图
+Screenshots and saves that match no game	不对应任何游戏的截图和存档
 SD card	SD 卡
 SD card maker	SD 卡制造商
 SD card name	SD 卡名称
@@ -465,6 +507,7 @@ SEARCH	搜索
 Search %s	搜索 %s
 Search all games	搜索所有游戏
 Search this system	搜索此系统
+Seat	就位
 Security	安全
 Security settings could not be read	无法读取安全设置
 SELECT	选择
@@ -476,23 +519,26 @@ Set, but not saved for the next start	已设置，但未保存供下次启动使
 Settings	设置
 Settings reset	设置已重置
 Share of battery use	耗电占比
+Shell	外壳
 SHIFT	大写
 Shift	Shift
 Show frame time	显示帧时间
 Show time in status bar	在状态栏显示时间
 Show the charge in the status bar	在状态栏显示电量
 Show the system messages while starting and stopping	在启动和关机时显示系统消息
+Shutter	快门
 Silent while the console's volume is 0	主机音量为 0 时静音
 Size	大小
 Size: %.1f MB	大小：%.1f MB
 Size: %lld KB	大小：%lld KB
 Size: ?	大小：？
+Slab %s · page tables %s	Slab %s · 页表 %s
 Slide	滑动
 Slide in	插入
 Slip through the gaps in the cartridge stacks!	从卡带堆的缝隙中穿过去！
+Slot	卡槽
 Slot %d	存档位 %d
 slot 0	存档位 0
-Smack	啪嗒
 Smoke	烟灰
 Snap	啪
 SNES purple	SNES紫
@@ -500,7 +546,7 @@ SORT	排序
 Sound	声音
 SPACE	空格
 Space	空格
-Sparkle	闪光
+Spin	旋转
 Spring	弹簧
 Square	方块
 Standby	待机
@@ -511,8 +557,8 @@ Status	状态
 Step 1 of 2	第 1 步，共 2 步
 Step 2 of 2	第 2 步，共 2 步
 Still no games on the card	存储卡上仍然没有游戏
+Stop	止挡
 Storage	存储
-Swish	嗖
 Switch	开关
 Switch off after standby	待机后关机
 System	系统
@@ -521,7 +567,6 @@ System: %s	系统：%s
 Systems	系统
 Systems view	系统视图
 Systems view, Games view	系统视图、游戏视图
-Tap	轻敲
 Teal	青色
 That name cannot be used	不能使用这个名称
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	应用崩溃（信号 %d）。日志：/share/system/logs/last-game.log
@@ -534,6 +579,9 @@ The emulator stopped with error %d. Log: /share/system/logs/last-game.log	模拟
 The game can't take commands yet.	游戏暂时无法接收命令。
 The game can't take commands: cheats unchanged.	游戏无法接收命令：金手指未更改。
 The game file and its picture are removed from X7DATA.	游戏文件及其图片将从 X7DATA 中删除。
+The memory page could not be drawn.	无法显示内存页面。
+The memory use could not be read.	无法读取内存使用情况。
+The most it used, in %s	最高占用（%s）
 The R36S in About	关于设备中的 R36S
 The setting itself, the emulators and the games stay.	设置本身、模拟器和游戏都会保留。
 The storage page could not be drawn.	无法显示存储页面。
@@ -543,9 +591,7 @@ This app may not open that folder	此应用不能打开这个文件夹
 this menu	此菜单
 This PC	此电脑
 This puts these back to what they were when the console was new:	这会将它们恢复到主机全新时的状态：
-Thud	咚
 Thump	砰
-Tick	嘀嗒
 Time	时间
 Time & date	时间和日期
 Time in standby	待机时间
@@ -561,9 +607,9 @@ Transparent orange	透明橙
 Transparent purple	透明紫
 Transparent red	透明红
 Triangle	三角
-Tune	旋律
 Turn off developer options	关闭开发者选项
 Turns the console off	关闭主机
+Twang	嗡
 TYPE	输入
 Type	类型
 Type a name	输入名称
@@ -580,7 +626,8 @@ Visible	可见
 Warn before the battery runs out	电量耗尽前提醒
 Which systems have them	哪些系统拥有它们
 White	白色
-Wood	木声
+Wind-down	减速
+X7 Game	X7 Game
 X7 Game menus	X7 Game 菜单
 X7 Game version	X7 Game 版本
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	X7 Game 自身的文件：X7DATA/system 中的设置、模拟器配置、日志和缓存，以及存储卡文件系统为自身保留的空间。要在这里释放空间，请在存储页面的选项（X）中使用“清除缓存”。

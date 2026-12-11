@@ -23,7 +23,7 @@ G4BASE=$FE/g4base
 G4CFG=share/system/x7-settings.cfg
 G4GAMES=share/system/frontend-games.cfg
 G4DV=boot/x7game/devopts
-G4SYSTEM='R1,w500,R1,w600,D,D,D,D,D,A,w500'
+G4SYSTEM='R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500'
 
 g4_fresh() {
 	rm -rf "$PGROOT" "$PGSHARE"
@@ -101,7 +101,7 @@ echo "== G4/FP-4: Reduce motion held round: two writes, the last value =="
 g4_fresh
 # Display, down to Reduce motion, Right five times in a row (one a frame:
 # a held key repeats every 90 ms, faster than that), then still
-g4_run g4burst 'R1,w500,R1,w600,D,D,A,w500,D,D,D,D,D,D,D,w300,R,R,R,R,R,w1500,q'
+g4_run g4burst 'R1,w500,R1,w600,D,D,D,A,w500,D,D,D,D,D,D,D,w300,R,R,R,R,R,w1500,q'
 n=$(grep -c 'sysconf written' "$LOG/g4burst.err")
 g4_ck "five changes in a burst: the file written twice ($n)" test "$n" -eq 2
 g4_ck "the last value is in the file ($(grep reduce_motion "$PGROOT/$G4CFG"))" \
@@ -118,7 +118,7 @@ g4_fresh
 	done
 } >"$PGROOT/usr/share/x7game/systems.txt"
 # Customization > Systems, down 44 rows to the 45th, A
-g4_run g4sys "R1,w500,R1,w600,D,D,D,A,w500,D,A,w500,D,A,w500,$(printf 'D,%.0s' $(seq 1 44))w300,A,w500,q"
+g4_run g4sys "R1,w500,R1,w600,D,D,D,D,D,A,w500,D,A,w500,D,A,w500,$(printf 'D,%.0s' $(seq 1 44))w300,A,w500,q"
 g4_ck "the 45th system switched ($(grep -c auto_colors "$PGROOT/$G4GAMES" 2>/dev/null) lines)" \
 	grep -qP '^tsys45\t\*\tauto_colors\ton$' "$PGROOT/$G4GAMES"
 g4_ck "and not the 40th" \

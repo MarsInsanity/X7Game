@@ -15,6 +15,7 @@
 #include <unistd.h>
 #ifndef X7_HEADLESS
 #include <pthread.h>
+#include <sched.h>
 #include <sys/ioctl.h>
 #include <sound/asound.h>
 #endif
@@ -38,6 +39,12 @@
 #define VOICES		4		/* sounds at once; a fifth takes the
 					   oldest one's place */
 #define CHARGER_MS	500		/* how often the charger is looked at */
+#define IDLE_MS		3000		/* the card kept playing silence this
+					   long after a sound (the amp stays on
+					   between presses) */
+#define RELEASE_WAIT_MS	300		/* a release lets what plays end, at
+					   most this long (the cartridge's
+					   click before the game) */
 #define DISPLAY_STATE	"/run/x7-display.state"
 
 /* ------------------------------------------------------------ the table */
@@ -54,47 +61,49 @@ static const struct action {
 	struct variant v[3];
 	int nv;
 } actions[SFX_COUNT] = {
+	/* the tactile palette (tools/sfx/mksfx.py): detents, presses,
+	 * switches, plastic and springs */
 	[SFX_MOVE] = { "move", N_("Move"), N_("Navigation"),
-		{ { "tick", N_("Tick") }, { "pip", N_("Pip") },
-		  { "wood", N_("Wood") } }, 3 },
+		{ { "notch", N_("Notch") }, { "pad", N_("Pad") },
+		  { "dial", N_("Dial") } }, 3 },
 	[SFX_OPEN] = { "open", N_("Open, confirm"), N_("Navigation"),
-		{ { "pop", N_("Pop") }, { "bloop", N_("Bloop") },
-		  { "tap", N_("Tap") } }, 3 },
+		{ { "press", N_("Press") }, { "key", N_("Key") },
+		  { "clack", N_("Clack") } }, 3 },
 	[SFX_BACK] = { "back", N_("Back"), N_("Navigation"),
-		{ { "pop", N_("Pop") }, { "bloop", N_("Bloop") },
-		  { "tap", N_("Tap") } }, 3 },
+		{ { "lift", N_("Lift") }, { "key", N_("Key") },
+		  { "flick", N_("Flick") } }, 3 },
 	[SFX_TAB] = { "tab", N_("Change tab"), N_("Navigation"),
-		{ { "swish", N_("Swish") }, { "tick", N_("Tick") },
-		  { "slide", N_("Slide") } }, 3 },
+		{ { "slide", N_("Slide") }, { "shutter", N_("Shutter") },
+		  { "rocker", N_("Rocker") } }, 3 },
 	[SFX_TOGGLE] = { "toggle", N_("Switch"), N_("Navigation"),
-		{ { "snap", N_("Snap") }, { "pip", N_("Pip") },
-		  { "click", N_("Click") } }, 3 },
+		{ { "snap", N_("Snap") }, { "flip", N_("Flip") },
+		  { "latch", N_("Latch") } }, 3 },
 	[SFX_BUMP] = { "bump", N_("End of a list"), N_("Navigation"),
-		{ { "thud", N_("Thud") }, { "knock", N_("Knock") },
-		  { "tick", N_("Tick") } }, 3 },
+		{ { "stop", N_("Stop") }, { "rubber", N_("Rubber") },
+		  { "block", N_("Block") } }, 3 },
 	[SFX_PLUG] = { "plug", N_("Plugged in"), N_("Charger"),
-		{ { "chime", N_("Chime") }, { "pop", N_("Pop") } }, 2 },
+		{ { "chime", N_("Chime") }, { "jack", N_("Jack") } }, 2 },
 	[SFX_UNPLUG] = { "unplug", N_("Unplugged"), N_("Charger"),
-		{ { "chime", N_("Chime") }, { "pop", N_("Pop") } }, 2 },
+		{ { "chime", N_("Chime") }, { "jack", N_("Jack") } }, 2 },
 	[SFX_PUNCH] = { "punch", N_("Punch"), N_("The R36S in About"),
-		{ { "thump", N_("Thump") }, { "smack", N_("Smack") },
-		  { "boing", N_("Boing") } }, 3 },
+		{ { "thump", N_("Thump") }, { "knock", N_("Knock") },
+		  { "shell", N_("Shell") } }, 3 },
 	[SFX_HOP] = { "hop", N_("Jump"), N_("Charge Hop"),
-		{ { "spring", N_("Spring") }, { "chirp", N_("Chirp") },
-		  { "blip", N_("Blip") } }, 3 },
+		{ { "spring", N_("Spring") }, { "pop", N_("Pop") },
+		  { "twang", N_("Twang") } }, 3 },
 	[SFX_SCORE] = { "collect", N_("Collect"), N_("Charge Hop"),
-		{ { "coin", N_("Coin") }, { "sparkle", N_("Sparkle") },
-		  { "pip", N_("Pip") } }, 3 },
+		{ { "coin", N_("Coin") }, { "bell", N_("Bell") },
+		  { "chip", N_("Chip") } }, 3 },
 	[SFX_CRASH] = { "hit", N_("Hit"), N_("Charge Hop"),
-		{ { "crunch", N_("Crunch") }, { "bonk", N_("Bonk") },
-		  { "thud", N_("Thud") } }, 3 },
+		{ { "bonk", N_("Bonk") }, { "clunk", N_("Clunk") },
+		  { "crack", N_("Crack") } }, 3 },
 	[SFX_GAMEOVER] = { "gameover", N_("Game over"), N_("Charge Hop"),
-		{ { "fall", N_("Fall") }, { "tune", N_("Tune") },
-		  { "bloop", N_("Bloop") } }, 3 },
+		{ { "wind", N_("Wind-down") }, { "spin", N_("Spin") },
+		  { "drop", N_("Drop") } }, 3 },
 	[SFX_SLIDE] = { "slide", N_("Slide in"), N_("Cartridge"),
-		{ { "slide", N_("Slide") }, { "glide", N_("Glide") } }, 2 },
+		{ { "slot", N_("Slot") }, { "rail", N_("Rail") } }, 2 },
 	[SFX_CLICK] = { "click", N_("Click"), N_("Cartridge"),
-		{ { "click", N_("Click") }, { "snap", N_("Snap") } }, 2 },
+		{ { "latch", N_("Latch") }, { "seat", N_("Seat") } }, 2 },
 };
 
 /* the choices a row shows: the sounds' names, then Off */
@@ -330,6 +339,38 @@ static int held;
 static uint32_t step;		/* 16.16: clip samples per output frame */
 static int out_ch = 2;		/* the card's channels (the same sound) */
 static unsigned played;		/* sounds started, ever (sfx_turn()) */
+/* frames of silence still to go before the voices: the speaker amp is
+ * switched on only when the card starts (the kernel's nzeus-r36s-audio:
+ * L19 at TRIGGER_START, off at STOP) and takes a while to come up; what
+ * plays in that while is lost, all of a 25 ms tick */
+static long preroll;
+
+static int voices_on(void)
+{
+	int i;
+
+	for (i = 0; i < VOICES; i++)
+		if (voices[i].s)
+			return 1;
+	return 0;
+}
+
+/* the pre-roll, ms: the setting as the main thread last read it (the
+ * thread does not read the settings) */
+static int preroll_ms = SFX_PREROLL_MS;
+
+static void preroll_read(void)
+{
+	int ms = sysconf_get_int(SFX_PREROLL_KEY, SFX_PREROLL_MS);
+
+	preroll_ms = ms < 0 ? 0 : ms > 500 ? 500 : ms;
+}
+
+/* the pre-roll for a card that starts now, in frames at rate */
+static long preroll_frames(int rate)
+{
+	return (long)preroll_ms * rate / 1000;
+}
 
 /* frames into out (out_ch interleaved), the voices that end let go; the
  * clips resampled to the card's rate (linear) */
@@ -337,9 +378,19 @@ static void mix(int16_t *out, int frames)
 {
 	int f, i, c;
 
+	if (!preroll && !voices_on()) {
+		memset(out, 0, (size_t)frames * (size_t)out_ch * sizeof(*out));
+		return;
+	}
 	for (f = 0; f < frames; f++) {
 		int32_t acc = 0;
 
+		if (preroll > 0) {	/* the amp coming up: the voices wait */
+			preroll--;
+			for (c = 0; c < out_ch; c++)
+				*out++ = 0;
+			continue;
+		}
 		for (i = 0; i < VOICES; i++) {
 			struct voice *v = &voices[i];
 			int k, a, b;
@@ -406,6 +457,7 @@ static void voice_start(const struct clip *c, int gain, int replace)
 static FILE *wav;
 static long long wav_frames;	/* mixed so far */
 static int dev_open;		/* "the card is open" (for the lines) */
+static long long active_at;	/* the last time something sounded */
 /* what the mixing cost: the frames mixed while something sounded, and the
  * CPU time it took (the line at a release and at the end) */
 static long long cost_frames, cost_ns;
@@ -503,31 +555,67 @@ static void advance(void)
 		if (wav)
 			fwrite(buf, 4, (size_t)n, wav);
 		wav_frames += n;
+		if (voices_on() || preroll)
+			active_at = now_ms();
 	}
 	if (wav) {
 		wav_header();
 		fflush(wav);
 	}
+	/* quiet for a while: the card closes (the amp goes off) */
+	if (dev_open && !voices_on() && !preroll &&
+	    now_ms() - active_at >= IDLE_MS) {
+		dev_open = 0;
+		fprintf(stderr, "x7fe: t=%lld ms: sfx close idle\n", now_ms());
+	}
 }
 
-static void card_start(const struct clip *c, int gain, int replace)
+/* the sound starts; the ms of pre-roll before it is heard */
+static int card_start(const struct clip *c, int gain, int replace)
 {
 	advance();
+	preroll_read();
 	if (!dev_open) {
 		dev_open = 1;
-		fprintf(stderr, "x7fe: t=%lld ms: sfx open\n", now_ms());
+		preroll = preroll_frames(44100);
+		fprintf(stderr, "x7fe: t=%lld ms: sfx open cold pre-roll=%ld "
+			"ms\n", now_ms(), preroll * 1000 / 44100);
 	}
 	voice_start(c, gain, replace);
+	active_at = now_ms();
 	played++;
+	return (int)(preroll * 1000 / 44100);
 }
 
 void sfx_release(void)
 {
+	long long t = now_ms();
+	int16_t buf[64 * 2];
+	long n = 0, most = RELEASE_WAIT_MS * 441L / 10;
+
 	held = 1;
 	advance();
+	/* what still plays (the cartridge's click) to its end, at most
+	 * RELEASE_WAIT_MS: on the console the release waits for it */
+	while (dev_open && (voices_on() || preroll) && n < most) {
+		mix(buf, 64);
+		if (wav)
+			fwrite(buf, 4, 64, wav);
+		wav_frames += 64;
+		n += 64;
+	}
+	if (n) {
+		if (wav) {
+			wav_header();
+			fflush(wav);
+		}
+		fprintf(stderr, "x7fe: t=%lld ms: sfx release waited %ld ms "
+			"for the sound playing\n", t, n * 10 / 441);
+	}
 	memset(voices, 0, sizeof(voices));
+	preroll = 0;
 	if (dev_open)
-		fprintf(stderr, "x7fe: t=%lld ms: sfx release\n", now_ms());
+		fprintf(stderr, "x7fe: t=%lld ms: sfx release\n", t);
 	dev_open = 0;
 	cost_say();
 }
@@ -546,25 +634,50 @@ static void card_turn(void)
 #else
 /* The console: /dev/snd/pcmC0D0p (X7FE_PCM another), 16-bit stereo at
  * 44.1 or 48 kHz (the card has no other: etc/asound.conf), periods of
- * about 512 frames, three of them: some 35 ms from a press to the sound.
- * The thread sleeps while nothing plays; a burst of sound ends with the
- * card drained and stopped, so nothing is written while it is quiet. */
+ * about 512 frames, three of them: some 35 ms from a mix to the speaker.
+ *
+ * The speaker amp is on only while the card plays (the kernel's
+ * nzeus-r36s-audio switches L19 with the stream) and needs a while to come
+ * up: a card started for each sound lost the short ones whole (the move
+ * tick, the click) and the start of the others. So once a sound opens the
+ * card it keeps playing - silence between the sounds - until IDLE_MS after
+ * the last one, then closes; and each time it starts (a cold open, after
+ * an underrun) the voices wait for a pre-roll of silence. While it plays
+ * the thread wakes once a period (86 times a second) to write 2 KB.
+ *
+ * The thread asks for real-time priority (SCHED_FIFO, low): the frame
+ * loop's heaviest frames (the launch's stage) must not keep it from
+ * writing in time. It sleeps in the card's write between periods.
+ *
+ * The log, once each: the open (or why it failed), the format the card
+ * took and the pre-roll assumed, a refused priority, a failed write; and
+ * after the first playing stretch, or one with underruns (ten at most),
+ * how long it played, its underruns and the thread's CPU time. */
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static pthread_t thread;
 static int thread_on, quit;
-static int fd = -1;
+static int fd = -1, card_rate = 44100;
 static unsigned long period, buffer;
-static int busy_said;
+static int open_err;		/* the errno of the open last said */
+static int said_format, said_prio, said_write, stretches_said;
+#define XRUN_MAX	50	/* underruns in one stretch: the card is
+				   given up (the thread must never spin) */
 
-static int voices_on(void)
+static long long mono_ms(void)
 {
-	int i;
+	struct timespec t;
 
-	for (i = 0; i < VOICES; i++)
-		if (voices[i].s)
-			return 1;
-	return 0;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+}
+
+static long long thread_ns(void)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+	return t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 
 static struct snd_mask *hp_mask(struct snd_pcm_hw_params *p, int n)
@@ -654,41 +767,60 @@ static int card_params(int rate, int ch, int exact)
 	if (ioctl(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &sw))
 		return -1;
 	out_ch = ch;
+	card_rate = rate;
 	step = (uint32_t)(((uint64_t)CLIP_RATE << 16) / (unsigned)rate);
 	return 0;
 }
 
-/* open and set up the card: 0 ok. Not waiting for it: a card a game
- * holds (the in-game menu) is busy, and that sound is not played */
-static int card_open(void)
+/* open and set up the card: 0 ok. Not waiting for it: a card someone
+ * else holds is busy, and that sound is not played */
+static int card_open(int pms)
 {
 	static const int rates[] = { 44100, 48000 }, chans[] = { 2, 1 };
 	const char *dev = getenv("X7FE_PCM");
 	int r, c, exact, fl;
 
-	fd = open(dev ? dev : "/dev/snd/pcmC0D0p",
-		  O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+	dev = dev ? dev : "/dev/snd/pcmC0D0p";
+	fd = open(dev, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
 	if (fd < 0) {
-		if (!busy_said)
-			fprintf(stderr, "x7-frontend: no sound: %s\n",
-				strerror(errno));
-		busy_said = 1;
+		if (errno != open_err)
+			fprintf(stderr, "x7-frontend: sfx: %s: %s (no sound "
+				"until it opens)\n", dev, strerror(errno));
+		open_err = errno;
 		return -1;
 	}
-	busy_said = 0;
+	if (open_err)
+		fprintf(stderr, "x7-frontend: sfx: %s opens again\n", dev);
+	open_err = 0;
 	/* writes wait for room (the thread's), the open did not */
 	fl = fcntl(fd, F_GETFL);
 	if (fl >= 0)
 		fcntl(fd, F_SETFL, fl & ~O_NONBLOCK);
 	for (exact = 1; exact >= 0; exact--)
 		for (c = 0; c < N(chans); c++)
-			for (r = 0; r < N(rates); r++)
-				if (!card_params(rates[r], chans[c], exact))
-					return 0;
-	fprintf(stderr, "x7-frontend: no sound: the card takes none of our "
-		"formats\n");
+			for (r = 0; r < N(rates); r++) {
+				if (card_params(rates[r], chans[c], exact))
+					continue;
+				if (!said_format)
+					fprintf(stderr, "x7-frontend: sfx: %s: "
+						"%d Hz, %d ch, period %lu, "
+						"buffer %lu frames (%s); "
+						"pre-roll %d ms for the "
+						"speaker amp (on only while "
+						"the card plays), kept "
+						"playing %d ms after a sound\n",
+						dev, card_rate, out_ch, period,
+						buffer, exact ? "as asked" :
+						"the card's choice", pms,
+						IDLE_MS);
+				said_format = 1;
+				return 0;
+			}
+	fprintf(stderr, "x7-frontend: sfx: %s takes none of our formats (no "
+		"sound)\n", dev);
 	close(fd);
 	fd = -1;
+	open_err = -1;
 	return -1;
 }
 
@@ -701,89 +833,144 @@ static void card_close(void)
 	fd = -1;
 }
 
-/* a period to the card; an underrun (the card ran dry) starts it again */
+/* a period to the card: 0 written, 1 an underrun (the card ran dry and
+ * stopped: it is started again, with a pre-roll), -1 failed */
 static int card_write(const int16_t *buf, unsigned long frames)
 {
 	struct snd_xferi x;
-	int tries;
 
-	for (tries = 0; tries < 2; tries++) {
-		memset(&x, 0, sizeof(x));
-		x.buf = (void *)buf;
-		x.frames = frames;
-		if (!ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x))
-			return 0;
-		if (errno != EPIPE && errno != EBADFD)
-			return -1;
-		if (ioctl(fd, SNDRV_PCM_IOCTL_PREPARE))
-			return -1;
-	}
-	return -1;
+	memset(&x, 0, sizeof(x));
+	x.buf = (void *)buf;
+	x.frames = frames;
+	if (!ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x))
+		return 0;
+	return errno == EPIPE || errno == EBADFD ? 1 : -1;
+}
+
+/* a playing stretch ends: said for the first one and those that had
+ * underruns (ten at most) */
+static void stretch_end(long long since, long long cpu0, int xruns)
+{
+	long long ms = mono_ms() - since;
+	double cpu = (double)(thread_ns() - cpu0) / 1e6;
+
+	if ((stretches_said && !xruns) || stretches_said >= 10)
+		return;
+	stretches_said++;
+	fprintf(stderr, "x7-frontend: sfx: played %.1f s, %d underruns, "
+		"%.1f ms CPU (%.2f %%)%s\n", (double)ms / 1000.0, xruns, cpu,
+		ms > 0 ? 100.0 * cpu / (double)ms : 0.0,
+		xruns ? ": the sound thread was late; each underrun restarts "
+		"the card and the amp" : "");
 }
 
 static void *player(void *arg)
 {
-	int16_t buf[4096 * 2];
-	int running = 0;
+	static int16_t buf[4096 * 2];
+	long long active = 0, since = 0, cpu0 = 0;
+	int running = 0, xruns = 0, rc;
 
 	(void)arg;
 	pthread_mutex_lock(&mu);
 	while (!quit) {
-		if (!voices_on()) {
-			if (running && fd >= 0) {
-				/* the burst is over: let the card play its
-				 * last periods, then stop */
-				pthread_mutex_unlock(&mu);
-				ioctl(fd, SNDRV_PCM_IOCTL_DRAIN);
-				pthread_mutex_lock(&mu);
-				running = 0;
+		if (fd < 0) {
+			int ok, pms = preroll_ms;
+
+			if (!voices_on()) {
+				pthread_cond_wait(&cv, &mu);
 				continue;
 			}
-			pthread_cond_wait(&cv, &mu);
-			continue;
-		}
-		if (fd < 0) {
-			int ok;
-
 			pthread_mutex_unlock(&mu);
-			ok = card_open() == 0;
+			ok = card_open(pms) == 0;
 			pthread_mutex_lock(&mu);
 			if (!ok) {
 				memset(voices, 0, sizeof(voices));
 				continue;
 			}
+			running = 0;
+			xruns = 0;
+			since = active = mono_ms();
+			cpu0 = thread_ns();
 		}
 		if (!running) {
-			if (ioctl(fd, SNDRV_PCM_IOCTL_PREPARE)) {
+			/* (again) from the start: the amp comes up */
+			if (ioctl(fd, SNDRV_PCM_IOCTL_PREPARE) || xruns > XRUN_MAX) {
+				if (!said_write)
+					fprintf(stderr, "x7-frontend: sfx: the "
+						"card will not start (%s, %d "
+						"underruns): closed\n",
+						strerror(errno), xruns);
+				said_write = 1;
+				stretch_end(since, cpu0, xruns);
 				card_close();
 				memset(voices, 0, sizeof(voices));
 				continue;
 			}
+			preroll = preroll_frames(card_rate);
 			running = 1;
+		}
+		if (voices_on() || preroll) {
+			active = mono_ms();
+		} else if (mono_ms() - active >= IDLE_MS) {
+			/* quiet a while: the card closes, the amp goes off */
+			stretch_end(since, cpu0, xruns);
+			card_close();
+			running = 0;
+			continue;
 		}
 		mix(buf, (int)period);
 		pthread_mutex_unlock(&mu);
-		if (card_write(buf, period)) {
-			pthread_mutex_lock(&mu);
+		rc = card_write(buf, period);
+		pthread_mutex_lock(&mu);
+		if (rc > 0) {
+			xruns++;
+			running = 0;
+		} else if (rc < 0) {
+			if (!said_write)
+				fprintf(stderr, "x7-frontend: sfx: a write "
+					"failed (%s): closed\n",
+					strerror(errno));
+			said_write = 1;
+			stretch_end(since, cpu0, xruns);
 			card_close();
 			running = 0;
 			memset(voices, 0, sizeof(voices));
-			continue;
 		}
-		pthread_mutex_lock(&mu);
 	}
+	if (fd >= 0)
+		stretch_end(since, cpu0, xruns);	/* sfx_release() closes */
 	pthread_mutex_unlock(&mu);
 	return NULL;
 }
 
-static void card_start(const struct clip *c, int gain, int replace)
+static int card_start(const struct clip *c, int gain, int replace)
 {
 	pthread_mutex_lock(&mu);
+	preroll_read();		/* here: the thread reads it under mu */
 	if (!thread_on) {
+		pthread_attr_t at;
+		struct sched_param sp = { .sched_priority = 10 };
+		int err;
+
 		quit = 0;
-		if (pthread_create(&thread, NULL, player, NULL)) {
+		pthread_attr_init(&at);
+		pthread_attr_setinheritsched(&at, PTHREAD_EXPLICIT_SCHED);
+		pthread_attr_setschedpolicy(&at, SCHED_FIFO);
+		pthread_attr_setschedparam(&at, &sp);
+		err = pthread_create(&thread, &at, player, NULL);
+		pthread_attr_destroy(&at);
+		if (err) {
+			if (!said_prio)
+				fprintf(stderr, "x7-frontend: sfx: no real-"
+					"time priority for the sound thread "
+					"(%s): a busy frame may make it "
+					"late\n", strerror(err));
+			said_prio = 1;
+			err = pthread_create(&thread, NULL, player, NULL);
+		}
+		if (err) {
 			pthread_mutex_unlock(&mu);
-			return;
+			return 0;
 		}
 		thread_on = 1;
 	}
@@ -791,18 +978,40 @@ static void card_start(const struct clip *c, int gain, int replace)
 	played++;
 	pthread_cond_signal(&cv);
 	pthread_mutex_unlock(&mu);
+	return 0;
 }
 
 void sfx_release(void)
 {
+	long long until = mono_ms() + RELEASE_WAIT_MS, left;
+
 	held = 1;
 	pthread_mutex_lock(&mu);
 	if (!thread_on) {
 		pthread_mutex_unlock(&mu);
 		return;
 	}
+	/* what still plays (the cartridge's click) to its end and out of
+	 * the card's buffer, at most RELEASE_WAIT_MS in all */
+	if (fd >= 0 && (voices_on() || preroll)) {
+		while (fd >= 0 && (voices_on() || preroll) &&
+		       mono_ms() < until) {
+			pthread_mutex_unlock(&mu);
+			usleep(5000);
+			pthread_mutex_lock(&mu);
+		}
+		left = until - mono_ms();
+		if (card_rate > 0 && (long long)buffer * 1000 / card_rate < left)
+			left = (long long)buffer * 1000 / card_rate;
+		if (left > 0) {
+			pthread_mutex_unlock(&mu);
+			usleep((useconds_t)left * 1000);
+			pthread_mutex_lock(&mu);
+		}
+	}
 	quit = 1;
 	memset(voices, 0, sizeof(voices));
+	preroll = 0;
 	pthread_cond_signal(&cv);
 	pthread_mutex_unlock(&mu);
 	pthread_join(thread, NULL);
@@ -827,7 +1036,7 @@ static void card_turn(void)
 static void start(int id, int replace)
 {
 	const struct clip *c;
-	int ch, vol;
+	int ch, vol, wait;
 
 	if (id < 0 || id >= SFX_COUNT)
 		return;
@@ -858,13 +1067,16 @@ static void start(int id, int replace)
 	c = clip_of(id, ch);
 	if (!c)
 		return;
-#ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: t=%lld ms: sfx %s-%s vol=%d%s\n", now_ms(),
-		actions[id].key, actions[id].v[ch].file, vol,
-		replace ? " preview" : "");
-#endif
 	/* the volume's square: a step of the slider sounds like one */
-	card_start(c, vol * vol * 32768 / 10000, replace);
+	wait = card_start(c, vol * vol * 32768 / 10000, replace);
+#ifdef X7_HEADLESS
+	/* at: when it is heard (after the pre-roll of a card that starts) */
+	fprintf(stderr, "x7fe: t=%lld ms: sfx %s-%s vol=%d at=%lld%s\n",
+		now_ms(), actions[id].key, actions[id].v[ch].file, vol,
+		now_ms() + wait, replace ? " preview" : "");
+#else
+	(void)wait;
+#endif
 }
 
 void sfx_play(int id)

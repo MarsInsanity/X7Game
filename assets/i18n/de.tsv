@@ -3,18 +3,21 @@
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	„%s“ (%s) wird aus %s entfernt. Das lässt sich nicht rückgängig machen.
 "%s" is there already. Replace it?	"%s" gibt es schon. Ersetzen?
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s": %d Spielstand des Kindermodus wird gelöscht (%s). Seine Savestates, das Spiel und die Spielstände außerhalb des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen. | "%s": %d Spielstände des Kindermodus werden gelöscht (%s). Seine Savestates, das Spiel und die Spielstände außerhalb des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen.
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s": %d Savestate des Kindermodus wird gelöscht (%s). Seine Spielstände, das Spiel und die Spielstände außerhalb des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen. | "%s": %d Savestates des Kindermodus werden gelöscht (%s). Seine Spielstände, das Spiel und die Spielstände außerhalb des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen.
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d Savestate wird gelöscht (%s). Das Spiel, seine Spielstände und die des Kindermodus bleiben erhalten. | "%s": %d Savestates werden gelöscht (%s). Das Spiel, seine Spielstände und die des Kindermodus bleiben erhalten.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": Die Spieldatei und ihr Bild werden aus X7DATA entfernt. Spielstände und Savestates bleiben erhalten, auch die des Kindermodus.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": Spieldatei, Bild und %d Spielstand oder Savestate (%s) werden aus X7DATA entfernt. Die Spielstände des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen. | "%s": Spieldatei, Bild und %d Spielstände und Savestates (%s) werden aus X7DATA entfernt. Die Spielstände des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": Der Spielordner mit allen Discs, das Bild und %d Spielstand oder Savestate (%s) werden aus X7DATA entfernt. Die Spielstände des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen. | "%s": Der Spielordner mit allen Discs, das Bild und %d Spielstände und Savestates (%s) werden aus X7DATA entfernt. Die Spielstände des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": Der Spielordner mit allen Discs und Dateien und sein Bild werden aus X7DATA entfernt. Spielstände und Savestates bleiben erhalten, auch die des Kindermodus.
-%d file, kept apart; nothing here deletes it	%d Datei, getrennt aufbewahrt; hier wird nichts davon gelöscht | %d Dateien, getrennt aufbewahrt; hier wird nichts davon gelöscht
 %d files	1 Datei | %d Dateien
 %d Games	1 Spiel | %d Spiele
 %d games	1 Spiel | %d Spiele
 %d h ago	vor %d Std.
+%d kernel threads	%d Kernel-Thread | %d Kernel-Threads
 %d min ago	vor %d Min.
 %d old save state deleted: %s freed	%d alter Savestate gelöscht: %s frei | %d alte Savestates gelöscht: %s frei
+%d processes	%d Prozess | %d Prozesse
 %d save states	1 Savestate | %d Savestates
 %d saves	1 Spielstand | %d Spielstände
 %d%% used - %s free	%d%% belegt - %s frei
@@ -26,8 +29,11 @@
 %dh %02dm	%d Std. %02d Min.
 %dm	%d Min.
 %s of %s	%s von %s
+%s RAM - %s free	%s RAM - %s frei
 %s used	%s belegt
 %s · %d%% of the card	%s · %d %% der Karte
+%s · %d%% of the memory	%s · %d %% des Arbeitsspeichers
+%s · PID %d	%s · PID %d
 %s, X7 Game %s	%s, X7 Game %s
 - the display settings: brightness, auto-dim and auto-sleep	- die Anzeigeeinstellungen: Helligkeit, automatisches Dimmen und Ruhezustand
 - the per-game choices: emulators and cartridge colors	- die Auswahl je Spiel: Emulatoren und Cartridge-Farben
@@ -68,6 +74,7 @@ ALPHABETIC	ALPHABETISCH
 AM	AM
 AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Ein Emulator läuft: RetroArch-Einstellungen nicht zurückgesetzt
+App	App
 Applications	Anwendungen
 Apps	Apps
 At %d%%	Bei %d %%
@@ -84,19 +91,18 @@ Battery	Akku
 Battery low	Akku schwach
 Battery low: %d%%	Akku schwach: %d %%
 Battery percentage	Akkustand in Prozent
+Bell	Glöckchen
 Best: %d	Bestwert: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	BIOS-Dateien sind die Startprogramme der Konsolen selbst. Manche Emulatoren brauchen sie, um Spiele dieser Systeme auszuführen; ohne sie starten diese Spiele womöglich nicht. Sie liegen in X7DATA/bios.
 Black	Schwarz
-Blip	Blip
+Block	Block
 Block selected	Ausgewählte sperren
 Blocked apps	Gesperrte Apps
 Blocked games	Gesperrte Spiele
 Blocked systems	Gesperrte Systeme
-Bloop	Blubb
 Blue	Blau
 Blue light care	Blaulichtschutz
-Boing	Boing
 Bonk	Bonk
 Books	Bücher
 Boot and shutdown text	Text beim Starten und Herunterfahren
@@ -131,14 +137,17 @@ Checking the card...	Karte wird geprüft...
 Checking the card... %d%%	Karte wird geprüft... %d %%
 Child mode	Kindermodus
 Child mode hides it. Nothing is deleted from the card.	Der Kindermodus blendet es aus. Von der Karte wird nichts gelöscht.
+Child mode saves deleted: %s freed	Kindermodus-Spielstände gelöscht: %s frei
 Chime	Glocke
-Chirp	Zirp
+Chip	Chip
 Circle	Kreis
+Clack	Klack
 Clear	Leeren
 Clear the cache	Cache leeren
 Clear the cache?	Cache leeren?
 Click	Klick
 CLOSE	SCHLIESSEN
+Clunk	Klonk
 Coin	Münze
 Collect	Einsammeln
 Color profiles	Farbprofile
@@ -148,13 +157,16 @@ CONFIRM	BESTÄTIGEN
 CONTINUE	WEITER
 Continue	Fortsetzen
 Continuing where you left off	Weiter, wo du aufgehört hast
+Controller daemon	Controller-Dienst
 Controls	Steuerung
 Copy each game into the folder for its system on the SD card.	Kopiere jedes Spiel in den Ordner seines Systems auf der SD-Karte.
 Could not clear everything: %s freed	Nicht alles konnte geleert werden: %s frei
 Could not create the bug report	Der Fehlerbericht konnte nicht erstellt werden
 Could not delete %s	%s konnte nicht gelöscht werden
+Could not delete every child mode save: %s freed	Nicht alle Kindermodus-Spielstände konnten gelöscht werden: %s frei
 Could not delete every old save state: %s freed	Nicht alle alten Savestates konnten gelöscht werden: %s frei
 Could not delete every save state: %s freed	Nicht alle Savestates konnten gelöscht werden: %s frei
+Could not delete every save: %s freed	Nicht alle Spielstände gelöscht: %s frei
 Could not delete everything of %s	%s konnte nicht vollständig gelöscht werden
 Could not delete the game.	Das Spiel konnte nicht gelöscht werden.
 Could not reset the cartridge colors	Die Cartridge-Farben konnten nicht zurückgesetzt werden
@@ -169,11 +181,11 @@ Could not set the clock	Die Uhr konnte nicht gestellt werden
 Could not start the app.	Die App konnte nicht gestartet werden.
 Could not start the emulator.	Der Emulator konnte nicht gestartet werden.
 Counting...	Wird gezählt...
+Crack	Knacks
 Crash!	Zusammenstoß!
 Create bug report	Fehlerbericht erstellen
 Creating the report...	Bericht wird erstellt...
 Cross	Kreuz
-Crunch	Knirsch
 Customization	Anpassung
 Dark mode	Dunkelmodus
 Dark mode, sleep, brightness	Dunkelmodus, Ruhezustand, Helligkeit
@@ -184,8 +196,12 @@ DEFAULT ORDER	STANDARD
 DELETE	LÖSCHEN
 Delete	Löschen
 Delete %s?	%s löschen?
+Delete all child mode saves	Alle Kindermodus-Spielstände löschen
+Delete all child mode saves?	Alle Kindermodus-Spielstände löschen?
 Delete its save states	Savestates löschen
 Delete its save states?	Savestates löschen?
+Delete its saves	Spielstände löschen
+Delete its saves?	Spielstände löschen?
 Delete old save states	Alte Savestates löschen
 Delete old save states?	Alte Savestates löschen?
 Delete the game, its saves and states?	Spiel, Spielstände und Savestates löschen?
@@ -210,12 +226,14 @@ Developer options are off	Entwickleroptionen sind aus
 Device lock	Gerätesperre
 Device lock, child mode	Gerätesperre, Kindermodus
 Device name	Gerätename
+Dial	Drehrad
 Discharging	Wird entladen
 Discharging · about %s left	Wird entladen · noch etwa %s
 Display	Display
 DONE	FERTIG
 Done	Fertig
 Downloads	Downloads
+Drop	Fallen
 Empty	Leer
 Emulator: %s	Emulator: %s
 Emulator: < %s >	Emulator: < %s >
@@ -224,18 +242,21 @@ End of a list	Listenende
 Entries the scraper marked as not a game	Einträge, die der Scraper als kein Spiel markiert hat
 Estimated battery use	Geschätzter Akkuverbrauch
 Estimated over the last 24 hours switched on	Geschätzt über die letzten 24 Stunden Betrieb
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	Alle Dateien in X7DATA/saves-child werden gelöscht: %d Datei, %s (Spielstände, Savestates und Screenshots des Kindermodus). Der Ordner bleibt; die Ordner darin verschwinden, sobald sie leer sind. Spielstände außerhalb des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen. | Alle Dateien in X7DATA/saves-child werden gelöscht: %d Dateien, %s (Spielstände, Savestates und Screenshots des Kindermodus). Der Ordner bleibt; die Ordner darin verschwinden, sobald sie leer sind. Spielstände außerhalb des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen.
 Everything except what is blocked	Alles außer dem Gesperrten
 Everything moves as designed	Alles bewegt sich wie entworfen
 Exit App	App beenden
 Exit Game	Spiel beenden
-Fall	Fallen
 fast forward	schneller Vorlauf
 FASTER	SCHNELLER
+File cache	Dateicache
 File folder	Dateiordner
 File name	Dateiname
 File: %s	Datei: %s
 Files not matched to a game	Dateien ohne Spiel
 First, set the date	Zuerst das Datum einstellen
+Flick	Schnipp
+Flip	Kippen
 FN (tap)	FN (tippen)
 FN + B	FN + B
 FN + L1	FN + L1
@@ -266,12 +287,13 @@ Games View	Spieleansicht
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Spiele, Spielstände, Savestates, Screenshots und die eigenen Einstellungen der Emulatoren bleiben unberührt.
 GB	GB
 Genre	Genre
-Glide	Gleiten
+Given back when a game needs it	Wird frei, wenn ein Spiel ihn braucht
 Gold	Gold
 Graph	Verlauf
 Graphite	Graphit
 Green	Grün
 Handheld color	Farbe des Handhelds
+Hardware monitor	Hardware-Monitor
 Hidden	Ausgeblendet
 Hide Games	Spiele ausblenden
 Hide non-games	Nicht-Spiele ausblenden
@@ -283,10 +305,13 @@ Hour	Stunde
 I want to play a game!	Ich will ein Spiel spielen!
 In scraped systems, files the scraper didn't find	In gescrapten Systemen die Dateien, die der Scraper nicht fand
 In standby %s	Im Standby %s
+Jack	Stecker
 Jump	Sprung
 KB	KB
 KEEP	BEHALTEN
+Kernel	Kernel
 Kernel version	Kernel-Version
+Key	Taste
 KEYBOARD	TASTATUR
 Knock	Klopf
 L1 / R1	L1 / R1
@@ -295,10 +320,13 @@ Languages	Sprachen
 Languages, buttons, time	Sprachen, Tasten, Uhrzeit
 Last 24 hours switched on	Letzte 24 Std. Betrieb
 Last full charge %s	Zuletzt voll geladen: %s
+Last game: %s	Letztes Spiel: %s
 Last in standby	Zuletzt im Standby
 Last used	Zuletzt verwendet
+Latch	Riegel
 Left and Right pick a field, Up and Down change it	Links und rechts wählen ein Feld, hoch und runter ändern es
 Legal	Rechtliches
+Lift	Anheben
 Light mode	Hellmodus
 List	Liste
 Load	Laden
@@ -307,6 +335,7 @@ Loading games...	Spiele werden geladen...
 Low-battery warning	Warnung bei schwachem Akku
 Max	Maximal
 MB	MB
+Memory	Arbeitsspeicher
 Mild	Sanft
 Minute	Minute
 Model	Modell
@@ -328,6 +357,7 @@ No books on the card	Keine Bücher auf der Karte
 No button pressed: standby comes soon.	Keine Taste gedrückt: Gleich geht es in den Standby.
 No button pressed: the console switches off soon.	Keine Taste gedrückt: Die Konsole schaltet sich gleich aus.
 No cheats for this game	Keine Cheats für dieses Spiel
+No child mode saves on the card	Keine Kindermodus-Spielstände auf der Karte
 No description	Keine Beschreibung
 No estimate yet	Noch keine Schätzung
 No full charge yet	Noch nie voll geladen
@@ -355,6 +385,7 @@ Not plugged in	Nicht angeschlossen
 Not right now!	Nicht jetzt!
 Not set	Nicht gesetzt
 Not supported on this console	Auf dieser Konsole nicht unterstützt
+Notch	Raste
 Nothing here	Hier ist nichts
 Nothing is allowed yet - add systems or games below	Noch ist nichts erlaubt - füge unten Systeme oder Spiele hinzu
 nothing to clear	nichts zu leeren
@@ -381,14 +412,15 @@ Other	Sonstiges
 Other apps	Andere Apps
 Overwrite slot %d?	Slot %d überschreiben?
 Ow! What was that for?	Au! Wofür war das denn?
-Pages and consoles open instantly	Seiten und Konsolen öffnen sofort
+Pad	Polster
+Pages open and models switch instantly	Seiten öffnen und Modelle wechseln sofort
 pause	pausieren
 Per system	Pro System
 Photos	Fotos
 Pictures, lists and tracks no game names	Bilder, Listen und Tracks, die kein Spiel nennt
+PID %d	PID %d
 PIN, %d digits	PIN, %d Ziffer | PIN, %d Ziffern
 Pink	Rosa
-Pip	Piep
 PLAY	SPIELEN
 Play a random game from your library	Ein zufälliges Spiel aus deiner Sammlung spielen
 Play time	Spielzeit
@@ -398,9 +430,11 @@ PM	PM
 Pop	Plopp
 POWER puts it to sleep; hold POWER to switch off	POWER: Standby; POWER halten: ausschalten
 Preparing memory, the game starts in a few seconds...	Speicher wird vorbereitet, das Spiel startet in wenigen Sekunden...
+Press	Druck
 Press A to hop	Drück A zum Hüpfen
 Press A to start	Drück A zum Starten
 Press any button	Beliebige Taste drücken
+Processes	Prozesse
 protected	geschützt
 Publisher	Publisher
 PUNCH	BOXEN
@@ -411,6 +445,7 @@ quit the game	Spiel beenden
 R36S	R36S
 R36SX (plain boot files)	R36SX (einfache Boot-Dateien)
 R36SX (V2.7 protected boot)	R36SX (geschützter Boot V2.7)
+Rail	Schiene
 Rating	Bewertung
 Reading mode	Lesemodus
 Red	Rot
@@ -437,10 +472,15 @@ RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thu
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Die RetroArch-Einstellungen kehren zum Auslieferungszustand der Konsole zurück: die Steuerung, die Hotkeys und die Menüoptionen. Die alte Datei bleibt als retroarch.cfg.old erhalten. Spiele, Spielstände und Core-Optionen bleiben unverändert.
 RetroArch: %s	RetroArch: %s
 Retry	Nochmal
+Rocker	Wippe
+RSS sizes: shared memory counts in each	RSS: geteilter Speicher zählt mehrfach
+Rubber	Gummi
 Rule	Regel
 SAVE	SPEICHERN
 Save	Speichern
+Save file	Spielstand
 Save here	Hier speichern
+Save state	Savestate
 save state	Spielstand speichern
 Save states	Savestates
 Save states deleted: %s freed	Savestates gelöscht: %s frei
@@ -449,6 +489,7 @@ Saved	Gespeichert
 Saves	Spielstände
 Saves %s · save states %s	Spielstände %s · Savestates %s
 Saves and save states are kept.	Spielstände und Savestates bleiben erhalten.
+Saves deleted: %s freed	Spielstände gelöscht: %s frei
 Saves of no game	Spielstände ohne Spiel
 Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Spielstände ohne Spiel: nach Disc-ID benannte, die gelöschter Spiele, Dateien direkt in saves/
 Saves: %u (%s)   Save states: %u (%s)	Spielstände: %u (%s)   Savestates: %u (%s)
@@ -457,6 +498,7 @@ Scanning for games...	Suche nach Spielen...
 Score: %d   Best: %d	Punkte: %d   Bestwert: %d
 Screen brightness	Bildschirmhelligkeit
 screenshot	Screenshot
+Screenshots and saves that match no game	Screenshots und Spielstände ohne Spiel
 SD card	SD-Karte
 SD card maker	SD-Karten-Hersteller
 SD card name	SD-Kartenname
@@ -465,6 +507,7 @@ SEARCH	SUCHEN
 Search %s	%s durchsuchen
 Search all games	Alle Spiele durchsuchen
 Search this system	Dieses System durchsuchen
+Seat	Einrasten
 Security	Sicherheit
 Security settings could not be read	Die Sicherheitseinstellungen konnten nicht gelesen werden
 SELECT	AUSWÄHLEN
@@ -476,23 +519,26 @@ Set, but not saved for the next start	Gesetzt, aber nicht für den nächsten Sta
 Settings	Einstellungen
 Settings reset	Einstellungen zurückgesetzt
 Share of battery use	Anteil am Verbrauch
+Shell	Gehäuse
 SHIFT	UMSCHALT
 Shift	Shift
 Show frame time	Bildzeit anzeigen
 Show time in status bar	Uhrzeit in der Statusleiste zeigen
 Show the charge in the status bar	Ladestand in der Statusleiste zeigen
 Show the system messages while starting and stopping	Systemmeldungen beim Starten und Beenden anzeigen
+Shutter	Verschluss
 Silent while the console's volume is 0	Stumm, solange die Konsolenlautstärke 0 ist
 Size	Größe
 Size: %.1f MB	Größe: %.1f MB
 Size: %lld KB	Größe: %lld KB
 Size: ?	Größe: ?
+Slab %s · page tables %s	Slab %s · Seitentabellen %s
 Slide	Schieben
 Slide in	Einschieben
 Slip through the gaps in the cartridge stacks!	Schlüpf durch die Lücken in den Modulstapeln!
+Slot	Schacht
 Slot %d	Slot %d
 slot 0	Slot 0
-Smack	Klatsch
 Smoke	Rauchgrau
 Snap	Schnapp
 SNES purple	SNES-Lila
@@ -500,7 +546,7 @@ SORT	SORTIEREN
 Sound	Ton
 SPACE	LEERZEICHEN
 Space	Leertaste
-Sparkle	Funkeln
+Spin	Drehung
 Spring	Feder
 Square	Quadrat
 Standby	Standby
@@ -511,8 +557,8 @@ Status	Status
 Step 1 of 2	Schritt 1 von 2
 Step 2 of 2	Schritt 2 von 2
 Still no games on the card	Noch immer keine Spiele auf der Karte
+Stop	Anschlag
 Storage	Speicher
-Swish	Wusch
 Switch	Schalter
 Switch off after standby	Nach Standby ausschalten
 System	System
@@ -521,7 +567,6 @@ System: %s	System: %s
 Systems	Systeme
 Systems view	Systemansicht
 Systems view, Games view	Systemansicht, Spielansicht
-Tap	Tipp
 Teal	Petrol
 That name cannot be used	Dieser Name ist nicht möglich
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Die App ist abgestürzt (Signal %d). Log: /share/system/logs/last-game.log
@@ -534,6 +579,9 @@ The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Der Em
 The game can't take commands yet.	Das Spiel nimmt noch keine Befehle an.
 The game can't take commands: cheats unchanged.	Das Spiel nimmt keine Befehle an: Cheats unverändert.
 The game file and its picture are removed from X7DATA.	Die Spieldatei und ihr Bild werden aus X7DATA entfernt.
+The memory page could not be drawn.	RAM-Seite konnte nicht angezeigt werden.
+The memory use could not be read.	RAM-Nutzung konnte nicht gelesen werden.
+The most it used, in %s	Höchstwert, in %s
 The R36S in About	Der R36S (Über das Gerät)
 The setting itself, the emulators and the games stay.	Die Einstellung selbst, die Emulatoren und die Spiele bleiben.
 The storage page could not be drawn.	Die Speicherseite konnte nicht angezeigt werden.
@@ -543,9 +591,7 @@ This app may not open that folder	Diese App darf diesen Ordner nicht öffnen
 this menu	dieses Menü
 This PC	Dieser PC
 This puts these back to what they were when the console was new:	Dies setzt sie auf den Zustand einer neuen Konsole zurück:
-Thud	Dumpf
 Thump	Wumms
-Tick	Tick
 Time	Uhrzeit
 Time & date	Uhrzeit und Datum
 Time in standby	Zeit im Standby
@@ -561,9 +607,9 @@ Transparent orange	Transparentes Orange
 Transparent purple	Transparentes Lila
 Transparent red	Transparentes Rot
 Triangle	Dreieck
-Tune	Melodie
 Turn off developer options	Entwickleroptionen ausschalten
 Turns the console off	Schaltet die Konsole aus
+Twang	Schwirren
 TYPE	TIPPEN
 Type	Typ
 Type a name	Namen eingeben
@@ -580,7 +626,8 @@ Visible	Sichtbar
 Warn before the battery runs out	Warnen, bevor der Akku leer ist
 Which systems have them	Welche Systeme sie haben
 White	Weiß
-Wood	Holz
+Wind-down	Auslaufen
+X7 Game	X7 Game
 X7 Game menus	X7-Game-Menüs
 X7 Game version	X7 Game-Version
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Die eigenen Dateien von X7 Game: Einstellungen, Konfigurationen der Emulatoren, Protokolle und Caches in X7DATA/system sowie der Platz, den das Dateisystem der Karte für sich reserviert. Um hier Platz zu schaffen, nutze „Cache leeren“ in den Optionen der Speicherseite (X).

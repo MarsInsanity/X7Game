@@ -101,8 +101,8 @@ const struct page_def pd_custom = {
 
 /* --------------------------------------------------------- Games View */
 
-/* the two view rows under the card (viewcards.c: the card follows the
- * focused row and the rows' buttons go through viewcards_page_key()) */
+/* the two view rows over the preview (viewcards.c: the preview follows
+ * the focused row and the rows' buttons go through viewcards_page_key()) */
 static void view_build(struct page *p)
 {
 	wl_begin(&p->wl, VIEWCARDS_LIST_TOP);
@@ -120,8 +120,8 @@ static const struct page_def pd_cust_view = {
 
 /* -------------------------------------------------------------- Colors */
 
-/* the accent and the handheld under the card (viewcards.c: both themes in
- * the accent, the R36S in its shell; the rows' buttons go through it) */
+/* the accent and the handheld over the preview (viewcards.c: both themes
+ * in the accent, the R36S in its shell; the rows' buttons go through it) */
 static void ui_build(struct page *p)
 {
 	wl_begin(&p->wl, VIEWCARDS_LIST_TOP);
@@ -140,7 +140,7 @@ static const struct page_def pd_cust_ui = {
 
 /* --------------------------------------------------- Cartridge Colors */
 
-/* the mode, the systems (per system only) and the reset, under the card
+/* the mode, the systems (per system only) and the reset, over the preview
  * (its shelf of cartridges in the colours the mode gives) */
 static void colors_build(struct page *p)
 {

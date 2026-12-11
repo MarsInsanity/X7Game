@@ -6,7 +6,7 @@ PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 mkdir -p "$OUT" "$LOG"
 build_asan
 mktree "$PGROOT"
-run s1 "$PGROOT" 'w300,s01-home,R1,w100,s02-mid,w500,s03-apps,R1,w500,s04-settings,D,D,D,D,D,w600,s05-about-sel,A,w500,s06-about,D,D,D,D,D,w300,s07-about-b,q'
+run s1 "$PGROOT" 'w300,s01-home,R1,w100,s02-mid,w500,s03-apps,R1,w500,s04-settings,D,D,D,D,D,D,D,D,w600,s05-about-sel,A,w500,s06-about,D,D,D,D,D,w300,s07-about-b,q'
 tail -5 "$LOG/s1.err"
 if png_available; then
 	mkdir -p "$SHOTS_WIN/smoke"

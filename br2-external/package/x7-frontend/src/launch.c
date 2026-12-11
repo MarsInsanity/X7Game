@@ -39,6 +39,7 @@
 #include "input.h"
 #include "launch.h"
 #include "main.h"
+#include "memstat.h"
 #include "motion.h"
 #include "overlay.h"
 #include "pinpick.h"
@@ -706,6 +707,7 @@ static int wait_game(pid_t pid, const char *emu, int group,
 		if (quit_sig)
 			game_quit(&g);
 		play_tick(&p, &g);
+		mem_note_game(pid);	/* the Memory page: the game's peak */
 		n = watch_fds(fds, WATCH_MAX);
 #ifdef X7_HEADLESS
 		ts.tv_nsec = 16 * 1000000L;
@@ -732,6 +734,7 @@ static int wait_game(pid_t pid, const char *emu, int group,
 #endif
 	}
 	watch_close();
+	mem_game_end();
 	sec_play_stop(now_ms());
 	/* the limit reached in the last count, as the game ended by
 	 * itself: the lock screen all the same */
@@ -880,6 +883,7 @@ static void run_app(void)
 	malloc_trim(0);
 #endif
 	sfx_release();		/* the sound card is the app's now */
+	mem_game_begin(app_name, NULL);	/* the Memory page's "last game" */
 #ifndef X7_HEADLESS
 	fb_release();
 	input_close();
@@ -1057,6 +1061,8 @@ void run_game(void)
 	/* the game's identity for the play time's resume and time's-up
 	 * save (wait_game()) */
 	snprintf(folder, sizeof(folder), "%s", s->folder);
+	/* the Memory page's "last game": its peak is noted while it runs */
+	mem_game_begin(cur_games[sel_game].name, emu_name);
 
 	/* the emulators need nearly all of the ~114 MiB:
 	 * free the other models, the other game lists, the gfx buffers,

@@ -168,6 +168,13 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
 - I2S block SND0 (0x1880a000) -> TM8211 DAC -> 8002D speaker amp; amp
   enable L19 (low = on); headphone detect L15 (polarity unconfirmed)
   (NZEUS `audio/`, stock DT `panel` node).
+- The kernel driver (patch 0008) switches the amp on at the stream's start
+  and off at its stop (and at an underrun, which stops the stream). The amp
+  takes a while to come up: sounds of 25-30 ms played on a freshly started
+  stream were not heard at all (dev 5eea404). The frontend (sfx.c) keeps
+  its stream running, silent, for 3 s after a sound and plays 150 ms of
+  silence first whenever it starts (`sfx_preroll_ms` in x7-settings.cfg to
+  try another value; the log's `sfx:` lines say what was used).
 
 ## USB
 

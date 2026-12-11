@@ -293,33 +293,49 @@ def main():
                 return y
         return None
 
-    ck("list: Battery selected, band at y 50..150",
-       near(region(s01, 0, 50, 640, 150), TRIG) > 40000 and
-       near(region(s01, 0, 150, 640, 450), TRIG) < 100)
+    # the entries are 92 px (wlist.c ENTRY_H): rows at y 50, 142, 234,
+    # 326 and 418, the rows end at 450 (nothing of them along the hint
+    # row); a row scrolled to the bottom rests at 358..450
+    ck("list: Battery selected, band at y 50..142",
+       near(region(s01, 0, 50, 640, 142), TRIG) > 40000 and
+       near(region(s01, 0, 142, 640, 450), TRIG) < 100)
     ck("list: the selected entry's title is C_ACCENT, the icon too",
-       near(region(s01, 86, 76, 300, 104), ACCENT) > 100 and
-       near(region(s01, 20, 77, 66, 123), ACCENT) > 100)
+       near(region(s01, 86, 71, 300, 99), ACCENT) > 100 and
+       near(region(s01, 20, 72, 66, 118), ACCENT) > 100)
     ck("list: the others are black on white",
-       dark(region(s01, 86, 176, 300, 224)) > 150 and
-       dark(region(s01, 20, 177, 70, 223)) > 100)
-    ck("list: the fifth entry shows under the hints (peeks at y 450+)",
-       dark(region(s01, 0, 460, 400, 480)) > 20)
+       dark(region(s01, 86, 163, 300, 211)) > 150 and
+       dark(region(s01, 20, 164, 70, 210)) > 100)
+    # the fifth entry barely peeks: a sliver of its title's and its
+    # icon's tops just above the hints, a few rows of ink, no more (with
+    # 92 px rows: 60 dark px of title, 9 of icon; 100 px rows show none,
+    # 88 px rows show ~380 of each)
+    pt = dark(region(s01, 86, 418, 300, 450))
+    pi = dark(region(s01, 20, 418, 66, 450))
+    ck("list: the fifth entry barely peeks above the hints: a sliver of "
+       "its title (%d dark px, 20..150) and of its icon (%d, 2..40), "
+       "nothing along the hint row" % (pt, pi),
+       20 <= pt <= 150 and 2 <= pi <= 40 and
+       dark(region(s01, 0, 450, 480, 480)) == 0)
+    # (the hint row from y 450, where the list's rows end)
     ck("list: hints are B BACK and A OPEN only (no START, no X)",
-       near(region(s01, 0, 448, 480, 480), GREY) == 0 and
+       near(region(s01, 0, 450, 480, 480), GREY) == 0 and
        near(region(s01, 480, 448, 640, 480), GREY) > 300)
-    ck("list: D moves the selection to Storage (band at y 150..250)",
-       near(region(s03, 0, 150, 640, 250), TRIG) > 40000 and
-       near(region(s03, 0, 50, 640, 150), TRIG) < 100)
-    ck("list: System is selected after three more D, scrolled by one "
-       "entry (band at y 350..450)",
-       near(region(s04, 0, 350, 640, 450), TRIG) > 40000 and
-       near(region(s04, 0, 50, 640, 350), TRIG) < 100)
+    ck("list: D moves the selection to Storage (band at y 142..234)",
+       near(region(s03, 0, 142, 640, 234), TRIG) > 40000 and
+       near(region(s03, 0, 50, 640, 142), TRIG) < 100)
+    ck("list: System is selected further down, the list scrolled to it "
+       "(band at y 358..450)",
+       near(region(s04, 0, 358, 640, 450), TRIG) > 40000 and
+       near(region(s04, 0, 50, 640, 358), TRIG) < 100)
     ty = trig_top(s05)
-    ck("list: scrolling is smooth (band top at y %s is between entries)"
-       % ty, ty is not None and (ty - 50) % 100 not in (0, 1, 99))
-    ck("list: About is selected last, scrolled to the end (band 350..450)",
-       near(region(s06, 0, 350, 640, 450), TRIG) > 40000)
-    ck("list: Up five times is back at the top, as at the start",
+    rests = [50 + 92 * k for k in range(5)] + [358]
+    ck("list: scrolling is smooth (band top at y %s is between the places "
+       "a band rests)" % ty,
+       ty is not None and all(abs(ty - r) > 1 for r in rests))
+    ck("list: About is selected last, scrolled to the end (band 358..450)",
+       near(region(s06, 0, 358, 640, 450), TRIG) > 40000)
+    ck("list: Up from About to the first entry is back at the top, as at "
+       "the start",
        region(s07, 0, 50, 640, 450) == region(s01, 0, 50, 640, 450))
 
     # a page opening and closing (Android 5 to 11): the new page comes in
@@ -367,8 +383,9 @@ def main():
        near(region(d10, 470, 448, 640, 480), GREY) > 300)
     ck("a key during a move is ignored (B mid-slide: still Display)",
        region(d13, 0, 50, 640, 450) == region(d10, 0, 50, 640, 450))
-    ck("B closes the page: the list with Display selected (band 250..350)",
-       near(region(d14, 0, 250, 640, 350), TRIG) > 40000 and
+    # (Display is the 4th entry, under Battery, Storage and Memory)
+    ck("B closes the page: the list with Display selected (band 326..418)",
+       near(region(d14, 0, 326, 640, 418), TRIG) > 40000 and
        region(d14, 0, 50, 640, 450) == region(d12, 0, 50, 640, 450))
     ck("B on the list goes to the Games page: Games tab, Home",
        header_tab(load("set16-games")) == 0 and
@@ -407,8 +424,8 @@ def main():
        near(region(pg, 0, 70, 640, 122), TRIG, 12) > 30000 and
        near(region(pg, 20, 70, 300, 200), LGREY, 12) < 80 and
        near(region(pg, 20, 70, 300, 200), MGREY, 12) < 80)
-    ck("the list is back after B (About selected, band 350..450)",
-       near(region(load("pg-back-at-about"), 0, 350, 640, 450),
+    ck("the list is back after B (About selected, band 358..450)",
+       near(region(load("pg-back-at-about"), 0, 358, 640, 450),
             TRIG) > 40000)
 
     # ============================================================ P3

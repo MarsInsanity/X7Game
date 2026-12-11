@@ -62,6 +62,12 @@ struct stors_game {
 	uint64_t state_bytes;
 	uint32_t saves;
 	uint32_t states;
+	/* child mode's copies (saves-child/, the same layout one level
+	 * down: docs/SECURITY.md 6.2), apart from the parent's above */
+	uint64_t child_save_bytes;
+	uint64_t child_state_bytes;
+	uint32_t child_saves;
+	uint32_t child_states;
 	uint8_t key_prio;	/* which startable file named the key */
 };
 
@@ -116,7 +122,8 @@ const struct stors_cat *storscan_cats(const struct storscan *s);
 uint64_t storscan_saves_bytes(const struct storscan *s);
 uint64_t storscan_states_bytes(const struct storscan *s);
 /* within Saves: child mode's own saves (saves-child/, docs/SECURITY.md
- * 6.2), counted but never given to a game nor deleted by these actions */
+ * 6.2), every file there; given to games as child_* (never as the
+ * parent's), deleted only by the child actions below */
 uint64_t storscan_child_bytes(const struct storscan *s);
 uint32_t storscan_child_files(const struct storscan *s);
 uint64_t storscan_used_sum(const struct storscan *s);
@@ -180,19 +187,49 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
  * game of this scan's result. 0 done, -1 partly or not at all. */
 #define STORS_DEL_SAVES		1
 #define STORS_DEL_STATES	2
+/* with either: child mode's copies under saves-child/ instead (never
+ * both trees in one call; without it saves-child/ is never touched, so a
+ * game deleted with its saves keeps the child's) */
+#define STORS_DEL_CHILD		4
 int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			       int what, int dry_run, struct stors_free *freed);
+
+/* Child mode's files of one game (what the scan gave it as child_*):
+ * its saves by name, then its states newest first, a state's picture
+ * counted in the state. v holds max; the number found (all of them, even
+ * past max: then only max are filled, which ones as the folder lists
+ * them), -1 on error. An item whose path does not fit is cut (and never
+ * deleted). */
+struct stors_cfile {
+	struct stors_item it;
+	uint8_t state;		/* a save state, not a save */
+};
+int storscan_child_game_files(struct storscan *s, const struct stors_game *g,
+			      struct stors_cfile *v, int max);
+/* the game a file under saves-child/ belongs to by the scan's rules (its
+ * folder and name): an index for storscan_game(), -1 none */
+int storscan_child_game_of(const struct storscan *s, const char *rel);
+/* every file under saves-child/ (saves, states, screenshots): removed
+ * (or counted, dry_run), the folder itself kept, the folders under it
+ * removed once empty (the launcher makes them again). A link is never
+ * followed nor removed, a folder of another device never entered;
+ * saves-child/ itself a link or no folder: -1, nothing touched. 0 done,
+ * -1 partly. */
+int storscan_delete_child_all(struct storscan *s, int dry_run,
+			      struct stors_free *freed);
 
 /* One file of a file category (STORS_PHOTOS, MUSIC, VIDEO, BOOKS, OTHER),
  * rel its path under /share as the item lists have it. Refused (-1,
  * nothing touched) unless rel is a plain relative path (no "." or ".."
  * part, no empty part, no backslash) inside that category's own folders
  * (Photos: screenshots/ and photos/; Other: a file directly on the card or
- * in a folder no category or the system owns), every folder on the way a
- * real folder on the card (a link is refused, not followed) and the file
- * itself a regular file there. Games, Saves, BIOS and System are never
- * deleted here. dry_run only checks and counts. 0 done (freed: 1 file,
- * its size), -1 refused or failed. */
+ * in a folder no category or the system owns; Saves: a file under
+ * saves-child/ only, child mode's, never the parent's saves/ nor
+ * saves-child/ itself), every folder on the way a real folder on the card
+ * (a link is refused, not followed) and the file itself a regular file
+ * there. A save state of Saves takes its picture (<state>.png) with it.
+ * Games, BIOS and System are never deleted here. dry_run only checks and
+ * counts. 0 done (freed: the file, its size), -1 refused or failed. */
 int storscan_delete_item(struct storscan *s, int cat, const char *rel,
 			 int dry_run, struct stors_free *freed);
 

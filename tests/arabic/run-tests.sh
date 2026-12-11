@@ -112,7 +112,7 @@ if build_fe "$BIN" -DX7_ARABIC; then
 		mktree "$PGROOT"
 		printf 'language=ar\ntheme=%s\n' $th \
 			>>"$PGROOT/share/system/x7-settings.cfg"
-		run ar-$th "$PGROOT" "$SET,sAR-$th-settings,D,D,D,D,D,A,w500,sAR-$th-system,A,w600,sAR-$th-languages,B,w500,B,w500,L1,w600,sAR-$th-home,q" X7FE_I18N_DUMP=1
+		run ar-$th "$PGROOT" "$SET,sAR-$th-settings,D,D,D,D,D,D,D,A,w500,sAR-$th-system,A,w600,sAR-$th-languages,B,w500,B,w500,L1,w600,sAR-$th-home,q" X7FE_I18N_DUMP=1
 	done
 	E=$LOG/ar-light.err
 	ck "the plural rule: 0 1 2 3 11 101 games in Arabic" \
