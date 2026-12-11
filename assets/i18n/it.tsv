@@ -137,6 +137,7 @@ Checking the card...	Controllo della scheda...
 Checking the card... %d%%	Controllo della scheda... %d%%
 Child mode	Modalità bambino
 Child mode hides it. Nothing is deleted from the card.	La modalità bambino lo nasconde. Nulla viene eliminato dalla scheda.
+Child mode is turned off too, and the console no longer locks at start-up.	Anche la modalità bambino viene disattivata e la console non si blocca più all'avvio.
 Child mode saves deleted: %s freed	Salvataggi bambino eliminati: %s liberati
 Chime	Campanello
 Chip	Gettone
@@ -223,7 +224,6 @@ Deleting...	Eliminazione...
 Developer	Sviluppatore
 Developer options	Opzioni sviluppatore
 Developer options are off	Le opzioni sviluppatore sono disattivate
-Device lock	Blocco dispositivo
 Device lock, child mode	Blocco dispositivo, modalità bambino
 Device name	Nome dispositivo
 Dial	Rotella
@@ -332,6 +332,7 @@ List	Elenco
 Load	Carica
 load state	carica stato
 Loading games...	Caricamento giochi...
+Lock at start-up	Blocca all'avvio
 Low-battery warning	Avviso batteria scarica
 Max	Massimo
 MB	MB
@@ -373,7 +374,6 @@ No saves on the card	Nessun salvataggio sulla scheda
 No systems with games	Nessun sistema con giochi
 No videos on the card	Nessun video sulla scheda
 Non-games, unscraped files	Non giochi, file non riconosciuti
-None	Nessuno
 Not accounted for: %s	Non conteggiato: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Non conteggiato: %s. L'ultimo controllo non è terminato o non ha potuto leggere alcuni file, quindi questo spazio non è in nessuna categoria.
 Not available	Non disponibile
@@ -454,6 +454,7 @@ Released	Uscita
 REMOVE	RIMUOVI
 Remove	Rimuovi
 Remove PIN	Rimuovi PIN
+Remove the PIN?	Rimuovere il PIN?
 Remove?	Rimuovere?
 Rename	Rinomina
 REPAIR	RIPARA
@@ -513,6 +514,7 @@ Security settings could not be read	Impossibile leggere le impostazioni di sicur
 SELECT	SELEZIONA
 SET	IMPOSTA
 Set	Imposta
+Set PIN	Imposta PIN
 Set the date	Imposta la data
 Set the time	Imposta l'ora
 Set, but not saved for the next start	Impostato, ma non salvato per il prossimo avvio
@@ -598,6 +600,7 @@ Time in standby	Tempo in standby
 Time on battery	Tempo a batteria
 Time set	Ora impostata
 Time's up	Tempo scaduto
+To leave child mode, press SELECT on the Games page and enter your PIN.	Per uscire dalla modalità bambino, premi SELECT nella pagina Giochi e inserisci il PIN.
 TOGGLE	CAMBIA
 Too short (at least %d)	Troppo corto (almeno %d)
 Transparent black	Nero trasparente
@@ -608,6 +611,8 @@ Transparent purple	Viola trasparente
 Transparent red	Rosso trasparente
 Triangle	Triangolo
 Turn off developer options	Disattiva opzioni sviluppatore
+Turn on	Attiva
+Turn on child mode?	Attivare la modalità bambino?
 Turns the console off	Spegne la console
 Twang	Vibrazione
 TYPE	SCRIVI

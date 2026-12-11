@@ -265,7 +265,9 @@ int sysinfo_ram(unsigned long long *avail, unsigned long long *total)
 }
 
 /* the languages that write 1,3 rather than 1.3 (as sysclock_24h()
- * picks the clock: by the language, no locale on the console) */
+ * picks the clock: by the language, no locale on the console). Not
+ * Arabic: with Latin digits it writes a point (CLDR's ar/latn) until the
+ * native review says otherwise (docs/RTL-PLAN.md 5) */
 static int decimal_comma(void)
 {
 	static const char *const v[] = {

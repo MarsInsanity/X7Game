@@ -3,14 +3,14 @@
 # run-tests - Arabic: the translations and font table (check.py, gen.py),
 # the shaping and bidi order (C against the Python reference), the text
 # drawing and layout helpers (gfxtest, with a sample sheet in both
-# themes), zero-warning builds (strict, ASan, MIPS, with and without
-# X7_ARABIC), the right-to-left lint (tools/i18n/rtl-lint.py), and the
-# frontend itself in Arabic with X7_ARABIC: the Settings list, System and
+# themes), zero-warning builds (strict, ASan, MIPS), the right-to-left lint
+# (tools/i18n/rtl-lint.py), and the frontend itself in Arabic (in every
+# build since docs/RTL-PLAN.md 5): the Settings list, System and
 # Languages, both themes, then the tour of the right-to-left harness's
 # walks (no '?' glyph, nothing off either edge, no overlap on the hint
-# row: artour.py) and the boot screen from the boot copy alone. The pages
-# are mirrored batch by batch (docs/RTL-PLAN.md); tests/frontend/rtl.sh
-# says which are.
+# row: artour.py), the boot screen from the boot copy alone, and Arabic
+# picked on the Languages page of an English UI. tests/frontend/rtl.sh
+# holds the mirrored pages to the left-to-right ones.
 #
 #   tests/arabic/run-tests.sh        (X7TEST_KEEP=1 keeps the snapshots)
 #
@@ -35,8 +35,14 @@ ck "check.py: 0 errors in every language, ar included" \
 ck "gen.py --check: nothing left out" \
 	python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" \
 	"$TS/gen/i18n_data.h" --check
-ck "gen.py: Arabic is behind X7_ARABIC, in the strings and the list" \
-	test "$(grep -c '^#ifdef X7_ARABIC' "$TS/gen/i18n_data.h")" = 2
+# the tenth entry of the language list is Arabic's
+lang10_ar() {
+	awk '/i18n_langs\[\] = \{/ { on = 1; next } on && /^\};/ { exit }
+	     on && ++n == 10' "$1" | grep -q '{ "ar", '
+}
+ck "gen.py: Arabic in every build: no #if in the tables" \
+	bash -c "! grep -q '^#if' '$TS/gen/i18n_data.h'"
+ck "gen.py: Arabic is the tenth language" lang10_ar "$TS/gen/i18n_data.h"
 ck "rtl-lint.py: its self-test" \
 	python3 -B "$REPO/tools/i18n/rtl-lint.py" --selftest
 ck "rtl-lint.py: the files marked mirrored, no double mirroring" \
@@ -69,62 +75,57 @@ else
 	echo "FAIL: gfxtest"; cat "$TS/gfxtest.log"; fail=1
 fi
 
-echo "== plurals: i18n.c's six forms (X7_ARABIC) =="
+echo "== plurals: i18n.c's six forms =="
 PL="$HERE/pltest.c $SRC/i18n.c $SRC/bootfile.c $SRC/sysconf.c \
 $SRC/cjkfont.c $SRC/gfx.c $SRC/textshape.c"
 mkdir -p "$TS/plroot"
-if gcc -std=gnu11 -DX7_HEADLESS -DX7_ARABIC $ASAN $STRICT -I"$SRC" \
+if gcc -std=gnu11 -DX7_HEADLESS $ASAN $STRICT -I"$SRC" \
     -I"$TS/gen" -o "$TS/pltest" $PL -lm 2>"$TS/pltest.log"; then
 	X7FE_ROOT=$TS/plroot ASAN_OPTIONS=detect_leaks=0 "$TS/pltest" || fail=1
 else
 	echo "FAIL: pltest"; cat "$TS/pltest.log"; fail=1
 fi
 
-echo "== builds: zero warnings, host and MIPS, with and without X7_ARABIC =="
+echo "== builds: zero warnings, host and MIPS =="
 FILES="textshape gfx cjkfont i18n mirror icons hints x7ui_core legal"
-for d in "" "-DX7_ARABIC"; do
+bad=0
+for f in $FILES; do
+	gcc -O2 -std=gnu11 -DX7_HEADLESS $STRICT -I"$SRC" \
+	    -I"$TS/gen" -c -o "$TS/o.o" "$SRC/$f.c" \
+	    2>>"$TS/host.log" || bad=1
+done
+ck "host, strict -Werror: $FILES" test $bad = 0
+if command -v mipsel-linux-gnu-gcc >/dev/null; then
 	bad=0
 	for f in $FILES; do
-		gcc -O2 -std=gnu11 -DX7_HEADLESS $d $STRICT -I"$SRC" \
-		    -I"$TS/gen" -c -o "$TS/o.o" "$SRC/$f.c" \
-		    2>>"$TS/host.log" || bad=1
+		mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 \
+		    -ffast-math $STRICT -I"$SRC" -I"$TS/gen" -c \
+		    -o "$TS/m-$f.o" "$SRC/$f.c" \
+		    2>>"$TS/mips.log" || bad=1
 	done
-	ck "host, strict -Werror ${d:-(no flag)}: $FILES" test $bad = 0
-	if command -v mipsel-linux-gnu-gcc >/dev/null; then
-		bad=0
-		for f in $FILES; do
-			mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 \
-			    -ffast-math $d $STRICT -I"$SRC" -I"$TS/gen" -c \
-			    -o "$TS/m-$f.o" "$SRC/$f.c" \
-			    2>>"$TS/mips.log" || bad=1
-		done
-		ck "MIPS, strict -Werror ${d:-(no flag)}: $FILES" test $bad = 0
-	else
-		echo "skip: no mipsel-linux-gnu-gcc"
-	fi
-done
+	ck "MIPS, strict -Werror: $FILES" test $bad = 0
+else
+	echo "skip: no mipsel-linux-gnu-gcc"
+fi
 [ -s "$TS/host.log" ] && cat "$TS/host.log"
 [ -s "$TS/mips.log" ] && cat "$TS/mips.log"
 if command -v mipsel-linux-gnu-size >/dev/null; then
+	# i18n.o: every language's strings (docs/RTL-PLAN.md 5: the plural
+	# forms out of line keep Arabic's six slots off the plain strings)
 	echo "-- MIPS object sizes (text data bss):"
-	mipsel-linux-gnu-size "$TS/m-textshape.o" "$TS/m-mirror.o" | tail -n +2
+	mipsel-linux-gnu-size "$TS/m-textshape.o" "$TS/m-mirror.o" \
+		"$TS/m-i18n.o" | tail -n +2
 fi
 
-echo "== the frontend in Arabic (X7_ARABIC, ASan), not mirrored yet =="
+echo "== the frontend in Arabic (ASan) =="
 # (build_fe: frontend/common.sh's test build, ASan, zero warnings; made
-# once per run for each set of flags)
-if build_fe "$BIN" -DX7_ARABIC; then
-	echo "ok: x7-frontend with X7_ARABIC, ASan, zero warnings"
+# once per run)
+if build_fe "$BIN"; then
+	echo "ok: x7-frontend, ASan, zero warnings"
 	mktree "$PGROOT"
 	. "$REPO/tests/frontend/rtlwalks.sh"
-	# the keys as an Arabic UI takes them (L1/R1 swapped, ...) once
-	# nav.c follows the direction (batch B2); before, the left-to-right
-	# keys, or the walks would end on other pages than they name
-	if grep -q 'rtl_\|i18n_rtl' "$SRC/nav.c"; then
-		armap=rtl_mirror_toks
-	else
-		armap=rtl_plain_toks
-	fi
+	# the keys as an Arabic UI takes them (L1/R1 swapped, ...)
+	armap=rtl_mirror_toks
 	SET='w300,R1,w500,R1,w600'
 	for th in light dark; do
 		mktree "$PGROOT"
@@ -199,20 +200,31 @@ if build_fe "$BIN" -DX7_ARABIC; then
 	ck "the boot copy says ar: the first frame is Arabic, every glyph there" \
 		bash -c "grep -q 'i18n ar T Settings=الإعدادات' '$LOG/ar-boot.err' &&
 			grep -q 'snapshot boot missing=0' '$LOG/ar-boot.err'"
-else
-	echo "FAIL: x7-frontend with X7_ARABIC"; fail=1
-fi
-# without the flag Arabic is not offered and language=ar means English
-if build_fe "$BIN.plain"; then
+
+	# Arabic is offered: a first start is English (no language set),
+	# and the Languages page has Arabic as its tenth row, in its own
+	# name; picking it saves it, and the pages after are Arabic
+	echo "== Arabic picked on the Languages page of an English UI =="
 	mktree "$PGROOT"
-	printf 'language=ar\n' >>"$PGROOT/share/system/x7-settings.cfg"
-	mv "$BIN.plain" "$BIN"
-	run ar-plain "$PGROOT" "w300,q" X7FE_I18N_DUMP=1
-	ck "without X7_ARABIC: no Arabic table, language=ar is English" \
-		bash -c "! grep -q 'i18n ar ' '$LOG/ar-plain.err' &&
-			grep -q 'i18n en T Settings=Settings' '$LOG/ar-plain.err'"
+	# (the boot partition's folder, where the copy goes, as on the
+	# console)
+	mkdir -p "$PGROOT/boot/x7game"
+	run ar-pick "$PGROOT" "$SET,D,D,D,D,D,D,D,A,w500,A,w600,D,D,D,D,D,D,D,D,D,w400,sAR-pick-row,A,w600,sAR-pick-system,B,w500,sAR-pick-settings,q" X7FE_I18N_DUMP=1 X7FE_DRAWLOG=1
+	ck "a first start: English, Arabic among the languages" \
+		bash -c "grep -q 'i18n en T Settings=Settings' '$LOG/ar-pick.err' &&
+			grep -q 'i18n ar T Settings=الإعدادات' '$LOG/ar-pick.err'"
+	ck "the Languages page: its tenth row says العربية" \
+		grep -q 'العربية' "$LOG/ar-pick.err"
+	ck "Arabic picked: saved (language=ar)" \
+		grep -qx 'language=ar' "$PGROOT/share/system/x7-settings.cfg" ||
+		cat "$PGROOT/share/system/x7-settings.cfg"
+	ck "Arabic picked: the boot copy says ar" \
+		grep -qx 'ar' "$PGROOT/boot/x7game/language" ||
+		ls -la "$PGROOT/boot/x7game"
+	ck "Arabic picked: the Settings list after it is Arabic" \
+		bash -c "! cmp -s '$OUT/AR-pick-settings.ppm' '$OUT/EN-light-settings.ppm'"
 else
-	echo "FAIL: x7-frontend without X7_ARABIC"; fail=1
+	echo "FAIL: x7-frontend"; fail=1
 fi
 
 if png_available; then

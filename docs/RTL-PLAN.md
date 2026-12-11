@@ -1,12 +1,11 @@
 # Right-to-left mirroring plan (Arabic)
 
-Status: **plan**, written 2026-12-10.  Arabic is offered in System ›
-Languages only once every page is mirrored; until then it is behind
-`X7_ARABIC` (`x7-frontend.mk`: `X7_FRONTEND_ARABIC ?= 0`).  The text engine
-is done (`textshape.c`, `gfx.c`, `cjkfont.c`); the layout helpers are in
-`mirror.h`/`mirror.c` (docs/I18N.md, "Layout helpers").  Mirrored today:
-`hints.c` (the hint line), `mempage.c` (written with `rtl_*`) and part of
-`batpage.c` (`draw_tabs()`).
+Status: **done** (2026-12-11).  B0-B7 mirrored every page, and Arabic
+is switched on (section 5): it is in every build and offered in System ›
+Languages, the `X7_ARABIC` flag is gone.  The native review of `ar.tsv`
+follows (D7).  The text below is the plan as written on 2026-12-10; the
+text engine is `textshape.c`, `gfx.c`, `cjkfont.c`, the layout helpers
+`mirror.h`/`mirror.c` (docs/I18N.md, "Layout helpers").
 
 Line numbers are as of 2026-12-10.  Several files are being edited right now
 (`storage.c` is being split into the new `usage.c`; `viewcards.c`,
@@ -488,7 +487,34 @@ diverge until `nav.c` mirrors the tabs (B2).
 
 ## 5. Turning it on
 
-What changes when the flag goes (batch B8, small):
+**Done (2026-12-11).**  As built, against the table below:
+
+* The flag is gone everywhere (`gen.py`, `i18n.c`, the Makefile,
+  `x7-frontend.mk`, the tests); CI never referred to it.  Arabic is the
+  tenth language on the Languages page, in its own name.
+* **Memory:** six slots on every entry measured +59 KB of pointers alone
+  (MIPS `-Os`: `.data.rel.ro` of `i18n.o` 78,936 → 155,808 B with Arabic's
+  own entries), over the ~50 KB bar.  So the plural forms went out of
+  line, as offered below: `struct i18n_entry` is `{ key, value }`, and a
+  second table per language holds the 18 plural keys with six slots
+  (`struct i18n_plural`).  Against the shipped build without Arabic,
+  text + data: `x7-frontend` 1,537,266 → 1,537,740 B (+474), `x7ui`
+  945,152 → 943,000 B (−2,152), `libx7ui.a` 921,232 → 919,416 B.
+* `x7-sandbox`'s language list and `x7-launch`'s (the look a boxed app
+  gets) have `ar`.  The app docs (`MAKING-APPS.md`, `APP-PLATFORM.md`)
+  still list the nine languages without it: left for their owner.
+* Defaults: a first start stays English; the clock and the decimal
+  separator are unchanged for every other language.  Arabic keeps the
+  existing rule until the native review: 24-hour (every language but
+  English) and a decimal point (CLDR `ar`/`latn`, not in
+  `decimal_comma()`'s list).
+* Tests: the Arabic suite builds the normal frontend once and adds
+  "Arabic picked on the Languages page of an English UI"; the LG tour
+  (`scenarios2.sh`, `pgcheck2.py`) and Empty Home take `ar` too (the tour
+  with mirrored keys), `battery.sh` uses the normal build, x7ui's language
+  loop and the sandbox's look checks have `ar`.
+
+What changes when the flag goes (batch B8, small), as planned:
 
 | where | change |
 |---|---|

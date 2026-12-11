@@ -137,6 +137,7 @@ Checking the card...	Karte wird geprüft...
 Checking the card... %d%%	Karte wird geprüft... %d %%
 Child mode	Kindermodus
 Child mode hides it. Nothing is deleted from the card.	Der Kindermodus blendet es aus. Von der Karte wird nichts gelöscht.
+Child mode is turned off too, and the console no longer locks at start-up.	Auch der Kindermodus wird ausgeschaltet, und die Konsole sperrt beim Start nicht mehr.
 Child mode saves deleted: %s freed	Kindermodus-Spielstände gelöscht: %s frei
 Chime	Glocke
 Chip	Chip
@@ -223,7 +224,6 @@ Deleting...	Wird gelöscht...
 Developer	Entwickler
 Developer options	Entwickleroptionen
 Developer options are off	Entwickleroptionen sind aus
-Device lock	Gerätesperre
 Device lock, child mode	Gerätesperre, Kindermodus
 Device name	Gerätename
 Dial	Drehrad
@@ -332,6 +332,7 @@ List	Liste
 Load	Laden
 load state	Spielstand laden
 Loading games...	Spiele werden geladen...
+Lock at start-up	Beim Start sperren
 Low-battery warning	Warnung bei schwachem Akku
 Max	Maximal
 MB	MB
@@ -373,7 +374,6 @@ No saves on the card	Keine Spielstände auf der Karte
 No systems with games	Keine Systeme mit Spielen
 No videos on the card	Keine Videos auf der Karte
 Non-games, unscraped files	Nicht-Spiele, nicht erkannte Dateien
-None	Keine
 Not accounted for: %s	Nicht zugeordnet: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Nicht zugeordnet: %s. Die letzte Prüfung wurde nicht beendet oder konnte einige Dateien nicht lesen, daher gehört dieser Platz zu keiner Kategorie.
 Not available	Nicht verfügbar
@@ -454,6 +454,7 @@ Released	Erschienen
 REMOVE	ENTFERNEN
 Remove	Entfernen
 Remove PIN	PIN entfernen
+Remove the PIN?	PIN entfernen?
 Remove?	Entfernen?
 Rename	Umbenennen
 REPAIR	REPARIEREN
@@ -513,6 +514,7 @@ Security settings could not be read	Die Sicherheitseinstellungen konnten nicht g
 SELECT	AUSWÄHLEN
 SET	SETZEN
 Set	Setzen
+Set PIN	PIN festlegen
 Set the date	Datum einstellen
 Set the time	Uhrzeit einstellen
 Set, but not saved for the next start	Gesetzt, aber nicht für den nächsten Start gespeichert
@@ -598,6 +600,7 @@ Time in standby	Zeit im Standby
 Time on battery	Zeit im Akkubetrieb
 Time set	Uhrzeit gesetzt
 Time's up	Zeit abgelaufen
+To leave child mode, press SELECT on the Games page and enter your PIN.	Um den Kindermodus zu verlassen, drücke SELECT auf der Seite Spiele und gib deine PIN ein.
 TOGGLE	UMSCHALTEN
 Too short (at least %d)	Zu kurz (mindestens %d)
 Transparent black	Transparentes Schwarz
@@ -608,6 +611,8 @@ Transparent purple	Transparentes Lila
 Transparent red	Transparentes Rot
 Triangle	Dreieck
 Turn off developer options	Entwickleroptionen ausschalten
+Turn on	Einschalten
+Turn on child mode?	Kindermodus einschalten?
 Turns the console off	Schaltet die Konsole aus
 Twang	Schwirren
 TYPE	TIPPEN

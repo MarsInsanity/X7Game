@@ -62,7 +62,9 @@ int sysclock_24h(void)
 {
 	/* the user's choice when there is one (the 24-hour switch writes
 	 * it; Reset all settings removes it), else the language's habit:
-	 * 12 hours in English, 24 in the others */
+	 * 12 hours in English, 24 in the others. Arabic too for now:
+	 * whether its default is 12-hour is the native review's call
+	 * (docs/RTL-PLAN.md 5) */
 	return sysconf_get_bool(SC_CLOCK_24H,
 				strcmp(i18n_id(i18n_current()), "en") != 0);
 }

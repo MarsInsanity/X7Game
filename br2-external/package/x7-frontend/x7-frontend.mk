@@ -18,9 +18,6 @@ X7_FRONTEND_LICENSE_FILES = OFL-Roboto.txt OFL-NotoSansSC.txt \
 # (repository root)
 X7_FRONTEND_ROOT = $(BR2_EXTERNAL_X7GAME_PATH)/..
 X7_FRONTEND_FONTS = $(X7_FRONTEND_ROOT)/assets/i18n/fonts
-# Arabic in the Languages page (make X7_FRONTEND_ARABIC=1 ...) until the
-# pages are mirrored, docs/I18N.md
-X7_FRONTEND_ARABIC ?= 0
 
 # One set of variables for every make call: an install whose dependencies
 # reach a source (a touched TSV makes i18n_data.h, and with it objects, out
@@ -28,7 +25,7 @@ X7_FRONTEND_ARABIC ?= 0
 # the host's cc
 X7_FRONTEND_MAKE_OPTS = CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" \
 	LDFLAGS="$(TARGET_LDFLAGS)" AR="$(TARGET_AR)" NM="$(TARGET_NM)" \
-	OBJCOPY="$(TARGET_OBJCOPY)" X7_ARABIC=$(X7_FRONTEND_ARABIC) \
+	OBJCOPY="$(TARGET_OBJCOPY)" \
 	I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
 	I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py
 
@@ -62,7 +59,7 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 			$(TARGET_DIR)/usr/share/x7game/licenses/$$f; \
 	done
 	# the Chinese, Japanese and Arabic glyphs, mapped by the frontend at
-	# start (Arabic in every build: game names can be Arabic)
+	# start
 	for f in NotoSansSC.x7f NotoSansJP.x7f NotoSansArabic.x7f; do \
 		$(INSTALL) -D -m 0644 $(X7_FRONTEND_FONTS)/$$f \
 			$(TARGET_DIR)/usr/share/x7game/frontend/fonts/$$f; \

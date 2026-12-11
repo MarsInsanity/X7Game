@@ -422,7 +422,7 @@ You can also change one game's cartridge color from its X options panel
 
 | Row | What it does |
 |---|---|
-| **Languages** | The console's language, applied at once: English, Portuguese (Brazil), Chinese (Simplified), Russian, German, Italian, French, Spanish, Japanese. |
+| **Languages** | The console's language, applied at once: English, Portuguese (Brazil), Chinese (Simplified), Russian, German, Italian, French, Spanish, Japanese, Arabic (العربية). In Arabic the screens are laid out right to left, as on a phone: lists and tabs start at the right, and the D-pad's Left and Right move the way the arrows on the screen point, so Right on a slider makes it smaller. The L and R buttons keep their sides. |
 | **Buttons** | Greyed out — not available yet. |
 | **System profiles** | Greyed out — not available yet. |
 | **Time & date** | Sets the clock (see below). |

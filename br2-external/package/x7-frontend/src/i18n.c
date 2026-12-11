@@ -22,18 +22,20 @@ enum {
 			   everything else (CLDR's six) */
 };
 
-/* Arabic, the one language with six plural forms, is in the tables only
- * in a build with X7_ARABIC (until the pages are mirrored): the others
- * keep their three slots */
-#ifdef X7_ARABIC
+/* the most forms a plural has (Arabic's six) */
 #define I18N_FORMS	6
-#else
-#define I18N_FORMS	3
-#endif
 
+/* every key with its string (a plural key: its first form) */
 struct i18n_entry {
 	const char *key;
-	const char *val[I18N_FORMS];	/* the string, or a plural's forms */
+	const char *val;
+};
+
+/* a plural key with its forms; out of line, so that the few plural keys
+ * alone carry the six slots (gen.py) */
+struct i18n_plural {
+	const char *key;
+	const char *val[I18N_FORMS];
 };
 
 struct i18n_lang {
@@ -42,6 +44,8 @@ struct i18n_lang {
 	int rtl;		/* written right to left */
 	const struct i18n_entry *e;
 	int n;
+	const struct i18n_plural *p;
+	int np;
 };
 
 #include "i18n_data.h"
@@ -51,23 +55,42 @@ struct i18n_lang {
 static int cur;			/* the index; 0 is English */
 static int mirror = -1;		/* what the boot partition's copy says */
 
-static const struct i18n_entry *find(const struct i18n_lang *l,
-				     const char *key)
+/* the index of key in n sorted records of size sz whose first member is
+ * the key, or -1 */
+static int find_in(const void *tab, int n, size_t sz, const char *key)
 {
-	int lo = 0, hi = l->n - 1;
+	int lo = 0, hi = n - 1;
 
 	while (lo <= hi) {
 		int mid = (lo + hi) / 2;
-		int c = strcmp(key, l->e[mid].key);
+		const char *k = *(const char *const *)(const void *)
+			((const char *)tab + (size_t)mid * sz);
+		int c = strcmp(key, k);
 
 		if (!c)
-			return &l->e[mid];
+			return mid;
 		if (c < 0)
 			hi = mid - 1;
 		else
 			lo = mid + 1;
 	}
-	return NULL;
+	return -1;
+}
+
+static const struct i18n_entry *find(const struct i18n_lang *l,
+				     const char *key)
+{
+	int i = find_in(l->e, l->n, sizeof(*l->e), key);
+
+	return i < 0 ? NULL : &l->e[i];
+}
+
+static const struct i18n_plural *find_pl(const struct i18n_lang *l,
+					 const char *key)
+{
+	int i = find_in(l->p, l->np, sizeof(*l->p), key);
+
+	return i < 0 ? NULL : &l->p[i];
 }
 
 const char *i18n_tr(const char *key)
@@ -77,7 +100,7 @@ const char *i18n_tr(const char *key)
 	if (!key || !cur)
 		return key;
 	e = find(&i18n_langs[cur], key);
-	return e ? e->val[0] : key;
+	return e ? e->val : key;
 }
 
 /* the form of rule for n: 0 .. 5 (pick() keeps it within the table) */
@@ -110,10 +133,10 @@ static int form_of(int rule, long n)
 	return 0;
 }
 
-static const char *pick(const struct i18n_entry *e, int f)
+static const char *pick(const struct i18n_plural *e, int f)
 {
 	/* a language with fewer forms than its rule names: the last one
-	 * it has (and never a slot the build's tables do not have) */
+	 * it has */
 	if (f >= I18N_FORMS)
 		f = I18N_FORMS - 1;
 	if (f < 0)
@@ -126,16 +149,18 @@ static const char *pick(const struct i18n_entry *e, int f)
 const char *i18n_ntr(const char *key, long n)
 {
 	const struct i18n_lang *l = &i18n_langs[cur];
-	const struct i18n_entry *e = find(l, key);
+	const struct i18n_plural *p = find_pl(l, key);
+	const struct i18n_entry *e;
 
-	if (!e) {
-		/* no translation: the English forms */
-		l = &i18n_langs[0];
-		e = find(l, key);
-		if (!e)
-			return key;
-	}
-	return pick(e, form_of(l->rule, n));
+	if (p)
+		return pick(p, form_of(l->rule, n));
+	/* a key that is no plural, translated: its one string */
+	if (cur && (e = find(l, key)))
+		return e->val;
+	/* no translation: the English forms */
+	l = &i18n_langs[0];
+	p = find_pl(l, key);
+	return p ? pick(p, form_of(l->rule, n)) : key;
 }
 
 int i18n_count(void)

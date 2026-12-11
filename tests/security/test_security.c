@@ -306,6 +306,94 @@ static void test_pin_iters_kept(void)
 	CHECK(sec_verify_pin("1974") == SEC_WRONG);
 }
 
+/* the start-up lock as a setting of its own (docs/SECURITY.md 3.4, 4.2) */
+static void test_boot_lock(void)
+{
+	char hash[65], text[512];
+	const char *t;
+
+	/* no PIN: no lock, and it cannot be turned on */
+	fresh();
+	CHECK(!sec_boot_lock());
+	CHECK(sec_boot_lock_set(1) == -1);
+	CHECK(!sec_boot_lock());
+
+	/* an older file (a PIN, no boot_lock line): a PIN locks */
+	hex_of("1973", "000102030405060708090a0b0c0d0e0f", 1, hash);
+	snprintf(text, sizeof(text),
+		 "version=1\npin_len=4\npin_iters=1\n"
+		 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+		 "pin_hash=%s\nchild=0\n", hash);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == 0);
+	CHECK(sec_boot_lock());
+	/* ... and the next write says it */
+	CHECK(sec_limit_set(30) == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "\nboot_lock=1\n") != NULL);
+
+	/* off keeps the PIN; a restart reads it; child mode still works */
+	CHECK(sec_boot_lock_set(0) == SEC_OK);
+	CHECK(!sec_boot_lock());
+	CHECK(sec_pin_set());
+	CHECK(sec_init() == 0);
+	CHECK(!sec_boot_lock());
+	CHECK(sec_pin_set());
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_verify_pin("1973") == SEC_OK);	/* what leaves it */
+	CHECK(sec_child_set(0) == SEC_OK);
+	CHECK(!sec_boot_lock());
+	/* a changed PIN keeps it off */
+	CHECK(sec_set_pin("2468") == SEC_OK);
+	CHECK(!sec_boot_lock());
+	CHECK(sec_boot_lock_set(1) == SEC_OK);
+	CHECK(sec_set_pin("1357") == SEC_OK);
+	CHECK(sec_boot_lock());
+
+	/* a first PIN: Set PIN (or sec_set_pin) locks the start-up; one made
+	 * for child mode does not */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_boot_lock());
+	CHECK(strstr(slurp(SEC_FILE), "\nboot_lock=1\n") != NULL);
+	fresh();
+	CHECK(sec_set_pin_lock("1234", 0) == SEC_OK);
+	CHECK(sec_pin_set());
+	CHECK(!sec_boot_lock());
+	CHECK(strstr(slurp(SEC_FILE), "\nboot_lock=0\n") != NULL);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_boot_lock());
+
+	/* Remove PIN: child mode and the lock go with it */
+	CHECK(sec_boot_lock_set(1) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_remove_pin() == SEC_OK);
+	CHECK(!sec_pin_set());
+	CHECK(!sec_child_on());
+	CHECK(!sec_boot_lock());
+	CHECK(sec_init() == 0);
+	CHECK(!sec_child_on());
+	CHECK(!sec_boot_lock());
+
+	/* written with the scalars, before the lists (a truncated temp file
+	 * keeps it) */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_system_set("psx", 0) == SEC_OK);
+	t = slurp(SEC_FILE);
+	CHECK(strstr(t, "boot_lock=") != NULL &&
+	      strstr(t, "block_sys=") != NULL &&
+	      strstr(t, "boot_lock=") < strstr(t, "block_sys="));
+
+	/* a file that cannot be read keeps the lock up, whatever it held */
+	if (geteuid() != 0) {
+		CHECK(sec_boot_lock_set(0) == SEC_OK);
+		chmod(SEC_FILE, 0);
+		CHECK(sec_init() == -1);
+		CHECK(sec_boot_lock());
+		chmod(SEC_FILE, 0600);
+	}
+}
+
 /* a file that lost one half of the hash has no PIN: the lock screen would
  * otherwise compare against a zeroed salt */
 static void test_pin_damaged(void)
@@ -1687,6 +1775,7 @@ int main(void)
 	test_pbkdf2_blocks();
 	test_pin();
 	test_pin_iters_kept();
+	test_boot_lock();
 	test_pin_damaged();
 	test_pin_iters_capped();
 	test_attempts();

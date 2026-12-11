@@ -92,6 +92,8 @@ static int lock_rest_min;		/* the rest's minutes then */
 
 static pp_done done_cb;
 static void *done_ctx;
+static int new_lock = 1;	/* PP_SET: the start-up lock a first PIN
+				   comes with (pinpick_open_new) */
 
 static void clear_digits(void)
 {
@@ -358,7 +360,10 @@ static void page_enter(void)
 		trace("mismatch");
 		return;
 	}
-	rc = sec_set_pin(buf);
+	/* a first PIN with the start-up lock it was made for; a changed one
+	 * keeps the lock as it is */
+	rc = flow == PP_SET && !sec_pin_set() ?
+	     sec_set_pin_lock(buf, new_lock) : sec_set_pin(buf);
 	if (rc == SEC_OK) {
 		trace("PIN stored");
 		page_finish(1);
@@ -486,7 +491,14 @@ static void open_page(int flow_, pp_done done, void *ctx, const char *title)
 
 void pinpick_open(int flow_, pp_done done, void *ctx)
 {
+	new_lock = 1;
 	open_page(flow_, done, ctx, NULL);
+}
+
+void pinpick_open_new(int boot_lock, pp_done done, void *ctx)
+{
+	new_lock = boot_lock != 0;
+	open_page(PP_SET, done, ctx, NULL);
 }
 
 void sec_confirm_pin(const char *title, pp_done done, void *ctx)

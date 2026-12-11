@@ -1284,19 +1284,23 @@ def main():
         ("de", 1): "1 Spiel", ("de", 2): "2 Spiele",
         ("ja", 1): "1 個のゲーム", ("ja", 5): "5 個のゲーム",
         ("zh-CN", 1): "1 个游戏", ("zh-CN", 5): "5 个游戏",
+        ("ar", 0): "لا ألعاب", ("ar", 1): "لعبة واحدة", ("ar", 2): "لعبتان",
+        ("ar", 3): "3 ألعاب", ("ar", 11): "11 لعبة", ("ar", 101): "101 لعبة",
     }
     bad = {k: (dump.get(k), v) for k, v in want.items() if dump.get(k) != v}
     ck("plurals: en 1/2, ru 1/3/5 and 11/12/21/22/25/101/111, fr and "
-       "pt-BR 0, de, ja, zh (%d checked; wrong: %s)" % (len(want), bad),
-       not bad)
+       "pt-BR 0, de, ja, zh, ar 0/1/2/3/11/101 (%d checked; wrong: %s)"
+       % (len(want), bad), not bad)
     tset = dict(re.findall(r"x7fe: i18n (\S+) T Settings=(.*)",
                            log("lgdump.err") or ""))
-    ck("T(): every language has its own word for Settings (%s)" % tset,
-       len(tset) == 9 and tset.get("en") == "Settings" and
-       len(set(tset.values())) == 9)
+    ck("T(): every language has its own word for Settings, Arabic's "
+       "among them (%s)" % tset,
+       len(tset) == 10 and tset.get("en") == "Settings" and
+       tset.get("ar") == "الإعدادات" and len(set(tset.values())) == 10)
 
-    lg_logs = ["lgtour-%s.err" % l for l in ("de", "ru", "ja", "zh-CN")] + \
-              ["lgmore-%s.err" % l for l in ("de", "ru", "ja", "zh-CN")] + \
+    LG = ("de", "ru", "ja", "zh-CN", "ar")
+    lg_logs = ["lgtour-%s.err" % l for l in LG] + \
+              ["lgmore-%s.err" % l for l in LG] + \
               ["lgswitch.err", "lgboot.err", "lgreset.err",
                "lgnames-en.err", "lgnames-ja.err"] + \
               ["lgdesc-%s.err" % t for t in ("zh-CN-zh", "zh-CN-ja",
@@ -1307,7 +1311,7 @@ def main():
                             log(name) or "")
     miss = [(s, m) for s, m in shots if m != "0"]
     ck("LG: %d pictures, none with a character drawn as '?' (%s)" %
-       (len(shots), miss[:6]), len(shots) >= 130 and not miss)
+       (len(shots), miss[:6]), len(shots) >= 160 and not miss)
     desc = [(s, m) for s, m in shots if s.startswith("LG-desc-")]
     ck("Game info: Chinese and Japanese descriptions, rows and the line "
        "under the name at 15 px, every character found (%s)" % (desc,),
@@ -1331,22 +1335,33 @@ def main():
         # the hint line keeps inside the screen (a list's row peeking
         # under it reaches the edge too: there the English page's strip
         # is the measure); the R button keeps clear of the clock
-        m = re.match(r"LG-(?:de|ru|ja|zh-CN)-(.*)", s)
+        m = re.match(r"LG-(?:de|ru|ja|zh-CN|ar)-(.*)", s)
         en = "L-" + m.group(1) if m else None
         strip = region(img, 0, 452, 4, 470)
         if en and os.path.exists(os.path.join(OUT, en + ".ppm")):
-            hints_ok = strip == region(load(en), 0, 452, 4, 470)
+            ref = region(load(en), 0, 452, 4, 470)
+            if s.startswith("LG-ar-"):
+                # mirrored: what the English page has at its right edge
+                # (a row peeking under the hints) is at the left here;
+                # the hint line ends at the left (it may not run off it)
+                e = load(en)
+                ref = b"".join(bytes(px_at(e, 639 - x, y))
+                               for y in range(452, 470) for x in range(4))
+            hints_ok = strip == ref
         else:
             hints_ok = bg_cols(img, 0, 4, 452, 470, page) or \
                 s.endswith("-settings")
         if not hints_ok:
             over.append(s + " (hints)")
-        if not bg_cols(img, 440, 470, 12, 38, px_at(img, 455, 5)) and \
-                "boot" not in s:
+        # (right to left the header is mirrored: the gap between the
+        # tabs and the clock too)
+        gx = (170, 200) if s.startswith("LG-ar-") else (440, 470)
+        if not bg_cols(img, gx[0], gx[1], 12, 38,
+                       px_at(img, gx[0] + 15, 5)) and "boot" not in s:
             over.append(s + " (header)")
     ck("LG: nothing runs off the left edge at the hints, the tabs keep "
        "clear of the clock (%s)" % over[:6], not over)
-    for lang in ("de", "ru", "ja", "zh-CN"):
+    for lang in LG:
         d = [n for n in ("home", "list", "system", "search", "opt-game",
                          "reset", "about")
              if load("LG-%s-%s" % (lang, n)) == load("L-%s" % n)]
@@ -2168,14 +2183,14 @@ def main():
        load("EMPTY-max-0") == load("EMPTY-max-1"))
     ck("EMPTY: Reduce motion Mild: it moves, the way shorter than Off's",
        diag(load("EMPTY-mild-0")) != diag(load("EMPTY-mild-1")))
-    LANGS8 = ("de", "ja", "zh-CN", "ru", "fr", "es", "it", "pt-BR")
+    LANGS9 = ("de", "ja", "zh-CN", "ru", "fr", "es", "it", "pt-BR", "ar")
     shots = []
-    for lang in LANGS8:
+    for lang in LANGS9:
         shots += re.findall(r"x7fe: snapshot (EMPTY-\S+) missing=(\d+)",
                             log("empty_%s.err" % lang) or "")
     ck("EMPTY in every language: every character found (%s)"
        % [s for s in shots if s[1] != "0"],
-       len(shots) == 8 and all(m == "0" for _, m in shots))
+       len(shots) == 9 and all(m == "0" for _, m in shots))
 
     def ink_span(im, y0, y1):
         """the leftmost and rightmost pixel unlike the page in rows
@@ -2186,7 +2201,7 @@ def main():
         return (min(xs), max(xs)) if xs else (0, 0)
 
     spans = {}
-    for lang in LANGS8:
+    for lang in LANGS9:
         im = load("EMPTY-%s" % lang)
         l1, l2 = ink_span(im, 88, 104), ink_span(im, 110, 124)
         spans[lang] = (l1[1] - l1[0], l2[1] - l2[0])

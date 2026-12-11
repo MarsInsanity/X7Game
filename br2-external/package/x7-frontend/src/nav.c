@@ -468,6 +468,11 @@ struct page *nav_push(const struct page_def *def, const char *title)
 	struct page *np;
 	int moving;
 
+	/* a page that closed this very moment (a PIN wheel's done() opening
+	 * the question that comes next, Security's): its move is cut short
+	 * and the new page opens over the one below */
+	if (state == ST_SLIDE && tr.axis && tab == TAB_SETTINGS)
+		end_move();
 	if (state != ST_PAGE || tab != TAB_SETTINGS || depth < 1 ||
 	    depth >= NAV_DEPTH)
 		return NULL;

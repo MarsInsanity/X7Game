@@ -624,21 +624,34 @@ fresh
 run2 mdpage "$SYSTEM,w300,sMD-page-under,D,D,D,A,w64,sMD-page-open-mid,w500,sMD-page-over,B,w64,sMD-page-close-mid,w500,q"
 
 # ------------------------------------------------- LG: the languages
-echo "== LG: languages: every page in de, ru, ja, zh-CN; switching; mirror =="
+echo "== LG: languages: every page in de, ru, ja, zh-CN, ar; switching; mirror =="
+# (rtl_mirror_toks: the keys as a right-to-left UI takes them)
+. "$PGDIR/rtlwalks.sh"
 # the plural rules and a lookup, in every language
 fresh
 run2 lgdump "q" X7FE_I18N_DUMP=1
-for lang in de ru ja zh-CN; do
+for lang in de ru ja zh-CN ar; do
+	tour=${TOUR_GAMES//@/LG-$lang-}${TOUR_SET//@/LG-$lang-}
+	more="w300,A,w1300,X,w200,A,w600,sLG-$lang-ginfo,B,w300,B,w300,B,w1500,R1,w600,sLG-$lang-apps-grid,X,w300,D,A,w300,sLG-$lang-apps-confirm,B,B,R1,w600,D,D,D,D,D,A,w600,sLG-$lang-custom,D,D,A,w600,sLG-$lang-custom-reset,B,w600,B,w600,D,D,A,w600,A,w600,sLG-$lang-languages,q"
+	if [ $lang = ar ]; then
+		# Arabic reads right to left: the side keys swap
+		# (docs/RTL-PLAN.md 1.4), the Game page's R2 too (a jump
+		# sideways), so the tour lands on the same pages (mirrored
+		# whole: TOUR_GAMES ends in a comma, which a script mirrored
+		# alone would lose)
+		tour=$(rtl_mirror_toks "${tour//,R2,/,~R2,}")
+		more=$(rtl_mirror_toks "$more")
+	fi
 	# the tour of the main pages and panels, then the Apps grid (with
 	# apps), Customization and Game info
 	fresh; ap_tree
 	# the header clock on (off by default): the long tab names must
 	# keep clear of it
 	cfg_add dev_options=1 language=$lang clock_show=1
-	run2 lgtour-$lang "${TOUR_GAMES//@/LG-$lang-}${TOUR_SET//@/LG-$lang-}"
+	run2 lgtour-$lang "$tour"
 	fresh; ap_tree
 	cfg_add language=$lang
-	run2 lgmore-$lang "w300,A,w1300,X,w200,A,w600,sLG-$lang-ginfo,B,w300,B,w300,B,w1500,R1,w600,sLG-$lang-apps-grid,X,w300,D,A,w300,sLG-$lang-apps-confirm,B,B,R1,w600,D,D,D,D,D,A,w600,sLG-$lang-custom,D,D,A,w600,sLG-$lang-custom-reset,B,w600,B,w600,D,D,A,w600,A,w600,sLG-$lang-languages,q"
+	run2 lgmore-$lang "$more"
 done
 # the switch: System > Languages > Deutsch; everything German at once, the
 # setting and the boot partition's copy written
@@ -1060,7 +1073,7 @@ fresh; no_roms
 cfg_add reduce_motion=1
 run2 empty_mild "w800,sEMPTY-mild-0,w600,sEMPTY-mild-1,q"
 # every language: the glyphs, and the subtitle's lines of even width
-for lang in de ja zh-CN ru fr es it pt-BR; do
+for lang in de ja zh-CN ru fr es it pt-BR ar; do
 	fresh; no_roms
 	# the still moment (Max): the layout, the file resting on its row
 	cfg_add language=$lang reduce_motion=2

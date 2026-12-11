@@ -1,5 +1,5 @@
 # Arabic - DRAFT, machine-translated (Modern Standard Arabic); needs
-# native review. In the build only with X7_ARABIC=1 (docs/I18N.md).
+# native review (docs/I18N.md, open items).
 # Plurals: zero | one | two | few (3-10) | many (11-99) | other.
 # A line that would start with a number, a name or Latin text begins
 # with an invisible RLM (U+200F) so that it reads right to left.
@@ -142,6 +142,7 @@ Checking the card...	جار فحص البطاقة...
 Checking the card... %d%%	جار فحص البطاقة... %d%%
 Child mode	وضع الأطفال
 Child mode hides it. Nothing is deleted from the card.	يخفيه وضع الأطفال. لا يحذف شيء من البطاقة.
+Child mode is turned off too, and the console no longer locks at start-up.	سيتم إيقاف وضع الأطفال أيضًا، ولن يُقفل الجهاز عند التشغيل بعد الآن.
 Child mode saves deleted: %s freed	تم حذف ملفات حفظ وضع الأطفال: تم تحرير %s
 Chime	رنين
 Chip	فيشة
@@ -228,7 +229,6 @@ Deleting...	جار الحذف...
 Developer	المطور
 Developer options	خيارات المطور
 Developer options are off	خيارات المطور متوقفة
-Device lock	قفل الجهاز
 Device lock, child mode	قفل الجهاز، وضع الأطفال
 Device name	اسم الجهاز
 Dial	قرص
@@ -337,6 +337,7 @@ List	قائمة
 Load	تحميل
 load state	تحميل الحالة
 Loading games...	جار تحميل الألعاب...
+Lock at start-up	القفل عند التشغيل
 Low-battery warning	تحذير انخفاض البطارية
 Memory	الذاكرة
 MOVE	تنقل
@@ -351,7 +352,6 @@ No estimate yet	لا يوجد تقدير بعد
 No full charge yet	لم تُشحن بالكامل بعد
 No preview	لا توجد معاينة
 Non-games, unscraped files	ما ليس ألعابا، الملفات غير المعروفة
-None	بلا
 Not available in child mode	غير متاح في وضع الأطفال
 Not on the card	ليس على البطاقة
 Not supported on this console	غير مدعوم على هذا الجهاز
@@ -381,6 +381,7 @@ Rail	سكة
 REMOVE	إزالة
 Remove	إزالة
 Remove PIN	إزالة رقم PIN
+Remove the PIN?	إزالة رقم PIN؟
 Remove?	إزالة؟
 Rocker	زر متأرجح
 RSS sizes: shared memory counts in each	أحجام RSS: تُحتسب الذاكرة المشتركة في كل منها
@@ -518,6 +519,7 @@ Security settings could not be read	تعذرت قراءة إعدادات الأ�
 SELECT	SELECT
 SET	ضبط
 Set	ضبط
+Set PIN	تعيين رقم PIN
 Set the date	ضبط التاريخ
 Set the time	ضبط الوقت
 Set, but not saved for the next start	تم الضبط، لكن لم يحفظ للتشغيل التالي
@@ -603,6 +605,7 @@ Time in standby	الوقت في الاستعداد
 Time on battery	الوقت على البطارية
 Time set	تم ضبط الوقت
 Time's up	انتهى الوقت
+To leave child mode, press SELECT on the Games page and enter your PIN.	للخروج من وضع الأطفال، اضغط SELECT في صفحة الألعاب وأدخل رقم PIN.
 TOGGLE	تبديل
 Too short (at least %d)	قصير جدا (%d على الأقل)
 Transparent black	أسود شفاف
@@ -613,6 +616,8 @@ Transparent purple	بنفسجي شفاف
 Transparent red	أحمر شفاف
 Triangle	مثلث
 Turn off developer options	إيقاف خيارات المطور
+Turn on	تشغيل
+Turn on child mode?	تشغيل وضع الأطفال؟
 Turns the console off	يطفئ الجهاز
 Twang	دندنة
 TYPE	كتابة

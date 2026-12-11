@@ -160,7 +160,7 @@ If anything is wrong, the app does not start, and the reason is the first line o
 | `Author` | no | Free text. |
 | `MinVersion` | no | The oldest X7 Game the app runs on, as dotted numbers (`1.2`). On an older console the app does not start. |
 | `Description` | no | Up to 400 bytes, for the app's info page (coming). |
-| `Name.<lang>`, `Description.<lang>` | no | The same in another language: `Name.pt-BR=Olá`. Languages: `en pt-BR zh-CN ru de it fr es ja`. Read by the Apps tab (coming). |
+| `Name.<lang>`, `Description.<lang>` | no | The same in another language: `Name.pt-BR=Olá`. Languages: `en pt-BR zh-CN ru de it fr es ja ar`. Read by the Apps tab (coming). |
 | `Icon` | no | The themed icon's name without `.x7i`: `Icon=icon` means `icon.x7i` (coming: drawn by the Apps tab). |
 | `IconColor` | no | The full-colour icon's name without `.x7c`; it wins over `Icon` (coming). |
 | `Category` | no | `Game`, `Utility`, `Media` or `Other` (coming: groups Settings > Apps). |
@@ -380,8 +380,8 @@ pressed, then prints its name.
 * Your text can be in any language. Latin, Cyrillic, and the common Chinese and
   Japanese characters have glyphs; others show as `?`.
 * To show your own words in the user's language, `$X7_LANG` holds it (`en`, `pt-BR`,
-  `zh-CN`, `ru`, `de`, `it`, `fr`, `es`, `ja`).
-* In a language that reads right to left (Arabic, once the console offers it), the
+  `zh-CN`, `ru`, `de`, `it`, `fr`, `es`, `ja`, `ar`).
+* In a language that reads right to left (Arabic), the
   dialogs mirror themselves: titles and rows start at the right, the slider and the
   progress bar fill from the right. A script has nothing to do for it.
 * What an app prints on stdout and stderr goes to the console's `last-game.log`. Don't
@@ -973,7 +973,7 @@ no control characters, one line per value. Keys:
   Permissions=<comma-separated, from the list below>
   Icon=icon                                 (means icon.x7i)
   Args=<up to 4 words passed to the entry>  (optional)
-  Name.<lang>=..., Description.<lang>=...   (lang: en pt-BR zh-CN ru de it fr es ja)
+  Name.<lang>=..., Description.<lang>=...   (lang: en pt-BR zh-CN ru de it fr es ja ar)
 Example:
   # Notes: a tiny notebook
   Id=notes
@@ -1071,7 +1071,7 @@ everything it started ends. stdout/stderr go to a log file: no secrets there.
    SIGTERM: trap 'save_state; exit 0' TERM. A dialog that returns 130 means stop now.
 6. Quote every variable ("$name"). Never eval user text.
 7. Text shown to the user may be in any language; $X7_LANG holds the user's language
-   (en pt-BR zh-CN ru de it fr es ja).
+   (en pt-BR zh-CN ru de it fr es ja ar).
 
 == Icon ==
 Give icon.svg: viewBox="0 0 48 48", ONLY filled shapes (path, circle, ellipse, rect,

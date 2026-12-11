@@ -415,15 +415,16 @@ def main():
         nonwhite(region(pg, 0, 80, 640, 190)) == 0))
     ck("storage page: the real page, not the coming-soon line",
        diff(load("pg-storage"), pg) > 2000)
-    # Security is a real page now (secpage.c): Device lock focused on its
+    # Security is a real page now (secpage.c): Set PIN focused on its
     # selection band at the top of the list, and the greyed placeholder
-    # rows are gone
+    # rows are gone (the greyed "Lock at start-up" below it starts at
+    # y 122)
     pg = load("pg-security")
     ck("Security page: the real page - the focused row on its selection "
        "band, no greyed placeholder",
        near(region(pg, 0, 70, 640, 122), TRIG, 12) > 30000 and
-       near(region(pg, 20, 70, 300, 200), LGREY, 12) < 80 and
-       near(region(pg, 20, 70, 300, 200), MGREY, 12) < 80)
+       near(region(pg, 20, 70, 300, 122), LGREY, 12) < 80 and
+       near(region(pg, 20, 70, 300, 122), MGREY, 12) < 80)
     ck("the list is back after B (About selected, band 358..450)",
        near(region(load("pg-back-at-about"), 0, 358, 640, 450),
             TRIG) > 40000)
@@ -543,10 +544,12 @@ def main():
         "Blue light care", "Reading mode", "Color profiles",
         "Reduce motion"])
     print("   Security rows: %r" % (page_rows("p2b", "Security"),))
-    ck("Security lists the lock, child mode, the rule, the three lists "
-       "and the play time, paragraphs included",
+    ck("Security lists Set PIN (no PIN yet), the start-up lock, child "
+       "mode, the rule, the three lists and the play time, paragraphs "
+       "included",
        page_rows("p2b", "Security") ==
-       ["Device lock", "Child mode", "Rule", "Systems", "Apps", "Games",
+       ["Set PIN", "Lock at start-up", "Child mode", "Rule", "Systems",
+        "Apps", "Games",
         "Play time", "Only time in games and apps counts",
         "Forgot the PIN?",
         "Delete the security files in X7GAME/x7game on a PC."])

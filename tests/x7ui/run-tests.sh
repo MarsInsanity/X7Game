@@ -433,7 +433,7 @@ done
 
 echo "== languages, the script running out, usage =="
 mktree light
-for l in de ja zh-CN ru; do
+for l in de ja zh-CN ru ar; do
 	xu "yesno-$l" 0 "sXU-yesno-$l,A" "X7_LANG=$l" -- yesno --title "?" --text "x"
 	px "XU-yesno-$l" "5,5=FFFFFF"
 done
