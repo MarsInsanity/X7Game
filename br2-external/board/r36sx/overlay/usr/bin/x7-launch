@@ -1025,6 +1025,33 @@ if test -n "$port"; then
 	echo "X7 Game: port $port: $pt_type, ${pt_bin}${pt_content:+ with $pt_content}" >> "$LOG"
 	set -- --port "$pt_type"
 	test -n "$profile" && set -- "$@" --saves-profile "$profile"
+	# X7 Game's table: this port's lines, {port} made its folder;
+	# x7-sandbox checks every value again. Either kind of port: private=
+	# (folders a child gets of its own); a native one: all the rest too
+	pt_set=$(LC_ALL=C awk -v id="$port" -v pd="$PT_DIR" '
+		{ sub(/\r$/, "") }
+		/^[ \t]*(#|$)/ || $1 != id { next }
+		{
+			v = $0
+			sub(/^[ \t]*[^ \t]+[ \t]+/, "", v)
+			gsub(/[{]port[}]/, pd, v)
+			print v
+		}' "$PORTS_TABLE" 2>/dev/null)
+	pt_targs=
+	while IFS= read -r line; do
+		case "$line" in
+		private=*) set -- "$@" --private "${line#private=}" ;;
+		cwd=*) test "$pt_type" = native && set -- "$@" --cwd "${line#cwd=}" ;;
+		home=*) test "$pt_type" = native && set -- "$@" --home "${line#home=}" ;;
+		mkdir=*) test "$pt_type" = native && set -- "$@" --mkdir "${line#mkdir=}" ;;
+		env=*) test "$pt_type" = native && set -- "$@" --env "${line#env=}" ;;
+		args=*) test "$pt_type" = native && pt_targs=${line#args=} ;;
+		esac
+	done <<EOF
+$pt_set
+EOF
+	test -n "$pt_set" &&
+		echo "X7 Game: port $port: X7 Game's settings: $(printf '%s' "$pt_set" | tr '\n' ' ')" >> "$LOG"
 	if test "$pt_type" = libretro; then
 		ra_user_config
 		ra_which=user
@@ -1063,31 +1090,6 @@ if test -n "$port"; then
 		set -- "$@" --ra-config "$ra_which" -- "$port" "$pt_bin"
 		test -n "$pt_content" && set -- "$@" "$pt_content"
 	else
-		# X7 Game's table: this port's lines, {port} made its folder;
-		# x7-sandbox checks every value again
-		pt_set=$(LC_ALL=C awk -v id="$port" -v pd="$PT_DIR" '
-			{ sub(/\r$/, "") }
-			/^[ \t]*(#|$)/ || $1 != id { next }
-			{
-				v = $0
-				sub(/^[ \t]*[^ \t]+[ \t]+/, "", v)
-				gsub(/[{]port[}]/, pd, v)
-				print v
-			}' "$PORTS_TABLE" 2>/dev/null)
-		pt_targs=
-		while IFS= read -r line; do
-			case "$line" in
-			cwd=*) set -- "$@" --cwd "${line#cwd=}" ;;
-			home=*) set -- "$@" --home "${line#home=}" ;;
-			mkdir=*) set -- "$@" --mkdir "${line#mkdir=}" ;;
-			env=*) set -- "$@" --env "${line#env=}" ;;
-			args=*) pt_targs=${line#args=} ;;
-			esac
-		done <<EOF
-$pt_set
-EOF
-		test -n "$pt_set" &&
-			echo "X7 Game: port $port: X7 Game's settings: $(printf '%s' "$pt_set" | tr '\n' ' ')" >> "$LOG"
 		set -- "$@" -- "$port" "$pt_bin"
 		if test "$pt_n" -gt 0; then
 			n=0

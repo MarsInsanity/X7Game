@@ -161,10 +161,13 @@ static const stbi_io_callbacks cbs = { cb_read, cb_skip, cb_at_eof };
 
 /* ------------------------------------------------------------ the decode */
 
+int thumb_decode_bg = -1;
+
 int thumb_decode_fd(int fd, struct thumb *out)
 {
 	unsigned char *img;
 	int w = 0, h = 0, n = 0, tw, th, x, y;
+	int comp = 3;		/* channels of img */
 
 	heap_used = 0;
 	cb_fd = fd;
@@ -177,7 +180,12 @@ int thumb_decode_fd(int fd, struct thumb *out)
 	if (lseek(fd, 0, SEEK_SET) != 0)
 		return -1;
 	cb_eof = 0;
-	img = stbi_load_from_callbacks(&cbs, NULL, &w, &h, &n, 3);
+	/* a picture with transparency, when told what to lay it over (a
+	 * port's box art on its label): four channels, mixed below; any
+	 * other picture three, as it always was */
+	if (thumb_decode_bg >= 0 && (n == 2 || n == 4))
+		comp = 4;
+	img = stbi_load_from_callbacks(&cbs, NULL, &w, &h, &n, comp);
 	if (!img)
 		return -1;
 	if (w <= 0 || h <= 0 || (uint64_t)w * (uint64_t)h > THUMB_PIXELS_MAX) {
@@ -219,10 +227,21 @@ int thumb_decode_fd(int fd, struct thumb *out)
 			if (x1 <= x0)
 				x1 = x0 + 1;
 			for (j = y0; j < y1; j++) {
-				const unsigned char *p =
-					img + ((size_t)j * (size_t)w + (size_t)x0) * 3;
+				const unsigned char *p = img +
+					((size_t)j * (size_t)w + (size_t)x0) *
+					(size_t)comp;
 
-				for (i = x0; i < x1; i++, p += 3) {
+				for (i = x0; i < x1; i++, p += comp) {
+					if (comp == 4) {
+						/* over the colour: a + (255 -
+						 * a) of it, in 255ths */
+						uint32_t a = p[3], b = 255 - a;
+
+						s[0] += (p[0] * a + (uint32_t)((thumb_decode_bg >> 16) & 255) * b + 127) / 255;
+						s[1] += (p[1] * a + (uint32_t)((thumb_decode_bg >> 8) & 255) * b + 127) / 255;
+						s[2] += (p[2] * a + (uint32_t)(thumb_decode_bg & 255) * b + 127) / 255;
+						continue;
+					}
 					s[0] += p[0];
 					s[1] += p[1];
 					s[2] += p[2];
@@ -545,12 +564,22 @@ int main(int argc, char **argv)
 		}
 	}
 #else
-	(void)argc;
-	(void)argv;
 	(void)spin;
 	(void)esc;
 	(void)parent;
 #endif
+	/* the one option of the real decoder: what a picture with
+	 * transparency is laid over (6 hex digits, nothing else) */
+	{
+		int i;
+
+		for (i = 1; i < argc; i++)
+			if (!strncmp(argv[i], "--bg=", 5) &&
+			    strlen(argv[i]) == 11 &&
+			    strspn(argv[i] + 5, "0123456789ABCDEFabcdef") == 6)
+				thumb_decode_bg = (int)strtol(argv[i] + 5,
+							      NULL, 16);
+	}
 	signal(SIGALRM, SIG_DFL);
 	signal(SIGXCPU, SIG_DFL);
 	/* stdin the picture, as the frontend opened it */

@@ -50,9 +50,9 @@
  *
  *   x7-sandbox --port native [--saves-profile WORD] [--cwd DIR]
  *              [--home DIR] [--mkdir DIR]... [--env NAME=VALUE]...
- *              -- ID BINARY [ARG]...
+ *              [--private DIR]... -- ID BINARY [ARG]...
  *   x7-sandbox --port libretro --ra-config user|default
- *              [--saves-profile WORD] -- ID CORE [CONTENT]
+ *              [--saves-profile WORD] [--private DIR]... -- ID CORE [CONTENT]
  *
  *   ID       the port's folder name in /share/roms/ports
  *   BINARY   its program, CORE its libretro core, CONTENT what the core
@@ -64,7 +64,10 @@
  * It sees its own folder and its save folder /share/saves/ports/ID
  * (saves-WORD/ports/ID with a profile), both writable and at their real
  * paths, the framebuffer, the sound card and the virtual pad, and nothing
- * else of the card. A native port draws, plays and reads the buttons
+ * else of the card; its folder is also at /mnt/sdcard/roms/ports/ID, where
+ * TreeFrogUI's cores look for it (bind_mnt()). With a save profile each
+ * --private DIR (a folder of the port's, where it writes: Minecraft PE's
+ * worlds) is the child's own, from its save folder. A native port draws, plays and reads the buttons
  * through TreeFrogUI's driver interface, X7 Game's x7-tfdriver.so
  * (TF_DRIVER, preloaded, and bound read-only at
  * /mnt/sdcard/cubegm/driver_sf3500.so), with SDL on its dummy drivers and
@@ -187,6 +190,7 @@
 #define PORT_ARGS_MAX	8
 #define PORT_ENV_MAX	24	/* the table's settings (x7-launch) */
 #define PORT_MKDIR_MAX	4
+#define PORT_PRIVATE_MAX 4	/* folders a child gets of its own */
 #define RA_CFG_NAME	"x7-ra.cfg"	/* the box's /run: RetroArch's config */
 #define PORT_CFG_NAME	"x7-port.cfg"	/* x7-launch's, copied in */
 #define RA_CFG_MAX	(1024 * 1024)
@@ -266,6 +270,8 @@ static struct {
 	const char *cwd, *home;		/* in its folder, or NULL */
 	const char *mkdirs[PORT_MKDIR_MAX];
 	int nmkdir;
+	const char *privates[PORT_PRIVATE_MAX];	/* either kind of port */
+	int nprivate;
 	const char *envs[PORT_ENV_MAX];
 	int nenv;
 } req;
@@ -449,6 +455,9 @@ static void parse_port(void)
 	for (i = 0; i < req.nmkdir; i++)
 		if (!port_path_ok(req.mkdirs[i]))
 			fail("make the folder \"%s\"", req.mkdirs[i]);
+	for (i = 0; i < req.nprivate; i++)
+		if (!port_path_ok(req.privates[i]))
+			fail("use \"%s\" as a private folder", req.privates[i]);
 	for (i = 0; i < req.nenv; i++)
 		if (!env_ok(req.envs[i]))
 			fail("set \"%.40s\" for the port", req.envs[i]);
@@ -502,6 +511,7 @@ static void parse(int argc, char **argv)
 		{ "home", required_argument, NULL, 'H' },
 		{ "mkdir", required_argument, NULL, 'M' },
 		{ "env", required_argument, NULL, 'E' },
+		{ "private", required_argument, NULL, 'V' },
 		{ NULL, 0, NULL, 0 }
 	};
 	int c, i;
@@ -570,6 +580,13 @@ static void parse(int argc, char **argv)
 			}
 			req.mkdirs[req.nmkdir++] = optarg;
 			break;
+		case 'V':
+			if (req.nprivate == PORT_PRIVATE_MAX) {
+				errno = 0;
+				fail("give more than %d private folders", PORT_PRIVATE_MAX);
+			}
+			req.privates[req.nprivate++] = optarg;
+			break;
 		case 'E':
 			if (req.nenv == PORT_ENV_MAX) {
 				errno = 0;
@@ -618,7 +635,7 @@ static void parse(int argc, char **argv)
 	}
 	if (req.ra_config != RA_NONE)
 		fail("give --ra-config to an app");
-	if (req.cwd || req.home || req.nmkdir || req.nenv)
+	if (req.cwd || req.home || req.nmkdir || req.nenv || req.nprivate)
 		fail("give a port's settings to an app");
 	if (!id_ok(req.id)) {
 		app_id = "?";
@@ -2170,25 +2187,73 @@ static void native_settings(int portfd, int savesfd)
 		fail("find " SB_TFDRIVER " (the ports' driver, package x7-ports)");
 }
 
-/* the driver where TreeFrogUI keeps it, read-only: an empty cover of
- * SB_MNT with the file bound in */
-static void bind_tfdriver(void)
+/* the port's folder (and the child's private folders in it), kept open for
+ * the second place it is bound at: TreeFrogUI's card layout */
+static int mnt_port_fd = -1;
+static int mnt_priv_fd[PORT_PRIVATE_MAX];
+
+/* bind the opened folder or file src_fd at dst, with the flags a port's
+ * mounts get; closes the descriptor */
+static void bind_fd(int src_fd, const char *dst, int ro, int noexec)
 {
 	char src[64];
-	int fd;
+
+	snprintf(src, sizeof(src), "/proc/self/fd/%d", src_fd);
+	mount_or_fail(src, dst, NULL, MS_BIND, NULL, "bind");
+	mount_or_fail(NULL, dst, NULL,
+		      MS_REMOUNT | MS_BIND | MS_NOSUID | MS_NODEV |
+		      (ro ? MS_RDONLY : 0) | (noexec ? MS_NOEXEC : 0), NULL,
+		      ro ? "make read-only" : "set the flags of");
+	close(src_fd);
+}
+
+/*
+ * TreeFrogUI's card layout, which its ports and cores hard-code (ClassiCube
+ * opens /mnt/sdcard/roms/ports/classicube/texpacks/default.zip, Minecraft
+ * PE keeps its worlds under /mnt/sdcard/roms/ports/mcpe): a tmpfs over SB_MNT
+ * holding only
+ *
+ *   /mnt/sdcard/roms/ports/<id>  the port's own folder again (the same
+ *                                files and rights as at /share/roms/...,
+ *                                and the child's private folders in it)
+ *   /mnt/sdcard/cubegm/driver_sf3500.so  x7-tfdriver.so, read-only (a
+ *                                native port: three ignore TF_DRIVER)
+ *   /mnt/sdcard                  a 1 MiB scratch tmpfs of the box's own for
+ *                                the files a core writes at the card's top
+ *                                (a log: Quake's q2.log), so that a failed
+ *                                open there does not stop it; gone with the
+ *                                box, never the card
+ *
+ * Nothing else of the card: other ports and /share/saves stay invisible.
+ * The folders on the way are root's, so the port cannot add to them.
+ */
+static void bind_mnt(void)
+{
+	char dst[PATH_MAX];
+	int i, fd;
 
 	cover(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=16k");
-	mkdir_p(SB_MNT "/sdcard/cubegm");
-	fd = open(SB_MNT "/" TF_DEFAULT_REL, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-	if (fd < 0)
-		fail("make " SB_MNT "/" TF_DEFAULT_REL);
-	close(fd);
-	snprintf(src, sizeof(src), "/proc/self/fd/%d", tf_fd);
-	mount_or_fail(src, SB_MNT "/" TF_DEFAULT_REL, NULL, MS_BIND, NULL, "bind");
-	mount_or_fail(NULL, SB_MNT "/" TF_DEFAULT_REL, NULL,
-		      MS_REMOUNT | MS_BIND | MS_RDONLY | MS_NOSUID | MS_NODEV, NULL,
-		      "make read-only");
-	close(tf_fd);
+	mkdir_p(SB_MNT "/sdcard");
+	mount_or_fail("tmpfs", SB_MNT "/sdcard", "tmpfs",
+		      MS_NOSUID | MS_NODEV | MS_NOEXEC,
+		      "mode=1777,size=1m,nr_inodes=64", "mount");
+	if (tf_fd >= 0) {
+		mkdir_p(SB_MNT "/sdcard/cubegm");
+		fd = open(SB_MNT "/" TF_DEFAULT_REL,
+			  O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+		if (fd < 0)
+			fail("make " SB_MNT "/" TF_DEFAULT_REL);
+		close(fd);
+		bind_fd(tf_fd, SB_MNT "/" TF_DEFAULT_REL, 1, 0);
+	}
+	snprintf(dst, sizeof(dst), SB_MNT "/sdcard/roms/ports/%s", req.id);
+	mkdir_p(dst);
+	bind_fd(mnt_port_fd, dst, 0, 0);
+	for (i = 0; i < req.nprivate && req.profile[0]; i++) {
+		snprintf(dst, sizeof(dst), SB_MNT "/sdcard/roms/ports/%s/%s",
+			 req.id, req.privates[i]);
+		bind_fd(mnt_priv_fd[i], dst, 0, 1);
+	}
 	make_ro(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
 }
 
@@ -2221,9 +2286,38 @@ static int open_port(void)
 	snprintf(port_cwd, sizeof(port_cwd), "%s", port_dir);
 	if (req.port == PORT_NATIVE)
 		native_settings(portfd, savesfd);
+	mnt_port_fd = dup(portfd);
+	if (mnt_port_fd < 0)
+		fail("keep the port folder open");
 	add_bind(portfd, 1, "%s", port_dir);
 	add_bind(savesfd, 1, "%s", saves_dir);
 	binds[nbinds - 1].noexec = 1;	/* saves are data, never programs */
+	/*
+	 * Child mode: a port that writes inside its own folder (Minecraft PE's
+	 * worlds, ClassiCube's maps) would write the parent's. The table names
+	 * those folders; for a child each is bound over from the child's own
+	 * save folder (saves-WORD/ports/ID/data/DIR, made empty), at both
+	 * places the port can reach its folder. The folder itself is made in
+	 * the port's folder if it is not there (an empty one).
+	 */
+	for (int i = 0; i < req.nprivate && req.profile[0]; i++) {
+		char sub[PORT_PATH_MAX + 8];
+		int dfd, sfd;
+
+		dfd = open_dir_beneath(portfd, req.privates[i], 1);
+		if (dfd < 0)
+			fail("make %s in the port's folder", req.privates[i]);
+		close(dfd);
+		snprintf(sub, sizeof(sub), "data/%s", req.privates[i]);
+		sfd = open_dir_beneath(savesfd, sub, 1);
+		if (sfd < 0)
+			fail("make %s in the port's save folder", sub);
+		mnt_priv_fd[i] = dup(sfd);
+		if (mnt_priv_fd[i] < 0)
+			fail("keep a private folder open");
+		add_bind(sfd, 1, "%s/%s", port_dir, req.privates[i]);
+		binds[nbinds - 1].noexec = 1;
+	}
 	if (req.port == PORT_LIBRETRO)
 		read_port_configs(share);
 	return share;
@@ -2516,8 +2610,8 @@ int main(int argc, char **argv)
 		close(fd);
 	}
 	cover(SB_TMP, MS_NOSUID | MS_NODEV, "mode=1777,size=4m");
-	if (req.port == PORT_NATIVE)
-		bind_tfdriver();
+	if (req.port)
+		bind_mnt();
 	/* /sys: a fresh read-only one (of the box's own network namespace),
 	 * without what is mounted below the console's (configfs: the USB
 	 * gadget) */

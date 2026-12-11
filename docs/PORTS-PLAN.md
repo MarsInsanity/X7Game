@@ -296,6 +296,76 @@ device stay x7-hwmon's). No `/dev/tty0`: the frontend leaves the console in
   The frontend and x7-hwmon keep signalling the same pid. Ports, boxed user
   apps; a `--root` app is outside the box.
 
+**TreeFrogUI's card layout** (both kinds of port). The collection's cores and
+programs hard-code `/mnt/sdcard/...`: ClassiCube opens
+`/mnt/sdcard/roms/ports/classicube/{audio,texpacks}/default.zip` (without them
+its blocks are white and `mkdir texpacks` fails), `world.srm` and `maps/`
+there; Minecraft PE keeps its data under the folder of the content file. The
+box therefore has a tmpfs over `/mnt` (read-only, root's) holding only:
+
+* `/mnt/sdcard/roms/ports/<id>`: **the port's own folder again**, the same
+  files and rights (rw) as at `/share/roms/ports/<id>`, with a child's
+  private folders in it. No other port, no `/share/saves`, `bios`, `system`.
+* `/mnt/sdcard/cubegm/driver_sf3500.so`: x7-tfdriver.so, read-only (native).
+* `/mnt/sdcard` itself: a **1 MiB scratch tmpfs of the box's own** (no exec,
+  at most 64 files) for what a core writes at the card's top (Quake's
+  `q2.log`, `tyrquake_debug.txt`), so a failed `fopen` does not crash it. It
+  goes with the box and is never the card. The folders on the way are root's:
+  the port cannot add a sibling of `roms` or `ports/<id>`.
+
+Found by `strings` on the ports-43 cores and programs (read only, in a temp
+folder): every native program names `/mnt/sdcard/cubegm/driver_sf3500.so`
+(covered) and `/mnt/sdcard/frogui/keymap.txt` (absent: its defaults, as the
+plan says); `watercloset` `/mnt/sdcard/frogui/fonts/TreeFrogUnicode.ttf`
+(absent: its own `fonts/EnterCommand.ttf`, `WC_FALLBACK_FONT`); `devilutionx`
+`/mnt/sdcard/cubegm/driver.so` (only when `TF_DRIVER` is unset); `quake`,
+`quake2` log files at the top (scratch); `classicube` and `mcpe`
+`/mnt/sdcard/roms/ports/<id>` (covered). Not mapped, tried only as
+alternatives that fall through when absent: `/mnt/sda1/...`, `/mnt/sd/...`,
+`/mnt/mmc/...`, `/sd/roms/...` (froggymania, spacecadet, openclaw, froggytux,
+froggytuxracer, ddlc, openlara, mcpe, duke3d). **One may matter:**
+`duke3d_libretro.so` writes `/mnt/sda1/eduke32_trace.txt`; if it does not
+check the `fopen`, Duke Nukem 3D would crash at start. Not provided (a
+`/mnt/sda1` would also make the cores that test it for existence pick it):
+check it on the device.
+
+Checked by running the shipped cores under `qemu-mipsel -strace` with a small
+libretro host: **ClassiCube** without the layout: every open under
+`/mnt/sdcard/roms/ports/classicube` fails ENOENT; with the folder bound
+there, `audio/default.zip` and `texpacks/default.zip` open, `world.srm` is
+read and written, `texpacks/` exists. (The "Height of terrain.png is less
+than its width" message came from the empty texture pack; with `default.zip`
+loading it should go. Not seen without the real card, so confirm on the
+device.) **Minecraft PE** derives its storage from **the directory of the
+content file** it is given and also opens `options.txt` in its working
+folder, and looks for its assets relative to the cwd first, then in
+`/mnt/sdcard/roms/mcpe`, `/mnt/sda1/mcpe`, ..., relative `mcpe/`.
+
+**Where MCPE's world went before this change:** the libretro box's working
+directory was already the port's folder (`chdir(port_cwd)`, the same as the
+content's folder), bound read-write from the card. So the world the owner
+made was written to **`X7DATA/roms/ports/mcpe/games/com.mojang/...`** (the
+core's `%s/games/com.mojang/` with the content's folder as `%s`), plus
+`options.txt` there: on the card, **it survives** the port exiting and a
+restart. Nothing of it was in `/tmp`, `/run` or the box's private root. (The
+slow world generation is the console's CPU, not a failed write.)
+
+**Child mode and ports that write in their own folder:** a port's folder is
+the parent's, and some cores write there (MCPE's `games/`, ClassiCube's
+`maps/`, `screenshots/`, and the files `world.srm`, `options.txt`). Without
+overlayfs (`CONFIG_OVERLAY_FS` is off, and its upper layer could not be on
+the card's exFAT/vfat anyway) the box keeps a child's apart with a **table
+entry `private=DIR`** (any kind of port): in child mode, `DIR` of the port's
+folder is bound over, at both paths the port can reach its folder, from the
+child's own `saves-<profile>/ports/<id>/data/DIR` (made empty at the first
+start; the port's folder gets an empty `DIR` if it had none). The table has
+`mcpe: games`, `classicube: maps, screenshots`. **Not private** (the files
+`world.srm`, `options.txt` of ClassiCube, `options.txt` of MCPE: a file
+cannot be told from "absent" for a core that reads it first): a child shares
+the parent's settings and ClassiCube's single `world.srm`; say so in the
+child-mode help if it matters. A port not in the table that writes in its
+folder shares its data with the parent's, as native ports did.
+
 **Libretro:** `/usr/bin/retroarch --verbose --config /run/x7-ra.cfg
 --appendconfig "/usr/share/x7game/retroarch-fixed.cfg|/run/x7-port.cfg" -L
 <folder>/<core> [<folder>/<content>]`, as `apps`, working in the port's
@@ -343,16 +413,17 @@ folder, `HOME` its save folder.
   `SDL_NO_SIGNAL_HANDLERS=1`, `X7_OSD_*`, and the table's settings. **No `LD_LIBRARY_PATH`**: the
   system's SDL_ttf wins over a copy in the port's folder.
 * `/usr/lib/x7-tfdriver.so` bound read-only at
-  `/mnt/sdcard/cubegm/driver_sf3500.so` (a read-only tmpfs over `/mnt`
-  holds only that), the same file, for the three ports that ignore
-  `TF_DRIVER`. Without the driver installed the box refuses (125).
+  `/mnt/sdcard/cubegm/driver_sf3500.so` (see "TreeFrogUI's card layout"),
+  the same file, for the three ports that ignore `TF_DRIVER`. Without the
+  driver installed the box refuses (125).
 * `HOME`: the port's folder (TreeFrogUI's habit), or the table's `home=`
   folder in it; a child's (a save profile) is in its save folder instead,
   so the parent's saves stay the parent's (a port that writes beside its
   binary still shares those).
 * **X7 Game's table** (`/usr/share/x7game/ports.txt`, in the image, root's):
   what each `run.sh` sets that `config.json` does not, as data: `cwd=`,
-  `home=`, `mkdir=`, `env=NAME=VALUE` (`{port}` is the folder) and `args=`
+  `home=`, `mkdir=`, `env=NAME=VALUE` (`{port}` is the folder), `private=`
+  (either kind of port: see above) and `args=`
   (when `config.json` has none). x7-launch passes it as `--cwd`, `--home`,
   `--mkdir` and `--env`; x7-sandbox checks each again (paths inside the
   folder, nothing made through a link; at most 24 variables, never `PATH`,

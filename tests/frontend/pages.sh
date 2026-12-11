@@ -113,6 +113,11 @@ fi
 if [ -f "$PGDIR/glassshell.sh" ]; then
 	. "$PGDIR/glassshell.sh"
 fi
+# a port's box art fitted to its microSD label, and the decoder's
+# transparency (also runs alone)
+if [ -f "$PGDIR/labelfit.sh" ]; then
+	. "$PGDIR/labelfit.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then

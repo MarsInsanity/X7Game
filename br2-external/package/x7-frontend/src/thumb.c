@@ -245,19 +245,28 @@ static void child(const char *helper, char *const argv[], char *const envp[],
 
 int thumb_start(const char *helper, const char *root, const char *rel)
 {
+	return thumb_start_bg(helper, root, rel, -1);
+}
+
+int thumb_start_bg(const char *helper, const char *root, const char *rel,
+		   int bg)
+{
+	static char abg[16];
 #ifdef X7_THUMB_TEST
 	static char a1[32], a2[32];
-	char *argv[5] = { (char *)"x7-thumb", NULL, NULL, NULL, NULL };
+	char *argv[6] = { (char *)"x7-thumb", NULL, NULL, NULL, NULL, NULL };
 	int n = 1;
 	extern char **environ;
 	/* the test build's decoder is sanitized: its options pass on */
 	char **envp = environ;
 #elif defined(X7_HEADLESS)
-	char *argv[2] = { (char *)"x7-thumb", NULL };
+	char *argv[3] = { (char *)"x7-thumb", NULL, NULL };
+	int n = 1;
 	extern char **environ;
 	char **envp = environ;
 #else
-	char *argv[2] = { (char *)"x7-thumb", NULL };
+	char *argv[3] = { (char *)"x7-thumb", NULL, NULL };
+	int n = 1;
 	char *envp[1] = { NULL };
 #endif
 	int p[2], in;
@@ -269,6 +278,10 @@ int thumb_start(const char *helper, const char *root, const char *rel)
 	if (access(helper, X_OK)) {
 		tell(THUMB_EXIT_EXEC << 8);
 		return -1;
+	}
+	if (bg >= 0) {
+		snprintf(abg, sizeof(abg), "--bg=%06X", bg & 0xFFFFFF);
+		argv[n++] = abg;
 	}
 #ifdef X7_THUMB_TEST
 	if (thumb_test_sleep_s) {
