@@ -82,6 +82,10 @@ int thumb_poll(struct thumb *out);
 void thumb_cancel(void);
 /* 1 while a picture is being made */
 int thumb_busy(void);
+/* the picture being made: a number of its own (thumb_start() gives every
+ * decoder the next one), 0 none. Two users of the one decoder (Storage's
+ * photos, the ports' box art) each poll only their own */
+unsigned thumb_job(void);
 /* reap the decoders that ended; wait: until none is left (they were all
  * killed, so not long) */
 void thumb_reap(int wait);

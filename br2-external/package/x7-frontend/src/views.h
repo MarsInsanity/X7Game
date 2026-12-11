@@ -138,6 +138,14 @@ int views_game_tint(int sys, int game, uint16_t *tint, uint16_t *ref);
  * it is unsupported (r3d's grey; without it, a grey shell) */
 void views_game_look(struct r3d_item *it, int sys, int game);
 const char *views_unsupported_text(void);	/* translated */
+/* what a game's row says instead of what is known of it: a port's note
+ * (ports_note(): needs game files, not for this console, damaged), else
+ * views_unsupported_text() for a greyed game; NULL for any other */
+struct ggame;
+const char *views_game_note(const struct ggame *g);
+/* why the game of the shown system sys does not start: for the toast A
+ * gives on a greyed one (a port's reason, else views_unsupported_text()) */
+const char *views_game_why(int sys, int game);
 #define VIEWS_GREY	0x9492	/* RGB565, about #909090: light and dark */
 
 #endif

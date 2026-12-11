@@ -161,6 +161,7 @@ Continuing where you left off	前回の続きから再開します
 Controller daemon	コントローラーデーモン
 Controls	操作
 Copy each game into the folder for its system on the SD card.	各ゲームを SD カード上のそのシステムのフォルダーにコピーしてください。
+Copy these files into %s on the card:	次をカードの %s にコピー：
 Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
 Could not create the bug report	バグレポートを作成できませんでした
 Could not delete %s	%sを削除できませんでした
@@ -181,6 +182,7 @@ Could not save the setting.	設定を保存できませんでした。
 Could not set the clock	時計を設定できませんでした
 Could not start the app.	アプリを起動できませんでした。
 Could not start the emulator.	エミュレーターを起動できませんでした。
+Could not start the port.	移植版を起動できませんでした。
 Counting...	計算中...
 Crack	バキッ
 Crash!	ぶつかった！
@@ -188,6 +190,7 @@ Create bug report	バグレポートを作成
 Creating the report...	レポートを作成中...
 Cross	バツ
 Customization	カスタマイズ
+Damaged port	破損した移植版
 Dark mode	ダークモード
 Dark mode, sleep, brightness	ダークモード、スリープ、明るさ
 Date	日付
@@ -326,6 +329,7 @@ Last used	最終使用
 Latch	ラッチ
 Left and Right pick a field, Up and Down change it	左右で項目を選び、上下で値を変更します
 Legal	法的情報
+Libretro port	libretro 移植版
 Lift	リフト
 Light mode	ライトモード
 List	リスト
@@ -347,7 +351,9 @@ Music	音楽
 Name	名前
 name too long	名前が長すぎます
 Native Menu	本体メニュー
+Native port	ネイティブ移植版
 Navigation	操作
+Needs game files	ゲームファイルが必要です
 Never	なし
 New best!	ベスト更新！
 No	いいえ
@@ -374,6 +380,7 @@ No saves on the card	カードにセーブがありません
 No systems with games	ゲームのあるシステムがありません
 No videos on the card	カードに動画がありません
 Non-games, unscraped files	ゲームでない項目、未取得のファイル
+Not a port for this console	この本体用の移植版ではありません
 Not accounted for: %s	未集計：%s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	未集計：%s。前回のチェックが終わらなかったか、一部のファイルを読み取れなかったため、この容量はどのカテゴリーにも入っていません。
 Not available	利用不可
@@ -428,6 +435,7 @@ Players	プレイヤー数
 Plugged in	接続済み
 PM	午後
 Pop	ポン
+Ports	移植版
 POWER puts it to sleep; hold POWER to switch off	POWER でスタンバイ、長押しで電源オフ
 Preparing memory, the game starts in a few seconds...	メモリを準備中です。数秒でゲームが始まります...
 Press	プッシュ
@@ -520,6 +528,7 @@ Set the time	時刻を設定
 Set, but not saved for the next start	設定しましたが、次回起動用に保存されませんでした
 Settings	設定
 Settings reset	設定をリセットしました
+Setup guide	セットアップガイド
 Share of battery use	使用量の割合
 Shell	シェル
 SHIFT	シフト
@@ -584,6 +593,8 @@ The game file and its picture are removed from X7DATA.	ゲームファイルと�
 The memory page could not be drawn.	メモリのページを表示できませんでした。
 The memory use could not be read.	メモリの使用状況を読み取れませんでした。
 The most it used, in %s	最大使用量（%s）
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	移植版がクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	移植版がエラー %d で終了しました。ログ：/share/system/logs/last-game.log
 The R36S in About	デバイス情報の R36S
 The setting itself, the emulators and the games stay.	設定自体、エミュレーター、ゲームは残ります。
 The storage page could not be drawn.	ストレージのページを表示できませんでした。

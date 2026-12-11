@@ -103,6 +103,8 @@ struct menu {
 	int retroarch;		/* else PCSX4All */
 	int app;		/* an app runs (/run/x7-emu.app): only Continue
 				   and Exit App */
+	int port;		/* a native port, as an app: Continue and Exit
+				   Game */
 	int no_native;		/* child mode hides Native Menu (RetroArch's
 				   file browser, docs/SECURITY.md 9.1) */
 	char *pattern;		/* state=, as written */
@@ -164,6 +166,23 @@ void game_quit(struct game *g)
 		return;
 	kill(g->pid, SIGTERM);
 	g->term_sent = 1;
+	g->term_at = now_ms();
+}
+
+static pid_t stop_target(const struct game *g);
+
+int game_reap(struct game *g, long long now)
+{
+	if (!g->group || !g->term_sent || g->exited || g->killed ||
+	    now - g->term_at < GAME_KILL_MS)
+		return 0;
+	/* the box's whole group (x7-sandbox leads it, see stop_target()); a
+	 * stopped process dies of SIGKILL too */
+	fprintf(stderr, "x7-frontend: the box did not leave %d s after "
+		"SIGTERM: killed\n", GAME_KILL_MS / 1000);
+	kill(stop_target(g), SIGKILL);
+	g->killed = 1;
+	return 1;
 }
 
 /* What SIGSTOP and SIGCONT go to. An emulator is the child itself. A user
@@ -310,16 +329,74 @@ static int term_pending(pid_t pid)
 
 /* ------------------------------------------- what the emulator tells us */
 
-/* the next line of f without its newline, in *line (for free()) */
-static int next_line(char **line, size_t *cap, FILE *f)
-{
-	ssize_t n = getline(line, cap, f);
+/* Both files are the emulator's, and for a libretro port they come from
+ * code on the card (x7-launch checks and copies them, the frontend checks
+ * again): read with a budget (INFO_BYTES, CHEATS_BYTES), a line at most
+ * INFO_LINE_MAX - 1 bytes (a longer one is skipped whole, never read in
+ * parts that could pass for lines of their own) */
+#define INFO_LINE_MAX	1024
+#define INFO_BYTES	(16 << 10)
+#define CHEATS_BYTES	(256 << 10)
 
-	if (n < 0)
+/* the next line of f without its newline, into buf; *left: the bytes the
+ * file may still give. 0 at the end (or the budget spent) */
+static int next_line(char *buf, size_t n, FILE *f, size_t *left)
+{
+	for (;;) {
+		size_t len;
+		int whole;
+
+		if (!*left || !fgets(buf, (int)n, f))
+			return 0;
+		len = strlen(buf);
+		if (len >= *left) {
+			*left = 0;
+			return 0;	/* past the budget: the rest is not read */
+		}
+		*left -= len;
+		whole = len && buf[len - 1] == '\n';
+		if (whole || feof(f)) {
+			if (whole)
+				buf[len - 1] = 0;
+			return 1;
+		}
+		/* too long: skip to its end */
+		while (fgets(buf, (int)n, f)) {
+			len = strlen(buf);
+			if (len >= *left) {
+				*left = 0;
+				return 0;
+			}
+			*left -= len;
+			if (len && buf[len - 1] == '\n')
+				break;
+		}
+	}
+}
+
+/* a file named in x7-emu.info (cheats=): an absolute path on the data
+ * partition, plain names, no control character, not too long */
+static int info_path_ok(const char *p)
+{
+	const char *c, *slash;
+
+	if (strlen(p) > SEC_PATTERN_MAX ||
+	    (strncmp(p, "/share/", 7) && strncmp(p, "/tmp/x7-system/", 15)))
 		return 0;
-	if (n && (*line)[n - 1] == '\n')
-		(*line)[n - 1] = 0;
-	return 1;
+	for (c = p; *c; c++)
+		if ((unsigned char)*c < 0x20 || *c == 0x7f)
+			return 0;
+	for (c = p + 1;; c = slash + 1) {
+		size_t l;
+
+		slash = strchr(c, '/');
+		l = slash ? (size_t)(slash - c) : strlen(c);
+		if (!l || (l == 1 && c[0] == '.') ||
+		    (l == 2 && c[0] == '.' && c[1] == '.'))
+			return 0;
+		if (!slash)
+			return 1;
+	}
 }
 
 static FILE *open_in(const char *file)
@@ -332,8 +409,8 @@ static FILE *open_in(const char *file)
 
 static void read_info(struct menu *m)
 {
-	char *line = NULL;
-	size_t cap = 0;
+	char line[INFO_LINE_MAX];
+	size_t left = INFO_BYTES;
 	FILE *f = open_in(INFO_FILE);
 
 	free(m->pattern);
@@ -341,14 +418,26 @@ static void read_info(struct menu *m)
 	m->pattern = m->cheat_file = NULL;
 	if (!f)
 		return;
-	while (next_line(&line, &cap, f)) {
-		if (!strncmp(line, "state=", 6) && !m->pattern && line[6])
-			m->pattern = strdup(line + 6);
-		else if (!strncmp(line, "cheats=", 7) && !m->cheat_file &&
-			 line[7])
-			m->cheat_file = strdup(line + 7);
+	/* the first of each; one that fails the checks means none (no
+	 * states, the cheats' folder unknown), never a later one */
+	while (next_line(line, sizeof(line), f, &left)) {
+		if (!strncmp(line, "state=", 6) && !m->pattern) {
+			m->pattern = sec_state_pattern_ok(line + 6) ?
+				     strdup(line + 6) : NULL;
+			if (!m->pattern)
+				break;
+		} else if (!strncmp(line, "cheats=", 7) && !m->cheat_file &&
+			   line[7]) {
+			m->cheat_file = info_path_ok(line + 7) ?
+					strdup(line + 7) : NULL;
+			if (!m->cheat_file)
+				break;
+		}
 	}
-	free(line);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: ingame info state=%s cheats=%s\n",
+		m->pattern ? "ok" : "none", m->cheat_file ? "ok" : "none");
+#endif
 	fclose(f);
 }
 
@@ -379,42 +468,72 @@ static void add_cheat(struct menu *m, char *line)
 			n--;
 	}
 	c->desc = strndup(p, n);
-	if (c->desc)
+	if (c->desc) {
+		char *d;
+
+		/* drawn as it is: a control character (a line break, an
+		 * escape) is a space */
+		for (d = c->desc; *d; d++)
+			if ((unsigned char)*d < 0x20 || *d == 0x7f)
+				*d = ' ';
 		m->ncheats++;
+	}
 }
 
 static void read_cheats(struct menu *m)
 {
-	char *line = NULL;
-	size_t cap = 0;
+	char line[INFO_LINE_MAX];
+	size_t left = CHEATS_BYTES;
 	FILE *f = open_in(CHEATS_FILE);
 
 	if (!f)
 		return;
-	while (m->ncheats < CHEATS_MAX && next_line(&line, &cap, f))
+	while (m->ncheats < CHEATS_MAX &&
+	       next_line(line, sizeof(line), f, &left))
 		add_cheat(m, line);
-	free(line);
 	fclose(f);
+#ifdef X7_HEADLESS
+	{
+		int i, ctl = 0;
+
+		for (i = 0; i < m->ncheats; i++)
+			ctl |= strpbrk(m->cheats[i].desc, "\n\r\t\033") != NULL;
+		fprintf(stderr, "x7fe: ingame cheats n=%d ctl=%d\n",
+			m->ncheats, ctl);
+	}
+#endif
 }
 
-/* the save state file with number (the slot's, or nothing) for the %d: the
- * pattern is not given to printf(), it is a file's text */
-static void slot_path(const char *pattern, const char *number, char *dst,
-		      size_t n)
+/* the save state file with number (the slot's, or nothing) for the %d:
+ * the pattern is checked (sec_state_pattern_ok()) and never given to
+ * printf(). 0 ok, -1 a bad pattern or the path does not fit */
+static int slot_path(const char *pattern, const char *number, char *dst,
+		     size_t n)
 {
 	size_t m = 0;
 
-	while (*pattern && m + 12 < n) {
+	if (!n || !sec_state_pattern_ok(pattern))
+		return -1;
+	for (; *pattern; pattern++) {
 		if (pattern[0] == '%' && pattern[1] == 'd') {
-			m += snprintf(dst + m, n - m, "%s", number);
-			pattern += 2;
-		} else {
-			if (pattern[0] == '%' && pattern[1] == '%')
-				pattern++;
-			dst[m++] = *pattern++;
+			const char *s = number;
+
+			pattern++;
+			while (*s) {
+				if (m + 1 >= n)
+					return -1;
+				dst[m++] = *s++;
+			}
+			continue;
 		}
+		if (pattern[0] == '%' && pattern[1] == '%')
+			pattern++;	/* an escaped percent is one */
+		if (m + 1 >= n)
+			return -1;
+		dst[m++] = *pattern;
 	}
 	dst[m] = 0;
+	return 0;
 }
 
 /* which slots hold a state, read each time the page opens: the emulator may
@@ -439,9 +558,11 @@ static void read_slots(struct menu *m)
 			snprintf(number, sizeof(number), "%d", i);
 		else
 			number[0] = 0;
-		slot_path(m->pattern, number, file, sizeof(file));
+		if (slot_path(m->pattern, number, file, sizeof(file)))
+			continue;
 		path_of(path, sizeof(path), file);
-		if (!stat(path, &st) && S_ISREG(st.st_mode)) {
+		/* (lstat: a link there is no state of ours) */
+		if (!lstat(path, &st) && S_ISREG(st.st_mode)) {
 			m->used[i] = 1;
 			m->when[i] = st.st_mtime;
 		}
@@ -748,8 +869,8 @@ static void draw_top(struct menu *m)
 
 		draw_row(m, y, i == m->top);
 		rtl_text_start(20, y + 14, 20, C_OVL_TEXT,
-			       m->app && it == IT_EXIT ? T("Exit App") :
-			       T(item_name[it]));
+			       m->app && !m->port && it == IT_EXIT ?
+			       T("Exit App") : T(item_name[it]));
 		/* ">" is a bidi-mirrored character: right to left the text
 		 * engine draws it as "<", pointing on */
 		if (it >= IT_SAVE && it <= IT_CONTROLS)
@@ -1191,6 +1312,8 @@ static void menu_loop(struct menu *m, struct game *g)
 		}
 		if (term_pending(g->pid)) {
 			g->term_sent = 1;	/* never add a second */
+			if (!g->term_at)
+				g->term_at = now_ms();
 			m->done = DONE_FORCED;
 			break;
 		}
@@ -1294,10 +1417,17 @@ void ingame_menu(struct game *g)
 
 		/* x7-launch writes it when it starts an app */
 		path_of(path, sizeof(path), "/run/x7-emu.app");
-		m.app = !access(path, F_OK);
+		m.app = g->app || !access(path, F_OK);
+		m.port = g->app == GAME_PORT;
 	}
 	m.no_native = !sec_native_menu_allowed();
 	m.dirty = 1;
+#ifdef X7_HEADLESS
+	/* the test build says which menu it is (a native port's is an
+	 * app's: Continue, Exit Game) */
+	fprintf(stderr, "x7fe: ingame menu rows=%d app=%d port=%d\n",
+		top_count(&m), m.app, m.port);
+#endif
 	if (!fb_overlay_open()) {
 		/* only the composed frame, not all of gfx_alloc(): the
 		 * game needs its memory */

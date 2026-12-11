@@ -166,6 +166,7 @@ Continuing where you left off	المتابعة من حيث توقفت
 Controller daemon	خدمة وحدة التحكم
 Controls	عناصر التحكم
 Copy each game into the folder for its system on the SD card.	انسخ كل لعبة إلى مجلد نظامها على بطاقة SD.
+Copy these files into %s on the card:	انسخ هذه الملفات إلى %s على البطاقة:
 Could not clear everything: %s freed	تعذر مسح كل شيء: تم تحرير %s
 Could not create the bug report	تعذر إنشاء تقرير الأخطاء
 Could not delete %s	تعذر حذف %s
@@ -186,6 +187,7 @@ Could not save the setting.	تعذر حفظ الإعداد.
 Could not set the clock	تعذر ضبط الساعة
 Could not start the app.	تعذر تشغيل التطبيق.
 Could not start the emulator.	تعذر تشغيل المحاكي.
+Could not start the port.	تعذر تشغيل اللعبة المنقولة.
 Counting...	جار العد...
 Crack	كسر
 Crash!	اصطدام!
@@ -193,6 +195,7 @@ Create bug report	إنشاء تقرير أخطاء
 Creating the report...	جار إنشاء التقرير...
 Cross	علامة X
 Customization	التخصيص
+Damaged port	لعبة منقولة تالفة
 Dark mode	الوضع الداكن
 Dark mode, sleep, brightness	الوضع الداكن، السكون، السطوع
 Date	التاريخ
@@ -331,6 +334,7 @@ Last used	آخر استخدام
 Latch	مزلاج
 Left and Right pick a field, Up and Down change it	اليسار واليمين لاختيار حقل، والأعلى والأسفل لتغييره
 Legal	المعلومات القانونية
+Libretro port	لعبة منقولة لـ libretro
 Lift	رفع
 Light mode	الوضع الفاتح
 List	قائمة
@@ -343,7 +347,9 @@ Memory	الذاكرة
 MOVE	تنقل
 Move	تنقل
 name too long	الاسم طويل جدا
+Native port	لعبة منقولة أصلية
 Navigation	التنقل
+Needs game files	تحتاج إلى ملفات اللعبة
 No battery history yet	لا يوجد سجل بعد
 No button pressed: standby comes soon.	لم يتم الضغط على أي زر: سيبدأ وضع الاستعداد قريبا.
 No button pressed: the console switches off soon.	لم يتم الضغط على أي زر: سيتم إيقاف تشغيل الجهاز قريبا.
@@ -352,6 +358,7 @@ No estimate yet	لا يوجد تقدير بعد
 No full charge yet	لم تُشحن بالكامل بعد
 No preview	لا توجد معاينة
 Non-games, unscraped files	ما ليس ألعابا، الملفات غير المعروفة
+Not a port for this console	ليست لعبة منقولة لهذا الجهاز
 Not available in child mode	غير متاح في وضع الأطفال
 Not on the card	ليس على البطاقة
 Not supported on this console	غير مدعوم على هذا الجهاز
@@ -372,6 +379,7 @@ PIN, %d digits	رقم PIN بلا أرقام | رقم PIN من رقم واحد | 
 PLAY	العب
 Play time	وقت اللعب
 Pop	فرقعة
+Ports	ألعاب منقولة
 POWER puts it to sleep; hold POWER to switch off	‏POWER للاستعداد؛ اضغط عليه مطولًا لإيقاف التشغيل
 Press	ضغطة
 Processes	العمليات
@@ -525,6 +533,7 @@ Set the time	ضبط الوقت
 Set, but not saved for the next start	تم الضبط، لكن لم يحفظ للتشغيل التالي
 Settings	الإعدادات
 Settings reset	تمت إعادة ضبط الإعدادات
+Setup guide	دليل الإعداد
 Share of battery use	حصة الاستهلاك
 Shell	هيكل
 SHIFT	SHIFT
@@ -589,6 +598,8 @@ The game file and its picture are removed from X7DATA.	سيزال ملف الل�
 The memory page could not be drawn.	تعذر رسم صفحة الذاكرة.
 The memory use could not be read.	تعذرت قراءة استخدام الذاكرة.
 The most it used, in %s	أقصى ما استخدمته، في %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	تعطلت اللعبة المنقولة (الإشارة %d). السجل: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	توقفت اللعبة المنقولة بالخطأ %d. السجل: /share/system/logs/last-game.log
 The R36S in About	جهاز R36S في حول الجهاز
 The setting itself, the emulators and the games stay.	يبقى الإعداد نفسه والمحاكيات والألعاب.
 The storage page could not be drawn.	تعذر رسم صفحة التخزين.

@@ -67,6 +67,14 @@ else
 	cat "$WORK/hw.err"
 	bad "x7-hwmon build"
 fi
+# x7-portcfg for x7-launch --port (the ports' dry runs)
+PORTCFG_SRC=$ROOT/br2-external/package/x7-sandbox/src/x7-portcfg.c
+if gcc -std=gnu11 -O2 -DX7P_NO_DROP -o "$WORK/x7-portcfg" "$PORTCFG_SRC" 2> "$WORK/pc.err"; then
+	ok "x7-portcfg builds (for x7-launch --port)"
+else
+	cat "$WORK/pc.err"
+	bad "x7-portcfg build"
+fi
 
 # --- the shells ---------------------------------------------------------------
 BB=${X7_BUSYBOX:-/tmp/bbx/busybox}
@@ -1074,6 +1082,75 @@ EOF
 		test ! -s "$T/run/x7-bootpage" -a "$(grep -c "$(printf '\033]R')" "$TTY")" = 1
 }
 
+t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
+	new_env ports
+	local L=$T/x7-launch PT=$T/share/roms/ports MKELF=$ROOT/tests/sandbox/mkelf.py
+	mkdir -p "$T/bin" "$T/share/system/logs" "$T/boot/x7game" "$PT/lr/data" "$PT/nat/bin" \
+		"$PT/miss"
+	cp "$OVL/usr/share/x7game/retroarch.cfg" "$OVL/usr/share/x7game/retroarch-fixed.cfg" \
+		"$T/usrshare/x7game/"
+	T=$T WORK=$WORK perl -pe '
+		BEGIN { $T = $ENV{T}; $W = $ENV{WORK} }
+		s{/usr/share/}{\@USRSHARE\@}g;
+		s{(?<![\w./-])/share}{$T/share}g;
+		s{\@USRSHARE\@}{$T/usrshare/}g;
+		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
+		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
+		s{^PORTCFG=.*}{PORTCFG=$W/x7-portcfg};
+	' "$OVL/usr/bin/x7-launch" > "$L"
+	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
+	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
+	printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
+	chmod +x "$T/bin/sandbox" "$T/bin/mountpoint" "$T/bin/pidof"
+	python3 "$MKELF" "$PT/lr/core.so" lib
+	: > "$PT/lr/data/game.dat"
+	echo '{"id": "lr", "name": "L", "launch": {"type": "libretro", "binary": "core.so", "content": "data/game.dat"}}' \
+		> "$PT/lr/config.json"
+	python3 "$MKELF" "$PT/nat/bin/nat" exec
+	echo '{"id": "nat", "name": "N", "launch": {"type": "native", "binary": "bin/nat", "args": ["-x", "a b"]}}' \
+		> "$PT/nat/config.json"
+	python3 "$MKELF" "$PT/miss/prog" exec
+	echo '{"id": "miss", "name": "M", "launch": {"type": "native", "binary": "prog"}, "required_file_sets": [["game.pak"]]}' \
+		> "$PT/miss/config.json"
+	plaunch() {	# plaunch <id> [env]: sets prc
+		local id=$1
+		shift
+		rm -f "$T/args"
+		timeout 20 env -i PATH="$T/bin:$T/stub:$T/real" "$@" $SHC "$L" --port "$id" > "$T/out" 2>&1
+		prc=$?
+	}
+	plaunch lr
+	check "PORTS a libretro port goes to the box with RetroArch's config" \
+		eval '[ "$prc" = 0 ] && [ "$(tr "\n" " " < "$T/args")" = "--port libretro --ra-config user -- lr core.so data/game.dat " ] &&
+		grep -qx "savestate_directory = \"$T/share/saves/ports/lr\"" "$T/run/x7-port.cfg"'
+	check "PORTS ...and /run/x7-emu.port names it" \
+		eval '[ "$(cat "$T/run/x7-emu.port")" = "$(printf "id=lr\ntype=libretro")" ]'
+	plaunch nat
+	check "PORTS a native port: its program and arguments" \
+		eval '[ "$prc" = 0 ] && [ "$(tr "\n" "|" < "$T/args")" = "--port|native|--|nat|bin/nat|-x|a b|" ]'
+	plaunch ../lr
+	check "PORTS a bad id: exit 7, nothing started" eval '[ "$prc" = 7 ] && ! [ -f "$T/args" ]'
+	mkdir -p "$PT/x86"
+	python3 "$MKELF" "$PT/x86/prog" x86
+	echo '{"id": "x86", "name": "X", "launch": {"type": "native", "binary": "prog"}}' \
+		> "$PT/x86/config.json"
+	plaunch x86
+	check "PORTS a program for another machine (x7-portcfg 3): exit 7, said so" \
+		eval '[ "$prc" = 7 ] && ! [ -f "$T/args" ] && grep -q "not a port for this console" "$T/share/system/logs/last-game.log"'
+	plaunch miss
+	check "PORTS missing game files: exit 8, the file named in the log" \
+		eval '[ "$prc" = 8 ] && ! [ -f "$T/args" ] && grep -q "game files missing: game.pak" "$T/share/system/logs/last-game.log"'
+	printf 'child=1\nblock_game=ports/nat\n' > "$T/boot/x7game/security"
+	plaunch nat
+	check "PORTS child mode, the port blocked: exit 6" eval '[ "$prc" = 6 ] && ! [ -f "$T/args" ]'
+	plaunch lr
+	check "PORTS child mode, another port: starts with the menu shut" \
+		eval '[ "$prc" = 0 ] && grep -qx "input_menu_toggle_btn = \"nul\"" "$T/run/x7-port.cfg"'
+	check "PORTS the data folders include roms/ports" \
+		grep -qx 'roms/ports' "$OVL/usr/share/x7game/data-folders.txt"
+}
+
 # --- run everything under each shell ------------------------------------------
 for SHN in $SHELLS; do
 	case $SHN in
@@ -1103,6 +1180,7 @@ for SHN in $SHELLS; do
 	t_hw7
 	t_sys10
 	t_bootpage
+	t_ports
 done
 [ -n "$BB" ] || echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"
 

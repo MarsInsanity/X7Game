@@ -371,9 +371,13 @@ static struct watched {
 	int pad;		/* the virtual pad */
 	int buttons;		/* a raw device with game buttons */
 	int has_fn;
+	int grabbed;		/* we hold its EVIOCGRAB (the menu is up) */
 } watched[WATCH_MAX];
 static int nwatched;
 static int watch_pad;		/* the virtual pad is among them */
+static int pad_busy;		/* ... but another process holds it (a port
+				   grabs the pad it reads): the menu reads and
+				   grabs the raw buttons instead */
 static int watch_grabbed;	/* the menu is up */
 static int watch_lost;		/* a device went away: look again */
 static long long watch_scan_at;
@@ -384,19 +388,43 @@ static long long fn_since;	/* by the event's own clock, ms */
 static int tapped;
 
 /* The emulator reads the virtual pad, so that is what the menu takes from
- * it and reads; without x7-padd it reads the raw button devices */
+ * it and reads; without x7-padd it reads the raw button devices. A port in
+ * its box may grab the pad for itself (EVIOCGRAB): the kernel then gives
+ * nobody else its events, and ours fails. The menu is not deaf then: it
+ * reads the raw buttons (and grabs them, so that x7-padd does not pass the
+ * presses on to the pad the stopped port will read again) */
 static int menu_device(const struct watched *w)
 {
-	return watch_pad ? w->pad : w->buttons;
+	return watch_pad && !pad_busy ? w->pad : w->buttons;
 }
 
 static void watch_grab(int on)
 {
 	int i;
 
+	if (on) {
+		pad_busy = 0;
+		for (i = 0; i < nwatched; i++)
+			if (watched[i].pad) {
+				/* (any refusal, EBUSY the usual one: the menu
+				 * would get nothing from it) */
+				if (ioctl(watched[i].fd, EVIOCGRAB, 1))
+					pad_busy = 1;
+				else
+					watched[i].grabbed = 1;
+			}
+		for (i = 0; i < nwatched; i++)
+			if (watched[i].buttons && (!watch_pad || pad_busy) &&
+			    !ioctl(watched[i].fd, EVIOCGRAB, 1))
+				watched[i].grabbed = 1;
+		return;
+	}
 	for (i = 0; i < nwatched; i++)
-		if (menu_device(&watched[i]))
-			ioctl(watched[i].fd, EVIOCGRAB, on);
+		if (watched[i].grabbed) {
+			ioctl(watched[i].fd, EVIOCGRAB, 0);
+			watched[i].grabbed = 0;
+		}
+	pad_busy = 0;
 }
 
 static void watch_scan(void)
@@ -435,6 +463,7 @@ static void watch_scan(void)
 		 * order, and one that setting the time does not move */
 		ioctl(fd, EVIOCSCLOCKID, &clk);
 		w->fd = fd;
+		w->grabbed = 0;
 		w->pad = !strcmp(name, PAD_NAME);
 		w->buttons = !w->pad &&
 			(TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP));
@@ -465,6 +494,7 @@ void watch_open(void)
 	watch_shut();
 	watch_scan();
 	watch_grabbed = 0;
+	pad_busy = 0;
 	watch_lost = 0;
 	fn_down = 0;
 	tapped = 0;
@@ -475,6 +505,7 @@ void watch_close(void)
 {
 	watch_shut();
 	watch_grabbed = 0;
+	pad_busy = 0;
 }
 
 int watch_fds(struct pollfd *fds, int max)
@@ -604,7 +635,7 @@ int watch_read(void)
 
 int watch_raw_grab(void)
 {
-	return watch_grabbed && !watch_pad;
+	return watch_grabbed && (!watch_pad || pad_busy);
 }
 
 void watch_menu(int on)

@@ -225,8 +225,16 @@ void sec_play_flush(void);
 int sec_play_limit_slot(void);
 #define SEC_STATE_WAIT_MS 5000		/* how long the save may take */
 #define SEC_LIMIT_BANNER_MS 2000	/* the timer banner before the exit */
+/* /run/x7-emu.info's state= is untrusted (an emulator wrote it; for a
+ * libretro port, code from the card): 1 when it is a pattern the frontend
+ * takes - an absolute path under /share/ (or /tmp/x7-system/), at most
+ * SEC_PATTERN_MAX bytes, no control character, plain names (no empty, "."
+ * or ".." part), '%' only as "%%" or the one "%d", in the file's name. */
+#define SEC_PATTERN_MAX	480
+int sec_state_pattern_ok(const char *pattern);
 /* The emulator's state pattern from /run/x7-emu.info with the slot filled
- * in ("%d" and "%%" only). 0 ok, -1 it does not fit. */
+ * in ("%d" and "%%" only, never printf()). 0 ok, -1 the pattern is not
+ * sec_state_pattern_ok() or the path does not fit. */
 int sec_state_path(char *dst, size_t n, const char *pattern, int slot);
 /* The wait for that file after SAVE_STATE_SLOT: 0 keep waiting, 1 it is
  * there, 2 SEC_STATE_WAIT_MS has passed (the caller still exits). */

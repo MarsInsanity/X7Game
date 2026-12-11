@@ -38,7 +38,15 @@ struct ggame {
 	int label_missing;	/* the label file is missing or bad: do not
 				   try again until the system is opened
 				   again (games_label_forget()) */
+	unsigned char port;	/* GPORT_*: a port of the Ports system
+				   (ports.h) and what it is; 0 any other */
+	unsigned char port_native;	/* a native port (else libretro) */
 };
+
+/* a port's state (ggame.port): it starts; it needs the user's game files
+ * (A opens the "Needs game files" page); it is listed greyed and never
+ * starts: not for this console, damaged */
+enum { GPORT_NONE, GPORT_OK, GPORT_FILES, GPORT_ARCH, GPORT_BAD };
 
 /* prefix every absolute path with $X7FE_ROOT in a headless build */
 void path_of(char *dst, size_t n, const char *path);

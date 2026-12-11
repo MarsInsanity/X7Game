@@ -34,6 +34,7 @@
 #include "frame.h"
 #include "games.h"
 #include "gfx.h"
+#include "ginfo.h"
 #include "i18n.h"
 #include "ingame.h"
 #include "input.h"
@@ -43,6 +44,7 @@
 #include "motion.h"
 #include "overlay.h"
 #include "pinpick.h"
+#include "ports.h"
 #include "r3d.h"
 #include "scenes.h"
 #include "security.h"
@@ -321,9 +323,10 @@ void start_game(void)
 
 	if (cur_ngames <= 0 || sel_game >= cur_ngames)
 		return;
-	/* listed, never started: no core of this console runs it */
+	/* listed, never started: no core of this console runs it, or a
+	 * port that is damaged or not for this console (its reason) */
 	if (views_game_unsupported(cur_sys, sel_game)) {
-		set_toast(views_unsupported_text());
+		set_toast(views_game_why(cur_sys, sel_game));
 		return;
 	}
 	/* child mode (docs/SECURITY.md 5.4): the allowance is used up and
@@ -337,6 +340,12 @@ void start_game(void)
 	if (s && sec_child_on() &&
 	    (!have_entry || !sec_game_visible(s->folder, entry)))
 		return;
+	/* a port without the user's game files: what goes where, instead
+	 * of a start that could only fail */
+	if (cur_games[sel_game].port == GPORT_FILES) {
+		ginfo_open_port(cur_sys, sel_game);
+		return;
+	}
 	if (game_running()) {
 		set_toast(T("A game is already running (started from the "
 			    "USB shell?)"));
@@ -486,14 +495,27 @@ static int emu_send(const char *line)
 static int limit_state_path(char *dst, size_t n)
 {
 	char path[600], line[700], file[600];
+	size_t left = 16 << 10;		/* the file's budget */
+	int rc = -1, whole = 1;
 	FILE *f;
-	int rc = -1;
 
 	path_of(path, sizeof(path), EMU_INFO);
 	f = fopen(path, "re");
 	if (!f)
 		return -1;
-	while (fgets(line, sizeof(line), f)) {
+	/* the emulator's file (for a libretro port: code from the card):
+	 * a line too long for line[] is skipped whole, never read in parts
+	 * that pass for lines; sec_state_path() checks the pattern */
+	while (left && fgets(line, sizeof(line), f)) {
+		size_t len = strlen(line);
+		int was_whole = whole;
+
+		if (len >= left)
+			break;
+		left -= len;
+		whole = len && line[len - 1] == '\n';
+		if (!was_whole || (!whole && !feof(f)))
+			continue;
 		line[strcspn(line, "\r\n")] = 0;
 		if (strncmp(line, "state=", 6) || !line[6])
 			continue;
@@ -506,6 +528,60 @@ static int limit_state_path(char *dst, size_t n)
 	}
 	fclose(f);
 	return rc;
+}
+
+/* Remove the time's-up slot's old file: path is a checked pattern's
+ * (sec_state_pattern_ok(): under /share/ or /tmp/x7-system/, plain names)
+ * as path_of() gives it. Below the data partition no link is followed (the
+ * save folders are the games' to write: a port could put a link there); a
+ * plain file or a link goes, nothing else. 0 removed or not there, -1 not */
+static int unlink_state(const char *path)
+{
+	static const char *const roots[] = { "/share", "/tmp/x7-system" };
+	char root[600], part[600];
+	const char *p = NULL;
+	size_t i, l;
+	int fd = -1;
+
+	for (i = 0; i < sizeof(roots) / sizeof(roots[0]) && !p; i++) {
+		path_of(root, sizeof(root), roots[i]);
+		l = strlen(root);
+		if (!strncmp(path, root, l) && path[l] == '/')
+			p = path + l + 1;
+	}
+	if (!p || (fd = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0)
+		return -1;
+	for (;;) {
+		const char *slash = strchr(p, '/');
+		struct stat st;
+		int nfd;
+
+		l = slash ? (size_t)(slash - p) : strlen(p);
+		if (!l || l >= sizeof(part)) {
+			close(fd);
+			return -1;
+		}
+		memcpy(part, p, l);
+		part[l] = 0;
+		if (!slash) {
+			int rc = 0;
+
+			/* a link itself goes (its target is not touched) */
+			if (!fstatat(fd, part, &st, AT_SYMLINK_NOFOLLOW)) {
+				rc = S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ?
+				     unlinkat(fd, part, 0) : -1;
+			}
+			close(fd);
+			return rc;
+		}
+		nfd = openat(fd, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW |
+			     O_CLOEXEC);
+		close(fd);
+		if (nfd < 0)
+			return errno == ENOENT ? 0 : -1;
+		fd = nfd;
+		p = slash + 1;
+	}
 }
 
 /* The allowance ran out (5.5): the timer banner has gone out; a game saves
@@ -528,7 +604,9 @@ static void limit_reached(struct play *p, struct game *g, long long now)
 		p->state[0] = 0;	/* no pattern: the banner, then out */
 		return;
 	}
-	unlink(p->state);
+	if (unlink_state(p->state))
+		fprintf(stderr, "x7-frontend: the time's-up slot's old file "
+			"was left (a link or no plain file): %s\n", p->state);
 	snprintf(cmd, sizeof(cmd), "SAVE_STATE_SLOT %d\n",
 		 sec_play_limit_slot());
 	emu_send(cmd);
@@ -664,10 +742,11 @@ static void save_profile_env(void)
  * returns its wait status. group: a user app, whose x7-sandbox leads the
  * process group the in-game menu stops (struct game). folder and entry:
  * the game's (its resume and time's-up save), NULL for an app */
-static int wait_game(pid_t pid, const char *emu, int group,
+static int wait_game(pid_t pid, const char *emu, int group, int app,
 		     const char *folder, const char *entry)
 {
-	struct game g = { .pid = pid, .emu = emu, .group = group };
+	struct game g = { .pid = pid, .emu = emu, .group = group,
+			  .app = app };
 	struct sigaction sa, old_sa;
 	sigset_t block, old_mask;
 	struct play p;
@@ -711,6 +790,9 @@ static int wait_game(pid_t pid, const char *emu, int group,
 		if (quit_sig)
 			game_quit(&g);
 		play_tick(&p, &g);
+		/* a box that ignores the SIGTERM (Exit Game, the time's-up
+		 * save): ended, or nothing could (SF1) */
+		game_reap(&g, now_ms());
 		mem_note_game(pid);	/* the Memory page: the game's peak */
 		n = watch_fds(fds, WATCH_MAX);
 #ifdef X7_HEADLESS
@@ -749,7 +831,8 @@ static int wait_game(pid_t pid, const char *emu, int group,
 	/* Exit Game before the emulator could catch it (x7-launch still
 	 * waiting for memory): asked for, not a crash */
 	if (g.term_sent && WIFSIGNALED(g.status) &&
-	    WTERMSIG(g.status) == SIGTERM)
+	    (WTERMSIG(g.status) == SIGTERM ||
+	     (g.killed && WTERMSIG(g.status) == SIGKILL)))
 		return 0;
 	return g.status;
 }
@@ -896,7 +979,7 @@ static void run_app(void)
 	if (pid == 0)
 		exec_app(app_exec);
 	if (pid > 0)
-		status = wait_game(pid, app_name, 1, NULL, NULL);
+		status = wait_game(pid, app_name, 1, GAME_APP, NULL, NULL);
 	pad_poll(16);
 	sync();
 	if (!quitting_after_game() && fb_open())
@@ -911,7 +994,8 @@ static void run_app(void)
 			exec_app(app_exec);
 		if (pid > 0) {
 			fake_pid = pid;
-			status = wait_game(pid, app_name, 1, NULL, NULL);
+			status = wait_game(pid, app_name, 1, GAME_APP, NULL,
+					   NULL);
 			fprintf(stderr, "x7fe: t=%lld ms: app over, status "
 				"%d\n", vm_now, status);
 		}
@@ -971,13 +1055,66 @@ static void __attribute__((noreturn)) exec_game(const char *emu,
 	setenv("X7_EXTERNAL_MENU", "1", 1);
 	save_profile_env();
 #ifdef X7_HEADLESS
-	(void)emu;
-	(void)file;
-	execl("/bin/sh", "sh", "-c", getenv("X7FE_FAKE_GAME"), (char *)NULL);
+	/* the stand-in gets the launcher's arguments: $0 the launcher, $1
+	 * and $2 what it would be given (a port's: --port <id>) */
+	execl("/bin/sh", "sh", "-c", getenv("X7FE_FAKE_GAME"), LAUNCH, emu,
+	      file, (char *)NULL);
 #else
 	execl(LAUNCH, LAUNCH, emu, file, (char *)NULL);
 #endif
 	_exit(127);
+}
+
+#define PORT_FILE	"/run/x7-emu.port"	/* x7-launch: a port runs */
+
+/* What a port's end says. x7-launch --port refuses before the port runs
+ * with 6 (child mode does not allow it), 7 (damaged, or not for this
+ * console: it checked the port again, the card may have changed since the
+ * list was read; x7-portcfg asked again says which), 8 (its game files
+ * are missing), 4 (a game or an app is running already), 3 or 2 (no data
+ * partition or no config for the box; bad usage); it writes /run/x7-emu.port only once it starts the port,
+ * so a 6-8 with that file there is the port's own exit status (refused:
+ * the file was not there). Else as for a game */
+static void port_msg(char *msg, size_t n, pid_t pid, int status,
+		     int refused, const char *id)
+{
+	struct portinfo *pi = NULL;
+
+	int code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
+
+	if (pid < 0)
+		snprintf(msg, n, "%s", T("Could not start the port."));
+	else if (WIFSIGNALED(status))
+		snprintf(msg, n, T("The port crashed (signal %d). Log: "
+				   "/share/system/logs/last-game.log"),
+			 WTERMSIG(status));
+	else if (refused && code == 6)
+		snprintf(msg, n, "%s", T("Not available in child mode"));
+	else if (refused && code == 7)
+		snprintf(msg, n, "%s",
+			 (pi = malloc(sizeof(*pi))) && !ports_check(id, pi) &&
+			 pi->state == GPORT_ARCH ?
+			 T("Not a port for this console") : T("Damaged port"));
+	else if (refused && code == 8)
+		snprintf(msg, n, "%s", T("Needs game files"));
+	/* 4: something else started a game or an app meanwhile (the USB
+	 * shell: the frontend looked just before); 2, 3: x7-launch's own
+	 * usage or no data partition / no config for the box */
+	else if (refused && code == 4)
+		snprintf(msg, n, "%s", T("A game is already running (started "
+					 "from the USB shell?)"));
+	else if (refused && (code == 2 || code == 3))
+		snprintf(msg, n, "%s", T("Could not start the port."));
+	else if (code)
+		snprintf(msg, n, T("The port stopped with error %d. Log: "
+				   "/share/system/logs/last-game.log"), code);
+	else {
+		const char *warn = games_share_problem();
+
+		if (warn)
+			snprintf(msg, n, "%s", warn);
+	}
+	free(pi);
 }
 
 /* the game runs now (the black frame is up): free the memory the
@@ -990,9 +1127,9 @@ void run_game(void)
 	 * (G_ENTRY_MAX): a long name must not cut the lookup short */
 	char emu_name[32], game_path[600], msg[160], entry[G_ENTRY_MAX];
 	char folder[32];	/* gsystem.folder's size */
-	const char *emu, *saved;
+	const char *emu, *saved, *arg1;
 	pid_t pid;
-	int status = 0, have_entry = 0;
+	int status = 0, have_entry = 0, port = 0, native = 0;
 
 	sysconf_flush();	/* a settings change still waiting */
 	if (app_launch) {
@@ -1000,6 +1137,20 @@ void run_game(void)
 		return;
 	}
 	black_done = 0;
+	/* a port (docs/PORTS-PLAN.md): x7-launch --port <id> reads its
+	 * config.json again and starts it in its sandbox. A native one
+	 * draws itself and has no save states: the menu over it is an
+	 * app's (Continue, Exit) */
+	if (s && ports_is(s->folder)) {
+		if (sel_game >= cur_ngames ||
+		    ports_id(&cur_games[sel_game], entry, sizeof(entry))) {
+			state = ST_GAME;
+			trans_t = 0;
+			return;
+		}
+		port = 1;
+		native = cur_games[sel_game].port_native;
+	}
 	/* the emulator to launch: the game's own choice, else the
 	 * system's default, else the first installed one. A name that
 	 * is not installed any more ends the search there: the first
@@ -1058,10 +1209,15 @@ void run_game(void)
 		force_next_full = 1;
 		return;
 	}
-	/* copy what the fork needs before the memory goes */
+	/* copy what the fork needs before the memory goes: a port's id
+	 * (its entry key), for --port */
 	snprintf(emu_name, sizeof(emu_name), "%s", emu);
 	snprintf(game_path, sizeof(game_path), "%s",
-		 cur_games[sel_game].file);
+		 port ? entry : cur_games[sel_game].file);
+	arg1 = port ? "--port" : emu_name;
+	if (port)
+		have_entry = !native;	/* a libretro port's resume and
+					   time's-up save are RetroArch's */
 	/* the game's identity for the play time's resume and time's-up
 	 * save (wait_game()) */
 	snprintf(folder, sizeof(folder), "%s", s->folder);
@@ -1096,9 +1252,10 @@ void run_game(void)
 	pad_poll(8);		/* the game samples the pad at 8 ms */
 	pid = fork();
 	if (pid == 0)
-		exec_game(emu_name, game_path);
+		exec_game(arg1, game_path);
 	if (pid > 0)
-		status = wait_game(pid, emu_name, 0, folder,
+		status = wait_game(pid, emu_name, port,
+				   native ? GAME_PORT : 0, folder,
 				   have_entry ? entry : NULL);
 	pad_poll(16);
 	/* the emulator has just written its saves and its config: get
@@ -1111,15 +1268,21 @@ void run_game(void)
 	/* the test build: with X7FE_FAKE_GAME set, that command stands in
 	 * for the game; else it "ran" and went well */
 	pid = 0;
-	fprintf(stderr, "x7fe: t=%lld ms: launching %s on %s (headless)\n",
-		vm_now, game_path, emu_name);
+	if (port)
+		fprintf(stderr, "x7fe: t=%lld ms: launching port: %s --port "
+			"%s (%s, headless)\n", vm_now, LAUNCH, game_path,
+			native ? "native" : "libretro");
+	else
+		fprintf(stderr, "x7fe: t=%lld ms: launching %s on %s "
+			"(headless)\n", vm_now, game_path, emu_name);
 	if (getenv("X7FE_FAKE_GAME")) {
 		pid = fork();
 		if (pid == 0)
-			exec_game(emu_name, game_path);
+			exec_game(arg1, game_path);
 		if (pid > 0) {
 			fake_pid = pid;
-			status = wait_game(pid, emu_name, 0, folder,
+			status = wait_game(pid, emu_name, port,
+					   native ? GAME_PORT : 0, folder,
 					   have_entry ? entry : NULL);
 			fprintf(stderr, "x7fe: t=%lld ms: game over, status "
 				"%d\n", vm_now, status);
@@ -1131,7 +1294,18 @@ void run_game(void)
 
 	overlay_resync();	/* the game showed its own volume steps */
 	msg[0] = 0;
-	if (pid < 0)
+	if (port) {
+		char path[600];
+		int refused;
+
+		/* there: x7-launch started the port (and nothing else says
+		 * it is gone) */
+		path_of(path, sizeof(path), PORT_FILE);
+		refused = access(path, F_OK) != 0;
+		unlink(path);
+		/* (game_path holds the port's id) */
+		port_msg(msg, sizeof(msg), pid, status, refused, game_path);
+	} else if (pid < 0)
 		snprintf(msg, sizeof(msg), "%s",
 			 T("Could not start the emulator."));
 	else if (WIFSIGNALED(status))

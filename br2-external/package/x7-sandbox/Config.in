@@ -9,3 +9,7 @@ config BR2_PACKAGE_X7_SANDBOX
 	  the user granted, and a /dev holding only the devices its
 	  permissions allow. "x7-launch --userapp <id>" builds the
 	  request; nothing else should call it.
+
+	  The same box runs the ports (docs/PORTS-PLAN.md, "x7-launch
+	  --port <id>"); x7-portcfg reads a port's config.json strictly
+	  and says whether it can start.

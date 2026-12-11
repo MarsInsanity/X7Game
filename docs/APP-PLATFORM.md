@@ -183,7 +183,7 @@ From `br2-external/board/r36sx/linux.config`:
 |---|---|---|---|
 | `CONFIG_NAMESPACES` | y | 136 | `unshare(CLONE_NEWNS)` is available; mount namespaces have no separate symbol |
 | `CONFIG_UTS_NS` `CONFIG_TIME_NS` `CONFIG_PID_NS` `CONFIG_NET_NS` | y | 137-143 | PID namespace usable (hides the rest of `/proc`) |
-| `CONFIG_IPC_NS` | not set | 140 | SysV IPC shared; nothing uses it |
+| `CONFIG_IPC_NS` | `y` | 140 | every box gets its own SysV IPC (only the ports' button word uses it); x7-sandbox asks for the namespace and runs without where a kernel has none |
 | `CONFIG_USER_NS` | not set | 141 | **A root launcher must build the namespace**; an app cannot create its own mounts or a user namespace, which is exactly what we want |
 | `CONFIG_MULTIUSER` | y | 178 | setuid/setgid, uids, groups work |
 | `CONFIG_SECCOMP` / `CONFIG_SECCOMP_FILTER` | y | 438-439 | a syscall filter is possible later; not used in v1 |
@@ -527,6 +527,9 @@ x7-sandbox [--area NAME:ro|rw]... [--display] [--input] [--audio] [--settings]
            -- ID ENTRY [ARG]...
 ```
 
+(The same box runs the ports, with `--port native|libretro` and none of an app's grants:
+docs/PORTS-PLAN.md, "The launcher and the box".)
+
 `--theme`/`--lang` carry the frontend's look into the app (x7ui inside the box can read
 neither `/boot` nor `/share/system`): x7-launch reads them as the frontend does —
 `x7-settings.cfg`'s `theme=`/`language=` when the file can be read (last line wins,
@@ -544,8 +547,9 @@ the card's.
 
 **The box** (in this order, each step fail-closed with exit 125): `setsid` (or fork,
 then `setsid`, see above);
-`no_new_privs`; `unshare(NEWNS|NEWPID|NEWNET)` (the network namespace leaves only a
-down `lo`, and keeps abstract sockets away — not in 2.3, cheap); `/` recursive slave;
+`no_new_privs`; `unshare(NEWNS|NEWPID|NEWNET|NEWIPC)` (the network namespace leaves only a
+down `lo`, and keeps abstract sockets away — not in 2.3, cheap; the IPC namespace only
+where the kernel has `CONFIG_IPC_NS`, see below); `/` recursive slave;
 open the sources *inside* the new mount namespace (the kernel binds only from the
 caller's own mounts); tmpfs over `/share` with read-only binds of `apps/<id>` and the
 `ro` areas and read-write binds of `appdata/<id>` and the `rw` areas (all
@@ -554,8 +558,8 @@ caller's own mounts); tmpfs over `/share` with read-only binds of `apps/<id>` an
 with `settings`/`input`; process 1 keeps the copy of the pill's state in it), `/tmp`
 (4 MiB, 1777); a fresh read-only `sysfs` on `/sys` (the box's own: nothing mounted below
 the console's `/sys`, such as configfs with the USB gadget, is reachable); a tmpfs `/dev` with `null zero full random urandom tty` + `fb0`
-(display) + the pad nodes (input) + `snd/controlC* pcmC* timer` (audio; settings alone:
-the controls, for the volume), every node `0600 1000:1000` with numbers from `stat()`,
+(display) + the pad nodes (input) + `snd/pcmC* timer` (audio) + `snd/controlC*` (settings
+only: the volume; a mixer setting an app made with `audio` alone would outlive it), every node `0600 1000:1000` with numbers from `stat()`,
 `fd`/`stdin`/`stdout`/`stderr` links and a 1 MiB `/dev/shm`, then `/dev` read-only. Then
 process 1 of the namespace (see below) mounts `/proc` and forks the app, which sets
 `RLIMIT_CORE=0`, `RLIMIT_NPROC=256` (one app at a time runs as `apps`: a fork bomb stops
@@ -617,11 +621,22 @@ What the box does not cover (said here so nobody counts on it):
 * **The log is the app's**: stdout/stderr are `last-game.log`, opened by x7-launch; the
   app can write anything into it (also lines that look like x7-launch's), and fill it.
 * **Device settings outlive the app**: the framebuffer mode and pan (`FBIOPUT_VSCREENINFO`
-  with `display`), the ALSA mixer (`audio`/`settings`), the pad's evdev settings
-  (`EVIOCSKEYCODE`, `EVIOCSABS`, repeat rate with `input`) stay as the app left them; the
-  frontend sets the fb mode again when it comes back, nothing resets the others.
-* **No IPC namespace** (`CONFIG_IPC_NS` is off): SysV shared memory, semaphores and
-  message queues are the console's; nothing on the console uses them today.
+  with `display`), the ALSA mixer (`settings` only: `audio` alone gets no control node),
+  the pad's evdev settings (`EVIOCSKEYCODE`, `EVIOCSABS`, repeat rate with `input`) stay as
+  the app left them; the frontend sets the fb mode again when it comes back, nothing resets
+  the others.
+* **An IPC namespace of its own** (`CONFIG_IPC_NS=y` since the owner turned it on,
+  2026-12-11): x7-sandbox asks for one (`CLONE_NEWIPC`), so SysV shared memory,
+  semaphores and message queues (only the ports' button word uses them,
+  docs/PORTS-PLAN.md) are the box's and go with it. On a kernel without it a **user app**
+  runs without and the log says so (it never relied on it); a **port** is not started.
+* **Staying in the process group**: the in-game menu and standby stop an app with
+  `kill(-pid, SIGSTOP)`, which cannot be caught, and there is no cgroup freezer. A boxed
+  app (not `--root`) runs under a seccomp filter, inherited by what it starts, that makes
+  `setsid()` and `setpgid()` fail with `EPERM`, so it cannot leave the group the signal
+  goes to. SIGKILL to x7-sandbox (the pid or its group) takes the whole box down: process
+  1 has `PR_SET_PDEATHSIG`, and the namespace's process 1 dying kills every process in it.
+  Tested with a program that tries (tests/sandbox/esc.c).
 * **`/` is a slave mount**: mounts the console makes later appear in the box (under the
   covers they stay unreachable, except below paths the app can see — none of those is
   mounted on), and nothing the box mounts reaches the console.
@@ -912,7 +927,7 @@ The owner wants this document, ending with an AI prompt. Outline:
 | Per-app device isolation via device cgroup | cgroups + a controller | same |
 | Per-app overlay root (writable `/usr`) | `CONFIG_OVERLAY_FS` | ~20 KiB resident; not needed if the sandbox builds `/dev` by hand |
 | User namespaces (app-created mounts) | `CONFIG_USER_NS` | **do not**: enables unprivileged `mount`/`clone` attack surface on a kernel without an LSM; the root launcher is the safer design |
-| SysV IPC isolation | `CONFIG_IPC_NS` | trivial, cosmetic |
+| SysV IPC isolation | `CONFIG_IPC_NS` | **on** (2026-12-11): a few KiB; each box's SysV IPC is its own |
 | seccomp filters | already on (`SECCOMP_FILTER=y`) | no change; only the filter must be right |
 | Loop devices / mounting images | already on demand (`BLK_DEV_LOOP_MIN_COUNT=0`) | no change |
 

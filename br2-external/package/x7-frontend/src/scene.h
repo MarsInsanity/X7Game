@@ -47,6 +47,9 @@ struct x7_tri {
 	uint8_t group;		/* settings models: the triangle's group
 				   (seg, level, bolt...), 0 = none; the
 				   packed byte after flags */
+	uint8_t glass0;		/* .x7s: packed as glass (X7_TRI_GLASS):
+				   the see-through shell x7s_shell()
+				   recolours, opaque or not */
 	float uv[6];
 };
 
@@ -57,6 +60,9 @@ struct x7_mesh {
 	struct x7_vert *v;
 	struct x7_tri *t;
 	float bmin[3], bmax[3];	/* computed at load */
+	int nshell;		/* triangles packed as glass (glass0) */
+	uint32_t shell_key;	/* the colourway x7s_shell() last gave them,
+				   0: as packed */
 };
 
 struct x7_pose {
@@ -83,6 +89,13 @@ struct x7_system {
 
 int  x7s_load(const char *path, struct x7_system *s);	/* 0 ok */
 void x7s_free(struct x7_system *s);
+/* A console whose shell is glass (the Ports R36S) in a colourway: every
+ * triangle packed as glass (glass0) gets colour c, see-through at
+ * opacity8 eighths (1..7), or solid at 8 (and above), as setmodel's
+ * x7m_shell() does for the Settings R36S. Again with other numbers, it
+ * changes them back and forth; the same ones again cost nothing. A mesh
+ * with no glass is left as it is. */
+void x7s_shell(struct x7_mesh *m, uint16_t c, int opacity8);
 /* exact port of tools/models/scene.py System.state(): t in 0..1 */
 void x7s_state(const struct x7_system *s, float t,
 	       struct x7_pose *pose, float open[8]);

@@ -28,6 +28,8 @@
 #   X7_FONT_DIR     the pinned fonts (tools/i18n/fetch-fonts.sh): the
 #                   glyph tables are re-baked and compared
 #   X7_DL_DIR       the emulators' and arcade cores' source archives
+#   X7_BR_OUT       a Buildroot output directory the firmware was built in:
+#                   the ports' libraries in its target/ are checked
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
@@ -234,6 +236,11 @@ fi
 # the built-in arcade names (its generator check needs the cores' archives)
 suite_bg arcade bash "$HERE/arcade/run-tests.sh"
 suite_bg security bash "$HERE/security/run-tests.sh"
+# the in-game menu's way to the buttons (input.c's watch_*) over fake devices
+suite_bg input bash "$HERE/input/run-tests.sh"
+# the ports' driver interface (x7-tfdriver.so) and, with X7_BR_OUT, the
+# libraries a built image gives them
+suite_bg ports bash "$HERE/ports/run-tests.sh"
 # the power-on picture (mklogo.py) against its mockup and handheld.c
 suite_bg bootlogo bash "$HERE/bootlogo/run-tests.sh"
 suite_join
@@ -259,6 +266,8 @@ done
 # --- phase 1 baseline (not committed), and the MIPS passes where there is
 # --- no cross compiler
 ok_re='Pillow|PNG|base-phase1|phase 1 baseline'
+# the ports' libraries are only checked in a firmware build's output
+[ -n "${X7_BR_OUT:-}" ] || ok_re="$ok_re|no Buildroot output"
 have_mips || ok_re="$ok_re|mipsel|MIPS"
 [ -n "${X7TEST_SKIP_OK:-}" ] && ok_re="$ok_re|$X7TEST_SKIP_OK"
 bad_skips=0

@@ -149,8 +149,8 @@ From the repository root, with the files saved as `NotoSansSC.ttf` and
         --out assets/i18n/fonts/NotoSansJP.x7f
 
 With today's translations this reproduces the committed files byte for
-byte (SC sha256 `fe4f8187657757d639d132c6c4af94fb9b3949ec6bc09f9d0d9285c85507c2c7`,
-JP sha256 `4fcc5a2188cba84cc2a1bd37239ff3d9665f4eb374712bd3c74c0b8334edd27a`).
+byte (SC sha256 `28b02de7bbf0b398bfcd84894be7d53fb875ca4db567a2f7749005a987c34145`,
+JP sha256 `a009742dcfc03a62b1afec75363bb7aee0860ee4faa521726d3bb0a40026ed9b`).
 Re-bake both whenever a zh-CN or ja translation gains a character;
 `tools/i18n/check.py` reports such a character as an error. The OFL texts
 are `OFL-NotoSansSC.txt` and `OFL-NotoSansJP.txt` in the package's `src/`.

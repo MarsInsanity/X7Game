@@ -1,6 +1,6 @@
 # x7-frontend user-visible strings (English-as-key)
 # key	sources
-"%s"	options.c:322
+"%s"	options.c:346
 "%s" (%s) is removed from %s. This cannot be undone.	storage.c:826
 "%s" is there already. Replace it?	x7ui_core.c:1572
 "%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	storage.c:846
@@ -11,8 +11,8 @@
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	storage.c:883
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	storage.c:805
 %d files	storage.c:1520; storage.c:2236; storage.c:2453; storage.c:3223
-%d Games	listview.c:720; ui.c:398
-%d games	options.c:254; search.c:546; secpage.c:833; storage.c:1512; storage.c:2082
+%d Games	listview.c:721; ui.c:398
+%d games	options.c:274; search.c:546; secpage.c:833; storage.c:1512; storage.c:2082
 %d h ago	batpage.c:909
 %d kernel threads	mempage.c:222
 %d min ago	batpage.c:907
@@ -21,7 +21,7 @@
 %d save states	storage.c:2256; storage.c:2466
 %d saves	storage.c:2254; storage.c:2463
 %d%% used - %s free	setpages.c:44
-%d.%d / 5	ginfo.c:226
+%d.%d / 5	ginfo.c:250
 %d:%02d:%02d AM	syspage.c:144
 %d:%02d:%02d PM	syspage.c:144
 %d:%02dAM	ui.c:162
@@ -55,9 +55,9 @@
 4, 5 or 6 digits?	pinpick.c:171; pinpick.c:177
 5 min	dispage.c:38; dispage.c:41
 8 h	batpage.c:997
-< %s >	options.c:687
+< %s >	options.c:711
 A file for a PC, in x7game/logs	syspage.c:237
-A game is already running (started from the USB shell?)	launch.c:341; launch.c:798; launch.c:868; launch.c:1054
+A game is already running (started from the USB shell?)	launch.c:350; launch.c:881; launch.c:951; launch.c:1104; launch.c:1205
 A readout in the corner, in ms	syspage.c:226
 A root shell on the USB cable	syspage.c:230
 A: hop. Every hop uses some battery.	egg.c:803
@@ -80,13 +80,13 @@ Applications	apps.c:478
 Apps	batpage.c:601; secpage.c:575; secpage.c:1009; secpage.c:1427; ui.c:240
 At %d%%	batpage.c:1046
 Attribution	about.c:167
-Auto	options.c:589
+Auto	options.c:613
 Auto-dim	dispage.c:80
 Auto-sleep	dispage.c:82
-Automatic colors for %s: < %s >	options.c:107; options.c:110
+Automatic colors for %s: < %s >	options.c:117; options.c:120
 Automatic colors from the pictures	custpage.c:160
 Automatic colors, reset	custpage.c:52
-BACK	batpage.c:1263; batpage.c:1266; batpage.c:1268; batpage.c:1271; batpage.c:1275; egg.c:1004; egg.c:1005; egg.c:1006; egg.c:1007; ginfo.c:358; ingame.c:1019; mempage.c:437; mempage.c:509; nav.c:248; nav.c:292; pinpick.c:459; secpage.c:902; secpage.c:1146; storage.c:1680; storage.c:2119; storage.c:2302; storage.c:2304; storage.c:2542; storage.c:2545; storage.c:2693; storage.c:3155; ui.c:355; x7ui_core.c:1547
+BACK	batpage.c:1263; batpage.c:1266; batpage.c:1268; batpage.c:1271; batpage.c:1275; egg.c:1004; egg.c:1005; egg.c:1006; egg.c:1007; ginfo.c:570; ingame.c:1140; mempage.c:437; mempage.c:509; nav.c:248; nav.c:292; pinpick.c:459; secpage.c:902; secpage.c:1146; storage.c:1680; storage.c:2119; storage.c:2302; storage.c:2304; storage.c:2542; storage.c:2545; storage.c:2693; storage.c:3155; ui.c:355; x7ui_core.c:1547
 Back	egg.c:773; sfx.c:72
 Battery	about.c:132; batpage.c:1382; setpages.c:54
 Battery low	batpage.c:1406
@@ -112,18 +112,18 @@ Build number	about.c:124
 Button sounds and their volume	setpages.c:66
 Buttons	syspage.c:74
 Cache cleared: %s freed	storage.c:1165
-CANCEL	about.c:288; apps.c:587; clockpick.c:269; custpage.c:463; options.c:690; reset.c:170; search.c:503; secpage.c:380; storage.c:1440; ui.c:359; x7ui_core.c:873; x7ui_core.c:947; x7ui_core.c:956; x7ui_core.c:1058; x7ui_core.c:1175; x7ui_core.c:1236; x7ui_core.c:1547
-Cancel	apps.c:592; custpage.c:401; options.c:305; reset.c:110; secpage.c:303; secpage.c:1339; secpage.c:1463; storage.c:932
-Carousel	views.c:40
+CANCEL	about.c:288; apps.c:587; clockpick.c:269; custpage.c:463; options.c:714; reset.c:170; search.c:503; secpage.c:380; storage.c:1440; ui.c:359; x7ui_core.c:873; x7ui_core.c:947; x7ui_core.c:956; x7ui_core.c:1058; x7ui_core.c:1175; x7ui_core.c:1236; x7ui_core.c:1547
+Cancel	apps.c:592; custpage.c:401; options.c:329; reset.c:110; secpage.c:303; secpage.c:1339; secpage.c:1463; storage.c:932
+Carousel	views.c:41
 Cartridge	sfx.c:103; sfx.c:105
 Cartridge Colors	custpage.c:52; custpage.c:336
 Cartridge colors	custpage.c:157; setpages.c:68
 Cartridge colors reset	custpage.c:452
-Cartridges	views.c:50
+Cartridges	views.c:51
 Catch the lightning bolts to charge up.	egg.c:804
 CATEGORY	mempage.c:437; storage.c:1679
 CHANGE	batpage.c:1272; nav.c:248; nav.c:264; pinpick.c:452; x7ui_core.c:1174
-Change cartridge color	options.c:151
+Change cartridge color	options.c:164
 Change PIN	secpage.c:1399
 Change tab	sfx.c:75
 Charge cycles	batpage.c:1071
@@ -131,8 +131,8 @@ Charge Hop	egg.c:813; sfx.c:91; sfx.c:94; sfx.c:97; sfx.c:100
 Charger	about.c:133; sfx.c:84; sfx.c:86
 Charging	batpage.c:613; batpage.c:627
 Charging · about %s to full	batpage.c:624
-Cheat files go here:	ingame.c:879
-Cheats	ingame.c:86; ingame.c:907
+Cheat files go here:	ingame.c:1000
+Cheats	ingame.c:86; ingame.c:1028
 Check and repair it now? It takes about a minute on a big card.	ui.c:324
 Checking the card...	storage.c:2084; storage.c:2267; storage.c:2475; storage.c:3128
 Checking the card... %d%%	storage.c:1555; storage.c:1745
@@ -143,7 +143,7 @@ Child mode is turned off too, and the console no longer locks at start-up.	secpa
 Child mode saves deleted: %s freed	storage.c:1154
 Chime	sfx.c:85; sfx.c:87
 Chip	sfx.c:96
-Circle	ingame.c:949
+Circle	ingame.c:1070
 Clack	sfx.c:71
 Clear	storage.c:790
 Clear the cache	storage.c:683
@@ -156,13 +156,14 @@ Collect	sfx.c:94
 Color profiles	dispage.c:87
 Colors	custpage.c:55; custpage.c:139
 Coming soon	wlist.c:347
-CONFIRM	ingame.c:734; pinpick.c:459; pinpick.c:658; x7ui_core.c:871; x7ui_core.c:1175
+CONFIRM	ingame.c:855; pinpick.c:459; pinpick.c:658; x7ui_core.c:871; x7ui_core.c:1175
 CONTINUE	x7ui_core.c:2011
 Continue	ingame.c:86
-Continuing where you left off	launch.c:349
+Continuing where you left off	launch.c:358
 Controller daemon	mempage.c:190
-Controls	ingame.c:86; ingame.c:962
+Controls	ingame.c:86; ingame.c:1083
 Copy each game into the folder for its system on the SD card.	emptyhome.c:700
+Copy these files into %s on the card:	ginfo.c:428
 Could not clear everything: %s freed	storage.c:1163
 Could not create the bug report	syspage.c:253
 Could not delete %s	storage.c:1116; storage.c:1278; storage.c:1297
@@ -170,8 +171,8 @@ Could not delete every child mode save: %s freed	storage.c:1153
 Could not delete every old save state: %s freed	storage.c:1172
 Could not delete every save state: %s freed	storage.c:1141; storage.c:1193
 Could not delete every save: %s freed	storage.c:1137
-Could not delete everything of %s	options.c:537; storage.c:1038
-Could not delete the game.	options.c:481; storage.c:1012; storage.c:1025
+Could not delete everything of %s	options.c:561; storage.c:1038
+Could not delete the game.	options.c:505; storage.c:1012; storage.c:1025
 Could not reset the cartridge colors	custpage.c:451
 Could not reset the RetroArch settings	apps.c:691
 Could not reset the RetroArch settings (error %d)	apps.c:695
@@ -179,17 +180,19 @@ Could not save the name	about.c:239
 Could not save the name.	search.c:457
 Could not save the name: the card refused the write.	search.c:452
 Could not save the setting	about.c:78; apps.c:802; batpage.c:1095; custpage.c:287; custpage.c:294; custpage.c:378; dispage.c:96; main.c:341; pinpick.c:372; secpage.c:71; sndpage.c:59; sndpage.c:78; syspage.c:47; syspage.c:192; syspage.c:199; syspage.c:304; syspage.c:326; syspage.c:332; syspage.c:336; viewcards.c:958
-Could not save the setting.	options.c:424; options.c:437; options.c:698; options.c:745
+Could not save the setting.	options.c:448; options.c:461; options.c:722; options.c:769
 Could not set the clock	clockpick.c:223
-Could not start the app.	launch.c:929
-Could not start the emulator.	launch.c:1136
+Could not start the app.	launch.c:1013
+Could not start the emulator.	launch.c:1310
+Could not start the port.	launch.c:1086; launch.c:1107
 Counting...	storage.c:939
 Crack	sfx.c:99
 Crash!	egg.c:781
 Create bug report	syspage.c:235
 Creating the report...	syspage.c:236
-Cross	ingame.c:948
+Cross	ingame.c:1069
 Customization	custpage.c:103; setpages.c:67
+Damaged port	ginfo.c:418; launch.c:1097; ports.c:461; views.c:650
 Dark mode	dispage.c:76; themecards.c:151
 Dark mode, sleep, brightness	setpages.c:63
 Date	storage.c:3066; syspage.c:161
@@ -197,7 +200,7 @@ Date set	clockpick.c:227
 Day	clockpick.c:129
 DEFAULT ORDER	apps.c:404
 DELETE	about.c:289; about.c:291; search.c:501; search.c:504; search.c:513; x7ui_core.c:1059
-Delete	kbd.c:365; options.c:160; options.c:305; secpage.c:274; secpage.c:304; storage.c:800; storage.c:817; storage.c:829; storage.c:840; storage.c:852; storage.c:863; storage.c:876; storage.c:899
+Delete	kbd.c:365; options.c:173; options.c:329; secpage.c:274; secpage.c:304; storage.c:800; storage.c:817; storage.c:829; storage.c:840; storage.c:852; storage.c:863; storage.c:876; storage.c:899
 Delete %s?	secpage.c:312
 Delete all child mode saves	storage.c:2457
 Delete all child mode saves?	storage.c:867
@@ -213,17 +216,17 @@ Delete the game, saves and states	storage.c:693
 Delete the security files in X7GAME/x7game on a PC.	pinpick.c:668; secpage.c:1441
 Delete this file	storage.c:626
 Delete this file?	storage.c:825
-Delete this game?	options.c:320; storage.c:803
+Delete this game?	options.c:344; storage.c:803
 Delete?	secpage.c:316
-Deleted %s	options.c:539; storage.c:1040
-Deleted %s (gamelist.xml not updated)	options.c:534; storage.c:1035
+Deleted %s	options.c:563; storage.c:1040
+Deleted %s (gamelist.xml not updated)	options.c:558; storage.c:1035
 Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	storage.c:1213
 Deleted %s, but not every save could be deleted: %s freed	storage.c:1225
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	storage.c:1219
 Deleted %s, its saves and states: %s freed	storage.c:1227
 Deleted %s: %s freed	storage.c:1121
 Deleting...	storage.c:939
-Developer	ginfo.c:239
+Developer	ginfo.c:263
 Developer options	syspage.c:79; syspage.c:346
 Developer options are off	syspage.c:340
 Device lock, child mode	setpages.c:70
@@ -236,10 +239,10 @@ DONE	x7ui_core.c:947; x7ui_core.c:1059
 Done	kbd.c:371
 Downloads	emptyhome.c:533
 Drop	sfx.c:102
-Empty	ingame.c:808
-Emulator: %s	options.c:261; options.c:282
-Emulator: < %s >	options.c:196
-Emulator: < System default (%s) >	options.c:192
+Empty	ingame.c:929
+Emulator: %s	options.c:281; options.c:306
+Emulator: < %s >	options.c:209
+Emulator: < System default (%s) >	options.c:205
 End of a list	sfx.c:81
 Enter it again	pinpick.c:173; pinpick.c:178
 Enter PIN	pinpick.c:174; pinpick.c:179; pinpick.c:694
@@ -250,28 +253,28 @@ Estimated over the last 24 hours switched on	batpage.c:990
 Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	storage.c:868
 Everything except what is blocked	secpage.c:1419
 Everything moves as designed	dispage.c:47
-Exit App	ingame.c:751
+Exit App	ingame.c:873
 Exit Game	ingame.c:87
-fast forward	ingame.c:940
+fast forward	ingame.c:1061
 FASTER	x7ui_core.c:1174
 File cache	mempage.c:49
 File folder	emptyhome.c:578
 File name	x7ui_core.c:1617
-File: %s	options.c:274; storage.c:710
+File: %s	options.c:298; storage.c:710
 Files not matched to a game	storage.c:2068
 First, set the date	clockpick.c:143
 Flick	sfx.c:74
 Flip	sfx.c:79
-FN (tap)	ingame.c:934; ingame.c:947
-FN + B	ingame.c:942
-FN + L1	ingame.c:938
-FN + left / right	ingame.c:939
-FN + R1	ingame.c:937
-FN + R2	ingame.c:940
-FN + SELECT	ingame.c:943
-FN + START	ingame.c:936
-FN + X	ingame.c:935
-FN + Y	ingame.c:941
+FN (tap)	ingame.c:1055; ingame.c:1068
+FN + B	ingame.c:1063
+FN + L1	ingame.c:1059
+FN + left / right	ingame.c:1060
+FN + R1	ingame.c:1058
+FN + R2	ingame.c:1061
+FN + SELECT	ingame.c:1064
+FN + START	ingame.c:1057
+FN + X	ingame.c:1056
+FN + Y	ingame.c:1062
 Folder: %s	storage.c:615
 For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	storage.c:795
 Forget the colors picked for single games	custpage.c:165
@@ -282,7 +285,7 @@ Free up space	storage.c:669
 frees %s	storage.c:625; storage.c:673; storage.c:679; storage.c:723; storage.c:767
 Fully charged	batpage.c:630
 Game files	storage.c:2010
-Game info	ginfo.c:364; options.c:131
+Game info	ginfo.c:577; options.c:144
 Game over	sfx.c:100
 gamelist.xml is damaged: rename not saved	search.c:449
 gamelist.xml is too big to edit	search.c:455
@@ -291,7 +294,7 @@ Games View	custpage.c:51; custpage.c:120
 Games view	viewcards.c:911
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	reset.c:127
 GB	sysinfo.c:295; sysinfo.c:306
-Genre	ginfo.c:235; listview.c:971; listview.c:973
+Genre	ginfo.c:259; listview.c:989; listview.c:991
 Given back when a game needs it	mempage.c:300
 Gold	tint.c:426
 Graph	batpage.c:601
@@ -313,14 +316,14 @@ In standby %s	batpage.c:810
 Jack	sfx.c:85; sfx.c:87
 Jump	sfx.c:91
 KB	sysinfo.c:314
-KEEP	options.c:689
+KEEP	options.c:713
 Kernel	mempage.c:48; mempage.c:221
 Kernel version	about.c:121
 Key	sfx.c:70; sfx.c:73
 KEYBOARD	ui.c:361
 Knock	sfx.c:89
-L1 / R1	ingame.c:952
-L2 / R2	ingame.c:953
+L1 / R1	ingame.c:1073
+L2 / R2	ingame.c:1074
 Languages	syspage.c:63; syspage.c:72
 Languages, buttons, time	setpages.c:72
 Last 24 hours switched on	batpage.c:648
@@ -331,11 +334,12 @@ Last used	batpage.c:987
 Latch	sfx.c:80; sfx.c:106
 Left and Right pick a field, Up and Down change it	clockpick.c:186
 Legal	about.c:165
+Libretro port	options.c:66
 Lift	sfx.c:73
 Light mode	themecards.c:151
-List	listview.c:839; listview.c:1063
-Load	ingame.c:86; ingame.c:795
-load state	ingame.c:938
+List	listview.c:840; listview.c:1081
+Load	ingame.c:86; ingame.c:916
+load state	ingame.c:1059
 Loading games...	main.c:717; search.c:396
 Lock at start-up	secpage.c:1407; secpage.c:1472
 Low-battery warning	batpage.c:1066
@@ -352,20 +356,22 @@ Music	storage.c:85; storage.c:100; storage.c:3187
 Name	emptyhome.c:555
 name too long	storage.c:627
 Native Menu	ingame.c:87
+Native port	options.c:65
 Navigation	sfx.c:66; sfx.c:69; sfx.c:72; sfx.c:75; sfx.c:78; sfx.c:81
+Needs game files	ginfo.c:577; launch.c:1099; ports.c:457
 Never	batpage.c:997; dispage.c:36; dispage.c:40
 New best!	egg.c:781
 New day	pinpick.c:592
-No	ingame.c:848; x7ui_core.c:928
+No	ingame.c:969; x7ui_core.c:928
 No animation	dispage.c:49
 No apps yet	nav.c:296; secpage.c:559
 No battery history yet	batpage.c:721
 No books on the card	storage.c:2747
 No button pressed: standby comes soon.	standby.c:100
 No button pressed: the console switches off soon.	standby.c:101
-No cheats for this game	ingame.c:877
+No cheats for this game	ingame.c:998
 No child mode saves on the card	storage.c:2440; storage.c:2637
-No description	ginfo.c:206
+No description	ginfo.c:230
 No estimate yet	batpage.c:920
 No full charge yet	batpage.c:1021
 No games found	search.c:543; secpage.c:801
@@ -380,17 +386,18 @@ No saves on the card	storage.c:2232
 No systems with games	custpage.c:369; secpage.c:508; secpage.c:1035
 No videos on the card	storage.c:2743
 Non-games, unscraped files	custpage.c:54
+Not a port for this console	ginfo.c:417; launch.c:1097; ports.c:459; views.c:649
 Not accounted for: %s	storage.c:1528
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	storage.c:3241
 Not available	about.c:131; about.c:145; about.c:152; mempage.c:540; setpages.c:38
-Not available in child mode	launch.c:938; secpage.c:551; storage.c:1103; storage.c:1322
-Not available yet	ingame.c:798
+Not available in child mode	launch.c:1022; launch.c:1092; secpage.c:551; storage.c:1103; storage.c:1322
+Not available yet	ingame.c:919
 NOT NOW	ui.c:363
 Not on the card	secpage.c:314; secpage.c:318; secpage.c:827; secpage.c:1051
 Not plugged in	about.c:134
 Not right now!	egg.c:70
 Not set	syspage.c:133; syspage.c:134
-Not supported on this console	views.c:613
+Not supported on this console	views.c:616
 Notch	sfx.c:67
 Nothing here	x7ui_core.c:952; x7ui_core.c:1546
 Nothing is allowed yet - add systems or games below	secpage.c:1421
@@ -401,27 +408,27 @@ now	batpage.c:718
 Now set the time	clockpick.c:144
 of %s · %s free	mempage.c:279; storage.c:1476
 of the %s allowance played	secpage.c:1225
-Off	batpage.c:1049; custpage.c:36; dispage.c:44; ingame.c:927; options.c:100; secpage.c:1180; sfx.c:132
+Off	batpage.c:1049; custpage.c:36; dispage.c:44; ingame.c:1048; options.c:110; secpage.c:1180; sfx.c:132
 OK	x7ui_core.c:914
 Ok! Fine!	egg.c:71
-On	ingame.c:927; options.c:100
+On	ingame.c:1048; options.c:110
 On battery	batpage.c:614
 Only time in games and apps counts	secpage.c:1435
 Only what is allowed	secpage.c:1418
-OPEN	apps.c:472; batpage.c:1267; ingame.c:732; mempage.c:438; nav.c:266; secpage.c:1147; storage.c:1680; storage.c:2120; storage.c:2304; storage.c:2543; ui.c:349; ui.c:361; x7ui_core.c:1549
+OPEN	apps.c:472; batpage.c:1267; ingame.c:853; mempage.c:438; nav.c:266; secpage.c:1147; storage.c:1680; storage.c:2120; storage.c:2304; storage.c:2543; ui.c:349; ui.c:361; x7ui_core.c:1549
 Open	apps.c:584
 Open, confirm	sfx.c:69
 OPTIONS	apps.c:471; storage.c:1679; storage.c:2119; storage.c:2302; storage.c:2542; storage.c:2693; storage.c:3155; ui.c:348; ui.c:354
 Options	batpage.c:601
 Orange	tint.c:424; viewcards.c:920
-Original	options.c:587
+Original	options.c:611
 Other	storage.c:90; storage.c:105
 Other apps	batpage.c:894
-Overwrite slot %d?	ingame.c:852
+Overwrite slot %d?	ingame.c:973
 Ow! What was that for?	egg.c:68
 Pad	sfx.c:67
 Pages open and models switch instantly	dispage.c:48
-pause	ingame.c:942
+pause	ingame.c:1063
 Per system	custpage.c:36
 Photos	storage.c:87; storage.c:102
 Pictures, lists and tracks no game names	storage.c:2069
@@ -433,11 +440,12 @@ PLAY	ui.c:355
 Play a random game from your library	egg.c:772
 Play again in %d min	pinpick.c:683; secpage.c:1213
 Play time	secpage.c:1430; secpage.c:1509
-Play time is over for today	launch.c:334; launch.c:792; pinpick.c:674
-Players	ginfo.c:237; listview.c:979
+Play time is over for today	launch.c:337; launch.c:875; pinpick.c:674
+Players	ginfo.c:261; listview.c:997
 Plugged in	about.c:133; batpage.c:613; sfx.c:84
 PM	clockpick.c:170
 Pop	sfx.c:92
+Ports	games.c:522
 POWER puts it to sleep; hold POWER to switch off	batpage.c:1056
 Preparing memory, the game starts in a few seconds...	frame.c:473
 Press	sfx.c:70
@@ -446,29 +454,29 @@ Press A to start	egg.c:820
 Press any button	x7ui_core.c:2027
 Processes	mempage.c:524
 protected	storage.c:628
-Publisher	ginfo.c:241
+Publisher	ginfo.c:265
 PUNCH	egg.c:1004
 Punch	sfx.c:88
 Purple	tint.c:425
-Quick save	ingame.c:815
-quit the game	ingame.c:936
+Quick save	ingame.c:936
+quit the game	ingame.c:1057
 R36S	egg.c:1121
 R36SX (plain boot files)	sysinfo.c:115
 R36SX (V2.7 protected boot)	sysinfo.c:117
 Rail	sfx.c:104
-Rating	ginfo.c:228; listview.c:959
+Rating	ginfo.c:252; listview.c:977
 Reading mode	dispage.c:86
 Red	handheld.c:37; tint.c:424; viewcards.c:920
 Reduce motion	dispage.c:88
-Released	ginfo.c:232; listview.c:966
+Released	ginfo.c:256; listview.c:984
 REMOVE	secpage.c:902; secpage.c:1146
 Remove	secpage.c:274; secpage.c:304; secpage.c:388
 Remove PIN	secpage.c:1295; secpage.c:1404; secpage.c:1460; secpage.c:1463
 Remove the PIN?	secpage.c:1460
 Remove?	secpage.c:321
-Rename	options.c:140; search.c:528
+Rename	options.c:153; search.c:528
 REPAIR	ui.c:363
-reset	ingame.c:943
+reset	ingame.c:1064
 Reset all settings	reset.c:111; reset.c:178; syspage.c:81
 Reset all settings?	reset.c:116
 Reset cartridge colors	custpage.c:164; custpage.c:402; custpage.c:471
@@ -477,29 +485,29 @@ Reset RetroArch settings	apps.c:585; apps.c:592
 Reset RetroArch settings?	apps.c:598
 Reset, but not everything could be saved	reset.c:158
 RESULTS	search.c:502
-RetroArch menu	ingame.c:935
+RetroArch menu	ingame.c:1056
 RetroArch settings reset	apps.c:686
 RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	storage.c:784
 RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	apps.c:556
-RetroArch: %s	options.c:80
+RetroArch: %s	options.c:90
 Retry	egg.c:772
 Rocker	sfx.c:77
 RSS sizes: shared memory counts in each	mempage.c:337
 Rubber	sfx.c:82
 Rule	secpage.c:1416
 SAVE	about.c:289; search.c:504
-Save	ingame.c:86; ingame.c:795
+Save	ingame.c:86; ingame.c:916
 Save file	storage.c:2644
 Save here	x7ui_core.c:1523
 Save state	storage.c:2644
-save state	ingame.c:937
+save state	ingame.c:1058
 Save states	storage.c:2011
 Save states deleted: %s freed	storage.c:1143; storage.c:1195
 Save the battery when it sleeps long	batpage.c:1064
-Saved	ingame.c:823
+Saved	ingame.c:944
 Saves	storage.c:84; storage.c:99; storage.c:2011; storage.c:2336
 Saves %s · save states %s	storage.c:1517
-Saves and save states are kept.	options.c:331
+Saves and save states are kept.	options.c:355
 Saves deleted: %s freed	storage.c:1138
 Saves of no game	storage.c:2246; storage.c:2447
 Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	storage.c:2247
@@ -508,7 +516,7 @@ SCAN AGAIN	emptyhome.c:714
 Scanning for games...	emptyhome.c:651
 Score: %d   Best: %d	egg.c:782
 Screen brightness	dispage.c:77
-screenshot	ingame.c:941
+screenshot	ingame.c:1062
 Screenshots and saves that match no game	storage.c:2448
 SD card	about.c:152
 SD card maker	about.c:157
@@ -517,11 +525,11 @@ SD card size	about.c:150
 SEARCH	ui.c:348; ui.c:354
 Search %s	search.c:534
 Search all games	search.c:530
-Search this system	options.c:145
+Search this system	options.c:158
 Seat	sfx.c:106
 Security	secpage.c:475; secpage.c:1518; setpages.c:69
 Security settings could not be read	main.c:278; pinpick.c:666
-SELECT	apps.c:587; apps.c:628; custpage.c:463; egg.c:1007; ingame.c:732; ingame.c:738; nav.c:248; reset.c:170; secpage.c:380; storage.c:1439; storage.c:1440; storage.c:2545; ui.c:357; ui.c:359; x7ui_core.c:873; x7ui_core.c:956; x7ui_core.c:1549
+SELECT	apps.c:587; apps.c:628; custpage.c:463; egg.c:1007; ingame.c:853; ingame.c:859; nav.c:248; reset.c:170; secpage.c:380; storage.c:1439; storage.c:1440; storage.c:2545; ui.c:357; ui.c:359; x7ui_core.c:873; x7ui_core.c:956; x7ui_core.c:1549
 SET	clockpick.c:269; pinpick.c:452
 Set	clockpick.c:277
 Set PIN	secpage.c:1397
@@ -530,6 +538,7 @@ Set the time	clockpick.c:146
 Set, but not saved for the next start	clockpick.c:225
 Settings	nav.c:200; nav.c:221; setpages.c:126; ui.c:241
 Settings reset	reset.c:159
+Setup guide	ginfo.c:350
 Share of battery use	batpage.c:982
 Shell	sfx.c:90
 SHIFT	about.c:288; search.c:501; search.c:503; x7ui_core.c:1058
@@ -541,16 +550,16 @@ Show time in status bar	syspage.c:166
 Shutter	sfx.c:76
 Silent while the console's volume is 0	sndpage.c:40
 Size	storage.c:3066
-Size: %.1f MB	options.c:64
-Size: %lld KB	options.c:67
-Size: ?	options.c:70
+Size: %.1f MB	options.c:74
+Size: %lld KB	options.c:77
+Size: ?	options.c:80
 Slab %s · page tables %s	mempage.c:296
 Slide	sfx.c:76
 Slide in	sfx.c:103
 Slip through the gaps in the cartridge stacks!	egg.c:805
 Slot	sfx.c:104
-Slot %d	ingame.c:813
-slot 0	ingame.c:834
+Slot %d	ingame.c:934
+slot 0	ingame.c:955
 Smoke	tint.c:426
 Snap	sfx.c:79
 SNES purple	viewcards.c:919
@@ -560,11 +569,11 @@ SPACE	about.c:288; search.c:501; search.c:503; x7ui_core.c:1059
 Space	kbd.c:361
 Spin	sfx.c:101
 Spring	sfx.c:92
-Square	ingame.c:951
+Square	ingame.c:1072
 Standby	batpage.c:882
 START	egg.c:1005
 Start from all systems, then remove	secpage.c:1423
-state slot - / +	ingame.c:939
+state slot - / +	ingame.c:1060
 Status	about.c:126
 Step 1 of 2	clockpick.c:149
 Step 2 of 2	clockpick.c:149
@@ -575,25 +584,27 @@ Switch	sfx.c:78
 Switch off after standby	batpage.c:1059
 System	mempage.c:47; setpages.c:71; storage.c:91; storage.c:106; syspage.c:114
 System profiles	syspage.c:75
-System: %s	options.c:270; storage.c:706; storage.c:753
+System: %s	options.c:294; storage.c:706; storage.c:753
 Systems	custpage.c:162; custpage.c:383; secpage.c:525; secpage.c:1426
 Systems view	viewcards.c:908
 Systems view, Games view	custpage.c:51
 Teal	tint.c:425; viewcards.c:919
 That name cannot be used	x7ui_core.c:1623; x7ui_core.c:1630
-The app crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:931
-The app stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:940
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1015
+The app stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:1024
 The card could not be read.	storage.c:1748
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	custpage.c:403
 The data partition (X7DATA) is not ready.	emptyhome.c:694
-The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1139
-The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:1148
-The game can't take commands yet.	ingame.c:541
-The game can't take commands: cheats unchanged.	ingame.c:547
-The game file and its picture are removed from X7DATA.	options.c:327
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1313
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:1322
+The game can't take commands yet.	ingame.c:662
+The game can't take commands: cheats unchanged.	ingame.c:668
+The game file and its picture are removed from X7DATA.	options.c:351
 The memory page could not be drawn.	mempage.c:366
 The memory use could not be read.	mempage.c:349; mempage.c:479
 The most it used, in %s	mempage.c:206
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1088
+The port stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:1109
 The R36S in About	sfx.c:88
 The rest only counts while the console is on	pinpick.c:678; pinpick.c:681
 The setting itself, the emulators and the games stay.	custpage.c:406
@@ -602,8 +613,8 @@ The two PINs did not match	pinpick.c:357
 There are no games in your library yet.	egg.c:914; egg.c:931
 Third party licenses	about.c:166
 This app may not open that folder	x7ui_main.c:452
-This arcade game needs another emulator; see last-game.log.	launch.c:1144
-this menu	ingame.c:934; ingame.c:947
+This arcade game needs another emulator; see last-game.log.	launch.c:1318
+this menu	ingame.c:1055; ingame.c:1068
 This PC	emptyhome.c:525
 This puts these back to what they were when the console was new:	reset.c:118
 Thump	sfx.c:89
@@ -612,9 +623,9 @@ Time & date	syspage.c:76; syspage.c:205
 Time in standby	batpage.c:978
 Time on battery	batpage.c:978
 Time set	clockpick.c:227
-Time's up	ingame.c:811
+Time's up	ingame.c:932
 To leave child mode, press SELECT on the Games page and enter your PIN.	secpage.c:1337
-TOGGLE	batpage.c:1269; ingame.c:736; nav.c:261; secpage.c:903; x7ui_core.c:948
+TOGGLE	batpage.c:1269; ingame.c:857; nav.c:261; secpage.c:903; x7ui_core.c:948
 Too short (at least %d)	x7ui_core.c:1102
 Transparent black	handheld.c:27
 Transparent blue	handheld.c:35
@@ -622,7 +633,7 @@ Transparent green	handheld.c:33
 Transparent orange	handheld.c:30
 Transparent purple	handheld.c:25
 Transparent red	handheld.c:32
-Triangle	ingame.c:950
+Triangle	ingame.c:1071
 tries left: %d	pinpick.c:279
 Try again in %d:%02d	pinpick.c:276
 Turn off developer options	syspage.c:238
@@ -654,12 +665,12 @@ X7 Game's own files: the settings, the emulators' configurations, logs and cache
 X7DATA (SD card)	emptyhome.c:512; emptyhome.c:530
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	ui.c:320
 X7DATA free	about.c:142
-X7DATA is almost full: games may not save.	games.c:1165
-X7DATA is read-only: games will not save. Check the card on a PC.	games.c:1162
-X7DATA still has problems: check the card on a PC.	launch.c:1254
+X7DATA is almost full: games may not save.	games.c:1269
+X7DATA is read-only: games will not save. Check the card on a PC.	games.c:1266
+X7DATA still has problems: check the card on a PC.	launch.c:1428
 X7DATA total	about.c:143
 X7DATA used	about.c:141
 Year	clockpick.c:128
 Yellow	handheld.c:38; tint.c:424
-Yes	ingame.c:848; x7ui_core.c:927
+Yes	ingame.c:969; x7ui_core.c:927
 You are now %d steps away from being a developer	about.c:71

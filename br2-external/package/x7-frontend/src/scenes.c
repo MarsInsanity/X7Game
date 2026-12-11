@@ -13,6 +13,7 @@
 #include "app.h"
 #include "colors.h"
 #include "games.h"
+#include "handheld.h"
 #include "mirror.h"
 #include "motion.h"
 #include "r3d.h"
@@ -115,6 +116,22 @@ static int gather_mesh(const struct x7_mesh *m, const struct x7_pose *po,
 	return n / 3;
 }
 
+/* A system's model as it is drawn: a console whose shell is glass (the
+ * Ports R36S) in the Handheld color the console is set to (Settings >
+ * Customization > Colors, handheld.c), on every use, so a change shows the
+ * next time it is drawn (x7s_shell() does nothing when it is the same) */
+static struct x7_system *sys_model(int i)
+{
+	struct x7_system *s = games_model(i);
+	int h;
+
+	if (s && s->console.nshell) {
+		h = handheld_current();
+		x7s_shell(&s->console, handheld_color(h), handheld_opacity8(h));
+	}
+	return s;
+}
+
 /* the Home carousel camera: yaw 35, pitch 22, the centre box in lo px.
  * The fit belongs to the system, not to its place on the page: the
  * arrays are keyed by the system's own index (games_sys_index()), so a
@@ -122,7 +139,7 @@ static int gather_mesh(const struct x7_mesh *m, const struct x7_pose *po,
  * fit. */
 static const struct r3d_cam *home_cam(int i)
 {
-	struct x7_system *s = games_model(i);
+	struct x7_system *s = sys_model(i);
 	int si;
 
 	if (!s)
@@ -143,7 +160,7 @@ static const struct r3d_cam *home_cam(int i)
 /* the Game carousel camera: yaw 18, pitch 8, the media model */
 static const struct r3d_cam *game_cam(int i)
 {
-	struct x7_system *s = games_model(i);
+	struct x7_system *s = sys_model(i);
 	int si;
 
 	if (!s)
@@ -165,7 +182,7 @@ static const struct r3d_cam *game_cam(int i)
  * the media at path[0] and at the last waypoint, box 420x300 native */
 static const struct r3d_cam *launch_cam(int i)
 {
-	struct x7_system *s = games_model(i);
+	struct x7_system *s = sys_model(i);
 	int si;
 	int n = 0, cap = (int)(sizeof(fit_pts) / sizeof(fit_pts[0]));
 
@@ -359,7 +376,7 @@ static void media_item(struct r3d_item *it, struct x7_system *s, int i,
 /* the current system's step time (s), 1 when it has no model */
 float stage_total(void)
 {
-	struct x7_system *s = games_model(cur_sys);
+	struct x7_system *s = sys_model(cur_sys);
 
 	return s ? s->total : 1.0f;
 }
@@ -552,7 +569,7 @@ int build_home(struct r3d_item *items, int cap)
 		struct x7_system *s;
 		struct r3d_item *it;
 
-		s = games_model(i);
+		s = sys_model(i);
 		if (!s)
 			continue;
 		it = &items[nit++];
@@ -573,7 +590,7 @@ int build_home(struct r3d_item *items, int cap)
  * its label picture (the built-in sunset when it is not cached yet) */
 int build_game(struct r3d_item *items, int cap)
 {
-	struct x7_system *s = games_model(cur_sys);
+	struct x7_system *s = sys_model(cur_sys);
 	int nit = 0, i, i0, i1;
 
 	if (!s || !near_games(&i0, &i1))
@@ -608,7 +625,7 @@ int build_home_off(struct r3d_item *items, int cap, float t)
 		struct x7_system *s;
 		struct r3d_item *it;
 
-		s = games_model(i);
+		s = sys_model(i);
 		if (!s)
 			continue;
 		p = clamp01((t - 0.05f * fminf(fabsf(o), 1.0f)) / 0.35f);
@@ -634,7 +651,7 @@ int build_home_off(struct r3d_item *items, int cap, float t)
  * starting at t = 0.35. */
 int build_game_off(struct r3d_item *items, int cap, float t)
 {
-	struct x7_system *s = games_model(cur_sys);
+	struct x7_system *s = sys_model(cur_sys);
 	int nit = 0, i, i0, i1;
 
 	if (!s || !near_games(&i0, &i1))
@@ -657,7 +674,7 @@ int build_game_off(struct r3d_item *items, int cap, float t)
  * 0.3 s (y -= 200 lo px, 400 native: fully above the top edge). */
 int build_game_out(struct r3d_item *items, int cap, float t)
 {
-	struct x7_system *s = games_model(cur_sys);
+	struct x7_system *s = sys_model(cur_sys);
 	int nit = 0, i, i0, i1;
 
 	if (!s || !near_games(&i0, &i1))
@@ -694,7 +711,7 @@ int build_home_off2(struct r3d_item *items, int cap, float t)
 		struct x7_system *s;
 		struct r3d_item *it;
 
-		s = games_model(i);
+		s = sys_model(i);
 		if (!s)
 			continue;
 		p = clamp01((t - 0.3f -
@@ -766,7 +783,7 @@ static void stage_sounds(float t)
 
 int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 {
-	struct x7_system *s = games_model(cur_sys);
+	struct x7_system *s = sys_model(cur_sys);
 	/* static: the items keep these pointers until r3d_draw(), which
 	 * runs after build_stage() has returned */
 	static struct x7_pose pose;

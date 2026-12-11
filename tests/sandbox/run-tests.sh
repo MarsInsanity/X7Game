@@ -9,6 +9,8 @@ set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=$REPO/br2-external/package/x7-sandbox/src/x7-sandbox.c
+PCSRC=$REPO/br2-external/package/x7-sandbox/src/x7-portcfg.c
+MKELF=$HERE/mkelf.py
 LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
 DATA=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S05x7data
 GAMES=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S90x7games
@@ -35,19 +37,317 @@ else
 	cat "$WORK/host.err"
 	bad "host build"
 fi
+if gcc -std=gnu11 -Wall -Wextra -O2 -o "$WORK/esc-probe" "$HERE/esc.c" 2> "$WORK/host.err" &&
+   gcc -std=gnu11 -Wall -Wextra -O2 -DX7P_NO_DROP -o "$WORK/x7-portcfg" "$PCSRC" 2>> "$WORK/host.err" &&
+   ! [ -s "$WORK/host.err" ]; then
+	ok "host build of x7-portcfg, no warnings"
+else
+	cat "$WORK/host.err"
+	bad "host build of x7-portcfg"
+fi
 echo "== MIPS cross-compile -Wall -Wextra =="
 if have_mips; then
-	if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -O2 -mips32r2 \
-		-o "$WORK/x7-sandbox-mips" "$SRC" 2> "$WORK/mips.err" &&
-	   ! [ -s "$WORK/mips.err" ]; then
-		ok "mipsel build, no warnings"
-	else
-		cat "$WORK/mips.err"
-		bad "mipsel build"
-	fi
+	for f in "$SRC" "$PCSRC"; do
+		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -O2 -mips32r2 \
+			-o "$WORK/mips.out" "$f" 2> "$WORK/mips.err" &&
+		   ! [ -s "$WORK/mips.err" ]; then
+			ok "mipsel build of $(basename "$f"), no warnings"
+		else
+			cat "$WORK/mips.err"
+			bad "mipsel build of $(basename "$f")"
+		fi
+	done
+	rm -f "$WORK/mips.out"
 else
 	x7_skip "the MIPS build - no mipsel-linux-gnu-gcc"
 fi
+
+# --- x7-portcfg: a port's config.json, strictly ---------------------------
+echo "== x7-portcfg =="
+P=$WORK/pc
+PC=$WORK/x7-portcfg
+# mkport <id> <type> <binary> [extra JSON members]: a port that is valid
+# but for what the test changes afterwards (the files on the card)
+mkport() {	# writes $P/roms/ports/<id>
+	local id=$1 type=$2 bin=$3 extra=${4:-} d=$P/roms/ports/$1
+	rm -rf "$d"
+	mkdir -p "$d/$(dirname "$bin")"
+	if [ "$type" = libretro ]; then
+		python3 "$MKELF" "$d/$bin" lib
+	else
+		python3 "$MKELF" "$d/$bin" exec
+	fi
+	printf '{"schema_version": 1, "id": "%s", "name": "Port %s", "launcher": "%s.sh",
+ "launch": {"type": "%s", "binary": "%s"%s}}\n' "$id" "$id" "$id" "$type" "$bin" "$extra" \
+		> "$d/config.json"
+}
+pc() {	# pc <id>: runs it; pcrc, pcout (a hang fails, never waits: 124)
+	pcout=$(timeout 20 "$PC" --root "$P" "$1" 2>&1)
+	pcrc=$?
+}
+pc_ok() {	# pc_ok <id> <what the output must hold, one line each> <name>
+	pc "$1"
+	local miss
+	miss=$(printf '%s\n' "$2" | while IFS= read -r l; do
+		printf '%s\n' "$pcout" | grep -qxF -- "$l" || echo "$l"; done)
+	if [ "$pcrc" = 0 ] && [ -z "$miss" ] && printf '%s\n' "$pcout" | grep -qx 'result=ok'; then
+		ok "$3"
+	else
+		echo "rc=$pcrc"; printf '%s\n' "$pcout"; echo "missing: $miss"
+		bad "$3"
+	fi
+}
+pc_bad() {	# pc_bad <id> <rc 1|2> <text in reason=> <name>
+	pc "$1"
+	if [ "$pcrc" = "$2" ] && printf '%s\n' "$pcout" | grep -q "^reason=.*$3"; then
+		ok "$4: $(printf '%s\n' "$pcout" | sed -n 's/^reason=//p')"
+	else
+		echo "rc=$pcrc"; printf '%s\n' "$pcout"
+		bad "$4"
+	fi
+}
+# a config.json of the test's own: pc_json <id> <text>
+pc_json() { mkdir -p "$P/roms/ports/$1"; printf '%s' "$2" > "$P/roms/ports/$1/config.json"; }
+
+mkport doom libretro prboom_libretro.so ', "content": "data/doom1.wad"}, "required_file_sets": [["data/doom1.wad"], ["data/doom.wad"]], "setup_guide": "Copy\nthe WAD", "setup_guide_url": "https://example.org/doom"'
+# (the members after "binary" close the launch object themselves)
+sed -i 's/}}$/}/' "$P/roms/ports/doom/config.json"
+mkdir -p "$P/roms/ports/doom/data"
+echo wad > "$P/roms/ports/doom/data/doom1.wad"
+pc_ok doom 'id=doom
+name=Port doom
+type=libretro
+binary=prboom_libretro.so
+content=data/doom1.wad
+argc=0
+setup_guide=Copy the WAD
+setup_guide_url=https://example.org/doom' "a valid libretro port: every field, one line each"
+rm "$P/roms/ports/doom/data/doom1.wad"
+pc_bad doom 2 "game files missing" "no complete file set: missing (2)"
+printf '%s\n' "$pcout" | grep -qx 'missing=data/doom1.wad' &&
+	ok "...and which file the set still needs" || bad "missing= lines"
+echo wad > "$P/roms/ports/doom/data/doom.wad"
+pc doom
+[ "$pcrc" = 2 ] && printf '%s\n' "$pcout" | grep -qx 'missing=data/doom1.wad' &&
+	ok "a set complete, but the content named is not there: missing (2)" ||
+	bad "content missing beside a complete set (rc $pcrc)"
+mkport sets native prog ', "args": []}, "required_file_sets": [["a.dat", "b.dat"], ["c.dat"]], "x": {'
+pc sets
+[ "$pcrc" = 2 ] && [ "$(printf '%s\n' "$pcout" | grep '^missing=')" = "missing=c.dat" ] &&
+	ok "the most complete set is the one reported (c.dat, not a.dat b.dat)" ||
+	{ printf '%s\n' "$pcout"; bad "the set reported (rc $pcrc)"; }
+: > "$P/roms/ports/sets/c.dat"
+pc sets
+[ "$pcrc" = 0 ] && ok "the second set complete: ok" || bad "the second set (rc $pcrc)"
+
+mkport cave native bin/cave.mipsel ', "args": ["--data", "$(id) ; x", "two words"]'
+pc_ok cave 'type=native
+binary=bin/cave.mipsel
+argc=3
+arg=--data
+arg=$(id) ; x
+arg=two words' "a valid native port: its arguments as they are, in order"
+python3 "$MKELF" "$P/roms/ports/cave/bin/cave.mipsel" mips1
+pc cave
+[ "$pcrc" = 0 ] && ok "a MIPS I program runs on a MIPS32r2 core" || bad "MIPS I (rc $pcrc)"
+for k in be elf64 n32 r6 x86; do
+	python3 "$MKELF" "$P/roms/ports/cave/bin/cave.mipsel" $k
+	pc_bad cave 3 "launch.binary" "a $k binary: not for this console (3)"
+	printf '%s\n' "$pcout" | grep -qx 'result=arch' || bad "$k: result=arch"
+done
+python3 "$MKELF" "$P/roms/ports/cave/bin/cave.mipsel" short
+pc_bad cave 1 "not an ELF" "a cut-off header: damaged (1)"
+rm -f "$P/roms/ports/cave/bin/cave.mipsel"
+mkfifo "$P/roms/ports/cave/bin/cave.mipsel"
+pcout=$(timeout 5 "$PC" --root "$P" cave 2>&1)
+pcrc=$?
+[ "$pcrc" = 1 ] && printf '%s\n' "$pcout" | grep -q '^reason=launch.binary is not a plain file' &&
+	ok "a FIFO as the binary: refused at once, not waited on" ||
+	{ printf '%s\n' "$pcout"; bad "a FIFO as the binary (rc $pcrc)"; }
+# (gone at once: a shell redirection to a FIFO would wait for a reader)
+rm -f "$P/roms/ports/cave/bin/cave.mipsel"
+mkport fifo native a.out
+rm "$P/roms/ports/fifo/config.json"
+mkfifo "$P/roms/ports/fifo/config.json"
+pcout=$(timeout 5 "$PC" --root "$P" fifo 2>&1)
+pcrc=$?
+[ "$pcrc" = 1 ] && printf '%s\n' "$pcout" | grep -q '^reason=config.json is not a plain file' &&
+	ok "a FIFO as config.json: refused at once" ||
+	{ printf '%s\n' "$pcout"; bad "a FIFO as config.json (rc $pcrc)"; }
+rm -rf "$P/roms/ports/fifo"
+printf '#!/bin/sh\necho hi\n' > "$P/roms/ports/cave/bin/cave.mipsel"
+pc_bad cave 1 "not an ELF" "a script as the binary is refused"
+mkport doom2 libretro core.so
+python3 "$MKELF" "$P/roms/ports/doom2/core.so" exec
+pc_bad doom2 1 "shared library" "a core that is not a shared object"
+
+# the id: the folder's, and the rule
+mkport good native a.out
+for id in Good .. . -x a..b x. "$(printf 'a%.0s' $(seq 33))" "a b" 'a/b' ''; do
+	pc "$id"
+	[ "$pcrc" = 1 ] && printf '%s\n' "$pcout" | grep -q '^reason=the id' ||
+		{ [ "$pcrc" = 64 ] && case "$id" in ''|-*) true ;; *) false ;; esac; } ||
+		{ echo "rc=$pcrc"; printf '%s\n' "$pcout"; bad "the id '$id'"; continue; }
+	ok "the id '$id' is refused"
+done
+mkport other native a.out
+sed -i 's/"id": "other"/"id": "good"/' "$P/roms/ports/other/config.json"
+pc_bad other 1 "id is not the folder name" "an id that is not its folder's"
+pc_bad nothere 1 "no port folder" "no such port"
+
+# paths out of the folder, and links
+for b in ../good/a.out /bin/sh 'a\\b' 'x//y' './a.out' 'bin/' "$(printf 'a\001b')"; do
+	mkport bad native a.out
+	sed -i "s|\"binary\": \"a.out\"|\"binary\": \"$(printf '%s' "$b" | sed 's/[|&]/\\&/g')\"|" \
+		"$P/roms/ports/bad/config.json"
+	pc_bad bad 1 "launch.binary\|config.json" "the binary path '$b' is refused"
+done
+mkport lnk native bin/prog
+ln -sf /bin/ls "$P/roms/ports/lnk/bin/prog"
+pc_bad lnk 1 "link" "a binary that is a link out of the folder"
+mkport lnk native bin/prog
+mv "$P/roms/ports/lnk/bin" "$WORK/elsewhere-bin"
+ln -s "$WORK/elsewhere-bin" "$P/roms/ports/lnk/bin"
+pc_bad lnk 1 "link" "a folder on the way that is a link"
+rm -rf "$WORK/elsewhere-bin"
+mkport lnk2 libretro core.so ', "content": "game/x.dat"}, "required_file_sets": [["game/x.dat"]]'
+sed -i 's/}}$/}/' "$P/roms/ports/lnk2/config.json"
+ln -s /etc "$P/roms/ports/lnk2/game"
+pc_bad lnk2 1 "link" "a required file through a link"
+mkport real native a.out
+ln -s real "$P/roms/ports/linked"
+pc_bad linked 1 "link" "a port folder that is a link"
+mkport cfgl native a.out
+mv "$P/roms/ports/cfgl/config.json" "$WORK/cfgl.json"
+ln -s "$WORK/cfgl.json" "$P/roms/ports/cfgl/config.json"
+pc_bad cfgl 1 "link" "a config.json that is a link"
+
+# the file itself: size, encoding, strict JSON
+mkport big native a.out
+{ printf '{"id": "big", "name": "B", "launch": {"type": "native", "binary": "a.out"}, "pad": "'
+  head -c 70000 /dev/zero | tr '\0' x; printf '"}\n'; } > "$P/roms/ports/big/config.json"
+pc_bad big 1 "larger than 64 KiB" "an oversized config.json"
+J='"name": "J", "launch": {"type": "native", "binary": "a.out"}'
+jbad() {	# jbad <text after the id member> <reason text> <name>
+	mkport j native a.out
+	pc_json j "{\"id\": \"j\", $1"
+	pc_bad j 1 "$2" "$3"
+}
+jbad "$J, \"name\": \"twice\"}" "same name twice" "a duplicate key"
+jbad "$J,}" "member without a name" "a trailing comma"
+jbad "$J} // more" "more after the end" "a comment after the object"
+jbad "$J}}" "more after the end" "a second closing brace"
+jbad "$J, \"x\": \"$(printf '\377')\"}" "not UTF-8" "bytes that are not UTF-8"
+jbad "$J, \"x\": \"$(printf '\300\257')\"}" "not UTF-8" "an overlong UTF-8 slash"
+jbad "$J, \"x\": \"a$(printf '\t')b\"}" "control character" "a raw tab in a string"
+jbad "$J, \"x\": \"\\u0000\"}" "NUL" "an escaped NUL"
+jbad "$J, \"x\": \"\\ud800\"}" "surrogate" "half a surrogate pair"
+jbad "$J, \"x\": $(printf '[%.0s' $(seq 20))$(printf ']%.0s' $(seq 20))}" "16 levels" "20 levels deep"
+jbad "$J, \"x\": 01}" "" "a number with a leading zero"
+jbad "$J, \"x\": tru}" "unknown word" "a misspelt true"
+jbad "\"name\": \"bad\\nname\", \"launch\": {\"type\": \"native\", \"binary\": \"a.out\"}}" \
+	"name" "a name with a line break"
+jarch() {	# jarch <text after the id member> <reason text> <name>: status 3
+	mkport j native a.out
+	pc_json j "{\"id\": \"j\", $1"
+	pc_bad j 3 "$2" "$3"
+}
+jarch "$J, \"schema_version\": 2}" "schema_version" "schema_version 2: not for this console (3)"
+jarch "\"name\": \"J\", \"launch\": {\"type\": \"shell\", \"binary\": \"a.out\"}}" \
+	"launch.type" "a launch type that is neither: not for this console (3)"
+jbad "\"name\": \"J\", \"launch\": {\"binary\": \"a.out\"}}" "no launch.type" "no launch type: damaged (1)"
+jbad "\"name\": \"J\", \"launch\": {\"type\": \"native\", \"binary\": \"a.out\", \"args\": [\"a\\nb\"]}}" \
+	"launch.args" "an argument with a line break"
+jbad "\"name\": \"J\", \"launch\": {\"type\": \"native\", \"binary\": \"a.out\", \"args\": [$(printf '"a",%.0s' $(seq 9))\"a\"]}}" \
+	"more than 8" "ten arguments"
+mkport j native a.out
+printf '{"id": "j", "name": "J", "launch": {"type": "native", "binary": "a.out"}}\0' \
+	> "$P/roms/ports/j/config.json"
+pc_bad j 1 "NUL" "a NUL byte in the file"
+mkport j native a.out
+printf '\357\273\277{"id": "j", "name": "J\\u00e9 \\ud83d\\ude00", "launch": {"type": "native", "binary": "a.out"}, "setup_guide_url": "javascript:alert(1)"}' \
+	> "$P/roms/ports/j/config.json"
+pc j
+[ "$pcrc" = 0 ] && printf '%s\n' "$pcout" | grep -qx "name=Jé 😀" &&
+	! printf '%s\n' "$pcout" | grep -q '^setup_guide_url=' &&
+	ok "a byte order mark, escapes decoded to UTF-8, a URL that is not http(s) left out" ||
+	{ printf '%s\n' "$pcout"; bad "BOM / escapes / URL (rc $pcrc)"; }
+# several ports in one run: each in a port= ... end= block, exactly a
+# single run's lines and status; hidden folders and media left out
+mkdir -p "$P/roms/ports/.hidden" "$P/roms/ports/media" "$P/roms/ports/$(printf 'nl\nname')"
+lout=$(timeout 20 "$PC" --root "$P" --list 2>&1)
+lrc=$?
+want=$(cd "$P/roms/ports" && ls -A | grep -v -e '^\.' -e '^media$' | grep -c .)
+# (the folder with a line break counts twice in ls's lines, once as a port)
+want=$((want - 1))
+got=$(printf '%s\n' "$lout" | grep -c '^port=')
+[ "$lrc" = 0 ] && [ "$got" = "$want" ] && [ "$(printf '%s\n' "$lout" | grep -c '^end=')" = "$want" ] &&
+	! printf '%s\n' "$lout" | grep -qx -e 'port=.hidden' -e 'port=media' &&
+	printf '%s\n' "$lout" | grep -qx 'port=nl?name' &&
+	ok "--list: one block per port folder ($got), hidden and media left out, a line break shown as ?" ||
+	{ printf '%s\n' "$lout" | grep -e '^port=' -e '^end='; bad "--list ($lrc, $got of $want)"; }
+block_of() {	# the lines between port=$1 and its end=, the end line too
+	printf '%s\n' "$lout" | awk -v id="$1" '$0 == "port=" id { on = 1; next }
+		on { print } on && /^end=/ { exit }'
+}
+same=1
+for id in doom sets cave j linked; do
+	pc "$id"
+	[ "$(block_of "$id")" = "$(printf '%s\nend=%s' "$pcout" "$pcrc")" ] ||
+		{ same=0; echo "--- $id: block"; block_of "$id"; echo "--- single"; printf '%s\n' "$pcout"; }
+done
+[ "$same" = 1 ] && ok "--list: each block is the single run's answer and status" ||
+	bad "--list blocks differ from single runs"
+lout=$(timeout 20 "$PC" --root "$P" doom nothere cave 2>&1)
+lrc=$?
+[ "$lrc" = 0 ] && [ "$(printf '%s\n' "$lout" | grep -e '^port=' -e '^end=' | tr '\n' ' ')" = \
+	"port=doom end=2 port=nothere end=1 port=cave end=1 " ] &&
+	ok "several ids: their blocks in the order given" ||
+	{ printf '%s\n' "$lout"; bad "several ids ($lrc)"; }
+timeout 20 "$PC" --root "$P" $(seq 257) > /dev/null 2>&1
+[ $? = 64 ] && ok "257 ids: refused (at most 256)" || bad "257 ids"
+timeout 20 "$PC" --root "$P" doom --list > /dev/null 2>&1
+[ $? = 64 ] && ok "--list among ids: bad usage" || bad "--list among ids"
+for a in --list-all -x --root -- -; do
+	timeout 20 "$PC" --root "$P" "$a" > /dev/null 2>&1
+	[ $? = 64 ] && ok "a single id '$a': bad usage, never an option in disguise" ||
+		bad "the single id '$a'"
+done
+# a folder named like an option: --list shows it, as a damaged port
+mkdir -p "$P/roms/ports/--list"
+lout=$(timeout 20 "$PC" --root "$P" --list 2>&1)
+printf '%s\n' "$lout" | awk '$0 == "port=--list" { on = 1; next } on && /^end=/ { print; exit }' |
+	grep -qx 'end=1' && ok "a folder named --list is listed as damaged (its id is no id)" ||
+	bad "a folder named --list"
+rmdir "$P/roms/ports/--list"
+# a list of thousands of short strings must not reserve the rest of the
+# file for each (the address space is capped to catch it)
+mkport many native a.out
+{ printf '{"id": "many", "name": "M", "launch": {"type": "native", "binary": "a.out"}, "x": ['
+  for i in $(seq 1 4000); do printf '"a",'; done; printf '"a"]}'; } > "$P/roms/ports/many/config.json"
+mout=$( (ulimit -v 30000; timeout 20 "$PC" --root "$P" many 2>&1) )
+mrc=$?
+[ "$mrc" = 0 ] && ok "4000 short strings in a 64 KiB file: parsed in a small address space" ||
+	{ printf '%s\n' "$mout"; bad "many short strings (rc $mrc)"; }
+mkdir -p "$WORK/many/roms/ports"
+for i in $(seq 1 257); do mkdir "$WORK/many/roms/ports/p$i"; done
+lout=$(timeout 60 "$PC" --root "$WORK/many" --list 2>&1)
+[ "$(printf '%s\n' "$lout" | grep -c '^port=')" = 256 ] &&
+	[ "$(printf '%s\n' "$lout" | tail -n 1)" = "truncated=1" ] &&
+	ok "--list stops at 256 ports and says so" || bad "--list over 256"
+rm -rf "$WORK/many" "$P/roms/ports/$(printf 'nl\nname')"
+lout=$(timeout 20 "$PC" --root "$WORK/nowhere" --list 2>&1)
+[ $? = 0 ] && [ -z "$lout" ] && ok "--list without roms/ports: no ports" || bad "--list, no folder"
+
+# no answer line ever holds a control character (each is one field)
+for id in doom cave j; do
+	pc "$id"
+	if printf '%s' "$pcout" | LC_ALL=C grep -q "$(printf '[\001-\011\013-\037\177]')"; then
+		bad "$id: a control character in the answer"
+	else
+		ok "$id: the answer has no control character"
+	fi
+done
 
 # --- the scripts parse in every shell the console or a PC may use --------
 echo "== sh -n =="
@@ -106,6 +406,7 @@ sed -e "s|/usr/share/|@USRSHARE@|g" \
 	-e "s|^UA_BOOT=.*|UA_BOOT=$T/boot/x7game|" \
 	-e "s|^SANDBOX=.*|SANDBOX=$T/bin/stub-sandbox|" \
 	-e "s|^RELEASE=.*|RELEASE=$T/release|" \
+	-e "s|^PORTCFG=.*|PORTCFG=$WORK/x7-portcfg|" \
 	"$LAUNCH" > "$T/x7-launch"
 for v in UA_BOOT SANDBOX RELEASE; do
 	grep -q "^$v=$T" "$T/x7-launch" || bad "could not move $v in the test copy"
@@ -137,7 +438,8 @@ cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch.cfg" \
 	"$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch-fixed.cfg" \
 	"$T/usrshare/x7game/"
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
-printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
+# pidof: nothing runs, unless the test says a game does
+printf '#!/bin/sh\ntest -e "%s/pidof-yes"\n' "$T" > "$T/bin/pidof"
 chmod +x "$T/bin/stub-sandbox" "$T/bin/stub-retroarch" "$T/bin/mountpoint" "$T/bin/pidof"
 LOGF=$T/share/system/logs/last-game.log
 
@@ -688,6 +990,232 @@ lrc=$?
 	ok "child=1: a game in PCSX4All still starts" ||
 	{ cat "$T/out"; bad "child=1: the PCSX4All game did not start (rc $lrc)"; }
 rm -f "$T/boot/x7game/security"
+port_dry_runs
+}
+
+# --- x7-launch --port (docs/PORTS-PLAN.md) ---------------------------------
+PT=$T/share/roms/ports
+mkdir -p "$PT"
+# the ports on the test card: a libretro one with its content, a native
+# one with arguments, one whose game files are missing, one whose program
+# is not for the console
+mkp() {	# mkp <id> <type> <binary> <elf kind> [members after "binary"]
+	rm -rf "${PT:?}/$1"
+	mkdir -p "$PT/$1/$(dirname "$3")"
+	python3 "$MKELF" "$PT/$1/$3" "$4"
+	printf '{"id": "%s", "name": "Port %s", "launch": {"type": "%s", "binary": "%s"%s}}' \
+		"$1" "$1" "$2" "$3" "${5:-}" > "$PT/$1/config.json"
+}
+mkp lr libretro core.so lib ', "content": "data/game.dat"'
+mkdir -p "$PT/lr/data"
+: > "$PT/lr/data/game.dat"
+mkp nat native bin/nat exec ', "args": ["--data", "$(id) ; x"]'
+mkp miss native prog exec '}, "required_file_sets": [["data/need.dat"]], "x": {'
+mkp x86 native prog x86
+mkp tbl native bin/tbl exec
+# X7 Game's table of what each run.sh sets (the image's, here the test's)
+cat > "$T/usrshare/x7game/ports.txt" <<'EOF'
+# the test's table
+tbl	cwd=gamedata
+tbl  home=home
+tbl	mkdir=home/.cfg
+tbl	env=FOO={port}/data
+tbl	env=TWO=a b
+   # a comment, indented
+tbl	args=-b game.dcb *
+nat	args=-x never
+other	env=NOT=mine
+tblx	env=NOT=mine
+EOF
+launch_port() {	# launch_port <id> [env...]; sets lrc
+	local id=$1
+	shift
+	rm -f "$T/args" "$T/env" "$T/run/x7-port.cfg" "$T/run/x7-emu.port" "$T/run/x7-app.pid"
+	timeout 20 env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" "$@" $LSH "$T/x7-launch" --port "$id" \
+		> "$T/out" 2>&1
+	lrc=$?
+}
+port_cfg_has() {	# every line of $1 in /run/x7-port.cfg
+	printf '%s\n' "$1" | while IFS= read -r l; do
+		grep -qxF -- "$l" "$T/run/x7-port.cfg" 2>/dev/null ||
+			{ echo "x7-port.cfg lacks: $l"; exit 1; }
+	done
+}
+port_refused() {	# port_refused <rc> <id> <log text> <name>
+	if [ "$lrc" = "$1" ] && ! [ -f "$T/args" ] && ! [ -e "$T/run/x7-emu.port" ] &&
+	   grep -q -- "X7 Game: port $2: not started: .*$3" "$LOGF"; then
+		ok "$4 (exit $1)"
+	else
+		echo "rc=$lrc"; cat "$T/out"; cat "$LOGF" 2>/dev/null
+		bad "$4"
+	fi
+}
+SV=$T/share/saves/ports
+port_dry_runs() {
+	echo "-- x7-launch --port --"
+	launch_port lr
+	if [ "$lrc" = 0 ] && args_are "--port
+libretro
+--ra-config
+user
+--
+lr
+core.so
+data/game.dat" && port_cfg_has "config_save_on_exit = \"false\"
+savefile_directory = \"$SV/lr\"
+savestate_directory = \"$SV/lr\"
+screenshot_directory = \"$SV/lr/screenshots\"
+system_directory = \"$PT/lr\"
+core_options_path = \"$SV/lr/retroarch-core-options.cfg\"
+cheat_database_path = \"$SV/lr/cheats\"
+rgui_browser_directory = \"$PT/lr\"
+cache_directory = \"/tmp\"" && ! grep -q '^input_menu_toggle' "$T/run/x7-port.cfg"; then
+		ok "a libretro port: RetroArch in the box, its folders, the menu as for games"
+	else
+		cat "$T/out"; cat "$T/run/x7-port.cfg" 2>/dev/null; bad "a libretro port (rc $lrc)"
+	fi
+	[ "$(cat "$T/run/x7-emu.port" 2>/dev/null)" = "$(printf 'id=lr\ntype=libretro')" ] &&
+		[ -s "$T/run/x7-app.pid" ] && ! [ -e "$T/run/x7-emu.app" ] &&
+		ok "/run/x7-emu.port says id and type, the pid is written, no x7-emu.app" ||
+		bad "the run files of a port"
+	grep -qx "X7 Game: port lr (libretro): Port lr" "$LOGF" &&
+		ok "the log names the port" || bad "the log's first line for a port"
+	[ -f "$T/share/system/retroarch/retroarch.cfg" ] &&
+		ok "the user's RetroArch config is checked (made) as for games" ||
+		bad "no user RetroArch config made"
+
+	launch_port lr X7_SAVE_PROFILE=kid
+	[ "$lrc" = 0 ] && args_are "--port
+libretro
+--saves-profile
+kid
+--ra-config
+user
+--
+lr
+core.so
+data/game.dat" && port_cfg_has "savefile_directory = \"$T/share/saves-kid/ports/lr\"
+$LOCK" && ok "a libretro port with a save profile: the child's folders, the menu shut" ||
+		{ cat "$T/run/x7-port.cfg" 2>/dev/null; bad "libretro port, save profile (rc $lrc)"; }
+	printf 'version=1\nchild=1\n' > "$T/boot/x7game/security"
+	launch_port lr
+	[ "$lrc" = 0 ] && port_cfg_has "savefile_directory = \"$SV/lr\"
+$LOCK" && ok "child=1, nothing listed: the port starts, its menu shut" ||
+		bad "libretro port in child mode (rc $lrc)"
+	rm -f "$T/boot/x7game/security"
+
+	launch_port nat
+	[ "$lrc" = 0 ] && args_are '--port
+native
+--
+nat
+bin/nat
+--data
+$(id) ; x' && ! [ -e "$T/run/x7-port.cfg" ] &&
+		ok "a native port: its program and arguments as they are, no RetroArch config" ||
+		bad "a native port (rc $lrc)"
+	[ "$(cat "$T/run/x7-emu.port" 2>/dev/null)" = "$(printf 'id=nat\ntype=native')" ] &&
+		ok "/run/x7-emu.port for a native port" || bad "x7-emu.port (native)"
+	launch_port nat X7_SAVE_PROFILE=kid
+	[ "$lrc" = 0 ] && grep -qx -- --saves-profile "$T/args" &&
+		ok "a native port with a save profile: --saves-profile" || bad "native, profile"
+	launch_port tbl
+	[ "$lrc" = 0 ] && args_are "--port
+native
+--cwd
+gamedata
+--home
+home
+--mkdir
+home/.cfg
+--env
+FOO=$PT/tbl/data
+--env
+TWO=a b
+--
+tbl
+bin/tbl
+-b
+game.dcb
+*" && ok "the table: its settings for this port only, {port} filled in, its arguments unglobbed" ||
+		bad "the table's settings (rc $lrc)"
+	grep -q "X7 Game: port tbl: X7 Game's settings: cwd=gamedata" "$LOGF" &&
+		ok "the table's settings are in the log" || bad "the log of the table's settings"
+
+	# a game already running: exit 4, nothing touched - the running
+	# port's /run/x7-emu.port stays
+	launch_port lr
+	printf 'id=running\ntype=native\n' > "$T/run/x7-emu.port"
+	: > "$T/pidof-yes"
+	rm -f "$T/args"
+	timeout 20 env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" $LSH "$T/x7-launch" --port nat \
+		> "$T/out" 2>&1
+	lrc=$?
+	rm -f "$T/pidof-yes"
+	[ "$lrc" = 4 ] && ! [ -f "$T/args" ] &&
+		[ "$(cat "$T/run/x7-emu.port")" = "$(printf 'id=running\ntype=native')" ] &&
+		ok "a port started while a game runs: exit 4, the running port's /run/x7-emu.port kept" ||
+		{ cat "$T/out"; bad "a second start (rc $lrc)"; }
+
+	# refusals: nothing started, said in the log, no x7-emu.port (also
+	# not the last port's)
+	for id in Bad ../lr a..b x. -x "$(printf 'a%.0s' $(seq 33))"; do
+		printf 'id=lr\ntype=libretro\n' > "$T/run/x7-emu.port"
+		rm -f "$T/args"
+		timeout 20 env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" $LSH "$T/x7-launch" --port "$id" \
+			> "$T/out" 2>&1
+		lrc=$?
+		port_refused 7 "$id" "the id" "the id '$id'"
+	done
+	launch_port x86
+	port_refused 7 x86 "launch.binary: not a 32-bit" "a port whose program is not MIPS"
+	launch_port nothere
+	port_refused 7 nothere "no port folder" "a port that is not on the card"
+	launch_port miss
+	port_refused 8 miss "game files missing: data/need.dat" "a port without its game files"
+	rm -f "$WORK/x7-portcfg.away"
+	mv "$WORK/x7-portcfg" "$WORK/x7-portcfg.away"
+	launch_port lr
+	mv "$WORK/x7-portcfg.away" "$WORK/x7-portcfg"
+	port_refused 7 lr "could not be checked" "no x7-portcfg: refused, not started unchecked"
+
+	# child mode: the parent's lists, as for a game (system "ports",
+	# game "ports/<id>")
+	sec() { printf "$1" > "$T/boot/x7game/security"; }
+	sec 'version=1\nchild=1\nblock_sys=ports\n'
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "child mode, the Ports system blocked"
+	sec 'version=1\nchild=1\nmode=block\n  block_game=ports/nat\r\nblock_game=ports/lr\n'
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "child mode, this port blocked (CRLF, blanks)"
+	sec 'version=1\nchild=1\nblock_game=ports/lr\nblock_game=nes/ports/nat\n'
+	launch_port nat
+	[ "$lrc" = 0 ] && ok "child mode, another port blocked: this one starts" ||
+		bad "child mode block list (rc $lrc)"
+	sec 'version=1\nchild=1\nmode=allow\nallow_game=ports/lr\n'
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "child mode allow: a port not listed"
+	launch_port lr
+	[ "$lrc" = 0 ] && ok "child mode allow: the listed port starts" || bad "allow_game (rc $lrc)"
+	sec 'version=1\nchild=1\nmode=allow\nallow_sys=ports\nallow_hide_game=ports/nat\n'
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "child mode allow: the system, this port hidden"
+	launch_port lr
+	[ "$lrc" = 0 ] && ok "child mode allow: the system allowed, its other ports start" ||
+		bad "allow_sys (rc $lrc)"
+	sec 'version=1\nchild=0\nblock_sys=ports\n'
+	launch_port nat
+	[ "$lrc" = 0 ] && ok "child=0: the lists do not apply" || bad "child=0 (rc $lrc)"
+	launch_port nat X7_SAVE_PROFILE=kid
+	port_refused 6 nat "not available in child mode" "a save profile is child mode: the lists apply"
+	rm -f "$T/boot/x7game/security"
+	mkdir "$T/boot/x7game/security"
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "an unreadable security file lets no port through"
+	rmdir "$T/boot/x7game/security"
+	launch_port nat X7_SAVE_PROFILE=kid
+	[ "$lrc" = 0 ] && ok "a save profile, no security file: nothing listed, the port starts" ||
+		bad "profile without a security file (rc $lrc)"
 }
 
 # shell and awk: dash with GNU awk and mawk, then BusyBox's own ash and awk
