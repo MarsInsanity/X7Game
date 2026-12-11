@@ -256,7 +256,7 @@ is RetroArch's `x7fb` driver, in
 
 ### Assets ready to use
 
-**`assets/models/`**: 25 consoles and 25 cartridges or other media, plus a
+**`assets/models/`**: 26 consoles and 26 cartridges or other media, plus a
 system file per system. `assets/models/README.md` has all the conventions.
 - **Format:** OBJ + MTL. Centimetres, Y up, the front faces +Z,
   counter-clockwise triangles, and flat RGB565 colours.
@@ -274,6 +274,18 @@ system file per system. `assets/models/README.md` has all the conventions.
   (CPS-1, CPS-2, Neo Geo)") has the classic single-game cabinet; both take
   the same game board, in the same way. `games.c`'s `model_id()` does the
   mapping. `neogeo` has its own models.
+- **Ports:** `ports`, for games ported to the handheld itself, is the R36S
+  in transparent purple, and its media is a microSD card that slides into
+  the TF1 slot on the right side, label towards the screen.
+  - The folder name is the model id, so `model_id()` needs no change.
+    `systems.txt` has no ports system yet; adding it, and how a port is
+    started, are the frontend's and the owner's to decide.
+  - Its shell is glass. `mkmodels.py` now packs the glass and glow bits into
+    `.x7s` files as well (they were only in `.x7m`), so `r3d` draws the
+    shell see-through in the game list, as on the settings page; `shelf.c`
+    already calls `r3d_flush_glass()`. The other systems pack byte for byte
+    as before. Not yet seen on the device.
+  - It is 450 triangles, the handheld limit.
 - **Combined models:** `segacd` carries a Genesis on top, and `sega32x` is
   the 32X plugged into a Genesis. Both reuse `consoles/megadrive.obj`.
 - **Triangle limits:** consoles 600, handhelds 450, media 250; `sega32x` is

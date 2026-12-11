@@ -1,0 +1,83 @@
+# X7 Game model colours: every one an exact RGB565 colour
+newmtl c_101421
+Kd 0.062745 0.078431 0.129412
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_181821
+Kd 0.094118 0.094118 0.129412
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_212029
+Kd 0.129412 0.125490 0.160784
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_313039
+Kd 0.192157 0.188235 0.223529
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_4A82EF
+Kd 0.290196 0.509804 0.937255
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_52C75A
+Kd 0.321569 0.780392 0.352941
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+# glow: drawn at full brightness, not shaded
+newmtl e_52DBEF
+Kd 0.321569 0.858824 0.937255
+Ke 0.321569 0.858824 0.937255
+Ka 0 0 0
+Ks 0 0 0
+illum 0
+
+# glass: drawn last, both sides, far to near, blended (d = opacity)
+newmtl g_7359DE_4
+Kd 0.450980 0.349020 0.870588
+Ka 0 0 0
+Ks 0 0 0
+d 0.500
+illum 4
+
+newmtl c_949EAD
+Kd 0.580392 0.619608 0.678431
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_A5AAB5
+Kd 0.647059 0.666667 0.709804
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_C6C7CE
+Kd 0.776471 0.780392 0.807843
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_EF454A
+Kd 0.937255 0.270588 0.290196
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
+newmtl c_F7D339
+Kd 0.968627 0.827451 0.223529
+Ka 0 0 0
+Ks 0 0 0
+illum 1
+
