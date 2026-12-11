@@ -351,8 +351,8 @@ which is to say the parent has already entered it):
   - **Allowed games**: the review list (4.3), grouped by system.
 - **Play time**: Off, 30 min, 1 h, 1 h 30, 2 h, 3 h, and a row showing this
   round's usage ("1 h 12 m of the 2 h allowance played") and, while the
-  console is locked, the rest left. Under it, always: "The time only
-  counts while the console is on".
+  console is locked, the rest left. Under it, always: "Only time in games
+  and apps counts" (5.1; the lock screen's own line is about the rest).
 - Two short lines at the bottom: "Forgot the PIN?" and "Delete the
   security files in X7GAME/x7game on a PC." (3.6).
 
@@ -407,6 +407,18 @@ counting them would make a child's saved game end while they are reading a
 game's name. Counting starts when the emulator has been launched (`run_game`)
 and stops when it exits. An app counts as well (it is screen time too).
 
+Two stretches inside a game are **not play** and are not counted (the
+owner's decision): **the in-game FN menu** while it is up, and **standby**
+(x7-hwmon stops the game; the frontend sees it in `/run/x7-display.state`).
+The frontend holds the count for them (`sec_play_hold()`): the play up to
+the press or the standby counts, with any warning or the limit it reaches
+- reaching the limit then means no menu, FN is dropped - and counting goes
+on from where the game continues. Nothing can be dodged this way: the menu
+and the standby only stop the clock, the banners and the limit still come
+at the same played time, after the stay. A child who keeps the menu up
+forever simply does not play. The Security page says it under the Play
+time row: **"Only time in games and apps counts"**.
+
 The count is `CLOCK_MONOTONIC` time (the frontend's `now_ms()`), in one
 second ticks from the loop that already waits for the game. That loop is
 also where the limit acts, so nothing has to be added to `x7-hwmon`: the
@@ -432,19 +444,21 @@ The parent sets an **allowance** (30 min, 1 h, ...). Only time in games and
 apps counts toward it. When it is used up the console **locks**: the
 Time's-up save and exit happen (5.5), and the lock lifts **by itself** once
 the same amount of console ON-time has passed as was played - play 1 h,
-rest 1 h. Menus, the lock screen and (where the clock counts it) standby
-add up toward the rest; a powered-off console adds nothing, because the
-clock stops with it. When the rest completes, both counters start from
-nothing and a fresh allowance begins.
+rest 1 h. The rest is **all the console's ON time** while the lock is up:
+the lock screen, the menus behind it and standby (counted whole: the
+standby wait ticks it every few seconds); a powered-off console adds
+nothing, because the clock stops with it. A rest that ends during a
+standby lifts the lock when the console wakes. When the rest completes,
+both counters start from nothing and a fresh allowance begins.
 
 **No clock or date is used at all for this.** There is no "today", no
 midnight reset and no day key in the file: the counters run on the
 monotonic clock the frontend passes in, so setting the date forward or
 back changes nothing, and a console that was never given a date works
-exactly like one that was. The screens say plainly what the child can
-verify: **"The time only counts while the console is on"**, and the lock
-screen shows what is left - **"Play again in 42 min"**, counting down
-live (`sec_rest_left_s()`).
+exactly like one that was. The lock screen says plainly what the child
+can verify: **"The rest only counts while the console is on"**, and what
+is left - **"Play again in 42 min"**, counting down live
+(`sec_rest_left_s()`).
 
 One exception, and it is a different subsystem: the PIN's cool-down (3.5)
 is a wall-clock time, because a cool-down a restart could clear would be
@@ -496,7 +510,7 @@ two minutes (each once per round), and `SEC_OVER` at zero.
 5.5 describes - a state into the "Time's up" slot, a short wait, then
 `SIGTERM` (which writes the saves and config and never skips the save: only
 one is ever sent). Then the frontend returns to its own screen and shows
-the **lock screen**: "Play time is over for today", the line "The time
+the **lock screen**: "Play time is over for today", the line "The rest
 only counts while the console is on", and "Play again in 42 min" (live,
 5.2). B on that screen does not leave it (there is nothing behind it).
 

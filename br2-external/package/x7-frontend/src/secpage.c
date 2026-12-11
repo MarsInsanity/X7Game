@@ -1292,7 +1292,9 @@ static void security_build(struct page *p)
 	r = wl_choice(l, M_LIMIT, T("Play time"), limit_opts, N(limit_opts),
 		      limit_pos());
 	usage_line(r->sub, sizeof(r->sub));
-	wl_para(l, T("The time only counts while the console is on"));
+	/* what the allowance counts (docs/SECURITY.md 5.1): a game or an
+	 * app running - not the menus, not the FN menu, not standby */
+	wl_para(l, T("Only time in games and apps counts"));
 	wl_spacer(l, 16, 1);
 	/* the recovery: both "security" and the "security.tmp" a crash may
 	 * leave beside it (security.c); the second line is the start-up

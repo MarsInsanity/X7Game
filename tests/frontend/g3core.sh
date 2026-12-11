@@ -844,6 +844,71 @@ g3_ck "the play count is on the card every 30 s: cut 33 s into a game, $ps7 s ke
 	test "${ps7:-0}" -ge 30 -a "${ps7:-0}" -le 33
 unset l m o r ps7
 
+echo "-- play-time fairness: the FN menu and standby are no play; standby is rest"
+# the virtual time (ms) of the first line matching: g3_tof <tag> <pattern>
+g3_tof() {
+	sed -nE "s/^x7fe: t=([0-9]+) ms: .*$2.*/\\1/p" "$LOG/$1.err" | head -1
+}
+g3_fnt() {	# a tree for the in-game menu, child mode on, 20 s left
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	g3_sec child=1 limit_min=1
+	g3_play "played_s=$1" rest_s=0 rest_need_s=0
+	rm -f "$PGROOT/run/game.log"
+}
+# the reference: 20 s of play left, played straight through
+g3_fnt 40
+g3_srun g3secP0 "$PGROOT" "w300,w500,A,w800,A,w26000,q" X7FE_FAKE_GAME="$G3EMU"
+# the same with 3 s of play, the FN menu up 8 s, then Continue
+g3_fnt 40
+g3_srun g3secP1 "$PGROOT" "w300,w500,A,w800,A,w3000,FN,w8000,B,w26000,q" X7FE_FAKE_GAME="$G3EMU"
+# the same with standby (x7-hwmon's state file) for 8 s instead
+g3_fnt 40
+g3_srun g3secP2 "$PGROOT" "w300,w500,A,w800,A,w3000,Wstate=standby=1,w8000,Wstate=standby=0,w26000,q" \
+    X7FE_FAKE_GAME="$G3EMU"
+for v in 0 1 2; do
+	a=$(g3_tof g3secP$v 'launching'); b=$(g3_tof g3secP$v 'to the emulator: X7_OSD timer 0')
+	eval "g3lim$v=\$(( ${b:-0} - ${a:-0} ))"
+done
+g3_ck "straight play: the limit 20 s of play after the launch ($g3lim0 ms)" \
+	test "$g3lim0" -ge 19000 -a "$g3lim0" -le 23000
+g3_ck "an 8 s FN menu stay adds no play: the limit 8 s later ($g3lim1 ms)" \
+	test "$g3lim1" -ge $((g3lim0 + 7000)) -a "$g3lim1" -le $((g3lim0 + 10000))
+g3_ck "8 s of standby in a game adds no play: the limit 8 s later ($g3lim2 ms)" \
+	test "$g3lim2" -ge $((g3lim0 + 7000)) -a "$g3lim2" -le $((g3lim0 + 10000))
+g3_ck "after the menu and after standby the limit still comes: the Time's-up save, the lock" \
+	sh -c "grep -q 'pinpick lock play' '$LOG/g3secP1.err' &&
+	       grep -q 'pinpick lock play' '$LOG/g3secP2.err' &&
+	       grep -q 'to the emulator: SAVE_STATE_SLOT 10' '$LOG/g3secP1.err' &&
+	       grep -q 'to the emulator: SAVE_STATE_SLOT 10' '$LOG/g3secP2.err'"
+# the 2-minute banner after a menu stay: 125 s left of a 3 min allowance,
+# 1 s of play, the menu 10 s: the banner at about 5 s of play, 15 s in
+g3_fnt 55
+g3_sec child=1 limit_min=3
+g3_play played_s=55 rest_s=0 rest_need_s=0
+g3_srun g3secP3 "$PGROOT" "w300,w500,A,w800,A,w1000,FN,w10000,B,w8000,q" X7FE_FAKE_GAME="$G3EMU"
+a=$(g3_tof g3secP3 'launching'); b=$(g3_tof g3secP3 'to the emulator: X7_OSD timer 2')
+g3w=$(( ${b:-0} - ${a:-0} ))
+g3_ck "the 2-minute banner after a 10 s menu stay: at 5 s of play, $g3w ms after the launch (about 15000)" \
+	test "$g3w" -ge 14000 -a "$g3w" -le 17500
+# standby while the lock is up is rest, whole: a 120 s rest, 125 s of
+# standby; at the wake the lock is gone
+g3_fresh
+g3_sec child=1 limit_min=2
+g3_play played_s=120 rest_s=0 rest_need_s=120
+g3_srun g3secP4 "$PGROOT" "w800,Wstate=standby=1,w125000,Wstate=standby=0,w800,R,w300,q"
+E=$LOG/g3secP4.err
+w=$(g3_at "$E" 'standby woke'); o=$(g3_at "$E" 'pinpick lock over ok=1')
+g3_ck "standby is rest, counted whole: 125 s of it ends a 120 s rest, the lock lifts at the wake ($w < $o)" \
+	sh -c "test $w -gt 0 -a $o -gt $w && test $(g3_home_moves g3secP4) -ge 1"
+g3_ck "the lock screen's line is about the rest" \
+	grep -q 'pinpick lock play: The rest only counts while the console is on' "$E"
+g3_ck "the Security page's line under Play time is about what counts" \
+	grep -qF '[Play time] [Only time in games and apps counts]' "$LOG/g3secR1.err"
+unset a b v w g3lim0 g3lim1 g3lim2 g3w
+
 echo "-- SF1: no text game list while a PIN (or child mode) is set"
 for v in none pin child; do
 	g3_fresh

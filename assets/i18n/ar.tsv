@@ -610,7 +610,8 @@ New day	يوم جديد
 PIN	رقم PIN
 Play again in %d min	العب مرة أخرى بعد %d دقيقة
 Play time is over for today	انتهى وقت اللعب لهذا اليوم
-The time only counts while the console is on	الوقت يحسب فقط أثناء تشغيل الجهاز
+Only time in games and apps counts	يُحسب الوقت في الألعاب والتطبيقات فقط
+The rest only counts while the console is on	الراحة تحسب فقط أثناء تشغيل الجهاز
 The two PINs did not match	رمزا PIN غير متطابقين
 This arcade game needs another emulator; see last-game.log.	تحتاج لعبة الأركيد هذه إلى محاك آخر؛ راجع last-game.log.
 Try again in %d:%02d	حاول مرة أخرى بعد %d:%02d

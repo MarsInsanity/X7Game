@@ -605,7 +605,8 @@ New day	Nuevo día
 PIN	PIN
 Play again in %d min	Jugar otra vez en %d min
 Play time is over for today	El tiempo de juego de hoy se ha acabado
-The time only counts while the console is on	El tiempo solo cuenta con la consola encendida
+Only time in games and apps counts	Solo cuenta el tiempo en juegos y aplicaciones
+The rest only counts while the console is on	El descanso solo cuenta con la consola encendida
 The two PINs did not match	Los dos PIN no coinciden
 This arcade game needs another emulator; see last-game.log.	Este juego de arcade necesita otro emulador; consulta last-game.log.
 Try again in %d:%02d	Inténtalo de nuevo en %d:%02d

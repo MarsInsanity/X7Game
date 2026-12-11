@@ -642,9 +642,13 @@ void pinpick_lock_draw(void)
 	if (lockmode == PP_LOCK_PLAY) {
 		gfx_text_center(320, 76, 20, C_INK,
 				T("Play time is over for today"));
+		/* the rest is the console's ON time, standby included
+		 * (docs/SECURITY.md 5.2) */
 		gfx_text_center(320, 112, 15, C_INK2,
-				T("The time only counts while the console "
+				T("The rest only counts while the console "
 				  "is on"));
+		trace("lock play: %s",
+		      T("The rest only counts while the console is on"));
 		wait = sec_rest_left_s();
 		snprintf(buf, sizeof(buf), T("Play again in %d min"),
 			 wait >= 0 ? (wait + 59) / 60 : 0);
