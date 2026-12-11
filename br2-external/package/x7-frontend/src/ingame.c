@@ -13,7 +13,13 @@
  *   /run/x7-emu.cheats	<index> TAB <0|1> TAB <description>, per cheat
  *
  * Either may be missing (no game loaded yet).
+ *
+ * Right to left (docs/RTL-PLAN.md 1.2) the panel docks at the right: its
+ * rows, titles, counters and hints mirror; the dimmed game picture behind
+ * it and the volume / brightness pill over it do not (D6). The menu has no
+ * Left/Right of its own: Up/Down never change.
  */
+/* rtl: mirrored */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -41,6 +47,7 @@
 #include "ingame.h"
 #include "input.h"
 #include "main.h"
+#include "mirror.h"
 #include "overlay.h"
 #include "ripple.h"
 #include "security.h"
@@ -543,9 +550,12 @@ static void resume_with(struct menu *m, const char *action)
 /* ------------------------------------------------------------- drawing */
 
 /* The game's picture as it was on the screen, darkened to 40 %, under the
- * panel on the left and the hint bar */
+ * panel on the left (the right, right to left) and the hint bar */
 static void draw_background(void)
 {
+	/* the panel's columns: the picture stays as it is, only the tint's
+	 * side follows the panel */
+	const int px0 = rtl_x(0, PANEL_W), px1 = px0 + PANEL_W;
 	const uint16_t *page = fb_overlay_page();
 	const struct fb_scale *s = fb_overlay_scale();
 	/* dim and under the panel: the theme's tint (#1E1E2A in the light
@@ -585,7 +595,7 @@ static void draw_background(void)
 					     s->out_h) * 640];
 		for (x = 0; x < 640; x++) {
 			uint16_t p = src && xmap[x] >= 0 ? src[xmap[x]] : 0;
-			uint16_t (*t)[64] = x < PANEL_W ? under : dim;
+			uint16_t (*t)[64] = x >= px0 && x < px1 ? under : dim;
 
 			gfx_hi[y][x] = t[0][p >> 11] | t[1][(p >> 5) & 63] |
 				       t[2][p & 31];
@@ -615,7 +625,8 @@ static size_t fit_len(const char *s, int size, int w)
 }
 
 /* s on up to lines lines of width w, broken after a space or a slash where
- * there is one; what does not fit ends in "...". Returns the lines used */
+ * there is one; what does not fit ends in "...". Each line starts at x on
+ * the start side. Returns the lines used */
 static int draw_wrapped(int x, int top, int step, int size, uint16_t col,
 			int w, int lines, const char *s)
 {
@@ -627,7 +638,7 @@ static int draw_wrapped(int x, int top, int step, int size, uint16_t col,
 
 		if (!s[n] || line == lines - 1) {
 			gfx_text_fit(buf, sizeof(buf), size, w, s);
-			gfx_text(x, top + line * step, size, col, buf);
+			rtl_text_start(x, top + line * step, size, col, buf);
 			return line + 1;
 		}
 		for (cut = n; cut > n / 2; cut--)
@@ -639,7 +650,7 @@ static int draw_wrapped(int x, int top, int step, int size, uint16_t col,
 			break;
 		memcpy(buf, s, cut);
 		buf[cut] = 0;
-		gfx_text(x, top + line * step, size, col, buf);
+		rtl_text_start(x, top + line * step, size, col, buf);
 		for (s += cut; *s == ' '; s++)
 			;
 	}
@@ -655,21 +666,21 @@ static void draw_row(const struct menu *m, int y, int selected)
 
 	if (!selected)
 		return;
-	gfx_fill(0, y, PANEL_W, ROW_H, C_FILL);
+	gfx_fill(rtl_x(0, PANEL_W), y, PANEL_W, ROW_H, C_FILL);
 	if (m->rip_from && ripple_at(now_ms() - m->rip_from, &grow, &a))
-		ripple_paint(0, y, PANEL_W, ROW_H, 0, grow, a, C_OVL_TEXT, 0,
-			     480);
+		ripple_paint(rtl_x(0, PANEL_W), y, PANEL_W, ROW_H, 0, grow, a,
+			     C_OVL_TEXT, 0, 480);
 }
 
 static void draw_title(const char *title, int sel, int n)
 {
 	char pos[32];
 
-	gfx_text(20, 14, 16, C_OVL_TEXT2, title);
+	rtl_text_start(20, 14, 16, C_OVL_TEXT2, title);
 	/* a list longer than the screen: where we are in it */
 	if (n > SUB_ROWS && sel >= 0) {
 		snprintf(pos, sizeof(pos), "%d/%d", sel + 1, n);
-		gfx_text_right(PANEL_W - 15, 14, 16, C_OVL_TEXT2, pos);
+		rtl_text_end(PANEL_W - 15, 14, 16, C_OVL_TEXT2, pos);
 	}
 }
 
@@ -736,10 +747,13 @@ static void draw_top(struct menu *m)
 		int y = TOP_Y + i * ROW_H, it = top_item(m, i);
 
 		draw_row(m, y, i == m->top);
-		gfx_text(20, y + 14, 20, C_OVL_TEXT, m->app && it == IT_EXIT ?
-			 T("Exit App") : T(item_name[it]));
+		rtl_text_start(20, y + 14, 20, C_OVL_TEXT,
+			       m->app && it == IT_EXIT ? T("Exit App") :
+			       T(item_name[it]));
+		/* ">" is a bidi-mirrored character: right to left the text
+		 * engine draws it as "<", pointing on */
 		if (it >= IT_SAVE && it <= IT_CONTROLS)
-			gfx_text_right(PANEL_W - 15, y + 14, 20, C_OVL_TEXT, ">");
+			rtl_text_end(PANEL_W - 15, y + 14, 20, C_OVL_TEXT, ">");
 	}
 }
 
@@ -780,8 +794,8 @@ static void draw_slots(struct menu *m)
 
 	draw_title(m->page == PAGE_SAVE ? T("Save") : T("Load"), m->sel, n);
 	if (!m->pattern) {
-		gfx_text(20, SUB_Y + 14, 16, C_OVL_TEXT2,
-			 T("Not available yet"));
+		rtl_text_start(20, SUB_Y + 14, 16, C_OVL_TEXT2,
+			       T("Not available yet"));
 		return;
 	}
 	first = scroll_to(m, n);
@@ -799,7 +813,8 @@ static void draw_slots(struct menu *m)
 			snprintf(name, sizeof(name), T("Slot %d"), slot);
 		else
 			snprintf(name, sizeof(name), "%s", T("Quick save"));
-		gfx_text(20, y + 14, 20, grey ? C_OVL_TEXT3 : C_OVL_TEXT, name);
+		rtl_text_start(20, y + 14, 20, grey ? C_OVL_TEXT3 : C_OVL_TEXT,
+			       name);
 		if (m->used[slot]) {
 			localtime_r(&m->when[slot], &tm);
 			/* without a clock battery the time may never have
@@ -810,9 +825,9 @@ static void draw_slots(struct menu *m)
 				strftime(when, sizeof(when), "%d %b %H:%M",
 					 &tm);
 		}
-		gfx_text_right(PANEL_W - 15, y + 17, 15,
-			       i == m->sel ? C_OVL_TEXT :
-			       m->used[slot] ? C_OVL_HI : C_OVL_TEXT3, when);
+		rtl_text_end(PANEL_W - 15, y + 17, 15,
+			     i == m->sel ? C_OVL_TEXT :
+			     m->used[slot] ? C_OVL_HI : C_OVL_TEXT3, when);
 		/* the quick save's "slot 0", on the name's baseline (15 px
 		 * on 20) - only where it fits before the date */
 		if (!slot) {
@@ -821,9 +836,9 @@ static void draw_slots(struct menu *m)
 
 			if (x + gfx_text_width(15, s0) + 10 <=
 			    PANEL_W - 15 - gfx_text_width(15, when))
-				gfx_text(x, y + 19, 15,
-					 i == m->sel ? C_OVL_HI : C_OVL_TEXT2,
-					 s0);
+				rtl_text_start(x, y + 19, 15,
+					       i == m->sel ? C_OVL_HI :
+					       C_OVL_TEXT2, s0);
 		}
 	}
 }
@@ -840,7 +855,7 @@ static void draw_overwrite(struct menu *m)
 		int y = SUB_Y + i * ROW_H;
 
 		draw_row(m, y, i == m->sel);
-		gfx_text(20, y + 14, 20, C_OVL_TEXT, T(answer[i]));
+		rtl_text_start(20, y + 14, 20, C_OVL_TEXT, T(answer[i]));
 	}
 }
 
@@ -858,8 +873,10 @@ static void draw_no_cheats(struct menu *m)
 	char path[4200];
 	size_t n;
 
-	gfx_text(20, SUB_Y + 14, 16, C_OVL_TEXT2, T("No cheats for this game"));
-	gfx_text(20, SUB_Y + 54, 15, C_OVL_TEXT2, T("Cheat files go here:"));
+	rtl_text_start(20, SUB_Y + 14, 16, C_OVL_TEXT2,
+		       T("No cheats for this game"));
+	rtl_text_start(20, SUB_Y + 54, 15, C_OVL_TEXT2,
+		       T("Cheat files go here:"));
 	if (!m->cheat_file) {
 		snprintf(path, sizeof(path), "%s", m->retroarch ?
 			 "X7DATA/cheats/<core name>/<game>.cht" :
@@ -901,13 +918,13 @@ static void draw_cheats(struct menu *m)
 		draw_row(m, y, i == m->sel);
 		/* two lines: names often differ only at their ends */
 		if (gfx_text_width(15, c->desc) <= w)
-			gfx_text(20, y + 17, 15, C_OVL_TEXT, c->desc);
+			rtl_text_start(20, y + 17, 15, C_OVL_TEXT, c->desc);
 		else
 			draw_wrapped(20, y + 7, 20, 15, C_OVL_TEXT, w, 2,
 				     c->desc);
-		gfx_text_right(PANEL_W - 15, y + 17, 15,
-			       c->on || i == m->sel ? C_OVL_TEXT : C_OVL_TEXT2,
-			       c->on ? T("On") : T("Off"));
+		rtl_text_end(PANEL_W - 15, y + 17, 15,
+			     c->on || i == m->sel ? C_OVL_TEXT : C_OVL_TEXT2,
+			     c->on ? T("On") : T("Off"));
 	}
 }
 
@@ -955,8 +972,8 @@ static void draw_controls(struct menu *m)
 		if (line == ra && m->no_native &&
 		    !strcmp(line[i][1], "RetroArch menu"))
 			continue;
-		gfx_text(20, y, 15, C_OVL_TEXT, T(line[i][0]));
-		gfx_text_right(PANEL_W - 15, y, 15, C_OVL_HI, T(line[i][1]));
+		rtl_text_start(20, y, 15, C_OVL_TEXT, T(line[i][0]));
+		rtl_text_end(PANEL_W - 15, y, 15, C_OVL_HI, T(line[i][1]));
 		row++;
 #ifdef X7_HEADLESS
 		fprintf(stderr, " [%s]", line[i][0]);
@@ -968,14 +985,16 @@ static void draw_controls(struct menu *m)
 }
 
 /* a button and what it does, ending at x right; returns where the next one
- * to its left ends */
+ * to its left ends. Laid out left to right, then mirrored as hints.c's
+ * groups are: right to left they run from the left edge, each label left
+ * of its button */
 static int draw_hint(int right, const char *button, const char *label)
 {
 	int x = right - 25 - gfx_text_width(HINT_TEXT, label);
 
-	gfx_circle((float)x + 10, 460, 10, C_OVL_PILL);
-	gfx_text_center(x + 10, HINT_TOP, HINT_TEXT, C_INK, button);
-	gfx_text(x + 25, HINT_TOP, HINT_TEXT, C_OVL_TEXT, label);
+	gfx_circle((float)rtl_px(x + 10), 460, 10, C_OVL_PILL);
+	gfx_text_center(rtl_px(x + 10), HINT_TOP, HINT_TEXT, C_INK, button);
+	rtl_text_start(x + 25, HINT_TOP, HINT_TEXT, C_OVL_TEXT, label);
 	return x - 10;
 }
 
@@ -983,6 +1002,9 @@ static void draw_menu(struct menu *m)
 {
 	int right = 630;
 
+#ifdef X7_HEADLESS
+	gfx_drawlog_frame();	/* each menu frame is drawn whole */
+#endif
 	draw_background();
 	switch (m->page) {
 	case PAGE_TOP:		draw_top(m);		break;

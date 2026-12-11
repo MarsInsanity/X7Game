@@ -10,7 +10,12 @@
  * saves, save states, screenshots, the settings of RetroArch and PCSX4All,
  * and the clock itself. Then everything that was read from those files is
  * read again, so the frontend looks and behaves as new at once.
+ *
+ * Right to left (docs/RTL-PLAN.md): the panel and the rows' bands are
+ * symmetric; the title, the lines and the rows start at the start side,
+ * a bullet's following lines indented on that side.
  */
+/* rtl: mirrored */
 #include <stdio.h>
 #include <string.h>
 
@@ -24,6 +29,7 @@
 #include "i18n.h"
 #include "gfx.h"
 #include "input.h"
+#include "mirror.h"
 #include "motion.h"
 #include "nav.h"
 #include "reset.h"
@@ -92,7 +98,7 @@ static int wrap(const char *s, int x, int y, int w, int indent)
 			n = sizeof(line) - 1;
 		memcpy(line, s, n);
 		line[n] = 0;
-		gfx_text(x + (first ? 0 : indent), y, 15, C_INK, line);
+		rtl_text_start(x + (first ? 0 : indent), y, 15, C_INK, line);
 		y += 22;
 		first = 0;
 		s = next;
@@ -106,7 +112,8 @@ static void reset_draw(struct page *p)
 	int y, i;
 
 	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
-	gfx_text(TEXT_X, PANEL_Y + 16, 20, C_INK, T("Reset all settings?"));
+	rtl_text_start(TEXT_X, PANEL_Y + 16, 20, C_INK,
+		       T("Reset all settings?"));
 	y = PANEL_Y + 52;
 	y = wrap(T("This puts these back to what they were when the console "
 		 "was new:"), TEXT_X, y, TEXT_W, 0);
@@ -125,9 +132,10 @@ static void reset_draw(struct page *p)
 		if (i == sel) {
 			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
 				       C_SEL);
-			gfx_text(TEXT_X, ry + 7, 16, C_ACCENT, T(rows[i]));
+			rtl_text_start(TEXT_X, ry + 7, 16, C_ACCENT,
+				       T(rows[i]));
 		} else {
-			gfx_text(TEXT_X, ry + 7, 16, C_INK, T(rows[i]));
+			rtl_text_start(TEXT_X, ry + 7, 16, C_INK, T(rows[i]));
 		}
 	}
 }

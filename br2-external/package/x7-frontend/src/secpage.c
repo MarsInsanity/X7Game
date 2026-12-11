@@ -12,7 +12,14 @@
  * The depth is the stack's whole: Settings, Security, a list, a system's
  * games and the confirmation over them are NAV_DEPTH (5) pages. A row
  * that opens something here never opens it from deeper than that.
+ *
+ * Right to left (docs/RTL-PLAN.md): the lists are wlist.c's and listkit's
+ * (they mirror themselves); what this page draws itself - the removal's
+ * dialog, a system's games (their names at the start side, the switch at
+ * the end, on = the knob at the left as wlist.c's) - mirrors here. The
+ * PIN wheel is pinpick.c's.
  */
+/* rtl: mirrored */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +33,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "listkit.h"
+#include "mirror.h"
 #include "nav.h"
 #include "pinpick.h"
 #include "radio.h"
@@ -322,20 +330,24 @@ static void rm_draw(struct page *p)
 	if (extra < 0)
 		extra = 0;
 	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H + extra);
+	/* the panel and the rows' bands are symmetric; the title and the
+	 * rows at the start side, the paragraphs' box mirrored */
 	gfx_text_fit(fit, sizeof(fit), 20, hw, head);
-	gfx_text(TEXT_X, PANEL_Y + 16, 20, C_INK, fit);
-	i = gfx_text_para(TEXT_X, PANEL_Y + 56, 15, 22, TEXT_W, C_INK, p1);
+	rtl_text_start(TEXT_X, PANEL_Y + 16, 20, C_INK, fit);
+	i = gfx_text_para(rtl_x(TEXT_X, TEXT_W), PANEL_Y + 56, 15, 22, TEXT_W,
+			  C_INK, p1);
 	if (p2)
-		gfx_text_para(TEXT_X, i + 22, 15, 22, TEXT_W, C_INK, p2);
+		gfx_text_para(rtl_x(TEXT_X, TEXT_W), i + 22, 15, 22, TEXT_W,
+			      C_INK, p2);
 	for (i = 0; i < 2; i++) {
 		int ry = PANEL_Y + PANEL_H + extra - 80 + i * 36;
 
 		if (i == rm.sel) {
 			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
 				       C_SEL);
-			gfx_text(TEXT_X, ry + 7, 16, C_ACCENT, rows[i]);
+			rtl_text_start(TEXT_X, ry + 7, 16, C_ACCENT, rows[i]);
 		} else {
-			gfx_text(TEXT_X, ry + 7, 16, C_INK, rows[i]);
+			rtl_text_start(TEXT_X, ry + 7, 16, C_INK, rows[i]);
 		}
 	}
 }
@@ -674,12 +686,14 @@ static void sg_leave(struct page *p)
 	sg_free();	/* a big folder's list is not kept behind */
 }
 
-/* a switch: the track and the knob, as a settings row draws it */
+/* a switch: the track and the knob, as a settings row draws it (x the
+ * design's left edge; right to left mirrored, on = the knob at the left) */
 static void draw_switch(int x, int cy, int on, int picked)
 {
-	gfx_round_rect(x, cy - 12, 44, 24, 12,
+	gfx_round_rect(rtl_x(x, 44), cy - 12, 44, 24, 12,
 		       on ? C_FILL : picked ? C_INK2 : C_INK3);
-	gfx_circle((float)x + (on ? 32.0f : 12.0f), (float)cy, 9.0f, C_KNOB);
+	gfx_circle((float)rtl_px(x + (on ? 32 : 12)), (float)cy, 9.0f,
+		   C_KNOB);
 }
 
 /* the system's place in child mode, in the rule's words */
@@ -710,8 +724,8 @@ static void sg_draw(struct page *p)
 				    on, picked);
 			gfx_text_fit(buf, sizeof(buf), 16, tw - 44 - 12,
 				     sg.g[i].name);
-			gfx_text(SG_X0 + SR->inset, y + SR->mid_y, 16,
-				 picked ? C_ACCENT : C_INK, buf);
+			rtl_text_start(SG_X0 + SR->inset, y + SR->mid_y, 16,
+				       picked ? C_ACCENT : C_INK, buf);
 		} else {
 			/* greyed as a settings row that does nothing: only
 			 * X removes it */
@@ -720,18 +734,18 @@ static void sg_draw(struct page *p)
 
 			gfx_text_fit(buf, sizeof(buf), 16, tw,
 				     e ? e + strlen(sg.folder) + 1 : "");
-			gfx_text(SG_X0 + SR->inset, y + SR->name_y, 16, ink,
-				 buf);
+			rtl_text_start(SG_X0 + SR->inset, y + SR->name_y, 16,
+				       ink, buf);
 			gfx_text_fit(buf, sizeof(buf), 15, tw,
 				     T("Not on the card"));
-			gfx_text(SG_X0 + SR->inset, y + SR->sub_y, 15, ink,
-				 buf);
+			rtl_text_start(SG_X0 + SR->inset, y + SR->sub_y, 15,
+				       ink, buf);
 		}
 	}
 	lk_track_g(SR, (float)sg.first, sg.n, SG_X1 + 4);
 	snprintf(cnt, sizeof(cnt), i18n_ntr("%d games", sg.ng), sg.ng);
 	snprintf(buf, sizeof(buf), "%s · %s", sys_state(sg.folder), cnt);
-	gfx_text(SG_X0 + SR->inset, SG_INFO_Y, 15, C_INK2, buf);
+	rtl_text_start(SG_X0 + SR->inset, SG_INFO_Y, 15, C_INK2, buf);
 }
 
 static int sg_key(struct page *p, int k)

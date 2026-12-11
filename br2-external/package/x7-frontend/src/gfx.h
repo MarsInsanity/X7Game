@@ -72,6 +72,9 @@ extern int gfx_missing;
 int  gfx_drawlog_on(void);
 void gfx_drawlog_icon(int id, int x, int y, int w, int h, int flipped);
 void gfx_drawlog_write(const char *path);
+/* a whole frame drawn outside draw_frame() starts (the FN menu, an x7ui
+ * dialog): the log of the one before goes */
+void gfx_drawlog_frame(void);
 #endif
 /* One line of s that fits maxw px at size: its length in bytes (the
  * spaces at its end left out); *next is where the next line starts. It

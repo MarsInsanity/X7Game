@@ -4,7 +4,16 @@
  * (setmodel.h) on a shelf (shelf.h); its face is a picture on the model's
  * screen (the "image" material), drawn again when its mood changes. The
  * mini-game is flat, drawn whole every step, 30 steps a second.
+ *
+ * Right to left (docs/RTL-PLAN.md 1.3, 2.4) only its UI mirrors: the
+ * game-over panel. The R36S on its shelf and its speech bubbles (tied to
+ * the scene; their text right-aligns itself), and Charge Hop whole - the
+ * playfield, the stacks coming from the right, the player, the bolts and
+ * the HUD (battery, score, best) - are game art: they stay as they are,
+ * as an emulated game does. The title page is centred, its rules a
+ * symmetric box whose paragraphs align by their own direction.
  */
+/* rtl: mirrored */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +28,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "main.h"
+#include "mirror.h"
 #include "motion.h"
 #include "nav.h"
 #include "r3d.h"
@@ -164,6 +174,8 @@ static void face_paint(int x, int y, float s, int k, int tear)
 	float v[2 * 24];
 	int i, n;
 
+	/* rtl: placed - game art, at the scene's or the game's own place:
+	 * never mirrored */
 #define S(v)	((v) * s * g)
 	gfx_fill(x, y, (int)(FACE_W * s), (int)(FACE_H * s), lcd);
 	/* the eyes, left then right (d: the side, for the mirrored ones) */
@@ -252,6 +264,7 @@ static void face_make(int k, int tear)
 	uint16_t (*save)[640] = gfx_hi, *tmp;
 	int c[4], y;
 
+	/* rtl: placed - the model's screen picture, drawn off screen */
 	if (face_done == k * TEAR_STEPS + tear && face)
 		return;
 	if (!face)
@@ -405,6 +418,8 @@ static void bubble(int x, int y, int tx, int ty, const char *s)
 	const char *p = s, *next;
 	float tail[6], in[6];
 
+	/* rtl: placed - tied to the 3D scene, whose speakers do not move;
+	 * gfx_text_para() right-aligns a right-to-left text in it */
 	/* as wide as its longest line */
 	for (i = 0; i < n && *p; i++) {
 		char line[200];
@@ -657,6 +672,7 @@ static void stack_draw(int x, int y0, int y1, int col)
 					   RGB(0x9A, 0x9C, 0xA6);
 	int y;
 
+	/* rtl: placed - Charge Hop's playfield: game art, never mirrored */
 	for (y = y1; y > y0; y -= 24) {
 		int top = y - 22 > y0 ? y - 22 : y0;
 
@@ -676,6 +692,7 @@ static void player_draw(int cx, int cy)
 	uint16_t dark = RGB(0x2A, 0x2B, 0x33);
 	int x = cx - G_PW / 2, y = cy - G_PH / 2;
 
+	/* rtl: placed - the game's sprite: game art, never mirrored */
 	gfx_round_rect(x, y, G_PW, G_PH, 7, body);
 	face_paint(x + 5, y + 5, 30.0f / FACE_W, game_face(), 0);
 #ifdef X7_HEADLESS
@@ -704,6 +721,7 @@ static void bolt_draw(float x, float y)
 	float a[6] = { x + 4, y - 14, x - 7, y + 2, x + 1, y + 2 };
 	float b[6] = { x - 1, y - 2, x + 7, y - 2, x - 4, y + 14 };
 
+	/* rtl: placed - Charge Hop's playfield: game art, never mirrored */
 	gfx_ring(x, y, 15, 2, RGB(0xFF, 0xEC, 0xA0));
 	gfx_triangle(a, yel);
 	gfx_triangle(b, yel);
@@ -735,17 +753,18 @@ static void game_draw(void)
 	}
 	player_draw(G_PX, (int)G.y);
 	gfx_set_clip(0, 0, 640, 480);
-	/* the score, the battery */
+	/* the score, the battery: the game's HUD, game art (1.3: it stays
+	 * as it is right to left, as the game does) */
 	snprintf(buf, sizeof(buf), "%d", G.score);
 	gfx_text_center(320, 84, 48, C_INK, buf);
-	gfx_round_rect(20, 84, 44, 20, 4, C_INK3);
-	gfx_fill(64, 90, 4, 8, C_INK3);
+	gfx_round_rect(20, 84, 44, 20, 4, C_INK3);	/* rtl: same - the HUD */
+	gfx_fill(64, 90, 4, 8, C_INK3);	/* rtl: same - the HUD */
 	bw = (int)(40 * G.battery / 100);
 	if (bw > 0)
-		gfx_round_rect(22, 86, bw, 16, 3, G.battery < 20 ?
+		gfx_round_rect(22, 86, bw, 16, 3, G.battery < 20 ?	/* rtl: same - the HUD */
 			       RGB(0xEF, 0x49, 0x4A) : RGB(0x42, 0xD3, 0x7B));
 	snprintf(buf, sizeof(buf), T("Best: %d"), G.best);
-	gfx_text_right(620, 86, 16, C_INK2, buf);
+	gfx_text_right(620, 86, 16, C_INK2, buf);	/* rtl: same - the HUD */
 	if (!G.started && E.phase == PH_PLAY)
 		gfx_text_center(320, 300, 20, C_INK, T("Press A to hop"));
 	if (E.phase == PH_OVER && G.panel) {
@@ -755,12 +774,14 @@ static void game_draw(void)
 		};
 		int h = 70 + 22 + 34 * 3, T0 = (480 - h) / 2, y;
 
+		/* the game-over panel is UI: it mirrors (a symmetric box,
+		 * its text at the start side) */
 		draw_panel_chrome(90, T0, 460, h);
-		gfx_text(110, T0 + 16, 20, C_INK, G.new_best ? T("New best!") :
-			 T("Crash!"));
+		rtl_text_start(110, T0 + 16, 20, C_INK,
+			       G.new_best ? T("New best!") : T("Crash!"));
 		snprintf(buf, sizeof(buf), T("Score: %d   Best: %d"), G.score,
 			 G.best);
-		gfx_text(110, T0 + 48, 15, C_INK, buf);
+		rtl_text_start(110, T0 + 48, 15, C_INK, buf);
 		y = T0 + 80;
 		for (i = 0; i < 3; i++, y += 34) {
 			char fit[160];
@@ -768,9 +789,9 @@ static void game_draw(void)
 			gfx_text_fit(fit, sizeof(fit), 16, 400, T(rows[i]));
 			if (i == G.sel) {
 				gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-				gfx_text(110, y + 7, 16, C_ACCENT, fit);
+				rtl_text_start(110, y + 7, 16, C_ACCENT, fit);
 			} else {
-				gfx_text(110, y + 7, 16, C_INK, fit);
+				rtl_text_start(110, y + 7, 16, C_INK, fit);
 			}
 		}
 	}

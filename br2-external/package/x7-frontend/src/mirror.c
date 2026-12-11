@@ -54,6 +54,15 @@ void rtl_text_start(int x, int top, int size, uint16_t c, const char *s)
 	rtl_text_start_in(x, 0, SCREEN_W, top, size, c, s);
 }
 
+void rtl_text_end_in(int end, int left, int right, int top, int size,
+		     uint16_t c, const char *s)
+{
+	if (i18n_rtl())
+		gfx_text(left + right - end, top, size, c, s);
+	else
+		gfx_text_right(end, top, size, c, s);
+}
+
 void rtl_text_end(int right, int top, int size, uint16_t c, const char *s)
 {
 	if (i18n_rtl())
@@ -79,6 +88,13 @@ int rtl_key(int k)
 	if (!i18n_rtl())
 		return k;
 	return k == K_LEFT ? K_RIGHT : k == K_RIGHT ? K_LEFT : k;
+}
+
+int rtl_key_side(int k)
+{
+	if (!i18n_rtl())
+		return k;
+	return k == K_L2 ? K_R2 : k == K_R2 ? K_L2 : rtl_key(k);
 }
 
 const char *rtl_arrow(int next)

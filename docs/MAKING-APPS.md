@@ -381,6 +381,9 @@ pressed, then prints its name.
   Japanese characters have glyphs; others show as `?`.
 * To show your own words in the user's language, `$X7_LANG` holds it (`en`, `pt-BR`,
   `zh-CN`, `ru`, `de`, `it`, `fr`, `es`, `ja`).
+* In a language that reads right to left (Arabic, once the console offers it), the
+  dialogs mirror themselves: titles and rows start at the right, the slider and the
+  progress bar fill from the right. A script has nothing to do for it.
 * What an app prints on stdout and stderr goes to the console's `last-game.log`. Don't
   print secrets.
 * When a dialog ends, the screen is put back as it was. A script that shows dialogs
@@ -738,10 +741,28 @@ exit codes above: `X7UI_OK`, `X7UI_CANCEL`, `X7UI_DENIED`, `X7UI_ERROR`, `X7UI_S
     screen.
 * **Words:** `x7ui_tr("Cancel")` gives x7ui's own words in the user's language.
   `x7ui_lang()` and `x7ui_dark()` say which language and theme are in use.
+  `x7ui_rtl()` says whether that language reads right to left.
+
+**Right-to-left languages.** x7ui's dialogs and `x7ui_hints` mirror themselves.
+What you draw yourself is drawn where you say, so mirror it when `x7ui_rtl()` is 1,
+as the console's own pages do:
+
+* A box `w` wide at `x` goes to `640 - x - w`. Text that starts at `x` ends at
+  `640 - x` (`640 - x - x7ui_text_width(size, s)` as its `x`). Centred things stay
+  where they are.
+* Left and Right keep meaning the sides of the screen. Where your layout is
+  mirrored, a press still moves things toward the side pressed (Android does the
+  same).
+* Pictures (game art, photos, a picture of the console) are not flipped, and
+  numbers stay as they are. `x7ui_text` orders and shapes text in any script by
+  itself.
+
+The `say_hello` screen above is centred, so it needs nothing.
 
 Every name the library defines starts with `x7ui_`, so it never clashes with yours.
 It is not thread-safe: call it from one thread. `X7UI_API_VERSION` says which API
-the header describes.
+the header describes (2 added `x7ui_rtl()`; `#if X7UI_API_VERSION >= 2` keeps an
+app building against an older SDK).
 
 **What linking costs.** An app that calls one `x7ui_msgbox` is about 840 KiB bigger,
 stripped, almost all of it the font glyphs. One copy per app: `libx7ui.a` is linked

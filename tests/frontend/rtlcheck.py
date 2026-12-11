@@ -60,7 +60,132 @@ EXPECT = {
     'widgets-hide-on': 'mirrored',
     'widgets-move': 'mirrored',
     'widgets-volume': 'mirrored',
+    # B3 (Home: the carousels' slots, the list views, the shelf's end;
+    # home-home-opt also needs B5's options panel, which passes)
+    'home-home': 'mirrored',
+    'home-home-next': 'mirrored',
+    'home-home-jump': 'mirrored',
+    'home-home-opt': 'mirrored',
+    'home-game': 'mirrored',
+    'home-game-next': 'mirrored',
+    'home-game-opt': 'mirrored',
+    'lists-hlist': 'mirrored',
+    'lists-hlist-page': 'mirrored',
+    'lists-glist': 'mirrored',
+    'lists-glist-down': 'mirrored',
+    # B4: the usage pages (usage.c, storage.c, mempage.c, batpage.c), in
+    # the Settings walk and in their own (rtlwalks.sh rtl_walks_b4)
+    'settings-set-battery': 'mirrored',
+    'settings-set-memory': 'mirrored',
+    'settings-set-storage': 'mirrored',
+    'b4-bat-graph': 'mirrored',
+    'b4-bat-apps': 'mirrored',
+    'b4-bat-apps-row': 'mirrored',
+    'b4-bat-details': 'mirrored',
+    'b4-bat-options': 'mirrored',
+    'b4-st-main': 'mirrored',
+    'b4-st-main-saves': 'mirrored',
+    'b4-st-saves': 'mirrored',
+    'b4-st-saves-child': 'mirrored',
+    'b4-st-child': 'mirrored',
+    'b4-st-child-files': 'mirrored',
+    'b4-st-child-panel': 'mirrored',
+    'b4-st-games': 'mirrored',
+    'b4-st-games-2': 'mirrored',
+    'b4-st-gpanel': 'mirrored',
+    'b4-st-gconfirm': 'mirrored',
+    'b4-st-clean': 'mirrored',
+    'b4-st-photos': 'mirrored',
+    'b4-st-bios': 'mirrored',
+    'b4-mem': 'mirrored',
+    'b4-mem-sys': 'mirrored',
+    'b4-mem-procs': 'mirrored',
+    'b4-mem-procs-down': 'mirrored',
+    # B7: the FN menu (ingame.c) over a fake game
+    'fn-top': 'mirrored',
+    'fn-save': 'mirrored',
+    'fn-cheats': 'mirrored',
+    'fn-controls': 'mirrored',
+    # B7: x7ui's dialogs (tests/x7ui's walk "x7ui")
+    'x7ui-input': 'mirrored',
+    'x7ui-list': 'mirrored',
+    'x7ui-list-multi': 'mirrored',
+    'x7ui-menu': 'mirrored',
+    'x7ui-msgbox': 'mirrored',
+    'x7ui-picker': 'mirrored',
+    'x7ui-progress': 'mirrored',
+    'x7ui-slider': 'mirrored',
+    'x7ui-text': 'mirrored',
+    'x7ui-yesno': 'mirrored',
 }
+# ---- B6: the Settings pages and pickers (custpage, reset, secpage,
+# pinpick, clockpick, legal; the list pages they open inherit wlist.c).
+# The Customization pages' previews are viewcards.c's (B3): b6-cust-view,
+# -carts, -colors and the handheld row (-hand, and -hand-r: Right moves
+# the shells right on the screen, D1) pass with it.
+EXPECT.update({
+    'b6-cust-view': 'mirrored',
+    'b6-cust-carts': 'mirrored',
+    'b6-cust-colors': 'mirrored',
+    'b6-cust-hand': 'mirrored',
+    'b6-cust-hand-r': 'mirrored',
+    'b6-cust-reset': 'mirrored',
+    'b6-cust-reset-sel': 'mirrored',
+    'b6-pin-len': 'mirrored',
+    'b6-pin-len5': 'mirrored',
+    'b6-pin-wheel': 'mirrored',
+    'b6-pin-wheel2': 'mirrored',
+    'b6-pin-wheel3': 'mirrored',
+    'b6-sec-review': 'mirrored',
+    'b6-sec-remove': 'mirrored',
+    'b6-sec-remove-sel': 'mirrored',
+    'b6-sec-games': 'mirrored',
+    'b6-sec-games-off': 'mirrored',
+    'b6-langs': 'mirrored',
+    'b6-date': 'mirrored',
+    'b6-date-month': 'mirrored',
+    'b6-time': 'mirrored',
+    'b6-time-min': 'mirrored',
+    'b6-devopts': 'mirrored',
+    'b6-reset': 'mirrored',
+    'b6-reset-sel': 'mirrored',
+    'b6-lic': 'mirrored',
+    'b6-lic-down': 'mirrored',
+    'b6-attr': 'mirrored',
+})
+# ---- B2: the status bar with its clock. Left to right "10:11AM  86%" is
+# one text; right to left the time and the percent are two boxes (the
+# percent next to the battery), so that text is exempt here; the Arabic
+# tour holds their order to this one.
+EXPECT.update({
+    'b2status-clock': 'mirrored',
+    'b2status-clock-crumb': 'mirrored',
+})
+# ---- B5: the games-side pages and Apps (options, ginfo, search, apps,
+# about, egg). The Game page's panels sit over the carousel (B3; exempt
+# round them, ALLOW), the egg's game-over panel over Charge Hop (game art,
+# left to right).
+EXPECT.update({
+    'home-search': 'mirrored',
+    'b5game-info': 'mirrored',
+    'b5game-colour': 'mirrored',
+    'b5game-colour-next': 'mirrored',
+    'b5game-delete': 'mirrored',
+    'b5game-rename': 'mirrored',
+    'b5search-query': 'mirrored',
+    'b5search-results': 'mirrored',
+    'b5search-results2': 'mirrored',
+    'b5apps-grid': 'mirrored',
+    'b5apps-grid-right': 'mirrored',
+    'b5apps-grid-down': 'mirrored',
+    'b5apps-grid-sort': 'mirrored',
+    'b5apps-opt': 'mirrored',
+    'b5apps-confirm': 'mirrored',
+    'b5about-devname': 'mirrored',
+    'b5about-egg': 'mirrored',
+    'b5about-egg-title': 'mirrored',
+    'b5about-egg-over': 'mirrored',
+})
 
 # The regions that stay left to right (docs/RTL-PLAN.md 1.3), in the
 # left-to-right design's screen coordinates (x0, y0, x1, y1, why). Each is
@@ -83,13 +208,49 @@ ALLOW = {
     'home-search': [KEYBOARD],
     'home-game': [CAROUSEL_3D],
     'home-game-opt': [CAROUSEL_3D],
+    'home-home-next': [CAROUSEL_3D],
+    'home-home-jump': [CAROUSEL_3D],
+    'home-game-next': [CAROUSEL_3D],
     'lists-hlist': [SHELF_3D],
+    'lists-hlist-page': [SHELF_3D],
     'lists-glist': [SHELF_3D],
-    'settings-set-battery': [(0, 74, 640, 300,
-                              'the 3D battery: placed, not flipped')],
-    'settings-set-storage': [(0, 74, 640, 300,
-                              'Storage\'s 3D bar model: placed, not flipped')],
+    'lists-glist-down': [SHELF_3D],
 }
+
+# ---- B4: the usage pages (docs/RTL-PLAN.md 2.1, 2.5) ----
+# Battery's 3D battery: its picture's box (batpage.c PIC_X0..+PIC_W, rows
+# PIC_Y0..+PIC_H, where it floats), placed at the other side, not flipped.
+# Storage's and Memory's shelf: the bar is mirrored geometry but lit from
+# the same side (a lit object), so its shading and its shadows on the shelf
+# are not a mirror image; nor is the legend lying on the shelf (its layout
+# is mirrored inside its canvas, its letters read as they do), from the
+# scene's top (usage.c SCENE_Y) to the shelf's front edge. The front's text
+# under it is checked. The Games and Photos pages' column (storage.c
+# GAME_X, D2): the ledge and the game's model or the photo, placed, not
+# flipped, down to the hint row's band (FOOT_Y).
+BATTERY_3D = (0, 66, 188, 190, 'the 3D battery: placed, not flipped')
+USAGE_SCENE = (0, 74, 640, 326, 'the usage bar on its shelf and the legend '
+               'lying there: mirrored geometry and layout, lit and lettered '
+               'as they are')
+STORAGE_COL = (404, 74, 640, 442, 'Storage\'s Games/Photos shelf column: the '
+               'ledge and its model or photo, placed, not flipped')
+ALLOW['settings-set-battery'] = [BATTERY_3D]
+for _k in ('settings-set-storage', 'settings-set-memory', 'b4-st-main',
+           'b4-st-main-saves', 'b4-st-clean', 'b4-mem', 'b4-mem-sys'):
+    ALLOW[_k] = [USAGE_SCENE]
+for _k in ('b4-bat-graph', 'b4-bat-apps', 'b4-bat-apps-row', 'b4-bat-details',
+           'b4-bat-options'):
+    ALLOW[_k] = [BATTERY_3D]
+for _k in ('b4-st-games', 'b4-st-games-2', 'b4-st-gpanel', 'b4-st-gconfirm',
+           'b4-st-photos'):
+    ALLOW[_k] = [STORAGE_COL]
+# Battery's apps with a row picked: the hint line's ▲▼ pill (hints.c
+# draw_dpad_pill) moves to the other side but keeps ▲ before ▼ (1.3: Up
+# and Down don't turn), so its two triangles are not each other's mirror;
+# the pill's place is checked by the labels round it
+ALLOW['b4-bat-apps-row'] = [BATTERY_3D, (402, 449, 438, 471,
+                                         'the hint line\'s up/down glyph: '
+                                         'placed, its order kept')]
 # the Dark mode cards' mocks (themecards.c) on Display: each mock's battery
 # moves as a box and is not flipped, as the status bar's is not (the rows:
 # the chosen card lifted or not)
@@ -99,6 +260,82 @@ MOCK_BATTERIES = [(272, 94, 290, 114, 'the Light card mock\'s battery: '
                    'moved, not flipped')]
 for _k in ('settings-set-display', 'widgets-bright', 'widgets-autodim'):
     ALLOW[_k] = MOCK_BATTERIES
+
+# ---- B6: the Settings pages and pickers (docs/RTL-PLAN.md 1.3, 2.5) ----
+# The PIN wheel's slots (pinpick.c: from y 140, 110 high) and the time
+# picker's fields (clockpick.c: 140..310) keep their left-to-right order;
+# the licence texts are English and stay left-aligned (legal.c: from x 20,
+# up to the track's room at 626; the track itself is checked)
+PIN_WHEEL = (0, 136, 640, 254, 'the PIN wheel: a number, left to right')
+TIME_FIELDS = (0, 136, 640, 314, 'the time picker: hh : mm [AM/PM] left to '
+               'right, as a clock reads (Android\'s TimePicker)')
+LICENCE = (18, 70, 626, 456, 'the licence texts: English, left-aligned by '
+           'their own direction (the foot\'s line cut at 450 included)')
+# the Colors page's R36S pictures (viewcards.c, B3's): placed, not flipped
+HANDHELDS = (24, 206, 616, 438, 'the R36S in its shells: 3D pictures, '
+             'placed, not flipped')
+for _k in ('b6-cust-hand', 'b6-cust-hand-r'):
+    ALLOW[_k] = [HANDHELDS]
+for _k in ('b6-pin-wheel', 'b6-pin-wheel2', 'b6-pin-wheel3'):
+    ALLOW[_k] = [PIN_WHEEL]
+for _k in ('b6-time', 'b6-time-min'):
+    ALLOW[_k] = [TIME_FIELDS]
+for _k in ('b6-lic', 'b6-lic-down', 'b6-attr'):
+    ALLOW[_k] = [LICENCE]
+
+# ---- B7: the in-game menu and x7ui (docs/RTL-PLAN.md 2.6) ----
+# The FN menu's walk draws over a game picture that is its own mirror image
+# (rtlwalks.sh's rtl_prep_fn), so nothing of it needs exempting. x7ui's
+# input page has the same keyboard as Search.
+ALLOW['x7ui-input'] = [KEYBOARD]
+
+# ---- B5: the games-side pages and Apps (docs/RTL-PLAN.md 1.3, 2.4) ----
+# A typed Latin text keeps its own direction (Android's EditText): it stays
+# at the field's left with its caret. Around a panel over the Game page's
+# carousel, the 3D models (not flipped); the panel itself is checked.
+# Charge Hop is game art and stays left to right, HUD included: around
+# its game-over panel all of it; the R36S on its shelf with its bubbles;
+# the title's sprite.
+FIELD = (42, 98, 598, 134, 'the text typed: its own direction (Latin, '
+         'left to right)')
+
+
+def around(x0, y0, x1, y1, top, bottom, why, r=10):
+    """the region top..bottom outside the panel x0, y0, x1, y1, and its
+    rounded corners (radius r, draw_panel_chrome's 10), where what is
+    behind shows"""
+    return [(0, top, 640, y0, why), (0, y1, 640, bottom, why),
+            (0, y0, x0, y1, why), (x1, y0, 640, y1, why),
+            (x0, y0, x0 + r, y0 + r, why), (x1 - r, y0, x1, y0 + r, why),
+            (x0, y1 - r, x0 + r, y1, why), (x1 - r, y1 - r, x1, y1, why)]
+
+
+for _k in ('b5game-rename', 'b5search-query', 'b5search-results',
+           'b5search-results2', 'b5about-devname'):
+    ALLOW[_k] = [KEYBOARD, FIELD]
+for _k in ('b2status-clock', 'b2status-clock-crumb'):
+    ALLOW[_k] = [(380, 14, 592, 34, 'the status text: one text left to '
+                  'right, the time and the percent two boxes right to left')]
+ALLOW['b2status-clock'].append(CAROUSEL_3D)	# (on Home)
+ALLOW['b5game-colour'] = around(170, 364, 470, 408, 74, 450,
+                                'the 3D carousel round the colour page')
+ALLOW['b5game-colour-next'] = ALLOW['b5game-colour']
+ALLOW['b5game-delete'] = around(90, 138, 550, 342, 74, 446,
+                                'the 3D carousel round the delete panel')
+ALLOW['b5about-egg'] = [(0, 74, 640, 446, 'the R36S on its shelf and its '
+                         'bubbles: the 3D scene, not mirrored')]
+ALLOW['b5about-egg-title'] = [(298, 98, 342, 162, 'Charge Hop\'s sprite: '
+                               'game art')]
+ALLOW['b5about-egg-over'] = around(90, 143, 550, 337, 60, 447,
+                                   'Charge Hop\'s playfield and HUD: game '
+                                   'art, left to right as a game is')
+# Records known by the clip they were drawn under (rows clip_y0..clip_y1),
+# by snapshot: Charge Hop's playfield is drawn clipped to its shelves, so
+# a stack running under the game-over panel's edge is game art by its
+# clip, not by its box (the panel over it is checked)
+ALLOW_CLIP = {
+    'b5about-egg-over': [(70, 440, 'Charge Hop\'s playfield: game art')],
+}
 
 # The shoulder badges' letters name physical buttons (docs/RTL-PLAN.md 1.2,
 # 1.4): right to left the badge at the tab group's left end still says L,
@@ -110,10 +347,26 @@ HEADER_Y1 = 50
 fails = 0
 
 
+# A list view's game row (listview.c's meta_fit()): the " · " after the
+# stars goes last in a line that reads left to right, so that it stays
+# next to the stars once they are at the right.
+DOT = ' · '
+
+
+def ltr_text(s):
+    """no right-to-left letter in s (its own direction: left to right or
+    none)"""
+    return not any(0x0590 <= ord(c) <= 0x08FF or 0xFB1D <= ord(c) <= 0xFEFC
+                   for c in s)
+
+
 def partner_tag(r):
     """the tag a record's mirrored partner carries"""
     if r['k'] == 'T' and r['y'] < HEADER_Y1:
         return PHYSICAL.get(r['tag'], r['tag'])
+    if (r['k'] == 'T' and r['tag'].startswith(DOT) and
+            re.search(r'[A-Za-z]', r['tag']) and ltr_text(r['tag'])):
+        return r['tag'][len(DOT):] + DOT
     return r['tag']
 
 
@@ -153,7 +406,8 @@ def err(tag):
         return ''
 
 
-TRACE = re.compile(r'^x7fe: (?:t=\d+ ms: )?((?:hints |page |pick |ripple at |'
+# (x7ui's dialogs, tests/x7ui, say theirs as x7ui:)
+TRACE = re.compile(r'^x7(?:fe|ui): (?:t=\d+ ms: )?((?:hints |page |pick |ripple at |'
                    r'settings |listview pick|state |snapshot ).*)$')
 
 
@@ -174,7 +428,13 @@ def traces(tag, prefix):
         r = re.match(r'ripple at (-?\d+),(-?\d+) (\d+)x(\d+)', t)
         if r and prefix.startswith('RTLR'):
             x, y, w, h = map(int, r.groups())
-            t = 'ripple at %d,%d %dx%d' % (W - x - w, y, w, h)
+            # the keyboard stays left to right (D4): a key's press is
+            # where it is in both runs (a key: inside the keyboard's
+            # panel and narrower than any row)
+            kx0, ky0, kx1, ky1 = KEYBOARD[:4]
+            if not (x >= kx0 and x + w <= kx1 and y >= ky0 and
+                    y + h <= ky1 and w < 200):
+                t = 'ripple at %d,%d %dx%d' % (W - x - w, y, w, h)
         cur.append(t)
     return out
 
@@ -215,19 +475,25 @@ GROUP = {'T': 'T', 'P': 'P', 'I': 'I', 'F': 'I', 'R': 'R', 'C': 'C',
          'V': 'V'}
 
 
-def geometry(ltr, rtl, allow):
+def geometry(ltr, rtl, allow, clips=()):
     """(matched, total, misses): each left-to-right record's mirrored
-    partner; records in an allowed region (or its mirror) are exempt"""
+    partner; records in an allowed region (or its mirror), or drawn under
+    an allowed clip (ALLOW_CLIP), are exempt"""
     rects = allow + [mirrored_rect(r) for r in allow]
+    clipped = {(c[0], c[1]) for c in clips}
+
+    def exempt(r):
+        return inside(r, rects) or (r['cy0'], r['cy1']) in clipped
+
     pool = {}
     for r in rtl:
-        if inside(r, rects):
+        if exempt(r):
             continue
         pool.setdefault((GROUP.get(r['k']), r['tag'], r['y'], r['h']),
                         []).append(r)
     matched, total, misses = 0, 0, []
     for r in ltr:
-        if inside(r, rects):
+        if exempt(r):
             continue
         total += 1
         cand = pool.get((GROUP.get(r['k']), partner_tag(r), r['y'], r['h']),
@@ -394,8 +660,9 @@ for w in WALKS:
     for n in names:
         pairs.append((w, n, lt.get(n), rt.get(n)))
 
-# the checks are proven on a page with rows, text and icons (Settings)
-for k in ('settings-root', 'tabs-settings'):
+# the checks are proven on a page with rows, text and icons (Settings; in
+# tests/x7ui, x7ui's menu)
+for k in ('settings-root', 'tabs-settings', 'x7ui-menu'):
     if os.path.isfile(os.path.join(OUT, 'RTLL-%s.draw' % k)):
         selftest(k)
         break
@@ -418,7 +685,8 @@ for w, n, lt, rt in pairs:
         continue
     allow = ALLOW.get(key, [])
     beh = lt == rt
-    m, tot, misses = geometry(ld, rd, allow + GLOBAL)
+    m, tot, misses = geometry(ld, rd, allow + GLOBAL,
+                              ALLOW_CLIP.get(key, ()))
     a, b = ppm(lname), ppm(rname)
     px = pixel_diff(a, b, masks(ld, rd, allow)) if a and b else 1.0
     ok = beh and m == tot and px <= PIX_RATIO

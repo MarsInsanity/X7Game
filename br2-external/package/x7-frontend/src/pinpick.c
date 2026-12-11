@@ -18,7 +18,16 @@
  * (main.c's ST_LOCK) feeds it buttons and draws it. Nothing here stores
  * anything: security.c does the counting and the KDF, the wheel asks it
  * and acts on what it returns.
+ *
+ * Right to left (docs/RTL-PLAN.md 1.3): the digit wheel stays left to
+ * right - a PIN is a number, typed and read left to right like the
+ * digits on the slots - so its slots keep their places and Left/Right
+ * stay the screen's (which they are anyway on an unmirrored row). The
+ * length cards are a choice, not a number: their order mirrors (4 digits
+ * at the right) and Left/Right go through rtl_key(). The heading starts
+ * at the start side; the lock screen is centred.
  */
+/* rtl: mirrored */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -28,6 +37,7 @@
 #include "hints.h"
 #include "i18n.h"
 #include "input.h"
+#include "mirror.h"
 #include "nav.h"
 #include "pinpick.h"
 #include "security.h"
@@ -94,9 +104,11 @@ static void clear_digits(void)
 
 /* Left and Right pick the slot; Up and Down that digit, 0-9 wrapping at
  * the ends (an untouched slot starts at 0 going up, 9 going down). 1
- * when the button was the wheel's. */
+ * when the button was the wheel's. The wheel is laid out left to right in
+ * both directions: Left and Right are the screen's as they are. */
 static int wheel_move(int k)
 {
+	/* rtl: screen */
 	switch (k) {
 	case K_LEFT:
 		if (field > 0)
@@ -181,6 +193,7 @@ static void arrow(int cx, int y, int up, uint16_t c)
 {
 	int i;
 
+	/* rtl: placed - on a wheel slot, which keeps its place */
 	for (i = 0; i < ARROW_H; i++) {
 		int w = up ? i : ARROW_H - 1 - i;
 
@@ -199,8 +212,10 @@ static void draw_wheel(int top)
 		int foc = i == field, cx = x + SLOT_W / 2;
 		char buf[2];
 
+		/* rtl: same - the wheel's slots keep their order */
 		gfx_round_rect(x, top, SLOT_W, SLOT_H, 12,
 			       foc ? C_FILL : C_BORDER);
+		/* rtl: same - the wheel's slots keep their order */
 		gfx_round_rect(x + (foc ? 3 : 1), top + (foc ? 3 : 1),
 			       SLOT_W - (foc ? 6 : 2),
 			       SLOT_H - (foc ? 6 : 2), foc ? 9 : 11,
@@ -212,6 +227,7 @@ static void draw_wheel(int top)
 			buf[0] = (char)('0' + dig[i]);
 			buf[1] = '\0';
 		}
+		/* rtl: same - a digit on its slot */
 		gfx_text_center(cx, top + 32, 48, foc ? C_ACCENT
 						: dig[i] < 0 ? C_INK3 : C_INK,
 				buf);
@@ -222,7 +238,8 @@ static void draw_wheel(int top)
 }
 
 /* the length cards of setting a PIN: 4, 5 or 6 digits, 4 the suggestion
- * (len_sel picks); the question is the page's heading */
+ * (len_sel picks); the question is the page's heading. Laid out left to
+ * right, each card mirrored as a box: right to left 4 is at the right */
 static void draw_length_cards(int top)
 {
 	int total = 3 * CARD_W + 2 * CARD_GAP;
@@ -230,17 +247,17 @@ static void draw_length_cards(int top)
 
 	for (i = 0; i < 3; i++) {
 		int foc = i == len_sel;
+		int cx = rtl_x(x, CARD_W), in = foc ? 3 : 1;
 		char buf[2];
 
 		buf[0] = (char)('4' + i);
 		buf[1] = '\0';
-		gfx_round_rect(x, top, CARD_W, CARD_H, 12,
+		gfx_round_rect(cx, top, CARD_W, CARD_H, 12,
 			       foc ? C_FILL : C_BORDER);
-		gfx_round_rect(x + (foc ? 3 : 1), top + (foc ? 3 : 1),
-			       CARD_W - (foc ? 6 : 2),
-			       CARD_H - (foc ? 6 : 2), foc ? 9 : 11,
+		gfx_round_rect(rtl_x(x + in, CARD_W - 2 * in), top + in,
+			       CARD_W - 2 * in, CARD_H - 2 * in, foc ? 9 : 11,
 			       foc ? C_SEL : C_PANEL);
-		gfx_text_center(x + CARD_W / 2, top + 20, 48,
+		gfx_text_center(rtl_px(x + CARD_W / 2), top + 20, 48,
 				foc ? C_ACCENT : C_INK, buf);
 		x += CARD_W + CARD_GAP;
 	}
@@ -359,8 +376,9 @@ static int pp_key(struct page *p, int k)
 {
 	if ((flow == PP_SET && phase == 0) ||
 	    (flow == PP_CHANGE && phase == 1)) {
-		/* the length cards: Left/Right or Up/Down move, A picks */
-		switch (k) {
+		/* the length cards: Left/Right (the screen's: the cards'
+		 * order mirrors) or Up/Down move, A picks */
+		switch (rtl_key(k)) {
 		case K_LEFT:
 		case K_UP:
 			if (len_sel > 0)
@@ -411,7 +429,7 @@ static int pp_key(struct page *p, int k)
 
 static void pp_draw(struct page *p)
 {
-	gfx_text(10, 80, 20, C_INK, T(wheel_title()));
+	rtl_text_start(10, 80, 20, C_INK, T(wheel_title()));
 	if ((flow == PP_SET && phase == 0) ||
 	    (flow == PP_CHANGE && phase == 1))
 		draw_length_cards(150);

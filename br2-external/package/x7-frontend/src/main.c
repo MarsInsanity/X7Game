@@ -30,6 +30,7 @@
 #include "launch.h"
 #include "lift.h"
 #include "main.h"
+#include "mirror.h"
 #include "nav.h"
 #include "options.h"
 #include "overlay.h"
@@ -420,14 +421,16 @@ static void handle_key(int k)
 		/* the chosen view moves its own selection (views.c) */
 		if (views_key(k))
 			break;
-		/* the carousel is endless: the ends wrap round */
-		if (k == K_LEFT)
+		/* the carousel is endless: the ends wrap round. Its sideways
+		 * keys are screen directions: right to left the next system
+		 * comes from the left (docs/RTL-PLAN.md 1.4) */
+		if (rtl_key_side(k) == K_LEFT)
 			home_move(-1);
-		else if (k == K_RIGHT)
+		else if (rtl_key_side(k) == K_RIGHT)
 			home_move(1);
-		else if (k == K_L2)
+		else if (rtl_key_side(k) == K_L2)
 			home_move(-5);
-		else if (k == K_R2)
+		else if (rtl_key_side(k) == K_R2)
 			home_move(5);
 		else if (k == K_A && n > 0)
 			open_system(sel_sys);
@@ -447,11 +450,12 @@ static void handle_key(int k)
 			break;
 		if (views_key(k))
 			break;
-		if (k == K_LEFT) {
+		/* the carousel's sideways keys as on Home */
+		if (rtl_key_side(k) == K_LEFT) {
 			if (sel_game > 0)
 				sel_game--;
 			gscroll_target = sel_game;
-		} else if (k == K_RIGHT) {
+		} else if (rtl_key_side(k) == K_RIGHT) {
 			if (sel_game < cur_ngames - 1)
 				sel_game++;
 			gscroll_target = sel_game;
@@ -467,8 +471,8 @@ static void handle_key(int k)
 			gscroll_target = sel_game;
 		} else if (k == K_L2 || k == K_R2) {
 			/* jump by first letter (views.c, the list view's
-			 * jump too) */
-			views_letter_jump(k == K_R2 ? 1 : -1);
+			 * jump too), toward the shoulder's side */
+			views_letter_jump(rtl_key_side(k) == K_R2 ? 1 : -1);
 		} else if (k == K_X) {
 			open_opts(0);
 		} else if (k == K_START && cur_ngames > 0) {

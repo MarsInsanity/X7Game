@@ -13,6 +13,7 @@
 #include "app.h"
 #include "colors.h"
 #include "games.h"
+#include "mirror.h"
 #include "motion.h"
 #include "r3d.h"
 #include "scene.h"
@@ -195,6 +196,23 @@ static const struct r3d_cam *launch_cam(int i)
 	return &cam_launch[si];
 }
 
+/* right to left the carousels run the other way on the screen: the next
+ * item comes in from the left (docs/RTL-PLAN.md 1.2, Android's mirrored
+ * RecyclerView). Only the slots move: the models, their cameras and the
+ * light stay as they are (a picture of an object is not flipped). x is a
+ * lo px of the 320-wide frame */
+static float slot_x(float x)
+{
+	return rtl_on() ? 320.0f - x : x;
+}
+
+/* the screen side an item at offset o is on: +1 right, -1 left (its
+ * slide off the screen goes that way) */
+static float side_of(float o)
+{
+	return (o > 0) != (rtl_on() != 0) ? 1.0f : -1.0f;
+}
+
 /* the slot geometry of the two carousels (native px -> lo px, from the
  * mockups): x = 320 + step*o, size and centre-y interpolate centre ->
  * side by min(|o|,1) */
@@ -208,7 +226,7 @@ static void home_slot(float o, float *x, float *y, float *scale)
 	bw = 336 + (250 - 336) * t;
 	bh = 202 + (132 - 202) * t;
 	cy = 249 + (240 - 249) * t;
-	*x = (320.0f + 340.0f * o) * 0.5f;
+	*x = slot_x((320.0f + 340.0f * o) * 0.5f);
 	*y = cy * 0.5f;
 	*scale = bw / 336.0f < bh / 202.0f ? bw / 336.0f : bh / 202.0f;
 }
@@ -223,7 +241,7 @@ static void game_slot(float o, float *x, float *y, float *scale)
 	bw = 266 + (168 - 266) * t;
 	bh = 198 + (125 - 198) * t;
 	cy = 247 + (240 - 247) * t;
-	*x = (320.0f + 261.0f * o) * 0.5f;
+	*x = slot_x((320.0f + 261.0f * o) * 0.5f);
 	*y = cy * 0.5f;
 	*scale = bw / 266.0f < bh / 198.0f ? bw / 266.0f : bh / 198.0f;
 }
@@ -785,8 +803,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 					it->y += OUT_Y * p;
 					float_bob(it, o);	/* keeps floating */
 				} else {
-					it->x += (o > 0 ? OUT_X : -OUT_X) *
-						p;
+					it->x += side_of(o) * OUT_X * p;
 				}
 				r3d_bbox(it);
 			}
@@ -866,8 +883,8 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 				if (i == sel_game)
 					it->y += OUT_Y * (1.0f - p);
 				else
-					it->x += (o > 0 ? OUT_X : -OUT_X) *
-						(1.0f - p);
+					it->x += side_of(o) * OUT_X *
+						 (1.0f - p);
 				r3d_bbox(it);
 			}
 			console_vis = 0;	/* the carousel takes the screen */

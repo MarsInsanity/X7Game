@@ -8,7 +8,15 @@
  * whole into the canvas (gfx_hi) when something changed, and the canvas
  * is put on the page that was on the screen; nothing is drawn while
  * nothing changes.
+ *
+ * Right to left (docs/RTL-PLAN.md 1.2) every dialog mirrors itself as the
+ * console's pages do: titles and rows from the right, values, ticks and
+ * chevrons at the left, the slider and the progress bar from the right,
+ * scroll bars at the left; a paragraph aligns by its own direction. What an
+ * app draws itself (x7ui_fill, x7ui_text ...) is at the app's coordinates:
+ * x7ui_rtl() tells it to mirror them.
  */
+/* rtl: mirrored */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -37,6 +45,7 @@
 #include "kbd.h"
 #include "lift.h"
 #include "main.h"
+#include "mirror.h"
 #include "motion.h"
 #include "overlay.h"
 #include "ripple.h"
@@ -320,6 +329,11 @@ int x7ui_dark(void)
 	return theme_is_dark();
 }
 
+int x7ui_rtl(void)
+{
+	return rtl_on();
+}
+
 /* ------------------------------------------------------------- canvas */
 
 uint16_t *x7ui_canvas(void)
@@ -345,25 +359,27 @@ uint16_t x7ui_color(int id)
 	return C_INK;
 }
 
+/* the app's own drawing: at its coordinates, which it mirrors itself when
+ * x7ui_rtl() says so (x7ui.h) */
 void x7ui_fill(int x, int y, int w, int h, uint16_t c)
 {
-	gfx_fill(x, y, w, h, c);
+	gfx_fill(x, y, w, h, c);	/* rtl: same - the app's x */
 }
 
 void x7ui_round_rect(int x, int y, int w, int h, int r, uint16_t c)
 {
-	gfx_round_rect(x, y, w, h, r, c);
+	gfx_round_rect(x, y, w, h, r, c);	/* rtl: same - the app's x */
 }
 
 void x7ui_text(int x, int top, int size, uint16_t c, const char *utf8)
 {
-	gfx_text(x, top, size, c, utf8);
+	gfx_text(x, top, size, c, utf8);	/* rtl: same - the app's x */
 }
 
 void x7ui_text_center(int cx, int top, int size, uint16_t c,
 		      const char *utf8)
 {
-	gfx_text_center(cx, top, size, c, utf8);
+	gfx_text_center(cx, top, size, c, utf8);	/* rtl: same - the app's x */
 }
 
 int x7ui_text_width(int size, const char *utf8)
@@ -405,16 +421,20 @@ int x7ui_pill_tick(int *wait_ms)
 
 /* ------------------------------------------------------------ helpers */
 
-/* a page: the background and its title at the top left */
+/* a page: the background and its title at the top left (right, right to
+ * left). Every dialog's frame starts here, whole */
 static void page_bg(const char *title)
 {
 	char buf[256];
 
+#ifdef X7_HEADLESS
+	gfx_drawlog_frame();
+#endif
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, 480, C_BG);
 	if (title && title[0]) {
 		gfx_text_fit(buf, sizeof(buf), 20, 640 - 2 * PAD, title);
-		gfx_text(PAD, 16, 20, C_INK, buf);
+		rtl_text_start(PAD, 16, 20, C_INK, buf);
 	}
 }
 
@@ -506,16 +526,20 @@ static int lines_make(struct lines *ls, const char *text, int size, int maxw)
 	return 0;
 }
 
-static void line_draw(const struct lines *ls, int i, int x, int y, int size,
-		      uint16_t c)
+/* line i in the box x..x + w (the lines were wrapped to w): a paragraph's
+ * line, aligned by its own direction (gfx_text_para: a right-to-left line
+ * ends at the box's right edge, a left-to-right one starts at x) */
+static void line_draw(const struct lines *ls, int i, int x, int w, int y,
+		      int size, uint16_t c)
 {
 	char buf[1024];
 	int len = ls->len[i] < (int)sizeof(buf) - 1 ? ls->len[i] :
 		  (int)sizeof(buf) - 1;
 
+	/* rtl: placed - the box is the caller's, symmetric or mirrored */
 	memcpy(buf, ls->s[i], (size_t)len);
 	buf[len] = 0;
-	gfx_text(x, y, size, c, buf);
+	gfx_text_para(x, y, size, size, w, c, buf);
 }
 
 /* ------------------------------------------------------ the dialog loop */
@@ -650,7 +674,9 @@ static void rows_init(struct rows *l, const struct x7ui_item *it,
 	l->scroll = l->target;
 }
 
-/* the D-pad on the rows: 1 when the focus moved */
+/* the D-pad on the rows: 1 when the focus moved. Left/Right and L1/R1
+ * jump up and down here, not sideways: they stay as they are right to
+ * left (docs/RTL-PLAN.md 1.4, as wl_key's page jumps) */
 static int rows_key(struct rows *l, int k)
 {
 	int f = l->focus, page = rows_view(l) / l->rh;
@@ -704,7 +730,9 @@ static int rows_focus_y(const struct rows *l)
 }
 
 /* one row in the settings rows' look (wlist.c): the focused one on C_SEL
- * with its text in the accent colour */
+ * with its text in the accent colour. Laid out left to right; right to
+ * left the title is at the right, the value, tick and chevron (turned) at
+ * the left */
 static void row_draw(const struct x7ui_item *it, int fl, int y, int h,
 		     int sel)
 {
@@ -716,32 +744,32 @@ static void row_draw(const struct x7ui_item *it, int fl, int y, int h,
 		gfx_fill(0, y, 640, h, C_SEL);
 	if ((fl & RF_TICK) && it->on) {
 		iw = icon_width(ICON_CHECK, 16);
-		icon_draw(ICON_CHECK, right - iw, cy - 8, 16, ink);
+		rtl_icon(ICON_CHECK, right - iw, cy - 8, 16, ink, 0);
 		right -= iw + 12;
 	}
 	if (fl & RF_CHEVRON) {
 		iw = icon_width(ICON_CHEVRON, 16);
-		icon_draw(ICON_CHEVRON, right - iw, cy - 8, 16, ink);
+		rtl_icon(ICON_CHEVRON, right - iw, cy - 8, 16, ink, 1);
 		right -= iw + 8;
 	}
 	if (it->value && it->value[0]) {
 		gfx_text_fit(buf, sizeof(buf), 16, 240, it->value);
-		gfx_text_right(right, cy - 10, 16, sel ? C_ACCENT : C_INK2,
-			       buf);
+		rtl_text_end(right, cy - 10, 16, sel ? C_ACCENT : C_INK2, buf);
 		right -= gfx_text_width(16, buf) + 16;
 	}
 	gfx_text_fit(buf, sizeof(buf), 20, right - PAD, it->title ?
 		     it->title : "");
 	if (it->sub && it->sub[0]) {
-		gfx_text(PAD, y + 10, 20, ink, buf);
+		rtl_text_start(PAD, y + 10, 20, ink, buf);
 		gfx_text_fit(sb, sizeof(sb), 15, 640 - 2 * PAD, it->sub);
-		gfx_text(PAD, y + 36, 15, subc, sb);
+		rtl_text_start(PAD, y + 36, 15, subc, sb);
 	} else {
-		gfx_text(PAD, y + (h - 23) / 2, 20, ink, buf);
+		rtl_text_start(PAD, y + (h - 23) / 2, 20, ink, buf);
 	}
 }
 
-/* the thin bar at the right of a list taller than its room */
+/* the thin bar at the right of a list taller than its room (the left,
+ * right to left, as Android puts it) */
 static void scrollbar(int top, int total, float scroll)
 {
 	int vh = BOTTOM - top, th, ty;
@@ -757,7 +785,7 @@ static void scrollbar(int top, int total, float scroll)
 		ty = top;
 	if (ty + th > BOTTOM)
 		ty = BOTTOM - th;
-	gfx_round_rect(640 - 5, ty, 3, th, 1, C_INK3);
+	gfx_round_rect(rtl_x(640 - 5, 3), ty, 3, th, 1, C_INK3);
 }
 
 static void rows_draw(const struct rows *l, const char *empty)
@@ -822,20 +850,21 @@ static void panel_draw(struct dlg *d)
 	draw_panel_chrome(PNL_X, p->top, PNL_W, p->h);
 	if (p->title && p->title[0]) {
 		gfx_text_fit(buf, sizeof(buf), 20, PNL_TW, p->title);
-		gfx_text(PNL_X + 20, p->top + 16, 20, C_INK, buf);
+		rtl_text_start(PNL_X + 20, p->top + 16, 20, C_INK, buf);
 	}
+	/* the text: its box (PNL_X + 20 .. + PNL_TW) is symmetric */
 	for (i = 0; i < p->nl; i++)
-		line_draw(&p->text, i, PNL_X + 20, p->ry - 10 - (p->nl - i) * 22,
-			  15, C_INK);
+		line_draw(&p->text, i, PNL_X + 20, PNL_TW,
+			  p->ry - 10 - (p->nl - i) * 22, 15, C_INK);
 	for (i = 0; i < p->nrows; i++) {
 		int y = p->ry + 34 * i;
 
 		gfx_text_fit(buf, sizeof(buf), 16, PNL_TW, p->row[i]);
 		if (i == p->sel) {
 			gfx_round_rect(PNL_X + 10, y, PNL_W - 20, 30, 10, C_SEL);
-			gfx_text(PNL_X + 20, y + 7, 16, C_ACCENT, buf);
+			rtl_text_start(PNL_X + 20, y + 7, 16, C_ACCENT, buf);
 		} else {
-			gfx_text(PNL_X + 20, y + 7, 16, C_INK, buf);
+			rtl_text_start(PNL_X + 20, y + 7, 16, C_INK, buf);
 		}
 	}
 	if (p->ok_only)
@@ -1039,30 +1068,40 @@ static void input_draw(struct dlg *d)
 	gfx_round_rect(42, 98, 556, 36, 8, C_PANEL);
 	if ((in->flags & X7UI_SECRET) && s[0]) {
 		/* a dot a character, as big as a digit, the caret after the
-		 * last; as many as fit */
+		 * last; as many as fit. Left to right in either direction:
+		 * a PIN or a password is typed so (docs/RTL-PLAN.md 1.3) */
 		int i, k = chars(in->text), x = 52;
 
 		for (i = 0; i < k && x + 14 < 590; i++, x += 18)
-			gfx_circle((float)x + 7, 116.5f, 5.5f, C_INK);
-		gfx_fill(x + 2, 104, 2, 24, C_ACCENT);
+			gfx_circle((float)x + 7, 116.5f, 5.5f, C_INK);	/* rtl: same - typed left to right */
+		gfx_fill(x + 2, 104, 2, 24, C_ACCENT);	/* rtl: same - its caret */
 	} else if (s[0]) {
+		/* the text by its own direction (Android's EditText): a
+		 * Latin name stays at the left with the caret after it, a
+		 * right-to-left one reads from the right, its caret at its
+		 * left end; a long one scrolls to keep its end in view */
 		int tw = gfx_text_width(20, s);
 		int off = tw > 536 ? tw - 536 + 2 : 0;
 
 		gfx_get_clip(&c[0], &c[1], &c[2], &c[3]);
 		gfx_set_clip(42, 98, 598, 134);
-		gfx_text(52 - off, 106, 20, C_INK, s);
-		gfx_fill(52 + tw - off + 2, 104, 2, 24, C_ACCENT);
-		gfx_set_clip(c[0], c[1], c[2], c[3]);
+		if (gfx_text_is_rtl(s)) {
+			gfx_text_right(588 + off, 106, 20, C_INK, s);	/* rtl: same - the text's own direction */
+			gfx_fill(584 - tw + off, 104, 2, 24, C_ACCENT);	/* rtl: same - its caret */
+		} else {
+			gfx_text(52 - off, 106, 20, C_INK, s);	/* rtl: same - the text's own direction */
+			gfx_fill(52 + tw - off + 2, 104, 2, 24, C_ACCENT);	/* rtl: same - its caret */
+		}
+		gfx_set_clip(c[0], c[1], c[2], c[3]);	/* rtl: same - the clip as it was */
 	} else {
-		gfx_text(52, 106, 20, C_INK2, in->placeholder &&
-			 in->placeholder[0] ? in->placeholder :
-			 T("Type a name"));
+		rtl_text_start(52, 106, 20, C_INK2, in->placeholder &&
+			       in->placeholder[0] ? in->placeholder :
+			       T("Type a name"));
 	}
 	if (in->err) {
 		snprintf(msg, sizeof(msg), T("Too short (at least %d)"),
 			 in->min);
-		gfx_text(52, 148, 15, C_ACCENT, msg);
+		rtl_text_start(52, 148, 15, C_ACCENT, msg);
 	}
 	kbd_draw();
 	draw_hints(l, n, 6);
@@ -1150,16 +1189,19 @@ static void slider_draw(struct dlg *d)
 static int slider_key(struct dlg *d, int k)
 {
 	struct sliderdlg *s = d->ctx;
-	int v = s->val;
+	int v = s->val, sk = rtl_key(k);
 
 	if (k == X7UI_B)
 		return X7UI_CANCEL;
 	if (k == X7UI_A)
 		return X7UI_OK;
-	if (k == X7UI_LEFT || k == X7UI_RIGHT)
-		v += (k == X7UI_LEFT ? -1 : 1) * s->step;
+	/* screen directions (docs/RTL-PLAN.md 1.4): the knob moves toward
+	 * the side pressed, so right to left (min at the right) Right and
+	 * R1 lower the value */
+	if (sk == K_LEFT || sk == K_RIGHT)
+		v += (sk == K_LEFT ? -1 : 1) * s->step;
 	else if (k == X7UI_L1 || k == X7UI_R1)
-		v += (k == X7UI_L1 ? -10 : 10) * s->step;
+		v += rtl_dir(k == X7UI_R1) * 10 * s->step;
 	s->val = v < s->min ? s->min : v > s->max ? s->max : v;
 	return -1;
 }
@@ -1202,31 +1244,35 @@ void x7ui_progress(const char *title, const char *text, int value, int max)
 		struct lines ls;
 		int i;
 
+		/* the box bx..bx + bw is symmetric */
 		if (!lines_make(&ls, text, 16, bw)) {
 			for (i = 0; i < ls.n && i < 3; i++)
-				line_draw(&ls, i, bx, 200 - 23 * (ls.n < 3 ?
+				line_draw(&ls, i, bx, bw, 200 - 23 * (ls.n < 3 ?
 					  ls.n - 1 - i : 2 - i), 16, C_INK);
 		}
 		lines_free(&ls);
 	}
-	gfx_round_rect(bx, by, bw, bh, bh / 2, C_SURFACE);
+	gfx_round_rect(bx, by, bw, bh, bh / 2, C_SURFACE);	/* rtl: same - 60..580, symmetric */
+	/* right to left the bar fills from the right, the sweep runs the
+	 * other way and the percent is at the left */
 	if (value >= 0 && max > 0) {
 		int v = value > max ? max : value;
 		int fw = (int)((long long)bw * v / max);
+		int len = fw < bh ? bh : fw;	/* never thinner than round */
 
 		if (fw > 0)
-			gfx_round_rect(bx, by, fw < bh ? bh : fw, bh, bh / 2,
+			gfx_round_rect(rtl_x(bx, len), by, len, bh, bh / 2,
 				       C_FILL);
 		snprintf(buf, sizeof(buf), "%d%%", (int)(100LL * v / max));
-		gfx_text_right(bx + bw, by + 18, 16, C_INK2, buf);
+		rtl_text_end(bx + bw, by + 18, 16, C_INK2, buf);
 	} else {
 		/* no measure: a piece that goes to and fro */
 		long long t = now_ms() % 1600;
 		float p = t < 800 ? t / 800.0f : (1600 - t) / 800.0f;
 		int sw = bw / 4;
 
-		gfx_round_rect(bx + (int)((bw - sw) * ease_fosi(p)), by, sw,
-			       bh, bh / 2, C_FILL);
+		gfx_round_rect(rtl_x(bx + (int)((bw - sw) * ease_fosi(p)), sw),
+			       by, sw, bh, bh / 2, C_FILL);
 	}
 	draw_hints(l, n, 1);
 	x7ui_present();
@@ -1496,7 +1542,7 @@ static void pick_draw(struct dlg *d)
 	snprintf(where, sizeof(where), "%s%s%s", pk->root, pk->rel[0] ?
 		 "/" : "", pk->rel);
 	gfx_text_fit(buf, sizeof(buf), 15, 600, where);
-	gfx_text(PAD, 48, 15, C_INK2, buf);	/* the crumb's line and size */
+	rtl_text_start(PAD, 48, 15, C_INK2, buf);	/* the crumb's line and size */
 	rows_draw(&pk->rows, T("Nothing here"));
 	hints2(pk->rel[0] ? N_("BACK") : N_("CANCEL"),
 	       !it ? NULL : (pk->fl[pk->rows.focus] & RF_CHEVRON) ?
@@ -1753,6 +1799,9 @@ struct textdlg {
 
 #define TV_TOP		TOP
 #define TV_BOTTOM	440
+#define TV_W		(640 - 2 * PAD - 8)	/* the text's box: PAD from
+						   the start side, room for
+						   the scroll bar at the end */
 
 static int tv_max(const struct textdlg *t)
 {
@@ -1775,7 +1824,7 @@ static void text_draw(struct dlg *d)
 
 		if (y >= TV_BOTTOM)
 			break;
-		line_draw(&t->ls, i, PAD, y, 16, C_INK);
+		line_draw(&t->ls, i, rtl_x(PAD, TV_W), TV_W, y, 16, C_INK);
 	}
 	gfx_set_clip(0, 0, 640, 480);
 	if (t->ls.n * LH > TV_BOTTOM - TV_TOP) {
@@ -1784,7 +1833,7 @@ static void text_draw(struct dlg *d)
 		int ty = TV_TOP + (int)((float)(vh - th) * t->scroll /
 					(float)(total - vh) + 0.5f);
 
-		gfx_round_rect(640 - 5, ty, 3, th, 1, C_INK3);
+		gfx_round_rect(rtl_x(640 - 5, 3), ty, 3, th, 1, C_INK3);
 	}
 	draw_hints(l, n, 1);
 }
@@ -1792,6 +1841,8 @@ static void text_draw(struct dlg *d)
 static int text_key(struct dlg *d, int k)
 {
 	struct textdlg *t = d->ctx;
+	/* (Left/Right and L1/R1 page up and down: not sides, so the same
+	 * right to left) */
 	int page = (TV_BOTTOM - TV_TOP) / LH - 1;
 	float v = t->target;
 
@@ -1826,7 +1877,7 @@ int x7ui_text_view(const char *title, const char *text)
 
 	memset(&t, 0, sizeof(t));
 	t.title = title;
-	if (lines_make(&t.ls, text ? text : "", 16, 640 - 2 * PAD - 8)) {
+	if (lines_make(&t.ls, text ? text : "", 16, TV_W)) {
 		lines_free(&t.ls);
 		return X7UI_ERROR;
 	}
@@ -1899,7 +1950,7 @@ static void img_draw(struct dlg *d)
 		/* the themed icon's look: the accent on a surface square */
 		uint8_t *m = malloc((size_t)dw * (size_t)dh);
 
-		gfx_round_rect(x0 - 12, y0 - 12, dw + 24, dh + 24, 16,
+		gfx_round_rect(x0 - 12, y0 - 12, dw + 24, dh + 24, 16,	/* rtl: same - centred */
 			       C_SURFACE);
 		if (m) {
 			for (y = 0; y < dh; y++)
@@ -1907,7 +1958,7 @@ static void img_draw(struct dlg *d)
 					m[(size_t)y * dw + x] = im->data[
 						(size_t)(y * im->h / dh) * im->w +
 						(size_t)(x * im->w / dw)];
-			gfx_mask(x0, y0, dw, dh, C_ACCENT, m);
+			gfx_mask(x0, y0, dw, dh, C_ACCENT, m);	/* rtl: same - centred, a picture */
 			free(m);
 		}
 	} else {

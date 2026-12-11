@@ -8,6 +8,7 @@
  * are drawn in their own units (DW x DH, a card's inside at the size the
  * first card had) and scaled to the room there is (m_at()).
  */
+/* rtl: mirrored */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,7 @@
 #include "i18n.h"
 #include "icons.h"
 #include "input.h"
+#include "mirror.h"
 #include "radio.h"
 #include "ripple.h"
 #include "shelf.h"
@@ -56,12 +58,47 @@
 
 /* where the miniature's (0, 0) is on the screen, and its pixels per unit */
 static float m_ox, m_oy, m_s = 1.0f;
+/* Right to left a miniature pictures the mirrored page: it is drawn as
+ * designed and every shape then reflected about the middle of its box,
+ * m_mid (the screen x, twice: a pixel span a..a+w goes to m_mid2-a-w).
+ * 0: no reflection (left to right, or no box yet). The models in it are
+ * drawn symmetric, so the reflection leaves them as they are. */
+static float m_mid2;
 
 static void m_at(float x, float y, float s)
 {
 	m_ox = x;
 	m_oy = y;
 	m_s = s;
+	m_mid2 = 0;
+}
+
+/* the same for a miniature w units wide, reflected right to left */
+static void m_at_w(float x, float y, float s, int w)
+{
+	m_at(x, y, s);
+	if (rtl_on())
+		m_mid2 = 2 * x + (float)w * s;
+}
+
+/* a pixel span's left edge, reflected */
+static int m_px(int a, int w)
+{
+	return m_mid2 > 0 ? (int)floorf(m_mid2 - (float)a - (float)w + 0.5f) :
+	       a;
+}
+
+/* a point's x, reflected */
+static float m_pf(float x)
+{
+	return m_mid2 > 0 ? m_mid2 - x : x;
+}
+
+/* gfx_fill() at a pixel rect of the design, reflected */
+static void m_pfill(int x, int y, int w, int h, uint16_t c)
+{
+	/* rtl: placed - m_px() reflects the miniature */
+	gfx_fill(m_px(x, w), y, w, h, c);
 }
 
 static int mx(float v)
@@ -93,25 +130,30 @@ static void m_fill(int x, int y, int w, int h, uint16_t c)
 	int a, b, cw, ch;
 
 	m_box(x, y, w, h, &a, &b, &cw, &ch);
-	gfx_fill(a, b, cw, ch, c);
+	m_pfill(a, b, cw, ch, c);
 }
 
 static void m_round_rect(int x, int y, int w, int h, int r, uint16_t c)
 {
 	int a, b, cw, ch;
+	/* rtl: placed - m_px() reflects the miniature */
 
 	m_box(x, y, w, h, &a, &b, &cw, &ch);
-	gfx_round_rect(a, b, cw, ch, (int)((float)r * m_s + 0.5f), c);
+	gfx_round_rect(m_px(a, cw), b, cw, ch, (int)((float)r * m_s + 0.5f),
+		       c);
 }
 
 static void m_circle(float cx, float cy, float r, uint16_t c)
 {
-	gfx_circle(m_ox + cx * m_s, m_oy + cy * m_s, r * m_s, c);
+	/* rtl: placed - m_px() reflects the miniature */
+	gfx_circle(m_pf(m_ox + cx * m_s), m_oy + cy * m_s, r * m_s, c);
 }
 
 static void m_ring(float cx, float cy, float r, float w, uint16_t c)
 {
-	gfx_ring(m_ox + cx * m_s, m_oy + cy * m_s, r * m_s, w * m_s, c);
+	/* rtl: placed - m_px() reflects the miniature */
+	gfx_ring(m_pf(m_ox + cx * m_s), m_oy + cy * m_s, r * m_s, w * m_s,
+		 c);
 }
 
 /* ------------------------------------------------------ the miniatures */
@@ -204,15 +246,15 @@ static void ledge(int ufx0, int ux1, int uft, int ufb, int utd)
 	for (k = 0; k < td; k++) {
 		int in = sw * (k + 1) / td;	/* the end leans back */
 
-		gfx_fill(fx0 - in, ft - 1 - k, x1 - fx0 + in, 1, t);
+		m_pfill(fx0 - in, ft - 1 - k, x1 - fx0 + in, 1, t);
 	}
 	for (j = 1; j <= sw; j++) {
 		int up = j * td / sw - 1;	/* the top's edge there */
 
-		gfx_fill(fx0 - j, ft - up, 1, fb - ft + up, e);
+		m_pfill(fx0 - j, ft - up, 1, fb - ft + up, e);
 	}
-	gfx_fill(fx0, ft, x1 - fx0, fb - ft, f);
-	gfx_fill(fx0, ft, x1 - fx0, 1 + (int)(m_s / 2), hl);
+	m_pfill(fx0, ft, x1 - fx0, fb - ft, f);
+	m_pfill(fx0, ft, x1 - fx0, 1 + (int)(m_s / 2), hl);
 }
 
 /* the rows of a list (listkit.h's, a third the size), the second one
@@ -432,6 +474,7 @@ static void room_of(const struct wlist *l, int strip, struct room *r)
  * the one in use goes into was[4] */
 static void clip_in(int x0, int y0, int x1, int y1, int *was)
 {
+	/* rtl: placed - the box is the caller's */
 	gfx_get_clip(&was[0], &was[1], &was[2], &was[3]);
 	gfx_set_clip(x0 > was[0] ? x0 : was[0], y0 > was[1] ? y0 : was[1],
 		     x1 < was[2] ? x1 : was[2], y1 < was[3] ? y1 : was[3]);
@@ -439,6 +482,7 @@ static void clip_in(int x0, int y0, int x1, int y1, int *was)
 
 static void clip_back(const int *was)
 {
+	/* rtl: placed - the clip as it was */
 	gfx_set_clip(was[0], was[1], was[2], was[3]);
 }
 
@@ -458,6 +502,7 @@ static void frame(int x, int y, int w, int h, int b, uint16_t line, int *ix,
 	};
 	int was[4], i;
 
+	/* rtl: placed - the card's x is the caller's (view_cards()) */
 	for (i = 0; i < 4; i++) {
 		clip_in(band[i][0], band[i][1], band[i][2], band[i][3], was);
 		gfx_round_rect(x, y, w, h, 10, line);
@@ -478,10 +523,11 @@ static void fit(int x, int y, int bw, int bh, int w, int h)
 	float s = (float)bw / (float)w, t = (float)bh / (float)h;
 	int x0, y0, x1, y1;
 
+	/* rtl: placed - the box is the caller's; its bands symmetric */
 	if (t < s)
 		s = t;
-	m_at((float)x + ((float)bw - (float)w * s) / 2.0f,
-	     (float)y + ((float)bh - (float)h * s) / 2.0f, s);
+	m_at_w((float)x + ((float)bw - (float)w * s) / 2.0f,
+	       (float)y + ((float)bh - (float)h * s) / 2.0f, s, w);
 	x0 = mx(0);
 	y0 = my(0);
 	x1 = mx((float)w);
@@ -513,6 +559,7 @@ static void view_cards(int k, const struct room *r, int dy)
 
 		if (i == n - 1)		/* the last one ends at the margin */
 			x = r->x + r->w - cw;
+		x = rtl_x_in(x, cw, r->x, r->x + r->w);	/* the first at the start */
 		frame(x, y, cw, ch, chosen ? 3 : 1, chosen ? C_ACCENT : C_INK3,
 		      &ix, &iy, &iw, &ih);
 		clip_in(ix, iy, ix + iw, iy + ih, was);
@@ -526,12 +573,16 @@ static void view_cards(int k, const struct room *r, int dy)
 			     cw - (chosen ? iw16 + 6 : 0),
 			     T(view_names(k)[i]));
 		lw = gfx_text_width(16, name);
+		/* the check before the name: centred together, mirrored
+		 * within the card (the check is no arrow: not turned) */
 		tx = x + cw / 2 - (chosen ? (lw + iw16 + 6) / 2 : lw / 2);
 		if (chosen) {
-			icon_draw(ICON_CHECK, tx, y + ch + 7, 16, C_ACCENT);
+			icon_draw(ICON_CHECK, rtl_x_in(tx, iw16, x, x + cw),
+				  y + ch + 7, 16, C_ACCENT);
 			tx += iw16 + 6;
 		}
-		gfx_text(tx, y + ch + 6, 16, chosen ? C_ACCENT : C_INK, name);
+		gfx_text(rtl_x_in(tx, lw, x, x + cw), y + ch + 6, 16,
+			 chosen ? C_ACCENT : C_INK, name);
 	}
 }
 
@@ -591,6 +642,8 @@ static void mock_accent(int i, int x, int y, int w, int h)
 	for (d = 0; d < 2; d++) {
 		int hx = d ? x + half : x, hw = d ? w - half : half;
 
+		/* the light one at the start side */
+		hx = rtl_x_in(hx, hw, x, x + w);
 		pal = theme_preview(d, i);
 		fit(hx, y, hw, h, DW, DH);
 		mock_accent_one(0, 0, DW, DH);
@@ -705,6 +758,8 @@ static void mock_handheld(int n, int x, int y, int w, int h, int off)
 	int lead = (w - 3 * pw) / 2, mid = x + lead + pw, rel;
 	int py = y + (h - ph) / 2;
 
+	/* rtl: placed - the page's colour round the strip, the slots' order
+	 * mirrored below */
 	gfx_fill(x, y, w, py - y, C_BG);
 	gfx_fill(x, py + ph, w, y + h - py - ph, C_BG);
 	gfx_fill(x, py, lead, ph, C_BG);
@@ -712,7 +767,9 @@ static void mock_handheld(int n, int x, int y, int w, int h, int off)
 	/* the middle first: it is the one drawn first when none is kept */
 	for (rel = 0; rel <= 4; rel++) {
 		int d = rel == 0 ? 0 : (rel & 1 ? (rel + 1) / 2 : -rel / 2);
-		int px = mid + d * pw + off, s;
+		/* the next shell at the end side (right to left: Left
+		 * brings it, from the left) */
+		int px = mid + (rtl_on() ? -d : d) * pw + off, s;
 		const uint16_t *pic;
 
 		if (px + pw <= x + lead || px >= x + lead + 3 * pw)
@@ -755,7 +812,9 @@ static void big_card(int k, const struct room *r, int dy)
 		/* the shelf: as high as the card, as long as it */
 		float s = (float)ih / (float)SHELF_H;
 
-		m_at((float)ix, (float)iy, s);
+		/* reflected about the card's middle (the ledge's end at
+		 * the right) */
+		m_at_w((float)ix, (float)iy, s, (int)((float)iw / s));
 		mock_colours(0, 0, (int)((float)iw / s) + 1, SHELF_H);
 		m_at(0, 0, 1);
 	} else if (sl.page == k && sl.t < 1) {
@@ -791,7 +850,7 @@ static void swatches(int k, int y)
 	int n = kind_count(k), cur = kind_pos(k), i;
 
 	for (i = 0; i < n; i++) {
-		float cx = 320.0f + ((float)i - (float)(n - 1) / 2.0f) * 16.0f;
+		float cx = (float)rtl_px(320 + (2 * i - (n - 1)) * 8);
 
 		gfx_circle(cx, (float)y, 5.0f, k == K_ACCENT ?
 			   theme_accent_swatch(i) : handheld_color(i));
@@ -930,7 +989,8 @@ static void row_act(struct page *p, int ev, int id, int k)
 		radio_open(page == VIEW_GAMES ? "Games view" : "Systems view",
 			   view_names(page), view_count(page), view_pos(page),
 			   picked, (void *)&row_pages[page]);
-	else
+	else	/* rtl: screen - the slide comes from the side pressed
+		 * (the choice itself: wlist.c, rtl_key()) */
 		choose(page, r->pos, k == K_LEFT ? -1 : 1);
 }
 

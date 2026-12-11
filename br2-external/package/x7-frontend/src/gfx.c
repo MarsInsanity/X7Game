@@ -177,6 +177,11 @@ static void dl_frame(int ly0, int ly1)
 	if (ly0 <= 0 && ly1 >= 240)
 		dl_n = 0;
 }
+
+void gfx_drawlog_frame(void)
+{
+	dl_n = 0;
+}
 #define DL_TEXT(x, top, w, size, s)	dl_add(dl_para_x >= 0 ? 'P' : 'T', \
 					       (x), (top), (w), (size), (s))
 #define DL_COLOR(k, x, y, w, h, c)	dl_color((k), (x), (y), (w), (h), (c))

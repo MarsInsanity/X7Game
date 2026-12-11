@@ -13,7 +13,12 @@
  * Mild: slower and a shorter way; Max: one still moment, the file over
  * the lit row). The way stays well above the toast's place, and frame.c
  * draws only the rows the file moved in.
+ *
+ * Right to left the window stays as drawn (docs/RTL-PLAN.md D3): it is a
+ * picture of a computer's screen, like a model, and is not mirrored; the
+ * title and the subtitle above it are centred either way.
  */
+/* rtl: screen */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

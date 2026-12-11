@@ -32,7 +32,8 @@ has mirrored already (hints.c's glyphs, drawn at M(x)) carries
 /* rtl: placed */ in its body: its x and shapes are then the caller's.
 
 In every file, opted in or not, it flags double mirroring: an rtl_* call
-inside the arguments of a component that mirrors itself (lk_*, wl_*,
+inside the arguments of a component that mirrors itself (listkit's
+drawing: lk_var_back, lk_var_track, lk_track(_g), lk_row_back(_g); wl_*,
 usage_list_*, draw_hints, draw_panel_chrome, themecards_draw, stars_draw).
 
 Exit 1 when anything is flagged.
@@ -67,8 +68,9 @@ CALLS = {
     'icon_draw': (1, None, 'start'),
     'icon_draw_flipped': (1, None, 'start'),
 }
-SELF_MIRRORING = re.compile(r'\b(lk_\w+|wl_\w+|usage_list_\w+|draw_hints|'
-                            r'draw_panel_chrome|themecards_draw|'
+SELF_MIRRORING = re.compile(r'\b(lk_(?:var_back|var_track|track_g|track|'
+                            r'row_back_g|row_back)|wl_\w+|usage_list_\w+|'
+                            r'draw_hints|draw_panel_chrome|themecards_draw|'
                             r'stars_draw)\s*\(')
 CALL_RE = re.compile(r'\b(%s)\s*\(' % '|'.join(sorted(CALLS, key=len,
                                                        reverse=True)))

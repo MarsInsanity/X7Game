@@ -5,7 +5,12 @@
  * The colours a user picked for a game are never changed here except by
  * "Reset cartridge colors": the mode only decides what the games without a
  * choice of their own show (colors.c).
+ *
+ * Right to left (docs/RTL-PLAN.md): the pages are lists (wlist.c mirrors
+ * them) and viewcards.c's previews; the reset's dialog mirrors its title,
+ * rows and paragraph box here.
  */
+/* rtl: mirrored */
 #include <stdio.h>
 #include <string.h>
 
@@ -16,6 +21,7 @@
 #include "gfx.h"
 #include "i18n.h"
 #include "input.h"
+#include "mirror.h"
 #include "nav.h"
 #include "radio.h"
 #include "ui.h"
@@ -406,10 +412,15 @@ static void reset_draw(struct page *p)
 
 	if (extra < 0)
 		extra = 0;
+	/* the panel and the rows' bands are symmetric about the middle; the
+	 * title and the rows start at the start side, the paragraphs' box
+	 * is mirrored (each paragraph aligns by its own direction in it) */
 	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H + extra);
-	gfx_text(TEXT_X, PANEL_Y + 16, 20, C_INK, T("Reset cartridge colors?"));
-	gfx_text_para(TEXT_X, gfx_text_para(TEXT_X, PANEL_Y + 56, 15, 22,
-					    TEXT_W, C_INK, p1) + 22,
+	rtl_text_start(TEXT_X, PANEL_Y + 16, 20, C_INK,
+		       T("Reset cartridge colors?"));
+	gfx_text_para(rtl_x(TEXT_X, TEXT_W),
+		      gfx_text_para(rtl_x(TEXT_X, TEXT_W), PANEL_Y + 56, 15, 22,
+				    TEXT_W, C_INK, p1) + 22,
 		      15, 22, TEXT_W, C_INK, p2);
 	for (i = 0; i < 2; i++) {
 		int ry = PANEL_Y + PANEL_H + extra - 80 + i * 36;
@@ -417,9 +428,10 @@ static void reset_draw(struct page *p)
 		if (i == sel) {
 			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
 				       C_SEL);
-			gfx_text(TEXT_X, ry + 7, 16, C_ACCENT, T(rows[i]));
+			rtl_text_start(TEXT_X, ry + 7, 16, C_ACCENT,
+				       T(rows[i]));
 		} else {
-			gfx_text(TEXT_X, ry + 7, 16, C_INK, T(rows[i]));
+			rtl_text_start(TEXT_X, ry + 7, 16, C_INK, T(rows[i]));
 		}
 	}
 }

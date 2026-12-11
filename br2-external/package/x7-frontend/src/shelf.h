@@ -44,8 +44,14 @@ struct shelf_look {
 	 * starts a little in from the column's left edge, where a narrow
 	 * sliver of its end shows */
 	int end;
-	int end_inset;		/* frame px from the column's left edge */
+	int end_inset;		/* frame px from the column's left edge (its
+				   right edge with end_right) */
 	int end_cut;		/* the frame row the page covers it from */
+	/* the ledge mirrored for a right-to-left page (docs/RTL-PLAN.md
+	 * D2): built into the left wall, its end at the column's right,
+	 * leaning back to the right. The geometry is mirrored, not the
+	 * picture: the model and the light stay as they are */
+	int end_right;
 	/* the model's shadows on the shelf (the soft one and the contact
 	 * one), times this; 0: their own strength (1). The Storage page's
 	 * light look softens them, its bar being long and low */
@@ -78,6 +84,9 @@ struct shelf {
 	 * fits (columns face_x0..face_x1, rows panel_top..face_y1) */
 	float ex, slant, ybot;
 	int face_x0, face_x1, face_y1;
+	/* mirrored (look.end_right): the plane x = mx the ledge is reflected
+	 * about, where the column's middle meets the front */
+	float mx;
 	struct shelf_look look;
 
 	/* the pictures of the shelf, w x (240 - y0) RGB565: the current
@@ -155,6 +164,12 @@ const struct shelf_look *shelf_look_theme(uint16_t page, float legend_gap);
  * end inset frame px from the column's left edge, the page covering the
  * ledge from frame row cut down */
 const struct shelf_look *shelf_look_end(uint16_t page, int inset, int cut);
+/* the same with the end on the column's left (right 0, as
+ * shelf_look_end()) or right side (right 1: a right-to-left page, the
+ * inset from the column's right edge; the front's text box face_x0 ..
+ * face_x1 is then left of the end) */
+const struct shelf_look *shelf_look_end_side(uint16_t page, int inset,
+					     int cut, int right);
 
 /* A model posed to stand on a shelf: a copy of its mesh leaning back lean
  * degrees (about x), then turned turn degrees (about y), its lowest

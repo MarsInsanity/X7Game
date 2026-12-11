@@ -602,5 +602,11 @@ void fb_overlay_snapshot(const char *name)
 	if (f)
 		fclose(f);
 	free(pix);
+	/* X7FE_DRAWLOG: what the FN menu's last frame drew (rtlcheck.py) */
+	if (getenv("X7FE_OUT") && getenv("X7FE_OUT")[0] && gfx_drawlog_on()) {
+		snprintf(path, sizeof(path), "%s/%s.draw", getenv("X7FE_OUT"),
+			 name);
+		gfx_drawlog_write(path);
+	}
 }
 #endif

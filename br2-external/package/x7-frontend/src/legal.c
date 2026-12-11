@@ -6,7 +6,13 @@
  *
  * The text is wrapped once when a page opens: a line is a stretch of its
  * paragraph's text (no copy), with its height from the top of the text.
+ *
+ * Right to left (docs/RTL-PLAN.md 1.3): the texts are English in every
+ * language and read left to right, so they stay left-aligned (their own
+ * paragraph direction); only the scroll track moves, to the left edge as
+ * the lists' does.
  */
+/* rtl: mirrored */
 #include <math.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -19,6 +25,7 @@
 #include "gfx.h"
 #include "input.h"
 #include "legal.h"
+#include "mirror.h"
 #include "nav.h"
 #include "wlist.h"
 
@@ -395,12 +402,16 @@ static void draw_text(struct page *p)
 		memcpy(buf, ln->s, (size_t)len);
 		buf[len] = 0;
 		if (ln->style == P_HEAD) {
+			/* rtl: same - English text, left to right */
 			gfx_text(TEXT_X, y, 16, C_ACCENT, buf);
 		} else if (ln->style == P_BULLET) {
 			if (ln->first)
+				/* rtl: same - English text, left to right */
 				gfx_text(TEXT_X, y, 15, C_INK, "-");
+			/* rtl: same - English text, left to right */
 			gfx_text(BULLET_X, y, 15, C_INK, buf);
 		} else {
+			/* rtl: same - English text, left to right */
 			gfx_text(TEXT_X, y, 15, C_INK, buf);
 		}
 	}
@@ -412,7 +423,7 @@ static void draw_text(struct page *p)
 			th = 24;
 		ty = top + (int)((float)(vh - th) * scr / max_scroll(p) +
 				 0.5f);
-		gfx_round_rect(635, ty, 3, th, 1, C_INK3);
+		gfx_round_rect(rtl_x(635, 3), ty, 3, th, 1, C_INK3);
 	}
 	gfx_set_clip(0, 0, 640, 480);
 }

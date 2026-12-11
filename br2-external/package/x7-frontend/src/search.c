@@ -3,7 +3,15 @@
  * search - the Search / Rename page (state ST_SEARCH): the query, its
  * matching and ranking over the game lists, the results, the keyboard
  * handling and the drawing of the page.
+ *
+ * Right to left (docs/RTL-PLAN.md 2.4): the title, the placeholder and the
+ * result rows (names at the right, systems and the count at the left)
+ * mirror; the field is symmetric, and the typed text follows its own
+ * direction (Android's EditText): a Latin query stays at the left with
+ * its caret after it. The keyboard stays the Latin QWERTY, unmirrored
+ * (D4), and keeps its keys.
  */
+/* rtl: mirrored */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +28,7 @@
 #include "input.h"
 #include "kbd.h"
 #include "main.h"
+#include "mirror.h"
 #include "search.h"
 #include "ui.h"
 
@@ -538,7 +547,7 @@ void draw_search(void)
 		titlew -= gfx_text_width(15, count) + 12;
 	}
 	gfx_text_fit(buf, sizeof(buf), 20, titlew, title);
-	gfx_text(40, 62, 20, C_INK, buf);
+	rtl_text_start(40, 62, 20, C_INK, buf);
 	/* the text field: C_SEL with a 2 px white border, like the
 	 * panels; the query at size 20 with 12 px padding and the caret
 	 * after it (no blinking, no redraws when nothing changes); the
@@ -556,13 +565,20 @@ void draw_search(void)
 		 * only some rows (a toast fading) must not draw the query
 		 * again over itself outside them */
 		gfx_get_clip(&c[0], &c[1], &c[2], &c[3]);
-		gfx_set_clip(c[0] > 42 ? c[0] : 42, c[1] > 98 ? c[1] : 98,
+		gfx_set_clip(c[0] > 42 ? c[0] : 42, c[1] > 98 ? c[1] : 98,	/* rtl: same - the field, symmetric */
 			     c[2] < 598 ? c[2] : 598, c[3] < 134 ? c[3] : 134);
-		gfx_text(52 - off, 106, 20, C_INK, srch_text);
-		gfx_fill(52 + tw - off + 2, 104, 2, 24, C_ACCENT);
-		gfx_set_clip(c[0], c[1], c[2], c[3]);
+		/* by the text's own direction: a right-to-left query
+		 * reads from the right, its caret at its left end */
+		if (gfx_text_is_rtl(srch_text)) {
+			gfx_text_right(588 + off, 106, 20, C_INK, srch_text);	/* rtl: same - the text's own direction */
+			gfx_fill(584 - tw + off, 104, 2, 24, C_ACCENT);	/* rtl: same - its caret */
+		} else {
+			gfx_text(52 - off, 106, 20, C_INK, srch_text);	/* rtl: same - the text's own direction */
+			gfx_fill(52 + tw - off + 2, 104, 2, 24, C_ACCENT);	/* rtl: same - its caret */
+		}
+		gfx_set_clip(c[0], c[1], c[2], c[3]);	/* rtl: same - the clip as it was */
 	} else {
-		gfx_text(52, 106, 20, C_INK2, T("Type a name"));
+		rtl_text_start(52, 106, 20, C_INK2, T("Type a name"));
 	}
 	if (!search_ren) {
 		/* the rows: the window scrolls to keep the selected one
@@ -593,16 +609,16 @@ void draw_search(void)
 			}
 			gfx_text_fit(buf, sizeof(buf), 16, maxw,
 				     srch_g[r->sys][r->game].name);
-			gfx_text(52, y + 7, 16,
-				 i == res_sel && !kbd_focus_on() ?
-				 C_ACCENT : C_INK, buf);
+			rtl_text_start(52, y + 7, 16,
+				       i == res_sel && !kbd_focus_on() ?
+				       C_ACCENT : C_INK, buf);
 			if (search_all && rs)
-				gfx_text_right(588, y + 8, 15, C_INK2,
-					       rs->name);
+				rtl_text_end(588, y + 8, 15, C_INK2,
+					     rs->name);
 		}
-		/* right-aligned beside the title, on its baseline */
+		/* at the end beside the title, on its baseline */
 		if (count[0])
-			gfx_text_right(600, 67, 15, C_INK2, count);
+			rtl_text_end(600, 67, 15, C_INK2, count);
 	}
 	kbd_draw();
 }

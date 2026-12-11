@@ -44,8 +44,8 @@ int main(void)
 	own_screen();
 	while ((key = x7ui_key(-1)) != X7UI_A && !x7ui_stopped())
 		;
-	printf("key %s lang %s dark %d\n", x7ui_key_name(key), x7ui_lang(),
-	       x7ui_dark());
+	printf("key %s lang %s dark %d rtl %d\n", x7ui_key_name(key),
+	       x7ui_lang(), x7ui_dark(), x7ui_rtl());
 	x7ui_close();
 	return 0;
 }

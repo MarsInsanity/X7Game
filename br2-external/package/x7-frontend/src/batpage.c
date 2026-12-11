@@ -10,7 +10,16 @@
  * part around it is copied 1:1 into the frame. The picture is made again
  * only when the percent, the charging or the theme changes, and for the
  * frames of the fill growing as the page opens (see "the fill").
+ *
+ * Right to left (docs/RTL-PLAN.md 2.5) the page is the design mirrored:
+ * the battery's picture at the right (placed, not flipped: an object, its
+ * fill still grows as the battery's own), the number and the status at
+ * its left, the tab bar from the right, the graph's time axis turned round
+ * (D5: now at the left, the past to the right, its percent axis at the
+ * right), the apps' rows and their bars filling from the right, and Left
+ * and Right the screen's (D1). text_cap() mirrors its text itself.
  */
+/* rtl: mirrored */
 #define _GNU_SOURCE
 #include <math.h>
 #include <stdio.h>
@@ -134,18 +143,20 @@ static int cap_h(int size)
 }
 
 /* text whose capitals are centred on cy; align -1 left, 0 centre, 1 right
- * (handoff: centred on the cap height, not on the line box) */
+ * (handoff: centred on the cap height, not on the line box). x is the
+ * design's: right to left the text is at the mirrored place, a left one
+ * at its start side and a right one at its end side */
 static void text_cap(int x, int cy, int size, uint16_t c, const char *s,
 		     int align)
 {
 	int top = cy + cap_h(size) / 2 - gfx_text_ascent(size);
 
 	if (align < 0)
-		gfx_text(x, top, size, c, s);
+		rtl_text_start(x, top, size, c, s);
 	else if (align == 0)
-		gfx_text_center(x, top, size, c, s);
+		gfx_text_center(rtl_px(x), top, size, c, s);
 	else
-		gfx_text_right(x, top, size, c, s);
+		rtl_text_end(x, top, size, c, s);
 }
 
 /* "4h 20m", "45m" */
@@ -498,16 +509,18 @@ static void float_reset(void)
  * box's rows it leaves are painted the page's colour first */
 static void blit_battery(int fill)
 {
-	int y, top = PIC_Y0 + fl_dy;
+	/* right to left at the right: the box moves, the picture is not
+	 * flipped (an object, docs/RTL-PLAN.md 1.3) */
+	int y, top = PIC_Y0 + fl_dy, x = rtl_x(PIC_X0, PIC_W);
 
 	for (y = PIC_Y0; y < PIC_Y0 + PIC_H; y++) {
 		int sy = y - top;
 
 		if (sy >= 0 && sy < PIC_H)
-			memcpy(&gfx_hi[y][PIC_X0], &pic[sy * PIC_W],
+			memcpy(&gfx_hi[y][x], &pic[sy * PIC_W],
 			       PIC_W * sizeof(*pic));
 		else if (fill)
-			gfx_fill(PIC_X0, y, PIC_W, 1, page_bg());
+			gfx_fill(x, y, PIC_W, 1, page_bg());
 	}
 }
 
@@ -540,10 +553,13 @@ static void draw_number(int clear)
 	else
 		/* i18n: no */
 		snprintf(num, sizeof(num), "--%%");
-	if (clear)
-		gfx_fill(NUM_X, top - 4, gfx_text_width(48, "100%") + 8,
-			 cap48 + 8, page_bg());
-	gfx_text(NUM_X, top - (gfx_text_ascent(48) - cap48), 48, C_INK, num);
+	if (clear) {
+		int w = gfx_text_width(48, "100%") + 8;
+
+		gfx_fill(rtl_x(NUM_X, w), top - 4, w, cap48 + 8, page_bg());
+	}
+	rtl_text_start(NUM_X, top - (gfx_text_ascent(48) - cap48), 48, C_INK,
+		       num);
 }
 
 int batpage_float_take(int *y0, int *y1)
@@ -596,7 +612,7 @@ static void draw_top(void)
 	/* the breadcrumb's line: on battery or on the charger */
 	where = bs.charging ? T("Charging") : bs.charger ? T("Plugged in") :
 		T("On battery");
-	gfx_text_right(630, 48, 15, C_INK2, where);	/* the crumb's line */
+	rtl_text_end(630, 48, 15, C_INK2, where);	/* the crumb's line */
 
 	draw_battery3d();
 	draw_number(0);
@@ -618,7 +634,7 @@ static void draw_top(void)
 	} else {
 		snprintf(st, sizeof(st), "%s", T("Discharging"));
 	}
-	gfx_circle((float)NUM_X + 5, (float)sy, 4, green());
+	gfx_circle((float)rtl_px(NUM_X + 5), (float)sy, 4, green());
 	text_cap(NUM_X + 16, sy, 16, C_INK2, st, -1);
 }
 
@@ -652,8 +668,7 @@ static void draw_tabs(void)
 				       bar ? C_FILL : C_PANEL);
 			ink = bar ? C_ONACC : C_ACCENT;
 		}
-		text_cap(rtl_px(x + w[i] / 2), cy, 16, ink, T(view_name[i]),
-			 0);
+		text_cap(x + w[i] / 2, cy, 16, ink, T(view_name[i]), 0);
 	}
 	if (what[view])
 		rtl_text_end(TAB_END, cy + cap_h(16) / 2 - gfx_text_ascent(16),
@@ -692,7 +707,8 @@ static void draw_graph(void)
 	for (i = 0; i < 3; i++) {
 		int y = (int)py_of((float)lv[i]);
 
-		gfx_fill(PLOT_X0, y, PLOT_X1 - PLOT_X0, 1, grid_col());
+		gfx_fill(rtl_x(PLOT_X0, PLOT_X1 - PLOT_X0), y,
+			 PLOT_X1 - PLOT_X0, 1, grid_col());
 		snprintf(lab, sizeof(lab), "%d", lv[i]);
 		text_cap(42, y, AXIS_TEXT, C_INK3, lab, 1);
 	}
@@ -728,8 +744,8 @@ static void draw_graph(void)
 			int x0 = px_of_age(pt[i].age);
 			int x1 = px_of_age(pt[i + 1].age);
 
-			gfx_fill(x0, PLOT_Y0, x1 - x0 + 1, PLOT_Y1 - PLOT_Y0,
-				 band_col());
+			gfx_fill(rtl_x(x0, x1 - x0 + 1), PLOT_Y0, x1 - x0 + 1,
+				 PLOT_Y1 - PLOT_Y0, band_col());
 		}
 	/* the fill under the line, a column at a time */
 	for (i = 0; i + 1 < n; i++) {
@@ -744,7 +760,7 @@ static void draw_graph(void)
 				  0;
 			float y = py_of(sm[i] + (sm[i + 1] - sm[i]) * t);
 
-			gfx_fill(x, (int)(y + 0.5f), 1,
+			gfx_fill(rtl_x(x, 1), (int)(y + 0.5f), 1,
 				 PLOT_Y1 - (int)(y + 0.5f), fill_col());
 		}
 	}
@@ -755,8 +771,8 @@ static void draw_graph(void)
 			int xm = (px_of_age(pt[i - 1].age) +
 				  px_of_age(pt[i].age)) / 2;
 
-			gfx_fill(xm - 2, PLOT_Y0 - 4, 4, PLOT_Y1 - PLOT_Y0 + 4,
-				 page_bg());
+			gfx_fill(rtl_x(xm - 2, 4), PLOT_Y0 - 4, 4,
+				 PLOT_Y1 - PLOT_Y0 + 4, page_bg());
 		}
 	/* the line, one stroke per stretch: the gaps stay gaps */
 	for (i = 0; i < n; i = j) {
@@ -768,14 +784,16 @@ static void draw_graph(void)
 			line[2 * k + 1] = py_of(sm[j]);
 			k++;
 		}
+		rtl_points(line, k);
 		if (k > 1)
 			gfx_stroke(line, k, 3, green());
 		else
-			gfx_circle(line[0], line[1], 1.5f, green());
+			gfx_circle(line[0], line[1], 1.5f, green());	/* rtl: same - line[] went through rtl_points */
 	}
 	/* now: the line's end, when the last sample is recent */
 	if (pt[n - 1].age < 900) {
-		float ex = (float)px_of_age(pt[n - 1].age), ey = py_of(sm[n - 1]);
+		float ex = (float)rtl_px(px_of_age(pt[n - 1].age));
+		float ey = py_of(sm[n - 1]);
 
 		gfx_circle(ex, ey, 5, green());
 		gfx_circle(ex, ey, 2, page_bg());
@@ -916,19 +934,20 @@ static void draw_apps(const struct page *p)
 		if (sel)
 			gfx_fill(0, y, 640, ROW_H, C_SEL);
 		gfx_text_fit(buf, sizeof(buf), 20, 400, app_name(&apps[i]));
-		gfx_text(PAD, y + 10, 20, ink, buf);
+		rtl_text_start(PAD, y + 10, 20, ink, buf);
 		app_desc(&apps[i], desc, sizeof(desc));
 		gfx_text_fit(buf, sizeof(buf), 15, 400, desc);
-		gfx_text(PAD, y + 36, 15, subc, buf);
+		rtl_text_start(PAD, y + 36, 15, subc, buf);
 		snprintf(buf, sizeof(buf), "%d%%", (apps[i].share10 + 5) / 10);
-		gfx_text_right(620, y + 10, 20, ink, buf);
-		gfx_round_rect(440, y + 42, 180, 6, 3,
+		rtl_text_end(620, y + 10, 20, ink, buf);
+		gfx_round_rect(rtl_x(440, 180), y + 42, 180, 6, 3,
 			       sel ? C_PANEL : track_col());
 		bw = 180 * apps[i].share10 / big;
 		if (apps[i].share10 > 0 && bw < 6)
 			bw = 6;
 		if (bw > 0)
-			gfx_round_rect(440, y + 42, bw, 6, 3, green());
+			gfx_round_rect(rtl_x(440, bw), y + 42, bw, 6, 3,
+				       green());
 	}
 	/* the scroll bar, as wlist draws it */
 	if (total > vh) {
@@ -938,7 +957,7 @@ static void draw_apps(const struct page *p)
 			th = 24;
 		ty = LIST_Y + (int)((float)(vh - th) * l->scroll /
 				    (float)maxs + 0.5f);
-		gfx_round_rect(635, ty, 3, th, 1, C_INK3);
+		gfx_round_rect(rtl_x(635, 3), ty, 3, th, 1, C_INK3);
 	}
 	gfx_set_clip(0, 0, 640, 480);
 }
@@ -952,23 +971,23 @@ static void draw_app_panel(void)
 
 	draw_panel_chrome(x, y0, w, h);
 	gfx_text_fit(v, sizeof(v), 20, w - 40, app_name(a));
-	gfx_text(x + 20, y0 + 16, 20, C_INK, v);
+	rtl_text_start(x + 20, y0 + 16, 20, C_INK, v);
 	y = y0 + 56;
 	fmt_dur(d, sizeof(d), (a->active_s + 30) / 60);
-	gfx_text(x + 20, y, 16, C_INK2, a->kind == BA_STANDBY ?
+	rtl_text_start(x + 20, y, 16, C_INK2, a->kind == BA_STANDBY ?
 		 T("Time in standby") : T("Time on battery"));
-	gfx_text_right(x + w - 20, y, 16, C_INK, d);
+	rtl_text_end(x + w - 20, y, 16, C_INK, d);
 	y += 28;
 	snprintf(v, sizeof(v), "%d%%", (a->share10 + 5) / 10);
-	gfx_text(x + 20, y, 16, C_INK2, T("Share of battery use"));
-	gfx_text_right(x + w - 20, y, 16, C_INK, v);
+	rtl_text_start(x + 20, y, 16, C_INK2, T("Share of battery use"));
+	rtl_text_end(x + w - 20, y, 16, C_INK, v);
 	y += 28;
 	fmt_ago(v, sizeof(v), a->ago_s);
-	gfx_text(x + 20, y, 16, C_INK2, a->kind == BA_STANDBY ?
+	rtl_text_start(x + 20, y, 16, C_INK2, a->kind == BA_STANDBY ?
 		 T("Last in standby") : T("Last used"));
-	gfx_text_right(x + w - 20, y, 16, C_INK, v);
+	rtl_text_end(x + w - 20, y, 16, C_INK, v);
 	y += 34;
-	gfx_text(x + 20, y, 15, C_INK3, T("Estimated over the last 24 hours switched on"));
+	rtl_text_start(x + 20, y, 15, C_INK3, T("Estimated over the last 24 hours switched on"));
 }
 
 /* ------------------------------------------------------------ the options */
@@ -1178,7 +1197,9 @@ static int bat_key(struct page *p, int k)
 		return 1;	/* the panel has the buttons */
 	}
 	if (bar) {
-		switch (k) {
+		/* the screen's Left and Right (D1): right to left the first
+		 * tab is at the right, so Left goes on to the next view */
+		switch (rtl_key(k)) {
 		case K_LEFT:
 			if (view > 0)
 				set_view(p, view - 1);

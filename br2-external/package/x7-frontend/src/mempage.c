@@ -15,7 +15,11 @@
  * it is most like: X7 Game the Games yellow, System System's lavender,
  * Kernel Other's slate, File cache the BIOS teal, Free as Storage draws
  * it on each page.
+ *
+ * Right to left everything here is usage.c's, which mirrors itself
+ * (docs/RTL-PLAN.md 2.1): the page passes the design's coordinates.
  */
+/* rtl: mirrored */
 #include <stdio.h>
 #include <string.h>
 #include <time.h>

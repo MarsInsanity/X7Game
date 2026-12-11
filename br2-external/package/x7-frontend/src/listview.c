@@ -2,6 +2,7 @@
 /*
  * listview - the list views of the Games tab, see listview.h.
  */
+/* rtl: mirrored */
 #include <math.h>
 #include <stdio.h>
 #ifdef X7_HEADLESS
@@ -21,6 +22,7 @@
 #include "listkit.h"
 #include "listview.h"
 #include "main.h"
+#include "mirror.h"
 #include "motion.h"
 #include "r3d.h"
 #include "scenes.h"
@@ -123,6 +125,33 @@ struct col {
 static struct col cs = { .console = 1, .psys = -1 };
 static struct col cg = { .psys = -1 };
 
+/* Right to left (docs/RTL-PLAN.md D2) the page is the mirror image: the
+ * list at the right, the shelf's column at the left with its ledge's end
+ * at the column's right. The rows and the text are drawn in the design's
+ * coordinates through mirror.h; the shelf is set up mirrored (shelf.c),
+ * and the moves views.c gives (views_place, in the design's x) go the
+ * other way for the shelf and its model (side_dx()). The models are not
+ * flipped. */
+
+/* the shelf's look, as a slot keeps it: the theme and the direction */
+static int look_code(void)
+{
+	return theme_is_dark() | (rtl_on() ? 2 : 0);
+}
+
+/* the shelf's column, frame px: right of the list, or left of it */
+static int col_x(void)
+{
+	return rtl_on() ? 0 : COL_X;
+}
+
+/* a move of the shelf or its model (frame px, the design's x) on the
+ * screen */
+static int side_dx(int dx)
+{
+	return rtl_on() ? -dx : dx;
+}
+
 static void slot_free(struct slot *s)
 {
 	shelf_free(&s->sh);
@@ -152,7 +181,7 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 	struct x7_system *s;
 	const struct x7_mesh *m;
 	float *pts;
-	int dark = theme_is_dark();
+	int dark = look_code();
 #ifdef X7_HEADLESS
 	struct timespec t0, t1;
 
@@ -164,7 +193,9 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 	sl->model = 0;
 	sl->bare = 0;
 	shelf_pose_free(&sl->pm);
-	look = shelf_look_end(C_BG, END_INSET, FOOT_Y);
+	/* right to left the ledge is built into the left wall, its end at
+	 * the column's right (D2): mirrored geometry, the model as it is */
+	look = shelf_look_end_side(C_BG, END_INSET, FOOT_Y, rtl_on());
 	s = sys >= 0 ? games_model(sys) : NULL;
 	/* a console stands as it is, turned like the Home carousel's; a
 	 * cartridge or a disc leans back a little, as on Storage > Games */
@@ -174,7 +205,7 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 		pts = shelf_points(&sl->pm);
 		if (pts && shelf_setup_room(&sl->sh, pts, sl->pm.m.nverts,
 					    c->console ? 20.0f : 16.0f,
-					    c->console ? 0.70f : 0.62f, COL_X,
+					    c->console ? 0.70f : 0.62f, col_x(),
 					    SCENE_Y, 320 - COL_X, look,
 					    c->console ? PANEL_MAX_SYS :
 					    PANEL_MAX_GAMES) >= 0) {
@@ -187,7 +218,7 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 	if (!sl->model) {
 		/* no model for it: the shelf alone */
 		shelf_pose_free(&sl->pm);
-		shelf_setup(&sl->sh, box, 8, 16, 0.62f, COL_X, SCENE_Y,
+		shelf_setup(&sl->sh, box, 8, 16, 0.62f, col_x(), SCENE_Y,
 			    320 - COL_X, 0, 0, look);
 		shelf_build(&sl->sh, NULL, 0, NULL, NULL, 0);
 	}
@@ -204,10 +235,10 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 #endif
 }
 
-/* the slot for sys in the theme in use is ready */
+/* the slot for sys in the theme and the direction in use is ready */
 static int slot_ready(const struct slot *sl, int sys)
 {
-	return sl->have && sl->sys == sys && sl->look == theme_is_dark();
+	return sl->have && sl->sys == sys && sl->look == look_code();
 }
 
 /* what stands on the ledge becomes sys / game: its system's shelf (the
@@ -370,7 +401,7 @@ static int col_item(struct col *c, struct r3d_item *it)
 	if (!c->shown || !sl->have || !sl->model)
 		return 0;
 	shelf_item(&sl->sh, it, &sl->pm.m);
-	it->x += (float)views_place.model_dx;
+	it->x += (float)side_dx(views_place.model_dx);
 	it->y += (float)(c->ledge_dy + views_place.model_dy);
 	/* the carousel's floating over the spin (it only floats where the
 	 * carousel would: the page at rest, the launch's lift-off) */
@@ -455,7 +486,7 @@ static void col_draw_lo(struct col *c, int sys, int game, int y0, int y1)
 	/* the ledge stays under the header, and so does the model, but for
 	 * the launch, which lifts it off the top as the carousel does */
 	top = y0 > SCENE_Y ? y0 : SCENE_Y;
-	shelf_draw_lo_at(&sl->sh, &it, n, views_place.ledge_dx,
+	shelf_draw_lo_at(&sl->sh, &it, n, side_dx(views_place.ledge_dx),
 			 c->ledge_dy + views_place.ledge_dy,
 			 views_place.ledge_dy, top, y1,
 			 views_place.ledge_dx ? y0 : top,
@@ -594,7 +625,11 @@ static void rows_draw(struct rows *r, int sel, int n,
 	y0 = cy0 > LIST_Y ? cy0 : LIST_Y;
 	y1 = cy1 < LIST_Y + view ? cy1 : LIST_Y + view;
 	if (y0 < y1) {
-		gfx_set_clip(cx0, y0, cx1 < TRACK_X + 6 ? cx1 : TRACK_X + 6,
+		/* the rows and their track's side of the page (the left;
+		 * the right, mirrored), within the frame's own clip */
+		int lx = rtl_x(0, TRACK_X + 6), rx = lx + TRACK_X + 6;
+
+		gfx_set_clip(cx0 > lx ? cx0 : lx, y0, cx1 < rx ? cx1 : rx,	/* rtl: same - lx from rtl_x */
 			     y1);
 		/* from the row at the list's top (a page moving down shows
 		 * rows from above it) to the first below the list */
@@ -609,17 +644,20 @@ static void rows_draw(struct rows *r, int sel, int n,
 		 * down the rows alone go (the track would stand still) */
 		if (!dy)
 			lk_var_track(v, r->pos, TRACK_X + views_place.rows_dx);
-		gfx_set_clip(cx0, cy0, cx1, cy1);
+		gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 	}
 	/* where the pick is, as the carousel says it (the page at rest) */
 	if (n > 0 && !placed()) {
 		snprintf(buf, sizeof(buf), "%d/%d", sel + 1, n);
-		gfx_text(10, HINT_TOP, HINT_TEXT, C_INK, buf);
+		/* at the start side, clear of the hint line, which starts
+		 * at the other (hints.c) */
+		rtl_text_start(10, HINT_TOP, HINT_TEXT, C_INK, buf);
 	}
 }
 
 /* where the text goes on the ledge's front (its box, less the margins),
- * and how far down it is this frame (the ledge's height, a move) */
+ * in the design's x (the text is drawn through mirror.h), and how far down
+ * it is this frame (the ledge's height, a move) */
 static int info_x, info_w, info_dy;
 
 /* the front's box: 1 and the clip set to it, 0 when it is off the frame's
@@ -628,9 +666,14 @@ static int front_box(const struct col *c)
 {
 	const struct shelf *sh = &c->s[c->cur].sh;
 	int cx0, cy0, cx1, cy1, y0, y1;
+	/* on the screen: TEXT_PAD from the ledge's end, TEXT_RIGHT from the
+	 * screen's edge (mirrored, the end is at the front's right) */
+	int bx0 = sh->face_x0 + (rtl_on() ? TEXT_RIGHT : TEXT_PAD);
+	int bx1 = sh->face_x1 - (rtl_on() ? TEXT_PAD : TEXT_RIGHT);
 
-	info_x = sh->face_x0 + TEXT_PAD + 2 * views_place.ledge_dx;
-	info_w = sh->face_x1 - TEXT_RIGHT - sh->face_x0 - TEXT_PAD;
+	info_w = bx1 - bx0;
+	/* back in the design's x, the move as views.c gives it */
+	info_x = rtl_x(bx0, info_w) + 2 * views_place.ledge_dx;
 	info_dy = 2 * (c->ledge_dy + views_place.ledge_dy);
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	y0 = sh->panel_top + info_dy;
@@ -643,7 +686,7 @@ static int front_box(const struct col *c)
 	y1 = y1 < cy1 ? y1 : cy1;
 	if (y0 >= y1)
 		return 0;
-	gfx_set_clip(cx0, y0, cx1, y1);
+	gfx_set_clip(cx0, y0, cx1, y1);	/* rtl: same - the frame's own clip */
 	return 1;
 }
 
@@ -659,11 +702,11 @@ static int front_name(int y, const char *s)
 		n = sizeof(buf) - 1;
 	memcpy(buf, s, n);
 	buf[n] = 0;
-	gfx_text(info_x, y, NAME_SIZE, C_INK, buf);
+	rtl_text_start(info_x, y, NAME_SIZE, C_INK, buf);
 	if (!*next)
 		return y + NAME_LH;
 	gfx_text_fit(rest, sizeof(rest), NAME_SIZE, info_w, next);
-	gfx_text(info_x, y + NAME_LH, NAME_SIZE, C_INK, rest);
+	rtl_text_start(info_x, y + NAME_LH, NAME_SIZE, C_INK, rest);
 	return y + 2 * NAME_LH;
 }
 
@@ -687,11 +730,11 @@ static void sys_row(int i, int y, int picked)
 		return;
 	lk_var_back(&vs, i, x0, x1, y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, w, s->name);
-	gfx_text(x0 + LV->inset, y + LV->name_y, 16, picked ? C_ACCENT : C_INK,
-		 buf);
+	rtl_text_start(x0 + LV->inset, y + LV->name_y, 16,
+		       picked ? C_ACCENT : C_INK, buf);
 	games_count(buf, sizeof(buf), s);
-	gfx_text(x0 + LV->inset, y + LV->sub_y, SUB_TEXT, picked ? C_ACCENT : C_INK2,
-		 buf);
+	rtl_text_start(x0 + LV->inset, y + LV->sub_y, SUB_TEXT,
+		       picked ? C_ACCENT : C_INK2, buf);
 }
 
 /* the console of the picked system on the shelf (while a held button runs
@@ -723,9 +766,9 @@ static void sys_draw(void)
 				s->name);
 		games_count(cnt, sizeof(cnt), s);
 		gfx_text_fit(buf, sizeof(buf), 15, info_w, cnt);
-		gfx_text(info_x, p0 + 2, 15, lk_ink_front(), buf);
+		rtl_text_start(info_x, p0 + 2, 15, lk_ink_front(), buf);
 	}
-	gfx_set_clip(cx0, cy0, cx1, cy1);
+	gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 }
 
 static int sys_key(int k)
@@ -741,8 +784,10 @@ static int sys_key(int k)
 		break;
 	case K_LEFT:
 	case K_RIGHT:
-		/* a screen's height of rows */
-		s = lk_var_page(rows_sync(&rs, n), s, k == K_RIGHT ? 1 : -1);
+		/* a screen's height of rows; right to left the next page is
+		 * Left, the reading side (as L1 is the next tab) */
+		s = lk_var_page(rows_sync(&rs, n), s,
+				rtl_key(k) == K_RIGHT ? 1 : -1);
 		break;
 	case K_L2:
 		s -= 5;
@@ -819,6 +864,23 @@ static void meta_text(char *t, size_t n, const struct gmeta *m, int stars)
 			 GMETA_GENRE_MAX, m->genre);
 }
 
+/* meta_text()'s t fitted to w. Right to left, a line that reads left to
+ * right (a Latin genre: its own direction is its first strong letter's)
+ * would show the " · " that follows the stars at its far end, away from
+ * them: it goes last instead, which is next to the stars */
+static void meta_fit(char *buf, size_t n, const char *t, int w)
+{
+	size_t dl = strlen(DOT);
+
+	if (rtl_on() && !strncmp(t, DOT, dl) && !gfx_text_is_rtl(t + dl)) {
+		gfx_text_fit(buf, n - dl, SUB_TEXT,
+			     w - gfx_text_width(SUB_TEXT, DOT), t + dl);
+		strcat(buf, DOT);
+		return;
+	}
+	gfx_text_fit(buf, n, SUB_TEXT, w, t);
+}
+
 static void game_row(int i, int y, int picked)
 {
 	const struct ggame *g = &cur_games[i];
@@ -834,27 +896,29 @@ static void game_row(int i, int y, int picked)
 	 * known of it */
 	if (m->flags & GMETA_UNSUPPORTED) {
 		ink = picked ? C_INK2 : C_INK3;
-		gfx_text(x, y + LV->name_y, 16, ink, buf);
+		rtl_text_start(x, y + LV->name_y, 16, ink, buf);
 		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w, views_unsupported_text());
-		gfx_text(x, y + LV->sub_y, SUB_TEXT, ink, buf);
+		rtl_text_start(x, y + LV->sub_y, SUB_TEXT, ink, buf);
 		return;
 	}
 	meta_text(t, sizeof(t), m, m->rating >= 0);
 	/* a game the list knows nothing about: its name in the middle of
 	 * its short row (game_tall()) */
 	if (m->rating < 0 && !t[0]) {
-		gfx_text(x, y + lk_var_geom(&vg, i)->mid_y, 16, ink, buf);
+		rtl_text_start(x, y + lk_var_geom(&vg, i)->mid_y, 16, ink, buf);
 		return;
 	}
-	gfx_text(x, y + LV->name_y, 16, ink, buf);
+	rtl_text_start(x, y + LV->name_y, 16, ink, buf);
+	/* the stars at the start (they mirror themselves), what is known
+	 * after them */
 	if (m->rating >= 0) {
 		stars_draw(x, y + LV->star_y, STAR, m->rating, C_ACCENT, C_INK3);
 		sw = stars_width(STAR);
 	}
 	if (t[0]) {
-		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w - sw, t);
-		gfx_text(x + sw, y + LV->sub_y, SUB_TEXT, picked ? C_ACCENT : C_INK2,
-			 buf);
+		meta_fit(buf, sizeof(buf), t, w - sw);
+		rtl_text_start(x + sw, y + LV->sub_y, SUB_TEXT,
+			       picked ? C_ACCENT : C_INK2, buf);
 	}
 }
 
@@ -885,34 +949,35 @@ static void games_info(void)
 	m = &g->meta;
 	y = front_name(cg.s[cg.cur].sh.panel_top + 14 + info_dy, g->name) + 8;
 	if (m->flags & GMETA_UNSUPPORTED) {
-		/* only why it does not start: the rest would invite A */
-		gfx_text_para(info_x, y, 15, 20, info_w, ink2,
+		/* only why it does not start: the rest would invite A (a
+		 * paragraph: aligned by its own direction in the box) */
+		gfx_text_para(rtl_x(info_x, info_w), y, 15, 20, info_w, ink2,
 			      views_unsupported_text());
 		return;
 	}
 	if (m->rating >= 0) {
-		gfx_text(info_x, y, 15, ink2, T("Rating"));
+		rtl_text_start(info_x, y, 15, ink2, T("Rating"));
 		stars_draw(info_x + info_w - stars_width(INFO_STAR), y + 2,
 			   INFO_STAR, m->rating, C_ACCENT, C_INK3);
 		y += 22;
 	}
 	if (m->year) {
 		snprintf(v, sizeof(v), "%u", m->year);
-		gfx_text(info_x, y, 15, ink2, T("Released"));
-		gfx_text_right(info_x + info_w, y, 15, C_INK, v);
+		rtl_text_start(info_x, y, 15, ink2, T("Released"));
+		rtl_text_end(info_x + info_w, y, 15, C_INK, v);
 		y += 22;
 	}
 	if (m->genre[0]) {
 		int lw = gfx_text_width(15, T("Genre")) + 12;
 
-		gfx_text(info_x, y, 15, ink2, T("Genre"));
+		rtl_text_start(info_x, y, 15, ink2, T("Genre"));
 		gfx_text_fit(buf, sizeof(buf), 15, info_w - lw, m->genre);
-		gfx_text_right(info_x + info_w, y, 15, C_INK, buf);
+		rtl_text_end(info_x + info_w, y, 15, C_INK, buf);
 		y += 22;
 	}
 	if (m->players[0]) {
-		gfx_text(info_x, y, 15, ink2, T("Players"));
-		gfx_text_right(info_x + info_w, y, 15, C_INK, m->players);
+		rtl_text_start(info_x, y, 15, ink2, T("Players"));
+		rtl_text_end(info_x + info_w, y, 15, C_INK, m->players);
 	}
 }
 
@@ -923,7 +988,7 @@ static void games_draw(void)
 	rows_draw(&rg, sel_game, cur_ngames, game_row);
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	games_info();
-	gfx_set_clip(cx0, cy0, cx1, cy1);
+	gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 }
 
 static int games_key(int k)
@@ -939,9 +1004,10 @@ static int games_key(int k)
 		break;
 	case K_LEFT:
 	case K_RIGHT:
-		/* a screen's height of rows: more of the short ones */
+		/* a screen's height of rows: more of the short ones;
+		 * right to left the next page is Left (sys_key()) */
 		s = lk_var_page(rows_sync(&rg, cur_ngames), s,
-				k == K_RIGHT ? 1 : -1);
+				rtl_key(k) == K_RIGHT ? 1 : -1);
 		break;
 	case K_L2:
 	case K_R2:
