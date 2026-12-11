@@ -605,7 +605,8 @@ New day	新日期
 PIN	PIN
 Play again in %d min	%d 分钟后可再玩
 Play time is over for today	本日游戏时间已用完
-The time only counts while the console is on	只有主机开机时才计算时间
+Only time in games and apps counts	只计算游戏和应用的时间
+The rest only counts while the console is on	只有主机开机时才计算休息时间
 The two PINs did not match	2 次输入的 PIN 不正确
 This arcade game needs another emulator; see last-game.log.	此游戏需要其他模拟器。日志：last-game.log
 Try again in %d:%02d	请在 %d:%02d 后重试

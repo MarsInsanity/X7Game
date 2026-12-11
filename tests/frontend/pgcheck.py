@@ -530,7 +530,7 @@ def main():
        "and the play time, paragraphs included",
        page_rows("p2b", "Security") ==
        ["Device lock", "Child mode", "Rule", "Systems", "Apps", "Games",
-        "Play time", "The time only counts while the console is on",
+        "Play time", "Only time in games and apps counts",
         "Forgot the PIN?",
         "Delete the security files in X7GAME/x7game on a PC."])
     ck("System lists its entries, no Developer options at first",

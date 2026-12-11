@@ -115,6 +115,11 @@ int standby_hold(void)
 		fprintf(stderr, "x7fe: standby hold t=%lld\n", now);
 #endif
 	}
+	/* standby is console ON time: it counts toward the play-time rest
+	 * (docs/SECURITY.md 5.2), in steps far below the rest's cap on one
+	 * gap, so a long standby counts whole. The lock itself lifts when
+	 * the frames come back (main.c) */
+	sec_rest_tick(now);
 #ifdef X7_HEADLESS
 	/* the test build: the pass is skipped, the script goes on */
 	return 1;
@@ -122,6 +127,7 @@ int standby_hold(void)
 	for (;;) {
 		if (wait_change() < 0)
 			return 1;	/* a signal: the loop looks at it */
+		sec_rest_tick(now_ms());
 		display_refresh();
 		if (!display_in_standby())
 			return woke();

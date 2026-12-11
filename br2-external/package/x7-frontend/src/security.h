@@ -177,10 +177,16 @@ int sec_limit_set(int minutes);
 void sec_play_start(long long mono_ms);
 int sec_play_tick(long long mono_ms);
 void sec_play_stop(long long mono_ms);
+/* The game runs but is not being played: the in-game menu is up, or the
+ * console is in standby. on=1 holds the count (tick first: what came before
+ * mono_ms counts, its warnings with it); ticks while held count nothing and
+ * report nothing; on=0 counts again from mono_ms. */
+void sec_play_hold(int on, long long mono_ms);
 
-/* While the console is locked, the main loop calls this every frame: the
- * console's ON-time adds up toward the rest that lifts the lock. 1 when the
- * rest is done and a fresh round starts, 0 otherwise. */
+/* While the console is locked, the main loop calls this every frame (and
+ * the standby wait every few seconds): the console's ON-time, standby
+ * included, adds up toward the rest that lifts the lock. 1 when the rest
+ * is done and a fresh round starts, 0 otherwise. */
 int sec_rest_tick(long long mono_ms);
 
 int sec_play_left_s(void);	/* -1: no allowance in force */

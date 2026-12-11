@@ -260,8 +260,12 @@ static void tick_state(void)
 	 * of the lock closes by itself - the start-up PIN must still be
 	 * entered (the wheel switches to the play-time view once the
 	 * allowance shows there) */
-	if (sec_rest_tick(now_ms()) && state == ST_LOCK &&
-	    pinpick_lock_mode() == PP_LOCK_PLAY)
+	/* (the standby wait ticks the rest too, standby.c: the rest may
+	 * have ended there, so the lock goes on what is, not on this tick's
+	 * news) */
+	sec_rest_tick(now_ms());
+	if (state == ST_LOCK && pinpick_lock_mode() == PP_LOCK_PLAY &&
+	    !sec_limit_locked())
 		pinpick_lock_stop();
 	/* the security file could not be read whole (FP-1): said once
 	 * something other than the lock is up to say it on */

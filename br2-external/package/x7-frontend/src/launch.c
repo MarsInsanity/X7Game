@@ -28,6 +28,7 @@
 #include "app.h"
 #include "arcadedb.h"
 #include "batpage.h"
+#include "display.h"
 #include "egg.h"
 #include "fb.h"
 #include "frame.h"
@@ -438,6 +439,7 @@ struct play {
 	long long over_at;		/* the limit was reached then; 0 not */
 	int resumed;			/* the resume is settled */
 	char state[600];		/* the time's-up slot's file, "" none */
+	int standby;			/* x7-hwmon's standby holds the count */
 	char banner[48];		/* a timer banner the emulator did not
 					   take yet (it was still starting) */
 };
@@ -580,11 +582,25 @@ static void resume_tick(struct play *p, long long now)
 }
 
 /* about twice a second while it runs: the count, the warnings as the
- * emulator's timer banner (5.4), the limit, the resume */
+ * emulator's timer banner (5.4), the limit, the resume. x7-hwmon's standby
+ * (its state file) holds the count: a game stopped in standby is not
+ * played (5.1) - what came before it counts, the standby does not */
 static void play_tick(struct play *p, struct game *g)
 {
 	long long now = now_ms();
-	int events = sec_play_tick(now);
+	int events, sb;
+
+	display_refresh();
+	sb = display_in_standby();
+	if (!sb && p->standby) {
+		p->standby = 0;
+		sec_play_hold(0, now);
+	}
+	events = sec_play_tick(now);
+	if (sb && !p->standby) {
+		p->standby = 1;
+		sec_play_hold(1, now);
+	}
 
 	/* a warning due at the launch (little time left) comes before the
 	 * emulator listens: it is sent again until it is taken; a newer
@@ -697,9 +713,19 @@ static int wait_game(pid_t pid, const char *emu, int group,
 #endif
 		ppoll(fds, n, &ts, &g.wait_mask);
 		/* no menu once the time is up: the save and the exit are
-		 * under way (FN is taken and dropped) */
-		if (watch_read() && !quit_sig && !p.over_at)
-			ingame_menu(&g);
+		 * under way (FN is taken and dropped). The play up to the
+		 * press counts first - its warnings, the limit itself (then
+		 * no menu) - and the menu's own time does not (5.1): the
+		 * count is held while it is up */
+		if (watch_read() && !quit_sig && !p.over_at) {
+			play_tick(&p, &g);
+			if (!p.over_at) {
+				sec_play_hold(1, now_ms());
+				ingame_menu(&g);
+				if (!p.standby)
+					sec_play_hold(0, now_ms());
+			}
+		}
 #ifdef X7_HEADLESS
 		if (script_done())
 			kill(pid, SIGKILL);	/* the test is over */

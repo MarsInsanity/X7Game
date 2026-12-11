@@ -833,6 +833,50 @@ static void test_rest_survives_restart(void)
 	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=0\n") != NULL);
 }
 
+/* the in-game menu and standby hold the count: their time is no play, and
+ * the warnings and the limit still come at the same played time after */
+static void test_play_hold(void)
+{
+	long long t;
+	int e, i;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(3) == SEC_OK);	/* 180 s */
+	CHECK(sec_child_set(1) == SEC_OK);
+	sec_play_start(0);
+	t = play_for(0, 50, &e);		/* 130 s left: the 10 min one */
+	CHECK(e == SEC_WARN_10);
+	CHECK(sec_play_used_s() == 50);
+	sec_play_hold(1, t);			/* the menu opens */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=50\n") != NULL);
+	for (i = 0; i < 100; i++) {		/* 100 s in the menu */
+		t += 1000;
+		CHECK(sec_play_tick(t) == 0);
+	}
+	CHECK(sec_play_used_s() == 50);
+	sec_play_hold(1, t);			/* held twice: no change */
+	sec_play_hold(0, t);			/* the game goes on */
+	t = play_for(t, 9, &e);			/* played 59 */
+	CHECK(e == 0);
+	t += 1000;
+	CHECK(sec_play_tick(t) == SEC_WARN_2);	/* at played 60, not before */
+	/* standby, held the same way, right before the limit */
+	t = play_for(t, 119, &e);		/* played 179 */
+	CHECK(e == 0);
+	sec_play_hold(1, t);
+	for (i = 0; i < 600; i++) {
+		t += 1000;
+		CHECK(sec_play_tick(t) == 0);
+	}
+	CHECK(!sec_limit_locked());		/* standby did not use it up */
+	sec_play_hold(0, t);
+	t += 1000;
+	CHECK(sec_play_tick(t) == SEC_OVER);	/* at played 180 */
+	CHECK(sec_play_used_s() == 180);
+	sec_play_stop(t);
+}
+
 /* the writes an hour of play costs: one at the start, one every 30 s,
  * one at the end (the warnings and the limit fall outside an allowance
  * this long) - about 120, never one a tick */
@@ -1659,6 +1703,7 @@ int main(void)
 	test_play_limit();
 	test_play_flush();
 	test_rest_survives_restart();
+	test_play_hold();
 	test_flush_count();
 	test_play_event_flush();
 	test_play_tick_cap();

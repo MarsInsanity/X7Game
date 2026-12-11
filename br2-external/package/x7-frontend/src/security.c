@@ -140,6 +140,8 @@ static long long wait_until;	/* wall seconds; the cool-down ends then */
  * played_ms and rest_ms are whole seconds on the card; the rest target is
  * what the round's allowance was when the lock went up. */
 static int playing;
+static int held;		/* the count stands still: the in-game menu
+				   is up, or the console is in standby */
 static long long play_from;	/* mono_ms of the last play tick */
 static long long rest_from;	/* mono_ms of the last rest tick, -1 unset */
 static long long last_flush;	/* mono_ms of the last write */
@@ -1654,6 +1656,7 @@ int sec_new_day(void)
 void sec_play_start(long long mono_ms)
 {
 	playing = 1;
+	held = 0;
 	play_from = mono_ms;
 	last_flush = mono_ms;
 	/* the count as it stands, on the card as the game starts: the
@@ -1669,9 +1672,9 @@ int sec_play_tick(long long mono_ms)
 
 	if (!playing)
 		return 0;
-	/* no allowance in force: nothing counted, nothing written to the
-	 * card */
-	if (!child || !limit_min) {
+	/* no allowance in force, or the count held (the in-game menu,
+	 * standby): nothing counted, nothing written to the card */
+	if (!child || !limit_min || held) {
 		play_from = mono_ms;
 		return 0;
 	}
@@ -1717,6 +1720,22 @@ int sec_play_tick(long long mono_ms)
 	return events;
 }
 
+void sec_play_hold(int on, long long mono_ms)
+{
+	if (!playing)
+		return;
+	if (on && !held) {
+		held = 1;
+		/* the time held is not play: what was counted is on the
+		 * card now (the menu or the standby may last, and the
+		 * battery may not) */
+		sec_play_flush();
+	} else if (!on && held) {
+		held = 0;
+		play_from = mono_ms;	/* counting goes on from here */
+	}
+}
+
 void sec_play_stop(long long mono_ms)
 {
 	if (playing) {
@@ -1727,10 +1746,10 @@ void sec_play_stop(long long mono_ms)
 }
 
 /* The console's ON-time while locked: the main loop calls this every frame
- * with now_ms(). Menus, the lock screen and standby add up toward the rest;
- * a powered-off console adds nothing, because the clock stops with it. The
- * loop sleeps through a standby, so one gap counts for at most
- * TICK_CAP_MS: a long standby does not finish the rest by itself. 1 when
+ * with now_ms(), and the standby wait every few seconds (standby.c), so
+ * menus, the lock screen and standby all add up toward the rest; a
+ * powered-off console adds nothing, because the clock stops with it. One
+ * gap still counts for at most TICK_CAP_MS (a stall, not a jump). 1 when
  * the rest is done and a fresh round starts, 0 otherwise. */
 int sec_rest_tick(long long mono_ms)
 {
