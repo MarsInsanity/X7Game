@@ -65,7 +65,8 @@ enum {
 int sec_init(void);
 
 /* the state the pages ask about */
-int sec_pin_set(void);		/* a PIN is stored: lock at boot */
+int sec_pin_set(void);		/* a PIN is stored (or the file cannot be
+				   read: as if one were) */
 int sec_pin_len(void);		/* its digits (SEC_PIN_MIN when none) */
 int sec_child_on(void);		/* child mode is on */
 /* the security file is there but could not be read at all (or there was no
@@ -73,14 +74,31 @@ int sec_child_on(void);		/* child mode is on */
  * can be checked */
 int sec_unreadable(void);
 
+/* The start-up lock (docs/SECURITY.md 3.4): the PIN wheel before anything
+ * else at start-up, while child mode is off. A setting of its own
+ * (boot_lock= in the file), only with a PIN: 1 when it is on and a PIN is
+ * stored, or the file cannot be read (fail-closed). A file without the key
+ * (older ones) keeps the old rule: a PIN locks. */
+int sec_boot_lock(void);
+/* Turn it on (needs a PIN: -1 without) or off; the page asks for the PIN
+ * first. SEC_OK, SEC_IO not saved: it then stays as it was. Off keeps the
+ * PIN, and child mode works with it as before. */
+int sec_boot_lock_set(int on);
+
 /* ------------------------------------------------------------- the PIN */
 
 /* Store digits as the PIN (4..6 of '0'..'9'), with a fresh salt and
  * SEC_KDF_ITERS. A new PIN keeps child mode and its lists: the parent's
  * rules are not a leftover of the old PIN. Removing the PIN (below) is the
- * one that takes child mode with it. */
+ * one that takes child mode with it. A changed PIN keeps the start-up
+ * lock; a first one turns it on (sec_set_pin_lock() says otherwise). */
 int sec_set_pin(const char *digits);
-/* Forget the PIN and child mode (the parent's "Remove PIN"). */
+/* The same with the start-up lock given: lock 1 on, 0 off (the PIN made
+ * to turn child mode on: docs/SECURITY.md 4.2), -1 as sec_set_pin(). One
+ * write for both. */
+int sec_set_pin_lock(const char *digits, int lock);
+/* Forget the PIN and child mode (the parent's "Remove PIN"); the start-up
+ * lock goes with them. */
 int sec_remove_pin(void);
 
 /* Check digits. SEC_OK, SEC_WRONG (a failed try is counted), SEC_WAIT while

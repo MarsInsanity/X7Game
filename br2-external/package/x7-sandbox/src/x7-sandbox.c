@@ -170,7 +170,7 @@ enum { NONE, RO, RW };
  * inside the box it cannot read /boot or /share/system itself */
 static const char *const themes[] = { "light", "dark" };
 static const char *const langs[] = {
-	"en", "pt-BR", "zh-CN", "ru", "de", "it", "fr", "es", "ja",
+	"en", "pt-BR", "zh-CN", "ru", "de", "it", "fr", "es", "ja", "ar",
 };
 
 static struct {

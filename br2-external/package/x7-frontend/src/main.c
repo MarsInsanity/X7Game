@@ -86,15 +86,18 @@ void __attribute__((noreturn)) to_browser(void)
 	sfx_release();
 	fb_close();
 	input_close();
-	/* The text list knows nothing of the PIN or child mode: with either
-	 * set it is never opened (the review's SF1). The text console says
+	/* The text list knows nothing of the PIN or child mode: it is never
+	 * opened while the start-up lock is on (a PIN with boot_lock=1, or a
+	 * file that cannot be read: sec_boot_lock()) or child mode is (the
+	 * review's SF1). With the start-up lock off a normal start is open,
+	 * and so is the list (the owner's decision). The text console says
 	 * the console is locked; then the frontend ends and init starts it
 	 * again (inittab: respawn), which tries the screen once more - with
 	 * the lock up first. English only: the kernel's console font has no
 	 * other script */
 	if (!sec_ready)
 		sec_init();
-	if (sec_pin_set() || sec_child_on()) {
+	if (sec_boot_lock() || sec_child_on()) {
 		int i;
 
 		/* the console's own palette, plain text, no cursor (the boot
@@ -693,14 +696,16 @@ int main(void)
 	cjk_open();
 	i18n_boot();
 	/* The start-up lock (read above), before anything else:
-	 *  - a PIN with child mode off: the PIN wheel, as always;
+	 *  - "Lock at start-up" on (a PIN; a file from before the switch:
+	 *    any PIN) with child mode off: the PIN wheel. Off, the PIN stays
+	 *    and guards what it guards, but the console starts open;
 	 *  - child mode on: no PIN at start-up - the console is the child's
 	 *    and boots into child mode; the PIN only leaves it (SELECT) and
 	 *    guards what it guarded. A used-up allowance or a rest still
 	 *    running is the play-time lock screen at once;
 	 *  - a security file that cannot be read: its own lock screen, as
 	 *    whether child mode is on cannot be known (fail-closed) */
-	if (sec_unreadable() || (sec_pin_set() && !sec_child_on())) {
+	if (sec_unreadable() || (sec_boot_lock() && !sec_child_on())) {
 		state = ST_LOCK;
 		pinpick_lock_start(PP_LOCK_BOOT, boot_lock_done, NULL);
 	} else if (sec_limit_locked()) {

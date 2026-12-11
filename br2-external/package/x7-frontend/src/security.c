@@ -102,6 +102,42 @@
 #define RESUME_PATH_MAX	512
 #define RESUME_ENTRY_MAX 320
 
+/* The two files' paths. The test build can put them in a folder of the
+ * test's own with X7FE_SEC_DIR (the frontend's walks, which cannot write
+ * /boot; tests/security and g3core's build point SEC_FILE themselves). The
+ * console's build has no such switch. */
+#ifdef X7_HEADLESS
+static const char *test_path(char *buf, size_t n, const char *def,
+			     const char *name)
+{
+	const char *d = getenv("X7FE_SEC_DIR");
+
+	if (!d || !d[0])
+		return def;
+	snprintf(buf, n, "%s/%s", d, name);
+	return buf;
+}
+
+static const char *sec_path(void)
+{
+	static char buf[600];
+
+	return test_path(buf, sizeof(buf), SEC_FILE, "security");
+}
+
+static const char *usage_path(void)
+{
+	static char buf[600];
+
+	return test_path(buf, sizeof(buf), SEC_USAGE_FILE, "playtime");
+}
+#define SEC_PATH	sec_path()
+#define USAGE_PATH	usage_path()
+#else
+#define SEC_PATH	SEC_FILE
+#define USAGE_PATH	SEC_USAGE_FILE
+#endif
+
 /* one stored system or game, per list */
 struct sec_list {
 	char **v;
@@ -120,6 +156,8 @@ static int fail_total;
 static long long fail_until;	/* wall seconds; 0 = no cool-down */
 static int child;
 static int mode;		/* SEC_MODE_BLOCK / SEC_MODE_ALLOW */
+static int boot_lock;		/* the PIN at start-up: 1, 0; -1 the file
+				   did not say (older files: a PIN locks) */
 static struct sec_list l_block_sys, l_block_game, l_block_app;
 static struct sec_list l_allow_sys, l_allow_game, l_allow_hide_game;
 static struct sec_list l_allow_app;
@@ -733,6 +771,7 @@ static void set_defaults(void)
 	fail_until = 0;
 	child = 0;
 	mode = SEC_MODE_BLOCK;
+	boot_lock = -1;
 	limit_min = 0;
 	iters_damaged = 0;
 	unreadable = 0;
@@ -807,6 +846,9 @@ static void take_line(char *line)
 	} else if (!strcmp(k, "limit_min")) {
 		if (!parse_int(v, &x) && x >= 0 && x <= 1440)
 			limit_min = (int)x;
+	} else if (!strcmp(k, "boot_lock")) {
+		if (!parse_int(v, &x))
+			boot_lock = x != 0;
 	}
 }
 
@@ -839,6 +881,9 @@ static int save_config(void)
 	fprintf(f, "fail=%d\nfail_until=%lld\n", fail_total, fail_until);
 	fprintf(f, "child=%d\nmode=%s\n", child ? 1 : 0,
 		mode == SEC_MODE_ALLOW ? "allow" : "block");
+	/* the start-up lock with the other scalars, before the lists: a
+	 * truncated temp file keeps it (docs/SECURITY.md 3.4) */
+	fprintf(f, "boot_lock=%d\n", boot_lock > 0 ? 1 : 0);
 	/* the scalars come before the lists: a power cut between the temp
 	 * file's write and the rename leaves a truncated temp file, and the
 	 * next start reads that one (sec_init's fallback) - the settings it
@@ -861,7 +906,7 @@ static int save_config(void)
 	/* a file larger than the read bound could never be read back whole,
 	 * so refuse it before writing rather than make the file unreadable
 	 * at the next boot (the page tells the parent: SEC_IO is the toast) */
-	if (!fclose(f) && len <= FILE_MAX && !write_whole(SEC_FILE, text))
+	if (!fclose(f) && len <= FILE_MAX && !write_whole(SEC_PATH, text))
 		rc = 0;
 	free(text);
 	return rc;
@@ -880,7 +925,7 @@ static int save_usage(void)
 			      "resume_folder=%s\nresume_entry=%s\n"
 			      "resume_state=%s\n", resume_folder,
 			      resume_entry, resume_state);
-	return write_whole(SEC_USAGE_FILE, text);
+	return write_whole(USAGE_PATH, text);
 }
 
 /* ------------------------------------------------------------- loading */
@@ -923,7 +968,7 @@ int sec_init(void)
 		writable = 0;
 		return -1;
 	}
-	ok = read_whole(SEC_FILE, buf, FILE_MAX, &len);
+	ok = read_whole(SEC_PATH, buf, FILE_MAX, &len);
 	if (ok == -2) {
 		/* the file is there but could not be opened (a permission
 		 * problem, an I/O error): it must not be mistaken for "no
@@ -953,9 +998,9 @@ int sec_init(void)
 		if (ok == 1) {
 			char ttmp[600];
 
-			tmp_path(ttmp, sizeof(ttmp), SEC_FILE);
+			tmp_path(ttmp, sizeof(ttmp), SEC_PATH);
 			if (ttmp[0] && !unlink(ttmp))
-				sync_dir_of(SEC_FILE);
+				sync_dir_of(SEC_PATH);
 		}
 	} else {
 		/* no file. A crash between the temp file's write and the
@@ -966,7 +1011,7 @@ int sec_init(void)
 		char ttmp[600];
 		int tok;
 
-		tmp_path(ttmp, sizeof(ttmp), SEC_FILE);
+		tmp_path(ttmp, sizeof(ttmp), SEC_PATH);
 		if (ttmp[0]) {
 			tok = read_whole(ttmp, buf, FILE_MAX, &len);
 			if (tok == -2) {
@@ -981,8 +1026,8 @@ int sec_init(void)
 						*e++ = 0;
 					take_line(p);
 				}
-				if (tok == 1 && !rename(ttmp, SEC_FILE))
-					sync_dir_of(SEC_FILE);
+				if (tok == 1 && !rename(ttmp, SEC_PATH))
+					sync_dir_of(SEC_PATH);
 			}
 		}
 	}
@@ -999,6 +1044,12 @@ int sec_init(void)
 
 	/* both halves of the hash must have been there */
 	have_pin = have_salt && have_hash;
+
+	/* a file without boot_lock (written before the start-up lock was a
+	 * setting of its own, or one that lost the line) keeps the old
+	 * rule: a PIN locks the start-up - never the open way */
+	if (boot_lock < 0)
+		boot_lock = have_pin;
 
 	/* child mode without a PIN could never be left: leaving it asks
 	 * for the PIN, which was never set (the config can say it from a
@@ -1021,7 +1072,7 @@ int sec_init(void)
 	counted = 0;
 	buf = malloc(FILE_MAX + 1);
 	if (buf) {
-		ok = read_whole(SEC_USAGE_FILE, buf, FILE_MAX, &len);
+		ok = read_whole(USAGE_PATH, buf, FILE_MAX, &len);
 		if (ok > 0) {
 			char *p = buf, *e;
 
@@ -1133,10 +1184,21 @@ static void make_salt(unsigned char *salt)
 
 int sec_set_pin(const char *digits)
 {
+	return sec_set_pin_lock(digits, -1);
+}
+
+int sec_set_pin_lock(const char *digits, int lock)
+{
 	if (!sec_pin_valid(digits))
 		return SEC_BADARG;
 	if (!writable)
 		return SEC_IO;
+	/* a changed PIN keeps the start-up lock as it was; a first one
+	 * takes what it was made for (lock -1: the lock, as "Set PIN") */
+	if (lock >= 0)
+		boot_lock = lock != 0;
+	else if (!have_pin)
+		boot_lock = 1;
 	pin_len = (int)strlen(digits);
 	pin_iters = SEC_KDF_ITERS;
 	make_salt(pin_salt);
@@ -1161,8 +1223,10 @@ int sec_remove_pin(void)
 	pin_iters = SEC_KDF_ITERS;
 	/* the PIN goes, and child mode with it: leaving child mode asks for
 	 * the PIN, which is about to be gone (a new PIN keeps child mode;
-	 * this is not that) */
+	 * this is not that). The start-up lock has nothing to ask for: a
+	 * next PIN decides it again (sec_set_pin_lock) */
 	child = 0;
+	boot_lock = 0;
 	fail_total = 0;
 	fail_boot = 0;
 	fail_until = 0;
@@ -1370,6 +1434,31 @@ int sec_child_set(int on)
 int sec_unreadable(void)
 {
 	return unreadable;
+}
+
+/* ------------------------------------------------- the start-up lock */
+
+int sec_boot_lock(void)
+{
+	/* a file that cannot be read keeps the lock up (fail-closed: its
+	 * own lock screen says how to recover) */
+	if (unreadable)
+		return 1;
+	return have_pin && boot_lock > 0;
+}
+
+int sec_boot_lock_set(int on)
+{
+	int was = boot_lock;
+
+	if (on && !have_pin)
+		return -1;
+	boot_lock = on ? 1 : 0;
+	if (save_config()) {
+		boot_lock = was;	/* as the card has it */
+		return SEC_IO;
+	}
+	return SEC_OK;
 }
 
 int sec_mode(void)

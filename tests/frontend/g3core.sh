@@ -696,8 +696,9 @@ g3_srun g3secB1a "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,q"
 k=$(g3_row g3secB1a 1 Security)
 g3_srun g3secB1b "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$k")A,w800,q"
 j=$(g3_row g3secB1b 2 'Child mode')
-# Child mode on, then L1, R1 and a move of Home
-g3_srun g3secB1 "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$j")A,w800,L1,w600,R1,w600,R,w300,q"
+# Child mode on (A, then "Turn on" on the question before it), then L1,
+# R1 and a move of Home
+g3_srun g3secB1 "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$j")A,w800,A,w800,L1,w600,R1,w600,R,w300,q"
 E=$LOG/g3secB1.err
 c=$(g3_at "$E" 'child mode on: Settings closed')
 g3_ck "Security is row $k of Settings, Child mode row $j of it" test -n "$k" -a -n "$j"
@@ -742,7 +743,7 @@ g3_ck "the review list (child mode off) lists Demo, not the two emulators" \
 # child mode on, its save refused: it stays off, the page stays, a toast
 g3_sec child=0
 mkdir "$G3SEC/security.tmp"
-g3_srun g3secR4 "$PGROOT" "$G3SECP,$(g3_downs "$j")A,w800,q"
+g3_srun g3secR4 "$PGROOT" "$G3SECP,$(g3_downs "$j")A,w800,A,w800,q"
 rmdir "$G3SEC/security.tmp"
 g3_ck "child mode on, not saved: off again, Settings stays, the toast says it" \
 	sh -c "grep -q 'toast Could not save the setting' '$LOG/g3secR4.err' &&
@@ -770,6 +771,133 @@ if [ "$(id -u)" != 0 ]; then
 else
 	echo "note: the unreadable-file check skipped (root reads any file)"
 fi
+
+echo "-- the start-up lock is a switch of its own; a PIN made for child mode leaves it off"
+# the Security page's rows with a PIN (g3secR1) and without one
+lr=$(g3_row g3secR1 2 'Lock at start-up'); rp=$(g3_row g3secR1 2 'Remove PIN')
+g3_fresh
+g3_nosec
+g3_srun g3secU0 "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$k")A,w800,q"
+sp=$(g3_row g3secU0 2 'Set PIN'); jn=$(g3_row g3secU0 2 'Child mode')
+g3_ck "the rows: no PIN 'Set PIN' $sp, Child mode $jn; a PIN: Remove PIN $rp, Lock at start-up $lr" \
+	sh -c "test -n '$sp' -a -n '$jn' -a -n '$rp' -a -n '$lr' &&
+	       grep '^x7fe: page Security:' '$LOG/g3secU0.err' | head -1 |
+	       grep -qF '[Set PIN] [Lock at start-up] [Child mode]' &&
+	       ! grep -q 'Device lock' '$LOG/g3secU0.err' '$LOG/g3secR1.err'"
+# an older file (a PIN, no boot_lock line): the start-up lock, as before
+g3_fresh
+g3_sec child=0
+g3_srun g3secUo "$PGROOT" "w800,R,w300,q"
+g3_ck "a file from before the switch (a PIN, no boot_lock line): the start-up lock" \
+	sh -c "! grep -q '^boot_lock' '$G3SEC/security' &&
+	       grep -q 'pinpick lock boot' '$LOG/g3secUo.err' &&
+	       test \$(grep -c '^x7fe: home [+-]' '$LOG/g3secUo.err') -eq 0"
+# boot_lock=0, child mode off: the console starts open, Home is up
+g3_fresh
+g3_sec child=0 boot_lock=0
+g3_srun g3secU1 "$PGROOT" "w800,R,w300,q"
+g3_ck "Lock at start-up off: no PIN at the start, Home is up" \
+	sh -c "! grep -q 'pinpick lock' '$LOG/g3secU1.err' &&
+	       test \$(grep -c '^x7fe: home [+-]' '$LOG/g3secU1.err') -ge 1"
+# boot_lock=0 in child mode: SELECT + the PIN still leaves it; the next
+# start is still open
+g3_sec child=1 boot_lock=0
+g3_srun g3secU2 "$PGROOT" "w800,SE,w300,$G3PIN,w800,R,w300,q"
+g3_srun g3secU2b "$PGROOT" "w800,R,w300,q"
+g3_ck "Lock at start-up off: child mode is left with the PIN (child=0, boot_lock=0 kept)" \
+	sh -c "grep -q 'pinpick lock child' '$LOG/g3secU2.err' &&
+	       grep -qx 'child=0' '$G3SEC/security' &&
+	       grep -qx 'boot_lock=0' '$G3SEC/security' &&
+	       grep -q '^pin_hash=' '$G3SEC/security'"
+g3_ck "and the next start is open again (no PIN)" \
+	sh -c "! grep -q 'pinpick lock' '$LOG/g3secU2b.err' &&
+	       test \$(grep -c '^x7fe: home [+-]' '$LOG/g3secU2b.err') -ge 1"
+# child mode turned on without a PIN (the slides on): the wheel makes one
+# (4 digits, twice), then the question, Turn on
+g3_fresh
+g3_nosec
+g3_srun g3secU3 "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$jn")A,w800,A,w300,$G3PIN,$G3PIN,w900,A,w900,q"
+E=$LOG/g3secU3.err
+s=$(g3_at "$E" 'pinpick PIN stored'); a=$(g3_at "$E" '^x7fe: page Child mode:')
+c=$(g3_at "$E" 'child mode on: Settings closed')
+g3_ck "child mode without a PIN: the PIN first, then the question ($s < $a < $c)" \
+	test "$s" -gt 0 -a "$a" -gt "$s" -a "$c" -gt "$a"
+g3_ck "the PIN made for child mode leaves Lock at start-up off (boot_lock=0, child=1)" \
+	sh -c "grep -q '^pin_hash=' '$G3SEC/security' &&
+	       grep -qx 'boot_lock=0' '$G3SEC/security' &&
+	       grep -qx 'child=1' '$G3SEC/security'"
+# Set PIN: the start-up lock on, and the next start asks
+g3_fresh
+g3_nosec
+g3_srun g3secU4 "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$sp")A,w800,A,w300,$G3PIN,$G3PIN,w900,q"
+g3_srun g3secU4b "$PGROOT" "w800,R,w300,q"
+g3_ck "Set PIN: Lock at start-up on (boot_lock=1), child mode off" \
+	sh -c "grep -q '^pin_hash=' '$G3SEC/security' &&
+	       grep -qx 'boot_lock=1' '$G3SEC/security' &&
+	       grep -qx 'child=0' '$G3SEC/security'"
+g3_ck "and the next start asks for the PIN" grep -q 'pinpick lock boot' "$LOG/g3secU4b.err"
+# Lock at start-up on with no PIN (the switch is active): Set PIN's steps,
+# the lock on once the PIN is confirmed; backing out leaves no PIN
+lr0=$(g3_row g3secU0 2 'Lock at start-up')
+g3_fresh
+g3_nosec
+g3_srun g3secUa "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$lr0")A,w800,A,w300,$G3PIN,$G3PIN,w900,q"
+g3_ck "Lock at start-up on without a PIN: Set PIN's wheel, then the PIN and the lock (boot_lock=1)" \
+	sh -c "grep -q 'pinpick open set' '$LOG/g3secUa.err' &&
+	       grep -q '^pin_hash=' '$G3SEC/security' &&
+	       grep -qx 'boot_lock=1' '$G3SEC/security' &&
+	       grep -qx 'child=0' '$G3SEC/security'"
+g3_fresh
+g3_nosec
+g3_srun g3secUb "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$lr0")A,w800,B,w800,q"
+g3_ck "and backed out: no PIN, the lock off (no PIN in the file)" \
+	sh -c "grep -q 'pinpick open set' '$LOG/g3secUb.err' &&
+	       { test ! -e '$G3SEC/security' || ! grep -q '^pin_hash=' '$G3SEC/security'; }"
+unset lr0
+# Lock at start-up off asks for the PIN; on does not
+g3_sec child=0
+g3_srun g3secU5 "$PGROOT" "$G3SECP,$(g3_downs "$lr")A,w800,$G3PIN,w900,q"
+g3_ck "Lock at start-up off: the PIN wheel first, then boot_lock=0 (the PIN kept)" \
+	sh -c "grep -q 'pinpick open verify' '$LOG/g3secU5.err' &&
+	       grep -qx 'boot_lock=0' '$G3SEC/security' &&
+	       grep -q '^pin_hash=' '$G3SEC/security'"
+g3_srun g3secU6 "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$lr")A,w800,q"
+g3_ck "Lock at start-up on: no PIN asked (it only adds the lock), boot_lock=1" \
+	sh -c "! grep -q 'pinpick open' '$LOG/g3secU6.err' &&
+	       grep -qx 'boot_lock=1' '$G3SEC/security'"
+# Remove PIN: the question says child mode goes too, then the PIN
+g3_sec child=0 boot_lock=1
+g3_srun g3secU7 "$PGROOT" "$G3SECP,$(g3_downs "$rp")A,w800,D,w150,A,w800,$G3PIN,w900,q"
+g3_ck "Remove PIN: its question, then the PIN; the PIN, child mode and the lock go" \
+	sh -c "grep -q 'security ask Remove the PIN?: yes' '$LOG/g3secU7.err' &&
+	       grep -q 'pinpick open verify' '$LOG/g3secU7.err' &&
+	       ! grep -q '^pin_hash=' '$G3SEC/security' &&
+	       grep -qx 'child=0' '$G3SEC/security' &&
+	       grep -qx 'boot_lock=0' '$G3SEC/security'"
+# the question before child mode: Cancel (and B) leave it off
+for v in cancel back; do
+	g3_sec child=0
+	case $v in
+	cancel) toks="D,w150,A,w800" ;;
+	back) toks="B,w800" ;;
+	esac
+	g3_srun g3secU8$v "$PGROOT" "$G3SECP,$(g3_downs "$j")A,w800,${toks},q"
+	g3_ck "the question before child mode ($v): it was up, child mode stays off" \
+		sh -c "grep -q '^x7fe: page Child mode:' '$LOG/g3secU8$v.err' &&
+		       ! grep -q 'child mode on: Settings closed' '$LOG/g3secU8$v.err' &&
+		       grep -qx 'child=0' '$G3SEC/security'"
+done
+# an unreadable file: its lock, whatever boot_lock it held
+if [ "$(id -u)" != 0 ]; then
+	g3_sec child=0 boot_lock=0
+	chmod 000 "$G3SEC/security"
+	g3_srun g3secU9 "$PGROOT" "w800,R,w300,q"
+	chmod 600 "$G3SEC/security"
+	g3_ck "unreadable (boot_lock=0 inside): the 'could not be read' lock as before" \
+		sh -c "grep -q 'pinpick lock: the security file could not be read' '$LOG/g3secU9.err' &&
+		       test \$(grep -c '^x7fe: home [+-]' '$LOG/g3secU9.err') -eq 0"
+fi
+unset lr rp sp jn
 unset ga gg G3SECP
 
 echo "-- the start-up: no PIN in child mode (owner's decision), the lock otherwise"
@@ -909,23 +1037,35 @@ g3_ck "the Security page's line under Play time is about what counts" \
 	grep -qF '[Play time] [Only time in games and apps counts]' "$LOG/g3secR1.err"
 unset a b v w g3lim0 g3lim1 g3lim2 g3w
 
-echo "-- SF1: no text game list while a PIN (or child mode) is set"
-for v in none pin child; do
+echo "-- SF1: the text game list follows the start-up lock (and child mode)"
+# opened like a normal start: no PIN, or a PIN with Lock at start-up off;
+# refused: the lock on (an older file's PIN, or boot_lock=1), child mode
+# on (with the lock off too), a file that cannot be read
+g3sf1="none pinoff pin pinon child"
+[ "$(id -u)" != 0 ] && g3sf1="$g3sf1 unreadable"
+for v in $g3sf1; do
 	g3_fresh
 	rm -rf "$PGROOT/usr/share/x7game/frontend/models"	# to_browser()
 	case $v in
 	none) g3_nosec ;;
+	pinoff) g3_sec child=0 boot_lock=0 ;;
 	pin) g3_sec child=0 ;;
-	child) g3_sec child=1 ;;
+	pinon) g3_sec child=0 boot_lock=1 ;;
+	child) g3_sec child=1 boot_lock=0 ;;
+	unreadable) g3_sec child=0 boot_lock=0
+		chmod 000 "$G3SEC/security" ;;
 	esac
 	env X7FE_ROOT="$PGROOT" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=0 \
 	    X7FE_SCRIPT="w300,q" "$G3SECBIN" >"$LOG/g3secT$v.out" \
 	    2>"$LOG/g3secT$v.err"
 	echo $? >"$LOG/g3secT$v.rc"
+	chmod 600 "$G3SEC/security" 2>/dev/null
 done
-g3_ck "no PIN: no screen, the text game list as before" \
-	grep -q 'the text game list (x7-browser)' "$LOG/g3secTnone.err"
-for v in pin child; do
+for v in none pinoff; do
+	g3_ck "$v: no screen, the text game list as a normal start" \
+		grep -q 'the text game list (x7-browser)' "$LOG/g3secT$v.err"
+done
+for v in ${g3sf1#none pinoff }; do
 	g3_ck "$v: the text list is refused, 'X7 Game is locked' on the console, exit 0" \
 		sh -c "! grep -q 'text game list (x7-browser)' '$LOG/g3secT$v.err' &&
 		       grep -q 'locked: no text game list' '$LOG/g3secT$v.err' &&
@@ -933,6 +1073,7 @@ for v in pin child; do
 		       test \"\$(cat '$LOG/g3secT$v.rc')\" = 0 &&
 		       ! grep -qE 'AddressSanitizer|runtime error' '$LOG/g3secT$v.err'"
 done
+unset g3sf1
 
 echo "-- SF8: child mode's game options have no Rename and no Delete"
 for v in child none; do

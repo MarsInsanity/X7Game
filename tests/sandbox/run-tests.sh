@@ -505,6 +505,12 @@ printf 'theme=light\n ; language=ru\n  theme = dark \r\nlanguage=de\nlanguage = 
 look "settings: last one wins, blanks and CR trimmed" dark pt-BR
 printf 'theme=$(id)\nlanguage=pt-BR;id\n' > "$CFG"
 look "settings: unknown values are the defaults" light en
+printf 'theme=dark\nlanguage=ar\n' > "$CFG"
+look "settings: Arabic is a language (docs/RTL-PLAN.md 5)" dark ar
+rm -f "$CFG"
+printf 'ar\n' > "$T/boot/x7game/language"
+look "boot copy: Arabic" dark ar
+printf 'ja\n' > "$T/boot/x7game/language"
 printf 'theme=dark\nlanguage=fr\n' > "$CFG"
 if [ "$(id -u)" != 0 ]; then
 	chmod 000 "$CFG"

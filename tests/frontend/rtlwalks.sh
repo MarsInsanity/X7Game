@@ -86,6 +86,7 @@ rtl_walks_init() {
 	rtl_walks_b7
 	rtl_walks_b5
 	rtl_walks_b2
+	rtl_walks_sec2
 }
 
 # ---- B4: the usage pages (docs/RTL-PLAN.md 2.1, 2.5) ---------------------
@@ -213,9 +214,11 @@ rtl_walks_b6() {
 			t+=',B,w500,D,D,A,w900,s@cust-colors,D,w900,s@cust-hand'
 			t+=',R,w900,s@cust-hand-r,B,w500,B,w500' ;;
 		Security)
-			t+=',A,w800,R,w800,s@pin-len,R,w300,s@pin-len5,A,w300'
+			# (Set PIN is the first row, then Lock at start-up:
+			# the review list is six rows down)
+			t+=',A,w800,A,w800,s@pin-len,R,w300,s@pin-len5,A,w300'
 			t+=',s@pin-wheel,U,A,U,U,w300,s@pin-wheel2,^L,w300'
-			t+=',s@pin-wheel3,B,w800,D,D,D,D,D,A,w800,s@sec-review'
+			t+=',s@pin-wheel3,B,w800,D,D,D,D,D,D,A,w800,s@sec-review'
 			t+=',X,w600,s@sec-remove,D,w300,s@sec-remove-sel,B,w600'
 			t+=',A,w900,s@sec-games,A,w300,s@sec-games-off,B,w600'
 			t+=',B,w500,B,w500' ;;
@@ -325,6 +328,35 @@ rtl_walks_b5() {
 	t+=',s@egg-over,q'
 	RTL_TOKS_b5about=$t
 	RTL_WALKS="$RTL_WALKS b5game b5search b5apps b5about"
+}
+
+# ---- Security's PIN and start-up lock (docs/SECURITY.md 4.2) ------------
+# The page without a PIN (Set PIN, the start-up switch off; on it would
+# make a PIN: its length cards, then back out), child mode
+# turned on: a PIN made on the wheel, then the question before it goes on
+# (Cancel); the page with the PIN (Change, Remove, the switch off: made for
+# child mode); Remove PIN's question
+rtl_walks_sec2() {
+	local cur i t pin='U,A,U,A,U,A,U,A,w300'
+
+	RTL_CFG_sec2=''
+	cur=$(rtl_set_rows | grep -n '^Security' | head -1 | cut -d: -f1)
+	t='w300,L1,w700'
+	for ((i = 1; i < ${cur:-7}; i++)); do t+=',D'; done
+	t+=",A,w800,s@page,D,A,w800,s@boot-pin,B,w800"
+	t+=",D,A,w800,A,w300,$pin,$pin,w900,s@ask-child"
+	t+=',D,w300,A,w900,s@page-pin,U,U,U,U,D,w300,A,w900,s@ask-remove'
+	t+=',B,w600,q'
+	RTL_TOKS_sec2=$t
+	# the security file where the test can write it (the test build's
+	# X7FE_SEC_DIR; /boot cannot be written here)
+	RTL_ENV_sec2="X7FE_SEC_DIR=$PGROOT/boot/x7game"
+	RTL_WALKS="$RTL_WALKS sec2"
+}
+
+rtl_prep_sec2() {	# rtl_prep_sec2 <tree>
+	mkdir -p "$1/boot/x7game"
+	rm -f "$1/boot/x7game/security" "$1/boot/x7game/playtime"
 }
 
 # ---- B2: the status bar with its clock (ui.c) ---------------------------

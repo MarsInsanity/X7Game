@@ -220,22 +220,11 @@ for lang in de ja; do
 done
 # Arabic: the bar row mirrored (the bar ends at 630, the subtitle
 # starts at 10); held still (Max) so the battery does not move
-# (Arabic is built in with X7_ARABIC only: the same test build as
-# tests/arabic's, made once per run)
-BAT_BIN=$BIN
-if build_fe "$FE/x7fe-ar" -DX7_ARABIC; then
-	BIN=$FE/x7fe-ar
-	bat_fresh
-	bat_cfg language=ar reduce_motion=2
-	# the shoulders as an Arabic UI takes them (docs/RTL-PLAN.md 1.4,
-	# nav.c: L1 is the next tab right to left)
-	bat_run bat_ar "${BAT//R1/L1},sBAT-ar-graph,R,w300,sBAT-ar-apps,q"
-	BIN=$BAT_BIN
-	rm -f "$FE/x7fe-ar"
-else
-	echo "FAIL: BAT the X7_ARABIC build"
-	fail=1
-fi
+bat_fresh
+bat_cfg language=ar reduce_motion=2
+# the shoulders as an Arabic UI takes them (docs/RTL-PLAN.md 1.4, nav.c:
+# L1 is the next tab right to left)
+bat_run bat_ar "${BAT//R1/L1},sBAT-ar-graph,R,w300,sBAT-ar-apps,q"
 
 echo "== BAT: the checks =="
 python3 -B "$PGDIR/batcheck.py" "$LOG" "$OUT" || fail=1

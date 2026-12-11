@@ -27,7 +27,7 @@
 					   default) or "alpha" */
 #define SC_LANGUAGE	"language"	/* "en" (the default), "pt-BR",
 					   "zh-CN", "ru", "de", "it",
-					   "fr", "es", "ja" */
+					   "fr", "es", "ja", "ar" */
 #define SC_DEVICE_DEFAULT	"R36SX"
 #define SC_NAME_LIMIT	32		/* the longest device name, in bytes */
 

@@ -92,7 +92,7 @@ enum {
  * permission: no dialog could ever be answered) or no memory;
  * x7ui_error() says which. The theme and the language are the system
  * settings' (what the frontend shows); X7_THEME (light|dark) and X7_LANG
- * (en, pt-BR, zh-CN, ru, de, it, fr, es, ja) in the environment win over
+ * (en, pt-BR, zh-CN, ru, de, it, fr, es, ja, ar) in the environment win over
  * them. */
 int  x7ui_open(void);
 /* why the last x7ui_open() failed, in English, for a log ("" after a

@@ -153,6 +153,15 @@ EXPECT.update({
     'b6-lic-down': 'mirrored',
     'b6-attr': 'mirrored',
 })
+# ---- Security's PIN rows, the start-up switch and its two questions
+# (secpage.c's ask dialog, mirrored as the removal's)
+EXPECT.update({
+    'sec2-page': 'mirrored',
+    'sec2-boot-pin': 'mirrored',
+    'sec2-ask-child': 'mirrored',
+    'sec2-page-pin': 'mirrored',
+    'sec2-ask-remove': 'mirrored',
+})
 # ---- B2: the status bar with its clock. Left to right "10:11AM  86%" is
 # one text; right to left the time and the percent are two boxes (the
 # percent next to the battery), so that text is exempt here; the Arabic

@@ -137,6 +137,7 @@ Checking the card...	Analyse de la carte...
 Checking the card... %d%%	Analyse de la carte... %d %%
 Child mode	Mode enfant
 Child mode hides it. Nothing is deleted from the card.	Le mode enfant le masque. Rien n'est supprimé de la carte.
+Child mode is turned off too, and the console no longer locks at start-up.	Le mode enfant est aussi désactivé et la console ne se verrouille plus au démarrage.
 Child mode saves deleted: %s freed	Sauvegardes enfant supprimées : %s libérés
 Chime	Carillon
 Chip	Jeton
@@ -223,7 +224,6 @@ Deleting...	Suppression...
 Developer	Développeur
 Developer options	Options pour les développeurs
 Developer options are off	Les options pour les développeurs sont désactivées
-Device lock	Verrouillage de l'appareil
 Device lock, child mode	Verrouillage de l'appareil, mode enfant
 Device name	Nom de l'appareil
 Dial	Molette
@@ -332,6 +332,7 @@ List	Liste
 Load	Charger
 load state	charger l'état
 Loading games...	Chargement des jeux...
+Lock at start-up	Verrouiller au démarrage
 Low-battery warning	Alerte batterie faible
 Max	Maximum
 MB	Mo
@@ -373,7 +374,6 @@ No saves on the card	Aucune sauvegarde sur la carte
 No systems with games	Aucun système avec des jeux
 No videos on the card	Aucune vidéo sur la carte
 Non-games, unscraped files	Non-jeux, fichiers non reconnus
-None	Aucun
 Not accounted for: %s	Non comptabilisé : %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Non comptabilisé : %s. La dernière analyse n'est pas allée au bout ou n'a pas pu lire certains fichiers : cet espace n'est dans aucune catégorie.
 Not available	Indisponible
@@ -454,6 +454,7 @@ Released	Sortie
 REMOVE	RETIRER
 Remove	Retirer
 Remove PIN	Supprimer le PIN
+Remove the PIN?	Supprimer le PIN ?
 Remove?	Retirer ?
 Rename	Renommer
 REPAIR	RÉPARER
@@ -513,6 +514,7 @@ Security settings could not be read	Impossible de lire les réglages de sécurit
 SELECT	CHOISIR
 SET	RÉGLER
 Set	Régler
+Set PIN	Définir le PIN
 Set the date	Régler la date
 Set the time	Régler l'heure
 Set, but not saved for the next start	Réglé, mais non enregistré pour le prochain démarrage
@@ -598,6 +600,7 @@ Time in standby	Temps en veille
 Time on battery	Temps sur batterie
 Time set	Heure réglée
 Time's up	Temps écoulé
+To leave child mode, press SELECT on the Games page and enter your PIN.	Pour quitter le mode enfant, appuyez sur SELECT dans la page Jeux et saisissez votre PIN.
 TOGGLE	BASCULER
 Too short (at least %d)	Trop court (au moins %d)
 Transparent black	Noir transparent
@@ -608,6 +611,8 @@ Transparent purple	Violet transparent
 Transparent red	Rouge transparent
 Triangle	Triangle
 Turn off developer options	Désactiver les options pour les développeurs
+Turn on	Activer
+Turn on child mode?	Activer le mode enfant ?
 Turns the console off	Éteint la console
 Twang	Vibration
 TYPE	SAISIR

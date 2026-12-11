@@ -65,7 +65,7 @@ error messages, no comments); INI sections buy nothing that a `Key.` prefix does
 |---|---|---|
 | `Id` | yes | must equal the folder name; a mismatch is a skip (a copied folder renamed on a PC still works if the manifest agrees) |
 | `Name` | yes | label, 1..64 bytes UTF-8 |
-| `Name.<lang>` | no | `Name.pt-BR=Jogo`; `<lang>` is an `i18n_id()` (`en pt-BR zh-CN ru de it fr es ja`) |
+| `Name.<lang>` | no | `Name.pt-BR=Jogo`; `<lang>` is an `i18n_id()` (`en pt-BR zh-CN ru de it fr es ja ar`) |
 | `Version` | no | free text, shown in Settings > Apps (usually `1.2`) |
 | `Author` | no | free text, shown on the info page and in the root prompt |
 | `Description` | no | up to 400 bytes, shown on the info page |
@@ -532,7 +532,7 @@ neither `/boot` nor `/share/system`): x7-launch reads them as the frontend does 
 `x7-settings.cfg`'s `theme=`/`language=` when the file can be read (last line wins,
 blanks and CR trimmed, `light`/`en` when a key is missing), else the boot copies
 `/boot/x7game/theme` (exactly `dark`, else light) and `/boot/x7game/language`. Anything
-not in the fixed lists (`light dark`; `en pt-BR zh-CN ru de it fr es ja`) is the default
+not in the fixed lists (`light dark`; `en pt-BR zh-CN ru de it fr es ja ar`) is the default
 in x7-launch and refused by x7-sandbox. They become `X7_THEME` and `X7_LANG`, for boxed
 and root apps alike.
 

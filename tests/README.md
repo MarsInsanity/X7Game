@@ -174,8 +174,9 @@ a `base-phase1/` directory sits next to the scripts — the snapshots are
 text"), with the frontend's own `common.sh` (in a frontend directory of
 its own, `arabic-fe/`):
 
-- `check.py` and `gen.py --check` with `ar.tsv`, Arabic behind
-  `#ifdef X7_ARABIC` (`NotoSansArabic.x7f` re-baked: the i18n suite);
+- `check.py` and `gen.py --check` with `ar.tsv`, Arabic in every build:
+  no `#if` in the tables, the tenth language (`NotoSansArabic.x7f`
+  re-baked: the i18n suite);
 - `test_arabic.py`: known answers of `tools/i18n/arabic.py` ("لا", the
   lam-alefs, joining, ZWJ/ZWNJ, marks, "X7 Game 2.0" inside Arabic,
   brackets and bracket pairs, digits, RLM), then `tsdump` (`textshape.c`,
@@ -188,15 +189,18 @@ its own, `arabic-fe/`):
   `gfx_text_line`, `gfx_text_para` and `mirror.h`; hostile text (broken
   and cut UTF-8, joiners alone, texts over 640 characters) through all of
   them; the sample sheet `AR-sheet-light`/`-dark`;
-- `pltest.c`: `i18n.c` built with `X7_ARABIC` picks Arabic's six plural
-  forms by CLDR for 0 .. 1011 (100, 102, 110 included), German keeps its
+- `pltest.c`: `i18n.c` picks Arabic's six plural forms (its plural
+  table) by CLDR for 0 .. 1011 (100, 102, 110 included), German keeps its
   two;
-- the touched files at zero warnings with strict flags, host and MIPS,
-  with and without `X7_ARABIC` (MIPS object sizes printed);
-- the frontend built with `X7_ARABIC` (ASan): `language=ar` in both
-  themes, snapshots `AR-*` of the Settings list, System, Languages and
-  home (not mirrored yet), the six plural forms; without the flag
-  `language=ar` is English.
+- the touched files at zero warnings with strict flags, host and MIPS
+  (MIPS object sizes printed, `i18n.o` among them);
+- the frontend (ASan): `language=ar` in both themes, snapshots `AR-*` of
+  the Settings list, System, Languages and Home, the six plural forms;
+  the Arabic tour of the right-to-left walks (`artour.py`); the boot
+  screen from the boot copy alone; and Arabic picked on the Languages page
+  of an English UI (a first start is English, the tenth row says
+  العربية, the setting and the boot copy say `ar`, the pages after are
+  Arabic).
 
 ### hints (`tests/hints/`)
 

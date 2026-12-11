@@ -137,6 +137,7 @@ Checking the card...	Verificando o cartão...
 Checking the card... %d%%	Verificando o cartão... %d%%
 Child mode	Modo infantil
 Child mode hides it. Nothing is deleted from the card.	O modo infantil o oculta. Nada é apagado do cartão.
+Child mode is turned off too, and the console no longer locks at start-up.	O modo infantil também é desativado e o console deixa de bloquear ao iniciar.
 Child mode saves deleted: %s freed	Saves do modo infantil excluídos: %s liberados
 Chime	Sininho
 Chip	Ficha
@@ -223,7 +224,6 @@ Deleting...	Excluindo...
 Developer	Desenvolvedor
 Developer options	Opções do desenvolvedor
 Developer options are off	As opções do desenvolvedor estão desativadas
-Device lock	Bloqueio do dispositivo
 Device lock, child mode	Bloqueio do dispositivo, modo infantil
 Device name	Nome do dispositivo
 Dial	Roda
@@ -332,6 +332,7 @@ List	Lista
 Load	Carregar
 load state	carregar estado
 Loading games...	Carregando jogos...
+Lock at start-up	Bloquear ao iniciar
 Low-battery warning	Aviso de bateria fraca
 Max	Máximo
 MB	MB
@@ -373,7 +374,6 @@ No saves on the card	Nenhum save no cartão
 No systems with games	Nenhum sistema com jogos
 No videos on the card	Nenhum vídeo no cartão
 Non-games, unscraped files	Não jogos, arquivos não identificados
-None	Nenhum
 Not accounted for: %s	Não contabilizado: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Não contabilizado: %s. A última verificação não terminou ou não conseguiu ler alguns arquivos, então este espaço não está em nenhuma categoria.
 Not available	Não disponível
@@ -454,6 +454,7 @@ Released	Lançamento
 REMOVE	REMOVER
 Remove	Remover
 Remove PIN	Remover PIN
+Remove the PIN?	Remover o PIN?
 Remove?	Remover?
 Rename	Renomear
 REPAIR	REPARAR
@@ -513,6 +514,7 @@ Security settings could not be read	Não foi possível ler as configurações de
 SELECT	SELECIONAR
 SET	DEFINIR
 Set	Definir
+Set PIN	Definir PIN
 Set the date	Definir a data
 Set the time	Definir a hora
 Set, but not saved for the next start	Definido, mas não salvo para a próxima inicialização
@@ -598,6 +600,7 @@ Time in standby	Tempo em espera
 Time on battery	Tempo na bateria
 Time set	Hora definida
 Time's up	Tempo esgotado
+To leave child mode, press SELECT on the Games page and enter your PIN.	Para sair do modo infantil, pressione SELECT na página Jogos e digite seu PIN.
 TOGGLE	ALTERNAR
 Too short (at least %d)	Curto demais (mínimo %d)
 Transparent black	Preto transparente
@@ -608,6 +611,8 @@ Transparent purple	Roxo transparente
 Transparent red	Vermelho transparente
 Triangle	Triângulo
 Turn off developer options	Desativar opções do desenvolvedor
+Turn on	Ativar
+Turn on child mode?	Ativar o modo infantil?
 Turns the console off	Desliga o console
 Twang	Vibração
 TYPE	DIGITAR

@@ -14,7 +14,10 @@ and what it honestly cannot do.
 ## 1. What it is for, and what it is not
 
 **It stops** someone who picks up the console: a child, a younger sibling, a
-guest. With child mode off they cannot get past the start-up PIN. With child
+guest. With child mode off and "Lock at start-up" on they cannot get past
+the start-up PIN; with the start-up lock off the console starts open, and
+the PIN still guards what it guards (leaving child mode, changing or
+removing the PIN, the USB shell). With child
 mode on the console starts straight into child mode, no parent needed at
 power-on, and they cannot see the systems and games the parent
 blocked, cannot open Settings to undo it, cannot leave child mode without
@@ -178,15 +181,33 @@ and the brightness), so it is what a handheld user already knows:
   hint bar.
 
 **The length is the parent's choice when setting it.** Settings > Security >
-Device lock > PIN first asks "4, 5 or 6 digits?" (three cards, 4 suggested
+Set PIN (or turning child mode on without a PIN, 4.2) first asks "4, 5 or
+6 digits?" (three cards, 4 suggested
 and already picked), then the wheel shows that many slots, twice (enter,
 then again to confirm). A PIN already set keeps its length; changing it
 asks again. 4 digits is the suggestion because it is quick to type on a
 D-pad; 6 is the one that matters against a PC with the card (3.3).
 
 At start-up the wheel is the whole screen: the Games page is not read or
-drawn before the PIN matches. With no PIN set, the console starts straight
-into Games.
+drawn before the PIN matches. With no PIN set, or with "Lock at start-up"
+off, the console starts straight into Games.
+
+**The start-up lock is a setting of its own** (the owner's design): the
+security file's `boot_lock=0|1`, written with the other scalars before the
+lists (8). It only exists with a PIN; the PIN without it still guards
+leaving child mode, changing or removing the PIN, the USB shell and "New
+day". Its default when the first PIN is made depends on why it was made:
+on from Set PIN or from the switch itself (the parent wants a locked
+console), off when the PIN was
+made to turn child mode on (child mode starts without the PIN anyway, and
+the console should stay open once the parent leaves child mode). A file
+without the key - every file written before the switch, or one that lost
+the line - keeps the old rule: a PIN locks the start-up (never the open
+way). main.c's lock runs when boot_lock=1 and child mode is off, or when the
+file cannot be read. The text game list (the fallback when the screen
+cannot start, which knows nothing of the PIN) follows the same switch: it
+is refused while the start-up lock is on, child mode is on or the file
+cannot be read, and opens like a normal start otherwise.
 
 **The start-up PIN is for child mode off only** (the owner's decision).
 With child mode on the console is the child's: it starts without the PIN,
@@ -324,14 +345,31 @@ for every system the card has, so the file gets one line per system).
 Settings > Security (the PIN is needed to be here when child mode is on -
 which is to say the parent has already entered it):
 
-- **Device lock**: None / PIN. Choosing PIN asks the length first (4, 5 or
-  6; 4 suggested), then opens the wheel twice (enter, then again to
-  confirm). The row's subtitle shows "PIN, 4 digits" (its own length).
-- **Change PIN / Remove PIN** (asks for the current PIN; Remove asks for a
-  confirmation as well; Change asks the length again). Changing the PIN
-  keeps child mode and its lists - the parent's rules are not a leftover
-  of the old PIN. Removing the PIN takes child mode with it.
-- **Child mode**: a switch. Below it, always:
+- **Set PIN** while there is none: the length first (4, 5 or 6; 4
+  suggested), then the wheel twice (enter, then again to confirm). A PIN
+  made here turns "Lock at start-up" on.
+- **Change PIN / Remove PIN** once there is one (Change PIN's subtitle:
+  "PIN, 4 digits", its own length). Change asks for the current PIN, then
+  the length again; it keeps child mode, its lists and the start-up lock -
+  the parent's rules are not a leftover of the old PIN. Remove first asks
+  "Remove the PIN?" - "Child mode is turned off too, and the console no
+  longer locks at start-up." (Cancel / Remove PIN) - then the PIN; the PIN,
+  child mode and the start-up lock go together.
+- **Lock at start-up**: a switch, active with or without a PIN. On without
+  a PIN walks through Set PIN (length, enter, confirm): the lock is on once
+  the PIN is confirmed; backing out leaves no PIN and the lock off. Off
+  asks for the PIN: it opens the console at power-on, which is the PIN's to
+  allow. On with a PIN does not ask: it only adds the lock (as turning
+  child mode on asks no PIN), and the parent knows the PIN that undoes it.
+  Off keeps the PIN, and child mode works with it as before. With it off and child
+  mode off the console is as open as one without a PIN: whoever holds it
+  can reach this page and change the rule and the lists (not the PIN, and
+  not leave child mode - neither is possible without the PIN).
+- **Child mode**: a switch. Turning it on without a PIN makes one first
+  (length, enter, confirm), with "Lock at start-up" left off (3.4). Then,
+  and whenever a PIN is already there, a question before it goes on: "Turn
+  on child mode?" - "To leave child mode, press SELECT on the Games page
+  and enter your PIN." (Turn on / Cancel; B cancels). Below it, always:
   - **Block selected / Allow selected**: two radio cards, with one line
     each explaining the rule (4.1). The rule is visible and settable with
     child mode off too: it is what child mode will do, and the parent
@@ -739,6 +777,7 @@ fail=0
 fail_until=0
 child=0
 mode=block
+boot_lock=1
 limit_min=120
 block_sys=nes
 block_sys=snes
@@ -756,6 +795,9 @@ allow_app=pcsx4all
   truncated temporary file, and the next start reads that one (2 above) -
   the settings that survive are the ones worth keeping.
 - `mode` is `block` or `allow`; each mode writes only its own list keys.
+- `boot_lock` is the "Lock at start-up" switch (3.4): 1 or 0, meaningful
+  only with a PIN. A file without it reads as 1 when it has a PIN (the rule
+  before the switch existed).
 - `block_sys` / `allow_sys` values are `/share/roms` folder names.
 - `*_game` values are `<folder>/<entry>`, where entry is the game's file
   name or, for a game in a sub-folder, the sub-folder's name - the same key

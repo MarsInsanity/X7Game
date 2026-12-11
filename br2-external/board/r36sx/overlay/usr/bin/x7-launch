@@ -612,7 +612,7 @@ EOF
 	test "$t" = dark && ua_theme=dark
 	ua_lang=en
 	case "$l" in
-	en|pt-BR|zh-CN|ru|de|it|fr|es|ja) ua_lang=$l ;;
+	en|pt-BR|zh-CN|ru|de|it|fr|es|ja|ar) ua_lang=$l ;;
 	esac
 fi
 

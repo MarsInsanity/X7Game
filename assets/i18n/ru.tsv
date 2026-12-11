@@ -137,6 +137,7 @@ Checking the card...	Проверка карты...
 Checking the card... %d%%	Проверка карты... %d%%
 Child mode	Детский режим
 Child mode hides it. Nothing is deleted from the card.	Детский режим скрывает это. С карты ничего не удаляется.
+Child mode is turned off too, and the console no longer locks at start-up.	Детский режим тоже выключится, и консоль перестанет блокироваться при запуске.
 Child mode saves deleted: %s freed	Детские сохранения стёрты: освобождено %s
 Chime	Звон
 Chip	Фишка
@@ -223,7 +224,6 @@ Deleting...	Удаление...
 Developer	Разработчик
 Developer options	Для разработчиков
 Developer options are off	Для разработчиков отключено
-Device lock	Блокировка устройства
 Device lock, child mode	Блокировка устройства, детский режим
 Device name	Имя устройства
 Dial	Колёсико
@@ -332,6 +332,7 @@ List	Список
 Load	Загрузить
 load state	загрузить состояние
 Loading games...	Загрузка игр...
+Lock at start-up	Блокировать при запуске
 Low-battery warning	Предупреждение о разряде
 Max	Максимум
 MB	МБ
@@ -373,7 +374,6 @@ No saves on the card	На карте нет сохранений
 No systems with games	Нет систем с играми
 No videos on the card	На карте нет видео
 Non-games, unscraped files	Не игры, нераспознанные файлы
-None	Нет
 Not accounted for: %s	Не учтено: %s
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Не учтено: %s. Последняя проверка не завершилась или не смогла прочитать некоторые файлы, поэтому это место не относится ни к одной категории.
 Not available	Недоступно
@@ -454,6 +454,7 @@ Released	Выпуск
 REMOVE	УБРАТЬ
 Remove	Убрать
 Remove PIN	Удалить PIN
+Remove the PIN?	Удалить PIN?
 Remove?	Убрать?
 Rename	Переименовать
 REPAIR	ВОССТАНОВИТЬ
@@ -513,6 +514,7 @@ Security settings could not be read	Не удалось прочитать на�
 SELECT	ВЫБРАТЬ
 SET	УСТАНОВИТЬ
 Set	Установить
+Set PIN	Задать PIN
 Set the date	Установить дату
 Set the time	Установить время
 Set, but not saved for the next start	Установлено, но не сохранено для следующего запуска
@@ -598,6 +600,7 @@ Time in standby	Время в ожидании
 Time on battery	Время от аккумулятора
 Time set	Время установлено
 Time's up	Время вышло
+To leave child mode, press SELECT on the Games page and enter your PIN.	Чтобы выйти из детского режима, нажмите SELECT на странице «Игры» и введите PIN.
 TOGGLE	ПЕРЕКЛЮЧИТЬ
 Too short (at least %d)	Слишком коротко (минимум %d)
 Transparent black	Прозрачный чёрный
@@ -608,6 +611,8 @@ Transparent purple	Прозрачный фиолетовый
 Transparent red	Прозрачный красный
 Triangle	Треугольник
 Turn off developer options	Отключить «Для разработчиков»
+Turn on	Включить
+Turn on child mode?	Включить детский режим?
 Turns the console off	Выключает консоль
 Twang	Дзынь
 TYPE	ВВОД

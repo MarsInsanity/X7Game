@@ -48,8 +48,8 @@
 #define SP_ITEM		344
 
 /* the main page's rows */
-enum { M_LOCK = 1, M_CHANGE, M_REMOVE, M_CHILD, M_MODE, M_START_ALL,
-       M_SYSTEMS, M_APPS, M_GAMES, M_LIMIT };
+enum { M_SETPIN = 1, M_CHANGE, M_REMOVE, M_BOOT, M_CHILD, M_MODE,
+       M_START_ALL, M_SYSTEMS, M_APPS, M_GAMES, M_LIMIT };
 
 /* the lists' rows: a base and the app's, the system's or the stale
  * entry's index (apps.c keeps at most 32 apps, games.c G_MAX_SYSTEMS
@@ -388,6 +388,93 @@ static const struct page_def pd_sec_confirm = {
 	.name = N_("Remove"),
 	.key = rm_key,
 	.draw = rm_draw,
+	.hints = rm_hints,
+};
+
+/* --------------------------------------------------- a question */
+
+/* A question in the confirmation's look: a title, a paragraph and two
+ * rows, the first one focused; A on the row that does it closes the panel
+ * and then calls yes() (which may open the PIN wheel). B, or the other
+ * row, closes it and nothing changes. Mirrored as the confirmation is. */
+static struct {
+	const char *title, *text;	/* English keys */
+	const char *rows[2];		/* English keys, in their order */
+	int yes_row;			/* the row that does it */
+	int sel;
+	void (*yes)(void *ctx);
+	void *ctx;
+} ask;
+
+static const struct page_def pd_sec_ask;
+
+static void ask_open(const char *crumb, const char *title, const char *text,
+		     const char *row0, const char *row1, int yes_row,
+		     void (*yes)(void *ctx), void *ctx)
+{
+	ask.title = title;
+	ask.text = text;
+	ask.rows[0] = row0;
+	ask.rows[1] = row1;
+	ask.yes_row = yes_row;
+	ask.sel = 0;
+	ask.yes = yes;
+	ask.ctx = ctx;
+	nav_push(&pd_sec_ask, crumb);
+}
+
+static void ask_draw(struct page *p)
+{
+	char fit[160];
+	int n, extra, i, hw = PANEL_W - 2 * (TEXT_X - PANEL_X);
+
+	/* the panel grows down when a language needs more lines */
+	n = gfx_text_nlines(15, TEXT_W, T(ask.text));
+	extra = 56 + 22 * n + 46 - (PANEL_H - 80);
+	if (extra < 0)
+		extra = 0;
+	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H + extra);
+	gfx_text_fit(fit, sizeof(fit), 20, hw, T(ask.title));
+	rtl_text_start(TEXT_X, PANEL_Y + 16, 20, C_INK, fit);
+	gfx_text_para(rtl_x(TEXT_X, TEXT_W), PANEL_Y + 56, 15, 22, TEXT_W,
+		      C_INK, T(ask.text));
+	for (i = 0; i < 2; i++) {
+		int ry = PANEL_Y + PANEL_H + extra - 80 + i * 36;
+
+		if (i == ask.sel) {
+			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
+				       C_SEL);
+			rtl_text_start(TEXT_X, ry + 7, 16, C_ACCENT,
+				       T(ask.rows[i]));
+		} else {
+			rtl_text_start(TEXT_X, ry + 7, 16, C_INK,
+				       T(ask.rows[i]));
+		}
+	}
+}
+
+static int ask_key(struct page *p, int k)
+{
+	if (k == K_UP || k == K_DOWN) {
+		ask.sel = k == K_DOWN;
+		return 1;
+	}
+	if (k != K_A)
+		return 0;	/* B cancels, like the other row */
+	nav_pop();
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: security ask %s: %s\n", ask.title,
+		ask.sel == ask.yes_row ? "yes" : "no");
+#endif
+	if (ask.sel == ask.yes_row && ask.yes)
+		ask.yes(ask.ctx);
+	return 1;
+}
+
+static const struct page_def pd_sec_ask = {
+	.name = N_("Security"),
+	.key = ask_key,
+	.draw = ask_draw,
 	.hints = rm_hints,
 };
 
@@ -1087,7 +1174,6 @@ static const struct page_def pd_sec_review = {
 
 /* --------------------------------------------------------- Security */
 
-static const char *const lock_opts[] = { N_("None"), N_("PIN") };
 static const char *const mode_opts[] = { N_("Block selected"),
 					 N_("Allow selected") };
 /* the play time choices (docs/SECURITY.md 8: 0, 30, 60, 90, 120, 180) */
@@ -1174,20 +1260,23 @@ static void refresh(void *ctx)
 	nav_refresh();
 }
 
-/* the wheel stored a new PIN (or was left): the rows say which */
+/* the wheel stored a new PIN (or was left): the rows say which. "Set
+ * PIN" and the start-up switch make it with the start-up lock on
+ * (pinpick_open's PP_SET) */
 static void pin_set_done(int ok, void *ctx)
 {
 	refresh(ctx);
 }
 
-/* a new PIN keeps child mode and its lists (security.c): nothing came
- * or went, the rows only say the new length */
+/* a new PIN keeps child mode, its lists and the start-up lock
+ * (security.c): nothing came or went, the rows only say the new length */
 static void pin_change_done(int ok, void *ctx)
 {
 	refresh(ctx);
 }
 
-/* the PIN matched: the PIN goes, and child mode with it */
+/* the PIN matched: the PIN goes, child mode and the start-up lock with
+ * it */
 static void pin_remove_done(int ok, void *ctx)
 {
 	if (ok) {
@@ -1197,6 +1286,20 @@ static void pin_remove_done(int ok, void *ctx)
 		if (had)
 			child_changed();
 	}
+	refresh(ctx);
+}
+
+/* "Remove the PIN?" said yes: the PIN guards its own removal */
+static void pin_remove_ask(void *ctx)
+{
+	sec_confirm_pin(N_("Remove PIN"), pin_remove_done, ctx);
+}
+
+/* "Lock at start-up" off: the PIN matched */
+static void boot_off_done(int ok, void *ctx)
+{
+	if (ok)
+		save_failed(sec_boot_lock_set(0));
 	refresh(ctx);
 }
 
@@ -1217,17 +1320,32 @@ static void child_on(void)
 	nav_child_mode_entered();
 }
 
-/* child mode needs a PIN to be on: the wheel set one, child mode goes on
- * now. When it went on, nav left this page for the Games tab: there is
- * nothing here to refresh (the page is gone) */
+/* "Turn on child mode?" said yes. When it went on, nav left this page
+ * for the Games tab: there is nothing here to refresh (the page is gone) */
+static void child_on_ask_yes(void *ctx)
+{
+	child_on();
+	if (!sec_child_on())
+		refresh(ctx);
+}
+
+/* Before child mode goes on, how to leave it (docs/SECURITY.md 4.2):
+ * after the PIN exists, so a PIN made for it is confirmed first */
+static void child_on_ask(void *ctx)
+{
+	ask_open(N_("Child mode"), N_("Turn on child mode?"),
+		 N_("To leave child mode, press SELECT on the Games page and "
+		    "enter your PIN."),
+		 N_("Turn on"), N_("Cancel"), 0, child_on_ask_yes, ctx);
+}
+
+/* child mode needs a PIN to be on: the wheel made one (with the start-up
+ * lock off: child mode starts without the PIN anyway), then the question */
 static void child_pin_done(int ok, void *ctx)
 {
-	if (ok) {
-		child_on();
-		if (sec_child_on())
-			return;
-	}
 	refresh(ctx);
+	if (ok && sec_pin_set())
+		child_on_ask(ctx);
 }
 
 /* turning child mode off is the PIN's business (docs/SECURITY.md 4) */
@@ -1272,16 +1390,22 @@ static void security_build(struct page *p)
 	if (!p->built)
 		card_scan();
 	wl_begin(l, l->view_top);
-	r = wl_choice(l, M_LOCK, T("Device lock"), lock_opts, N(lock_opts),
-		      pin);
-	if (pin)
+	/* the PIN, then what it locks (docs/SECURITY.md 4.2): the start-up
+	 * lock is a switch of its own, there only with a PIN; child mode
+	 * makes one when there is none */
+	if (!pin) {
+		wl_row(l, M_SETPIN, T("Set PIN"), NULL, NULL, WF_CHEVRON);
+	} else {
+		r = wl_row(l, M_CHANGE, T("Change PIN"), NULL, NULL,
+			   WF_CHEVRON);
 		snprintf(r->sub, sizeof(r->sub),
 			 i18n_ntr("PIN, %d digits", sec_pin_len()),
 			 sec_pin_len());
-	if (pin) {
-		wl_row(l, M_CHANGE, T("Change PIN"), NULL, NULL, WF_CHEVRON);
 		wl_row(l, M_REMOVE, T("Remove PIN"), NULL, NULL, WF_CHEVRON);
 	}
+	/* active without a PIN too: on then makes one (Set PIN's steps) */
+	wl_toggle(l, M_BOOT, T("Lock at start-up"), NULL,
+		  pin && sec_boot_lock());
 	wl_spacer(l, 16, 1);
 	wl_toggle(l, M_CHILD, T("Child mode"), NULL, child);
 	/* the rule is visible and settable with child mode off too (B1):
@@ -1321,31 +1445,46 @@ static void security_build(struct page *p)
 static void security_act(struct page *p, int ev, int id)
 {
 	const struct wrow *r = &p->wl.rows[p->wl.focus];
-	int allow = sec_mode() == SEC_MODE_ALLOW, want;
+	int allow = sec_mode() == SEC_MODE_ALLOW;
 
 	switch (id) {
-	case M_LOCK:
-		/* Left/Right moved the choice already; A asks for the other
-		 * one. The wheel is the confirmation either way */
-		want = ev == WL_CHANGED ? r->pos : !sec_pin_set();
-		if (want && !sec_pin_set())
-			pinpick_open(PP_SET, pin_set_done, p);
-		else if (!want && sec_pin_set())
-			sec_confirm_pin(N_("Remove PIN"), pin_remove_done, p);
+	case M_SETPIN:
+		/* a PIN made here locks the start-up (docs/SECURITY.md 4.2) */
+		pinpick_open_new(1, pin_set_done, p);
 		break;
 	case M_CHANGE:
 		pinpick_open(PP_CHANGE, pin_change_done, p);
 		break;
 	case M_REMOVE:
-		sec_confirm_pin(N_("Remove PIN"), pin_remove_done, p);
+		/* what goes with it, then the PIN */
+		ask_open(N_("Remove PIN"), N_("Remove the PIN?"),
+			 N_("Child mode is turned off too, and the console no "
+			    "longer locks at start-up."),
+			 N_("Cancel"), N_("Remove PIN"), 1, pin_remove_ask, p);
+		break;
+	case M_BOOT:
+		/* Off opens the console at start-up, so it is the PIN's to
+		 * allow; on only adds the lock, as child mode's on does.
+		 * On without a PIN makes one first (length, enter, confirm):
+		 * the lock is on once it is confirmed; backing out leaves
+		 * no PIN and the lock off */
+		if (!r->on)
+			sec_confirm_pin(N_("Lock at start-up"), boot_off_done,
+					p);
+		else if (!sec_pin_set())
+			pinpick_open_new(1, pin_set_done, p);
+		else
+			save_failed(sec_boot_lock_set(1));
 		break;
 	case M_CHILD:
 		if (!r->on)
 			sec_confirm_pin(N_("Child mode"), child_off_done, p);
 		else if (!sec_pin_set())
-			pinpick_open(PP_SET, child_pin_done, p);
+			/* the PIN first (its start-up lock off: child mode
+			 * starts without the PIN), then the question */
+			pinpick_open_new(0, child_pin_done, p);
 		else
-			child_on();
+			child_on_ask(p);
 		break;
 	case M_MODE:
 		set_mode(ev == WL_CHANGED ? r->pos : !allow);

@@ -60,11 +60,6 @@ X7UI_LIB_SOURCES = gfx.c fb.c input.c icons.c cjkfont.c i18n.c theme.c \
 	overlay.c motion.c sysconf.c bootfile.c hints.c textshape.c \
 	mirror.c x7ui_core.c
 X7UI_LIB_OBJS = $(X7UI_LIB_SOURCES:.c=.o)
-# Arabic in the language list: make X7_ARABIC=1 (after make clean), until
-# the pages are mirrored. Its text engine is in every build.
-ifeq ($(X7_ARABIC),1)
-override CFLAGS += -DX7_ARABIC
-endif
 # the binutils of the compiler (mipsel-linux-gnu-gcc: mipsel-linux-gnu-ar),
 # unless they are given (Buildroot gives them)
 X7_TOOL = $(if $(filter %gcc,$(CC)),$(patsubst %gcc,%$(1),$(CC)),$(1))
@@ -139,9 +134,6 @@ i18n_data.h: $(I18N_TSV) $(I18N_GEN)
 # input.c and main.c)
 HOSTCC ?= cc
 HOSTFLAGS = -O2 -g -DX7_HEADLESS -std=gnu11 -Wall -Wextra -Wno-unused-parameter
-ifeq ($(X7_ARABIC),1)
-HOSTFLAGS += -DX7_ARABIC
-endif
 # (added to HOSTFLAGS given on the command line too)
 override HOSTFLAGS += $(X7_MATHFLAGS)
 

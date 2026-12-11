@@ -33,9 +33,10 @@ enum pp_flow {
 
 /* the whole-screen lock (main.c's ST_LOCK) */
 enum pp_lock {
-	PP_LOCK_BOOT,	/* a PIN is set and child mode is off (or the
-			   security file cannot be read): the wheel before
-			   anything else. Child mode starts without it */
+	PP_LOCK_BOOT,	/* "Lock at start-up" is on (a PIN) and child mode
+			   is off (or the security file cannot be read):
+			   the wheel before anything else. Child mode
+			   starts without it */
 	PP_LOCK_PLAY,	/* the play time is over: the lock screen */
 	PP_LOCK_CHILD,	/* leaving child mode: the PIN, then it is off */
 };
@@ -49,6 +50,10 @@ typedef void (*pp_done)(int ok, void *ctx);
  * own (breadcrumb "PIN"). When the wheel is over it closes first, then
  * done() runs - done() may open a page of its own. */
 void pinpick_open(int flow, pp_done done, void *ctx);
+/* PP_SET with the start-up lock the new PIN comes with (boot_lock 1: on,
+ * as PP_SET's; 0: off, a PIN made to turn child mode on - docs/SECURITY.md
+ * 4.2). A PIN already there is changed, its lock kept. */
+void pinpick_open_new(int boot_lock, pp_done done, void *ctx);
 
 /* Confirm the PIN before something it guards (the "USB debug shell" row
  * while a PIN is set): the same wheel over the page that is up, with the

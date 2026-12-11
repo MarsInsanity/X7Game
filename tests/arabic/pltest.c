@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * pltest - Arabic's six plural forms as i18n.c picks them (built with
- * X7_ARABIC), every count against the CLDR rule, the rest of each
+ * pltest - Arabic's six plural forms as i18n.c picks them (its plural
+ * table, out of line), every count against the CLDR rule, the rest of each
  * language's tables untouched: "n form text" per line for the counts the
  * frontend's own dump does not show (100, 102, 110 ...).
  *
@@ -55,7 +55,7 @@ int main(void)
 	size_t i;
 
 	if (ar < 0) {
-		printf("FAIL: no Arabic table (built without X7_ARABIC?)\n");
+		printf("FAIL: no Arabic table (gen.py's LANGS?)\n");
 		return 1;
 	}
 	i18n_set_silent(ar);
@@ -73,7 +73,7 @@ int main(void)
 	    strcmp(i18n_ntr("%d games", 1), "1 Spiel"))
 		bad++;
 	printf("%s: Arabic plurals for %zu counts (100, 102, 110 ...) follow "
-	       "CLDR; German keeps its two forms in the six-slot table\n",
+	       "CLDR; German keeps its two forms in the plural table\n",
 	       bad ? "FAIL" : "ok", sizeof(ns) / sizeof(ns[0]));
 	return bad ? 1 : 0;
 }
