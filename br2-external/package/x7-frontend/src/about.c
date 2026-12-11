@@ -7,7 +7,13 @@
  * opens a keyboard page; the Build number row counts presses of A: the
  * seventh one unlocks the Developer options (dev_options=1 in the system
  * settings), the way Android does it, with a countdown on the way.
+ *
+ * Right to left (docs/RTL-PLAN.md 2.4) the list mirrors itself (wlist.c);
+ * on the Device name page the label and the placeholder are at the right
+ * and the name typed follows its own direction, as Search's query does.
+ * The keyboard stays unmirrored (D4).
  */
+/* rtl: mirrored */
 #include <stdio.h>
 #include <string.h>
 
@@ -19,6 +25,7 @@
 #include "input.h"
 #include "kbd.h"
 #include "legal.h"
+#include "mirror.h"
 #include "nav.h"
 #include "sysconf.h"
 #include "sysinfo.h"
@@ -251,18 +258,24 @@ static int rename_key(struct page *p, int k)
 /* the field the way the Rename page has it, then the keyboard */
 static void rename_draw(struct page *p)
 {
-	gfx_text(40, 70, 15, C_INK2, T("Device name"));
+	rtl_text_start(40, 70, 15, C_INK2, T("Device name"));
 	gfx_round_rect(40, 96, 560, 40, 10, C_BORDER);
 	gfx_round_rect(42, 98, 556, 36, 8, C_PANEL);
 	if (ren[0]) {
 		int tw = gfx_text_width(20, ren);
 
 		gfx_set_clip(42, 98, 598, 134);
-		gfx_text(52, 106, 20, C_INK, ren);
-		gfx_fill(52 + tw + 2, 104, 2, 24, C_ACCENT);
+		/* by the name's own direction (search.c's field) */
+		if (gfx_text_is_rtl(ren)) {
+			gfx_text_right(588, 106, 20, C_INK, ren);	/* rtl: same - the text's own direction */
+			gfx_fill(584 - tw, 104, 2, 24, C_ACCENT);	/* rtl: same - its caret */
+		} else {
+			gfx_text(52, 106, 20, C_INK, ren);	/* rtl: same - the text's own direction */
+			gfx_fill(52 + tw + 2, 104, 2, 24, C_ACCENT);	/* rtl: same - its caret */
+		}
 		gfx_set_clip(0, 0, 640, 480);
 	} else {
-		gfx_text(52, 106, 20, C_INK2, T("Type a name"));
+		rtl_text_start(52, 106, 20, C_INK2, T("Type a name"));
 	}
 	kbd_draw();
 }

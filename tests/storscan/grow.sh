@@ -4,7 +4,8 @@
 # to right, staggered, ending by 800 ms; the frames between painting the
 # bar's rows alone; the end the same picture as the bar at rest; Reduce
 # motion Mild and Max the end at once; a return from a category's page not
-# playing it again; new numbers (a clean-up) moving only to them. Runs in
+# playing it again; new numbers (a clean-up) moving only to them; right to
+# left (forced) the same growth from the bar's right end, leftwards. Runs in
 # a work directory and a /share of its own.
 #
 #   bash tests/storscan/grow.sh          (X7_SRC: another source tree)
@@ -82,6 +83,12 @@ fresh
 truncate -s 3G "$PGSHARE/music/Album/03 New song.flac"
 touch -d '2030-01-01' "$PGSHARE/music/Album" "$PGSHARE/music"
 run gr_c "$PGROOT" "$OPEN,w9000,q" $CARD X7FE_STOR_BUDGET=0
+# right to left (forced, docs/RTL-PLAN.md 4.1): the same growth on the
+# mirrored bar, each stretch from its right end, leftwards
+fresh
+# (the shoulders are the screen's there, D1: L1 twice reaches Settings)
+run gr_r "$PGROOT" "L1,w500,L1,w600,D,A,w260,sGR-r-0,w150,sGR-r-1,w150,sGR-r-2,w150,sGR-r-3,w150,sGR-r-4,w600,sGR-r-end,q" \
+    $CARD X7FE_FORCE_RTL=1
 
 python3 - "$LOG" "$OUT" <<'EOF' || fail=1
 import os, re, sys
@@ -198,6 +205,48 @@ ck("new numbers (a rescan behind the open page): the stretches move to "
    len(cfr) >= 2 and cfr[-1][1]["music"] > cfr[0][1]["music"] and
    cfr[-1][1]["system"] < cfr[0][1]["system"] and
    ch.count("storage bar box") >= len(cfr) - 1)
+
+# right to left: the same plan; mid-way the coloured stretches start at the
+# bar's right end (left to right: at its left end); at rest the coloured
+# span is at the mirrored place. The bar's colours are read on a row
+# through its front (the light stays where it is, so the shades differ a
+# little; the ends do not)
+def coloured(img, y):
+    w, h, d = img
+    r = d[3 * w * y:3 * w * (y + 1)]
+    return [x for x in range(w)
+            if max(r[3 * x:3 * x + 3]) - min(r[3 * x:3 * x + 3]) > 40]
+
+def bar_row(img):
+    # the bar's middle: the row with the most coloured pixels above the
+    # legend (the bar is in rows 80..200)
+    best, by = -1, 0
+    for y in range(80, 200, 2):
+        n = len(coloured(img, y))
+        if n > best:
+            best, by = n, y
+    return by
+
+def span(img, y):
+    c = coloured(img, y)
+    return (min(c), max(c)) if c else None
+
+er = err("gr_r")
+pl, pr = plan(err("gr_l")), plan(er)
+ck("right to left: the same growth (the plan %s)" % (pr and pr[:4],),
+   pl is not None and pr is not None and pl[:4] == pr[:4] and
+   {k: v[0] for k, v in pl[4].items()} == {k: v[0] for k, v in pr[4].items()})
+gl_, gr_ = ppm("GR-l-end"), ppm("GR-r-end")
+y = bar_row(gl_)
+a, b = span(gl_, y) or (0, 0), span(gr_, y) or (0, 0)
+ck("right to left at rest: the coloured stretches at the mirrored place "
+   "(row %d: %s, mirrored %s)" % (y, a, b),
+   abs(b[0] - (639 - a[1])) <= 3 and abs(b[1] - (639 - a[0])) <= 3)
+ml, mr = span(ppm("GR-l-1"), y), span(ppm("GR-r-1"), y)
+ck("right to left mid-way: the stretches grow from the bar's right end, "
+   "leftwards (%s at rest %s; left to right %s at rest %s)" % (mr, b, ml, a),
+   ml is not None and mr is not None and abs(ml[0] - a[0]) <= 3 and
+   ml[1] < a[1] - 20 and abs(mr[1] - b[1]) <= 3 and mr[0] > b[0] + 20)
 sys.exit(bad)
 EOF
 if [ -n "${STRIP_DIR:-}" ] && png_available; then
@@ -206,7 +255,7 @@ if [ -n "${STRIP_DIR:-}" ] && png_available; then
 import os, re, sys
 from PIL import Image, ImageDraw
 out, log, dst = sys.argv[1:4]
-for t, name in (("l", "light"), ("d", "dark")):
+for t, name in (("l", "light"), ("d", "dark"), ("r", "rtl-light")):
     e = open(os.path.join(log, "gr_%s.err" % t), errors="replace").read()
     # each snapshot's time in the growth: the last grow line before it
     shots = ["0", "1", "2", "3", "4", "end"]

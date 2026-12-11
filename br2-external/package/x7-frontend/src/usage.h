@@ -15,6 +15,13 @@
  * struct usage_client, and calls usage_release() when it goes. What it
  * draws around this (a breadcrumb's right side, its panels, its lists'
  * contents) stays its own.
+ *
+ * Right to left it mirrors itself (docs/RTL-PLAN.md 2.1): the scene, the
+ * front, usage_crumb_info(), usage_key() (Left and Right the screen's),
+ * usage_list_row() and usage_list_track() take the design's
+ * (left-to-right) coordinates, which a page must not pass through
+ * mirror.h. usage_swatch() alone draws where it is told: its caller
+ * mirrors its x.
  */
 #ifndef X7_USAGE_H
 #define X7_USAGE_H
@@ -100,6 +107,7 @@ void usage_front_left(const char *l2, const char *l3, const char *l4,
 		      int right_l);
 
 uint16_t usage_color(int part);	/* a part's colour (the palette's) */
+/* a part's colour square, s px, at x as given (mirrored by the caller) */
 void usage_swatch(int x, int y, int s, int part);
 uint16_t usage_ink2(void);	/* the front's secondary ink */
 int  usage_look_key(void);	/* the theme and language the pictures are of */

@@ -376,6 +376,10 @@ void script_game(const char *token)
 
 	if (token[0] == 's') {
 		fb_overlay_snapshot(token + 1);
+		/* said as script_snapshot() says it (rtlcheck.py's traces) */
+		fprintf(stderr, "x7fe: snapshot %s missing=%d\n", token + 1,
+			gfx_missing);
+		gfx_missing = 0;
 	} else if (!strcmp(token, "!stop")) {	/* someone else stops it */
 		kill(fake_pid, SIGSTOP);
 	} else if (!strcmp(token, "!poweroff")) {	/* S90x7games */

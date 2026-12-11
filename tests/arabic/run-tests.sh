@@ -164,13 +164,29 @@ if build_fe "$BIN" -DX7_ARABIC; then
 		mktree "$PGROOT"
 		cfg=RTL_CFG_$w
 		toks=RTL_TOKS_$w
+		envv=RTL_ENV_$w
+		extra=()
+		[ -n "${!envv:-}" ] && extra=("${!envv}")
 		printf 'language=ar\n' >>"$PGROOT/share/system/x7-settings.cfg"
 		[ -n "${!cfg}" ] && printf '%s\n' ${!cfg} \
 			>>"$PGROOT/share/system/x7-settings.cfg"
+		if type "rtl_prep_$w" >/dev/null 2>&1; then
+			"rtl_prep_$w" "$PGROOT"
+		fi
 		t=$($armap "${!toks}")
 		run artour-$w "$PGROOT" "${t//@/AR-$w-}" X7FE_DRAWLOG=1 \
-		    X7FE_FULLDIRTY=1
+		    X7FE_FULLDIRTY=1 "${extra[@]}"
 		ART="$ART artour-$w"
+		# the same walk in English laid out right to left (forced):
+		# the box order the Arabic snapshots must have (artour.py)
+		mktree "$PGROOT"
+		[ -n "${!cfg}" ] && printf '%s\n' ${!cfg} \
+			>>"$PGROOT/share/system/x7-settings.cfg"
+		if type "rtl_prep_$w" >/dev/null 2>&1; then
+			"rtl_prep_$w" "$PGROOT"
+		fi
+		run frtour-$w "$PGROOT" "${t//@/FR-$w-}" X7FE_DRAWLOG=1 \
+		    X7FE_FULLDIRTY=1 X7FE_FORCE_RTL=1 "${extra[@]}"
 	done
 	python3 -B "$HERE/artour.py" "$LOG" "$OUT" $ART || fail=1
 	# the boot screens in Arabic: only the boot partition's copy says

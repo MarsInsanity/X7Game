@@ -132,49 +132,67 @@ int ui_clock_shown(void)
 	return sysconf_get_bool(SC_CLOCK_SHOW, 0);
 }
 
-/* "<h:mm><AM|PM>  <pct>%". There is no clock battery: the time shows only
- * when it is switched on, and before 2025 (not set) not even then; the
- * battery alone is the rest */
-static void status_text(char *buf, size_t n)
+/* The status text's two parts: the time "<h:mm><AM|PM>" (hm) and the
+ * battery's "<pct>%" (pct), each "" when not shown. There is no clock
+ * battery: the time shows only when it is switched on, and before 2025
+ * (not set) not even then; the battery alone is the rest */
+static void status_parts(char *hm, size_t hn, char *pct, size_t pn)
 {
 	struct tm tm;
-	char hm[32];
-	/* the number can be switched off (Settings > Battery) */
-	int pct_on = cap_pct >= 0 && sysconf_get_bool(SC_BATTERY_PCT, 1);
 
-	buf[0] = 0;
+	hm[0] = pct[0] = 0;
 	minute = -1;
+	/* the number can be switched off (Settings > Battery) */
+	if (cap_pct >= 0 && sysconf_get_bool(SC_BATTERY_PCT, 1))
+		snprintf(pct, pn, "%d%%", cap_pct);
 	if (!ui_clock_shown())
-		goto pct;
+		return;
 	sysclock_now(&tm);
 	minute = tm.tm_min;
 	if (sysclock_is_set(&tm)) {
 		int h = tm.tm_hour % 12;
 
 		if (sysclock_24h()) {
-			snprintf(hm, sizeof(hm), "%02d:%02d", tm.tm_hour,
-				 tm.tm_min);
+			snprintf(hm, hn, "%02d:%02d", tm.tm_hour, tm.tm_min);
 		} else {
 			if (!h)
 				h = 12;
 			/* the whole time is the key: a language puts its
 			 * mark before the hour */
-			snprintf(hm, sizeof(hm), tm.tm_hour < 12 ?
-				 T("%d:%02dAM") : T("%d:%02dPM"), h,
-				 tm.tm_min);
+			snprintf(hm, hn, tm.tm_hour < 12 ? T("%d:%02dAM") :
+				 T("%d:%02dPM"), h, tm.tm_min);
 		}
-		snprintf(buf, n, "%s%s", hm, pct_on ? "  " : "");
 	}
-pct:
-	if (pct_on) {
-		char pct[16];
+}
 
-		snprintf(pct, sizeof(pct), "%d%%", cap_pct);
-		if (buf[0])
-			strncat(buf, pct, n - strlen(buf) - 1);
-		else
-			snprintf(buf, n, "%s", pct);
+#define STATUS_END	590	/* the status text ends here (the design) */
+#define STATUS_GAP	"  "	/* between the time and the percent */
+
+/* "<time>  <pct>%" ending at STATUS_END. Left to right it is one text, as
+ * it always was. Right to left the group mirrors as boxes: the percent
+ * next to the battery (at the left), the time after it - each its own
+ * box, so the bidi engine reorders only what is inside one (a single run
+ * would come out in a different order in Arabic than in a Latin
+ * language: docs/RTL-PLAN.md 1.1) */
+static void draw_status(void)
+{
+	char hm[32], pct[16], buf[64];
+	int end = STATUS_END;
+
+	status_parts(hm, sizeof(hm), pct, sizeof(pct));
+	if (!rtl_on()) {
+		snprintf(buf, sizeof(buf), "%s%s%s", hm,
+			 hm[0] && pct[0] ? STATUS_GAP : "", pct);
+		rtl_text_end(end, 16, 16, C_INK, buf);
+		return;
 	}
+	if (pct[0]) {
+		rtl_text_end(end, 16, 16, C_INK, pct);
+		end -= gfx_text_width(16, pct) +
+		       (hm[0] ? gfx_text_width(16, STATUS_GAP) : 0);
+	}
+	if (hm[0])
+		rtl_text_end(end, 16, 16, C_INK, hm);
 }
 
 /* ------------------------------------------------------------- the UI */
@@ -221,7 +239,6 @@ void draw_header(void)
 {
 	static const char *const tabs[] = { N_("Games"), N_("Apps"),
 					    N_("Settings") };
-	char buf[64];
 	int x = 50, en = 50, i, gap, cx0, cy0, cx1, cy1;
 
 	/* the header lives in rows 0..50 (the frame time's corner
@@ -251,8 +268,7 @@ void draw_header(void)
 
 	/* the status text and the battery at the end side (Android's RTL
 	 * status bar has its system icons at the left) */
-	status_text(buf, sizeof(buf));
-	rtl_text_end(590, 16, 16, C_INK, buf);
+	draw_status();
 	draw_battery(rtl_x(BAT_X0, BAT_W));
 	frametime_draw();		/* a developer option, in the corner */
 }
@@ -433,7 +449,11 @@ void draw_ui(int textvis)
 				draw_hints(el, en, ne);
 			}
 		}
-		else if (state == ST_GAME)
+		/* not under the colour page or Game info: they draw their
+		 * own hints over these rows (frame.c), and the ones below
+		 * would only be painted over */
+		else if (state == ST_GAME && !color_page_open() &&
+			 !ginfo_is_open())
 			draw_hints(game_letters, game_labels, 4);
 	}
 

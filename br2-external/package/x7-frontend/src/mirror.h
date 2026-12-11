@@ -43,6 +43,10 @@ void rtl_text_end(int right, int top, int size, uint16_t c, const char *s);
 /* the same within the area left..right instead of the screen */
 void rtl_text_start_in(int x, int left, int right, int top, int size,
 		       uint16_t c, const char *s);
+/* text at its end side within left..right: in the design its right edge
+ * at end; right to left its left edge at the mirrored place */
+void rtl_text_end_in(int end, int left, int right, int top, int size,
+		     uint16_t c, const char *s);
 
 /* An icon at x, y (left edge in the design): mirrored in place; flip: a
  * directional icon (a chevron, an arrow) also turns round */
@@ -52,6 +56,10 @@ void rtl_icon(int id, int x, int y, int h, uint16_t c, int flip);
  * page "left" moves to what the design has on the right; a key that is
  * neither comes back as it is */
 int  rtl_key(int k);
+/* the same for a row that moves sideways (the carousels): L2 and R2 jump
+ * toward their side too (docs/RTL-PLAN.md 1.4), so they swap with Left
+ * and Right */
+int  rtl_key_side(int k);
 
 /* "‹" (back, next = 0) or "›" (on, next = 1) as text: gfx_text() turns
  * them round in right-to-left text (they are bidi-mirrored brackets), so

@@ -181,6 +181,10 @@ scan, the category pages, the panels and the deletes.
 - **Partial redraw:** the growth's frames paint only the bar's rows, through
   `frame.c`'s `LY_STORAGE` box layer (`usage_bar_take/can_repaint/
   repaint`).
+- **Right to left** (docs/RTL-PLAN.md, B4): `usage.c` mirrors itself. The
+  bar runs from the right and grows leftwards, the legend, the figure and
+  the rows swap sides. Storage › Games and Photos put the shelf column at
+  the left. Pages pass left-to-right coordinates to `usage_*`.
 - **Proof that Storage didn't change:** 41 deterministic Storage snapshots
   (light and dark, every page and panel) taken before and after the move
   are byte-identical.

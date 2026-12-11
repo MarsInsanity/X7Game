@@ -6,7 +6,14 @@
  * .app file (and its icon), never changing this code. The format is
  * docs/APPS.md's: Key=Value lines, Name and Exec required, Icon and Order
  * optional, unknown keys and bad lines skipped.
+ *
+ * Right to left (docs/RTL-PLAN.md 2.4): the grid's first tile is at the
+ * top right (the columns mirrored; a tile is drawn centred on its place,
+ * its icon not flipped), the title and the drawer mark at the right, the
+ * sort word and its bars at the left; Left/Right are screen directions
+ * (D1). The panels are symmetric; their text is at the right.
  */
+/* rtl: mirrored */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -31,6 +38,7 @@
 #include "input.h"
 #include "launch.h"
 #include "lift.h"
+#include "mirror.h"
 #include "motion.h"
 #include "ripple.h"
 #include "security.h"
@@ -375,25 +383,31 @@ static int icon_of(const struct app *a)
 	return -1;
 }
 
-/* the drawer's own mark: a 2 x 2 grid of rounded squares */
+/* the drawer's own mark: a 2 x 2 grid of rounded squares (19 px wide),
+ * its left edge at x */
+#define MARK_W	19
 static void drawer_mark(int x, int y)
 {
 	int i;
 
+	/* rtl: placed - x is apps_draw()'s rtl_x(); the mark is symmetric */
 	for (i = 0; i < 4; i++)
 		gfx_round_rect(x + (i % 2) * 11, y + (i / 2) * 11, 8, 8, 3,
 			       C_ACCENT);
 }
 
-/* the sort: three lines, each shorter, then the word */
+/* the sort: three lines, each shorter, then the word, at the end side
+ * (mirrored as a group right to left: the word at the left edge, the
+ * lines after it) */
 static void draw_sort(void)
 {
 	const char *w = by_name ? T("ALPHABETIC") : T("DEFAULT ORDER");
 	int x = 620 - gfx_text_width(15, w), i;
 
-	gfx_text(x, TITLE_Y + 8, 15, C_ACCENT, w);
+	rtl_text_end(620, TITLE_Y + 8, 15, C_ACCENT, w);
 	for (i = 0; i < 3; i++)
-		gfx_fill(x - 20, TITLE_Y + 11 + i * 5, 12 - 4 * i, 2, C_ACCENT);
+		gfx_fill(rtl_x(x - 20, 12 - 4 * i), TITLE_Y + 11 + i * 5,
+			 12 - 4 * i, 2, C_ACCENT);
 }
 
 static void draw_tile(const struct app *a, int cx, int top, int focused,
@@ -402,6 +416,8 @@ static void draw_tile(const struct app *a, int cx, int top, int focused,
 	char name[64];
 	int id, tx, ty;
 
+	/* rtl: placed - cx is apps_draw()'s rtl_px(): the tile is drawn
+	 * centred on it, its icon and letter not flipped */
 	if (focused) {
 		/* the focused tile stands up from the page */
 		lift_shadow(cx - 68, top + 4, 136, 122, 16, lift);
@@ -458,8 +474,8 @@ int apps_draw(void)
 
 	if (!nvis)
 		return 0;
-	drawer_mark(22, TITLE_Y + 8);
-	gfx_text(52, TITLE_Y + 4, 20, C_INK, T("Applications"));
+	drawer_mark(rtl_x(22, MARK_W), TITLE_Y + 8);
+	rtl_text_start(52, TITLE_Y + 4, 20, C_INK, T("Applications"));
 	draw_sort();
 	gfx_fill(GRID_X, DIVIDER_Y, 640 - 2 * GRID_X, 1, C_SURFACE);
 	gfx_set_clip(0, GRID_Y0, 640, GRID_Y1);
@@ -470,7 +486,8 @@ int apps_draw(void)
 
 		if (top + ROW_H <= GRID_Y0 || top >= GRID_Y1)
 			continue;
-		draw_tile(a, GRID_X + COL_W / 2 + (i % COLS) * COL_W,
+		/* the column mirrored: the first tile at the top right */
+		draw_tile(a, rtl_px(GRID_X + COL_W / 2 + (i % COLS) * COL_W),
 			  top, i == vf,
 			  i == vf ? lift_amount(LIFT_APP(app_key(a))) :
 				   0.0f);
@@ -577,17 +594,17 @@ static void draw_panel(void)
 		h = confirm_h();
 		t = (480 - h) / 2;
 		draw_panel_chrome(PX, t, PW, h);
-		gfx_text(110, t + 16, 20, C_INK,
-			 T("Reset RetroArch settings?"));
+		rtl_text_start(110, t + 16, 20, C_INK,
+			       T("Reset RetroArch settings?"));
 		gfx_text_para(110, t + 52, 15, 22, CONFIRM_W, C_INK,
 			      confirm_text());
 		y = panel_row_y(2, 0);
 		for (i = 0; i < 2; i++, y += 34) {
 			if (i == psel) {
 				gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-				gfx_text(110, y + 7, 16, C_ACCENT, T(opts[i]));
+				rtl_text_start(110, y + 7, 16, C_ACCENT, T(opts[i]));
 			} else {
-				gfx_text(110, y + 7, 16, C_INK, T(opts[i]));
+				rtl_text_start(110, y + 7, 16, C_INK, T(opts[i]));
 			}
 		}
 		draw_hints(cl, cn, 2);
@@ -596,14 +613,14 @@ static void draw_panel(void)
 	h = 70 + 34 * n;
 	t = (480 - h) / 2;
 	draw_panel_chrome(PX, t, PW, h);
-	gfx_text(110, t + 16, 20, C_INK, apps[focus].name);
+	rtl_text_start(110, t + 16, 20, C_INK, apps[focus].name);
 	y = panel_row_y(n, 0);
 	for (i = 0; i < n; i++, y += 34) {
 		if (i == psel) {
 			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-			gfx_text(110, y + 7, 16, C_ACCENT, T(names[rows[i]]));
+			rtl_text_start(110, y + 7, 16, C_ACCENT, T(names[rows[i]]));
 		} else {
-			gfx_text(110, y + 7, 16, C_INK, T(names[rows[i]]));
+			rtl_text_start(110, y + 7, 16, C_INK, T(names[rows[i]]));
 		}
 	}
 	{
@@ -749,7 +766,9 @@ int apps_key(int k)
 		return panel_key(k);
 	if (v < 0)
 		v = 0;
-	switch (k) {
+	/* screen directions (D1): right to left the grid's columns are
+	 * mirrored, so Left goes to the next tile in the row */
+	switch (rtl_key(k)) {
 	case K_LEFT:
 		if (v % COLS)
 			v--;

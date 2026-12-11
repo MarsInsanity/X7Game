@@ -490,17 +490,87 @@ else
 fi
 px XU-progress-yes "70,253=4F43AE" "5,5=FFFFFF"
 
+echo "== right to left: each dialog as it is and mirrored (rtlcheck.py) =="
+# docs/RTL-PLAN.md 4.3, as tests/frontend/rtl.sh does for the frontend's
+# pages: every dialog twice, left to right and laid out right to left
+# (X7FE_FORCE_RTL=1, the side keys swapped: rtl_mirror_toks), each
+# snapshot with its draw log; the answers must be the same, and
+# rtlcheck.py holds each mirrored picture to the left-to-right one flipped
+# (its walk "x7ui": RTLL-x7ui-<name>, RTLR-x7ui-<name>)
+. "$REPO/tests/frontend/rtlwalks.sh"
+mktree light
+: >"$LOG/rtl_x7ui_L.err"
+: >"$LOG/rtl_x7ui_R.err"
+rtlx() {	# rtlx <name> <script, @ the snapshot> [VAR=value ...] -- <args>
+	local name=$1 toks=$2 d t envs=() fe
+	shift 2
+	while [ $# -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
+	shift
+	for d in L R; do
+		if [ $d = L ]; then
+			t=$(rtl_plain_toks "$toks") fe=X7FE_FORCE_RTL=0
+		else
+			t=$(rtl_mirror_toks "$toks") fe=X7FE_FORCE_RTL=1
+		fi
+		[ -n "${RTLX_FIFO:-}" ] && { rm -f "$XU/rtlx.fifo"; mkfifo "$XU/rtlx.fifo"
+			( printf "$RTLX_FIFO"; sleep 1.5; printf '100\n' ) \
+				>"$XU/rtlx.fifo" & }
+		env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT="${t//@/RTL$d-x7ui-$name}" \
+		    X7FE_DRAWLOG=1 "$fe" ASAN_OPTIONS=detect_leaks=1 "${envs[@]}" \
+		    "$BIN" "$@" <"${RTLX_STDIN:-/dev/null}" \
+		    >"$LOG/rtlx-$name-$d.out" 2>"$LOG/rtlx-$name-$d.err"
+		echo "exit $?" >>"$LOG/rtlx-$name-$d.out"
+		[ -n "${RTLX_FIFO:-}" ] && { wait; rm -f "$XU/rtlx.fifo"; }
+		cat "$LOG/rtlx-$name-$d.err" >>"$LOG/rtl_x7ui_$d.err"
+	done
+	if grep -qE 'Sanitizer|runtime error' "$LOG/rtlx-$name-L.err" \
+	    "$LOG/rtlx-$name-R.err"; then
+		bad "rtl $name: sanitizer report"
+	elif cmp -s "$LOG/rtlx-$name-L.out" "$LOG/rtlx-$name-R.out"; then
+		ok "rtl $name: the same answer both ways ($(tr '\n' ' ' <"$LOG/rtlx-$name-L.out"))"
+	else
+		bad "rtl $name: $(tr '\n' ' ' <"$LOG/rtlx-$name-L.out") left to right, $(tr '\n' ' ' <"$LOG/rtlx-$name-R.out") mirrored"
+	fi
+}
+rtlx msgbox "s@,A" -- msgbox --title "Saved" --text "$TXT"
+rtlx yesno "D,s@,A" -- yesno --title "Delete?" --text "$TXT"
+rtlx menu "D,w300,s@,A" -- menu --title "Main" --item Play --item Settings --item Quit
+RTLX_STDIN=$XU/list.txt rtlx list "D,w300,s@,A" -- list --title "Files" --stdin --cols 3
+RTLX_STDIN=$XU/list.txt rtlx list-multi "A,D,D,A,w300,s@,ST" -- list --title "Pick some" --stdin --cols 2 --select --index
+rtlx input "w100,s@,SE" -- input --title "Name"
+# the knob three steps toward the max end: Right, or Left mirrored
+rtlx slider "R,R,R,w100,s@,A" -- slider --title "Volume" --min 0 --max 10 --value 5 --text "Level"
+RTLX_FIFO='40\n#Copying saves\n' RTLX_STDIN=$XU/rtlx.fifo \
+	rtlx progress "w100,s@" -- progress --title "Copying" --text "Starting" --max 100
+rtlx picker "w300,s@,B" "X7_APP_AREAS=games:ro" -- picker --title "A game" --area games --filter '*.smc'
+rtlx text "D,D,w300,s@,B" -- text --file "$XU/story.txt" --title "Story"
+python3 -B "$REPO/tests/frontend/rtlcheck.py" "$LOG" "$OUT" x7ui || rc=1
+
 echo "== the C API (capp.c) =="
 env X7FE_ROOT="$R" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=1 \
     X7FE_SCRIPT="D,A,B,ST,R,R,A,w200,sXU-capp,A" "$XU/capp-test" \
     >"$LOG/capp.out" 2>"$LOG/capp.err"
-want=$(printf 'menu 0 1\ninput 0 An\nslider 0 6\nprogress 5\nkey A lang en dark 0')
+want=$(printf 'menu 0 1\ninput 0 An\nslider 0 6\nprogress 5\nkey A lang en dark 0 rtl 0')
 if [ "$(cat "$LOG/capp.out")" = "$want" ] && ! grep -qE 'Sanitizer|runtime error' "$LOG/capp.err"; then
 	ok "capp: $(tr '\n' ';' <"$LOG/capp.out")"
 else
 	bad "capp said: $(tr '\n' ';' <"$LOG/capp.out")"; tail -3 "$LOG/capp.err"
 fi
 px XU-capp "200,170=D9D9D9" "5,5=FFFFFF"
+# laid out right to left: x7ui_rtl() says so, and the slider's Left and
+# Right are the screen's (L, L: the knob two steps to the left, the max
+# end, so the same 6)
+env X7FE_ROOT="$R" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=1 \
+    X7FE_SCRIPT="D,A,B,ST,L,L,A,w200,A" X7FE_FORCE_RTL=1 "$XU/capp-test" \
+    >"$LOG/capp-rtl.out" 2>"$LOG/capp-rtl.err"
+want=$(printf 'menu 0 1\ninput 0 An\nslider 0 6\nprogress 5\nkey A lang en dark 0 rtl 1')
+if [ "$(cat "$LOG/capp-rtl.out")" = "$want" ] &&
+   ! grep -qE 'Sanitizer|runtime error' "$LOG/capp-rtl.err"; then
+	ok "capp right to left: $(tr '\n' ';' <"$LOG/capp-rtl.out")"
+else
+	bad "capp right to left said: $(tr '\n' ';' <"$LOG/capp-rtl.out")"
+	tail -3 "$LOG/capp-rtl.err"
+fi
 
 echo "== a shell app on x7ui.sh (sample-app/run.sh) =="
 mktree light

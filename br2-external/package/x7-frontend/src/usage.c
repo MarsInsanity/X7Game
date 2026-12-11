@@ -3,7 +3,17 @@
  * usage - see usage.h. Made from storage.c's main page (its bar, its
  * shelf and legend, its front, its grow-in, its list rows), which Storage
  * draws exactly as before through it; the Memory page draws the same.
+ *
+ * Right to left (docs/RTL-PLAN.md 2.1) it mirrors itself: the pages pass
+ * the design's (left-to-right) coordinates. The bar's stretches run from
+ * the right (the geometry is mirrored about the model's middle, which is
+ * the screen's; the light stays where it is: the bar is a lit object), so
+ * its growth goes leftwards from the right end; the legend is laid out
+ * mirrored inside its canvas (never the canvas's pixels); the figure, the
+ * picked part's text, the list rows and their size bars swap sides, and
+ * Left and Right are the screen's (D1).
  */
+/* rtl: mirrored */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +28,7 @@
 #include "input.h"
 #include "listkit.h"
 #include "main.h"
+#include "mirror.h"
 #include "motion.h"
 #include "r3d.h"
 #include "setmodel.h"
@@ -125,6 +136,9 @@ static int nseg;		/* source triangles of one stretch */
 static float ring[64][2];	/* the bar's cross-section (y, z) */
 static int nring;
 static float ring_c[2];
+static float bar_mid;		/* the model's middle in x: right to left
+				   the bar is mirrored about it (shelf.c
+				   centres the model on the screen) */
 
 /* the bar built for the numbers: which stretch is which */
 static struct x7_mesh seg_out;	/* x7m_segments()'s, in its buffers */
@@ -189,6 +203,16 @@ static int model_load(void)
 			model->cfg.seg.cat[cat_of_model[i]].color = cat_col[i];
 	/* one stretch's triangles, and its end ring */
 	m = &model->mesh;
+	{
+		float lo = 1e30f, hi = -1e30f;
+
+		/* (shelf_setup()'s cx: the middle of the points it frames) */
+		for (i = 0; i < m->nverts; i++) {
+			lo = fminf(lo, m->v[i].p[0]);
+			hi = fmaxf(hi, m->v[i].p[0]);
+		}
+		bar_mid = (lo + hi) / 2;
+	}
 	nseg = 0;
 	nring = 0;
 	for (i = 0; i < m->ntris; i++) {
@@ -437,6 +461,8 @@ uint16_t usage_color(int part)
  * light page a light grey, ringed so it still shows on the light shelf */
 void usage_swatch(int x, int y, int s, int c)
 {
+	/* rtl: placed - x is the caller's, mirrored there (on the screen
+	 * or inside the legend's canvas) */
 	if (c != FREE_P) {
 		gfx_round_rect(x, y, s, s, 3, cat_col[c]);
 	} else if (theme_is_dark()) {
@@ -573,6 +599,20 @@ static void bar_build(const float off[USAGE_MAX])
 				LIGHT_FREE, free_flags);
 		}
 	}
+	/* right to left the stretches run from the right: the geometry
+	 * mirrored about the model's middle (each triangle turned round so
+	 * it still faces out), before the light pass, which lights the faces
+	 * as they now stand */
+	if (rtl_on()) {
+		for (i = 0; i < bar.nverts; i++)
+			bar_v[i].p[0] = 2 * bar_mid - bar_v[i].p[0];
+		for (i = 0; i < bar.ntris; i++) {
+			uint16_t b = bar_t[i].b;
+
+			bar_t[i].b = bar_t[i].c;
+			bar_t[i].c = b;
+		}
+	}
 	if (!theme_is_dark())
 		bar_light();
 	for (k = 0; k < 3; k++) {
@@ -679,6 +719,10 @@ static void legend_draw(void *vctx)
 					      RGB(108, 114, 130);
 	int n;
 
+	/* the canvas is laid on the shelf centred on the model, which is
+	 * centred on the screen: a layout mirrored inside it (rtl_*_in, the
+	 * canvas 0..cw) is mirrored on the screen, the first label at the
+	 * right, its swatch at its right */
 	for (n = 0; n < NP; n++) {
 		int r = n / 5, k = n % 5, x, y, j;
 		float fx = 10;
@@ -687,19 +731,24 @@ static void legend_draw(void *vctx)
 			fx += (float)c->colw[j] + c->space;
 		x = (int)lroundf(fx);
 		y = 5 + leg_y_off() + r * (leg_row_h + 8);
-		leg_rect[n][0] = x - 10;
+		leg_rect[n][0] = rtl_x_in(x - 10, c->iw[n] + 20, 0, c->cw);
 		leg_rect[n][1] = y - 6;
 		leg_rect[n][2] = c->iw[n] + 20;
 		leg_rect[n][3] = leg_row_h + 10;
 		if (n == pick) {
-			gfx_round_rect(x - 8, y - 4, c->iw[n] + 16,
-				       leg_row_h + 6, 9, C_SEL);
+			gfx_round_rect(rtl_x_in(x - 8, c->iw[n] + 16, 0, c->cw),
+				       y - 4, c->iw[n] + 16, leg_row_h + 6, 9,
+				       C_SEL);
 		}
-		usage_swatch(x, y + leg_line1 - gfx_text_ascent(leg_ns) + 3, 11, n);
-		gfx_text(x + 17, y + leg_line1 - gfx_text_ascent(leg_ns),
-			 leg_ns, n == pick ? C_ACCENT : name_ink, c->name[n]);
-		gfx_text(x + 17, y + leg_line2 - gfx_text_ascent(leg_ss),
-			 leg_ss, size_ink, leg_size[n]);
+		usage_swatch(rtl_x_in(x, 11, 0, c->cw),
+			     y + leg_line1 - gfx_text_ascent(leg_ns) + 3, 11, n);
+		rtl_text_start_in(x + 17, 0, c->cw,
+				  y + leg_line1 - gfx_text_ascent(leg_ns),
+				  leg_ns, n == pick ? C_ACCENT : name_ink,
+				  c->name[n]);
+		rtl_text_start_in(x + 17, 0, c->cw,
+				  y + leg_line2 - gfx_text_ascent(leg_ss),
+				  leg_ss, size_ink, leg_size[n]);
 	}
 }
 
@@ -848,8 +897,8 @@ static void scene_build(void)
 
 void usage_crumb_info(const char *s)
 {
-	/* the breadcrumb's own size and top (nav.c) */
-	gfx_text_right(630, 48, 15, C_INK2, s);
+	/* the breadcrumb's own size and top (nav.c), at its end */
+	rtl_text_end(630, 48, 15, C_INK2, s);
 }
 
 /* ------------------------------------------------------- the front */
@@ -870,9 +919,12 @@ int usage_figure(uint64_t used, const char *caption, char *log, size_t ln)
 	gfx_text_fit(unit_s, sizeof(unit_s), 25, 633 - 200 - nw, buf);
 	uw = gfx_text_width(25, unit_s);
 	base = 330 + gfx_text_ascent(75);
-	gfx_text(633 - uw - nw, 330, 75, C_INK, num);
-	gfx_text(633 - uw, base - gfx_text_ascent(25), 25, C_INK, unit_s);
-	gfx_text_right(633, 408, 16, usage_ink2(), caption);
+	/* right to left the group is at the left, mirrored as a whole: the
+	 * number at its right, read first, the unit after it (each piece
+	 * reads by itself: the bidi engine keeps the digits in order) */
+	rtl_text_start(633 - uw - nw, 330, 75, C_INK, num);
+	rtl_text_start(633 - uw, base - gfx_text_ascent(25), 25, C_INK, unit_s);
+	rtl_text_end(633, 408, 16, usage_ink2(), caption);
 	cap_l = 633 - gfx_text_width(16, caption);
 	if (log)
 		/* i18n: no */	/* the test build's log line, not text */
@@ -938,22 +990,25 @@ void usage_front_left(const char *l2, const char *l3, const char *l4,
 	b[0] = nb + FRONT_LEAD + cap_h(ls);
 	b[1] = b[0] + FRONT_LEAD + cap_h(ls);
 	b[2] = b[1] + FRONT_LEAD + cap_h(FRONT_SMALL);
-	usage_swatch(10, nb - 18, 18, pick);
+	/* (right to left the block is at the right, the swatch at its
+	 * start: the design's x through mirror.h) */
+	usage_swatch(rtl_x(10, 18), nb - 18, 18, pick);
 	if (gfx_text_width(ns, name) > w - 26)
 		cut |= 1;
 	gfx_text_fit(buf, sizeof(buf), ns, w - 26, name);
-	gfx_text(36, nb - gfx_text_ascent(ns), ns, C_INK, buf);
+	rtl_text_start(36, nb - gfx_text_ascent(ns), ns, C_INK, buf);
 	for (i = 0; i < n; i++) {
 		if (gfx_text_width(ls, lines[i]) > w)
 			cut |= 2;
 		gfx_text_fit(buf, sizeof(buf), ls, w, lines[i]);
-		gfx_text(10, b[i] - gfx_text_ascent(ls), ls,
-			 lines[i] == l2 || lines[i] == l3 ? ink2 : C_INK, buf);
+		rtl_text_start(10, b[i] - gfx_text_ascent(ls), ls,
+			       lines[i] == l2 || lines[i] == l3 ? ink2 : C_INK,
+			       buf);
 	}
 	if (l4[0]) {
 		gfx_text_fit(buf, sizeof(buf), FRONT_SMALL, w, l4);
-		gfx_text(10, b[2] - gfx_text_ascent(FRONT_SMALL), FRONT_SMALL,
-			 C_INK, buf);
+		rtl_text_start(10, b[2] - gfx_text_ascent(FRONT_SMALL),
+			       FRONT_SMALL, C_INK, buf);
 	}
 #ifdef X7_HEADLESS
 	{
@@ -984,7 +1039,8 @@ void usage_front_left(const char *l2, const char *l3, const char *l4,
 /* Opening, the bar fills like a stacked chart (the owner's HyperOS
  * reference, the same spec as the Battery page's fill): each stretch grows
  * from its left end to its size, left to right, the next starting a
- * stagger later, along LinearOutSlowIn (ease_losi(): the decelerating
+ * stagger later (right to left the same shares on the mirrored bar: each
+ * from its right end, leftwards, the first at the right), along LinearOutSlowIn (ease_losi(): the decelerating
  * curve a list opening uses); Free is what is left at the right, as it
  * always is. A stretch grows over GROW_SEG_MS; the stagger is 40-60 ms,
  * as much as lets the last end by GROW_END_MS (with many stretches it
@@ -1355,7 +1411,9 @@ int usage_key(int k)
 {
 	if (!cl)
 		return 0;
-	switch (k) {
+	/* Left and Right are the screen's (D1): right to left the first
+	 * part is at the right, so Left goes on to the next */
+	switch (rtl_key(k)) {
 	case K_LEFT:
 		usage_pick_to(pick - 1);
 		return 1;
@@ -1456,7 +1514,9 @@ void usage_list_track(const struct usage_list *l, int x)
 }
 
 /* one row: the title and a line under it, the size at the right with a
- * bar under it as long as it is next to the biggest */
+ * bar under it as long as it is next to the biggest. x0..x1 are the
+ * design's: right to left the row mirrors itself (the text at the right,
+ * the size and its bar at the left, the bar filling from the right) */
 void usage_list_row(int x0, int x1, int y, int picked, const char *title,
 		     const char *sub, uint64_t bytes, uint64_t big,
 		     uint16_t col)
@@ -1469,23 +1529,24 @@ void usage_list_row(int x0, int x1, int y, int picked, const char *title,
 	lk_row_back_g(LR, x0, x1, y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, x1 - x0 - 2 * LR->inset -
 		     (sw > bw ? sw : bw) - 12, title);
-	gfx_text(x0 + LR->inset, y + LR->name_y, 16, picked ? C_ACCENT : C_INK,
-		 buf);
+	rtl_text_start(x0 + LR->inset, y + LR->name_y, 16,
+		       picked ? C_ACCENT : C_INK, buf);
 	/* the second line at 15, as the list views have it */
 	gfx_text_fit(buf, sizeof(buf), 15, x1 - x0 - 2 * LR->inset - bw - 12,
 		     sub);
-	gfx_text(x0 + LR->inset, y + LR->sub_y, 15, picked ? C_ACCENT : C_INK2,
-		 buf);
-	gfx_text_right(x1 - LR->inset, y + LR->name_y, 16,
-		       picked ? C_ACCENT : C_INK, sz);
-	/* the size bar beside the second line */
-	gfx_round_rect(bx, y + LR->sub_y + 7, bw, 5, 2,
+	rtl_text_start(x0 + LR->inset, y + LR->sub_y, 15,
+		       picked ? C_ACCENT : C_INK2, buf);
+	rtl_text_end(x1 - LR->inset, y + LR->name_y, 16,
+		     picked ? C_ACCENT : C_INK, sz);
+	/* the size bar beside the second line (its fill mirrored as a box:
+	 * from the bar's right end, right to left) */
+	gfx_round_rect(rtl_x(bx, bw), y + LR->sub_y + 7, bw, 5, 2,
 		       picked ? C_PANEL : C_SURFACE);
 	len = big ? (int)((double)bw * (double)bytes / (double)big + 0.5) : 0;
 	if (len < 4)
 		len = 4;
 	if (len > bw)
 		len = bw;
-	gfx_round_rect(bx, y + LR->sub_y + 7, len, 5, 2, col);
+	gfx_round_rect(rtl_x(bx, len), y + LR->sub_y + 7, len, 5, 2, col);
 }
 

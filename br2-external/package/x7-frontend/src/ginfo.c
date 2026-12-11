@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * ginfo - the game's metadata on screen, see ginfo.h.
+ *
+ * Right to left (docs/RTL-PLAN.md 2.4): the stars and the text of the line
+ * under the name swap sides (a centred group); on the Game info page the
+ * heading, the title and the rows' keys are at the right, the values at
+ * the left, the scroll bar at the left; the description is paragraph
+ * text and aligns by its own direction inside its (symmetric) box.
  */
+/* rtl: mirrored */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +21,7 @@
 #include "gmeta.h"
 #include "i18n.h"
 #include "input.h"
+#include "mirror.h"
 #include "motion.h"
 #include "stars.h"
 #include "ui.h"
@@ -82,12 +90,14 @@ void ginfo_draw_line(int sys, int game)
 	}
 	if (!lc.sw && !lc.tw)
 		return;		/* nothing known: no line at all */
+	/* laid out left to right; stars_draw() mirrors itself, the text
+	 * follows it at the start side */
 	x = 320 - (lc.sw + lc.tw) / 2;
 	if (lc.sw)
 		stars_draw(x, LINE_Y + 3, LINE_STAR, lc.rating, C_ACCENT,
 			   C_INK3);
 	if (lc.tw)
-		gfx_text(x + lc.sw, LINE_Y, LINE_SIZE, C_INK2, lc.text);
+		rtl_text_start(x + lc.sw, LINE_Y, LINE_SIZE, C_INK2, lc.text);
 }
 
 /* ---------------------------------------------------- the Game info page */
@@ -107,6 +117,10 @@ enum { L_TITLE, L_DESC, L_NONE };
 struct tline {
 	const char *s;		/* into title[] or desc[] */
 	short len, y, style;
+	/* a description paragraph's first line: its length and lines (it
+	 * is drawn whole, gfx_text_para(), aligned by its direction); 0 on
+	 * the other lines */
+	short plen, pn;
 };
 
 static int is_open, moving;
@@ -140,6 +154,7 @@ static void add_line(const char *s, int len, int style, int *y)
 		lines[nlines].len = (short)len;
 		lines[nlines].y = (short)*y;
 		lines[nlines].style = (short)style;
+		lines[nlines].plen = lines[nlines].pn = 0;
 		nlines++;
 	}
 	*y += height_of(style);
@@ -150,7 +165,7 @@ static void add_line(const char *s, int len, int style, int *y)
  * cut between characters (gfx_text_line()) */
 static void wrap(char *s, int len, int style, int *y)
 {
-	int size = size_of(style);
+	int size = size_of(style), first = nlines;
 	char *end = s + len, keep = *end;
 
 	*end = 0;		/* the paragraph alone, for the measure */
@@ -162,6 +177,10 @@ static void wrap(char *s, int len, int style, int *y)
 		s += next - s;
 	}
 	*end = keep;
+	if (first < nlines) {
+		lines[first].plen = (short)len;
+		lines[first].pn = (short)(nlines - first);
+	}
 }
 
 static void add_row(const char *key, const char *value, int stars)
@@ -342,20 +361,40 @@ void ginfo_draw(void)
 
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, TOP, 640, 480 - TOP, C_BG);
-	gfx_text(TEXT_X, 58, 15, C_ACCENT, T("Game info"));
+	rtl_text_start(TEXT_X, 58, 15, C_ACCENT, T("Game info"));
 	gfx_set_clip(0, VIEW_Y0, 640, VIEW_Y1);
 	for (i = 0; i < nlines; i++) {
 		const struct tline *l = &lines[i];
 		int y = VIEW_Y0 + l->y - off, len = l->len;
 
+		if (l->style == L_DESC) {
+			/* a description paragraph, whole, from its first
+			 * line: gfx_text_para() wraps it as wrap() did and
+			 * aligns it by its own direction in the box TEXT_X
+			 * .. TEXT_X + TEXT_W (symmetric); the clip keeps
+			 * the view */
+			char *ps = desc + (l->s - desc), keep;
+
+			if (!l->pn || y + l->pn * height_of(L_DESC) <= VIEW_Y0 ||
+			    y >= VIEW_Y1)
+				continue;
+			keep = ps[l->plen];
+			ps[l->plen] = 0;
+			gfx_text_para(TEXT_X, y, size_of(L_DESC),
+				      height_of(L_DESC), TEXT_W, C_INK, ps);
+			ps[l->plen] = keep;
+			continue;
+		}
 		if (y + height_of(l->style) <= VIEW_Y0 || y >= VIEW_Y1)
 			continue;
 		if (len >= (int)sizeof(buf))
 			len = sizeof(buf) - 1;
 		memcpy(buf, l->s, (size_t)len);
 		buf[len] = 0;
-		gfx_text(TEXT_X, y, size_of(l->style),
-			 l->style == L_NONE ? C_INK3 : C_INK, buf);
+		/* the game's name and "No description": labels, at the
+		 * start side */
+		rtl_text_start(TEXT_X, y, size_of(l->style),
+			       l->style == L_NONE ? C_INK3 : C_INK, buf);
 	}
 	for (i = 0; i < nrows; i++) {
 		int y = VIEW_Y0 + rows_y + i * ROW_H - off;
@@ -364,22 +403,24 @@ void ginfo_draw(void)
 		if (y + ROW_H <= VIEW_Y0 || y >= VIEW_Y1)
 			continue;
 		gfx_fill(TEXT_X, y, TEXT_W, 1, C_INK3);
-		gfx_text(TEXT_X, y + 11, 15, C_INK2, rows[i].key);
-		gfx_text(TEXT_X + TEXT_W - vw, y + 11, 15, C_INK,
-			 rows[i].value);
+		rtl_text_start(TEXT_X, y + 11, 15, C_INK2, rows[i].key);
+		rtl_text_end(TEXT_X + TEXT_W, y + 11, 15, C_INK,
+			     rows[i].value);
+		/* (stars_draw() mirrors itself: the design's x) */
 		if (rows[i].stars >= 0)
 			stars_draw(TEXT_X + TEXT_W - vw - 12 - stars_width(14),
 				   y + 12, 14, rows[i].stars, C_ACCENT, C_INK3);
 	}
 	gfx_set_clip(0, 0, 640, 480);
-	/* a thin bar on the right when the page is taller than the view */
+	/* a thin bar on the right when the page is taller than the view
+	 * (the left, right to left) */
 	if (max_scroll() > 0) {
 		int th = vh * vh / total_h, ty;
 
 		if (th < 24)
 			th = 24;
 		ty = VIEW_Y0 + (int)((float)(vh - th) * scr / max_scroll());
-		gfx_round_rect(628, ty, 4, th, 2, C_INK3);
+		gfx_round_rect(rtl_x(628, 4), ty, 4, th, 2, C_INK3);
 	}
 	draw_hints(bl, bn, 1);
 }

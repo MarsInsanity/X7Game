@@ -50,18 +50,26 @@ rtl_walks_init
 for w in $RTL_WALKS; do
 	cfg=RTL_CFG_$w
 	toks=RTL_TOKS_$w
+	envv=RTL_ENV_$w
+	# a walk's own world (rtl_prep_<walk>) and environment (RTL_ENV_<walk>)
+	extra=()
+	[ -n "${!envv:-}" ] && extra=("${!envv}")
 	for d in L R; do
 		rtl_fresh
 		[ -n "${!cfg}" ] && printf '%s\n' ${!cfg} >>"$PGROOT/$RTLCFG"
+		if type "rtl_prep_$w" >/dev/null 2>&1; then
+			"rtl_prep_$w" "$PGROOT"
+		fi
 		if [ $d = L ]; then
 			t=$(rtl_plain_toks "${!toks}")
 			run rtl_${w}_L "$PGROOT" "${t//@/RTLL-$w-}" \
-			    X7FE_NOW="$RTLNOW" X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1
+			    X7FE_NOW="$RTLNOW" X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1 \
+			    "${extra[@]}"
 		else
 			t=$(rtl_mirror_toks "${!toks}")
 			run rtl_${w}_R "$PGROOT" "${t//@/RTLR-$w-}" \
 			    X7FE_NOW="$RTLNOW" X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1 \
-			    X7FE_FORCE_RTL=1
+			    X7FE_FORCE_RTL=1 "${extra[@]}"
 		fi
 	done
 done

@@ -2,7 +2,13 @@
 /*
  * options - the options panel (the emulator choice) and the delete
  * confirmation: what they show and how the buttons drive them.
+ *
+ * Right to left (docs/RTL-PLAN.md 2.4) the panels, symmetric already, have
+ * their text at the right; the cartridge colour page's swatch, name and
+ * hints mirror; Left/Right on "< choice >" rows are screen directions (D1).
+ * The cartridge behind the colour page is a 3D model and is not flipped.
  */
+/* rtl: mirrored */
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -15,6 +21,7 @@
 #include "ginfo.h"
 #include "i18n.h"
 #include "input.h"
+#include "mirror.h"
 #include "options.h"
 #include "ripple.h"
 #include "search.h"
@@ -241,18 +248,18 @@ void draw_options(void)
 	draw_panel_chrome(OPT_X, T, OPT_W, h);
 	gfx_text_fit(buf, sizeof(buf), 20, OPT_W - 40,
 		     panel_home ? s->name : cur_games[sel_game].name);
-	gfx_text(110, T + 16, 20, C_INK, buf);
+	rtl_text_start(110, T + 16, 20, C_INK, buf);
 	y = T + 48;
 	if (panel_home) {
 		snprintf(line, sizeof(line), i18n_ntr("%d games", s->ngames),
 			 s->ngames);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		gfx_text(110, y, 15, C_INK, buf);
+		rtl_text_start(110, y, 15, C_INK, buf);
 		y += 22;
 		if (s->nemu == 1) {
 			emu_label(s->emu[0], elab, sizeof(elab));
 			snprintf(buf, sizeof(buf), T("Emulator: %s"), elab);
-			gfx_text(110, y, 15, C_INK, buf);
+			rtl_text_start(110, y, 15, C_INK, buf);
 			y += 22;
 		}
 	} else {
@@ -262,18 +269,18 @@ void draw_options(void)
 		base = base ? base + 1 : g->file;
 		snprintf(line, sizeof(line), T("System: %s"), s->name);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		gfx_text(110, y, 15, C_INK, buf);
+		rtl_text_start(110, y, 15, C_INK, buf);
 		y += 22;
 		snprintf(line, sizeof(line), T("File: %s"), base);
 		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		gfx_text(110, y, 15, C_INK, buf);
+		rtl_text_start(110, y, 15, C_INK, buf);
 		y += 22;
-		gfx_text(110, y, 15, C_INK, info_size);
+		rtl_text_start(110, y, 15, C_INK, info_size);
 		y += 22;
 		if (s->nemu == 1) {
 			emu_label(s->emu[0], elab, sizeof(elab));
 			snprintf(buf, sizeof(buf), T("Emulator: %s"), elab);
-			gfx_text(110, y, 15, C_INK, buf);
+			rtl_text_start(110, y, 15, C_INK, buf);
 			y += 22;
 		}
 	}
@@ -282,9 +289,9 @@ void draw_options(void)
 	for (i = 0; i < nrows; i++) {
 		if (i == opts_sel) {
 			gfx_round_rect(100, ry, 440, 30, 10, C_SEL);
-			gfx_text(110, ry + 7, 16, C_ACCENT, labels[i]);
+			rtl_text_start(110, ry + 7, 16, C_ACCENT, labels[i]);
 		} else {
-			gfx_text(110, ry + 7, 16, C_INK, labels[i]);
+			rtl_text_start(110, ry + 7, 16, C_INK, labels[i]);
 		}
 		ry += 34;
 	}
@@ -310,25 +317,25 @@ void draw_delete(void)
 	h = 70 + 22 * 3 + 34 * 2;
 	T = (480 - h) / 2;
 	draw_panel_chrome(OPT_X, T, OPT_W, h);
-	gfx_text(110, T + 16, 20, C_INK, T("Delete this game?"));
+	rtl_text_start(110, T + 16, 20, C_INK, T("Delete this game?"));
 	y = T + 48;
 	snprintf(line, sizeof(line), T("\"%s\""), g->name);
 	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-	gfx_text(110, y, 15, C_INK, buf);
+	rtl_text_start(110, y, 15, C_INK, buf);
 	y += 22;
 	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40,
 		     T("The game file and its picture are removed from "
 		     "X7DATA."));
-	gfx_text(110, y, 15, C_INK, buf);
+	rtl_text_start(110, y, 15, C_INK, buf);
 	y += 22;
-	gfx_text(110, y, 15, C_INK, T("Saves and save states are kept."));
+	rtl_text_start(110, y, 15, C_INK, T("Saves and save states are kept."));
 	y = del_row_y(0);	/* 48 + 3*22 + 10: rows after the info */
 	for (i = 0; i < 2; i++) {
 		if (i == del_sel) {
 			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-			gfx_text(110, y + 7, 16, C_ACCENT, T(rows[i]));
+			rtl_text_start(110, y + 7, 16, C_ACCENT, T(rows[i]));
 		} else {
-			gfx_text(110, y + 7, 16, C_INK, T(rows[i]));
+			rtl_text_start(110, y + 7, 16, C_INK, T(rows[i]));
 		}
 		y += 34;
 	}
@@ -642,6 +649,8 @@ int color_page_open(void)
 	return panel == 3;
 }
 
+/* a hint group from the right (laid out left to right, then mirrored as
+ * hints.c's are: right to left they run from the left edge) */
 static void col_hint(int *cursor, const char *key, const char *label)
 {
 	int lw;
@@ -651,9 +660,9 @@ static void col_hint(int *cursor, const char *key, const char *label)
 	int gw = 25 + lw;
 	int gx = *cursor - gw;
 
-	gfx_circle((float)gx + 10, 460, 10, C_SURFACE);
-	gfx_text_center(gx + 10, HINT_TOP, HINT_TEXT, C_INK, key);
-	gfx_text(gx + 25, HINT_TOP, HINT_TEXT, C_INK, label);
+	gfx_circle((float)rtl_px(gx + 10), 460, 10, C_SURFACE);
+	gfx_text_center(rtl_px(gx + 10), HINT_TOP, HINT_TEXT, C_INK, key);
+	rtl_text_start(gx + 25, HINT_TOP, HINT_TEXT, C_INK, label);
 	*cursor = gx - 10;
 }
 
@@ -672,10 +681,11 @@ void draw_color_page(void)
 	gfx_fill(0, 450, 640, 30, C_BG);
 	draw_panel_chrome(170, 364, 300, 44);
 	sw = col_swatch(col_sel);
-	gfx_fill(190, 376, 20, 20, sw);
-	gfx_ring(200.0f, 386.0f, 10.0f, 1.0f, C_INK3);
+	/* the swatch at the start, the name after it */
+	gfx_fill(rtl_x(190, 20), 376, 20, 20, sw);
+	gfx_ring((float)rtl_px(200), 386.0f, 10.0f, 1.0f, C_INK3);
 	snprintf(buf, sizeof(buf), T("< %s >"), col_name(col_sel));
-	gfx_text_center(335, 378, 16, C_INK, buf);
+	gfx_text_center(rtl_px(335), 378, 16, C_INK, buf);
 	col_hint(&cursor, "A", N_("KEEP"));
 	col_hint(&cursor, "B", N_("CANCEL"));
 }
@@ -706,9 +716,13 @@ void panel_key(int k)
 		return;
 	}
 	if (panel == 3) {
-		if (k == K_LEFT || k == K_RIGHT) {
+		/* screen directions: right to left, Right steps toward the
+		 * right-hand arrow, the previous colour */
+		int sk = rtl_key(k);
+
+		if (sk == K_LEFT || sk == K_RIGHT) {
 			col_sel = (col_sel +
-				   (k == K_RIGHT ? 1 : col_n - 1)) % col_n;
+				   (sk == K_RIGHT ? 1 : col_n - 1)) % col_n;
 			colors_preview_set(col_sys, col_game,
 					   col_tint(col_sel));
 			ui_seq++;
@@ -782,11 +796,12 @@ void panel_key(int k)
 	} else if (k == K_B || k == K_X) {
 		panel = 0;
 		ui_seq++;
-	} else if (k == K_LEFT || k == K_RIGHT) {
+	} else if (rtl_key(k) == K_LEFT || rtl_key(k) == K_RIGHT) {
+		/* "< Emulator >": screen directions, as the colour page */
 		if (opts_sel >= nrows)
 			return;
 		if (kinds[opts_sel] == ROW_EMU)
-			emu_cycle(k == K_RIGHT);
+			emu_cycle(rtl_key(k) == K_RIGHT);
 		else if (kinds[opts_sel] == ROW_AUTO)
 			auto_toggle(sel_sys);
 	} else if (k == K_A) {

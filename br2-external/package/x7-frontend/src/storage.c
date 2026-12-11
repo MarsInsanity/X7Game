@@ -3,7 +3,14 @@
  * storage - the Storage pages, see storage.h. The layout follows the
  * mock-ups in docs/mockups/settings/ (docs/STORAGE-PAGE-HANDOFF.md); the
  * breadcrumb and the panels are the frontend's own (nav.c, options.c).
+ *
+ * Right to left (docs/RTL-PLAN.md 2.5, D2) the main page is usage.c's,
+ * which mirrors itself; the Games and Photos pages swap their columns (the
+ * list at the right, the shelf with the game or the photo at the left, its
+ * ledge's end mirrored by shelf.c, the model and the photo not flipped);
+ * the panels and the info pages put their text at the start side.
  */
+/* rtl: mirrored */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +29,7 @@
 #include "input.h"
 #include "listkit.h"
 #include "main.h"
+#include "mirror.h"
 #include "motion.h"
 #include "nav.h"
 #include "r3d.h"
@@ -488,10 +496,10 @@ static void panel_row(int y, int picked, int off, const char *label,
 	if (picked)
 		gfx_round_rect(PANEL_X + 10, y, PANEL_W - 20, 30, 10, C_SEL);
 	gfx_text_fit(buf, sizeof(buf), 16, PANEL_W - 60 - nw, label);
-	gfx_text(PANEL_X + 20, y + 7, 16, ink, buf);
+	rtl_text_start(PANEL_X + 20, y + 7, 16, ink, buf);
 	if (note)
-		gfx_text_right(PANEL_X + PANEL_W - 20, y + 7, 16,
-			       picked && !off ? C_ACCENT : C_INK2, note);
+		rtl_text_end(PANEL_X + PANEL_W - 20, y + 7, 16,
+			     picked && !off ? C_ACCENT : C_INK2, note);
 }
 
 /* ------------------------------------------------------------ panels */
@@ -601,18 +609,18 @@ static void draw_file_panel(void)
 
 	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
 	gfx_text_fit(buf, sizeof(buf), 20, PANEL_W - 40, base_of(P.it.path));
-	gfx_text(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
 	y = T0 + 48;
 	folder_of(dir, sizeof(dir), P.it.path);
 	snprintf(line, sizeof(line), T("Folder: %s"), dir);
 	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
 	y += 22;
 	size_str(sz, sizeof(sz), P.it.bytes);
 	date_of(when, sizeof(when), P.it.mtime, 1);
 	snprintf(line, sizeof(line), "%s · %s", sz, when);
 	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
 	y += 32;
 	snprintf(note, sizeof(note), T("frees %s"), sz);
 	panel_row(y, P.sel == 0, !row_on(0), T("Delete this file"),
@@ -658,7 +666,7 @@ static void draw_clean(void)
 	int h = 58 + 34 * 2 + 12, T0 = panel_top(h), y;
 
 	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
-	gfx_text(PANEL_X + 20, T0 + 16, 20, C_INK, T("Free up space"));
+	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, T("Free up space"));
 	y = T0 + 58;
 	if (P.cache.files) {
 		size_str(ns, sizeof(ns), P.cache.bytes);
@@ -693,22 +701,22 @@ static void draw_game_panel(void)
 	frees[2] = P.g.game_bytes + P.g.save_bytes + P.g.state_bytes;
 	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
 	gfx_text_fit(buf, sizeof(buf), 20, PANEL_W - 40, P.g.name);
-	gfx_text(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
 	y = T0 + 48;
 	snprintf(line, sizeof(line), T("System: %s"), sys_name(P.g.sys));
 	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
 	y += 22;
 	snprintf(line, sizeof(line), T("File: %s"), base_of(P.g.file));
 	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
 	y += 22;
 	size_str(s1, sizeof(s1), P.g.save_bytes);
 	size_str(s2, sizeof(s2), P.g.state_bytes);
 	snprintf(line, sizeof(line), T("Saves: %u (%s)   Save states: %u (%s)"),
 		 (unsigned)P.g.saves, s1, (unsigned)P.g.states, s2);
 	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
 	y += 32;
 	for (i = 0; i < 3; i++) {
 		size_str(s1, sizeof(s1), frees[i]);
@@ -740,18 +748,18 @@ static void draw_cgame_panel(void)
 
 	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
 	gfx_text_fit(buf, sizeof(buf), 20, PANEL_W - 40, P.g.name);
-	gfx_text(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
 	y = T0 + 48;
 	snprintf(line, sizeof(line), T("System: %s"), sys_name(P.g.sys));
 	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
 	y += 22;
 	size_str(s1, sizeof(s1), P.g.child_save_bytes);
 	size_str(s2, sizeof(s2), P.g.child_state_bytes);
 	snprintf(line, sizeof(line), T("Saves: %u (%s)   Save states: %u (%s)"),
 		 (unsigned)P.g.child_saves, s1, (unsigned)P.g.child_states, s2);
 	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	gfx_text(PANEL_X + 20, y, 15, C_INK, buf);
+	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
 	y += 32;
 	for (i = 0; i < 2; i++) {
 		size_str(s1, sizeof(s1), i ? P.g.child_state_bytes :
@@ -918,7 +926,7 @@ static void draw_confirm(void)
 
 	confirm_text(title, sizeof(title), para, sizeof(para), &yes);
 	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
-	gfx_text(PANEL_X + 20, T0 + 16, 20, C_INK, title);
+	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, title);
 	gfx_text_para(PANEL_X + 20, T0 + 48, 15, 22, PANEL_W - 40, C_INK,
 		      para);
 	panel_row(confirm_row_y(0), P.sel == 0, 0, T("Cancel"), NULL);
@@ -1441,7 +1449,16 @@ static int panel_hints(const char *const **l, const char *const **n)
  * the page from the hint row's band down */
 static const struct shelf_look *look_game(void)
 {
-	return shelf_look_end(page_bg(), GAME_INSET, FOOT_Y / 2);
+	/* right to left built into the left wall, its end at the column's
+	 * right (D2: mirrored geometry, the model as it is) */
+	return shelf_look_end_side(page_bg(), GAME_INSET, FOOT_Y / 2, rtl_on());
+}
+
+/* the Games and Photos pages' shelf column, frame px: right of the list,
+ * or left of it */
+static int game_col(void)
+{
+	return rtl_on() ? 0 : GAME_X;
 }
 
 /* the shelf's front as the owner's Storage frame has it: the picked
@@ -1768,7 +1785,7 @@ static void list_status(int cx, const char *page, int rows,
 	if (st == LS_ROWS)
 		return;
 	state_text(buf, sizeof(buf), st, empty);
-	gfx_text_center(cx, 238, 16, C_INK2, buf);
+	gfx_text_center(rtl_px(cx), 238, 16, C_INK2, buf);
 }
 
 /* ------------------------------------------------------------ Games */
@@ -1906,7 +1923,7 @@ static void game_scene(const struct stors_game *g)
 		pts = shelf_points(&gpm);
 		if (!pts)
 			return;
-		shelf_setup_room(&gsh, pts, gpm.m.nverts, 16, 0.62f, GAME_X,
+		shelf_setup_room(&gsh, pts, gpm.m.nverts, 16, 0.62f, game_col(),
 				 SCENE_Y, 320 - GAME_X, look_game(),
 				 GAME_PANEL_MAX);
 		shelf_points_free(pts);
@@ -1922,7 +1939,7 @@ static void game_scene(const struct stors_game *g)
 		}
 	} else {
 		/* no model for it: the shelf alone */
-		shelf_setup(&gsh, box, 8, 16, 0.62f, GAME_X, SCENE_Y,
+		shelf_setup(&gsh, box, 8, 16, 0.62f, game_col(), SCENE_Y,
 			    320 - GAME_X, 0, 0, look_game());
 		shelf_build(&gsh, NULL, 0, NULL, NULL, 0);
 	}
@@ -1971,19 +1988,24 @@ static void draw_game_column(const struct stors_game *g)
 	 * colour across the whole width (as on the Games tab's lists): drawn
 	 * half on the list and half on the ledge, a hint had the edge running
 	 * through its word */
-	gfx_fill(2 * GAME_X, FOOT_Y, 640 - 2 * GAME_X, 480 - FOOT_Y,
+	gfx_fill(rtl_x(2 * GAME_X, 640 - 2 * GAME_X), FOOT_Y,
+		 640 - 2 * GAME_X, 480 - FOOT_Y,
 		 gsh.look.page);
 	if (!g)
 		return;
 	/* the text on the ledge's front, inside its box */
 	P0 = gsh.panel_top;
-	tx = gsh.face_x0 + GAME_PAD;
-	tr = gsh.face_x1 - GAME_RIGHT;
-	tw2 = tr - tx;
+	/* on the screen GAME_PAD from the ledge's end and GAME_RIGHT from
+	 * the screen's edge (mirrored, the end is at the front's right);
+	 * then back in the design's x, the text drawn through mirror.h */
+	tx = gsh.face_x0 + (rtl_on() ? GAME_RIGHT : GAME_PAD);
+	tw2 = gsh.face_x1 - (rtl_on() ? GAME_PAD : GAME_RIGHT) - tx;
+	tx = rtl_x(tx, tw2);
+	tr = tx + tw2;
 	gfx_text_fit(buf, sizeof(buf), 20, tw2, g->name);
-	gfx_text(tx, P0 + 14, 20, C_INK, buf);
+	rtl_text_start(tx, P0 + 14, 20, C_INK, buf);
 	gfx_text_fit(buf, sizeof(buf), 15, tw2, sys_name(g->sys));
-	gfx_text(tx, P0 + 40, 15, ink2, buf);
+	rtl_text_start(tx, P0 + 40, 15, ink2, buf);
 	for (i = 0; i < 3; i++) {
 		static const char *const lab[3] = { N_("Game files"),
 			N_("Saves"), N_("Save states") };
@@ -1999,8 +2021,8 @@ static void draw_game_column(const struct stors_game *g)
 		}
 		gfx_text_fit(buf, sizeof(buf), 15,
 			     tw2 - 8 - gfx_text_width(15, v), T(lab[i]));
-		gfx_text(tx, y, 15, ink2, buf);
-		gfx_text_right(tr, y, 15, C_INK, v);
+		rtl_text_start(tx, y, 15, ink2, buf);
+		rtl_text_end(tr, y, 15, C_INK, v);
 	}
 }
 
@@ -2905,14 +2927,14 @@ static void photo_scene(const struct stors_item *it)
 		pts = shelf_points(&ppm);
 		if (!pts)
 			return;
-		shelf_setup_room(&psh, pts, ppm.m.nverts, 16, 0.62f, GAME_X,
+		shelf_setup_room(&psh, pts, ppm.m.nverts, 16, 0.62f, game_col(),
 				 SCENE_Y, 320 - GAME_X, look_game(),
 				 GAME_PANEL_MAX);
 		shelf_points_free(pts);
 		m = &ppm.m;
 		shelf_build(&psh, &m, 1, NULL, NULL, 0);
 	} else {
-		shelf_setup(&psh, box, 8, 16, 0.62f, GAME_X, SCENE_Y,
+		shelf_setup(&psh, box, 8, 16, 0.62f, game_col(), SCENE_Y,
 			    320 - GAME_X, 0, 0, look_game());
 		shelf_build(&psh, NULL, 0, NULL, NULL, 0);
 	}
@@ -3024,19 +3046,22 @@ static void draw_photo_column(const struct stors_item *it)
 	shelf_draw(&psh, 1, &ri, n);
 	gfx_set_clip(0, 0, 640, 480);
 	/* the hint row on the page colour, as on the Games page */
-	gfx_fill(2 * GAME_X, FOOT_Y, 640 - 2 * GAME_X, 480 - FOOT_Y,
+	gfx_fill(rtl_x(2 * GAME_X, 640 - 2 * GAME_X), FOOT_Y,
+		 640 - 2 * GAME_X, 480 - FOOT_Y,
 		 psh.look.page);
 	if (!it)
 		return;
 	P0 = psh.panel_top;
-	tx = psh.face_x0 + GAME_PAD;
-	tr = psh.face_x1 - GAME_RIGHT;
-	tw = tr - tx;
+	/* (as the Games column's) */
+	tx = psh.face_x0 + (rtl_on() ? GAME_RIGHT : GAME_PAD);
+	tw = psh.face_x1 - (rtl_on() ? GAME_PAD : GAME_RIGHT) - tx;
+	tx = rtl_x(tx, tw);
+	tr = tx + tw;
 	gfx_text_fit(buf, sizeof(buf), 20, tw, base_of(it->path));
-	gfx_text(tx, P0 + 14, 20, C_INK, buf);
+	rtl_text_start(tx, P0 + 14, 20, C_INK, buf);
 	folder_of(dir, sizeof(dir), it->path);
 	gfx_text_fit(buf, sizeof(buf), 15, tw, dir);
-	gfx_text(tx, P0 + 40, 15, ink2, buf);
+	rtl_text_start(tx, P0 + 40, 15, ink2, buf);
 	for (i = 0; i < 2; i++) {
 		static const char *const lab[2] = { N_("Size"), N_("Date") };
 		int y = P0 + 70 + 22 * i;
@@ -3047,12 +3072,12 @@ static void draw_photo_column(const struct stors_item *it)
 			date_of(v, sizeof(v), it->mtime, 1);
 		gfx_text_fit(buf, sizeof(buf), 15,
 			     tw - 8 - gfx_text_width(15, v), T(lab[i]));
-		gfx_text(tx, y, 15, ink2, buf);
-		gfx_text_right(tr, y, 15, C_INK, v);
+		rtl_text_start(tx, y, 15, ink2, buf);
+		rtl_text_end(tr, y, 15, C_INK, v);
 	}
 	if (thb_state == -1) {
 		gfx_text_fit(buf, sizeof(buf), 15, tw, T("No preview"));
-		gfx_text(tx, P0 + 70 + 44, 15, ink2, buf);
+		rtl_text_start(tx, P0 + 70 + 44, 15, ink2, buf);
 	}
 }
 
@@ -3191,7 +3216,7 @@ static void info_draw(struct page *p)
 			 "the space the card's file system keeps for itself. "
 			 "To free space here, use Clear the cache in the Storage "
 			 "page's options (X).");
-	gfx_text(20, 90, 20, C_INK, T(cats[list_cat].name));
+	rtl_text_start(20, 90, 20, C_INK, T(cats[list_cat].name));
 	y = gfx_text_para(20, 130, 15, 22, 600, C_INK, text);
 	size_str(sz, sizeof(sz), D.bytes[list_cat]);
 	if (D.have && D.ss) {
@@ -3208,7 +3233,7 @@ static void info_draw(struct page *p)
 	log_list(cats[list_cat].id, D.have && D.ss ? LS_ROWS : list_state(0),
 		 D.have && D.ss);
 #endif
-	gfx_text(20, y + 16, 16, lk_ink_front(), buf);
+	rtl_text_start(20, y + 16, 16, lk_ink_front(), buf);
 	if (list_cat == C_SYSTEM && D.have && D.unseen) {
 		char para[400];
 

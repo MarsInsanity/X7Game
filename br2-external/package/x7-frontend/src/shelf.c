@@ -164,27 +164,45 @@ static float hit(const float p0[3], const float v[3], const float n[3],
 #define END_SLIVER	8.5f	/* how wide the end shows at the top, frame px
 				   (17 on the screen) */
 
-/* the end's plane: x - slant * z = k (inside the ledge: more) */
+/* The end's measures (ex, slant, the plane below) are kept as for an end
+ * at the left. A ledge mirrored for a right-to-left page (look.end_right)
+ * is that ledge reflected about the plane x = mx through the point where
+ * the column's middle meets the front: the frontal camera shows the front
+ * as the column reflected about its middle (the model's own centre cx is
+ * a little off it, the fit centres the picture, not cx). wx() takes such a
+ * design x to the world's. The model, its shadows and the light are the
+ * world's and are not reflected. */
+static float wx(const struct shelf *sh, float x)
+{
+	return sh->look.end_right ? 2 * sh->mx - x : x;
+}
+
+/* the end's plane: x - slant * z = k (inside the ledge: more), design x */
 static float end_k(const struct shelf *sh)
 {
 	return sh->ex - sh->slant * sh->zf;
 }
 
-/* where the end shows its leftmost: its corners from the top down to the
- * world height ycut, where the page covers it */
-static float end_left(const struct shelf *sh, float ycut)
+/* the end shows less than look.end_inset in from its side of the column:
+ * its corners from the top down to the world height ycut, where the page
+ * covers it (the leftmost against the column's left edge; mirrored, the
+ * rightmost against its right edge) */
+static int end_too_far(const struct shelf *sh, float ycut)
 {
-	float lo = 1e30f, sx, sy;
+	float lo = 1e30f, hi = -1e30f, sx, sy;
 	int k;
 
 	for (k = 0; k < 4; k++) {
 		float z = k & 2 ? sh->zb : sh->zf;
 
-		screen(sh, sh->ex - sh->slant * (sh->zf - z),
+		screen(sh, wx(sh, sh->ex - sh->slant * (sh->zf - z)),
 		       k & 1 ? ycut : sh->ytop, z, &sx, &sy);
 		lo = sx < lo ? sx : lo;
+		hi = sx > hi ? sx : hi;
 	}
-	return lo;
+	if (sh->look.end_right)
+		return hi > (float)(sh->x0 + sh->w - sh->look.end_inset);
+	return lo < (float)(sh->x0 + sh->look.end_inset);
 }
 
 /* The ledge's measures: the model where a ledge has it, the frame from 4
@@ -210,45 +228,54 @@ static int end_setup(struct shelf *sh, const float *pts, int n)
 	d = hit(p0, v, (const float[3]){ 0, 0, 1 }, sh->zf);
 	ycut = d > 0 ? p0[1] + d * v[1] : sh->ytop - 10 * sh->U;
 	sh->ybot = ycut;
+	sh->mx = d > 0 ? p0[0] + d * v[0] : sh->cx;
 	sh->ex = sh->cx - sh->wid;
 	sh->slant = 0;
 	for (pass = 0; pass < 2; pass++) {
-		/* the slant: the back top corner END_SLIVER left of the
-		 * front top corner */
+		/* the slant: the back top corner END_SLIVER beside the
+		 * front top corner (left of it; mirrored, right of it) */
 		lo = 0;
 		hi = 4;
-		screen(sh, sh->ex, sh->ytop, sh->zf, &sx, &sy);
+		screen(sh, wx(sh, sh->ex), sh->ytop, sh->zf, &sx, &sy);
 		for (i = 0; i < 40; i++) {
 			float s = (lo + hi) / 2;
 
-			screen(sh, sh->ex - s * (sh->zf - sh->zb), sh->ytop,
-			       sh->zb, &sx2, &sy);
-			if (sx - sx2 > END_SLIVER)
+			screen(sh, wx(sh, sh->ex - s * (sh->zf - sh->zb)),
+			       sh->ytop, sh->zb, &sx2, &sy);
+			if ((sh->look.end_right ? sx2 - sx : sx - sx2) >
+			    END_SLIVER)
 				hi = s;
 			else
 				lo = s;
 		}
 		sh->slant = lo;
-		/* the place: the leftmost on the asked column */
+		/* the place: its outermost the asked inset in from its side
+		 * of the column (a larger design ex moves it inwards either
+		 * way) */
 		lo = sh->cx - 20 * sh->wid;
 		hi = sh->cx;
 		for (i = 0; i < 40; i++) {
 			sh->ex = (lo + hi) / 2;
-			if (end_left(sh, ycut) <
-			    (float)(sh->x0 + sh->look.end_inset))
+			if (end_too_far(sh, ycut))
 				lo = sh->ex;
 			else
 				hi = sh->ex;
 		}
 		sh->ex = hi;
 	}
-	/* the front's box: right of its edge with the end (which leans a
-	 * little with the pitch), under its top edge, to the column's right */
-	screen(sh, sh->ex, sh->ytop - sh->ch, sh->zf, &fx[0], &sy);
+	/* the front's box: beside its edge with the end (which leans a
+	 * little with the pitch), under its top edge, to the column's other
+	 * side (right of the end; mirrored, left of it) */
+	screen(sh, wx(sh, sh->ex), sh->ytop - sh->ch, sh->zf, &fx[0], &sy);
 	sh->panel_top = (int)ceilf(2 * sy);
-	screen(sh, sh->ex, ycut, sh->zf, &fx[1], &sy);
-	sh->face_x0 = (int)ceilf(2 * fmaxf(fx[0], fx[1]));
-	sh->face_x1 = 2 * (sh->x0 + sh->w);
+	screen(sh, wx(sh, sh->ex), ycut, sh->zf, &fx[1], &sy);
+	if (sh->look.end_right) {
+		sh->face_x0 = 2 * sh->x0;
+		sh->face_x1 = (int)floorf(2 * fminf(fx[0], fx[1]));
+	} else {
+		sh->face_x0 = (int)ceilf(2 * fmaxf(fx[0], fx[1]));
+		sh->face_x1 = 2 * (sh->x0 + sh->w);
+	}
 	sh->face_y1 = 2 * sh->look.end_cut;
 	return 0;
 }
@@ -372,7 +399,8 @@ const struct shelf_look *shelf_look_theme(uint16_t page, float legend_gap)
 	return &l;
 }
 
-const struct shelf_look *shelf_look_end(uint16_t page, int inset, int cut)
+const struct shelf_look *shelf_look_end_side(uint16_t page, int inset,
+					     int cut, int right)
 {
 	static struct shelf_look l;
 
@@ -380,7 +408,13 @@ const struct shelf_look *shelf_look_end(uint16_t page, int inset, int cut)
 	l.end = 1;
 	l.end_inset = inset;
 	l.end_cut = cut;
+	l.end_right = right != 0;
 	return &l;
+}
+
+const struct shelf_look *shelf_look_end(uint16_t page, int inset, int cut)
+{
+	return shelf_look_end_side(page, inset, cut, 0);
 }
 
 /* ------------------------------------------------------ a posed model */
@@ -1205,6 +1239,12 @@ static int end_hit(const struct shelf *sh, float sx, float sy, float *x,
 	int what = 0;
 
 	ray(sh, sx, sy, p0, v);
+	/* a mirrored ledge: the ray reflected into the design (the end at
+	 * the left); the point it meets is the world's again below */
+	if (sh->look.end_right) {
+		p0[0] = 2 * sh->mx - p0[0];
+		v[0] = -v[0];
+	}
 #define AT(dd)	(X = p0[0] + (dd) * v[0], Y = p0[1] + (dd) * v[1], \
 		 Z = p0[2] + (dd) * v[2])
 #define IN()	(X - sh->slant * Z >= k)
@@ -1247,7 +1287,7 @@ static int end_hit(const struct shelf *sh, float sx, float sy, float *x,
 #undef IN
 #undef AT
 	if (what) {
-		*x = p0[0] + best * v[0];
+		*x = wx(sh, p0[0] + best * v[0]);
 		*y = p0[1] + best * v[1];
 		*z = p0[2] + best * v[2];
 	}

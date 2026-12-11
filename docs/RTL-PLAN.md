@@ -195,7 +195,7 @@ and is done once those are.
 | `legal.c` | `draw_text` 381-417 (lines at `TEXT_X`/`BULLET_X`, track at 635) | `rtl_x(635, 3)` for the track | the licence text is English: it stays left-aligned (1.3); a translated Attribution heading, if any, aligns by its own direction | S |
 | `batpage.c` | `text_cap` 138-148 (left/centre/right modes), `draw_number` 531-546 (`NUM_X`), `blit_battery` 499-513 (`PIC_X0`), `draw_top` 588-621 (crumb info 599, the status dot 621), `draw_tabs` 629-659 (**already mirrored**), `px_of_age` 665 + `draw_graph` 683-781 (grid, bands, stroke, end dot), `draw_apps` 894-943 (rows, usage bars at 440..620, track 941), `draw_app_panel` 947-971 (label/value pairs), `bat_key` 1182-1186 | `text_cap` gets an RTL-aware alignment, so every caller is fixed at once; `rtl_text_end(630 …)`; the 3D battery picture's place `rtl_x(PIC_X0, PIC_W)` (pixels not flipped); graph: mirror `px_of_age` and the `gfx_stroke` points (`rtl_points`); bars fill from the right; `rtl_key` | the battery model is rendered, not mirrored; the dirty rows (`batpage_float_take`) are rows only (no change) | L |
 | `storage.c` (after the split: the sub-pages) | `panel_row` ~490-502, `draw_file_panel` ~606-624, `draw_clean` ~664-670, `draw_game_panel` ~689-720, `draw_cgame_panel` ~741-763, `draw_confirm` ~922-931, `draw_busy` (centred), `draw_game_column` and `draw_photo_column` (3D game model or photo column at `GAME_X`, text at `tx`/`tr`), `info_draw` (text at 20, paragraphs 600 wide), the `list_row(10, 620 …)`/`list_track(625)` callers (now `usage_list_*`) | panels: `rtl_text_start(PANEL_X + 20 …)`, `rtl_text_end(PANEL_X + PANEL_W - 20 …)`; columns: swap like the list view (the model or photo on the left, the text on the right), the photo is not flipped | list rows and tracks inherit from `usage.c`; the category picker's keys inherit from `usage_key` | L |
-| `mempage.c` | written mirrored (header note line 13) | done | verify with the harness; if it moves onto `usage.c`, drop its own `rtl_*` for the parts `usage.c` then mirrors (no double mirroring) | S (verify) |
+| `mempage.c` | now drawn by `usage.c` (main page and Processes) | none of its own (B4) | done: mirrored through `usage.c`, checked by the walk `b4` | — |
 
 ### 2.6 In-game menu, x7ui library, boot and lock
 
@@ -416,6 +416,68 @@ of 25 snapshots pass and can be marked mirrored once B2 lands: `home-home`,
 `-customization`, `-display`, `-security`, `-sound`, `-system`, and every
 `widgets-*`.  Still not: `home-search` (B5), `lists-*` (B3: the rows'
 text, the counter), `settings-set-battery`, `-memory`, `-storage` (B4).
+
+**B4 (usage pages), 2026-12-10.**  `usage.c`, `storage.c`, `mempage.c`
+and `batpage.c` are marked `/* rtl: mirrored */`.  `usage.c` mirrors
+itself (2.1), so Storage's and Memory's main pages need nothing of their
+own: the 3D bar's geometry is mirrored about the model's middle (which
+`shelf.c` puts at the screen's middle), each triangle turned round to keep
+facing out, before the light pass, so the categories run from the right
+and the grow-in goes leftwards from the right end with the same plan and
+stagger; the light and the model are not flipped.  The legend is laid out
+mirrored inside its canvas (`rtl_*_in`), the first label at the right;
+the figure group is mirrored as a whole ("GB used 37.8" in forced
+English, the number first in Arabic); `usage_list_row` mirrors its text
+and fills its size bar from the right; `usage_key` takes the screen's
+Left/Right.  Memory moved onto `usage.c` (no `rtl_*` of its own left).
+Storage › Games and Photos swap their columns (D2) with
+`shelf_look_end_side(…, rtl_on())`; their front text is placed in the
+mirrored ledge's box as `listview.c` does.  Battery: `text_cap()` mirrors
+itself (so `draw_tabs()` now passes the design's centre); the battery's
+picture is placed at the right, not flipped; the graph mirrors its boxes
+and `rtl_points` its line (D5: now at the left, the percent axis at the
+right); the apps' bars fill from the right; `bat_key` uses `rtl_key`.
+The walk `b4` (`rtlwalks.sh`, `rtl_prep_b4`: x7-hwmon's battery files, a
+card with every category, memory.sh's `/proc`) covers 23 snapshots, all
+expected mirrored, with `settings-set-battery`, `-memory`, `-storage`.
+`ALLOW` keeps the 3D battery's box, the usage shelf from `SCENE_Y` to the
+front's edge (lit and lettered as it is) and the Games/Photos column;
+`b4-bat-apps-row` also exempts the hint line's ▲▼ pill, which `hints.c`
+moves but keeps in order (1.3), so its two triangles are not each
+other's mirror (the first walk to show that hint).
+`tests/storscan/grow.sh` checks the forced-RTL growth: the same plan, the
+coloured stretches starting at the bar's right end mid-way, and at rest at
+the mirrored place to the pixel.  Left to right Storage's 41 reference
+snapshots stay byte-identical.
+
+**B6 (Settings pages and pickers), 2026-12-10.**  `custpage.c`, `reset.c`,
+`secpage.c`, `pinpick.c`, `clockpick.c` and `legal.c` are marked
+`/* rtl: mirrored */`.  The dialogs (Customization's and Security's
+confirmations, Reset all settings) keep their symmetric panels and bands;
+their titles and rows start at the start side, the paragraph box is
+mirrored (`rtl_x(TEXT_X, TEXT_W)`), and Reset's bullets hang their
+following lines on the start side.  Security's games page puts the names
+at the start and its own switch at the end (on = the knob at the left, as
+`wlist.c`'s).  Pickers, as Android's: the **date** picker mirrors its
+fields (Year at the right, read first) and its Left/Right
+(`rtl_key`); the **time** picker keeps hour : minute [AM/PM] left to
+right, as a clock reads and as Android's TimePicker keeps it in an RTL
+locale, so its fields stay put and Left/Right stay the screen's (which
+they are on an unmirrored row).  The **PIN wheel** stays left to right
+(1.3: a number), its keys raw (`/* rtl: screen */`); the PIN's **length
+cards** (4, 5, 6) are a choice, so their order mirrors (4 at the right)
+with `rtl_key`.  The licence texts stay left-aligned (English), only their
+track moves.  The list-only pages (`setpages.c`, `syspage.c`, `dispage.c`,
+`sndpage.c`, `devopts.c`, `radio.c`, `widgetdemo.c`) draw only through
+`wl_*` and inherit B1.  The walk `b6` (`rtl_walks_b6`) covers 28
+snapshots, all expected mirrored: Customization's pages (their previews
+are `viewcards.c`'s, B3, including the Colors handheld carousel's D1
+Right), the reset dialogs, the PIN cards and wheel, Security's review,
+removal dialog and games, Languages, both pickers, Developer options and
+both licence texts.  A key on a part that stays left to right is written
+`^L`/`^R` in a walk: the same press in both runs.  `ALLOW` keeps the PIN
+wheel, the time fields, the licence text and the R36S pictures; LTR
+snapshots of the walk are byte-identical to HEAD's.
 
 The baseline (B0, 2026-12-10): 19 snapshots, all "not yet".  The hint line
 is already mirrored everywhere (`hints.c`); everything else is left to

@@ -4,7 +4,16 @@
  * of day, setting the time keeps the date and starts the seconds at 0.
  * The time is picked the way the clock shows it: hour, minute and AM/PM
  * with the 12-hour clock, hour and minute with the 24-hour one.
+ *
+ * Right to left (docs/RTL-PLAN.md 1.2, 1.3), as Android's pickers: the
+ * date's fields mirror their order (the year at the right, read first)
+ * and Left/Right go through rtl_key(); the time keeps hour : minute
+ * [AM/PM] left to right, as a clock reads and as Android's TimePicker
+ * keeps it in a right-to-left locale, so its fields stay put and Left and
+ * Right are the screen's as they are. The heading starts at the start
+ * side, the step at the end.
  */
+/* rtl: mirrored */
 #include <stdio.h>
 
 #include "app.h"
@@ -12,6 +21,7 @@
 #include "gfx.h"
 #include "i18n.h"
 #include "input.h"
+#include "mirror.h"
 #include "nav.h"
 #include "sysclock.h"
 #include "ui.h"
@@ -85,15 +95,31 @@ static void change(int f, int d)
 
 /* ---------------------------------------------------------- the page */
 
-/* a small triangle, point up or down, centred on cx, top at y */
+/* the date's fields mirror (their order and everything in them); the
+ * time's stay left to right */
+static int mirrored(void)
+{
+	return mode == PICK_DATE;
+}
+
+/* the x of a box w wide at x in the design: mirrored for the date */
+static int fx(int x, int w)
+{
+	return mirrored() ? rtl_x(x, w) : x;
+}
+
+/* a small triangle, point up or down, centred on cx (the design's), top
+ * at y; each line a box, mirrored with the date's fields */
 static void arrow(int cx, int y, int up, uint16_t c)
 {
 	int i;
 
 	for (i = 0; i < ARROW_H; i++) {
 		int w = up ? i : ARROW_H - 1 - i;
+		int ax = fx(cx - w, 2 * w + 1);
 
-		gfx_fill(cx - w, y + i, 2 * w + 1, 1, c);
+		/* rtl: same - fx() mirrors the date's and keeps the time's */
+		gfx_fill(ax, y + i, 2 * w + 1, 1, c);
 	}
 }
 
@@ -114,26 +140,31 @@ static void pick_draw(struct page *p)
 	for (f = 0; f < nfields; f++)
 		total += bw[f];
 	/* in line with the breadcrumb above it */
-	gfx_text(10, 80, 20, C_INK, step == 1 ? T("First, set the date") :
-		 step == 2 ? T("Now set the time") :
-		 mode == PICK_DATE ? T("Set the date") : T("Set the time"));
+	rtl_text_start(10, 80, 20, C_INK, step == 1 ? T("First, set the date") :
+		       step == 2 ? T("Now set the time") :
+		       mode == PICK_DATE ? T("Set the date") :
+		       T("Set the time"));
 	if (step)
-		gfx_text_right(630, 84, 15, C_INK2,
-			       step == 1 ? T("Step 1 of 2") : T("Step 2 of 2"));
+		rtl_text_end(630, 84, 15, C_INK2, step == 1 ?
+			     T("Step 1 of 2") : T("Step 2 of 2"));
 	x = 320 - total / 2;
 	for (f = 0; f < nfields; f++) {
-		int foc = f == field, cx = x + bw[f] / 2;
+		int foc = f == field, in = foc ? 3 : 1, dcx = x + bw[f] / 2;
+		/* the field's middle on the screen (a box's mirrored middle
+		 * is the mirrored point); the arrows take the design's */
+		int cx = mirrored() ? rtl_px(dcx) : dcx;
 		char buf[8];
 		uint16_t ac = foc ? C_ACCENT : C_INK3;
 
-		gfx_round_rect(x, BOX_Y, bw[f], BOX_H, 14,
+		/* rtl: same - fx() mirrors the date's and keeps the time's */
+		gfx_round_rect(fx(x, bw[f]), BOX_Y, bw[f], BOX_H, 14,
 			       foc ? C_FILL : C_BORDER);
-		gfx_round_rect(x + (foc ? 3 : 1), BOX_Y + (foc ? 3 : 1),
-			       bw[f] - (foc ? 6 : 2),
-			       BOX_H - (foc ? 6 : 2), foc ? 11 : 13,
+		/* rtl: same - fx() mirrors the date's and keeps the time's */
+		gfx_round_rect(fx(x + in, bw[f] - 2 * in), BOX_Y + in,
+			       bw[f] - 2 * in, BOX_H - 2 * in, foc ? 11 : 13,
 			       foc ? C_SEL : C_PANEL);
 		gfx_text_center(cx, BOX_Y + 12, 15, C_INK2, T(names[f]));
-		arrow(cx, BOX_Y + 44, 1, ac);
+		arrow(dcx, BOX_Y + 44, 1, ac);
 		if (mode == PICK_TIME && f == 2)
 			snprintf(buf, sizeof(buf), "%s",
 				 val[2] ? T("PM") : T("AM"));
@@ -148,7 +179,7 @@ static void pick_draw(struct page *p)
 		else
 			gfx_text_center(cx, BOX_Y + 84, 24,
 					foc ? C_ACCENT : C_INK, buf);
-		arrow(cx, BOX_Y + BOX_H - 44, 0, ac);
+		arrow(dcx, BOX_Y + BOX_H - 44, 0, ac);
 		x += bw[f] + BOX_GAP;
 	}
 	gfx_text_center(320, BOX_Y + BOX_H + 28, 15, C_INK2,
@@ -205,9 +236,11 @@ static void apply(void)
 	nav_pop();
 }
 
+/* Left and Right pick a field: the screen's sides - right to left the
+ * date's fields are mirrored (rtl_key()), the time's are not */
 static int pick_key(struct page *p, int k)
 {
-	switch (k) {
+	switch (mirrored() ? rtl_key(k) : k) {
 	case K_LEFT:
 		if (field > 0)
 			field--;

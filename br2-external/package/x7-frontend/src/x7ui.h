@@ -50,7 +50,7 @@
 #include <stdint.h>
 
 /* this header's API: raised when a function is added or one changes */
-#define X7UI_API_VERSION	1
+#define X7UI_API_VERSION	2	/* 2: x7ui_rtl() */
 
 /* results (also the x7ui program's exit codes) */
 enum {
@@ -120,6 +120,14 @@ int  x7ui_key_of(const char *name);
 const char *x7ui_tr(const char *english);
 const char *x7ui_lang(void);	/* "en", "pt-BR", ... */
 int  x7ui_dark(void);		/* 1: the dark theme */
+/* 1: the user's language reads right to left (Arabic). The dialogs then
+ * mirror themselves; what the app draws itself it mirrors too, the way
+ * the console's pages do: a box w wide at x goes to 640 - x - w, text
+ * that starts at x ends at 640 - x, the D-pad's Left and Right keep
+ * meaning the screen's sides. Pictures (game art, photos) and numbers
+ * stay as they are; text in any script is laid out and ordered by
+ * x7ui_text() itself. */
+int  x7ui_rtl(void);
 
 /* ------------------------------------------------------------- canvas */
 
@@ -129,13 +137,16 @@ uint16_t *x7ui_canvas(void);
 uint16_t x7ui_color(int id);
 void x7ui_fill(int x, int y, int w, int h, uint16_t c);
 void x7ui_round_rect(int x, int y, int w, int h, int r, uint16_t c);
-/* text: size 12, 15, 16, 20 or 24 px, top-left at x, top */
+/* These draw at the app's coordinates as given, in either direction
+ * (mirror them with x7ui_rtl()). text: size 12, 15, 16, 20 or 24 px,
+ * top-left at x, top */
 void x7ui_text(int x, int top, int size, uint16_t c, const char *utf8);
 void x7ui_text_center(int cx, int top, int size, uint16_t c,
 		      const char *utf8);
 int  x7ui_text_width(int size, const char *utf8);
-/* the button hints at the bottom right: letters "A", "B", "START" ...,
- * labels in English (translated here) */
+/* the button hints at the bottom right (left, right to left: they mirror
+ * themselves): letters "A", "B", "START" ..., labels in English
+ * (translated here) */
 void x7ui_hints(const char *const *letters, const char *const *labels,
 		int n);
 /* the canvas to the screen, with the volume / brightness pill over it
