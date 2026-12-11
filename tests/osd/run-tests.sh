@@ -83,6 +83,36 @@ fn() {	# fn <file> <name>
 		on { print }
 		on && /^}/ { exit }' "$1"
 }
+
+# The commands (X7_OSD among them) are read on every input poll, whatever
+# the buttons held: the read comes before any return of the function.
+# RetroArch's input_driver_poll() returns early while its hotkey enable
+# button (FN) is held; a read after that return made the FN+VOL brightness
+# pill wait for FN to be let go.
+read_first() {	# read_first <file> <function> <the read, literally>
+	fn "$1" "$2" | awk -v s="$3" '
+		{ sub(/\/\/.*/, ""); sub(/\/\*.*/, "") }
+		/^[ \t]*\*/ { next }
+		!seen && index($0, s) { seen = NR }
+		!ret && /(^|[^A-Za-z0-9_])return([^A-Za-z0-9_]|$)/ { ret = NR }
+		END { exit !(seen && (!ret || seen < ret)) }'
+}
+echo "== the commands are read whatever the buttons held =="
+if read_first "$WORK/ra/input/input_driver.c" input_driver_poll \
+	'input_st->command[i]->poll('; then
+	echo "ok: RetroArch reads its commands before input_driver_poll() can return (FN held)"
+else
+	echo "FAIL: RetroArch's input_driver_poll() can return before it reads the commands (FN held: no pill until FN is let go)"
+	rc=1
+fi
+if read_first "$WORK/pc/src/port/r36sx/port.c" pad_update \
+	'x7_cmd_poll(&cmd_ops)'; then
+	echo "ok: PCSX4All reads its commands before pad_update() can return"
+else
+	echo "FAIL: PCSX4All's pad_update() can return before it reads the commands"
+	rc=1
+fi
+
 RA_CMD=$WORK/ra/command.c
 RA_FB=$WORK/ra/gfx/drivers/x7fb_gfx.c
 PC_CMD=$WORK/pc/src/port/r36sx/x7_cmd.c

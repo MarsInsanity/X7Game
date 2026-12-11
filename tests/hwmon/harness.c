@@ -1580,6 +1580,64 @@ static void lit(int level)
 	write_text(BACKLIGHT, text);
 }
 
+/* the line and the state of one FN+VOL step, published on its press */
+static void check_osd_brightness(int rfd, unsigned long seq)
+{
+	char buf[64], want[64];
+	ssize_t n;
+
+	snprintf(want, sizeof(want), "seq=%lu\nkind=brightness\npercent=%d",
+		 seq, brightness_percent(bl_level));
+	CHECK(file_eq(OVERLAY_STATE, want));
+	snprintf(want, sizeof(want), "X7_OSD brightness %d\n",
+		 brightness_percent(bl_level));
+	n = read(rfd, buf, sizeof(buf) - 1);
+	CHECK(n > 0);
+	if (n > 0) {
+		buf[n] = 0;
+		CHECK(!strcmp(buf, want));
+	}
+}
+
+/* FN+VOL, from the pad's events in order: each brightness step reaches the
+ * pill (state file and the emulator's line) on the VOL press, while FN is
+ * still held, and letting FN go sends nothing. In RetroArch the pill came
+ * only on FN's release because RetroArch skipped its commands while FN (its
+ * hotkey enable) was held; tests/osd checks that side. */
+static void test_overlay_fn_held(void)
+{
+	char buf[64];
+	int rfd;
+
+	clean_files();
+	reset_state();
+	make_emu();
+	make_fifo();
+	lit(100);
+	rfd = open(EMU_CMD, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	CHECK(rfd >= 0);
+
+	key(BTN_MODE, 1);
+	CHECK(fn_held);
+	key(KEY_VOLUMEUP, 1);
+	CHECK(bl_level == 100 + BL_STEP);
+	CHECK(file_eq(BACKLIGHT, "125"));
+	check_osd_brightness(rfd, 1);
+	key(KEY_VOLUMEUP, 0);
+	key(KEY_VOLUMEDOWN, 1);
+	key(KEY_VOLUMEDOWN, 2);		/* auto-repeat: no step */
+	CHECK(bl_level == 100);
+	check_osd_brightness(rfd, 2);
+	key(KEY_VOLUMEDOWN, 0);
+
+	key(BTN_MODE, 0);
+	CHECK(!fn_held);
+	CHECK(overlay_seq == 2);
+	CHECK(!overlay_pending);
+	CHECK(read(rfd, buf, sizeof(buf)) <= 0);
+	close(rfd);
+}
+
 static void child_pid_file(pid_t pid)
 {
 	char text[16];
@@ -3633,6 +3691,7 @@ int main(void)
 	test_overlay_display_volume();
 	test_overlay_fifo();
 	test_overlay_fifo_full();
+	test_overlay_fn_held();
 	test_standby_enter_wake();
 	test_standby_menu_paused();
 	test_standby_app_group();
