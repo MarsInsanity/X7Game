@@ -162,6 +162,11 @@ i18n() {
 		--out "$REPO/assets/i18n/strings.tsv" --check-keys || rc=1
 	echo "== extract.py --check (no user-visible literal left unmarked) =="
 	python3 -B "$REPO/tools/i18n/extract.py" --src "$FE_SRC" --check || rc=1
+	# the files marked /* rtl: mirrored */ place every x the right-to-
+	# left way, and nothing mirrors twice (docs/RTL-PLAN.md 4.5)
+	echo "== rtl-lint.py (its self-test, then the sources) =="
+	python3 -B "$REPO/tools/i18n/rtl-lint.py" --selftest || rc=1
+	python3 -B "$REPO/tools/i18n/rtl-lint.py" --src "$FE_SRC" || rc=1
 	# the glyph tables, baked again from the pinned fonts (X7_FONT_DIR:
 	# tools/i18n/fetch-fonts.sh fills it; CI does)
 	echo "== the glyph tables re-baked =="

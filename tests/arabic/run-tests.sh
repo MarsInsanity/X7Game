@@ -4,8 +4,13 @@
 # the shaping and bidi order (C against the Python reference), the text
 # drawing and layout helpers (gfxtest, with a sample sheet in both
 # themes), zero-warning builds (strict, ASan, MIPS, with and without
-# X7_ARABIC), and the frontend itself in Arabic with X7_ARABIC: the
-# Settings list, System and Languages, both themes (not mirrored yet).
+# X7_ARABIC), the right-to-left lint (tools/i18n/rtl-lint.py), and the
+# frontend itself in Arabic with X7_ARABIC: the Settings list, System and
+# Languages, both themes, then the tour of the right-to-left harness's
+# walks (no '?' glyph, nothing off either edge, no overlap on the hint
+# row: artour.py) and the boot screen from the boot copy alone. The pages
+# are mirrored batch by batch (docs/RTL-PLAN.md); tests/frontend/rtl.sh
+# says which are.
 #
 #   tests/arabic/run-tests.sh        (X7TEST_KEEP=1 keeps the snapshots)
 #
@@ -32,6 +37,10 @@ ck "gen.py --check: nothing left out" \
 	"$TS/gen/i18n_data.h" --check
 ck "gen.py: Arabic is behind X7_ARABIC, in the strings and the list" \
 	test "$(grep -c '^#ifdef X7_ARABIC' "$TS/gen/i18n_data.h")" = 2
+ck "rtl-lint.py: its self-test" \
+	python3 -B "$REPO/tools/i18n/rtl-lint.py" --selftest
+ck "rtl-lint.py: the files marked mirrored, no double mirroring" \
+	python3 -B "$REPO/tools/i18n/rtl-lint.py" --src "$SRC"
 # (NotoSansArabic.x7f re-baked byte for byte: tests/run.sh's i18n suite,
 # tools/i18n/rebake-check.sh, with the other tables)
 
@@ -107,12 +116,21 @@ echo "== the frontend in Arabic (X7_ARABIC, ASan), not mirrored yet =="
 if build_fe "$BIN" -DX7_ARABIC; then
 	echo "ok: x7-frontend with X7_ARABIC, ASan, zero warnings"
 	mktree "$PGROOT"
+	. "$REPO/tests/frontend/rtlwalks.sh"
+	# the keys as an Arabic UI takes them (L1/R1 swapped, ...) once
+	# nav.c follows the direction (batch B2); before, the left-to-right
+	# keys, or the walks would end on other pages than they name
+	if grep -q 'rtl_\|i18n_rtl' "$SRC/nav.c"; then
+		armap=rtl_mirror_toks
+	else
+		armap=rtl_plain_toks
+	fi
 	SET='w300,R1,w500,R1,w600'
 	for th in light dark; do
 		mktree "$PGROOT"
 		printf 'language=ar\ntheme=%s\n' $th \
 			>>"$PGROOT/share/system/x7-settings.cfg"
-		run ar-$th "$PGROOT" "$SET,sAR-$th-settings,D,D,D,D,D,D,D,A,w500,sAR-$th-system,A,w600,sAR-$th-languages,B,w500,B,w500,L1,w600,sAR-$th-home,q" X7FE_I18N_DUMP=1
+		run ar-$th "$PGROOT" "$($armap "$SET,sAR-$th-settings,D,D,D,D,D,D,D,A,w500,sAR-$th-system,A,w600,sAR-$th-languages,B,w500,B,w500,L1,w600,sAR-$th-home,q")" X7FE_I18N_DUMP=1
 	done
 	E=$LOG/ar-light.err
 	ck "the plural rule: 0 1 2 3 11 101 games in Arabic" \
@@ -133,6 +151,38 @@ if build_fe "$BIN" -DX7_ARABIC; then
 	run en-light "$PGROOT" "$SET,sEN-light-settings,q"
 	ck "the Settings list in Arabic is not the English one (text drawn)" \
 		bash -c "! cmp -s '$OUT/AR-light-settings.ppm' '$OUT/EN-light-settings.ppm'"
+
+	# The tour in Arabic (docs/RTL-PLAN.md 4.4): the right-to-left
+	# harness's walks (tests/frontend/rtlwalks.sh, keys as an Arabic UI
+	# presses them), each snapshot with its draw log: no '?' glyph,
+	# nothing off either edge, no overlap on the hint row (artour.py)
+	echo "== the Arabic tour: the walks, no '?', nothing off an edge =="
+	# (the keys: $armap, above)
+	rtl_walks_init
+	ART=
+	for w in $RTL_WALKS; do
+		mktree "$PGROOT"
+		cfg=RTL_CFG_$w
+		toks=RTL_TOKS_$w
+		printf 'language=ar\n' >>"$PGROOT/share/system/x7-settings.cfg"
+		[ -n "${!cfg}" ] && printf '%s\n' ${!cfg} \
+			>>"$PGROOT/share/system/x7-settings.cfg"
+		t=$($armap "${!toks}")
+		run artour-$w "$PGROOT" "${t//@/AR-$w-}" X7FE_DRAWLOG=1 \
+		    X7FE_FULLDIRTY=1
+		ART="$ART artour-$w"
+	done
+	python3 -B "$HERE/artour.py" "$LOG" "$OUT" $ART || fail=1
+	# the boot screens in Arabic: only the boot partition's copy says
+	# ar (X7DATA not read yet), and the first frame is Arabic
+	mktree "$PGROOT"
+	mkdir -p "$PGROOT/boot/x7game"
+	printf 'ar\n' >"$PGROOT/boot/x7game/language"
+	run ar-boot "$PGROOT" "w100,q" X7FE_I18N_DUMP=1
+	cp "$OUT/boot.ppm" "$OUT/AR-boot.ppm" 2>/dev/null
+	ck "the boot copy says ar: the first frame is Arabic, every glyph there" \
+		bash -c "grep -q 'i18n ar T Settings=الإعدادات' '$LOG/ar-boot.err' &&
+			grep -q 'snapshot boot missing=0' '$LOG/ar-boot.err'"
 else
 	echo "FAIL: x7-frontend with X7_ARABIC"; fail=1
 fi

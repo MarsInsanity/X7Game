@@ -16,7 +16,8 @@ void frametime_end(void);
 void frametime_tick(void);
 /* 1 once after the readout changed: the frame redraws the readout's rows
  * (FRAMETIME_Y0..FRAMETIME_Y1 of the screen, from FRAMETIME_X0 to the
- * right edge), not the whole screen */
+ * right edge; mirrored to the left edge right to left), not the whole
+ * screen */
 int  frametime_take_change(void);
 #define FRAMETIME_X0	520
 /* the text's rows; the page below starts at 50 */

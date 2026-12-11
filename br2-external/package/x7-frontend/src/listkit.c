@@ -2,10 +2,12 @@
 /*
  * listkit - the pieces the list pages share, see listkit.h.
  */
+/* rtl: mirrored */
 #include <stdlib.h>
 
 #include "gfx.h"
 #include "listkit.h"
+#include "mirror.h"
 #include "theme.h"
 
 const struct lk_rows lk_rows40 = {
@@ -189,7 +191,7 @@ void lk_var_track(const struct lk_var *v, float off, int x)
 
 	if (total <= view || v->maxoff <= 0)
 		return;
-	gfx_round_rect(x, LK_Y + 2, 4, h, 2, C_SURFACE);
+	gfx_round_rect(rtl_x(x, 4), LK_Y + 2, 4, h, 2, C_SURFACE);
 	th = (int)((long long)h * view / total);
 	if (th < 18)
 		th = 18;
@@ -198,7 +200,7 @@ void lk_var_track(const struct lk_var *v, float off, int x)
 	if (off < 0.0f)
 		off = 0.0f;
 	ty = LK_Y + 2 + (int)((float)(h - th) * off / (float)v->maxoff + 0.5f);
-	gfx_round_rect(x, ty, 4, th, 2, C_INK3);
+	gfx_round_rect(rtl_x(x, 4), ty, 4, th, 2, C_INK3);
 }
 
 void lk_var_back(const struct lk_var *v, int i, int x0, int x1, int y,
@@ -207,7 +209,7 @@ void lk_var_back(const struct lk_var *v, int i, int x0, int x1, int y,
 	const struct lk_rows *g = lk_var_geom(v, i);
 
 	if (picked)
-		gfx_round_rect(x0, y + g->band_dy, x1 - x0,
+		gfx_round_rect(rtl_x(x0, x1 - x0), y + g->band_dy, x1 - x0,
 			       g->row_h - 2 * g->band_dy, g->band_r, C_SEL);
 }
 
@@ -231,20 +233,20 @@ void lk_track_g(const struct lk_rows *g, float pos, int n, int x)
 
 	if (n <= g->rows)
 		return;
-	gfx_round_rect(x, LK_Y + 2, 4, h, 2, C_SURFACE);
+	gfx_round_rect(rtl_x(x, 4), LK_Y + 2, 4, h, 2, C_SURFACE);
 	th = h * g->rows / n;
 	if (th < 18)
 		th = 18;
 	ty = LK_Y + 2 + (int)((float)(h - th) * pos / (float)(n - g->rows) +
 			      0.5f);
-	gfx_round_rect(x, ty, 4, th, 2, C_INK3);
+	gfx_round_rect(rtl_x(x, 4), ty, 4, th, 2, C_INK3);
 }
 
 void lk_row_back_g(const struct lk_rows *g, int x0, int x1, int y,
 		   int picked)
 {
 	if (picked)
-		gfx_round_rect(x0, y + g->band_dy, x1 - x0,
+		gfx_round_rect(rtl_x(x0, x1 - x0), y + g->band_dy, x1 - x0,
 			       g->row_h - 2 * g->band_dy, g->band_r, C_SEL);
 }
 

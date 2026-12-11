@@ -63,6 +63,15 @@ int  gfx_text_is_rtl(const char *utf8);
 /* the test build: the characters looked up that no table had (drawn,
  * measured or tested as '?'), counted between two snapshots */
 extern int gfx_missing;
+/* The test build's draw log (docs/RTL-PLAN.md 4.2), with X7FE_DRAWLOG=1:
+ * every text line, icon, rect, circle and shape drawn in the last whole
+ * frame (the log starts again with each frame's gfx_double_rows(0, 240):
+ * run with X7FE_FULLDIRTY=1 so that every frame is whole), with its box
+ * and a tag (the text, the icon's id, the colour). fb_snapshot() writes
+ * it beside the picture as <name>.draw; rtlcheck.py reads it. */
+int  gfx_drawlog_on(void);
+void gfx_drawlog_icon(int id, int x, int y, int w, int h, int flipped);
+void gfx_drawlog_write(const char *path);
 #endif
 /* One line of s that fits maxw px at size: its length in bytes (the
  * spaces at its end left out); *next is where the next line starts. It

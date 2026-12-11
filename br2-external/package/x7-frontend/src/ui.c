@@ -4,7 +4,13 @@
  * the hints, the rings, the letter badge, the panel chrome,
  * the repair panel, the empty state, and draw_ui() which puts them
  * together.
+ *
+ * Right to left (docs/RTL-PLAN.md 1.2, 1.4) the header mirrors: the tab
+ * group at the right (Games at the far right), the status text and the
+ * battery at the left; the L and R badges keep their letters by physical
+ * side, and the battery glyph moves without turning round.
  */
+/* rtl: mirrored */
 #define _GNU_SOURCE
 #include <math.h>
 #include <stdio.h>
@@ -22,6 +28,7 @@
 #include "ginfo.h"
 #include "i18n.h"
 #include "main.h"
+#include "mirror.h"
 #include "nav.h"
 #include "options.h"
 #include "search.h"
@@ -176,10 +183,16 @@ pct:
  * a grey outline and, inside it, a bar as long as the charge, anchored at
  * the end away from the nub. Black normally; on battery amber at 20 %
  * or less and red at 10 % or less; green while charging; an empty
- * outline when the level is unknown. */
-static void draw_battery(void)
+ * outline when the level is unknown. x0 is the glyph's left edge (the
+ * nub's), BAT_X0 in the design. */
+#define BAT_X0	600
+#define BAT_W	30	/* the nub and the body */
+static void draw_battery(int x0)
 {
-	const int x = 602, y = 16, w = 28, h = 18;	/* the body */
+	/* rtl: placed - x0 is draw_header()'s rtl_x(): the glyph pictures
+	 * the battery, so right to left it moves whole and is not flipped
+	 * (docs/RTL-PLAN.md 1.3) */
+	const int x = x0 + 2, y = 16, w = 28, h = 18;	/* the body */
 	const int bx = x + 3, by = y + 3, bw = w - 6, bh = h - 6;
 	uint16_t c = C_INK;
 	int len;
@@ -218,11 +231,14 @@ void draw_header(void)
 	if (cy0 >= 50 || cy1 <= cy0)
 		return;
 	gap = gfx_text_width(20, "  ");
-	gfx_round_rect(10, 10, 30, 30, 10, C_SEL);
-	gfx_text_center(25, 13, 20, C_ACCENT, "L");
+	/* the badges name the shoulder buttons: the one at the group's
+	 * left end says L either way (right to left that is the badge the
+	 * design has after the last tab); the tabs run from the start side */
+	gfx_round_rect(rtl_x(10, 30), 10, 30, 30, 10, C_SEL);
+	gfx_text_center(rtl_px(25), 13, 20, C_ACCENT, rtl_on() ? "R" : "L");
 	for (i = 0; i < 3; i++) {
-		gfx_text(x, 14, 20, i == nav_tab() ? C_ACCENT : C_INK,
-			 T(tabs[i]));
+		rtl_text_start(x, 14, 20, i == nav_tab() ? C_ACCENT : C_INK,
+			       T(tabs[i]));
 		x += gfx_text_width(20, T(tabs[i])) + gap;
 		en += gfx_text_width(20, tabs[i]) + gap;
 	}
@@ -230,16 +246,19 @@ void draw_header(void)
 	 * English (R at 262), whether the names are longer (German) or much
 	 * shorter (Chinese, Japanese) */
 	x += 262 - en;
-	gfx_round_rect(x, 10, 30, 30, 10, C_SEL);
-	gfx_text_center(x + 15, 13, 20, C_ACCENT, "R");
+	gfx_round_rect(rtl_x(x, 30), 10, 30, 30, 10, C_SEL);
+	gfx_text_center(rtl_px(x + 15), 13, 20, C_ACCENT, rtl_on() ? "L" : "R");
 
+	/* the status text and the battery at the end side (Android's RTL
+	 * status bar has its system icons at the left) */
 	status_text(buf, sizeof(buf));
-	gfx_text_right(590, 16, 16, C_INK, buf);
-	draw_battery();
+	rtl_text_end(590, 16, 16, C_INK, buf);
+	draw_battery(rtl_x(BAT_X0, BAT_W));
 	frametime_draw();		/* a developer option, in the corner */
 }
 
-/* one 10x10 ring per shown system, the current one filled */
+/* one 10x10 ring per shown system, the current one filled; the first at
+ * the start side */
 static void draw_rings(void)
 {
 	int n = games_nshown(), i, cx0, cy0, cx1, cy1;
@@ -250,7 +269,7 @@ static void draw_rings(void)
 	if (cy1 <= 458 || cy0 >= 472)
 		return;
 	for (i = 0; i < n; i++) {
-		float cx = 15.0f + 12.0f * i;
+		float cx = (float)rtl_px(15 + 12 * i);
 
 		if (i == sel_sys)
 			gfx_circle(cx, 465, 4.5f, C_INK);
@@ -380,9 +399,11 @@ void draw_ui(int textvis)
 						 views_unsupported_text());
 			else
 				ginfo_draw_line(cur_sys, sel_game);
+			/* at the start side: right to left the hints are
+			 * at the left, so it moves out of their way */
 			snprintf(buf, sizeof(buf), "%d/%d", sel_game + 1,
 				 cur_ngames);
-			gfx_text(10, HINT_TOP, HINT_TEXT, C_INK, buf);
+			rtl_text_start(10, HINT_TOP, HINT_TEXT, C_INK, buf);
 		}
 	}
 

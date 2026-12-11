@@ -361,7 +361,15 @@ static void write_ppm(const char *name, const uint16_t *pix)
 void fb_snapshot(const char *name)
 {
 #ifdef X7_HEADLESS
+	const char *out = getenv("X7FE_OUT");
+	char path[512];
+
 	write_ppm(name, gfx_hi[0]);
+	/* X7FE_DRAWLOG: what the frame drew, beside it (rtlcheck.py) */
+	if (out && out[0] && gfx_drawlog_on()) {
+		snprintf(path, sizeof(path), "%s/%s.draw", out, name);
+		gfx_drawlog_write(path);
+	}
 #else
 	(void)name;
 #endif

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * stars - the rating stars, see stars.h.
+ * stars - the rating stars, see stars.h. They mirror themselves right to
+ * left: the callers pass the design's x.
  */
+/* rtl: mirrored */
 #include <math.h>
 
 #include "gfx.h"
+#include "mirror.h"
 #include "stars.h"
 
 #define SS	4	/* samples per pixel and axis */
@@ -73,6 +76,9 @@ static const uint8_t *mask_for(int s)
 	return m;
 }
 
+/* Right to left the stars run from the right and fill from it (Android's
+ * RatingBar is a progress bar and mirrors): the caller passes the left
+ * edge in the design; the star itself is symmetric and never flipped. */
 void stars_draw(int x, int y, int s, int halves, uint16_t on, uint16_t off)
 {
 	const uint8_t *m;
@@ -83,18 +89,20 @@ void stars_draw(int x, int y, int s, int halves, uint16_t on, uint16_t off)
 	m = mask_for(s);
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	for (i = 0; i < 5; i++, x += step) {
-		int left = halves - 2 * i;
+		int left = halves - 2 * i, sx = rtl_x(x, s), split;
 
 		if (left >= 2 || left <= 0) {
-			gfx_mask(x, y, s, s, left >= 2 ? on : off, m);
+			gfx_mask(sx, y, s, s, left >= 2 ? on : off, m);
 			continue;
 		}
-		/* a half star: the left half filled, the right half empty,
-		 * each inside the clip that was set */
-		gfx_set_clip(cx0, cy0, x + s / 2 < cx1 ? x + s / 2 : cx1, cy1);
-		gfx_mask(x, y, s, s, on, m);
-		gfx_set_clip(x + s / 2 > cx0 ? x + s / 2 : cx0, cy0, cx1, cy1);
-		gfx_mask(x, y, s, s, off, m);
-		gfx_set_clip(cx0, cy0, cx1, cy1);
+		/* a half star: its start half filled (the left; the right,
+		 * mirrored), the end half empty, each inside the clip that
+		 * was set */
+		split = rtl_on() ? sx + s - s / 2 : sx + s / 2;
+		gfx_set_clip(cx0, cy0, split < cx1 ? split : cx1, cy1);	/* rtl: same - split from the mirrored star */
+		gfx_mask(sx, y, s, s, rtl_on() ? off : on, m);
+		gfx_set_clip(split > cx0 ? split : cx0, cy0, cx1, cy1);	/* rtl: same - split from the mirrored star */
+		gfx_mask(sx, y, s, s, rtl_on() ? on : off, m);
+		gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 	}
 }

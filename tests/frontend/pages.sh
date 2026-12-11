@@ -54,6 +54,10 @@ fi
 if [ -f "$PGDIR/g3core.sh" ]; then
 	. "$PGDIR/g3core.sh"
 fi
+# Arabic: the pages mirrored right to left (docs/RTL-PLAN.md 4.6; also runs alone)
+if [ -f "$PGDIR/rtl.sh" ]; then
+	. "$PGDIR/rtl.sh"
+fi
 # the UI sounds and Settings > Sound (also runs alone)
 if [ -f "$PGDIR/sound.sh" ]; then
 	. "$PGDIR/sound.sh"

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * frametime - the frame time readout, see frametime.h.
+ * frametime - the frame time readout, see frametime.h. Right to left it
+ * follows the status bar to the left.
  */
+/* rtl: mirrored */
 #include <stdio.h>
 #include <time.h>
 
@@ -9,6 +11,7 @@
 #include "frametime.h"
 #include "gfx.h"
 #include "main.h"
+#include "mirror.h"
 #include "sysconf.h"
 
 static int on;
@@ -89,5 +92,5 @@ void frametime_draw(void)
 	if (!on)
 		return;
 	snprintf(buf, sizeof(buf), "%.1f ms", shown_ms);
-	gfx_text_right(634, 36, 12, C_INK2, buf);
+	rtl_text_end(634, 36, 12, C_INK2, buf);
 }
