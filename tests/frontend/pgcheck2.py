@@ -2164,7 +2164,7 @@ def main():
         ck("EMPTY %s: systems.txt's folders, sorted, as many rows as fit, "
            "gba the drop target fourth from the top: %s"
            % (T, re.findall(r"emptyhome folders (.*)", e)[:1]),
-           "emptyhome folders 25, rows 8 from fds, into gba (row 3)" in e)
+           "emptyhome folders 37, rows 8 from fds, into gba (row 3)" in e)
         ck("EMPTY %s: A SCAN AGAIN is the hint" % T,
            "x7fe: hints [A SCAN AGAIN]" in e)
         pics = [load("EMPTY-%s-%d" % (T, i)) for i in range(3)]

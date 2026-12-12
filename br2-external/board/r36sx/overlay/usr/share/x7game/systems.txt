@@ -10,12 +10,15 @@ snes           snes9x2005                                      Super Nintendo / 
 gb             gambatte                                        Game Boy
 gbc            gambatte                                        Game Boy Color
 gba            gpsp                                            Game Boy Advance
+pokemini       pokemini                                        Pokémon mini
+virtualboy     mednafen_vb                                     Virtual Boy
 mastersystem   picodrive                                       Sega Master System
 megadrive      picodrive                                       Sega Mega Drive / Genesis
 gamegear       picodrive                                       Sega Game Gear
 sg1000         picodrive                                       Sega SG-1000
 segacd         picodrive                                       Sega CD / Mega CD
 sega32x        picodrive                                       Sega 32X
+pico           picodrive                                       Sega Pico
 pcengine       mednafen_pce_fast                               PC Engine / TurboGrafx-16
 pcenginecd     mednafen_pce_fast                               PC Engine CD / TurboGrafx-CD
 ngp            race                                            Neo Geo Pocket
@@ -23,8 +26,17 @@ ngpc           race                                            Neo Geo Pocket Co
 wswan          mednafen_wswan                                  WonderSwan
 wswanc         mednafen_wswan                                  WonderSwan Color
 atari2600      stella2014                                      Atari 2600
+atari5200      a5200                                           Atari 5200
 atari7800      prosystem                                       Atari 7800
 lynx           handy                                           Atari Lynx
+colecovision   gearcoleco                                      ColecoVision
+intellivision  freeintv                                        Intellivision
+vectrex        vecx                                            Vectrex
+o2em           o2em                                            Odyssey² / Videopac
+msx1           bluemsx                                         MSX
+msx2           bluemsx                                         MSX2
+zxspectrum     fuse                                            ZX Spectrum
+amstradcpc     cap32                                           Amstrad CPC
 psx            pcsx4all                                        PlayStation
 neogeo         fbalpha2012_neogeo                              Neo Geo
 # Arcade: the folder other handheld firmwares use; there is no MAME core,

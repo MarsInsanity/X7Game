@@ -18,6 +18,7 @@ apps
 appdata
 # One folder per system; a starting set for what this console can run.
 roms/atari2600
+roms/atari5200
 roms/atari7800
 roms/lynx
 roms/nes
@@ -27,6 +28,7 @@ roms/gb
 roms/gbc
 roms/gba
 roms/pokemini
+roms/virtualboy
 roms/gw
 roms/mastersystem
 roms/gamegear
@@ -34,6 +36,7 @@ roms/sg1000
 roms/megadrive
 roms/segacd
 roms/sega32x
+roms/pico
 roms/pcengine
 roms/pcenginecd
 roms/supergrafx
@@ -46,9 +49,11 @@ roms/neogeo
 roms/mame
 roms/fbneo
 roms/colecovision
+roms/intellivision
 roms/msx1
 roms/msx2
 roms/vectrex
+roms/o2em
 roms/zxspectrum
 roms/amstradcpc
 roms/c64

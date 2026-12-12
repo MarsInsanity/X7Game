@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_A5200
+	bool "libretro-a5200"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  a5200 libretro core: Atari 5200 (a built-in BIOS stands in when
+	  5200.rom is missing).
+
+	  https://github.com/libretro/a5200

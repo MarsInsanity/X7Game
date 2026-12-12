@@ -256,7 +256,7 @@ is RetroArch's `x7fb` driver, in
 
 ### Assets ready to use
 
-**`assets/models/`**: 26 consoles and 26 cartridges or other media, plus a
+**`assets/models/`**: 38 consoles and 38 cartridges or other media, plus a
 system file per system. `assets/models/README.md` has all the conventions.
 - **Format:** OBJ + MTL. Centimetres, Y up, the front faces +Z,
   counter-clockwise triangles, and flat RGB565 colours.
@@ -286,6 +286,35 @@ system file per system. `assets/models/README.md` has all the conventions.
     already calls `r3d_flush_glass()`. The other systems pack byte for byte
     as before. Not yet seen on the device.
   - It is 450 triangles, the handheld limit.
+- **The 12 newer systems:** `colecovision`, `intellivision`, `vectrex`,
+  `o2em`, `pokemini`, `virtualboy`, `atari5200`, `pico`, `msx1`, `msx2`,
+  `zxspectrum` and `amstradcpc` (folder names as RecalBox's). Their cores
+  are packages (`libretro-gearcoleco`, `-freeintv`, `-vecx`, `-o2em`,
+  `-pokemini`, `-beetle-vb`, `-a5200`, `-bluemsx`, `-fuse`, `-cap32`; Pico
+  runs on PicoDrive), they have `systems.txt` lines and models, and the
+  folder name is the model id for all of them. In the models, the
+  Spectrum +2 and CPC 464 open their tape-deck lids for the cassette, the
+  MSX machines and ColecoVision open slot lids or flaps, and the Virtual
+  Boy's Game Pak slides into the bottom back of the unit. The MSX1's slot
+  lid and the two decks' windows are glass and the Vectrex screen glows,
+  which `mkmodels.py` packs as for `ports`. Left for the frontend:
+  - **Pico games are `.md` files** (or `.bin`): `games.c`'s `md_roms()`
+    shows `.md` only in `megadrive`, so it should also say yes to `pico`
+    (and x7-browser's copy of `hidden()`, if it stays).
+  - **`legal.c`** needs the new cores' licences; the README's core table
+    has them (blueMSX's C-BIOS ROMs and the Amstrad ROMs in Fuse and
+    Caprice32 included).
+  - **Keyboards and keypads, not yet tried on the console:** blueMSX and
+    Fuse show their own on-screen keyboard with SELECT (Fuse: L1 is
+    RETURN, R1 SPACE); FreeIntv puts the Intellivision keypad on the right
+    stick, L2, R2, L3 and R3; Caprice32, Gearcoleco, O2EM and a5200 map
+    their keypads or keyboards in their own ways. Whether SELECT reaches
+    them past the FN menu needs a look on the device.
+  - **Speed, not yet measured:** Beetle VB (set to its fast CPU core in
+    `retroarch-core-options.cfg`) and blueMSX are the heaviest of the 12.
+  - **MSX:** `x7-launch` copies blueMSX's `Machines` and `Databases`
+    (C-BIOS only) from `/usr/share/bluemsx` into `/share/bios` at the first
+    MSX start, when they aren't there.
 - **Combined models:** `segacd` carries a Genesis on top, and `sega32x` is
   the 32X plugged into a Genesis. Both reuse `consoles/megadrive.obj`.
 - **Triangle limits:** consoles 600, handhelds 450, media 250; `sega32x` is

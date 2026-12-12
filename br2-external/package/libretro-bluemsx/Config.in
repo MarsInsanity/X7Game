@@ -1,0 +1,9 @@
+config BR2_PACKAGE_LIBRETRO_BLUEMSX
+	bool "libretro-bluemsx"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  blueMSX libretro core: MSX, MSX2 and MSX2+, with the free C-BIOS
+	  machines and the ROM databases it reads.
+
+	  https://github.com/libretro/blueMSX-libretro

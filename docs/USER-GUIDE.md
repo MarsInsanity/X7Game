@@ -48,12 +48,15 @@ folder names are the same as RecalBox's:
 | `gb` | Game Boy | Gambatte | — |
 | `gbc` | Game Boy Color | Gambatte | — |
 | `gba` | Game Boy Advance | gpSP | `gba_bios.bin` (optional; a built-in one is used otherwise) |
+| `pokemini` | Pokémon mini | PokeMini | `bios.min` (optional; a free one is built in) |
+| `virtualboy` | Virtual Boy | Beetle VB | — |
 | `mastersystem` | Sega Master System | PicoDrive | — |
 | `megadrive` | Sega Mega Drive / Genesis | PicoDrive | — |
 | `gamegear` | Sega Game Gear | PicoDrive | — |
 | `sg1000` | Sega SG-1000 | PicoDrive | — |
 | `segacd` | Sega CD / Mega CD | PicoDrive | `bios_CD_U.bin`, `bios_CD_E.bin`, `bios_CD_J.bin` |
 | `sega32x` | Sega 32X | PicoDrive | — |
+| `pico` | Sega Pico | PicoDrive | — |
 | `pcengine` | PC Engine / TurboGrafx-16 | Beetle PCE Fast | — |
 | `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast | `syscard3.pce` |
 | `ngp` | Neo Geo Pocket | RACE | — |
@@ -61,8 +64,17 @@ folder names are the same as RecalBox's:
 | `wswan` | WonderSwan | Beetle WonderSwan | — |
 | `wswanc` | WonderSwan Color | Beetle WonderSwan | — |
 | `atari2600` | Atari 2600 | Stella 2014 | — |
+| `atari5200` | Atari 5200 | a5200 | `5200.rom` (optional; a built-in one is used otherwise) |
 | `atari7800` | Atari 7800 | ProSystem | `7800 BIOS (U).rom` (optional) |
 | `lynx` | Atari Lynx | Handy | `lynxboot.img` |
+| `colecovision` | ColecoVision | Gearcoleco | `colecovision.rom` (or `coleco.rom`) |
+| `intellivision` | Intellivision | FreeIntv | `exec.bin` and `grom.bin` |
+| `vectrex` | Vectrex | vecx | — |
+| `o2em` | Odyssey² / Videopac | O2EM | `o2rom.bin`; Videopac+ games also `g7400.bin` |
+| `msx1` | MSX | blueMSX | — (the free C-BIOS is included; see below) |
+| `msx2` | MSX2 | blueMSX | — (the same) |
+| `zxspectrum` | ZX Spectrum | Fuse | — (the Spectrum ROMs are built in) |
+| `amstradcpc` | Amstrad CPC | Caprice32 | — (the CPC ROMs are built in) |
 | `psx` | PlayStation | PCSX4All | `scph1001.bin` (or `scph5501.bin`, `scph7001.bin`, …; without one a built-in BIOS is used, which most games accept) |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` (put it next to the games, in `roms/neogeo/`) |
 | `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `neogeo.zip` next to the Neo Geo games |
@@ -73,6 +85,10 @@ games run on FB Alpha 2012, which knows the CPS-1, CPS-2 and Neo Geo games of
 its time, each by its zip's name (`sf2.zip`, `mslug.zip`: don't rename them).
 A game they don't know (most MAME-only sets) can't start: the console says
 so instead of starting it.
+
+**MSX** (`msx1`, `msx2`): the first MSX game you start copies blueMSX's
+`Machines` and `Databases` folders into `X7DATA/bios/`. They hold C-BIOS, a
+free MSX BIOS that runs most cartridge games.
 
 A system only appears on the Games page when its emulator is installed and
 its folder holds at least one game.

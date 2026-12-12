@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_FUSE
+	bool "libretro-fuse"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Fuse libretro core: ZX Spectrum (the Spectrum ROMs, which Amstrad
+	  allows emulators to include, are built in).
+
+	  https://github.com/libretro/fuse-libretro
