@@ -1154,6 +1154,17 @@ pcsx4all)
 		fi
 	fi
 	mkdir -p /share/saves /share/screenshots /share/bios /share/cheats 2>/dev/null
+	# blueMSX reads its machines (the free C-BIOS ones, BIOS ROMs
+	# included) and its ROM databases from the system folder: the
+	# firmware's set (/usr/share/bluemsx) is copied there once, so MSX
+	# games start without BIOS files of the user's. A Machines or
+	# Databases folder already there is the user's and is kept.
+	if test "$emu" = bluemsx; then
+		for d in Machines Databases; do
+			test -d "/share/bios/$d" ||
+				cp -R "/usr/share/bluemsx/$d" /share/bios/ 2>> "$LOG"
+		done
+	fi
 	# A child profile keeps its saves and states away from the parent's:
 	# same layout, another root. The profile config comes after the fixed
 	# one, and RetroArch takes an appended file's keys over the main

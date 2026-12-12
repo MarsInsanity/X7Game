@@ -102,12 +102,21 @@ are under **GPL-2.0**, like the Linux kernel. X7 Game builds on:
   | Gambatte | [libretro/gambatte-libretro](https://github.com/libretro/gambatte-libretro) | GPL-2.0 |
   | gpSP | [libretro/gpsp](https://github.com/libretro/gpsp) | GPL-2.0-or-later |
   | PicoDrive | [libretro/picodrive](https://github.com/libretro/picodrive) | PicoDrive licence (*n-c*); its SH2 code MAME licence (*n-c*); libchdr BSD-3-Clause; emu2413 MIT; zlib Zlib; Tremor BSD-3-Clause; dr_libs Unlicense or MIT-0; LZMA SDK public domain; zstd BSD-3-Clause or GPL-2.0 |
-  | Beetle PCE Fast, Beetle WonderSwan (Mednafen) | [libretro/beetle-pce-fast-libretro](https://github.com/libretro/beetle-pce-fast-libretro), [libretro/beetle-wswan-libretro](https://github.com/libretro/beetle-wswan-libretro) | GPL-2.0-or-later |
+  | Beetle PCE Fast, Beetle WonderSwan, Beetle VB (Mednafen) | [libretro/beetle-pce-fast-libretro](https://github.com/libretro/beetle-pce-fast-libretro), [libretro/beetle-wswan-libretro](https://github.com/libretro/beetle-wswan-libretro), [libretro/beetle-vb-libretro](https://github.com/libretro/beetle-vb-libretro) | GPL-2.0-or-later |
   | RACE | [libretro/RACE](https://github.com/libretro/RACE) | GPL-2.0-or-later |
   | Stella 2014 | [libretro/stella2014-libretro](https://github.com/libretro/stella2014-libretro) | GPL-2.0 |
   | ProSystem | [libretro/prosystem-libretro](https://github.com/libretro/prosystem-libretro) | GPL-2.0-or-later; bupboop Zlib |
   | Handy | [libretro/libretro-handy](https://github.com/libretro/libretro-handy) | zlib licence (Blip_Buffer LGPL-2.1-or-later) |
   | FB Alpha 2012 CPS-1, CPS-2, Neo Geo | [libretro/fbalpha2012_cps1](https://github.com/libretro/fbalpha2012_cps1), [_cps2](https://github.com/libretro/fbalpha2012_cps2), [_neogeo](https://github.com/libretro/fbalpha2012_neogeo) | FB Alpha licence (*n-c*), MAME licence (*n-c*); zlib and minizip Zlib; Neo Geo also LZMA SDK public domain, un7z BSD-3-Clause |
+  | PokeMini | [libretro/PokeMini](https://github.com/libretro/PokeMini) | GPL-3.0-or-later (its free Pokémon mini BIOS included) |
+  | a5200 | [libretro/a5200](https://github.com/libretro/a5200) | GPL-2.0 |
+  | Gearcoleco | [drhelius/Gearcoleco](https://github.com/drhelius/Gearcoleco) | GPL-3.0 |
+  | FreeIntv | [libretro/FreeIntv](https://github.com/libretro/FreeIntv) | GPL-2.0-or-later |
+  | vecx | [libretro/libretro-vecx](https://github.com/libretro/libretro-vecx) | GPL-3.0 |
+  | O2EM | [libretro/libretro-o2em](https://github.com/libretro/libretro-o2em) | Artistic-2.0 |
+  | blueMSX | [libretro/blueMSX-libretro](https://github.com/libretro/blueMSX-libretro) | blueMSX licence (zlib-style); its openMSX-derived parts GPL-2.0-or-later; the [C-BIOS](http://cbios.sourceforge.net/) MSX, MSX2 and MSX2+ BIOS ROMs installed with it BSD-2-Clause (only these; none of the repository's other machine ROMs) |
+  | Fuse | [libretro/fuse-libretro](https://github.com/libretro/fuse-libretro) | GPL-3.0-or-later (the libretro port), Fuse and libspectrum GPL-2.0-or-later, zlib Zlib, bzip2 bzip2 licence; the ZX Spectrum ROMs it builds in are © Amstrad, which allows their distribution with emulators |
+  | Caprice32 | [libretro/libretro-cap32](https://github.com/libretro/libretro-cap32) | GPL-2.0-or-later; the Amstrad CPC ROMs it builds in are © Amstrad, which allows their distribution with emulators |
 
 - **[PCSX4All](https://github.com/gameblabla/pcsx4all_rs97_rg350)**,
   gameblabla's RG350 fork (from PCSX / PCSX-df / PCSX-R, with work by

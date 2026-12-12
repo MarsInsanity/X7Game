@@ -4,16 +4,26 @@ Low-poly models of each system's console and its cartridge (or disc, card,
 disk or board) for the frontend game list. When a game is selected, its
 media moves into the console, while lids, doors and trays open and close.
 
-- `consoles/<id>.obj` + `.mtl`: the 26 consoles. Two are upright arcade
+- `consoles/<id>.obj` + `.mtl`: the 38 consoles. Two are upright arcade
   cabinets: `arcade` (MAME) is a two-player multi-game cabinet in the look
   of MAME's branding (indigo space, a blue planet, chrome-blue strokes, no
   logo), and `fbneo` a classic single-game one. `ports`, for games ported
   to the handheld itself, is the R36S in transparent purple: a glass shell
   over its insides (see "Glass and glow")
-- `media/<id>.obj` + `.mtl`: the 26 cartridges/media. The disc systems (segacd,
+  - The home computers are the keyboard units: `msx1` a Philips VG-8020,
+    `msx2` a red Panasonic FS-A1, `zxspectrum` the grey ZX Spectrum +2 and
+    `amstradcpc` the CPC 464, the last two with their built-in cassette
+    decks, whose lids open for the tape
+  - `vectrex` has its own vector screen (glowing lines), `virtualboy`
+    stands on its bipod, and `pico` (the Japanese yellow-and-navy Sega
+    Pico) is modelled open
+- `media/<id>.obj` + `.mtl`: the 38 cartridges/media. The disc systems (segacd,
   pcenginecd, psx) are bare discs, `fds` is a disk card, `arcade` and
   `fbneo` are the same game board (`src/media_arcade.py` writes both), and
-  `ports` is a microSD card, which goes into the R36S's TF1 slot
+  `ports` is a microSD card, which goes into the R36S's TF1 slot.
+  `msx1` and `msx2` share one MSX cartridge (`src/media_msx1.py` writes
+  both), `zxspectrum` and `amstradcpc` one compact cassette
+  (`src/media_zxspectrum.py`), and `pico` is a Storyware book
 - `systems/<id>.json`: how that system's media goes into its console (see below)
 - `settings/<id>.obj` + `.mtl` + `.json`: the settings-page models (the R36S,
   the storage block, the battery), drawn to follow live values (see
@@ -25,14 +35,16 @@ media moves into the console, while lids, doors and trays open and close.
 - `previews/`: renders at the frontend's 320x240 in RGB565, doubled to 640x480:
   - `console_*` and `media_*`, one per model
   - `system_*`, a four-frame insertion strip per system
-  - contact sheets: `sheet_console`, `sheet_media`, and `sheet_system_1` to `_4`
+  - contact sheets: `sheet_console`, `sheet_media`, and `sheet_system_1` to `_6`
     (`_3` and `_4` have seven systems, the others six)
   - `settings_*`, the settings-page models in several states, on a flat grey
     (`404040`), because glass shows the background
 
 Ids are the ROM folder names: nes, fds, snes, gb, gbc, gba, mastersystem,
 megadrive, gamegear, sg1000, segacd, sega32x, pcengine, pcenginecd, ngp, ngpc,
-wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, fbneo, arcade, ports.
+wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, fbneo, arcade, ports,
+colecovision, intellivision, vectrex, o2em, pokemini, virtualboy, atari5200,
+pico, msx1, msx2, zxspectrum, amstradcpc.
 
 ## Conventions
 
@@ -119,8 +131,9 @@ anything at any moment.
 
 ## Glass and glow
 
-The settings-page models and the `ports` R36S use two more kinds of
-material. The frontend's renderer (`r3d`) draws them as
+The settings-page models, the `ports` R36S and a few consoles use two more
+kinds of material: glass for the MSX1's slot lid and the Spectrum's and
+CPC's deck windows, glow for the Vectrex's vector screen. The frontend's renderer (`r3d`) draws them as
 `tools/models/render.py` does, pixel for pixel; `render.py` is the reference.
 In a console, glass is drawn from both sides, so its faces that point down
 stay: they show through the rest of the shell (the `ports` R36S's

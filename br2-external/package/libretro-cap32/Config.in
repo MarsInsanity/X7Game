@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_CAP32
+	bool "libretro-cap32"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Caprice32 libretro core: Amstrad CPC (the CPC ROMs, which Amstrad
+	  allows emulators to include, are built in).
+
+	  https://github.com/libretro/libretro-cap32
