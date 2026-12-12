@@ -81,11 +81,12 @@ static int emu_installed(const char *emu)
 
 static int save_like(const char *name);
 
-/* the system folder whose .md files are roms (picodrive runs them):
- * everywhere else .md is Markdown, a read-me and never a game */
+/* the system folders whose .md files are roms (picodrive runs them; Sega
+ * Pico games are .md too): everywhere else .md is Markdown, a read-me and
+ * never a game. (.bin and .gen are no skipped extension: listed as is) */
 static int md_roms(const char *folder)
 {
-	return !strcmp(folder, "megadrive");
+	return !strcmp(folder, "megadrive") || !strcmp(folder, "pico");
 }
 
 /* x7-browser's hidden(); md: the folder is the Mega Drive one (md_roms()) */
@@ -625,6 +626,21 @@ int games_init(void)
 	for (i = 0; i < nsys; i++)
 		if (sys[i].ngames > 0)
 			shown[nshown++] = i;
+#ifdef X7_HEADLESS
+	{
+		int models = 0;
+
+		for (i = 0; i < nsys; i++)
+			if (sys[i].ngames > 0)
+				models += sys[i].has_model;
+		fprintf(stderr, "x7fe: systems: %d of %d shown, %d with a "
+			"model:", nshown, nsys, models);
+		for (i = 0; i < nsys; i++)
+			fprintf(stderr, " %s=%d%s", sys[i].folder, sys[i].ngames,
+				sys[i].has_model ? "" : "(no model)");
+		fprintf(stderr, "\n");
+	}
+#endif
 	return 0;
 }
 

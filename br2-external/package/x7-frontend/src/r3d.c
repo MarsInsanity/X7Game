@@ -64,9 +64,19 @@ static float sx[MAXV], sy[MAXV], sd[MAXV];
 /* ------------------------------------------------------- default label */
 
 /* malloc'd: given back before a game is launched, built again
- * the next time it is needed */
-static uint16_t *label_img;
-static int label_done;
+ * the next time it is needed. label_img is the one the callers get (with
+ * its light title bar); label_plain, the same without the bar, is only
+ * ever drawn in its place (r3d_draw()) on a label the bar does not fit */
+static uint16_t *label_img, *label_plain;
+static int label_done, plain_done;
+
+/* the bar's pixels (edge included) in the 128 x 64 picture */
+#define LABEL_W		128
+#define LABEL_H		64
+#define BAR_X0		15
+#define BAR_X1		112
+#define BAR_Y0		6
+#define BAR_Y1		13
 
 static uint16_t mix565(uint16_t a, uint16_t b, float f)
 {
@@ -85,10 +95,12 @@ static uint16_t mix565(uint16_t a, uint16_t b, float f)
 	return (uint16_t)((rr << 11) | (rg << 5) | rb);
 }
 
-/* sky gradient, sun, two hill layers, light bar */
-static void label_build(void)
+/* sky gradient, sun, two hill layers, light bar (when bar): malloc'd, or
+ * NULL when there is no memory (the image triangles use the fallback) */
+static uint16_t *label_make(int bar_on)
 {
-	const int W = 128, H = 64;
+	const int W = LABEL_W, H = LABEL_H;
+	uint16_t *img;
 	const uint16_t top = RGB(0x2B, 0x1C, 0x4E);
 	const uint16_t mid = RGB(0x6E, 0x3A, 0x78);
 	const uint16_t hor = RGB(0xC9, 0x70, 0x6A);
@@ -98,14 +110,12 @@ static void label_build(void)
 	const uint16_t bar = RGB(0xD8, 0xD4, 0xCC);
 	const uint16_t edge = RGB(0x1A, 0x14, 0x24);
 	float sun_x = 0.62f * W, sun_y = 0.52f * H, sun_r = 0.13f * H;
-	int bx0 = (int)(0.12f * W + 0.5f), bx1 = (int)(0.88f * W - 0.5f);
-	int by0 = (int)(0.10f * H + 0.5f), by1 = (int)(0.22f * H - 0.5f);
+	int bx0 = BAR_X0, bx1 = BAR_X1, by0 = BAR_Y0, by1 = BAR_Y1;
 	int x, y;
 
-	label_done = 1;		/* tried: never retry within a run */
-	label_img = malloc((size_t)W * H * sizeof(*label_img));
-	if (!label_img)
-		return;		/* NULL: the image triangles use the fallback */
+	img = malloc((size_t)W * H * sizeof(*img));
+	if (!img)
+		return NULL;
 	for (y = 0; y < H; y++) {
 		float t = (float)y / (H - 1);
 		uint16_t sky;
@@ -135,23 +145,53 @@ static void label_build(void)
 				c = hill_b;
 			if ((float)y >= hf)
 				c = hill_f;
-			if (y >= by0 && y <= by1 && x >= bx0 && x <= bx1)
+			if (bar_on && y >= by0 && y <= by1 && x >= bx0 &&
+			    x <= bx1)
 				c = (x == bx0 || x == bx1 || y == by0 || y == by1)
 				    ? edge : bar;
-			label_img[y * W + x] = c;
+			img[y * W + x] = c;
 		}
 	}
+	return img;
 }
 
 const uint16_t *r3d_default_label(int *w, int *h)
 {
-	if (!label_done)
-		label_build();
+	if (!label_done) {
+		label_done = 1;		/* tried: never retry within a run */
+		label_img = label_make(1);
+	}
 	if (w)
-		*w = 128;
+		*w = LABEL_W;
 	if (h)
-		*h = 64;
+		*h = LABEL_H;
 	return label_img;
+}
+
+int r3d_label_bar(float area)
+{
+	float uv[4];
+
+	r3d_crop_rect(area, LABEL_W, LABEL_H, uv);
+	/* the bar's pixels (edge included) lie inside what is shown */
+	return uv[0] <= (float)BAR_X0 / LABEL_W &&
+	       uv[1] >= (float)(BAR_X1 + 1) / LABEL_W &&
+	       uv[2] <= (float)BAR_Y0 / LABEL_H &&
+	       uv[3] >= (float)(BAR_Y1 + 1) / LABEL_H;
+}
+
+/* the placeholder as r3d_draw() samples it on a label of this aspect: the
+ * one the caller holds, or, where the bar would run edge to edge or be cut
+ * across (a disc, a Game Boy: not a wide label), its copy without it */
+static const uint16_t *label_for(const uint16_t *tex, float area)
+{
+	if (!tex || tex != label_img || r3d_label_bar(area))
+		return tex;
+	if (!plain_done) {
+		plain_done = 1;
+		label_plain = label_make(0);
+	}
+	return label_plain ? label_plain : tex;
 }
 
 static void glass_free(void);	/* the glass queue, below */
@@ -160,8 +200,9 @@ static void glow_free(void);	/* the glow queue and halo buffers, below */
 void r3d_release(void)
 {
 	free(label_img);
-	label_img = NULL;
-	label_done = 0;
+	free(label_plain);
+	label_img = label_plain = NULL;
+	label_done = plain_done = 0;
 	glass_free();
 	glow_free();
 }
@@ -486,29 +527,46 @@ static float crop_aspect = -1;
 static int crop_tw, crop_th;
 static float cu0, cu1, cv0, cv1;
 
-static void crop_update(const struct x7_mesh *m, int tw, int th)
+void r3d_crop_rect(float area, int tw, int th, float uv[4])
 {
 	float ta, keep;
+
+	uv[0] = 0;	/* u0, u1, v0, v1 */
+	uv[1] = 1;
+	uv[2] = 0;
+	uv[3] = 1;
+	if (!(area > 0) || tw <= 0 || th <= 0)
+		return;		/* no shape to match: all of it */
+	ta = (float)tw / (float)th;
+	if (area > ta) {
+		/* the area is wider than the picture: all of its width, the
+		 * middle of its height (the top and bottom go) */
+		keep = ta / area;
+		uv[2] = (1.0f - keep) * 0.5f;
+		uv[3] = uv[2] + keep;
+	} else {
+		/* the area is narrower (or the same): all of its height, the
+		 * middle of its width (the sides go) */
+		keep = area / ta;
+		uv[0] = (1.0f - keep) * 0.5f;
+		uv[1] = uv[0] + keep;
+	}
+}
+
+static void crop_update(const struct x7_mesh *m, int tw, int th)
+{
+	float uv[4];
 
 	if (crop_aspect == m->aspect && crop_tw == tw && crop_th == th)
 		return;
 	crop_aspect = m->aspect;
 	crop_tw = tw;
 	crop_th = th;
-	ta = (float)tw / (float)th;
-	if (m->aspect > ta) {		/* the picture area is wider: crop u */
-		keep = ta / m->aspect;
-		cu0 = (1.0f - keep) * 0.5f;
-		cu1 = cu0 + keep;
-		cv0 = 0;
-		cv1 = 1;
-	} else {
-		keep = m->aspect / ta;
-		cv0 = (1.0f - keep) * 0.5f;
-		cv1 = cv0 + keep;
-		cu0 = 0;
-		cu1 = 1;
-	}
+	r3d_crop_rect(m->aspect, tw, th, uv);
+	cu0 = uv[0];
+	cu1 = uv[1];
+	cv0 = uv[2];
+	cv1 = uv[3];
 }
 
 static void unpack565(uint16_t c, int *r, int *g, int *b)
@@ -1458,6 +1516,7 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 	const float F[3] = { 0.6f, 0.2f, -0.4f };
 	float ln[3] = { L[0], L[1], L[2] }, fn[3] = { F[0], F[1], F[2] };
 	int textured = it->tex != NULL;
+	const uint16_t *tex;
 	int t;
 
 	if (!m || m->nverts == 0 || m->nverts > MAXV || sy1 <= sy0)
@@ -1467,6 +1526,7 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 	norm3(fn);
 	if (textured)
 		crop_update(m, it->tw, it->th);
+	tex = label_for(it->tex, m->aspect);
 	tcache_n = 0;
 
 	for (t = 0; t < m->ntris; t++) {
@@ -1747,7 +1807,7 @@ void r3d_draw(struct r3d_item *it, int sy0, int sy1)
 								typ = 0;
 							if (typ >= it->th)
 								typ = it->th - 1;
-							pix = it->tex[typ * it->tw + txp];
+							pix = tex[typ * it->tw + txp];
 						} else {
 							pix = m->fallback;
 						}

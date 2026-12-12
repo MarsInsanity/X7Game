@@ -80,6 +80,25 @@ static const struct para licenses[] = {
 	{ P_BULLET, "Stella 2014: GPL-2.0" },
 	{ P_BULLET, "ProSystem: GPL-2.0-or-later; bupboop Zlib" },
 	{ P_BULLET, "Handy: zlib licence (Blip_Buffer LGPL-2.1-or-later)" },
+	{ P_BULLET, "Beetle VB (Mednafen): GPL-2.0-or-later" },
+	{ P_BULLET, "PokeMini: GPL-3.0-or-later (its free Pok\xC3\xA9mon mini "
+		    "BIOS included)" },
+	{ P_BULLET, "a5200: GPL-2.0" },
+	{ P_BULLET, "Gearcoleco: GPL-3.0" },
+	{ P_BULLET, "FreeIntv: GPL-2.0-or-later" },
+	{ P_BULLET, "vecx: GPL-3.0" },
+	{ P_BULLET, "O2EM: Artistic-2.0" },
+	{ P_BULLET, "blueMSX: blueMSX licence (zlib-style); its openMSX-derived "
+		    "parts GPL-2.0-or-later; the C-BIOS MSX, MSX2 and MSX2+ "
+		    "BIOS ROMs installed with it BSD-2-Clause (only these; "
+		    "none of the repository's other machine ROMs)" },
+	{ P_BULLET, "Fuse: GPL-3.0-or-later (the libretro port), Fuse and "
+		    "libspectrum GPL-2.0-or-later, zlib Zlib, bzip2 bzip2 "
+		    "licence; the ZX Spectrum ROMs it builds in are (C) "
+		    "Amstrad, which allows their distribution with emulators" },
+	{ P_BULLET, "Caprice32: GPL-2.0-or-later; the Amstrad CPC ROMs it "
+		    "builds in are (C) Amstrad, which allows their "
+		    "distribution with emulators" },
 	{ P_BULLET, "FB Alpha 2012 CPS-1, CPS-2, Neo Geo: FB Alpha licence "
 		    "(n-c), MAME licence (n-c); zlib and minizip Zlib; Neo "
 		    "Geo also LZMA SDK public domain, un7z BSD-3-Clause" },

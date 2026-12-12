@@ -141,7 +141,10 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   and tall, centred, the card's colour round it; a picture of the label's
   own shape is left to the crop; no texture larger than the decoder's;
   x7-thumb's `--bg` lays a transparent picture over a colour; a `labelfit()`
-  that never fits fails it), then the Ports system with four box arts:
+  that never fits fails it), `croptest.c` (r3d.c's label crop,
+  `r3d_crop_rect()`: a wider picture loses its sides, a taller one its top
+  and bottom, never stretched, the same cut as `tools/frontend/mklabel.py`;
+  the old swapped-axes rule fails it), then the Ports system with four box arts:
   fitted or not as the log says, and on the Game page a square art has
   bars above it. Snapshots `LF-*`.
 - `smoke.sh`, `p2.sh` — quick subsets (a few snapshots; phase 2 alone).

@@ -278,19 +278,27 @@ void draw_header(void)
 static void draw_rings(void)
 {
 	int n = games_nshown(), i, cx0, cy0, cx1, cy1;
+	float step = 12.0f, r = 4.5f;
 
 	/* their rows (465 +- 5, with the anti-aliased edge) outside the
 	 * clip: not one pixel of them would be drawn */
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	if (cy1 <= 458 || cy0 >= 472)
 		return;
+	/* 12 px apart up to 26 systems (to x 315, left of the hints, which
+	 * start near 335); more are packed into the same width, smaller (37
+	 * systems at 12 px ran into the hints) */
+	if (n > 26) {
+		step = 300.0f / (float)(n - 1);
+		r = step / 2 - 0.7f;
+	}
 	for (i = 0; i < n; i++) {
-		float cx = (float)rtl_px(15 + 12 * i);
+		float cx = (float)rtl_px((int)(15 + step * (float)i + 0.5f));
 
 		if (i == sel_sys)
-			gfx_circle(cx, 465, 4.5f, C_INK);
+			gfx_circle(cx, 465, r, C_INK);
 		else
-			gfx_ring(cx, 465, 4.5f, 1.0f, C_INK);
+			gfx_ring(cx, 465, r, 1.0f, C_INK);
 	}
 }
 

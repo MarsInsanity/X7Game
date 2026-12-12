@@ -108,6 +108,10 @@ fi
 if [ -f "$PGDIR/ports.sh" ]; then
 	. "$PGDIR/ports.sh"
 fi
+# the 37 systems of systems.txt (also runs alone)
+if [ -f "$PGDIR/systems12.sh" ]; then
+	. "$PGDIR/systems12.sh"
+fi
 # a console whose shell is glass: the Ports R36S, its Handheld color
 # (also runs alone)
 if [ -f "$PGDIR/glassshell.sh" ]; then
