@@ -339,6 +339,18 @@ brc=$?
 	ok "SIGTERM through the extra waiting process too (3)" ||
 	{ cat "$T/out"; bad "SIGTERM as a group leader (rc $brc)"; }
 
+# An app that dies of a signal (a core that crashes inside RetroArch): the
+# box ends the same way, so the frontend can say "The port crashed (signal
+# N)" and not "stopped with error 139". Seen from outside as a real signal
+# death (python's returncode is -N), not an exit status of 128 + N.
+sigrc=$(python3 -I -c 'import subprocess, sys
+r = subprocess.run(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "HOME": "/root"})
+print(r.returncode)' "$SB" -- probe run.sh segv "$T" "$outpid")
+[ "$sigrc" = -11 ] &&
+	ok "an app killed by SIGSEGV: the box dies of SIGSEGV too (returncode $sigrc), not an exit status" ||
+	bad "a signal death is not mirrored (returncode $sigrc)"
+
 rm -f "$H/ready"
 box_bg -- probe run.sh noterm "$T" "$outpid" "$TUID"
 wait_file "$H/ready"

@@ -24,6 +24,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import tempfile
 import termios
 import threading
 import time
@@ -101,7 +102,8 @@ if a[0] == "--receive":
         c, _ = s.accept()
     except socket.timeout:
         fail(1, "nothing arrived within %s s" % o["--timeout"])
-    open(os.path.join(os.environ["FAKE_WORK"], "peer"), "w").write(c.getpeername()[0])
+    with open(os.path.join(os.environ["FAKE_WORK"], "peer"), "w") as f:
+        f.write(c.getpeername()[0])
     data = b""
     while len(data) <= cap:
         b = c.recv(65536)
@@ -116,7 +118,11 @@ if a[0] == "--receive":
     if "--sha256" in o and o["--sha256"] != sha:
         fail(1, "sha256 mismatch: got %s" % sha)
     tmp = os.path.join(BENCH, ".recv.%d" % os.getpid())
-    open(tmp, "wb").write(data); os.rename(tmp, os.path.join(BENCH, name))
+    with open(tmp, "wb") as f:
+        # a console that stores something else than it reports (a bad card, a
+        # bug): the PC must not take its word for it
+        f.write(data + b"X" if os.path.exists(os.path.join(os.environ["FAKE_WORK"], "recv-corrupt")) else data)
+    os.rename(tmp, os.path.join(BENCH, name))
     out({"received": name, "bytes": len(data), "sha256": sha,
          "seconds": round(time.time() - t0, 2)})
     sys.exit(0)
@@ -146,7 +152,8 @@ if resolve(o["content"]) is None:
     fail(1, "content not found: %s" % o["content"])
 if "state" in o and resolve(o["state"]) is None:
     fail(1, "state not found: %s" % o["state"])
-kv = dict(l.strip().split("=", 1) for l in open(core) if "=" in l)
+with open(core) as f:
+    kv = dict(l.strip().split("=", 1) for l in f if "=" in l)
 sys.stderr.write("x7-bench: retroarch -L %s\n" % core)
 if "SLEEP" in kv:
     time.sleep(float(kv["SLEEP"]))
@@ -202,7 +209,9 @@ sys.exit(0 if good else 1)
 FAKE_BASE64 = r'''#!/bin/sh
 # base64 that can be made to corrupt what it decodes (file b64-corrupt)
 if [ -e "$FAKE_WORK/b64-corrupt" ] && [ "$1" = -d ]; then
-	/usr/bin/base64 -d | { dd bs=1 count=1 of=/dev/null 2>/dev/null; printf X; cat; }
+	# one byte more at the end: the data ALWAYS differs (replacing a byte
+	# with X left a file that began with X as it was: a flaky test)
+	/usr/bin/base64 -d; printf X
 	exit 0
 fi
 exec /usr/bin/base64 "$@"
@@ -227,6 +236,23 @@ def available_shells():
     if bb and os.access(bb, os.X_OK):
         out.append(("busybox", [bb, "sh", "-i"]))
     return out
+
+
+def busybox_follows_path():
+    """Does the BusyBox of available_shells() run a program found first on
+    the PATH (the plain package, as the console's) instead of its own applet
+    (busybox-static)? Only then can a stand-in base64 in the PATH be seen."""
+    bb = os.environ.get("X7PERF_TEST_BUSYBOX") or shutil.which("busybox")
+    if not bb or not os.access(bb, os.X_OK):
+        return False
+    d = tempfile.mkdtemp(prefix="x7perf-bbpath.")
+    try:
+        _script(os.path.join(d, "uname"), "#!/bin/sh\necho stub\n")
+        p = subprocess.run([bb, "sh", "-c", "uname"], cwd="/", capture_output=True, text=True,
+                           env={"PATH": "%s:/usr/bin:/bin" % d}, timeout=30)
+        return p.stdout.strip() == "stub"
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
 
 
 class FakeConsole:
@@ -256,6 +282,13 @@ class FakeConsole:
 
         def child():
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+            # init starts the console's shell with default signals; a test
+            # started as a background job of a script (as tests/run.sh does)
+            # has SIGINT and SIGQUIT ignored, and the shell and everything it
+            # runs would inherit that: Ctrl-C could not stop anything
+            for sig in (signal.SIGINT, signal.SIGQUIT, signal.SIGTSTP, signal.SIGTTIN,
+                        signal.SIGTTOU):
+                signal.signal(sig, signal.SIG_DFL)
 
         self.proc = subprocess.Popen(shell_argv, stdin=sa, stdout=sa, stderr=sa, env=env,
                                      cwd=work, start_new_session=True, preexec_fn=child)
@@ -307,7 +340,8 @@ class FakeConsole:
     def flag(self, name, on=True):
         p = os.path.join(self.work, name)
         if on:
-            open(p, "w").close()
+            with open(p, "w"):
+                pass
         elif os.path.exists(p):
             os.unlink(p)
 

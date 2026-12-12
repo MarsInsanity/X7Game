@@ -49,9 +49,11 @@ jobs:
           # plain package, not busybox-static: that one runs its own
           # applets (mount, date, pidof ...) before the PATH, so the
           # tests' stubs would be bypassed (the console's looks on the
-          # PATH first). python3-pil: the glyph tables re-baked
+          # PATH first). python3-pil: the glyph tables re-baked.
+          # python3-serial: pyserial, which tests/perf (the PC side of the
+          # performance harness) talks to its fake console with
           sudo apt-get install -y --no-install-recommends \
-            gcc make python3 patch curl busybox python3-pil
+            gcc make python3 patch curl busybox python3-pil python3-serial
           # the MIPS cross compiler, required where the matrix says so;
           # elsewhere the suites skip their MIPS passes with a message.
           # Its C library headers come separately: without recommends the
@@ -59,6 +61,9 @@ jobs:
           if [ "${{ matrix.mips }}" = true ]; then
             sudo apt-get install -y --no-install-recommends \
               gcc-mipsel-linux-gnu libc6-dev-mipsel-cross
+            # runs the MIPS build of x7-perfstat (tests/bench: the
+            # kernel-refuses path of the real binary the console runs)
+            sudo apt-get install -y --no-install-recommends qemu-user-static
           fi
           gcc --version | head -n 1
           if command -v mipsel-linux-gnu-gcc >/dev/null; then

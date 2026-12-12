@@ -336,7 +336,16 @@ there, `audio/default.zip` and `texpacks/default.zip` open, `world.srm` is
 read and written, `texpacks/` exists. (The "Height of terrain.png is less
 than its width" message came from the empty texture pack; with `default.zip`
 loading it should go. Not seen without the real card, so confirm on the
-device.) **Minecraft PE** derives its storage from **the directory of the
+device.) **But with the texture pack found, ClassiCube crashed in
+`retro_load_game` inside RetroArch (SIGBUS/SIGSEGV; the small host did not
+show it).** Cause, reproduced with the real patched RetroArch cross-built and
+run under qemu-mipsel in the box's layout: RetroArch exported all 1493 of its
+own symbols, and a core is `dlopen`ed into the global scope RetroArch heads,
+so the core's own `File_Close/Read/Seek/Write` (ClassiCube's) were called as
+RetroArch's 7-zip ones. Fixed by patch 0006 (RetroArch exports nothing: a
+version script); none of the 15 cores of the collection needs a symbol of
+RetroArch's, and the frontend says "The port crashed (signal N)" for such a
+death (x7-sandbox ends with the app's signal). **Minecraft PE** derives its storage from **the directory of the
 content file** it is given and also opens `options.txt` in its working
 folder, and looks for its assets relative to the cwd first, then in
 `/mnt/sdcard/roms/mcpe`, `/mnt/sda1/mcpe`, ..., relative `mcpe/`.

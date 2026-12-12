@@ -284,7 +284,8 @@ class Startup(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="x7perf-token.")
         self.addCleanup(shutil.rmtree, d, True)
         path = os.path.join(d, "token")
-        open(path, "w").write("old and world-readable\n")
+        with open(path, "w") as f:
+            f.write("old and world-readable\n")
         os.chmod(path, 0o666)
         stop = threading.Event()
         port = free_port()
@@ -297,7 +298,8 @@ class Startup(unittest.TestCase):
         th.join(5)
         st = os.stat(path)
         self.assertEqual(stat.S_IMODE(st.st_mode) & 0o077, 0)
-        tok = open(path).read().strip()
+        with open(path) as f:
+            tok = f.read().strip()
         self.assertRegex(tok, r"^[0-9a-f]{32}$")
         self.assertEqual(x7perf.bridge_token(token_file=path), tok)
 

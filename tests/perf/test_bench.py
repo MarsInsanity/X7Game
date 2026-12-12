@@ -19,6 +19,11 @@ import x7perf  # noqa: E402
 from test_x7perf import ConsoleCase, free_port  # noqa: E402
 
 
+def load_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
 def write(path, text):
     with open(path, "w") as f:
         f.write(text)
@@ -97,6 +102,8 @@ class Scenes(unittest.TestCase):
 
 
 class EndToEnd(ConsoleCase):
+    all_shells = False
+
     def setUp(self):
         ConsoleCase.setUp(self)
         self.con.close()		# bench.py opens its own
@@ -142,7 +149,7 @@ counters = false
         self.assertEqual(rc, 0, log)
         rc, log = self.run_bench(sc, cand, "--core-override", "snes=" + self.cand_core)
         self.assertEqual(rc, 0, log)
-        b, c = json.load(open(base)), json.load(open(cand))
+        b, c = load_json(base), load_json(cand)
         self.assertEqual(b["schema"], 1)
         self.assertEqual(set(b["scenes"]), {"fast", "slow"})
         f = b["scenes"]["fast"]
@@ -187,7 +194,7 @@ counters = false
         out = os.path.join(self.work, "r.json")
         rc, log = self.run_bench(self.scenes(extra), out)
         self.assertEqual(rc, 1, log)
-        r = json.load(open(out))["scenes"]
+        r = load_json(out)["scenes"]
         self.assertFalse(r["crash"]["ok"])
         self.assertIn("core crashed", r["crash"]["error"])
         self.assertFalse(r["norom"]["ok"])
@@ -198,7 +205,7 @@ counters = false
         out = os.path.join(self.work, "r.json")
         rc, log = self.run_bench(self.scenes(), out, "--only", "^fast$")
         self.assertEqual(rc, 0, log)
-        self.assertEqual(list(json.load(open(out))["scenes"]), ["fast"])
+        self.assertEqual(list(load_json(out)["scenes"]), ["fast"])
 
 
 if __name__ == "__main__":

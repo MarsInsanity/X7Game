@@ -39,6 +39,11 @@ echo "cpu 0 insns: $n" >&2
 """
 
 
+def touch(path):
+    with open(path, "w"):
+        pass
+
+
 class QemuCount(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="x7perf-qemu.")
@@ -48,7 +53,7 @@ class QemuCount(unittest.TestCase):
             f.write(FAKE)
         os.chmod(self.qemu, os.stat(self.qemu).st_mode | stat.S_IXUSR)
         for n in ("libinsn.so", "retroarch", "core.so", "rom.bin", "rom.state"):
-            open(os.path.join(self.d, n), "w").close()
+            touch(os.path.join(self.d, n))
         os.makedirs(os.path.join(self.d, "sysroot"))
 
     def tearDown(self):
@@ -83,17 +88,19 @@ class QemuCount(unittest.TestCase):
         rc, out, err = self.run_main("--frames", "10,20", "--state", self.d + "/rom.state")
         self.assertEqual(rc, 0, err)
         self.assertEqual(json.loads(out)["frames"], [10, 20])
-        self.assertEqual(open(os.path.join(self.d, "calls")).read().split(),
+        with open(os.path.join(self.d, "calls")) as f:
+            calls = f.read().split()
+        self.assertEqual(calls,
                          ["state=0", "state=0"])
 
     def test_sum_of_cpus_when_there_is_no_total(self):
-        open(os.path.join(self.d, "nototal"), "w").close()
+        touch(os.path.join(self.d, "nototal"))
         rc, out, err = self.run_main()
         self.assertEqual(rc, 0, err)
         self.assertEqual(json.loads(out)["instructions_per_frame"], 700.0)
 
     def test_a_qemu_without_plugins_says_so(self):
-        open(os.path.join(self.d, "noplugin"), "w").close()
+        touch(os.path.join(self.d, "noplugin"))
         rc, out, err = self.run_main()
         self.assertEqual(rc, 3)
         self.assertIn("no -plugin option", err)
@@ -101,7 +108,7 @@ class QemuCount(unittest.TestCase):
     def test_errors(self):
         self.assertEqual(self.run_main("--frames", "90,30")[0], 3)
         self.assertEqual(self.run_main("--frames", "x")[0], 3)
-        open(os.path.join(self.d, "broken"), "w").close()
+        touch(os.path.join(self.d, "broken"))
         rc, _, err = self.run_main()
         self.assertEqual(rc, 3)
         self.assertIn("no instruction count", err)
