@@ -113,6 +113,65 @@ else
 	rc=1
 fi
 
+# A core is dlopen()ed into the global symbol scope RetroArch heads, so a core
+# calling one of its OWN functions that RetroArch also defines (and, on the
+# console's linker, exports) would run RetroArch's instead: ClassiCube's
+# File_Close(cc_file) became 7-zip's File_Close(CSzFile *) and the port
+# crashed in retro_load_game. Patch 0006 links RetroArch with a version
+# script that makes everything local. Same mechanism, on this machine:
+# a core and an executable that define the same name; with -rdynamic the
+# executable's wins (the bug), with the patched tree's map it does not.
+echo "== RetroArch exports no symbols (a core's own functions stay its own) =="
+if grep -q -- '--version-script=x7-noexport.map' "$WORK/ra/Makefile.r36sx" &&
+   [ -f "$WORK/ra/x7-noexport.map" ] && grep -q 'local:' "$WORK/ra/x7-noexport.map"; then
+	echo "ok: Makefile.r36sx links with x7-noexport.map"
+else
+	echo "FAIL: Makefile.r36sx does not link RetroArch with its version script"
+	rc=1
+fi
+mkdir -p "$WORK/exp"
+cat > "$WORK/exp/core.c" <<'EOF'
+int File_Close(void) { return 1; }		/* the core's own */
+int core_close(void) { return File_Close(); }	/* what retro_load_game would call */
+EOF
+cat > "$WORK/exp/exe.c" <<'EOF'
+#include <dlfcn.h>
+#include <stdio.h>
+int File_Close(void) { return 2; }		/* RetroArch's 7-zip one */
+int main(int argc, char **argv)
+{
+	void *h = dlopen(argv[1], RTLD_NOW);
+	int (*f)(void) = h ? (int (*)(void))dlsym(h, "core_close") : 0;
+
+	(void)argc;
+	if (!f)
+		return 3;
+	printf("%d\n", f());
+	return File_Close() == 2 ? 0 : 4;
+}
+EOF
+if gcc -shared -fPIC -o "$WORK/exp/core.so" "$WORK/exp/core.c" &&
+   gcc -rdynamic -o "$WORK/exp/exe-open" "$WORK/exp/exe.c" -ldl &&
+   gcc -rdynamic -Wl,--version-script="$WORK/ra/x7-noexport.map" -o "$WORK/exp/exe-hidden" "$WORK/exp/exe.c" -ldl; then
+	open=$("$WORK/exp/exe-open" "$WORK/exp/core.so")
+	hidden=$("$WORK/exp/exe-hidden" "$WORK/exp/core.so")
+	if [ "$open" = 2 ]; then
+		echo "ok: (the bug, shown) an exporting executable's File_Close wins over the core's own"
+	else
+		echo "FAIL: the test cannot show the interposition without the map ($open)"
+		rc=1
+	fi
+	if [ "$hidden" = 1 ]; then
+		echo "ok: with x7-noexport.map the core calls its own File_Close"
+	else
+		echo "FAIL: with x7-noexport.map the core still calls the executable's File_Close ($hidden)"
+		rc=1
+	fi
+else
+	echo "FAIL: the interposition test programs do not build"
+	rc=1
+fi
+
 RA_CMD=$WORK/ra/command.c
 RA_FB=$WORK/ra/gfx/drivers/x7fb_gfx.c
 PC_CMD=$WORK/pc/src/port/r36sx/x7_cmd.c

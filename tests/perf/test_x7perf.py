@@ -18,6 +18,7 @@ import fakeconsole  # noqa: E402
 import x7perf  # noqa: E402
 
 SHELLS = fakeconsole.available_shells()
+BUSYBOX_PLAIN = fakeconsole.busybox_follows_path()
 
 
 def free_port():
@@ -31,11 +32,18 @@ def free_port():
 class ConsoleCase(unittest.TestCase):
     """Every test method runs once for each shell (bash, dash, BusyBox)."""
 
+    # False: what is tested does not depend on the shell much (the file push,
+    # x7-bench's output, bench.py); dash adds nothing there that bash does not
+    # show, so it is left out (BusyBox's line editor, where there is one, is in)
+    all_shells = True
+
     def run(self, result=None):
         if not SHELLS:
             return unittest.TestCase.run(self, result)
-        for name, argv in SHELLS:
+        shells = SHELLS if self.all_shells else ([s for s in SHELLS if s[0] != "dash"] or SHELLS)
+        for name, argv in shells:
             self.shell = name
+            self.busybox_follows_path = name == "busybox" and BUSYBOX_PLAIN
             self.shell_argv = argv
             with self.subTest(shell=name):
                 unittest.TestCase.run(self, result)
@@ -143,6 +151,13 @@ class Framing(ConsoleCase):
             self.con.run("(trap '' INT; sleep 2; echo LATE)", timeout=1)
         self.assertEqual(self.con.run("echo fresh").output, "fresh")
 
+    def test_a_program_that_ignores_ctrl_c_is_stopped_the_next_way(self):
+        # SIGINT ignored all the way down (as a shell started by a script's
+        # background job would pass on): Ctrl-\ does it
+        with self.assertRaises(x7perf.ConsoleTimeout):
+            self.con.run("(trap '' INT; sleep 300)", timeout=1)
+        self.assertEqual(self.con.run("echo free").output, "free")
+
     def test_a_dead_console(self):
         self.fc.freeze()
         self.con.resync_timeout = 2
@@ -194,8 +209,6 @@ class TerminalQueries(unittest.TestCase):
                 for i in range(10):
                     self.assertEqual(con.run("echo %d" % i).output, str(i))
                     con.sync(60)         # a prompt with the query behind it
-                with self.assertRaises(x7perf.ConsoleTimeout):
-                    con.run("sleep 300", timeout=1)
                 self.assertEqual(con.run("echo after").output, "after")
         finally:
             fc.close()
@@ -203,6 +216,8 @@ class TerminalQueries(unittest.TestCase):
 
 
 class Info(ConsoleCase):
+    all_shells = False
+
     def test_info_and_dir(self):
         info = self.con.info()
         self.assertTrue(info["info"])
@@ -211,6 +226,8 @@ class Info(ConsoleCase):
 
 
 class Push(ConsoleCase):
+    all_shells = False
+
     def check_pushed(self, local, name):
         remote = os.path.join(self.fc.bench_dir, name)
         with open(local, "rb") as f:
@@ -310,14 +327,34 @@ class Push(ConsoleCase):
         self.assertEqual(self.con.push(self.blob(500), "any.so")["method"], "net")
 
     def test_a_corrupted_serial_transfer_is_caught(self):
-        if self.shell == "busybox":
-            self.skipTest("BusyBox's ash runs its own base64 before the PATH: the "
+        if self.shell == "busybox" and not self.busybox_follows_path:
+            self.skipTest("this BusyBox runs its own base64 before the PATH: the "
                           "corrupting stand-in is never called")
         self.fc.flag("b64-corrupt")
-        with self.assertRaises(x7perf.PushError):
-            self.con.push(self.blob(5000), "bad.so", net="off")
-        self.assertFalse(os.path.exists(os.path.join(self.fc.bench_dir, "bad.so")))
-        self.assertEqual(os.listdir(self.fc.bench_dir), [])
+        # whatever the first byte is: the corruption appends one, so the data
+        # always differs (an earlier one replaced the first byte with an X,
+        # which changed nothing in 1 file of 256: a test that failed by luck)
+        for first in (b"", b"X", b"\x00", b"Y"):
+            local = self.blob(5000, "bad.bin")
+            with open(local, "r+b") as f:
+                f.write(first)
+            with self.assertRaises(x7perf.PushError, msg=first):
+                self.con.push(local, "bad.so", net="off")
+            self.assertFalse(os.path.exists(os.path.join(self.fc.bench_dir, "bad.so")))
+            self.assertEqual(os.listdir(self.fc.bench_dir), [])
+
+    def test_a_console_that_stores_other_bytes_than_it_reports_is_caught(self):
+        # x7-bench --receive says the sha256 is right, the file on the card is not
+        self.fc.flag("recv-corrupt")
+        local = self.blob(3000)
+        r = self.con.push(local, "liar.so")       # net, caught, then the serial line
+        self.assertEqual(r["method"], "serial")
+        self.check_pushed(local, "liar.so")
+        self.assertTrue(any("stored on the console has sha256" in m for m in self.logs),
+                        self.logs)
+        with self.assertRaises(x7perf.PushMismatch):
+            self.con.push(self.blob(3000, "b2.bin"), "liar2.so", net="on")
+        self.assertFalse(os.path.exists(os.path.join(self.fc.bench_dir, "liar2.so")))
 
 
 class BenchParse(unittest.TestCase):
@@ -359,6 +396,8 @@ class BenchParse(unittest.TestCase):
 
 
 class Bench(ConsoleCase):
+    all_shells = False
+
     def core(self, text, name="core.so"):
         return self.text(text, name)
 

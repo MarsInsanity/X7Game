@@ -187,6 +187,11 @@ kids)
 	echo ready > "$HOME/ready"
 	while :; do sleep 0.1; done
 	;;
+segv)
+	# the app (a core inside RetroArch, say) dies of a signal
+	kill -SEGV $$
+	sleep 1
+	;;
 noterm)
 	echo ready > "$HOME/ready"
 	while :; do sleep 0.1; done

@@ -585,6 +585,15 @@ summary_json() {	# <runs> <frames>
 				a[j + 1] = t
 			}
 		}
+		# (the console BusyBox awk is built without math functions: no sqrt)
+		function root(x,   g, i) {
+			if (x <= 0)
+				return 0
+			g = (x > 1) ? x : 1
+			for (i = 0; i < 60; i++)
+				g = (g + x / g) / 2
+			return g
+		}
 		function stats(a, n, fmt,   i, sum, mean, var, med) {
 			sortn(a, n)
 			sum = 0
@@ -596,7 +605,7 @@ summary_json() {	# <runs> <frames>
 				var += (a[i] - mean) * (a[i] - mean)
 			var = n > 1 ? var / (n - 1) : 0
 			med = n % 2 ? a[(n + 1) / 2] : (a[n / 2] + a[n / 2 + 1]) / 2
-			return sprintf("{\"median\":" fmt ",\"min\":" fmt ",\"max\":" fmt ",\"stddev\":" fmt "}", med, a[1], a[n], sqrt(var))
+			return sprintf("{\"median\":" fmt ",\"min\":" fmt ",\"max\":" fmt ",\"stddev\":" fmt "}", med, a[1], a[n], root(var))
 		}
 		FILENAME == ARGV[1] { fr[$1] = $2; sec[$1] = $3; n++; fps[n] = ($3 > 0) ? $2 / $3 : 0; secs[n] = $3; next }
 		{ val[$1 SUBSEP $2] = $3; names[$2] = 1 }

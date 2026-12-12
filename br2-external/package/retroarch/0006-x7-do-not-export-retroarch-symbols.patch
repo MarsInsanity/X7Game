@@ -1,0 +1,36 @@
+Do not export RetroArch's own symbols
+
+A libretro core is dlopen()ed into the global symbol scope that the
+executable heads, so a function the core defines under a name RetroArch
+also defines is called, from the core's own code, in RetroArch's version.
+ClassiCube's core defines File_Close(cc_file); RetroArch exports its
+7-zip File_Close(CSzFile *): the core crashed (SIGBUS/SIGSEGV) in
+retro_load_game as soon as it closed a file. Cores need no symbol of
+RetroArch's (they use the environment callbacks), so a version script makes
+all of them local.
+
+diff --git a/Makefile.r36sx b/Makefile.r36sx
+--- a/Makefile.r36sx
++++ b/Makefile.r36sx
+@@ -116,7 +116,7 @@
+ CFLAGS :=
+ CXXFLAGS := -fno-exceptions -fno-rtti -std=c++11 -D__STDC_CONSTANT_MACROS
+ ASFLAGS :=
+-LDFLAGS := -Wl,--gc-sections
++LDFLAGS := -Wl,--gc-sections -Wl,--version-script=x7-noexport.map
+ INCLUDE_DIRS :=
+ LIBRARY_DIRS :=
+ DEFINES := -DRARCH_INTERNAL -D_FILE_OFFSET_BITS=64 -UHAVE_STATIC_DUMMY
+diff --git a/x7-noexport.map b/x7-noexport.map
+new file mode 100644
+--- /dev/null
++++ b/x7-noexport.map
+@@ -0,0 +1,8 @@
++/* X7 Game: RetroArch exports nothing. A libretro core is loaded into the
++ * global symbol scope the executable heads, so any function a core defines
++ * under a name RetroArch also defines (ClassiCube's File_Close, RetroArch's
++ * 7-zip File_Close) would be called in RetroArch's version by the core's own
++ * code. Cores need no symbol of RetroArch's: they talk through callbacks. */
++{
++	local: *;
++};

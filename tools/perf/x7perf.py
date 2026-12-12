@@ -69,6 +69,10 @@ class PushError(X7PerfError):
     pass
 
 
+class PushMismatch(PushError):
+    """What the console holds is not what was sent (its sha256 differs)."""
+
+
 class BenchError(X7PerfError):
     pass
 
@@ -336,15 +340,22 @@ class Console:
         newline, wait for the prompt, then prove the framing works."""
         deadline = time.monotonic() + timeout
         attempts = 0
+        seen = b""
         while True:
             attempts += 1
             self._buf = b""
-            self.link.write(b"\x03\r\n")
+            # Ctrl-C (SIGINT) and Enter; from the third try also Ctrl-\ (SIGQUIT),
+            # which a program that ignores SIGINT usually does not ignore
+            self.link.write(b"\x03\r\n" if attempts < 3 else b"\x03\x1c\r\n")
             if self._read_until(self._prompt_here, 2.0 + attempts):
                 break
+            seen = (seen + self._buf)[-300:]
             if time.monotonic() > deadline:
-                raise ConsoleLost("no prompt on %s after %d s (got %r)" %
-                                  (self.port, timeout, self._buf[-120:]))
+                raise ConsoleLost("no prompt on %s after %d s and %d tries of Ctrl-C + Enter "
+                                  "(got %r%s)" % (self.port, timeout, attempts, seen[-200:],
+                                                  "" if seen else ": not a byte: the "
+                                                  "foreground program ignores Ctrl-C, or the "
+                                                  "port is not the console's shell"))
         # stray output of what Ctrl-C stopped, then a quiet line
         self._drain(0.2)
         # echo off if the line discipline lets us (the framing does not need
@@ -504,13 +515,26 @@ class Console:
         if net != "off":
             try:
                 self._push_net(data, name, want, progress)
+                # the console says it checked; check what is THERE (the file
+                # that will run as root) against this PC's copy as well
+                got = self.sha256(path)
+                if got != want:
+                    raise PushMismatch("the file stored on the console has sha256 %s, "
+                                       "want %s" % (got, want))
                 return result("net")
             except PushError as e:
+                if isinstance(e, PushMismatch):
+                    self.run("rm -f %s" % q(path))     # never leave a wrong file behind
                 if net == "on":
                     raise
                 self._log("x7perf: network push failed: %s\nx7perf: using the serial line "
                           "(slow)" % e)
         self._push_serial(data, path, want, progress)
+        got = self.sha256(path)		# and what is THERE, as for the network
+        if got != want:
+            self.run("rm -f %s" % q(path))
+            raise PushMismatch("the file stored on the console has sha256 %s, want %s" %
+                               (got, want))
         return result("serial")
 
     def _check_pc_address(self):
@@ -583,7 +607,7 @@ class Console:
             raise PushError("x7-bench --receive: %s" %
                             (obj.get("error") or r.output.strip()[-200:]))
         if obj.get("sha256") != want:
-            raise PushError("sha256 on the console is %s, want %s" % (obj.get("sha256"), want))
+            raise PushMismatch("sha256 on the console is %s, want %s" % (obj.get("sha256"), want))
 
     def _push_serial(self, data, path, want, progress, chunk=450):
         b64 = base64.b64encode(data).decode()

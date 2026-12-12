@@ -106,13 +106,16 @@ else
 	pt_run pt_go "$PTLIST,A,w3000,w3000,D,w300,D,w300,D,w300,D,w900,A,w3000,w3000,q" \
 		X7FE_FAKE_GAME="$PTARGS; exit 0"
 	cp "$PGROOT/run/pt-args" "$LOG/pt-args" 2>/dev/null
-	for c in 6 7 7a 8 8p 5 4 3; do
+	for c in 6 7 7a 8 8p 5 4 3 sig; do
 		pt_fresh
 		case $c in
 		8p) fake="touch '$PGROOT/run/x7-emu.port'; exit 8" ;;
 		# the card changed after the list was read: 2048's core is an
 		# x86 one now, x7-launch refuses with 7, x7-portcfg says arch
 		7a) fake="python3 -I '$REPO/tests/sandbox/mkelf.py' '$PGSHARE/roms/ports/2048/2048_libretro.so' x86; exit 7" ;;
+		# the port dies of a signal (a core that crashes in RetroArch: x7-sandbox
+		# ends the same way, the frontend says so)
+		sig) fake="kill -SEGV \$\$" ;;
 		*) fake="exit $c" ;;
 		esac
 		pt_run pt_rc$c "$PTLIST,A,w3000,w3000,w2000,q" \
@@ -393,7 +396,9 @@ for c, want in (("6", "x7fe: toast Not available in child mode"),
                 ("4", "x7fe: toast A game is already running (started "
                       "from the USB shell?)"),
                 ("3", "x7fe: toast Could not start the port."),
-                ("5", "x7fe: toast The port stopped with error 5.")):
+                ("5", "x7fe: toast The port stopped with error 5."),
+                ("sig", "x7fe: toast The port crashed (signal 11). Log: "
+                        "/share/system/logs/last-game.log")):
     ck("exit %s: %s" % (c, want[len("x7fe: toast "):]), want in err("pt_rc" + c))
 ck("the port's file is gone after it",
    not os.path.exists(os.path.join(log, "pt_rc8p.portfile")))

@@ -101,6 +101,13 @@ FAKE_RA=$WORK/fake/x7bt-ra-$$
 FAKE_FE=$WORK/fake/x7-frontend
 gcc -O2 -o "$WORK/work" "$WORK/work.c" && gcc -O2 -o "$FAKE_RA" "$WORK/sleeper.c" &&
 	cp "$FAKE_RA" "$FAKE_FE" && FAKE_FE=$(readlink -f "$FAKE_FE") || { echo "cannot build the helpers"; exit 1; }
+# denyperf: perf_event_open() refused with a given errno, on any machine;
+# x7nc: nc -l -s / nc HOST PORT / netstat -ltn where BusyBox has no nc -s
+DENY=$WORK/denyperf
+mkdir -p "$WORK/shim"
+gcc -std=gnu11 -Wall -Wextra -O2 -o "$DENY" "$HERE/denyperf.c" &&
+	gcc -std=gnu11 -Wall -Wextra -O2 -o "$WORK/shim/x7nc" "$HERE/x7nc.c" ||
+	{ echo "cannot build denyperf/x7nc"; exit 1; }
 
 # --- x7-perfstat ---------------------------------------------------------------
 SHN=perfstat
@@ -128,39 +135,48 @@ check "PS-3 the command's exit status is the tool's" eval '[ $ST = 7 ]'
 check "PS-3 ...and is in the JSON" pj "$WORK/o.json" 'L[0]["exit"] == 7 and L[0]["tool"] == "x7-perfstat"'
 "$PS" --best-effort -- /nonexistent/prog > "$WORK/o.json" 2> "$WORK/o.err"
 ST=$?
+check "PS-3 a command that cannot be run: 127 and a message" eval '[ $ST = 127 ] && grep -q "cannot run" "$WORK/o.err"'
+
+# The kernel refuses, on any machine: a seccomp filter makes perf_event_open
+# fail with the errno a real kernel gives (denyperf.c), so that these paths
+# do not depend on the runner's perf_event_paranoid or PMU.
+# ENOSYS: a kernel without CONFIG_PERF_EVENTS
+rm -f "$WORK/ran"
+"$DENY" 38 "$PS" -- sh -c 'echo ran > '"$WORK/ran" > "$WORK/o.json" 2> "$WORK/o.err"
 ST=$?
-
-# the kernel refuses: ENOSYS (qemu-user has no perf_event_open)
+check "PS-4 no perf_event_open: exit 4" eval '[ $ST = 4 ]'
+check "PS-4 ...the command is not run" test ! -e "$WORK/ran"
+check "PS-4 ...the JSON says why, in words" \
+	pj "$WORK/o.json" '"error" in L[0] and "CONFIG_PERF_EVENTS" in L[0]["error"] and L[0]["errno_name"] == "ENOSYS"'
+check "PS-4 ...and so does stderr" grep -q 'no perf_event_open' "$WORK/o.err"
+"$DENY" 38 "$PS" --best-effort -- sh -c 'echo ran > '"$WORK/ran" > "$WORK/o.json" 2> /dev/null
+ST=$?
+check "PS-4 --best-effort: the command runs, exit 0, counters empty" \
+	eval '[ $ST = 0 ] && [ -e "$WORK/ran" ]'
+check "PS-4 ...and the JSON has a note and every counter missing" \
+	pj "$WORK/o.json" 'L[0]["counters"] == {} and len(L[0]["counters_missing"]) >= 8 and len(L[0]["notes"]) == 1'
+# the MIPS build, under qemu-user (no perf_event_open there either), where the CI runner has it
 if [ -n "$PSMIPS" ] && command -v qemu-mipsel-static > /dev/null; then
-	qemu-mipsel-static "$PSMIPS" -- sh -c 'echo ran > '"$WORK/ran" > "$WORK/o.json" 2> "$WORK/o.err"
-	ST=$?
-	check "PS-4 no perf_event_open: exit 4" eval '[ $ST = 4 ]'
-	check "PS-4 ...the command is not run" test ! -e "$WORK/ran"
-	check "PS-4 ...the JSON says why, in words" \
-		pj "$WORK/o.json" '"error" in L[0] and "CONFIG_PERF_EVENTS" in L[0]["error"] and L[0]["errno_name"] == "ENOSYS"'
-	check "PS-4 ...and so does stderr" grep -q 'no perf_event_open' "$WORK/o.err"
-	qemu-mipsel-static "$PSMIPS" --best-effort -- sh -c 'echo ran > '"$WORK/ran" > "$WORK/o.json" 2> /dev/null
-	ST=$?
-	check "PS-4 --best-effort: the command runs, exit 0, counters empty" \
-		eval '[ $ST = 0 ] && [ -e "$WORK/ran" ]'
-	check "PS-4 ...and the JSON has a note and every counter missing" \
-		pj "$WORK/o.json" 'L[0]["counters"] == {} and len(L[0]["counters_missing"]) >= 8 and L[0]["pmu"] == "mips/74K" and len(L[0]["notes"]) == 1'
+	qemu-mipsel-static "$PSMIPS" --best-effort -- true > "$WORK/o.json" 2> /dev/null
+	check "PS-4 the MIPS build: counters missing, and the PMU named mips/74K" \
+		pj "$WORK/o.json" 'L[0]["counters"] == {} and L[0]["pmu"] == "mips/74K"'
 else
-	skip "PS-4 (needs mipsel-linux-gnu-gcc and qemu-mipsel-static)"
+	echo "note: PS-4 on the MIPS build not run: no mipsel-linux-gnu-gcc or qemu-mipsel-static here"
 fi
 
-# the kernel refuses: perf_event_paranoid (as an ordinary user)
-par=$(cat /proc/sys/kernel/perf_event_paranoid 2> /dev/null || echo -1)
-if [ "$(id -u)" != 0 ] && [ "$par" -ge 2 ]; then
-	"$PS" -- true > "$WORK/o.json" 2> "$WORK/o.err"
-	ST=$?
-	check "PS-5 paranoid $par as a user: exit 4 and says to run as root or lower it" \
-		eval '[ $ST = 4 ] && grep -q "perf_event_paranoid is $par: run as root or lower it" "$WORK/o.err"'
-else
-	skip "PS-5 (needs an ordinary user and perf_event_paranoid >= 2)"
-fi
+# EACCES: perf_event_paranoid
+par=$(cat /proc/sys/kernel/perf_event_paranoid 2> /dev/null || echo -99)
+"$DENY" 13 "$PS" -- true > "$WORK/o.json" 2> "$WORK/o.err"
+ST=$?
+check "PS-5 refused as by perf_event_paranoid ($par): exit 4, and says to run as root or lower it" \
+	eval '[ $ST = 4 ] && grep -q "perf_event_paranoid is $par: run as root or lower it" "$WORK/o.err"'
+check "PS-5 ...in the JSON too" pj "$WORK/o.json" 'L[0]["errno_name"] == "EACCES" and "run as root or lower it" in L[0]["error"]'
+# EINVAL: this CPU has no such counter
+"$DENY" 22 "$PS" --best-effort -- true > "$WORK/o.json" 2> /dev/null
+check "PS-5 a counter the CPU does not have: reported with the reason, exit 0" \
+	pj "$WORK/o.json" 'L[0]["exit"] == 0 and L[0]["counters"] == {} and all("no hardware performance counters" in v for v in L[0]["counters_missing"].values())'
 
-# counting: software events work without a PMU
+# counting: software events work without a PMU, where the kernel allows them
 "$PS" --user --events page_faults,task_clock_ns -- "$WORK/work" touch 3000 > "$WORK/o.json" 2> "$WORK/o.err"
 ST=$?
 if [ $ST = 0 ]; then
@@ -171,8 +187,10 @@ if [ $ST = 0 ]; then
 	check "PS-6 task_clock_ns agrees with user+sys time" \
 		pj "$WORK/o.json" 'abs(L[0]["counters"]["task_clock_ns"] / 1e9 - (L[0]["user_s"] + L[0]["sys_s"])) < 0.05'
 else
-	cat "$WORK/o.err"
-	skip "PS-6 (software events cannot be opened here)"
+	# this runner's kernel refuses software events too (a high
+	# perf_event_paranoid): then the tool must say so, not crash
+	check "PS-6 software events refused by this kernel: exit 4 and a reason in words" \
+		eval '[ $ST = 4 ] && pj "$WORK/o.json" "L[0][\"errno_name\"] in [\"EACCES\", \"EPERM\", \"ENOSYS\", \"ENOENT\", \"EINVAL\", \"EOPNOTSUPP\"] and len(L[0][\"error\"]) > 20"'
 fi
 
 # counting: the instruction count of known work, where the machine has counters
@@ -194,27 +212,37 @@ sys.exit(0 if d1 > 10_000_000 and abs(d1 - d2) < 0.02 * d1 else 1)' "$i1" "$i2" 
 	check "PS-7 cycles and IPC are there and sane" \
 		pj "$WORK/o.json" 'L[0]["counters"]["cycles"] > 1e7 and 0.1 < L[0]["derived"]["ipc"] < 8'
 else
-	skip "PS-7 (this machine has no usable hardware counters for a user process: a VM, or perf_event_paranoid)"
+	# no hardware counters for a user process here (a VM, or
+	# perf_event_paranoid): the tool still runs the command and says why
+	"$PS" --best-effort --user --events cycles,instructions -- "$WORK/work" spin 5 > "$WORK/o.json" 2> /dev/null
+	ST=$?
+	check "PS-7 no usable hardware counters: the command still runs (exit 0)" eval '[ $ST = 0 ]'
+	check "PS-7 ...cycles and instructions each have a value or a reason" \
+		pj "$WORK/o.json" 'all(k in L[0]["counters"] or L[0]["counters_missing"].get(k) for k in ["cycles", "instructions"])'
 fi
 
-# multiplexing: more events than counters is scaled and says so (needs a PMU)
-"$PS" --user --events cycles,instructions,branches,branch_misses,l1i_access,l1i_miss,l1d_access,l1d_miss \
+# more events than counters: every one has a value or a reason, whatever the machine
+"$PS" --best-effort --user --events cycles,instructions,branches,branch_misses,l1i_access,l1i_miss,l1d_access,l1d_miss \
 	-- "$WORK/work" spin 60 > "$WORK/o.json" 2> /dev/null
+check "PS-8 every counter has a value or a reason" \
+	pj "$WORK/o.json" 'all(k in L[0]["counters"] or k in L[0]["counters_missing"] for k in ["cycles","instructions","branches","branch_misses","l1i_access","l1i_miss","l1d_access","l1d_miss"])'
 if pj "$WORK/o.json" 'L[0].get("counters", {}).get("cycles", 0) > 0' 2> /dev/null; then
-	check "PS-8 every counter has a value or a reason" \
-		pj "$WORK/o.json" 'all(k in L[0]["counters"] or k in L[0]["counters_missing"] for k in ["cycles","instructions","branches","branch_misses","l1i_access","l1i_miss","l1d_access","l1d_miss"])'
+	# multiplexed on a PMU: scaled counters say so
 	check "PS-8 a scaled counter says scaled and keeps raw, enabled and running" \
 		pj "$WORK/o.json" 'all(d["scaled"] == (0 < d["running_ns"] < d["enabled_ns"]) and d["value"] >= d["raw"] for d in L[0]["counter_detail"].values())'
-else
-	skip "PS-8 (no hardware counters here)"
 fi
 
-# an event that does not exist on the machine is reported, not fatal
-"$PS" --user --events page_faults --raw bogus=0x3ff -- true > "$WORK/o.json" 2> /dev/null
+# an event that does not exist on the machine is reported, not fatal; with
+# --best-effort that holds whatever else the kernel refuses (a CI runner that
+# allows nothing: every counter is then reported missing, the command runs)
+"$PS" --best-effort --user --events page_faults --raw bogus=0x3ff -- true > "$WORK/o.json" 2> /dev/null
 ST=$?
 check "PS-9 a raw event: exit 0 ..." eval '[ $ST = 0 ]'
-check "PS-9 ...counted or reported missing, never lost" \
-	pj "$WORK/o.json" '"bogus" in L[0]["counters"] or "bogus" in L[0]["counters_missing"]'
+check "PS-9 ...counted or reported missing with a reason, never lost" \
+	pj "$WORK/o.json" '"bogus" in L[0]["counters"] or L[0]["counters_missing"].get("bogus")'
+"$DENY" 22 "$PS" --best-effort --events page_faults --raw bogus=0x3ff -- true > "$WORK/o.json" 2> /dev/null
+check "PS-9 ...and when the kernel refuses everything: missing, with the reason" \
+	pj "$WORK/o.json" '"bogus" in L[0]["counters_missing"] and "page_faults" in L[0]["counters_missing"]'
 
 # a TERM for x7-perfstat goes to the command, and the report still comes
 "$PS" --best-effort -- sh -c 'trap "exit 9" TERM; while :; do sleep 0.1; done' > "$WORK/o.json" 2> /dev/null &
@@ -235,6 +263,15 @@ SHELLS="sh dash"
 TOOLS="awk cat cp cut df grep head kill ln mkdir mktemp mountpoint mv pidof printf readlink rm rmdir sed setsid sha256sum sleep tail timeout tr wc"
 PORT=$((20000 + $$ % 3000))
 BASE_T=$WORK/b
+NC=$WORK/shim/nc
+NETSTAT=$WORK/shim/netstat
+if [ -n "$BBNC" ]; then
+	ln -s "$BBNC" "$NC"
+	ln -s "$BBNC" "$NETSTAT"
+else
+	ln -s x7nc "$NC"
+	ln -s x7nc "$NETSTAT"
+fi
 
 # one fake console: $T, a stub RetroArch and perfstat, the tools
 new_env() {
@@ -248,14 +285,13 @@ new_env() {
 			ln -s "$p" "$T/bin/$t"
 		fi
 	done
-	# BusyBox's nc and netstat (the host's nc has other options) in every
-	# mode, and its timeout: coreutils' puts what it runs in a group of its
+	# nc and netstat as the console has them (the host's nc has other
+	# options): BusyBox's own where it has nc -s, else x7nc, in every mode;
+	# and BusyBox's timeout: coreutils' puts what it runs in a group of its
 	# own, which the console's does not
-	if [ -n "$BBNC" ]; then
-		ln -s "$BBNC" "$T/bin/nc"
-		ln -s "$BBNC" "$T/bin/netstat"
-		ln -sf "$BBNC" "$T/bin/timeout"
-	fi
+	ln -s "$NC" "$T/bin/nc"
+	ln -s "$NETSTAT" "$T/bin/netstat"
+	[ -n "${BBNC:-$BB}" ] && ln -sf "${BBNC:-$BB}" "$T/bin/timeout"
 	echo rom > "$T/bench/rom.bin"
 	echo core > "$T/bench/core.so"
 	echo state > "$T/bench/rom.state"
@@ -588,10 +624,6 @@ t_misc() {
 
 # the loopback transfers need BusyBox's nc with -s
 t_transfer() {
-	if [ -z "$BBNC" ]; then
-		skip "XF (set X7_BUSYBOX_NC to a busybox with nc -s)"
-		return
-	fi
 	new_env xf
 	head -c 300000 /dev/urandom > "$T/data"
 	local sum size i p
@@ -604,7 +636,7 @@ t_transfer() {
 	local r=$!
 	for i in $(seq 50); do grep -q X7B-LISTENING "$T/out" 2> /dev/null && break; sleep 0.1; done
 	check "XF-1 --receive prints X7B-LISTENING once the port is open" grep -qx X7B-LISTENING "$T/out"
-	"$BBNC" nc 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
+	"$NC" 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
 	wait "$r"
 	check "XF-1 the file arrives, byte for byte, under its name" cmp -s "$T/data" "$T/bench/core.so"
 	check "XF-1 the JSON: name, bytes, sha256, seconds" \
@@ -616,7 +648,7 @@ t_transfer() {
 	bench --receive bad.so --port "$p" --sha256 "$(printf '0%.0s' $(seq 64))" --timeout 20 &
 	r=$!
 	for i in $(seq 50); do grep -q X7B-LISTENING "$T/out" 2> /dev/null && break; sleep 0.1; done
-	"$BBNC" nc 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
+	"$NC" 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
 	wait "$r"
 	check "XF-2 a wrong sha256: error, exit 1, the file is not kept" \
 		eval '[ ! -e "$T/bench/bad.so" ] && grep -q "sha256 mismatch" "$T/out"'
@@ -626,7 +658,7 @@ t_transfer() {
 	bench --receive short.so --port "$p" --size 10 --timeout 20 &
 	r=$!
 	for i in $(seq 50); do grep -q X7B-LISTENING "$T/out" 2> /dev/null && break; sleep 0.1; done
-	"$BBNC" nc 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
+	"$NC" 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
 	wait "$r"
 	check "XF-3 more than --size: refused, nothing stored" \
 		eval '[ ! -e "$T/bench/short.so" ] && grep -q "more than 10 bytes" "$T/out"'
@@ -649,7 +681,7 @@ t_transfer() {
 	bench --send out.bin --port "$p" --timeout 20 &
 	r=$!
 	for i in $(seq 50); do grep -q X7B-LISTENING "$T/out" 2> /dev/null && break; sleep 0.1; done
-	"$BBNC" nc 127.0.0.1 "$p" < /dev/null > "$T/got" 2> /dev/null
+	"$NC" 127.0.0.1 "$p" < /dev/null > "$T/got" 2> /dev/null
 	wait "$r"
 	check "XF-6 --send serves the file to the first connection" cmp -s "$T/data" "$T/got"
 	check "XF-6 ...and reports it" pj <(grep -v X7B-LISTENING "$T/out") 'L[0]["sent"] == "out.bin" and L[0]["bytes"] == '"$size"
@@ -663,7 +695,7 @@ t_transfer() {
 	r=$!
 	for i in $(seq 50); do grep -q X7B-LISTENING "$T/out" 2> /dev/null && break; sleep 0.1; done
 	check "XF-7 the listener is on 127.0.0.1 (the bind address), not on every interface" \
-		eval '"$BBNC" netstat -ltn | awk -v p=":$p" "\$4 ~ p { print \$4 }" | grep -qx "127.0.0.1:$p"'
+		eval '"$NETSTAT" -ltn | awk -v p=":$p" "\$4 ~ p { print \$4 }" | grep -qx "127.0.0.1:$p"'
 	wait "$r"
 }
 
@@ -743,12 +775,8 @@ t_signals() {
 
 # transfers: Ctrl-C, a port that is taken, partial files
 t_xfer_signals() {
-	if [ -z "$BBNC" ]; then
-		skip "XS (set X7_BUSYBOX_NC to a busybox with nc -s)"
-		return
-	fi
 	local st p i q listening
-	listening() { "$BBNC" netstat -ltn | awk -v p=":$1" '$4 ~ (p "$") { f = 1 } END { exit !f }'; }
+	listening() { "$NETSTAT" -ltn | awk -v p=":$1" '$4 ~ (p "$") { f = 1 } END { exit !f }'; }
 
 	for sig in INT TERM; do
 		new_env xs$sig
@@ -764,7 +792,7 @@ t_xfer_signals() {
 		bench --receive again.bin --port "$p" --size 5000 --timeout 20 &
 		q=$!
 		for i in $(seq 50); do grep -q X7B-LISTENING "$T/out" 2> /dev/null && break; sleep 0.1; done
-		"$BBNC" nc 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
+		"$NC" 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
 		wait "$q"
 		check "XS-1 ...a retry on the same port gets its file" cmp -s "$T/data" "$T/bench/again.bin"
 	done
@@ -779,7 +807,7 @@ t_xfer_signals() {
 	# a port that something else listens on: refused, not "listening"
 	new_env xsbusy
 	p=$((PORT + 13))
-	"$BBNC" nc -l -s 127.0.0.1 -p "$p" < /dev/null > /dev/null 2>&1 &
+	"$NC" -l -s 127.0.0.1 -p "$p" < /dev/null > /dev/null 2>&1 &
 	q=$!
 	for i in $(seq 30); do listening "$p" && break; sleep 0.1; done
 	bench --receive x.bin --port "$p" --timeout 5

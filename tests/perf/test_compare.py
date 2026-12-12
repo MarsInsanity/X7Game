@@ -255,7 +255,8 @@ class Cli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             j = os.path.join(d, "o.json")
             rc, _ = run_main(base, cand, "--goal", "fps:+5%", "--json", j)
-            doc = json.load(open(j))
+            with open(j) as f:
+                doc = json.load(f)
         self.assertEqual(rc, 0)
         self.assertEqual(doc["summary"]["exit"], 0)
         self.assertEqual(doc["scenes"]["x"]["fps"]["verdict"], "better")
