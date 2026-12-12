@@ -144,8 +144,22 @@ def main():
              "display-end", "system", "time", "pick-date", "pick-date2",
              "toast", "dev", "reset", "reset-sel", "about", "rename",
              "licenses", "games-back"]
+    # the dialogs (Android style, dialog.c): the page under them is dimmed
+    # by a scrim, the card in the middle is the theme's panel
+    dialogs = ("opt-home", "opt-game", "delete", "reset", "reset-sel")
     for n in names:
         L, D = load("L-" + n), load("D-" + n)
+        if n in dialogs:
+            ck("tour %s: light: the scrim dims the page, the card is the "
+               "white panel" % n,
+               sum(px_at(L, 5, 5)) < 3 * 230 and
+               px_at(L, 84, 240) == LIGHT["bg"])
+            ck("tour %s: dark: the scrim darkens the page, the card is the "
+               "dark panel" % n,
+               sum(px_at(D, 5, 5)) < sum(DARK["bg"]) and
+               px_at(D, 84, 240) == q565(0x1C, 0x1C, 0x22))
+            ck("tour %s: the two themes differ" % n, diff(L, D) > 30000)
+            continue
         ck("tour %s: light has the light page (white background)" % n,
            frac(L, LIGHT["bg"]) > 0.15 or n in ("display",))
         ck("tour %s: dark has the dark page (near black, no white page)"
@@ -457,18 +471,21 @@ def main():
     # ============================================================ R
     before = log("r.cfg.before") or ""
     gb = log("r.games.before") or ""
-    ck("reset: the confirmation asks first, Cancel is picked",
-       near(region(load("R-0-confirm"), 60, 344, 580, 380), DARK["sel"],
-            3) > 6000 and
-       near(region(load("R-0-confirm"), 60, 384, 580, 416), DARK["sel"],
-            3) < 200)
-    ck("reset: the dark theme is on while asking (the seed said so)",
-       frac(load("R-0-confirm"), DARK["bg"]) > 0.1)
+    dlg1 = re.findall(r"x7fe: dialog (.*)", log("r1.err") or "")
+    ck("reset: the confirmation asks first, Cancel is picked (an Android "
+       "dialog on its negative button: %s)" % (dlg1[:1],),
+       len(dlg1) > 0 and dlg1[0].startswith("title=[Reset all settings?] "
+                                            "rows=0 buttons=[CANCEL]") and
+       " focus=0 " in dlg1[0])
+    ck("reset: the dark theme is on while asking (the seed said so): the "
+       "card is the dark panel",
+       px_at(load("R-0-confirm"), 90, 240) == q565(0x1C, 0x1C, 0x22))
     ck("reset, cancelled: nothing changed in either settings file, no "
        "request", log("r1.cfg") == before and log("r1.games") == gb)
-    ck("reset: the second row picks Reset",
-       near(region(load("R-2-reset-picked"), 60, 384, 580, 416),
-            DARK["sel"], 3) > 6000)
+    dlg2 = re.findall(r"x7fe: dialog (.*)", log("r2.err") or "")
+    ck("reset: Right picks the Reset button (focus 1: %s)" % (dlg2[-2:],),
+       any(" focus=1 " in d for d in dlg2[1:]) or
+       (dlg2 and " focus=1 " in dlg2[-1]))
     cfg = log("r2.cfg") or ""
     ck("reset: every setting of x7-settings.cfg is gone (theme, motion, "
        "clock format, device name, developer options, the unknown "
@@ -524,12 +541,18 @@ def main():
     def light_page(img):
         return frac(img, LIGHT["bg"]) > 0.3
 
+    def dark_dialog(img):
+        # an Android dialog (dialog.c) over the dark page: the scrim, and
+        # the dark panel for the card
+        return (px_at(img, 90, 240) == q565(0x1C, 0x1C, 0x22) and
+                white_frac(img) < 0.08)
+
     h0 = load("H-0-loading-dark")
     ck("theme copy dark: the loading screen is dark (with its line)",
        frac(h0, DARK["bg"]) > 0.95 and white_frac(h0) < 0.01 and
        near(region(h0, 200, 225, 440, 255), DARK["ink2"], 24) > 50)
     ck("theme copy dark: the X7DATA question is dark",
-       dark_page(load("H-1-repair-dark")) and
+       dark_dialog(load("H-1-repair-dark")) and
        diff(load("H-1-repair-dark"), h0) > 5000)
     ck("... X7DATA says light (no theme line): light once it is read",
        light_page(load("H-2-x7data-light")))
@@ -539,7 +562,7 @@ def main():
        (log("h1.ls") or "").split() == ["theme"])
     ck("copy and X7DATA both dark: dark from the first frame to the end",
        dark_page(load("H-3-loading-dark2")) and
-       dark_page(load("H-4-repair-dark2")) and
+       dark_dialog(load("H-4-repair-dark2")) and
        dark_page(load("H-5-x7data-dark")))
     ck("... the copy is not written again (mtime still 2001: %s)" %
        (log("h2.mtime") or "").strip(),
@@ -719,8 +742,14 @@ def main():
                 load("CU-%s-systems-first-on" % T)) > 100 and
            has(log("cu_sys%s.games" % T), "snes\t*\tauto_colors\ton"))
         rc = load("CU-%s-reset-confirm" % T)
-        ck("Customization %s: the reset asks first, Cancel picked" % T,
-           near(region(rc, 60, 300, 580, 330), th["sel"], 3) > 3000)
+        dl = re.findall(r"x7fe: dialog (.*)", log("cu_sys%s.err" % T) or "")
+        ck("Customization %s: the reset asks first, Cancel picked (a "
+           "dialog on its negative button: %s)" % (T, dl[:1]),
+           len(dl) > 0 and dl[0].startswith("title=[Reset cartridge "
+                                            "colors?] rows=0 buttons=[CANCEL]")
+           and " focus=0 " in dl[0] and
+           px_at(rc, 90, 240) == (th["bg"] if T == "L" else
+                                  q565(0x1C, 0x1C, 0x22)))
         sl = load("CU-%s-settings-list" % T)
         ck("Settings list %s: Customization with its icon between Display "
            "and Security" % T,
@@ -1356,8 +1385,11 @@ def main():
         # (right to left the header is mirrored: the gap between the
         # tabs and the clock too)
         gx = (170, 200) if s.startswith("LG-ar-") else (440, 470)
+        # (the game's options are a tall Android dialog: its card covers
+        # the header's gap; the page under it is dimmed)
         if not bg_cols(img, gx[0], gx[1], 12, 38,
-                       px_at(img, gx[0] + 15, 5)) and "boot" not in s:
+                       px_at(img, gx[0] + 15, 5)) and "boot" not in s and \
+                not s.endswith(("opt-game", "options")):
             over.append(s + " (header)")
     ck("LG: nothing runs off the left edge at the hints, the tabs keep "
        "clear of the clock (%s)" % over[:6], not over)
@@ -1726,13 +1758,14 @@ def main():
         h = hint_lines("sh" + T.lower())
         want = ["[DPAD CHANGE] [B BACK] [A CHANGE]",   # the cards
                 "[DPAD CHANGE] [B BACK]",              # the brightness bar
-                "[DPAD CHANGE] [B BACK] [A CHANGE]",   # Auto-dim, Auto-sleep
-                "[B BACK]",                            # a row not there yet
-                "[DPAD CHANGE] [B BACK] [A CHANGE]",   # Reduce motion
+                "[DPAD CHANGE] [B BACK] [A CHANGE]",   # Auto-dim, Auto-sleep,
+                                                       # Reduce motion (the
+                                                       # same line: not said
+                                                       # again)
                 "[B BACK] [A CHANGE]"]                 # its radio list
         i = h.index(want[0]) if want[0] in h else -1
         ck("SH %s: the hints follow the focused row (%s)" % (T, h[-8:]),
-           i >= 0 and h[i:i + 6] == want)
+           i >= 0 and h[i:i + 4] == want)
         dim, sleep = load("SH-%s-dim" % T), load("SH-%s-sleep" % T)
         ck("SH %s: the focus moves from one choice row to the next (%d px)"
            % (T, diff(region(dim, 380, 170, 640, 260),
@@ -1764,7 +1797,7 @@ def main():
            px_at(dim, cu[0] + 4, 424) == pal["accent"])
         ck("SH %s: the D-pad's round icon is drawn in the hint line" % T,
            region(load("SH-%s-cards" % T), 300, 448, 640, 472) !=
-           region(load("SH-%s-disabled" % T), 300, 448, 640, 472))
+           region(load("SH-%s-sleep" % T), 300, 448, 640, 472))
     ck("Right on the last choice (5 min) goes round to the first: Never, "
        "asked of x7-hwmon (%r)" % (log("sh_wrap_r.req"),),
        "dim_after_s=0" in (log("sh_wrap_r.req") or "") and
@@ -1802,7 +1835,7 @@ def main():
         ck("EG %s: five presses on X7 Game version open it; the row says "
            "nothing about A (%s)" % (T, h[max(0, i - 2):i + 1]),
            "x7fe: egg open" in e and i >= 2 and
-           h[i - 2:i] == ["[B BACK] [A OPEN]", "[B BACK]"])
+           h[i - 2:i] == ["[DPAD MOVE] [B BACK] [A OPEN]", "[B BACK]"])
         says = re.findall(r"egg say (\d)", e)
         ck("EG %s: it speaks: Ow, the player, Not right now, then Ok! "
            "Fine! (%s)" % (T, says), says == ["1", "2", "3", "4"])

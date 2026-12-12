@@ -19,6 +19,7 @@
 
 #include "app.h"
 #include "batpage.h"
+#include "dialog.h"
 #include "battery.h"
 #include "emptyhome.h"
 #include "frametime.h"
@@ -315,29 +316,58 @@ static void draw_letter_badge(void)
 }
 
 /* the repair panel's geometry */
-#define PANEL_X	90
-#define PANEL_Y	145
-#define PANEL_W	460
-#define PANEL_H	210
+/* the X7DATA repair question, x7-browser's repair_prompt() text: an Android
+ * dialog (dialog.h) with NOT NOW and REPAIR, REPAIR focused first (a check
+ * deletes nothing the user made); A repairs, B is not now */
+static struct dlg rep_dlg;
+static char rep_msg[900];
+static int rep_ready;
 
-/* the X7DATA repair panel, x7-browser's repair_prompt() text: two
- * paragraphs, wrapped to the panel; it grows down for a longer language */
-#define REPAIR_W	420
+static void rep_make(void)
+{
+	if (rep_ready)
+		return;
+	snprintf(rep_msg, sizeof(rep_msg), "%s\n%s",
+		 T("X7DATA (your games and saves) was not closed cleanly last "
+		   "time, for example because the battery ran out or the "
+		   "console hung. It may be damaged, and games may then fail "
+		   "to save."),
+		 T("Check and repair it now? It takes about a minute on a big "
+		   "card."));
+	dlg_begin(&rep_dlg, NULL, rep_msg, 0);
+	dlg_button(&rep_dlg, T("NOT NOW"));
+	dlg_button(&rep_dlg, T("REPAIR"));
+	dlg_default_focus(&rep_dlg);
+	rep_ready = 1;
+}
+
+int repair_key(int k)
+{
+	int r;
+
+	rep_make();
+	r = dlg_key(&rep_dlg, k);
+	ui_seq++;
+	if (r == DLG_CANCEL || (r == DLG_PRESS && rep_dlg.pick == 0)) {
+		rep_ready = 0;
+		return 2;
+	}
+	if (r == DLG_PRESS) {
+		rep_ready = 0;
+		return 1;
+	}
+	return 0;
+}
+
 static void draw_repair(void)
 {
-	const char *p1 = T("X7DATA (your games and saves) was not closed "
-			   "cleanly last time, for example because the battery "
-			   "ran out or the console hung. It may be damaged, "
-			   "and games may then fail to save.");
-	const char *p2 = T("Check and repair it now? It takes about a minute "
-			   "on a big card.");
-	int n = gfx_text_nlines(15, REPAIR_W, p1) +
-		gfx_text_nlines(15, REPAIR_W, p2) + 1;
-	int h = 20 + 22 * n + 24, y;
+	const char *const *l, *const *n;
+	int k;
 
-	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, h > PANEL_H ? h : PANEL_H);
-	y = gfx_text_para(110, 165, 15, 22, REPAIR_W, C_INK, p1);
-	gfx_text_para(110, y + 22, 15, 22, REPAIR_W, C_INK, p2);
+	rep_make();
+	dlg_draw(&rep_dlg);
+	k = dlg_hints(&rep_dlg, &l, &n);
+	draw_hints(l, n, k);
 }
 
 /* the empty states: where the games go (emptyhome.c) */
@@ -361,14 +391,8 @@ void draw_ui(int textvis)
 		"A" };
 	static const char *const game_labels[] = { N_("SEARCH"), N_("OPTIONS"),
 		N_("BACK"), N_("PLAY") };
-	static const char *const opt_letters[] = { "B", "A" };
-	static const char *const opt_labels[] = { N_("CLOSE"), N_("SELECT") };
-	static const char *const del_letters[] = { "B", "A" };
-	static const char *const del_labels[] = { N_("CANCEL"), N_("SELECT") };
 	static const char *const res_letters[] = { "B", "A" };
 	static const char *const res_labels[] = { N_("KEYBOARD"), N_("OPEN") };
-	static const char *const rep_letters[] = { "B", "A" };
-	static const char *const rep_labels[] = { N_("NOT NOW"), N_("REPAIR") };
 	const struct gsystem *s;
 	char buf[160];
 
@@ -432,13 +456,10 @@ void draw_ui(int textvis)
 	}
 
 	/* the hint groups: the panels and the static pages replace them */
-	if (panel == 1)
-		draw_hints(opt_letters, opt_labels, 2);
-	else if (panel == 2)
-		draw_hints(del_letters, del_labels, 2);
-	else if (repair_open)
-		draw_hints(rep_letters, rep_labels, 2);
-	else if (state == ST_SEARCH) {
+	/* (the dialogs draw their own hints, over their scrim) */
+	if (panel == 1 || panel == 2 || repair_open) {
+		/* none here */
+	} else if (state == ST_SEARCH) {
 		const char *const *kl, *const *kn;
 		int nk = search_hints(&kl, &kn);
 

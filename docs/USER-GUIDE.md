@@ -420,7 +420,6 @@ Up/Down moves, **A** opens a row, **B** goes back one level.
 | **Screen brightness** | A 0–100% slider (steps of 5%). FN + VOL± works too, and the slider follows it. |
 | **Auto-dim** | After no button press for a while, the screen dims: Never, 30 s, 1 min (the default), 2 min or 5 min. |
 | **Auto-sleep** | After idle time, the console **turns itself off**: Never (the default), 1, 3, 5, 10 or 30 min. |
-| **Blue light care**, **Reading mode**, **Color profiles** | Greyed out — not available yet. |
 | **Reduce motion** | Off ("Everything moves as designed"), Mild ("Pages open and models switch instantly": pages and systems open and close at once, with no console turning into its cartridges; in the list views the model on the shelf changes to the next pick at once instead of spinning; the models still float gently, the tabs still slide) or Max ("No animation"). |
 
 ### Customization
@@ -439,8 +438,6 @@ You can also change one game's cartridge color from its X options panel
 | Row | What it does |
 |---|---|
 | **Languages** | The console's language, applied at once: English, Portuguese (Brazil), Chinese (Simplified), Russian, German, Italian, French, Spanish, Japanese, Arabic (العربية). In Arabic the screens are laid out right to left, as on a phone: lists and tabs start at the right, and the D-pad's Left and Right move the way the arrows on the screen point, so Right on a slider makes it smaller. The L and R buttons keep their sides. |
-| **Buttons** | Greyed out — not available yet. |
-| **System profiles** | Greyed out — not available yet. |
 | **Time & date** | Sets the clock (see below). |
 | **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report** and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |

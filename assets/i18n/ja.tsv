@@ -15,12 +15,16 @@
 %d games	%d 個のゲーム
 %d h ago	%d 時間前
 %d kernel threads	カーネルスレッド %d 個
+%d mAh	%d mAh
+%d MHz	%d MHz
 %d min ago	%d 分前
 %d old save state deleted: %s freed	古いステートセーブを %d 個削除しました：%s 解放
 %d processes	プロセス %d 個
 %d save states	%d 個のステートセーブ
 %d saves	%d 個のセーブ
+%d%% now	現在 %d%%
 %d%% used - %s free	使用 %d%% - 空き %s
+%d-bit	%d ビット
 %d.%d / 5	%d.%d / 5
 %d:%02d:%02d AM	午前%d:%02d:%02d
 %d:%02d:%02d PM	午後%d:%02d:%02d
@@ -28,6 +32,7 @@
 %d:%02dPM	午後%d:%02d
 %dh %02dm	%d 時間 %02d 分
 %dm	%d 分
+%s free	空き %s
 %s of %s	%s / %s
 %s RAM - %s free	RAM %s - 空き %s
 %s used	%s 使用中
@@ -77,6 +82,7 @@ An emulator is running: RetroArch settings not reset	エミュレーターが実
 App	アプリ
 Applications	アプリ
 Apps	アプリ
+Architecture	アーキテクチャ
 At %d%%	%d%% で
 Attribution	著作権表示
 Auto	自動
@@ -147,10 +153,12 @@ Clear	消去
 Clear the cache	キャッシュを消去
 Clear the cache?	キャッシュを消去しますか？
 Click	カチャ
+Clock speed	クロック周波数
 CLOSE	閉じる
 Clunk	ガコン
 Coin	コイン
 Collect	アイテム取得
+Color depth	色深度
 Color profiles	カラープロファイル
 Colors	カラー
 Coming soon	近日公開
@@ -162,6 +170,7 @@ Controller daemon	コントローラーデーモン
 Controls	操作
 Copy each game into the folder for its system on the SD card.	各ゲームを SD カード上のそのシステムのフォルダーにコピーしてください。
 Copy these files into %s on the card:	次をカードの %s にコピー：
+Cores	コア数
 Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
 Could not create the bug report	バグレポートを作成できませんでした
 Could not delete %s	%sを削除できませんでした
@@ -184,6 +193,7 @@ Could not start the app.	アプリを起動できませんでした。
 Could not start the emulator.	エミュレーターを起動できませんでした。
 Could not start the port.	移植版を起動できませんでした。
 Counting...	計算中...
+CPU	CPU
 Crack	バキッ
 Crash!	ぶつかった！
 Create bug report	バグレポートを作成
@@ -227,6 +237,7 @@ Deleting...	削除中...
 Developer	開発元
 Developer options	開発者向けオプション
 Developer options are off	開発者向けオプションはオフです
+Device facts	デバイス情報
 Device lock, child mode	デバイスロック、子供モード
 Device name	デバイス名
 Dial	ダイヤル
@@ -474,6 +485,7 @@ Reset cartridge colors?	カートリッジの色をリセットしますか？
 Reset RetroArch settings	RetroArch の設定をリセット
 Reset RetroArch settings?	RetroArch の設定をリセットしますか？
 Reset, but not everything could be saved	リセットしましたが、すべてを保存できませんでした
+Resolution	解像度
 RESULTS	結果
 RetroArch menu	RetroArch メニュー
 RetroArch settings reset	RetroArch の設定をリセットしました
@@ -540,6 +552,7 @@ Show the system messages while starting and stopping	起動・終了時にシス
 Shutter	シャッター
 Silent while the console's volume is 0	本体の音量が 0 の間は鳴りません
 Size	サイズ
+size, resolution	サイズ、解像度
 Size: %.1f MB	サイズ：%.1f MB
 Size: %lld KB	サイズ：%lld KB
 Size: ?	サイズ：？
@@ -579,6 +592,7 @@ Systems	システム
 Systems view	システムの表示
 Systems view, Games view	システムの表示、ゲームの表示
 Teal	ティール
+TF card	TFカード
 That name cannot be used	その名前は使えません
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	アプリがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	アプリがエラー %d で終了しました。ログ：/share/system/logs/last-game.log

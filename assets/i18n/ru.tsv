@@ -15,12 +15,16 @@
 %d games	%d игра | %d игры | %d игр
 %d h ago	%d ч назад
 %d kernel threads	%d поток ядра | %d потока ядра | %d потоков ядра
+%d mAh	%d мА·ч
+%d MHz	%d МГц
 %d min ago	%d мин назад
 %d old save state deleted: %s freed	Удалено %d старое состояние: освобождено %s | Удалено %d старых состояния: освобождено %s | Удалено %d старых состояний: освобождено %s
 %d processes	%d процесс | %d процесса | %d процессов
 %d save states	%d состояние | %d состояния | %d состояний
 %d saves	%d сохранение | %d сохранения | %d сохранений
+%d%% now	%d%% сейчас
 %d%% used - %s free	%d%% занято - %s свободно
+%d-bit	%d бит
 %d.%d / 5	%d.%d / 5
 %d:%02d:%02d AM	%d:%02d:%02d ДП
 %d:%02d:%02d PM	%d:%02d:%02d ПП
@@ -28,6 +32,7 @@
 %d:%02dPM	%d:%02d ПП
 %dh %02dm	%d ч %02d мин
 %dm	%d мин
+%s free	свободно %s
 %s of %s	%s из %s
 %s RAM - %s free	%s ОЗУ - свободно %s
 %s used	%s занято
@@ -77,6 +82,7 @@ An emulator is running: RetroArch settings not reset	Запущен эмулят
 App	Приложение
 Applications	Приложения
 Apps	Приложения
+Architecture	Архитектура
 At %d%%	При %d%%
 Attribution	Атрибуция
 Auto	Авто
@@ -147,10 +153,12 @@ Clear	Очистить
 Clear the cache	Очистить кэш
 Clear the cache?	Очистить кэш?
 Click	Клик
+Clock speed	Тактовая частота
 CLOSE	ЗАКРЫТЬ
 Clunk	Бряк
 Coin	Монета
 Collect	Сбор
+Color depth	Глубина цвета
 Color profiles	Профили цвета
 Colors	Цвета
 Coming soon	Скоро
@@ -162,6 +170,7 @@ Controller daemon	Служба контроллера
 Controls	Управление
 Copy each game into the folder for its system on the SD card.	Скопируйте каждую игру в папку её системы на SD-карте.
 Copy these files into %s on the card:	Скопируйте эти файлы в %s на карте:
+Cores	Ядра
 Could not clear everything: %s freed	Не удалось очистить всё: освобождено %s
 Could not create the bug report	Не удалось создать отчёт об ошибке
 Could not delete %s	Не удалось удалить %s
@@ -184,6 +193,7 @@ Could not start the app.	Не удалось запустить приложен
 Could not start the emulator.	Не удалось запустить эмулятор.
 Could not start the port.	Не удалось запустить порт.
 Counting...	Подсчёт...
+CPU	Процессор
 Crack	Треск
 Crash!	Авария!
 Create bug report	Создать отчёт об ошибке
@@ -227,6 +237,7 @@ Deleting...	Удаление...
 Developer	Разработчик
 Developer options	Для разработчиков
 Developer options are off	Для разработчиков отключено
+Device facts	Характеристики устройства
 Device lock, child mode	Блокировка устройства, детский режим
 Device name	Имя устройства
 Dial	Колёсико
@@ -340,7 +351,7 @@ Lock at start-up	Блокировать при запуске
 Low-battery warning	Предупреждение о разряде
 Max	Максимум
 MB	МБ
-Memory	Оперативная память
+Memory	ОЗУ
 Mild	Слабо
 Minute	Минута
 Model	Модель
@@ -474,6 +485,7 @@ Reset cartridge colors?	Сбросить цвета картриджа?
 Reset RetroArch settings	Сбросить настройки RetroArch
 Reset RetroArch settings?	Сбросить настройки RetroArch?
 Reset, but not everything could be saved	Сброшено, но не всё удалось сохранить
+Resolution	Разрешение
 RESULTS	РЕЗУЛЬТАТЫ
 RetroArch menu	Меню RetroArch
 RetroArch settings reset	Настройки RetroArch сброшены
@@ -540,6 +552,7 @@ Show the system messages while starting and stopping	Показывать сис
 Shutter	Затвор
 Silent while the console's volume is 0	Без звука, пока громкость консоли 0
 Size	Размер
+size, resolution	размер, пиксели
 Size: %.1f MB	Размер: %.1f МБ
 Size: %lld KB	Размер: %lld КБ
 Size: ?	Размер: ?
@@ -579,6 +592,7 @@ Systems	Системы
 Systems view	Вид систем
 Systems view, Games view	Вид систем, вид игр
 Teal	Бирюзовый
+TF card	Карта TF
 That name cannot be used	Это имя использовать нельзя
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Приложение аварийно завершилось (сигнал %d). Журнал: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Приложение остановилось с ошибкой %d. Журнал: /share/system/logs/last-game.log

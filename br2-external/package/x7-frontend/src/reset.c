@@ -23,6 +23,7 @@
 #include "apps.h"
 #include "colors.h"
 #include "custpage.h"
+#include "dialog.h"
 #include "devopts.h"
 #include "display.h"
 #include "frametime.h"
@@ -38,17 +39,6 @@
 #include "sysconf.h"
 #include "theme.h"
 #include "ui.h"
-
-#define PANEL_X		60
-#define PANEL_Y		76
-#define PANEL_W		520
-#define PANEL_H		352
-#define ROW_Y(i)	(PANEL_Y + PANEL_H - 80 + (i) * 36)	/* Cancel,
-								   Reset */
-#define TEXT_X		84
-#define TEXT_W		470
-
-static int sel;			/* 0 Cancel, 1 Reset */
 
 /* ------------------------------------------------------------ the reset */
 
@@ -82,83 +72,32 @@ static int do_reset(void)
 
 /* ------------------------------------------------------- the confirmation */
 
-/* The paragraph s on lines of at most w px at size 15, the first at x,
- * the others indented; the lines go at y, y + 22 ... Returns the y below.
- */
-static int wrap(const char *s, int x, int y, int w, int indent)
-{
-	char line[200];
-	int first = 1;
+/* An Android dialog (dialog.h) over the Settings page: CANCEL (focused
+ * first: a reset is destructive) and RESET ALL SETTINGS */
+static struct dlg dlg;
+static char msg[1400];
 
-	while (*s) {
-		const char *next;
-		size_t n = gfx_text_line(15, first ? w : w - indent, s, &next);
-
-		if (n >= sizeof(line))
-			n = sizeof(line) - 1;
-		memcpy(line, s, n);
-		line[n] = 0;
-		rtl_text_start(x + (first ? 0 : indent), y, 15, C_INK, line);
-		y += 22;
-		first = 0;
-		s = next;
-	}
-	return y;
-}
 static void reset_draw(struct page *p)
 {
-	static const char *const rows[2] = { N_("Cancel"),
-					     N_("Reset all settings") };
-	int y, i;
-
-	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
-	rtl_text_start(TEXT_X, PANEL_Y + 16, 20, C_INK,
-		       T("Reset all settings?"));
-	y = PANEL_Y + 52;
-	y = wrap(T("This puts these back to what they were when the console "
-		 "was new:"), TEXT_X, y, TEXT_W, 0);
-	y = wrap(T("- the system settings: theme, reduce motion, clock "
-		 "format, device name and the rest of x7-settings.cfg"),
-		 TEXT_X, y + 4, TEXT_W, 12);
-	y = wrap(T("- the per-game choices: emulators and cartridge colors"),
-		 TEXT_X, y, TEXT_W, 12);
-	y = wrap(T("- the display settings: brightness, auto-dim and "
-		 "auto-sleep"), TEXT_X, y, TEXT_W, 12);
-	wrap(T("Games, saves, save states, screenshots and the emulators' "
-	     "own settings are not touched."), TEXT_X, y + 8, TEXT_W, 0);
-	for (i = 0; i < 2; i++) {
-		int ry = ROW_Y(i);
-
-		if (i == sel) {
-			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
-				       C_SEL);
-			rtl_text_start(TEXT_X, ry + 7, 16, C_ACCENT,
-				       T(rows[i]));
-		} else {
-			rtl_text_start(TEXT_X, ry + 7, 16, C_INK, T(rows[i]));
-		}
-	}
+	dlg_draw(&dlg);
 }
 
 static int reset_key(struct page *p, int k)
 {
-	if (k == K_UP || k == K_DOWN) {
-		sel = k == K_DOWN;
-		return 1;
-	}
-	if (k != K_A)
-		return 0;	/* B cancels, like the Cancel row */
-	/* the press on the row; the page carries it as it closes */
-	ripple_press(PANEL_X + 16, ROW_Y(sel), PANEL_W - 32, 30, 10, C_INK, 0,
-		     480);
-	if (sel) {
-		int bad = do_reset();
+	switch (dlg_key(&dlg, k)) {
+	case DLG_CANCEL:
+		return 0;	/* B closes the page, like CANCEL */
+	case DLG_PRESS:
+		if (dlg.pick == 1) {
+			int bad = do_reset();
 
-		nav_pop();
-		set_toast(bad ? T("Reset, but not everything could be saved") :
-				T("Settings reset"));
-	} else {
-		nav_pop();
+			nav_pop();
+			set_toast(bad ? T("Reset, but not everything could be "
+					  "saved") : T("Settings reset"));
+		} else {
+			nav_pop();
+		}
+		return 1;
 	}
 	return 1;
 }
@@ -166,12 +105,7 @@ static int reset_key(struct page *p, int k)
 static int reset_hints(struct page *p, const char *const **letters,
 		       const char *const **labels)
 {
-	static const char *const l[] = { "B", "A" };
-	static const char *const n[] = { N_("CANCEL"), N_("SELECT") };
-
-	*letters = l;
-	*labels = n;
-	return 2;
+	return dlg_hints(&dlg, letters, labels);
 }
 
 static const struct page_def pd_reset = {
@@ -179,10 +113,27 @@ static const struct page_def pd_reset = {
 	.key = reset_key,
 	.draw = reset_draw,
 	.hints = reset_hints,
+	.anim = nav_dialog_anim,
+	.flags = PF_DIALOG,
 };
 
 void reset_open(void)
 {
-	sel = 0;		/* Cancel is picked first */
+	/* the text is made now (the language does not change under it): the
+	 * paragraph, the three things it puts back, what it leaves alone */
+	snprintf(msg, sizeof(msg), "%s\n%s\n%s\n%s\n%s",
+		 T("This puts these back to what they were when the console "
+		   "was new:"),
+		 T("- the system settings: theme, reduce motion, clock "
+		   "format, device name and the rest of x7-settings.cfg"),
+		 T("- the per-game choices: emulators and cartridge colors"),
+		 T("- the display settings: brightness, auto-dim and "
+		   "auto-sleep"),
+		 T("Games, saves, save states, screenshots and the emulators' "
+		   "own settings are not touched."));
+	dlg_begin(&dlg, T("Reset all settings?"), msg, DLG_DESTRUCTIVE);
+	dlg_button(&dlg, T("Cancel"));		/* picked first */
+	dlg_button(&dlg, T("Reset all settings"));
+	dlg_default_focus(&dlg);
 	nav_push(&pd_reset, NULL);
 }

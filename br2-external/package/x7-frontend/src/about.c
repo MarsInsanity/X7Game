@@ -8,6 +8,11 @@
  * seventh one unlocks the Developer options (dev_options=1 in the system
  * settings), the way Android does it, with a countdown on the way.
  *
+ * The top of the page is aboutcards.c's: the banner and "Device facts", a
+ * row of five cards (CPU, Memory, Storage, Display, Battery). Both are rows
+ * of the list, so they scroll up out of view as the list is walked down and
+ * come back with Up; the page opens on the cards, A on one opens its page.
+ *
  * Right to left (docs/RTL-PLAN.md 2.4) the list mirrors itself (wlist.c);
  * on the Device name page the label and the placeholder are at the right
  * and the name typed follows its own direction, as Search's query does.
@@ -18,6 +23,7 @@
 #include <string.h>
 
 #include "about.h"
+#include "aboutcards.h"
 #include "egg.h"
 #include "app.h"
 #include "gfx.h"
@@ -36,7 +42,10 @@ enum {
 	A_NAME = 1, A_MODEL, A_VERSION, A_KERNEL, A_UPTIME, A_BUILD,
 	A_BAT, A_CHG, A_DUSED, A_DFREE, A_DTOTAL, A_SD, A_SDSIZE,
 	A_SDNAME, A_SDMAKER, A_RAM, A_LIC, A_ATTR,
+	A_FACTS,		/* the Device facts cards */
 };
+
+static int card_sel;		/* the card picked (kept over a rebuild) */
 
 #define BUILD_TAPS	7	/* presses of A on Build number that unlock */
 #define COUNT_FROM	4	/* steps left when the countdown shows */
@@ -95,6 +104,18 @@ static void trace_rows(const struct wlist *l)
 }
 #endif
 
+/* the card picked, as the list holds it now: read before the rows are
+ * made again (a press and the next press can come before the animation
+ * hook has seen the first) */
+static void card_sync(const struct wlist *l)
+{
+	int i;
+
+	for (i = 0; i < l->n; i++)
+		if (l->rows[i].kind == W_STRIP)
+			card_sel = l->rows[i].pos;
+}
+
 static void about_build(struct page *p)
 {
 	struct sys_battery bat;
@@ -104,15 +125,23 @@ static void about_build(struct page *p)
 	int fresh = !p->built;
 	struct wlist *l = &p->wl;
 
+	if (!fresh)
+		card_sync(l);
 	if (fresh) {
 		taps = 0;
 		vtaps = 0;
+		card_sel = 0;
 		sysinfo_model(a_model, sizeof(a_model));
 		sysinfo_version(a_version, sizeof(a_version));
 		sysinfo_kernel(a_kernel, sizeof(a_kernel));
 		sysinfo_build(a_build, sizeof(a_build));
 	}
 	wl_begin(l, l->view_top);
+	/* the banner and the cards, read again with the rest every second */
+	aboutcards_fill();
+	wl_hero(l, ABOUT_HERO_H, aboutcards_hero);
+	wl_section(l, T("Device facts"));
+	wl_strip(l, A_FACTS, ABOUT_STRIP_H, FACT_N, card_sel, aboutcards_strip);
 	wl_row(l, A_NAME, T("Device name"), NULL, sysconf_device_name(),
 	       WF_CHEVRON);
 	wl_info(l, A_MODEL, T("Model"), a_model);
@@ -181,6 +210,9 @@ static void about_act(struct page *p, int ev, int id)
 	if (id != A_VERSION)
 		vtaps = 0;
 	switch (id) {
+	case A_FACTS:
+		aboutcards_open(p->wl.rows[p->wl.focus].pos);
+		break;
 	case A_VERSION:
 		if (++vtaps >= EGG_TAPS) {
 			vtaps = 0;
@@ -202,10 +234,28 @@ static void about_act(struct page *p, int ev, int id)
 	}
 }
 
+/* the cards slide to the one picked (the list scrolls as it does); the
+ * pick is kept for the next build */
+static int about_anim(struct page *p, double dt)
+{
+	int moving = wl_tick(&p->wl, dt);
+
+	card_sync(&p->wl);
+	return aboutcards_anim(card_sel, dt) | moving;
+}
+
+static void about_leave(struct page *p)
+{
+	(void)p;
+	aboutcards_leave();
+}
+
 const struct page_def pd_about = {
 	.name = N_("About handheld"),
 	.build = about_build,
 	.act = about_act,
+	.anim = about_anim,
+	.leave = about_leave,
 	.tick_ms = 1000,
 };
 

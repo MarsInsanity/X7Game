@@ -360,6 +360,25 @@ in the accent colour.
 - The image has no SVG library, so convert them to bitmaps when building,
   not on the console.
 
+**Hidden for now (the owner's call, 2026-12-12):** the five greyed "Coming
+soon" rows of the Settings pages are not shown. They are still in the code,
+behind one compile-time switch, **`X7_SOON`** (off by default; build with
+`-DX7_SOON`, e.g. `CFLAGS=-DX7_SOON`, to bring them back, nothing else
+changes):
+- Settings > Display (`dispage.c`): **Blue light care**, **Reading mode**,
+  **Color profiles** (between Auto-sleep and Reduce motion);
+- Settings > System (`syspage.c`): **Buttons**, **System profiles** (between
+  Languages and Time & date).
+
+Their ids (`D_BLUE`, `D_READ`, `D_COLOR`, `Y_BUTTONS`, `Y_PROFILES`) and
+their strings stay; `tools/i18n/extract.py` reads both sides of an
+`#ifdef`, so the translation keys stay in the TSVs. The test walks assume
+the rows are hidden (Display: Reduce motion is the fifth row; System:
+Time & date the second): with `X7_SOON` they need their step counts back
+(tests/frontend: scenarios*.sh, g4pages.sh, colors.sh, views.sh, hide.sh,
+rtlwalks.sh, pgcheck*.py). The test demo row in `widgetdemo.c` is
+unaffected.
+
 ## 8. Ask the owner first
 
 None of these has been decided:

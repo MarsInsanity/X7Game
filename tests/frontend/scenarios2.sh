@@ -36,8 +36,8 @@ run2() {
 # ------------------------------------------------- the tours, both themes
 # every main page and panel, in both themes: the same keys, the names
 # differ (@ is L- or D-)
-TOUR_GAMES='w300,s@home,X,w100,s@opt-home,B,w100,ST,w100,s@search,B,w300,A,w1300,s@game,R2,w100,s@badge,w900,X,w100,s@opt-game,D,D,D,A,w200,s@colour,B,w200,X,w100,D,D,D,D,A,w100,s@delete,B,w300,B,w300,B,w1500,s@home2,'
-TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,D,A,w500,s@display,D,D,D,D,D,D,D,w500,s@display-end,B,w500,D,D,D,D,A,w500,s@system,D,D,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,D,w100,s@reset-sel,B,w500,B,w500,D,A,w500,s@about,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
+TOUR_GAMES='w300,s@home,X,w300,s@opt-home,B,w100,ST,w100,s@search,B,w300,A,w1300,s@game,R2,w100,s@badge,w900,X,w300,s@opt-game,D,D,D,A,w200,s@colour,B,w200,X,w300,D,D,D,D,A,w300,s@delete,B,w300,B,w300,B,w1500,s@home2,'
+TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,D,A,w500,s@display,D,D,D,D,w500,s@display-end,B,w500,D,D,D,D,A,w500,s@system,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,R,w100,s@reset-sel,B,w500,B,w500,D,A,w500,s@about,D,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
 echo "== T: the tours, light and dark =="
 fresh
 cfg_add dev_options=1
@@ -123,7 +123,7 @@ run2 b8 "$DISP,D,R,R,R,R,R,R,w100,sB-15-asked-80,Wconsume,w300,Wstate=brightness
 cp "$PGROOT/run/x7-display.req" "$LOG/b8.req"
 # the same after Reset all settings (it asks 153 by request)
 fresh; state brightness=132 dim_after_s=60 off_after_s=0 dimmed=0
-run2 b9 "R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w500,Wconsume,B,w500,U,U,U,U,A,w500,Wstate=brightness=108;dim_after_s=60;off_after_s=0;dimmed=0,w600,D,w100,sB-18-fn-vol-40-after-reset,q"
+run2 b9 "R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500,D,D,A,w500,R,A,w500,Wconsume,B,w500,U,U,U,U,A,w500,Wstate=brightness=108;dim_after_s=60;off_after_s=0;dimmed=0,w600,D,w100,sB-18-fn-vol-40-after-reset,q"
 
 # ------------------------------------------------------- M: Reduce motion
 echo "== M: Reduce motion Off, Mild, Max =="
@@ -146,13 +146,13 @@ for lv in 0 1 2; do
 done
 echo "== M: the Display page's Reduce motion row saves it, lists it =="
 fresh
-run2 m9 "$DISP,D,D,D,D,D,D,D,R,w100,sM-row-mild,R,w100,sM-row-max,A,w500,sM-row-list,U,A,w500,q"
+run2 m9 "$DISP,D,D,D,D,R,w100,sM-row-mild,R,w100,sM-row-max,A,w500,sM-row-list,U,A,w500,q"
 cp "$PGROOT/$CFG" "$LOG/m9.cfg"
 
 # --------------------------------------------------------- C: the clock
 echo "== C: Time & date, the pickers, the clock file =="
 SYSTEM='R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500'
-TIME="$SYSTEM,D,D,D,A,w500"
+TIME="$SYSTEM,D,A,w500"
 fresh
 # the header clock is off by default (no clock battery): on here, to see
 # it follow the 24-hour toggle
@@ -176,10 +176,10 @@ cfg_add language=de
 run2 ck_detog "$TIME,D,D,A,w300,q"
 cp "$PGROOT/$CFG" "$LOG/ck_detog.cfg"
 fresh
-run2 ck_switch "$SYSTEM,A,w600,D,D,D,D,A,w900,D,D,D,A,w500,q"
+run2 ck_switch "$SYSTEM,A,w600,D,D,D,D,A,w900,D,A,w500,q"
 fresh
 cfg_add language=ru clock_24h=0
-run2 ck_reset "$SYSTEM,D,D,D,D,A,w500,D,A,w900,q"
+run2 ck_reset "$SYSTEM,D,D,A,w500,R,A,w900,q"
 cp "$PGROOT/$CFG" "$LOG/ck_reset.cfg"
 fresh
 # the 12-hour clock (the default): hour 10 + 5 = 3, minute 11 - 11 = 0, PM
@@ -210,11 +210,11 @@ run2 c9 "$TIME,A,w300,D,w100,D,w100,sC-23-year-2037,U,w100,q"
 echo "== C: the Developer options page =="
 fresh
 cfg_add dev_options=1
-run2 d1 "$SYSTEM,D,D,D,D,A,w500,sV-0-dev,A,w1300,sV-1-frametime,B,w500,D,w100,sV-2-back,q"
+run2 d1 "$SYSTEM,D,D,A,w500,sV-0-dev,A,w1300,sV-1-frametime,B,w500,D,w100,sV-2-back,q"
 cp "$PGROOT/$CFG" "$LOG/d1.cfg"
 fresh
 cfg_add dev_options=1 dev_frametime=1
-run2 d2 "$SYSTEM,D,D,D,D,A,w500,D,D,D,D,A,w600,sV-3-off,q"
+run2 d2 "$SYSTEM,D,D,A,w500,D,D,D,D,A,w600,sV-3-off,q"
 cp "$PGROOT/$CFG" "$LOG/d2.cfg"
 # the readout's update once a second redraws its own rows, not the frame:
 # Home (floating) and the Settings list; the same with every frame full
@@ -229,7 +229,7 @@ run2 d4 "${FTRUN//readout/readout-full}" X7FE_FULLDIRTY=1
 
 # ------------------------------------- DV: the system's developer options
 echo "== DV: USB debug shell, boot text, bug report =="
-DEV="$SYSTEM,D,D,D,D,A,w500"
+DEV="$SYSTEM,D,D,A,w500"
 DVFILE=boot/x7game/devopts
 # a file as a PC editor may leave it (blanks, CR, a line of another kind):
 # read as the system reads it; the switches rewrite it whole
@@ -283,12 +283,12 @@ run2 dvnorun "$DEV,D,D,D,A,w400,q" X7FE_FAKE_BUGREPORT="$PGROOT/run/missing"
 fresh
 cfg_add dev_options=1
 printf 'usb_shell=off\nboot_console=on\n' >"$PGROOT/$DVFILE"
-run2 dvreset "$SYSTEM,D,D,D,D,D,A,w500,D,w100,A,w500,q"
+run2 dvreset "$SYSTEM,D,D,D,A,w500,R,w100,A,w500,q"
 test -e "$PGROOT/$DVFILE" && cp "$PGROOT/$DVFILE" "$LOG/dvreset.devopts"
 fresh
 cfg_add dev_options=1
 printf 'usb_shell=on\nboot_console=on\n' >"$PGROOT/$DVFILE"
-run2 dvreset2 "$SYSTEM,D,D,D,D,D,A,w500,D,w100,A,w500,q"
+run2 dvreset2 "$SYSTEM,D,D,D,A,w500,R,w100,A,w500,q"
 test -e "$PGROOT/$DVFILE" && cp "$PGROOT/$DVFILE" "$LOG/dvreset2.devopts"
 
 # --------------------------------------------------------- R: the reset
@@ -302,12 +302,12 @@ reset_seed() {
 }
 reset_seed
 # Cancel is picked first: A on it changes nothing; B too
-run2 r1 "$SYSTEM,D,D,D,D,D,A,w500,sR-0-confirm,A,w500,sR-1-cancelled,A,w500,B,w500,q"
+run2 r1 "$SYSTEM,D,D,D,A,w500,sR-0-confirm,A,w500,sR-1-cancelled,A,w500,B,w500,q"
 cp "$PGROOT/$CFG" "$LOG/r1.cfg"
 cp "$PGROOT/$GAMESCFG" "$LOG/r1.games"
 test ! -e "$PGROOT/run/x7-display.req" || { echo "FAIL: a cancelled reset sent a request"; fail=1; }
 reset_seed
-run2 r2 "$SYSTEM,D,D,D,D,D,A,w500,D,w100,sR-2-reset-picked,A,w500,sR-3-after,B,w500,sR-4-list,q"
+run2 r2 "$SYSTEM,D,D,D,A,w500,R,w100,sR-2-reset-picked,A,w500,sR-3-after,B,w500,sR-4-list,q"
 cp "$PGROOT/$CFG" "$LOG/r2.cfg"
 cp "$PGROOT/$GAMESCFG" "$LOG/r2.games"
 cp "$PGROOT/run/x7-display.req" "$LOG/r2.req"
@@ -409,7 +409,7 @@ cp "$PGROOT/$GAMESCFG" "$LOG/cu.games.before"
 run2 cu_cancel "R1,w500,R1,w600,D,D,D,D,D,A,w500,D,A,w500,D,A,w500,sCU-L-reset-cancel-picked,A,w500,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_cancel.games"
 fresh; labels; games_cfg "$RSEED"
-run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,D,D,A,w500,D,A,w500,D,A,w500,D,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
+run2 cu_reset "w300,A,w1300,sCU-reset-mario-before,R1,w500,R1,w600,D,D,D,D,D,A,w500,D,A,w500,D,A,w500,R,w100,sCU-L-reset-picked,A,w400,sCU-L-reset-toast,B,w500,L1,w500,L1,w800,sCU-reset-mario-after,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/cu_reset.games"
 # the switch in Home's options (for the selected system, SNES)
 for m in all off peron; do
@@ -450,7 +450,7 @@ fresh; gameboys; games_cfg '*\t*\tauto_colors\tsystem\nsnes\t*\tauto_colors\ton\
 run2 co_per "$SYSLIST"
 # Reset all settings: the default again
 fresh; gameboys; games_cfg '*\t*\tauto_colors\toff\n'
-run2 co_reset "$SYSTEM,D,D,D,D,A,w500,D,w100,A,w500,q"
+run2 co_reset "$SYSTEM,D,D,A,w500,R,w100,A,w500,q"
 cp "$PGROOT/$GAMESCFG" "$LOG/co_reset.games"
 # ... and what the next start finds
 run2 co_reset2 "$SYSLIST"
@@ -576,10 +576,10 @@ test -e "$PGROOT/run/x7-emu.app" && echo present >"$LOG/aplaunch.appfile" || ech
 # Reset RetroArch settings: the command, the toast; refused while an
 # emulator runs (exit 4)
 fresh; ap_tree
-run2 apreset "R1,w600,X,w200,D,A,w200,D,w100,sAP-L-confirm-reset-picked,A,w400,sAP-L-reset-toast,q" X7FE_FAKE_RESET='printf "%s %s\n" "$0" "$*" >"'$PGROOT'/run/reset-args"; exit 0'
+run2 apreset "R1,w600,X,w200,D,A,w200,R,w100,sAP-L-confirm-reset-picked,A,w400,sAP-L-reset-toast,q" X7FE_FAKE_RESET='printf "%s %s\n" "$0" "$*" >"'$PGROOT'/run/reset-args"; exit 0'
 cp "$PGROOT/run/reset-args" "$LOG/apreset.args" 2>/dev/null || echo none >"$LOG/apreset.args"
 fresh; ap_tree
-run2 apreset4 "R1,w600,X,w200,D,A,w200,D,A,w400,sAP-L-reset-refused,q" X7FE_FAKE_RESET='exit 4'
+run2 apreset4 "R1,w600,X,w200,D,A,w200,R,A,w400,sAP-L-reset-refused,q" X7FE_FAKE_RESET='exit 4'
 fresh; ap_tree
 run2 apcancel "R1,w600,X,w200,D,A,w200,A,w400,sAP-L-reset-cancelled,q" X7FE_FAKE_RESET='printf x >"'$PGROOT'/run/reset-args"; exit 0'
 test -e "$PGROOT/run/reset-args" && echo ran >"$LOG/apcancel.ran" || echo not >"$LOG/apcancel.ran"
@@ -633,7 +633,7 @@ fresh; ap_tree
 run2 mdhome "R1,w600,R,L1,w4000,q"
 # a page opening and closing on the new curves (the frames in between)
 fresh
-run2 mdpage "$SYSTEM,w300,sMD-page-under,D,D,D,A,w64,sMD-page-open-mid,w500,sMD-page-over,B,w64,sMD-page-close-mid,w500,q"
+run2 mdpage "$SYSTEM,w300,sMD-page-under,D,A,w64,sMD-page-open-mid,w500,sMD-page-over,B,w64,sMD-page-close-mid,w500,q"
 
 # ------------------------------------------------- LG: the languages
 echo "== LG: languages: every page in de, ru, ja, zh-CN, ar; switching; mirror =="
@@ -696,7 +696,7 @@ cp "$OUT/boot.ppm" "$OUT/LG-boot-garbage.ppm"
 # Reset all settings: back to English
 fresh
 cfg_add language=ru
-run2 lgreset "$SYSTEM,D,D,D,D,A,w500,D,A,w900,sLG-reset-after,q"
+run2 lgreset "$SYSTEM,D,D,A,w500,R,A,w900,sLG-reset-after,q"
 cp "$PGROOT/$CFG" "$LOG/lgreset.cfg"
 cat "$PGROOT/boot/x7game/language" >"$LOG/lgreset.mirror" 2>/dev/null
 # game names in Japanese, Chinese and Russian from a gamelist, in an
@@ -877,7 +877,7 @@ for th in light dark; do
 	fresh
 	[ $th = dark ] && cfg_add theme=dark
 	t=${th:0:1}; T=$(echo $t | tr a-z A-Z)
-	run2 sh$t "$DISP,$STATE5,sSH-$T-cards,D,w300,sSH-$T-bar,D,w300,sSH-$T-dim,D,w300,sSH-$T-sleep,D,w300,sSH-$T-disabled,D,D,D,w300,sSH-$T-motion,A,w600,sSH-$T-radio,B,w600,q"
+	run2 sh$t "$DISP,$STATE5,sSH-$T-cards,D,w300,sSH-$T-bar,D,w300,sSH-$T-dim,D,w300,sSH-$T-sleep,D,w300,sSH-$T-motion,A,w600,sSH-$T-radio,B,w600,q"
 done
 # Right on the last choice (5 min) goes round to the first (Never)
 fresh
@@ -890,17 +890,17 @@ cp "$PGROOT/run/x7-display.req" "$LOG/sh_left.req" 2>/dev/null || echo none >"$L
 # Left on the first choice (Reduce motion Off) goes round to the last (Max),
 # saved and used at once
 fresh
-run2 sh_motion "$DISP,$STATE5,D,D,D,D,D,D,D,w300,L,w600,sSH-motion-max,q"
+run2 sh_motion "$DISP,$STATE5,D,D,D,D,w300,L,w600,sSH-motion-max,q"
 cp "$PGROOT/$CFG" "$LOG/sh_motion.cfg"
 # a toggle and a chevron row (the System page), the Customization choice
 fresh
-run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500,w300,D,D,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,A,w500,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
+run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500,w300,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,A,w500,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
 cp "$PGROOT/$CFG" "$LOG/sh_other.cfg"
 
 # ---------------------------------------------- EG: About's Easter egg
 echo "== EG: the R36S on About =="
 # About > X7 Game version, five times
-EGG='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w700'
+EGG='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,D,w300,A,A,A,A,A,w700'
 for th in light dark; do
 	fresh
 	[ $th = dark ] && cfg_add theme=dark
@@ -1017,25 +1017,25 @@ fresh; st_fill
 run2 st_folder "$STOR,A,w600,X,w300,A,w300,sST-folder-confirm,B,D,D,A,w300,sST-folder-all,q" $STCARD
 # a delete confirmed and the tab left at once: it is done, not dropped
 fresh; st_fill
-run2 st_leave "$STOR,A,w600,D,D,X,w300,D,A,w300,D,A,R1,w900,q" $STCARD
+run2 st_leave "$STOR,A,w600,D,D,X,w300,D,A,w300,R,A,R1,w900,q" $STCARD
 st_files st_leave
 # the deletes and the clean-ups, each on a fresh card
 fresh; st_fill
-run2 st_del1 "$STOR,A,w600,D,D,D,X,w300,A,w300,D,A,w900,sST-del-game,q" $STCARD
+run2 st_del1 "$STOR,A,w600,D,D,D,X,w300,A,w300,R,A,w900,sST-del-game,q" $STCARD
 st_files st_del1
 fresh; st_fill
-run2 st_del2 "$STOR,A,w600,D,D,X,w300,D,A,w300,D,A,w900,sST-del-states,q" $STCARD
+run2 st_del2 "$STOR,A,w600,D,D,X,w300,D,A,w300,R,A,w900,sST-del-states,q" $STCARD
 st_files st_del2
 fresh; st_fill
-run2 st_del3 "$STOR,A,w600,D,D,X,w300,D,D,A,w300,D,A,w900,sST-del-all,q" $STCARD
+run2 st_del3 "$STOR,A,w600,D,D,X,w300,D,D,A,w300,R,A,w900,sST-del-all,q" $STCARD
 st_files st_del3
 fresh; st_fill
-run2 st_clean "$STOR,X,w300,A,w300,D,A,w900,sST-cleaned,X,w300,D,A,w300,D,A,w900,sST-old-deleted,q" $STCARD
+run2 st_clean "$STOR,X,w300,A,w300,R,A,w900,sST-cleaned,X,w300,D,A,w300,R,A,w900,sST-old-deleted,q" $STCARD
 st_files st_clean
 # Saves > Child mode (its rows: mario, zelda, those of no game, Child
 # mode): mario's child files, its child state deleted
 fresh; st_fill
-run2 st_child "$STOR,R,A,w600,D,D,D,w300,A,w900,sST-child,A,w900,sST-child-files,D,w300,X,w300,A,w300,D,A,w900,q" $STCARD
+run2 st_child "$STOR,R,A,w600,D,D,D,w300,A,w900,sST-child,A,w900,sST-child-files,D,w300,X,w300,A,w300,R,A,w900,q" $STCARD
 st_files st_child
 # a scan that takes many frames (one entry a frame): the pages while it
 # runs, out and in again, then it ends

@@ -15,12 +15,16 @@
 %d games	%d jogo | %d jogos
 %d h ago	há %d h
 %d kernel threads	%d thread do kernel | %d threads do kernel
+%d mAh	%d mAh
+%d MHz	%d MHz
 %d min ago	há %d min
 %d old save state deleted: %s freed	%d estado salvo antigo excluído: %s liberados | %d estados salvos antigos excluídos: %s liberados
 %d processes	%d processo | %d processos
 %d save states	%d estado salvo | %d estados salvos
 %d saves	%d save | %d saves
+%d%% now	%d%% agora
 %d%% used - %s free	%d%% usado - %s livre
+%d-bit	%d bits
 %d.%d / 5	%d.%d / 5
 %d:%02d:%02d AM	%d:%02d:%02d AM
 %d:%02d:%02d PM	%d:%02d:%02d PM
@@ -28,6 +32,7 @@
 %d:%02dPM	%d:%02dPM
 %dh %02dm	%d h %02d min
 %dm	%d min
+%s free	%s livres
 %s of %s	%s de %s
 %s RAM - %s free	%s de RAM - %s livres
 %s used	%s usados
@@ -77,6 +82,7 @@ An emulator is running: RetroArch settings not reset	Um emulador está em execu�
 App	Aplicativo
 Applications	Aplicativos
 Apps	Aplicativos
+Architecture	Arquitetura
 At %d%%	Em %d%%
 Attribution	Atribuições
 Auto	Automática
@@ -147,10 +153,12 @@ Clear	Limpar
 Clear the cache	Limpar o cache
 Clear the cache?	Limpar o cache?
 Click	Clique
+Clock speed	Velocidade do clock
 CLOSE	FECHAR
 Clunk	Baque
 Coin	Moeda
 Collect	Coletar
+Color depth	Profundidade de cor
 Color profiles	Perfis de cor
 Colors	Cores
 Coming soon	Em breve
@@ -162,6 +170,7 @@ Controller daemon	Serviço de controles
 Controls	Controles
 Copy each game into the folder for its system on the SD card.	Copie cada jogo para a pasta do sistema dele no cartão SD.
 Copy these files into %s on the card:	Copie estes arquivos para %s no cartão:
+Cores	Núcleos
 Could not clear everything: %s freed	Não foi possível limpar tudo: %s liberados
 Could not create the bug report	Não foi possível criar o relatório de erro
 Could not delete %s	Não foi possível excluir %s
@@ -184,6 +193,7 @@ Could not start the app.	Não foi possível iniciar o aplicativo.
 Could not start the emulator.	Não foi possível iniciar o emulador.
 Could not start the port.	Não foi possível iniciar o port.
 Counting...	Contando...
+CPU	Processador
 Crack	Estalido
 Crash!	Bateu!
 Create bug report	Criar relatório de erro
@@ -227,6 +237,7 @@ Deleting...	Excluindo...
 Developer	Desenvolvedor
 Developer options	Opções do desenvolvedor
 Developer options are off	As opções do desenvolvedor estão desativadas
+Device facts	Dados do dispositivo
 Device lock, child mode	Bloqueio do dispositivo, modo infantil
 Device name	Nome do dispositivo
 Dial	Roda
@@ -474,6 +485,7 @@ Reset cartridge colors?	Redefinir as cores do cartucho?
 Reset RetroArch settings	Redefinir configurações do RetroArch
 Reset RetroArch settings?	Redefinir configurações do RetroArch?
 Reset, but not everything could be saved	Redefinido, mas não foi possível salvar tudo
+Resolution	Resolução
 RESULTS	RESULTADOS
 RetroArch menu	Menu do RetroArch
 RetroArch settings reset	Configurações do RetroArch redefinidas
@@ -540,6 +552,7 @@ Show the system messages while starting and stopping	Mostrar as mensagens do sis
 Shutter	Obturador
 Silent while the console's volume is 0	Mudo enquanto o volume do console for 0
 Size	Tamanho
+size, resolution	tela, resolução
 Size: %.1f MB	Tamanho: %.1f MB
 Size: %lld KB	Tamanho: %lld KB
 Size: ?	Tamanho: ?
@@ -579,6 +592,7 @@ Systems	Sistemas
 Systems view	Exibição dos sistemas
 Systems view, Games view	Exibição dos sistemas e dos jogos
 Teal	Verde-azulado
+TF card	Cartão TF
 That name cannot be used	Esse nome não pode ser usado
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	O aplicativo travou (sinal %d). Log: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	O aplicativo parou com o erro %d. Log: /share/system/logs/last-game.log

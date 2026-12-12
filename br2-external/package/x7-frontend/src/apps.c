@@ -30,6 +30,7 @@
 #include "app.h"
 #include "apps.h"
 #include "bugrep.h"
+#include "dialog.h"
 #include "ease.h"
 #include "games.h"
 #include "gfx.h"
@@ -38,6 +39,7 @@
 #include "input.h"
 #include "launch.h"
 #include "lift.h"
+#include "main.h"
 #include "mirror.h"
 #include "motion.h"
 #include "ripple.h"
@@ -549,86 +551,46 @@ static int panel_rows(int *rows)
 	return n;
 }
 
-/* the confirmation's text, and its lines */
-#define CONFIRM_W	420
-static const char *confirm_text(void)
-{
-	return T("RetroArch's settings go back to the ones the console came "
-		 "with: the controls, the hotkeys, the menu's options. The "
-		 "old file is kept as retroarch.cfg.old. Games, saves and "
-		 "core options are not touched.");
-}
+/* The app's options and the RetroArch reset confirmation are Android
+ * dialogs (dialog.h), made again from the state for every draw and key.
+ * psel is the focus: a row of the options, or a button of the confirmation
+ * (0 CANCEL, the negative one; 1 RESET) */
+static long long panel_t0;
 
-static int confirm_lines(void)
+static void panel_dlg(struct dlg *d)
 {
-	return gfx_text_nlines(15, CONFIRM_W, confirm_text());
-}
+	static const char *const names[] = { N_("Open"),
+					     N_("Reset RetroArch settings") };
+	int rows[2], n = panel_rows(rows), i;
 
-static int confirm_h(void)
-{
-	return 70 + 22 * confirm_lines() + 10 + 34 * 2 + 6;
-}
-
-/* where draw_panel() puts row i: of the n options, or of the
- * confirmation's two */
-static int panel_row_y(int n, int i)
-{
-	if (confirm_on)
-		return (480 - confirm_h()) / 2 + 52 + 22 * confirm_lines() +
-		       10 + 34 * i;
-	return (480 - (70 + 34 * n)) / 2 + 56 + 34 * i;
+	if (confirm_on) {
+		dlg_begin(d, T("Reset RetroArch settings?"),
+			  T("RetroArch's settings go back to the ones the "
+			    "console came with: the controls, the hotkeys, "
+			    "the menu's options. The old file is kept as "
+			    "retroarch.cfg.old. Games, saves and core options "
+			    "are not touched."), DLG_DESTRUCTIVE);
+		dlg_button(d, T("Cancel"));
+		dlg_button(d, T("Reset RetroArch settings"));
+	} else {
+		dlg_begin(d, apps[focus].name, NULL, 0);
+		for (i = 0; i < n; i++)
+			dlg_row(d, T(names[rows[i]]), NULL, 0);
+	}
+	d->t0 = panel_t0;
+	dlg_focus(d, psel);
 }
 
 static void draw_panel(void)
 {
-	static const char *const names[] = { N_("Open"),
-					     N_("Reset RetroArch settings") };
-	static const char *const cl[] = { "B", "A" };
-	static const char *const cn[] = { N_("CANCEL"), N_("SELECT") };
-	int rows[2], n = panel_rows(rows), h, t, i, y;
+	const char *const *l, *const *n;
+	static struct dlg d;
+	int k;
 
-	if (confirm_on) {
-		static const char *const opts[] = {
-			N_("Cancel"), N_("Reset RetroArch settings") };
-
-		h = confirm_h();
-		t = (480 - h) / 2;
-		draw_panel_chrome(PX, t, PW, h);
-		rtl_text_start(110, t + 16, 20, C_INK,
-			       T("Reset RetroArch settings?"));
-		gfx_text_para(110, t + 52, 15, 22, CONFIRM_W, C_INK,
-			      confirm_text());
-		y = panel_row_y(2, 0);
-		for (i = 0; i < 2; i++, y += 34) {
-			if (i == psel) {
-				gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-				rtl_text_start(110, y + 7, 16, C_ACCENT, T(opts[i]));
-			} else {
-				rtl_text_start(110, y + 7, 16, C_INK, T(opts[i]));
-			}
-		}
-		draw_hints(cl, cn, 2);
-		return;
-	}
-	h = 70 + 34 * n;
-	t = (480 - h) / 2;
-	draw_panel_chrome(PX, t, PW, h);
-	rtl_text_start(110, t + 16, 20, C_INK, apps[focus].name);
-	y = panel_row_y(n, 0);
-	for (i = 0; i < n; i++, y += 34) {
-		if (i == psel) {
-			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-			rtl_text_start(110, y + 7, 16, C_ACCENT, T(names[rows[i]]));
-		} else {
-			rtl_text_start(110, y + 7, 16, C_INK, T(names[rows[i]]));
-		}
-	}
-	{
-		static const char *const pl[] = { "B", "A" };
-		static const char *const pn[] = { N_("CLOSE"), N_("SELECT") };
-
-		draw_hints(pl, pn, 2);
-	}
+	panel_dlg(&d);
+	dlg_draw(&d);
+	k = dlg_hints(&d, &l, &n);
+	draw_hints(l, n, k);
 }
 
 /* the child gets the signals' usual handling back, as a game does */
@@ -709,39 +671,51 @@ static void launch_focused(void)
 static int panel_key(int k)
 {
 	int rows[2], n = panel_rows(rows);
+	struct dlg d;
 
-	/* A: the press shows on the row (it goes with the panel when the
-	 * panel closes or turns into the confirmation) */
-	if (k == K_A)
-		ripple_press(100, panel_row_y(n, psel), 440, 30, 10, C_INK, 0,
-			     480);
-	if (confirm_on) {
-		if (k == K_UP || k == K_DOWN) {
-			psel = k == K_DOWN;
-		} else if (k == K_A && psel) {
-			confirm_on = panel_on = 0;
-			do_reset();
-		} else if (k == K_A || k == K_B) {
-			/* Cancel, like B: back to the options panel */
-			confirm_on = 0;	/* back to the panel */
-			psel = 1;
-		}
+	panel_dlg(&d);
+	if (k == K_X) {		/* closes the options, as B */
+		if (!confirm_on)
+			panel_on = 0;
 		ui_seq++;
 		return 1;
 	}
-	if (k == K_UP && psel > 0)
-		psel--;
-	else if (k == K_DOWN && psel < n - 1)
-		psel++;
-	else if (k == K_B || k == K_X)
-		panel_on = 0;
-	else if (k == K_A && rows[psel] == P_OPEN) {
-		panel_on = 0;
-		launch_focused();
-	} else if (k == K_A && rows[psel] == P_RESET) {
-		confirm_on = 1;
-		psel = 0;	/* Cancel first */
+	switch (dlg_key(&d, k)) {
+	case DLG_MOVED:
+		psel = d.focus;
+		break;
+	case DLG_CANCEL:
+		if (confirm_on) {
+			confirm_on = 0;	/* back to the options */
+			psel = 1;
+			panel_t0 = now_ms();
+		} else {
+			panel_on = 0;
+		}
+		break;
+	case DLG_PRESS:			/* a button of the confirmation */
+		if (d.pick == 1) {
+			confirm_on = panel_on = 0;
+			do_reset();
+		} else {
+			confirm_on = 0;	/* Cancel, like B */
+			psel = 1;
+			panel_t0 = now_ms();
+		}
+		break;
+	case DLG_SELECT:		/* a row of the options */
+		psel = d.pick;
+		if (rows[d.pick] == P_OPEN) {
+			panel_on = 0;
+			launch_focused();
+		} else if (rows[d.pick] == P_RESET) {
+			confirm_on = 1;
+			psel = 0;	/* Cancel first */
+			panel_t0 = now_ms();
+		}
+		break;
 	}
+	(void)n;
 	ui_seq++;
 	return 1;
 }
@@ -794,6 +768,7 @@ int apps_key(int k)
 		panel_on = 1;
 		confirm_on = 0;
 		psel = 0;
+		panel_t0 = now_ms();
 		ui_seq++;
 		return 1;
 	case K_Y:

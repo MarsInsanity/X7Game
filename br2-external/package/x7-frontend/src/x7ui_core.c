@@ -34,6 +34,7 @@
 #include <unistd.h>
 
 #include "cjkfont.h"
+#include "dialog.h"
 #include "ease.h"
 #include "fb.h"
 #include "games.h"
@@ -544,18 +545,18 @@ static void line_draw(const struct lines *ls, int i, int x, int w, int y,
 
 /* ------------------------------------------------------ the dialog loop */
 
-struct dlg {
-	void (*draw)(struct dlg *d);
+struct uloop {
+	void (*draw)(struct uloop *d);
 	/* a button: an X7UI_* result to end with, or -1 to go on */
-	int (*key)(struct dlg *d, int k);
+	int (*key)(struct uloop *d, int k);
 	/* 1 while something on it moves (frames at 60 Hz) */
-	int (*tick)(struct dlg *d, double dt);
+	int (*tick)(struct uloop *d, double dt);
 	void *ctx;
 	int timeout_ms;		/* > 0: X7UI_CANCEL after it */
 	int dirty;
 };
 
-static void frame(struct dlg *d)
+static void frame(struct uloop *d)
 {
 	gfx_set_clip(0, 0, 640, 480);
 	d->draw(d);
@@ -565,7 +566,7 @@ static void frame(struct dlg *d)
 	show();
 }
 
-static int run(struct dlg *d)
+static int run(struct uloop *d)
 {
 	long long start = now_ms();
 
@@ -815,94 +816,56 @@ static void rows_press(const struct rows *l)
 
 /* ------------------------------------------------- msgbox and yesno */
 
+/* A message box and a yes/no question are Android dialogs (dialog.h): the
+ * same card, scrim and buttons as the console's own. The result codes are
+ * the API's (docs/MAKING-APPS.md): OK or CANCEL. */
 struct panel {
-	const char *title;
-	struct lines text;
-	const char *row[2];
-	int nrows, sel, top, h, nl, ry;
+	struct dlg dlg;
 	int ok_only;
 };
 
-#define PNL_X	90
-#define PNL_W	460
-#define PNL_TW	420
-
-static void panel_layout(struct panel *p)
+static int panel_tick(struct uloop *d, double dt)
 {
-	int head = p->title && p->title[0] ? 52 : 20;
-	int maxl = (440 - head - 10 - 34 * p->nrows - 12) / 22;
-
-	p->nl = p->text.n < maxl ? p->text.n : maxl;
-	p->h = head + p->nl * 22 + 10 + 34 * p->nrows + 12;
-	p->top = (BOTTOM - p->h) / 2;
-	if (p->top < 10)
-		p->top = 10;
-	p->ry = p->top + head + p->nl * 22 + 10;
+	(void)d;
+	(void)dt;
+	return dialog_animating();
 }
 
-static void panel_draw(struct dlg *d)
+static void panel_draw(struct uloop *d)
 {
 	struct panel *p = d->ctx;
-	char buf[256];
-	int i;
+	const char *const *l, *const *n;
+	int k;
 
 	page_bg(NULL);
-	draw_panel_chrome(PNL_X, p->top, PNL_W, p->h);
-	if (p->title && p->title[0]) {
-		gfx_text_fit(buf, sizeof(buf), 20, PNL_TW, p->title);
-		rtl_text_start(PNL_X + 20, p->top + 16, 20, C_INK, buf);
+	dlg_draw(&p->dlg);
+	if (p->ok_only) {
+		hints2(N_("CLOSE"), N_("SELECT"));
+		return;
 	}
-	/* the text: its box (PNL_X + 20 .. + PNL_TW) is symmetric */
-	for (i = 0; i < p->nl; i++)
-		line_draw(&p->text, i, PNL_X + 20, PNL_TW,
-			  p->ry - 10 - (p->nl - i) * 22, 15, C_INK);
-	for (i = 0; i < p->nrows; i++) {
-		int y = p->ry + 34 * i;
-
-		gfx_text_fit(buf, sizeof(buf), 16, PNL_TW, p->row[i]);
-		if (i == p->sel) {
-			gfx_round_rect(PNL_X + 10, y, PNL_W - 20, 30, 10, C_SEL);
-			rtl_text_start(PNL_X + 20, y + 7, 16, C_ACCENT, buf);
-		} else {
-			rtl_text_start(PNL_X + 20, y + 7, 16, C_INK, buf);
-		}
-	}
-	if (p->ok_only)
-		hints2(N_("CLOSE"), N_("CONFIRM"));
-	else
-		hints2(N_("CANCEL"), N_("SELECT"));
+	k = dlg_hints(&p->dlg, &l, &n);
+	draw_hints(l, n, k);
 }
 
-static int panel_key(struct dlg *d, int k)
+static int panel_key(struct uloop *d, int k)
 {
 	struct panel *p = d->ctx;
 
-	if ((k == X7UI_UP || k == X7UI_DOWN) && p->nrows > 1) {
-		p->sel = k == X7UI_DOWN;
-		return -1;
-	}
-	if (k == X7UI_B)
+	switch (dlg_key(&p->dlg, k)) {
+	case DLG_CANCEL:
 		return p->ok_only ? X7UI_OK : X7UI_CANCEL;
-	if (k == X7UI_A)
-		return p->sel == 0 ? X7UI_OK : X7UI_CANCEL;
+	case DLG_PRESS:
+		/* the negative button is first: No */
+		return p->ok_only || p->dlg.pick == 1 ? X7UI_OK : X7UI_CANCEL;
+	}
 	return -1;
 }
 
-static int panel_run(struct panel *p, const char *text)
+static int panel_run(struct panel *p)
 {
-	struct dlg d = { panel_draw, panel_key, NULL, p, 0, 0 };
-	int r;
+	struct uloop d = { panel_draw, panel_key, panel_tick, p, 0, 0 };
 
-	if (lines_make(&p->text, text ? text : "", 15, PNL_TW)) {
-		lines_free(&p->text);
-		return X7UI_ERROR;
-	}
-	if (!text || !text[0])
-		p->text.n = 0;
-	panel_layout(p);
-	r = run(&d);
-	lines_free(&p->text);
-	return r;
+	return run(&d);
 }
 
 int x7ui_msgbox(const char *title, const char *text, const char *ok)
@@ -910,11 +873,12 @@ int x7ui_msgbox(const char *title, const char *text, const char *ok)
 	struct panel p;
 
 	memset(&p, 0, sizeof(p));
-	p.title = title;
-	p.row[0] = ok && ok[0] ? ok : T("OK");
-	p.nrows = 1;
 	p.ok_only = 1;
-	return panel_run(&p, text);
+	dlg_begin(&p.dlg, title && title[0] ? title : NULL,
+		  text && text[0] ? text : NULL, 0);
+	dlg_button(&p.dlg, ok && ok[0] ? ok : T("OK"));
+	dlg_default_focus(&p.dlg);
+	return panel_run(&p);
 }
 
 int x7ui_yesno(const char *title, const char *text, const char *yes,
@@ -923,12 +887,13 @@ int x7ui_yesno(const char *title, const char *text, const char *yes,
 	struct panel p;
 
 	memset(&p, 0, sizeof(p));
-	p.title = title;
-	p.row[0] = yes && yes[0] ? yes : T("Yes");
-	p.row[1] = no && no[0] ? no : T("No");
-	p.nrows = 2;
-	p.sel = def_no != 0;
-	return panel_run(&p, text);
+	/* Android's order: the negative button first, then the positive */
+	dlg_begin(&p.dlg, title && title[0] ? title : NULL,
+		  text && text[0] ? text : NULL, 0);
+	dlg_button(&p.dlg, no && no[0] ? no : T("No"));
+	dlg_button(&p.dlg, yes && yes[0] ? yes : T("Yes"));
+	dlg_focus(&p.dlg, def_no ? 0 : 1);
+	return panel_run(&p);
 }
 
 /* ------------------------------------------------------ menu and list */
@@ -941,7 +906,7 @@ struct listdlg {
 	int multi;
 };
 
-static void list_draw(struct dlg *d)
+static void list_draw(struct uloop *d)
 {
 	static const char *const ml[] = { "B", "START", "A" };
 	static const char *const mn[] = { N_("CANCEL"), N_("DONE"),
@@ -956,7 +921,7 @@ static void list_draw(struct dlg *d)
 		hints2(N_("CANCEL"), L->rows.n ? N_("SELECT") : NULL);
 }
 
-static int list_key(struct dlg *d, int k)
+static int list_key(struct uloop *d, int k)
 {
 	struct listdlg *L = d->ctx;
 
@@ -975,7 +940,7 @@ static int list_key(struct dlg *d, int k)
 	return -1;
 }
 
-static int list_tick(struct dlg *d, double dt)
+static int list_tick(struct uloop *d, double dt)
 {
 	struct listdlg *L = d->ctx;
 
@@ -984,7 +949,7 @@ static int list_tick(struct dlg *d, double dt)
 
 static int list_run(struct listdlg *L, int *chosen)
 {
-	struct dlg d = { list_draw, list_key, list_tick, L, 0, 0 };
+	struct uloop d = { list_draw, list_key, list_tick, L, 0, 0 };
 	int r = run(&d);
 
 	if (r == X7UI_OK && chosen)
@@ -1051,7 +1016,7 @@ static int chars(const char *s)
 	return n;
 }
 
-static void input_draw(struct dlg *d)
+static void input_draw(struct uloop *d)
 {
 	static const char *const l[] = { "SELECT", "X", "Y", "B", "START",
 					 "A" };
@@ -1107,7 +1072,7 @@ static void input_draw(struct dlg *d)
 	draw_hints(l, n, 6);
 }
 
-static int input_key(struct dlg *d, int k)
+static int input_key(struct uloop *d, int k)
 {
 	struct inputdlg *in = d->ctx;
 	char before[1024];
@@ -1138,7 +1103,7 @@ int x7ui_input(const char *title, const char *placeholder, char *text,
 	       size_t size, int min, int max, int flags)
 {
 	struct inputdlg in;
-	struct dlg d = { input_draw, input_key, NULL, &in, 0, 0 };
+	struct uloop d = { input_draw, input_key, NULL, &in, 0, 0 };
 
 	if (!text || size < 2 || size > 1024)
 		return X7UI_ERROR;
@@ -1165,7 +1130,7 @@ struct sliderdlg {
 	struct wlist wl;
 };
 
-static void slider_draw(struct dlg *d)
+static void slider_draw(struct uloop *d)
 {
 	/* ten steps at a time on the shoulders: said, as it is not seen
 	 * (the letters are the buttons' printed names) */
@@ -1186,7 +1151,7 @@ static void slider_draw(struct dlg *d)
 	draw_hints(l, n, 4);
 }
 
-static int slider_key(struct dlg *d, int k)
+static int slider_key(struct uloop *d, int k)
 {
 	struct sliderdlg *s = d->ctx;
 	int v = s->val, sk = rtl_key(k);
@@ -1210,7 +1175,7 @@ int x7ui_slider(const char *title, const char *label, int min, int max,
 		int step, int *value)
 {
 	struct sliderdlg s;
-	struct dlg d = { slider_draw, slider_key, NULL, &s, 0, 0 };
+	struct uloop d = { slider_draw, slider_key, NULL, &s, 0, 0 };
 	int r;
 
 	if (!value || max <= min)
@@ -1529,7 +1494,7 @@ static int pick_load(struct picker *pk, int focus)
 	return 0;
 }
 
-static void pick_draw(struct dlg *d)
+static void pick_draw(struct uloop *d)
 {
 	struct picker *pk = d->ctx;
 	const struct x7ui_item *it = pk->rows.n ?
@@ -1574,7 +1539,7 @@ static int pick_replace(struct picker *pk, const char *name)
 	return x7ui_yesno(pk->title, q, NULL, NULL, 1);
 }
 
-static int pick_key(struct dlg *d, int k)
+static int pick_key(struct uloop *d, int k)
 {
 	struct picker *pk = d->ctx;
 	int f = pk->rows.focus;
@@ -1660,7 +1625,7 @@ static int pick_key(struct dlg *d, int k)
 	return pick_out(pk, pk->e[f].name);
 }
 
-static int pick_tick(struct dlg *d, double dt)
+static int pick_tick(struct uloop *d, double dt)
 {
 	struct picker *pk = d->ctx;
 
@@ -1671,7 +1636,7 @@ int x7ui_pick(const char *title, const char *root, const char *start,
 	      const char *filter, int save, char *out, size_t n)
 {
 	struct picker *pk;
-	struct dlg d = { pick_draw, pick_key, pick_tick, NULL, 0, 0 };
+	struct uloop d = { pick_draw, pick_key, pick_tick, NULL, 0, 0 };
 	char path[PATH_MAX * 2];
 	size_t rl;
 	int r;
@@ -1810,7 +1775,7 @@ static int tv_max(const struct textdlg *t)
 	return m > 0 ? m : 0;
 }
 
-static void text_draw(struct dlg *d)
+static void text_draw(struct uloop *d)
 {
 	static const char *const l[] = { "B" };
 	static const char *const n[] = { N_("CLOSE") };
@@ -1838,7 +1803,7 @@ static void text_draw(struct dlg *d)
 	draw_hints(l, n, 1);
 }
 
-static int text_key(struct dlg *d, int k)
+static int text_key(struct uloop *d, int k)
 {
 	struct textdlg *t = d->ctx;
 	/* (Left/Right and L1/R1 page up and down: not sides, so the same
@@ -1862,7 +1827,7 @@ static int text_key(struct dlg *d, int k)
 	return -1;
 }
 
-static int text_tick(struct dlg *d, double dt)
+static int text_tick(struct uloop *d, double dt)
 {
 	struct textdlg *t = d->ctx;
 
@@ -1872,7 +1837,7 @@ static int text_tick(struct dlg *d, double dt)
 int x7ui_text_view(const char *title, const char *text)
 {
 	struct textdlg t;
-	struct dlg d = { text_draw, text_key, text_tick, &t, 0, 0 };
+	struct uloop d = { text_draw, text_key, text_tick, &t, 0, 0 };
 	int r;
 
 	memset(&t, 0, sizeof(t));
@@ -1924,7 +1889,7 @@ static int img_read(const char *path, struct imgdlg *im)
 	return ok ? 0 : -1;
 }
 
-static void img_draw(struct dlg *d)
+static void img_draw(struct uloop *d)
 {
 	static const char *const l[] = { "B" };
 	static const char *const n[] = { N_("CLOSE") };
@@ -1977,7 +1942,7 @@ static void img_draw(struct dlg *d)
 	draw_hints(l, n, 1);
 }
 
-static int img_key(struct dlg *d, int k)
+static int img_key(struct uloop *d, int k)
 {
 	(void)d;
 	return k == X7UI_A || k == X7UI_B ? X7UI_OK : -1;
@@ -1986,7 +1951,7 @@ static int img_key(struct dlg *d, int k)
 int x7ui_image(const char *title, const char *path)
 {
 	struct imgdlg im;
-	struct dlg d = { img_draw, img_key, NULL, &im, 0, 0 };
+	struct uloop d = { img_draw, img_key, NULL, &im, 0, 0 };
 	int r;
 
 	memset(&im, 0, sizeof(im));
@@ -2006,7 +1971,7 @@ struct waitdlg {
 	int key, got;
 };
 
-static void wait_draw(struct dlg *d)
+static void wait_draw(struct uloop *d)
 {
 	static const char *const n[] = { N_("CONTINUE") };
 	struct waitdlg *w = d->ctx;
@@ -2031,7 +1996,7 @@ static void wait_draw(struct dlg *d)
 	}
 }
 
-static int wait_key(struct dlg *d, int k)
+static int wait_key(struct uloop *d, int k)
 {
 	struct waitdlg *w = d->ctx;
 
@@ -2044,7 +2009,7 @@ static int wait_key(struct dlg *d, int k)
 int x7ui_wait(const char *text, int key, int ms, int *got)
 {
 	struct waitdlg w;
-	struct dlg d = { wait_draw, wait_key, NULL, &w, ms > 0 ? ms : 0, 0 };
+	struct uloop d = { wait_draw, wait_key, NULL, &w, ms > 0 ? ms : 0, 0 };
 	int r;
 
 	memset(&w, 0, sizeof(w));

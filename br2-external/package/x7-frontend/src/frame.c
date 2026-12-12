@@ -26,6 +26,7 @@
 #include "display.h"
 #include "emptyhome.h"
 #include "fb.h"
+#include "dialog.h"
 #include "frame.h"
 #include "frametime.h"
 #include "gfx.h"
@@ -310,6 +311,8 @@ static void frame_ticks(double dt)
 	nav_tick(dt);
 	if (ginfo_tick(dt))
 		ui_seq++;	/* the Game info page scrolls: drawn again */
+	if (dialog_animating())
+		ui_seq++;	/* a dialog opens: whole frames meanwhile */
 	if (views_tick(dt))
 		ui_seq++;	/* a list glides, or its shelf has news */
 	frametime_tick();

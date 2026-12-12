@@ -33,6 +33,27 @@ int  handheld_shell(struct x7m *m, int i, struct x7_mesh *out);
 /* the R36S in shell i drawn into dst (w x h, w and h at most 320 and 240,
  * the screen's resolution), on bg; the model is loaded on first use. 0 ok */
 int  handheld_render(int i, uint16_t *dst, int w, int h, uint16_t bg);
+/* The same with a scene of its own (the About banner): the canvas is
+ * painted first (paint: the 320 x 240 lo canvas, the picture's window in
+ * it at x0, y0, w x h), the model is fitted in a fit_w x fit_h box (0: the
+ * default), its middle lands at cx, cy of the picture, leaned tilt degrees
+ * about the screen's depth, with the picture tex (tw x th, RGB565) on its
+ * screen. handheld_render() is this with sc = NULL. 0 ok */
+struct handheld_scene {
+	void (*paint)(uint16_t (*cv)[320], int x0, int y0, int w, int h,
+		      void *ctx);
+	void *ctx;
+	float fit_w, fit_h;
+	int cx, cy;
+	float tilt;
+	const uint16_t *tex;
+	int tw, th;
+};
+int  handheld_render_scene(int i, uint16_t *dst, int w, int h, uint16_t bg,
+			   const struct handheld_scene *sc);
+/* the slanted band shell i stands in on the About banner (a deeper tone of
+ * the shell, the boot picture's for the four it shows) */
+uint16_t handheld_band(int i);
 /* the model and the canvases go (the page that drew it went) */
 void handheld_release(void);
 

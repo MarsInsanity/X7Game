@@ -32,7 +32,20 @@ enum wkind {
 	W_BAR,		/* a wide, tall rounded bar the D-pad fills (the
 			   brightness): a slider with an icon inside and no
 			   knob */
+	W_HERO,		/* a block the page draws itself, not focusable (the
+			   About page's banner) */
+	W_STRIP,	/* a focusable block the page draws itself: a row of
+			   n things side by side, pos the one picked (Left and
+			   Right move it, A opens it): the About page's
+			   Device facts cards */
 };
+
+struct wrow;
+/* a W_HERO's or W_STRIP's drawing: y is the block's top on the screen, sel
+ * whether it has the focus; it mirrors itself right to left (the page that
+ * draws it passes through mirror.h) and clips to the list's area, which is
+ * set */
+typedef void (*wl_draw_fn)(const struct wrow *r, int y, int sel);
 
 #define WF_DISABLED	1	/* greyed, can be focused but does nothing */
 #define WF_CHEVRON	2	/* a row that opens another page or a panel
@@ -56,6 +69,7 @@ struct wrow {
 	int pos, min, max, step;	/* slider; a choice's pos is its index */
 	const char *const *opts;	/* a choice's options */
 	int nopts;
+	wl_draw_fn draw;	/* a W_HERO's, a W_STRIP's */
 	char title[56];
 	char sub[88];
 	char value[48];
@@ -106,6 +120,12 @@ struct wrow *wl_info(struct wlist *l, int id, const char *key,
 struct wrow *wl_section(struct wlist *l, const char *title);
 struct wrow *wl_spacer(struct wlist *l, int h, int divider);
 struct wrow *wl_text(struct wlist *l, const char *text);
+/* a block h px high that fn draws (not focusable) */
+struct wrow *wl_hero(struct wlist *l, int h, wl_draw_fn fn);
+/* a focusable block h px high that fn draws: n things, the pos-th picked;
+ * Left and Right move pos (WL_MOVED), A is WL_ACTIVATE */
+struct wrow *wl_strip(struct wlist *l, int id, int h, int n, int pos,
+		      wl_draw_fn fn);
 /* a row that is not there yet: greyed, "Coming soon" as its value */
 struct wrow *wl_disabled(struct wlist *l, int id, const char *title);
 

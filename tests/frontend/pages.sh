@@ -81,6 +81,9 @@ fi
 if [ -f "$PGDIR/colors.sh" ]; then
 	. "$PGDIR/colors.sh"
 fi
+if [ -f "$PGDIR/about.sh" ]; then
+	. "$PGDIR/about.sh"
+fi
 if [ -f "$PGDIR/hide.sh" ]; then
 	. "$PGDIR/hide.sh"
 fi

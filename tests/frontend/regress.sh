@@ -138,7 +138,7 @@ ck "run I: the Rename page did not change the name" \
    grep -q '<name>Chrono Cross Deluxe</name>' "$R/share/roms/psx/gamelist.xml"
 
 echo "== run C: delete the psx game (its folder goes with it) =="
-rrun c 'R,A,w800,X,D,D,D,A,w50,sc01-panel2,D,A,w400,sc03-home'
+rrun c 'R,A,w800,X,D,D,D,A,w50,sc01-panel2,R,A,w400,sc03-home'
 
 # run C: the delete took the game's folder, its label and its gamelist
 # entry; the psx folder itself stays (the gamelist is rewritten without
@@ -156,7 +156,7 @@ ck "the snes games are untouched" \
    test -s "$R/share/roms/snes/mario.smc" -a -s "$R/share/roms/snes/sonic.smc"
 
 echo "== run D: delete Sonic from the snes list =="
-rrun d 'A,w800,R,X,D,D,D,D,A,w50,sd06-deleted,D,A,w400,sd07-game,B,w1000,sd08-home,X,B'
+rrun d 'A,w800,R,X,D,D,D,D,A,w50,sd06-deleted,R,A,w400,sd07-game,B,w1000,sd08-home,X,B'
 
 echo "== run E: the emulator choices on fbneo, then the launch =="
 # Home wraps now: with two systems left (snes, fbneo) one R reaches fbneo;

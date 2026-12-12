@@ -197,7 +197,7 @@ vw_run vwcustM "w300,L1,w600,D,D,D,D,D,A,w600,A,w600,R,w20,sVW-M-cust-slide,q"
 echo "== VW: a reset brings the carousels back =="
 vw_fresh
 vw_cfg systems_view=list games_view=list
-vw_run vwreset "w300,L1,w600,D,D,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w800,B,w500,R1,w800,sVW-reset-home,q"
+vw_run vwreset "w300,L1,w600,D,D,D,D,D,D,D,A,w500,D,D,A,w500,R,A,w800,B,w500,R1,w800,sVW-reset-home,q"
 cp "$PGROOT/$VWCFG" "$LOG/vwreset.cfg"
 
 # Rows of two heights: 56 px with a second line, 40 with a name alone.

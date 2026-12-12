@@ -258,22 +258,16 @@ static void face_paint(int x, int y, float s, int k, int tear)
 #undef S
 }
 
-/* the face as the model's screen picture */
-static void face_make(int k, int tear)
+/* the face k painted into dst (FACE_W x FACE_H, RGB565), off screen; 0 ok */
+static int face_to(uint16_t *dst, int k, int tear)
 {
 	uint16_t (*save)[640] = gfx_hi, *tmp;
 	int c[4], y;
 
 	/* rtl: placed - the model's screen picture, drawn off screen */
-	if (face_done == k * TEAR_STEPS + tear && face)
-		return;
-	if (!face)
-		face = malloc(FACE_W * FACE_H * sizeof(*face));
 	tmp = malloc(640 * FACE_H * sizeof(*tmp));
-	if (!face || !tmp) {
-		free(tmp);
-		return;
-	}
+	if (!tmp)
+		return -1;
 	gfx_get_clip(&c[0], &c[1], &c[2], &c[3]);
 	gfx_hi = (uint16_t (*)[640])tmp;
 	gfx_set_clip(0, 0, FACE_W, FACE_H);
@@ -281,9 +275,29 @@ static void face_make(int k, int tear)
 	gfx_hi = save;
 	gfx_set_clip(c[0], c[1], c[2], c[3]);
 	for (y = 0; y < FACE_H; y++)
-		memcpy(face + y * FACE_W, tmp + y * 640,
-		       FACE_W * sizeof(*face));
+		memcpy(dst + y * FACE_W, tmp + y * 640,
+		       FACE_W * sizeof(*dst));
 	free(tmp);
+	return 0;
+}
+
+int egg_face_picture(uint16_t *dst, int w, int h)
+{
+	/* the smile, as the title and the first punch show it */
+	if (w != FACE_W || h != FACE_H)
+		return -1;
+	return face_to(dst, F_SMILE, 0);
+}
+
+/* the face as the model's screen picture */
+static void face_make(int k, int tear)
+{
+	if (face_done == k * TEAR_STEPS + tear && face)
+		return;
+	if (!face)
+		face = malloc(FACE_W * FACE_H * sizeof(*face));
+	if (!face || face_to(face, k, tear))
+		return;
 	face_done = k * TEAR_STEPS + tear;
 #ifdef X7_HEADLESS
 	if (!tear)

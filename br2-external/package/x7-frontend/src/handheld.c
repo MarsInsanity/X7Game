@@ -98,7 +98,35 @@ void handheld_release(void)
 	model_bad = 0;
 }
 
+/* The slanted band each colourway stands in on the About banner (as the
+ * boot picture's, tools: board/r36sx/mklogo.py COLOURWAYS 'band', which these
+ * four repeat): a deeper tone of the shell, or, for a shell that would
+ * vanish on it (black, white), a mid tone the device stands out of. In
+ * shells[]'s order. */
+static const uint16_t bands[HANDHELD_N] = {
+	RGB(0x44, 0x3A, 0x94),		/* transparent purple */
+	RGB(0x4E, 0x52, 0x6C),		/* transparent black */
+	RGB(0x3E, 0x45, 0x74),		/* white */
+	RGB(0xE0, 0x82, 0x46),		/* transparent orange */
+	RGB(0xBE, 0x3A, 0x42),		/* transparent red */
+	RGB(0x15, 0x84, 0x74),		/* transparent green */
+	RGB(0x2A, 0x4C, 0xC4),		/* transparent blue */
+	RGB(0x9A, 0x2A, 0x30),		/* red */
+	RGB(0xAE, 0x84, 0x1E),		/* yellow */
+};
+
+uint16_t handheld_band(int i)
+{
+	return bands[ok_index(i)];
+}
+
 int handheld_render(int i, uint16_t *dst, int w, int h, uint16_t bg)
+{
+	return handheld_render_scene(i, dst, w, h, bg, NULL);
+}
+
+int handheld_render_scene(int i, uint16_t *dst, int w, int h, uint16_t bg,
+			  const struct handheld_scene *sc)
 {
 	uint16_t (*save_lo)[320] = gfx_lo, (*cv)[320];
 	float (*save_zb)[320] = gfx_zb, (*zb)[320], *pts;
@@ -138,29 +166,40 @@ int handheld_render(int i, uint16_t *dst, int w, int h, uint16_t bg)
 	}
 	/* the model's own view, fitted with a margin for its glow */
 	r3d_fit(&cam, model->view_yaw, model->view_pitch, pts, n,
-		(float)w * 0.82f, (float)h * 0.86f);
+		sc && sc->fit_w > 0 ? sc->fit_w : (float)w * 0.82f,
+		sc && sc->fit_h > 0 ? sc->fit_h : (float)h * 0.86f);
 	free(pts);
+	/* the canvas's middle is the picture's */
+	x0 = 160 - w / 2;
+	y0 = 120 - h / 2;
 	for (y = 0; y < 240; y++)
 		for (x = 0; x < 320; x++) {
 			cv[y][x] = bg;	/* the glass shows the card through */
 			zb[y][x] = 0;
 		}
+	if (sc && sc->paint)
+		sc->paint(cv, x0, y0, w, h, sc->ctx);
 	gfx_lo = cv;
 	gfx_zb = zb;
 	memset(&it, 0, sizeof(it));
 	it.mesh = &out;
 	it.cam = &cam;
-	it.x = 160;
-	it.y = 120;
+	/* where the model's middle lands (the picture's middle, or the
+	 * scene's own place for it, in the picture's pixels) */
+	it.x = (float)(x0 + (sc ? sc->cx : w / 2));
+	it.y = (float)(y0 + (sc ? sc->cy : h / 2));
 	it.scale = 1;
+	if (sc) {
+		it.tilt[2] = sc->tilt;
+		it.tex = sc->tex;
+		it.tw = sc->tw;
+		it.th = sc->th;
+	}
 	r3d_draw(&it, 0, 240);
 	r3d_flush_glass();
 	r3d_glow_halo(R3D_HALO_BASE / 2);	/* the power light */
 	gfx_lo = save_lo;
 	gfx_zb = save_zb;
-	/* the canvas's middle is the picture's */
-	x0 = 160 - w / 2;
-	y0 = 120 - h / 2;
 	for (y = 0; y < h; y++)
 		memcpy(&dst[y * w], &cv[y0 + y][x0], (size_t)w * sizeof(*dst));
 	free(cv);

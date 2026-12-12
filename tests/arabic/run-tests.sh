@@ -176,7 +176,7 @@ if build_fe "$BIN"; then
 		fi
 		t=$($armap "${!toks}")
 		run artour-$w "$PGROOT" "${t//@/AR-$w-}" X7FE_DRAWLOG=1 \
-		    X7FE_FULLDIRTY=1 "${extra[@]}"
+		    X7FE_FULLDIRTY=1 "$RTLCARD" "${extra[@]}"
 		ART="$ART artour-$w"
 		# the same walk in English laid out right to left (forced):
 		# the box order the Arabic snapshots must have (artour.py)
@@ -187,7 +187,7 @@ if build_fe "$BIN"; then
 			"rtl_prep_$w" "$PGROOT"
 		fi
 		run frtour-$w "$PGROOT" "${t//@/FR-$w-}" X7FE_DRAWLOG=1 \
-		    X7FE_FULLDIRTY=1 X7FE_FORCE_RTL=1 "${extra[@]}"
+		    X7FE_FULLDIRTY=1 X7FE_FORCE_RTL=1 "$RTLCARD" "${extra[@]}"
 	done
 	python3 -B "$HERE/artour.py" "$LOG" "$OUT" $ART || fail=1
 	# the boot screens in Arabic: only the boot partition's copy says

@@ -59,6 +59,9 @@ static int row_h(const struct wrow *r)
 		return r->h;
 	case W_TEXT:
 		return 40;
+	case W_HERO:
+	case W_STRIP:
+		return r->h;
 	default:
 		return r->sub[0] ? 68 : 52;
 	}
@@ -67,7 +70,7 @@ static int row_h(const struct wrow *r)
 static int focusable(const struct wrow *r)
 {
 	return r->kind != W_SECTION && r->kind != W_SPACER &&
-	       r->kind != W_TEXT;
+	       r->kind != W_TEXT && r->kind != W_HERO;
 }
 
 static int total_h(const struct wlist *l)
@@ -338,6 +341,32 @@ struct wrow *wl_text(struct wlist *l, const char *text)
 	return r;
 }
 
+struct wrow *wl_hero(struct wlist *l, int h, wl_draw_fn fn)
+{
+	struct wrow *r = add(l, W_HERO, 0);
+
+	r->h = (short)(h < 1 ? 1 : h);
+	r->draw = fn;
+	return r;
+}
+
+struct wrow *wl_strip(struct wlist *l, int id, int h, int n, int pos,
+		      wl_draw_fn fn)
+{
+	struct wrow *r = add(l, W_STRIP, id);
+
+	if (n < 1)
+		n = 1;
+	if (pos < 0 || pos >= n)
+		pos = 0;
+	r->h = (short)(h < 1 ? 1 : h);
+	r->min = 0;
+	r->max = n - 1;
+	r->pos = pos;
+	r->draw = fn;
+	return r;
+}
+
 struct wrow *wl_disabled(struct wlist *l, int id, const char *title)
 {
 	struct wrow *r = add(l, W_ROW, id);
@@ -423,6 +452,16 @@ int wl_key(struct wlist *l, int k)
 		 * to the option of its right-hand arrow, the previous one; the
 		 * cards pick the right-hand one, Light mode */
 		d = rtl_key(k) == K_LEFT ? -1 : 1;
+		if (r->kind == W_STRIP) {
+			/* along the row, as the screen has it: right to left
+			 * the first one is at the right */
+			int p = r->pos + d;
+
+			if (p < r->min || p > r->max)
+				return WL_NONE;
+			r->pos = p;
+			return WL_MOVED;
+		}
 		if (r->kind == W_CARDS) {
 			if (r->pos == (d > 0))
 				return WL_NONE;
@@ -626,6 +665,12 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	char buf[128];
 	int maxw;
 
+	if (r->kind == W_HERO || r->kind == W_STRIP) {
+		/* the page's own drawing, mirroring itself; no band behind */
+		if (r->draw)
+			r->draw(r, y, sel);
+		return;
+	}
 	if (r->kind == W_ENTRY) {
 		draw_entry(r, y, sel);
 		return;
@@ -762,7 +807,7 @@ int wl_focus_box(const struct wlist *l, int *x, int *y, int *w, int *h,
 	*h = row_h(r);
 	*cy0 = l->view_top;
 	*cy1 = WL_BOTTOM;
-	return r->kind != W_CARDS;
+	return r->kind != W_CARDS && r->kind != W_STRIP;
 }
 
 void wl_draw(const struct wlist *l)

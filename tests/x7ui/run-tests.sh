@@ -56,6 +56,26 @@ if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
 else
 	bad "C app test build"; head -30 "$LOG/capp-build.log"
 fi
+# the Android dialog (dialog.c) of any shape: tests/frontend/dialogtest.c
+# (it includes x7ui_core.c, so the loop's helpers are in reach)
+DT=$XU/dialogtest
+DTSRC=$(printf '%s\n' $LIBSRC | grep -v '/x7ui_core.c$')
+if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
+    -I"$SRC" -I"$GEN" -o "$DT" "$REPO/tests/frontend/dialogtest.c" $DTSRC -lm \
+    2>"$LOG/dt-build.log" && [ ! -s "$LOG/dt-build.log" ]; then
+	ok "dialog test build, zero warnings"
+else
+	bad "dialog test build"; head -30 "$LOG/dt-build.log"
+fi
+gcc -O2 -std=gnu11 -DX7_HEADLESS $XWARN -Werror -I"$GEN" -c -o "$XU/x.o" \
+	"$SRC/dialog.c" || bad "dialog.c (host headless)"
+gcc -O2 -std=gnu11 $XWARN -Werror -I"$GEN" -c -o "$XU/x.o" "$SRC/dialog.c" ||
+	bad "dialog.c (host, device code)"
+if have_mips; then
+	mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 -ffast-math \
+		$XWARN -Werror -I"$GEN" -c -o "$XU/x.o" "$SRC/dialog.c" ||
+		bad "dialog.c (MIPS)"
+fi
 for f in x7ui_core.c x7ui_main.c hints.c; do
 	gcc -O2 -std=gnu11 -DX7_HEADLESS $XWARN -Werror -I"$GEN" -c \
 		-o "$XU/x.o" "$SRC/$f" || bad "$f (host headless)"
@@ -309,15 +329,17 @@ for th in light dark; do
 	mktree "$th"
 	if [ "$th" = light ]; then
 		BG=FFFFFF SEL=B5B6E4 SURF=D9D9D9 KB=EEF0F6 FILL=4F43AE
+		SCR=ADAEAD CARD=FFFFFF
 	else
 		BG=121214 SEL=2D2A5A SURF=2C2C33 KB=1E1E24 FILL=6A5EE0
+		SCR=080808 CARD=181C21
 	fi
 	t=-$th
-	xu "msgbox$t" 0 "sXU-msgbox$t,A" -- msgbox --title "Saved" --text "$TXT"
-	px "XU-msgbox$t" "5,5=$BG" "110,300!=$BG"
+	xu "msgbox$t" 0 "w300,sXU-msgbox$t,A" -- msgbox --title "Saved" --text "$TXT"
+	px "XU-msgbox$t" "5,5=$SCR" "100,240=$CARD" "510,283=$FILL"
 	xu "msgbox-b$t" 0 "B" -- msgbox --title "Saved" --text "x"
-	xu "yesno$t" 1 "D,sXU-yesno$t,A" -- yesno --title "Delete?" --text "$TXT"
-	px "XU-yesno$t" "5,5=$BG" "105,290=$SEL"
+	xu "yesno$t" 1 "L,w300,sXU-yesno$t,A" -- yesno --title "Delete?" --text "$TXT"
+	px "XU-yesno$t" "5,5=$SCR" "100,240=$CARD" "440,283=$FILL"
 	xu "yesno-yes$t" 0 "A" -- yesno --title "Q" --text "T"
 	xu "yesno-defno$t" 1 "A" -- yesno --title "Q" --text "T" --default no
 	xu "yesno-b$t" 1 "B" -- yesno --title "Q" --text "T"
@@ -409,7 +431,7 @@ for th in light dark; do
 	# save: "Save here", a name typed, an existing one replaced on yes
 	xu "picker-save$t" 0 "sXU-picker-save$t,A,A,R,A,ST" "$A" -- picker --title "Save" --area saves --save
 	said "picker-save$t" "/share/saves/12"
-	xu "picker-replace$t" 0 "D,A,w200,sXU-picker-replace$t,U,A" "$A" -- picker --title "Save" --area saves --save
+	xu "picker-replace$t" 0 "D,A,w200,sXU-picker-replace$t,R,A" "$A" -- picker --title "Save" --area saves --save
 	said "picker-replace$t" "/share/saves/slot1.sav"
 	xu "picker-appdata$t" 1 "B" "X7_APP_ID=demo" -- picker --title "Mine" --area appdata
 	xu "picker-badid$t" 2 "" "X7_APP_ID=../x" -- picker --title "Mine" --area appdata
@@ -466,12 +488,12 @@ done
 echo "== languages, the script running out, usage =="
 mktree light
 for l in de ja zh-CN ru ar; do
-	xu "yesno-$l" 0 "sXU-yesno-$l,A" "X7_LANG=$l" -- yesno --title "?" --text "x"
-	px "XU-yesno-$l" "5,5=FFFFFF"
+	xu "yesno-$l" 0 "w300,sXU-yesno-$l,A" "X7_LANG=$l" -- yesno --title "?" --text "x"
+	px "XU-yesno-$l" "5,5=ADAEAD"
 done
 grep -q 'hints \[B CANCEL\]' "$LOG/yesno-de.err" && ok "hints keep their English keys in the log"
-xu "theme-env" 0 "sXU-theme-env,A" "X7_THEME=dark" -- msgbox --title "Dark" --text "From the environment"
-px "XU-theme-env" "5,5=121214"
+xu "theme-env" 0 "w300,sXU-theme-env,A" "X7_THEME=dark" -- msgbox --title "Dark" --text "From the environment"
+px "XU-theme-env" "5,5=080808"
 xu "stopped" 130 "D" -- menu --title "Main" -- A B
 xu "usage" 3 "" -- frobnicate
 xu "usage-cols" 3 "" -- list --title x --stdin --cols 9
@@ -564,8 +586,8 @@ rtlx() {	# rtlx <name> <script, @ the snapshot> [VAR=value ...] -- <args>
 		bad "rtl $name: $(tr '\n' ' ' <"$LOG/rtlx-$name-L.out") left to right, $(tr '\n' ' ' <"$LOG/rtlx-$name-R.out") mirrored"
 	fi
 }
-rtlx msgbox "s@,A" -- msgbox --title "Saved" --text "$TXT"
-rtlx yesno "D,s@,A" -- yesno --title "Delete?" --text "$TXT"
+rtlx msgbox "w300,s@,A" -- msgbox --title "Saved" --text "$TXT"
+rtlx yesno "L,w300,s@,A" -- yesno --title "Delete?" --text "$TXT"
 rtlx menu "D,w300,s@,A" -- menu --title "Main" --item Play --item Settings --item Quit
 RTLX_STDIN=$XU/list.txt rtlx list "D,w300,s@,A" -- list --title "Files" --stdin --cols 3
 RTLX_STDIN=$XU/list.txt rtlx list-multi "A,D,D,A,w300,s@,ST" -- list --title "Pick some" --stdin --cols 2 --select --index
@@ -576,6 +598,113 @@ RTLX_FIFO='40\n#Copying saves\n' RTLX_STDIN=$XU/rtlx.fifo \
 	rtlx progress "w100,s@" -- progress --title "Copying" --text "Starting" --max 100
 rtlx picker "w300,s@,B" "X7_APP_AREAS=games:ro" -- picker --title "A game" --area games --filter '*.smc'
 rtlx text "D,D,w300,s@,B" -- text --file "$XU/story.txt" --title "Story"
+python3 -B "$REPO/tests/frontend/rtlcheck.py" "$LOG" "$OUT" x7ui || rc=1
+
+echo "== Android dialogs (dialog.c): shapes, keys, focus, both themes =="
+# dt <tag> <exit> <script> -- <dialogtest arguments>: one dialog, its exit
+# code the way it ended (100 + n a button, 200 + n a row, 90 B); a w300
+# first lets the opening play, so the dialog stands and says what it is
+# dtr <tag> <pattern>: the dialog's trace line holds the pattern
+dt() { local BIN=$DT tag=$1 want=$2 toks=$3; shift 3; xu "$tag" "$want" "w300,$toks" "$@"; }
+dtr() {
+	if grep -q "x7fe: dialog .*$2" "$LOG/$1.err"; then
+		ok "$1: $2"
+	else
+		bad "$1: no dialog line with '$2'"
+		grep 'x7fe: dialog' "$LOG/$1.err" | head -3
+	fi
+}
+DTLONG=$(python3 -c 'print("\n".join("Paragraph %d of a message that goes on and on until it does not fit the card." % i for i in range(1, 15)))')
+for th in light dark; do
+	mktree "$th"
+	t=-$th
+	# one button: the positive one has the focus; A presses it, B cancels
+	dt "dlg-one$t" 100 "sDLG-one$t,A" -- --title "Saved" --btn OK
+	dtr "dlg-one$t" 'title=\[Saved\] rows=0 buttons=\[OK\] focus=0'
+	dt "dlg-one-b$t" 90 "B" -- --title "Saved" --btn OK
+	# a title alone, no message; a message alone, no title
+	dt "dlg-notitle$t" 101 "sDLG-notitle$t,A" -- --msg "Nothing but a message." --btn No --btn Yes
+	dtr "dlg-notitle$t" 'title=\[\] rows=0 buttons=\[NO\]\[YES\] focus=1'
+	# two buttons: the positive one first has the focus (a normal dialog)
+	dt "dlg-two$t" 101 "sDLG-two$t,A" -- --title "Turn on?" --msg "$TXT" --btn Cancel --btn "Turn on"
+	dtr "dlg-two$t" 'buttons=\[CANCEL\]\[TURN ON\] focus=1'
+	dt "dlg-two-left$t" 100 "L,A" -- --title "Turn on?" --msg "$TXT" --btn Cancel --btn "Turn on"
+	dt "dlg-two-lr$t" 101 "L,R,A" -- --title "Turn on?" --msg "$TXT" --btn Cancel --btn "Turn on"
+	dt "dlg-two-b$t" 90 "B" -- --title "Turn on?" --msg "$TXT" --btn Cancel --btn "Turn on"
+	# destructive: the safe, negative button has the focus
+	dt "dlg-destr$t" 100 "sDLG-destr$t,A" -- --title "Delete?" --msg "$TXT" --destructive --btn Cancel --btn Delete
+	dtr "dlg-destr$t" 'buttons=\[CANCEL\]\[DELETE\] focus=0'
+	dt "dlg-destr-r$t" 101 "R,sDLG-destr-r$t,A" -- --title "Delete?" --msg "$TXT" --destructive --btn Cancel --btn Delete
+	# a key past the last button stays on it
+	dt "dlg-edge$t" 101 "R,R,R,A" -- --title "Delete?" --destructive --btn Cancel --btn Delete
+	dt "dlg-edge-l$t" 100 "L,L,L,A" -- --title "Delete?" --btn Cancel --btn Delete
+	# three buttons
+	dt "dlg-three$t" 102 "sDLG-three$t,A" -- --title "Update" --msg "A new version is ready." --btn Later --btn Cancel --btn Update
+	dtr "dlg-three$t" 'buttons=\[LATER\]\[CANCEL\]\[UPDATE\] focus=2'
+	dt "dlg-three-l$t" 100 "L,L,A" -- --title "Update" --msg "A new version is ready." --btn Later --btn Cancel --btn Update
+	dt "dlg-three-m$t" 101 "L,A" -- --title "Update" --msg "A new version is ready." --btn Later --btn Cancel --btn Update
+	# a long title wraps; a long message scrolls inside the card (Down
+	# scrolls, the card stays where it is)
+	dt "dlg-longtitle$t" 101 "sDLG-longtitle$t,A" -- --title "Delete this very long game title with many words in it and more?" --msg "$TXT" --btn Cancel --btn Delete
+	dt "dlg-long$t" 90 "w300,sDLG-long$t,D,D,D,w50,sDLG-long-scrolled$t,B" -- --title "Release notes" --msg "$DTLONG" --btn Close
+	dtr "dlg-long$t" 'rows=0 buttons=\[CLOSE\] focus=0 card=[0-9]*,[0-9]*,480,[0-9]* scroll=0/[1-9]'
+	dtr "dlg-long$t" 'scroll=[1-9][0-9]*/[1-9]'
+	grep -q 'hints .*MOVE.*CANCEL.*SELECT' "$LOG/dlg-long$t.err" &&
+		ok "dlg-long$t: the hints say MOVE (the message scrolls)" ||
+		bad "dlg-long$t: no MOVE hint"
+	# a list dialog: rows only, Up and Down, A picks, B cancels
+	dt "dlg-list$t" 202 "w300,sDLG-list$t,D,D,A" -- --title "Options" --msg "System: SNES" --row "Open" --row "Delete the game|frees 12 KB" --row "Delete everything|frees 30 KB"
+	dtr "dlg-list$t" 'rows=3 buttons= focus=0'
+	dt "dlg-list-up$t" 200 "U,U,A" -- --title "Options" --row "Open" --row "Delete|frees 1 KB"
+	dt "dlg-list-b$t" 90 "D,B" -- --title "Options" --row "Open" --row "Delete|frees 1 KB"
+	# a row that is off is passed, and A on the others works
+	dt "dlg-list-off$t" 202 "D,A" -- --title "Clean up" --row "Clear the cache|nothing to clear|off" --row "Old states" --row "Third"
+	dtr "dlg-list-off$t" 'rows=3 buttons= focus=1'
+	# rows and buttons: Down past the last row lands on the button row
+	# (the positive one), Up goes back to the last row; Left reaches the
+	# negative button
+	dt "dlg-rb$t" 101 "D,D,A" -- --title "Pick" --row "One" --row "Two" --btn Cancel --btn Select
+	dt "dlg-rb-l$t" 100 "D,D,L,A" -- --title "Pick" --row "One" --row "Two" --btn Cancel --btn Select
+	dt "dlg-rb-u$t" 201 "D,D,U,A" -- --title "Pick" --row "One" --row "Two" --btn Cancel --btn Select
+done
+# the dark theme's card is the dark panel, the light theme's the light one
+# (the scrim over the page is 5,5)
+for th in light dark; do
+	if [ $th = light ]; then BGD=FFFFFF; else BGD=121214; fi
+	python3 - "$OUT/DLG-two-$th.ppm" "$BGD" <<'EOF' && ok "dialogs $th: the scrim darkens the page, the card is lighter than the scrim" || bad "dialogs $th: scrim or card"
+import sys
+d = open(sys.argv[1], 'rb').read()
+# P6 640 480 255
+i = 0
+toks = []
+while len(toks) < 4:
+    while d[i:i + 1].isspace(): i += 1
+    j = i
+    while not d[j:j + 1].isspace(): j += 1
+    toks.append(d[i:j]); i = j
+i += 1
+w = int(toks[1])
+def px(x, y):
+    o = i + (y * w + x) * 3
+    return tuple(d[o:o + 3])
+bg = int(sys.argv[2], 16)
+bgc = (bg >> 16, (bg >> 8) & 255, bg & 255)
+corner = px(5, 5)
+mid = px(100, 240)
+assert sum(corner) < sum(bgc), (corner, bgc)
+assert sum(mid) > sum(corner), (mid, corner)
+EOF
+done
+# right to left: the same dialogs mirrored (the buttons at the bottom left)
+mktree light
+: >"$LOG/rtl_x7ui_L.err"
+: >"$LOG/rtl_x7ui_R.err"
+dtrtl() { local BIN=$DT; rtlx "$@"; }
+dtrtl dlg-two "w300,L,s@,A" -- --title "Turn on?" --msg "$TXT" --btn Cancel --btn "Turn on"
+dtrtl dlg-destr "w300,s@,R" -- --title "Delete?" --msg "$TXT" --destructive --btn Cancel --btn Delete
+dtrtl dlg-three "w300,s@,A" -- --title "Update" --msg "A new version is ready." --btn Later --btn Cancel --btn Update
+dtrtl dlg-list "w300,D,s@,A" -- --title "Options" --msg "System: SNES" --row "Open" --row "Delete the game|frees 12 KB"
+dtrtl dlg-long "w300,D,D,s@,B" -- --title "Release notes" --msg "$DTLONG" --btn Close
 python3 -B "$REPO/tests/frontend/rtlcheck.py" "$LOG" "$OUT" x7ui || rc=1
 
 echo "== the C API (capp.c) =="

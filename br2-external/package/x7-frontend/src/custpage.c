@@ -16,6 +16,7 @@
 
 #include "app.h"
 #include "colors.h"
+#include "dialog.h"
 #include "custpage.h"
 #include "games.h"
 #include "gfx.h"
@@ -387,71 +388,33 @@ static const struct page_def pd_systems = {
 
 /* ------------------------------------------- the reset of the colours */
 
-#define PANEL_X		60
-#define PANEL_Y		120
-#define PANEL_W		520
-#define PANEL_H		270
-#define TEXT_X		84
-#define TEXT_W		400	/* the paragraphs' lines */
-
-static int sel;			/* 0 Cancel, 1 Reset */
+/* the Android dialog (dialog.h) of Reset cartridge colors: CANCEL focused
+ * first, RESET CARTRIDGE COLORS */
+static struct dlg rc_dlg;
+static char rc_msg[500];
 
 static void reset_draw(struct page *p)
 {
-	static const char *const rows[2] = { N_("Cancel"),
-					     N_("Reset cartridge colors") };
-	const char *p1 = T("The colors picked for single games are "
-			   "forgotten: those games show what the Cartridge "
-			   "colors setting gives them.");
-	const char *p2 = T("The setting itself, the emulators and the games "
-			   "stay.");
-	/* the panel grows down when a language needs more lines */
-	int n = gfx_text_nlines(15, TEXT_W, p1) +
-		gfx_text_nlines(15, TEXT_W, p2) + 1;
-	int extra = 56 + 22 * n + 46 - (PANEL_H - 80), i;
-
-	if (extra < 0)
-		extra = 0;
-	/* the panel and the rows' bands are symmetric about the middle; the
-	 * title and the rows start at the start side, the paragraphs' box
-	 * is mirrored (each paragraph aligns by its own direction in it) */
-	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H + extra);
-	rtl_text_start(TEXT_X, PANEL_Y + 16, 20, C_INK,
-		       T("Reset cartridge colors?"));
-	gfx_text_para(rtl_x(TEXT_X, TEXT_W),
-		      gfx_text_para(rtl_x(TEXT_X, TEXT_W), PANEL_Y + 56, 15, 22,
-				    TEXT_W, C_INK, p1) + 22,
-		      15, 22, TEXT_W, C_INK, p2);
-	for (i = 0; i < 2; i++) {
-		int ry = PANEL_Y + PANEL_H + extra - 80 + i * 36;
-
-		if (i == sel) {
-			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
-				       C_SEL);
-			rtl_text_start(TEXT_X, ry + 7, 16, C_ACCENT,
-				       T(rows[i]));
-		} else {
-			rtl_text_start(TEXT_X, ry + 7, 16, C_INK, T(rows[i]));
-		}
-	}
+	dlg_draw(&rc_dlg);
 }
 
 static int reset_key(struct page *p, int k)
 {
-	if (k == K_UP || k == K_DOWN) {
-		sel = k == K_DOWN;
-		return 1;
-	}
-	if (k != K_A)
-		return 0;	/* B cancels, like the Cancel row */
-	if (sel) {
-		int bad = colors_reset_choices();
+	switch (dlg_key(&rc_dlg, k)) {
+	case DLG_CANCEL:
+		return 0;	/* B closes it, like CANCEL */
+	case DLG_PRESS:
+		if (rc_dlg.pick == 1) {
+			int bad = colors_reset_choices();
 
-		nav_pop();
-		set_toast(bad ? T("Could not reset the cartridge colors") :
-				T("Cartridge colors reset"));
-	} else {
-		nav_pop();
+			nav_pop();
+			set_toast(bad ? T("Could not reset the cartridge "
+					  "colors") :
+					T("Cartridge colors reset"));
+		} else {
+			nav_pop();
+		}
+		return 1;
 	}
 	return 1;
 }
@@ -459,12 +422,7 @@ static int reset_key(struct page *p, int k)
 static int reset_hints(struct page *p, const char *const **letters,
 		       const char *const **labels)
 {
-	static const char *const l[] = { "B", "A" };
-	static const char *const n[] = { N_("CANCEL"), N_("SELECT") };
-
-	*letters = l;
-	*labels = n;
-	return 2;
+	return dlg_hints(&rc_dlg, letters, labels);
 }
 
 static const struct page_def pd_reset_colors = {
@@ -472,10 +430,20 @@ static const struct page_def pd_reset_colors = {
 	.key = reset_key,
 	.draw = reset_draw,
 	.hints = reset_hints,
+	.anim = nav_dialog_anim,
+	.flags = PF_DIALOG,
 };
 
 static void reset_colors_open(void)
 {
-	sel = 0;		/* Cancel is picked first */
+	snprintf(rc_msg, sizeof(rc_msg), "%s\n%s",
+		 T("The colors picked for single games are forgotten: those "
+		   "games show what the Cartridge colors setting gives them."),
+		 T("The setting itself, the emulators and the games stay."));
+	dlg_begin(&rc_dlg, T("Reset cartridge colors?"), rc_msg,
+		  DLG_DESTRUCTIVE);
+	dlg_button(&rc_dlg, T("Cancel"));
+	dlg_button(&rc_dlg, T("Reset cartridge colors"));
+	dlg_default_focus(&rc_dlg);
 	nav_push(&pd_reset_colors, NULL);
 }
