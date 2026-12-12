@@ -269,8 +269,13 @@ feed_until_shot() {
 			n=$((n + 1))
 			[ $n -gt 2400 ] && break
 		done
+		# a cap hit is no pass: the app never took the snapshot
+		if [ $n -gt 2400 ]; then
+			echo "no snapshot $shot in 120 s (feed_until_shot)" >>"$XU/feed-timeouts"
+		fi
 		printf '100\n'
 	) >"$fifo" &
+	FEED_PID=$!
 }
 
 # said <tag> <text>: the answer on stdout
@@ -365,15 +370,18 @@ for th in light dark; do
 	mkfifo "$XU/prog.fifo"
 	feed_until_shot "$XU/prog.fifo" "$LOG/progress$t.err" "XU-progress$t" '40\n#Copying saves\n'
 	XU_STDIN=$XU/prog.fifo xu "progress$t" 0 "w100,sXU-progress$t" -- progress --title "Copying" --text "Starting" --max 100
-	wait
+	wait "$FEED_PID"
 	rm -f "$XU/prog.fifo"
 	px "XU-progress$t" "5,5=$BG" "70,253=$FILL" "500,253=$SURF"
 	mkfifo "$XU/prog.fifo"
 	# (held open until the test kills it: B, not the end of stdin, must
 	# end the work, however slow the start was)
 	( printf -- '-1\n'; exec sleep 120 ) >"$XU/prog.fifo" &
+	FEED_PID=$!
 	XU_STDIN=$XU/prog.fifo xu "progress-b$t" 1 "w200,sXU-progress-busy$t,B" -- progress --title "Working"
-	kill %1 2>/dev/null; wait 2>/dev/null
+	# (by its pid: a job number does not name it once earlier jobs ended,
+	# and the wait then ran the whole 120 s)
+	kill "$FEED_PID" 2>/dev/null; wait "$FEED_PID" 2>/dev/null
 	rm -f "$XU/prog.fifo"
 	px "XU-progress-busy$t" "5,5=$BG"
 	printf '10\n20\n' >"$XU/prog.txt"
@@ -544,7 +552,7 @@ rtlx() {	# rtlx <name> <script, @ the snapshot> [VAR=value ...] -- <args>
 		    "$BIN" "$@" <"${RTLX_STDIN:-/dev/null}" \
 		    >"$LOG/rtlx-$name-$d.out" 2>"$LOG/rtlx-$name-$d.err"
 		echo "exit $?" >>"$LOG/rtlx-$name-$d.out"
-		[ -n "${RTLX_FIFO:-}" ] && { wait; rm -f "$XU/rtlx.fifo"; }
+		[ -n "${RTLX_FIFO:-}" ] && { wait "$FEED_PID"; rm -f "$XU/rtlx.fifo"; }
 		cat "$LOG/rtlx-$name-$d.err" >>"$LOG/rtl_x7ui_$d.err"
 	done
 	if grep -qE 'Sanitizer|runtime error' "$LOG/rtlx-$name-L.err" \
@@ -704,6 +712,11 @@ for f in sorted(os.listdir(sys.argv[1])):
         Image.open(os.path.join(sys.argv[1], f)).save(
             os.path.join(sys.argv[2], f[:-4] + '.png'))
 EOF
+fi
+
+# a feed_until_shot that hit its cap: the snapshot never came
+if [ -s "$XU/feed-timeouts" ]; then
+	while IFS= read -r l; do bad "$l"; done <"$XU/feed-timeouts"
 fi
 
 echo "== x7ui: $([ $rc -eq 0 ] && echo PASS || echo FAIL) =="
