@@ -96,7 +96,7 @@ for th in L D; do
 	cp "$PGROOT/$CLCFG" "$LOG/cl_hand$th.cfg"
 done
 # the Easter egg's R36S in the shell set (solid red: easy to tell)
-EGG='L1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,w300,A,A,A,A,A,w1200'
+EGG='L1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,D,w300,A,A,A,A,A,w1200'
 cl_fresh
 cl_cfg handheld_color=red
 cl_run cl_egg "${EGG},sCL-egg-red,q"
@@ -108,7 +108,7 @@ cl_fresh
 cl_cfg accent=red handheld_color=yellow theme=dark
 mkdir -p "$PGROOT/boot/x7game"
 printf 'red\n' >"$PGROOT/boot/x7game/accent"
-cl_run cl_reset "w300,L1,w600,D,D,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w900,sCL-reset,q"
+cl_run cl_reset "w300,L1,w600,D,D,D,D,D,D,D,A,w500,D,D,A,w500,R,A,w900,sCL-reset,q"
 cp "$PGROOT/$CLCFG" "$LOG/cl_reset.cfg"
 cp "$PGROOT/boot/x7game/accent" "$LOG/cl_reset.mirror" 2>/dev/null || echo none >"$LOG/cl_reset.mirror"
 

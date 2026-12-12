@@ -21,6 +21,7 @@
 
 #include "app.h"
 #include "apps.h"
+#include "dialog.h"
 #include "ease.h"
 #include "frame.h"
 #include "frametime.h"
@@ -262,21 +263,47 @@ static void draw_list_hints(const struct page *p)
 	else if (r->kind == W_RADIO || r->kind == W_CARDS ||
 		 r->kind == W_CHOICE)
 		labels[2] = N_("CHANGE");
-	else if (r->kind == W_ENTRY || (r->flags & WF_CHEVRON))
+	else if (r->kind == W_ENTRY || r->kind == W_STRIP ||
+		 (r->flags & WF_CHEVRON))
 		labels[2] = N_("OPEN");
+	/* a strip of things (About's cards): the D-pad moves along it */
+	if (r && r->kind == W_STRIP) {
+		dpad = 1;
+		labels[0] = N_("MOVE");
+	}
 	draw_hints(letters + !dpad, labels + !dpad, 1 + dpad + a);
 }
 
-static void draw_page(struct page *p)
+/* a page's own content and its breadcrumb, no hints */
+static void draw_body(struct page *p)
 {
-	const char *const *l, *const *n;
-
 	if (p->def->draw)
 		p->def->draw(p);
 	else
 		wl_draw(&p->wl);
 	if (depth > 1)
 		draw_breadcrumb();
+}
+
+static void draw_page(struct page *p)
+{
+	const char *const *l, *const *n;
+
+	if (p->def->flags & PF_DIALOG) {
+		/* a dialog stands over the page below, which its scrim
+		 * dims (dialog.h); the dialog has no breadcrumb of its
+		 * own, and the hints are the dialog's */
+		struct page *below = p > stack ? p - 1 : NULL;
+
+		if (below) {
+			depth--;
+			draw_body(below);
+			depth++;
+		}
+		p->def->draw(p);
+	} else {
+		draw_body(p);
+	}
 	if (p->def->hints) {
 		int k = p->def->hints(p, &l, &n);
 
@@ -476,7 +503,8 @@ struct page *nav_push(const struct page_def *def, const char *title)
 	if (state != ST_PAGE || tab != TAB_SETTINGS || depth < 1 ||
 	    depth >= NAV_DEPTH)
 		return NULL;
-	moving = slide_begin(1) == 0;
+	/* a dialog opens in place (its own fade and scale), no slide */
+	moving = !(def->flags & PF_DIALOG) && slide_begin(1) == 0;
 	if (moving)
 		grab_shown(SLIDE_OUT);
 	np = &stack[depth];
@@ -498,7 +526,8 @@ void nav_pop(void)
 
 	if (state != ST_PAGE || tab != TAB_SETTINGS || depth < 2)
 		return;
-	moving = slide_begin(1) == 0;
+	moving = !(stack[depth - 1].def->flags & PF_DIALOG) &&
+		 slide_begin(1) == 0;
 	if (moving)
 		grab_shown(SLIDE_OUT);
 	depth--;
@@ -681,6 +710,8 @@ int nav_key(int k)
 		apps_key(k);
 		return 1;
 	}
+	if ((k == K_L1 || k == K_R1) && p && (p->def->flags & PF_DIALOG))
+		return 1;	/* a dialog is modal: no tab behind it */
 	if (k == K_L1 || k == K_R1) {
 		if (!p || !(p->def->flags & PF_KEYBOARD)) {
 			/* a screen direction: the tab on the button's
@@ -708,6 +739,13 @@ int nav_key(int k)
 			switch_tab(TAB_GAMES, -1);
 	}
 	return 1;
+}
+
+int nav_dialog_anim(struct page *p, double dt)
+{
+	(void)p;
+	(void)dt;
+	return dialog_animating();
 }
 
 void nav_tick(double dt)

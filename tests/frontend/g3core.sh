@@ -110,7 +110,7 @@ g3_after_delete() { awk -v re="$2" '/toast Deleted/ { d = 1 } d && $0 ~ re { f =
 # stand on the shelf, not psx's
 g3_fresh
 g3_cfg systems_view=list games_view=list
-run g3delsys "$PGROOT" "D,w500,A,w800,X,D,D,D,A,w50,D,A,w1500,q"
+run g3delsys "$PGROOT" "D,w500,A,w800,X,D,D,D,A,w50,R,A,w1500,q"
 g3_ck "the psx game was deleted" test ! -e "$PGROOT/share/roms/psx/Chrono Cross"
 g3_ck "Home's shelf built again for the system now second (fbneo)" \
 	g3_after_delete g3delsys 'listview shelf console sys=1 '
@@ -130,7 +130,7 @@ for name, mark in (("sonic.smc", 0x001F), ("zelda.smc", 0x07E0)):
         f.write(b"X7L1" + struct.pack("<HH", w, h))
         f.write(struct.pack("<%dH" % len(px), *px))
 EOF
-run g3dellab "$PGROOT" "A,w800,D,w1500,X,D,D,D,D,A,w50,D,A,w1500,q" \
+run g3dellab "$PGROOT" "A,w800,D,w1500,X,D,D,D,D,A,w50,R,A,w1500,q" \
     ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=0
 g3_ck "Sonic was deleted" test ! -e "$PGROOT/share/roms/snes/sonic.smc"
 g3_ck "the shelf drew Zelda's label, in Sonic's place" \
@@ -447,7 +447,7 @@ g3_ck "and the header shows the time at once (from x $(g3_left "$OUT/g3clk-page-
 run g3clk4 "$PGROOT" "w1500,sg3clk-home-restart,q" X7FE_NOW="$G3NOW"
 g3_ck "a restart keeps it: Home's bar as with clock_show=1" \
 	test "$(g3_hdr "$OUT/g3clk-home-restart.ppm")" = "$(g3_hdr "$OUT/g3clk-home-on.ppm")"
-run g3clk5 "$PGROOT" "w300,R1,w600,R1,w800,$(g3c_downs "$ks")A,w800,$(g3c_downs "$kr")A,w500,D,A,w900,q" \
+run g3clk5 "$PGROOT" "w300,R1,w600,R1,w800,$(g3c_downs "$ks")A,w800,$(g3c_downs "$kr")A,w500,R,A,w900,q" \
     X7FE_NOW="$G3NOW"
 run g3clk6 "$PGROOT" "w1500,sg3clk-home-reset,q" X7FE_NOW="$G3NOW"
 g3_ck "Reset all settings: clock_show gone, no time in the bar again" \
@@ -867,7 +867,7 @@ g3_ck "Lock at start-up on: no PIN asked (it only adds the lock), boot_lock=1" \
 	       grep -qx 'boot_lock=1' '$G3SEC/security'"
 # Remove PIN: the question says child mode goes too, then the PIN
 g3_sec child=0 boot_lock=1
-g3_srun g3secU7 "$PGROOT" "$G3SECP,$(g3_downs "$rp")A,w800,D,w150,A,w800,$G3PIN,w900,q"
+g3_srun g3secU7 "$PGROOT" "$G3SECP,$(g3_downs "$rp")A,w800,R,w150,A,w800,$G3PIN,w900,q"
 g3_ck "Remove PIN: its question, then the PIN; the PIN, child mode and the lock go" \
 	sh -c "grep -q 'security ask Remove the PIN?: yes' '$LOG/g3secU7.err' &&
 	       grep -q 'pinpick open verify' '$LOG/g3secU7.err' &&
@@ -878,7 +878,7 @@ g3_ck "Remove PIN: its question, then the PIN; the PIN, child mode and the lock 
 for v in cancel back; do
 	g3_sec child=0
 	case $v in
-	cancel) toks="D,w150,A,w800" ;;
+	cancel) toks="L,w150,A,w800" ;;
 	back) toks="B,w800" ;;
 	esac
 	g3_srun g3secU8$v "$PGROOT" "$G3SECP,$(g3_downs "$j")A,w800,${toks},q"

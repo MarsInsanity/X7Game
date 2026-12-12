@@ -180,6 +180,7 @@ EXPECT.update({
 # left to right).
 EXPECT.update({
     'home-search': 'mirrored',
+    'b5game-options': 'mirrored',
     'b5game-info': 'mirrored',
     'b5game-colour': 'mirrored',
     'b5game-colour-next': 'mirrored',
@@ -302,6 +303,31 @@ for _k in ('b6-time', 'b6-time-min'):
 for _k in ('b6-lic', 'b6-lic-down', 'b6-attr'):
     ALLOW[_k] = [LICENCE]
 
+# ---- About handheld's top (aboutcards.c, docs/RTL-PLAN.md 1.3) ----
+# The banner: the X7 lockup is a logo (its order is its own, the mark not
+# flipped), and the R36S on its band is a 3D picture of an object: the art
+# side swaps with the direction (the band's slant mirrored, the device
+# leaning the other way, not a flipped picture), so the whole banner is
+# placed, not flipped. The cards under it are checked (their boxes, texts
+# and the pill are mirrored; their icons are unflipped objects).
+ABOUT_BANNER = (20, 70, 620, 230, 'the About banner: the X7 lockup and the '
+                'R36S on its band, placed, not flipped')
+ALLOW['settings-set-about'] = [ABOUT_BANNER]
+for _k in ('about-top', 'about-r1', 'about-battery', 'about-down', 'about-cpu',
+           'about-display'):
+    ALLOW[_k] = [ABOUT_BANNER]
+# the row of cards starts at the right and Left/Right are the screen's (D1):
+# the same presses mirrored reach the same cards; the details pages are
+# panels (symmetric)
+EXPECT.update({
+    'about-top': 'mirrored',
+    'about-r1': 'mirrored',
+    'about-battery': 'mirrored',
+    'about-cpu': 'mirrored',
+    'about-display': 'mirrored',
+    'about-down': 'mirrored',
+})
+
 # ---- B7: the in-game menu and x7ui (docs/RTL-PLAN.md 2.6) ----
 # The FN menu's walk draws over a game picture that is its own mirror image
 # (rtlwalks.sh's rtl_prep_fn), so nothing of it needs exempting. x7ui's
@@ -336,11 +362,18 @@ for _k in ('b2status-clock', 'b2status-clock-crumb'):
     ALLOW[_k] = [(380, 14, 592, 34, 'the status text: one text left to '
                   'right, the time and the percent two boxes right to left')]
 ALLOW['b2status-clock'].append(CAROUSEL_3D)	# (on Home)
+# (the game's options: the Android list dialog's card, 80..560 by 22..426)
+ALLOW['b5game-options'] = around(80, 22, 560, 426, 12, 446,
+                                 'the 3D carousel round the options dialog',
+                                 r=16)
 ALLOW['b5game-colour'] = around(170, 364, 470, 408, 74, 450,
                                 'the 3D carousel round the colour page')
 ALLOW['b5game-colour-next'] = ALLOW['b5game-colour']
-ALLOW['b5game-delete'] = around(90, 138, 550, 342, 74, 446,
-                                'the 3D carousel round the delete panel')
+# (the Android dialog's card, 80..560 by 120..328, radius 16: dialog.c; the
+# scrim and its shadow lie over the 3D models round it)
+ALLOW['b5game-delete'] = around(80, 120, 560, 328, 74, 446,
+                                'the 3D carousel round the delete dialog',
+                                r=16)
 ALLOW['b5about-egg'] = [(0, 74, 640, 446, 'the R36S on its shelf and its '
                          'bubbles: the 3D scene, not mirrored')]
 ALLOW['b5about-egg-title'] = [(298, 98, 342, 162, 'Charge Hop\'s sprite: '

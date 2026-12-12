@@ -24,6 +24,7 @@ fi
 RTLNOW='2026-03-04 10:11:12'
 RTLBASE=$FE/rtlbase
 RTLCFG=share/system/x7-settings.cfg
+# (RTLCARD, rtlwalks.sh's: the frozen card every run reads)
 
 rtl_fresh() {
 	rm -rf "$PGROOT" "$PGSHARE"
@@ -64,12 +65,12 @@ for w in $RTL_WALKS; do
 			t=$(rtl_plain_toks "${!toks}")
 			run rtl_${w}_L "$PGROOT" "${t//@/RTLL-$w-}" \
 			    X7FE_NOW="$RTLNOW" X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1 \
-			    "${extra[@]}"
+			    "$RTLCARD" "${extra[@]}"
 		else
 			t=$(rtl_mirror_toks "${!toks}")
 			run rtl_${w}_R "$PGROOT" "${t//@/RTLR-$w-}" \
 			    X7FE_NOW="$RTLNOW" X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1 \
-			    X7FE_FORCE_RTL=1 "${extra[@]}"
+			    X7FE_FORCE_RTL=1 "$RTLCARD" "${extra[@]}"
 		fi
 	done
 done

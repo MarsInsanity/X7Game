@@ -95,11 +95,11 @@ for th in light dark; do
 done
 # a photo deleted: X, Delete, the confirmation's Delete
 fresh
-run ph_del "$PGROOT" "$PHOTOS,X,w300,A,w600,D,A,w1500,sPH-deleted,w3000,q" $CARD
+run ph_del "$PGROOT" "$PHOTOS,X,w300,A,w600,R,A,w1500,sPH-deleted,w3000,q" $CARD
 DEL_GONE=$([ -e "$PGSHARE/screenshots/Mario-261209-101112.png" ] && echo 0 || echo 1)
 DEL_KEPT=$(ls "$PGSHARE/photos/Trip" | tr '\n' ' ')
 # a song deleted from Music (the biggest first: the long song)
-run mu_del "$PGROOT" "$MUSIC,X,w300,A,w600,D,A,w1500,q" $CARD
+run mu_del "$PGROOT" "$MUSIC,X,w300,A,w600,R,A,w1500,q" $CARD
 MU_GONE=$([ -e "$PGSHARE/music/Album/01 Long song.flac" ] && echo 0 || echo 1)
 MU_KEPT=$([ -e "$PGSHARE/music/Album/02 Song.mp3" ] && echo 1 || echo 0)
 # the long name (the third now the screenshot is gone): X, then A on its

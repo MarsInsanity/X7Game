@@ -20,6 +20,7 @@
 #include "emptyhome.h"
 #include "standby.h"
 #include "fb.h"
+#include "dialog.h"
 #include "frame.h"
 #include "frametime.h"
 #include "games.h"
@@ -237,6 +238,7 @@ static int sliding(void)
 		fabsf(scroll_target - scroll) > 0.002f ||
 		fabsf(gscroll_target - gscroll) > 0.002f ||
 		nav_animating() || toast_animating() || ginfo_moving() ||
+		dialog_animating() ||
 		overlay_animating() || ripple_animating() || lift_animating() ||
 		views_animating();
 }
@@ -390,9 +392,11 @@ static void handle_key(int k)
 
 	/* the X7DATA repair panel owns the buttons */
 	if (repair_open) {
-		if (k == K_A)
+		int rk = repair_key(k);
+
+		if (rk == 1)
 			run_repair();
-		else if (k == K_B)
+		else if (rk == 2)
 			repair_open = 0;
 		/* now X7DATA may be read - unless the console is going
 		 * down (a SIGTERM during the repair's wait) */

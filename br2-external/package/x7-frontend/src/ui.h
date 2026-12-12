@@ -20,6 +20,8 @@ int ui_clock_shown(void);
 void status_tick(void);
 void draw_header(void);		/* the tabs, the shoulder buttons, the status */
 void draw_panel_chrome(int x, int y, int w, int h);
+/* the X7DATA repair dialog's keys: 1 repair, 2 not now, 0 neither */
+int repair_key(int k);
 /* the hint groups at the bottom right: n buttons (a letter in a circle,
  * a word in a pill, or one of the D-pad's: HINT_DPAD_LR the cross,
  * HINT_DPAD_H "◄►" and HINT_DPAD_V "▲▼" in a pill) with their labels

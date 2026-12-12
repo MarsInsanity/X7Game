@@ -14,6 +14,12 @@
 #
 # Needs SRC (the frontend sources: Settings' rows are read from
 # setpages.c, so the walks follow its order).
+#
+# RTLCARD: the card every run of every walk reads (a run must pass it): the
+# Storage page, Settings' Storage line and About's X7DATA rows show sizes,
+# and the test tree's /share is a folder of the PC's /dev/shm, whose free
+# space moves between a walk's two runs with whatever else is running.
+RTLCARD=X7FE_STOR_CARD=64000000000,26200000000
 
 # Settings' rows, in order, one a line (setpages.c's settings_build)
 rtl_set_rows() {
@@ -88,6 +94,7 @@ rtl_walks_init() {
 	rtl_walks_b2
 	rtl_walks_sec2
 	rtl_walks_ports
+	rtl_walks_about
 }
 
 # ---- B4: the usage pages (docs/RTL-PLAN.md 2.1, 2.5) ---------------------
@@ -102,7 +109,7 @@ rtl_walks_init() {
 rtl_walks_b4() {
 	local name prev=0 cur i t
 	RTL_CFG_b4=''
-	RTL_ENV_b4='X7FE_STOR_CARD=64000000000,26200000000'
+	# (the card is rtl.sh's, frozen for every walk)
 	t='w300,L1,w700'
 	for name in Battery Storage Memory; do
 		cur=$(rtl_set_rows | grep -n -x "$name" | head -1 | cut -d: -f1)
@@ -211,7 +218,7 @@ rtl_walks_b6() {
 		case $name in
 		Customization)
 			t+=',A,w800,A,w800,s@cust-view,B,w500,D,A,w800,s@cust-carts'
-			t+=',D,D,A,w800,s@cust-reset,D,w300,s@cust-reset-sel,B,w500'
+			t+=',D,D,A,w800,s@cust-reset,R,w300,s@cust-reset-sel,B,w500'
 			t+=',B,w500,D,D,A,w900,s@cust-colors,D,w900,s@cust-hand'
 			t+=',R,w900,s@cust-hand-r,B,w500,B,w500' ;;
 		Security)
@@ -224,10 +231,10 @@ rtl_walks_b6() {
 			t+=',A,w900,s@sec-games,A,w300,s@sec-games-off,B,w600'
 			t+=',B,w500,B,w500' ;;
 		System)
-			t+=',A,w800,A,w800,s@langs,B,w600,D,D,D,A,w800,A,w800'
+			t+=',A,w800,A,w800,s@langs,B,w600,D,A,w800,A,w800'
 			t+=',s@date,R,w200,U,w300,s@date-month,B,w600,D,A,w800'
 			t+=',s@time,^R,w200,U,w300,s@time-min,B,w600,B,w600'
-			t+=',D,A,w800,s@devopts,B,w600,D,A,w800,s@reset,D,w300'
+			t+=',D,A,w800,s@devopts,B,w600,D,A,w800,s@reset,R,w300'
 			t+=',s@reset-sel,B,w600,B,w500' ;;
 		About)
 			# the licence texts are the last rows: Down past the end
@@ -304,12 +311,32 @@ EOF
 # options and RetroArch's reset question; b5about: About's Device name
 # page and the Easter egg: the R36S, Charge Hop's title and its game-over
 # panel (the game itself stays left to right, as a game does)
+# ---- About handheld's top: the banner and the Device facts cards --------
+# (aboutcards.c) the page open on the cards, Right along them to the last,
+# Left back, the CPU's details, the Display's, and Down into the list (the
+# banner scrolls up); the clock limit nzclk= on the kernel's command line
+rtl_walks_about() {
+	local i cur t
+	cur=$(rtl_set_rows | grep -n '^About' | head -1 | cut -d: -f1)
+	t='w300,L1,w700'
+	for ((i = 1; i < ${cur:-9}; i++)); do t+=',D'; done
+	t+=',A,w900,s@top,R,w600,s@r1,R,R,R,w900,s@battery,L,L,L,L,w700,A,w800'
+	t+=',s@cpu,B,w700,R,R,R,A,w800,s@display,B,w700,D,w700,s@down,q'
+	RTL_CFG_about=''
+	RTL_TOKS_about=$t
+	RTL_WALKS="$RTL_WALKS about"
+}
+rtl_prep_about() {	# rtl_prep_about <tree>
+	printf 'root=/dev/mmcblk0p2 rootwait nzclk=900 loglevel=3\n' \
+		>"$1/proc/cmdline"
+}
+
 rtl_walks_b5() {
 	local i cur t d10=''
 
 	for ((i = 0; i < 10; i++)); do d10+=',D'; done
 	RTL_CFG_b5game=''
-	RTL_TOKS_b5game="w300,A,w1300,X,w300,A,w600,s@info,B,w300${d10},U,A"
+	RTL_TOKS_b5game="w300,A,w1300,X,w300,s@options,A,w600,s@info,B,w300${d10},U,A"
 	RTL_TOKS_b5game+=",w900,s@colour,R,w600,s@colour-next,B,w600,X,w300"
 	RTL_TOKS_b5game+="${d10},A,w300,s@delete,B,w300,B,w300,X,w300,D,A"
 	RTL_TOKS_b5game+=',w600,s@rename,SE,w600,q'
@@ -324,7 +351,7 @@ rtl_walks_b5() {
 	cur=$(rtl_set_rows | grep -n '^About' | head -1 | cut -d: -f1)
 	t='w300,L1,w700'
 	for ((i = 1; i < ${cur:-9}; i++)); do t+=',D'; done
-	t+=',A,w800,A,w800,s@devname,SE,w600,D,D,w300,A,A,A,A,A,w900,s@egg'
+	t+=',A,w800,D,A,w800,s@devname,SE,w600,D,D,w300,A,A,A,A,A,w900,s@egg'
 	t+=',A,A,A,A,A,A,A,A,A,A,w1800,s@egg-title,A,w300,A,w200,w4000'
 	t+=',s@egg-over,q'
 	RTL_TOKS_b5about=$t
@@ -346,7 +373,7 @@ rtl_walks_sec2() {
 	for ((i = 1; i < ${cur:-7}; i++)); do t+=',D'; done
 	t+=",A,w800,s@page,D,A,w800,s@boot-pin,B,w800"
 	t+=",D,A,w800,A,w300,$pin,$pin,w900,s@ask-child"
-	t+=',D,w300,A,w900,s@page-pin,U,U,U,U,D,w300,A,w900,s@ask-remove'
+	t+=',L,w300,A,w900,s@page-pin,U,U,U,U,D,w300,A,w900,s@ask-remove'
 	t+=',B,w600,q'
 	RTL_TOKS_sec2=$t
 	# the security file where the test can write it (the test build's

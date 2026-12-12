@@ -52,7 +52,7 @@ ck "the storage cache is there" test -s "$PGSHARE/system/x7-storage.cache"
 # 2. one entry a frame: X on zelda, "Delete its save states", Delete; then
 # X again, "Delete the game, saves and states", Delete - while the rescan
 # the first delete started still runs
-run go_del "$PGROOT" "$STOR,X,w300,D,A,w600,D,A,w900,X,w300,D,A,w600,D,A,w900,q" \
+run go_del "$PGROOT" "$STOR,X,w300,D,A,w600,R,A,w900,X,w300,D,A,w600,R,A,w900,q" \
     X7FE_STOR_BUDGET=0
 ck "zelda's file is gone" test ! -e "$PGSHARE/roms/snes/zelda.smc"
 

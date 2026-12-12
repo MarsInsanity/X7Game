@@ -18,7 +18,7 @@ PROGRAM = x7-frontend
 SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	games.c gamelist.c gmeta.c labels.c settings.c kbd.c fb.c input.c gfx.c r3d.c \
 	scene.c colors.c tint.c ingame.c setmodel.c icons.c sysconf.c sysinfo.c \
-	slide.c wlist.c nav.c setpages.c about.c legal.c radio.c widgetdemo.c \
+	slide.c wlist.c nav.c setpages.c about.c aboutcards.c legal.c radio.c widgetdemo.c \
 	theme.c motion.c sysclock.c display.c frametime.c themecards.c \
 	dispage.c syspage.c clockpick.c reset.c bootfile.c toast.c custpage.c \
 	stars.c ginfo.c layer.c overlay.c battery.c apps.c ease.c ripple.c \
@@ -29,7 +29,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	security.c pinpick.c secpage.c \
 	views.c listview.c listkit.c viewcards.c sndpage.c \
 	memstat.c mempage.c labelfit.c \
-	ports.c
+	ports.c dialog.c
 OBJS = $(SOURCES:.c=.o)
 # every header of the folder, and the generated one: what the test build
 # (make host) rebuilds after; the objects know their own (-MMD below)
@@ -59,7 +59,7 @@ clean: clean-thumb
 X7UI_LIB_SOURCES = gfx.c fb.c input.c icons.c cjkfont.c i18n.c theme.c \
 	kbd.c wlist.c toast.c ease.c ripple.c lift.c layer.c themecards.c \
 	overlay.c motion.c sysconf.c bootfile.c hints.c textshape.c \
-	mirror.c x7ui_core.c
+	mirror.c dialog.c x7ui_core.c
 X7UI_LIB_OBJS = $(X7UI_LIB_SOURCES:.c=.o)
 # the binutils of the compiler (mipsel-linux-gnu-gcc: mipsel-linux-gnu-ar),
 # unless they are given (Buildroot gives them)

@@ -28,8 +28,16 @@ enum { TAB_GAMES, TAB_APPS, TAB_SETTINGS, TAB_COUNT };	/* L1/R1 go round */
 
 /* the page types text: L1/R1 are for it, not page switches */
 #define PF_KEYBOARD	1
+/* a dialog (dialog.h): opens and closes in place over the page below,
+ * which it draws itself first (dimmed by its scrim); no breadcrumb, no
+ * tab behind it. Its .draw is required, and .anim should return
+ * dialog_animating() */
+#define PF_DIALOG	2
 
 struct page;
+
+/* the .anim of a dialog page (PF_DIALOG): while its opening plays */
+int nav_dialog_anim(struct page *p, double dt);
 
 struct page_def {
 	const char *name;	/* the breadcrumb's word for the page */

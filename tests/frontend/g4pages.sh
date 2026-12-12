@@ -63,7 +63,7 @@ g4_fresh
 g4_cfg dev_options=1
 g4_usbshell
 printf 'usb_shell=off\nboot_console=on\n' >"$PGROOT/$G4DV"
-g4_run g4reset "$G4SYSTEM,D,D,D,D,D,A,w500,D,w100,A,w500,q" "$G4USB"
+g4_run g4reset "$G4SYSTEM,D,D,D,A,w500,R,w100,A,w500,q" "$G4USB"
 g4_ck "the reset applied the shell's state once, after the file went ($(cat "$PGROOT/run/usb-shell.log" 2>/dev/null))" \
 	test "$(cat "$PGROOT/run/usb-shell.log" 2>/dev/null)" = "apply none"
 g4_ck "the reset ran" \
@@ -75,7 +75,7 @@ g4_fresh
 g4_cfg dev_options=1
 g4_usbshell
 printf 'usb_shell=on\nboot_console=on\n' >"$PGROOT/$G4DV"
-g4_run g4reset2 "$G4SYSTEM,D,D,D,D,D,A,w500,D,w100,A,w500,q" "$G4USB"
+g4_run g4reset2 "$G4SYSTEM,D,D,D,A,w500,R,w100,A,w500,q" "$G4USB"
 g4_ck "a shell that was on: the file is gone (the defaults)" \
 	test ! -e "$PGROOT/$G4DV"
 g4_ck "and applied once, after the file went ($(cat "$PGROOT/run/usb-shell.log" 2>/dev/null))" \
@@ -87,7 +87,7 @@ g4_cfg dev_options=1
 g4_usbshell
 # no file (the shell OFF by default): USB debug shell switched on, then the
 # boot text switched (that one is no business of the shell's)
-g4_run g4usb "$G4SYSTEM,D,D,D,D,A,w500,D,A,w300,D,A,w300,q" "$G4USB"
+g4_run g4usb "$G4SYSTEM,D,D,A,w500,D,A,w300,D,A,w300,q" "$G4USB"
 g4_ck "switching the shell on applied it once, after writing ($(cat "$PGROOT/run/usb-shell.log" 2>/dev/null))" \
 	test "$(cat "$PGROOT/run/usb-shell.log" 2>/dev/null)" = \
 	     "apply usb_shell=on boot_console=off "
@@ -142,7 +142,7 @@ g4_cfg dev_options=1
 printf '#!/bin/sh\nexec sleep 60\n' >"$PGROOT/run/fake-bugreport-hang"
 chmod +x "$PGROOT/run/fake-bugreport-hang"
 t0=$(date +%s)
-g4_run g4bughang "$G4SYSTEM,D,D,D,D,A,w500,D,D,D,A,w800,q" \
+g4_run g4bughang "$G4SYSTEM,D,D,A,w500,D,D,D,A,w800,q" \
     X7FE_FAKE_BUGREPORT="$PGROOT/run/fake-bugreport-hang" \
     X7FE_CHILD_TIMEOUT_MS=700
 t1=$(date +%s)
@@ -155,7 +155,7 @@ d="$PGROOT/usr/share/x7game/apps"
 mkdir -p "$d"
 cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/apps/retroarch.app" "$d/"
 t0=$(date +%s)
-g4_run g4resethang "R1,w600,X,w200,D,A,w200,D,A,w800,q" \
+g4_run g4resethang "R1,w600,X,w200,D,A,w200,R,A,w800,q" \
     X7FE_FAKE_RESET='exec sleep 60' X7FE_CHILD_TIMEOUT_MS=700
 t1=$(date +%s)
 g4_ck "the RetroArch reset that hangs is stopped ($((t1 - t0)) s)" \

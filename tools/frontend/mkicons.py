@@ -239,7 +239,45 @@ def design_icons():
                                          (7.5, 13.0, 18.5)[:n]])]
     mute = [('nonZero', [speaker, stroke([(31.0, 17.0), (43.0, 29.0)], 3.4),
                          stroke([(43.0, 17.0), (31.0, 29.0)], 3.4)])]
+    # About handheld's Device facts cards (docs: aboutcards.c): five
+    # outline icons in the palette's weight (a 4 unit ring), each an object
+    # of the console. 46 units high like the rest; the width is the art's.
+    def rect(x0, y0, x1, y1):
+        return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+    def ring(x0, y0, x1, y1, r, t=4.0):
+        return [rounded_rect(x0, y0, x1, y1, r),
+                rounded_rect(x0 + t, y0 + t, x1 - t, y1 - t, max(r - t, 0.8))[::-1]]
+    # the processor: a package with a die and three pins a side
+    chip = ring(9.0, 9.0, 37.0, 37.0, 3.0) + [rounded_rect(17.5, 17.5, 28.5, 28.5, 1.5)]
+    for p in (14.0, 21.5, 29.0):
+        chip += [rect(p, 2.0, p + 3.0, 10.0), rect(p, 36.0, p + 3.0, 44.0),
+                 rect(2.0, p, 10.0, p + 3.0), rect(36.0, p, 44.0, p + 3.0)]
+    # the memory: a module with three chips and a row of contacts, a gap
+    # in the middle of them (the key notch)
+    ram = ring(1.0, 8.0, 45.0, 32.0, 3.0) + [
+        rect(7.0, 14.0, 15.0, 26.0), rect(19.0, 14.0, 27.0, 26.0),
+        rect(31.0, 14.0, 39.0, 26.0)]
+    for c in (5.0, 10.2, 15.4, 20.6, 28.0, 33.2, 38.4):
+        ram.append(rect(c, 33.0, c + 3.0, 40.0))
+    # the card: a chamfered corner, the contacts as three bars in it
+    card = [[(9.0, 2.0), (29.0, 2.0), (37.0, 10.0), (37.0, 44.0), (9.0, 44.0)],
+            [(13.0, 6.0), (13.0, 40.0), (33.0, 40.0), (33.0, 11.7),
+             (27.3, 6.0)]] + [rect(c, 10.0, c + 3.0, 20.0)
+                              for c in (15.5, 20.5, 25.5)]
+    # the display: a frame round the picture, on a short stand
+    screen = ring(2.0, 4.0, 44.0, 34.0, 3.0) + [
+        rect(20.0, 34.0, 26.0, 39.0), rect(13.0, 39.0, 33.0, 43.0)]
+    # the battery: its case with the terminal at the end and three cells
+    battery = ring(1.0, 11.0, 39.0, 35.0, 3.0) + [
+        rect(39.0, 18.0, 45.0, 28.0), rect(7.0, 17.0, 14.0, 29.0),
+        rect(16.0, 17.0, 23.0, 29.0), rect(25.0, 17.0, 32.0, 29.0)]
     return {
+        'FACT_CPU': (46.0, [('nonZero', chip)]),
+        'FACT_RAM': (46.0, [('nonZero', ram)]),
+        'FACT_SD': (46.0, [('nonZero', card)]),
+        'FACT_SCREEN': (46.0, [('nonZero', screen)]),
+        'FACT_BATTERY': (46.0, [('nonZero', battery)]),
         'VOL0': (46.0, volume(0)),
         'VOL1': (46.0, volume(1)),
         'VOL2': (46.0, volume(2)),
@@ -479,7 +517,9 @@ def main(argv):
 
     order = ['BATTERY', 'STORAGE', 'DISPLAY', 'SECURITY', 'SYSTEM',
              'ABOUT', 'CHEVRON', 'CHECK', 'SUN', 'PALETTE', 'VOL0', 'VOL1',
-             'VOL2', 'VOL3', 'MUTE', 'APP_RETROARCH', 'APP_PCSX4ALL']
+             'VOL2', 'VOL3', 'MUTE', 'APP_RETROARCH', 'APP_PCSX4ALL',
+             'FACT_CPU', 'FACT_RAM', 'FACT_SD', 'FACT_SCREEN',
+             'FACT_BATTERY']
     header = os.path.join(os.path.dirname(os.path.abspath(argv[2])),
                           'icons.h')
     if os.path.exists(header):

@@ -15,12 +15,16 @@
 %d games	%d 个游戏
 %d h ago	%d 小时前
 %d kernel threads	%d 个内核线程
+%d mAh	%d mAh
+%d MHz	%d MHz
 %d min ago	%d 分钟前
 %d old save state deleted: %s freed	已删除 %d 个旧即时存档，释放 %s
 %d processes	%d 个进程
 %d save states	%d 个即时存档
 %d saves	%d 个存档
+%d%% now	当前 %d%%
 %d%% used - %s free	已用 %d%% - 可用 %s
+%d-bit	%d 位
 %d.%d / 5	%d.%d / 5
 %d:%02d:%02d AM	上午%d:%02d:%02d
 %d:%02d:%02d PM	下午%d:%02d:%02d
@@ -28,6 +32,7 @@
 %d:%02dPM	下午%d:%02d
 %dh %02dm	%d 小时 %02d 分
 %dm	%d 分钟
+%s free	可用 %s
 %s of %s	%s / %s
 %s RAM - %s free	内存 %s - 可用 %s
 %s used	已用 %s
@@ -77,6 +82,7 @@ An emulator is running: RetroArch settings not reset	有模拟器正在运行：
 App	应用
 Applications	应用
 Apps	应用
+Architecture	架构
 At %d%%	%d%% 时
 Attribution	署名
 Auto	自动
@@ -147,10 +153,12 @@ Clear	清除
 Clear the cache	清除缓存
 Clear the cache?	清除缓存？
 Click	咔哒
+Clock speed	主频
 CLOSE	关闭
 Clunk	哐当
 Coin	金币
 Collect	收集
+Color depth	色深
 Color profiles	色彩配置
 Colors	颜色
 Coming soon	即将推出
@@ -162,6 +170,7 @@ Controller daemon	手柄守护进程
 Controls	操作
 Copy each game into the folder for its system on the SD card.	将每个游戏复制到 SD 卡上对应系统的文件夹中。
 Copy these files into %s on the card:	请将以下文件复制到卡上的 %s：
+Cores	核心数
 Could not clear everything: %s freed	未能全部清除，已释放 %s
 Could not create the bug report	无法创建错误报告
 Could not delete %s	无法删除%s
@@ -184,6 +193,7 @@ Could not start the app.	无法启动应用。
 Could not start the emulator.	无法启动模拟器。
 Could not start the port.	无法启动移植游戏。
 Counting...	正在统计...
+CPU	处理器
 Crack	咔嚓
 Crash!	撞上了！
 Create bug report	创建错误报告
@@ -227,6 +237,7 @@ Deleting...	正在删除...
 Developer	开发商
 Developer options	开发者选项
 Developer options are off	开发者选项已关闭
+Device facts	设备参数
 Device lock, child mode	设备锁、儿童模式
 Device name	设备名称
 Dial	旋钮
@@ -474,6 +485,7 @@ Reset cartridge colors?	重置卡带颜色？
 Reset RetroArch settings	重置 RetroArch 设置
 Reset RetroArch settings?	重置 RetroArch 设置？
 Reset, but not everything could be saved	已重置，但未能保存全部内容
+Resolution	分辨率
 RESULTS	结果
 RetroArch menu	RetroArch 菜单
 RetroArch settings reset	已重置 RetroArch 设置
@@ -540,6 +552,7 @@ Show the system messages while starting and stopping	在启动和关机时显示
 Shutter	快门
 Silent while the console's volume is 0	主机音量为 0 时静音
 Size	大小
+size, resolution	尺寸、分辨率
 Size: %.1f MB	大小：%.1f MB
 Size: %lld KB	大小：%lld KB
 Size: ?	大小：？
@@ -579,6 +592,7 @@ Systems	系统
 Systems view	系统视图
 Systems view, Games view	系统视图、游戏视图
 Teal	青色
+TF card	TF 卡
 That name cannot be used	不能使用这个名称
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	应用崩溃（信号 %d）。日志：/share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	应用因错误 %d 而停止。日志：/share/system/logs/last-game.log

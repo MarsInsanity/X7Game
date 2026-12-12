@@ -230,7 +230,7 @@ for sh in $SHELLS; do
 		ok "hello ($sh): name.txt holds Ann" ||
 		bad "hello ($sh): name.txt is \"$(cat "$G/home/name.txt" 2>/dev/null)\""
 	# known: straight to the menu; forget, yes, the toast, gone
-	SHELLS=$sh hello "forget" 0 "D,A" "U,A" ""
+	SHELLS=$sh hello "forget" 0 "D,A" "R,A" ""
 	[ ! -e "$G/home/name.txt" ] && ok "hello ($sh): forgotten" ||
 		bad "hello ($sh): name.txt still there"
 	# B on the keyboard with nothing typed: the app leaves, writes nothing

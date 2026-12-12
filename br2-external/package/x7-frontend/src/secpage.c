@@ -29,6 +29,7 @@
 #include "apps.h"
 #include "custpage.h"
 #include "games.h"
+#include "dialog.h"
 #include "gfx.h"
 #include "i18n.h"
 #include "input.h"
@@ -268,9 +269,38 @@ static struct {
 
 static const struct page_def pd_sec_confirm;
 
+/* the confirmation and the questions below are Android dialogs
+ * (dialog.h) over the page they came from */
+static struct dlg rm_dlg;
+static char rm_head[SP_ITEM + 64], rm_msg[SP_ITEM + 256];
+
 static void rm_open(void)
 {
-	rm.sel = 0;		/* Cancel is picked first */
+	const char *p1, *p2 = NULL;
+
+	if (rm.stale) {
+		/* the name in the question when it fits the line, else
+		 * under it */
+		snprintf(rm_head, sizeof(rm_head), T("Delete %s?"), rm.name);
+		if (gfx_text_width(20, rm_head) <= DLG_W - 2 * DLG_PAD) {
+			p1 = T("Not on the card");
+		} else {
+			snprintf(rm_head, sizeof(rm_head), "%s", T("Delete?"));
+			p1 = rm.name;
+			p2 = T("Not on the card");
+		}
+	} else {
+		snprintf(rm_head, sizeof(rm_head), "%s", T("Remove?"));
+		p1 = rm.name;
+		p2 = T("Child mode hides it. Nothing is deleted from the "
+		       "card.");
+	}
+	snprintf(rm_msg, sizeof(rm_msg), "%s%s%s", p1, p2 ? "\n" : "",
+		 p2 ? p2 : "");
+	dlg_begin(&rm_dlg, rm_head, rm_msg, DLG_DESTRUCTIVE);
+	dlg_button(&rm_dlg, T("Cancel"));	/* picked first */
+	dlg_button(&rm_dlg, rm.stale ? T("Delete") : T("Remove"));
+	dlg_default_focus(&rm_dlg);
 	nav_push(&pd_sec_confirm, rm.stale ? N_("Delete") : N_("Remove"));
 }
 
@@ -300,75 +330,26 @@ static int rm_apply(void)
 
 static void rm_draw(struct page *p)
 {
-	const char *rows[2] = { T("Cancel"),
-				rm.stale ? T("Delete") : T("Remove") };
-	char head[SP_ITEM + 64], fit[SP_ITEM + 64];
-	const char *p1, *p2 = NULL;
-	int n, extra, i, hw = PANEL_W - 2 * (TEXT_X - PANEL_X);
-
-	if (rm.stale) {
-		/* the name in the question when it fits the line, else
-		 * under it */
-		snprintf(head, sizeof(head), T("Delete %s?"), rm.name);
-		if (gfx_text_width(20, head) <= hw) {
-			p1 = T("Not on the card");
-		} else {
-			snprintf(head, sizeof(head), "%s", T("Delete?"));
-			p1 = rm.name;
-			p2 = T("Not on the card");
-		}
-	} else {
-		snprintf(head, sizeof(head), "%s", T("Remove?"));
-		p1 = rm.name;
-		p2 = T("Child mode hides it. Nothing is deleted from the "
-		       "card.");
-	}
-	/* the panel grows down when a language needs more lines */
-	n = gfx_text_nlines(15, TEXT_W, p1) +
-	    (p2 ? gfx_text_nlines(15, TEXT_W, p2) + 1 : 0);
-	extra = 56 + 22 * n + 46 - (PANEL_H - 80);
-	if (extra < 0)
-		extra = 0;
-	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H + extra);
-	/* the panel and the rows' bands are symmetric; the title and the
-	 * rows at the start side, the paragraphs' box mirrored */
-	gfx_text_fit(fit, sizeof(fit), 20, hw, head);
-	rtl_text_start(TEXT_X, PANEL_Y + 16, 20, C_INK, fit);
-	i = gfx_text_para(rtl_x(TEXT_X, TEXT_W), PANEL_Y + 56, 15, 22, TEXT_W,
-			  C_INK, p1);
-	if (p2)
-		gfx_text_para(rtl_x(TEXT_X, TEXT_W), i + 22, 15, 22, TEXT_W,
-			      C_INK, p2);
-	for (i = 0; i < 2; i++) {
-		int ry = PANEL_Y + PANEL_H + extra - 80 + i * 36;
-
-		if (i == rm.sel) {
-			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
-				       C_SEL);
-			rtl_text_start(TEXT_X, ry + 7, 16, C_ACCENT, rows[i]);
-		} else {
-			rtl_text_start(TEXT_X, ry + 7, 16, C_INK, rows[i]);
-		}
-	}
+	dlg_draw(&rm_dlg);
 }
 
 static int rm_key(struct page *p, int k)
 {
-	if (k == K_UP || k == K_DOWN) {
-		rm.sel = k == K_DOWN;
-		return 1;
-	}
-	if (k != K_A)
-		return 0;	/* B cancels, like the Cancel row */
-	if (rm.sel) {
-		/* the change first: closing builds the page below again,
-		 * which then shows it */
-		int bad = rm_apply();
+	switch (dlg_key(&rm_dlg, k)) {
+	case DLG_CANCEL:
+		return 0;	/* B closes it, like CANCEL */
+	case DLG_PRESS:
+		if (rm_dlg.pick == 1) {
+			/* the change first: closing builds the page below
+			 * again, which then shows it */
+			int bad = rm_apply();
 
-		nav_pop();
-		save_failed(bad);
-	} else {
-		nav_pop();
+			nav_pop();
+			save_failed(bad);
+		} else {
+			nav_pop();
+		}
+		return 1;
 	}
 	return 1;
 }
@@ -376,12 +357,7 @@ static int rm_key(struct page *p, int k)
 static int rm_hints(struct page *p, const char *const **letters,
 		    const char *const **labels)
 {
-	static const char *const l[] = { "B", "A" };
-	static const char *const n[] = { N_("CANCEL"), N_("SELECT") };
-
-	*letters = l;
-	*labels = n;
-	return 2;
+	return dlg_hints(&rm_dlg, letters, labels);
 }
 
 static const struct page_def pd_sec_confirm = {
@@ -389,93 +365,78 @@ static const struct page_def pd_sec_confirm = {
 	.key = rm_key,
 	.draw = rm_draw,
 	.hints = rm_hints,
+	.anim = nav_dialog_anim,
+	.flags = PF_DIALOG,
 };
 
 /* --------------------------------------------------- a question */
 
-/* A question in the confirmation's look: a title, a paragraph and two
- * rows, the first one focused; A on the row that does it closes the panel
- * and then calls yes() (which may open the PIN wheel). B, or the other
- * row, closes it and nothing changes. Mirrored as the confirmation is. */
+/* A question as a dialog: a title, a paragraph and two buttons (the
+ * negative one first, as Android sets them). A on the one that does it
+ * closes the dialog and then calls yes() (which may open the PIN wheel). B,
+ * or the other button, closes it and nothing changes. destructive: the
+ * dialog opens on the negative button (Remove PIN), else on the positive
+ * one (Turn on child mode). */
 static struct {
-	const char *title, *text;	/* English keys */
-	const char *rows[2];		/* English keys, in their order */
-	int yes_row;			/* the row that does it */
-	int sel;
+	const char *title;		/* English key, for the log */
 	void (*yes)(void *ctx);
 	void *ctx;
 } ask;
+static struct dlg ask_dlg;
 
 static const struct page_def pd_sec_ask;
 
 static void ask_open(const char *crumb, const char *title, const char *text,
-		     const char *row0, const char *row1, int yes_row,
+		     const char *neg, const char *pos, int destructive,
 		     void (*yes)(void *ctx), void *ctx)
 {
 	ask.title = title;
-	ask.text = text;
-	ask.rows[0] = row0;
-	ask.rows[1] = row1;
-	ask.yes_row = yes_row;
-	ask.sel = 0;
 	ask.yes = yes;
 	ask.ctx = ctx;
+	dlg_begin(&ask_dlg, T(title), T(text),
+		  destructive ? DLG_DESTRUCTIVE : 0);
+	dlg_button(&ask_dlg, T(neg));
+	dlg_button(&ask_dlg, T(pos));
+	dlg_default_focus(&ask_dlg);
 	nav_push(&pd_sec_ask, crumb);
 }
 
 static void ask_draw(struct page *p)
 {
-	char fit[160];
-	int n, extra, i, hw = PANEL_W - 2 * (TEXT_X - PANEL_X);
-
-	/* the panel grows down when a language needs more lines */
-	n = gfx_text_nlines(15, TEXT_W, T(ask.text));
-	extra = 56 + 22 * n + 46 - (PANEL_H - 80);
-	if (extra < 0)
-		extra = 0;
-	draw_panel_chrome(PANEL_X, PANEL_Y, PANEL_W, PANEL_H + extra);
-	gfx_text_fit(fit, sizeof(fit), 20, hw, T(ask.title));
-	rtl_text_start(TEXT_X, PANEL_Y + 16, 20, C_INK, fit);
-	gfx_text_para(rtl_x(TEXT_X, TEXT_W), PANEL_Y + 56, 15, 22, TEXT_W,
-		      C_INK, T(ask.text));
-	for (i = 0; i < 2; i++) {
-		int ry = PANEL_Y + PANEL_H + extra - 80 + i * 36;
-
-		if (i == ask.sel) {
-			gfx_round_rect(PANEL_X + 16, ry, PANEL_W - 32, 30, 10,
-				       C_SEL);
-			rtl_text_start(TEXT_X, ry + 7, 16, C_ACCENT,
-				       T(ask.rows[i]));
-		} else {
-			rtl_text_start(TEXT_X, ry + 7, 16, C_INK,
-				       T(ask.rows[i]));
-		}
-	}
+	dlg_draw(&ask_dlg);
 }
 
 static int ask_key(struct page *p, int k)
 {
-	if (k == K_UP || k == K_DOWN) {
-		ask.sel = k == K_DOWN;
+	switch (dlg_key(&ask_dlg, k)) {
+	case DLG_CANCEL:
+		return 0;
+	case DLG_PRESS:
+		nav_pop();
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: security ask %s: %s\n", ask.title,
+			ask_dlg.pick == 1 ? "yes" : "no");
+#endif
+		if (ask_dlg.pick == 1 && ask.yes)
+			ask.yes(ask.ctx);
 		return 1;
 	}
-	if (k != K_A)
-		return 0;	/* B cancels, like the other row */
-	nav_pop();
-#ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: security ask %s: %s\n", ask.title,
-		ask.sel == ask.yes_row ? "yes" : "no");
-#endif
-	if (ask.sel == ask.yes_row && ask.yes)
-		ask.yes(ask.ctx);
 	return 1;
+}
+
+static int ask_hints(struct page *p, const char *const **letters,
+		     const char *const **labels)
+{
+	return dlg_hints(&ask_dlg, letters, labels);
 }
 
 static const struct page_def pd_sec_ask = {
 	.name = N_("Security"),
 	.key = ask_key,
 	.draw = ask_draw,
-	.hints = rm_hints,
+	.hints = ask_hints,
+	.anim = nav_dialog_anim,
+	.flags = PF_DIALOG,
 };
 
 /* ------------------------------------------------- the switch pages */
@@ -1336,7 +1297,7 @@ static void child_on_ask(void *ctx)
 	ask_open(N_("Child mode"), N_("Turn on child mode?"),
 		 N_("To leave child mode, press SELECT on the Games page and "
 		    "enter your PIN."),
-		 N_("Turn on"), N_("Cancel"), 0, child_on_ask_yes, ctx);
+		 N_("Cancel"), N_("Turn on"), 0, child_on_ask_yes, ctx);
 }
 
 /* child mode needs a PIN to be on: the wheel made one (with the start-up

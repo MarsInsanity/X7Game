@@ -256,7 +256,9 @@ def main():
        near(region(p15, 90, 145, 550, 355), TRIG) > 1000)
     ck("R1 inside the options panel does not change the page",
        region(p16, 90, 145, 550, 322) == region(p15, 90, 145, 550, 322) and
-       header_tab(p16) == 0)
+       # (the header is dimmed under the dialog's scrim: the same header,
+       # not another tab lit)
+       region(p16, 0, 0, 640, 50) == region(p15, 0, 0, 640, 50))
     ck("the Search page is up (the keyboard panel)",
        near(region(s17, 20, 298, 620, 442), GREY) > 30000)
     ck("R1 inside the Search page does not change the page",
@@ -475,9 +477,12 @@ def main():
     ck("About: no battery voltage row (the kernel shows none, even "
        "with a voltage_now file in the tree)",
        "Battery voltage" not in got)
-    ck("About: X7DATA used, free and total are sizes",
-       all(re.match(r"^\d+(\.\d)? (KB|MB|GB)$", got.get(k, "")) for k in
-           ("X7DATA used", "X7DATA free", "X7DATA total")))
+    # (the card is frozen: scenarios.sh's SZCARD, 64 GB with 26.2 GB free)
+    ck("About: X7DATA used, free and total are the card's (37.8, 26.2, 64 "
+       "GB: %s, %s, %s)" % (got.get("X7DATA used"), got.get("X7DATA free"),
+                            got.get("X7DATA total")),
+       (got.get("X7DATA used"), got.get("X7DATA free"),
+        got.get("X7DATA total")) == ("37.8 GB", "26.2 GB", "64 GB"))
     ck("About: the SD card is 63.9 GB (size in sectors x 512)",
        got.get("SD card size") == "63.9 GB")
     ck("About: the SD card's name from sysfs (SD64G)",
@@ -487,19 +492,24 @@ def main():
     ck("About: free memory from /proc/meminfo (MemAvailable of MemTotal)",
        got.get("Free memory") == "73 MB of 114 MB")
 
-    ck("About: the first row is selected (band 70..122); a section "
-       "header 'Status' in the accent colour under Build number",
-       near(region(a01, 0, 70, 640, 122), TRIG) > 30000 and
-       near(region(a01, 20, 410, 90, 428), ACCENT) > 20)
-    ck("About: the up time changes every second, nothing else does",
-       diff(region(a01, 0, 70, 640, 278), region(a02, 0, 70, 640, 278)) == 0
-       and diff(region(a01, 0, 330, 640, 450),
-                region(a02, 0, 330, 640, 450)) == 0 and
-       diff(region(a01, 400, 278, 640, 330),
-            region(a02, 400, 278, 640, 330)) > 20)
-    ck("About: Build number focused (band at y 330..382), A does something "
+    ck("About: opens on the Device facts cards: the banner (black), the "
+       "heading in the accent colour, the first card on its selection pill",
+       near(region(a01, 22, 76, 50, 220), (0, 0, 0), 4) > 3500 and
+       near(region(a01, 20, 252, 110, 268), ACCENT) > 20 and
+       near(region(a01, 20, 276, 170, 402), TRIG) > 9000)
+    b1, b2 = load("abt03-build-focus"), load("abt03b-build-later")
+    ck("About: a second later nothing at the top has changed, and with "
+       "the list scrolled the up time changes every second, nothing else "
+       "does (the up time row at y 346..398)",
+       diff(region(a01, 0, 70, 640, 450), region(a02, 0, 70, 640, 450)) == 0
+       and diff(region(b1, 0, 70, 640, 346), region(b2, 0, 70, 640, 346)) == 0
+       and diff(region(b1, 0, 398, 640, 450),
+                region(b2, 0, 398, 640, 450)) == 0 and
+       diff(region(b1, 400, 346, 640, 398),
+            region(b2, 400, 346, 640, 398)) > 20)
+    ck("About: Build number focused (band at y 398..450), A does something "
        "there (A SELECT hint)",
-       near(region(a03, 0, 330, 640, 382), TRIG) > 30000 and
+       near(region(a03, 0, 398, 640, 450), TRIG) > 30000 and
        near(region(a03, 480, 448, 640, 480), GREY) > 300)
     ck("About: scrolled to the end: the scroll bar's thumb is low",
        near(region(a04, 632, 300, 640, 450), LGREY, 12) > 20 and
@@ -541,8 +551,7 @@ def main():
     ck("Display lists its entries in the owner's order",
        page_rows("p2b", "Display") ==
        ["Dark mode", "Screen brightness", "Auto-dim", "Auto-sleep",
-        "Blue light care", "Reading mode", "Color profiles",
-        "Reduce motion"])
+        "Reduce motion"])   # (the three "Coming soon" rows: X7_SOON)
     print("   Security rows: %r" % (page_rows("p2b", "Security"),))
     ck("Security lists Set PIN (no PIN yet), the start-up lock, child "
        "mode, the rule, the three lists and the play time, paragraphs "
@@ -555,12 +564,11 @@ def main():
         "Delete the security files in X7GAME/x7game on a PC."])
     ck("System lists its entries, no Developer options at first",
        page_rows("p2b", "System") ==
-       ["Languages", "Buttons", "System profiles", "Time & date",
-        "Reset all settings"])
+       ["Languages", "Time & date", "Reset all settings"])
     ck("System lists Developer options once they are on, before Reset",
        page_rows("p3b", "System") ==
-       ["Languages", "Buttons", "System profiles", "Time & date",
-        "Developer options", "Reset all settings"])
+       ["Languages", "Time & date", "Developer options",
+        "Reset all settings"])
 
     ofl = read(os.path.join(LOG, "p3.err")) or ""
     got = dict(re.findall(r"x7fe: licenses ofl (OFL-\w+\.txt) (\d+) bytes",
@@ -653,8 +661,12 @@ def main():
     ck("rename: R1 inside the keyboard page is no page switch",
        unpressed(n04) == unpressed(n03) and header_tab(n04) == 2)
     ck("rename: START saves and goes back to About (breadcrumb of two "
-       "levels, Device name row selected)",
-       near(region(n05, 0, 70, 640, 122), TRIG) > 30000 and
+       "levels, Device name row selected: the list as it was before)",
+       region(n05, 0, 398, 300, 450) ==
+       region(load("ren00-name-row"), 0, 398, 300, 450) and
+       diff(region(n05, 400, 398, 640, 450),
+            region(load("ren00-name-row"), 400, 398, 640, 450)) > 20 and
+       near(region(n05, 0, 398, 640, 450), TRIG) > 25000 and
        near(region(n05, 70, 50, 240, 66), ACCENT) > 30)
     ck("rename: device_name=Q1 written, the user's lines kept in order",
        cfg == "# my settings\nfoo=bar\ndevice_name=Q1\n")
@@ -666,20 +678,23 @@ def main():
        "(R36SX first, Q1 after)",
        len(st) >= 2 and "About=R36SX, X7 Game 1.2.3" in st[0] and
        "About=Q1, X7 Game 1.2.3" in st[-1])
-    ck("the Settings list's Storage line is '<N>% used - <X> free'",
-       re.search(r"Storage=\d+% used - \d+(\.\d)? (KB|MB|GB) free",
+    ck("the Settings list's Storage line is '<N>% used - <X> free' (the "
+       "frozen card: 59% used - 26.2 GB free)",
+       re.search(r"Storage=59% used - 26\.2 GB free",
                  st[0] if st else "") is not None)
 
     c09, c10, c11 = (load("ren09-about-start"), load("ren10-cancelled"),
                      load("ren11-default"))
     cfg = read(os.path.join(LOG, "p4b.cfg")) or ""
     ck("rename: SELECT cancels; the name is as before",
-       region(c10, 0, 70, 640, 122) == region(c09, 0, 70, 640, 122))
+       region(c10, 0, 70, 640, 450) ==
+       region(load("ren09b-name-row"), 0, 70, 640, 450))
     ck("rename: an empty name removes the line (the default name "
        "comes back)",
        cfg == "# my settings\nfoo=bar\n")
     ck("rename: ... and About shows R36SX again",
-       region(c11, 400, 70, 640, 122) == region(a01, 400, 70, 640, 122))
+       region(c11, 0, 398, 640, 450) ==
+       region(load("ren00-name-row"), 0, 398, 640, 450))
 
     # ============================================================ P5
     home = (read(os.path.join(LOG, "p5.home")) or "").splitlines()

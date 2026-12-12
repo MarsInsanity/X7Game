@@ -82,9 +82,13 @@ static void display_build(struct page *p)
 	r = wl_choice(l, D_SLEEP, T("Auto-sleep"), sleep_opts, N(sleep_opts),
 		      nearest(sleep_val, N(sleep_val), display_off_s()));
 	snprintf(r->sub, sizeof(r->sub), "%s", T("Turns the console off"));
+#ifdef X7_SOON
+	/* hidden for now (the owner's call, docs/FRONTEND-HANDOFF.md "Hidden
+	 * for now"): build with -DX7_SOON to bring the three greyed rows back */
 	wl_disabled(l, D_BLUE, T("Blue light care"));
 	wl_disabled(l, D_READ, T("Reading mode"));
 	wl_disabled(l, D_COLOR, T("Color profiles"));
+#endif
 	r = wl_choice(l, D_MOTION, T("Reduce motion"), motion_opts,
 		      N(motion_opts), motion_level());
 	snprintf(r->sub, sizeof(r->sub), "%s", T(motion_what[motion_level()]));

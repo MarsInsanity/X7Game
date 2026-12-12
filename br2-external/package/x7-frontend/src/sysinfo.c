@@ -189,6 +189,22 @@ int sysinfo_data(unsigned long long *total, unsigned long long *avail)
 		return -1;
 	*total = (unsigned long long)st.f_blocks * st.f_frsize;
 	*avail = (unsigned long long)st.f_bavail * st.f_frsize;
+#ifdef X7_HEADLESS
+	{
+		/* the test build's card, "total,free" bytes, as the Storage
+		 * page takes it (storage.c): the test tree's /share is a
+		 * folder of the PC's /dev/shm, whose free space moves with
+		 * everything else running there */
+		const char *e = getenv("X7FE_STOR_CARD");
+		unsigned long long tot, fr;
+
+		if (e && sscanf(e, "%llu,%llu", &tot, &fr) == 2 && fr <= tot &&
+		    tot) {
+			*total = tot;
+			*avail = fr;
+		}
+	}
+#endif
 	return 0;
 }
 

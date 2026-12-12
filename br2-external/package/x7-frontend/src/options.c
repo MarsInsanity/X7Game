@@ -15,12 +15,14 @@
 
 #include "app.h"
 #include "colors.h"
+#include "dialog.h"
 #include "games.h"
 #include "gfx.h"
 #include "hints.h"
 #include "ginfo.h"
 #include "i18n.h"
 #include "input.h"
+#include "main.h"
 #include "mirror.h"
 #include "options.h"
 #include "ports.h"
@@ -217,70 +219,38 @@ static int opt_emu_line(const struct gsystem *s)
 	return s->nemu == 1 && !ports_is(s->folder);
 }
 
-/* the panel's info lines: the count or the game's three, and the
- * emulator when there is only one */
-static int opt_ninfo(const struct gsystem *s)
-{
-	return 1 + (opt_emu_line(s) ? 1 : 0) + (panel_home ? 0 : 2);
-}
+/* ------------------------------------------------------- the dialogs */
 
-/* where draw_options() puts its row i, of nrows */
-static int opt_row_y(int ninfo, int nrows, int i)
-{
-	int h = 70 + 22 * ninfo + 34 * nrows;
+/* The options panel (X on Home or on the Game page) is an Android list
+ * dialog (dialog.h): the system's or the game's name, what is known of it
+ * as the message, the options as its rows (no buttons: B closes), and the
+ * delete confirmation a two button dialog after it. Both are made again
+ * from the state for every draw and every key. */
+static long long opt_t0, del_t0;	/* when each opened */
+static char od_title[160], od_msg[640], od_row[OPT_MAX_ROWS][128];
 
-	return (480 - h) / 2 + 48 + 22 * ninfo + 10 + 34 * i;
-}
-
-/* where draw_delete() puts its row i */
-static int del_row_y(int i)
-{
-	return (480 - (70 + 22 * 3 + 34 * 2)) / 2 + 124 + 34 * i;
-}
-
-/* the options panel (X on Home or on the Game page): the title, the
- * info lines, then the option rows; the selected row has a C_SEL
- * round-rect background and C_ACCENT text. It replaced the INFO
- * panel, whose information (System, File, Size) is in the info lines
- * now. */
-void draw_options(void)
+static void options_dlg(struct dlg *d)
 {
 	const struct gsystem *s = games_get(panel_home ? sel_sys : cur_sys);
-	char buf[160], line[560], elab[96], lab[OPT_MAX_ROWS][128];
 	const char *labels[OPT_MAX_ROWS];
-	int kinds[OPT_MAX_ROWS];
-	int ninfo, nrows, h, T, y, ry, i;
+	char line[560], elab[96];
+	int kinds[OPT_MAX_ROWS], nrows, i;
 
-	if (!s || (!panel_home && (cur_ngames <= 0 ||
-				   sel_game >= cur_ngames))) {
-		panel = 0;	/* the page it was opened on is gone */
-		ui_seq++;
-		return;
-	}
-	/* the panel fits its content and sits centred on the screen:
-	 * the title 16 px below the top, the info lines from 48 px,
-	 * the rows from 10 px below them, 16 px below the last row */
-	ninfo = opt_ninfo(s);
-	nrows = opt_rows(s, panel_home ? sel_sys : cur_sys, kinds, lab,
-			 labels);
-	h = 70 + 22 * ninfo + 34 * nrows;
-	T = (480 - h) / 2;
-	draw_panel_chrome(OPT_X, T, OPT_W, h);
-	gfx_text_fit(buf, sizeof(buf), 20, OPT_W - 40,
-		     panel_home ? s->name : cur_games[sel_game].name);
-	rtl_text_start(110, T + 16, 20, C_INK, buf);
-	y = T + 48;
+	od_msg[0] = 0;
+#define OD_LINE(...) do { \
+		size_t o_ = strlen(od_msg); \
+		if (o_ && o_ + 1 < sizeof(od_msg)) \
+			od_msg[o_++] = '\n'; \
+		snprintf(od_msg + o_, sizeof(od_msg) - o_, __VA_ARGS__); \
+	} while (0)
 	if (panel_home) {
+		snprintf(od_title, sizeof(od_title), "%s", s->name);
 		snprintf(line, sizeof(line), i18n_ntr("%d games", s->ngames),
 			 s->ngames);
-		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		rtl_text_start(110, y, 15, C_INK, buf);
-		y += 22;
+		OD_LINE("%s", line);
 		if (opt_emu_line(s)) {
 			emu_label(s->emu[0], elab, sizeof(elab));
-			snprintf(buf, sizeof(buf), T("Emulator: %s"), elab);
-			rtl_text_start(110, y, 15, C_INK, buf);
-			y += 22;
+			OD_LINE(T("Emulator: %s"), elab);
 		}
 	} else {
 		const struct ggame *g = &cur_games[sel_game];
@@ -291,78 +261,76 @@ void draw_options(void)
 		/* a port's file is its folder (config.json says nothing) */
 		if (!ports_id(g, id, sizeof(id)))
 			base = id;
-		snprintf(line, sizeof(line), T("System: %s"), s->name);
-		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		rtl_text_start(110, y, 15, C_INK, buf);
-		y += 22;
-		snprintf(line, sizeof(line), T("File: %s"), base);
-		gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-		rtl_text_start(110, y, 15, C_INK, buf);
-		y += 22;
-		rtl_text_start(110, y, 15, C_INK, info_size);
-		y += 22;
+		snprintf(od_title, sizeof(od_title), "%s", g->name);
+		OD_LINE(T("System: %s"), s->name);
+		OD_LINE(T("File: %s"), base);
+		OD_LINE("%s", info_size);
 		if (opt_emu_line(s)) {
 			emu_label(s->emu[0], elab, sizeof(elab));
-			snprintf(buf, sizeof(buf), T("Emulator: %s"), elab);
-			rtl_text_start(110, y, 15, C_INK, buf);
-			y += 22;
+			OD_LINE(T("Emulator: %s"), elab);
 		}
 	}
-	/* the rows */
-	ry = opt_row_y(ninfo, nrows, 0);
-	for (i = 0; i < nrows; i++) {
-		if (i == opts_sel) {
-			gfx_round_rect(100, ry, 440, 30, 10, C_SEL);
-			rtl_text_start(110, ry + 7, 16, C_ACCENT, labels[i]);
-		} else {
-			rtl_text_start(110, ry + 7, 16, C_INK, labels[i]);
-		}
-		ry += 34;
-	}
+#undef OD_LINE
+	dlg_begin(d, od_title, od_msg, 0);
+	nrows = opt_rows(s, panel_home ? sel_sys : cur_sys, kinds, od_row,
+			 labels);
+	for (i = 0; i < nrows; i++)
+		dlg_row(d, labels[i], NULL, 0);
+	d->t0 = opt_t0;
+	dlg_focus(d, opts_sel < nrows ? opts_sel : 0);
 }
 
-/* the delete confirmation (inside the options panel): Cancel is
- * selected first */
-void draw_delete(void)
+void draw_options(void)
+{
+	static struct dlg d;
+	const struct gsystem *s = games_get(panel_home ? sel_sys : cur_sys);
+	const char *const *l, *const *n;
+	int k;
+
+	if (!s || (!panel_home && (cur_ngames <= 0 ||
+				   sel_game >= cur_ngames))) {
+		panel = 0;	/* the page it was opened on is gone */
+		ui_seq++;
+		return;
+	}
+	options_dlg(&d);
+	dlg_draw(&d);
+	k = dlg_hints(&d, &l, &n);
+	draw_hints(l, n, k);
+}
+
+/* the delete confirmation: CANCEL (focused first) and DELETE */
+static void delete_dlg(struct dlg *d)
 {
 	const struct ggame *g = &cur_games[sel_game];
-	static const char *const rows[] = { N_("Cancel"), N_("Delete") };
-	char buf[160], line[160];
-	int h, T, y, i;
+	char name[160];
+
+	snprintf(name, sizeof(name), T("\"%s\""), g->name);
+	snprintf(od_msg, sizeof(od_msg), "%s\n%s\n%s", name,
+		 T("The game file and its picture are removed from X7DATA."),
+		 T("Saves and save states are kept."));
+	dlg_begin(d, T("Delete this game?"), od_msg, DLG_DESTRUCTIVE);
+	dlg_button(d, T("Cancel"));
+	dlg_button(d, T("Delete"));
+	d->t0 = del_t0;
+	dlg_focus(d, del_sel);
+}
+
+void draw_delete(void)
+{
+	static struct dlg d;
+	const char *const *l, *const *n;
+	int k;
 
 	if (cur_ngames <= 0 || sel_game >= cur_ngames) {
 		panel = 1;	/* back to the options panel */
 		ui_seq++;
 		return;
 	}
-	/* like the options panel: the content (title, three info
-	 * lines, two rows) sets the height and the panel sits
-	 * centred on the screen */
-	h = 70 + 22 * 3 + 34 * 2;
-	T = (480 - h) / 2;
-	draw_panel_chrome(OPT_X, T, OPT_W, h);
-	rtl_text_start(110, T + 16, 20, C_INK, T("Delete this game?"));
-	y = T + 48;
-	snprintf(line, sizeof(line), T("\"%s\""), g->name);
-	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40, line);
-	rtl_text_start(110, y, 15, C_INK, buf);
-	y += 22;
-	gfx_text_fit(buf, sizeof(buf), 15, OPT_W - 40,
-		     T("The game file and its picture are removed from "
-		     "X7DATA."));
-	rtl_text_start(110, y, 15, C_INK, buf);
-	y += 22;
-	rtl_text_start(110, y, 15, C_INK, T("Saves and save states are kept."));
-	y = del_row_y(0);	/* 48 + 3*22 + 10: rows after the info */
-	for (i = 0; i < 2; i++) {
-		if (i == del_sel) {
-			gfx_round_rect(100, y, 440, 30, 10, C_SEL);
-			rtl_text_start(110, y + 7, 16, C_ACCENT, T(rows[i]));
-		} else {
-			rtl_text_start(110, y + 7, 16, C_INK, T(rows[i]));
-		}
-		y += 34;
-	}
+	delete_dlg(&d);
+	dlg_draw(&d);
+	k = dlg_hints(&d, &l, &n);
+	draw_hints(l, n, k);
 }
 
 /* ------------------------------------------------- the options panel */
@@ -409,6 +377,7 @@ void open_opts(int home)
 	if (!home)
 		update_info_size();
 	panel = 1;
+	opt_t0 = now_ms();
 	ui_seq++;
 #ifdef X7_HEADLESS
 	{
@@ -780,23 +749,36 @@ void panel_key(int k)
 		return;
 	}
 	if (panel == 2) {
-		if (k == K_UP || k == K_DOWN) {
-			del_sel = !del_sel;
+		struct dlg d;
+
+		if (cur_ngames <= 0 || sel_game >= cur_ngames) {
+			panel = 1;
 			ui_seq++;
-		} else if (k == K_A) {
-			/* the press shows on the row (it goes with the
-			 * dialog when it closes) */
-			ripple_press(100, del_row_y(del_sel), 440, 30, 10,
-				     C_INK, 0, 480);
-			if (del_sel)
+			return;
+		}
+		delete_dlg(&d);
+		if (k == K_X) {		/* closes it, as B */
+			panel = 1;
+			ui_seq++;
+			return;
+		}
+		switch (dlg_key(&d, k)) {
+		case DLG_MOVED:
+			del_sel = d.focus;
+			ui_seq++;
+			break;
+		case DLG_PRESS:
+			if (d.pick)
 				do_delete();
 			else {
 				panel = 1;
 				ui_seq++;
 			}
-		} else if (k == K_B || k == K_X) {
-			panel = 1;	/* Cancel */
+			break;
+		case DLG_CANCEL:
+			panel = 1;	/* CANCEL */
 			ui_seq++;
+			break;
 		}
 		return;
 	}
@@ -831,8 +813,6 @@ void panel_key(int k)
 	} else if (k == K_A) {
 		if (opts_sel >= nrows)
 			return;
-		ripple_press(100, opt_row_y(opt_ninfo(s), nrows, opts_sel),
-			     440, 30, 10, C_INK, 0, 480);
 		switch (kinds[opts_sel]) {
 		case ROW_INFO:
 			ginfo_open(cur_sys, sel_game);
@@ -855,6 +835,7 @@ void panel_key(int k)
 		case ROW_DELETE:
 			panel = 2;
 			del_sel = 0;
+			del_t0 = now_ms();
 			ui_seq++;
 			break;
 		case ROW_AUTO:

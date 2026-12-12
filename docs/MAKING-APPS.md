@@ -222,8 +222,8 @@ for example `yesno "Q" "T" --default no`.
 
 | Function | Shows | Prints | Exit |
 |---|---|---|---|
-| `msgbox TITLE TEXT [--ok WORD]` | a message in a panel, one button (OK, or WORD) | — | 0 |
-| `yesno TITLE TEXT [--default no] [--yes WORD --no WORD]` | a question, two rows: Yes, No | — | 0 yes, 1 no or B |
+| `msgbox TITLE TEXT [--ok WORD]` | a message in an Android style dialog, one button (OK, or WORD) | — | 0 |
+| `yesno TITLE TEXT [--default no] [--yes WORD --no WORD]` | a question, two buttons: NO, YES | — | 0 yes, 1 no or B |
 | `input TITLE [TEXT] [--placeholder P --max N --min N --password]` | the on-screen keyboard, starting with TEXT | the text | 0, 1 |
 | `password TITLE [--min 4 --max 6]` | the keyboard for digits only, shown as dots | the digits | 0, 1 |
 | `menu TITLE ITEM...` | a list of ITEMs | the row's number, from 0 | 0, 1 |
@@ -264,13 +264,17 @@ for example `yesno "Q" "T" --default no`.
 
 ### Each dialog
 
-**msgbox** is a panel in the middle of the screen with the title, the text wrapped to
-the panel, and one button. A or B closes it. A text longer than about 15 lines is
-cut: use `textview` for long texts.
+**msgbox** is an Android (Material) style dialog in the middle of the screen: the page
+under it dimmed, a card with the title, the text wrapped to the card, and one text
+button at the bottom right (at the bottom left right to left), written in capitals
+in the accent colour. A or B closes it. A text too long for the card scrolls inside
+it with Up and Down.
 
-**yesno** is the same panel with two rows, Yes and No (or `--yes`/`--no` words). Yes
-has the focus first, or No with `--default no`. Up and Down move, A picks, and B is
-"no".
+**yesno** is the same dialog with two buttons, set as Android sets them: the negative
+one first, then the positive one (`NO   YES`, or the `--no`/`--yes` words). The positive
+button has the focus first, or the negative one with `--default no`; the focus is a
+filled pill. Left and Right move between the buttons, A presses the one with the
+focus, and B is "no". (Exit codes and options are as before.)
 
 **menu** is a page of rows with the title at the top. Up and Down move one row,
 L1 and R1 five rows, Left and Right one page. A chooses, B cancels.

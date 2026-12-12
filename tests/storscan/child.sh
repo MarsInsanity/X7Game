@@ -78,18 +78,18 @@ run cm_view "$PGROOT" "$SAVES,D,w300,sCM-saves,A,w1200,sCM-child,X,w400,sCM-game
 # one file: the child's save of mario (the record stays: its state is
 # still there), then state10, the "Time's up" state (the record goes)
 fresh
-run cm_one "$PGROOT" "$FILES,X,w300,A,w600,D,A,w1500,w2000,X,w300,A,w600,D,A,w1500,w1000,q"
+run cm_one "$PGROOT" "$FILES,X,w300,A,w600,R,A,w1500,w2000,X,w300,A,w600,R,A,w1500,w1000,q"
 ONE="$(has saves-child/snes/mario.srm)$(has saves-child/snes/mario.state10)$(has saves-child/snes/mario.state2)$(has saves/snes/mario.srm)"
 cp "$SEC/playtime" "$LOG/cm_one.playtime"
 # mario's child states, from its panel (X; Down to "Delete its save
 # states"; the confirmation's Delete)
 fresh
-run cm_game "$PGROOT" "$CHILD,X,w300,D,w200,A,w600,D,A,w1500,w1000,q"
+run cm_game "$PGROOT" "$CHILD,X,w300,D,w200,A,w600,R,A,w1500,w1000,q"
 GAME="$(has saves-child/snes/mario.state1)$(has saves-child/snes/mario.state1.png)$(has saves-child/snes/mario.state2)$(has saves-child/snes/mario.state10)$(has saves-child/snes/mario.srm)$(has saves/snes/mario.srm)"
 cp "$SEC/playtime" "$LOG/cm_game.playtime"
 # all of it
 fresh
-run cm_all "$PGROOT" "$CHILD,D,w200,D,w200,D,w300,A,w900,D,A,w1500,w1500,sCM-all-done,q"
+run cm_all "$PGROOT" "$CHILD,D,w200,D,w200,D,w300,A,w900,R,A,w1500,w1500,sCM-all-done,q"
 ALL="$(has saves-child)$(has saves-child/snes/mario.srm)$(has saves-child/snes/zelda.srm)$(has saves-child/screenshots)$(has saves-child/snes/link.srm)$(has saves/snes/mario.srm)$(has roms/snes/mario.smc)"
 cp "$SEC/playtime" "$LOG/cm_all.playtime"
 # child mode on (the test build's switch): Delete all, a game's states and
@@ -100,7 +100,7 @@ REF="$(has saves-child/snes/mario.srm)$(has saves-child/snes/mario.state10)$(has
 # a game deleted with its saves and states (Storage > Games, mario the
 # biggest): the parent's go, the child's stay
 fresh
-run cm_gdel "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,D,A,w1500,w1000,q"
+run cm_gdel "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,R,A,w1500,w1000,q"
 GDEL="$(has roms/snes/mario.smc)$(has saves/snes/mario.srm)$(has saves-child/snes/mario.srm)$(has saves-child/snes/mario.state10)"
 
 python3 - "$LOG" "$ONE" "$GAME" "$ALL" "$REF" "$GDEL" <<'EOF' || fail=1

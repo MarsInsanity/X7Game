@@ -89,12 +89,12 @@ snd_cfg reduce_motion=2
 snd_run snd_launchmax "w300,A,w1500,A,w3000,q"
 # the R36S in About (eighth): five taps open it, a press punches it
 snd_fresh 60
-snd_run snd_egg "w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,w300,A,A,A,A,A,w1200,A,w800,q" \
+snd_run snd_egg "w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,D,w300,A,A,A,A,A,w1200,A,w800,q" \
     X7FE_EGG_AUTO=1
 # Charge Hop: punched into playing, the autopilot jumps and collects, then
 # stops (X7FE_EGG_STOP) and is hit; the game-over sound with the panel
 snd_fresh 60
-snd_run snd_hop "w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,w300,A,A,A,A,A,w1200,A,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w9000,q" \
+snd_run snd_hop "w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,D,w300,A,A,A,A,A,w1200,A,A,A,A,A,A,A,A,A,A,w1800,A,w300,A,w9000,q" \
     X7FE_EGG_AUTO=1 X7FE_EGG_STOP=1 X7FE_EGG_OVER_MS=300
 if [ "$SND_HOOKS" = 1 ]; then
 	# the charger plugged in and pulled out

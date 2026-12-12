@@ -12,6 +12,7 @@
  */
 /* rtl: mirrored */
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,7 @@
 #include "ease.h"
 #include "frame.h"
 #include "games.h"
+#include "dialog.h"
 #include "gfx.h"
 #include "i18n.h"
 #include "input.h"
@@ -485,23 +487,6 @@ static const char *sys_name(const char *folder)
 	return folder;
 }
 
-/* a panel row, picked or not, its note at the right */
-static void panel_row(int y, int picked, int off, const char *label,
-		      const char *note)
-{
-	uint16_t ink = off ? C_INK3 : picked ? C_ACCENT : C_INK;
-	char buf[160];
-	int nw = note ? gfx_text_width(16, note) : 0;
-
-	if (picked)
-		gfx_round_rect(PANEL_X + 10, y, PANEL_W - 20, 30, 10, C_SEL);
-	gfx_text_fit(buf, sizeof(buf), 16, PANEL_W - 60 - nw, label);
-	rtl_text_start(PANEL_X + 20, y + 7, 16, ink, buf);
-	if (note)
-		rtl_text_end(PANEL_X + PANEL_W - 20, y + 7, 16,
-			     picked && !off ? C_ACCENT : C_INK2, note);
-}
-
 /* ------------------------------------------------------------ panels */
 
 /* the options panels and the confirmations, over any Storage page */
@@ -513,8 +498,6 @@ enum { A_CACHE, A_OLD_STATES, A_DEL_GAME, A_DEL_STATES, A_DEL_ALL,
 /* work that reads or writes the card while the frame waits: the panel
  * says so in a frame of its own first, the work runs at the next tick */
 enum { B_NONE, B_CLEAN_DRY, B_GAME_DRY, B_RUN, B_FILE_DRY, B_CHILD_DRY };
-
-static int panel_top(int h);
 
 static struct {
 	int kind, sel;
@@ -532,13 +515,6 @@ static struct {
 	struct stors_free cdry;		/* child mode's files, counted */
 	int busy, busy_drawn;		/* B_*: the "Counting..." frame is up */
 } P;
-
-static int panel_rows(void)
-{
-	return P.kind == P_CLEAN ? 2 : P.kind == P_GAME ? 3 :
-	       P.kind == P_CONFIRM ? 2 : P.kind == P_FILE ? 1 :
-	       P.kind == P_CGAME ? 2 : 0;
-}
 
 /* row i of the open panel can be chosen */
 static int row_on(int i)
@@ -602,32 +578,6 @@ static void date_of(char *dst, size_t n, int64_t mtime_ns, int with_time)
 		dst[0] = 0;
 }
 
-static void draw_file_panel(void)
-{
-	char line[260], buf[200], dir[220], sz[32], when[32], note[48];
-	int h = 70 + 22 * 2 + 34, T0 = panel_top(h), y;
-
-	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
-	gfx_text_fit(buf, sizeof(buf), 20, PANEL_W - 40, base_of(P.it.path));
-	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
-	y = T0 + 48;
-	folder_of(dir, sizeof(dir), P.it.path);
-	snprintf(line, sizeof(line), T("Folder: %s"), dir);
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
-	y += 22;
-	size_str(sz, sizeof(sz), P.it.bytes);
-	date_of(when, sizeof(when), P.it.mtime, 1);
-	snprintf(line, sizeof(line), "%s · %s", sz, when);
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
-	y += 32;
-	snprintf(note, sizeof(note), T("frees %s"), sz);
-	panel_row(y, P.sel == 0, !row_on(0), T("Delete this file"),
-		  row_on(0) ? note : P.it.cut ? T("name too long") :
-		  T("protected"));
-}
-
 static void open_clean(void)
 {
 	memset(&P, 0, sizeof(P));
@@ -654,78 +604,6 @@ static void open_game_panel(const struct stors_game *g)
 	P.sel = row_on(0) ? 0 : row_on(1) ? 1 : 2;
 }
 
-/* the panel's top for a content of h px */
-static int panel_top(int h)
-{
-	return (480 - h) / 2;
-}
-
-static void draw_clean(void)
-{
-	char a[64], b[64], ns[32];
-	int h = 58 + 34 * 2 + 12, T0 = panel_top(h), y;
-
-	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
-	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, T("Free up space"));
-	y = T0 + 58;
-	if (P.cache.files) {
-		size_str(ns, sizeof(ns), P.cache.bytes);
-		snprintf(a, sizeof(a), T("frees %s"), ns);
-	} else {
-		snprintf(a, sizeof(a), "%s", T("nothing to clear"));
-	}
-	if (P.old.files) {
-		size_str(ns, sizeof(ns), P.old.bytes);
-		snprintf(b, sizeof(b), T("frees %s"), ns);
-	} else {
-		snprintf(b, sizeof(b), "%s", T("nothing to delete"));
-	}
-	panel_row(y, P.sel == 0, !row_on(0), T("Clear the cache"), a);
-	panel_row(y + 34, P.sel == 1, !row_on(1),
-		  T("Delete old save states"), b);
-}
-
-static void draw_game_panel(void)
-{
-	static const char *const rows[3] = {
-		N_("Delete the game, keep its saves"),
-		N_("Delete its save states"),
-		N_("Delete the game, saves and states"),
-	};
-	char line[200], buf[200], s1[32], s2[32], note[3][48];
-	uint64_t frees[3];
-	int h = 70 + 22 * 3 + 34 * 3, T0 = panel_top(h), y, i;
-
-	frees[0] = P.g.game_bytes;
-	frees[1] = P.g.state_bytes;
-	frees[2] = P.g.game_bytes + P.g.save_bytes + P.g.state_bytes;
-	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
-	gfx_text_fit(buf, sizeof(buf), 20, PANEL_W - 40, P.g.name);
-	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
-	y = T0 + 48;
-	snprintf(line, sizeof(line), T("System: %s"), sys_name(P.g.sys));
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
-	y += 22;
-	snprintf(line, sizeof(line), T("File: %s"), base_of(P.g.file));
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
-	y += 22;
-	size_str(s1, sizeof(s1), P.g.save_bytes);
-	size_str(s2, sizeof(s2), P.g.state_bytes);
-	snprintf(line, sizeof(line), T("Saves: %u (%s)   Save states: %u (%s)"),
-		 (unsigned)P.g.saves, s1, (unsigned)P.g.states, s2);
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
-	y += 32;
-	for (i = 0; i < 3; i++) {
-		size_str(s1, sizeof(s1), frees[i]);
-		snprintf(note[i], sizeof(note[i]), T("frees %s"), s1);
-		panel_row(y + 34 * i, P.sel == i, !row_on(i), T(rows[i]),
-			  row_on(i) ? note[i] : NULL);
-	}
-}
-
 /* X on a game of Saves > Child mode: its child copies, never the game */
 static void open_cgame_panel(const struct stors_game *g)
 {
@@ -735,39 +613,6 @@ static void open_cgame_panel(const struct stors_game *g)
 	if (map_game(g, &P.g_sys, &P.g_game))
 		P.g_sys = P.g_game = -1;
 	P.sel = row_on(0) ? 0 : 1;
-}
-
-static void draw_cgame_panel(void)
-{
-	static const char *const rows[2] = {
-		N_("Delete its saves"),
-		N_("Delete its save states"),
-	};
-	char line[200], buf[200], s1[32], s2[32], note[48];
-	int h = 70 + 22 * 2 + 34 * 2, T0 = panel_top(h), y, i;
-
-	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
-	gfx_text_fit(buf, sizeof(buf), 20, PANEL_W - 40, P.g.name);
-	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, buf);
-	y = T0 + 48;
-	snprintf(line, sizeof(line), T("System: %s"), sys_name(P.g.sys));
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
-	y += 22;
-	size_str(s1, sizeof(s1), P.g.child_save_bytes);
-	size_str(s2, sizeof(s2), P.g.child_state_bytes);
-	snprintf(line, sizeof(line), T("Saves: %u (%s)   Save states: %u (%s)"),
-		 (unsigned)P.g.child_saves, s1, (unsigned)P.g.child_states, s2);
-	gfx_text_fit(buf, sizeof(buf), 15, PANEL_W - 40, line);
-	rtl_text_start(PANEL_X + 20, y, 15, C_INK, buf);
-	y += 32;
-	for (i = 0; i < 2; i++) {
-		size_str(s1, sizeof(s1), i ? P.g.child_state_bytes :
-			 P.g.child_save_bytes);
-		snprintf(note, sizeof(note), T("frees %s"), s1);
-		panel_row(y + 34 * i, P.sel == i, !row_on(i), T(rows[i]),
-			  row_on(i) ? note : NULL);
-	}
 }
 
 /* the confirmation's text says exactly what the choice does */
@@ -901,67 +746,159 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 	}
 }
 
-static int confirm_h(int *lines)
-{
-	char title[96], para[600];
-	const char *yes;
+/* ---------------------------------------------------- the dialogs */
 
-	confirm_text(title, sizeof(title), para, sizeof(para), &yes);
-	*lines = gfx_text_nlines(15, PANEL_W - 40, para);
-	return 70 + 22 * *lines + 34 * 2;
+/* The open panel as an Android dialog (dialog.h), made again from P for
+ * every draw and every key: the options are its rows (a note under each),
+ * the confirmation its message with CANCEL and the action as buttons.
+ * P.sel is the focus: a row, or the confirmation's button (0 CANCEL, the
+ * negative one). A change of panel plays the opening again. */
+static char pd_title[200], pd_msg[760], pd_note[3][72];
+static long long panel_t0;
+static int panel_last = -1;
+
+/* a paragraph (a line of the message) added to pd_msg */
+static void pd_line(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void pd_line(const char *fmt, ...)
+{
+	size_t o = strlen(pd_msg);
+	va_list ap;
+
+	if (o && o + 1 < sizeof(pd_msg))
+		pd_msg[o++] = '\n';
+	va_start(ap, fmt);
+	vsnprintf(pd_msg + o, sizeof(pd_msg) - o, fmt, ap);
+	va_end(ap);
 }
 
-static int confirm_row_y(int i)
+static void panel_dlg(struct dlg *d)
 {
-	int lines, h = confirm_h(&lines);
+	char s1[32], s2[32];
+	int i, key = P.kind * 1000 + P.action * 10 + (P.busy != 0);
 
-	return panel_top(h) + 48 + 22 * lines + 10 + 34 * i;
-}
+	if (key != panel_last) {
+		panel_last = key;
+		panel_t0 = now_ms();
+	}
+	pd_msg[0] = 0;
+	if (P.busy) {
+		/* the card is being read or written: a card that says so */
+		dlg_begin(d, P.busy == B_RUN ? T("Deleting...") :
+			  T("Counting..."), NULL, DLG_NOANIM);
+		return;
+	}
+	switch (P.kind) {
+	case P_CLEAN: {
+		const char *what[2] = { T("Clear the cache"),
+					T("Delete old save states") };
+		static const char *const none[2] = {
+			N_("nothing to clear"), N_("nothing to delete") };
+		const struct stors_free *f[2] = { &P.cache, &P.old };
 
-static void draw_confirm(void)
-{
-	char title[96], para[600];
-	const char *yes;
-	int lines, h = confirm_h(&lines), T0 = panel_top(h);
+		dlg_begin(d, T("Free up space"), NULL, 0);
+		for (i = 0; i < 2; i++) {
+			if (f[i]->files) {
+				size_str(s1, sizeof(s1), f[i]->bytes);
+				snprintf(pd_note[i], sizeof(pd_note[i]),
+					 T("frees %s"), s1);
+			} else {
+				snprintf(pd_note[i], sizeof(pd_note[i]), "%s",
+					 T(none[i]));
+			}
+			dlg_row(d, what[i], pd_note[i], !row_on(i));
+		}
+		break;
+	}
+	case P_GAME:
+	case P_CGAME: {
+		static const char *const rows[2][3] = {
+			{ N_("Delete the game, keep its saves"),
+			  N_("Delete its save states"),
+			  N_("Delete the game, saves and states") },
+			{ N_("Delete its saves"),
+			  N_("Delete its save states"), NULL },
+		};
+		int child = P.kind == P_CGAME, nr = child ? 2 : 3;
+		uint64_t frees[3];
+		uint64_t sb = child ? P.g.child_save_bytes : P.g.save_bytes;
+		uint64_t tb = child ? P.g.child_state_bytes : P.g.state_bytes;
+		unsigned sn = child ? P.g.child_saves : P.g.saves;
+		unsigned tn = child ? P.g.child_states : P.g.states;
 
-	confirm_text(title, sizeof(title), para, sizeof(para), &yes);
-	draw_panel_chrome(PANEL_X, T0, PANEL_W, h);
-	rtl_text_start(PANEL_X + 20, T0 + 16, 20, C_INK, title);
-	gfx_text_para(PANEL_X + 20, T0 + 48, 15, 22, PANEL_W - 40, C_INK,
-		      para);
-	panel_row(confirm_row_y(0), P.sel == 0, 0, T("Cancel"), NULL);
-	panel_row(confirm_row_y(1), P.sel == 1, 0, T(yes), NULL);
-}
+		if (child) {
+			frees[0] = sb;
+			frees[1] = tb;
+		} else {
+			frees[0] = P.g.game_bytes;
+			frees[1] = P.g.state_bytes;
+			frees[2] = P.g.game_bytes + P.g.save_bytes +
+				   P.g.state_bytes;
+		}
+		size_str(s1, sizeof(s1), sb);
+		size_str(s2, sizeof(s2), tb);
+		pd_line(T("System: %s"), sys_name(P.g.sys));
+		if (!child)
+			pd_line(T("File: %s"), base_of(P.g.file));
+		pd_line(T("Saves: %u (%s)   Save states: %u (%s)"), sn, s1, tn,
+			s2);
+		snprintf(pd_title, sizeof(pd_title), "%s", P.g.name);
+		dlg_begin(d, pd_title, pd_msg, 0);
+		for (i = 0; i < nr; i++) {
+			size_str(s1, sizeof(s1), frees[i]);
+			snprintf(pd_note[i], sizeof(pd_note[i]), T("frees %s"),
+				 s1);
+			dlg_row(d, T(rows[child][i]),
+				row_on(i) ? pd_note[i] : NULL, !row_on(i));
+		}
+		break;
+	}
+	case P_FILE: {
+		char dir[220], when[32];
 
-/* the card is being read or written: a small panel says so */
-static void draw_busy(void)
-{
-	const char *s = P.busy == B_RUN ? T("Deleting...") : T("Counting...");
-	int w = gfx_text_width(20, s) + 60;
+		folder_of(dir, sizeof(dir), P.it.path);
+		size_str(s1, sizeof(s1), P.it.bytes);
+		date_of(when, sizeof(when), P.it.mtime, 1);
+		pd_line(T("Folder: %s"), dir);
+		pd_line("%s · %s", s1, when);
+		snprintf(pd_title, sizeof(pd_title), "%s", base_of(P.it.path));
+		dlg_begin(d, pd_title, pd_msg, 0);
+		snprintf(pd_note[0], sizeof(pd_note[0]), T("frees %s"), s1);
+		dlg_row(d, T("Delete this file"),
+			row_on(0) ? pd_note[0] : P.it.cut ?
+			T("name too long") : T("protected"), !row_on(0));
+		break;
+	}
+	case P_CONFIRM: {
+		const char *yes;
 
-	draw_panel_chrome(320 - w / 2, 205, w, 70);
-	gfx_text_center(320, 228, 20, C_INK, s);
-	P.busy_drawn = 1;
-#ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: storage busy %d\n", P.busy);
-#endif
+		confirm_text(pd_title, sizeof(pd_title), pd_msg,
+			     sizeof(pd_msg), &yes);
+		dlg_begin(d, pd_title, pd_msg, DLG_DESTRUCTIVE);
+		dlg_button(d, T("Cancel"));
+		dlg_button(d, T(yes));
+		break;
+	}
+	default:
+		dlg_begin(d, NULL, NULL, 0);
+		break;
+	}
+	d->t0 = panel_t0;
+	dlg_focus(d, P.sel);
 }
 
 static void draw_panel(void)
 {
+	static struct dlg d;
+
 	gfx_set_clip(0, 0, 640, 480);
-	if (P.busy)
-		draw_busy();
-	else if (P.kind == P_CLEAN)
-		draw_clean();
-	else if (P.kind == P_GAME)
-		draw_game_panel();
-	else if (P.kind == P_FILE)
-		draw_file_panel();
-	else if (P.kind == P_CGAME)
-		draw_cgame_panel();
-	else if (P.kind == P_CONFIRM)
-		draw_confirm();
+	panel_dlg(&d);
+	dlg_draw(&d);
+	if (P.busy) {
+		P.busy_drawn = 1;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: storage busy %d\n", P.busy);
+#endif
+	}
 }
 
 /* the Games page's own state after a game went: the system it shows may
@@ -1346,13 +1283,27 @@ static void open_child_all(void)
 /* the buttons of an open panel; 1 used */
 static int panel_key(int k)
 {
-	int n = panel_rows(), i;
+	struct dlg d;
 
 	if (P.busy)
 		return 1;	/* the card is being read or written */
-	/* Cancel is B */
-	if (k == K_A && P.kind == P_CONFIRM && P.sel == 0)
+	/* the dialog's keys: Up and Down through the rows, Left and Right
+	 * between the confirmation's buttons, A, B */
+	panel_dlg(&d);
+	switch (dlg_key(&d, k)) {
+	case DLG_CANCEL:
 		k = K_B;
+		break;
+	case DLG_SELECT:
+	case DLG_PRESS:
+		P.sel = d.pick;
+		/* CANCEL is B */
+		k = P.kind == P_CONFIRM && P.sel == 0 ? K_B : K_A;
+		break;
+	default:
+		P.sel = d.focus;	/* (a move; or a key that is nothing) */
+		return 1;
+	}
 	if (k == K_B) {
 		/* a confirmation goes back to the panel it came from */
 		if (P.kind == P_CONFIRM && P.action == A_DEL_FILE) {
@@ -1372,16 +1323,6 @@ static int panel_key(int k)
 		} else {
 			P.kind = P_NONE;
 		}
-		return 1;
-	}
-	if (k == K_UP || k == K_DOWN) {
-		int step = k == K_UP ? -1 : 1;
-
-		for (i = P.sel + step; i >= 0 && i < n; i += step)
-			if (row_on(i)) {
-				P.sel = i;
-				break;
-			}
 		return 1;
 	}
 	if (k != K_A)
@@ -1417,7 +1358,9 @@ static int panel_key(int k)
 	if (P.kind == P_CLEAN || P.kind == P_GAME) {
 		P.action = P.kind == P_CLEAN ? P.sel : A_DEL_GAME + P.sel;
 		P.kind = P_CONFIRM;
-		P.sel = 0;		/* Cancel first */
+		/* Cancel first, but for clearing the cache, which deletes
+		 * nothing of the user's: the positive button */
+		P.sel = P.action == A_CACHE ? 1 : 0;
 		/* its exact numbers: a dry run on the card */
 		if (P.action == A_DEL_STATES || P.action == A_DEL_ALL)
 			P.busy = B_GAME_DRY;
@@ -1436,11 +1379,10 @@ static int panel_key(int k)
 static int panel_hints(const char *const **l, const char *const **n)
 {
 	static const char *const letters[] = { "B", "A" };
-	static const char *const opt[] = { N_("CLOSE"), N_("SELECT") };
 	static const char *const conf[] = { N_("CANCEL"), N_("SELECT") };
 
 	*l = letters;
-	*n = P.kind == P_CONFIRM ? conf : opt;
+	*n = conf;
 	return 2;
 }
 

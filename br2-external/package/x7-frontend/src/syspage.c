@@ -71,8 +71,12 @@ static void system_build(struct page *p)
 	wl_begin(l, l->view_top);
 	wl_row(l, Y_LANG, T("Languages"), NULL, i18n_name(i18n_current()),
 	       WF_CHEVRON);
+#ifdef X7_SOON
+	/* hidden for now (docs/FRONTEND-HANDOFF.md "Hidden for now"): build
+	 * with -DX7_SOON to bring the two greyed rows back */
 	wl_disabled(l, Y_BUTTONS, T("Buttons"));
 	wl_disabled(l, Y_PROFILES, T("System profiles"));
+#endif
 	wl_row(l, Y_TIME, T("Time & date"), NULL, NULL, WF_CHEVRON);
 	/* unlocked by pressing A on Build number seven times (About) */
 	if (sysconf_get_bool(SC_DEV_OPTIONS, 0))

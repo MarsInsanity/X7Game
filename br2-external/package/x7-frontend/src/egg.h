@@ -13,6 +13,15 @@
 #ifndef X7_EGG_H
 #define X7_EGG_H
 
+#include <stdint.h>
+
+/* the egg's screen: the face is this many pixels */
+#define EGG_FACE_W	128
+#define EGG_FACE_H	96
+/* the smiling face painted into dst (EGG_FACE_W x EGG_FACE_H, RGB565): the
+ * About page's banner puts it on the R36S's screen; 0 ok */
+int egg_face_picture(uint16_t *dst, int w, int h);
+
 /* from the About page: the R36S comes out */
 void egg_open(void);
 /* everything it holds goes (the model, the face, the shelf): when its

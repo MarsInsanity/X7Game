@@ -20,12 +20,16 @@
 %d games	لا ألعاب | لعبة واحدة | لعبتان | %d ألعاب | %d لعبة | %d لعبة
 %d h ago	قبل %d س
 %d kernel threads	لا خيوط للنواة | خيط واحد للنواة | خيطان للنواة | %d خيوط للنواة | %d خيطًا للنواة | %d خيط للنواة
+%d mAh	%d mAh
+%d MHz	%d ميغاهرتز
 %d min ago	قبل %d د
 %d old save state deleted: %s freed	حذفت %d حالة حفظ قديمة: تم تحرير %s | حذفت %d حالة حفظ قديمة: تم تحرير %s | حذفت %d حالة حفظ قديمة: تم تحرير %s | حذفت %d حالات حفظ قديمة: تم تحرير %s | حذفت %d حالة حفظ قديمة: تم تحرير %s | حذفت %d حالة حفظ قديمة: تم تحرير %s
 %d processes	لا عمليات | عملية واحدة | عمليتان | %d عمليات | %d عملية | %d عملية
 %d save states	لا حالات حفظ | حالة حفظ واحدة | حالتا حفظ | %d حالات حفظ | %d حالة حفظ | %d حالة حفظ
 %d saves	لا ملفات حفظ | ملف حفظ واحد | ملفا حفظ | %d ملفات حفظ | %d ملف حفظ | %d ملف حفظ
+%d%% now	%d%% الآن
 %d%% used - %s free	مستخدم %d%% - المتاح %s
+%d-bit	%d بت
 %d.%d / 5	%d.%d / 5
 %d:%02d:%02d AM	%d:%02d:%02d ص
 %d:%02d:%02d PM	%d:%02d:%02d م
@@ -33,6 +37,7 @@
 %d:%02dPM	%d:%02d م
 %dh %02dm	%d س %02d د
 %dm	%d د
+%s free	‏%s متاحة
 %s of %s	‏%s من %s
 %s RAM - %s free	الذاكرة %s - المتاح %s
 %s used	مستخدم: %s
@@ -82,6 +87,7 @@ An emulator is running: RetroArch settings not reset	يعمل محاك: لم ت�
 App	تطبيق
 Applications	التطبيقات
 Apps	التطبيقات
+Architecture	البنية
 At %d%%	عند %d%%
 Attribution	الإسناد
 Auto	تلقائي
@@ -152,10 +158,12 @@ Clear	مسح
 Clear the cache	مسح ذاكرة التخزين المؤقت
 Clear the cache?	مسح ذاكرة التخزين المؤقت؟
 Click	كليك
+Clock speed	تردد المعالج
 CLOSE	إغلاق
 Clunk	خبطة
 Coin	عملة
 Collect	جمع
+Color depth	عمق الألوان
 Color profiles	ملفات تعريف الألوان
 Colors	الألوان
 Coming soon	قريبا
@@ -167,6 +175,7 @@ Controller daemon	خدمة وحدة التحكم
 Controls	عناصر التحكم
 Copy each game into the folder for its system on the SD card.	انسخ كل لعبة إلى مجلد نظامها على بطاقة SD.
 Copy these files into %s on the card:	انسخ هذه الملفات إلى %s على البطاقة:
+Cores	الأنوية
 Could not clear everything: %s freed	تعذر مسح كل شيء: تم تحرير %s
 Could not create the bug report	تعذر إنشاء تقرير الأخطاء
 Could not delete %s	تعذر حذف %s
@@ -189,6 +198,7 @@ Could not start the app.	تعذر تشغيل التطبيق.
 Could not start the emulator.	تعذر تشغيل المحاكي.
 Could not start the port.	تعذر تشغيل اللعبة المنقولة.
 Counting...	جار العد...
+CPU	المعالج
 Crack	كسر
 Crash!	اصطدام!
 Create bug report	إنشاء تقرير أخطاء
@@ -232,6 +242,7 @@ Deleting...	جار الحذف...
 Developer	المطور
 Developer options	خيارات المطور
 Developer options are off	خيارات المطور متوقفة
+Device facts	مواصفات الجهاز
 Device lock, child mode	قفل الجهاز، وضع الأطفال
 Device name	اسم الجهاز
 Dial	قرص
@@ -391,6 +402,7 @@ Remove	إزالة
 Remove PIN	إزالة رقم PIN
 Remove the PIN?	إزالة رقم PIN؟
 Remove?	إزالة؟
+Resolution	الدقة
 Rocker	زر متأرجح
 RSS sizes: shared memory counts in each	أحجام RSS: تُحتسب الذاكرة المشتركة في كل منها
 Rubber	مطاط
@@ -545,6 +557,7 @@ Show the system messages while starting and stopping	عرض رسائل النظ�
 Shutter	غالق
 Silent while the console's volume is 0	صامت ما دام صوت الجهاز 0
 Size	الحجم
+size, resolution	الحجم والدقة
 Size: %.1f MB	الحجم: %.1f م.ب
 Size: %lld KB	الحجم: %lld ك.ب
 Size: ?	الحجم: ؟
@@ -584,6 +597,7 @@ Systems	الأنظمة
 Systems view	عرض الأنظمة
 Systems view, Games view	عرض الأنظمة، عرض الألعاب
 Teal	أزرق مخضر
+TF card	بطاقة TF
 That name cannot be used	لا يمكن استخدام هذا الاسم
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	تعطل التطبيق (الإشارة %d). السجل: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	توقف التطبيق بالخطأ %d. السجل: /share/system/logs/last-game.log
