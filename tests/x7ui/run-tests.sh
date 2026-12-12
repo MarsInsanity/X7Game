@@ -251,6 +251,28 @@ xu() {
 	fi
 }
 
+# feed_until_shot <fifo> <stderr file> <snapshot> <first data>: a background
+# writer for progress's stdin. It sends the first data, then keeps the pipe
+# open until the app has TAKEN the snapshot (its "snapshot <name>" line in
+# the stderr file), and only then sends 100 and ends the work. Nothing waits
+# on wall time: an app that starts slowly (a loaded runner: ASan, font
+# tables) finds the whole story still to come, not the end of stdin before
+# its script reached the snapshot (CI run 48920700521: "no snapshot
+# XU-progress-dark"). The wait is bounded (120 s) so a dead app frees it.
+feed_until_shot() {
+	local fifo=$1 errf=$2 shot=$3 first=$4
+	(
+		printf "$first"
+		n=0
+		until grep -q "snapshot $shot " "$errf" 2>/dev/null; do
+			sleep 0.05
+			n=$((n + 1))
+			[ $n -gt 2400 ] && break
+		done
+		printf '100\n'
+	) >"$fifo" &
+}
+
 # said <tag> <text>: the answer on stdout
 said() {
 	if [ "$(cat "$LOG/$1.out")" = "$2" ]; then
@@ -341,13 +363,15 @@ for th in light dark; do
 	xu "slider-b$t" 1 "R,B" -- slider --title "S" --min 0 --max 10
 	# the values arrive on stdin while the page is up
 	mkfifo "$XU/prog.fifo"
-	( printf '40\n#Copying saves\n'; sleep 1.5; printf '100\n' ) >"$XU/prog.fifo" &
+	feed_until_shot "$XU/prog.fifo" "$LOG/progress$t.err" "XU-progress$t" '40\n#Copying saves\n'
 	XU_STDIN=$XU/prog.fifo xu "progress$t" 0 "w100,sXU-progress$t" -- progress --title "Copying" --text "Starting" --max 100
 	wait
 	rm -f "$XU/prog.fifo"
 	px "XU-progress$t" "5,5=$BG" "70,253=$FILL" "500,253=$SURF"
 	mkfifo "$XU/prog.fifo"
-	( printf -- '-1\n'; sleep 3 ) >"$XU/prog.fifo" &
+	# (held open until the test kills it: B, not the end of stdin, must
+	# end the work, however slow the start was)
+	( printf -- '-1\n'; exec sleep 120 ) >"$XU/prog.fifo" &
 	XU_STDIN=$XU/prog.fifo xu "progress-b$t" 1 "w200,sXU-progress-busy$t,B" -- progress --title "Working"
 	kill %1 2>/dev/null; wait 2>/dev/null
 	rm -f "$XU/prog.fifo"
@@ -513,8 +537,8 @@ rtlx() {	# rtlx <name> <script, @ the snapshot> [VAR=value ...] -- <args>
 			t=$(rtl_mirror_toks "$toks") fe=X7FE_FORCE_RTL=1
 		fi
 		[ -n "${RTLX_FIFO:-}" ] && { rm -f "$XU/rtlx.fifo"; mkfifo "$XU/rtlx.fifo"
-			( printf "$RTLX_FIFO"; sleep 1.5; printf '100\n' ) \
-				>"$XU/rtlx.fifo" & }
+			feed_until_shot "$XU/rtlx.fifo" "$LOG/rtlx-$name-$d.err" \
+				"RTL$d-x7ui-$name" "$RTLX_FIFO"; }
 		env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT="${t//@/RTL$d-x7ui-$name}" \
 		    X7FE_DRAWLOG=1 "$fe" ASAN_OPTIONS=detect_leaks=1 "${envs[@]}" \
 		    "$BIN" "$@" <"${RTLX_STDIN:-/dev/null}" \

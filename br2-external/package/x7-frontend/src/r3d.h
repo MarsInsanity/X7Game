@@ -145,6 +145,20 @@ void r3d_bbox(struct r3d_item *it);			/* only it->bbox */
  * It is malloc'd; r3d_release() gives it back before a game is launched
  * (it is built again the next time it is needed). */
 const uint16_t *r3d_default_label(int *w, int *h);
+
+/* The part of a tw x th picture a picture area of aspect `area` (width
+ * over height) shows, as fractions of the picture: uv = { u0, u1, v0, v1 },
+ * centred and never stretched. A picture wider than the area loses its
+ * sides, one taller than it loses its top and bottom, one of the area's own
+ * shape nothing (tools/frontend/mklabel.py cuts the same way). No area
+ * shape (0) or no picture size: all of it. */
+void r3d_crop_rect(float area, int tw, int th, float uv[4]);
+/* 1 when the built-in placeholder label keeps its light title bar on a
+ * label area of this aspect: only when what the crop shows holds the whole
+ * bar (a wide label, about 1.53 to 2.46; on any other the bar would run
+ * edge to edge or be cut across, and r3d_draw() samples the placeholder
+ * without it) */
+int r3d_label_bar(float area);
 void r3d_release(void);
 
 #endif

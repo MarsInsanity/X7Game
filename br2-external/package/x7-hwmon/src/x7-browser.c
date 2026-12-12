@@ -407,7 +407,7 @@ static int move(int k, int n, int *sel, int *top)
  * everywhere else .md is Markdown, a read-me and never a game */
 static int md_roms(const char *folder)
 {
-	return !strcmp(folder, "megadrive");
+	return !strcmp(folder, "megadrive") || !strcmp(folder, "pico");
 }
 
 /* md: the folder is the Mega Drive one (md_roms()) */
