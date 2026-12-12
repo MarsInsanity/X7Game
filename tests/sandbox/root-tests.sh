@@ -916,7 +916,7 @@ esc_run() {
 	if [ "$expect" = stops ]; then
 		n=$(grep -c '^R ok' "$T/out")
 		! grep -q '^R FAIL' "$T/out" && [ "$n" = 2 ] &&
-			ok "$what: setsid() and setpgid() refused with EPERM, in the program and in its child" ||
+			ok "$what: setsid(), setpgid() and perf_event_open() refused with EPERM, in the program and in its child" ||
 			{ cat "$T/out"; bad "$what: the escape attempts"; }
 	fi
 	if [ "$how" = group ]; then

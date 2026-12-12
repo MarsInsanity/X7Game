@@ -131,6 +131,8 @@ make_card() {
 	cp "$BOARD/sdcard/README.txt" "$fs/x7game/README.txt"
 	cp "$OUT/boot-files/VERSION.txt" "$fs/x7game/VERSION.txt"
 	touch "$fs/x7game/logs/.keep"
+	# a new card has the USB shell off by default (see S00x7boot)
+	echo off > "$fs/x7game/usb-shell-default"
 	# FAT32 like a PC formats it: hidden sectors = partition start (LBA 2048)
 	"$MKFS" -F 32 -s 1 -S 512 -h 2048 -n X7GAME -i 58374741 -C "$fat" $((FAT_MIB * 1024)) > /dev/null
 	"$MCOPY" -i "$fat" -s -p -m "$fs/cubegm" "$fs/x7game" ::/

@@ -32,8 +32,11 @@ cable. Every part of this lives on the same SD card the games live on:
   The PIN is a salted hash, but a 4-digit PIN has 10,000 values; a PC can
   try all of them off the card in minutes (see 3.3). The parent's lists of
   blocked systems, games and apps are plain text there too.
-- The USB shell (`x7-console`) gives a root login to anyone who plugs the
-  cable in, and the console is root-only: from that shell the files can be
+- The USB shell (`x7-console`) is **off by default** (Settings > System >
+  Developer options > USB debug shell; a missing devopts file or line means
+  off, as does Reset all settings, and a PIN turns it off and guards turning
+  it on). Once it is on, it gives a root login (and the USB network) to
+  anyone who plugs the cable in, and the console is root-only: from that shell the files can be
   read, changed or deleted, and a hidden game can be started with
   `x7-launch` directly.
 - Pulling the card out removes the games, but it also removes the lock

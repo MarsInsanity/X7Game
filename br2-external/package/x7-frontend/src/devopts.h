@@ -3,7 +3,7 @@
  * devopts - the developer options the system itself reads from the boot
  * partition, /boot/x7game/devopts (read by /usr/libexec/x7-devopts):
  *
- *   usb_shell=on|off     a root shell on the USB cable (default on)
+ *   usb_shell=on|off     a root shell on the USB cable (default off)
  *   boot_console=on|off  the system's messages while starting and stopping
  *                        (default off)
  *
@@ -32,10 +32,9 @@ int devopts_get(enum devopt o);
  * applies its change the same way. */
 int devopts_set(enum devopt o, int on);
 
-/* Both back to their defaults (the file removed), except that a USB
- * shell that is off stays off: a reset never opens the root shell (the
- * file then says usb_shell=off and the boot text's default). 0 done,
- * also when there was no file, -1 not */
+/* Both back to their defaults (the file removed): the USB shell off, the
+ * boot text off. A reset never opens the root shell. 0 done, also when
+ * there was no file, -1 not */
 int devopts_reset(void);
 
 #endif

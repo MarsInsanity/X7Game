@@ -54,3 +54,10 @@ CONFIG_AWK=y
 CONFIG_FEATURE_FANCY_TAIL=y
 # S01x7power and x7-update read the battery 8 times, 50 ms apart
 CONFIG_USLEEP=y
+
+# x7-bench --receive/--send (docs/PERF-HARNESS.md): one TCP transfer on demand, bound to usb0's address with -s (that
+# needs the 1.10-compatible nc). There is no httpd and nothing listens by default.
+CONFIG_NC=y
+CONFIG_NC_SERVER=y
+CONFIG_NC_EXTRA=y
+CONFIG_NC_110_COMPAT=y

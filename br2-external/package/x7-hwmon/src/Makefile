@@ -1,17 +1,21 @@
-# x7-hwmon, x7-datapart, x7-padd, x7-browser and x7-fbspeed (built by
-# Buildroot with the target toolchain)
+# x7-hwmon, x7-datapart, x7-padd, x7-browser, x7-fbspeed and x7-perfstat
+# (built by Buildroot with the target toolchain)
 CFLAGS ?= -O2
 # override: Buildroot passes CFLAGS on the command line, which would drop a
 # plain += (these are added after its flags)
 override CFLAGS += -Wall -Wextra -Wno-unused-parameter -std=gnu11
 PREFIX ?= /usr
 
-PROGRAMS = x7-hwmon x7-datapart x7-padd x7-browser x7-fbspeed
+PROGRAMS = x7-hwmon x7-datapart x7-padd x7-browser x7-fbspeed x7-perfstat
 
 all: $(PROGRAMS)
 
 %: %.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
+
+# x7-perfstat uses llround()
+x7-perfstat: x7-perfstat.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -lm
 
 install: $(PROGRAMS)
 	install -D -m 0755 x7-hwmon $(DESTDIR)$(PREFIX)/bin/x7-hwmon
@@ -19,6 +23,7 @@ install: $(PROGRAMS)
 	install -D -m 0755 x7-padd $(DESTDIR)$(PREFIX)/sbin/x7-padd
 	install -D -m 0755 x7-browser $(DESTDIR)$(PREFIX)/bin/x7-browser
 	install -D -m 0755 x7-fbspeed $(DESTDIR)$(PREFIX)/bin/x7-fbspeed
+	install -D -m 0755 x7-perfstat $(DESTDIR)$(PREFIX)/bin/x7-perfstat
 
 clean:
 	rm -f $(PROGRAMS)

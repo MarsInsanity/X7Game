@@ -2237,9 +2237,16 @@ def main():
            % (T, f), f == "usb_shell=off\nboot_console=on\n")
         ck("DV %s: the rows drawn, the two switches flipped" % T,
            load("DV-%s-page" % T) != load("DV-%s-toggled" % T))
-    ck("DV: no file: the defaults; one switch writes both (%r)"
-       % log("dvnone.devopts"),
-       log("dvnone.devopts") == "usb_shell=on\nboot_console=on\n")
+    ck("DV: no file: the defaults (the USB shell OFF); one switch writes "
+       "both (%r)" % log("dvnone.devopts"),
+       log("dvnone.devopts") == "usb_shell=off\nboot_console=on\n")
+    ck("DV: no file: the USB debug shell row is drawn off, and flipped "
+       "when it is switched on",
+       load("DV-defaults") is not None and
+       load("DV-defaults") != load("DV-on"))
+    ck("DV: switching it on from the default writes usb_shell=on (%r)"
+       % log("dvon.devopts"),
+       log("dvon.devopts") == "usb_shell=on\nboot_console=off\n")
     e = log("dvrep.err") or ""
     ck("DV: Create bug report: x7-bugreport run once, with no arguments "
        "(%r)" % (log("dvrep.args") or "").strip(),
@@ -2261,10 +2268,14 @@ def main():
        (log("dvfail.err") or "") and
        "x7fe: toast Could not create the bug report" in
        (log("dvnorun.err") or ""))
-    ck("DV: Reset all settings: the boot text back to its default, a USB "
-       "shell that was off kept off (%r)" % log("dvreset.devopts"),
-       log("dvreset.devopts") == "usb_shell=off\nboot_console=off\n" and
+    ck("DV: Reset all settings: the file is gone, so the USB shell is off "
+       "and the boot text at its default (%r)" % log("dvreset.devopts"),
+       not log("dvreset.devopts") and
        "devopts reset" in (log("dvreset.err") or ""))
+    ck("DV: Reset all settings with the USB shell ON: it is off after "
+       "(the file is gone)",
+       not log("dvreset2.devopts") and
+       "devopts reset" in (log("dvreset2.err") or ""))
 
     return 1 if fails else 0
 

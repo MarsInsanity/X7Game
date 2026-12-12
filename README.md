@@ -31,8 +31,10 @@ Games run in RetroArch, which offers a high degree of flexibility.
 ### USB shell for debugging
 
 Connect the console's **OTG** USB-C port to a PC and you can send Linux
-commands straight to the console, for easy debugging. In PuTTY: **Connection
-type: Serial**, **Serial line:** the COM port Windows shows in Device Manager
+commands straight to the console, for easy debugging. First switch on
+**Settings › System › Developer options › USB debug shell** (Developer options
+appears after pressing **A** seven times on *Build number* in About). In PuTTY:
+**Connection type: Serial**, **Serial line:** the COM port Windows shows in Device Manager
 (e.g. COM5), **Speed: 115200**, then **Open** and press Enter.
 
 ### Interactive interface
