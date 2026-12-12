@@ -39,6 +39,36 @@ check_boot_fat() {
 	esac
 }
 
+# The USB shell was on unless devopts said off; it is now off unless devopts
+# says on. A console that ran the old system must keep what it had, and an
+# update installed by the old x7-update cannot write it (that program is
+# the old system's): the card image carries x7game/usb-shell-default, which
+# says "this card was made with the new default". A card without it belongs
+# to an older system, so a missing or invalid usb_shell line becomes
+# usb_shell=on, once, before anything reads it (the shell and the network
+# start later). A valid line, on or off, is left alone. The file is
+# replaced whole (written next to it, renamed, synced).
+usb_default_migrate() {
+	m=/boot/x7game/usb-shell-default
+	f=/boot/x7game/devopts
+	test -e "$m" && return 0
+	v=
+	if test -f "$f"; then
+		v=$(tr -d '\r' < "$f" | sed -n \
+			-e 's/^[[:space:]]*usb_shell[[:space:]]*=[[:space:]]*on[[:space:]]*$/on/p' \
+			-e 's/^[[:space:]]*usb_shell[[:space:]]*=[[:space:]]*off[[:space:]]*$/off/p' | tail -n 1)
+	fi
+	if test -z "$v"; then
+		{
+			test -f "$f" && tr -d '\r' < "$f" | grep -v '^[[:space:]]*usb_shell[[:space:]]*='
+			echo usb_shell=on
+		} > "$f.x7new" && mv -f "$f.x7new" "$f" || { rm -f "$f.x7new"; return 1; }
+		echo "<5>x7game: update from before the USB shell was off by default: usb_shell=on kept" > /dev/kmsg 2>/dev/null
+	fi
+	echo off > "$m.x7new" && mv -f "$m.x7new" "$m" || rm -f "$m.x7new"
+	sync
+}
+
 case "$1" in
 start)
 	# The display driver takes the screen over from the boot logo when it
@@ -51,6 +81,7 @@ start)
 	check_boot_fat
 	if mount -t vfat -o rw,noatime,flush,utf8,umask=022 /dev/mmcblk0p1 /boot 2>/dev/null; then
 		mkdir -p /boot/x7game/logs 2>/dev/null
+		usb_default_migrate
 		# No clock battery: put back the time saved at the last switch-off.
 		# Only when this start did not get a time from somewhere else (the
 		# kernel without a clock starts in 1970) and the file looks right.

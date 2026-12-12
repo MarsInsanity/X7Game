@@ -7,6 +7,10 @@
 *.img.zip
 build.log
 __pycache__/
+# the owner's benchmark scenes (paths of their own ROMs) and results (tools/perf)
+/tools/perf/my-scenes*.toml
+/tools/perf/my-scenes*.json
+/tools/perf/results/
 # frontend test builds made in its source folder (make, make host)
 /br2-external/package/x7-frontend/src/*.o
 /br2-external/package/x7-frontend/src/*.d

@@ -23,6 +23,8 @@ tests/arcade/run-tests.sh    the built-in arcade names
 tests/security/run-tests.sh  the security.c tests alone
 tests/input/run-tests.sh     the in-game menu's way to the buttons (input.c)
 tests/ports/run-tests.sh     the ports' driver interface (x7-tfdriver.so) alone
+tests/perf/run-tests.sh      the performance harness' PC side (tools/perf/), fake console
+tests/bench/run-tests.sh     the performance harness' console side (x7-perfstat, x7-bench), stub RetroArch
 tests/storscan               the storscan tests alone (make run)
 ```
 
@@ -331,6 +333,31 @@ libasound link) and `tftest --device` for the console. With `X7_BR_OUT`
 unversioned symbol the `ports-43` binaries need, and prints the size;
 skipped without it. `gen-needs.sh` regenerates `port-needs.txt` from the
 ELF headers of a newer release (nothing in it is run).
+
+### perf (`tests/perf/`)
+
+The PC side of the performance harness (`tools/perf/`, docs/PERF-HARNESS.md),
+with no hardware. The console is a REAL interactive shell (bash, dash and,
+when `X7_BUSYBOX`/`busybox` names one, BusyBox ash) behind a pty with the
+cooked tty, echo, line editing and Ctrl-C of the console, a fake `x7-bench`
+that speaks the documented interface, and x7perf opens the other pty with
+pyserial: the framing (exact output and status, markers in the output,
+echo, timeouts with Ctrl-C and resync, a late answer of an interrupted
+command, a dead console that comes back), the file push (over the loopback
+with `x7-bench --receive`, base64 over serial when the network is down or
+unreachable, sha256 mismatches caught, bad names), x7-bench's output
+parsing, bench.py end to end (candidate pushed once under its hash, results,
+failing scenes), the statistics (the exact Mann-Whitney U), compare.py's
+verdicts and exit codes, and qemu_count.py with a fake qemu. The bridge
+(`x7perf.py bridge`, a root shell on a TCP port) is attacked: a browser-style
+POST, other web requests and a TLS hello, wrong or missing tokens, a silent
+client are all dropped with not one byte reaching the (pty) serial side; the
+right token works, a second client is refused, a non-loopback `--listen`
+needs `--unsafe-listen`, the token file is 0600. The push is bound to
+`10.77.0.1` (checked with another 127.x source address) and goes to serial,
+with the console never asked to listen, when the PC has no such interface. `test_contract`
+runs the overlay's real `x7-bench` script (stub RetroArch and perfstat) and
+reads its output with x7perf. About a minute; skipped without pyserial.
 
 ### boot (`tests/boot/`)
 

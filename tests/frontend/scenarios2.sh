@@ -242,12 +242,18 @@ for th in light dark; do
 	run2 dv$T "$DEV,sDV-$T-page,D,A,w300,D,A,w300,sDV-$T-toggled,q"
 	cp "$PGROOT/$DVFILE" "$LOG/dv$T.devopts"
 done
-# no file: the defaults (shell on, text off); one switch writes both
+# no file: the defaults (shell OFF, text off); one switch writes both
 fresh
 cfg_add dev_options=1
 rm -f "$PGROOT/$DVFILE"
 run2 dvnone "$DEV,sDV-defaults,D,D,A,w300,q"
 cp "$PGROOT/$DVFILE" "$LOG/dvnone.devopts" 2>/dev/null
+# no file: the USB debug shell switched on from the default
+fresh
+cfg_add dev_options=1
+rm -f "$PGROOT/$DVFILE"
+run2 dvon "$DEV,D,A,w300,sDV-on,q"
+cp "$PGROOT/$DVFILE" "$LOG/dvon.devopts" 2>/dev/null
 # Create bug report: a stand-in printing the path, what it was given kept
 fresh
 cfg_add dev_options=1
@@ -272,12 +278,18 @@ run2 dvfail "$DEV,D,D,D,A,w400,sDV-failed,q" \
 fresh
 cfg_add dev_options=1
 run2 dvnorun "$DEV,D,D,D,A,w400,q" X7FE_FAKE_BUGREPORT="$PGROOT/run/missing"
-# Reset all settings: the developer options back to their defaults
+# Reset all settings: the developer options back to their defaults (the USB
+# shell off, whatever it was)
 fresh
 cfg_add dev_options=1
 printf 'usb_shell=off\nboot_console=on\n' >"$PGROOT/$DVFILE"
 run2 dvreset "$SYSTEM,D,D,D,D,D,A,w500,D,w100,A,w500,q"
 test -e "$PGROOT/$DVFILE" && cp "$PGROOT/$DVFILE" "$LOG/dvreset.devopts"
+fresh
+cfg_add dev_options=1
+printf 'usb_shell=on\nboot_console=on\n' >"$PGROOT/$DVFILE"
+run2 dvreset2 "$SYSTEM,D,D,D,D,D,A,w500,D,w100,A,w500,q"
+test -e "$PGROOT/$DVFILE" && cp "$PGROOT/$DVFILE" "$LOG/dvreset2.devopts"
 
 # --------------------------------------------------------- R: the reset
 echo "== R: Reset all settings =="

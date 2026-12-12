@@ -241,6 +241,11 @@ suite_bg input bash "$HERE/input/run-tests.sh"
 # the ports' driver interface (x7-tfdriver.so) and, with X7_BR_OUT, the
 # libraries a built image gives them
 suite_bg ports bash "$HERE/ports/run-tests.sh"
+# the PC side of the performance harness (tools/perf/): a fake console, no hardware
+suite_bg perf bash "$HERE/perf/run-tests.sh"
+# the console side of the performance harness: x7-perfstat and x7-bench
+# against a stub RetroArch (docs/PERF-HARNESS.md)
+suite_bg bench bash "$HERE/bench/run-tests.sh"
 # the power-on picture (mklogo.py) against its mockup and handheld.c
 suite_bg bootlogo bash "$HERE/bootlogo/run-tests.sh"
 suite_join
@@ -265,7 +270,9 @@ done
 # --- allow list does not name as failures: the PNG copies (Pillow), the
 # --- phase 1 baseline (not committed), and the MIPS passes where there is
 # --- no cross compiler
-ok_re='Pillow|PNG|base-phase1|phase 1 baseline'
+ok_re='Pillow|PNG|base-phase1|phase 1 baseline|no pyserial'
+# x7-bench against a real RetroArch needs a host build of the patched tree
+[ -n "${X7_TEST_RETROARCH:-}" ] || ok_re="$ok_re|X7_TEST_RETROARCH"
 # the ports' libraries are only checked in a firmware build's output
 [ -n "${X7_BR_OUT:-}" ] || ok_re="$ok_re|no Buildroot output"
 have_mips || ok_re="$ok_re|mipsel|MIPS"

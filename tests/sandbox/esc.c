@@ -8,10 +8,12 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/perf_event.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -55,7 +57,27 @@ static int try_to_leave(const char *who)
 		bad = 1;
 	if (getpgrp() != pg)
 		bad = 1;
-	snprintf(msg, sizeof(msg), "%s: setsid() and setpgid() refused, still in the group", who);
+	/* and the performance counters are not for the box (even a software
+	 * event, which an unprivileged process may otherwise open) */
+	{
+		struct perf_event_attr a;
+		long fd;
+
+		memset(&a, 0, sizeof(a));
+		a.size = sizeof(a);
+		a.type = PERF_TYPE_SOFTWARE;
+		a.config = PERF_COUNT_SW_TASK_CLOCK;
+		a.exclude_kernel = 1;
+		errno = 0;
+		fd = syscall(__NR_perf_event_open, &a, 0, -1, -1, 0);
+		if (fd >= 0) {
+			close((int)fd);
+			bad = 1;
+		} else if (errno != EPERM) {
+			bad = 1;
+		}
+	}
+	snprintf(msg, sizeof(msg), "%s: setsid(), setpgid(), perf_event_open() refused, still in the group", who);
 	said(msg, !bad);
 	return bad;
 }

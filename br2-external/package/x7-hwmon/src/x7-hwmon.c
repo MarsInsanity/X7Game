@@ -1541,6 +1541,15 @@ static const char *standby_busy(void)
 				why = "an update is being installed";
 				break;
 			}
+			/* x7-bench (docs/PERF-HARNESS.md): a timed run or a
+			 * transfer; --info, --list and --rm only print */
+			if (!strcmp(b, "x7-bench") &&
+			    !(arg[j + 1] && (!strcmp(arg[j + 1], "--info") ||
+					     !strcmp(arg[j + 1], "--list") ||
+					     !strcmp(arg[j + 1], "--rm")))) {
+				why = "a benchmark is running";
+				break;
+			}
 			for (r = 0; repair[r]; r++)
 				if (!strcmp(b, repair[r]))
 					break;

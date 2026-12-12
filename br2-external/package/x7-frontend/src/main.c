@@ -651,6 +651,19 @@ int main(void)
 	signal(SIGINT, SIG_IGN);
 	signal(SIGQUIT, SIG_IGN);
 	catch_term();
+#ifndef X7_HEADLESS
+	/* x7-bench stops this process while it times a core
+	 * (docs/PERF-HARNESS.md): it finds it by this file, not by name, and
+	 * checks /proc/<pid>/exe before it signals anything */
+	{
+		FILE *pf = fopen("/run/x7-frontend.pid", "we");
+
+		if (pf) {
+			fprintf(pf, "%d\n", (int)getpid());
+			fclose(pf);
+		}
+	}
+#endif
 	/* the motion curves' tables: made now, not in the first frame */
 	ease_init();
 	/* a game left by a frontend that died keeps the screen until it is

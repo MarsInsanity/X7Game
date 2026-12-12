@@ -1,0 +1,121 @@
+Time the frames of a benchmark run, and let x7fb draw without waiting
+
+x7-bench (docs/PERF-HARNESS.md) runs RetroArch with --max-frames and wants
+the time of the frames, not of the whole process (loading the core and the
+content and the entry state would be in it, and they are not what is being
+tuned).
+
+- runloop.c: with X7_BENCH set in the environment, the main loop times the
+  frames from the second to the last of a --max-frames run and prints one
+  line on stderr when it ends:
+      [X7 bench] frames=F seconds=S cpu=C
+  S is wall time, C the process's CPU time over the same frames. One flag
+  test per frame when X7_BENCH is not set.
+- x7fb_gfx.c: with X7FB_NOSYNC set, x7fb does not wait for the display
+  before it draws into the other page, so that a run with the real video
+  driver measures its scaling and the write to the framebuffer, not the
+  60 Hz of the panel. Not set: nothing changes.
+
+diff --git a/runloop.c b/runloop.c
+--- a/runloop.c
++++ b/runloop.c
+@@ -47,6 +47,7 @@
+ #endif
+ 
+ #include <stdio.h>
++#include <time.h>
+ #include <stdlib.h>
+ #include <stdarg.h>
+ #include <stdint.h>
+@@ -5568,6 +5569,51 @@
+       &&    runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING);
+ }
+ 
++/* X7 Game's benchmark (docs/PERF-HARNESS.md): with X7_BENCH set in the
++ * environment, time the frames of a --max-frames run, from the second
++ * frame to the last, and say so on stderr once. What is timed is the main
++ * loop only: loading the core, the content and the entry state, and
++ * shutting down, are not in it. Called once per frame; nothing but one
++ * flag test when the variable is not set. */
++static void x7_bench_frame(uint64_t frame_count, unsigned max_frames)
++{
++   static int on = -1;
++   static bool started          = false;
++   static retro_time_t t0       = 0;
++   static uint64_t f0           = 0;
++   static struct timespec c0;
++
++   if (on < 0)
++      on = getenv("X7_BENCH") != NULL;
++   if (!on)
++      return;
++   if (!started)
++   {
++      /* the first frame has been run when this is first called with
++       * frame_count 1: start the clock at the second */
++      if (frame_count < 1)
++         return;
++      started = true;
++      t0      = cpu_features_get_time_usec();
++      f0      = frame_count;
++      clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c0);
++      return;
++   }
++   if (max_frames && frame_count >= max_frames)
++   {
++      struct timespec c1;
++      double cpu;
++
++      clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c1);
++      cpu = (double)(c1.tv_sec - c0.tv_sec) + (double)(c1.tv_nsec - c0.tv_nsec) / 1e9;
++      fprintf(stderr, "[X7 bench] frames=%u seconds=%.6f cpu=%.6f\n",
++            (unsigned)(frame_count - f0),
++            (double)(cpu_features_get_time_usec() - t0) / 1e6, cpu);
++      fflush(stderr);
++      on = 0;
++   }
++}
++
+ static enum runloop_state_enum runloop_check_state(
+       input_driver_state_t *input_st,
+       audio_driver_state_t *audio_st,
+@@ -5918,6 +5964,8 @@
+          }
+       }
+ 
++      x7_bench_frame(frame_count, runloop_st->max_frames);
++
+       if (RUNLOOP_TIME_TO_EXIT(trig_quit_key))
+       {
+          bool quit_runloop           = false;
+diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
+--- a/gfx/drivers/x7fb_gfx.c
++++ b/gfx/drivers/x7fb_gfx.c
+@@ -155,6 +155,7 @@
+    unsigned pages;                   /* 2 = flipping, 1 = drawing on screen */
+    unsigned back;                    /* the hidden page (0 or 1) */
+    bool flip_pending;                /* a flip may not have taken effect yet */
++   bool nosync;                      /* X7FB_NOSYNC: never wait for the display (benchmarks) */
+    struct fb_var_screeninfo var;     /* for FBIOPAN_DISPLAY */
+    bool menu_dirty;                  /* RGUI uploaded a texture not drawn yet */
+    bool quitting;
+@@ -248,7 +249,10 @@
+ 
+    if (vid->flip_pending)
+    {
+-      ioctl(vid->fd, FBIO_WAITFORVSYNC, &crtc);
++      /* X7FB_NOSYNC (x7-bench --present): measure the drawing, not the
++       * wait for the display; the picture may tear */
++      if (!vid->nosync)
++         ioctl(vid->fd, FBIO_WAITFORVSYNC, &crtc);
+       vid->flip_pending = false;
+    }
+ }
+@@ -1642,6 +1646,7 @@
+    vid->fd       = -1;
+    vid->tty      = -1;
+    vid->scale_fd = -1;
++   vid->nosync   = getenv("X7FB_NOSYNC") != NULL;
+ 
+    vid->fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+    if (vid->fd < 0 || ioctl(vid->fd, FBIOGET_VSCREENINFO, &var) < 0)

@@ -1,58 +1,310 @@
 #!/bin/sh
-# X7 Game: make the OTG port a USB serial port (CDC ACM) for a root shell.
+# X7 Game: make the OTG port a USB serial port (CDC ACM) for a root shell,
+# and, while that shell is allowed, a network adapter next to it.
 #
-# configfs gadget "x7game2": VID 1d6b / PID 0104, device class 02 (CDC) with
-# one ACM function - exactly the descriptor NZEUS Deck's USB rescue port uses
-# on this kernel and USB driver, which Windows 10/11 opens as a COM port with
-# its built-in usbser driver (no driver to install). v0.1.0 used ShallotsOS's
+#   x7-usb-gadget             boot: make the gadget, plug it in
+#   x7-usb-gadget net-sync    make the network function match the switch
+#                             (x7-usb-shell calls it when usb_shell changes)
+#
+# configfs gadget "x7game2". Serial only (the network function off), the
+# proven form: VID 1d6b / PID 0104, device class 02 (CDC) with one ACM
+# function - exactly the descriptor NZEUS Deck's USB rescue port uses on this
+# kernel and USB driver, which Windows 10/11 opens as a COM port with its
+# built-in usbser driver (no driver to install). v0.1.0 used ShallotsOS's
 # EF/02/01 "composite" form; Windows put usbccgp in between and PuTTY hung
-# opening the port, so this is the proven form. The shell itself runs on
-# /dev/ttyGS0 (see /etc/inittab).
+# opening the port, so the plain form stays for the serial-only case. The
+# shell itself runs on /dev/ttyGS0 (see /etc/inittab).
 # On the PC: PuTTY -> Serial, the new COM port, any speed, flow control None.
+#
+# With the network function (docs/PERF-HARNESS.md section 3) the device is a
+# composite one - PID 0105, class EF/02/01 with interface associations - made
+# of the same ACM function and one of NCM (default; Windows 11, Linux,
+# macOS), RNDIS (Windows 10) or ECM, picked by the one word in
+# /boot/x7game/usb-net (ncm | rndis | ecm | off). usb0 is 10.77.0.2/24 and
+# nothing listens on it. The function exists ONLY while the USB debug shell
+# is allowed (the same developer option as the serial shell,
+# /usr/libexec/x7-devopts usb_shell): with it off the gadget is the plain
+# serial one again, so with the shell off the cable offers nothing.
+# Changing the function set means unplugging and re-plugging the gadget
+# (its UDC), which the PC sees as the cable being pulled for a moment.
 G=/sys/kernel/config/usb_gadget/x7game2
-mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config || exit 1
-test -d /sys/kernel/config/usb_gadget || { echo "x7-usb-gadget: no USB gadget support"; exit 1; }
+DEVOPTS=/usr/libexec/x7-devopts
+NETFILE=/boot/x7game/usb-net
+STATE=/run/x7-usb-net.state
+FAILED=/run/x7-usb-net.failed
+LOCKD=/run/x7-usb-net.lock
+ADDR=10.77.0.2
+HOSTMAC=02:58:37:00:00:01
+DEVMAC=02:58:37:00:00:02
 
-if ! test -d "$G"; then
-	mkdir -p "$G" || exit 1
-	echo 0x1d6b > "$G/idVendor"
-	echo 0x0104 > "$G/idProduct"
-	echo 0x0100 > "$G/bcdDevice"
-	echo 0x0200 > "$G/bcdUSB"
-	echo 0x02 > "$G/bDeviceClass"
-	mkdir -p "$G/strings/0x409"
-	echo "X7GAME-R36SX-2" > "$G/strings/0x409/serialnumber"
-	echo "X7 Game" > "$G/strings/0x409/manufacturer"
-	echo "X7 Game USB serial shell" > "$G/strings/0x409/product"
-	mkdir -p "$G/configs/c.1/strings/0x409"
-	echo "Serial shell" > "$G/configs/c.1/strings/0x409/configuration"
-	echo 250 > "$G/configs/c.1/MaxPower"
-	mkdir -p "$G/functions/acm.usb0"
-	ln -s "$G/functions/acm.usb0" "$G/configs/c.1/acm.usb0"
-fi
+klog() {
+	echo "<${2:-5}>x7-usb-gadget: $1" > /dev/kmsg 2>/dev/null
+}
 
-test -n "$(cat "$G/UDC" 2>/dev/null)" && exit 0
+# the function wanted now: ncm, rndis, ecm, or none
+want_net() {
+	test "$($DEVOPTS usb_shell 2>/dev/null)" = on || { echo none; return; }
+	w=
+	test -r "$NETFILE" && read -r w < "$NETFILE" 2>/dev/null
+	w=$(printf '%s' "$w" | tr 'A-Z' 'a-z' | tr -d ' \r\t')
+	case "$w" in
+	rndis|ecm) echo "$w" ;;
+	off|none) echo none ;;
+	*) echo ncm ;;
+	esac
+}
+
+# the net function the gadget has now, or none
+have_net() {
+	for f in ncm rndis ecm; do
+		test -e "$G/configs/c.1/$f.usb0" && { echo "$f"; return; }
+	done
+	echo none
+}
+
+bound() {
+	test -n "$(cat "$G/UDC" 2>/dev/null)"
+}
+
+unbind() {
+	bound || return 0
+	echo "" > "$G/UDC"
+	i=0
+	while bound && test $i -lt 20; do
+		sleep 0.1
+		i=$((i + 1))
+	done
+}
+
 # Plug the gadget into the board's USB device controller (the OTG port,
 # 18844000.usb). Normally it is already there; otherwise wait for it in the
 # background so the start-up goes on.
 bind() {
 	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
 	test -n "$udc" || return 1
-	if echo "$udc" > "$G/UDC"; then
-		echo "<5>x7-usb-gadget: USB serial (acm.usb0 -> /dev/ttyGS0) bound to $udc" > /dev/kmsg
+	if echo "$udc" > "$G/UDC" 2>/dev/null; then
 		return 0
 	fi
-	echo "<4>x7-usb-gadget: could not bind to $udc" > /dev/kmsg
 	return 1
 }
-bind && exit 0
+
+# the serial function and the plain descriptor, made once
+make_serial() {
+	if ! test -d "$G"; then
+		mkdir -p "$G" || return 1
+		echo 0x1d6b > "$G/idVendor"
+		echo 0x0100 > "$G/bcdDevice"
+		echo 0x0200 > "$G/bcdUSB"
+		mkdir -p "$G/strings/0x409"
+		echo "X7GAME-R36SX-2" > "$G/strings/0x409/serialnumber"
+		echo "X7 Game" > "$G/strings/0x409/manufacturer"
+		mkdir -p "$G/configs/c.1/strings/0x409"
+		echo 250 > "$G/configs/c.1/MaxPower"
+		mkdir -p "$G/functions/acm.usb0"
+		ln -s "$G/functions/acm.usb0" "$G/configs/c.1/acm.usb0"
+		serial_descriptor
+	fi
+}
+
+serial_descriptor() {
+	echo 0x0104 > "$G/idProduct"
+	echo 0x02 > "$G/bDeviceClass"
+	echo 0x00 > "$G/bDeviceSubClass"
+	echo 0x00 > "$G/bDeviceProtocol"
+	echo "X7 Game USB serial shell" > "$G/strings/0x409/product"
+	echo "Serial shell" > "$G/configs/c.1/strings/0x409/configuration"
+}
+
+# Take the network function away (the gadget must be unbound).
+drop_net() {
+	if test -d "$G/os_desc"; then
+		rm -f "$G/os_desc/c.1" 2>/dev/null
+		echo 0 > "$G/os_desc/use" 2>/dev/null
+	fi
+	for f in ncm rndis ecm; do
+		rm -f "$G/configs/c.1/$f.usb0"
+		if test -d "$G/functions/$f.usb0"; then
+			rmdir "$G/functions/$f.usb0" 2>/dev/null || rm -rf "$G/functions/$f.usb0" 2>/dev/null
+		fi
+	done
+	# the serial function again, alone, in the plain descriptor; its link
+	# must survive whatever failed above (RNDIS is linked first, so ACM is
+	# unlinked for a moment): the shell's port depends on it
+	test -e "$G/configs/c.1/acm.usb0" ||
+		ln -s "$G/functions/acm.usb0" "$G/configs/c.1/acm.usb0"
+	serial_descriptor
+}
+
+# Add the network function (the gadget must be unbound). 1 = refused.
+add_net() {
+	f=$1
+	mkdir -p "$G/functions/$f.usb0" || return 1
+	echo "$HOSTMAC" > "$G/functions/$f.usb0/host_addr" 2>/dev/null
+	echo "$DEVMAC" > "$G/functions/$f.usb0/dev_addr" 2>/dev/null
+	echo 0x0105 > "$G/idProduct"
+	echo 0xEF > "$G/bDeviceClass"
+	echo 0x02 > "$G/bDeviceSubClass"
+	echo 0x01 > "$G/bDeviceProtocol"
+	echo "X7 Game USB shell and network" > "$G/strings/0x409/product"
+	echo "Serial shell and network" > "$G/configs/c.1/strings/0x409/configuration"
+	if test "$f" = rndis; then
+		# Windows 10 binds its own "Remote NDIS" driver from the
+		# Microsoft OS descriptors; Windows wants RNDIS first
+		if test -d "$G/os_desc"; then
+			echo 1 > "$G/os_desc/use"
+			echo 0xcd > "$G/os_desc/b_vendor_code"
+			echo MSFT100 > "$G/os_desc/qw_sign"
+			# (the kernel makes interface.rndis with the function)
+			mkdir -p "$G/functions/rndis.usb0/os_desc/interface.rndis" 2>/dev/null
+			echo RNDIS > "$G/functions/rndis.usb0/os_desc/interface.rndis/compatible_id" 2>/dev/null
+			echo 5162001 > "$G/functions/rndis.usb0/os_desc/interface.rndis/sub_compatible_id" 2>/dev/null
+			ln -s "$G/configs/c.1" "$G/os_desc/c.1" 2>/dev/null
+		fi
+		rm -f "$G/configs/c.1/acm.usb0"
+		ln -s "$G/functions/rndis.usb0" "$G/configs/c.1/rndis.usb0" || return 1
+		ln -s "$G/functions/acm.usb0" "$G/configs/c.1/acm.usb0" || return 1
+	else
+		ln -s "$G/functions/$f.usb0" "$G/configs/c.1/$f.usb0" || return 1
+	fi
+	return 0
+}
+
+net_address() {
+	ifconfig usb0 "$ADDR" netmask 255.255.255.0 up 2>/dev/null
+}
+
+# Make the network function what the switch says; idempotent and cheap when
+# nothing changes. A function the controller refuses is remembered (until
+# the next boot or a different wish) instead of tried again every time.
+net_sync() {
+	want=$(want_net)
+	have=$(have_net)
+	if test "$want" = "$have"; then
+		# also keep the address on (it is lost when usb0 is recreated)
+		test "$have" != none && net_address
+		# A sync killed between unbind and bind (the frontend gives
+		# "apply" 5 s) left the gadget unplugged: the serial shell would
+		# be gone until a reboot. Plug it in again.
+		bound || bind
+		return 0
+	fi
+	if test "$want" != none && test "$(cat "$FAILED" 2>/dev/null)" = "$want"; then
+		return 0
+	fi
+	unbind
+	drop_net
+	if test "$want" != none; then
+		if add_net "$want" && bind; then
+			net_address
+			echo "$want" > "$STATE"
+			rm -f "$FAILED"
+			klog "network function $want on usb0 ($ADDR), USB shell is on"
+			return 0
+		fi
+		klog "network function $want refused: serial only" 4
+		echo "$want" > "$FAILED"
+		unbind
+		drop_net
+		echo "none ($want refused)" > "$STATE"
+	else
+		echo none > "$STATE"
+		rm -f "$FAILED"
+	fi
+	bind
+	return 0
+}
+
+# One sync at a time: the frontend's "apply", the respawned shell that waits
+# and its watcher can all call it. A lock folder holding the owner's pid; one
+# whose owner has died (killed mid-sync) is taken over. A caller that has to
+# wait finds the work done (or redone) when its turn comes.
+take_lock() {
+	i=0
+	while test $i -lt 150; do
+		i=$((i + 1))
+		if mkdir "$LOCKD" 2>/dev/null; then
+			echo $$ > "$LOCKD/pid"
+			return 0
+		fi
+		p=$(cat "$LOCKD/pid" 2>/dev/null)
+		if test -z "$p"; then
+			# just made, its pid not written yet: give it a moment
+			sleep 0.2
+			p=$(cat "$LOCKD/pid" 2>/dev/null)
+		fi
+		if test -z "$p" || ! kill -0 "$p" 2>/dev/null; then
+			# its owner is gone: only one taker moves the folder away
+			if mv "$LOCKD" "$LOCKD.old.$$" 2>/dev/null; then
+				rm -rf "$LOCKD.old.$$"
+			fi
+			continue
+		fi
+		sleep 0.1
+	done
+	return 1
+}
+
+if test "$1" = net-sync; then
+	test -d "$G" || exit 1
+	take_lock || { klog "net-sync: another one is stuck, giving up" 4; exit 1; }
+	trap 'rm -rf "$LOCKD"; exit 1' INT TERM HUP
+	net_sync
+	trap - INT TERM HUP
+	rm -rf "$LOCKD"
+	exit 0
+fi
+
+mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config || exit 1
+test -d /sys/kernel/config/usb_gadget || { echo "x7-usb-gadget: no USB gadget support"; exit 1; }
+make_serial || exit 1
+
+test -n "$(cat "$G/UDC" 2>/dev/null)" && exit 0
+# first plug-in (the network function wished for is added before it)
+want=$(want_net)
+if test "$want" != none; then
+	if add_net "$want"; then
+		echo "$want" > "$STATE"
+	else
+		drop_net
+		echo "none ($want refused)" > "$STATE"
+		echo "$want" > "$FAILED"
+	fi
+fi
+plug() {
+	if bind; then
+		klog "USB serial (acm.usb0 -> /dev/ttyGS0) bound to $(cat "$G/UDC")"
+		f=$(have_net)
+		if test "$f" != none; then
+			net_address
+			klog "network function $f on usb0 ($ADDR), USB shell is on"
+		fi
+		return 0
+	fi
+	# a controller is there but will not take the composite device (too
+	# few endpoints, say): serial only, the shell must always come up
+	f=$(have_net)
+	if test "$f" != none && test -n "$(ls /sys/class/udc 2>/dev/null)"; then
+		klog "network function $f refused: serial only" 4
+		echo "$f" > "$FAILED"
+		drop_net
+		echo "none ($f refused)" > "$STATE"
+		if bind; then
+			klog "USB serial (acm.usb0 -> /dev/ttyGS0) bound to $(cat "$G/UDC")"
+			return 0
+		fi
+	fi
+	return 1
+}
+if plug; then
+	exit 0
+fi
 (
 	i=0
 	while test $i -lt 30; do
 		sleep 1
-		bind && exit 0
+		plug && exit 0
 		i=$((i + 1))
 	done
-	echo "<4>x7-usb-gadget: no USB device controller appeared" > /dev/kmsg
+	klog "no USB device controller appeared" 4
 ) > /dev/null 2>&1 &
 exit 0

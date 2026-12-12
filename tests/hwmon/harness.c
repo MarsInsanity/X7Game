@@ -2002,6 +2002,23 @@ static void test_standby_busy(void)
 	CHECK(standby_enter(40.0, "test") != 0);
 	CHECK(!standby);
 
+	/* a benchmark (docs/PERF-HARNESS.md) holds it too; its read-only
+	 * subcommands do not */
+	{
+		static const char bench[] = "/bin/sh\0/usr/bin/x7-bench\0--core\0x.so";
+		static const char binfo[] = "/bin/sh\0/usr/bin/x7-bench\0--info";
+		static const char brecv[] = "/bin/sh\0/usr/bin/x7-bench\0--receive\0x.so";
+
+		fake_proc(4242, "sh", 'S', bench, sizeof(bench));
+		CHECK(standby_enter(41.0, "test") != 0);
+		fake_proc(4242, "sh", 'S', brecv, sizeof(brecv));
+		CHECK(standby_enter(42.0, "test") != 0);
+		fake_proc(4242, "sh", 'S', binfo, sizeof(binfo));
+		CHECK(standby_enter(43.0, "test") == 0);
+		standby_wake(44.0, "test");
+		fake_proc(4242, "fsck.exfat", 'R', fsck, sizeof(fsck));
+	}
+
 	/* the automatic one stays dimmed and looks again 10 s later */
 	dim_after = 0;
 	off_after = 120;

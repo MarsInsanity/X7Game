@@ -442,7 +442,7 @@ You can also change one game's cartridge color from its X options panel
 | **Buttons** | Greyed out — not available yet. |
 | **System profiles** | Greyed out — not available yet. |
 | **Time & date** | Sets the clock (see below). |
-| **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms) and **Turn off developer options**. |
+| **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report** and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
 
 ### Time & date
@@ -545,10 +545,18 @@ repair X7DATA), `x7-update --status` and `poweroff`.
 This section is deliberately short — the full instructions and the whole
 command list are in the project **README.md** ("USB serial shell").
 
-The shell can be switched off under Settings > System > Developer options
-and is switched off automatically when a Security PIN is set; the COM port
-still appears on the PC but no shell answers, and turning the switch back
-on works without a restart. The same pages hold **Boot/shutdown console
+**The shell is off until you switch it on:** Settings > System > Developer
+options > **USB debug shell** (Developer options appears after you press **A**
+seven times on *Build number* in About handheld). Until then the COM port still
+appears on the PC but nothing answers, and there is no USB network either.
+A new console, an update from a console that already had the shell on, and
+**Reset all settings** all follow this: new and reset consoles start with it
+off, and a console that had it on keeps it on when it is updated to this
+version. Switching it on or off works without a restart. It is switched off
+automatically when a Security PIN is set, and turning it on then asks for the
+PIN. If you cannot reach the menu, put `usb_shell=on` in `x7game/devopts` on
+the console's SD card from a PC (the file is plain text; create it if it is
+missing). The same pages hold **Boot/shutdown console
 text** (hidden by default) and **Create bug report**, which writes one file
 to `X7GAME/x7game/logs/` for a bug report (its PIN hash and salt are never
 included, and the device name is removed).

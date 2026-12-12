@@ -74,7 +74,7 @@ static void system_build(struct page *p)
 	wl_disabled(l, Y_BUTTONS, T("Buttons"));
 	wl_disabled(l, Y_PROFILES, T("System profiles"));
 	wl_row(l, Y_TIME, T("Time & date"), NULL, NULL, WF_CHEVRON);
-	/* unlocked by pressing A on Build number three times (About) */
+	/* unlocked by pressing A on Build number seven times (About) */
 	if (sysconf_get_bool(SC_DEV_OPTIONS, 0))
 		wl_row(l, Y_DEV, T("Developer options"), NULL, NULL,
 		       WF_CHEVRON);

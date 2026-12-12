@@ -1,14 +1,14 @@
 #!/bin/sh
 # X7 Game: the developer options from the card, normalised.
 #   /boot/x7game/devopts  (vfat, written by the frontend)
-#   usb_shell=on|off       root shell on the USB cable (default on)
+#   usb_shell=on|off       root shell (and network) on the USB cable (default OFF)
 #   boot_console=on|off    text on screen while starting and stopping
 #                          (default off)
 # Missing file, missing line or any other value means the default. Read,
 # never written. With no argument both key=value lines are printed; with
 # usb_shell or boot_console only that value.
 FILE=/boot/x7game/devopts
-usb=on
+usb=off
 console=off
 cr=$(printf '\r')
 

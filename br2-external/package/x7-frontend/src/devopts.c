@@ -53,7 +53,8 @@ static void usb_shell_apply(void)
 
 /* i18n: no */
 static const char *const keys[] = { "usb_shell", "boot_console" };
-static const int defaults[] = { 1, 0 };
+/* both off: the USB shell is something the owner switches on */
+static const int defaults[] = { 0, 0 };
 
 /* the text between p and e without blanks (a PC editor's spaces, tabs
  * and CR are tolerated, as x7-devopts tolerates them) */
@@ -134,26 +135,10 @@ int devopts_set(enum devopt o, int on)
 int devopts_reset(void)
 {
 	char full[600], *slash;
-	int fd, v[2];
+	int fd;
 
-	/* a reset never opens the root shell: one that was off stays off
-	 * (the default is on, and turning it on asks for the PIN), the
-	 * boot text goes back to its default */
-	read_all(v);
-	if (!v[DEVOPT_USB_SHELL]) {
-		char text[96];
-
-		/* i18n: no */
-		snprintf(text, sizeof(text), "%s=off\n%s=%s\n", keys[0],
-			 keys[1], defaults[1] ? "on" : "off");
-#ifdef X7_HEADLESS
-		fprintf(stderr, "x7fe: devopts reset, the shell kept off\n");
-#endif
-		if (bootfile_write(DEVOPTS_FILE, text))
-			return -1;
-		usb_shell_apply();	/* the same as a switch */
-		return 0;
-	}
+	/* both back to their defaults: the file goes, and with it the USB
+	 * shell (off by default), which a reset must never leave open */
 	path_of(full, sizeof(full), DEVOPTS_FILE);
 	if (unlink(full)) {
 		if (errno == ENOENT)
@@ -173,6 +158,6 @@ int devopts_reset(void)
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: devopts reset\n");
 #endif
-	usb_shell_apply();	/* the defaults: the shell offered again */
+	usb_shell_apply();	/* the defaults: the shell off (and ended) */
 	return 0;
 }

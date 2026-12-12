@@ -113,8 +113,9 @@ Follow `br2-external/package/x7-hwmon/`, a local `generic-package` built with
 ## 4. Testing on the console
 
 The owner tests on their R36SX (V2.7 hardware running the V2.6 firmware).
-They connect from a PC over the USB serial shell: PuTTY, Serial, any speed,
-then press Enter for a root shell. You can't reach the console yourself.
+They connect from a PC over the USB serial shell (switched on first: Settings >
+System > Developer options > USB debug shell, off by default): PuTTY, Serial,
+any speed, then press Enter for a root shell. You can't reach the console yourself.
 So, for each change you want tested:
 - give the owner the build (the run link, or the `.x7update` file);
 - say exactly what to check;

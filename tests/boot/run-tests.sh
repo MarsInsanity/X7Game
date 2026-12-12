@@ -881,6 +881,371 @@ t_sys10() {	# SYS-10: the USB shell follows the switch without polling every 2 s
 	pkill -f "$S" 2> /dev/null
 }
 
+# NET: the USB network function (docs/PERF-HARNESS.md section 3) exists only
+# while the USB debug shell is on. x7-usb-gadget runs against a fake configfs
+# (a plain folder: writing a file is "setting an attribute").
+usbnet_gadget() {	# the gadget script with its paths moved under $T
+	perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{/sys/kernel/config}{$T/cfg}g;
+		s{/sys/class/udc}{$T/udc}g;
+		s{> /dev/kmsg}{>> $T/kmsg}g;	# (the real one appends)
+		s{^NETFILE=.*}{NETFILE=$T/usbnet};
+		s{^STATE=.*}{STATE=$T/run/x7-usb-net.state};
+		s{^FAILED=.*}{FAILED=$T/run/x7-usb-net.failed};
+		s{^LOCKD=.*}{LOCKD=$T/run/x7-usb-net.lock};
+		s{^DEVOPTS=.*}{DEVOPTS=$T/stub/devopts};
+	' "$OVL/usr/sbin/x7-usb-gadget" > "$T/x7-usb-gadget"
+}
+
+usbnet_run() {	# usbnet_run [args]: the gadget script, as init runs it
+	env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-gadget" "$@" > "$T/gadget.out" 2>&1
+}
+
+# DEF: the USB debug shell is OFF by default. A missing devopts file, line
+# or value means off everywhere it is read (x7-devopts, x7-usb-shell,
+# x7-usb-gadget). A card image carries x7game/usb-shell-default; a console
+# updated from the old system (the default was on) has none, and its first
+# start keeps what it had: a missing or invalid usb_shell line becomes
+# usb_shell=on, a valid one is left alone.
+t_usbdefault() {
+	local f D v
+	new_env usbdef
+	D=$T/boot/x7game/devopts
+	f=$T/boot/x7game/usb-shell-default
+	dv() { run "$T/libexec/x7-devopts" "$@"; cat "$T/out"; }
+
+	# x7-devopts itself
+	rm -f "$D"
+	check "DEF-1 x7-devopts: no file: usb_shell off" [ "$(dv usb_shell)" = off ]
+	check "DEF-1 ...both lines: usb_shell=off, boot_console=off" \
+		[ "$(dv | tr '\n' ' ')" = "usb_shell=off boot_console=off " ]
+	printf 'boot_console=on\n' > "$D"
+	check "DEF-1 a file without the line: off" [ "$(dv usb_shell)" = off ]
+	printf 'usb_shell=maybe\n' > "$D"
+	check "DEF-1 an invalid value: off" [ "$(dv usb_shell)" = off ]
+	printf 'usb_shell = on\r\nboot_console=on\r\n' > "$D"
+	check "DEF-1 on (blanks and CR as a PC editor leaves them): on" [ "$(dv usb_shell)" = on ]
+	printf 'usb_shell=off\n' > "$D"
+	check "DEF-1 off: off" [ "$(dv usb_shell)" = off ]
+
+	# a fresh image: the marker is there, no devopts: nothing is written, the shell is off
+	rm -f "$D"
+	echo off > "$f"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-2 a fresh image: devopts is not created" test ! -e "$D"
+	check "DEF-2 ...the shell is off" [ "$(dv usb_shell)" = off ]
+	check "DEF-2 ...with the marker, a missing line is not touched either" eval '
+		printf "boot_console=on\n" > "$D"; : > "$T/mounted"
+		run "$T/initd/S00x7boot" start; [ "$(cat "$D")" = boot_console=on ]'
+
+	# an update from the old system: no marker
+	rm -f "$f" "$D"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-3 an update, no devopts file: usb_shell=on is written, so the shell stays on" \
+		eval '[ "$(cat "$D")" = usb_shell=on ] && [ "$(dv usb_shell)" = on ]'
+	check "DEF-3 ...and the marker is written, no temporary left" \
+		eval '[ "$(cat "$f")" = off ] && [ -z "$(ls "$T/boot/x7game" | grep x7new)" ]'
+	printf 'boot_console=on\n' > "$D"
+	rm -f "$f"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-3 an update, a file with other lines only: they stay, usb_shell=on is added" \
+		eval '[ "$(sort "$D" | tr "\n" " ")" = "boot_console=on usb_shell=on " ] && [ "$(dv usb_shell)" = on ]'
+	printf 'usb_shell=maybe\nboot_console=off\n' > "$D"
+	rm -f "$f"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-3 an update, an invalid value (the old default read it as on): becomes usb_shell=on" \
+		eval '[ "$(grep -c usb_shell "$D")" = 1 ] && [ "$(dv usb_shell)" = on ] && grep -qx boot_console=off "$D"'
+	printf 'usb_shell=off\nboot_console=on\n' > "$D"
+	rm -f "$f"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-4 an update with usb_shell=off: left alone" \
+		eval '[ "$(cat "$D")" = "$(printf "usb_shell=off\nboot_console=on")" ] && [ "$(dv usb_shell)" = off ]'
+	printf 'usb_shell = on\r\nboot_console=on\r\n' > "$D"
+	cp "$D" "$T/devopts.before"
+	rm -f "$f"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-4 an update with a valid usb_shell=on (CRLF file): byte for byte as it was" \
+		cmp -s "$D" "$T/devopts.before"
+	check "DEF-4 ...and it is done once: the next start (marker there) changes nothing" \
+		eval 'rm -f "$D"; : > "$T/mounted"; run "$T/initd/S00x7boot" start; test ! -e "$D"'
+	# a card whose FAT cannot be written does not stop the start
+	rm -f "$f" "$D"
+	: > "$T/mounted"
+	mkdir "$D.x7new"
+	run "$T/initd/S00x7boot" start
+	check "DEF-4 a failed write: the start goes on (exit 0)" [ "$lrc" = 0 ]
+	rmdir "$D.x7new"
+
+	# the shell and the network follow: x7-usb-shell idles, x7-usb-gadget adds no network
+	printf '#!/bin/sh\nexec %s %s "$@"\n' "$SHC" "$T/libexec/x7-devopts" > "$T/stub/devopts"
+	chmod +x "$T/stub/devopts"
+	rm -f "$T/stub/sleep" "$D"
+	perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{^TTY=.*}{TTY=/dev/null};
+		s{^OPTS=.*}{OPTS=$T/stub/devopts};
+		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
+		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
+		s{/usr/sbin/x7-usb-gadget}{/bin/true}g;
+	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell"
+	env -i PATH="$T/stub:$T/real" HOME="$T" T="$T" setsid $SHC "$T/x7-usb-shell" > /dev/null 2>&1 &
+	local sp=$!
+	local i
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "shell off" "$T/run/x7-usb-shell.state" 2> /dev/null && break
+		sleep 0.2
+	done
+	check "DEF-5 no devopts file: x7-usb-shell offers no shell (state: shell off)" \
+		grep -q "shell off" "$T/run/x7-usb-shell.state"
+	check "DEF-5 ...and it did not start one" eval '! grep -q "shell started" "$T/run/x7-usb-shell.state"'
+	kill "$sp" 2> /dev/null
+	pkill -f "$T/x7-usb-shell" 2> /dev/null
+
+	local G=$T/cfg/usb_gadget/x7game2
+	mkdir -p "$T/cfg/usb_gadget" "$T/udc/ci_hdrc.0"
+	echo "$T/cfg" >> "$T/mounted"
+	: > "$T/kmsg"
+	stub ifconfig 'echo "ifconfig $*" >> "$EV"'
+	usbnet_gadget
+	usbnet_run
+	check "DEF-5 no devopts file: the gadget has the serial function and no network function, PID 0104" \
+		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ ! -e "$G/configs/c.1/ncm.usb0" ] && [ "$(cat "$G/idProduct")" = 0x0104 ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	check "DEF-5 ...no address on usb0" eval '! grep -q "^ifconfig usb0" "$EV"'
+	usbnet_run net-sync
+	check "DEF-5 a net-sync with the file missing changes nothing" eval '[ ! -e "$G/configs/c.1/ncm.usb0" ]'
+	printf 'usb_shell=on\n' > "$D"
+	usbnet_run net-sync
+	check "DEF-5 usb_shell=on: the network function comes" test -e "$G/configs/c.1/ncm.usb0"
+	printf 'usb_shell=banana\n' > "$D"
+	usbnet_run net-sync
+	check "DEF-5 an invalid value takes it away again" eval '[ ! -e "$G/configs/c.1/ncm.usb0" ]'
+}
+
+t_usbnet() {
+	new_env usbnet
+	local G=$T/cfg/usb_gadget/x7game2 n
+	mkdir -p "$T/cfg/usb_gadget" "$T/udc/ci_hdrc.0"
+	echo "$T/cfg" >> "$T/mounted"
+	: > "$T/kmsg"
+	echo on > "$T/devopts.value"
+	printf '#!/bin/sh\ncat %s/devopts.value\n' "$T" > "$T/stub/devopts"
+	chmod +x "$T/stub/devopts"
+	stub ifconfig 'echo "ifconfig $*" >> "$EV"'
+	rm -f "$T/stub/sleep"
+	usbnet_gadget
+
+	# boot with the shell on: serial + NCM, the composite descriptor
+	usbnet_run
+	check "NET-1 shell on at boot: NCM next to ACM, both linked" \
+		test -d "$G/functions/ncm.usb0" -a -e "$G/configs/c.1/ncm.usb0" -a -e "$G/configs/c.1/acm.usb0"
+	check "NET-1 the composite descriptor: PID 0105, EF/02/01" \
+		eval '[ "$(cat "$G/idProduct")" = 0x0105 ] && [ "$(cat "$G/bDeviceClass")" = 0xEF ] &&
+		[ "$(cat "$G/bDeviceSubClass")" = 0x02 ] && [ "$(cat "$G/bDeviceProtocol")" = 0x01 ]'
+	check "NET-1 fixed MAC addresses (Windows keeps its adapter settings)" \
+		eval '[ "$(cat "$G/functions/ncm.usb0/host_addr")" = 02:58:37:00:00:01 ] &&
+		[ "$(cat "$G/functions/ncm.usb0/dev_addr")" = 02:58:37:00:00:02 ]'
+	check "NET-1 plugged in to the controller" grep -qx ci_hdrc.0 "$G/UDC"
+	check "NET-1 usb0 is 10.77.0.2/24" grep -qx 'ifconfig usb0 10.77.0.2 netmask 255.255.255.0 up' "$EV"
+	check "NET-1 the state file and the kernel log say so" \
+		eval 'grep -qx ncm "$T/run/x7-usb-net.state" && grep -q "network function ncm" "$T/kmsg"'
+
+	# the switch goes off: back to the plain serial gadget, re-plugged
+	echo off > "$T/devopts.value"
+	usbnet_run net-sync
+	check "NET-2 shell off: no network function, none linked" \
+		eval '[ ! -e "$G/configs/c.1/ncm.usb0" ] && [ ! -d "$G/functions/ncm.usb0" ]'
+	check "NET-2 the plain serial descriptor again: PID 0104, class 02" \
+		eval '[ "$(cat "$G/idProduct")" = 0x0104 ] && [ "$(cat "$G/bDeviceClass")" = 0x02 ] &&
+		[ "$(cat "$G/bDeviceSubClass")" = 0x00 ]'
+	check "NET-2 the serial function stays and the gadget is plugged in" \
+		eval '[ -e "$G/configs/c.1/acm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	check "NET-2 state: none" grep -qx none "$T/run/x7-usb-net.state"
+
+	# nothing to do: no unplugging for nothing
+	n=$(wc -l < "$T/kmsg")
+	: > "$T/events"
+	usbnet_run net-sync
+	check "NET-3 nothing changed: nothing done" eval '[ "$(wc -l < "$T/kmsg")" = "$n" ] && [ ! -s "$T/events" ]'
+
+	# and on again: the network comes back without a reboot
+	echo on > "$T/devopts.value"
+	usbnet_run net-sync
+	check "NET-4 switched on again: NCM is back" \
+		test -e "$G/configs/c.1/ncm.usb0" -a -e "$G/configs/c.1/acm.usb0"
+	check "NET-4 ...at 10.77.0.2" grep -qx 'ifconfig usb0 10.77.0.2 netmask 255.255.255.0 up' "$EV"
+	n=$(wc -l < "$T/kmsg")
+	usbnet_run net-sync
+	check "NET-4 and a second call changes nothing" eval '[ "$(wc -l < "$T/kmsg")" = "$n" ]'
+
+	# the function is chosen from /boot/x7game/usb-net
+	mkdir -p "$G/os_desc" "$G/functions/rndis.usb0/os_desc/interface.rndis"
+	echo rndis > "$T/usbnet"
+	usbnet_run net-sync
+	check "NET-5 usb-net=rndis: RNDIS instead of NCM" \
+		eval '[ -e "$G/configs/c.1/rndis.usb0" ] && [ ! -e "$G/configs/c.1/ncm.usb0" ] && [ ! -d "$G/functions/ncm.usb0" ]'
+	check "NET-5 ...with the Microsoft OS descriptors for Windows 10" \
+		eval '[ "$(cat "$G/os_desc/use")" = 1 ] && [ "$(cat "$G/os_desc/qw_sign")" = MSFT100 ] &&
+		[ "$(cat "$G/functions/rndis.usb0/os_desc/interface.rndis/compatible_id")" = RNDIS ]'
+	echo ECM > "$T/usbnet"
+	usbnet_run net-sync
+	check "NET-5 usb-net=ECM (any case): ECM, and the OS descriptors are off again" \
+		eval '[ -e "$G/configs/c.1/ecm.usb0" ] && [ ! -e "$G/configs/c.1/rndis.usb0" ] && [ "$(cat "$G/os_desc/use")" = 0 ]'
+	echo off > "$T/usbnet"
+	usbnet_run net-sync
+	check "NET-5 usb-net=off: serial only even with the shell on" \
+		eval '[ ! -e "$G/configs/c.1/ecm.usb0" ] && [ "$(cat "$G/idProduct")" = 0x0104 ]'
+	echo "garbage" > "$T/usbnet"
+	usbnet_run net-sync
+	check "NET-5 anything else: NCM" test -e "$G/configs/c.1/ncm.usb0"
+	rm -f "$T/usbnet"
+
+	# a controller that cannot carry the function: serial only, no retry loop
+	echo off > "$T/devopts.value"
+	usbnet_run net-sync
+	rm -rf "$G/functions/ncm.usb0"
+	: > "$G/functions/ncm.usb0"
+	echo on > "$T/devopts.value"
+	usbnet_run net-sync
+	check "NET-6 a refused function: serial only, still plugged in" \
+		eval '[ ! -e "$G/configs/c.1/ncm.usb0" ] && [ "$(cat "$G/idProduct")" = 0x0104 ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	check "NET-6 ...and the log says why" grep -q 'network function ncm refused' "$T/kmsg"
+	n=$(grep -c refused "$T/kmsg")
+	usbnet_run net-sync
+	check "NET-6 not tried again until the wish changes" eval '[ "$(grep -c refused "$T/kmsg")" = "$n" ]'
+	echo ecm > "$T/usbnet"
+	usbnet_run net-sync
+	check "NET-6 a different wish is tried" test -e "$G/configs/c.1/ecm.usb0"
+	rm -f "$T/usbnet" "$G/functions/ncm.usb0"
+
+	# a sync killed between unbind and bind (the frontend kills "apply" after
+	# 5 s) must not leave the serial shell without its port
+	rm -f "$T/run/x7-usb-net.failed" "$T/usbnet"
+	echo on > "$T/devopts.value"
+	usbnet_run net-sync
+	echo "" > "$G/UDC"
+	usbnet_run net-sync
+	check "NET-8 unplugged by a killed sync: the next sync (nothing else to change) plugs it in" \
+		eval 'grep -qx ci_hdrc.0 "$G/UDC" && [ -e "$G/configs/c.1/acm.usb0" ]'
+	echo off > "$T/devopts.value"
+	usbnet_run net-sync
+	echo "" > "$G/UDC"
+	usbnet_run net-sync
+	check "NET-8 ...and with the switch off too" grep -qx ci_hdrc.0 "$G/UDC"
+	echo on > "$T/devopts.value"
+	usbnet_run net-sync
+
+	# RNDIS is linked first, ACM is unlinked for a moment: a failing ln must not lose ACM
+	mkdir -p "$G/os_desc"
+	stub ln 'case "$*" in *rndis.usb0*) exit 1 ;; esac
+exec "$REAL/ln" "$@"'
+	echo rndis > "$T/usbnet"
+	usbnet_run net-sync
+	check "NET-9 an RNDIS link that fails: the ACM link is still there, and the gadget is plugged in" \
+		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ ! -e "$G/configs/c.1/rndis.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC" &&
+		[ "$(cat "$G/idProduct")" = 0x0104 ]'
+	rm -f "$T/stub/ln" "$T/usbnet" "$T/run/x7-usb-net.failed"
+	usbnet_run net-sync
+	check "NET-9 and a later sync gives NCM again" test -e "$G/configs/c.1/ncm.usb0" -a -e "$G/configs/c.1/acm.usb0"
+
+	# several callers at once (the frontend's apply, the waiting shell, the watcher)
+	echo off > "$T/devopts.value"
+	usbnet_run net-sync
+	stub ifconfig '"$REAL/sleep" 1
+echo "ifconfig $*" >> "$EV"'
+	echo on > "$T/devopts.value"
+	n=$(grep -c 'network function ncm on usb0' "$T/kmsg")
+	usbnet_run net-sync &
+	local c1=$!
+	usbnet_run net-sync &
+	local c2=$!
+	local s1 s2
+	wait "$c1"
+	s1=$?
+	wait "$c2"
+	s2=$?
+	[ "${X7BOOT_DEBUG:-}" = 1 ] && { echo "s1=$s1 s2=$s2 n=$n"; cat "$T/kmsg" "$T/gadget.out"; }
+	check "NET-10 two syncs at once: both succeed, the function was added once" \
+		eval '[ $s1 = 0 ] && [ $s2 = 0 ] && [ "$(grep -c "network function ncm on usb0" "$T/kmsg")" = "$((n + 1))" ] &&
+		[ -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	check "NET-10 the lock is released" test ! -e "$T/run/x7-usb-net.lock"
+	# a lock whose owner died (killed mid-sync) is taken over
+	local dead
+	dead=$(sh -c 'echo $$')
+	mkdir "$T/run/x7-usb-net.lock"
+	echo "$dead" > "$T/run/x7-usb-net.lock/pid"
+	echo off > "$T/devopts.value"
+	usbnet_run net-sync
+	check "NET-10 a dead owner's lock does not block a sync" \
+		eval '[ ! -e "$G/configs/c.1/ncm.usb0" ] && [ ! -e "$T/run/x7-usb-net.lock" ]'
+	stub ifconfig 'echo "ifconfig $*" >> "$EV"'
+	echo on > "$T/devopts.value"
+	usbnet_run net-sync
+
+	# the backstop watcher ends the session and only then follows with the network
+	# (it runs in a session of its own: ending the shell's session does not end it)
+	check "NET-11 the watcher is started in a session of its own" \
+		grep -q 'setsid /bin/sh "\$0" watch \$\$' "$OVL/usr/libexec/x7-usb-shell"
+	cat > "$T/stub/x7-usb-gadget" <<EOF
+#!/bin/sh
+echo "gadget \$* shell_on=\$(cat $T/devopts.value)" >> $T/events
+EOF
+	chmod +x "$T/stub/x7-usb-gadget"
+	perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{^OPTS=.*}{OPTS=$T/stub/devopts};
+		s{^POLL=.*}{POLL=1};
+		s{/usr/sbin/x7-usb-gadget}{$T/stub/x7-usb-gadget}g;
+	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell-w"
+	echo on > "$T/devopts.value"
+	setsid /bin/sh -l -c "echo \$\$ > $T/leader.pid; sleep 100; :" < /dev/null > /dev/null 2>&1 &
+	for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$T/leader.pid" ] && break; sleep 0.1; done
+	: > "$T/events"
+	env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-shell-w" watch "$(cat "$T/leader.pid")" > /dev/null 2>&1 &
+	local w=$!
+	sleep 1.5
+	check "NET-11 the shell stays on: the watcher leaves it alone" kill -0 "$(cat "$T/leader.pid")"
+	echo off > "$T/devopts.value"
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+		grep -q 'net-sync' "$T/events" && break
+		sleep 0.4
+	done
+	check "NET-11 switched off: the session is ended, then the network is told to follow" \
+		eval '! kill -0 "$(cat "$T/leader.pid")" 2> /dev/null && grep -qx "gadget net-sync shell_on=off" "$T/events"'
+	kill -9 "$(cat "$T/leader.pid")" "$w" 2> /dev/null
+	wait "$w" 2> /dev/null
+
+	# x7-usb-shell apply: the network follows the switch
+	cat > "$T/stub/x7-usb-gadget" <<EOF
+#!/bin/sh
+echo "gadget \$* shell_on=\$(cat $T/devopts.value)" >> $T/events
+EOF
+	chmod +x "$T/stub/x7-usb-gadget"
+	perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{^TTY=.*}{TTY=/dev/null};
+		s{^OPTS=.*}{OPTS=$T/stub/devopts};
+		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
+		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
+		s{/usr/sbin/x7-usb-gadget}{$T/stub/x7-usb-gadget}g;
+	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell"
+	: > "$T/events"
+	echo off > "$T/devopts.value"
+	env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-shell" apply > /dev/null 2>&1
+	check "NET-7 apply with the shell off asks for the network to follow" \
+		grep -qx 'gadget net-sync shell_on=off' "$T/events"
+	: > "$T/events"
+	echo on > "$T/devopts.value"
+	env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-shell" apply > /dev/null 2>&1
+	check "NET-7 apply with the shell on does too" grep -qx 'gadget net-sync shell_on=on' "$T/events"
+}
+
 # --- the boot page (x7-bootpage, rcS, x7-say) ---------------------------------
 BOOTPAGE=$OVL/usr/libexec/x7-bootpage
 TERM_PY=$HERE/bootpage_term.py
@@ -1159,7 +1524,12 @@ for SHN in $SHELLS; do
 	*) SHC=$(command -v "$SHN") || continue ;;
 	esac
 	echo "== $SHN =="
-	for f in "$OVL"/etc/init.d/* "$OVL"/usr/sbin/* "$OVL"/usr/libexec/* "$OVL/usr/bin/x7-launch" \
+	# (X7BOOT_ONLY=t_usbnet: just that test, to work on it)
+	if [ -n "${X7BOOT_ONLY:-}" ]; then
+		"$X7BOOT_ONLY"
+		continue
+	fi
+	for f in "$OVL"/etc/init.d/* "$OVL"/usr/sbin/* "$OVL"/usr/libexec/* "$OVL/usr/bin/x7-launch" "$OVL/usr/bin/x7-bench" \
 		"$ROOT"/br2-external/board/r36sx/post-build.sh "$ROOT"/br2-external/board/r36sx/post-image.sh; do
 		[ -f "$f" ] || continue
 		head -n 1 "$f" | grep -q '^#!/bin/sh' || continue
@@ -1179,6 +1549,8 @@ for SHN in $SHELLS; do
 	t_sys14
 	t_hw7
 	t_sys10
+	t_usbdefault
+	t_usbnet
 	t_bootpage
 	t_ports
 done

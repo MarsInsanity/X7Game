@@ -25,8 +25,9 @@
 tty1::respawn:/usr/bin/x7-frontend
 
 # A root shell on the USB cable (OTG port -> PuTTY, Serial, any speed, then
-# press Enter). The card's developer option usb_shell=off makes it idle
-# without a shell; the serial gadget itself stays (see x7-usb-shell).
+# press Enter). It is off unless the developer option usb_shell is switched on
+# (Settings > System > Developer options): x7-usb-shell then idles without a
+# shell; the serial gadget itself stays (see x7-usb-shell).
 ttyGS0::respawn:/usr/libexec/x7-usb-shell
 
 ::ctrlaltdel:/sbin/reboot

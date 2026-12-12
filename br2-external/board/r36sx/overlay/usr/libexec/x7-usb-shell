@@ -1,12 +1,17 @@
 #!/bin/sh
 # X7 Game: root shell on the USB serial port (/dev/ttyGS0), started and
 # restarted by init (/etc/inittab). No password: the cable to your own PC is
-# the way in, unless the card's developer option usb_shell is off.
+# the way in, once the developer option usb_shell is switched on (Settings >
+# System > Developer options > USB debug shell; off is the default: a missing
+# devopts file, line or value means off).
 #
 # The USB serial gadget itself is always made (S20x7usb): keeping it lets
 # the PC's COM port stay the same and makes the switch take effect without
 # re-plugging. The shell is what the option turns off; while it is off this
-# process stays here and waits, so turning it back on needs no reboot.
+# process stays here and waits, so turning it back on needs no reboot. The
+# USB network function (usb0, docs/PERF-HARNESS.md) follows the same switch:
+# x7-usb-gadget net-sync adds it while the shell is on and removes it when
+# the shell goes off.
 #
 #   x7-usb-shell apply   the frontend has just written usb_shell: off ends
 #                        the session that runs now, on wakes the waiting
@@ -26,7 +31,7 @@ OPTS=/usr/libexec/x7-devopts
 POLL=30
 
 shell_on() {
-	test "$("$OPTS" usb_shell 2>/dev/null)" != off
+	test "$("$OPTS" usb_shell 2>/dev/null)" = on
 }
 
 # the session id of a process (field 6 of /proc/PID/stat, counted after the
@@ -56,12 +61,22 @@ end_session() {	# <session id>
 	kill -KILL $pids 2>/dev/null
 }
 
-if test "$1" = apply; then
+# The USB network function exists only while the shell is allowed (the same
+# switch, docs/PERF-HARNESS.md): x7-usb-gadget adds or removes it, which
+# unplugs and re-plugs the gadget for a moment. SIGHUP is caught meanwhile:
+# the port may hang up under a script that is a session leader.
+net_sync() {
+	trap ':' HUP
+	/usr/sbin/x7-usb-gadget net-sync > /dev/null 2>&1
+	trap - HUP
+}
+
+apply_shell() {
 	pid=$(cat "$PIDFILE" 2>/dev/null)
-	case "$pid" in ''|*[!0-9]*) exit 0 ;; esac
+	case "$pid" in ''|*[!0-9]*) return 0 ;; esac
 	# Only our own session leader: the file can be stale, and every
 	# service init starts leads a session of its own (the frontend too).
-	test "$(sid_of "$pid")" = "$pid" || exit 0
+	test "$(sid_of "$pid")" = "$pid" || return 0
 	cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)
 	case "$cmd" in
 	*x7-usb-shell*)
@@ -73,6 +88,34 @@ if test "$1" = apply; then
 		shell_on || end_session "$pid"
 		;;
 	esac
+	return 0
+}
+
+# "watch <pid>": the backstop for an open session (started below, in a
+# session of its own so that ending the shell's session does not end it
+# before the network function has followed).
+if test "$1" = watch; then
+	while kill -0 "$2" 2>/dev/null; do
+		sleep "$POLL"
+		if ! shell_on; then
+			end_session "$2"
+			net_sync
+			exit 0
+		fi
+	done
+	exit 0
+fi
+
+if test "$1" = apply; then
+	# on: the network first, then the shell (which would otherwise lose
+	# its port to the re-plug); off: the session ends, then the network
+	if shell_on; then
+		net_sync
+		apply_shell
+	else
+		apply_shell
+		net_sync
+	fi
 	exit 0
 fi
 
@@ -101,13 +144,16 @@ fi
 trap ':' USR1
 echo $$ > "$PIDFILE"
 while ! shell_on; do
-	echo "shell off (usb_shell=off)" > "$STATE"
+	echo "shell off (usb_shell is not on)" > "$STATE"
 	exec 0</dev/null 1>/dev/null 2>/dev/null
+	net_sync
 	sleep "$POLL" &
 	wait $!
 	kill $! 2>/dev/null
 done
 trap - USR1
+# (switched on without "apply": the network function first, then the port)
+net_sync
 
 exec 0<> "$TTY" 1>&0 2>&0 || exit 1
 # Anything typed while the shell was off must not run as its first command:
@@ -124,22 +170,15 @@ echo "  x7-datarepair   check and repair X7DATA (unmounts it while it runs)"
 echo "  x7-update       install an update (x7-update --status, --rollback)"
 echo "  x7-bugreport    one file for a bug report (x7game/logs)"
 echo "  x7-report       diagnostic report (as in x7game/logs/boot.log on the SD card)"
+echo "  x7-bench        emulation speed benchmark; x7-perfstat CPU counters (usb0 is 10.77.0.2)"
 
 # An open session must not outlive the switch: the frontend writes
-# usb_shell=off (also when a Security PIN is set) and runs "x7-usb-shell
+# usb_shell=off (also when a Security PIN is set, or on a reset) and runs "x7-usb-shell
 # apply". This watcher is the backstop for anything else that changes the
-# file. It ignores SIGHUP (it is in the same session), and its own
-# descriptors are away from the port so it cannot hold ttyGS0 open.
-(
-	trap '' HUP
-	while kill -0 $$ 2>/dev/null; do
-		sleep "$POLL"
-		if ! shell_on; then
-			end_session $$
-			exit 0
-		fi
-	done
-) </dev/null >/dev/null 2>&1 &
+# file. It runs in a session of its own (ending the shell's session must not
+# end it), and its descriptors are away from the port so it cannot hold
+# ttyGS0 open.
+setsid /bin/sh "$0" watch $$ </dev/null >/dev/null 2>&1 &
 
 # the session's leader from here on is the login shell (same pid)
 echo $$ > "$PIDFILE"

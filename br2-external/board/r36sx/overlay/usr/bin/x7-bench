@@ -1,0 +1,796 @@
+#!/bin/sh
+# X7 Game: the on-device benchmark (docs/PERF-HARNESS.md is the contract).
+#
+#   x7-bench --core PATH.so --content ROM [--state FILE] [--frames N]
+#            [--repeat R] [--counters] [--present] [--no-pause-frontend]
+#   x7-bench --info | --list | --rm NAME
+#   x7-bench --receive NAME [--port P] [--size BYTES] [--sha256 HEX] [--timeout S]
+#   x7-bench --send NAME [--port P] [--timeout S]
+#
+# RetroArch runs headless and unthrottled (null video/audio/input drivers,
+# --max-frames) with the user's core options; one JSON line per run, then a
+# summary line (median, min, max, stddev). Exit status: 0 ok, 1 the work
+# failed, 2 bad usage, 3 refused (a game or another benchmark is running).
+# Output goes to stdout, notes to stderr.
+#
+# Test hooks (a root shell can set them anyway): X7_BENCH_DIR, X7_BENCH_ALT,
+# X7_BENCH_RA, X7_BENCH_PERFSTAT, X7_BENCH_RUN, X7_BENCH_SYS, X7_BENCH_BIND,
+# X7_BENCH_TMP, X7_BENCH_GAME_NAMES, X7_BENCH_FRONTEND_PIDFILE,
+# X7_BENCH_FRONTEND_EXE.
+BENCH=${X7_BENCH_DIR:-/share/bench}
+ALT=${X7_BENCH_ALT:-/tmp/x7-bench}
+RA=${X7_BENCH_RA:-/usr/bin/retroarch}
+PERFSTAT=${X7_BENCH_PERFSTAT:-/usr/bin/x7-perfstat}
+RUN=${X7_BENCH_RUN:-/run}
+SYS=${X7_BENCH_SYS:-/share/system}
+BIND=${X7_BENCH_BIND:-10.77.0.2}
+TMPBASE=${X7_BENCH_TMP:-/tmp}
+LOCK=$RUN/x7-bench.lock
+# the emulators x7-launch refuses to start a second one of (by name, as it does)
+GAME_NAMES=${X7_BENCH_GAME_NAMES:-retroarch pcsx4all}
+# The frontend is found by the file it writes at start-up (main.c) and checked
+# by /proc/<pid>/exe, never by name: another program called x7-frontend (a
+# test build, a look-alike) is not stopped.
+FRONTEND_PIDFILE=${X7_BENCH_FRONTEND_PIDFILE:-/run/x7-frontend.pid}
+FRONTEND_EXE=${X7_BENCH_FRONTEND_EXE:-/usr/bin/x7-frontend}
+SCR=
+FPIDS=
+CHILD=
+XFER=
+TMPF=
+
+# ---------------------------------------------------------------- helpers
+jesc() {	# a string made safe inside JSON quotes
+	printf '%s' "$1" | tr -d '\000-\037\177' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+fail() {	# <exit status> <message>
+	st=$1
+	shift
+	printf '{"error":"%s"}\n' "$(jesc "$*")"
+	echo "x7-bench: $*" >&2
+	exit "$st"
+}
+
+isnum() {	# digits only, 1..9 of them
+	case "$1" in
+	''|*[!0-9]*) return 1 ;;
+	esac
+	test "${#1}" -le 9
+}
+
+uptime_s() {
+	read -r up _ < /proc/uptime
+	echo "$up"
+}
+
+# where files live: the data partition when it is there, else RAM
+use_dir() {
+	if test -n "$X7_BENCH_DIR" || mountpoint -q /share 2>/dev/null; then
+		DIR=$BENCH
+		STORAGE=X7DATA
+	else
+		DIR=$ALT
+		STORAGE=RAM
+	fi
+}
+
+valid_name() {
+	case "$1" in
+	''|.*|-*|*[!A-Za-z0-9._+-]*) return 1 ;;
+	esac
+	test "${#1}" -le 64
+}
+
+# a file by name: as given when it has a slash, else the bench folders (and
+# for a core the libretro folder, for content the ROM folder)
+resolve() {	# <kind core|content|state> <name>
+	case "$2" in
+	*/*)
+		test -f "$2" && { echo "$2"; return 0; }
+		return 1 ;;
+	esac
+	# the folder --receive writes to and --list shows: the data partition
+	# when it is mounted, RAM only when it is not
+	use_dir
+	test -f "$DIR/$2" && { echo "$DIR/$2"; return 0; }
+	case "$1" in
+	core) test -f "/usr/lib/libretro/$2" && { echo "/usr/lib/libretro/$2"; return 0; } ;;
+	esac
+	return 1
+}
+
+bytes_of() {
+	wc -c < "$1" 2>/dev/null | tr -d ' '
+}
+
+# ------------------------------------------------------------ system state
+system_json() {
+	nz=$(sed -n 's/.*nzclk=\([0-9][0-9]*\).*/\1/p' /proc/cmdline 2>/dev/null)
+	bp=; bc=; bg=
+	if test -r "$RUN/x7-battery.state"; then
+		bp=$(sed -n 's/^percent=//p' "$RUN/x7-battery.state")
+		bc=$(sed -n 's/^charging=//p' "$RUN/x7-battery.state")
+		bg=$(sed -n 's/^charger=//p' "$RUN/x7-battery.state")
+	fi
+	temp=
+	for t in /sys/class/hwmon/hwmon*/temp1_input /sys/class/thermal/thermal_zone0/temp; do
+		test -r "$t" && { read -r temp < "$t"; break; }
+	done
+	mem=$(sed -n 's/^MemAvailable: *\([0-9]*\).*/\1/p' /proc/meminfo 2>/dev/null)
+	load=$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)
+	kern=$(cat /proc/sys/kernel/osrelease 2>/dev/null)
+	ver=$(sed -n 's/^X7_VERSION=//p' /etc/x7game-release 2>/dev/null)
+	hws=false
+	test -e "$RUN/x7-hwscale" && hws=true
+	pmu=null
+	grep -q 74K /proc/cpuinfo 2>/dev/null && pmu='"mips/74K"'
+	case "$temp" in ''|*[!0-9-]*) tj=null ;; *) tj=$(awk -v t="$temp" 'BEGIN { printf "%.1f", t / 1000 }') ;; esac
+	printf '{"nzclk_mhz":%s,"cpufreq_khz":null,"battery":{"percent":%s,"charging":%s,"charger":%s},"temp_c":%s,"mem_available_kb":%s,"loadavg":"%s","kernel":"%s","version":"%s","fb_hwscale":%s,"pmu":%s}' \
+		"${nz:-null}" "${bp:-null}" "$(tf "$bc")" "$(tf "$bg")" "$tj" "${mem:-null}" \
+		"$(jesc "$load")" "$(jesc "$kern")" "$(jesc "$ver")" "$hws" "$pmu"
+}
+
+tf() {
+	case "$1" in 1) echo true ;; 0) echo false ;; *) echo null ;; esac
+}
+
+cmd_info() {
+	use_dir
+	printf '{"info":true,"dir":"%s","storage":"%s","system":%s,"running":%s}\n' \
+		"$(jesc "$DIR")" "$STORAGE" "$(system_json)" "$(running_json)"
+}
+
+running_json() {
+	why=$(game_running) && printf '"%s"' "$(jesc "$why")" || printf 'null'
+}
+
+# A transfer that was cut off leaves .recv.<pid of x7-bench>: removed when
+# its owner is gone (never one whose owner still runs).
+clean_partials() {
+	for f in "$DIR"/.recv.*; do
+		test -f "$f" || continue
+		p=${f##*.}
+		case "$p" in
+		''|*[!0-9]*) rm -f "$f"; continue ;;
+		esac
+		kill -0 "$p" 2>/dev/null || rm -f "$f"
+	done
+}
+
+cmd_list() {
+	use_dir
+	clean_partials
+	free=$(df -P -k "$DIR" 2>/dev/null | awk 'NR == 2 { print $4 }')
+	printf '{"dir":"%s","storage":"%s","free_kb":%s,"files":[' "$(jesc "$DIR")" "$STORAGE" "${free:-null}"
+	first=1
+	for f in "$DIR"/*; do
+		test -f "$f" || continue
+		n=${f##*/}
+		printf '%s{"name":"%s","bytes":%s}' "$( [ $first = 1 ] || echo , )" "$(jesc "$n")" "$(bytes_of "$f")"
+		first=0
+	done
+	# transfers in progress (their owner is alive)
+	printf '],"partials":['
+	first=1
+	for f in "$DIR"/.recv.*; do
+		test -f "$f" || continue
+		n=${f##*/}
+		printf '%s{"name":"%s","bytes":%s}' "$( [ $first = 1 ] || echo , )" "$(jesc "$n")" "$(bytes_of "$f")"
+		first=0
+	done
+	echo ']}'
+}
+
+cmd_rm() {
+	use_dir
+	valid_name "$1" || fail 2 "bad file name: $1"
+	test -f "$DIR/$1" || fail 1 "no such file: $1"
+	rm -f "$DIR/$1" || fail 1 "cannot remove $1"
+	printf '{"removed":"%s"}\n' "$(jesc "$1")"
+}
+
+# -------------------------------------------------------------- refusals
+# The frontend's pid, when the pid file names a live process that really runs
+# the frontend binary (a stale file, a recycled pid: nothing printed).
+frontend_pid() {
+	fp=
+	test -f "$FRONTEND_PIDFILE" && read -r fp < "$FRONTEND_PIDFILE" 2>/dev/null
+	case "$fp" in
+	''|*[!0-9]*) return 1 ;;
+	esac
+	test "$(readlink "/proc/$fp/exe" 2>/dev/null)" = "$FRONTEND_EXE" || return 1
+	echo "$fp"
+}
+
+# Prints why and returns 0 when a game (or app, or benchmark) is running.
+game_running() {
+	if pidof $GAME_NAMES >/dev/null 2>&1; then
+		echo "a game is running"
+		return 0
+	fi
+	p=
+	test -f "$RUN/x7-app.pid" && read -r p < "$RUN/x7-app.pid" 2>/dev/null
+	case "$p" in
+	''|*[!0-9]*) ;;
+	*) if kill -0 "$p" 2>/dev/null; then
+		echo "an app is running"
+		return 0
+	fi ;;
+	esac
+	return 1
+}
+
+# The lock is a folder holding the owner's pid. One whose owner has died is
+# taken over; only one process can move a folder away, so only one can take
+# it over, and a folder that turns out not to be the stale one is put back.
+take_lock() {
+	tl=0
+	while test $tl -lt 3; do
+		tl=$((tl + 1))
+		if mkdir "$LOCK" 2>/dev/null; then
+			echo $$ > "$LOCK/pid"
+			return 0
+		fi
+		p=$(cat "$LOCK/pid" 2>/dev/null)
+		if test -z "$p"; then
+			# just made, its pid not written yet
+			sleep 0.3
+			p=$(cat "$LOCK/pid" 2>/dev/null)
+		fi
+		case "$p" in
+		''|*[!0-9]*) ;;
+		*) kill -0 "$p" 2>/dev/null && return 1 ;;
+		esac
+		if mv "$LOCK" "$LOCK.old.$$" 2>/dev/null; then
+			q=$(cat "$LOCK.old.$$/pid" 2>/dev/null)
+			if test "$q" = "$p"; then
+				rm -rf "$LOCK.old.$$"
+			else
+				# somebody's fresh lock: give it back
+				if test -e "$LOCK"; then
+					rm -rf "$LOCK.old.$$"
+				else
+					mv "$LOCK.old.$$" "$LOCK" 2>/dev/null
+				fi
+				return 1
+			fi
+		fi
+	done
+	return 1
+}
+
+# End a process group (RetroArch, a transfer's nc) that this script started
+# with setsid: its leader's pid is the group's. Never another's.
+killgrp() {
+	kill -KILL -- "-$1" 2>/dev/null || kill -KILL "-$1" 2>/dev/null
+}
+
+cleanup() {
+	trap '' INT TERM HUP
+	test -n "$CHILD" && killgrp "$CHILD"
+	test -n "$XFER" && killgrp "$XFER"
+	CHILD=
+	XFER=
+	test -n "$TMPF" && rm -f "$TMPF"
+	if test -n "$FPIDS"; then
+		kill -CONT $FPIDS 2>/dev/null
+		FPIDS=
+	fi
+	test -n "$SCR" && rm -rf "$SCR"
+	if test "$(cat "$LOCK/pid" 2>/dev/null)" = "$$"; then
+		rm -rf "$LOCK"
+	fi
+}
+
+# ----------------------------------------------------------- file transfer
+# Wait (at most 5 s) for a listener on $BIND:$1. 0 = it is there.
+wait_listen() {
+	i=0
+	while test $i -lt 50; do
+		if netstat -ltn 2>/dev/null | awk -v a="$BIND:$1" '$4 == a { f = 1 } END { exit !f }'; then
+			# (the port was free when this began, see port_busy: the
+			# listener is ours as long as our own process lives)
+			kill -0 "$2" 2>/dev/null && return 0
+			return 1
+		fi
+		kill -0 "$2" 2>/dev/null || return 1
+		sleep 0.1
+		i=$((i + 1))
+	done
+	return 1
+}
+
+# Is something listening on this port already (on any address)? An earlier
+# transfer that was not ended, say: a new nc could not bind, and the old
+# one would be taken for it.
+port_busy() {
+	netstat -ltn 2>/dev/null | awk -v p="$1" '$4 ~ (":" p "$") { f = 1 } END { exit !f }'
+}
+
+# a transfer: nc in a session (group) of its own, so that Ctrl-C, a signal
+# or the end of this script can end all of it; the trap does that
+xfer_traps() {
+	trap 'cleanup; exit 130' INT TERM HUP
+	trap cleanup EXIT
+}
+
+net_ready() {
+	test -n "$X7_BENCH_BIND" && return 0
+	test -d /sys/class/net/usb0 &&
+		ip -4 addr show dev usb0 2>/dev/null | grep -q " $BIND/"
+}
+
+transfer_args() {	# shared option parsing for --receive / --send
+	PORT=5000
+	SIZE=
+	SHA=
+	TMO=60
+	while test $# -gt 0; do
+		case "$1" in
+		--port) isnum "$2" && test "$2" -ge 1024 && test "$2" -le 65535 || fail 2 "--port wants 1024..65535"; PORT=$2; shift ;;
+		--size) isnum "$2" || fail 2 "--size wants a number of bytes"; SIZE=$2; shift ;;
+		--sha256)
+			case "$2" in
+			*[!0-9a-fA-F]*|'') fail 2 "--sha256 wants 64 hex digits" ;;
+			esac
+			test "${#2}" -eq 64 || fail 2 "--sha256 wants 64 hex digits"
+			SHA=$(printf '%s' "$2" | tr 'A-F' 'a-f'); shift ;;
+		--timeout) isnum "$2" && test "$2" -ge 1 && test "$2" -le 3600 || fail 2 "--timeout wants 1..3600"; TMO=$2; shift ;;
+		*) fail 2 "unknown option $1" ;;
+		esac
+		shift
+	done
+}
+
+cmd_receive() {
+	name=$1
+	shift
+	valid_name "$name" || fail 2 "bad file name (letters, digits and . _ + -, at most 64, not starting with . or -)"
+	transfer_args "$@"
+	use_dir
+	net_ready || fail 1 "usb0 is not up at $BIND (USB debug shell off, or no network function)"
+	mkdir -p "$DIR" 2>/dev/null || fail 1 "cannot make $DIR"
+	free=$(df -P -k "$DIR" 2>/dev/null | awk 'NR == 2 { print $4 }')
+	cap=134217728
+	test -n "$SIZE" && cap=$SIZE
+	if isnum "$free" && test $((free * 1024)) -lt $((cap + 1048576)); then
+		cap=$((free * 1024 - 1048576))
+		test "$cap" -gt 0 || fail 1 "no space left in $DIR"
+		if test -n "$SIZE" && test "$SIZE" -gt "$cap"; then
+			fail 1 "not enough space in $DIR for $SIZE bytes"
+		fi
+	fi
+	clean_partials
+	port_busy "$PORT" && fail 1 "port $PORT is already in use (an earlier transfer still listening?)"
+	tmp=$DIR/.recv.$$
+	rm -f "$tmp"
+	TMPF=$tmp
+	xfer_traps
+	t0=$(uptime_s)
+	setsid /bin/sh -c 'timeout -s KILL "$1" nc -l -s "$2" -p "$3" < /dev/null | head -c "$4" > "$5"' \
+		x7-bench-recv "$TMO" "$BIND" "$PORT" $((cap + 1)) "$tmp" > /dev/null 2>&1 &
+	bg=$!
+	XFER=$bg
+	wait_listen "$PORT" "$bg" || fail 1 "cannot listen on $BIND:$PORT"
+	echo X7B-LISTENING
+	wait "$bg"
+	XFER=
+	t1=$(uptime_s)
+	got=$(bytes_of "$tmp")
+	got=${got:-0}
+	if test "$got" -gt "$cap"; then
+		rm -f "$tmp"
+		fail 1 "more than $cap bytes arrived: refused"
+	fi
+	if test "$got" -eq 0; then
+		rm -f "$tmp"
+		fail 1 "nothing arrived within $TMO s"
+	fi
+	if test -n "$SIZE" && test "$got" -ne "$SIZE"; then
+		rm -f "$tmp"
+		fail 1 "got $got bytes, expected $SIZE"
+	fi
+	sum=$(sha256sum "$tmp" | cut -d' ' -f1)
+	if test -n "$SHA" && test "$sum" != "$SHA"; then
+		rm -f "$tmp"
+		fail 1 "sha256 mismatch: got $sum"
+	fi
+	mv -f "$tmp" "$DIR/$name" || { rm -f "$tmp"; fail 1 "cannot store $name"; }
+	TMPF=
+	printf '{"received":"%s","bytes":%s,"sha256":"%s","seconds":%s}\n' "$(jesc "$name")" "$got" "$sum" \
+		"$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }')"
+}
+
+cmd_send() {
+	name=$1
+	shift
+	valid_name "$name" || fail 2 "bad file name"
+	transfer_args "$@"
+	use_dir
+	test -f "$DIR/$name" || fail 1 "no such file: $name"
+	net_ready || fail 1 "usb0 is not up at $BIND (USB debug shell off, or no network function)"
+	got=$(bytes_of "$DIR/$name")
+	port_busy "$PORT" && fail 1 "port $PORT is already in use (an earlier transfer still listening?)"
+	xfer_traps
+	t0=$(uptime_s)
+	setsid /bin/sh -c 'timeout -s KILL "$1" nc -l -s "$2" -p "$3" < "$4" > /dev/null' \
+		x7-bench-send "$TMO" "$BIND" "$PORT" "$DIR/$name" > /dev/null 2>&1 &
+	bg=$!
+	XFER=$bg
+	wait_listen "$PORT" "$bg" || fail 1 "cannot listen on $BIND:$PORT"
+	echo X7B-LISTENING
+	wait "$bg" || fail 1 "the transfer did not finish within $TMO s"
+	XFER=
+	t1=$(uptime_s)
+	printf '{"sent":"%s","bytes":%s,"seconds":%s}\n' "$(jesc "$name")" "$got" \
+		"$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }')"
+}
+
+# ----------------------------------------------------------- the benchmark
+write_cfg() {	# <file> <video driver>
+	cat > "$1" <<EOF
+# made by x7-bench: headless, unthrottled, nothing saved
+video_driver = "$2"
+audio_driver = "null"
+audio_enable = "false"
+audio_sync = "false"
+sort_savefiles_enable = "false"
+sort_savestates_enable = "false"
+sort_savefiles_by_content_enable = "false"
+sort_savestates_by_content_enable = "false"
+savestates_in_content_dir = "false"
+savefiles_in_content_dir = "false"
+input_driver = "null"
+input_joypad_driver = "null"
+menu_driver = "rgui"
+midi_driver = "null"
+video_vsync = "false"
+video_threaded = "false"
+video_frame_delay = "0"
+video_smooth = "false"
+video_scale_integer = "false"
+video_force_aspect = "true"
+video_font_enable = "false"
+fastforward_ratio = "0.000000"
+rewind_enable = "false"
+pause_nonactive = "false"
+config_save_on_exit = "false"
+savestate_auto_load = "false"
+savestate_auto_save = "false"
+history_list_enable = "false"
+log_to_file = "false"
+stdin_cmd_enable = "false"
+network_cmd_enable = "false"
+core_info_cache_enable = "false"
+menu_show_core_updater = "false"
+menu_show_online_updater = "false"
+libretro_directory = "/usr/lib/libretro"
+libretro_info_path = "/usr/share/libretro/info"
+joypad_autoconfig_dir = "/usr/share/retroarch/autoconfig"
+system_directory = "$SCRSYS"
+savefile_directory = "$SCR/saves"
+savestate_directory = "$SCR/states"
+screenshot_directory = "$SCR/shots"
+cache_directory = "$SCR/cache"
+log_dir = "$SCR/logs"
+playlist_directory = "$SCR/playlists"
+content_history_path = "$SCR/content_history.lpl"
+input_remapping_directory = "$SCR/remaps"
+rgui_config_directory = "$SCR"
+core_options_path = "$SCR/core-options.cfg"
+global_core_options = "true"
+EOF
+}
+
+# one retroarch run: <n> <frames> <with counters 0|1>; writes $SCR/r.<n>
+# (frames seconds cpu timing exit) and $SCR/c.<n> (name value lines)
+one_run() {
+	n=$1
+	fr=$2
+	wc_=$3
+	limit=$((60 + fr / 5))
+	: > "$SCR/err.$n"
+	# in a session (a group) of its own: whoever ends this script, or
+	# Ctrl-C, can end all of RetroArch with it (cleanup, the watchdog)
+	if test "$wc_" = 1 && test -x "$PERFSTAT"; then
+		setsid "$PERFSTAT" -o "$SCR/ps.$n.json" --best-effort -- \
+			timeout -s KILL "$limit" "$RA" --config "$SCR/retroarch.cfg" $STATEARG --max-frames "$fr" -L "$CORE" "$CONTENT" \
+			> /dev/null 2> "$SCR/err.$n" &
+	else
+		setsid timeout -s KILL "$limit" "$RA" --config "$SCR/retroarch.cfg" $STATEARG --max-frames "$fr" -L "$CORE" "$CONTENT" \
+			> /dev/null 2> "$SCR/err.$n" &
+	fi
+	CHILD=$!
+	echo "$CHILD" > "$SCR/child"
+	w0=$(uptime_s)
+	wait "$CHILD"
+	rc=$?
+	w1=$(uptime_s)
+	: > "$SCR/child"
+	CHILD=
+	line=$(sed -n 's/^\[X7 bench\] frames=\([0-9]*\) seconds=\([0-9.]*\) cpu=\([0-9.]*\).*/\1 \2 \3/p' "$SCR/err.$n" | tail -n 1)
+	if test -n "$line"; then
+		echo "$line runloop $rc" > "$SCR/r.$n"
+	elif test "$rc" -eq 0; then
+		echo "$fr $(awk -v a="$w0" -v b="$w1" 'BEGIN { printf "%.4f", b - a }') 0 wall 0" > "$SCR/r.$n"
+	else
+		echo "0 0 0 none $rc" > "$SCR/r.$n"
+	fi
+	: > "$SCR/c.$n"
+	if test -s "$SCR/ps.$n.json"; then
+		# flat counters: "name":value pairs between "counters":{ and }
+		sed -n 's/.*"counters":{\([^}]*\)}.*/\1/p' "$SCR/ps.$n.json" | tr ',' '\n' |
+			sed -n 's/^"\([a-z0-9_]*\)":\([0-9][0-9]*\)$/\1 \2/p' > "$SCR/c.$n"
+		if test "$n" = 0; then
+			sed -n 's/.*"counters_missing":{\([^}]*\)}.*/\1/p' "$SCR/ps.$n.json" |
+				awk '{ s = $0; while (match(s, /"[a-z0-9_]+":"/)) { printf "%s ", substr(s, RSTART + 1, RLENGTH - 4); s = substr(s, RSTART + RLENGTH) } }' > "$SCR/missing"
+		fi
+	fi
+}
+
+counters_json() {	# <file of "name value"> -> {"a":1,...}
+	awk 'BEGIN { printf "{" } { printf "%s\"%s\":%s", (NR > 1) ? "," : "", $1, $2 } END { printf "}" }' "$1"
+}
+
+run_json() {	# <n> <frames requested>
+	n=$1
+	read -r f s c t e < "$SCR/r.$n"
+	if test "$t" = none; then
+		msg=$(tail -n 3 "$SCR/err.$n" | tr '\n' ' ' | cut -c1-200)
+		printf '{"run":%s,"core":"%s","content":"%s","frames":%s,"exit":%s,"error":"retroarch failed: %s"}\n' \
+			"$n" "$(jesc "$CORE")" "$(jesc "$CONTENT")" "$2" "$e" "$(jesc "$msg")"
+		return
+	fi
+	printf '{"run":%s,"core":"%s","content":"%s","frames":%s,"seconds":%s,"fps":%s,"cpu_seconds":%s,"timing":"%s","exit":%s' \
+		"$n" "$(jesc "$CORE")" "$(jesc "$CONTENT")" "$f" "$s" \
+		"$(awk -v f="$f" -v s="$s" 'BEGIN { printf "%.2f", (s > 0) ? f / s : 0 }')" "$c" "$t" "$e"
+	if test -s "$SCR/c.$n"; then
+		printf ',"counters":%s' "$(counters_json "$SCR/c.$n")"
+	fi
+	echo '}'
+}
+
+# the summary: stats over the good runs, per-frame counters
+summary_json() {	# <runs> <frames>
+	: > "$SCR/rows"
+	: > "$SCR/cc"
+	i=1
+	while test "$i" -le "$1"; do
+		read -r f s c t e < "$SCR/r.$i"
+		if test "$t" != none; then
+			echo "$i $f $s $t" >> "$SCR/rows"
+			sed "s/^/$i /" "$SCR/c.$i" >> "$SCR/cc"
+		fi
+		i=$((i + 1))
+	done
+	good=$(wc -l < "$SCR/rows" | tr -d ' ')
+	bad=$(($1 - good))
+	timing=runloop
+	grep -q ' wall$' "$SCR/rows" && timing=wall
+	grep -q ' runloop$' "$SCR/rows" && grep -q ' wall$' "$SCR/rows" && timing=mixed
+	printf '{"summary":true,"runs":%s,"failed":%s,"core":"%s","content":"%s","frames":%s,"state":%s,"present":%s,"timing":"%s"' \
+		"$good" "$bad" "$(jesc "$CORE")" "$(jesc "$CONTENT")" "$2" "$HAVESTATE" "$PRESENT" "$timing"
+	if test "$good" -gt 0; then
+		# the baseline's frames (run 0) are subtracted from every run
+		bf=0
+		test -s "$SCR/c.0" && { read -r bf _ < "$SCR/r.0"; bf=${bf:-0}; }
+		cat "$SCR/c.0" 2>/dev/null | sed 's/^/0 /' >> "$SCR/cc"
+		awk -v bf="$bf" '
+		function sortn(a, n,   i, j, t) {
+			for (i = 2; i <= n; i++) {
+				t = a[i]
+				for (j = i - 1; j >= 1 && a[j] > t; j--)
+					a[j + 1] = a[j]
+				a[j + 1] = t
+			}
+		}
+		function stats(a, n, fmt,   i, sum, mean, var, med) {
+			sortn(a, n)
+			sum = 0
+			for (i = 1; i <= n; i++)
+				sum += a[i]
+			mean = sum / n
+			var = 0
+			for (i = 1; i <= n; i++)
+				var += (a[i] - mean) * (a[i] - mean)
+			var = n > 1 ? var / (n - 1) : 0
+			med = n % 2 ? a[(n + 1) / 2] : (a[n / 2] + a[n / 2 + 1]) / 2
+			return sprintf("{\"median\":" fmt ",\"min\":" fmt ",\"max\":" fmt ",\"stddev\":" fmt "}", med, a[1], a[n], sqrt(var))
+		}
+		FILENAME == ARGV[1] { fr[$1] = $2; sec[$1] = $3; n++; fps[n] = ($3 > 0) ? $2 / $3 : 0; secs[n] = $3; next }
+		{ val[$1 SUBSEP $2] = $3; names[$2] = 1 }
+		END {
+			printf ",\"fps\":%s,\"seconds\":%s", stats(fps, n, "%.2f"), stats(secs, n, "%.4f")
+			nn = 0
+			for (k in names) nn++
+			if (bf > 0 && nn > 0) {
+				printf ",\"counters_per_frame\":{"
+				first = 1
+				# names in a fixed order
+				m = split("cycles instructions branches branch_misses l1i_access l1i_miss l1d_access l1d_miss", order, " ")
+				for (k in names) { seen[k] = 1 }
+				for (q = 1; q <= m; q++)
+					if (order[q] in seen) list[++ln] = order[q]
+				for (k in names) {
+					dup = 0
+					for (q = 1; q <= m; q++) if (order[q] == k) dup = 1
+					if (!dup) list[++ln] = k
+				}
+				for (q = 1; q <= ln; q++) {
+					k = list[q]
+					cnt = 0
+					for (r in fr) {
+						if ((r SUBSEP k) in val && (0 SUBSEP k) in val && fr[r] > bf) {
+							cnt++
+							pf[cnt] = (val[r SUBSEP k] - val[0 SUBSEP k]) / (fr[r] - bf)
+						}
+					}
+					if (cnt == 0) continue
+					sortn(pf, cnt)
+					med = cnt % 2 ? pf[(cnt + 1) / 2] : (pf[cnt / 2] + pf[cnt / 2 + 1]) / 2
+					res[k] = med
+					printf "%s\"%s\":%.1f", first ? "" : ",", k, med
+					first = 0
+				}
+				printf "}"
+				d = ""
+				if (("cycles" in res) && ("instructions" in res) && res["cycles"] > 0)
+					d = d sprintf("%s\"ipc\":%.4f", d == "" ? "" : ",", res["instructions"] / res["cycles"])
+				if (("l1i_miss" in res) && ("instructions" in res) && res["instructions"] > 0)
+					d = d sprintf("%s\"l1i_mpki\":%.3f", d == "" ? "" : ",", 1000 * res["l1i_miss"] / res["instructions"])
+				if (("l1d_miss" in res) && ("instructions" in res) && res["instructions"] > 0)
+					d = d sprintf("%s\"l1d_mpki\":%.3f", d == "" ? "" : ",", 1000 * res["l1d_miss"] / res["instructions"])
+				if (("branch_misses" in res) && ("branches" in res) && res["branches"] > 0)
+					d = d sprintf("%s\"branch_miss_pct\":%.3f", d == "" ? "" : ",", 100 * res["branch_misses"] / res["branches"])
+				if (d != "") printf ",\"derived_per_frame\":{%s}", d
+			}
+		}' "$SCR/rows" "$SCR/cc"
+	fi
+	if test -s "$SCR/missing"; then
+		printf ',"counters_missing":['
+		sep=
+		for m in $(cat "$SCR/missing"); do
+			printf '%s"%s"' "$sep" "$m"
+			sep=,
+		done
+		printf ']'
+	fi
+	printf ',"system":%s}\n' "$(system_json)"
+}
+
+cmd_bench() {
+	CORE=
+	CONTENT=
+	STATE=
+	FRAMES=1800
+	REPEAT=3
+	COUNTERS=0
+	PRESENT=false
+	PAUSE=1
+	LOGFILE=
+	VERBOSE=0
+	while test $# -gt 0; do
+		case "$1" in
+		--log) LOGFILE=$2; shift ;;
+		--verbose) VERBOSE=1 ;;
+		--core) CORE=$2; shift ;;
+		--content) CONTENT=$2; shift ;;
+		--state) STATE=$2; shift ;;
+		--frames) isnum "$2" && test "$2" -ge 10 && test "$2" -le 1000000 || fail 2 "--frames wants 10..1000000"; FRAMES=$2; shift ;;
+		--repeat) isnum "$2" && test "$2" -ge 1 && test "$2" -le 20 || fail 2 "--repeat wants 1..20"; REPEAT=$2; shift ;;
+		--counters) COUNTERS=1 ;;
+		--present) PRESENT=true ;;
+		--no-pause-frontend) PAUSE=0 ;;
+		*) fail 2 "unknown option $1 (x7-bench --help)" ;;
+		esac
+		shift
+	done
+	test -n "$CORE" || fail 2 "--core is required"
+	test -n "$CONTENT" || fail 2 "--content is required"
+	CORE=$(resolve core "$CORE") || fail 1 "core not found: $CORE"
+	CONTENT=$(resolve content "$CONTENT") || fail 1 "content not found: $CONTENT"
+	HAVESTATE=false
+	if test -n "$STATE"; then
+		STATE=$(resolve state "$STATE") || fail 1 "state not found: $STATE"
+		HAVESTATE=true
+	fi
+	test -x "$RA" || fail 1 "no RetroArch at $RA"
+
+	take_lock || fail 3 "another x7-bench is running"
+	trap 'cleanup; exit 130' INT TERM HUP
+	trap cleanup EXIT
+
+	SCR=$(mktemp -d "$TMPBASE/x7-bench.XXXXXX") || fail 1 "cannot make a scratch folder in $TMPBASE"
+	SCRSYS=${X7_BENCH_BIOS:-/share/bios}
+	mkdir -p "$SCR/saves" "$SCR/states" "$SCR/shots" "$SCR/cache" "$SCR/logs" "$SCR/playlists" "$SCR/remaps"
+	vd=null
+	test "$PRESENT" = true && vd=x7fb
+	write_cfg "$SCR/retroarch.cfg" "$vd"
+	if test -r "$SYS/retroarch/retroarch-core-options.cfg"; then
+		cp "$SYS/retroarch/retroarch-core-options.cfg" "$SCR/core-options.cfg"
+	fi
+	STATEARG=
+	if test "$VERBOSE" = 1; then STATEARG=--verbose; fi
+	if test "$HAVESTATE" = true; then
+		b=${CONTENT##*/}
+		b=${b%.*}
+		ln -s "$STATE" "$SCR/states/$b.state" || fail 1 "cannot link the state"
+		STATEARG="$STATEARG --entryslot 0"
+	fi
+	if test "$PRESENT" = true; then
+		X7FB_NOSYNC=1
+		export X7FB_NOSYNC
+	fi
+	X7_BENCH=1
+	export X7_BENCH
+
+	if test "$PAUSE" = 1; then
+		FPIDS=$(frontend_pid)
+		test -n "$FPIDS" && kill -STOP $FPIDS 2>/dev/null
+	fi
+	# Even a SIGKILL of this script must not leave the screen frozen, a
+	# RetroArch drawing on it, a scratch folder or the lock behind: a
+	# watchdog in a session of its own waits for this script to be gone (a
+	# zombie, killed and not yet reaped by its parent, is gone too) and then
+	# ends RetroArch's group (the one in $SCR/child, if a run is on), lets
+	# the frontend go on and cleans up.
+	setsid /bin/sh -c 'while kill -0 "$1" 2>/dev/null; do
+		case "$(cat "/proc/$1/stat" 2>/dev/null)" in *") Z "*) break ;; esac
+		sleep 1
+	done
+	g=$(cat "$3/child" 2>/dev/null)
+	case "$g" in
+	""|*[!0-9]*) ;;
+	*) kill -KILL -- "-$g" 2>/dev/null || kill -KILL "-$g" 2>/dev/null ;;
+	esac
+	test -n "$2" && kill -CONT $2 2>/dev/null
+	rm -rf "$3"
+	test "$(cat "$4/pid" 2>/dev/null)" = "$1" && rm -rf "$4"
+	exit 0' x7-bench-watch "$$" "$FPIDS" "$SCR" "$LOCK" > /dev/null 2>&1 < /dev/null &
+	# only now: a game that was started while the frontend was running is
+	# seen, and none can be started from the frontend any more
+	why=$(game_running) && fail 3 "$why"
+	echo "x7-bench: $RA --config $SCR/retroarch.cfg $STATEARG --max-frames $FRAMES -L $CORE $CONTENT (x$REPEAT, scratch $SCR)" >&2
+
+	: > "$SCR/missing"
+	if test "$COUNTERS" = 1 && test "$FRAMES" -ge 120; then
+		one_run 0 60 1
+		read -r f s c t e < "$SCR/r.0"
+		if test "$t" = none || test ! -s "$SCR/c.0"; then
+			: > "$SCR/c.0"
+		else
+			printf '{"baseline":true,"frames":%s,"seconds":%s,"counters":%s}\n' "$f" "$s" "$(counters_json "$SCR/c.0")"
+		fi
+	else
+		: > "$SCR/c.0"
+		echo "0 0 0 none 0" > "$SCR/r.0"
+	fi
+	i=1
+	while test "$i" -le "$REPEAT"; do
+		one_run "$i" "$FRAMES" "$COUNTERS"
+		run_json "$i" "$FRAMES"
+		# --log FILE: what RetroArch and the core said on stderr
+		test -n "$LOGFILE" && { echo "== run $i"; cat "$SCR/err.$i"; } >> "$LOGFILE" 2>/dev/null
+		i=$((i + 1))
+	done
+	summary_json "$REPEAT" "$FRAMES"
+	good=$(grep -c . "$SCR/rows")
+	test "$good" -gt 0 || exit 1
+	exit 0
+}
+
+# --------------------------------------------------------------- the front
+case "$1" in
+--info) cmd_info ;;
+--list) cmd_list ;;
+--rm) test $# -eq 2 || fail 2 "--rm NAME"; cmd_rm "$2" ;;
+--receive) test $# -ge 2 || fail 2 "--receive NAME [--port P] [--size N] [--sha256 H] [--timeout S]"; n=$2; shift 2; cmd_receive "$n" "$@" ;;
+--send) test $# -ge 2 || fail 2 "--send NAME [--port P] [--timeout S]"; n=$2; shift 2; cmd_send "$n" "$@" ;;
+--help|-h|'')
+	sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+	test -z "$1" && exit 2
+	exit 0 ;;
+-*) cmd_bench "$@" ;;
+*) fail 2 "unknown command $1 (x7-bench --help)" ;;
+esac

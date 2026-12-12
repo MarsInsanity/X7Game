@@ -1525,6 +1525,11 @@ static int oom_first(void)
  * no_new_privs is on). A call from another ABI (32-bit on a 64-bit
  * kernel) is refused whole. A --root app is outside the box and the
  * filter: root can do what it likes.
+ *
+ * The same filter refuses perf_event_open() with EPERM: the performance
+ * counters (docs/PERF-HARNESS.md) are for x7-perfstat, which runs outside
+ * the box as root; a port or an app has no use for them, and a process that
+ * can count its own cache misses can time other processes' secrets.
  */
 #if defined(__x86_64__)
 #define SB_AUDIT_ARCH	AUDIT_ARCH_X86_64
@@ -1554,8 +1559,9 @@ static void __attribute__((unused)) keep_in_group(void)
 		BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000u, 0, 1),
 		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL),
 #endif
-		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setsid, 2, 0),
-		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setpgid, 1, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setsid, 3, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setpgid, 2, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_perf_event_open, 1, 0),
 		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
 		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
 	};

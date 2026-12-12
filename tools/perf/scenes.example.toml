@@ -1,0 +1,54 @@
+# scenes.example.toml - the benchmark set for tools/perf/bench.py.
+#
+# COPY this file (e.g. to tools/perf/my-scenes.toml, which .gitignore keeps
+# out of the repository) and put YOUR OWN files' paths in it. Every path is
+# a path ON THE CONSOLE (the SD card's X7DATA partition is /share there).
+# Never commit ROMs, save states or paths of your collection.
+#
+# Fields of a scene:
+#   name      1-64 of A-Z a-z 0-9 . _ -  (the key in the results; unique)
+#   system    free text: also matches --core-override NAME=...
+#   core      the core's name: /usr/lib/libretro/<core>_libretro.so
+#   core_path (instead of core) a path of a core on the console, or a bare
+#             file name in /share/bench
+#   content   the ROM: an absolute path on the console, or a bare file name
+#             in /share/bench
+#   state     optional: a save state made by the same core (same kinds of
+#             path), so that the scene measures a busy moment, not the title
+#   frames    frames to run in each repeat (10 to 1000000); counters need
+#             at least 120 (x7-bench corrects them for start-up with a short
+#             first run)
+#   repeat    how many times (1 to 20); the spread of the repeats is the noise
+#             band: at least 4, better 5, for compare.py's U test
+#   counters  true: CPU counters (instructions, cycles, cache and branch
+#             misses) are recorded too
+#   present   true: with the real video driver (scaling and the write to the
+#             screen, no vsync), not the null one: the cost of showing it
+# [defaults] gives the value of any field a scene leaves out.
+
+[defaults]
+frames = 600
+repeat = 5
+counters = true
+
+[[scene]]
+name = "snes-example-busy"
+system = "snes"
+core = "snes9x2005"
+content = "/share/roms/snes/EXAMPLE-GAME.sfc"
+state = "/share/bench/states/example-busy.state"
+
+[[scene]]
+name = "gba-example"
+system = "gba"
+core = "gpsp"
+content = "/share/roms/gba/EXAMPLE-GAME.gba"
+frames = 1200
+
+[[scene]]
+name = "md-example"
+system = "megadrive"
+core = "picodrive"
+content = "/share/roms/megadrive/EXAMPLE-GAME.md"
+repeat = 7
+counters = false

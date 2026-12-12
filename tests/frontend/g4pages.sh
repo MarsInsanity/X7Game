@@ -1,7 +1,7 @@
 #!/bin/bash
 # g4pages - the fixes of the settings pages (review group G4), each with a
 # check that fails without its fix:
-#   FP-6  Reset all settings keeps a USB shell that is off, off
+#   FP-6  Reset all settings: the USB shell is off (its default)
 #   SYS-10 a usb_shell change (the switch, a reset) is applied at once
 #         ("x7-usb-shell apply", after the file is written)
 #   FP-4  a held D-pad going round a choice writes the settings file twice,
@@ -58,21 +58,18 @@ EOF
 }
 G4USB="X7FE_FAKE_USBSHELL=$PGROOT/run/fake-usb-shell"
 
-echo "== G4/FP-6: Reset all settings keeps the USB shell off =="
+echo "== G4/FP-6: Reset all settings: the USB shell is off (the default) =="
 g4_fresh
 g4_cfg dev_options=1
 g4_usbshell
 printf 'usb_shell=off\nboot_console=on\n' >"$PGROOT/$G4DV"
 g4_run g4reset "$G4SYSTEM,D,D,D,D,D,A,w500,D,w100,A,w500,q" "$G4USB"
-g4_ck "the reset applied the shell's state once, after writing it ($(cat "$PGROOT/run/usb-shell.log" 2>/dev/null))" \
-	test "$(cat "$PGROOT/run/usb-shell.log" 2>/dev/null)" = \
-	     "apply usb_shell=off boot_console=off "
+g4_ck "the reset applied the shell's state once, after the file went ($(cat "$PGROOT/run/usb-shell.log" 2>/dev/null))" \
+	test "$(cat "$PGROOT/run/usb-shell.log" 2>/dev/null)" = "apply none"
 g4_ck "the reset ran" \
 	grep -q 'devopts reset' "$LOG/g4reset.err"
-g4_ck "usb_shell is still off after the reset ($(tr '\n' ' ' <"$PGROOT/$G4DV" 2>/dev/null))" \
-	grep -qx 'usb_shell=off' "$PGROOT/$G4DV"
-g4_ck "the boot text is back to its default (off)" \
-	grep -qx 'boot_console=off' "$PGROOT/$G4DV"
+g4_ck "the file is gone: usb_shell and the boot text are at their defaults (both off)" \
+	test ! -e "$PGROOT/$G4DV"
 # a shell that is on: the file goes (both defaults), as before
 g4_fresh
 g4_cfg dev_options=1
@@ -88,12 +85,14 @@ echo "== G4/SYS-10: the USB debug shell switch applies at once =="
 g4_fresh
 g4_cfg dev_options=1
 g4_usbshell
-# no file (the shell on): USB debug shell switched off, then the boot text
-# switched (that one is no business of the shell's)
+# no file (the shell OFF by default): USB debug shell switched on, then the
+# boot text switched (that one is no business of the shell's)
 g4_run g4usb "$G4SYSTEM,D,D,D,D,A,w500,D,A,w300,D,A,w300,q" "$G4USB"
-g4_ck "switching the shell off applied it once, after writing ($(cat "$PGROOT/run/usb-shell.log" 2>/dev/null))" \
+g4_ck "switching the shell on applied it once, after writing ($(cat "$PGROOT/run/usb-shell.log" 2>/dev/null))" \
 	test "$(cat "$PGROOT/run/usb-shell.log" 2>/dev/null)" = \
-	     "apply usb_shell=off boot_console=off "
+	     "apply usb_shell=on boot_console=off "
+g4_ck "...and the file says usb_shell=on" \
+	grep -qx 'usb_shell=on' "$PGROOT/$G4DV"
 g4_ck "the boot text switch was written (and applied nothing)" \
 	grep -qx 'boot_console=on' "$PGROOT/$G4DV"
 
