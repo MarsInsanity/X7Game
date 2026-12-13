@@ -52,7 +52,7 @@ echo "   (console shells tried: ${shells:-none: no bash, dash or busybox})"
 [ -n "$shells" ] || x7_skip "the console shells - none found, the framing was not exercised"
 
 echo "== the command line tools run =="
-for t in x7perf bench compare; do
+for t in x7perf x7shot bench compare; do
 	if python3 -B "$REPO/tools/perf/$t.py" -h >/dev/null 2>&1; then
 		echo "ok: $t.py -h"
 	else

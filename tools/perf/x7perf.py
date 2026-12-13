@@ -12,6 +12,8 @@ A library (Console) and a small command line:
   x7perf.py bench --core C --content R [--state S] [--frames N] [--repeat R] [--counters]
   x7perf.py bridge COM5 --listen 127.0.0.1:7777   serial -> TCP (WSL, see the docs)
 
+Screenshots of the screen: x7shot.py (docs/PERF-HARNESS.md section 10).
+
 Global options: --port (COMx, /dev/ttyACM0, or a pyserial URL such as
 socket://127.0.0.1:7777; default: $X7PERF_PORT, else the only USB serial
 port), --baud, --host (the console's USB network address), --net

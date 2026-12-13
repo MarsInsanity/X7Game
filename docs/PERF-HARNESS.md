@@ -415,6 +415,7 @@ console, no hardware).
 | `bench.py` | runs a scenes file on the console (pushing candidate cores), writes `results.json` |
 | `compare.py` | two results files in, a per-scene verdict and an exit status out |
 | `x7stats.py` | the statistics (median, stddev, exact Mann-Whitney U) and the derived metrics |
+| `x7shot.py` | screenshots of the console's screen as PNGs (section 10) |
 | `qemu_count.py` | optional: instructions per frame under qemu-user's plugin, a pre-filter |
 
 ### 9.1 Connecting
@@ -663,3 +664,67 @@ command waits for it; then `x7-bench` must be stopped by hand); (2) `push` with
 `--net on` over the real NCM link, and `--net off` for the serial speed; (3) a
 real `bench.py` of two scenes; (4) that `x7-bench --receive`'s `X7B-LISTENING` and
 JSON arrive through the real tty without being cut by the line editor.
+
+## 10. Screenshots: `tools/perf/x7shot.py`
+
+PNGs of what the console's screen shows, over the same serial shell: for the
+README, posters, bug reports. Nothing is installed on the console and no
+network is needed; it uses `x7perf.py`'s `Console` (section 9.2), so it
+connects the same way (section 9.1: `--port`, `$X7PERF_PORT`, the bridge's
+token options for WSL).
+
+```
+python x7shot.py storage carousel      storage.png, then carousel.png
+python x7shot.py -i                    Enter takes a shot (type a name first, or not), q quits
+python x7shot.py --every 2 --count 10 menu    menu-01.png ... menu-10.png, one every 2 s
+python x7shot.py --every 1 --count 600 --changes walk   10 minutes; only new screens are kept
+```
+
+A burst goes on past a shot that fails (it says which); with `--changes` it
+keeps only the shots that differ from the last one kept, so a walk through
+the menus, holding each screen a second or two, leaves one PNG per screen
+(and one per frame of whatever moved).
+
+`--out DIR` puts them elsewhere; an existing PNG is never overwritten
+(`name-2.png` comes instead) unless `--force`. The USB debug shell must be on
+and no other program (PuTTY) on the port; child mode closes the shell, so
+nothing can be taken while it is on (by design: section 2).
+
+**How it reads the screen.** One command line, in a subshell, with only
+`cat`, `dd`, `gzip` and `base64`:
+
+1. `/sys/class/graphics/fb0/` gives `bits_per_pixel` (16 while the frontend
+   or a game runs, 32 for the text console at start-up), `stride` and `pan`.
+   The panel is 640x480 in every mode (the GMA driver's `WIDTH`, `HEIGHT`).
+2. With two pages (`virtual_size` 640,960), `pan`'s y is the page on screen:
+   `dd bs=<stride> skip=<y> count=480` reads that page and nothing of the one
+   being drawn. `pan` is read again afterwards; if it moved, the page is read
+   again (up to 5 times, then the PNG is kept with a warning that it may be
+   torn).
+3. With the GMA's hardware scaling on (`scale` reads
+   `src_w src_h out_w out_h out_x out_y sharp|smooth`, patch 0019), only the
+   frame's `src_h` rows are read; the PNG shows it as the screen does,
+   stretched to its window with black around it (`sharp` is pixel
+   duplication; the polyphase filter of `smooth` is approximated as
+   bilinear). `--raw` keeps the game's own frame instead (320x240, say).
+4. It goes gzip'd and base64'd between x7perf's markers and is checked for
+   its length on the PC. RGB565 is decoded as fb.c's `write_ppm` does (the
+   top bits repeated into the low ones); 32 bits as B, G, R, X.
+
+A screen of flat colours gzips small; how many KB go over the line and how
+long a shot takes are printed with each one. On the R36SX, at 640x480 RGB565
+over the USB serial shell, a still screen takes 0.3 to 0.4 s and 0 to 36 KB
+(a black screen rounds to 0);
+a shot taken while the screen moves is read again and takes 0.5 to 0.8 s.
+The frontend redraws nothing while nothing moves, so the page does not flip
+during a still shot.
+The temp file is `/tmp/x7shot.raw` (tmpfs), removed after each shot; a burst
+stopped in the middle of a shot can leave it until the next restart, or
+`x7perf.py run 'rm -f /tmp/x7shot.raw'`.
+
+Tested against the fake console (`tests/perf/test_x7shot.py`: both pages, the
+32-bit console, a scaled frame and a window, errors, the command line), and
+on a console: more than 300 shots kept with `--every 1 --changes` while the
+menus, the About page, the storage page, the security pages and the start-up
+PIN were walked through, and RetroArch's quick menu over a game. RGB565's
+channel order is right (the accents and shell colours match the screen).
