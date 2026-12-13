@@ -3,7 +3,8 @@
 The console is a shared toy. This page is the parent's side of it: a PIN at
 start-up (while child mode is off), a child mode that hides part of the
 games and the Settings and starts without a PIN, and a
-play time allowance - rest as long as play - with a warning before it runs
+play time allowance - the count stops when no button is pressed, and the
+lock stays until a parent starts a new day - with a warning before it runs
 out.
 
 The code is `br2-external/package/x7-frontend/src/security.c` (with
@@ -21,9 +22,9 @@ removing the PIN, the USB shell). With child
 mode on the console starts straight into child mode, no parent needed at
 power-on, and they cannot see the systems and games the parent
 blocked, cannot open Settings to undo it, cannot leave child mode without
-the PIN, and cannot play past the allowance: the lock lifts by itself only
-after the same amount of rest, and a restart hands out at most the last
-30 s of play (5.3) and does not reset the PIN.
+the PIN, and cannot play past the allowance: the lock stays until a parent
+enters the PIN and chooses "New day", and a restart hands out at most the
+last 30 s of play (5.3) and does not reset the PIN.
 
 **It does not stop** anyone with the SD card, a card reader or the USB
 cable. Every part of this lives on the same SD card the games live on:
@@ -34,11 +35,16 @@ cable. Every part of this lives on the same SD card the games live on:
   blocked systems, games and apps are plain text there too.
 - The USB shell (`x7-console`) is **off by default** (Settings > System >
   Developer options > USB debug shell; a missing devopts file or line means
-  off, as does Reset all settings, and a PIN turns it off and guards turning
-  it on). Once it is on, it gives a root login (and the USB network) to
+  off, as does Reset all settings, and setting a first PIN or turning child
+  mode on turns it off - turning it back on asks for the PIN, and the shell
+  scripts refuse it while child mode is on). Once it is on, it gives a root
+  login (and the USB network) to
   anyone who plugs the cable in, and the console is root-only: from that shell the files can be
   read, changed or deleted, and a hidden game can be started with
-  `x7-launch` directly.
+  `x7-launch` directly. Ending a session does not end what was started from
+  it: a process a root user started with `setsid` (detached from the
+  session) keeps running after the shell is gone - unplugging the cable or
+  the scripts stopping the session does not stop it.
 - Pulling the card out removes the games, but it also removes the lock
   files, so the console starts unlocked (and with nothing to play).
 
@@ -68,7 +74,7 @@ visible as `X7GAME/x7game/` on a PC):
 | File | Holds | Written |
 |---|---|---|
 | `/boot/x7game/security` | PIN hash + salt, attempts, child mode on/off and its lists, the play allowance | when the parent changes something, on every wrong PIN, when the right PIN clears a count |
-| `/boot/x7game/playtime` | this round's played, rested and rest-needed seconds | every 30 s of counting, when a game starts or ends, at the warnings, when standby begins, at shutdown, when the rest completes |
+| `/boot/x7game/playtime` | this round's played seconds (and the time's-up resume record) | every 30 s of counting, when a game starts or ends, at the warnings, when the count is held (in-game menu, standby), at shutdown |
 
 **Why the boot partition and not X7DATA:** the lock has to be there before
 X7DATA is. X7DATA can be missing, unformatted, pulled mid-game or turned
@@ -215,12 +221,12 @@ cannot be read, and opens like a normal start otherwise.
 **The start-up PIN is for child mode off only** (the owner's decision).
 With child mode on the console is the child's: it starts without the PIN,
 straight into child mode - the filtered Games page, or the play-time lock
-screen (5.4) when the allowance is used up or a rest is still running. A
+screen (5.4) when the allowance is used up. A
 PIN at every power-on would need a parent at every power-on. The PIN is
 then only asked to leave child mode (SELECT, 4) and for what it guards
 anyway ("New day", the Security page is out of reach). What the start-up
 PIN used to cover in child mode is covered elsewhere: a power cycle gains
-at most 30 s of play (5.3), and a lock or a rest survives it (5.3). A
+at most 30 s of play (5.3), and the lock survives it (5.3). A
 security file that cannot be read keeps its own start-up lock (3.6):
 whether child mode is on cannot be known then.
 
@@ -391,9 +397,9 @@ which is to say the parent has already entered it):
     handing the console over. The review list does not show them.
   - **Allowed games**: the review list (4.3), grouped by system.
 - **Play time**: Off, 30 min, 1 h, 1 h 30, 2 h, 3 h, and a row showing this
-  round's usage ("1 h 12 m of the 2 h allowance played") and, while the
-  console is locked, the rest left. Under it, always: "Only time in games
-  and apps counts" (5.1; the lock screen's own line is about the rest).
+  round's usage ("1 h 12 m of the 2 h allowance played"). Under it, always:
+  "Only time in games and apps counts" (5.1; the lock screen's own line
+  asks a parent to unlock, 5.4).
 - Two short lines at the bottom: "Forgot the PIN?" and "Delete the
   security files in X7GAME/x7game on a PC." (3.6).
 
@@ -460,6 +466,17 @@ at the same played time, after the stay. A child who keeps the menu up
 forever simply does not play. The Security page says it under the Play
 time row: **"Only time in games and apps counts"**.
 
+**Idle stops the count too** (the owner's decision). In a game or an app,
+with no button pressed for 180 s (`SEC_IDLE_MS`) the count stops: it runs
+exactly up to the last press plus 180 s - not up to the moment the stop is
+noticed - and goes on from the next press. Every button counts as a press:
+the D-pad and the sticks (as buttons), FN, VOL, POWER - any press of the
+child's. The frontend feeds each press in (`sec_press()`), and the tick
+counts up to `last press + 180 s` and no further, so a child who puts the
+console down simply stops playing - and the banners and the limit, which
+fire on played time, come later on the clock after the idle, exactly as
+after a menu stay.
+
 The count is `CLOCK_MONOTONIC` time (the frontend's `now_ms()`), in one
 second ticks from the loop that already waits for the game. That loop is
 also where the limit acts, so nothing has to be added to `x7-hwmon`: the
@@ -479,50 +496,48 @@ Two honest gaps:
 Counting and writing stop entirely when the allowance is off or child mode
 is off, so an ordinary console never writes `playtime` at all.
 
-### 5.2 The rule: rest as long as play
+### 5.2 The rule: the lock stays until the "New day"
 
 The parent sets an **allowance** (30 min, 1 h, ...). Only time in games and
-apps counts toward it. When it is used up the console **locks**: the
-Time's-up save and exit happen (5.5), and the lock lifts **by itself** once
-the same amount of console ON-time has passed as was played - play 1 h,
-rest 1 h. The rest is **all the console's ON time** while the lock is up:
-the lock screen, the menus behind it and standby (counted whole: the
-standby wait ticks it every few seconds); a powered-off console adds
-nothing, because the clock stops with it. A rest that ends during a
-standby lifts the lock when the console wakes. When the rest completes,
-both counters start from nothing and a fresh allowance begins.
+apps counts toward it (5.1: not the launcher, not the FN menu, not standby,
+not idle). When it is used up the console **locks**: the Time's-up save and
+exit happen (5.5), and the lock screen comes up. The lock **stays** (the
+owner's decision): no waiting lifts it, no standby, no restart - a
+powered-off console adds nothing, and a console that boots with the
+allowance used up shows the same lock screen at once (3.4). Only the
+parent lifts it: the PIN on that screen does not lift it by being there -
+it opens the **"New day"** action instead, which resets the played counter
+at once and starts a fresh allowance. The lock screen says plainly what
+the child can verify: **"Ask a parent to unlock"** - there is no countdown
+to wait out (5.4).
 
 **No clock or date is used at all for this.** There is no "today", no
-midnight reset and no day key in the file: the counters run on the
+midnight reset and no day key in the file: the counter runs on the
 monotonic clock the frontend passes in, so setting the date forward or
 back changes nothing, and a console that was never given a date works
-exactly like one that was. The lock screen says plainly what the child
-can verify: **"The rest only counts while the console is on"**, and what
-is left - **"Play again in 42 min"**, counting down live
-(`sec_rest_left_s()`).
+exactly like one that was.
 
 One exception, and it is a different subsystem: the PIN's cool-down (3.5)
 is a wall-clock time, because a cool-down a restart could clear would be
 no cool-down at all. The play time never reads the wall clock.
 
-**"New day"** on the lock screen (after the PIN) is the parent's way to
-start over without waiting: it resets the played and rested counters at
-once, and a fresh allowance begins.
-
 ### 5.3 Persistence
 
-`played_ms`, `rest_ms` and `rest_need_ms` are kept in memory and written to
-`playtime` **every 30 s of counting** (play or rest), when a game starts and
-when it ends, at each warning and at the limit, when standby begins, at a
-clean shutdown, and when the rest completes. Child mode starts without a
+`played_ms` is kept in memory and written to `playtime` **every 30 s of
+counting**, when a game starts and when it ends, at each warning and at the
+limit, when the count is held (the in-game menu, standby), at a clean
+shutdown. Child mode starts without a
 PIN (3.4), so a hard power-off is the cheap way to try for more time; 30 s
 is what it can gain, and each try costs a boot. The writes stay small: one
 `playtime` of under 100 bytes, written whole (temp file, sync, rename), about
 120 times an hour of play plus a few per game - nothing while no allowance
-is in force. A reboot reloads both counters: a lock that was up when the
+is in force. A reboot reloads the counter: a lock that was up when the
 power went off is up again at once (the start-up shows the lock screen, no
-PIN needed), with the rest counted up to the last write, and the rest goes
-on from there; a round that completed stays completed. There is no way to
+PIN needed), with the play counted up to the last write - and the lock
+stays until the parent's "New day". A round that completed stays completed.
+A file from before the lock stopped lifting itself may still hold `rest_s`
+and `rest_need_s`: they are parsed and ignored, and the next write drops
+them. There is no way to
 reset it but the parent's "New day", setting a new allowance, or deleting
 the file on a PC.
 
@@ -551,16 +566,16 @@ two minutes (each once per round), and `SEC_OVER` at zero.
 5.5 describes - a state into the "Time's up" slot, a short wait, then
 `SIGTERM` (which writes the saves and config and never skips the save: only
 one is ever sent). Then the frontend returns to its own screen and shows
-the **lock screen**: "Play time is over for today", the line "The rest
-only counts while the console is on", and "Play again in 42 min" (live,
-5.2). B on that screen does not leave it (there is nothing behind it).
+the **lock screen**: "Play time is over for today", the line "Ask a parent
+to unlock", and "Enter the PIN to start a new day". B on that screen does
+not leave it (there is nothing behind it).
 
-The lock lifts by itself when the rest is done. The parent's PIN on that
+The lock stays until the parent acts (5.2). The parent's PIN on that
 screen does **not** lift it - being present is not a new round - it opens
-the **"New day"** action instead, which resets both counters at once
+the **"New day"** action instead, which resets the played counter at once
 (5.2). Child mode starts without a PIN (3.4): when the allowance is used
-up or a rest is still running, the start-up goes straight to this lock
-screen, with the rest left as it was last written.
+up, the start-up goes straight to this lock
+screen, with the play as it was last written.
 
 ### 5.5 Time's up: the save, the exit, and the resume
 
@@ -634,7 +649,7 @@ next time (the SRAM saves the emulator flushed are still there).
 
 **A power cut during the save's wait** (the 5 s of step 4): the limit is
 already on the card - reaching it writes `playtime` at once - so the next
-start is the lock screen, with the rest from zero. The record of step 5 is
+start is the lock screen, the allowance used up. The record of step 5 is
 written only once the state file is there; cut before that, there is no
 record, and the next start of the game is a fresh one (the state, if the
 emulator got it written, still shows as the Load page's "Time's up" row).
@@ -819,19 +834,17 @@ allow_app=pcsx4all
 
 ```
 played_s=1234
-rest_s=0
-rest_need_s=1234
 resume_folder=nes
 resume_entry=Super Mario Bros.nes
 resume_state=/share/saves-child/nes/Super Mario Bros.state10
 ```
 
-`played_s` is the seconds played this round, `rest_s` the console ON-time
-rested so far, `rest_need_s` the rest this round's play asks for (the
-allowance in seconds; 0 while nothing was played). All whole seconds,
+`played_s` is the seconds played this round. A whole second,
 capped at a year's worth on reading (a damaged number cannot poison it).
 The three `resume_` lines are the time's-up state waiting for its one
-resume (5.5); they are absent when there is none.
+resume (5.5); they are absent when there is none. A file from before the
+lock stopped lifting itself may still hold `rest_s` and `rest_need_s`:
+they are parsed and ignored (5.3), and the next write drops them.
 
 ## 9. Code and its API
 
@@ -848,9 +861,10 @@ it:
   `sec_system_rule()/sec_system_set()`, `sec_game_rule()/sec_game_set()`,
   `sec_app_rule()/sec_app_set()`, `sec_list_count()/sec_list_item()`,
   `sec_child_set()`
-- play time: `sec_limit_min()`, `sec_limit_set()`, `sec_rest_tick()`,
-  `sec_play_start()/sec_play_tick()/sec_play_stop()`, `sec_play_left_s()`,
-  `sec_limit_locked()`, `sec_play_used_s()`, `sec_rest_left_s()`,
+- play time: `sec_limit_min()`, `sec_limit_set()`,
+  `sec_play_start()/sec_play_tick()/sec_play_stop()`, `sec_play_hold()`,
+  `sec_press()`, `sec_play_left_s()`,
+  `sec_limit_locked()`, `sec_play_used_s()`,
   `sec_new_day()`, `sec_play_flush()`, `sec_play_banner()`
 - time's up (5.5): `sec_play_limit_slot()`, `sec_state_path()`,
   `sec_wait_state()`, `sec_resume_note()`, `sec_resume_pending()`,
@@ -1040,8 +1054,9 @@ placeholder is gone; the Settings list opens `pd_security` from
 ## 10. Open questions for the owner
 
 1. **Console time counting toward the allowance too** (not only games and
-   apps). The rest rule counts all console ON-time; the allowance
-   deliberately counts only play, because the launcher is not what an
-   allowance is for. Say the word if the whole console should count.
+   apps). The allowance deliberately counts only play - and not even all
+   of it: the FN menu, standby and idle do not count (5.1) - because the
+   launcher is not what an allowance is for. Say the word if the whole
+   console should count.
 2. **"Start from all systems"** for the first switch to Allow selected:
    wanted, or is an empty list and a bit of ticking fine?

@@ -7,12 +7,13 @@ ClassiCube's core defines File_Close(cc_file); RetroArch exports its
 7-zip File_Close(CSzFile *): the core crashed (SIGBUS/SIGSEGV) in
 retro_load_game as soon as it closed a file. Cores need no symbol of
 RetroArch's (they use the environment callbacks), so a version script makes
-all of them local.
+all of them local but one: _IO_stdin_used stays global, because glibc reads
+it from the main executable to choose its stdio ABI (see x7-noexport.map).
 
 diff --git a/Makefile.r36sx b/Makefile.r36sx
 --- a/Makefile.r36sx
 +++ b/Makefile.r36sx
-@@ -116,7 +116,7 @@
+@@ -116,7 +116,7 @@ LIBS := -ldl -lrt -pthread
  CFLAGS :=
  CXXFLAGS := -fno-exceptions -fno-rtti -std=c++11 -D__STDC_CONSTANT_MACROS
  ASFLAGS :=
@@ -25,12 +26,20 @@ diff --git a/x7-noexport.map b/x7-noexport.map
 new file mode 100644
 --- /dev/null
 +++ b/x7-noexport.map
-@@ -0,0 +1,8 @@
-+/* X7 Game: RetroArch exports nothing. A libretro core is loaded into the
-+ * global symbol scope the executable heads, so any function a core defines
-+ * under a name RetroArch also defines (ClassiCube's File_Close, RetroArch's
-+ * 7-zip File_Close) would be called in RetroArch's version by the core's own
-+ * code. Cores need no symbol of RetroArch's: they talk through callbacks. */
+@@ -0,0 +1,16 @@
++/* X7 Game: RetroArch exports nothing but _IO_stdin_used. A libretro core is
++ * loaded into the global symbol scope the executable heads, so any function a
++ * core defines under a name RetroArch also defines (ClassiCube's File_Close,
++ * RetroArch's 7-zip File_Close) would be called in RetroArch's version by the
++ * core's own code. Cores need no symbol of RetroArch's: they talk through
++ * callbacks.
++ *
++ * _IO_stdin_used stays global: glibc's stdio reads it from the main
++ * executable to choose the libio ABI, and the MIPS o32 libc still has the old
++ * GLIBC_2.0 one. Hidden, as plain local: * would, RetroArch gets the old
++ * stdio and the first fwrite to stdout (the command channel's reply to
++ * SAVE_STATE_SLOT / LOAD_STATE_SLOT) crashes in _IO_file_xsputn@GLIBC_2.0. */
 +{
++	global: _IO_stdin_used;
 +	local: *;
 +};

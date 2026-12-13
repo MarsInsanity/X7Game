@@ -685,11 +685,15 @@ Enter it again	أدخله مرة أخرى
 Enter the PIN to start a new day	أدخل رقم PIN لبدء يوم جديد
 New day	يوم جديد
 PIN	رقم PIN
-Play again in %d min	العب مرة أخرى بعد %d دقيقة
+Ask a parent to unlock	اطلب من أحد الوالدين فتح القفل
 Play time is over for today	انتهى وقت اللعب لهذا اليوم
 Only time in games and apps counts	يُحسب الوقت في الألعاب والتطبيقات فقط
-The rest only counts while the console is on	الراحة تحسب فقط أثناء تشغيل الجهاز
 The two PINs did not match	رمزا PIN غير متطابقين
 This arcade game needs another emulator; see last-game.log.	تحتاج لعبة الأركيد هذه إلى محاك آخر؛ راجع last-game.log.
 Try again in %d:%02d	حاول مرة أخرى بعد %d:%02d
 tries left: %d	محاولات متبقية: %d
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	‏«%s»: سيزال ملف اللعبة نفسه ومقاطع CD وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. باقي المجلد بألعابه الأخرى يبقى. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة نفسه ومقاطع CD وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. باقي المجلد بألعابه الأخرى يبقى. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة نفسه ومقاطع CD وصورتها و%d ملف حفظ أو حالة حفظ (%s) من X7DATA. باقي المجلد بألعابه الأخرى يبقى. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة نفسه ومقاطع CD وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. باقي المجلد بألعابه الأخرى يبقى. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة نفسه ومقاطع CD وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. باقي المجلد بألعابه الأخرى يبقى. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك. | ‏«%s»: سيزال ملف اللعبة نفسه ومقاطع CD وصورتها و%d من ملفات الحفظ وحالات الحفظ (%s) من X7DATA. باقي المجلد بألعابه الأخرى يبقى. تبقى ملفات حفظ وضع الأطفال. لا يمكن التراجع عن ذلك.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	‏«%s»: سيزال ملف اللعبة نفسه ومقاطع CD وصورتها من X7DATA. باقي المجلد بألعابه الأخرى وصورها يبقى. تبقى ملفات حفظها وحالات حفظها، وكذلك ملفات حفظ وضع الأطفال.
+Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	سيزال ملف اللعبة نفسه ومقاطع CD وصورتها فقط من X7DATA; المجلد والألعاب الأخرى تبقى.
+The folder "%s" and everything in it are removed from X7DATA.	سيُحذف المجلد «%s» وكل ما فيه من X7DATA.
+Too many games to list in %s	عدد الألعاب في %s أكبر من أن تُعرض

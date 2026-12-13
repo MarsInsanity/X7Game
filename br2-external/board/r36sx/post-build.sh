@@ -32,6 +32,100 @@ rm -f "$TARGET/usr/bin/aserver"
 rm -f "$TARGET"/usr/sbin/tune.exfat "$TARGET"/usr/sbin/exfatlabel \
 	"$TARGET"/usr/sbin/dump.exfat "$TARGET"/usr/sbin/exfat2img
 
+# Every dynamically linked executable that needs glibc must export
+# _IO_stdin_used. glibc switches the process's std streams on that symbol:
+# without it, a binary linked with a version script that makes every symbol
+# local (RetroArch's x7-noexport.map, { local: *; }) silently gets the old
+# GLIBC_2.0 libio ABI, and the first fwrite to stdout (the in-game menu's
+# SAVE/LOAD_STATE_SLOT reply) segfaults in _IO_file_xsputn@GLIBC_2.0.
+#
+# A static executable has no dynamic symbols and no NEEDED libraries, and a
+# dynamic one that does not link libc.so.6 does not use glibc's stdio: both
+# are skipped by those rules. Every other one must carry the symbol.
+READELF=
+if [ -n "${TARGET_CROSS:-}" ]; then
+	READELF="${TARGET_CROSS}readelf"
+elif [ -n "${HOST_DIR:-}" ]; then
+	for tool in "$HOST_DIR"/bin/*-readelf; do
+		if [ -x "$tool" ]; then
+			READELF=$tool
+			break
+		fi
+	done
+fi
+if [ -z "$READELF" ]; then
+	READELF=$(command -v readelf 2>/dev/null || true)
+fi
+if [ -z "$READELF" ] || ! "$READELF" --version >/dev/null 2>&1; then
+	echo "post-build: no usable readelf (tried \$TARGET_CROSS, \$HOST_DIR/bin, \$PATH)" >&2
+	echo "post-build: cannot check _IO_stdin_used in the target executables" >&2
+	exit 1
+fi
+
+elf_list=$(mktemp)
+for d in /usr/bin /usr/sbin /usr/libexec /bin /sbin; do
+	[ -d "$TARGET$d" ] || continue
+	find "$TARGET$d" -type f -perm -u+x >> "$elf_list"
+done
+checked_retroarch=0
+while IFS= read -r f; do
+	# a script is executable too, and links no glibc
+	if ! magic=$(od -An -tx1 -N4 "$f" 2>/dev/null); then
+		echo "post-build: could not read \"${f#$TARGET}\"" >&2
+		rm -f "$elf_list"
+		exit 1
+	fi
+	[ "$(printf '%s' "$magic" | tr -d ' \n')" = 7f454c46 ] || continue
+	if ! dynamic=$("$READELF" -d "$f" 2>/dev/null); then
+		echo "post-build: readelf -d failed on \"${f#$TARGET}\"" >&2
+		rm -f "$elf_list"
+		exit 1
+	fi
+	# not linked against glibc: no libio ABI to choose
+	case $dynamic in
+	*libc.so.6*) ;;
+	*) continue ;;
+	esac
+	if [ "$f" = "$TARGET/usr/bin/retroarch" ]; then
+		checked_retroarch=1
+	fi
+	if ! syms=$("$READELF" --dyn-syms -W "$f" 2>/dev/null); then
+		echo "post-build: readelf --dyn-syms failed on \"${f#$TARGET}\"" >&2
+		rm -f "$elf_list"
+		exit 1
+	fi
+	# a defined export; a version suffix (e.g. @@VER) is allowed, "$8"
+	# alone would miss readelf's extra MIPS columns
+	if ! printf '%s\n' "$syms" | awk '
+		{
+			if ($0 ~ / UND /)
+				next
+			for (i = 1; i <= NF; i++)
+			{
+				n = $i
+				sub(/@.*/, "", n)
+				if (n == "_IO_stdin_used")
+				{
+					found = 1
+					exit
+				}
+			}
+		}
+		END { exit !found }'
+	then
+		echo "post-build: \"${f#$TARGET}\" needs glibc but does not export _IO_stdin_used" >&2
+		echo "post-build: its stdio is the old GLIBC_2.0 ABI and crashes on the first write" >&2
+		rm -f "$elf_list"
+		exit 1
+	fi
+done < "$elf_list"
+rm -f "$elf_list"
+if [ "$checked_retroarch" != 1 ]; then
+	echo "post-build: /usr/bin/retroarch was not checked for _IO_stdin_used" >&2
+	echo "post-build: it is missing, or not a dynamic glibc executable" >&2
+	exit 1
+fi
+
 cat > "$TARGET/etc/x7game-release" <<EOF
 X7_VERSION=${X7_VERSION:-dev}
 X7_BOARD=r36sx

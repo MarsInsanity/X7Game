@@ -13,9 +13,10 @@
 # under a temporary name and renamed into place, so a power cut never leaves
 # half a report with the final name.
 #
-# Never included: /boot/x7game/security (the PIN hash and salt). The device
-# name is replaced with <redacted>; everything else in the settings files is
-# kept (settings are what a bug report is for).
+# Never included: /boot/x7game/security (the PIN hash and salt). The values of
+# keys that can hold a secret (the same words x7-sandbox.c's secret_key()
+# strips) and the device name are replaced with <redacted>; everything else
+# in the settings files is kept (settings are what a bug report is for).
 LIMIT=524288
 LOGDIR=/boot/x7game/logs
 OUT=
@@ -99,9 +100,12 @@ show_cmd() {
 	"$@" 2>&1 | head -c 120000 >> "$OUT"
 }
 
-# Hide the values of keys that can hold a password or a token, and the
-# device name, in any config file. The key is what is before the first '='
-# or ':'; the match is case-insensitive.
+# Hide the values of keys that can hold a secret, and the device name, in
+# any config file. The key is what is before the first '=' or ':'; the match
+# is case-insensitive. The words are the same as x7-sandbox.c's secret_key()
+# (see there): it strips exactly these from RetroArch's config before a port
+# sees it, and the report must not give away what the sandbox hides. Keep
+# the two lists in step.
 redact() {
 	awk '{
 		line = $0
@@ -113,7 +117,7 @@ redact() {
 			key = tolower(substr(line, 1, p - 1))
 			sub(/^[ \t]+/, "", key)
 			sub(/[ \t]+$/, "", key)
-			if (key ~ /password|passwd|token|secret/ ||
+			if (key ~ /password|passwd|token|secret|username|stream_key|api_key|service_url/ ||
 			    key == "device_name") {
 				print substr(line, 1, p) "<redacted>"
 				next
@@ -151,7 +155,7 @@ section "developer options and other boot settings"
 		fi
 	done
 } >> "$OUT"
-section "settings (device_name redacted)"
+section "settings (secrets and device_name redacted)"
 {
 	for f in /share/system/x7-settings.cfg /share/system/frontend-games.cfg \
 		/share/system/retroarch/retroarch.cfg \

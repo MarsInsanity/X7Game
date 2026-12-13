@@ -506,6 +506,8 @@ static struct {
 					   change under the panel) */
 	int g_sys, g_game;		/* its place on the Games page, -1 */
 	int g_folder;			/* the game is a folder (its discs) */
+	int g_kind;			/* what Delete does (games.h), read
+					   once when the panel opens */
 	struct stors_free cache, old;	/* the clean-ups' dry runs */
 	struct stors_free gdry;		/* the game's saves/states dry run */
 	struct stors_item it;		/* the file (a copy, as the game) */
@@ -596,10 +598,13 @@ static void open_game_panel(const struct stors_game *g)
 	P.g = *g;
 	if (map_game(g, &P.g_sys, &P.g_game))
 		P.g_sys = P.g_game = -1;
-	/* a game kept in its own folder: all of it goes */
+	/* a game kept in its own folder: all of it goes, unless the
+	 * folder holds other games too */
 	snprintf(rel, sizeof(rel), "/share/%s", g->file);
 	path_of(path, sizeof(path), rel);
 	P.g_folder = !stat(path, &st) && S_ISDIR(st.st_mode);
+	P.g_kind = P.g_sys >= 0 ?
+		games_delete_kind(P.g_sys, P.g_game) : -1;
 	/* the safest choice that frees the most comes first */
 	P.sel = row_on(0) ? 0 : row_on(1) ? 1 : 2;
 }
@@ -646,7 +651,16 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 		break;
 	case A_DEL_GAME:
 		snprintf(title, tn, "%s", T("Delete this game?"));
-		if (P.g_folder)
+		if (P.g_folder && P.g_kind == 2)
+			snprintf(para, pn, T("\"%s\": the game's own file, its "
+					     "CD tracks and its picture are "
+					     "removed from X7DATA. The rest of "
+					     "its folder, with its other games "
+					     "and their pictures, stays. Its "
+					     "saves and save states stay, and "
+					     "so do child mode's."),
+				 P.g.name);
+		else if (P.g_folder)
 			snprintf(para, pn, T("\"%s\": the game's folder, with all "
 					     "its discs and files, and its "
 					     "picture are removed from X7DATA. "
@@ -724,7 +738,18 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 		size_str(sz, sizeof(sz), P.gdry.bytes);
 		snprintf(title, tn, "%s",
 			 T("Delete the game, its saves and states?"));
-		if (P.g_folder)
+		if (P.g_folder && P.g_kind == 2)
+			snprintf(para, pn, i18n_ntr("\"%s\": the game's own "
+						    "file, its CD tracks and its "
+						    "picture are removed from "
+						    "X7DATA, with %d save file or "
+						    "save state (%s). The rest of "
+						    "its folder, with its other "
+						    "games, stays. Child mode's "
+						    "saves stay. This cannot be "
+						    "undone.", (long)P.gdry.files),
+				 P.g.name, (int)P.gdry.files, sz);
+		else if (P.g_folder)
 			snprintf(para, pn, i18n_ntr("\"%s\": the game's folder "
 						    "with all its discs, its "
 						    "picture and %d save file or "
@@ -934,6 +959,12 @@ static void games_page_fix(const char *cur_folder, const char *sel_folder)
 	gscroll = gscroll_target = (float)sel_game;
 }
 
+/* what the last delete_game_files() took or will have taken: a game in a
+ * folder that keeps other games removes only its own files (kind 2) */
+static int del_kind;
+static unsigned long long del_bytes;
+static int del_files;
+
 /* the game file (and its picture), as the Game page's Delete does it;
  * 0 done (a toast says how unless quiet), 1 done but gamelist.xml not
  * updated. -1 nothing removed; with whole, also -1 when only a part of
@@ -949,6 +980,14 @@ static int delete_game_files(int whole, int quiet)
 		set_toast(T("Could not delete the game."));
 		return -1;
 	}
+	/* read once: kind 2 leaves the folder's other games and their
+	 * settings alone, and its space is only the files that go */
+	del_kind = games_delete_kind(P.g_sys, P.g_game);
+	del_bytes = 0;
+	del_files = 0;
+	if (del_kind == 2)
+		games_delete_part_bytes(P.g_sys, P.g_game, &del_bytes,
+					&del_files);
 	snprintf(folder, sizeof(folder), "%s", s->folder);
 	snprintf(name, sizeof(name), "%.119s", P.g.name);
 	if (cur_games && games_get(cur_sys))
@@ -963,7 +1002,7 @@ static int delete_game_files(int whole, int quiet)
 		return -1;
 	}
 	P.g_sys = -1;		/* the shown indices moved */
-	if (rc != -3)
+	if (rc != -3 && del_kind != 2)
 		settings_drop_entry(folder, entry);
 	colors_invalidate();
 	games_page_fix(cur_folder, sel_folder);
@@ -1118,9 +1157,10 @@ static void run_action(void)
 	case A_DEL_GAME:
 		f.bytes = f.files = 0;
 		if (delete_game_files(0, 0) >= 0) {
-			gone_add(P.g.file, GONE_GAME);
-			f.bytes = P.g.game_bytes;
-			f.files = 1;
+			if (del_kind != 2)
+				gone_add(P.g.file, GONE_GAME);
+			f.bytes = del_kind == 2 ? del_bytes : P.g.game_bytes;
+			f.files = del_kind == 2 ? del_files : 1;
 		}
 		break;
 	case A_DEL_STATES:
@@ -1139,12 +1179,18 @@ static void run_action(void)
 		gl_rc = delete_game_files(1, 1);
 		if (gl_rc < 0)
 			break;	/* its toast says so; the rescan shows the rest */
-		gone_add(P.g.file, GONE_GAME);
+		if (del_kind != 2)
+			gone_add(P.g.file, GONE_GAME);
 		rc = storscan_delete_game_saves(D.ss, &P.g, STORS_DEL_SAVES |
 						STORS_DEL_STATES, 0, &f);
 		gone_add(P.g.file, STORS_DEL_SAVES | STORS_DEL_STATES);
-		f.bytes += P.g.game_bytes;
-		f.files++;
+		if (del_kind == 2) {
+			f.bytes += del_bytes;
+			f.files += (uint32_t)del_files;
+		} else {
+			f.bytes += P.g.game_bytes;
+			f.files++;
+		}
 		size_str(sz, sizeof(sz), f.bytes);
 		if (rc && gl_rc)
 			snprintf(msg, sizeof(msg), T("Deleted %s (gamelist.xml "

@@ -43,6 +43,8 @@ static int emu_choice;		/* the options panel's emulator row:
 					   0 the "System default" choice
 					   (Game page only), 1..nemu the
 					   installed emulators */
+static int del_kind;		/* what Delete will do (games.h), read
+					   once when the panel opens */
 
 /* the options panel's and the delete confirmation's geometry: the
  * repair panel's width (ui.c), a little higher */
@@ -299,15 +301,29 @@ void draw_options(void)
 	draw_hints(l, n, k);
 }
 
-/* the delete confirmation: CANCEL (focused first) and DELETE */
+/* the delete confirmation: CANCEL (focused first) and DELETE; its text
+ * says what really goes: a sub-folder that holds one game goes whole, one
+ * that holds several loses just its startable file and tracks */
 static void delete_dlg(struct dlg *d)
 {
 	const struct ggame *g = &cur_games[sel_game];
-	char name[160];
+	char name[160], entry[G_ENTRY_MAX], what[320];
 
 	snprintf(name, sizeof(name), T("\"%s\""), g->name);
-	snprintf(od_msg, sizeof(od_msg), "%s\n%s\n%s", name,
-		 T("The game file and its picture are removed from X7DATA."),
+	if (del_kind == 1 && !games_entry(cur_sys, sel_game, entry, sizeof(entry)))
+		snprintf(what, sizeof(what),
+			 T("The folder \"%s\" and everything in it are removed "
+			   "from X7DATA."), entry);
+	else if (del_kind == 2)
+		snprintf(what, sizeof(what), "%s",
+			 T("Only its game file, its CD tracks and its picture "
+			   "are removed from X7DATA; the folder and its other "
+			   "games stay."));
+	else
+		snprintf(what, sizeof(what), "%s",
+			 T("The game file and its picture are removed from "
+			   "X7DATA."));
+	snprintf(od_msg, sizeof(od_msg), "%s\n%s\n%s", name, what,
 		 T("Saves and save states are kept."));
 	dlg_begin(d, T("Delete this game?"), od_msg, DLG_DESTRUCTIVE);
 	dlg_button(d, T("Cancel"));
@@ -373,6 +389,7 @@ void open_opts(int home)
 	panel_home = home;
 	opts_sel = 0;
 	del_sel = 0;
+	del_kind = home ? 0 : games_delete_kind(cur_sys, sel_game);
 	emu_choice = idx ? idx : (home ? 1 : 0);
 	if (!home)
 		update_info_size();
@@ -468,6 +485,8 @@ static void do_delete(void)
 		ui_seq++;
 		return;
 	}
+	/* what goes was read when the panel opened: a folder that keeps
+	 * other games keeps the settings keyed by its entry too */
 	rc = games_delete(cur_sys, sel_game);
 	if (rc == -2) {
 		/* the files could not be removed: nothing changed */
@@ -480,7 +499,7 @@ static void do_delete(void)
 	 * was only partial (rc -3): some of its files may still be
 	 * there. A damaged gamelist inside games_delete() still counts
 	 * as deleted (rc -1) */
-	if (rc != -3)
+	if (rc != -3 && del_kind != 2)
 		settings_drop_entry(folder, entry);
 	colors_invalidate();
 	/* a list view's shelf is kept by the system's place in the shown

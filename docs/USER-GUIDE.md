@@ -509,9 +509,10 @@ Updates don't need a PC:
 2. Copy it into the **X7DATA** drive (or into `X7DATA/update/`).
 3. Put the card back and switch the console on.
 
-The console checks the file, installs it (a few seconds, shown on the
-screen), and restarts straight into the new version. Your games, saves and
-settings are not touched.
+The console checks the file, installs it (this takes a few minutes — not
+seconds — and the screen shows it working), and restarts straight into the
+new version. Please don't switch the console off while it is doing this.
+Your games, saves and settings are not touched.
 
 - The update is checked against its checksums before anything is written,
   and it **waits for a charger if the battery is low**.
@@ -565,8 +566,10 @@ included, and the device name is removed).
 If the battery ran out or the console hung, the next start asks — before
 the games — whether to **check and repair** the data card. It takes about
 a minute on a big card. **A** repairs, **B** means "not now" (you're asked
-again next time). Answering A is always safe: nothing in X7DATA is ever
-deleted. Over the USB shell, the same check is `x7-datarepair`.
+again next time). The repair keeps everything it can read, but a file the
+damage made unreadable may be lost — so if the card has been acting up,
+copy the important saves to a PC first. Over the USB shell, the same check
+is `x7-datarepair`.
 
 ### "No games yet"
 
@@ -586,6 +589,22 @@ game, or when X7DATA is not ready. Copy games into the folders from
 - Emulation is new on this console: if a game misbehaves, please report it
   (with a photo of the screen and, if the console got that far,
   `x7game/logs/boot.log` from the card).
+
+### The console doesn't start after an update
+
+An update switches the console to its other system slot and keeps the
+previous version on the card. If the new version doesn't come up (black
+screen, or it keeps restarting), you can put the old one back from a PC:
+
+1. Open the **X7GAME** drive on the PC.
+2. In `x7game/previous/` are the old version's boot files. Copy all of
+   them into `cubegm/`, replacing the files already there:
+   `ApplicationFrame.dll`, `avp.uImage`, `vmlinux.uImage`,
+   `advapi32.dll`, `Bubbles.scr`, `dtb.bin` and `xgame-logo.bmp`.
+3. Put the card back into the console and switch it on.
+
+The files in `previous/` are the version that ran before the update.
+Your games, saves and settings are not affected.
 
 ### The clock is wrong after the console was off
 
@@ -638,8 +657,10 @@ The X7 Game scraper app on your PC — **coming soon**.
 No. The R36SX's TF2 slot can't be used by this firmware; use TF1.
 
 **How do I go back to the previous X7 Game version?**
-Over the USB shell: `x7-update --rollback`, then `reboot`. The previous
-version stays available until the next update.
+Over the USB shell: `x7-update --rollback`, then `reboot`. Or, if the
+console doesn't start at all, from a PC: copy the files in
+`x7game/previous/` into `cubegm/` (see [Troubleshooting](#the-console-doesnt-start-after-an-update)).
+The previous version stays available until the next update.
 
 **Will an update delete my games or saves?**
 No. Updates only touch the system part of the card; X7DATA and

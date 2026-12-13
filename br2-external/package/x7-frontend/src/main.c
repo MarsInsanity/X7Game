@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "app.h"
+#include "bootfile.h"
 #include "cjkfont.h"
 #include "colors.h"
 #include "ease.h"
@@ -21,6 +22,7 @@
 #include "standby.h"
 #include "fb.h"
 #include "dialog.h"
+#include "devopts.h"
 #include "frame.h"
 #include "frametime.h"
 #include "games.h"
@@ -83,7 +85,7 @@ void __attribute__((noreturn)) to_browser(void)
 {
 	sysconf_flush();	/* a settings change still waiting */
 	if (sec_ready)
-		sec_play_flush();	/* the rest counted so far */
+		sec_play_flush();	/* the play counted so far */
 	sfx_release();
 	fb_close();
 	input_close();
@@ -259,20 +261,6 @@ static void tick_state(void)
 {
 	/* a settings change still waiting (a burst) */
 	sysconf_tick(now_ms());
-	/* the play-time rest: the console's ON-time while the lock is up
-	 * counts toward it (menus, the lock screen; a powered-off console
-	 * adds nothing, its clock stops). When the rest is done the lock
-	 * lifts by itself and a fresh round starts. Only the play-time view
-	 * of the lock closes by itself - the start-up PIN must still be
-	 * entered (the wheel switches to the play-time view once the
-	 * allowance shows there) */
-	/* (the standby wait ticks the rest too, standby.c: the rest may
-	 * have ended there, so the lock goes on what is, not on this tick's
-	 * news) */
-	sec_rest_tick(now_ms());
-	if (state == ST_LOCK && pinpick_lock_mode() == PP_LOCK_PLAY &&
-	    !sec_limit_locked())
-		pinpick_lock_stop();
 	/* the security file could not be read whole (FP-1): said once
 	 * something other than the lock is up to say it on */
 	if (sec_boot_warn && state != ST_LOCK) {
@@ -363,7 +351,7 @@ static void child_leave(void)
 }
 
 /* the start-up lock is over - the PIN (child mode off), or, in child
- * mode, the play-time lock the boot put up (the rest done, or "New day"):
+ * mode, the play-time lock the boot put up (the parent's "New day"):
  * the Games page. The wheel is down by the time done() runs (pinpick.c
  * takes it down first); nothing is loaded again - the lists were read at
  * the boot, behind the lock */
@@ -687,6 +675,21 @@ int main(void)
 		sec_boot_warn = 1;
 	}
 	sec_ready = 1;
+	/* a card that already had a PIN when the shell was closed on a
+	 * first PIN (the promise docs/SECURITY.md makes, and the scripts'
+	 * child-mode check): the shell is closed once at this start, and
+	 * the marker beside the devopts file says it was done - a later
+	 * start may open it again (the toggle asks for the PIN). An
+	 * unreadable security file counts as having a PIN (sec_pin_set),
+	 * so the shell stays closed */
+	if (sec_pin_set()) {
+		char buf[16];
+
+		if (bootfile_read("/boot/x7game/usb-shell-off", buf,
+				  sizeof(buf)) < 0 &&
+		    devopts_set(DEVOPT_USB_SHELL, 0) == 0)
+			bootfile_write("/boot/x7game/usb-shell-off", "off\n");
+	}
 
 	/* no usable screen, or no models: the text list keeps the
 	 * console usable */
@@ -718,8 +721,8 @@ int main(void)
 	 *    and guards what it guards, but the console starts open;
 	 *  - child mode on: no PIN at start-up - the console is the child's
 	 *    and boots into child mode; the PIN only leaves it (SELECT) and
-	 *    guards what it guarded. A used-up allowance or a rest still
-	 *    running is the play-time lock screen at once;
+	 *    guards what it guarded. A used-up allowance is the play-time
+	 *    lock screen at once;
 	 *  - a security file that cannot be read: its own lock screen, as
 	 *    whether child mode is on cannot be known (fail-closed) */
 	if (sec_unreadable() || (sec_boot_lock() && !sec_child_on())) {
@@ -795,7 +798,7 @@ int main(void)
 	main_loop();
 
 	sysconf_flush();	/* a settings change still waiting */
-	sec_play_flush();	/* the rest counted since the last write */
+	sec_play_flush();	/* the play counted since the last write */
 	sfx_release();
 	fb_close();
 	return 0;

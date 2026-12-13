@@ -3,7 +3,9 @@
 # restarted by init (/etc/inittab). No password: the cable to your own PC is
 # the way in, once the developer option usb_shell is switched on (Settings >
 # System > Developer options > USB debug shell; off is the default: a missing
-# devopts file, line or value means off).
+# devopts file, line or value means off). Child mode closes the shell
+# whatever the switch says (below): a child with the cable and a PC gets no
+# root.
 #
 # The USB serial gadget itself is always made (S20x7usb): keeping it lets
 # the PC's COM port stay the same and makes the switch take effect without
@@ -28,10 +30,38 @@ TTY=/dev/ttyGS0
 STATE=/run/x7-usb-shell.state
 PIDFILE=/run/x7-usb-shell.pid
 OPTS=/usr/libexec/x7-devopts
+SEC=/boot/x7game/security
 POLL=30
 
+# Child mode on (the security file) closes the root shell whatever
+# usb_shell says - a child with the cable and a PC must not get root. The
+# same reading, and as strict, as x7-launch's ua_child_mode: any child=
+# other than empty or 0 is child mode; a file that exists but is not a
+# plain readable file, or that cannot be parsed, counts as child mode
+# (fail-closed). A security file missing with a security.tmp a crash left
+# behind is read the same way (as sec_init reads the leftover): the
+# settings are not lost, and neither is the lock. The frontend already
+# turns usb_shell off when a first PIN is set or child mode turns on
+# (security.c); this is the second lock.
+child_mode() {
+	s=$SEC
+	test -e "$s" || test -L "$s" || {
+		s=$SEC.tmp
+		test -e "$s" || test -L "$s" || return 1
+	}
+	{ test -f "$s" && test ! -L "$s" && test -r "$s"; } || return 0
+	c=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^[ \t]*child=/ {
+		v = $0; sub(/^[ \t]*child=/, "", v); c = v } END { print c }' "$s" 2>/dev/null) ||
+		return 0
+	case "$c" in
+	''|0) return 1 ;;
+	esac
+	return 0
+}
+
 shell_on() {
-	test "$("$OPTS" usb_shell 2>/dev/null)" = on
+	test "$("$OPTS" usb_shell 2>/dev/null)" = on || return 1
+	! child_mode
 }
 
 # the session id of a process (field 6 of /proc/PID/stat, counted after the
@@ -144,7 +174,7 @@ fi
 trap ':' USR1
 echo $$ > "$PIDFILE"
 while ! shell_on; do
-	echo "shell off (usb_shell is not on)" > "$STATE"
+	echo "shell off (usb_shell is not on, or child mode is on)" > "$STATE"
 	exec 0</dev/null 1>/dev/null 2>/dev/null
 	net_sync
 	sleep "$POLL" &
@@ -173,11 +203,13 @@ echo "  x7-report       diagnostic report (as in x7game/logs/boot.log on the SD 
 echo "  x7-bench        emulation speed benchmark; x7-perfstat CPU counters (usb0 is 10.77.0.2)"
 
 # An open session must not outlive the switch: the frontend writes
-# usb_shell=off (also when a Security PIN is set, or on a reset) and runs "x7-usb-shell
-# apply". This watcher is the backstop for anything else that changes the
-# file. It runs in a session of its own (ending the shell's session must not
-# end it), and its descriptors are away from the port so it cannot hold
-# ttyGS0 open.
+# usb_shell=off when the Developer options turn it off, on a reset, when a
+# first PIN is set or when child mode turns on, and runs "x7-usb-shell
+# apply". Child mode closes the shell whatever the file says (child_mode
+# above, fail-closed), and this script refuses to start one then. This
+# watcher is the backstop for anything else that changes the file. It runs
+# in a session of its own (ending the shell's session must not end it), and
+# its descriptors are away from the port so it cannot hold ttyGS0 open.
 setsid /bin/sh "$0" watch $$ </dev/null >/dev/null 2>&1 &
 
 # the session's leader from here on is the login shell (same pid)

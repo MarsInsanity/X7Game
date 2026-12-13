@@ -82,15 +82,28 @@ index e4d57ca..b79dca8 100644
   * Paths (directories are created as needed):
   *   BIOS            $PCSX4ALL_BIOS_DIR   (default /share/bios)
   *   memory cards    $PCSX4ALL_SAVE_DIR/memcards (default /share/saves/psx)
-@@ -39,6 +50,7 @@
+@@ -39,6 +50,8 @@
  #include "cdrom_hacks.h"
  #include "sio.h"
  #include "x7_hw.h"
++#include <fcntl.h>
 +#include "x7_cmd.h"
  
  #ifdef SPU_PCSXREARMED
  #include "spu/spu_pcsxrearmed/spu_config.h"		// To set spu-specific configuration
-@@ -595,12 +607,143 @@ int state_load(int slot)
+@@ -595,12 +607,156 @@ int state_load(int slot)
++/* fsync the folder that holds a rename, so the new name survives a power
++ * cut: SaveState()'s fsync covers the file, not the folder entry. */
++static void sync_folder(const char *dir)
++{
++	int fd = open(dir, O_RDONLY | O_DIRECTORY);
++
++	if (fd >= 0) {
++		fsync(fd);	/* best effort: the data is already on the card */
++		close(fd);
++	}
++}
++
  int state_save(int slot)
  {
  	char savename[512];
@@ -115,6 +128,7 @@ index e4d57ca..b79dca8 100644
 +		remove(tmpname);
 +		return -1;
 +	}
++	sync_folder(sstatesdir);
  	sync();
 -	return ret;
 +	return 0;
@@ -438,7 +452,7 @@ new file mode 100644
 index 0000000..cb80af6
 --- /dev/null
 +++ b/src/port/r36sx/x7_cmd.c
-@@ -0,0 +1,428 @@
+@@ -0,0 +1,454 @@
 +/*
 + * Command channel and status files for the X7 Game frontend.
 + *
@@ -458,6 +472,7 @@ index 0000000..cb80af6
 + */
 +
 +#include <errno.h>
++#include <fcntl.h>
 +#include <poll.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -796,6 +811,30 @@ index 0000000..cb80af6
 +	return fopen(tmp, "w");
 +}
 +
++/* fsync the folder that holds a rename into path, so the new name survives
++ * a power cut: the file's own fsync covers its data, not the folder entry.
++ * Ignored on failure: the file is complete, and a retry here cannot make
++ * the card store it. */
++static void sync_folder(const char *path)
++{
++	char dir[512];
++	char *slash;
++	int fd, n;
++
++	n = snprintf(dir, sizeof(dir), "%s", path);
++	if (n < 0 || (size_t)n >= sizeof(dir))
++		return;
++	slash = strrchr(dir, '/');
++	if (!slash)
++		return;
++	*slash = 0;
++	fd = open(*dir ? dir : "/", O_RDONLY | O_DIRECTORY);
++	if (fd < 0)
++		return;
++	fsync(fd);
++	close(fd);
++}
++
 +static int close_temp(FILE *f, const char *tmp, const char *path)
 +{
 +	int fd;
@@ -821,6 +860,7 @@ index 0000000..cb80af6
 +		unlink(tmp);
 +		return -1;
 +	}
++	sync_folder(path);
 +	return 0;
 +}
 +

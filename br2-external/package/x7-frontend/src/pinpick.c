@@ -84,11 +84,10 @@ static int locked;			/* the whole-screen lock is up */
 static int lockmode;			/* enum pp_lock, while the lock is up */
 static int lock_dirty;		/* the lock screen has something new
 					   since the last draw: the keys
-					   mark it; the two counters below
-					   are what pinpick_lock_dirty()
-					   compares the timers with */
+					   mark it; the timer below is
+					   what pinpick_lock_dirty()
+					   compares with */
 static int lock_wait_s;		/* the cool-down's seconds then */
-static int lock_rest_min;		/* the rest's minutes then */
 
 static pp_done done_cb;
 static void *done_ctx;
@@ -585,7 +584,8 @@ static void lock_enter(void)
 		}
 	} else if (lockmode == PP_LOCK_PLAY) {
 		/* being present is not a new round: the PIN opens
-		 * "New day", which resets both counters at once */
+		 * "New day", which resets the count and lifts the lock -
+		 * the only way it lifts */
 		rc = sec_new_day();
 		if (rc != 0)
 			trace("new day not saved %d", rc);
@@ -630,23 +630,15 @@ void pinpick_lock_key(int k)
 }
 
 /* the lock screen has something new to show: a key marked it, or the
- * cool-down counted a second on, or the play-time rest counted a minute
- * on. frame.c draws and presents only then - an idle lock would
- * otherwise paint the same screen over and over */
+ * cool-down counted a second on. frame.c draws and presents only then -
+ * an idle lock would otherwise paint the same screen over and over */
 int pinpick_lock_dirty(void)
 {
-	int wait = sec_wait_s(), rest_min = 0;
+	int wait = sec_wait_s();
 
-	if (lockmode == PP_LOCK_PLAY) {
-		int left = sec_rest_left_s();
-
-		rest_min = left >= 0 ? (left + 59) / 60 : 0;
-	}
-	if (lock_dirty || wait != lock_wait_s ||
-	    (lockmode == PP_LOCK_PLAY && rest_min != lock_rest_min)) {
+	if (lock_dirty || wait != lock_wait_s) {
 		lock_dirty = 0;
 		lock_wait_s = wait;
-		lock_rest_min = rest_min;
 		return 1;
 	}
 	return 0;
@@ -656,8 +648,6 @@ void pinpick_lock_draw(void)
 {
 	static const char *const l[] = { "A" };
 	static const char *const n[] = { N_("CONFIRM") };
-	char buf[48];
-	int wait;
 
 	gfx_set_clip(0, 0, 640, 480);
 	gfx_fill(0, 0, 640, 480, C_BG);
@@ -672,17 +662,11 @@ void pinpick_lock_draw(void)
 	if (lockmode == PP_LOCK_PLAY) {
 		gfx_text_center(320, 76, 20, C_INK,
 				T("Play time is over for today"));
-		/* the rest is the console's ON time, standby included
-		 * (docs/SECURITY.md 5.2) */
+		/* the lock stays until a parent enters the PIN and chooses
+		 * "New day" - no waiting lifts it (docs/SECURITY.md 5.2) */
 		gfx_text_center(320, 112, 15, C_INK2,
-				T("The rest only counts while the console "
-				  "is on"));
-		trace("lock play: %s",
-		      T("The rest only counts while the console is on"));
-		wait = sec_rest_left_s();
-		snprintf(buf, sizeof(buf), T("Play again in %d min"),
-			 wait >= 0 ? (wait + 59) / 60 : 0);
-		gfx_text_center(320, 146, 20, C_ACCENT, buf);
+				T("Ask a parent to unlock"));
+		trace("lock play: %s", T("Ask a parent to unlock"));
 		draw_wheel(196);
 		gfx_text_center(320, 318, 15, C_INK2,
 				T("Enter the PIN to start a new day"));

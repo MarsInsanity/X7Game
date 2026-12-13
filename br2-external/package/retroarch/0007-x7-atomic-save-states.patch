@@ -1,0 +1,236 @@
+X7 Game: save states atomically
+
+RetroArch's save task opens the slot file with RETRO_VFS_FILE_ACCESS_WRITE
+(truncate) and writes it in 100 KiB chunks over several frames, so a card
+that fills up or a power cut destroys the old state and leaves a partial new
+one. Write to <path>.tmp, check the close (an RZIP footer is written only
+there), refuse an empty or short temporary file, fsync it and rename it over
+the path; sync the folder afterwards, and remove the temporary file on any
+failure. Thumbnails and the undo buffers are unchanged.
+
+diff --git a/libretro-common/vfs/vfs_implementation.c b/libretro-common/vfs/vfs_implementation.c
+--- a/libretro-common/vfs/vfs_implementation.c
++++ b/libretro-common/vfs/vfs_implementation.c
+@@ -627,6 +627,8 @@ error:
+ 
+ int retro_vfs_file_close_impl(libretro_vfs_implementation_file *stream)
+ {
++   int ret = 0;
++
+    if (!stream)
+       return -1;
+ 
+@@ -640,8 +642,10 @@ int retro_vfs_file_close_impl(libretro_vfs_implementation_file *stream)
+ 
+    if ((stream->hints & RFILE_HINT_UNBUFFERED) == 0)
+    {
+-      if (stream->fp)
+-         fclose(stream->fp);
++      /* a buffered write can fail at close: report it, so that a save
++       * state is not renamed over a good one from a short file */
++      if (stream->fp && fclose(stream->fp) != 0)
++         ret = -1;
+    }
+    else
+    {
+@@ -666,7 +670,7 @@ end:
+ 
+    free(stream);
+ 
+-   return 0;
++   return ret;
+ }
+ 
+ int retro_vfs_file_error_impl(libretro_vfs_implementation_file *stream)
+diff --git a/tasks/task_save.c b/tasks/task_save.c
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -18,6 +18,11 @@
+ #include <sys/types.h>
+ #include <string.h>
+ #include <time.h>
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
+ 
+ #include <compat/strl.h>
+ #include <lists/string_list.h>
+@@ -117,6 +122,8 @@ typedef struct
+    int state_slot;
+    uint8_t flags;
+    char path[PATH_MAX_LENGTH];
++   /* the file being written, until it is renamed onto path */
++   char tmp_path[PATH_MAX_LENGTH];
+ } save_task_state_t;
+ 
+ typedef save_task_state_t load_task_data_t;
+@@ -296,6 +303,87 @@ static void undo_save_state_cb(retro_task_t *task,
+    free(state);
+ }
+ 
++/* The OSD message for a save that did not reach the disk */
++static void task_save_state_set_error(retro_task_t *task, const char *path)
++{
++   char msg[PATH_MAX_LENGTH + 64];
++
++   snprintf(msg, sizeof(msg), "%s \"%s\".",
++         msg_hash_to_str(MSG_FAILED_TO_SAVE_STATE_TO), path);
++   task_set_error(task, strdup(msg));
++}
++
++/**
++ * task_save_state_commit:
++ * @state : the state whose temporary file is complete
++ *
++ * Write the temporary state file to disk and put it in place of the old
++ * state. On any failure the temporary file is removed: a full card or a
++ * power cut then leaves the previous state as it was.
++ *
++ * Returns: true if the state file was replaced, false otherwise.
++ **/
++static bool task_save_state_commit(save_task_state_t *state)
++{
++   bool ok = true;
++
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++   /* the stream has been closed: sync its data through a fresh descriptor
++    * (fsync flushes the inode's data even when opened for reading) */
++   int fd = open(state->tmp_path, O_RDONLY);
++
++   if (fd < 0)
++      ok = false;
++   else
++   {
++      struct stat st;
++
++      if (fstat(fd, &st) != 0)
++         ok = false;
++      /* a closed stream that wrote nothing (a full card failing at close,
++       * or a decompressor that never got a block) is not a state */
++      else if (st.st_size == 0)
++         ok = false;
++      /* without compression the size is known exactly */
++      else if (     !(state->flags & SAVE_TASK_FLAG_COMPRESS_FILES)
++               && st.st_size != (off_t)state->written)
++         ok = false;
++      if (fsync(fd) != 0)
++         ok = false;
++      close(fd);
++   }
++#endif
++
++   if (ok && filestream_rename(state->tmp_path, state->path) != 0)
++      ok = false;
++
++   if (ok)
++   {
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++      /* the rename itself must survive a power cut too */
++      char dir[PATH_MAX_LENGTH];
++      int n = snprintf(dir, sizeof(dir), "%s", state->path);
++
++      if (n > 0 && n < (int)sizeof(dir))
++      {
++         path_basedir(dir);
++         fd = open(dir, O_RDONLY | O_DIRECTORY);
++         if (fd < 0 || fsync(fd) != 0)
++            RARCH_WARN("[State] Could not sync \"%s\".\n", dir);
++         if (fd >= 0)
++            close(fd);
++      }
++#endif
++   }
++   else
++   {
++      RARCH_ERR("[State] Could not move \"%s\" into place.\n",
++            state->path);
++      filestream_delete(state->tmp_path);
++   }
++   return ok;
++}
++
+ /**
+  * task_save_handler_finished:
+  * @task : the task to finish
+@@ -309,16 +397,41 @@ static void task_save_handler_finished(retro_task_t *task,
+    uint8_t flg;
+    save_task_state_t *task_data = NULL;
+ 
++   int close_ret = 0;
++
+    task_set_flags(task, RETRO_TASK_FLG_FINISHED, true);
+ 
+-   intfstream_close(state->file);
+-   free(state->file);
++   if (state->file)
++   {
++      /* the RZIP footer is written now, so a failure shows up here and
++       * not in any chunk write before it */
++      close_ret = intfstream_close(state->file);
++      free(state->file);
++      state->file = NULL;
++   }
+ 
+    flg = task_get_flags(task);
+ 
++   if (close_ret != 0 && !task_get_error(task))
++      task_save_state_set_error(task, state->path);
++
+    if (!task_get_error(task) && ((flg & RETRO_TASK_FLG_CANCELLED) > 0))
+       task_set_error(task, strdup("Task canceled"));
+ 
++   /* the data made it into the temporary file: put it in place; otherwise
++    * remove it so that the old state stays as it was */
++   if (state->tmp_path[0])
++   {
++      if (     !task_get_error(task)
++            && !((flg & RETRO_TASK_FLG_CANCELLED) > 0))
++      {
++         if (!task_save_state_commit(state))
++            task_save_state_set_error(task, state->path);
++      }
++      else
++         filestream_delete(state->tmp_path);
++   }
++
+    task_data = (save_task_state_t*)calloc(1, sizeof(*task_data));
+    memcpy(task_data, state, sizeof(*state));
+ 
+@@ -510,16 +623,33 @@ static void task_save_handler(retro_task_t *task)
+ 
+    if (!state->file)
+    {
++      /* Written beside the state and renamed over it once complete:
++       * opening the state itself with RETRO_VFS_FILE_ACCESS_WRITE would
++       * truncate the old one before the new one is safely on the card. */
++      int n = snprintf(state->tmp_path, sizeof(state->tmp_path), "%s.tmp",
++            state->path);
++      if (n < 0 || n >= (int)sizeof(state->tmp_path))
++      {
++         task_save_state_set_error(task, state->path);
++         task_save_handler_finished(task, state);
++         return;
++      }
+       if (state->flags & SAVE_TASK_FLAG_COMPRESS_FILES)
+          state->file   = intfstream_open_rzip_file(
+-               state->path, RETRO_VFS_FILE_ACCESS_WRITE);
++               state->tmp_path, RETRO_VFS_FILE_ACCESS_WRITE);
+       else
+          state->file   = intfstream_open_file(
+-               state->path, RETRO_VFS_FILE_ACCESS_WRITE,
++               state->tmp_path, RETRO_VFS_FILE_ACCESS_WRITE,
+                RETRO_VFS_FILE_ACCESS_HINT_NONE);
+ 
+       if (!state->file)
++      {
++         /* do not retry forever: a read-only or full card would keep every
++          * later task (and quitting) waiting */
++         task_save_state_set_error(task, state->path);
++         task_save_handler_finished(task, state);
+          return;
++      }
+    }
+ 
+    if (!state->data)

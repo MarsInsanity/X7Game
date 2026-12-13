@@ -10,7 +10,9 @@ fs=
 test -f /run/x7-data.dirty && read -r fs < /run/x7-data.dirty
 if test -z "$fs"; then
 	# started by hand (USB shell): ask the card
-	fs=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null | sed -n 's/^fs=//p')
+	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) ||
+		{ echo "The card could not be read: X7DATA was left alone."; exit 3; }
+	fs=$(printf '%s\n' "$probe" | sed -n 's/^fs=//p')
 fi
 case "$fs" in
 exfat|fat32) ;;

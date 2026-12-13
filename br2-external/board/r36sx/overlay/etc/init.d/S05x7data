@@ -41,7 +41,8 @@ case "$1" in
 start)
 	test -f /run/x7game.conf && . /run/x7game.conf
 	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
-	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card"; exit 0; }
+	# A failed probe includes an unreadable boot sector: never format then.
+	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card: X7DATA left alone"; exit 0; }
 	eval "$probe"
 	if test "$too_small" = 1; then
 		say "the card is too small for a data partition (needs more than 1.1 GB)"
@@ -156,7 +157,7 @@ mount)
 	# table). A check that leaves the boot sector unreadable, or a torn one
 	# on a re-flashed card without partition 2, must not end in a format.
 	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
-	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card"; exit 0; }
+	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card: X7DATA left alone"; exit 0; }
 	eval "$probe"
 	case "$fs" in
 	exfat|fat32) ;;

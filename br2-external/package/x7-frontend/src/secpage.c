@@ -1159,21 +1159,16 @@ static int limit_pos(void)
 	return best;
 }
 
-/* "1h 12m of the 2 h allowance played", or while the console is locked
- * the rest it still needs; empty without an allowance */
+/* "1h 12m of the 2 h allowance played"; empty without an allowance */
 static void usage_line(char *dst, size_t n)
 {
-	int lim = sec_limit_min(), rest = sec_rest_left_s(), i;
+	int lim = sec_limit_min(), i;
 	char allow[48];
 	size_t u;
 
 	dst[0] = 0;
 	if (!lim)
 		return;
-	if (rest >= 0) {
-		snprintf(dst, n, T("Play again in %d min"), (rest + 59) / 60);
-		return;
-	}
 	fmt_dur(allow, sizeof(allow), lim);
 	for (i = 1; i < N(limit_mins); i++)
 		if (limit_mins[i] == lim)

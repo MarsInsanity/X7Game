@@ -16,8 +16,10 @@
 #   HW-13 (G1's frontend lines) a dim too small to see says what comes
 #   SEC   Security's hooks in the core (docs/SECURITY.md 9.1): child mode's
 #         lists and its SELECT panel, the play time's count, limit,
-#         Time's-up save, lock, rest and "New day", the resume, the Native
-#         Menu gate; and none of it with no PIN or child mode off; the
+#         Time's-up save, the lock that stays until the "New day", the
+#         idle pause, the resume, the Native Menu gate, the USB debug
+#         shell's close (a first PIN, child mode on, the switch's PIN
+#         guard); and none of it with no PIN or child mode off; the
 #         review's B1 (child mode on closes Settings), SF1 (no text game
 #         list while locked), SF8 (no Rename/Delete in child mode)
 #   CLK   the time in the status bar: off by default, a switch on Time &
@@ -536,16 +538,15 @@ g3_ck "no child mode: R1 goes to the Apps tab, empty as it is; R1 again to Setti
 g3_ck "and no security or playtime file is written" \
 	test ! -e "$G3SEC/security" -a ! -e "$G3SEC/playtime"
 
-echo "-- the play time: counted, the limit's banner, the Time's-up save, the lock, the rest"
+echo "-- the play time: counted, the limit's banner, the Time's-up save, the lock stays"
 g3_fresh
 g3_cfg reduce_motion=2
 g3_sec child=1 limit_min=1
-g3_play played_s=50 rest_s=0 rest_need_s=0	# 10 s of the minute left
+g3_play played_s=50	# 10 s of the minute left
 G3ST=$PGROOT/share/saves-child/snes/mario.state10
-# the game runs into the limit (10 s, the banner's 2 s, the save), the lock
-# is up; the rest (as long as the allowance, 60 s) lifts it; A again starts
-# the game, which loads the Time's-up state
-g3_srun g3secB "$PGROOT" "w300,w500,A,w800,A,w16000,sg3sec-lock,w30000,sg3sec-mid,w32000,sg3sec-rested,A,w1500,w3000,q" \
+# the game runs into the limit (10 s, the banner's 2 s, the save) and the
+# lock is up; it stays - no waiting lifts it any more
+g3_srun g3secB "$PGROOT" "w300,w500,A,w800,A,w16000,sg3sec-lock,w30000,sg3sec-mid,w32000,sg3sec-stayed,q" \
     X7FE_FAKE_GAME="$G3EMU"
 GL=$PGROOT/run/game.log
 cp "$GL" "$LOG/g3secB.game.log" 2>/dev/null
@@ -563,30 +564,32 @@ g3_ck "then one SIGTERM, after the save (lines $s, $t of the game's log)" \
 	sh -c "test $s -gt 0 -a $t -gt $s && ! grep -q 'SIGTERM #2' '$GL'"
 g3_ck "the game ended well (status 0)" grep -q 'game over, status 0' "$E"
 l=$(g3_at "$E" 'pinpick lock play'); m=$(g3_at "$E" 'snapshot g3sec-mid')
-o=$(g3_after "$E" "$l" 'pinpick lock over ok=1'); r=$(g3_at "$E" 'snapshot g3sec-rested')
+r=$(g3_at "$E" 'snapshot g3sec-stayed')
 g3_ck "the lock screen came after the game (line $l)" test "$l" -gt 0
-g3_ck "it was still up 30 s into the rest, gone by 62 s (lines $m < $o < $r)" \
-	test "$m" -gt "$l" -a "$o" -gt "$m" -a "$r" -gt "$o"
-c=$(g3_at "$E" 'toast Continuing where you left off')
-g3_ck "A again: 'Continuing where you left off' (line $c)" test "$c" -gt "$r"
-g3_ck "and the emulator was told to load slot 10" \
-	grep -q 'command: LOAD_STATE_SLOT 10' "$GL"
-g3_ck "the resume is used up: the playtime file no longer holds it" \
-	sh -c "test -f '$G3SEC/playtime' && ! grep -q '^resume_' '$G3SEC/playtime'"
+g3_ck "it stays: still up 30 s and 62 s on (lines $l < $m < $r), no rest lifts it" \
+	sh -c "test $m -gt $l -a $r -gt $m && ! grep -q 'pinpick lock over' '$E'"
+g3_ck "its line asks a parent to unlock, not a wait" \
+	grep -q 'pinpick lock play: Ask a parent to unlock' "$E"
 cp "$G3SEC/playtime" "$LOG/g3secB.playtime"
 
 echo "-- the lock after the limit: the PIN starts a new day"
 g3_fresh
 g3_cfg reduce_motion=2
 g3_sec child=1 limit_min=1
-g3_play played_s=55 rest_s=0 rest_need_s=0
-g3_srun g3secC "$PGROOT" "w300,w500,A,w800,A,w12000,sg3sec-lock2,$G3PIN,w800,A,w1500,w2000,q" \
+g3_play played_s=55
+g3_srun g3secC "$PGROOT" "w300,w500,A,w800,A,w12000,sg3sec-lock2,$G3PIN,w800,A,w1500,w3000,q" \
     X7FE_FAKE_GAME="$G3EMU"
 E=$LOG/g3secC.err
 l=$(g3_at "$E" 'pinpick lock play'); d=$(g3_at "$E" 'toast New day')
 g3_ck "the PIN on the lock: 'New day' (lines $l, $d)" test "$l" -gt 0 -a "$d" -gt "$l"
 g3_ck "and the game starts again at once" \
 	test "$(grep -c 'launching .*mario.smc' "$E")" -eq 2
+c=$(g3_at "$E" 'toast Continuing where you left off')
+g3_ck "the Time's-up resume comes with it (line $c)" test "$c" -gt "$d"
+g3_ck "and the emulator was told to load slot 10" \
+	grep -q 'command: LOAD_STATE_SLOT 10' "$PGROOT/run/game.log"
+g3_ck "the resume is used up: the playtime file no longer holds it" \
+	sh -c "test -f '$G3SEC/playtime' && ! grep -q '^resume_' '$G3SEC/playtime'"
 g3_ck "the round starts from nothing (played_s $(sed -n 's/^played_s=//p' "$G3SEC/playtime"))" \
 	test "$(sed -n 's/^played_s=//p' "$G3SEC/playtime")" -lt 10
 
@@ -596,7 +599,7 @@ for v in pin none; do
 	g3_cfg reduce_motion=2
 	if [ $v = pin ]; then
 		g3_sec child=0 limit_min=1
-		g3_play played_s=55 rest_s=0 rest_need_s=0
+		g3_play played_s=55
 		cp "$G3SEC/playtime" "$G3SEC/playtime.was"
 		toks="w300,$G3PIN,w500,A,w800,A,w9000,q"
 	else
@@ -707,6 +710,106 @@ g3_ck "Settings closed at once, Home is up (line $c)" test "$c" -gt 0
 g3_ck "and stays: no Settings page after it, L1/R1 stay on Home, R moves Home" \
 	test "$(g3_after "$E" "$c" '^x7fe: page ')" -eq 0 -a \
 	     "$(g3_after "$E" "$c" '^x7fe: home [+]1')" -gt 0
+
+echo "-- the USB debug shell closes with a first PIN and with child mode on"
+# security.c's commit points call devopts_set(DEVOPT_USB_SHELL, 0): the
+# devopts file (/boot/x7game/devopts under the test root) says
+# usb_shell=off after both, though the card had it on (usb_default_migrate's
+# write on an updated card). The scripts' own refusal while child mode is on
+# is tests/boot's t_childguard. The fake tree has boot/cubegm but no
+# boot/x7game, and the write needs its folder.
+g3_devopt() { printf 'usb_shell=%s\nboot_console=off\n' "$1" \
+	>"$PGROOT/boot/x7game/devopts"; }
+
+# a first PIN, set in Settings: the shell closes with it. Set PIN is the
+# Security page's first row without a PIN (g3secU0's check); the wheel then
+# goes as g3secU4's: 4 digits, 0000 entered twice
+g3_fresh
+mkdir -p "$PGROOT/boot/x7game"
+g3_devopt on
+g3_nosec
+g3_srun g3secsh-set "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$k")A,w800,A,w800,A,w300,$G3PIN,$G3PIN,w900,q"
+g3_ck "the wheel set the PIN (length 4, stored)" \
+	sh -c "grep -q 'pinpick length 4' '$LOG/g3secsh-set.err' &&
+	       grep -q 'pinpick PIN stored' '$LOG/g3secsh-set.err'"
+g3_ck "the devopts file says usb_shell=off after the first PIN" \
+	grep -qx 'usb_shell=off' "$PGROOT/boot/x7game/devopts"
+g3_ck "and the run said so (x7fe: devopts usb_shell=off)" \
+	grep -q 'x7fe: devopts usb_shell=off' "$LOG/g3secsh-set.err"
+
+# child mode turned on with the PIN already there: sec_child_set's own call
+# closes the shell (the B1 flow, to child=1). The start-up close is kept away
+# (its one-time marker is there, as after any earlier close), so what turns
+# the shell off can only be the toggle
+g3_fresh
+mkdir -p "$PGROOT/boot/x7game"
+g3_devopt on
+g3_sec child=0
+printf 'off\n' > "$PGROOT/boot/x7game/usb-shell-off"
+g3_srun g3secsh-child "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$k")A,w800,$(g3_downs "$j")A,w800,A,w1000,q"
+g3_ck "child mode on (child=1) and the devopts file says usb_shell=off" \
+	sh -c "grep -qx 'child=1' '$G3SEC/security' &&
+	       grep -qx 'usb_shell=off' '$PGROOT/boot/x7game/devopts'"
+g3_ck "...and the toggle closed it, not the start-up close (one devopts line in all)" \
+	test "$(grep -c 'x7fe: devopts usb_shell=off' "$LOG/g3secsh-child.err")" = 1
+
+# a card that already had a PIN at start-up and no marker (one made by an
+# update, or the marker lost): the start-up closes the shell once and writes
+# the marker beside the devopts file; a later start finds the marker and
+# leaves the shell as it is (the toggle, which asks for the PIN, may open it)
+g3_fresh
+mkdir -p "$PGROOT/boot/x7game"
+g3_devopt on
+g3_sec child=0
+g3_srun g3secsh-once "$PGROOT" "w300,q"
+g3_ck "a PIN at start-up closes the shell once: devopts says off, the marker is there, the run said so" \
+	sh -c "grep -qx 'usb_shell=off' '$PGROOT/boot/x7game/devopts' &&
+	       test -e '$PGROOT/boot/x7game/usb-shell-off' &&
+	       grep -q 'x7fe: devopts usb_shell=off' '$LOG/g3secsh-once.err'"
+g3_devopt on	# the parent opened it again since (the toggle asks for the PIN)
+g3_srun g3secsh-once2 "$PGROOT" "w300,q"
+g3_ck "...and only once: with the marker there, the next start leaves the shell on (no devopts line)" \
+	sh -c "grep -qx 'usb_shell=on' '$PGROOT/boot/x7game/devopts' &&
+	       ! grep -q 'x7fe: devopts' '$LOG/g3secsh-once2.err'"
+
+# the Developer options' USB shell switch: with a PIN it asks for it (the
+# wheel over the page, syspage.c's dev_act), with none it turns straight away
+g3_fresh
+mkdir -p "$PGROOT/boot/x7game"
+g3_devopt off
+g3_cfg dev_options=1
+g3_sec child=0
+# the probe walks Settings > System > Developer options and notes the rows'
+# places (as B1 notes Security's and Child mode's)
+g3_srun g3secsh-pr "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs 8)A,w800,$(g3_downs 3)A,w800,q"
+srow=$(g3_row g3secsh-pr 1 System)
+drow=$(g3_row g3secsh-pr 2 'Developer options')
+urow=$(g3_row g3secsh-pr 3 'USB debug shell')
+g3_ck "Settings' System is row $srow, System's Developer options row $drow, the page's USB debug shell row $urow" \
+	test "$srow" = 8 -a "$drow" = 3 -a "$urow" = 2
+# with the PIN: the switch asks for it; backing out leaves the shell off
+g3_srun g3secsh-off "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$urow")A,w800,B,w800,q"
+g3_ck "the switch asked for the PIN (the wheel's page, its open said)" \
+	sh -c "grep -q 'pinpick open verify' '$LOG/g3secsh-off.err' &&
+	       grep -q '^x7fe: page USB debug shell:' '$LOG/g3secsh-off.err'"
+g3_ck "and backing out leaves the devopts file's usb_shell=off" \
+	grep -qx 'usb_shell=off' "$PGROOT/boot/x7game/devopts"
+# with the PIN, entered right: the shell opens
+g3_srun g3secsh-on "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$urow")A,w800,$G3PIN,w900,q"
+g3_ck "the PIN matched (done ok=1) and the devopts file says usb_shell=on" \
+	sh -c "grep -q 'pinpick done ok=1' '$LOG/g3secsh-on.err' &&
+	       grep -qx 'usb_shell=on' '$PGROOT/boot/x7game/devopts'"
+# with no PIN: no asking, the switch turns it straight away
+g3_fresh
+mkdir -p "$PGROOT/boot/x7game"
+g3_devopt off
+g3_cfg dev_options=1
+g3_nosec
+g3_srun g3secsh-nopin "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$urow")A,w800,q"
+g3_ck "no PIN: the switch turns the shell on without asking (no pinpick at all)" \
+	sh -c "grep -qx 'usb_shell=on' '$PGROOT/boot/x7game/devopts' &&
+	       ! grep -q 'pinpick' '$LOG/g3secsh-nopin.err'"
+unset srow drow urow
 
 echo "-- re-review: the recovery, the temp file, the emulators' rows, the unreadable file"
 # the Security page's rows, its Apps page and its review list, with three
@@ -920,25 +1023,31 @@ g3_ck "child mode off + PIN: the start-up PIN lock as before (R moves the wheel,
 	       test $(g3_home_moves g3secS2) -eq 0"
 # child mode on, the allowance used up: the play-time lock at once
 g3_sec child=1 limit_min=1
-g3_play played_s=60 rest_s=0 rest_need_s=60
+g3_play played_s=60
 g3_srun g3secS3 "$PGROOT" "w800,R,w300,sg3sec-boot-used-up,q"
 g3_ck "child mode on, allowance used up: the start shows the play-time lock, no PIN" \
 	sh -c "grep -q 'pinpick lock play' '$LOG/g3secS3.err' &&
 	       ! grep -q 'pinpick lock boot' '$LOG/g3secS3.err' &&
 	       test $(g3_home_moves g3secS3) -eq 0"
-# a rest running (50 of 60 s done before the restart): the lock, then the
-# rest goes on from there and lifts it after about 10 s
+# the lock stays across the wait however long the screen is up; the old
+# rest keys on the card (a file from before the lock stopped lifting
+# itself) are parsed and ignored - the used-up allowance is what answers.
+# The quit flush writes the card (an allowance in force writes even when
+# nothing was counted): played_s as it was, and the rewrite drops the dead
+# rest keys - so the check asks for played_s, not for the file's bytes
 g3_sec child=1 limit_min=1
 g3_play played_s=60 rest_s=50 rest_need_s=60
-g3_srun g3secS4 "$PGROOT" "w800,sg3sec-rest-a,w6000,sg3sec-rest-b,w6000,sg3sec-rest-c,R,w300,q"
+g3_srun g3secS4 "$PGROOT" "w800,sg3sec-stay-a,w6000,sg3sec-stay-b,w6000,sg3sec-stay-c,q"
 E=$LOG/g3secS4.err
-l=$(g3_at "$E" 'pinpick lock play'); m=$(g3_at "$E" 'snapshot g3sec-rest-b')
-o=$(g3_at "$E" 'pinpick lock over ok=1'); r=$(g3_at "$E" 'snapshot g3sec-rest-c')
-g3_ck "a rest running at the restart: the lock (line $l), still up 7 s in, lifted by 13 s ($m < $o < $r)" \
-	test "$l" -gt 0 -a "$o" -gt "$m" -a "$r" -gt "$o"
-g3_ck "then Home, and the round starts fresh on the card" \
-	sh -c "test $(g3_home_moves g3secS4) -ge 1 &&
-	       grep -qx 'played_s=0' '$G3SEC/playtime' && grep -qx 'rest_s=0' '$G3SEC/playtime'"
+l=$(g3_at "$E" 'pinpick lock play'); m=$(g3_at "$E" 'snapshot g3sec-stay-b')
+r=$(g3_at "$E" 'snapshot g3sec-stay-c')
+g3_ck "a used-up allowance at the restart: the lock (line $l), still up 7 s and 13 s on (lines $l < $m < $r), no rest lifts it" \
+	sh -c "test $l -gt 0 -a $m -gt $l -a $r -gt $m &&
+	       ! grep -q 'pinpick lock over' '$E'"
+g3_ck "and the old rest keys change nothing: no Home, the lock stays, played_s unchanged" \
+	sh -c "test $(g3_home_moves g3secS4) -eq 0 &&
+	       ! grep -q 'pinpick lock over' '$E' &&
+	       grep -qx 'played_s=60' '$G3SEC/playtime'"
 # an unreadable file in child mode: the "could not be read" lock still
 # (child mode cannot be known)
 if [ "$(id -u)" != 0 ]; then
@@ -972,7 +1081,7 @@ g3_ck "the play count is on the card every 30 s: cut 33 s into a game, $ps7 s ke
 	test "${ps7:-0}" -ge 30 -a "${ps7:-0}" -le 33
 unset l m o r ps7
 
-echo "-- play-time fairness: the FN menu and standby are no play; standby is rest"
+echo "-- play-time fairness: the FN menu and standby are no play; idle stops the count"
 # the virtual time (ms) of the first line matching: g3_tof <tag> <pattern>
 g3_tof() {
 	sed -nE "s/^x7fe: t=([0-9]+) ms: .*$2.*/\\1/p" "$LOG/$1.err" | head -1
@@ -983,7 +1092,7 @@ g3_fnt() {	# a tree for the in-game menu, child mode on, 20 s left
 	mkdir -p "$PGROOT/dev"
 	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
 	g3_sec child=1 limit_min=1
-	g3_play "played_s=$1" rest_s=0 rest_need_s=0
+	g3_play "played_s=$1"
 	rm -f "$PGROOT/run/game.log"
 }
 # the reference: 20 s of play left, played straight through
@@ -1015,27 +1124,71 @@ g3_ck "after the menu and after standby the limit still comes: the Time's-up sav
 # 1 s of play, the menu 10 s: the banner at about 5 s of play, 15 s in
 g3_fnt 55
 g3_sec child=1 limit_min=3
-g3_play played_s=55 rest_s=0 rest_need_s=0
+g3_play played_s=55
 g3_srun g3secP3 "$PGROOT" "w300,w500,A,w800,A,w1000,FN,w10000,B,w8000,q" X7FE_FAKE_GAME="$G3EMU"
 a=$(g3_tof g3secP3 'launching'); b=$(g3_tof g3secP3 'to the emulator: X7_OSD timer 2')
 g3w=$(( ${b:-0} - ${a:-0} ))
 g3_ck "the 2-minute banner after a 10 s menu stay: at 5 s of play, $g3w ms after the launch (about 15000)" \
 	test "$g3w" -ge 14000 -a "$g3w" -le 17500
-# standby while the lock is up is rest, whole: a 120 s rest, 125 s of
-# standby; at the wake the lock is gone
+# standby while the lock is up is no rest any more: the console may sleep
+# as long as it likes, the lock stays until the parent's "New day"
 g3_fresh
 g3_sec child=1 limit_min=2
-g3_play played_s=120 rest_s=0 rest_need_s=120
-g3_srun g3secP4 "$PGROOT" "w800,Wstate=standby=1,w125000,Wstate=standby=0,w800,R,w300,q"
+g3_play played_s=120
+g3_srun g3secP4 "$PGROOT" "w800,Wstate=standby=1,w125000,Wstate=standby=0,w800,sg3sec-woke,q"
 E=$LOG/g3secP4.err
-w=$(g3_at "$E" 'standby woke'); o=$(g3_at "$E" 'pinpick lock over ok=1')
-g3_ck "standby is rest, counted whole: 125 s of it ends a 120 s rest, the lock lifts at the wake ($w < $o)" \
-	sh -c "test $w -gt 0 -a $o -gt $w && test $(g3_home_moves g3secP4) -ge 1"
-g3_ck "the lock screen's line is about the rest" \
-	grep -q 'pinpick lock play: The rest only counts while the console is on' "$E"
+w=$(g3_at "$E" 'standby woke'); sp4=$(g3_at "$E" 'snapshot g3sec-woke')
+g3_ck "standby is no rest: 125 s of it with the lock up, the lock is still up after the wake (lines $w < $sp4)" \
+	sh -c "test $w -gt 0 -a $sp4 -gt $w && ! grep -q 'pinpick lock over' '$E' &&
+	       test $(g3_home_moves g3secP4) -eq 0"
+g3_ck "the lock screen's line is about the parent, not a rest" \
+	grep -q 'pinpick lock play: Ask a parent to unlock' "$E"
+# idle in a game: with no press for 180 s the count stops until the next
+# press. The last press before the long wait is the A at w800 (a plain
+# game key is a press, as the device counts every EV_KEY value 1), so the
+# count runs on to about 181 s of the 190 s wait and stops there; FN opens
+# the menu (a press, the count held while it is up), B closes it (a press
+# too) and the window starts anew, 15 s more count: 195 s in all. The same
+# run without the pause keeps 205 s; a count that never resumed after the
+# menu would keep 180
+g3_fresh
+g3_cfg reduce_motion=2
+mkdir -p "$PGROOT/dev"
+truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+g3_sec child=1 limit_min=10
+g3_play played_s=0
+rm -f "$PGROOT/run/game.log"
+g3_srun g3secP5 "$PGROOT" "w300,w500,A,w800,A,w190000,FN,B,w15000,q" \
+    X7FE_FAKE_GAME="$G3EMU"
+ps5=$(sed -n 's/^played_s=//p' "$G3SEC/playtime" 2>/dev/null)
+g3_ck "idle in a game pauses the count: 180 s to the stop, +15 s after the press - $ps5 s kept (about 195)" \
+	test "${ps5:-0}" -ge 192 -a "${ps5:-0}" -le 198
+g3_ck "and the pause did not reach the limit: no lock came" \
+	sh -c "! grep -q 'pinpick lock play' '$LOG/g3secP5.err'"
+# a plain game key is a press too - the device path counts every EV_KEY
+# value 1 (and the sticks and triggers past their deadzone) - so after the
+# idle stop the next A, with no menu and no FN, opens a new window from its
+# own moment: g3secP5's shape without the FN/B. About 181 s to the stop
+# (from the A at w800), 10 s of it idle, 15 s more after the A: 195 s in
+# all. Without the plain keys counted, the stop is never lifted and the run
+# keeps 180
+g3_fresh
+g3_cfg reduce_motion=2
+mkdir -p "$PGROOT/dev"
+truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+g3_sec child=1 limit_min=10
+g3_play played_s=0
+rm -f "$PGROOT/run/game.log"
+g3_srun g3secP6 "$PGROOT" "w300,w500,A,w800,A,w190000,A,w15000,q" \
+    X7FE_FAKE_GAME="$G3EMU"
+ps6=$(sed -n 's/^played_s=//p' "$G3SEC/playtime" 2>/dev/null)
+g3_ck "a plain game key resumes the count after the idle stop: $ps6 s kept (about 195)" \
+	test "${ps6:-0}" -ge 192 -a "${ps6:-0}" -le 198
+g3_ck "and the resumed count stayed under the limit: no lock came" \
+	sh -c "! grep -q 'pinpick lock play' '$LOG/g3secP6.err'"
 g3_ck "the Security page's line under Play time is about what counts" \
 	grep -qF '[Play time] [Only time in games and apps counts]' "$LOG/g3secR1.err"
-unset a b v w g3lim0 g3lim1 g3lim2 g3w
+unset a b v w sp4 ps5 ps6 g3lim0 g3lim1 g3lim2 g3w
 
 echo "-- SF1: the text game list follows the start-up lock (and child mode)"
 # opened like a normal start: no PIN, or a PIN with Lock at start-up off;

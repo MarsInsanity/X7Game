@@ -15,7 +15,9 @@
  * /dev/mmcblk0p4 whatever the MBR says); the MBR entry 2 written here is for
  * PCs, which then show the data partition as a second drive.
  *
- * "probe" prints shell assignments:
+ * "probe" prints shell assignments (and exits 1 without printing them when the
+ * partition table or the data partition's boot sector cannot be read: an
+ * unreadable card is never reported as an empty one):
  *   card_sectors=  start=  data_sectors=  too_small=0|1
  *   entry1=ok|bad              partition 1 is the FAT32 boot partition at 2048
  *   entry2=absent|ours|other   partition 2: empty, at START_LBA, or something else
@@ -176,6 +178,7 @@ static int load(const char *dev, uint64_t start, struct card *c, int flags)
 {
 	uint64_t bytes;
 	const uint8_t *e1, *e2, *b = c->boot;
+	ssize_t n;
 	int fd = open(dev, flags | O_CLOEXEC);
 
 	if (fd < 0) {
@@ -193,9 +196,24 @@ static int load(const char *dev, uint64_t start, struct card *c, int flags)
 	c->start = start;
 	/* exact, not whole MiB: mkfs formats all of p4, which runs to the card's end */
 	c->data = c->sectors > start ? c->sectors - start : 0;
+	/*
+	 * The data partition's boot sector decides whether there is a file
+	 * system to keep. A failed or short read is NOT an empty sector: a
+	 * card that cannot be read must never look like one to be formatted.
+	 * The backups are read further down, only when the main sector is
+	 * unrecognisable (a good main sector needs no backup), and a failed
+	 * backup read fails the probe there for the same reason.
+	 */
 	memset(c->boot, 0, SECTOR);
-	if (start < c->sectors && pread(fd, c->boot, SECTOR, (off_t)start * SECTOR) != SECTOR)
-		memset(c->boot, 0, SECTOR);
+	if (start < c->sectors) {
+		n = pread(fd, c->boot, SECTOR, (off_t)start * SECTOR);
+		if (n != SECTOR) {
+			fprintf(stderr, "x7-datapart: cannot read the data partition's boot sector on %s: %s\n",
+				dev, n < 0 ? strerror(errno) : "short read");
+			close(fd);
+			return -1;
+		}
+	}
 
 	e1 = c->mbr + 446;
 	e2 = c->mbr + 462;
@@ -248,16 +266,33 @@ static int load(const char *dev, uint64_t start, struct card *c, int flags)
 			 * whether a file system lost its main one. FAT32
 			 * needs this as much as exFAT: Linux rewrites its
 			 * state byte at every mount and unmount, so a power
-			 * cut can tear that sector too. */
+			 * cut can tear that sector too. A failed or short
+			 * read here must fail the probe ("none" would be
+			 * formatted); a good main sector never reads them. */
 			uint8_t backup[SECTOR];
+			int found = 0;
 
-			if (start + EXFAT_BACKUP < c->sectors &&
-			    pread(fd, backup, SECTOR, (off_t)(start + EXFAT_BACKUP) * SECTOR) == SECTOR &&
-			    exfat_sectors(backup, c->data))
-				c->fs = "unknown";
-			else if (start + FAT32_BACKUP < c->sectors &&
-				 pread(fd, backup, SECTOR, (off_t)(start + FAT32_BACKUP) * SECTOR) == SECTOR &&
-				 fat32_sectors(backup, c->data))
+			if (start + EXFAT_BACKUP < c->sectors) {
+				n = pread(fd, backup, SECTOR, (off_t)(start + EXFAT_BACKUP) * SECTOR);
+				if (n != SECTOR) {
+					fprintf(stderr, "x7-datapart: cannot read the data partition's exFAT backup boot sector on %s: %s\n",
+						dev, n < 0 ? strerror(errno) : "short read");
+					close(fd);
+					return -1;
+				}
+				found = exfat_sectors(backup, c->data) != 0;
+			}
+			if (!found && start + FAT32_BACKUP < c->sectors) {
+				n = pread(fd, backup, SECTOR, (off_t)(start + FAT32_BACKUP) * SECTOR);
+				if (n != SECTOR) {
+					fprintf(stderr, "x7-datapart: cannot read the data partition's FAT32 backup boot sector on %s: %s\n",
+						dev, n < 0 ? strerror(errno) : "short read");
+					close(fd);
+					return -1;
+				}
+				found = fat32_sectors(backup, c->data) != 0;
+			}
+			if (found)
 				c->fs = "unknown";
 		}
 	}

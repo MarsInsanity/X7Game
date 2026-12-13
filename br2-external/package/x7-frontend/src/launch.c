@@ -329,9 +329,10 @@ void start_game(void)
 		set_toast(views_game_why(cur_sys, sel_game));
 		return;
 	}
-	/* child mode (docs/SECURITY.md 5.4): the allowance is used up and
-	 * not rested, or the game is one the mode hides - the lists leave
-	 * those out, so this is the last word, not the usual way */
+	/* child mode (docs/SECURITY.md 5.4): the allowance is used up (the
+	 * lock is up until the parent's "New day"), or the game is one the
+	 * mode hides - the lists leave those out, so this is the last word,
+	 * not the usual way */
 	have_entry = s && !games_entry(cur_sys, sel_game, entry, sizeof(entry));
 	if (sec_limit_locked()) {
 		set_toast(T("Play time is over for today"));
@@ -699,8 +700,9 @@ static void play_tick(struct play *p, struct game *g)
 		resume_tick(p, now);
 }
 
-/* the play-time lock is over: the rest lifted it, or the PIN's "New day"
- * (pinpick.c). B does not end it: there is nothing behind it */
+/* the play-time lock is over: the parent's PIN and "New day" (pinpick.c)
+ * lifted it - no waiting does. B does not end it: there is nothing behind
+ * it */
 static void play_lock_done(int ok, void *ctx)
 {
 	(void)ok;
