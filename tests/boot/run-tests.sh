@@ -76,6 +76,60 @@ else
 	bad "x7-portcfg build"
 fi
 
+# a pread() that fails from a byte offset on: the probe must not mistake an
+# unreadable card for an empty one (the tests below use it through LD_PRELOAD)
+if gcc -shared -fPIC -x c -o "$WORK/failread.so" - 2> "$WORK/failread.err" <<'EOF'
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+static int fails(off_t off)
+{
+	const char *s = getenv("X7_TEST_PREAD_FAIL_FROM");
+
+	if (!s || !*s)
+		return 0;
+	return (long long)off >= strtoll(s, NULL, 0);
+}
+
+ssize_t pread(int fd, void *buf, size_t n, off_t off)
+{
+	static ssize_t (*real)(int, void *, size_t, off_t);
+
+	if (!real)
+		real = (ssize_t (*)(int, void *, size_t, off_t))dlsym(RTLD_NEXT, "pread");
+	if (fails(off)) {
+		errno = EIO;
+		return -1;
+	}
+	return real(fd, buf, n, off);
+}
+
+ssize_t pread64(int fd, void *buf, size_t n, off_t off)
+{
+	static ssize_t (*real)(int, void *, size_t, off_t);
+
+	if (!real)
+		real = (ssize_t (*)(int, void *, size_t, off_t))dlsym(RTLD_NEXT, "pread64");
+	if (fails(off)) {
+		errno = EIO;
+		return -1;
+	}
+	return real(fd, buf, n, off);
+}
+EOF
+then
+	ok "the read-error test hook builds"
+	FAILREAD=$WORK/failread.so
+else
+	cat "$WORK/failread.err"
+	bad "the read-error test hook build"
+	FAILREAD=
+fi
+
 # --- the shells ---------------------------------------------------------------
 BB=${X7_BUSYBOX:-/tmp/bbx/busybox}
 [ -x "$BB" ] || BB=$(command -v busybox || true)
@@ -502,6 +556,18 @@ t_sys5() {	# SYS-5: room, previous/ copies, local errors, report housekeeping
 	stub x7-report 'echo report'
 	stub dmesg 'echo kernel'
 	perl -pi -e 's{\Q'"$T"'\E/sbin/x7-report}{x7-report}g' "$T/sbin/x7-bugreport"
+	# the secrets x7-sandbox.c's secret_key() hides, and one plain setting
+	mkdir -p "$T/share/system/retroarch"
+	cat > "$T/share/system/retroarch/retroarch.cfg" <<'EOF'
+video_vsync = "true"
+user_password = "hunter2"
+twitch_stream_key = "twitch-secret"
+youtube_stream_key = "youtube-secret"
+ai_service_url = "https://api.example/?key=AIzaSecret"
+cheevos_username = "cheevos-me"
+webdav_username = "webdav-me"
+webdav_password = "webdav-pass"
+EOF
 	run "$T/sbin/x7-bugreport"
 	kill "$live" 2> /dev/null
 	wait "$live" 2> /dev/null
@@ -511,6 +577,12 @@ t_sys5() {	# SYS-5: room, previous/ copies, local errors, report housekeeping
 	check "SYS-5 ...stale temporary files removed, a live one kept" \
 		eval '[ ! -e "$L/.bugreport.tmp.999999" ] && [ ! -e "$L/.bugreport.tmp.999999.cut" ] &&
 		[ -e "$L/.bugreport.tmp.$live" ]'
+	rep=$(cat "$T/out")
+	check "SYS-5 the report hides every secret x7-sandbox.c strips" \
+		eval '[ -f "$rep" ] && grep -qx "video_vsync = \"true\"" "$rep" &&
+		! grep -qE "hunter2|twitch-secret|youtube-secret|AIzaSecret|cheevos-me|webdav-me|webdav-pass" "$rep"'
+	check "SYS-5 ...each replaced with <redacted>" \
+		eval '[ "$(grep -c "<redacted>" "$rep")" -ge 7 ]'
 }
 
 t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
@@ -528,6 +600,16 @@ t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 		"$WORK/x7-datapart" probe "$card" 2048 > "$T/probe2"
 		check "SYS-6 ...with its boot sector torn: unknown (its backup is good), not none" \
 			grep -qx fs=unknown "$T/probe2"
+		# a good main boot sector never needs its backups (review follow-up):
+		# an unreadable backup must not keep a healthy X7DATA from mounting
+		if [ -n "${FAILREAD:-}" ]; then
+			head -c $((2048 * 512)) /dev/zero > "$card"
+			cat "$fs" >> "$card"
+			X7_TEST_PREAD_FAIL_FROM=$(((2048 + 6) * 512)) LD_PRELOAD=$FAILREAD \
+				"$WORK/x7-datapart" probe "$card" 2048 > "$T/probe2b" 2> "$T/probe2b.err"
+			check "SYS-6 a good main boot sector with an unreadable backup: still fat32" \
+				grep -qx fs=fat32 "$T/probe2b"
+		fi
 		"$WORK/x7-datapart" fat-state "$fs" > "$T/fs1"
 		check "SYS-6 fat-state reads a clean FAT32" grep -qx dirty=0 "$T/fs1"
 		# nothing at all where the data partition starts (zeros, backups
@@ -535,6 +617,29 @@ t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 		head -c $((2048 * 512 + 70000 * 1024)) /dev/zero > "$card"
 		"$WORK/x7-datapart" probe "$card" 2048 > "$T/probe3"
 		check "SYS-6 a zeroed data area probes as none" grep -qx fs=none "$T/probe3"
+
+		# A boot sector that cannot be read is not an empty one (review
+		# M2): the probe fails instead, so S05x7data below never formats.
+		if [ -n "${FAILREAD:-}" ]; then
+			truncate -s $((2048 * 512 + 70000 * 1024)) "$card"
+			local rc
+			X7_TEST_PREAD_FAIL_FROM=$((2048 * 512)) LD_PRELOAD=$FAILREAD \
+				"$WORK/x7-datapart" probe "$card" 2048 > "$T/probe4" 2> "$T/probe4.err"
+			rc=$?
+			check "SYS-6 an unreadable data boot sector: the probe fails" [ "$rc" != 0 ]
+			check "SYS-6 ...and says why" \
+				grep -q "cannot read the data partition's boot sector" "$T/probe4.err"
+			check "SYS-6 ...printing nothing a caller could take for fs=none" \
+				test ! -s "$T/probe4"
+			X7_TEST_PREAD_FAIL_FROM=$(((2048 + 6) * 512)) LD_PRELOAD=$FAILREAD \
+				"$WORK/x7-datapart" probe "$card" 2048 > /dev/null 2> "$T/probe5.err"
+			rc=$?
+			check "SYS-6 an unreadable backup boot sector: the probe fails too" [ "$rc" != 0 ]
+			check "SYS-6 ...naming the backup" \
+				grep -q "backup boot sector" "$T/probe5.err"
+		else
+			echo "note: no read-error hook: the unreadable-card cases are skipped"
+		fi
 	fi
 	# x7-datarepair's remount: a partition that now probes as nothing (and
 	# no partition 2: a re-flashed card) is left alone, not formatted
@@ -554,6 +659,28 @@ esac'
 	check "SYS-6 S05x7data start still formats an empty card (first start)" sh -c '
 		: > "$0/events"; env -i PATH="$0/stub:$0/real" $1 "$0/initd/S05x7data" start > /dev/null 2>&1
 		grep -q mkfs.exfat "$0/events"' "$T" "$SHC"
+	# ...but never a card whose boot sector cannot be read (review M2)
+	if [ -n "${FAILREAD:-}" ]; then
+		# 1 GiB (S05's START) plus a data area big enough to be formatted
+		truncate -s $((2097152 * 512 + 100 * 1024 * 1024)) "$T/dev/mmcblk0"
+		: > "$T/dev/mmcblk0p4"
+		rm -f "$T/sbin/x7-datapart"
+		cat > "$T/sbin/x7-datapart" <<EOF
+#!/bin/sh
+X7_TEST_PREAD_FAIL_FROM=$((2097152 * 512)) LD_PRELOAD=$FAILREAD exec "$WORK/x7-datapart" "\$@"
+EOF
+		chmod +x "$T/sbin/x7-datapart"
+		: > "$EV"
+		run "$T/initd/S05x7data" start
+		check "SYS-6 S05x7data does not format a card it cannot read" eval '! has mkfs.exfat'
+		check "SYS-6 ...and tells the user it was left alone" \
+			grep -q "could not read the card" "$T/run/x7-data.state"
+		rm -f "$T/run/x7-data.dirty"
+		run "$T/sbin/x7-datarepair"
+		check "SYS-6 a hand-run repair on an unreadable card says so (not 'no file system')" \
+			eval '[ "$lrc" = 3 ] && grep -q "could not be read" "$T/out" &&
+			! grep -q "no exFAT" "$T/out"'
+	fi
 }
 
 t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
@@ -836,6 +963,7 @@ t_sys10() {	# SYS-10: the USB shell follows the switch without polling every 2 s
 		BEGIN { $T = $ENV{T} }
 		s{^TTY=.*}{TTY=/dev/null};
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
+		s{^SEC=.*}{SEC=$T/security};
 		s{(?<![\w./-])/run/}{$T/run/}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$S"
 	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$S" > /dev/null 2>&1 &
@@ -891,6 +1019,7 @@ usbnet_gadget() {	# the gadget script with its paths moved under $T
 		s{/sys/class/udc}{$T/udc}g;
 		s{> /dev/kmsg}{>> $T/kmsg}g;	# (the real one appends)
 		s{^NETFILE=.*}{NETFILE=$T/usbnet};
+		s{^SEC=.*}{SEC=$T/security};
 		s{^STATE=.*}{STATE=$T/run/x7-usb-net.state};
 		s{^FAILED=.*}{FAILED=$T/run/x7-usb-net.failed};
 		s{^LOCKD=.*}{LOCKD=$T/run/x7-usb-net.lock};
@@ -909,7 +1038,7 @@ usbnet_run() {	# usbnet_run [args]: the gadget script, as init runs it
 # start keeps what it had: a missing or invalid usb_shell line becomes
 # usb_shell=on, a valid one is left alone.
 t_usbdefault() {
-	local f D v
+	local f D v S
 	new_env usbdef
 	D=$T/boot/x7game/devopts
 	f=$T/boot/x7game/usb-shell-default
@@ -983,6 +1112,50 @@ t_usbdefault() {
 	check "DEF-4 a failed write: the start goes on (exit 0)" [ "$lrc" = 0 ]
 	rmdir "$D.x7new"
 
+	# an update whose card already has a PIN (the security file's pin_hash
+	# line): the migration writes usb_shell=off, not on - a PIN closes the
+	# shell (docs/SECURITY.md), and the shell starts before the frontend,
+	# whose own start-up close is the second lock. A security file that
+	# cannot be read counts as having one (as sec_pin_set() takes it)
+	S=$T/boot/x7game/security
+	rm -f "$f" "$D"
+	printf 'version=1\npin_len=4\npin_hash=0123abcd\n' > "$S"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-6 an update with a PIN on the card: usb_shell=off is written, not on" \
+		eval '[ "$(cat "$D")" = usb_shell=off ] && [ "$(dv usb_shell)" = off ]'
+	check "DEF-6 ...the marker is written as always" \
+		eval '[ "$(cat "$f")" = off ]'
+	# the PIN line is looked for as the migration looks for usb_shell: blanks
+	# and a PC editor's CR are tolerated, and the security file itself is
+	# not touched
+	printf 'pin_hash = 0123abcd\r\nchild=0\r\n' > "$S"
+	rm -f "$f" "$D"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-6 a PIN line with blanks and CRLF counts too, the file is left alone" \
+		eval '[ "$(cat "$D")" = usb_shell=off ] &&
+		       [ "$(cat "$S")" = "$(printf "pin_hash = 0123abcd\r\nchild=0\r")" ]'
+	# no PIN line: the migration is as before, on
+	printf 'version=1\nchild=0\n' > "$S"
+	rm -f "$f" "$D"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-6 a security file without a PIN line: usb_shell=on as before" \
+		eval '[ "$(cat "$D")" = usb_shell=on ]'
+	# an unreadable file counts as having one (fail closed)
+	if [ "$(id -u)" != 0 ]; then
+		printf 'pin_hash=0123abcd\n' > "$S"
+		chmod 000 "$S"
+		rm -f "$f" "$D"
+		: > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+		chmod 600 "$S"
+		check "DEF-6 an unreadable security file counts as a PIN: usb_shell=off, the start goes on" \
+			eval '[ "$(cat "$D")" = usb_shell=off ] && [ "$lrc" = 0 ]'
+	fi
+	rm -f "$S" "$f" "$D"
+
 	# the shell and the network follow: x7-usb-shell idles, x7-usb-gadget adds no network
 	printf '#!/bin/sh\nexec %s %s "$@"\n' "$SHC" "$T/libexec/x7-devopts" > "$T/stub/devopts"
 	chmod +x "$T/stub/devopts"
@@ -992,6 +1165,7 @@ t_usbdefault() {
 		s{^TTY=.*}{TTY=/dev/null};
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
 		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
+		s{^SEC=.*}{SEC=$T/security};
 		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
 		s{/usr/sbin/x7-usb-gadget}{/bin/true}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell"
@@ -1026,6 +1200,95 @@ t_usbdefault() {
 	printf 'usb_shell=banana\n' > "$D"
 	usbnet_run net-sync
 	check "DEF-5 an invalid value takes it away again" eval '[ ! -e "$G/configs/c.1/ncm.usb0" ]'
+}
+
+# CHILD: child mode closes the USB debug shell and the network function no
+# matter what usb_shell says. The frontend turns usb_shell off when a first
+# PIN is set or child mode turns on (security.c); these two scripts are the
+# second lock, and as strict as x7-launch's ua_child_mode: any child= other
+# than empty or 0 is child mode, and a security file that is not a plain
+# readable file counts as child mode (fail-closed).
+t_childguard() {
+	new_env childguard
+	local S=$T/x7-usb-shell SEC=$T/security G=$T/cfg/usb_gadget/x7game2 i pid
+	# here: real sleep (the waits are what is tested), /dev/null as the port
+	rm -f "$T/stub/sleep"
+	echo on > "$T/devopts.value"
+	printf '#!/bin/sh\ncat %s/devopts.value\n' "$T" > "$T/stub/devopts"
+	chmod +x "$T/stub/devopts"
+	perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{^TTY=.*}{TTY=/dev/null};
+		s{^OPTS=.*}{OPTS=$T/stub/devopts};
+		s{^SEC=.*}{SEC=$T/security};
+		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
+		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
+		s{/usr/sbin/x7-usb-gadget}{/bin/true}g;
+	' "$OVL/usr/libexec/x7-usb-shell" > "$S"
+
+	# child=1 with usb_shell=on: the shell stays closed
+	printf 'child=1\n' > "$SEC"
+	rm -f "$T/run/x7-usb-shell.state"
+	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$S" > /dev/null 2>&1 &
+	pid=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "shell off" "$T/run/x7-usb-shell.state" 2> /dev/null && break
+		sleep 0.2
+	done
+	check "CHILD child mode on, usb_shell=on: the shell stays closed (state: shell off)" \
+		grep -q "shell off" "$T/run/x7-usb-shell.state"
+	check "CHILD ...and no shell started" \
+		eval '! grep -q "shell started" "$T/run/x7-usb-shell.state"'
+	kill "$pid" 2> /dev/null
+	pkill -f "$S" 2> /dev/null
+
+	# a security file that is not a plain readable file: child mode anyway
+	# (fail-closed - root is the one thing that must not slip through)
+	rm -f "$SEC"
+	mkdir "$SEC"
+	rm -f "$T/run/x7-usb-shell.state"
+	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$S" > /dev/null 2>&1 &
+	pid=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "shell off" "$T/run/x7-usb-shell.state" 2> /dev/null && break
+		sleep 0.2
+	done
+	check "CHILD a security file that is not a plain file: child mode anyway" \
+		grep -q "shell off" "$T/run/x7-usb-shell.state"
+	check "CHILD ...and no shell started" \
+		eval '! grep -q "shell started" "$T/run/x7-usb-shell.state"'
+	kill "$pid" 2> /dev/null
+	pkill -f "$S" 2> /dev/null
+	rmdir "$SEC"
+
+	# the control: child=0 with usb_shell=on starts the shell
+	printf 'child=0\n' > "$SEC"
+	rm -f "$T/run/x7-usb-shell.state"
+	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$S" > /dev/null 2>&1 &
+	pid=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "shell started" "$T/run/x7-usb-shell.state" 2> /dev/null && break
+		sleep 0.2
+	done
+	check "CHILD child mode off (child=0), usb_shell=on: the shell starts" \
+		grep -q "shell started" "$T/run/x7-usb-shell.state"
+	kill "$pid" 2> /dev/null
+	pkill -f "$S" 2> /dev/null
+
+	# the network function follows the same refusal (x7-usb-gadget)
+	mkdir -p "$T/cfg/usb_gadget" "$T/udc/ci_hdrc.0"
+	echo "$T/cfg" >> "$T/mounted"
+	: > "$T/kmsg"
+	stub ifconfig 'echo "ifconfig $*" >> "$EV"'
+	usbnet_gadget
+	printf 'child=1\n' > "$SEC"
+	usbnet_run
+	check "CHILD child mode on at boot: the serial function, no network function" \
+		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ ! -e "$G/configs/c.1/ncm.usb0" ]'
+	printf 'child=0\n' > "$SEC"
+	usbnet_run net-sync
+	check "CHILD ...and child mode off brings the network (usb_shell=on all along)" \
+		test -e "$G/configs/c.1/ncm.usb0"
 }
 
 t_usbnet() {
@@ -1200,6 +1463,7 @@ EOF
 	perl -pe '
 		BEGIN { $T = $ENV{T} }
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
+		s{^SEC=.*}{SEC=$T/security};
 		s{^POLL=.*}{POLL=1};
 		s{/usr/sbin/x7-usb-gadget}{$T/stub/x7-usb-gadget}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell-w"
@@ -1232,6 +1496,7 @@ EOF
 		s{^TTY=.*}{TTY=/dev/null};
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
 		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
+		s{^SEC=.*}{SEC=$T/security};
 		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
 		s{/usr/sbin/x7-usb-gadget}{$T/stub/x7-usb-gadget}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell"
@@ -1550,6 +1815,7 @@ for SHN in $SHELLS; do
 	t_hw7
 	t_sys10
 	t_usbdefault
+	t_childguard
 	t_usbnet
 	t_bootpage
 	t_ports

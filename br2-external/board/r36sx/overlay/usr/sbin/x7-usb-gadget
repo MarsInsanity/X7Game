@@ -23,13 +23,16 @@
 # /boot/x7game/usb-net (ncm | rndis | ecm | off). usb0 is 10.77.0.2/24 and
 # nothing listens on it. The function exists ONLY while the USB debug shell
 # is allowed (the same developer option as the serial shell,
-# /usr/libexec/x7-devopts usb_shell): with it off the gadget is the plain
-# serial one again, so with the shell off the cable offers nothing.
+# /usr/libexec/x7-devopts usb_shell, and not while child mode is on -
+# child_mode below, as strict as x7-launch's): with either off the gadget is
+# the plain serial one again, so with the shell off or child mode on the
+# cable offers nothing.
 # Changing the function set means unplugging and re-plugging the gadget
 # (its UDC), which the PC sees as the cable being pulled for a moment.
 G=/sys/kernel/config/usb_gadget/x7game2
 DEVOPTS=/usr/libexec/x7-devopts
 NETFILE=/boot/x7game/usb-net
+SEC=/boot/x7game/security
 STATE=/run/x7-usb-net.state
 FAILED=/run/x7-usb-net.failed
 LOCKD=/run/x7-usb-net.lock
@@ -41,9 +44,35 @@ klog() {
 	echo "<${2:-5}>x7-usb-gadget: $1" > /dev/kmsg 2>/dev/null
 }
 
+# Child mode on (the security file) closes the network function whatever
+# usb_shell says - the same reading, and as strict, as x7-launch's
+# ua_child_mode and x7-usb-shell's child_mode: any child= other than empty
+# or 0 is child mode; a file that exists but is not a plain readable file,
+# or that cannot be parsed, counts as child mode (fail-closed). A security
+# file missing with a security.tmp a crash left behind is read the same way
+# (as sec_init reads the leftover): the settings are not lost, and neither
+# is the lock. The frontend already turns usb_shell off when a first PIN is
+# set or child mode turns on (security.c); this is the second lock.
+child_mode() {
+	s=$SEC
+	test -e "$s" || test -L "$s" || {
+		s=$SEC.tmp
+		test -e "$s" || test -L "$s" || return 1
+	}
+	{ test -f "$s" && test ! -L "$s" && test -r "$s"; } || return 0
+	c=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^[ \t]*child=/ {
+		v = $0; sub(/^[ \t]*child=/, "", v); c = v } END { print c }' "$s" 2>/dev/null) ||
+		return 0
+	case "$c" in
+	''|0) return 1 ;;
+	esac
+	return 0
+}
+
 # the function wanted now: ncm, rndis, ecm, or none
 want_net() {
 	test "$($DEVOPTS usb_shell 2>/dev/null)" = on || { echo none; return; }
+	child_mode && { echo none; return; }
 	w=
 	test -r "$NETFILE" && read -r w < "$NETFILE" 2>/dev/null
 	w=$(printf '%s' "$w" | tr 'A-Z' 'a-z' | tr -d ' \r\t')

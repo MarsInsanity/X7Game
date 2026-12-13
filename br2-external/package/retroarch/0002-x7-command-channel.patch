@@ -9,6 +9,8 @@ chose reaches RetroArch as lines on stdin (x7-launch makes it a FIFO).
   LOAD_STATE_SLOT, SAVE_STATE_SLOT leaves the current slot as it is.
 - State and cheat commands are carried out between frames, not where they
   are read (which can be in the middle of retro_run()).
+- A state command waits while another blocking task (a state task, a
+  screenshot) is still running, instead of being dropped by the task queue.
 - /run/x7-emu.info and /run/x7-emu.cheats describe the running content; the
   cheat list follows changes made in RetroArch's menu.
 - udev joypad: after SIGCONT, release the buttons and axes that were let go
@@ -17,7 +19,7 @@ chose reaches RetroArch as lines on stdin (x7-launch makes it a FIFO).
 diff --git a/cheat_manager.c b/cheat_manager.c
 --- a/cheat_manager.c
 +++ b/cheat_manager.c
-@@ -720,6 +720,13 @@ static size_t cheat_manager_get_game_spe
+@@ -720,6 +720,13 @@ static size_t cheat_manager_get_game_specific_filename(
     return fill_pathname_join_special(s, s1, game_name, len);
  }
  
@@ -34,7 +36,7 @@ diff --git a/cheat_manager.c b/cheat_manager.c
 diff --git a/cheat_manager.h b/cheat_manager.h
 --- a/cheat_manager.h
 +++ b/cheat_manager.h
-@@ -241,6 +241,11 @@ bool cheat_manager_copy_idx_to_working(u
+@@ -241,6 +241,11 @@ bool cheat_manager_copy_idx_to_working(unsigned idx);
  
  bool cheat_manager_copy_working_to_idx(unsigned idx);
  
@@ -64,7 +66,7 @@ diff --git a/command.c b/command.c
  #define CMD_BUF_SIZE 4096
  
  static void command_post_state_loaded(void)
-@@ -134,8 +142,10 @@ static bool command_get_arg(const char *
+@@ -134,8 +142,10 @@ static bool command_get_arg(const char *tok,
           if (*argument != ' ' && *argument != '\0')
              return false;
  
@@ -86,7 +88,7 @@ diff --git a/command.c b/command.c
  } command_stdin_t;
  
  static void stdin_command_reply(command_t *cmd,
-@@ -295,6 +308,11 @@ static void stdin_command_reply(command_
+@@ -295,6 +308,11 @@ static void stdin_command_reply(command_t *cmd,
  
  static void stdin_command_free(command_t *handle)
  {
@@ -98,7 +100,7 @@ diff --git a/command.c b/command.c
     free(handle->userptr);
     free(handle);
  }
-@@ -308,7 +326,15 @@ static void command_stdin_poll(command_t
+@@ -308,7 +326,15 @@ static void command_stdin_poll(command_t *handle)
  
     if (ret != 0)
     {
@@ -134,7 +136,7 @@ diff --git a/command.c b/command.c
     cmd->userptr = stdincmd;
     cmd->poll    = command_stdin_poll;
     cmd->replier = stdin_command_reply;
-@@ -738,34 +777,364 @@ bool command_show_osd_msg(command_t *cmd
+@@ -738,34 +777,380 @@ bool command_show_osd_msg(command_t *cmd, const char* arg)
  }
  
  
@@ -188,7 +190,7 @@ diff --git a/command.c b/command.c
 +}
 +
  bool command_load_state_slot(command_t *cmd, const char *arg)
- {
++{
 +   return command_state_slot(cmd, arg, "LOAD_STATE_SLOT", false);
 +}
 +
@@ -197,11 +199,20 @@ diff --git a/command.c b/command.c
 +   return command_state_slot(cmd, arg, "SAVE_STATE_SLOT", true);
 +}
 +
++/* task_queue_push() refuses a blocking task while another one is running
++ * (a state task, a screenshot): the same set is found here, so a state
++ * request waits for a free queue instead of being dropped. */
++static bool command_x7_blocking_task(retro_task_t *task, void *userdata)
++{
++   (void)userdata;
++   return task->type == TASK_TYPE_BLOCKING;
++}
++
 +/* Neither command changes the current slot. The state task takes the slot
 + * named in its on-screen message from that setting, though, so it holds the
 + * asked-for slot during the call. */
 +static void command_x7_run_state(void)
-+{
+ {
     char state_path[PATH_MAX_LENGTH] = "";
 -   size_t _len                  = 0;
 -   char reply[128]              = "";
@@ -211,9 +222,6 @@ diff --git a/command.c b/command.c
 -   _len  = strlcpy(reply, "LOAD_STATE_SLOT ", sizeof(reply));
 -   _len += snprintf(reply + _len, sizeof(reply) - _len, "%d", slot);
 -   if (savestates_enabled)
--   {
--      size_t info_size;
--      runloop_get_savestate_path(state_path, sizeof(state_path), slot);
 +   int slot                         = x7_state_slot;
 +   settings_t *settings             = config_get_ptr();
 +   bool ret                         = false;
@@ -223,16 +231,21 @@ diff --git a/command.c b/command.c
 +   if (     core_info_current_supports_savestate()
 +         && core_serialize_size() > 0
 +         && runloop_get_savestate_path(state_path, sizeof(state_path), slot))
-+   {
+    {
+-      size_t info_size;
+-      runloop_get_savestate_path(state_path, sizeof(state_path), slot);
 +      int current_slot          = settings->ints.state_slot;
-+
+ 
+-      info_size          = core_serialize_size();
+-      savestates_enabled = (info_size > 0);
 +      settings->ints.state_slot = slot;
 +      if (x7_state_save)
 +         ret = content_save_state(state_path, true);
 +      else if ((ret = content_load_state(state_path, false, false)))
 +         command_post_state_loaded();
 +      settings->ints.state_slot = current_slot;
-+   }
+    }
+-   if (savestates_enabled)
 +
 +   if (!ret)
 +      RARCH_ERR("[Command] Could not %s state slot %d.\n",
@@ -310,11 +323,11 @@ diff --git a/command.c b/command.c
 +
 +#ifdef HAVE_CHEATS
 +   unsigned i;
- 
--      info_size          = core_serialize_size();
--      savestates_enabled = (info_size > 0);
++
 +   for (i = 0; i < cheat_manager_get_size(); i++)
-+   {
+    {
+-      if ((ret = content_load_state(state_path, false, false)))
+-         command_post_state_loaded();
 +      hash = (hash ^ (cheat_manager_get_code_state(i) ? 2 : 1)) * 16777619u;
 +      if (descriptions)
 +      {
@@ -325,8 +338,7 @@ diff --git a/command.c b/command.c
 +         for (; *s; s++)
 +            hash = (hash ^ (unsigned char)*s) * 16777619u;
 +      }
-    }
--   if (savestates_enabled)
++   }
 +#endif
 +   return hash;
 +}
@@ -355,9 +367,7 @@ diff --git a/command.c b/command.c
 +
 +#ifdef HAVE_CHEATS
 +   if (file)
-    {
--      if ((ret = content_load_state(state_path, false, false)))
--         command_post_state_loaded();
++   {
 +      unsigned i;
 +
 +      for (i = 0; i < cheat_manager_get_size(); i++)
@@ -487,7 +497,14 @@ diff --git a/command.c b/command.c
 +#endif
 +
 +   if (x7_state_slot >= 0)
-+      command_x7_run_state();
++   {
++      task_finder_data_t find_data;
++      find_data.func     = command_x7_blocking_task;
++      find_data.userdata = NULL;
++      /* it stays pending while the queue cannot take it */
++      if (!task_queue_find(&find_data))
++         command_x7_run_state();
++   }
 +
 +#ifdef HAVE_STDIN_CMD
 +   {
@@ -521,7 +538,7 @@ diff --git a/command.c b/command.c
 diff --git a/command.h b/command.h
 --- a/command.h
 +++ b/command.h
-@@ -346,6 +346,15 @@ bool command_network_send(const char *cm
+@@ -346,6 +346,15 @@ bool command_network_send(const char *cmd_);
  #endif
  #ifdef HAVE_STDIN_CMD
  command_t* command_stdin_new(void);
@@ -537,7 +554,7 @@ diff --git a/command.h b/command.h
  #endif
  #ifdef LAKKA
  command_t* command_uds_new(void);
-@@ -427,6 +436,8 @@ bool command_get_status(command_t *cmd,
+@@ -427,6 +436,8 @@ bool command_get_status(command_t *cmd, const char* arg);
  bool command_get_config_param(command_t *cmd, const char* arg);
  bool command_show_osd_msg(command_t *cmd, const char* arg);
  bool command_load_state_slot(command_t *cmd, const char* arg);
@@ -546,7 +563,7 @@ diff --git a/command.h b/command.h
  bool command_play_replay_slot(command_t *cmd, const char* arg);
  bool command_seek_replay(command_t *cmd, const char *arg);
  bool command_save_savefiles(command_t *cmd, const char* arg);
-@@ -457,6 +468,8 @@ static const struct cmd_action_map actio
+@@ -457,6 +468,8 @@ static const struct cmd_action_map action_map[] = {
     { "WRITE_CORE_MEMORY",command_write_memory,     "<address> <byte1> <byte2> ..." },
  
     { "LOAD_STATE_SLOT",command_load_state_slot, "<slot number>"},
@@ -577,7 +594,7 @@ diff --git a/input/drivers_joypad/udev_joypad.c b/input/drivers_joypad/udev_joyp
  
  static INLINE int16_t udev_compute_axis(const struct input_absinfo *info, int value)
  {
-@@ -493,9 +498,73 @@ static bool udev_joypad_poll_hotplug_ava
+@@ -493,9 +498,73 @@ static bool udev_joypad_poll_hotplug_available(struct udev_monitor *dev)
     return (poll(&fds, 1, 0) == 1) && (fds.revents & POLLIN);
  }
  
@@ -662,7 +679,7 @@ diff --git a/input/drivers_joypad/udev_joypad.c b/input/drivers_joypad/udev_joyp
     }
  }
  
-@@ -601,10 +674,18 @@ static void *udev_joypad_init(void *data
+@@ -601,10 +674,18 @@ static void *udev_joypad_init(void *data)
     struct udev_list_entry *item     = NULL;
     struct udev_enumerate *enumerate = NULL;
     struct joypad_udev_entry sorted[MAX_USERS];
@@ -684,7 +701,7 @@ diff --git a/input/drivers_joypad/udev_joypad.c b/input/drivers_joypad/udev_joyp
 diff --git a/retroarch.c b/retroarch.c
 --- a/retroarch.c
 +++ b/retroarch.c
-@@ -8069,6 +8069,12 @@ bool retroarch_main_init(int argc, char
+@@ -8069,6 +8069,12 @@ bool retroarch_main_init(int argc, char *argv[])
  #ifdef HAVE_COMMAND
     input_driver_deinit_command(input_st);
     input_driver_init_command(input_st, settings);
@@ -719,7 +736,7 @@ diff --git a/runloop.c b/runloop.c
 diff --git a/tasks/task_save.c b/tasks/task_save.c
 --- a/tasks/task_save.c
 +++ b/tasks/task_save.c
-@@ -1237,10 +1237,18 @@ static void content_load_and_save_state_
+@@ -1237,10 +1237,18 @@ static void content_load_and_save_state_cb(retro_task_t *task,
     void                  *data = load_data->undo_data;
     size_t                 size = load_data->undo_size;
     bool               autosave = (load_data->flags & SAVE_TASK_FLAG_AUTOSAVE) ? true : false;

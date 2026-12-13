@@ -6,10 +6,11 @@
  * the lock nor reset this round's usage. See docs/SECURITY.md for the
  * design and what this can and cannot stop.
  *
- * The play time rule is "rest as long as play": the allowance counts only
- * game and app time; when it is used up the console locks, and the lock
- * lifts by itself once the same amount of console ON-time has passed. No
- * clock or date is used for it - see the play allowance section below.
+ * The play time rule: the allowance counts only game and app time; when it
+ * is used up the console locks, and the lock stays until the parent enters
+ * the PIN and chooses "New day". Idle time is not play: with no button
+ * pressed for SEC_IDLE_MS the count stops until the next press. No clock or
+ * date is used for it - see the play allowance section below.
  *
  * Nothing here draws or reads the pad: the pages that show a PIN wheel call
  * these functions and act on what they return.
@@ -55,6 +56,11 @@ enum {
 	SEC_WARN_2 = 2,		/* two minutes are left */
 	SEC_OVER = 4,		/* the limit is reached: leave the game */
 };
+
+/* idle pause: with no button pressed (sec_press()) for this long the play
+ * count stops - exactly at the last press + SEC_IDLE_MS - and goes on at
+ * the next press */
+#define SEC_IDLE_MS	180000
 
 /* Read both files. A missing file is a console without a PIN, without
  * child mode and without a limit. 0 ok, -1 a file is there but could not
@@ -201,19 +207,18 @@ void sec_play_stop(long long mono_ms);
  * report nothing; on=0 counts again from mono_ms. */
 void sec_play_hold(int on, long long mono_ms);
 
-/* While the console is locked, the main loop calls this every frame (and
- * the standby wait every few seconds): the console's ON-time, standby
- * included, adds up toward the rest that lifts the lock. 1 when the rest
- * is done and a fresh round starts, 0 otherwise. */
-int sec_rest_tick(long long mono_ms);
+/* A button press - any key, the D-pad and sticks as buttons, FN, VOL and
+ * POWER included: the idle pause of the count runs from the last press.
+ * The input layer feeds every press it sees; mono_ms is the press's own
+ * stamp on now_ms()'s clock. */
+void sec_press(long long mono_ms);
 
 int sec_play_left_s(void);	/* -1: no allowance in force */
-int sec_limit_locked(void);	/* used up and not rested: the lock screen */
+int sec_limit_locked(void);	/* used up: the lock screen, until "New day" */
 int sec_play_used_s(void);	/* played this round */
-int sec_rest_left_s(void);	/* -1: not locked; else seconds of rest left
-				   ("Play again in N min") */
-/* "New day" from the lock screen, after the PIN: both counters at once.
- * 0 ok, SEC_IO the card would not take it (reset either way). */
+/* "New day" from the lock screen, after the PIN: the count starts fresh and
+ * the lock lifts - the only way it lifts. 0 ok, SEC_IO the card would not
+ * take it (reset either way). */
 int sec_new_day(void);
 /* write what was counted now (a switch-off, or the end of a game) */
 void sec_play_flush(void);

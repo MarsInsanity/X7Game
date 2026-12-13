@@ -25,9 +25,22 @@
 #include "games.h"
 #include "input.h"
 #ifdef X7_HEADLESS
+#include "main.h"	/* now_ms(): the test build's virtual clock */
 #include "overlay.h"
 #include "toast.h"
 #endif
+
+/* security.c's press hook (security.h declares it for the rest of the
+ * frontend). Weak: x7ui - the app's dialogs - is built from this same
+ * input.o but links no security.c; there the hook is absent and
+ * press_note() checks it before the call */
+extern void sec_press(long long mono_ms) __attribute__((weak));
+
+static void press_note(long long mono_ms)
+{
+	if (sec_press)
+		sec_press(mono_ms);
+}
 
 #define PAD_NAME	"X7 Game Gamepad"
 #define MAX_IN		8
@@ -372,6 +385,11 @@ static struct watched {
 	int buttons;		/* a raw device with game buttons */
 	int has_fn;
 	int grabbed;		/* we hold its EVIOCGRAB (the menu is up) */
+	/* the sticks and triggers it has (watch_axes order): the rest
+	 * value and range read when the device was watched, and the last
+	 * value seen (axis_moved) */
+	int abs_seen[6];
+	int abs_rest[6], abs_min[6], abs_max[6], abs_last[6];
 } watched[WATCH_MAX];
 static int nwatched;
 static int watch_pad;		/* the virtual pad is among them */
@@ -386,6 +404,13 @@ static int fn_down;
 static int other_pressed;	/* something else since FN went down */
 static long long fn_since;	/* by the event's own clock, ms */
 static int tapped;
+
+/* the axes that mean "the user moved something": the sticks and triggers
+ * of a pad (x7-hwmon counts these six plus the hat for activity; the hat
+ * is watch_event's own value check, as it was) */
+static const unsigned int watch_axes[6] = {
+	ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ
+};
 
 /* The emulator reads the virtual pad, so that is what the menu takes from
  * it and reads; without x7-padd it reads the raw button devices. A port in
@@ -439,9 +464,10 @@ static void watch_scan(void)
 		return;
 	while ((e = readdir(d)) && nwatched < WATCH_MAX) {
 		unsigned long keys[(KEY_MAX + LONG_BITS) / LONG_BITS];
+		unsigned long absbits[(ABS_CNT + LONG_BITS) / LONG_BITS];
 		char path[288], name[96] = "";
 		struct watched *w = &watched[nwatched];
-		int fd, clk = CLOCK_MONOTONIC, any = 0;
+		int fd, clk = CLOCK_MONOTONIC, any = 0, axes = 0, j;
 		size_t i;
 
 		if (strncmp(e->d_name, "event", 5))
@@ -453,9 +479,35 @@ static void watch_scan(void)
 		ioctl(fd, EVIOCGNAME(sizeof(name)), name);
 		memset(keys, 0, sizeof(keys));
 		ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys);
+		memset(absbits, 0, sizeof(absbits));
+		ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(absbits)), absbits);
 		for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
 			any |= keys[i] != 0;
-		if (!any) {
+		for (j = 0; j < 6; j++) {
+			struct input_absinfo info;
+
+			w->abs_seen[j] = 0;
+			w->abs_last[j] = 0;
+			if (!TEST(absbits, watch_axes[j]))
+				continue;
+			w->abs_seen[j] = 1;
+			axes = 1;
+			/* the rest value and the range as the device says
+			 * them, read now before any event can have moved
+			 * the stick (x7-hwmon does the same); one that
+			 * will not say: a stick in the middle, a trigger
+			 * at its minimum */
+			if (ioctl(fd, EVIOCGABS(watch_axes[j]), &info) == 0) {
+				w->abs_min[j] = info.minimum;
+				w->abs_max[j] = info.maximum;
+				w->abs_rest[j] = info.value;
+			} else {
+				w->abs_min[j] = -32768;
+				w->abs_max[j] = 32767;
+				w->abs_rest[j] = 0;
+			}
+		}
+		if (!any && !axes) {
 			close(fd);
 			continue;
 		}
@@ -540,15 +592,56 @@ static long long event_ms(const struct input_event *ev)
 	return ev->input_event_sec * 1000LL + ev->input_event_usec / 1000;
 }
 
+/* A stick or trigger move past about a quarter of its range from where it
+ * rests counts as a press (the idle pause of the play count opens from it,
+ * as x7-hwmon counts activity): the rest value and the range were read when
+ * the device was watched, so the value cannot have moved yet; a repeat of
+ * the last value is ignored, so a resting axis cannot keep the window open
+ * by itself. 1: a press, 0: not (or not one of the six axes). The last
+ * value is kept whether or not the move counts */
+static int axis_moved(struct watched *w, unsigned int code, int value)
+{
+	long long range, dead;
+	int i;
+
+	for (i = 0; i < 6; i++)
+		if (code == watch_axes[i])
+			break;
+	if (i == 6 || !w->abs_seen[i])
+		return 0;
+	if (value == w->abs_last[i])
+		return 0;
+	w->abs_last[i] = value;
+	/* full 32-bit ranges do not fit in an int */
+	range = (long long)w->abs_max[i] - w->abs_min[i];
+	dead = range / 4;
+	return llabs((long long)value - w->abs_rest[i]) > dead;
+}
+
 /* A tap is FN down and up again soon, with nothing else pressed in between:
  * FN + a button (the emulator's hotkeys) and FN + VOL (brightness) are not */
 static void watch_event(const struct input_event *ev,
-			const struct watched *w)
+			struct watched *w)
 {
 	if (ev->type == EV_SYN && ev->code == SYN_DROPPED) {
 		fn_down = 0;	/* what happened in between is unknown */
 		return;
 	}
+	/* every press is a press: the idle pause of the play count runs
+	 * from the last one (security.c's sec_press). Keys - FN, VOL and
+	 * POWER included - the D-pad's hat moves, and the sticks' and
+	 * triggers' moves past their deadzone (a pad without game
+	 * buttons is watched for them alone); a repeat is no new press,
+	 * so a held button counts from the one that held it (the
+	 * kernel's autorepeat is value 2, and watch_key's held repeats
+	 * are not fed in). This runs before the FN branch, which
+	 * returns, and the event's own stamp is the press's time */
+	if (ev->type == EV_ABS && axis_moved(w, ev->code, ev->value))
+		press_note(event_ms(ev));
+	else if ((ev->type == EV_KEY && ev->value == 1) ||
+		 (ev->type == EV_ABS && ev->value &&
+		  (ev->code == ABS_HAT0X || ev->code == ABS_HAT0Y)))
+		press_note(event_ms(ev));
 	if (ev->type == EV_KEY && ev->code == BTN_MODE) {
 		if (!fn_counts(w))
 			return;
@@ -577,7 +670,7 @@ int watch_read(void)
 {
 	static struct {
 		struct input_event ev;
-		const struct watched *w;
+		struct watched *w;
 	} got[WATCH_EVENTS], tmp;
 	int i, j, n = 0, r;
 
@@ -710,6 +803,9 @@ static int repeat_due(void)
 		return -1;
 	rep_left += 90;
 	fprintf(stderr, "x7fe: key repeat %d\n", rep_key);
+	/* no press_note: a held key's repeat is no new press, as on the
+	 * device (the kernel's autorepeat is value 2, and watch_event
+	 * counts the value-1 press alone) */
 	return rep_key;
 }
 
@@ -864,6 +960,7 @@ static int script_poll(void)
 				rep_key = k;
 				rep_left = 300;
 			}
+			press_note(now_ms());	/* the press opens the window */
 			return k;
 		}
 		if (t[0] == 's') {
@@ -894,8 +991,10 @@ static int script_poll(void)
 		{
 			int k = script_key(t);
 
-			if (k >= 0)
+			if (k >= 0) {
+				press_note(now_ms());
 				return k;
+			}
 		}
 	}
 	done = 1;
@@ -993,10 +1092,19 @@ int watch_read(void)
 			script_world(t + 1);
 		else if (!strcmp(t, "q"))
 			done = 1;
-		else if (!strcmp(t, "FN"))
+		else if (!strcmp(t, "FN")) {
+			press_note(now_ms());
 			return 1;
-		else if (menu_on)
-			menu_press = script_key(t);
+		} else {
+			int k = script_key(t);
+
+			if (menu_on && k >= 0)
+				menu_press = k;
+			/* a plain game key is a press whatever the menu:
+			 * the device path counts every EV_KEY value 1 */
+			if (k >= 0)
+				press_note(now_ms());
+		}
 	}
 	return 0;
 }

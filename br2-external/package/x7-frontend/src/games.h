@@ -119,16 +119,33 @@ int games_key_of(const char *folder, const struct ggame *g,
  * readable (not saved), -3 the card refused the write (nothing
  * changed), -4 the gamelist is too big to edit (not saved). */
 int games_rename(int i, int g, const char *name);
-/* Remove the game <g> of the i-th shown system for good: its file (or
- * sub-folder), its label picture, its gamelist entries; the system is
- * recounted and the shown list rebuilt (a display index from before is
- * not valid when the system ran out of games). 0 done, -1 the
- * gamelist was damaged, not readable, too big or would not write (the
- * files are gone either way), -2 the game itself could not be removed
- * (nothing was removed), -3 the game is only partly removed (some
- * files may be gone; the system is recounted as above, the gamelist
- * and the label are left alone). */
+/* Remove the game <g> of the i-th shown system for good: its file (or,
+ * when it is the only game in its sub-folder, the sub-folder with its
+ * contents; a sub-folder that holds several games loses only the
+ * startable file the scan starts and its CD tracks), its label picture,
+ * its gamelist entries; the system is recounted and the shown list
+ * rebuilt (a display index from before is not valid when the system ran
+ * out of games). 0 done, -1 the gamelist was damaged, not readable, too
+ * big or would not write (the files are gone either way), -2 the game
+ * itself could not be removed (nothing was removed), -3 the game is only
+ * partly removed (some files may be gone; the system is recounted as
+ * above, the gamelist and the label are left alone). */
 int games_delete(int i, int g);
+/* What games_delete() will do with the game <g> of the i-th shown
+ * system: 1 the whole sub-folder goes (it holds exactly one game), 0
+ * the game's file alone goes (a plain rom, or one game of a folder that
+ * holds several: its startable file and CD tracks), -1 the game cannot
+ * be deleted (a link, a device, a folder nothing startable is found in,
+ * or memory ran out). The delete confirmation uses it to say what will
+ * really go. */
+int games_delete_kind(int i, int g);
+/* The bytes and files a delete of one game in a folder that holds
+ * several takes (games_delete_kind() 2: the startable file and the CD
+ * tracks it names that no other sheet keeps, not the folder's other
+ * games): 1 and *bytes, *files filled; 0 when the game is not such a
+ * partial case; -1 when it cannot be said. */
+int games_delete_part_bytes(int i, int g, unsigned long long *bytes,
+			    int *files);
 /* Forget the list of the i-th system (it changed on the card); the
  * next games_list() builds it again. */
 void games_reload(int i);

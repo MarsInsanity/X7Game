@@ -761,7 +761,9 @@ static void test_save_profile(void)
 
 /* ------------------------------------------------------- play limit */
 
-/* tick through seconds, in one-second steps, as the game loop does */
+/* tick through seconds, in one-second steps, as the game loop does - a
+ * press every second, as a played game has: the idle pause (the count
+ * stops SEC_IDLE_MS after the last press) must not bite */
 static long long play_for(long long from, int seconds, int *events)
 {
 	long long t = from;
@@ -769,6 +771,7 @@ static long long play_for(long long from, int seconds, int *events)
 
 	for (i = 0; i < seconds; i++) {
 		t += 1000;
+		sec_press(t);
 		e |= sec_play_tick(t);
 	}
 	if (events)
@@ -816,32 +819,28 @@ static void test_play_limit(void)
 	CHECK_STR(banner, "X7_OSD timer 0\n");
 	CHECK(sec_play_left_s() == 0);
 	CHECK(sec_play_used_s() == 720);
-	/* the lock is up: the rest is the same amount of ON-time */
+	/* the lock is up, and stays up: no waiting lifts it */
 	CHECK(sec_limit_locked());
-	CHECK(sec_rest_left_s() == 12 * 60);
 	/* it is said once */
 	CHECK(sec_play_tick(t + 1000) == 0);
 	sec_play_stop(t + 1000);
 
 	/* the round is on the card and survives a restart: still locked */
 	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=721") != NULL);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_need_s=720") != NULL);
 	CHECK(sec_init() == 0);
 	CHECK(sec_play_used_s() == 721);
 	CHECK(sec_play_left_s() == 0);
 	CHECK(sec_limit_locked());
-	CHECK(sec_rest_left_s() == 720);
 
 	/* the PIN alone does not lift the lock: it is not a new round */
 	CHECK(sec_verify_pin("1234") == SEC_OK);
 	CHECK(sec_limit_locked());
 
-	/* "New day" after the PIN: both counters at once, a fresh round */
+	/* "New day" after the PIN: the count at zero, a fresh round */
 	CHECK(sec_new_day() == SEC_OK);
 	CHECK(!sec_limit_locked());
 	CHECK(sec_play_used_s() == 0);
 	CHECK(sec_play_left_s() == 12 * 60);
-	CHECK(sec_rest_left_s() == -1);
 	CHECK(sec_init() == 0);
 	CHECK(sec_play_used_s() == 0);
 	CHECK(!sec_limit_locked());
@@ -857,8 +856,11 @@ static void test_play_flush(void)
 	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
 	CHECK(sec_limit_set(60) == SEC_OK);
+	/* the reset is on the card with the new terms: sec_limit_set
+	 * writes the usage file too (a crash before the next flush would
+	 * otherwise bring the last round's time back) */
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=0\n") != NULL);
 	CHECK(sec_child_set(1) == SEC_OK);
-	CHECK(access(SEC_USAGE_FILE, F_OK) != 0);
 
 	sec_play_start(0);
 	/* the start writes the count as it stands */
@@ -886,10 +888,9 @@ static void test_play_flush(void)
 	CHECK(sec_play_used_s() == 65);
 }
 
-/* a rest that is running survives a power cut: the start finds the lock
- * up, with the rest written last (at most 30 s behind), and the rest goes
- * on from there */
-static void test_rest_survives_restart(void)
+/* a used-up allowance survives a power cut: the start finds the lock up,
+ * and no time passing lifts it - only the parent's "New day" does */
+static void test_lock_survives_restart(void)
 {
 	long long t;
 	int e;
@@ -903,22 +904,23 @@ static void test_rest_survives_restart(void)
 	CHECK(e & SEC_OVER);
 	sec_play_stop(t);
 	CHECK(sec_limit_locked());
-	/* 39 s of rest: the cadence wrote it at 29 s (30 s after the limit's
-	 * own write) */
-	for (t = 61000; t <= 100000; t += 1000)
-		CHECK(sec_rest_tick(t) == 0);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=29\n") != NULL);
-	/* the power is cut: the start finds the lock, 31 s of rest left */
+	/* the power is cut and comes back: the lock is still up, the count
+	 * as it was (at most 30 s behind) */
 	CHECK(sec_init() == 0);
 	CHECK(sec_limit_locked());
-	CHECK(sec_rest_left_s() == 31);
-	/* the monotonic clock starts again after a boot: the rest goes on */
-	CHECK(sec_rest_tick(5000) == 0);
-	CHECK(sec_rest_tick(35000) == 0);
-	CHECK(sec_rest_left_s() == 1);
-	CHECK(sec_rest_tick(36000) == 1);	/* done: the lock lifts */
+	CHECK(sec_play_used_s() == 60);
+	/* and a much later start - a usage file a day old - still locks:
+	 * there is no rest that runs out, however long the console was off */
+	write_text(SEC_USAGE_FILE, "played_s=999999\n");
+	CHECK(sec_init() == 0);
+	CHECK(sec_limit_locked());
+	CHECK(sec_play_used_s() == 999999);
+	/* only "New day" lifts it */
+	CHECK(sec_new_day() == SEC_OK);
 	CHECK(!sec_limit_locked());
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=0\n") != NULL);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_limit_locked());
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=0") != NULL);
 }
 
 /* the in-game menu and standby hold the count: their time is no play, and
@@ -983,6 +985,7 @@ static void test_flush_count(void)
 	writes = 1;
 	for (i = 0; i < 3600; i++) {
 		t += 1000;
+		sec_press(t);		/* a press every second, as play_for does */
 		sec_play_tick(t);
 		if (strcmp(slurp(SEC_USAGE_FILE), was)) {
 			writes++;
@@ -1071,78 +1074,109 @@ static void test_play_tick_cap(void)
 	sec_play_stop(502);
 }
 
-/* --------------------------------------------------- the rest rule */
+/* -------------------------------------------------- the idle pause */
 
-/* rest counts only while the lock is up, and finishing it starts a fresh
- * round; the power going off in between keeps what was counted */
-static void test_rest_completes(void)
+/* no press for SEC_IDLE_MS (3 minutes): the count stops exactly at the
+ * last press + 3 minutes - not when the stop is noticed - and a press
+ * opens a new window from its moment */
+static void test_idle_pause(void)
 {
 	long long t;
+	int e, i;
 
 	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
-	CHECK(sec_limit_set(2) == SEC_OK);
+	CHECK(sec_limit_set(30) == SEC_OK);	/* no warn, no lock in range */
 	CHECK(sec_child_set(1) == SEC_OK);
-
-	/* not locked: the rest tick does nothing */
-	CHECK(sec_rest_tick(1000) == 0);
-	CHECK(sec_rest_left_s() == -1);
-
-	sec_play_start(0);
-	t = play_for(0, 120, NULL);
+	sec_play_start(0);		/* the start is the baseline press */
+	t = play_for(0, 100, &e);
+	CHECK(e == 0);
+	CHECK(sec_play_used_s() == 100);
+	/* no press: the count runs on to 100 + 180 = 280 s of the clock
+	 * and stops there, exactly - the ticks past it count nothing */
+	for (i = 0; i < 300; i++) {
+		t += 1000;
+		CHECK(sec_play_tick(t) == 0);
+	}
+	CHECK(sec_play_used_s() == 280);
+	/* a press between the ticks opens a new window, and the count
+	 * goes on from the press's moment, not from the last tick: the
+	 * half second before it is no play (the window closed 120 s ago,
+	 * and the ticks past it counted nothing) - sec_press clamps the
+	 * count's start to the press */
+	t += 500;
+	sec_press(t);
+	t += 500;
+	CHECK(sec_play_tick(t) == 0);
+	CHECK(sec_play_used_s() == 280);	/* 280.5 s of play: the 281st
+					   second is half in */
+	/* the window runs from this press: 3 minutes more count */
+	for (i = 0; i < 179; i++) {
+		t += 1000;
+		sec_press(t);
+		CHECK(sec_play_tick(t) == 0);
+	}
+	CHECK(sec_play_used_s() == 459);	/* t = 580 s, last press 580 s */
+	/* idle again: the count runs to 580 + 180 = 760 s of the clock and
+	 * stops there - the window is from the LAST press, not from the
+	 * pause */
+	for (i = 0; i < 300; i++) {
+		t += 1000;
+		CHECK(sec_play_tick(t) == 0);
+	}
+	CHECK(sec_play_used_s() == 639);
 	sec_play_stop(t);
-	CHECK(sec_limit_locked());
-
-	/* the rest is the console's ON-time while locked: 120 s of it, in
-	 * steps no bigger than the tick cap */
-	CHECK(sec_rest_tick(t + 30000) == 0);	/* the run's first tick */
-	CHECK(sec_rest_tick(t + 60000) == 0);
-	CHECK(sec_rest_tick(t + 90000) == 0);	/* the 90 s cadence writes */
-	CHECK(sec_rest_left_s() == 60);
-	CHECK(sec_limit_locked());
-	/* the rest counted must be on the card at once */
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=60") != NULL);
-
-	/* the power goes off and comes back: the rest counted so far stays */
-	CHECK(sec_init() == 0);
-	CHECK(sec_limit_locked());
-	CHECK(sec_rest_left_s() == 60);
-
-	/* the rest continues and completes: the lock lifts by itself and a
-	 * fresh round starts */
-	CHECK(sec_rest_tick(t + 120000) == 0);	/* first tick of the run */
-	CHECK(sec_rest_tick(t + 150000) == 0);
-	CHECK(sec_rest_tick(t + 180000) == 1);	/* 30 s more: the rest is
-						 * over */
-	CHECK(!sec_limit_locked());
-	CHECK(sec_play_used_s() == 0);
-	CHECK(sec_play_left_s() == 120);
-	CHECK(sec_rest_left_s() == -1);
 }
 
-/* a stalled rest tick counts at most a minute, a backwards one nothing */
-static void test_rest_tick_cap(void)
+/* the warnings and the limit come on PLAYED time: an idle pause pushes
+ * them later on the clock, as the FN menu does */
+static void test_idle_warning_limit(void)
 {
 	long long t;
+	int e, i;
 
 	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
-	CHECK(sec_limit_set(1) == SEC_OK);
+	CHECK(sec_limit_set(12) == SEC_OK);	/* 720 s */
 	CHECK(sec_child_set(1) == SEC_OK);
 	sec_play_start(0);
-	t = play_for(0, 60, NULL);
-	sec_play_stop(t);
+	t = play_for(0, 120, &e);	/* played 120: the 10 min warn comes */
+	CHECK(e == SEC_WARN_10);
+	CHECK(sec_play_used_s() == 120);
+	/* idle for 200 s (no press): the count runs on to 120 + 180 = 300 s
+	 * of the clock and stops there - no further warn comes, it is on
+	 * played time, not on the clock */
+	for (i = 0; i < 200; i++) {
+		t += 1000;
+		CHECK(sec_play_tick(t) == 0);
+	}
+	CHECK(sec_play_used_s() == 300);
+	/* the press: the count goes on from the press's own moment (the
+	 * idle second before it is no play), and the 2 min warn comes at
+	 * played 600 - on the clock at 621 s, later than the 600 s it would
+	 * have come at without the idle pause */
+	t += 1000;
+	sec_press(t);
+	CHECK(sec_play_tick(t) == 0);
+	CHECK(sec_play_used_s() == 300);
+	t = play_for(t, 299, &e);	/* played 599: 121 s left, nothing */
+	CHECK(e == 0);
+	t += 1000;
+	sec_press(t);
+	CHECK(sec_play_tick(t) == SEC_WARN_2);
+	CHECK(sec_play_used_s() == 600);
+	/* the limit at played 720: on the clock, after the idle pause */
+	t = play_for(t, 119, &e);	/* played 719: 1 s left, no event */
+	CHECK(e == 0);
+	t += 1000;
+	sec_press(t);
+	CHECK(sec_play_tick(t) == SEC_OVER);
+	CHECK(sec_play_used_s() == 720);
 	CHECK(sec_limit_locked());
-	CHECK(sec_rest_tick(t + 1) == 0);
-	CHECK(sec_rest_tick(t) == 0);		/* backwards: nothing */
-	CHECK(sec_rest_left_s() == 60);
-	CHECK(sec_rest_tick(t + 900001) == 1);	/* a 15 minute stall counts a
-						 * minute: the rest is over */
-	CHECK(!sec_limit_locked());
-	CHECK(sec_play_left_s() == 60);
+	sec_play_stop(t);
 }
 
-/* "New day" from the lock screen resets both counters at once */
+/* "New day" from the lock screen: the count starts fresh, the lock lifts */
 static void test_new_day(void)
 {
 	long long t;
@@ -1155,19 +1189,13 @@ static void test_new_day(void)
 	t = play_for(0, 600, NULL);	/* the 10 minute allowance */
 	sec_play_stop(t);
 	CHECK(sec_limit_locked());
-	CHECK(sec_rest_tick(t + 1) == 0);
-	CHECK(sec_rest_tick(t + 60001) == 0);	/* 60 s of rest */
-	CHECK(sec_rest_tick(t + 120001) == 0);	/* 2 minutes of rest */
-	CHECK(sec_rest_left_s() == 8 * 60);
 
-	/* "New day" with the PIN: both counters at once */
+	/* "New day" with the PIN: the count at zero, a fresh round */
 	CHECK(sec_new_day() == SEC_OK);
 	CHECK(!sec_limit_locked());
 	CHECK(sec_play_used_s() == 0);
 	CHECK(sec_play_left_s() == 10 * 60);
-	CHECK(sec_rest_left_s() == -1);
 	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=0") != NULL);
-	CHECK(strstr(slurp(SEC_USAGE_FILE), "rest_s=0") != NULL);
 
 	/* and a restart sees the fresh round, not the old lock */
 	CHECK(sec_init() == 0);
@@ -1187,8 +1215,8 @@ static void test_usage_damaged(void)
 	CHECK(sec_init() == 0);
 	CHECK(sec_play_used_s() == 0);
 
-	/* used up without a rest target on the card: the allowance becomes
-	 * it, and the lock is up after the restart */
+	/* used up on the card: the allowance becomes it, and the lock is up
+	 * after the restart - no rest runs out, none is kept */
 	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
 	CHECK(sec_limit_set(10) == SEC_OK);
@@ -1196,13 +1224,14 @@ static void test_usage_damaged(void)
 	write_text(SEC_USAGE_FILE, "played_s=700\n");
 	CHECK(sec_init() == 0);
 	CHECK(sec_limit_locked());
-	CHECK(sec_rest_left_s() == 600);
-	/* and a rest counted so far is kept */
+	CHECK(sec_play_used_s() == 700);
+	/* the old rest keys (a card from before the rest was removed) are
+	 * parsed and ignored: the lock is up, the count is what is there */
 	write_text(SEC_USAGE_FILE,
 		   "played_s=700\nrest_s=60\nrest_need_s=600\n");
 	CHECK(sec_init() == 0);
 	CHECK(sec_limit_locked());
-	CHECK(sec_rest_left_s() == 540);
+	CHECK(sec_play_used_s() == 700);
 }
 
 /* a file that cannot be read whole leaves the defaults in force and says
@@ -1589,7 +1618,7 @@ static void test_play_no_limit(void)
 	CHECK(!sec_limit_locked());
 }
 
-/* a used-up allowance locks the launch until the rest is done */
+/* a used-up allowance locks the launch until the parent's "New day" */
 static void test_limit_locked(void)
 {
 	fresh();
@@ -1604,7 +1633,7 @@ static void test_limit_locked(void)
 	CHECK(sec_limit_locked());
 	sec_play_stop(30 * 60 * 1000);
 	CHECK(sec_limit_locked());
-	/* the PIN alone does not lift it: only the rest, or "New day" */
+	/* the PIN alone does not lift it: only the parent's "New day" */
 	CHECK(sec_verify_pin("1234") == SEC_OK);
 	CHECK(sec_limit_locked());
 	CHECK(sec_new_day() == SEC_OK);
@@ -1832,15 +1861,15 @@ int main(void)
 	test_save_profile();
 	test_play_limit();
 	test_play_flush();
-	test_rest_survives_restart();
+	test_lock_survives_restart();
 	test_play_hold();
 	test_flush_count();
 	test_play_event_flush();
 	test_play_tick_cap();
 	test_play_no_limit();
 	test_limit_locked();
-	test_rest_completes();
-	test_rest_tick_cap();
+	test_idle_pause();
+	test_idle_warning_limit();
 	test_new_day();
 	test_state_path();
 	test_wait_state();

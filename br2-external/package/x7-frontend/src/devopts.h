@@ -11,7 +11,8 @@
  * system checks usb_shell every 30 s, and the frontend runs "x7-usb-shell
  * apply" after each change, so the shell follows at once; boot_console is
  * read at the next shutdown and start. Shared by the Developer
- * options page and the security code (a PIN turns the USB shell off).
+ * options page and the security code (a first PIN, or child mode on, turns
+ * the USB shell off).
  */
 #ifndef X7_DEVOPTS_H
 #define X7_DEVOPTS_H

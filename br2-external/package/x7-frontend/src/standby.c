@@ -108,18 +108,17 @@ int standby_hold(void)
 		return was_on ? woke() : 0;
 	if (!was_on) {
 		was_on = 1;
-		/* the play-time rest counted so far, on the card before the
-		 * console sleeps: it may never wake (the battery runs out) */
+		/* the play counted so far, on the card before the console
+		 * sleeps: it may never wake (the battery runs out) */
 		sec_play_flush();
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: standby hold t=%lld\n", now);
 #endif
 	}
-	/* standby is console ON time: it counts toward the play-time rest
-	 * (docs/SECURITY.md 5.2), in steps far below the rest's cap on one
-	 * gap, so a long standby counts whole. The lock itself lifts when
-	 * the frames come back (main.c) */
-	sec_rest_tick(now);
+	/* standby is not play: the count is held while the console sleeps
+	 * (docs/SECURITY.md 5.1), so there is nothing to tick here - the
+	 * lock stays up until the parent's "New day", however long the
+	 * console sleeps */
 #ifdef X7_HEADLESS
 	/* the test build: the pass is skipped, the script goes on */
 	return 1;
@@ -127,7 +126,6 @@ int standby_hold(void)
 	for (;;) {
 		if (wait_change() < 0)
 			return 1;	/* a signal: the loop looks at it */
-		sec_rest_tick(now_ms());
 		display_refresh();
 		if (!display_in_standby())
 			return woke();

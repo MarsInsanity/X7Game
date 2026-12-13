@@ -46,11 +46,16 @@ check_boot_fat() {
 # says "this card was made with the new default". A card without it belongs
 # to an older system, so a missing or invalid usb_shell line becomes
 # usb_shell=on, once, before anything reads it (the shell and the network
-# start later). A valid line, on or off, is left alone. The file is
-# replaced whole (written next to it, renamed, synced).
+# start later) - unless the card already has a PIN (the security file's
+# pin_hash line): a PIN closes the shell (docs/SECURITY.md), and the
+# frontend closes it at its own start too, but the shell starts before the
+# frontend, so the migration must not open it. A valid line, on or off, is
+# left alone. The file is replaced whole (written next to it, renamed,
+# synced).
 usb_default_migrate() {
 	m=/boot/x7game/usb-shell-default
 	f=/boot/x7game/devopts
+	s=/boot/x7game/security
 	test -e "$m" && return 0
 	v=
 	if test -f "$f"; then
@@ -59,11 +64,23 @@ usb_default_migrate() {
 			-e 's/^[[:space:]]*usb_shell[[:space:]]*=[[:space:]]*off[[:space:]]*$/off/p' | tail -n 1)
 	fi
 	if test -z "$v"; then
+		# a PIN on the card keeps the shell off (above); a security
+		# file that cannot be read is taken as having one, as
+		# sec_pin_set() takes it (fail-closed)
+		d=on
+		if test -f "$s"; then
+			if test -r "$s"; then
+				tr -d '\r' < "$s" |
+					grep -q '^[[:space:]]*pin_hash[[:space:]]*=' && d=off
+			else
+				d=off
+			fi
+		fi
 		{
 			test -f "$f" && tr -d '\r' < "$f" | grep -v '^[[:space:]]*usb_shell[[:space:]]*='
-			echo usb_shell=on
+			echo usb_shell=$d
 		} > "$f.x7new" && mv -f "$f.x7new" "$f" || { rm -f "$f.x7new"; return 1; }
-		echo "<5>x7game: update from before the USB shell was off by default: usb_shell=on kept" > /dev/kmsg 2>/dev/null
+		echo "<5>x7game: update from before the USB shell was off by default: usb_shell=$d written" > /dev/kmsg 2>/dev/null
 	fi
 	echo off > "$m.x7new" && mv -f "$m.x7new" "$m" || rm -f "$m.x7new"
 	sync

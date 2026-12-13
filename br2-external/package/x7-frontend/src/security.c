@@ -6,15 +6,16 @@
  *
  *   /boot/x7game/security  the PIN (a salted PBKDF2 hash), the child mode
  *                          choice and its two lists, the play allowance
- *   /boot/x7game/playtime  how much was played and rested this round
+ *   /boot/x7game/playtime  how much was played this round
  *
- * The play time rule is "rest as long as play": the parent sets an
- * allowance, only game and app time counts against it, and when it is used
- * up the console locks. The lock lifts by itself once the same amount of
- * console ON-time has passed (menus and the lock screen count, a powered-off
- * console does not); then a fresh round starts. No clock or date is used for
- * any of it: both counters only grow while the console is on, and they are
- * written to the card as they grow, so a restart picks the round up where it
+ * The play time rule: the parent sets an allowance, only game and app time
+ * counts against it, and when it is used up the console locks. The lock
+ * stays until the parent enters the PIN and chooses "New day"; no waiting
+ * lifts it by itself. Idle time is not play either: with no button pressed
+ * for SEC_IDLE_MS (3 minutes) the count stops - exactly at the last press +
+ * SEC_IDLE_MS - and goes on at the next press. No clock or date is used for
+ * any of it: the counter only grows while the console is on, and it is
+ * written to the card as it grows, so a restart picks the round up where it
  * stopped. (The wall clock is still used for the PIN's cool-down, which is a
  * separate subsystem.)
  *
@@ -58,7 +59,22 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "devopts.h"
 #include "security.h"
+
+/* The promise docs/SECURITY.md makes: setting a PIN or turning child mode
+ * on closes the USB debug shell (a root shell on the cable). Best-effort -
+ * the security file is what the scripts read, and x7-usb-shell and
+ * x7-usb-gadget refuse the shell while child mode is on whatever this
+ * write says. devopts_set() is weak: the security tests link security.c
+ * alone, without devopts.c. */
+extern int devopts_set(enum devopt o, int on) __attribute__((weak));
+
+static void usb_shell_off(void)
+{
+	if (devopts_set)
+		devopts_set(DEVOPT_USB_SHELL, 0);
+}
 
 #define FILE_MAX	(1024 * 1024)	/* the bound both read and save take:
 					   the lists can write up to this */
@@ -183,18 +199,18 @@ static int writable;
 static int fail_boot;		/* failed tries in this run */
 static long long wait_until;	/* wall seconds; the cool-down ends then */
 
-/* play time: one round is "play the allowance, rest as long, start fresh".
- * played_ms and rest_ms are whole seconds on the card; the rest target is
- * what the round's allowance was when the lock went up. */
+/* play time: one round is "play the allowance, then the parent unlocks
+ * with the PIN ("New day")". played_ms is whole seconds on the card. The
+ * idle pause: the count runs only while the last press (sec_press) is
+ * within SEC_IDLE_MS of the clock - it stops exactly at last_press +
+ * SEC_IDLE_MS and a press opens a new window from its moment. */
 static int playing;
 static int held;		/* the count stands still: the in-game menu
 				   is up, or the console is in standby */
 static long long play_from;	/* mono_ms of the last play tick */
-static long long rest_from;	/* mono_ms of the last rest tick, -1 unset */
+static long long last_press;	/* mono_ms of the last button press */
 static long long last_flush;	/* mono_ms of the last write */
 static long long played_ms;	/* played this round */
-static long long rest_ms;	/* rested since the lock went up */
-static long long rest_need_ms;	/* the rest this round needs */
 static int locked;		/* the allowance is used up */
 static int warned;		/* SEC_WARN_* already said */
 static int counted;		/* something was counted since loading */
@@ -926,9 +942,7 @@ static int save_usage(void)
 	char text[96 + RESUME_PATH_MAX + RESUME_ENTRY_MAX + FOLDER_MAX];
 	int n = 0;
 
-	n = snprintf(text, sizeof(text),
-		     "played_s=%lld\nrest_s=%lld\nrest_need_s=%lld\n",
-		     played_ms / 1000, rest_ms / 1000, rest_need_ms / 1000);
+	n = snprintf(text, sizeof(text), "played_s=%lld\n", played_ms / 1000);
 	if (resume_entry[0])
 		n += snprintf(text + n, sizeof(text) - (size_t)n,
 			      "resume_folder=%s\nresume_entry=%s\n"
@@ -1074,8 +1088,8 @@ int sec_init(void)
 	cap_wait();
 
 	playing = 0;
-	played_ms = rest_ms = rest_need_ms = 0;
-	rest_from = -1;
+	played_ms = 0;
+	last_press = 0;
 	locked = 0;
 	warned = 0;
 	counted = 0;
@@ -1090,12 +1104,13 @@ int sec_init(void)
 				if (e)
 					*e++ = 0;
 				p[strcspn(p, "\r\n")] = 0;
+				/* the old rest keys (rest_s=, rest_need_s=)
+				 * of a file written before the lock stopped
+				 * lifting itself are ignored: the round they
+				 * were counting is behind, and the lock is
+				 * what played_s= says it is */
 				if (!strncmp(p, "played_s=", 9)) {
 					take_seconds(p + 9, &played_ms);
-				} else if (!strncmp(p, "rest_s=", 7)) {
-					take_seconds(p + 7, &rest_ms);
-				} else if (!strncmp(p, "rest_need_s=", 12)) {
-					take_seconds(p + 12, &rest_need_ms);
 				} else if (!strncmp(p, "resume_folder=", 14)) {
 					snprintf(resume_folder,
 						 sizeof(resume_folder), "%s",
@@ -1113,17 +1128,14 @@ int sec_init(void)
 		}
 		free(buf);
 	}
-	/* a lock that was up when the power went off is still up, with the
-	 * rest counted so far; a file that says "used up" without a rest
-	 * target gets the allowance as its target. The file is written on the
-	 * next tick, not now (a read-only card must not keep the console from
-	 * starting) */
+	/* a lock that was up when the power went off is still up: the
+	 * allowance used up means the lock, and only the parent's PIN and
+	 * "New day" lift it - a restart never does, and no waiting does.
+	 * The file is written on the next tick, not now (a read-only card
+	 * must not keep the console from starting) */
 	if (child && limit_min &&
-	    played_ms >= (long long)limit_min * 60000) {
-		if (rest_need_ms <= 0)
-			rest_need_ms = (long long)limit_min * 60000;
-		locked = rest_ms < rest_need_ms;
-	}
+	    played_ms >= (long long)limit_min * 60000)
+		locked = 1;
 	return rc;
 }
 
@@ -1198,6 +1210,8 @@ int sec_set_pin(const char *digits)
 
 int sec_set_pin_lock(const char *digits, int lock)
 {
+	int first = !have_pin;
+
 	if (!sec_pin_valid(digits))
 		return SEC_BADARG;
 	if (!writable)
@@ -1218,7 +1232,13 @@ int sec_set_pin_lock(const char *digits, int lock)
 	fail_boot = 0;
 	fail_until = 0;
 	wait_until = 0;
-	return save_config() ? SEC_IO : SEC_OK;
+	if (save_config())
+		return SEC_IO;
+	/* a first PIN closes the USB debug shell (usb_shell_off above).
+	 * A changed PIN must not silently undo a deliberate shell-on */
+	if (first)
+		usb_shell_off();
+	return SEC_OK;
 }
 
 int sec_remove_pin(void)
@@ -1437,6 +1457,10 @@ int sec_child_set(int on)
 		counted = was_counted;
 		return SEC_IO;
 	}
+	if (on)
+		/* child mode on closes the USB debug shell, as a first PIN
+		 * does (sec_set_pin_lock, usb_shell_off above) */
+		usb_shell_off();
 	return SEC_OK;
 }
 
@@ -1698,13 +1722,22 @@ int sec_limit_min(void)
  * and the child gets the whole allowance from now. */
 int sec_limit_set(int minutes)
 {
+	int rc;
+
 	if (minutes < 0 || minutes > 1440)
 		return -1;
 	limit_min = minutes;
-	played_ms = rest_ms = rest_need_ms = 0;
+	played_ms = 0;
 	locked = 0;
 	warned = 0;
-	return save_config() ? SEC_IO : SEC_OK;
+	rc = save_config();
+	/* the reset count is on the card with the new terms (the usage
+	 * file, not the config): a crash before the next flush would
+	 * otherwise bring the last round's time back. Written only when
+	 * the card is writable, as save_config itself refuses then */
+	if (writable)
+		save_usage();
+	return rc ? SEC_IO : SEC_OK;
 }
 
 int sec_play_left_s(void)
@@ -1717,8 +1750,8 @@ int sec_play_left_s(void)
 	return left > 0 ? (int)left : 0;
 }
 
-/* the lock screen and the launch check: the allowance is used up and the
- * rest that lifts the lock is not done */
+/* the lock screen and the launch check: the allowance is used up. Only
+ * "New day" after the parent's PIN lifts it - no waiting does. */
 int sec_limit_locked(void)
 {
 	return locked && child && limit_min;
@@ -1729,26 +1762,32 @@ int sec_play_used_s(void)
 	return (int)(played_ms / 1000);
 }
 
-/* seconds of rest left ("Play again in N min"), -1 when not locked */
-int sec_rest_left_s(void)
-{
-	long long left;
-
-	if (!sec_limit_locked())
-		return -1;
-	left = (rest_need_ms - rest_ms) / 1000;
-	return left > 0 ? (int)left : 0;
-}
-
-/* "New day" from the lock screen, after the PIN: both counters at once and
- * a fresh round starts. 0 ok, SEC_IO the card would not take it (the
- * counters are reset either way, until the next start). */
+/* "New day" from the lock screen, after the PIN: the count starts fresh
+ * and the lock lifts - the only way it lifts. 0 ok, SEC_IO the card would
+ * not take it (the counter is reset either way, until the next start). */
 int sec_new_day(void)
 {
-	played_ms = rest_ms = rest_need_ms = 0;
+	played_ms = 0;
 	locked = 0;
 	warned = 0;
 	return save_usage() ? SEC_IO : SEC_OK;
+}
+
+/* A button press: the idle pause of the count runs from the last one. The
+ * input layer feeds every press it sees - keys, the D-pad and sticks as
+ * buttons, FN, VOL and POWER - with the press's own stamp. */
+void sec_press(long long mono_ms)
+{
+	/* a press past the closed idle window resumes the count from its
+	 * own moment, not from the last tick: the ticks past the window
+	 * counted nothing, and the time between the last tick and this
+	 * press is no play - without this it would count, up to one tick
+	 * too much. Held (menu, standby) counts nothing anyway, and its
+	 * resume sets the baseline itself */
+	if (playing && !held && mono_ms > last_press + SEC_IDLE_MS &&
+	    mono_ms > play_from)
+		play_from = mono_ms;
+	last_press = mono_ms;
 }
 
 void sec_play_start(long long mono_ms)
@@ -1756,6 +1795,8 @@ void sec_play_start(long long mono_ms)
 	playing = 1;
 	held = 0;
 	play_from = mono_ms;
+	last_press = mono_ms;	/* the start is the baseline press: the idle
+				   pause runs from here until a real one */
 	last_flush = mono_ms;
 	/* the count as it stands, on the card as the game starts: the
 	 * 30 s cadence runs from here (one write per launch, and only with
@@ -1765,7 +1806,7 @@ void sec_play_start(long long mono_ms)
 
 int sec_play_tick(long long mono_ms)
 {
-	long long delta, limit_ms;
+	long long delta, window_end, limit_ms;
 	int left, events = 0;
 
 	if (!playing)
@@ -1776,7 +1817,11 @@ int sec_play_tick(long long mono_ms)
 		play_from = mono_ms;
 		return 0;
 	}
-	delta = mono_ms - play_from;
+	/* the idle pause: counting runs only up to the last press +
+	 * SEC_IDLE_MS - it stops exactly there, not when the stop is
+	 * noticed; a press opens a new window from its moment */
+	window_end = last_press + SEC_IDLE_MS;
+	delta = (mono_ms < window_end ? mono_ms : window_end) - play_from;
 	play_from = mono_ms;
 	if (delta < 0)
 		delta = 0;
@@ -1784,15 +1829,11 @@ int sec_play_tick(long long mono_ms)
 		delta = TICK_CAP_MS;
 	played_ms += delta;
 	counted = 1;
-	/* the allowance is used up: the lock goes up and the rest starts from
-	 * now (the console's ON-time from here, not before) */
+	/* the allowance is used up: the lock goes up and stays until the
+	 * parent enters the PIN and chooses "New day" */
 	limit_ms = (long long)limit_min * 60000;
-	if (!locked && played_ms >= limit_ms) {
+	if (!locked && played_ms >= limit_ms)
 		locked = 1;
-		rest_ms = 0;
-		rest_need_ms = limit_ms;
-		rest_from = -1;
-	}
 	left = sec_play_left_s();
 	if (left >= 0) {
 		if (left <= 0 && !(warned & SEC_OVER)) {
@@ -1810,7 +1851,7 @@ int sec_play_tick(long long mono_ms)
 	}
 	/* an event (a warning, the limit going up) writes the card at once:
 	 * after a power cut the count at that moment matters more than the
-	 * 30 s cadence. Stop and the end of the rest already write at once. */
+	 * 30 s cadence. Stop already writes at once. */
 	if (events || mono_ms - last_flush >= FLUSH_MS) {
 		last_flush = mono_ms;
 		sec_play_flush();
@@ -1831,6 +1872,10 @@ void sec_play_hold(int on, long long mono_ms)
 	} else if (!on && held) {
 		held = 0;
 		play_from = mono_ms;	/* counting goes on from here */
+		/* the resume follows a press (the button that closes the
+		 * menu or wakes the console): the idle pause runs from
+		 * here, not from a press long before the hold */
+		last_press = mono_ms;
 	}
 }
 
@@ -1841,47 +1886,6 @@ void sec_play_stop(long long mono_ms)
 		playing = 0;
 	}
 	sec_play_flush();
-}
-
-/* The console's ON-time while locked: the main loop calls this every frame
- * with now_ms(), and the standby wait every few seconds (standby.c), so
- * menus, the lock screen and standby all add up toward the rest; a
- * powered-off console adds nothing, because the clock stops with it. One
- * gap still counts for at most TICK_CAP_MS (a stall, not a jump). 1 when
- * the rest is done and a fresh round starts, 0 otherwise. */
-int sec_rest_tick(long long mono_ms)
-{
-	long long delta;
-	int done = 0;
-
-	if (!sec_limit_locked())
-		return 0;
-	if (rest_from < 0)	/* the first tick of a run: from here on */
-		rest_from = mono_ms;
-	delta = mono_ms - rest_from;
-	rest_from = mono_ms;
-	if (delta < 0)
-		delta = 0;
-	if (delta > TICK_CAP_MS)	/* a stall counts, a jumped clock not */
-		delta = TICK_CAP_MS;
-	rest_ms += delta;
-	counted = 1;
-	if (rest_ms >= rest_need_ms) {
-		/* the rest is done: the lock lifts by itself and a fresh
-		 * round starts, both counters at nothing */
-		played_ms = rest_ms = rest_need_ms = 0;
-		locked = 0;
-		warned = 0;
-		done = 1;
-	}
-	/* the round's end must be on the card at once: a power cut before
-	 * the next flush would otherwise find the old counters and lock
-	 * again */
-	if (done || mono_ms - last_flush >= FLUSH_MS) {
-		last_flush = mono_ms;
-		sec_play_flush();
-	}
-	return done;
 }
 
 /* The line the frontend writes to the emulator's command FIFO for a tick's

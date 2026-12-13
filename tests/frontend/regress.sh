@@ -123,6 +123,17 @@ ck "the new psx entry points at the folder" \
 ck "the new psx entry carries the new name" \
    grep -q '<name>Chrono Cross Deluxe</name>' "$R/share/roms/psx/gamelist.xml"
 
+echo "== run O: a scan that runs out of memory is said, not silent =="
+# the scan of psx fails (the test build's hook): the system would vanish
+# from Home without a word - the log line and the toast say why
+run o "$R" 'w500,q' X7FE_SCAN_OOM=psx
+ck "the scan failure is logged" \
+   grep -q 'x7fe: games: psx: out of memory' "$LOG/o.err"
+ck "a toast says the system is too big to list" \
+   grep -q 'x7fe: toast Too many games to list in PlayStation' "$LOG/o.err"
+ck "the system counted as empty, as the failure leaves it" \
+   grep -q ' psx=0' "$LOG/o.err"
+
 echo "== run H: the keyboard on the Search page (shots for the report) =="
 # Search from Home, type "e" (D = q, R R = e), then Shift one key (X),
 # Caps Lock (X), off + one key again (X X) and Up to the digit row
@@ -190,6 +201,140 @@ ck "the too-big gamelist was not touched" \
    cmp "$R2/share/roms/psx/gamelist.xml" "$LOG/big.xml"
 ck "the Rename page stayed up" test -s "$OUT/g02-still-there.ppm"
 rm -rf "$R2"
+
+echo "== runs J..L: a sub-folder game's delete goes as far as the folder's games (H1) =="
+# a tree with only psx, so the one game is at the top of its page; the
+# Game page's Delete is row 3 (psx has one emulator: no emulator row)
+mini_tree() {	# mini_tree <root>: systems, models, the folders a run needs
+	rm -rf "$1"
+	mkdir -p "$1/share/roms/psx" "$1/share/system" "$1/run" \
+		 "$1/usr/share/x7game/frontend"
+	cp "$R/usr/share/x7game/systems.txt" "$1/usr/share/x7game/"
+	cp -r "$R/usr/share/x7game/frontend/models" \
+	      "$1/usr/share/x7game/frontend/"
+}
+del_run() {	# del_run <tag> <root>: Home > psx > the game > Delete > yes
+	run "$1" "$2" 'A,w800,X,w100,D,D,D,A,w50,R,A,w500'
+}
+
+J=$FE/soroot-multi
+mini_tree "$J"
+mkdir -p "$J/share/roms/psx/Multi" "$J/share/roms/psx/media/x7"
+printf 'rom a' >"$J/share/roms/psx/Multi/a.chd"
+printf 'rom b' >"$J/share/roms/psx/Multi/b.chd"
+# the deleted game's name and picture: both must go with it (M4)
+cat >"$J/share/roms/psx/gamelist.xml" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+  <game><path>./Multi/a.chd</path><name>Ghost</name></game>
+  <game><path>./Multi/b.chd</path><name>Other</name></game>
+</gameList>
+EOF
+python3 - "$J" <<'PY'
+import struct, sys
+px = struct.pack("<H", 0xF800) * 64
+open(sys.argv[1] + "/share/roms/psx/media/x7/Multi.x7l", "wb").write(
+    b"X7L1" + struct.pack("<HH", 8, 8) + px)
+PY
+del_run j "$J"
+ck "a folder with two games: the game it started went" \
+   test ! -e "$J/share/roms/psx/Multi/a.chd"
+ck "a folder with two games: the other game stayed" \
+   test -s "$J/share/roms/psx/Multi/b.chd"
+ck "a folder with two games: the folder stayed" \
+   test -d "$J/share/roms/psx/Multi"
+ck "a partial delete removed the deleted game's name" \
+   bash -c '! grep -q "Ghost" "$0"' \
+   "$J/share/roms/psx/gamelist.xml"
+ck "a partial delete kept the other game's name" \
+   grep -q '<name>Other</name>' "$J/share/roms/psx/gamelist.xml"
+ck "a partial delete dropped the folder's picture" \
+   test ! -e "$J/share/roms/psx/media/x7/Multi.x7l"
+
+K=$FE/soroot-solo
+mini_tree "$K"
+mkdir -p "$K/share/roms/psx/Solo"
+printf 'rom' >"$K/share/roms/psx/Solo/game.iso"
+del_run k "$K"
+ck "a folder with one game went whole" \
+   test ! -e "$K/share/roms/psx/Solo"
+
+L=$FE/soroot-cd
+mini_tree "$L"
+mkdir -p "$L/share/roms/psx/Cd"
+printf 'FILE "track1.bin" BINARY\n  TRACK 01 MODE2/2352\nFILE "track2.bin" BINARY\n  TRACK 02 AUDIO\n' \
+	>"$L/share/roms/psx/Cd/game.cue"
+printf 'bin1' >"$L/share/roms/psx/Cd/track1.bin"
+printf 'bin2' >"$L/share/roms/psx/Cd/track2.bin"
+del_run l "$L"
+ck "a one-game CD folder went whole, its sheet with it" \
+   test ! -e "$L/share/roms/psx/Cd/game.cue"
+ck "the CD folder's tracks went with it" \
+   test ! -e "$L/share/roms/psx/Cd/track1.bin" -a \
+	   ! -e "$L/share/roms/psx/Cd/track2.bin"
+ck "the CD folder itself went" test ! -e "$L/share/roms/psx/Cd"
+
+# M3(a): every file the .m3u names is that game's, whatever its extension
+M=$FE/soroot-m3u
+mini_tree "$M"
+mkdir -p "$M/share/roms/psx/M3u"
+printf 'Game (Disc 1).chd\nGame (Disc 2).chd\n' \
+	>"$M/share/roms/psx/M3u/Game.m3u"
+printf 'disc 1' >"$M/share/roms/psx/M3u/Game (Disc 1).chd"
+printf 'disc 2' >"$M/share/roms/psx/M3u/Game (Disc 2).chd"
+del_run m "$M"
+ck "an .m3u game took the .chd discs it names whole" \
+   test ! -e "$M/share/roms/psx/M3u"
+
+# M3(b): a sub-folder is another game unless the .m3u names a file in it
+N=$FE/soroot-sub
+mini_tree "$N"
+mkdir -p "$N/share/roms/psx/Sub/More"
+printf 'rom a' >"$N/share/roms/psx/Sub/a.gba"
+printf 'rom b' >"$N/share/roms/psx/Sub/More/b.gba"
+del_run n "$N"
+ck "a folder with a game in a sub-folder: the game it started went" \
+   test ! -e "$N/share/roms/psx/Sub/a.gba"
+ck "a folder with a game in a sub-folder: the sub-folder stayed" \
+   test -s "$N/share/roms/psx/Sub/More/b.gba"
+
+# M3(c): a loose .bin is a game of its own unless a sheet names it
+P=$FE/soroot-bin
+mini_tree "$P"
+mkdir -p "$P/share/roms/psx/Bin"
+printf 'FILE "track.bin" BINARY\n  TRACK 01 MODE2/2352\n' \
+	>"$P/share/roms/psx/Bin/game.cue"
+printf 'bin' >"$P/share/roms/psx/Bin/track.bin"
+printf 'cart' >"$P/share/roms/psx/Bin/cart.bin"
+del_run p "$P"
+ck "a sheet and its track went, the loose .bin stayed a game" \
+   test ! -e "$P/share/roms/psx/Bin/game.cue" -a \
+	  ! -e "$P/share/roms/psx/Bin/track.bin" -a \
+	  -s "$P/share/roms/psx/Bin/cart.bin"
+rm -rf "$J" "$K" "$L" "$M" "$N" "$P"
+
+# M5: Storage > Games follows the same rule: one game of several goes,
+# the folder's settings stay, and only its files count as freed
+S=$FE/soroot-stor
+mini_tree "$S"
+mkdir -p "$S/share/roms/psx/Multi"
+truncate -s 100 "$S/share/roms/psx/Multi/a.chd"
+truncate -s 5000 "$S/share/roms/psx/Multi/b.chd"
+printf 'psx\tMulti\temulator\tpcsx4all\n' \
+	>"$S/share/system/frontend-games.cfg"
+run st "$S" 'R1,w500,R1,w600,D,A,w2000,A,w600,X,w300,A,w300,R,A,w900,q' \
+    X7FE_STOR_CARD=64000000000,26200000000
+ck "Storage deleted the game it started" \
+   test ! -e "$S/share/roms/psx/Multi/a.chd"
+ck "Storage kept the folder's other game" \
+   test -s "$S/share/roms/psx/Multi/b.chd"
+ck "Storage kept the folder's settings" \
+   grep -qP '^psx\tMulti\temulator\tpcsx4all$' \
+   "$S/share/system/frontend-games.cfg"
+ck "Storage counted only the files that went" \
+   grep -q 'x7fe: storage freed action=2 bytes=100 files=1' \
+   "$LOG/st.err"
+rm -rf "$S"
 
 # run D: only Sonic went; Mario and his label stay, the gamelist keeps
 # the comment and the Mario entry, the Sonic entry is gone

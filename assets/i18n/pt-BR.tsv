@@ -680,11 +680,15 @@ Enter it again	Digite novamente
 Enter the PIN to start a new day	Digite o PIN para começar um novo dia
 New day	Novo dia
 PIN	PIN
-Play again in %d min	Jogar de novo em %d min
+Ask a parent to unlock	Peça para um responsável desbloquear
 Play time is over for today	O tempo de jogo de hoje acabou
 Only time in games and apps counts	Só conta o tempo em jogos e aplicativos
-The rest only counts while the console is on	O descanso só conta com o console ligado
 The two PINs did not match	Os dois PINs não coincidem
 This arcade game needs another emulator; see last-game.log.	Este jogo de arcade precisa de outro emulador; veja last-game.log.
 Try again in %d:%02d	Tente novamente em %d:%02d
 tries left: %d	tentativas restantes: %d
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": o arquivo do jogo, suas faixas de CD, sua imagem e %d save ou estado salvo (%s) são removidos do X7DATA. O resto da pasta, com seus outros jogos, fica. Os saves do modo infantil ficam. Isso não pode ser desfeito. | "%s": o arquivo do jogo, suas faixas de CD, sua imagem e %d saves e estados salvos (%s) são removidos do X7DATA. O resto da pasta, com seus outros jogos, fica. Os saves do modo infantil ficam. Isso não pode ser desfeito.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": o arquivo do jogo, suas faixas de CD e sua imagem são removidos do X7DATA. O resto da pasta, com seus outros jogos e suas imagens, fica. Os saves e estados salvos ficam, assim como os do modo infantil.
+Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Somente o arquivo do jogo, suas faixas de CD e sua imagem são removidos do X7DATA; a pasta e os outros jogos ficam.
+The folder "%s" and everything in it are removed from X7DATA.	A pasta "%s" e todo o seu conteúdo são removidos do X7DATA.
+Too many games to list in %s	Jogos demais para listar em %s
