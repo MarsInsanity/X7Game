@@ -1,22 +1,101 @@
+![X7 Game: intelligent game OS for the R36SX](docs/images/x7game-banner.png)
+
 # X7 Game
 
-X7 Game is a custom firmware for the **R36SX (V2.6 variant)**. It replaces the
-stock hOS firmware with a **Linux 7.2** based OS, built to be lightweight but
-modern and fully featured.
+X7 Game OS is a custom firmware for the **R36SX** that replaces the stock hOS
+firmware with a lightweight but modern **Linux 7.2** based OS.
 
-> **Pre-release:** this is a customer preview. Please report what you find
-> (see [Reporting problems](#reporting-problems)).
+> **Only for R36SX consoles on V2.6 firmware.** Consoles on V2.7 or V3.0
+> firmware can't run it: their bootloader only starts encrypted system files,
+> and nothing can be done about that without physical access to those
+> devices.
 
-## Features
+> **AI generation disclosure:** a mix of frontier and local LLMs were used to
+> develop this project, please be aware.
 
-### 9+ systems
+> **Release candidate:** please report what you find (see [Support](#support)).
 
-X7 Game plays games from 9+ systems: NES, SNES, Game Boy, Game Boy Color,
-Game Boy Advance, Master System, Mega Drive, PlayStation and FBA (arcade).
+**Demonstration video:** <https://youtube.com/shorts/pt9wuKSl7C8>
 
-### Based on RetroArch
+When you buy an R36S nowadays, you have a high likelihood of getting a dud that
+can barely even run PS1. These are known as the SF3000/GB350 clones of the R36S,
+and they've become a widespread problem amongst new R36S buyers. Usually you
+should return these units, but if you can't, X7 Game OS is the solution.
 
-Games run in RetroArch, which offers a high degree of flexibility.
+## Main features
+
+### 1. Fast boot times
+
+X7 Game OS boots in 13 s from a cold start. The console's chip has no real
+sleep mode, so fast boot times make up for it. There is also an optional
+standby (**Settings › Battery › Use standby**): POWER turns the screen off and
+pauses the game, and holding POWER switches the console off.
+
+### 2. 3D interactive effects
+
+X7 Game OS offers an interactive feast of animated 3D UI elements sprinkled
+throughout the OS: 3D cartridges and CDs going into their consoles, the
+storage, memory and battery bars expanding when their settings pages open,
+and a fun Easter egg tucked into the About page. It is supposed to remind you
+that this low-end device isn't entirely e-waste.
+
+### 3. Based on RetroArch
+
+Games run in the full RetroArch frontend instead of a light libretro core
+frontend, which allows for various emulator cores and a slew of customization
+options not typically available on other libretro frontends. PlayStation runs
+in PCSX4All. **30+ systems** are supported, from NES, SNES, Game Boy, Game Boy
+Advance and Mega Drive to PlayStation, Neo Geo and arcade (CPS-1, CPS-2); the
+[user guide](docs/USER-GUIDE.md#where-games-go) has the full list with the
+BIOS files each one needs.
+
+### 4. Parental controls
+
+For parents who decided to hand this hunk of junk down to their kids after
+realizing they've been scammed and figured "I'll just buy an Odin 3."
+
+- Block apps, games and even entire systems in child mode.
+- Set a time limit; only the time actually spent playing counts.
+- Child mode and its settings are locked behind a PIN, so you are in control.
+  Children's saves are kept apart from yours.
+
+### 5. Storage manager
+
+If you run out of storage, X7 Game OS helps you free some up. See which
+categories of files take up the space on your card, and delete what takes up
+the most.
+
+## Other features
+
+1. **Customizability.** Light or dark mode, a carousel or list view, and a
+   choice of accent colors.
+2. **10 languages.** English, Arabic (with full right-to-left support),
+   Chinese (Simplified), French, German, Italian, Japanese, Portuguese
+   (Brazil), Russian and Spanish. More languages are coming soon, including
+   Montenegrin and Moldovan. All languages except English are machine
+   translated and may not be accurate or native sounding.
+3. **TreeFrogUI ports.** Play ports made for TreeFrogUI (a modified stock OS
+   for this device), including Bad Onion, ClassiCube, Minecraft PE, Gweled
+   and SuperTux. Ports aren't included: get them from the
+   [TreeFrogUI Ports Collection](https://github.com/tzubertowski/TreeFrogUI_PortsCollection).
+   Sound in ports isn't supported yet.
+4. **RecalBox layout and gamelist.xml.** The ROM folders have RecalBox's
+   names, and `gamelist.xml` files are read for game names, star ratings,
+   years, genres, descriptions and more. Game pictures come from the X7 Game
+   scraper app (coming soon), not from the gamelist's image paths.
+5. **Easy updating.** Just drag a `.x7update` file into the **X7DATA** drive
+   and switch on. Your games, saves and settings stay untouched. The update
+   goes onto a second system partition, so a power cut mid-update can't break
+   the running system, and you can always go back to the previous version.
+6. **USB debugging.** Run Linux commands on the console in real time through
+   PuTTY (see [USB shell](#usb-shell)).
+7. **App support (coming soon).** Make apps for X7 Game OS with a shell script
+   or a compiled program. X7 Game OS offers an entire UI library for shell
+   scripters, with the console's own dialogs and keyboard, and a ready-made
+   prompt for vibe-coders in the [app guide](docs/MAKING-APPS.md#12-using-ai-to-make-an-x7-game-app).
+   Apps run in a sandbox that only sees their own files and the permissions
+   you give them. Starting apps from the Apps tab is coming soon; for now
+   they start over the USB shell.
 
 ### In-game hotkeys
 
@@ -28,36 +107,49 @@ Games run in RetroArch, which offers a high degree of flexibility.
 | FN + R2 | Fast-forward |
 | FN + VOL+ / VOL- | Brightness |
 
-### USB shell for debugging
+## Download
 
-Connect the console's **OTG** USB-C port to a PC and you can send Linux
-commands straight to the console, for easy debugging. First switch on
-**Settings › System › Developer options › USB debug shell** (Developer options
-appears after pressing **A** seven times on *Build number* in About). In PuTTY:
-**Connection type: Serial**, **Serial line:** the COM port Windows shows in Device Manager
-(e.g. COM5), **Speed: 115200**, then **Open** and press Enter.
-
-### Interactive interface
-
-A functional, interactive interface for browsing your games.
+Download the latest version from the
+[releases](https://github.com/MarsInsanity/X7Game/releases).
 
 ## Install
 
-1. Download the X7 Game `.img` from the [releases](../../releases) and flash
-   it to a TF card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
-   This erases the card, so keep your stock card as it is.
+1. Download the X7 Game image (`.img.xz` or `.img.zip`) from the
+   [releases](https://github.com/MarsInsanity/X7Game/releases) and flash it to
+   a TF card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/),
+   which takes either file as it is. This erases the card, so use a different
+   card from the stock one and keep the stock card as it is.
 2. Insert the TF card into the console's **TF1** slot and switch it on.
 3. Once the installation is complete, switch the console off and copy your
    games into the `X7DATA/roms` folder on the card.
 
+X7 Game never touches the console's internal memory: putting the stock card
+back makes the console exactly what it was before. The
+[user guide](docs/USER-GUIDE.md) explains everything else.
+
 ## Update
+
+From version 0.3 on:
 
 1. Copy the `.x7update` file into the top level of the **X7DATA** drive.
 2. Insert the TF card into the console and switch it on.
 
-## Reporting problems
+## USB shell
 
-Open an [issue](../../issues) with a photo of the screen.
+Connect the console's **OTG** USB-C port to a PC and you can send Linux
+commands straight to the console. The shell is off by default: first switch on
+**Settings › System › Developer options › USB debug shell** (Developer options
+appears after pressing **A** seven times on *Build number* in About). In
+PuTTY: **Connection type: Serial**, **Serial line:** the COM port Windows shows
+in Device Manager (e.g. COM5), **Speed: 115200**, then **Open** and press
+Enter. The shell is closed while child mode is on.
+
+## Support
+
+No official Discord server, but you can meet me in the
+[TreeFrogUI Discord server](https://discord.gg/JYFsmBYFBd), where I am open to
+talk and listen to feedback. Bugs can also go in an [issue](../../issues),
+with a photo of the screen.
 
 ## Building
 
