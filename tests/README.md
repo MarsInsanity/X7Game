@@ -357,7 +357,11 @@ needs `--unsafe-listen`, the token file is 0600. The push is bound to
 `10.77.0.1` (checked with another 127.x source address) and goes to serial,
 with the console never asked to listen, when the PC has no such interface. `test_contract`
 runs the overlay's real `x7-bench` script (stub RetroArch and perfstat) and
-reads its output with x7perf. About a minute; skipped without pyserial.
+reads its output with x7perf. `test_x7shot` runs x7shot.py's capture line in
+the same shells on fake sysfs files and a fake `/dev/fb0` and checks every
+pixel: the page `pan` points at, the 32-bit text console, a hardware-scaled
+frame (raw, doubled, and in a centred window), the errors, and the command
+line's PNGs. About a minute; skipped without pyserial.
 
 ### boot (`tests/boot/`)
 
