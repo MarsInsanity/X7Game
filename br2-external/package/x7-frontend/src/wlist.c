@@ -665,8 +665,10 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	char buf[128];
 	int maxw;
 
-	if (r->kind == W_HERO || r->kind == W_STRIP) {
-		/* the page's own drawing, mirroring itself; no band behind */
+	/* W_HERO/W_STRIP, or any row with a draw hook (the Settings > Apps
+	 * list's row): the page draws the pixels, mirroring itself; the list
+	 * still owns the focus, keys, scroll and clipping */
+	if (r->kind == W_HERO || r->kind == W_STRIP || r->draw) {
 		if (r->draw)
 			r->draw(r, y, sel);
 		return;

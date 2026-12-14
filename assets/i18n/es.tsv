@@ -1,5 +1,7 @@
 # Spanish - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	«%s» (%s) se quita de %s. No se puede deshacer.
 "%s" is there already. Replace it?	"%s" ya existe. ¿Reemplazarlo?
@@ -697,3 +699,49 @@ Could not save (quick save)	No se pudo guardar (guardado rápido)
 Could not save to slot %d	No se pudo guardar en la ranura %d
 Saved (quick save)	Guardado (guardado rápido)
 Saved to slot %d	Guardado en la ranura %d
+%s wants full control of this console.	%s quiere el control total de esta consola.
+Access	Acceso
+All of this app's saved data goes. The app itself stays. This cannot be undone.	Se borran todos los datos guardados de esta app. La app permanece. No se puede deshacer.
+Allow	Permitir
+Also delete its data	Borrar también sus datos
+App size	Tamaño de la app
+App uninstalled	App desinstalada
+Built-in and card apps	Apps integradas y de la tarjeta
+Calculating…	Calculando…
+Change brightness and volume	Cambiar brillo y volumen
+Choose what this app may do.	Elige qué puede hacer esta app.
+Clear data	Borrar datos
+Clear data?	¿Borrar datos?
+Could not uninstall the app	No se pudo desinstalar la app
+Data cleared: %s freed	Datos borrados: %s liberados
+Data size	Tamaño de los datos
+Draw on the screen	Dibujar en la pantalla
+Force stop	Forzar detención
+Full control of the console	Control total de la consola
+Full control: granted	Control total: concedido
+Full control: refused	Control total: denegado
+Grant full control…	Conceder control total…
+It can change your PIN, your settings and the console's own software.	Puede cambiar tu PIN, tus ajustes y el software de la consola.
+It can read, change or delete every file: your games, saves, music, photos.	Puede leer, cambiar o borrar todos los archivos: tus juegos, partidas guardadas, música, fotos.
+More than %s	Más de %s
+No network: this console has none.	Sin red: esta consola no tiene.
+Not in effect: the app changed	Sin efecto: la app cambió
+Not offered: an app runs only while it is on the screen.	No disponible: una app solo se ejecuta mientras está en pantalla.
+Only give this to an app you trust completely. It is not checked by X7 Game.	Dale esto solo a una app de total confianza. X7 Game no la comprueba.
+Part of X7 Game	Parte de X7 Game
+Permissions	Permisos
+Photos and screenshots	Fotos y capturas de pantalla
+Play sound	Reproducir sonido
+Read and write	Lectura y escritura
+Read only	Solo lectura
+Running	En ejecución
+Saves and save states	Partidas y estados guardados
+Show in child mode	Mostrar en modo infantil
+Stop the app first	Detén primero la app
+Storage & cache	Almacenamiento y caché
+The rest of the card	El resto de la tarjeta
+Uninstall	Desinstalar
+Uninstall %s?	¿Desinstalar %s?
+Use the buttons	Usa los botones
+Videos	Vídeos
+Your games	Tus juegos

@@ -70,6 +70,29 @@ void icon_draw_flipped(int id, int x, int y, int h, uint16_t c)
 #endif
 }
 
+/* A slot's height (a Settings row's 32 px) is not one the masks were
+ * baked at. Take the nearest one and scale its mask into the box, the same
+ * nearest-neighbour rule the app icons use. */
+void icon_draw_fit(int id, int x, int y, int w, int h, uint16_t c)
+{
+	const struct x7_icon_img *img = icon_for(id, h);
+	uint8_t *m;
+	int i, j;
+
+	if (!img || w < 1 || h < 1)
+		return;
+	m = malloc((size_t)w * (size_t)h);
+	if (!m)
+		return;
+	for (j = 0; j < h; j++)
+		for (i = 0; i < w; i++)
+			m[(size_t)j * w + i] = x7_icon_alpha[img->off +
+				(size_t)(j * img->h / h) * img->w +
+				(size_t)(i * img->w / w)];
+	gfx_mask(x, y, w, h, c, m);
+	free(m);
+}
+
 int icon_width(int id, int h)
 {
 	const struct x7_icon_img *img = icon_for(id, h);

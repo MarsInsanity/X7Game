@@ -117,9 +117,43 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   (`scenarios.sh`, `scenarios2.sh`): navigation, search, the apps tab,
   settings pages, the display contract, the clock, the reset, the
   in-game menu over a fake framebuffer (`igaux/`), the battery and
-  overlay states, themes, languages; then `views.sh`, `battery.sh`,
-  `hide.sh` and `g4pages.sh`. Every part runs unconditionally: a checker
-  fails when a run it expects is missing.
+  overlay states, themes, languages; then the card-app sections of
+  `scenarios2.sh` — **AP/AP2** (the Apps tab scan: card apps after the
+  built-ins in Order-then-name order, five refused folders each with its
+  own stderr line, `Name.<lang>`, a good `.x7i` / damaged icon / `.x7c`
+  colour icon, the `ROOT` chip, A launching exactly
+  `x7-launch --userapp <id>`, Y keeping the focus on a card app, a folder
+  copied in appearing on the next tab entry, a shell-started box
+  blocking a second start, exit 125 reported); **AP3/B9-B17** (grants
+  and the first-start prompt: Allow writes the asked grants atomically
+  with no `.tmp` left, Cancel writes only `asked=1` and does not launch,
+  storage is RO by default and the Access choice is what reaches the
+  file, only asked permissions get switches and `network` is a note,
+  the written `root_author` is `x7-launch`'s fingerprint and stops
+  matching once the folder changes, root asks twice then the PIN wheel
+  (B there remembers `root=refused`), a revoked storage grant reaches
+  the launcher, a link at `<id>.perms` and a forged id refuse to write,
+  child mode never prompts and never grants root); **SE/C18-C24**
+  (Settings > Apps: the entry after Customization, before Security,
+  with its subtitle, the list's rows and sizes, the app page's rows in
+  order, Force stop greyed until a box runs then stopping its group and
+  removing the pid file, a built-in's "Part of X7 Game" with no
+  Uninstall, Show in child mode landing in Security > Apps, and the
+  Permissions page agreeing with the prompt's rows); and **ST/D25-D29**
+  (the size walk's allocated bytes for both `apps/<id>` and
+  `appdata/<id>`, Clear data removing only the data folder, remaking
+  it and leaving a link into `/boot` untouched, Uninstall with "Also
+  delete its data" ticked removing the app, its `.perms` and its data
+  then rescanning — Cancel leaving everything, the safe walker refusing
+  a link at the folder and a folder on another device, and a
+  shell-started app's Force stop reaching its group with SIGTERM and
+  removing the pid file; the SIGKILL-after-3 s half needs a real clock
+  and is noted as phase E in the scenario); then `views.sh`,
+  `battery.sh`, `hide.sh` and `g4pages.sh`. Every part runs
+  unconditionally: a checker fails when a run it expects is missing.
+  `pgcheck2.py` checks the AP2/AP3/SE/ST snapshots and run logs (the
+  `.perms` files, the launched-x7-launch arguments, the
+  `appsize`/`clear`/`uninstall` lines) alongside the rest.
 - `views.sh` — the Games tab's views (Customization: Systems view, Games
   view), sourced by `pages.sh` or run alone: both lists in both themes and
   in German and Japanese, the buttons in list mode (moves, L2/R2 jumps, the

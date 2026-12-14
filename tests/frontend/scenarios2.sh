@@ -37,7 +37,7 @@ run2() {
 # every main page and panel, in both themes: the same keys, the names
 # differ (@ is L- or D-)
 TOUR_GAMES='w300,s@home,X,w300,s@opt-home,B,w100,ST,w100,s@search,B,w300,A,w1300,s@game,R2,w100,s@badge,w900,X,w300,s@opt-game,D,D,D,A,w200,s@colour,B,w200,X,w300,D,D,D,D,A,w300,s@delete,B,w300,B,w300,B,w1500,s@home2,'
-TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,D,A,w500,s@display,D,D,D,D,w500,s@display-end,B,w500,D,D,D,D,A,w500,s@system,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,R,w100,s@reset-sel,B,w500,B,w500,D,A,w500,s@about,D,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
+TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,D,A,w500,s@display,D,D,D,D,w500,s@display-end,B,w500,D,D,D,D,D,A,w500,s@system,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,R,w100,s@reset-sel,B,w500,B,w500,D,A,w500,s@about,D,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
 echo "== T: the tours, light and dark =="
 fresh
 cfg_add dev_options=1
@@ -123,7 +123,7 @@ run2 b8 "$DISP,D,R,R,R,R,R,R,w100,sB-15-asked-80,Wconsume,w300,Wstate=brightness
 cp "$PGROOT/run/x7-display.req" "$LOG/b8.req"
 # the same after Reset all settings (it asks 153 by request)
 fresh; state brightness=132 dim_after_s=60 off_after_s=0 dimmed=0
-run2 b9 "R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500,D,D,A,w500,R,A,w500,Wconsume,B,w500,U,U,U,U,A,w500,Wstate=brightness=108;dim_after_s=60;off_after_s=0;dimmed=0,w600,D,w100,sB-18-fn-vol-40-after-reset,q"
+run2 b9 "R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,A,w500,R,A,w500,Wconsume,B,w500,U,U,U,U,U,A,w500,Wstate=brightness=108;dim_after_s=60;off_after_s=0;dimmed=0,w600,D,w100,sB-18-fn-vol-40-after-reset,q"
 
 # ------------------------------------------------------- M: Reduce motion
 echo "== M: Reduce motion Off, Mild, Max =="
@@ -151,7 +151,7 @@ cp "$PGROOT/$CFG" "$LOG/m9.cfg"
 
 # --------------------------------------------------------- C: the clock
 echo "== C: Time & date, the pickers, the clock file =="
-SYSTEM='R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500'
+SYSTEM='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500'
 TIME="$SYSTEM,D,A,w500"
 fresh
 # the header clock is off by default (no clock battery): on here, to see
@@ -533,9 +533,9 @@ run2 ovidle "R1,w500,R1,w600,w4000,q"
 echo "== BT: the header's battery from x7-hwmon's smoothed percent =="
 btseed() { printf '%b' "$1" >"$PGROOT/run/x7-battery.state"; }
 fresh
-run2 bt_sysfs "w1500,sBT-sysfs-86-charging,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-sysfs,q"
+run2 bt_sysfs "w1500,sBT-sysfs-86-charging,R1,w500,R1,w600,D,D,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-sysfs,q"
 fresh; btseed 'percent=63\ncharging=0\ncharger=0\npercent_raw=78\n'
-run2 bt_63 "w1500,sBT-state-63,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-state-63,q"
+run2 bt_63 "w1500,sBT-state-63,R1,w500,R1,w600,D,D,D,D,D,D,D,D,D,A,w800,D,D,D,D,D,D,D,D,w600,sBT-about-state-63,q"
 fresh; btseed 'percent=86\ncharging=1\n'
 run2 bt_86 "w1500,sBT-state-86-charging,q"
 fresh; btseed 'percent=-1\ncharging=0\n'
@@ -559,6 +559,58 @@ ap_tree() {
 		printf 'Name=%s\nOrder=%d\nExec=--app %s\n' "$n" $i "$n" >"$d/$n.app"
 		i=$((i + 10))
 	done
+}
+
+# three good card apps (one with a localised name, one with a bad icon,
+# one with a colour icon) and five malicious folders, plus a valid app
+# whose icon file is not an icon: exactly §5's AP fixture
+ap_icon_bytes() {	# ap_icon_bytes <folder>: hello's mask, color's RGB565
+	python3 -B -c '
+import sys
+sys.path.insert(0, "tools/apps")
+import x7icon
+d = sys.argv[1]
+open(d + "/hello/icon.x7i", "wb").write(
+    x7icon.encode_mask(32, 32, [255] * 1024))
+open(d + "/color-app/colour.x7c", "wb").write(
+    x7icon.encode_colour(32, 32, [0xf800] * 1024))
+open(d + "/badicon/icon.x7i", "wb").write(b"not an icon")
+' "$1"
+}
+ap_hello_tree() {
+	local d="$PGROOT/share/apps/hello"
+	mkdir -p "$d"
+	printf 'Id=hello\nName=Hello\nName.pt-BR=Olá\nVersion=1.0\nAuthor=Ann\nEntry=run.sh\nPermissions=display,input\nIcon=icon\n' >"$d/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/run.sh"
+	mkdir -p "$PGROOT/share/apps/color-app" "$PGROOT/share/apps/badicon"
+	python3 -B -c '
+import sys
+sys.path.insert(0, "tools/apps")
+import x7icon
+open(sys.argv[1] + "/hello/icon.x7i", "wb").write(
+    x7icon.encode_mask(32, 32, [255] * 1024))
+' "$PGROOT/share/apps"
+}
+ap_user_tree() {
+	local d="$PGROOT/share/apps"
+	ap_hello_tree
+	mkdir -p "$d"/{game-night,color-app,badicon,badid,bighuge,linkconf,trav,ctlkey}
+	printf 'Id=game-night\nName=Game Night\nEntry=run.sh\nRoot=ask\nPermissions=display,input,storage.games\n' >"$d/game-night/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/game-night/run.sh"
+	printf 'Id=color-app\nName=Color App\nEntry=run.sh\nIconColor=colour\n' >"$d/color-app/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/color-app/run.sh"
+	printf 'Id=badicon\nName=Bad Icon\nEntry=run.sh\nIcon=icon\n' >"$d/badicon/app.conf"
+	# the five folders the scan must refuse, each for its own reason
+	printf 'Id=other\nName=X\nEntry=run.sh\n'        >"$d/badid/app.conf"
+	{ printf 'Id=bighuge\nName=X\nEntry=run.sh\n'; head -c 9000 /dev/zero; } >"$d/bighuge/app.conf"
+	printf 'Id=trav\nName=X\nEntry=../../etc/passwd\n' >"$d/trav/app.conf"
+	ln -s hello/app.conf "$d/linkconf/app.conf"
+	printf 'Id=ctlkey\nName=X\nEntry=run.sh\nK\001ey=1\n' >"$d/ctlkey/app.conf"
+	ap_icon_bytes "$d"
+	# the phase A launch tests predate the first-start gate: hello has
+	# already been answered, so A still starts it straight away
+	mkdir -p "$PGROOT/boot/x7game/apps"
+	printf 'asked=1\n' >"$PGROOT/boot/x7game/apps/hello.perms"
 }
 for th in L D; do
 	fresh; ap_tree
@@ -588,6 +640,412 @@ fn_tree
 printf 'retroarch\n' >"$PGROOT/run/x7-emu.app"
 run2 apfn "w500,A,w1500,A,w4500,FN,!state,sAP-fn-app-menu,D,sAP-fn-app-exit,B,w100" X7FE_FAKE_GAME="$FNGAME"
 rm -rf "$PGFN"
+
+# --------------------------------------- AP2: the card apps (phase A)
+echo "== AP2: card apps in the Apps tab =="
+# A1: the order line and the five refusals; A3: Name.<lang>;
+# A4: a good/damaged/colour icon on a tile
+fresh; ap_tree; ap_user_tree
+run2 ap2order 'R1,w600,sAP2-order-grid,Y,w300,sAP2-sorted,q'
+fresh; ap_tree; ap_user_tree; cfg_add language=pt-BR
+run2 ap2lang 'R1,w600,sAP2-lang,q'
+# A2: A on a card app starts exactly "x7-launch --userapp <id>"
+fresh; ap_tree; ap_user_tree
+AP2_FAKE='printf "%s %s\n" "$0" "$*" >"'$PGROOT'/run/app2-args"; printf "%s\n" "$X7_EXTERNAL_MENU" >"'$PGROOT'/run/app2-env"; exit 0'
+run2 ap2launch 'R1,w600,Y,w400,U,w300,A,w1800,sAP2-after-launch,q' X7FE_FAKE_GAME="$AP2_FAKE"
+cp "$PGROOT/run/app2-args" "$LOG/ap2launch.args" 2>/dev/null || echo none >"$LOG/ap2launch.args"
+cp "$PGROOT/run/app2-env" "$LOG/ap2launch.env" 2>/dev/null || echo none >"$LOG/ap2launch.env"
+# A5: Y keeps the focus on a card app, not the first app sharing app.conf
+fresh; ap_tree; ap_user_tree
+run2 ap2focus 'R1,w600,Y,w400,U,L,w300,sAP2-focus-before,Y,w300,sAP2-focus-after,q'
+# A6: a folder copied in after the first scan appears on a tab entry
+fresh; ap_tree
+run2 ap2rescanref 'R1,w600,sAP2-rescan-ref,q'
+fresh; ap_tree
+( sleep 0.25; ap_hello_tree ) &
+ap2_writer=$!
+run2 ap2rescan 'w200,R1,w600,sAP2-rescan-apps,q'
+wait "$ap2_writer"
+# A7: a box started from the USB shell blocks a second start
+fresh; ap_tree; ap_user_tree
+setsid sh -c 'sleep 300 & wait' &
+ap2_box=$!
+mkdir -p "$PGROOT/proc/$ap2_box"
+printf 'x7-sandbox\n' >"$PGROOT/proc/$ap2_box/comm"
+printf 'Name:\tx7-sandbox\nState:\tS (sleeping)\nPPid:\t5555\n' >"$PGROOT/proc/$ap2_box/status"
+printf '%s\n' "$ap2_box" >"$PGROOT/run/x7-app.pid"
+AP2_BOX_FAKE='printf ran >"'$PGROOT'/run/app2-box-args"; exit 0'
+run2 ap2box 'R1,w600,Y,w400,U,w300,A,w800,sAP2-box-blocked,q' X7FE_FAKE_GAME="$AP2_BOX_FAKE" X7FE_PROC="$PGROOT/proc"
+kill -TERM -- -"$ap2_box" 2>/dev/null
+test -e "$PGROOT/run/app2-box-args" && echo ran >"$LOG/ap2box.ran" || echo not >"$LOG/ap2box.ran"
+# A8: the status reaches the toast (the exact string is phase E)
+fresh; ap_tree; ap_user_tree
+run2 ap2e125 'R1,w600,Y,w400,U,w300,A,w1800,sAP2-exit125,q' X7FE_FAKE_GAME='exit 125'
+
+# ------------------------------------- AP3: grants and the prompt (phase B)
+echo "== AP3: app permissions =="
+# four card apps: display+input, a note-only network, a storage area and a
+# Root=ask app. A headless hook (X7FE_PERM_FORCE_ID) picks which one the
+# prompt is for, so the tests do not depend on where the focus lands.
+ap_perm_tree() {
+	local d="$PGROOT/share/apps"
+	mkdir -p "$d"/hello "$d"/netapp "$d"/stor "$d"/rooter
+	printf 'Id=hello\nName=Hello\nVersion=1.0\nAuthor=Ann\nEntry=run.sh\nPermissions=display,input\n' >"$d/hello/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/hello/run.sh"
+	printf 'Id=netapp\nName=Net App\nEntry=run.sh\nPermissions=display,network\n' >"$d/netapp/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/netapp/run.sh"
+	printf 'Id=stor\nName=Storage App\nEntry=run.sh\nPermissions=storage.games\n' >"$d/stor/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/stor/run.sh"
+	printf 'Id=rooter\nName=Rooter\nAuthor=Ann\nVersion=1\nEntry=run.sh\nRoot=ask\nPermissions=display\n' >"$d/rooter/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/rooter/run.sh"
+}
+BP_FAKE='printf "%s %s\n" "$0" "$*" >>"'$PGROOT'/run/app-args"; exit 0'
+perm_perms() { cp "$PGROOT/boot/x7game/apps/$1.perms" "$LOG/$2" 2>/dev/null || echo none >"$LOG/$2"; }
+perm_args() { cp "$PGROOT/run/app-args" "$LOG/$1" 2>/dev/null || echo none >"$LOG/$1"; }
+# PIN 0000 (boot_lock=0 so the start-up lock does not get in the way)
+ap_sec_pin() {
+	local dir=$1 salt=00112233445566778899aabbccddeeff
+	mkdir -p "$dir"
+	local hash
+	hash=$(python3 -I -c 'import hashlib,sys
+print(hashlib.pbkdf2_hmac("sha256", b"0000", bytes.fromhex(sys.argv[1]), 1).hex())' "$salt")
+	printf 'version=1\npin_len=4\npin_iters=1\npin_salt=%s\npin_hash=%s\nboot_lock=0\nchild=%s\n' \
+		"$salt" "$hash" "${2:-0}" >"$dir/security"
+	chmod 600 "$dir/security"
+}
+# a local x7-launch for the frontend <-> launcher fingerprint contract
+ap_x7launch() {
+	local apxT=$PGROOT apxL=$PGROOT/x7-launch
+	local apxOVL=$REPO/br2-external/board/r36sx/overlay
+	mkdir -p "$apxT/bin" "$apxT/libexec" "$apxT/usrshare" \
+		 "$apxT/share/system/logs" "$apxT/share/appdata" \
+		 "$apxT/boot/x7game/apps"
+	cp -a "$apxT/usr/share/x7game" "$apxT/usrshare/" 2>/dev/null
+	T="$apxT" perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{/usr/share/}{\@USRSHARE\@}g;
+		s{(?<![\w./-])/share}{$T/share}g;
+		s{\@USRSHARE\@}{$T/usrshare/}g;
+		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
+		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
+	' "$apxOVL/usr/bin/x7-launch" >"$apxL"
+	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/launch-args\n' "$apxT" >"$apxT/bin/sandbox"
+	printf '#!/bin/sh\nexit 0\n' >"$apxT/bin/mountpoint"
+	printf '#!/bin/sh\nexit 1\n' >"$apxT/bin/pidof"
+	printf '#!/bin/sh\nexit 1\n' >"$apxT/libexec/x7-childmode"
+	chmod +x "$apxT/bin/"* "$apxT/libexec/"* "$apxL"
+}
+ap_launch() { # <out file>: run the local x7-launch over rooter
+	rm -f "$PGROOT/launch-args"
+	env -i PATH="$PGROOT/bin:/usr/bin:/bin" sh "$PGROOT/x7-launch" \
+	    --userapp rooter >"$LOG/$1.out" 2>&1
+	cp "$PGROOT/launch-args" "$LOG/$1" 2>/dev/null || echo none >"$LOG/$1"
+}
+# the independent Python reference of tests/boot/run-tests.sh:1490
+ap_fingerprint() { # <folder> -> stdout
+	python3 -I - "$1" <<'EOF'
+import hashlib, os, sys
+top = sys.argv[1]
+rows = []
+for d, _, files in os.walk(top):
+    for f in files:
+        p = os.path.join(d, f)
+        b = open(p, 'rb').read()
+        rows.append((os.path.relpath(p, top), b))
+lst = ''.join('%s  %d  %s\n' % (hashlib.sha256(b).hexdigest(), len(b), r)
+              for r, b in sorted(rows, key=lambda x: x[0].encode()))
+folder = hashlib.sha256(lst.encode()).hexdigest()
+fp = 'rooter\nAnn\nrun.sh\n1\n\n%s\n' % folder
+print(hashlib.sha256(fp.encode()).hexdigest())
+EOF
+}
+
+# B9: first start writes the grants atomically, no *.tmp, no asked
+fresh; ap_perm_tree
+run2 b9 'R1,w600,Y,w400,U,w300,A,w300,sPB9-prompt,A,w300,sPB9-display,D,w200,D,D,A,w2000,sPB9-launched,q' \
+	X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+perm_perms hello b9.perms
+perm_args b9.args
+ls -a "$PGROOT/boot/x7game/apps/" 2>/dev/null >"$LOG/b9.files"
+
+# B10: Cancel writes asked=1, grants nothing, does not launch; second A does
+fresh; ap_perm_tree
+run2 b10 'R1,w600,Y,w400,U,w300,A,w300,sPB10-prompt,B,w300,sPB10-cancelled,A,w2000,sPB10-second,q' \
+	X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+perm_perms hello b10.perms
+perm_args b10.args
+
+# B11: storage is RO on first grant; the choice writes RO / RW
+fresh; ap_perm_tree
+run2 b11 'R1,w600,Y,w400,U,w300,A,w300,sPB11-prompt,A,w300,sPB11-ro,D,w200,R,w300,sPB11-rw,D,D,A,w2000,q' \
+	X7FE_PERM_FORCE_ID=stor X7FE_FAKE_GAME="$BP_FAKE"
+perm_perms stor b11.perms
+
+# B12: only requested keys are listed; network is a note, not a switch
+fresh; ap_perm_tree
+run2 b12 'R1,w600,Y,w400,U,w300,A,w300,sPB12-prompt,q' X7FE_PERM_FORCE_ID=netapp
+
+# B13: the written root_author is x7-launch's fingerprint
+fresh; ap_perm_tree; ap_x7launch
+run2 b13 'R1,w600,Y,w400,U,w300,A,w300,D,w200,A,w300,sPB13-confirm,R,w200,A,w300,sPB13-confirm2,R,w200,A,w600,sPB13-root,q' \
+	X7FE_PERM_FORCE_ID=rooter
+perm_perms rooter b13.perms
+ap_fingerprint "$PGROOT/share/apps/rooter" >"$LOG/b13.expected"
+ap_launch b13.launchargs
+echo 'helper v2' >"$PGROOT/share/apps/rooter/run.sh"
+ap_launch b13.changedargs
+ap_fingerprint "$PGROOT/share/apps/rooter" >"$LOG/b13.changed"
+
+# B14: root asks twice and the PIN wheel comes up (B on it = refused)
+fresh; ap_perm_tree; ap_sec_pin "$PGROOT/s14sec" 0
+run2 b14 'R1,w600,Y,w400,U,w300,A,w300,D,w200,A,w300,sPB14-confirm,R,w200,A,w300,sPB14-wheel,U,A,U,A,U,A,U,A,w600,sPB14-root,q' \
+	X7FE_PERM_FORCE_ID=rooter X7FE_SEC_DIR="$PGROOT/s14sec"
+perm_perms rooter b14.perms
+fresh; ap_perm_tree; ap_sec_pin "$PGROOT/s14bsec" 0
+run2 b14b 'R1,w600,Y,w400,U,w300,A,w300,D,w200,A,w300,R,w200,A,w300,B,w300,sPB14b-refused,q' \
+	X7FE_PERM_FORCE_ID=rooter X7FE_SEC_DIR="$PGROOT/s14bsec"
+perm_perms rooter b14b.perms
+
+# B15: a revoked storage grant reaches the launcher
+fresh; ap_perm_tree; ap_x7launch
+run2 b15grant 'R1,w600,Y,w400,U,w300,A,w300,A,w300,D,w200,R,w300,D,D,A,w2000,q' \
+	X7FE_PERM_FORCE_ID=stor X7FE_FAKE_GAME="$BP_FAKE" X7FE_PERM_FORCE_PROMPT=1
+# the second prompt: turn storage back off
+run2 b15 'R1,w600,Y,w400,U,w300,A,w300,A,w300,D,D,A,w2000,q' \
+	X7FE_PERM_FORCE_ID=stor X7FE_FAKE_GAME="$BP_FAKE" X7FE_PERM_FORCE_PROMPT=1
+perm_perms stor b15.perms
+ap_launch b15.launchargs
+
+# B16: a link at <id>.perms and a forged id both refuse to write
+fresh; ap_perm_tree
+mkdir -p "$PGROOT/boot/x7game/apps"
+printf 'keep\n' >"$PGROOT/boot/x7game/outside"
+ln -s "$PGROOT/boot/x7game/outside" "$PGROOT/boot/x7game/apps/hello.perms"
+run2 b16 'R1,w600,Y,w400,U,w300,A,w300,A,w300,q' \
+	X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+cp "$PGROOT/boot/x7game/outside" "$LOG/b16.outside" 2>/dev/null
+readlink "$PGROOT/boot/x7game/apps/hello.perms" >"$LOG/b16.link" 2>/dev/null
+fresh; ap_perm_tree
+run2 b16forged 'R1,w600,Y,w400,U,w300,A,w600,q' X7FE_PERM_FORCE_ID=../evil
+find "$PGROOT/boot/x7game" -maxdepth 3 -type f 2>/dev/null | sed "s|$PGROOT||" | sort >"$LOG/b16.tree"
+
+# B17: child mode never prompts and never grants root
+fresh; ap_perm_tree; ap_sec_pin "$PGROOT/s17sec" 1
+run2 b17 'R1,w600,Y,w400,U,w300,A,w2000,sPB17-launched,q' \
+	X7FE_PERM_FORCE_ID=rooter X7FE_SEC_DIR="$PGROOT/s17sec" X7FE_FAKE_GAME="$BP_FAKE"
+perm_perms rooter b17.perms
+perm_args b17.args
+
+# ------------------------------------- SE: Settings > Apps (phase C)
+echo "== SE: Settings > Apps =="
+# two built-ins (Order 10/20) and two card apps (ORDER_NONE, sorted by name:
+# Game Night then Hello). The perms files say the first-start prompt was
+# answered, so Open starts straight through the gate.
+ap_apps_page_tree() {
+	local d="$PGROOT/usr/share/x7game/apps" u="$PGROOT/share/apps"
+
+	mkdir -p "$d"
+	cp "$APPSRC/retroarch.app" "$APPSRC/pcsx4all.app" "$d/"
+	mkdir -p "$u/hello" "$u/game-night"
+	printf 'Id=hello\nName=Hello\nVersion=1.0\nAuthor=Ann\nDescription=A tiny app.\nEntry=run.sh\nPermissions=display,input\n' >"$u/hello/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$u/hello/run.sh"
+	printf 'Id=game-night\nName=Game Night\nEntry=run.sh\nRoot=ask\nPermissions=display,input,storage.games\n' >"$u/game-night/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$u/game-night/run.sh"
+	mkdir -p "$PGROOT/boot/x7game/apps"
+	printf 'asked=1\n' >"$PGROOT/boot/x7game/apps/hello.perms"
+	printf 'asked=1\n' >"$PGROOT/boot/x7game/apps/game-night.perms"
+}
+SE_NAV='R1,w600,R1,w600,D,D,D,D,D,D,w300'
+
+# C18: the entry's place (after Customization, before Security) and subtitle
+fresh; ap_tree
+run2 se18 "$SE_NAV,sSE18-settings,q"
+
+# C19: the list: built-ins first, each name, "Version · Author", size
+fresh; ap_apps_page_tree
+run2 se19 "$SE_NAV,A,w500,sSE19-list,q"
+
+# C20: A opens the app page: icon, Version, Author, Description
+fresh; ap_apps_page_tree
+run2 se20 "$SE_NAV,A,w300,D,D,D,A,w600,sSE20-app,q"
+
+# C21: Force stop greyed until a box runs, then A stops the group
+fresh; ap_apps_page_tree
+run2 se21off "$SE_NAV,A,w300,D,D,D,A,w300,sSE21-off,q"
+fresh; ap_apps_page_tree
+sleep 300 &			# comm is not a box name: end_orphans leaves it
+se21box=$!
+mkdir -p "$PGROOT/proc/$se21box"
+printf 'sleeper\n' >"$PGROOT/proc/$se21box/comm"
+printf '/share/apps/hello/run.sh\n' >"$PGROOT/proc/$se21box/cmdline"
+printf '%s\n' "$se21box" >"$PGROOT/run/x7-app.pid"
+run2 se21on "$SE_NAV,A,w300,D,D,D,A,w300,D,A,w300,sSE21-stopped,q" \
+	X7FE_PROC="$PGROOT/proc"
+test -e "$PGROOT/run/x7-app.pid" && echo present >"$LOG/se21.pidfile" || \
+	echo gone >"$LOG/se21.pidfile"
+kill -TERM -- -"$se21box" 2>/dev/null
+
+# C22: a built-in shows "Part of X7 Game" and no Uninstall row
+fresh; ap_apps_page_tree
+run2 se22 "$SE_NAV,A,w300,A,w600,sSE22-builtin,q"
+
+# C23: Show in child mode states the rule and lands in Security > Apps
+fresh; ap_apps_page_tree
+run2 se23 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,D,D,A,w600,sSE23-child,q"
+
+# C24: Permissions opens B's page; the Apps-tab prompt agrees on the rows
+fresh; ap_apps_page_tree
+run2 se24 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,A,w600,sSE24-perms,q"
+fresh; ap_perm_tree
+run2 se24prompt 'R1,w600,Y,w400,U,w300,A,w300,sSE24-prompt,q' \
+	X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+
+# ----------------------- ST: storage, Clear data, Uninstall (phase D)
+echo "== ST: storage, Clear data and Uninstall =="
+
+# allocated bytes of the plain files under a folder, as the C walker counts
+# them (st_blocks * 512, never below st_size)
+ap_alloc() { find "$1" -type f -printf '%b\n' |
+	awk '{ s += $1 * 512 } END { printf "%d", s + 0 }'; }
+st_mark() { printf '%s\n' "$2" >"$LOG/$1"; }
+
+# D25: the app page shows both apps/<id> and appdata/<id>, with real sizes
+ap_size_tree() {
+	ap_apps_page_tree
+	local f
+	mkdir -p "$PGROOT/share/appdata/hello"
+	for f in x y z; do head -c 4096 /dev/zero >"$PGROOT/share/apps/hello/$f"; done
+	for f in a b c; do head -c 4096 /dev/zero >"$PGROOT/share/appdata/hello/$f"; done
+}
+fresh; ap_size_tree
+run2 st25 "$SE_NAV,A,w300,D,D,D,A,w1000,sST25-sizes,q"
+{
+	ap_alloc "$PGROOT/share/apps/hello"
+	printf '\n'
+	ap_alloc "$PGROOT/share/appdata/hello"
+	printf '\n'
+} >"$LOG/st25.expected"
+
+# D26: Clear data removes appdata/<id> only, makes the folder again and
+# leaves a symlink into /boot (and /boot itself) untouched
+fresh; ap_apps_page_tree
+mkdir -p "$PGROOT/share/appdata/hello/sub"
+printf 'save' >"$PGROOT/share/appdata/hello/save.dat"
+printf 'save' >"$PGROOT/share/appdata/hello/sub/nested"
+printf 'marker' >"$PGROOT/boot/st26-marker"
+ln -s "$PGROOT/boot" "$PGROOT/share/appdata/hello/link"
+run2 st26 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,A,w100,R,w100,sST26-confirm,A,w1000,sST26-cleared,q"
+for what in 'dir:-d' 'link:-L' 'save:-e' 'nested:-e' 'boot:-e' 'app:-e'; do
+	n=${what%%:*}; t=${what#*:}
+	case $n in
+	dir)   p="$PGROOT/share/appdata/hello" ;;
+	link)  p="$PGROOT/share/appdata/hello/link" ;;
+	save)  p="$PGROOT/share/appdata/hello/save.dat" ;;
+	nested) p="$PGROOT/share/appdata/hello/sub/nested" ;;
+	boot)  p="$PGROOT/boot/st26-marker" ;;
+	app)   p="$PGROOT/share/apps/hello/app.conf" ;;
+	esac
+	if [ "$t" = -L ]; then
+		[ -L "$p" ] && echo kept || echo gone
+	elif [ "$t" = -d ]; then
+		[ -d "$p" ] && echo kept || echo gone
+	else
+		[ -e "$p" ] && echo kept || echo gone
+	fi >"$LOG/st26.$n"
+done
+
+# D27: Uninstall with "Also delete its data" ticked: the app folder, its
+# .perms and (tick) the data folder go; the Apps tab rescans in one run
+fresh; ap_apps_page_tree
+mkdir -p "$PGROOT/share/appdata/hello"
+printf 'save' >"$PGROOT/share/appdata/hello/save.dat"
+run2 st27 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,D,A,w300,sST27-confirm,A,D,R,A,w1000,sST27-done,L1,w500,sST27-tab,q"
+for what in 'app:$PGROOT/share/apps/hello' \
+	    'perms:$PGROOT/boot/x7game/apps/hello.perms' \
+	    'data:$PGROOT/share/appdata/hello/save.dat'; do
+	n=${what%%:*}; p=${what#*:}
+	if [ -e "$p" ]; then st_mark "st27.$n" kept; else st_mark "st27.$n" gone; fi
+done
+# Cancel leaves everything alone
+fresh; ap_apps_page_tree
+run2 st27cancel "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,D,A,w300,B,w500,sST27-cancel,q"
+if [ -e "$PGROOT/share/apps/hello/app.conf" ]; then
+	st_mark st27cancel.app kept
+else
+	st_mark st27cancel.app gone
+fi
+
+# D28: the safe walker refuses a link at the folder and a folder on another
+# device; in both cases the target stays exactly as it was
+fresh; ap_apps_page_tree
+mkdir -p "$PGROOT/keepdata"
+printf 'save' >"$PGROOT/keepdata/save.dat"
+mkdir -p "$PGROOT/share/appdata"
+ln -s "$PGROOT/keepdata" "$PGROOT/share/appdata/hello"
+run2 st28link "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,A,R,A,w1000,sST28link-refused,q"
+if [ -L "$PGROOT/share/appdata/hello" ]; then
+	st_mark st28link.link kept
+else
+	st_mark st28link.link gone
+fi
+if [ -e "$PGROOT/keepdata/save.dat" ]; then
+	st_mark st28link.target kept
+else
+	st_mark st28link.target gone
+fi
+# the parent is a link to a folder on another device: lstat's st_dev differs
+fresh; ap_apps_page_tree
+mkdir -p "$PGROOT/other-appdata/hello"
+printf 'save' >"$PGROOT/other-appdata/hello/save.dat"
+rm -rf "$PGROOT/share/appdata"
+ln -s "$PGROOT/other-appdata" "$PGROOT/share/appdata"
+run2 st28dev "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,A,R,A,w1000,sST28dev-refused,q"
+if [ -e "$PGROOT/other-appdata/hello/save.dat" ]; then
+	st_mark st28dev.target kept
+else
+	st_mark st28dev.target gone
+fi
+
+# D29: a fake app started from the shell ignores SIGTERM; Force stop sends
+# SIGTERM to its group, then SIGKILL after the grace, and removes the pid
+# file. The headless clock now advances in app_force_stop's wait, so both
+# signals can be proved here.
+fresh; ap_apps_page_tree
+cat >"$PGROOT/run/st29app.sh" <<EOF
+trap 'printf term >"$PGROOT/run/st29.sigterm"' TERM
+while :; do sleep 300; done
+EOF
+setsid sh "$PGROOT/run/st29app.sh" &
+st29box=$!
+mkdir -p "$PGROOT/proc/$st29box"
+printf 'sleeper\n' >"$PGROOT/proc/$st29box/comm"
+printf '/share/apps/hello/run.sh\n' >"$PGROOT/proc/$st29box/cmdline"
+printf '%s\n' "$st29box" >"$PGROOT/run/x7-app.pid"
+run2 st29 "$SE_NAV,A,w300,D,D,D,A,w300,D,A,w1000,sST29-stopped,q" \
+	X7FE_PROC="$PGROOT/proc"
+# the box ignored TERM and loops for ever: only the frontend's SIGKILL
+# can have ended it. A zombie still answers kill -0, so count it gone.
+if kill -0 "$st29box" 2>/dev/null &&
+   ! grep -q '^State:.*Z' /proc/"$st29box"/status 2>/dev/null; then
+	st_mark st29.killing alive
+else
+	st_mark st29.killing killed
+fi
+kill -KILL -- -"$st29box" 2>/dev/null
+kill -KILL "$st29box" 2>/dev/null
+if [ -e "$PGROOT/run/x7-app.pid" ]; then
+	st_mark st29.pidfile present
+else
+	st_mark st29.pidfile gone
+fi
+if [ -e "$PGROOT/run/st29.sigterm" ]; then
+	st_mark st29.sigterm sent
+else
+	st_mark st29.sigterm none
+fi
 
 # ------------------------------------- MD: Material (Android 5 to 11)
 echo "== MD: Material motion: curves, ripple, lift, toast corners =="
@@ -894,13 +1352,13 @@ run2 sh_motion "$DISP,$STATE5,D,D,D,D,w300,L,w600,sSH-motion-max,q"
 cp "$PGROOT/$CFG" "$LOG/sh_motion.cfg"
 # a toggle and a chevron row (the System page), the Customization choice
 fresh
-run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500,w300,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,A,w500,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
+run2 sh_other "R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500,w300,D,A,w500,D,D,w300,sSH-toggle,B,w600,B,w600,U,U,U,A,w500,A,w500,w300,sSH-custom,R,w300,sSH-custom-r,q"
 cp "$PGROOT/$CFG" "$LOG/sh_other.cfg"
 
 # ---------------------------------------------- EG: About's Easter egg
 echo "== EG: the R36S on About =="
 # About > X7 Game version, five times
-EGG='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,D,w300,A,A,A,A,A,w700'
+EGG='R1,w500,R1,w600,D,D,D,D,D,D,D,D,D,A,w600,D,D,D,w300,A,A,A,A,A,w700'
 for th in light dark; do
 	fresh
 	[ $th = dark ] && cfg_add theme=dark

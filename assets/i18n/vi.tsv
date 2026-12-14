@@ -1,5 +1,7 @@
 # Vietnamese (Tiếng Việt) - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) sẽ bị xóa khỏi %s. Không thể hoàn tác.
 "%s" is there already. Replace it?	"%s" đã có sẵn. Thay thế?
@@ -697,3 +699,49 @@ Year	Năm
 Yellow	Vàng
 Yes	Có
 You are now %d steps away from being a developer	Bạn còn %d bước nữa là trở thành nhà phát triển
+%s wants full control of this console.	%s muốn toàn quyền điều khiển máy này.
+Access	Truy cập
+All of this app's saved data goes. The app itself stays. This cannot be undone.	Toàn bộ dữ liệu đã lưu của ứng dụng này sẽ bị xóa. Ứng dụng vẫn còn. Không thể hoàn tác.
+Allow	Cho phép
+Also delete its data	Xóa luôn dữ liệu của nó
+App size	Kích thước ứng dụng
+App uninstalled	Đã gỡ ứng dụng
+Built-in and card apps	Ứng dụng tích hợp và ứng dụng trên thẻ
+Calculating…	Đang tính…
+Change brightness and volume	Đổi độ sáng và âm lượng
+Choose what this app may do.	Chọn những gì ứng dụng này được làm.
+Clear data	Xóa dữ liệu
+Clear data?	Xóa dữ liệu?
+Could not uninstall the app	Không gỡ được ứng dụng
+Data cleared: %s freed	Đã xóa dữ liệu: giải phóng %s
+Data size	Kích thước dữ liệu
+Draw on the screen	Vẽ trên màn hình
+Force stop	Buộc dừng
+Full control of the console	Toàn quyền điều khiển máy
+Full control: granted	Toàn quyền: đã cấp
+Full control: refused	Toàn quyền: bị từ chối
+Grant full control…	Cấp toàn quyền…
+It can change your PIN, your settings and the console's own software.	Nó có thể đổi PIN, cài đặt và phần mềm của chính máy.
+It can read, change or delete every file: your games, saves, music, photos.	Nó có thể đọc, đổi hoặc xóa mọi tệp: trò chơi, bản lưu, nhạc, ảnh của bạn.
+More than %s	Hơn %s
+No network: this console has none.	Không có mạng: máy này không có.
+Not in effect: the app changed	Không hiệu lực: ứng dụng đã thay đổi
+Not offered: an app runs only while it is on the screen.	Không hỗ trợ: ứng dụng chỉ chạy khi đang ở trên màn hình.
+Only give this to an app you trust completely. It is not checked by X7 Game.	Chỉ cấp điều này cho ứng dụng bạn hoàn toàn tin tưởng. X7 Game không kiểm tra nó.
+Part of X7 Game	Một phần của X7 Game
+Permissions	Quyền
+Photos and screenshots	Ảnh và ảnh chụp màn hình
+Play sound	Phát âm thanh
+Read and write	Đọc và ghi
+Read only	Chỉ đọc
+Running	Đang chạy
+Saves and save states	Bản lưu và trạng thái lưu
+Show in child mode	Hiện trong chế độ trẻ em
+Stop the app first	Dừng ứng dụng trước
+Storage & cache	Lưu trữ và bộ đệm
+The rest of the card	Phần còn lại của thẻ
+Uninstall	Gỡ cài đặt
+Uninstall %s?	Gỡ %s?
+Use the buttons	Dùng các nút
+Videos	Video
+Your games	Trò chơi của bạn

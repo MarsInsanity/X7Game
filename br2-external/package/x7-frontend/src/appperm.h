@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * appperm - the grants a user gave a card app, and the two places they are
+ * asked for: the Apps tab's first-start prompt and Settings > Apps >
+ * Permissions (docs/APP-PLATFORM.md 2.5/2.6).
+ *
+ * The file /boot/x7game/apps/<id>.perms is the one x7-launch reads. Its
+ * keys are exactly the ones ua_grants() knows, plus two of the frontend's
+ * own that the launcher ignores: asked (the prompt was answered "no") and
+ * root_at (when full control was granted). Writing is read-modify-write:
+ * the caller loads the whole file, changes the fields it owns and writes
+ * the whole file back, so one switch never drops the others. A switch that
+ * is off has no key at all - absence is what ua_grants() calls "no grant".
+ */
+#ifndef X7_APPPERM_H
+#define X7_APPPERM_H
+
+#include "nav.h"
+#include "wlist.h"
+
+#define PERMS_DIR	"/boot/x7game/apps"
+
+/* the keys a manifest can ask for, in the order they are shown */
+enum {
+	AP_GAMES, AP_SAVES, AP_PHOTOS, AP_MUSIC, AP_VIDEO, AP_BOOKS, AP_OTHER,
+	AP_DISPLAY, AP_INPUT, AP_AUDIO, AP_SETTINGS,
+	AP_ROOT,
+	AP_NETWORK, AP_BACKGROUND,
+	AP_NKINDS
+};
+
+/* what the manifest asked for (the row builder never offers more) */
+struct ua_perms {
+	unsigned char asked[AP_NKINDS];
+	int n;			/* how many of them, for the headless row dump */
+};
+
+/* what ua_grants() reads, plus the frontend's two own keys */
+struct appperm {
+	int root;		/* 0 absent, 1 granted, 2 refused */
+	char root_author[65];	/* 64 lowercase hex, or empty */
+	char root_at[32];	/* ISO minute, display only */
+	char storage[7][3];	/* "", "ro" or "rw" */
+	int display, input, audio, settings;
+	int asked;		/* 1: the first-start prompt was answered "no" */
+};
+
+/* the manifest fields the fingerprint hashes, read on demand */
+struct ua_conf {
+	char id[32], author[64], entry[120], ver[32];
+	char args[4][257];
+	int nargs;
+	char perms[256];	/* raw Permissions, for the notes too */
+	int root_ask;
+};
+
+/* read/write the whole grant file: 0 ok, -1 none/unreadable/refused.
+ * appperm_write() re-checks the id, refuses a link and uses bootfile_write(). */
+int  appperm_read(const char *id, struct appperm *g);
+int  appperm_write(const char *id, const struct appperm *g);
+/* the two halves together: the file's grants and the manifest's request */
+int  appperm_load(const char *id, struct appperm *g, struct ua_perms *asked);
+/* read one app.conf's fingerprint fields (0 ok) */
+int  appperm_conf(const char *id, struct ua_conf *c);
+/* byte-identical to x7-launch's fp and tests/boot/run-tests.sh's Python:
+ * sha256(Id\nAuthor\nEntry\nVersion\nArgs\n<folder digest>\n), lowercase.
+ * 0 ok, -1 the folder could not be checked (then root is not in effect). */
+int  appperm_fingerprint(char out[65], const char *id,
+			 const struct ua_conf *c);
+
+/* the one row builder both hosts use; ids are PERM_BASE + the perm index,
+ * with the storage choosers at PERM_BASE + 100 + the index. editable adds
+ * the root warning and leaves the switches live (the modal); when it is 0
+ * the rows are read-only notes (child mode). */
+#define PERM_BASE	100
+void appperm_rows(struct wlist *l, const char *id, int editable);
+
+/* the Apps-tab prompt, owned here and hosted by apps.c:
+ * gate returns 1 to start the app, 0 when it put the prompt up */
+int  appperm_gate(const char *id);
+int  appperm_modal_open(void);
+int  appperm_modal_mode(void);	/* 3 while the prompt is up */
+void appperm_modal_draw(void);
+int  appperm_modal_key(int k);
+
+/* Settings > Apps > Permissions, pushed by phase C's app page: set the id
+ * first (nav_push() takes no context), then nav_push(&pd_app_perms, NULL). */
+void appperm_page_set(const char *id);
+extern const struct page_def pd_app_perms;
+
+#endif

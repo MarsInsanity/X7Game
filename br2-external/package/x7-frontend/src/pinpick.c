@@ -541,7 +541,8 @@ void pinpick_lock_start(int mode, pp_done done, void *ctx)
 	ndig = sec_pin_len();	/* every lock mode has a PIN set */
 	clear_digits();
 	trace("lock %s", mode == PP_LOCK_BOOT ? "boot"
-			 : mode == PP_LOCK_PLAY ? "play" : "child");
+			 : mode == PP_LOCK_PLAY ? "play"
+			 : mode == PP_LOCK_CHILD ? "child" : "confirm");
 	if (unreadable_lock())
 		trace("lock: the security file could not be read");
 }
@@ -588,7 +589,9 @@ static void lock_enter(void)
 		trace("new day");
 		lock_finish(1);
 	} else {
-		lock_finish(1);	/* leaving child mode */
+		/* leaving child mode, or confirming a grant: the wheel's
+		 * only job was to prove a parent is present */
+		lock_finish(1);
 	}
 }
 
@@ -607,7 +610,8 @@ void pinpick_lock_key(int k)
 	case K_B:
 		if (field > 0) {
 			field--;
-		} else if (lockmode == PP_LOCK_CHILD) {
+		} else if (lockmode == PP_LOCK_CHILD ||
+			   lockmode == PP_LOCK_CONFIRM) {
 			lock_finish(0);
 		}
 		/* the boot and play locks have nothing behind: B stays */

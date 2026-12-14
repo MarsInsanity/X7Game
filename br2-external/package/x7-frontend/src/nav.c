@@ -430,6 +430,8 @@ static void switch_tab(int to, int dir)
 		if (from == TAB_SETTINGS)
 			leave_all();
 		tab = to;
+		if (to == TAB_APPS)
+			apps_init();	/* a folder copied onto the card */
 		if (to == TAB_SETTINGS) {
 			ensure_root();
 			page_build(top_page());
@@ -455,6 +457,8 @@ static void switch_tab(int to, int dir)
 	if (from == TAB_SETTINGS)
 		leave_all();
 	tab = to;
+	if (to == TAB_APPS)
+		apps_init();	/* a folder copied onto the card */
 	if (to == TAB_SETTINGS) {
 		ensure_root();
 		page_build(top_page());

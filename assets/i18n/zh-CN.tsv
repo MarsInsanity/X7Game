@@ -1,5 +1,7 @@
 # Chinese (Simplified) - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	“%s”（%s）将从%s中删除。此操作无法撤消。
 "%s" is there already. Replace it?	"%s" 已存在。要替换吗？
@@ -697,3 +699,49 @@ Could not save (quick save)	无法保存（快速存档）
 Could not save to slot %d	无法保存到存档位 %d
 Saved (quick save)	已保存（快速存档）
 Saved to slot %d	已保存到存档位 %d
+%s wants full control of this console.	%s 想要完全控制此主机。
+Access	访问
+All of this app's saved data goes. The app itself stays. This cannot be undone.	此应用保存的所有数据都会被删除。应用本身会保留。此操作无法撤销。
+Allow	允许
+Also delete its data	也删除其数据
+App size	应用大小
+App uninstalled	应用已卸载
+Built-in and card apps	内置应用和存储卡应用
+Calculating…	正在计算…
+Change brightness and volume	更改亮度和音量
+Choose what this app may do.	选择此应用可以进行的操作。
+Clear data	清除数据
+Clear data?	清除数据？
+Could not uninstall the app	无法移除应用
+Data cleared: %s freed	数据已清除：释放 %s
+Data size	数据大小
+Draw on the screen	在屏幕上画
+Force stop	强制停止
+Full control of the console	完全控制主机
+Full control: granted	完全控制：已允许
+Full control: refused	完全控制：已拒绝
+Grant full control…	允许完全控制…
+It can change your PIN, your settings and the console's own software.	它可以更改你的 PIN、你的设置和主机自身的软件。
+It can read, change or delete every file: your games, saves, music, photos.	它可以读取、更改或删除所有文件：你的游戏、存档、音乐、照片。
+More than %s	%s 以上
+No network: this console has none.	无连接：此主机没有。
+Not in effect: the app changed	未生效：应用已更改
+Not offered: an app runs only while it is on the screen.	不提供：应用仅在屏幕上时运行。
+Only give this to an app you trust completely. It is not checked by X7 Game.	只将此许可给你完全信任的应用。X7 Game 不会检查它。
+Part of X7 Game	X7 Game 的一部分
+Permissions	权限
+Photos and screenshots	照片和截图
+Play sound	发出声音
+Read and write	读写
+Read only	只读
+Running	运行中
+Saves and save states	存档和即时存档
+Show in child mode	在儿童模式下显示
+Stop the app first	请先停止应用
+Storage & cache	存储和缓存
+The rest of the card	存储卡的其余部分
+Uninstall	卸载
+Uninstall %s?	卸载 %s？
+Use the buttons	使用按键
+Videos	视频
+Your games	你的游戏

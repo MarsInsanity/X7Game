@@ -1,5 +1,7 @@
 # Montenegrin (Crnogorski) - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) se uklanja iz %s. Ovo se ne može poništiti.
 "%s" is there already. Replace it?	"%s" već postoji. Zamijeniti?
@@ -697,3 +699,49 @@ Year	Godina
 Yellow	Žuta
 Yes	Da
 You are now %d steps away from being a developer	Sada si %d korak do toga da postaneš programer | Sada si %d koraka do toga da postaneš programer | Sada si %d koraka do toga da postaneš programer
+%s wants full control of this console.	%s traži punu kontrolu nad ovom konzolom.
+Access	Pristup
+All of this app's saved data goes. The app itself stays. This cannot be undone.	Svi sačuvani podaci ove aplikacije se brišu. Aplikacija ostaje. Ovo se ne može poništiti.
+Allow	Dozvoli
+Also delete its data	Obriši i njene podatke
+App size	Veličina aplikacije
+App uninstalled	Aplikacija deinstalirana
+Built-in and card apps	Ugrađene aplikacije i aplikacije s kartice
+Calculating…	Računanje…
+Change brightness and volume	Promijeni osvjetljenje i jačinu zvuka
+Choose what this app may do.	Izaberi šta ova aplikacija smije da radi.
+Clear data	Obriši podatke
+Clear data?	Obrisati podatke?
+Could not uninstall the app	Nije moguće deinstalirati aplikaciju
+Data cleared: %s freed	Podaci obrisani: oslobođeno %s
+Data size	Veličina podataka
+Draw on the screen	Crtaj po ekranu
+Force stop	Prinudno zaustavi
+Full control of the console	Puna kontrola nad konzolom
+Full control: granted	Puna kontrola: odobrena
+Full control: refused	Puna kontrola: odbijena
+Grant full control…	Daj punu kontrolu…
+It can change your PIN, your settings and the console's own software.	Može da promijeni tvoj PIN, tvoja podešavanja i softver same konzole.
+It can read, change or delete every file: your games, saves, music, photos.	Može da čita, mijenja ili briše svaki fajl: tvoje igre, čuvanja, muziku, fotografije.
+More than %s	Više od %s
+No network: this console has none.	Nema mreže: ova konzola je nema.
+Not in effect: the app changed	Nije na snazi: aplikacija se promijenila
+Not offered: an app runs only while it is on the screen.	Nije ponuđeno: aplikacija radi samo dok je na ekranu.
+Only give this to an app you trust completely. It is not checked by X7 Game.	Daj ovo samo aplikaciji kojoj potpuno vjeruješ. X7 Game je ne provjerava.
+Part of X7 Game	Dio X7 Game
+Permissions	Dozvole
+Photos and screenshots	Fotografije i snimci ekrana
+Play sound	Puštaj zvuk
+Read and write	Čitanje i pisanje
+Read only	Samo čitanje
+Running	Radi
+Saves and save states	Čuvanja i sačuvana stanja
+Show in child mode	Prikaži u dječjem režimu
+Stop the app first	Prvo zaustavi aplikaciju
+Storage & cache	Skladište i keš
+The rest of the card	Ostatak kartice
+Uninstall	Deinstaliraj
+Uninstall %s?	Deinstalirati %s?
+Use the buttons	Koristi dugmad
+Videos	Video
+Your games	Tvoje igre

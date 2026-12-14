@@ -8,6 +8,7 @@
 #include <stdio.h>
 
 #include "about.h"
+#include "appspage.h"
 #include "batpage.h"
 #include "custpage.h"
 #include "dispage.h"
@@ -26,7 +27,7 @@
 /* ------------------------------------------------------ the list */
 
 enum { E_BATTERY = 1, E_STORAGE, E_MEMORY, E_DISPLAY, E_SOUND, E_CUSTOM,
-       E_SECURITY, E_SYSTEM, E_ABOUT };
+       E_APPS, E_SECURITY, E_SYSTEM, E_ABOUT };
 
 /* "<N>% used - <X> free" of X7DATA, read now */
 static void storage_sub(char *dst, size_t n)
@@ -66,6 +67,11 @@ static void settings_build(struct page *p)
 		 T("Button sounds and their volume"));
 	wl_entry(&p->wl, E_CUSTOM, ICON_PALETTE, T("Customization"),
 		 T("Cartridge colors"));
+	/* the owner's order: apps are content, Security is the device.
+	 * ICON_APPS/ICON_ROOT have no baked mask (no design document), so
+	 * ICON_SYSTEM stands in until one exists, as Memory already does */
+	wl_entry(&p->wl, E_APPS, ICON_SYSTEM, T("Apps"),
+		 T("Built-in and card apps"));
 	wl_entry(&p->wl, E_SECURITY, ICON_SECURITY, T("Security"),
 		 T("Device lock, child mode"));
 	wl_entry(&p->wl, E_SYSTEM, ICON_SYSTEM, T("System"),
@@ -85,6 +91,12 @@ static void settings_build(struct page *p)
 				about = i;
 		fprintf(stderr, "x7fe: settings Storage=%s About=%s\n",
 			p->wl.rows[1].sub, p->wl.rows[about].sub);
+		/* every row's place, id and subtitle: the Settings > Apps
+		 * entry's position and its subtitle (phase C, check C18) */
+		for (i = 0; i < p->wl.n; i++)
+			fprintf(stderr, "x7fe: settings row %d: %d|%s|%s\n", i,
+				p->wl.rows[i].id, p->wl.rows[i].title,
+				p->wl.rows[i].sub);
 	}
 #endif
 }
@@ -106,6 +118,9 @@ static void settings_act(struct page *p, int ev, int id)
 		break;
 	case E_CUSTOM:
 		nav_push(&pd_custom, NULL);
+		break;
+	case E_APPS:
+		nav_push(&pd_apps, NULL);
 		break;
 	case E_SECURITY:
 		nav_push(&pd_security, NULL);

@@ -319,7 +319,7 @@ rtl_walks_about() {
 	local i cur t
 	cur=$(rtl_set_rows | grep -n '^About' | head -1 | cut -d: -f1)
 	t='w300,L1,w700'
-	for ((i = 1; i < ${cur:-9}; i++)); do t+=',D'; done
+	for ((i = 1; i < ${cur:-10}; i++)); do t+=',D'; done
 	t+=',A,w900,s@top,R,w600,s@r1,R,R,R,w900,s@battery,L,L,L,L,w700,A,w800'
 	t+=',s@cpu,B,w700,R,R,R,A,w800,s@display,B,w700,D,w700,s@down,q'
 	RTL_CFG_about=''
@@ -350,7 +350,7 @@ rtl_walks_b5() {
 	RTL_CFG_b5about=''
 	cur=$(rtl_set_rows | grep -n '^About' | head -1 | cut -d: -f1)
 	t='w300,L1,w700'
-	for ((i = 1; i < ${cur:-9}; i++)); do t+=',D'; done
+	for ((i = 1; i < ${cur:-10}; i++)); do t+=',D'; done
 	t+=',A,w800,D,A,w800,s@devname,SE,w600,D,D,w300,A,A,A,A,A,w900,s@egg'
 	t+=',A,A,A,A,A,A,A,A,A,A,w1800,s@egg-title,A,w300,A,w200,w4000'
 	t+=',s@egg-over,q'
@@ -370,7 +370,7 @@ rtl_walks_sec2() {
 	RTL_CFG_sec2=''
 	cur=$(rtl_set_rows | grep -n '^Security' | head -1 | cut -d: -f1)
 	t='w300,L1,w700'
-	for ((i = 1; i < ${cur:-7}; i++)); do t+=',D'; done
+	for ((i = 1; i < ${cur:-8}; i++)); do t+=',D'; done
 	t+=",A,w800,s@page,D,A,w800,s@boot-pin,B,w800"
 	t+=",D,A,w800,A,w300,$pin,$pin,w900,s@ask-child"
 	t+=',L,w300,A,w900,s@page-pin,U,U,U,U,D,w300,A,w900,s@ask-remove'

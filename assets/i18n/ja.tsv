@@ -1,5 +1,7 @@
 # Japanese - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	「%s」（%s）を%sから削除します。元に戻せません。
 "%s" is there already. Replace it?	"%s" はすでにあります。上書きしますか？
@@ -697,3 +699,49 @@ Could not save (quick save)	保存できませんでした（クイックセー�
 Could not save to slot %d	スロット %d に保存できませんでした
 Saved (quick save)	保存しました（クイックセーブ）
 Saved to slot %d	スロット %d に保存しました
+%s wants full control of this console.	%s がこのゲーム機をすべて操作しようとしています。
+Access	アクセス
+All of this app's saved data goes. The app itself stays. This cannot be undone.	このアプリの保存データはすべて削除されます。アプリ本体は残ります。この操作は元に戻せません。
+Allow	許可
+Also delete its data	データも削除する
+App size	アプリのサイズ
+App uninstalled	アプリをアンインストールしました
+Built-in and card apps	本体のアプリとカードのアプリ
+Calculating…	計算中…
+Change brightness and volume	明るさと音量を変更
+Choose what this app may do.	このアプリにできることを選んでください。
+Clear data	データを消去
+Clear data?	データを消去しますか？
+Could not uninstall the app	アプリをアンインストールできませんでした
+Data cleared: %s freed	データを消去しました：%s 解放
+Data size	データのサイズ
+Draw on the screen	画面に描く
+Force stop	アプリを停止
+Full control of the console	本体の完全な操作
+Full control: granted	すべての操作：許可
+Full control: refused	すべての操作：拒否
+Grant full control…	すべての操作を許可…
+It can change your PIN, your settings and the console's own software.	PIN、設定、本体のプログラムを変更できます。
+It can read, change or delete every file: your games, saves, music, photos.	すべてのファイルを読み取り、変更、削除できます：ゲーム、セーブ、音楽、写真。
+More than %s	%s 以上
+No network: this console has none.	通信なし: この本体にはありません。
+Not in effect: the app changed	使えません: アプリが変わりました
+Not offered: an app runs only while it is on the screen.	提供されません: アプリは画面に表示されている間だけ動作します。
+Only give this to an app you trust completely. It is not checked by X7 Game.	安心できるアプリにだけ許可してください。X7 Game による確認はありません。
+Part of X7 Game	X7 Game の一部
+Permissions	権限
+Photos and screenshots	写真とスクリーンショット
+Play sound	音を再生
+Read and write	読み書き
+Read only	読み取り専用
+Running	実行中
+Saves and save states	セーブとステート
+Show in child mode	子供モードで表示
+Stop the app first	先にアプリを停止してください
+Storage & cache	ストレージとキャッシュ
+The rest of the card	カードの残り
+Uninstall	アンインストール
+Uninstall %s?	%s をアンインストールしますか？
+Use the buttons	ボタンを使う
+Videos	動画
+Your games	あなたのゲーム

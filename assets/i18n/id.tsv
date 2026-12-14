@@ -1,5 +1,7 @@
 # Indonesian (Bahasa Indonesia) - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) dihapus dari %s. Tindakan ini tidak bisa dibatalkan.
 "%s" is there already. Replace it?	"%s" sudah ada. Ganti?
@@ -525,7 +527,7 @@ Saved	Tersimpan
 Saved (quick save)	Tersimpan (simpan cepat)
 Saved to slot %d	Tersimpan ke slot %d
 Saves	Save
-Saves %s · save states %s	Save %s · save state %s
+Saves %s · save states %s	Simpanan %s · status simpan %s
 Saves and save states are kept.	Save dan save state disimpan.
 Saves deleted: %s freed	Save dihapus: %s dibebaskan
 Saves of no game	Save tanpa game
@@ -697,3 +699,49 @@ Year	Tahun
 Yellow	Kuning
 Yes	Ya
 You are now %d steps away from being a developer	Kamu kini tinggal %d langkah lagi jadi pengembang
+%s wants full control of this console.	%s ingin kontrol penuh atas konsol ini.
+Access	Akses
+All of this app's saved data goes. The app itself stays. This cannot be undone.	Semua data tersimpan aplikasi ini akan dihapus. Aplikasinya tetap ada. Ini tidak bisa dibatalkan.
+Allow	Izinkan
+Also delete its data	Hapus juga datanya
+App size	Ukuran aplikasi
+App uninstalled	Aplikasi dihapus
+Built-in and card apps	Aplikasi bawaan dan kartu
+Calculating…	Menghitung…
+Change brightness and volume	Ubah kecerahan dan volume
+Choose what this app may do.	Pilih apa yang boleh dilakukan aplikasi ini.
+Clear data	Hapus data
+Clear data?	Hapus data?
+Could not uninstall the app	Tidak bisa menghapus aplikasi
+Data cleared: %s freed	Data dihapus: %s dibebaskan
+Data size	Ukuran data
+Draw on the screen	Menggambar di layar
+Force stop	Paksa hentikan
+Full control of the console	Kontrol penuh konsol
+Full control: granted	Kontrol penuh: diberikan
+Full control: refused	Kontrol penuh: ditolak
+Grant full control…	Berikan kontrol penuh…
+It can change your PIN, your settings and the console's own software.	Ini bisa mengubah PIN, pengaturan, dan perangkat lunak konsol Anda.
+It can read, change or delete every file: your games, saves, music, photos.	Ini bisa membaca, mengubah, atau menghapus semua file: game, simpanan, musik, foto Anda.
+More than %s	Lebih dari %s
+No network: this console has none.	Tanpa jaringan: konsol ini tidak punya.
+Not in effect: the app changed	Tidak berlaku: aplikasi berubah
+Not offered: an app runs only while it is on the screen.	Tidak ditawarkan: aplikasi hanya berjalan saat di layar.
+Only give this to an app you trust completely. It is not checked by X7 Game.	Berikan ini hanya ke aplikasi yang Anda percaya sepenuhnya. Ini tidak diperiksa oleh X7 Game.
+Part of X7 Game	Bagian dari X7 Game
+Permissions	Izin
+Photos and screenshots	Foto dan tangkapan layar
+Play sound	Putar suara
+Read and write	Baca dan tulis
+Read only	Hanya baca
+Running	Berjalan
+Saves and save states	Simpanan dan status simpan
+Show in child mode	Tampilkan di mode anak
+Stop the app first	Hentikan aplikasi dulu
+Storage & cache	Penyimpanan & cache
+The rest of the card	Sisa kartu
+Uninstall	Copot pemasangan
+Uninstall %s?	Copot %s?
+Use the buttons	Gunakan tombol
+Videos	Video
+Your games	Game Anda

@@ -1,5 +1,7 @@
 # Ukrainian (Українська) - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) буде видалено з %s. Скасувати це не можна.
 "%s" is there already. Replace it?	"%s" уже є. Замінити?
@@ -697,3 +699,49 @@ Year	Рік
 Yellow	Жовтий
 Yes	Так
 You are now %d steps away from being a developer	До статусу розробника лишився %d крок | До статусу розробника лишилося %d кроки | До статусу розробника лишилося %d кроків
+%s wants full control of this console.	%s запитує повний контроль над цією консоллю.
+Access	Доступ
+All of this app's saved data goes. The app itself stays. This cannot be undone.	Усі збережені дані цього застосунку буде видалено. Сам застосунок залишиться. Це не можна скасувати.
+Allow	Дозволити
+Also delete its data	Також видалити його дані
+App size	Розмір застосунку
+App uninstalled	Застосунок видалено
+Built-in and card apps	Вбудовані застосунки та застосунки картки
+Calculating…	Обчислення…
+Change brightness and volume	Змінити яскравість і гучність
+Choose what this app may do.	Виберіть, що може робити цей застосунок.
+Clear data	Очистити дані
+Clear data?	Очистити дані?
+Could not uninstall the app	Не вдалося видалити застосунок
+Data cleared: %s freed	Дані очищено: звільнено %s
+Data size	Розмір даних
+Draw on the screen	Малювати на екрані
+Force stop	Примусово зупинити
+Full control of the console	Повний контроль над консоллю
+Full control: granted	Повний контроль: надано
+Full control: refused	Повний контроль: відхилено
+Grant full control…	Надати повний контроль…
+It can change your PIN, your settings and the console's own software.	Він може змінити ваш PIN, ваші налаштування та програмне забезпечення консолі.
+It can read, change or delete every file: your games, saves, music, photos.	Він може читати, змінювати чи видаляти будь-які файли: ваші ігри, збереження, музику, фото.
+More than %s	Більше %s
+No network: this console has none.	Немає мережі: у цієї консолі її немає.
+Not in effect: the app changed	Не діє: застосунок змінився
+Not offered: an app runs only while it is on the screen.	Не пропонується: застосунок працює лише поки він на екрані.
+Only give this to an app you trust completely. It is not checked by X7 Game.	Давайте це лише застосунку, якому повністю довіряєте. X7 Game його не перевіряє.
+Part of X7 Game	Частина X7 Game
+Permissions	Дозволи
+Photos and screenshots	Фото та знімки екрана
+Play sound	Відтворювати звук
+Read and write	Читання й запис
+Read only	Лише читання
+Running	Працює
+Saves and save states	Збереження та збережені стани
+Show in child mode	Показувати в дитячому режимі
+Stop the app first	Спочатку зупиніть застосунок
+Storage & cache	Сховище й кеш
+The rest of the card	Решта картки
+Uninstall	Видалити
+Uninstall %s?	Видалити %s?
+Use the buttons	Використовуйте кнопки
+Videos	Відео
+Your games	Ваші ігри

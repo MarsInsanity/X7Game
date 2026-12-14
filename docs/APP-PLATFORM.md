@@ -2,8 +2,11 @@
 
 Status: design and research, round 1. Built so far: `x7-sandbox`, `x7-launch --userapp`,
 the `apps` user and the X7DATA mount options (section 2.7 says what they do exactly and
-where they differ from this design); the frontend side is not. Sections marked
-**not researched yet** were cut short on purpose; they are listed in "Open questions".
+where they differ from this design), and the frontend side: the Apps tab scans
+`/share/apps/*/app.conf` and launches with `x7-launch --userapp <id>`, the first-run
+permission prompt writes `/boot/x7game/apps/<id>.perms` (section 5 says what Settings >
+Apps does today). Sections marked **not researched yet** were cut short on purpose;
+they are listed in section 10.
 
 Rules that apply to the code this leads to: docs/FRONTEND-HANDOFF.md section 1 (the
 owner decides design, GPL-3.0+, no attribution lines, GitHub Actions builds it), C
@@ -863,37 +866,86 @@ Three tiers, all optional:
 
 ---
 
-## 5. Settings > Apps
+## 5. Settings > Apps (as built)
 
-A new page under Settings (after Customization, before System — owner's order TBD),
-built like the other pages (`wlist` rows, `nav` push/pop, the shared slide), not a new
-visual language.
+Code: `appspage.c` (list and app page), `appperm.c` (the Permissions page,
+shared with the Apps tab's first-start prompt), `appstore.c` (sizes and
+removal), the entry in `setpages.c`. Built like the other pages (`wlist`
+rows, `nav` push/pop, the shared slide), not a new visual language. The
+Settings entry sits **after Customization, before Security** (owner's
+order), subtitle "Built-in and card apps"; it uses `ICON_SYSTEM` as a
+stand-in, as Memory does, because no new baked icons are added until a
+design `document.json` is supplied - there is no `ICON_APPS` or
+`ICON_ROOT` mask, and the `ROOT` chip is drawn text (`appicon.c`'s
+`app_root_chip()`), on the tile and on the list row of an app whose
+manifest asks for root.
 
-* **List**: every app, built-ins first by order. Each row: 32 px icon on a tinted
-  square, `Name` at 16 px, `Version · Author` at 12 px `C_INK2`, size at the right
-  (`12.4 MB`) in `C_INK3`; a root app shows `ICON_ROOT`. X/OPTIONS on a row opens the
-  app's options (same action as the Apps tab's X) — no, keep one path: A opens the app
-  page.
-* **App page** (rows, in this order):
-  1. icon, Name, Version, Author, Description (wrapped, 15 px).
-  2. `Open` (A) — starts it like the tile.
-  3. `Force stop` — SIGTERM, then SIGKILL after 3 s; disabled when not running. This is
-     also the only way to revoke root.
-  4. `Permissions` — a sub-page: one switch per requested permission, root last with the
-     `ROOT` chip and the two-line warning from 2.6; a permission the manifest did not ask
-     for is not listed (an app cannot be given a door it never declared).
-  5. `Storage & cache` — app size (`apps/<id>`), data size (`appdata/<id>`), and
-     `Clear data` (confirm; deletes `appdata/<id>` only). `Clear cache` is not offered:
-     there is no cache convention, and inventing one invites apps to hide data there.
-  6. `Uninstall` — hidden for built-ins, with the line "Part of X7 Game" instead.
-  7. `Show in child mode` — a link to the Security page's app list (the owner decided
-     child mode hides apps per app; do not duplicate the switch here, link to it), plus
-     the current state in one line.
-* Size computation: `st_blocks * 512` summed over the tree, done once when the page
-  opens (a card app is a few hundred files at most), cancelled by B. Not every redraw.
-* Running state: `pidof` on the entry's basename is wrong for `run.sh`; instead
-  `/run/x7-app.pid` written by `x7-launch` at start and removed after, the same pattern
-  as `/run/x7-emu.app`.
+* **List** (`pd_apps`): every app in the Apps tab's order. Each row: a
+  32 px icon on a tinted square (a card app's own `.x7i`/`.x7c` from its
+  folder, a built-in's baked mask, else the app's first letter), `Name`
+  at 16 px, `Version · Author` at 12 px `C_INK2`, and the app's total
+  size (`apps/<id>` + `appdata/<id>`) at the right in `C_INK3`. A opens
+  the app page. There is no X/OPTIONS path here; A is the one path.
+* **App page** (`pd_app`), header first: 64 px icon, Name,
+  `Version · Author`, and for a card app its `Description` (wrapped,
+  15 px, read from `app.conf` on demand). Then the rows:
+  1. `Open` — the same first-start gate as the tile
+     (`appperm_gate()`), then `x7-launch --userapp <id>` for a card app
+     or `--app <id>` for a built-in.
+  2. `Force stop` — enabled only while `app_running()` is true, with the
+     subtitle "Running"; otherwise greyed with "Stop the app first".
+     A calls `app_force_stop()` (`launch.c`): SIGTERM to the whole
+     process group and the pid, SIGCONT, then SIGKILL after 3 s if the
+     group is still there, and the pid file is removed. In practice
+     this is only effective for an app started from the USB shell: while
+     the frontend waits on an app it launched itself, Settings cannot be
+     reached at all. It is not a revocation path - turning Full control
+     off on the Permissions page revokes root (row 3).
+  3. `Permissions` — `pd_app_perms` (`appperm.c`), the same row builder
+     the first-start prompt uses: one switch per permission the manifest
+     asked for (nothing the manifest did not ask for is listed; a
+     built-in has no card manifest, so its page has no switches),
+     storage switches with a Read only / Read and write choice -
+     read-only is the default - and, when the manifest has `Root=ask`,
+     the Full control switch last, with the 2.6 warning lines. Turning
+     a switch writes the whole `.perms` file at once (read-modify-write,
+     so untouched grants survive); turning Full control on goes through
+     the 2.6 confirm and, when a PIN is set, the PIN wheel, and turning
+     it off revokes root with no second gate. In child mode the rows are
+     built disabled.
+  4. `Storage & cache` — subtitle "App size X · Data size Y" for
+     `apps/<id>` and `appdata/<id>`. A opens the Clear data
+     confirmation (destructive dialog, Cancel focused first): it
+     deletes `appdata/<id>` only, recreates the folder, and toasts the
+     bytes freed. `Clear cache` is not offered: there is no cache
+     convention, and inventing one invites apps to hide data there.
+  5. `Uninstall` — card apps only: a destructive confirmation whose one
+     row, "Also delete its data" (off by default, A flips it), decides
+     whether `appdata/<id>` goes too. `apps/<id>` and
+     `/boot/x7game/apps/<id>.perms` always go; the Apps tab is rescanned
+     and the page pops back to the list. A built-in shows the text row
+     "Part of X7 Game" in this place instead.
+  6. `Show in child mode` — subtitle states the rule ("Allowed",
+     "Hidden", or "Not available in child mode" for the two built-in
+     emulators); A goes straight to Settings > Security > Apps
+     (`pd_sec_apps`). The switch itself is not duplicated here.
+* Sizes (`appstore.c`): allocated bytes, `max(st_blocks * 512, st_size)`
+  per regular file, counted `lstat`-only - links, sockets and devices
+  count for nothing, nothing on another device is entered, depth and
+  entry count are capped (16, 5000). Both the list and the app page
+  fill their sizes a time slice (~6 ms) per 200 ms tick, one app at a
+  time, showing "Calculating..." until each folder is done ("More
+  than X" on the list when a walk was capped); no frame walks a tree.
+  Removal shares the same safe walk: `rm_tree()` refuses a link, a
+  plain file or a mount at the folder itself and a parent on another
+  device, never follows a link inside, and leaves a folder holding a
+  link standing (Clear data then recreates the data folder).
+* Running state: `/run/x7-app.pid` (written by `x7-launch`, removed by
+  `app_force_stop()` and by the next launch's clean-up), checked the
+  way `x7-launch`'s `app_running()` checks it: the pid is alive and its
+  cmdline ends in `/x7-sandbox` or starts under `/share/apps/` - so a
+  reused pid number is not mistaken for an app, and an app that made
+  its own session still counts.
 
 ---
 
@@ -977,28 +1029,65 @@ must land before S3/S5 touch the struct. S6 is blocked by S4's headers being sta
 
 ---
 
-## 9. Open questions for the owner
+## 9. Decisions taken (and what is still open)
 
-1. **Root and the marker**: is the two-step prompt + PIN enough, and should the tile
-   chip say `ROOT` (short, language-neutral) or an icon only? The chip is a new visual
-   element in the design file's grid.
-2. **Volume pill over a raw app**: accept "only in `x7ui` dialogs" (section 4.3c), or
-   spend the cost of a frontend-drawn pill (tearing, panned apps)?
-3. **FAT32 cards**: allowing group-write on directories (`umask=0007`) or read-only
-   storage on FAT32 (exFAT keeps RW)? Default card is exFAT.
-4. **`IconColor` full-colour icons**: keep them (more work for artists, closer to
-   Android) or themed-mask-only for v1?
-5. **Wrapper packages (`.x7app`)**: folder copy only in v1 (recommended) or spend the
-   extractor now?
-6. **SDK size and hosting**: a GitHub release asset next to the image, or a separate
-   `sdk` release tag per version? (Needs one `make sdk` to know the size.)
-7. **Settings > Apps placement**: its own page after Customization, or inside a
-   "System" subgroup? The owner's Settings order has no Apps entry yet.
-8. **One uid for all apps**: confirm that "apps can read each other's granted folders"
-   is acceptable (it is unavoidable on exFAT), so the permission prompt text can say it
-   plainly.
-9. **Child mode and root apps**: confirm "a root grant is inert in child mode" (the app
-   runs sandboxed with its declared permissions), rather than hiding root apps entirely.
+Closed by the build, in the order the questions were asked:
+
+1. **Root prompt and marker (was Q1).** The two-step prompt is built: the
+   "wants full control" confirmation with Cancel first, then - when a PIN
+   is set - the existing PIN wheel, otherwise a second "Grant full
+   control..." confirmation. B or Cancel at any step writes
+   `root=refused`. The tile chip says `ROOT` (short, language-neutral),
+   drawn as text by `app_root_chip()`, because there is no baked
+   `ICON_ROOT` mask - see 3 below.
+2. **Volume pill over a raw app (was Q2).** Settled as 4.3c: the pill
+   appears inside `x7ui` dialogs (a raw app gets it by calling
+   `x7ui_pill_tick()` from `libx7ui`); the frontend does not draw one
+   over a live app.
+3. **FAT32 cards (was Q3).** Group-write directories: `umask=0007`, as
+   built (2.7). Read-write storage works on FAT32 cards too.
+4. **`IconColor` full-colour icons (was Q4).** Kept: a card app's
+   `IconColor=<stem>` `.x7c` is drawn as-is and wins over its themed
+   `.x7i` (`appicon.c`, `apps.c`). No baked icons were added for this -
+   and none at all until a design `document.json` is supplied: the
+   Settings > Apps entry stands in with `ICON_SYSTEM` (as Memory does),
+   and card icons are read from the app's own folder at run time.
+5. **Wrapper packages (`.x7app`) (was Q5).** Folder copy only, as
+   recommended: the scan walks folders, a stray `*.x7app` file is
+   ignored, and there is no extractor.
+6. **SDK size and hosting (was Q6).** Still open: it needs one
+   `make sdk` to know the size, and the release download remains
+   "coming" in docs/MAKING-APPS.md.
+7. **Settings > Apps placement (was Q7).** Its own page, **after
+   Customization, before Security** in the Settings list (`setpages.c`),
+   subtitle "Built-in and card apps". Built (section 5).
+8. **One uid for all apps (was Q8).** Accepted as built: one `apps`
+   uid, granted folders shared between apps that hold them, said
+   plainly in docs/MAKING-APPS.md ("Granted folders are shared").
+9. **Child mode and root apps (was Q9).** Confirmed as built: a root
+   grant is inert in child mode - the app runs sandboxed with its
+   declared permissions, the prompt never shows and the Permissions
+   rows are read-only there (2.6, 2.7).
+
+Decisions that fell out of building sections 2.6/2.7 and 5:
+
+10. **Storage default.** A storage switch turned on grants read-only;
+    read-write is the Access choice under it (one chooser, RO first).
+11. **The grants file's own keys.** `asked=1` (the first-start prompt
+    was answered "no", so it does not nag) and `root_at=` (when full
+    control was granted) are kept in `<id>.perms` alongside the keys
+    `x7-launch` reads; the launcher ignores both, and every write is
+    read-modify-write so neither is dropped.
+12. **Force stop's reach.** The Settings row only bites on an app
+    started from the USB shell: while the frontend waits on an app it
+    launched, Settings is out of reach, so there is nothing to press.
+    Running is told by `/run/x7-app.pid` plus the sandbox cmdline
+    check (section 5).
+13. **FN held 3 s.** Still a follow-up, not built: the contract in 2.7
+    (FN held 3 s without a break kills a user app's whole group with
+    SIGKILL) remains to be implemented in the frontend's wait loop.
+    Until then an app that grabs the raw pad can only be stopped from
+    the USB shell.
 
 ## 10. Not researched yet
 
