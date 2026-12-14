@@ -1,9 +1,11 @@
 #!/bin/bash
 # The emulators' X7_OSD command and pill (RetroArch 0003/0004, PCSX4All
-# 0006/0007): the full patch series of both packages is applied, strictly
+# 0006/0007), the atomic SRAM writer (RetroArch 0008) and the state= gate
+# (RetroArch 0002): the full patch series of both packages is applied, strictly
 # (no fuzz, as a release build must apply them), to fresh extracts of the
 # pinned source archives; then the parser and the pill's helpers are taken
-# out of the patched files and checked on the PC (test_osd.c).
+# out of the patched files and checked on the PC (test_osd.c), and the SRAM
+# writer is run against a stubbed file layer (test_sram.c).
 #
 # The archives are the ones Buildroot downloads (versions from the .mk
 # files). They are looked for in $X7_DL_DIR, $BR2_DL_DIR and ~/.buildroot-dl,
@@ -75,6 +77,8 @@ series retroarch "$WORK/ra" || rc=1
 series pcsx4all "$WORK/pc" || rc=1
 [ "$rc" = 0 ] || exit 1
 
+RA_SAVE=$WORK/ra/save.c
+
 # a whole function, from its definition line to the first "}" alone on a
 # line after it
 fn() {	# fn <file> <name>
@@ -82,6 +86,23 @@ fn() {	# fn <file> <name>
 		!on && $0 ~ "^(static )?[a-z0-9_ ]+[ *]" n "\\(" { on = 1 }
 		on { print }
 		on && /^}/ { exit }' "$1"
+}
+
+# every pattern, in the order given, found in the function with the comments
+# stripped: an order the compiler cannot check and a diff can lose
+order_ok() {	# order_ok <file> <function> <pattern>...
+	local file=$1 func=$2 pats
+	shift 2
+	pats=$(printf '%s|' "$@")
+	fn "$file" "$func" | awk -v pats="${pats%|}" '
+		BEGIN { n = split(pats, P, "|"); c = 0 }
+		{ sub(/\/\/.*/, ""); sub(/\/\*.*/, "") }
+		/^[ \t]*\*/ { next }
+		{
+			for (i = c + 1; i <= n; i++)
+				if (index($0, P[i]) > 0) { c = i; break }
+		}
+		END { exit !(c == n) }'
 }
 
 # The commands (X7_OSD among them) are read on every input poll, whatever
@@ -172,7 +193,125 @@ else
 	rc=1
 fi
 
+# 0008: both SRAM write paths (the 30 s autosave thread and the content
+# close) go through one atomic writer: the data beside the file, checked
+# close, fsync, rename over it, the folder synced, the temporary file
+# removed when anything failed - and nothing at all without SRAM to write.
+echo "== the in-game saves (SRAM) are written atomically =="
+if fn "$RA_SAVE" content_write_ram_file | grep -q 'content_write_ram_file'; then
+	if order_ok "$RA_SAVE" content_write_ram_file \
+		'"%s.tmp"' \
+		'filestream_close(file) != 0' \
+		'fsync(fd)' \
+		'filestream_rename(tmp_path, path)' \
+		'O_DIRECTORY' \
+		'filestream_delete(tmp_path)'; then
+		echo "ok: content_write_ram_file: tmp write, checked close, fsync, rename, folder sync, temp removed on failure"
+	else
+		echo "FAIL: content_write_ram_file does not do the steps in order (tmp, close check, fsync, rename, folder sync, temp removed)"
+		rc=1
+	fi
+	if grep -q 'content_write_ram_file' "$RA_SAVE" &&
+	   fn "$RA_SAVE" content_save_ram_file | grep -q 'content_write_ram_file' &&
+	   fn "$RA_SAVE" autosave_thread | grep -q 'content_write_ram_file'; then
+		echo "ok: the autosave thread and content_save_ram_file both write SRAM through it"
+	else
+		echo "FAIL: a SRAM write path still writes its file in place"
+		rc=1
+	fi
+else
+	echo "FAIL: save.c has no content_write_ram_file (is 0008 applied?)"
+	rc=1
+fi
+
+echo "== the atomic SRAM writer runs (old save survives every failure) =="
+# the writer, taken from the patched save.c, driven against a stubbed
+# libretro-common file layer (open/fsync/close/fstat are the libc's own)
+mkdir -p "$WORK/sram"
+fn "$RA_SAVE" content_write_ram_file > "$WORK/sram/sram_writer.h"
+if grep -q '^static bool content_write_ram_file' "$WORK/sram/sram_writer.h"; then
+	if gcc -std=gnu11 -Wall -Wextra -O1 -DHAVE_ZLIB -I"$WORK/sram" \
+		-o "$WORK/sram/test_sram" "$HERE/test_sram.c"; then
+		"$WORK/sram/test_sram" "$WORK/sram" || rc=1
+	else
+		echo "FAIL: test_sram does not build"
+		rc=1
+	fi
+else
+	echo "FAIL: content_write_ram_file not extracted"
+	rc=1
+fi
+
 RA_CMD=$WORK/ra/command.c
+
+# 0002: the info file's state= line is written only when the core can
+# serialize (the same test command_x7_run_state applies before it saves or
+# loads); without the line the menu shows its state page as "Not available
+# yet" instead of offering saves that could not work.
+echo "== the state= line is only for cores that can serialize =="
+if order_ok "$RA_CMD" command_x7_write_info \
+	'core_info_current_supports_savestate()' \
+	'core_serialize_size() > 0' \
+	'runloop_get_savestate_path(state' \
+	'fputs("state="'; then
+	echo "ok: command_x7_write_info gates the state= line on the savestate support and the serialize size"
+else
+	echo "FAIL: command_x7_write_info writes state= without checking that the core can serialize"
+	rc=1
+fi
+if order_ok "$RA_CMD" command_x7_run_state \
+	'core_info_current_supports_savestate()' \
+	'core_serialize_size() > 0'; then
+	echo "ok: command_x7_run_state applies the same test before it saves or loads"
+else
+	echo "FAIL: command_x7_run_state lost its savestate checks"
+	rc=1
+fi
+
+# 0005's deferred save/load queue must not be lost on quit: quit_now()
+# drains it before exit, and the flush's write loop stops on a zero write
+# instead of spinning forever in a signal handler. The two off_t printf
+# formats (0009) print the right word on a 32-bit MIPS, and libchdr's
+# zlib_codec_init() no longer frees an interior pointer.
+echo "== the quit path drains the deferred queue =="
+if order_ok "$WORK/pc/src/port/r36sx/port.c" quit_now \
+	'x7_cmd_drain_states()' \
+	'exit(0)'; then
+	echo "ok: quit_now() drains the deferred save/load queue before exit"
+else
+	echo "FAIL: quit_now() leaves a state request held back for a memory card write behind"
+	rc=1
+fi
+if fn "$WORK/pc/src/sio.c" sioEmergencyFlushMcds | grep -q 'n == 0'; then
+	echo "ok: sioEmergencyFlushMcds() stops on a zero write"
+else
+	echo "FAIL: sioEmergencyFlushMcds() spins forever if write() returns 0"
+	rc=1
+fi
+if grep -q 'read error for block %d at %llx' "$WORK/pc/src/cdriso.c" &&
+   grep -q '(long long)start_byte' "$WORK/pc/src/cdriso.c" &&
+   grep -q 'File size: %llu' "$WORK/pc/src/sio.c" &&
+   grep -q '(unsigned long long)stat_buf.st_size' "$WORK/pc/src/sio.c"; then
+	echo "ok: the off_t error prints use %llx/%llu with a long long cast"
+else
+	echo "FAIL: an off_t is still printed with %lx/%lu (wrong value on 32-bit MIPS)"
+	rc=1
+fi
+if awk -v n="zlib_codec_init" '
+	# the definition, not the prototype at the top of the file
+	!on && $0 ~ "^(static )?[A-Za-z0-9_ ]+[ *]" n "\\(" && $0 !~ /;[ \t]*$/ { on = 1 }
+	on { sub(/\/\/.*/, ""); sub(/\/\*.*/, "") }
+	/^[ \t]*\*/ { next }
+	on && /free\(/ { found = 1 }
+	on && /^}/ { exit }
+	END { exit !found }' \
+	"$WORK/pc/src/libchdr/src/libchdr_chd.c"; then
+	echo "FAIL: zlib_codec_init() still calls free() on its embedded codec"
+	rc=1
+else
+	echo "ok: zlib_codec_init() leaves the freeing to the owner of the struct"
+fi
+
 RA_FB=$WORK/ra/gfx/drivers/x7fb_gfx.c
 PC_CMD=$WORK/pc/src/port/r36sx/x7_cmd.c
 PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
@@ -210,6 +349,18 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 		fn "$PC_HW" "$f"
 	done
 } > "$WORK/pc_osd.h"
+# the deferred save/load queue (0005): drained on quit
+{
+	echo "/* taken from the patched PCSX4All: the deferred save/load queue */"
+	sed -n '/^struct x7_cmd_state_ops {/,/^};/p' "$WORK/pc/src/port/r36sx/x7_cmd.h"
+	sed -n '/^#define STATE_BUSY_GRACE_FRAMES/,/^#define STATE_QUEUE_MAX/p' "$PC_CMD"
+	sed -n '/^struct state_req {/,/^static int state_qn;/p' "$PC_CMD"
+	sed -n '/^static const struct x7_cmd_state_ops \*drain_ops;/p' "$PC_CMD"
+	for f in state_drop_first x7_cmd_queue_state x7_cmd_poll_states \
+		 x7_cmd_drain_states x7_cmd_reset_states; do
+		fn "$PC_CMD" "$f"
+	done
+} > "$WORK/pc_state.h"
 for f in command_x7_osd_parse x7fb_pill_fill_colour x7fb_pill_rect \
 	 'static uint16_t x7fb_osd_fill ' x7fb_osd_hex x7fb_osd_accent \
 	 'static int x7_state_slot' command_state_slot; do
@@ -219,6 +370,10 @@ for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect \
 	 x7_osd_hex x7_osd_env 'struct x7_cmd_ops {' run_line; do
 	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
 done
+for f in x7_cmd_state_ops x7_cmd_queue_state x7_cmd_poll_states \
+	 x7_cmd_drain_states state_qn; do
+	grep -q "$f" "$WORK/pc_state.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
+done
 
 echo "== the parser and the pill =="
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
@@ -226,6 +381,16 @@ if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
 	"$WORK/test_osd" || rc=1
 else
 	echo "FAIL: test_osd does not build"
+	rc=1
+fi
+
+# the whole command channel file, on its own: it is the only place the
+# queue, the line assembler and the status-file writers live together
+echo "== x7_cmd.c compiles alone =="
+if gcc -fsyntax-only -I"$WORK/pc/src/port/r36sx" "$PC_CMD"; then
+	echo "ok: x7_cmd.c compiles"
+else
+	echo "FAIL: x7_cmd.c does not compile"
 	rc=1
 fi
 exit $rc

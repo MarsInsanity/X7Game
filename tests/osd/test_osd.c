@@ -29,6 +29,7 @@ typedef struct command_handler {
 static int x7_fb_bgr;		/* PCSX4All's panel order: RGB */
 static uint16_t x7_osd_fill, x7_osd_amber, x7_osd_red;
 #include "pc_osd.h"
+#include "pc_state.h"
 
 static int fails;
 
@@ -484,6 +485,55 @@ static void test_slots(void)
 	slot("1 0", -1, -1);
 }
 
+/* ---- the deferred save/load queue: drained on quit, not before --------- */
+
+static int drain_busy, drain_runs;
+static int drain_slots[8], drain_loads[8];
+static int drain_is_busy(void *arg) { (void)arg; return drain_busy; }
+static void drain_run(int slot, int load, void *arg)
+{
+	(void)arg;
+	drain_slots[drain_runs % 8] = slot;
+	drain_loads[drain_runs % 8] = load;
+	drain_runs++;
+}
+
+static const struct x7_cmd_state_ops drain_ops_test = {
+	drain_is_busy, drain_run, NULL
+};
+
+static void test_drain(void)
+{
+	/* queued behind a busy card, run in order once the card is idle */
+	drain_busy = 1;
+	x7_cmd_reset_states();
+	x7_cmd_queue_state(3, 0, &drain_ops_test);
+	x7_cmd_queue_state(4, 1, &drain_ops_test);
+	x7_cmd_queue_state(5, 0, &drain_ops_test);
+	CHECK(drain_runs == 0);
+	/* this is what quit_now() does: bounded, one per pass */
+	drain_busy = 0;
+	x7_cmd_drain_states();
+	CHECK(drain_runs == 3);
+	CHECK(drain_slots[0] == 3 && drain_slots[1] == 4 && drain_slots[2] == 5);
+	CHECK(drain_loads[1] == 1);
+	CHECK(drain_slots[0] == 3);	/* nothing lost, nothing duplicated */
+
+	/* a card that is busy stops the drain: no save or load mid-write */
+	drain_busy = 1;
+	x7_cmd_queue_state(6, 0, &drain_ops_test);
+	x7_cmd_queue_state(7, 0, &drain_ops_test);
+	x7_cmd_drain_states();
+	CHECK(drain_runs == 3);
+	/* the queue survived it: the frame poll runs them later, in order */
+	drain_busy = 0;
+	x7_cmd_poll_states(&drain_ops_test);
+	x7_cmd_poll_states(&drain_ops_test);
+	CHECK(drain_runs == 5);
+	CHECK(drain_slots[3] == 6 && drain_slots[4] == 7);
+	x7_cmd_reset_states();
+}
+
 int main(void)
 {
 	test_parse();
@@ -495,6 +545,7 @@ int main(void)
 	test_accent_colours();
 	test_accent_env();
 	test_slots();
+	test_drain();
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);
 		return 1;

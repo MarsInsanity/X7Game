@@ -126,6 +126,24 @@ jobs:
             ~/.buildroot-ccache
           key: ${{ steps.brcache.outputs.cache-primary-key }}-partial-${{ github.run_id }}
 
+      # The built rootfs is audited before anything is packaged: the
+      # checks the review of a built image ran by hand, as a step (see
+      # tools/ci/image-audit.py). output/target is exactly what
+      # rootfs.squashfs is made from; --squashfs ties the audited tree to
+      # the .x7update's copy of it. The toolchain's cross readelf reads
+      # the MIPS ELFs (plain readelf parses any architecture, so the
+      # audit would still work without it).
+      - name: Audit the built image
+        run: |
+          readelf=$(ls output/host/bin/*-readelf 2>/dev/null | head -n 1 || true)
+          # every variant (the plain one, and v27protected when built):
+          # each carries its own manifest and SHA256SUMS
+          for update in output/images/x7game-*.x7update; do
+            python3 tools/ci/image-audit.py output/target --update "$update" \
+              --squashfs output/images/rootfs.squashfs \
+              ${readelf:+--readelf "$readelf"}
+          done
+
       - name: Package
         id: pkg
         run: |

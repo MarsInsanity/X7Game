@@ -262,6 +262,8 @@ static void reset_state(void)
 	trend_at = 0;
 	trend_dc = -1;
 	trend_from = 0;
+	fast_n = 0;
+	fast_at = 0;
 	battery_off_level = BATTERY_OFF_DEFAULT;
 	ninputs = 0;
 	grab_busy_fd = -1;
@@ -3199,8 +3201,10 @@ static void test_grab_held_key(void)
 
 /* HW-4 (S1): on the charger this driver says "Charging" (or "Full"), never
  * more; the cutoff counts when the averaged level is low and has kept
- * falling for 5 min. Every 30 s one level for all 16 readings; 0 = end. */
-static int charger_run(const char *status, const int *levels, double t0)
+ * falling (over 5 min normally, over 90 s within a level of the cutoff).
+ * One level for all 16 readings every `every` s; 0 = end. */
+static int charger_run_every(const char *status, const int *levels, double t0,
+    int every)
 {
 	int i, k;
 
@@ -3216,11 +3220,16 @@ static int charger_run(const char *status, const int *levels, double t0)
 	for (k = 0; levels[k]; k++) {
 		for (i = 0; i < BAT_SAMPLES; i++)
 			bat_samples[i] = levels[k];
-		critical_tick_at(t0 + 30.0 * k);
+		critical_tick_at(t0 + (double)every * k);
 		if (powering_off)
 			return k;
 	}
 	return -1;
+}
+
+static int charger_run(const char *status, const int *levels, double t0)
+{
+	return charger_run_every(status, levels, t0, 30);
 }
 
 static void test_cutoff_on_charger(void)
@@ -3235,11 +3244,13 @@ static void test_cutoff_on_charger(void)
 				     130, 129, 130, 129, 130, 129, 130, 129, 0 };
 	static const int rising[] = { 128, 128, 128, 129, 129, 129, 129, 130, 130, 130,
 				      130, 130, 130, 130, 0 };
-	int k;
+	int k, i;
 
-	/* 11 averages (5 min) to see it fall, 30 s of count: off at the 12th */
+	/* a one-level fall: near the cutoff the short window sees it after
+	 * 90 s (tick 8), so the count and the power-off come at tick 9,
+	 * where the 5-min window alone would need tick 11 */
 	k = charger_run("Charging\n", fall, 1000);
-	CHECK(k == 11);
+	CHECK(k == 9);
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
 
@@ -3251,7 +3262,7 @@ static void test_cutoff_on_charger(void)
 	CHECK(charger_run("Full\n", fall, 1000) == -1);
 	CHECK(charger_run(NULL, fall, 1000) == -1);
 	/* a stall in the middle starts the window again */
-	CHECK(charger_run("Charging\n", fall, 1000) == 11);
+	CHECK(charger_run("Charging\n", fall, 1000) == 9);
 	wait_powered_off();
 	clean_files();
 	reset_state();
@@ -3266,6 +3277,9 @@ static void test_cutoff_on_charger(void)
 		critical_tick_at(1000 + 30.0 * k + (k >= 6 ? 600 : 0));
 	}
 	CHECK(!powering_off);
+	/* after the stall both windows start again: the count is at its
+	 * beginning, not carried over from before it */
+	CHECK(critical_seconds >= 0 && critical_seconds < 30);
 	/* off the charger: as before, no trend needed */
 	clean_files();
 	reset_state();
@@ -3312,6 +3326,66 @@ static void test_cutoff_on_charger(void)
 	}
 	CHECK(!powering_off);
 	CHECK(critical_seconds < 0);
+
+	/* H1: a weak charger under a game's drain, one level a minute, with
+	 * the reading a level above the true charge. Ticks every 15 s: the
+	 * short window (90 s of fall once the average is within a level of
+	 * the cutoff) starts the count at tick 6, so the power-off comes at
+	 * tick 8 (2 min in), long before the 5-min window would be full. */
+	static const int weak[] = { 130, 130, 130, 130, 129, 129, 129, 129,
+				    129, 0 };
+
+	k = charger_run_every("Charging\n", weak, 1000, 15);
+	CHECK(k == 8);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+
+	/* a good charger holds the level at the cutoff while the battery
+	 * comes back: no fall in either window, so no cutoff, even with the
+	 * average sitting at battery_off_level the whole time */
+	static const int hold[] = { 130, 130, 130, 130, 130, 130, 130, 130,
+				    130, 130, 130, 130, 130, 130, 130, 130,
+				    130, 130, 130, 130, 0 };
+	static const int hold_jitter[] = { 130, 129, 130, 129, 130, 129, 130,
+					   129, 130, 129, 130, 129, 130, 129,
+					   130, 129, 130, 129, 130, 0 };
+	/* and charging lifts the average out of the zone again: the short
+	 * window empties, the count is forgotten */
+	static const int lift[] = { 130, 130, 130, 130, 131, 131, 131, 131,
+				    132, 132, 132, 132, 0 };
+
+	CHECK(charger_run_every("Charging\n", hold, 1000, 15) == -1);
+	CHECK(critical_seconds < 0);
+	CHECK(charger_run_every("Charging\n", hold_jitter, 1000, 15) == -1);
+	CHECK(critical_seconds < 0);
+	CHECK(charger_run_every("Charging\n", lift, 1000, 15) == -1);
+	CHECK(critical_seconds < 0);
+
+	/* the count had started on the weak charger and the cable comes
+	 * out: on the battery the count goes on from where it was */
+	clean_files();
+	reset_state();
+	dc_online = 1;
+	trend_dc = 1;
+	battery_off_level = 130;
+	write_text(BATTERY_STATUS, "Charging\n");
+	bat_n = BAT_SAMPLES;
+	critical_last = 1000;
+	for (k = 0; k < 7; k++) {
+		for (i = 0; i < BAT_SAMPLES; i++)
+			bat_samples[i] = weak[k];
+		critical_tick_at(1000 + 15.0 * k);
+	}
+	CHECK(critical_seconds >= 0 && !powering_off);	/* counting since tick 6 */
+	dc_online = 0;
+	write_text(BATTERY_STATUS, "Discharging\n");
+	for (i = 0; i < BAT_SAMPLES; i++)
+		bat_samples[i] = 129;
+	for (k = 7; k < 9; k++)
+		critical_tick_at(1000 + 15.0 * k);
+	CHECK(powering_off);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
 }
 
 /* HW-6: a POWER press whose release is still unread when the hold time
@@ -3461,24 +3535,44 @@ static void test_dim_low_level(void)
 	CHECK(file_eq(BACKLIGHT, "40"));
 }
 
-/* HW-14: battery_off_level above LEVEL_EMPTY + 15 is taken as that */
+/* HW-14: battery_off_level above LEVEL_EMPTY + 15 is taken as that; values
+ * from 1 to LEVEL_EMPTY would only switch the cutoff off (the battery never
+ * reads below LEVEL_EMPTY while the console runs), so they mean the
+ * default, with a word in the log like the clamp above the range */
 static void test_battery_off_level_cap(void)
 {
 	static const char *const cfg[] = {
 		"battery_off_level=175\n", "battery_off_level=144\n",
 		"battery_off_level=143\n", "battery_off_level=131\n",
-		"battery_off_level=0\n", "battery_off_level=176\n"
+		"battery_off_level=0\n", "battery_off_level=176\n",
+		"battery_off_level=127\n", "battery_off_level=100\n",
+		"battery_off_level=1\n", "battery_off_level=128\n"
 	};
-	static const int want[] = { 143, 143, 143, 131, 0, BATTERY_OFF_DEFAULT };
+	static const int want[] = { 143, 143, 143, 131, 0, BATTERY_OFF_DEFAULT,
+				    BATTERY_OFF_DEFAULT, BATTERY_OFF_DEFAULT,
+				    BATTERY_OFF_DEFAULT, BATTERY_OFF_DEFAULT };
 	int k;
 
-	for (k = 0; k < 6; k++) {
+	for (k = 0; k < 10; k++) {
 		clean_files();
 		reset_state();
 		write_text(CONF, cfg[k]);
 		read_battery_off_level();
 		CHECK(battery_off_level == want[k]);
 	}
+	/* the low clamp is logged, so the setting's owner can see it */
+	clean_files();
+	reset_state();
+	unlink(TROOT "/events.log");
+	event_log = fopen(TROOT "/events.log", "a+e");
+	write_text(CONF, "battery_off_level=64\n");
+	read_battery_off_level();
+	if (event_log)
+		fclose(event_log);
+	event_log = NULL;
+	CHECK(battery_off_level == BATTERY_OFF_DEFAULT);
+	CHECK(file_has(TROOT "/events.log", "battery_off_level=64 is below"));
+	unlink(TROOT "/events.log");
 }
 
 /* HW-9: a stop signal that came before the poll (during the ticks) still

@@ -1060,3 +1060,61 @@ placeholder is gone; the Settings list opens `pd_security` from
    console should count.
 2. **"Start from all systems"** for the first switch to Allow selected:
    wanted, or is an empty list and a bit of ticking fine?
+
+## 11. The remote control over the USB cable (x7-remoted)
+
+The PC remote view and control (docs/REMOTE-PLAN.md) is a second way in,
+and it is **root-equivalent**: it presses the console's buttons. Whoever
+drives the pad drives the console - START on the play-time lock screen,
+the PIN wheel's digits, the child-mode exit panel. Treat it everywhere
+below as the USB shell's equal, because it is.
+
+**One switch, the shell's.** There is no separate remote option: the
+daemon runs exactly while `x7-devopts usb_shell` says on and child mode
+says off. That is off by default (a missing or invalid devopts line is
+off, 1); turning it on asks for the PIN, setting a first PIN or turning
+child mode on closes it, and turning it back on asks again - everything
+1 says about the shell's switch applies to this unchanged, because it is
+the same switch. One knob, one document.
+
+**Refused in child mode, twice, failing closed.** The daemon keeps the
+shell's `child_mode()` reading in C: any `child=` other than empty or 0
+is child mode, and a file that is not a plain readable file, or that
+cannot be parsed, or a `security.tmp` a crash left in place of it, counts
+as child mode too - and a devopts check that fails for any reason counts
+as off. A PC that connects while child mode is on gets no session. The
+gate is re-read every 30 s and whenever `x7-usb-shell apply` wakes the
+daemon (SIGUSR1, the same wake the shell's waiting instance gets), so a
+switch change closes an open listener within seconds and drops its
+client; the shell's session-end (`apply`, and the watcher backstop) ends
+the remote client with it. The PC-side scripts fail closed the same way:
+no banner, no session, and a connection that ends makes the viewer
+release every button it held before anything else.
+
+**Unreachable from apps and ports.** The daemon listens on 10.77.0.2:5001
+bound to usb0 only, and accepts a connection only from the PC's 10.77.0.1
+- nothing on another interface reaches it, and nothing inside the
+sandboxed apps does either (their network namespace has no route to
+10.77.0.2, and /run has no daemon socket to find). There is no socket or
+FIFO for the daemon: the only way in is the cable's network.
+
+**Seen while it works.** The daemon writes `/run/x7-remote.state`
+(off / listening / connected, with the client's address when connected),
+and the frontend draws a small dot in the header's corner while it says
+`connected` - a person holding the console can see the cable is
+watching. The dot is the frontend's only (1: over a game, the console's
+own picture covers it in v1).
+
+**Injected presses count toward the allowance.** The injected pad is a
+raw device like the real one, so every remote press feeds `sec_press()`
+exactly as a physical press does (5.1): in child mode, remote play burns
+the same allowance as hand-held play. This is the honest reading of
+"time in a game counts" - an agent's tuning loop cannot play for free -
+and the plan's owner chose it over the shell's exemption, which is
+different because a game started from the shell is never counted (5.1)
+and remote control is not that. (Remote `launch` goes through
+`x7-launch` over the shell, so it is not counted, as there.)
+
+**What it still does not stop** (the same honesty as 1): the cable's
+owner is a parent's PC; the gate's threat model is a child or a guest
+with the console, and the card remains the master key.

@@ -2284,7 +2284,9 @@ static void dc_tick(int initial)
 
 /* battery_off_level from x7game.cfg, read once at start: empty, not a whole
  * number or outside 0..LEVEL_FULL means the default; 0 switches the
- * low-battery power-off off */
+ * low-battery power-off off; 1..LEVEL_EMPTY would only switch it off too
+ * (the battery never reads below LEVEL_EMPTY while the console runs), so it
+ * means the default as well */
 static void read_battery_off_level(void)
 {
 	char value[256], *end;
@@ -2306,6 +2308,14 @@ static void read_battery_off_level(void)
 		    v, BATTERY_OFF_MAX, BATTERY_OFF_MAX);
 		v = BATTERY_OFF_MAX;
 	}
+	/* a smaller number (a percentage, or a value copied from an older
+	 * config) would silently leave only the boot check: once a game
+	 * runs, the console would die with X7DATA dirty and no save */
+	if (v > 0 && v <= LEVEL_EMPTY) {
+		say(C_POWER, "battery_off_level=%ld is below %d (the console dies at about %d): using %d",
+		    v, LEVEL_EMPTY + 1, LEVEL_EMPTY, BATTERY_OFF_DEFAULT);
+		v = BATTERY_OFF_DEFAULT;
+	}
 	battery_off_level = (int)v;
 }
 
@@ -2320,52 +2330,72 @@ static void read_battery_off_level(void)
  * knows only the cable and the level: patch 0005), but a weak supply under
  * a game's drain still lets it run down to the hardware limit with X7DATA
  * dirty. So there the count runs only while the average has kept falling
- * for 5 min (TREND_N averages, TREND_EVERY s apart): see trend_falling().
- * "Full" or a status that can't be read holds it back. */
+ * (see window_falling()): over the long window (TREND_N averages,
+ * TREND_EVERY s apart) normally, and near the cutoff over the short one.
+ * "Full" or a status that can't be read holds it back.
+ *
+ * Near the cutoff the long window is too slow: the reading runs a level or
+ * so above the true charge there (the cable's voltage step), so the
+ * hardware can die while the 5-min window is still filling. Once the
+ * average is within a level of battery_off_level a shorter window (FAST_N
+ * averages, FAST_EVERY s apart, a half-level fall) decides instead. A
+ * supply that keeps the charge up lifts the average out of that zone
+ * within the minute, which empties the short window: no cutoff while a
+ * working charger tops the battery up. */
 #define TREND_EVERY	30
 #define TREND_N		11	/* 5 min */
 #define TREND_DROP	10	/* one level */
 #define TREND_NOISE	5	/* half a level: the 16-reading average's jitter */
 #define TREND_SETTLE	60	/* s after the charger appears: its jump relaxes */
+#define FAST_EVERY	15
+#define FAST_N		7	/* 90 s */
+#define FAST_DROP	5	/* half a level: at the cutoff that is already
+				 * more than the 16-reading average's jitter */
 static long trend[TREND_N];
 static int trend_n;
 static double trend_at;
 static int trend_dc = -1;	/* dc_online at the last tick */
 static double trend_from;	/* no trend samples before (the charger's jump) */
+static long fast_trend[FAST_N];
+static int fast_n;
+static double fast_at;
 
-static void trend_add(double now, long avg10)
+/* one sample per window at most, and a stall (the monitor was held up)
+ * starts the window again */
+static void window_add(double now, long avg10, int every, int size, long *win,
+    int *n, double *at)
 {
-	if (trend_n && now - trend_at < TREND_EVERY)
+	if (*n && now - *at < every)
 		return;
-	if (trend_n && now - trend_at > 3 * TREND_EVERY)
-		trend_n = 0;		/* a stall: the window starts again */
-	if (trend_n == TREND_N) {
-		memmove(trend, trend + 1, (TREND_N - 1) * sizeof(trend[0]));
-		trend_n--;
+	if (*n && now - *at > 3 * every)
+		*n = 0;			/* a stall: the window starts again */
+	if (*n == size) {
+		memmove(win, win + 1, (size - 1) * sizeof(win[0]));
+		(*n)--;
 	}
-	trend[trend_n++] = avg10;
-	trend_at = now;
+	win[(*n)++] = avg10;
+	*at = now;
 }
 
-/* the last three averages at least TREND_DROP below the first three (a
- * single reading on either side would be the noise), and none above the
- * start by more than TREND_NOISE */
-static int trend_falling(void)
+/* the last three averages of the window at least drop below the first
+ * three (a single reading on either side would be the noise), and none
+ * above the start by more than TREND_NOISE */
+static int window_falling(const long *win, int n, int size, int drop)
 {
 	long head, tail, top;
 	int i;
 
-	if (trend_n < TREND_N)
+	if (n < size)
 		return 0;
-	head = (trend[0] + trend[1] + trend[2]) / 3;
-	tail = (trend[TREND_N - 3] + trend[TREND_N - 2] + trend[TREND_N - 1]) / 3;
-	if (tail > head - TREND_DROP)
+	head = (win[0] + win[1] + win[2]) / 3;
+	tail = (win[size - 3] + win[size - 2] + win[size - 1]) / 3;
+	if (tail > head - drop)
 		return 0;
-	top = trend[0] > trend[1] ? trend[0] : trend[1];
-	if (trend[2] > top)
-		top = trend[2];
-	for (i = 3; i < TREND_N; i++)
-		if (trend[i] > top + TREND_NOISE)
+	top = win[0] > win[1] ? win[0] : win[1];
+	if (win[2] > top)
+		top = win[2];
+	for (i = 3; i < size; i++)
+		if (win[i] > top + TREND_NOISE)
 			return 0;
 	return 1;
 }
@@ -2393,6 +2423,7 @@ static void critical_tick_at(double now)
 	 * reading relaxes over the first minute, which is no fall */
 	if (dc_online == 1 && trend_dc != 1) {
 		trend_n = 0;
+		fast_n = 0;
 		trend_from = now + TREND_SETTLE;
 	}
 	trend_dc = dc_online;
@@ -2402,6 +2433,7 @@ static void critical_tick_at(double now)
 		if (strcmp(st, "charging") && strcmp(st, "discharging")) {
 			critical_seconds = -1;	/* full, or not known */
 			trend_n = 0;
+			fast_n = 0;
 			return;
 		}
 		/* no samples until the ring (restarted by dc_tick) is full
@@ -2410,13 +2442,24 @@ static void critical_tick_at(double now)
 			critical_seconds = -1;
 			return;
 		}
-		trend_add(now, avg10);
-		if (!trend_falling()) {
+		window_add(now, avg10, TREND_EVERY, TREND_N, trend, &trend_n,
+		    &trend_at);
+		/* the short window only fills within a level of the cutoff;
+		 * higher up a charger is clearly keeping up */
+		if (avg10 <= (battery_off_level + 1) * 10L)
+			window_add(now, avg10, FAST_EVERY, FAST_N, fast_trend,
+			    &fast_n, &fast_at);
+		else
+			fast_n = 0;
+		if (!window_falling(trend, trend_n, TREND_N, TREND_DROP) &&
+		    !(avg10 <= battery_off_level * 10L &&
+		    window_falling(fast_trend, fast_n, FAST_N, FAST_DROP))) {
 			critical_seconds = -1;
 			return;
 		}
 	} else {
 		trend_n = 0;
+		fast_n = 0;
 	}
 	if (avg10 <= battery_off_level * 10L) {
 		if (critical_seconds < 0) {

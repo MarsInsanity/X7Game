@@ -44,6 +44,10 @@ struct fake {
 static int next_entry;
 static struct dirent ent[NDEV];
 static char marker;
+/* which fake a pipe fd belongs to: a rescan closes one device's fd and
+ * opens another's, and the number is reused (by_fd must not hand the new
+ * device the closed one's name and keys) */
+static int owner[64];
 
 DIR *__real_opendir(const char *);
 struct dirent *__real_readdir(DIR *);
@@ -91,6 +95,8 @@ int __wrap_open(const char *path, int flags, ...)
 			return -1;
 		dev[i].rfd = p[0];
 		dev[i].wfd = p[1];
+		if (p[0] >= 0 && p[0] < 64)
+			owner[p[0]] = i;
 		return p[0];
 	}
 	return __real_open(path, flags, 0);
@@ -98,12 +104,7 @@ int __wrap_open(const char *path, int flags, ...)
 
 static struct fake *by_fd(int fd)
 {
-	int i;
-
-	for (i = 0; i < NDEV; i++)
-		if (dev[i].present && dev[i].rfd == fd)
-			return &dev[i];
-	return NULL;
+	return fd >= 0 && fd < 64 && owner[fd] >= 0 ? &dev[owner[fd]] : NULL;
 }
 
 int __wrap_ioctl(int fd, unsigned long req, ...)
@@ -186,7 +187,7 @@ static void reset(void)
 	memset(dev, 0, sizeof(dev));
 }
 
-enum { PAD, RAW, FN };
+enum { PAD, RAW, FN, NEW };
 
 /* the console's devices: the virtual pad, the raw buttons, the FN key */
 static void make(int pad_busy, int with_pad, int with_raw)
@@ -302,6 +303,52 @@ static void test_fn_tap(void)
 	watch_close();
 }
 
+/* A device that appears after the last scan (the PC's remote pad makes
+ * one when it connects, mid-game): the count of event nodes says so with
+ * none opened, the next scan finds it (nothing was read before), its FN
+ * tap opens the menu, and with the menu up it is grabbed and read */
+static void test_device_appears(void)
+{
+	make(0, 0, 1);			/* no x7-padd: the raw buttons */
+	watch_open();
+	usleep(1100000);		/* the scan check runs once a second */
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_SOUTH, BTN_MODE, BTN_NORTH },
+		.present = 1 };
+	CHECK(watch_read() == 0);
+	CHECK(dev[NEW].rfd != 0);	/* found on the count's rescan */
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	ev_usec += 100000;		/* 100 ms: a tap (under 700 ms) */
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	CHECK(watch_read() == 1);	/* its FN opens the menu */
+	watch_menu(1);
+	CHECK(dev[RAW].grabbed && dev[NEW].grabbed);
+	send(NEW, EV_KEY, BTN_SOUTH, 1);
+	watch_read();
+	CHECK(watch_key() == K_B);	/* the menu reads it too */
+	watch_menu(0);
+	CHECK(!dev[RAW].grabbed && !dev[NEW].grabbed);
+	watch_close();
+}
+
+/* The launcher's side: with nothing open yet, a device that appears is
+ * found by the slow branch's count-gated rescan, and its first press is
+ * returned (the count check runs at most every 500 ms) */
+static void test_launcher_appears(void)
+{
+	make(0, 0, 0);			/* x7-padd not up, no raw devices */
+	input_open_raw();
+	CHECK(input_ndev() == 0);
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_SOUTH, BTN_MODE },
+		.present = 1 };
+	CHECK(input_poll(1000) == -1);	/* still nothing pressed */
+	CHECK(input_ndev() == 1);	/* the new device is open now */
+	send(NEW, EV_KEY, BTN_SOUTH, 1);
+	CHECK(input_poll(300) == K_B);
+	input_close();
+}
+
 int main(void)
 {
 	test_pad_free();
@@ -309,6 +356,8 @@ int main(void)
 	test_no_pad();
 	test_held_and_no_raw();
 	test_fn_tap();
+	test_device_appears();
+	test_launcher_appears();
 	reset();
 	drain();
 	puts(failed ? "FAILED" : "all checks passed");

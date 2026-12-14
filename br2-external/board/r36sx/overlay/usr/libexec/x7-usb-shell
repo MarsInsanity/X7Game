@@ -13,7 +13,10 @@
 # process stays here and waits, so turning it back on needs no reboot. The
 # USB network function (usb0, docs/PERF-HARNESS.md) follows the same switch:
 # x7-usb-gadget net-sync adds it while the shell is on and removes it when
-# the shell goes off.
+# the shell goes off. The remote view and control over that network
+# (x7-remoted, docs/REMOTE-PLAN.md) follows it too: it gates itself, and
+# "apply" wakes it (SIGUSR1) so its listener and its client follow a change
+# at once instead of at its next 30 s check.
 #
 #   x7-usb-shell apply   the frontend has just written usb_shell: off ends
 #                        the session that runs now, on wakes the waiting
@@ -101,6 +104,16 @@ net_sync() {
 	trap - HUP
 }
 
+# Wake the remote-control daemon (it re-reads the gate on SIGUSR1: off, it
+# closes its listener, drops its client and takes its injected pad back;
+# on, it may listen again). pkill by name - no pid file to trust, and
+# nothing else is called x7-remoted. No daemon running: it says nothing.
+remote_wake() {
+	command -v pkill >/dev/null 2>&1 &&
+		pkill -USR1 x7-remoted 2>/dev/null
+	return 0
+}
+
 apply_shell() {
 	pid=$(cat "$PIDFILE" 2>/dev/null)
 	case "$pid" in ''|*[!0-9]*) return 0 ;; esac
@@ -129,6 +142,7 @@ if test "$1" = watch; then
 		sleep "$POLL"
 		if ! shell_on; then
 			end_session "$2"
+			remote_wake	# the client ends with the session
 			net_sync
 			exit 0
 		fi
@@ -138,12 +152,15 @@ fi
 
 if test "$1" = apply; then
 	# on: the network first, then the shell (which would otherwise lose
-	# its port to the re-plug); off: the session ends, then the network
+	# its port to the re-plug); off: the session ends, the remote client
+	# with it, and only then the network goes away
 	if shell_on; then
 		net_sync
 		apply_shell
+		remote_wake
 	else
 		apply_shell
+		remote_wake
 		net_sync
 	fi
 	exit 0

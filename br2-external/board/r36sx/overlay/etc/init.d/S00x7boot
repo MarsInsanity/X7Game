@@ -96,7 +96,13 @@ start)
 		echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null
 	cp /etc/x7game.conf /run/x7game.conf
 	check_boot_fat
-	if mount -t vfat -o rw,noatime,flush,utf8,umask=022 /dev/mmcblk0p1 /boot 2>/dev/null; then
+	# fmask/dmask keep /boot to root: the security file holds the PIN
+	# hash and salt, and the uid the card's programs drop to (1000) must
+	# not read it - x7-portcfg parses untrusted card text as that uid,
+	# unboxed. Nothing else unprivileged needs /boot: an app's box gets
+	# an empty /boot (x7-sandbox), and the frontend, x7-launch, x7-hwmon
+	# and the USB shell run as root.
+	if mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 /dev/mmcblk0p1 /boot 2>/dev/null; then
 		mkdir -p /boot/x7game/logs 2>/dev/null
 		usb_default_migrate
 		# No clock battery: put back the time saved at the last switch-off.

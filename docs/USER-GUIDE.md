@@ -569,7 +569,10 @@ a minute on a big card. **A** repairs, **B** means "not now" (you're asked
 again next time). The repair keeps everything it can read, but a file the
 damage made unreadable may be lost — so if the card has been acting up,
 copy the important saves to a PC first. Over the USB shell, the same check
-is `x7-datarepair`.
+is `x7-datarepair`. A very large X7DATA is more than the console's memory
+can check: on a card of about 128 GB or larger, the repair tells you to
+check the card on a PC instead (a FAT32 card that size needs about 50 MB
+of RAM for its file allocation tables alone).
 
 ### "No games yet"
 

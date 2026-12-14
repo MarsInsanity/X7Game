@@ -87,6 +87,10 @@ fi
 if [ -f "$PGDIR/hide.sh" ]; then
 	. "$PGDIR/hide.sh"
 fi
+# the remote control's corner dot (also runs alone)
+if [ -f "$PGDIR/remote.sh" ]; then
+	. "$PGDIR/remote.sh"
+fi
 # G4's page fixes (reset and the USB shell, settings bursts, ...)
 if [ -f "$PGDIR/g4pages.sh" ]; then
 	. "$PGDIR/g4pages.sh"

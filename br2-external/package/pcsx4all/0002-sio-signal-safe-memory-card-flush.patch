@@ -8,8 +8,13 @@ sioSyncMcds().
 
 Add sioMcdBusy(): true while a memory card has writes not yet flushed (a
 save in progress), so the port can let a save finish before quitting.
+
+A write() that returns 0 stops the flush as an error would: it leaves the
+bytes-left count unchanged, and an endless loop there spins forever inside
+the SIGALRM handler of a device that is trying to power off.
+
 diff --git a/src/sio.c b/src/sio.c
-index c469c15..174edd5 100644
+index c469c15..618fb9e 100644
 --- a/src/sio.c
 +++ b/src/sio.c
 @@ -27,6 +27,8 @@
@@ -21,7 +26,7 @@ index c469c15..174edd5 100644
  
  // Status Flags
  #define TX_RDY		0x0001
-@@ -448,6 +450,51 @@ void sioSyncMcds()
+@@ -448,6 +450,55 @@ void sioSyncMcds()
  #endif
  }
  
@@ -53,6 +58,10 @@ index c469c15..174edd5 100644
 +					continue;
 +				break;
 +			}
++			/* a zero write would leave left unchanged: stop, or
++			 * this loop spins forever in a signal handler */
++			if (n == 0)
++				break;
 +			p += n;
 +			left -= (size_t)n;
 +		}

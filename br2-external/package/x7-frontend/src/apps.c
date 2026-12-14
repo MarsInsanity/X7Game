@@ -675,8 +675,16 @@ static int panel_key(int k)
 
 	panel_dlg(&d);
 	if (k == K_X) {		/* closes the options, as B */
-		if (!confirm_on)
+		if (confirm_on) {
+			/* the confirmation answers X as B: back to the
+			 * options, the way options.c's delete panel
+			 * closes its own confirm */
+			confirm_on = 0;
+			psel = 1;
+			panel_t0 = now_ms();
+		} else {
 			panel_on = 0;
+		}
 		ui_seq++;
 		return 1;
 	}

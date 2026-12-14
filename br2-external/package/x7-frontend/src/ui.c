@@ -23,6 +23,7 @@
 #include "battery.h"
 #include "emptyhome.h"
 #include "frametime.h"
+#include "frame.h"
 #include "games.h"
 #include "gfx.h"
 #include "hints.h"
@@ -272,6 +273,8 @@ void draw_header(void)
 	draw_status();
 	draw_battery(rtl_x(BAT_X0, BAT_W));
 	frametime_draw();		/* a developer option, in the corner */
+	remote_dot_draw();		/* a PC is connected (frame.c), the
+					   other corner */
 }
 
 /* one 10x10 ring per shown system, the current one filled; the first at

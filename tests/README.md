@@ -378,6 +378,19 @@ room for another C library rounding a float the other way, none for a moved
 band or a missing face); the four colourways' shell colour and opacity
 against `handheld.c`. About 10 s.
 
+### image (`tests/image/`)
+
+The built-image audit (`tools/ci/image-audit.py`), the step the build
+workflow runs before it packages anything (see its header for the six
+checks: the ELFs' NEEDED/interpreter/symbol closure, `_IO_stdin_used`,
+the core/system tables, the scripts and the `.x7update` package). On a
+tiny fake rootfs of real ELF files (`mkfixtures.py`, host compiler —
+readelf parses any architecture) the audit passes, and each check fails
+on a rootfs doctored for exactly that one (`bad/`, one file per defect);
+the `.x7update` fixtures (`mkupdate_fixtures.py`, built the way
+mkupdate.py builds them) cover its manifest, SHA256SUMS, kernels and
+`--squashfs`. Seconds.
+
 ### storscan (`tests/storscan/`)
 
 `test_storscan.c` builds `storscan.c` with ASan + UBSan and runs it

@@ -59,6 +59,29 @@ static int raw_only;		/* never the virtual pad (input_open_raw) */
 #define LONG_BITS (8 * sizeof(long))
 #define TEST(bits, n) ((bits[(n) / LONG_BITS] >> ((n) % LONG_BITS)) & 1)
 
+static int event_nodes;		/* /dev/input's event* nodes at the last
+				   scan: a change says a device came (the
+				   PC's remote pad makes one when it
+				   connects) or went, with none opened */
+
+/* the event* nodes of /dev/input, counted with one opendir and no
+ * opens; event_nodes when the directory cannot be read (nothing new to
+ * act on) */
+static int event_count(void)
+{
+	DIR *d = opendir("/dev/input");
+	struct dirent *e;
+	int n = 0;
+
+	if (!d)
+		return event_nodes;
+	while ((e = readdir(d)))
+		if (!strncmp(e->d_name, "event", 5))
+			n++;
+	closedir(d);
+	return n;
+}
+
 static long long now_ms(void)
 {
 	struct timespec ts;
@@ -119,6 +142,7 @@ static int scan_inputs(int want_pad)
 			close(fd);
 	}
 	closedir(d);
+	event_nodes = event_count();
 	return nin;
 }
 
@@ -219,7 +243,12 @@ static void read_events(int wait)
 		if (!(fds[i].revents & (POLLIN | POLLERR | POLLHUP)))
 			continue;
 		r = read(in_fd[i], ev, sizeof(ev));
-		if (r < 0 && errno == ENODEV) {
+		if (r < 0 && (errno == ENODEV || errno == EIO)) {
+			/* the device is gone (evdev usually says ENODEV,
+			 * a USB pad's hangup can say EIO): close what is
+			 * watched and rescan, or poll keeps reporting the
+			 * dead fd at once and the read fails on every
+			 * turn, burning the whole wait with it */
 			open_inputs(0);
 			break;
 		}
@@ -288,8 +317,14 @@ static int get_key(int timeout_ms)
 			t = now_ms();
 			if (t - last_scan >= 500) {
 				last_scan = t;
-				if (raw_only || !scan_inputs(1))
-					scan_inputs(0);
+				/* a device came or went since the last
+				 * scan (the PC's remote pad connects):
+				 * the node count says so with none
+				 * opened, and only then a rescan; a
+				 * device that died in place is caught
+				 * by its ENODEV in read_events() */
+				if (event_nodes != event_count())
+					open_inputs(0);
 			}
 			if (end >= 0 && t >= end)
 				return -1;
@@ -524,6 +559,7 @@ static void watch_scan(void)
 		nwatched++;
 	}
 	closedir(d);
+	event_nodes = event_count();
 }
 
 static void watch_shut(void)
@@ -710,8 +746,13 @@ int watch_read(void)
 	for (i = 0; i < n; i++)
 		watch_event(&got[i].ev, got[i].w);
 
-	/* x7-padd restarted, a USB pad unplugged: find the devices again */
-	if (watch_lost && now_ms() - watch_scan_at >= 1000) {
+	/* x7-padd restarted, a USB pad unplugged, or a device the last
+	 * scan did not see (the PC's remote pad makes one when it
+	 * connects, mid-game): find the devices again. The node count
+	 * says a device came or went with none opened; the check runs
+	 * at most once a second, as the rescan does */
+	if (now_ms() - watch_scan_at >= 1000 &&
+	    (watch_lost || event_nodes != event_count())) {
 		int had_pad = watch_pad;
 
 		watch_shut();

@@ -1076,7 +1076,9 @@ static void __attribute__((noreturn)) exec_game(const char *emu,
  * are missing), 4 (a game or an app is running already), 3 or 2 (no data
  * partition or no config for the box; bad usage); it writes /run/x7-emu.port only once it starts the port,
  * so a 6-8 with that file there is the port's own exit status (refused:
- * the file was not there). Else as for a game */
+ * the file was not there). 125 is the box itself failing (x7-sandbox
+ * fails closed after the file is written: the kernel lacks what a port
+ * needs, CONFIG_IPC_NS). Else as for a game */
 static void port_msg(char *msg, size_t n, pid_t pid, int status,
 		     int refused, const char *id)
 {
@@ -1107,6 +1109,13 @@ static void port_msg(char *msg, size_t n, pid_t pid, int status,
 					 "from the USB shell?)"));
 	else if (refused && (code == 2 || code == 3))
 		snprintf(msg, n, "%s", T("Could not start the port."));
+	/* 125: x7-sandbox fails closed before the port runs - on a console
+	 * whose kernel has no IPC namespace (CONFIG_IPC_NS), which a port
+	 * needs. It is the box's own "the box could not be built" code; the
+	 * mirror of a port that itself exits 125 is told apart only in the
+	 * log (the sandbox's one line comes first there) */
+	else if (code == 125)
+		snprintf(msg, n, "%s", T("This port needs a newer X7 Game system."));
 	else if (code)
 		snprintf(msg, n, T("The port stopped with error %d. Log: "
 				   "/share/system/logs/last-game.log"), code);

@@ -37,6 +37,14 @@ else
 	cat "$WORK/host.err"
 	bad "host build"
 fi
+echo "== host build of ctlprobe -Wall -Wextra =="
+if gcc -std=gnu11 -Wall -Wextra -O2 -o "$WORK/ctlprobe" "$HERE/ctlprobe.c" 2> "$WORK/host.err" &&
+   ! [ -s "$WORK/host.err" ]; then
+	ok "host build of ctlprobe, no warnings"
+else
+	cat "$WORK/host.err"
+	bad "host build of ctlprobe"
+fi
 if gcc -std=gnu11 -Wall -Wextra -O2 -o "$WORK/esc-probe" "$HERE/esc.c" 2> "$WORK/host.err" &&
    gcc -std=gnu11 -Wall -Wextra -O2 -DX7P_NO_DROP -o "$WORK/x7-portcfg" "$PCSRC" 2>> "$WORK/host.err" &&
    ! [ -s "$WORK/host.err" ]; then
@@ -58,6 +66,33 @@ if have_mips; then
 		fi
 	done
 	rm -f "$WORK/mips.out"
+	# The filter refuses syscalls by number and takes the numbers from the
+	# toolchain's headers; pin them to the kernel's MIPS o32 table
+	# (arch/mips/kernel/syscalls/syscall_o32.tbl, whose numbers are
+	# offsets from __NR_Linux = 4000), so the numbers compiled in cannot
+	# silently be another ABI's or the host's.
+	cat > "$WORK/nr-o32.c" <<'EOF'
+#include <sys/syscall.h>
+_Static_assert(__NR_setsid == 4000 + 66, "setsid o32");
+_Static_assert(__NR_setpgid == 4000 + 57, "setpgid o32");
+_Static_assert(__NR_perf_event_open == 4000 + 333, "perf_event_open o32");
+_Static_assert(__NR_io_uring_setup == 4000 + 425, "io_uring_setup o32");
+_Static_assert(__NR_io_uring_enter == 4000 + 426, "io_uring_enter o32");
+_Static_assert(__NR_io_uring_register == 4000 + 427, "io_uring_register o32");
+_Static_assert(__NR_add_key == 4000 + 280, "add_key o32");
+_Static_assert(__NR_request_key == 4000 + 281, "request_key o32");
+_Static_assert(__NR_keyctl == 4000 + 282, "keyctl o32");
+int main(void) { return 0; }
+EOF
+	if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -mips32r2 \
+		-o "$WORK/nr-o32" "$WORK/nr-o32.c" 2> "$WORK/mips.err" &&
+	   ! [ -s "$WORK/mips.err" ]; then
+		ok "the filter's syscall numbers are the kernel's MIPS o32 ones"
+	else
+		cat "$WORK/mips.err"
+		bad "the filter's syscall numbers are not the MIPS o32 ones"
+	fi
+	rm -f "$WORK/nr-o32"
 else
 	x7_skip "the MIPS build - no mipsel-linux-gnu-gcc"
 fi

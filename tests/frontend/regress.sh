@@ -180,6 +180,48 @@ echo "== run F: B on a whitespace-only query deletes, then closes (N7) =="
 # and keep the page, the second B closes it back to Home
 rrun f 'ST,w50,sf01-open,Y,w50,sf02-space,B,w50,sf03-after-b,B,w50,sf04-after-bb'
 
+echo "== run U: X on the RetroArch-reset confirmation closes it, as B =="
+# the Apps tab, X opens the options, D to "Reset RetroArch settings", A
+# opens the confirmation: X on it goes back to the options (the way
+# options.c's delete confirm answers X), A opens it again, Left to the
+# Reset button, A resets (headless logs the command and the toast), and
+# the panel closes with it
+mkdir -p "$R/usr/share/x7game/apps"
+cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/apps/retroarch.app" \
+   "$R/usr/share/x7game/apps/"
+rrun u 'R1,w400,X,w300,D,w200,A,w400,su01-confirm,X,w300,su02-options,A,w400,R,w200,A,w600,su03-grid,q'
+ck "the reset command was run" \
+   grep -qF 'x7fe: reset command: ' "$LOG/u.err"
+ck "the reset said it worked (a toast)" \
+   grep -qF 'x7fe: toast RetroArch settings reset' "$LOG/u.err"
+
+# run U: the confirm went back to the options with X and the panel
+# went with the reset (the diffs pin both transitions to the shots)
+python3 - "$OUT" <<'EOF' || fail=1
+import sys
+
+def load(name):
+    with open(sys.argv[1] + "/" + name + ".ppm", "rb") as f:
+        return f.read().split(b"\n", 3)[3]
+
+def diff(a, b):
+    return sum(1 for i in range(0, len(a), 3) if a[i:i + 3] != b[i:i + 3])
+
+u01 = load("u01-confirm")
+u02 = load("u02-options")
+u03 = load("u03-grid")
+d12 = diff(u01, u02)
+d23 = diff(u02, u03)
+print("run U: diff(confirm,options) =", d12, " diff(options,grid) =", d23)
+if d12 < 20000:
+    print("FAIL: X on the confirm did not close it back to the options")
+    sys.exit(1)
+if d23 < 20000:
+    print("FAIL: the options panel did not close with the reset")
+    sys.exit(1)
+print("ok: run U: the confirm closed as B, the panel closed with the reset")
+EOF
+
 echo "== run G: a rename on a gamelist too big to edit =="
 R2=$FE/soroot-big
 mkdir -p "$R2/share/roms/psx" "$R2/share/system" "$R2/run" \

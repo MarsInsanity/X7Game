@@ -1,0 +1,66 @@
+Fix a bad free and two printf formats the build warns about
+
+Bundled libchdr's zlib_codec_init() freed its argument when inflateInit2()
+failed (src/libchdr/src/libchdr_chd.c). The codec is embedded in a larger
+struct (chd_file's zlib_codec_data, cdzl/cdlz/cdfl's base/subcode
+decompressors), so that is an interior pointer and free() on it is
+undefined behaviour: it would abort or corrupt the heap exactly when a CHD
+image fails to open. It is also pointless: the caller returns the error and
+the owner frees the whole struct (chd_close() runs the codec's free), so
+the free() is dropped.
+
+cdriso.c printed a compressed-block read error with %lx for an off_t, and
+sio.c the size of an unknown memory card format with %lu. With 64-bit
+off_t on this 32-bit MIPS build, printf() reads the wrong word, so the log
+names a wrong value. Both are cast to long long and printed as %llx/%llu,
+the way cdriso.c already prints the seek error next to it.
+
+diff --git a/src/cdriso.c b/src/cdriso.c
+index 040a6bf..945caa5 100644
+--- a/src/cdriso.c
++++ b/src/cdriso.c
+@@ -1421,7 +1421,8 @@ static int cdread_compressed(FILE *f, unsigned int base, void *dest, int sector)
+ 
+ 	if (fread(is_compressed ? compr_img->buff_compressed : compr_img->buff_raw[0],
+ 				1, size, cdHandle) != size) {
+-		printf("read error for block %d at %lx: ", block, start_byte);
++		printf("read error for block %d at %llx: ",
++			block, (long long)start_byte);
+ 		perror(NULL);
+ 		return -1;
+ 	}
+diff --git a/src/libchdr/src/libchdr_chd.c b/src/libchdr/src/libchdr_chd.c
+index 20fdc32..a757c5d 100644
+--- a/src/libchdr/src/libchdr_chd.c
++++ b/src/libchdr/src/libchdr_chd.c
+@@ -2593,9 +2593,11 @@ static chd_error zlib_codec_init(void *codec, uint32_t hunkbytes)
+ 	else
+ 		err = CHDERR_NONE;
+ 
+-	/* handle an error */
+-	if (err != CHDERR_NONE)
+-		free(data);
++	/* on error, do NOT free(data) here: this codec is embedded in a
++	 * larger struct (chd_file's zlib_codec_data, cdzl/cdlz/cdfl's
++	 * base/subcode decompressors), so freeing it is undefined
++	 * behaviour - and pointless, since a failed open frees the whole
++	 * owner struct (chd_close() -> codec free) */
+ 
+ 	return err;
+ }
+diff --git a/src/sio.c b/src/sio.c
+index 618fb9e..b72d14d 100644
+--- a/src/sio.c
++++ b/src/sio.c
+@@ -760,9 +760,9 @@ int LoadMcd(enum MemcardNum mcd_num, char* filename)
+ 			// If there's a size mismatch, just issue a warning
+ 			// TODO: add error-reporting callback for GUI frontend
+ 			printf("Warning: unknown memcard format (not raw image, DexDrive, or Connectix VGS)\n"
+-			       "File size: %lu\n"
++			       "File size: %llu\n"
+ 			       "Expected size: 131072 (raw), 134976 (DexDrive), 131136 (VGS)\n",
+-			       stat_buf.st_size);
++			       (unsigned long long)stat_buf.st_size);
+ 		}
+ 	} else {
+ 		perror("Warning: fstat() file size check failed");

@@ -527,7 +527,7 @@ coming. In plain words:
 |---|---|---|
 | `display` | Draw on the screen | the screen (`/dev/fb0`). Every app with dialogs needs it: without it every x7ui dialog ends at once with exit 3, and `last-game.log` says "no screen ... the display permission". |
 | `input` | Use the buttons | the buttons (D-pad, A, B, X, Y, L1, R1, SELECT, START). Every app with dialogs needs it: without it every x7ui dialog ends at once with exit 3 (nobody could answer it), and `last-game.log` says "no buttons ... the input permission". |
-| `audio` | Play sound | the sound card (ALSA) |
+| `audio` | Play sound | the sound card (ALSA), its control node read-only: opening the sound needs it, but changing the volume is what `settings` is for |
 | `settings` | Change brightness and volume | `brightness=` in the request file, and the sound card's volume (mixer) |
 | `storage.games` | Your games | `/share/roms` |
 | `storage.saves` | Saves and save states | `/share/saves` |

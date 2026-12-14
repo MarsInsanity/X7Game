@@ -13,8 +13,8 @@
  */
 /* rtl: mirrored */
 #include <math.h>
-#ifdef X7_HEADLESS
 #include <stdio.h>
+#ifdef X7_HEADLESS
 #include <stdlib.h>
 #endif
 #include <string.h>
@@ -29,6 +29,7 @@
 #include "dialog.h"
 #include "frame.h"
 #include "frametime.h"
+#include "games.h"
 #include "gfx.h"
 #include "ginfo.h"
 #include "i18n.h"
@@ -267,6 +268,63 @@ static void layer_rows(struct boxes *b, int flat, int *dy0, int *dy1)
 	}
 }
 
+/* ------------------------------------------------- the remote control's dot */
+
+/* A PC is connected over the USB cable and drives the console: the remote
+ * daemon says so in /run/x7-remote.state (docs/REMOTE-PLAN.md 4), and the
+ * header's corner dot shows it, so a person holding the console can see
+ * the cable is watching. Read like the battery's state (ui.c's
+ * status_tick): once a second, not per frame. A change is a whole frame
+ * (ui_seq). */
+#define REMOTE_STATE	"/run/x7-remote.state"
+static int dot_on;		/* 1 while the state file says connected */
+
+static void dot_tick(void)
+{
+	static long long at;
+	long long t = now_ms();
+	char path[600], buf[32];
+	FILE *f;
+	int on = 0;
+
+	if (at && t - at < 1000)
+		return;
+	at = t;
+	path_of(path, sizeof(path), REMOTE_STATE);
+	f = fopen(path, "re");
+	if (f) {
+		if (fgets(buf, sizeof(buf), f) &&
+		    !strncmp(buf, "connected", 9))
+			on = 1;
+		fclose(f);
+	}
+	if (on != dot_on) {
+		dot_on = on;
+		ui_seq++;
+	}
+}
+
+/* The dot itself, drawn by the header (ui.c's draw_header, next to the
+ * frame time's readout): 8 px across in its own 10 px box, under the L/R
+ * badge at the start side, which nothing else ever draws in - a dot that
+ * went is erased with the page colour, and no other row ever has to know
+ * about it. */
+#define DOT_X0	15		/* the box, left to right */
+#define DOT_Y0	40
+#define DOT_W	10
+#define DOT_H	10
+#define DOT_R	4		/* the dot inside it */
+void remote_dot_draw(void)
+{
+	int x = rtl_x(DOT_X0, DOT_W);
+
+	/* rtl: placed - a dot has no left or right; the box moves whole */
+	gfx_fill(x, DOT_Y0, DOT_W, DOT_H, nav_bg());
+	if (dot_on)
+		gfx_circle(x + DOT_W / 2, DOT_Y0 + DOT_H / 2, DOT_R,
+			   C_ACCENT);
+}
+
 /* --------------------------------------------------- the frame's parts */
 
 /* everything that moves with time: the transitions' clock, the scrolls,
@@ -286,6 +344,7 @@ static void frame_ticks(double dt)
 	t = (float)trans_t;
 	float_tick(dt);
 	status_tick();
+	dot_tick();
 	/* the toast's and the pill's time: one reading for the frame, so
 	 * what decides the rows and what is drawn agree */
 	toast_tick();

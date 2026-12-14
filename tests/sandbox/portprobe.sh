@@ -40,7 +40,31 @@ chmod 755 "$SD/x.sh" 2> /dev/null
 n "run a program from the save folder" "$SD/x.sh"
 t "/dev/fb0" test -c /dev/fb0
 t "the sound card" test -c /dev/snd/pcmC0D0p
-n "the mixer (a setting a port left would stay)" test -e /dev/snd/controlC0
+# The control node comes with the sound card now: alsa-lib's hw open needs
+# it before it opens the pcm. It is for opening the pcm, not for changing
+# a control: the box's filter goes by the ioctl's type, so a 'U' request
+# must be one of the reads and asks (the stand-in driver says ENOTTY,
+# rc=2), while a write, a lock, a TLV write, an add or a replace is
+# refused with EPERM (rc=1) before the driver sees it. A pcm ioctl ('A')
+# on the same descriptor is not the filter's business (rc=2, ENOTTY).
+is "the control: a write is refused by the box" \
+	"$("$PD/ctlprobe" write 2>/dev/null; echo rc=$?)" "rc=1"
+is "the control: a lock is refused" \
+	"$("$PD/ctlprobe" lock 2>/dev/null; echo rc=$?)" "rc=1"
+is "the control: a TLV write is refused" \
+	"$("$PD/ctlprobe" tlvwrite 2>/dev/null; echo rc=$?)" "rc=1"
+is "the control: an add is refused" \
+	"$("$PD/ctlprobe" add 2>/dev/null; echo rc=$?)" "rc=1"
+is "the control: a replace is refused" \
+	"$("$PD/ctlprobe" replace 2>/dev/null; echo rc=$?)" "rc=1"
+is "the control: a read reaches the driver" \
+	"$("$PD/ctlprobe" read 2>/dev/null; echo rc=$?)" "rc=2"
+is "the control: the protocol ask reaches the driver" \
+	"$("$PD/ctlprobe" version 2>/dev/null; echo rc=$?)" "rc=2"
+is "the control: the subdevice ask reaches the driver" \
+	"$("$PD/ctlprobe" prefer 2>/dev/null; echo rc=$?)" "rc=2"
+is "the control: a pcm ioctl is not the filter's" \
+	"$("$PD/ctlprobe" pcm 2>/dev/null; echo rc=$?)" "rc=2"
 n "a console tty" test -e /dev/tty0
 n "see /boot's files" test -e "$T/boot/x7game/security"
 echo "R input $(ls /dev/input 2> /dev/null | tr '\n' ' ')"

@@ -1,0 +1,27 @@
+config BR2_PACKAGE_X7_REMOTE
+	bool "x7-remote"
+	depends on BR2_USE_MMU # fork
+	help
+	  The remote view and control over the USB cable
+	  (docs/REMOTE-PLAN.md): a PC sees the console's screen live and
+	  drives it, for a person in a desktop window and for AI agents
+	  in a tuning loop that need a scriptable screenshot, press,
+	  wait and launch API.
+
+	  x7-remoted: the device daemon (started by init's respawn line).
+	  It gates itself: it runs exactly while the USB debug shell
+	  switch says on and child mode says off - the same switch, the
+	  same fail-closed reading as x7-usb-shell's, re-checked every
+	  30 s and on SIGUSR1 - and listens on 10.77.0.2:5001, bound to
+	  usb0 only, one client at a time.  The screen goes out as
+	  dirty 64x64 tiles, RLE-compressed, of the visible fb page read
+	  with x7shot's pan-flip retry and scale window; the input is
+	  injected through the "X7 Remote Pad" uinput device the daemon
+	  owns while a client is connected.  It runs at nice 19 with
+	  SCHED_BATCH, streams only while the PC asks (STREAM), and
+	  stops everything of the stream while a benchmark holds
+	  /run/x7-bench.lock.  /run/x7-remote.state says off /
+	  listening / connected, which the frontend's corner dot reads.
+
+comment "x7-remote needs a toolchain w/ MMU"
+	depends on !BR2_USE_MMU

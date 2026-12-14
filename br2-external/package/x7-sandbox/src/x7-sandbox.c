@@ -108,6 +108,7 @@
 #include <sys/sysmacros.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sound/asound.h>	/* the control ioctls keep_mixer_readonly refuses */
 #include <time.h>
 #include <unistd.h>
 
@@ -970,10 +971,18 @@ static int nnodes;
 
 static void add_node(const char *name, dev_t rdev)
 {
+	int i;
+
 	if (nnodes == NODES_MAX) {
 		errno = 0;
 		fail("make more than %d device nodes", NODES_MAX);
 	}
+	/* collect_nodes() may ask for the same node twice (the sound's
+	 * control node, with --audio --settings): the first one stays, a
+	 * second mknod of it would fail with EEXIST */
+	for (i = 0; i < nnodes; i++)
+		if (!strcmp(nodes[i].name, name))
+			return;
 	snprintf(nodes[nnodes].name, sizeof(nodes[nnodes].name), "%s", name);
 	nodes[nnodes].rdev = rdev;
 	nnodes++;
@@ -1066,9 +1075,18 @@ static void input_nodes(int virtual_only)
 }
 
 /* the sound card's nodes: the sound itself (audio), or just the controls
- * (settings: the volume). Playing sound takes no control node (asound.conf's
- * default pcm is plug over hw), and a mixer setting a port or an app
- * changed would stay after it, so only "settings" gets one. */
+ * (settings: the volume). The audio permission needs the control node too:
+ * alsa-lib's snd_pcm_hw_open() -- the "hw" slave of the asound.conf
+ * "default" -- opens /dev/snd/controlC0 before it opens the PCM device, to
+ * ask for its subdevice (SNDRV_CTL_IOCTL_PCM_PREFER_SUBDEVICE) even when
+ * the subdevice is already 0; without the node every snd_pcm_open fails
+ * with ENOENT and nothing in the box can play. A mixer setting the box
+ * changed would stay after it, which is why the node was left out: for a
+ * box that holds it only because its sound needs it (a port, an app with
+ * audio but without settings) keep_mixer_readonly() refuses the control's
+ * state-changing ioctls, so its sound can be opened but its volume cannot
+ * be touched. An app with the settings permission is not in that filter:
+ * it may set the volume, as the permission table says. */
 static void sound_nodes(int mixer_only)
 {
 	DIR *d = opendir(SB_DEVSRC "/snd");
@@ -1083,7 +1101,9 @@ static void sound_nodes(int mixer_only)
 		int want;
 
 		want = mixer_only ? !strncmp(e->d_name, "controlC", 8) :
-		       (!strncmp(e->d_name, "pcmC", 4) || !strcmp(e->d_name, "timer"));
+		       (!strncmp(e->d_name, "pcmC", 4) ||
+			!strncmp(e->d_name, "controlC", 8) ||
+			!strcmp(e->d_name, "timer"));
 		if (!want || strlen(e->d_name) > 20)
 			continue;
 		snprintf(path, sizeof(path), SB_DEVSRC "/snd/%s", e->d_name);
@@ -1113,9 +1133,11 @@ static void collect_nodes(void)
 		need_node("fb0");
 	if (req.input)
 		input_nodes(req.port != PORT_NONE);
+	/* the control node comes with either permission: taken once (the
+	 * second mknod would fail with EEXIST and stop the start) */
 	if (req.audio)
 		sound_nodes(0);
-	if (req.settings)
+	else if (req.settings)
 		sound_nodes(1);
 }
 
@@ -1530,6 +1552,14 @@ static int oom_first(void)
  * counters (docs/PERF-HARNESS.md) are for x7-perfstat, which runs outside
  * the box as root; a port or an app has no use for them, and a process that
  * can count its own cache misses can time other processes' secrets.
+ *
+ * It refuses io_uring the same way: with IORING_SETUP_SQPOLL the
+ * submission happens on a kernel worker of the ring's own, not under
+ * this filter, and the ring's operations are calls the kernel itself
+ * would perform -- a hole exactly where the refusals above are. The
+ * kernel keyring is closed too (keyctl, add_key, request_key): a port
+ * has no use for it, and a key is a place the kernel keeps bytes, so
+ * an exploit can leave its payload there and read it back later.
  */
 #if defined(__x86_64__)
 #define SB_AUDIT_ARCH	AUDIT_ARCH_X86_64
@@ -1559,9 +1589,15 @@ static void __attribute__((unused)) keep_in_group(void)
 		BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000u, 0, 1),
 		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL),
 #endif
-		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setsid, 3, 0),
-		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setpgid, 2, 0),
-		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_perf_event_open, 1, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setsid, 9, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setpgid, 8, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_perf_event_open, 7, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_io_uring_setup, 6, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_io_uring_enter, 5, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_io_uring_register, 4, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_keyctl, 3, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_add_key, 2, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_request_key, 1, 0),
 		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
 		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
 	};
@@ -1570,6 +1606,100 @@ static void __attribute__((unused)) keep_in_group(void)
 	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) ||
 	    prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog))
 		fail("keep the app in its process group (seccomp)");
+}
+
+/*
+ * The control node the sound needs is a state of the console: through it
+ * a process can write "Master Playback Volume" (the level x7-hwmon keeps,
+ * the card's only control), lock the element against other control files'
+ * writes (SNDRV_CTL_IOCTL_ELEM_LOCK has no capability check, so x7-hwmon's
+ * volume would fail with EPERM for as long as the box ran), or add a
+ * control of its own -- and what it changed would stay after the box.
+ * A box that holds the node only because its sound needs it (sound_nodes())
+ * gets this second filter stacked under the group's one: every filter must
+ * allow. The filter cannot tell descriptors apart, so it goes by the
+ * ioctl's request: every type but the control's ('U', the low byte of
+ * request >> 8) is allowed whole -- the pcm's own ioctls are type 'A', the
+ * timer's 'T', and input, fb and terminal ioctls a port may need -- while
+ * a 'U' request must be one of the reads and asks that opening and using a
+ * pcm costs (alsa-lib 1.2.8 calls PVERSION in snd_ctl_hw_open() and
+ * PCM_PREFER_SUBDEVICE in snd_ctl_pcm_prefer_subdevice(); the list also
+ * keeps the reads of a mixer client working). Anything else, including a
+ * struct-size change of a newer UAPI (compared on request & 0xffff, the
+ * type and the number), fails with EPERM before the driver sees it. An app
+ * with the settings permission is granted the node to change the volume
+ * and is not put under this filter; a --root app is outside every filter
+ * anyway.
+ */
+static void __attribute__((unused)) keep_mixer_readonly(void)
+{
+/* the allowed 'U' requests below (MIXER_U_N of them); the jump of the i-th
+ * one (0-based) to the allow return is MIXER_U_N - i */
+#define MIXER_U_N	11
+	struct sock_filter f[] = {
+		BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+			 offsetof(struct seccomp_data, arch)),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SB_AUDIT_ARCH, 1, 0),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL),
+		BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+			 offsetof(struct seccomp_data, nr)),
+#ifdef __x86_64__
+		/* the x32 ABI shares the arch value: its numbers have this
+		 * bit (the group's filter refuses it too; this filter
+		 * stands on its own) */
+		BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000u, 0, 1),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL),
+#endif
+		/* (the MIPS arch value does not tell o32 from n32 or n64:
+		 * moot on the console's 32-bit kernel, where no 64-bit ABI
+		 * number can come up) */
+		/* not an ioctl at all: allow */
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_ioctl, 0,
+			 7 + MIXER_U_N),
+		BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+			 offsetof(struct seccomp_data, args[1])),
+		/* the request's type byte: not a control's ('U')? allow */
+		BPF_STMT(BPF_ALU | BPF_RSH | BPF_K, 8),
+		BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 0xff),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x55, 0, 3 + MIXER_U_N),
+		BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+			 offsetof(struct seccomp_data, args[1])),
+		/* the request on 16 bits (type and number) */
+		BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 0xffff),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_PVERSION & 0xffff, MIXER_U_N, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_CARD_INFO & 0xffff, MIXER_U_N - 1, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_ELEM_LIST & 0xffff, MIXER_U_N - 2, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_ELEM_INFO & 0xffff, MIXER_U_N - 3, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_ELEM_READ & 0xffff, MIXER_U_N - 4, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_TLV_READ & 0xffff, MIXER_U_N - 5, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_PCM_NEXT_DEVICE & 0xffff,
+			 MIXER_U_N - 6, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_PCM_INFO & 0xffff, MIXER_U_N - 7, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_PCM_PREFER_SUBDEVICE & 0xffff,
+			 MIXER_U_N - 8, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_SUBSCRIBE_EVENTS & 0xffff,
+			 MIXER_U_N - 9, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,
+			 SNDRV_CTL_IOCTL_POWER_STATE & 0xffff, 1, 0),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+	};
+	struct sock_fprog prog = { .len = sizeof(f) / sizeof(f[0]), .filter = f };
+
+	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) ||
+	    prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog))
+		fail("keep the sound controls read-only (seccomp)");
+#undef MIXER_U_N
 }
 
 /* the app's process: drop to "apps", then exec */
@@ -1601,6 +1731,10 @@ static void __attribute__((noreturn)) run_app(void)
 	}
 	verify_creds();
 #ifndef SB_TEST_NO_SECCOMP	/* (the tests prove theirs would notice) */
+	/* the sound's control node is read-only for whatever holds it only
+	 * because its sound needs it (see sound_nodes()) */
+	if (req.audio && !req.settings)
+		keep_mixer_readonly();
 	keep_in_group();
 #endif
 	/* a port works in its own folder (its files are relative to it), or
