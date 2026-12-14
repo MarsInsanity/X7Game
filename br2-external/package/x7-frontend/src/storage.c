@@ -116,13 +116,21 @@ static long st_held;		/* bytes this module holds (shelf.c counts
 
 static void *st_alloc(size_t n)
 {
-	size_t *p = calloc(1, n + sizeof(size_t));
+	/* two size_t of header, as usage.c's u_alloc(): the target ABI
+	 * (mipsel, -mabi=32) has sizeof(size_t) == 4 but wants 8-byte
+	 * alignment for uint64_t, and the blocks hold struct sort_key's
+	 * uint64_t key; one size_t would leave every block 4 mod 8, and
+	 * the accesses would work only through the kernel's slow
+	 * unaligned-access emulation */
+	_Static_assert(sizeof(size_t) * 2 % _Alignof(uint64_t) == 0,
+		       "the header must keep the blocks uint64_t-aligned");
+	size_t *p = calloc(1, n + sizeof(size_t) * 2);
 
 	if (!p)
 		return NULL;
-	*p = n;
+	p[0] = n;
 	st_held += (long)n;
-	return p + 1;
+	return p + 2;
 }
 
 static void st_free(void *q)
@@ -131,8 +139,8 @@ static void st_free(void *q)
 
 	if (!p)
 		return;
-	st_held -= (long)p[-1];
-	free(p - 1);
+	st_held -= (long)p[-2];
+	free(p - 2);
 }
 
 /* ------------------------------------------------------------ the data */

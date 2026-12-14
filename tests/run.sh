@@ -243,11 +243,21 @@ suite_bg input bash "$HERE/input/run-tests.sh"
 suite_bg ports bash "$HERE/ports/run-tests.sh"
 # the PC side of the performance harness (tools/perf/): a fake console, no hardware
 suite_bg perf bash "$HERE/perf/run-tests.sh"
+# the remote view and control (docs/REMOTE-PLAN.md): the gate's truth
+# table and, as the phases land, the daemon, the PC library and the
+# injection, all against fakes
+suite_bg remote bash "$HERE/remote/run-tests.sh"
 # the console side of the performance harness: x7-perfstat and x7-bench
 # against a stub RetroArch (docs/PERF-HARNESS.md)
 suite_bg bench bash "$HERE/bench/run-tests.sh"
 # the power-on picture (mklogo.py) against its mockup and handheld.c
 suite_bg bootlogo bash "$HERE/bootlogo/run-tests.sh"
+# the built-image audit (tools/ci/image-audit.py): every check of it on
+# a tiny fake rootfs, and each check failing on a doctored one
+suite_bg image bash "$HERE/image/run-tests.sh"
+# the kernel patches' range checks (0020's page-flip offsets), compiled out
+# of the patch itself and run against the edge values
+suite_bg kernel bash "$HERE/kernel/run-tests.sh"
 suite_join
 
 suite clean-tree clean_tree

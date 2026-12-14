@@ -106,7 +106,7 @@ else
 	pt_run pt_go "$PTLIST,A,w3000,w3000,D,w300,D,w300,D,w300,D,w900,A,w3000,w3000,q" \
 		X7FE_FAKE_GAME="$PTARGS; exit 0"
 	cp "$PGROOT/run/pt-args" "$LOG/pt-args" 2>/dev/null
-	for c in 6 7 7a 8 8p 5 4 3 sig; do
+	for c in 6 7 7a 8 8p 5 4 3 125 sig; do
 		pt_fresh
 		case $c in
 		8p) fake="touch '$PGROOT/run/x7-emu.port'; exit 8" ;;
@@ -116,6 +116,9 @@ else
 		# the port dies of a signal (a core that crashes in RetroArch: x7-sandbox
 		# ends the same way, the frontend says so)
 		sig) fake="kill -SEGV \$\$" ;;
+		# 125: the box could not be built (x7-sandbox's own code, the
+		# kernel lacks what a port needs): its own message, not "error 125"
+		125) fake="exit 125" ;;
 		*) fake="exit $c" ;;
 		esac
 		pt_run pt_rc$c "$PTLIST,A,w3000,w3000,w2000,q" \
@@ -397,6 +400,8 @@ for c, want in (("6", "x7fe: toast Not available in child mode"),
                       "from the USB shell?)"),
                 ("3", "x7fe: toast Could not start the port."),
                 ("5", "x7fe: toast The port stopped with error 5."),
+                ("125", "x7fe: toast This port needs a newer X7 Game "
+                        "system."),
                 ("sig", "x7fe: toast The port crashed (signal 11). Log: "
                         "/share/system/logs/last-game.log")):
     ck("exit %s: %s" % (c, want[len("x7fe: toast "):]), want in err("pt_rc" + c))

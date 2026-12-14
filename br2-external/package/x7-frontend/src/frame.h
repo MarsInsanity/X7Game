@@ -23,6 +23,9 @@ extern int frame_fulls;		/* of them, the ones that redrew every row */
 #endif
 
 void draw_frame(double dt);
+/* The remote control's corner dot (frame.c reads /run/x7-remote.state):
+ * the header draws it next to the frame time's readout. */
+void remote_dot_draw(void);
 /* The Games page in state gstate (ST_HOME or ST_GAME) drawn whole into
  * gfx_hi, header included, for a slide: never with the toast or the letter
  * badge. The arriving page is drawn at rest (leaving = 0, nothing

@@ -39,7 +39,11 @@ mount_data() {
 
 case "$1" in
 start)
+	# The user's x7game.cfg lines end up in this file too (S00x7boot), so
+	# the script's own variables are set after it is sourced: a "created=1"
+	# line there must not hide the "not closed cleanly" prompt below.
 	test -f /run/x7game.conf && . /run/x7game.conf
+	created=
 	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
 	# A failed probe includes an unreadable boot sector: never format then.
 	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card: X7DATA left alone"; exit 0; }

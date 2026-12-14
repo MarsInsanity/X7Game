@@ -9,7 +9,8 @@ current: whoever changes a format or a command changes it here in the same
 commit.
 
 Status: the interface (sections 1-6) is fixed; "Device checks" (section 8)
-lists what has not been seen on a console yet.
+lists what has not been seen on a console yet. The live view and remote
+control over the same cable is docs/REMOTE.md.
 
 ## 1. The pieces
 
@@ -91,6 +92,9 @@ Exit statuses of the tools: 0 ok, 1 the work failed (see the JSON `error`),
   That `nc -s ADDR` needs BusyBox's 1.10-compatible `nc`, which
   `busybox.fragment` switches on (`CONFIG_NC`, `NC_SERVER`, `NC_EXTRA`,
   `NC_110_COMPAT`); there is no `httpd` in the image and none is needed.
+  One listener is always there instead once the gate is on: the remote
+  view and control daemon, `x7-remoted` (TCP 5001, same gate, root-equivalent;
+  docs/REMOTE-PLAN.md, docs/SECURITY.md 11).
 * The function set changes at runtime by unplugging and re-plugging the
   gadget (the PC sees the cable pulled for a moment): `x7-usb-gadget
   net-sync` does it, called by `x7-usb-shell` whenever the frontend applies

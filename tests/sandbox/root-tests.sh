@@ -105,6 +105,10 @@ done
 for d in fb0 snd/controlC0 snd/pcmC0D0p input/event99; do
 	mknod "$T/realdev/$d" c 1 3
 done
+# the sound's control probe, run inside the boxes (the app and the ports'
+# folders are executable)
+gcc -std=gnu11 -Wall -Wextra -O2 -o "$S/apps/probe/ctlprobe" "$HERE/ctlprobe.c" \
+	2> "$T/build.err" || { cat "$T/build.err"; echo "FAIL ctlprobe build"; exit 1; }
 touch /tmp/x7sb-host-marker
 
 # real evdev devices through uinput, when there is one: the virtual pad
@@ -227,6 +231,12 @@ rm -f "$REL"
 echo "dim_after_s=30" > "$T/run/x7-display.req"
 box --settings -- probe run.sh settings "$T" "$outpid" "$TUID"
 results "settings"
+
+# both at once: the control node is collected once (a second mknod would
+# stop the start with EEXIST) and stays the settings permission's, not the
+# sound's read-only filter's
+box --audio --settings -- probe run.sh mixer "$T" "$outpid" "$TUID"
+results "audio and settings"
 if [ "$(cat "$REL" 2> /dev/null)" = "brightness=77" ]; then
 	ok "settings: only brightness=77 reached the relay file"
 else
@@ -632,6 +642,9 @@ int main(int argc, char **argv)
 EOF
 gcc -std=gnu11 -O2 -o "$PNAT/bin/nat" "$T/portbin.c" 2>> "$T/build.err" ||
 	bad "the native port's test program"
+# the sound control probe in each port's folder (the box runs it)
+gcc -std=gnu11 -Wall -Wextra -O2 -o "$PNAT/ctlprobe" "$HERE/ctlprobe.c" 2>> "$T/build.err" &&
+	cp "$PNAT/ctlprobe" "$PLR/ctlprobe" || bad "the ports' ctlprobe"
 # a port's folder has its config (the layout test looks for it), and another
 # port, which no box may show
 echo '{}' > "$PNAT/config.json"
@@ -928,7 +941,7 @@ esc_run() {
 	if [ "$expect" = stops ]; then
 		n=$(grep -c '^R ok' "$T/out")
 		! grep -q '^R FAIL' "$T/out" && [ "$n" = 2 ] &&
-			ok "$what: setsid(), setpgid() and perf_event_open() refused with EPERM, in the program and in its child" ||
+			ok "$what: setsid(), setpgid(), perf_event_open(), io_uring and the keyring refused with EPERM, ordinary calls work, in the program and in its child" ||
 			{ cat "$T/out"; bad "$what: the escape attempts"; }
 	fi
 	if [ "$how" = group ]; then

@@ -32,7 +32,9 @@
 #   exit status of 6-8 is told apart by that file being there. Exit 4 (a
 #   game or an app is already running, whatever it is) touches nothing:
 #   the running port's /run/x7-emu.port stays, and /run/x7-emu.port after
-#   a 4 is the running one's, not this launch's.
+#   a 4 is the running one's, not this launch's. 125 comes after the file
+#   is written and is the box's own (x7-sandbox fails closed: the kernel
+#   lacks what a port needs, CONFIG_IPC_NS).
 # The emulator's output goes to /share/system/logs/last-game.log
 # (/tmp/x7-system/logs/last-game.log when the data partition is missing, or
 # nowhere if the log can't be written).

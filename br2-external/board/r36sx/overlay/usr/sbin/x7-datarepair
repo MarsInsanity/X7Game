@@ -19,6 +19,35 @@ exfat|fat32) ;;
 *) echo "X7DATA has no exFAT/FAT32 file system X7 Game can check ($fs)."; exit 3 ;;
 esac
 
+# fsck.fat keeps both FAT copies (4 bytes a cluster) and some smaller
+# tables in memory: measured with /usr/bin/time on a clean and a dirty
+# file system alike, about 13 bytes a cluster of peak RSS (2.1M clusters
+# 27 MB, 4.2M 51 MB, 8.4M 100 MB). The frontend stays resident while the
+# repair runs, so past a limit of 3M clusters (~39 MB, about 96 GB of
+# X7DATA with 32 KiB clusters, a 128 GB card) the check would be killed
+# for memory with the FATs half written: refuse and say to check the
+# card on a PC. That check also clears the FAT's dirty bit, which is
+# what makes the boot prompt stop coming back.
+if [ "$fs" = fat32 ]; then
+	bpb_val() { dd if="$PART" bs=512 count=1 2>/dev/null |
+		od -An -t"$1" -j"$2" -N"$3" | tr -d ' \t\n'; }
+	bps=$(bpb_val u2 11 2)
+	spc=$(bpb_val u1 13 1)
+	tot=$(bpb_val u2 19 2)
+	[ "$tot" = 0 ] && tot=$(bpb_val u4 32 4)
+	# Only trust a boot sector that looks plausible: an unreadable or
+	# bogus one is fsck's own business, and a busybox od without the
+	# -j/-N options would dump the whole sector here.
+	case $bps in 512|1024|2048|4096) ;; *) bps=0 ;; esac
+	case $spc in 1|2|4|8|16|32|64|128) ;; *) spc=0 ;; esac
+	case $tot in ''|*[!0-9]*) tot=0 ;; esac
+	if [ "$bps" != 0 ] && [ "$spc" != 0 ] && [ "$tot" != 0 ] &&
+		[ $((tot / spc)) -gt 3000000 ]; then
+		echo "X7DATA has too many clusters to check here ($((tot / spc))): check the card on a PC."
+		exit 3
+	fi
+fi
+
 sync
 if mountpoint -q "$MNT" && ! umount "$MNT"; then
 	echo "X7DATA is in use and can't be checked now."

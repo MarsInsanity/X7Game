@@ -260,10 +260,13 @@ see of the card only, both writable and at their real paths:
 * its save folder `/share/saves/ports/<id>` (child mode:
   `/share/saves-<profile>/ports/<id>`), made at the first start, no-exec.
 
-Devices: `/dev/fb0`, the sound card's PCM and timer nodes (**no `controlC`**:
-playing sound needs none, and a mixer setting a port changed would stay
-after it; only the `settings` permission of an app gets the control node,
-as the permission table says), and **the virtual pad only** (`X7 Game
+Devices: `/dev/fb0`, the sound card's PCM, timer and control nodes (`controlC`
+too: alsa-lib's hw PCM open asks it for the subdevice before it opens the PCM,
+so without it nothing can play; for a box that holds it only because its sound
+needs it, a seccomp filter makes it read-only, so a mixer setting a port
+changed would not stay after it; only the `settings` permission of an app
+gets a writable control node, as the permission table says), and **the
+virtual pad only** (`X7 Game
 Gamepad`: RetroArch reads it for every game, x7-tfdriver.so reads it for a
 native port, L2 and R2 included; no raw device, so volume, power and the FN
 device stay x7-hwmon's). No `/dev/tty0`: the frontend leaves the console in

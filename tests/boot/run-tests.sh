@@ -130,6 +130,52 @@ else
 	FAILREAD=
 fi
 
+# a game or an app as the power-off path sees it, named after the binary it
+# is copied to (pidof matches the process name): "term" dies on SIGTERM (a
+# game whose save went through), "ignore" stays alive (a hung one), and
+# "ignorechild" keeps a fork of itself in its process group, so a group
+# kill can be seen reaching past the one pid S90 knows
+if gcc -std=gnu11 -Wall -Wextra -O2 -x c -o "$WORK/x7-fakegame" - 2> "$WORK/fakegame.err" <<'EOF'
+#include <signal.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(int argc, char **argv)
+{
+	const char *m = argc > 1 ? argv[1] : "term";
+
+	if (m[0] == 'i') {
+		signal(SIGTERM, SIG_IGN);
+		if (strstr(m, "child")) {
+			pid_t p;
+			do
+				p = fork();
+			while (p == -1);
+			if (p > 0)
+				signal(SIGCHLD, SIG_IGN);	/* the child waits for the kill too */
+		}
+	} else {
+		/* a double fork leaves the reaping to init: the pid is gone
+		 * from /proc at once, as a reaped game is on the console */
+		pid_t p = fork();
+		if (p == -1)
+			return 1;
+		if (p)
+			return 0;
+	}
+	for (;;)
+		pause();
+}
+EOF
+then
+	ok "the power-off fake game builds"
+	FAKEGAME=$WORK/x7-fakegame
+else
+	cat "$WORK/fakegame.err"
+	bad "the power-off fake game build"
+	FAKEGAME=
+fi
+
 # --- the shells ---------------------------------------------------------------
 BB=${X7_BUSYBOX:-/tmp/bbx/busybox}
 [ -x "$BB" ] || BB=$(command -v busybox || true)
@@ -286,7 +332,7 @@ install_scripts() {
 	for s in x7-update x7-datarepair x7-bugreport; do
 		[ -f "$OVL/usr/sbin/$s" ] && prep "$OVL/usr/sbin/$s" "$T/sbin/$s"
 	done
-	for s in S00x7boot S01x7power S05x7data; do
+	for s in S00x7boot S01x7power S05x7data S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
 	for s in x7-clock x7-battery x7-devopts; do
@@ -681,6 +727,39 @@ EOF
 			eval '[ "$lrc" = 3 ] && grep -q "could not be read" "$T/out" &&
 			! grep -q "no exFAT" "$T/out"'
 	fi
+	# fsck.fat's memory: a FAT32 X7DATA with too many clusters is refused
+	# (a 128 GB card's two FAT copies alone need ~50 MB, more than the
+	# console can spare with the frontend resident), with a boot sector
+	# a few bytes short of the limit still checked
+	rm -f "$T/run/x7-data.dirty"
+	stub x7-datapart-stub 'case "$1" in
+probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=absent entry2_sectors=0 fs=fat32 fs_sectors=1902848 dirty=0" | tr " " "\n" ;;
+*) exit 1 ;;
+esac'
+	rm -f "$T/sbin/x7-datapart"
+	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	mkfat_bpb() {	# a plausible FAT32 boot sector: bps, sectors/cluster, total
+		: > "$T/dev/mmcblk0p4"
+		printf '\000\002' | dd of="$T/dev/mmcblk0p4" bs=1 seek=11 conv=notrunc 2> /dev/null
+		printf "\\$2" | dd of="$T/dev/mmcblk0p4" bs=1 seek=13 conv=notrunc 2> /dev/null
+		printf "$3" | dd of="$T/dev/mmcblk0p4" bs=1 seek=32 conv=notrunc 2> /dev/null
+	}
+	mkfat_bpb 512 010 '\100\170\375\001'	# 25,000,000 sectors / 8 = 3,125,000 clusters
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 a FAT32 card too big to check is refused, not checked" \
+		eval '[ "$lrc" = 3 ] && ! has fsck.fat'
+	check "SYS-6 ...saying to check the card on a PC" \
+		grep -q "too many clusters to check here" "$T/out"
+	check "SYS-6 ...without unmounting X7DATA" grep -qx "$T/share" "$T/mounted"
+	mkfat_bpb 512 010 '\000\066\156\001'	# 24,000,000 sectors / 8 = 3,000,000: allowed
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 a card just under the cluster limit is still checked" \
+		eval '[ "$lrc" = 0 ] && has fsck.fat'
+	# and a card whose boot sector cannot be read: fsck's business, not refused
+	: > "$T/dev/mmcblk0p4"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 an unreadable FAT32 boot sector is left to fsck" has fsck.fat
 }
 
 t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
@@ -700,6 +779,145 @@ t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
 		eval '[ "$(grep -c "^umount" "$EV")" = 10 ] && has "remount,ro"'
 	check "SYS-9 ...and power-off does not wait long" [ $(($(date +%s) - t0)) -le 3 ]
 	check "SYS-9 ...said in the kernel log" grep -q "made read-only" "$T/dev/kmsg"
+}
+
+t_poff() {	# S90x7games at power-off: SIGTERM, a bounded wait, then SIGKILL
+	local fake=$WORK/x7-fakegame
+	if [ -z "${FAKEGAME:-}" ]; then
+		echo "note: no fake game build: the power-off game tests are skipped"
+		return
+	fi
+	if ! command -v pgrep > /dev/null; then
+		echo "note: no pgrep: the power-off game tests are skipped"
+		return
+	fi
+	# An env that waits for real (the 5 s the frontend gives a game before
+	# its own SIGKILL, GAME_KILL_MS, is what is tested), a pidof that sees
+	# only this run's fake games (the marker in their environment: another
+	# suite may run beside this one) and skips zombies, and dmesg kept off
+	# the host's kernel log. The prep'd scripts are made executable: rcK
+	# runs them itself, not through a shell.
+	poff_env() {
+		new_env "$1"
+		mkdir -p "$T/bin"
+		chmod +x "$T"/initd/*
+		rm -f "$T/stub/usleep"
+		printf '#!/bin/sh\nexec %s/sleep "0.$1"\n' "$T/real" > "$T/real/usleep"
+		chmod +x "$T/real/usleep"
+		p=$(command -v pgrep) && ln -s "$p" "$T/real/pgrep"
+		cat > "$T/stub/pidof" <<EOF
+#!/bin/sh
+T=$T
+# like pidof for the fake games (pgrep on the process name), but only the
+# ones of this run (the marker in their environment), a zombie is not
+# listed (only init reaps them here), and nothing found exits 1
+out=
+for n in "\$@"; do
+	case "\$n" in
+	retroarch|pcsx4all) for p in \$(pgrep -x "\$n"); do
+		test "\$(awk '{print \$3}' "/proc/\$p/stat" 2>/dev/null)" = Z && continue
+		tr '\000' '\n' < "/proc/\$p/environ" 2>/dev/null |
+			grep -qxF "X7TEST_POFF=\$T" || continue
+		out="\$out \$p"
+	done ;;
+	esac
+done
+test -n "\$out" && printf '%s\n' \$out
+[ -n "\$out" ]
+EOF
+		chmod +x "$T/stub/pidof"
+		stub dmesg 'echo "dmesg $*" >> "$EV"'
+	}
+
+	# A game that quits on SIGTERM (the copy dies with the signal, as an
+	# emulator does once its save went through): gone at once, nothing
+	# killed harder.
+	poff_env poff1
+	cp "$fake" "$T/bin/retroarch"
+	X7TEST_POFF="$T" "$T/bin/retroarch" term &
+	local t0 t1
+	t0=$(date +%s)
+	run "$T/initd/S90x7games" stop
+	t1=$(date +%s)
+	check "POFF a game that exits on SIGTERM: gone" \
+		eval '[ -z "$(pgrep -f "$T/bin/retroarch")" ] && [ "$lrc" = 0 ]'
+	check "POFF ...no SIGKILL, nothing in the kernel log" \
+		eval '[ ! -s "$T/dev/kmsg" ]'
+	check "POFF ...without waiting out the 5 s" [ $((t1 - t0)) -lt 5 ]
+	pkill -9 -f "$T/bin/retroarch" 2> /dev/null
+
+	# An app that ignores SIGTERM: its whole group (sandbox and the child
+	# it keeps) is SIGKILLed after the wait, and X7DATA - unmounted next,
+	# as rcK does - is closed only after that.
+	poff_env poff2
+	cp "$fake" "$T/bin/x7-sandbox"
+	X7TEST_POFF="$T" setsid "$T/bin/x7-sandbox" ignorechild &
+	local a=$!
+	echo "$a" > "$T/run/x7-app.pid"
+	check "POFF the fake app is running (test setup)" \
+		eval 'kill -0 "$a" 2>/dev/null'
+	echo "$T/share" >> "$T/mounted"
+	t0=$(date +%s)
+	run "$T/initd/S90x7games" stop
+	t1=$(date +%s)
+	check "POFF an app that ignores SIGTERM: the group is gone after the wait" \
+		eval '[ "$(pgrep -fc "$T/bin/x7-sandbox")" = 0 ]'
+	check "POFF ...said in the kernel log, naming the group" \
+		grep -q "SIGKILL: app group $a" "$T/dev/kmsg"
+	check "POFF ...after about the frontend's 5 s, never more than 8" \
+		eval '[ $((t1 - t0)) -ge 5 ] && [ $((t1 - t0)) -le 8 ]'
+	echo "s90-done" >> "$EV"
+	run "$T/initd/S05x7data" stop
+	check "POFF ...X7DATA unmounted only after the kill" \
+		awk -v t="$T" '$1 == "s90-done" { s = NR }
+			/^umount/ && $2 == t"/share" { u = NR } END { exit !(s && u && s < u) }' "$EV"
+	check "POFF ...and the unmount succeeded (a clean close)" \
+		eval '! grep -qx "$T/share" "$T/mounted"'
+	pkill -9 -f "$T/bin/x7-sandbox" 2> /dev/null
+
+	# The whole shutdown as rcK runs it: a hung emulator and a hung app
+	# both SIGKILLed, then X7DATA and the card unmounted.
+	poff_env poff3
+	cp "$fake" "$T/bin/pcsx4all"
+	cp "$fake" "$T/bin/x7-sandbox"
+	X7TEST_POFF="$T" "$T/bin/pcsx4all" ignore &
+	local e=$!
+	X7TEST_POFF="$T" setsid "$T/bin/x7-sandbox" ignorechild &
+	a=$!
+	echo "$a" > "$T/run/x7-app.pid"
+	check "POFF rcK: the fakes are running (test setup)" \
+		eval 'kill -0 "$e" 2>/dev/null && kill -0 "$a" 2>/dev/null'
+	echo "$T/share" >> "$T/mounted"
+	: > "$T/dev/kmsg"
+	T="$T" SHC="$SHC" perl -pe '
+		BEGIN { $T = $ENV{T}; $SH = $ENV{SHC} }
+		s{/etc/init.d/S\?\?\*}{$T/initd/S??*}g;
+		s{(?<![\w./-])/usr/libexec/x7-devopts}{$SH $T/libexec/x7-devopts}g;
+		s{(?<![\w./-])/run/}{$T/run/}g;
+	' "$OVL/etc/init.d/rcK" > "$T/rcK"
+	if ! grep -q "$T/initd/S" "$T/rcK"; then
+		bad "POFF rcK: could not move its paths for the test"
+		return
+	fi
+	t0=$(date +%s)
+	run "$T/rcK"
+	t1=$(date +%s)
+	check "POFF rcK: the hung emulator is gone" \
+		eval '[ -z "$(pgrep -f "$T/bin/pcsx4all")" ]'
+	check "POFF rcK: the hung app's group is gone" \
+		eval '[ "$(pgrep -fc "$T/bin/x7-sandbox")" = 0 ]'
+	check "POFF rcK: the kernel log names both" \
+		eval 'grep -q "SIGKILL: game" "$T/dev/kmsg" && grep -q "app group $a" "$T/dev/kmsg"'
+	check "POFF rcK: X7DATA unmounted after the games" \
+		eval '! grep -qx "$T/share" "$T/mounted"'
+	check "POFF rcK: the card unmounted after X7DATA" \
+		eval '! grep -qx "$T/boot" "$T/mounted"'
+	check "POFF rcK: bounded (a 5 s wait, never more than 8)" \
+		[ $((t1 - t0)) -le 8 ]
+	check "POFF rcK runs the stop scripts backwards (S90 before S05x7data)" \
+		grep -q 'for i in $(ls -r /etc/init.d/S' "$OVL/etc/init.d/rcK"
+	pkill -9 -f "$T/bin/x7-sandbox" 2> /dev/null
+	pkill -9 -f "$T/bin/pcsx4all" 2> /dev/null
 }
 
 t_sys8() {	# SYS-8: an installed update is not installed again
@@ -788,6 +1006,80 @@ t_tries() {	# review S2: cheap checks first; a file that keeps failing stops
 	: > "$EV"
 	run "$T/sbin/x7-update" --boot
 	check "S2 a fresh copy is tried again (and installs)" has "^reboot"
+}
+
+t_low1() {	# review A Low 1: the "already installed" branch skips the other
+	# waiting files, as a real install does
+	new_env low1
+	local OLD=$WORK/u-old-1.5.x7update
+	mkpkg "$OLD" 1.5 ccccccc
+	# an older update file, still waiting on X7DATA next to the new one.
+	# Its time is set well back on purpose: find_update's "ls -t" is what
+	# picks the file to install, and the console's BusyBox ls compares whole
+	# seconds only - two copies in the same second tie, and its tie order
+	# can name the older. (linux ls, with nanoseconds, would hide that.)
+	cp "$OLD" "$T/share/u-old.x7update"
+	touch -d '2020-01-01 00:00:00' "$T/share/u-old.x7update"
+	# the state after an install whose power was cut between the kernel
+	# switch and the marks: the new system runs (its version and commit in
+	# /etc/x7game-release), its own update file is still on X7DATA (the
+	# rename did not happen) and update-installed was never written
+	printf 'X7_VERSION=2.0\nX7_COMMIT=bbbbbbb\n' > "$T/etc/x7game-release"
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" --boot
+	check "LOW1 the running file is renamed .installed, nothing written" \
+		eval '[ -f "$T/share/u.x7update.installed" ] && ! has "^dd "'
+	check "LOW1 ...the older waiting file is skipped as well" \
+		[ -f "$T/share/u-old.x7update.skipped" ]
+	check "LOW1 ...and nothing is left waiting for the next start" \
+		[ ! -f "$T/share/u-old.x7update" ]
+}
+
+t_low2() {	# review A Low 2: the user's x7game.cfg lines reach the scripts'
+	# variables no more (x7game.conf is read per key / the script's own
+	# variables are initialised before it is sourced)
+	# a hostile config line (S00x7boot copies such KEY=VALUE lines into
+	# /run/x7game.conf): the file given on the command line is installed
+	new_env low2a
+	printf 'battery_update_level=150\npkg=nowhere\n' > "$T/run/x7game.conf"
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "LOW2 a pkg= line in the settings does not repoint the install" \
+		eval '[ "$lrc" = 0 ] && has "^dd " && has "done - type reboot"'
+	# the settings are still honoured: the update battery level
+	new_env low2b
+	echo 0 > "$T/sys/class/power_supply/charger/online"
+	echo "battery=150 charger=0" > "$T/sys/bus/platform/devices/x.power/stock_levels"
+	printf 'battery_update_level=160\n' > "$T/run/x7game.conf"
+	cp "$PKG" "$T/share/u.x7update"
+	# (--boot catches install_update's exit and leaves 0: the log says "not now")
+	run "$T/sbin/x7-update" --boot
+	check "LOW2 the settings still give the battery level (160 over 150: not now)" \
+		eval 'grep -q "battery is too low" "$T/boot/x7game/logs/update.log" && ! has "^dd "'
+	printf 'battery_update_level=140\n' > "$T/run/x7game.conf"
+	: > "$EV" "$T/boot/x7game/logs/update.log"
+	run "$T/sbin/x7-update" --boot
+	check "LOW2 ...and 140 lets the install go on" has "^reboot"
+
+	# S05x7data: a "created=1" line in the settings must not hide the
+	# "not closed cleanly" prompt
+	new_env low2c
+	printf 'zram_mb=32\n' > "$T/run/x7game.conf"
+	stub x7-datapart-stub 'case "$1" in
+probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=ours entry2_sectors=1902848 fs=fat32 fs_sectors=1902846 dirty=1" | tr " " "\n" ;;
+*) exit 1 ;;
+esac'
+	ln -sf "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	: > "$T/dev/mmcblk0p4"
+	echo "$T/share" >> "$T/mounted"
+	run "$T/initd/S05x7data" start
+	check "LOW2 a dirty X7DATA asks for the repair (no created= in the settings)" \
+		[ -s "$T/run/x7-data.dirty" ]
+	printf 'created=1\n' >> "$T/run/x7game.conf"
+	run "$T/initd/S05x7data" start
+	check "LOW2 ...and a created=1 line in the settings does not hide it" \
+		[ -s "$T/run/x7-data.dirty" ]
 }
 
 t_sys13() {	# SYS-13: one x7-update at a time
@@ -1712,6 +2004,17 @@ EOF
 		test ! -s "$T/run/x7-bootpage" -a "$(grep -c "$(printf '\033]R')" "$TTY")" = 1
 }
 
+t_mountopts() {	# MNT-1: /boot mounts so only root reads it (the PIN hash)
+	new_env mnt
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "MNT-1 /boot is mounted fmask=0177,dmask=0077: only root reads the security file" \
+		has "mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 $T/dev/mmcblk0p1 $T/boot"
+	check "MNT-1 ...and no world-readable mount is left" eval '! has umask=022'
+	# the start goes on as before (the settings are read, the card works)
+	check "MNT-1 ...the start still succeeds" [ "$lrc" = 0 ]
+}
+
 t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 	new_env ports
 	local L=$T/x7-launch PT=$T/share/roms/ports MKELF=$ROOT/tests/sandbox/mkelf.py
@@ -1781,7 +2084,57 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 		grep -qx 'roms/ports' "$OVL/usr/share/x7game/data-folders.txt"
 }
 
+# --- the stock support files (review A Low 4) ----------------------------------
+# x7-update writes the support boot files (dtb.bin, Bubbles.scr, avp.uImage)
+# before it switches the kernel, so power lost in between runs the OLD kernel
+# with the NEW board files. That is only safe while those files never differ
+# between versions. Bubbles.scr and dtb.bin come from the manufacturer and are
+# committed in stock/ (both firmware variants; stock/SHA256SUMS pins them).
+# These checks fail when an update package would carry anything else, or when
+# the committed files themselves are changed, so a change there is a conscious
+# decision, not a side effect of a build. The AVP stand-in has no committed
+# file to compare with: mkx7boot.py assembles it from a fixed source and
+# asserts the exact five instructions (and its uImage header has time 0), so
+# every build makes the same bytes.
+t_stock() {
+	local STOCK=$REPO/br2-external/board/r36sx/stock
+	local d=$WORK/stockpkg P v f
+	check "LOW4 the committed stock files match stock/SHA256SUMS" \
+		sh -c 'cd "$1" && sha256sum -c SHA256SUMS > /dev/null' sh "$STOCK"
+	# the builders must take the support files from these folders (a staged
+	# or generated copy would drift from what previous/ keeps)
+	check "LOW4 the image and update builders package the committed stock folders" \
+		sh -c 'for v in v2.6 v2.7; do grep -q "stock/$v\"" "$1" || exit 1; done' \
+		sh "$REPO/br2-external/board/r36sx/post-image.sh"
+	# a package built the way post-image.sh builds one (make_update passes
+	# the stock folder straight through, v2.6 plain and v2.7 v27protected;
+	# the variant changes the manifest only)
+	rm -rf "$d"
+	mkdir -p "$d"
+	{ printf '\047\005\031\126'; echo kernel; } > "$d/ka"
+	{ printf '\047\005\031\126'; echo other; } > "$d/kb"
+	echo avp > "$d/avp"
+	echo logo > "$d/logo"
+	echo readme > "$d/readme"
+	echo ver > "$d/ver"
+	{ printf 'hsqs'; head -c 1000 /dev/zero; } > "$d/root"
+	for v in v2.6 v2.7; do
+		P=$WORK/stock-$v.x7update
+		python3 "$MKUPDATE" --out "$P" --kernel-a "$d/ka" --kernel-b "$d/kb" --avp "$d/avp" \
+			--stock "$STOCK/$v" --logo "$d/logo" --readme "$d/readme" --version-txt "$d/ver" \
+			--root "$d/root" --version 0 --commit test --variant plain --layout 2 > /dev/null
+		for f in Bubbles.scr dtb.bin; do
+			tar -xOf "$P" "x7update/boot/$f" > "$d/got.$f"
+			check "LOW4 the package's $v boot/$f is the committed stock file" \
+				cmp -s "$d/got.$f" "$STOCK/$v/$f"
+		done
+	done
+	rm -rf "$d"
+}
+
 # --- run everything under each shell ------------------------------------------
+# (the stock files are pinned once: nothing here depends on the shell)
+t_stock
 for SHN in $SHELLS; do
 	case $SHN in
 	busybox) SHC="$BB sh" ;;
@@ -1806,9 +2159,12 @@ for SHN in $SHELLS; do
 	t_sys5
 	t_sys6
 	t_sys9
+	t_poff
 	t_sys8
 	t_sys13
 	t_tries
+	t_low1
+	t_low2
 	t_sys11
 	t_sys12
 	t_sys14
@@ -1816,6 +2172,7 @@ for SHN in $SHELLS; do
 	t_sys10
 	t_usbdefault
 	t_childguard
+	t_mountopts
 	t_usbnet
 	t_bootpage
 	t_ports

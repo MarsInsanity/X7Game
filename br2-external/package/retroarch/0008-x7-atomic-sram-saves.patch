@@ -1,0 +1,197 @@
+X7 Game: the in-game saves (SRAM) are written atomically
+
+RetroArch writes SRAM straight over its file, both when the content
+is closed (content_save_ram_file) and from the autosave thread every
+autosave_interval seconds (30 here), so a full card or a power cut
+mid-write destroys the battery save of the game - worse than losing
+a state. Write to <path>.tmp, check the close, refuse an empty or
+short temporary file, fsync it and rename it over the path; sync the
+folder afterwards, and remove the temporary file on any failure. A
+core with no SRAM writes nothing. The steps are the same as the save
+states take in task_save_state_commit() (0007).
+
+diff --git a/save.c b/save.c
+--- a/save.c
++++ b/save.c
+@@ -18,6 +18,11 @@
+ #include <sys/types.h>
+ #include <string.h>
+ #include <time.h>
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
+ 
+ #include <lists/string_list.h>
+ #include <streams/interface_stream.h>
+@@ -43,6 +48,114 @@
+ #include "cheat_manager.h"
+ #endif
+ 
++/* Writes <path> atomically: the whole SRAM goes to <path>.tmp first and
++ * is renamed over the file only once it is on the card in full, so a
++ * write that fails half-way or the power going mid-write leaves the
++ * previous SRAM as it was. A core with no SRAM writes nothing: nothing
++ * gets here without a core_get_memory() buffer and a path. The idea and
++ * the steps are the save states' task_save_state_commit()'s (0007).
++ *
++ * Returns: true if the file was replaced, false otherwise.
++ **/
++static bool content_write_ram_file(const char *path, const void *data,
++      size_t size, bool compress)
++{
++   char tmp_path[PATH_MAX_LENGTH];
++   int n;
++   bool ok = false;
++
++   if (string_is_empty(path))
++      return false;
++
++   n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
++   if (n < 0 || n >= (int)sizeof(tmp_path))
++      return false;
++
++   /* the whole data, then the check: an RZIP footer (and a buffered
++    * stdio write) can fail only at close, which filestream_write_file
++    * would not report */
++#if defined(HAVE_ZLIB)
++   if (compress)
++      ok = rzipstream_write_file(tmp_path, data, size);
++   else
++#endif
++   {
++      RFILE *file = filestream_open(tmp_path,
++            RETRO_VFS_FILE_ACCESS_WRITE,
++            RETRO_VFS_FILE_ACCESS_HINT_NONE);
++
++      if (file)
++      {
++         int64_t written = filestream_write(file, data, size);
++
++         if (filestream_close(file) != 0)
++            written = -1;
++         ok = written == (int64_t)size;
++      }
++   }
++
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++   if (ok)
++   {
++      /* the stream is closed: sync its data through a fresh descriptor
++       * (fsync flushes the inode's data even when opened for reading) */
++      int fd = open(tmp_path, O_RDONLY);
++
++      if (fd < 0)
++         ok = false;
++      else
++      {
++         struct stat st;
++
++         if (fstat(fd, &st) != 0)
++            ok = false;
++         /* an empty file is not the SRAM, and without compression the
++          * size is known exactly */
++         else if (st.st_size == 0)
++            ok = false;
++         else if (!compress && st.st_size != (off_t)size)
++            ok = false;
++         if (fsync(fd) != 0)
++            ok = false;
++         close(fd);
++      }
++   }
++#endif
++
++   if (ok && filestream_rename(tmp_path, path) != 0)
++      ok = false;
++
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++   if (ok)
++   {
++      /* the rename itself must survive a power cut too */
++      char dir[PATH_MAX_LENGTH];
++      int m = snprintf(dir, sizeof(dir), "%s", path);
++
++      if (m > 0 && m < (int)sizeof(dir))
++      {
++         int fd;
++
++         path_basedir(dir);
++         fd = open(dir, O_RDONLY | O_DIRECTORY);
++         if (fd < 0 || fsync(fd) != 0)
++            RARCH_WARN("[SRAM] Could not sync \"%s\".\n", dir);
++         if (fd >= 0)
++            close(fd);
++      }
++   }
++#endif
++
++   if (!ok)
++   {
++      /* the temporary file goes, and with it nothing of the old one */
++      filestream_delete(tmp_path);
++      RARCH_WARN("[SRAM] Could not save \"%s\".\n", path);
++   }
++
++   return ok;
++}
++
+ struct ram_type
+ {
+    const char *path;
+@@ -107,23 +220,13 @@
+ 
+       if (differ)
+       {
+-         intfstream_t *file = NULL;
+-
+-         /* Should probably deal with this more elegantly. */
+-         if (save->flags & AUTOSAVE_FLAG_COMPRESS_FILES)
+-            file = intfstream_open_rzip_file(save->path,
+-                  RETRO_VFS_FILE_ACCESS_WRITE);
+-         else
+-            file = intfstream_open_file(save->path,
+-                  RETRO_VFS_FILE_ACCESS_WRITE, RETRO_VFS_FILE_ACCESS_HINT_NONE);
+-
+-         if (file)
+-         {
+-            intfstream_write(file, save->buffer, save->bufsize);
+-            intfstream_flush(file);
+-            intfstream_close(file);
+-            free(file);
+-         }
++         /* as content_save_ram_file: beside the file, then renamed into
++          * place once it is complete, so that the power going during the
++          * write leaves the last complete SRAM as it was. It says so
++          * itself when it fails. */
++         content_write_ram_file(save->path, save->buffer,
++               save->bufsize,
++               (save->flags & AUTOSAVE_FLAG_COMPRESS_FILES) != 0);
+       }
+ 
+       slock_lock(save->cond_lock);
+@@ -460,20 +563,9 @@
+          msg_hash_to_str(MSG_TO),
+          ram.path);
+ 
+-#if defined(HAVE_ZLIB)
+-   if (compress)
+-   {
+-      if (!rzipstream_write_file(
+-            ram.path, mem_info.data, mem_info.size))
+-         goto fail;
+-   }
+-   else
+-#endif
+-   {
+-      if (!filestream_write_file(
+-            ram.path, mem_info.data, mem_info.size))
+-         goto fail;
+-   }
++   if (!content_write_ram_file(ram.path, mem_info.data, mem_info.size,
++            compress))
++      goto fail;
+ 
+    RARCH_LOG("[SRAM] %s \"%s\".\n",
+          msg_hash_to_str(MSG_SAVED_SUCCESSFULLY_TO),

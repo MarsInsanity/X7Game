@@ -337,7 +337,7 @@ filter is a silent crash. It is listed as a follow-up with its own size.
 | `storage.other` | The rest of the card | `/share/downloads`, `/share/userscripts` | never `/share/system` |
 | `display` | Draw on the screen | `/dev/fb0`, `KD_GRAPHICS` already set, the framebuffer size | the app owns the screen while it runs |
 | `input` | Use the buttons | the raw pad's event nodes (D-pad, A/B/X/Y, L1/R1, SELECT, START) | never the virtual pad (the FN menu grabs and reads it) and never L2/R2: they sit on one device with FN and the volume keys, which no app gets; FN held 3 s stops an app that holds the pad (2.7) |
-| `audio` | Play sound | `/dev/snd/*` | ALSA mixer already set |
+| `audio` | Play sound | `/dev/snd/*` | the ALSA mixer comes read-only: the control node is there because alsa-lib's hw open needs it (the box's filter refuses its writes; `settings` owns the volume) |
 | `settings` | Change brightness and volume | `/run/x7-display.req` (write), the volume through ALSA | the only system-settings door |
 | `root` | Full control of the console | everything, outside the sandbox | section 2.6 |
 | `network` | — | **does not exist** | the console has no network hardware (`linux-x7.fragment`: "No network card"); RetroArch's netplay and any downloader cannot work. No row is shown, and a manifest that asks for it gets a note in Settings > Apps instead of a switch |
@@ -558,8 +558,10 @@ caller's own mounts); tmpfs over `/share` with read-only binds of `apps/<id>` an
 with `settings`/`input`; process 1 keeps the copy of the pill's state in it), `/tmp`
 (4 MiB, 1777); a fresh read-only `sysfs` on `/sys` (the box's own: nothing mounted below
 the console's `/sys`, such as configfs with the USB gadget, is reachable); a tmpfs `/dev` with `null zero full random urandom tty` + `fb0`
-(display) + the pad nodes (input) + `snd/pcmC* timer` (audio) + `snd/controlC*` (settings
-only: the volume; a mixer setting an app made with `audio` alone would outlive it), every node `0600 1000:1000` with numbers from `stat()`,
+(display) + the pad nodes (input) + `snd/pcmC* timer controlC*` (audio: the
+control node comes with the sound, alsa-lib's hw PCM open needs it, but for
+an app with `audio` alone a seccomp filter keeps it read-only: a mixer
+setting it made would outlive the app), every node `0600 1000:1000` with numbers from `stat()`,
 `fd`/`stdin`/`stdout`/`stderr` links and a 1 MiB `/dev/shm`, then `/dev` read-only. Then
 process 1 of the namespace (see below) mounts `/proc` and forks the app, which sets
 `RLIMIT_CORE=0`, `RLIMIT_NPROC=256` (one app at a time runs as `apps`: a fork bomb stops
@@ -621,7 +623,8 @@ What the box does not cover (said here so nobody counts on it):
 * **The log is the app's**: stdout/stderr are `last-game.log`, opened by x7-launch; the
   app can write anything into it (also lines that look like x7-launch's), and fill it.
 * **Device settings outlive the app**: the framebuffer mode and pan (`FBIOPUT_VSCREENINFO`
-  with `display`), the ALSA mixer (`settings` only: `audio` alone gets no control node),
+  with `display`), the ALSA mixer (writable with `settings` only: `audio` alone
+  gets the control node read-only, its state-changing ioctls fail with `EPERM`),
   the pad's evdev settings (`EVIOCSKEYCODE`, `EVIOCSABS`, repeat rate with `input`) stay as
   the app left them; the frontend sets the fb mode again when it comes back, nothing resets
   the others.

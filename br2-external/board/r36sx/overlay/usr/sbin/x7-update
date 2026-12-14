@@ -243,7 +243,9 @@ power_ok() {
 	test "$(cat /sys/class/power_supply/charger/online 2>/dev/null)" = 1 && return 0
 	# the same averaged reading as the power-on check (S01x7power)
 	l=$(/usr/libexec/x7-battery)
-	test -n "$l" && test "$l" -ge "${battery_update_level:-140}"
+	need=$(setting battery_update_level)
+	case "$need" in ''|*[!0-9]*) need=140 ;; esac
+	test -n "$l" && test "$l" -ge "$need"
 }
 
 # S00x7boot checks X7GAME when it was not closed cleanly; it says
@@ -251,6 +253,14 @@ power_ok() {
 # written into a FAT that may be damaged.
 boot_fat_ok() {
 	test "$(cat "$BOOTFAT" 2>/dev/null)" != unchecked
+}
+
+# setting KEY: one setting out of /run/x7game.conf (the defaults, then the
+# user's x7game.cfg lines, so the last line wins, as a sourcing would give).
+# The file is never sourced into this shell: its lines are user input, and
+# a "pkg=" line in it would repoint the install at another file.
+setting() {
+	sed -n "s/^$1=\([A-Za-z0-9._-]*\)\$/\1/p" /run/x7game.conf 2>/dev/null | tail -n 1
 }
 
 # put NAME TARGET: write a boot file next to TARGET, check it on the card,
@@ -310,7 +320,8 @@ install_update() {
 	# other slot already: installing now would save that kernel in
 	# x7game/previous/ as the running system's
 	test ! -f "$PENDING" || later "an update is waiting for a restart: type reboot first"
-	test -f /run/x7game.conf && . /run/x7game.conf
+	# (the settings are read per key below, see setting(): sourcing the file
+	# would let a user x7game.cfg line set this script's own variables)
 	# This console's problems first: they are quick to see, and the check
 	# below reads the whole file (some 400 MB) for nothing when one of them
 	# stops the install anyway. They are "not now", not the file's fault:
@@ -485,6 +496,11 @@ case "$1" in
 	if already_installed "$p"; then
 		say "$(basename "$p") is already installed (X7 Game $(installed_version), $(installed_commit))"
 		mark "$p" installed
+		# The other waiting files are skipped as after a real install: the
+		# next start would install one of them over the new system, also
+		# when the power was lost between the kernel switch and the marks
+		# and this branch found the file on its checksum list alone.
+		skip_others "$p"
 		sync
 		exit 0
 	fi

@@ -105,7 +105,22 @@ devices)
 	is "fb0 owner and mode" "$(stat -c %u:%g:%a /dev/fb0)" "$uid:$uid:600"
 	t "write fb0" sh -c 'echo > /dev/fb0'
 	t "pcm node" test -c /dev/snd/pcmC0D0p
-	n "no mixer node with audio alone (a setting left behind)" test -e /dev/snd/controlC0
+	# The control node comes with audio now (alsa-lib's hw open needs it
+	# before it opens the pcm), but audio alone is not the settings
+	# permission: the box's filter refuses the control's writes and state
+	# changes (EPERM, rc=1) and lets the reads and asks through (the
+	# stand-in node says ENOTTY, rc=2)
+	t "the control node (the sound needs it to open)" test -c /dev/snd/controlC0
+	is "the control: a write is refused by the box" \
+		"$("$share/apps/probe/ctlprobe" write 2>/dev/null; echo rc=$?)" "rc=1"
+	is "the control: a lock is refused" \
+		"$("$share/apps/probe/ctlprobe" lock 2>/dev/null; echo rc=$?)" "rc=1"
+	is "the control: a read reaches the driver" \
+		"$("$share/apps/probe/ctlprobe" read 2>/dev/null; echo rc=$?)" "rc=2"
+	is "the control: the subdevice ask reaches the driver" \
+		"$("$share/apps/probe/ctlprobe" prefer 2>/dev/null; echo rc=$?)" "rc=2"
+	is "the control: a pcm ioctl is not the filter's" \
+		"$("$share/apps/probe/ctlprobe" pcm 2>/dev/null; echo rc=$?)" "rc=2"
 	n "a non-pad input node" test -e /dev/input/event99
 	echo "R done"
 	;;
@@ -114,6 +129,13 @@ settings)
 	is "X7_DISPLAY_REQ" "$X7_DISPLAY_REQ" "$run/x7-display.req"
 	n "make a file in /run" touch "$run/other"
 	t "mixer node (settings)" test -c /dev/snd/controlC0
+	# settings grants the volume: the box is not under the sound's
+	# read-only filter, so the write goes to the driver (the stand-in
+	# node says ENOTTY, rc=2, not the filter's rc=1)
+	is "the control: settings may write" \
+		"$("$share/apps/probe/ctlprobe" write 2>/dev/null; echo rc=$?)" "rc=2"
+	is "the control: a lock is not the filter's either" \
+		"$("$share/apps/probe/ctlprobe" lock 2>/dev/null; echo rc=$?)" "rc=2"
 	n "pcm node (no audio)" test -e /dev/snd/pcmC0D0p
 	printf 'dim_after_s=0\nbrightness=77\noff_after_s=5\n' > "$X7_DISPLAY_REQ"
 	sleep 0.5
@@ -122,6 +144,23 @@ settings)
 	# read, never emptied (an empty-by-truncate could be held up by a
 	# lease the app takes on its own file)
 	is "the request file is left as written" "$(cat "$X7_DISPLAY_REQ")" "brightness=5"
+	echo "R done"
+	;;
+mixer)
+	# --audio --settings: the control node must be there once (a second
+	# mknod of it would fail with EEXIST and stop the start) and writable:
+	# the settings permission owns the volume, so the box is not under
+	# the sound's read-only filter
+	t "the sound card" test -c /dev/snd/pcmC0D0p
+	t "the control node (once)" test -c /dev/snd/controlC0
+	is "the control: settings may write" \
+		"$("$share/apps/probe/ctlprobe" write 2>/dev/null; echo rc=$?)" "rc=2"
+	is "the control: a read reaches the driver" \
+		"$("$share/apps/probe/ctlprobe" read 2>/dev/null; echo rc=$?)" "rc=2"
+	is "the control: a lock is not the filter's either" \
+		"$("$share/apps/probe/ctlprobe" lock 2>/dev/null; echo rc=$?)" "rc=2"
+	printf 'brightness=77\n' > "$X7_DISPLAY_REQ"
+	sleep 0.5
 	echo "R done"
 	;;
 spin)

@@ -1,0 +1,481 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""x7view (the viewer window) without a console, REMOTE-PLAN 7: the key
+mapping, the tiles composing into the frame buffer, the panic release,
+the demo stream, the Remote-feed adapter's aliases, the reader loop's
+release-on-disconnect, and the tkinter fallback importing (and building,
+when there is a display) without a console. The connection is a double;
+the real Remote is x7remote.py's, phase B."""
+import os
+import struct
+import sys
+import threading
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "remote"))
+sys.path.insert(0, HERE)
+
+import x7view  # noqa: E402
+
+
+def rle(pixels565):
+    """The wire shape of a tile's RLE (codec 1): u16 BE count + value."""
+    out = b""
+    last, n = None, 0
+    for v in pixels565:
+        if v == last:
+            n += 1
+        else:
+            if n:
+                out += struct.pack(">HH", n, last)
+            last, n = v, 1
+    if n:
+        out += struct.pack(">HH", n, last)
+    return out
+
+
+def block(fid, w, h, tiles, nbytes=None):
+    """An `F` frame block, 16-byte header (2 reserved), REMOTE-PLAN 2."""
+    payload = b"".join(struct.pack(">HHHHH", x, y, tw, th, len(r))
+                       + r for (x, y, tw, th), r in tiles)
+    if nbytes is None:
+        nbytes = len(payload)
+    return (struct.pack(">IHHBBI", fid, w, h, 1, len(tiles), nbytes)
+            + b"\0\0" + payload)
+
+
+class FakeSink:
+    def __init__(self):
+        self.downs, self.ups, self.releases = [], [], 0
+
+    def down(self, btn):
+        self.downs.append(btn)
+
+    def up(self, btn):
+        self.ups.append(btn)
+
+    def release_all(self):
+        self.releases += 1
+
+
+def core(sink=None):
+    return x7view.ViewerCore(32, 32, sink=sink or FakeSink())
+
+
+class TestKeyMap(unittest.TestCase):
+    def test_defaults(self):
+        m = x7view.KeyMap()
+        self.assertEqual(m.button("up"), "up")
+        self.assertEqual(m.button("z"), "b")
+        self.assertEqual(m.button("x"), "a")
+        self.assertEqual(m.button("a"), "y")
+        self.assertEqual(m.button("s"), "x")
+        self.assertEqual(m.button("q"), "l1")
+        self.assertEqual(m.button("w"), "r1")
+        self.assertEqual(m.button("1"), "l2")
+        self.assertEqual(m.button("2"), "r2")
+        self.assertEqual(m.button("return"), "start")
+        self.assertEqual(m.button("right shift"), "select")
+        self.assertEqual(m.button("f"), "fn")
+
+    def test_override(self):
+        m = x7view.KeyMap(x7view.parse_map("z=a,x=b"))
+        self.assertEqual(m.button("z"), "a")
+        self.assertEqual(m.button("x"), "b")
+        self.assertEqual(m.button("s"), "x")      # untouched default
+
+    def test_unknown_and_panic(self):
+        m = x7view.KeyMap()
+        self.assertIsNone(m.button("k"))
+        self.assertIsNone(m.button("f10"))        # panic, never a button
+
+    def test_parse_map_rejects(self):
+        with self.assertRaises(ValueError):
+            x7view.parse_map("z=nope")
+        with self.assertRaises(ValueError):
+            x7view.parse_map("=b")
+
+
+class TestCompose(unittest.TestCase):
+    def test_rle_round_trip(self):
+        px = [0xF800] * 3 + [0x07E0, 0x001F] * 2
+        self.assertEqual(x7view.rle_decode(rle(px), len(px)),
+                         b"".join(struct.pack("<H", v) for v in px))
+
+    def test_rle_decode_rejects_short_run(self):
+        self.assertIsNone(x7view.rle_decode(struct.pack(">HH", 4, 0xF800), 3))
+        self.assertIsNone(x7view.rle_decode(b"", 2))
+
+    def test_tile_blits_into_the_frame_buffer(self):
+        c = core()
+        tile = (8, 12, 4, 4), rle([0xF800] * 16)
+        self.assertTrue(c.apply_block(block(7, 32, 32, [tile])))
+        self.assertEqual(c.frame_id, 7)
+        self.assertEqual(bytes(c.buf[(13 * 32 + 9) * 2:
+                                     (13 * 32 + 9) * 2 + 2]),
+                         b"\x00\xf8")               # RGB565 LE at (9, 13)
+        self.assertEqual(bytes(c.buf[0:2]), b"\x00\x00")   # outside untouched
+        # the RGB888 mirror follows: r5=31 -> 255
+        self.assertEqual(bytes(c.rgb[(13 * 32 + 9) * 3:
+                                     (13 * 32 + 9) * 3 + 3]), b"\xff\x00\x00")
+
+    def test_tile_clips_at_the_edge(self):
+        c = core()
+        c.apply_block(block(1, 32, 32, [((30, 0, 8, 4), rle([0x07E0] * 32))]))
+        self.assertEqual(bytes(c.buf[(3 * 32 + 31) * 2:
+                                     (3 * 32 + 31) * 2 + 2]), b"\xe0\x07")
+
+    def test_header_can_be_14_or_16_bytes(self):
+        c = core()
+        r = rle([0xFFFF] * 4)
+        self.assertTrue(c.apply_block(block(2, 32, 32, [((0, 0, 2, 2), r)])))
+        # the same tile with no reserved pair: a 14-byte header, so the
+        # declared tile-byte count is 2 smaller than len(payload)-16
+        payload = struct.pack(">HHHHH", 0, 0, 2, 2, len(r)) + r
+        self.assertTrue(c.apply_block(
+            struct.pack(">IHHBBI", 3, 32, 32, 1, 1, len(payload)) + payload))
+
+    def test_bad_block_is_skipped(self):
+        c = core()
+        self.assertFalse(c.apply_block(b"short"))
+        self.assertFalse(c.apply_block(block(1, 32, 32, [])))
+        before = bytes(c.buf)
+        self.assertFalse(c.apply_block(block(1, 32, 32,
+                                            [((0, 0, 4, 4), b"\x00\x01")])))
+        self.assertEqual(bytes(c.buf), before)
+        self.assertIsNone(c.frame_id)
+
+    def test_full_frame_replaces(self):
+        c = core()
+        px = b"".join(struct.pack("<H", v) for v in range(64))
+        self.assertTrue(c.set_frame(x7view.Frame(8, 8, px, 9, 1)))
+        self.assertEqual((c.w, c.h), (8, 8))      # the buffer followed
+        self.assertEqual(c.frame_id, 9)
+        self.assertEqual(bytes(c.buf), px)
+        self.assertEqual(bytes(c.rgb[0:3]), b"\x00\x00\x00")
+        self.assertEqual(bytes(c.rgb[6:9]), b"\x00\x00\x10")  # 0x0002: b=2
+
+    def test_status_counts_frames(self):
+        c = core()
+        c.set_frame(x7view.Frame(4, 4, b"\0" * 32, 1, 1))
+        self.assertGreaterEqual(c.fps(), 1.0)
+        self.assertLess(c.age_ms(), 500)
+        self.assertIn("fps", c.status())
+
+    def test_events_pause_and_resume(self):
+        c = core()
+        c.set_event({"event": "paused"})
+        self.assertEqual(c.conn, "paused")
+        c.set_event({"event": "resumed"})
+        self.assertEqual(c.conn, "connected")
+        self.assertEqual(c.note, "")
+
+
+class TestPanic(unittest.TestCase):
+    def test_panic_releases_everything(self):
+        sink = FakeSink()
+        c = core(sink)
+        c.key_down("x")                            # -> a
+        c.key_down("f")                            # -> fn
+        c.joy_down("b")
+        c.panic()
+        self.assertEqual(sink.releases, 1)
+        self.assertEqual(c.held, {})
+        self.assertEqual(c.joy, set())
+
+    def test_release_after_panic_does_not_double_send(self):
+        sink = FakeSink()
+        c = core(sink)
+        c.key_down("x")
+        c.panic()
+        c.key_up("x")
+        self.assertEqual(sink.ups, [])             # release_all did it
+
+    def test_f10_is_the_panic_key(self):
+        sink = FakeSink()
+        c = core(sink)
+        c.key_down("x")
+        self.assertIsNone(c.key_down("f10"))
+        self.assertEqual(sink.releases, 1)
+        self.assertEqual(c.held, {})
+
+    def test_key_repeat_does_not_repress(self):
+        sink = FakeSink()
+        c = core(sink)
+        c.key_down("x")
+        c.key_down("x")
+        self.assertEqual(sink.downs, ["a"])
+        c.key_up("x")
+        self.assertEqual(sink.ups, ["a"])
+
+    def test_joy_and_keys_release_independently(self):
+        sink = FakeSink()
+        c = core(sink)
+        c.key_down("x")
+        c.joy_down("b")
+        c.joy_up("b")
+        self.assertEqual(sink.ups, ["b"])
+        c.panic()
+        self.assertEqual(sink.releases, 1)
+
+
+class TestDemo(unittest.TestCase):
+    def test_frames_are_640x480_and_move(self):
+        feed = x7view.DemoFeed(fps=60)
+        f1 = feed.start()
+        f2 = feed.poll(0.001)
+        for f in (f1, f2):
+            self.assertEqual((f.w, f.h), (640, 480))
+            self.assertEqual(len(f.pixels), 640 * 480 * 2)
+        self.assertNotEqual(f1.pixels, f2.pixels)
+        self.assertNotEqual(f1.frame_id, f2.frame_id)
+
+    def test_demo_needs_no_remote(self):
+        feed = x7view.DemoFeed()
+        f = feed.start()
+        c = core()
+        self.assertTrue(c.set_frame(f))
+        self.assertEqual((c.w, c.h), (640, 480))
+        self.assertNotEqual(bytes(c.rgb), bytes(640 * 480 * 3))
+
+
+class _FakeRemote:
+    def __init__(self, getter="stream_frame", setter="stream"):
+        self.frames = []
+        if getter:
+            setattr(self, getter, self._get)
+        if setter:
+            setattr(self, setter, self._set)
+        self.closed = False
+        self.sets = []
+
+    def _get(self, timeout=0.5):
+        return self.frames.pop(0) if self.frames else None
+
+    def _set(self, on=False, fps=15):
+        self.sets.append((on, fps))
+
+    def hold(self, btn):
+        pass
+
+    def release(self, btn):
+        pass
+
+    def release_all(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+
+class TestRemoteFeed(unittest.TestCase):
+    def test_starts_the_stream_and_polls_frames(self):
+        r = _FakeRemote()
+        feed = x7view._RemoteFeed(r, 10)
+        feed.start()
+        self.assertEqual(r.sets, [(True, 10)])
+        r.frames = ["one", "two"]
+        self.assertEqual(feed.poll(0.5), "one")
+        self.assertEqual(feed.poll(0.5), "two")
+        self.assertIsNone(feed.poll(0.5))          # drained
+
+    def test_aliases(self):
+        for getter in ("next_frame", "read_frame", "poll_frame",
+                       "get_frame"):
+            r = _FakeRemote(getter=getter, setter="set_stream")
+            feed = x7view._RemoteFeed(r, 5)
+            self.assertIsNotNone(feed.get)
+            feed.start()
+            self.assertEqual(r.sets, [(True, 5)])
+            feed.close()
+            self.assertTrue(r.closed)
+            self.assertFalse(r.sets[-1][0])        # the stream went off
+
+    def test_no_stream_method_is_an_error(self):
+        with self.assertRaises(RuntimeError):
+            x7view._RemoteFeed(object(), 15)
+
+    def test_close_turns_the_stream_off(self):
+        r = _FakeRemote()
+        feed = x7view._RemoteFeed(r, 15)
+        feed.close()
+        self.assertEqual(r.sets[-1], (False, 15))
+        self.assertTrue(r.closed)
+
+
+class _GenRemote:
+    """x7remote.Remote's shape: frames() a generator, notices on sess."""
+
+    def __init__(self):
+        self.sess = type("S", (), {"events": [{"event": "paused"}]})()
+        self.sets, self.connected, self.closed = [], 0, False
+
+    def connect(self):
+        self.connected += 1
+
+    def stream(self, on=True, fps=10):
+        self.sets.append((on, fps))
+
+    def frames(self, idle_timeout=5.0):
+        yield "f1"
+        yield "f2"
+
+    def shot(self):
+        return "seed"
+
+    def state(self):
+        return {"game": "sport.gba"}
+
+    def close(self):
+        self.closed = True
+
+
+class TestGeneratorFeed(unittest.TestCase):
+    """The real x7remote.Remote path: frames() is a generator and the
+    daemon's notices ride sess.events."""
+
+    def test_generator_feed(self):
+        r = _GenRemote()
+        feed = x7view._RemoteFeed(r, 10)
+        self.assertEqual(feed.start(), "seed")
+        self.assertEqual(r.sets, [(True, 10)])
+        self.assertEqual(r.connected, 1)
+        self.assertEqual(feed.poll(0.5), {"event": "paused"})  # notices first
+        self.assertEqual(feed.poll(0.5), "f1")
+        self.assertEqual(feed.poll(0.5), "f2")
+        self.assertEqual(feed.state()["game"], "sport.gba")
+        feed.close()
+        self.assertTrue(r.closed)
+        self.assertFalse(r.sets[-1][0])        # the stream went off
+
+    def test_make_remote_builds_x7remote_remote(self):
+        try:
+            import x7remote
+        except ImportError:
+            self.skipTest("no x7remote yet (phase B)")
+        args = x7view.build_parser().parse_args([])
+        r = x7view.make_remote(args)
+        self.assertIsInstance(r, x7remote.Remote)
+        self.assertEqual(r.host, "10.77.0.2")
+        self.assertEqual(r.tcp_port, 5001)
+
+
+class _LoopFeed:
+    conn_name = "demo"
+
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.closes = 0
+
+    def start(self):
+        return None
+
+    def poll(self, timeout):
+        if self.fail:
+            raise ConnectionError("cable out")
+        return x7view.Frame(4, 4, b"\0" * 32, 1, 1)
+
+    def close(self):
+        self.closes += 1
+
+
+class TestReaderLoop(unittest.TestCase):
+    def test_disconnect_releases_first_then_reconnects(self):
+        sink = FakeSink()
+        c = core(sink)
+        stop = threading.Event()
+        dead, good = _LoopFeed(fail=True), _LoopFeed()
+        made = []
+
+        def make():
+            made.append(dead if len(made) == 0 else good)
+            return made[-1]
+
+        th = threading.Thread(
+            target=x7view._reader_loop, args=(c, make, stop, 0.01),
+            daemon=True)
+        th.start()
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            if c.conn == "demo" and c.frame_id is not None:
+                break
+            time.sleep(0.01)
+        stop.set()
+        th.join(5)
+        self.assertEqual(sink.releases, 1)          # fail closed, once
+        self.assertEqual(c.conn, "demo")            # the second feed won
+        self.assertIsNotNone(c.frame_id)
+        self.assertGreaterEqual(dead.closes, 1)     # the dead one closed
+
+    def test_stop_exits_cleanly(self):
+        c = core()
+        stop = threading.Event()
+        th = threading.Thread(
+            target=x7view._reader_loop, args=(c, _LoopFeed, stop, 0.01),
+            daemon=True)
+        th.start()
+        stop.set()
+        th.join(5)
+        self.assertFalse(th.is_alive())
+
+
+class TestTkinterFallback(unittest.TestCase):
+    def test_module_imports_without_a_display(self):
+        # importing x7view above already proves it: tkinter and pygame
+        # are imported only when a backend starts
+        self.assertTrue(hasattr(x7view, "run_tkinter"))
+        self.assertTrue(hasattr(x7view, "TkUi"))
+        self.assertEqual(x7view.ppm_bytes(2, 1, b"\x01\x02\x03\x04\x05\x06"),
+                         b"P6\n2 1\n255\n\x01\x02\x03\x04\x05\x06")
+
+    def test_ui_builds_and_draws_a_frame(self):
+        try:
+            import tkinter as tk
+        except ImportError:
+            self.skipTest("no tkinter")
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("no display")
+        try:
+            c = core()
+            c.set_conn("demo")
+            c.set_frame(x7view.DemoFeed().start())
+            ui = x7view.TkUi(root, c, scale=1)
+            ui.tick(once=True)
+            self.assertIsNotNone(ui._image)
+            self.assertIn("demo", c.status())
+        finally:
+            root.destroy()
+
+    def test_keysym_names(self):
+        # the bind path's keysym -> key-name step, no window needed
+        self.assertEqual(x7view._TK_KEYS.get("Up"), "up")
+        self.assertEqual(x7view._TK_KEYS.get("Shift_R"), "right shift")
+        self.assertEqual(x7view._TK_KEYS.get("F10"), "f10")
+
+
+try:
+    import pygame                                   # noqa: F401
+    HAVE_PYGAME = True
+except ImportError:
+    HAVE_PYGAME = False
+
+
+@unittest.skipUnless(HAVE_PYGAME, "no pygame")
+class TestPygameHelpers(unittest.TestCase):
+    def test_keymap_constants(self):
+        import pygame
+        m = x7view._pg_keymap()
+        self.assertEqual(m[pygame.K_x], "x")
+        self.assertEqual(m[pygame.K_F10], "f10")
+        self.assertEqual(m[pygame.K_RSHIFT], "right shift")
+
+    def test_joy_buttons(self):
+        self.assertEqual(x7view._JOY_BUTTONS[0], "a")
+        self.assertEqual(x7view._JOY_BUTTONS[9], "start")
+
+
+if __name__ == "__main__":
+    unittest.main()

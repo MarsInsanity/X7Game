@@ -18,6 +18,13 @@
  * Volume and power keys are not forwarded (x7-hwmon handles them). The raw
  * devices are not grabbed, so x7-hwmon still sees every press.
  *
+ * The D-pad of a source can be BTN_DPAD_* keys (the console, many USB pads)
+ * or ABS_HAT0X/Y (the Remote Pad of x7-remoted, others): both merge into
+ * the same held bits, and the virtual pad keeps sending the hat. The last
+ * event on an axis wins it, so a source whose hat centres clears the two
+ * directions of that axis even if a key of another source held one - a
+ * device that reports a direction both ways is a contradiction anyway.
+ *
  * The virtual pad shows what all sources hold together: a button (or D-pad
  * direction) is up only when no source holds it, so a USB pad and the
  * console's own buttons can be used at once.
@@ -230,6 +237,19 @@ static void forward(int src, const struct input_event *ev)
 {
 	int bit;
 
+	/* a hat direction is a held bit like a key's (the header comment
+	 * says whose hats arrive here): value 0 centres the axis, so both
+	 * of its directions go */
+	if (ev->type == EV_ABS &&
+	    (ev->code == ABS_HAT0X || ev->code == ABS_HAT0Y)) {
+		unsigned int lo = ev->code == ABS_HAT0X ? BIT_LEFT : BIT_UP;
+		unsigned int hi = ev->code == ABS_HAT0X ? BIT_RIGHT : BIT_DOWN;
+
+		held[src] = (held[src] & ~(lo | hi)) |
+			    (ev->value < 0 ? lo : ev->value > 0 ? hi : 0);
+		sync_pad();
+		return;
+	}
 	if (ev->type != EV_KEY || ev->value == 2 || (bit = held_bit(ev->code)) < 0)
 		return;
 	if (ev->value)

@@ -17,6 +17,14 @@
 ::respawn:/usr/bin/x7-hwmon > /dev/null 2>&1
 ::respawn:/usr/sbin/x7-padd > /dev/null 2>> /run/x7-padd.log
 
+# PC remote view and control over the USB cable (docs/REMOTE-PLAN.md): the
+# screen and the buttons again, in a window on the PC. Init respawns it
+# whatever the switch says: it gates itself on the same developer option
+# and child mode as the shell below, and while they say no it sleeps. Its
+# log is thrown away (its state is /run/x7-remote.state; the frontend's
+# corner dot reads it).
+::respawn:/usr/sbin/x7-remoted > /dev/null 2>&1
+
 # The screen: the X7 Game frontend (the Games page and its 3D carousels),
 # which starts the emulators with x7-launch. If the screen can't be used it
 # falls back to the text game list (x7-browser), whose "System information"

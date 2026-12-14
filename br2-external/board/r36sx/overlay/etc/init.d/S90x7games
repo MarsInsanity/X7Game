@@ -1,12 +1,17 @@
 #!/bin/sh
 # X7 Game: at power-off, ask a running game to quit before the data
 # partition is unmounted, so the emulator writes the game's save first
-# (RetroArch and PCSX4All save when they get SIGTERM). Waits up to 5 s.
+# (RetroArch and PCSX4All save when they get SIGTERM). Waits up to 5 s,
+# the time the frontend gives a port or an app before its own SIGKILL
+# (GAME_KILL_MS in ingame.h): a save on a slow card can take that long.
 # A user app gets the same: its x7-sandbox (pid in /run/x7-app.pid) passes
 # SIGTERM to every process of the app; continuing its process group wakes
 # an app the in-game menu left stopped. (Started from the USB shell as a
 # process group leader, x7-sandbox writes there the pid of its child, which
-# leads the app's session: the same signals reach the same app.)
+# leads the app's session: the same signals reach the same app.) Whatever
+# still runs then is SIGKILLed, group and all: rcK goes on to unmount
+# X7DATA, and a game or app that ignores SIGTERM would go on writing to a
+# file system that is gone or read-only.
 test "$1" = stop || exit 0
 EMUS="retroarch pcsx4all"
 pids=$(pidof $EMUS)
@@ -43,5 +48,28 @@ while test $i -lt 50 && running; do
 	usleep 100000
 	i=$((i + 1))
 done
+# Time's up (the frontend's GAME_KILL_MS): SIGKILL what is left. A hung
+# emulator dies with its pid, an app with its whole group (the same -- form
+# as the CONT above) and its sandbox: the sandbox's death ends the app's
+# box. Nothing could save through the SIGTERM is lost either way, but the
+# partition must be free before rcK's S05x7data unmounts or read-onlys it.
+if running; then
+	killed=
+	if pidof $EMUS > /dev/null; then
+		kill -KILL $pids 2>/dev/null
+		killed="game $pids"
+	fi
+	if test -n "$app" && kill -0 "$app" 2>/dev/null; then
+		kill -s KILL -- "-$app" 2>/dev/null || kill -s KILL "-$app" 2>/dev/null
+		kill -KILL "$app" 2>/dev/null
+		killed="$killed${killed:+ }app group $app"
+	fi
+	echo "<4>x7game: power-off: still running 5 s after SIGTERM, SIGKILL: $killed" > /dev/kmsg 2>/dev/null
+	j=0
+	while test $j -lt 10 && running; do
+		usleep 100000
+		j=$((j + 1))
+	done
+fi
 sync
 exit 0

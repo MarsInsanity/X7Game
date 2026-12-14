@@ -27,6 +27,12 @@ menu never reached us.
 temporary file and a rename once the game has started, after a batch of
 cheat commands and after the menu closes.
 
+The queue is drained on quit (x7_cmd_drain_states(), which
+x7_cmd_queue_state() remembered the ops of, since quit_now() sits above
+the port's state_ops and has none of its own): a save or load that was
+waiting for a memory card write is not silently lost on the way out. It
+runs one request per pass and stops at a card that is still busy.
+
 diff --git a/Makefile.r36sx b/Makefile.r36sx
 index 83240d2..3e35dd4 100644
 --- a/Makefile.r36sx
@@ -61,7 +67,7 @@ index 83b8b15..f0b4878 100755
  	port_printf(8 * 8, 10, "pcsx4all 2.4 for RG350");
  #else
 diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
-index e4d57ca..b79dca8 100644
+index e4d57ca..baeb02a 100644
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
 @@ -10,6 +10,17 @@
@@ -91,7 +97,25 @@ index e4d57ca..b79dca8 100644
  
  #ifdef SPU_PCSXREARMED
  #include "spu/spu_pcsxrearmed/spu_config.h"		// To set spu-specific configuration
-@@ -595,12 +607,156 @@ int state_load(int slot)
+@@ -121,6 +134,14 @@ static void pcsx4all_exit(void)
+ static void quit_now(void)
+ {
+ 	printf("Quit requested, exiting.\n");
++
++	/* A save or load that was held back for a memory card write is not
++	 * lost on quit: the card is idle here (check_quit() waits for it,
++	 * up to 2 s), so the queue is drained. It stops at a card that is
++	 * still busy (its write is stuck past that grace), and is bounded
++	 * by what can be queued. */
++	x7_cmd_drain_states();
++
+ 	exit(0);
+ }
+ 
+@@ -592,15 +613,159 @@ int state_load(int slot)
+ }
+ 
+ // Returns 0: success, -1: failure
 +/* fsync the folder that holds a rename, so the new name survives a power
 + * cut: SaveState()'s fsync covers the file, not the folder entry. */
 +static void sync_folder(const char *dir)
@@ -251,7 +275,7 @@ index e4d57ca..b79dca8 100644
  }
  
  /* ------------------------------------------------------------- buttons */
-@@ -662,9 +805,14 @@ static void pad_init(void)
+@@ -662,9 +827,14 @@ static void pad_init(void)
  static uint_fast8_t in_game_menu = false; /* inside GameMenu() */
  static uint_fast8_t menu_leave = false;   /* FN pressed: back to the game */
  static uint_fast8_t menu_idle = false;    /* the last menu poll found no button */
@@ -266,7 +290,7 @@ index e4d57ca..b79dca8 100644
  	//Sync and close any memcard files opened for writing
  	sioSyncMcds();
  
-@@ -682,22 +830,93 @@ static void enter_menu(void)
+@@ -682,22 +852,93 @@ static void enter_menu(void)
  	prev_held = game_suppress;
  	x7_vout_invalidate();   // the menu covered the black bands too
  	pl_resume();    // Tell plugin_lib we're reentering emu (redraws the screen)
@@ -364,7 +388,7 @@ index e4d57ca..b79dca8 100644
  		enter_menu();
  		pad1 = 0xFFFF;
  		return;
-@@ -756,12 +975,15 @@ static unsigned int menu_keys_now(void)
+@@ -756,12 +997,15 @@ static unsigned int menu_keys_now(void)
  	if (h & X7B_L1)     k |= MKEY_L;
  	if (h & X7B_R1)     k |= MKEY_R;
  	if (h & X7B_START)  k |= MKEY_START;
@@ -382,7 +406,7 @@ index e4d57ca..b79dca8 100644
  		menu_leave = true;
  	if (menu_leave)
  		k |= MKEY_SELECT;
-@@ -773,14 +995,21 @@ unsigned int port_menu_keys(void)
+@@ -773,14 +1017,21 @@ unsigned int port_menu_keys(void)
  	unsigned int k;
  
  	check_quit();
@@ -405,7 +429,7 @@ index e4d57ca..b79dca8 100644
  		k = menu_keys_now();
  	}
  	menu_idle = (k == 0);
-@@ -912,8 +1141,18 @@ int main (int argc, char **argv)
+@@ -912,8 +1163,18 @@ int main (int argc, char **argv)
  	printf("PCSX4ALL for X7 Game (R36SX), built " __DATE__ " " __TIME__ "\n");
  
  	setup_paths();
@@ -424,7 +448,7 @@ index e4d57ca..b79dca8 100644
  	// PCSX
  	Config.McdSlot1 = 1;
  	Config.McdSlot2 = -1;
-@@ -1337,6 +1576,9 @@ int main (int argc, char **argv)
+@@ -1337,6 +1598,9 @@ int main (int argc, char **argv)
  
  	CheckforCDROMid_applyhacks();
  
@@ -449,10 +473,10 @@ index c50ff87..a85485d 100644
  #endif
 diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
 new file mode 100644
-index 0000000..cb80af6
+index 0000000..be1f6ad
 --- /dev/null
 +++ b/src/port/r36sx/x7_cmd.c
-@@ -0,0 +1,454 @@
+@@ -0,0 +1,474 @@
 +/*
 + * Command channel and status files for the X7 Game frontend.
 + *
@@ -693,6 +717,10 @@ index 0000000..cb80af6
 +
 +static struct state_req state_q[STATE_QUEUE_MAX];
 +static int state_qn;
++/* the ops the queued requests run with, remembered by x7_cmd_queue_state():
++ * the quit path runs the queue through them, and it has none of its own
++ * (quit_now() sits above the port's state_ops in port.c) */
++static const struct x7_cmd_state_ops *drain_ops;
 +
 +static void state_drop_first(void)
 +{
@@ -707,6 +735,7 @@ index 0000000..cb80af6
 +{
 +	if (!ops || !ops->run)
 +		return;
++	drain_ops = ops;
 +
 +	/* nothing in the way: do it now, as before */
 +	if (state_qn == 0 && !(ops->busy && ops->busy(ops->arg))) {
@@ -743,6 +772,21 @@ index 0000000..cb80af6
 +
 +	ops->run(state_q[0].slot, state_q[0].load, ops->arg);
 +	state_drop_first();
++}
++
++/* Runs every queued request now, without waiting for frames: for quitting,
++ * where there are no next frames and a request held back for a memory card
++ * write would be lost. One per pass, so it is bounded by what can be
++ * queued; a card that is busy stops it (running a save or load mid-write
++ * is what the queue exists to avoid, and a stuck write already had its
++ * grace in x7_cmd_poll_states()). */
++void x7_cmd_drain_states(void)
++{
++	if (!drain_ops || !drain_ops->run)
++		return;
++	while (state_qn &&
++	       !(drain_ops->busy && drain_ops->busy(drain_ops->arg)))
++		x7_cmd_poll_states(drain_ops);
 +}
 +
 +void x7_cmd_reset_states(void)
@@ -909,10 +953,10 @@ index 0000000..cb80af6
 +}
 diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
 new file mode 100644
-index 0000000..7887b50
+index 0000000..2bf759c
 --- /dev/null
 +++ b/src/port/r36sx/x7_cmd.h
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,101 @@
 +#ifndef X7_CMD_H
 +#define X7_CMD_H
 +
@@ -981,6 +1025,11 @@ index 0000000..7887b50
 +/* Call once per frame: runs the oldest queued request when the memory card
 + * is idle, or forgets it after ~10 s of waiting frames. */
 +void x7_cmd_poll_states(const struct x7_cmd_state_ops *ops);
++
++/* Runs every queued request at once (see x7_cmd_drain_states() in
++ * x7_cmd.c): the quit path calls it, so a request held back for a memory
++ * card write is not silently lost on the way out. */
++void x7_cmd_drain_states(void);
 +
 +/* Throws away everything queued (the menu starts, with its own saves). */
 +void x7_cmd_reset_states(void);
