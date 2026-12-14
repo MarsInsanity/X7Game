@@ -109,7 +109,12 @@ static int read_status(struct emu_proc *p)
 	return 0;
 }
 
-static int find_emulators(struct emu_proc *list, int max)
+static const char *const emu_names[] = { "retroarch", "pcsx4all", NULL };
+static const char *const box_names[] = { "x7-sandbox", NULL };
+
+/* the processes whose comm (the executable's name, at most 15 characters)
+ * is one of names, with their state and parent */
+static int find_named(const char *const *names, struct emu_proc *list, int max)
 {
 	DIR *d = proc_dir() ? opendir(proc_dir()) : NULL;
 	struct dirent *e;
@@ -120,7 +125,7 @@ static int find_emulators(struct emu_proc *list, int max)
 	while (n < max && (e = readdir(d))) {
 		char path[600], comm[32];
 		ssize_t r;
-		int fd;
+		int fd, i;
 
 		if (e->d_name[0] < '0' || e->d_name[0] > '9')
 			continue;
@@ -135,7 +140,10 @@ static int find_emulators(struct emu_proc *list, int max)
 			continue;
 		comm[r] = 0;
 		comm[strcspn(comm, "\n")] = 0;
-		if (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all"))
+		for (i = 0; names[i]; i++)
+			if (!strcmp(comm, names[i]))
+				break;
+		if (!names[i])
 			continue;
 		list[n].pid = (pid_t)atoi(e->d_name);
 		read_status(&list[n]);
@@ -143,6 +151,11 @@ static int find_emulators(struct emu_proc *list, int max)
 	}
 	closedir(d);
 	return n;
+}
+
+static int find_emulators(struct emu_proc *list, int max)
+{
+	return find_named(emu_names, list, max);
 }
 
 /* Is an emulator already running (started from the USB shell with
@@ -177,16 +190,131 @@ static void wait_or_leave(void)
 		exit(0);
 }
 
+/* /run/x7-app.pid's pid: x7-launch writes it for an app or a port (it is
+ * the waiting x7-sandbox), and it can outlive a crash. 0 when there is no
+ * file or it does not hold a number */
+static pid_t app_pid(void)
+{
+	char path[600], buf[24];
+	ssize_t n;
+	int fd;
+
+	path_of(path, sizeof(path), "/run/x7-app.pid");
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+	n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n <= 0)
+		return 0;
+	buf[n] = 0;
+	if (buf[0] < '0' || buf[0] > '9')
+		return 0;
+	return (pid_t)atoi(buf);
+}
+
+/* a pid, or its whole process group, is still there: kill() is the one
+ * that knows (a /proc entry can be a corpse its parent has not reaped) */
+static int pid_alive(pid_t pid)
+{
+	return pid > 0 && (kill(pid, 0) == 0 || errno == EPERM);
+}
+
+static int group_alive(pid_t pid)
+{
+	return pid > 0 && (kill(-pid, 0) == 0 || errno == EPERM);
+}
+
+/* a box left by a frontend that died: SIGTERM (its save), then SIGCONT (a
+ * box stopped by the in-game menu would never see the save otherwise), to
+ * its whole group - the app or the port runs a few processes down, and the
+ * screen, the buttons and the card are the group's */
+static void end_box(pid_t pid)
+{
+	if (pid <= 0)
+		return;
+	kill(-pid, SIGTERM);
+	kill(pid, SIGTERM);
+	kill(-pid, SIGCONT);
+	kill(pid, SIGCONT);
+}
+
+/* Wait until no box is left: GAME_KILL_MS (the save's time) at most, then
+ * the group is killed. Counted on the real clock: this runs at start-up,
+ * before the frame loop's clock (the test build's is virtual) */
+static void wait_box(pid_t *box, int nbox)
+{
+	struct timespec ts;
+	long long end;
+	int i;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	end = ts.tv_sec * 1000LL + ts.tv_nsec / 1000000 + GAME_KILL_MS;
+	for (;;) {
+		int left = 0;
+
+		for (i = 0; i < nbox; i++)
+			if (pid_alive(box[i]) || group_alive(box[i]))
+				left = 1;
+		if (!left)
+			break;
+		clock_gettime(CLOCK_MONOTONIC, &ts);
+		if (ts.tv_sec * 1000LL + ts.tv_nsec / 1000000 >= end) {
+			for (i = 0; i < nbox; i++) {
+				fprintf(stderr, "x7-frontend: the box left by a "
+					"crash (pid %d) did not leave %d s "
+					"after SIGTERM: killed\n",
+					(int)box[i], GAME_KILL_MS / 1000);
+				kill(-box[i], SIGKILL);
+				kill(box[i], SIGKILL);
+			}
+			break;
+		}
+		wait_or_leave();
+	}
+	for (i = 0; i < nbox; i++)
+		fprintf(stderr, "x7-frontend: a box left by a crashed frontend "
+			"was ended (pid %d)\n", (int)box[i]);
+}
+
 /* At start-up, before the screen is taken: while an orphaned game is there,
  * the screen and the buttons are its. A stopped one (the frontend died with
  * the in-game menu open) can never be got back to, so it is asked to save
  * and quit. A running one is simply being played. Either way, wait until it
- * is gone; the power-off script ends it without our help. */
+ * is gone; the power-off script ends it without our help.
+ *
+ * An app or a port in its box is not that tidy: it is never "being played"
+ * after a crash (the frontend that waited for it is gone, so the play clock
+ * does not run and x7-launch refuses every start), so one is always ended:
+ * /run/x7-app.pid names it, and an x7-sandbox whose parent is 1 is one whose
+ * file went first (init adopted it; a game started from the USB shell has
+ * the shell). */
 void end_orphans(void)
 {
 	struct emu_proc emu[EMU_MAX];
-	int i, n = find_emulators(emu, EMU_MAX);
+	pid_t box[EMU_MAX];
+	int i, n, nbox = 0;
+	pid_t app = app_pid();
 
+	/* Only a process that is one of these is ever signalled: the pid in
+	 * the file can belong to another process by now (the same test
+	 * x7-launch's app_running() makes) */
+	n = find_named(box_names, emu, EMU_MAX);
+	for (i = 0; i < n; i++) {
+		if (emu[i].state == 'Z' || !pid_alive(emu[i].pid))
+			continue;
+		/* the file's box (the frontend that waited for it is gone),
+		 * or one init has adopted (the file went first) */
+		if (emu[i].pid == app || emu[i].ppid == 1)
+			box[nbox++] = emu[i].pid;
+	}
+	if (nbox) {
+		for (i = 0; i < nbox; i++)
+			end_box(box[i]);
+		wait_box(box, nbox);
+	}
+
+	n = find_emulators(emu, EMU_MAX);
 	for (i = 0; i < n; i++) {
 		if (emu[i].ppid != 1 || emu[i].state != 'T')
 			continue;
@@ -438,7 +566,6 @@ static void on_child(int sig)
 
 /* ------------------------------ the play time (security.h, SECURITY.md 5) */
 
-#define EMU_INFO	"/run/x7-emu.info"	/* x7-launch: state=<pattern> */
 #define EMU_CMD		"/run/x7-emu.cmd"	/* the emulator's command FIFO */
 #define RESUME_WAIT_MS	30000	/* how long the resume's load waits for an
 				   emulator that takes commands */
@@ -491,44 +618,18 @@ static int emu_send(const char *line)
 }
 
 /* The time's-up slot's file of the emulator that runs, from the state=
- * pattern of /run/x7-emu.info (ingame.c reads the same line), as this
- * build finds it (path_of). 0 ok, -1 no pattern yet */
+ * pattern of /run/x7-emu.info (ingame.c's x7_info_get is the one reader,
+ * with the budget and CRLF handling), as this build finds it (path_of).
+ * 0 ok, -1 no pattern yet or one that does not pass sec_state_path() */
 static int limit_state_path(char *dst, size_t n)
 {
-	char path[600], line[700], file[600];
-	size_t left = 16 << 10;		/* the file's budget */
-	int rc = -1, whole = 1;
-	FILE *f;
+	char file[600], pattern[600];
 
-	path_of(path, sizeof(path), EMU_INFO);
-	f = fopen(path, "re");
-	if (!f)
+	if (x7_info_get("state=", pattern, sizeof(pattern)) ||
+	    sec_state_path(file, sizeof(file), pattern, sec_play_limit_slot()))
 		return -1;
-	/* the emulator's file (for a libretro port: code from the card):
-	 * a line too long for line[] is skipped whole, never read in parts
-	 * that pass for lines; sec_state_path() checks the pattern */
-	while (left && fgets(line, sizeof(line), f)) {
-		size_t len = strlen(line);
-		int was_whole = whole;
-
-		if (len >= left)
-			break;
-		left -= len;
-		whole = len && line[len - 1] == '\n';
-		if (!was_whole || (!whole && !feof(f)))
-			continue;
-		line[strcspn(line, "\r\n")] = 0;
-		if (strncmp(line, "state=", 6) || !line[6])
-			continue;
-		if (!sec_state_path(file, sizeof(file), line + 6,
-				    sec_play_limit_slot())) {
-			path_of(dst, n, file);
-			rc = 0;
-		}
-		break;
-	}
-	fclose(f);
-	return rc;
+	path_of(dst, n, file);
+	return 0;
 }
 
 /* Remove the time's-up slot's old file: path is a checked pattern's

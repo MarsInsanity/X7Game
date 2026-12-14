@@ -693,3 +693,7 @@ tries left: %d	残り回数：%d
 Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	ゲームファイルそのもの、CDトラック、画像だけが X7DATA から削除されます。フォルダーと他のゲームは残ります。
 The folder "%s" and everything in it are removed from X7DATA.	フォルダー「%s」とその中身すべてが X7DATA から削除されます。
 Too many games to list in %s	%sのゲームが増えすぎてリスト表示できません
+Could not save (quick save)	保存できませんでした（クイックセーブ）
+Could not save to slot %d	スロット %d に保存できませんでした
+Saved (quick save)	保存しました（クイックセーブ）
+Saved to slot %d	スロット %d に保存しました

@@ -693,3 +693,7 @@ tries left: %d	осталось попыток: %d
 Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Только файл игры, его CD-треки и изображение удаляются из X7DATA; папка и другие игры останутся.
 The folder "%s" and everything in it are removed from X7DATA.	Папка "%s" и всё её содержимое удаляются из X7DATA.
 Too many games to list in %s	Слишком много игр в %s, чтобы перечислить
+Could not save (quick save)	Не удалось сохранить (быстрое сохранение)
+Could not save to slot %d	Не удалось сохранить в слот %d
+Saved (quick save)	Сохранено (быстрое сохранение)
+Saved to slot %d	Сохранено в слот %d

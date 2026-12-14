@@ -4,8 +4,9 @@
 # over fake devices - both under ASan + UBSan; then the two sources cross-
 # compiled for the console with -Wall -Wextra and no warnings. Everything
 # lives under the work directory (common to tests/run.sh, or made and
-# cleaned here). Run by the suite's run-tests.sh, with the other phases'
-# files.
+# cleaned here), in remote-inject/ of its own so it shares nothing with the
+# suite's other parts. Run by the suite's run-tests.sh, the single
+# dispatcher; alone, it makes and cleans its own work directory.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -13,7 +14,7 @@ RMT=$REPO/br2-external/package/x7-remote/src
 HW=$REPO/br2-external/package/x7-hwmon/src
 . "$REPO/tests/lib/common.sh"
 x7_work_init
-WORK=$X7TEST_WORK/remote
+WORK=$X7TEST_WORK/remote-inject
 rc=0
 rm -rf "$WORK"
 mkdir -p "$WORK"

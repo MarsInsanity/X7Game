@@ -260,6 +260,15 @@ see of the card only, both writable and at their real paths:
 * its save folder `/share/saves/ports/<id>` (child mode:
   `/share/saves-<profile>/ports/<id>`), made at the first start, no-exec.
 
+The port's stdout/stderr are the box's own `/tmp/x7-app.log`, and process 1
+relays the last 256 KiB of it to the real `last-game.log` when the port ends —
+RetroArch's `--verbose` and a core's prints included — with a line naming how
+much was cut. A port can flood only the box's 4 MiB `/tmp`, never the card's
+log, and the tail (the crash trace) is what survives. The refusal reasons
+x7-launch itself prints (exit 6, 7, 8) are its own stderr and go straight to
+`last-game.log`, before the box exists. (The mechanism is the app's: see
+docs/APP-PLATFORM.md 2.7, "the log is the app's, boxed and capped".)
+
 Devices: `/dev/fb0`, the sound card's PCM, timer and control nodes (`controlC`
 too: alsa-lib's hw PCM open asks it for the subdevice before it opens the PCM,
 so without it nothing can play; for a box that holds it only because its sound

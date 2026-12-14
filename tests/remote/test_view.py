@@ -1,48 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """x7view (the viewer window) without a console, REMOTE-PLAN 7: the key
-mapping, the tiles composing into the frame buffer, the panic release,
-the demo stream, the Remote-feed adapter's aliases, the reader loop's
-release-on-disconnect, and the tkinter fallback importing (and building,
-when there is a display) without a console. The connection is a double;
-the real Remote is x7remote.py's, phase B."""
+mapping, whole frames into the frame buffer, the panic release, the demo
+stream, the Remote-feed adapter's aliases, the reader loop's
+release-on-disconnect, run_view's one Remote for the keys and the feed,
+and the tkinter fallback importing (and building, when there is a display)
+without a console. The connection is a double; the real Remote is
+x7remote.py's, phase B. The protocol's own decoding (RLE runs, frame
+blocks) is tested in test_pc.py, where it lives."""
 import os
 import struct
 import sys
 import threading
 import time
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "remote"))
 sys.path.insert(0, HERE)
 
 import x7view  # noqa: E402
-
-
-def rle(pixels565):
-    """The wire shape of a tile's RLE (codec 1): u16 BE count + value."""
-    out = b""
-    last, n = None, 0
-    for v in pixels565:
-        if v == last:
-            n += 1
-        else:
-            if n:
-                out += struct.pack(">HH", n, last)
-            last, n = v, 1
-    if n:
-        out += struct.pack(">HH", n, last)
-    return out
-
-
-def block(fid, w, h, tiles, nbytes=None):
-    """An `F` frame block, 16-byte header (2 reserved), REMOTE-PLAN 2."""
-    payload = b"".join(struct.pack(">HHHHH", x, y, tw, th, len(r))
-                       + r for (x, y, tw, th), r in tiles)
-    if nbytes is None:
-        nbytes = len(payload)
-    return (struct.pack(">IHHBBI", fid, w, h, 1, len(tiles), nbytes)
-            + b"\0\0" + payload)
 
 
 class FakeSink:
@@ -98,53 +75,9 @@ class TestKeyMap(unittest.TestCase):
 
 
 class TestCompose(unittest.TestCase):
-    def test_rle_round_trip(self):
-        px = [0xF800] * 3 + [0x07E0, 0x001F] * 2
-        self.assertEqual(x7view.rle_decode(rle(px), len(px)),
-                         b"".join(struct.pack("<H", v) for v in px))
-
-    def test_rle_decode_rejects_short_run(self):
-        self.assertIsNone(x7view.rle_decode(struct.pack(">HH", 4, 0xF800), 3))
-        self.assertIsNone(x7view.rle_decode(b"", 2))
-
-    def test_tile_blits_into_the_frame_buffer(self):
-        c = core()
-        tile = (8, 12, 4, 4), rle([0xF800] * 16)
-        self.assertTrue(c.apply_block(block(7, 32, 32, [tile])))
-        self.assertEqual(c.frame_id, 7)
-        self.assertEqual(bytes(c.buf[(13 * 32 + 9) * 2:
-                                     (13 * 32 + 9) * 2 + 2]),
-                         b"\x00\xf8")               # RGB565 LE at (9, 13)
-        self.assertEqual(bytes(c.buf[0:2]), b"\x00\x00")   # outside untouched
-        # the RGB888 mirror follows: r5=31 -> 255
-        self.assertEqual(bytes(c.rgb[(13 * 32 + 9) * 3:
-                                     (13 * 32 + 9) * 3 + 3]), b"\xff\x00\x00")
-
-    def test_tile_clips_at_the_edge(self):
-        c = core()
-        c.apply_block(block(1, 32, 32, [((30, 0, 8, 4), rle([0x07E0] * 32))]))
-        self.assertEqual(bytes(c.buf[(3 * 32 + 31) * 2:
-                                     (3 * 32 + 31) * 2 + 2]), b"\xe0\x07")
-
-    def test_header_can_be_14_or_16_bytes(self):
-        c = core()
-        r = rle([0xFFFF] * 4)
-        self.assertTrue(c.apply_block(block(2, 32, 32, [((0, 0, 2, 2), r)])))
-        # the same tile with no reserved pair: a 14-byte header, so the
-        # declared tile-byte count is 2 smaller than len(payload)-16
-        payload = struct.pack(">HHHHH", 0, 0, 2, 2, len(r)) + r
-        self.assertTrue(c.apply_block(
-            struct.pack(">IHHBBI", 3, 32, 32, 1, 1, len(payload)) + payload))
-
-    def test_bad_block_is_skipped(self):
-        c = core()
-        self.assertFalse(c.apply_block(b"short"))
-        self.assertFalse(c.apply_block(block(1, 32, 32, [])))
-        before = bytes(c.buf)
-        self.assertFalse(c.apply_block(block(1, 32, 32,
-                                            [((0, 0, 4, 4), b"\x00\x01")])))
-        self.assertEqual(bytes(c.buf), before)
-        self.assertIsNone(c.frame_id)
+    """The frame buffer, from whole frames. The tiles' composing over a
+    frame is x7remote's Composer (test_pc.py's ComposerTest): the viewer
+    only ever sees decoded Frames, so it has no decoder of its own."""
 
     def test_full_frame_replaces(self):
         c = core()
@@ -361,6 +294,106 @@ class TestGeneratorFeed(unittest.TestCase):
         self.assertEqual(r.tcp_port, 5001)
 
 
+class _WiredRemote:
+    """A Remote's shape for run_view's wiring: the feed and the keys must
+    get the same object (the daemon allows one client only)."""
+
+    def __init__(self):
+        self.downs, self.ups = [], []
+        self.sets, self.connected, self.closed = [], 0, False
+
+    def connect(self):
+        self.connected += 1
+
+    def shot(self):
+        return None
+
+    def stream(self, on=True, fps=10):
+        self.sets.append((on, fps))
+
+    def frames(self, idle_timeout=10.0):
+        while True:
+            time.sleep(0.01)
+            yield x7view.Frame(4, 4, b"\0" * 32, 1, 1)
+
+    def hold(self, btn):
+        self.downs.append(btn)
+
+    def release(self, btn):
+        self.ups.append(btn)
+
+    def release_all(self):
+        pass
+
+    def state(self):
+        return {}
+
+    def close(self):
+        self.closed = True
+
+
+class TestRunView(unittest.TestCase):
+    def run_view_with(self, argv, remote):
+        made, cores, feeds = [], [], []
+
+        def backend(core, args, make_feed):
+            cores.append(core)
+            feeds.append(make_feed())          # what the reader thread does
+            core.key_down("z")                 # the default map: z is B
+            core.key_up("z")
+            return 0
+
+        with unittest.mock.patch.object(x7view, "make_remote",
+                                        lambda a: made.append(1) or remote), \
+                unittest.mock.patch.object(x7view, "_pick_backend",
+                                           lambda a: backend):
+            rc = x7view.run_view(x7view.build_parser().parse_args(argv))
+        return rc, made, cores, feeds
+
+    def test_a_key_reaches_hold_through_one_remote(self):
+        r = _WiredRemote()
+        rc, made, cores, feeds = self.run_view_with([], r)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(made), 1)             # one Remote, one client
+        self.assertEqual(r.downs, ["b"])           # the key reached hold()
+        self.assertEqual(r.ups, ["b"])
+        self.assertIs(feeds[0].remote, r)          # the feed reuses it
+        self.assertIs(cores[0].sink.remote, r)     # and so do the keys
+
+    def test_demo_needs_no_remote(self):
+        def backend(core, args, make_feed):
+            self.assertIsNone(core.sink.remote)
+            self.assertIsInstance(make_feed(), x7view.DemoFeed)
+            return 0
+
+        with unittest.mock.patch.object(
+                x7view, "make_remote",
+                lambda a: self.fail("--demo must not build a Remote")), \
+                unittest.mock.patch.object(x7view, "_pick_backend",
+                                           lambda a: backend):
+            self.assertEqual(x7view.run_view(
+                x7view.build_parser().parse_args(["--demo"])), 0)
+
+
+class _DeadRemote:
+    def hold(self, btn):
+        raise ConnectionError("gone")
+
+    def release(self, btn):
+        raise ConnectionError("gone")
+
+    def release_all(self):
+        raise ConnectionError("gone")
+
+
+class TestInputSink(unittest.TestCase):
+    def test_release_all_survives_a_lost_remote(self):
+        # an exit path calls it with the connection already gone
+        x7view.InputSink(_DeadRemote()).release_all()
+        c = x7view.ViewerCore(4, 4, sink=x7view.InputSink(_DeadRemote()))
+        c.panic()                                  # no raise either
+
+
 class _LoopFeed:
     conn_name = "demo"
 
@@ -407,6 +440,43 @@ class TestReaderLoop(unittest.TestCase):
         self.assertEqual(c.conn, "demo")            # the second feed won
         self.assertIsNotNone(c.frame_id)
         self.assertGreaterEqual(dead.closes, 1)     # the dead one closed
+
+    def test_a_failing_release_does_not_kill_the_reader(self):
+        # a lost connection's release can fail too (the Remote is gone):
+        # that must not end the reader thread before its reconnect
+        class Boom:
+            def down(self, btn):
+                pass
+
+            def up(self, btn):
+                pass
+
+            def release_all(self):
+                raise ConnectionError("no session to release on")
+        c = x7view.ViewerCore(32, 32, sink=Boom())
+        stop = threading.Event()
+        dead, good = _LoopFeed(fail=True), _LoopFeed()
+        made = []
+
+        def make():
+            made.append(dead if len(made) == 0 else good)
+            return made[-1]
+
+        th = threading.Thread(
+            target=x7view._reader_loop, args=(c, make, stop, 0.01),
+            daemon=True)
+        th.start()
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            if c.conn == "demo" and c.frame_id is not None:
+                break
+            time.sleep(0.01)
+        alive = th.is_alive()
+        stop.set()
+        th.join(5)
+        self.assertTrue(alive)                      # it got to the second feed
+        self.assertEqual(c.conn, "demo")
+        self.assertIsNotNone(c.frame_id)
 
     def test_stop_exits_cleanly(self):
         c = core()

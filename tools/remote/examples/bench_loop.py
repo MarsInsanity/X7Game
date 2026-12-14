@@ -12,7 +12,8 @@ hashing out of the timed runs.
 The `wait_change` after a run is the cheap signal that the game is still
 alive; `frame_stats` is the live picture between runs. A real timing
 number still comes from x7-bench itself (docs/PERF-HARNESS.md 5). A launch
-made here is not counted toward the play allowance (SECURITY.md 5.1)."""
+made here is not counted toward the play allowance (SECURITY.md 5.1): the
+daemon starts it, not the frontend."""
 import argparse
 import json
 import os
@@ -51,8 +52,8 @@ def main(argv=None):
             r.press("start")			# re-enter (or restart) the game
             if not r.wait_stable(1500, timeout=30):
                 sys.stderr.write("bench_loop: %s did not settle\n" % variant)
-            res = r.con.bench(variant, args.rom, frames=args.frames,
-                              repeat=args.repeat)
+            res = r.console().bench(variant, args.rom, frames=args.frames,
+                                    repeat=args.repeat)
             results.append(res.to_dict())
             print(json.dumps({"core": variant, "runs": res.to_dict()["runs"]}))
             if not r.wait_change(20):

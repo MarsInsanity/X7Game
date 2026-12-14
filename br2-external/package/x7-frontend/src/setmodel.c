@@ -3,10 +3,11 @@
  * setmodel - loading a settings-page model (.x7m) and building the mesh
  * for a live value. See setmodel.h and tools/frontend/README.md.
  *
- * The file is read whole and parsed with memcpy (MIPS: no unaligned
- * loads). Every count and index is checked; a bad file is refused. A state
- * build fills buffers allocated once at load, so drawing a value every
- * frame allocates nothing.
+ * The file is read whole (binreader.c, with a ceiling on its size) and
+ * parsed by the shared checked reader; the mesh record is bin_mesh().
+ * Every count and index is checked; a bad file is refused. A state build
+ * fills buffers allocated once at load, so drawing a value every frame
+ * allocates nothing.
  */
 #include <float.h>
 #include <math.h>
@@ -14,172 +15,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "binreader.h"
 #include "setmodel.h"
 
 #define X7M_MAX_VERTS	8192
 #define X7M_MAX_TRIS	4096
+/* the largest valid file: the mesh record of those limits (about 280
+ * KiB), the groups and the model's own block */
+#define X7M_MAX_FILE	(1u << 20)
+#define X7M_MIN_FILE	32	/* the header and a mesh record's own */
 
-struct reader {
-	const uint8_t *p;
-	const uint8_t *end;
-	int err;
-};
-
-static void r_init(struct reader *r, const void *buf, size_t len)
+/* scene.c's mesh record; the settings models never read glass0 */
+static int mesh_load(struct bin_reader *r, struct x7_mesh *m)
 {
-	r->p = buf;
-	r->end = (const uint8_t *)buf + len;
-	r->err = 0;
-}
-
-static uint8_t r_u8(struct reader *r)
-{
-	if (r->p + 1 > r->end) {
-		r->err = 1;
-		return 0;
-	}
-	return *r->p++;
-}
-
-static uint16_t r_u16(struct reader *r)
-{
-	uint16_t v;
-
-	if (r->p + 2 > r->end) {
-		r->err = 1;
-		return 0;
-	}
-	memcpy(&v, r->p, 2);
-	r->p += 2;
-	return v;
-}
-
-static uint32_t r_u32(struct reader *r)
-{
-	uint32_t v;
-
-	if (r->p + 4 > r->end) {
-		r->err = 1;
-		return 0;
-	}
-	memcpy(&v, r->p, 4);
-	r->p += 4;
-	return v;
-}
-
-static float r_f32(struct reader *r)
-{
-	uint32_t v = r_u32(r);
-	float f;
-
-	memcpy(&f, &v, 4);
-	return f;
-}
-
-static void r_bytes(struct reader *r, void *dst, size_t n)
-{
-	if (r->p + n > r->end) {
-		r->err = 1;
-		return;
-	}
-	memcpy(dst, r->p, n);
-	r->p += n;
-}
-
-/* a NUL-padded fixed-size name; n counts the NUL */
-static void r_name(struct reader *r, char *dst, size_t n)
-{
-	if (r->p + n > r->end) {
-		r->err = 1;
-		return;
-	}
-	memcpy(dst, r->p, n);
-	dst[n - 1] = 0;
-	r->p += n;
-}
-
-static void skip(struct reader *r, size_t n)
-{
-	if (r->p + n > r->end) {
-		r->err = 1;
-		return;
-	}
-	r->p += n;
-}
-
-/* scene.c's mesh record */
-static int mesh_load(struct reader *r, struct x7_mesh *m)
-{
-	uint32_t nverts = r_u32(r), ntris = r_u32(r);
-
-	m->aspect = r_f32(r);
-	m->fallback = r_u16(r);
-	(void)r_u16(r);		/* pad */
-	if (r->err || nverts > X7M_MAX_VERTS || ntris > X7M_MAX_TRIS)
-		return -1;
-	m->nverts = (int)nverts;
-	m->ntris = (int)ntris;
-	if (nverts) {
-		m->v = calloc(nverts, sizeof(*m->v));
-		if (!m->v)
-			return -1;
-		for (uint32_t i = 0; i < nverts; i++) {
-			uint8_t part = 0, pad[3] = { 0, 0, 0 };
-
-			m->v[i].p[0] = r_f32(r);
-			m->v[i].p[1] = r_f32(r);
-			m->v[i].p[2] = r_f32(r);
-			r_bytes(r, &part, 1);
-			r_bytes(r, pad, 3);
-			m->v[i].part = part;
-		}
-	}
-	if (ntris) {
-		m->t = calloc(ntris, sizeof(*m->t));
-		if (!m->t)
-			return -1;
-		for (uint32_t i = 0; i < ntris; i++) {
-			uint8_t flags = 0, group = 0, pad[2] = { 0, 0 };
-
-			m->t[i].a = r_u16(r);
-			m->t[i].b = r_u16(r);
-			m->t[i].c = r_u16(r);
-			m->t[i].color = r_u16(r);
-			r_bytes(r, &flags, 1);
-			r_bytes(r, &group, 1);
-			r_bytes(r, pad, 2);
-			m->t[i].flags = flags;
-			m->t[i].group = group;
-			for (int k = 0; k < 6; k++)
-				m->t[i].uv[k] = r_f32(r);
-		}
-	}
-	if (r->err)
-		return -1;
-	for (int i = 0; i < m->ntris; i++)
-		if ((uint32_t)m->t[i].a >= nverts ||
-		    (uint32_t)m->t[i].b >= nverts ||
-		    (uint32_t)m->t[i].c >= nverts)
-			return -1;
-	if (m->nverts == 0) {
-		for (int k = 0; k < 3; k++) {
-			m->bmin[k] = 0;
-			m->bmax[k] = 0;
-		}
-		return 0;
-	}
-	for (int k = 0; k < 3; k++) {
-		m->bmin[k] = FLT_MAX;
-		m->bmax[k] = -FLT_MAX;
-	}
-	for (int i = 0; i < m->nverts; i++)
-		for (int k = 0; k < 3; k++) {
-			if (m->v[i].p[k] < m->bmin[k])
-				m->bmin[k] = m->v[i].p[k];
-			if (m->v[i].p[k] > m->bmax[k])
-				m->bmax[k] = m->v[i].p[k];
-		}
-	return 0;
+	return bin_mesh(r, m, X7M_MAX_VERTS, X7M_MAX_TRIS, 0);
 }
 
 static int group_ok(uint32_t g, int ngroups)
@@ -219,162 +68,146 @@ static int make_output(struct x7m *m)
 struct x7m *x7m_load(const char *path)
 {
 	struct x7m *m;
-	struct reader r;
-	FILE *f;
-	long len;
-	uint8_t *buf = NULL;
+	struct bin_reader r;
+	size_t len;
+	uint8_t *buf;
 	uint32_t magic, version, type;
 
 	m = calloc(1, sizeof(*m));
 	if (!m)
 		return NULL;
-	f = fopen(path, "rb");
-	if (!f)
+	buf = bin_whole_file(path, X7M_MAX_FILE, &len);
+	if (!buf)
 		goto fail;
-	fseek(f, 0, SEEK_END);
-	len = ftell(f);
-	fseek(f, 0, SEEK_SET);
-	if (len < 32) {
-		fclose(f);
+	if (len < X7M_MIN_FILE)
 		goto fail;
-	}
-	buf = malloc((size_t)len);
-	if (!buf) {
-		fclose(f);
-		goto fail;
-	}
-	if (fread(buf, 1, (size_t)len, f) != (size_t)len) {
-		fclose(f);
-		goto fail;
-	}
-	fclose(f);
-	r_init(&r, buf, (size_t)len);
+	bin_init(&r, buf, len);
 
-	magic = r_u32(&r);
-	version = r_u32(&r);
-	type = r_u32(&r);
-	if (r.err || magic != 0x314D3758 /* "X7M1" little-endian */ ||
+	magic = bin_u32(&r);
+	version = bin_u32(&r);
+	type = bin_u32(&r);
+	if (bin_err(&r) || magic != 0x314D3758 /* "X7M1" little-endian */ ||
 	    version != 1 || type > X7M_SEGMENTS)
 		goto fail;
 	m->type = (enum x7m_type)type;
-	m->view_yaw = r_f32(&r);
-	m->view_pitch = r_f32(&r);
-	m->ngroups = (int)r_u32(&r);
-	if (r.err || m->ngroups < 0 || m->ngroups > X7M_MAX_GROUPS)
+	m->view_yaw = bin_f32(&r);
+	m->view_pitch = bin_f32(&r);
+	m->ngroups = (int)bin_u32(&r);
+	if (bin_err(&r) || m->ngroups < 0 || m->ngroups > X7M_MAX_GROUPS)
 		goto fail;
 	for (int i = 0; i < m->ngroups; i++)
-		r_name(&r, m->group[i], sizeof(m->group[i]));
-	if (r.err)
+		bin_name(&r, m->group[i], sizeof(m->group[i]));
+	if (bin_err(&r))
 		goto fail;
 
 	if (m->type == X7M_SHELL) {
-		uint32_t n = r_u32(&r);
+		uint32_t n = bin_u32(&r);
 
-		if (r.err || n == 0 || n > X7M_MAX_PRESETS)
+		if (bin_err(&r) || n == 0 || n > X7M_MAX_PRESETS)
 			goto fail;
 		m->cfg.shell.npresets = (int)n;
 		for (uint32_t i = 0; i < n; i++) {
-			r_name(&r, m->cfg.shell.preset[i].name,
-			       sizeof(m->cfg.shell.preset[i].name));
-			m->cfg.shell.preset[i].color = r_u16(&r);
-			m->cfg.shell.preset[i].opacity8 = r_u8(&r);
-			(void)r_u8(&r);		/* pad */
+			bin_name(&r, m->cfg.shell.preset[i].name,
+				 sizeof(m->cfg.shell.preset[i].name));
+			m->cfg.shell.preset[i].color = bin_u16(&r);
+			m->cfg.shell.preset[i].opacity8 = bin_u8(&r);
+			(void)bin_u8(&r);	/* pad */
 		}
-		m->cfg.shell.def = (int)r_u32(&r);
-		if (r.err || m->cfg.shell.def < 0 ||
+		m->cfg.shell.def = (int)bin_u32(&r);
+		if (bin_err(&r) || m->cfg.shell.def < 0 ||
 		    m->cfg.shell.def >= m->cfg.shell.npresets)
 			goto fail;
 	} else if (m->type == X7M_LEVEL) {
 		uint32_t n;
 
-		m->cfg.level.axis = r_u8(&r);
-		skip(&r, 3);
-		m->cfg.level.from = r_f32(&r);
-		m->cfg.level.to = r_f32(&r);
-		if (r.err || m->cfg.level.axis > 2 ||
+		m->cfg.level.axis = bin_u8(&r);
+		bin_skip(&r, 3);
+		m->cfg.level.from = bin_f32(&r);
+		m->cfg.level.to = bin_f32(&r);
+		if (bin_err(&r) || m->cfg.level.axis > 2 ||
 		    !(m->cfg.level.from < m->cfg.level.to))
 			goto fail;
-		n = r_u32(&r);
-		if (r.err || n == 0 || n > X7M_MAX_GROUPS)
+		n = bin_u32(&r);
+		if (bin_err(&r) || n == 0 || n > X7M_MAX_GROUPS)
 			goto fail;
 		m->cfg.level.nfill = (int)n;
 		for (uint32_t i = 0; i < n; i++) {
-			uint32_t g = r_u32(&r);
+			uint32_t g = bin_u32(&r);
 
 			if (!group_ok(g, m->ngroups) || g == 0)
 				goto fail;
 			m->cfg.level.fill[i] = (int)g;
 		}
-		n = r_u32(&r);
-		if (r.err || n > X7M_MAX_GROUPS)
+		n = bin_u32(&r);
+		if (bin_err(&r) || n > X7M_MAX_GROUPS)
 			goto fail;
 		m->cfg.level.ncharging = (int)n;
 		for (uint32_t i = 0; i < n; i++) {
-			uint32_t g = r_u32(&r);
+			uint32_t g = bin_u32(&r);
 
 			if (!group_ok(g, m->ngroups) || g == 0)
 				goto fail;
 			m->cfg.level.charging[i] = (int)g;
 		}
-		n = r_u32(&r);
-		if (r.err || n > X7M_MAX_COLORS)
+		n = bin_u32(&r);
+		if (bin_err(&r) || n > X7M_MAX_COLORS)
 			goto fail;
 		m->cfg.level.ncolors = (int)n;
 		for (uint32_t i = 0; i < n; i++) {
-			m->cfg.level.color[i].upto = r_f32(&r);
-			m->cfg.level.color[i].color = r_u16(&r);
-			(void)r_u16(&r);	/* pad */
+			m->cfg.level.color[i].upto = bin_f32(&r);
+			m->cfg.level.color[i].color = bin_u16(&r);
+			(void)bin_u16(&r);	/* pad */
 		}
-		if (r.err)
+		if (bin_err(&r))
 			goto fail;
 	} else {
 		uint32_t n;
 
-		m->cfg.seg.axis = r_u8(&r);
-		skip(&r, 3);
-		m->cfg.seg.from = r_f32(&r);
-		m->cfg.seg.to = r_f32(&r);
-		if (r.err || m->cfg.seg.axis > 2 ||
+		m->cfg.seg.axis = bin_u8(&r);
+		bin_skip(&r, 3);
+		m->cfg.seg.from = bin_f32(&r);
+		m->cfg.seg.to = bin_f32(&r);
+		if (bin_err(&r) || m->cfg.seg.axis > 2 ||
 		    !(m->cfg.seg.from < m->cfg.seg.to))
 			goto fail;
-		m->cfg.seg.segment = (int)r_u32(&r);
-		m->cfg.seg.start_cap = (int)r_u32(&r);
-		m->cfg.seg.end_cap = (int)r_u32(&r);
-		if (r.err || m->cfg.seg.segment == 0 || m->cfg.seg.start_cap == 0 ||
-		    m->cfg.seg.end_cap == 0 ||
+		m->cfg.seg.segment = (int)bin_u32(&r);
+		m->cfg.seg.start_cap = (int)bin_u32(&r);
+		m->cfg.seg.end_cap = (int)bin_u32(&r);
+		if (bin_err(&r) || m->cfg.seg.segment == 0 ||
+		    m->cfg.seg.start_cap == 0 || m->cfg.seg.end_cap == 0 ||
 		    !group_ok((uint32_t)m->cfg.seg.segment, m->ngroups) ||
 		    !group_ok((uint32_t)m->cfg.seg.start_cap, m->ngroups) ||
 		    !group_ok((uint32_t)m->cfg.seg.end_cap, m->ngroups))
 			goto fail;
-		n = r_u32(&r);
-		if (r.err || n > X7M_MAX_FREE)
+		n = bin_u32(&r);
+		if (bin_err(&r) || n > X7M_MAX_FREE)
 			goto fail;
 		m->cfg.seg.nfree = (int)n;
 		for (uint32_t i = 0; i < n; i++) {
-			uint32_t g = r_u32(&r);
+			uint32_t g = bin_u32(&r);
 
 			if (!group_ok(g, m->ngroups) || g == 0)
 				goto fail;
 			m->cfg.seg.free_group[i] = (int)g;
 		}
-		n = r_u32(&r);
-		if (r.err || n > X7M_MAX_CATEGORIES)
+		n = bin_u32(&r);
+		if (bin_err(&r) || n > X7M_MAX_CATEGORIES)
 			goto fail;
 		m->cfg.seg.ncat = (int)n;
 		for (uint32_t i = 0; i < n; i++) {
-			r_name(&r, m->cfg.seg.cat[i].id,
-			       sizeof(m->cfg.seg.cat[i].id));
-			r_name(&r, m->cfg.seg.cat[i].name,
-			       sizeof(m->cfg.seg.cat[i].name));
-			m->cfg.seg.cat[i].color = r_u16(&r);
-			(void)r_u16(&r);	/* pad */
-			m->cfg.seg.cat[i].preview = r_f32(&r);
+			bin_name(&r, m->cfg.seg.cat[i].id,
+				 sizeof(m->cfg.seg.cat[i].id));
+			bin_name(&r, m->cfg.seg.cat[i].name,
+				 sizeof(m->cfg.seg.cat[i].name));
+			m->cfg.seg.cat[i].color = bin_u16(&r);
+			(void)bin_u16(&r);	/* pad */
+			m->cfg.seg.cat[i].preview = bin_f32(&r);
 		}
-		if (r.err)
+		if (bin_err(&r))
 			goto fail;
 	}
 
-	if (mesh_load(&r, &m->mesh))
+	if (mesh_load(&r, &m->mesh) || bin_err(&r))
 		goto fail;
 	if (make_output(m))
 		goto fail;

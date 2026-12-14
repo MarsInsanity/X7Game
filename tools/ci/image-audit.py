@@ -44,11 +44,12 @@ Checks (each failure is one ERROR line; exit status 1 on any):
     without a shebang is one). Files the boot sources with ". " instead
     of running them are on an exception list (SOURCED_ONLY) and may be
     0644.
-6.  The .x7update's manifest and SHA256SUMS match its files (every file
-    hashed, no file unhashed, X7U_ROOT_BYTES the squashfs size), the two
-    slot kernels differ (mkupdate.py asserts they do: slot B starts with
-    its own root=), and --squashfs, if given, is byte for byte the
-    squashfs the update carries.
+6.  The .x7update carries every member mkupdate.py writes and its manifest
+    every key x7-update reads, and the manifest and SHA256SUMS match its
+    files (every file hashed, no file unhashed, X7U_ROOT_BYTES the squashfs
+    size), the two slot kernels differ (mkupdate.py asserts they do: slot B
+    starts with its own root=), and --squashfs, if given, is byte for byte
+    the squashfs the update carries.
 """
 import argparse
 import hashlib
@@ -72,11 +73,19 @@ STDIN_USED = '_IO_stdin_used'
 EMU_BIN = {'pcsx4all': 'usr/bin/pcsx4all'}
 # Files under the script directories that are only sourced (". file")
 # by the boot, never executed: they may be 0644 without a shebang.
-SOURCED_ONLY = ('usr/libexec/x7-bootpage',)
+SOURCED_ONLY = ('usr/libexec/x7-bootpage', 'usr/libexec/x7-initrun')
 # The directories a script must be executable in (check 5).
 SCRIPT_DIRS = ('etc/init.d', 'usr/bin', 'usr/sbin', 'usr/libexec')
 # The keys of ports.txt (the header of the file documents them).
 PORT_KEYS = ('cwd', 'home', 'mkdir', 'env', 'args', 'private')
+# The members every .x7update must carry (mkupdate.py writes them), and the
+# keys its manifest must set (x7-update reads them): checked up front, so a
+# package missing one is an error and no check below quietly skips what it
+# cannot find.
+UPDATE_MEMBERS = ('manifest', 'SHA256SUMS', 'root/rootfs.squashfs',
+                  'boot/kernel-a.uImage', 'boot/kernel-b.uImage')
+UPDATE_KEYS = ('X7U_FORMAT', 'X7U_BOARD', 'X7U_VARIANT', 'X7U_LAYOUT',
+               'X7U_VERSION', 'X7U_COMMIT', 'X7U_ROOT_BYTES')
 
 
 def eprint(*a):
@@ -382,23 +391,25 @@ class Audit:
 
 	# ---- the update package (check 6) ------------------------------------
 	def audit_update(self, update, squashfs):
+		base = os.path.basename(update)
 		with tempfile.TemporaryDirectory(prefix='x7audit-') as tmp:
 			try:
 				with tarfile.open(update) as tar:
 					names = tar.getnames()
 					for n in names:
 						if n.startswith('/') or '..' in n.split('/'):
-							self.error(f'{os.path.basename(update)}: unsafe member '
-							           f'{n}')
+							self.error(f'{base}: unsafe member {n}')
 							return
 						if not n.startswith('x7update/'):
-							self.error(f'{os.path.basename(update)}: member {n} is '
-							           'not under x7update/')
+							self.error(f'{base}: member {n} is not '
+							           'under x7update/')
 							return
-					if 'x7update/manifest' not in names \
-							or 'x7update/SHA256SUMS' not in names:
-						self.error(f'{os.path.basename(update)}: no manifest or '
-						           'no SHA256SUMS in the package')
+					members = {n[len('x7update/'):] for n in names}
+					missing = [m for m in UPDATE_MEMBERS if m not in members]
+					if missing:
+						self.error(f'{base}: no ' + ', '.join(missing)
+						           + ' in the package (mkupdate.py writes '
+						           + ', '.join(UPDATE_MEMBERS) + ')')
 						return
 					# manifest and SHA256SUMS are read in memory; the
 					# rest is copied out member by member (all plain
@@ -412,7 +423,7 @@ class Audit:
 						'utf-8', 'replace')
 					for m in tar.getmembers():
 						if not m.isfile():
-							self.error(f'{os.path.basename(update)}: member '
+							self.error(f'{base}: member '
 							           f'{m.name} is not a plain file')
 							return
 						dst = os.path.join(tmp, m.name)
@@ -420,7 +431,7 @@ class Audit:
 						with open(dst, 'wb') as fh:
 							shutil.copyfileobj(member(m.name[len('x7update/'):]), fh)
 			except (tarfile.TarError, KeyError, EOFError) as ex:
-				self.error(f'{os.path.basename(update)}: not a readable '
+				self.error(f'{base}: not a readable '
 				           f'.x7update tar: {ex}')
 				return
 			# the manifest
@@ -431,6 +442,12 @@ class Audit:
 					if not k.startswith('X7U_') or not v:
 						self.error('x7update/manifest: not X7U_KEY=value: ' + line)
 					keys[k] = v
+			# the keys x7-update reads must all be there, before the
+			# checks below look any of them up
+			for k in UPDATE_KEYS:
+				if not keys.get(k):
+					self.error(f'x7update/manifest: no {k} '
+					           '(mkupdate.py writes them all)')
 			if keys.get('X7U_FORMAT') != '1':
 				self.error(f'x7update/manifest: X7U_FORMAT is '
 				           f'{keys.get("X7U_FORMAT")!r}, not 1')
@@ -461,27 +478,25 @@ class Audit:
 			for name in sorted(set(hashed) - files):
 				self.error(f'x7update/SHA256SUMS: hashes {name}, which the '
 				           'package does not contain')
-			# the manifest's root size, the squashfs magic, the kernels
+			# the root size, the squashfs magic: the member is required,
+			# so this runs for every package
 			root = os.path.join(tmp, 'x7update/root/rootfs.squashfs')
-			if os.path.isfile(root):
-				size = os.path.getsize(root)
-				if 'X7U_ROOT_BYTES' in keys:
-					if keys['X7U_ROOT_BYTES'] != str(size):
-						self.error(f'x7update/manifest: X7U_ROOT_BYTES is '
-						           f'{keys["X7U_ROOT_BYTES"]}, the squashfs is {size}')
-				with open(root, 'rb') as fh:
-					if fh.read(4) != b'hsqs':
-						self.error('x7update/root/rootfs.squashfs: not a squashfs')
+			size = os.path.getsize(root)
+			if 'X7U_ROOT_BYTES' in keys and keys['X7U_ROOT_BYTES'] != str(size):
+				self.error(f'x7update/manifest: X7U_ROOT_BYTES is '
+				           f'{keys["X7U_ROOT_BYTES"]}, the squashfs is {size}')
+			with open(root, 'rb') as fh:
+				if fh.read(4) != b'hsqs':
+					self.error('x7update/root/rootfs.squashfs: not a squashfs')
 			ka, kb = (os.path.join(tmp, 'x7update/boot', f'kernel-{s}.uImage')
 			          for s in 'ab')
-			if os.path.isfile(ka) and os.path.isfile(kb):
-				# mkupdate.py asserts the two differ: slot B's kernel
-				# carries root=/dev/mmcblk0p3, slot A's root=...p2
-				if open(ka, 'rb').read() == open(kb, 'rb').read():
-					self.error('x7update/boot: kernel-a and kernel-b are '
-					           'identical: slot B would boot with slot A\'s root=')
+			# mkupdate.py asserts the two differ: slot B's kernel
+			# carries root=/dev/mmcblk0p3, slot A's root=...p2
+			if open(ka, 'rb').read() == open(kb, 'rb').read():
+				self.error('x7update/boot: kernel-a and kernel-b are '
+				           'identical: slot B would boot with slot A\'s root=')
 			# the squashfs the build made is the one shipped
-			if squashfs and os.path.isfile(root) and os.path.isfile(squashfs):
+			if squashfs is not None:
 				a = hashlib.sha256(open(root, 'rb').read()).hexdigest()
 				b = hashlib.sha256(open(squashfs, 'rb').read()).hexdigest()
 				if a != b:
@@ -509,6 +524,15 @@ def main():
 		return 2
 	if shutil.which(a.readelf) is None and not os.path.isfile(a.readelf):
 		eprint(f'ERROR: no readelf {a.readelf}')
+		return 2
+	# a --squashfs that is not there, or given without an update to compare
+	# it with, would skip the comparison silently: both are caller errors
+	if a.squashfs and not a.update:
+		eprint('ERROR: --squashfs names the squashfs of an update: give '
+		       '--update too')
+		return 2
+	if a.squashfs and not os.path.isfile(a.squashfs):
+		eprint(f'ERROR: no squashfs {a.squashfs}')
 		return 2
 	au = Audit(a.rootfs, a.readelf)
 	n_elf = au.audit_elfs()

@@ -131,6 +131,25 @@ int games_rename(int i, int g, const char *name);
  * partly removed (some files may be gone; the system is recounted as
  * above, the gamelist and the label are left alone). */
 int games_delete(int i, int g);
+/* The whole delete a page runs: the game's files (games_delete()), its
+ * own settings (unless only a part of it could go, kind 2), and the card's
+ * colours, with the text the toast says. <kind> is games_delete_kind()
+ * read before it went (the confirmation and the Storage page's counts
+ * need it then); *msg receives one of the three delete texts, 160 bytes
+ * (the name is kept short: the longest text adds 37 characters). The
+ * shown indices may have moved: the page fixes its own selection after.
+ * Returns 0, -1 or -3 as games_delete(), or -2 when nothing went (a game
+ * that cannot be named; *msg says so). */
+struct games_del {
+	int i;			/* the i-th shown system */
+	int g;			/* the game's place in its list */
+	const char *name;	/* what the toast calls it */
+	int kind;		/* games_delete_kind(), read before it goes */
+	/* filled in: */
+	int rc;
+	char msg[160];
+};
+int games_delete_game(struct games_del *d);
 /* What games_delete() will do with the game <g> of the i-th shown
  * system: 1 the whole sub-folder goes (it holds exactly one game), 0
  * the game's file alone goes (a plain rom, or one game of a folder that

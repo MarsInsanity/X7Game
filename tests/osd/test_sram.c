@@ -1,10 +1,12 @@
 /* The atomic SRAM writer (RetroArch 0008), taken from the patched save.c
- * (sram_writer.h, written by run-tests.sh) and driven against a stubbed
- * libretro-common file layer. open/fsync/close/fstat are the libc's own, so
- * the fsync and the folder sync really happen. What it must show:
+ * (sram_writer.h and sram_tmp.h, written by run-tests.sh) and driven against
+ * a stubbed libretro-common file layer. open/fsync/close/fstat are the
+ * libc's own, so the fsync and the folder sync really happen (through
+ * x7_atomic.h, which the save states use too). What it must show:
  * a complete write renames the temporary file over the old SRAM, and a
  * short write, a failing close or a failing rename leaves the old SRAM as
- * it was with the temporary file gone. */
+ * it was with the temporary file gone; and the two writers (the autosave
+ * thread and the content's close) use one temporary file each. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
@@ -27,6 +29,7 @@ static bool string_is_empty(const char *s)
 }
 
 #define RARCH_WARN(...) ((void)0)
+#define RARCH_ERR(...) ((void)0)
 
 /* the knobs and the recorder */
 static bool fail_open, fail_write, fail_close, fail_rename;
@@ -69,27 +72,20 @@ static int filestream_close(RFILE *f)
 	return fail_close ? -1 : r;
 }
 
-static int filestream_rename(const char *old_path, const char *new_path)
-{
-	snprintf(renamed_from, sizeof(renamed_from), "%s", old_path);
-	snprintf(renamed_to, sizeof(renamed_to), "%s", new_path);
-	if (fail_rename)
-		return -1;
-	return rename(old_path, new_path);
-}
-
 static int filestream_delete(const char *path)
 {
 	snprintf(deleted_path, sizeof(deleted_path), "%s", path);
 	return remove(path);
 }
 
-static void path_basedir(char *dir)
+/* a rename the test can make fail (a card pulled out or read-only) */
+static int test_rename(const char *old_path, const char *new_path)
 {
-	char *p = strrchr(dir, '/');
-
-	if (p)
-		*p = '\0';
+	snprintf(renamed_from, sizeof(renamed_from), "%s", old_path);
+	snprintf(renamed_to, sizeof(renamed_to), "%s", new_path);
+	if (fail_rename)
+		return -1;
+	return rename(old_path, new_path);
 }
 
 #ifdef HAVE_ZLIB
@@ -110,7 +106,14 @@ static bool rzipstream_write_file(const char *path, const void *data,
 }
 #endif
 
+/* x7_atomic.h renames with the libc's own: this is the harness's rename
+ * under its name, so that the failing-rename case can be shown without a
+ * card going read-only */
+#define rename test_rename
+
+#include "x7_atomic.h"
 #include "sram_writer.h"
+#include "sram_tmp.h"
 
 static int failures;
 
@@ -145,7 +148,7 @@ static void put(const char *path, const char *text)
 int main(int argc, char **argv)
 {
 	char buf[4096];
-	char path[PATH_MAX_LENGTH], tmp[PATH_MAX_LENGTH + 4];
+	char path[PATH_MAX_LENGTH], tmp[PATH_MAX_LENGTH + 16];
 
 	if (argc != 2)
 	{
@@ -153,13 +156,13 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	snprintf(path, sizeof(path), "%s/game.srm", argv[1]);
-	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+	snprintf(tmp, sizeof(tmp), "%s" SRAM_TMP, path);
 
 	/* a complete write: the new SRAM is renamed over the old one, and
 	 * nothing is removed or left behind */
 	put(path, "OLD SAVE");
 	reset();
-	CHECK(content_write_ram_file(path, "NEW SAVE", 8, false));
+	CHECK(content_write_ram_file(path, "NEW SAVE", 8, false, SRAM_TMP));
 	CHECK(!strcmp(renamed_from, tmp) && !strcmp(renamed_to, path));
 	CHECK(slurp(path, buf, sizeof(buf)) == 8 && !memcmp(buf, "NEW SAVE", 8));
 	CHECK(deleted_path[0] == '\0');
@@ -170,7 +173,7 @@ int main(int argc, char **argv)
 	put(path, "OLD SAVE");
 	reset();
 	fail_write = true;
-	CHECK(!content_write_ram_file(path, "NEW SAVE", 8, false));
+	CHECK(!content_write_ram_file(path, "NEW SAVE", 8, false, SRAM_TMP));
 	CHECK(renamed_from[0] == '\0');
 	CHECK(slurp(path, buf, sizeof(buf)) == 8 && !memcmp(buf, "OLD SAVE", 8));
 	CHECK(!strcmp(deleted_path, tmp));
@@ -181,7 +184,7 @@ int main(int argc, char **argv)
 	put(path, "OLD SAVE");
 	reset();
 	fail_close = true;
-	CHECK(!content_write_ram_file(path, "NEW SAVE", 8, false));
+	CHECK(!content_write_ram_file(path, "NEW SAVE", 8, false, SRAM_TMP));
 	CHECK(renamed_from[0] == '\0');
 	CHECK(slurp(path, buf, sizeof(buf)) == 8 && !memcmp(buf, "OLD SAVE", 8));
 	CHECK(!strcmp(deleted_path, tmp));
@@ -191,23 +194,45 @@ int main(int argc, char **argv)
 	put(path, "OLD SAVE");
 	reset();
 	fail_rename = true;
-	CHECK(!content_write_ram_file(path, "NEW SAVE", 8, false));
+	CHECK(!content_write_ram_file(path, "NEW SAVE", 8, false, SRAM_TMP));
 	CHECK(slurp(path, buf, sizeof(buf)) == 8 && !memcmp(buf, "OLD SAVE", 8));
 	CHECK(!strcmp(deleted_path, tmp));
+
+	/* an open that fails writes nothing at all */
+	put(path, "OLD SAVE");
+	reset();
+	fail_open = true;
+	CHECK(!content_write_ram_file(path, "NEW SAVE", 8, false, SRAM_TMP));
+	CHECK(strcmp(opened, tmp) == 0);
+	CHECK(slurp(path, buf, sizeof(buf)) == 8 && !memcmp(buf, "OLD SAVE", 8));
 
 	/* an empty or short temporary file is not the SRAM: the real writer
 	 * sees it through the file layer's size, so the short-write case
 	 * above is what covers it. A core with no SRAM writes nothing: no
 	 * path, no write. */
 	reset();
-	CHECK(!content_write_ram_file("", "NEW SAVE", 8, false));
+	CHECK(!content_write_ram_file("", "NEW SAVE", 8, false, SRAM_TMP));
 	CHECK(opened[0] == '\0' && deleted_path[0] == '\0');
+
+	/* the two writers' temporary files differ: the autosave thread and the
+	 * content's close can write at the same time, and one file between
+	 * them would be written by both */
+	reset();
+	CHECK(content_write_ram_file(path, "NEW SAVE", 8, false, SRAM_TMP));
+	CHECK(!strcmp(opened, tmp));
+	snprintf(tmp, sizeof(tmp), "%s" SRAM_TMP_AUTOSAVE, path);
+	reset();
+	CHECK(content_write_ram_file(path, "NEW SAVE", 8, false,
+			SRAM_TMP_AUTOSAVE));
+	CHECK(!strcmp(opened, tmp));
+	CHECK(strcmp(SRAM_TMP, SRAM_TMP_AUTOSAVE) != 0);
 
 	/* the compressed path (the RZIP stream): written beside, renamed in */
 #ifdef HAVE_ZLIB
 	put(path, "OLD SAVE");
+	snprintf(tmp, sizeof(tmp), "%s" SRAM_TMP, path);
 	reset();
-	CHECK(content_write_ram_file(path, "NEW SAVE", 8, true));
+	CHECK(content_write_ram_file(path, "NEW SAVE", 8, true, SRAM_TMP));
 	CHECK(!strcmp(renamed_from, tmp) && !strcmp(renamed_to, path));
 	CHECK(slurp(path, buf, sizeof(buf)) == 8 && !memcmp(buf, "NEW SAVE", 8));
 #endif

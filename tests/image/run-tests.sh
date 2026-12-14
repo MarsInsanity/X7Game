@@ -18,8 +18,9 @@
 #   - .x7update fixtures (built the way mkupdate.py builds them): a
 #     stale hash, a wrong X7U_ROOT_BYTES, a file missing from
 #     SHA256SUMS, a ghost line in it, identical slot kernels, a wrong
-#     X7U_FORMAT, a member escaping x7update/, and --squashfs being
-#     (not) the squashfs the package carries.
+#     X7U_FORMAT, a member escaping x7update/, a missing required
+#     member or manifest key, and --squashfs being (not) the squashfs
+#     the package carries, or not being there at all.
 #
 # X7TEST_KEEP=1 keeps the fixtures.
 set -u
@@ -78,6 +79,24 @@ elif ! grep -q "no readelf" "$W/out.log"; then
 	echo "FAIL: the no-readelf message:"; cat "$W/out.log"; fail=1
 else
 	echo "ok: a missing readelf is reported"
+fi
+# likewise a --squashfs path that is not there (exit 2): the comparison
+# must not be skipped silently
+if python3 -B "$AUDIT" "$GOOD" --update "$U/update-good.x7update" \
+		--squashfs "$W/squashfs-absent" >"$W/out.log" 2>&1; then
+	echo "FAIL: a --squashfs path that does not exist passed"; fail=1
+elif ! grep -q "no squashfs" "$W/out.log"; then
+	echo "FAIL: the no-squashfs message:"; cat "$W/out.log"; fail=1
+else
+	echo "ok: a missing --squashfs is reported"
+fi
+if python3 -B "$AUDIT" "$GOOD" --squashfs "$U/squashfs-embedded" \
+		>"$W/out.log" 2>&1; then
+	echo "FAIL: --squashfs without --update passed (nothing to compare with)"; fail=1
+elif ! grep -q "give --update too" "$W/out.log"; then
+	echo "FAIL: the --squashfs-without-update message:"; cat "$W/out.log"; fail=1
+else
+	echo "ok: --squashfs without --update is reported"
 fi
 
 # --- one defect at a time: a fresh copy of good/, then the bad file in
@@ -166,6 +185,14 @@ expect_fail "a member escaping x7update/" "$GOOD" \
 expect_fail "--squashfs not the squashfs shipped" "$GOOD" \
 	"is not the squashfs the update carries" \
 	--update "$U/update-squash.x7update" --squashfs "$U/squashfs-other"
+# the package's own contract (the required members and manifest keys): a
+# package missing one fails, rather than skips the check that needs it
+expect_fail "a manifest without X7U_ROOT_BYTES" "$GOOD" \
+	"no X7U_ROOT_BYTES" --update "$U/update-norootbytes.x7update"
+expect_fail "a package without the slot-B kernel" "$GOOD" \
+	"no boot/kernel-b.uImage in the package" --update "$U/update-nokernel.x7update"
+expect_fail "a package without the embedded squashfs" "$GOOD" \
+	"no root/rootfs.squashfs in the package" --update "$U/update-nosquash.x7update"
 
 echo
 [ $fail = 0 ] && echo "ALL IMAGE AUDIT TESTS PASSED" || echo "SOME IMAGE AUDIT TESTS FAILED"

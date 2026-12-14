@@ -268,7 +268,12 @@ the pill's helpers (fill rows, colours, hold and fade, the battery icon,
 where the pill goes with and without hardware scaling) are taken out of
 the patched files and checked by `test_osd.c`: the same answers from both
 emulators, `battery` as kind 2, `timer` as 3, and on a letterboxed or
-integer-scaled picture the whole pill inside the display's window.
+integer-scaled picture the whole pill inside the display's window. The
+command channel's status files, its one save-state slot range and
+`x7_atomic.c`'s atomic write run for real (`test_x7cmd.c`, linked with the
+patched `x7_cmd.c` and `x7_atomic.c`), as does the emergency memory-card
+flush skipping a card whose sector copy a signal interrupted
+(`test_mcd.c`).
 `tests/run.sh` skips the suite when the archives are not there.
 
 `tests/osd/fetch-archives.sh <dir>` puts them there: versions and sites from

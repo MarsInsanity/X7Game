@@ -17,6 +17,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "cfgwrite.h"
 #include "games.h"
 #include "settings.h"
 
@@ -322,76 +323,30 @@ static int commit(void)
 	return write_file();
 }
 
-/* write every live line to the file: temp file, fsync, rename, sync;
- * the old file stays until the rename, and a failed write leaves it
- * alone. Each raw already carries its line ending, so it goes as it
- * is; a line that has none and is not the last one would run into the
- * next, so it gets its ending here (the last one keeps what it has) */
+/* Write every live line with the shared writer (cfgwrite.c: temp file,
+ * fsync, rename over the file, sync): the dead lines are out of it, and
+ * only then out of memory, with the room they took free for new lines.
+ * A failed write leaves the old file, and the memory, as they were. */
 static int write_file(void)
 {
-	char path[600], tmp[620];
-	const char *b;
-	size_t total = 0;
-	char *buf, *p;
-	FILE *f;
-	int i, ok, err, last = -1;
+	const char **live = NULL;
+	char path[600];
+	int i, n = 0, rc;
 
+	if (nlines) {
+		live = malloc((size_t)nlines * sizeof(*live));
+		if (!live)
+			return -1;
+	}
 	for (i = 0; i < nlines; i++)
 		if (!lines[i].dead)
-			last = i;
-	for (i = 0; i < nlines; i++)
-		if (!lines[i].dead) {
-			size_t l = strlen(lines[i].raw);
-
-			total += l;
-			if (i != last && (l == 0 ||
-					  lines[i].raw[l - 1] != '\n'))
-				total += 1;
-		}
-	buf = malloc(total ? total : 1);
-	if (!buf)
-		return -1;
-	p = buf;
-	for (i = 0; i < nlines; i++)
-		if (!lines[i].dead) {
-			size_t l = strlen(lines[i].raw);
-
-			memcpy(p, lines[i].raw, l);
-			p += l;
-			if (i != last && (l == 0 ||
-					  lines[i].raw[l - 1] != '\n'))
-				*p++ = '\n';
-		}
+			live[n++] = lines[i].raw;
 	path_of(path, sizeof(path), CFG_FILE);
-	b = strrchr(path, '/');
-	/* the temp file starts with a dot so a half-written one never
-	 * shows in a listing */
-	snprintf(tmp, sizeof(tmp), "%.*s/.%s.tmp",
-		 (int)(b - path), path, b + 1);
-	f = fopen(tmp, "we");
-	if (!f) {
-		free(buf);
+	rc = cfgwrite_file(path, live, n);
+	free(live);
+	if (rc)
 		return -1;
-	}
-	ok = fwrite(buf, 1, total, f) == total && !fflush(f) &&
-	     !fsync(fileno(f));
-	if (fclose(f))
-		ok = 0;
-	free(buf);
-	if (!ok) {
-		unlink(tmp);
-		return -1;
-	}
-	err = rename(tmp, path);
-	if (err) {
-		unlink(tmp);
-		return -1;
-	}
-	compact();	/* the dead lines are out of the file: out of
-			   memory too, and the room they took is free
-			   for new lines */
-	sync();	/* the swap must land on the card without a clean
-		   shutdown */
+	compact();
 	return 0;
 }
 

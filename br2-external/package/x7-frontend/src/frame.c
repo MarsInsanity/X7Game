@@ -305,15 +305,16 @@ static void dot_tick(void)
 }
 
 /* The dot itself, drawn by the header (ui.c's draw_header, next to the
- * frame time's readout): 8 px across in its own 10 px box, under the L/R
+ * frame time's readout): 6 px across in its own 8 px box, under the L/R
  * badge at the start side, which nothing else ever draws in - a dot that
  * went is erased with the page colour, and no other row ever has to know
- * about it. */
+ * about it. The box ends at row 47: the breadcrumb below starts at 48
+ * (nav.c's CRUMB_TOP), and a taller box would paint over it */
 #define DOT_X0	15		/* the box, left to right */
 #define DOT_Y0	40
-#define DOT_W	10
-#define DOT_H	10
-#define DOT_R	4		/* the dot inside it */
+#define DOT_W	8
+#define DOT_H	8
+#define DOT_R	3		/* the dot inside it */
 void remote_dot_draw(void)
 {
 	int x = rtl_x(DOT_X0, DOT_W);

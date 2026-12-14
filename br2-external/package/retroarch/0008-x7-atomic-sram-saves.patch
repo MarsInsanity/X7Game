@@ -7,8 +7,11 @@ mid-write destroys the battery save of the game - worse than losing
 a state. Write to <path>.tmp, check the close, refuse an empty or
 short temporary file, fsync it and rename it over the path; sync the
 folder afterwards, and remove the temporary file on any failure. A
-core with no SRAM writes nothing. The steps are the same as the save
-states take in task_save_state_commit() (0007).
+core with no SRAM writes nothing. The two writers take one temporary
+file each (the autosave thread's is <path>.tmp-auto): they can run at
+the same time, and one name between them would be written by both. The
+fsync, the size check, the rename and the folder's sync are
+x7_atomic.h's (0002), the save states' too (0007).
 
 diff --git a/save.c b/save.c
 --- a/save.c
@@ -25,31 +28,44 @@ diff --git a/save.c b/save.c
  
  #include <lists/string_list.h>
  #include <streams/interface_stream.h>
-@@ -43,6 +48,114 @@
+@@ -39,10 +44,79 @@
+ #include "msg_hash.h"
+ #include "runloop.h"
+ #include "verbosity.h"
++#include "x7_atomic.h"
+ #ifdef HAVE_CHEATS
  #include "cheat_manager.h"
  #endif
  
-+/* Writes <path> atomically: the whole SRAM goes to <path>.tmp first and
-+ * is renamed over the file only once it is on the card in full, so a
++/* The two SRAM writers' temporary files: the autosave thread and the
++ * content's close (or the menu's Save RAM) run at once, and one name
++ * between them would be written by both. */
++#define SRAM_TMP          ".tmp"        /* content_save_ram_file() */
++#define SRAM_TMP_AUTOSAVE ".tmp-auto"   /* autosave_thread() */
++
++/* Writes <path> atomically: the whole SRAM goes to <path><suffix> first
++ * and is renamed over the file only once it is on the card in full, so a
 + * write that fails half-way or the power going mid-write leaves the
 + * previous SRAM as it was. A core with no SRAM writes nothing: nothing
-+ * gets here without a core_get_memory() buffer and a path. The idea and
-+ * the steps are the save states' task_save_state_commit()'s (0007).
++ * gets here without a core_get_memory() buffer and a path. The fsync, the
++ * size check, the rename and the folder's sync are x7_atomic_commit()'s,
++ * the same the save states take (0007).
++ *
++ * suffix: the temporary file's end. The two writers (the autosave thread
++ *         and the content's close or the menu's Save RAM) can run at the
++ *         same time: one file between them would be written by both, so
++ *         each has its own name (SRAM_TMP, SRAM_TMP_AUTOSAVE).
 + *
 + * Returns: true if the file was replaced, false otherwise.
 + **/
 +static bool content_write_ram_file(const char *path, const void *data,
-+      size_t size, bool compress)
++      size_t size, bool compress, const char *suffix)
 +{
 +   char tmp_path[PATH_MAX_LENGTH];
-+   int n;
 +   bool ok = false;
 +
-+   if (string_is_empty(path))
-+      return false;
-+
-+   n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
-+   if (n < 0 || n >= (int)sizeof(tmp_path))
++   if (     string_is_empty(path)
++         || !x7_atomic_tmp_path(tmp_path, sizeof(tmp_path), path, suffix))
 +      return false;
 +
 +   /* the whole data, then the check: an RZIP footer (and a buffered
@@ -75,72 +91,24 @@ diff --git a/save.c b/save.c
 +      }
 +   }
 +
-+#if !defined(_WIN32) && !defined(EMSCRIPTEN)
-+   if (ok)
-+   {
-+      /* the stream is closed: sync its data through a fresh descriptor
-+       * (fsync flushes the inode's data even when opened for reading) */
-+      int fd = open(tmp_path, O_RDONLY);
-+
-+      if (fd < 0)
-+         ok = false;
-+      else
-+      {
-+         struct stat st;
-+
-+         if (fstat(fd, &st) != 0)
-+            ok = false;
-+         /* an empty file is not the SRAM, and without compression the
-+          * size is known exactly */
-+         else if (st.st_size == 0)
-+            ok = false;
-+         else if (!compress && st.st_size != (off_t)size)
-+            ok = false;
-+         if (fsync(fd) != 0)
-+            ok = false;
-+         close(fd);
-+      }
-+   }
-+#endif
-+
-+   if (ok && filestream_rename(tmp_path, path) != 0)
-+      ok = false;
-+
-+#if !defined(_WIN32) && !defined(EMSCRIPTEN)
-+   if (ok)
-+   {
-+      /* the rename itself must survive a power cut too */
-+      char dir[PATH_MAX_LENGTH];
-+      int m = snprintf(dir, sizeof(dir), "%s", path);
-+
-+      if (m > 0 && m < (int)sizeof(dir))
-+      {
-+         int fd;
-+
-+         path_basedir(dir);
-+         fd = open(dir, O_RDONLY | O_DIRECTORY);
-+         if (fd < 0 || fsync(fd) != 0)
-+            RARCH_WARN("[SRAM] Could not sync \"%s\".\n", dir);
-+         if (fd >= 0)
-+            close(fd);
-+      }
-+   }
-+#endif
-+
-+   if (!ok)
++   /* an empty file is not the SRAM; without compression the size is
++    * known exactly, with it the close is all there is to go by */
++   if (     !ok
++         || !x7_atomic_commit(tmp_path, path, 1,
++               compress ? -1 : (long long)size))
 +   {
 +      /* the temporary file goes, and with it nothing of the old one */
 +      filestream_delete(tmp_path);
 +      RARCH_WARN("[SRAM] Could not save \"%s\".\n", path);
++      return false;
 +   }
-+
-+   return ok;
++   return true;
 +}
 +
  struct ram_type
  {
     const char *path;
-@@ -107,23 +220,13 @@
+@@ -107,23 +181,15 @@
  
        if (differ)
        {
@@ -164,14 +132,16 @@ diff --git a/save.c b/save.c
 +         /* as content_save_ram_file: beside the file, then renamed into
 +          * place once it is complete, so that the power going during the
 +          * write leaves the last complete SRAM as it was. It says so
-+          * itself when it fails. */
++          * itself when it fails. Its own temporary file: the content's
++          * close can be writing at the same time. */
 +         content_write_ram_file(save->path, save->buffer,
 +               save->bufsize,
-+               (save->flags & AUTOSAVE_FLAG_COMPRESS_FILES) != 0);
++               (save->flags & AUTOSAVE_FLAG_COMPRESS_FILES) != 0,
++               SRAM_TMP_AUTOSAVE);
        }
  
        slock_lock(save->cond_lock);
-@@ -460,20 +563,9 @@
+@@ -460,20 +526,9 @@
           msg_hash_to_str(MSG_TO),
           ram.path);
  
@@ -190,7 +160,7 @@ diff --git a/save.c b/save.c
 -         goto fail;
 -   }
 +   if (!content_write_ram_file(ram.path, mem_info.data, mem_info.size,
-+            compress))
++            compress, SRAM_TMP))
 +      goto fail;
  
     RARCH_LOG("[SRAM] %s \"%s\".\n",

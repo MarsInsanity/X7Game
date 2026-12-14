@@ -33,8 +33,18 @@ the port's state_ops and has none of its own): a save or load that was
 waiting for a memory card write is not silently lost on the way out. It
 runs one request per pass and stops at a card that is still busy.
 
+Both status files and the save state now go through one atomic write,
+x7_atomic.c: "<path>.tmp" beside the file, the close checked, fsync,
+rename over it and the folder fsynced. SaveState() opens its own file, so
+it uses the same helper's temporary name and commit around its close. A
+field of /run/x7-emu.info that cannot be a line (a path with a newline)
+is left out on its own: a bad cheat path no longer costs the whole file
+and so the state pattern too. The save-state slot range is one constant,
+X7_STATE_SLOT_MAX, and a state file name that does not fit fails instead
+of being cut into another game's name.
+
 diff --git a/Makefile.r36sx b/Makefile.r36sx
-index 83240d2..3e35dd4 100644
+index 83240d2..69d0a3d 100644
 --- a/Makefile.r36sx
 +++ b/Makefile.r36sx
 @@ -122,8 +122,9 @@ endif
@@ -45,7 +55,7 @@ index 83240d2..3e35dd4 100644
 -OBJS += obj/port/$(PORT)/port.o obj/port/$(PORT)/x7_hw.o obj/port/$(PORT)/vout_x7.o
 +# Port: main, settings, buttons, screen, frontend command channel
 +OBJS += obj/port/$(PORT)/port.o obj/port/$(PORT)/x7_hw.o obj/port/$(PORT)/vout_x7.o \
-+	obj/port/$(PORT)/x7_cmd.o
++	obj/port/$(PORT)/x7_cmd.o obj/port/$(PORT)/x7_atomic.o
  
  # spu_pcsxrearmed with the ALSA output ("default" PCM, or $ALSA_NAME)
  # SPU updates twice per frame and forced XA updates: fewer dropouts on a
@@ -67,7 +77,7 @@ index 83b8b15..f0b4878 100755
  	port_printf(8 * 8, 10, "pcsx4all 2.4 for RG350");
  #else
 diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
-index e4d57ca..baeb02a 100644
+index e4d57ca..bbaeaa6 100644
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
 @@ -10,6 +10,17 @@
@@ -92,7 +102,7 @@ index e4d57ca..baeb02a 100644
  #include "cdrom_hacks.h"
  #include "sio.h"
  #include "x7_hw.h"
-+#include <fcntl.h>
++#include "x7_atomic.h"
 +#include "x7_cmd.h"
  
  #ifdef SPU_PCSXREARMED
@@ -112,22 +122,37 @@ index e4d57ca..baeb02a 100644
  	exit(0);
  }
  
-@@ -592,15 +613,159 @@ int state_load(int slot)
+@@ -578,12 +599,24 @@ void config_save()
+ 	fclose(f);
  }
  
- // Returns 0: success, -1: failure
-+/* fsync the folder that holds a rename, so the new name survives a power
-+ * cut: SaveState()'s fsync covers the file, not the folder entry. */
-+static void sync_folder(const char *dir)
++/* "<sstatesdir>/<CdromId>.<slot>.sav", or -1 when that does not fit: a cut
++ * name would silently save over another game's state instead of failing. */
++static int state_name(char *out, size_t size, int slot)
 +{
-+	int fd = open(dir, O_RDONLY | O_DIRECTORY);
++	int n = snprintf(out, size, "%s/%s.%d.sav", sstatesdir, CdromId, slot);
 +
-+	if (fd >= 0) {
-+		fsync(fd);	/* best effort: the data is already on the card */
-+		close(fd);
-+	}
++	if (n < 0 || (size_t)n >= size)
++		return -1;
++	return 0;
 +}
 +
+ // Returns 0: success, -1: failure
+ int state_load(int slot)
+ {
+ 	char savename[512];
+-	sprintf(savename, "%s/%s.%d.sav", sstatesdir, CdromId, slot);
+ 
++	if (state_name(savename, sizeof(savename), slot) != 0)
++		return -1;
+ 	if (FileExists(savename)) {
+ 		return LoadState(savename);
+ 	}
+@@ -591,16 +624,147 @@ int state_load(int slot)
+ 	return -1;
+ }
+ 
+-// Returns 0: success, -1: failure
  int state_save(int slot)
  {
  	char savename[512];
@@ -136,10 +161,12 @@ index e4d57ca..baeb02a 100644
 -	sprintf(savename, "%s/%s.%d.sav", sstatesdir, CdromId, slot);
  
 -	ret = SaveState(savename);
-+	sprintf(savename, "%s/%s.%d.sav", sstatesdir, CdromId, slot);
++	if (state_name(savename, sizeof(savename), slot) != 0)
++		return -1;
 +	/* written beside the slot and moved over it only when complete, so a
 +	 * failed save never destroys the state that was there */
-+	snprintf(tmpname, sizeof(tmpname), "%s.tmp", savename);
++	if (x7_atomic_tmpname(savename, tmpname, sizeof(tmpname)) != 0)
++		return -1;
 +	/* a leftover of a crashed save must not be taken for the new one */
 +	remove(tmpname);
 +
@@ -148,11 +175,8 @@ index e4d57ca..baeb02a 100644
 +		remove(tmpname);
 +		return ret;
 +	}
-+	if (rename(tmpname, savename) != 0) {
-+		remove(tmpname);
++	if (x7_atomic_commit(tmpname, savename) != 0)
 +		return -1;
-+	}
-+	sync_folder(sstatesdir);
  	sync();
 -	return ret;
 +	return 0;
@@ -184,23 +208,24 @@ index e4d57ca..baeb02a 100644
 +{
 +	char pattern[MAXPATHLEN * 4 + 16];
 +	char cheatfile[MAXPATHLEN * 2];
++	const char *state = NULL;
 +	struct stat st;
-+	int have_state;
 +
 +	/* the pattern state_save()/state_load() build their names from; a
-+	 * newline in a path would split the line, so then it is left out */
-+	have_state = x7_cmd_state_pattern(pattern, sizeof(pattern),
-+					  sstatesdir, CdromId) == 0;
++	 * newline in a path would split the line, so then there is no state
++	 * line at all */
++	if (x7_cmd_state_pattern(pattern, sizeof(pattern), sstatesdir,
++				 CdromId) == 0)
++		state = pattern;
 +
-+	/* the game's own cheat file, else the folder it would live in */
++	/* the game's own cheat file, else the folder it would live in. A
++	 * newline in that path only costs the cheats= line, which
++	 * x7_cmd_write_info() drops; the state= line still goes out. */
 +	snprintf(cheatfile, sizeof(cheatfile), "%s/%s.txt", cheatsdir, CdromId);
 +	if (stat(cheatfile, &st) != 0)
 +		snprintf(cheatfile, sizeof(cheatfile), "%s", cheatsdir);
-+	if (strchr(cheatfile, '\n'))
-+		have_state = 0;
 +
-+	if (have_state)
-+		x7_cmd_write_info(X7_INFO_FILE, "pcsx4all", pattern, cheatfile);
++	x7_cmd_write_info(X7_INFO_FILE, "pcsx4all", state, cheatfile);
 +	x7_cmd_write_cheats(X7_CHEATS_FILE, cheat_list_get, NULL);
 +}
 +
@@ -275,7 +300,7 @@ index e4d57ca..baeb02a 100644
  }
  
  /* ------------------------------------------------------------- buttons */
-@@ -662,9 +827,14 @@ static void pad_init(void)
+@@ -662,9 +826,14 @@ static void pad_init(void)
  static uint_fast8_t in_game_menu = false; /* inside GameMenu() */
  static uint_fast8_t menu_leave = false;   /* FN pressed: back to the game */
  static uint_fast8_t menu_idle = false;    /* the last menu poll found no button */
@@ -290,7 +315,7 @@ index e4d57ca..baeb02a 100644
  	//Sync and close any memcard files opened for writing
  	sioSyncMcds();
  
-@@ -682,22 +852,93 @@ static void enter_menu(void)
+@@ -682,22 +851,93 @@ static void enter_menu(void)
  	prev_held = game_suppress;
  	x7_vout_invalidate();   // the menu covered the black bands too
  	pl_resume();    // Tell plugin_lib we're reentering emu (redraws the screen)
@@ -388,7 +413,7 @@ index e4d57ca..baeb02a 100644
  		enter_menu();
  		pad1 = 0xFFFF;
  		return;
-@@ -756,12 +997,15 @@ static unsigned int menu_keys_now(void)
+@@ -756,12 +996,15 @@ static unsigned int menu_keys_now(void)
  	if (h & X7B_L1)     k |= MKEY_L;
  	if (h & X7B_R1)     k |= MKEY_R;
  	if (h & X7B_START)  k |= MKEY_START;
@@ -406,7 +431,7 @@ index e4d57ca..baeb02a 100644
  		menu_leave = true;
  	if (menu_leave)
  		k |= MKEY_SELECT;
-@@ -773,14 +1017,21 @@ unsigned int port_menu_keys(void)
+@@ -773,14 +1016,21 @@ unsigned int port_menu_keys(void)
  	unsigned int k;
  
  	check_quit();
@@ -429,7 +454,7 @@ index e4d57ca..baeb02a 100644
  		k = menu_keys_now();
  	}
  	menu_idle = (k == 0);
-@@ -912,8 +1163,18 @@ int main (int argc, char **argv)
+@@ -912,8 +1162,18 @@ int main (int argc, char **argv)
  	printf("PCSX4ALL for X7 Game (R36SX), built " __DATE__ " " __TIME__ "\n");
  
  	setup_paths();
@@ -448,7 +473,7 @@ index e4d57ca..baeb02a 100644
  	// PCSX
  	Config.McdSlot1 = 1;
  	Config.McdSlot2 = -1;
-@@ -1337,6 +1598,9 @@ int main (int argc, char **argv)
+@@ -1337,6 +1597,9 @@ int main (int argc, char **argv)
  
  	CheckforCDROMid_applyhacks();
  
@@ -471,12 +496,158 @@ index c50ff87..a85485d 100644
 +int x7_external_menu(void);
 +
  #endif
+diff --git a/src/port/r36sx/x7_atomic.c b/src/port/r36sx/x7_atomic.c
+new file mode 100644
+index 0000000..8963627
+--- /dev/null
++++ b/src/port/r36sx/x7_atomic.c
+@@ -0,0 +1,92 @@
++/*
++ * Atomic file writes: "<path>.tmp", fsync, rename over path, fsync the
++ * folder. See x7_atomic.h.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ */
++
++#include <fcntl.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++
++#include "x7_atomic.h"
++
++int x7_atomic_tmpname(const char *path, char *tmp, size_t size)
++{
++	int n = snprintf(tmp, size, "%s.tmp", path);
++
++	if (n < 0 || (size_t)n >= size)
++		return -1;
++	return 0;
++}
++
++/* fsync the folder that holds path, so the rename that put the new name
++ * there survives a power cut: the file's own fsync covers its data, not the
++ * folder entry. Best effort: the file is complete, and a retry here cannot
++ * make the card store it. */
++static void sync_parent(const char *path)
++{
++	char dir[512];
++	char *slash;
++	int fd, n;
++
++	n = snprintf(dir, sizeof(dir), "%s", path);
++	if (n < 0 || (size_t)n >= sizeof(dir))
++		return;
++	slash = strrchr(dir, '/');
++	if (!slash)
++		return;
++	*slash = '\0';
++	fd = open(*dir ? dir : "/", O_RDONLY | O_DIRECTORY);
++	if (fd < 0)
++		return;
++	fsync(fd);
++	close(fd);
++}
++
++int x7_atomic_commit(const char *tmp, const char *path)
++{
++	if (rename(tmp, path) != 0) {
++		unlink(tmp);
++		return -1;
++	}
++	sync_parent(path);
++	return 0;
++}
++
++FILE *x7_atomic_open(const char *path, char *tmp, size_t size)
++{
++	if (x7_atomic_tmpname(path, tmp, size) != 0)
++		return NULL;
++	return fopen(tmp, "w");
++}
++
++int x7_atomic_finish(FILE *f, const char *tmp, const char *path)
++{
++	int fd;
++
++	if (!f)
++		return -1;
++	if (ferror(f)) {
++		fclose(f);
++		unlink(tmp);
++		return -1;
++	}
++	if (fflush(f) != 0) {
++		fclose(f);
++		unlink(tmp);
++		return -1;
++	}
++	fd = fileno(f);
++	if (fd >= 0)
++		fsync(fd);	/* there before the frontend sees the name */
++	if (fclose(f) != 0) {
++		unlink(tmp);
++		return -1;
++	}
++	return x7_atomic_commit(tmp, path);
++}
+diff --git a/src/port/r36sx/x7_atomic.h b/src/port/r36sx/x7_atomic.h
+new file mode 100644
+index 0000000..545434f
+--- /dev/null
++++ b/src/port/r36sx/x7_atomic.h
+@@ -0,0 +1,42 @@
++#ifndef X7_ATOMIC_H
++#define X7_ATOMIC_H
++
++/*
++ * A file written so that a power cut leaves either the old file or the new
++ * one: "<path>.tmp" is written beside it (same filesystem), the close is
++ * checked, the file is fsynced, the name is renamed over the path and the
++ * folder that holds it is fsynced. The command channel's status files and
++ * the save states both go through this.
++ *
++ * A writer that cannot use a FILE (SaveState() opens its own) uses
++ * x7_atomic_tmpname() and x7_atomic_commit() around its own close instead.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ */
++
++#include <stddef.h>
++#include <stdio.h>
++
++/* "<path>.tmp" in tmp[0..size-1]. Returns -1 (writes nothing usable) when
++ * the name does not fit. */
++int x7_atomic_tmpname(const char *path, char *tmp, size_t size);
++
++/* Opens "<path>.tmp" for writing (truncating a leftover, which a crashed
++ * save may have left) and puts its name in tmp. NULL when the name does not
++ * fit or the file cannot be opened. */
++FILE *x7_atomic_open(const char *path, char *tmp, size_t size);
++
++/* Finishes a stream from x7_atomic_open(): checked close, then
++ * x7_atomic_commit(). The temporary file is removed on any failure and -1
++ * returned; the old file is then untouched. */
++int x7_atomic_finish(FILE *f, const char *tmp, const char *path);
++
++/* Moves a complete temporary file over path and syncs its folder, so the new
++ * name survives a power cut. The temporary file is removed when it cannot be
++ * moved. */
++int x7_atomic_commit(const char *tmp, const char *path);
++
++#endif
 diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
 new file mode 100644
-index 0000000..be1f6ad
+index 0000000..f1f1b04
 --- /dev/null
 +++ b/src/port/r36sx/x7_cmd.c
-@@ -0,0 +1,474 @@
+@@ -0,0 +1,419 @@
 +/*
 + * Command channel and status files for the X7 Game frontend.
 + *
@@ -496,7 +667,6 @@ index 0000000..be1f6ad
 + */
 +
 +#include <errno.h>
-+#include <fcntl.h>
 +#include <poll.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -504,6 +674,7 @@ index 0000000..be1f6ad
 +#include <sys/stat.h>
 +#include <unistd.h>
 +
++#include "x7_atomic.h"
 +#include "x7_cmd.h"
 +
 +/* a command is short; a longer line is junk and is dropped unread */
@@ -643,16 +814,16 @@ index 0000000..be1f6ad
 +		return 0;
 +
 +	if ((args = match_cmd(line, "SAVE_STATE_SLOT"))) {
-+		if (parse_one(args, &a) == 0 && a >= 0 && a <= 9 &&
-+		    ops->save_state) {
++		if (parse_one(args, &a) == 0 && a >= 0 &&
++		    a <= X7_STATE_SLOT_MAX && ops->save_state) {
 +			ops->save_state((int)a);
 +			return 1;
 +		}
 +		return 0;
 +	}
 +	if ((args = match_cmd(line, "LOAD_STATE_SLOT"))) {
-+		if (parse_one(args, &a) == 0 && a >= 0 && a <= 9 &&
-+		    ops->load_state) {
++		if (parse_one(args, &a) == 0 && a >= 0 &&
++		    a <= X7_STATE_SLOT_MAX && ops->load_state) {
 +			ops->load_state((int)a);
 +			return 1;
 +		}
@@ -844,81 +1015,26 @@ index 0000000..be1f6ad
 +	return 0;
 +}
 +
-+/* Path of the temporary file next to path (same filesystem, so rename() is
-+ * atomic). Returns NULL when path is too long. */
-+static FILE *open_temp(const char *path, char *tmp, size_t tmpsz)
-+{
-+	int n = snprintf(tmp, tmpsz, "%s.tmp", path);
-+
-+	if (n < 0 || (size_t)n >= tmpsz)
-+		return NULL;
-+	return fopen(tmp, "w");
-+}
-+
-+/* fsync the folder that holds a rename into path, so the new name survives
-+ * a power cut: the file's own fsync covers its data, not the folder entry.
-+ * Ignored on failure: the file is complete, and a retry here cannot make
-+ * the card store it. */
-+static void sync_folder(const char *path)
-+{
-+	char dir[512];
-+	char *slash;
-+	int fd, n;
-+
-+	n = snprintf(dir, sizeof(dir), "%s", path);
-+	if (n < 0 || (size_t)n >= sizeof(dir))
-+		return;
-+	slash = strrchr(dir, '/');
-+	if (!slash)
-+		return;
-+	*slash = 0;
-+	fd = open(*dir ? dir : "/", O_RDONLY | O_DIRECTORY);
-+	if (fd < 0)
-+		return;
-+	fsync(fd);
-+	close(fd);
-+}
-+
-+static int close_temp(FILE *f, const char *tmp, const char *path)
-+{
-+	int fd;
-+
-+	if (ferror(f)) {
-+		fclose(f);
-+		unlink(tmp);
-+		return -1;
-+	}
-+	if (fflush(f) != 0) {
-+		fclose(f);
-+		unlink(tmp);
-+		return -1;
-+	}
-+	fd = fileno(f);
-+	if (fd >= 0)
-+		fsync(fd);	/* there before the frontend sees the name */
-+	if (fclose(f) != 0) {
-+		unlink(tmp);
-+		return -1;
-+	}
-+	if (rename(tmp, path) != 0) {
-+		unlink(tmp);
-+		return -1;
-+	}
-+	sync_folder(path);
-+	return 0;
-+}
-+
 +int x7_cmd_write_info(const char *path, const char *emu,
 +		      const char *state_pattern, const char *cheats)
 +{
 +	char tmp[512];
 +	FILE *f;
 +
-+	f = open_temp(path, tmp, sizeof(tmp));
++	f = x7_atomic_open(path, tmp, sizeof(tmp));
 +	if (!f)
 +		return -1;
-+	fprintf(f, "emu=%s\nstate=%s\ncheats=%s\n", emu, state_pattern, cheats);
-+	return close_temp(f, tmp, path);
++	/* One line per field. A field with a newline in it (only a path can
++	 * have one) would split its line, so that line is left out instead:
++	 * the frontend then reads no state pattern or no cheat file, but the
++	 * other line still arrives. */
++	if (emu && !strchr(emu, '\n'))
++		fprintf(f, "emu=%s\n", emu);
++	if (state_pattern && !strchr(state_pattern, '\n'))
++		fprintf(f, "state=%s\n", state_pattern);
++	if (cheats && !strchr(cheats, '\n'))
++		fprintf(f, "cheats=%s\n", cheats);
++	return x7_atomic_finish(f, tmp, path);
 +}
 +
 +/* One description, with the separators of the line format turned into
@@ -939,7 +1055,7 @@ index 0000000..be1f6ad
 +	FILE *f;
 +	int i, on, r;
 +
-+	f = open_temp(path, tmp, sizeof(tmp));
++	f = x7_atomic_open(path, tmp, sizeof(tmp));
 +	if (!f)
 +		return -1;
 +	for (i = 0; get && (r = get(i, &on, &desc, arg)) >= 0; i++) {
@@ -949,14 +1065,14 @@ index 0000000..be1f6ad
 +		write_desc(f, desc);
 +		fputc('\n', f);
 +	}
-+	return close_temp(f, tmp, path);
++	return x7_atomic_finish(f, tmp, path);
 +}
 diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
 new file mode 100644
-index 0000000..2bf759c
+index 0000000..070910b
 --- /dev/null
 +++ b/src/port/r36sx/x7_cmd.h
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,109 @@
 +#ifndef X7_CMD_H
 +#define X7_CMD_H
 +
@@ -971,8 +1087,8 @@ index 0000000..2bf759c
 + * commands in one read ends with one batch_end() call.
 + *
 + * x7_cmd_write_info() and x7_cmd_write_cheats() write the files the
-+ * frontend reads, through a temporary file and a rename so it never sees a
-+ * half-written file.
++ * frontend reads, through x7_atomic.c's temporary file and rename so it
++ * never sees a half-written file.
 + *
 + * This program is free software; you can redistribute it and/or modify
 + * it under the terms of the GNU General Public License as published by
@@ -1045,8 +1161,16 @@ index 0000000..2bf759c
 +int x7_cmd_state_pattern(char *out, size_t size, const char *dir,
 +			 const char *id);
 +
++/* Save-state slots SAVE_STATE_SLOT and LOAD_STATE_SLOT take: 0 up to this.
++ * Nothing is indexed by the slot (file names are built with %d), and the
++ * frontend's own lists go further: RetroArch's channel takes 0..999, and
++ * the time's-up state is slot 10 in both. */
++#define X7_STATE_SLOT_MAX 9
++
 +/* Files, written on the device as "/run/x7-emu.info" and
-+ * "/run/x7-emu.cheats". Both return 0 on success, -1 on failure. */
++ * "/run/x7-emu.cheats". Both return 0 on success, -1 on failure. A field of
++ * x7_cmd_write_info() that is NULL, or has a newline in it, leaves its line
++ * out (the others are still written). */
 +int x7_cmd_write_info(const char *path, const char *emu,
 +		      const char *state_pattern, const char *cheats);
 +

@@ -12,10 +12,19 @@ chose reaches RetroArch as lines on stdin (x7-launch makes it a FIFO).
 - A state command waits while another blocking task (a state task, a
   screenshot) is still running, instead of being dropped by the task queue.
 - /run/x7-emu.info and /run/x7-emu.cheats describe the running content; the
-  cheat list follows changes made in RetroArch's menu.
+  cheat list follows changes made in RetroArch's menu, and the info file is
+  written again when another game is loaded there (Load Content) and removed
+  when the content is closed - it is what the menu reads to find the slots.
 - The state= line is written only for cores that can serialize; the menu
   then shows its state page as "Not available yet" instead of offering
   saves that could not work.
+- The last save's result is a last=save <slot> ok|fail line in the same file:
+  a save that failed (a full card) has nowhere else to show, and the menu
+  says it when it next opens.
+- The two files go through x7_atomic.h, the one atomic replace the save
+  states (0007) and the SRAM (0008) take: written beside, checked, fsynced,
+  renamed into place and the folder synced, so a power cut leaves the
+  previous file.
 - udev joypad: after SIGCONT, release the buttons and axes that were let go
   while the menu had grabbed the pad; presses made then are not added.
 
@@ -54,10 +63,12 @@ diff --git a/cheat_manager.h b/cheat_manager.h
 diff --git a/command.c b/command.c
 --- a/command.c
 +++ b/command.c
-@@ -69,6 +69,14 @@
+@@ -68,6 +68,15 @@
+ #include "version.h"
  #include "version_git.h"
  #include "tasks/task_content.h"
- 
++#include "x7_atomic.h"
++
 +/* without networking there is no socket_nonblock(): use fcntl() */
 +#if defined(HAVE_STDIN_CMD) && !defined(HAVE_NETWORKING) \
 +      && !(defined(_WIN32) || defined(EMSCRIPTEN))
@@ -65,11 +76,10 @@ diff --git a/command.c b/command.c
 +#include <unistd.h>
 +#define STDIN_CMD_FCNTL
 +#endif
-+
+ 
  #define CMD_BUF_SIZE 4096
  
- static void command_post_state_loaded(void)
-@@ -134,8 +142,10 @@ static bool command_get_arg(const char *tok,
+@@ -134,8 +143,10 @@
           if (*argument != ' ' && *argument != '\0')
              return false;
  
@@ -81,7 +91,7 @@ diff --git a/command.c b/command.c
  
           if (index)
              *index = i;
-@@ -283,6 +293,9 @@ typedef struct
+@@ -283,6 +294,9 @@
     /* Buffer and pointer for stdin reads */
     size_t stdin_buf_ptr;
     char stdin_buf[CMD_BUF_SIZE];
@@ -91,7 +101,7 @@ diff --git a/command.c b/command.c
  } command_stdin_t;
  
  static void stdin_command_reply(command_t *cmd,
-@@ -295,6 +308,11 @@ static void stdin_command_reply(command_t *cmd,
+@@ -295,6 +309,11 @@
  
  static void stdin_command_free(command_t *handle)
  {
@@ -103,7 +113,7 @@ diff --git a/command.c b/command.c
     free(handle->userptr);
     free(handle);
  }
-@@ -308,7 +326,15 @@ static void command_stdin_poll(command_t *handle)
+@@ -308,7 +327,15 @@
  
     if (ret != 0)
     {
@@ -119,7 +129,7 @@ diff --git a/command.c b/command.c
        stdincmd->stdin_buf_ptr                      += ret;
        stdincmd->stdin_buf[stdincmd->stdin_buf_ptr]  = '\0';
  
-@@ -361,6 +387,19 @@ command_t* command_stdin_new(void)
+@@ -361,6 +388,19 @@
        free(cmd);
        return NULL;
     }
@@ -139,7 +149,7 @@ diff --git a/command.c b/command.c
     cmd->userptr = stdincmd;
     cmd->poll    = command_stdin_poll;
     cmd->replier = stdin_command_reply;
-@@ -738,34 +777,387 @@ bool command_show_osd_msg(command_t *cmd, const char* arg)
+@@ -738,34 +778,628 @@
  }
  
  
@@ -169,6 +179,13 @@ diff --git a/command.c b/command.c
 +static int x7_state_slot    = -1;    /* -1: no state to save or load */
 +static bool x7_state_save   = false;
 +static int x7_cheat_changed = -1;    /* the last cheat set, -1: none */
++#ifdef HAVE_STDIN_CMD
++/* the last save's result, which the menu reads from x7-emu.info */
++static int x7_last_save_slot = -1;   /* -1: no save yet */
++static bool x7_last_save_ok  = false;
++/* the info file again, after a save: the cheat list has not changed */
++static void command_x7_write_last(void);
++#endif
 +
 +/* SAVE_STATE_SLOT and LOAD_STATE_SLOT */
 +static bool command_state_slot(command_t *cmd, const char *arg,
@@ -193,7 +210,7 @@ diff --git a/command.c b/command.c
 +}
 +
  bool command_load_state_slot(command_t *cmd, const char *arg)
-+{
+ {
 +   return command_state_slot(cmd, arg, "LOAD_STATE_SLOT", false);
 +}
 +
@@ -215,7 +232,7 @@ diff --git a/command.c b/command.c
 + * named in its on-screen message from that setting, though, so it holds the
 + * asked-for slot during the call. */
 +static void command_x7_run_state(void)
- {
++{
     char state_path[PATH_MAX_LENGTH] = "";
 -   size_t _len                  = 0;
 -   char reply[128]              = "";
@@ -225,6 +242,9 @@ diff --git a/command.c b/command.c
 -   _len  = strlcpy(reply, "LOAD_STATE_SLOT ", sizeof(reply));
 -   _len += snprintf(reply + _len, sizeof(reply) - _len, "%d", slot);
 -   if (savestates_enabled)
+-   {
+-      size_t info_size;
+-      runloop_get_savestate_path(state_path, sizeof(state_path), slot);
 +   int slot                         = x7_state_slot;
 +   settings_t *settings             = config_get_ptr();
 +   bool ret                         = false;
@@ -234,25 +254,36 @@ diff --git a/command.c b/command.c
 +   if (     core_info_current_supports_savestate()
 +         && core_serialize_size() > 0
 +         && runloop_get_savestate_path(state_path, sizeof(state_path), slot))
-    {
--      size_t info_size;
--      runloop_get_savestate_path(state_path, sizeof(state_path), slot);
++   {
 +      int current_slot          = settings->ints.state_slot;
- 
--      info_size          = core_serialize_size();
--      savestates_enabled = (info_size > 0);
++
 +      settings->ints.state_slot = slot;
 +      if (x7_state_save)
 +         ret = content_save_state(state_path, true);
 +      else if ((ret = content_load_state(state_path, false, false)))
 +         command_post_state_loaded();
 +      settings->ints.state_slot = current_slot;
-    }
--   if (savestates_enabled)
-+
++   }
+ 
+-      info_size          = core_serialize_size();
+-      savestates_enabled = (info_size > 0);
 +   if (!ret)
 +      RARCH_ERR("[Command] Could not %s state slot %d.\n",
 +            x7_state_save ? "save" : "load", slot);
++
++#ifdef HAVE_STDIN_CMD
++   /* A failed save has nowhere else to show (this build's menu keeps no
++    * message of its own and is only up while the game is stopped), so its
++    * result is kept in x7-emu.info for the menu's next open, which is the
++    * one after the player closed it to save. */
++   if (x7_state_save)
++   {
++      x7_last_save_slot = slot;
++      x7_last_save_ok   = ret;
++      command_x7_write_last();
+    }
+-   if (savestates_enabled)
++#endif
 +}
 +
 +/* CHEAT_SET <index> <0|1> */
@@ -347,15 +378,17 @@ diff --git a/command.c b/command.c
 +}
 +
 +/* Both files are written under another name and renamed into place, so a
-+ * reader never sees half of one. If that fails, the old file goes too: no
-+ * file is better than one that is wrong. */
++ * reader never sees half of one, and synced there (x7_atomic_commit), so
++ * that no power cut leaves an empty one in its place either. If that
++ * fails, the old file goes too: no file is better than one that is wrong. */
 +static bool command_x7_close(FILE *file, const char *tmp, const char *path)
 +{
 +   bool ok = file && !ferror(file);
 +
 +   if (file && fclose(file) != 0)
 +      ok = false;
-+   if (ok && rename(tmp, path) == 0)
++   /* an empty cheat list is a valid file: nothing is too small here */
++   if (ok && x7_atomic_commit(tmp, path, 0, -1))
 +      return true;
 +   remove(tmp);
 +   remove(path);
@@ -365,8 +398,12 @@ diff --git a/command.c b/command.c
 +/* One line per cheat: index, 0 or 1, description */
 +static void command_x7_write_cheats(void)
 +{
-+   const char *tmp = X7_CHEATS_FILE ".tmp";
-+   FILE *file      = fopen(tmp, "w");
++   char tmp[PATH_MAX_LENGTH];
++   FILE *file;
++
++   if (!x7_atomic_tmp_path(tmp, sizeof(tmp), X7_CHEATS_FILE, X7_ATOMIC_TMP))
++      return;
++   file = fopen(tmp, "w");
 +
 +#ifdef HAVE_CHEATS
 +   if (file)
@@ -402,36 +439,49 @@ diff --git a/command.c b/command.c
  
 -   cmd->replier(cmd, reply, _len);
 -   return ret;
-+void command_x7_write_info(void)
++/* The state files' pattern, from the name RetroArch makes them from
++ * (runloop_path_set_names() writes "<dir>/<game>.state"): the slot's
++ * number is added straight after it, so the pattern is that name and %d,
++ * and slot 0's file - the quick save - is the name itself, which the menu
++ * reads from a %d it fills with nothing. A % in a game's name is written
++ * %% (the menu substitutes the number itself: this is never a printf()
++ * format here).
++ *
++ * Returns: false when there is no name or it does not fit.
++ */
++static bool command_x7_state_pattern(const char *name, char *dst, size_t len)
 +{
-+   char state[PATH_MAX_LENGTH];
++   size_t n = 0;
++
++   if (!name || !*name)
++      return false;
++   for (; *name; name++)
++   {
++      if (n + 2 >= len)
++         return false;
++      if (*name == '%')
++         dst[n++] = '%';
++      dst[n++] = *name;
++   }
++   if (n + 3 > len)
++      return false;
++   dst[n++] = '%';
++   dst[n++] = 'd';
++   dst[n]   = '\0';
++   return true;
++}
++
++/* The info file's text. Empty when a line break in a path would forge
++ * lines: one value per line then, and nothing at all. */
++static size_t command_x7_info_text(char *text, size_t len)
++{
++   const char *name = runloop_state_get_ptr()->name.savestate;
++   bool states      = core_info_current_supports_savestate()
++                   && core_serialize_size() > 0;
 +   char cheats[PATH_MAX_LENGTH];
-+   const char *tmp             = X7_INFO_FILE ".tmp";
-+   FILE *file                  = NULL;
-+   size_t _len                 = 0;
-+   size_t i                    = 0;
-+   runloop_state_t *runloop_st = runloop_state_get_ptr();
++   size_t n         = 0;
 +
-+   /* content closed from the menu: nothing to describe */
-+   if (runloop_st->current_core_type == CORE_TYPE_DUMMY)
-+      return;
-+
-+   /* the list first, so that it is there once the info file is */
-+   x7_active         = true;
-+   x7_cheats_written = true;          /* so that a failure is reported */
-+   command_x7_write_cheats();
-+
-+   state[0]  = '\0';
 +   cheats[0] = '\0';
-+   /* Only a core that can serialize gets a state= line: without one the
-+    * menu shows its state page as "Not available yet" (ingame.c) rather
-+    * than Save/Load entries whose every attempt would end in the
-+    * log-only "[Command] Could not save state slot N". The same test
-+    * command_x7_run_state() applies before it saves or loads. */
-+   if (     core_info_current_supports_savestate()
-+         && core_serialize_size() > 0
-+         && !runloop_get_savestate_path(state, sizeof(state), 1))
-+      state[0] = '\0';
 +#ifdef HAVE_CHEATS
 +   if (!cheat_manager_get_game_specific_path(cheats, sizeof(cheats),
 +            config_get_ptr()->paths.path_cheat_database))
@@ -439,39 +489,187 @@ diff --git a/command.c b/command.c
 +#endif
 +
 +   /* one value per line: a newline in a game's name would forge others */
-+   if (strpbrk(state, "\r\n") || strpbrk(cheats, "\r\n"))
++   if (strpbrk(cheats, "\r\n")
++         || (states && !string_is_empty(name) && strpbrk(name, "\r\n")))
 +   {
 +      RARCH_WARN("[Command] Line break in a path, not writing \"%s\".\n",
 +            X7_INFO_FILE);
++      return 0;
++   }
++
++   n = (size_t)snprintf(text, len, "emu=retroarch\n");
++
++   /* Only a core that can serialize gets a state= line: without one the
++    * menu shows its state page as "Not available yet" (ingame.c) rather
++    * than Save/Load entries whose every attempt would end in the
++    * log-only "[Command] Could not save state slot N". The same test
++    * command_x7_run_state() applies before it saves or loads. */
++   if (states && n + 7 < len)
++   {
++      memcpy(text + n, "state=", 6);
++      if (command_x7_state_pattern(name, text + n + 6, len - n - 6))
++      {
++         n += 6 + strlen(text + n + 6);
++         text[n++] = '\n';
++      }
++   }
++
++   if (*cheats && n + 8 + strlen(cheats) < len)
++      n += (size_t)snprintf(text + n, len - n, "cheats=%s\n", cheats);
++
++   /* the last save's result: the menu shows it when it next opens */
++   if (x7_last_save_slot >= 0 && n + 32 < len)
++      n += (size_t)snprintf(text + n, len - n, "last=save %d %s\n",
++            x7_last_save_slot, x7_last_save_ok ? "ok" : "fail");
++
++   return n;
++}
++
++/* The info file as it is now: true when it already says exactly this. The
++ * menu closes often and nothing of it changes then, and a file that is
++ * right needs no rename, nor an fsync, on the card. */
++static bool command_x7_file_is(const char *path, const char *text, size_t len)
++{
++   char buf[512];
++   size_t done = 0;
++   FILE *file  = fopen(path, "r");
++
++   if (!file)
++      return false;
++   while (done < len)
++   {
++      size_t n = fread(buf, 1, sizeof(buf), file);
++
++      if (n > len - done || memcmp(buf, text + done, n))
++      {
++         fclose(file);
++         return false;
++      }
++      done += n;
++      if (n < sizeof(buf))
++         break;
++   }
++   /* and nothing past it */
++   {
++      size_t n    = fread(buf, 1, 1, file);
++      bool   same = (n == 0) && !ferror(file);
++
++      fclose(file);
++      return same;
++   }
++}
++
++/* The info file, from its text, when it does not say that already.
++ * Returns: true when the file says it now (written, or already the same). */
++static bool command_x7_put_info(const char *text, size_t len)
++{
++   char tmp[PATH_MAX_LENGTH];
++   FILE *file;
++
++   if (!len)
++      return false;
++   if (command_x7_file_is(X7_INFO_FILE, text, len))
++      return true;
++
++   if (!x7_atomic_tmp_path(tmp, sizeof(tmp), X7_INFO_FILE, X7_ATOMIC_TMP))
++      return false;
++   if ((file = fopen(tmp, "w")))
++      fwrite(text, 1, len, file);
++
++   if (!command_x7_close(file, tmp, X7_INFO_FILE))
++   {
++      RARCH_WARN("[Command] Could not write \"%s\".\n", X7_INFO_FILE);
++      return false;
++   }
++   return true;
++}
++
++/* What the info file says the content is, as last written: the name the
++ * state files are made from (runloop_path_set_names() makes it from the
++ * content's name and folder), the cheat file (which carries the core's
++ * folder too) and whether the core could serialize. Compared with what it
++ * would say now, every frame (command_x7_info_stale) */
++static char x7_info_name[PATH_MAX_LENGTH];
++static char x7_info_cheats[PATH_MAX_LENGTH];
++static bool x7_info_states;
++
++static void command_x7_info_mark(void)
++{
++   x7_info_name[0]   = '\0';
++   x7_info_cheats[0] = '\0';
++   x7_info_states    = core_info_current_supports_savestate();
++   snprintf(x7_info_name, sizeof(x7_info_name), "%s",
++         runloop_state_get_ptr()->name.savestate);
++#ifdef HAVE_CHEATS
++   if (!cheat_manager_get_game_specific_path(x7_info_cheats,
++            sizeof(x7_info_cheats),
++            config_get_ptr()->paths.path_cheat_database))
++      x7_info_cheats[0] = '\0';
++#endif
++}
++
++/* True when the info file no longer describes the content: another game,
++ * or another core for it (Load Content, Load Recent). Called every frame,
++ * so it asks the core nothing (core_serialize_size() can be work): the
++ * savestate support is a flag, and the two names say the rest. */
++static bool command_x7_info_stale(void)
++{
++   if (     strcmp(x7_info_name, runloop_state_get_ptr()->name.savestate)
++         || x7_info_states != core_info_current_supports_savestate())
++      return true;
++#ifdef HAVE_CHEATS
++   {
++      char cheats[PATH_MAX_LENGTH];
++
++      cheats[0] = '\0';
++      if (!cheat_manager_get_game_specific_path(cheats, sizeof(cheats),
++               config_get_ptr()->paths.path_cheat_database))
++         cheats[0] = '\0';
++      return strcmp(cheats, x7_info_cheats) != 0;
++   }
++#else
++   return false;
++#endif
++}
++
++void command_x7_write_info(void)
++{
++   char text[3 * PATH_MAX_LENGTH + 64];
++   size_t len = 0;
++   runloop_state_t *runloop_st = runloop_state_get_ptr();
++
++   /* content closed from the menu: nothing to describe, and the old
++    * game's files must not describe what is no longer there */
++   if (runloop_st->current_core_type == CORE_TYPE_DUMMY)
++   {
++      command_x7_reset();
 +      return;
 +   }
 +
-+   if ((file = fopen(tmp, "w")))
-+   {
-+      fputs("emu=retroarch\n", file);
++   /* the list first, so that it is there once the info file is */
++   x7_active         = true;
++   x7_cheats_written = true;          /* so that a failure is reported */
++   command_x7_write_cheats();
 +
-+      /* A printf pattern for the state files of slots 1 and up: slot 1's
-+       * path with %d for its final "1" (a % in the game's name is written
-+       * %%). Slot 0 has no number at all. */
-+      _len = strlen(state);
-+      if (_len > 0 && state[_len - 1] == '1')
-+      {
-+         fputs("state=", file);
-+         for (i = 0; i < _len - 1; i++)
-+         {
-+            if (state[i] == '%')
-+               fputc('%', file);
-+            fputc(state[i], file);
-+         }
-+         fputs("%d\n", file);
-+      }
++   len = command_x7_info_text(text, sizeof(text));
++   command_x7_put_info(text, len);
++   /* What it says now, whether or not the write went through: it is tried
++    * again when the content changes, not every frame. */
++   command_x7_info_mark();
++}
 +
-+      if (*cheats)
-+         fprintf(file, "cheats=%s\n", cheats);
-+   }
++/* A save's result, right after it: the list has not changed, so only the
++ * info file is written */
++static void command_x7_write_last(void)
++{
++   char text[3 * PATH_MAX_LENGTH + 64];
++   size_t len = 0;
 +
-+   if (!command_x7_close(file, tmp, X7_INFO_FILE))
-+      RARCH_WARN("[Command] Could not write \"%s\".\n", X7_INFO_FILE);
++   if (!x7_active)
++      return;
++   len = command_x7_info_text(text, sizeof(text));
++   command_x7_put_info(text, len);
++   command_x7_info_mark();
 +}
 +#endif
 +
@@ -480,67 +678,121 @@ diff --git a/command.c b/command.c
 +   x7_state_slot    = -1;
 +   x7_cheat_changed = -1;
 +#ifdef HAVE_STDIN_CMD
-+   x7_active        = false;
++   x7_active         = false;
++   x7_last_save_slot = -1;
++   /* the names the info file had are no longer any content's: the next one
++    * is written even when it is the same game (command_x7_info_stale) */
++   x7_info_name[0]   = '\0';
++   x7_info_cheats[0] = '\0';
++   x7_info_states    = false;
 +   /* first of all, so that nothing can leave the old content's behind */
 +   remove(X7_INFO_FILE);
 +   remove(X7_CHEATS_FILE);
 +#endif
 +}
 +
++#ifdef HAVE_CHEATS
++/* CHEAT_SET, and the menu's own toggles: the core learns about them
++ * between frames, where it is not half-way through one */
++static void command_x7_frame_cheats(void)
++{
++   if (x7_cheat_changed < 0)
++      return;
++   /* as the menu's toggle does, but always applying: there is no
++    * "Apply Changes" to press afterwards */
++   if ((unsigned)x7_cheat_changed < cheat_manager_get_size())
++      cheat_manager_update(&cheat_manager_state, x7_cheat_changed);
++   x7_cheat_changed = -1;
++   cheat_manager_apply_cheats(
++         config_get_ptr()->bools.notification_show_cheats_applied);
++#ifdef HAVE_STDIN_CMD
++   if (x7_active)
++      command_x7_write_cheats();
++#endif
++}
++#endif
++
++/* SAVE_STATE_SLOT and LOAD_STATE_SLOT: it stays pending while the queue
++ * cannot take it (a state task, a screenshot is running) */
++static void command_x7_frame_state(void)
++{
++   task_finder_data_t find_data;
++
++   if (x7_state_slot < 0)
++      return;
++   find_data.func     = command_x7_blocking_task;
++   find_data.userdata = NULL;
++   if (!task_queue_find(&find_data))
++      command_x7_run_state();
++}
++
++#ifdef HAVE_STDIN_CMD
++/* The two files the menu reads follow the running content: the cheat list
++ * as RetroArch's own menu and the hotkeys change it, and both of them when
++ * another game is loaded - at the menu's close, and while it stays open
++ * (FN over RetroArch's menu) too. */
++static void command_x7_frame_files(bool menu_alive)
++{
++   static bool menu_was_alive = false;
++   static unsigned frames     = 0;
++   bool now_and_then          = !(++frames & 15);
++   bool stale                 = false;
++
++   /* The files are the command channel's: with it off nothing writes or
++    * reads them (retroarch_main_init writes them only with it on). */
++   if (!config_get_ptr()->bools.stdin_cmd_enable)
++      return;
++
++   if (menu_was_alive && !menu_alive)
++   {
++      /* Load Content in RetroArch's own menu leaves the info file naming
++       * the game before it: the menu's Save page would call a slot empty
++       * and overwrite the new game's state without asking. The files are
++       * written again here, where the frontend's next open reads them
++       * (ingame.c), and nothing of the old game can reach it. */
++      command_x7_write_info();
++      menu_was_alive = menu_alive;
++      return;
++   }
++
++   /* The menu can also stay up while the content changes (Load Content,
++    * then FN without closing it), and a closed content leaves no file: the
++    * names it would write say which game the file describes, and they are
++    * cheap to compare every frame. */
++   if (     runloop_state_get_ptr()->current_core_type != CORE_TYPE_DUMMY
++         && command_x7_info_stale())
++      command_x7_write_info();
++
++   /* RetroArch's own menu and hotkeys change the cheats too, and
++    * CHEAT_SET goes by their index: write the list again when it no
++    * longer matches. Around the menu, where cheats are edited, all of it
++    * is compared every frame; in the game, where only a hotkey can
++    * change them, just their number and on/off now and then. */
++   if (x7_active)
++   {
++      if (!x7_cheats_written)      /* failed: again, but not every frame */
++         stale = now_and_then;
++      else if (menu_alive || menu_was_alive)
++         stale = command_x7_cheats_hash(true) != x7_cheats_known;
++      else if (now_and_then)
++         stale = command_x7_cheats_hash(false) != x7_cheats_states;
++   }
++   if (stale)
++      command_x7_write_cheats();
++   menu_was_alive = menu_alive;
++}
++#endif
++
 +void command_x7_frame(bool menu_alive)
 +{
 +#ifdef HAVE_CHEATS
-+   if (x7_cheat_changed >= 0)
-+   {
-+      /* as the menu's toggle does, but always applying: there is no
-+       * "Apply Changes" to press afterwards */
-+      if ((unsigned)x7_cheat_changed < cheat_manager_get_size())
-+         cheat_manager_update(&cheat_manager_state, x7_cheat_changed);
-+      x7_cheat_changed = -1;
-+      cheat_manager_apply_cheats(
-+            config_get_ptr()->bools.notification_show_cheats_applied);
-+#ifdef HAVE_STDIN_CMD
-+      if (x7_active)
-+         command_x7_write_cheats();
++   command_x7_frame_cheats();
 +#endif
-+   }
-+#endif
-+
-+   if (x7_state_slot >= 0)
-+   {
-+      task_finder_data_t find_data;
-+      find_data.func     = command_x7_blocking_task;
-+      find_data.userdata = NULL;
-+      /* it stays pending while the queue cannot take it */
-+      if (!task_queue_find(&find_data))
-+         command_x7_run_state();
-+   }
-+
++   command_x7_frame_state();
 +#ifdef HAVE_STDIN_CMD
-+   {
-+      static bool menu_was_alive = false;
-+      static unsigned frames     = 0;
-+      bool now_and_then          = !(++frames & 15);
-+      bool stale                 = false;
-+
-+      /* RetroArch's own menu and hotkeys change the cheats too, and
-+       * CHEAT_SET goes by their index: write the list again when it no
-+       * longer matches. Around the menu, where cheats are edited, all of it
-+       * is compared every frame; in the game, where only a hotkey can
-+       * change them, just their number and on/off now and then. */
-+      if (x7_active)
-+      {
-+         if (!x7_cheats_written)      /* failed: again, but not every frame */
-+            stale = now_and_then;
-+         else if (menu_alive || menu_was_alive)
-+            stale = command_x7_cheats_hash(true) != x7_cheats_known;
-+         else if (now_and_then)
-+            stale = command_x7_cheats_hash(false) != x7_cheats_states;
-+      }
-+      if (stale)
-+         command_x7_write_cheats();
-+      menu_was_alive = menu_alive;
-+   }
++   command_x7_frame_files(menu_alive);
++#else
++   (void)menu_alive;
 +#endif
  }
  
@@ -711,7 +963,21 @@ diff --git a/input/drivers_joypad/udev_joypad.c b/input/drivers_joypad/udev_joyp
 diff --git a/retroarch.c b/retroarch.c
 --- a/retroarch.c
 +++ b/retroarch.c
-@@ -8069,6 +8069,12 @@ bool retroarch_main_init(int argc, char *argv[])
+@@ -3619,6 +3619,13 @@
+ 
+             runloop_st->flags              &= ~RUNLOOP_FLAG_CORE_RUNNING;
+ 
++#ifdef HAVE_COMMAND
++            /* Close Content: the game's files are gone with it, so the
++             * in-game menu says "Not available yet" instead of naming the
++             * states of what was loaded before */
++            command_x7_reset();
++#endif
++
+             /* The platform that uses ram_state_save calls it when the content
+              * ends and writes it to a file */
+             ram_state_to_file();
+@@ -8069,6 +8076,12 @@
  #ifdef HAVE_COMMAND
     input_driver_deinit_command(input_st);
     input_driver_init_command(input_st, settings);
@@ -765,3 +1031,141 @@ diff --git a/tasks/task_save.c b/tasks/task_save.c
  
     free(path);
  }
+diff --git a/x7_atomic.h b/x7_atomic.h
+--- /dev/null
++++ b/x7_atomic.h
+@@ -0,0 +1,134 @@
++/* X7 Game: one atomic file replace for the files a power cut must not
++ * leave half-written - a save state (0007), the battery save (0008) and
++ * the two files the in-game menu reads (command.c).
++ *
++ * The whole file is written to <path>.tmp first, and renamed over the old
++ * one only once it is complete, synced and its size checked: a card that
++ * fills up, the power going in the middle or a crash then leaves the
++ * previous file as it was. The close is the caller's to check, and its
++ * result must reach x7_atomic_commit() as a refusal to commit: a buffered
++ * stdio write and an RZIP footer are written only at the close, so a
++ * failure there shows in its return value and not in the size.
++ *
++ * Part of the X7 Game patches, not of upstream RetroArch. No file layer
++ * here (open/fsync/rename are the libc's own), so that a test can run the
++ * same code against a stubbed layer (tests/osd).
++ */
++#ifndef X7_ATOMIC_H
++#define X7_ATOMIC_H
++
++#include <stdbool.h>
++#include <stdio.h>
++#include <string.h>
++
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++#include <fcntl.h>
++#include <limits.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++
++/* the temporary file of the files that need only one: <path>.tmp */
++#define X7_ATOMIC_TMP ".tmp"
++
++/* <path><suffix> into dst. A writer that can run at the same time as
++ * another one on the same file takes a suffix of its own, so that the two
++ * never write one temporary file.
++ *
++ * Returns: false when it does not fit.
++ */
++static inline bool x7_atomic_tmp_path(char *dst, size_t len,
++      const char *path, const char *suffix)
++{
++   int n = snprintf(dst, len, "%s%s", path, suffix);
++
++   return n > 0 && n < (int)len;
++}
++
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++/* The folder of a path, in place: "/" for a file at the root of the file
++ * system, "." for a path with no folder in it */
++static inline void x7_atomic_dir(char *path)
++{
++   char *slash = strrchr(path, '/');
++
++   if (!slash)
++      strcpy(path, ".");
++   else if (slash == path)
++      path[1] = '\0';
++   else
++      *slash = '\0';
++}
++#endif
++
++/* Put the complete temporary file tmp in place of path.
++ *
++ * min_size: a smaller tmp is not the new file (1 for a state or the SRAM;
++ *           0 where an empty file is a valid one, as an empty cheat list is)
++ * exact   : the size tmp must have, or -1 when it is not known (RZIP)
++ *
++ * On failure the temporary file is removed: nothing half-written is left
++ * for a later write to rename into place.
++ *
++ * Returns: true if the file was replaced, false otherwise.
++ */
++static inline bool x7_atomic_commit(const char *tmp, const char *path,
++      long long min_size, long long exact)
++{
++   bool ok = true;
++
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++   /* the stream is closed: sync its data through a fresh descriptor (fsync
++    * flushes the inode's data even when opened for reading) */
++   int fd = open(tmp, O_RDONLY);
++
++   if (fd < 0)
++      ok = false;
++   else
++   {
++      struct stat st;
++
++      if (fstat(fd, &st) != 0)
++         ok = false;
++      /* a stream that wrote nothing (a card full at the close, a
++       * decompressor that never got a block) is not the file */
++      else if ((long long)st.st_size < min_size)
++         ok = false;
++      else if (exact >= 0 && (long long)st.st_size != exact)
++         ok = false;
++      if (fsync(fd) != 0)
++         ok = false;
++      close(fd);
++   }
++#endif
++
++   if (ok && rename(tmp, path) != 0)
++      ok = false;
++
++   if (ok)
++   {
++#if !defined(_WIN32) && !defined(EMSCRIPTEN)
++      /* the rename itself must survive a power cut too */
++      char dir[PATH_MAX];
++
++      if (strlen(path) < sizeof(dir))
++      {
++         int fd;
++
++         strcpy(dir, path);
++         x7_atomic_dir(dir);
++         fd = open(dir, O_RDONLY | O_DIRECTORY);
++         if (fd < 0 || fsync(fd) != 0)
++            RARCH_WARN("[X7] Could not sync \"%s\".\n", dir);
++         if (fd >= 0)
++            close(fd);
++      }
++#endif
++      return true;
++   }
++
++   remove(tmp);
++   return false;
++}
++
++#endif

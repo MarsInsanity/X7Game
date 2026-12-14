@@ -257,24 +257,22 @@ int apps_count(void)
 	return napps;
 }
 
-/* the app's own name in "--app <id>" (the options it offers go by it) */
+/* An app's id, one string for everything that names it: the child-mode
+ * rules and the tab's visibility, the Security page's rows, the launch's
+ * authorization, the RetroArch reset and the Memory page's label. The
+ * "--app <id>" token of its Exec when the .app gives one, else the .app
+ * file's name without its extension - never the display Name, which a
+ * card's .app may word as it likes and which no rule is written against
+ * (the child would otherwise be refused an app the parent allowed, or
+ * allowed one it blocked). */
 static const char *app_id(const struct app *a, char *dst, size_t n)
-{
-	dst[0] = 0;
-	if (!strncmp(a->exec, "--app ", 6))
-		sscanf(a->exec + 6, "%31s", dst);
-	(void)n;
-	return dst;
-}
-
-/* the id the app is started with, as child mode's rules know it: the
- * "--app <id>" token, else the .app file's name without its extension */
-static void app_id_full(const struct app *a, char *dst, size_t n)
 {
 	char id[33];
 	size_t l;
 
-	app_id(a, id, sizeof(id));
+	id[0] = 0;
+	if (!strncmp(a->exec, "--app ", 6))
+		sscanf(a->exec + 6, "%32s", id);
 	if (!id[0]) {
 		l = strlen(a->file);
 		if (l > 4 && !strcmp(a->file + l - 4, ".app"))
@@ -285,6 +283,7 @@ static void app_id_full(const struct app *a, char *dst, size_t n)
 		id[l] = 0;
 	}
 	snprintf(dst, n, "%s", id);
+	return dst;
 }
 
 /* the visible position of an apps[] index, -1 when it is hidden */
@@ -325,7 +324,7 @@ void apps_vis_changed(void)
 	for (i = 0; i < napps; i++) {
 		char id[36];
 
-		app_id_full(&apps[i], id, sizeof(id));
+		apps_id(i, id, sizeof(id));
 		if (sec_app_visible(id))
 			vis[nvis++] = i;
 	}
@@ -339,7 +338,7 @@ int apps_id(int i, char *dst, size_t n)
 		dst[0] = 0;
 		return -1;
 	}
-	app_id_full(&apps[i], dst, n);
+	app_id(&apps[i], dst, n);
 	return 0;
 }
 
@@ -546,7 +545,9 @@ static int panel_rows(int *rows)
 	int n = 0;
 
 	rows[n++] = P_OPEN;
-	if (!strcmp(app_id(&apps[focus], id, sizeof(id)), "retroarch"))
+	/* the reset is RetroArch's own: by the app's id, as the Security
+	 * page and the launch know it */
+	if (!apps_id(focus, id, sizeof(id)) && !strcmp(id, "retroarch"))
 		rows[n++] = P_RESET;
 	return n;
 }
@@ -660,12 +661,14 @@ static void do_reset(void)
 	}
 }
 
+/* the app as the launcher and child mode's rules name it: the one id
+ * (app_id()), never the display name */
 static void launch_focused(void)
 {
 	char id[32];
 
-	app_id(&apps[focus], id, sizeof(id));
-	start_app(apps[focus].exec, id[0] ? id : apps[focus].name);
+	apps_id(focus, id, sizeof(id));
+	start_app(apps[focus].exec, id);
 }
 
 static int panel_key(int k)

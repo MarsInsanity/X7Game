@@ -3,13 +3,13 @@ From: X7 Game build <x7game@invalid>
 Date: Mon, 23 Nov 2026 07:00:00 -0800
 Subject: [PATCH] fbdev: hc16xx-gma: page flipping (X7 Game)
 
-Programs drew into the page the GMA was scanning, so full-screen updates tore. In RGB565 the 1.2 MB buffer holds two 640x480 pages: accept yres_virtual 960 at 16 bpp and implement fb_pan_display. A flip builds the new page's descriptor (pixel address + yoffset * pitch) in the second block of a descriptor pair while the hardware still reads the first, then points the layer at it under the hold bit; the GMA latches it at the next frame (as HiChip's driver does). GMA_DMBA_HW (0xb04) shows the latched address: FBIO_WAITFORVSYNC and FB_ACTIVATE_VBL wait on it (at most 40 ms), and a flip waits for the previous one before reusing its block. If the register never matches, flips go on without waiting. Hardware scaling works on either page. check_var, pan_display and set_par each reject a yoffset past yres_virtual - HEIGHT, by subtraction: adding HEIGHT can overflow and would let a huge yoffset through to the descriptor's pixel address, pointing the layer at whatever physical memory that lands on.
+Programs drew into the page the GMA was scanning, so full-screen updates tore. In RGB565 the 1.2 MB buffer holds two 640x480 pages: accept yres_virtual 960 at 16 bpp and implement fb_pan_display. A flip builds the new page's descriptor (pixel address + yoffset * pitch) in the second block of a descriptor pair while the hardware still reads the first, then points the layer at it under the hold bit; the GMA latches it at the next frame (as HiChip's driver does). GMA_DMBA_HW (0xb04) shows the latched address: FBIO_WAITFORVSYNC and FB_ACTIVATE_VBL wait on it (at most 40 ms), and a flip waits for the previous one before reusing its block. If the register never matches, flips go on without waiting. Hardware scaling works on either page. One hc_yoffset_ok() answers the range test for check_var, pan_display and set_par, by subtraction: adding HEIGHT can overflow and would let a huge yoffset through to the descriptor's pixel address, pointing the layer at whatever physical memory that lands on. Only hc_pan_display flips (one hc_flip_locked(), so the descriptor pair is built in one place); hc_set_par applies a format change alone, because fb_set_var() calls fb_pan_display() right after it and rewriting the live descriptor for a new yoffset there tore the frame. hc_ioctl waits with g->lock held, and the wait reads its target once.
 ---
- drivers/video/fbdev/hc16xx-gma-fb.c | 121 ++++++++++++++++++++++++++++++++----
- 1 file changed, 117 insertions(+), 12 deletions(-)
+ drivers/video/fbdev/hc16xx-gma-fb.c |  148 +++++++++++++++++++++++++++++++++--
+ 1 file changed, 138 insertions(+), 10 deletions(-)
 
 diff --git a/drivers/video/fbdev/hc16xx-gma-fb.c b/drivers/video/fbdev/hc16xx-gma-fb.c
-index 4c3b583f4..be006ba68 100644
+index 4c3b583f4..aed0832b6 100644
 --- a/drivers/video/fbdev/hc16xx-gma-fb.c
 +++ b/drivers/video/fbdev/hc16xx-gma-fb.c
 @@ -38,6 +38,8 @@
@@ -48,22 +48,37 @@ index 4c3b583f4..be006ba68 100644
  	if (g->src_w) {
  		/* X7 Game: the hardware scales the top-left src_w x src_h pixels
  		 * (same pitch) up into the output window: dword0 bit 2 scale on,
-@@ -347,19 +357,28 @@ static int hc_setcolreg(unsigned int reg, unsigned int red, unsigned int green,
+@@ -345,28 +355,53 @@ static int hc_setcolreg(unsigned int reg, unsigned int red, unsigned int green,
+ 	return 0;
+ }
  
++/*
++ * X7 Game: does a screen starting at yoffset, HEIGHT rows tall, fit in a
++ * buffer of yres_virtual rows? check_var, set_par and pan_display all have
++ * to answer it, and the answer ends up in the descriptor's pixel address
++ * (pixels_dma + yoffset * pitch), so it is asked here once. The test
++ * subtracts: yoffset + HEIGHT can overflow and pass with a huge yoffset,
++ * which would point the layer at unrelated physical memory.
++ */
++static bool hc_yoffset_ok(unsigned int yoffset, unsigned int yres_virtual)
++{
++	if (yres_virtual < HEIGHT)
++		return false;
++	return yoffset <= yres_virtual - HEIGHT;
++}
++
  static int hc_check_var(struct fb_var_screeninfo *v, struct fb_info *info)
  {
 -	if (v->xres != WIDTH || v->yres != HEIGHT ||
 -	    v->xres_virtual != WIDTH || v->yres_virtual != HEIGHT ||
 +	/* X7 Game: in RGB565 the buffer holds two pages (640x960) for page
-+	 * flipping; ARGB8888 fills it with one. The offset test subtracts:
-+	 * yoffset + HEIGHT can overflow and pass with a huge yoffset, which
-+	 * would reach the descriptor's pixel address */
++	 * flipping; ARGB8888 fills it with one */
 +	if (v->xres != WIDTH || v->yres != HEIGHT || v->xres_virtual != WIDTH ||
  	    (v->bits_per_pixel != 32 && v->bits_per_pixel != 16) ||
 -	    v->xoffset || v->yoffset || v->nonstd || v->rotate || v->grayscale)
 +	    !(v->yres_virtual == HEIGHT ||
 +	      (v->yres_virtual == 2 * HEIGHT && v->bits_per_pixel == 16)) ||
-+	    v->xoffset || v->yoffset > v->yres_virtual - HEIGHT ||
++	    v->xoffset || !hc_yoffset_ok(v->yoffset, v->yres_virtual) ||
 +	    v->nonstd || v->rotate || v->grayscale)
  		return -EINVAL;
  	{
@@ -80,32 +95,29 @@ index 4c3b583f4..be006ba68 100644
  		v->activate = activate;
  	}
  	return 0;
-@@ -376,19 +395,95 @@ static int hc_set_par(struct fb_info *info)
- 	if (bpp != 16 && bpp != 32)
- 		return -EINVAL;
-+	/* X7 Game: set_par also runs without a preceding set_var (fbcon), so
-+	 * the offset that goes into the descriptor is checked here too;
-+	 * check_var leaves yres_virtual >= HEIGHT in info->var */
-+	if (info->var.yoffset > info->var.yres_virtual - HEIGHT)
-+		return -EINVAL;
+ }
+ 
+ /* Switch between ARGB8888 and RGB565: new stride + descriptor; if our layer
+- * is showing, the hardware is pointed at the new descriptor at once. */
++ * is showing, the hardware is pointed at the new descriptor at once. A
++ * yoffset change is not applied here: fb_set_var() calls fb_pan_display()
++ * right after this, and only a flip changes pages at a frame boundary.
++ * Rebuilding the live descriptor from here tore the frame (review L1). */
+ static int hc_set_par(struct fb_info *info)
+ {
+ 	struct hc_gma *g = info->par;
+@@ -378,6 +413,10 @@ static int hc_set_par(struct fb_info *info)
  	mutex_lock(&g->lock);
--	if (bpp != g->bpp) {
-+	if (bpp != g->bpp || info->var.yoffset != g->yoffset) {
-+		bool new_format = bpp != g->bpp;
-+
+ 	if (bpp != g->bpp) {
  		g->bpp = bpp;
-+		g->yoffset = info->var.yoffset;
++		/* the page that was on the screen may not fit the new stride
++		 * (32 bpp has one page): show the top one; the pan_display
++		 * that follows moves to the caller's yoffset, if it can */
++		g->yoffset = 0;
  		info->fix.line_length = WIDTH * (bpp / 8);
  		hc_header(g);
  		if (g->active)
- 			ret = hc_enable_ours(g);
--		dev_info(g->dev, "pixel format now %s (%d)\n",
--			 bpp == 16 ? "RGB565" : "ARGB8888", ret);
-+		if (new_format)
-+			dev_info(g->dev, "pixel format now %s (%d)\n",
-+				 bpp == 16 ? "RGB565" : "ARGB8888", ret);
- 	}
- 	mutex_unlock(&g->lock);
+@@ -389,6 +428,85 @@ static int hc_set_par(struct fb_info *info)
  	return ret;
  }
  
@@ -117,50 +129,60 @@ index 4c3b583f4..be006ba68 100644
 + * and releases: the picture changes between two frames, never in the middle
 + * of one (HiChip's own driver flips like this). GMA_DMBA_HW shows the
 + * address the hardware latched, which tells when the flip took effect.
++ * g->lock held: a flip on another CPU swaps g->header_dma, and this waits
++ * for that very address.
 + */
-+static void hc_wait_flip(struct hc_gma *g)
++static void hc_wait_flip_locked(struct hc_gma *g)
 +{
-+	u32 now;
++	u32 dmba, now;
 +
 +	if (!READ_ONCE(g->flip_status))
 +		return;
-+	if (readl_poll_timeout(g->regs + GMA_DMBA_HW, now,
-+			       now == READ_ONCE(g->header_dma), 200, FLIP_WAIT_US)) {
++	dmba = READ_ONCE(g->header_dma);	/* the target, read once */
++	if (readl_poll_timeout(g->regs + GMA_DMBA_HW, now, now == dmba,
++			       200, FLIP_WAIT_US)) {
 +		/* the register doesn't follow (another SoC revision?): flip
 +		 * without waiting from now on, which still beats no flipping */
 +		WRITE_ONCE(g->flip_status, false);
-+		dev_warn(g->dev, "page flip: the hardware's descriptor address (%08x) never matched ours; not waiting for flips\n",
-+			 now);
++		dev_warn(g->dev, "page flip: the hardware's descriptor address (%08x) never matched ours (%08x); not waiting for flips\n",
++			 now, dmba);
 +	}
++}
++
++/* One flip, g->lock held, for a yoffset hc_yoffset_ok() accepted. */
++static void hc_flip_locked(struct hc_gma *g)
++{
++	/* a flip still waiting for its frame keeps using the other block:
++	 * let it happen before that block is rewritten */
++	hc_wait_flip_locked(g);
++	swap(g->header, g->header2);
++	swap(g->header_dma, g->header2_dma);
++	hc_header(g);
++	if (!g->active)
++		return;
++	dma_wmb();
++	writel(g->saved_mask | BIT(0), g->regs + GMA_MASK);
++	writel(g->header_dma, g->regs + GMA_DMBA);
++	writel(g->saved_mask, g->regs + GMA_MASK);
 +}
 +
 +static int hc_pan_display(struct fb_var_screeninfo *v, struct fb_info *info)
 +{
 +	struct hc_gma *g = info->par;
 +
-+	/* subtraction again: yoffset + HEIGHT could overflow here too */
-+	if (v->xoffset || v->yoffset > info->var.yres_virtual - HEIGHT)
++	if (v->xoffset || !hc_yoffset_ok(v->yoffset, info->var.yres_virtual))
 +		return -EINVAL;
 +	mutex_lock(&g->lock);
 +	if (v->yoffset != g->yoffset) {
-+		/* a flip still waiting for its frame keeps using the other
-+		 * block: let it happen before that block is rewritten */
-+		hc_wait_flip(g);
 +		g->yoffset = v->yoffset;
-+		swap(g->header, g->header2);
-+		swap(g->header_dma, g->header2_dma);
-+		hc_header(g);
-+		if (g->active) {
-+			dma_wmb();
-+			writel(g->saved_mask | BIT(0), g->regs + GMA_MASK);
-+			writel(g->header_dma, g->regs + GMA_DMBA);
-+			writel(g->saved_mask, g->regs + GMA_MASK);
-+		}
++		hc_flip_locked(g);
 +	}
-+	mutex_unlock(&g->lock);
-+	/* FB_ACTIVATE_VBL: return only once the new page is on the screen */
++	/* FB_ACTIVATE_VBL: return only once the new page is on the screen;
++	 * under the lock, so a flip on another CPU cannot swap the
++	 * descriptor this waits for */
 +	if (v->activate & FB_ACTIVATE_VBL)
-+		hc_wait_flip(g);
++		hc_wait_flip_locked(g);
++	mutex_unlock(&g->lock);
 +	return 0;
 +}
 +
@@ -172,14 +194,16 @@ index 4c3b583f4..be006ba68 100644
 +
 +	if (cmd != FBIO_WAITFORVSYNC)
 +		return -ENOTTY;
-+	hc_wait_flip(g);
++	mutex_lock(&g->lock);
++	hc_wait_flip_locked(g);
++	mutex_unlock(&g->lock);
 +	return 0;
 +}
 +
  /*
   * X7 Game: write-combined mmap(), off by default. User space (the emulators)
   * draws into this buffer with sequential stores; mapped uncached, every store
-@@ -437,6 +532,8 @@ static const struct fb_ops hc_ops = {
+@@ -437,6 +555,8 @@ static const struct fb_ops hc_ops = {
  	.fb_setcolreg = hc_setcolreg,
  	.fb_blank = hc_blank,
  	.fb_mmap = hc_mmap,
@@ -188,7 +212,7 @@ index 4c3b583f4..be006ba68 100644
  };
  
  static int hc_probe(struct platform_device *pdev)
-@@ -469,7 +566,15 @@ static int hc_probe(struct platform_device *pdev)
+@@ -469,7 +589,15 @@ static int hc_probe(struct platform_device *pdev)
  		goto fail_info;
  	}
  	g->pixels = dma_alloc_coherent(g->dev, PIXEL_BYTES, &g->pixels_dma, GFP_KERNEL);
@@ -205,7 +229,7 @@ index 4c3b583f4..be006ba68 100644
  	if (!g->pixels || !g->header) {
  		ret = -ENOMEM;
  		goto fail_dma;
-@@ -485,7 +590,7 @@ static int hc_probe(struct platform_device *pdev)
+@@ -485,7 +613,7 @@ static int hc_probe(struct platform_device *pdev)
  		.id = "hc16xx-gma-argb", .smem_start = g->pixels_dma,
  		.smem_len = PIXEL_BYTES, .type = FB_TYPE_PACKED_PIXELS,
  		.visual = FB_VISUAL_TRUECOLOR, .line_length = STRIDE,
@@ -214,7 +238,7 @@ index 4c3b583f4..be006ba68 100644
  	};
  	info->var = (struct fb_var_screeninfo) {
  		.xres = WIDTH, .yres = HEIGHT, .xres_virtual = WIDTH,
-@@ -544,8 +649,8 @@ static int hc_probe(struct platform_device *pdev)
+@@ -544,8 +672,8 @@ static int hc_probe(struct platform_device *pdev)
  		dev_info(g->dev, "fb%d ready, 640x480 ARGB8888, native CSC, INACTIVE until explicit unblank\n", info->node);
  	return 0;
  fail_dma:

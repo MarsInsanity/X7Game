@@ -11,7 +11,7 @@ A library (Remote) and a small command line:
   x7remote.py hold BTN / release BTN        explicit half-presses
   x7remote.py wait change [T]               return when the screen changed
   x7remote.py wait stable MS [T]            return when it has settled
-  x7remote.py launch SYSTEM ROM             x7-launch over the serial shell
+  x7remote.py launch SYSTEM ROM             the daemon's LAUNCH over TCP
   x7remote.py log [--n N]                   the emulator's stderr tail
   x7remote.py stream on|off [--fps N]       turn the live stream on/off
   x7remote.py state                         gate, stream, battery, load
@@ -24,8 +24,8 @@ Global options: the ones x7perf shares (--port, --host, --net, --pc-host,
 daemon's port, default 5001) and --relay HOST:PORT.
 
 Needs Python 3.8+; pyserial (`python -m pip install pyserial`) for the verbs
-that use the serial shell (launch, log's fallback, state's battery and load,
-push, bench), like x7perf. Everything else is stdlib.
+that use the serial shell (log's fallback, state's battery and load, push,
+bench), like x7perf. Everything else is stdlib.
 
 The wire, as this file speaks it (whoever changes a format changes it here
 and in docs/REMOTE-PLAN.md in the same commit):
@@ -53,8 +53,13 @@ and in docs/REMOTE-PLAN.md in the same commit):
   "fps","bytes","dirty"}, where `dirty` is the tile count changed since
   the last SHOT or the last FRAME_STATS reply, whichever came later -
   that is what wait_change and wait_stable read, so no pixels move for
-  them; LOG -> {"id","log"}; STATE -> {"gate","child","client","stream",
-  "fps","last_launch"}.
+  them; LOG -> {"id","log"}; LAUNCH -> {"id","launched"}; STATE ->
+  {"gate","child","client","stream","fps","last_launch"}.
+
+  A still screen sends nothing at all (the daemon's idle skip), so
+  silence is not a lost connection: Remote.frames() pings with
+  FRAME_STATS when the stream has been quiet, and only a real close or a
+  damaged message ends a session.
 
 Windows, Linux, WSL. Control over serial works everywhere x7perf does
 (COMx, /dev/ttyACM0, socket:// through the bridge). The TCP side needs
@@ -68,9 +73,12 @@ listener with its bytes piped to 10.77.0.2:5001, so --bridge-token and
 $X7PERF_BRIDGE_TOKEN work unchanged.
 
 A launch made here is NOT counted toward the play allowance (SECURITY.md
-5.1): a game started from the shell never is. The buttons injected while
-a connection is up are indistinguishable from physical ones and DO feed
-the play-time accounting, exactly as the plan says.
+5.1): it is not started through the frontend, so no frontend counts it -
+the same exemption a game started from the shell has. The buttons
+injected while a connection is up are indistinguishable from physical
+ones and do feed the play-time accounting, but remote control is refused
+while child mode is on (docs/REMOTE.md 1), so an injected press can never
+land in a counted session.
 """
 
 import argparse
@@ -96,6 +104,8 @@ MAX_MSG = 16 << 20			# a frame block is hundreds of KB; be generous
 TAG_JSON, TAG_FRAME = ord("J"), ord("F")
 CODEC_RLE = 1
 TILE = 64				# the daemon's dirty-tile edge, informational here
+IDLE_TIMEOUT = 10.0			# s of a still stream before frames() pings
+LAUNCH_WAIT = 45.0			# s the daemon's LAUNCH may hold the reply
 BUTTONS = tuple("up down left right a b x y l1 l2 r1 r2 start select fn".split())
 # the device's names for the same buttons (the uinput device's codes), only
 # meaningful to the daemon; the PC passes the console's names through
@@ -307,6 +317,68 @@ def tiles_changed(a, b, w, h, tile=TILE):
 # ----------------------------------------------------------------- session
 
 
+class _Reader:
+    """A socket's byte stream, buffered: the handshake's lines and the
+    4-byte framing share it, so bytes that arrive in the same recv after a
+    line - a relay's BRIDGE_OK with the daemon's banner right behind it -
+    are kept for the next read instead of thrown away with the line."""
+
+    def __init__(self, sock, where="the daemon"):
+        self.sock = sock
+        self.where = where
+        self.buf = bytearray()
+
+    def line(self, timeout):
+        """One line without its newline; Disconnected when the other side
+        closed or said nothing in time, ProtocolError when what came is not
+        a line at all (the banner is short)."""
+        end = time.monotonic() + timeout
+        while True:
+            i = self.buf.find(b"\n")
+            if i >= 0:
+                line = bytes(self.buf[:i])
+                del self.buf[:i + 1]
+                return line
+            if len(self.buf) > 256:
+                raise ProtocolError("no banner line, just %r" % bytes(self.buf[:60]))
+            left = end - time.monotonic()
+            if left <= 0:
+                raise Disconnected("connected, but no banner within %.0f s from %s"
+                                   % (timeout, self.where))
+            self.sock.settimeout(left)
+            try:
+                b = self.sock.recv(256)
+            except socket.timeout:
+                continue
+            except OSError as e:
+                raise Disconnected("the daemon (or the relay) closed the connection "
+                                   "before its banner: %s. Another client may be "
+                                   "connected, or the gate just went off" % e)
+            if not b:
+                raise Disconnected("the daemon (or the relay) closed the connection "
+                                   "before its banner: another client may be "
+                                   "connected, or the gate just went off")
+            self.buf += b
+
+    def take(self, n):
+        """Up to n bytes already read, without touching the socket."""
+        out = bytes(self.buf[:n])
+        del self.buf[:n]
+        return out
+
+
+class _Slot:
+    """One call() waiting for its reply: the reply itself, or the error that
+    ended the connection under it."""
+
+    __slots__ = ("event", "reply", "error")
+
+    def __init__(self):
+        self.event = threading.Event()
+        self.reply = None
+        self.error = None
+
+
 class _Session:
     """One TCP connection to the daemon: the banner, the framing, the
     pending reply, the composer and the notices."""
@@ -321,6 +393,11 @@ class _Session:
         self.verbose = verbose
         self._log = log or (lambda m: sys.stderr.write(m + "\n"))
         self.sock = None
+        self._rd = None				# the buffered reader of sock
+        self._readers = threading.RLock()	# one message read at a time
+        self._replies = {}			# id -> _Slot: the calls waiting
+        self._replies_lock = threading.Lock()
+        self._send_lock = threading.Lock()
         self.composer = Composer()
         self.layout = None			# 14 or 16, once the daemon shows its hand
         self.endian = None			# the RLE runs' byte order, same
@@ -333,22 +410,32 @@ class _Session:
     def connect(self):
         """Connect, take the banner, say HELLO. Every failure says what the
         person at the console can do about it."""
-        sock = self._tcp()
-        line = self._read_line(sock, self.connect_timeout)
-        if line != PROTO.encode():
-            if line.startswith(b"X7R/"):
-                raise ProtocolError(
-                    "the daemon speaks %r, this PC speaks %r: update one side "
-                    "(docs/REMOTE-PLAN.md 2 is the contract)" %
-                    (line.decode("utf-8", "replace"), PROTO))
-            raise ProtocolError("%s:%d is not an X7R remote daemon (banner %r)" %
-                                (self.host, self.tcp_port, line[:40]))
-        self.sock = sock
+        sock, rd = self._tcp()
+        try:
+            line = rd.line(self.connect_timeout)
+            if line != PROTO.encode():
+                if line.startswith(b"X7R/"):
+                    raise ProtocolError(
+                        "the daemon speaks %r, this PC speaks %r: update one side "
+                        "(docs/REMOTE-PLAN.md 2 is the contract)" %
+                        (line.decode("utf-8", "replace"), PROTO))
+                raise ProtocolError("%s:%d is not an X7R remote daemon (banner %r)" %
+                                    (self.host, self.tcp_port, line[:40]))
+        except BaseException:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            raise
+        self.sock, self._rd = sock, rd
         self.say("connected; the daemon speaks " + line.decode())
         self._id = 0
         self.call("HELLO", self.connect_timeout, agent="x7remote")
 
     def _tcp(self):
+        """The connected socket and its buffered reader. Through the relay,
+        its own handshake is done here: one token line out, BRIDGE_OK back
+        (and the daemon's banner may already be behind it in the reader)."""
         if self.relay:
             rhost, _, rport = self.relay.rpartition(":")
             if not rhost:
@@ -364,21 +451,23 @@ class _Session:
                                                 timeout=self.connect_timeout)
             except OSError as e:
                 raise _connect_gate_error(e, rhost, int(rport))
+            rd = _Reader(sock, self.relay)
             sock.sendall(x7perf.BRIDGE_HELLO + token.encode() + b"\n")
-            line = self._read_line(sock, self.connect_timeout)
+            line = rd.line(self.connect_timeout)
             if line != x7perf.BRIDGE_OK.strip():
                 sock.close()
                 raise RemoteError("the relay at %s refused the connection (a wrong "
                                   "token, or another client is connected): %r" %
                                   (self.relay, line[:40]))
-            return sock
+            return sock, rd
         source = self._source()
         try:
-            return socket.create_connection((self.host, self.tcp_port),
+            sock = socket.create_connection((self.host, self.tcp_port),
                                             timeout=self.connect_timeout,
                                             source_address=source)
         except OSError as e:
             raise _connect_gate_error(e, self.host, self.tcp_port)
+        return sock, _Reader(sock, self.host)
 
     def _source(self):
         """Bind the connection to this PC's own address on the USB network
@@ -397,34 +486,6 @@ class _Session:
             s.close()
         return (self.pc_host, 0)
 
-    def _read_line(self, sock, timeout):
-        """One ASCII line (without its newline); what a failure means is in
-        the error."""
-        end = time.monotonic() + timeout
-        line = b""
-        while not line.endswith(b"\n"):
-            left = end - time.monotonic()
-            if left <= 0:
-                raise Disconnected("connected, but no banner within %.0f s from "
-                                   "%s" % (timeout, self.relay or self.host))
-            sock.settimeout(left)
-            try:
-                b = sock.recv(256)
-            except socket.timeout:
-                continue
-            except OSError as e:
-                raise Disconnected("the daemon (or the relay) closed the connection "
-                                   "before its banner: %s. Another client may be "
-                                   "connected, or the gate just went off" % e)
-            if not b:
-                raise Disconnected("the daemon (or the relay) closed the connection "
-                                   "before its banner: another client may be "
-                                   "connected, or the gate just went off")
-            line += b
-            if len(line) > 256:
-                raise ProtocolError("no banner line, just %r" % line[:60])
-        return line[:-1]
-
     def close(self):
         if self.sock is not None:
             try:
@@ -432,6 +493,13 @@ class _Session:
             except OSError:
                 pass
             self.sock = None
+        # a call() still waiting must not wait out its timeout for a socket
+        # that is gone: it is told now
+        with self._replies_lock:
+            pending, self._replies = list(self._replies.values()), {}
+        for slot in pending:
+            slot.error = Disconnected("the connection closed while waiting for a reply")
+            slot.event.set()
         self.say("closed")
 
     def say(self, msg):
@@ -443,23 +511,31 @@ class _Session:
         payload = json.dumps(obj).encode()
         if len(payload) > MAX_MSG:
             raise RemoteError("a command of %d bytes is too long" % len(payload))
-        if self.sock is None:
+        sock = self.sock
+        if sock is None:
             raise Disconnected("the connection is not up")
         try:
-            self.sock.sendall(struct.pack(">I", len(payload) + 1) + b"J" + payload)
+            # one sender at a time: a frame reader may be pinging while the
+            # window's keys are pressed, and two sends interleaved would be
+            # one damaged message
+            with self._send_lock:
+                sock.sendall(struct.pack(">I", len(payload) + 1) + b"J" + payload)
         except OSError as e:
             self.close()
             raise Disconnected("the connection dropped while sending: %s; the held "
                                "buttons are released on the next reconnect" % e)
 
-    def read_message(self, timeout):
-        """(tag, payload) of the next message; Disconnected when the daemon
-        is gone, FramingError when what came is not a message."""
+    def _message(self, timeout):
+        """(tag, payload) of exactly one message, no dispatch. The reader
+        lock is the caller's: one message cannot be split by two readers."""
+        end = time.monotonic() + timeout
         head = self._recv(4, timeout)
         (n,) = struct.unpack(">I", head)
         if not 1 <= n <= MAX_MSG:
             raise FramingError("a message of %d bytes (the limit is %d)" % (n, MAX_MSG))
-        payload = self._recv(n, timeout)
+        # a message that has started must finish: a second of stall is a
+        # stall, not a timeout on the wait
+        payload = self._recv(n, max(1.0, end - time.monotonic()))
         tag = payload[0]
         if tag not in (TAG_JSON, TAG_FRAME):
             self.close()
@@ -468,17 +544,80 @@ class _Session:
                                "connection is closed: reconnect and shoot again" % what)
         return tag, payload[1:]
 
+    def read_message(self, timeout):
+        """One message, wherever it is wanted: a frame goes to the composer,
+        an event to `events`, a reply to the call() that waits for its id
+        (that call gets None back). Only a message none of those want is
+        returned, as (tag, payload). One thread reads at a time."""
+        end = time.monotonic() + timeout
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                raise RemoteError("no message within %.0f s" % timeout)
+            with self._readers:
+                left = end - time.monotonic()
+                if left <= 0:
+                    raise RemoteError("no message within %.0f s" % timeout)
+                tag, payload = self._message(left)
+            if tag == TAG_FRAME:
+                self.take_frame(payload)
+                return None
+            rep = self._json(payload)
+            if self._deliver(rep):
+                return None
+            if rep.get("event"):
+                self.events.append(rep)
+                self.say("event: " + json.dumps(rep))
+                return None
+            return TAG_JSON, payload
+
+    def _json(self, payload):
+        """A JSON message's object; a message that is not one is framing
+        damage (the connection is dead by the protocol's rule)."""
+        try:
+            rep = json.loads(payload.decode())
+        except (ValueError, UnicodeDecodeError):
+            raise FramingError("a JSON message that is not JSON: %r" % payload[:60])
+        if not isinstance(rep, dict):
+            raise FramingError("a JSON message that is not an object: %r"
+                               % payload[:60])
+        return rep
+
+    def _deliver(self, rep):
+        """The reply to a waiting call(): hand it over, True. False when no
+        thread waits for this id (nobody's, or one already timed out)."""
+        mid = rep.get("id")
+        if mid is None:
+            return False
+        with self._replies_lock:
+            slot = self._replies.pop(mid, None)
+        if slot is None:
+            return False
+        slot.reply = rep
+        slot.event.set()
+        return True
+
     def _recv(self, n, timeout):
-        buf = b""
+        """Exactly n bytes: the reader's buffer first, then the socket. A
+        silence with no byte of the message in hand is a RemoteError - the
+        connection is fine, nothing is happening (a still screen sends
+        nothing); a message that stalls half-way, or a drop, is
+        Disconnected."""
+        sock = self.sock
+        if sock is None:
+            raise Disconnected("the connection is not up")
+        buf = self._rd.take(n)
         end = time.monotonic() + timeout
         while len(buf) < n:
             left = end - time.monotonic()
             if left <= 0:
+                if not buf:
+                    raise RemoteError("no message within %.1f s" % timeout)
                 raise Disconnected("the daemon stopped talking after %d of %d bytes "
                                    "of a message" % (len(buf), n))
-            self.sock.settimeout(left)
             try:
-                b = self.sock.recv(n - len(buf))
+                sock.settimeout(left)
+                b = sock.recv(n - len(buf))
             except socket.timeout:
                 continue
             except OSError as e:
@@ -496,36 +635,54 @@ class _Session:
     def call(self, cmd, timeout=10.0, **fields):
         """Send {"v":1,"id":n,"cmd":...} and return the reply with the same
         id; raises RemoteError with the daemon's word when it answers with
-        an error. Frames and events that arrive meanwhile are taken in."""
-        self._id += 1
-        mid = self._id
-        obj = {"v": 1, "id": mid, "cmd": cmd}
+        an error. Frames and events that arrive meanwhile are taken in, and
+        so are other threads' replies - whichever thread reads first hands
+        each one on (the stream and the window's keys share one socket)."""
+        obj = {"v": 1, "cmd": cmd}
         obj.update(fields)
-        self.say("cmd: " + json.dumps(obj)[:120])
-        self.send_json(obj)
-        end = time.monotonic() + timeout
-        while True:
-            left = end - time.monotonic()
-            if left <= 0:
-                raise RemoteError("no reply to %s within %.0f s (the daemon is "
-                                  "stuck?)" % (cmd, timeout))
-            tag, payload = self.read_message(left)
-            if tag == TAG_FRAME:
-                self.take_frame(payload)
-                continue
-            try:
-                rep = json.loads(payload.decode())
-            except (ValueError, UnicodeDecodeError):
-                raise FramingError("a JSON message that is not JSON: %r" % payload[:60])
-            if rep.get("id") == mid:
-                if rep.get("error"):
-                    raise RemoteError("%s: the daemon said %r" % (cmd, rep["error"]))
-                return rep
-            if rep.get("event"):
-                self.events.append(rep)
-                self.say("event: " + json.dumps(rep))
-                continue
-            self.say("a JSON message with another id, ignored: " + json.dumps(rep)[:80])
+        slot = _Slot()
+        # the id and its slot together: two threads must never share an id
+        # (the stream's reader and the window's keys both call)
+        with self._replies_lock:
+            self._id += 1
+            mid = self._id
+            self._replies[mid] = slot
+        obj["id"] = mid
+        try:
+            self.say("cmd: " + json.dumps(obj)[:120])
+            self.send_json(obj)
+            end = time.monotonic() + timeout
+            while not slot.event.is_set():
+                left = end - time.monotonic()
+                if left <= 0:
+                    raise RemoteError("no reply to %s within %.0f s (the daemon is "
+                                      "stuck?)" % (cmd, timeout))
+                if not self._readers.acquire(blocking=False):
+                    # the stream's reader has the socket: it delivers this
+                    # reply as it passes (it dispatches every id it meets)
+                    slot.event.wait(min(left, 0.05))
+                    continue
+                try:
+                    self.read_message(left)
+                except RemoteError as e:
+                    if isinstance(e, (Disconnected, FramingError)):
+                        raise
+                    # nothing at all came for the whole timeout: a daemon
+                    # that says nothing to a command is gone or wedged, and
+                    # one fresh session is worth the try
+                    self.close()
+                    raise Disconnected("no reply to %s within %.0f s and not a "
+                                       "byte of anything else" % (cmd, timeout))
+                finally:
+                    self._readers.release()
+        finally:
+            with self._replies_lock:
+                self._replies.pop(mid, None)
+        if slot.error is not None:
+            raise slot.error
+        if slot.reply.get("error"):
+            raise RemoteError("%s: the daemon said %r" % (cmd, slot.reply["error"]))
+        return slot.reply
 
     def take_frame(self, payload):
         """A frame block into the composer; the layout and the runs' byte
@@ -541,44 +698,23 @@ class _Session:
         return fid, w, h
 
     def frame(self, after_seq, timeout=15.0):
-        """The next frame block's (frame_id, w, h, pixels) once one arrives
-        (or at once when one arrived after `after_seq` was noted)."""
+        """The next frame block's (frame_id, w, h, pixels): at once when one
+        arrived after `after_seq` was noted (it is in the composer), else
+        when the next one does. Frames and events that arrive meanwhile are
+        taken in."""
         end = time.monotonic() + timeout
         while self.frame_seq <= after_seq:
             left = end - time.monotonic()
             if left <= 0:
                 raise RemoteError("no frame within %.0f s (the stream is off?)" % timeout)
-            tag, payload = self.read_message(left)
-            if tag == TAG_JSON:
-                try:
-                    rep = json.loads(payload.decode())
-                except (ValueError, UnicodeDecodeError):
-                    raise FramingError("a JSON message that is not JSON: %r" % payload[:60])
-                if rep.get("event"):
-                    self.events.append(rep)
-                continue
-            fid, w, h = self.take_frame(payload)
-            return fid, w, h, self.composer.pixels()
+            self.read_message(left)
+        return (self.composer.frame_id, self.composer.w, self.composer.h,
+                self.composer.pixels())
 
     def next_frame(self, timeout=5.0):
         """(frame_id, w, h, pixels) of the next frame block, whenever it
         comes; JSON messages are taken in."""
-        end = time.monotonic() + timeout
-        while True:
-            left = end - time.monotonic()
-            if left <= 0:
-                raise RemoteError("no frame within %.0f s" % timeout)
-            tag, payload = self.read_message(left)
-            if tag == TAG_JSON:
-                try:
-                    rep = json.loads(payload.decode())
-                except (ValueError, UnicodeDecodeError):
-                    raise FramingError("a JSON message that is not JSON: %r" % payload[:60])
-                if rep.get("event"):
-                    self.events.append(rep)
-                continue
-            fid, w, h = self.take_frame(payload)
-            return fid, w, h, self.composer.pixels()
+        return self.frame(self.frame_seq, timeout)
 
 
 # ------------------------------------------------------------------ remote
@@ -586,8 +722,9 @@ class _Session:
 
 class Remote:
     """The console, seen from a PC: one TCP session to the daemon (SHOT,
-    STREAM, INPUT, FRAME_STATS) and x7perf's Console on the serial side
-    (LAUNCH, LOG's fallback, push, bench, STATE's shell bits).
+    STREAM, INPUT, FRAME_STATS, LAUNCH, LOG, STATE) and x7perf's Console for
+    the serial side's extras (push, bench, LOG's fallback, STATE's battery
+    and load).
 
     The TCP side connects on first use and reconnects once after a drop -
     releasing the buttons it held first, so nothing sticks (the protocol's
@@ -612,19 +749,30 @@ class Remote:
         self._own_con = False
         self.sess = None
         self._held = set()		# the buttons this side holds down
+        self._connect_lock = threading.Lock()	# two threads, one session
 
     # -- connection
     def connect(self):
-        if self.sess is None:
-            self.sess = _Session(self.host, self.tcp_port, self.relay, self.pc_host,
-                                 self.bridge_token, self.bridge_token_file,
-                                 verbose=self.verbose, log=self._log)
-            try:
-                self.sess.connect()
-            except BaseException:
-                self.sess = None			# no half-made session
-                raise
-            self._fail_closed()				# a fresh session only
+        """A session on demand: an existing one is kept, but one that was
+        closed under us (sock is None, the reader thread or a failed send
+        closed it) is not a session at all."""
+        if self.sess is None or self.sess.sock is None:
+            with self._connect_lock:
+                if self.sess is None or self.sess.sock is None:
+                    # (the window's reader thread and its keys both ask,
+                    # and the daemon takes one client: whoever is second
+                    # must not make a second session)
+                    sess = _Session(self.host, self.tcp_port, self.relay,
+                                    self.pc_host, self.bridge_token,
+                                    self.bridge_token_file,
+                                    verbose=self.verbose, log=self._log)
+                    try:
+                        sess.connect()
+                    except BaseException:
+                        sess.close()		# no half-made session
+                        raise
+                    self.sess = sess
+                    self._fail_closed()		# a fresh session only
         return self
 
     def close(self):
@@ -674,8 +822,13 @@ class Remote:
     # -- the agent API (REMOTE-PLAN.md 6)
     def shot(self, raw=False, timeout=15.0):
         """One frame now (STREAM off is fine): a Frame with pixels, w, h,
-        the scale it came from and the flip-retry count. `raw`: a scaled
-        game's own frame, unstretched."""
+        the scale it came from and the flip-retry count.
+
+        `raw` is advisory, and already the truth: the daemon reads the
+        scale window's own rows (REMOTE-PLAN 2, "the screen it reads"), so
+        a scaled game's frame is its own, unstretched, pixels - never the
+        letterbox. It sends the field for the protocol's sake; the answer
+        is the same either way."""
         def once():
             seq0 = self.sess.frame_seq
             rep = self.sess.call("SHOT", timeout, raw=bool(raw))
@@ -706,25 +859,46 @@ class Remote:
 
     def release_all(self):
         """Every button up, held or not: what a lost connection runs (and
-        the viewer's panic key runs under it)."""
-        for btn in BUTTONS:
-            self._raw_input("up", btn)
+        the viewer's panic key runs under it). Best effort: with no session
+        nothing can be sent and the daemon releases the pad itself when the
+        connection ends, so this never reconnects and never raises (the
+        caller may be an exit path or a reader thread's failure handler)."""
         self._held.clear()
+        sess = self.sess
+        if sess is None or sess.sock is None:
+            return
+        for btn in BUTTONS:
+            try:
+                sess.call("INPUT", 2.0, op="up", btn=btn)
+            except RemoteError:
+                return			# the connection is gone: the daemon let go
 
     def tap_seq(self, btns, ms=120):
         """Press in order: menus and PIN wheels."""
         for btn in btns:
             self.press(btn, ms)
 
+    def bench_paused(self):
+        """True when the daemon has said a benchmark holds the lock and has
+        not said it is over since (REMOTE-PLAN 1 rule 3). The notices ride
+        sess.events; the newest one decides."""
+        events = getattr(self.sess, "events", None) or ()
+        for ev in reversed(events):
+            if isinstance(ev, dict) and ev.get("event") in ("paused", "resumed"):
+                return ev["event"] == "paused"
+        return False
+
     def wait_change(self, timeout, thr=1):
         """Seconds until the screen differs from the last SHOT by more than
         `thr` changed tiles; None on timeout. The daemon hashes the page
         every tick anyway, so this moves no pixels (its `dirty` count);
-        a daemon without it falls back to comparing SHOTs here."""
+        without it - a daemon that does not report it, or one paused by
+        x7-bench, whose tick stops before any of that - it compares SHOTs
+        here instead (SHOT still captures under the pause)."""
         t0 = time.monotonic()
         base = self.shot()
         while True:
-            st = self.frame_stats()
+            st = {} if self.bench_paused() else self.frame_stats()
             dirty = st.get("dirty")
             if dirty is None:
                 cur = self.shot()
@@ -741,19 +915,21 @@ class Remote:
 
     def wait_stable(self, ms, timeout):
         """True when the screen has not changed for `ms` milliseconds;
-        False on timeout. Same device-side count as wait_change."""
+        False on timeout. Same device-side count as wait_change, and the
+        same SHOT fallback under a benchmark's pause."""
         settle = ms / 1000.0
         t0 = time.monotonic()
         last = t0
         prev = None
         while True:
-            st = self.frame_stats()
+            st = {} if self.bench_paused() else self.frame_stats()
             dirty = st.get("dirty")
             if dirty is None:
                 cur = self.shot()
-                if prev is not None and (cur.w != prev.w or cur.h != prev.h or
-                                         tiles_changed(prev.pixels, cur.pixels,
-                                                       cur.w, cur.h)):
+                if prev is None:
+                    last = time.monotonic()	# quiet time starts at the look
+                elif (cur.w != prev.w or cur.h != prev.h or
+                      tiles_changed(prev.pixels, cur.pixels, cur.w, cur.h)):
                     last = time.monotonic()
                 prev = cur
             elif int(dirty):
@@ -770,11 +946,28 @@ class Remote:
         that benchmarks leaves it off)."""
         return self._cmd("STREAM", 10.0, on=bool(on), fps=int(fps))
 
-    def frames(self, idle_timeout=5.0):
+    def frames(self, idle_timeout=IDLE_TIMEOUT):
         """Yield Frames as the daemon sends them (STREAM on); notices are
-        stored, replies ignored. The viewer's pump."""
+        stored, replies ignored. The viewer's pump.
+
+        A still screen sends nothing (the daemon's idle skip, REMOTE-PLAN 1
+        rule 4), so silence is not a lost connection: an idle gap costs one
+        FRAME_STATS ping - which also proves the daemon is still there and
+        turns a dead one into the Disconnected that starts a reconnect -
+        and the wait goes on."""
         while True:
-            fid, w, h, pixels = self.sess.next_frame(idle_timeout)
+            try:
+                fid, w, h, pixels = self.sess.next_frame(idle_timeout)
+            except (Disconnected, FramingError):
+                raise
+            except RemoteError:
+                # quiet for a whole idle window: the screen is still (or
+                # the daemon is gone, which the ping finds out). The ping
+                # is not retried here: a real drop must reach the caller,
+                # which reconnects and turns the stream on again.
+                self.sess.say("no frame in %.0f s; pinging" % idle_timeout)
+                self.sess.call("FRAME_STATS", 10.0, window=10)
+                continue
             yield Frame(w, h, pixels, scale=self.sess.last_scale,
                         frame_id=fid)
 
@@ -793,7 +986,7 @@ class Remote:
         st = self._cmd("STATE", 10.0)
         st = {k: v for k, v in st.items() if k not in ("id", "v")}
         try:
-            info = self.con.info()
+            info = self.console().info()	# the serial side, opened here
         except Exception as e:			# the serial side is optional here
             st["serial"] = "unavailable: %s" % e
         else:
@@ -802,28 +995,23 @@ class Remote:
                     st[k] = info[k]
         return st
 
-    # -- the serial side (the Console's own errors come through as they are)
-    def launch(self, system, rom, timeout=60, info_path="/run/x7-emu.info"):
-        """`x7-launch /share/roms/<system>/<rom>` over the serial shell;
-        returns when the emulator's info file exists. Raises when the
-        frontend refused or the emulator did not come up in `timeout`.
+    # -- starting a game, and the serial side's extras
+    def launch(self, system, rom, timeout=LAUNCH_WAIT):
+        """Launch /share/roms/<system>/<rom> through the daemon's LAUNCH:
+        the daemon runs `x7-launch <core> <path>` and answers once the game
+        is up (its own limit is 30 s) or when the launcher refused. The
+        core is the daemon's to find from the system's name, and only that
+        side can see the emulator's info file, so the serial shell has no
+        part in this. Never retried: a second LAUNCH would start the game
+        twice.
 
-        NOT counted toward the play allowance (SECURITY.md 5.1): a game
-        started from the shell never is."""
-        path = "/share/roms/%s/%s" % (system, rom)
-        con = self.console()
-        r = con.run("x7-launch %s" % x7perf.q(path), timeout=30)
-        if r.status != 0:
-            raise RemoteError("x7-launch refused %s (status %d): %s" %
-                              (path, r.status, r.output.strip()[-200:]))
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            if con.run("[ -e %s ]" % x7perf.q(info_path), timeout=10).ok:
-                return True
-            time.sleep(0.4)
-        raise RemoteError("x7-launch ran, but %s did not appear within %d s "
-                          "(check log_tail)" % (info_path, timeout))
+        NOT counted toward the play allowance (SECURITY.md 5.1): it is not
+        the frontend that launches it."""
+        self.connect()
+        self.sess.call("LAUNCH", max(5.0, timeout), system=system, rom=rom)
+        return True
 
+    # (the Console's own errors come through as they are)
     def log_tail(self, n=100):
         """The last n lines of the emulator's stderr: the daemon's LOG
         (its /run/x7-emu.log view), or the shell's tail when the TCP side
@@ -1188,7 +1376,11 @@ def main(argv=None):
         sys.stderr.write("x7remote: %s\n" % e)
         return 3
     finally:
-        if r is not None:
+        # `hold` is the one verb that must not release: close() sends the
+        # button up (and BYE). Nothing a one-shot process can do keeps the
+        # session either - the daemon lets go of the pad when this socket
+        # goes - so hold is for a caller that keeps the Remote alive.
+        if r is not None and getattr(args, "cmd", None) != "hold":
             r.close()
     return 0
 

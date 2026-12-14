@@ -40,7 +40,9 @@ mkdir -p "$T"
 sed \
 	-e "s|^#define BACKLIGHT[[:space:]].*|#define BACKLIGHT \"$T/backlight\"|" \
 	-e "s|^#define BL_SAVED[[:space:]].*|#define BL_SAVED \"$T/brightness\"|" \
+	-e "s|^#define BL_SAVED_TMP[[:space:]].*|#define BL_SAVED_TMP \"$T/brightness.tmp\"|" \
 	-e "s|^#define DISPLAY_SAVED[[:space:]].*|#define DISPLAY_SAVED \"$T/display\"|" \
+	-e "s|^#define DISPLAY_SAVED_TMP[[:space:]].*|#define DISPLAY_SAVED_TMP \"$T/display.tmp\"|" \
 	-e "s|^#define DISPLAY_REQ[[:space:]].*|#define DISPLAY_REQ \"$T/x7-display.req\"|" \
 	-e "s|^#define DISPLAY_STATE[[:space:]].*|#define DISPLAY_STATE \"$T/x7-display.state\"|" \
 	-e "s|^#define DISPLAY_STATE_TMP[[:space:]].*|#define DISPLAY_STATE_TMP \"$T/x7-display.state.tmp\"|" \
@@ -79,7 +81,7 @@ sed \
 # no real system path may be left in the test build (a test must never
 # write the PC's /run or /boot); these few are read-only or only names
 left=$(grep -nE '"/(run|boot|share|etc)/' "$WORK/x7-hwmon-test.c" |
-	grep -vE 'x7-usb-shell.state|x7-data.state|x7game-release|/share/apps/|"/share"')
+	grep -vE 'x7-usb-shell.state|x7-data.state|x7game-release|"/share"|"/share/apps/"')
 [ -z "$left" ] || { echo "FAIL: real paths left in the test build:"; echo "$left"; rc=1; }
 # the input grab goes to the harness, which can say EBUSY (test build only)
 [ "$(grep -c 'test_grab(in->fd' "$WORK/x7-hwmon-test.c")" = 2 ] || {

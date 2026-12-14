@@ -35,10 +35,16 @@
  * ever set): X7R_FAKE_FB (a directory with the fb0 sysfs files - stride,
  * bits_per_pixel, pan, scale - and the page as a file named fb0),
  * X7R_STATE, X7R_BENCH_LOCK, X7R_DEVOPS, X7R_SECURITY, X7R_BATTERY,
- * X7R_EMU_INFO, X7R_EMU_LOG, X7R_LAUNCH, X7R_ROMS (other paths),
- * X7R_TEST_BIND ("ip:port", and the PC-address check is skipped with it)
- * and X7R_TEST_LIFETIME (seconds; the daemon exits after it).  The
+ * X7R_EMU_INFO, X7R_EMU_LOG, X7R_LAUNCH, X7R_ROMS, X7R_SYSTEMS,
+ * X7R_LIBRETRO, X7R_PCSX4ALL (the LAUNCH core lookup), X7R_TEST_BIND
+ * ("ip:port", and the PC-address check is skipped with it) and
+ * X7R_TEST_LIFETIME (seconds; the daemon exits after it).  The
  * injection's stand-in is inject.c's X7R_FAKE_UINPUT.
+ *
+ * One argument mode: `x7-remoted --gate <devopts> <security>` prints
+ * usb_shell=<0|1> child=<0|1> and exits, so the gate readers' test
+ * (tests/remote/test_gate.sh) can hold this daemon to the shell
+ * scripts' truth table.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -83,6 +89,8 @@
 #define MAX_ROWS	1024		/* sanity: the page read, in rows */
 #define MAX_STRIDE	16384		/* sanity: the page read, in bytes */
 #define STAT_WIN	10		/* the frame-stats window, in seconds */
+#define SEC_MAX		(1024 * 1024)	/* security.c's FILE_MAX: the
+					 * bound its read takes */
 
 /* --------------------------------------------------------------- paths */
 struct paths {
@@ -98,6 +106,9 @@ struct paths {
 	const char *emu_log;	/* LOG's source, when it exists */
 	const char *launch;	/* x7-launch, for LAUNCH */
 	const char *roms;	/* /share/roms, LAUNCH's root */
+	const char *systems;	/* systems.txt: a system's cores */
+	const char *libretro;	/* the cores, /usr/lib/libretro */
+	const char *pcsx4all;	/* the one non-libretro emulator */
 };
 static struct paths P = {
 	"/sys/class/graphics/fb0",
@@ -112,6 +123,9 @@ static struct paths P = {
 	"/run/x7-emu.log",
 	"/usr/bin/x7-launch",
 	"/share/roms",
+	"/usr/share/x7game/systems.txt",
+	"/usr/lib/libretro",
+	"/usr/bin/pcsx4all",
 };
 static char test_bind[64];		/* X7R_TEST_BIND: "ip:port" */
 static int test_lifetime;		/* X7R_TEST_LIFETIME, seconds */
@@ -143,6 +157,9 @@ static void paths_from_env(void)
 	if ((s = getenv("X7R_EMU_LOG")) != NULL && *s) P.emu_log = s;
 	if ((s = getenv("X7R_LAUNCH")) != NULL && *s) P.launch = s;
 	if ((s = getenv("X7R_ROMS")) != NULL && *s) P.roms = s;
+	if ((s = getenv("X7R_SYSTEMS")) != NULL && *s) P.systems = s;
+	if ((s = getenv("X7R_LIBRETRO")) != NULL && *s) P.libretro = s;
+	if ((s = getenv("X7R_PCSX4ALL")) != NULL && *s) P.pcsx4all = s;
 	if ((s = getenv("X7R_TEST_BIND")) != NULL && *s) {
 		size_t n = strlen(s);
 		if (n < sizeof(test_bind)) {
@@ -156,6 +173,10 @@ static void paths_from_env(void)
 }
 
 /* --------------------------------------------------------------- misc */
+/* set by the signal handlers: SIGUSR1 wakes the gate check (x7-usb-shell
+ * apply's), SIGTERM, SIGINT and SIGALRM stop, SIGCHLD says a child ended */
+static volatile sig_atomic_t g_wake, g_quit, g_chld;
+
 static void logx(const char *what)
 {
 	fprintf(stderr, "x7-remoted: %s\n", what);
@@ -204,63 +225,132 @@ static const char *pjoin(char *buf, size_t cap, const char *a, const char *b)
 /* The same switch as the shell, fail closed twice (REMOTE-PLAN.md 4):
  * a devopts check that fails for any reason is off, and any child=
  * other than empty or 0 - in an unreadable, unparsable or symlinked
- * security file too - is child mode. */
+ * security file too - is child mode.  `x7-remoted --gate` prints these two
+ * answers so tests/remote/test_gate.sh can hold them to the shell's
+ * (x7-devopts and x7-childmode). */
 
-/* usb_shell=on in the devopts file, else off: the last line wins, key
- * and value are trimmed, \r is stripped (a file written on a PC). */
-static int devopts_on(void)
+/* a whole small file into a malloc'd, NUL-terminated buffer; 0 ok, -1
+ * unreadable, -2 larger than cap.  The buffer is the file's size, so a
+ * small file costs nothing like the cap; the caller decides what "past
+ * the cap" means, never the reader. */
+static int read_small(const char *path, size_t cap, char **out, size_t *len)
 {
+	struct stat st;
 	char *buf;
-	int fd, on = 0;
-	off_t sz;
-	ssize_t r;
-	char *line;
+	size_t alloc, got = 0;
+	int fd;
 
-	fd = open(P.devopts, O_RDONLY);
+	*out = NULL;
+	*len = 0;
+	fd = open(path, O_RDONLY);
 	if (fd < 0)
-		return 0;
-	sz = lseek(fd, 0, SEEK_END);
-	if (sz < 0 || sz > 65536 || lseek(fd, 0, SEEK_SET) != 0) {
+		return -1;
+	if (fstat(fd, &st) != 0) {
 		close(fd);
-		return 0;
+		return -1;
 	}
-	buf = malloc((size_t)sz + 1);
+	if (st.st_size < 0 || (size_t)st.st_size > cap) {
+		close(fd);
+		return -2;
+	}
+	alloc = st.st_size > 0 ? (size_t)st.st_size : 1;
+	buf = malloc(alloc + 1);
 	if (!buf) {
 		close(fd);
-		return 0;	/* fail closed */
+		return -1;
 	}
-	r = read(fd, buf, (size_t)sz);
+	for (;;) {
+		ssize_t r;
+
+		if (got >= alloc) {
+			/* one byte more: a file that grew under the read is
+			 * not one this reader can trust */
+			char c;
+
+			r = read(fd, &c, 1);
+			if (r > 0) {
+				close(fd);
+				free(buf);
+				return -2;
+			}
+			if (r < 0 && errno == EINTR)
+				continue;
+			if (r < 0) {
+				close(fd);
+				free(buf);
+				return -1;
+			}
+			break;
+		}
+		r = read(fd, buf + got, alloc - got);
+		if (r < 0) {
+			if (errno == EINTR)
+				continue;
+			close(fd);
+			free(buf);
+			return -1;
+		}
+		if (r == 0)
+			break;
+		got += (size_t)r;
+	}
 	close(fd);
-	if (r < 0) {
-		free(buf);
-		return 0;
-	}
-	buf[r] = 0;
+	buf[got] = 0;
+	*out = buf;
+	*len = got;
+	return 0;
+}
+
+/* the blanks round a key or a value: the shell's [:space:] set, so a
+ * file written on a PC (CRLF) reads the same as on the card */
+static char *ltrim(char *s)
+{
+	while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\v' || *s == '\f')
+		s++;
+	return s;
+}
+
+static void rtrim(char *s)
+{
+	char *e = s + strlen(s);
+
+	while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' ||
+			 e[-1] == '\v' || e[-1] == '\f'))
+		*--e = 0;
+}
+
+/* usb_shell=on in the devopts file, else off, as `x7-devopts usb_shell`
+ * reads it: the last usb_shell=on|off line wins, blanks round the key
+ * and the value, a CR is no part of either, and any other value is not a
+ * usb_shell line at all - it leaves the value the lines before it set
+ * (x7-devopts' `case "$k=$v" in usb_shell=on|usb_shell=off)`, which is
+ * what keeps the two readers equal).  A file that cannot be read, or one
+ * past the 1 MiB bound, is off. */
+static int devopts_on(void)
+{
+	char *buf, *line;
+	size_t len;
+	int on = 0;
+
+	if (read_small(P.devopts, SEC_MAX - 1, &buf, &len) != 0)
+		return 0;	/* fail closed */
 	for (line = buf; line && *line; ) {
 		char *e = strchr(line, '\n');
-		char *k, *v;
+		char *k, *eq, *v;
+
 		if (e)
 			*e = 0;
-		v = line + strlen(line);
-		if (v > line && v[-1] == '\r')
-			*--v = 0;
-		k = line;
-		while (*k == ' ' || *k == '\t')
-			k++;
-		v = k + strlen(k);
-		while (v > k && (v[-1] == ' ' || v[-1] == '\t'))
-			*--v = 0;
-		v = strchr(k, '=');
-		if (v) {
-			char *val = v + 1;
-			*v = 0;
-			v = val + strlen(val);
-			while (v > val && (v[-1] == ' ' || v[-1] == '\t'))
-				*--v = 0;
-			while (*val == ' ' || *val == '\t')
-				val++;
-			if (strcmp(k, "usb_shell") == 0)
-				on = strcmp(val, "on") == 0;
+		k = ltrim(line);
+		rtrim(k);
+		eq = strchr(k, '=');
+		if (eq) {
+			*eq = 0;
+			rtrim(k);
+			v = ltrim(eq + 1);
+			rtrim(v);
+			if (strcmp(k, "usb_shell") == 0 &&
+			    (strcmp(v, "on") == 0 || strcmp(v, "off") == 0))
+				on = strcmp(v, "on") == 0;
 		}
 		line = e ? e + 1 : NULL;
 	}
@@ -268,81 +358,113 @@ static int devopts_on(void)
 	return on;
 }
 
-/* x7-usb-shell's child_mode(), in C (REMOTE-PLAN.md 4): any child=
- * other than empty or 0 is child mode; a file that exists but is not a
- * plain readable regular file (a directory, a symlink, a security.tmp a
- * crash left in its place), or that cannot be read, counts as child
- * mode.  Neither file: no security yet, so not child mode. */
+/* The value grammar the shell's x7-childmode and security.c's parse_int
+ * share: blanks (space and tab) round it, a sign and leading zeroes are
+ * fine.  1 = an integer (its zero-ness in *zero), 0 = nothing but blanks
+ * (no value at all: security.c's line does not parse and is ignored), -1 =
+ * something else (an unreadable value, which counts as child mode here). */
+static int int_value(const char *v, int *zero)
+{
+	const char *p = v;
+	char *end;
+	long x;
+
+	while (*p == ' ' || *p == '\t')
+		p++;
+	if (*p == '+' || *p == '-')
+		p++;
+	if (*p >= '0' && *p <= '9') {
+		while (*p >= '0' && *p <= '9')
+			p++;
+		while (*p == ' ' || *p == '\t')
+			p++;
+		if (*p)
+			return -1;
+		errno = 0;
+		x = strtol(v, &end, 10);
+		if (!errno)
+			*zero = (x == 0);
+		return 1;
+	}
+	while (*p == ' ' || *p == '\t')
+		p++;
+	return *p ? -1 : 0;
+}
+
+/* The gate's child mode, the reading x7-usb-shell, x7-launch and
+ * x7-childmode share (REMOTE-PLAN.md 4) and the frontend's value grammar
+ * behind it: a file that exists but is not a plain readable regular file
+ * (a directory, a symlink, a security.tmp a crash left in its place), one
+ * that cannot be read, one as large as the frontend's 1 MiB read bound or
+ * larger, and one with a NUL in it (security.c calls that damaged) all
+ * count as child mode, and nothing of such a file is trusted.
+ *
+ * The last child= line with a value wins: its line is cut at the first CR,
+ * blanks before the key are skipped, the key is "child" exactly (so
+ * "child =1" is another key), a value that is the integer 0 is off and any
+ * other non-empty value is on - an unparsable one fails closed.  A line
+ * with no value at all is ignored (security.c skips it), so a later
+ * "child=" does not clear an earlier "child=1".  Neither file: no security
+ * yet, so not child mode. */
 static int child_mode(void)
 {
-	char buf[4096], val[2048];
+	char *buf, *line;
 	const char *s = P.security;
 	struct stat st;
-	int fd, vlen = 0;
-	size_t got = 0;
-	char *line;
+	size_t len;
+	int r, child = 0;
 
 	if (stat(s, &st) != 0 && lstat(s, &st) != 0) {
 		/* the leftover of an interrupted write is read the same
 		 * way, as sec_init does */
+		char tmp[512];
 		size_t n = strlen(s);
-		if (n + 5 > sizeof(buf))
+
+		if (n + 5 > sizeof(tmp))
 			return 1;	/* fail closed */
-		memcpy(buf, s, n);
-		memcpy(buf + n, ".tmp", 5);
-		s = buf;
+		memcpy(tmp, s, n);
+		memcpy(tmp + n, ".tmp", 5);
+		s = tmp;
 		if (stat(s, &st) != 0 && lstat(s, &st) != 0)
 			return 0;	/* neither file */
 	}
 	/* a plain readable regular file and nothing else */
 	if (lstat(s, &st) != 0 || !S_ISREG(st.st_mode))
 		return 1;
-	fd = open(s, O_RDONLY);
-	if (fd < 0)
-		return 1;
-	for (;;) {
-		ssize_t r = read(fd, buf + got, sizeof(buf) - 1 - got);
-		if (r < 0) {
-			if (errno == EINTR)
-				continue;
-			close(fd);
-			return 1;	/* unreadable: fail closed */
-		}
-		if (r == 0)
-			break;
-		got += (size_t)r;
-		if (got >= sizeof(buf) - 1)
-			break;
+	r = read_small(s, SEC_MAX - 1, &buf, &len);
+	if (r != 0)
+		return 1;	/* unreadable, or at the 1 MiB bound */
+	if (memchr(buf, 0, len) != NULL) {
+		free(buf);
+		return 1;	/* a NUL: damaged, not trusted */
 	}
-	close(fd);
-	buf[got] = 0;
-	val[0] = 0;
-	for (line = buf; line; ) {
+	for (line = buf; line && *line; ) {
 		char *e = strchr(line, '\n');
-		char *k;
-		size_t n;
+		char *cr = strchr(line, '\r');
+		char *k, *eq;
+
 		if (e)
 			*e = 0;
-		n = strlen(line);
-		if (n && line[n - 1] == '\r')
-			line[n - 1] = 0;
+		if (cr)
+			*cr = 0;	/* take_line cuts the line there */
 		k = line;
 		while (*k == ' ' || *k == '\t')
 			k++;
-		if (strncmp(k, "child=", 6) == 0) {
-			/* the last child= line wins, its value verbatim
-			 * to the end of the line */
-			vlen = (int)strlen(k + 6);
-			if (vlen >= (int)sizeof(val))
-				vlen = (int)sizeof(val) - 1;
-			memcpy(val, k + 6, (size_t)vlen);
-			val[vlen] = 0;
+		if (*k && *k != '#' && (eq = strchr(k, '=')) != NULL) {
+			*eq = 0;
+			if (strcmp(k, "child") == 0) {
+				int zero = 0, iv = int_value(eq + 1, &zero);
+
+				if (iv > 0)
+					child = !zero;
+				else if (iv < 0)
+					child = 1;	/* fails closed */
+			}
 		}
 		line = e ? e + 1 : NULL;
 	}
-	/* empty or exactly 0: not child mode; anything else ("1", "7",
-	 * "0 ", garbage) is */
-	return !(val[0] == 0 || (val[0] == '0' && val[1] == 0));
+	free(buf);
+	return child;
 }
 
 static int gate_open(void)
@@ -410,7 +532,7 @@ static int gw, gh, n_dirty;
 static uint32_t pagehash, lasthash;	/* the idle skip: one hash a tick */
 static int lasthash_valid;
 static uint32_t stat_retries;		/* flip retries, all frames */
-static int last_flip_retries;		/* the read the last frame came from */
+static int force_all;			/* the PC's copy is gone: send all */
 static int g_scaled;			/* the capture's scale window, for SHOT */
 static int g_scale[6];			/* sw sh ow oh ox oy */
 
@@ -421,6 +543,7 @@ static void fb_reset_buffers(void)
 	free(lastsent); lastsent = NULL;
 	fw = fh = gw = gh = n_dirty = 0;
 	lasthash_valid = 0;
+	force_all = 0;
 }
 
 static uint32_t fnv1a(const uint8_t *p, size_t n)
@@ -523,10 +646,11 @@ static int fb_pan_y(long *y)
 	return 0;
 }
 
-/* one capture: the visible page with the flip retry, converted to the
+/* one capture: the visible page with the flip retry, and - unless the
+ * page is unchanged and the caller only needs the tick's signal - the
  * RGB565 frame.  0 ok, -1 the screen is not there yet.  *retries gets
  * how often the page flipped under the read. */
-static int capture_frame(int *retries)
+static int capture_frame(int *retries, int need_pixels)
 {
 	long bpp, stride;
 	int v[6], scaled = 0, rr = 0, attempt;
@@ -575,7 +699,8 @@ static int capture_frame(int *retries)
 		}
 		if (pan1 > (long)1 << 20)
 			break;		/* absurd pan: nothing sane to read */
-		r = pread(fd, pagebuf, (size_t)want, stride * pan1);
+		r = pread(fd, pagebuf, (size_t)want,
+			  (off_t)stride * (off_t)pan1);
 		/* X7RTEST-PAGE-READ */
 		if (r < 0) {
 			if (errno == EINTR)
@@ -603,7 +728,9 @@ static int capture_frame(int *retries)
 	}
 	*retries = rr;
 	stat_retries += (uint32_t)rr;
-	last_flip_retries = rr;
+	pagehash = fnv1a(pagebuf, (size_t)want);
+	g_scaled = scaled;
+	memcpy(g_scale, v, sizeof(g_scale));
 
 	{
 		int nw = scaled ? v[0] : (int)(page_w < SCREEN_W ? page_w : SCREEN_W);
@@ -612,6 +739,12 @@ static int capture_frame(int *retries)
 			fb_reset_buffers();
 			return -1;
 		}
+		/* the idle skip: an unchanged page at the same size costs
+		 * the read, the hash and nothing else - no conversion and
+		 * no compare (a SHOT, need_pixels, always converts) */
+		if (!need_pixels && lasthash_valid && pagehash == lasthash &&
+		    nw == fw && nh == fh && frame && lastsent)
+			return 0;
 		if (nw != fw || nh != fh || !frame || !lastsent) {
 			uint16_t *nf = realloc(frame, (size_t)nw * nh * 2);
 			uint16_t *nl = realloc(lastsent, (size_t)nw * nh * 2);
@@ -632,12 +765,16 @@ static int capture_frame(int *retries)
 				fb_reset_buffers();
 				return -1;
 			}
-			/* a new size: the PC's copy means nothing now,
-			 * every tile differs from the old one */
+			/* a new size: the PC's copy means nothing now.  The
+			 * baseline is only there to compare against (a
+			 * force_all carries the whole frame either way),
+			 * which keeps the white tiles of a light theme
+			 * coming after a game starts or ends */
 			memset(lastsent, 0xff, (size_t)nw * nh * 2);
 			memset(dirty, 0, sizeof(dirty));
 			n_dirty = 0;
 			lasthash_valid = 0;
+			force_all = 1;
 		}
 	}
 	{
@@ -664,9 +801,6 @@ static int capture_frame(int *retries)
 			}
 		}
 	}
-	pagehash = fnv1a(pagebuf, (size_t)want);
-	g_scaled = scaled;
-	memcpy(g_scale, v, sizeof(g_scale));
 	return 0;
 }
 
@@ -678,16 +812,27 @@ static int capture_frame(int *retries)
  * content does not, and the budget accounts for it). */
 static uint8_t rle_scratch[TILE * TILE * 4];
 
+/* the tile at (tx, ty): its size in pixels - smaller in the frame's
+ * right column and bottom row, since the frame is not a multiple of
+ * TILE */
+static void tile_geom(int tx, int ty, int *tw, int *th)
+{
+	int w = fw - tx * TILE, h = fh - ty * TILE;
+
+	*tw = w < TILE ? w : TILE;
+	*th = h < TILE ? h : TILE;
+}
+
 /* the tile at (tx, ty) as runs; 0 = impossible (cannot happen) */
 static size_t rle_tile(int tx, int ty)
 {
-	int tw = fw - tx * TILE < TILE ? fw - tx * TILE : TILE;
-	int th = fh - ty * TILE < TILE ? fh - ty * TILE : TILE;
+	int tw, th;
 	size_t n = 0;
 	uint16_t prev = 0;
 	int run = 0;
 	int y, x;
 
+	tile_geom(tx, ty, &tw, &th);
 	for (y = 0; y < th; y++) {
 		const uint16_t *row = frame + (size_t)(ty * TILE + y) * fw +
 				      tx * TILE;
@@ -719,10 +864,9 @@ static size_t rle_tile(int tx, int ty)
 /* is the tile at (tx, ty) different from the last sent frame? */
 static int tile_differs(int tx, int ty)
 {
-	int tw = fw - tx * TILE < TILE ? fw - tx * TILE : TILE;
-	int th = fh - ty * TILE < TILE ? fh - ty * TILE : TILE;
-	int y;
+	int tw, th, y;
 
+	tile_geom(tx, ty, &tw, &th);
 	for (y = 0; y < th; y++) {
 		const uint16_t *a = frame + (size_t)(ty * TILE + y) * fw +
 				    tx * TILE;
@@ -752,11 +896,11 @@ static void compute_dirty(void)
 /* a sent tile becomes the PC's (and the delta's) new baseline */
 static void tile_mark_sent(int tx, int ty)
 {
-	int tw = fw - tx * TILE < TILE ? fw - tx * TILE : TILE;
-	int th = fh - ty * TILE < TILE ? fh - ty * TILE : TILE;
+	int tw, th;
 	int idx = ty * gw + tx;
 	int y;
 
+	tile_geom(tx, ty, &tw, &th);
 	dirty[idx / 8] &= (uint8_t)~(1u << (idx % 8));
 	for (y = 0; y < th; y++)
 		memcpy(lastsent + (size_t)(ty * TILE + y) * fw + tx * TILE,
@@ -779,11 +923,9 @@ static uint32_t frame_id = 1;	/* increments on every block */
 
 /* the frame-stats window */
 static int sec_changed[STAT_WIN];	/* ticks with a change, per second */
-static long sec_tiles[STAT_WIN];	/* changed tiles, per second */
 static uint32_t stat_blocks[STAT_WIN];	/* blocks sent, per second */
 static int sec_pos;
 static long sec_start = -1;
-static long last_change_ms = -1;	/* the last tick with a change */
 static long dirty_since;		/* tiles changed since the last SHOT
 					 * or FRAME_STATS reply - the PC's
 					 * wait_change reads it */
@@ -791,6 +933,10 @@ static int resync;			/* the stream restarted: send all */
 static uint64_t stat_bytes;		/* frame bytes sent */
 static int paused;			/* under x7-bench right now */
 static int stream_on, stream_fps = DEF_FPS;
+/* a tap's held button and its release's due time: the tick lifts it, so
+ * no command ever sleeps in the event loop */
+static int tap_btn = -1;
+static long tap_due;
 
 static void stats_roll(long now)
 {
@@ -807,14 +953,12 @@ static void stats_roll(long now)
 		return;
 	if (step >= STAT_WIN) {
 		memset(sec_changed, 0, sizeof(sec_changed));
-		memset(sec_tiles, 0, sizeof(sec_tiles));
 		memset(stat_blocks, 0, sizeof(stat_blocks));
 		sec_pos = 0;
 	} else {
 		for (i = 0; i < (int)step; i++) {
 			sec_pos = (sec_pos + 1) % STAT_WIN;
 			sec_changed[sec_pos] = 0;
-			sec_tiles[sec_pos] = 0;
 			stat_blocks[sec_pos] = 0;
 		}
 	}
@@ -825,6 +969,8 @@ static void out_reset(void)
 {
 	out_len = out_pos = 0;
 }
+
+static void drop_client(void);
 
 static int out_grow(size_t need)
 {
@@ -875,9 +1021,23 @@ static int out_send(const void *a, size_t an, const void *b, size_t bn,
 	return 0;
 }
 
+/* anything that cannot be queued drops the client: a slow reader must
+ * not leave a reply silently lost (the queue has its ceiling, and this
+ * is the one place every reply passes) */
+static void out_fail(void)
+{
+	if (cfd < 0)
+		return;
+	logx("the client is too slow: dropped");
+	drop_client();
+}
+
 static void send_msg(const void *payload, size_t n)
 {
-	(void)out_send(payload, n, NULL, 0, NULL, 0);
+	if (cfd < 0)
+		return;
+	if (out_send(payload, n, NULL, 0, NULL, 0) != 0)
+		out_fail();
 }
 
 /* replies are small; LOG has its own builder */
@@ -968,6 +1128,8 @@ static void drop_client(void)
 	 * quiet, and a fresh stream resyncs anyway */
 	stream_on = 0;
 	resync = 0;
+	force_all = 0;
+	tap_btn = -1;
 	out_reset();
 	/* the injection follows the connection, and fails closed first:
 	 * every held button up before the pad goes away */
@@ -976,28 +1138,41 @@ static void drop_client(void)
 	state_write(lfd >= 0 ? "listening" : "off");
 }
 
-/* the frame block for the dirty set (all: a SHOT), within the tick's
- * budget; what does not fit stays dirty for the next tick.  `fid` is
- * this block's frame id (the caller has promised it in JSON already);
- * frame_id advances past it only when the block actually went out.
- * Returns the block's id, or -1 when nothing was sent. */
-static long send_frame_block(int all, size_t budget, uint32_t fid)
-{
-	uint8_t hdr[16];
-	size_t payload = 0, pl_cap;
-	int ntiles = 0, tx, ty;
-	uint8_t *pl;
+/* The tile payload, in a buffer kept between blocks: a frame's worst case
+ * is 1.3 MB and the stream runs 30 times a second, which is churn the
+ * console cannot spare while a game holds it. */
+static uint8_t *plbuf;
+static size_t plbuf_cap;
 
-	if (cfd < 0 || fw <= 0)
+/* gather the dirty set (all: every tile) into the payload, at most
+ * `budget` bytes and MAX_TILES_TICK tiles unless `all`; a tile becomes
+ * the PC's baseline only once it is in the payload.  A whole frame's
+ * worst case fits (a tile's 4-bytes-a-pixel RLE plus its 10-byte
+ * header), so a SHOT never loses its last tiles.  0 ok, -1 no memory. */
+static int gather_block(int all, size_t budget, size_t *pn, int *ptiles)
+{
+	size_t payload = 0, cap;
+	int ntiles = 0, tx, ty;
+
+	*pn = 0;
+	*ptiles = 0;
+	if (fw <= 0 || gw <= 0 || gh <= 0)
 		return -1;
-	pl_cap = (size_t)gw * gh * sizeof(rle_scratch) + 64;
-	pl = malloc(pl_cap);
-	if (!pl)
-		return -1;
+	cap = (size_t)gw * (size_t)gh * (sizeof(rle_scratch) + 10);
+	if (!plbuf || plbuf_cap < cap) {
+		uint8_t *nb = realloc(plbuf, cap);
+
+		if (!nb)
+			return -1;
+		plbuf = nb;
+		plbuf_cap = cap;
+	}
 	for (ty = 0; ty < gh; ty++) {
 		for (tx = 0; tx < gw; tx++) {
 			size_t rn;
 			int idx = ty * gw + tx;
+			int tw, th;
+
 			if (!all && !(dirty[idx / 8] & (1u << (idx % 8))))
 				continue;
 			rn = rle_tile(tx, ty);
@@ -1005,64 +1180,75 @@ static long send_frame_block(int all, size_t budget, uint32_t fid)
 				continue;
 			if (!all && (ntiles >= MAX_TILES_TICK ||
 				     payload + rn + 10 > budget))
-				goto build;	/* the rest waits */
-			if (payload + rn + 10 > pl_cap)
-				goto build;
-			pl[payload++] = (uint8_t)((tx * TILE) >> 8);
-			pl[payload++] = (uint8_t)(tx * TILE);
-			pl[payload++] = (uint8_t)((ty * TILE) >> 8);
-			pl[payload++] = (uint8_t)(ty * TILE);
-			{
-				int tw = fw - tx * TILE < TILE ?
-					 fw - tx * TILE : TILE;
-				int th = fh - ty * TILE < TILE ?
-					 fh - ty * TILE : TILE;
-				pl[payload++] = (uint8_t)(tw >> 8);
-				pl[payload++] = (uint8_t)tw;
-				pl[payload++] = (uint8_t)(th >> 8);
-				pl[payload++] = (uint8_t)th;
-			}
-			pl[payload++] = (uint8_t)(rn >> 8);
-			pl[payload++] = (uint8_t)rn;
-			memcpy(pl + payload, rle_scratch, rn);
+				goto done;	/* the rest waits */
+			if (payload + rn + 10 > cap)
+				goto done;
+			plbuf[payload++] = (uint8_t)((tx * TILE) >> 8);
+			plbuf[payload++] = (uint8_t)(tx * TILE);
+			plbuf[payload++] = (uint8_t)((ty * TILE) >> 8);
+			plbuf[payload++] = (uint8_t)(ty * TILE);
+			tile_geom(tx, ty, &tw, &th);
+			plbuf[payload++] = (uint8_t)(tw >> 8);
+			plbuf[payload++] = (uint8_t)tw;
+			plbuf[payload++] = (uint8_t)(th >> 8);
+			plbuf[payload++] = (uint8_t)th;
+			plbuf[payload++] = (uint8_t)(rn >> 8);
+			plbuf[payload++] = (uint8_t)rn;
+			memcpy(plbuf + payload, rle_scratch, rn);
 			payload += rn;
 			tile_mark_sent(tx, ty);
 			ntiles++;
 		}
 	}
-build:
-	if (ntiles > 0) {
-		uint8_t tag = (uint8_t)'F';
-		memset(hdr, 0, sizeof(hdr));
-		hdr[0] = (uint8_t)(fid >> 24);
-		hdr[1] = (uint8_t)(fid >> 16);
-		hdr[2] = (uint8_t)(fid >> 8);
-		hdr[3] = (uint8_t)fid;
-		hdr[4] = (uint8_t)(fw >> 8);
-		hdr[5] = (uint8_t)fw;
-		hdr[6] = (uint8_t)(fh >> 8);
-		hdr[7] = (uint8_t)fh;
-		hdr[8] = X7R_CODEC_RLE;
-		hdr[9] = (uint8_t)ntiles;
-		hdr[10] = (uint8_t)(payload >> 24);
-		hdr[11] = (uint8_t)(payload >> 16);
-		hdr[12] = (uint8_t)(payload >> 8);
-		hdr[13] = (uint8_t)payload;
-		/* hdr[14..15]: pad, so the fields sit exactly as
-		 * REMOTE-PLAN.md 2 lists them and the tiles start at a
-		 * 16-byte offset either reader agrees on */
-		if (out_send(&tag, 1, hdr, sizeof(hdr), pl, payload) == 0) {
-			frame_id = fid + 1;
-			stat_bytes += 1 + sizeof(hdr) + payload;
-			stats_roll(now_ms());
-			stat_blocks[sec_pos]++;
-			free(pl);
-			return (long)fid;
-		}
+done:
+	*pn = payload;
+	*ptiles = ntiles;
+	return 0;
+}
+
+/* the frame block on the wire: the JSON that promises its id is queued
+ * already, so a block that cannot go out drops the client.  `fid` is
+ * this block's frame id; frame_id advances past it only when the block
+ * actually went out.  Returns the block's id, or -1 when nothing was
+ * sent. */
+static long send_frame_block(int all, size_t budget, uint32_t fid)
+{
+	uint8_t hdr[16];
+	uint8_t tag = (uint8_t)'F';
+	size_t payload;
+	int ntiles;
+
+	if (cfd < 0)
+		return -1;
+	if (gather_block(all, budget, &payload, &ntiles) != 0 || ntiles == 0)
+		return -1;
+	memset(hdr, 0, sizeof(hdr));
+	hdr[0] = (uint8_t)(fid >> 24);
+	hdr[1] = (uint8_t)(fid >> 16);
+	hdr[2] = (uint8_t)(fid >> 8);
+	hdr[3] = (uint8_t)fid;
+	hdr[4] = (uint8_t)(fw >> 8);
+	hdr[5] = (uint8_t)fw;
+	hdr[6] = (uint8_t)(fh >> 8);
+	hdr[7] = (uint8_t)fh;
+	hdr[8] = X7R_CODEC_RLE;
+	hdr[9] = (uint8_t)ntiles;
+	hdr[10] = (uint8_t)(payload >> 24);
+	hdr[11] = (uint8_t)(payload >> 16);
+	hdr[12] = (uint8_t)(payload >> 8);
+	hdr[13] = (uint8_t)payload;
+	/* hdr[14..15]: pad, so the fields sit exactly as REMOTE-PLAN.md 2
+	 * lists them and the tiles start at a 16-byte offset either
+	 * reader agrees on */
+	if (out_send(&tag, 1, hdr, sizeof(hdr), plbuf, payload) != 0) {
 		drop_client();	/* it cannot keep up */
+		return -1;
 	}
-	free(pl);
-	return -1;
+	frame_id = fid + 1;
+	stat_bytes += 1 + sizeof(hdr) + payload;
+	stats_roll(now_ms());
+	stat_blocks[sec_pos]++;
+	return (long)fid;
 }
 
 /* ---------------------------------------------------------- JSON (in) */
@@ -1096,8 +1282,12 @@ static const char *jfind(const char *s, size_t n, const char *key,
 			while (j < n && (s[j] == ' ' || s[j] == '\t' ||
 					 s[j] == '\n' || s[j] == '\r'))
 				j++;
-			if (j >= n || s[j] != ':')
-				return NULL;
+			if (j >= n || s[j] != ':') {
+				/* a value that happens to be the key's
+				 * name: the key is further on, so go on */
+				i = ve + 1;
+				continue;
+			}
 			j++;
 			while (j < n && (s[j] == ' ' || s[j] == '\t' ||
 					 s[j] == '\n' || s[j] == '\r'))
@@ -1226,16 +1416,30 @@ static int jbool(const char *s, size_t n, const char *key, int def)
 	return (vl == 4 && memcmp(v, "true", 4) == 0) || (vl >= 1 && v[0] == '1');
 }
 
-/* a string made safe inside JSON quotes (x7-bench's jesc, in C) */
-static void jesc(char *dst, size_t cap, const char *src)
+/* the bytes of src made safe inside JSON quotes: at most cap bytes of
+ * dst, no NUL, and never half an escape (x7-bench's jesc, in C).  A CR
+ * is dropped - the text round it is line-structured anyway - and \n and
+ * \t keep their short forms, which is what the log has always put on
+ * the wire.  Returns the bytes written. */
+static size_t jesc_buf(char *dst, size_t cap, const char *src, size_t n)
 {
-	size_t o = 0;
+	size_t o = 0, i;
 
-	for (; *src && o + 7 < cap; src++) {
-		unsigned char c = (unsigned char)*src;
+	if (!cap)
+		return 0;
+	for (i = 0; i < n && o + 7 < cap; i++) {
+		unsigned char c = (unsigned char)src[i];
 		if (c == '"' || c == '\\') {
 			dst[o++] = '\\';
 			dst[o++] = (char)c;
+		} else if (c == '\n') {
+			dst[o++] = '\\';
+			dst[o++] = 'n';
+		} else if (c == '\t') {
+			dst[o++] = '\\';
+			dst[o++] = 't';
+		} else if (c == '\r') {
+			/* dropped: a line end round it already */
 		} else if (c < 0x20 || c == 0x7f) {
 			o += (size_t)snprintf(dst + o, cap - o, "\\u%04x", c);
 		} else {
@@ -1243,6 +1447,13 @@ static void jesc(char *dst, size_t cap, const char *src)
 		}
 	}
 	dst[o] = 0;
+	return o;
+}
+
+/* a string made safe inside JSON quotes (x7-bench's jesc, in C) */
+static void jesc(char *dst, size_t cap, const char *src)
+{
+	jesc_buf(dst, cap, src, strlen(src));
 }
 
 /* ------------------------------------------------------------ commands */
@@ -1311,11 +1522,10 @@ static void cmd_shot(void)
 
 	if (cfd < 0)
 		return;
-	if (capture_frame(&retries) != 0) {
+	if (capture_frame(&retries, 1) != 0) {
 		reply_err("nofb");
 		return;
 	}
-	last_change_ms = now_ms();
 	if (g_scaled)
 		n = snprintf(buf, sizeof(buf),
 			     "{\"id\":%ld,\"ok\":true,\"frame\":%u,"
@@ -1332,8 +1542,12 @@ static void cmd_shot(void)
 			     reply_id, (unsigned)fid, fw, fh, retries);
 	if (n > 0 && (size_t)n < sizeof(buf))
 		send_json(buf);
-	/* every tile, no budget; the block carries the promised id */
-	if (send_frame_block(1, 0, fid) < 0 && cfd >= 0)
+	/* every tile, no budget; the block carries the promised id.  The
+	 * PC has the whole frame afterwards, so a resize's force_all is
+	 * done. */
+	if (send_frame_block(1, 0, fid) >= 0)
+		force_all = 0;
+	else if (cfd >= 0)
 		reply_err("nofb");
 	dirty_since = 0;
 }
@@ -1386,12 +1600,20 @@ static void cmd_input(const char *j, size_t n)
 	} else if (strcmp(op, "up") == 0) {
 		down = 0;
 	} else if (strcmp(op, "tap") == 0) {
+		/* down now, up on the tick that finds it due: an answer at
+		 * once, and no sleep inside the event loop */
+		int prev = tap_btn;
+
+		tap_btn = -1;
+		if (prev >= 0)
+			inject_btn(BTNS[prev], 0);	/* the last one's
+							 * release, owed */
 		if (inject_btn(BTNS[bi], 1) != 0) {
 			reply_err("noinject");
 			return;
 		}
-		usleep((useconds_t)ms * 1000);
-		inject_btn(BTNS[bi], 0);
+		tap_btn = bi;
+		tap_due = now_ms() + ms;
 		reply("\"ok\":true");
 		return;
 	} else {
@@ -1539,6 +1761,8 @@ static void cmd_log(const char *j, size_t n)
 	pn = (size_t)snprintf(pre, sizeof(pre), "{\"id\":%ld,\"ok\":true,\"log\":\"",
 			      reply_id);
 	bn = take - start;
+	/* at most six bytes an input byte (\u00xx), the closing
+	 * ",\"v\":1} and the NUL on top */
 	total = pn + bn * 6 + 24;
 	m = malloc(total);
 	if (!m) {
@@ -1547,35 +1771,86 @@ static void cmd_log(const char *j, size_t n)
 		return;
 	}
 	memcpy(m, pre, pn);
-	o = pn;
-	for (i = start; i < take; i++) {
-		unsigned char c = (unsigned char)buf[i];
-		if (c == '"' || c == '\\' || c == '\n' || c == '\t') {
-			m[o++] = '\\';
-			m[o++] = c == '\n' ? 'n' : c == '\t' ? 't' : c;
-		} else if (c == '\r') {
-			/* dropped: the line ends anyway */
-		} else if (c < 0x20 || c == 0x7f) {
-			o += (size_t)snprintf((char *)m + o, total - o,
-					      "\\u%04x", c);
-		} else {
-			m[o++] = (uint8_t)c;
-		}
-	}
+	o = pn + jesc_buf((char *)m + pn, total - pn - 16, buf + start, bn);
 	o += (size_t)snprintf((char *)m + o, total - o, "\",\"v\":1}");
 	send_msg(m, o);
 	free(m);
 	free(buf);
 }
 
+/* a core name from systems.txt: installed when its library is there, or
+ * for pcsx4all when the program is (games.c's emu_installed) */
+static int core_installed(const char *emu, char *path, size_t cap)
+{
+	if (strcmp(emu, "pcsx4all") == 0)
+		return access(P.pcsx4all, X_OK) == 0;
+	if (snprintf(path, cap, "%s/%s_libretro.so", P.libretro, emu) >=
+	    (int)cap)
+		return 0;
+	return access(path, R_OK) == 0;
+}
+
+/* The cores x7-launch gets for a system folder: systems.txt's line for it
+ * (games.c's `sscanf(line, "%31s %159s", folder, emus)`), its emulators in
+ * order, the installed ones only, joined by commas.  The frontend launches
+ * the installed list's first core; a list also lets x7-launch pick the
+ * arcade set's own core, which is how the frontend gets the same answer.
+ * 0 ok into out, -1 no such system, -2 none of its cores is installed. */
+static int core_for_system(const char *folder, char *out, size_t cap)
+{
+	char *buf, *line;
+	size_t len, o = 0;
+	int found = 0;
+
+	if (read_small(P.systems, 65536, &buf, &len) != 0)
+		return -1;
+	out[0] = 0;
+	for (line = buf; line && *line; ) {
+		char *e = strchr(line, '\n');
+		char f[32], emus[160], *tok, *save;
+
+		if (e)
+			*e = 0;
+		if (line[0] != '#' &&
+		    sscanf(line, "%31s %159s", f, emus) == 2 &&
+		    strcmp(f, folder) == 0) {
+			found = 1;
+			for (tok = strtok_r(emus, ",", &save); tok;
+			     tok = strtok_r(NULL, ",", &save)) {
+				char pbuf[512];
+				int n;
+
+				if (!core_installed(tok, pbuf, sizeof(pbuf)))
+					continue;
+				n = snprintf(out + o, cap - o, "%s%s",
+					     o ? "," : "", tok);
+				if (n < 0 || (size_t)n >= cap - o)
+					break;
+				o += (size_t)n;
+			}
+			break;
+		}
+		line = e ? e + 1 : NULL;
+	}
+	free(buf);
+	if (!found)
+		return -1;
+	return o ? 0 : -2;
+}
+
 static void cmd_launch(const char *j, size_t n)
 {
-	char system_[64], rom[256], path[512];
-	char *argv[3];
+	char system_[64], rom[256], path[512], core[256];
+	char *argv[4];
 	pid_t pid;
-	int i, ok = 0;
+	int i, ok = 0, had_info = 0;
 	long deadline;
+	struct stat st0;
 
+	st0.st_ino = 0;
+	st0.st_size = 0;
+	st0.st_mtim.tv_sec = 0;
+	st0.st_mtim.tv_nsec = 0;
 	if (jstr(j, n, "system", system_, sizeof(system_)) < 0 ||
 	    jstr(j, n, "rom", rom, sizeof(rom)) < 0) {
 		reply_err("badlaunch");
@@ -1613,9 +1888,27 @@ static void cmd_launch(const char *j, size_t n)
 		reply_err("nolauncher");
 		return;
 	}
+	/* x7-launch takes the emulator first and the file second
+	 * (launch.c's `execl(LAUNCH, LAUNCH, emu, file, NULL)`); the
+	 * system the PC names is a folder, so its cores come from
+	 * systems.txt as the frontend reads them */
+	switch (core_for_system(system_, core, sizeof(core))) {
+	case 0:
+		break;
+	case -2:
+		reply_err("nocore");
+		return;
+	default:
+		reply_err("badsystem");
+		return;
+	}
 	snprintf(path, sizeof(path), "%s/%s/%s", P.roms, system_, rom);
 	strncpy(last_launch, path, sizeof(last_launch) - 1);
 	last_launch[sizeof(last_launch) - 1] = 0;
+	/* what /run/x7-emu.info says now: a game that is already running
+	 * left one, and that must not read as this launch's success */
+	if (stat(P.emu_info, &st0) == 0)
+		had_info = 1;
 	pid = fork();
 	if (pid < 0) {
 		reply_err("fork");
@@ -1623,8 +1916,9 @@ static void cmd_launch(const char *j, size_t n)
 	}
 	if (pid == 0) {
 		argv[0] = (char *)P.launch;
-		argv[1] = path;
-		argv[2] = NULL;
+		argv[1] = core;
+		argv[2] = path;
+		argv[3] = NULL;
 		execv(P.launch, argv);
 		_exit(127);
 	}
@@ -1635,10 +1929,15 @@ static void cmd_launch(const char *j, size_t n)
 	 * LAUNCH_WAIT seconds */
 	deadline = now_ms() + LAUNCH_WAIT * 1000;
 	for (;;) {
+		struct stat st1;
 		int st;
 		pid_t r = waitpid(pid, &st, WNOHANG);
 
-		if (access(P.emu_info, F_OK) == 0) {
+		if (stat(P.emu_info, &st1) == 0 &&
+		    (!had_info || st1.st_ino != st0.st_ino ||
+		     st1.st_size != st0.st_size ||
+		     st1.st_mtim.tv_sec != st0.st_mtim.tv_sec ||
+		     st1.st_mtim.tv_nsec != st0.st_mtim.tv_nsec)) {
 			ok = 1;
 			break;
 		}
@@ -1650,6 +1949,8 @@ static void cmd_launch(const char *j, size_t n)
 			launch_pid = -1;
 			break;
 		}
+		if (g_quit)
+			break;		/* a stop does not wait for a game */
 		if (now_ms() > deadline)
 			break;
 		usleep(100000);
@@ -1792,7 +2093,10 @@ static int listen_open(void)
 		strncpy(ip, X7R_BIND_ADDR, sizeof(ip) - 1);
 		ip[sizeof(ip) - 1] = 0;
 	}
-	fd = socket(AF_INET, SOCK_STREAM, 0);
+	/* close-on-exec: a launched game keeps neither the port (a
+	 * restarted daemon could not bind) nor the session (the gate
+	 * could not end it) */
+	fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
 	if (fd < 0)
 		return -1;
 	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
@@ -1813,7 +2117,8 @@ static int listen_open(void)
 
 static void accept_client(void)
 {
-	int fd = accept(lfd, NULL, NULL);
+	/* close-on-exec, so the game x7-launch starts holds no session */
+	int fd = accept4(lfd, NULL, NULL, SOCK_CLOEXEC);
 	struct sockaddr_in sa;
 	socklen_t sl = sizeof(sa);
 	char ip[INET_ADDRSTRLEN] = "";
@@ -1842,23 +2147,30 @@ static void accept_client(void)
 	out_reset();
 	connect_ms = now_ms();
 	/* the banner is a line, not a message: no length prefix, the PC
-	 * reads a line and only then starts framing */
-	if (write(cfd, X7R_BANNER, strlen(X7R_BANNER)) < 0)
-		drop_client();
-	out_flush();
+	 * reads a line and only then starts framing.  No session without
+	 * it: publishing one would leave "connected" with nobody there
+	 * and the pad open with nobody to release it (drop_client says
+	 * listening or off, and owns the pad's teardown). */
 	{
-		char st[80];
-		snprintf(st, sizeof(st), "connected");
-		state_write(st);
+		size_t bn = strlen(X7R_BANNER);
+		ssize_t w;
+
+		do
+			w = write(cfd, X7R_BANNER, bn);
+		while (w < 0 && errno == EINTR);
+		if (w != (ssize_t)bn) {
+			drop_client();
+			return;
+		}
 	}
+	out_flush();
+	state_write("connected");
 	/* the pad lives exactly as long as the connection */
 	if (inject_open() != 0)
 		logx("the remote pad is not up (INPUT will refuse)");
 }
 
 /* ------------------------------------------------------------- signals */
-static volatile sig_atomic_t g_wake, g_quit, g_chld;
-
 static void on_wake(int s) { (void)s; g_wake = 1; }
 static void on_quit(int s) { (void)s; g_quit = 1; }
 static void on_chld(int s) { (void)s; g_chld = 1; }
@@ -1886,6 +2198,11 @@ static void client_tick(void)
 	int retries;
 
 	stats_roll(now);
+	if (tap_btn >= 0 && now >= tap_due) {
+		/* the tap's release, owed since the command answered */
+		inject_btn(BTNS[tap_btn], 0);
+		tap_btn = -1;
+	}
 	if (pnow != paused) {
 		paused = pnow;
 		send_json(paused ? "{\"event\":\"paused\"}"
@@ -1894,30 +2211,33 @@ static void client_tick(void)
 	if (paused)
 		return;		/* nothing of the stream runs against a
 				 * timed run - not even the page hash */
-	if (capture_frame(&retries) != 0)
+	if (resync) {
+		/* the stream is starting: the PC's copy means nothing,
+		 * every tile goes out (a memset of the baseline could not
+		 * say that - an all-white tile equals 0xff already) */
+		resync = 0;
+		force_all = 1;
+	}
+	if (capture_frame(&retries, 0) != 0)
 		return;
-	if (pagehash == lasthash && lasthash_valid && n_dirty == 0 && !resync)
+	if (pagehash == lasthash && lasthash_valid && n_dirty == 0 &&
+	    !force_all)
 		return;		/* idle skip: one hash, no compare (a
 				 * resync still goes out) */
 	lasthash = pagehash;
 	lasthash_valid = 1;
-	if (resync) {
-		/* the stream is starting: the PC's copy means nothing,
-		 * every tile goes out */
-		resync = 0;
-		if (lastsent && fw > 0)
-			memset(lastsent, 0xff, (size_t)fw * fh * 2);
-	}
 	compute_dirty();
 	if (n_dirty > 0) {
-		last_change_ms = now;
 		dirty_since += n_dirty;
 		sec_changed[sec_pos]++;
-		sec_tiles[sec_pos] += n_dirty;
 	}
 	if (stream_on) {
-		if (n_dirty > 0)
+		if (force_all) {
+			force_all = 0;
+			send_frame_block(1, 0, frame_id);
+		} else if (n_dirty > 0) {
 			send_frame_block(0, TICK_BYTES, frame_id);
+		}
 	} else if (lastsent && fw > 0) {
 		/* nothing sends while the stream is off, so the change
 		 * is taken as seen: otherwise the same tiles would
@@ -1926,15 +2246,37 @@ static void client_tick(void)
 		memcpy(lastsent, frame, (size_t)fw * fh * 2);
 		memset(dirty, 0, sizeof(dirty));
 		n_dirty = 0;
+		force_all = 0;	/* a fresh stream resyncs anyway */
 	}
 }
 
 /* --------------------------------------------------------------- main */
-int main(void)
+/* `x7-remoted --gate <devopts> <security>`: the two gate readings and
+ * nothing else, on stdout, for the readers' truth-table test that keeps
+ * the shell scripts and this daemon equal (tests/remote/test_gate.sh).
+ * The paths given win over the test hooks' env, so one binary answers
+ * for any pair of files. */
+static int gate_report(const char *devopts, const char *security)
+{
+	P.devopts = devopts;
+	P.security = security;
+	printf("usb_shell=%d child=%d\n", devopts_on() ? 1 : 0,
+	       child_mode() ? 1 : 0);
+	return 0;
+}
+
+int main(int argc, char **argv)
 {
 	long last_gate = -1;
 
 	paths_from_env();
+	if (argc == 4 && strcmp(argv[1], "--gate") == 0)
+		return gate_report(argv[2], argv[3]);
+	if (argc > 1) {
+		fprintf(stderr, "usage: x7-remoted "
+			"[--gate <devopts-file> <security-file>]\n");
+		return 2;
+	}
 	/* staying out of the way: nice 19 with SCHED_BATCH, so an
 	 * emulator at normal priority always wins the CPU */
 	if (setpriority(PRIO_PROCESS, 0, 19) != 0)
@@ -2009,10 +2351,23 @@ int main(void)
 		}
 		if (timeout < 1)
 			timeout = 1;
-		rc = poll(pf, (nfds_t)np, (int)timeout);
-		if (rc < 0 && errno != EINTR) {
-			logx("poll failed");
-			break;
+		if (np == 0) {
+			/* the gate is off and nobody is connected: poll()
+			 * with no descriptors returns at once, so a poll
+			 * here would spin a core.  Sleep the timeout, and
+			 * a signal cuts it short */
+			struct timespec ts;
+
+			ts.tv_sec = timeout / 1000;
+			ts.tv_nsec = (timeout % 1000) * 1000000L;
+			nanosleep(&ts, NULL);
+			rc = 0;
+		} else {
+			rc = poll(pf, (nfds_t)np, (int)timeout);
+			if (rc < 0 && errno != EINTR) {
+				logx("poll failed");
+				break;
+			}
 		}
 		now = now_ms();
 		if (rc > 0) {
@@ -2033,12 +2388,6 @@ int main(void)
 		}
 		if (cfd < 0)
 			continue;
-		if (out_len > MAX_OUT_BUF) {
-			/* the PC reads slower than the stream: drop it
-			 * rather than grow without end */
-			drop_client();
-			continue;
-		}
 		if (!got_msg && now - connect_ms > HELLO_GRACE * 1000) {
 			drop_client();	/* a PC that never speaks */
 			continue;

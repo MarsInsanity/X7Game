@@ -45,6 +45,13 @@
 #define RELEASE_WAIT_MS	300		/* a release lets what plays end, at
 					   most this long (the cartridge's
 					   click before the game) */
+#define WRITE_WAIT_MS	100		/* a period's wait for the card's room,
+					   at most: then the thread looks at
+					   quit again */
+#define JOIN_WAIT_MS	600		/* the release's own bound on the
+					   writer: a driver that never returns
+					   from the write is left behind, not
+					   waited for */
 #define DISPLAY_STATE	"/run/x7-display.state"
 
 /* ------------------------------------------------------------ the table */
@@ -647,7 +654,9 @@ static void card_turn(void)
  *
  * The thread asks for real-time priority (SCHED_FIFO, low): the frame
  * loop's heaviest frames (the launch's stage) must not keep it from
- * writing in time. It sleeps in the card's write between periods.
+ * writing in time. It waits for the card's room between periods, a little
+ * at a time (WRITE_WAIT_MS), so that a wedge in the driver cannot hold it
+ * for ever: sfx_release() stops it, and the game waits for that.
  *
  * The log, once each: the open (or why it failed), the format the card
  * took and the pre-roll assumed, a refused priority, a failed write; and
@@ -656,7 +665,15 @@ static void card_turn(void)
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static pthread_t thread;
-static int thread_on, quit;
+static int thread_on;
+/* the writer is done (sfx_release() waits for this, with a bound, not for
+ * the thread: pthread_join() has none) */
+static pthread_mutex_t done_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t done_cv = PTHREAD_COND_INITIALIZER;
+static int thread_done;
+/* read by the thread's bounded write without mu (it must see the release's
+ * stop even while the card has no room) */
+static volatile int quit;
 static int fd = -1, card_rate = 44100;
 static unsigned long period, buffer;
 static int open_err;		/* the errno of the open last said */
@@ -778,7 +795,7 @@ static int card_open(int pms)
 {
 	static const int rates[] = { 44100, 48000 }, chans[] = { 2, 1 };
 	const char *dev = getenv("X7FE_PCM");
-	int r, c, exact, fl;
+	int r, c, exact;
 
 	dev = dev ? dev : "/dev/snd/pcmC0D0p";
 	fd = open(dev, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
@@ -792,10 +809,9 @@ static int card_open(int pms)
 	if (open_err)
 		fprintf(stderr, "x7-frontend: sfx: %s opens again\n", dev);
 	open_err = 0;
-	/* writes wait for room (the thread's), the open did not */
-	fl = fcntl(fd, F_GETFL);
-	if (fl >= 0)
-		fcntl(fd, F_SETFL, fl & ~O_NONBLOCK);
+	/* not waiting for room in the write either: card_write() polls for
+	 * it, a little at a time, so that the thread can stop (a card that
+	 * is wedged must not keep a game from starting) */
 	for (exact = 1; exact >= 0; exact--)
 		for (c = 0; c < N(chans); c++)
 			for (r = 0; r < N(rates); r++) {
@@ -834,17 +850,34 @@ static void card_close(void)
 }
 
 /* a period to the card: 0 written, 1 an underrun (the card ran dry and
- * stopped: it is started again, with a pre-roll), -1 failed */
+ * stopped: it is started again, with a pre-roll), -1 failed, 2 no room
+ * within WRITE_WAIT_MS (the caller looks at quit and comes back).
+ *
+ * The card's fd is non-blocking: a blocking write ioctl does not return
+ * while the card has no room, so nothing would ever look at quit again (a
+ * wedged driver held the release, and with it the game's start, for ever).
+ * A little room is waited for at a time, and only for so long */
 static int card_write(const int16_t *buf, unsigned long frames)
 {
 	struct snd_xferi x;
+	struct pollfd p = { .fd = fd, .events = POLLOUT };
+	long long end = mono_ms() + WRITE_WAIT_MS;
 
-	memset(&x, 0, sizeof(x));
-	x.buf = (void *)buf;
-	x.frames = frames;
-	if (!ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x))
-		return 0;
-	return errno == EPIPE || errno == EBADFD ? 1 : -1;
+	for (;;) {
+		memset(&x, 0, sizeof(x));
+		x.buf = (void *)buf;
+		x.frames = frames;
+		if (!ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x))
+			return 0;
+		if (errno == EPIPE || errno == EBADFD)
+			return 1;
+		if (errno != EAGAIN && errno != EINTR && errno != EWOULDBLOCK)
+			return -1;
+		if (quit || mono_ms() >= end)
+			return 2;
+		p.revents = 0;
+		poll(&p, 1, 10);
+	}
 }
 
 /* a playing stretch ends: said for the first one and those that had
@@ -922,7 +955,12 @@ static void *player(void *arg)
 		pthread_mutex_unlock(&mu);
 		rc = card_write(buf, period);
 		pthread_mutex_lock(&mu);
-		if (rc > 0) {
+		if (rc == 2) {
+			/* the card had no room for a while: not an
+			 * underrun (it never took the period), and not a
+			 * reason to spin - the top of the loop looks at
+			 * quit, then one more period is tried */
+		} else if (rc > 0) {
 			xruns++;
 			running = 0;
 		} else if (rc < 0) {
@@ -940,6 +978,11 @@ static void *player(void *arg)
 	if (fd >= 0)
 		stretch_end(since, cpu0, xruns);	/* sfx_release() closes */
 	pthread_mutex_unlock(&mu);
+	/* it is out of the loop: whatever it was in, it is done now */
+	pthread_mutex_lock(&done_mu);
+	thread_done = 1;
+	pthread_cond_broadcast(&done_cv);
+	pthread_mutex_unlock(&done_mu);
 	return NULL;
 }
 
@@ -953,6 +996,9 @@ static int card_start(const struct clip *c, int gain, int replace)
 		int err;
 
 		quit = 0;
+		pthread_mutex_lock(&done_mu);
+		thread_done = 0;
+		pthread_mutex_unlock(&done_mu);
 		pthread_attr_init(&at);
 		pthread_attr_setinheritsched(&at, PTHREAD_EXPLICIT_SCHED);
 		pthread_attr_setschedpolicy(&at, SCHED_FIFO);
@@ -1014,7 +1060,41 @@ void sfx_release(void)
 	preroll = 0;
 	pthread_cond_signal(&cv);
 	pthread_mutex_unlock(&mu);
-	pthread_join(thread, NULL);
+	/* The writer sees quit within one write's wait (WRITE_WAIT_MS), so
+	 * waiting for it to be done is bounded too - but not by
+	 * pthread_join(), which has no bound at all: a driver that never
+	 * returns from the write ioctl would keep the frontend from starting
+	 * the game. After JOIN_WAIT_MS the thread is left where it is, with
+	 * the card's fd (closing it here would pull it out from under the
+	 * thread); the game's exec takes the process, and the fd with it, and
+	 * a frontend that goes on has no card of its own to give back */
+	{
+		struct timespec ts;
+		int done;
+
+		clock_gettime(CLOCK_REALTIME, &ts);
+		ts.tv_sec += JOIN_WAIT_MS / 1000;
+		ts.tv_nsec += (long)(JOIN_WAIT_MS % 1000) * 1000000L;
+		if (ts.tv_nsec >= 1000000000L) {
+			ts.tv_sec++;
+			ts.tv_nsec -= 1000000000L;
+		}
+		pthread_mutex_lock(&done_mu);
+		while (!thread_done) {
+			/* ETIMEDOUT, or nothing left to wait with */
+			if (pthread_cond_timedwait(&done_cv, &done_mu, &ts))
+				break;
+		}
+		done = thread_done;
+		pthread_mutex_unlock(&done_mu);
+		if (!done) {
+			fprintf(stderr, "x7-frontend: sfx: the sound thread did "
+				"not stop in %d ms (the card's driver): left "
+				"to it\n", JOIN_WAIT_MS);
+			return;
+		}
+	}
+	pthread_join(thread, NULL);	/* done: this is at once */
 	thread_on = 0;
 	card_close();
 }

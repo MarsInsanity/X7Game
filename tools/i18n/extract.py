@@ -94,8 +94,9 @@ SINKS = {
 # "letters" and are excluded; their contents are physical buttons anyway.
 ARRAY_RE = re.compile(r'(?:static\s+)?const\s+char\s*\*\s*const\s+(\w+)\s*'
                       r'(?:\[\s*[^\]]*\])?(?:\s*\[\s*[^\]]*\])?\s*=\s*\{')
-# Arrays that are not UI text (file/media extensions, an ignore list).
-ARRAY_DENY = {'skip', 'sv', 'tr', 'pri'}
+# Arrays that are not UI text (file/media extensions, an ignore list,
+# the process names the launcher matches on).
+ARRAY_DENY = {'skip', 'sv', 'tr', 'pri', 'emu_names', 'box_names'}
 
 # Strings that are never translated.  Every pattern is matched against
 # the decoded literal with re.fullmatch().

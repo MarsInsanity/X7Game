@@ -15,14 +15,20 @@ rc=0
 
 rm -rf "$WORK"
 mkdir -p "$ROOT"
+# S00x7boot's /boot marker: the console build fails closed without it, so
+# the tests start from a mounted boot partition (test_boot_unmounted()
+# overwrites it and puts "ok" back)
+echo ok >"$ROOT/boot.state"
 
 FILE_DEF="\"$ROOT/security\""
 USAGE_DEF="\"$ROOT/playtime\""
+BOOT_DEF="\"$ROOT/boot.state\""
 SAN="-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
 
 echo "== host build (ASan + UBSan) =="
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 $SAN \
 	-I"$SRC" -DSEC_FILE="$FILE_DEF" -DSEC_USAGE_FILE="$USAGE_DEF" \
+	-DSEC_BOOT_STATE="$BOOT_DEF" \
 	-DWORKDIR="\"$ROOT\"" \
 	-o "$WORK/test" "$HERE/test_security.c" "$SRC/security.c"; then
 	:

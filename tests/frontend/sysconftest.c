@@ -3,7 +3,8 @@
  * refusals (a file that could not be read whole, a bad key or value, a
  * card that says no), and no temp file left behind.
  *
- * Built with -fsanitize=address,undefined against sysconf.c; path_of() is
+ * Built with -fsanitize=address,undefined against sysconf.c and the
+ * shared writer it saves through (cfgwrite.c, both included); path_of() is
  * stubbed: every absolute path goes under $X7FE_ROOT. */
 #include <dirent.h>
 #include <stdio.h>
@@ -13,6 +14,7 @@
 #include <unistd.h>
 
 #include "sysconf.c"
+#include "cfgwrite.c"
 
 void path_of(char *dst, size_t n, const char *path)
 {
@@ -351,6 +353,22 @@ int main(void)
 	rmdir(tmp);
 	ck("then it works again", sysconf_set("a", "9") == 0 &&
 				   is("a=9\nb=2\n"));
+
+	/* a rename that cannot replace the file: the temp file is made and
+	 * written, then the file it should replace turns out to be a
+	 * directory. The temp file goes, the directory stays, and the value
+	 * in memory is the old one again */
+	PUTS("a=1\nb=2\n");
+	sysconf_init();
+	unlink(cfg);
+	mkdir(cfg, 0755);
+	ck("a failed rename reports -1", sysconf_set("a", "9") == -1);
+	ck("a failed rename: the value is the old one again",
+	   sysconf_get_int("a", 0) == 1);
+	ck("a failed rename leaves no temp file", stat(tmp, &st) != 0);
+	rmdir(cfg);
+	ck("after the failed rename, the write works",
+	   sysconf_set("a", "9") == 0 && is("a=9\nb=2\n"));
 
 	/* a burst of changes (a held D-pad going round a choice): the first
 	 * is written at once, the rest once they stop for SC_SETTLE_MS */

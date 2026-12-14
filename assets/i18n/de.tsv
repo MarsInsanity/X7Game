@@ -693,3 +693,7 @@ tries left: %d	Versuche übrig: %d
 Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Nur die Spieldatei, seine CD-Titel und sein Bild werden aus X7DATA entfernt; der Ordner und die anderen Spiele bleiben erhalten.
 The folder "%s" and everything in it are removed from X7DATA.	Der Ordner "%s" und alles darin werden aus X7DATA entfernt.
 Too many games to list in %s	Zu viele Spiele in %s zum Auflisten
+Could not save (quick save)	Konnte nicht speichern (Schnellspeichern)
+Could not save to slot %d	Konnte nicht in Slot %d speichern
+Saved (quick save)	Gespeichert (Schnellspeichern)
+Saved to slot %d	Gespeichert in Slot %d

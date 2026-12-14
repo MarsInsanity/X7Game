@@ -3,160 +3,28 @@
  * scene - loading a .x7s system file and the animation state, an exact
  * port of tools/models/scene.py (System.state, _smooth, _lerp_pose).
  *
- * The file is read whole into memory and parsed with memcpy (MIPS: no
- * unaligned loads). Counts and indices are validated; a bad file is
- * rejected.
+ * The file is read whole (binreader.c, with a ceiling on its size) and
+ * parsed by the shared checked reader; the mesh record is bin_mesh().
+ * Counts and indices are validated; a bad file is rejected.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
+#include "binreader.h"
 #include "scene.h"
 
 #define X7S_MAX_VERTS	65536
 #define X7S_MAX_TRIS	131072
+/* the largest valid file: two meshes of those limits, plus the parts,
+ * the path and the steps (about 11 MiB) */
+#define X7S_MAX_FILE	(16u << 20)
+#define X7S_MIN_FILE	64	/* smaller than any header and one mesh */
 
-struct reader {
-	const uint8_t *p;
-	const uint8_t *end;
-	int err;
-};
-
-static void r_init(struct reader *r, const void *buf, size_t len)
+static int mesh_load(struct bin_reader *r, struct x7_mesh *m)
 {
-	r->p = buf;
-	r->end = (const uint8_t *)buf + len;
-	r->err = 0;
-}
-
-static uint32_t r_u32(struct reader *r)
-{
-	uint32_t v;
-
-	if (r->p + 4 > r->end) {
-		r->err = 1;
-		return 0;
-	}
-	memcpy(&v, r->p, 4);
-	r->p += 4;
-	return v;
-}
-
-static int r_i32(struct reader *r)
-{
-	uint32_t v = r_u32(r);
-	int32_t s;
-
-	memcpy(&s, &v, 4);
-	return s;
-}
-
-static float r_f32(struct reader *r)
-{
-	uint32_t v = r_u32(r);
-	float f;
-
-	memcpy(&f, &v, 4);
-	return f;
-}
-
-static uint16_t r_u16(struct reader *r)
-{
-	uint16_t v;
-
-	if (r->p + 2 > r->end) {
-		r->err = 1;
-		return 0;
-	}
-	memcpy(&v, r->p, 2);
-	r->p += 2;
-	return v;
-}
-
-static void r_bytes(struct reader *r, void *dst, size_t n)
-{
-	if (r->p + n > r->end) {
-		r->err = 1;
-		return;
-	}
-	memcpy(dst, r->p, n);
-	r->p += n;
-}
-
-static int mesh_load(struct reader *r, struct x7_mesh *m)
-{
-	uint32_t nverts = r_u32(r), ntris = r_u32(r);
-
-	m->aspect = r_f32(r);
-	m->fallback = r_u16(r);
-	(void)r_u16(r);		/* pad */
-	if (r->err || nverts > X7S_MAX_VERTS || ntris > X7S_MAX_TRIS)
-		return -1;
-	m->nverts = nverts;
-	m->ntris = ntris;
-	if (nverts) {
-		m->v = calloc(nverts, sizeof(*m->v));
-		if (!m->v)
-			return -1;
-		for (int i = 0; i < (int)nverts; i++) {
-			m->v[i].p[0] = r_f32(r);
-			m->v[i].p[1] = r_f32(r);
-			m->v[i].p[2] = r_f32(r);
-			uint8_t part = 0, pad[3];
-
-			r_bytes(r, &part, 1);
-			r_bytes(r, pad, 3);
-			m->v[i].part = part;
-		}
-	}
-	if (ntris) {
-		m->t = calloc(ntris, sizeof(*m->t));
-		if (!m->t)
-			return -1;
-		for (int i = 0; i < (int)ntris; i++) {
-			m->t[i].a = r_u16(r);
-			m->t[i].b = r_u16(r);
-			m->t[i].c = r_u16(r);
-			m->t[i].color = r_u16(r);
-			uint8_t flags = 0, pad[3] = { 0, 0, 0 };
-
-			/* kept whole: the X7_TRI_* bits (scene.h). The first
-			 * byte after them is the triangle's group (settings
-			 * models; 0 in every other file, whose padding is
-			 * zero) */
-			r_bytes(r, &flags, 1);
-			r_bytes(r, pad, 3);
-			m->t[i].flags = flags;
-			m->t[i].group = pad[0];
-			/* the glass shell, recoloured by x7s_shell() */
-			m->t[i].glass0 = (flags & X7_TRI_GLASS) != 0;
-			m->nshell += m->t[i].glass0;
-			for (int k = 0; k < 6; k++)
-				m->t[i].uv[k] = r_f32(r);
-		}
-	}
-	if (r->err)
-		return -1;
-	for (int i = 0; i < (int)ntris; i++)
-		if (m->t[i].a >= (uint16_t)nverts || m->t[i].b >= (uint16_t)nverts ||
-		    m->t[i].c >= (uint16_t)nverts)
-			return -1;
-	/* bounding box */
-	m->bmin[0] = m->bmin[1] = m->bmin[2] = 1e30f;
-	m->bmax[0] = m->bmax[1] = m->bmax[2] = -1e30f;
-	for (int i = 0; i < m->nverts; i++)
-		for (int k = 0; k < 3; k++) {
-			if (m->v[i].p[k] < m->bmin[k])
-				m->bmin[k] = m->v[i].p[k];
-			if (m->v[i].p[k] > m->bmax[k])
-				m->bmax[k] = m->v[i].p[k];
-		}
-	if (m->nverts == 0) {
-		m->bmin[0] = m->bmin[1] = m->bmin[2] = 0;
-		m->bmax[0] = m->bmax[1] = m->bmax[2] = 0;
-	}
-	return 0;
+	return bin_mesh(r, m, X7S_MAX_VERTS, X7S_MAX_TRIS, 1);
 }
 
 void x7s_shell(struct x7_mesh *m, uint16_t c, int opacity8)
@@ -182,72 +50,59 @@ void x7s_shell(struct x7_mesh *m, uint16_t c, int opacity8)
 
 int x7s_load(const char *path, struct x7_system *s)
 {
-	struct reader r;
-	FILE *f;
-	long len;
+	struct bin_reader r;
+	size_t len;
 	uint8_t *buf;
 	uint32_t magic, version, nparts, npath, nsteps, i;
 
 	memset(s, 0, sizeof(*s));
-	f = fopen(path, "rb");
-	if (!f)
+	buf = bin_whole_file(path, X7S_MAX_FILE, &len);
+	if (!buf)
 		return -1;
-	fseek(f, 0, SEEK_END);
-	len = ftell(f);
-	fseek(f, 0, SEEK_SET);
-	if (len < 64) {
-		fclose(f);
-		return -1;
-	}
-	buf = malloc(len);
-	if (!buf) {
-		fclose(f);
-		return -1;
-	}
-	if (fread(buf, 1, (size_t)len, f) != (size_t)len) {
+	if (len < X7S_MIN_FILE) {
 		free(buf);
-		fclose(f);
 		return -1;
 	}
-	fclose(f);
-	r_init(&r, buf, len);
+	bin_init(&r, buf, len);
 
-	magic = r_u32(&r);
-	version = r_u32(&r);
-	if (r.err || magic != 0x31533758 /* "X7S1" little-endian */ || version != 1) {
+	magic = bin_u32(&r);
+	version = bin_u32(&r);
+	if (bin_err(&r) || magic != 0x31533758 /* "X7S1" little-endian */ ||
+	    version != 1) {
 		free(buf);
 		return -1;
 	}
-	s->view_yaw = r_f32(&r);
-	s->view_pitch = r_f32(&r);
-	nparts = r_u32(&r);
-	if (r.err || nparts > 8) {
+	s->view_yaw = bin_f32(&r);
+	s->view_pitch = bin_f32(&r);
+	nparts = bin_u32(&r);
+	if (bin_err(&r) || nparts > 8) {
 		free(buf);
 		return -1;
 	}
 	s->nparts = nparts;
 	for (i = 0; i < nparts; i++) {
 		struct x7_part *p = &s->part[i];
+		uint32_t kind;
 
-		r_bytes(&r, p->name, 16);
+		bin_bytes(&r, p->name, 16);
 		p->name[15] = 0;
-		uint32_t kind = r_u32(&r);
+		kind = bin_u32(&r);
 
-		if (r.err || kind > X7_PART_KIND_SLIDE) {
+		if (bin_err(&r) || kind > X7_PART_KIND_SLIDE) {
 			free(buf);
 			return -1;
 		}
 		p->kind = kind;
 		for (int k = 0; k < 3; k++)
-			p->pivot[k] = r_f32(&r);
+			p->pivot[k] = bin_f32(&r);
 		for (int k = 0; k < 3; k++)
-			p->axis[k] = r_f32(&r);
-		p->angle = r_f32(&r);
+			p->axis[k] = bin_f32(&r);
+		p->angle = bin_f32(&r);
 		for (int k = 0; k < 3; k++)
-			p->slide[k] = r_f32(&r);
+			p->slide[k] = bin_f32(&r);
 	}
-	npath = r_u32(&r);
-	if (r.err || npath > 8) {
+	npath = bin_u32(&r);
+	if (bin_err(&r) || npath > 8) {
 		free(buf);
 		return -1;
 	}
@@ -256,12 +111,12 @@ int x7s_load(const char *path, struct x7_system *s)
 		struct x7_pose *po = &s->path[i];
 
 		for (int k = 0; k < 3; k++)
-			po->pos[k] = r_f32(&r);
+			po->pos[k] = bin_f32(&r);
 		for (int k = 0; k < 3; k++)
-			po->rot[k] = r_f32(&r);
+			po->rot[k] = bin_f32(&r);
 	}
-	nsteps = r_u32(&r);
-	if (r.err || nsteps > 8) {
+	nsteps = bin_u32(&r);
+	if (bin_err(&r) || nsteps > 8) {
 		free(buf);
 		return -1;
 	}
@@ -270,12 +125,12 @@ int x7s_load(const char *path, struct x7_system *s)
 	for (i = 0; i < nsteps; i++) {
 		struct x7_step *st = &s->step[i];
 
-		st->time = r_f32(&r);
-		st->ma = r_i32(&r);
-		st->mb = r_i32(&r);
-		st->open = r_u32(&r);
-		st->close = r_u32(&r);
-		if (r.err) {
+		st->time = bin_f32(&r);
+		st->ma = bin_i32(&r);
+		st->mb = bin_i32(&r);
+		st->open = bin_u32(&r);
+		st->close = bin_u32(&r);
+		if (bin_err(&r)) {
 			free(buf);
 			return -1;
 		}
@@ -299,7 +154,8 @@ int x7s_load(const char *path, struct x7_system *s)
 		free(buf);
 		return -1;
 	}
-	if (mesh_load(&r, &s->console) || mesh_load(&r, &s->media) || r.err) {
+	if (mesh_load(&r, &s->console) || mesh_load(&r, &s->media) ||
+	    bin_err(&r)) {
 		x7s_free(s);
 		free(buf);
 		return -1;

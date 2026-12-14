@@ -12,6 +12,17 @@
 # still runs then is SIGKILLed, group and all: rcK goes on to unmount
 # X7DATA, and a game or app that ignores SIGTERM would go on writing to a
 # file system that is gone or read-only.
+#
+# Last, the frontend itself. BusyBox init runs rcK as its shutdown action
+# and only signals the respawned services after rcK has finished - so the
+# frontend's own SIGTERM, and the exit flush it triggers, come after
+# S05x7data unmounted or made read-only X7DATA and S00x7boot unmounted
+# /boot. Its pending writes are on exactly those two: the settings
+# (/share/system/x7-settings.cfg, a change still settling for 600 ms) and
+# the play time (/boot/x7game/playtime, up to 30 s since the last write).
+# Stopped here, while both cards are still mounted, it flushes them. After
+# the games above, so it does not pass a second SIGTERM to a game that is
+# already on its way out.
 test "$1" = stop || exit 0
 EMUS="retroarch pcsx4all"
 pids=$(pidof $EMUS)
@@ -20,56 +31,79 @@ test -f /run/x7-app.pid && read -r app < /run/x7-app.pid
 case "$app" in
 ''|*[!0-9]*) app= ;;
 esac
-# only a live x7-sandbox (it stays as the parent of every user app, root
-# or not; the file can outlive a crash, and the number can belong to
-# another process by now)
+test "$app" -gt 1 2>/dev/null || app=
+# a live x7-sandbox (it stays as the parent of every user app, root or
+# not), or the app's own process under /share/apps (x7-sandbox writes the
+# child's pid there when x7-launch was a process group leader, and its
+# child leads the app's session: the same signals reach the same app).
+# The file can outlive a crash, and the number can belong to another
+# process by now: only those two cmdlines count. This is x7-launch's
+# app_running and x7-hwmon's app_pid_live (x7-launch: "THE rule for
+# reading the file").
 if test -n "$app"; then
 	first=$(tr '\0' '\n' < "/proc/$app/cmdline" 2>/dev/null | head -n 1)
 	case "$first" in
-	*/x7-sandbox) ;;
+	*/x7-sandbox|/share/apps/*) ;;
 	*) app= ;;
 	esac
 fi
-test -n "$pids$app" || exit 0
-kill -TERM $pids $app 2>/dev/null
 running() {
 	pidof $EMUS > /dev/null || { test -n "$app" && kill -0 "$app" 2>/dev/null; }
 }
-i=0
-while test $i -lt 50 && running; do
-	# a game left stopped (by the in-game menu) only acts on it once
-	# continued; again each time, in case the menu stops it as it saves
-	kill -CONT $pids 2>/dev/null
-	# the whole process group (BusyBox wants no "--" before it, dash
-	# wants one; a second SIGCONT does no harm)
-	if test -n "$app"; then
-		kill -s CONT -- "-$app" 2>/dev/null || kill -s CONT "-$app" 2>/dev/null
-	fi
-	usleep 100000
-	i=$((i + 1))
-done
-# Time's up (the frontend's GAME_KILL_MS): SIGKILL what is left. A hung
-# emulator dies with its pid, an app with its whole group (the same -- form
-# as the CONT above) and its sandbox: the sandbox's death ends the app's
-# box. Nothing could save through the SIGTERM is lost either way, but the
-# partition must be free before rcK's S05x7data unmounts or read-onlys it.
-if running; then
-	killed=
-	if pidof $EMUS > /dev/null; then
-		kill -KILL $pids 2>/dev/null
-		killed="game $pids"
-	fi
-	if test -n "$app" && kill -0 "$app" 2>/dev/null; then
-		kill -s KILL -- "-$app" 2>/dev/null || kill -s KILL "-$app" 2>/dev/null
-		kill -KILL "$app" 2>/dev/null
-		killed="$killed${killed:+ }app group $app"
-	fi
-	echo "<4>x7game: power-off: still running 5 s after SIGTERM, SIGKILL: $killed" > /dev/kmsg 2>/dev/null
-	j=0
-	while test $j -lt 10 && running; do
-		usleep 100000
-		j=$((j + 1))
+if test -n "$pids$app"; then
+	kill -TERM $pids $app 2>/dev/null
+	i=0
+	while test $i -lt 50 && running; do
+		# a game left stopped (by the in-game menu) only acts on it once
+		# continued; again each time, in case the menu stops it as it saves
+		kill -CONT $pids 2>/dev/null
+		# the whole process group (BusyBox wants no "--" before it, dash
+		# wants one; a second SIGCONT does no harm)
+		if test -n "$app"; then
+			kill -s CONT -- "-$app" 2>/dev/null || kill -s CONT "-$app" 2>/dev/null
+		fi
+		usleep 100000 2>/dev/null || sleep 1
+		i=$((i + 1))
 	done
+	# Time's up (the frontend's GAME_KILL_MS): SIGKILL what is left. A hung
+	# emulator dies with its pid, an app with its whole group (the same --
+	# form as the CONT above) and its sandbox: the sandbox's death ends the
+	# app's box. Nothing could save through the SIGTERM is lost either way,
+	# but the partition must be free before rcK's S05x7data unmounts or
+	# read-onlys it.
+	if running; then
+		killed=
+		if pidof $EMUS > /dev/null; then
+			kill -KILL $pids 2>/dev/null
+			killed="game $pids"
+		fi
+		if test -n "$app" && kill -0 "$app" 2>/dev/null; then
+			kill -s KILL -- "-$app" 2>/dev/null || kill -s KILL "-$app" 2>/dev/null
+			kill -KILL "$app" 2>/dev/null
+			killed="$killed${killed:+ }app group $app"
+		fi
+		echo "<4>x7game: power-off: still running 5 s after SIGTERM, SIGKILL: $killed" > /dev/kmsg 2>/dev/null
+		j=0
+		while test $j -lt 10 && running; do
+			usleep 100000 2>/dev/null || sleep 1
+			j=$((j + 1))
+		done
+	fi
+fi
+# The frontend's exit flush (see the top): 3 s are plenty for two small
+# files; one that does not go is killed, as a respawned service it cannot
+# be left to write to a card that is on its way out.
+if fp=$(pidof x7-frontend); then
+	kill -TERM $fp 2>/dev/null
+	i=0
+	while pidof x7-frontend > /dev/null 2>&1 && test $i -lt 30; do
+		usleep 100000 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
+	if pidof x7-frontend > /dev/null 2>&1; then
+		kill -KILL $fp 2>/dev/null
+		echo "<4>x7game: power-off: the frontend still ran 3 s after SIGTERM, SIGKILL" > /dev/kmsg 2>/dev/null
+	fi
 fi
 sync
 exit 0

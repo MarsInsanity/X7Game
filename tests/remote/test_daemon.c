@@ -129,6 +129,25 @@ static void fb_setup(int bpp, long stride, const char *scale)
 	P.scale_attr = NULL;	/* the fake dir's own scale file */
 }
 
+/* the whole page one colour, for the light theme's white tiles */
+static void page_white(void)
+{
+	FILE *f = fopen(page_path(), "wb");
+	long y, x;
+
+	if (!f) {
+		printf("FAIL: cannot rewrite the page\n");
+		fails++;
+		return;
+	}
+	for (y = 0; y < FROWS; y++)
+		for (x = 0; x < FPW; x++) {
+			fputc(0xff, f);
+			fputc(0xff, f);
+		}
+	fclose(f);
+}
+
 /* the page-read hook the sed'd copy calls: flips the pan once, so the
  * read is retried and comes back with the new page */
 static int flip_armed;
@@ -186,7 +205,7 @@ static void test_fb(void)
 	fb_setup(16, 1280, NULL);
 	snprintf(flip_pan, sizeof(flip_pan), "%s/pan", fbd);
 
-	check(capture_frame(&retries) == 0, "16 bpp capture");
+	check(capture_frame(&retries, 1) == 0, "16 bpp capture");
 	check(fw == FPW && fh == FPH, "16 bpp: the whole 640x480 frame");
 	check(retries == 0, "16 bpp: no flip, no retry");
 	{
@@ -203,7 +222,7 @@ static void test_fb(void)
 	fb_setup(16, 1280, NULL);
 	snprintf(flip_pan, sizeof(flip_pan), "%s/pan", fbd);
 	flip_armed = 1;
-	check(capture_frame(&retries) == 0, "flipped capture");
+	check(capture_frame(&retries, 1) == 0, "flipped capture");
 	check(retries == 1, "one flip: one retry");
 	{
 		int bad = 0;
@@ -217,7 +236,7 @@ static void test_fb(void)
 	}
 
 	fb_setup(32, 2560, NULL);
-	check(capture_frame(&retries) == 0, "32 bpp capture");
+	check(capture_frame(&retries, 1) == 0, "32 bpp capture");
 	check(fw == FPW && fh == FPH, "32 bpp: the whole frame");
 	{
 		int bad = 0;
@@ -230,7 +249,7 @@ static void test_fb(void)
 	}
 
 	fb_setup(16, 1280, "320 240 480 360 80 60\n");
-	check(capture_frame(&retries) == 0, "scaled capture");
+	check(capture_frame(&retries, 1) == 0, "scaled capture");
 	check(fw == 320 && fh == 240, "the scale window: the frame's size");
 	check(g_scaled == 1 && g_scale[0] == 320 && g_scale[5] == 60,
 	      "the scale attribute came through");
@@ -245,14 +264,32 @@ static void test_fb(void)
 	}
 
 	fb_setup(16, 1280, "not numbers at all\n");
-	check(capture_frame(&retries) == 0 && fw == FPW,
+	check(capture_frame(&retries, 1) == 0 && fw == FPW,
 	      "an unreadable scale attribute is off, not fatal");
+
+	/* the idle skip: an unchanged page costs the read and the hash, not
+	 * the conversion (that is what a stream-off tick is worth) */
+	fb_setup(16, 1280, NULL);
+	check(capture_frame(&retries, 1) == 0, "the first capture converts");
+	lasthash = pagehash;
+	lasthash_valid = 1;
+	{
+		uint16_t keep = frame[0];
+
+		frame[0] = 0xdead;
+		check(capture_frame(&retries, 0) == 0,
+		      "an unchanged page: the tick's capture");
+		check(frame[0] == 0xdead,
+		      "an unchanged page skips the conversion");
+		check(capture_frame(&retries, 1) == 0 && frame[0] == keep,
+		      "a SHOT converts an unchanged page");
+	}
 
 	snprintf(p, sizeof(p), "%s/none", T);
 	P.fb_sys = p;
 	P.fb_dev = p;
 	fb_reset_buffers();
-	check(capture_frame(&retries) != 0, "no fb: the capture refuses");
+	check(capture_frame(&retries, 1) != 0, "no fb: the capture refuses");
 }
 
 static void test_tiles(void)
@@ -261,7 +298,7 @@ static void test_tiles(void)
 
 	printf("== tiles and codec-1 RLE ==\n");
 	fb_setup(16, 1280, "320 240 640 480 0 0\n");
-	capture_frame(&retries);
+	capture_frame(&retries, 1);
 	/* the baseline is what was on screen: the tile test compares
 	 * against it, the way a sent frame would have */
 	memcpy(lastsent, frame, (size_t)fw * fh * 2);
@@ -307,9 +344,12 @@ static void test_tiles(void)
 
 	/* an edge tile: 320x240's last one is 64x48 */
 	{
-		int tw = fw - 4 * TILE < TILE ? fw - 4 * TILE : TILE;
-		int th = fh - 3 * TILE < TILE ? fh - 3 * TILE : TILE;
+		int tw, th;
+
+		tile_geom(4, 3, &tw, &th);
 		check(tw == 64 && th == 48, "the edge tile is its real size");
+		tile_geom(0, 0, &tw, &th);
+		check(tw == 64 && th == 64, "an inner tile is a whole tile");
 	}
 
 	/* a solid tile is one run; noise is 4 bytes a pixel */
@@ -335,7 +375,8 @@ static void test_gate(void)
 	snprintf(p, sizeof(p), "%s/sec", T);
 	P.security = p;
 
-	/* x7-usb-shell's child_mode(), here in C */
+	/* x7-usb-shell's child_mode(), here in C, over the shapes
+	 * tests/remote/test_gate.sh pins for every shell reader */
 	check(child_mode() == 0, "no security file: not child mode");
 	wtext(p, "child=1\n");
 	check(child_mode() == 1, "child=1");
@@ -344,19 +385,110 @@ static void test_gate(void)
 	wtext(p, "child=0\n");
 	check(child_mode() == 0, "child=0");
 	wtext(p, "child=\n");
-	check(child_mode() == 0, "child= (empty)");
+	check(child_mode() == 0, "child= (empty: the line is ignored)");
 	wtext(p, "volume=25\n");
 	check(child_mode() == 0, "no child= line");
 	wtext(p, "child=abc\n");
 	check(child_mode() == 1, "an unparsable child= is child mode");
 	wtext(p, "child=0 \n");
-	check(child_mode() == 1, "child=0 with a trailing space is not 0");
+	check(child_mode() == 0,
+	      "child=0 with a trailing blank is 0 (security.c's parse_int)");
+	wtext(p, "child=\t0\t\n");
+	check(child_mode() == 0, "blanks and tabs round the 0");
+	wtext(p, "child= 0\n");
+	check(child_mode() == 0, "a blank before the 0 is still 0");
+	wtext(p, "child=+0\n");
+	check(child_mode() == 0, "+0 is 0");
+	wtext(p, "child=00\n");
+	check(child_mode() == 0, "00 is 0");
+	wtext(p, "child=0 # a comment\n");
+	check(child_mode() == 1, "0 with anything after it is not 0");
+	wtext(p, "child=0\rjunk\n");
+	check(child_mode() == 0, "the line is cut at the first CR");
 	wtext(p, "  child=1\n");
 	check(child_mode() == 1, "an indented child= counts");
+	wtext(p, "child=1\n  child=0\n");
+	check(child_mode() == 0, "the last child= wins, indented or not");
+	wtext(p, "child=1\nchild=\n");
+	check(child_mode() == 1, "an empty child= is ignored, not read as 0");
+	wtext(p, "Child=1\n");
+	check(child_mode() == 0, "Child=1 (the key is child exactly)");
+	wtext(p, "child =1\n");
+	check(child_mode() == 0, "child =1 (a blank before the = is another key)");
+	wtext(p, "xchild=1\n");
+	check(child_mode() == 0, "xchild=1");
+	wtext(p, "# child=1\n");
+	check(child_mode() == 0, "# child=1 (a comment)");
 	wtext(p, "child=0\r\nchild=1\r\n");
 	check(child_mode() == 1, "CRLF lines, the last child= wins");
 	wtext(p, "child=1\r\nchild=0\r\n");
 	check(child_mode() == 0, "the last child= wins, 0 last");
+	{
+		/* the whole file is read (a child= past the old 4095-byte
+		 * buffer is still found), a file with a NUL in it is
+		 * damaged, and one at the frontend's 1 MiB bound is child
+		 * mode rather than a truncated read */
+		char q[600];
+		size_t n;
+		FILE *f;
+
+		snprintf(q, sizeof(q), "%s/sec.big", T);
+		f = fopen(q, "w");
+		for (n = 0; f && n < 100; n++)
+			fputs("block_game=some/system/game-with-a-long-name\n", f);
+		if (f) {
+			fputs("child=1\n", f);
+			fclose(f);
+		}
+		P.security = q;
+		check(child_mode() == 1,
+		      "a child=1 past 4095 bytes is read (the whole file)");
+		f = fopen(q, "w");
+		if (f) {
+			fputs("child=0\n", f);
+			for (n = 0; n < 30000; n++)
+				fputs("block_game=some/system/game-with-a-long-name\n",
+				      f);
+			fclose(f);
+		}
+		check(child_mode() == 1,
+		      "a security file past the 1 MiB bound is child mode");
+		wtext(q, "child=0\n");
+		{
+			/* a NUL in the file: fputs would stop there, so the
+			 * bytes go explicitly */
+			FILE *nf = fopen(q, "wb");
+
+			if (nf) {
+				static const char nul[] = "child=0\0junk\n";
+
+				fwrite(nul, 1, sizeof(nul) - 1, nf);
+				fclose(nf);
+			}
+		}
+		check(child_mode() == 1, "a NUL in the file is child mode");
+		{
+			/* just under the bound, child=0: read as off */
+			char *big = malloc(1048575 + 1);
+			size_t o = 0;
+
+			if (big) {
+				memcpy(big, "child=0\n", 8);
+				o = 8;
+				while (o < 1048575)
+					big[o++] = 'x';
+				big[o] = 0;
+				wtext(q, big);
+				free(big);
+				check(child_mode() == 0,
+				      "just under the 1 MiB bound: read, off");
+			}
+		}
+		wtext(q, "child=0\n");
+		check(child_mode() == 0, "a small file is read as before");
+		snprintf(p, sizeof(p), "%s/sec", T);
+		P.security = p;
+	}
 	{
 		char q[600];
 		snprintf(q, sizeof(q), "%s/sec-dir", T);
@@ -410,8 +542,15 @@ static void test_gate(void)
 	check(devopts_on() == 0, "the last line wins");
 	wtext(p, "usb_shell=yes\n");
 	check(devopts_on() == 0, "any other value means off");
+	wtext(p, "usb_shell=on\nusb_shell=yes\n");
+	check(devopts_on() == 1,
+	      "a value x7-devopts does not know is no line at all");
+	wtext(p, "usb_shell=yes\nusb_shell=off\n");
+	check(devopts_on() == 0, "nor does it clear a later off");
 	wtext(p, "  usb_shell=on  \n");
 	check(devopts_on() == 1, "trimmed key and value");
+	wtext(p, "usb_shell = on\r\n");
+	check(devopts_on() == 1, "blanks round the =, a CRLF line");
 	wtext(p, "usb_shell=on\n");
 	{
 		/* the gate needs child mode off too; sec.tmp holds 0 */
@@ -436,6 +575,44 @@ static void test_gate(void)
 	check(peer_ok("10.77.0.1") == 1, "the PC's own address is accepted");
 	check(peer_ok("10.77.0.2") == 0, "another address on usb0 is not");
 	check(peer_ok("192.168.1.5") == 0, "nor a LAN address");
+
+	/* `x7-remoted --gate <devopts> <security>`: the mode the scripts'
+	 * truth-table test reads, so it must be these same two readers */
+	{
+		char dev[600], sec[600], cmd[2048], want[40], got[80];
+		static const char *const devs[3] = {
+			"usb_shell=on\n", "usb_shell=off\n",
+			"usb_shell=on\nusb_shell=yes\n"
+		};
+		static const char *const secs[3] = {
+			"child=0\n", "child=0\n", "child=1\n"
+		};
+		static const int wdev[3] = { 1, 0, 1 };
+		static const int wsec[3] = { 0, 0, 1 };
+		int k;
+
+		snprintf(dev, sizeof(dev), "%s/devopts", T);
+		snprintf(sec, sizeof(sec), "%s/sec", T);
+		for (k = 0; k < 3; k++) {
+			FILE *fp;
+
+			wtext(dev, devs[k]);
+			wtext(sec, secs[k]);
+			snprintf(cmd, sizeof(cmd),
+				 "'%s' --gate '%s' '%s'", DBIN, dev, sec);
+			got[0] = 0;
+			fp = popen(cmd, "r");
+			if (fp) {
+				if (!fgets(got, sizeof(got), fp))
+					got[0] = 0;
+				pclose(fp);
+			}
+			snprintf(want, sizeof(want),
+				 "usb_shell=%d child=%d\n", wdev[k], wsec[k]);
+			check(strcmp(got, want) == 0,
+			      "--gate prints the two readers' answer");
+		}
+	}
 }
 
 static void test_bench_pause(void)
@@ -571,6 +748,12 @@ static pid_t spawn_daemon(int port, const char *fake_uinput)
 	env[ei++] = xstrdup2("X7R_LAUNCH=", buf);
 	snprintf(buf, sizeof(buf), "%s/share/roms", T);
 	env[ei++] = xstrdup2("X7R_ROMS=", buf);
+	snprintf(buf, sizeof(buf), "%s/systems.txt", T);
+	env[ei++] = xstrdup2("X7R_SYSTEMS=", buf);
+	snprintf(buf, sizeof(buf), "%s/libretro", T);
+	env[ei++] = xstrdup2("X7R_LIBRETRO=", buf);
+	snprintf(buf, sizeof(buf), "%s/bin/pcsx4all", T);
+	env[ei++] = xstrdup2("X7R_PCSX4ALL=", buf);
 	snprintf(buf, sizeof(buf), "%s/fb", T);
 	env[ei++] = xstrdup2("X7R_FAKE_FB=", buf);
 	snprintf(pb, sizeof(pb), "127.0.0.1:%d", port);
@@ -841,6 +1024,26 @@ static int fb_pix_equal(const struct fblock *fb, long pan_y)
 }
 
 /* -------------------------------------------------- the protocol tests */
+/* the next frame block, skipping JSON on the way (events, replies) */
+static int recv_block(int fd, uint8_t *buf, size_t cap, struct fblock *fb,
+		      int ms)
+{
+	int left = ms;
+
+	memset(fb, 0, sizeof(*fb));
+	while (left > 0) {
+		char tag;
+		int n = drecv_msg(fd, &tag, buf, cap, 200);
+
+		left -= 200;
+		if (n == -1)
+			return 0;	/* closed */
+		if (n > 0 && tag == 'F')
+			return parse_block(buf, (size_t)n, fb);
+	}
+	return 0;
+}
+
 /* the daemon's paths, set up once for every spawn */
 static void common_setup(void)
 {
@@ -849,6 +1052,10 @@ static void common_setup(void)
 	mksub("run");
 	mksub("boot");
 	mksub("bin");
+	/* the pause test's lock must not reach the daemons here: its pid
+	 * is a dead child's, and a reused pid would start them paused */
+	snprintf(p, sizeof(p), "%s/run/x7-bench.lock", T);
+	rmrf(p);
 	snprintf(p, sizeof(p), "%s/boot/devopts", T);
 	wtext(p, "usb_shell=on\n");
 	snprintf(p, sizeof(p), "%s/boot/security", T);
@@ -877,6 +1084,22 @@ static const char *state_read(void)
 			buf[--n] = 0;
 	}
 	return buf;
+}
+
+/* the state file's word, waited for: the daemon writes it a moment after
+ * the event, and a slow runner can take a while */
+static int state_wait(const char *want, int ms)
+{
+	int spent = 0;
+
+	for (;;) {
+		if (strcmp(state_read(), want) == 0)
+			return 1;
+		if (spent >= ms)
+			return 0;
+		usleep(25000);
+		spent += 25;
+	}
 }
 
 static void test_protocol(void)
@@ -984,7 +1207,7 @@ static void test_protocol(void)
 	      "LOG with no log: an error");
 
 	/* the state file says connected while the client is here */
-	check(strcmp(state_read(), "connected") == 0,
+	check(state_wait("connected", 3000),
 	      "the state file says connected");
 
 	/* a bad tag closes the connection */
@@ -1261,8 +1484,7 @@ static void test_stream(void)
 	kill(pid, SIGUSR1);
 	check(wait_closed(fd, 4000), "the gate off closes the client");
 	close(fd);
-	usleep(300000);		/* the state file is written just after */
-	check(strcmp(state_read(), "off") == 0, "the state file says off");
+	check(state_wait("off", 4000), "the state file says off");
 	{
 		/* and a new connect is refused while it is off */
 		int fd2 = dconnect(port, 1200);
@@ -1273,15 +1495,279 @@ static void test_stream(void)
 	}
 	wtext(p, "usb_shell=on\n");
 	kill(pid, SIGUSR1);
-	usleep(300000);
+	/* no client yet: waiting for "listening" cannot race with "connected" */
+	check(state_wait("listening", 4000),
+	      "the state file says listening before a client");
 	fd = dconnect(port, 3000);
 	check(fd >= 0 && read_banner(fd, banner, sizeof(banner)) == 6,
 	      "the gate on again: it listens again");
-	check(strcmp(state_read(), "listening") == 0,
-	      "the state file says listening before a client");
 	if (fd >= 0)
 		close(fd);
 	stop_daemon(pid);
+}
+
+/* A light theme is white, and a white tile equals the 0xff baseline the
+ * old code set on a resync or a size change: those tiles were never sent,
+ * so the PC showed black where the console was white.  Every such tick
+ * must send the whole frame. */
+static void test_white(void)
+{
+	int port = free_port();
+	pid_t pid;
+	int fd, i, n, white;
+	char banner[32], tag, p[600];
+	uint8_t *buf = malloc(2 << 20);
+	struct fblock fb;
+
+	printf("== white tiles: a resync and a resize send them ==\n");
+	if (!buf) {
+		check(0, "white: no memory for the test");
+		return;
+	}
+	common_setup();
+	page_white();
+	pid = spawn_daemon(port, NULL);
+	fd = dconnect(port, 3000);
+	if (fd < 0) {
+		check(0, "white: the daemon came up");
+		stop_daemon(pid);
+		free(buf);
+		return;
+	}
+	read_banner(fd, banner, sizeof(banner));
+
+	/* the stream starts (a resync): all 80 tiles, white */
+	dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"STREAM\",\"on\":true,\"fps\":30}");
+	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	check(n > 0 && tag == 'J', "white: the STREAM reply");
+	check(recv_block(fd, buf, 2 << 20, &fb, 5000),
+	      "white: the resync sends a block");
+	check(fb.w == FPW && fb.h == FPH &&
+	      fb.ntiles == (int)((FPW + TILE - 1) / TILE) *
+			 ((FPH + TILE - 1) / TILE),
+	      "white: the resync sends every tile");
+	for (white = 1, i = 0; fb.pix && i < fb.w * fb.h * 2; i++)
+		if (fb.pix[i] != 0xff)
+			white = 0;
+	check(white, "white: the pixels are white, not black");
+	free(fb.pix);
+	fb.pix = NULL;
+
+	/* a size change: the frame is the scale window now, all tiles
+	 * again (the old 0xff baseline hid every white one) */
+	snprintf(p, sizeof(p), "%s/scale", fbd);
+	wtext(p, "320 240 640 480 0 0\n");
+	check(recv_block(fd, buf, 2 << 20, &fb, 5000),
+	      "a resize: a block arrives");
+	check(fb.w == 320 && fb.h == 240 && fb.ntiles == 5 * 4,
+	      "a resize: every tile of the new frame");
+	free(fb.pix);
+	fb.pix = NULL;
+
+	/* the stream off and on again: a fresh resync, all tiles */
+	dsend_json(fd, "{\"v\":1,\"id\":2,\"cmd\":\"STREAM\",\"on\":false}");
+	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	check(n > 0 && tag == 'J', "white: STREAM off");
+	usleep(250000);		/* a tick takes the change as seen */
+	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"STREAM\",\"on\":true,\"fps\":30}");
+	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	check(n > 0 && tag == 'J', "white: STREAM on again");
+	check(recv_block(fd, buf, 2 << 20, &fb, 5000),
+	      "a resync: a block arrives");
+	check(fb.w == 320 && fb.h == 240 && fb.ntiles == 5 * 4,
+	      "a resync: every tile, white ones too");
+	free(fb.pix);
+	fb.pix = NULL;
+
+	close(fd);
+	stop_daemon(pid);
+	free(buf);
+}
+
+/* A client that never reads: the queue has its ceiling, and the reply
+ * that cannot be queued drops it instead of being lost */
+static void test_slow_client(void)
+{
+	int port = free_port();
+	pid_t pid;
+	int fd, i, closed = 0;
+	char banner[32];
+	uint8_t junk[65536];
+
+	printf("== a slow client is dropped ==\n");
+	common_setup();
+	pid = spawn_daemon(port, NULL);
+	fd = dconnect(port, 3000);
+	if (fd < 0) {
+		check(0, "slow: the daemon came up");
+		stop_daemon(pid);
+		return;
+	}
+	read_banner(fd, banner, sizeof(banner));
+	/* each SHOT queues a full frame (1.2 MB of noise) and this client
+	 * reads none of it */
+	for (i = 0; i < 16; i++)
+		dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"SHOT\"}");
+	{
+		int ms = 0;
+
+		while (ms < 12000 && !closed) {
+			struct pollfd pfd = { fd, POLLIN, 0 };
+			ssize_t r;
+
+			if (poll(&pfd, 1, 200) > 0) {
+				r = recv(fd, junk, sizeof(junk), 0);
+				if (r == 0) {
+					closed = 1;
+				} else if (r < 0 && errno != EAGAIN &&
+					   errno != EWOULDBLOCK &&
+					   errno != EINTR) {
+					closed = 1;
+				}
+			}
+			ms += 200;
+		}
+	}
+	check(closed, "a client that cannot keep up is dropped");
+	if (!closed)
+		close(fd);
+	stop_daemon(pid);
+}
+
+/* the daemon's cpu time, in ticks, from /proc/<pid>/stat */
+static long cpu_ticks(pid_t pid)
+{
+	char p[64], buf[512];
+	char *q, *tok;
+	long v[14];
+	int k;
+	FILE *f;
+
+	snprintf(p, sizeof(p), "/proc/%d/stat", (int)pid);
+	f = fopen(p, "r");
+	if (!f)
+		return -1;
+	if (!fgets(buf, sizeof(buf), f)) {
+		fclose(f);
+		return -1;
+	}
+	fclose(f);
+	q = strrchr(buf, ')');
+	if (!q)
+		return -1;
+	memset(v, 0, sizeof(v));
+	k = 0;
+	for (tok = strtok(q + 1, " "); tok && k < 13;
+	     tok = strtok(NULL, " "))
+		v[++k] = strtol(tok, NULL, 10);
+	if (k < 13)
+		return -1;
+	return v[12] + v[13];	/* utime, stime */
+}
+
+/* The gate off and nobody connected: poll() with no descriptors returns
+ * at once, so the old loop spun a whole core until the gate came back */
+static void test_nospin(void)
+{
+	int port = free_port();
+	pid_t pid;
+	long t0, t1, hz;
+	char p[600];
+
+	printf("== no spin while the gate is off ==\n");
+	common_setup();
+	snprintf(p, sizeof(p), "%s/boot/devopts", T);
+	wtext(p, "usb_shell=off\n");
+	pid = spawn_daemon(port, NULL);
+	usleep(500000);
+	t0 = cpu_ticks(pid);
+	usleep(1200000);
+	t1 = cpu_ticks(pid);
+	hz = sysconf(_SC_CLK_TCK);
+	if (hz < 1)
+		hz = 100;
+	if (t0 < 0 || t1 < 0) {
+		printf("SKIP: no /proc/<pid>/stat for the spin test\n");
+	} else {
+		/* 20 ticks is 0.2 s: a spin uses the whole 1.2 s */
+		check(t1 - t0 < 20,
+		      "the gate off: a sleeping loop, not a spinning one");
+	}
+	check(state_wait("off", 3000),
+	      "the gate off: the state file says off");
+	wtext(p, "usb_shell=on\n");
+	kill(pid, SIGUSR1);
+	check(state_wait("listening", 4000),
+	      "the gate on: it listens again after sleeping");
+	stop_daemon(pid);
+}
+
+/* A banner that cannot go out leaves no session: the state file must not
+ * say connected with nobody there, and no pad may be opened */
+static void test_banner_fail(void)
+{
+	char p[600];
+	int i, ok = 1, seen_dead = 0;
+
+	printf("== a failed banner: no session ==\n");
+	mksub("run");
+	snprintf(p, sizeof(p), "%s/run/x7-remote.state", T);
+	P.state = p;
+	snprintf(p, sizeof(p), "%s/inj-banner", T);
+	unlink(p);
+	setenv("X7R_FAKE_UINPUT", p, 1);
+	lfd = -1;
+	cfd = -1;
+	for (i = 0; i < 3; i++) {
+		struct sockaddr_in sa;
+		socklen_t sl = sizeof(sa);
+		struct linger lg = { 1, 0 };
+		int ls, cl, port;
+
+		ls = socket(AF_INET, SOCK_STREAM, 0);
+		memset(&sa, 0, sizeof(sa));
+		sa.sin_family = AF_INET;
+		sa.sin_addr.s_addr = htonl(0x7f000001);
+		sa.sin_port = 0;
+		if (ls < 0 || bind(ls, (struct sockaddr *)&sa, sizeof(sa)) != 0 ||
+		    listen(ls, 4) != 0 ||
+		    getsockname(ls, (struct sockaddr *)&sa, &sl) != 0) {
+			if (ls >= 0)
+				close(ls);
+			check(0, "the banner test's listener");
+			lfd = -1;
+			return;
+		}
+		port = ntohs(sa.sin_port);
+		lfd = ls;
+		cl = socket(AF_INET, SOCK_STREAM, 0);
+		sa.sin_port = htons((uint16_t)port);
+		if (cl < 0 || connect(cl, (struct sockaddr *)&sa,
+				      sizeof(sa)) != 0) {
+			check(0, "the banner test's client");
+			if (cl >= 0)
+				close(cl);
+			close(lfd);
+			lfd = -1;
+			return;
+		}
+		/* an RST before the daemon writes: the banner goes nowhere */
+		setsockopt(cl, SOL_SOCKET, SO_LINGER, &lg, sizeof(lg));
+		close(cl);
+		usleep(200000);
+		accept_client();
+		if (cfd < 0)
+			seen_dead++;
+		if ((cfd >= 0) != (strcmp(state_read(), "connected") == 0))
+			ok = 0;
+		if (cfd >= 0)
+			drop_client();
+		close(lfd);
+		lfd = -1;
+	}
+	check(seen_dead > 0, "the reset peer is seen before the banner");
+	check(ok, "the state file says connected only with a session");
+	check(access(p, F_OK) != 0, "a failed banner opens no pad");
 }
 
 /* INPUT through inject.c's X7R_FAKE_UINPUT stand-in: the events land
@@ -1351,15 +1837,28 @@ static void test_input(void)
 		check(n > 0, "INPUT down again: ok");
 		check(fsize(p) == size0, "a held button again is quiet");
 	}
-	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"INPUT\",\"op\":\"tap\",\"btn\":\"a\",\"ms\":60}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
-	check(n > 0 && jbool((const char *)buf, (size_t)n, "ok", 0) == 1,
-	      "INPUT tap: ok");
 	{
-		int downs = 0, ups = 0;
-		inj_scan(p, 1, 305, 1, &downs);
-		inj_scan(p, 1, 305, 0, &ups);
-		check(downs == 1 && ups == 1, "tap a: down then up");
+		long t0 = now_ms();
+
+		dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"INPUT\",\"op\":\"tap\",\"btn\":\"a\",\"ms\":1000}");
+		n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+		check(n > 0 && jbool((const char *)buf, (size_t)n, "ok", 0) == 1,
+		      "INPUT tap: ok");
+		check(now_ms() - t0 < 400,
+		      "INPUT tap answers at once (no sleep in the loop)");
+	}
+	{
+		int downs = 0, ups = 0, ms = 0;
+
+		while (ms < 3000 && ups == 0) {
+			inj_scan(p, 1, 305, 1, &downs);
+			inj_scan(p, 1, 305, 0, &ups);
+			if (!ups)
+				usleep(50000);
+			ms += 50;
+		}
+		check(downs == 1 && ups == 1,
+		      "tap a: down at once, up on the tick that finds it due");
 	}
 	/* FN is BTN_MODE */
 	dsend_json(fd, "{\"v\":1,\"id\":4,\"cmd\":\"INPUT\",\"op\":\"down\",\"btn\":\"fn\"}");
@@ -1386,7 +1885,9 @@ static void test_input(void)
 	stop_daemon(pid);
 }
 
-/* LAUNCH: a fake x7-launch writes the emulator's info file */
+/* LAUNCH: the argument shape x7-launch documents (a core, then the file,
+ * launch.c's execl shape) and the core from systems.txt, as the frontend
+ * picks it.  A fake launcher records what it was given */
 static void test_launch(void)
 {
 	int port = free_port();
@@ -1395,19 +1896,36 @@ static void test_launch(void)
 	char banner[32];
 	uint8_t buf[600];
 	char tag;
-	char p[600];
+	char p[600], args[600];
 	FILE *f;
 
-	printf("== LAUNCH through a fake launcher ==\n");
+	printf("== LAUNCH: the core and the file ==\n");
 	common_setup();
+	/* the launcher: records its two arguments, then behaves */
 	snprintf(p, sizeof(p), "%s/bin/x7-launch", T);
+	snprintf(args, sizeof(args), "%s/launch-args", T);
 	f = fopen(p, "w");
 	fprintf(f, "#!/bin/sh\n"
-		   "case \"$1\" in *refused*) exit 3 ;; esac\n"
+		   "printf '%%s\\n%%s\\n' \"$1\" \"$2\" > \"%s\"\n"
+		   "case \"$2\" in *refused*) exit 3 ;; esac\n"
 		   "echo emu=retroarch > \"%s/run/x7-emu.info\"\n"
-		   "exec sleep 30\n", T);
+		   "exec sleep 2\n", args, T);
 	fclose(f);
 	chmod(p, 0755);
+	/* the card: systems.txt, the installed cores */
+	mksub("libretro");
+	snprintf(p, sizeof(p), "%s/libretro/gpsp_libretro.so", T);
+	wtext(p, "\n");
+	snprintf(p, sizeof(p), "%s/bin/pcsx4all", T);
+	wtext(p, "#!/bin/sh\nexit 0\n");
+	chmod(p, 0755);
+	snprintf(p, sizeof(p), "%s/systems.txt", T);
+	wtext(p,
+	      "# folder  emulators  name\n"
+	      "gba  gpsp,gambatte  Game Boy Advance\n"
+	      "gb   gambatte,gpsp  Game Boy\n"
+	      "psx  pcsx4all  PlayStation\n"
+	      "snes snes9x2005  Super Nintendo\n");
 	mksub("share");
 	mksub("share/roms");
 	mksub("share/roms/gba");
@@ -1424,12 +1942,33 @@ static void test_launch(void)
 
 	snprintf(p, sizeof(p), "%s/run/x7-emu.info", T);
 	unlink(p);
+	unlink(args);
 	dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"LAUNCH\","
 			"\"system\":\"gba\",\"rom\":\"sport.gba\"}");
 	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
 	check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
 	      "LAUNCH: it returns when the emulator's info is there");
 	check(access(p, F_OK) == 0, "LAUNCH: the info file is the launcher's");
+	{
+		/* the two arguments: the core from systems.txt, then the
+		 * path (x7-launch's `<emulator> <game file>`) */
+		char want[600], got[600];
+		FILE *a = fopen(args, "r");
+
+		got[0] = 0;
+		want[0] = 0;
+		if (a) {
+			size_t o = 0;
+
+			o += fread(got, 1, sizeof(got) - 1, a);
+			got[o] = 0;
+			fclose(a);
+		}
+		snprintf(want, sizeof(want), "gpsp\n%s/share/roms/gba/sport.gba\n",
+			 T);
+		check(strcmp(got, want) == 0,
+		      "LAUNCH: x7-launch gets <core> <path>");
+	}
 
 	unlink(p);
 	dsend_json(fd, "{\"v\":1,\"id\":2,\"cmd\":\"LAUNCH\","
@@ -1438,6 +1977,79 @@ static void test_launch(void)
 	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
 			     &(size_t){0}, &(int){0}),
 	      "LAUNCH: a refusing launcher is an error");
+
+	/* a game already running left its info: that is not this launch's
+	 * success (x7-launch refuses with 4 and touches nothing) */
+	snprintf(p, sizeof(p), "%s/run/x7-emu.info", T);
+	wtext(p, "emu=retroarch\n");
+	dsend_json(fd, "{\"v\":1,\"id\":4,\"cmd\":\"LAUNCH\","
+			"\"system\":\"gba\",\"rom\":\"refused.gba\"}");
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
+			     &(size_t){0}, &(int){0}),
+	      "LAUNCH: a stale /run/x7-emu.info is not a launch");
+	unlink(p);
+
+	/* a system's first core is not installed: the next one is taken */
+	unlink(args);
+	dsend_json(fd, "{\"v\":1,\"id\":5,\"cmd\":\"LAUNCH\","
+			"\"system\":\"gb\",\"rom\":\"sport.gba\"}");
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
+	      "LAUNCH: a system whose first core is missing still starts");
+	{
+		FILE *a = fopen(args, "r");
+		char got[600];
+		size_t o = 0;
+
+		got[0] = 0;
+		if (a) {
+			o = fread(got, 1, sizeof(got) - 1, a);
+			got[o] = 0;
+			fclose(a);
+		}
+		check(strncmp(got, "gpsp\n", 5) == 0,
+		      "LAUNCH: the first installed core of the line");
+	}
+	unlink(p);
+
+	/* pcsx4all is no core library: its program decides */
+	unlink(args);
+	dsend_json(fd, "{\"v\":1,\"id\":6,\"cmd\":\"LAUNCH\","
+			"\"system\":\"psx\",\"rom\":\"game.cue\"}");
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
+	      "LAUNCH: pcsx4all is installed when its program is");
+	{
+		FILE *a = fopen(args, "r");
+		char got[600];
+		size_t o = 0;
+
+		got[0] = 0;
+		if (a) {
+			o = fread(got, 1, sizeof(got) - 1, a);
+			got[o] = 0;
+			fclose(a);
+		}
+		check(strncmp(got, "pcsx4all\n", 9) == 0,
+		      "LAUNCH: pcsx4all as the core");
+	}
+	unlink(p);
+
+	/* a system none of whose cores is installed, and one that is not
+	 * on the card at all */
+	dsend_json(fd, "{\"v\":1,\"id\":7,\"cmd\":\"LAUNCH\","
+			"\"system\":\"snes\",\"rom\":\"game.sfc\"}");
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
+			     &(size_t){0}, &(int){0}),
+	      "LAUNCH: a system with no installed core is an error");
+	dsend_json(fd, "{\"v\":1,\"id\":8,\"cmd\":\"LAUNCH\","
+			"\"system\":\"nosuch\",\"rom\":\"x\"}");
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
+			     &(size_t){0}, &(int){0}),
+	      "LAUNCH: a system not in systems.txt is an error");
 
 	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"LAUNCH\","
 			"\"system\":\"../etc\",\"rom\":\"x\"}");
@@ -1470,7 +2082,11 @@ int main(int argc, char **argv)
 	test_gate();
 	test_bench_pause();
 	test_json();
+	test_banner_fail();
 	test_protocol();
+	test_slow_client();
+	test_white();
+	test_nospin();
 	test_stream();
 	test_input();
 	test_launch();

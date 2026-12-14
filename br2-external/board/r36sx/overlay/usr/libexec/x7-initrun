@@ -1,0 +1,77 @@
+#!/bin/sh
+# X7 Game: what rcS and rcK share - the boot log and the runner that starts
+# or stops one script with its output in it.
+#
+# rcS and rcK source this file; each keeps what is its own: the order (rcS
+# forwards, rcK backwards), the console switch (rcS reads boot_console once
+# /boot is mounted and latches it, rcK reads it for every script while the
+# card is still there) and rcS's boot page.
+#
+# Their output goes to /run/x7-boot-console.log, which x7-report puts in
+# boot.log and last-session.log, so a bug report always has it. On screen it
+# follows the card's developer option boot_console (default hidden) and is
+# copied line by line while the script runs, so a script that never returns
+# (the update install, a battery power-off) still shows its progress. A few
+# messages must always be seen and use /usr/libexec/x7-say instead.
+#
+# RULE for every start script: a job it leaves running in the background
+# must send its stdout AND stderr elsewhere (>/dev/null 2>&1 or a log).
+# With boot_console=on the script's output is read through a pipe until its
+# end; a background job still holding that pipe would keep boot waiting.
+
+BOOTLOG=/run/x7-boot-console.log
+
+# where the scripts' text is copied while the console switch says on (a test
+# can point it elsewhere)
+INITRUN_TTY=${INITRUN_TTY:-/dev/tty1}
+
+# initrun_log start|stop: make the log writable. "start" truncates it (a
+# fresh log for this start), "stop" appends to the start's own. A failed
+# redirection would end the shell, not just the line: the tries are in a
+# subshell (as they always were in rcS). No log (a read-only or full /run):
+# the scripts run uncaptured, as in Buildroot.
+initrun_log() {
+	case "$1" in
+	start) ( : > "$BOOTLOG" ) 2>/dev/null ;;
+	*) ( : >> "$BOOTLOG" ) 2>/dev/null ;;
+	esac || BOOTLOG=
+}
+
+# run_one start|stop FILE: one init script, named in the log, its output
+# thrown into the log and, while the console switch says on, copied to the
+# screen as it comes. console_on() is the caller's.
+run_one() {
+	initrun_act=$1
+	initrun_i=$2
+	test -f "$initrun_i" || return 0
+	# No log: run as Buildroot does, uncaptured.
+	if test -z "$BOOTLOG"; then
+		run_script "$initrun_act" "$initrun_i"
+		return
+	fi
+	printf '== %s ==\n' "${initrun_i##*/}" >> "$BOOTLOG"
+	if console_on; then
+		run_script "$initrun_act" "$initrun_i" 2>&1 |
+			while IFS= read -r line || test -n "$line"; do
+				printf '%s\n' "$line" >> "$BOOTLOG"
+				printf '%s\n' "$line" >> "$INITRUN_TTY" 2>/dev/null
+			done
+	else
+		run_script "$initrun_act" "$initrun_i" >> "$BOOTLOG" 2>&1
+	fi
+}
+
+# A .sh script is sourced with the action as its first argument (Buildroot's
+# rcS does the same: they are meant to be fast); anything else is run.
+run_script() {
+	initrun_act=$1
+	initrun_i=$2
+	case "$initrun_i" in
+	*.sh)
+		( trap - INT QUIT TSTP; set -- "$initrun_act"; . "$initrun_i" )
+		;;
+	*)
+		"$initrun_i" "$initrun_act"
+		;;
+	esac
+}

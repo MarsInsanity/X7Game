@@ -37,7 +37,10 @@
  * until the PIN has been entered in this session. What the console can
  * only guess at is not written over the parent's file. A file that cannot
  * be opened at all is never mistaken for "no file": the boot stays
- * locked. A missing file is the normal "no PIN" state; a "security.tmp"
+ * locked. A missing file is the normal "no PIN" state - unless the boot
+ * partition did not mount (S00x7boot's /run/x7-boot.state says so) or one
+ * of the PIN's two lines does not decode: then it is read as unreadable
+ * too. A "security.tmp"
  * left by a crash between the write and the rename takes the file's
  * place at the next boot (renamed over it), so the settings are not lost.
  * A temp file left beside a file that reads fine is a crash's leftover and
@@ -117,6 +120,15 @@ static void usb_shell_off(void)
 
 #define RESUME_PATH_MAX	512
 
+/* S00x7boot writes the outcome of the /boot mount here before the frontend
+ * starts ("ok", or "mount-failed"). Without it a /boot that did not mount
+ * reads as a card with no PIN: the security files are simply not there, and
+ * the console would boot unlocked with no child mode and no allowance. The
+ * tests point it at their own folder (run-tests.sh and build_fe). */
+#ifndef SEC_BOOT_STATE
+#define SEC_BOOT_STATE "/run/x7-boot.state"
+#endif
+
 /* a control character (or DEL) in s */
 static int has_ctl(const char *s)
 {
@@ -158,9 +170,17 @@ static const char *usage_path(void)
 }
 #define SEC_PATH	sec_path()
 #define USAGE_PATH	usage_path()
+static const char *boot_state_path(void)
+{
+	static char buf[600];
+
+	return test_path(buf, sizeof(buf), SEC_BOOT_STATE, "boot.state");
+}
+#define BOOT_STATE_PATH	boot_state_path()
 #else
 #define SEC_PATH	SEC_FILE
 #define USAGE_PATH	SEC_USAGE_FILE
+#define BOOT_STATE_PATH	SEC_BOOT_STATE
 #endif
 
 /* one stored system or game, per list */
@@ -186,12 +206,25 @@ static int boot_lock;		/* the PIN at start-up: 1, 0; -1 the file
 static struct sec_list l_block_sys, l_block_game, l_block_app;
 static struct sec_list l_allow_sys, l_allow_game, l_allow_hide_game;
 static struct sec_list l_allow_app;
+
+/* every list, in the snapshot mask's bit order (snap_take, below) */
+static struct sec_list *const sec_lists[] = {
+	&l_block_sys, &l_block_game, &l_block_app,
+	&l_allow_sys, &l_allow_game, &l_allow_hide_game, &l_allow_app,
+};
+#define SNAP_LISTS	((int)(sizeof(sec_lists) / sizeof(sec_lists[0])))
+
 static int limit_min;
 static int iters_damaged;	/* pin_iters was past ITERS_MAX */
+static int pin_damaged;		/* a pin_salt or pin_hash line did not decode:
+				   the stored PIN cannot be checked */
 static int unreadable;		/* the file is there but could not be read:
 				   nothing of it is trusted, and the console
 				   writes nothing until the PIN has been
 				   entered in this session (sec_verify_pin) */
+static int boot_unmounted;	/* this start's /boot marker said mount-failed
+				   (or there was none on the console): a
+				   missing file is then not "no PIN" */
 
 static int writable;
 
@@ -211,6 +244,9 @@ static long long play_from;	/* mono_ms of the last play tick */
 static long long last_press;	/* mono_ms of the last button press */
 static long long last_flush;	/* mono_ms of the last write */
 static long long played_ms;	/* played this round */
+static long long played_saved;	/* played_ms as the card has it: a flush
+				   with the same count would only rewrite
+				   the same bytes */
 static int locked;		/* the allowance is used up */
 static int warned;		/* SEC_WARN_* already said */
 static int counted;		/* something was counted since loading */
@@ -269,6 +305,28 @@ static int read_whole(const char *path, char *buf, size_t n, int *len)
 	if (memchr(buf, 0, have))
 		return 0;		/* a NUL would cut the file short */
 	return 1;
+}
+
+/* Did this start's /boot mount fail? S00x7boot wrote the answer before the
+ * frontend started. A missing marker means that on the console (an old
+ * boot script, or /run that could not be written): fail closed. The test
+ * build has no boot script, so there a missing marker is a mounted /boot -
+ * with the marker file the tests write (run-tests.sh, build_fe) they cover
+ * the failure itself. */
+static int boot_state_failed(void)
+{
+	char buf[17];
+	int len;
+
+	if (read_whole(BOOT_STATE_PATH, buf, sizeof(buf) - 1, &len) <= 0) {
+#ifdef X7_HEADLESS
+		return 0;
+#else
+		return 1;
+#endif
+	}
+	buf[strcspn(buf, "\r\n")] = 0;
+	return strcmp(buf, "ok") != 0;
 }
 
 /* the temporary file a write of `path` goes through: "<path>.tmp", seen
@@ -799,9 +857,11 @@ static void set_defaults(void)
 	boot_lock = -1;
 	limit_min = 0;
 	iters_damaged = 0;
+	pin_damaged = 0;
 	unreadable = 0;
 	fail_boot = 0;
 	wait_until = 0;
+	played_saved = 0;
 	resume_folder[0] = resume_entry[0] = resume_state[0] = 0;
 }
 
@@ -846,9 +906,17 @@ static void take_line(char *line)
 				iters_damaged = 1;
 		}
 	} else if (!strcmp(k, "pin_salt")) {
+		/* a line that is there but does not decode is damage, not
+		 * "no PIN": the other half alone cannot check a PIN, and
+		 * reading the pair as absent would drop child mode in
+		 * silence. sec_init() says so and refuses the writes */
 		have_salt = hex_decode(v, pin_salt, SALT_LEN) == 0;
+		if (!have_salt)
+			pin_damaged = 1;
 	} else if (!strcmp(k, "pin_hash")) {
 		have_hash = hex_decode(v, pin_hash, HASH_LEN) == 0;
+		if (!have_hash)
+			pin_damaged = 1;
 	} else if (!strcmp(k, "fail")) {
 		if (!parse_int(v, &x) && x >= 0 && x < 1000000L)
 			fail_total = (int)x;
@@ -940,7 +1008,7 @@ static int save_config(void)
 static int save_usage(void)
 {
 	char text[96 + RESUME_PATH_MAX + RESUME_ENTRY_MAX + FOLDER_MAX];
-	int n = 0;
+	int n = 0, rc;
 
 	n = snprintf(text, sizeof(text), "played_s=%lld\n", played_ms / 1000);
 	if (resume_entry[0])
@@ -948,7 +1016,160 @@ static int save_usage(void)
 			      "resume_folder=%s\nresume_entry=%s\n"
 			      "resume_state=%s\n", resume_folder,
 			      resume_entry, resume_state);
-	return write_whole(USAGE_PATH, text);
+	rc = write_whole(USAGE_PATH, text);
+	/* what the card now has, for sec_play_flush()'s "did it move?" */
+	if (!rc)
+		played_saved = played_ms;
+	return rc;
+}
+
+/* ------------------------------------------------- the setters' hold */
+
+/* The live settings a setter changes, kept while save_config() runs: a
+ * write that fails must leave the console on the settings the card still
+ * has, or it would run a rule the next start does not (no PIN, child mode
+ * off, a game visible again). The lists are copied only where the setter
+ * touches them (take's mask), so a switch stays small. */
+
+enum {
+	SNAP_BLOCK_SYS	= 1 << 0,
+	SNAP_BLOCK_GAME	= 1 << 1,
+	SNAP_BLOCK_APP	= 1 << 2,
+	SNAP_ALLOW_SYS	= 1 << 3,
+	SNAP_ALLOW_GAME	= 1 << 4,
+	SNAP_ALLOW_HIDE	= 1 << 5,
+	SNAP_ALLOW_APP	= 1 << 6,
+};
+
+struct sec_snap {
+	unsigned mask;
+	int version, pin_len;
+	unsigned int pin_iters;
+	unsigned char pin_salt[SALT_LEN], pin_hash[HASH_LEN];
+	int have_salt, have_hash, have_pin;
+	int fail_total, fail_boot;
+	long long fail_until, wait_until;
+	int child, mode, boot_lock, limit_min;
+	int iters_damaged, pin_damaged, unreadable;
+	long long played_ms;
+	int locked, warned, counted;
+	struct sec_list list[SNAP_LISTS];
+};
+
+static int list_copy(struct sec_list *dst, const struct sec_list *src)
+{
+	int i;
+
+	dst->v = NULL;
+	dst->n = 0;
+	for (i = 0; i < src->n; i++)
+		if (list_add(dst, src->v[i])) {
+			list_free(dst);
+			return -1;
+		}
+	return 0;
+}
+
+/* Keep the live state; 0 ok, -1 no memory (the caller must change
+ * nothing). */
+static int snap_take(struct sec_snap *s, unsigned mask)
+{
+	int i;
+
+	memset(s, 0, sizeof(*s));
+	s->mask = mask;
+	s->version = version;
+	s->pin_len = pin_len;
+	s->pin_iters = pin_iters;
+	memcpy(s->pin_salt, pin_salt, sizeof(pin_salt));
+	memcpy(s->pin_hash, pin_hash, sizeof(pin_hash));
+	s->have_salt = have_salt;
+	s->have_hash = have_hash;
+	s->have_pin = have_pin;
+	s->fail_total = fail_total;
+	s->fail_boot = fail_boot;
+	s->fail_until = fail_until;
+	s->wait_until = wait_until;
+	s->child = child;
+	s->mode = mode;
+	s->boot_lock = boot_lock;
+	s->limit_min = limit_min;
+	s->iters_damaged = iters_damaged;
+	s->pin_damaged = pin_damaged;
+	s->unreadable = unreadable;
+	s->played_ms = played_ms;
+	s->locked = locked;
+	s->warned = warned;
+	s->counted = counted;
+	for (i = 0; i < SNAP_LISTS; i++)
+		if (mask & (1u << i) && list_copy(&s->list[i], sec_lists[i])) {
+			while (i-- > 0)
+				list_free(&s->list[i]);
+			return -1;
+		}
+	return 0;
+}
+
+static void snap_free(struct sec_snap *s)
+{
+	int i;
+
+	for (i = 0; i < SNAP_LISTS; i++)
+		if (s->mask & (1u << i))
+			list_free(&s->list[i]);
+	s->mask = 0;
+}
+
+/* Put the held state back as the card has it, the lists by moving the
+ * copies in (nothing is copied twice). */
+static void snap_restore(struct sec_snap *s)
+{
+	int i;
+
+	version = s->version;
+	pin_len = s->pin_len;
+	pin_iters = s->pin_iters;
+	memcpy(pin_salt, s->pin_salt, sizeof(pin_salt));
+	memcpy(pin_hash, s->pin_hash, sizeof(pin_hash));
+	have_salt = s->have_salt;
+	have_hash = s->have_hash;
+	have_pin = s->have_pin;
+	fail_total = s->fail_total;
+	fail_boot = s->fail_boot;
+	fail_until = s->fail_until;
+	wait_until = s->wait_until;
+	child = s->child;
+	mode = s->mode;
+	boot_lock = s->boot_lock;
+	limit_min = s->limit_min;
+	iters_damaged = s->iters_damaged;
+	pin_damaged = s->pin_damaged;
+	unreadable = s->unreadable;
+	played_ms = s->played_ms;
+	locked = s->locked;
+	warned = s->warned;
+	counted = s->counted;
+	for (i = 0; i < SNAP_LISTS; i++)
+		if (s->mask & (1u << i)) {
+			list_free(sec_lists[i]);
+			*sec_lists[i] = s->list[i];
+			s->list[i].v = NULL;
+			s->list[i].n = 0;
+		}
+	s->mask = 0;
+}
+
+/* Write what the caller changed; on failure the held state goes back and
+ * the setter says SEC_IO, so nothing that was refused is live. */
+static int snap_commit(struct sec_snap *s)
+{
+	if (save_config()) {
+		snap_restore(s);
+		snap_free(s);
+		return SEC_IO;
+	}
+	snap_free(s);
+	return SEC_OK;
 }
 
 /* ------------------------------------------------------------- loading */
@@ -971,7 +1192,7 @@ static int take_seconds(const char *v, long long *out)
 int sec_init(void)
 {
 	char *buf;
-	int len, ok, rc = 0;
+	int len, ok, rc = 0, usage_bad = 0;
 
 	list_free(&l_block_sys);
 	list_free(&l_block_game);
@@ -982,6 +1203,7 @@ int sec_init(void)
 	list_free(&l_allow_app);
 	set_defaults();
 	writable = 1;
+	boot_unmounted = boot_state_failed();
 
 	buf = malloc(FILE_MAX + 1);
 	if (!buf) {
@@ -1025,6 +1247,13 @@ int sec_init(void)
 			if (ttmp[0] && !unlink(ttmp))
 				sync_dir_of(SEC_PATH);
 		}
+	} else if (boot_unmounted) {
+		/* no file because /boot did not mount: the file may well be
+		 * on the card, out of this start's sight. That is not "no
+		 * PIN" - the boot stays locked (as for a file that cannot
+		 * be opened) and nothing is written over it */
+		unreadable = 1;
+		rc = -1;
 	} else {
 		/* no file. A crash between the temp file's write and the
 		 * rename can leave "security.tmp" behind: the settings
@@ -1055,8 +1284,9 @@ int sec_init(void)
 		}
 	}
 	free(buf);
-	if (iters_damaged)
-		rc = -1;	/* the rounds are past the cap: damaged */
+	if (iters_damaged || pin_damaged)
+		rc = -1;	/* rounds past the cap, or a hash line that
+				   did not decode: damaged */
 	/* a file that could not be read whole is not written over with what
 	 * the console can only guess at: the writes stay refused until the
 	 * PIN has been entered in this session (sec_verify_pin makes them).
@@ -1093,10 +1323,21 @@ int sec_init(void)
 	locked = 0;
 	warned = 0;
 	counted = 0;
+	usage_bad = 0;
 	buf = malloc(FILE_MAX + 1);
 	if (buf) {
 		ok = read_whole(USAGE_PATH, buf, FILE_MAX, &len);
-		if (ok > 0) {
+		/* The count is the one number the lock depends on: a file that
+		 * is there but cannot be read whole (a NUL, one too big, a
+		 * read error) or one this start cannot see because /boot did
+		 * not mount is not "nothing played". It is unreadable, and
+		 * the allowance fails closed (the lock below); the lines that
+		 * still parse are kept, never a guess of zero. */
+		if (ok == 0 || ok == -2)
+			usage_bad = 1;
+		else if (ok == -1 && boot_unmounted)
+			usage_bad = 1;
+		if (ok >= 0) {
 			char *p = buf, *e;
 
 			for (; p && *p; p = e) {
@@ -1127,6 +1368,17 @@ int sec_init(void)
 			}
 		}
 		free(buf);
+	} else {
+		usage_bad = 1;	/* no memory: the count is unknown too */
+	}
+	played_saved = played_ms;
+	if (usage_bad) {
+		/* what is on the card could not be read, so what the
+		 * console would write over it is a guess: the same rule as
+		 * a damaged security file (writes refused until the PIN has
+		 * been entered), and the lock below fails closed */
+		rc = -1;
+		writable = 0;
 	}
 	/* a lock that was up when the power went off is still up: the
 	 * allowance used up means the lock, and only the parent's PIN and
@@ -1134,7 +1386,7 @@ int sec_init(void)
 	 * The file is written on the next tick, not now (a read-only card
 	 * must not keep the console from starting) */
 	if (child && limit_min &&
-	    played_ms >= (long long)limit_min * 60000)
+	    (usage_bad || played_ms >= (long long)limit_min * 60000))
 		locked = 1;
 	return rc;
 }
@@ -1210,11 +1462,14 @@ int sec_set_pin(const char *digits)
 
 int sec_set_pin_lock(const char *digits, int lock)
 {
+	struct sec_snap s;
 	int first = !have_pin;
 
 	if (!sec_pin_valid(digits))
 		return SEC_BADARG;
 	if (!writable)
+		return SEC_IO;
+	if (snap_take(&s, 0))
 		return SEC_IO;
 	/* a changed PIN keeps the start-up lock as it was; a first one
 	 * takes what it was made for (lock -1: the lock, as "Set PIN") */
@@ -1232,7 +1487,7 @@ int sec_set_pin_lock(const char *digits, int lock)
 	fail_boot = 0;
 	fail_until = 0;
 	wait_until = 0;
-	if (save_config())
+	if (snap_commit(&s) != SEC_OK)
 		return SEC_IO;
 	/* a first PIN closes the USB debug shell (usb_shell_off above).
 	 * A changed PIN must not silently undo a deliberate shell-on */
@@ -1243,7 +1498,11 @@ int sec_set_pin_lock(const char *digits, int lock)
 
 int sec_remove_pin(void)
 {
+	struct sec_snap s;
+
 	if (!writable)
+		return SEC_IO;
+	if (snap_take(&s, 0))
 		return SEC_IO;
 	have_pin = 0;
 	memset(pin_hash, 0, sizeof(pin_hash));
@@ -1260,7 +1519,7 @@ int sec_remove_pin(void)
 	fail_boot = 0;
 	fail_until = 0;
 	wait_until = 0;
-	return save_config() ? SEC_IO : SEC_OK;
+	return snap_commit(&s);
 }
 
 int sec_wait_s(void)
@@ -1440,23 +1699,20 @@ int sec_game_visible(const char *folder, const char *entry)
 
 int sec_child_set(int on)
 {
-	int was = child, was_counted = counted;
+	struct sec_snap s;
 
 	if (on && !have_pin)
 		return -1;
+	if (snap_take(&s, 0))
+		return SEC_IO;
 	child = on ? 1 : 0;
 	if (!child)
 		/* the round is over: what was counted since loading is on
 		 * the card, and a console with child mode off has no
 		 * business writing the playtime file again */
 		counted = 0;
-	if (save_config()) {
-		/* not on the card: the mode stays as it was, so the
-		 * console never runs a mode the next start would not */
-		child = was;
-		counted = was_counted;
+	if (snap_commit(&s) != SEC_OK)
 		return SEC_IO;
-	}
 	if (on)
 		/* child mode on closes the USB debug shell, as a first PIN
 		 * does (sec_set_pin_lock, usb_shell_off above) */
@@ -1482,16 +1738,14 @@ int sec_boot_lock(void)
 
 int sec_boot_lock_set(int on)
 {
-	int was = boot_lock;
+	struct sec_snap s;
 
 	if (on && !have_pin)
 		return -1;
-	boot_lock = on ? 1 : 0;
-	if (save_config()) {
-		boot_lock = was;	/* as the card has it */
+	if (snap_take(&s, 0))
 		return SEC_IO;
-	}
-	return SEC_OK;
+	boot_lock = on ? 1 : 0;
+	return snap_commit(&s);
 }
 
 int sec_mode(void)
@@ -1501,10 +1755,14 @@ int sec_mode(void)
 
 int sec_mode_set(int m)
 {
+	struct sec_snap s;
+
 	if (m != SEC_MODE_ALLOW && m != SEC_MODE_BLOCK)
 		return -1;
+	if (snap_take(&s, 0))
+		return SEC_IO;
 	mode = m;
-	return save_config() ? SEC_IO : SEC_OK;
+	return snap_commit(&s);
 }
 
 /* the switch of one system, in the mode child mode uses: 1 visible (or
@@ -1520,10 +1778,17 @@ int sec_system_rule(const char *folder)
 
 int sec_system_set(const char *folder, int on)
 {
+	struct sec_snap s;
+	unsigned mask;
 	int rc;
 
 	if (!folder || strlen(folder) >= FOLDER_MAX)
 		return -1;
+	mask = mode == SEC_MODE_ALLOW ?
+	       (SNAP_ALLOW_SYS | SNAP_ALLOW_GAME | SNAP_ALLOW_HIDE) :
+	       SNAP_BLOCK_SYS;
+	if (snap_take(&s, mask))
+		return SEC_IO;
 	if (mode == SEC_MODE_ALLOW) {
 		if (on) {
 			rc = list_add(&l_allow_sys, folder);
@@ -1543,9 +1808,11 @@ int sec_system_set(const char *folder, int on)
 			rc = list_add(&l_block_sys, folder);
 		}
 	}
-	if (rc)
+	if (rc) {
+		snap_free(&s);
 		return -1;
-	return save_config() ? SEC_IO : SEC_OK;
+	}
+	return snap_commit(&s);
 }
 
 /* the switch of one game, in the mode child mode uses */
@@ -1569,12 +1836,18 @@ int sec_game_rule(const char *folder, const char *entry)
 int sec_game_set(const char *folder, const char *entry, int on)
 {
 	char key[ITEM_MAX];
+	struct sec_snap s;
+	unsigned mask;
 	int rc;
 
 	if (!folder || !entry || strlen(folder) >= FOLDER_MAX)
 		return -1;
 	if (game_key(key, sizeof(key), folder, entry))
 		return -1;
+	mask = mode == SEC_MODE_ALLOW ?
+	       (SNAP_ALLOW_GAME | SNAP_ALLOW_HIDE) : SNAP_BLOCK_GAME;
+	if (snap_take(&s, mask))
+		return SEC_IO;
 	if (mode == SEC_MODE_ALLOW) {
 		if (on) {
 			list_del(&l_allow_hide_game, key);
@@ -1594,9 +1867,11 @@ int sec_game_set(const char *folder, const char *entry, int on)
 	} else {
 		rc = list_add(&l_block_game, key);
 	}
-	if (rc)
+	if (rc) {
+		snap_free(&s);
 		return -1;
-	return save_config() ? SEC_IO : SEC_OK;
+	}
+	return snap_commit(&s);
 }
 
 /* the switch of one app, in the mode child mode uses */
@@ -1611,10 +1886,15 @@ int sec_app_rule(const char *id)
 
 int sec_app_set(const char *id, int on)
 {
+	struct sec_snap s;
+	unsigned mask;
 	int rc;
 
 	if (!id || !*id || strlen(id) >= APP_ID_MAX)
 		return -1;
+	mask = mode == SEC_MODE_ALLOW ? SNAP_ALLOW_APP : SNAP_BLOCK_APP;
+	if (snap_take(&s, mask))
+		return SEC_IO;
 	if (mode == SEC_MODE_ALLOW) {
 		if (on) {
 			rc = list_add(&l_allow_app, id);
@@ -1630,9 +1910,11 @@ int sec_app_set(const char *id, int on)
 			rc = list_add(&l_block_app, id);
 		}
 	}
-	if (rc)
+	if (rc) {
+		snap_free(&s);
 		return -1;
-	return save_config() ? SEC_IO : SEC_OK;
+	}
+	return snap_commit(&s);
 }
 
 /* ------------------------------------------------------- the lists */
@@ -1681,6 +1963,8 @@ const char *sec_list_item(int kind, int i)
 int sec_list_remove(int kind, const char *entry)
 {
 	struct sec_list *l;
+	struct sec_snap s;
+	unsigned mask;
 	int i;
 
 	if (!entry)
@@ -1688,17 +1972,22 @@ int sec_list_remove(int kind, const char *entry)
 	switch (kind) {
 	case SEC_LIST_SYS:
 		l = mode == SEC_MODE_ALLOW ? &l_allow_sys : &l_block_sys;
+		mask = mode == SEC_MODE_ALLOW ? SNAP_ALLOW_SYS : SNAP_BLOCK_SYS;
 		break;
 	case SEC_LIST_GAME:
 		l = mode == SEC_MODE_ALLOW ? &l_allow_game : &l_block_game;
+		mask = mode == SEC_MODE_ALLOW ? SNAP_ALLOW_GAME :
+						SNAP_BLOCK_GAME;
 		break;
 	case SEC_LIST_GAME_HIDDEN:
 		if (mode != SEC_MODE_ALLOW)
 			return -1;
 		l = &l_allow_hide_game;
+		mask = SNAP_ALLOW_HIDE;
 		break;
 	case SEC_LIST_APP:
 		l = mode == SEC_MODE_ALLOW ? &l_allow_app : &l_block_app;
+		mask = mode == SEC_MODE_ALLOW ? SNAP_ALLOW_APP : SNAP_BLOCK_APP;
 		break;
 	default:
 		return -1;
@@ -1706,8 +1995,10 @@ int sec_list_remove(int kind, const char *entry)
 	i = list_find(l, entry);
 	if (i < 0)
 		return -1;
+	if (snap_take(&s, mask))
+		return SEC_IO;
 	list_del_at(l, i);
-	return save_config() ? SEC_IO : SEC_OK;
+	return snap_commit(&s);
 }
 
 /* ------------------------------------------------- the play allowance */
@@ -1722,22 +2013,25 @@ int sec_limit_min(void)
  * and the child gets the whole allowance from now. */
 int sec_limit_set(int minutes)
 {
-	int rc;
+	struct sec_snap s;
 
 	if (minutes < 0 || minutes > 1440)
 		return -1;
+	if (snap_take(&s, 0))
+		return SEC_IO;
 	limit_min = minutes;
 	played_ms = 0;
 	locked = 0;
 	warned = 0;
-	rc = save_config();
+	if (snap_commit(&s) != SEC_OK)
+		return SEC_IO;
 	/* the reset count is on the card with the new terms (the usage
 	 * file, not the config): a crash before the next flush would
 	 * otherwise bring the last round's time back. Written only when
 	 * the card is writable, as save_config itself refuses then */
 	if (writable)
 		save_usage();
-	return rc ? SEC_IO : SEC_OK;
+	return SEC_OK;
 }
 
 int sec_play_left_s(void)
@@ -1798,9 +2092,9 @@ void sec_play_start(long long mono_ms)
 	last_press = mono_ms;	/* the start is the baseline press: the idle
 				   pause runs from here until a real one */
 	last_flush = mono_ms;
-	/* the count as it stands, on the card as the game starts: the
-	 * 30 s cadence runs from here (one write per launch, and only with
-	 * an allowance in force) */
+	/* the count as it stands, on the card as the game starts (when it
+	 * moved since the last write): the 30 s cadence runs from here (one
+	 * write per launch, and only with an allowance in force) */
 	sec_play_flush();
 }
 
@@ -1912,8 +2206,12 @@ int sec_play_banner(char *dst, size_t n, int events)
 
 void sec_play_flush(void)
 {
-	/* a console with no limit never writes the card for this */
-	if (writable && (counted || (child && limit_min)))
+	/* a console with no limit never writes the card for this, and a
+	 * count that has not moved since the last write (an idle or held
+	 * count) must not rewrite the same bytes every 30 s */
+	if (!writable || played_ms == played_saved)
+		return;
+	if (counted || (child && limit_min))
 		save_usage();
 }
 

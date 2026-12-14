@@ -546,11 +546,6 @@ void pinpick_lock_start(int mode, pp_done done, void *ctx)
 		trace("lock: the security file could not be read");
 }
 
-int pinpick_lock_mode(void)
-{
-	return locked ? lockmode : 0;
-}
-
 /* the digits against the stored PIN, with the count and the cool-down
  * security.c keeps. What a matched PIN does is the lockmode's. */
 static void lock_enter(void)
@@ -680,10 +675,4 @@ void pinpick_lock_draw(void)
 		draw_status(300);
 	}
 	draw_hints(l, n, 1);
-}
-
-void pinpick_lock_stop(void)
-{
-	if (locked)
-		lock_finish(1);
 }

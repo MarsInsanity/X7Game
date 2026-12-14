@@ -16,6 +16,11 @@ Writes into DIR, from one set of member bytes:
   update-unsafe.x7update    a member path with ..
   update-squash.x7update    carries a different squashfs than the
                             separate squashfs-other (the --squashfs test)
+  update-nokernel.x7update  no boot/kernel-b.uImage (a required member)
+  update-nosquash.x7update  no root/rootfs.squashfs (a required member)
+  update-norootbytes.x7update
+                            the manifest has no X7U_ROOT_BYTES (a
+                            required key)
 
   squashfs-other            a squashfs file that is not the embedded one
 
@@ -51,12 +56,14 @@ def members(rootfs=ROOT):
 	return manifest, sums, files
 
 
-def build(path, manifest=None, sums=None, files=None, extra=()):
+def build(path, manifest=None, sums=None, files=None, drop=(), extra=()):
 	_m, _s, base = members()
 	manifest = manifest if manifest is not None else _m
 	sums = sums if sums is not None else _s
 	if files is not None:
 		base.update(files)
+	for p in drop:
+		base.pop(p, None)
 	with tarfile.open(path, 'w', format=tarfile.USTAR_FORMAT) as tar:
 		def add(name, blob, mode=0o644):
 			info = tarfile.TarInfo('x7update/' + name)
@@ -112,6 +119,20 @@ def main(outdir):
 		fh.write(ROOT)
 	w('update-squash.x7update')  # carries the embedded squashfs, so
 	# --squashfs embedded passes and --squashfs other fails
+
+	def without(name):
+		# the SHA256SUMS of the package minus the line of one member
+		return b''.join(l for l in members()[1].splitlines(keepends=True)
+		                if name not in l)
+	# a required member gone: the audit must say so, not skip its check
+	w('update-nokernel.x7update', sums=without(b'kernel-b.uImage'),
+	  drop=('boot/kernel-b.uImage',))
+	w('update-nosquash.x7update', sums=without(b'root/rootfs.squashfs'),
+	  drop=('root/rootfs.squashfs',))
+	# a manifest without X7U_ROOT_BYTES: likewise a required key
+	w('update-norootbytes.x7update',
+	  manifest=b''.join(l for l in members()[0].splitlines(keepends=True)
+	                    if not l.startswith(b'X7U_ROOT_BYTES=')))
 	print(f'update fixtures in {outdir}')
 
 

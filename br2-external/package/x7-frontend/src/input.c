@@ -522,7 +522,6 @@ static void watch_scan(void)
 			struct input_absinfo info;
 
 			w->abs_seen[j] = 0;
-			w->abs_last[j] = 0;
 			if (!TEST(absbits, watch_axes[j]))
 				continue;
 			w->abs_seen[j] = 1;
@@ -541,6 +540,11 @@ static void watch_scan(void)
 				w->abs_max[j] = 32767;
 				w->abs_rest[j] = 0;
 			}
+			/* the last value seen is where it rests, or an axis
+			 * pressed to the far end before its first event is
+			 * read would arrive as "no change" and be lost
+			 * (axis_moved() ignores a repeat) */
+			w->abs_last[j] = w->abs_rest[j];
 		}
 		if (!any && !axes) {
 			close(fd);
@@ -718,12 +722,20 @@ int watch_read(void)
 		while (watched[i].fd >= 0 && n + 32 <= WATCH_EVENTS) {
 			len = read(watched[i].fd, ev, sizeof(ev));
 			if (len <= 0) {
-				/* closed at once: poll() would else report it
-				 * again and again until the next scan */
-				if (len < 0 && errno == ENODEV) {
+				/* Gone: the kernel's answer to a device that
+				 * was unplugged (ENODEV), or one it has
+				 * given up on (EIO, a pad that died under
+				 * a read). Closed at once and out of the
+				 * poll set (fd -1), or poll() would report
+				 * it again and again and the in-game loop
+				 * would spin at 100 % for the whole game.
+				 * It comes back only with the node count's
+				 * next change - not by reopening a node
+				 * the kernel still refuses */
+				if (len < 0 && (errno == ENODEV ||
+						errno == EIO)) {
 					close(watched[i].fd);
 					watched[i].fd = -1;
-					watch_lost = 1;
 				}
 				break;
 			}

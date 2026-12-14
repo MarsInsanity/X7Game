@@ -9,7 +9,9 @@
 # tests/boot/run-tests.sh.
 #
 #   tests/bench/run-tests.sh
-#   X7_BUSYBOX=<path>      a plain busybox (default: busybox on PATH)
+#   X7_BUSYBOX=<path>      a plain busybox (default: busybox on PATH; empty
+#                          means tests/lib/common.sh rejected that one and
+#                          the BusyBox pass is skipped)
 #   X7_BUSYBOX_NC=<path>   a busybox with nc -s (CONFIG_NC_110_COMPAT, as the
 #                          console's; default ~/x7build/busybox-nc/root/usr/bin/busybox)
 #   X7_TEST_RETROARCH=<p>  also run x7-bench against this real RetroArch (a
@@ -157,9 +159,23 @@ check "PS-4 ...and the JSON has a note and every counter missing" \
 	pj "$WORK/o.json" 'L[0]["counters"] == {} and len(L[0]["counters_missing"]) >= 8 and len(L[0]["notes"]) == 1'
 # the MIPS build, under qemu-user (no perf_event_open there either), where the CI runner has it
 if [ -n "$PSMIPS" ] && command -v qemu-mipsel-static > /dev/null; then
-	qemu-mipsel-static "$PSMIPS" --best-effort -- true > "$WORK/o.json" 2> /dev/null
-	check "PS-4 the MIPS build: counters missing, and the PMU named mips/74K" \
-		pj "$WORK/o.json" 'L[0]["counters"] == {} and L[0]["pmu"] == "mips/74K"'
+	# a time limit and -k 5: qemu-user has been seen to ignore a SIGTERM
+	# for over an hour, so the SIGKILL after 5 s is what ends it
+	timeout -k 5 60 qemu-mipsel-static "$PSMIPS" --best-effort -- true \
+		> "$WORK/o.json" 2> /dev/null
+	ST=$?
+	if [ $ST = 124 ] || [ $ST = 137 ]; then
+		bad "PS-4 the MIPS build under qemu: hung, killed after 60 s (and 5 more)"
+	elif [ $ST != 0 ]; then
+		bad "PS-4 the MIPS build under qemu: exit $ST"
+	else
+		check "PS-4 the MIPS build: counters missing, and the PMU named mips/74K" \
+			pj "$WORK/o.json" 'L[0]["counters"] == {} and L[0]["pmu"] == "mips/74K"'
+	fi
+	# and nothing of it survives the timeout (the path is this run's own,
+	# so no other suite's process can match)
+	check "PS-4 ...and no qemu of the run outlives it" \
+		eval '! pgrep -f -- "$PSMIPS" > /dev/null'
 else
 	echo "note: PS-4 on the MIPS build not run: no mipsel-linux-gnu-gcc or qemu-mipsel-static here"
 fi
@@ -255,7 +271,12 @@ check "PS-10 SIGTERM is passed to the command (its exit 9 is the tool's) ..." ev
 check "PS-10 ...and the JSON is written" pj "$WORK/o.json" 'L[0]["exit"] == 9'
 
 # --- x7-bench -------------------------------------------------------------------
-BB=${X7_BUSYBOX:-$(command -v busybox || true)}
+# X7_BUSYBOX is set and empty when tests/lib/common.sh (or the caller)
+# rejected the BusyBox here for running its own applets before the PATH:
+# ${X7_BUSYBOX:-...} would treat that as unset and adopt the very binary the
+# suite refused, and its applets would bypass this suite's stubs
+BB=${X7_BUSYBOX-$(command -v busybox || true)}
+[ -n "${X7_BUSYBOX_IGNORED:-}" ] && BB=
 BBNC=${X7_BUSYBOX_NC:-$HOME/x7build/busybox-nc/root/usr/bin/busybox}
 [ -x "$BBNC" ] || BBNC=
 SHELLS="sh dash"
@@ -447,6 +468,19 @@ sys.exit(0 if ok else 1)' "$T/out"
 	check "BN-7 no --core: exit 2" eval '[ $ST = 2 ]'
 	bench --bogus
 	check "BN-7 an unknown option: exit 2" eval '[ $ST = 2 ]'
+	# an option whose value is missing: the JSON error, not a shell abort
+	bench --core core.so --content rom.bin --log
+	check "BN-7 --log without a file: exit 2, JSON error" \
+		eval '[ $ST = 2 ] && pj "$T/out" "L[0][\"error\"] == \"--log wants a file\""'
+	bench --core
+	check "BN-7 --core without a core: exit 2, JSON error" \
+		eval '[ $ST = 2 ] && pj "$T/out" "L[0][\"error\"] == \"--core wants a core file\""'
+	bench --core core.so --content
+	check "BN-7 --content without a ROM: exit 2, JSON error" \
+		eval '[ $ST = 2 ] && pj "$T/out" "L[0][\"error\"] == \"--content wants a ROM\""'
+	bench --core core.so --content rom.bin --state
+	check "BN-7 --state without a file: exit 2, JSON error" \
+		eval '[ $ST = 2 ] && pj "$T/out" "L[0][\"error\"] == \"--state wants a state file\""'
 
 	# counters: the baseline is subtracted, per frame
 	new_env counters
@@ -851,7 +885,9 @@ t_real() {
 
 for SHN in ${X7BENCH_SHELLS:-$SHELLS}; do
 	case $SHN in
-	busybox) SHC="${BBNC:-$BB} sh" ;;
+	busybox)
+		[ -n "${BBNC:-$BB}" ] || { echo "note: no busybox: the pass is skipped"; continue; }
+		SHC="${BBNC:-$BB} sh" ;;
 	*) SHC=$(command -v "$SHN") || continue ;;
 	esac
 	echo "== $SHN =="
@@ -870,7 +906,13 @@ for SHN in ${X7BENCH_SHELLS:-$SHELLS}; do
 	t_xfer_signals
 	t_real
 done
-[ -n "$BB" ] || echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"
+if [ -z "$BB" ]; then
+	if [ -n "${X7_BUSYBOX_IGNORED:-}" ]; then
+		echo "note: the BusyBox pass is skipped: $X7_BUSYBOX_IGNORED ignores the PATH"
+	else
+		echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"
+	fi
+fi
 
 echo "== bench: $pass passed, $failn failed =="
 exit $rc

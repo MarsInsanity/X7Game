@@ -1198,10 +1198,16 @@ static void limit_picked(int idx, void *ctx)
 
 static void set_mode(int allow)
 {
+	int was = sec_mode();
+
 	save_failed(sec_mode_set(allow ? SEC_MODE_ALLOW : SEC_MODE_BLOCK));
-	/* the other rule's lists are what shows now */
-	games_changed();
-	apps_vis_changed();
+	/* the lists are rebuilt for the rule that survived the save, not
+	 * for the one that was asked for: a failed save left the old mode */
+	if (sec_mode() != was) {
+		/* the other rule's lists are what shows now */
+		games_changed();
+		apps_vis_changed();
+	}
 }
 
 /* the page is built again after a wheel: the wheel's close builds it
@@ -1239,7 +1245,10 @@ static void pin_remove_done(int ok, void *ctx)
 		int had = sec_child_on();
 
 		save_failed(sec_remove_pin());
-		if (had)
+		/* a failed save left the PIN and child mode as they were
+		 * (security.c): only a removal that took effect changes
+		 * what the filters must show */
+		if (had && !sec_child_on())
 			child_changed();
 	}
 	refresh(ctx);
@@ -1308,8 +1317,13 @@ static void child_pin_done(int ok, void *ctx)
 static void child_off_done(int ok, void *ctx)
 {
 	if (ok) {
+		int was = sec_child_on();
+
 		save_failed(sec_child_set(0));
-		child_changed();
+		/* a failed save leaves child mode on: the filters then
+		 * stay as child mode has them */
+		if (was && !sec_child_on())
+			child_changed();
 	}
 	refresh(ctx);
 }

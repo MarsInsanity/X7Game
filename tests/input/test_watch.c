@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <poll.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +24,16 @@
 #include "input.h"
 
 static int failed;
+
+/* input.c calls security.c's sec_press() weakly (the play count's last
+ * press); this build has no security.c, so the test's own counts them */
+static int presses;
+
+void sec_press(long long mono_ms)
+{
+	(void)mono_ms;
+	presses++;
+}
 
 #define CHECK(c) do { if (!(c)) { \
 	fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); \
@@ -35,9 +46,12 @@ static int failed;
 struct fake {
 	const char *name;
 	int keys[8];		/* the KEY codes it has, 0 ended */
+	int abs[6];		/* the ABS codes it has, 0 ended */
+	int amin[6], amax[6], rest[6];	/* their range and where they rest */
 	int present;		/* /dev/input/event<i> is there */
 	int busy;		/* another process holds the grab */
 	int grabbed;		/* we hold it */
+	int eio;		/* the kernel answers its reads with EIO */
 	int rfd, wfd;		/* the pipe: the frontend reads rfd */
 } dev[NDEV];
 
@@ -48,11 +62,16 @@ static char marker;
  * opens another's, and the number is reused (by_fd must not hand the new
  * device the closed one's name and keys) */
 static int owner[64];
+/* how many of the fakes' fds were closed (the EIO test: a node the kernel
+ * has given up on is closed, not polled again) */
+static int closes;
 
 DIR *__real_opendir(const char *);
 struct dirent *__real_readdir(DIR *);
 int __real_closedir(DIR *);
 int __real_open(const char *, int, ...);
+ssize_t __real_read(int, void *, size_t);
+int __real_close(int);
 
 DIR *__wrap_opendir(const char *path)
 {
@@ -107,6 +126,39 @@ static struct fake *by_fd(int fd)
 	return fd >= 0 && fd < 64 && owner[fd] >= 0 ? &dev[owner[fd]] : NULL;
 }
 
+/* a node the kernel has given up on (EIO) or that pushed an error: what a
+ * dead evdev does, the data still in the pipe (poll() keeps saying POLLIN) */
+static ssize_t fake_read(int fd, void *buf, size_t n)
+{
+	struct fake *d = by_fd(fd);
+
+	if (d && d->eio) {
+		errno = EIO;
+		return -1;
+	}
+	return __real_read(fd, buf, n);
+}
+
+ssize_t __wrap_read(int fd, void *buf, size_t n)
+{
+	return fake_read(fd, buf, n);
+}
+
+/* a fortified gcc rewrites read() of a known buffer into __read_chk()
+ * (Ubuntu's does), which --wrap=read does not see */
+ssize_t __wrap___read_chk(int fd, void *buf, size_t n, size_t buflen)
+{
+	(void)buflen;
+	return fake_read(fd, buf, n);
+}
+
+int __wrap_close(int fd)
+{
+	if (by_fd(fd))
+		closes++;
+	return __real_close(fd);
+}
+
 int __wrap_ioctl(int fd, unsigned long req, ...)
 {
 	struct fake *d = by_fd(fd);
@@ -133,6 +185,15 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 				1UL << (d->keys[k] % (8 * sizeof(long)));
 		return 0;
 	}
+	case 0x20 + EV_ABS: {		/* EVIOCGBIT(EV_ABS) */
+		unsigned long *bits = arg;
+		int k;
+
+		for (k = 0; d->abs[k]; k++)
+			bits[d->abs[k] / (8 * sizeof(long))] |=
+				1UL << (d->abs[k] % (8 * sizeof(long)));
+		return 0;
+	}
 	case 0xa0:			/* EVIOCSCLOCKID */
 		return 0;
 	case 0x90:			/* EVIOCGRAB */
@@ -150,6 +211,22 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 			d->grabbed = 0;
 		}
 		return 0;
+	}
+	if (_IOC_NR(req) >= 0x40 && _IOC_NR(req) < 0x40 + ABS_CNT) {
+		/* EVIOCGABS(code): the range and where it rests */
+		struct input_absinfo *in = arg;
+		int code = (int)_IOC_NR(req) - 0x40, k;
+
+		for (k = 0; d->abs[k]; k++)
+			if (d->abs[k] == code) {
+				memset(in, 0, sizeof(*in));
+				in->minimum = d->amin[k];
+				in->maximum = d->amax[k];
+				in->value = d->rest[k];
+				return 0;
+			}
+		errno = EINVAL;
+		return -1;
 	}
 	errno = ENOTTY;
 	return -1;
@@ -349,6 +426,65 @@ static void test_launcher_appears(void)
 	input_close();
 }
 
+/* A node whose reads the kernel answers with EIO (a pad that died under a
+ * read): closed like one that was unplugged, and out of the poll set at
+ * once - poll() would else say POLLIN for ever (the data is still in the
+ * pipe) and the in-game loop would spin at 100 % for the whole game. It is
+ * not reopened by the next scan either: only a change in the node count
+ * looks at the devices again (a dead node that stays is not a new one).
+ * The other device keeps working */
+static void test_read_eio(void)
+{
+	struct pollfd fds[WATCH_MAX];
+	int n, c0;
+
+	menu_up(0, 0, 1);		/* no x7-padd: the raw buttons */
+	dev[RAW].eio = 1;
+	send(RAW, EV_KEY, BTN_EAST, 1);	/* data it will never read: POLLIN */
+	c0 = closes;
+	CHECK(watch_read() == 0);
+	CHECK(closes > c0);		/* closed, not left to fail */
+	n = watch_fds(fds, WATCH_MAX);
+	CHECK(n == 2);			/* the entry is there, without an fd */
+	CHECK((fds[0].fd == -1) != (fds[1].fd == -1));
+	CHECK(poll(fds, n, 0) == 0);	/* no fd left to report it */
+	/* the FN key is still read: the dead node took nothing else */
+	send(FN, EV_KEY, BTN_MODE, 1);
+	ev_usec += 100000;
+	send(FN, EV_KEY, BTN_MODE, 0);
+	CHECK(watch_read() == 1);
+	/* and the much later rescan finds no change to act on */
+	usleep(1100000);
+	watch_read();
+	CHECK(dev[RAW].eio == 1 && watch_fds(fds, WATCH_MAX) == 2);
+	CHECK((fds[0].fd == -1) != (fds[1].fd == -1));
+	watch_close();
+}
+
+/* An axis pressed to the far end before its first event is read: the last
+ * value seen starts at where the axis rests (the range and the rest value
+ * were read when the device was watched), not at 0 - an inverted axis
+ * resting at its maximum, pressed to 0, is a press */
+static void test_axis_first_press(void)
+{
+	make(0, 0, 0);			/* no keys: the axes are what it has */
+	dev[RAW] = (struct fake){ .name = "X7 Game Gamepad",
+		.abs = { ABS_Y }, .amin = { 0 }, .amax = { 32767 },
+		.rest = { 32767 }, .present = 1 };
+	watch_open();
+	presses = 0;
+	send(RAW, EV_ABS, ABS_Y, 0);	/* pressed: the axis' other end */
+	watch_read();
+	CHECK(presses == 1);
+	send(RAW, EV_ABS, ABS_Y, 0);	/* a repeat is no new press */
+	watch_read();
+	CHECK(presses == 1);
+	send(RAW, EV_ABS, ABS_Y, 26000);	/* inside the dead zone */
+	watch_read();
+	CHECK(presses == 1);
+	watch_close();
+}
+
 int main(void)
 {
 	test_pad_free();
@@ -358,6 +494,8 @@ int main(void)
 	test_fn_tap();
 	test_device_appears();
 	test_launcher_appears();
+	test_read_eio();
+	test_axis_first_press();
 	reset();
 	drain();
 	puts(failed ? "FAILED" : "all checks passed");

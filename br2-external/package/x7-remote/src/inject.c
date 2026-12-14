@@ -25,8 +25,7 @@
 #include <unistd.h>
 
 #include "inject.h"
-
-#define PAD_NAME	"X7 Remote Pad"
+#include "x7-remote.h"
 
 /* the forwarded buttons, in the order the protocol names them (b a x y l1
  * l2 r1 r2 start select fn); the four names after them are the hat's
@@ -137,14 +136,14 @@ int inject_open(void)
 	s.id.vendor = 0x7767;		/* "wg", x7-padd's vendor */
 	s.id.product = 0x0002;		/* x7-padd's pad is 0x0001 */
 	s.id.version = 1;
-	snprintf(s.name, sizeof(s.name), PAD_NAME);
+	snprintf(s.name, sizeof(s.name), X7R_REMOTE_NAME);
 	if (ioctl(ufd, UI_DEV_SETUP, &s) || ioctl(ufd, UI_DEV_CREATE)) {
 		perror("x7-remote: UI_DEV_CREATE");
 		goto fail;
 	}
 	held = 0;
 	sent = 0;
-	fprintf(stderr, "x7-remote: \"%s\" ready\n", PAD_NAME);
+	fprintf(stderr, "x7-remote: \"%s\" ready\n", X7R_REMOTE_NAME);
 	return 0;
 fail:
 	close(ufd);

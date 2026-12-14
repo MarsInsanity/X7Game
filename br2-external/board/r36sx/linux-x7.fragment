@@ -52,8 +52,31 @@ CONFIG_EXFAT_FS=y
 CONFIG_EXFAT_DEFAULT_IOCHARSET="utf8"
 CONFIG_NLS_UTF8=y
 
+# --- What the app sandbox and the PC remote need from the kernel ---
+# (INPUT_UINPUT, for x7-padd's virtual gamepad, is above with the buttons.)
+# These are in the fragment, not left to linux.config, so that olddefconfig
+# dropping one (an unmet dependency) fails scripts/check-kernel-config.sh at
+# build time instead of at run time on the console. The root launcher builds
+# the mount/PID/net/IPC namespaces for a sandboxed app; USER_NS stays off on
+# purpose (docs/APP-PLATFORM.md: an app must not create its own). SECCOMP /
+# SECCOMP_FILTER are what the filter a sandboxed program gets is built on.
+CONFIG_NAMESPACES=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_IPC_NS=y
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+CONFIG_DEVTMPFS=y
+
 # --- Trimmed from linux.config: built-in code with no hardware or no user
 # on this console (CONFIG_MODULES is off, so all of it stays in RAM) ---
+# io_uring is still on (review L5 wants it off): its prompt is "if EXPERT"
+# and linux.config has EXPERT=n, so olddefconfig ignores a line here, and
+# CONFIG_IO_URING_BPF is a def_bool (BPF && NET) with no "depends on
+# IO_URING", so its one file does not compile once the ring code is gone.
+# Off needs "depends on IO_URING" in IO_URING_BPF's Kconfig entry first,
+# then CONFIG_EXPERT=y and "# CONFIG_IO_URING is not set" here; both were
+# tried: the ring and IO_WQ go, the build stays clean.
 # Unix98 ptys (/dev/pts) only: the BSD ptys made 512 /dev/ptyXX and /dev/ttyXX
 # devices at every boot.
 # CONFIG_LEGACY_PTYS is not set
@@ -92,7 +115,10 @@ CONFIG_BLK_DEV_LOOP_MIN_COUNT=0
 # so no AVP firmware ever answers the mailbox. With the driver built, the
 # framebuffer ran a 200 ms "AVP blank" watchdog for good (5 wakeups/s) and a
 # "r36s-avp" backlight that could never work was registered next to the real
-# one. The backlight is "r36s-pwm" from nzeus-ram.
+# one. The backlight is "r36s-pwm" from nzeus-ram. The device-tree node
+# avp-rpc@18800800 does nothing while this is off; a build that turns it on
+# must say so in the node's status on purpose, and only with a real avp.uImage
+# (0004's Kconfig help has the rule and the reason).
 # CONFIG_NZEUS_AVP_RPC is not set
 
 # A kernel oops stops only the program that hit it (the game list comes back

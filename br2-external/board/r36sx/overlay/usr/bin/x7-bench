@@ -681,11 +681,11 @@ cmd_bench() {
 	VERBOSE=0
 	while test $# -gt 0; do
 		case "$1" in
-		--log) LOGFILE=$2; shift ;;
+		--log) test $# -ge 2 || fail 2 "--log wants a file"; LOGFILE=$2; shift ;;
 		--verbose) VERBOSE=1 ;;
-		--core) CORE=$2; shift ;;
-		--content) CONTENT=$2; shift ;;
-		--state) STATE=$2; shift ;;
+		--core) test $# -ge 2 || fail 2 "--core wants a core file"; CORE=$2; shift ;;
+		--content) test $# -ge 2 || fail 2 "--content wants a ROM"; CONTENT=$2; shift ;;
+		--state) test $# -ge 2 || fail 2 "--state wants a state file"; STATE=$2; shift ;;
 		--frames) isnum "$2" && test "$2" -ge 10 && test "$2" -le 1000000 || fail 2 "--frames wants 10..1000000"; FRAMES=$2; shift ;;
 		--repeat) isnum "$2" && test "$2" -ge 1 && test "$2" -le 20 || fail 2 "--repeat wants 1..20"; REPEAT=$2; shift ;;
 		--counters) COUNTERS=1 ;;

@@ -1,11 +1,28 @@
 #!/bin/bash
 # test_gate.sh - the gate's truth table (docs/REMOTE-PLAN.md 4): the
-# remote daemon is refused exactly where the root shell is refused, so the
-# table is x7-usb-shell's. The shell's own child_mode() and shell_on() run
-# here (extracted from the script, the text it is), against fake devopts
-# and security files in every fail shape; and "x7-usb-shell apply" wakes
-# x7-remoted (SIGUSR1) in both of its branches - a fake daemon compiled
-# for it to wake. No root, no console.
+# remote daemon is refused exactly where the USB shell is refused, so the
+# table is one list of security-file shapes with three answers for each -
+# x7-childmode's, x7-usb-shell's shell_on() and x7-remoted's --gate.
+#
+# x7-childmode is the one reading of the security file for the shell
+# (x7-launch, x7-usb-shell and x7-usb-gadget call it); the table pins its
+# value grammar to the frontend's (security.c's take_line/parse_int),
+# including child=0 with blanks round it, an empty value, a CR in the
+# middle of a line, the 1 MiB bound, a NUL and every fail-closed shape.
+# It runs under sh and, when X7_BUSYBOX is set, under BusyBox sh too.
+#
+# "x7-remoted --gate <devopts> <security>" (the daemon's own readers, in
+# C) prints usb_shell=<0|1> child=<0|1>: the same table, with usb_shell the
+# devopts switch and child the same answer as x7-childmode's. The daemon is
+# compiled from its source here; while the tree has no --gate mode yet the
+# daemon part says SKIP.
+#
+# "x7-usb-shell apply" runs from a copy with its paths under the work
+# directory (a plain "$SHELL_SCR" apply would read this host's /boot, /run
+# and x7-devopts and wake a real x7-remoted): the gate off ends the open
+# session and then moves the network, the gate on moves the network and
+# leaves the session alone, and both wake x7-remoted (SIGUSR1) - a fake
+# daemon compiled for it. No root, no console.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -13,8 +30,9 @@ REPO=$(cd "$HERE/../.." && pwd)
 x7_work_init
 W=$X7TEST_WORK/gate
 rm -rf "$W"
-mkdir -p "$W"
+mkdir -p "$W/run" "$W/bin"
 SHELL_SCR=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-usb-shell
+HELPER=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-childmode
 INITTAB=$REPO/br2-external/board/r36sx/overlay/etc/inittab
 fail=0
 
@@ -27,18 +45,37 @@ bad() {
 # ------------------------------------------------------------- the library
 
 # The gate functions, as the shell runs them: the prologue (SEC, OPTS and
-# friends) and child_mode/shell_on, by their stable first lines. Nothing
-# here runs the shell's main flow.
+# friends, CHILDMODE) and child_mode/shell_on, by their stable first lines.
+# Nothing here runs the shell's main flow.
 LIB=$W/lib.sh
 {
 	awk '/^TTY=/,/^POLL=/' "$SHELL_SCR"
-	awk '/^# Child mode on/,/^}$/' "$SHELL_SCR"
+	awk '/^child_mode\(\)/,/^}$/' "$SHELL_SCR"
 	awk '/^shell_on\(\)/,/^}$/' "$SHELL_SCR"
 } >"$LIB"
 # shellcheck source=/dev/null
 . "$LIB"
 SEC=$W/sec
 OPTS=$W/devopts
+# the prologue's /usr/libexec/x7-childmode is the console's path
+CHILDMODE=$HELPER
+test -f "$HELPER" && test -x "$HELPER" || bad "x7-childmode is not where the shell looks for it"
+
+# the helper as this table runs it: the script itself (its #! line), and
+# under BusyBox's ash when one is set; FULL also checks shell_on and the
+# daemon, which use the script directly
+CHILD_RUN=("$CHILDMODE")
+FULL=1
+WHO="x7-childmode"
+cm() {	# the helper's answer as the flag the table speaks: 1 child mode,
+	# 0 not, E no answer at all (a shell that could not run it)
+	"${CHILD_RUN[@]}" "$SEC" >/dev/null 2>&1
+	case $? in
+	0) echo 1 ;;
+	1) echo 0 ;;
+	*) echo E ;;
+	esac
+}
 
 # the devopts fake: the value file's one line, or a failing check when
 # there is no value (a missing file, line or value means off)
@@ -51,6 +88,17 @@ mk_devopts() {
 	chmod +x "$OPTS"
 }
 VAL=$W/devopts-val
+# the same switch as a file for the daemon's --gate (it reads devopts
+# itself: key=value, usb_shell=on|off)
+DVAL=$W/devopts-file
+usb_on() {
+	printf 'on\n' >"$VAL"
+	printf 'usb_shell=on\n' >"$DVAL"
+}
+usb_off() {
+	printf 'off\n' >"$VAL"
+	printf 'usb_shell=off\n' >"$DVAL"
+}
 
 mksec() { printf '%s\n' "$@" >"$SEC"; }
 nosec() { rm -rf "$SEC" "$SEC.tmp"; }
@@ -70,68 +118,360 @@ off() { # off <name>: shell_on must refuse
 	fi
 }
 
-mk_devopts "$VAL"
-printf 'on\n' >"$VAL"
+# ------------------------------------------------------- the daemon's --gate
+# The daemon's own readers (the daemon), compiled as tests/remote/
+# run-tests.sh compiles it. Its --gate mode arrived with the review's fixes
+# (R1-remote L4): a tree without it runs the rest of the table and says so.
+BIN=$W/x7-remoted
+DAEMON_SRC=$REPO/br2-external/package/x7-remote/src
+HAVE_DAEMON=0
+if gcc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -O0 -g \
+	-o "$BIN" "$DAEMON_SRC/x7-remoted.c" "$DAEMON_SRC/inject.c" \
+	2>"$W/cc.log"; then
+	usb_on
+	nosec
+	if [ "$("$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)" = "usb_shell=1 child=0" ]; then
+		HAVE_DAEMON=1
+	else
+		x7_skip "the daemon's --gate table: x7-remoted has no --gate in this tree (it prints '$("$BIN" --gate "$DVAL" "$SEC" 2>&1 | head -n 1)')"
+	fi
+else
+	x7_skip "the daemon's --gate table: x7-remoted does not build here (see $W/cc.log)"
+fi
+
+# one security shape: the helper's answer, then shell_on's and the
+# daemon's, all against <want> (0 not child mode, 1 child mode). The
+# devopts switch is on, so the shell is allowed exactly when child mode is
+# off and the daemon prints usb_shell=1.
+shape() {	# shape <0|1> <name>
+	want=$1
+	name=$2
+	usb_on
+	got=$(cm)
+	if [ "$got" = "$want" ]; then
+		ok "$WHO: $name (child=$want)"
+	else
+		bad "$WHO: $name: child=$got, want $want"
+	fi
+	[ "$FULL" = 1 ] || return 0
+	sh_ok=off
+	shell_on && sh_ok=on
+	if { [ "$want" = 0 ] && [ "$sh_ok" = on ]; } ||
+	   { [ "$want" = 1 ] && [ "$sh_ok" = off ]; }; then
+		ok "shell_on: $name"
+	else
+		bad "shell_on: $name: $sh_ok"
+	fi
+	if [ "$HAVE_DAEMON" = 1 ]; then
+		out=$("$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)
+		if [ "$out" = "usb_shell=1 child=$want" ]; then
+			ok "x7-remoted --gate: $name (child=$want)"
+		else
+			bad "x7-remoted --gate: $name: '$out', want 'usb_shell=1 child=$want'"
+		fi
+	fi
+}
+
+# ------------------------------------------------- the table's file shapes
+table() {
+	nosec
+	shape 0 "no security file, no security.tmp"
+	mksec "child="
+	shape 0 "child= (empty: security.c ignores the line, off by default)"
+	mksec "child=0"
+	shape 0 "child=0"
+	printf 'child=0\r\n' >"$SEC"
+	shape 0 "child=0, CRLF line ends"
+	mksec "pin_len=4"
+	shape 0 "no child= line at all"
+	mksec "child=1"
+	shape 1 "child=1"
+	mksec "child=7"
+	shape 1 "child=7"
+	mksec "child=01"
+	shape 1 "child=01"
+	mksec "child=-1"
+	shape 1 "child=-1"
+	mksec "child=abc"
+	shape 1 "child=abc (not an integer: fail closed)"
+	mksec "child=0" "child=1"
+	shape 1 "child=1 after child=0 (the last one wins)"
+	mksec "child=1" "child=0"
+	shape 0 "child=0 after child=1"
+	# the drift the helper removed: the old shell readers took the whole
+	# value, so "0 " was child mode here and off in the frontend
+	printf 'child=0 \n' >"$SEC"
+	shape 0 "child=0 with a trailing blank"
+	printf 'child=\t0\t\n' >"$SEC"
+	shape 0 "child=, blanks and tabs round the 0"
+	mksec "child= 0"
+	shape 0 "child= blank then 0"
+	mksec "child=+0"
+	shape 0 "child=+0"
+	mksec "child=00"
+	shape 0 "child=00"
+	mksec "child=1" "child="
+	shape 1 "child= after child=1 (the empty line is ignored, the 1 stands)"
+	printf 'child=0\rjunk\n' >"$SEC"
+	shape 0 "a CR in the middle of the line (take_line cuts there)"
+	printf 'child=1\n  child=0\n' >"$SEC"
+	shape 0 "an indented child= counts, and wins"
+	mksec "child=0 # off"
+	shape 1 "child=0 with a comment (not an integer: fail closed)"
+	mksec "Child=1"
+	shape 0 "Child=1 (the key is child exactly)"
+	mksec "child =1"
+	shape 0 "child =1 (a blank before the = is another key)"
+	mksec "xchild=1"
+	shape 0 "xchild=1"
+	mksec "# child=1"
+	shape 0 "# child=1 (a comment)"
+	nosec
+	mkdir "$SEC"
+	shape 1 "security is a directory (not a plain file)"
+	nosec
+	printf 'child=0\n' >"$W/real"
+	ln -s "$W/real" "$SEC"
+	shape 1 "security is a symlink (never trusted, even to a good file)"
+	nosec
+	ln -s "$W/gone" "$SEC"
+	shape 1 "security is a dangling symlink"
+	nosec
+	printf 'child=0\000junk\n' >"$SEC"
+	shape 1 "a NUL in the file (damaged for the frontend)"
+	nosec
+	{ printf 'child=0\n'; head -c $((1048576 - 9)) /dev/zero | tr '\0' 'x'; } >"$SEC"
+	shape 0 "a file just under the frontend's 1 MiB read bound"
+	{ printf 'child=1\n'; head -c $((1048576 - 8)) /dev/zero | tr '\0' 'x'; } >"$SEC"
+	shape 1 "a file at the 1 MiB bound (child=1 past it is one the frontend never reads)"
+	if [ "$(id -u)" != 0 ]; then
+		mksec "child=0"
+		chmod 000 "$SEC"
+		shape 1 "an unreadable security file"
+		chmod 644 "$SEC"
+	fi
+	nosec
+	printf 'child=0\n' >"$SEC.tmp"
+	shape 0 "no security file, security.tmp says child=0"
+	printf 'child=1\n' >"$SEC.tmp"
+	shape 1 "security.tmp says child=1"
+	printf 'child=xyz\n' >"$SEC.tmp"
+	shape 1 "security.tmp unparsable (fail closed)"
+	printf 'child=0\n' >"$SEC"
+	printf 'child=1\n' >"$SEC.tmp"
+	shape 0 "both files: the security file wins, as sec_init reads it"
+	rm -f "$SEC"
+	rm -rf "$SEC.tmp"
+	mkdir "$SEC.tmp"
+	shape 1 "security.tmp is a directory (fail closed)"
+	rm -rf "$SEC.tmp"
+	nosec
+}
 
 echo "== the devopts shapes (no security file) =="
+mk_devopts "$VAL"
+usb_on
 nosec
 on "usb_shell=on, nothing in child mode's place"
-printf 'off\n' >"$VAL"
+if [ "$HAVE_DAEMON" = 1 ]; then
+	out=$("$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)
+	[ "$out" = "usb_shell=1 child=0" ] && ok "x7-remoted --gate: usb_shell=on, no security file" ||
+		bad "x7-remoted --gate, usb_shell=on: '$out'"
+fi
+usb_off
 off "usb_shell=off"
-rm -f "$VAL"
+if [ "$HAVE_DAEMON" = 1 ]; then
+	out=$("$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)
+	[ "$out" = "usb_shell=0 child=0" ] && ok "x7-remoted --gate: usb_shell=off" ||
+		bad "x7-remoted --gate, usb_shell=off: '$out'"
+fi
+rm -f "$VAL" "$DVAL"
 off "no devopts value (the check fails)"
+if [ "$HAVE_DAEMON" = 1 ]; then
+	out=$("$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)
+	[ "$out" = "usb_shell=0 child=0" ] && ok "x7-remoted --gate: no devopts file" ||
+		bad "x7-remoted --gate, no devopts file: '$out'"
+fi
 printf 'On\n' >"$VAL"
+printf 'usb_shell=On\n' >"$DVAL"
 off "On (not the exact word)"
+if [ "$HAVE_DAEMON" = 1 ]; then
+	out=$("$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)
+	[ "$out" = "usb_shell=0 child=0" ] && ok "x7-remoted --gate: usb_shell=On" ||
+		bad "x7-remoted --gate, usb_shell=On: '$out'"
+fi
 mk_devopts ""
 off "no devopts executable"
+rm -f "$DVAL"
 mk_devopts "$VAL"
-printf 'on\n' >"$VAL"
+usb_on
 
 echo "== the security shapes (usb_shell=on) =="
+table
+if [ -n "$X7_BUSYBOX" ]; then
+	echo "== the same shapes under $X7_BUSYBOX sh =="
+	CHILD_RUN=("$X7_BUSYBOX" sh "$HELPER")
+	FULL=0
+	WHO="x7-childmode under busybox sh"
+	table
+	CHILD_RUN=("$CHILDMODE")
+	FULL=1
+	WHO="x7-childmode"
+else
+	x7_skip "the table under BusyBox sh: none here (set X7_BUSYBOX)"
+fi
 nosec
-on "no security file, no security.tmp"
-mksec "child="
-on "child= (empty)"
-mksec "child=0"
-on "child=0"
-printf 'child=0\r\n' >"$SEC"
-on "child=0, CRLF line ends"
-mksec "pin_len=4"
-on "no child= line at all"
-mksec "child=1"
-off "child=1"
-mksec "child=7"
-off "child=7"
-mksec "child=01"
-off "child=01"
-mksec "child=abc"
-off "child=abc (unparsable, fail closed)"
-mksec "child=0" "child=1"
-off "child=1 after child=0 (the last one wins)"
-mksec "child=1" "child=0"
-on "child=0 after child=1"
-nosec
-mkdir "$SEC"
-off "security is a directory (not a plain file)"
-nosec
-printf 'child=0\n' >"$W/real"
-ln -s "$W/real" "$SEC"
-off "security is a symlink (never trusted, even to a good file)"
-nosec
-ln -s "$W/gone" "$SEC"
-off "security is a dangling symlink"
-nosec
-mksec_tmp() { printf '%s\n' "$@" >"$SEC.tmp"; }
-mksec_tmp "child=0"
-on "no security file, security.tmp says child=0"
-mksec_tmp "child=1"
-off "security.tmp says child=1"
-mksec_tmp "child=xyz"
-off "security.tmp unparsable (fail closed)"
-rm -f "$SEC.tmp"
-mkdir "$SEC.tmp"
-off "security.tmp is a directory (fail closed)"
-rm -rf "$SEC.tmp"
+
+# the helper missing or not runnable (a broken image): no answer is not
+# "off", so the shell's child_mode reads it as child mode
+CHILDMODE=$W/no-such-x7-childmode
+if child_mode; then
+	ok "x7-usb-shell: a helper that cannot be run is child mode (fail closed)"
+else
+	bad "x7-usb-shell: a missing x7-childmode was read as not child mode"
+fi
+CHILDMODE=$HELPER
+
+# ------------------------------------------------------- apply, for real
+echo "== apply: the switch, the session and the network =="
+# The script from a copy with its paths under $W, so the fakes above are
+# what it reads and the session and network it moves are the test's.
+APPLY=$W/x7-usb-shell
+sed -e "s|^STATE=.*|STATE=$W/run/x7-usb-shell.state|" \
+	-e "s|^PIDFILE=.*|PIDFILE=$W/run/x7-usb-shell.pid|" \
+	-e "s|^OPTS=.*|OPTS=$OPTS|" \
+	-e "s|^SEC=.*|SEC=$SEC|" \
+	-e "s|^CHILDMODE=.*|CHILDMODE=$HELPER|" \
+	-e "s|/usr/sbin/x7-usb-gadget|$W/bin/x7-usb-gadget|" \
+	"$SHELL_SCR" >"$APPLY"
+for w in "STATE=$W/run/x7-usb-shell.state" "PIDFILE=$W/run/x7-usb-shell.pid" \
+	"OPTS=$OPTS" "SEC=$SEC" "CHILDMODE=$HELPER" "$W/bin/x7-usb-gadget"; do
+	grep -qF -- "$w" "$APPLY" || bad "the apply copy did not take $w"
+done
+# the gadget's net-sync, logged where the test can see the order
+NETLOG=$W/net.log
+cat >"$W/bin/x7-usb-gadget" <<EOF
+#!/bin/sh
+echo "\$*" >> "$NETLOG"
+EOF
+chmod +x "$W/bin/x7-usb-gadget"
+
+# A process that looks like the shell apply_shell ends: a session leader
+# whose cmdline is "/bin/sh -l" and that records the SIGHUP, so the test can
+# see the gate's off branch end it before the network function goes.
+cat >"$W/fake-shell.c" <<'EOF'
+#include <fcntl.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+static const char *log;
+
+static void on_hup(int s)
+{
+	int fd;
+
+	(void)s;
+	fd = open(log, O_WRONLY | O_APPEND | O_CREAT, 0644);
+	if (fd >= 0) {
+		if (write(fd, "hup\n", 4) != 4) {
+			/* the file is the test's: nothing to do about it */
+		}
+		close(fd);
+	}
+	_exit(0);
+}
+
+/* the test's own end: no SIGHUP, so nothing is written to its log */
+static void on_end(int s)
+{
+	(void)s;
+	_exit(0);
+}
+
+int main(int argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	/* first run: a session of its own, then argv[0] as the shell's */
+	if (getpgrp() != getpid()) {
+		char *av[] = { "/bin/sh", "-l", NULL };
+
+		if (setsid() < 0 || execv("/proc/self/exe", av) < 0)
+			return 1;
+		return 1;
+	}
+	log = getenv("GATE_LOG");
+	if (!log)
+		return 1;
+	signal(SIGHUP, on_hup);
+	signal(SIGTERM, on_end);	/* the test ends it after the check */
+	for (;;)
+		pause();
+	return 0;
+}
+EOF
+SHELLFAKE=$W/fake-shell
+if gcc -std=gnu11 -Wall -Wextra -Werror -o "$SHELLFAKE" "$W/fake-shell.c"; then
+	# a live process, not a zombie (kill -0 says yes to both)
+	alive() {
+		case "$(sed -n 's/^State:[[:space:]]*//p' "/proc/$1/status" 2>/dev/null)" in
+		Z*|'') return 1 ;;
+		esac
+		return 0
+	}
+	# reap <pid>: wait up to 2 s, then take it down and wait for that
+	reap() {
+		local i=0
+		while alive "$1" && [ $i -lt 40 ]; do
+			sleep 0.05
+			i=$((i + 1))
+		done
+		if alive "$1"; then
+			kill -9 "$1" 2>/dev/null
+		fi
+		wait "$1" 2>/dev/null
+	}
+	# start_fake: a fake shell in the pid file; sets sl
+	start_fake() {
+		: >"$NETLOG"
+		GATE_LOG=$NETLOG "$SHELLFAKE" &
+		sl=$!
+		sleep 0.2
+		echo "$sl" >"$W/run/x7-usb-shell.pid"
+	}
+	# gate on: the network goes first, the open session stays
+	usb_on
+	nosec
+	start_fake
+	sh "$APPLY" apply >"$W/apply.out" 2>&1
+	gate_rc=$?
+	if [ $gate_rc = 0 ] && alive "$sl" &&
+	   [ "$(cat "$NETLOG")" = "net-sync" ]; then
+		ok "apply, gate on: the network function comes back, the session is left alone"
+	else
+		{ echo "rc $gate_rc, shell alive: $(alive "$sl" && echo yes || echo no)"; cat "$NETLOG"; cat "$W/apply.out"; }
+		bad "apply, gate on"
+	fi
+	kill -TERM "$sl" 2>/dev/null
+	reap "$sl"
+	# gate off: the session ends (its SIGHUP first), then the network goes
+	usb_off
+	nosec
+	start_fake
+	sh "$APPLY" apply >"$W/apply.out" 2>&1
+	gate_rc=$?
+	reap "$sl"
+	if [ $gate_rc = 0 ] && [ "$(cat "$NETLOG")" = "$(printf 'hup\nnet-sync')" ]; then
+		ok "apply, gate off: the session is ended, then the network function goes"
+	else
+		{ echo "rc $gate_rc"; cat "$NETLOG"; cat "$W/apply.out"; }
+		bad "apply, gate off"
+	fi
+	rm -f "$W/run/x7-usb-shell.pid"
+else
+	bad "the fake session leader build"
+fi
 
 echo "== apply: the wake (a fake x7-remoted for it to wake) =="
 DAEMON=$W/fake-remoted.c
@@ -159,8 +499,8 @@ int main(void)
 	return 0;
 }
 EOF
-BIN=$W/x7-remoted
-if gcc -std=gnu11 -Wall -Wextra -Werror -o "$BIN" "$DAEMON"; then
+FBIN=$W/x7-remoted-fake
+if gcc -std=gnu11 -Wall -Wextra -Werror -o "$FBIN" "$DAEMON"; then
 	MARK=$W/mark
 	woken() { # woken <name>: apply ran, the mark is there in a moment
 		local i=0
@@ -175,43 +515,39 @@ if gcc -std=gnu11 -Wall -Wextra -Werror -o "$BIN" "$DAEMON"; then
 			bad "$1"
 		fi
 	}
-	# /run/x7-usb-shell.pid is apply_shell's and not ours to fake: on a
-	# host that has one, the apply cases below are skipped whole
-	if [ -e /run/x7-usb-shell.pid ]; then
-		x7_skip "the apply wake (a /run/x7-usb-shell.pid is here)"
+	# gate on: the daemon listens, and the wake keeps it so
+	usb_on
+	nosec
+	rm -f "$MARK"
+	GATE_MARK=$MARK "$FBIN" &
+	daemon_pid=$!
+	sh "$APPLY" apply
+	woken "apply, gate on: x7-remoted re-reads the gate"
+	kill "$daemon_pid" 2>/dev/null
+	wait "$daemon_pid" 2>/dev/null
+	# gate off: ending the session ends the remote client with it - the
+	# same wake
+	usb_off
+	nosec
+	rm -f "$MARK"
+	GATE_MARK=$MARK "$FBIN" &
+	daemon_pid=$!
+	sh "$APPLY" apply
+	woken "apply, gate off: x7-remoted drops its client"
+	kill "$daemon_pid" 2>/dev/null
+	wait "$daemon_pid" 2>/dev/null
+	# no daemon: the wake says nothing and apply still works
+	usb_on
+	rm -f "$MARK"
+	if out=$(sh "$APPLY" apply 2>&1) && [ -z "$out" ]; then
+		ok "apply with no daemon: quiet, exit 0"
 	else
-		printf 'on\n' >"$VAL"
-		nosec
-		# gate on: the daemon listens, and the wake keeps it so
-		rm -f "$MARK"
-		GATE_MARK=$MARK "$BIN" &
-		daemon_pid=$!
-		sh "$SHELL_SCR" apply
-		woken "apply, gate on: x7-remoted re-reads the gate"
-		kill "$daemon_pid" 2>/dev/null
-		wait "$daemon_pid" 2>/dev/null
-		# gate off: ending the session ends the remote client with
-		# it - the same wake
-		rm -f "$VAL"
-		rm -f "$MARK"
-		GATE_MARK=$MARK "$BIN" &
-		daemon_pid=$!
-		sh "$SHELL_SCR" apply
-		woken "apply, gate off: x7-remoted drops its client"
-		kill "$daemon_pid" 2>/dev/null
-		wait "$daemon_pid" 2>/dev/null
-		# no daemon: the wake says nothing and apply still works
-		rm -f "$MARK"
-		printf 'on\n' >"$VAL"
-		if out=$(sh "$SHELL_SCR" apply 2>&1) && [ -z "$out" ]; then
-			ok "apply with no daemon: quiet, exit 0"
-		else
-			bad "apply with no daemon: exit $? / $out"
-		fi
+		bad "apply with no daemon: exit $? / $out"
 	fi
 else
 	bad "the fake daemon build"
 fi
+rm -f "$W/run/x7-usb-shell.pid"
 
 echo "== the wiring =="
 if grep -q '^::respawn:/usr/sbin/x7-remoted' "$INITTAB"; then

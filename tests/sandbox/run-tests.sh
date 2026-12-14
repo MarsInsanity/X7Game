@@ -386,7 +386,8 @@ done
 
 # --- the scripts parse in every shell the console or a PC may use --------
 echo "== sh -n =="
-for f in "$LAUNCH" "$DATA" "$GAMES"; do
+CM=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-childmode
+for f in "$LAUNCH" "$CM" "$DATA" "$GAMES"; do
 	for sh in sh dash busybox; do
 		case $sh in
 		busybox) [ -n "$X7_BUSYBOX" ] || continue
@@ -429,6 +430,11 @@ mkdir -p "$T/bin" "$T/run" "$T/boot/x7game/apps" "$T/share/apps" \
 	"$T/share/appdata" "$T/share/system/logs" "$T/usrshare/x7game/apps"
 echo "X7_VERSION=1.4.0" > "$T/release"
 : > "$T/usrshare/x7game/apps/retroarch.app"
+# the one child-mode reader (x7-launch calls it): the real script, at the
+# path the copy asks for
+mkdir -p "$T/usrlibexec"
+cp "$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-childmode" \
+	"$T/usrlibexec/x7-childmode"
 # the real script with its paths moved under $T (/usr/share first, so the
 # /share rule does not catch it)
 sed -e "s|/usr/share/|@USRSHARE@|g" \
@@ -441,9 +447,10 @@ sed -e "s|/usr/share/|@USRSHARE@|g" \
 	-e "s|^UA_BOOT=.*|UA_BOOT=$T/boot/x7game|" \
 	-e "s|^SANDBOX=.*|SANDBOX=$T/bin/stub-sandbox|" \
 	-e "s|^RELEASE=.*|RELEASE=$T/release|" \
+	-e "s|^CHILDMODE=.*|CHILDMODE=$T/usrlibexec/x7-childmode|" \
 	-e "s|^PORTCFG=.*|PORTCFG=$WORK/x7-portcfg|" \
 	"$LAUNCH" > "$T/x7-launch"
-for v in UA_BOOT SANDBOX RELEASE; do
+for v in UA_BOOT SANDBOX RELEASE CHILDMODE; do
 	grep -q "^$v=$T" "$T/x7-launch" || bad "could not move $v in the test copy"
 done
 cat > "$T/bin/stub-sandbox" <<EOF
@@ -771,10 +778,38 @@ launch rooty
 printf 'version=1\nchild=0\n' > "$T/boot/x7game/security"
 launch rooty
 grep -qx -- --root "$T/args" && ok "child=0: root again" || bad "child=0"
+# the value's grammar is security.c's parse_int(): blanks round the number
+printf 'version=1\nchild=0 \n' > "$T/boot/x7game/security"
+launch rooty
+grep -qx -- --root "$T/args" && ok "child=0 with a trailing blank: off, as the frontend reads it" ||
+	bad "child=0 with a trailing blank (the drift the helper removed)"
+printf 'version=1\nchild= 0\r\n' > "$T/boot/x7game/security"
+launch rooty
+grep -qx -- --root "$T/args" && ok "child= 0 (blank and CR): off" || bad "child= 0"
+printf 'child=1\nchild=\n' > "$T/boot/x7game/security"
+launch rooty
+! grep -qx -- --root "$T/args" && ok "child= then an empty child=: the 1 stands (the line does not parse)" ||
+	bad "child=1 then child="
+printf 'child=0 # off\n' > "$T/boot/x7game/security"
+launch rooty
+! grep -qx -- --root "$T/args" && ok "child=0 with a comment: not an integer, child mode" ||
+	bad "child=0 with a comment"
 printf 'child=1\nchild=0x\n' > "$T/boot/x7game/security"
 launch rooty
 ! grep -qx -- --root "$T/args" && ok "child= unparseable: no root" ||
 	bad "child= garbage"
+# a crash between the rename's halves: only security.tmp is there, and the
+# launcher must read it (x7-usb-shell and x7-usb-gadget already did)
+rm -f "$T/boot/x7game/security"
+printf 'child=1\n' > "$T/boot/x7game/security.tmp"
+launch rooty
+! grep -qx -- --root "$T/args" && ok "only security.tmp (child=1): no root" ||
+	bad "root with a security.tmp"
+printf 'child=0\n' > "$T/boot/x7game/security.tmp"
+launch rooty
+grep -qx -- --root "$T/args" && ok "only security.tmp (child=0): root" ||
+	bad "root with a security.tmp saying 0"
+rm -f "$T/boot/x7game/security.tmp"
 if [ "$(id -u)" != 0 ]; then
 	printf 'child=0\n' > "$T/boot/x7game/security"
 	chmod 000 "$T/boot/x7game/security"
@@ -874,6 +909,43 @@ launch hello
 	bad "pid reuse"
 kill "$fake" "$live" 2>/dev/null
 wait 2>/dev/null
+# the other shape the pid file takes: the app's own process under
+# /share/apps (x7-sandbox writes its child's pid there when x7-launch was a
+# process group leader). x7-hwmon's app_pid_live() counts it; so must this.
+# (The path is $T's: the x7-launch copy above has every /share from its
+# sources rewritten to $T/share, the app_running rule included.)
+cat > "$T/argv0.c" <<EOF
+/* starts itself again with argv[0] = "$T/share/apps/hello/run.sh" and
+ * sleeps: the cmdline x7-sandbox leaves in /run/x7-app.pid then */
+#include <unistd.h>
+
+int main(int argc, char **argv)
+{
+	char *av[] = { "$T/share/apps/hello/run.sh", "30", 0 };
+
+	(void)argv;
+	if (argc > 1) {
+		sleep(30);
+		return 0;
+	}
+	execv("/proc/self/exe", av);
+	return 1;
+}
+EOF
+if gcc -std=gnu11 -Wall -Wextra -O2 -o "$T/argv0" "$T/argv0.c"; then
+	"$T/argv0" &
+	appsh=$!
+	sleep 0.2
+	echo "$appsh" > "$T/run/x7-app.pid"
+	launch hello
+	[ "$lrc" = 4 ] &&
+		ok "a pid whose command line is an app under /share/apps blocks too" ||
+		bad "the /share/apps shape of the pid file was not seen (rc $lrc)"
+	kill "$appsh" 2>/dev/null
+	wait "$appsh" 2>/dev/null
+else
+	bad "could not build the /share/apps stand-in"
+fi
 
 printf '#!/bin/sh\nexit 1\n' > "$T/bin/mountpoint"
 launch hello
@@ -1248,6 +1320,23 @@ game.dcb
 	launch_port lr
 	[ "$lrc" = 0 ] && ok "child mode allow: the system allowed, its other ports start" ||
 		bad "allow_sys (rc $lrc)"
+	# security.c's sec_game_visible: the hide wins over the port's own
+	# allow_game too, not only over allow_sys
+	sec 'version=1\nchild=1\nmode=allow\nallow_game=ports/nat\nallow_hide_game=ports/nat\n'
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "child mode allow: allow_game and the hide for the same port"
+	sec 'version=1\nchild=1\nblock_game=ports/nat\n'
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "no mode line: the lists read as block"
+	# take_line() cuts a line at its first CR and compares the value
+	# verbatim: "ports/nat\rjunk" is ports/nat, "ports/nat " is not
+	sec 'version=1\nchild=1\nblock_game=ports/nat\rjunk\n'
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "a CR in the middle of the line: as take_line reads it"
+	sec 'version=1\nchild=1\nblock_game=ports/nat \n'
+	launch_port nat
+	[ "$lrc" = 0 ] && ok "a trailing blank in the value: another value, no match" ||
+		bad "trailing blank in block_game (rc $lrc)"
 	sec 'version=1\nchild=0\nblock_sys=ports\n'
 	launch_port nat
 	[ "$lrc" = 0 ] && ok "child=0: the lists do not apply" || bad "child=0 (rc $lrc)"
@@ -1261,6 +1350,16 @@ game.dcb
 	launch_port nat X7_SAVE_PROFILE=kid
 	[ "$lrc" = 0 ] && ok "a save profile, no security file: nothing listed, the port starts" ||
 		bad "profile without a security file (rc $lrc)"
+	# only the .tmp a crash left behind: sec_init reads it, so the second
+	# lock must too (the frontend blocked the tile from it)
+	printf 'version=1\nchild=1\nblock_game=ports/nat\n' > "$T/boot/x7game/security.tmp"
+	launch_port nat
+	port_refused 6 nat "not available in child mode" "only security.tmp, this port blocked"
+	printf 'version=1\nchild=1\n' > "$T/boot/x7game/security.tmp"
+	launch_port nat
+	[ "$lrc" = 0 ] && ok "only security.tmp, nothing listed: the port starts" ||
+		bad "security.tmp without lists (rc $lrc)"
+	rm -f "$T/boot/x7game/security.tmp"
 }
 
 # shell and awk: dash with GNU awk and mawk, then BusyBox's own ash and awk

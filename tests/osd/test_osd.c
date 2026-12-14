@@ -534,6 +534,48 @@ static void test_drain(void)
 	x7_cmd_reset_states();
 }
 
+/* ---- the state= pattern: the name the state files are made from, %d ---- */
+
+static void pattern(const char *name, const char *want)
+{
+	char out[256];
+
+	if (!command_x7_state_pattern(name, out, sizeof(out))) {
+		printf("FAIL: \"%s\": no pattern, want \"%s\"\n", name, want);
+		fails++;
+		return;
+	}
+	if (strcmp(out, want)) {
+		printf("FAIL: \"%s\": \"%s\", want \"%s\"\n", name, out, want);
+		fails++;
+	}
+}
+
+static void test_state_pattern(void)
+{
+	char out[8];
+
+	/* the slot's number goes after the name as it is, whatever it ends
+	 * in: slot 1's file is this with a 1 after it, and slot 0's (the
+	 * quick save) the name alone */
+	pattern("/share/saves/psx/Chrono Cross.state",
+		"/share/saves/psx/Chrono Cross.state%d");
+	pattern("/share/saves/snes/Zelda.state",
+		"/share/saves/snes/Zelda.state%d");
+	pattern("/share/saves/a/1.state", "/share/saves/a/1.state%d");
+	/* a % in a name is written %%, as the menu reads the pattern */
+	pattern("/share/saves/100%/a%b.state",
+		"/share/saves/100%%/a%%b.state%d");
+	pattern("%%%", "%%%%%%%d");
+
+	/* no name, no pattern; and one that does not fit in the buffer */
+	CHECK(!command_x7_state_pattern("", out, sizeof(out)));
+	CHECK(!command_x7_state_pattern(NULL, out, sizeof(out)));
+	CHECK(!command_x7_state_pattern("abc", out, 5));
+	CHECK(command_x7_state_pattern("abc", out, 6));
+	CHECK(!strcmp(out, "abc%d"));
+}
+
 int main(void)
 {
 	test_parse();
@@ -545,6 +587,7 @@ int main(void)
 	test_accent_colours();
 	test_accent_env();
 	test_slots();
+	test_state_pattern();
 	test_drain();
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);

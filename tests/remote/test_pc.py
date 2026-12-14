@@ -5,11 +5,15 @@ framing, the JSON commands and the RLE frame blocks of REMOTE-PLAN.md 2).
 
 No hardware, no root: the daemon is a thread in this test; the serial side
 is a stub Console. What is checked: the banner and the version refusal, the
-gate-off error's wording, SHOT (both header layouts, both RLE byte orders),
-the input verbs, wait_change/wait_stable against the daemon's dirty count
-and without it, the fail-closed release on a lost connection, the one-retry
-resync after a damaged message, the serial verbs against the stub, the
-relay's hello/token framing, and the tile composer and RLE round trip."""
+gate-off error's wording, SHOT (both header layouts, both RLE byte orders,
+a stream block that beats the reply), the input verbs (and that a key's
+reply survives the stream's reader), wait_change/wait_stable against the
+daemon's dirty count, without it, and under x7-bench's pause, the
+fail-closed release on a lost connection, the one-retry resync after a
+damaged message, LAUNCH over TCP, the idle stream's ping, the serial
+verbs against the stub, the relay's hello/token framing (including
+BRIDGE_OK and the banner in one packet), and the tile composer and RLE
+round trip."""
 import json
 import os
 import socket
@@ -98,7 +102,8 @@ class FakeDaemon(threading.Thread):
     its banner (the daemon's one-client rule)."""
 
     def __init__(self, banner=b"X7R/1", refuse_second=True, layout=14,
-                 endian="<", with_dirty=True, frame_per_shot=False):
+                 endian="<", with_dirty=True, frame_per_shot=False,
+                 frame_before_reply=False, drop_on_launch=False):
         threading.Thread.__init__(self, daemon=True)
         self.banner = banner
         self.refuse_second = refuse_second
@@ -106,6 +111,9 @@ class FakeDaemon(threading.Thread):
         self.endian = endian
         self.with_dirty = with_dirty
         self.frame_per_shot = frame_per_shot	# every SHOT gets new pixels
+        self.frame_before_reply = frame_before_reply	# a stream block first
+        self.drop_on_launch = drop_on_launch	# the cable goes on LAUNCH
+        self.launch_refuses = False
         self.serv = socket.socket()
         self.serv.bind(("127.0.0.1", 0))
         self.serv.listen(4)
@@ -118,6 +126,7 @@ class FakeDaemon(threading.Thread):
         self.scale = "none"
         self.retries = 2
         self.garbage_once = False
+        self._notice = None			# an event to send before the reply
         self.clients = 0				# accepted, all time
         self.active = 0				# connected right now
         self._conn = None
@@ -131,6 +140,13 @@ class FakeDaemon(threading.Thread):
                 continue
             except OSError:
                 return
+            if self.refuse_second and self.active >= 1:
+                # the previous client's close may still be in flight: the
+                # real daemon sees its EOF and the new SYN in one poll pass
+                # and accepts; this thread needs a moment to notice
+                end = time.monotonic() + 0.2
+                while self.active >= 1 and time.monotonic() < end:
+                    time.sleep(0.005)
             if self.refuse_second and self.active >= 1:
                 conn.close()			# closed before any banner
                 continue
@@ -166,14 +182,30 @@ class FakeDaemon(threading.Thread):
 
     def _answer(self, conn, obj):
         mid, cmd = obj["id"], obj.get("cmd")
+        if self._notice:
+            ev, self._notice = self._notice, None
+            send_json(conn, {"event": ev})	# the daemon's pause notice
         if cmd == "SHOT":
             fid = 1 + len([r for r in self.reqs if r["cmd"] == "SHOT"])
             salt = fid * 11 if self.frame_per_shot else 0
+            if self.frame_before_reply:
+                # a stream block lands between the command and its reply
+                conn.sendall(framed(frame_block(900 + fid, FW, FH,
+                                                [(0, 0, FW, FH, pixel(salt=99))],
+                                                self.layout, endian=self.endian)))
             send_json(conn, {"id": mid, "ok": True, "frame": fid, "w": FW, "h": FH,
                              "scale": self.scale, "retries": self.retries})
             conn.sendall(framed(frame_block(fid, FW, FH,
                                             [(0, 0, FW, FH, pixel(salt=salt))],
                                             self.layout, endian=self.endian)))
+        elif cmd == "LAUNCH":
+            if self.drop_on_launch:
+                conn.shutdown(socket.SHUT_RDWR)	# the cable left mid-launch
+                return
+            if self.launch_refuses:
+                send_json(conn, {"id": mid, "error": "launch failed"})
+            else:
+                send_json(conn, {"id": mid, "launched": 1})
         elif cmd == "INPUT":
             self.ops.append((obj["op"], obj["btn"]))
             send_json(conn, {"id": mid, "ok": True})
@@ -204,6 +236,19 @@ class FakeDaemon(threading.Thread):
             self.garbage_once = False
             conn.sendall(framed(b"Zjunk"))		# a bad tag, mid-conversation
 
+    def notice(self, ev):
+        """Send {"event": ev} ahead of the next reply (the daemon's pause)."""
+        self._notice = ev
+
+    def send_frame(self):
+        """One stream block, out of the blue (a still screen sends none by
+        itself; the daemon's tick would)."""
+        self.frames_sent += 1
+        self._conn.sendall(framed(frame_block(self.frames_sent, FW, FH,
+                                              [(0, 0, FW, FH,
+                                                pixel(salt=self.frames_sent))],
+                                              self.layout, endian=self.endian)))
+
     def kick(self):
         """Drop the client (the gate went off, the daemon died)."""
         conn, self._conn = self._conn, None
@@ -224,18 +269,10 @@ class StubConsole:
 
     def __init__(self):
         self.lines = []
-        self.emu_info = True			# /run/x7-emu.info exists?
-        self.launch_refuses = False
 
     def run(self, cmd, timeout=30, check=False):
         self.lines.append(cmd)
-        if cmd.startswith("x7-launch "):
-            ok = not self.launch_refuses
-            out = "" if ok else "x7-launch: refused"
-        elif cmd.startswith("[ -e /run/x7-emu.info ]"):
-            ok = self.emu_info
-            out = ""
-        elif cmd.startswith("tail -n "):
+        if cmd.startswith("tail -n "):
             ok, out = True, "err: loading state\nerr: rom ok"
         else:
             ok, out = True, ""
@@ -525,32 +562,149 @@ class ComposerTest(unittest.TestCase):
         self.assertEqual(x7remote.tiles_changed(a, a, 256, 64), 0)
 
 
+class ShotRaceTest(Base):
+    def test_a_stream_block_before_the_reply(self):
+        # a streaming daemon's block can land between the SHOT command and
+        # its reply: the frame is in hand, so shot() must not fail on it
+        d = self.start_daemon(frame_before_reply=True)
+        r = self.remote(d)
+        f = r.shot()
+        self.assertEqual((f.w, f.h), (FW, FH))
+        self.assertGreaterEqual(f.frame_id, 900)	# the block that beat the reply
+        self.assertEqual(f.pixels, struct.pack("<%dH" % (FW * FH),
+                                               *pixel(salt=99)))
+
+
+class IdleStreamTest(Base):
+    def test_a_still_stream_is_not_a_lost_connection(self):
+        # a still screen sends nothing at all (the daemon's idle skip);
+        # frames() pings instead of tearing the session down, and a block
+        # that comes after more than a whole idle window still arrives
+        d = self.start_daemon()
+        r = self.remote(d)
+        r.connect()
+        r.stream(True, fps=10)
+        feed = r.frames()			# the library's own idle window
+        first = next(feed)			# the stream's opening block
+        self.assertEqual(first.w, FW)
+        t0 = time.monotonic()
+
+        def poke():
+            time.sleep(x7remote.IDLE_TIMEOUT + 0.5)
+            d.send_frame()
+        threading.Thread(target=poke, daemon=True).start()
+        f = next(feed)				# the ping kept it, then the block
+        self.assertGreaterEqual(time.monotonic() - t0, x7remote.IDLE_TIMEOUT)
+        self.assertEqual(f.w, FW)
+        self.assertEqual(d.clients, 1)		# one session, no reconnect
+        self.assertTrue([x for x in d.reqs if x["cmd"] == "FRAME_STATS"],
+                        "the idle wait pinged with FRAME_STATS")
+
+
+class BenchPauseTest(Base):
+    """REMOTE-PLAN 1 rule 3: under x7-bench the daemon's tick returns before
+    any capture or dirty counting, so the waits switch to SHOT polling."""
+
+    def test_wait_change_polls_shots_under_the_pause(self):
+        d = self.start_daemon(frame_per_shot=True)
+        r = self.remote(d)
+        r.shot()
+        d.dirty = 0				# what a paused daemon would say
+        d.notice("paused")
+        self.assertIsNotNone(r.wait_change(3.0, thr=0))
+
+    def test_wait_stable_polls_shots_under_the_pause(self):
+        d = self.start_daemon(frame_per_shot=True)
+        r = self.remote(d)
+        r.shot()
+        d.dirty = 0
+        d.notice("paused")
+        # the screen keeps moving: a stale dirty count must not say stable
+        self.assertFalse(r.wait_stable(200, timeout=1.0))
+
+    def test_resumed_goes_back_to_the_dirty_count(self):
+        d = self.start_daemon(frame_per_shot=True)
+        r = self.remote(d)
+        r.shot()
+        d.notice("paused")			# arrives with the next reply
+        r.frame_stats()
+        self.assertTrue(r.bench_paused())
+        d.notice("resumed")
+        r.frame_stats()
+        self.assertFalse(r.bench_paused())
+        d.dirty = 0
+        self.assertIsNone(r.wait_change(0.3, thr=1))	# the count, not SHOTs
+
+
+class StateTest(Base):
+    def test_state_without_a_serial_side(self):
+        # self.con is None until the serial side is asked for: state() must
+        # go through console() (which opens it) and report its failure, not
+        # trip over the None
+        d = self.start_daemon()
+        r = self.remote(d)
+        with unittest.mock.patch.object(
+                x7remote.Remote, "console",
+                side_effect=x7remote.x7perf.X7PerfError("no serial port here")):
+            st = r.state()
+        self.assertEqual(st["gate"], "on")
+        self.assertIn("unavailable", st["serial"])
+        self.assertIn("no serial port", st["serial"])
+
+
+class LostSessionTest(Base):
+    def test_a_closed_session_is_not_a_session(self):
+        d = self.start_daemon()
+        r = self.remote(d)
+        r.connect()
+        r.sess.close()			# closed under Remote's feet
+        f = r.shot()			# connect() sees sock is None and rebuilds
+        self.assertEqual(f.w, FW)
+        self.assertEqual(d.clients, 2)
+
+    def test_release_all_never_reconnects(self):
+        # a panic on a dead session must not open one to send its ups
+        d = self.start_daemon()
+        r = self.remote(d)
+        r.connect()
+        r.hold("b")
+        d.kick()
+        d.stop()
+        time.sleep(0.3)
+        r.release_all()			# best effort: silently nothing
+        self.assertEqual(r._held, set())
+        self.assertIsNone(r.sess.sock)
+
+
 class StubConsoleTest(Base):
-    def test_launch(self):
+    def test_launch_over_tcp(self):
+        # the daemon's LAUNCH, not the serial shell: only that side runs
+        # x7-launch and only it can see /run/x7-emu.info
         d = self.start_daemon()
         stub = StubConsole()
         r = self.remote(d, con=stub)
-        self.assertTrue(r.launch("gba", "sport.gba", timeout=2))
-        self.assertIn("x7-launch /share/roms/gba/sport.gba", stub.lines[0])
-        self.assertTrue(any("[ -e /run/x7-emu.info ]" in l for l in stub.lines))
+        self.assertTrue(r.launch("gba", "sport.gba", timeout=5))
+        req = [x for x in d.reqs if x["cmd"] == "LAUNCH"][-1]
+        self.assertEqual((req["system"], req["rom"]), ("gba", "sport.gba"))
+        self.assertEqual(stub.lines, [])
 
     def test_launch_refused(self):
         d = self.start_daemon()
-        stub = StubConsole()
-        stub.launch_refuses = True
-        r = self.remote(d, con=stub)
+        d.launch_refuses = True
+        r = self.remote(d)
         with self.assertRaises(x7remote.RemoteError) as cm:
-            r.launch("gba", "sport.gba", timeout=2)
-        self.assertIn("refused", str(cm.exception))
+            r.launch("gba", "sport.gba", timeout=5)
+        self.assertIn("launch failed", str(cm.exception))
 
-    def test_launch_never_emu(self):
-        d = self.start_daemon()
-        stub = StubConsole()
-        stub.emu_info = False
-        r = self.remote(d, con=stub)
-        with self.assertRaises(x7remote.RemoteError) as cm:
-            r.launch("gba", "sport.gba", timeout=0.5)
-        self.assertIn("did not appear", str(cm.exception))
+    def test_launch_is_never_retried(self):
+        # a dropped connection must not send a second LAUNCH: that would
+        # start the game twice
+        d = self.start_daemon(drop_on_launch=True)
+        r = self.remote(d)
+        with self.assertRaises(x7remote.Disconnected):
+            r.launch("gba", "sport.gba", timeout=5)
+        time.sleep(0.2)
+        self.assertEqual(len([x for x in d.reqs if x["cmd"] == "LAUNCH"]), 1)
 
     def test_log_tail_over_tcp(self):
         d = self.start_daemon()
@@ -600,6 +754,14 @@ class RelayTest(Base):
             daemon=True)
         th.start()
         self.addCleanup(stop.set)
+        # the relay binds inside its thread: a client connecting before it
+        # listens is refused by the kernel, not dropped before the banner
+        for _ in range(200):
+            try:
+                socket.create_connection(("127.0.0.1", port), 0.05).close()
+                break
+            except OSError:
+                time.sleep(0.01)
         return port
 
     def setUp(self):
@@ -638,6 +800,96 @@ class RelayTest(Base):
         self.assertIn("token", str(cm.exception))
 
 
+class _MergedRelay(threading.Thread):
+    """A relay that sends BRIDGE_OK and the daemon's banner in ONE send:
+    the real one does exactly that when the daemon answers at once, and
+    both lines must survive the handshake's line reads."""
+
+    def __init__(self, far_port):
+        threading.Thread.__init__(self, daemon=True)
+        self.far_port = far_port
+        self.srv = socket.socket()
+        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.srv.bind(("127.0.0.1", 0))
+        self.srv.listen(1)
+        self.port = self.srv.getsockname()[1]
+
+    def run(self):
+        conn = far = None
+        try:
+            conn, _ = self.srv.accept()
+            far = socket.create_connection(("127.0.0.1", self.far_port), 5)
+            hello = b""
+            while not hello.endswith(b"\n"):
+                b = conn.recv(1)
+                if not b:
+                    return
+                hello += b
+            banner = b""
+            while not banner.endswith(b"\n"):
+                b = far.recv(64)
+                if not b:
+                    return
+                banner += b
+            conn.sendall(x7remote.x7perf.BRIDGE_OK + banner)	# one packet
+            x7remote._pump(conn, far)
+        except OSError:
+            pass
+        finally:
+            for s in (conn, far):
+                if s is not None:
+                    try:
+                        s.close()
+                    except OSError:
+                        pass
+
+    def stop(self):
+        self.srv.close()
+
+
+class RelayMergeTest(Base):
+    def test_bridge_ok_and_banner_in_one_packet(self):
+        relay = _MergedRelay(self.daemon.port)
+        relay.start()
+        self.addCleanup(relay.stop)
+        r = self.remote(self.daemon, relay="127.0.0.1:%d" % relay.port,
+                        bridge_token=TOKEN)
+        f = r.shot()			# the banner behind BRIDGE_OK was kept
+        self.assertEqual((f.w, f.h), (FW, FH))
+
+    def setUp(self):
+        self.daemon = self.start_daemon()
+
+
+class SharedSocketTest(Base):
+    def test_a_key_reaches_the_daemon_while_the_stream_is_read(self):
+        # the window's keys and the stream share one socket: the reader
+        # must not eat the key's reply, and two readers must not split a
+        # message between them (that is why one thread reads at a time and
+        # a reply goes to the call() that waits for its id)
+        d = self.start_daemon()
+        r = self.remote(d)
+        r.connect()
+        r.stream(True, fps=10)
+        feed = r.frames()
+        stop = threading.Event()
+
+        def read_frames():
+            while not stop.is_set():
+                try:
+                    next(feed)
+                except Exception:
+                    return
+        th = threading.Thread(target=read_frames, daemon=True)
+        th.start()
+        self.addCleanup(stop.set)
+        t0 = time.monotonic()
+        for _ in range(5):
+            r.press("b", ms=10)
+        self.assertLess(time.monotonic() - t0, 4.0)	# no 10 s reply waits
+        self.assertEqual(d.ops, [("down", "b"), ("up", "b")] * 5)
+
+
 class CliTest(Base):
     def test_shot_through_the_cli(self):
         d = self.start_daemon()
@@ -650,6 +902,15 @@ class CliTest(Base):
         self.assertEqual(rc, 0)
         with open(out, "rb") as f:
             self.assertEqual(f.read(13), b"P6\n64 32\n255\n")
+
+    def test_hold_does_not_release_what_it_held(self):
+        d = self.start_daemon()
+        rc = x7remote.main(["--host", "127.0.0.1", "--tcp-port", str(d.port),
+                            "--pc-host", "any", "hold", "b"])
+        self.assertEqual(rc, 0)
+        time.sleep(0.2)
+        self.assertEqual([b for op, b in d.ops if op == "up"], [])
+        self.assertIn(("down", "b"), d.ops)
 
     def test_parser_knows_the_verbs(self):
         ap = x7remote.build_parser()

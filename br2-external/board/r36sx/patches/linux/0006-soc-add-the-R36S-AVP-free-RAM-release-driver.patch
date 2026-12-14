@@ -5,14 +5,17 @@ Subject: [PATCH] soc: add the R36S AVP-free RAM release driver
 
 Taken from NZEUS Deck (https://github.com/nzeuslab/nzeus-deck, commit 43ce9f30abe0956af79d32374b1962f1851c2abc), GPL-2.0.
 
-X7 Game: registers the backlight early after a 1 s quiet check (the memory
-still waits for the full check).
+X7 Game: the areas that are hashed and freed are one table now, avp_areas[],
+and the table holds the 13.5 MiB between the boot-fb logo and SYSMEM
+(0x030bf000..0x03da2e50), which no check covered before release handed it to
+Linux; release refuses when the rows don't cover the region exactly. Also
+registers the backlight early after a 1 s quiet check (the memory still waits
+for the full check).
 ---
- drivers/soc/Kconfig     |   7 +
- drivers/soc/Makefile    |   2 +
- drivers/soc/nzeus-ram.c | 371 ++++++++++++++++++++++++++++++++++++++++++++++++
- 3 files changed, 380 insertions(+)
- create mode 100644 drivers/soc/nzeus-ram.c
+ drivers/soc/Kconfig     |    7 +
+ drivers/soc/Makefile    |    2 
+ drivers/soc/nzeus-ram.c |  433 +++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 442 insertions(+)
 
 diff --git a/drivers/soc/Kconfig b/drivers/soc/Kconfig
 index a2d65adff..dc772b935 100644
@@ -41,10 +44,10 @@ index c9e689080..efc5a58ef 100644
 +obj-$(CONFIG_NZEUS_R36S_RAM) += nzeus-ram.o
 diff --git a/drivers/soc/nzeus-ram.c b/drivers/soc/nzeus-ram.c
 new file mode 100644
-index 000000000..60d2a9352
+index 000000000..32d10fd68
 --- /dev/null
 +++ b/drivers/soc/nzeus-ram.c
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,433 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * NZEUS R36S: memory that stays LOCKED at boot and is handed to Linux only
@@ -57,6 +60,9 @@ index 000000000..60d2a9352
 + * Everything above 0x08000000 is a mirror of the lower 128 MiB and is never
 + * declared. The AVP's boot-fb header and logo (0x02f92000..0x030bf000) stay
 + * outside Linux in every mode.
++ * The region is checked and freed one avp_areas[] row at a time: the unused
++ * framebuffer tail is in that table too, since the AVP keeps bookkeeping
++ * there, and release refuses if the rows don't cover the region exactly.
 + *
 + * sysfs (root only), all checks read through KSEG1 (uncached, unmapped), so
 + * neither the CPU cache nor the MMU setup can hide what the AVP writes:
@@ -68,7 +74,8 @@ index 000000000..60d2a9352
 + *                 at X and X + 128 MiB through KSEG1 (0xA0000000 window).
 + *   release       write "release": runs avp_check again and only if STATIC
 + *                 gives the whole region to the page allocator (once). Not
-+ *                 reversible until the next boot.
++ *                 reversible until the next boot; it refuses if avp_areas[]
++ *                 leaves a hole in the region.
 + * With the AVP running (normal setup) nothing here changes any memory.
 + *
 + * Brightness without the AVP: a backlight device "r36s-pwm" (0..255) that
@@ -199,6 +206,80 @@ index 000000000..60d2a9352
 +}
 +
 +/*
++ * Every part of the region, in address order: the gap above the boot-fb logo
++ * first (the AVP keeps bookkeeping there too; hashing only the areas HiChip
++ * names left 13.5 MiB unchecked), then the AVP's three areas from the running
++ * stock tree (/hcrtos/memory-mapping). "early" marks the areas the 1 s
++ * backlight check samples: the two the firmware updates on its own, so a
++ * quiet second means it is not running.
++ */
++struct avp_area {
++	const char *name;
++	phys_addr_t start;
++	size_t len;
++	bool early;
++};
++
++static const struct avp_area avp_areas[] = {
++	{ "GAP",    REGION_START, AVP_SYSMEM - REGION_START, false },
++	{ "SYSMEM", AVP_SYSMEM,   AVP_SYSMEM_LEN,            true  },
++	{ "KSHM",   AVP_KSHM,     AVP_KSHM_LEN,              true  },
++	{ "MMZ0",   AVP_MMZ0,     AVP_MMZ0_LEN,              false },
++};
++
++/*
++ * true if the rows cover start..end exactly, in order, with no hole and no
++ * overlap. release hands the whole region to Linux, so a part the table
++ * misses would be freed as if it had been hashed.
++ */
++static bool avp_areas_tile(phys_addr_t start, phys_addr_t end)
++{
++	unsigned int i;
++
++	if (start >= end)
++		return false;
++	for (i = 0; i < ARRAY_SIZE(avp_areas); i++) {
++		if (avp_areas[i].start != start)
++			return false;
++		start += avp_areas[i].len;
++	}
++	return start == end;
++}
++
++/* true if the selected AVP areas were unchanged over gap ms. With buf, one
++ * line per area goes into the sysfs attribute. */
++static bool avp_quiet(bool early_only, unsigned int gap, char *buf, ssize_t *len)
++{
++	u64 before[ARRAY_SIZE(avp_areas)] = { };
++	bool quiet = true;
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(avp_areas); i++)
++		if (!early_only || avp_areas[i].early)
++			before[i] = hash_uncached(avp_areas[i].start, avp_areas[i].len);
++	msleep(gap);
++	for (i = 0; i < ARRAY_SIZE(avp_areas); i++) {
++		u64 after;
++
++		if (early_only && !avp_areas[i].early)
++			continue;
++		after = hash_uncached(avp_areas[i].start, avp_areas[i].len);
++		quiet &= after == before[i];
++		if (buf)
++			*len += sysfs_emit_at(buf, *len, "%s %016llx -> %016llx %s\n",
++					      avp_areas[i].name, before[i], after,
++					      after == before[i] ? "STATIC" : "CHANGED");
++	}
++	return quiet;
++}
++
++/* true if all AVP areas were unchanged over CHECK_GAP_MS. */
++static bool avp_static(char *buf, ssize_t *len)
++{
++	return avp_quiet(false, CHECK_GAP_MS, buf, len);
++}
++
++/*
 + * The backlight only needs to know that the AVP is not driving PWM0. Its
 + * memory stays reserved until release, so hashing only the two areas the
 + * firmware updates on its own over one second is enough for a brightness
@@ -208,14 +289,9 @@ index 000000000..60d2a9352
 +static void nzeus_ram_bl_work(struct work_struct *work)
 +{
 +	struct nzeus_ram *r = container_of(work, struct nzeus_ram, bl_work);
-+	u64 sysmem, kshm;
 +	bool quiet;
 +
-+	sysmem = hash_uncached(AVP_SYSMEM, AVP_SYSMEM_LEN);
-+	kshm = hash_uncached(AVP_KSHM, AVP_KSHM_LEN);
-+	msleep(EARLY_GAP_MS);
-+	quiet = hash_uncached(AVP_SYSMEM, AVP_SYSMEM_LEN) == sysmem &&
-+		hash_uncached(AVP_KSHM, AVP_KSHM_LEN) == kshm;
++	quiet = avp_quiet(true, EARLY_GAP_MS, NULL, NULL);
 +	mutex_lock(&r->lock);
 +	if (!r->bl) {
 +		if (quiet) {
@@ -226,31 +302,6 @@ index 000000000..60d2a9352
 +		}
 +	}
 +	mutex_unlock(&r->lock);
-+}
-+
-+/* true if all AVP areas were unchanged over CHECK_GAP_MS. */
-+static bool avp_static(char *buf, ssize_t *len)
-+{
-+	static const struct { const char *name; phys_addr_t start; size_t len; } area[] = {
-+		{ "SYSMEM", AVP_SYSMEM, AVP_SYSMEM_LEN },
-+		{ "KSHM", AVP_KSHM, AVP_KSHM_LEN },
-+		{ "MMZ0", AVP_MMZ0, AVP_MMZ0_LEN },
-+	};
-+	u64 before[ARRAY_SIZE(area)], after;
-+	bool quiet = true;
-+	unsigned int i;
-+
-+	for (i = 0; i < ARRAY_SIZE(area); i++)
-+		before[i] = hash_uncached(area[i].start, area[i].len);
-+	msleep(CHECK_GAP_MS);
-+	for (i = 0; i < ARRAY_SIZE(area); i++) {
-+		after = hash_uncached(area[i].start, area[i].len);
-+		quiet &= after == before[i];
-+		if (buf)
-+			*len += sysfs_emit_at(buf, *len, "%s %016llx -> %016llx %s\n", area[i].name,
-+					      before[i], after, after == before[i] ? "STATIC" : "CHANGED");
-+	}
-+	return quiet;
 +}
 +
 +static ssize_t avp_check_show(struct device *dev, struct device_attribute *attr,
@@ -319,6 +370,17 @@ index 000000000..60d2a9352
 +		mutex_unlock(&r->lock);
 +		return -EALREADY;
 +	}
++	/*
++	 * The free below hands over the whole region, so every byte of it must
++	 * be in avp_areas[] and hashed by the check. A hole would free memory
++	 * as if the AVP were proven not to use it (review L3: 13.5 MiB was).
++	 */
++	if (!avp_areas_tile(r->start, r->end)) {
++		dev_err(dev, "avp_areas[] does not cover %pa..%pa exactly; refusing to release memory it has not checked\n",
++			&r->start, &r->end);
++		mutex_unlock(&r->lock);
++		return -EINVAL;
++	}
 +	if (!avp_static(NULL, NULL)) {
 +		/*
 +		 * The early 1 s check may already have registered the backlight,
@@ -386,6 +448,9 @@ index 000000000..60d2a9352
 +	r->dev = dev;
 +	r->start = rmem->base;
 +	r->end = rmem->base + rmem->size;
++	if (!avp_areas_tile(r->start, r->end))
++		dev_warn(dev, "avp_areas[] does not cover %pa..%pa exactly: avp_check skips memory and release will refuse\n",
++			 &r->start, &r->end);
 +	mutex_init(&r->lock);
 +	platform_set_drvdata(pdev, r);
 +	/*

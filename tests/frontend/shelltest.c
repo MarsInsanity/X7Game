@@ -11,12 +11,14 @@
  * untouched, the same colourway again a no-op, a mesh without glass left
  * as it is. "ok: ..." / "FAIL: ..." lines; exit 1 on a failure.
  *
- * Built with -fsanitize=address,undefined against scene.c (included). */
+ * Built with -fsanitize=address,undefined against scene.c (included) and
+ * binreader.c (included: the reader scene.c parses with). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "scene.c"
+#include "binreader.c"
 
 static int fails;
 

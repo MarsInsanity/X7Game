@@ -38,6 +38,15 @@
  * not even get "Exit App"'s SIGTERM. When the app's main process ends,
  * that init ends, and the kernel kills whatever the app left behind.
  *
+ * The app's stdout and stderr are a file of its own in the box's /tmp
+ * (/tmp/x7-app.log), not the log x7-launch redirected into (the card's
+ * last-game.log): they are code from the card, so they could otherwise fill
+ * that log, and empty it through /proc/self/fd/1, with no storage grant.
+ * Process 1 copies the last 256 KiB of the box's log out when the app
+ * ends (the crash trace is at its end), so the app's output still reaches
+ * the user's log (relay_app_log()).
+ * A --root app is outside the box and writes to the log as it did.
+ *
  * The frontend talks to this process: SIGTERM is passed to every process
  * of the app; x7-sandbox starts its own session, so kill(-pid, SIGSTOP)
  * and kill(-pid, SIGCONT) stop and continue the whole app, and
@@ -111,6 +120,8 @@
 #include <sound/asound.h>	/* the control ioctls keep_mixer_readonly refuses */
 #include <time.h>
 #include <unistd.h>
+
+#include "x7-walk.h"
 
 /* where things are; the tests build with other values */
 #ifndef SB_SHARE
@@ -201,6 +212,13 @@
 #define CHEATS_NAME	"x7-emu.cheats"
 #define INFO_MAX	16384
 #define CHEATS_MAX	(256 * 1024)
+
+/* The app's stdout and stderr: a file of its own in the box's /tmp, relayed
+ * into the log x7-sandbox was started with when the app ends. In the box,
+ * /tmp is a tmpfs of its own, so this can be neither the card's
+ * last-game.log nor anything else the app did not get. */
+#define APPLOG_NAME	"x7-app.log"
+#define APPLOG_MAX	(256 * 1024)	/* what reaches the real log, at most */
 
 enum { PORT_NONE, PORT_NATIVE, PORT_LIBRETRO };
 enum { RA_NONE, RA_USER, RA_DEFAULT };
@@ -659,43 +677,43 @@ static void parse(int argc, char **argv)
  * symbolic link, so a link planted on the card cannot point a bind at
  * /boot or at another app's data. mk: create missing directories (as
  * root; on X7DATA the mount options decide who may write them).
+ * (The walk itself is x7-walk.h, shared with x7-portcfg.)
  */
 static int open_dir_beneath(int base, const char *rel, int mk)
 {
-	char buf[PATH_MAX], *p, *name;
-	int fd = dup(base), next;
-	struct stat st;
+	struct walk o = { mk, O_PATH | O_DIRECTORY, 0 };
 
-	if (fd < 0 || strlen(rel) >= sizeof(buf))
+	return walk_beneath(base, rel, &o);
+}
+
+/*
+ * Write the whole of buf into dirfd/name and close it: a new file (excl:
+ * O_EXCL, put_run_file) or the old contents replaced (O_TRUNC, the relays'
+ * temp files). -1 when any step fails, with errno (a short write is EIO):
+ * the descriptor is closed on the way out, whichever step failed.
+ */
+static int write_at(int dirfd, const char *name, const char *buf, size_t len,
+		    mode_t mode, int excl)
+{
+	int fd, e = 0;
+	ssize_t w;
+
+	fd = openat(dirfd, name, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC |
+		    (excl ? O_EXCL : O_TRUNC), mode);
+	if (fd < 0)
 		return -1;
-	strcpy(buf, rel);
-	for (p = buf; (name = strsep(&p, "/")) != NULL; ) {
-		if (!*name || !strcmp(name, ".") || !strcmp(name, "..")) {
-			errno = EINVAL;
-			goto bad;
-		}
-		next = openat(fd, name, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-		if (next < 0 && errno == ENOENT && mk) {
-			if (mkdirat(fd, name, 0755) && errno != EEXIST)
-				goto bad;
-			next = openat(fd, name,
-				      O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-		}
-		if (next < 0)
-			goto bad;
-		close(fd);
-		fd = next;
-		if (fstat(fd, &st) || !S_ISDIR(st.st_mode)) {
-			errno = ENOTDIR;
-			goto bad;
-		}
+	w = write(fd, buf, len);
+	/* errno is write()'s only when it returned -1: a short write that
+	 * left it alone would be reported as some earlier failure */
+	if (w != (ssize_t)len)
+		e = (w < 0 && errno) ? errno : EIO;
+	if (close(fd) && !e)
+		e = errno;
+	if (e) {
+		errno = e;
+		return -1;
 	}
-	return fd;
-bad:
-	next = errno;
-	close(fd);
-	errno = next;
-	return -1;
+	return 0;
 }
 
 /* the entry must be a regular file reached without any symbolic link */
@@ -923,11 +941,9 @@ static void read_port_configs(int share)
 static void put_run_file(const char *name, const char *buf, size_t len)
 {
 	char path[PATH_MAX];
-	int fd;
 
 	snprintf(path, sizeof(path), SB_RUN "/%s", name);
-	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
-	if (fd < 0 || write(fd, buf, len) != (ssize_t)len || close(fd))
+	if (write_at(AT_FDCWD, path, buf, len, 0644, 1))
 		fail("write %s", path);
 }
 
@@ -941,7 +957,7 @@ struct bind {
 static struct bind binds[BINDS_MAX];
 static int nbinds;
 
-static void add_bind(int fd, int rw, const char *fmt, ...)
+static void add_bind(int fd, int rw, int noexec, const char *fmt, ...)
 {
 	va_list ap;
 	struct bind *b = &binds[nbinds];
@@ -955,7 +971,7 @@ static void add_bind(int fd, int rw, const char *fmt, ...)
 	va_end(ap);
 	b->fd = fd;
 	b->rw = rw;
-	b->noexec = 0;
+	b->noexec = noexec;
 	nbinds++;
 }
 
@@ -977,9 +993,9 @@ static void add_node(const char *name, dev_t rdev)
 		errno = 0;
 		fail("make more than %d device nodes", NODES_MAX);
 	}
-	/* collect_nodes() may ask for the same node twice (the sound's
-	 * control node, with --audio --settings): the first one stays, a
-	 * second mknod of it would fail with EEXIST */
+	/* Defensive: nothing asks for the same node twice (collect_nodes()
+	 * takes the sound's control node once, for either permission), but a
+	 * second mknod of a name would fail with EEXIST and stop the start. */
 	for (i = 0; i < nnodes; i++)
 		if (!strcmp(nodes[i].name, name))
 			return;
@@ -1181,26 +1197,34 @@ static void mkdir_p(const char *path)
 		fail("make %s", buf);
 }
 
+/* bind the opened folder or file fd at dst, with the flags the box's
+ * mounts get, and close it: rw, or read-only; noexec for data that is
+ * never a program (a save folder, a child's own) */
+static void bind_and_flag(int fd, const char *dst, int rw, int noexec)
+{
+	char src[64];
+
+	/* the opened directory itself, not a path that could have changed
+	 * since it was checked. Not MS_REC: a mount below the folder is not
+	 * carried into the box. */
+	snprintf(src, sizeof(src), "/proc/self/fd/%d", fd);
+	mount_or_fail(src, dst, NULL, MS_BIND, NULL, "bind");
+	mount_or_fail(NULL, dst, NULL,
+		      MS_REMOUNT | MS_BIND | MS_NOSUID | MS_NODEV |
+		      (noexec ? MS_NOEXEC : 0) | (rw ? 0 : MS_RDONLY), NULL,
+		      rw ? "set the flags of" : "make read-only");
+	close(fd);
+}
+
 static void do_binds(void)
 {
 	int i;
 
 	for (i = 0; i < nbinds; i++) {
 		struct bind *b = &binds[i];
-		char src[64];
 
 		mkdir_p(b->dst);
-		/* the opened directory itself, not a path that could have
-		 * changed since it was checked. Not MS_REC: a mount below
-		 * the folder is not carried into the box. */
-		snprintf(src, sizeof(src), "/proc/self/fd/%d", b->fd);
-		mount_or_fail(src, b->dst, NULL, MS_BIND, NULL, "bind");
-		mount_or_fail(NULL, b->dst, NULL,
-			      MS_REMOUNT | MS_BIND | MS_NOSUID | MS_NODEV |
-			      (b->noexec ? MS_NOEXEC : 0) |
-			      (b->rw ? 0 : MS_RDONLY), NULL,
-			      b->rw ? "set the flags of" : "make read-only");
-		close(b->fd);
+		bind_and_flag(b->fd, b->dst, b->rw, b->noexec);
 	}
 }
 
@@ -1849,16 +1873,10 @@ static void relay_request(void)
 		len += snprintf(out + len, sizeof(out) - len, "brightness=%d\n", bright);
 	if (active)
 		len += snprintf(out + len, sizeof(out) - len, "active=1\n");
-	fd = openat(run_dir, RELAY_NAME ".tmp",
-		    O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
-	if (fd < 0)
-		return;
-	if (write(fd, out, len) != len) {
-		close(fd);
+	if (write_at(run_dir, RELAY_NAME ".tmp", out, (size_t)len, 0644, 0)) {
 		unlinkat(run_dir, RELAY_NAME ".tmp", 0);
 		return;
 	}
-	close(fd);
 	if (renameat(run_dir, RELAY_NAME ".tmp", run_dir, RELAY_NAME)) {
 		unlinkat(run_dir, RELAY_NAME ".tmp", 0);
 		return;
@@ -1891,16 +1909,10 @@ static void copy_overlay(void)
 	close(fd);
 	if (n <= 0)
 		return;
-	fd = open(SB_RUN "/" OVL_NAME ".new",
-		  O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
-	if (fd < 0)
-		return;
-	if (write(fd, buf, n) != n) {
-		close(fd);
+	if (write_at(AT_FDCWD, SB_RUN "/" OVL_NAME ".new", buf, (size_t)n, 0644, 0)) {
 		unlink(SB_RUN "/" OVL_NAME ".new");
 		return;
 	}
-	close(fd);
 	if (rename(SB_RUN "/" OVL_NAME ".new", SB_RUN "/" OVL_NAME))
 		unlink(SB_RUN "/" OVL_NAME ".new");
 }
@@ -1954,14 +1966,9 @@ static int one_slot_pattern(const char *v)
 static void put_real_run(const char *name, const char *buf, size_t len)
 {
 	char tmp[64];
-	int fd;
 
 	snprintf(tmp, sizeof(tmp), "%s.relay", name);
-	fd = openat(run_dir, tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW |
-		    O_CLOEXEC, 0644);
-	if (fd < 0)
-		return;
-	if (write(fd, buf, len) != (ssize_t)len || close(fd) ||
+	if (write_at(run_dir, tmp, buf, len, 0644, 0) ||
 	    renameat(run_dir, tmp, run_dir, name))
 		unlinkat(run_dir, tmp, 0);
 }
@@ -2028,6 +2035,71 @@ static void relay_emu_file(const char *name, size_t max, int cheats)
 	free(out);
 }
 
+/* write all of buf on fd 1, the log x7-sandbox was started with; a write
+ * that fails or makes no progress (write() returning 0) ends it */
+static void emit_log(const char *buf, size_t len)
+{
+	size_t o = 0;
+	ssize_t n;
+
+	while (o < len) {
+		n = write(1, buf + o, len - o);
+		if (n <= 0) {
+			if (n < 0 && errno == EINTR)
+				continue;
+			return;
+		}
+		o += (size_t)n;
+	}
+}
+
+/*
+ * The app's stdout and stderr never reach the log x7-launch started
+ * x7-sandbox with: they are a file in the box's /tmp (APPLOG_NAME), which
+ * the app holds and process 1 holds open too. Without that, a box with no
+ * storage grant could fill the card's last-game.log through the descriptors
+ * it inherits, and empty it through /proc/self/fd/1 (L1). What it wrote
+ * comes out here when app ends, the last APPLOG_MAX bytes of it, so a box
+ * that floods its own log cannot flood the card's, and what matters most
+ * - the crash trace, at the end - is what survives the cut; it is not a
+ * live tail, which a log that cannot be written faster than the app
+ * writes needs anyway.
+ */
+static void relay_app_log(int fd)
+{
+	static const char head[] = "\n--- the app's own stdout and stderr ---\n";
+	static char buf[4096];
+	struct stat st;
+	off_t start, end, off;
+	ssize_t n;
+
+	if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0)
+		return;
+	end = st.st_size;
+	start = end > APPLOG_MAX ? end - APPLOG_MAX : 0;
+	emit_log(head, sizeof(head) - 1);
+	if (start) {
+		char cut[128];
+		int m;
+
+		m = snprintf(cut, sizeof(cut),
+			     "--- (the first %lld bytes of the app's log "
+			     "are not here) ---\n", (long long)start);
+		if (m > 0 && (size_t)m < sizeof(cut))
+			emit_log(cut, (size_t)m);
+	}
+	for (off = start; off < end; off += n) {
+		size_t want = sizeof(buf);
+
+		if ((off_t)want > end - off)
+			want = (size_t)(end - off);
+		n = pread(fd, buf, want, off);
+		if (n <= 0)
+			break;
+		emit_log(buf, (size_t)n);
+	}
+}
+
 /* what the queued inotify events ask for: *req the app's request file
  * (watch wd_req, -1 without one), *ovl the pill's state in the real /run
  * (watch wd_run, -1 for a port), *emu the libretro port's files in the
@@ -2071,7 +2143,7 @@ static void __attribute__((noreturn))
 ns_init(sigset_t *fwd, int status_w, int life_r)
 {
 	struct pollfd pfd[3];
-	int sfd, ifd, wd_req = -1, wd_run = -1, wd_box = -1, st;
+	int sfd, ifd, wd_req = -1, wd_run = -1, wd_box = -1, st, logfd;
 	char runpath[64];
 	pid_t app;
 
@@ -2117,6 +2189,19 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 		if (wd_box < 0)
 			fail("watch the box's " SB_RUN);
 	}
+	/* The app's log, which its stdout and stderr become: a file in the
+	 * box's own /tmp, held open here too, so what the app writes there
+	 * only reaches x7-sandbox's log through relay_app_log() below. The
+	 * app owns it (it may reopen /dev/stdout, which leads here), and the
+	 * box's /tmp is 4 MiB: a flood fills the box's own /tmp, nothing of
+	 * the card's. */
+	logfd = open(SB_TMP "/" APPLOG_NAME,
+		     O_RDWR | O_APPEND | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC,
+		     0600);
+	if (logfd < 0)
+		fail("make the app's log");
+	if (fchown(logfd, APP_UID, APP_GID))
+		fail("give the app its log");
 	app = fork();
 	if (app < 0)
 		fail("start the app process");
@@ -2126,6 +2211,9 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 		close(life_r);
 		close(ifd);
 		close(run_dir);
+		if (dup2(logfd, 1) < 0 || dup2(logfd, 2) < 0)
+			fail("give the app its log");
+		close(logfd);
 		run_app();
 	}
 	pfd[0].fd = sfd;
@@ -2171,6 +2259,9 @@ ns_init(sigset_t *fwd, int status_w, int life_r)
 		while ((pid = waitpid(-1, &st, WNOHANG)) > 0) {
 			if (pid != app)
 				continue;	/* an orphan of the app */
+			/* before the status: x7-sandbox ends when it has it,
+			 * and the log is complete when it does */
+			relay_app_log(logfd);
 			if (write(status_w, &st, sizeof(st)) != sizeof(st))
 				_exit(EXIT_BOX);
 			_exit(0);
@@ -2332,21 +2423,6 @@ static void native_settings(int portfd, int savesfd)
 static int mnt_port_fd = -1;
 static int mnt_priv_fd[PORT_PRIVATE_MAX];
 
-/* bind the opened folder or file src_fd at dst, with the flags a port's
- * mounts get; closes the descriptor */
-static void bind_fd(int src_fd, const char *dst, int ro, int noexec)
-{
-	char src[64];
-
-	snprintf(src, sizeof(src), "/proc/self/fd/%d", src_fd);
-	mount_or_fail(src, dst, NULL, MS_BIND, NULL, "bind");
-	mount_or_fail(NULL, dst, NULL,
-		      MS_REMOUNT | MS_BIND | MS_NOSUID | MS_NODEV |
-		      (ro ? MS_RDONLY : 0) | (noexec ? MS_NOEXEC : 0), NULL,
-		      ro ? "make read-only" : "set the flags of");
-	close(src_fd);
-}
-
 /*
  * TreeFrogUI's card layout, which its ports and cores hard-code (ClassiCube
  * opens /mnt/sdcard/roms/ports/classicube/texpacks/default.zip, Minecraft
@@ -2384,15 +2460,15 @@ static void bind_mnt(void)
 		if (fd < 0)
 			fail("make " SB_MNT "/" TF_DEFAULT_REL);
 		close(fd);
-		bind_fd(tf_fd, SB_MNT "/" TF_DEFAULT_REL, 1, 0);
+		bind_and_flag(tf_fd, SB_MNT "/" TF_DEFAULT_REL, 0, 0);
 	}
 	snprintf(dst, sizeof(dst), SB_MNT "/sdcard/roms/ports/%s", req.id);
 	mkdir_p(dst);
-	bind_fd(mnt_port_fd, dst, 0, 0);
+	bind_and_flag(mnt_port_fd, dst, 1, 0);
 	for (i = 0; i < req.nprivate && req.profile[0]; i++) {
 		snprintf(dst, sizeof(dst), SB_MNT "/sdcard/roms/ports/%s/%s",
 			 req.id, req.privates[i]);
-		bind_fd(mnt_priv_fd[i], dst, 0, 1);
+		bind_and_flag(mnt_priv_fd[i], dst, 1, 1);
 	}
 	make_ro(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
 }
@@ -2429,9 +2505,9 @@ static int open_port(void)
 	mnt_port_fd = dup(portfd);
 	if (mnt_port_fd < 0)
 		fail("keep the port folder open");
-	add_bind(portfd, 1, "%s", port_dir);
-	add_bind(savesfd, 1, "%s", saves_dir);
-	binds[nbinds - 1].noexec = 1;	/* saves are data, never programs */
+	add_bind(portfd, 1, 0, "%s", port_dir);
+	/* saves are data, never programs */
+	add_bind(savesfd, 1, 1, "%s", saves_dir);
 	/*
 	 * Child mode: a port that writes inside its own folder (Minecraft PE's
 	 * worlds, ClassiCube's maps) would write the parent's. The table names
@@ -2455,8 +2531,7 @@ static int open_port(void)
 		mnt_priv_fd[i] = dup(sfd);
 		if (mnt_priv_fd[i] < 0)
 			fail("keep a private folder open");
-		add_bind(sfd, 1, "%s/%s", port_dir, req.privates[i]);
-		binds[nbinds - 1].noexec = 1;
+		add_bind(sfd, 1, 1, "%s/%s", port_dir, req.privates[i]);
 	}
 	if (req.port == PORT_LIBRETRO)
 		read_port_configs(share);
@@ -2517,12 +2592,8 @@ static void app_pid_moved(pid_t from, pid_t to)
 	buf[n] = 0;
 	if (strtol(buf, NULL, 10) != (long)from)
 		return;
-	fd = open(SB_RUN "/x7-app.pid.tmp",
-		  O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
-	if (fd < 0)
-		return;
 	n = snprintf(buf, sizeof(buf), "%d\n", (int)to);
-	if (write(fd, buf, (size_t)n) != n || close(fd) ||
+	if (write_at(AT_FDCWD, SB_RUN "/x7-app.pid.tmp", buf, (size_t)n, 0644, 0) ||
 	    rename(SB_RUN "/x7-app.pid.tmp", SB_RUN "/x7-app.pid"))
 		unlink(SB_RUN "/x7-app.pid.tmp");
 }
@@ -2680,8 +2751,8 @@ int main(int argc, char **argv)
 		share = open_port();
 	} else {
 		share = open_app(&appfd, &datafd);
-		add_bind(appfd, 0, SB_SHARE "/apps/%s", req.id);
-		add_bind(datafd, 1, SB_SHARE "/appdata/%s", req.id);
+		add_bind(appfd, 0, 0, SB_SHARE "/apps/%s", req.id);
+		add_bind(datafd, 1, 0, SB_SHARE "/appdata/%s", req.id);
 	}
 	for (k = 0; k < NAREAS; k++) {
 		int j;
@@ -2706,7 +2777,7 @@ int main(int argc, char **argv)
 			fd = open_dir_beneath(share, dir, 1);
 			if (fd < 0)
 				fail("open " SB_SHARE "/%s", dir);
-			add_bind(fd, req.area[k] == RW, SB_SHARE "/%s",
+			add_bind(fd, req.area[k] == RW, 0, SB_SHARE "/%s",
 				 areas[k].dirs[j]);
 		}
 	}

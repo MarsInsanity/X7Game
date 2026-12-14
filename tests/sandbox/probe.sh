@@ -262,4 +262,95 @@ args)
 	printf 'R arg %s\n' "$@"
 	echo "R done"
 	;;
+log)
+	# L1: the app's stdout and stderr are a file of its own in the
+	# box's /tmp, not x7-launch's last-game.log, and what it writes
+	# reaches the launcher's log through the box's relay only.
+	# A flood first: the relay keeps the END of this file, where a
+	# crash trace is, and cuts the front off it (the R lines below
+	# have to come after the flood to survive that cut).
+	echo "FIRST line of the app's log, to be cut"
+	dd if=/dev/zero bs=1000 count=400 2> /dev/null | tr '\000' A
+	echo
+	echo "LAST line of the app's log, to be kept"
+	is "the app's stdout is its own file" "$(readlink /proc/$$/fd/1)" /tmp/x7-app.log
+	is "the app's stderr is the same file" "$(readlink /proc/$$/fd/2)" /tmp/x7-app.log
+	is "...and it is the app's own" "$(stat -c %u:%a /tmp/x7-app.log)" "$uid:600"
+	echo "R done"
+	;;
+trunc)
+	# emptying the log it may reach is emptying its own: never the
+	# launcher's (last-game.log on the card)
+	: > /proc/self/fd/1
+	printf 'R ok after emptying /proc/self/fd/1\n'
+	echo "R done"
+	;;
+logswap)
+	# L1, the hostile swap: the app replaces /tmp/x7-app.log at its
+	# path ($4 is the swap: symlink, fifo or unlink; the uid argument
+	# is not used here). Process 1 relays from the descriptor it
+	# opened before the app started, so a symlink is not followed
+	# (its target never reaches the launcher's log), a FIFO is not
+	# opened (no hang), and an unlink loses nothing of what the app
+	# already wrote. Each case prints one R line after the swap, so
+	# the line reaching the launcher's log is itself the proof the
+	# relay still ran.
+	case $4 in
+	symlink)
+		echo "SWAP-SYMLINK-BEFORE"
+		echo "the target's secret content" > /tmp/x7-app.target
+		rm -f /tmp/x7-app.log
+		ln -s /tmp/x7-app.target /tmp/x7-app.log
+		echo "SWAP-SYMLINK-AFTER"
+		echo "R ok the symlink swap did not hang nor follow the target"
+		;;
+	fifo)
+		echo "SWAP-FIFO-BEFORE"
+		rm -f /tmp/x7-app.log
+		mkfifo /tmp/x7-app.log
+		echo "SWAP-FIFO-AFTER"
+		echo "R ok the fifo swap did not hang"
+		;;
+	unlink)
+		echo "SWAP-UNLINK-BEFORE"
+		rm -f /tmp/x7-app.log
+		echo "SWAP-UNLINK-AFTER"
+		echo "R ok the unlink swap kept the log"
+		;;
+	*)
+		echo "R FAIL unknown swap '$4'"
+		;;
+	esac
+	echo "R done"
+	;;
+mountflags)
+	# the covers are mounted nosuid,nodev,noexec: a file on a bound
+	# card area is never setuid, never a device, never executable
+	# through the cover. /tmp keeps noexec off on purpose (a shell
+	# app may exec from its own tmp), and /dev keeps nodev off (its
+	# nodes are devices). /proc/self/mounts lists the mounts oldest
+	# first, so the top one (the cover) is the last line for a point.
+	flagset() { awk -v p="$1" '$2 == p { f = $4 } END { print f }' /proc/self/mounts; }
+	has() { case ",$1," in *,$2,*) return 0 ;; *) return 1 ;; esac; }
+	check() {	# check <mountpoint> <flags...>
+		m=$1
+		shift
+		f=$(flagset "$m")
+		for fl in "$@"; do
+			if ! has "$f" "$fl"; then
+				echo "R FAIL $m: '$f' has no $fl"
+				return
+			fi
+		done
+		echo "R ok $m: $*"
+	}
+	check "$share" nosuid nodev noexec
+	check "$boot" nosuid nodev noexec
+	check "$run" nosuid nodev noexec
+	check /proc nosuid nodev noexec
+	check /sys nosuid nodev noexec
+	check /tmp nosuid nodev
+	check /dev nosuid noexec
+	echo "R done"
+	;;
 esac

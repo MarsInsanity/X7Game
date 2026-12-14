@@ -4,12 +4,17 @@
  * its child counts in a file, which the test watches while it stops and
  * continues the group.
  *
+ * The box is SIGKILLed when the test is done with it, and a killed box
+ * relays nothing, so what it says goes into a file of its own too
+ * (dir/report), which the test reads afterwards.
+ *
  * The directory of its files: X7_SAVE_DIR (a port), else HOME (an app).
  */
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/perf_event.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,11 +23,27 @@
 #include <unistd.h>
 
 static const char *dir;
+static FILE *rep;	/* dir/report: a SIGKILL leaves no stdout */
+
+static void __attribute__((format(printf, 1, 2))) say(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	vprintf(fmt, ap);
+	va_end(ap);
+	fflush(stdout);
+	if (rep) {
+		va_start(ap, fmt);
+		vfprintf(rep, fmt, ap);
+		va_end(ap);
+		fflush(rep);
+	}
+}
 
 static void said(const char *what, int ok)
 {
-	printf("R %s %s\n", ok ? "ok" : "FAIL", what);
-	fflush(stdout);
+	say("R %s %s\n", ok ? "ok" : "FAIL", what);
 }
 
 static void touch(const char *name, const char *text)
@@ -50,9 +71,8 @@ static int refused_eperm(const char *what, long nr, long a1, long a2, long a3,
 	errno = 0;
 	r = syscall(nr, a1, a2, a3, a4, a5);
 	if (r != -1 || errno != EPERM) {
-		printf("R FAIL %s: not refused (r=%ld, errno=%s)\n", what, r,
-		       r == -1 ? strerror(errno) : "not an error");
-		fflush(stdout);
+		say("R FAIL %s: not refused (r=%ld, errno=%s)\n", what, r,
+		    r == -1 ? strerror(errno) : "not an error");
 		return 0;
 	}
 	return 1;
@@ -69,27 +89,23 @@ static int try_to_leave(const char *who)
 	errno = 0;
 	r = setsid();
 	if (r != -1 || errno != EPERM) {
-		printf("R FAIL setsid: r=%ld errno=%d\n", r, errno);
-		fflush(stdout);
+		say("R FAIL setsid: r=%ld errno=%d\n", r, errno);
 		bad = 1;
 	}
 	errno = 0;
 	r = setpgid(0, 0);
 	if (r != -1 || errno != EPERM) {
-		printf("R FAIL setpgid(0,0): r=%ld errno=%d\n", r, errno);
-		fflush(stdout);
+		say("R FAIL setpgid(0,0): r=%ld errno=%d\n", r, errno);
 		bad = 1;
 	}
 	errno = 0;
 	r = setpgid(0, getpid());
 	if (r != -1 || errno != EPERM) {
-		printf("R FAIL setpgid(0,pid): r=%ld errno=%d\n", r, errno);
-		fflush(stdout);
+		say("R FAIL setpgid(0,pid): r=%ld errno=%d\n", r, errno);
 		bad = 1;
 	}
 	if (getpgrp() != pg) {
-		printf("R FAIL the group moved: %d was %d\n", getpgrp(), pg);
-		fflush(stdout);
+		say("R FAIL the group moved: %d was %d\n", getpgrp(), pg);
 		bad = 1;
 	}
 	/* and the performance counters are not for the box (even a software
@@ -106,12 +122,10 @@ static int try_to_leave(const char *who)
 		r = syscall(__NR_perf_event_open, &a, 0, -1, -1, 0);
 		if (r >= 0) {
 			close((int)r);
-			printf("R FAIL perf_event_open: opened\n");
-			fflush(stdout);
+			say("R FAIL perf_event_open: opened\n");
 			bad = 1;
 		} else if (errno != EPERM) {
-			printf("R FAIL perf_event_open: errno=%d\n", errno);
-			fflush(stdout);
+			say("R FAIL perf_event_open: errno=%d\n", errno);
 			bad = 1;
 		}
 	}
@@ -134,9 +148,8 @@ static int try_to_leave(const char *who)
 	/* and the ordinary calls must still work (the process group may read
 	 * as 0 here: its leader is outside this PID namespace) */
 	if (getpid() < 1 || getppid() < 1) {
-		printf("R FAIL an ordinary call: pid=%ld ppid=%ld\n",
-		       (long)getpid(), (long)getppid());
-		fflush(stdout);
+		say("R FAIL an ordinary call: pid=%ld ppid=%ld\n",
+		    (long)getpid(), (long)getppid());
 		bad = 1;
 	}
 	snprintf(msg, sizeof(msg),
@@ -157,6 +170,15 @@ int main(void)
 		dir = getenv("HOME");
 	if (!dir)
 		return 2;
+	{
+		char path[600];
+		int fd;
+
+		snprintf(path, sizeof(path), "%s/report", dir);
+		fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+		if (fd >= 0)
+			rep = fdopen(fd, "a");
+	}
 	try_to_leave("the program");
 	kid = fork();
 	if (kid == 0) {

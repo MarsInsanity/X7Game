@@ -17,7 +17,7 @@ echo "== watch_* over fake devices (ASan + UBSan) =="
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -g \
 	-fsanitize=address,undefined -fno-sanitize-recover=all \
 	-I"$SRC" -o "$WORK/test" "$HERE/test_watch.c" "$SRC/input.c" \
-	-Wl,--wrap=open,--wrap=ioctl,--wrap=opendir,--wrap=readdir,--wrap=closedir \
+	-Wl,--wrap=open,--wrap=read,--wrap=__read_chk,--wrap=close,--wrap=ioctl,--wrap=opendir,--wrap=readdir,--wrap=closedir \
 	2>"$WORK/build.log"; then
 	"$WORK/test" || rc=1
 else

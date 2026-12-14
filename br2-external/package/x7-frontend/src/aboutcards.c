@@ -22,6 +22,7 @@
  */
 /* rtl: mirrored */
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -619,19 +620,33 @@ static const struct page_def pd_fact = {
 	.flags = PF_DIALOG,
 };
 
+/* a line of the card's message: each fact on its own line, the text cut
+ * (never the size) when the card is fuller than the message */
+static void fact_line(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void fact_line(const char *fmt, ...)
+{
+	size_t o = strlen(fact_msg);
+	va_list ap;
+
+	if (o && o + 1 < sizeof(fact_msg))
+		fact_msg[o++] = '\n';
+	va_start(ap, fmt);
+	vsnprintf(fact_msg + o, sizeof(fact_msg) - o, fmt, ap);
+	va_end(ap);
+}
+
 /* the dialog for the card: made when it opens (the language does not
  * change under it, nor the clock) */
 static void fact_make(int i)
 {
 	struct fact_row r[4];
-	int n, j, o = 0;
+	int n, j;
 
 	fact_which = i;
 	n = fact_rows(r);
 	fact_msg[0] = 0;
 	for (j = 0; j < n; j++)
-		o += snprintf(fact_msg + o, sizeof(fact_msg) - o, "%s%s: %s",
-			      j ? "\n" : "", r[j].key, r[j].val);
+		fact_line("%s: %s", r[j].key, r[j].val);
 	dlg_begin(&fact_dlg, fact_title(i), fact_msg, 0);
 	dlg_button(&fact_dlg, T("OK"));
 	dlg_default_focus(&fact_dlg);

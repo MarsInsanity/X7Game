@@ -6,7 +6,15 @@
 # Exit: 0 no problems, 1 problems repaired, 2 problems left, 3 could not run.
 PART=/dev/mmcblk0p4
 MNT=/share
+LOCK=/run/x7-datarepair.lock
 fs=
+# One check at a time: a second fsck on the same FAT would interleave its
+# writes with the first (x7-lock.sh holds the protocol, with x7-update).
+. /usr/libexec/x7-lock.sh ||
+	{ echo "The system is incomplete (/usr/libexec/x7-lock.sh is missing): X7DATA was left alone."; exit 3; }
+x7_lock_take "$LOCK" x7-datarepair ||
+	{ echo "X7DATA: another check is running, left alone for now."; exit 3; }
+trap 'x7_lock_drop "$LOCK"' EXIT
 test -f /run/x7-data.dirty && read -r fs < /run/x7-data.dirty
 if test -z "$fs"; then
 	# started by hand (USB shell): ask the card

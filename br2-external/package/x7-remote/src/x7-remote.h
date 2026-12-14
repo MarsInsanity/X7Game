@@ -1,6 +1,6 @@
 /* x7-remote.h - the constants and the injection contract shared by the
  * x7-remote modules: x7-remoted.c (phase A: the stream daemon) and
- * x7-remoteinput.c (phase C: the uinput helper). The wire protocol is
+ * inject.c (phase C: the uinput helper). The wire protocol is
  * docs/REMOTE-PLAN.md sections 1-3 and 6; this header is where its exact
  * byte layout is pinned down, so both modules (and the PC side, which
  * reads the same plan) cannot drift apart.
@@ -55,7 +55,13 @@
  * STREAM {on,fps}, INPUT {op:down|up|tap, btn, ms?}, STATE, LOG {n},
  * LAUNCH {system,rom}, FRAME_STATS, BYE.  Unknown command:
  * {"id":n,"error":"unknown","v":1}.  A byte-count mismatch or a bad tag
- * closes the connection. */
+ * closes the connection.
+ *
+ * INPUT tap is down, a wait, and up: the answer goes out at once and the
+ * tick releases the button when ms has passed (100 ms at most, the
+ * stream-off tick), so no command ever waits inside the event loop.
+ * LAUNCH takes the system's cores from /usr/share/x7game/systems.txt as
+ * the frontend does and runs `x7-launch <core> <path>`. */
 
 /* ----------------------------------------------------------- injection */
 /* inject.c (this package) owns the "X7 Remote Pad" uinput device: the
@@ -70,7 +76,6 @@
  * BTN_DPAD_UP except the pad) takes it when the virtual pad is missing.
  * No VOL or POWER key: volume, brightness and power-off stay x7-hwmon's,
  * untouched by injection. */
-#define X7R_PAD_NAME	"X7 Game Gamepad"	/* x7-padd's; never ours */
 #define X7R_REMOTE_NAME	"X7 Remote Pad"
 
 #endif

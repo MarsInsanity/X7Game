@@ -106,7 +106,12 @@ fi
 # A user app's pid: x7-launch's, which becomes x7-sandbox's (it stays as
 # the waiting parent, also for a root app). The file can outlive a crash,
 # and the number can belong to another process by now: only a live
-# x7-sandbox counts.
+# x7-sandbox counts - or a process of the app's own, under /share/apps,
+# which is what x7-sandbox puts there when x7-launch was a process group
+# leader and its child had to start the session (own_session()).
+# This is THE rule for reading the file: x7-hwmon's app_pid_live() and
+# S90x7games' copy must match it word for word (security review, the pid
+# file's readers).
 APP_PID=/run/x7-app.pid
 app_running() {
 	p=
@@ -114,9 +119,10 @@ app_running() {
 	case "$p" in
 	''|*[!0-9]*) return 1 ;;
 	esac
+	test "$p" -gt 1 || return 1
 	first=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | head -n 1)
 	case "$first" in
-	*/x7-sandbox) return 0 ;;
+	*/x7-sandbox|/share/apps/*) return 0 ;;
 	esac
 	return 1
 }
@@ -144,6 +150,20 @@ else
 	DATA=/tmp/x7-system
 fi
 
+# A refusal to start, before the log of this launch exists: the reason on
+# the console's stderr and in last-game.log, which then holds only this
+# (and the date the frontend shows), then exit with the status it reads.
+# <status> <what was refused, named for the reader> <reason>
+refuse() {
+	mkdir -p "$SYS/logs" 2>/dev/null
+	echo "X7 Game: $2: $3" >&2
+	{
+		echo "X7 Game: $2: not started: $3"
+		date
+	} > "$SYS/logs/last-game.log" 2>/dev/null
+	exit "$1"
+}
+
 # Arcade sets. An FB Alpha core knows a set only by the zip's name and runs
 # only the sets of its driver list, so the core is not tried in turn: the
 # arcade table built into x7-arcadeset (the frontend's) says which core runs
@@ -166,13 +186,7 @@ if test -n "$rom" && test -n "$emu"; then
 		emu=$pick
 		;;
 	1)
-		mkdir -p "$SYS/logs" 2>/dev/null
-		echo "X7 Game: ${rom##*/}: $pick" >&2
-		{
-			echo "X7 Game: ${rom##*/}: not started: $pick"
-			date
-		} > "$SYS/logs/last-game.log" 2>/dev/null
-		exit 5
+		refuse 5 "${rom##*/}" "$pick"
 		;;
 	*)
 		emu=${emu%%,*}
@@ -212,17 +226,12 @@ UA_BOOT=/boot/x7game
 SANDBOX=/usr/bin/x7-sandbox
 BUILTIN_APPS=/usr/share/x7game/apps
 RELEASE=/etc/x7game-release
+CHILDMODE=/usr/libexec/x7-childmode
 
-# Before the log of this launch exists: the reason goes to the console's
-# stderr and to last-game.log, which then holds only this.
+# Before the log of this launch exists, as for a game: the reason goes to
+# the console's stderr and to last-game.log, which then holds only this.
 ua_refuse() {
-	mkdir -p "$SYS/logs" 2>/dev/null
-	echo "X7 Game: user app $userapp: $1" >&2
-	{
-		echo "X7 Game: user app $userapp: not started: $1"
-		date
-	} > "$SYS/logs/last-game.log" 2>/dev/null
-	exit 3
+	refuse 3 "user app $userapp" "$1"
 }
 
 # The manifest (docs/APP-PLATFORM.md 1.2), checked line by line. Prints
@@ -350,26 +359,23 @@ ua_grants() {	# <file>
 }
 
 # Child mode: a launch the frontend marks with a save profile, or the
-# security file saying so. A security file that exists but can't be read
-# counts as child mode: root is the one thing that must not slip through.
-# This is stricter than the frontend on purpose: security.c counts child=1
-# only together with a PIN (without one child mode could never be left,
-# so it reads as off), while here any child= other than 0 is child mode,
-# PIN or not. A console in that state can see an app tile the frontend
-# offers refused here (exit 6, "Not available in child mode"); it fails
-# closed, and setting a PIN or turning child mode off clears it.
+# security file saying so. /usr/libexec/x7-childmode holds the one reading
+# of the file (x7-usb-shell and x7-usb-gadget ask it too, so the three can
+# no longer drift; its header names security.c's take_line() and parse_int()
+# as the reference). It exits 0 for child mode and 1 for not, and anything
+# it cannot read is child mode. This is stricter than the frontend on
+# purpose: security.c counts child=1 only together with a PIN (without one
+# child mode could never be left, so it reads as off), while the helper
+# reports any child= other than 0 as child mode, PIN or not. A console in
+# that state can see an app tile the frontend offers refused here (exit 6,
+# "Not available in child mode"); it fails closed, and setting a PIN or
+# turning child mode off clears it.
 ua_child_mode() {
 	test -n "$X7_SAVE_PROFILE" && return 0
-	f=$UA_BOOT/security
-	test -e "$f" || test -L "$f" || return 1
-	{ test -f "$f" && test ! -L "$f" && test -r "$f"; } || return 0
-	c=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^[ \t]*child=/ {
-		v = $0; sub(/^[ \t]*child=/, "", v); c = v } END { print c }' "$f" 2>/dev/null) ||
-		return 0
-	case "$c" in
-	''|0) return 1 ;;
-	esac
-	return 0
+	"$CHILDMODE" "$UA_BOOT/security" > /dev/null 2>&1
+	cr=$?
+	test $cr -le 1 && return $cr
+	return 0	# no answer from the helper: child mode
 }
 
 # The digest of a whole app folder, for the root fingerprint: the SHA-256 of
@@ -384,6 +390,18 @@ ua_child_mode() {
 # The limits are checked from the file system's sizes before anything is
 # read; the sizes and the hashes then come from one pass each (find -exec
 # ... {} +: a few processes, not two per file).
+#
+# NOT one snapshot: the digest comes from separate walks with no fd held,
+# so a writer that can reach /share/apps (uid 1000, which X7DATA is mounted
+# for) and that changes a file after it was hashed and before x7-sandbox
+# opens it runs its new bytes under the grant checked against the old ones.
+# The window needs a writer concurrent with this launch, and it is the
+# frontend's grant (made against the same fingerprint) plus the user's
+# decision, not the app's own: one app runs at a time, so the app being
+# started cannot be the writer. Closing it would mean copying the folder
+# into a private directory and starting that copy, which changes what
+# "the app's folder" is; it is worth doing only with the frontend's grant
+# path changed in step.
 ua_folder_sum() {	# <folder>
 	(
 		cd "$1" 2>/dev/null || exit 1
@@ -648,37 +666,49 @@ PORTCFG=/usr/bin/x7-portcfg
 # what each native port's run.sh sets, as data (the file says how)
 PORTS_TABLE=/usr/share/x7game/ports.txt
 
-# Before the log of this launch exists, as for a user app; status 6, 7 or 8
+# Before the log of this launch exists, as for a user app; the status is
+# the port's (6 child mode, 7 invalid, 8 game files missing).
 pt_refuse() {	# <exit status> <reason>
-	mkdir -p "$SYS/logs" 2>/dev/null
-	echo "X7 Game: port $port: $2" >&2
-	{
-		echo "X7 Game: port $port: not started: $2"
-		date
-	} > "$SYS/logs/last-game.log" 2>/dev/null
-	exit "$1"
+	refuse "$1" "port $port" "$2"
 }
 
-# Child mode's lists for a port, as the frontend reads them (security.c):
-# the system is "ports", the game "ports/<id>"; "mode=allow" lets only
-# what is listed through, otherwise ("block") what is listed is kept out.
+# Child mode's lists for a port, as the frontend reads them (security.c's
+# sec_game_visible / sec_system_visible, which already let the tile through
+# before this launch): the system is "ports", the game "ports/<id>".
+# "mode=allow" lets only what is listed through, otherwise ("block", the
+# default) what is listed is kept out:
+#   block: allowed unless block_sys=ports or block_game=ports/<id>;
+#   allow: allowed when allow_sys=ports or allow_game=ports/<id>, and never
+#          when allow_hide_game=ports/<id> (the hide wins over both).
+# In allow mode sec_system_visible also counts a system with any allowed
+# game in it, which reduces to the same answer here: a port let in needs
+# allow_sys or its own allow_game, and one that is not has its system
+# visible at most, which sec_game_visible then refuses.
+# The lines are read as take_line() reads them: the blanks before the key
+# skipped, the line cut at the first CR, the key "mode"/"block_sys"/...
+# exact, the value compared verbatim (no trimming).
 # No security file: nothing is listed. One that exists but cannot be read
-# lets nothing through.
+# lets nothing through. A file gone with its .tmp left behind is read as
+# sec_init reads it (the rename never came; the settings are still meant).
 pt_child_allows() {
 	f=$UA_BOOT/security
-	test -e "$f" || test -L "$f" || return 0
+	if ! test -e "$f" && ! test -L "$f"; then
+		f=$UA_BOOT/security.tmp
+		test -e "$f" || test -L "$f" || return 0
+	fi
 	{ test -f "$f" && test ! -L "$f" && test -r "$f"; } || return 1
 	LC_ALL=C awk -v g="ports/$port" '
 	{
-		sub(/\r$/, "")
-		sub(/^[ \t]+/, "")
-		if (substr($0, 1, 1) == "#")
+		s = $0
+		sub(/\r.*/, "", s)
+		sub(/^[ \t]+/, "", s)
+		if (s == "" || substr(s, 1, 1) == "#")
 			next
-		eq = index($0, "=")
+		eq = index(s, "=")
 		if (!eq)
 			next
-		k = substr($0, 1, eq - 1)
-		v = substr($0, eq + 1)
+		k = substr(s, 1, eq - 1)
+		v = substr(s, eq + 1)
 		if (k == "mode" && (v == "allow" || v == "block"))
 			mode = v
 		else if (k == "block_sys" && v == "ports")
@@ -820,13 +850,7 @@ child_mode() {
 # A game in those emulators is not an app and goes on. Exit 6, before
 # anything is touched, so the frontend can say "Not available in child mode".
 if test -n "$app" && child_mode; then
-	mkdir -p "$SYS/logs" 2>/dev/null
-	echo "X7 Game: app $app: not available in child mode" >&2
-	{
-		echo "X7 Game: app $app: not started: not available in child mode"
-		date
-	} > "$SYS/logs/last-game.log" 2>/dev/null
-	exit 6
+	refuse 6 "app $app" "not available in child mode"
 fi
 # A port in child mode: the parent's lists decide, as for a game
 if test -n "$port" && child_mode && ! pt_child_allows; then

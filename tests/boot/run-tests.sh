@@ -132,18 +132,59 @@ fi
 
 # a game or an app as the power-off path sees it, named after the binary it
 # is copied to (pidof matches the process name): "term" dies on SIGTERM (a
-# game whose save went through), "ignore" stays alive (a hung one), and
+# game whose save went through), "ignore" stays alive (a hung one),
 # "ignorechild" keeps a fork of itself in its process group, so a group
-# kill can be seen reaching past the one pid S90 knows
+# kill can be seen reaching past the one pid S90 knows, "late" ignores
+# SIGTERM and leaves by itself after a few seconds (a save that takes a
+# while), and "frontend" is the screen: on SIGTERM it writes its two files
+# (the marker, and a line in the event log) and exits, as the real one's
+# exit flush does
 if gcc -std=gnu11 -Wall -Wextra -O2 -x c -o "$WORK/x7-fakegame" - 2> "$WORK/fakegame.err" <<'EOF'
 #include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+static volatile sig_atomic_t stop;
+
+static void on_stop(int sig)
+{
+	(void)sig;
+	stop = 1;
+}
 
 int main(int argc, char **argv)
 {
 	const char *m = argc > 1 ? argv[1] : "term";
 
+	if (strcmp(m, "frontend") == 0) {
+		const char *mark = getenv("X7TEST_FRONT_MARK");
+		const char *ev = getenv("X7TEST_FRONT_EV");
+		FILE *f;
+
+		signal(SIGTERM, on_stop);
+		while (!stop)
+			pause();
+		if (mark && (f = fopen(mark, "w")) != NULL) {
+			fputs("flushed\n", f);
+			fclose(f);
+		}
+		if (ev && (f = fopen(ev, "a")) != NULL) {
+			fputs("frontend-flushed\n", f);
+			fclose(f);
+		}
+		return 0;
+	}
+	if (strcmp(m, "late") == 0) {
+		/* a slow save: the SIGTERM is taken, the work goes on. Long
+		 * enough for a loop without its sleep to finish (it would
+		 * still see the game and kill it), short enough for the one
+		 * with a sleep to see it gone before the 5 s are up. */
+		signal(SIGTERM, SIG_IGN);
+		usleep(4500000);
+		return 0;
+	}
 	if (m[0] == 'i') {
 		signal(SIGTERM, SIG_IGN);
 		if (strstr(m, "child")) {
@@ -255,6 +296,8 @@ make_stubs() {
 	stub cmp 'echo "cmp $*" >> "$EV"; exec "$REAL/cmp" "$@"'
 	stub tar 'echo "tar $*" >> "$EV"; exec "$REAL/tar" "$@"'
 	stub mv 'for a; do last=$a; done
+# the lock must still be held while an install marks its file .installed
+case "$last" in "$T"/share/*.installed) test -d "$T/run/x7-update.lock" && echo locked >> "$T/lock.at.mark" ;; esac
 case "$last" in "$T"/share/*) test -e "$T/ro.share" && { echo "mv-refused $last" >> "$EV"; exit 1; } ;; esac
 echo "mv $last" >> "$EV"; exec "$REAL/mv" "$@"'
 	stub cp 'for a; do last=$a; done
@@ -313,6 +356,7 @@ prep() {	# prep <source> <dest>
 		s{test -b }{test -f }g;
 		s{/usr/libexec/x7-say}{$T/stub/x7-say-stub}g;
 		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts)}{$SH $T/libexec/$1}g;
+		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
 		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
 		s{(?<![\w./-])/usr/share/x7game/}{$T/usrshare/x7game/}g;
@@ -335,9 +379,11 @@ install_scripts() {
 	for s in S00x7boot S01x7power S05x7data S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
-	for s in x7-clock x7-battery x7-devopts; do
+	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun; do
 		[ -f "$OVL/usr/libexec/$s" ] && prep "$OVL/usr/libexec/$s" "$T/libexec/$s"
 	done
+	# x7-childmode is run as a program (the scripts call it by path)
+	[ -f "$T/libexec/x7-childmode" ] && chmod +x "$T/libexec/x7-childmode"
 	cp "$OVL/usr/share/x7game/data-folders.txt" "$T/usrshare/x7game/" 2> /dev/null
 	echo readme > "$T/usrshare/x7game/data-README.txt"
 }
@@ -532,6 +578,21 @@ t_sys3() {	# SYS-3: X7GAME checked before the mount when it is dirty
 		eval '! has fsck.fat && [ ! -e "$T/run/x7-boot-fat.state" ]'
 }
 
+t_bootstate() {	# the /boot mount marker S00x7boot writes for the frontend
+	# (security.c fails closed on it: a mount that did not happen must
+	# not read as "no PIN")
+	new_env bootstate
+	run "$T/initd/S00x7boot" start
+	check "BOOT the marker says ok once /boot is mounted" \
+		[ "$(cat "$T/run/x7-boot.state" 2>/dev/null)" = ok ]
+	rm -f "$T/run/x7-boot.state"
+	touch "$T/fail.mount"
+	run "$T/initd/S00x7boot" start
+	check "BOOT ...and mount-failed when the mount failed" \
+		[ "$(cat "$T/run/x7-boot.state" 2>/dev/null)" = mount-failed ]
+	check "BOOT ...said on the screen" has 'could not mount'
+}
+
 t_sys5() {	# SYS-5: room, previous/ copies, local errors, report housekeeping
 	new_env sys5a
 	old_previous
@@ -560,6 +621,34 @@ t_sys5() {	# SYS-5: room, previous/ copies, local errors, report housekeeping
 	check "SYS-5 a previous/ copy that differs from cubegm/: exit 3, nothing switched" \
 		eval '[ "$lrc" = 3 ] && diff -r "$T/cube.before" "$T/boot/cubegm" > /dev/null'
 	check "SYS-5 ...and no previous/ that looks usable" [ ! -f "$T/boot/x7game/previous/slot" ]
+
+	# the version file on X7GAME is cosmetic: an install that cannot write it
+	# is still an install, and says so (review L4)
+	new_env sys5g
+	cp "$PKG" "$T/share/u.x7update"
+	mkdir "$T/boot/x7game/VERSION.txt.x7new"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SYS-5 VERSION.txt that cannot be written: installed anyway, and said" \
+		eval '[ "$lrc" = 0 ] && has "^dd " &&
+		grep -q "could not write VERSION.txt" "$T/boot/x7game/logs/update.log"'
+
+	# a checksum list long enough but with one file twice and another missing
+	# (review L4): every listed hash is right, so the count alone passed it,
+	# and the install failed late, after the slot was written
+	new_env sys5h
+	mkdir -p "$T/bad"
+	tar -xf "$PKG" -C "$T/bad"
+	sed -i '/  boot\/README.txt$/d' "$T/bad/x7update/SHA256SUMS"
+	dtb=$(grep '  boot/dtb.bin$' "$T/bad/x7update/SHA256SUMS")
+	printf '%s\n' "$dtb" >> "$T/bad/x7update/SHA256SUMS"
+	tar -C "$T/bad" -cf "$T/bad.x7update" x7update
+	check "SYS-5 (the broken list still has 9 lines)" \
+		[ "$(wc -l < "$T/bad/x7update/SHA256SUMS")" = 9 ]
+	: > "$EV"
+	run "$T/sbin/x7-update" "$T/bad.x7update"
+	check "SYS-5 a list with a file twice and another missing: refused, nothing written" \
+		eval '[ "$lrc" = 1 ] && ! has "^dd " &&
+		grep -q "missing or listed twice" "$T/boot/x7game/logs/update.log"'
 
 	new_env sys5c
 	cp "$PKG" "$T/share/u.x7update"
@@ -629,10 +718,27 @@ EOF
 		! grep -qE "hunter2|twitch-secret|youtube-secret|AIzaSecret|cheevos-me|webdav-me|webdav-pass" "$rep"'
 	check "SYS-5 ...each replaced with <redacted>" \
 		eval '[ "$(grep -c "<redacted>" "$rep")" -ge 7 ]'
+	# /run/x7-events.log is cut in place when it fills: nothing ever writes
+	# the .1 the report and x7-report used to read
+	check "SYS-5 the report has no section for a log file nothing writes" \
+		eval '! grep -q "x7-events.log.1" "$rep"'
+	prep "$OVL/usr/sbin/x7-report" "$T/sbin/x7-report"
+	echo "old-line-marker" > "$T/run/x7-events.log.1"
+	echo "current-line-marker" > "$T/run/x7-events.log"
+	run "$T/sbin/x7-report" session
+	check "SYS-5 x7-report reads the event log, but no older one" \
+		eval 'grep -q "current-line-marker" "$T/out" && ! grep -q "old-line-marker" "$T/out"'
 }
 
 t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 	new_env sys6
+	# the frontend and x7-browser execl() x7-datarepair (a checkout that
+	# loses the mode, as on a Windows drive, builds an image where the
+	# repair fails with EACCES)
+	check "SYS-6 x7-datarepair is executable in the source tree" \
+		[ -x "$OVL/usr/sbin/x7-datarepair" ]
+	check "SYS-6 ...and so is the lock fragment it sources" \
+		[ -x "$OVL/usr/libexec/x7-lock.sh" ]
 	local card=$T/card.img fs=$T/fs.img
 	if ! command -v mkfs.vfat > /dev/null; then
 		echo "note: no mkfs.vfat: SYS-6 probe test skipped"
@@ -702,6 +808,7 @@ esac'
 	run "$T/sbin/x7-datarepair"
 	check "SYS-6 x7-datarepair checks the card" has "fsck.fat"
 	check "SYS-6 ...and its remount never formats" eval '! has mkfs.exfat'
+	check "SYS-6 ...and gives its lock back" [ ! -d "$T/run/x7-datarepair.lock" ]
 	check "SYS-6 S05x7data start still formats an empty card (first start)" sh -c '
 		: > "$0/events"; env -i PATH="$0/stub:$0/real" $1 "$0/initd/S05x7data" start > /dev/null 2>&1
 		grep -q mkfs.exfat "$0/events"' "$T" "$SHC"
@@ -793,10 +900,10 @@ t_poff() {	# S90x7games at power-off: SIGTERM, a bounded wait, then SIGKILL
 	fi
 	# An env that waits for real (the 5 s the frontend gives a game before
 	# its own SIGKILL, GAME_KILL_MS, is what is tested), a pidof that sees
-	# only this run's fake games (the marker in their environment: another
-	# suite may run beside this one) and skips zombies, and dmesg kept off
-	# the host's kernel log. The prep'd scripts are made executable: rcK
-	# runs them itself, not through a shell.
+	# only this run's fakes - games, apps, the frontend (the marker in
+	# their environment: another suite may run beside this one) - and skips
+	# zombies, and dmesg kept off the host's kernel log. The prep'd scripts
+	# are made executable: rcK runs them itself, not through a shell.
 	poff_env() {
 		new_env "$1"
 		mkdir -p "$T/bin"
@@ -808,13 +915,13 @@ t_poff() {	# S90x7games at power-off: SIGTERM, a bounded wait, then SIGKILL
 		cat > "$T/stub/pidof" <<EOF
 #!/bin/sh
 T=$T
-# like pidof for the fake games (pgrep on the process name), but only the
-# ones of this run (the marker in their environment), a zombie is not
-# listed (only init reaps them here), and nothing found exits 1
+# like pidof for the fakes (pgrep on the process name), but only the ones
+# of this run (the marker in their environment), a zombie is not listed
+# (only init reaps them here), and nothing found exits 1
 out=
 for n in "\$@"; do
 	case "\$n" in
-	retroarch|pcsx4all) for p in \$(pgrep -x "\$n"); do
+	retroarch|pcsx4all|x7-frontend) for p in \$(pgrep -x "\$n"); do
 		test "\$(awk '{print \$3}' "/proc/\$p/stat" 2>/dev/null)" = Z && continue
 		tr '\000' '\n' < "/proc/\$p/environ" 2>/dev/null |
 			grep -qxF "X7TEST_POFF=\$T" || continue
@@ -875,6 +982,49 @@ EOF
 		eval '! grep -qx "$T/share" "$T/mounted"'
 	pkill -9 -f "$T/bin/x7-sandbox" 2> /dev/null
 
+	# The app's own process, when x7-launch was a process group leader
+	# (the USB shell): x7-sandbox wrote the child's pid there, so the
+	# pid file names a /share/apps entry. It must still be ended.
+	poff_env poff3
+	mkdir -p "$T/share/apps/demo"
+	cp "$fake" "$T/share/apps/demo/run.sh"
+	X7TEST_POFF="$T" setsid "$T/share/apps/demo/run.sh" ignorechild &
+	local b=$!
+	echo "$b" > "$T/run/x7-app.pid"
+	check "POFF a /share/apps app is running (test setup)" \
+		eval 'kill -0 "$b" 2>/dev/null'
+	run "$T/initd/S90x7games" stop
+	check "POFF an app the pid file names under /share/apps: gone after the wait" \
+		eval '[ "$(pgrep -fc "$T/share/apps/demo/run.sh")" = 0 ]'
+	pkill -9 -f "$T/share/apps/demo/run.sh" 2> /dev/null
+
+	# The frontend flushes on its way out - the settings on /share and the
+	# play time on /boot - so it must go while both cards are still there.
+	# rcK cannot do it: init signals the respawned services only after its
+	# shutdown actions, so S05x7data and S00x7boot would have unmounted
+	# the cards first. S90 stops it itself, before S05x7data in rcK's
+	# reverse order.
+	poff_env poff4
+	cp "$fake" "$T/bin/x7-frontend"
+	X7TEST_POFF="$T" X7TEST_FRONT_MARK="$T/frontmark" X7TEST_FRONT_EV="$EV" \
+		"$T/bin/x7-frontend" frontend &
+	local f=$!
+	check "POFF the frontend is running (test setup)" \
+		eval 'kill -0 "$f" 2>/dev/null'
+	echo "$T/share" >> "$T/mounted"
+	echo "$T/boot" >> "$T/mounted"
+	run "$T/initd/S90x7games" stop
+	check "POFF S90 stops the frontend and its flush got through" \
+		test -s "$T/frontmark"
+	check "POFF ...without killing it harder" eval '[ ! -s "$T/dev/kmsg" ]'
+	run "$T/initd/S05x7data" stop
+	check "POFF ...the flush came before X7DATA was unmounted" \
+		awk -v s="$T/share" '$1 == "frontend-flushed" { fl = NR }
+			$1 == "umount" && $2 == s { u = NR }
+			END { exit !(fl && u && fl < u) }' "$EV"
+	kill -9 "$f" 2> /dev/null
+	wait "$f" 2> /dev/null
+
 	# The whole shutdown as rcK runs it: a hung emulator and a hung app
 	# both SIGKILLed, then X7DATA and the card unmounted.
 	poff_env poff3
@@ -892,6 +1042,7 @@ EOF
 	T="$T" SHC="$SHC" perl -pe '
 		BEGIN { $T = $ENV{T}; $SH = $ENV{SHC} }
 		s{/etc/init.d/S\?\?\*}{$T/initd/S??*}g;
+		s{(?<![\w./-])/usr/libexec/x7-initrun}{$T/libexec/x7-initrun}g;
 		s{(?<![\w./-])/usr/libexec/x7-devopts}{$SH $T/libexec/x7-devopts}g;
 		s{(?<![\w./-])/run/}{$T/run/}g;
 	' "$OVL/etc/init.d/rcK" > "$T/rcK"
@@ -914,10 +1065,38 @@ EOF
 		eval '! grep -qx "$T/boot" "$T/mounted"'
 	check "POFF rcK: bounded (a 5 s wait, never more than 8)" \
 		[ $((t1 - t0)) -le 8 ]
+	# the runner names each script in the boot log as rcK takes it: the
+	# last start script stopped first, S00x7boot (which unmounts the
+	# card) last
+	local order
+	order=$(sed -n 's/^== \(S[0-9][0-9][^ ]*\) ==$/\1/p' \
+		"$T/run/x7-boot-console.log" | tr '\n' ' ')
 	check "POFF rcK runs the stop scripts backwards (S90 before S05x7data)" \
-		grep -q 'for i in $(ls -r /etc/init.d/S' "$OVL/etc/init.d/rcK"
+		[ "$order" = "S90x7games S05x7data S01x7power S00x7boot " ]
 	pkill -9 -f "$T/bin/x7-sandbox" 2> /dev/null
 	pkill -9 -f "$T/bin/pcsx4all" 2> /dev/null
+
+	# Without the usleep applet (a BusyBox built without it) the 5 s grace
+	# must be a sleep, not a spin: a failing usleep stands in for the
+	# missing one. A game that ignores SIGTERM and leaves by itself after a
+	# few seconds must go without a SIGKILL; without the fallback the loop
+	# comes round 50 times at once and kills it straight after the SIGTERM.
+	# (sleep is a builtin of the console's shell, so it cannot be counted
+	# with a stub here: the SIGKILL is what says the grace was skipped.)
+	poff_env poff5
+	stub usleep 'exit 127'
+	# (the sleep stub of the other tests only logs; this one must wait)
+	printf '#!/bin/sh\nexec %s/sleep "$@"\n' "$T/real" > "$T/stub/sleep"
+	chmod +x "$T/stub/sleep"
+	cp "$fake" "$T/bin/retroarch"
+	X7TEST_POFF="$T" "$T/bin/retroarch" late &
+	e=$!
+	run "$T/initd/S90x7games" stop
+	check "POFF no usleep applet: the grace is slept, not skipped" \
+		eval '[ ! -s "$T/dev/kmsg" ]'
+	check "POFF ...and the game left by itself, as it was going to" \
+		eval '[ -z "$(pgrep -f "$T/bin/retroarch")" ]'
+	pkill -9 -f "$T/bin/retroarch" 2> /dev/null
 }
 
 t_sys8() {	# SYS-8: an installed update is not installed again
@@ -1014,10 +1193,8 @@ t_low1() {	# review A Low 1: the "already installed" branch skips the other
 	local OLD=$WORK/u-old-1.5.x7update
 	mkpkg "$OLD" 1.5 ccccccc
 	# an older update file, still waiting on X7DATA next to the new one.
-	# Its time is set well back on purpose: find_update's "ls -t" is what
-	# picks the file to install, and the console's BusyBox ls compares whole
-	# seconds only - two copies in the same second tie, and its tie order
-	# can name the older. (linux ls, with nanoseconds, would hide that.)
+	# Its time is set well back on purpose: find_update picks the newest file
+	# by its time, and this one must not be picked.
 	cp "$OLD" "$T/share/u-old.x7update"
 	touch -d '2020-01-01 00:00:00' "$T/share/u-old.x7update"
 	# the state after an install whose power was cut between the kernel
@@ -1033,6 +1210,33 @@ t_low1() {	# review A Low 1: the "already installed" branch skips the other
 		[ -f "$T/share/u-old.x7update.skipped" ]
 	check "LOW1 ...and nothing is left waiting for the next start" \
 		[ ! -f "$T/share/u-old.x7update" ]
+
+	# Two files copied together from a PC have the same time (the console's
+	# file times have one second): the name order of the tie must not pick
+	# the older one - the version in the manifest decides.
+	new_env low1b
+	local OLDV=$WORK/u-1.5b.x7update
+	mkpkg "$OLDV" 1.5 ccccccc
+	cp "$OLDV" "$T/share/a-old.x7update"		# first by name, lower version
+	cp "$PKG" "$T/share/z-new.x7update"		# last by name, higher version
+	touch -d '2026-01-02 03:04:05' "$T/share/a-old.x7update" "$T/share/z-new.x7update"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "LOW1 two files in the same second: the higher version is installed" \
+		eval 'has "^dd " && [ -f "$T/share/z-new.x7update.installed" ]'
+	check "LOW1 ...and the other one is only skipped" \
+		[ -f "$T/share/a-old.x7update.skipped" ]
+	# a later time still beats a higher version: the file put there last is
+	# the one meant
+	new_env low1c
+	cp "$OLDV" "$T/share/b-new.x7update"
+	cp "$PKG" "$T/share/a-2.0.x7update"
+	touch -d '2026-01-02 03:04:05' "$T/share/a-2.0.x7update"
+	touch -d '2026-01-02 03:04:09' "$T/share/b-new.x7update"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "LOW1 a file copied later wins, also over a higher version" \
+		eval 'has "^dd " && [ -f "$T/share/b-new.x7update.installed" ]'
 }
 
 t_low2() {	# review A Low 2: the user's x7game.cfg lines reach the scripts'
@@ -1080,6 +1284,25 @@ esac'
 	run "$T/initd/S05x7data" start
 	check "LOW2 ...and a created=1 line in the settings does not hide it" \
 		[ -s "$T/run/x7-data.dirty" ]
+
+	# A dirty X7DATA whose mount fails must still be offered for repair:
+	# the marker only says the probe found it dirty, and x7-datarepair
+	# works on the unmounted device. It used to be written after a
+	# successful mount only, so this case ended with "could not mount" and
+	# nothing to press (the prompt is the only way to the repair).
+	new_env low2d
+	stub x7-datapart-stub 'case "$1" in
+probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=ours entry2_sectors=1902848 fs=exfat fs_sectors=1902848 dirty=1" | tr " " "\n" ;;
+*) exit 1 ;;
+esac'
+	ln -sf "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	: > "$T/dev/mmcblk0p4"
+	touch "$T/fail.mount"
+	run "$T/initd/S05x7data" start
+	check "LOW2 a dirty X7DATA that cannot be mounted still asks for the repair" \
+		[ "$(cat "$T/run/x7-data.dirty" 2>/dev/null)" = exfat ]
+	check "LOW2 ...and says the mount failed" grep -q "could not mount" "$T/out"
 }
 
 t_sys13() {	# SYS-13: one x7-update at a time
@@ -1104,6 +1327,52 @@ t_sys13() {	# SYS-13: one x7-update at a time
 	check "SYS-13 ...and removed at the end" [ ! -e "$T/run/x7-update.lock" ]
 	kill "$other" 2> /dev/null
 	wait "$other" 2> /dev/null
+	# --check reads the whole file off the card: it waits for the lock too
+	sh -c 'sleep 30; :' x7-update-checking &
+	local clive=$!
+	mkdir "$T/run/x7-update.lock"
+	echo "$clive" > "$T/run/x7-update.lock/pid"
+	: > "$EV"
+	run "$T/sbin/x7-update" --check "$PKG"
+	check "SYS-13 --check waits (exit 3) while an x7-update runs" \
+		eval '[ "$lrc" = 3 ] && ! has "x7update/SHA256SUMS"'
+	kill "$clive" 2> /dev/null
+	wait "$clive" 2> /dev/null
+	rm -rf "$T/run/x7-update.lock"
+
+	# x7-datarepair: two fscks on one FAT would interleave their writes
+	new_env sys13b
+	stub x7-datapart-stub 'case "$1" in
+probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=absent entry2_sectors=0 fs=exfat fs_sectors=1902848 dirty=1" | tr " " "\n" ;;
+*) exit 1 ;;
+esac'
+	rm -f "$T/sbin/x7-datapart"
+	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	stub fsck.exfat 'echo "fsck.exfat $*" >> "$EV"'
+	: > "$T/dev/mmcblk0p4"
+	echo exfat > "$T/run/x7-data.dirty"
+	echo "$T/share" >> "$T/mounted"
+	sh -c 'sleep 30; :' x7-datarepair-running &
+	local flive=$!
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$flive" > "$T/run/x7-datarepair.lock/pid"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-13 x7-datarepair refuses a second check (exit 3), touching nothing" \
+		eval '[ "$lrc" = 3 ] && ! has "^fsck.exfat" && grep -qx "$T/share" "$T/mounted"'
+	check "SYS-13 ...saying another check is running" \
+		grep -q "another check is running" "$T/out"
+	kill "$flive" 2> /dev/null
+	wait "$flive" 2> /dev/null
+
+	# the lock is held for the whole run, not only for the install
+	# subshell: the mark after it runs locked too (the EXIT trap runs when
+	# this run ends, not when a subshell does)
+	new_env sys13c
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" --boot
+	check "SYS-13 renaming the file .installed after the install runs with the lock held" \
+		[ "$(cat "$T/lock.at.mark" 2>/dev/null)" = locked ]
 }
 
 t_sys11() {	# SYS-11: the time is kept across an update's restart
@@ -1165,6 +1434,7 @@ t_hw7() {	# HW-7: the root grant covers every file of the app's folder
 		s{(?<![\w./-])/run/}{$T/run/}g;
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
 	' "$OVL/usr/bin/x7-launch" > "$L"
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
@@ -1256,6 +1526,7 @@ t_sys10() {	# SYS-10: the USB shell follows the switch without polling every 2 s
 		s{^TTY=.*}{TTY=/dev/null};
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
 		s{^SEC=.*}{SEC=$T/security};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{(?<![\w./-])/run/}{$T/run/}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$S"
 	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$S" > /dev/null 2>&1 &
@@ -1312,6 +1583,7 @@ usbnet_gadget() {	# the gadget script with its paths moved under $T
 		s{> /dev/kmsg}{>> $T/kmsg}g;	# (the real one appends)
 		s{^NETFILE=.*}{NETFILE=$T/usbnet};
 		s{^SEC=.*}{SEC=$T/security};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^STATE=.*}{STATE=$T/run/x7-usb-net.state};
 		s{^FAILED=.*}{FAILED=$T/run/x7-usb-net.failed};
 		s{^LOCKD=.*}{LOCKD=$T/run/x7-usb-net.lock};
@@ -1458,6 +1730,7 @@ t_usbdefault() {
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
 		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
 		s{^SEC=.*}{SEC=$T/security};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
 		s{/usr/sbin/x7-usb-gadget}{/bin/true}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell"
@@ -1497,9 +1770,9 @@ t_usbdefault() {
 # CHILD: child mode closes the USB debug shell and the network function no
 # matter what usb_shell says. The frontend turns usb_shell off when a first
 # PIN is set or child mode turns on (security.c); these two scripts are the
-# second lock, and as strict as x7-launch's ua_child_mode: any child= other
-# than empty or 0 is child mode, and a security file that is not a plain
-# readable file counts as child mode (fail-closed).
+# second lock, through /usr/libexec/x7-childmode (the same reader x7-launch
+# uses): security.c's grammar for child=, and a security file that is not a
+# plain readable file counts as child mode (fail-closed).
 t_childguard() {
 	new_env childguard
 	local S=$T/x7-usb-shell SEC=$T/security G=$T/cfg/usb_gadget/x7game2 i pid
@@ -1513,6 +1786,7 @@ t_childguard() {
 		s{^TTY=.*}{TTY=/dev/null};
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
 		s{^SEC=.*}{SEC=$T/security};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
 		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
 		s{/usr/sbin/x7-usb-gadget}{/bin/true}g;
@@ -1756,6 +2030,7 @@ EOF
 		BEGIN { $T = $ENV{T} }
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
 		s{^SEC=.*}{SEC=$T/security};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^POLL=.*}{POLL=1};
 		s{/usr/sbin/x7-usb-gadget}{$T/stub/x7-usb-gadget}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell-w"
@@ -1789,6 +2064,7 @@ EOF
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
 		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
 		s{^SEC=.*}{SEC=$T/security};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
 		s{/usr/sbin/x7-usb-gadget}{$T/stub/x7-usb-gadget}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell"
@@ -1857,17 +2133,19 @@ bp_rcs() {
 	perl -pe '
 		BEGIN { $T = $ENV{T}; $SH = $ENV{SH} }
 		s{/etc/init.d/S\?\?\*}{$T/rcsinit/S??*}g;
+		s{/usr/libexec/x7-initrun}{$T/libexec/x7-initrun}g;
 		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
 		s{/usr/libexec/x7-devopts}{$SH $T/libexec/x7-devopts}g;
 		s{/dev/tty1}{$ENV{TTY}}g;
 		s{(?<![\w./-])/run/}{$T/run/}g;
 	' "$OVL/etc/init.d/rcS" > "$T/rcS"
-	grep -q "$T/rcsinit/S" "$T/rcS" && grep -q "$BOOTPAGE" "$T/rcS"
+	grep -q "$T/rcsinit/S" "$T/rcS" && grep -q "$BOOTPAGE" "$T/rcS" &&
+		grep -q "$T/libexec/x7-initrun" "$T/rcS"
 }
 bp_run_rcs() {
 	rm -f "$T/ran"
 	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="$TTY" \
-		BP_HWMON="$WORK/x7-hwmon" $SHC "$T/rcS" > "$T/out" 2>&1
+		INITRUN_TTY="$TTY" BP_HWMON="$WORK/x7-hwmon" $SHC "$T/rcS" > "$T/out" 2>&1
 	lrc=$?
 }
 
@@ -2030,6 +2308,7 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 		s{(?<![\w./-])/run/}{$T/run/}g;
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^PORTCFG=.*}{PORTCFG=$W/x7-portcfg};
 	' "$OVL/usr/bin/x7-launch" > "$L"
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
@@ -2156,6 +2435,7 @@ for SHN in $SHELLS; do
 	t_sys1
 	t_sys4
 	t_sys3
+	t_bootstate
 	t_sys5
 	t_sys6
 	t_sys9

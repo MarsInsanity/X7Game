@@ -1,27 +1,31 @@
 #!/bin/sh
 # X7 Game: run the start scripts (BusyBox init calls this).
 #
-# Their output goes to /run/x7-boot-console.log, which x7-report puts in
-# boot.log and last-session.log, so a bug report always has it. On screen it
-# follows the card's developer option boot_console (default hidden) and is
-# copied line by line while the script runs, so a script that never returns
-# (the update install, a battery power-off) still shows its progress. A few
-# messages must always be seen and use /usr/libexec/x7-say instead.
-#
-# /boot is mounted by S00x7boot; before that the option is unreadable and
-# the default (hidden) applies.
-#
-# RULE for every start script: a job it leaves running in the background
-# must send its stdout AND stderr elsewhere (>/dev/null 2>&1 or a log).
-# With boot_console=on the script's output is read through a pipe until its
-# end; a background job still holding that pipe would keep boot waiting.
+# The boot log and the runner that starts one script at a time with its
+# output in it (on the screen while boot_console is on) are in x7-initrun,
+# shared with rcK. This file keeps the order, the console switch and the
+# boot page.
 #
 # With boot_console off (the default) the screen shows the boot page
 # instead (/usr/libexec/x7-bootpage): a logo and one line per thing found,
 # drawn as the scripts finish. With it on there is no page, only the text.
-BOOTLOG=/run/x7-boot-console.log
-if ! ( : > "$BOOTLOG" ) 2>/dev/null; then
+if test -r /usr/libexec/x7-initrun; then
+	. /usr/libexec/x7-initrun
+	initrun_log start	# a fresh log for this start
+else
+	# a broken image: run the scripts uncaptured (as Buildroot does,
+	# and as the runner itself does when /run cannot be written) rather
+	# than not at all
 	BOOTLOG=
+	run_one() {
+		initrun_act=$1
+		initrun_i=$2
+		test -f "$initrun_i" || return 0
+		case "$initrun_i" in
+		*.sh) ( trap - INT QUIT TSTP; set -- "$initrun_act"; . "$initrun_i" ) ;;
+		*) "$initrun_i" "$initrun_act" ;;
+		esac
+	}
 fi
 
 # The option, read once S00x7boot has mounted /boot (before that it is
@@ -41,40 +45,8 @@ else
 	bp_end() { :; }
 fi
 
-start_one() {
-	case "$1" in
-	*.sh)
-		# as Buildroot's rcS: source these, they are meant to be fast
-		( trap - INT QUIT TSTP; set start; . "$1" )
-		;;
-	*)
-		"$1" start
-		;;
-	esac
-}
-
-run_one() {
-	i=$1
-	test -f "$i" || return 0
-	# No log (read-only or full /run): run as Buildroot does, uncaptured.
-	if test -z "$BOOTLOG"; then
-		start_one "$i"
-		return
-	fi
-	printf '== %s ==\n' "${i##*/}" >> "$BOOTLOG"
-	if console_on; then
-		start_one "$i" 2>&1 |
-			while IFS= read -r line || test -n "$line"; do
-				printf '%s\n' "$line" >> "$BOOTLOG"
-				printf '%s\n' "$line" >> /dev/tty1 2>/dev/null
-			done
-	else
-		start_one "$i" >> "$BOOTLOG" 2>&1
-	fi
-}
-
 for i in /etc/init.d/S??*; do
-	run_one "$i"
+	run_one start "$i"
 	case ${i##*/} in
 	S00x7boot)
 		test "$(/usr/libexec/x7-devopts boot_console 2>/dev/null)" = on &&

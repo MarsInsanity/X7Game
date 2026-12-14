@@ -16,6 +16,9 @@
 #ifndef WORKDIR
 #define WORKDIR "/tmp/x7sec/root"	/* where the run script points SEC_FILE */
 #endif
+#ifndef SEC_BOOT_STATE
+#define SEC_BOOT_STATE WORKDIR "/boot.state"
+#endif
 
 /* the module's own test views */
 int sec_test_writable(void);
@@ -96,6 +99,27 @@ static void fresh(void)
 static void sec_tmp(char *dst, size_t n)
 {
 	snprintf(dst, n, "%s.tmp", SEC_FILE);
+}
+
+/* A save that cannot be made: the temp file's name is a directory, so
+ * write_whole()'s exclusive create fails (the same trick as
+ * test_child_set_rollback). save_unblock() lets the writes through. */
+static void save_block(void)
+{
+	char tmp[600];
+
+	sec_tmp(tmp, sizeof(tmp));
+	rmdir(tmp);
+	unlink(tmp);
+	CHECK(mkdir(tmp, 0700) == 0);
+}
+
+static void save_unblock(void)
+{
+	char tmp[600];
+
+	sec_tmp(tmp, sizeof(tmp));
+	CHECK(rmdir(tmp) == 0);
 }
 
 static void hex_of(const char *digits, const char *salt_hex, int iters,
@@ -261,10 +285,21 @@ static void test_pin(void)
 	CHECK(sec_verify_pin("12a4") == SEC_BADARG);
 	CHECK(sec_verify_pin("1234567") == SEC_BADARG);
 
-	/* the file holds a hash, not the PIN */
+	/* the file holds a hash, not the PIN: the hash line is a whole
+	 * 64-hex digest, which the raw "1234" is not (a check for the digits
+	 * anywhere would false-fail when a random salt happens to contain
+	 * them) */
 	CHECK(strstr(slurp(SEC_FILE), "pin_salt=") != NULL);
 	CHECK(strstr(slurp(SEC_FILE), "pin_iters=20000") != NULL);
-	CHECK(strstr(slurp(SEC_FILE), "1234") == NULL);
+	{
+		const char *f = slurp(SEC_FILE);
+		const char *h = strstr(f, "pin_hash=");
+
+		CHECK(h != NULL);
+		if (h)
+			CHECK(strspn(h + sizeof("pin_hash=") - 1,
+				      "0123456789abcdef") == 64);
+	}
 
 	/* a restart reads it back */
 	CHECK(sec_init() == 0);
@@ -406,6 +441,48 @@ static void test_pin_damaged(void)
 	write_text(SEC_FILE, text);
 	CHECK(sec_init() == 0);
 	CHECK(!sec_pin_set());
+}
+
+/* a pin_salt or pin_hash line that is there but does not decode is a
+ * damaged file, not "no PIN": the console says so, keeps child mode off
+ * (nothing can check a PIN against half a pair) and writes nothing over
+ * it (M2) */
+static void test_pin_line_damaged(void)
+{
+	char hash[65], text[700];
+
+	fresh();
+	hex_of("1973", "000102030405060708090a0b0c0d0e0f", 1000, hash);
+	/* one bad salt digit */
+	snprintf(text, sizeof(text),
+		 "version=1\npin_iters=1000\n"
+		 "pin_salt=000102030405060708090a0b0c0d0e0g\n"
+		 "pin_hash=%s\nchild=1\n", hash);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == -1);	/* damaged: said, not silently no PIN */
+	CHECK(!sec_pin_set());
+	CHECK(!sec_child_on());
+	CHECK(!sec_test_writable());
+	CHECK(sec_limit_set(10) == SEC_IO);	/* the file is not written over */
+	CHECK(sec_set_pin("1234") == SEC_IO);
+	/* the other half: a good salt, a hash that does not decode */
+	snprintf(text, sizeof(text),
+		 "version=1\npin_iters=1000\n"
+		 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+		 "pin_hash=%s\n", hash);
+	text[strlen(text) - 1] = 'x';
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == -1);
+	CHECK(!sec_test_writable());
+	/* a pair that decodes is not damaged */
+	snprintf(text, sizeof(text),
+		 "version=1\npin_len=4\npin_iters=1000\n"
+		 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+		 "pin_hash=%s\n", hash);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == 0);
+	CHECK(sec_pin_set());
+	CHECK(sec_verify_pin("1973") == SEC_OK);
 }
 
 /* pin_iters past the cap: the line counts as damaged, not as a setting —
@@ -1001,6 +1078,39 @@ static void test_flush_count(void)
 	CHECK(writes >= 120 && writes <= 122);
 }
 
+/* an idle count does not rewrite the playtime file every 30 s: a flush is
+ * only made when played_ms moved since the last write (L1) */
+static void test_flush_only_on_change(void)
+{
+	long long t;
+	int i;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(10) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	sec_play_start(0);
+	t = play_for(0, 5, NULL);	/* a last press at 5 s */
+	/* no press now: the count runs to last_press + SEC_IDLE_MS and
+	 * stops there; the ticks after it change nothing */
+	t += SEC_IDLE_MS;
+	sec_play_tick(t);
+	/* the file goes: with the count standing still, nothing may bring
+	 * it back (the old code wrote the same bytes every 30 s) */
+	CHECK(unlink(SEC_USAGE_FILE) == 0);
+	for (i = 0; i < 300; i++) {	/* 5 minutes at rest */
+		t += 1000;
+		CHECK(sec_play_tick(t) == 0);
+	}
+	CHECK(access(SEC_USAGE_FILE, F_OK) != 0);
+	/* a press resumes the count: it moves, and the next flush writes */
+	sec_press(t);
+	t = play_for(t, 31, NULL);
+	CHECK(access(SEC_USAGE_FILE, F_OK) == 0);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=") != NULL);
+	sec_play_stop(t);
+}
+
 /* an event (a warning, the limit going up) writes the card at once,
  * between events the 30 s cadence stands */
 static void test_play_event_flush(void)
@@ -1234,6 +1344,75 @@ static void test_usage_damaged(void)
 	CHECK(sec_play_used_s() == 700);
 }
 
+/* /boot that did not mount (S00x7boot's marker): the missing files are
+ * unreadable, never "no PIN" and "nothing played" (M1) */
+static void test_boot_unmounted(void)
+{
+	fresh();
+	CHECK(!sec_unreadable());
+	write_text(SEC_BOOT_STATE, "mount-failed\n");
+	CHECK(sec_init() == -1);
+	CHECK(sec_unreadable());
+	CHECK(sec_pin_set());		/* the boot lock stays up */
+	CHECK(!sec_test_writable());
+	/* the mount works again: a missing file is the normal "no PIN" */
+	write_text(SEC_BOOT_STATE, "ok\n");
+	CHECK(sec_init() == 0);
+	CHECK(!sec_unreadable());
+	CHECK(!sec_pin_set());
+	CHECK(sec_test_writable());
+
+	/* the playtime file the unmounted /boot hides fails closed too: a
+	 * security file that reads fine, child mode and an allowance, and
+	 * the count gone - the lock is up rather than the allowance back */
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(10) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(unlink(SEC_USAGE_FILE) == 0);
+	write_text(SEC_BOOT_STATE, "mount-failed\n");
+	CHECK(sec_init() == -1);
+	CHECK(sec_limit_locked());
+	CHECK(sec_play_used_s() == 0);
+	write_text(SEC_BOOT_STATE, "ok\n");
+	CHECK(sec_init() == 0);
+	CHECK(!sec_limit_locked());
+}
+
+/* a playtime file that is there but cannot be read whole fails closed: the
+ * count is not known, so the allowance does not come back; the lines that
+ * do parse are kept, never a guess of zero (L3) */
+static void test_usage_unreadable(void)
+{
+	FILE *f;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(10) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	/* a NUL in the file: not read whole, and 90 s are still there */
+	write_text(SEC_USAGE_FILE, "played_s=90\n");
+	f = fopen(SEC_USAGE_FILE, "ab");
+	CHECK(f != NULL);
+	if (f) {
+		fputc(0, f);
+		fclose(f);
+	}
+	CHECK(sec_init() == -1);
+	CHECK(sec_play_used_s() == 90);
+	CHECK(sec_limit_locked());	/* under the allowance, but unknown */
+	CHECK(!sec_test_writable());
+	/* a different check: a file that cannot be opened at all */
+	unlink(SEC_USAGE_FILE);
+	CHECK(mkdir(SEC_USAGE_FILE, 0700) == 0);
+	CHECK(sec_init() == -1);
+	CHECK(sec_limit_locked());
+	CHECK(rmdir(SEC_USAGE_FILE) == 0);
+	/* no file on a mounted /boot is the normal fresh round */
+	CHECK(sec_init() == 0);
+	CHECK(!sec_limit_locked());
+	CHECK(sec_test_writable());
+}
+
 /* a file that cannot be read whole leaves the defaults in force and says
  * so; the card is never written over, so the parent's setup there stays */
 static void test_readonly(void)
@@ -1455,6 +1634,133 @@ static void test_child_set_rollback(void)
 	CHECK(sec_child_set(0) == SEC_IO);	/* off, not saved: stays on */
 	CHECK(sec_child_on());
 	CHECK(rmdir(tmp) == 0);
+}
+
+/* Every setter is transactional: a save that fails puts the live state
+ * back as the card has it, so the console never runs a rule (or forgets a
+ * PIN) the next start would not (the review's High 1) */
+static void test_setter_rollback(void)
+{
+	long long t;
+
+	fresh();
+	/* a first PIN that cannot be saved does not appear */
+	save_block();
+	CHECK(sec_set_pin("1234") == SEC_IO);
+	CHECK(!sec_pin_set());
+	CHECK(!sec_boot_lock());
+	save_unblock();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+
+	CHECK(sec_system_set("psx", 0) == SEC_OK);	/* blocked */
+	CHECK(sec_game_set("snes", "sonic.smc", 0) == SEC_OK);
+	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_limit_set(10) == SEC_OK);
+	CHECK(sec_boot_lock() == 1);
+
+	save_block();
+	/* the rule itself: still the one on the card */
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_IO);
+	CHECK(sec_mode() == SEC_MODE_BLOCK);
+	/* the three list switches: nothing was added */
+	CHECK(sec_system_set("nes", 0) == SEC_IO);
+	CHECK(sec_system_rule("nes") == 1);
+	CHECK(sec_game_set("nes", "mario.nes", 0) == SEC_IO);
+	CHECK(sec_game_rule("nes", "mario.nes") == 1);
+	CHECK(sec_app_set("demo", 0) == SEC_IO);
+	CHECK(sec_app_rule("demo") == 1);
+	/* a stored entry is not removed either */
+	CHECK(sec_list_remove(SEC_LIST_SYS, "psx") == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_SYS) == 1);
+	CHECK(!sec_system_visible("psx"));
+	CHECK(sec_list_remove(SEC_LIST_GAME, "snes/sonic.smc") == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 1);
+	CHECK(!sec_game_visible("snes", "sonic.smc"));
+	CHECK(sec_list_remove(SEC_LIST_APP, "retroarch") == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_APP) == 1);
+	/* the start-up lock stays on */
+	CHECK(sec_boot_lock_set(0) == SEC_IO);
+	CHECK(sec_boot_lock() == 1);
+
+	/* the allowance: a failed change keeps both the terms and this
+	 * round's count (and does not write a fresh round to the card) */
+	sec_play_start(0);
+	t = play_for(0, 300, NULL);		/* 5 of the 10 minutes */
+	sec_play_stop(t);
+	CHECK(sec_play_used_s() == 300);
+	CHECK(sec_play_left_s() == 5 * 60);
+	CHECK(sec_limit_set(60) == SEC_IO);
+	CHECK(sec_limit_min() == 10);
+	CHECK(sec_play_used_s() == 300);
+	CHECK(sec_play_left_s() == 5 * 60);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=300") != NULL);
+	/* the same with the lock up: a failed "no limit" leaves it up */
+	sec_play_start(t);
+	t = play_for(t, 300, NULL);		/* the allowance used up */
+	sec_play_stop(t);
+	CHECK(sec_limit_locked());
+	CHECK(sec_limit_set(0) == SEC_IO);
+	CHECK(sec_limit_min() == 10);
+	CHECK(sec_limit_locked());
+	CHECK(sec_play_used_s() == 600);
+	save_unblock();
+
+	/* nothing refused is on the card or live afterwards */
+	CHECK(sec_mode() == SEC_MODE_BLOCK);
+	CHECK(sec_limit_min() == 10);
+	CHECK(sec_child_on());
+	CHECK(sec_pin_set());
+}
+
+/* A PIN removal that could not be saved leaves the PIN and child mode
+ * live: the session must keep hiding what the child may not start, and
+ * the card keeps both (the review's High 1, the strongest case) */
+static void test_remove_pin_rollback(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_system_set("psx", 0) == SEC_OK);
+	CHECK(sec_game_set("snes", "sonic.smc", 0) == SEC_OK);
+	CHECK(sec_app_set("demo", 0) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	CHECK(sec_boot_lock() == 1);
+
+	save_block();
+	CHECK(sec_remove_pin() == SEC_IO);
+	/* the session still has the PIN, child mode, the rules and the
+	 * lock */
+	CHECK(sec_pin_set());
+	CHECK(sec_child_on());
+	CHECK(sec_boot_lock());
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	/* the launch checks the pages and x7-launch read */
+	CHECK(!sec_system_visible("psx"));
+	CHECK(!sec_game_visible("snes", "sonic.smc"));
+	CHECK(sec_game_visible("snes", "mario.smc"));
+	CHECK(!sec_app_visible("demo"));
+	CHECK(!sec_settings_allowed());
+	CHECK(sec_save_profile()[0] != 0);	/* still "child" */
+	save_unblock();
+
+	/* the card was not touched: both are still in it, and a restart
+	 * agrees */
+	CHECK(strstr(slurp(SEC_FILE), "pin_hash=") != NULL);
+	CHECK(strstr(slurp(SEC_FILE), "child=1") != NULL);
+	CHECK(sec_init() == 0);
+	CHECK(sec_pin_set());
+	CHECK(sec_child_on());
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(!sec_game_visible("snes", "sonic.smc"));
+
+	/* the removal goes through when the card takes it */
+	CHECK(sec_remove_pin() == SEC_OK);
+	CHECK(!sec_pin_set());
+	CHECK(!sec_child_on());
+	CHECK(!sec_boot_lock());
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_set());
+	CHECK(!sec_child_on());
 }
 
 /* a file that could not be read at all is not "no file": the lock stays
@@ -1847,12 +2153,15 @@ int main(void)
 	test_pin_iters_kept();
 	test_boot_lock();
 	test_pin_damaged();
+	test_pin_line_damaged();
 	test_pin_iters_capped();
 	test_attempts();
 	test_cool_survives_restart();
 	test_wait_cap();
 	test_wrong_tries_saved();
 	test_child_set_rollback();
+	test_setter_rollback();
+	test_remove_pin_rollback();
 	test_verify_saves_only_on_change();
 	test_block_mode();
 	test_allow_mode();
@@ -1864,6 +2173,7 @@ int main(void)
 	test_lock_survives_restart();
 	test_play_hold();
 	test_flush_count();
+	test_flush_only_on_change();
 	test_play_event_flush();
 	test_play_tick_cap();
 	test_play_no_limit();
@@ -1876,6 +2186,8 @@ int main(void)
 	test_resume_record();
 	test_limit_sequence();
 	test_usage_damaged();
+	test_usage_unreadable();
+	test_boot_unmounted();
 	test_readonly();
 	test_unreadable();
 	test_crlf();

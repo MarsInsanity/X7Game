@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
 remote_check - pixel checks on the RDOT snapshots (PPM P6, 640x480): the
-corner dot is in its own 10x10 box (x 15..24, y 40..49; frame.c's
+corner dot is in its own 8x8 box (x 15..22, y 40..47; frame.c's
 DOT_X0/Y0/W/H), in the accent colour while /run/x7-remote.state says
-connected, the page colour otherwise. The screen is otherwise the same
-between the shots: the dot's first and last frames are whole ones
-(ui_seq), so everything outside the box must be identical.
+connected, the page colour otherwise. The box stops at row 47: the
+breadcrumb below it starts at 48 (nav.c's CRUMB_TOP), so the two never
+touch. The screen is otherwise the same between the shots: the dot's first
+and last frames are whole ones (ui_seq), so everything outside the box must
+be identical.
 
     remote_check.py <shots dir>   (the PPMs of the run)
 """
@@ -15,7 +17,7 @@ import sys
 OUT = None
 fails = 0
 # the box, and one row/col of margin the dot's circle stays inside
-BOX = (15, 40, 25, 50)			# x0, y0, x1, y1 (right, bottom excluded)
+BOX = (15, 40, 23, 48)			# x0, y0, x1, y1 (right, bottom excluded)
 # the default accent (purple) through the 565 round trip
 ACCENT = (74, 65, 173)
 
@@ -91,10 +93,12 @@ def main():
     check("RDOT listening: no dot in the box", n == 0,
           "the box holds %d accent pixels" % n)
     n = count_accent(on)
-    check("RDOT connected: the dot is up", n >= 20,
+    # a 6 px dot in its 8 px box: 16 of its pixels are the accent to the
+    # last bit (the rim is blended), so the floor is the dot, not a speck
+    check("RDOT connected: the dot is up", n >= 12,
           "only %d accent pixels in the box" % n)
     check("RDOT connected: the dot is round",
-          near(px(on, 20, 45), ACCENT), "the centre is not the accent")
+          near(px(on, 19, 44), ACCENT), "the centre is not the accent")
 
     # a dot coming or going is a whole frame and nothing else: the screens
     # with and without it are the same outside the box

@@ -201,7 +201,6 @@ else
 	show_file "last game" /tmp/x7-system/logs/last-game.log 1000
 fi
 show_file "hardware events" /run/x7-events.log 1000
-show_file "older hardware events" /run/x7-events.log.1 300
 show_file "virtual gamepad log" /run/x7-padd.log 200
 show_file "frontend state (last game)" /share/system/frontend.state 200
 show_file "system log" /var/log/messages 300
