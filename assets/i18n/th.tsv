@@ -1,0 +1,699 @@
+# Thai (ไทย) - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) ถูกลบออกจาก %s. การนี้ไม่สามารถย้อนกลับได้.
+"%s" is there already. Replace it?	"%s" มีอยู่แล้ว แทนที่ไหม?
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s": เซฟโหมดเด็ก %d รายการจะถูกลบ (%s). เซฟสเตต เกม และเซฟที่สร้างนอกโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s": เซฟสเตตโหมดเด็ก %d รายการจะถูกลบ (%s). เซฟ เกม และเซฟที่สร้างนอกโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": เซฟสเตต %d รายการจะถูกลบ (%s). เกม เซฟของเกม และเซฟของโหมดเด็กยังอยู่.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": ไฟล์เกมและรูปภาพจะถูกลบออกจาก X7DATA. เซฟและเซฟสเตตยังอยู่ รวมถึงของโหมดเด็ก.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": ไฟล์เกม รูปภาพ และเซฟหรือเซฟสเตต %d รายการ (%s) ถูกลบออกจาก X7DATA. เซฟของโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": โฟลเดอร์ของเกมพร้อมแผ่นดิสก์ทั้งหมด รูปภาพ และเซฟหรือเซฟสเตต %d รายการ (%s) ถูกลบออกจาก X7DATA. เซฟของโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": โฟลเดอร์ของเกมพร้อมแผ่นดิสก์และไฟล์ทั้งหมด และรูปภาพ จะถูกลบออกจาก X7DATA. เซฟและเซฟสเตตยังอยู่ รวมถึงของโหมดเด็ก.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": ไฟล์ของเกม แทร็ก CD และรูปภาพถูกลบออกจาก X7DATA พร้อมเซฟหรือเซฟสเตต %d รายการ (%s). โฟลเดอร์ที่เหลือพร้อมเกมอื่นยังอยู่. เซฟของโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": ไฟล์ของเกม แทร็ก CD และรูปภาพจะถูกลบออกจาก X7DATA. โฟลเดอร์ที่เหลือพร้อมเกมอื่นและรูปภาพยังอยู่. เซฟและเซฟสเตตยังอยู่ รวมถึงของโหมดเด็ก.
+%d files	%d ไฟล์
+%d Games	%d เกม
+%d games	%d เกม
+%d h ago	%d ชั่วโมงก่อน
+%d kernel threads	%d เธรดของเคอร์เนล
+%d mAh	%d mAh
+%d MHz	%d MHz
+%d min ago	%d นาทีก่อน
+%d old save state deleted: %s freed	ลบเซฟสเตตเก่า %d รายการ: พื้นที่ว่างเพิ่มขึ้น %s
+%d processes	%d กระบวนการ
+%d save states	%d เซฟสเตต
+%d saves	%d เซฟ
+%d%% now	%d%% ขณะนี้
+%d%% used - %s free	%d%% ใช้แล้ว - %s ว่าง
+%d-bit	%d-บิต
+%d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d ก่อนเที่ยง
+%d:%02d:%02d PM	%d:%02d:%02d หลังเที่ยง
+%d:%02dAM	%d:%02d ก่อนเที่ยง
+%d:%02dPM	%d:%02d หลังเที่ยง
+%dh %02dm	%d ชม. %02d นาที
+%dm	%d นาที
+%s free	%s ว่าง
+%s of %s	%s จาก %s
+%s RAM - %s free	%s RAM - %s ว่าง
+%s used	%s ใช้แล้ว
+%s · %d%% of the card	%s · %d%% ของการ์ด
+%s · %d%% of the memory	%s · %d%% ของหน่วยความจำ
+%s · PID %d	%s · PID %d
+%s, X7 Game %s	%s, X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- การตั้งค่าการแสดงผล: ความสว่าง ลดความสว่างอัตโนมัติ และพักเครื่องอัตโนมัติ
+- the per-game choices: emulators and cartridge colors	- ตัวเลือกต่อเกม: อีมูเลเตอร์และสีตลับเกม
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- การตั้งค่าระบบ: ธีม ลดการเคลื่อนไหว รูปแบบนาฬิกา ชื่ออุปกรณ์ และส่วนที่เหลือของ x7-settings.cfg
+1 h	1 ชม.
+1 h 30	1 ชม. 30 นาที
+1 min	1 นาที
+10 min	10 นาที
+12h	12 ชม.
+2 h	2 ชม.
+2 min	2 นาที
+24-hour clock	นาฬิกา 24 ชั่วโมง
+24h ago	24 ชม.ก่อน
+3 h	3 ชม.
+3 min	3 นาที
+30 min	30 นาที
+30 s	30 วินาที
+4 h	4 ชม.
+4, 5 or 6 digits?	4, 5 หรือ 6 หลัก?
+5 min	5 นาที
+8 h	8 ชม.
+< %s >	< %s >
+A file for a PC, in x7game/logs	ไฟล์สำหรับ PC ใน x7game/logs
+A game is already running (started from the USB shell?)	มีเกมกำลังทำงานอยู่ (เริ่มจากเชลล์ USB หรือไม่?)
+A readout in the corner, in ms	อ่านค่าที่มุมจอเป็น ms
+A root shell on the USB cable	เชลล์รูทผ่านสาย USB
+A: hop. Every hop uses some battery.	A: กระโดด. ทุกครั้งที่กระโดดจะใช้แบตเตอรี่.
+About handheld	เกี่ยวกับเครื่องเล่น
+Accent color	สีเน้น
+Accent color, handheld color	สีเน้น สีเครื่องเล่น
+Active %s	%s ที่กำลังใช้งาน
+All systems	ทุกระบบ
+Allow selected	อนุญาตรายการที่เลือก
+Allowed	อนุญาตแล้ว
+Allowed apps	แอปที่อนุญาต
+Allowed games	เกมที่อนุญาต
+Allowed systems	ระบบที่อนุญาต
+ALPHABETIC	ตัวอักษร
+AM	AM
+AM/PM	เช้า/เย็น
+An emulator is running: RetroArch settings not reset	มีอีมูเลเตอร์กำลังทำงาน: ไม่ได้รีเซ็ตการตั้งค่า RetroArch
+App	แอป
+Applications	แอปพลิเคชัน
+Apps	แอป
+Architecture	สถาปัตยกรรม
+Ask a parent to unlock	ขอให้ผู้ปกครองปลดล็อก
+At %d%%	ที่ %d%%
+Attribution	การให้เครดิต
+Auto	อัตโนมัติ
+Auto-dim	ลดความสว่างอัตโนมัติ
+Auto-sleep	พักเครื่องอัตโนมัติ
+Automatic colors for %s: < %s >	สีอัตโนมัติสำหรับ %s: < %s >
+Automatic colors from the pictures	สีอัตโนมัติจากรูปภาพ
+Automatic colors, reset	รีเซ็ตสีอัตโนมัติ
+BACK	กลับ
+Back	ย้อนกลับ
+Battery	แบตเตอรี่
+Battery low	แบตเตอรี่ต่ำ
+Battery low: %d%%	แบตเตอรี่ต่ำ: %d%%
+Battery percentage	เปอร์เซ็นต์แบตเตอรี่
+Bell	กระดิ่ง
+Best: %d	ดีที่สุด: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	ไฟล์ BIOS คือโปรแกรมเริ่มต้นของเครื่องเกมนั้นเอง อีมูเลเตอร์บางตัวต้องใช้ไฟล์นี้เพื่อรันเกมของระบบนั้น การลบอาจทำให้เกมเหล่านั้นเปิดไม่ได้ อยู่ใน X7DATA/bios.
+Black	ดำ
+Block	บล็อก
+Block selected	บล็อกรายการที่เลือก
+Blocked apps	แอปที่ถูกบล็อก
+Blocked games	เกมที่ถูกบล็อก
+Blocked systems	ระบบที่ถูกบล็อก
+Blue	น้ำเงิน
+Blue light care	ลดแสงสีฟ้า
+Bonk	ตุ้บ
+Books	หนังสือ
+Boot and shutdown text	ข้อความตอนเปิดและปิดเครื่อง
+Bug report saved: %s	บันทึกรายงานข้อบกพร่องแล้ว: %s
+Build number	หมายเลขบิลด์
+Button sounds and their volume	เสียงปุ่มและระดับเสียง
+Buttons	ปุ่ม
+Cache cleared: %s freed	ล้างแคชแล้ว: พื้นที่ว่างเพิ่มขึ้น %s
+CANCEL	ยกเลิก
+Cancel	ยกเลิก
+Carousel	คารูเซล
+Cartridge	ตลับเกม
+Cartridge Colors	สีตลับเกม
+Cartridge colors	สีตลับเกม
+Cartridge colors reset	รีเซ็ตสีตลับเกม
+Cartridges	ตลับเกม
+Catch the lightning bolts to charge up.	จับสายฟ้าเพื่อชาร์จพลัง.
+CATEGORY	หมวดหมู่
+CHANGE	เปลี่ยน
+Change cartridge color	เปลี่ยนสีตลับเกม
+Change PIN	เปลี่ยน PIN
+Change tab	เปลี่ยนแท็บ
+Charge cycles	รอบการชาร์จ
+Charge Hop	Charge Hop
+Charger	เครื่องชาร์จ
+Charging	กำลังชาร์จ
+Charging · about %s to full	กำลังชาร์จ · อีกประมาณ %s จะเต็ม
+Cheat files go here:	ไฟล์ชีตอยู่ที่นี่:
+Cheats	ชีต
+Check and repair it now? It takes about a minute on a big card.	ตรวจสอบและซ่อมแซมตอนนี้ไหม? ใช้เวลาประมาณหนึ่งนาทีบนการ์ดใบใหญ่.
+Checking the card...	กำลังตรวจสอบการ์ด...
+Checking the card... %d%%	กำลังตรวจสอบการ์ด... %d%%
+Child mode	โหมดเด็ก
+Child mode - enter PIN to leave	โหมดเด็ก - ป้อน PIN เพื่อออก
+Child mode hides it. Nothing is deleted from the card.	โหมดเด็กจะซ่อนสิ่งนี้ ไม่มีอะไรถูกลบจากการ์ด.
+Child mode is turned off too, and the console no longer locks at start-up.	โหมดเด็กจะปิดด้วย และเครื่องจะไม่ล็อกตอนเปิดอีกต่อไป.
+Child mode saves deleted: %s freed	ลบเซฟโหมดเด็กแล้ว: พื้นที่ว่างเพิ่มขึ้น %s
+Chime	เสียงกริ่ง
+Chip	ติ๊ง
+Circle	วงกลม
+Clack	เสียงเคาะ
+Clear	ล้าง
+Clear the cache	ล้างแคช
+Clear the cache?	ล้างแคช?
+Click	เสียงคลิก
+Clock speed	ความเร็วสัญญาณนาฬิกา
+CLOSE	ปิด
+Clunk	เสียงต๊อก
+Coin	เสียงเหรียญ
+Collect	เก็บ
+Color depth	ความลึกของสี
+Color profiles	โปรไฟล์สี
+Colors	สี
+Coming soon	เร็วๆ นี้
+CONFIRM	ยืนยัน
+CONTINUE	ต่อไป
+Continue	ดำเนินการต่อ
+Continuing where you left off	ต่อจากจุดที่ค้างไว้
+Controller daemon	เดมอนตัวควบคุม
+Controls	ปุ่มควบคุม
+Copy each game into the folder for its system on the SD card.	คัดลอกทุกเกมลงในโฟลเดอร์ของระบบบนการ์ด SD.
+Copy these files into %s on the card:	คัดลอกไฟล์เหล่านี้ไปยัง %s บนการ์ด:
+Cores	คอร์
+Could not clear everything: %s freed	ล้างไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
+Could not create the bug report	สร้างรายงานข้อบกพร่องไม่ได้
+Could not delete %s	ลบ %s ไม่ได้
+Could not delete every child mode save: %s freed	ลบเซฟโหมดเด็กไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
+Could not delete every old save state: %s freed	ลบเซฟสเตตเก่าไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
+Could not delete every save state: %s freed	ลบเซฟสเตตไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
+Could not delete every save: %s freed	ลบเซฟไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
+Could not delete everything of %s	ลบทุกอย่างของ %s ไม่ได้
+Could not delete the game.	ลบเกมไม่ได้.
+Could not reset the cartridge colors	รีเซ็ตสีตลับเกมไม่ได้
+Could not reset the RetroArch settings	รีเซ็ตการตั้งค่า RetroArch ไม่ได้
+Could not reset the RetroArch settings (error %d)	รีเซ็ตการตั้งค่า RetroArch ไม่ได้ (ข้อผิดพลาด %d)
+Could not save (quick save)	เซฟไม่ได้ (เซฟด่วน)
+Could not save the name	บันทึกชื่อไม่ได้
+Could not save the name.	บันทึกชื่อไม่ได้.
+Could not save the name: the card refused the write.	บันทึกชื่อไม่ได้: การ์ดปฏิเสธการเขียน.
+Could not save the setting	บันทึกการตั้งค่าไม่ได้
+Could not save the setting.	บันทึกการตั้งค่าไม่ได้.
+Could not save to slot %d	เซฟลงช่อง %d ไม่ได้
+Could not set the clock	ตั้งนาฬิกาไม่ได้
+Could not start the app.	เปิดแอปไม่ได้.
+Could not start the emulator.	เปิดอีมูเลเตอร์ไม่ได้.
+Could not start the port.	เปิดพอร์ตไม่ได้.
+Counting...	กำลังนับ...
+CPU	CPU
+Crack	เสียงแตก
+Crash!	พัง!
+Create bug report	สร้างรายงานข้อบกพร่อง
+Creating the report...	กำลังสร้างรายงาน...
+Cross	กากบาท
+Customization	การปรับแต่ง
+Damaged port	พอร์ตเสียหาย
+Dark mode	โหมดมืด
+Dark mode, sleep, brightness	โหมดมืด พักเครื่อง ความสว่าง
+Date	วันที่
+Date set	ตั้งวันที่แล้ว
+Day	วัน
+DEFAULT ORDER	ลำดับเดิม
+DELETE	ลบ
+Delete	ลบ
+Delete %s?	ลบ %s?
+Delete all child mode saves	ลบเซฟโหมดเด็กทั้งหมด
+Delete all child mode saves?	ลบเซฟโหมดเด็กทั้งหมด?
+Delete its save states	ลบเซฟสเตตของเกมนี้
+Delete its save states?	ลบเซฟสเตตของเกมนี้?
+Delete its saves	ลบเซฟของเกมนี้
+Delete its saves?	ลบเซฟของเกมนี้?
+Delete old save states	ลบเซฟสเตตเก่า
+Delete old save states?	ลบเซฟสเตตเก่า?
+Delete the game, its saves and states?	ลบเกม เซฟ และเซฟสเตต?
+Delete the game, keep its saves	ลบเกม แต่เก็บเซฟไว้
+Delete the game, saves and states	ลบเกม เซฟ และเซฟสเตต
+Delete the security files in X7GAME/x7game on a PC.	ลบไฟล์ความปลอดภัยใน X7GAME/x7game บน PC.
+Delete this file	ลบไฟล์นี้
+Delete this file?	ลบไฟล์นี้?
+Delete this game?	ลบเกมนี้?
+Delete?	ลบ?
+Deleted %s	ลบ %s แล้ว
+Deleted %s (gamelist.xml not updated)	ลบ %s แล้ว (gamelist.xml ไม่ได้อัปเดต)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	ลบ %s แล้ว (gamelist.xml ไม่ได้อัปเดต) แต่ลบเซฟไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
+Deleted %s, but not every save could be deleted: %s freed	ลบ %s แล้ว แต่ลบเซฟไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	ลบ %s พร้อมเซฟและเซฟสเตตแล้ว (gamelist.xml ไม่ได้อัปเดต): พื้นที่ว่างเพิ่มขึ้น %s
+Deleted %s, its saves and states: %s freed	ลบ %s พร้อมเซฟและเซฟสเตตแล้ว: พื้นที่ว่างเพิ่มขึ้น %s
+Deleted %s: %s freed	ลบ %s แล้ว: พื้นที่ว่างเพิ่มขึ้น %s
+Deleting...	กำลังลบ...
+Developer	นักพัฒนา
+Developer options	ตัวเลือกสำหรับนักพัฒนา
+Developer options are off	ปิดตัวเลือกสำหรับนักพัฒนาแล้ว
+Device facts	ข้อมูลอุปกรณ์
+Device lock, child mode	ล็อกเครื่อง โหมดเด็ก
+Device name	ชื่ออุปกรณ์
+Dial	เสียงหมุน
+Discharging	กำลังใช้แบตเตอรี่
+Discharging · about %s left	กำลังใช้แบตเตอรี่ · เหลืออีกประมาณ %s
+Display	หน้าจอ
+DONE	เสร็จ
+Done	เสร็จแล้ว
+Downloads	ดาวน์โหลด
+Drop	ร่วง
+Empty	ว่างเปล่า
+Emulator: %s	อีมูเลเตอร์: %s
+Emulator: < %s >	อีมูเลเตอร์: < %s >
+Emulator: < System default (%s) >	อีมูเลเตอร์: < ค่าตั้งต้นของระบบ (%s) >
+End of a list	จุดสิ้นสุดของรายการ
+Enter it again	ป้อนอีกครั้ง
+Enter PIN	ป้อน PIN
+Enter the PIN to start a new day	ป้อน PIN เพื่อเริ่มวันใหม่
+Entries the scraper marked as not a game	รายการที่ตัวดึงข้อมูลทำเครื่องหมายว่าไม่ใช่เกม
+Estimated battery use	การใช้แบตเตอรี่โดยประมาณ
+Estimated over the last 24 hours switched on	ประมาณการจาก 24 ชั่วโมงล่าสุดที่เปิดเครื่อง
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	ไฟล์ทั้งหมดใน X7DATA/saves-child จะถูกลบ: %d ไฟล์, %s (เซฟ เซฟสเตต และภาพหน้าจอของโหมดเด็ก) โฟลเดอร์ยังอยู่ แต่โฟลเดอร์ย่อยจะถูกลบเมื่อว่าง เซฟที่ทำนอกโหมดเด็กยังอยู่ การนี้ไม่สามารถย้อนกลับได้.
+Everything except what is blocked	ทุกอย่างยกเว้นสิ่งที่ถูกบล็อก
+Everything moves as designed	ทุกอย่างทำงานตามที่ออกแบบ
+Exit App	ออกจากแอป
+Exit Game	ออกจากเกม
+fast forward	กรอไปหน้า
+FASTER	เร็วขึ้น
+File cache	แคชไฟล์
+File folder	โฟลเดอร์ไฟล์
+File name	ชื่อไฟล์
+File: %s	ไฟล์: %s
+Files not matched to a game	ไฟล์ที่ไม่ตรงกับเกมใด
+First, set the date	ก่อนอื่น ให้ตั้งวันที่
+Flick	เสียงดีด
+Flip	พลิก
+FN (tap)	FN (แตะ)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + ซ้าย / ขวา
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Folder: %s	โฟลเดอร์: %s
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	สำหรับทุกเกม เซฟสเตตใหม่ล่าสุด %d รายการยังอยู่ ส่วนที่เก่ากว่าจะถูกลบ: %d ไฟล์, %s. เซฟและเซฟของโหมดเด็กยังอยู่.
+Forget the colors picked for single games	ลืมสีที่เลือกไว้สำหรับแต่ละเกม
+Forgot the PIN?	ลืม PIN?
+Free	ว่าง
+Free memory	หน่วยความจำว่าง
+Free up space	เพิ่มพื้นที่ว่าง
+frees %s	ว่างขึ้น %s
+Fully charged	ชาร์จเต็มแล้ว
+Game files	ไฟล์เกม
+Game info	ข้อมูลเกม
+Game over	จบเกม
+gamelist.xml is damaged: rename not saved	gamelist.xml เสียหาย: ไม่ได้บันทึกชื่อใหม่
+gamelist.xml is too big to edit	gamelist.xml ใหญ่เกินไปแก้ไขไม่ได้
+Games	เกม
+Games View	มุมมองเกม
+Games view	มุมมองเกม
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	ไม่แตะเกม เซฟ เซฟสเตต ภาพหน้าจอ และการตั้งค่าของอีมูเลเตอร์.
+GB	GB
+Genre	แนวเกม
+Given back when a game needs it	คืนให้เมื่อเกมต้องการ
+Gold	ทอง
+Graph	กราฟ
+Graphite	แกรไฟต์
+Green	เขียว
+Handheld color	สีเครื่องเล่น
+Hardware monitor	ตัวตรวจสอบฮาร์ดแวร์
+Hidden	ซ่อนอยู่
+Hide Games	ซ่อนเกม
+Hide non-games	ซ่อนไฟล์ที่ไม่ใช่เกม
+Hide unscraped files	ซ่อนไฟล์ที่ไม่ได้ดึงข้อมูล
+Hit	ตี
+Hooray! You are now a developer	ยินดีด้วย! ตอนนี้คุณเป็นนักพัฒนาแล้ว
+HOP	กระโดด
+Hour	ชั่วโมง
+I want to play a game!	อยากเล่นเกม!
+In scraped systems, files the scraper didn't find	ในระบบที่ดึงข้อมูลแล้ว ไฟล์ที่ตัวดึงข้อมูลไม่พบ
+In standby %s	ในโหมดสแตนด์บาย %s
+Jack	เสียงเสียบ
+Jump	กระโดด
+KB	KB
+KEEP	เก็บไว้
+Kernel	เคอร์เนล
+Kernel version	เวอร์ชันเคอร์เนล
+Key	เสียงคีย์
+KEYBOARD	แป้นพิมพ์
+Knock	เคาะ
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	ภาษา
+Languages, buttons, time	ภาษา ปุ่ม เวลา
+Last 24 hours switched on	24 ชั่วโมงล่าสุดที่เปิดเครื่อง
+Last full charge %s	ชาร์จเต็มครั้งล่าสุด %s
+Last game: %s	เกมล่าสุด: %s
+Last in standby	ล่าสุดในโหมดสแตนด์บาย
+Last used	ใช้ล่าสุด
+Latch	ล็อก
+Left and Right pick a field, Up and Down change it	ซ้าย-ขวา เลือกช่อง ขึ้น-ลง เปลี่ยนค่า
+Legal	ข้อมูลทางกฎหมาย
+Libretro port	พอร์ต Libretro
+Lift	ยก
+Light mode	โหมดสว่าง
+List	รายการ
+Load	โหลด
+load state	โหลดเซฟสเตต
+Loading games...	กำลังโหลดเกม...
+Lock at start-up	ล็อกตอนเปิดเครื่อง
+Low-battery warning	เตือนแบตเตอรี่ต่ำ
+Max	สูงสุด
+MB	MB
+Memory	หน่วยความจำ
+Mild	ปานกลาง
+Minute	นาที
+Model	รุ่น
+Month	เดือน
+MOVE	ย้าย
+Move	เคลื่อน
+Music	เพลง
+Name	ชื่อ
+name too long	ชื่อยาวเกินไป
+Native Menu	เมนูของเครื่อง
+Native port	พอร์ตของเครื่อง
+Navigation	การนำทาง
+Needs game files	ต้องการไฟล์เกม
+Never	ไม่เคย
+New best!	สถิติใหม่!
+New day	วันใหม่
+No	ไม่
+No animation	ไม่มีอนิเมชัน
+No apps yet	ยังไม่มีแอป
+No battery history yet	ยังไม่มีประวัติแบตเตอรี่
+No books on the card	ไม่มีหนังสือบนการ์ด
+No button pressed: standby comes soon.	ไม่มีปุ่มถูกกด: จะเข้าสแตนด์บายเร็วๆ นี้.
+No button pressed: the console switches off soon.	ไม่มีปุ่มถูกกด: เครื่องจะปิดเร็วๆ นี้.
+No cheats for this game	ไม่มีชีตสำหรับเกมนี้
+No child mode saves on the card	ไม่มีเซฟโหมดเด็กบนการ์ด
+No description	ไม่มีคำอธิบาย
+No estimate yet	ยังไม่มีค่าประมาณ
+No full charge yet	ยังไม่เคยชาร์จเต็ม
+No games found	ไม่พบเกม
+No games on the card	ไม่มีเกมบนการ์ด
+No games yet	ยังไม่มีเกม
+No music on the card	ไม่มีเพลงบนการ์ด
+No need, you are already a developer	ไม่ต้องแล้ว คุณเป็นนักพัฒนาอยู่แล้ว
+No other files on the card	ไม่มีไฟล์อื่นบนการ์ด
+No photos or screenshots on the card	ไม่มีรูปภาพหรือภาพหน้าจอบนการ์ด
+No preview	ไม่มีภาพตัวอย่าง
+No saves on the card	ไม่มีเซฟบนการ์ด
+No systems with games	ไม่มีระบบที่มีเกม
+No videos on the card	ไม่มีวิดีโอบนการ์ด
+Non-games, unscraped files	ไฟล์ที่ไม่ใช่เกม ไฟล์ที่ไม่ได้ดึงข้อมูล
+Not a port for this console	ไม่ใช่พอร์ตสำหรับเครื่องนี้
+Not accounted for: %s	ไม่ได้นับรวม: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	ไม่ได้นับรวม: %s. การสแกนครั้งล่าสุดไม่เสร็จหรืออ่านไฟล์บางไฟล์ไม่ได้ พื้นที่นี้จึงไม่อยู่ในหมวดใด.
+Not available	ไม่พร้อมใช้งาน
+Not available in child mode	ใช้ไม่ได้ในโหมดเด็ก
+Not available yet	ยังใช้ไม่ได้
+NOT NOW	ไว้ทีหลัง
+Not on the card	ไม่มีบนการ์ด
+Not plugged in	ไม่ได้เสียบปลั๊ก
+Not right now!	ไม่ใช่ตอนนี้!
+Not set	ยังไม่ได้ตั้ง
+Not supported on this console	เครื่องนี้ไม่รองรับ
+Notch	ร่อง
+Nothing here	ไม่มีอะไรที่นี่
+Nothing is allowed yet - add systems or games below	ยังไม่มีอะไรที่อนุญาต - เพิ่มระบบหรือเกมด้านล่าง
+nothing to clear	ไม่มีอะไรให้ล้าง
+nothing to delete	ไม่มีอะไรให้ลบ
+Now	ตอนนี้
+now	ตอนนี้
+Now set the time	ต่อไปตั้งเวลา
+of %s · %s free	จาก %s · %s ว่าง
+of the %s allowance played	เล่นไป %s จากเวลาที่อนุญาต
+Off	ปิด
+OK	OK
+Ok! Fine!	โอเค! ได้เลย!
+On	เปิด
+On battery	ใช้แบตเตอรี่
+Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	ลบเฉพาะไฟล์เกม แทร็ก CD และรูปภาพออกจาก X7DATA โฟลเดอร์และเกมอื่นยังอยู่.
+Only time in games and apps counts	นับเฉพาะเวลาในเกมและแอป
+Only what is allowed	เฉพาะสิ่งที่อนุญาต
+OPEN	เปิด
+Open	เปิด
+Open, confirm	เปิด ยืนยัน
+OPTIONS	ตัวเลือก
+Options	ตัวเลือก
+Orange	ส้ม
+Original	สีเดิม
+Other	อื่น
+Other apps	แอปอื่น
+Overwrite slot %d?	เขียนทับช่อง %d?
+Ow! What was that for?	โอ้! ทำไมถึงทำแบบนั้น?
+Pad	แผ่นรอง
+Pages open and models switch instantly	เปิดหน้าและสลับโมเดลทันที
+pause	หยุดชั่วคราว
+Per system	ต่อระบบ
+Photos	รูปภาพ
+Pictures, lists and tracks no game names	รูปภาพ รายการ และแทร็กที่ไม่มีชื่อเกม
+PID %d	PID %d
+PIN	PIN
+PIN, %d digits	PIN, %d หลัก
+Pink	ชมพู
+PLAY	เล่น
+Play a random game from your library	เล่นเกมสุ่มจากคลังเกมของคุณ
+Play time	เวลาเล่น
+Play time is over for today	หมดเวลาเล่นสำหรับวันนี้แล้ว
+Players	จำนวนผู้เล่น
+Plugged in	เสียบปลั๊กอยู่
+PM	PM
+Pop	ป๊อป
+Ports	พอร์ต
+POWER puts it to sleep; hold POWER to switch off	POWER พักเครื่อง กด POWER ค้างเพื่อปิดเครื่อง
+Preparing memory, the game starts in a few seconds...	กำลังเตรียมหน่วยความจำ เกมจะเริ่มในอีกไม่กี่วินาที...
+Press	เสียงกด
+Press A to hop	กด A เพื่อกระโดด
+Press A to start	กด A เพื่อเริ่ม
+Press any button	กดปุ่มใดก็ได้
+Processes	กระบวนการ
+protected	ได้รับการป้องกัน
+Publisher	ผู้จัดจำหน่าย
+PUNCH	ต่อย
+Punch	ต่อย
+Purple	ม่วง
+Quick save	เซฟด่วน
+quit the game	ออกจากเกม
+R36S	R36S
+R36SX (plain boot files)	R36SX (plain boot files)
+R36SX (V2.7 protected boot)	R36SX (V2.7 protected boot)
+Rail	ราง
+Rating	เรตติ้ง
+Reading mode	โหมดอ่านหนังสือ
+Red	แดง
+Reduce motion	ลดการเคลื่อนไหว
+Released	วางจำหน่าย
+REMOVE	ลบ
+Remove	ลบ
+Remove PIN	ลบ PIN
+Remove the PIN?	ลบ PIN?
+Remove?	ลบ?
+Rename	เปลี่ยนชื่อ
+REPAIR	ซ่อม
+reset	รีเซ็ต
+Reset all settings	รีเซ็ตการตั้งค่าทั้งหมด
+Reset all settings?	รีเซ็ตการตั้งค่าทั้งหมด?
+Reset cartridge colors	รีเซ็ตสีตลับเกม
+Reset cartridge colors?	รีเซ็ตสีตลับเกม?
+Reset RetroArch settings	รีเซ็ตการตั้งค่า RetroArch
+Reset RetroArch settings?	รีเซ็ตการตั้งค่า RetroArch?
+Reset, but not everything could be saved	รีเซ็ตแล้ว แต่บันทึกไม่ได้ทั้งหมด
+Resolution	ความละเอียด
+RESULTS	ผลลัพธ์
+RetroArch menu	เมนู RetroArch
+RetroArch settings reset	รีเซ็ตการตั้งค่า RetroArch แล้ว
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	แคชและบันทึกเหตุการณ์ของ RetroArch จะถูกลบ: %d ไฟล์, %s จะสร้างใหม่เมื่อต้องการ ภาพย่อ เซฟ เซฟสเตต และการตั้งค่ายังอยู่.
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	การตั้งค่า RetroArch จะกลับไปเป็นค่าที่เครื่องมาพร้อม: ตัวควบคุม ฮอตคีย์ และตัวเลือกของเมนู ไฟล์เก็บไว้เป็น retroarch.cfg.old ไม่แตะเกม เซฟ และตัวเลือกของคอร์.
+RetroArch: %s	RetroArch: %s
+Retry	ลองใหม่
+Rocker	สวิตช์โยก
+RSS sizes: shared memory counts in each	ขนาด RSS: รวมหน่วยความจำที่ใช้ร่วมกันในแต่ละรายการ
+Rubber	ยาง
+Rule	กฎ
+SAVE	เซฟ
+Save	เซฟ
+Save file	ไฟล์เซฟ
+Save here	เซฟที่นี่
+Save state	เซฟสเตต
+save state	เซฟสเตต
+Save states	เซฟสเตต
+Save states deleted: %s freed	ลบเซฟสเตตแล้ว: พื้นที่ว่างเพิ่มขึ้น %s
+Save the battery when it sleeps long	ประหยัดแบตเตอรี่เมื่อพักเครื่องนาน
+Saved	เซฟแล้ว
+Saved (quick save)	เซฟแล้ว (เซฟด่วน)
+Saved to slot %d	เซฟลงช่อง %d แล้ว
+Saves	เซฟ
+Saves %s · save states %s	เซฟ %s · เซฟสเตต %s
+Saves and save states are kept.	เซฟและเซฟสเตตยังอยู่.
+Saves deleted: %s freed	ลบเซฟแล้ว: พื้นที่ว่างเพิ่มขึ้น %s
+Saves of no game	เซฟที่ไม่ตรงกับเกมใด
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	เซฟที่ไม่ตรงกับเกมใด: เซฟตามรหัสแผ่น เซฟของเกมที่ถูกลบ ไฟล์ที่อยู่ใน saves/ โดยตรง
+Saves: %u (%s)   Save states: %u (%s)	เซฟ: %u (%s)   เซฟสเตต: %u (%s)
+SCAN AGAIN	สแกนใหม่
+Scanning for games...	กำลังสแกนหาเกม...
+Score: %d   Best: %d	คะแนน: %d   ดีที่สุด: %d
+Screen brightness	ความสว่างหน้าจอ
+screenshot	ภาพหน้าจอ
+Screenshots and saves that match no game	ภาพหน้าจอและเซฟที่ไม่ตรงกับเกมใด
+SD card	การ์ด SD
+SD card maker	ผู้สร้างการ์ด SD
+SD card name	ชื่อการ์ด SD
+SD card size	ขนาดการ์ด SD
+SEARCH	ค้นหา
+Search %s	ค้นหา %s
+Search all games	ค้นหาทุกเกม
+Search this system	ค้นหาในระบบนี้
+Seat	เสียงเข้าที่
+Security	ความปลอดภัย
+Security settings could not be read	อ่านการตั้งค่าความปลอดภัยไม่ได้
+SELECT	SELECT
+SET	ตั้งค่า
+Set	ตั้ง
+Set PIN	ตั้ง PIN
+Set the date	ตั้งวันที่
+Set the time	ตั้งเวลา
+Set, but not saved for the next start	ตั้งแล้ว แต่ไม่บันทึกสำหรับการเปิดครั้งหน้า
+Settings	การตั้งค่า
+Settings reset	รีเซ็ตการตั้งค่าแล้ว
+Setup guide	คู่มือตั้งค่า
+Share of battery use	สัดส่วนการใช้แบตเตอรี่
+Shell	เชลล์
+SHIFT	SHIFT
+Shift	Shift
+Show frame time	แสดงเวลาเฟรม
+Show the charge in the status bar	แสดงระดับแบตเตอรี่ในแถบสถานะ
+Show the system messages while starting and stopping	แสดงข้อความของระบบตอนเปิดและปิด
+Show time in status bar	แสดงเวลาในแถบสถานะ
+Shutter	ชัตเตอร์
+Silent while the console's volume is 0	เงียบเมื่อระดับเสียงของเครื่องเป็น 0
+Size	ขนาด
+size, resolution	ขนาด ความละเอียด
+Size: %.1f MB	ขนาด: %.1f MB
+Size: %lld KB	ขนาด: %lld KB
+Size: ?	ขนาด: ?
+Slab %s · page tables %s	สแล็บ %s · ตารางเพจ %s
+Slide	เลื่อน
+Slide in	เลื่อนเข้า
+Slip through the gaps in the cartridge stacks!	ลอดผ่านช่องว่างระหว่างกองตลับเกม!
+Slot	ช่อง
+Slot %d	ช่อง %d
+slot 0	ช่อง 0
+Smoke	ควัน
+Snap	แป๊ก
+SNES purple	ม่วง SNES
+SORT	เรียง
+Sound	เสียง
+SPACE	เว้นวรรค
+Space	เว้นวรรค
+Spin	หมุน
+Spring	สปริง
+Square	สี่เหลี่ยม
+Standby	สแตนด์บาย
+START	START
+Start from all systems, then remove	เริ่มจากทุกระบบ แล้วลบออก
+state slot - / +	ช่องเซฟสเตต - / +
+Status	สถานะ
+Step 1 of 2	ขั้นตอนที่ 1 จาก 2
+Step 2 of 2	ขั้นตอนที่ 2 จาก 2
+Still no games on the card	ยังไม่มีเกมบนการ์ดอยู่ดี
+Stop	หยุด
+Storage	ที่เก็บข้อมูล
+Switch	สวิตช์
+Switch off after standby	ปิดเครื่องหลังสแตนด์บาย
+System	ระบบ
+System profiles	โปรไฟล์ระบบ
+System: %s	ระบบ: %s
+Systems	ระบบ
+Systems view	มุมมองระบบ
+Systems view, Games view	มุมมองระบบ มุมมองเกม
+Teal	เขียวอมฟ้า
+TF card	การ์ด TF
+That name cannot be used	ใช้ชื่อนั้นไม่ได้
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	แอปขัดข้อง (สัญญาณ %d). บันทึกเหตุการณ์: /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	แอปหยุดทำงานด้วยข้อผิดพลาด %d. บันทึกเหตุการณ์: /share/system/logs/last-game.log
+The card could not be read.	อ่านการ์ดไม่ได้.
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	สีที่เลือกไว้สำหรับแต่ละเกมจะถูกลืม เกมเหล่านั้นจะแสดงสีตามการตั้งค่าสีตลับเกม.
+The data partition (X7DATA) is not ready.	พาร์ติชันข้อมูล (X7DATA) ยังไม่พร้อม.
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	อีมูเลเตอร์ขัดข้อง (สัญญาณ %d). บันทึกเหตุการณ์: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	อีมูเลเตอร์หยุดทำงานด้วยข้อผิดพลาด %d. บันทึกเหตุการณ์: /share/system/logs/last-game.log
+The folder "%s" and everything in it are removed from X7DATA.	โฟลเดอร์ "%s" และทุกอย่างในนั้นจะถูกลบออกจาก X7DATA.
+The game can't take commands yet.	เกมยังรับคำสั่งไม่ได้.
+The game can't take commands: cheats unchanged.	เกมรับคำสั่งไม่ได้: ชีตไม่เปลี่ยนแปลง.
+The game file and its picture are removed from X7DATA.	ไฟล์เกมและรูปภาพจะถูกลบออกจาก X7DATA.
+The memory page could not be drawn.	แสดงหน้าหน่วยความจำไม่ได้.
+The memory use could not be read.	อ่านการใช้หน่วยความจำไม่ได้.
+The most it used, in %s	ใช้มากที่สุด %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	พอร์ตขัดข้อง (สัญญาณ %d). บันทึกเหตุการณ์: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	พอร์ตหยุดทำงานด้วยข้อผิดพลาด %d. บันทึกเหตุการณ์: /share/system/logs/last-game.log
+The R36S in About	R36S ในหน้าเกี่ยวกับ
+The setting itself, the emulators and the games stay.	การตั้งค่า อีมูเลเตอร์ และเกมยังอยู่.
+The storage page could not be drawn.	แสดงหน้าที่เก็บข้อมูลไม่ได้.
+The two PINs did not match	PIN สองครั้งไม่ตรงกัน
+There are no games in your library yet.	ยังไม่มีเกมในคลังของคุณ.
+Third party licenses	ใบอนุญาตของบุคคลที่สาม
+This app may not open that folder	แอปนี้อาจเปิดโฟลเดอร์นั้นไม่ได้
+This arcade game needs another emulator; see last-game.log.	เกมอาร์เคดนี้ต้องใช้อีมูเลเตอร์อื่น ดู last-game.log.
+this menu	เมนูนี้
+This PC	PC เครื่องนี้
+This port needs a newer X7 Game system.	พอร์ตนี้ต้องการระบบ X7 Game รุ่นใหม่กว่า.
+This puts these back to what they were when the console was new:	การนี้จะคืนค่าเหล่านี้กลับไปตอนเครื่องยังใหม่:
+Thump	ทุบ
+Time	เวลา
+Time & date	วันที่และเวลา
+Time in standby	เวลาในโหมดสแตนด์บาย
+Time on battery	เวลาใช้แบตเตอรี่
+Time set	ตั้งเวลาแล้ว
+Time's up	หมดเวลาแล้ว
+To leave child mode, press SELECT on the Games page and enter your PIN.	หากต้องการออกจากโหมดเด็ก ให้กด SELECT ในหน้าเกมแล้วป้อน PIN.
+TOGGLE	สลับ
+Too many games to list in %s	มีเกมมากเกินไปที่จะแสดงใน %s
+Too short (at least %d)	สั้นเกินไป (อย่างน้อย %d)
+Transparent black	ดำโปร่งใส
+Transparent blue	น้ำเงินโปร่งใส
+Transparent green	เขียวโปร่งใส
+Transparent orange	ส้มโปร่งใส
+Transparent purple	ม่วงโปร่งใส
+Transparent red	แดงโปร่งใส
+Triangle	สามเหลี่ยม
+tries left: %d	เหลือโอกาสอีก %d ครั้ง
+Try again in %d:%02d	ลองใหม่ในอีก %d:%02d
+Turn off developer options	ปิดตัวเลือกสำหรับนักพัฒนา
+Turn on	เปิด
+Turn on child mode?	เปิดโหมดเด็ก?
+Turns the console off	ปิดเครื่อง
+Twang	เสียงดีดสาย
+TYPE	พิมพ์
+Type	ประเภท
+Type a name	พิมพ์ชื่อ
+UI sounds	เสียงของอินเทอร์เฟซ
+unknown	ไม่ทราบ
+Unplugged	ถอดปลั๊ก
+Up time	เวลาเปิดเครื่อง
+USB debug shell	เชลล์ดีบัก USB
+Use standby	ใช้โหมดสแตนด์บาย
+Video	วิดีโอ
+VIEW	ดู
+View power management	ดูการจัดการพลังงาน
+Visible	แสดงอยู่
+Warn before the battery runs out	เตือนก่อนแบตเตอรี่หมด
+Which systems have them	ระบบใดมีบ้าง
+White	ขาว
+Wind-down	ชะลอลง
+X7 Game	X7 Game
+X7 Game menus	เมนูของ X7 Game
+X7 Game version	เวอร์ชัน X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	ไฟล์ของ X7 Game เอง: การตั้งค่า การกำหนดค่าของอีมูเลเตอร์ บันทึกเหตุการณ์และแคชใน X7DATA/system และพื้นที่ที่ระบบไฟล์ของการ์ดสงวนไว้ หากต้องการเพิ่มพื้นที่ ให้ใช้ ล้างแคช ในตัวเลือกของหน้าที่เก็บข้อมูล (X).
+X7DATA (SD card)	X7DATA (การ์ด SD)
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (เกมและเซฟของคุณ) ไม่ได้ปิดอย่างถูกต้องในครั้งก่อน เช่น เพราะแบตเตอรี่หมดหรือเครื่องค้าง อาจเสียหายและทำให้เกมเซฟไม่ได้.
+X7DATA free	X7DATA ว่าง
+X7DATA is almost full: games may not save.	X7DATA ใกล้เต็ม: เกมอาจเซฟไม่ได้.
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA เป็นแบบอ่านอย่างเดียว: เกมจะเซฟไม่ได้ ตรวจสอบการ์ดบน PC.
+X7DATA still has problems: check the card on a PC.	X7DATA ยังมีปัญหาอยู่: ตรวจสอบการ์ดบน PC.
+X7DATA total	X7DATA รวม
+X7DATA used	X7DATA ใช้แล้ว
+Year	ปี
+Yellow	เหลือง
+Yes	ใช่
+You are now %d steps away from being a developer	ตอนนี้คุณห่างจากการเป็นนักพัฒนาอีก %d ขั้น

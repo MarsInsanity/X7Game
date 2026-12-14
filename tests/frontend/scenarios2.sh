@@ -1085,7 +1085,7 @@ fresh; no_roms
 cfg_add reduce_motion=1
 run2 empty_mild "w800,sEMPTY-mild-0,w600,sEMPTY-mild-1,q"
 # every language: the glyphs, and the subtitle's lines of even width
-for lang in de ja zh-CN ru fr es it pt-BR ar; do
+for lang in de ja zh-CN ru fr es it pt-BR ar id tl vi th cnr uk; do
 	fresh; no_roms
 	# the still moment (Max): the layout, the file resting on its row
 	cfg_add language=$lang reduce_motion=2

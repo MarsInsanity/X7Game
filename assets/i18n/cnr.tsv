@@ -1,0 +1,699 @@
+# Montenegrin (Crnogorski) - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) se uklanja iz %s. Ovo se ne može poništiti.
+"%s" is there already. Replace it?	"%s" već postoji. Zamijeniti?
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s": briše se %d sačuvana igra dječjeg režima (%s). Stanja igre, igra i sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": brišu se %d sačuvane igre dječjeg režima (%s). Stanja igre, igra i sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": briše se %d sačuvanih igara dječjeg režima (%s). Stanja igre, igra i sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti.
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s": briše se %d stanje igre dječjeg režima (%s). Sačuvane igre, igra i sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": brišu se %d stanja igre dječjeg režima (%s). Sačuvane igre, igra i sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": briše se %d stanja igre dječjeg režima (%s). Sačuvane igre, igra i sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti.
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": briše se %d stanje igre (%s). Igra, njena sačuvane igre i sačuvane igre dječjeg režima ostaju. | "%s": brišu se %d stanja igre (%s). Igra, njena sačuvane igre i sačuvane igre dječjeg režima ostaju. | "%s": briše se %d stanja igre (%s). Igra, njena sačuvane igre i sačuvane igre dječjeg režima ostaju.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": datoteka igre i njena slika se uklanjaju iz X7DATA. Njena sačuvane igre i stanja igre ostaju, kao i ona iz dječjeg režima.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": datoteka igre, njena slika i %d datoteka sačuvane igre ili stanje igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": datoteka igre, njena slika i %d datoteke sačuvane igre ili stanja igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": datoteka igre, njena slika i %d datoteka sačuvane igre ili stanja igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": fascikla igre sa svim diskovima, njena slika i %d datoteka sačuvane igre ili stanje igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": fascikla igre sa svim diskovima, njena slika i %d datoteke sačuvane igre ili stanja igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": fascikla igre sa svim diskovima, njena slika i %d datoteka sačuvane igre ili stanja igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": fascikla igre, sa svim diskovima i datotekama, i njena slika se uklanjaju iz X7DATA. Njena sačuvane igre i stanja igre ostaju, kao i ona iz dječjeg režima.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": datoteka igre, njene CD trake i njena slika se uklanjaju iz X7DATA, s %d datotekom sačuvane igre ili stanjem igre (%s). Ostatak fascikle, s drugim igrama, ostaje. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": datoteka igre, njene CD trake i njena slika se uklanjaju iz X7DATA, s %d datotekama sačuvane igre ili stanjima igre (%s). Ostatak fascikle, s drugim igrama, ostaje. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": datoteka igre, njene CD trake i njena slika se uklanjaju iz X7DATA, s %d datoteka sačuvane igre ili stanja igre (%s). Ostatak fascikle, s drugim igrama, ostaje. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": datoteka igre, njene CD trake i njena slika se uklanjaju iz X7DATA. Ostatak fascikle, s drugim igrama i njihovim slikama, ostaje. Njena sačuvane igre i stanja igre ostaju, kao i ona iz dječjeg režima.
+%d files	%d datoteka | %d datoteke | %d datoteka
+%d Games	%d igra | %d igre | %d igara
+%d games	%d igra | %d igre | %d igara
+%d h ago	prije %d h
+%d kernel threads	%d nit jezgra | %d niti jezgra | %d niti jezgra
+%d mAh	%d mAh
+%d MHz	%d MHz
+%d min ago	prije %d min
+%d old save state deleted: %s freed	Izbrisano %d staro stanje igre: oslobođeno %s | Izbrisana %d stara stanja igre: oslobođeno %s | Izbrisano %d starih stanja igre: oslobođeno %s
+%d processes	%d proces | %d procesa | %d procesa
+%d save states	%d stanje igre | %d stanja igre | %d stanja igre
+%d saves	%d sačuvana igra | %d sačuvane igre | %d sačuvanih igara
+%d%% now	%d%% sada
+%d%% used - %s free	%d%% iskorišteno - %s slobodno
+%d-bit	%d bita
+%d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d AM
+%d:%02d:%02d PM	%d:%02d:%02d PM
+%d:%02dAM	%d:%02dAM
+%d:%02dPM	%d:%02dPM
+%dh %02dm	%d h %02d min
+%dm	%d min
+%s free	slobodno %s
+%s of %s	%s od %s
+%s RAM - %s free	%s RAM - slobodno %s
+%s used	%s iskorišteno
+%s · %d%% of the card	%s · %d%% kartice
+%s · %d%% of the memory	%s · %d%% memorije
+%s · PID %d	%s · PID %d
+%s, X7 Game %s	%s, X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- postavke zaslona: osvjetljenje, automatsko zatamnjenje i automatsko mirovanje
+- the per-game choices: emulators and cartridge colors	- izbori za svaku igru: emulatori i boje kertridža
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- sistemske postavke: tema, smanjena animacija, format sata, ime uređaja i ostalo iz x7-settings.cfg
+1 h	1 h
+1 h 30	1 h 30
+1 min	1 min
+10 min	10 min
+12h	12 h
+2 h	2 h
+2 min	2 min
+24-hour clock	24-časovni format
+24h ago	prije 24 h
+3 h	3 h
+3 min	3 min
+30 min	30 min
+30 s	30 s
+4 h	4 h
+4, 5 or 6 digits?	4, 5 ili 6 cifara?
+5 min	5 min
+8 h	8 h
+< %s >	< %s >
+A file for a PC, in x7game/logs	Datoteka za PC, u x7game/logs
+A game is already running (started from the USB shell?)	Igra je već pokrenuta (pokrenuta iz USB ljuske?)
+A readout in the corner, in ms	Očitanje u uglu, u ms
+A root shell on the USB cable	Root ljuska preko USB kabla
+A: hop. Every hop uses some battery.	A: skok. Svaki skok troši malo baterije.
+About handheld	O konzoli
+Accent color	Akcentna boja
+Accent color, handheld color	Akcentna boja, boja konzole
+Active %s	Aktivno %s
+All systems	Svi sistemi
+Allow selected	Dozvoli odabrano
+Allowed	Dozvoljeno
+Allowed apps	Dozvoljene aplikacije
+Allowed games	Dozvoljene igre
+Allowed systems	Dozvoljeni sistemi
+ALPHABETIC	PO ABECEDI
+AM	AM
+AM/PM	AM/PM
+An emulator is running: RetroArch settings not reset	Emulator je pokrenut: RetroArch postavke nisu vraćene
+App	Aplikacija
+Applications	Aplikacije
+Apps	Aplikacije
+Architecture	Arhitektura
+Ask a parent to unlock	Zamoli roditelja da otključa
+At %d%%	Pri %d%%
+Attribution	Autorstvo
+Auto	Auto
+Auto-dim	Auto-zatamnjenje
+Auto-sleep	Auto-mirovanje
+Automatic colors for %s: < %s >	Automatske boje za %s: < %s >
+Automatic colors from the pictures	Automatske boje iz slika
+Automatic colors, reset	Automatske boje, vraćanje
+BACK	NAZAD
+Back	Nazad
+Battery	Baterija
+Battery low	Niska baterija
+Battery low: %d%%	Niska baterija: %d%%
+Battery percentage	Postotak baterije
+Bell	Zvono
+Best: %d	Najbolje: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	BIOS datoteke su startni programi samih konzola. Neki emulatori ih trebaju za pokretanje igara tih sistema, pa njihovo uklanjanje može spriječiti pokretanje tih igara. Nalaze se u X7DATA/bios.
+Black	Crna
+Block	Blokiraj
+Block selected	Blokiraj odabrano
+Blocked apps	Blokirane aplikacije
+Blocked games	Blokirane igre
+Blocked systems	Blokirani sistemi
+Blue	Plava
+Blue light care	Zaštita od plave svjetlosti
+Bonk	Bonk
+Books	Knjige
+Boot and shutdown text	Tekst pri pokretanju i gašenju
+Bug report saved: %s	Izvještaj o grešci sačuvan: %s
+Build number	Broj izrade
+Button sounds and their volume	Zvukovi dugmadi i njihova jačina
+Buttons	Dugmad
+Cache cleared: %s freed	Predmemorija očišćena: oslobođeno %s
+CANCEL	OTKAŽI
+Cancel	Otkaži
+Carousel	Karuzel
+Cartridge	Kertridž
+Cartridge Colors	Boje kertridža
+Cartridge colors	Boje kertridža
+Cartridge colors reset	Boje kertridža vraćene
+Cartridges	Kertridži
+Catch the lightning bolts to charge up.	Hvataj munje za punjenje.
+CATEGORY	KATEGORIJA
+CHANGE	PROMIJENI
+Change cartridge color	Promijeni boju kertridža
+Change PIN	Promijeni PIN
+Change tab	Promijeni list
+Charge cycles	Ciklusi punjenja
+Charge Hop	Punjenje skokom
+Charger	Punjač
+Charging	Punjenje
+Charging · about %s to full	Punjenje · još oko %s do punog
+Cheat files go here:	Datoteke s trikovima idu ovdje:
+Cheats	Trikovi
+Check and repair it now? It takes about a minute on a big card.	Provjeriti i popraviti odmah? Na velikoj kartici treba oko minutu.
+Checking the card...	Provjera kartice...
+Checking the card... %d%%	Provjera kartice... %d%%
+Child mode	Dječji režim
+Child mode - enter PIN to leave	Dječji režim - unesi PIN za izlazak
+Child mode hides it. Nothing is deleted from the card.	Dječji režim ga skriva. Ništa se ne briše s kartice.
+Child mode is turned off too, and the console no longer locks at start-up.	Dječji režim se također isključuje i konzola se više ne zaključava pri pokretanju.
+Child mode saves deleted: %s freed	Sačuvane igre dječjeg režima izbrisane: oslobođeno %s
+Chime	Zvončić
+Chip	Čip
+Circle	Krug
+Clack	Klepet
+Clear	Očisti
+Clear the cache	Očisti predmemoriju
+Clear the cache?	Očistiti predmemoriju?
+Click	Klik
+Clock speed	Takt procesora
+CLOSE	ZATVORI
+Clunk	Tup
+Coin	Novčić
+Collect	Sakupi
+Color depth	Dubina boje
+Color profiles	Profili boja
+Colors	Boje
+Coming soon	Uskoro
+CONFIRM	POTVRDI
+CONTINUE	NASTAVI
+Continue	Nastavi
+Continuing where you left off	Nastavljamo gdje si stao
+Controller daemon	Servis kontrolora
+Controls	Kontrole
+Copy each game into the folder for its system on the SD card.	Kopiraj svaku igru u fasciklu njenog sistema na SD kartici.
+Copy these files into %s on the card:	Kopiraj ove datoteke u %s na kartici:
+Cores	Jezgra
+Could not clear everything: %s freed	Nije moguće očistiti sve: oslobođeno %s
+Could not create the bug report	Nije moguće napraviti izvještaj o grešci
+Could not delete %s	Nije moguće izbrisati %s
+Could not delete every child mode save: %s freed	Nije moguće izbrisati sve sačuvane igre dječjeg režima: oslobođeno %s
+Could not delete every old save state: %s freed	Nije moguće izbrisati sva stara stanja igre: oslobođeno %s
+Could not delete every save state: %s freed	Nije moguće izbrisati sva stanja igre: oslobođeno %s
+Could not delete every save: %s freed	Nije moguće izbrisati sve sačuvane igre: oslobođeno %s
+Could not delete everything of %s	Nije moguće izbrisati sve od %s
+Could not delete the game.	Nije moguće izbrisati igru.
+Could not reset the cartridge colors	Nije moguće vratiti boje kertridža
+Could not reset the RetroArch settings	Nije moguće vratiti RetroArch postavke
+Could not reset the RetroArch settings (error %d)	Nije moguće vratiti RetroArch postavke (greška %d)
+Could not save (quick save)	Nije moguće sačuvati (brzo spremanje)
+Could not save the name	Nije moguće sačuvati ime
+Could not save the name.	Nije moguće sačuvati ime.
+Could not save the name: the card refused the write.	Nije moguće sačuvati ime: kartica je odbila upis.
+Could not save the setting	Nije moguće sačuvati postavku
+Could not save the setting.	Nije moguće sačuvati postavku.
+Could not save to slot %d	Nije moguće sačuvati u slot %d
+Could not set the clock	Nije moguće postaviti sat
+Could not start the app.	Nije moguće pokrenuti aplikaciju.
+Could not start the emulator.	Nije moguće pokrenuti emulator.
+Could not start the port.	Nije moguće pokrenuti port.
+Counting...	Brojanje...
+CPU	CPU
+Crack	Puk
+Crash!	Sudar!
+Create bug report	Napravi izvještaj o grešci
+Creating the report...	Pravljenje izvještaja...
+Cross	Krst
+Customization	Prilagođavanje
+Damaged port	Oštećen port
+Dark mode	Tamni režim
+Dark mode, sleep, brightness	Tamni režim, mirovanje, osvjetljenje
+Date	Datum
+Date set	Datum postavljen
+Day	Dan
+DEFAULT ORDER	STANDARDNI RED
+DELETE	IZBRIŠI
+Delete	Izbriši
+Delete %s?	Izbrisati %s?
+Delete all child mode saves	Izbriši sve sačuvane igre dječjeg režima
+Delete all child mode saves?	Izbrisati sve sačuvane igre dječjeg režima?
+Delete its save states	Izbriši njena stanja igre
+Delete its save states?	Izbrisati njena stanja igre?
+Delete its saves	Izbriši njena sačuvane igre
+Delete its saves?	Izbrisati njena sačuvane igre?
+Delete old save states	Izbriši stara stanja igre
+Delete old save states?	Izbrisati stara stanja igre?
+Delete the game, its saves and states?	Izbrisati igru, njena sačuvane igre i stanja?
+Delete the game, keep its saves	Izbriši igru, zadrži sačuvane igre
+Delete the game, saves and states	Izbriši igru, sačuvane igre i stanja
+Delete the security files in X7GAME/x7game on a PC.	Izbriši sigurnosne datoteke u X7GAME/x7game na PC-u.
+Delete this file	Izbriši ovu datoteku
+Delete this file?	Izbrisati ovu datoteku?
+Delete this game?	Izbrisati ovu igru?
+Delete?	Izbrisati?
+Deleted %s	Izbrisano %s
+Deleted %s (gamelist.xml not updated)	Izbrisano %s (gamelist.xml nije ažuriran)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	Izbrisano %s (gamelist.xml nije ažuriran), ali neke sačuvane igre nisu mogle biti izbrisane: oslobođeno %s
+Deleted %s, but not every save could be deleted: %s freed	Izbrisano %s, ali neke sačuvane igre nisu mogle biti izbrisane: oslobođeno %s
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	Izbrisano %s, njena sačuvane igre i stanja (gamelist.xml nije ažuriran): oslobođeno %s
+Deleted %s, its saves and states: %s freed	Izbrisano %s, njena sačuvane igre i stanja: oslobođeno %s
+Deleted %s: %s freed	Izbrisano %s: oslobođeno %s
+Deleting...	Brisanje...
+Developer	Programer
+Developer options	Opcije za programere
+Developer options are off	Opcije za programere su isključene
+Device facts	Podaci o uređaju
+Device lock, child mode	Zaključavanje uređaja, dječji režim
+Device name	Ime uređaja
+Dial	Brojčanik
+Discharging	Pražnjenje
+Discharging · about %s left	Pražnjenje · još oko %s
+Display	Zaslon
+DONE	GOTOVO
+Done	Gotovo
+Downloads	Preuzimanja
+Drop	Ispusti
+Empty	Prazno
+Emulator: %s	Emulator: %s
+Emulator: < %s >	Emulator: < %s >
+Emulator: < System default (%s) >	Emulator: < Zadano za sistem (%s) >
+End of a list	Kraj liste
+Enter it again	Unesi ponovo
+Enter PIN	Unesi PIN
+Enter the PIN to start a new day	Unesi PIN za početak novog dana
+Entries the scraper marked as not a game	Unosi koje je skrejper označio kao ne-igru
+Estimated battery use	Procijenjena potrošnja baterije
+Estimated over the last 24 hours switched on	Procjena za posljednja 24 sata uključenosti
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	Svaka datoteka u X7DATA/saves-child se briše: %d datoteka, %s (sačuvane igre, stanja igre i snimci ekrana dječjeg režima). Fascikla ostaje; fascikle u njoj se brišu kada ostanu prazne. Sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti. | Svaka datoteka u X7DATA/saves-child se briše: %d datoteke, %s (sačuvane igre, stanja igre i snimci ekrana dječjeg režima). Fascikla ostaje; fascikle u njoj se brišu kada ostanu prazne. Sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti. | Svaka datoteka u X7DATA/saves-child se briše: %d datoteka, %s (sačuvane igre, stanja igre i snimci ekrana dječjeg režima). Fascikla ostaje; fascikle u njoj se brišu kada ostanu prazne. Sačuvane igre napravljene van dječjeg režima ostaju. Ovo se ne može poništiti.
+Everything except what is blocked	Sve osim blokiranog
+Everything moves as designed	Sve se kreće kako je zamišljeno
+Exit App	Izlaz iz aplikacije
+Exit Game	Izlaz iz igre
+fast forward	ubrzano naprijed
+FASTER	BRŽE
+File cache	Predmemorija datoteka
+File folder	Fascikla s datotekama
+File name	Ime datoteke
+File: %s	Datoteka: %s
+Files not matched to a game	Datoteke koje ne odgovaraju nijednoj igri
+First, set the date	Prvo postavi datum
+Flick	Treptaj
+Flip	Okret
+FN (tap)	FN (dodir)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + lijevo / desno
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Folder: %s	Fascikla: %s
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Za svaku igru ostaje najnovije %d stanje igre, a starija se brišu: %d datoteka, %s. Sačuvane igre i sačuvane igre dječjeg režima ostaju. | Za svaku igru ostaju najnovija %d stanja igre, a starija se brišu: %d datoteke, %s. Sačuvane igre i sačuvane igre dječjeg režima ostaju. | Za svaku igru ostaju najnovijih %d stanja igre, a starija se brišu: %d datoteka, %s. Sačuvane igre i sačuvane igre dječjeg režima ostaju.
+Forget the colors picked for single games	Zaboravi boje izabrane za pojedine igre
+Forgot the PIN?	Zaboravio PIN?
+Free	Slobodno
+Free memory	Slobodna memorija
+Free up space	Oslobodi prostor
+frees %s	oslobađa %s
+Fully charged	Potpuno napunjeno
+Game files	Datoteke igara
+Game info	Informacije o igri
+Game over	Kraj igre
+gamelist.xml is damaged: rename not saved	gamelist.xml je oštećen: preimenovanje nije sačuvano
+gamelist.xml is too big to edit	gamelist.xml je prevelik za uređivanje
+Games	Igre
+Games View	Prikaz igara
+Games view	Prikaz igara
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	Igre, sačuvane igre, stanja igre, snimci ekrana i postavke samih emulatora se ne diraju.
+GB	GB
+Genre	Žanr
+Given back when a game needs it	Vraća se kada igri zatreba
+Gold	Zlatna
+Graph	Grafikon
+Graphite	Grafitna
+Green	Zelena
+Handheld color	Boja konzole
+Hardware monitor	Praćenje hardvera
+Hidden	Skriveno
+Hide Games	Sakrij igre
+Hide non-games	Sakrij ne-igre
+Hide unscraped files	Sakrij datoteke bez podataka
+Hit	Udar
+Hooray! You are now a developer	Hura! Sada si programer
+HOP	SKOK
+Hour	Sat
+I want to play a game!	Hoću da igram igru!
+In scraped systems, files the scraper didn't find	U skrejpiranim sistemima, datoteke koje skrejper nije pronašao
+In standby %s	U stanju mirovanja %s
+Jack	Priključak
+Jump	Skok
+KB	KB
+KEEP	ZADRŽI
+Kernel	Jezgro
+Kernel version	Verzija jezgra
+Key	Tipka
+KEYBOARD	TIPKOVNICA
+Knock	Kuc
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	Jezici
+Languages, buttons, time	Jezici, dugmad, vrijeme
+Last 24 hours switched on	Posljednja 24 sata uključenosti
+Last full charge %s	Posljednje puno punjenje %s
+Last game: %s	Posljednja igra: %s
+Last in standby	Posljednji put u mirovanju
+Last used	Posljednji put korišteno
+Latch	Brava
+Left and Right pick a field, Up and Down change it	Lijevo i desno biraju polje, gore i dolje ga mijenjaju
+Legal	Pravno
+Libretro port	Libretro port
+Lift	Podizanje
+Light mode	Svijetli režim
+List	Lista
+Load	Učitaj
+load state	učitaj stanje
+Loading games...	Učitavanje igara...
+Lock at start-up	Zaključaj pri pokretanju
+Low-battery warning	Upozorenje za nisku bateriju
+Max	Maks
+MB	MB
+Memory	Memorija
+Mild	Blago
+Minute	Minut
+Model	Model
+Month	Mjesec
+MOVE	POMJERI
+Move	Pomjeri
+Music	Muzika
+Name	Ime
+name too long	ime je predugačko
+Native Menu	Izvorni meni
+Native port	Izvorni port
+Navigation	Navigacija
+Needs game files	Treba datoteke igre
+Never	Nikada
+New best!	Novi rekord!
+New day	Novi dan
+No	Ne
+No animation	Bez animacije
+No apps yet	Još nema aplikacija
+No battery history yet	Još nema istorije baterije
+No books on the card	Nema knjiga na kartici
+No button pressed: standby comes soon.	Nijedno dugme nije pritisnuto: uskoro ide u mirovanje.
+No button pressed: the console switches off soon.	Nijedno dugme nije pritisnuto: konzola se uskoro gasi.
+No cheats for this game	Nema trikova za ovu igru
+No child mode saves on the card	Nema sačuvanih igara dječjeg režima na kartici
+No description	Nema opisa
+No estimate yet	Još nema procjene
+No full charge yet	Još nije bilo punog punjenja
+No games found	Nema pronađenih igara
+No games on the card	Nema igara na kartici
+No games yet	Još nema igara
+No music on the card	Nema muzike na kartici
+No need, you are already a developer	Ne treba, već si programer
+No other files on the card	Nema drugih datoteka na kartici
+No photos or screenshots on the card	Nema fotografija ni snimaka ekrana na kartici
+No preview	Nema pregleda
+No saves on the card	Nema sačuvanih igara na kartici
+No systems with games	Nema sistema s igrama
+No videos on the card	Nema videozapisa na kartici
+Non-games, unscraped files	Ne-igre, datoteke bez podataka
+Not a port for this console	Nije port za ovu konzolu
+Not accounted for: %s	Nije obračunato: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Nije obračunato: %s. Posljednje skeniranje nije završilo ili nije moglo pročitati neke datoteke, pa ovaj prostor nije ni u jednoj kategoriji.
+Not available	Nije dostupno
+Not available in child mode	Nije dostupno u dječjem režimu
+Not available yet	Još nije dostupno
+NOT NOW	NE SADA
+Not on the card	Nije na kartici
+Not plugged in	Nije priključen
+Not right now!	Ne baš sad!
+Not set	Nije postavljeno
+Not supported on this console	Nije podržano na ovoj konzoli
+Notch	Zub
+Nothing here	Ovdje nema ništa
+Nothing is allowed yet - add systems or games below	Još ništa nije dozvoljeno - dodaj sisteme ili igre dolje
+nothing to clear	nema šta očistiti
+nothing to delete	nema šta izbrisati
+Now	Sada
+now	sada
+Now set the time	Sada postavi vrijeme
+of %s · %s free	od %s · %s slobodno
+of the %s allowance played	odigrano %s od dozvole
+Off	Isključeno
+OK	OK
+Ok! Fine!	U redu! Dobro!
+On	Uključeno
+On battery	Na bateriji
+Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Samo datoteka igre, njene CD trake i njena slika se uklanjaju iz X7DATA; fascikla i druge igre ostaju.
+Only time in games and apps counts	Samo vrijeme u igrama i aplikacijama se računa
+Only what is allowed	Samo dozvoljeno
+OPEN	OTVORI
+Open	Otvori
+Open, confirm	Otvori, potvrdi
+OPTIONS	OPCIJE
+Options	Opcije
+Orange	Narandžasta
+Original	Originalno
+Other	Ostalo
+Other apps	Ostale aplikacije
+Overwrite slot %d?	Prepisati slot %d?
+Ow! What was that for?	Joj! Zašto to?
+Pad	Jastuče
+Pages open and models switch instantly	Stranice se otvaraju i modeli se mijenjaju odmah
+pause	pauza
+Per system	Po sistemu
+Photos	Fotografije
+Pictures, lists and tracks no game names	Slike, liste i trake bez imena igara
+PID %d	PID %d
+PIN	PIN
+PIN, %d digits	PIN, %d cifra | PIN, %d cifre | PIN, %d cifara
+Pink	Ružičasta
+PLAY	IGRAJ
+Play a random game from your library	Pokreni nasumičnu igru iz tvoje biblioteke
+Play time	Vrijeme igranja
+Play time is over for today	Vrijeme za igranje je gotovo za danas
+Players	Igrači
+Plugged in	Priključen
+PM	PM
+Pop	Puk
+Ports	Portovi
+POWER puts it to sleep; hold POWER to switch off	POWER je stavlja u mirovanje; drži POWER da se isključi
+Preparing memory, the game starts in a few seconds...	Priprema memorije, igra počinje za nekoliko sekundi...
+Press	Pritisni
+Press A to hop	Pritisni A za skok
+Press A to start	Pritisni A za početak
+Press any button	Pritisni bilo koje dugme
+Processes	Procesi
+protected	zaštićeno
+Publisher	Izdavač
+PUNCH	UDAR
+Punch	Udar
+Purple	Ljubičasta
+Quick save	Brzo spremanje
+quit the game	napusti igru
+R36S	R36S
+R36SX (plain boot files)	R36SX (obične datoteke za pokretanje)
+R36SX (V2.7 protected boot)	R36SX (V2.7 zaštićeno pokretanje)
+Rail	Šina
+Rating	Ocjena
+Reading mode	Režim čitanja
+Red	Crvena
+Reduce motion	Smanji animaciju
+Released	Objavljeno
+REMOVE	UKLONI
+Remove	Ukloni
+Remove PIN	Ukloni PIN
+Remove the PIN?	Ukloniti PIN?
+Remove?	Ukloniti?
+Rename	Preimenuj
+REPAIR	POPRAVI
+reset	resetovanje
+Reset all settings	Vrati sve postavke
+Reset all settings?	Vratiti sve postavke?
+Reset cartridge colors	Vrati boje kertridža
+Reset cartridge colors?	Vratiti boje kertridža?
+Reset RetroArch settings	Vrati RetroArch postavke
+Reset RetroArch settings?	Vratiti RetroArch postavke?
+Reset, but not everything could be saved	Vraćeno, ali neke postavke nisu mogle biti sačuvane
+Resolution	Rezolucija
+RESULTS	REZULTATI
+RetroArch menu	RetroArch meni
+RetroArch settings reset	RetroArch postavke vraćene
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	RetroArchova predmemorija i dnevnici se brišu: %d datoteka, %s. Napravit će se ponovo kada zatrebaju. Sličice, sačuvane igre, stanja igre i postavke ostaju. | RetroArchova predmemorija i dnevnici se brišu: %d datoteke, %s. Napravit će se ponovo kada zatrebaju. Sličice, sačuvane igre, stanja igre i postavke ostaju. | RetroArchova predmemorija i dnevnici se brišu: %d datoteka, %s. Napravit će se ponovo kada zatrebaju. Sličice, sačuvane igre, stanja igre i postavke ostaju.
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	RetroArch postavke se vraćaju na one s kojima je konzola došla: kontrole, prečice i opcije menija. Stara datoteka se zadržava kao retroarch.cfg.old. Igre, sačuvane igre i opcije jezgara se ne diraju.
+RetroArch: %s	RetroArch: %s
+Retry	Pokušaj ponovo
+Rocker	Ljuljanje
+RSS sizes: shared memory counts in each	RSS veličine: dijeljena memorija se računa u svakoj
+Rubber	Guma
+Rule	Pravilo
+SAVE	SAČUVAJ
+Save	Sačuvaj
+Save file	Datoteka sačuvane igre
+Save here	Sačuvaj ovdje
+Save state	Stanje igre
+save state	stanje igre
+Save states	Stanja igre
+Save states deleted: %s freed	Stanja igre izbrisana: oslobođeno %s
+Save the battery when it sleeps long	Čuvaj bateriju kada dugo miruje
+Saved	Sačuvano
+Saved (quick save)	Sačuvano (brzo spremanje)
+Saved to slot %d	Sačuvano u slot %d
+Saves	Sačuvane igre
+Saves %s · save states %s	Sačuvane igre %s · stanja igre %s
+Saves and save states are kept.	Sačuvane igre i stanja igre se zadržavaju.
+Saves deleted: %s freed	Sačuvane igre izbrisane: oslobođeno %s
+Saves of no game	Sačuvane igre bez igre
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Sačuvane igre koje ne odgovaraju nijednoj igri: sačuvane igre po ID-u diska, one izbrisanih igara i datoteke direktno u saves/
+Saves: %u (%s)   Save states: %u (%s)	Sačuvane igre: %u (%s)   Stanja igre: %u (%s)
+SCAN AGAIN	SKENIRAJ PONOVO
+Scanning for games...	Traženje igara...
+Score: %d   Best: %d	Rezultat: %d   Najbolje: %d
+Screen brightness	Osvjetljenje zaslona
+screenshot	snimak ekrana
+Screenshots and saves that match no game	Snimci ekrana i sačuvane igre koje ne odgovaraju nijednoj igri
+SD card	SD kartica
+SD card maker	Proizvođač SD kartice
+SD card name	Ime SD kartice
+SD card size	Veličina SD kartice
+SEARCH	TRAŽI
+Search %s	Traži %s
+Search all games	Traži sve igre
+Search this system	Traži u ovom sistemu
+Seat	Śedište
+Security	Sigurnost
+Security settings could not be read	Sigurnosne postavke nisu mogle biti pročitane
+SELECT	SELECT
+SET	POSTAVI
+Set	Postavi
+Set PIN	Postavi PIN
+Set the date	Postavi datum
+Set the time	Postavi vrijeme
+Set, but not saved for the next start	Postavljeno, ali nije sačuvano za sljedeće pokretanje
+Settings	Postavke
+Settings reset	Postavke vraćene
+Setup guide	Vodič za podešavanje
+Share of battery use	Udio u potrošnji baterije
+Shell	Ljuska
+SHIFT	SHIFT
+Shift	Shift
+Show frame time	Prikaži vrijeme frema
+Show the charge in the status bar	Prikaži napunjenost u statusnoj traci
+Show the system messages while starting and stopping	Prikaži sistemske poruke pri pokretanju i gašenju
+Show time in status bar	Prikaži vrijeme u statusnoj traci
+Shutter	Okidač
+Silent while the console's volume is 0	Tiho dok je jačina zvuka konzole 0
+Size	Veličina
+size, resolution	veličina, rezolucija
+Size: %.1f MB	Veličina: %.1f MB
+Size: %lld KB	Veličina: %lld KB
+Size: ?	Veličina: ?
+Slab %s · page tables %s	Slab %s · tabele stranica %s
+Slide	Klizanje
+Slide in	Klizni ulaz
+Slip through the gaps in the cartridge stacks!	Proklizaj kroz pukotine u gomilama kertridža!
+Slot	Slot
+Slot %d	Slot %d
+slot 0	slot 0
+Smoke	Dim
+Snap	Škljoc
+SNES purple	SNES ljubičasta
+SORT	SORTIRAJ
+Sound	Zvuk
+SPACE	RAZMAK
+Space	Razmak
+Spin	Vrtnja
+Spring	Proljeće
+Square	Kvadrat
+Standby	Mirovanje
+START	START
+Start from all systems, then remove	Počni sa svim sistemima, pa ukloni
+state slot - / +	slot stanja - / +
+Status	Status
+Step 1 of 2	Korak 1 od 2
+Step 2 of 2	Korak 2 od 2
+Still no games on the card	Još uvijek nema igara na kartici
+Stop	Zaustavi
+Storage	Pohrana
+Switch	Preklop
+Switch off after standby	Isključi se nakon mirovanja
+System	Sistem
+System profiles	Profili sistema
+System: %s	Sistem: %s
+Systems	Sistemi
+Systems view	Prikaz sistema
+Systems view, Games view	Prikaz sistema, prikaz igara
+Teal	Tirkizna
+TF card	TF kartica
+That name cannot be used	To ime se ne može koristiti
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	Aplikacija se srušila (signal %d). Dnevnik: /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	Aplikacija se zaustavila s greškom %d. Dnevnik: /share/system/logs/last-game.log
+The card could not be read.	Kartica nije mogla biti pročitana.
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Boje izabrane za pojedine igre se zaboravljaju: te igre prikazuju ono što im daje postavka Boje kertridža.
+The data partition (X7DATA) is not ready.	Particija s podacima (X7DATA) nije spremna.
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Emulator se srušio (signal %d). Dnevnik: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Emulator se zaustavio s greškom %d. Dnevnik: /share/system/logs/last-game.log
+The folder "%s" and everything in it are removed from X7DATA.	Fascikla "%s" i sve u njoj se uklanjaju iz X7DATA.
+The game can't take commands yet.	Igra još ne može primati komande.
+The game can't take commands: cheats unchanged.	Igra ne može primati komande: trikovi nisu promijenjeni.
+The game file and its picture are removed from X7DATA.	Datoteka igre i njena slika se uklanjaju iz X7DATA.
+The memory page could not be drawn.	Stranica memorije nije mogla biti prikazana.
+The memory use could not be read.	Potrošnja memorije nije mogla biti pročitana.
+The most it used, in %s	Najviše je koristila, u %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	Port se srušio (signal %d). Dnevnik: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	Port se zaustavio s greškom %d. Dnevnik: /share/system/logs/last-game.log
+The R36S in About	R36S u odjeljku O konzoli
+The setting itself, the emulators and the games stay.	Sama postavka, emulatori i igre ostaju.
+The storage page could not be drawn.	Stranica pohrane nije mogla biti prikazana.
+The two PINs did not match	Dva PIN-a se ne slažu
+There are no games in your library yet.	Još nema igara u tvojoj biblioteci.
+Third party licenses	Licence trećih strana
+This app may not open that folder	Ova aplikacija možda ne može otvoriti tu fasciklu
+This arcade game needs another emulator; see last-game.log.	Ova arkadna igra treba drugi emulator; pogledaj last-game.log.
+this menu	ovaj meni
+This PC	Ovaj PC
+This port needs a newer X7 Game system.	Ovom portu treba noviji sistem X7 Game.
+This puts these back to what they were when the console was new:	Ovo ih vraća na stanje iz kada je konzola bila nova:
+Thump	Udar
+Time	Vrijeme
+Time & date	Vrijeme i datum
+Time in standby	Vrijeme u mirovanju
+Time on battery	Vrijeme na bateriji
+Time set	Vrijeme postavljeno
+Time's up	Vrijeme je isteklo
+To leave child mode, press SELECT on the Games page and enter your PIN.	Za izlazak iz dječjeg režima pritisni SELECT na stranici Igre i unesi svoj PIN.
+TOGGLE	UKLJUČI/ISKLJUČI
+Too many games to list in %s	Previše igara za prikaz u %s
+Too short (at least %d)	Prekratko (najmanje %d)
+Transparent black	Prozirna crna
+Transparent blue	Prozirna plava
+Transparent green	Prozirna zelena
+Transparent orange	Prozirna narandžasta
+Transparent purple	Prozirna ljubičasta
+Transparent red	Prozirna crvena
+Triangle	Trougao
+tries left: %d	ostalo pokušaja: %d
+Try again in %d:%02d	Pokušaj ponovo za %d:%02d
+Turn off developer options	Isključi opcije za programere
+Turn on	Uključi
+Turn on child mode?	Uključiti dječji režim?
+Turns the console off	Isključuje konzolu
+Twang	Trzaj
+TYPE	TIP
+Type	Tip
+Type a name	Unesi ime
+UI sounds	Zvukovi sučelja
+unknown	nepoznato
+Unplugged	Isključen
+Up time	Vrijeme rada
+USB debug shell	USB ljuska za otklanjanje grešaka
+Use standby	Koristi mirovanje
+Video	Video
+VIEW	PREGLED
+View power management	Pogledaj upravljanje napajanjem
+Visible	Vidljivo
+Warn before the battery runs out	Upozori prije nego baterija nestane
+Which systems have them	Koji sistemi ih imaju
+White	Bijela
+Wind-down	Smirivanje
+X7 Game	X7 Game
+X7 Game menus	X7 Game meniji
+X7 Game version	Verzija X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Vlastite datoteke X7 Game: postavke, konfiguracije emulatora, dnevnici i predmemorije u X7DATA/system, te prostor koji datotečni sistem kartice zadržava za sebe. Za oslobađanje prostora ovdje koristi Očisti predmemoriju u opcijama stranice Pohrana (X).
+X7DATA (SD card)	X7DATA (SD kartica)
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (tvoje igre i sačuvane igre) nije uredno zatvoren posljednji put, na primjer jer je baterija nestala ili se konzola zaglavila. Možda je oštećen i igre tada možda neće moći da se sačuvaju.
+X7DATA free	Slobodno na X7DATA
+X7DATA is almost full: games may not save.	X7DATA je skoro puna: igre možda neće moći da se sačuvaju.
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA je samo za čitanje: igre neće moći da se sačuvaju. Provjeri karticu na PC-u.
+X7DATA still has problems: check the card on a PC.	X7DATA i dalje ima problema: provjeri karticu na PC-u.
+X7DATA total	Ukupno na X7DATA
+X7DATA used	Iskorišteno na X7DATA
+Year	Godina
+Yellow	Žuta
+Yes	Da
+You are now %d steps away from being a developer	Sada si %d korak do toga da postaneš programer | Sada si %d koraka do toga da postaneš programer | Sada si %d koraka do toga da postaneš programer

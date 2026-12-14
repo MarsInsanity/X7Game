@@ -14,10 +14,12 @@
 
 /* how a language picks a plural form */
 enum {
-	PL_NONE,	/* one form (Chinese, Japanese) */
+	PL_NONE,	/* one form (Chinese, Japanese, Indonesian, Vietnamese,
+			   Thai) */
 	PL_ONE,		/* 1, everything else */
 	PL_ZERO_ONE,	/* 0 and 1, everything else (French, Brazilian) */
-	PL_SLAVIC,	/* 1, 21, ...; 2-4, 22-24, ...; everything else */
+	PL_SLAVIC,	/* 1, 21, ...; 2-4, 22-24, ...; everything else
+			   (Russian, Montenegrin, Ukrainian) */
 	PL_ARABIC,	/* 0; 1; 2; 3-10, 103-110 ...; 11-99, 111-199 ...;
 			   everything else (CLDR's six) */
 };

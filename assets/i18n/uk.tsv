@@ -1,0 +1,699 @@
+# Ukrainian (Українська) - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) буде видалено з %s. Скасувати це не можна.
+"%s" is there already. Replace it?	"%s" уже є. Замінити?
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s": буде видалено %d збереження дитячого режиму (%s). Збережені стани, гра та збереження поза дитячим режимом лишаться. Це не можна скасувати. | "%s": буде видалено %d збереження дитячого режиму (%s). Збережені стани, гра та збереження поза дитячим режимом лишаться. Це не можна скасувати. | "%s": буде видалено %d збережень дитячого режиму (%s). Збережені стани, гра та збереження поза дитячим режимом лишаться. Це не можна скасувати.
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s": буде видалено %d збережений стан дитячого режиму (%s). Збереження, гра та збереження поза дитячим режимом лишаться. Це не можна скасувати. | "%s": буде видалено %d збережені стани дитячого режиму (%s). Збереження, гра та збереження поза дитячим режимом лишаться. Це не можна скасувати. | "%s": буде видалено %d збережених станів дитячого режиму (%s). Збереження, гра та збереження поза дитячим режимом лишаться. Це не можна скасувати.
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": буде видалено %d збережений стан (%s). Гра, збереження та збереження дитячого режиму лишаться. | "%s": буде видалено %d збережені стани (%s). Гра, збереження та збереження дитячого режиму лишаться. | "%s": буде видалено %d збережених станів (%s). Гра, збереження та збереження дитячого режиму лишаться.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": з X7DATA буде видалено файл гри та її зображення. Збереження та збережені стани лишаться, як і збереження дитячого режиму.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": з X7DATA буде видалено файл гри, її зображення та %d файл збереження або збережений стан (%s). Збереження дитячого режиму лишаться. Це не можна скасувати. | "%s": з X7DATA буде видалено файл гри, її зображення та %d файли збереження або збережені стани (%s). Збереження дитячого режиму лишаться. Це не можна скасувати. | "%s": з X7DATA буде видалено файл гри, її зображення та %d файлів збереження або збережених станів (%s). Збереження дитячого режиму лишаться. Це не можна скасувати.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": з X7DATA буде видалено теку гри з усіма дисками, її зображення та %d файл збереження або збережений стан (%s). Збереження дитячого режиму лишаться. Це не можна скасувати. | "%s": з X7DATA буде видалено теку гри з усіма дисками, її зображення та %d файли збереження або збережені стани (%s). Збереження дитячого режиму лишаться. Це не можна скасувати. | "%s": з X7DATA буде видалено теку гри з усіма дисками, її зображення та %d файлів збереження або збережених станів (%s). Збереження дитячого режиму лишаться. Це не можна скасувати.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": з X7DATA буде видалено теку гри з усіма дисками та файлами, а також її зображення. Збереження та збережені стани лишаться, як і збереження дитячого режиму.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": з X7DATA буде видалено власний файл гри, її CD-доріжки, зображення та %d файл збереження або збережений стан (%s). Решта теки з іншими іграми лишиться. Збереження дитячого режиму лишаться. Це не можна скасувати. | "%s": з X7DATA буде видалено власний файл гри, її CD-доріжки, зображення та %d файли збереження або збережені стани (%s). Решта теки з іншими іграми лишиться. Збереження дитячого режиму лишаться. Це не можна скасувати. | "%s": з X7DATA буде видалено власний файл гри, її CD-доріжки, зображення та %d файлів збереження або збережених станів (%s). Решта теки з іншими іграми лишиться. Збереження дитячого режиму лишаться. Це не можна скасувати.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": з X7DATA буде видалено власний файл гри, її CD-доріжки та зображення. Решта теки з іншими іграми та їхніми зображеннями лишиться. Збереження та збережені стани лишаться, як і збереження дитячого режиму.
+%d files	%d файл | %d файли | %d файлів
+%d Games	%d гра | %d гри | %d ігор
+%d games	%d гра | %d гри | %d ігор
+%d h ago	%d год тому
+%d kernel threads	%d потік ядра | %d потоки ядра | %d потоків ядра
+%d mAh	%d мА·год
+%d MHz	%d МГц
+%d min ago	%d хв тому
+%d old save state deleted: %s freed	Видалено %d старий збережений стан: звільнено %s | Видалено %d старі збережені стани: звільнено %s | Видалено %d старих збережених станів: звільнено %s
+%d processes	%d процес | %d процеси | %d процесів
+%d save states	%d збережений стан | %d збережені стани | %d збережених станів
+%d saves	%d збереження | %d збереження | %d збережень
+%d%% now	%d%% зараз
+%d%% used - %s free	%d%% зайнято - %s вільно
+%d-bit	%d-біт
+%d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d AM
+%d:%02d:%02d PM	%d:%02d:%02d PM
+%d:%02dAM	%d:%02d AM
+%d:%02dPM	%d:%02d PM
+%dh %02dm	%d год %02d хв
+%dm	%d хв
+%s free	вільно %s
+%s of %s	%s з %s
+%s RAM - %s free	%s ОЗУ - вільно %s
+%s used	зайнято %s
+%s · %d%% of the card	%s · %d%% картки
+%s · %d%% of the memory	%s · %d%% ОЗУ
+%s · PID %d	%s · PID %d
+%s, X7 Game %s	%s, X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- налаштування екрана: яскравість, автозатемнення та автосон
+- the per-game choices: emulators and cartridge colors	- вибір для кожної гри: емулятори та кольори картриджа
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- системні налаштування: тема, зменшення анімації, формат годинника, назва пристрою та решта x7-settings.cfg
+1 h	1 год
+1 h 30	1 год 30
+1 min	1 хв
+10 min	10 хв
+12h	12 год
+2 h	2 год
+2 min	2 хв
+24-hour clock	24-годинний формат
+24h ago	24 год тому
+3 h	3 год
+3 min	3 хв
+30 min	30 хв
+30 s	30 с
+4 h	4 год
+4, 5 or 6 digits?	4, 5 чи 6 цифр?
+5 min	5 хв
+8 h	8 год
+< %s >	< %s >
+A file for a PC, in x7game/logs	Файл для ПК, у x7game/logs
+A game is already running (started from the USB shell?)	Гра вже запущена (запущено з оболонки USB?)
+A readout in the corner, in ms	Показник у кутку, у мс
+A root shell on the USB cable	Оболонка root через кабель USB
+A: hop. Every hop uses some battery.	A: стрибок. Кожен стрибок трохи витрачає заряд.
+About handheld	Про консоль
+Accent color	Акцентний колір
+Accent color, handheld color	Акцентний колір, колір консолі
+Active %s	Активно %s
+All systems	Усі системи
+Allow selected	Дозволити вибране
+Allowed	Дозволено
+Allowed apps	Дозволені програми
+Allowed games	Дозволені ігри
+Allowed systems	Дозволені системи
+ALPHABETIC	ЗА АЛФАВІТОМ
+AM	AM
+AM/PM	AM/PM
+An emulator is running: RetroArch settings not reset	Запущено емулятор: налаштування RetroArch не скинуто
+App	Програма
+Applications	Програми
+Apps	Програми
+Architecture	Архітектура
+Ask a parent to unlock	Попросіть батьків розблокувати
+At %d%%	При %d%%
+Attribution	Атрибуція
+Auto	Авто
+Auto-dim	Автозатемнення
+Auto-sleep	Автосон
+Automatic colors for %s: < %s >	Автокольори для %s: < %s >
+Automatic colors from the pictures	Автокольори із зображень
+Automatic colors, reset	Автокольори, скидання
+BACK	НАЗАД
+Back	Назад
+Battery	Акумулятор
+Battery low	Низький заряд
+Battery low: %d%%	Низький заряд: %d%%
+Battery percentage	Заряд у відсотках
+Bell	Дзвіночок
+Best: %d	Рекорд: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Файли BIOS - це стартові програми самих консолей. Деяким емуляторам вони потрібні, щоб запускати ігри цих систем, тому їхнє видалення може завадити запуску таких ігор. Вони в X7DATA/bios.
+Black	Чорний
+Block	Блок
+Block selected	Заблокувати вибране
+Blocked apps	Заблоковані програми
+Blocked games	Заблоковані ігри
+Blocked systems	Заблоковані системи
+Blue	Синій
+Blue light care	Захист від синього світла
+Bonk	Бонк
+Books	Книги
+Boot and shutdown text	Текст при запуску та вимкненні
+Bug report saved: %s	Звіт про помилку збережено: %s
+Build number	Номер збірки
+Button sounds and their volume	Звуки кнопок та їхня гучність
+Buttons	Кнопки
+Cache cleared: %s freed	Кеш очищено: звільнено %s
+CANCEL	СКАСУВАТИ
+Cancel	Скасувати
+Carousel	Карусель
+Cartridge	Картридж
+Cartridge Colors	Кольори картриджа
+Cartridge colors	Кольори картриджа
+Cartridge colors reset	Кольори картриджа скинуто
+Cartridges	Картриджі
+Catch the lightning bolts to charge up.	Ловіть блискавки, щоб зарядитися.
+CATEGORY	КАТЕГОРІЯ
+CHANGE	ЗМІНИТИ
+Change cartridge color	Змінити колір картриджа
+Change PIN	Змінити PIN
+Change tab	Зміна вкладки
+Charge cycles	Цикли заряду
+Charge Hop	Charge Hop
+Charger	Зарядний пристрій
+Charging	Заряджається
+Charging · about %s to full	Заряджається · приблизно %s до повного
+Cheat files go here:	Файли читів лежать тут:
+Cheats	Чити
+Check and repair it now? It takes about a minute on a big card.	Перевірити та відновити зараз? На великій картці це займе близько хвилини.
+Checking the card...	Перевірка картки...
+Checking the card... %d%%	Перевірка картки... %d%%
+Child mode	Дитячий режим
+Child mode - enter PIN to leave	Дитячий режим - введіть PIN, щоб вийти
+Child mode hides it. Nothing is deleted from the card.	Дитячий режим це приховує. З картки нічого не видаляється.
+Child mode is turned off too, and the console no longer locks at start-up.	Дитячий режим теж вимкнеться, і консоль більше не блокуватиметься при запуску.
+Child mode saves deleted: %s freed	Дитячі збереження видалено: звільнено %s
+Chime	Дзвін
+Chip	Фішка
+Circle	Коло
+Clack	Клац
+Clear	Очистити
+Clear the cache	Очистити кеш
+Clear the cache?	Очистити кеш?
+Click	Клік
+Clock speed	Тактова частота
+CLOSE	ЗАКРИТИ
+Clunk	Бряк
+Coin	Монета
+Collect	Збір
+Color depth	Глибина кольору
+Color profiles	Профілі кольору
+Colors	Кольори
+Coming soon	Скоро
+CONFIRM	ПІДТВЕРДИТИ
+CONTINUE	ДАЛІ
+Continue	Продовжити
+Continuing where you left off	Продовжуємо з того самого місця
+Controller daemon	Служба контролера
+Controls	Керування
+Copy each game into the folder for its system on the SD card.	Скопіюйте кожну гру в теку її системи на SD-картці.
+Copy these files into %s on the card:	Скопіюйте ці файли в %s на картці:
+Cores	Ядра
+Could not clear everything: %s freed	Не вдалося очистити все: звільнено %s
+Could not create the bug report	Не вдалося створити звіт про помилку
+Could not delete %s	Не вдалося видалити %s
+Could not delete every child mode save: %s freed	Не вдалося видалити всі дитячі збереження: звільнено %s
+Could not delete every old save state: %s freed	Не вдалося видалити всі старі збережені стани: звільнено %s
+Could not delete every save state: %s freed	Не вдалося видалити всі збережені стани: звільнено %s
+Could not delete every save: %s freed	Не вдалося видалити всі збереження: звільнено %s
+Could not delete everything of %s	Не вдалося видалити все для %s
+Could not delete the game.	Не вдалося видалити гру.
+Could not reset the cartridge colors	Не вдалося скинути кольори картриджа
+Could not reset the RetroArch settings	Не вдалося скинути налаштування RetroArch
+Could not reset the RetroArch settings (error %d)	Не вдалося скинути налаштування RetroArch (помилка %d)
+Could not save (quick save)	Не вдалося зберегти (швидке збереження)
+Could not save the name	Не вдалося зберегти назву
+Could not save the name.	Не вдалося зберегти назву.
+Could not save the name: the card refused the write.	Не вдалося зберегти назву: картка відмовила в записі.
+Could not save the setting	Не вдалося зберегти налаштування
+Could not save the setting.	Не вдалося зберегти налаштування.
+Could not save to slot %d	Не вдалося зберегти в слот %d
+Could not set the clock	Не вдалося встановити годинник
+Could not start the app.	Не вдалося запустити програму.
+Could not start the emulator.	Не вдалося запустити емулятор.
+Could not start the port.	Не вдалося запустити порт.
+Counting...	Підрахунок...
+CPU	Процесор
+Crack	Тріск
+Crash!	Аварія!
+Create bug report	Створити звіт про помилку
+Creating the report...	Створення звіту...
+Cross	Хрест
+Customization	Налаштування вигляду
+Damaged port	Пошкоджений порт
+Dark mode	Темна тема
+Dark mode, sleep, brightness	Темна тема, сон, яскравість
+Date	Дата
+Date set	Дату встановлено
+Day	День
+DEFAULT ORDER	ТИПОВИЙ ПОРЯДОК
+DELETE	ВИДАЛИТИ
+Delete	Видалити
+Delete %s?	Видалити %s?
+Delete all child mode saves	Видалити всі дитячі збереження
+Delete all child mode saves?	Видалити всі дитячі збереження?
+Delete its save states	Видалити її збережені стани
+Delete its save states?	Видалити її збережені стани?
+Delete its saves	Видалити її збереження
+Delete its saves?	Видалити її збереження?
+Delete old save states	Видалити старі збережені стани
+Delete old save states?	Видалити старі збережені стани?
+Delete the game, its saves and states?	Видалити гру, її збереження та стани?
+Delete the game, keep its saves	Видалити гру, лишити збереження
+Delete the game, saves and states	Видалити гру, збереження та стани
+Delete the security files in X7GAME/x7game on a PC.	Видаліть файли безпеки в X7GAME/x7game на комп'ютері.
+Delete this file	Видалити цей файл
+Delete this file?	Видалити цей файл?
+Delete this game?	Видалити цю гру?
+Delete?	Видалити?
+Deleted %s	%s видалено
+Deleted %s (gamelist.xml not updated)	%s видалено (gamelist.xml не оновлено)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	%s видалено (gamelist.xml не оновлено), але не всі збереження вдалося видалити: звільнено %s
+Deleted %s, but not every save could be deleted: %s freed	%s видалено, але не всі збереження вдалося видалити: звільнено %s
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s, її збереження та стани видалено (gamelist.xml не оновлено): звільнено %s
+Deleted %s, its saves and states: %s freed	%s, її збереження та стани видалено: звільнено %s
+Deleted %s: %s freed	%s видалено: звільнено %s
+Deleting...	Видалення...
+Developer	Розробник
+Developer options	Для розробників
+Developer options are off	Для розробників вимкнено
+Device facts	Характеристики пристрою
+Device lock, child mode	Блокування пристрою, дитячий режим
+Device name	Назва пристрою
+Dial	Коліщатко
+Discharging	Розряджається
+Discharging · about %s left	Розряджається · приблизно %s лишилося
+Display	Екран
+DONE	ГОТОВО
+Done	Готово
+Downloads	Завантаження
+Drop	Падіння
+Empty	Порожньо
+Emulator: %s	Емулятор: %s
+Emulator: < %s >	Емулятор: < %s >
+Emulator: < System default (%s) >	Емулятор: < Типовий для системи (%s) >
+End of a list	Кінець списку
+Enter it again	Введіть ще раз
+Enter PIN	Введіть PIN
+Enter the PIN to start a new day	Введіть PIN, щоб почати новий день
+Entries the scraper marked as not a game	Записи, які скрейпер позначив не як ігри
+Estimated battery use	Орієнтовна витрата акумулятора
+Estimated over the last 24 hours switched on	Оцінка за останні 24 год роботи
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	Видаляються всі файли в X7DATA/saves-child: %d файл, %s (дитячі збереження, збережені стани та знімки екрана). Тека лишиться; теки в ній зникнуть, коли спорожніють. Збереження поза дитячим режимом лишаться. Це не можна скасувати. | Видаляються всі файли в X7DATA/saves-child: %d файли, %s (дитячі збереження, збережені стани та знімки екрана). Тека лишиться; теки в ній зникнуть, коли спорожніють. Збереження поза дитячим режимом лишаться. Це не можна скасувати. | Видаляються всі файли в X7DATA/saves-child: %d файлів, %s (дитячі збереження, збережені стани та знімки екрана). Тека лишиться; теки в ній зникнуть, коли спорожніють. Збереження поза дитячим режимом лишаться. Це не можна скасувати.
+Everything except what is blocked	Все, крім заблокованого
+Everything moves as designed	Усе рухається як задумано
+Exit App	Вийти з програми
+Exit Game	Вийти з гри
+fast forward	прискорення
+FASTER	ШВИДШЕ
+File cache	Файловий кеш
+File folder	Тека з файлами
+File name	Назва файла
+File: %s	Файл: %s
+Files not matched to a game	Файли без відповідної гри
+First, set the date	Спершу встановіть дату
+Flick	Свист
+Flip	Тумблер
+FN (tap)	FN (дотик)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + вліво / вправо
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Folder: %s	Тека: %s
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Для кожної гри залишаються %d останніх збережених станів, старіші видаляються: %d файл, %s. Збереження та дитячі збереження лишаться. | Для кожної гри залишаються %d останніх збережених станів, старіші видаляються: %d файли, %s. Збереження та дитячі збереження лишаться. | Для кожної гри залишаються %d останніх збережених станів, старіші видаляються: %d файлів, %s. Збереження та дитячі збереження лишаться.
+Forget the colors picked for single games	Забути кольори, обрані для окремих ігор
+Forgot the PIN?	Забули PIN?
+Free	Вільно
+Free memory	Вільне ОЗУ
+Free up space	Звільнити місце
+frees %s	звільнить %s
+Fully charged	Повністю заряджено
+Game files	Файли ігор
+Game info	Інформація про гру
+Game over	Кінець гри
+gamelist.xml is damaged: rename not saved	gamelist.xml пошкоджено: перейменування не збережено
+gamelist.xml is too big to edit	gamelist.xml завеликий для редагування
+Games	Ігри
+Games View	Вид ігор
+Games view	Вид ігор
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	Ігри, збереження, збережені стани, знімки екрана та власні налаштування емуляторів не змінюються.
+GB	ГБ
+Genre	Жанр
+Given back when a game needs it	Звільняється, коли він потрібен грі
+Gold	Золотий
+Graph	Графік
+Graphite	Графіт
+Green	Зелений
+Handheld color	Колір консолі
+Hardware monitor	Монітор обладнання
+Hidden	Приховано
+Hide Games	Приховування ігор
+Hide non-games	Приховувати не-ігри
+Hide unscraped files	Приховувати нерозпізнані файли
+Hit	Стусан
+Hooray! You are now a developer	Ура! Тепер ви розробник
+HOP	СТРИБОК
+Hour	Година
+I want to play a game!	Я хочу пограти!
+In scraped systems, files the scraper didn't find	У системах після скрейпера - файли, які він не знайшов
+In standby %s	В очікуванні %s
+Jack	Штекер
+Jump	Стрибок
+KB	КБ
+KEEP	ЗАЛИШИТИ
+Kernel	Ядро
+Kernel version	Версія ядра
+Key	Клавіша
+KEYBOARD	КЛАВІАТУРА
+Knock	Стук
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	Мови
+Languages, buttons, time	Мови, кнопки, час
+Last 24 hours switched on	Останні 24 год роботи
+Last full charge %s	Остання повна зарядка %s
+Last game: %s	Остання гра: %s
+Last in standby	Останнє очікування
+Last used	Останнє використання
+Latch	Засувка
+Left and Right pick a field, Up and Down change it	Ліворуч і праворуч вибирають поле, вгору та вниз змінюють його
+Legal	Правова інформація
+Libretro port	Порт для libretro
+Lift	Підйом
+Light mode	Світла тема
+List	Список
+Load	Завантажити
+load state	завантажити стан
+Loading games...	Завантаження ігор...
+Lock at start-up	Блокувати при запуску
+Low-battery warning	Попередження про розряд
+Max	Максимум
+MB	МБ
+Memory	ОЗУ
+Mild	Помірне
+Minute	Хвилина
+Model	Модель
+Month	Місяць
+MOVE	ПЕРЕЙТИ
+Move	Переміщення
+Music	Музика
+Name	Назва
+name too long	назва надто довга
+Native Menu	Власне меню
+Native port	Нативний порт
+Navigation	Навігація
+Needs game files	Потрібні файли ігор
+Never	Ніколи
+New best!	Новий рекорд!
+New day	Новий день
+No	Ні
+No animation	Без анімації
+No apps yet	Програм поки немає
+No battery history yet	Історії поки немає
+No books on the card	На картці немає книг
+No button pressed: standby comes soon.	Кнопки не натискалися: скоро режим очікування.
+No button pressed: the console switches off soon.	Кнопки не натискалися: консоль скоро вимкнеться.
+No cheats for this game	Для цієї гри немає читів
+No child mode saves on the card	На картці немає дитячих збережень
+No description	Немає опису
+No estimate yet	Оцінки поки немає
+No full charge yet	Повної зарядки ще не було
+No games found	Ігор не знайдено
+No games on the card	На картці немає ігор
+No games yet	Ігор поки немає
+No music on the card	На картці немає музики
+No need, you are already a developer	Не потрібно, ви вже розробник
+No other files on the card	На картці немає інших файлів
+No photos or screenshots on the card	На картці немає фото та знімків екрана
+No preview	Немає перегляду
+No saves on the card	На картці немає збережень
+No systems with games	Немає систем з іграми
+No videos on the card	На картці немає відео
+Non-games, unscraped files	Не-ігри, нерозпізнані файли
+Not a port for this console	Порт не для цієї консолі
+Not accounted for: %s	Не враховано: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Не враховано: %s. Останнє сканування не завершилося або не змогло прочитати деякі файли, тому це місце не належить жодній категорії.
+Not available	Недоступно
+Not available in child mode	Недоступно в дитячому режимі
+Not available yet	Поки недоступно
+NOT NOW	НЕ ЗАРАЗ
+Not on the card	Немає на картці
+Not plugged in	Не підключено
+Not right now!	Не зараз!
+Not set	Не встановлено
+Not supported on this console	Не підтримується на цій консолі
+Notch	Зубчик
+Nothing here	Тут нічого немає
+Nothing is allowed yet - add systems or games below	Поки нічого не дозволено - додайте системи або ігри нижче
+nothing to clear	немає чого очищати
+nothing to delete	немає чого видаляти
+Now	Зараз
+now	зараз
+Now set the time	Тепер встановіть час
+of %s · %s free	з %s · вільно %s
+of the %s allowance played	з %s ігрового часу
+Off	Вимк.
+OK	OK
+Ok! Fine!	Гаразд! Добре!
+On	Увімк.
+On battery	Від акумулятора
+Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	З X7DATA видаляються лише файл гри, її CD-доріжки та зображення; тека та інші ігри в ній лишаться.
+Only time in games and apps counts	Зараховується лише час в іграх і програмах
+Only what is allowed	Лише дозволене
+OPEN	ВІДКРИТИ
+Open	Відкрити
+Open, confirm	Відкриття, підтвердження
+OPTIONS	ПАРАМЕТРИ
+Options	Параметри
+Orange	Помаранчевий
+Original	Оригінал
+Other	Інше
+Other apps	Інші програми
+Overwrite slot %d?	Перезаписати слот %d?
+Ow! What was that for?	Ой! За що?
+Pad	Подушечка
+Pages open and models switch instantly	Сторінки відкриваються, і моделі змінюються миттєво
+pause	пауза
+Per system	За системами
+Photos	Фото
+Pictures, lists and tracks no game names	Зображення, списки та доріжки, які жодна гра не називає
+PID %d	PID %d
+PIN	PIN
+PIN, %d digits	PIN, %d цифра | PIN, %d цифри | PIN, %d цифр
+Pink	Рожевий
+PLAY	ГРАТИ
+Play a random game from your library	Зіграти випадкову гру з бібліотеки
+Play time	Ігровий час
+Play time is over for today	Ігровий час на сьогодні скінчився
+Players	Гравці
+Plugged in	Підключено
+PM	PM
+Pop	Поп
+Ports	Порти
+POWER puts it to sleep; hold POWER to switch off	POWER - режим очікування; утримуйте POWER, щоб вимкнути
+Preparing memory, the game starts in a few seconds...	Підготовка ОЗУ, гра почнеться за кілька секунд...
+Press	Натискання
+Press A to hop	Натисніть A, щоб стрибнути
+Press A to start	Натисніть A, щоб почати
+Press any button	Натисніть будь-яку кнопку
+Processes	Процеси
+protected	захищено
+Publisher	Видавець
+PUNCH	УДАР
+Punch	Удар
+Purple	Фіолетовий
+Quick save	Швидке збереження
+quit the game	вийти з гри
+R36S	R36S
+R36SX (plain boot files)	R36SX (прості завантажувальні файли)
+R36SX (V2.7 protected boot)	R36SX (захищене завантаження V2.7)
+Rail	Рейка
+Rating	Рейтинг
+Reading mode	Режим читання
+Red	Червоний
+Reduce motion	Зменшити анімацію
+Released	Випуск
+REMOVE	ПРИБРАТИ
+Remove	Прибрати
+Remove PIN	Прибрати PIN
+Remove the PIN?	Прибрати PIN?
+Remove?	Прибрати?
+Rename	Перейменувати
+REPAIR	ВІДНОВИТИ
+reset	скидання
+Reset all settings	Скинути всі налаштування
+Reset all settings?	Скинути всі налаштування?
+Reset cartridge colors	Скинути кольори картриджа
+Reset cartridge colors?	Скинути кольори картриджа?
+Reset RetroArch settings	Скинути налаштування RetroArch
+Reset RetroArch settings?	Скинути налаштування RetroArch?
+Reset, but not everything could be saved	Скинуто, але не все вдалося зберегти
+Resolution	Роздільність
+RESULTS	РЕЗУЛЬТАТИ
+RetroArch menu	Меню RetroArch
+RetroArch settings reset	Налаштування RetroArch скинуто
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	Кеш і журнали RetroArch видаляються: %d файл, %s. За потреби вони створюються знову. Мініатюри, збереження, збережені стани та налаштування лишаться. | Кеш і журнали RetroArch видаляються: %d файли, %s. За потреби вони створюються знову. Мініатюри, збереження, збережені стани та налаштування лишаться. | Кеш і журнали RetroArch видаляються: %d файлів, %s. За потреби вони створюються знову. Мініатюри, збереження, збережені стани та налаштування лишаться.
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Налаштування RetroArch повернуться до заводських: керування, гарячі клавіші та опції меню. Старий файл лишиться як retroarch.cfg.old. Ігри, збереження та опції ядер не змінюються.
+RetroArch: %s	RetroArch: %s
+Retry	Ще раз
+Rocker	Гойдалка
+RSS sizes: shared memory counts in each	Розміри RSS: спільна пам'ять врахована в кожному
+Rubber	Гума
+Rule	Правило
+SAVE	ЗБЕРЕГТИ
+Save	Зберегти
+Save file	Збереження
+Save here	Зберегти тут
+Save state	Збережений стан
+save state	зберегти стан
+Save states	Збережені стани
+Save states deleted: %s freed	Збережені стани видалено: звільнено %s
+Save the battery when it sleeps long	Береже заряд під час довгого очікування
+Saved	Збережено
+Saved (quick save)	Збережено (швидке збереження)
+Saved to slot %d	Збережено в слот %d
+Saves	Збереження
+Saves %s · save states %s	Збереження %s · збережені стани %s
+Saves and save states are kept.	Збереження та збережені стани лишаться.
+Saves deleted: %s freed	Збереження видалено: звільнено %s
+Saves of no game	Збереження без гри
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Збереження без гри: за ID диска, від видалених ігор, файли просто в saves/
+Saves: %u (%s)   Save states: %u (%s)	Збереження: %u (%s)   Збережені стани: %u (%s)
+SCAN AGAIN	СКАНУВАТИ ЗНОВУ
+Scanning for games...	Пошук ігор...
+Score: %d   Best: %d	Очки: %d   Рекорд: %d
+Screen brightness	Яскравість екрана
+screenshot	знімок екрана
+Screenshots and saves that match no game	Знімки екрана та збереження без гри
+SD card	SD-картка
+SD card maker	Виробник SD-картки
+SD card name	Назва SD-картки
+SD card size	Розмір SD-картки
+SEARCH	ПОШУК
+Search %s	Пошук: %s
+Search all games	Шукати всі ігри
+Search this system	Шукати в цій системі
+Seat	Посадка
+Security	Безпека
+Security settings could not be read	Не вдалося прочитати налаштування безпеки
+SELECT	SELECT
+SET	ВСТАНОВИТИ
+Set	Встановити
+Set PIN	Встановити PIN
+Set the date	Встановити дату
+Set the time	Встановити час
+Set, but not saved for the next start	Встановлено, але не збережено для наступного запуску
+Settings	Налаштування
+Settings reset	Налаштування скинуто
+Setup guide	Гід із налаштування
+Share of battery use	Частка витрати акумулятора
+Shell	Корпус
+SHIFT	SHIFT
+Shift	Shift
+Show frame time	Показувати час кадру
+Show the charge in the status bar	Показувати заряд у рядку стану
+Show the system messages while starting and stopping	Показувати системні повідомлення при запуску та вимкненні
+Show time in status bar	Показувати час у рядку стану
+Shutter	Затвор
+Silent while the console's volume is 0	Без звуку, поки гучність консолі 0
+Size	Розмір
+size, resolution	розмір, роздільність
+Size: %.1f MB	Розмір: %.1f МБ
+Size: %lld KB	Розмір: %lld КБ
+Size: ?	Розмір: ?
+Slab %s · page tables %s	Slab %s · таблиці сторінок %s
+Slide	Ковзання
+Slide in	Вставлення
+Slip through the gaps in the cartridge stacks!	Проскакуйте в щілини між стопками картриджів!
+Slot	Слот
+Slot %d	Слот %d
+slot 0	слот 0
+Smoke	Димчастий
+Snap	Цок
+SNES purple	Фіолетовий SNES
+SORT	СОРТУВАННЯ
+Sound	Звук
+SPACE	ПРОБІЛ
+Space	Пробіл
+Spin	Кручення
+Spring	Пружина
+Square	Квадрат
+Standby	Очікування
+START	START
+Start from all systems, then remove	Почати з усіх систем, потім прибрати
+state slot - / +	слот стану - / +
+Status	Стан
+Step 1 of 2	Крок 1 із 2
+Step 2 of 2	Крок 2 із 2
+Still no games on the card	На картці досі немає ігор
+Stop	Стоп
+Storage	Сховище
+Switch	Перемикач
+Switch off after standby	Вимикати після очікування
+System	Система
+System profiles	Профілі системи
+System: %s	Система: %s
+Systems	Системи
+Systems view	Вид систем
+Systems view, Games view	Вид систем, вид ігор
+Teal	Бірюзовий
+TF card	TF-картка
+That name cannot be used	Цю назву використати не можна
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	Програма аварійно завершилася (сигнал %d). Журнал: /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	Програма зупинилася з помилкою %d. Журнал: /share/system/logs/last-game.log
+The card could not be read.	Не вдалося прочитати картку.
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Кольори, обрані для окремих ігор, буде забуто: ці ігри показуватимуть те, що дає їм налаштування "Кольори картриджа".
+The data partition (X7DATA) is not ready.	Розділ даних (X7DATA) не готовий.
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Емулятор аварійно завершився (сигнал %d). Журнал: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Емулятор зупинився з помилкою %d. Журнал: /share/system/logs/last-game.log
+The folder "%s" and everything in it are removed from X7DATA.	Теку "%s" і все в ній буде видалено з X7DATA.
+The game can't take commands yet.	Гра поки не приймає команд.
+The game can't take commands: cheats unchanged.	Гра не приймає команд: чити не змінено.
+The game file and its picture are removed from X7DATA.	З X7DATA видаляються файл гри та її зображення.
+The memory page could not be drawn.	Не вдалося показати сторінку ОЗУ.
+The memory use could not be read.	Не вдалося прочитати використання ОЗУ.
+The most it used, in %s	Пік використання, у %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	Порт аварійно завершився (сигнал %d). Журнал: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	Порт зупинився з помилкою %d. Журнал: /share/system/logs/last-game.log
+The R36S in About	R36S у розділі "Про консоль"
+The setting itself, the emulators and the games stay.	Саме налаштування, емулятори та ігри лишаться.
+The storage page could not be drawn.	Не вдалося показати сторінку сховища.
+The two PINs did not match	Два PIN не збігаються
+There are no games in your library yet.	У вашій бібліотеці поки немає ігор.
+Third party licenses	Ліцензії третіх сторін
+This app may not open that folder	Цій програмі не можна відкривати цю теку
+This arcade game needs another emulator; see last-game.log.	Цій аркадній грі потрібен інший емулятор; див. last-game.log.
+this menu	це меню
+This PC	Цей комп'ютер
+This port needs a newer X7 Game system.	Цьому порту потрібна новіша система X7 Game.
+This puts these back to what they were when the console was new:	Це поверне їх до стану, в якому вони були в нової консолі:
+Thump	Бам
+Time	Час
+Time & date	Час і дата
+Time in standby	Час в очікуванні
+Time on battery	Час від акумулятора
+Time set	Час встановлено
+Time's up	Час вийшов
+To leave child mode, press SELECT on the Games page and enter your PIN.	Щоб вийти з дитячого режиму, натисніть SELECT на сторінці "Ігри" і введіть свій PIN.
+TOGGLE	ПЕРЕКЛЮЧИТИ
+Too many games to list in %s	Забагато ігор, щоб перелічити в %s
+Too short (at least %d)	Занадто коротко (щонайменше %d)
+Transparent black	Прозорий чорний
+Transparent blue	Прозорий синій
+Transparent green	Прозорий зелений
+Transparent orange	Прозорий помаранчевий
+Transparent purple	Прозорий фіолетовий
+Transparent red	Прозорий червоний
+Triangle	Трикутник
+tries left: %d	лишилося спроб: %d
+Try again in %d:%02d	Спробуйте через %d:%02d
+Turn off developer options	Вимкнути "Для розробників"
+Turn on	Увімкнути
+Turn on child mode?	Увімкнути дитячий режим?
+Turns the console off	Вимикає консоль
+Twang	Дзинь
+TYPE	ВВІД
+Type	Тип
+Type a name	Введіть назву
+UI sounds	Звуки інтерфейсу
+unknown	невідомо
+Unplugged	Від'єднано
+Up time	Час роботи
+USB debug shell	Налагоджувальна оболонка USB
+Use standby	Використовувати очікування
+Video	Відео
+VIEW	ВИД
+View power management	Керування живленням
+Visible	Видно
+Warn before the battery runs out	Попереджати до розряду
+Which systems have them	Які системи їх мають
+White	Білий
+Wind-down	Затухання
+X7 Game	X7 Game
+X7 Game menus	Меню X7 Game
+X7 Game version	Версія X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Власні файли X7 Game: налаштування, конфігурації емуляторів, журнали та кеші в X7DATA/system, а також місце, яке файлова система картки лиша собі. Щоб звільнити тут місце, використайте "Очистити кеш" в опціях сторінки "Сховище" (X).
+X7DATA (SD card)	X7DATA (SD-картка)
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (ваші ігри та збереження) минулого разу не було закрито коректно - наприклад, сів акумулятор або консоль зависла. Він може бути пошкоджений, і тоді ігри можуть не зберігатися.
+X7DATA free	X7DATA вільно
+X7DATA is almost full: games may not save.	X7DATA майже заповнений: ігри можуть не зберігатися.
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA лише для читання: ігри не зберігатимуться. Перевірте картку на ПК.
+X7DATA still has problems: check the card on a PC.	У X7DATA досі є проблеми: перевірте картку на ПК.
+X7DATA total	X7DATA всього
+X7DATA used	X7DATA зайнято
+Year	Рік
+Yellow	Жовтий
+Yes	Так
+You are now %d steps away from being a developer	До статусу розробника лишився %d крок | До статусу розробника лишилося %d кроки | До статусу розробника лишилося %d кроків

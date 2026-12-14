@@ -69,10 +69,10 @@ the most.
 
 1. **Customizability.** Light or dark mode, a carousel or list view, and a
    choice of accent colors.
-2. **10 languages.** English, Arabic (with full right-to-left support),
-   Chinese (Simplified), French, German, Italian, Japanese, Portuguese
-   (Brazil), Russian and Spanish. More languages are coming soon, including
-   Montenegrin and Moldovan. All languages except English are machine
+2. **16 languages.** English, Arabic (with full right-to-left support),
+   Chinese (Simplified), French, German, Indonesian, Italian, Japanese,
+   Montenegrin, Portuguese (Brazil), Russian, Spanish, Tagalog, Thai,
+   Ukrainian and Vietnamese. All languages except English are machine
    translated and may not be accurate or native sounding.
 3. **TreeFrogUI ports.** Play ports made for TreeFrogUI (a modified stock OS
    for this device), including Bad Onion, ClassiCube, Minecraft PE, Gweled

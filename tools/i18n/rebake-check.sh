@@ -2,14 +2,15 @@
 # rebake-check.sh <font dir> <work dir>: bake the committed glyph tables
 # again from the pinned fonts (tools/i18n/fonts.txt, fetched with
 # fetch-fonts.sh) and compare them byte for byte: NotoSansSC.x7f,
-# NotoSansJP.x7f, NotoSansArabic.x7f (assets/i18n/fonts) and font_roboto.h
-# (the frontend). A translation that adds a character to zh-CN, ja or ar
-# needs its table baked again (docs/I18N.md): this says which.
+# NotoSansJP.x7f, NotoSansArabic.x7f, NotoSansThai.x7f (assets/i18n/fonts)
+# and font_roboto.h (the frontend). A translation that adds a character to
+# zh-CN, ja, ar or th needs its table baked again (docs/I18N.md): this
+# says which.
 #
 # The pixels depend on FreeType: the tables were baked with Pillow 10.2.0
 # and FreeType 2.13.2 (Ubuntu 24.04's python3-pil). With another FreeType
 # the comparison means nothing; exit 2 (and say so) then. Exit 1 when a
-# table differs or a font is missing, 0 when all four match.
+# table differs or a font is missing, 0 when all five match.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -52,7 +53,8 @@ bake() {
 		rc=1
 	fi
 }
-for f in NotoSansSC.ttf NotoSansJP.ttf NotoSansArabic.ttf Roboto.ttf; do
+for f in NotoSansSC.ttf NotoSansJP.ttf NotoSansArabic.ttf NotoSansThai.ttf \
+	 Roboto.ttf; do
 	[ -f "$FONTS/$f" ] || { echo "FAIL: no $FONTS/$f (tools/i18n/fetch-fonts.sh)"; exit 1; }
 done
 bake NotoSansSC.x7f "$I18N/fonts/NotoSansSC.x7f" \
@@ -67,6 +69,10 @@ bake NotoSansArabic.x7f "$I18N/fonts/NotoSansArabic.x7f" \
 	python3 -B "$HERE/mkfont_cjk.py" --font "$FONTS/NotoSansArabic.ttf" \
 	--translations "$I18N" --langs ar --arabic \
 	--out "$W/NotoSansArabic.x7f.out"
+bake NotoSansThai.x7f "$I18N/fonts/NotoSansThai.x7f" \
+	python3 -B "$HERE/mkfont_cjk.py" --font "$FONTS/NotoSansThai.ttf" \
+	--basic --raised --cps 0x0E01-0x0E5B \
+	--out "$W/NotoSansThai.x7f.out"
 bake font_roboto.h "$SRC/font_roboto.h" \
 	python3 -B "$REPO/tools/frontend/mkfont.py" "$FONTS/Roboto.ttf" \
 	"$W/font_roboto.h.out"

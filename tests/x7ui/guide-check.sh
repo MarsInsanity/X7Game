@@ -135,7 +135,8 @@ if make -s -C "$MK" I18N_DIR="$REPO/assets/i18n" \
 		 share/x7ui/licenses/OFL-Roboto.txt \
 		 share/x7ui/licenses/OFL-NotoSansSC.txt \
 		 share/x7ui/licenses/OFL-NotoSansJP.txt \
-		 share/x7ui/licenses/OFL-NotoSansArabic.txt; do
+		 share/x7ui/licenses/OFL-NotoSansArabic.txt \
+		 share/x7ui/licenses/OFL-NotoSansThai.txt; do
 		[ -f "$S/usr/$f" ] || bad "install-sdk put no usr/$f"
 	done
 	cmp -s "$S/usr/share/x7ui/licenses/GPL-3.0.txt" "$REPO/LICENSE" &&
@@ -149,7 +150,8 @@ if make -s -C "$MK" I18N_DIR="$REPO/assets/i18n" \
 		for f in app.conf bin/hello-c source/main.c source/Makefile \
 			 LICENSES/GPL-3.0.txt LICENSES/OFL-Roboto.txt \
 			 LICENSES/OFL-NotoSansSC.txt LICENSES/OFL-NotoSansJP.txt \
-			 LICENSES/OFL-NotoSansArabic.txt; do
+			 LICENSES/OFL-NotoSansArabic.txt \
+			 LICENSES/OFL-NotoSansThai.txt; do
 			[ -f "$G/hello-c/dist/hello-c/$f" ] ||
 				bad "hello-c's dist folder has no $f"
 		done

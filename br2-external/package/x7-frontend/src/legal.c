@@ -128,6 +128,9 @@ static const struct para licenses[] = {
 	{ P_BULLET, "Noto Sans Arabic, Copyright 2022 The Noto Project "
 		    "Authors (https://github.com/notofonts/arabic), SIL Open "
 		    "Font License 1.1: the Arabic characters." },
+	{ P_BULLET, "Noto Sans Thai, Copyright 2022 The Noto Project "
+		    "Authors (https://github.com/notofonts/thai), SIL Open "
+		    "Font License 1.1: the Thai characters." },
 	{ P_BULLET, "stb_image 2.34 by Sean Barrett and contributors "
 		    "(github.com/nothings/stb, commit 6b5799b), MIT or public "
 		    "domain (Unlicense): reads the pictures of the Storage "
@@ -157,6 +160,11 @@ static const struct para attribution[] = {
 		  "Font License 1.1. The frontend carries a part of it as "
 		  "pre-rendered glyphs: the letters of Arabic in their "
 		  "joined forms and Arabic punctuation." },
+	{ P_BODY, "Noto Sans Thai, Copyright 2022 The Noto Project Authors "
+		  "(https://github.com/notofonts/thai), SIL Open Font License "
+		  "1.1. The frontend carries a part of it as pre-rendered "
+		  "glyphs: the Thai letters, vowels, tone marks and "
+		  "punctuation." },
 	{ P_HEAD, "Hardware research (no code copied)" },
 	{ P_BULLET, "TreeFrogUI (frontend CC BY-NC-SA 4.0, other parts "
 		    "under their own licences): the R36SX card format, the "
@@ -196,6 +204,8 @@ static const struct {
 	{ "OFL-NotoSansJP.txt", "Noto Sans JP: the SIL Open Font License 1.1" },
 	{ "OFL-NotoSansArabic.txt",
 	  "Noto Sans Arabic: the SIL Open Font License 1.1" },
+	{ "OFL-NotoSansThai.txt",
+	  "Noto Sans Thai: the SIL Open Font License 1.1" },
 };
 #define NOFL	((int)(sizeof(ofl) / sizeof(ofl[0])))
 
@@ -296,7 +306,7 @@ static int add_ofl(struct para *ps, int n, int k)
 
 /* ------------------------------------------------------- the wrapping */
 
-#define LINES_MAX	600	/* the summary and three licence texts */
+#define LINES_MAX	600	/* the summary and the five licence texts */
 #define TEXT_X		20
 #define BULLET_X	34	/* the text of a bullet */
 #define TEXT_W		590	/* the room for a line of body text */

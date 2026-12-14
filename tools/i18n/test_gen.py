@@ -13,6 +13,7 @@ allowed. Exit 1 when anything is wrong.
 import contextlib
 import io
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -46,7 +47,7 @@ def built(lang, key, val, extra=None):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             gen.build(d, out)
         text = open(out, encoding='ascii').read()
-        table = text.split('i18n_%s[' % lang.replace('-', '_'), 1)[1]
+        table = text.split('i18n_tbl_%s[' % lang.replace('-', '_'), 1)[1]
         table = table.split('};', 1)[0]
         return gen.cstr(key) in table, err.getvalue()
     finally:
@@ -83,6 +84,26 @@ def main():
     kept, _ = built('de', 'Slot %d', 'Platz %d', bom)
     print('%s: a BOM at the start is allowed' % ('ok' if kept else 'FAIL'))
     fails += not kept
+
+    # the generated tables' names never take a function's: the id "id"
+    # would make a table i18n_id, which i18n.h declares (i18n.c defines)
+    d = tempfile.mkdtemp()
+    try:
+        out = os.path.join(d, 'x.h')
+        with contextlib.redirect_stderr(io.StringIO()):
+            gen.build(os.path.join(HERE, '..', '..', 'assets', 'i18n'), out)
+        text = open(out, encoding='ascii').read()
+        hdr = open(os.path.join(HERE, '..', '..', 'br2-external', 'package',
+                                'x7-frontend', 'src', 'i18n.h'),
+                   encoding='utf-8').read()
+        names = re.findall(r'\b(i18n_[a-z0-9_]+)\s*\(', hdr)
+        clash = sorted(n for n in names if re.search(r'\b%s\[' % n, text))
+        ok = not clash
+        print('%s: the tables take no function\'s name (%s)'
+              % ('ok' if ok else 'FAIL', ', '.join(clash) or 'none'))
+        fails += not ok
+    finally:
+        shutil.rmtree(d)
     print('test_gen: %s' % ('PASS' if not fails else 'FAIL (%d)' % fails))
     return 1 if fails else 0
 

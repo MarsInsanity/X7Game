@@ -596,7 +596,8 @@ x7ui's canvas.
   text to ship, in its sysroot's `usr/share/x7ui/licenses/`
   (`~/x7game-sdk/mipsel-buildroot-linux-gnu/sysroot/usr/share/x7ui/licenses/` when
   unpacked as below): `GPL-3.0.txt`, `OFL-Roboto.txt`, `OFL-NotoSansSC.txt`,
-  `OFL-NotoSansJP.txt` and `OFL-NotoSansArabic.txt`. Copy all five into the app's
+  `OFL-NotoSansJP.txt`, `OFL-NotoSansArabic.txt` and `OFL-NotoSansThai.txt`.
+  Copy all six into the app's
   folder (the sample's
   `make dist` does it).
 

@@ -8,8 +8,9 @@ language, and a safe merge of the reviewer's corrections into the TSV.
     python3 tools/i18n/review.py --merge LANG CORRECTIONS.tsv
                                  [--into FILE] [--dry-run]
 
-LANG is one of the eight draft languages (pt-BR, zh-CN, ru, de, it, fr,
-es, ja; English is the source, not a draft).  Python 3 standard library
+LANG is one of the fifteen draft languages (pt-BR, zh-CN, ru, de, it, fr,
+es, ja, ar, id, tl, vi, th, cnr, uk; English is the source, not a
+draft).  Python 3 standard library
 only; check.py and gen.py (this directory) are imported for their rules -
 the width logic, the placeholder and plural rules, the build's format
 gate - not copied.

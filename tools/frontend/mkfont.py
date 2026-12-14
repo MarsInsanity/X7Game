@@ -22,9 +22,11 @@ that size, advance in 1/64 px.
 A second, sparse table per size (not 48: the clock's digits; not 75)
 holds what
 the translations need beyond Latin-1: the Cyrillic block U+0400..U+045F
-and a few typographic marks (dashes, curly quotes, the ellipsis, ...),
-those of EXTRA_CPS that Roboto has. Its code points are a sorted array
-beside the glyphs; the Latin-1 tables are unchanged by it.
+(U+0490/U+0491 for Ukrainian), the Vietnamese precomposed letters, the
+Montenegrin Ś ś Ź ź, the Ukrainian apostrophe, and a few typographic
+marks (dashes, curly quotes, the ellipsis, ...), those of EXTRA_CPS that
+Roboto has. Its code points are a sorted array beside the glyphs; the
+Latin-1 tables are unchanged by it.
 """
 import os
 import sys
@@ -41,10 +43,20 @@ EXTRA_SIZES = (12, 15, 16, 20, 24, 25)
 # space; a sparse table of its own (x7_roboto75x), no Latin-1 table
 DIGIT_SIZE = 75
 DIGIT_CPS = [0x20, 0x2C, 0x2E] + list(range(0x30, 0x3A))
-# Cyrillic (Russian and its neighbours), OE ligatures, dashes, quotes,
-# bullet, ellipsis, single guillemets, euro, numero, trade mark
+# Cyrillic (Russian and its neighbours, GHE WITH UPTURN for Ukrainian),
+# Vietnamese's precomposed letters (Ĩ ĩ Ũ ũ and the block U+1EA0..U+1EF9
+# included), the Latin Extended-A letters of Montenegrin (Ć ć Č č Ś ś Ź ź
+# Ž ž, with the Đ đ it shares with Vietnamese and the Turkish Ğ ğ), the
+# Ukrainian apostrophe (MODIFIER LETTER APOSTROPHE), OE ligatures, dashes,
+# quotes, bullet, ellipsis, single guillemets, euro, numero, trade mark
 EXTRA_CPS = (list(range(0x400, 0x460)) +
-             [0x152, 0x153, 0x2013, 0x2014, 0x2018, 0x2019, 0x201A, 0x201C,
+             [0x102, 0x103, 0x106, 0x107, 0x10C, 0x10D, 0x110, 0x111,
+              0x11E, 0x11F, 0x128, 0x129, 0x168, 0x169, 0x1A0, 0x1A1,
+              0x1AF, 0x1B0] +
+             list(range(0x1EA0, 0x1EFA)) +
+             [0x152, 0x153, 0x15A, 0x15B, 0x160, 0x161, 0x179, 0x17A,
+              0x17D, 0x17E, 0x2BC,
+              0x2013, 0x2014, 0x2018, 0x2019, 0x201A, 0x201C,
               0x201D, 0x201E, 0x2022, 0x2026, 0x2039, 0x203A, 0x20AC,
               0x2116, 0x2122])
 
@@ -132,9 +144,11 @@ HEADER = """\
  *
  * Latin-1 (code points 32..255, 127..159 empty) at pixel sizes 12, 15, 16,
  * 20, 24, 25 and 48; 8-bit coverage bitmaps, advances in 1/64 px. Beside
- * each size but 48, a sparse table (x7_roboto<size>x): Cyrillic and a few
- * typographic marks, its code points in cps[]. At 75 only a sparse table
- * (x7_roboto75x): the digits, '.', ',' and the space.
+ * each size but 48, a sparse table (x7_roboto<size>x): Cyrillic, the
+ * Vietnamese precomposed letters, the Latin Extended-A letters of
+ * Montenegrin, the Ukrainian apostrophe and a few typographic marks, its
+ * code points in cps[]. At 75 only a sparse table (x7_roboto75x): the
+ * digits, '.', ',' and the space.
  */
 
 #ifndef X7_FONT_ROBOTO_H

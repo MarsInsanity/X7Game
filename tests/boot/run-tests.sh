@@ -176,6 +176,23 @@ int main(int argc, char **argv)
 		}
 		return 0;
 	}
+	if (strcmp(m, "app") == 0) {
+		/* a user app started from the USB shell: x7-launch's
+		 * own_session() wrote this process's pid to x7-app.pid before
+		 * exec'ing the entry. It leaves a marker only on SIGTERM, so a
+		 * test can tell that signal from a later SIGKILL. */
+		const char *mark = getenv("X7TEST_APP_MARK");
+		FILE *f;
+
+		signal(SIGTERM, on_stop);
+		while (!stop)
+			pause();
+		if (mark && (f = fopen(mark, "w")) != NULL) {
+			fputs("sigterm\n", f);
+			fclose(f);
+		}
+		return 0;
+	}
 	if (strcmp(m, "late") == 0) {
 		/* a slow save: the SIGTERM is taken, the work goes on. Long
 		 * enough for a loop without its sleep to finish (it would
@@ -997,6 +1014,31 @@ EOF
 	check "POFF an app the pid file names under /share/apps: gone after the wait" \
 		eval '[ "$(pgrep -fc "$T/share/apps/demo/run.sh")" = 0 ]'
 	pkill -9 -f "$T/share/apps/demo/run.sh" 2> /dev/null
+
+	# The same /share/apps entry, but one that listens for SIGTERM: the
+	# marker proves the signal itself reached the app (the ignorechild
+	# case above only shows that a SIGKILL got it in the end). S90 must
+	# accept that cmdline or it sends nothing at all and no mark appears.
+	poff_env poffappterm
+	mkdir -p "$T/share/apps/demo"
+	cp "$fake" "$T/share/apps/demo/run.sh"
+	X7TEST_POFF="$T" X7TEST_APP_MARK="$T/appterm.mark" \
+		setsid "$T/share/apps/demo/run.sh" app &
+	local c=$!
+	echo "$c" > "$T/run/x7-app.pid"
+	check "POFF the SIGTERM app is running (test setup)" \
+		eval 'kill -0 "$c" 2>/dev/null'
+	local t0 t1
+	t0=$(date +%s)
+	run "$T/initd/S90x7games" stop
+	t1=$(date +%s)
+	check "POFF an app named under /share/apps gets SIGTERM, not just SIGKILL" \
+		test -s "$T/appterm.mark"
+	check "POFF ...and it is gone without a SIGKILL" \
+		eval '[ -z "$(pgrep -f "$T/share/apps/demo/run.sh")" ] && [ ! -s "$T/dev/kmsg" ]'
+	check "POFF ...without waiting out the 5 s" [ $((t1 - t0)) -lt 5 ]
+	kill -9 "$c" 2> /dev/null
+	wait "$c" 2> /dev/null
 
 	# The frontend flushes on its way out - the settings on /share and the
 	# play time on /boot - so it must go while both cards are still there.
