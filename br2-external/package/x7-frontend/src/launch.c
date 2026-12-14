@@ -60,6 +60,7 @@
 #define DATA_REPAIR	"/usr/sbin/x7-datarepair"
 #define STATE_FILE	"/share/system/frontend.state"
 #define RAM_STATE	"/run/x7-ram.state"
+#define USER_APPS_DIR	"/share/apps"
 
 char remember_sys[32];		/* the state file's system */
 char remember_game[128];		/* the state file's game file name */
@@ -158,13 +159,22 @@ static int find_emulators(struct emu_proc *list, int max)
 	return find_named(emu_names, list, max);
 }
 
-/* Is an emulator already running (started from the USB shell with
- * x7-launch)? (x7-browser's game_running()) */
+/* Is an emulator, or a card app's box, already running (started from the
+ * USB shell with x7-launch)? An app holds the screen and the buttons too:
+ * without this, a second start would reach x7-launch and only then be
+ * refused with exit 4. (x7-browser's game_running()) */
 static int game_running(void)
 {
-	struct emu_proc emu[EMU_MAX];
+	struct emu_proc list[EMU_MAX];
+	int i, n = find_emulators(list, EMU_MAX);
 
-	return find_emulators(emu, EMU_MAX) > 0;
+	if (n > 0)
+		return 1;
+	n = find_named(box_names, list, EMU_MAX);
+	for (i = 0; i < n; i++)
+		if (list[i].state != 'Z')
+			return 1;
+	return 0;
 }
 
 /* An orphan is a game whose frontend died: init became its parent (a game
@@ -223,6 +233,91 @@ static int pid_alive(pid_t pid)
 static int group_alive(pid_t pid)
 {
 	return pid > 0 && (kill(-pid, 0) == 0 || errno == EPERM);
+}
+
+/* the first NUL-separated word of a process's cmdline, as x7-launch's
+ * app_running() reads it (a synthetic /proc's line can have a newline) */
+static int cmdline_first(pid_t pid, char *dst, size_t n)
+{
+	char path[600];
+	ssize_t r;
+	int fd;
+
+	dst[0] = 0;
+	if (pid <= 0)
+		return 0;
+	/* a /proc path, not a UI string */
+	/* i18n: no */
+	snprintf(path, sizeof(path), "%s/%d/cmdline", proc_dir(), (int)pid);
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+	r = read(fd, dst, n - 1);
+	close(fd);
+	if (r <= 0) {
+		dst[0] = 0;
+		return 0;
+	}
+	dst[r] = 0;
+	dst[strcspn(dst, "\n")] = 0;
+	return 1;
+}
+
+/* Is a user app running, the same rule x7-launch's app_running() uses
+ * (S90x7games and x7-hwmon read the same pid file): a live box, or a
+ * process of the app's own under /share/apps when it made its own session.
+ * The pid file can outlive a crash and its number can belong to another
+ * process by now, so the cmdline is the last word. */
+int app_running(void)
+{
+	pid_t pid = app_pid();
+	char cmd[256];
+	size_t l;
+
+	if (!pid_alive(pid) || !cmdline_first(pid, cmd, sizeof(cmd)))
+		return 0;
+	l = strlen(cmd);
+	if (l >= 10 && !strcmp(cmd + l - 10, "/x7-sandbox"))
+		return 1;
+	return !strncmp(cmd, USER_APPS_DIR "/", strlen(USER_APPS_DIR "/"));
+}
+
+/* Stop a running app from the Settings page: SIGTERM to its whole group
+ * (its save), then SIGKILL after 3 s if it ignored that. The pid file is
+ * gone either way. 0 when nothing was running. */
+int app_force_stop(void)
+{
+	pid_t pid = app_pid();
+	long long end;
+	char path[600];
+	int stopped = 0;
+
+	if (!pid_alive(pid) && !group_alive(pid))
+		return 0;
+	stopped = 1;
+	kill(-pid, SIGTERM);
+	kill(pid, SIGTERM);
+	kill(-pid, SIGCONT);
+	end = now_ms() + 3000;
+	while (now_ms() < end) {
+		if (!pid_alive(pid) && !group_alive(pid))
+			break;
+#ifdef X7_HEADLESS
+		/* the test build's clock stands still in usleep(): move it
+		 * on like the frame loop does, so a box that ignores the
+		 * SIGTERM reaches the SIGKILL (the script's w<ms> tokens
+		 * count the same 16 ms steps) */
+		vm_now += 16;
+#endif
+		usleep(50000);
+	}
+	if (pid_alive(pid) || group_alive(pid)) {
+		kill(-pid, SIGKILL);
+		kill(pid, SIGKILL);
+	}
+	path_of(path, sizeof(path), "/run/x7-app.pid");
+	unlink(path);
+	return stopped;
 }
 
 /* a box left by a frontend that died: SIGTERM (its save), then SIGCONT (a
@@ -1073,7 +1168,10 @@ static void run_app(void)
 	malloc_trim(0);
 #endif
 	sfx_release();		/* the sound card is the app's now */
-	mem_game_begin(app_name, NULL);	/* the Memory page's "last game" */
+	/* a card app has no emulator: the Memory page says "App", not
+	 * "RetroArch · <id>" (§7 Q13). Built-ins keep NULL = "App" too. */
+	mem_game_begin(app_name,
+		       !strncmp(app_exec, "--userapp ", 10) ? "" : NULL);
 #ifndef X7_HEADLESS
 	fb_release();
 	input_close();

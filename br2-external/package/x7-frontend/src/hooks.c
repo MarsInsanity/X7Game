@@ -29,6 +29,9 @@ void theme_follow(int boot)
 
 void i18n_follow(void)
 {
+	/* a card app's Name.<lang> is picked at the scan, so a language
+	 * change re-reads the manifests (apps.h) */
+	apps_init();
 	toast_drop();
 	force_next_full = 1;
 	ui_seq++;

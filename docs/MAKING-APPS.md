@@ -9,17 +9,17 @@ This guide is for app makers. The design behind it is
 [APP-PLATFORM.md](APP-PLATFORM.md); the sample apps are in
 [`apps-samples/`](../apps-samples/).
 
-**Where things stand.** Some pieces are built and some are still coming. This guide
-says which, everywhere it matters:
+**Where things stand.** Almost everything below is built. The one piece still
+coming is the SDK download; this guide says so where it matters.
 
 | Piece | State |
 |---|---|
 | Starting an app in its box (`x7-launch --userapp`, `x7-sandbox`), the manifest check, the permission grants | built |
 | The dialogs: `x7ui`, `x7ui.sh`, `libx7ui.a` | built |
 | The icon tool `tools/apps/mkicon.py` | built |
-| The Apps tab listing the apps on the card, and starting them | **coming** (today: start an app from the USB shell, section 10) |
-| The permission prompt, Settings > Apps (info, permissions, storage, force stop, uninstall) | **coming** (today: grants are written by hand, section 10) |
-| The FN menu over a card app (Continue, Exit App) | **coming** with the Apps tab |
+| The Apps tab listing the apps on the card, and starting them | built (copy the folder to `X7DATA/apps/`, open the Apps tab, press A; or start it from the USB shell, section 10) |
+| The permission prompt, Settings > Apps (info, permissions, storage, force stop, uninstall) | built (the prompt asks on the first start; Settings > Apps changes its mind afterwards) |
+| The FN menu over a card app (Continue, Exit App) | built |
 | The SDK for compiled apps as a download with each release | **coming** once the release job exists (today: build it with `make sdk`, section 8) |
 
 ---
@@ -109,8 +109,8 @@ What it shows:
 * `Permissions=display,input`: the screen and the buttons. Every app that shows a
   dialog needs both. Without either, every dialog ends at once with exit status 3,
   and the log says which permission is missing.
-* `Icon=icon`: the app's tile shows `icon.x7i` (section 5). The Apps tab draws
-  card apps once it lists them (coming). Until then the icon is optional.
+* `Icon=icon`: the app's tile shows `icon.x7i` (section 5), drawn by the Apps
+  tab. The icon is optional: without one the tile shows the app's first letter.
 
 **Save the files with Unix line endings (LF)**, not Windows ones (CRLF): a `run.sh`
 whose first line ends in a carriage return does not start. Most editors have a
@@ -127,7 +127,7 @@ python3 tools/apps/mkicon.py icon.svg hello/icon.x7i
 and the `icon.x7i` made from it.
 
 **Put it on the card:** copy the `hello` folder into `X7DATA/apps/`, so that
-`X7DATA/apps/hello/app.conf` exists. To run it today, see section 10.
+`X7DATA/apps/hello/app.conf` exists. To run it, see section 10.
 
 ---
 
@@ -159,10 +159,10 @@ If anything is wrong, the app does not start, and the reason is the first line o
 | `Version` | no | Free text, like `1.2`. |
 | `Author` | no | Free text. |
 | `MinVersion` | no | The oldest X7 Game the app runs on, as dotted numbers (`1.2`). On an older console the app does not start. |
-| `Description` | no | Up to 400 bytes, for the app's info page (coming). |
-| `Name.<lang>`, `Description.<lang>` | no | The same in another language: `Name.pt-BR=Olá`. Languages: `en pt-BR zh-CN ru de it fr es ja ar`. Read by the Apps tab (coming). |
-| `Icon` | no | The themed icon's name without `.x7i`: `Icon=icon` means `icon.x7i` (coming: drawn by the Apps tab). |
-| `IconColor` | no | The full-colour icon's name without `.x7c`; it wins over `Icon` (coming). |
+| `Description` | no | Up to 400 bytes, shown on the app's page in Settings > Apps. |
+| `Name.<lang>`, `Description.<lang>` | no | The same in another language: `Name.pt-BR=Olá`. Languages: `en pt-BR zh-CN ru de it fr es ja ar`. `Name.<lang>` is the tile's name when the UI language matches. |
+| `Icon` | no | The themed icon's name without `.x7i`: `Icon=icon` means `icon.x7i`, drawn by the Apps tab. |
+| `IconColor` | no | The full-colour icon's name without `.x7c`; it wins over `Icon`. |
 | `Category` | no | `Game`, `Utility`, `Media` or `Other` (coming: groups Settings > Apps). |
 | `Order` | no | A number: where the tile goes among the apps (coming). |
 
@@ -440,7 +440,8 @@ icon.x7c   "X7C1", u16 width, u16 height, width*height little-endian u16 RGB565
 ```
 
 Name them in the manifest: `Icon=icon` for `icon.x7i`, `IconColor=icon` for `icon.x7c`.
-The Apps tab draws them once it lists card apps (coming).
+The Apps tab draws them on the app's tile (and Settings > Apps draws them in
+its list); a missing or unreadable icon falls back to the app's first letter.
 
 ---
 
@@ -519,9 +520,15 @@ Other keys are ignored. An app running as root has no `X7_DISPLAY_REQ`.
 An app lists what it needs in `Permissions=`. The user grants each permission (or
 not), and can take it back. An app gets only what it listed **and** the user granted.
 
-Today the grants are a file, `/boot/x7game/apps/<id>.perms`, written by hand (section
-10). The prompt when an app first starts, and the switches in Settings > Apps, are
-coming. In plain words:
+The grants themselves live in a file, `/boot/x7game/apps/<id>.perms`. You do
+not write it by hand: the first time the app starts (outside child mode) a
+prompt on the Apps tab asks for each permission the manifest listed -
+**Allow** writes the grants and starts the app, **Cancel** writes only
+`asked=1` and starts nothing. Afterwards the switches in Settings > Apps >
+Permissions change them - a storage switch carries a Read only / Read and
+write choice, read-only first - and turning Full control off there revokes
+root at once. (Writing the file by hand still works, as section 10's USB
+shell route shows.) In plain words:
 
 | Permission | What the user is told | What the app gets |
 |---|---|---|
@@ -568,8 +575,8 @@ folders (no links), at most 1000 files and 32 MiB, or it never gets root. A root
 
 When the console is in child mode:
 
-* card apps follow the child-mode lists (Block / Allow) like the built-in apps
-  (coming, with the Apps tab);
+* card apps follow the child-mode lists (Block / Allow) like the built-in apps,
+  and the first-start prompt never shows there;
 * a root grant never applies: the app runs in its box with its other permissions;
 * `/share/saves` and `/share/screenshots`, when granted, are the child's own saves
   and screenshots, never the parent's.
@@ -812,8 +819,8 @@ statically.
   dialogs use only these buttons too.
 * **The volume pill** shows over x7ui dialogs only, not over a screen the app draws
   itself.
-* **Leaving:** FN opens the console's menu with Continue and Exit App (coming with the
-  Apps tab). Exit App sends SIGTERM: save, and exit within a few seconds. In a shell
+* **Leaving:** FN opens the console's menu with Continue and Exit App.
+  Exit App sends SIGTERM: save, and exit within a few seconds. In a shell
   script, `trap 'save; exit 0' TERM`; x7ui dialogs end with 130 by themselves.
 * **Shell:** BusyBox `sh` (ash): POSIX shell only. No bash, no `[[ ]]`, no arrays, no
   `$'...'`. BusyBox's usual tools are there (`awk`, `sed`, `grep`, `find`, `tar`,
@@ -882,11 +889,20 @@ BusyBox). `shellcheck --shell=sh run.sh` catches bash-isms.
 
 ### On the console
 
-Until the Apps tab lists card apps (coming), start an app from the **USB shell** (the
-User Guide's section 10: the OTG port, 115200 baud, a root prompt):
+The normal way is the **Apps tab**: copy the app's folder to `X7DATA/apps/`
+on the card, open the Apps tab (it rescans when it is opened, so the tile
+appears with no restart), and press A. The first time, the permission
+prompt asks what the app may do (section 7); **Allow** writes the grants to
+`/boot/x7game/apps/<id>.perms` and starts the app in its box. FN over the
+running app shows Continue and Exit App, as section 9 says.
+
+Starting it from the **USB shell** (the User Guide's section 10: the OTG
+port, 115200 baud, a root prompt) is still the way to test without the
+prompt, and the way to watch its exit codes directly:
 
 1. Copy the app's folder to `X7DATA/apps/` on the card (from a PC, or over the shell).
-2. Grant its permissions by hand, one `key=value` per line:
+2. Grant its permissions by hand, one `key=value` per line (the prompt
+   would write this same file for you):
 
    ```sh
    mkdir -p /boot/x7game/apps
@@ -930,11 +946,14 @@ Anything else is your app's own exit code.
   `Id`.
 * **The user unzips it into `X7DATA/apps/`** on the card (from a PC), so that
   `X7DATA/apps/hello/app.conf` exists. The Apps tab finds new folders there the next
-  time it is opened (coming).
+  time it is opened.
 * **An update** replaces the folder. The app's data in `X7DATA/appdata/<id>/` stays.
   The user's permissions stay too, but a root grant does not (section 7).
-* **Uninstalling** is deleting `X7DATA/apps/<id>/`. Delete `X7DATA/appdata/<id>/`
-  too for the app's data (Settings > Apps will do both, coming).
+* **Uninstalling** is deleting `X7DATA/apps/<id>/`. Settings > Apps >
+  Uninstall does it for you - the app folder and its `.perms` file go, and
+  its data in `X7DATA/appdata/<id>/` goes too if you tick "Also delete its
+  data" in the confirmation. To clear only the data and keep the app, use
+  Storage & cache > Clear data there instead.
 * **A compiled app** ships its binary, its source and the licence files (section 8).
   `make dist` in `apps-samples/hello-c/` shows how.
 

@@ -1,5 +1,7 @@
 # Thai (ไทย) - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) ถูกลบออกจาก %s. การนี้ไม่สามารถย้อนกลับได้.
 "%s" is there already. Replace it?	"%s" มีอยู่แล้ว แทนที่ไหม?
@@ -697,3 +699,49 @@ Year	ปี
 Yellow	เหลือง
 Yes	ใช่
 You are now %d steps away from being a developer	ตอนนี้คุณห่างจากการเป็นนักพัฒนาอีก %d ขั้น
+%s wants full control of this console.	%s ขอควบคุมเครื่องนี้ทั้งหมด
+Access	การเข้าถึง
+All of this app's saved data goes. The app itself stays. This cannot be undone.	ข้อมูลที่บันทึกไว้ทั้งหมดของแอปนี้จะถูกลบ แอปยังคงอยู่ ไม่สามารถย้อนกลับได้
+Allow	อนุญาต
+Also delete its data	ลบข้อมูลของแอปด้วย
+App size	ขนาดแอป
+App uninstalled	ถอนแอปแล้ว
+Built-in and card apps	แอปในเครื่องและแอปบนการ์ด
+Calculating…	กำลังคำนวณ…
+Change brightness and volume	เปลี่ยนความสว่างและระดับเสียง
+Choose what this app may do.	เลือกสิ่งที่แอปนี้ทำได้
+Clear data	ล้างข้อมูล
+Clear data?	ล้างข้อมูล?
+Could not uninstall the app	ถอนแอปไม่ได้
+Data cleared: %s freed	ล้างข้อมูลแล้ว: คืนพื้นที่ %s
+Data size	ขนาดข้อมูล
+Draw on the screen	วาดบนหน้าจอ
+Force stop	บังคับหยุด
+Full control of the console	ควบคุมเครื่องทั้งหมด
+Full control: granted	ควบคุมทั้งหมด: อนุญาตแล้ว
+Full control: refused	ควบคุมทั้งหมด: ปฏิเสธแล้ว
+Grant full control…	ให้ควบคุมทั้งหมด…
+It can change your PIN, your settings and the console's own software.	แอปเปลี่ยน PIN การตั้งค่า และซอฟต์แวร์ของเครื่องได้
+It can read, change or delete every file: your games, saves, music, photos.	แอปอ่าน เปลี่ยน หรือลบไฟล์ทั้งหมดได้: เกม เซฟ เพลง รูปภาพของคุณ
+More than %s	มากกว่า %s
+No network: this console has none.	ไม่มีเครือข่าย: เครื่องนี้ไม่มี
+Not in effect: the app changed	ไม่มีผล: แอปเปลี่ยนไปแล้ว
+Not offered: an app runs only while it is on the screen.	ไม่เสนอ: แอปทำงานเฉพาะขณะอยู่บนหน้าจอ
+Only give this to an app you trust completely. It is not checked by X7 Game.	ให้เฉพาะแอปที่คุณไว้ใจอย่างเต็มที่เท่านั้น X7 Game ไม่ได้ตรวจสอบแอปนี้
+Part of X7 Game	ส่วนหนึ่งของ X7 Game
+Permissions	สิทธิ์การเข้าถึง
+Photos and screenshots	รูปภาพและภาพหน้าจอ
+Play sound	เล่นเสียง
+Read and write	อ่านและเขียน
+Read only	อ่านอย่างเดียว
+Running	กำลังทำงาน
+Saves and save states	เซฟและสถานะ
+Show in child mode	แสดงในโหมดเด็ก
+Stop the app first	หยุดแอปก่อน
+Storage & cache	พื้นที่จัดเก็บและแคช
+The rest of the card	การ์ดที่เหลือ
+Uninstall	ถอนการติดตั้ง
+Uninstall %s?	ถอน %s?
+Use the buttons	ใช้ปุ่ม
+Videos	วิดีโอ
+Your games	เกมของคุณ

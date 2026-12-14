@@ -1,5 +1,7 @@
 # Russian - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	«%s» (%s) будет удалён из %s. Отменить это нельзя.
 "%s" is there already. Replace it?	"%s" уже есть. Заменить?
@@ -697,3 +699,49 @@ Could not save (quick save)	Не удалось сохранить (быстро
 Could not save to slot %d	Не удалось сохранить в слот %d
 Saved (quick save)	Сохранено (быстрое сохранение)
 Saved to slot %d	Сохранено в слот %d
+%s wants full control of this console.	%s запрашивает полный контроль над этой консолью.
+Access	Доступ
+All of this app's saved data goes. The app itself stays. This cannot be undone.	Все сохранённые данные этого приложения будут удалены. Само приложение останется. Отменить это нельзя.
+Allow	Разрешить
+Also delete its data	Удалить и его данные
+App size	Размер приложения
+App uninstalled	Приложение удалено
+Built-in and card apps	Встроенные приложения и приложения карты
+Calculating…	Вычисление…
+Change brightness and volume	Изменить яркость и громкость
+Choose what this app may do.	Выберите, что может делать это приложение.
+Clear data	Очистить данные
+Clear data?	Очистить данные?
+Could not uninstall the app	Не удалось удалить приложение
+Data cleared: %s freed	Данные очищены: освобождено %s
+Data size	Размер данных
+Draw on the screen	Рисовать на экране
+Force stop	Принудительно остановить
+Full control of the console	Полный контроль над консолью
+Full control: granted	Полный контроль: разрешён
+Full control: refused	Полный контроль: отклонён
+Grant full control…	Дать полный контроль…
+It can change your PIN, your settings and the console's own software.	Оно может изменить ваш PIN, ваши настройки и ПО самой консоли.
+It can read, change or delete every file: your games, saves, music, photos.	Оно может читать, менять или удалять любые файлы: ваши игры, сохранения, музыку, фото.
+More than %s	Больше %s
+No network: this console has none.	Нет сети: у этой консоли её нет.
+Not in effect: the app changed	Не действует: приложение изменилось
+Not offered: an app runs only while it is on the screen.	Недоступно: приложение работает только пока оно на экране.
+Only give this to an app you trust completely. It is not checked by X7 Game.	Давайте это только приложению, которому полностью доверяете. X7 Game его не проверяет.
+Part of X7 Game	Часть X7 Game
+Permissions	Разрешения
+Photos and screenshots	Фото и снимки экрана
+Play sound	Воспроизводить звук
+Read and write	Чтение и запись
+Read only	Только чтение
+Running	Работает
+Saves and save states	Сохранения и сохранённые состояния
+Show in child mode	Показывать в детском режиме
+Stop the app first	Сначала остановите приложение
+Storage & cache	Хранилище и кэш
+The rest of the card	Остальное на карте
+Uninstall	Удалить
+Uninstall %s?	Удалить %s?
+Use the buttons	Используйте кнопки
+Videos	Видео
+Your games	Ваши игры

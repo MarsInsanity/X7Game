@@ -23,7 +23,7 @@ G4BASE=$FE/g4base
 G4CFG=share/system/x7-settings.cfg
 G4GAMES=share/system/frontend-games.cfg
 G4DV=boot/x7game/devopts
-G4SYSTEM='R1,w500,R1,w600,D,D,D,D,D,D,D,A,w500'
+G4SYSTEM='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500'
 
 g4_fresh() {
 	rm -rf "$PGROOT" "$PGSHARE"

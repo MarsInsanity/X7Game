@@ -210,7 +210,8 @@ if build_fe "$BIN"; then
 	# (the boot partition's folder, where the copy goes, as on the
 	# console)
 	mkdir -p "$PGROOT/boot/x7game"
-	run ar-pick "$PGROOT" "$SET,D,D,D,D,D,D,D,A,w500,A,w600,D,D,D,D,D,D,D,D,D,w400,sAR-pick-row,A,w600,sAR-pick-system,B,w500,sAR-pick-settings,q" X7FE_I18N_DUMP=1 X7FE_DRAWLOG=1
+	# one extra D: Settings > Apps was added after Customization
+	run ar-pick "$PGROOT" "$SET,D,D,D,D,D,D,D,D,A,w500,A,w600,D,D,D,D,D,D,D,D,D,w400,sAR-pick-row,A,w600,sAR-pick-system,B,w500,sAR-pick-settings,q" X7FE_I18N_DUMP=1 X7FE_DRAWLOG=1
 	ck "a first start: English, Arabic among the languages" \
 		bash -c "grep -q 'i18n en T Settings=Settings' '$LOG/ar-pick.err' &&
 			grep -q 'i18n ar T Settings=الإعدادات' '$LOG/ar-pick.err'"

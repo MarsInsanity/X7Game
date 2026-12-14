@@ -42,9 +42,9 @@ ab_run() {
 	    X7FE_FULLDIRTY=1 "$@"
 }
 
-# Settings' About entry: the ninth (Battery, Storage, Memory, Display,
-# Sound, Customization, Security, System, About)
-OPEN='w300,L1,w700,D,D,D,D,D,D,D,D,A,w900'
+# Settings' About entry: the tenth (Battery, Storage, Memory, Display,
+# Sound, Customization, Apps, Security, System, About)
+OPEN='w300,L1,w700,D,D,D,D,D,D,D,D,D,A,w900'
 
 echo "== AB: About handheld: the banner and the Device facts cards =="
 # every card's A target in turn, the row scrolled to Battery and kept
@@ -73,7 +73,7 @@ done
 # the colour changed in Customization > Colors while About waits, then
 # About again: the banner is made again in it (and only then)
 ab_fresh
-ab_run ab_live "$OPEN,sAB-live-before,B,w600,U,U,U,A,w800,D,D,D,A,w900,D,R,w600,B,w600,B,w600,D,D,D,A,w900,sAB-live-after,q"
+ab_run ab_live "$OPEN,sAB-live-before,B,w600,U,U,U,U,A,w800,D,D,D,A,w900,D,R,w600,B,w600,B,w600,D,D,D,D,A,w900,sAB-live-after,q"
 cp "$PGROOT/$ABCFG" "$LOG/ab_live.cfg"
 # idle on the page for a few seconds (it reads again every second): the
 # banner is made once
@@ -83,11 +83,11 @@ ab_run ab_idle "$OPEN,sAB-idle,w3500,R,R,R,R,w900,sAB-idle2,q"
 # the left, the row starting at the right
 ab_fresh
 ab_cfg language=ar
-ab_run ab_ar "$(rtl_mirror_toks "w300,L1,w700,D,D,D,D,D,D,D,D,A,w900,sAB-ar-top,R,R,R,R,w900,sAB-ar-battery,A,w900,sAB-ar-battery-page,B,w700,q")"
+ab_run ab_ar "$(rtl_mirror_toks "w300,L1,w700,D,D,D,D,D,D,D,D,D,A,w900,sAB-ar-top,R,R,R,R,w900,sAB-ar-battery,A,w900,sAB-ar-battery-page,B,w700,q")"
 # the mirrored run is also in rtl.sh; the Device facts panels in Arabic
 ab_fresh
 ab_cfg language=ar
-ab_run ab_ar2 "$(rtl_mirror_toks "w300,L1,w700,D,D,D,D,D,D,D,D,A,w900,A,w800,sAB-ar-cpu,B,w700,R,R,R,A,w800,sAB-ar-display,q")"
+ab_run ab_ar2 "$(rtl_mirror_toks "w300,L1,w700,D,D,D,D,D,D,D,D,D,A,w900,A,w800,sAB-ar-cpu,B,w700,R,R,R,A,w800,sAB-ar-display,q")"
 # the other languages: the cards fit (every text drawn, none cut)
 for lang in de es fr it ja pt-BR ru zh-CN; do
 	ab_fresh

@@ -7,7 +7,8 @@ comes back to this tab. Nothing on the tab runs while another tab is up.
 
 The first entries are RetroArch and PCSX4All, which are already in the
 image. They start at their own menu instead of loading content, so the tab
-opens the emulator itself, not a game.
+opens the emulator itself, not a game. Apps the user puts on the card sit
+alongside them (see "User apps" below).
 
 ## Entries
 
@@ -108,6 +109,97 @@ still belongs to the frontend when `X7_EXTERNAL_MENU=1`, so "Exit App" in
 the FN menu is the way out. The hint should say "Quit", not "B back", on
 this screen.
 
+### User apps
+
+A user app is a folder the user copies onto the card:
+`/share/apps/<id>/app.conf` (that is `X7DATA/apps/<id>/` on a PC), with its
+data in `/share/appdata/<id>/`. [MAKING-APPS.md](MAKING-APPS.md) is the
+maker's guide to the manifest and the box; this is the tab's side of it.
+
+**How they appear.** `apps_init()` reads the built-in `.app` files first,
+then walks `/share/apps/*/app.conf`. It runs at start-up and again every
+time the Apps tab is entered, so copying a folder onto the card is the
+install: the app appears the next time the tab is opened, with no restart
+and no frontend rebuild. A folder that fails the scan is skipped with one
+line on stderr, never a broken tab: the id is not a plain
+`[a-z][a-z0-9._-]` name, `Id` is not the folder name, `app.conf` is a link,
+not a regular file or over 8 KiB, a key is over 32 bytes, `Name` is missing
+or over 64 bytes, `Entry` is not a plain relative path, or `Args` is over
+4 words of 256 bytes. `x7-launch` checks the same caps again at launch.
+`Name.<lang>` is the tile's label when it matches the UI language;
+`Icon=<stem>` loads `<stem>.x7i` (the themed mask) and `IconColor=<stem>`
+loads `<stem>.x7c` instead; a missing, unreadable or damaged icon falls
+back to a tile with the app's first letter. An app with `Root=ask`
+carries the `ROOT` chip on its tile. Card apps carry order 1000 in the
+scan, so in the default order they follow the built-ins (by name, then
+`<id>/app.conf`); the Y name sort interleaves everything.
+
+**Launching.** A on the tile, X > Open, or Settings > Apps > Open all end
+at `x7-launch --userapp <id>`, through the same `start_app()` path as a
+built-in: memory freed, black frame, the launcher waits for the AVP
+memory and writes `last-game.log` (`X7 Game: user app <id>`), and quitting
+returns to this tab. `x7-launch` writes the id to `/run/x7-emu.app` (so
+the FN menu is the short Continue / Exit App one) and the box's pid to
+`/run/x7-app.pid`; it refuses to start while a game, emulator or another
+card app is already running. In child mode a card app follows the same
+Block / Allow lists as a built-in (RetroArch and PCSX4All are never
+available there), the tab goes when nothing is visible, the first-start
+prompt never shows, and a root grant never takes effect.
+
+**Permissions and the first start.** The manifest's `Permissions=` is what
+the app asks for; what it gets is that list cut down to the grants in
+`/boot/x7game/apps/<id>.perms`, which the frontend writes (temp + rename,
+a link there is refused) and `x7-launch` reads as the authority. On the
+first start outside child mode - the manifest asks for something and no
+`.perms` file exists yet - a prompt hosted on this tab asks "Choose what
+this app may do.": one switch per asked permission, storage switches
+reveal an Access choice of Read only / Read and write (read-only is the
+default), and `network` / `background` are notes, not switches (there is
+no network, and an app runs only while it is on the screen). **Allow**
+writes the rows as grants and launches the app. **Cancel** (the row, or B)
+writes only `asked=1`, grants nothing and launches nothing; the next
+start goes straight through. An app that asks for nothing is never
+prompted.
+
+Root goes through two more steps. Turning on Full control (the root row,
+present only when the manifest has `Root=ask`) opens a confirmation -
+"<Name> wants full control of this console", the three warning lines,
+Cancel focused first. Granting there brings the PIN wheel up when a PIN
+is set, or a second "Grant full control..." confirmation when there is
+none; B or Cancel at either step writes `root=refused`. A grant writes
+`root=1`, `root_author=` (the SHA-256 fingerprint of the app's Id,
+Author, Entry, Version, Args and folder contents - see
+[APP-PLATFORM.md](APP-PLATFORM.md) 2.6/2.7) and `root_at=`. Any change to
+the app, or child mode, makes `x7-launch` run it boxed again.
+
+**Managing them** is Settings > Apps (in the Settings list after
+Customization, before Security). The list shows every app in tab order -
+32 px icon, name, `Version · Author`, and the total size at the right,
+filled in a slice at a time behind a "Calculating..." placeholder. A
+opens the app's page: the header (icon, name, `Version · Author` and the
+card app's `Description`), then Open, Force stop, Permissions, Storage &
+cache, Uninstall (built-ins show "Part of X7 Game" instead), and Show in
+child mode, whose line states Allowed, Hidden or "Not available in child
+mode" and whose A goes to the Security page's app list.
+
+- **Force stop** is enabled only while an app is running (a live box in
+  `/run/x7-app.pid`, started from the USB shell - Settings cannot be
+  reached while the frontend itself is waiting on an app it launched).
+  It sends SIGTERM to the app's process group, SIGKILL after 3 s if the
+  group ignored it, and removes the pid file.
+- **Permissions** is the same switch list as the first-start prompt,
+  live (read-only rows in child mode). Turning Full control off revokes
+  it at once; turning it on goes through the same confirm-and-PIN gate.
+- **Storage & cache** shows both folder sizes - the app's in
+  `/share/apps/<id>`, its data in `/share/appdata/<id>`, allocated blocks
+  counted without following links or leaving the folder's device. A opens
+  the Clear data confirmation (Cancel first): it deletes only the data
+  folder, makes it again, and toasts what was freed. There is no Clear
+  cache row; there is no cache convention to clear.
+- **Uninstall** deletes the app folder and its `.perms` file, and its
+  data too only when the dialog's "Also delete its data" row is ticked
+  (off by default). The Apps tab is rescanned, so the tile goes at once.
+
 ### Getting back
 
 Quitting returns to the frontend exactly like a game: the frontend is
@@ -126,8 +218,8 @@ PCSX4All saves its settings.
 launch leaves it absent; the next launch removes it). The id is the name in
 the `.app` file (for example `retroarch`), not the displayed `Name`; the
 frontend maps it through the entry files to get the label. The frontend
-**will** read this file to pick the short menu and the label, and will
-remove it after the child exits; the next launch's clean-up is the fallback
+reads this file to pick the short menu and the label, and removes it
+after the child exits; the next launch's clean-up is the fallback
 if it does not (for example after a crash). The hidden pages would otherwise
 degrade as follows: Save / Load find no `/run/x7-emu.info` ("Not available
 yet"), Cheats find an empty `/run/x7-emu.cheats`, and Native Menu's
@@ -138,8 +230,8 @@ game menu is open or a game is running.
 
 ### Save profiles (child mode)
 
-The frontend will set `X7_SAVE_PROFILE=child` in `x7-launch`'s environment
-for a child-mode launch (games and apps; it doesn't send it yet). `x7-launch`
+The frontend sets `X7_SAVE_PROFILE=child` in `x7-launch`'s environment
+for a child-mode launch (games and apps). `x7-launch`
 reads it once and then removes it from the environment:
 
 - a plain word of 1-16 characters from `[a-z0-9]` is a profile;
@@ -210,10 +302,11 @@ with cut-outs as holes (`fill-rule="evenodd"`), no strokes, gradients,
 masks or transforms, so the frontend's mask rasteriser can draw them. They
 are original drawings, not existing logos.
 
-They are source art only today: `icons_data.h` has the Settings icons
-(battery, storage, display, ...), not these. The Apps tab work needs the two
-needed icons (RetroArch, PCSX4All) rasterised to alpha masks and added to
-`icon_id` / `icons_data.h`; the other four wait for their apps.
+The RetroArch and PCSX4All masks are baked into `icons_data.h`
+(`ICON_APP_RETROARCH` / `ICON_APP_PCSX4ALL`) and drawn by the tab; the
+other four wait for their built-in apps. Card apps do not use baked
+icons: their `.x7i` / `.x7c` files are read from the app's own folder at
+run time (see "User apps" above).
 
 ### Entry data
 
@@ -261,7 +354,8 @@ The format, final:
   and a malformed file (skip its bad lines, keep the rest of the file and
   the other files).
 - The read-only squashfs means these files change only with an image
-  update; a user-added app is a later question.
+  update. A user-added app is not a `.app` file at all: it is a folder in
+  `/share/apps/<id>/` with an `app.conf` (see "User apps" above).
 
 The table in C is the alternative and is rejected: every new app would need
 a frontend rebuild and a second place to keep the icon name, and the tab's
@@ -273,13 +367,12 @@ Music, Video, Photos and E-Book are not in the image yet. **Decided: they
 stay hidden until they run.** There is no "Coming soon" tile: a launcher
 that shows tiles which do nothing teaches the user that the tab is broken,
 and a second tile state would need extra drawing and input handling for no
-benefit. The icon files are ready, so adding an app later is one `.app` file
-(plus, for now, an app name in `x7-launch`), with no change to the tab's C
-code. An app appears only when its `.app` file ships in the image.
+benefit. The icon files are ready, so adding a built-in app later is one
+`.app` file (plus, for now, an app name in `x7-launch`), with no change to
+the tab's C code; a built-in app appears only when its `.app` file ships
+in the image. (Card apps are the other way in - see "User apps" above.)
 
 ## Not decided here
 
-- Whether the frontend adds a separate child function for apps or extends
-  `exec_game()` to take `--app <name>`; either keeps `X7_EXTERNAL_MENU=1`.
 - The exact tile metrics and focus look, which belong with the rest of the
   frontend's visual work.

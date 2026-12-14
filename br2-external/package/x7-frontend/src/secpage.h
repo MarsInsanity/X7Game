@@ -26,5 +26,7 @@
 
 /* the page setpages.c's Security entry opens */
 extern const struct page_def pd_security;
+/* its Apps list, opened by the Settings > Apps page's child-mode link */
+extern const struct page_def pd_sec_apps;
 
 #endif

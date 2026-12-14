@@ -1,5 +1,7 @@
 # French - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	« %s » (%s) est retiré de %s. C'est définitif.
 "%s" is there already. Replace it?	"%s" existe déjà. Le remplacer ?
@@ -697,3 +699,49 @@ Could not save (quick save)	Impossible d'enregistrer (sauvegarde rapide)
 Could not save to slot %d	Impossible d'enregistrer dans l'emplacement %d
 Saved (quick save)	Enregistré (sauvegarde rapide)
 Saved to slot %d	Enregistré dans l'emplacement %d
+%s wants full control of this console.	%s veut le contrôle total de cette console.
+Access	Accès
+All of this app's saved data goes. The app itself stays. This cannot be undone.	Toutes les données enregistrées de cette application seront supprimées. L'application elle-même reste. Cette action est irréversible.
+Allow	Autoriser
+Also delete its data	Supprimer aussi ses données
+App size	Taille de l'application
+App uninstalled	Application désinstallée
+Built-in and card apps	Applications intégrées et de la carte
+Calculating…	Calcul…
+Change brightness and volume	Régler la luminosité et le volume
+Choose what this app may do.	Choisissez ce que cette application peut faire.
+Clear data	Supprimer les données
+Clear data?	Supprimer les données ?
+Could not uninstall the app	Impossible de désinstaller l'application
+Data cleared: %s freed	Données supprimées : %s libérés
+Data size	Taille des données
+Draw on the screen	Dessiner sur l'écran
+Force stop	Forcer l'arrêt
+Full control of the console	Contrôle total de la console
+Full control: granted	Contrôle total : accordé
+Full control: refused	Contrôle total : refusé
+Grant full control…	Accorder le contrôle total…
+It can change your PIN, your settings and the console's own software.	Elle peut modifier votre code PIN, vos réglages et le logiciel de la console.
+It can read, change or delete every file: your games, saves, music, photos.	Elle peut lire, modifier ou supprimer tous les fichiers : vos jeux, sauvegardes, musiques, photos.
+More than %s	Plus de %s
+No network: this console has none.	Pas de réseau : cette console n'en a pas.
+Not in effect: the app changed	Sans effet : l'application a changé
+Not offered: an app runs only while it is on the screen.	Non proposé : une application ne tourne que lorsqu'elle est à l'écran.
+Only give this to an app you trust completely. It is not checked by X7 Game.	N'accordez ceci qu'à une application en laquelle vous avez une confiance absolue. Elle n'est pas vérifiée par X7 Game.
+Part of X7 Game	Fait partie de X7 Game
+Permissions	Autorisations
+Photos and screenshots	Photos et captures d'écran
+Play sound	Émettre du son
+Read and write	Lire et écrire
+Read only	Lecture seule
+Running	En cours
+Saves and save states	Sauvegardes et états sauvegardés
+Show in child mode	Afficher en mode enfant
+Stop the app first	Arrêtez d'abord l'application
+Storage & cache	Stockage et cache
+The rest of the card	Le reste de la carte
+Uninstall	Désinstaller
+Uninstall %s?	Désinstaller %s ?
+Use the buttons	Utilisez les boutons
+Videos	Vidéos
+Your games	Vos jeux

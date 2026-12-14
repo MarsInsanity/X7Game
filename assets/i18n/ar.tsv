@@ -5,6 +5,8 @@
 # with an invisible RLM (U+200F) so that it reads right to left.
 # Digits stay 0-9 (printf writes them); tashkeel is not used.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	‏سيُحذف "%s" (%s) من %s. لا يمكن التراجع عن ذلك.
 "%s" is there already. Replace it?	‏«%s» موجود بالفعل. هل تريد استبداله؟
@@ -702,3 +704,49 @@ Could not save (quick save)	تعذر الحفظ (حفظ سريع)
 Could not save to slot %d	تعذر الحفظ في الخانة %d
 Saved (quick save)	تم الحفظ (حفظ سريع)
 Saved to slot %d	تم الحفظ في الخانة %d
+%s wants full control of this console.	يريد %s التحكم الكامل في وحدة التحكم هذه.
+Access	الوصول
+All of this app's saved data goes. The app itself stays. This cannot be undone.	ستُحذف كل بيانات هذا التطبيق المحفوظة. يبقى التطبيق نفسه. لا يمكن التراجع عن ذلك.
+Allow	السماح
+Also delete its data	حذف بياناته أيضًا
+App size	حجم التطبيق
+App uninstalled	تم إلغاء تثبيت التطبيق
+Built-in and card apps	التطبيقات المدمجة وتطبيقات البطاقة
+Calculating…	جارٍ الحساب…
+Change brightness and volume	تغيير السطوع ومستوى الصوت
+Choose what this app may do.	اختر ما يمكن لهذا التطبيق فعله.
+Clear data	مسح البيانات
+Clear data?	مسح البيانات؟
+Could not uninstall the app	تعذّر إلغاء تثبيت التطبيق
+Data cleared: %s freed	تم مسح البيانات: تم تحرير %s
+Data size	حجم البيانات
+Draw on the screen	الرسم على الشاشة
+Force stop	إيقاف إجباري
+Full control of the console	التحكم الكامل في وحدة التحكم
+Full control: granted	التحكم الكامل: ممنوح
+Full control: refused	التحكم الكامل: مرفوض
+Grant full control…	منح التحكم الكامل…
+It can change your PIN, your settings and the console's own software.	يمكنه تغيير رمز PIN وإعداداتك وبرنامج وحدة التحكم نفسه.
+It can read, change or delete every file: your games, saves, music, photos.	يمكنه قراءة كل ملف أو تغييره أو حذفه: ألعابك ومحفوظاتك وموسيقاك وصورك.
+More than %s	أكثر من %s
+No network: this console has none.	لا شبكة: وحدة التحكم هذه بلا شبكة.
+Not in effect: the app changed	غير فعّال: تغيّر التطبيق
+Not offered: an app runs only while it is on the screen.	غير متاح: التطبيق يعمل فقط وهو على الشاشة.
+Only give this to an app you trust completely. It is not checked by X7 Game.	امنح هذا فقط لتطبيق تثق به تمامًا. لا يفحصه X7 Game.
+Part of X7 Game	جزء من X7 Game
+Permissions	الأذونات
+Photos and screenshots	الصور ولقطات الشاشة
+Play sound	تشغيل الصوت
+Read and write	القراءة والكتابة
+Read only	قراءة فقط
+Running	قيد التشغيل
+Saves and save states	المحفوظات وحالات الحفظ
+Show in child mode	إظهار في وضع الأطفال
+Stop the app first	أوقف التطبيق أولًا
+Storage & cache	التخزين والذاكرة المؤقتة
+The rest of the card	بقية البطاقة
+Uninstall	إلغاء التثبيت
+Uninstall %s?	إلغاء تثبيت %s؟
+Use the buttons	استخدم الأزرار
+Videos	مقاطع الفيديو
+Your games	ألعابك

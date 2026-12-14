@@ -1121,6 +1121,315 @@ def main():
             region(ft, 0, 24 + 2 * 48, 300, 400)) > 1000 and
        diff(load("AP-fn-app-exit"), fm) > 500)
 
+    # =========================================================== AP2
+    ap2_ords = order_of("ap2order")
+    ck("apps: card apps appear after the built-ins, sorted Order then name "
+       "(%s)" % (ap2_ords[:1],),
+       ap2_ords[:1] and ap2_ords[0] == (
+           "order", "RetroArch|PCSX4All|Music|Calculator|Clock|Files|"
+           "Weather|Alpha Notes|Bad Icon|Color App|Game Night|Hello|"
+           "Into The Breach Extended Edition Deluxe"))
+    ap2_err = log("ap2order.err") or ""
+    refused = [i for i in ("badid", "bighuge", "linkconf", "trav", "ctlkey")
+               if "x7-frontend: %s: " % i not in ap2_err]
+    ck("apps: each malicious folder is skipped with its own stderr line "
+       "(%s)" % (refused,), not refused)
+    ck("apps: Y sorts by name across the card apps too (%s)" %
+       (ap2_ords[-1:],),
+       ap2_ords[-1:] and ap2_ords[-1] == (
+           "alpha", "Alpha Notes|Bad Icon|Calculator|Clock|Color App|"
+           "Files|Game Night|Hello|Into The Breach Extended Edition "
+           "Deluxe|Music|PCSX4All|RetroArch|Weather"))
+    # the grid: built-ins 0/1, then Alpha Notes, then the card apps at
+    # visible positions 8..11 (Bad Icon, Color App, Game Night, Hello)
+    g2 = load("AP2-order-grid")
+    def tile(cx):
+        return region(g2, cx - 24, 378, cx + 24, 424)
+    ck("apps: a good .x7i draws its mask, a damaged one falls back to the "
+       "first letter, a .x7c draws its own colour",
+       near(tile(545), LIGHT["accent"], 8) > 1000 and
+       near(tile(245), q565(255, 0, 0), 8) > 1000 and
+       20 < near(tile(95), LIGHT["accent"], 8) < 400 and
+       diff(tile(95), tile(545)) > 1000)
+    ck("apps: the ROOT chip stands in for the mask on a Root=ask app",
+       near(region(g2, 361, 351, 403, 369), LIGHT["fill"], 8) > 50)
+    ap2_lang = order_of("ap2lang")
+    ck("apps: Name.<lang> is what the scan and the tile use (%s)" %
+       (ap2_lang[:1],),
+       ap2_lang[:1] and "Olá" in ap2_lang[0][1] and
+       "Hello" not in ap2_lang[0][1] and
+       diff(region(g2, 490, 448, 600, 472),
+            region(load("AP2-lang"), 490, 448, 600, 472)) > 200)
+    args2 = (log("ap2launch.args") or "").strip()
+    ck("apps: A on a card app runs exactly x7-launch --userapp <id> "
+       "(%r)" % args2,
+       args2 == "/usr/bin/x7-launch --userapp hello" and
+       (log("ap2launch.env") or "").strip() == "1")
+    kept = re.findall(r"x7fe: apps focus after sort: (.*)",
+                      log("ap2focus.err") or "")
+    ck("apps: Y keeps the focus on the same card app (%s)" % (kept,),
+       len(kept) == 2 and kept[1] == "Game Night")
+    ck("apps: a folder copied onto the card appears on a tab entry, "
+       "without a restart",
+       region(load("AP2-rescan-apps"), 0, 100, 640, 446) ==
+       region(load("AP2-rescan-ref"), 0, 100, 640, 446))
+    ck("apps: a box started from the USB shell blocks the start",
+       (log("ap2box.ran") or "").strip() == "not" and
+       diff(region(load("AP2-box-blocked"), 60, 380, 580, 440),
+            region(load("AP2-after-launch"), 60, 380, 580, 440)) > 5000)
+    ck("apps: exit 125 is reported to the user (the exact string is "
+       "phase E)",
+       "status 32000" in (log("ap2e125.err") or "") and
+       diff(region(load("AP2-exit125"), 60, 380, 580, 440),
+            region(load("AP2-after-launch"), 60, 380, 580, 440)) > 5000)
+
+    # =========================================================== AP3
+    def perm(name):
+        return log(name) or ""
+
+    def author(name):
+        m = re.search(r"^root_author=([0-9a-f]{64})$", perm(name), re.M)
+        return m.group(1) if m else None
+
+    b9 = perm("b9.perms")
+    b9args = perm("b9.args")
+    b9err = perm("b9.err")
+    ck("perm: the first start writes display only, atomically (%r)" % b9,
+       "display=1" in b9 and "input" not in b9 and "asked" not in b9 and
+       ".tmp" not in perm("b9.files") and
+       b9args.count("--userapp hello") == 1 and
+       "x7fe: perm write hello" in b9err and
+       diff(load("PB9-prompt"), load("PB9-launched")) > 5000)
+    b10 = perm("b10.perms")
+    b10err = perm("b10.err")
+    ck("perm: Cancel writes asked=1, grants nothing and does not launch "
+       "(%r)" % b10,
+       b10.strip() == "asked=1" and
+       perm("b10.args").count("--userapp") == 1 and
+       b10err.count("x7fe: perm gate hello prompt") == 1 and
+       "x7fe: perm cancel hello" in b10err and
+       "x7fe: perm gate hello answered" in b10err and
+       diff(load("PB10-prompt"), load("PB10-cancelled")) > 5000)
+    b11 = perm("b11.perms")
+    b11err = perm("b11.err")
+    ck("perm: storage is RO by default and the choice is what is written "
+       "(%r)" % b11,
+       "storage.games=rw" in b11 and
+       "stor 200 choice" in b11err and
+       "Read only" in b11err and "Read and write" in b11err and
+       diff(region(load("PB11-ro"), 20, 200, 620, 300),
+            region(load("PB11-rw"), 20, 200, 620, 300)) > 100)
+    b12err = perm("b12.err")
+    ck("perm: only requested keys are listed, network is a note",
+       "netapp 107 toggle | Draw on the screen" in b12err and
+       "No network: this console has none." in b12err and
+       "netapp 108 toggle" not in b12err and
+       "Use the buttons" not in b12err)
+    b13 = perm("b13.perms")
+    fp = perm("b13.expected").strip()
+    ck("perm: the written root_author is x7-launch's fingerprint",
+       fp and len(fp) == 64 and author("b13.perms") == fp and
+       fp != perm("b13.changed").strip() and
+       "--root" in perm("b13.launchargs").splitlines() and
+       "--root" not in perm("b13.changedargs").splitlines())
+    b14 = perm("b14.perms")
+    ck("perm: root asks twice, then the PIN wheel; a correct PIN grants "
+       "(%r)" % b14[:40],
+       "root=1" in b14 and author("b14.perms") is not None and
+       "x7fe: pinpick lock confirm" in perm("b14.err") and
+       "x7fe: perm root rooter ok=1" in perm("b14.err") and
+       diff(load("PB14-confirm"), load("PB14-wheel")) > 5000)
+    b14b = perm("b14b.perms")
+    ck("perm: B on the PIN wheel remembers the refusal (%r)" % b14b,
+       "root=refused" in b14b and "root_author" not in b14b and
+       "x7fe: perm root rooter ok=0" in perm("b14b.err"))
+    ck("perm: a revoked storage grant reaches the launcher",
+       "storage.games" not in perm("b15.perms") and
+       "--area games:rw" not in perm("b15.launchargs").splitlines())
+    ck("perm: a link at <id>.perms and a forged id refuse to write",
+       perm("b16.outside").strip() == "keep" and
+       "outside" in perm("b16.link") and
+       "evil" not in perm("b16.tree"))
+    b17 = perm("b17.perms")
+    ck("perm: child mode never prompts and never grants root",
+       b17.strip() == "none" and
+       perm("b17.args").count("--userapp") == 1 and
+       "x7fe: perm gate rooter child" in perm("b17.err") and
+       "x7fe: perm gate rooter prompt" not in perm("b17.err") and
+       "x7fe: pinpick lock" not in perm("b17.err"))
+
+    # =========================================================== SE (Settings > Apps)
+    def se_rows(tag):
+        return re.findall(
+            r"x7fe: settings row (\d+): (\d+)\|([^|\n]*)\|([^|\n]*)",
+            log(tag + ".err") or "")
+
+    s18 = se_rows("se18")
+    ck("set: the Apps entry is after Customization, before Security, "
+       "with its subtitle (%s)" % (s18[5:8],),
+       len(s18) >= 8 and s18[5][2] == "Customization" and
+       s18[6][2] == "Apps" and s18[6][3] == "Built-in and card apps" and
+       s18[7][2] == "Security")
+
+    def ap_rows(tag):
+        return re.findall(
+            r"x7fe: apps-page: (\d+)\|([^|]*)\|([^|]*)\|([^|]*)\|"
+            r"([^|]*)\|(\d)\|(\d)", log(tag + ".err") or "")
+
+    r19 = ap_rows("se19")
+    ck("setapps: the list shows built-ins first, then card apps, each "
+       "with its name, Version · Author and size (%s)" %
+       ([r[1] for r in r19],),
+       [r[1] for r in r19] == ["retroarch", "pcsx4all", "game-night",
+                               "hello"] and
+       r19[0][4] == "Calculating…" and r19[3][3] == "1.0 · Ann" and
+       r19[3][5] == "1" and r19[2][6] == "1")
+    ck("setapps: a row's icon sits on the accent-tinted square",
+       near(region(load("SE19-list"), 20, 76, 52, 108), LIGHT["fill"], 8)
+       > 200)
+
+    def se_page_rows(tag, name):
+        for l in (log(tag + ".err") or "").splitlines():
+            if l.startswith("x7fe: page %s:" % name):
+                return re.findall(r"\[([^\]]*)\]", l)
+        return None
+
+    ck("setapps: A opens the app page with the icon, Version, Author "
+       "and Description, then the rows in order (%s)" %
+       (se_page_rows("se20", "Hello"),),
+       se_page_rows("se20", "Hello") ==
+       ["Open", "Force stop", "Permissions", "Storage & cache",
+        "Uninstall", "Show in child mode"] and
+       "x7fe: app-head: name=Hello sub=1.0 · Ann desc=A tiny app." in
+       (log("se20.err") or "") and
+       near(region(load("SE20-app"), 20, 78, 84, 142), LIGHT["fill"], 8)
+       > 2000)
+
+    def stop_row(tag):
+        m = re.findall(r"x7fe: app-page: 2\|([^|]*)\|([^|]*)\|(\d)",
+                       log(tag + ".err") or "")
+        return m
+
+    stop_off, stop_on = stop_row("se21off"), stop_row("se21on")
+    running = re.findall(r"x7fe: app-running: hello (\d)",
+                         log("se21on.err") or "")
+    ck("setapps: Force stop is greyed with 'Stop the app first' until a "
+       "box runs, then enabled and A stops the group (%s / %s)" %
+       (stop_off[:1], stop_on[:2]),
+       stop_off[:1] == [("Force stop", "Stop the app first", "1")] and
+       stop_on[:1] == [("Force stop", "Running", "0")] and
+       running[:1] == ["1"] and
+       (log("se21.pidfile") or "").strip() == "gone" and
+       stop_on[-1:] == [("Force stop", "Stop the app first", "1")])
+
+    ck("setapps: a built-in shows 'Part of X7 Game' and no Uninstall "
+       "row (%s)" % (se_page_rows("se22", "RetroArch"),),
+       se_page_rows("se22", "RetroArch") ==
+       ["Open", "Force stop", "Permissions", "Storage & cache",
+        "Part of X7 Game", "Show in child mode"] and
+       "x7fe: app-page: 0|Part of X7 Game||0" in
+       (log("se22.err") or "") and
+       "|Uninstall|" not in (log("se22.err") or ""))
+
+    child = re.findall(r"x7fe: apps child link hello depth=(\d+)",
+                       log("se23.err") or "")
+    ck("setapps: Show in child mode states the rule and lands in "
+       "Settings > Security > Apps at depth 3 (%s)" % (child,),
+       child == ["3"] and
+       se_page_rows("se23", "Hello") is not None and
+       se_page_rows("se23", "Security") is not None and
+       se_page_rows("se23", "Apps") ==
+       ["RetroArch", "PCSX4All", "Game Night", "Hello"] and
+       "x7fe: app-page: 6|Show in child mode|Allowed|0" in
+       (log("se23.err") or ""))
+
+    def perm_rows(tag):
+        return re.findall(r"x7fe: perm row hello (\d+) (\w+) \| ([^|]*)",
+                          log(tag + ".err") or "")
+
+    p24, p24p = perm_rows("se24"), perm_rows("se24prompt")
+    ck("setapps: the Permissions row opens B's page and the Apps-tab "
+       "prompt agrees on the rows (%s)" % (p24,),
+       p24 == p24p and
+       ("107", "toggle", "Draw on the screen ") in p24 and
+       ("108", "toggle", "Use the buttons ") in p24 and
+       se_page_rows("se24", "Permissions") ==
+       ["Choose what this app may do.", "Draw on the screen",
+        "Use the buttons"])
+
+    # ===================================================== ST (phase D)
+    def appsize(tag):
+        m = re.findall(
+            r"x7fe: appsize: (\w+) app=(.*?) data=(.*?) "
+            r"appb=(\d+) datab=(\d+)", log(tag + ".err") or "")
+        return m[-1] if m else None
+
+    def cleared(tag):
+        m = re.findall(r"x7fe: clear (\w+) freed=(\d+)",
+                       log(tag + ".err") or "")
+        return m[-1] if m else None
+
+    def uninstalled(tag):
+        return re.findall(r"x7fe: uninstall (\w+) data=(\d) ok=(\d)",
+                          log(tag + ".err") or "")
+
+    exp = (log("st25.expected") or "").split()
+    z25 = appsize("st25")
+    ck("storage: the app page shows apps/<id> and appdata/<id>, both "
+       "allocated sizes (%s)" % (z25,),
+       z25 is not None and z25[0] == "hello" and len(exp) == 2 and
+       z25[3] == exp[0] and z25[4] == exp[1] and
+       int(z25[3]) > 0 and int(z25[4]) > 0)
+    ck("storage: both values are formatted, not the 'Calculating…' "
+       "placeholder (%s)" % (z25[1:3] if z25 else None,),
+       z25 is not None and z25[1] != "Calculating…" and
+       z25[2] != "Calculating…" and
+       all(re.fullmatch(r"\d+ (?:KB|MB|GB|TB)", v) for v in z25[1:3]))
+
+    c26 = cleared("st26")
+    ck("clear: Clear data removes appdata/<id> only, remakes the folder, "
+       "and leaves a link into /boot and /boot itself untouched (%s)" %
+       (c26,),
+       c26 is not None and c26[0] == "hello" and int(c26[1]) > 0 and
+       (log("st26.dir") or "").strip() == "kept" and
+       (log("st26.link") or "").strip() == "kept" and
+       (log("st26.save") or "").strip() == "gone" and
+       (log("st26.nested") or "").strip() == "gone" and
+       (log("st26.boot") or "").strip() == "kept" and
+       (log("st26.app") or "").strip() == "kept")
+
+    u27 = uninstalled("st27")
+    apps_after = re.findall(r"x7fe: apps \(order\):(.*)",
+                            log("st27.err") or "")
+    ck("uninstall: with 'Also delete its data' ticked, apps/<id>, "
+       "<id>.perms and appdata/<id> go, then the tab rescans (%s)" % (u27,),
+       u27[-1:] == [("hello", "1", "1")] and
+       all((log("st27." + n) or "").strip() == "gone"
+           for n in ("app", "perms", "data")) and
+       bool(apps_after) and "Hello" not in apps_after[-1])
+    ck("uninstall: Cancel leaves the app folder alone (%s)" %
+       (log("st27cancel.app") or "",),
+       (log("st27cancel.app") or "").strip() == "kept" and
+       not uninstalled("st27cancel"))
+
+    ck("clear/uninstall: the safe walker refuses a link at the folder and "
+       "a folder on another device; both targets survive (%s / %s)" %
+       (cleared("st28link"), cleared("st28dev")),
+       (log("st28link.link") or "").strip() == "kept" and
+       (log("st28link.target") or "").strip() == "kept" and
+       (log("st28dev.target") or "").strip() == "kept" and
+       (cleared("st28link") or ("", "1"))[1] == "0" and
+       (cleared("st28dev") or ("", "1"))[1] == "0")
+
+    ck("force stop: a TERM-ignoring box gets SIGKILL, SIGTERM reaches its "
+       "group and the pid file goes (%s / %s / %s)" %
+       (log("st29.pidfile") or "", log("st29.sigterm") or "",
+        log("st29.killing") or ""),
+       (log("st29.pidfile") or "").strip() == "gone" and
+       (log("st29.sigterm") or "").strip() == "sent" and
+       (log("st29.killing") or "").strip() == "killed" and
+       "x7fe: app-running: hello 1" in (log("st29.err") or ""))
+
     # =========================================================== MD
     def bez(p1, p2, s):
         u = 1 - s

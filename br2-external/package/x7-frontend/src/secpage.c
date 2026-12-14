@@ -63,7 +63,12 @@ enum { M_SETPIN = 1, M_CHANGE, M_REMOVE, M_BOOT, M_CHILD, M_MODE,
  * apps' header with at least one app: the stale rows get what is left */
 _Static_assert(WL_MAX >= G_MAX_SYSTEMS + 4,
 	       "the review list needs a row for every system");
-_Static_assert(R_SYS - R_APP >= 32 && R_STALE - R_SYS >= G_MAX_SYSTEMS,
+/* APPS_MAX (apps.h) apps and two headers must fit the list; the row id
+ * ranges must not overlap either */
+_Static_assert(WL_MAX > APPS_MAX + 2,
+	       "the Security app list needs APPS_MAX rows and two headers");
+_Static_assert(R_SYS - R_APP >= APPS_MAX &&
+	       R_STALE - R_SYS >= G_MAX_SYSTEMS,
 	       "the row id ranges must not overlap");
 
 static void save_failed(int rc)
@@ -532,7 +537,8 @@ static void apps_act(struct page *p, int ev, int id)
 	apps_vis_changed();	/* the Apps tab walks its apps again */
 }
 
-static const struct page_def pd_sec_apps = {
+/* Apps page's "Show in child mode" link opens this page (appspage.c) */
+const struct page_def pd_sec_apps = {
 	.name = N_("Apps"),
 	.build = apps_build,
 	.act = apps_act,

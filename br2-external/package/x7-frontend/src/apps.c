@@ -28,6 +28,8 @@
 #include <unistd.h>
 
 #include "app.h"
+#include "appicon.h"
+#include "appperm.h"
 #include "apps.h"
 #include "bugrep.h"
 #include "dialog.h"
@@ -48,19 +50,25 @@
 #include "ui.h"
 
 #define APPS_DIR	"/usr/share/x7game/apps"
+#define USER_APPS_DIR	"/share/apps"
 #define LAUNCHER	"/usr/bin/x7-launch"
-#define APPS_MAX	32
 #define FILE_MAX	4096	/* a .app is a few lines */
+#define CONF_MAX	8192	/* an app.conf is longer (Description) */
 #define ORDER_NONE	1000
 #define APP_MAX_ARGS	8	/* as many as launch.c passes on */
 #define RESET_MS	30000	/* the RetroArch reset: a few file moves */
 
 struct app {
-	char name[48];
-	char icon[24];
-	char exec[96];
-	char file[256];		/* the .app's own name (a tie-break) */
+	char name[68];		/* localised Name.<lang>, else Name */
+	char icon[24];		/* Icon= or IconColor= stem */
+	char exec[96];		/* the .app's Exec, or "--userapp <id>" */
+	char file[256];		/* "<n>.app" | "<id>/app.conf": sort tie-break,
+				 * app_key()'s hash and the Y focus-keep */
+	char id[32];		/* the one id everything names it by */
+	char ver[16], author[32];
 	int order;
+	unsigned char user;	/* 1 = /share/apps/<id> */
+	unsigned char flags;	/* APPF_* */
 };
 
 static struct app apps[APPS_MAX];
@@ -88,6 +96,35 @@ static char *trim(char *s)
 	return s;
 }
 
+/* bounded copies where the source's length is not visible to the compiler
+ * (an id from a folder name, a path built from two names) */
+static void copy_small(char *dst, size_t n, const char *src)
+{
+	size_t l = strlen(src);
+
+	if (l >= n)
+		l = n - 1;
+	memcpy(dst, src, l);
+	dst[l] = 0;
+}
+
+static void cat_small(char *dst, size_t n, const char *src)
+{
+	size_t l = strlen(dst), m = strlen(src);
+
+	if (l + m >= n)
+		m = n - l - 1;
+	memcpy(dst + l, src, m);
+	dst[l + m] = 0;
+}
+
+static void join_small(char *dst, size_t n, const char *a, const char *b)
+{
+	copy_small(dst, n, a);
+	cat_small(dst, n, "/");
+	cat_small(dst, n, b);
+}
+
 /* the value into dst without cutting a UTF-8 character in half; 1 when
  * it was cut */
 static int copy_value(char *dst, size_t n, const char *v)
@@ -106,6 +143,264 @@ static int copy_value(char *dst, size_t n, const char *v)
 	memcpy(dst, v, m);
 	dst[m] = 0;
 	return v[m] != 0;
+}
+
+/* a single plain file-name component, as x7-launch's entry_ok() has it:
+ * no path, no "." or "..", no leading "-" */
+static int plain_char(char c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+	       (c >= '0' && c <= '9') || c == '.' || c == '_' ||
+	       c == '+' || c == '-';
+}
+
+static int plain_stem(const char *s)
+{
+	const char *p;
+
+	if (!*s || *s == '-' || !strcmp(s, ".") || !strcmp(s, ".."))
+		return 0;
+	for (p = s; *p; p++)
+		if (!plain_char(*p))
+			return 0;
+	return 1;
+}
+
+/* a relative path of plain names, ≤120 bytes, nothing absolute */
+static int plain_entry(const char *s)
+{
+	const char *p = s, *q;
+
+	if (!*s || *s == '/' || strlen(s) > 120)
+		return 0;
+	for (;;) {
+		char part[121];
+		size_t l;
+
+		q = strchr(p, '/');
+		l = q ? (size_t)(q - p) : strlen(p);
+		if (!l || l >= sizeof(part))
+			return 0;
+		memcpy(part, p, l);
+		part[l] = 0;
+		if (!plain_stem(part))
+			return 0;
+		if (!q)
+			return 1;
+		p = q + 1;
+	}
+}
+
+/* x7-launch's --userapp id: [a-z][a-z0-9._-]{0,30}, no "..", no trailing
+ * "." - a folder with any other name cannot be launched */
+static int valid_id(const char *s)
+{
+	size_t i, n = strlen(s);
+
+	if (!n || n > 31 || s[0] < 'a' || s[0] > 'z' || s[n - 1] == '.' ||
+	    strstr(s, ".."))
+		return 0;
+	for (i = 0; i < n; i++) {
+		char c = s[i];
+
+		if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+		      c == '.' || c == '_' || c == '-'))
+			return 0;
+	}
+	return 1;
+}
+
+static void skip_user(const char *id, const char *why)
+{
+	fprintf(stderr, "x7-frontend: %s: %s\n", id, why);
+}
+
+/* /share/apps/<id>/app.conf, with x7-launch's ua_manifest() caps. Every
+ * failure skips the folder and says so once; the tab never breaks. */
+static int read_user_app(const char *folder, const char *id, struct app *a)
+{
+	char buf[CONF_MAX + 1], path[900], lang[48];
+	char idv[64] = "", namev[68] = "", locv[68] = "";
+	char stem[24] = "", colour[24] = "";
+	int entry_ok = 0, args = 0, args_bad = 0, root_ask = 0;
+	size_t n, i;
+	struct stat sb;
+	char *line, *save;
+	FILE *f;
+
+	memset(a, 0, sizeof(*a));
+	a->order = ORDER_NONE;
+	a->user = 1;
+	copy_small(a->id, sizeof(a->id), id);
+	join_small(a->file, sizeof(a->file), id, "app.conf");
+	copy_small(a->exec, sizeof(a->exec), "--userapp ");
+	cat_small(a->exec, sizeof(a->exec), id);
+	join_small(path, sizeof(path), folder, "app.conf");
+	if (lstat(path, &sb) || !S_ISREG(sb.st_mode) ||
+	    sb.st_size > CONF_MAX) {
+		skip_user(id, "app.conf is a link, a folder or too large");
+		return -1;
+	}
+	f = fopen(path, "re");
+	if (!f) {
+		skip_user(id, "app.conf could not be read");
+		return -1;
+	}
+	n = fread(buf, 1, CONF_MAX, f);
+	fclose(f);
+	buf[n] = 0;
+	/* ua_manifest()'s gsub(/\t/) + [[:cntrl:]] rule, plus a NUL: no
+	 * value is ever given to a shell, but control bytes still spoil a
+	 * key or a name */
+	for (i = 0; i < n; i++) {
+		unsigned char ch = (unsigned char)buf[i];
+
+		if (!ch || ch == 0x7f || (ch < 0x20 && ch != '\t' &&
+		    ch != '\r' && ch != '\n')) {
+			skip_user(id, "a control character in app.conf");
+			return -1;
+		}
+		if (ch == '\t')
+			buf[i] = ' ';
+	}
+	/* a manifest key, not a UI string */
+	/* i18n: no */
+	snprintf(lang, sizeof(lang), "Name.%s", i18n_id(i18n_current()));
+	for (line = strtok_r(buf, "\n", &save); line;
+	     line = strtok_r(NULL, "\n", &save)) {
+		char *k = trim(line), *v, *eq;
+
+		if (!*k || *k == '#')
+			continue;
+		eq = strchr(k, '=');
+		if (!eq)
+			continue;
+		*eq = 0;
+		k = trim(k);
+		v = trim(eq + 1);
+		if (strlen(k) > 32) {
+			skip_user(id, "a key longer than 32 bytes");
+			return -1;
+		}
+		if (!strcmp(k, "Id")) {
+			snprintf(idv, sizeof(idv), "%s", v);
+		} else if (!strcmp(k, "Name") || !strcmp(k, lang)) {
+			char *dst = k == lang ? locv : namev;
+
+			if (strlen(v) > 64 ||
+			    copy_value(dst, sizeof(namev), v)) {
+				skip_user(id, "a Name longer than 64 bytes");
+				return -1;
+			}
+		} else if (!strcmp(k, "Icon") || !strcmp(k, "IconColor")) {
+			int is_colour = !strcmp(k, "IconColor");
+
+			/* a stem is one plain name; never let it near a
+			 * path until it has been checked */
+			if (!plain_stem(v)) {
+				skip_user(id, "an icon stem that is not a plain "
+					  "name");
+				if (is_colour)
+					colour[0] = 0;
+				else
+					stem[0] = 0;
+				continue;
+			}
+			if (is_colour)
+				snprintf(colour, sizeof(colour), "%s", v);
+			else
+				snprintf(stem, sizeof(stem), "%s", v);
+		} else if (!strcmp(k, "Entry")) {
+			if (!plain_entry(v)) {
+				skip_user(id, "Entry is not a plain relative "
+					  "path");
+				return -1;
+			}
+			entry_ok = 1;
+		} else if (!strcmp(k, "Args")) {
+			const char *s = v;
+
+			while (*s) {
+				const char *b;
+
+				while (*s == ' ' || *s == '\t')
+					s++;
+				if (!*s)
+					break;
+				b = s;
+				while (*s && *s != ' ' && *s != '\t')
+					s++;
+				args++;
+				if (s - b > 256)
+					args_bad = 1;
+			}
+		} else if (!strcmp(k, "Root")) {
+			root_ask = !strcmp(v, "ask");
+		} else if (!strcmp(k, "Version")) {
+			copy_value(a->ver, sizeof(a->ver), v);
+		} else if (!strcmp(k, "Author")) {
+			copy_value(a->author, sizeof(a->author), v);
+		}
+		/* Permissions is kept raw in app.conf: the Permissions page
+		 * reads it on demand with ua_conf_get(). Description is
+		 * 400 B and not copied here: the app page reads it too. */
+	}
+	if (strcmp(idv, id)) {
+		skip_user(id, "Id is not the folder name");
+		return -1;
+	}
+	if (!entry_ok || args > 4 || args_bad) {
+		skip_user(id, "Entry or Args failed the manifest checks");
+		return -1;
+	}
+	snprintf(a->name, sizeof(a->name), "%s", locv[0] ? locv : namev);
+	if (!a->name[0]) {
+		skip_user(id, "no Name");
+		return -1;
+	}
+	/* IconColor wins when it has one; a bad one we already dropped */
+	if (colour[0])
+		a->flags |= APPF_COLOUR;
+	snprintf(a->icon, sizeof(a->icon), "%s", colour[0] ? colour : stem);
+	if (root_ask)
+		a->flags |= APPF_ROOT_ASK;
+	return 0;
+}
+
+/* one key of app.conf, by id or by full path: Version, Author and
+ * Description are read on demand, not kept for all 64 apps */
+int ua_conf_get(const char *id_or_path, const char *key, char *dst, size_t n)
+{
+	char rel[600], path[600], line[600];
+	size_t kl;
+	FILE *f;
+	int found = 0;
+
+	if (!id_or_path || !key || !dst || !n)
+		return 0;
+	dst[0] = 0;
+	if (id_or_path[0] == '/') {
+		copy_small(rel, sizeof(rel), id_or_path);
+	} else {
+		join_small(rel, sizeof(rel), USER_APPS_DIR, id_or_path);
+		cat_small(rel, sizeof(rel), "/app.conf");
+	}
+	path_of(path, sizeof(path), rel);
+	f = fopen(path, "re");
+	if (!f)
+		return 0;
+	kl = strlen(key);
+	while (!found && fgets(line, sizeof(line), f))
+		/* i18n: no */
+		if (!strncmp(line, key, kl) && line[kl] == '=') {
+			char *v = line + kl + 1;
+
+			v[strcspn(v, "\r\n")] = 0;
+			snprintf(dst, n, "%s", trim(v));
+			found = dst[0] != 0;
+		}
+	fclose(f);
+	return found;
 }
 
 /* one .app file; 0 when it has a Name and an Exec */
@@ -181,6 +476,26 @@ static int read_app(const char *path, const char *file, struct app *a)
 			return -1;
 		}
 	}
+	/* the built-in's id, once and for all: the "--app <id>" token when
+	 * it has one, else the .app file's name without its extension */
+	{
+		char id[33];
+		size_t l;
+
+		id[0] = 0;
+		if (!strncmp(a->exec, "--app ", 6))
+			sscanf(a->exec + 6, "%32s", id);
+		if (!id[0]) {
+			l = strlen(file);
+			if (l > 4 && !strcmp(file + l - 4, ".app"))
+				l -= 4;
+			if (l >= sizeof(id))
+				l = sizeof(id) - 1;
+			memcpy(id, file, l);
+			id[l] = 0;
+		}
+		copy_small(a->id, sizeof(a->id), id);
+	}
 	return a->name[0] && a->exec[0] ? 0 : -1;
 }
 
@@ -208,6 +523,8 @@ void apps_resort(void)
 	by_name = !strcmp(sysconf_get(SC_APPS_SORT, "order"), "alpha");
 	qsort(apps, (size_t)napps, sizeof(apps[0]),
 	      by_name ? cmp_name : cmp_order);
+	/* the icon cache is keyed by the apps[] index, which a sort moves */
+	app_icon_reset();
 #ifdef X7_HEADLESS
 	{
 		/* the test build says the order */
@@ -247,6 +564,26 @@ void apps_init(void)
 		}
 		closedir(d);
 	}
+	/* Then the card apps. Installing one is copying its folder onto
+	 * /share/apps, so the tab scans again every time it is entered.
+	 * A bad folder costs one line on stderr, never the whole tab. */
+	path_of(dir, sizeof(dir), USER_APPS_DIR);
+	d = opendir(dir);
+	if (d) {
+		while ((de = readdir(d)) && napps < APPS_MAX) {
+			char folder[700];
+			struct stat sb;
+
+			if (!valid_id(de->d_name))
+				continue;
+			join_small(folder, sizeof(folder), dir, de->d_name);
+			if (lstat(folder, &sb) || !S_ISDIR(sb.st_mode))
+				continue;
+			if (!read_user_app(folder, de->d_name, &apps[napps]))
+				napps++;
+		}
+		closedir(d);
+	}
 	apps_resort();
 	if (focus >= napps)
 		focus = napps ? napps - 1 : 0;
@@ -259,30 +596,14 @@ int apps_count(void)
 
 /* An app's id, one string for everything that names it: the child-mode
  * rules and the tab's visibility, the Security page's rows, the launch's
- * authorization, the RetroArch reset and the Memory page's label. The
- * "--app <id>" token of its Exec when the .app gives one, else the .app
- * file's name without its extension - never the display Name, which a
- * card's .app may word as it likes and which no rule is written against
- * (the child would otherwise be refused an app the parent allowed, or
- * allowed one it blocked). */
+ * authorization, the RetroArch reset and the Memory page's label. It is
+ * stored at the scan: a card app's "<id>/app.conf" is not a unique file
+ * name, so deriving it from Exec or the file would name them all the
+ * same. The built-in's comes from its "--app <id>" token, else its .app
+ * file's name without the extension - never the display Name. */
 static const char *app_id(const struct app *a, char *dst, size_t n)
 {
-	char id[33];
-	size_t l;
-
-	id[0] = 0;
-	if (!strncmp(a->exec, "--app ", 6))
-		sscanf(a->exec + 6, "%32s", id);
-	if (!id[0]) {
-		l = strlen(a->file);
-		if (l > 4 && !strcmp(a->file + l - 4, ".app"))
-			l -= 4;
-		if (l >= sizeof(id))
-			l = sizeof(id) - 1;
-		memcpy(id, a->file, l);
-		id[l] = 0;
-	}
-	snprintf(dst, n, "%s", id);
+	snprintf(dst, n, "%s", a->id);
 	return dst;
 }
 
@@ -345,6 +666,61 @@ int apps_id(int i, char *dst, size_t n)
 const char *apps_name(int i)
 {
 	return i >= 0 && i < napps ? apps[i].name : NULL;
+}
+
+int apps_user(int i)
+{
+	return i >= 0 && i < napps ? apps[i].user : 0;
+}
+
+unsigned apps_flags(int i)
+{
+	return i >= 0 && i < napps ? apps[i].flags : 0;
+}
+
+const char *apps_ver(int i)
+{
+	return i >= 0 && i < napps ? apps[i].ver : NULL;
+}
+
+const char *apps_author(int i)
+{
+	return i >= 0 && i < napps ? apps[i].author : NULL;
+}
+
+static int icon_of(const struct app *a);
+
+/* the Settings page's icon in its own slot; a user app's icon is loaded
+ * from its folder, a built-in's from the baked masks */
+int apps_icon_draw(int i, int x, int y, int size, uint16_t c)
+{
+	char folder[700];
+	const struct app *a;
+	int id;
+
+	if (i < 0 || i >= napps || size < 1)
+		return 0;
+	a = &apps[i];
+	if (a->user) {
+		path_of(folder, sizeof(folder), USER_APPS_DIR);
+		cat_small(folder, sizeof(folder), "/");
+		cat_small(folder, sizeof(folder), a->id);
+		{
+			int ok = app_icon_draw(i, folder, a->icon,
+					       a->flags & APPF_COLOUR ? 1 : 0,
+					       x, y, size, c);
+
+			if (!ok)
+				apps[i].flags |= APPF_BADICON;
+			return ok;
+		}
+	}
+	id = icon_of(a);
+	if (id < 0)
+		return 0;
+	/* rtl: placed - the caller mirrored (x, y) */
+	icon_draw_fit(id, x, y, size, size, c);
+	return 1;
 }
 
 int apps_any_visible(void)
@@ -411,11 +787,11 @@ static void draw_sort(void)
 			 12 - 4 * i, 2, C_ACCENT);
 }
 
-static void draw_tile(const struct app *a, int cx, int top, int focused,
-		      float lift)
+static void draw_tile(int index, const struct app *a, int cx, int top,
+		      int focused, float lift)
 {
-	char name[64];
-	int id, tx, ty;
+	char name[64], folder[700];
+	int id, tx, ty, drawn = 0;
 
 	/* rtl: placed - cx is apps_draw()'s rtl_px(): the tile is drawn
 	 * centred on it, its icon and letter not flipped */
@@ -425,18 +801,34 @@ static void draw_tile(const struct app *a, int cx, int top, int focused,
 		top -= lift_dy(lift);
 		gfx_round_rect(cx - 68, top + 4, 136, 122, 16, C_SEL);
 	}
-	id = icon_of(a);
 	tx = cx - TILE / 2;
 	ty = top + 14;
-	/* the app's glyph on a tinted rounded square, or its first letter
-	 * when it has no icon */
+	/* the app's glyph on a tinted rounded square: a card app's own
+	 * icon first, then the built-in masks, then its first letter */
 	gfx_round_rect(tx, ty, TILE, TILE, TILE_R, C_SURFACE);
-	if (id >= 0) {
-		int iw = icon_width(id, GLYPH);
+	if (a->user && a->icon[0]) {
+		path_of(folder, sizeof(folder), USER_APPS_DIR);
+		cat_small(folder, sizeof(folder), "/");
+		cat_small(folder, sizeof(folder), a->id);
+		drawn = app_icon_draw(index, folder, a->icon,
+				      a->flags & APPF_COLOUR ? 1 : 0,
+				      cx - GLYPH / 2,
+				      ty + (TILE - GLYPH) / 2, GLYPH,
+				      C_ACCENT);
+		if (!drawn)
+			apps[index].flags |= APPF_BADICON;
+	}
+	if (!drawn && !a->user) {
+		id = icon_of(a);
+		if (id >= 0) {
+			int iw = icon_width(id, GLYPH);
 
-		icon_draw(id, cx - iw / 2, ty + (TILE - GLYPH) / 2, GLYPH,
-			  C_ACCENT);
-	} else {
+			icon_draw(id, cx - iw / 2, ty + (TILE - GLYPH) / 2,
+				  GLYPH, C_ACCENT);
+			drawn = 1;
+		}
+	}
+	if (!drawn) {
 		/* the whole first character, whatever its length in
 		 * UTF-8 */
 		unsigned char c = (unsigned char)a->name[0];
@@ -448,6 +840,10 @@ static void draw_tile(const struct app *a, int cx, int top, int focused,
 		l[k] = 0;
 		gfx_text_center(cx, ty + 18, 24, C_ACCENT, l);
 	}
+	/* the ROOT stand-in: the mask cannot be generated, so the tile
+	 * says the word (§2.6) while the manifest asks for root */
+	if (a->flags & APPF_ROOT_ASK)
+		app_root_chip(tx - 2, ty - 9);
 	gfx_text_fit(name, sizeof(name), 16, 132, a->name);
 	gfx_text_center(cx, top + 92, 16, focused ? C_ACCENT : C_INK, name);
 }
@@ -488,12 +884,19 @@ int apps_draw(void)
 		if (top + ROW_H <= GRID_Y0 || top >= GRID_Y1)
 			continue;
 		/* the column mirrored: the first tile at the top right */
-		draw_tile(a, rtl_px(GRID_X + COL_W / 2 + (i % COLS) * COL_W),
+		draw_tile(vis[i], a,
+			  rtl_px(GRID_X + COL_W / 2 + (i % COLS) * COL_W),
 			  top, i == vf,
 			  i == vf ? lift_amount(LIFT_APP(app_key(a))) :
 				   0.0f);
 	}
 	gfx_set_clip(0, 0, 640, 480);
+	/* the first-start prompt is hosted here, after the grid and inside
+	 * the restored clip; its rows and hints own the whole screen */
+	if (appperm_modal_open()) {
+		appperm_modal_draw();
+		return 1;
+	}
 	if (panel_on)
 		draw_panel();
 	else
@@ -668,6 +1071,8 @@ static void launch_focused(void)
 	char id[32];
 
 	apps_id(focus, id, sizeof(id));
+	if (!appperm_gate(id))
+		return;		/* the first-start prompt is up instead */
 	start_app(apps[focus].exec, id);
 }
 
@@ -733,11 +1138,13 @@ static int panel_key(int k)
 
 int apps_modal(void)
 {
-	return panel_on;
+	return panel_on || appperm_modal_open();
 }
 
 int apps_mode(void)
 {
+	if (appperm_modal_open())
+		return appperm_modal_mode();	/* 3: the grant prompt */
 	return !panel_on ? 0 : confirm_on ? 2 : 1;
 }
 
@@ -747,6 +1154,8 @@ int apps_key(int k)
 
 	if (!nvis)
 		return 0;
+	if (appperm_modal_open())
+		return appperm_modal_key(k);
 	if (panel_on)
 		return panel_key(k);
 	if (v < 0)
@@ -799,6 +1208,10 @@ int apps_key(int k)
 					break;
 				}
 			focus_fix();
+#ifdef X7_HEADLESS
+			fprintf(stderr, "x7fe: apps focus after sort: %s\n",
+				apps[focus].name);
+#endif
 		}
 		follow();
 		ui_seq++;

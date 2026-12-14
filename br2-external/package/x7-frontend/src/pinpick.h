@@ -39,6 +39,9 @@ enum pp_lock {
 			   starts without it */
 	PP_LOCK_PLAY,	/* the play time is over: the lock screen */
 	PP_LOCK_CHILD,	/* leaving child mode: the PIN, then it is off */
+	PP_LOCK_CONFIRM,/* confirming a grant (an app's full control): the
+			   PIN proves a parent is there. B on the first slot
+			   cancels the grant, like PP_LOCK_CHILD */
 };
 
 /* the wheel is over: ok 1 the PIN matched (or the new PIN was stored),

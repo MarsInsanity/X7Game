@@ -1,5 +1,7 @@
 # Tagalog (Filipino) - DRAFT, machine-translated; needs native review.
 # key	translation
+# Phase B: new keys, English values until phase E translates them.
+# Phase C: new keys, English values until phase E translates them.
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) ay tinanggal sa %s. Hindi ito maaaring bawiin.
 "%s" is there already. Replace it?	May "%s" na. Palitan?
@@ -697,3 +699,49 @@ Year	Taon
 Yellow	Dilaw
 Yes	Oo
 You are now %d steps away from being a developer	%d na hakbang na lang ang layo mo sa pagiging developer | %d na hakbang ang layo mo sa pagiging developer
+%s wants full control of this console.	%s ay gustong makuha ang buong kontrol ng console na ito.
+Access	Pag-access
+All of this app's saved data goes. The app itself stays. This cannot be undone.	Mabubura ang lahat ng naka-save na data ng app na ito. Mananatili ang app. Hindi ito maibabalik.
+Allow	Payagan
+Also delete its data	Burahin din ang data nito
+App size	Laki ng app
+App uninstalled	Na-uninstall ang app
+Built-in and card apps	Mga built-in at card na app
+Calculating…	Kinakalkula…
+Change brightness and volume	Baguhin ang liwanag at volume
+Choose what this app may do.	Piliin ang maaaring gawin ng app na ito.
+Clear data	Burahin ang data
+Clear data?	Burahin ang data?
+Could not uninstall the app	Hindi ma-uninstall ang app
+Data cleared: %s freed	Nabura ang data: %s na libre
+Data size	Laki ng data
+Draw on the screen	Gumuhit sa screen
+Force stop	Pilitin itigil
+Full control of the console	Buong kontrol ng console
+Full control: granted	Buong kontrol: ibinigay
+Full control: refused	Buong kontrol: tinanggihan
+Grant full control…	Ibigay ang buong kontrol…
+It can change your PIN, your settings and the console's own software.	Maaaring baguhin nito ang PIN mo, ang mga setting mo at ang software ng console mismo.
+It can read, change or delete every file: your games, saves, music, photos.	Maaaring basahin, baguhin o burahin nito ang bawat file: ang mga laro, save, musika, larawan mo.
+More than %s	Higit sa %s
+No network: this console has none.	Walang network: wala ang console na ito.
+Not in effect: the app changed	Hindi gagana: nagbago ang app
+Not offered: an app runs only while it is on the screen.	Hindi ibinibigay: tumatakbo lang ang app habang nasa screen ito.
+Only give this to an app you trust completely. It is not checked by X7 Game.	Ibigay lang ito sa app na ganap mong pinagkakatiwalaan. Hindi ito sinusuri ng X7 Game.
+Part of X7 Game	Bahagi ng X7 Game
+Permissions	Mga pahintulot
+Photos and screenshots	Mga larawan at screenshot
+Play sound	Magpatugtog ng tunog
+Read and write	Basa at sulat
+Read only	Basa lang
+Running	Tumatakbo
+Saves and save states	Mga save at save state
+Show in child mode	Ipakita sa child mode
+Stop the app first	Itigil muna ang app
+Storage & cache	Storage at cache
+The rest of the card	Ang natitira sa card
+Uninstall	I-uninstall
+Uninstall %s?	I-uninstall ang %s?
+Use the buttons	Gamitin ang mga pindutan
+Videos	Mga video
+Your games	Ang mga laro mo

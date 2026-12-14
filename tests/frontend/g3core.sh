@@ -810,12 +810,12 @@ g3_cfg dev_options=1
 g3_sec child=0
 # the probe walks Settings > System > Developer options and notes the rows'
 # places (as B1 notes Security's and Child mode's)
-g3_srun g3secsh-pr "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs 8)A,w800,$(g3_downs 3)A,w800,q"
+g3_srun g3secsh-pr "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs 9)A,w800,$(g3_downs 3)A,w800,q"
 srow=$(g3_row g3secsh-pr 1 System)
 drow=$(g3_row g3secsh-pr 2 'Developer options')
 urow=$(g3_row g3secsh-pr 3 'USB debug shell')
 g3_ck "Settings' System is row $srow, System's Developer options row $drow, the page's USB debug shell row $urow" \
-	test "$srow" = 8 -a "$drow" = 3 -a "$urow" = 2
+	test "$srow" = 9 -a "$drow" = 3 -a "$urow" = 2
 # with the PIN: the switch asks for it; backing out leaves the shell off
 g3_srun g3secsh-off "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$urow")A,w800,B,w800,q"
 g3_ck "the switch asked for the PIN (the wheel's page, its open said)" \
@@ -930,7 +930,8 @@ g3_ck "the rows: no PIN 'Set PIN' $sp, Child mode $jn; a PIN: Remove PIN $rp, Lo
 	sh -c "test -n '$sp' -a -n '$jn' -a -n '$rp' -a -n '$lr' &&
 	       grep '^x7fe: page Security:' '$LOG/g3secU0.err' | head -1 |
 	       grep -qF '[Set PIN] [Lock at start-up] [Child mode]' &&
-	       ! grep -q 'Device lock' '$LOG/g3secU0.err' '$LOG/g3secR1.err'"
+	       ! grep -h '^x7fe: page ' '$LOG/g3secU0.err' '$LOG/g3secR1.err' |
+	        grep -qF '[Device lock]'"
 # an older file (a PIN, no boot_lock line): the start-up lock, as before
 g3_fresh
 g3_sec child=0

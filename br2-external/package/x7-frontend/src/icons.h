@@ -46,6 +46,9 @@ void icon_draw(int id, int x, int y, int h, uint16_t c);
 /* the same, turned round left to right (a chevron in a right-to-left
  * page, mirror.h) */
 void icon_draw_flipped(int id, int x, int y, int h, uint16_t c);
+/* draw the nearest rendered mask fitted by nearest-neighbour scaling into
+ * an arbitrary w x h box (a 32 px slot has no mask of its own) */
+void icon_draw_fit(int id, int x, int y, int w, int h, uint16_t c);
 /* the width icon_draw() uses for that height */
 int icon_width(int id, int h);
 

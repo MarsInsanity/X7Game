@@ -19,6 +19,12 @@ void start_game(void);
  * for the in-game menu's commands. Back on the Apps tab afterwards. */
 void start_app(const char *exec, const char *id);
 int  launch_is_app(void);	/* the launch under way is an app's */
+/* A card app started from the USB shell (the Settings page's Force stop
+ * and "Stop the app first" rows, phase C): the pid file + the cmdline rule
+ * x7-launch documents. app_force_stop() sends SIGTERM to the group, then
+ * SIGKILL after 3 s, and removes the pid file; 1 when one was stopped. */
+int  app_running(void);
+int  app_force_stop(void);
 void run_game(void);
 void run_repair(void);
 

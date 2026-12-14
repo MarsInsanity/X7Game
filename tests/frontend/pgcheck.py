@@ -674,7 +674,10 @@ def main():
     ck("rename: no temporary file left",
        (read(os.path.join(LOG, "p4.ls")) or "").split() ==
        ["x7-settings.cfg"])
-    st = (read(os.path.join(LOG, "p4.settings")) or "").splitlines()
+    # the summary lines only (Storage=... About=...): the per-row
+    # "settings row ..." lines (the Apps entry among them) follow each
+    st = [l for l in (read(os.path.join(LOG, "p4.settings")) or "").splitlines()
+          if "Storage=" in l]
     ck("the Settings list's About line follows the name "
        "(R36SX first, Q1 after)",
        len(st) >= 2 and "About=R36SX, X7 Game 1.2.3" in st[0] and
