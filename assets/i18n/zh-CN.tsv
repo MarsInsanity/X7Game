@@ -693,3 +693,7 @@ tries left: %d	剩余次数：%d
 Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	只有游戏文件本身、CD 音轨和图片会从 X7DATA 中删除。文件夹和其他游戏会保留。
 The folder "%s" and everything in it are removed from X7DATA.	文件夹"%s"及其中的所有内容都将从 X7DATA 中删除。
 Too many games to list in %s	%s中的游戏数量过大，无法列出
+Could not save (quick save)	无法保存（快速存档）
+Could not save to slot %d	无法保存到存档位 %d
+Saved (quick save)	已保存（快速存档）
+Saved to slot %d	已保存到存档位 %d

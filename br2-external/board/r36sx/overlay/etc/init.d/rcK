@@ -1,15 +1,27 @@
 #!/bin/sh
 # X7 Game: stop the services at power-off (BusyBox init calls this).
 #
-# Like rcS: output goes to /run/x7-boot-console.log (last-session.log and the
-# bug report read it) and to tty1 only while the card's developer option
-# boot_console is on, copied while each script runs. S00x7boot runs last and
+# Like rcS: the boot log and the runner are x7-initrun, and the scripts run
+# one at a time with their output in the log, on the screen while the
+# card's developer option boot_console is on. S00x7boot runs last and
 # unmounts the card, so the option is readable for every script before it.
 # The same rule as in rcS: a stop script's background jobs must send stdout
 # and stderr elsewhere, or shutdown would wait for them with boot_console on.
-BOOTLOG=/run/x7-boot-console.log
-if ! ( : >> "$BOOTLOG" ) 2>/dev/null; then
+if test -r /usr/libexec/x7-initrun; then
+	. /usr/libexec/x7-initrun
+	initrun_log stop	# the start's log, kept and added to
+else
+	# a broken image: stop the scripts uncaptured rather than not at all
 	BOOTLOG=
+	run_one() {
+		initrun_act=$1
+		initrun_i=$2
+		test -f "$initrun_i" || return 0
+		case "$initrun_i" in
+		*.sh) ( trap - INT QUIT TSTP; set -- "$initrun_act"; . "$initrun_i" ) ;;
+		*) "$initrun_i" "$initrun_act" ;;
+		esac
+	}
 fi
 
 console_on() {
@@ -25,38 +37,14 @@ else
 	dmesg -n 1
 fi
 
-stop_one() {
-	case "$1" in
-	*.sh)
-		( trap - INT QUIT TSTP; set stop; . "$1" )
-		;;
-	*)
-		"$1" stop
-		;;
-	esac
-}
-
-run_one() {
-	i=$1
-	test -f "$i" || return 0
-	# No log: run as Buildroot does, uncaptured.
-	if test -z "$BOOTLOG"; then
-		stop_one "$i"
-		return
-	fi
-	printf '== %s ==\n' "${i##*/}" >> "$BOOTLOG"
-	if console_on; then
-		stop_one "$i" 2>&1 |
-			while IFS= read -r line || test -n "$line"; do
-				printf '%s\n' "$line" >> "$BOOTLOG"
-				printf '%s\n' "$line" >> /dev/tty1 2>/dev/null
-			done
-	else
-		stop_one "$i" >> "$BOOTLOG" 2>&1
-	fi
-}
-
-for i in $(ls -r /etc/init.d/S??* 2>/dev/null); do
-	run_one "$i"
+# The last start script is stopped first: S90x7games before S05x7data
+# before S00x7boot's unmount. The glob is in start order and gets no
+# blanks (they are our own S??* names), so plain word splitting is safe.
+initrun_rev=
+for i in /etc/init.d/S??*; do
+	initrun_rev="$i $initrun_rev"
+done
+for i in $initrun_rev; do
+	run_one stop "$i"
 done
 exit 0

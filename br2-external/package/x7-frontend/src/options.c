@@ -462,8 +462,9 @@ static void do_delete(void)
 	const struct gsystem *s;
 	/* the name stays short: every message adds a fixed part to it
 	 * and both msg and the toast hold 160 bytes */
-	char folder[32], entry[G_ENTRY_MAX], name[120], msg[160];
-	int rc, n, j, k;
+	char folder[32], name[120];
+	struct games_del d;
+	int n, j, k;
 
 	s = games_get(cur_sys);
 	/* child mode offers no Delete: the last word, should the panel
@@ -480,28 +481,19 @@ static void do_delete(void)
 	 * with the whole 119 chars, inside the 160 of msg and toast) */
 	snprintf(name, sizeof(name), "%.119s", cur_games[sel_game].name);
 	snprintf(folder, sizeof(folder), "%s", s->folder);
-	if (games_entry(cur_sys, sel_game, entry, sizeof(entry))) {
-		panel = 1;
-		ui_seq++;
-		return;
-	}
 	/* what goes was read when the panel opened: a folder that keeps
 	 * other games keeps the settings keyed by its entry too */
-	rc = games_delete(cur_sys, sel_game);
-	if (rc == -2) {
+	d.i = cur_sys;
+	d.g = sel_game;
+	d.name = name;
+	d.kind = del_kind;
+	if (games_delete_game(&d) == -2) {
 		/* the files could not be removed: nothing changed */
-		set_toast(T("Could not delete the game."));
+		set_toast(d.msg);
 		panel = 1;
 		ui_seq++;
 		return;
 	}
-	/* the game's own settings go with it, except when the removal
-	 * was only partial (rc -3): some of its files may still be
-	 * there. A damaged gamelist inside games_delete() still counts
-	 * as deleted (rc -1) */
-	if (rc != -3 && del_kind != 2)
-		settings_drop_entry(folder, entry);
-	colors_invalidate();
 	/* a list view's shelf is kept by the system's place in the shown
 	 * list, which the delete may have shifted (custpage.c does the same
 	 * after a hide) */
@@ -541,15 +533,7 @@ static void do_delete(void)
 		cur_games = games_list(k, &cur_ngames);
 		gscroll = gscroll_target = (float)sel_game;
 	}
-	if (rc == -1)
-		snprintf(msg, sizeof(msg),
-			 T("Deleted %s (gamelist.xml not updated)"), name);
-	else if (rc == -3)
-		snprintf(msg, sizeof(msg),
-			 T("Could not delete everything of %s"), name);
-	else
-		snprintf(msg, sizeof(msg), T("Deleted %s"), name);
-	set_toast(msg);
+	set_toast(d.msg);
 	ui_seq++;
 }
 

@@ -64,10 +64,15 @@ enum {
 
 /* Read both files. A missing file is a console without a PIN, without
  * child mode and without a limit. 0 ok, -1 a file is there but could not
- * be read whole (damaged, or not openable at all): the lines that parse are
- * loaded - the lock does not fail open - the defaults stand, and writes are
- * refused until the PIN has been entered in this session, so that what is
- * in the file is not thrown away over a guess. */
+ * be read whole (damaged, or not openable at all), or the boot partition
+ * did not mount (S00x7boot's /run/x7-boot.state says so, and a missing
+ * marker counts on the console), or a PIN line did not decode: the lines
+ * that parse are loaded - the lock does not fail open - the defaults
+ * stand, and writes are refused until the PIN has been entered in this
+ * session, so that what is in the file is not thrown away over a guess. A
+ * playtime file that cannot be read whole, or one the unmounted partition
+ * hides, also fails closed: child mode's lock goes up rather than the
+ * allowance coming back. */
 int sec_init(void);
 
 /* the state the pages ask about */

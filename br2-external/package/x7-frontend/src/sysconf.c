@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "cfgwrite.h"
 #include "games.h"
 #include "sysconf.h"
 
@@ -304,67 +305,31 @@ static void compact(void)
 	nlines = j;
 }
 
-/* Write every live line: a hidden temporary file next to the real one
- * (a half-written file never shows in a listing), fsync, rename, sync;
- * the old file stays until the rename. A line without an ending that is
- * not the last would run into the next one, so it gets one here. */
+/* Write every live line with the shared writer (cfgwrite.c: a hidden
+ * temp file next to the real one, fsync, rename, sync; the old file
+ * stays until the rename). The dead lines are out of the file, and only
+ * then out of memory. A failed write returns -1 with the file, and the
+ * memory, as they were. */
 static int write_file(void)
 {
-	char path[600], tmp[620];
-	const char *b;
-	size_t total = 0;
-	char *buf, *p;
-	FILE *f;
-	int i, ok, last = -1;
+	const char **live = NULL;
+	char path[600];
+	int i, n = 0, rc;
 
+	if (nlines) {
+		live = malloc((size_t)nlines * sizeof(*live));
+		if (!live)
+			return -1;
+	}
 	for (i = 0; i < nlines; i++)
 		if (!lines[i].dead)
-			last = i;
-	for (i = 0; i < nlines; i++)
-		if (!lines[i].dead) {
-			size_t l = strlen(lines[i].raw);
-
-			total += l;
-			if (i != last && (!l || lines[i].raw[l - 1] != '\n'))
-				total++;
-		}
-	buf = malloc(total ? total : 1);
-	if (!buf)
-		return -1;
-	p = buf;
-	for (i = 0; i < nlines; i++)
-		if (!lines[i].dead) {
-			size_t l = strlen(lines[i].raw);
-
-			memcpy(p, lines[i].raw, l);
-			p += l;
-			if (i != last && (!l || lines[i].raw[l - 1] != '\n'))
-				*p++ = '\n';
-		}
+			live[n++] = lines[i].raw;
 	path_of(path, sizeof(path), CFG_FILE);
-	b = strrchr(path, '/');
-	snprintf(tmp, sizeof(tmp), "%.*s/.%s.tmp", (int)(b - path), path,
-		 b + 1);
-	f = fopen(tmp, "we");
-	if (!f) {
-		free(buf);
+	rc = cfgwrite_file(path, live, n);
+	free(live);
+	if (rc)
 		return -1;
-	}
-	ok = fwrite(buf, 1, total, f) == total && !fflush(f) &&
-	     !fsync(fileno(f));
-	if (fclose(f))
-		ok = 0;
-	free(buf);
-	if (!ok) {
-		unlink(tmp);
-		return -1;
-	}
-	if (rename(tmp, path)) {
-		unlink(tmp);
-		return -1;
-	}
 	compact();
-	sync();	/* the swap must reach the card without a clean shutdown */
 	pending = 0;
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: sysconf written\n");

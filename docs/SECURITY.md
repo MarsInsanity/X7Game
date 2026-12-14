@@ -84,6 +84,14 @@ present for the console to start at all; the clock, the theme, the language
 and the brightness already live there for the same reason. It is also the
 partition the recovery story names (the security files to delete, see 3.6).
 
+**How the code knows the partition is there.** `S00x7boot` writes one line to
+`/run/x7-boot.state` (a RAM file, nothing on the card): `ok` once `/boot` is
+mounted, `mount-failed` on its error path. `sec_init()` reads that marker
+before it reads `security`: with the mount failed, a `security` that cannot
+be read or opened is never mistaken for "no PIN" — the boot stays locked and
+the lock screen says the security settings could not be read. The marker is
+the frontend's, and it is read long before the frontend's own start.
+
 Both files are plain ASCII `key=value`, one key per line, written whole to
 a temporary file beside the file written (`security.tmp` beside
 `security`; not a dot file, so a PC shows it), synced and renamed into
@@ -846,6 +854,16 @@ resume (5.5); they are absent when there is none. A file from before the
 lock stopped lifting itself may still hold `rest_s` and `rest_need_s`:
 they are parsed and ignored (5.3), and the next write drops them.
 
+`/run/x7-boot.state` (a RAM file, not on the card; written by `S00x7boot`):
+
+```
+ok
+```
+
+or `mount-failed`. `sec_init()` reads it before `security` (2, "How the code
+knows the partition is there"); a file that is not one of the two is treated
+as the mount having failed.
+
 ## 9. Code and its API
 
 `security.h` is the whole interface; there is no drawing or pad reading in
@@ -1099,21 +1117,20 @@ sandboxed apps does either (their network namespace has no route to
 FIFO for the daemon: the only way in is the cable's network.
 
 **Seen while it works.** The daemon writes `/run/x7-remote.state`
-(off / listening / connected, with the client's address when connected),
-and the frontend draws a small dot in the header's corner while it says
-`connected` - a person holding the console can see the cable is
-watching. The dot is the frontend's only (1: over a game, the console's
-own picture covers it in v1).
+holding exactly `off`, `listening` or `connected`; the state file holds
+no client address. The frontend draws a small dot in the header's
+corner while it says `connected` - a person holding the console can see
+the cable is watching. The dot is the frontend's only (1: over a game,
+the console's own picture covers it in v1).
 
-**Injected presses count toward the allowance.** The injected pad is a
-raw device like the real one, so every remote press feeds `sec_press()`
-exactly as a physical press does (5.1): in child mode, remote play burns
-the same allowance as hand-held play. This is the honest reading of
-"time in a game counts" - an agent's tuning loop cannot play for free -
-and the plan's owner chose it over the shell's exemption, which is
-different because a game started from the shell is never counted (5.1)
-and remote control is not that. (Remote `launch` goes through
-`x7-launch` over the shell, so it is not counted, as there.)
+**No remote session sits in counted time.** The injected pad is a raw
+device like the real one, so an injected press feeds `sec_press()`
+exactly as a physical press does (5.1). But remote control is refused
+in child mode - the gate never opens there (above) - so no remote
+session sits in counted time and no injected press can land in one.
+A remote launch is likewise uncounted: it is the daemon's TCP LAUNCH
+running `x7-launch`, and the frontend does not start it - the same
+exemption a game started from the shell has (5.1).
 
 **What it still does not stop** (the same honesty as 1): the cable's
 owner is a parent's PC; the gate's threat model is a child or a guest

@@ -1,0 +1,98 @@
+#!/bin/sh
+# X7 Game: is the console in child mode?
+#
+#   x7-childmode [security file]   exit 0: child mode; 1: not child mode
+#
+# The one reading of /boot/x7game/security's child= line for the shell:
+# x7-launch, x7-usb-shell and x7-usb-gadget all ask here (before this each
+# had its own copy and they had drifted: child=0 with a trailing blank
+# closed the USB shell and kept the launcher's root grant, while the
+# frontend read it as off). The reference is the frontend's parser,
+# security.c's take_line() and parse_int():
+#
+#   - the key is "child" exactly: no blank before the "=" ("child =1" is
+#     another key) and none after it;
+#   - the last child= line that parses wins, and a line is cut at the first
+#     CR (take_line's strcspn) and has the blanks before its key skipped;
+#   - a value that is an integer - blanks round it, a sign and leading
+#     zeroes allowed, nothing else ("0", " 0", "0\t", "+0", "00") - is off
+#     when it is 0 and on otherwise;
+#   - a value that is not an integer does not parse for security.c, which
+#     then keeps the last one that did. Here it is child mode instead: a
+#     file this side cannot read is the one thing that must not open the
+#     box (that is the direction the old copies already chose);
+#   - an empty value does not parse either: with no other child= line the
+#     file says off (the C reader's default is off), after child=1 it stays
+#     on (the line is ignored, not read as 0);
+#   - there is no child= line at all: off.
+#
+# Stricter than the frontend, on purpose: a path that is not a plain
+# regular file (a directory, a symlink, the security.tmp a crash left in
+# its place), one that cannot be read, one as large as the frontend's 1 MiB
+# read bound or over it, and one with a NUL in it (security.c calls that
+# damaged) are child mode, and nothing of such a file is trusted - not even
+# a child=0 in it.
+#
+# A security file missing with a security.tmp beside it is read the same
+# way (as sec_init reads the leftover), so the settings and the lock are not
+# lost between the write and its rename.
+#
+# This is the second lock, not the first: the frontend refuses child mode
+# without a PIN, turns the USB shell off when child mode comes on, and
+# decides the tiles, the lists and the play time. Nothing here writes.
+SEC=${1:-/boot/x7game/security}
+
+s=$SEC
+if ! test -e "$s" && ! test -L "$s"; then
+	s=$SEC.tmp
+	if ! test -e "$s" && ! test -L "$s"; then
+		exit 1	# no security file: no child mode
+	fi
+fi
+# a plain readable regular file and nothing else
+if ! test -f "$s" || test -L "$s" || ! test -r "$s"; then
+	exit 0
+fi
+size=$(wc -c < "$s" 2>/dev/null | tr -d ' \t')
+case "$size" in
+''|*[!0-9]*)
+	exit 0	# it cannot be sized: fail closed
+	;;
+esac
+# the frontend stops at FILE_MAX (1 MiB) and calls a file that fills it
+# damaged: a child= line further on is one it never sees, so none is read
+test "$size" -lt 1048576 || exit 0
+nonul=$(tr -d '\000' < "$s" 2>/dev/null | wc -c | tr -d ' \t')
+test "$nonul" = "$size" || exit 0	# a NUL: damaged for the frontend
+c=$(LC_ALL=C awk '
+	{
+		s = $0
+		sub(/\r.*/, "", s)	# take_line cuts the line at the first CR
+		sub(/^[ \t]+/, "", s)	# and skips the blanks before the key
+		if (s == "" || substr(s, 1, 1) == "#")
+			next
+		eq = index(s, "=")
+		if (!eq || substr(s, 1, eq - 1) != "child")
+			next
+		v = substr(s, eq + 1)
+		sub(/^[ \t]+/, "", v)
+		sub(/[ \t]+$/, "", v)
+		if (v == "")
+			next	# no value: security.c skips the line
+		if (v ~ /^[-+]?[0-9]+$/) {
+			if (v + 0 == 0)
+				st = "off"
+			else
+				st = "on"
+		} else {
+			# not an integer: security.c ignores the line, here it
+			# is child mode (fail closed)
+			st = "on"
+		}
+	}
+	END { print st }' "$s" 2>/dev/null) || exit 0
+# no child= line (or none that parsed): not child mode
+case "$c" in
+on) exit 0 ;;
+esac
+exit 1

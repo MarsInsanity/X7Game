@@ -278,9 +278,10 @@ done
 
 # --- every skip inside the suites, and with X7TEST_STRICT=1 the ones the
 # --- allow list does not name as failures: the PNG copies (Pillow), the
-# --- phase 1 baseline (not committed), and the MIPS passes where there is
-# --- no cross compiler
-ok_re='Pillow|PNG|base-phase1|phase 1 baseline|no pyserial'
+# --- phase 1 baseline (not committed), the MIPS passes where there is
+# --- no cross compiler, and the remote viewer's optional backends (pygame,
+# --- tkinter with a display: not installed everywhere, CI has neither)
+ok_re='Pillow|PNG|base-phase1|phase 1 baseline|no pyserial|no pygame|no tkinter|no display'
 # x7-bench against a real RetroArch needs a host build of the patched tree
 [ -n "${X7_TEST_RETROARCH:-}" ] || ok_re="$ok_re|X7_TEST_RETROARCH"
 # the ports' libraries are only checked in a firmware build's output

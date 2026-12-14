@@ -12,13 +12,15 @@
  *                              grid's points
  *
  * Built with -fsanitize=address,undefined against r3d.c (included: its
- * hinge_xf() is static) and scene.c. r3d.c's drawing needs the frame and
+ * hinge_xf() is static) and scene.c, with binreader.c (included, the
+ * reader scene.c parses with). r3d.c's drawing needs the frame and
  * a tint, which the transform never touches: stubbed here. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "r3d.c"
+#include "binreader.c"
 
 uint16_t (*gfx_lo)[320];
 float (*gfx_zb)[320];

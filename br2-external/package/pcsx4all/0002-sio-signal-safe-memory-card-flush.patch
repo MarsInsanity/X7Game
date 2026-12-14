@@ -13,20 +13,38 @@ A write() that returns 0 stops the flush as an error would: it leaves the
 bytes-left count unchanged, and an endless loop there spins forever inside
 the SIGALRM handler of a device that is trying to power off.
 
+A card whose sector is being copied into its memory image (sioMcdWrite())
+is skipped: the signal can land in the middle of that copy, and half a
+sector from the game's buffer mixed with the old card is worse than the
+card as it was, which is still consistent on the file.
+
 diff --git a/src/sio.c b/src/sio.c
-index c469c15..618fb9e 100644
+index c469c15..32b8deb 100644
 --- a/src/sio.c
 +++ b/src/sio.c
-@@ -27,6 +27,8 @@
+@@ -27,6 +27,9 @@
  #include "misc.h"
  #include <sys/stat.h>
  #include <unistd.h>
 +#include <fcntl.h>
 +#include <errno.h>
++#include <signal.h>
  
  // Status Flags
  #define TX_RDY		0x0001
-@@ -448,6 +450,55 @@ void sioSyncMcds()
+@@ -429,6 +432,11 @@ struct Memcard {
+ static struct Memcard memcards[2];
+ #define mc memcards[mcd_num]
+ 
++/* Set while sioMcdWrite() copies a sector into data[]. The emergency flush
++ *  runs in a signal handler, which can interrupt that memcpy: the card it
++ *  would write is then half old, half new, so the flush skips it. */
++static volatile sig_atomic_t mcd_syncing[2];
++
+ // Number of cycles after last memcard write to wait until
+ //  PSXINT_SIO_SYNC_MCD event closes the memcard file.
+ #define MEMCARD_SYNC_DELAY (PSXCLK / 4)
+@@ -448,6 +456,60 @@ void sioSyncMcds()
  #endif
  }
  
@@ -34,7 +52,8 @@ index c469c15..618fb9e 100644
 +//  writes every memcard with changes not yet flushed (its file is still open
 +//  for writing, see SaveMcd()) in one go from the in-memory copy, using only
 +//  async-signal-safe system calls. The stdio buffer of the open FILE is
-+//  simply abandoned: the whole card is rewritten here.
++//  simply abandoned: the whole card is rewritten here. A card whose sector
++//  copy in sioMcdWrite() was interrupted is left alone (mcd_syncing).
 +void sioEmergencyFlushMcds(void)
 +{
 +	int saved_errno = errno;
@@ -47,6 +66,10 @@ index c469c15..618fb9e 100644
 +		int fd;
 +
 +		if (m->file == NULL || m->filename == NULL || m->filename[0] == '\0')
++			continue;
++		/* a sector copy was interrupted: data[] is neither the old nor
++		 * the new card, and writing it would corrupt the save */
++		if (mcd_syncing[i])
 +			continue;
 +		fd = open(m->filename, O_WRONLY);
 +		if (fd < 0)
@@ -82,6 +105,18 @@ index c469c15..618fb9e 100644
  // If 'src' pointer is non-NULL, memcard data array will be updated
  //  with data at offset 'adr' starting from source 'src' of size 'size',
  //  then, memcard file will be written with this new data. If the data
+@@ -474,7 +536,11 @@ int sioMcdWrite(enum MemcardNum mcd_num, const char *src, uint32_t adr, int size
+ 	if (src) {
+ 		char* dst = memcards[mcd_num].data + adr;
+ 		if (memcmp(dst, src, size) != 0) {
++			/* a signal must not flush a half-copied sector (see
++			 * sioEmergencyFlushMcds()) */
++			mcd_syncing[mcd_num] = 1;
+ 			memcpy(dst, src, size);
++			mcd_syncing[mcd_num] = 0;
+ 		} else {
+ 			// Source data is identical to existing memcard data
+ 			write_file = false;
 diff --git a/src/sio.h b/src/sio.h
 index 7ccb80c..c65937c 100644
 --- a/src/sio.h

@@ -21,12 +21,14 @@
 #include <unistd.h>
 
 #include "arcadedb.h"
+#include "colors.h"
 #include "games.h"
 #include "gamelist.h"
 #include "i18n.h"
 #include "labels.h"
 #include "ports.h"
 #include "security.h"
+#include "settings.h"
 #include "toast.h"
 
 #define SYSTEMS_FILE	"/usr/share/x7game/systems.txt"
@@ -384,6 +386,49 @@ static int sec_keep_shown(struct ggame *g, int ng, const char *base,
 	return w;
 }
 
+/* the file a sub-folder game starts, the rule the scan lists it by: the
+ * first .m3u, else .cue, .chd, .pbp, .iso, else the first file that is
+ * not a track of the folder's CD image (icd). 1 and *start filled, 0
+ * nothing startable */
+static int pick_start(const struct ent *in, int m, int icd,
+		      char *start, size_t sn)
+{
+	static const char *const pri[] = {
+		"m3u", "cue", "chd", "pbp", "iso", NULL,
+	};
+	int i, j;
+
+	for (j = 0; pri[j]; j++)
+		for (i = 0; i < m; i++)
+			if (!in[i].dir && ext_is(in[i].name, pri[j])) {
+				snprintf(start, sn, "%s", in[i].name);
+				return 1;
+			}
+	for (i = 0; i < m; i++)
+		if (!in[i].dir && !(icd && ext_is_track(in[i].name))) {
+			snprintf(start, sn, "%s", in[i].name);
+			return 1;
+		}
+	return 0;
+}
+
+/* does the sub-folder <path> hold a startable file (pick_start())? 1
+ * yes and *start is its name; 0 no; -1 out of memory */
+static int sub_is_game(const char *path, int md, char *start, size_t sn)
+{
+	struct ent *in = NULL;
+	int icd, m, oom = 0, rc;
+
+	m = read_dir(path, md, &in, &icd, &oom);
+	if (oom) {
+		free(in);
+		return -1;
+	}
+	rc = m > 0 ? pick_start(in, m, icd, start, sn) : 0;
+	free(in);
+	return rc;
+}
+
 /* the games of the folder <base>, the rom folder of the system <folder>
  * (a systems.txt folder name): the entries of read_dir() turned into
  * games. A sub-folder is one game when it holds a startable file (the
@@ -435,11 +480,18 @@ static int scan_games(const char *base, const char *folder,
 	}
 	g = calloc(n ? (size_t)n : 1, sizeof(*g));
 #ifdef X7_HEADLESS
-	/* the tests force the allocation failure of one system's scan */
+	/* the tests force the allocation failure of one system's scan: the
+	 * count at start (X7FE_SCAN_OOM), or the list a system opens with
+	 * (X7FE_LIST_OOM: the count is fine, the list is not) */
 	{
 		const char *t = getenv("X7FE_SCAN_OOM");
 
 		if (g && t && *t && !strcmp(t, folder)) {
+			free(g);
+			g = NULL;
+		}
+		t = getenv("X7FE_LIST_OOM");
+		if (g && out && t && *t && !strcmp(t, folder)) {
 			free(g);
 			g = NULL;
 		}
@@ -453,40 +505,22 @@ static int scan_games(const char *base, const char *folder,
 	}
 	for (i = 0; i < n; i++) {
 		if (e[i].dir) {
-			char path[1280];
-			struct ent *in = NULL;
-			int icd, m, j, k;
-			const char *start = NULL;
-			static const char *const pri[] = {
-				"m3u", "cue", "chd", "pbp", "iso", NULL,
-			};
+			char path[1280], start[256];
+			int r;
 
 			snprintf(path, sizeof(path), "%s/%s", base, e[i].name);
-			m = read_dir(path, md, &in, &icd, &oom_rd);
-			if (oom_rd) {
+			r = sub_is_game(path, md, start, sizeof(start));
+			if (r < 0) {
 				if (oom)
 					*oom = 1;
-				free(in);
 				free(e);
 				free(g);
 				return 0;
 			}
-			for (j = 0; pri[j] && !start; j++)
-				for (k = 0; k < m; k++)
-					if (!in[k].dir && ext_is(in[k].name, pri[j])) {
-						start = in[k].name;
-						break;
-					}
-			if (!start)
-				for (k = 0; k < m && !start; k++)
-					if (!in[k].dir &&
-					    !(icd && ext_is_track(in[k].name)))
-						start = in[k].name;
-			/* start points into in[]: build the path BEFORE
-			 * free(in) (use-after-free). Build into path[]
-			 * (big enough for the worst case) and copy only
-			 * when it fits ggame.file. */
-			if (start) {
+			/* start is a copy of the file's name: the path is
+			 * built into path[] (big enough for the worst case)
+			 * and copied only when it fits ggame.file */
+			if (r > 0) {
 				int l = snprintf(path, sizeof(path),
 						"%s/%s/%s", base, e[i].name,
 						start);
@@ -499,7 +533,6 @@ static int scan_games(const char *base, const char *folder,
 					ng++;
 				}
 			}
-			free(in);
 			continue;
 		}
 		if (cd && ext_is_track(e[i].name))
@@ -814,9 +847,15 @@ const struct ggame *games_list(int i, int *n)
 			/* out of memory: nothing shown; say so once, not
 			 * every frame (views.c asks for the list again) */
 			if (oom) {
+				char msg[160];
+
 				list_failed[si] = 1;
 				fprintf(stderr, "x7fe: games: %s: out of memory, "
 					"its list is empty\n", s->folder);
+				snprintf(msg, sizeof(msg),
+					 T("Too many games to list in %s"),
+					 s->name);
+				set_toast(msg);
 			}
 			return NULL;
 		}
@@ -1312,26 +1351,36 @@ static int track_named(const struct tracks *t, const char *name)
  * memory ran out.
  * A file a sheet in the folder names is that game's (a disc, a track),
  * never a game of its own, whatever its extension; a sub-folder is a
- * game of its own unless an .m3u names a file inside it.
- * <start> gets the startable file's name (the scan's pick: the first
- * .m3u, else .cue, .chd, .pbp, .iso, else the first file not a track). */
+ * game of its own unless an .m3u names a file inside it, and only when
+ * it holds a startable file (the scan's own rule, sub_is_game()).
+ * <start> gets the startable file's name (the scan's pick, pick_start()). */
 static int folder_kind(const char *path, int md, char *start, size_t sn)
 {
-	static const char *const pri[] = {
-		"m3u", "cue", "chd", "pbp", "iso", NULL,
-	};
 	struct tracks named = { 0 };
 	struct ent *in = NULL;
-	int icd, m, i, k, oom = 0, nstart = 0, rc = -1;
-	const char *pick = NULL;
+	int icd, m, i, oom = 0, nstart = 0, rc = -1;
+	char pick[256];
 
 	m = read_dir(path, md, &in, &icd, &oom);
 	if (oom || m <= 0)
 		goto out;
 	for (i = 0; i < m; i++) {
 		if (in[i].dir) {
-			if (!m3u_groups_dir(path, in, m, in[i].name))
-				nstart++;
+			char sub[1400], sname[256];
+			int l, r;
+
+			if (m3u_groups_dir(path, in, m, in[i].name))
+				continue;	/* a disc folder of the .m3u */
+			l = snprintf(sub, sizeof(sub), "%s/%s", path,
+				     in[i].name);
+			if (l < 0 || (size_t)l >= sizeof(sub))
+				goto out;	/* cannot be said */
+			/* the scan's rule: a sub-folder is a game only
+			 * when it holds a startable file */
+			r = sub_is_game(sub, md, sname, sizeof(sname));
+			if (r < 0)
+				goto out;
+			nstart += r;
 			continue;
 		}
 		if (ext_is(in[i].name, "m3u"))
@@ -1354,16 +1403,7 @@ static int folder_kind(const char *path, int md, char *start, size_t sn)
 			continue;	/* a track of a sheet here */
 		nstart++;
 	}
-	for (k = 0; pri[k] && !pick; k++)
-		for (i = 0; i < m; i++)
-			if (!in[i].dir && ext_is(in[i].name, pri[k])) {
-				pick = in[i].name;
-				break;
-			}
-	for (i = 0; i < m && !pick; i++)
-		if (!in[i].dir && !(icd && ext_is_track(in[i].name)))
-			pick = in[i].name;
-	if (!pick || nstart < 1)
+	if (!pick_start(in, m, icd, pick, sizeof(pick)) || nstart < 1)
 		goto out;
 	snprintf(start, sn, "%s", pick);
 	rc = nstart == 1 ? 1 : 2;
@@ -1705,6 +1745,49 @@ int games_delete(int i, int g)
 	/* the list and the counts follow the card */
 	games_recount(i, base);
 	return rc ? -1 : 0;
+}
+
+int games_delete_game(struct games_del *d)
+{
+	char folder[32], entry[G_ENTRY_MAX];
+	const char *name;
+	const struct gsystem *s;
+	int rc;
+
+	if (!d)
+		return -2;
+	d->rc = -2;
+	name = d->name ? d->name : "";
+	snprintf(d->msg, sizeof(d->msg), "%s",
+		 T("Could not delete the game."));
+	if (d->i < 0 || d->i >= nshown)
+		return -2;
+	s = games_get(d->i);
+	if (!s || d->g < 0 || d->g >= listn[shown[d->i]] ||
+	    !lists[shown[d->i]] ||
+	    games_entry(d->i, d->g, entry, sizeof(entry)))
+		return -2;
+	snprintf(folder, sizeof(folder), "%s", s->folder);
+	rc = games_delete(d->i, d->g);
+	if (rc == -2)
+		return -2;
+	/* the game's own settings go with it, except when the removal was
+	 * only partial (rc -3): some of its files may still be there. A
+	 * damaged gamelist inside games_delete() still counts as deleted
+	 * (rc -1) */
+	if (rc != -3 && d->kind != 2)
+		settings_drop_entry(folder, entry);
+	colors_invalidate();
+	d->rc = rc;
+	if (rc == -1)
+		snprintf(d->msg, sizeof(d->msg),
+			 T("Deleted %s (gamelist.xml not updated)"), name);
+	else if (rc == -3)
+		snprintf(d->msg, sizeof(d->msg),
+			 T("Could not delete everything of %s"), name);
+	else
+		snprintf(d->msg, sizeof(d->msg), T("Deleted %s"), name);
+	return rc;
 }
 
 int games_share_ready(void)

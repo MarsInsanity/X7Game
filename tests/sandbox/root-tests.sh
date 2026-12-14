@@ -213,6 +213,12 @@ grep -q '^private$' "$S/appdata/other/private" && [ -f "$S/saves/s.srm" ] &&
 ! grep -q " $T/boot " /proc/mounts && ok "no mount leaked to the console" ||
 	bad "a mount leaked out of the box"
 
+# the covers' flags: nosuid,nodev,noexec (a file on a bound card area is
+# never setuid, a device or executable through the cover; /tmp keeps
+# noexec off, /dev keeps nodev off, both on purpose)
+box -- probe run.sh mountflags "$T" "$outpid" "$TUID"
+results "the covers' mount flags"
+
 box --display --audio --input -- probe run.sh devices "$T" "$outpid" "$TUID"
 results "display, audio, input"
 if [ -n "$PAD_IN" ]; then
@@ -519,6 +525,80 @@ wait "$bp" 2> /dev/null
 rm -f "$T/run/x7-app.pid"
 sleep 0.3
 pkill -9 -u "$TUID" -f "run.sh count" 2> /dev/null
+
+echo "== the app's log: x7-launch's last-game.log is out of reach =="
+# x7-launch starts the box with stdout and stderr on the card's
+# last-game.log, and the app is code from the card. With no storage grant
+# it must still be unable to fill that log through those descriptors, nor
+# to empty it through /proc/self/fd/1 (L1): its stdout and stderr are a file
+# in the box's own /tmp, and process 1 copies the last 256 KiB of it into
+# the launcher's log when the app ends.
+LOG=$T/applog
+printf 'SENTINEL\n' > "$LOG"
+chmod 666 "$LOG"	# as on the card: the app may write the log file
+"$SB" -- probe run.sh log "$T" "$outpid" "$TUID" >> "$LOG" 2>&1 < /dev/null
+brc=$?
+logn=$(stat -c %s "$LOG")
+grep -qxF "R ok the app's stdout is its own file" "$LOG" &&
+	ok "the app's stdout is the box's own log, and it reaches the real one" ||
+	{ tail -c 400 "$LOG"; bad "the app's log did not reach the real log (rc $brc)"; }
+grep -qxF "R ok ...and it is the app's own" "$LOG" &&
+	ok "the box's log is the app's file in the box's /tmp" ||
+	{ tail -c 400 "$LOG"; bad "the box's log (rc $brc)"; }
+[ "$logn" -gt 200000 ] && [ "$logn" -lt 280000 ] &&
+	ok "a flood of the app's own log reaches the real one capped ($logn bytes)" ||
+	bad "the flood reached the real log as it was written ($logn bytes, rc $brc)"
+cutn=$(sed -n 's/.*the first \([0-9][0-9]*\) bytes of the app.*not here.*/\1/p' "$LOG")
+[ -n "$cutn" ] && [ "$cutn" -gt 100000 ] &&
+	ok "...and the log says the front of it ($cutn bytes) was cut" ||
+	bad "the log does not say it was cut"
+grep -qxF "LAST line of the app's log, to be kept" "$LOG" &&
+	ok "...and what it kept ends with the end of the flood" ||
+	{ tail -c 400 "$LOG"; bad "the end of the app's log did not reach the real one"; }
+if grep -q "FIRST line of the app's log, to be cut" "$LOG"; then
+	tail -c 400 "$LOG"
+	bad "the front of the app's log was relayed as well"
+else
+	ok "...and the front of it is not there"
+fi
+printf 'SENTINEL\n' >> "$LOG"
+"$SB" -- probe run.sh trunc "$T" "$outpid" "$TUID" >> "$LOG" 2>&1 < /dev/null
+brc=$?
+if [ "$(grep -cx SENTINEL "$LOG")" = 2 ] &&
+   grep -qxF 'R ok after emptying /proc/self/fd/1' "$LOG"; then
+	ok "the app cannot empty the real log through /proc/self/fd/1 (it emptied its own)"
+else
+	tail -c 400 "$LOG"
+	bad "the app emptied the real log through /proc/self/fd/1"
+fi
+grep -q '^SENTINEL$' "$LOG" && [ "$brc" = 0 ] &&
+	ok "the boxed app still ends cleanly with a log of its own (rc 0)" ||
+	bad "the app's log run (rc $brc)"
+
+# L1, the hostile swap: the app replaces /tmp/x7-app.log at its path.
+# Process 1 relays from the fd it opened before the app started, so a
+# symlink is not followed, a FIFO is not opened (no hang), an unlink
+# loses nothing. Each run prints one R line after the swap; that line
+# reaching the launcher's log is the proof the relay still ran.
+for how in symlink fifo unlink; do
+	printf 'SENTINEL\n' >> "$LOG"
+	"$SB" -- probe run.sh logswap "$T" "$outpid" "$how" >> "$LOG" 2>&1 < /dev/null
+	brc=$?
+	case $how in
+	symlink) want='R ok the symlink swap did not hang nor follow the target' ;;
+	fifo)    want='R ok the fifo swap did not hang' ;;
+	unlink)  want='R ok the unlink swap kept the log' ;;
+	esac
+	[ "$brc" = 0 ] && grep -qxF "$want" "$LOG" &&
+		ok "a $how swapped for the log's path: the relay still ran (rc 0)" ||
+		{ tail -c 400 "$LOG"; bad "a $how swap hung or lost the log (rc $brc)"; }
+done
+if grep -q "the target's secret content" "$LOG"; then
+	tail -c 400 "$LOG"
+	bad "the symlink's target reached the launcher's log"
+else
+	ok "the symlink's target never reached the launcher's log"
+fi
 
 echo "== fail closed: exit 125 and one line naming the step =="
 box -- probe nothere.sh
@@ -911,7 +991,7 @@ pbox_bg() {
 esc_run() {
 	local what=$1 dir=$2 how=$3 expect=$4 c1 c2 c3 i
 	shift 4
-	rm -f "$dir/count" "$dir/ready" "$dir/child-done"
+	rm -f "$dir/count" "$dir/ready" "$dir/child-done" "$dir/report"
 	pbox_bg "$@"
 	wait_file "$dir/ready"
 	wait_file "$dir/child-done"
@@ -939,10 +1019,12 @@ esc_run() {
 			bad "$what: no escape seen without the filter ($c1 $c2)" ;;
 	esac
 	if [ "$expect" = stops ]; then
-		n=$(grep -c '^R ok' "$T/out")
-		! grep -q '^R FAIL' "$T/out" && [ "$n" = 2 ] &&
+		# the report is a file: the box is SIGKILLed below, and a
+		# killed box relays no stdout
+		n=$(grep -c '^R ok' "$dir/report" 2> /dev/null)
+		! grep -q '^R FAIL' "$dir/report" 2> /dev/null && [ "$n" = 2 ] &&
 			ok "$what: setsid(), setpgid(), perf_event_open(), io_uring and the keyring refused with EPERM, ordinary calls work, in the program and in its child" ||
-			{ cat "$T/out"; bad "$what: the escape attempts"; }
+			{ cat "$dir/report" 2> /dev/null; bad "$what: the escape attempts"; }
 	fi
 	if [ "$how" = group ]; then
 		kill -KILL -- "-$bp"

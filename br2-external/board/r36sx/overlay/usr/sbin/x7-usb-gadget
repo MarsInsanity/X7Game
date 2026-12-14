@@ -31,6 +31,7 @@
 # (its UDC), which the PC sees as the cable being pulled for a moment.
 G=/sys/kernel/config/usb_gadget/x7game2
 DEVOPTS=/usr/libexec/x7-devopts
+CHILDMODE=/usr/libexec/x7-childmode
 NETFILE=/boot/x7game/usb-net
 SEC=/boot/x7game/security
 STATE=/run/x7-usb-net.state
@@ -45,26 +46,18 @@ klog() {
 }
 
 # Child mode on (the security file) closes the network function whatever
-# usb_shell says - the same reading, and as strict, as x7-launch's
-# ua_child_mode and x7-usb-shell's child_mode: any child= other than empty
-# or 0 is child mode; a file that exists but is not a plain readable file,
-# or that cannot be parsed, counts as child mode (fail-closed). A security
-# file missing with a security.tmp a crash left behind is read the same way
-# (as sec_init reads the leftover): the settings are not lost, and neither
-# is the lock. The frontend already turns usb_shell off when a first PIN is
-# set or child mode turns on (security.c); this is the second lock.
+# usb_shell says. /usr/libexec/x7-childmode is the one reading of the file
+# (x7-launch and x7-usb-shell ask it too, so the three can no longer
+# drift): it exits 0 for child mode, 1 for not, and counts anything it
+# cannot read as child mode (fail closed). A helper that could not be run
+# at all (126, 127) is no answer, and child mode is the safe one. The
+# frontend already turns usb_shell off when a first PIN is set or child
+# mode turns on (security.c); this is the second lock.
 child_mode() {
-	s=$SEC
-	test -e "$s" || test -L "$s" || {
-		s=$SEC.tmp
-		test -e "$s" || test -L "$s" || return 1
-	}
-	{ test -f "$s" && test ! -L "$s" && test -r "$s"; } || return 0
-	c=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^[ \t]*child=/ {
-		v = $0; sub(/^[ \t]*child=/, "", v); c = v } END { print c }' "$s" 2>/dev/null) ||
-		return 0
-	case "$c" in
-	''|0) return 1 ;;
+	"$CHILDMODE" "$SEC" > /dev/null 2>&1
+	cr=$?
+	case $cr in
+	0|1) return $cr ;;
 	esac
 	return 0
 }
@@ -247,13 +240,23 @@ net_sync() {
 # and its watcher can all call it. A lock folder holding the owner's pid; one
 # whose owner has died (killed mid-sync) is taken over. A caller that has to
 # wait finds the work done (or redone) when its turn comes.
+#
+# The pid lands just after mkdir, so the folder is empty for a moment. A
+# contender that finds it empty waits, and one that is STILL empty after the
+# grace is not a lock: its maker died before writing the pid (a lock with no
+# owner), so rmdir takes it. Only rmdir, which fails on a folder holding the
+# pid file: a complete lock can never be thrown away there. And the maker
+# checks it still owns the folder once the pid is written - if a taker
+# removed the empty folder in between, the write failed or the file holds
+# another pid, and it starts over instead of syncing beside the new owner.
 take_lock() {
 	i=0
 	while test $i -lt 150; do
 		i=$((i + 1))
 		if mkdir "$LOCKD" 2>/dev/null; then
-			echo $$ > "$LOCKD/pid"
-			return 0
+			echo $$ > "$LOCKD/pid" 2>/dev/null
+			test "$(cat "$LOCKD/pid" 2>/dev/null)" = "$$" && return 0
+			continue
 		fi
 		p=$(cat "$LOCKD/pid" 2>/dev/null)
 		if test -z "$p"; then
@@ -261,7 +264,13 @@ take_lock() {
 			sleep 0.2
 			p=$(cat "$LOCKD/pid" 2>/dev/null)
 		fi
-		if test -z "$p" || ! kill -0 "$p" 2>/dev/null; then
+		if test -z "$p"; then
+			# empty: its maker is gone (the one that may write
+			# into it verifies the pid, see above)
+			rmdir "$LOCKD" 2>/dev/null
+			continue
+		fi
+		if ! kill -0 "$p" 2>/dev/null; then
 			# its owner is gone: only one taker moves the folder away
 			if mv "$LOCKD" "$LOCKD.old.$$" 2>/dev/null; then
 				rm -rf "$LOCKD.old.$$"

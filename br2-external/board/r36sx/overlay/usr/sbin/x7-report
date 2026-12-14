@@ -63,8 +63,8 @@ cat /proc/interrupts
 if test "$kind" = session; then
 	echo
 	echo "== console events (last 500 lines) =="
-	# older lines first, from x7-events.log.1 if the log was ever rotated
-	cat /run/x7-events.log.1 /run/x7-events.log 2>/dev/null | tail -n 500
+	# (the log is cut in place when it fills: there is no older file)
+	tail -n 500 /run/x7-events.log 2>/dev/null
 	echo
 	echo "== system log (last 200 lines) =="
 	tail -n 200 /var/log/messages 2>/dev/null

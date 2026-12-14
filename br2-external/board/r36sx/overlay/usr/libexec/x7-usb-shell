@@ -34,30 +34,23 @@ STATE=/run/x7-usb-shell.state
 PIDFILE=/run/x7-usb-shell.pid
 OPTS=/usr/libexec/x7-devopts
 SEC=/boot/x7game/security
+CHILDMODE=/usr/libexec/x7-childmode
 POLL=30
 
 # Child mode on (the security file) closes the root shell whatever
-# usb_shell says - a child with the cable and a PC must not get root. The
-# same reading, and as strict, as x7-launch's ua_child_mode: any child=
-# other than empty or 0 is child mode; a file that exists but is not a
-# plain readable file, or that cannot be parsed, counts as child mode
-# (fail-closed). A security file missing with a security.tmp a crash left
-# behind is read the same way (as sec_init reads the leftover): the
-# settings are not lost, and neither is the lock. The frontend already
-# turns usb_shell off when a first PIN is set or child mode turns on
-# (security.c); this is the second lock.
+# usb_shell says - a child with the cable and a PC must not get root.
+# /usr/libexec/x7-childmode is the one reading of the file (x7-launch and
+# x7-usb-gadget ask it too, so the three can no longer drift): it exits 0
+# for child mode, 1 for not, and counts anything it cannot read as child
+# mode (fail closed). Its status is taken as it is, except that a helper
+# that could not be run at all (126, 127) is no answer and child mode is
+# the safe one. The frontend already turns usb_shell off when a first PIN
+# is set or child mode turns on (security.c); this is the second lock.
 child_mode() {
-	s=$SEC
-	test -e "$s" || test -L "$s" || {
-		s=$SEC.tmp
-		test -e "$s" || test -L "$s" || return 1
-	}
-	{ test -f "$s" && test ! -L "$s" && test -r "$s"; } || return 0
-	c=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^[ \t]*child=/ {
-		v = $0; sub(/^[ \t]*child=/, "", v); c = v } END { print c }' "$s" 2>/dev/null) ||
-		return 0
-	case "$c" in
-	''|0) return 1 ;;
+	"$CHILDMODE" "$SEC" > /dev/null 2>&1
+	cr=$?
+	case $cr in
+	0|1) return $cr ;;
 	esac
 	return 0
 }

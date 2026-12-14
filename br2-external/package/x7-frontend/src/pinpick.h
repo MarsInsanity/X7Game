@@ -74,15 +74,5 @@ void pinpick_lock_draw(void);
  * changed it, or a counter on it counted. main.c's frame loop draws and
  * presents only then; an idle lock stays still */
 int pinpick_lock_dirty(void);
-/* the lock is over from outside (the rest finished and lifted it, or
- * something else ended the lock): the wheel forgets what it held and
- * done() runs, as when the wheel ended it itself */
-void pinpick_lock_stop(void);
-/* the lock's view right now: PP_LOCK_BOOT, PP_LOCK_PLAY or PP_LOCK_CHILD,
- * 0 when no lock is up. The main loop reads it to know when the rest
- * completing lifts the screen: only the play-time view closes by itself
- * (the start-up PIN must still be entered, and the wheel switches to the
- * play-time view once the allowance shows there). */
-int pinpick_lock_mode(void);
 
 #endif

@@ -50,6 +50,7 @@
 #include "ui.h"
 #include "usage.h"
 #include "views.h"
+#include "x7alloc.h"
 
 #define MODEL_FILE	"/usr/share/x7game/frontend/models/settings/storage.x7m"
 #define SCENE_Y		USAGE_SCENE_Y	/* the shelf from screen row 74 down */
@@ -116,31 +117,14 @@ static long st_held;		/* bytes this module holds (shelf.c counts
 
 static void *st_alloc(size_t n)
 {
-	/* two size_t of header, as usage.c's u_alloc(): the target ABI
-	 * (mipsel, -mabi=32) has sizeof(size_t) == 4 but wants 8-byte
-	 * alignment for uint64_t, and the blocks hold struct sort_key's
-	 * uint64_t key; one size_t would leave every block 4 mod 8, and
-	 * the accesses would work only through the kernel's slow
-	 * unaligned-access emulation */
-	_Static_assert(sizeof(size_t) * 2 % _Alignof(uint64_t) == 0,
-		       "the header must keep the blocks uint64_t-aligned");
-	size_t *p = calloc(1, n + sizeof(size_t) * 2);
-
-	if (!p)
-		return NULL;
-	p[0] = n;
-	st_held += (long)n;
-	return p + 2;
+	/* x7alloc.h: the counted, uint64_t-aligned block (struct sort_key's
+	 * key is one) */
+	return x7_alloc(n, &st_held);
 }
 
 static void st_free(void *q)
 {
-	size_t *p = q;
-
-	if (!p)
-		return;
-	st_held -= (long)p[-2];
-	free(p - 2);
+	x7_free(q, &st_held);
 }
 
 /* ------------------------------------------------------------ the data */
@@ -979,15 +963,9 @@ static int del_files;
  * it went */
 static int delete_game_files(int whole, int quiet)
 {
-	char folder[32], entry[G_ENTRY_MAX], name[120], msg[160];
 	char cur_folder[32] = "", sel_folder[32] = "";
-	const struct gsystem *s = games_get(P.g_sys);
-	int rc;
+	struct games_del d;
 
-	if (!s || games_entry(P.g_sys, P.g_game, entry, sizeof(entry))) {
-		set_toast(T("Could not delete the game."));
-		return -1;
-	}
 	/* read once: kind 2 leaves the folder's other games and their
 	 * settings alone, and its space is only the files that go */
 	del_kind = games_delete_kind(P.g_sys, P.g_game);
@@ -996,37 +974,27 @@ static int delete_game_files(int whole, int quiet)
 	if (del_kind == 2)
 		games_delete_part_bytes(P.g_sys, P.g_game, &del_bytes,
 					&del_files);
-	snprintf(folder, sizeof(folder), "%s", s->folder);
-	snprintf(name, sizeof(name), "%.119s", P.g.name);
 	if (cur_games && games_get(cur_sys))
 		snprintf(cur_folder, sizeof(cur_folder), "%s",
 			 games_get(cur_sys)->folder);
 	if (games_get(sel_sys))
 		snprintf(sel_folder, sizeof(sel_folder), "%s",
 			 games_get(sel_sys)->folder);
-	rc = games_delete(P.g_sys, P.g_game);
-	if (rc == -2) {
-		set_toast(T("Could not delete the game."));
+	d.i = P.g_sys;
+	d.g = P.g_game;
+	d.name = P.g.name;
+	d.kind = del_kind;
+	if (games_delete_game(&d) == -2) {
+		set_toast(d.msg);
 		return -1;
 	}
 	P.g_sys = -1;		/* the shown indices moved */
-	if (rc != -3 && del_kind != 2)
-		settings_drop_entry(folder, entry);
-	colors_invalidate();
 	games_page_fix(cur_folder, sel_folder);
-	if (rc == -1)
-		snprintf(msg, sizeof(msg),
-			 T("Deleted %s (gamelist.xml not updated)"), name);
-	else if (rc == -3)
-		snprintf(msg, sizeof(msg),
-			 T("Could not delete everything of %s"), name);
-	else
-		snprintf(msg, sizeof(msg), T("Deleted %s"), name);
-	if (rc == -3 || !quiet)
-		set_toast(msg);
-	if (rc == -3 && whole)
+	if (d.rc == -3 || !quiet)
+		set_toast(d.msg);
+	if (d.rc == -3 && whole)
 		return -1;
-	return rc == -1;	/* 1: gone, gamelist.xml not updated */
+	return d.rc == -1;	/* 1: gone, gamelist.xml not updated */
 }
 
 /* After a delete under saves-child/: when the "Time's up" state

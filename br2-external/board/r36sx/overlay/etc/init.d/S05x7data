@@ -37,6 +37,31 @@ mount_data() {
 	fi
 }
 
+# One KEY=VALUE line of the probe's output (x7-datapart), without eval: a
+# future datapart that echoes a card-derived string must never become shell
+# code, and eval would spray nine variables into this script's namespace (a
+# "created=1" line in the card's settings was exactly that). The same idiom
+# as x7-datarepair's fs=.
+probe_get() {
+	printf '%s\n' "$probe" | sed -n "s/^$1=//p"
+}
+
+# Earlier builds wrote partition 2 rounded down to whole MiB, up to 1 MiB
+# shorter than the file system mkfs made on all of $PART, so a PC may refuse
+# X7DATA. x7-datapart extends the entry to the file system's size (it
+# checks all this again and logs the change); only the length changes. The
+# MBR can't describe more than 2 TiB: past that, the capped length is what
+# x7-datapart writes, so compare with that.
+entry_is_short() {
+	test "$entry2" = ours || return 1
+	entry2_sectors=$(probe_get entry2_sectors)
+	fs_sectors=$(probe_get fs_sectors)
+	card_sectors=$(probe_get card_sectors)
+	test $((fs_sectors <= card_sectors - START)) = 1 || return 1
+	cap=$((4294967295 - START))
+	test $(((fs_sectors < cap ? fs_sectors : cap) > entry2_sectors)) = 1
+}
+
 case "$1" in
 start)
 	# The user's x7game.cfg lines end up in this file too (S00x7boot), so
@@ -47,7 +72,12 @@ start)
 	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
 	# A failed probe includes an unreadable boot sector: never format then.
 	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card: X7DATA left alone"; exit 0; }
-	eval "$probe"
+	too_small=$(probe_get too_small)
+	entry1=$(probe_get entry1)
+	entry2=$(probe_get entry2)
+	fs=$(probe_get fs)
+	dirty=$(probe_get dirty)
+	data_sectors=$(probe_get data_sectors)
 	if test "$too_small" = 1; then
 		say "the card is too small for a data partition (needs more than 1.1 GB)"
 		exit 0
@@ -109,17 +139,7 @@ start)
 				echo "X7 Game: kept the data partition already on this card (partition table entry restored)"
 				echo "<5>x7game: existing data partition adopted ($fs)" > /dev/kmsg
 			fi
-		elif test "$entry2" = ours &&
-		     test $((fs_sectors <= card_sectors - START)) = 1 &&
-		     cap=$((4294967295 - START)) &&
-		     test $(((fs_sectors < cap ? fs_sectors : cap) > entry2_sectors)) = 1; then
-			# Earlier builds wrote partition 2 rounded down to whole MiB,
-			# up to 1 MiB shorter than the file system mkfs made on all of
-			# $PART, so a PC may refuse X7DATA. x7-datapart extends the
-			# entry to the file system's size (it checks all this again
-			# and logs the change); only the length changes. The MBR
-			# can't describe more than 2 TiB: past that, the capped length
-			# is what x7-datapart writes, so compare with that.
+		elif entry_is_short; then
 			if /usr/sbin/x7-datapart fix-length "$DEV" "$START" > /dev/null; then
 				echo "X7 Game: the data partition's partition table entry now covers its whole file system"
 				note=" (partition table entry extended to the whole file system)"
@@ -130,18 +150,26 @@ start)
 		fi
 		;;
 	esac
+	# Not closed cleanly last time (power loss, a hang): the game list asks
+	# whether to check and repair it (x7-datarepair) before it shows games.
+	# The marker goes down before the mount is tried: a mount that fails on
+	# a dirty volume (the driver refusing it, an I/O error) must still offer
+	# the repair, and x7-datarepair works on the unmounted device (its own
+	# "mount" step here needs a file system that is there).
+	rm -f /run/x7-data.dirty
+	dirty_now=
+	if test "$dirty" = 1 && test -z "$created"; then
+		echo "$fs" > /run/x7-data.dirty
+		dirty_now=1
+		note="$note (not closed cleanly last time)"
+	fi
 	mount_data
 	if ! mountpoint -q "$MNT"; then
 		say "could not mount the data partition ($fs)$note"
 		exit 0
 	fi
-	# Not closed cleanly last time (power loss, a hang): the game list asks
-	# whether to check and repair it (x7-datarepair) before it shows games.
-	rm -f /run/x7-data.dirty
-	if test "$dirty" = 1 && test -z "$created"; then
-		echo "$fs" > /run/x7-data.dirty
+	if test -n "$dirty_now"; then
 		echo "<4>x7game: X7DATA ($fs) was not closed cleanly" > /dev/kmsg
-		note="$note (not closed cleanly last time)"
 	fi
 	# the folder layout (RecalBox names); existing folders are left alone
 	while read -r d; do
@@ -162,7 +190,7 @@ mount)
 	# on a re-flashed card without partition 2, must not end in a format.
 	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
 	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card: X7DATA left alone"; exit 0; }
-	eval "$probe"
+	fs=$(probe_get fs)
 	case "$fs" in
 	exfat|fat32) ;;
 	*)

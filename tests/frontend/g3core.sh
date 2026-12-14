@@ -22,6 +22,8 @@
 #         guard); and none of it with no PIN or child mode off; the
 #         review's B1 (child mode on closes Settings), SF1 (no text game
 #         list while locked), SF8 (no Rename/Delete in child mode)
+#   APP   an app's one id: the .app's own, for the rules and the launch,
+#         never its display Name
 #   CLK   the time in the status bar: off by default, a switch on Time &
 #         date, 12/24-hour, kept over a restart, gone with Reset
 # Sourced by pages.sh after the other scenarios, or run alone (it then
@@ -465,7 +467,8 @@ G3SEC=$FE/g3sec
 G3SECBIN=$FE/x7-frontend-sec
 mkdir -p "$G3SEC"
 build_fe "$G3SECBIN" "-DSEC_FILE=\"$G3SEC/security\"" \
-	"-DSEC_USAGE_FILE=\"$G3SEC/playtime\"" || fail=1
+	"-DSEC_USAGE_FILE=\"$G3SEC/playtime\"" \
+	"-DSEC_BOOT_STATE=\"$G3SEC/boot.state\"" || fail=1
 g3_srun() { local BIN=$G3SECBIN; run "$@"; }
 # the PIN 0000 with one PBKDF2 round (the file says how many); on the wheel:
 # Up puts 0 in a slot, A goes to the next, A on the last enters
@@ -537,6 +540,32 @@ g3_ck "no child mode: R1 goes to the Apps tab, empty as it is; R1 again to Setti
 	test "$a" -gt 0 -a "$p" -gt "$a"
 g3_ck "and no security or playtime file is written" \
 	test ! -e "$G3SEC/security" -a ! -e "$G3SEC/playtime"
+
+echo "-- an app's id: the .app's, one string for the rules and the launch (M2)"
+# A .app with no "--app <id>" token is known by its file's name, never by
+# its display Name: the child-mode rule for "NotesApp" (the Name) must leave
+# the app alone - it is not the app's id - so the tab shows it and A starts
+# it. A launch that authorized the Name would refuse it here without a word
+g3_fresh
+g3_cfg reduce_motion=2
+mkdir -p "$PGROOT/usr/share/x7game/apps"
+printf 'Name=NotesApp\nOrder=10\nExec=--userapp demo\n' \
+	>"$PGROOT/usr/share/x7game/apps/notesid.app"
+g3_sec child=1 mode=block block_app=NotesApp
+g3_srun g3secAppid "$PGROOT" "w300,R1,w600,A,w1500,q" X7FE_FAKE_GAME='exit 0'
+g3_ck "an app blocked by its display Name is still started (its id is the file's name)" \
+	grep -q 'launching app: ' "$LOG/g3secAppid.err"
+# the same rule the other way: the file's name blocked, the app is not on
+# the tab, so R1 has no app to go to and nothing starts
+g3_fresh
+g3_cfg reduce_motion=2
+mkdir -p "$PGROOT/usr/share/x7game/apps"
+printf 'Name=NotesApp\nOrder=10\nExec=--userapp demo\n' \
+	>"$PGROOT/usr/share/x7game/apps/notesid.app"
+g3_sec child=1 mode=block block_app=notesid
+g3_srun g3secAppid2 "$PGROOT" "w300,R1,w600,A,w1500,q" X7FE_FAKE_GAME='exit 0'
+g3_ck "an app blocked by its id is not started" \
+	sh -c "! grep -q 'launching app: ' '$LOG/g3secAppid2.err'"
 
 echo "-- the play time: counted, the limit's banner, the Time's-up save, the lock stays"
 g3_fresh
@@ -878,6 +907,21 @@ fi
 echo "-- the start-up lock is a switch of its own; a PIN made for child mode leaves it off"
 # the Security page's rows with a PIN (g3secR1) and without one
 lr=$(g3_row g3secR1 2 'Lock at start-up'); rp=$(g3_row g3secR1 2 'Remove PIN')
+# a PIN removal whose save is refused: the toast says so, the card is not
+# written, and the session keeps the PIN - the page is built again from
+# what survived (it still offers Change PIN, not Set PIN)
+g3_sec child=0
+g3_fresh
+mkdir "$G3SEC/security.tmp"
+g3_srun g3secR7 "$PGROOT" "$G3SECP,$(g3_downs "$rp")A,w800,R,w150,A,w800,$G3PIN,w1200,U,w150,U,w150,U,w150,U,w150,U,w150,U,w150,A,w800,q"
+rmdir "$G3SEC/security.tmp"
+g3_ck "a PIN removal that could not be saved says so and leaves the card as it was" \
+	sh -c "grep -q 'toast Could not save the setting' '$LOG/g3secR7.err' &&
+	       grep -q '^pin_hash=' '$G3SEC/security' &&
+	       grep -qx 'child=0' '$G3SEC/security'"
+g3_ck "the session kept the PIN ('Change PIN' opens, not 'Set PIN')" \
+	sh -c "grep -q 'pinpick open change' '$LOG/g3secR7.err' &&
+	       ! grep -q 'pinpick open set' '$LOG/g3secR7.err'"
 g3_fresh
 g3_nosec
 g3_srun g3secU0 "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$k")A,w800,q"

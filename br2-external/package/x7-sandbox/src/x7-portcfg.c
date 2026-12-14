@@ -57,6 +57,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "x7-walk.h"
+
 #define CFG_MAX		65536
 #define DEPTH_MAX	16
 #define NODES_MAX	4096
@@ -538,51 +540,13 @@ static int rel_ok(const char *s, size_t len)
 
 /* walk rel beneath dirfd, one name at a time, following no link; the last
  * name opened with flags (O_PATH, or O_RDONLY to read it). -1 with errno:
- * ELOOP for a link on the way, ENOTDIR for a file where a folder is */
+ * ELOOP for a link on the way, ENOTDIR for a file where a folder is.
+ * (The walk itself is x7-walk.h, shared with x7-sandbox.) */
 static int open_beneath(int dirfd, const char *rel, int flags)
 {
-	char buf[PATH_MAX_B + 1], *p, *name, *next;
-	int fd = dup(dirfd), nfd;
-	struct stat st;
+	struct walk o = { 0, flags, 1 };
 
-	if (fd < 0)
-		return -1;
-	snprintf(buf, sizeof(buf), "%s", rel);
-	for (p = buf; p; p = next) {
-		next = strchr(p, '/');
-		if (next)
-			*next++ = 0;
-		name = p;
-		/* the last name O_NONBLOCK: a FIFO there must not hold the
-		 * open up (the callers then find it is not a plain file) */
-		nfd = openat(fd, name, (next ? O_PATH | O_DIRECTORY : flags | O_NONBLOCK) |
-			     O_NOFOLLOW | O_CLOEXEC);
-		if (nfd < 0) {
-			int e = errno;
-			struct stat ls;
-
-			/* O_PATH | O_NOFOLLOW opens a link itself (no ELOOP):
-			 * the folders say it the same way below */
-			if (e == ENOTDIR && !fstatat(fd, name, &ls, AT_SYMLINK_NOFOLLOW) &&
-			    S_ISLNK(ls.st_mode))
-				e = ELOOP;
-			close(fd);
-			errno = e;
-			return -1;
-		}
-		close(fd);
-		fd = nfd;
-		if (fstat(fd, &st)) {
-			close(fd);
-			return -1;
-		}
-		if (S_ISLNK(st.st_mode)) {
-			close(fd);
-			errno = ELOOP;
-			return -1;
-		}
-	}
-	return fd;
+	return walk_beneath(dirfd, rel, &o);
 }
 
 /* what a path in the folder is: 'f' a plain file, 'd' a folder, 0 missing,

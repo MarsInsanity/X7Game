@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// offsettest - the yoffset checks patch 0020 (hc16xx-gma page flipping)
-// puts on check_var, set_par and pan_display: any yoffset whose page
-// would reach past yres_virtual must be rejected, checked by subtraction
-// (a row offset up to yres_virtual - HEIGHT is legal panning, like the
-// fbdev core allows). The old `yoffset + HEIGHT > yres_virtual` overflows in
+// offsettest - patch 0020's yoffset range test, hc_yoffset_ok(): does a
+// screen starting at yoffset, HEIGHT rows tall, fit in a buffer of
+// yres_virtual rows? check_var and pan_display both ask it, and the answer
+// ends up in the descriptor's pixel address (pixels_dma + yoffset * pitch).
+// The test subtracts, because `yoffset + HEIGHT > yres_virtual` overflows in
 // unsigned int and passes huge values (0xFFFFFFF0..0xFFFFFFFF wrap to
-// 464..479), and hc_set_par builds the descriptor's pixel address
-// (pixels_dma + yoffset * pitch) from whatever passes, so the GMA layer
-// would point at an arbitrary physical address. The three expressions
-// are not copied here: the suite extracts them from the patch and
-// compiles them, so this test dies when the patch's check moves, and
-// exercises the check the firmware will actually run. The fields are
-// unsigned int, as fb_var_screeninfo has them, so the arithmetic wraps
-// the way it does in the kernel.
+// 464..479); the descriptor would then point the GMA layer at an arbitrary
+// physical address. The helper and the two call sites are not copied here:
+// the suite extracts them from the patch and compiles them, so this test
+// dies when the patch's check moves, and exercises the code the firmware
+// will actually run. The fields are unsigned int, as fb_var_screeninfo has
+// them, so the arithmetic wraps the way it does in the kernel.
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "checks.h"
-
 #define HEIGHT 480
+
+#include "checks.h"
 
 struct fbv {			/* the fields the checks read */
 	unsigned int xoffset, yoffset, yres_virtual;
@@ -64,7 +63,7 @@ int main(void)
 						 * extracted text needs no
 						 * parenthesizing */
 	unsigned int old_bug = 0;	/* the overflowed form's victims */
-	unsigned int i, j;
+	unsigned int i, j, k;
 
 	for (j = 0; j < sizeof(vyres) / sizeof(vyres[0]); j++) {
 		for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
@@ -75,8 +74,6 @@ int main(void)
 			v.yoffset = bad[i];
 			iv.var.yoffset = bad[i];
 			must_reject("check_var", CK_CHECKVAR(pv), bad[i],
-				    vyres[j]);
-			must_reject("set_par", CK_SETPAR(piv), bad[i],
 				    vyres[j]);
 			must_reject("pan_display", CK_PAN(pv, piv), bad[i],
 				    vyres[j]);
@@ -102,7 +99,6 @@ int main(void)
 		v.yres_virtual = vyres[j];
 		iv.var.yres_virtual = vyres[j];
 		must_accept("check_var 0", CK_CHECKVAR(pv), 0, vyres[j]);
-		must_accept("set_par 0", CK_SETPAR(piv), 0, vyres[j]);
 		must_accept("pan_display 0", CK_PAN(pv, piv), 0, vyres[j]);
 		if (vyres[j] == 2 * HEIGHT) {
 			/* row-granular panning stays legal: the last
@@ -114,11 +110,30 @@ int main(void)
 				iv.var.yoffset = ok[i];
 				must_accept("check_var", CK_CHECKVAR(pv),
 					    ok[i], vyres[j]);
-				must_accept("set_par", CK_SETPAR(piv), ok[i],
-					    vyres[j]);
 				must_accept("pan_display", CK_PAN(pv, piv),
 					    ok[i], vyres[j]);
 			}
+		}
+	}
+
+	/* the helper's own guard: a buffer shorter than one screen fits no
+	 * screen at all. set_par can reach the helper with a yres_virtual the
+	 * caller never passed through check_var, and yres_virtual - HEIGHT
+	 * would wrap there. */
+	{
+		static const unsigned int short_vyres[] = { 0, 1, HEIGHT - 1 };
+
+		for (k = 0; k < 3; k++) {
+			memset(&v, 0, sizeof(v));
+			memset(&iv, 0, sizeof(iv));
+			v.yres_virtual = short_vyres[k];
+			iv.var.yres_virtual = short_vyres[k];
+			must_reject("check_var short buffer", CK_CHECKVAR(pv), 0,
+				    short_vyres[k]);
+			must_reject("pan_display short buffer", CK_PAN(pv, piv),
+				    0, short_vyres[k]);
+			must_reject("check_var short buffer 479",
+				    CK_CHECKVAR(pv), 479, short_vyres[k]);
 		}
 	}
 

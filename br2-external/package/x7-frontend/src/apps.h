@@ -22,8 +22,11 @@ void apps_resort(void);
 void apps_vis_changed(void);
 /* the tab is worth a press: at least one app the card has is visible */
 int  apps_any_visible(void);
-/* the app at full-list index i (0..apps_count()-1, hidden or not): the id
- * child mode's rules know it by, and its name. 0 ok, -1 out of range */
+/* the app at full-list index i (0..apps_count()-1, hidden or not): its id,
+ * the one string everything that names it uses (child mode's rules and the
+ * tab's visibility, the Security page's rows, the launch's authorization,
+ * the RetroArch reset and the Memory page's label), and its name. 0 ok,
+ * -1 out of range */
 int  apps_id(int i, char *dst, size_t n);
 const char *apps_name(int i);
 

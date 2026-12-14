@@ -698,3 +698,7 @@ tries left: %d	محاولات متبقية: %d
 Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	سيزال ملف اللعبة نفسه ومقاطع CD وصورتها فقط من X7DATA; المجلد والألعاب الأخرى تبقى.
 The folder "%s" and everything in it are removed from X7DATA.	سيُحذف المجلد «%s» وكل ما فيه من X7DATA.
 Too many games to list in %s	عدد الألعاب في %s أكبر من أن تُعرض
+Could not save (quick save)	تعذر الحفظ (حفظ سريع)
+Could not save to slot %d	تعذر الحفظ في الخانة %d
+Saved (quick save)	تم الحفظ (حفظ سريع)
+Saved to slot %d	تم الحفظ في الخانة %d

@@ -167,6 +167,20 @@ cases = {
     "skip": long_line + "\nstate=%s/2048.state%%d\n" % save,
     "huge": "x" * (200 << 10) + "\nstate=%s/2048.state%%d\n" % save,
     "cheatpath": "state=%s/2048.state%%d\ncheats=/share/../etc/shadow\n" % save,
+    # a file written on a PC, or by a port's own code: CR LF line endings
+    "crlf": "emu=retroarch\r\nstate=%s/2048.state%%d\r\n"
+            "cheats=%s/cheats/2048.cht\r\nlast=save 4 ok\r\n" % (save, save),
+    # a key with nothing after it says nothing (never a later line)
+    "empty": "state=\ncheats=\nlast=\n",
+    # the last save's result (0002's last=save <slot> ok|fail): a toast at
+    # the next menu open
+    "lastok": "emu=retroarch\nstate=%s/2048.state%%d\nlast=save 3 ok\n" % save,
+    "lastfail": "state=%s/2048.state%%d\nlast=save 2 fail\n" % save,
+    # and nothing else is a result: a slot out of range or not digits,
+    # another word, another command, more words or double spaces
+    "lastbad": "state=%s/2048.state%%d\nlast=save -1 ok\nlast=save 1000 ok\n"
+               "last=load 1 ok\nlast=save 3 maybe\nlast=save 3 ok extra\n"
+               "last=save  3 ok\nlast=save 3 OK\nlast=saves 3 ok\n" % save,
 }
 for k, v in cases.items():
     open(os.path.join(d, k), "w").write(v)
@@ -177,9 +191,14 @@ open(os.path.join(d, "cheats-ctl"), "w").write(
 with open(os.path.join(d, "cheats-huge"), "w") as f:
     for i in range(70000):
         f.write("%d\t0\tcheat %d %s\n" % (i, i, "y" * 280))
+# the PIPE_BUF test: 242 cheats with six-digit indices, so that toggling all
+# of them is 242 * "CHEAT_SET 900241 1\n" = 4114 bytes, over one PIPE_BUF
+with open(os.path.join(d, "cheats-batch"), "w") as f:
+    for i in range(242):
+        f.write("%d\t0\tcheat %d\n" % (900000 + i, i))
 EOF
 	for c in ok fmt two none dots out dir ctl split skip huge cheatpath \
-		 cheats-ctl cheats-huge; do
+		 cheats-ctl cheats-huge crlf empty lastok lastfail lastbad; do
 		pt_fresh
 		pt_fb
 		info=$c
@@ -192,6 +211,27 @@ EOF
 		pt_run pt_info_$c "$PTLIST,A,w4500,FN,w600,D,A,w600,B,B,w300,q" \
 			X7FE_FAKE_GAME="$fake; exec sleep 30"
 	done
+
+	# A batch of changed cheats larger than one PIPE_BUF is refused whole
+	# (bug: half of it would reach the emulator while the menu kept them
+	# all as unchanged). The pipe is there - a fake emulator holds it open -
+	# so a refusal is the menu's own, not a missing FIFO. 242 toggles of
+	# six-digit indices are 4114 bytes; the test script holds 512 tokens.
+	pt_fresh
+	pt_fb
+	BATCHKEYS=
+	i=0
+	while [ $i -lt 242 ]; do
+		BATCHKEYS="$BATCHKEYS,D,A"
+		i=$((i + 1))
+	done
+	pt_run pt_batch "$PTLIST,A,w4500,FN,w600,D,D,D,A$BATCHKEYS,B,B,w600,q" \
+		X7FE_FAKE_GAME="cp '$LOG/pt-info/ok' '$PGROOT/run/x7-emu.info'; cp '$LOG/pt-info/cheats-batch' '$PGROOT/run/x7-emu.cheats'; mkfifo '$PGROOT/run/x7-emu.cmd'; exec 3<>'$PGROOT/run/x7-emu.cmd'; exec sleep 30"
+	if [ -p "$PGROOT/run/x7-emu.cmd" ]; then
+		echo there >"$LOG/pt_batch.fifo"
+	else
+		echo missing >"$LOG/pt_batch.fifo"
+	fi
 
 	# the time's-up save of a libretro port in child mode (10 s of the
 	# allowance left): the frontend removes the slot's old file first. A
@@ -418,7 +458,8 @@ ck("FN over a native port: Continue and Exit Game (%s)" % m,
 info = {c: re.findall(r"x7fe: ingame info (.*)", err("pt_info_" + c))
         for c in ("ok", "fmt", "two", "none", "dots", "out", "dir", "ctl",
                   "split", "skip", "huge", "cheatpath", "cheats-ctl",
-                  "cheats-huge")}
+                  "cheats-huge", "crlf", "empty", "lastok", "lastfail",
+                  "lastbad")}
 ck("x7-emu.info: a good one is read (%s)" % info["ok"],
    info["ok"] and all(i == "state=ok cheats=ok" for i in info["ok"]))
 for c, why in (("fmt", "other conversions"), ("two", "two %d"),
@@ -432,6 +473,14 @@ for c, why in (("fmt", "other conversions"), ("two", "two %d"),
 ck("x7-emu.info: a too long line is skipped, the next one read (%s)"
    % info["skip"], info["skip"] and all(i.startswith("state=ok")
                                         for i in info["skip"]))
+# the file may come from a PC or from a port's own code: CR LF is read the
+# same (launch.c reads the same file for the time's-up save)
+ck("x7-emu.info: CR LF line endings are read (%s)" % info["crlf"],
+   info["crlf"] and all(i == "state=ok cheats=ok" for i in info["crlf"]) and
+   "x7fe: ingame last save 4 ok" in err("pt_info_crlf"))
+ck("x7-emu.info: a key with no value says nothing (%s)" % info["empty"],
+   info["empty"] and all(i == "state=none cheats=none"
+                         for i in info["empty"]))
 ck("x7-emu.info: cheats= outside the data partition is refused (%s)"
    % info["cheatpath"],
    info["cheatpath"] and all(i == "state=ok cheats=none"
@@ -442,6 +491,33 @@ ck("x7-emu.cheats: bad lines left out, control characters made spaces (%s)"
 m = re.findall(r"x7fe: ingame cheats n=(\d+)", err("pt_info_cheats-huge"))
 ck("x7-emu.cheats: 20 MB read only up to its budget (%s cheats)" % m,
    m and 0 < int(m[0]) < 2000)
+# a save's result (last=save <slot> ok|fail): the menu says it as a toast
+# when it next opens, which is the only place a failed save shows
+ck("x7-emu.info: last=save 3 ok is read (%s)" % err("pt_info_lastok"),
+   "x7fe: ingame last save 3 ok" in err("pt_info_lastok"))
+ck("x7-emu.info: a save that worked is a toast (%s)" %
+   re.findall(r"x7fe: ingame toast .*", err("pt_info_lastok")),
+   "x7fe: ingame toast Saved to slot 3" in err("pt_info_lastok"))
+ck("x7-emu.info: a save that failed is a toast that says so (%s)" %
+   re.findall(r"x7fe: ingame toast .*", err("pt_info_lastfail")),
+   "x7fe: ingame toast Could not save to slot 2"
+   in err("pt_info_lastfail"))
+ck("x7-emu.info: no other last= line is a save's result (%s)" %
+   re.findall(r"x7fe: ingame last .*", err("pt_info_lastbad")),
+   "x7fe: ingame last " not in err("pt_info_lastbad") and
+   "Saved to slot" not in err("pt_info_lastbad") and
+   "Could not save to slot" not in err("pt_info_lastbad") and
+   "state=ok" in info["lastbad"][0])
+# a batch over one PIPE_BUF: refused whole (half of it would have reached
+# the emulator while the menu kept the cheats as unchanged)
+e = err("pt_batch")
+ck("a cheat batch over PIPE_BUF is refused whole (%s)" %
+   re.findall(r"x7fe: ingame toast .*", e),
+   "x7fe: ingame toast The game can't take commands: cheats unchanged."
+   in e)
+ck("the batch test's pipe was there (%s)" %
+   open(os.path.join(log, "pt_batch.fifo")).read().strip(),
+   open(os.path.join(log, "pt_batch.fifo")).read().strip() == "there")
 e = err("pt_tu_nod")
 v = open(os.path.join(log, "pt_tu_nod.victims")).read()
 gl = open(os.path.join(log, "pt_tu_nod.game.log")).read() if os.path.exists(

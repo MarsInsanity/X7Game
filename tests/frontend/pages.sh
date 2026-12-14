@@ -24,6 +24,12 @@ else
 	echo "FAIL: sysconftest build"; cat "$LOG/sct.log"; fail=1
 fi
 
+# the shared binary reader and config writer (G5c's refactor: binreader.c
+# and cfgwrite.c, and what settings.c writes), also runs alone
+if [ -f "$PGDIR/g5c.sh" ]; then
+	. "$PGDIR/g5c.sh"
+fi
+
 echo "== hinge unit test (r3d.c hinge_xf, mkmodels.py, scene.c) =="
 # a moving part's hinge about any axis (the Lynx's door turns about y):
 # hinge_xf() against tools/models/scene.py, and a hinge packed by

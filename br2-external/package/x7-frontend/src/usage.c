@@ -37,6 +37,7 @@
 #include "theme.h"
 #include "ui.h"
 #include "usage.h"
+#include "x7alloc.h"
 
 #define SCENE_Y		USAGE_SCENE_Y
 #define FOOT_Y		USAGE_FOOT_Y
@@ -83,23 +84,12 @@ static long u_held;		/* bytes this module holds (shelf.c counts
 /* zeroed, as storage.c's st_alloc() (the bar's vertices rely on it) */
 static void *u_alloc(size_t n)
 {
-	size_t *p = calloc(1, n + sizeof(size_t) * 2);
-
-	if (!p)
-		return NULL;
-	p[0] = n;
-	u_held += (long)n;
-	return p + 2;
+	return x7_alloc(n, &u_held);
 }
 
 static void u_free(void *q)
 {
-	size_t *p = q;
-
-	if (!p)
-		return;
-	u_held -= (long)p[-2];
-	free(p - 2);
+	x7_free(q, &u_held);
 }
 
 long usage_held(void)

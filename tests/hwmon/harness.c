@@ -165,7 +165,9 @@ static void clean_files(void)
 	unlink(DISPLAY_STATE);
 	unlink(DISPLAY_STATE_TMP);
 	unlink(BL_SAVED);
+	unlink(BL_SAVED_TMP);
 	unlink(DISPLAY_SAVED);
+	unlink(DISPLAY_SAVED_TMP);
 	unlink(MARKER);
 	unlink(BACKLIGHT);
 	unlink(BATTERY_STATE);
@@ -1563,7 +1565,9 @@ static void key(unsigned int code, int value)
 
 	memset(&in, 0, sizeof(in));
 	in.fd = -1;
-	snprintf(in.name, sizeof(in.name), "test pad");
+	/* the console's own keys: FN, VOL+/- and POWER live here (DT:
+	 * r36s-keys), and only they may set fn_held */
+	snprintf(in.name, sizeof(in.name), "r36s-keys");
 	memset(&ev, 0, sizeof(ev));
 	ev.type = EV_KEY;
 	ev.code = code;
@@ -3729,6 +3733,258 @@ static void test_mixer_control(void)
 	write_text(MIXER_DEV, "");
 }
 
+/* ------------------------------------------- the round-2 review (G7) */
+
+/* F Low 4: only the console's own keys set FN. A USB pad's guide button is
+ * BTN_MODE too, and holding it must not turn VOL+/- into the brightness. */
+static void test_fn_console_keys_only(void)
+{
+	struct input pad;
+	struct input_event ev;
+
+	clean_files();
+	reset_state();
+	lit(100);
+	set_volume(128);
+	memset(&pad, 0, sizeof(pad));
+	pad.fd = -1;
+	snprintf(pad.name, sizeof(pad.name), "USB Gamepad");
+	memset(&ev, 0, sizeof(ev));
+	ev.type = EV_KEY;
+
+	ev.code = BTN_MODE;
+	ev.value = 1;
+	handle_event(&pad, &ev);
+	CHECK(!fn_held);
+	ev.code = KEY_VOLUMEUP;
+	ev.value = 1;
+	handle_event(&pad, &ev);
+	CHECK(bl_level == 100);		/* not the brightness */
+	CHECK(volume == 144);		/* the volume, as without FN */
+	ev.code = BTN_MODE;
+	ev.value = 0;
+	handle_event(&pad, &ev);
+	CHECK(!fn_held);
+
+	/* the serializer's keys count as the console's too; a release from a
+	 * device that never set it does not clear a held FN */
+	memset(&pad, 0, sizeof(pad));
+	pad.fd = -1;
+	snprintf(pad.name, sizeof(pad.name), "serializer-keys");
+	ev.code = BTN_MODE;
+	ev.value = 1;
+	handle_event(&pad, &ev);
+	CHECK(fn_held);
+	key(BTN_MODE, 0);		/* r36s-keys: the real one */
+	CHECK(!fn_held);
+
+	/* so does the device with the volume keys, whatever it is called:
+	 * that is how the console's own key device is known (x7-sandbox) */
+	memset(&pad, 0, sizeof(pad));
+	pad.fd = -1;
+	pad.vol_keys = 1;
+	snprintf(pad.name, sizeof(pad.name), "r36s-keypad");
+	ev.code = BTN_MODE;
+	ev.value = 1;
+	handle_event(&pad, &ev);
+	CHECK(fn_held);
+	ev.value = 0;
+	handle_event(&pad, &ev);
+	CHECK(!fn_held);
+}
+
+/* R2: the app pid file counts only while it is an x7-sandbox (it stays the
+ * app's parent, also for a root app) or the app's own process, under
+ * /share/apps (x7-sandbox writes the child's pid there when x7-launch was
+ * a process group leader). This is x7-launch's app_running and S90x7games'
+ * copy (x7-launch: "THE rule for reading the file"). */
+static void test_app_pid_rule(void)
+{
+	static const char box[] = "/usr/bin/x7-sandbox\0--\0demo\0run.sh";
+	static const char raw[] = "/share/apps/demo/run.sh\0";
+	static const char other[] = "/bin/sh\0";
+	char comm[16];
+
+	clean_files();
+	reset_state();
+	fake_proc(4711, "x7-sandbox", 'S', box, sizeof(box));
+	write_text(APP_PID, "4711\n");
+	CHECK(app_pid_live(comm, sizeof(comm)) == 4711);
+	CHECK(!strcmp(comm, "x7-sandbox"));
+
+	fake_proc(4711, "run.sh", 'S', raw, sizeof(raw));
+	CHECK(app_pid_live(comm, sizeof(comm)) == 4711);
+	CHECK(!strcmp(comm, "run.sh"));
+
+	fake_proc(4711, "sh", 'S', other, sizeof(other));
+	CHECK(app_pid_live(comm, sizeof(comm)) == 0);
+
+	write_text(APP_PID, "nonsense\n");
+	CHECK(app_pid_live(comm, sizeof(comm)) == 0);
+	write_text(APP_PID, "1\n");
+	CHECK(app_pid_live(comm, sizeof(comm)) == 0);
+	if (system("rm -rf '" PROC_DIR "'"))
+		printf("could not clear the fake proc\n");
+}
+
+/* A Low 3: the brightness and the timers go through a temporary file and a
+ * rename, never in place: a power cut can not leave them empty or half
+ * written. The inode changing says the file was replaced whole. */
+static void test_save_atomic(void)
+{
+	struct stat a, b;
+
+	clean_files();
+	reset_state();
+	bl_level = 100;
+	bl_save();
+	CHECK(stat(BL_SAVED, &a) == 0);
+	CHECK(file_eq(BL_SAVED, "100"));
+	CHECK(access(BL_SAVED_TMP, F_OK) != 0);
+	bl_level = 120;
+	bl_save();
+	CHECK(stat(BL_SAVED, &b) == 0);
+	CHECK(a.st_ino != b.st_ino);
+	CHECK(file_eq(BL_SAVED, "120"));
+	CHECK(access(BL_SAVED_TMP, F_OK) != 0);
+
+	dim_after = 60;
+	off_after = 0;
+	display_save();
+	CHECK(stat(DISPLAY_SAVED, &a) == 0);
+	dim_after = 90;
+	display_save();
+	CHECK(stat(DISPLAY_SAVED, &b) == 0);
+	CHECK(a.st_ino != b.st_ino);
+	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=90\noff_after_s=0\n"
+		      "off_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
+	CHECK(access(DISPLAY_SAVED_TMP, F_OK) != 0);
+}
+
+/* F Low 3: a power-off that could not start is said so and can be tried
+ * again; powering_off must not stay set with nothing happening */
+static void test_poweroff_exec_fails(void)
+{
+	clean_files();
+	reset_state();
+	/* the path is no program any more: execv says EACCES */
+	CHECK(rename(POWERED_OFF, POWERED_OFF ".away") == 0);
+	CHECK(mkdir(POWERED_OFF, 0755) == 0);
+	power_off("test");
+	CHECK(!powering_off);
+	CHECK(access(MARKER, F_OK) != 0);
+	/* put the script back, whatever the checks above said */
+	rmdir(POWERED_OFF);
+	rename(POWERED_OFF ".away", POWERED_OFF);
+
+	/* and the next try still works */
+	power_off("test");
+	CHECK(powering_off);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+}
+
+/* R4 L2: any argument other than the two forms prints usage and exits 2;
+ * an unknown one used to start a second monitor */
+static void test_bad_args(void)
+{
+	static const char *const bad[][4] = {
+		{ "x7-hwmon", "--battery-percent", NULL },	/* its level missing */
+		{ "x7-hwmon", "--bogus", NULL },
+		{ "x7-hwmon", "--status", "extra" },		/* not the one argument */
+		{ "x7-hwmon", "", NULL },
+	};
+	static const char *const good[] = { "x7-hwmon", "--battery-percent", "150" };
+	size_t i;
+
+	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		char *argv[4];
+		pid_t pid;
+		int status = 0, st, n = 0;
+
+		while (bad[i][n]) {
+			argv[n] = (char *)bad[i][n];
+			n++;
+		}
+		argv[n] = NULL;
+		pid = fork();
+		if (pid == 0) {
+			int null = open("/dev/null", O_WRONLY);
+
+			if (null >= 0) {
+				dup2(null, 1);
+				dup2(null, 2);
+			}
+			_exit(hwmon_main(n, argv));
+		}
+		if (!WAIT_UNTIL(waitpid(pid, &status, WNOHANG) == pid)) {
+			printf("FAIL line %d: \"%s\" started the monitor\n",
+			       __LINE__, bad[i][1]);
+			fails++;
+			kill(pid, SIGKILL);
+			waitpid(pid, &status, 0);
+			continue;
+		}
+		st = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+		if (st != 2) {
+			printf("FAIL line %d: \"%s\" exited %d, not 2\n",
+			       __LINE__, bad[i][1], st);
+			fails++;
+		}
+	}
+
+	/* the known form is still accepted */
+	{
+		char *argv[4] = { (char *)good[0], (char *)good[1], (char *)good[2], NULL };
+		pid_t pid = fork();
+		int status = 0;
+
+		if (pid == 0) {
+			int null = open("/dev/null", O_WRONLY);
+
+			if (null >= 0) {
+				dup2(null, 1);
+				dup2(null, 2);
+			}
+			_exit(hwmon_main(3, argv));
+		}
+		CHECK(WAIT_UNTIL(waitpid(pid, &status, WNOHANG) == pid));
+		CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	}
+}
+
+/* one bad line of a saved file costs only itself: a line too long to hold,
+ * or one without '=', is skipped and the next one still counts */
+static void test_saved_bad_lines(void)
+{
+	char text[512];
+	size_t i;
+
+	clean_files();
+	reset_state();
+	/* a long line that starts like the key, then the real one */
+	memcpy(text, "dim_after_s=", 12);
+	for (i = 12; i < 400; i++)
+		text[i] = '7';
+	text[400] = '\n';
+	snprintf(text + 401, sizeof(text) - 401, "junk\nno key here\ndim_after_s=120\n");
+	write_text(DISPLAY_SAVED, text);
+	display_load();
+	CHECK(dim_after == 120);
+
+	/* the same for the battery file: the count survives a damaged line */
+	clean_files();
+	reset_state();
+	memcpy(text, "cycles_pct10=", 13);
+	for (i = 13; i < 400; i++)
+		text[i] = '9';
+	text[400] = '\n';
+	snprintf(text + 401, sizeof(text) - 401, "cycles_pct10=250\n");
+	write_text(BATTERY_SAVED, text);
+	battery_load();
+	CHECK(cycle_pct10 == 250);
+}
+
 /* the boot page's battery line: "x7-hwmon --battery-percent LEVEL" gives
  * what the running monitor shows for 16 readings of that level */
 static void test_battery_percent_cli(void)
@@ -3843,6 +4099,12 @@ int main(void)
 	test_stop_order();
 	test_power_off_no_save();
 	test_mixer_control();
+	test_fn_console_keys_only();
+	test_app_pid_rule();
+	test_save_atomic();
+	test_poweroff_exec_fails();
+	test_bad_args();
+	test_saved_bad_lines();
 	test_battery_percent_cli();
 
 	if (fails) {

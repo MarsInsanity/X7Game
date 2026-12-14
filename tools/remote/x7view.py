@@ -32,10 +32,12 @@ Run it:
 pygame (pip install pygame) gives a gamepad as well as the keyboard;
 without it the tkinter fallback runs: keyboard only, same keys.
 
-Tests: tests/remote/test_view.py - the key map, the tiles composing
-into the frame buffer, the panic release, the demo stream, the feed
-adapter, the reader loop's release-on-disconnect, and the tkinter
-fallback importing (and building, with a display) without a console.
+Tests: tests/remote/test_view.py - the key map, whole frames into the
+frame buffer, the panic release, the demo stream, the feed adapter, the
+reader loop's release-on-disconnect, and the tkinter fallback importing
+(and building, with a display) without a console. The protocol's own
+decoding (the RLE runs, the frame blocks) is x7remote.py's alone; this
+file only ever sees whole Frames.
 """
 import argparse
 import base64
@@ -117,8 +119,14 @@ class InputSink:
             self.remote.release(btn)
 
     def release_all(self):
+        """Everything up: a lost connection's fail-closed move, and an exit
+        path (the window is closing), so it never raises and never waits on
+        a Remote that is gone (the daemon releases the pad itself then)."""
         if self.remote is not None:
-            self.remote.release_all()
+            try:
+                self.remote.release_all()
+            except Exception:
+                pass
 
 
 # ------------------------------------------------------- RGB565 drawing
@@ -148,37 +156,6 @@ def rgb565_to_rgb888(buf):
     out[1::3] = g
     out[2::3] = b
     return bytes(out)
-
-
-def blit565(dst, w, x, y, tw, pixels):
-    """Tile pixels (RGB565 LE, row-major tw wide) into a w-wide RGB565
-    buffer at (x, y); clipped, no-op where it falls outside."""
-    th = len(pixels) // (2 * tw) if tw else 0
-    x = max(0, min(x, w - 1))
-    tw = max(0, min(tw, w - x))
-    for row in range(th):
-        yy = y + row
-        if yy < 0 or yy >= (len(dst) // 2) // w:
-            continue
-        off = (yy * w + x) * 2
-        n = min(tw * 2, len(pixels) - row * tw * 2, len(dst) - off)
-        if n <= 0:
-            continue
-        dst[off:off + n] = pixels[row * tw * 2:row * tw * 2 + n]
-
-
-def rle_decode(rle, npix):
-    """codec 1's RLE: u16 BE count, u16 BE value pairs -> npix pixels of
-    RGB565 LE bytes; None when the run does not add up exactly."""
-    need = 2 * npix
-    out = bytearray()
-    for i in range(0, len(rle) - 3, 4):
-        n, v = struct.unpack_from(">HH", rle, i)
-        if n:
-            out += struct.pack("<H", v) * n
-        if len(out) >= need:
-            break
-    return bytes(out) if len(out) == need else None
 
 
 # ---------------------------------------------------------------- core
@@ -255,67 +232,6 @@ class ViewerCore:
             self.scale = f.scale
             self._arrived()
         return True
-
-    def apply_block(self, payload):
-        """One `F` frame block (REMOTE-PLAN 2): the 16-byte header (u32
-        frame id, u16 w, u16 h, u8 codec, u8 ntiles, u32 payload bytes,
-        2 reserved), then tiles of u16 x, y, w, h, rlelen + RLE bytes.
-        The tiles compose over our copy of the frame. Returns whether
-        anything was applied; bad data is skipped, not raised (the
-        connection owns framing errors, not the window)."""
-        if len(payload) < 16:
-            return False
-        fid, w, h, codec, ntiles, nbytes = struct.unpack_from(">IHHBBI",
-                                                              payload, 0)
-        # The plan says a 16-byte header; accept 14 too (no reserved pair)
-        # by checking which fits the declared tile-byte count.
-        if len(payload) - 16 == nbytes:
-            pos = 16
-        elif len(payload) - 14 == nbytes:
-            pos = 14
-        else:
-            return False
-        with self.lock:
-            if codec == 0:                    # a raw full frame
-                return self.set_frame(Frame(w, h, bytes(payload[pos:]),
-                                            fid, self.scale))
-            if codec != 1 or w <= 0 or h <= 0:
-                return False
-            if w != self.w or h != self.h:
-                self._resize(w, h)            # a scaled game's frame arrived
-            applied = 0
-            for _ in range(ntiles):
-                if pos + 10 > len(payload):
-                    break
-                x, y, tw, th, rlelen = struct.unpack_from(">HHHHH",
-                                                          payload, pos)
-                pos += 10
-                rle = payload[pos:pos + rlelen]
-                pos += rlelen
-                if len(rle) < rlelen:
-                    break
-                px = rle_decode(rle, tw * th)
-                if px is None or not tw or not th:
-                    continue
-                blit565(self.buf, self.w, x, y, tw, px)
-                for row in range(th):
-                    yy = y + row
-                    if yy < 0 or yy >= self.h:
-                        continue
-                    xx = max(0, min(x, self.w - 1))
-                    t = max(0, min(tw, self.w - xx))
-                    off5 = (yy * self.w + xx) * 2
-                    off3 = (yy * self.w + xx) * 3
-                    n = min(t * 3, len(self.rgb) - off3)
-                    if n > 0:
-                        self.rgb[off3:off3 + n] = \
-                            rgb565_to_rgb888(
-                                self.buf[off5:off5 + t * 2])[:n]
-                applied += 1
-            if applied:
-                self.frame_id = fid
-                self._arrived()
-            return bool(applied)
 
     def _arrived(self):
         now = time.monotonic()
@@ -398,10 +314,15 @@ class ViewerCore:
 
     def panic(self):
         """F10, or a lost connection: everything goes up at once
-        (REMOTE-PLAN 4, fail closed), before anything else happens."""
+        (REMOTE-PLAN 4, fail closed), before anything else happens. A
+        release that cannot be sent (no session: the daemon let go itself)
+        must not stop the release that can."""
         self.held.clear()
         self.joy.clear()
-        self.sink.release_all()
+        try:
+            self.sink.release_all()
+        except Exception:
+            pass
 
 
 # ------------------------------------------------------------- feeds
@@ -526,11 +447,12 @@ class _RemoteFeed:
                 self.set(on=True, fps=self.fps)
             except TypeError:
                 self.set(True, self.fps)
+            except Exception:
+                pass                          # the first poll says why
         if self.gen_factory is not None:
-            try:
-                self.gen = self.gen_factory(idle_timeout=1.0)
-            except TypeError:
-                self.gen = self.gen_factory()
+            # the library's own idle window: a still screen sends nothing,
+            # so frames() pings rather than giving up on the session
+            self.gen = self.gen_factory()
         return seed
 
     def poll(self, timeout):
@@ -613,7 +535,11 @@ def _reader_loop(core, make_feed, stop, delay=None):
                 else:
                     core.set_frame(fr)
         except Exception as exc:
-            core.panic()
+            try:
+                core.panic()                  # fail closed first
+            except Exception:
+                pass                          # a broken release is not a
+                                              # reason to leave the thread
             core.set_conn("reconnecting",
                           note=str(exc).strip() or type(exc).__name__)
             _close_quietly(feed)
@@ -920,12 +846,22 @@ def build_parser():
 
 
 def run_view(args, core=None):
+    """The window, over one Remote for the whole run: the daemon allows one
+    client, so the stream's feed and the keys' InputSink share it (the
+    second Remote of a split would be refused, and the keys would go
+    nowhere). --demo needs no console and no Remote at all."""
     keys = KeyMap(parse_map(getattr(args, "map", "")))
-    core = core or ViewerCore(keys=keys)
+    remote = None
     if getattr(args, "demo", False):
         make_feed = lambda: DemoFeed(args.fps)
     else:
-        make_feed = lambda: _RemoteFeed(make_remote(args), args.fps)
+        remote = make_remote(args)
+        make_feed = lambda: _RemoteFeed(remote, args.fps)
+    if core is None:
+        core = ViewerCore(keys=keys, sink=InputSink(remote))
+    elif remote is not None and isinstance(core.sink, InputSink) \
+            and core.sink.remote is None:
+        core.sink.remote = remote		# a core the caller built
     return _pick_backend(args)(core, args, make_feed)
 
 

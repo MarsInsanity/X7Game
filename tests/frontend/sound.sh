@@ -12,6 +12,8 @@
 #     buttons' sounds, the end-of-list bump, the charger, the card given
 #     back before a game, and the in-game menu silent (the card the
 #     game's). Without them those checks are skipped, said as such.
+#   - a card that never has room, and one whose write never returns
+#     (sfxtest): the write gives up, and the release stays bounded.
 # Sourced by pages.sh after the other scenarios, or run alone (it then
 # builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
@@ -129,6 +131,29 @@ if python3 -B "$REPO/tools/sfx/mksfx.py" --check "$REPO/assets/sfx"; then
 else
 	echo "FAIL: SND: assets/sfx is not what mksfx.py makes"; fail=1
 fi
+
+echo "== SND: a card that never has room, and one wedged in the write =="
+# sfx.c's writer (the console's build, no X7_HEADLESS) against a fake card:
+# a non-blocking write gives up in a bounded time, and sfx_release() comes
+# back with a driver that never returns from the write - a game must not
+# wait for the sound card (the review's M4: the join had no bound)
+SFXT=$X7TEST_WORK/sfxtest
+mkdir -p "$SFXT"
+if gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I"$SRC" -o "$SFXT/bin" "$PGDIR/sfxtest.c" \
+    -Wl,--wrap=ioctl -pthread 2>"$LOG/sfxtest.log"; then
+	"$SFXT/bin" >"$LOG/sfxtest.out" 2>&1 ||
+		{ echo "FAIL: sfxtest (exit $?)"; fail=1; }
+	grep -E '^(ok|FAIL)' "$LOG/sfxtest.out"
+	grep -q '^sfxtest: PASS' "$LOG/sfxtest.out" || fail=1
+	grep -qE 'AddressSanitizer|runtime error' "$LOG/sfxtest.out" &&
+		{ echo "FAIL: sanitizer in sfxtest"; fail=1; }
+else
+	echo "FAIL: sfxtest build"; cat "$LOG/sfxtest.log"; fail=1
+fi
+rm -rf "$SFXT"
+
 SND_HOOKS=$SND_HOOKS python3 -B "$PGDIR/sound_check.py" "$LOG" "$OUT" || fail=1
 if [ -n "${SND_ALONE:-}" ]; then
 	echo "== sound: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="

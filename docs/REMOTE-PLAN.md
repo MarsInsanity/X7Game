@@ -28,7 +28,7 @@ two transports on one cable, both gated by the USB debug shell switch:
 
 **Decision: TCP over usb0, port 5001** (5000 is x7-bench's). The daemon
 listens while the gate is on, so agents need no arming step: connect and
-talk. Serial stays what it is today - control commands (launch, logs) and
+talk. Serial stays what it is today - control commands (logs) and
 x7shot for a still picture; the PC library keeps using x7perf's Console for
 those, so nothing about the serial side changes.
 
@@ -89,7 +89,8 @@ gate off: it stops listening, destroys its uinput device, writes
 `off` to /run/x7-remote.state and sleeps - the process stays so a switch
 takes effect without a reboot. Gate on: listen on **10.77.0.2:5001 bound to
 usb0 only** (nothing reachable from any other interface, the rule
-PERF-HARNESS 3 already sets), create the input device (section 3).
+PERF-HARNESS 3 already sets), create the input device (section 3). The
+state file holds exactly `off`, `listening` or `connected` (no address).
 
 **The screen it reads** is x7shot's logic in C (tools/perf/x7shot.py
 `capture_command` is the reference): stride, bpp and the visible page from
@@ -214,8 +215,8 @@ equal everywhere below.
   session; an unexpected close ends the viewer's injection first (release
   all), then the stream.
 - **A visible indicator while a PC is connected.** The daemon writes
-  /run/x7-remote.state (off/listening/connected) and the client's address
-  in `connected`; the frontend draws a small corner dot while the state is
+  /run/x7-remote.state holding exactly `off`, `listening` or `connected`
+  (no address); the frontend draws a small corner dot while the state is
   `connected` (a hook read from that file, the same way it already reads
   /run/x7-display.state and the battery state). A person holding the
   console can see the cable is watching. Whether the dot should also be
@@ -239,8 +240,8 @@ equal everywhere below.
 **`tools/remote/x7remote.py`** - a library first, like x7perf.py:
 
 - `class Remote` wraps two things: x7perf's `Console` (serial: STATE's
-  shell bits, LOG, LAUNCH via `x7-launch`, push, bench) and one TCP socket
-  to 10.77.0.2:5001 (SHOT, STREAM, INPUT, FRAME_STATS). It reuses
+  shell bits, LOG, push, bench) and one TCP socket
+  to 10.77.0.2:5001 (SHOT, STREAM, INPUT, FRAME_STATS, LAUNCH). It reuses
   add_connection_args' options and the bridge's token handling as-is.
 - CLI: `x7remote.py shot|press|hold|release|wait|launch|log|stream|state`
   (one-shot verbs for scripts and agents), `x7remote.py view` opens the
@@ -277,13 +278,13 @@ All on `Remote`; times are seconds, buttons use the console's names
 
 | Call | Semantics |
 | --- | --- |
-| `shot(raw=False) -> Frame` | one frame now (STREAM off is fine): pixels, w, h, the scale it came from, and the flip-retry count. `raw`: a scaled game's own frame, unstretched. This is the truth the PC composes its stream view from too. |
+| `shot(raw=False) -> Frame` | one frame now (STREAM off is fine): pixels, w, h, the scale it came from, and the flip-retry count. `raw` changes nothing: the daemon already reads the game's own frame (the scale window), so `raw=False` returns the same thing. This is the truth the PC composes its stream view from too. |
 | `press(btn, ms=120)` | down, sleep ms, up; returns after the up is sent. |
 | `hold(btn)` / `release(btn)` / `release_all()` | explicit half-presses for agent logic; `release_all` is also what a lost connection runs (fail closed). |
 | `tap_seq(btns, ms=120)` | press in order, for menus and PIN wheels. |
-| `wait_change(timeout, thr=1) -> float` | returns when the screen differs from the last SHOT (device-side tile count above `thr` tiles), with the seconds it took; None on timeout. Uses the daemon's change detection (it hashes the page every tick anyway), so no pixels move for this. |
-| `wait_stable(ms, timeout) -> bool` | true when the screen has not changed for `ms`. |
-| `launch(system, rom)` | `x7-launch /share/roms/<system>/<rom>` over the serial shell; returns when the emulator's `/run/x7-emu.info` exists (or the frontend refused). Not counted toward the play allowance - a game started from the shell never is (SECURITY.md 5.1); say so in the docs. |
+| `wait_change(timeout, thr=1) -> float` | returns when the screen differs from the last SHOT (device-side tile count above `thr` tiles), with the seconds it took; None on timeout. Uses the daemon's change detection (it hashes the page every tick anyway), so no pixels move for this - except while a bench pause is on, when it polls SHOT instead. |
+| `wait_stable(ms, timeout) -> bool` | true when the screen has not changed for `ms` (polling SHOT while a bench pause is on, as `wait_change` does). |
+| `launch(system, rom)` | sends LAUNCH over TCP; the daemon execs `x7-launch <core> <path>` (`/share/roms/<system>/<rom>`), the core being the system's first installed emulator from `/usr/share/x7game/systems.txt`, as the frontend picks it. It returns when the emulator's `/run/x7-emu.info` exists (or the launcher refused), and is never retried - a second LAUNCH would start the game twice. It no longer goes over the serial shell. Not counted toward the play allowance, because the frontend does not start it (SECURITY.md 5.1). |
 | `log_tail(n=100) -> str` | the last n lines of the emulator's stderr (x7-bench `--log`'s source when it was launched that way, else /run/x7-emu.log when present). |
 | `frame_stats(window=10) -> dict` | the daemon's own view: changes per second in the last window (a proxy for fps that needs no emulator cooperation), the flip-retry count, the stream's fps and bytes. For a real timing number the agent still uses x7-bench (docs/PERF-HARNESS.md 5); this is the cheap signal between runs. |
 | `state() -> dict` | gate, child mode, client, stream on/off, fps, the last launch's game, battery and load (from x7-bench --info over the shell). |
@@ -353,7 +354,8 @@ frontend hook, which waits for input.c to settle.
 
 - **A. Device daemon, stream and protocol** - new:
   `br2-external/package/x7-remote/*` (src/x7-remoted.c: gate, fb reader,
-  tiles, RLE, TCP, /run/x7-remote.state), its .mk and Config.in, one line
+  tiles, RLE, TCP, /run/x7-remote.state - exactly `off`, `listening` or
+  `connected`), its .mk and Config.in, one line
   in the target's Config.in. Depends on nothing else here.
 - **B. PC library and CLI** - new: `tools/remote/x7remote.py` (Remote,
   verbs, relay). Needs only section 2's protocol table; builds against

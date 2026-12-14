@@ -18,14 +18,16 @@ and nothing else:
 
 - Settings > System > Developer options > **USB debug shell** on (or
   `usb_shell=on` in `x7game/devopts` on the SD card). Turning it on asks
-  for the security PIN; **child mode closes it** (remote control is
-  refused while child mode is on, so injected presses never count toward
-  a child's play allowance — a game launched from the shell never does,
-  SECURITY.md 5.1).
+  for the security PIN; **child mode closes it**. The gate is never open
+  while child mode is on, so a remote session cannot run inside a child's
+  counted time at all: injected presses never reach the play allowance
+  (SECURITY.md 5.1), and neither does a `launch` from here - it is not the
+  frontend that starts that game.
 - With the switch on, the daemon (`x7-remoted`) listens on the USB
-  network at `10.77.0.2:5001`, bound to the cable's interface only, and
-  re-reads the gate every 30 s: switch it off (or turn child mode on)
-  and an open session drops within seconds.
+  network at `10.77.0.2:5001`, bound to the cable's interface only. It
+  re-reads the gate every 30 s and at once when the switch is changed
+  (x7-usb-shell wakes it): switch it off (or turn child mode on) and an
+  open session drops at the next check - within 30 s, or at once.
 - While a PC is connected, the frontend draws a small **corner dot** —
   a person holding the console can see the cable is watching. It is the
   only indicator over games in v1.
@@ -39,9 +41,11 @@ verbs) and `tools/remote/x7view.py` (the window). The USB network gives
 the PC `10.77.0.1` on the same adapter, so:
 
 - **Windows and Linux:** nothing extra. `python x7remote.py view` (or
-  `python x7view.py`) opens the window. Serial control (`launch`, `log`,
-  `state`) works over the COM port / `/dev/ttyACM0` as x7perf does
-  (`--port`, or `$X7PERF_PORT`).
+  `python x7view.py`) opens the window. The shell's extras (`log`'s
+  fallback, `state`'s battery and load, `push`, the benchmark calls) work
+  over the COM port / `/dev/ttyACM0` as x7perf does (`--port`, or
+  `$X7PERF_PORT`). `launch` does not need a serial port: the daemon
+  starts the game over the same TCP connection.
 - **WSL, mirrored networking:** the adapter is shared, so
   `10.77.0.1:5001` is reachable as-is.
 - **WSL over NAT:** run `python x7remote.py relay COM5 --listen
@@ -78,7 +82,9 @@ the stream stops by itself and resumes after the run.
 works through pygame's joystick API (the obvious mapping: A/B/X/Y, LB/RB,
 triggers L2/R2, Start/Select, the hat is the D-pad). A lost connection
 releases every button before it tries to reconnect (fail closed), and so
-does closing the window.
+does closing the window. A still screen is not a lost connection: the
+daemon sends nothing while nothing changes, so the viewer pings it now and
+then and keeps the one session.
 
 Injection reaches the console as a second pad ("X7 Remote Pad"): a game
 launched before the connection was made still sees it, FN combos and the
@@ -92,13 +98,15 @@ TCP protocol; times are seconds, buttons use the console's names
 (`up down left right a b x y l1 l2 r1 r2 start select fn`):
 
 ```
-r.shot(raw=False)         one frame now (the stream need not be on)
+r.shot(raw=False)         one frame now (the stream need not be on);
+                          `raw` is advisory - the frame is always the
+                          game's own window, never the letterbox
 r.press("start", ms=120)  down, sleep, up
 r.hold(btn) / r.release(btn) / r.release_all()
 r.tap_seq(["down", "down", "a"])
 r.wait_change(timeout)    seconds until the screen changed (None: it did not)
 r.wait_stable(ms, timeout)   true when the screen has not moved for ms
-r.launch("gba", "sport.gba")  via x7-launch; not counted toward playtime
+r.launch("gba", "sport.gba")  the daemon starts it; not counted toward playtime
 r.log_tail(50)            the emulator's stderr
 r.frame_stats(10)         changes/s, flip retries, stream fps and bytes
 r.state()                 gate, child mode, client, stream, game, battery
@@ -106,6 +114,7 @@ r.state()                 gate, child mode, client, stream, game, battery
 
 The benchmark loop keeps the stream off: SHOT and the waits cost the
 device one page hash per tick, and x7-bench pauses the daemon anyway —
+the waits then poll SHOT (the device counts nothing under the pause) —
 see PERF-HARNESS 5 for the timed runs. `r.frame_stats()` is the cheap
 live signal between runs.
 

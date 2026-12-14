@@ -4,6 +4,11 @@
 # then x7game/x7game.cfg from the card (simple KEY=VALUE lines only).
 BOOTDEV=/dev/mmcblk0p1
 FATSTATE=/run/x7-boot-fat.state
+# Whether /boot is there, for the frontend: with it unmounted a missing
+# security file must not read as "no PIN" (security.c fails closed on this
+# marker). "ok" once the mount below is done, "mount-failed" on its error
+# path; the frontend reads it long before its own start.
+BOOTSTATE=/run/x7-boot.state
 
 # X7GAME holds the kernels and is written all the time (logs, battery and
 # display settings, the clock), so a power cut leaves its FAT marked dirty,
@@ -103,6 +108,7 @@ start)
 	# an empty /boot (x7-sandbox), and the frontend, x7-launch, x7-hwmon
 	# and the USB shell run as root.
 	if mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 /dev/mmcblk0p1 /boot 2>/dev/null; then
+		echo ok > "$BOOTSTATE"
 		mkdir -p /boot/x7game/logs 2>/dev/null
 		usb_default_migrate
 		# No clock battery: put back the time saved at the last switch-off.
@@ -137,6 +143,7 @@ start)
 			rm -f /run/x7game.cfg
 		fi
 	else
+		echo mount-failed > "$BOOTSTATE"
 		/usr/libexec/x7-say "X7 Game: could not mount the SD card's FAT32 partition (/dev/mmcblk0p1)"
 	fi
 	# Kernel messages on the framebuffer console follow the developer

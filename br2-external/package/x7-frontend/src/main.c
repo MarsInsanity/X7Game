@@ -180,6 +180,25 @@ void open_system(int i)
 
 	cur_sys = i;
 	cur_ngames = 0;
+	/* the list is read the first time a system opens, and a big set takes
+	 * a while: the boot frame's line says so before the scan instead of
+	 * leaving Home looking stuck. The transition starts only once the
+	 * list is there (below) */
+	if (!games_loaded(i)) {
+		gfx_set_clip(0, 0, 640, 480);
+		gfx_fill(0, 0, 640, 480, C_BG);
+		gfx_text_center(320, 232, 16, C_INK2, T("Loading games..."));
+		fb_present(gfx_hi[0], 0, 480);
+		/* every row changed behind draw_frame()'s back */
+		prev_hy0 = 0;
+		prev_hy1 = 480;
+		force_next_full = 1;
+#ifdef X7_HEADLESS
+		/* the test harness checks this frame: it is up before the
+		 * list is read */
+		script_snapshot("loading-game");
+#endif
+	}
 	cur_games = games_list(i, &cur_ngames);
 	/* the card may have been changed while the game ran: try the
 	 * labels of the missing files again */

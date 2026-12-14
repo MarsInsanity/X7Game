@@ -10,9 +10,11 @@
  *
  *   /run/x7-emu.info	state=<save state file, %d for the slot, %% for %>
  *			cheats=<its cheat file>
+ *			last=save <slot> ok|fail	the last save's result
  *   /run/x7-emu.cheats	<index> TAB <0|1> TAB <description>, per cheat
  *
- * Either may be missing (no game loaded yet).
+ * Either may be missing (no game loaded yet). A save's result is said as a
+ * toast when the menu next opens: nothing else shows a failed one.
  *
  * Right to left (docs/RTL-PLAN.md 1.2) the panel docks at the right: its
  * rows, titles, counters and hints mirror; the dimmed game picture behind
@@ -116,6 +118,8 @@ struct menu {
 	int used[SLOTS + 2];
 	time_t when[SLOTS + 2];
 	int slot;		/* the one to be overwritten */
+	int last_slot;		/* the last save's: -1 none, else its slot */
+	int last_ok;
 	int done;
 	int dirty;		/* draw again */
 	char toast[96];
@@ -358,6 +362,12 @@ static int next_line(char *buf, size_t n, FILE *f, size_t *left)
 		if (whole || feof(f)) {
 			if (whole)
 				buf[len - 1] = 0;
+			/* a file written on a PC, or by a port's own code,
+			 * can end its lines with CR LF: the CR is no part of
+			 * the value (launch.c reads the same file) */
+			len = strlen(buf);
+			if (len && buf[len - 1] == '\r')
+				buf[len - 1] = 0;
 			return 1;
 		}
 		/* too long: skip to its end */
@@ -407,38 +417,103 @@ static FILE *open_in(const char *file)
 	return fopen(path, "re");
 }
 
-static void read_info(struct menu *m)
+/* x7-emu.info: one line's value, as the emulator writes it ("state=",
+ * "cheats=", "last="). The one reader of that file: the menu
+ * (read_info()) and the play time's limit (launch.c's limit_state_path())
+ * share it, so the budget, the line-ending rule and "the first one wins"
+ * exist once.
+ *
+ * The file is read with a budget (INFO_BYTES) and a line at most
+ * INFO_LINE_MAX - 1 bytes (a longer one is skipped whole, never read in
+ * parts that could pass for lines of their own). A key with nothing after
+ * it says nothing. key is the whole prefix, "state=" for that line.
+ *
+ * Returns: 0 with the value in dst, -1 when there is no such line or it
+ * does not fit n.
+ */
+int x7_info_get(const char *key, char *dst, size_t n)
 {
 	char line[INFO_LINE_MAX];
 	size_t left = INFO_BYTES;
+	size_t klen = strlen(key);
+	int rc = -1;
 	FILE *f = open_in(INFO_FILE);
+
+	if (!f)
+		return -1;
+	while (next_line(line, sizeof(line), f, &left)) {
+		size_t len;
+
+		if (strncmp(line, key, klen))
+			continue;
+		len = strlen(line + klen);
+		if (!len)
+			continue;	/* "state=" with no value: none */
+		if (len + 1 > n)
+			break;
+		memcpy(dst, line + klen, len + 1);
+		rc = 0;
+		break;
+	}
+	fclose(f);
+	return rc;
+}
+
+/* last=save <slot> ok|fail, as the emulator writes it: the slot as digits
+ * (0..999, none else), one space, "ok" or "fail" and nothing more. 0 ok,
+ * -1 anything else */
+static int parse_last(const char *s, int *slot, int *ok)
+{
+	char *end;
+	long v;
+
+	if (strncmp(s, "save ", 5) || s[5] < '0' || s[5] > '9')
+		return -1;
+	v = strtol(s + 5, &end, 10);
+	if (v < 0 || v > 999 || *end != ' ')
+		return -1;
+	if (!strcmp(end + 1, "ok"))
+		*ok = 1;
+	else if (!strcmp(end + 1, "fail"))
+		*ok = 0;
+	else
+		return -1;
+	*slot = (int)v;
+	return 0;
+}
+
+static void read_info(struct menu *m)
+{
+	char val[INFO_LINE_MAX];
 
 	free(m->pattern);
 	free(m->cheat_file);
 	m->pattern = m->cheat_file = NULL;
-	if (!f)
-		return;
-	/* the first of each; one that fails the checks means none (no
-	 * states, the cheats' folder unknown), never a later one */
-	while (next_line(line, sizeof(line), f, &left)) {
-		if (!strncmp(line, "state=", 6) && !m->pattern) {
-			m->pattern = sec_state_pattern_ok(line + 6) ?
-				     strdup(line + 6) : NULL;
-			if (!m->pattern)
-				break;
-		} else if (!strncmp(line, "cheats=", 7) && !m->cheat_file &&
-			   line[7]) {
-			m->cheat_file = info_path_ok(line + 7) ?
-					strdup(line + 7) : NULL;
-			if (!m->cheat_file)
-				break;
+	m->last_slot = -1;
+	/* Each is checked before it is used (no states, the cheats' folder
+	 * unknown): a line that fails means none, never a later one. A
+	 * last= line that is not exactly the emulator's says nothing: it is
+	 * shown as a toast, so it may not be guessed at. */
+	if (!x7_info_get("state=", val, sizeof(val)) &&
+	    sec_state_pattern_ok(val))
+		m->pattern = strdup(val);
+	if (!x7_info_get("cheats=", val, sizeof(val)) && info_path_ok(val))
+		m->cheat_file = strdup(val);
+	if (!x7_info_get("last=", val, sizeof(val))) {
+		int slot, ok;
+
+		if (!parse_last(val, &slot, &ok)) {
+			m->last_slot = slot;
+			m->last_ok = ok;
 		}
 	}
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: ingame info state=%s cheats=%s\n",
 		m->pattern ? "ok" : "none", m->cheat_file ? "ok" : "none");
+	if (m->last_slot >= 0)
+		fprintf(stderr, "x7fe: ingame last save %d %s\n", m->last_slot,
+			m->last_ok ? "ok" : "fail");
 #endif
-	fclose(f);
 }
 
 static void add_cheat(struct menu *m, char *line)
@@ -578,11 +653,46 @@ static void say(struct menu *m, const char *msg)
 					       m->toast_until) > 0;
 
 	snprintf(m->toast, sizeof(m->toast), "%s", msg);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: ingame toast %s\n", msg);
+#endif
 	/* as on the frontend's pages: a toast that is up is replaced at
 	 * once, without fading */
 	m->toast_from = up ? now - toast_fade_in_ms() : now;
 	m->toast_until = now + 4000;
 	m->dirty = 1;
+}
+
+/* What the emulator said of its last save (x7-emu.info last=), as a toast:
+ * a save that failed has nowhere else to show. Said once per game and
+ * result - the line stays in the file until the next save - so that
+ * opening the menu again does not repeat it */
+static void last_toast(struct menu *m, pid_t game)
+{
+	static pid_t said_for;
+	static char said[48];
+	char line[48], msg[96];
+
+	if (m->last_slot < 0)
+		return;
+	/* i18n: no */	/* the dedupe token, not shown */
+	snprintf(line, sizeof(line), "save %d %s", m->last_slot,
+		 m->last_ok ? "ok" : "fail");
+	if (game == said_for && !strcmp(line, said))
+		return;
+	snprintf(said, sizeof(said), "%s", line);
+	said_for = game;
+	if (!m->last_slot) {
+		say(m, m->last_ok ? T("Saved (quick save)") :
+				    T("Could not save (quick save)"));
+		return;
+	}
+	if (m->last_ok)
+		snprintf(msg, sizeof(msg), T("Saved to slot %d"), m->last_slot);
+	else
+		snprintf(msg, sizeof(msg), T("Could not save to slot %d"),
+			 m->last_slot);
+	say(m, msg);
 }
 
 /* Whole lines, at most PIPE_BUF at a time: such a write to a pipe happens
@@ -632,6 +742,14 @@ static int send_commands(struct menu *m, const char *action)
 		ret = 0;
 		goto out;
 	}
+	/* All of it or none: a batch larger than one PIPE_BUF could be
+	 * half-delivered (the first lines reached the emulator, a later
+	 * chunk found the pipe full), and the menu would then show the
+	 * cheats as unchanged while the emulator has them on. A whole menu
+	 * session's toggles are a few kilobytes at most; more is a fault in
+	 * what the file said, not something to send by halves. */
+	if (len > PIPE_BUF)
+		goto out;
 	path_of(path, sizeof(path), CMD_FIFO);
 	/* no O_CREAT: a FIFO that is not there must stay not there, and
 	 * O_NONBLOCK fails at once when nobody has it open */
@@ -1436,6 +1554,10 @@ void ingame_menu(struct game *g)
 			gfx_set_clip(0, 0, 640, 480);
 			read_info(&m);
 			read_cheats(&m);
+			/* the save the player made as this menu last closed
+			 * (an app has no state of its own) */
+			if (!m.app)
+				last_toast(&m, g->pid);
 			overlay_menu_open();
 			menu_loop(&m, g);
 			overlay_menu_close();

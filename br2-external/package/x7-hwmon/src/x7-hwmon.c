@@ -139,13 +139,17 @@ struct input {
 	int abs_max[8];
 	int grabbed;		/* we hold it (standby) */
 	int grab_wait;		/* standby wants it, a key on it is still down */
+	int vol_keys;		/* it has VOL+/VOL-: the console's own key device */
 };
 static struct input inputs[MAX_INPUTS];
 static int ninputs;
 
 /* the axes that mean "the user moved something", in abs_*[] order: the
- * sticks and triggers of a USB pad, then its hat */
-static const unsigned int abs_axes[8] = {
+ * sticks and triggers of a pad, then its hat. A pad has six of the former
+ * (two sticks and two triggers); a hat's two follow and are not read the
+ * same way (its range is -1..1, a stick's is its own). */
+#define STICK_AXES	6
+static const unsigned int abs_axes[STICK_AXES + 2] = {
 	ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y
 };
 
@@ -263,36 +267,125 @@ static void find_path(const char *pattern, char *out, size_t len)
 	}
 }
 
+/* One key=value line of a config file, for for_each_key(): key without its
+ * '=', value after it, both NUL-terminated in place. */
+typedef void (*key_line_fn)(const char *key, char *value, void *arg);
+
+/* Call cb for every "key=value" line of path. A line that is not one, or
+ * one too long to hold, is skipped on its own: one damaged line costs only
+ * itself, not the file. The last line of a key wins (cb applies each as it
+ * comes). 0 = the file was read, -1 = not there. */
+static int for_each_key(const char *path, key_line_fn cb, void *arg)
+{
+	char line[256];
+	FILE *f = fopen(path, "re");
+
+	if (!f)
+		return -1;
+	while (fgets(line, sizeof(line), f)) {
+		size_t len = strlen(line);
+		char *eq;
+
+		if (len == sizeof(line) - 1 && line[len - 1] != '\n') {
+			int c;		/* over-long line: drop the rest of it */
+
+			while ((c = fgetc(f)) != EOF && c != '\n')
+				;
+			continue;
+		}
+		line[strcspn(line, "\r\n")] = 0;
+		eq = strchr(line, '=');
+		if (!eq || eq == line)
+			continue;	/* not key=value */
+		*eq = 0;
+		cb(line, eq + 1, arg);
+	}
+	fclose(f);
+	return 0;
+}
+
+struct conf_want {
+	const char *key;
+	char *out;
+	size_t len;
+	int found;
+};
+
+static void conf_take(const char *key, char *value, void *arg)
+{
+	struct conf_want *w = arg;
+
+	if (strcmp(key, w->key))
+		return;
+	snprintf(w->out, w->len, "%s", value);
+	w->found = 0;
+}
+
 /* value of KEY=... in /run/x7game.conf (the defaults, then x7game.cfg from
  * the SD card, copied at boot: the last line wins); 0 = found */
 static int conf_get(const char *key, char *out, size_t len)
 {
-	char line[256];
-	size_t klen = strlen(key);
-	int found = -1;
-	FILE *f = fopen(CONF, "re");
+	struct conf_want w = { key, out, len, -1 };
+
+	for_each_key(CONF, conf_take, &w);
+	return w.found;
+}
+
+/* Write a state file through a temporary one and a rename, so a reader
+ * never sees half of it and a power cut leaves the old file. 0 = written. */
+static int write_atomic(const char *path, const char *tmp,
+			void (*text)(FILE *f, const void *arg), const void *arg)
+{
+	FILE *f = fopen(tmp, "we");
 
 	if (!f)
 		return -1;
-	while (fgets(line, sizeof(line), f))
-		if (!strncmp(line, key, klen) && line[klen] == '=') {
-			line[strcspn(line, "\r\n")] = 0;
-			snprintf(out, len, "%s", line + klen + 1);
-			found = 0;
-		}
-	fclose(f);
-	return found;
+	text(f, arg);
+	if (fclose(f) || rename(tmp, path)) {
+		unlink(tmp);
+		return -1;
+	}
+	return 0;
 }
 
+/* Start a program detached from us. A failed execv must be seen by the
+ * caller: this is the power-off, so with the failure hidden the console
+ * would stay on and power_off() would never try again. The pipe is closed
+ * by a successful exec (O_CLOEXEC), so a byte in it is the errno of a
+ * failure. 0 = started. */
 static int run_detached(char *const argv[])
 {
-	pid_t pid = fork();
+	int pfd[2], err;
+	pid_t pid;
+	ssize_t n;
 
-	if (pid < 0)
+	if (pipe2(pfd, O_CLOEXEC))
 		return -1;
+	pid = fork();
+	if (pid < 0) {
+		err = errno;
+		close(pfd[0]);
+		close(pfd[1]);
+		errno = err;
+		return -1;
+	}
 	if (pid == 0) {
+		close(pfd[0]);
 		execv(argv[0], argv);
+		err = errno;
+		if (write(pfd[1], &err, sizeof(err)) < 0) {
+			/* the parent reads a closed pipe: still a failed exec */
+		}
 		_exit(127);
+	}
+	close(pfd[1]);
+	do
+		n = read(pfd[0], &err, sizeof(err));
+	while (n < 0 && errno == EINTR);
+	close(pfd[0]);
+	if (n == (ssize_t)sizeof(err)) {
+		errno = err;
+		return -1;
 	}
 	return 0;
 }
@@ -333,6 +426,9 @@ static const char *key_name(unsigned int code)
 	return NULL;
 }
 
+/* the key bitmap of EVIOCGKEY()/EVIOCGBIT(EV_KEY) */
+#define KEY_LONGS ((KEY_MAX + 1 + 8 * sizeof(long) - 1) / (8 * sizeof(long)))
+
 static void input_grab_new(struct input *in);
 
 static void add_input(const char *node)
@@ -363,8 +459,18 @@ static void add_input(const char *node)
 	}
 	in->fd = fd;
 	snprintf(in->node, sizeof(in->node), "%s", node);
+	/* read once, at open: is this the console's own key device (FN is
+	 * BTN_MODE there, see console_keys())? */
+	{
+		unsigned long keys[KEY_LONGS];
+
+		memset(keys, 0, sizeof(keys));
+		in->vol_keys = ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) == 0 &&
+			       ((keys[KEY_VOLUMEUP / (8 * sizeof(long))] >>
+				 (KEY_VOLUMEUP % (8 * sizeof(long)))) & 1);
+	}
 	/* at rest, before any event can have moved them */
-	for (i = 0; i < 6; i++) {
+	for (i = 0; i < STICK_AXES; i++) {
 		struct input_absinfo info;
 
 		if (ioctl(fd, EVIOCGABS(abs_axes[i]), &info) == 0)
@@ -582,7 +688,9 @@ static int dc_online = -1, dc_candidate = -1;
  */
 #define BACKLIGHT	"/sys/class/backlight/r36s-pwm/brightness"
 #define BL_SAVED	"/boot/x7game/brightness"
+#define BL_SAVED_TMP	"/boot/x7game/brightness.tmp"
 #define DISPLAY_SAVED	"/boot/x7game/display"
+#define DISPLAY_SAVED_TMP "/boot/x7game/display.tmp"
 #define DISPLAY_REQ	"/run/x7-display.req"
 #define DISPLAY_TAKEN	(DISPLAY_REQ ".taken")
 /* a boxed app's requests, relayed by x7-sandbox into a file of their own:
@@ -665,15 +773,19 @@ static void bl_write(int v)
 		bl_now = v;
 }
 
+static void bl_saved_text(FILE *f, const void *arg)
+{
+	(void)arg;
+	fprintf(f, "%d\n", bl_level);
+}
+
+/* A rewrite in place would leave the file empty or half written after a
+ * power cut at that moment, and the next start would use the bootloader's
+ * level instead of the user's. */
 static void bl_save(void)
 {
-	FILE *f = fopen(BL_SAVED, "we");
-
 	bl_save_at = 0;
-	if (f) {
-		fprintf(f, "%d\n", bl_level);
-		fclose(f);
-	}
+	write_atomic(BL_SAVED, BL_SAVED_TMP, bl_saved_text, NULL);
 }
 
 static int bl_percent(int v)
@@ -681,20 +793,21 @@ static int bl_percent(int v)
 	return (v * 100 + BL_MAX / 2) / BL_MAX;
 }
 
+static void display_saved_text(FILE *f, const void *arg)
+{
+	(void)arg;
+	fprintf(f, "dim_after_s=%d\noff_after_s=%d\noff_after_standby_s=%d\n"
+		"use_standby=%d\nlow_warn_pct=%d\n",
+		dim_after, off_after, off_after_standby, use_standby,
+		low_warn_pct);
+}
+
 /* the timers are tiny and change rarely, but a slider run should not cause
  * one FAT write per step either: same short delay as the brightness */
 static void display_save(void)
 {
-	FILE *f = fopen(DISPLAY_SAVED, "we");
-
 	disp_save_at = 0;
-	if (f) {
-		fprintf(f, "dim_after_s=%d\noff_after_s=%d\noff_after_standby_s=%d\n"
-			"use_standby=%d\nlow_warn_pct=%d\n",
-			dim_after, off_after, off_after_standby, use_standby,
-			low_warn_pct);
-		fclose(f);
-	}
+	write_atomic(DISPLAY_SAVED, DISPLAY_SAVED_TMP, display_saved_text, NULL);
 }
 
 /* 0 = never, else 10..TIMER_MAX seconds */
@@ -791,14 +904,11 @@ static char *value_of(char *line, const char *key)
 	return line + n + 1;
 }
 
-/* the current settings, for the frontend's Display page */
-static void display_state_write(void)
+static void display_state_text(FILE *f, const void *arg)
 {
-	FILE *f = fopen(DISPLAY_STATE_TMP, "we");
 	int level = bl_level >= 0 ? bl_level : 153;	/* the bootloader's level */
 
-	if (!f)
-		return;
+	(void)arg;
 	/* the newer keys last: an older reader that stops early still works */
 	fprintf(f, "brightness=%d\ndim_after_s=%d\noff_after_s=%d\ndimmed=%d\n"
 		"standby=%d\noff_after_standby_s=%d\nuse_standby=%d\nlow_warn_pct=%d\n",
@@ -810,34 +920,40 @@ static void display_state_write(void)
 	 * the floor already), so Auto-sleep gives no visible warning */
 	if (dimmed)
 		fprintf(f, "dim_visible=%d\n", dim_visible);
-	if (fclose(f) || rename(DISPLAY_STATE_TMP, DISPLAY_STATE))
-		unlink(DISPLAY_STATE_TMP);
+}
+
+/* the current settings, for the frontend's Display page */
+static void display_state_write(void)
+{
+	write_atomic(DISPLAY_STATE, DISPLAY_STATE_TMP, display_state_text, NULL);
+}
+
+struct state_level {
+	int *out;
+	int found;
+};
+
+static void state_level_take(const char *key, char *value, void *arg)
+{
+	struct state_level *s = arg;
+	long v;
+
+	if (strcmp(key, "brightness") || parse_num(value, &v))
+		return;
+	if (v < BL_MIN || v > BL_MAX)
+		return;		/* not a level we wrote: ignore it */
+	*s->out = (int)v;
+	s->found = 1;
 }
 
 /* the user's brightness from the last state file (it survives a restart of
  * this program that leaves /run alone); 0 = ok */
 static int state_brightness(int *out)
 {
-	char line[128];
-	FILE *f = fopen(DISPLAY_STATE, "re");
+	struct state_level s = { out, 0 };
 
-	if (!f)
-		return -1;
-	while (fgets(line, sizeof(line), f)) {
-		char *value;
-		long v;
-
-		line[strcspn(line, "\r\n")] = 0;
-		if (!(value = value_of(line, "brightness")) || parse_num(value, &v))
-			continue;
-		if (v < BL_MIN || v > BL_MAX)
-			continue;	/* not a level we wrote: ignore it */
-		*out = (int)v;
-		fclose(f);
-		return 0;
-	}
-	fclose(f);
-	return -1;
+	for_each_key(DISPLAY_STATE, state_level_take, &s);
+	return s.found ? 0 : -1;
 }
 
 /* Read and apply /run/x7-display.req. The frontend renames a complete file
@@ -1025,13 +1141,44 @@ static void backlight_init(void)
 	display_state_write();
 }
 
+/* one line of /boot/x7game/display: what it holds wins, -1 stays when a
+ * key is absent or its value is not usable */
+static void display_saved_take(const char *key, char *value, void *arg)
+{
+	long n;
+	int v;
+
+	(void)arg;
+	if (!strcmp(key, "dim_after_s")) {
+		if (!parse_num(value, &n))
+			dim_after = timer_clamp(n);
+	} else if (!strcmp(key, "off_after_s")) {
+		if (!parse_num(value, &n)) {
+			v = sleep_clamp(n);
+			if (v >= 0)
+				off_after = v;
+		}
+	} else if (!strcmp(key, "off_after_standby_s")) {
+		if (!parse_num(value, &n)) {
+			v = sleep_clamp(n);
+			if (v >= 0)
+				off_after_standby = v;
+		}
+	} else if (!strcmp(key, "use_standby")) {
+		if (!parse_num(value, &n) && (n == 0 || n == 1))
+			use_standby = (int)n;
+	} else if (!strcmp(key, "low_warn_pct")) {
+		if (!parse_num(value, &n) && low_warn_ok(n))
+			low_warn_pct = (int)n;
+	}
+}
+
 /* the saved brightness and timers, before the backlight device exists. The
  * timers in /boot/x7game/display win; then the values in x7game.cfg; then
  * the built-in defaults. */
 static void display_load(void)
 {
 	char line[128], old[32];
-	FILE *f;
 	int v;
 
 	/* a leftover from before auto-sleep: it meant "make the screen dark",
@@ -1047,34 +1194,7 @@ static void display_load(void)
 	off_after_standby = -1;
 	use_standby = -1;
 	low_warn_pct = -1;
-	f = fopen(DISPLAY_SAVED, "re");
-	if (f) {
-		while (fgets(line, sizeof(line), f)) {
-			long n;
-			char *value;
-
-			line[strcspn(line, "\r\n")] = 0;
-			if ((value = value_of(line, "dim_after_s")) && !parse_num(value, &n))
-				dim_after = timer_clamp(n);
-			else if ((value = value_of(line, "off_after_s")) && !parse_num(value, &n)) {
-				v = sleep_clamp(n);
-				if (v >= 0)
-					off_after = v;
-			} else if ((value = value_of(line, "off_after_standby_s")) &&
-				   !parse_num(value, &n)) {
-				v = sleep_clamp(n);
-				if (v >= 0)
-					off_after_standby = v;
-			} else if ((value = value_of(line, "use_standby")) &&
-				   !parse_num(value, &n) && (n == 0 || n == 1)) {
-				use_standby = (int)n;
-			} else if ((value = value_of(line, "low_warn_pct")) &&
-				   !parse_num(value, &n) && low_warn_ok(n)) {
-				low_warn_pct = (int)n;
-			}
-		}
-		fclose(f);
-	}
+	for_each_key(DISPLAY_SAVED, display_saved_take, NULL);
 	if (off_after_standby < 0) {
 		v = sleep_clamp(conf_num("off_after_standby_s", STANDBY_OFF_DEFAULT, 0, TIMER_MAX));
 		off_after_standby = v < 0 ? STANDBY_OFF_DEFAULT : v;
@@ -1172,18 +1292,16 @@ static int brightness_percent(int level)
 	return p < 0 ? 0 : p > 100 ? 100 : p;
 }
 
-static void overlay_state_write(void)
+static void overlay_state_text(FILE *f, const void *arg)
 {
-	FILE *f = fopen(OVERLAY_STATE_TMP, "we");
-
-	if (!f)
-		return;
+	(void)arg;
 	fprintf(f, "seq=%lu\nkind=%s\npercent=%d\n",
 		overlay_seq, overlay_name[overlay_kind], overlay_percent);
-	if (fclose(f) || rename(OVERLAY_STATE_TMP, OVERLAY_STATE)) {
-		unlink(OVERLAY_STATE_TMP);
-		return;
-	}
+}
+
+static void overlay_state_write(void)
+{
+	write_atomic(OVERLAY_STATE, OVERLAY_STATE_TMP, overlay_state_text, NULL);
 }
 
 static int emu_running(void)
@@ -1240,22 +1358,18 @@ static void overlay_publish(enum overlay_kind kind, int percent)
 
 /* the last sequence number survives a restart of this program that leaves
  * /run alone, so the frontend never sees the count go backwards */
-static void overlay_load(void)
+static void overlay_state_take(const char *key, char *value, void *arg)
 {
-	char line[128];
-	FILE *f = fopen(OVERLAY_STATE, "re");
 	long n;
 
-	if (!f)
-		return;
-	while (fgets(line, sizeof(line), f)) {
-		char *value;
+	(void)arg;
+	if (!strcmp(key, "seq") && !parse_num(value, &n) && n >= 0)
+		overlay_seq = (unsigned long)n;
+}
 
-		line[strcspn(line, "\r\n")] = 0;
-		if ((value = value_of(line, "seq")) && !parse_num(value, &n) && n >= 0)
-			overlay_seq = (unsigned long)n;
-	}
-	fclose(f);
+static void overlay_load(void)
+{
+	for_each_key(OVERLAY_STATE, overlay_state_take, NULL);
 }
 
 static void brightness_step(int up)
@@ -1590,7 +1704,6 @@ static int auto_off_held(double now)
 /* Is a key of the device down right now (the kernel's own key state, not
  * the events we have read)? code: that key, -1: any. 1 = down, 0 = up,
  * -1 = the device can't say. */
-#define KEY_LONGS ((KEY_MAX + 1 + 8 * sizeof(long) - 1) / (8 * sizeof(long)))
 static int input_key_down(struct input *in, int code)
 {
 	unsigned long bits[KEY_LONGS];
@@ -1701,8 +1814,14 @@ static void pause_note(pid_t pid, const char *comm, int group)
  * their own names), and a user app, whose x7-sandbox leads its own process
  * group. The emulators share the frontend's group: only they are stopped. */
 /* The user app x7-launch recorded, 0 = none. The file can outlive a crash
- * and the number be reused: only a live x7-sandbox, or the root app it
- * became, counts. */
+ * and the number be reused: only a live x7-sandbox counts, which is x7-launch
+ * itself after its exec and stays the app's parent until it exits (also for
+ * a root app). Its cmdline is one of two this accepts (a pid file beyond
+ * them says nothing about what the number runs now): "x7-sandbox" itself,
+ * or - when x7-launch was a process group leader and its child had to
+ * start the session - the app's own entry under /share/apps (x7-sandbox
+ * wrote the child's pid there). This is x7-launch's app_running and
+ * S90x7games' copy (x7-launch: "THE rule for reading the file"). */
 static pid_t app_pid_live(char *comm, size_t len)
 {
 	char buf[32], cmd[256];
@@ -1712,7 +1831,8 @@ static pid_t app_pid_live(char *comm, size_t len)
 		return 0;
 	if (proc_read((pid_t)v, "cmdline", cmd, sizeof(cmd)) <= 0)
 		return 0;
-	if (strcmp(base_name(cmd), "x7-sandbox") && strncmp(cmd, "/share/apps/", 12))
+	if (strcmp(base_name(cmd), "x7-sandbox") &&
+	    strncmp(cmd, "/share/apps/", sizeof("/share/apps/") - 1))
 		return 0;
 	if (proc_comm((pid_t)v, comm, len))
 		return 0;
@@ -1809,20 +1929,45 @@ static void standby_unmute(void)
 	standby_volume = -1;
 }
 
-/* for a monitor started again while the console is in standby */
-static void standby_save(void)
+static void standby_saved_text(FILE *f, const void *arg)
 {
-	FILE *f = fopen(STANDBY_SAVED_TMP, "we");
 	int i;
 
-	if (!f)
-		return;
+	(void)arg;
 	fprintf(f, "volume=%d\n", standby_volume);
 	for (i = 0; i < npaused; i++)
 		fprintf(f, "pid=%d %d %s\n", (int)paused[i].pid, paused[i].group,
 			paused[i].comm);
-	if (fclose(f) || rename(STANDBY_SAVED_TMP, STANDBY_SAVED))
-		unlink(STANDBY_SAVED_TMP);
+}
+
+/* for a monitor started again while the console is in standby */
+static void standby_save(void)
+{
+	write_atomic(STANDBY_SAVED, STANDBY_SAVED_TMP, standby_saved_text, NULL);
+}
+
+/* one line: the mixer level to put back, or a paused process (its pid, 1
+ * when the signal went to its group, its name). Each one is checked on its
+ * own: a damaged line costs only itself, so a bad pid line can not take
+ * the volume back with it. */
+static void standby_saved_take(const char *key, char *value, void *arg)
+{
+	long v;
+	int pid, group;
+	char comm[16];
+
+	(void)arg;
+	if (!strcmp(key, "volume")) {
+		if (!parse_num(value, &v) && v >= 0 && v <= 255)
+			standby_volume = (int)v;
+	} else if (!strcmp(key, "pid") &&
+		   sscanf(value, "%d %d %15s", &pid, &group, comm) == 3 &&
+		   pid > 1 && npaused < PAUSED_MAX) {
+		paused[npaused].pid = pid;
+		paused[npaused].group = !!group;
+		snprintf(paused[npaused].comm, sizeof(paused[0].comm), "%s", comm);
+		npaused++;
+	}
 }
 
 /* At start: a file left by a monitor that died in standby. Whatever it
@@ -1830,33 +1975,10 @@ static void standby_save(void)
  * backlight_init() as at every start. */
 static void standby_recover(void)
 {
-	char line[128];
-	FILE *f = fopen(STANDBY_SAVED, "re");
-	long v;
-
-	if (!f)
-		return;
 	npaused = 0;
 	standby_volume = -1;
-	while (fgets(line, sizeof(line), f)) {
-		char *value;
-		int pid, group;
-		char comm[16];
-
-		line[strcspn(line, "\r\n")] = 0;
-		if ((value = value_of(line, "volume"))) {
-			if (!parse_num(value, &v) && v >= 0 && v <= 255)
-				standby_volume = (int)v;
-		} else if ((value = value_of(line, "pid")) &&
-			   sscanf(value, "%d %d %15s", &pid, &group, comm) == 3 &&
-			   pid > 1 && npaused < PAUSED_MAX) {
-			paused[npaused].pid = pid;
-			paused[npaused].group = !!group;
-			snprintf(paused[npaused].comm, sizeof(paused[0].comm), "%s", comm);
-			npaused++;
-		}
-	}
-	fclose(f);
+	if (for_each_key(STANDBY_SAVED, standby_saved_take, NULL))
+		return;
 	say(C_SYS, "Standby was left on by the monitor before it stopped: the game goes on");
 	standby_resume();
 	standby_unmute();
@@ -2023,12 +2145,12 @@ static void abs_activity(struct input *in, unsigned int code, int value)
 		return;
 	if (!in->abs_seen[i]) {
 		/* fallback only: add_input() normally read this at rest */
-		if (i < 6 && ioctl(in->fd, EVIOCGABS(code), &info) == 0) {
+		if (i < STICK_AXES && ioctl(in->fd, EVIOCGABS(code), &info) == 0) {
 			abs_set_info(in, i, &info);
 		} else {
 			struct input_absinfo fallback = {
-				.minimum = i < 6 ? -32768 : -1,
-				.maximum = i < 6 ? 32767 : 1,
+				.minimum = i < STICK_AXES ? -32768 : -1,
+				.maximum = i < STICK_AXES ? 32767 : 1,
 				.value = 0,
 			};
 
@@ -2043,6 +2165,17 @@ static void abs_activity(struct input *in, unsigned int code, int value)
 	dead = range / 4;
 	if (llabs((long long)value - in->abs_rest[i]) > dead)
 		activity();
+}
+
+/* The console's own key devices: the one whose key bitmap has VOL+/- (the
+ * DT's r36s-keys, which has FN and POWER too), or the DT's console key
+ * devices by name. Only their BTN_MODE is FN: a USB pad's guide button is
+ * the same code, and held down it must not turn VOL+/- into the screen
+ * brightness. x7-sandbox tells a pad from these devices by the same keys. */
+static int console_keys(const struct input *in)
+{
+	return in->vol_keys || !strcmp(in->name, "r36s-keys") ||
+	       !strcmp(in->name, "serializer-keys");
 }
 
 static void handle_event(struct input *in, const struct input_event *ev)
@@ -2060,7 +2193,7 @@ static void handle_event(struct input *in, const struct input_event *ev)
 	if (ev->type != EV_KEY)
 		return;
 	name = key_name(ev->code);
-	if (ev->code == BTN_MODE)
+	if (ev->code == BTN_MODE && console_keys(in))
 		fn_held = ev->value != 0;
 	/* the waking key is let go: the game and the frontend may have the
 	 * buttons again (they never saw its press) */
@@ -2589,25 +2722,23 @@ static void warn_check(int pct, int seeded, int charger)
 /* the count and the arming go on after a restart that leaves /run alone,
  * so the frontend never sees the count go back (and toast again), and a
  * warning already given in this discharge is not given twice */
-static void warn_load(void)
+static void warn_state_take(const char *key, char *value, void *arg)
 {
-	char line[128];
-	FILE *f = fopen(BATTERY_STATE, "re");
 	long n;
 
-	if (!f)
-		return;
-	while (fgets(line, sizeof(line), f)) {
-		char *value;
-
-		line[strcspn(line, "\r\n")] = 0;
-		if ((value = value_of(line, "warn_seq")) && !parse_num(value, &n) && n >= 0)
+	(void)arg;
+	if (!strcmp(key, "warn_seq")) {
+		if (!parse_num(value, &n) && n >= 0)
 			warn_seq = (unsigned long)n;
-		else if ((value = value_of(line, "warn_armed")) && !parse_num(value, &n) &&
-			 (n == 0 || n == 1))
+	} else if (!strcmp(key, "warn_armed")) {
+		if (!parse_num(value, &n) && (n == 0 || n == 1))
 			warn_armed = (int)n;
 	}
-	fclose(f);
+}
+
+static void warn_load(void)
+{
+	for_each_key(BATTERY_STATE, warn_state_take, NULL);
 }
 
 static long cycle_pct10;	/* charge that went out, in tenths of a percent */
@@ -2717,14 +2848,28 @@ static double battery_rate(double now)
 	return (n * sup - su * sp) / den * 60.0;
 }
 
+static void battery_state_text(FILE *f, const void *arg)
+{
+	const struct bat_values *v = arg;
+	char cycles[24];
+
+	snprintf(cycles, sizeof(cycles), "%ld.%ld", v->cycles10 / 10, v->cycles10 % 10);
+	fprintf(f,
+		"percent=%d\npercent_raw=%d\ncharging=%d\ncharger=%d\n"
+		"minutes_left=%d\nminutes_to_full=%d\ncycles=%s\n"
+		"full_at=%lld\non_since_full_s=%ld\nhealth=unknown\nwarn_seq=%lu\n"
+		"warn_armed=%d\n",
+		v->percent, v->percent_raw, v->charging, v->charger,
+		v->minutes_left, v->minutes_to_full, cycles, v->full_at,
+		v->on_since_full_s, v->warn_seq, v->warn_armed);
+}
+
 /* build the state text and write it if something changed. Changes to the
  * charge or the charger go out at once; the estimates and the seconds count
  * at most every BAT_STATE_MIN seconds. */
 static void battery_state_write(double now, const struct bat_values *v)
 {
-	char text[384], cycles[24];
 	int hard, soft;
-	FILE *f;
 
 	hard = !bat_written_valid ||
 	       v->percent != bat_written.percent ||
@@ -2743,23 +2888,8 @@ static void battery_state_write(double now, const struct bat_values *v)
 		return;
 	if (!hard && now - bat_state_at < BAT_STATE_MIN)
 		return;
-	snprintf(cycles, sizeof(cycles), "%ld.%ld", v->cycles10 / 10, v->cycles10 % 10);
-	snprintf(text, sizeof(text),
-		 "percent=%d\npercent_raw=%d\ncharging=%d\ncharger=%d\n"
-		 "minutes_left=%d\nminutes_to_full=%d\ncycles=%s\n"
-		 "full_at=%lld\non_since_full_s=%ld\nhealth=unknown\nwarn_seq=%lu\n"
-		 "warn_armed=%d\n",
-		 v->percent, v->percent_raw, v->charging, v->charger,
-		 v->minutes_left, v->minutes_to_full, cycles, v->full_at,
-		 v->on_since_full_s, v->warn_seq, v->warn_armed);
-	f = fopen(BATTERY_STATE_TMP, "we");
-	if (!f)
+	if (write_atomic(BATTERY_STATE, BATTERY_STATE_TMP, battery_state_text, v))
 		return;
-	fputs(text, f);
-	if (fclose(f) || rename(BATTERY_STATE_TMP, BATTERY_STATE)) {
-		unlink(BATTERY_STATE_TMP);
-		return;
-	}
 	bat_written = *v;
 	bat_written_valid = 1;
 	bat_state_at = now;
@@ -2767,31 +2897,36 @@ static void battery_state_write(double now, const struct bat_values *v)
 
 /* Each key is applied on its own: a damaged line or file leaves the value
  * already in memory alone rather than dropping the cycle count to zero. */
-static void battery_load(void)
+static void battery_saved_take(const char *key, char *value, void *arg)
 {
-	char line[128];
 	long n;
 	long long ll;
-	FILE *f = fopen(BATTERY_SAVED, "re");
 
-	if (f) {
-		while (fgets(line, sizeof(line), f)) {
-			char *value;
-
-			line[strcspn(line, "\r\n")] = 0;
-			if ((value = value_of(line, "cycles_pct10")) && !parse_num(value, &n)) {
-				if (n >= 0)
-					cycle_pct10 = n > BAT_CYCLES_MAX ? BAT_CYCLES_MAX : n;
-			} else if ((value = value_of(line, "full_at")) && !parse_ll(value, &ll)) {
-				full_at = ll >= WALL_MIN ? ll : 0;
-			} else if ((value = value_of(line, "on_since_full_s")) &&
-				   !parse_ll(value, &ll)) {
-				on_since_full_s = ll >= 0 ? (double)ll : -1;
-			}
-		}
-		fclose(f);
+	(void)arg;
+	if (!strcmp(key, "cycles_pct10")) {
+		if (!parse_num(value, &n) && n >= 0)
+			cycle_pct10 = n > BAT_CYCLES_MAX ? BAT_CYCLES_MAX : n;
+	} else if (!strcmp(key, "full_at")) {
+		if (!parse_ll(value, &ll))
+			full_at = ll >= WALL_MIN ? ll : 0;
+	} else if (!strcmp(key, "on_since_full_s")) {
+		if (!parse_ll(value, &ll))
+			on_since_full_s = ll >= 0 ? (double)ll : -1;
 	}
+}
+
+static void battery_load(void)
+{
+	for_each_key(BATTERY_SAVED, battery_saved_take, NULL);
 	bat_whole_seen = cycle_pct10 / BAT_CYCLE_FULL;
+}
+
+static void battery_saved_text(FILE *f, const void *arg)
+{
+	(void)arg;
+	fprintf(f, "cycles_pct10=%ld\nfull_at=%lld\non_since_full_s=%ld\n",
+		cycle_pct10, full_at,
+		on_since_full_s < 0 ? -1L : (long)(on_since_full_s + 0.5));
 }
 
 /* Written through a temporary file and rename, like the other saved files.
@@ -2800,22 +2935,11 @@ static void battery_load(void)
  * later instead of every tick. */
 static void battery_save(double now, int force)
 {
-	FILE *f;
-
 	if (!force && bat_last_save_at >= 0 && now - bat_last_save_at < BAT_SAVE_MIN) {
 		bat_save_at = bat_last_save_at + BAT_SAVE_MIN;
 		return;
 	}
-	f = fopen(BATTERY_SAVED_TMP, "we");
-	if (!f) {
-		bat_save_at = now + 60;
-		return;
-	}
-	fprintf(f, "cycles_pct10=%ld\nfull_at=%lld\non_since_full_s=%ld\n",
-		cycle_pct10, full_at,
-		on_since_full_s < 0 ? -1L : (long)(on_since_full_s + 0.5));
-	if (fclose(f) || rename(BATTERY_SAVED_TMP, BATTERY_SAVED)) {
-		unlink(BATTERY_SAVED_TMP);
+	if (write_atomic(BATTERY_SAVED, BATTERY_SAVED_TMP, battery_saved_text, NULL)) {
 		bat_save_at = now + 60;
 		return;
 	}
@@ -3451,23 +3575,28 @@ static void battlog_text(FILE *f, long long on)
 
 enum { OUT_LOG, OUT_APPS, OUT_SAVE };
 
+struct battlog_out {
+	int what;
+	long long on;
+};
+
+static void battlog_text_for(FILE *f, const void *arg)
+{
+	const struct battlog_out *o = arg;
+
+	if (o->what == OUT_LOG)
+		log_text(f);
+	else if (o->what == OUT_APPS)
+		apps_text(f, o->on);
+	else
+		battlog_text(f, o->on);
+}
+
 static int battlog_write(const char *path, const char *tmp, int what, long long on)
 {
-	FILE *f = fopen(tmp, "we");
+	struct battlog_out o = { what, on };
 
-	if (!f)
-		return -1;
-	if (what == OUT_LOG)
-		log_text(f);
-	else if (what == OUT_APPS)
-		apps_text(f, on);
-	else
-		battlog_text(f, on);
-	if (fclose(f) || rename(tmp, path)) {
-		unlink(tmp);
-		return -1;
-	}
-	return 0;
+	return write_atomic(path, tmp, battlog_text_for, &o);
 }
 
 static void battlog_publish(double now)
@@ -4089,15 +4218,34 @@ static void monitor_stop(void)
 
 /* ------------------------------------------------------------------ main */
 
+/* the two ways to run it besides the monitor; anything else is a mistake,
+ * and starting a second monitor for it would double every event in the log
+ * and fight over POWER (a "--battery-percent" whose level went missing was
+ * exactly that) */
+static int usage(void)
+{
+	fprintf(stderr, "usage: x7-hwmon\n"
+		"       x7-hwmon --status\n"
+		"       x7-hwmon --battery-percent LEVEL\n");
+	return 2;
+}
+
 int main(int argc, char **argv)
 {
-	int ino, restarted, status_only = argc > 1 && !strcmp(argv[1], "--status");
+	int ino, restarted, status_only = 0;
 	double next_battery, next_fast;
 	struct sigaction sa = { .sa_handler = SIG_IGN, .sa_flags = SA_NOCLDWAIT };
 
-	/* a calculation only (the boot page): nothing is read or opened */
-	if (argc == 3 && !strcmp(argv[1], "--battery-percent"))
-		return battery_percent_cli(argv[2]);
+	if (argc > 1) {
+		/* a calculation only (the boot page): nothing is read or
+		 * opened */
+		if (argc == 3 && !strcmp(argv[1], "--battery-percent"))
+			return battery_percent_cli(argv[2]);
+		if (argc == 2 && !strcmp(argv[1], "--status"))
+			status_only = 1;
+		else
+			return usage();
+	}
 	sigaction(SIGCHLD, &sa, NULL);
 	sigaction(SIGPIPE, &sa, NULL);
 	setvbuf(stdout, NULL, _IOLBF, 0);

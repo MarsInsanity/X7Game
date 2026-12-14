@@ -41,7 +41,10 @@ ttyGS0::respawn:/usr/libexec/x7-usb-shell
 ::ctrlaltdel:/sbin/reboot
 
 # Stopping: services first (S00x7boot unmounts the SD card), then everything
-# read-only.
+# read-only. init runs these shutdown lines before it signals the services
+# above, so a service that writes on SIGTERM (x7-frontend: the settings and
+# the play time) is stopped by rcK's own scripts - S90x7games - while the
+# cards are still mounted; init's SIGTERM would come after the unmounts.
 ::shutdown:/etc/init.d/rcK
 ::shutdown:/bin/sync
 ::shutdown:/bin/umount -a -r

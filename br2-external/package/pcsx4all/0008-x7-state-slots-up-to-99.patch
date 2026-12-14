@@ -2,13 +2,20 @@ Allow save-state slots up to 99 on the X7 command channel
 
 The play-time limit saves its "Time's up" state in a dedicated slot 10 and
 loads it at the next start (SAVE_STATE_SLOT 10 / LOAD_STATE_SLOT 10). The
-channel stopped at 9; take any slot 0..99. File names are built with "%d"
-from the slot (and the /run/x7-emu.info pattern leaves a %d for it), so
-nothing is indexed by the number and there is no fixed table to grow. The
-emulator's own menu still offers slots 1..9 (and the quick-save row 0), and
-the frontend's FN Load list reads slots 0..9, so slot 10 is neither listed
-nor overwritten from either menu.
+channel stopped at 9; take any slot 0..99. The range is one constant now,
+X7_STATE_SLOT_MAX in x7_cmd.h, so the two commands cannot drift apart.
+
+File names are built with "%d" from the slot (and the /run/x7-emu.info
+pattern leaves a %d for it), so nothing is indexed by the number and there
+is no fixed table to grow. The emulator's own menu still offers slots 1..9
+(and the quick-save row 0), and the frontend's FN Load list reads slots
+0..9, so slot 10 is neither listed nor overwritten from either menu.
+
+RetroArch's channel has its own range, 0..999; the two emulators are
+separate programs and share no header.
+
 diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
+index c81ee2a..b759cc3 100644
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
 @@ -15,7 +15,7 @@
@@ -20,24 +27,16 @@ diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
   * this menu) and CHEAT_SET <index> <0|1>. /run/x7-emu.info tells it the
   * save state pattern and the cheat file, and /run/x7-emu.cheats the cheat
   * list (M codes, which cannot be switched, are left out); both are
-diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
---- a/src/port/r36sx/x7_cmd.c
-+++ b/src/port/r36sx/x7_cmd.c
-@@ -213,7 +213,7 @@
- 		return 0;
+diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
+index ce61534..937707d 100644
+--- a/src/port/r36sx/x7_cmd.h
++++ b/src/port/r36sx/x7_cmd.h
+@@ -98,7 +98,7 @@ int x7_cmd_state_pattern(char *out, size_t size, const char *dir,
+  * Nothing is indexed by the slot (file names are built with %d), and the
+  * frontend's own lists go further: RetroArch's channel takes 0..999, and
+  * the time's-up state is slot 10 in both. */
+-#define X7_STATE_SLOT_MAX 9
++#define X7_STATE_SLOT_MAX 99
  
- 	if ((args = match_cmd(line, "SAVE_STATE_SLOT"))) {
--		if (parse_one(args, &a) == 0 && a >= 0 && a <= 9 &&
-+		if (parse_one(args, &a) == 0 && a >= 0 && a <= 99 &&
- 		    ops->save_state) {
- 			ops->save_state((int)a);
- 			return 1;
-@@ -221,7 +221,7 @@
- 		return 0;
- 	}
- 	if ((args = match_cmd(line, "LOAD_STATE_SLOT"))) {
--		if (parse_one(args, &a) == 0 && a >= 0 && a <= 9 &&
-+		if (parse_one(args, &a) == 0 && a >= 0 && a <= 99 &&
- 		    ops->load_state) {
- 			ops->load_state((int)a);
- 			return 1;
+ /* Files, written on the device as "/run/x7-emu.info" and
+  * "/run/x7-emu.cheats". Both return 0 on success, -1 on failure. A field of

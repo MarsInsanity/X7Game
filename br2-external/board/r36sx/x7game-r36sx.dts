@@ -328,7 +328,11 @@
 		      <0x18866800 0x20>, <0x18866820 0x20>, <0x18866840 0x20>, <0x18866860 0x20>,
 		      <0x18866880 0x20>, <0x188668a0 0x20>, <0x188668c0 0x20>, <0x188668e0 0x20>,
 		      <0x18800040 0x04>;
-		status = "okay";
+		/* The AVP mailbox driver (patch 0004) is not built (CONFIG_NZEUS_AVP_RPC
+		 * is off: linux-x7.fragment), and the stand-in avp.uImage never answers
+		 * the mailbox. Keep the node disabled so a build that turns the driver
+		 * on must also say so here, on purpose, with a real avp.uImage. */
+		status = "disabled";
 	};
 
 	/* Battery + DC charger (SAR ADC), power button L14, power-off L01, restart. */

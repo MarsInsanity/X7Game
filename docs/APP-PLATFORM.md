@@ -620,8 +620,17 @@ Differences from 2.3, and why:
 
 What the box does not cover (said here so nobody counts on it):
 
-* **The log is the app's**: stdout/stderr are `last-game.log`, opened by x7-launch; the
-  app can write anything into it (also lines that look like x7-launch's), and fill it.
+* **The log is the app's, boxed and capped**: the app's stdout/stderr are a file of its
+  own in the box's `/tmp` (`x7-app.log`), not the card's `last-game.log`; the app owns
+  it and can write anything into it (also lines that look like x7-launch's) and fill the
+  box's own 4 MiB `/tmp`. Process 1 holds the file open too and, when the app ends,
+  relays the **last 256 KiB** of it to the real log with a header and a line naming how
+  much was cut, so the crash trace at the end survives. A box with no storage grant can
+  no longer fill the card's `last-game.log` through the descriptors it inherits, or empty
+  it through `/proc/self/fd/1`; a flood only fills the box's own `/tmp`. The relay is a
+  cap, not a sanitizer: whatever the app wrote still shows, only bounded. The copy stops
+  on a write that fails or makes no progress, so a full or stalled log cannot hang the
+  box's exit.
 * **Device settings outlive the app**: the framebuffer mode and pan (`FBIOPUT_VSCREENINFO`
   with `display`), the ALSA mixer (writable with `settings` only: `audio` alone
   gets the control node read-only, its state-changing ioctls fail with `EPERM`),

@@ -353,7 +353,111 @@ ck "a sheet and its track went, the loose .bin stayed a game" \
    test ! -e "$P/share/roms/psx/Bin/game.cue" -a \
 	  ! -e "$P/share/roms/psx/Bin/track.bin" -a \
 	  -s "$P/share/roms/psx/Bin/cart.bin"
-rm -rf "$J" "$K" "$L" "$M" "$N" "$P"
+
+# L2: a sub-folder no file starts from is not a game: the one game's
+# folder goes whole, its art with it
+Q=$FE/soroot-art
+mini_tree "$Q"
+mkdir -p "$Q/share/roms/psx/Zelda/art"
+printf 'rom' >"$Q/share/roms/psx/Zelda/game.smc"
+printf 'pic' >"$Q/share/roms/psx/Zelda/art/box.png"
+del_run q "$Q"
+ck "a folder with a game and an art sub-folder went whole" \
+   test ! -e "$Q/share/roms/psx/Zelda"
+rm -rf "$J" "$K" "$L" "$M" "$N" "$P" "$Q"
+
+echo "== run T: a game list out of memory is said once (L5) =="
+# the count at start is fine; the list the system opens with is not: the
+# system shows empty, and the toast says why once, not on every frame
+T=$FE/soroot-listoom
+mini_tree "$T"
+printf 'rom' >"$T/share/roms/psx/a.chd"
+run t "$T" 'w600,A,w300,q' X7FE_LIST_OOM=psx
+ck "the empty list is logged" \
+   grep -q 'x7fe: games: psx: out of memory, its list is empty' "$LOG/t.err"
+ck "the empty list is said once, not every frame" \
+   test "$(grep -c 'x7fe: toast Too many games to list in PlayStation' \
+	  "$LOG/t.err")" -eq 1
+
+echo "== run V: a first-time scan draws a loading frame (M3) =="
+rm -f "$OUT/loading-game.ppm"
+run v "$T" 'w600,A,w300,q'
+ck "the loading frame went up before the list was read" \
+   cmp "$OUT/loading-game.ppm" "$OUT/boot.ppm"
+rm -rf "$T"
+
+echo "== run W: a box left by a crashed frontend is ended at start-up (R2 M3) =="
+# The frontend died while an app or a port ran: x7-sandbox (the box) is
+# still there, holds the screen, and x7-launch refuses every start. The
+# fake /proc says which processes are what (X7FE_PROC); a real process
+# stands in for the box, in a session of its own with the app under it -
+# what x7-sandbox makes of itself. A zombie is not running (bash reaps its
+# own children, a process the frontend killed is nobody's yet).
+box_running() {	# box_running <pid>: that process still runs (a zombie is not)
+	local st
+	kill -0 "$1" 2>/dev/null || return 1
+	st=$(ps -o stat= -p "$1" 2>/dev/null | cut -c1)
+	[ -n "$st" ] && [ "$st" != Z ]
+}
+box_gone() { ! box_running "$1"; }
+box_group_running() {	# box_group_running <pgid>: something of it still runs
+	local p
+	kill -0 -- "-$1" 2>/dev/null || return 1
+	for p in $(ps -o pid= -g "$1" 2>/dev/null); do
+		box_running "$p" && return 0
+	done
+	return 1
+}
+box_group_gone() { ! box_group_running "$1"; }
+W=$FE/soroot-box
+mini_tree "$W"
+mkdir -p "$W/run"
+fakebox() {	# fakebox <pid> <ppid>: /proc/<pid> as an x7-sandbox has it
+	rm -rf "$W/proc"
+	mkdir -p "$W/proc/$1"
+	printf 'x7-sandbox\n' >"$W/proc/$1/comm"
+	printf 'Name:\tx7-sandbox\nState:\tS (sleeping)\nPPid:\t%s\n' "$2" \
+		>"$W/proc/$1/status"
+}
+setsid sh -c 'sleep 300 & wait' &
+wp=$!
+[ "$(ps -o sid= -p "$wp" 2>/dev/null | tr -d ' ')" = "$wp" ] ||
+	echo "note: the box's stand-in is not a session leader ($wp)"
+fakebox "$wp" 1
+echo "$wp" >"$W/run/x7-app.pid"
+run w "$W" 'w600,q' X7FE_PROC="$W/proc"
+ck "the box left by a crash was ended" \
+   grep -q "x7-frontend: a box left by a crashed frontend was ended (pid $wp)" \
+   "$LOG/w.err"
+ck "the box itself is gone" box_gone "$wp"
+ck "and the app under it, its group, is gone too" box_group_gone "$wp"
+ck "the frontend went on to its frame loop" grep -q '^x7fe: snapshot boot' "$LOG/w.err"
+
+# The pid file is gone and the box was adopted by init: ended just the same
+setsid sh -c 'sleep 300 & wait' &
+wp=$!
+fakebox "$wp" 1
+rm -f "$W/run/x7-app.pid"
+run w2 "$W" 'w600,q' X7FE_PROC="$W/proc"
+ck "a box only init has adopted is ended too ($wp)" \
+   sh -c "grep -q 'was ended (pid $wp)' '$LOG/w2.err'"
+ck "and it is gone" box_group_gone "$wp"
+
+# Not a box's: a pid file whose number belongs to another process by now,
+# and an x7-sandbox whose parent still runs (an app the USB shell started)
+setsid sh -c 'sleep 300 & wait' &
+wp=$!
+setsid sh -c 'sleep 300 & wait' &
+wx=$!
+fakebox "$wx" 5555			# its parent, the shell, still runs
+echo "$wp" >"$W/run/x7-app.pid"		# stale: this pid is no x7-sandbox
+run w3 "$W" 'w600,q' X7FE_PROC="$W/proc"
+ck "a stale pid file signals nothing" \
+   sh -c "! grep -q 'was ended' '$LOG/w3.err'"
+ck "the process it names is still running" box_running "$wp"
+ck "a box with a live parent is left as it is" box_group_running "$wx"
+kill -TERM -- -"$wp" -"$wx" 2>/dev/null
+rm -rf "$W"
 
 # M5: Storage > Games follows the same rule: one game of several goes,
 # the folder's settings stay, and only its files count as freed

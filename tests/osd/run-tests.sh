@@ -4,8 +4,10 @@
 # (RetroArch 0002): the full patch series of both packages is applied, strictly
 # (no fuzz, as a release build must apply them), to fresh extracts of the
 # pinned source archives; then the parser and the pill's helpers are taken
-# out of the patched files and checked on the PC (test_osd.c), and the SRAM
-# writer is run against a stubbed file layer (test_sram.c).
+# out of the patched files and checked on the PC (test_osd.c), the SRAM
+# writer is run against a stubbed file layer (test_sram.c), and the command
+# channel (x7_cmd.c, x7_atomic.c) plus the emergency card flush are run for
+# real (test_x7cmd.c, test_mcd.c).
 #
 # The archives are the ones Buildroot downloads (versions from the .mk
 # files). They are looked for in $X7_DL_DIR, $BR2_DL_DIR and ~/.buildroot-dl,
@@ -197,39 +199,57 @@ fi
 # close) go through one atomic writer: the data beside the file, checked
 # close, fsync, rename over it, the folder synced, the temporary file
 # removed when anything failed - and nothing at all without SRAM to write.
+# The steps themselves are x7_atomic.h's, which the save states (0007) and
+# the menu's two files (0002) share; they are in one place, and test_sram
+# and test_state run them.
 echo "== the in-game saves (SRAM) are written atomically =="
-if fn "$RA_SAVE" content_write_ram_file | grep -q 'content_write_ram_file'; then
-	if order_ok "$RA_SAVE" content_write_ram_file \
-		'"%s.tmp"' \
-		'filestream_close(file) != 0' \
+RA_ATOMIC=$WORK/ra/x7_atomic.h
+if fn "$RA_ATOMIC" x7_atomic_commit | grep -q 'x7_atomic_commit'; then
+	if order_ok "$RA_ATOMIC" x7_atomic_commit \
+		'open(tmp, O_RDONLY)' \
+		'st.st_size < min_size' \
 		'fsync(fd)' \
-		'filestream_rename(tmp_path, path)' \
+		'rename(' \
 		'O_DIRECTORY' \
-		'filestream_delete(tmp_path)'; then
-		echo "ok: content_write_ram_file: tmp write, checked close, fsync, rename, folder sync, temp removed on failure"
+		'remove(tmp)'; then
+		echo "ok: x7_atomic_commit: size checked, fsync, rename, folder sync, temp removed on failure"
 	else
-		echo "FAIL: content_write_ram_file does not do the steps in order (tmp, close check, fsync, rename, folder sync, temp removed)"
-		rc=1
-	fi
-	if grep -q 'content_write_ram_file' "$RA_SAVE" &&
-	   fn "$RA_SAVE" content_save_ram_file | grep -q 'content_write_ram_file' &&
-	   fn "$RA_SAVE" autosave_thread | grep -q 'content_write_ram_file'; then
-		echo "ok: the autosave thread and content_save_ram_file both write SRAM through it"
-	else
-		echo "FAIL: a SRAM write path still writes its file in place"
+		echo "FAIL: x7_atomic_commit does not do the steps in order (size, fsync, rename, folder sync, temp removed)"
 		rc=1
 	fi
 else
-	echo "FAIL: save.c has no content_write_ram_file (is 0008 applied?)"
+	echo "FAIL: no x7_atomic_commit in x7_atomic.h (0002's one atomic replace)"
+	rc=1
+fi
+if order_ok "$RA_SAVE" content_write_ram_file \
+	'x7_atomic_tmp_path(tmp_path' \
+	'filestream_close(file) != 0' \
+	'x7_atomic_commit(tmp_path, path'; then
+	echo "ok: content_write_ram_file: its temp file, the checked close, then x7_atomic_commit"
+else
+	echo "FAIL: content_write_ram_file does not check the close before it commits the file"
+	rc=1
+fi
+if fn "$RA_SAVE" content_save_ram_file | grep -q 'content_write_ram_file' &&
+   fn "$RA_SAVE" autosave_thread | grep -q 'content_write_ram_file' &&
+   fn "$RA_SAVE" content_save_ram_file | grep -q 'SRAM_TMP)' &&
+   fn "$RA_SAVE" autosave_thread | grep -q 'SRAM_TMP_AUTOSAVE'; then
+	echo "ok: the autosave thread and content_save_ram_file both write SRAM through it, each with its own temporary file"
+else
+	echo "FAIL: a SRAM write path still writes its file in place, or the two writers share one temporary file"
 	rc=1
 fi
 
 echo "== the atomic SRAM writer runs (old save survives every failure) =="
 # the writer, taken from the patched save.c, driven against a stubbed
-# libretro-common file layer (open/fsync/close/fstat are the libc's own)
+# libretro-common file layer (x7_atomic.h's open/fsync/rename are the
+# libc's own, and test_sram takes rename over to make it fail)
 mkdir -p "$WORK/sram"
 fn "$RA_SAVE" content_write_ram_file > "$WORK/sram/sram_writer.h"
-if grep -q '^static bool content_write_ram_file' "$WORK/sram/sram_writer.h"; then
+grep -E '^#define SRAM_TMP' "$RA_SAVE" > "$WORK/sram/sram_tmp.h"
+cp "$RA_ATOMIC" "$WORK/sram/x7_atomic.h"
+if grep -q '^static bool content_write_ram_file' "$WORK/sram/sram_writer.h" &&
+   [ -s "$WORK/sram/sram_tmp.h" ]; then
 	if gcc -std=gnu11 -Wall -Wextra -O1 -DHAVE_ZLIB -I"$WORK/sram" \
 		-o "$WORK/sram/test_sram" "$HERE/test_sram.c"; then
 		"$WORK/sram/test_sram" "$WORK/sram" || rc=1
@@ -242,6 +262,42 @@ else
 	rc=1
 fi
 
+echo "== the state save's commit runs (old state survives every failure) =="
+# 0007's commit, run against the same real file system: a short or empty
+# temporary state, a failing rename, and a close that failed (the RZIP
+# footer is written only there) all leave the old state as it was
+mkdir -p "$WORK/state"
+cp "$RA_ATOMIC" "$WORK/state/x7_atomic.h"
+{
+	fn "$WORK/ra/tasks/task_save.c" task_save_state_commit
+	fn "$WORK/ra/tasks/task_save.c" task_save_state_finish
+} > "$WORK/state/state_commit.h"
+if grep -q '^static bool task_save_state_commit' "$WORK/state/state_commit.h" &&
+   grep -q '^static bool task_save_state_finish' "$WORK/state/state_commit.h"; then
+	if gcc -std=gnu11 -Wall -Wextra -O1 -I"$WORK/state" \
+		-o "$WORK/state/test_state" "$HERE/test_state.c"; then
+		"$WORK/state/test_state" "$WORK/state" || rc=1
+	else
+		echo "FAIL: test_state does not build"
+		rc=1
+	fi
+else
+	echo "FAIL: task_save_state_commit/finish not extracted (0007)"
+	rc=1
+fi
+
+# 0007: a temporary state file an earlier save (a power cut, a card pulled
+# out) left behind is removed before this save opens its own
+if order_ok "$WORK/ra/tasks/task_save.c" task_save_handler \
+	'x7_atomic_tmp_path(state->tmp_path' \
+	'filestream_delete(state->tmp_path)' \
+	'intfstream_open_rzip_file('; then
+	echo "ok: task_save_handler removes a leftover <state>.tmp before it opens one"
+else
+	echo "FAIL: a <state>.tmp left by a power cut is opened again as if it were this save's"
+	rc=1
+fi
+
 RA_CMD=$WORK/ra/command.c
 
 # 0002: the info file's state= line is written only when the core can
@@ -249,12 +305,13 @@ RA_CMD=$WORK/ra/command.c
 # loads); without the line the menu shows its state page as "Not available
 # yet" instead of offering saves that could not work.
 echo "== the state= line is only for cores that can serialize =="
-if order_ok "$RA_CMD" command_x7_write_info \
+if order_ok "$RA_CMD" command_x7_info_text \
 	'core_info_current_supports_savestate()' \
 	'core_serialize_size() > 0' \
-	'runloop_get_savestate_path(state' \
-	'fputs("state="'; then
-	echo "ok: command_x7_write_info gates the state= line on the savestate support and the serialize size"
+	'"state="' \
+	'command_x7_state_pattern(' &&
+   fn "$RA_CMD" command_x7_write_info | grep -q 'command_x7_info_text('; then
+	echo "ok: the state= line is gated on the savestate support and the serialize size"
 else
 	echo "FAIL: command_x7_write_info writes state= without checking that the core can serialize"
 	rc=1
@@ -265,6 +322,56 @@ if order_ok "$RA_CMD" command_x7_run_state \
 	echo "ok: command_x7_run_state applies the same test before it saves or loads"
 else
 	echo "FAIL: command_x7_run_state lost its savestate checks"
+	rc=1
+fi
+
+# 0002: the menu's two files are written again as RetroArch's own menu
+# closes: Load Content there leaves them naming the game before it, and the
+# menu's Save page would call a slot empty and overwrite the new game's
+# state without asking. Close Content removes them (command_x7_reset).
+echo "== the menu's files follow the content =="
+if order_ok "$RA_CMD" command_x7_frame_files \
+	'menu_was_alive && !menu_alive' \
+	'command_x7_write_info()'; then
+	echo "ok: command_x7_frame writes x7-emu.info again when RetroArch's menu closes"
+else
+	echo "FAIL: nothing rewrites x7-emu.info after Load Content in RetroArch's menu"
+	rc=1
+fi
+if awk '
+	/^      case CMD_EVENT_UNLOAD_CORE:/ { on = 1 }
+	on && /command_x7_reset\(\)/ { found = 1 }
+	on && /^         break;/ { exit }
+	END { exit !found }' "$WORK/ra/retroarch.c"; then
+	echo "ok: Close Content resets the menu's files (command_x7_reset)"
+else
+	echo "FAIL: Close Content leaves x7-emu.info naming the content that is gone"
+	rc=1
+fi
+# and the menu can stay up while the content changes (Load Content, then
+# FN): the names it writes are compared every frame
+if fn "$RA_CMD" command_x7_frame_files | grep -q 'command_x7_info_stale()'; then
+	echo "ok: a content loaded while the menu stays up is noticed (command_x7_info_stale)"
+else
+	echo "FAIL: Load Content with the menu still up leaves x7-emu.info naming the old game"
+	rc=1
+fi
+# a save's result reaches the menu as one last= line, kept for its next open
+if fn "$RA_CMD" command_x7_info_text | grep -q '"last=save %d %s' &&
+   fn "$RA_CMD" command_x7_run_state | grep -q 'command_x7_write_last()'; then
+	echo "ok: a save's result is written to x7-emu.info (last=save N ok|fail)"
+else
+	echo "FAIL: a failed save shows nowhere: no last= line in x7-emu.info"
+	rc=1
+fi
+# both files go through the one atomic replace, fsync and all: rename()
+# alone left an empty file behind when the card gave up after the close
+if order_ok "$RA_CMD" command_x7_close \
+	'fclose(file) != 0' \
+	'x7_atomic_commit(tmp, path'; then
+	echo "ok: command_x7_close commits through x7_atomic_commit (fsynced, then renamed)"
+else
+	echo "FAIL: command_x7_close renames its file without the fsync x7_atomic_commit does"
 	rc=1
 fi
 
@@ -331,12 +438,16 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	grep -E '^static (int|bool) +x7_state_(slot|save) ' "$RA_CMD"
 	fn "$RA_CMD" command_parse_uint
 	fn "$RA_CMD" command_state_slot
+	# the state= pattern, from the name the state files are made from
+	fn "$RA_CMD" command_x7_state_pattern
 } > "$WORK/ra_osd.h"
 {
 	echo "/* taken from the patched PCSX4All */"
 	grep -E '^#define X7_FB_[WH] ' "$WORK/pc/src/port/r36sx/x7_hw.h"
 	grep -E '^#define OSD_' "$PC_HW"
 	sed -n '/^struct x7_cmd_ops {/,/^};/p' "$WORK/pc/src/port/r36sx/x7_cmd.h"
+	# the channel's slot range (one constant since 0008)
+	grep -E '^#define X7_STATE_SLOT_MAX ' "$WORK/pc/src/port/r36sx/x7_cmd.h"
 	fn "$PC_CMD" skip_blank
 	fn "$PC_CMD" x7_osd_parse
 	# the command lines themselves (slots 0..99 since 0008)
@@ -363,7 +474,8 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 } > "$WORK/pc_state.h"
 for f in command_x7_osd_parse x7fb_pill_fill_colour x7fb_pill_rect \
 	 'static uint16_t x7fb_osd_fill ' x7fb_osd_hex x7fb_osd_accent \
-	 'static int x7_state_slot' command_state_slot; do
+	 'static int x7_state_slot' command_state_slot \
+	 command_x7_state_pattern; do
 	grep -q "$f" "$WORK/ra_osd.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
 for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect \
@@ -391,6 +503,75 @@ if gcc -fsyntax-only -I"$WORK/pc/src/port/r36sx" "$PC_CMD"; then
 	echo "ok: x7_cmd.c compiles"
 else
 	echo "FAIL: x7_cmd.c does not compile"
+	rc=1
+fi
+
+# 0005/0008: the info file keeps its state= line when only the cheat path
+# cannot be a line, the slot range is one constant, a cut state name fails
+# instead of naming another game's file, and x7_atomic.c's write runs. The
+# channel itself is linked in (x7_cmd.c, x7_atomic.c), with
+# write_status_files() and state_name() taken out of port.c and the paths
+# pointed at a temporary folder.
+echo "== the command channel: status files, slots, atomic write =="
+mkdir -p "$WORK/x7cmd/tmp"
+{
+	echo "/* taken from the patched PCSX4All */"
+	fn "$WORK/pc/src/port/r36sx/port.c" write_status_files
+	fn "$WORK/pc/src/port/r36sx/port.c" state_name
+} > "$WORK/pc_x7cmd.h"
+if grep -q '^static void write_status_files' "$WORK/pc_x7cmd.h" &&
+   grep -q '^static int state_name' "$WORK/pc_x7cmd.h" &&
+   [ -f "$WORK/pc/src/port/r36sx/x7_atomic.c" ]; then
+	if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 \
+		-I"$WORK" -I"$WORK/pc/src/port/r36sx" \
+		-o "$WORK/x7cmd/test_x7cmd" "$HERE/test_x7cmd.c" \
+		"$WORK/pc/src/port/r36sx/x7_cmd.c" \
+		"$WORK/pc/src/port/r36sx/x7_atomic.c"; then
+		"$WORK/x7cmd/test_x7cmd" "$WORK/x7cmd/tmp" || rc=1
+	else
+		echo "FAIL: test_x7cmd does not build"
+		rc=1
+	fi
+else
+	echo "FAIL: write_status_files/state_name/x7_atomic.c not there"
+	rc=1
+fi
+
+# 0002: the emergency memory-card flush (a signal handler, so it can land
+# mid-memcpy) must skip a card whose sector is being copied
+echo "== the emergency memory-card flush skips a card mid-copy =="
+{
+	echo "/* taken from the patched PCSX4All */"
+	cat <<'EOF'
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#define MCD_SIZE (128 * 1024)
+struct Memcard {
+	char *filename;
+	FILE *file;
+	long cur_offset;
+	char data[MCD_SIZE];
+};
+static struct Memcard memcards[2];
+static volatile sig_atomic_t mcd_syncing[2];
+EOF
+	fn "$WORK/pc/src/sio.c" sioEmergencyFlushMcds
+} > "$WORK/mcd_flush.h"
+if fn "$WORK/pc/src/sio.c" sioEmergencyFlushMcds | grep -q 'mcd_syncing'; then
+	if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
+		-o "$WORK/x7cmd/test_mcd" "$HERE/test_mcd.c"; then
+		"$WORK/x7cmd/test_mcd" "$WORK/x7cmd/tmp" || rc=1
+	else
+		echo "FAIL: test_mcd does not build"
+		rc=1
+	fi
+else
+	echo "FAIL: sioEmergencyFlushMcds() does not skip a card being copied"
 	rc=1
 fi
 exit $rc

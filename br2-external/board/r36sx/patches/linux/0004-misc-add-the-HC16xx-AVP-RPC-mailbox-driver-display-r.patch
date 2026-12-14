@@ -5,18 +5,21 @@ Subject: [PATCH] misc: add the HC16xx AVP RPC mailbox driver (display
  recovery, backlight)
 
 Taken from NZEUS Deck (https://github.com/nzeuslab/nzeus-deck, commit 43ce9f30abe0956af79d32374b1962f1851c2abc), GPL-2.0.
+
+X7 Game: the Kconfig help says what this is for: a diagnostic, to be enabled
+only with a real avp.uImage on the AVP, and only together with the device-tree
+node's status (disabled in the shipped board file). Compiled out by default.
 ---
- drivers/misc/Kconfig         |   8 +
- drivers/misc/Makefile        |   2 +
- drivers/misc/nzeus-avp-rpc.c | 752 +++++++++++++++++++++++++++++++++++
- 3 files changed, 762 insertions(+)
- create mode 100644 drivers/misc/nzeus-avp-rpc.c
+ drivers/misc/Kconfig         |   20 +
+ drivers/misc/Makefile        |    2 
+ drivers/misc/nzeus-avp-rpc.c |  752 ++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 774 insertions(+)
 
 diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
-index 390256ed9..f5c72650e 100644
+index 390256ed9..ddfc078a2 100644
 --- a/drivers/misc/Kconfig
 +++ b/drivers/misc/Kconfig
-@@ -652,3 +652,11 @@ source "drivers/misc/keba/Kconfig"
+@@ -652,3 +652,23 @@ source "drivers/misc/keba/Kconfig"
  source "drivers/misc/amd-sbi/Kconfig"
  source "drivers/misc/rp1/Kconfig"
  endmenu
@@ -27,7 +30,19 @@ index 390256ed9..f5c72650e 100644
 +	help
 +	  Polled, read-only display queries to the factory AVP firmware through
 +	  the HiChip amprpc mailbox. Nothing is sent until userspace reads the
-+	  dis_query sysfs attribute. Experimental diagnostic only.
++	  dis_query sysfs attribute.
++
++	  Diagnostic only, and only with a real avp.uImage running on the AVP:
++	  the stand-in in this tree answers nothing. It comes as two switches,
++	  and the second is the device-tree node avp-rpc@18800800
++	  ("nzeus,hc16xx-avp-rpc-poll"), whose status belongs in "disabled" in
++	  the shipped board file. As long as this option is off, the node does
++	  nothing and its status does not matter; with it on but no AVP, the GMA
++	  framebuffer's AVP-blank watchdog (patches 0003 and 0011) polls a
++	  mailbox nobody answers, and with the node enabled too, the driver
++	  registers a "r36s-avp" backlight that can never work next to the real
++	  one. Enable the option and set the node "okay" together, only on the
++	  bench.
 diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
 index fed47c767..ec226542c 100644
 --- a/drivers/misc/Makefile

@@ -48,4 +48,11 @@ void game_quit(struct game *g);		/* ask it to quit, once */
 /* the menu, from stopping the game to letting it go on */
 void ingame_menu(struct game *g);
 
+/* One value of /run/x7-emu.info, the file an emulator describes the running
+ * content in ("state=", "cheats=", "last="): key is the whole prefix. The
+ * menu and launch.c's play-time limit read that file through this, so its
+ * budget, its line endings and "the first one wins" are one rule. 0 with
+ * the value in dst, -1 when there is no such line or it does not fit n. */
+int x7_info_get(const char *key, char *dst, size_t n);
+
 #endif
