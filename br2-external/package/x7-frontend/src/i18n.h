@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * i18n - the frontend in the owner's languages: English (the source),
- * Português (Brasil), 简体中文, Русский, Deutsch, Italiano, Français, Español
- * and 日本語.
+ * Português (Brasil), 简体中文, Русский, Deutsch, Italiano, Français, Español,
+ * 日本語, العربية, Bahasa Indonesia, Tagalog, Tiếng Việt, ไทย, Crnogorski and
+ * Українська.
  *
  * The English text is the key: T("Device name") is the string in the UI
  * language, or the key itself when the language is English or the string

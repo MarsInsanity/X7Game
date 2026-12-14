@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * cjkfont - the Chinese and Japanese glyphs: two tables baked from Noto
- * Sans SC and Noto Sans JP (tools/i18n/mkfont_cjk.py), each with the
- * characters of its language's UI at every text size and the common set
- * for game names (GB2312 level 1 / JIS X 0208 level 1, with their
- * symbols, full-width letters and kana) at 16 and 20 px.
+ * cjkfont - the Chinese, Japanese, Arabic and Thai glyphs: four tables
+ * baked from Noto Sans SC, Noto Sans JP, Noto Sans Arabic and Noto Sans
+ * Thai (tools/i18n/mkfont_cjk.py), each with the characters of its
+ * language's UI at every text size and, for the Chinese and Japanese
+ * ones, the common set for game names (GB2312 level 1 / JIS X 0208 level
+ * 1, with their symbols, full-width letters and kana) at 16 and 20 px.
  *
  * The files are mapped read-only, not copied: their pages are file-backed
  * and the kernel can drop them when the emulators need the memory. A
@@ -19,6 +20,18 @@
  * glyphs textshape.c's shaping draws (the contextual forms and lam-alef
  * ligatures of Modern Standard Arabic, Arabic punctuation) at every UI
  * size: an Arabic code point is looked up there alone.
+ *
+ * A fourth, NotoSansThai.x7f, holds the Thai block U+0E01..U+0E5B (the
+ * letters, the vowels, the tone marks and punctuation) at every UI size,
+ * baked from each code point's own glyph, without shaping: a Thai code
+ * point is looked up there alone. The marks carry the font's zero advance
+ * and its negative bearing, so they land over the consonant drawn before
+ * them. The table holds a second copy of each tone mark (U+0E48..U+0E4B)
+ * at cp + CJK_RAISED, the same coverage bytes and zero advance with its
+ * yoff lifted by the upper vowel's height (mkfont_cjk.py --raised): gfx.c
+ * draws that copy when a tone follows an upper mark (U+0E31, U+0E34..U+0E37,
+ * U+0E47) or another raised mark, so two marks of one syllable stack, while
+ * a mark straight over a consonant keeps the normal one.
  */
 #ifndef X7_CJKFONT_H
 #define X7_CJKFONT_H
@@ -26,6 +39,10 @@
 #include <stdint.h>
 
 #define CJK_DIR		"/usr/share/x7game/frontend/fonts"
+
+/* Where the tables hold a mark's raised copy: cp + CJK_RAISED, a private
+ * use plane nothing draws (mkfont_cjk.py --raised) */
+#define CJK_RAISED	0xF0000
 
 /* a glyph as font_roboto.h's struct x7_glyph, with its coverage bytes */
 struct cjk_glyph {
@@ -48,7 +65,15 @@ void cjk_prefer_jp(int on);
  * 20, 24), or at the nearest size that has it (a 15 px description shows
  * the 16 px glyph of a character baked for game names only). 1 found */
 int  cjk_glyph(int size, int cp, struct cjk_glyph *g);
-/* the tables mapped, for the tests: 1 SC, 2 JP, 4 Arabic, or'ed */
+/* The Thai marks a second mark may sit above: the upper vowels U+0E31 and
+ * U+0E34..U+0E37 and the tone mark U+0E47 */
+int  cjk_thai_upper(int cp);
+/* the Thai marks the table holds a raised copy of: the tones 0E48..0E4B */
+int  cjk_thai_raised(int cp);
+/* that copy (cjkfont.h's CJK_RAISED): the tone lifted by the upper vowel's
+ * height, the same bitmap and the same zero advance; 1 found */
+int  cjk_glyph_raised(int size, int cp, struct cjk_glyph *g);
+/* the tables mapped, for the tests: 1 SC, 2 JP, 4 Arabic, 8 Thai, or'ed */
 int  cjk_loaded(void);
 
 #endif

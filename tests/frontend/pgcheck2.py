@@ -1324,8 +1324,24 @@ def main():
                            log("lgdump.err") or ""))
     ck("T(): every language has its own word for Settings, Arabic's "
        "among them (%s)" % tset,
-       len(tset) == 10 and tset.get("en") == "Settings" and
-       tset.get("ar") == "الإعدادات" and len(set(tset.values())) == 10)
+       len(tset) == 16 and tset.get("en") == "Settings" and
+       tset.get("ar") == "الإعدادات" and len(set(tset.values())) == 16)
+    # the six newest languages, by their plural forms alone (the words are
+    # the drafts'): the number is taken out of the dump's line first
+    def form(lid, n):
+        s = dump.get((lid, n))
+        return None if s is None else re.sub(r"\d+", "#", s)
+    for lid in ("tl",):
+        ck("plurals: %s: 1 and 5 differ" % lid,
+           form(lid, 1) is not None and form(lid, 1) != form(lid, 5))
+    for lid in ("id", "vi", "th"):
+        ck("plurals: %s: one form, 1, 5 and 25 alike" % lid,
+           form(lid, 1) is not None and
+           form(lid, 1) == form(lid, 5) == form(lid, 25))
+    for lid in ("cnr", "uk"):
+        ck("plurals: %s: 1, 3 and 5 all differ" % lid,
+           all(form(lid, n) is not None for n in (1, 3, 5)) and
+           len({form(lid, n) for n in (1, 3, 5)}) == 3)
 
     LG = ("de", "ru", "ja", "zh-CN", "ar")
     lg_logs = ["lgtour-%s.err" % l for l in LG] + \
@@ -2216,14 +2232,15 @@ def main():
        load("EMPTY-max-0") == load("EMPTY-max-1"))
     ck("EMPTY: Reduce motion Mild: it moves, the way shorter than Off's",
        diag(load("EMPTY-mild-0")) != diag(load("EMPTY-mild-1")))
-    LANGS9 = ("de", "ja", "zh-CN", "ru", "fr", "es", "it", "pt-BR", "ar")
+    LANGS9 = ("de", "ja", "zh-CN", "ru", "fr", "es", "it", "pt-BR", "ar",
+              "id", "tl", "vi", "th", "cnr", "uk")
     shots = []
     for lang in LANGS9:
         shots += re.findall(r"x7fe: snapshot (EMPTY-\S+) missing=(\d+)",
                             log("empty_%s.err" % lang) or "")
     ck("EMPTY in every language: every character found (%s)"
        % [s for s in shots if s[1] != "0"],
-       len(shots) == 9 and all(m == "0" for _, m in shots))
+       len(shots) == 15 and all(m == "0" for _, m in shots))
 
     def ink_span(im, y0, y1):
         """the leftmost and rightmost pixel unlike the page in rows

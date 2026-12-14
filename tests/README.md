@@ -14,6 +14,7 @@ tests/frontend/builds.sh     the strict-flags compile checks alone
 tests/frontend/chk.sh        the per-file compile check, one object at a time
 tests/x7ui/run-tests.sh      x7ui and libx7ui.a alone
 tests/arabic/run-tests.sh    Arabic text, layout helpers, the ar build
+tests/thai/run-tests.sh      Thai two-mark syllables: the raised tone
 tests/hints/run-tests.sh     the hint line's D-pad pills (◄► and ▲▼)
 tests/hwmon/run-tests.sh     the x7-hwmon tests alone
 tests/boot/run-tests.sh      the boot, update and storage scripts
@@ -79,13 +80,13 @@ X7_DL_DIR        the emulators' and arcade cores' source archives
   adding strings. `extract.py --check` — no user-visible literal is left
   unmarked.
 - `tools/i18n/rebake-check.sh` (with `X7_FONT_DIR`) — the glyph tables
-  (`NotoSansSC/JP/Arabic.x7f`, `font_roboto.h`) baked again from the
+  (`NotoSansSC/JP/Arabic/Thai.x7f`, `font_roboto.h`) baked again from the
   pinned fonts (`tools/i18n/fonts.txt`): every glyph the fonts and the
   translations give must be in the committed table, the same
   (`tools/i18n/x7fcmp.py`; a glyph no translation uses any more is only a
   note), `font_roboto.h` byte for byte. Needs Pillow 10.2.0 with FreeType
   2.13.2 (Ubuntu 24.04's `python3-pil`), else it says SKIP. A translation
-  that gains a zh-CN, ja or ar character needs its table baked again
+  that gains a zh-CN, ja, ar or th character needs its table baked again
   (docs/I18N.md).
 
 ### frontend (`tests/frontend/`)
@@ -231,6 +232,23 @@ its own, `arabic-fe/`):
   of an English UI (a first start is English, the tenth row says
   العربية, the setting and the boot copy say `ar`, the pages after are
   Arabic).
+
+### thai (`tests/thai/`)
+
+`run-tests.sh` covers the two marks of a Thai syllable (docs/I18N.md,
+"Noto Sans SC, JP, Arabic and Thai"): `check.py` and `gen.py --check`
+with `th.tsv`; `thaitest.c` (ASan) over the frontend's own `gfx.c` and
+`cjkfont.c`: every tone mark has a raised copy at 12, 15, 16, 20 and
+24 px (the same bitmap, advance 0, yoff lifted; the nearest size for one
+not baked), a tone after an upper vowel (ที่, นี่, ขึ้น, ตั้งค่า, ซื้อ) is
+drawn strictly above the vowel and above the band the same mark has over
+a consonant, a mark after a below vowel (ปุ่ม) and a mark straight over a
+consonant (ก่) keep their band, the tone's zero advance leaves the width
+and the drawn width as they were, and Thai text draws the same pixels in
+a right-to-left UI; a sample sheet `TH-sheet-light`/`-dark`. Then
+`cjkfont.c` and `gfx.c` at zero warnings with the strict flags.
+(NotoSansThai.x7f re-baked, raised copies included: the i18n suite's
+`tools/i18n/rebake-check.sh`.)
 
 ### hints (`tests/hints/`)
 

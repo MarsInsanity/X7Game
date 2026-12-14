@@ -1,0 +1,699 @@
+# Indonesian (Bahasa Indonesia) - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) dihapus dari %s. Tindakan ini tidak bisa dibatalkan.
+"%s" is there already. Replace it?	"%s" sudah ada. Ganti?
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s": %d save mode anak dihapus (%s). Save state, game, dan save di luar mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s": %d save state mode anak dihapus (%s). Save, game, dan save di luar mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d save state dihapus (%s). Game, save, dan save mode anak tetap ada.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": file game dan gambarnya dihapus dari X7DATA. Save dan save state tetap ada, begitu juga mode anak.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": file game, gambarnya, dan %d file save atau save state (%s) dihapus dari X7DATA. Save mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": folder game dengan semua disc-nya, gambarnya, dan %d file save atau save state (%s) dihapus dari X7DATA. Save mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": folder game dengan semua disc dan file di dalamnya, beserta gambarnya, dihapus dari X7DATA. Save dan save state tetap ada, begitu juga mode anak.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": file game itu sendiri, trek CD, dan gambarnya dihapus dari X7DATA, bersama %d file save atau save state (%s). Sisa foldernya dengan game lain tetap ada. Save mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": file game itu sendiri, trek CD, dan gambarnya dihapus dari X7DATA. Sisa foldernya dengan game lain beserta gambar mereka tetap ada. Save dan save state tetap ada, begitu juga mode anak.
+%d files	%d file
+%d Games	%d Game
+%d games	%d game
+%d h ago	%d jam lalu
+%d kernel threads	%d thread kernel
+%d mAh	%d mAh
+%d MHz	%d MHz
+%d min ago	%d menit lalu
+%d old save state deleted: %s freed	%d save state lama dihapus: %s dibebaskan
+%d processes	%d proses
+%d save states	%d save state
+%d saves	%d save
+%d%% now	%d%% sekarang
+%d%% used - %s free	%d%% terpakai - %s bebas
+%d-bit	%d-bit
+%d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d AM
+%d:%02d:%02d PM	%d:%02d:%02d PM
+%d:%02dAM	%d:%02dAM
+%d:%02dPM	%d:%02dPM
+%dh %02dm	%d jam %02d menit
+%dm	%d menit
+%s free	%s bebas
+%s of %s	%s dari %s
+%s RAM - %s free	%s RAM - %s bebas
+%s used	%s terpakai
+%s · %d%% of the card	%s · %d%% dari kartu
+%s · %d%% of the memory	%s · %d%% dari memori
+%s · PID %d	%s · PID %d
+%s, X7 Game %s	%s, X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- setelan layar: kecerahan, redup otomatis, dan tidur otomatis
+- the per-game choices: emulators and cartridge colors	- pilihan per game: emulator dan warna kartrid
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- setelan sistem: tema, kurangi gerakan, format jam, nama perangkat, dan sisa x7-settings.cfg
+1 h	1 jam
+1 h 30	1 jam 30
+1 min	1 menit
+10 min	10 menit
+12h	12 jam
+2 h	2 jam
+2 min	2 menit
+24-hour clock	Format 24 jam
+24h ago	24 jam lalu
+3 h	3 jam
+3 min	3 menit
+30 min	30 menit
+30 s	30 detik
+4 h	4 jam
+4, 5 or 6 digits?	4, 5, atau 6 digit?
+5 min	5 menit
+8 h	8 jam
+< %s >	< %s >
+A file for a PC, in x7game/logs	File untuk PC, di x7game/logs
+A game is already running (started from the USB shell?)	Game sudah berjalan (dijalankan dari shell USB?)
+A readout in the corner, in ms	Angka kecil di sudut, dalam ms
+A root shell on the USB cable	Shell root lewat kabel USB
+A: hop. Every hop uses some battery.	A: lompat. Setiap lompatan memakai baterai.
+About handheld	Tentang handheld
+Accent color	Warna aksen
+Accent color, handheld color	Warna aksen, warna handheld
+Active %s	Aktif: %s
+All systems	Semua sistem
+Allow selected	Izinkan yang dipilih
+Allowed	Diizinkan
+Allowed apps	Aplikasi diizinkan
+Allowed games	Game diizinkan
+Allowed systems	Sistem diizinkan
+ALPHABETIC	ABJAD
+AM	AM
+AM/PM	AM/PM
+An emulator is running: RetroArch settings not reset	Emulator sedang berjalan: setelan RetroArch tidak direset
+App	Aplikasi
+Applications	Aplikasi
+Apps	Aplikasi
+Architecture	Arsitektur
+Ask a parent to unlock	Minta orang tua untuk membuka
+At %d%%	Pada %d%%
+Attribution	Atribusi
+Auto	Otomatis
+Auto-dim	Redup otomatis
+Auto-sleep	Tidur otomatis
+Automatic colors for %s: < %s >	Warna otomatis untuk %s: < %s >
+Automatic colors from the pictures	Warna otomatis dari gambar
+Automatic colors, reset	Warna otomatis, reset
+BACK	KEMBALI
+Back	Kembali
+Battery	Baterai
+Battery low	Baterai lemah
+Battery low: %d%%	Baterai lemah: %d%%
+Battery percentage	Persen baterai
+Bell	Bel
+Best: %d	Terbaik: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	File BIOS adalah program awal konsol itu sendiri. Beberapa emulator memerlukannya untuk menjalankan game sistem tersebut, jadi menghapusnya bisa membuat game itu tidak bisa dimulai. Filenya ada di X7DATA/bios.
+Black	Hitam
+Block	Blokir
+Block selected	Blokir yang dipilih
+Blocked apps	Aplikasi diblokir
+Blocked games	Game diblokir
+Blocked systems	Sistem diblokir
+Blue	Biru
+Blue light care	Perawatan cahaya biru
+Bonk	Bonk
+Books	Buku
+Boot and shutdown text	Teks nyala dan mati
+Bug report saved: %s	Laporan bug tersimpan: %s
+Build number	Nomor build
+Button sounds and their volume	Suara tombol dan volumenya
+Buttons	Tombol
+Cache cleared: %s freed	Cache dibersihkan: %s dibebaskan
+CANCEL	BATAL
+Cancel	Batal
+Carousel	Karosel
+Cartridge	Kartrid
+Cartridge Colors	Warna kartrid
+Cartridge colors	Warna kartrid
+Cartridge colors reset	Warna kartrid direset
+Cartridges	Kartrid
+Catch the lightning bolts to charge up.	Tangkap petir untuk mengisi daya.
+CATEGORY	KATEGORI
+CHANGE	UBAH
+Change cartridge color	Ubah warna kartrid
+Change PIN	Ubah PIN
+Change tab	Ubah tab
+Charge cycles	Siklus pengisian
+Charge Hop	Charge Hop
+Charger	Pengisi daya
+Charging	Mengisi
+Charging · about %s to full	Mengisi · sekitar %s lagi sampai penuh
+Cheat files go here:	File cheat ditaruh di sini:
+Cheats	Cheat
+Check and repair it now? It takes about a minute on a big card.	Periksa dan perbaiki sekarang? Prosesnya sekitar satu menit untuk kartu besar.
+Checking the card...	Memeriksa kartu...
+Checking the card... %d%%	Memeriksa kartu... %d%%
+Child mode	Mode anak
+Child mode - enter PIN to leave	Mode anak - masukkan PIN untuk keluar
+Child mode hides it. Nothing is deleted from the card.	Mode anak menyembunyikannya. Tidak ada yang dihapus dari kartu.
+Child mode is turned off too, and the console no longer locks at start-up.	Mode anak juga dimatikan, dan konsol tidak terkunci lagi saat menyala.
+Child mode saves deleted: %s freed	Save mode anak dihapus: %s dibebaskan
+Chime	Dentang
+Chip	Chip
+Circle	Lingkaran
+Clack	Klak
+Clear	Bersihkan
+Clear the cache	Bersihkan cache
+Clear the cache?	Bersihkan cache?
+Click	Klik
+Clock speed	Kecepatan clock
+CLOSE	TUTUP
+Clunk	Klotak
+Coin	Koin
+Collect	Kumpul
+Color depth	Kedalaman warna
+Color profiles	Profil warna
+Colors	Warna
+Coming soon	Segera hadir
+CONFIRM	KONFIRMASI
+CONTINUE	LANJUT
+Continue	Lanjut
+Continuing where you left off	Melanjutkan dari terakhir kali
+Controller daemon	Daemon kontroler
+Controls	Kontrol
+Copy each game into the folder for its system on the SD card.	Salin tiap game ke folder sistemnya di kartu SD.
+Copy these files into %s on the card:	Salin file berikut ke %s di kartu:
+Cores	Core
+Could not clear everything: %s freed	Tidak semua bisa dibersihkan: %s dibebaskan
+Could not create the bug report	Laporan bug tidak bisa dibuat
+Could not delete %s	Tidak bisa menghapus %s
+Could not delete every child mode save: %s freed	Tidak semua save mode anak bisa dihapus: %s dibebaskan
+Could not delete every old save state: %s freed	Tidak semua save state lama bisa dihapus: %s dibebaskan
+Could not delete every save state: %s freed	Tidak semua save state bisa dihapus: %s dibebaskan
+Could not delete every save: %s freed	Tidak semua save bisa dihapus: %s dibebaskan
+Could not delete everything of %s	Tidak semua milik %s bisa dihapus
+Could not delete the game.	Game tidak bisa dihapus.
+Could not reset the cartridge colors	Warna kartrid tidak bisa direset
+Could not reset the RetroArch settings	Setelan RetroArch tidak bisa direset
+Could not reset the RetroArch settings (error %d)	Setelan RetroArch tidak bisa direset (galat %d)
+Could not save (quick save)	Tidak bisa menyimpan (simpan cepat)
+Could not save the name	Nama tidak bisa disimpan
+Could not save the name.	Nama tidak bisa disimpan.
+Could not save the name: the card refused the write.	Nama tidak bisa disimpan: kartu menolak penulisan.
+Could not save the setting	Setelan tidak bisa disimpan
+Could not save the setting.	Setelan tidak bisa disimpan.
+Could not save to slot %d	Tidak bisa menyimpan ke slot %d
+Could not set the clock	Jam tidak bisa diatur
+Could not start the app.	Aplikasi tidak bisa dijalankan.
+Could not start the emulator.	Emulator tidak bisa dijalankan.
+Could not start the port.	Port tidak bisa dijalankan.
+Counting...	Menghitung...
+CPU	CPU
+Crack	Kretak
+Crash!	Tabrakan!
+Create bug report	Buat laporan bug
+Creating the report...	Membuat laporan...
+Cross	Silang
+Customization	Kustomisasi
+Damaged port	Port rusak
+Dark mode	Mode gelap
+Dark mode, sleep, brightness	Mode gelap, tidur, kecerahan
+Date	Tanggal
+Date set	Tanggal diatur
+Day	Hari
+DEFAULT ORDER	URUTAN BAWAAN
+DELETE	HAPUS
+Delete	Hapus
+Delete %s?	Hapus %s?
+Delete all child mode saves	Hapus semua save mode anak
+Delete all child mode saves?	Hapus semua save mode anak?
+Delete its save states	Hapus save state-nya
+Delete its save states?	Hapus save state-nya?
+Delete its saves	Hapus save-nya
+Delete its saves?	Hapus save-nya?
+Delete old save states	Hapus save state lama
+Delete old save states?	Hapus save state lama?
+Delete the game, its saves and states?	Hapus game, save, dan state-nya?
+Delete the game, keep its saves	Hapus game, simpan save-nya
+Delete the game, saves and states	Hapus game, save, dan state
+Delete the security files in X7GAME/x7game on a PC.	Hapus file keamanan di X7GAME/x7game lewat PC.
+Delete this file	Hapus file ini
+Delete this file?	Hapus file ini?
+Delete this game?	Hapus game ini?
+Delete?	Hapus?
+Deleted %s	%s dihapus
+Deleted %s (gamelist.xml not updated)	%s dihapus (gamelist.xml tidak diperbarui)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	%s dihapus (gamelist.xml tidak diperbarui), tapi tidak semua save bisa dihapus: %s dibebaskan
+Deleted %s, but not every save could be deleted: %s freed	%s dihapus, tapi tidak semua save bisa dihapus: %s dibebaskan
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	%s dihapus bersama save dan state-nya (gamelist.xml tidak diperbarui): %s dibebaskan
+Deleted %s, its saves and states: %s freed	%s dihapus bersama save dan state-nya: %s dibebaskan
+Deleted %s: %s freed	%s dihapus: %s dibebaskan
+Deleting...	Menghapus...
+Developer	Pengembang
+Developer options	Opsi pengembang
+Developer options are off	Opsi pengembang mati
+Device facts	Fakta perangkat
+Device lock, child mode	Kunci perangkat, mode anak
+Device name	Nama perangkat
+Dial	Dial
+Discharging	Mengeluarkan daya
+Discharging · about %s left	Mengeluarkan daya · sisa sekitar %s
+Display	Layar
+DONE	SELESAI
+Done	Selesai
+Downloads	Unduhan
+Drop	Jatuh
+Empty	Kosong
+Emulator: %s	Emulator: %s
+Emulator: < %s >	Emulator: < %s >
+Emulator: < System default (%s) >	Emulator: < Bawaan sistem (%s) >
+End of a list	Akhir daftar
+Enter it again	Masukkan lagi
+Enter PIN	Masukkan PIN
+Enter the PIN to start a new day	Masukkan PIN untuk mulai hari baru
+Entries the scraper marked as not a game	Entri yang ditandai scraper bukan game
+Estimated battery use	Perkiraan pemakaian baterai
+Estimated over the last 24 hours switched on	Perkiraan selama 24 jam terakhir menyala
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	Semua file di X7DATA/saves-child dihapus: %d file, %s (save, save state, dan tangkapan layar mode anak). Foldernya tetap ada; folder di dalamnya dihapus setelah kosong. Save di luar mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
+Everything except what is blocked	Semua kecuali yang diblokir
+Everything moves as designed	Semua bergerak seperti biasa
+Exit App	Keluar aplikasi
+Exit Game	Keluar game
+fast forward	maju cepat
+FASTER	LEBIH CEPAT
+File cache	Cache file
+File folder	Folder file
+File name	Nama file
+File: %s	File: %s
+Files not matched to a game	File yang tidak cocok dengan game
+First, set the date	Pertama, atur tanggal
+Flick	Flick
+Flip	Balik
+FN (tap)	FN (ketuk)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + kiri / kanan
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Folder: %s	Folder: %s
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Untuk tiap game, %d save state terbaru disisakan dan yang lebih lama dihapus: %d file, %s. Save dan save mode anak tetap ada.
+Forget the colors picked for single games	Lupakan warna yang dipilih per game
+Forgot the PIN?	Lupa PIN?
+Free	Bebas
+Free memory	Memori bebas
+Free up space	Sediakan ruang
+frees %s	membebaskan %s
+Fully charged	Terisi penuh
+Game files	File game
+Game info	Info game
+Game over	Game over
+gamelist.xml is damaged: rename not saved	gamelist.xml rusak: penggantian nama tidak tersimpan
+gamelist.xml is too big to edit	gamelist.xml terlalu besar untuk diedit
+Games	Game
+Games View	Tampilan game
+Games view	Tampilan game
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	Game, save, save state, tangkapan layar, dan setelan emulator tidak disentuh.
+GB	GB
+Genre	Genre
+Given back when a game needs it	Dikembalikan saat game membutuhkannya
+Gold	Emas
+Graph	Grafik
+Graphite	Grafit
+Green	Hijau
+Handheld color	Warna handheld
+Hardware monitor	Monitor perangkat keras
+Hidden	Tersembunyi
+Hide Games	Sembunyikan game
+Hide non-games	Sembunyikan bukan-game
+Hide unscraped files	Sembunyikan file tanpa skrap
+Hit	Benturan
+Hooray! You are now a developer	Hore! Kamu kini pengembang
+HOP	LOMPAT
+Hour	Jam
+I want to play a game!	Aku mau main game!
+In scraped systems, files the scraper didn't find	Di sistem terskrap, file yang tidak ditemukan scraper
+In standby %s	Di siaga %s
+Jack	Colokan
+Jump	Lompat
+KB	KB
+KEEP	PERTAHANKAN
+Kernel	Kernel
+Kernel version	Versi kernel
+Key	Tombol
+KEYBOARD	PAPAN KETIK
+Knock	Ketuk
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	Bahasa
+Languages, buttons, time	Bahasa, tombol, waktu
+Last 24 hours switched on	24 jam terakhir menyala
+Last full charge %s	Pengisian penuh terakhir %s
+Last game: %s	Game terakhir: %s
+Last in standby	Terakhir di siaga
+Last used	Terakhir dipakai
+Latch	Kait
+Left and Right pick a field, Up and Down change it	Kiri dan Kanan memilih kolom, Atas dan Bawah mengubahnya
+Legal	Legal
+Libretro port	Port Libretro
+Lift	Angkat
+Light mode	Mode terang
+List	Daftar
+Load	Muat
+load state	muat state
+Loading games...	Memuat game...
+Lock at start-up	Kunci saat menyala
+Low-battery warning	Peringatan baterai lemah
+Max	Maks
+MB	MB
+Memory	Memori
+Mild	Sedang
+Minute	Menit
+Model	Model
+Month	Bulan
+MOVE	GESER
+Move	Geser
+Music	Musik
+Name	Nama
+name too long	nama terlalu panjang
+Native Menu	Menu asli
+Native port	Port asli
+Navigation	Navigasi
+Needs game files	Butuh file game
+Never	Tidak pernah
+New best!	Rekor baru!
+New day	Hari baru
+No	Tidak
+No animation	Tanpa animasi
+No apps yet	Belum ada aplikasi
+No battery history yet	Belum ada riwayat baterai
+No books on the card	Tidak ada buku di kartu
+No button pressed: standby comes soon.	Tombol tidak ditekan: segera masuk siaga.
+No button pressed: the console switches off soon.	Tombol tidak ditekan: konsol segera mati.
+No cheats for this game	Tidak ada cheat untuk game ini
+No child mode saves on the card	Tidak ada save mode anak di kartu
+No description	Tidak ada deskripsi
+No estimate yet	Belum ada perkiraan
+No full charge yet	Belum ada pengisian penuh
+No games found	Tidak ada game yang ditemukan
+No games on the card	Tidak ada game di kartu
+No games yet	Belum ada game
+No music on the card	Tidak ada musik di kartu
+No need, you are already a developer	Tidak perlu, kamu sudah pengembang
+No other files on the card	Tidak ada file lain di kartu
+No photos or screenshots on the card	Tidak ada foto atau tangkapan layar di kartu
+No preview	Tidak ada pratinjau
+No saves on the card	Tidak ada save di kartu
+No systems with games	Tidak ada sistem dengan game
+No videos on the card	Tidak ada video di kartu
+Non-games, unscraped files	Bukan game, file tanpa skrap
+Not a port for this console	Bukan port untuk konsol ini
+Not accounted for: %s	Tidak terhitung: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Tidak terhitung: %s. Pemindaian terakhir tidak selesai atau tidak bisa membaca beberapa file, jadi ruang ini tidak masuk kategori mana pun.
+Not available	Tidak tersedia
+Not available in child mode	Tidak tersedia di mode anak
+Not available yet	Belum tersedia
+NOT NOW	NANTI SAJA
+Not on the card	Tidak ada di kartu
+Not plugged in	Tidak tersambung
+Not right now!	Nanti saja!
+Not set	Belum diatur
+Not supported on this console	Tidak didukung di konsol ini
+Notch	Takik
+Nothing here	Tidak ada apa pun di sini
+Nothing is allowed yet - add systems or games below	Belum ada yang diizinkan - tambah sistem atau game di bawah
+nothing to clear	tidak ada yang dibersihkan
+nothing to delete	tidak ada yang dihapus
+Now	Sekarang
+now	sekarang
+Now set the time	Sekarang atur jamnya
+of %s · %s free	dari %s · %s bebas
+of the %s allowance played	dari jatah %s sudah dimainkan
+Off	Mati
+OK	OK
+Ok! Fine!	Oke! Baik!
+On	Nyala
+On battery	Memakai baterai
+Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Hanya file game, trek CD, dan gambarnya yang dihapus dari X7DATA; folder dan game lain di dalamnya tetap ada.
+Only time in games and apps counts	Hanya waktu di game & aplikasi yang dihitung
+Only what is allowed	Hanya yang diizinkan
+OPEN	BUKA
+Open	Buka
+Open, confirm	Buka, konfirmasi
+OPTIONS	OPSI
+Options	Opsi
+Orange	Oranye
+Original	Asli
+Other	Lainnya
+Other apps	Aplikasi lain
+Overwrite slot %d?	Timpa slot %d?
+Ow! What was that for?	Aduh! Buat apa?
+Pad	Bantalan
+Pages open and models switch instantly	Halaman dan model berganti seketika
+pause	jeda
+Per system	Per sistem
+Photos	Foto
+Pictures, lists and tracks no game names	Gambar, daftar, trek tanpa nama game
+PID %d	PID %d
+PIN	PIN
+PIN, %d digits	PIN, %d digit
+Pink	Merah muda
+PLAY	MAIN
+Play a random game from your library	Mainkan game acak dari koleksimu
+Play time	Waktu bermain
+Play time is over for today	Waktu bermain hari ini sudah habis
+Players	Pemain
+Plugged in	Tersambung
+PM	PM
+Pop	Pop
+Ports	Port
+POWER puts it to sleep; hold POWER to switch off	POWER membuatnya tidur; tahan POWER untuk mematikan
+Preparing memory, the game starts in a few seconds...	Menyiapkan memori, game mulai dalam beberapa detik...
+Press	Tekan
+Press A to hop	Tekan A untuk lompat
+Press A to start	Tekan A untuk mulai
+Press any button	Tekan tombol apa pun
+Processes	Proses
+protected	terlindungi
+Publisher	Penerbit
+PUNCH	PUKUL
+Punch	Pukul
+Purple	Ungu
+Quick save	Simpan cepat
+quit the game	keluar dari game
+R36S	R36S
+R36SX (plain boot files)	R36SX (file boot biasa)
+R36SX (V2.7 protected boot)	R36SX (boot terlindungi V2.7)
+Rail	Rel
+Rating	Rating
+Reading mode	Mode baca
+Red	Merah
+Reduce motion	Kurangi gerakan
+Released	Rilis
+REMOVE	LEPAS
+Remove	Lepas
+Remove PIN	Lepas PIN
+Remove the PIN?	Lepas PIN?
+Remove?	Lepas?
+Rename	Ganti nama
+REPAIR	PERBAIKI
+reset	reset
+Reset all settings	Reset semua setelan
+Reset all settings?	Reset semua setelan?
+Reset cartridge colors	Reset warna kartrid
+Reset cartridge colors?	Reset warna kartrid?
+Reset RetroArch settings	Reset setelan RetroArch
+Reset RetroArch settings?	Reset setelan RetroArch?
+Reset, but not everything could be saved	Reset, tapi tidak semua tersimpan
+Resolution	Resolusi
+RESULTS	HASIL
+RetroArch menu	Menu RetroArch
+RetroArch settings reset	Setelan RetroArch direset
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	Cache dan log RetroArch dihapus: %d file, %s. File itu dibuat lagi saat dibutuhkan. Thumbnail, save, save state, dan setelan tetap ada.
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Setelan RetroArch kembali ke bawaan konsol: kontrol, hotkey, dan opsi menunya. File lama disimpan sebagai retroarch.cfg.old. Game, save, dan opsi core tidak disentuh.
+RetroArch: %s	RetroArch: %s
+Retry	Coba lagi
+Rocker	Tuas
+RSS sizes: shared memory counts in each	Ukuran RSS: memori bersama ikut dihitung
+Rubber	Karet
+Rule	Aturan
+SAVE	SIMPAN
+Save	Simpan
+Save file	File save
+Save here	Simpan di sini
+Save state	Save state
+save state	save state
+Save states	Save state
+Save states deleted: %s freed	Save state dihapus: %s dibebaskan
+Save the battery when it sleeps long	Hemat baterai saat tidur lama
+Saved	Tersimpan
+Saved (quick save)	Tersimpan (simpan cepat)
+Saved to slot %d	Tersimpan ke slot %d
+Saves	Save
+Saves %s · save states %s	Save %s · save state %s
+Saves and save states are kept.	Save dan save state disimpan.
+Saves deleted: %s freed	Save dihapus: %s dibebaskan
+Saves of no game	Save tanpa game
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Save yang tidak cocok dengan game mana pun: save disc-ID, milik game yang dihapus, dan file langsung di saves/
+Saves: %u (%s)   Save states: %u (%s)	Save: %u (%s)   Save state: %u (%s)
+SCAN AGAIN	PINDAI LAGI
+Scanning for games...	Memindai game...
+Score: %d   Best: %d	Skor: %d   Terbaik: %d
+Screen brightness	Kecerahan layar
+screenshot	tangkapan layar
+Screenshots and saves that match no game	Tangkapan layar dan save tanpa game
+SD card	Kartu SD
+SD card maker	Pembuat kartu SD
+SD card name	Nama kartu SD
+SD card size	Ukuran kartu SD
+SEARCH	CARI
+Search %s	Cari %s
+Search all games	Cari semua game
+Search this system	Cari di sistem ini
+Seat	Klik
+Security	Keamanan
+Security settings could not be read	Setelan keamanan tidak bisa dibaca
+SELECT	PILIH
+SET	ATUR
+Set	Atur
+Set PIN	Atur PIN
+Set the date	Atur tanggal
+Set the time	Atur jam
+Set, but not saved for the next start	Diatur, tapi tidak tersimpan untuk start berikutnya
+Settings	Setelan
+Settings reset	Setelan direset
+Setup guide	Panduan penyiapan
+Share of battery use	Porsi pemakaian baterai
+Shell	Cangkang
+SHIFT	SHIFT
+Shift	Shift
+Show frame time	Tampilkan waktu frame
+Show the charge in the status bar	Tampilkan pengisian di bilah status
+Show the system messages while starting and stopping	Tampilkan pesan sistem saat mulai dan berhenti
+Show time in status bar	Tampilkan jam di bilah status
+Shutter	Rana
+Silent while the console's volume is 0	Senyap saat volume konsol 0
+Size	Ukuran
+size, resolution	ukuran, resolusi
+Size: %.1f MB	Ukuran: %.1f MB
+Size: %lld KB	Ukuran: %lld KB
+Size: ?	Ukuran: ?
+Slab %s · page tables %s	Slab %s · page table %s
+Slide	Geser
+Slide in	Geser masuk
+Slip through the gaps in the cartridge stacks!	Selip di sela tumpukan kartrid!
+Slot	Slot
+Slot %d	Slot %d
+slot 0	slot 0
+Smoke	Asap
+Snap	Snap
+SNES purple	Ungu SNES
+SORT	URUTKAN
+Sound	Suara
+SPACE	SPASI
+Space	Spasi
+Spin	Putar
+Spring	Pegas
+Square	Persegi
+Standby	Siaga
+START	START
+Start from all systems, then remove	Mulai dari semua sistem, lalu lepas
+state slot - / +	slot state - / +
+Status	Status
+Step 1 of 2	Langkah 1 dari 2
+Step 2 of 2	Langkah 2 dari 2
+Still no games on the card	Masih belum ada game di kartu
+Stop	Henti
+Storage	Penyimpanan
+Switch	Sakelar
+Switch off after standby	Matikan setelah siaga
+System	Sistem
+System profiles	Profil sistem
+System: %s	Sistem: %s
+Systems	Sistem
+Systems view	Tampilan sistem
+Systems view, Games view	Tampilan sistem, tampilan game
+Teal	Toska
+TF card	Kartu TF
+That name cannot be used	Nama itu tidak bisa dipakai
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	Aplikasi crash (sinyal %d). Log: /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	Aplikasi berhenti dengan galat %d. Log: /share/system/logs/last-game.log
+The card could not be read.	Kartu tidak bisa dibaca.
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Warna pilihan per game dilupakan: game itu memakai warna dari setelan Warna kartrid.
+The data partition (X7DATA) is not ready.	Partisi data (X7DATA) belum siap.
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Emulator crash (sinyal %d). Log: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Emulator berhenti dengan galat %d. Log: /share/system/logs/last-game.log
+The folder "%s" and everything in it are removed from X7DATA.	Folder "%s" dan isinya dihapus dari X7DATA.
+The game can't take commands yet.	Game belum bisa menerima perintah.
+The game can't take commands: cheats unchanged.	Game belum bisa menerima perintah: cheat tidak berubah.
+The game file and its picture are removed from X7DATA.	File game dan gambarnya dihapus dari X7DATA.
+The memory page could not be drawn.	Halaman memori tidak bisa digambar.
+The memory use could not be read.	Pemakaian memori tidak bisa dibaca.
+The most it used, in %s	Puncak pemakaiannya, dalam %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	Port crash (sinyal %d). Log: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	Port berhenti dengan galat %d. Log: /share/system/logs/last-game.log
+The R36S in About	R36S di Tentang
+The setting itself, the emulators and the games stay.	Setelan itu sendiri, emulator, dan game tetap ada.
+The storage page could not be drawn.	Halaman penyimpanan tidak bisa digambar.
+The two PINs did not match	Dua PIN tidak cocok
+There are no games in your library yet.	Koleksimu belum punya game.
+Third party licenses	Lisensi pihak ketiga
+This app may not open that folder	Aplikasi ini tidak bisa membuka folder itu
+This arcade game needs another emulator; see last-game.log.	Game arcade ini butuh emulator lain; lihat last-game.log.
+this menu	menu ini
+This PC	PC ini
+This port needs a newer X7 Game system.	Port ini butuh sistem X7 Game yang lebih baru.
+This puts these back to what they were when the console was new:	Ini mengembalikan semuanya ke kondisi konsol saat baru:
+Thump	Dug
+Time	Jam
+Time & date	Jam & tanggal
+Time in standby	Waktu di siaga
+Time on battery	Waktu memakai baterai
+Time set	Jam diatur
+Time's up	Waktu habis
+To leave child mode, press SELECT on the Games page and enter your PIN.	Untuk keluar mode anak, tekan SELECT di halaman Game dan masukkan PIN.
+TOGGLE	ALIHKAN
+Too many games to list in %s	Game terlalu banyak untuk didaftar di %s
+Too short (at least %d)	Terlalu pendek (minimal %d)
+Transparent black	Hitam transparan
+Transparent blue	Biru transparan
+Transparent green	Hijau transparan
+Transparent orange	Oranye transparan
+Transparent purple	Ungu transparan
+Transparent red	Merah transparan
+Triangle	Segitiga
+tries left: %d	sisa percobaan: %d
+Try again in %d:%02d	Coba lagi dalam %d:%02d
+Turn off developer options	Matikan opsi pengembang
+Turn on	Nyalakan
+Turn on child mode?	Nyalakan mode anak?
+Turns the console off	Mematikan konsol
+Twang	Twang
+TYPE	KETIK
+Type	Jenis
+Type a name	Ketik nama
+UI sounds	Suara UI
+unknown	tidak diketahui
+Unplugged	Tidak tersambung
+Up time	Waktu nyala
+USB debug shell	Shell debug USB
+Use standby	Pakai siaga
+Video	Video
+VIEW	LIHAT
+View power management	Lihat manajemen daya
+Visible	Terlihat
+Warn before the battery runs out	Beri tahu sebelum baterai habis
+Which systems have them	Sistem mana yang memilikinya
+White	Putih
+Wind-down	Reda
+X7 Game	X7 Game
+X7 Game menus	Menu X7 Game
+X7 Game version	Versi X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	File milik X7 Game: setelan, konfigurasi emulator, log, dan cache di X7DATA/system, serta ruang yang disimpan sistem file kartu untuk dirinya sendiri. Untuk membebaskan ruang di sini, pakai Bersihkan cache di opsi halaman Penyimpanan (X).
+X7DATA (SD card)	X7DATA (kartu SD)
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (game dan save-mu) tidak ditutup dengan bersih terakhir kali, misalnya karena baterai habis atau konsol macet. X7DATA mungkin rusak, dan game bisa gagal menyimpan.
+X7DATA free	X7DATA bebas
+X7DATA is almost full: games may not save.	X7DATA hampir penuh: game mungkin tidak bisa menyimpan.
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA hanya-baca: game tidak akan bisa menyimpan. Periksa kartu di PC.
+X7DATA still has problems: check the card on a PC.	X7DATA masih bermasalah: periksa kartu di PC.
+X7DATA total	X7DATA total
+X7DATA used	X7DATA terpakai
+Year	Tahun
+Yellow	Kuning
+Yes	Ya
+You are now %d steps away from being a developer	Kamu kini tinggal %d langkah lagi jadi pengembang

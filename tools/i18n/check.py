@@ -44,15 +44,17 @@ I18N = os.path.join(ROOT, 'assets', 'i18n')
 STRINGS = os.path.join(I18N, 'strings.tsv')
 FONT_H = os.path.join(ROOT, 'br2-external', 'package', 'x7-frontend',
                       'src', 'font_roboto.h')
-LANGS = ['pt-BR', 'zh-CN', 'ru', 'de', 'it', 'fr', 'es', 'ja', 'ar']
+LANGS = ['pt-BR', 'zh-CN', 'ru', 'de', 'it', 'fr', 'es', 'ja', 'ar',
+         'id', 'tl', 'vi', 'th', 'cnr', 'uk']
 CJK_FONTS = [os.path.join(I18N, 'fonts', f)
              for f in ('NotoSansSC.x7f', 'NotoSansJP.x7f')]
 ARABIC_FONT = os.path.join(I18N, 'fonts', 'NotoSansArabic.x7f')
+THAI_FONT = os.path.join(I18N, 'fonts', 'NotoSansThai.x7f')
 # the hint row: its text size (hints.h HINT_TEXT) and the widest a hint
 # label should get (review.py uses the same two)
 HINT_SIZE, HINT_MAX = 15, 150
 # the first form serves more numbers than 1 here: it must say which
-KEEP_NUMBER = {'pt-BR', 'fr', 'ru'}
+KEEP_NUMBER = {'pt-BR', 'fr', 'ru', 'cnr', 'uk'}
 # the forms that serve one number each and may say it in words (Arabic's
 # zero, one and two); every other language: the first
 WORD_FORMS = {'ar': {0, 1, 2}}
@@ -166,6 +168,7 @@ def parse_x7f(path):
 
 CJK = [parse_x7f(p) for p in CJK_FONTS]
 ARABIC = parse_x7f(ARABIC_FONT)
+THAI = parse_x7f(THAI_FONT)
 LANG = ['']        # the language measured (Japanese: JP shapes first)
 
 
@@ -196,17 +199,24 @@ def width(fonts, size, text):
     pen = 0
     for cp in drawn(text):
         a = adv.get(cp)
-        for t in ([ARABIC] if is_arabic(cp) else order):
+        for t in ([ARABIC] if is_arabic(cp) else
+                  [THAI] if is_thai(cp) else order):
             if a is None:
                 a = t.get(size, {}).get(cp)
         pen += a if a is not None else adv[ord('?')]
     return (pen + 32) >> 6
 
 
+def is_thai(cp):
+    """the Thai table's code points (cjkfont.c's thai_cp())"""
+    return 0x0E00 <= cp <= 0x0E7F
+
+
 def has_glyph(fonts, cp):
     """cp is drawn at every UI size (12-24 px) by Roboto or a CJK table
-    (an Arabic code point: by the Arabic table alone)"""
-    tables = [ARABIC] if is_arabic(cp) else CJK
+    (an Arabic or a Thai code point: by its own table alone)"""
+    tables = [ARABIC] if is_arabic(cp) else \
+             [THAI] if is_thai(cp) else CJK
     for size in (12, 15, 16, 20, 24):
         if cp not in fonts.get(size, {}) and \
                 not any(cp in t.get(size, {}) for t in tables):

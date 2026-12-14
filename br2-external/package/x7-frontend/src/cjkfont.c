@@ -31,11 +31,12 @@ struct table {
 	struct size_tab s[MAX_SIZES];
 };
 
-enum { SC, JP, AR, NTAB };
+enum { SC, JP, AR, TH, NTAB };
 
 static struct table tab[NTAB];
 static const char *const tab_file[NTAB] = {
 	"NotoSansSC.x7f", "NotoSansJP.x7f", "NotoSansArabic.x7f",
+	"NotoSansThai.x7f",
 };
 static int prefer_jp;
 
@@ -178,7 +179,7 @@ void cjk_prefer_jp(int on)
 int cjk_loaded(void)
 {
 	return (tab[SC].map ? 1 : 0) | (tab[JP].map ? 2 : 0) |
-	       (tab[AR].map ? 4 : 0);
+	       (tab[AR].map ? 4 : 0) | (tab[TH].map ? 8 : 0);
 }
 
 static int find(const struct table *t, int size, int cp,
@@ -228,15 +229,60 @@ static int arabic_cp(int cp)
 	       (cp >= 0xFB50 && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFF);
 }
 
+/* the Thai block: the Thai table has it (and nothing else) */
+static int thai_cp(int cp)
+{
+	return cp >= 0x0E00 && cp <= 0x0E7F;
+}
+
+int cjk_thai_upper(int cp)
+{
+	return cp == 0x0E31 || (cp >= 0x0E34 && cp <= 0x0E37) ||
+	       cp == 0x0E47;
+}
+
+int cjk_thai_raised(int cp)
+{
+	return cp >= 0x0E48 && cp <= 0x0E4B;
+}
+
+/* the Thai table's glyph of cp, at the size asked for or at the nearest
+ * size it was baked at (the raised copies are only there) */
+static int find_thai(int size, int cp, struct cjk_glyph *g)
+{
+	int i, best = -1, bestd = 0;
+
+	if (find(&tab[TH], size, cp, g))
+		return 1;
+	for (i = 0; i < tab[TH].nsizes; i++) {
+		int s = tab[TH].s[i].size;
+		int d = s > size ? s - size : size - s;
+
+		if (best < 0 || d < bestd || (d == bestd && s > best)) {
+			best = s;
+			bestd = d;
+		}
+	}
+	return best >= 0 && find(&tab[TH], best, cp, g);
+}
+
+int cjk_glyph_raised(int size, int cp, struct cjk_glyph *g)
+{
+	if (!cjk_thai_raised(cp))
+		return 0;
+	return find_thai(size, cp + CJK_RAISED, g);
+}
+
 int cjk_glyph(int size, int cp, struct cjk_glyph *g)
 {
 	int first = prefer_jp ? JP : SC;
+	int own = arabic_cp(cp) ? AR : thai_cp(cp) ? TH : -1;
 	int sizes[NTAB * MAX_SIZES], n = 0, i, j, k;
 
-	if (arabic_cp(cp)) {
-		/* the CJK tables' order does not concern it */
-		first = AR;
-		if (find(&tab[AR], size, cp, g))
+	if (own >= 0) {
+		/* a script table of its own: the CJK tables' order does not
+		 * concern it */
+		if (find(&tab[own], size, cp, g))
 			return 1;
 	} else if (find(&tab[first], size, cp, g) ||
 		   find(&tab[!first], size, cp, g)) {
@@ -266,8 +312,8 @@ int cjk_glyph(int size, int cp, struct cjk_glyph *g)
 			}
 		}
 	for (i = 0; i < n; i++) {
-		if (first == AR) {
-			if (find(&tab[AR], sizes[i], cp, g))
+		if (own >= 0) {
+			if (find(&tab[own], sizes[i], cp, g))
 				return 1;
 		} else if (find(&tab[first], sizes[i], cp, g) ||
 			   find(&tab[!first], sizes[i], cp, g)) {

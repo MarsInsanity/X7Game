@@ -573,10 +573,11 @@ def main():
     ofl = read(os.path.join(LOG, "p3.err")) or ""
     got = dict(re.findall(r"x7fe: licenses ofl (OFL-\w+\.txt) (\d+) bytes",
                           ofl))
-    ck("Licenses: the fonts' licence files (Roboto, Noto Sans SC, JP and "
-       "Arabic) are read at run time (%s)" % (got,),
+    ck("Licenses: the fonts' licence files (Roboto, Noto Sans SC, JP, "
+       "Arabic and Thai) are read at run time (%s)" % (got,),
        sorted(got) == ["OFL-NotoSansArabic.txt", "OFL-NotoSansJP.txt",
-                       "OFL-NotoSansSC.txt", "OFL-Roboto.txt"] and
+                       "OFL-NotoSansSC.txt", "OFL-NotoSansThai.txt",
+                       "OFL-Roboto.txt"] and
        all(3000 < int(v) < 16384 for v in got.values()))
     a12 = load("abt09b-licenses-end")
     ck("Licenses: the end of the page is the licence text (bottom of the "
@@ -587,7 +588,7 @@ def main():
        diff(a12, a07) > 10000)
     ofl = read(os.path.join(LOG, "p3o.err")) or ""
     ck("Licenses: with the files missing the page says so, for each",
-       len(re.findall(r"x7fe: licenses ofl OFL-\w+\.txt missing", ofl)) == 4
+       len(re.findall(r"x7fe: licenses ofl OFL-\w+\.txt missing", ofl)) == 5
        and not re.search(r"x7fe: licenses ofl \S+ \d+ bytes", ofl))
     ck("Licenses: with the file missing the end of the page is still drawn",
        dark(region(load("abt21-no-ofl-end"), 0, 70, 640, 440)) > 500)

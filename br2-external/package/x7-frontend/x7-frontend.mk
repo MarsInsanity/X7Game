@@ -7,13 +7,14 @@
 X7_FRONTEND_VERSION = 1.0
 X7_FRONTEND_SITE = $(BR2_EXTERNAL_X7GAME_PATH)/package/x7-frontend/src
 X7_FRONTEND_SITE_METHOD = local
-# OFL-1.1: the Roboto glyphs in src/font_roboto.h, the Noto Sans SC, JP and
-# Arabic glyphs in assets/i18n/fonts/*.x7f
+# OFL-1.1: the Roboto glyphs in src/font_roboto.h, the Noto Sans SC, JP,
+# Arabic and Thai glyphs in assets/i18n/fonts/*.x7f
 # stb_image.h (the Storage page's photo thumbnails, thumb.c): MIT or public
 # domain, its licence at the end of the file
 X7_FRONTEND_LICENSE = GPL-3.0-or-later, OFL-1.1, MIT or Unlicense (stb_image)
 X7_FRONTEND_LICENSE_FILES = OFL-Roboto.txt OFL-NotoSansSC.txt \
-	OFL-NotoSansJP.txt OFL-NotoSansArabic.txt LICENSE.stb_image
+	OFL-NotoSansJP.txt OFL-NotoSansArabic.txt OFL-NotoSansThai.txt \
+	LICENSE.stb_image
 # the models, the translations and their tools live outside the package
 # (repository root)
 X7_FRONTEND_ROOT = $(BR2_EXTERNAL_X7GAME_PATH)/..
@@ -54,13 +55,14 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 	# the fonts' licences travel with them: the Third party licenses page
 	# of the Settings reads these files
 	for f in OFL-Roboto.txt OFL-NotoSansSC.txt OFL-NotoSansJP.txt \
-		 OFL-NotoSansArabic.txt; do \
+		 OFL-NotoSansArabic.txt OFL-NotoSansThai.txt; do \
 		$(INSTALL) -D -m 0644 $(@D)/$$f \
 			$(TARGET_DIR)/usr/share/x7game/licenses/$$f; \
 	done
-	# the Chinese, Japanese and Arabic glyphs, mapped by the frontend at
-	# start
-	for f in NotoSansSC.x7f NotoSansJP.x7f NotoSansArabic.x7f; do \
+	# the Chinese, Japanese, Arabic and Thai glyphs, mapped by the frontend
+	# at start
+	for f in NotoSansSC.x7f NotoSansJP.x7f NotoSansArabic.x7f \
+		 NotoSansThai.x7f; do \
 		$(INSTALL) -D -m 0644 $(X7_FRONTEND_FONTS)/$$f \
 			$(TARGET_DIR)/usr/share/x7game/frontend/fonts/$$f; \
 	done

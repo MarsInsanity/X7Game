@@ -1,7 +1,7 @@
 # Translating the X7 frontend
 
-For the native speakers reviewing the eight draft translations.  You do
-not need the build tools, Python, or the repository to review: the
+For the native speakers reviewing the fifteen draft translations.  You
+do not need the build tools, Python, or the repository to review: the
 maintainer sends you one HTML file per language, you type your fixes
 into it, and send one small file back.  The last section is for the
 maintainer who merges the results.
@@ -21,10 +21,13 @@ translation.
 * The source language is **English**; the English text is the key
   itself ("English-as-key"), so a row in the table reads
   `Device name    Geräte-Name`.
-* Eight languages are drafted and all eight still need a native
+* Fifteen languages are drafted and all fifteen still need a native
   review: **pt-BR** (Portuguese, Brazil), **zh-CN** (Simplified
   Chinese), **ru** (Russian), **de** (German), **it** (Italian),
-  **fr** (French), **es** (Spanish), **ja** (Japanese).
+  **fr** (French), **es** (Spanish), **ja** (Japanese), **ar**
+  (Arabic), **id** (Indonesian), **tl** (Tagalog), **vi**
+  (Vietnamese), **th** (Thai), **cnr** (Montenegrin) and **uk**
+  (Ukrainian).
 * The strings were drafted with a machine pass and never seen by a
   native speaker.  Your review is what makes them shippable.
 
@@ -64,19 +67,21 @@ one per number class.  How many forms your language has, and which
 numbers use which form:
 
 | rule | languages | forms | example |
-|---|---|---|---|
-| one / other | de, it, es (en too) | 2 | `1 Spiel \| %d Spiele` |
+|---|---|---|---|---|
+| one / other | de, it, es, tl (en too) | 2 | `1 Spiel \| %d Spiele` |
 | 0 or 1 / other | fr, pt-BR | 2 | `%d jeu \| %d jeux` |
-| one / few / many | ru | 3 | `%d игра \| %d игры \| %d игр` |
-| one form | zh-CN, ja | 1 | `%d 个游戏` |
+| one / few / many | ru, cnr, uk | 3 | `%d игра \| %d игры \| %d игр` |
+| one form | zh-CN, ja, id, vi, th | 1 | `%d 个游戏` |
+| zero / one / two / few / many / other | ar | 6 | see docs/I18N.md |
 
 Two consequences:
 
-* **Only where the first form serves 1 alone** (de, it, es) may it
+* **Only where the first form serves 1 alone** (de, it, es, tl) may it
   write the number out: `1 Spiel`.  In French and Portuguese the
-  first form serves 0 as well, and Russian's "one" serves 21, 31 …:
-  there **every form keeps `%d`**.  Dropping it is refused.
-* zh-CN and ja have exactly one form — no ` | ` in the value.
+  first form serves 0 as well, and the Slavic "one" (Russian,
+  Montenegrin, Ukrainian) serves 21, 31 …: there **every form keeps
+  `%d`**.  Dropping it is refused.
+* zh-CN, ja, id, vi and th have exactly one form — no ` | ` in the value.
 * The English forms live in `assets/i18n/en.tsv` and are shown next
   to yours on the review page, so you can compare form for form.
 * A plural key with a placeholder keeps the placeholder in **every**
@@ -107,13 +112,22 @@ answer is a shorter word, sometimes the layout copes.
 ### 2.4 Characters the device can draw
 
 * Latin, Cyrillic and Greek scripts use Roboto, baked into the
-  frontend — ordinary characters are fine.
+  frontend — ordinary characters are fine, Vietnamese's precomposed
+  letters and Montenegrin's Ć ć Č č Ś ś Ź ź Ž ž included.  Thai uses
+  Noto Sans Thai, also baked in: the letters, vowels, tone marks and
+  punctuation of the block.  Ukrainian's ґ, є, і, ї are Roboto's too.
 * **zh-CN** draws with Noto Sans SC: the common set is GB2312 level 1
   plus the UI characters.  **ja** draws with Noto Sans JP: JIS X 0208
   level 1 plus kana.  A character outside those tables shows as `?`
   on screen.  Prefer common characters; if a natural translation
   needs a rare one, note it — re-baking the font tables is the
   maintainer's job, and `check.py` reports missing characters.
+* Thai is drawn one glyph at a time, without joining.  Two marks of one
+  syllable stack: a tone mark after an upper vowel (`ที่`, `นี่`) is
+  lifted above it (the table holds a raised copy of each tone; the
+  frontend picks it when the previous character is an upper mark).  Every
+  adjacent pair the draft uses is covered; write Thai normally and do not
+  avoid two marks where the wording wants them.
 
 ### 2.5 Wording and tone
 
@@ -234,11 +248,18 @@ commit the TSVs.
 | German | de | one / other | `1 X \| %d Xs` |
 | Italian | it | one / other | `1 X \| %d Xs` |
 | Spanish | es | one / other | `1 X \| %d Xs` |
+| Tagalog | tl | one / other | `1 X \| %d Xs` |
 | French | fr | 0 or 1 / other | `%d X \| %d Xs` (both keep `%d`) |
 | Portuguese (BR) | pt-BR | 0 or 1 / other | `%d X \| %d Xs` (both keep `%d`) |
 | Russian | ru | one / few / many | 3 forms, all keep `%d` |
+| Montenegrin | cnr | one / few / many | 3 forms, all keep `%d` |
+| Ukrainian | uk | one / few / many | 3 forms, all keep `%d` |
 | Simplified Chinese | zh-CN | one form | no `\|` |
 | Japanese | ja | one form | no `\|` |
+| Indonesian | id | one form | no `\|` |
+| Vietnamese | vi | one form | no `\|` |
+| Thai | th | one form | no `\|` |
+| Arabic | ar | six CLDR forms | see docs/I18N.md |
 
 Remember: placeholders stay exactly as they are, plural forms match
 your language's rule, keep it short (640 px screen), system terms

@@ -185,14 +185,16 @@ mktree() {
 		 "$R/usr/share/x7game/frontend/fonts"
 	cp "$SRC/OFL-Roboto.txt" "$SRC/OFL-NotoSansSC.txt" \
 	   "$SRC/OFL-NotoSansJP.txt" "$SRC/OFL-NotoSansArabic.txt" \
+	   "$SRC/OFL-NotoSansThai.txt" \
 	   "$R/usr/share/x7game/licenses/"
 	# the UI sounds, as x7-frontend.mk installs them
 	mkdir -p "$R/usr/share/x7game/frontend/sfx"
 	cp "$REPO"/assets/sfx/*.wav "$R/usr/share/x7game/frontend/sfx/"
-	# the CJK and Arabic glyph tables, as x7-frontend.mk installs them
+	# the CJK, Arabic and Thai glyph tables, as x7-frontend.mk installs them
 	cp "$REPO/assets/i18n/fonts/NotoSansSC.x7f" \
 	   "$REPO/assets/i18n/fonts/NotoSansJP.x7f" \
 	   "$REPO/assets/i18n/fonts/NotoSansArabic.x7f" \
+	   "$REPO/assets/i18n/fonts/NotoSansThai.x7f" \
 	   "$R/usr/share/x7game/frontend/fonts/"
 	printf '5025.37 1000.00\n' >"$R/proc/uptime"
 	printf 'MemTotal:         111616 kB\nMemFree:           30000 kB\nMemAvailable:      70912 kB\n' \

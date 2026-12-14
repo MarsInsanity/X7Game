@@ -58,7 +58,7 @@ run p2b "$PGROOT" 'w100,R1,w500,R1,w800,A,w500,spg-battery,B,w500,D,A,w500,spg-s
 SZCARD=X7FE_STOR_CARD=64000000000,26200000000
 echo "== P3: About handheld: the readings, scrolling, the live up time =="
 fresh
-run p3 "$PGROOT" 'R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w600,sabt01-top,w1100,sabt02-uptime-later,D,D,D,D,D,D,w400,sabt03-build-focus,w1100,sabt03b-build-later,D,D,D,D,D,D,D,D,D,D,D,D,w600,sabt04-bottom,U,w300,sabt05-legal-focus,A,w100,sabt06-legal-mid,w500,sabt07-licenses,D,D,D,w400,sabt08-licenses-scrolled,R2,w600,sabt09-licenses-page,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,w900,sabt09b-licenses-end,B,w600,sabt10-about-again,D,A,w600,sabt11-attribution,B,w600,q' $SZCARD
+run p3 "$PGROOT" 'R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w600,sabt01-top,w1100,sabt02-uptime-later,D,D,D,D,D,D,w400,sabt03-build-focus,w1100,sabt03b-build-later,D,D,D,D,D,D,D,D,D,D,D,D,w600,sabt04-bottom,U,w300,sabt05-legal-focus,A,w100,sabt06-legal-mid,w500,sabt07-licenses,D,D,D,w400,sabt08-licenses-scrolled,R2,w600,sabt09-licenses-page,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,R2,w900,sabt09b-licenses-end,B,w600,sabt10-about-again,D,A,w600,sabt11-attribution,B,w600,q' $SZCARD
 grep '^x7fe: about ' "$LOG/p3.err" >"$LOG/p3.about"
 
 echo "== P3m: the Model row: plain boot files, the V2.7 wrapper, no boot files =="

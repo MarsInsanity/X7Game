@@ -214,6 +214,7 @@ mktree() {	# mktree <theme>
 	cp "$REPO/assets/i18n/fonts/NotoSansSC.x7f" \
 	   "$REPO/assets/i18n/fonts/NotoSansJP.x7f" \
 	   "$REPO/assets/i18n/fonts/NotoSansArabic.x7f" \
+	   "$REPO/assets/i18n/fonts/NotoSansThai.x7f" \
 	   "$R/usr/share/x7game/frontend/fonts/"
 	for g in mario zelda sonic; do printf '%s' "$g" >"$R/share/roms/snes/$g.smc"; done
 	printf 'read me' >"$R/share/roms/snes/readme.txt"

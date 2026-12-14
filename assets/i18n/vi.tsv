@@ -1,0 +1,699 @@
+# Vietnamese (Tiếng Việt) - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) sẽ bị xóa khỏi %s. Không thể hoàn tác.
+"%s" is there already. Replace it?	"%s" đã có sẵn. Thay thế?
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s": %d bản lưu chế độ trẻ em sẽ bị xóa (%s). Các trạng thái lưu, trò chơi và các bản lưu ngoài chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s": %d trạng thái lưu chế độ trẻ em sẽ bị xóa (%s). Các bản lưu, trò chơi và các bản lưu ngoài chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d trạng thái lưu sẽ bị xóa (%s). Trò chơi, các bản lưu và bản lưu chế độ trẻ em vẫn giữ nguyên.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": tệp trò chơi và ảnh của trò chơi sẽ bị xóa khỏi X7DATA. Các bản lưu và trạng thái lưu vẫn giữ nguyên, kể cả của chế độ trẻ em.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": tệp trò chơi, ảnh và %d tệp lưu hoặc trạng thái lưu (%s) sẽ bị xóa khỏi X7DATA. Bản lưu chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": thư mục trò chơi cùng tất cả đĩa, ảnh và %d tệp lưu hoặc trạng thái lưu (%s) sẽ bị xóa khỏi X7DATA. Bản lưu chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": thư mục trò chơi cùng tất cả đĩa, tệp và ảnh sẽ bị xóa khỏi X7DATA. Các bản lưu và trạng thái lưu vẫn giữ nguyên, kể cả của chế độ trẻ em.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": tệp riêng của trò chơi, các bản nhạc CD và ảnh sẽ bị xóa khỏi X7DATA, cùng %d tệp lưu hoặc trạng thái lưu (%s). Phần còn lại của thư mục, gồm các trò chơi khác, vẫn giữ nguyên. Bản lưu chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": tệp riêng của trò chơi, các bản nhạc CD và ảnh sẽ bị xóa khỏi X7DATA. Phần còn lại của thư mục, gồm các trò chơi khác và ảnh của chúng, vẫn giữ nguyên. Các bản lưu và trạng thái lưu vẫn giữ nguyên, kể cả của chế độ trẻ em.
+%d files	%d tệp
+%d Games	%d trò chơi
+%d games	%d trò chơi
+%d h ago	%d giờ trước
+%d kernel threads	%d luồng kernel
+%d mAh	%d mAh
+%d MHz	%d MHz
+%d min ago	%d phút trước
+%d old save state deleted: %s freed	Đã xóa %d trạng thái lưu cũ: giải phóng %s
+%d processes	%d tiến trình
+%d save states	%d trạng thái lưu
+%d saves	%d bản lưu
+%d%% now	%d%% hiện tại
+%d%% used - %s free	Đã dùng %d%% - còn trống %s
+%d-bit	%d-bit
+%d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d SA
+%d:%02d:%02d PM	%d:%02d:%02d CH
+%d:%02dAM	%d:%02d SA
+%d:%02dPM	%d:%02d CH
+%dh %02dm	%d giờ %02d phút
+%dm	%d phút
+%s free	Còn trống %s
+%s of %s	%s trên %s
+%s RAM - %s free	RAM %s - còn trống %s
+%s used	Đã dùng %s
+%s · %d%% of the card	%s · %d%% thẻ nhớ
+%s · %d%% of the memory	%s · %d%% bộ nhớ RAM
+%s · PID %d	%s · PID %d
+%s, X7 Game %s	%s, X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- cài đặt hiển thị: độ sáng, tự giảm sáng và tự ngủ
+- the per-game choices: emulators and cartridge colors	- lựa chọn cho từng trò chơi: trình giả lập và màu băng
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- cài đặt hệ thống: chủ đề, giảm chuyển động, định dạng đồng hồ, tên thiết bị và phần còn lại của x7-settings.cfg
+1 h	1 giờ
+1 h 30	1 giờ 30
+1 min	1 phút
+10 min	10 phút
+12h	12 giờ
+2 h	2 giờ
+2 min	2 phút
+24-hour clock	Đồng hồ 24 giờ
+24h ago	24 giờ trước
+3 h	3 giờ
+3 min	3 phút
+30 min	30 phút
+30 s	30 giây
+4 h	4 giờ
+4, 5 or 6 digits?	4, 5 hay 6 chữ số?
+5 min	5 phút
+8 h	8 giờ
+< %s >	< %s >
+A file for a PC, in x7game/logs	Một tệp cho máy tính, trong x7game/logs
+A game is already running (started from the USB shell?)	Một trò chơi đang chạy (được mở từ shell USB?)
+A readout in the corner, in ms	Hiển thị ở góc, tính bằng ms
+A root shell on the USB cable	Shell root qua cáp USB
+A: hop. Every hop uses some battery.	A: nhảy. Mỗi lần nhảy tốn một ít pin.
+About handheld	Giới thiệu máy
+Accent color	Màu nhấn
+Accent color, handheld color	Màu nhấn, màu máy
+Active %s	Hoạt động %s
+All systems	Tất cả hệ máy
+Allow selected	Cho phép mục đã chọn
+Allowed	Được phép
+Allowed apps	Ứng dụng được phép
+Allowed games	Trò chơi được phép
+Allowed systems	Hệ máy được phép
+ALPHABETIC	THEO BẢNG CHỮ CÁI
+AM	SA
+AM/PM	SA/CH
+An emulator is running: RetroArch settings not reset	Đang chạy trình giả lập: chưa đặt lại cài đặt RetroArch
+App	Ứng dụng
+Applications	Ứng dụng
+Apps	Ứng dụng
+Architecture	Kiến trúc
+Ask a parent to unlock	Nhờ phụ huynh mở khóa
+At %d%%	Ở %d%%
+Attribution	Ghi công
+Auto	Tự động
+Auto-dim	Tự giảm sáng
+Auto-sleep	Tự ngủ
+Automatic colors for %s: < %s >	Màu tự động cho %s: < %s >
+Automatic colors from the pictures	Màu tự động từ ảnh
+Automatic colors, reset	Màu tự động, đặt lại
+BACK	QUAY LẠI
+Back	Quay lại
+Battery	Pin
+Battery low	Pin yếu
+Battery low: %d%%	Pin yếu: %d%%
+Battery percentage	Phần trăm pin
+Bell	Chuông
+Best: %d	Tốt nhất: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Tệp BIOS là chương trình khởi động của chính máy chơi game. Một số trình giả lập cần chúng để chạy trò chơi của các hệ máy đó, nên xóa chúng có thể khiến các trò chơi đó không khởi động được. Chúng nằm trong X7DATA/bios.
+Black	Đen
+Block	Chặn
+Block selected	Chặn mục đã chọn
+Blocked apps	Ứng dụng bị chặn
+Blocked games	Trò chơi bị chặn
+Blocked systems	Hệ máy bị chặn
+Blue	Xanh dương
+Blue light care	Bảo vệ mắt khỏi ánh sáng xanh
+Bonk	Cộc
+Books	Sách
+Boot and shutdown text	Chữ khi khởi động và tắt máy
+Bug report saved: %s	Đã lưu báo cáo lỗi: %s
+Build number	Số bản dựng
+Button sounds and their volume	Âm nút và âm lượng
+Buttons	Nút
+Cache cleared: %s freed	Đã xóa bộ nhớ đệm: giải phóng %s
+CANCEL	HỦY
+Cancel	Hủy
+Carousel	Băng chuyền
+Cartridge	Băng
+Cartridge Colors	Màu băng
+Cartridge colors	Màu băng
+Cartridge colors reset	Đã đặt lại màu băng
+Cartridges	Băng
+Catch the lightning bolts to charge up.	Hãy bắt các tia sét để sạc pin.
+CATEGORY	DANH MỤC
+CHANGE	ĐỔI
+Change cartridge color	Đổi màu băng
+Change PIN	Đổi PIN
+Change tab	Đổi thẻ
+Charge cycles	Chu kỳ sạc
+Charge Hop	Charge Hop
+Charger	Bộ sạc
+Charging	Đang sạc
+Charging · about %s to full	Đang sạc · khoảng %s nữa đầy
+Cheat files go here:	Đặt tệp cheat ở đây:
+Cheats	Cheat
+Check and repair it now? It takes about a minute on a big card.	Kiểm tra và sửa ngay? Mất khoảng một phút với thẻ lớn.
+Checking the card...	Đang kiểm tra thẻ...
+Checking the card... %d%%	Đang kiểm tra thẻ... %d%%
+Child mode	Chế độ trẻ em
+Child mode - enter PIN to leave	Chế độ trẻ em - nhập PIN để thoát
+Child mode hides it. Nothing is deleted from the card.	Chế độ trẻ em sẽ ẩn mục này. Không có gì bị xóa khỏi thẻ.
+Child mode is turned off too, and the console no longer locks at start-up.	Chế độ trẻ em cũng được tắt, và máy sẽ không còn khóa khi khởi động.
+Child mode saves deleted: %s freed	Đã xóa bản lưu chế độ trẻ em: giải phóng %s
+Chime	Tiếng leng keng
+Chip	Chip
+Circle	Tròn
+Clack	Lách cách
+Clear	Xóa
+Clear the cache	Xóa bộ nhớ đệm
+Clear the cache?	Xóa bộ nhớ đệm?
+Click	Nhấp
+Clock speed	Tốc độ xung nhịp
+CLOSE	ĐÓNG
+Clunk	Cạch
+Coin	Xu
+Collect	Nhặt
+Color depth	Độ sâu màu
+Color profiles	Hồ sơ màu
+Colors	Màu sắc
+Coming soon	Sắp ra mắt
+CONFIRM	XÁC NHẬN
+CONTINUE	TIẾP TỤC
+Continue	Tiếp tục
+Continuing where you left off	Tiếp tục từ nơi bạn đã dừng
+Controller daemon	Trình nền điều khiển
+Controls	Điều khiển
+Copy each game into the folder for its system on the SD card.	Chép từng trò chơi vào thư mục của hệ máy tương ứng trên thẻ SD.
+Copy these files into %s on the card:	Chép các tệp này vào %s trên thẻ:
+Cores	Lõi
+Could not clear everything: %s freed	Không thể xóa hết mọi thứ: đã giải phóng %s
+Could not create the bug report	Không thể tạo báo cáo lỗi
+Could not delete %s	Không thể xóa %s
+Could not delete every child mode save: %s freed	Không thể xóa hết bản lưu chế độ trẻ em: đã giải phóng %s
+Could not delete every old save state: %s freed	Không thể xóa hết trạng thái lưu cũ: đã giải phóng %s
+Could not delete every save state: %s freed	Không thể xóa hết trạng thái lưu: đã giải phóng %s
+Could not delete every save: %s freed	Không thể xóa hết bản lưu: đã giải phóng %s
+Could not delete everything of %s	Không thể xóa hết mọi thứ của %s
+Could not delete the game.	Không thể xóa trò chơi.
+Could not reset the cartridge colors	Không thể đặt lại màu băng
+Could not reset the RetroArch settings	Không thể đặt lại cài đặt RetroArch
+Could not reset the RetroArch settings (error %d)	Không thể đặt lại cài đặt RetroArch (lỗi %d)
+Could not save (quick save)	Không thể lưu (lưu nhanh)
+Could not save the name	Không thể lưu tên
+Could not save the name.	Không thể lưu tên.
+Could not save the name: the card refused the write.	Không thể lưu tên: thẻ từ chối ghi.
+Could not save the setting	Không thể lưu cài đặt
+Could not save the setting.	Không thể lưu cài đặt.
+Could not save to slot %d	Không thể lưu vào khe %d
+Could not set the clock	Không thể đặt đồng hồ
+Could not start the app.	Không thể khởi động ứng dụng.
+Could not start the emulator.	Không thể khởi động trình giả lập.
+Could not start the port.	Không thể khởi động bản chuyển.
+Counting...	Đang đếm...
+CPU	CPU
+Crack	Rắc
+Crash!	Va chạm!
+Create bug report	Tạo báo cáo lỗi
+Creating the report...	Đang tạo báo cáo...
+Cross	Chéo
+Customization	Tùy chỉnh
+Damaged port	Bản chuyển bị hỏng
+Dark mode	Chế độ tối
+Dark mode, sleep, brightness	Chế độ tối, ngủ, độ sáng
+Date	Ngày
+Date set	Đã đặt ngày
+Day	Ngày
+DEFAULT ORDER	THỨ TỰ MẶC ĐỊNH
+DELETE	XÓA
+Delete	Xóa
+Delete %s?	Xóa %s?
+Delete all child mode saves	Xóa tất cả bản lưu chế độ trẻ em
+Delete all child mode saves?	Xóa tất cả bản lưu chế độ trẻ em?
+Delete its save states	Xóa các trạng thái lưu của trò chơi
+Delete its save states?	Xóa các trạng thái lưu của trò chơi?
+Delete its saves	Xóa các bản lưu của trò chơi
+Delete its saves?	Xóa các bản lưu của trò chơi?
+Delete old save states	Xóa trạng thái lưu cũ
+Delete old save states?	Xóa trạng thái lưu cũ?
+Delete the game, its saves and states?	Xóa trò chơi, bản lưu và trạng thái lưu?
+Delete the game, keep its saves	Xóa trò chơi, giữ lại bản lưu
+Delete the game, saves and states	Xóa trò chơi, bản lưu và trạng thái lưu
+Delete the security files in X7GAME/x7game on a PC.	Xóa các tệp bảo mật trong X7GAME/x7game trên máy tính.
+Delete this file	Xóa tệp này
+Delete this file?	Xóa tệp này?
+Delete this game?	Xóa trò chơi này?
+Delete?	Xóa?
+Deleted %s	Đã xóa %s
+Deleted %s (gamelist.xml not updated)	Đã xóa %s (chưa cập nhật gamelist.xml)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	Đã xóa %s (chưa cập nhật gamelist.xml), nhưng không xóa được hết bản lưu: đã giải phóng %s
+Deleted %s, but not every save could be deleted: %s freed	Đã xóa %s, nhưng không xóa được hết bản lưu: đã giải phóng %s
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	Đã xóa %s, bản lưu và trạng thái lưu (chưa cập nhật gamelist.xml): đã giải phóng %s
+Deleted %s, its saves and states: %s freed	Đã xóa %s, bản lưu và trạng thái lưu: đã giải phóng %s
+Deleted %s: %s freed	Đã xóa %s: đã giải phóng %s
+Deleting...	Đang xóa...
+Developer	Nhà phát triển
+Developer options	Tùy chọn nhà phát triển
+Developer options are off	Tùy chọn nhà phát triển đang tắt
+Device facts	Thông tin máy
+Device lock, child mode	Khóa máy, chế độ trẻ em
+Device name	Tên thiết bị
+Dial	Quay số
+Discharging	Đang xả pin
+Discharging · about %s left	Đang xả pin · còn khoảng %s
+Display	Màn hình
+DONE	XONG
+Done	Xong
+Downloads	Tải xuống
+Drop	Thả
+Empty	Trống
+Emulator: %s	Trình giả lập: %s
+Emulator: < %s >	Trình giả lập: < %s >
+Emulator: < System default (%s) >	Trình giả lập: < Mặc định hệ máy (%s) >
+End of a list	Cuối danh sách
+Enter it again	Nhập lại
+Enter PIN	Nhập PIN
+Enter the PIN to start a new day	Nhập PIN để bắt đầu ngày mới
+Entries the scraper marked as not a game	Các mục mà trình quét đánh dấu không phải trò chơi
+Estimated battery use	Mức dùng pin ước tính
+Estimated over the last 24 hours switched on	Ước tính trong 24 giờ bật máy gần nhất
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	Mọi tệp trong X7DATA/saves-child sẽ bị xóa: %d tệp, %s (bản lưu, trạng thái lưu và ảnh chụp màn hình của chế độ trẻ em). Thư mục vẫn giữ nguyên; các thư mục con sẽ bị xóa khi trống. Bản lưu ngoài chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
+Everything except what is blocked	Mọi thứ trừ những mục bị chặn
+Everything moves as designed	Mọi thứ chuyển động như thiết kế
+Exit App	Thoát ứng dụng
+Exit Game	Thoát trò chơi
+fast forward	tua nhanh
+FASTER	NHANH HƠN
+File cache	Bộ nhớ đệm tệp
+File folder	Thư mục tệp
+File name	Tên tệp
+File: %s	Tệp: %s
+Files not matched to a game	Tệp không khớp với trò chơi nào
+First, set the date	Trước tiên, hãy đặt ngày
+Flick	Búng
+Flip	Lật
+FN (tap)	FN (chạm)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + trái / phải
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Folder: %s	Thư mục: %s
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Với mỗi trò chơi, %d trạng thái lưu mới nhất sẽ được giữ và các trạng thái cũ hơn sẽ bị xóa: %d tệp, %s. Bản lưu và bản lưu chế độ trẻ em vẫn giữ nguyên.
+Forget the colors picked for single games	Quên màu đã chọn cho từng trò chơi
+Forgot the PIN?	Quên PIN?
+Free	Trống
+Free memory	Bộ nhớ RAM trống
+Free up space	Giải phóng dung lượng
+frees %s	giải phóng %s
+Fully charged	Đã sạc đầy
+Game files	Tệp trò chơi
+Game info	Thông tin trò chơi
+Game over	Kết thúc trò chơi
+gamelist.xml is damaged: rename not saved	gamelist.xml bị hỏng: chưa lưu tên mới
+gamelist.xml is too big to edit	gamelist.xml quá lớn để chỉnh sửa
+Games	Trò chơi
+Games View	Chế độ xem trò chơi
+Games view	Chế độ xem trò chơi
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	Trò chơi, bản lưu, trạng thái lưu, ảnh chụp màn hình và cài đặt riêng của trình giả lập không bị thay đổi.
+GB	GB
+Genre	Thể loại
+Given back when a game needs it	Được trả lại khi trò chơi cần
+Gold	Vàng
+Graph	Biểu đồ
+Graphite	Than chì
+Green	Xanh lá
+Handheld color	Màu máy
+Hardware monitor	Trình theo dõi phần cứng
+Hidden	Đã ẩn
+Hide Games	Ẩn trò chơi
+Hide non-games	Ẩn mục không phải trò chơi
+Hide unscraped files	Ẩn tệp chưa quét
+Hit	Đánh
+Hooray! You are now a developer	Tuyệt! Bây giờ bạn là nhà phát triển
+HOP	HOP
+Hour	Giờ
+I want to play a game!	Tôi muốn chơi game!
+In scraped systems, files the scraper didn't find	Trong các hệ máy đã quét, các tệp mà trình quét không tìm thấy
+In standby %s	Ở chế độ chờ %s
+Jack	Cắm
+Jump	Nhảy
+KB	KB
+KEEP	GIỮ
+Kernel	Kernel
+Kernel version	Phiên bản kernel
+Key	Phím
+KEYBOARD	BÀN PHÍM
+Knock	Gõ
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	Ngôn ngữ
+Languages, buttons, time	Ngôn ngữ, nút, thời gian
+Last 24 hours switched on	24 giờ bật máy gần nhất
+Last full charge %s	Lần sạc đầy gần nhất %s
+Last game: %s	Trò chơi gần nhất: %s
+Last in standby	Lần gần nhất ở chế độ chờ
+Last used	Lần dùng gần nhất
+Latch	Chốt
+Left and Right pick a field, Up and Down change it	Trái và Phải chọn mục, Lên và Xuống để thay đổi
+Legal	Pháp lý
+Libretro port	Bản chuyển Libretro
+Lift	Nhấc
+Light mode	Chế độ sáng
+List	Danh sách
+Load	Tải
+load state	tải trạng thái
+Loading games...	Đang tải trò chơi...
+Lock at start-up	Khóa khi khởi động
+Low-battery warning	Cảnh báo pin yếu
+Max	Tối đa
+MB	MB
+Memory	Bộ nhớ RAM
+Mild	Nhẹ
+Minute	Phút
+Model	Mẫu
+Month	Tháng
+MOVE	DI CHUYỂN
+Move	Di chuyển
+Music	Nhạc
+Name	Tên
+name too long	tên quá dài
+Native Menu	Menu gốc
+Native port	Bản chuyển gốc
+Navigation	Điều hướng
+Needs game files	Cần tệp trò chơi
+Never	Không bao giờ
+New best!	Kỷ lục mới!
+New day	Ngày mới
+No	Không
+No animation	Không có hiệu ứng
+No apps yet	Chưa có ứng dụng
+No battery history yet	Chưa có lịch sử pin
+No books on the card	Không có sách trên thẻ
+No button pressed: standby comes soon.	Không có nút nào được nhấn: sắp vào chế độ chờ.
+No button pressed: the console switches off soon.	Không có nút nào được nhấn: máy sắp tắt.
+No cheats for this game	Không có cheat cho trò chơi này
+No child mode saves on the card	Không có bản lưu chế độ trẻ em trên thẻ
+No description	Không có mô tả
+No estimate yet	Chưa có ước tính
+No full charge yet	Chưa có lần sạc đầy
+No games found	Không tìm thấy trò chơi
+No games on the card	Không có trò chơi trên thẻ
+No games yet	Chưa có trò chơi
+No music on the card	Không có nhạc trên thẻ
+No need, you are already a developer	Không cần, bạn đã là nhà phát triển rồi
+No other files on the card	Không có tệp khác trên thẻ
+No photos or screenshots on the card	Không có ảnh hoặc ảnh chụp màn hình trên thẻ
+No preview	Không có bản xem trước
+No saves on the card	Không có bản lưu trên thẻ
+No systems with games	Không có hệ máy nào có trò chơi
+No videos on the card	Không có video trên thẻ
+Non-games, unscraped files	Mục không phải trò chơi, tệp chưa quét
+Not a port for this console	Không phải bản chuyển cho máy này
+Not accounted for: %s	Chưa tính đến: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Chưa tính đến: %s. Lần quét trước chưa hoàn tất hoặc không đọc được một số tệp, nên dung lượng này chưa thuộc danh mục nào.
+Not available	Không có
+Not available in child mode	Không dùng được trong chế độ trẻ em
+Not available yet	Chưa có
+NOT NOW	ĐỂ SAU
+Not on the card	Không có trên thẻ
+Not plugged in	Chưa cắm sạc
+Not right now!	Không phải lúc này!
+Not set	Chưa đặt
+Not supported on this console	Không được hỗ trợ trên máy này
+Notch	Khấc
+Nothing here	Không có gì ở đây
+Nothing is allowed yet - add systems or games below	Chưa có gì được phép - thêm hệ máy hoặc trò chơi bên dưới
+nothing to clear	không có gì để xóa
+nothing to delete	không có gì để xóa
+Now	Bây giờ
+now	bây giờ
+Now set the time	Bây giờ hãy đặt giờ
+of %s · %s free	trong %s · còn trống %s
+of the %s allowance played	trong %s thời gian cho phép đã chơi
+Off	Tắt
+OK	OK
+Ok! Fine!	Được! Thôi được!
+On	Bật
+On battery	Đang dùng pin
+Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Chỉ tệp trò chơi, các bản nhạc CD và ảnh bị xóa khỏi X7DATA; thư mục và các trò chơi khác vẫn giữ nguyên.
+Only time in games and apps counts	Chỉ tính thời gian trong trò chơi và ứng dụng
+Only what is allowed	Chỉ những mục được phép
+OPEN	MỞ
+Open	Mở
+Open, confirm	Mở, xác nhận
+OPTIONS	TÙY CHỌN
+Options	Tùy chọn
+Orange	Cam
+Original	Gốc
+Other	Khác
+Other apps	Ứng dụng khác
+Overwrite slot %d?	Ghi đè khe %d?
+Ow! What was that for?	Ái! Sao lại làm vậy?
+Pad	Đệm
+Pages open and models switch instantly	Mở trang và chuyển mẫu ngay lập tức
+pause	tạm dừng
+Per system	Theo hệ máy
+Photos	Ảnh
+Pictures, lists and tracks no game names	Ảnh, danh sách và bản nhạc không khớp tên trò chơi
+PID %d	PID %d
+PIN	PIN
+PIN, %d digits	PIN, %d chữ số
+Pink	Hồng
+PLAY	CHƠI
+Play a random game from your library	Chơi ngẫu nhiên một trò chơi trong thư viện
+Play time	Thời gian chơi
+Play time is over for today	Hết thời gian chơi hôm nay
+Players	Người chơi
+Plugged in	Đã cắm sạc
+PM	CH
+Pop	Bóp
+Ports	Bản chuyển
+POWER puts it to sleep; hold POWER to switch off	Nhấn POWER để chuyển sang chế độ chờ; giữ POWER để tắt máy
+Preparing memory, the game starts in a few seconds...	Đang chuẩn bị bộ nhớ, trò chơi sẽ bắt đầu sau vài giây...
+Press	Nhấn
+Press A to hop	Nhấn A để nhảy
+Press A to start	Nhấn A để bắt đầu
+Press any button	Nhấn nút bất kỳ
+Processes	Tiến trình
+protected	được bảo vệ
+Publisher	Nhà phát hành
+PUNCH	ĐẤM
+Punch	Đấm
+Purple	Tím
+Quick save	Lưu nhanh
+quit the game	thoát trò chơi
+R36S	R36S
+R36SX (plain boot files)	R36SX (tệp khởi động thường)
+R36SX (V2.7 protected boot)	R36SX (khởi động bảo vệ V2.7)
+Rail	Ray
+Rating	Đánh giá
+Reading mode	Chế độ đọc
+Red	Đỏ
+Reduce motion	Giảm chuyển động
+Released	Phát hành
+REMOVE	GỠ
+Remove	Gỡ
+Remove PIN	Gỡ PIN
+Remove the PIN?	Gỡ PIN?
+Remove?	Gỡ?
+Rename	Đổi tên
+REPAIR	SỬA
+reset	đặt lại
+Reset all settings	Đặt lại tất cả cài đặt
+Reset all settings?	Đặt lại tất cả cài đặt?
+Reset cartridge colors	Đặt lại màu băng
+Reset cartridge colors?	Đặt lại màu băng?
+Reset RetroArch settings	Đặt lại cài đặt RetroArch
+Reset RetroArch settings?	Đặt lại cài đặt RetroArch?
+Reset, but not everything could be saved	Đã đặt lại, nhưng không lưu được hết mọi thứ
+Resolution	Độ phân giải
+RESULTS	KẾT QUẢ
+RetroArch menu	Menu RetroArch
+RetroArch settings reset	Đã đặt lại cài đặt RetroArch
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	Bộ nhớ đệm và nhật ký của RetroArch sẽ bị xóa: %d tệp, %s. Chúng sẽ được tạo lại khi cần. Hình thu nhỏ, bản lưu, trạng thái lưu và cài đặt vẫn giữ nguyên.
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Cài đặt RetroArch sẽ trở về như lúc máy xuất xưởng: điều khiển, phím tắt, tùy chọn menu. Tệp cũ được giữ lại với tên retroarch.cfg.old. Trò chơi, bản lưu và tùy chọn lõi không bị thay đổi.
+RetroArch: %s	RetroArch: %s
+Retry	Thử lại
+Rocker	Cần gạt
+RSS sizes: shared memory counts in each	Kích thước RSS: bộ nhớ dùng chung được tính vào mỗi mục
+Rubber	Cao su
+Rule	Quy tắc
+SAVE	LƯU
+Save	Lưu
+Save file	Tệp lưu
+Save here	Lưu tại đây
+Save state	Trạng thái lưu
+save state	lưu trạng thái
+Save states	Trạng thái lưu
+Save states deleted: %s freed	Đã xóa trạng thái lưu: giải phóng %s
+Save the battery when it sleeps long	Tiết kiệm pin khi ngủ lâu
+Saved	Đã lưu
+Saved (quick save)	Đã lưu (lưu nhanh)
+Saved to slot %d	Đã lưu vào khe %d
+Saves	Bản lưu
+Saves %s · save states %s	Bản lưu %s · trạng thái lưu %s
+Saves and save states are kept.	Bản lưu và trạng thái lưu được giữ lại.
+Saves deleted: %s freed	Đã xóa bản lưu: giải phóng %s
+Saves of no game	Bản lưu không thuộc trò chơi nào
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Bản lưu không khớp trò chơi nào: bản lưu theo ID đĩa, bản lưu của trò chơi đã xóa, tệp nằm trực tiếp trong saves/
+Saves: %u (%s)   Save states: %u (%s)	Bản lưu: %u (%s)   Trạng thái lưu: %u (%s)
+SCAN AGAIN	QUÉT LẠI
+Scanning for games...	Đang quét trò chơi...
+Score: %d   Best: %d	Điểm: %d   Tốt nhất: %d
+Screen brightness	Độ sáng màn hình
+screenshot	chụp màn hình
+Screenshots and saves that match no game	Ảnh chụp màn hình và bản lưu không khớp trò chơi nào
+SD card	Thẻ SD
+SD card maker	Nhà sản xuất thẻ SD
+SD card name	Tên thẻ SD
+SD card size	Dung lượng thẻ SD
+SEARCH	TÌM KIẾM
+Search %s	Tìm trong %s
+Search all games	Tìm trong tất cả trò chơi
+Search this system	Tìm trong hệ máy này
+Seat	Chỗ
+Security	Bảo mật
+Security settings could not be read	Không thể đọc cài đặt bảo mật
+SELECT	CHỌN
+SET	ĐẶT
+Set	Đặt
+Set PIN	Đặt PIN
+Set the date	Đặt ngày
+Set the time	Đặt giờ
+Set, but not saved for the next start	Đã đặt, nhưng không lưu cho lần khởi động sau
+Settings	Cài đặt
+Settings reset	Đã đặt lại cài đặt
+Setup guide	Hướng dẫn cài đặt
+Share of battery use	Tỷ lệ dùng pin
+Shell	Shell
+SHIFT	SHIFT
+Shift	Shift
+Show frame time	Hiện thời gian khung hình
+Show the charge in the status bar	Hiện mức pin trên thanh trạng thái
+Show the system messages while starting and stopping	Hiện thông báo hệ thống khi khởi động và tắt máy
+Show time in status bar	Hiện giờ trên thanh trạng thái
+Shutter	Màn trập
+Silent while the console's volume is 0	Im lặng khi âm lượng máy là 0
+Size	Kích thước
+size, resolution	kích thước, độ phân giải
+Size: %.1f MB	Kích thước: %.1f MB
+Size: %lld KB	Kích thước: %lld KB
+Size: ?	Kích thước: ?
+Slab %s · page tables %s	Slab %s · bảng trang %s
+Slide	Trượt
+Slide in	Trượt vào
+Slip through the gaps in the cartridge stacks!	Luồn qua các khe hở giữa những chồng băng!
+Slot	Khe
+Slot %d	Khe %d
+slot 0	khe 0
+Smoke	Khói
+Snap	Búng
+SNES purple	Tím SNES
+SORT	SẮP XẾP
+Sound	Âm thanh
+SPACE	CÁCH
+Space	Cách
+Spin	Xoay
+Spring	Lò xo
+Square	Vuông
+Standby	Chế độ chờ
+START	START
+Start from all systems, then remove	Bắt đầu từ tất cả hệ máy, rồi gỡ bớt
+state slot - / +	khe trạng thái - / +
+Status	Trạng thái
+Step 1 of 2	Bước 1/2
+Step 2 of 2	Bước 2/2
+Still no games on the card	Vẫn không có trò chơi trên thẻ
+Stop	Dừng
+Storage	Bộ nhớ
+Switch	Chuyển
+Switch off after standby	Tắt máy sau chế độ chờ
+System	Hệ thống
+System profiles	Hồ sơ hệ máy
+System: %s	Hệ máy: %s
+Systems	Hệ máy
+Systems view	Chế độ xem hệ máy
+Systems view, Games view	Chế độ xem hệ máy, Chế độ xem trò chơi
+Teal	Xanh mòng két
+TF card	Thẻ TF
+That name cannot be used	Không thể dùng tên này
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	Ứng dụng bị lỗi (tín hiệu %d). Nhật ký: /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	Ứng dụng dừng với lỗi %d. Nhật ký: /share/system/logs/last-game.log
+The card could not be read.	Không thể đọc thẻ.
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Màu đã chọn cho từng trò chơi sẽ bị quên: các trò chơi đó sẽ hiển thị theo cài đặt Màu băng.
+The data partition (X7DATA) is not ready.	Phân vùng dữ liệu (X7DATA) chưa sẵn sàng.
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Trình giả lập bị lỗi (tín hiệu %d). Nhật ký: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Trình giả lập dừng với lỗi %d. Nhật ký: /share/system/logs/last-game.log
+The folder "%s" and everything in it are removed from X7DATA.	Thư mục "%s" và mọi thứ bên trong sẽ bị xóa khỏi X7DATA.
+The game can't take commands yet.	Trò chơi chưa thể nhận lệnh.
+The game can't take commands: cheats unchanged.	Trò chơi không thể nhận lệnh: cheat không thay đổi.
+The game file and its picture are removed from X7DATA.	Tệp trò chơi và ảnh của trò chơi sẽ bị xóa khỏi X7DATA.
+The memory page could not be drawn.	Không thể hiển thị trang Bộ nhớ RAM.
+The memory use could not be read.	Không thể đọc mức dùng bộ nhớ RAM.
+The most it used, in %s	Mức dùng nhiều nhất, trong %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	Bản chuyển bị lỗi (tín hiệu %d). Nhật ký: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	Bản chuyển dừng với lỗi %d. Nhật ký: /share/system/logs/last-game.log
+The R36S in About	R36S trong mục Giới thiệu
+The setting itself, the emulators and the games stay.	Bản thân cài đặt, trình giả lập và trò chơi vẫn giữ nguyên.
+The storage page could not be drawn.	Không thể hiển thị trang Bộ nhớ.
+The two PINs did not match	Hai PIN không khớp
+There are no games in your library yet.	Chưa có trò chơi nào trong thư viện của bạn.
+Third party licenses	Giấy phép bên thứ ba
+This app may not open that folder	Ứng dụng này không được mở thư mục đó
+This arcade game needs another emulator; see last-game.log.	Trò chơi arcade này cần trình giả lập khác; xem last-game.log.
+this menu	menu này
+This PC	Máy tính này
+This port needs a newer X7 Game system.	Bản chuyển này cần hệ thống X7 Game mới hơn.
+This puts these back to what they were when the console was new:	Thao tác này sẽ đưa các mục sau về như lúc máy mới:
+Thump	Bịch
+Time	Giờ
+Time & date	Ngày và giờ
+Time in standby	Thời gian ở chế độ chờ
+Time on battery	Thời gian dùng pin
+Time set	Đã đặt giờ
+Time's up	Hết giờ
+To leave child mode, press SELECT on the Games page and enter your PIN.	Để thoát chế độ trẻ em, nhấn SELECT trên trang Trò chơi và nhập PIN.
+TOGGLE	BẬT/TẮT
+Too many games to list in %s	Quá nhiều trò chơi để liệt kê trong %s
+Too short (at least %d)	Quá ngắn (ít nhất %d)
+Transparent black	Đen trong suốt
+Transparent blue	Xanh dương trong suốt
+Transparent green	Xanh lá trong suốt
+Transparent orange	Cam trong suốt
+Transparent purple	Tím trong suốt
+Transparent red	Đỏ trong suốt
+Triangle	Tam giác
+tries left: %d	số lần còn lại: %d
+Try again in %d:%02d	Thử lại sau %d:%02d
+Turn off developer options	Tắt tùy chọn nhà phát triển
+Turn on	Bật
+Turn on child mode?	Bật chế độ trẻ em?
+Turns the console off	Tắt máy
+Twang	Boing
+TYPE	GÕ
+Type	Loại
+Type a name	Nhập tên
+UI sounds	Âm thanh giao diện
+unknown	không rõ
+Unplugged	Đã rút sạc
+Up time	Thời gian hoạt động
+USB debug shell	Shell gỡ lỗi USB
+Use standby	Dùng chế độ chờ
+Video	Video
+VIEW	XEM
+View power management	Xem quản lý nguồn
+Visible	Hiển thị
+Warn before the battery runs out	Cảnh báo trước khi hết pin
+Which systems have them	Các hệ máy có chúng
+White	Trắng
+Wind-down	Hạ chậm
+X7 Game	X7 Game
+X7 Game menus	Menu X7 Game
+X7 Game version	Phiên bản X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Các tệp riêng của X7 Game: cài đặt, cấu hình trình giả lập, nhật ký và bộ nhớ đệm trong X7DATA/system, cùng dung lượng mà hệ thống tệp của thẻ giữ lại cho chính nó. Để giải phóng dung lượng ở đây, dùng Xóa bộ nhớ đệm trong tùy chọn (X) của trang Bộ nhớ.
+X7DATA (SD card)	X7DATA (thẻ SD)
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (trò chơi và bản lưu của bạn) đã không được đóng đúng cách lần trước, ví dụ do hết pin hoặc máy bị treo. Phân vùng này có thể bị hỏng, và khi đó trò chơi có thể không lưu được.
+X7DATA free	X7DATA còn trống
+X7DATA is almost full: games may not save.	X7DATA gần đầy: trò chơi có thể không lưu được.
+X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA ở chế độ chỉ đọc: trò chơi sẽ không lưu được. Hãy kiểm tra thẻ trên máy tính.
+X7DATA still has problems: check the card on a PC.	X7DATA vẫn có vấn đề: hãy kiểm tra thẻ trên máy tính.
+X7DATA total	Tổng dung lượng X7DATA
+X7DATA used	X7DATA đã dùng
+Year	Năm
+Yellow	Vàng
+Yes	Có
+You are now %d steps away from being a developer	Bạn còn %d bước nữa là trở thành nhà phát triển

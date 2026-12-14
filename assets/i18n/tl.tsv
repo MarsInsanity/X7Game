@@ -1,0 +1,699 @@
+# Tagalog (Filipino) - DRAFT, machine-translated; needs native review.
+# key	translation
+"%s"	"%s"
+"%s" (%s) is removed from %s. This cannot be undone.	"%s" (%s) ay tinanggal sa %s. Hindi ito maaaring bawiin.
+"%s" is there already. Replace it?	May "%s" na. Palitan?
+"%s": its %d child mode save goes (%s). Its save states, the game and the saves made outside child mode stay. This cannot be undone.	"%s": %d save ng mode ng bata ay tinanggal (%s). Nananatili ang mga save state, ang laro at ang mga save na ginawa sa labas ng mode ng bata. Hindi ito maaaring bawiin. | "%s": %d na save ng mode ng bata ay tinanggal (%s). Nananatili ang mga save state, ang laro at ang mga save na ginawa sa labas ng mode ng bata. Hindi ito maaaring bawiin.
+"%s": its %d child mode save state goes (%s). Its saves, the game and the saves made outside child mode stay. This cannot be undone.	"%s": %d save state ng mode ng bata ay tinanggal (%s). Nananatili ang mga save, ang laro at ang mga save na ginawa sa labas ng mode ng bata. Hindi ito maaaring bawiin. | "%s": %d na save state ng mode ng bata ay tinanggal (%s). Nananatili ang mga save, ang laro at ang mga save na ginawa sa labas ng mode ng bata. Hindi ito maaaring bawiin.
+"%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d save state ay tinanggal (%s). Nananatili ang laro, ang mga save nito at ang mga save ng mode ng bata. | "%s": %d na save state ay tinanggal (%s). Nananatili ang laro, ang mga save nito at ang mga save ng mode ng bata.
+"%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": Ang file ng laro at ang larawan nito ay tinanggal sa X7DATA. Nananatili ang mga save at save state nito, pati ang mga sa mode ng bata.
+"%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": Ang file ng laro, ang larawan nito at %d save file o save state (%s) ay tinanggal sa X7DATA. Nananatili ang mga save ng mode ng bata. Hindi ito maaaring bawiin. | "%s": Ang file ng laro, ang larawan nito at %d na save file o save state (%s) ay tinanggal sa X7DATA. Nananatili ang mga save ng mode ng bata. Hindi ito maaaring bawiin.
+"%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": Ang folder ng laro kasama ang lahat ng disc nito, ang larawan nito at %d save file o save state (%s) ay tinanggal sa X7DATA. Nananatili ang mga save ng mode ng bata. Hindi ito maaaring bawiin. | "%s": Ang folder ng laro kasama ang lahat ng disc nito, ang larawan nito at %d na save file o save state (%s) ay tinanggal sa X7DATA. Nananatili ang mga save ng mode ng bata. Hindi ito maaaring bawiin.
+"%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": Ang folder ng laro, kasama ang lahat ng disc at file nito, at ang larawan nito ay tinanggal sa X7DATA. Nananatili ang mga save at save state nito, pati ang mga sa mode ng bata.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": Ang sariling file ng laro, ang mga CD track nito at ang larawan nito ay tinanggal sa X7DATA, kasama ang %d save file o save state (%s). Nananatili ang iba pang laro sa folder nito. Nananatili ang mga save ng mode ng bata. Hindi ito maaaring bawiin. | "%s": Ang sariling file ng laro, ang mga CD track nito at ang larawan nito ay tinanggal sa X7DATA, kasama ang %d na save file o save state (%s). Nananatili ang iba pang laro sa folder nito. Nananatili ang mga save ng mode ng bata. Hindi ito maaaring bawiin.
+"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": Ang sariling file ng laro, ang mga CD track nito at ang larawan nito ay tinanggal sa X7DATA. Nananatili ang iba pang laro sa folder nito kasama ang kanilang mga larawan. Nananatili ang mga save at save state nito, pati ang mga sa mode ng bata.
+%d files	%d file | %d na file
+%d Games	%d laro | %d na laro
+%d games	%d laro | %d na laro
+%d h ago	%d oras ang nakararaan
+%d kernel threads	%d kernel thread | %d na kernel thread
+%d mAh	%d mAh
+%d MHz	%d MHz
+%d min ago	%d min ang nakararaan
+%d old save state deleted: %s freed	%d lumang save state na-delete: %s libre | %d na lumang save state na-delete: %s libre
+%d processes	%d proseso | %d na proseso
+%d save states	%d save state | %d na save state
+%d saves	%d save | %d na save
+%d%% now	%d%% ngayon
+%d%% used - %s free	%d%% ginamit - %s libre
+%d-bit	%d-bit
+%d.%d / 5	%d.%d / 5
+%d:%02d:%02d AM	%d:%02d:%02d AM
+%d:%02d:%02d PM	%d:%02d:%02d PM
+%d:%02dAM	%d:%02dAM
+%d:%02dPM	%d:%02dPM
+%dh %02dm	%d oras %02d min
+%dm	%d min
+%s free	%s libre
+%s of %s	%s ng %s
+%s RAM - %s free	%s RAM - %s libre
+%s used	%s ginamit
+%s · %d%% of the card	%s · %d%% ng card
+%s · %d%% of the memory	%s · %d%% ng memory
+%s · PID %d	%s · PID %d
+%s, X7 Game %s	%s, X7 Game %s
+- the display settings: brightness, auto-dim and auto-sleep	- ang mga setting ng display: brightness, auto-dim at auto-sleep
+- the per-game choices: emulators and cartridge colors	- ang mga pagpipilian bawat laro: mga emulator at kulay ng cartridge
+- the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	- ang mga setting ng system: theme, pagbabawas ng galaw, format ng orasan, pangalan ng device at ang iba pa sa x7-settings.cfg
+1 h	1 oras
+1 h 30	1 oras 30
+1 min	1 min
+10 min	10 min
+12h	12 oras
+2 h	2 oras
+2 min	2 min
+24-hour clock	24-oras na orasan
+24h ago	24 oras ang nakararaan
+3 h	3 oras
+3 min	3 min
+30 min	30 min
+30 s	30 s
+4 h	4 oras
+4, 5 or 6 digits?	4, 5 o 6 na digit?
+5 min	5 min
+8 h	8 oras
+< %s >	< %s >
+A file for a PC, in x7game/logs	Isang file para sa PC, sa x7game/logs
+A game is already running (started from the USB shell?)	May laro nang tumatakbo (sinimulan ba sa USB shell?)
+A readout in the corner, in ms	Isang readout sa sulok, sa ms
+A root shell on the USB cable	Root shell sa USB cable
+A: hop. Every hop uses some battery.	A: tumalon. Bawat talon gumagamit ng baterya.
+About handheld	Tungkol sa handheld
+Accent color	Kulay ng accent
+Accent color, handheld color	Kulay ng accent, kulay ng handheld
+Active %s	Aktibong %s
+All systems	Lahat ng system
+Allow selected	Payagan ang napili
+Allowed	Pinayagan
+Allowed apps	Mga pinapayagang app
+Allowed games	Mga pinapayagang laro
+Allowed systems	Mga pinapayagang system
+ALPHABETIC	ALPABETIKO
+AM	AM
+AM/PM	AM/PM
+An emulator is running: RetroArch settings not reset	May emulator na tumatakbo: hindi na-reset ang mga setting ng RetroArch
+App	App
+Applications	Mga aplikasyon
+Apps	Mga app
+Architecture	Arkitektura
+Ask a parent to unlock	Hilingin sa magulang na i-unlock
+At %d%%	Sa %d%%
+Attribution	Pagkilala
+Auto	Auto
+Auto-dim	Auto-dim
+Auto-sleep	Auto-sleep
+Automatic colors for %s: < %s >	Mga awtomatikong kulay para sa %s: < %s >
+Automatic colors from the pictures	Mga awtomatikong kulay mula sa mga larawan
+Automatic colors, reset	Mga awtomatikong kulay, i-reset
+BACK	BUMALIK
+Back	Bumalik
+Battery	Baterya
+Battery low	Mababa ang baterya
+Battery low: %d%%	Mababa ang baterya: %d%%
+Battery percentage	Persentase ng baterya
+Bell	Bell
+Best: %d	Pinakamataas: %d
+BIOS	BIOS
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Ang BIOS ay mga startup program ng console mismo. Kailangan ng ilang emulator ang mga ito para patakbuhin ang mga laro ng mga system na iyon, kaya ang pagtanggal nito ay maaaring pumigil sa pag-start ng mga larong iyon. Nasa X7DATA/bios ito.
+Black	Itim
+Block	Block
+Block selected	I-block ang napili
+Blocked apps	Mga naka-block na app
+Blocked games	Mga naka-block na laro
+Blocked systems	Mga naka-block na system
+Blue	Asul
+Blue light care	Proteksyon sa asul na liwanag
+Bonk	Bonk
+Books	Mga libro
+Boot and shutdown text	Teksto sa pagbukas at pagpatay
+Bug report saved: %s	Na-save ang bug report: %s
+Build number	Numero ng build
+Button sounds and their volume	Mga tunog ng button at lakas nito
+Buttons	Mga button
+Cache cleared: %s freed	Na-clear ang cache: %s libre
+CANCEL	KANSELAHIN
+Cancel	Kanselahin
+Carousel	Carousel
+Cartridge	Cartridge
+Cartridge Colors	Mga kulay ng cartridge
+Cartridge colors	Mga kulay ng cartridge
+Cartridge colors reset	Na-reset ang mga kulay ng cartridge
+Cartridges	Mga cartridge
+Catch the lightning bolts to charge up.	Dakpin ang mga kidlat para mag-charge.
+CATEGORY	KATEGORYA
+CHANGE	BAGUHIN
+Change cartridge color	Baguhin ang kulay ng cartridge
+Change PIN	Baguhin ang PIN
+Change tab	Palitan ang tab
+Charge cycles	Mga cycle ng charge
+Charge Hop	Charge Hop
+Charger	Charger
+Charging	Nagcha-charge
+Charging · about %s to full	Nagcha-charge · mga %s pa hanggang puno
+Cheat files go here:	Dito ilalagay ang mga cheat file:
+Cheats	Mga cheat
+Check and repair it now? It takes about a minute on a big card.	Suriin at ayusin na ngayon? Mga isang minuto ito sa malaking card.
+Checking the card...	Sinusuri ang card...
+Checking the card... %d%%	Sinusuri ang card... %d%%
+Child mode	Mode ng bata
+Child mode - enter PIN to leave	Mode ng bata - ilagay ang PIN para umalis
+Child mode hides it. Nothing is deleted from the card.	Itinatago ito ng mode ng bata. Walang binubura sa card.
+Child mode is turned off too, and the console no longer locks at start-up.	Patay rin ang mode ng bata, at hindi na nagla-lock ang console sa pagbukas.
+Child mode saves deleted: %s freed	Mga save ng mode ng bata na-delete: %s libre
+Chime	Chime
+Chip	Chip
+Circle	Circle
+Clack	Clack
+Clear	I-clear
+Clear the cache	I-clear ang cache
+Clear the cache?	I-clear ang cache?
+Click	Click
+Clock speed	Bilis ng clock
+CLOSE	ISARA
+Clunk	Clunk
+Coin	Coin
+Collect	Collect
+Color depth	Lalim ng kulay
+Color profiles	Mga profile ng kulay
+Colors	Mga kulay
+Coming soon	Malapit na
+CONFIRM	KUMPIRMAHIN
+CONTINUE	IPAGPATULOY
+Continue	Ipagpatuloy
+Continuing where you left off	Ipagpatuloy kung saan ka huminto
+Controller daemon	Controller daemon
+Controls	Mga kontrol
+Copy each game into the folder for its system on the SD card.	Kopyahin ang bawat laro sa folder ng system nito sa SD card.
+Copy these files into %s on the card:	Kopyahin ang mga file na ito sa %s sa card:
+Cores	Mga core
+Could not clear everything: %s freed	Hindi ma-clear ang lahat: %s libre
+Could not create the bug report	Hindi makagawa ng bug report
+Could not delete %s	Hindi madelete ang %s
+Could not delete every child mode save: %s freed	Hindi madelete ang lahat ng save ng mode ng bata: %s libre
+Could not delete every old save state: %s freed	Hindi madelete ang lahat ng lumang save state: %s libre
+Could not delete every save state: %s freed	Hindi madelete ang lahat ng save state: %s libre
+Could not delete every save: %s freed	Hindi madelete ang lahat ng save: %s libre
+Could not delete everything of %s	Hindi madelete ang lahat ng %s
+Could not delete the game.	Hindi madelete ang laro.
+Could not reset the cartridge colors	Hindi ma-reset ang mga kulay ng cartridge
+Could not reset the RetroArch settings	Hindi ma-reset ang mga setting ng RetroArch
+Could not reset the RetroArch settings (error %d)	Hindi ma-reset ang mga setting ng RetroArch (error %d)
+Could not save (quick save)	Hindi makapag-save (quick save)
+Could not save the name	Hindi ma-save ang pangalan
+Could not save the name.	Hindi ma-save ang pangalan.
+Could not save the name: the card refused the write.	Hindi ma-save ang pangalan: tinanggihan ng card ang pagsusulat.
+Could not save the setting	Hindi ma-save ang setting
+Could not save the setting.	Hindi ma-save ang setting.
+Could not save to slot %d	Hindi ma-save sa slot %d
+Could not set the clock	Hindi maitakda ang orasan
+Could not start the app.	Hindi masimulan ang app.
+Could not start the emulator.	Hindi masimulan ang emulator.
+Could not start the port.	Hindi masimulan ang port.
+Counting...	Binibilang...
+CPU	CPU
+Crack	Crack
+Crash!	Nag-crash!
+Create bug report	Gumawa ng bug report
+Creating the report...	Ginagawa ang report...
+Cross	Cross
+Customization	Pagpapasadya
+Damaged port	Nasirang port
+Dark mode	Dark mode
+Dark mode, sleep, brightness	Dark mode, sleep, brightness
+Date	Petsa
+Date set	Naitakda ang petsa
+Day	Araw
+DEFAULT ORDER	DEFAULT NA AYOS
+DELETE	BURAHIN
+Delete	Burahin
+Delete %s?	Burahin ang %s?
+Delete all child mode saves	Burahin ang lahat ng save ng mode ng bata
+Delete all child mode saves?	Burahin ang lahat ng save ng mode ng bata?
+Delete its save states	Burahin ang mga save state nito
+Delete its save states?	Burahin ang mga save state nito?
+Delete its saves	Burahin ang mga save nito
+Delete its saves?	Burahin ang mga save nito?
+Delete old save states	Burahin ang mga lumang save state
+Delete old save states?	Burahin ang mga lumang save state?
+Delete the game, its saves and states?	Burahin ang laro, mga save at save state nito?
+Delete the game, keep its saves	Burahin ang laro, panatilihin ang mga save nito
+Delete the game, saves and states	Burahin ang laro, mga save at save state
+Delete the security files in X7GAME/x7game on a PC.	Burahin ang mga security file sa X7GAME/x7game sa PC.
+Delete this file	Burahin ang file na ito
+Delete this file?	Burahin ang file na ito?
+Delete this game?	Burahin ang laro na ito?
+Delete?	Burahin?
+Deleted %s	Na-delete ang %s
+Deleted %s (gamelist.xml not updated)	Na-delete %s (hindi na-update ang gamelist.xml)
+Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	Na-delete ang %s (hindi na-update ang gamelist.xml), pero hindi lahat ng save mabubura: %s libre
+Deleted %s, but not every save could be deleted: %s freed	Na-delete ang %s, pero hindi lahat ng save mabubura: %s libre
+Deleted %s, its saves and states (gamelist.xml not updated): %s freed	Na-delete ang %s, ang mga save at save state nito (hindi na-update ang gamelist.xml): %s libre
+Deleted %s, its saves and states: %s freed	Na-delete ang %s, ang mga save at save state nito: %s libre
+Deleted %s: %s freed	Na-delete ang %s: %s libre
+Deleting...	Binubura...
+Developer	Developer
+Developer options	Mga opsyon ng developer
+Developer options are off	Patay ang mga opsyon ng developer
+Device facts	Impormasyon ng device
+Device lock, child mode	Lock ng device, mode ng bata
+Device name	Pangalan ng device
+Dial	Dial
+Discharging	Nagdidischarge
+Discharging · about %s left	Nagdidischarge · mga %s pa ang natitira
+Display	Display
+DONE	TAPOS
+Done	Tapos
+Downloads	Mga download
+Drop	Drop
+Empty	Walang laman
+Emulator: %s	Emulator: %s
+Emulator: < %s >	Emulator: < %s >
+Emulator: < System default (%s) >	Emulator: < Default ng system (%s) >
+End of a list	Dulo ng listahan
+Enter it again	Ilagay muli
+Enter PIN	Ilagay ang PIN
+Enter the PIN to start a new day	Ilagay ang PIN para magsimula ang bagong araw
+Entries the scraper marked as not a game	Mga entry na hindi laro ayon sa scraper
+Estimated battery use	Tinatayang gamit ng baterya
+Estimated over the last 24 hours switched on	Tinataya sa huling 24 na oras na naka-on
+Every file in X7DATA/saves-child goes: %d file, %s (child mode's saves, save states and screenshots). The folder stays; the folders in it go once empty. Saves made outside child mode stay. This cannot be undone.	Lahat ng file sa X7DATA/saves-child ay tinanggal: %d file, %s (mga save, save state at screenshot ng mode ng bata). Nananatili ang folder; mawawala ang mga nasa loob nito kapag walang laman na. Nananatili ang mga save na ginawa sa labas ng mode ng bata. Hindi ito maaaring bawiin. | Lahat ng file sa X7DATA/saves-child ay tinanggal: %d na file, %s (mga save, save state at screenshot ng mode ng bata). Nananatili ang folder; mawawala ang mga nasa loob nito kapag walang laman na. Nananatili ang mga save na ginawa sa labas ng mode ng bata. Hindi ito maaaring bawiin.
+Everything except what is blocked	Lahat maliban sa mga naka-block
+Everything moves as designed	Lahat ay gumagalaw ayon sa disenyo
+Exit App	Lumabas sa app
+Exit Game	Lumabas sa laro
+fast forward	fast forward
+FASTER	MAS MABILIS
+File cache	Cache ng file
+File folder	Folder ng file
+File name	Pangalan ng file
+File: %s	File: %s
+Files not matched to a game	Mga file na hindi tugma sa isang laro
+First, set the date	Una, itakda ang petsa
+Flick	Flick
+Flip	Flip
+FN (tap)	FN (tap)
+FN + B	FN + B
+FN + L1	FN + L1
+FN + left / right	FN + kaliwa / kanan
+FN + R1	FN + R1
+FN + R2	FN + R2
+FN + SELECT	FN + SELECT
+FN + START	FN + START
+FN + X	FN + X
+FN + Y	FN + Y
+Folder: %s	Folder: %s
+For every game the newest %d save states stay and the older ones go: %d file, %s. Saves and child mode's saves stay.	Sa bawat laro, pinapanatili ang pinakabagong %d save state at binubura ang mga mas luma: %d file, %s. Nananatili ang mga save at ang mga save ng mode ng bata. | Sa bawat laro, pinapanatili ang pinakabagong %d na save state at binubura ang mga mas luma: %d na file, %s. Nananatili ang mga save at ang mga save ng mode ng bata.
+Forget the colors picked for single games	Kalimutan ang mga kulay na pinili para sa iisang laro
+Forgot the PIN?	Nakalimutan ang PIN?
+Free	Libre
+Free memory	Libreng memory
+Free up space	Palayain ang espasyo
+frees %s	nagbabalik ng %s
+Fully charged	Puno na ang charge
+Game files	Mga file ng laro
+Game info	Impormasyon ng laro
+Game over	Game over
+gamelist.xml is damaged: rename not saved	Nasira ang gamelist.xml: hindi na-save ang pagpapalit ng pangalan
+gamelist.xml is too big to edit	Masyadong malaki ang gamelist.xml para i-edit
+Games	Mga laro
+Games View	View ng mga laro
+Games view	View ng mga laro
+Games, saves, save states, screenshots and the emulators' own settings are not touched.	Hindi hinahawakan ang mga laro, save, save state, screenshot at ang sariling setting ng mga emulator.
+GB	GB
+Genre	Genre
+Given back when a game needs it	Ibinabalik kapag kailangan ito ng isang laro
+Gold	Ginto
+Graph	Graph
+Graphite	Graphite
+Green	Berde
+Handheld color	Kulay ng handheld
+Hardware monitor	Hardware monitor
+Hidden	Nakatago
+Hide Games	Itago ang mga laro
+Hide non-games	Itago ang hindi laro
+Hide unscraped files	Itago ang mga hindi na-scrape na file
+Hit	Hit
+Hooray! You are now a developer	Yehey! Developer ka na ngayon
+HOP	HOP
+Hour	Oras
+I want to play a game!	Gusto kong maglaro!
+In scraped systems, files the scraper didn't find	Sa mga na-scrape na system, mga file na hindi natagpuan ng scraper
+In standby %s	Nasa standby %s
+Jack	Jack
+Jump	Jump
+KB	KB
+KEEP	PANATILIHIN
+Kernel	Kernel
+Kernel version	Bersyon ng kernel
+Key	Key
+KEYBOARD	KEYBOARD
+Knock	Knock
+L1 / R1	L1 / R1
+L2 / R2	L2 / R2
+Languages	Mga wika
+Languages, buttons, time	Mga wika, button, oras
+Last 24 hours switched on	Huling 24 na oras na naka-on
+Last full charge %s	Huling buong charge %s
+Last game: %s	Huling laro: %s
+Last in standby	Huling nasa standby
+Last used	Huling ginamit
+Latch	Latch
+Left and Right pick a field, Up and Down change it	Pinipili ng Kaliwa at Kanan ang field, binabago ng Taas at Baba
+Legal	Legal
+Libretro port	Libretro port
+Lift	Lift
+Light mode	Light mode
+List	Listahan
+Load	I-load
+load state	load state
+Loading games...	Niloload ang mga laro...
+Lock at start-up	Lock sa pagbukas
+Low-battery warning	Babala sa mababang baterya
+Max	Max
+MB	MB
+Memory	Memory
+Mild	Mild
+Minute	Minuto
+Model	Model
+Month	Buwan
+MOVE	ILIPAT
+Move	Ilipat
+Music	Musika
+Name	Pangalan
+name too long	masyadong mahaba ang pangalan
+Native Menu	Native Menu
+Native port	Native port
+Navigation	Navigation
+Needs game files	Kailangan ng mga file ng laro
+Never	Never
+New best!	Bagong rekord!
+New day	Bagong araw
+No	Hindi
+No animation	Walang animation
+No apps yet	Wala pang app
+No battery history yet	Wala pang history ng baterya
+No books on the card	Walang libro sa card
+No button pressed: standby comes soon.	Walang pinindot: malapit nang mag-standby.
+No button pressed: the console switches off soon.	Walang pinindot na button: malapit nang mag-off ang console.
+No cheats for this game	Walang cheat para sa larong ito
+No child mode saves on the card	Walang save ng mode ng bata sa card
+No description	Walang deskripsyon
+No estimate yet	Wala pang tantya
+No full charge yet	Wala pang buong charge
+No games found	Walang natagpuang laro
+No games on the card	Walang laro sa card
+No games yet	Wala pang laro
+No music on the card	Walang musika sa card
+No need, you are already a developer	Hindi na kailangan, developer ka na
+No other files on the card	Walang ibang file sa card
+No photos or screenshots on the card	Walang larawan o screenshot sa card
+No preview	Walang preview
+No saves on the card	Walang save sa card
+No systems with games	Walang system na may laro
+No videos on the card	Walang video sa card
+Non-games, unscraped files	Mga hindi laro, hindi na-scrape na file
+Not a port for this console	Hindi port para sa console na ito
+Not accounted for: %s	Hindi naitala: %s
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	Hindi naitala: %s. Hindi natapos ang huling scan o hindi mabasa ang ilang file, kaya walang kategorya ang espasyong ito.
+Not available	Hindi available
+Not available in child mode	Hindi available sa mode ng bata
+Not available yet	Hindi pa available
+NOT NOW	HINDI MUNA
+Not on the card	Wala sa card
+Not plugged in	Hindi naka-plug
+Not right now!	Hindi ngayon!
+Not set	Hindi naitakda
+Not supported on this console	Hindi suportado sa console na ito
+Notch	Notch
+Nothing here	Walang nandito
+Nothing is allowed yet - add systems or games below	Wala pang pinapayagan - magdagdag ng system o laro sa ibaba
+nothing to clear	walang i-clear
+nothing to delete	walang burahin
+Now	Ngayon
+now	ngayon
+Now set the time	Ngayon itakda ang oras
+of %s · %s free	ng %s · %s libre
+of the %s allowance played	sa %s na allowance na nilalaro
+Off	Patay
+OK	OK
+Ok! Fine!	Sige! Ayos lang!
+On	Bukas
+On battery	Nasa baterya
+Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Ang sariling file ng laro, ang mga CD track nito at ang larawan nito lang ang tinanggal sa X7DATA; nananatili ang folder at ang iba pang laro.
+Only time in games and apps counts	Oras lang sa mga laro at app ang binibilang
+Only what is allowed	Ang mga pinapayagan lang
+OPEN	BUKSAN
+Open	Buksan
+Open, confirm	Buksan, kumpirmahin
+OPTIONS	OPSYON
+Options	Mga opsyon
+Orange	Kahel
+Original	Orihinal
+Other	Iba
+Other apps	Iba pang app
+Overwrite slot %d?	I-overwrite ang slot %d?
+Ow! What was that for?	Aruy! Bakit mo ginawa iyon?
+Pad	Pad
+Pages open and models switch instantly	Agad magbukas ang pahina, magpalit ng modelo
+pause	pause
+Per system	Bawat system
+Photos	Mga larawan
+Pictures, lists and tracks no game names	Mga larawan, listahan, track na walang pangalan
+PID %d	PID %d
+PIN	PIN
+PIN, %d digits	PIN, %d digit | PIN, %d na digit
+Pink	Pink
+PLAY	LARUIN
+Play a random game from your library	Maglaro ng random na laro mula sa iyong library
+Play time	Oras ng paglalaro
+Play time is over for today	Tapos na ang oras ng paglalaro para ngayon
+Players	Mga manlalaro
+Plugged in	Naka-plug
+PM	PM
+Pop	Pop
+Ports	Mga port
+POWER puts it to sleep; hold POWER to switch off	POWER para mag-sleep; pindutin nang matagal ang POWER para mag-off
+Preparing memory, the game starts in a few seconds...	Inihahanda ang memory, magsisimula ang laro sa ilang segundo...
+Press	Pindutin
+Press A to hop	Pindutin ang A para tumalon
+Press A to start	Pindutin ang A para magsimula
+Press any button	Pindutin ang anumang button
+Processes	Mga proseso
+protected	protected
+Publisher	Publisher
+PUNCH	PUNCH
+Punch	Punch
+Purple	Lila
+Quick save	Quick save
+quit the game	quit the game
+R36S	R36S
+R36SX (plain boot files)	R36SX (plain boot files)
+R36SX (V2.7 protected boot)	R36SX (V2.7 protected boot)
+Rail	Rail
+Rating	Rating
+Reading mode	Reading mode
+Red	Pula
+Reduce motion	Bawasan ang galaw
+Released	Inilabas
+REMOVE	TANGGALIN
+Remove	Tanggalin
+Remove PIN	Tanggalin ang PIN
+Remove the PIN?	Tanggalin ang PIN?
+Remove?	Tanggalin?
+Rename	Palitan ang pangalan
+REPAIR	AYUSIN
+reset	reset
+Reset all settings	I-reset ang lahat ng setting
+Reset all settings?	I-reset ang lahat ng setting?
+Reset cartridge colors	I-reset ang mga kulay ng cartridge
+Reset cartridge colors?	I-reset ang mga kulay ng cartridge?
+Reset RetroArch settings	I-reset ang mga setting ng RetroArch
+Reset RetroArch settings?	I-reset ang mga setting ng RetroArch?
+Reset, but not everything could be saved	Na-reset, pero hindi lahat na-save
+Resolution	Resolusyon
+RESULTS	RESULTA
+RetroArch menu	RetroArch menu
+RetroArch settings reset	Na-reset ang mga setting ng RetroArch
+RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	Mawawala ang cache at log ng RetroArch: %d file, %s. Gagawin muli ang mga ito kapag kailangan. Nananatili ang thumbnail, save, save state at setting. | Mawawala ang cache at log ng RetroArch: %d na file, %s. Gagawin muli ang mga ito kapag kailangan. Nananatili ang thumbnail, save, save state at setting.
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	Bumabalik ang mga setting ng RetroArch sa mga dating kasama ng console: ang mga kontrol, hotkey at opsyon ng menu. Itinatago ang lumang file bilang retroarch.cfg.old. Hindi hinahawakan ang mga laro, save at core option.
+RetroArch: %s	RetroArch: %s
+Retry	Subukan muli
+Rocker	Rocker
+RSS sizes: shared memory counts in each	RSS: binibilang ang shared memory sa bawat isa
+Rubber	Rubber
+Rule	Rule
+SAVE	I-SAVE
+Save	I-save
+Save file	Save file
+Save here	I-save dito
+Save state	Save state
+save state	save state
+Save states	Mga save state
+Save states deleted: %s freed	Mga save state na-delete: %s libre
+Save the battery when it sleeps long	Pangalagaan ang baterya kung matagal matulog
+Saved	Na-save
+Saved (quick save)	Na-save (quick save)
+Saved to slot %d	Na-save sa slot %d
+Saves	Mga save
+Saves %s · save states %s	Mga save %s · mga save state %s
+Saves and save states are kept.	Pinapanatili ang mga save at save state.
+Saves deleted: %s freed	Mga save na-delete: %s libre
+Saves of no game	Mga save na walang laro
+Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Mga save na hindi tugma sa laro: mga save na disc-ID, mga save ng binurang laro, mga file na direktang nasa saves/
+Saves: %u (%s)   Save states: %u (%s)	Mga save: %u (%s)   Mga save state: %u (%s)
+SCAN AGAIN	SCAN MULI
+Scanning for games...	Hinahanap ang mga laro...
+Score: %d   Best: %d	Score: %d   Pinakamataas: %d
+Screen brightness	Brightness ng screen
+screenshot	screenshot
+Screenshots and saves that match no game	Mga screenshot at save na hindi tugma sa laro
+SD card	SD card
+SD card maker	Tagagawa ng SD card
+SD card name	Pangalan ng SD card
+SD card size	Laki ng SD card
+SEARCH	HANAPIN
+Search %s	Hanapin ang %s
+Search all games	Hanapin sa lahat ng laro
+Search this system	Hanapin sa system na ito
+Seat	Seat
+Security	Seguridad
+Security settings could not be read	Hindi mabasa ang mga setting ng seguridad
+SELECT	SELECT
+SET	ITAKDA
+Set	Itakda
+Set PIN	Itakda ang PIN
+Set the date	Itakda ang petsa
+Set the time	Itakda ang oras
+Set, but not saved for the next start	Naitakda, pero hindi na-save para sa susunod
+Settings	Mga setting
+Settings reset	Na-reset ang mga setting
+Setup guide	Gabay sa pag-setup
+Share of battery use	Bahagi ng gamit ng baterya
+Shell	Shell
+SHIFT	SHIFT
+Shift	Shift
+Show frame time	Ipakita ang frame time
+Show the charge in the status bar	Ipakita ang charge sa status bar
+Show the system messages while starting and stopping	Ipakita ang mga system message habang nagsisimula at humihinto
+Show time in status bar	Ipakita ang oras sa status bar
+Shutter	Shutter
+Silent while the console's volume is 0	Tahimik kapag 0 ang volume ng console
+Size	Laki
+size, resolution	laki, resolusyon
+Size: %.1f MB	Laki: %.1f MB
+Size: %lld KB	Laki: %lld KB
+Size: ?	Laki: ?
+Slab %s · page tables %s	Slab %s · mga page table %s
+Slide	Slide
+Slide in	Slide in
+Slip through the gaps in the cartridge stacks!	Sumiksik sa mga puwang ng cartridge stack!
+Slot	Slot
+Slot %d	Slot %d
+slot 0	slot 0
+Smoke	Smoke
+Snap	Snap
+SNES purple	Lila ng SNES
+SORT	SORTAHIN
+Sound	Tunog
+SPACE	SPACE
+Space	Space
+Spin	Spin
+Spring	Spring
+Square	Square
+Standby	Standby
+START	START
+Start from all systems, then remove	Magsimula sa lahat, pagkatapos tanggalin
+state slot - / +	state slot - / +
+Status	Status
+Step 1 of 2	Hakbang 1 ng 2
+Step 2 of 2	Hakbang 2 ng 2
+Still no games on the card	Wala pa ring laro sa card
+Stop	Stop
+Storage	Imbakan
+Switch	Switch
+Switch off after standby	Mag-off pagkatapos ng standby
+System	System
+System profiles	Mga profile ng system
+System: %s	System: %s
+Systems	Mga system
+Systems view	View ng mga system
+Systems view, Games view	View ng mga system, view ng mga laro
+Teal	Teal
+TF card	TF card
+That name cannot be used	Hindi magagamit ang pangalang iyan
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	Nag-crash ang app (signal %d). Log: /share/system/logs/last-game.log
+The app stopped with error %d. Log: /share/system/logs/last-game.log	Huminto ang app na may error %d. Log: /share/system/logs/last-game.log
+The card could not be read.	Hindi mabasa ang card.
+The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Nakakalimutan ang mga kulay na pinili para sa iisang laro: ipinapakita ng mga iyon ang ibinibigay ng setting ng Mga kulay ng cartridge.
+The data partition (X7DATA) is not ready.	Hindi handa ang data partition (X7DATA).
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Nag-crash ang emulator (signal %d). Log: /share/system/logs/last-game.log
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Huminto ang emulator na may error %d. Log: /share/system/logs/last-game.log
+The folder "%s" and everything in it are removed from X7DATA.	Ang folder na "%s" at ang lahat ng nasa loob nito ay tinanggal sa X7DATA.
+The game can't take commands yet.	Hindi pa tumatanggap ng command ang laro.
+The game can't take commands: cheats unchanged.	Hindi tumatanggap ng command ang laro: hindi nagbago ang mga cheat.
+The game file and its picture are removed from X7DATA.	Ang file ng laro at ang larawan nito ay tinanggal sa X7DATA.
+The memory page could not be drawn.	Hindi maipakita ang pahina ng memory.
+The memory use could not be read.	Hindi mabasa ang gamit ng memory.
+The most it used, in %s	Pinakamaraming gamit, sa %s
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	Nag-crash ang port (signal %d). Log: /share/system/logs/last-game.log
+The port stopped with error %d. Log: /share/system/logs/last-game.log	Huminto ang port na may error %d. Log: /share/system/logs/last-game.log
+The R36S in About	Ang R36S sa pahinang Tungkol
+The setting itself, the emulators and the games stay.	Ang setting mismo, ang mga emulator at ang mga laro ay nananatili.
+The storage page could not be drawn.	Hindi maipakita ang pahina ng imbakan.
+The two PINs did not match	Hindi tugma ang dalawang PIN
+There are no games in your library yet.	Wala pang laro sa iyong library.
+Third party licenses	Mga lisensya ng third party
+This app may not open that folder	Baka hindi mabuksan ng app ang folder na iyon
+This arcade game needs another emulator; see last-game.log.	Ang arcade game na ito ay nangangailangan ng ibang emulator; tingnan ang last-game.log.
+this menu	this menu
+This PC	This PC
+This port needs a newer X7 Game system.	Port: kailangan ng bagong X7 Game system
+This puts these back to what they were when the console was new:	Ibinabalik nito ang mga ito sa dating estado nang bago pa ang console:
+Thump	Thump
+Time	Oras
+Time & date	Oras at petsa
+Time in standby	Oras sa standby
+Time on battery	Oras sa baterya
+Time set	Naitakda ang oras
+Time's up	Tapos na ang oras
+To leave child mode, press SELECT on the Games page and enter your PIN.	Para umalis sa mode ng bata, pindutin ang SELECT sa pahina ng mga laro at ilagay ang PIN.
+TOGGLE	I-TOGGLE
+Too many games to list in %s	Masyadong maraming laro para mailista sa %s
+Too short (at least %d)	Masyadong maikli (hindi bababa sa %d)
+Transparent black	Transparent na itim
+Transparent blue	Transparent na asul
+Transparent green	Transparent na berde
+Transparent orange	Transparent na kahel
+Transparent purple	Transparent na lila
+Transparent red	Transparent na pula
+Triangle	Triangle
+tries left: %d	natitirang pagsubok: %d
+Try again in %d:%02d	Subukan muli sa %d:%02d
+Turn off developer options	Patayin ang mga opsyon ng developer
+Turn on	Buksan
+Turn on child mode?	Buksan ang mode ng bata?
+Turns the console off	Nagpapatay ng console
+Twang	Twang
+TYPE	TYPE
+Type	I-type
+Type a name	Mag-type ng pangalan
+UI sounds	Mga tunog ng UI
+unknown	hindi alam
+Unplugged	Hindi naka-plug
+Up time	Oras ng operasyon
+USB debug shell	USB debug shell
+Use standby	Gamitin ang standby
+Video	Video
+VIEW	TINGNAN
+View power management	Tingnan ang power management
+Visible	Nakikita
+Warn before the battery runs out	Babala bago mauubos ang baterya
+Which systems have them	Aling mga system ang mayroon nito
+White	Puti
+Wind-down	Wind-down
+X7 Game	X7 Game
+X7 Game menus	Mga menu ng X7 Game
+X7 Game version	Bersyon ng X7 Game
+X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Ang sariling file ng X7 Game: ang mga setting, configuration ng emulator, log at cache sa X7DATA/system, at ang espasyong pinananatili ng file system ng card. Para palayain ang espasyo dito, gamitin ang "I-clear ang cache" sa mga opsyon ng pahina ng Imbakan (X).
+X7DATA (SD card)	X7DATA (SD card)
+X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	Hindi maayos na natapos ang X7DATA (ang iyong mga laro at save) noong huling beses, halimbawa dahil naubos ang baterya o nag-hang ang console. Maaaring nasira ito, at baka hindi na mag-save ang mga laro.
+X7DATA free	Libre sa X7DATA
+X7DATA is almost full: games may not save.	Halos puno na ang X7DATA: baka hindi mag-save ang mga laro.
+X7DATA is read-only: games will not save. Check the card on a PC.	Read-only ang X7DATA: hindi mag-save ang mga laro. Suriin ang card sa PC.
+X7DATA still has problems: check the card on a PC.	May problema pa rin ang X7DATA: suriin ang card sa PC.
+X7DATA total	Kabuuan ng X7DATA
+X7DATA used	Ginamit sa X7DATA
+Year	Taon
+Yellow	Dilaw
+Yes	Oo
+You are now %d steps away from being a developer	%d na hakbang na lang ang layo mo sa pagiging developer | %d na hakbang ang layo mo sa pagiging developer

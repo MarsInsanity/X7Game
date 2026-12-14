@@ -162,7 +162,7 @@ install-sdk: libx7ui.a
 	install -D -m 0644 x7ui.h $(DESTDIR)$(PREFIX)/include/x7ui.h
 	install -D -m 0644 $(X7_LICENSE) $(X7UI_LICENSES)/GPL-3.0.txt
 	for f in OFL-Roboto.txt OFL-NotoSansSC.txt OFL-NotoSansJP.txt \
-		 OFL-NotoSansArabic.txt; do \
+		 OFL-NotoSansArabic.txt OFL-NotoSansThai.txt; do \
 		install -D -m 0644 $$f $(X7UI_LICENSES)/$$f; \
 	done
 

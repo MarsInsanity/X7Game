@@ -225,6 +225,7 @@ suite_bg frontend/pages bash "$HERE/frontend/pages.sh"
 suite_bg frontend/builds bash "$HERE/frontend/builds.sh"
 suite_bg x7ui bash "$HERE/x7ui/run-tests.sh"
 suite_bg arabic bash "$HERE/arabic/run-tests.sh"
+suite_bg thai bash "$HERE/thai/run-tests.sh"
 suite_bg i18n i18n
 suite_bg hints bash "$HERE/hints/run-tests.sh"
 # the emulators' patches on their pinned sources (needs the archives)

@@ -552,7 +552,7 @@ static const struct x7_glyph *find_glyph(const struct x7_font *f, int cp,
 	return NULL;
 }
 
-/* the same, '?' when no table has it */
+/* The same, '?' when no table has it */
 static const struct x7_glyph *glyph_of(const struct x7_font *f, int cp,
 				       struct x7_glyph *buf,
 				       const uint8_t **alpha)
@@ -568,6 +568,37 @@ static const struct x7_glyph *glyph_of(const struct x7_font *f, int cp,
 		f = &x7_roboto48;
 	*alpha = f->alpha;
 	return &f->glyphs['?' - f->first];
+}
+
+/* The glyph of cp as the text draws it after prev (whose glyph was
+ * raised): a Thai tone over an upper mark (U+0E31, U+0E34..U+0E37,
+ * U+0E47) or over another raised mark takes the copy the table holds
+ * lifted above it (cjkfont.h), so two marks of one syllable stack; a
+ * mark straight over a consonant keeps the normal one. Advances are the
+ * same (the mark's zero), so measuring does not change. *raised says
+ * which copy it is, for the next character. */
+static const struct x7_glyph *stacked_glyph(const struct x7_font *f, int cp,
+					    int prev, int prev_raised,
+					    struct x7_glyph *buf,
+					    const uint8_t **alpha,
+					    int *raised)
+{
+	struct cjk_glyph cg;
+
+	*raised = cjk_thai_raised(cp) &&
+		  (cjk_thai_upper(prev) || prev_raised);
+	if (*raised && cjk_glyph_raised(f->size, cp, &cg)) {
+		buf->off = cg.off;
+		buf->w = (uint8_t)cg.w;
+		buf->h = (uint8_t)cg.h;
+		buf->xoff = (int8_t)cg.xoff;
+		buf->yoff = (int8_t)cg.yoff;
+		buf->adv = (uint16_t)cg.adv;
+		*alpha = cg.alpha;
+		return buf;
+	}
+	*raised = 0;
+	return glyph_of(f, cp, buf, alpha);
 }
 
 /* ------------------------------------------------- right-to-left text */
@@ -804,6 +835,7 @@ static void complex_text(const struct x7_font *f, int x, int top,
 	struct ts_char ch[TS_MAX];
 	uint16_t order[TS_MAX];
 	int n = shape_line(utf8, ch), pen = x * 64, i;
+	int prev = 0, prev_raised = 0;
 
 	ts_reorder(ch, n, order);	/* mirrors as drawn() says */
 	for (i = 0; i < n; i++) {
@@ -814,9 +846,11 @@ static void complex_text(const struct x7_font *f, int x, int top,
 
 		if (!t->cp)
 			continue;
-		g = glyph_of(f, (int)t->cp, &buf, &alpha);
+		g = stacked_glyph(f, (int)t->cp, prev, prev_raised, &buf,
+				  &alpha, &prev_raised);
 		put_glyph(f, g, alpha, pen, top, c);
 		pen += (int)g->adv;
+		prev = (int)t->cp;
 	}
 	DRAWN(pen - x * 64);
 }
@@ -836,6 +870,7 @@ void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 	const struct x7_font *f = font_for(size);
 	const char *s = utf8;
 	int pen = x * 64;	/* x may be left of the screen */
+	int prev = 0, prev_raised = 0;
 
 	if (!line_in_clip(top, size)) {
 		DRAWN(0);
@@ -849,11 +884,14 @@ void gfx_text(int x, int top, int size, uint16_t c, const char *utf8)
 	while (*s) {
 		struct x7_glyph buf;
 		const uint8_t *alpha;
-		const struct x7_glyph *g = glyph_of(f, utf8_next(&s), &buf,
-						    &alpha);
+		int cp = utf8_next(&s);
+		const struct x7_glyph *g = stacked_glyph(f, cp, prev,
+							 prev_raised, &buf,
+							 &alpha, &prev_raised);
 
 		put_glyph(f, g, alpha, pen, top, c);
 		pen += (int)g->adv;
+		prev = cp;
 	}
 	DRAWN(pen - x * 64);
 	DL_TEXT(x, top, gfx_text_drawn_width(), size, utf8);

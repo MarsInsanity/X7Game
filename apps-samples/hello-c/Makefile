@@ -27,7 +27,8 @@ dist: bin/hello-c
 	cp main.c Makefile dist/hello-c/source/
 	cp $(LICENSES)/GPL-3.0.txt $(LICENSES)/OFL-Roboto.txt \
 		$(LICENSES)/OFL-NotoSansSC.txt $(LICENSES)/OFL-NotoSansJP.txt \
-		$(LICENSES)/OFL-NotoSansArabic.txt dist/hello-c/LICENSES/
+		$(LICENSES)/OFL-NotoSansArabic.txt \
+		$(LICENSES)/OFL-NotoSansThai.txt dist/hello-c/LICENSES/
 
 clean:
 	rm -rf bin dist
