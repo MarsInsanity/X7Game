@@ -87,6 +87,7 @@ AM	ص
 AM/PM	ص/م
 An emulator is running: RetroArch settings not reset	يعمل محاك: لم تتم إعادة ضبط إعدادات RetroArch
 App	تطبيق
+App permissions	أذونات التطبيق
 Applications	التطبيقات
 Apps	التطبيقات
 Architecture	البنية
@@ -330,6 +331,7 @@ Jack	مقبس
 Jump	قفز
 KB	ك.ب
 KEEP	إبقاء
+Keep %s of app data.	الاحتفاظ ببيانات التطبيق (%s).
 Kernel	النواة
 Kernel version	إصدار النواة
 Key	زر
@@ -708,7 +710,6 @@ Saved to slot %d	تم الحفظ في الخانة %d
 Access	الوصول
 All of this app's saved data goes. The app itself stays. This cannot be undone.	ستُحذف كل بيانات هذا التطبيق المحفوظة. يبقى التطبيق نفسه. لا يمكن التراجع عن ذلك.
 Allow	السماح
-Also delete its data	حذف بياناته أيضًا
 App size	حجم التطبيق
 App uninstalled	تم إلغاء تثبيت التطبيق
 Built-in and card apps	التطبيقات المدمجة وتطبيقات البطاقة
@@ -739,10 +740,8 @@ Photos and screenshots	الصور ولقطات الشاشة
 Play sound	تشغيل الصوت
 Read and write	القراءة والكتابة
 Read only	قراءة فقط
-Running	قيد التشغيل
 Saves and save states	المحفوظات وحالات الحفظ
 Show in child mode	إظهار في وضع الأطفال
-Stop the app first	أوقف التطبيق أولًا
 Storage & cache	التخزين والذاكرة المؤقتة
 The rest of the card	بقية البطاقة
 Uninstall	إلغاء التثبيت

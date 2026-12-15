@@ -17,6 +17,10 @@ firmware with a lightweight but modern **Linux 7.2** based OS.
 
 **Demonstration video:** <https://youtube.com/shorts/pt9wuKSl7C8>
 
+**Game artwork: [x7-scraper](https://github.com/X7-Game/x7-scraper/releases).**
+The separate scraper fills in game names and box art for your ROMs. It is
+still in development; releases and status are on its releases page.
+
 When you buy an R36S nowadays, you have a high likelihood of getting a dud that
 can barely even run PS1. These are known as the SF3000/GB350 clones of the R36S,
 and they've become a widespread problem amongst new R36S buyers. Usually you
@@ -81,8 +85,9 @@ the most.
    Sound in ports isn't supported yet.
 4. **RecalBox layout and gamelist.xml.** The ROM folders have RecalBox's
    names, and `gamelist.xml` files are read for game names, star ratings,
-   years, genres, descriptions and more. Game pictures come from the X7 Game
-   scraper app (coming soon), not from the gamelist's image paths.
+   years, genres, descriptions and more. Game pictures come from the separate
+   [x7-scraper](https://github.com/X7-Game/x7-scraper/releases) (in development),
+   not from the gamelist's image paths.
 5. **Easy updating.** Just drag a `.x7update` file into the **X7DATA** drive
    and switch on. Your games, saves and settings stay untouched. The update
    goes onto a second system partition, so a power cut mid-update can't break

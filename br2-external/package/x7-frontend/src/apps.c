@@ -30,6 +30,7 @@
 #include "app.h"
 #include "appicon.h"
 #include "appperm.h"
+#include "appstore.h"
 #include "apps.h"
 #include "bugrep.h"
 #include "dialog.h"
@@ -47,6 +48,7 @@
 #include "ripple.h"
 #include "security.h"
 #include "sysconf.h"
+#include "sysinfo.h"
 #include "ui.h"
 
 #define APPS_DIR	"/usr/share/x7game/apps"
@@ -940,7 +942,11 @@ int apps_tick(double dt)
 #define PX		90
 #define PW		460
 
-enum { P_OPEN, P_RESET };
+enum { P_OPEN, P_RESET, P_UNINSTALL };
+
+static const char *const panel_names[] = {
+	N_("Open"), N_("Reset RetroArch settings"), N_("Uninstall")
+};
 
 static int panel_rows(int *rows)
 {
@@ -948,6 +954,9 @@ static int panel_rows(int *rows)
 	int n = 0;
 
 	rows[n++] = P_OPEN;
+	/* a card app can be removed from the card, like Settings > Apps */
+	if (!apps_id(focus, id, sizeof(id)) && apps[focus].user)
+		rows[n++] = P_UNINSTALL;
 	/* the reset is RetroArch's own: by the app's id, as the Security
 	 * page and the launch know it */
 	if (!apps_id(focus, id, sizeof(id)) && !strcmp(id, "retroarch"))
@@ -955,19 +964,36 @@ static int panel_rows(int *rows)
 	return n;
 }
 
-/* The app's options and the RetroArch reset confirmation are Android
- * dialogs (dialog.h), made again from the state for every draw and key.
- * psel is the focus: a row of the options, or a button of the confirmation
- * (0 CANCEL, the negative one; 1 RESET) */
+/* The app's options and its confirmations are Android dialogs (dialog.h),
+ * made again from the state for every draw and key. psel is the focus: a
+ * row of the options, or a button of the confirmation (0 CANCEL, the
+ * negative one; 1 the action). confirm_on: 0 none, 1 reset, 2 uninstall. */
 static long long panel_t0;
+static int un_keep;			/* 0 unchecked: the data goes with the app */
+static char un_id[32];			/* the tile's id, before apps_init() */
+static char un_title[200];		/* the dialog keeps the pointer */
+static char un_size[48];		/* the data folder's formatted size */
+static char un_keep_text[96];		/* the checkbox's text, also kept by dlg */
+
+/* the Uninstall confirmation names the data folder's size: one bounded
+ * walk when the dialog opens, not one on every draw or key. The same safe
+ * walker the Settings page uses counts allocated bytes without links. */
+static void un_size_get(void)
+{
+	struct appsize sz;
+	int i;
+
+	memset(&sz, 0, sizeof(sz));
+	for (i = 0; i < 16 && !appsize_step(un_id, &sz, 5); i++)
+		;
+	sysinfo_size(un_size, sizeof(un_size), sz.data);
+}
 
 static void panel_dlg(struct dlg *d)
 {
-	static const char *const names[] = { N_("Open"),
-					     N_("Reset RetroArch settings") };
-	int rows[2], n = panel_rows(rows), i;
+	int rows[3], n = panel_rows(rows), i;
 
-	if (confirm_on) {
+	if (confirm_on == 1) {
 		dlg_begin(d, T("Reset RetroArch settings?"),
 			  T("RetroArch's settings go back to the ones the "
 			    "console came with: the controls, the hotkeys, "
@@ -976,10 +1002,17 @@ static void panel_dlg(struct dlg *d)
 			    "are not touched."), DLG_DESTRUCTIVE);
 		dlg_button(d, T("Cancel"));
 		dlg_button(d, T("Reset RetroArch settings"));
+	} else if (confirm_on == 2) {
+		snprintf(un_keep_text, sizeof(un_keep_text),
+			 T("Keep %s of app data."), un_size);
+		dlg_begin(d, un_title, NULL, DLG_DESTRUCTIVE);
+		dlg_check(d, un_keep_text, NULL, &un_keep);
+		dlg_button(d, T("Cancel"));
+		dlg_button(d, T("Uninstall"));
 	} else {
 		dlg_begin(d, apps[focus].name, NULL, 0);
 		for (i = 0; i < n; i++)
-			dlg_row(d, T(names[rows[i]]), NULL, 0);
+			dlg_row(d, T(panel_names[rows[i]]), NULL, 0);
 	}
 	d->t0 = panel_t0;
 	dlg_focus(d, psel);
@@ -1064,6 +1097,36 @@ static void do_reset(void)
 	}
 }
 
+/* the same safe delete and rescan as Settings > Apps' Uninstall: the card
+ * folder, the optional data folder and the perms file, then the tile goes
+ * away in this run (apps_vis_changed() also puts the focus back on a tile) */
+static void do_uninstall(void)
+{
+	char appdir[600], datadir[600], rel[600], perms[700];
+	unsigned long long freed = 0;
+	int ok = 1;
+
+	appstore_dir(appdir, sizeof(appdir), un_id, 0);
+	appstore_dir(datadir, sizeof(datadir), un_id, 1);
+	if (!appdir[0] || rm_tree(appdir, &freed))
+		ok = 0;
+	if (ok && !un_keep && datadir[0])
+		rm_tree(datadir, &freed);
+	if (ok) {
+		path_of(rel, sizeof(rel), PERMS_DIR);
+		/* i18n: no */
+		snprintf(perms, sizeof(perms), "%s/%.31s.perms", rel, un_id);
+		unlink(perms);
+		apps_init();
+		apps_vis_changed();
+	}
+	set_toast(ok ? T("App uninstalled") : T("Could not uninstall the app"));
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: apps uninstall %s data=%d ok=%d\n", un_id,
+		!un_keep, ok);
+#endif
+}
+
 /* the app as the launcher and child mode's rules name it: the one id
  * (app_id()), never the display name */
 static void launch_focused(void)
@@ -1078,7 +1141,7 @@ static void launch_focused(void)
 
 static int panel_key(int k)
 {
-	int rows[2], n = panel_rows(rows);
+	int rows[3], n = panel_rows(rows);
 	struct dlg d;
 
 	panel_dlg(&d);
@@ -1110,7 +1173,10 @@ static int panel_key(int k)
 		}
 		break;
 	case DLG_PRESS:			/* a button of the confirmation */
-		if (d.pick == 1) {
+		if (d.pick == 1 && confirm_on == 2) {
+			do_uninstall();
+			confirm_on = panel_on = 0;
+		} else if (d.pick == 1) {
 			confirm_on = panel_on = 0;
 			do_reset();
 		} else {
@@ -1118,6 +1184,11 @@ static int panel_key(int k)
 			psel = 1;
 			panel_t0 = now_ms();
 		}
+		break;
+	case DLG_CHECK:		/* A on the Uninstall checkbox: dlg_key()
+				 * already flipped un_keep through its pointer */
+		psel = d.pick;
+		panel_t0 = now_ms();	/* refill without the open animation */
 		break;
 	case DLG_SELECT:		/* a row of the options */
 		psel = d.pick;
@@ -1127,6 +1198,16 @@ static int panel_key(int k)
 		} else if (rows[d.pick] == P_RESET) {
 			confirm_on = 1;
 			psel = 0;	/* Cancel first */
+			panel_t0 = now_ms();
+		} else if (rows[d.pick] == P_UNINSTALL) {
+			apps_id(focus, un_id, sizeof(un_id));
+			/* i18n: no - the name is the app's own */
+			snprintf(un_title, sizeof(un_title), T("Uninstall %s?"),
+				 apps_name(focus));
+			un_keep = 0;		/* unchecked deletes the data */
+			un_size_get();
+			confirm_on = 2;
+			psel = 0;	/* the checkbox first */
 			panel_t0 = now_ms();
 		}
 		break;
@@ -1189,6 +1270,18 @@ int apps_key(int k)
 		confirm_on = 0;
 		psel = 0;
 		panel_t0 = now_ms();
+#ifdef X7_HEADLESS
+		{
+			int rows[3], n = panel_rows(rows), i;
+			char id[32];
+
+			apps_id(focus, id, sizeof(id));
+			fprintf(stderr, "x7fe: app options %s:", id);
+			for (i = 0; i < n; i++)
+				fprintf(stderr, " [%s]", T(panel_names[rows[i]]));
+			fprintf(stderr, "\n");
+		}
+#endif
 		ui_seq++;
 		return 1;
 	case K_Y:

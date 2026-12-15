@@ -635,6 +635,22 @@ run2 apreset4 "R1,w600,X,w200,D,A,w200,R,A,w400,sAP-L-reset-refused,q" X7FE_FAKE
 fresh; ap_tree
 run2 apcancel "R1,w600,X,w200,D,A,w200,A,w400,sAP-L-reset-cancelled,q" X7FE_FAKE_RESET='printf x >"'$PGROOT'/run/reset-args"; exit 0'
 test -e "$PGROOT/run/reset-args" && echo ran >"$LOG/apcancel.ran" || echo not >"$LOG/apcancel.ran"
+# AP-U: the Apps tab's options uninstalls a card app: tile and files go in
+# the same run. A built-in's options have no Uninstall row.
+fresh; ap_tree; ap_user_tree
+mkdir -p "$PGROOT/share/appdata/hello"
+printf 'data\n' >"$PGROOT/share/appdata/hello/save"
+run2 apuninst "R1,w600,D,w200,D,w200,R,w200,R,w200,R,w200,sAP-U-grid,X,w300,sAP-U-options,D,A,w300,sAP-U-confirm,D,R,A,w1500,sAP-U-done,q"
+for n in app perms data; do
+	case $n in
+	app) p="$PGROOT/share/apps/hello" ;;
+	perms) p="$PGROOT/boot/x7game/apps/hello.perms" ;;
+	data) p="$PGROOT/share/appdata/hello" ;;
+	esac
+	test -e "$p" && echo present >"$LOG/apuninst.$n" || echo gone >"$LOG/apuninst.$n"
+done
+fresh; ap_tree
+run2 apbuiltin "R1,w600,X,w300,sAP-U-builtin-options,q"
 # the in-game menu while an app runs: Continue and Exit App only
 fn_tree
 printf 'retroarch\n' >"$PGROOT/run/x7-emu.app"
@@ -882,7 +898,7 @@ mkdir -p "$PGROOT/proc/$se21box"
 printf 'sleeper\n' >"$PGROOT/proc/$se21box/comm"
 printf '/share/apps/hello/run.sh\n' >"$PGROOT/proc/$se21box/cmdline"
 printf '%s\n' "$se21box" >"$PGROOT/run/x7-app.pid"
-run2 se21on "$SE_NAV,A,w300,D,D,D,A,w300,D,A,w300,sSE21-stopped,q" \
+run2 se21on "$SE_NAV,A,w300,D,D,D,A,w300,R,A,w300,sSE21-stopped,q" \
 	X7FE_PROC="$PGROOT/proc"
 test -e "$PGROOT/run/x7-app.pid" && echo present >"$LOG/se21.pidfile" || \
 	echo gone >"$LOG/se21.pidfile"
@@ -892,13 +908,14 @@ kill -TERM -- -"$se21box" 2>/dev/null
 fresh; ap_apps_page_tree
 run2 se22 "$SE_NAV,A,w300,A,w600,sSE22-builtin,q"
 
-# C23: Show in child mode states the rule and lands in Security > Apps
+# C23: Show in child mode is a settings toggle now; A flips the rule
 fresh; ap_apps_page_tree
-run2 se23 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,D,D,A,w600,sSE23-child,q"
+run2 se23 "$SE_NAV,A,w300,D,D,D,A,w300,D,w200,D,w200,D,w200,A,w600,sSE23-child,q" \
+	X7FE_SEC_DIR="$PGROOT/boot/x7game"
 
 # C24: Permissions opens B's page; the Apps-tab prompt agrees on the rows
 fresh; ap_apps_page_tree
-run2 se24 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,A,w600,sSE24-perms,q"
+run2 se24 "$SE_NAV,A,w300,D,D,D,A,w300,D,A,w600,sSE24-perms,q"
 fresh; ap_perm_tree
 run2 se24prompt 'R1,w600,Y,w400,U,w300,A,w300,sSE24-prompt,q' \
 	X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
@@ -937,7 +954,7 @@ printf 'save' >"$PGROOT/share/appdata/hello/save.dat"
 printf 'save' >"$PGROOT/share/appdata/hello/sub/nested"
 printf 'marker' >"$PGROOT/boot/st26-marker"
 ln -s "$PGROOT/boot" "$PGROOT/share/appdata/hello/link"
-run2 st26 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,A,w100,R,w100,sST26-confirm,A,w1000,sST26-cleared,q"
+run2 st26 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,A,w100,R,w100,sST26-confirm,A,w1000,sST26-cleared,q"
 for what in 'dir:-d' 'link:-L' 'save:-e' 'nested:-e' 'boot:-e' 'app:-e'; do
 	n=${what%%:*}; t=${what#*:}
 	case $n in
@@ -957,17 +974,29 @@ for what in 'dir:-d' 'link:-L' 'save:-e' 'nested:-e' 'boot:-e' 'app:-e'; do
 	fi >"$LOG/st26.$n"
 done
 
-# D27: Uninstall with "Also delete its data" ticked: the app folder, its
-# .perms and (tick) the data folder go; the Apps tab rescans in one run
+# D27: Uninstall's "Keep <size> of app data." checkbox is unchecked: the
+# app folder, its .perms and the data folder all go; the Apps tab rescans
 fresh; ap_apps_page_tree
 mkdir -p "$PGROOT/share/appdata/hello"
 printf 'save' >"$PGROOT/share/appdata/hello/save.dat"
-run2 st27 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,D,A,w300,sST27-confirm,A,D,R,A,w1000,sST27-done,L1,w500,sST27-tab,q"
-for what in 'app:$PGROOT/share/apps/hello' \
-	    'perms:$PGROOT/boot/x7game/apps/hello.perms' \
-	    'data:$PGROOT/share/appdata/hello/save.dat'; do
+run2 st27 "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,D,A,w300,sST27-confirm,D,R,A,w1000,sST27-done,L1,w500,sST27-tab,q"
+for what in "app:$PGROOT/share/apps/hello" \
+	    "perms:$PGROOT/boot/x7game/apps/hello.perms" \
+	    "data:$PGROOT/share/appdata/hello/save.dat"; do
 	n=${what%%:*}; p=${what#*:}
 	if [ -e "$p" ]; then st_mark "st27.$n" kept; else st_mark "st27.$n" gone; fi
+done
+# D27b: A on the checkbox ticks it: the app and its .perms go, the data
+# folder stays. The tick is a real checkbox, not an On/Off text row.
+fresh; ap_apps_page_tree
+mkdir -p "$PGROOT/share/appdata/hello"
+printf 'save' >"$PGROOT/share/appdata/hello/save.dat"
+run2 st27keep "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,D,A,w300,sST27keep-confirm,A,w300,sST27keep-checked,D,R,A,w1000,sST27keep-done,q"
+for what in "app:$PGROOT/share/apps/hello" \
+	    "perms:$PGROOT/boot/x7game/apps/hello.perms" \
+	    "data:$PGROOT/share/appdata/hello/save.dat"; do
+	n=${what%%:*}; p=${what#*:}
+	if [ -e "$p" ]; then st_mark "st27keep.$n" kept; else st_mark "st27keep.$n" gone; fi
 done
 # Cancel leaves everything alone
 fresh; ap_apps_page_tree
@@ -985,7 +1014,7 @@ mkdir -p "$PGROOT/keepdata"
 printf 'save' >"$PGROOT/keepdata/save.dat"
 mkdir -p "$PGROOT/share/appdata"
 ln -s "$PGROOT/keepdata" "$PGROOT/share/appdata/hello"
-run2 st28link "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,A,R,A,w1000,sST28link-refused,q"
+run2 st28link "$SE_NAV,A,w300,D,D,D,A,w300,D,D,A,R,A,w1000,sST28link-refused,q"
 if [ -L "$PGROOT/share/appdata/hello" ]; then
 	st_mark st28link.link kept
 else
@@ -1002,7 +1031,7 @@ mkdir -p "$PGROOT/other-appdata/hello"
 printf 'save' >"$PGROOT/other-appdata/hello/save.dat"
 rm -rf "$PGROOT/share/appdata"
 ln -s "$PGROOT/other-appdata" "$PGROOT/share/appdata"
-run2 st28dev "$SE_NAV,A,w300,D,D,D,A,w300,D,D,D,A,R,A,w1000,sST28dev-refused,q"
+run2 st28dev "$SE_NAV,A,w300,D,D,D,A,w300,D,D,A,R,A,w1000,sST28dev-refused,q"
 if [ -e "$PGROOT/other-appdata/hello/save.dat" ]; then
 	st_mark st28dev.target kept
 else
@@ -1024,7 +1053,7 @@ mkdir -p "$PGROOT/proc/$st29box"
 printf 'sleeper\n' >"$PGROOT/proc/$st29box/comm"
 printf '/share/apps/hello/run.sh\n' >"$PGROOT/proc/$st29box/cmdline"
 printf '%s\n' "$st29box" >"$PGROOT/run/x7-app.pid"
-run2 st29 "$SE_NAV,A,w300,D,D,D,A,w300,D,A,w1000,sST29-stopped,q" \
+run2 st29 "$SE_NAV,A,w300,D,D,D,A,w300,R,A,w1000,sST29-stopped,q" \
 	X7FE_PROC="$PGROOT/proc"
 # the box ignored TERM and loops for ever: only the frontend's SIGKILL
 # can have ended it. A zombie still answers kill -0, so count it gone.

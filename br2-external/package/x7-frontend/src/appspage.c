@@ -22,6 +22,7 @@
 #include "games.h"		/* path_of() */
 #include "gfx.h"
 #include "i18n.h"
+#include "icons.h"
 #include "launch.h"
 #include "main.h"		/* now_ms() */
 #include "mirror.h"
@@ -35,23 +36,51 @@
 
 #define SCREEN_W	640
 #define PAD		20
-#define ROW_H		68	/* a wlist row with a subtitle (wlist.c) */
+#define APP_ROW_H	84	/* the Settings > Apps list: every row, built-in
+				 * or card app, has the same height */
 #define A_BASE		100	/* list rows: A_BASE + the apps[] index */
-#define HEAD_H		150	/* the app page's wl_hero() */
+#define HEAD_H		120	/* the app page's hero: icon, name and sub;
+				 * a Description adds 20 px per line, up to 2 */
+#define HEAD_LINE_H	20
+#define HEAD_DESC_MAX	2
+#define HEAD_DESC_W	560	/* the width a description line is broken at,
+				 * centred on the hero's axis (x 320) */
 #define CHIP_W		40	/* the ROOT chip's box (appicon.c) */
+#define CHIP_H		16	/* the ROOT chip's height (appicon.c) */
+#define ICON_SZ		48	/* the list row's icon square */
+#define TEXT_X		(PAD + ICON_SZ + 16) /* the text starts past the icon */
+#define GAP		12	/* between the size and the ROOT chip */
+#define ACT_H		104	/* the app page's action strip: 24 px outline
+				 * icons with 24 px above and a label below.
+				 * Its cells share the content width as one
+				 * band: n of them, (640 - 2 * PAD) / n each,
+				 * so three sit at 120/320/520 and two at
+				 * 170/470, the band's ends on the page's
+				 * margin, where the divider's ends are */
+#define ACT_ICON_TOP	24	/* top of the 24 px icons inside the band */
+#define ACT_LABEL_TOP	52	/* the labels sit just under the icons, with
+				 * the rest of the band as air above and below */
 
-enum { A_OPEN = 1, A_STOP, A_PERMS, A_STORAGE, A_UNINSTALL, A_CHILD };
+/* the action cells keep their old ids in the headless page trace; the
+ * focusable strip itself has one id of its own */
+enum { A_OPEN = 1, A_STOP, A_PERMS, A_STORAGE, A_UNINSTALL, A_CHILD,
+       A_ACTIONS };
+static int actions_pos;	/* survives a refill between Left/Right and A */
+
+/* the strip's cells: a built-in has no Uninstall, so it shows only the
+ * first two. The order is Open, Force stop, Uninstall. */
+#ifdef X7_HEADLESS
+static const int act_id[] = { A_OPEN, A_STOP, A_UNINSTALL };
+#endif
+static const char *const act_label[] = {
+	N_("Open"), N_("Force stop"), N_("Uninstall")
+};
 
 /* nav_push() takes no context: A on a list row remembers the app, and
  * the app page reads the same id through these */
 static int page_index = -1;
 static char page_id[32];
 static char page_desc[400];
-
-/* the child-mode link finishes when pd_app's leave() runs inside the first
- * nav_pop() (state is still ST_PAGE there): pop the list too, then push
- * Security and its Apps list. nav_push() ends the slide a nav_pop began. */
-static int child_link;
 
 /* --------------------------------------------------------- the sizes (D) */
 
@@ -130,64 +159,127 @@ static void app_sub(char *dst, size_t n, int i)
 		dst[0] = 0;
 }
 
-/* the app's place in child mode, in the Security page's own words
- * (secpage.c:510-517) */
-static const char *child_state(const char *id)
-{
-	if (sec_app_never_child(id))
-		return T("Not available in child mode");
-	if (sec_app_rule(id))
-		return T("Allowed");
-	return T("Hidden");
-}
-
 /* ------------------------------------------- the two drawings the page owns */
 
+/* the height of a capital at a text size (Roboto's 1456/2048, as in
+ * batpage.c): text is centred by its capitals, not by its line box */
+static int cap_h(int size)
+{
+	return (size * 1456 + 1024) / 2048;
+}
+
+/* the top of text whose capitals are centred on cy */
+static int cap_top(int cy, int size)
+{
+	return cy + cap_h(size) / 2 - gfx_text_ascent(size);
+}
+
 /* wlist's per-row draw hook (wlist.c's draw_row()): focus, keys, scroll and
- * clipping stay the list's; these are the row's pixels. */
+ * clipping stay the list's; these are the row's pixels. The row tells us
+ * its real height in r->h: one box of that height, content centred in it. */
 static void apps_row_draw(const struct wrow *r, int y, int sel)
 {
 	uint16_t ink = sel ? C_ACCENT : C_INK;
 	uint16_t subc = sel ? C_ACCENT : C_INK2;
-	uint16_t sizec = sel ? C_ACCENT : C_INK3;
-	int ix = rtl_x(PAD, 32);
+	uint16_t sizec = sel ? C_ACCENT : C_INK2;
+	int h = r->h > 0 ? r->h : APP_ROW_H;
+	int cy = y + h / 2;
+	int ix = rtl_x(PAD, ICON_SZ);
+	int iy = y + (h - ICON_SZ) / 2;
+	/* the end side reads: size, ROOT chip, then the chevron that says
+	 * the row opens a page (draw_row()'s own place for it: the value
+	 * ends 8 px before the chevron's box) */
+	int chev = icon_width(ICON_CHEVRON, 16);
+	int end = SCREEN_W - PAD - chev - 8;
+	int size_right = end;
+	int root = 0;
 	char fit[128];
 	char first[2];
 	int i = r->id - A_BASE;
+	int drawn = 0;
 
+	/* the ROOT chip gets its own space on the end side: the size ends
+	 * GAP px before it, so they never overlap */
+	if (i >= 0 && (apps_flags(i) & APPF_ROOT_ASK)) {
+		root = 1;
+		size_right -= CHIP_W + GAP;
+	}
+
+	/* one highlight of exactly the row's height */
 	if (sel)
-		gfx_fill(0, y, SCREEN_W, ROW_H, C_SEL);
+		gfx_fill(0, y, SCREEN_W, h, C_SEL);
 
-	/* the icon on its tinted square */
-	gfx_round_rect(ix, y + 6, 32, 32, 6, C_FILL);
-	if (!apps_icon_draw(i, ix, y + 6, 32, C_ONACC)) {
+	/* a 48 px icon on its tinted square, centred in the row: a built-in
+	 * gets a flat outline glyph, not the baked mask's silhouette */
+	gfx_round_rect(ix, iy, ICON_SZ, ICON_SZ, 9, C_FILL);
+	/* rtl: placed - a built-in's glyph is symmetric; its box is the
+	 * caller's mirrored ix */
+	if (i >= 0 && !apps_user(i)) {
+		char id[32];
+
+		if (!apps_id(i, id, sizeof(id)))
+			drawn = app_builtin_glyph_draw(id, ix, iy, ICON_SZ,
+						       C_ONACC);
+	}
+	if (!drawn && !apps_icon_draw(i, ix, iy, ICON_SZ, C_ONACC)) {
 		first[0] = r->title[0] ? r->title[0] : '?';
 		first[1] = 0;
-		/* rtl: placed - the letter sits in the mirrored square */
-		rtl_text_start(PAD + 5, y + 12, 24, C_ONACC, first);
+		/* rtl: placed - the letter is centred in the mirrored
+		 * square by the width it draws, and on its capitals: the
+		 * 34 px size draws with the 25 px table (gfx.c's
+		 * font_for), whose capital is cap_h(25) tall */
+		rtl_text_start_in(ix + (ICON_SZ -
+				  gfx_text_width(34, first)) / 2,
+				  ix, ix + ICON_SZ,
+				  cap_top(iy + ICON_SZ / 2, 25), 34,
+				  C_ONACC, first);
 	}
 
-	/* the name, the "Version · Author" line, the size at the end */
-	gfx_text_fit(fit, sizeof(fit), 16, 320, r->title);
-	rtl_text_start(PAD + 44, y + 7, 16, ink, fit);
-	gfx_text_fit(fit, sizeof(fit), 12, 320, r->sub);
-	rtl_text_start(PAD + 44, y + 32, 12, subc, fit);
-	rtl_text_end(SCREEN_W - PAD, y + 33, 12, sizec, r->value);
+	/* the name and the "Version · Author" line: the pair is centred as
+	 * a block (6 px between the capitals), or the 20 px title alone
+	 * when there is no subtitle */
+	{
+		int block = cap_h(20) + 6 + cap_h(14);
+		int top = cy - block / 2;
+		int title_cy = r->sub[0] ? top + cap_h(20) / 2 : cy;
 
-	if (i >= 0 && (apps_flags(i) & APPF_ROOT_ASK)) {
+		gfx_text_fit(fit, sizeof(fit), 20, 340, r->title);
+		rtl_text_start(TEXT_X, cap_top(title_cy, 20), 20, ink, fit);
+		if (r->sub[0]) {
+			gfx_text_fit(fit, sizeof(fit), 14, 340, r->sub);
+			rtl_text_start(TEXT_X,
+				       cap_top(top + cap_h(20) + 6 +
+					       cap_h(14) / 2, 14),
+				       14, subc, fit);
+		}
+	}
+	/* the size at 14 px, centred and clear of the chip */
+	rtl_text_end(size_right, cap_top(cy, 14), 14, sizec, r->value);
+
+	if (root) {
 		/* rtl: placed - the chip's box is mirrored; the word keeps
 		 * its own order (appicon.c) */
-		app_root_chip(rtl_x(SCREEN_W - PAD - CHIP_W, CHIP_W), y + 7);
+		app_root_chip(rtl_x(end - CHIP_W, CHIP_W),
+			      y + (h - CHIP_H) / 2);
 	}
+	/* the chevron WF_CHEVRON promises (wlist.c's draw_row draws it at
+	 * this place for every other row): "on" - it turns round, pointing
+	 * left. rtl: placed - the box is the caller's mirrored end */
+	rtl_icon(ICON_CHEVRON, SCREEN_W - PAD - chev, cy - 8, 16, ink, 1);
 }
 
-/* the app page's header (a wl_hero): icon, name, "Version · Author" and
- * the card app's Description (built-ins have none) */
+/* the app page's header (a wl_hero): the identity is one centred unit —
+ * a 64 px icon box at x 288..352, the name and "Version · Author" at
+ * x 320 — and a Description only when the app has one, in at most two
+ * lines. The hero's height is computed by apps_app_build() from those
+ * lines, so there is no blank band under a one-line description. */
 static void apps_head_draw(const struct wrow *r, int y, int sel)
 {
 	char sub[128], first[2];
+	const char *s = page_desc, *next;
 	int i = page_index;
-	int ix = rtl_x(PAD, 64);
+	int ix = rtl_x(288, 64);
+	int drawn = 0;
 
 	(void)r;
 	(void)sel;
@@ -196,18 +288,120 @@ static void apps_head_draw(const struct wrow *r, int y, int sel)
 	if (i < 0 || i >= apps_count() || !apps_name(i))
 		return;
 	gfx_round_rect(ix, y + 8, 64, 64, 10, C_FILL);
-	if (!apps_icon_draw(i, ix, y + 8, 64, C_ONACC)) {
+	/* rtl: placed - a built-in's glyph is symmetric; its box is the
+	 * caller's mirrored ix */
+	if (!apps_user(i))
+		drawn = app_builtin_glyph_draw(page_id, ix, y + 8, 64,
+					       C_ONACC);
+	if (!drawn && !apps_icon_draw(i, ix, y + 8, 64, C_ONACC)) {
 		first[0] = apps_name(i) ? apps_name(i)[0] : '?';
 		first[1] = 0;
-		/* rtl: placed - the letter sits in the mirrored square */
-		rtl_text_start(rtl_x(PAD + 8, 48), y + 24, 40, C_ONACC, first);
+		/* rtl: placed - the letter is centred in the mirrored
+		 * square by the width it draws, and on its capitals: the
+		 * 34 px size draws with the 25 px table (gfx.c's
+		 * font_for), whose capital is cap_h(25) tall */
+		rtl_text_start_in(ix + (64 - gfx_text_width(34, first)) / 2,
+				  ix, ix + 64,
+				  cap_top(y + 8 + 32, 25), 34,
+				  C_ONACC, first);
 	}
 	app_sub(sub, sizeof(sub), i);
-	rtl_text_start(PAD + 100, y + 12, 20, C_INK, apps_name(i));
-	rtl_text_start(PAD + 100, y + 42, 12, C_INK2, sub);
-	if (page_desc[0])
-		gfx_text_para(rtl_x(PAD, 560), y + 70, 15, 20, 560, C_INK2,
-			      page_desc);
+	/* rtl: centred - 320 is the screen's centre either way */
+	gfx_text_center(320, y + 74, 20, C_INK, apps_name(i));
+	if (sub[0])
+		gfx_text_center(320, y + 98, 12, C_INK2, sub);
+	if (page_desc[0]) {
+		char line[400];
+		int nline = 0;
+
+		/* the hero only reserves room for two lines, so draw no
+		 * more than two even if the manifest has a longer text.
+		 * Each line is centred on the hero's axis: the description
+		 * belongs to the centred identity (icon, name, sub), and
+		 * left-aligned at x 40 it aligned with nothing - neither
+		 * the rows' text column (x 84) nor x 320 */
+		while (*s && nline < HEAD_DESC_MAX) {
+			size_t n = gfx_text_line(15, HEAD_DESC_W, s, &next);
+
+			if (n >= sizeof(line))
+				n = sizeof(line) - 1;
+			memcpy(line, s, n);
+			line[n] = 0;
+			/* rtl: centred - 320 is the screen's centre either
+			 * way, so the lines mirror with the hero */
+			gfx_text_center(320, y + 112 + nline * HEAD_LINE_H,
+					15, C_INK2, line);
+			s = next;
+			nline++;
+		}
+	}
+}
+
+/* the app page's one action band: outline cells, Open, Force stop and
+ * Uninstall (a built-in has no Uninstall and shows two). Focus tint, a
+ * 24 px icon with air above it and a label under it; no small line below
+ * the label. Cells mirror as a strip, their icons are placed shapes. */
+static void apps_actions_draw(const struct wrow *r, int y, int sel)
+{
+	int n = r->max + 1;
+	/* the cells share the content width as one band: (640 - 2 * PAD)
+	 * / n each, so three sit at 120/320/520 (unchanged) and two at
+	 * 170/470 - the band's ends on x 20 / x 620, where the divider
+	 * and the rows below it begin, instead of floating inside them */
+	int cw = (SCREEN_W - 2 * PAD) / n;
+	int cx0 = PAD + cw / 2;
+	int running = app_running();
+	int i;
+
+	/* a refill builds the strip with the last picked cell: remember it
+	 * here too so a size tick between Left/Right and A cannot reset it */
+	actions_pos = r->pos;
+	for (i = 0; i < n; i++) {
+		int cx = cx0 + i * cw;
+		int sx = rtl_px(cx);		/* rtl: placed - each cell mirrors */
+		int dis = i == 1 && !running;	/* Force stop, not running */
+		int on = sel && i == r->pos;
+		/* disabled reads grey against the page; on the focus pill
+		 * C_INK3 is 1.44:1 (theme.c's sel), so the cell is C_INK
+		 * there - never the accent, so it still reads as off */
+		uint16_t ink = dis ? (on ? C_INK : C_INK3)
+			: on ? C_ACCENT : C_INK;
+		int top = y + ACT_ICON_TOP;
+
+		if (on)
+			gfx_round_rect(rtl_x(cx - cw / 2, cw),
+				       y + 8, cw, 84, 10, C_SEL);
+
+		/* rtl: placed - the point arrays are mirrored as shapes */
+		if (i == 0) {			/* an outlined play triangle */
+			float tri[8] = { cx - 9, top, cx - 9, top + 24,
+					 cx + 11, top + 12, cx - 9, top };
+
+			rtl_points(tri, 4);
+			gfx_stroke(tri, 4, 2.5f, ink);
+		} else if (i == 1) {		/* an outlined stop square */
+			float sq[10] = { cx - 9, top + 3, cx + 9, top + 3,
+					 cx + 9, top + 21, cx - 9, top + 21,
+					 cx - 9, top + 3 };
+
+			rtl_points(sq, 5);
+			gfx_stroke(sq, 5, 2.5f, ink);
+		} else {			/* an outlined bin: lid and body */
+			float lid[4] = { cx - 10, top + 3,
+					 cx + 10, top + 3 };
+			float body[10] = { cx - 8, top + 7, cx + 8, top + 7,
+					   cx + 7, top + 23, cx - 7, top + 23,
+					   cx - 8, top + 7 };
+
+			rtl_points(lid, 2);
+			gfx_stroke(lid, 2, 2.0f, ink);
+			rtl_points(body, 5);
+			gfx_stroke(body, 5, 2.0f, ink);
+		}
+
+		gfx_text_center(sx, y + ACT_LABEL_TOP, 16, ink,
+				T(act_label[i]));
+	}
 }
 
 /* ------------------------------------------------------------- the list */
@@ -235,8 +429,12 @@ static void apps_list_build(struct page *p)
 		row = wl_row(l, A_BASE + i, name, sub,
 			     i < APPS_MAX ? list_val[i] : T("Calculating…"),
 			     WF_CHEVRON);
-		if (row)
+		if (row) {
+			/* built-in and card apps share one height: wlist's
+			 * row_h() asks a row with a draw hook for its h */
+			row->h = APP_ROW_H;
 			row->draw = apps_row_draw;
+		}
 #ifdef X7_HEADLESS
 		/* one line per row, on the opening build only: the timer's
 		 * refills would otherwise repeat the same rows many times */
@@ -299,6 +497,8 @@ static void apps_list_act(struct page *p, int ev, int id)
 	if (apps_id(page_index, page_id, sizeof(page_id)) || !page_id[0])
 		return;
 	snprintf(name, sizeof(name), "%s", apps_name(page_index));
+	/* each app opens with the first cell of its action band */
+	actions_pos = 0;
 	/* the breadcrumb is the app's own name, no new string */
 	nav_push(&pd_app, name);
 }
@@ -309,12 +509,16 @@ static void apps_app_build(struct page *p)
 {
 	struct wlist *l = &p->wl;
 	struct wrow *row;
-	int user = apps_user(page_index);
+	int lines, user = apps_user(page_index);
 
+	/* read on demand: a built-in .app has no Description, so its hero
+	 * is the short one below (no reserved blank description block) */
 	page_desc[0] = 0;
-	if (user)
-		ua_conf_get(page_id, "Description", page_desc,
-			    sizeof(page_desc));
+	ua_conf_get(page_id, "Description", page_desc, sizeof(page_desc));
+	lines = page_desc[0] ?
+		gfx_text_nlines(15, HEAD_DESC_W, page_desc) : 0;
+	if (lines > HEAD_DESC_MAX)
+		lines = HEAD_DESC_MAX;
 	if (!p->built) {
 		page_sz_state = 0;
 		page_sz_dirty = 0;
@@ -324,22 +528,19 @@ static void apps_app_build(struct page *p)
 	}
 
 	wl_begin(l, l->view_top);
-	wl_hero(l, HEAD_H, apps_head_draw);
+	wl_hero(l, HEAD_H + HEAD_LINE_H * lines, apps_head_draw);
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: app-running: %s %d\n", page_id, app_running());
 #endif
 
-	row = wl_row(l, A_OPEN, T("Open"), NULL, NULL, WF_CHEVRON);
-	(void)row;
-
-	{
-		int running = app_running();
-		row = wl_row(l, A_STOP, T("Force stop"),
-			     running ? T("Running") : T("Stop the app first"),
-			     NULL, WF_CHEVRON);
-		if (row && !running)
-			row->flags |= WF_DISABLED;
-	}
+	/* one focusable band: Open, Force stop and Uninstall. A built-in
+	 * cannot be uninstalled, so its cell is left out altogether. */
+	row = wl_strip(l, A_ACTIONS, ACT_H, user ? 3 : 2, actions_pos,
+		       apps_actions_draw);
+	/* the title is only the headless page trace's label for the band */
+	snprintf(row->title, sizeof(row->title), "%s", T("Open"));
+	/* the reference's divider: one thin line between actions and settings */
+	wl_spacer(l, 12, 1);
 
 	wl_row(l, A_PERMS, T("Permissions"), NULL, NULL, WF_CHEVRON);
 
@@ -355,14 +556,27 @@ static void apps_app_build(struct page *p)
 		page_sz.app, page_sz.data);
 #endif
 
+	/* the child-mode rule is a setting now, with the Security page's
+	 * own state and helpers; the two built-in emulators keep their
+	 * "never available in child mode" treatment */
+	if (sec_app_never_child(page_id)) {
+		row = wl_toggle(l, A_CHILD, T("Show in child mode"),
+				T("Not available in child mode"), 0);
+		if (row)
+			row->flags |= WF_DISABLED;
+	} else {
+		wl_toggle(l, A_CHILD, T("Show in child mode"), NULL,
+			  sec_app_rule(page_id));
+	}
+
 	if (user)
 		wl_row(l, A_UNINSTALL, T("Uninstall"), NULL, NULL,
 		       WF_CHEVRON);
 	else
 		wl_text(l, T("Part of X7 Game"));
 
-	wl_row(l, A_CHILD, T("Show in child mode"),
-	       child_state(page_id), NULL, WF_CHEVRON);
+	/* Uninstall (or the built-in's "Part of X7 Game" line) is the last
+	 * settings row; the strip's divider stays clear of the first row */
 	wl_end(l);
 #ifdef X7_HEADLESS
 	{
@@ -375,9 +589,19 @@ static void apps_app_build(struct page *p)
 			app_sub(sub, sizeof(sub), page_index);
 			fprintf(stderr, "%s desc=%s\n", sub, page_desc);
 		}
+		/* one line per cell: the label and the greyed state, no
+		 * descriptor; the old ids keep Force stop traceable */
+		for (i = 0; i < (user ? 3 : 2); i++)
+			fprintf(stderr, "x7fe: app-page: %d|%s||%d\n",
+				act_id[i], T(act_label[i]),
+				i == 1 && !app_running() ? 1 : 0);
+		fprintf(stderr, "x7fe: app-child: %s %d\n", page_id,
+			sec_app_rule(page_id));
 		for (i = 0; i < l->n; i++) {
 			const struct wrow *r = &l->rows[i];
 
+			if (r->kind == W_STRIP)
+				continue;
 			fprintf(stderr, "x7fe: app-page: %d|%s|%s|%d\n",
 				r->id, r->title, r->sub,
 				r->flags & WF_DISABLED ? 1 : 0);
@@ -484,21 +708,25 @@ static const struct page_def pd_clear_confirm = {
 	.flags = PF_DIALOG,
 };
 
-/* Uninstall: the same destructive dialog with one row, "Also delete its
- * data". A on the row flips it; the dialog is refilled without an
+/* Uninstall: Android's confirmation — a question and one real checkbox,
+ * "Keep <size> of app data." Unchecked is the default and means the data
+ * goes with the app; ticking it keeps the folder. A flips the box (the
+ * dialog changes its own value), the dialog is refilled without an
  * animation and the focus stays on the row. */
 static struct dlg un_dlg;
-static int un_data;
+static int un_keep;		/* 0 unchecked: delete the data */
 static const struct page_def pd_uninstall;
 static char un_title[200];	/* the dlg keeps the pointer: not a local */
+static char un_keep_text[96];
 
 static void un_fill(int flags)
 {
 	snprintf(un_title, sizeof(un_title), T("Uninstall %s?"),
 		 apps_name(page_index));
+	snprintf(un_keep_text, sizeof(un_keep_text),
+		 T("Keep %s of app data."), page_data);
 	dlg_begin(&un_dlg, un_title, NULL, flags);
-	dlg_row(&un_dlg, T("Also delete its data"),
-		un_data ? T("On") : T("Off"), 0);
+	dlg_check(&un_dlg, un_keep_text, NULL, &un_keep);
 	dlg_button(&un_dlg, T("Cancel"));
 	dlg_button(&un_dlg, T("Uninstall"));
 	dlg_default_focus(&un_dlg);
@@ -506,7 +734,7 @@ static void un_fill(int flags)
 
 static void un_open(void)
 {
-	un_data = 0;
+	un_keep = 0;		/* Android: unchecked deletes the data */
 	un_fill(DLG_DESTRUCTIVE);
 	nav_push(&pd_uninstall, NULL);
 }
@@ -521,7 +749,7 @@ static void un_apply(void)
 	appstore_dir(datadir, sizeof(datadir), page_id, 1);
 	if (!appdir[0] || rm_tree(appdir, &freed))
 		ok = 0;
-	if (ok && un_data && datadir[0])
+	if (ok && !un_keep && datadir[0])
 		rm_tree(datadir, &freed);
 	if (ok) {
 		path_of(rel, sizeof(rel), PERMS_DIR);
@@ -536,7 +764,7 @@ static void un_apply(void)
 	}
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: uninstall %s data=%d ok=%d\n", page_id,
-		un_data, ok);
+		!un_keep, ok);
 #endif
 	set_toast(ok ? T("App uninstalled") : T("Could not uninstall the app"));
 }
@@ -554,8 +782,8 @@ static int un_key(struct page *p, int k)
 	case DLG_CANCEL:
 		nav_pop();
 		return 1;
-	case DLG_SELECT:
-		un_data = !un_data;
+	case DLG_CHECK:
+		/* dlg_key() already flipped un_keep through the pointer */
 		un_fill(DLG_NOANIM);
 		dlg_focus(&un_dlg, 0);
 		return 1;
@@ -588,41 +816,79 @@ static const struct page_def pd_uninstall = {
 	.flags = PF_DIALOG,
 };
 
+/* the three action cells of the band, A/SELECT on the focused one */
+static void act_open(void)
+{
+	/* the same first-start gate as the Apps tab; an app whose manifest
+	 * has not been answered yet asks there. There is no exec accessor yet
+	 * (phase D can add one): a card app is "--userapp <id>", a built-in
+	 * "--app <id>" */
+	if (!appperm_gate(page_id))
+		return;
+	{
+		char exec[96];
+		char idbuf[32];
+
+		/* i18n: no - x7-launch's command tokens */
+		if (apps_user(page_index)) {
+			/* i18n: no */
+			snprintf(exec, sizeof(exec), "--userapp %s", page_id);
+		} else {
+			/* i18n: no */
+			snprintf(exec, sizeof(exec), "--app %s", page_id);
+		}
+		snprintf(idbuf, sizeof(idbuf), "%s", page_id);
+		start_app(exec, idbuf);
+	}
+}
+
+static void act_stop(void)
+{
+	if (app_running()) {
+		app_force_stop();
+		nav_refresh();
+	}
+}
+
+/* the child-mode switch uses the Security page's own rule: A flips the
+ * row, the rule is saved and the Apps tab walks its visible apps again */
+static void child_set(int on)
+{
+	sec_app_set(page_id, on);
+	apps_vis_changed();
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: app child rule %s %d\n", page_id, on);
+#endif
+}
+
 static void apps_app_act(struct page *p, int ev, int id)
 {
-	(void)p;
+	const struct wrow *r;
+
+	if (ev == WL_CHANGED && id == A_CHILD) {
+		r = wl_focused(&p->wl);
+		if (r && !(r->flags & WF_DISABLED))
+			child_set(r->on);
+		return;
+	}
 	if (ev != WL_ACTIVATE)
 		return;
+	if (id == A_ACTIONS) {
+		r = wl_focused(&p->wl);
+		switch (r ? r->pos : 0) {
+		case 0:
+			act_open();
+			break;
+		case 1:
+			act_stop();	/* keeps the not-running check */
+			break;
+		case 2:
+			un_open();
+			break;
+		}
+		return;
+	}
 	switch (id) {
-	case A_OPEN:
-		/* the same first-start gate as the Apps tab; an app whose
-		 * manifest has not been answered yet asks there. There is no
-		 * exec accessor yet (phase D can add one): a card app is
-		 * "--userapp <id>", a built-in "--app <id>" */
-		if (appperm_gate(page_id)) {
-			char exec[96];
-			char idbuf[32];
-
-			/* i18n: no - x7-launch's command tokens */
-			if (apps_user(page_index)) {
-				/* i18n: no */
-				snprintf(exec, sizeof(exec), "--userapp %s",
-					 page_id);
-			} else {
-				/* i18n: no */
-				snprintf(exec, sizeof(exec), "--app %s",
-					 page_id);
-			}
-			snprintf(idbuf, sizeof(idbuf), "%s", page_id);
-			start_app(exec, idbuf);
-		}
-		break;
-	case A_STOP:
-		if (app_running()) {
-			app_force_stop();
-			nav_refresh();
-		}
-		break;
 	case A_PERMS:
 		appperm_page_set(page_id);
 		nav_push(&pd_app_perms, NULL);
@@ -633,29 +899,7 @@ static void apps_app_act(struct page *p, int ev, int id)
 	case A_UNINSTALL:
 		un_open();
 		break;
-	case A_CHILD:
-		child_link = 1;
-		nav_pop();		/* leave() does the rest */
-		break;
 	}
-}
-
-/* pd_app's leave() runs from nav_pop() while state is still ST_PAGE: pop
- * the list under it and push Security > Apps. Reaching depth 1 here means
- * both nav_pop()s have landed; nav_push() ends each slide on the way. */
-static void apps_app_leave(struct page *p)
-{
-	(void)p;
-	if (!child_link)
-		return;
-	child_link = 0;
-	nav_pop();
-	nav_push(&pd_security, NULL);
-	nav_push(&pd_sec_apps, NULL);
-#ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: apps child link %s depth=%d\n", page_id,
-		nav_depth());
-#endif
 }
 
 const struct page_def pd_apps = {
@@ -670,7 +914,6 @@ const struct page_def pd_app = {
 	.name = N_("App"),
 	.build = apps_app_build,
 	.act = apps_app_act,
-	.leave = apps_app_leave,
 	.tick_ms = 200,
 	.poll = apps_app_poll,
 };

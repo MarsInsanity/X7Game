@@ -71,9 +71,13 @@ int  appperm_fingerprint(char out[65], const char *id,
 /* the one row builder both hosts use; ids are PERM_BASE + the perm index,
  * with the storage choosers at PERM_BASE + 100 + the index. editable adds
  * the root warning and leaves the switches live (the modal); when it is 0
- * the rows are read-only notes (child mode). */
+ * the rows are read-only notes (child mode). style AP_ROWS_PLAIN keeps the
+ * sheet's layout; AP_ROWS_SETTINGS gives each row a small icon and a
+ * divider for Settings > Apps > Permissions. */
 #define PERM_BASE	100
-void appperm_rows(struct wlist *l, const char *id, int editable);
+#define AP_ROWS_PLAIN	0
+#define AP_ROWS_SETTINGS 1
+void appperm_rows(struct wlist *l, const char *id, int editable, int style);
 
 /* the Apps-tab prompt, owned here and hosted by apps.c:
  * gate returns 1 to start the app, 0 when it put the prompt up */

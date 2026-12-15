@@ -44,6 +44,10 @@
 
 static int row_h(const struct wrow *r)
 {
+	/* a row whose page draws itself (the Settings > Apps list) sets h
+	 * to its own height: ask it before the kind-based metrics */
+	if (r->draw && r->h > 0)
+		return r->h;
 	switch (r->kind) {
 	case W_ENTRY:
 		return ENTRY_H;
@@ -105,7 +109,7 @@ static int next_focus(const struct wlist *l, int from, int d)
 
 static int max_scroll(const struct wlist *l)
 {
-	int vh = WL_BOTTOM - l->view_top;
+	int vh = l->view_bottom - l->view_top;
 	int total = total_h(l);
 
 	return total > vh ? total - vh : 0;
@@ -116,7 +120,7 @@ static int max_scroll(const struct wlist *l)
  * row (or the last lines under the last) can be seen */
 static void follow(struct wlist *l)
 {
-	int vh = WL_BOTTOM - l->view_top;
+	int vh = l->view_bottom - l->view_top;
 	int t = (int)l->target, maxs = max_scroll(l);
 
 	if (l->focus >= 0) {
@@ -147,6 +151,7 @@ void wl_begin(struct wlist *l, int view_top)
 		     l->rows[l->focus].id : 0;
 	l->n = 0;
 	l->view_top = view_top;
+	l->view_bottom = WL_BOTTOM;
 }
 
 void wl_end(struct wlist *l)
@@ -231,6 +236,15 @@ struct wrow *wl_toggle(struct wlist *l, int id, const char *title,
 	r->on = on != 0;
 	set_text(r->title, sizeof(r->title), title);
 	set_text(r->sub, sizeof(r->sub), sub);
+	return r;
+}
+
+struct wrow *wl_toggle_icon(struct wlist *l, int id, int icon,
+			    const char *title, const char *sub, int on)
+{
+	struct wrow *r = wl_toggle(l, id, title, sub, on);
+
+	r->icon = (short)icon;
 	return r;
 }
 
@@ -661,6 +675,7 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	uint16_t ink = sel ? C_ACCENT : C_INK;
 	uint16_t subc = sel ? C_ACCENT : C_INK2;
 	int right = SCREEN_W - PAD;	/* where the right-hand things end */
+	int tx0;			/* where the title starts, past an icon */
 	int cy = y + h / 2;
 	char buf[128];
 	int maxw;
@@ -758,18 +773,29 @@ static void draw_row(const struct wrow *r, int y, int sel)
 		draw_slider(r, y, sel, ink);
 		return;
 	}
+	/* a row with a baked icon (a toggle of the Permissions page): the
+	 * icon sits at the start, its title and note start past it. rtl:
+	 * placed - the icon's box is mirrored, it has no direction of its
+	 * own */
+	tx0 = PAD;
+	if (r->icon != WL_NOICON) {
+		int iw = icon_width(r->icon, 24);
+
+		rtl_icon(r->icon, PAD, cy - 12, 24, ink, 0);
+		tx0 = PAD + iw + 12;
+	}
 	/* the title and the subtitle at the start side, whatever script
 	 * they are in (Android's viewStart) */
-	maxw = right - PAD;
+	maxw = right - tx0;
 	gfx_text_fit(buf, sizeof(buf), 20, maxw, r->title);
 	if (r->sub[0]) {
 		char sb[128];
 
-		rtl_text_start(PAD, y + 10, 20, ink, buf);
-		gfx_text_fit(sb, sizeof(sb), 15, SCREEN_W - 2 * PAD, r->sub);
-		rtl_text_start(PAD, y + 36, 15, subc, sb);
+		rtl_text_start(tx0, y + 10, 20, ink, buf);
+		gfx_text_fit(sb, sizeof(sb), 15, right - tx0, r->sub);
+		rtl_text_start(tx0, y + 36, 15, subc, sb);
 	} else {
-		rtl_text_start(PAD, y + (h - 23) / 2, 20, ink, buf);
+		rtl_text_start(tx0, y + (h - 23) / 2, 20, ink, buf);
 	}
 }
 
@@ -777,7 +803,7 @@ static void draw_row(const struct wrow *r, int y, int sel)
  * right; the left, mirrored, as Android puts it) */
 static void draw_scrollbar(const struct wlist *l)
 {
-	int vh = WL_BOTTOM - l->view_top, total = total_h(l);
+	int vh = l->view_bottom - l->view_top, total = total_h(l);
 	int th, ty, maxs = total - vh;
 
 	if (total <= vh)
@@ -789,8 +815,8 @@ static void draw_scrollbar(const struct wlist *l)
 				 0.5f);
 	if (ty < l->view_top)
 		ty = l->view_top;
-	if (ty + th > WL_BOTTOM)
-		ty = WL_BOTTOM - th;
+	if (ty + th > l->view_bottom)
+		ty = l->view_bottom - th;
 	gfx_round_rect(rtl_x(SCREEN_W - 5, 3), ty, 3, th, 1, C_INK3);
 }
 
@@ -808,7 +834,7 @@ int wl_focus_box(const struct wlist *l, int *x, int *y, int *w, int *h,
 	*w = SCREEN_W;
 	*h = row_h(r);
 	*cy0 = l->view_top;
-	*cy1 = WL_BOTTOM;
+	*cy1 = l->view_bottom;
 	return r->kind != W_CARDS && r->kind != W_STRIP;
 }
 
@@ -817,7 +843,7 @@ void wl_draw(const struct wlist *l)
 	/* the rows end at the hints on every page: the Settings list's next
 	 * entry peeks above them (ENTRY_H), its subtitle is not drawn along
 	 * the hint row */
-	int bottom = WL_BOTTOM;
+	int bottom = l->view_bottom;
 	int y = l->view_top - (int)(l->scroll + 0.5f);
 	int i;
 

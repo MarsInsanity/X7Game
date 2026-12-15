@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "app.h"
+#include "appicon.h"
 #include "appperm.h"
 #include "apps.h"
 #include "bootfile.h"
@@ -27,9 +28,11 @@
 #include "frame.h"
 #include "gfx.h"
 #include "hints.h"
+#include "icons.h"
 #include "i18n.h"
 #include "input.h"
 #include "launch.h"
+#include "mirror.h"
 #include "nav.h"
 #include "pinpick.h"
 #include "security.h"
@@ -598,6 +601,34 @@ static const char *const perm_title[AP_NKINDS] = {
 	N_("Not offered: an app runs only while it is on the screen.")
 };
 
+/* the Settings page uses a small baked icon per row; the sheet keeps its
+ * plain rows. Only the four ids the design names, no new baked icons. */
+static int perm_icon(int i)
+{
+	if (i < 7)
+		return ICON_STORAGE;
+	if (i == AP_DISPLAY)
+		return ICON_DISPLAY;
+	if (i == AP_AUDIO)
+		return ICON_VOL3;
+	return ICON_SECURITY;		/* input, settings and root */
+}
+
+#ifdef X7_HEADLESS
+static const char *perm_icon_name(int icon)
+{
+	if (icon == ICON_STORAGE)
+		return "storage";
+	if (icon == ICON_DISPLAY)
+		return "display";
+	if (icon == ICON_VOL3)
+		return "audio";
+	if (icon == ICON_SECURITY)
+		return "security";
+	return "none";
+}
+#endif
+
 /* a paragraph as centred wl_text rows, as secpage.c's wl_para() */
 static void para(struct wlist *l, const char *s)
 {
@@ -693,7 +724,7 @@ int appperm_load(const char *id, struct appperm *g, struct ua_perms *asked)
 	return 0;
 }
 
-void appperm_rows(struct wlist *l, const char *id, int editable)
+void appperm_rows(struct wlist *l, const char *id, int editable, int style)
 {
 	static const char *const access[] = { N_("Read only"),
 					      N_("Read and write") };
@@ -701,25 +732,38 @@ void appperm_rows(struct wlist *l, const char *id, int editable)
 	struct ua_perms asked;
 	struct ua_conf c;
 	int i, on, pos;
+	int settings = style == AP_ROWS_SETTINGS;
+	int base = l->n;		/* the header on the Settings page is already
+				   in the list: dividers go after it */
+#define ROW_SEP() do { if (settings && l->n > base) \
+	wl_spacer(l, 1, 1); } while (0)
 
 	appperm_load(id, &g, &asked);
 	for (i = 0; i <= AP_SETTINGS; i++) {
+		struct wrow *r;
+
 		if (!asked.asked[i])
 			continue;
 		on = i < 7 ? g.storage[i][0] != 0 :
 		     i == AP_DISPLAY ? g.display : i == AP_INPUT ? g.input :
 		     i == AP_AUDIO ? g.audio : g.settings;
-		{
-			struct wrow *r = wl_toggle(l, PERM_BASE + i,
-						   T(perm_title[i]), NULL, on);
-
-			if (!editable)
-				r->flags |= WF_DISABLED;
-		}
+		ROW_SEP();
+		if (settings)
+			r = wl_toggle_icon(l, PERM_BASE + i, perm_icon(i),
+					   T(perm_title[i]), NULL, on);
+		else
+			r = wl_toggle(l, PERM_BASE + i,
+				      T(perm_title[i]), NULL, on);
+		if (!editable)
+			r->flags |= WF_DISABLED;
+#ifdef X7_HEADLESS
+		if (settings)
+			trace("icon %s %d %s", id, r->id,
+			      perm_icon_name(r->icon));
+#endif
 		if (i < 7 && on) {
-			struct wrow *r;
-
 			pos = !strcmp(g.storage[i], "rw");
+			ROW_SEP();
 			r = wl_choice(l, PERM_BASE + 100 + i, T("Access"),
 				      access, 2, pos);
 			if (!editable)
@@ -728,6 +772,7 @@ void appperm_rows(struct wlist *l, const char *id, int editable)
 	}
 	if (asked.asked[AP_ROOT]) {
 		char sub[88] = "";
+		struct wrow *r;
 
 		if (g.root == 2)
 			snprintf(sub, sizeof(sub), "%s",
@@ -742,14 +787,23 @@ void appperm_rows(struct wlist *l, const char *id, int editable)
 				snprintf(sub, sizeof(sub), "%s",
 					 T("Not in effect: the app changed"));
 		}
-		{
-			struct wrow *r = wl_toggle(l, PERM_BASE + AP_ROOT,
-						   T(perm_title[AP_ROOT]), sub,
-						   g.root == 1);
-
-			if (!editable)
-				r->flags |= WF_DISABLED;
-		}
+		ROW_SEP();
+		if (settings)
+			r = wl_toggle_icon(l, PERM_BASE + AP_ROOT,
+					   ICON_SECURITY,
+					   T(perm_title[AP_ROOT]), sub,
+					   g.root == 1);
+		else
+			r = wl_toggle(l, PERM_BASE + AP_ROOT,
+				      T(perm_title[AP_ROOT]), sub,
+				      g.root == 1);
+		if (!editable)
+			r->flags |= WF_DISABLED;
+#ifdef X7_HEADLESS
+		if (settings)
+			trace("icon %s %d %s", id, r->id,
+			      perm_icon_name(r->icon));
+#endif
 		if (editable) {
 			para(l, T("It can read, change or delete every file: "
 				  "your games, saves, music, photos."));
@@ -767,9 +821,13 @@ void appperm_rows(struct wlist *l, const char *id, int editable)
 	{
 		int k;
 
-		for (k = 0; k < l->n; k++) {
+		/* the trace is this builder's rows, not a heading a host
+		 * may add; spacers are the dividers, not permission rows */
+		for (k = base; k < l->n; k++) {
 			const struct wrow *r = &l->rows[k];
 
+			if (r->kind == W_SPACER)
+				continue;
 			trace("row %s %d %s | %s | %s | %s | %d | %d",
 			      id, r->id,
 			      r->kind == W_TOGGLE ? "toggle" :
@@ -779,12 +837,26 @@ void appperm_rows(struct wlist *l, const char *id, int editable)
 		}
 	}
 #endif
+#undef ROW_SEP
 }
 
 /* -------------------------------------------- the Apps-tab prompt itself */
 
 #define MODAL_CANCEL	1
 #define MODAL_ALLOW	2
+
+/* the sheet covers the Apps tab's title row too: the heading and the
+ * requester's name sit on its surface, not floating above it. The list
+ * ends above the pinned footer so no permission row scrolls under it. */
+#define SHEET_TOP	50
+#define SHEET_BOT	450
+#define SHEET_LIST_TOP	116
+#define SHEET_LIST_BOT	392
+#define SHEET_BTN_TOP	400
+#define SHEET_BTN_H	36
+#define SHEET_BTN_SIZE	15
+#define SHEET_BTN_PAD	16
+#define SHEET_BTN_GAP	8
 
 enum { ROOT_NONE, ROOT_CONFIRM, ROOT_AGAIN };
 
@@ -796,13 +868,32 @@ static int modal_root;		/* ROOT_* */
 static struct dlg modal_dlg;
 static int modal_back_state;
 
+/* Cancel and Allow stay in the list for the D-pad and A: their pixels are
+ * the footer buttons drawn by appperm_modal_draw(), so this hook draws
+ * nothing where the list would otherwise put another scrollable row. */
+static void modal_btn_no_draw(const struct wrow *r, int y, int sel)
+{
+	(void)r;
+	(void)y;
+	(void)sel;
+}
+
 static void modal_build(void)
 {
-	wl_begin(&modal_list, 112);
-	wl_text(&modal_list, T("Choose what this app may do."));
-	appperm_rows(&modal_list, modal_id, 1);
-	wl_row(&modal_list, MODAL_CANCEL, T("Cancel"), NULL, NULL, 0);
-	wl_row(&modal_list, MODAL_ALLOW, T("Allow"), NULL, NULL, 0);
+	wl_begin(&modal_list, SHEET_LIST_TOP);
+	modal_list.view_bottom = SHEET_LIST_BOT;
+	/* the heading is drawn once by appperm_modal_draw(); a paragraph
+	 * row here would repeat it. Settings > Apps > Permissions keeps
+	 * its own paragraph (perms_build()). */
+	appperm_rows(&modal_list, modal_id, 1, AP_ROWS_PLAIN);
+	{
+		struct wrow *r = wl_row(&modal_list, MODAL_CANCEL,
+					T("Cancel"), NULL, NULL, 0);
+
+		r->draw = modal_btn_no_draw;
+		r = wl_row(&modal_list, MODAL_ALLOW, T("Allow"), NULL, NULL, 0);
+		r->draw = modal_btn_no_draw;
+	}
 	wl_end(&modal_list);
 }
 
@@ -1041,16 +1132,54 @@ int appperm_modal_mode(void)
 	return modal_on ? 3 : 0;
 }
 
+/* the two buttons, pinned to the sheet's bottom: the dialog's idiom —
+ * an accent pill on the focused one, accent text on the other, both
+ * right aligned (left, mirrored), at a fixed place the list cannot cover */
+static void modal_buttons_draw(void)
+{
+	const struct wrow *f = wl_focused(&modal_list);
+	char up[2][96];
+	int w[2], total = 0, i, x;
+
+	for (i = 0; i < 2; i++) {
+		char tmp[96];
+
+		dlg_upper(tmp, sizeof(tmp), i ? T("Allow") : T("Cancel"));
+		gfx_text_fit(up[i], sizeof(up[i]), SHEET_BTN_SIZE, 200, tmp);
+		w[i] = gfx_text_width(SHEET_BTN_SIZE, up[i]) +
+		       2 * SHEET_BTN_PAD;
+		total += w[i] + (i ? SHEET_BTN_GAP : 0);
+	}
+	x = 620 - total;
+	for (i = 0; i < 2; i++) {
+		int on = f && f->id == (i ? MODAL_ALLOW : MODAL_CANCEL);
+
+		if (on)
+			gfx_round_rect(rtl_x(x, w[i]), SHEET_BTN_TOP, w[i],
+				       SHEET_BTN_H, SHEET_BTN_H / 2, C_FILL);
+		gfx_text_center(rtl_px(x + w[i] / 2),
+				SHEET_BTN_TOP + 9, SHEET_BTN_SIZE,
+				on ? C_ONACC : C_ACCENT, up[i]);
+		x += w[i] + SHEET_BTN_GAP;
+	}
+}
+
 void appperm_modal_draw(void)
 {
+	/* A SELECT first, B CANCEL last, as the owner asked; B always
+	 * cancels in appperm_modal_key() */
 	static const char *const l[] = { "A", "B" };
 	static const char *const n[] = { N_("SELECT"), N_("CANCEL") };
 
 	if (!modal_on)
 		return;
-	gfx_fill(0, 100, 640, 350, C_BG);
-	gfx_text_center(320, 74, 20, C_INK, T("Choose what this app may do."));
+	/* rtl: centred - the sheet is the full width, either way */
+	gfx_fill(0, SHEET_TOP, 640, SHEET_BOT - SHEET_TOP, C_BG);
+	gfx_text_center(320, 66, 20, C_INK, T("Choose what this app may do."));
+	/* the requester is data, not a new translatable string */
+	gfx_text_center(320, 92, 15, C_INK2, modal_name);
 	wl_draw(&modal_list);
+	modal_buttons_draw();
 	if (modal_root != ROOT_NONE) {
 		dlg_draw(&modal_dlg);
 		{
@@ -1110,11 +1239,54 @@ void appperm_page_set(const char *id)
 	snprintf(page_id, sizeof(page_id), "%s", id ? id : "");
 }
 
+/* the page's header: the app's own icon and name, as Android's App
+ * permissions page. The icon comes from the same accessors the app page
+ * uses: a built-in's flat glyph, a card app's cached X7I/X7C, or its
+ * first letter. The id (page_id) is what nav_push() could not pass. */
+#define PERM_PAD	20
+#define PERM_ICON_SZ	40
+
+static void perms_head_draw(const struct wrow *r, int y, int sel)
+{
+	char first[2];
+	int i, ix, drawn = 0;
+
+	(void)r;
+	(void)sel;
+	for (i = 0; i < apps_count(); i++) {
+		char aid[32];
+
+		if (!apps_id(i, aid, sizeof(aid)) && !strcmp(aid, page_id))
+			break;
+	}
+	if (i >= apps_count())
+		return;
+	ix = rtl_x(PERM_PAD, PERM_ICON_SZ);
+	gfx_round_rect(ix, y + 6, PERM_ICON_SZ, PERM_ICON_SZ, 7, C_FILL);
+	/* rtl: placed - a built-in's glyph is symmetric; the box is the
+	 * caller's mirrored ix */
+	if (!apps_user(i))
+		drawn = app_builtin_glyph_draw(page_id, ix, y + 6,
+					       PERM_ICON_SZ, C_ONACC);
+	if (!drawn && !apps_icon_draw(i, ix, y + 6, PERM_ICON_SZ, C_ONACC)) {
+		first[0] = page_id[0] ? page_id[0] : '?';
+		first[1] = 0;
+		rtl_text_start_in(ix + (PERM_ICON_SZ -
+				       gfx_text_width(24, first)) / 2,
+				  ix, ix + PERM_ICON_SZ, y + 6 + 8,
+				  24, C_ONACC, first);
+	}
+	rtl_text_start(PERM_PAD + PERM_ICON_SZ + 16, y + 17, 20, C_INK,
+		       apps_name(i) ? apps_name(i) : page_id);
+}
+
 static void perms_build(struct page *p)
 {
 	wl_begin(&p->wl, p->wl.view_top);
-	wl_text(&p->wl, T("Choose what this app may do."));
-	appperm_rows(&p->wl, page_id, !sec_child_on());
+	/* no repeated paragraph: the page title and the app's identity are
+	 * the heading here; the sheet at first start keeps its own text */
+	wl_hero(&p->wl, 56, perms_head_draw);
+	appperm_rows(&p->wl, page_id, !sec_child_on(), AP_ROWS_SETTINGS);
 	wl_end(&p->wl);
 }
 
@@ -1225,7 +1397,7 @@ static const struct page_def pd_app_root_confirm = {
 };
 
 const struct page_def pd_app_perms = {
-	.name = N_("Permissions"),
+	.name = N_("App permissions"),
 	.build = perms_build,
 	.act = perms_act,
 };

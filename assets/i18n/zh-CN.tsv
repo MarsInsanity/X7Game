@@ -82,6 +82,7 @@ AM	上午
 AM/PM	上午/下午
 An emulator is running: RetroArch settings not reset	有模拟器正在运行：未重置 RetroArch 设置
 App	应用
+App permissions	应用权限
 Applications	应用
 Apps	应用
 Architecture	架构
@@ -325,6 +326,7 @@ Jack	插头
 Jump	跳跃
 KB	KB
 KEEP	保留
+Keep %s of app data.	保留 %s 的应用数据。
 Kernel	内核
 Kernel version	内核版本
 Key	按键
@@ -703,7 +705,6 @@ Saved to slot %d	已保存到存档位 %d
 Access	访问
 All of this app's saved data goes. The app itself stays. This cannot be undone.	此应用保存的所有数据都会被删除。应用本身会保留。此操作无法撤销。
 Allow	允许
-Also delete its data	也删除其数据
 App size	应用大小
 App uninstalled	应用已卸载
 Built-in and card apps	内置应用和存储卡应用
@@ -734,10 +735,8 @@ Photos and screenshots	照片和截图
 Play sound	发出声音
 Read and write	读写
 Read only	只读
-Running	运行中
 Saves and save states	存档和即时存档
 Show in child mode	在儿童模式下显示
-Stop the app first	请先停止应用
 Storage & cache	存储和缓存
 The rest of the card	存储卡的其余部分
 Uninstall	卸载

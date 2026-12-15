@@ -85,6 +85,7 @@ AM	AM
 AM/PM	เช้า/เย็น
 An emulator is running: RetroArch settings not reset	มีอีมูเลเตอร์กำลังทำงาน: ไม่ได้รีเซ็ตการตั้งค่า RetroArch
 App	แอป
+App permissions	สิทธิ์ของแอป
 Applications	แอปพลิเคชัน
 Apps	แอป
 Architecture	สถาปัตยกรรม
@@ -335,6 +336,7 @@ Jack	เสียงเสียบ
 Jump	กระโดด
 KB	KB
 KEEP	เก็บไว้
+Keep %s of app data.	เก็บข้อมูลแอปไว้ %s
 Kernel	เคอร์เนล
 Kernel version	เวอร์ชันเคอร์เนล
 Key	เสียงคีย์
@@ -703,7 +705,6 @@ You are now %d steps away from being a developer	ตอนนี้คุณห�
 Access	การเข้าถึง
 All of this app's saved data goes. The app itself stays. This cannot be undone.	ข้อมูลที่บันทึกไว้ทั้งหมดของแอปนี้จะถูกลบ แอปยังคงอยู่ ไม่สามารถย้อนกลับได้
 Allow	อนุญาต
-Also delete its data	ลบข้อมูลของแอปด้วย
 App size	ขนาดแอป
 App uninstalled	ถอนแอปแล้ว
 Built-in and card apps	แอปในเครื่องและแอปบนการ์ด
@@ -734,10 +735,8 @@ Photos and screenshots	รูปภาพและภาพหน้าจอ
 Play sound	เล่นเสียง
 Read and write	อ่านและเขียน
 Read only	อ่านอย่างเดียว
-Running	กำลังทำงาน
 Saves and save states	เซฟและสถานะ
 Show in child mode	แสดงในโหมดเด็ก
-Stop the app first	หยุดแอปก่อน
 Storage & cache	พื้นที่จัดเก็บและแคช
 The rest of the card	การ์ดที่เหลือ
 Uninstall	ถอนการติดตั้ง

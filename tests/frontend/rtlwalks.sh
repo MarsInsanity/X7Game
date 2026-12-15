@@ -21,14 +21,17 @@
 # space moves between a walk's two runs with whatever else is running.
 RTLCARD=X7FE_STOR_CARD=64000000000,26200000000
 
-# Settings' rows, in order, one a line (setpages.c's settings_build)
+# Settings' rows, in order, one a line (setpages.c's settings_build). Every
+# wl_entry is a row, whatever draws its icon: the Apps row draws a flat glyph
+# itself (WL_NOICON), it is not a baked ICON_*; skipping it would shift every
+# walk's Down counts from Apps onwards (the walks that follow this list).
 rtl_set_rows() {
 	python3 -B - "$SRC/setpages.c" <<'EOF'
 import re, sys
 src = open(sys.argv[1], encoding='utf-8').read()
 body = src[src.find('static void settings_build'):]
 body = body[:body.find('\n}\n')]
-for r in re.findall(r'wl_entry\(&p->wl, E_\w+, ICON_\w+, T\("([^"]+)"\)',
+for r in re.findall(r'wl_entry\(&p->wl, E_\w+, (?:ICON_\w+|WL_NOICON),\s*T\("([^"]+)"\)',
                     body):
     print(r)
 EOF
