@@ -1114,6 +1114,24 @@ def main():
             region(load("AP-L-reset-toast"), 60, 380, 580, 440)) > 100)
     ck("apps: Cancel runs nothing",
        (log("apcancel.ran") or "").strip() == "not")
+    def app_options(tag):
+        for l in (log(tag + ".err") or "").splitlines():
+            if l.startswith("x7fe: app options "):
+                return l
+        return None
+    ao_u, ao_b = app_options("apuninst"), app_options("apbuiltin")
+    uapps = re.findall(r"x7fe: apps \(order\):(.*)",
+                       log("apuninst.err") or "")
+    ck("apps: the options Uninstall removes a card app, its data "
+       "and its perms in the same run; a built-in has no row (%s/%s)"
+       % (ao_u, ao_b),
+       bool(ao_u) and "[Open] [Uninstall]" in ao_u and
+       bool(ao_b) and "[Uninstall]" not in ao_b and
+       "x7fe: apps uninstall hello data=1 ok=1" in
+       (log("apuninst.err") or "") and
+       all((log("apuninst." + n) or "").strip() == "gone"
+           for n in ("app", "perms", "data")) and
+       bool(uapps) and "Hello" not in uapps[-1])
     fm, ft = load("AP-fn-app-menu"), load("F-L-top")
     ck("apps: the in-game menu while an app runs: Continue and Exit App "
        "only (the rows below the second are empty)",
@@ -1294,15 +1312,15 @@ def main():
                 return re.findall(r"\[([^\]]*)\]", l)
         return None
 
-    ck("setapps: A opens the app page with the icon, Version, Author "
-       "and Description, then the rows in order (%s)" %
+    ck("setapps: A opens the app page with a centred icon, Version, "
+       "Author and Description, then one action band and the rows (%s)" %
        (se_page_rows("se20", "Hello"),),
        se_page_rows("se20", "Hello") ==
-       ["Open", "Force stop", "Permissions", "Storage & cache",
-        "Uninstall", "Show in child mode"] and
+       ["Open", "Permissions", "Storage & cache", "Show in child mode",
+        "Uninstall"] and
        "x7fe: app-head: name=Hello sub=1.0 · Ann desc=A tiny app." in
        (log("se20.err") or "") and
-       near(region(load("SE20-app"), 20, 78, 84, 142), LIGHT["fill"], 8)
+       near(region(load("SE20-app"), 288, 78, 352, 142), LIGHT["fill"], 8)
        > 2000)
 
     def stop_row(tag):
@@ -1313,49 +1331,66 @@ def main():
     stop_off, stop_on = stop_row("se21off"), stop_row("se21on")
     running = re.findall(r"x7fe: app-running: hello (\d)",
                          log("se21on.err") or "")
-    ck("setapps: Force stop is greyed with 'Stop the app first' until a "
-       "box runs, then enabled and A stops the group (%s / %s)" %
+    ck("setapps: Force stop is greyed until a box runs, then enabled "
+       "and A stops the group (%s / %s)" %
        (stop_off[:1], stop_on[:2]),
-       stop_off[:1] == [("Force stop", "Stop the app first", "1")] and
-       stop_on[:1] == [("Force stop", "Running", "0")] and
+       stop_off[:1] == [("Force stop", "", "1")] and
+       stop_on[:1] == [("Force stop", "", "0")] and
        running[:1] == ["1"] and
        (log("se21.pidfile") or "").strip() == "gone" and
-       stop_on[-1:] == [("Force stop", "Stop the app first", "1")])
+       stop_on[-1:] == [("Force stop", "", "1")])
 
     ck("setapps: a built-in shows 'Part of X7 Game' and no Uninstall "
        "row (%s)" % (se_page_rows("se22", "RetroArch"),),
        se_page_rows("se22", "RetroArch") ==
-       ["Open", "Force stop", "Permissions", "Storage & cache",
-        "Part of X7 Game", "Show in child mode"] and
+       ["Open", "Permissions", "Storage & cache", "Show in child mode",
+        "Part of X7 Game"] and
        "x7fe: app-page: 0|Part of X7 Game||0" in
+       (log("se22.err") or "") and
+       "x7fe: app-page: 6|Show in child mode|Not available in child mode|1" in
        (log("se22.err") or "") and
        "|Uninstall|" not in (log("se22.err") or ""))
 
-    child = re.findall(r"x7fe: apps child link hello depth=(\d+)",
+    child = re.findall(r"x7fe: app child rule hello (\d+)",
                        log("se23.err") or "")
-    ck("setapps: Show in child mode states the rule and lands in "
-       "Settings > Security > Apps at depth 3 (%s)" % (child,),
-       child == ["3"] and
-       se_page_rows("se23", "Hello") is not None and
-       se_page_rows("se23", "Security") is not None and
-       se_page_rows("se23", "Apps") ==
-       ["RetroArch", "PCSX4All", "Game Night", "Hello"] and
-       "x7fe: app-page: 6|Show in child mode|Allowed|0" in
-       (log("se23.err") or ""))
+    ck("setapps: Show in child mode is a settings toggle that saves "
+       "the rule with the Security helper (%s)" % (child,),
+       child[-1:] == ["0"] and
+       se_page_rows("se23", "Hello") ==
+       ["Open", "Permissions", "Storage & cache", "Show in child mode",
+        "Uninstall"])
 
     def perm_rows(tag):
         return re.findall(r"x7fe: perm row hello (\d+) (\w+) \| ([^|]*)",
                           log(tag + ".err") or "")
 
     p24, p24p = perm_rows("se24"), perm_rows("se24prompt")
-    ck("setapps: the Permissions row opens B's page and the Apps-tab "
-       "prompt agrees on the rows (%s)" % (p24,),
+    ck("setapps: the Permissions row opens the App permissions page and "
+       "the Apps-tab prompt agrees on the rows (%s)" % (p24,),
        p24 == p24p and
        ("107", "toggle", "Draw on the screen ") in p24 and
        ("108", "toggle", "Use the buttons ") in p24 and
-       se_page_rows("se24", "Permissions") ==
-       ["Choose what this app may do.", "Draw on the screen",
-        "Use the buttons"])
+       se_page_rows("se24", "App permissions") ==
+       ["Draw on the screen", "Use the buttons"] and
+       "Choose what this app may do." not in
+       se_page_rows("se24", "App permissions"))
+
+    def perm_icons(tag):
+        return re.findall(r"x7fe: perm icon (\w+) (\d+) (\w+)",
+                          log(tag + ".err") or "")
+
+    pi = perm_icons("se24")
+    ck("setapps: App permissions rows have the app's baked icons and "
+       "dividers, the sheet keeps its plain rows (%s)" % (pi,),
+       ("hello", "107", "display") in pi and
+       ("hello", "108", "security") in pi and
+       not perm_icons("se24prompt") and
+       near(region(load("SE24-perms"), 20, 76, 60, 116),
+            LIGHT["fill"], 8) > 1000 and
+       near(region(load("SE24-perms"), 76, 82, 240, 110),
+            LIGHT["ink"], 40) > 20 and
+       any(near(region(load("SE24-perms"), 20, y, 620, y + 1),
+                LIGHT["surface"], 4) > 550 for y in range(160, 220)))
 
     # ===================================================== ST (phase D)
     def appsize(tag):
@@ -1398,15 +1433,37 @@ def main():
        (log("st26.boot") or "").strip() == "kept" and
        (log("st26.app") or "").strip() == "kept")
 
+    def dlg_line(tag):
+        lines = re.findall(r"x7fe: dialog (.*)", log(tag + ".err") or "")
+        return lines[-1] if lines else None
+
     u27 = uninstalled("st27")
     apps_after = re.findall(r"x7fe: apps \(order\):(.*)",
                             log("st27.err") or "")
-    ck("uninstall: with 'Also delete its data' ticked, apps/<id>, "
-       "<id>.perms and appdata/<id> go, then the tab rescans (%s)" % (u27,),
+    u27dlg = dlg_line("st27")
+    u27lines = re.findall(r"x7fe: dialog (.*)", log("st27.err") or "")
+    ck("uninstall: an unchecked 'Keep <size> of app data.' checkbox means "
+       "delete: apps/<id>, <id>.perms and appdata/<id> go, then the tab "
+       "rescans (%s / %s)" % (u27, u27dlg),
        u27[-1:] == [("hello", "1", "1")] and
+       u27dlg is not None and
+       u27dlg.startswith("title=[Uninstall Hello?] rows=1 "
+                         "buttons=[CANCEL][UNINSTALL]") and
+       any(" focus=0 " in l and " check=0" in l for l in u27lines) and
        all((log("st27." + n) or "").strip() == "gone"
            for n in ("app", "perms", "data")) and
        bool(apps_after) and "Hello" not in apps_after[-1])
+    uk = uninstalled("st27keep")
+    ukdlg = dlg_line("st27keep")
+    ck("uninstall: A ticks the checkbox (check=1) and the data is kept "
+       "(%s / %s)" % (uk, ukdlg),
+       uk[-1:] == [("hello", "0", "1")] and
+       ukdlg is not None and " check=1" in ukdlg and
+       (log("st27keep.app") or "").strip() == "gone" and
+       (log("st27keep.perms") or "").strip() == "gone" and
+       (log("st27keep.data") or "").strip() == "kept" and
+       diff(region(load("ST27-confirm"), 90, 150, 200, 230),
+            region(load("ST27keep-checked"), 90, 150, 200, 230)) > 20)
     ck("uninstall: Cancel leaves the app folder alone (%s)" %
        (log("st27cancel.app") or "",),
        (log("st27cancel.app") or "").strip() == "kept" and

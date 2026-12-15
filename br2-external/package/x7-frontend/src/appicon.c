@@ -13,6 +13,7 @@
  */
 /* rtl: mirrored */
 #define _GNU_SOURCE
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -173,6 +174,71 @@ int app_icon_draw(int index, const char *folder, const char *stem, int colour,
 				free(m);
 			}
 		}
+	}
+	return 1;
+}
+
+/* The Settings page's built-ins: no baked mask (the design file that would
+ * make one is not in the tree), so a flat outline in one tone instead of a
+ * filled silhouette inside the pale tile. The gamepad is a rounded-rect
+ * outline plus two dots; the disc is an outer ring and a centre hole. Both
+ * are drawn to the 32 px row box and the 64 px app-page box.
+ *
+ * rtl: placed - the caller mirrored (x, y); both glyphs are left-right
+ * symmetric (the gamepad's two dots sit one above the other on its right,
+ * with no directional marks), so there is nothing here to mirror. */
+int app_builtin_glyph_draw(const char *id, int x, int y, int size, uint16_t c)
+{
+	/* rtl: placed - symmetric glyph in the caller's mirrored box */
+	float cx, cy, wd, pt[42];
+	int i, j, k;
+
+	if (!id || size < 8)
+		return 0;
+	cx = x + (float)size / 2;
+	cy = y + (float)size / 2;
+	wd = size < 48 ? 2.0f : 3.0f;
+
+	if (!strcmp(id, "pcsx4all")) {
+		gfx_ring(cx, cy, (float)size * 0.35f, wd, c);
+		gfx_ring(cx, cy, (float)size * 0.09f, wd, c);
+		return 1;
+	}
+	if (strcmp(id, "retroarch"))
+		return 0;
+
+	/* rtl: placed - the outline is symmetric; same path both ways */
+	{
+		float bx = x + (float)size * 0.13f;
+		float by = cy - (float)size * 0.18f;
+		float bw = (float)size * 0.74f;
+		float bh = (float)size * 0.36f;
+		float rad = (float)size * 0.11f;
+		float ccx[4], ccy[4];
+		static const float ang[4] = {
+			3.14159265f, 4.71238898f, 0.0f, 1.57079633f
+		};
+
+		ccx[0] = bx + rad;      ccy[0] = by + rad;
+		ccx[1] = bx + bw - rad; ccy[1] = by + rad;
+		ccx[2] = bx + bw - rad; ccy[2] = by + bh - rad;
+		ccx[3] = bx + rad;      ccy[3] = by + bh - rad;
+		k = 0;
+		for (i = 0; i < 4; i++)
+			for (j = 0; j <= 4; j++) {
+				float a = ang[i] + j * (1.57079633f / 4);
+
+				pt[k++] = ccx[i] + rad * cosf(a);
+				pt[k++] = ccy[i] + rad * sinf(a);
+			}
+		pt[k++] = pt[0];		/* close the outline */
+		pt[k++] = pt[1];
+		gfx_stroke(pt, k / 2, wd, c);
+		/* the two buttons, stacked on the right half */
+		gfx_circle(bx + bw * 0.72f, cy - (float)size * 0.07f,
+			   (float)size * 0.045f, c);
+		gfx_circle(bx + bw * 0.72f, cy + (float)size * 0.07f,
+			   (float)size * 0.045f, c);
 	}
 	return 1;
 }

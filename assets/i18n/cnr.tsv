@@ -85,6 +85,7 @@ AM	AM
 AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Emulator je pokrenut: RetroArch postavke nisu vraćene
 App	Aplikacija
+App permissions	Dozvole aplikacije
 Applications	Aplikacije
 Apps	Aplikacije
 Architecture	Arhitektura
@@ -335,6 +336,7 @@ Jack	Priključak
 Jump	Skok
 KB	KB
 KEEP	ZADRŽI
+Keep %s of app data.	Zadrži %s podataka aplikacije.
 Kernel	Jezgro
 Kernel version	Verzija jezgra
 Key	Tipka
@@ -703,7 +705,6 @@ You are now %d steps away from being a developer	Sada si %d korak do toga da pos
 Access	Pristup
 All of this app's saved data goes. The app itself stays. This cannot be undone.	Svi sačuvani podaci ove aplikacije se brišu. Aplikacija ostaje. Ovo se ne može poništiti.
 Allow	Dozvoli
-Also delete its data	Obriši i njene podatke
 App size	Veličina aplikacije
 App uninstalled	Aplikacija deinstalirana
 Built-in and card apps	Ugrađene aplikacije i aplikacije s kartice
@@ -734,10 +735,8 @@ Photos and screenshots	Fotografije i snimci ekrana
 Play sound	Puštaj zvuk
 Read and write	Čitanje i pisanje
 Read only	Samo čitanje
-Running	Radi
 Saves and save states	Čuvanja i sačuvana stanja
 Show in child mode	Prikaži u dječjem režimu
-Stop the app first	Prvo zaustavi aplikaciju
 Storage & cache	Skladište i keš
 The rest of the card	Ostatak kartice
 Uninstall	Deinstaliraj

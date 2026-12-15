@@ -58,6 +58,7 @@ struct dlg_row {
 	const char *text;	/* translated */
 	const char *sub;	/* a note under it, or NULL */
 	int off;		/* greyed: the focus passes it, A does nothing */
+	int *on;		/* not NULL: a checkbox bound to this value */
 };
 
 struct dlg {
@@ -84,6 +85,7 @@ enum {
 	DLG_PRESS,	/* A on a button: d->pick is its index */
 	DLG_SELECT,	/* A on a row: d->pick is its index */
 	DLG_CANCEL,	/* B */
+	DLG_CHECK,	/* A on a checkbox row: its value was flipped */
 };
 
 /* a new dialog: nothing in it yet, the animation starts now */
@@ -92,6 +94,10 @@ void dlg_begin(struct dlg *d, const char *title, const char *msg, int flags);
 void dlg_button(struct dlg *d, const char *label);
 /* add a row of a list dialog */
 void dlg_row(struct dlg *d, const char *text, const char *sub, int off);
+/* add a checkbox row bound to *on (0 unchecked, 1 ticked). Unlike a
+ * disabled dlg_row() it keeps the D-pad focus and A flips *on; the key
+ * reports DLG_CHECK. B still cancels the whole dialog. */
+void dlg_check(struct dlg *d, const char *text, const char *sub, int *on);
 /* the focus where the flags say (call after the buttons and the rows are
  * in): the first row that is on, else the negative button of a
  * destructive dialog, else the positive one */

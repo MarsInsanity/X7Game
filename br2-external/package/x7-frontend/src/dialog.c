@@ -17,6 +17,7 @@
 #include "dialog.h"
 #include "gfx.h"
 #include "hints.h"
+#include "icons.h"
 #include "i18n.h"
 #include "input.h"
 #include "main.h"
@@ -110,6 +111,18 @@ void dlg_row(struct dlg *d, const char *text, const char *sub, int off)
 		d->rows[d->nrows].text = text;
 		d->rows[d->nrows].sub = sub;
 		d->rows[d->nrows].off = off;
+		d->rows[d->nrows].on = NULL;
+		d->nrows++;
+	}
+}
+
+void dlg_check(struct dlg *d, const char *text, const char *sub, int *on)
+{
+	if (d->nrows < DLG_ROW_MAX) {
+		d->rows[d->nrows].text = text;
+		d->rows[d->nrows].sub = sub;
+		d->rows[d->nrows].off = 0;
+		d->rows[d->nrows].on = on;
 		d->nrows++;
 	}
 }
@@ -271,6 +284,11 @@ int dlg_key(struct dlg *d, int k)
 			if (d->focus < 0 || d->rows[d->focus].off)
 				return DLG_NONE;
 			d->pick = d->focus;
+			if (d->rows[d->focus].on) {
+				*d->rows[d->focus].on =
+					!*d->rows[d->focus].on;
+				return DLG_CHECK;
+			}
 			return DLG_SELECT;
 		}
 		if (!d->nbtn)
@@ -533,6 +551,11 @@ static void draw_message(const struct dlg *d, const struct geo *g)
 	}
 }
 
+/* an Android checkbox: a 18 px square at the row's start, a tick in it
+ * when on, the text after it. rtl: placed - the square's box is mirrored,
+ * the tick is a placed icon that keeps its own order. */
+#define CHECK_SZ	18
+
 static void draw_rows(const struct dlg *d, const struct geo *g)
 {
 	int i, y = g->rows_y;
@@ -542,16 +565,35 @@ static void draw_rows(const struct dlg *d, const struct geo *g)
 		const struct dlg_row *r = &d->rows[i];
 		int rh = r->sub ? ROW_SUB_H : ROW_H, on = d->focus == i;
 		uint16_t ink = r->off ? C_INK3 : on ? C_ACCENT : C_INK;
+		int tx = g->x + DLG_PAD;
 
 		if (on)
 			gfx_round_rect(rtl_x(g->x + 8, DLG_W - 16), y,
 				       DLG_W - 16, rh - 2, 12, C_SEL);
-		gfx_text_fit(fit, sizeof(fit), ROW_SIZE, IW, r->text);
-		rtl_text_start(g->x + DLG_PAD, y + (r->sub ? 8 : 11), ROW_SIZE,
+		if (r->on) {
+			int bx = rtl_x(tx, CHECK_SZ), by = y + (rh - CHECK_SZ) / 2;
+
+			gfx_round_rect(bx, by, CHECK_SZ, CHECK_SZ, 3,
+				       *r->on ? C_ACCENT : C_INK3);
+			/* rtl: same - inset inside the already mirrored box */
+			gfx_round_rect(bx + 2, by + 2, CHECK_SZ - 4,
+				       CHECK_SZ - 4, 2, C_PANEL);
+			if (*r->on) {
+				int iw = icon_width(ICON_CHECK, 16);
+
+				rtl_icon(ICON_CHECK,
+					 bx + (CHECK_SZ - iw) / 2,
+					 y + rh / 2 - 8, 16, C_ONACC, 0);
+			}
+			tx += CHECK_SZ + 12;
+		}
+		gfx_text_fit(fit, sizeof(fit), ROW_SIZE, g->x + DLG_W -
+			     DLG_PAD - tx, r->text);
+		rtl_text_start(tx, y + (r->sub ? 8 : 11), ROW_SIZE,
 			       ink, fit);
 		if (r->sub) {
 			gfx_text_fit(fit, sizeof(fit), SUB_SIZE, IW, r->sub);
-			rtl_text_start(g->x + DLG_PAD, y + 30, SUB_SIZE,
+			rtl_text_start(tx, y + 30, SUB_SIZE,
 				       r->off ? C_INK3 : C_INK2, fit);
 		}
 		y += rh;
@@ -616,9 +658,25 @@ static void say(const struct dlg *d, const struct geo *g, float p)
 		o += snprintf(line + o, sizeof(line) - (size_t)o, "[%s]",
 			      b[i]);
 	}
-	snprintf(line + o, sizeof(line) - (size_t)o, " focus=%d card=%d,%d,%d,%d"
-		 " scroll=%d/%d", d->focus, g->x, g->y, g->w, g->h, d->scroll,
-		 g->scroll_max);
+	o += snprintf(line + o, sizeof(line) - (size_t)o,
+		      " focus=%d card=%d,%d,%d,%d scroll=%d/%d", d->focus,
+		      g->x, g->y, g->w, g->h, d->scroll, g->scroll_max);
+	if (o >= (int)sizeof(line))
+		o = (int)sizeof(line) - 1;
+	/* a checkbox's value is part of what the dialog says: the harness
+	 * can tell a ticked row from an unticked one without reading pixels */
+	{
+		int ck = -1;
+
+		for (i = 0; i < d->nrows; i++)
+			if (d->rows[i].on) {
+				ck = *d->rows[i].on;
+				break;
+			}
+		if (ck >= 0)
+			snprintf(line + o, sizeof(line) - (size_t)o,
+				 " check=%d", ck);
+	}
 	if (strcmp(line, last) && p >= 1.0f) {
 		snprintf(last, sizeof(last), "%s", line);
 		fprintf(stderr, "x7fe: dialog %s\n", line);

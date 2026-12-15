@@ -82,6 +82,7 @@ AM	AM
 AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Um emulador está em execução: configurações do RetroArch não redefinidas
 App	Aplicativo
+App permissions	Permissões do app
 Applications	Aplicativos
 Apps	Aplicativos
 Architecture	Arquitetura
@@ -325,6 +326,7 @@ Jack	Plugue
 Jump	Pulo
 KB	KB
 KEEP	MANTER
+Keep %s of app data.	Manter %s de dados do app.
 Kernel	Kernel
 Kernel version	Versão do kernel
 Key	Tecla
@@ -703,7 +705,6 @@ Saved to slot %d	Salvo no slot %d
 Access	Acesso
 All of this app's saved data goes. The app itself stays. This cannot be undone.	Todos os dados salvos deste app serão apagados. O app permanece. Não dá para desfazer.
 Allow	Permitir
-Also delete its data	Apagar os dados também
 App size	Tamanho do app
 App uninstalled	App desinstalado
 Built-in and card apps	Apps integrados e do cartão
@@ -734,10 +735,8 @@ Photos and screenshots	Fotos e capturas de tela
 Play sound	Reproduzir som
 Read and write	Leitura e gravação
 Read only	Somente leitura
-Running	Em execução
 Saves and save states	Saves e save states
 Show in child mode	Mostrar no modo criança
-Stop the app first	Pare o app primeiro
 Storage & cache	Armazenamento e cache
 The rest of the card	O resto do cartão
 Uninstall	Desinstalar

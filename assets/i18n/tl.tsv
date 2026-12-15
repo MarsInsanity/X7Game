@@ -85,6 +85,7 @@ AM	AM
 AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	May emulator na tumatakbo: hindi na-reset ang mga setting ng RetroArch
 App	App
+App permissions	Mga pahintulot ng app
 Applications	Mga aplikasyon
 Apps	Mga app
 Architecture	Arkitektura
@@ -335,6 +336,7 @@ Jack	Jack
 Jump	Jump
 KB	KB
 KEEP	PANATILIHIN
+Keep %s of app data.	Panatilihin ang %s ng data ng app.
 Kernel	Kernel
 Kernel version	Bersyon ng kernel
 Key	Key
@@ -703,7 +705,6 @@ You are now %d steps away from being a developer	%d na hakbang na lang ang layo 
 Access	Pag-access
 All of this app's saved data goes. The app itself stays. This cannot be undone.	Mabubura ang lahat ng naka-save na data ng app na ito. Mananatili ang app. Hindi ito maibabalik.
 Allow	Payagan
-Also delete its data	Burahin din ang data nito
 App size	Laki ng app
 App uninstalled	Na-uninstall ang app
 Built-in and card apps	Mga built-in at card na app
@@ -734,10 +735,8 @@ Photos and screenshots	Mga larawan at screenshot
 Play sound	Magpatugtog ng tunog
 Read and write	Basa at sulat
 Read only	Basa lang
-Running	Tumatakbo
 Saves and save states	Mga save at save state
 Show in child mode	Ipakita sa child mode
-Stop the app first	Itigil muna ang app
 Storage & cache	Storage at cache
 The rest of the card	Ang natitira sa card
 Uninstall	I-uninstall

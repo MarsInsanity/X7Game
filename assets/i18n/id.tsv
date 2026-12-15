@@ -85,6 +85,7 @@ AM	AM
 AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Emulator sedang berjalan: setelan RetroArch tidak direset
 App	Aplikasi
+App permissions	Izin aplikasi
 Applications	Aplikasi
 Apps	Aplikasi
 Architecture	Arsitektur
@@ -335,6 +336,7 @@ Jack	Colokan
 Jump	Lompat
 KB	KB
 KEEP	PERTAHANKAN
+Keep %s of app data.	Simpan %s data aplikasi.
 Kernel	Kernel
 Kernel version	Versi kernel
 Key	Tombol
@@ -703,7 +705,6 @@ You are now %d steps away from being a developer	Kamu kini tinggal %d langkah la
 Access	Akses
 All of this app's saved data goes. The app itself stays. This cannot be undone.	Semua data tersimpan aplikasi ini akan dihapus. Aplikasinya tetap ada. Ini tidak bisa dibatalkan.
 Allow	Izinkan
-Also delete its data	Hapus juga datanya
 App size	Ukuran aplikasi
 App uninstalled	Aplikasi dihapus
 Built-in and card apps	Aplikasi bawaan dan kartu
@@ -734,10 +735,8 @@ Photos and screenshots	Foto dan tangkapan layar
 Play sound	Putar suara
 Read and write	Baca dan tulis
 Read only	Hanya baca
-Running	Berjalan
 Saves and save states	Simpanan dan status simpan
 Show in child mode	Tampilkan di mode anak
-Stop the app first	Hentikan aplikasi dulu
 Storage & cache	Penyimpanan & cache
 The rest of the card	Sisa kartu
 Uninstall	Copot pemasangan

@@ -85,6 +85,7 @@ AM	AM
 AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Запущено емулятор: налаштування RetroArch не скинуто
 App	Програма
+App permissions	Дозволи застосунку
 Applications	Програми
 Apps	Програми
 Architecture	Архітектура
@@ -335,6 +336,7 @@ Jack	Штекер
 Jump	Стрибок
 KB	КБ
 KEEP	ЗАЛИШИТИ
+Keep %s of app data.	Зберегти %s даних застосунку.
 Kernel	Ядро
 Kernel version	Версія ядра
 Key	Клавіша
@@ -703,7 +705,6 @@ You are now %d steps away from being a developer	До статусу розро�
 Access	Доступ
 All of this app's saved data goes. The app itself stays. This cannot be undone.	Усі збережені дані цього застосунку буде видалено. Сам застосунок залишиться. Це не можна скасувати.
 Allow	Дозволити
-Also delete its data	Також видалити його дані
 App size	Розмір застосунку
 App uninstalled	Застосунок видалено
 Built-in and card apps	Вбудовані застосунки та застосунки картки
@@ -734,10 +735,8 @@ Photos and screenshots	Фото та знімки екрана
 Play sound	Відтворювати звук
 Read and write	Читання й запис
 Read only	Лише читання
-Running	Працює
 Saves and save states	Збереження та збережені стани
 Show in child mode	Показувати в дитячому режимі
-Stop the app first	Спочатку зупиніть застосунок
 Storage & cache	Сховище й кеш
 The rest of the card	Решта картки
 Uninstall	Видалити

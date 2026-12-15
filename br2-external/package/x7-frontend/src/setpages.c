@@ -12,9 +12,11 @@
 #include "batpage.h"
 #include "custpage.h"
 #include "dispage.h"
+#include "gfx.h"
 #include "i18n.h"
 #include "icons.h"
 #include "mempage.h"
+#include "mirror.h"
 #include "nav.h"
 #include "secpage.h"
 #include "setpages.h"
@@ -22,12 +24,46 @@
 #include "sysconf.h"
 #include "sysinfo.h"
 #include "syspage.h"
+#include "theme.h"
 #include "wlist.h"
 
 /* ------------------------------------------------------ the list */
 
 enum { E_BATTERY = 1, E_STORAGE, E_MEMORY, E_DISPLAY, E_SOUND, E_CUSTOM,
        E_APPS, E_SECURITY, E_SYSTEM, E_ABOUT };
+
+#define ENTRY_H		92	/* wlist.c's ENTRY_H: this entry draws itself */
+#define PAD_X		20	/* the Settings list's left margin */
+#define APPS_GLYPH	46	/* the icon box, x 20..66 */
+#define APPS_CELL	18	/* four rounded squares, 6 px apart */
+#define APPS_PITCH	24
+
+/* the Apps entry's own glyph: the Apps tab's 2 x 2 drawer mark, flat, from
+ * gfx primitives — no baked mask, and the same language as the flat
+ * built-in glyphs on the app rows. Everything else is wlist's draw_entry
+ * layout, so the row keeps the Settings list's focus and typography. */
+static void apps_entry_draw(const struct wrow *r, int y, int sel)
+{
+	uint16_t ink = sel ? C_ACCENT : C_INK;
+	int h = r->h > 0 ? r->h : ENTRY_H;
+	int dy = (h - 100) / 2 - 1;
+	int gx = rtl_x(PAD_X, APPS_GLYPH);
+	int gy = y + 27 + dy;
+	int i;
+
+	(void)PAD_X;
+	if (sel)
+		gfx_fill(0, y, 640, h, C_SEL);
+	/* rtl: placed - each square is mirrored with the entry; the mark
+	 * itself is symmetric about the box's centre */
+	for (i = 0; i < 4; i++)
+		gfx_round_rect(rtl_x(gx + 2 + (i % 2) * APPS_PITCH,
+				     APPS_CELL),
+			       gy + 2 + (i / 2) * APPS_PITCH,
+			       APPS_CELL, APPS_CELL, 6, ink);
+	rtl_text_start(86, y + 26 + dy, 24, ink, r->title);
+	rtl_text_start(86, y + 54 + dy, 16, ink, r->sub);
+}
 
 /* "<N>% used - <X> free" of X7DATA, read now */
 static void storage_sub(char *dst, size_t n)
@@ -56,10 +92,10 @@ static void settings_build(struct page *p)
 		 T("View power management"));
 	storage_sub(sub, sizeof(sub));
 	wl_entry(&p->wl, E_STORAGE, ICON_STORAGE, T("Storage"), sub);
-	/* Memory right under Storage (ICON_SYSTEM stands in until a RAM
-	 * chip icon exists) */
+	/* Memory right under Storage: the memory-module icon is already
+	 * baked for the About cards, so the row has its own mark */
 	mempage_sub(sub, sizeof(sub));
-	wl_entry(&p->wl, E_MEMORY, ICON_SYSTEM, T("Memory"), sub);
+	wl_entry(&p->wl, E_MEMORY, ICON_FACT_RAM, T("Memory"), sub);
 	wl_entry(&p->wl, E_DISPLAY, ICON_DISPLAY, T("Display"),
 		 T("Dark mode, sleep, brightness"));
 	/* Sound right under Display (the owner's order) */
@@ -68,10 +104,15 @@ static void settings_build(struct page *p)
 	wl_entry(&p->wl, E_CUSTOM, ICON_PALETTE, T("Customization"),
 		 T("Cartridge colors"));
 	/* the owner's order: apps are content, Security is the device.
-	 * ICON_APPS/ICON_ROOT have no baked mask (no design document), so
-	 * ICON_SYSTEM stands in until one exists, as Memory already does */
-	wl_entry(&p->wl, E_APPS, ICON_SYSTEM, T("Apps"),
-		 T("Built-in and card apps"));
+	 * the Apps row draws the flat 2 x 2 drawer mark itself instead of
+	 * borrowing Memory's System icon */
+	{
+		struct wrow *apps = wl_entry(&p->wl, E_APPS, WL_NOICON,
+					     T("Apps"), T("Built-in and card apps"));
+
+		apps->h = ENTRY_H;
+		apps->draw = apps_entry_draw;
+	}
 	wl_entry(&p->wl, E_SECURITY, ICON_SECURITY, T("Security"),
 		 T("Device lock, child mode"));
 	wl_entry(&p->wl, E_SYSTEM, ICON_SYSTEM, T("System"),

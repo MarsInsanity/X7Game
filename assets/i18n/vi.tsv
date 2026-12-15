@@ -85,6 +85,7 @@ AM	SA
 AM/PM	SA/CH
 An emulator is running: RetroArch settings not reset	Đang chạy trình giả lập: chưa đặt lại cài đặt RetroArch
 App	Ứng dụng
+App permissions	Quyền của ứng dụng
 Applications	Ứng dụng
 Apps	Ứng dụng
 Architecture	Kiến trúc
@@ -335,6 +336,7 @@ Jack	Cắm
 Jump	Nhảy
 KB	KB
 KEEP	GIỮ
+Keep %s of app data.	Giữ lại %s dữ liệu ứng dụng.
 Kernel	Kernel
 Kernel version	Phiên bản kernel
 Key	Phím
@@ -703,7 +705,6 @@ You are now %d steps away from being a developer	Bạn còn %d bước nữa là
 Access	Truy cập
 All of this app's saved data goes. The app itself stays. This cannot be undone.	Toàn bộ dữ liệu đã lưu của ứng dụng này sẽ bị xóa. Ứng dụng vẫn còn. Không thể hoàn tác.
 Allow	Cho phép
-Also delete its data	Xóa luôn dữ liệu của nó
 App size	Kích thước ứng dụng
 App uninstalled	Đã gỡ ứng dụng
 Built-in and card apps	Ứng dụng tích hợp và ứng dụng trên thẻ
@@ -734,10 +735,8 @@ Photos and screenshots	Ảnh và ảnh chụp màn hình
 Play sound	Phát âm thanh
 Read and write	Đọc và ghi
 Read only	Chỉ đọc
-Running	Đang chạy
 Saves and save states	Bản lưu và trạng thái lưu
 Show in child mode	Hiện trong chế độ trẻ em
-Stop the app first	Dừng ứng dụng trước
 Storage & cache	Lưu trữ và bộ đệm
 The rest of the card	Phần còn lại của thẻ
 Uninstall	Gỡ cài đặt

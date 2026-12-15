@@ -81,6 +81,8 @@ struct wlist {
 	int n;
 	int focus;		/* the focused row, -1 when none can be */
 	int view_top;		/* the first screen row of the list */
+	int view_bottom;	/* where its rows end (WL_BOTTOM): a sheet
+				   with a pinned footer sets its own */
 	int peek;		/* the next entry peeking above the hints says
 				   there is more (the Settings list, its rows
 				   ENTRY_H tall): no scroll bar */
@@ -106,6 +108,10 @@ struct wrow *wl_row(struct wlist *l, int id, const char *title,
 		    const char *sub, const char *value, int flags);
 struct wrow *wl_toggle(struct wlist *l, int id, const char *title,
 		       const char *sub, int on);
+/* the same, with a baked icon at the start of the row (the Settings >
+ * Apps > Permissions rows): the title and its note start after the icon */
+struct wrow *wl_toggle_icon(struct wlist *l, int id, int icon,
+			    const char *title, const char *sub, int on);
 struct wrow *wl_choice(struct wlist *l, int id, const char *title,
 		       const char *const *opts, int nopts, int pos);
 struct wrow *wl_slider(struct wlist *l, int id, const char *title, int icon,

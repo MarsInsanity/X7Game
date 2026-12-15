@@ -23,6 +23,15 @@ int  app_icon_draw(int index, const char *folder, const char *stem, int colour,
  * big, a link): the caller draws the first letter instead */
 int  app_icon_bad(int index);
 
+/* A flat outline glyph for the two built-ins, drawn from gfx_* primitives
+ * instead of a baked mask: a gamepad with two button dots (retroarch), or
+ * a disc ring with a centre hole (pcsx4all), in one accent tone. x/y is a
+ * size x size box the caller has already mirrored; 1 when an id was drawn,
+ * 0 when it is not one of the two (the caller then uses its own fallback).
+ * For the Settings page only: the Apps tab keeps its own tiles. */
+int  app_builtin_glyph_draw(const char *id, int x, int y, int size,
+			    uint16_t c);
+
 /* §2.6's ROOT chip: 10 px "ROOT" in the on-accent colour on the accent
  * fill, at the caller's (x, y), 3 px corners. */
 void app_root_chip(int x, int y);

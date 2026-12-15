@@ -82,6 +82,7 @@ AM	AM
 AM/PM	AM/PM
 An emulator is running: RetroArch settings not reset	Ein Emulator läuft: RetroArch-Einstellungen nicht zurückgesetzt
 App	App
+App permissions	Berechtigungen der App
 Applications	Anwendungen
 Apps	Apps
 Architecture	Architektur
@@ -325,6 +326,7 @@ Jack	Stecker
 Jump	Sprung
 KB	KB
 KEEP	BEHALTEN
+Keep %s of app data.	%s App-Daten behalten.
 Kernel	Kernel
 Kernel version	Kernel-Version
 Key	Taste
@@ -703,7 +705,6 @@ Saved to slot %d	Gespeichert in Slot %d
 Access	Zugriff
 All of this app's saved data goes. The app itself stays. This cannot be undone.	Alle gespeicherten Daten dieser App werden gelöscht. Die App selbst bleibt. Das lässt sich nicht rückgängig machen.
 Allow	Erlauben
-Also delete its data	Auch ihre Daten löschen
 App size	App-Größe
 App uninstalled	App deinstalliert
 Built-in and card apps	Integrierte Apps und Karten-Apps
@@ -734,10 +735,8 @@ Photos and screenshots	Fotos und Screenshots
 Play sound	Ton abspielen
 Read and write	Lesen und schreiben
 Read only	Nur lesen
-Running	Läuft
 Saves and save states	Spielstände und Savestates
 Show in child mode	Im Kindermodus anzeigen
-Stop the app first	Stoppe zuerst die App
 Storage & cache	Speicher & Cache
 The rest of the card	Der Rest der Karte
 Uninstall	Deinstallieren

@@ -82,6 +82,7 @@ AM	午前
 AM/PM	午前/午後
 An emulator is running: RetroArch settings not reset	エミュレーターが実行中です：RetroArch の設定はリセットされませんでした
 App	アプリ
+App permissions	アプリの権限
 Applications	アプリ
 Apps	アプリ
 Architecture	アーキテクチャ
@@ -325,6 +326,7 @@ Jack	ジャック
 Jump	ジャンプ
 KB	KB
 KEEP	決定
+Keep %s of app data.	アプリのデータを %s 保持する。
 Kernel	カーネル
 Kernel version	カーネルバージョン
 Key	キー
@@ -703,7 +705,6 @@ Saved to slot %d	スロット %d に保存しました
 Access	アクセス
 All of this app's saved data goes. The app itself stays. This cannot be undone.	このアプリの保存データはすべて削除されます。アプリ本体は残ります。この操作は元に戻せません。
 Allow	許可
-Also delete its data	データも削除する
 App size	アプリのサイズ
 App uninstalled	アプリをアンインストールしました
 Built-in and card apps	本体のアプリとカードのアプリ
@@ -734,10 +735,8 @@ Photos and screenshots	写真とスクリーンショット
 Play sound	音を再生
 Read and write	読み書き
 Read only	読み取り専用
-Running	実行中
 Saves and save states	セーブとステート
 Show in child mode	子供モードで表示
-Stop the app first	先にアプリを停止してください
 Storage & cache	ストレージとキャッシュ
 The rest of the card	カードの残り
 Uninstall	アンインストール
