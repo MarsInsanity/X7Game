@@ -149,7 +149,7 @@ diff --git a/command.c b/command.c
     cmd->userptr = stdincmd;
     cmd->poll    = command_stdin_poll;
     cmd->replier = stdin_command_reply;
-@@ -738,34 +778,628 @@
+@@ -738,34 +778,645 @@
  }
  
  
@@ -183,6 +183,8 @@ diff --git a/command.c b/command.c
 +/* the last save's result, which the menu reads from x7-emu.info */
 +static int x7_last_save_slot = -1;   /* -1: no save yet */
 +static bool x7_last_save_ok  = false;
++/* a save queued by command_x7_run_state() whose task has not finished */
++static bool x7_save_pending  = false;
 +/* the info file again, after a save: the cheat list has not changed */
 +static void command_x7_write_last(void);
 +#endif
@@ -272,15 +274,18 @@ diff --git a/command.c b/command.c
 +            x7_state_save ? "save" : "load", slot);
 +
 +#ifdef HAVE_STDIN_CMD
-+   /* A failed save has nowhere else to show (this build's menu keeps no
-+    * message of its own and is only up while the game is stopped), so its
-+    * result is kept in x7-emu.info for the menu's next open, which is the
-+    * one after the player closed it to save. */
++   /* A save has nowhere else to show (this build's menu keeps no message
++    * of its own and is only up while the game is stopped), so its result
++    * is kept in x7-emu.info for the menu's next open, which is the one
++    * after the player closed it to save. content_save_state() only
++    * queues the task: its verdict comes in task_save_handler_finished
++    * (0007), while a request refused here has already failed. */
 +   if (x7_state_save)
 +   {
 +      x7_last_save_slot = slot;
-+      x7_last_save_ok   = ret;
-+      command_x7_write_last();
++      x7_save_pending   = true;
++      if (!ret)
++         command_x7_save_result(false);
     }
 -   if (savestates_enabled)
 +#endif
@@ -518,7 +523,7 @@ diff --git a/command.c b/command.c
 +      n += (size_t)snprintf(text + n, len - n, "cheats=%s\n", cheats);
 +
 +   /* the last save's result: the menu shows it when it next opens */
-+   if (x7_last_save_slot >= 0 && n + 32 < len)
++   if (!x7_save_pending && x7_last_save_slot >= 0 && n + 32 < len)
 +      n += (size_t)snprintf(text + n, len - n, "last=save %d %s\n",
 +            x7_last_save_slot, x7_last_save_ok ? "ok" : "fail");
 +
@@ -671,6 +676,17 @@ diff --git a/command.c b/command.c
 +   command_x7_put_info(text, len);
 +   command_x7_info_mark();
 +}
++
++/* A save's result, when the task that wrote it is finished: that task's
++ * error is the verdict, not content_save_state()'s queue check. */
++void command_x7_save_result(bool ok)
++{
++   if (!x7_save_pending)
++      return;
++   x7_save_pending = false;
++   x7_last_save_ok = ok;
++   command_x7_write_last();
++}
 +#endif
 +
 +void command_x7_reset(void)
@@ -680,6 +696,7 @@ diff --git a/command.c b/command.c
 +#ifdef HAVE_STDIN_CMD
 +   x7_active         = false;
 +   x7_last_save_slot = -1;
++   x7_save_pending   = false;
 +   /* the names the info file had are no longer any content's: the next one
 +    * is written even when it is the same game (command_x7_info_stale) */
 +   x7_info_name[0]   = '\0';
@@ -800,12 +817,13 @@ diff --git a/command.c b/command.c
 diff --git a/command.h b/command.h
 --- a/command.h
 +++ b/command.h
-@@ -346,6 +346,15 @@ bool command_network_send(const char *cmd_);
+@@ -346,6 +346,16 @@ bool command_network_send(const char *cmd_);
  #endif
  #ifdef HAVE_STDIN_CMD
  command_t* command_stdin_new(void);
 +#ifdef HAVE_COMMAND
 +void command_x7_write_info(void);
++void command_x7_save_result(bool ok);
 +#endif
 +#endif
 +#ifdef HAVE_COMMAND
@@ -816,7 +834,7 @@ diff --git a/command.h b/command.h
  #endif
  #ifdef LAKKA
  command_t* command_uds_new(void);
-@@ -427,6 +436,8 @@ bool command_get_status(command_t *cmd, const char* arg);
+@@ -427,6 +437,8 @@ bool command_get_status(command_t *cmd, const char* arg);
  bool command_get_config_param(command_t *cmd, const char* arg);
  bool command_show_osd_msg(command_t *cmd, const char* arg);
  bool command_load_state_slot(command_t *cmd, const char* arg);
@@ -825,7 +843,7 @@ diff --git a/command.h b/command.h
  bool command_play_replay_slot(command_t *cmd, const char* arg);
  bool command_seek_replay(command_t *cmd, const char *arg);
  bool command_save_savefiles(command_t *cmd, const char* arg);
-@@ -457,6 +468,8 @@ static const struct cmd_action_map action_map[] = {
+@@ -457,6 +469,8 @@ static const struct cmd_action_map action_map[] = {
     { "WRITE_CORE_MEMORY",command_write_memory,     "<address> <byte1> <byte2> ..." },
  
     { "LOAD_STATE_SLOT",command_load_state_slot, "<slot number>"},

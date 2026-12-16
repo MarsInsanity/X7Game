@@ -288,7 +288,8 @@ static int decimal_comma(void)
 {
 	static const char *const v[] = {
 		/* i18n: no */
-		"de", "es", "fr", "it", "pt-BR", "ru", NULL
+		"cnr", "de", "es", "fr", "id", "it", "pt-BR", "ru", "uk", "vi",
+		NULL
 	};
 	const char *id = i18n_id(i18n_current());
 	int i;

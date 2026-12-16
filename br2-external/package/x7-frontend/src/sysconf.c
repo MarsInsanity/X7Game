@@ -391,15 +391,36 @@ static char *make_raw(const char *key, const char *value, const char *old)
 {
 	size_t kl = strlen(key), vl = strlen(value), ol = old ? strlen(old) : 0;
 	char *raw = malloc(kl + vl + 4);
+	int crlf = 0;
 
 	if (!raw)
 		return NULL;
+	if (old) {
+		if (ol >= 2 && old[ol - 1] == '\n' && old[ol - 2] == '\r')
+			crlf = 1;
+	} else {
+		/* a new key has no old line to copy the ending from: take
+		 * the file's from the last live line that has one, so a
+		 * CRLF file does not get one bare-LF line */
+		for (int i = nlines - 1; i >= 0; i--) {
+			const char *r = lines[i].raw;
+			size_t rl;
+
+			if (!r || lines[i].dead)
+				continue;
+			rl = strlen(r);
+			if (rl && r[rl - 1] == '\n') {
+				crlf = rl >= 2 && r[rl - 2] == '\r';
+				break;
+			}
+		}
+	}
 	memcpy(raw, key, kl);
 	raw[kl] = '=';
 	memcpy(raw + kl + 1, value, vl);
 	kl += vl + 1;
 	if (!old || (ol >= 1 && old[ol - 1] == '\n')) {
-		if (ol >= 2 && old[ol - 2] == '\r')
+		if (crlf)
 			raw[kl++] = '\r';
 		raw[kl++] = '\n';
 	}

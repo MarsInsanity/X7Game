@@ -301,11 +301,18 @@ static void dev_leave(struct page *p)
 /* the wheel guarded the root shell: ok when the PIN matched */
 static void usb_guard_done(int ok, void *ctx)
 {
-	(void)ctx;
+	struct page *p = ctx;
+
 	if (!ok)
 		return;		/* the page below shows the shell still shut */
 	if (devopts_set(DEVOPT_USB_SHELL, 1))
 		set_toast(T("Could not save the setting"));
+	/* the wheel's close built the page below before this ran, with the
+	 * saved state of that moment, and while the close still slides
+	 * nav_refresh() does nothing: fill the page here, as secpage.c's
+	 * refresh() does, so the row shows the shell as it is now */
+	if (p && p->def->build)
+		p->def->build(p);
 	nav_refresh();	/* the row shows what is saved now */
 }
 
@@ -318,11 +325,12 @@ static void dev_act(struct page *p, int ev, int id)
 			/* the root shell is what a PIN guards: the wheel
 			 * comes up first and the shell opens only when the
 			 * PIN matched. The row sits flipped meanwhile; the
-			 * page below is filled from the saved state when
-			 * the wheel closes, so a cancel or a wrong PIN
-			 * leaves it showing the shell shut again */
+			 * wheel's close builds the page below from the
+			 * saved state before done() runs, so a cancel or a
+			 * wrong PIN leaves it showing the shell shut again
+			 * and a right PIN rebuilds it in usb_guard_done() */
 			sec_confirm_pin(T("USB debug shell"),
-					usb_guard_done, NULL);
+					usb_guard_done, p);
 			return;
 		}
 		if (devopts_set(id == V_USB ? DEVOPT_USB_SHELL :

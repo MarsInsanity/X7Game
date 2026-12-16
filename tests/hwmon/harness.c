@@ -1733,6 +1733,43 @@ static void test_standby_enter_wake(void)
 	reap(pid, 0);
 }
 
+/* The button that put the console in standby (or was down when it began) is
+ * still held: its auto-repeat is not a wake-up. Without the filter any
+ * menu-entered standby came back at once, on the repeat, before the release
+ * that input_grab_one() waits for. */
+static void test_standby_held_repeat(void)
+{
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(standby == 1);
+	key(BTN_EAST, 2);		/* auto-repeat: down since before */
+	CHECK(standby == 1);
+	CHECK(file_eq(BACKLIGHT, "0"));
+	key(BTN_EAST, 0);		/* the release: it was held from before */
+	CHECK(standby == 1);
+	key(BTN_EAST, 1);		/* a fresh press still wakes it */
+	CHECK(!standby);
+	key(BTN_EAST, 0);
+
+	/* and POWER's repeat is no press: it must not start the hold that
+	 * switches off */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	CHECK(standby_enter(20.0, "test") == 0);
+	key(KEY_POWER, 2);
+	CHECK(standby == 1);
+	CHECK(power_down_at == 0);
+	key(KEY_POWER, 1);
+	CHECK(!standby);
+	CHECK(power_down_at > 0);
+}
+
 /* a game the in-game menu holds stopped stays the menu's */
 static void test_standby_menu_paused(void)
 {
@@ -4060,6 +4097,7 @@ int main(void)
 	test_overlay_fifo_full();
 	test_overlay_fn_held();
 	test_standby_enter_wake();
+	test_standby_held_repeat();
 	test_standby_menu_paused();
 	test_standby_app_group();
 	test_power_button_off();

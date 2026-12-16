@@ -21,6 +21,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gen  # noqa: E402
+import check  # noqa: E402
 
 
 def entries(path):
@@ -54,6 +55,24 @@ def built(lang, key, val, extra=None):
         shutil.rmtree(d)
 
 
+def check_errs(lang, key, val):
+    """How many errors check.py reports for one translation, alone in
+    its file; its own printout stays out of the test log."""
+    d = tempfile.mkdtemp()
+    old = check.I18N
+    try:
+        check.I18N = d
+        with open(os.path.join(d, lang + '.tsv'), 'w', encoding='utf-8') as f:
+            f.write('%s\t%s\n' % (key, val))
+        with contextlib.redirect_stdout(io.StringIO()):
+            errs, _warns = check.check_lang(
+                lang, [key], check.parse_font(check.FONT_H))
+        return errs
+    finally:
+        check.I18N = old
+        shutil.rmtree(d)
+
+
 def main():
     fails = 0
     for lang, key, val in entries('bad.tsv'):
@@ -84,6 +103,50 @@ def main():
     kept, _ = built('de', 'Slot %d', 'Platz %d', bom)
     print('%s: a BOM at the start is allowed' % ('ok' if kept else 'FAIL'))
     fails += not kept
+
+    # A plural key needs its rule's full set of forms. gen.py used to
+    # reject only too many, check.py only Arabic's, so a missing form
+    # reached the table and pick() reused the previous form at run time.
+    lang, key, val = 'uk', '%d games', '%d гри | %d гри'
+    kept, err = built(lang, key, val)
+    ok = not kept and 'left out' in err
+    print('%s: %s leaves out a plural form (%r) - gen.py'
+          % ('ok' if ok else 'FAIL', lang, val))
+    fails += not ok
+    n = check_errs(lang, key, val)
+    ok = n > 0
+    print('%s: %s leaves out a plural form (%r) - check.py'
+          % ('ok' if ok else 'FAIL', lang, val))
+    fails += not ok
+
+    # Only a form serving one number alone may write the number out,
+    # and only when %d is the last argument. check.py's old default
+    # skipped form 0 of every non-Arabic language, so it let a form
+    # drop the %d in a key whose last argument is a %s; gen.py refused.
+    lang = 'de'
+    key = '%d old save state deleted: %s freed'
+    val = ('Alte Speicherdatei gelöscht: %s frei | '
+           '%d alte Speicherdateien gelöscht: %s frei')
+    kept, err = built(lang, key, val)
+    ok = not kept and 'left out' in err
+    print('%s: %s form 0 drops a non-last %%d - gen.py'
+          % ('ok' if ok else 'FAIL', lang))
+    fails += not ok
+    n = check_errs(lang, key, val)
+    ok = n > 0
+    print('%s: %s form 0 drops a non-last %%d - check.py'
+          % ('ok' if ok else 'FAIL', lang))
+    fails += not ok
+
+    # The full, valid form sets still pass both tools (no over-reject).
+    for lang, key, val in (('de', '%d games', '1 Spiel | %d Spiele'),
+                           ('uk', '%d games', '%d гра | %d гри | %d ігор')):
+        kept, _ = built(lang, key, val)
+        n = check_errs(lang, key, val)
+        ok = kept and n == 0
+        print('%s: %s %r kept by gen.py and check.py'
+              % ('ok' if ok else 'FAIL', lang, val))
+        fails += not ok
 
     # the generated tables' names never take a function's: the id "id"
     # would make a table i18n_id, which i18n.h declares (i18n.c defines)

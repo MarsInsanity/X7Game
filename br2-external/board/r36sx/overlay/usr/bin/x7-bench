@@ -4,7 +4,7 @@
 #   x7-bench --core PATH.so --content ROM [--state FILE] [--frames N]
 #            [--repeat R] [--counters] [--present] [--no-pause-frontend]
 #   x7-bench --info | --list | --rm NAME
-#   x7-bench --receive NAME [--port P] [--size BYTES] [--sha256 HEX] [--timeout S]
+#   x7-bench --receive NAME --size N | --sha256 H [--port P] [--timeout S]
 #   x7-bench --send NAME [--port P] [--timeout S]
 #
 # RetroArch runs headless and unthrottled (null video/audio/input drivers,
@@ -212,13 +212,20 @@ game_running() {
 	p=
 	test -f "$RUN/x7-app.pid" && read -r p < "$RUN/x7-app.pid" 2>/dev/null
 	case "$p" in
-	''|*[!0-9]*) ;;
-	*) if kill -0 "$p" 2>/dev/null; then
-		echo "an app is running"
-		return 0
-	fi ;;
+	''|*[!0-9]*) return 1 ;;
 	esac
-	return 1
+	test "$p" -gt 1 || return 1
+	# The file outlives a crash and its number may belong to another
+	# process by now (a daemon, say, which would refuse every benchmark
+	# until it ends): only x7-sandbox, or a process of the app's own under
+	# /share/apps, counts. The same rule as x7-launch's app_running().
+	first=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | head -n 1)
+	case "$first" in
+	*/x7-sandbox|/share/apps/*) ;;
+	*) return 1 ;;
+	esac
+	echo "an app is running"
+	return 0
 }
 
 # The lock is a folder holding the owner's pid. One whose owner has died is
@@ -348,6 +355,11 @@ cmd_receive() {
 	shift
 	valid_name "$name" || fail 2 "bad file name (letters, digits and . _ + -, at most 64, not starting with . or -)"
 	transfer_args "$@"
+	# Without one of the two a transfer cut off half way arrives as a
+	# shorter file that nothing tells from a whole one: head sees the end
+	# of the stream wherever it comes, so the pipeline's status is 0.
+	test -n "$SIZE$SHA" ||
+		fail 2 "--receive wants --size or --sha256 (else a cut-off transfer looks complete)"
 	use_dir
 	net_ready || fail 1 "usb0 is not up at $BIND (USB debug shell off, or no network function)"
 	mkdir -p "$DIR" 2>/dev/null || fail 1 "cannot make $DIR"
@@ -794,7 +806,7 @@ case "$1" in
 --info) cmd_info ;;
 --list) cmd_list ;;
 --rm) test $# -eq 2 || fail 2 "--rm NAME"; cmd_rm "$2" ;;
---receive) test $# -ge 2 || fail 2 "--receive NAME [--port P] [--size N] [--sha256 H] [--timeout S]"; n=$2; shift 2; cmd_receive "$n" "$@" ;;
+--receive) test $# -ge 2 || fail 2 "--receive NAME [--port P] (--size N or --sha256 H) [--timeout S]"; n=$2; shift 2; cmd_receive "$n" "$@" ;;
 --send) test $# -ge 2 || fail 2 "--send NAME [--port P] [--timeout S]"; n=$2; shift 2; cmd_send "$n" "$@" ;;
 --help|-h|'')
 	sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//' >&2

@@ -70,9 +70,12 @@ struct wrow {
 	const char *const *opts;	/* a choice's options */
 	int nopts;
 	wl_draw_fn draw;	/* a W_HERO's, a W_STRIP's */
-	char title[56];
-	char sub[88];
-	char value[48];
+	/* translated UTF-8 text, kept as a copy: sized for the longest row
+	 * strings in assets/i18n (108 / 139 / 115 bytes before the NUL) with
+	 * headroom; set_text() never cuts a character in half */
+	char title[120];
+	char sub[168];
+	char value[128];
 };
 
 struct wlist {

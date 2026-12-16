@@ -287,7 +287,7 @@ static int read_user_app(const char *folder, const char *id, struct app *a)
 		if (!strcmp(k, "Id")) {
 			snprintf(idv, sizeof(idv), "%s", v);
 		} else if (!strcmp(k, "Name") || !strcmp(k, lang)) {
-			char *dst = k == lang ? locv : namev;
+			char *dst = !strcmp(k, "Name") ? namev : locv;
 
 			if (strlen(v) > 64 ||
 			    copy_value(dst, sizeof(namev), v)) {

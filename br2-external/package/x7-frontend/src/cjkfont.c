@@ -243,7 +243,10 @@ int cjk_thai_upper(int cp)
 
 int cjk_thai_raised(int cp)
 {
-	return cp >= 0x0E48 && cp <= 0x0E4B;
+	/* the four tone marks, and THANTHAT U+0E4C: it sits after an upper
+	 * vowel in สิทธิ์ (App permissions), overprinting U+0E34 without
+	 * its raised copy */
+	return (cp >= 0x0E48 && cp <= 0x0E4B) || cp == 0x0E4C;
 }
 
 /* the Thai table's glyph of cp, at the size asked for or at the nearest
@@ -273,7 +276,11 @@ int cjk_glyph_raised(int size, int cp, struct cjk_glyph *g)
 	return find_thai(size, cp + CJK_RAISED, g);
 }
 
-int cjk_glyph(int size, int cp, struct cjk_glyph *g)
+/* the glyph of cp as the text draws it (exact 0), or only at the size
+ * asked for (exact 1: gfx_text_has() asks whether a size has the glyphs;
+ * the nearest-size fallback would answer for the nearest size that does
+ * -- clockpick's 48 px AM/PM then draws the 24 px glyph 10 px low) */
+static int glyph_at(int size, int cp, struct cjk_glyph *g, int exact)
 {
 	int first = prefer_jp ? JP : SC;
 	int own = arabic_cp(cp) ? AR : thai_cp(cp) ? TH : -1;
@@ -288,6 +295,8 @@ int cjk_glyph(int size, int cp, struct cjk_glyph *g)
 		   find(&tab[!first], size, cp, g)) {
 		return 1;
 	}
+	if (exact)
+		return 0;
 	/* not baked at this size (the common characters of game names are
 	 * at 16 and 20 only): the nearest size that has it, the larger one
 	 * when two are as near */
@@ -321,4 +330,14 @@ int cjk_glyph(int size, int cp, struct cjk_glyph *g)
 		}
 	}
 	return 0;
+}
+
+int cjk_glyph(int size, int cp, struct cjk_glyph *g)
+{
+	return glyph_at(size, cp, g, 0);
+}
+
+int cjk_glyph_exact(int size, int cp, struct cjk_glyph *g)
+{
+	return glyph_at(size, cp, g, 1);
 }

@@ -52,9 +52,11 @@ combining mark needs when the font places its outline for a base that
 precedes it (Thai: the marks have a zero advance and a negative bearing,
 so they land over the consonant drawn before them). No common set.
 
---raised (with --basic): the Thai tone marks U+0E48..U+0E4B get a second
-record, the same outline and the same zero advance, lifted over an upper
-vowel. The lift is the ink height of the tallest upper vowel (U+0E31,
+--raised (with --basic): the Thai marks that sit above an upper vowel get
+a second record, the same outline and the same zero advance, lifted over
+an upper vowel: the tone marks U+0E48..U+0E4B and THANTHAT U+0E4C (it
+lands on one in สิทธิ์, after U+0E34). The lift is the ink height of the
+tallest upper vowel (U+0E31,
 U+0E34..U+0E37), measured per size from this bake (12/15/16/20/24 px:
 3, 3, 3, 4, 5 px), so the tone's bottom row sits on the vowel's top row.
 The copy is stored at cp + 0xF0000, a private use plane nothing draws, so
@@ -102,7 +104,9 @@ BASIC = [False]      # --arabic: no text layout (no reshaping)
 # --raised: a raised copy of a Thai mark is stored at cp + RAISED, above
 # every code point the tables hold (cjkfont.h's CJK_RAISED)
 RAISED = 0xF0000
-RAISED_MARKS = (0x0E48, 0x0E49, 0x0E4A, 0x0E4B)	# the tone marks
+RAISED_MARKS = (0x0E48, 0x0E49, 0x0E4A, 0x0E4B, 0x0E4C)	# the tone marks
+					# and THANTHAT (สิทธิ์: it lands on
+					# an upper vowel too)
 UPPER_MARKS = (0x0E31, 0x0E34, 0x0E35, 0x0E36, 0x0E37)	# above the base
 
 

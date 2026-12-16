@@ -114,16 +114,23 @@ static int scan_inputs(int want_pad)
 {
 	DIR *d = opendir("/dev/input");
 	struct dirent *e;
+	int left = 0;
 
 	if (!d)
 		return 0;
-	while ((e = readdir(d)) && nin < MAX_IN) {
+	while ((e = readdir(d))) {
 		unsigned long keys[(KEY_MAX + LONG_BITS) / LONG_BITS];
 		char path[288], name[96] = "";
 		int fd, ok;
 
 		if (strncmp(e->d_name, "event", 5))
 			continue;
+		if (nin >= MAX_IN) {
+			/* the extra pads are never opened; say so once or
+			 * the 9th pad is silently missing from the menu */
+			left++;
+			continue;
+		}
 		snprintf(path, sizeof(path), "/dev/input/%s", e->d_name);
 		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd < 0)
@@ -143,6 +150,9 @@ static int scan_inputs(int want_pad)
 	}
 	closedir(d);
 	event_nodes = event_count();
+	if (left)
+		fprintf(stderr, "x7fe: input: %d input devices ignored, only "
+			"%d can be opened\n", left, MAX_IN);
 	return nin;
 }
 

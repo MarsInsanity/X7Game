@@ -217,9 +217,11 @@ static int by_game(const void *a, const void *b)
  * (hidden()); *cd: an image extension is present.
  * *out: a malloc'd, growable array (the caller frees) - no fixed cap,
  * a full NES or GBA set holds thousands of games. NULL when the folder
- * cannot be read or memory runs out (*oom says which: 1 memory). */
+ * cannot be read or memory runs out (*oom says which: 1 memory).
+ * *skips (may be NULL): entries dropped because their name is too long
+ * for struct ent - counted so the caller can tell the user. */
 static int read_dir(const char *path, int md, struct ent **out, int *cd,
-		    int *oom)
+		    int *oom, int *skips)
 {
 	char full[1280];
 	DIR *d = opendir(path);
@@ -230,6 +232,8 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 	*cd = 0;
 	*oom = 0;
 	*out = NULL;
+	if (skips)
+		*skips = 0;
 	if (!d)
 		return 0;
 	while ((de = readdir(d))) {
@@ -261,9 +265,14 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 		/* the label pictures live in media/: never a game */
 		if (dir && !strcmp(de->d_name, "media"))
 			continue;
-		/* a name that would not fit would start the wrong path */
-		if (strlen(de->d_name) >= sizeof(e[0].name))
+		/* a name that would not fit would start the wrong path:
+		 * drop it, but say how many were dropped (silently hiding
+		 * a game is worse than the truncated path we avoid) */
+		if (strlen(de->d_name) >= sizeof(e[0].name)) {
+			if (skips)
+				(*skips)++;
 			continue;
+		}
 		if (n == cap) {
 			size_t ncap = cap ? cap * 2 : 32;
 			struct ent *ne = realloc(e, ncap * sizeof(*ne));
@@ -414,12 +423,13 @@ static int pick_start(const struct ent *in, int m, int icd,
 
 /* does the sub-folder <path> hold a startable file (pick_start())? 1
  * yes and *start is its name; 0 no; -1 out of memory */
-static int sub_is_game(const char *path, int md, char *start, size_t sn)
+static int sub_is_game(const char *path, int md, char *start, size_t sn,
+		       int *skips)
 {
 	struct ent *in = NULL;
 	int icd, m, oom = 0, rc;
 
-	m = read_dir(path, md, &in, &icd, &oom);
+	m = read_dir(path, md, &in, &icd, &oom, skips);
 	if (oom) {
 		free(in);
 		return -1;
@@ -440,17 +450,21 @@ static int sub_is_game(const char *path, int md, char *start, size_t sn)
  * (security.h); 0 for the Security page, which lists what it hides.
  * *oom (may be NULL): 1 when the count failed for lack of memory (the
  * folder may hold games, the count is 0) - a count of 0 with *oom 0 is
- * "no games". */
+ * "no games". *skips (may be NULL): entries with names too long to
+ * represent, so they never became games. */
 static int scan_games(const char *base, const char *folder,
-		      struct ggame **out, int sec_filter, int *oom)
+		      struct ggame **out, int sec_filter, int *oom, int *skips)
 {
 	struct ent *e = NULL;
 	struct ggame *g;
 	int md = md_roms(folder);
 	int oom_rd = 0, cd, n, ng = 0, i;
+	int skips_rd = 0;
 
 	if (oom)
 		*oom = 0;
+	if (skips)
+		*skips = 0;
 	/* the Ports system: a game per port folder (ports.c), no gamelist,
 	 * no Customization's hiding (a port is in no gamelist: "hide the
 	 * unscraped" would hide them all); child mode's rule all the same */
@@ -471,7 +485,9 @@ static int scan_games(const char *base, const char *folder,
 			free(g);
 		return ng;
 	}
-	n = read_dir(base, md, &e, &cd, &oom_rd);
+	n = read_dir(base, md, &e, &cd, &oom_rd, &skips_rd);
+	if (skips)
+		*skips += skips_rd;
 	if (oom_rd) {
 		if (oom)
 			*oom = 1;
@@ -506,10 +522,13 @@ static int scan_games(const char *base, const char *folder,
 	for (i = 0; i < n; i++) {
 		if (e[i].dir) {
 			char path[1280], start[256];
-			int r;
+			int r, sub_skips = 0;
 
 			snprintf(path, sizeof(path), "%s/%s", base, e[i].name);
-			r = sub_is_game(path, md, start, sizeof(start));
+			r = sub_is_game(path, md, start, sizeof(start),
+					&sub_skips);
+			if (skips)
+				*skips += sub_skips;
 			if (r < 0) {
 				if (oom)
 					*oom = 1;
@@ -615,7 +634,7 @@ static void ports_system(void)
 		return;
 	snprintf(path, sizeof(path), "%s/%s", ROMS, PORTS_FOLDER);
 	path_of(full, sizeof(full), path);
-	n = scan_games(full, PORTS_FOLDER, &g, 0, NULL);
+	n = scan_games(full, PORTS_FOLDER, &g, 0, NULL, NULL);
 	if (n <= 0) {
 		free(g);
 		return;
@@ -654,7 +673,7 @@ int games_init(void)
 	char full[600], toast_name[64] = "";
 	FILE *f;
 	char line[256];
-	int i;
+	int i, long_skips = 0;
 
 	nsys = nshown = 0;
 	ports_si = -1;
@@ -666,7 +685,7 @@ int games_init(void)
 	while (fgets(line, sizeof(line), f) && nsys < G_MAX_SYSTEMS) {
 		char folder[32], emus[160], *name, *tok, *save;
 		struct gsystem *s = &sys[nsys];
-		int used, oom = 0;
+		int used, oom = 0, skips = 0;
 
 		if (line[0] == '#' || sscanf(line, "%31s %159s %n", folder, emus, &used) < 2)
 			continue;
@@ -698,8 +717,10 @@ int games_init(void)
 
 			snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
 			path_of(full, sizeof(full), path);
-			s->ngames = scan_games(full, folder, NULL, 1, &oom);
+			s->ngames = scan_games(full, folder, NULL, 1, &oom,
+					       &skips);
 		}
+		long_skips += skips;
 		/* a folder too big to count is not the same as an empty
 		 * one: say so (stderr) and show it (a toast below) */
 		if (oom) {
@@ -723,6 +744,13 @@ int games_init(void)
 			 toast_name);
 		set_toast(msg);
 	}
+	/* entries whose names would not fit struct ent were dropped: one
+	 * line for the whole card, the way an OOM hide is reported. A new
+	 * toast string would need an i18n key (strings.tsv), so stderr is
+	 * the diagnostic here */
+	if (long_skips)
+		fprintf(stderr, "x7fe: games: %d entries skipped: names too "
+			"long\n", long_skips);
 #ifdef X7_HEADLESS
 	{
 		int models = 0;
@@ -806,7 +834,7 @@ int games_scan_folder(const char *folder, struct ggame **out)
 		return -1;
 	snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
 	path_of(full, sizeof(full), path);
-	n = scan_games(full, folder, out, 0, &oom);
+	n = scan_games(full, folder, out, 0, &oom, NULL);
 	return oom ? -1 : n;
 }
 
@@ -842,7 +870,7 @@ const struct ggame *games_list(int i, int *n)
 
 		snprintf(path, sizeof(path), "%s/%s", ROMS, s->folder);
 		path_of(full, sizeof(full), path);
-		ng = scan_games(full, s->folder, &g, 1, &oom);
+		ng = scan_games(full, s->folder, &g, 1, &oom, NULL);
 		if (!g) {
 			/* out of memory: nothing shown; say so once, not
 			 * every frame (views.c asks for the list again) */
@@ -1361,7 +1389,7 @@ static int folder_kind(const char *path, int md, char *start, size_t sn)
 	int icd, m, i, oom = 0, nstart = 0, rc = -1;
 	char pick[256];
 
-	m = read_dir(path, md, &in, &icd, &oom);
+	m = read_dir(path, md, &in, &icd, &oom, NULL);
 	if (oom || m <= 0)
 		goto out;
 	for (i = 0; i < m; i++) {
@@ -1377,7 +1405,7 @@ static int folder_kind(const char *path, int md, char *start, size_t sn)
 				goto out;	/* cannot be said */
 			/* the scan's rule: a sub-folder is a game only
 			 * when it holds a startable file */
-			r = sub_is_game(sub, md, sname, sizeof(sname));
+			r = sub_is_game(sub, md, sname, sizeof(sname), NULL);
 			if (r < 0)
 				goto out;
 			nstart += r;
@@ -1595,7 +1623,7 @@ static void games_recount(int i, const char *base)
 	int si = shown[i], j, oom = 0;
 
 	games_reload(i);
-	sys[si].ngames = scan_games(base, sys[si].folder, NULL, 1, &oom);
+	sys[si].ngames = scan_games(base, sys[si].folder, NULL, 1, &oom, NULL);
 	if (oom) {
 		char msg[160];
 

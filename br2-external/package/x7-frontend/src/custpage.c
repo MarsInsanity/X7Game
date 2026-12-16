@@ -123,6 +123,7 @@ static const struct page_def pd_cust_view = {
 	.key = viewcards_page_key,
 	.draw = viewcards_page_draw,
 	.anim = viewcards_page_anim,
+	.leave = viewcards_page_leave,
 };
 
 /* -------------------------------------------------------------- Colors */
@@ -340,6 +341,7 @@ static const struct page_def pd_cust_colors = {
 	.key = viewcards_page_key,
 	.draw = viewcards_page_draw,
 	.anim = viewcards_page_anim,
+	.leave = viewcards_page_leave,
 };
 
 static const struct page_def pd_cust_hide = {

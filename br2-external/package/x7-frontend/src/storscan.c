@@ -1344,21 +1344,24 @@ static void scan_root_other(struct storscan *s)
 
 		if (!strcmp(rel, ".") || !strcmp(rel, ".."))
 			continue;
-		/* "Roms" made on a PC is roms on the card (exFAT and FAT
-		 * do not tell case apart): its category's, never Other's */
-		for (i = 0; known_dirs[i]; i++)
-			if (!strcasecmp(rel, known_dirs[i])) {
-				known = 1;
-				break;
-			}
-		if (known)
-			continue;
 		if (abs_of(s, rel, s->wabs, sizeof(s->wabs)) ||
 		    lstat(s->wabs, &st)) {
 			s->work.skipped++;
 			continue;
 		}
 		if (S_ISLNK(st.st_mode) || st.st_dev != s->root_dev)
+			continue;
+		/* "Roms" made on a PC is roms on the card (exFAT and FAT
+		 * do not tell case apart): its category's, never Other's.
+		 * Only a directory can be that category: a plain file with
+		 * the same name is nobody's, so it belongs to Other. */
+		if (S_ISDIR(st.st_mode))
+			for (i = 0; known_dirs[i]; i++)
+				if (!strcasecmp(rel, known_dirs[i])) {
+					known = 1;
+					break;
+				}
+		if (known)
 			continue;
 		if (S_ISDIR(st.st_mode)) {
 			if (push_dir(s, rel, 1, STORS_OTHER, LV_CAT, -1))

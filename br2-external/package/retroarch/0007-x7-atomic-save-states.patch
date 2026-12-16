@@ -60,15 +60,18 @@ diff --git a/tasks/task_save.c b/tasks/task_save.c
  
  #include <compat/strl.h>
  #include <lists/string_list.h>
-@@ -47,6 +52,7 @@
+@@ -47,6 +52,10 @@
  #include "../msg_hash.h"
  #include "../runloop.h"
  #include "../verbosity.h"
++#ifdef HAVE_STDIN_CMD
++#include "../command.h"
++#endif
 +#include "../x7_atomic.h"
  #include "tasks_internal.h"
  
  #ifdef EMSCRIPTEN
-@@ -117,6 +123,8 @@
+@@ -117,6 +126,8 @@
     int state_slot;
     uint8_t flags;
     char path[PATH_MAX_LENGTH];
@@ -77,7 +80,7 @@ diff --git a/tasks/task_save.c b/tasks/task_save.c
  } save_task_state_t;
  
  typedef save_task_state_t load_task_data_t;
-@@ -296,6 +304,65 @@
+@@ -296,6 +307,65 @@
     free(state);
  }
  
@@ -143,7 +146,7 @@ diff --git a/tasks/task_save.c b/tasks/task_save.c
  /**
   * task_save_handler_finished:
   * @task : the task to finish
-@@ -309,16 +376,38 @@
+@@ -309,16 +379,44 @@
     uint8_t flg;
     save_task_state_t *task_data = NULL;
  
@@ -181,10 +184,16 @@ diff --git a/tasks/task_save.c b/tasks/task_save.c
 +         task_save_state_set_error(task, state->path);
 +   }
 +
++#ifdef HAVE_STDIN_CMD
++   /* SAVE_STATE_SLOT's verdict: content_save_state() only queued this
++    * task, so its result is known here, after the commit or its failure */
++   command_x7_save_result(task_get_error(task) == NULL);
++#endif
++
     task_data = (save_task_state_t*)calloc(1, sizeof(*task_data));
     memcpy(task_data, state, sizeof(*state));
  
-@@ -510,16 +599,36 @@
+@@ -510,16 +608,36 @@
  
     if (!state->file)
     {

@@ -54,11 +54,11 @@ static void apps_entry_draw(const struct wrow *r, int y, int sel)
 	(void)PAD_X;
 	if (sel)
 		gfx_fill(0, y, 640, h, C_SEL);
-	/* rtl: placed - each square is mirrored with the entry; the mark
-	 * itself is symmetric about the box's centre */
+	/* rtl: placed - gx is already the screen x (mirrored once); the mark
+	 * is symmetric about the box's centre, so each square is placed from
+	 * it and not mirrored again (that would put it back on the left) */
 	for (i = 0; i < 4; i++)
-		gfx_round_rect(rtl_x(gx + 2 + (i % 2) * APPS_PITCH,
-				     APPS_CELL),
+		gfx_round_rect(gx + 2 + (i % 2) * APPS_PITCH,
 			       gy + 2 + (i / 2) * APPS_PITCH,
 			       APPS_CELL, APPS_CELL, 6, ink);
 	rtl_text_start(86, y + 26 + dy, 24, ink, r->title);

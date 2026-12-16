@@ -202,7 +202,37 @@ static struct wrow *add(struct wlist *l, int kind, int id)
 
 static void set_text(char *dst, size_t n, const char *s)
 {
-	snprintf(dst, n, "%s", s ? s : "");
+	size_t len, i, need;
+	unsigned char c;
+
+	if (!n)
+		return;
+	if (!s)
+		s = "";
+	len = strlen(s);
+	if (len < n) {
+		memcpy(dst, s, len + 1);
+		return;
+	}
+	/* too long: keep what fits, but back off over a UTF-8 character cut
+	 * in half (a Thai or Russian letter is two or three bytes; a lone
+	 * fragment would be drawn as '?') */
+	len = n - 1;
+	memcpy(dst, s, len);
+	i = len;
+	while (i > 0 && ((unsigned char)dst[i - 1] & 0xC0) == 0x80)
+		i--;
+	if (i == 0) {
+		len = 0;	/* only continuation bytes: no character at all */
+	} else {
+		c = (unsigned char)dst[i - 1];
+		need = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 :
+		       (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 :
+		       0;
+		if (!need || len - (i - 1) < need)
+			len = i - 1;
+	}
+	dst[len] = 0;
 }
 
 struct wrow *wl_entry(struct wlist *l, int id, int icon, const char *title,
@@ -789,7 +819,7 @@ static void draw_row(const struct wrow *r, int y, int sel)
 	maxw = right - tx0;
 	gfx_text_fit(buf, sizeof(buf), 20, maxw, r->title);
 	if (r->sub[0]) {
-		char sb[128];
+		char sb[sizeof(r->sub)];
 
 		rtl_text_start(tx0, y + 10, 20, ink, buf);
 		gfx_text_fit(sb, sizeof(sb), 15, right - tx0, r->sub);

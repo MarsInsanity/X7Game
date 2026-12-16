@@ -746,16 +746,20 @@ static int capture_frame(int *retries, int need_pixels)
 		    nw == fw && nh == fh && frame && lastsent)
 			return 0;
 		if (nw != fw || nh != fh || !frame || !lastsent) {
+			/* adopt each success at once: realloc has freed
+			 * the old block already, so a one-sided failure
+			 * must not leave a global pointing at it, or the
+			 * reset below would free it twice */
 			uint16_t *nf = realloc(frame, (size_t)nw * nh * 2);
 			uint16_t *nl = realloc(lastsent, (size_t)nw * nh * 2);
+			if (nf)
+				frame = nf;
+			if (nl)
+				lastsent = nl;
 			if (!nf || !nl) {
-				free(nf);
-				free(nl);
 				fb_reset_buffers();
 				return -1;
 			}
-			frame = nf;
-			lastsent = nl;
 			fw = nw;
 			fh = nh;
 			gw = (fw + TILE - 1) / TILE;
@@ -1949,8 +1953,10 @@ static void cmd_launch(const char *j, size_t n)
 			launch_pid = -1;
 			break;
 		}
-		if (g_quit)
-			break;		/* a stop does not wait for a game */
+		if (g_quit || g_wake)
+			break;		/* a stop or a gate wake (the switch
+					 * turned the listener off) does not
+					 * wait for a game */
 		if (now_ms() > deadline)
 			break;
 		usleep(100000);

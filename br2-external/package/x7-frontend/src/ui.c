@@ -178,7 +178,9 @@ static void status_parts(char *hm, size_t hn, char *pct, size_t pn)
  * language: docs/RTL-PLAN.md 1.1) */
 static void draw_status(void)
 {
-	char hm[32], pct[16], buf[64];
+	/* the time is a whole translated string: Thai's 12-hour clock is
+	 * 36 bytes; the joined line needs that, the gap and "100%" */
+	char hm[64], pct[16], buf[96];
 	int end = STATUS_END;
 
 	status_parts(hm, sizeof(hm), pct, sizeof(pct));

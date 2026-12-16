@@ -832,6 +832,10 @@ class Remote:
         def once():
             seq0 = self.sess.frame_seq
             rep = self.sess.call("SHOT", timeout, raw=bool(raw))
+            # the stream's frame blocks carry no scale (REMOTE-PLAN 2),
+            # so this reply is the only source: latch it for frames()'
+            # metadata before the pixels are fetched
+            self.sess.last_scale = rep.get("scale", DEFAULT_SCALE)
             want = rep.get("frame")
             if want is not None and self.sess.composer.frame_id == want:
                 # the block arrived while the reply was being read

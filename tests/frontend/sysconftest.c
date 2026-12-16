@@ -236,6 +236,19 @@ int main(void)
 	   sysconf_set("k", " \t ") == 0 && is("keep=1\nk=\n") &&
 	   !strcmp(sysconf_get("k", "?"), ""));
 
+	/* a new key in a file whose lines are CRLF takes that file's
+	 * ending, not a bare LF in the middle */
+	PUTS("first=1\r\nsecond=2\r\n");
+	sysconf_init();
+	ck("a new key in a CRLF file keeps CRLF",
+	   sysconf_set("third", "3") == 0 &&
+	   is("first=1\r\nsecond=2\r\nthird=3\r\n"));
+	PUTS("first=1\nsecond=2\n");
+	sysconf_init();
+	ck("a new key in an LF file keeps LF",
+	   sysconf_set("third", "3") == 0 &&
+	   is("first=1\nsecond=2\nthird=3\n"));
+
 	/* the reset: every key=value line goes, what is not a setting stays */
 	PUTS("# c\r\na=1\n\nnot a setting\n  b = 2\r\nc=3");
 	sysconf_init();

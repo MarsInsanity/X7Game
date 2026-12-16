@@ -518,6 +518,15 @@ static void procs_build(struct page *p)
 {
 	if (!p->built)
 		memset(&L, 0, sizeof(L));
+	/* a tab round-trip leaves every page of the stack (leave_all(), so
+	 * mem_leave() cleared the flag) and comes back to this one: sample
+	 * again, as mem_build() does, or the 2 s tick would never read /proc
+	 * again and the page would keep the old rows and numbers */
+	if (!page_up) {
+		page_up = 1;
+		sig = 0;
+		sample();
+	}
 }
 
 static const struct page_def pd_mem_procs = {

@@ -8,9 +8,9 @@ check.py - validate the translation drafts against the extracted strings.
 Checks every assets/i18n/<lang>.tsv against assets/i18n/strings.tsv:
 
   * unknown keys, duplicate keys, missing keys;
-  * printf placeholders: the same ones, the same number of times (the
-    plural forms use " | " and may omit %d in the one-form, as a language
-    with no plural does);
+  * printf placeholders: the same argument types in the same order (a
+    plural form that serves one number alone may omit a trailing %d,
+    as in "1 game");
   * control characters (tab/newline) and empty translations;
   * line width, measured with the advances the frontend draws with:
     br2-external/package/x7-frontend/src/font_roboto.h (Latin-1 and its
@@ -19,10 +19,11 @@ Checks every assets/i18n/<lang>.tsv against assets/i18n/strings.tsv:
     shapes it, tools/i18n/arabic.py): an all-caps hint over 150 px
     at size 15 (hints.h's HINT_TEXT), a short label over 440 px at size
     20, or a long word over 600 px at size 15 is reported;
-  * plurals: the keys of en.tsv; in a language whose first form also
-    serves other numbers (0 in French and Brazilian Portuguese, 21, 31
-    ... in Russian) every form keeps its %d; Arabic's zero, one and two
-    may say the number in words;
+  * plurals: every key of en.tsv has its rule's full set of forms
+    ("1 game | %d games", one | few | many, six for Arabic, one for a
+    language with no plural); only a form that serves one number alone
+    may drop a trailing %d, so too few forms or a dropped %d elsewhere
+    is an error;
   * direction: Arabic text whose first strong character would be Latin
     (a Latin word, or a %s that may be a game name) must start with RLM,
     else the line reads left to right;
@@ -53,16 +54,19 @@ THAI_FONT = os.path.join(I18N, 'fonts', 'NotoSansThai.x7f')
 # the hint row: its text size (hints.h HINT_TEXT) and the widest a hint
 # label should get (review.py uses the same two)
 HINT_SIZE, HINT_MAX = 15, 150
-# the first form serves more numbers than 1 here: it must say which
-KEEP_NUMBER = {'pt-BR', 'fr', 'ru', 'cnr', 'uk'}
-# the forms that serve one number each and may say it in words (Arabic's
-# zero, one and two); every other language: the first
-WORD_FORMS = {'ar': {0, 1, 2}}
 # every form written out: zero, one, two, few, many, other
-EXACT_FORMS = {'ar': 6}
+RULE_FORMS = {'ONE': 2, 'ZERO_ONE': 2, 'SLAVIC': 3, 'NONE': 1, 'ARABIC': 6}
+# only a form that serves one number alone may write it in words,
+# dropping the last %d ("1 game", Arabic's zero, one and two); gen.py
+# uses the same rule so the two tools accept exactly the same forms
+ONE_NUMBER_FORMS = {'ONE': {0}, 'ARABIC': {0, 1, 2}}
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import arabic  # noqa: E402
+import gen  # noqa: E402  (args_of: accept exactly what gen.py accepts)
+
+# each language's plural rule (i18n.c's enum; gen.py's LANGS)
+RULES = {lid: rule for lid, _name, rule in gen.LANGS}
 
 
 def plural_keys():
@@ -251,24 +255,32 @@ def check_lang(lang, keys, fonts):
         if '\t' in v or '\n' in v:
             errors.append('control char: %s' % k)
         forms = v.split(' | ') if k in PLURAL_KEYS else [v]
-        if k in PLURAL_KEYS and lang in EXACT_FORMS and \
-                len(forms) != EXACT_FORMS[lang]:
-            errors.append('%d plural forms, %s has %d: %s'
-                          % (len(forms), lang, EXACT_FORMS[lang], k))
         if k in PLURAL_KEYS:
+            rule = RULES.get(lang, 'ONE')
+            want_forms = RULE_FORMS[rule]
+            if len(forms) != want_forms:
+                errors.append('%d plural forms, %s has %d: %s'
+                              % (len(forms), lang, want_forms, k))
+            try:
+                want = gen.args_of(k)
+            except ValueError as e:
+                errors.append('the key is no plain format (%s): %s' % (e, k))
+                want = None
             for i, f in enumerate(forms):
-                if i not in WORD_FORMS.get(lang, {0}) and \
-                        '%s' not in phs(k) and '%d' in phs(k) and \
-                        '%d' not in phs(f):
-                    errors.append('plural form %d has no %%d: %s' % (i, k))
-                if len(forms) == 1 and '%d' in phs(k) and '%d' not in phs(f):
-                    errors.append('plural form has no %%d: %s' % k)
-                if lang in KEEP_NUMBER and '%d' not in phs(f):
-                    errors.append('form %d has no %%d (it serves more '
-                                  'numbers than 1): %s' % (i, k))
-                extra = [p for p in phs(f) if p not in phs(k)]
-                if extra:
-                    errors.append('extra placeholder %s: %s' % (extra, k))
+                try:
+                    got = gen.args_of(f)
+                except ValueError as e:
+                    errors.append('%s: %s' % (e, k))
+                    continue
+                if want is None or got == want:
+                    continue
+                # only a form serving one number alone may drop the
+                # last %d; the other arguments are still its own
+                if i in ONE_NUMBER_FORMS.get(rule, ()) and \
+                        len(forms) > 1 and want and want[-1] == 'int' and \
+                        got == want[:-1]:
+                    continue
+                errors.append('arguments %s != %s: %s' % (got, want, k))
         else:
             if phs(v) != phs(k):
                 errors.append('placeholders %s != %s: %s' %

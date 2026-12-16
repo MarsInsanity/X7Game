@@ -70,6 +70,18 @@ if command -v mipsel-linux-gnu-gcc > /dev/null; then
 	fi
 fi
 mkdir -p "$WORK/fake"
+cat > "$WORK/argv0.c" <<'EOF'
+#include <unistd.h>
+/* argv0 FIRSTWORD PROGRAM: run PROGRAM with FIRSTWORD as its first word (a
+ * test process that looks like one of an app's own, under /share/apps) */
+int main(int argc, char **argv)
+{
+	if (argc < 3)
+		return 2;
+	execv(argv[2], &argv[1]);
+	return 127;
+}
+EOF
 cat > "$WORK/work.c" <<'EOF'
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -102,6 +114,7 @@ EOF
 FAKE_RA=$WORK/fake/x7bt-ra-$$
 FAKE_FE=$WORK/fake/x7-frontend
 gcc -O2 -o "$WORK/work" "$WORK/work.c" && gcc -O2 -o "$FAKE_RA" "$WORK/sleeper.c" &&
+	gcc -O2 -o "$WORK/argv0" "$WORK/argv0.c" &&
 	cp "$FAKE_RA" "$FAKE_FE" && FAKE_FE=$(readlink -f "$FAKE_FE") || { echo "cannot build the helpers"; exit 1; }
 # denyperf: perf_event_open() refused with a given errno, on any machine;
 # x7nc: nc -l -s / nc HOST PORT / netstat -ltn where BusyBox has no nc -s
@@ -537,14 +550,44 @@ t_refuse() {
 	check "RF-1 ...and it runs when the game has ended" eval '[ $ST = 0 ] && [ -e "$T/ra.log" ]'
 
 	new_env refuse2
-	sleep 30 &
+	# A user app or port: x7-launch's x7-sandbox pid, or a process of the
+	# app's own under /share/apps (what x7-sandbox starts when x7-launch
+	# had to give the session away).
+	cp "$FAKE_RA" "$WORK/fake/x7-sandbox"
+	"$WORK/fake/x7-sandbox" &
 	local app=$!
+	sleep 0.2
 	echo "$app" > "$T/run/x7-app.pid"
 	bench --core core.so --content rom.bin --frames 100
-	check "RF-2 a user app or port running (x7-app.pid names a live process): exit 3" \
+	check "RF-2 a user app running (x7-app.pid names a live x7-sandbox): exit 3" \
+		eval '[ $ST = 3 ] && pj "$T/out" "L[0][\"error\"] == \"an app is running\"" && [ ! -e "$T/ra.log" ]'
+	kill "$app" 2> /dev/null
+	wait "$app" 2> /dev/null
+
+	cp "$FAKE_RA" "$WORK/fake/sleeper9"
+	"$WORK/argv0" /share/apps/retroarch/x7demo "$WORK/fake/sleeper9" &
+	app=$!
+	sleep 0.2
+	echo "$app" > "$T/run/x7-app.pid"
+	bench --core core.so --content rom.bin --frames 100
+	check "RF-2 an app process of its own under /share/apps: exit 3" \
 		eval '[ $ST = 3 ] && pj "$T/out" "L[0][\"error\"] == \"an app is running\""'
 	kill "$app" 2> /dev/null
 	wait "$app" 2> /dev/null
+
+	# The pid file's number reused by a process that is not the app (a
+	# daemon, say): its cmdline is neither x7-sandbox nor under /share/apps,
+	# so no refusal - before, a benchmark was refused for as long as that
+	# process lived.
+	sleep 30 &
+	local daemon=$!
+	echo "$daemon" > "$T/run/x7-app.pid"
+	rm -f "$T/ra.log"
+	bench --core core.so --content rom.bin --frames 100 --repeat 1
+	check "RF-2 a recycled pid (the file names a process that is no app): the benchmark runs" \
+		eval '[ $ST = 0 ] && [ -e "$T/ra.log" ]'
+	kill "$daemon" 2> /dev/null
+	wait "$daemon" 2> /dev/null
 	bench --core core.so --content rom.bin --frames 100 --repeat 1
 	check "RF-2 a stale x7-app.pid is not a reason" eval '[ $ST = 0 ]'
 
@@ -698,7 +741,7 @@ t_transfer() {
 		eval '[ ! -e "$T/bench/short.so" ] && grep -q "more than 10 bytes" "$T/out"'
 
 	p=$((PORT + 4))
-	bench --receive none.so --port "$p" --timeout 1
+	bench --receive none.so --port "$p" --size 10 --timeout 1
 	check "XF-4 nobody connects: error after the timeout, exit 1" \
 		eval '[ $ST = 1 ] && grep -q "nothing arrived within 1 s" "$T/out" && [ ! -e "$T/bench/none.so" ]'
 
@@ -708,6 +751,15 @@ t_transfer() {
 	done
 	ok "XF-5 bad names (../x, .hid, a/b, -x, empty, 70 characters): exit 2"
 	check "XF-5 ...and nothing was created" eval '[ "$(ls "$T/bench" | tr "\n" " ")" = "core.so rom.bin rom.state " ]'
+
+	# neither --size nor --sha256: a transfer cut off half way would be
+	# stored as a whole file (head sees the end of the stream wherever it
+	# comes, so the pipeline's status is 0), so it is a usage error
+	p=$((PORT + 15))
+	bench --receive nosize.bin --port "$p" --timeout 1
+	check "XF-8 --receive with neither --size nor --sha256: usage error (2), nothing listened or stored" \
+		eval '[ $ST = 2 ] && pj "$T/out" "\"--size or --sha256\" in L[0][\"error\"]" &&
+		! grep -q X7B-LISTENING "$T/out" && [ ! -e "$T/bench/nosize.bin" ]'
 
 	p=$((PORT + 5))
 	cp "$T/data" "$T/bench/out.bin"
@@ -725,7 +777,7 @@ t_transfer() {
 	# the listener binds the given address only
 	p=$((PORT + 6))
 	: > "$T/out"
-	bench --receive x.bin --port "$p" --timeout 3 &
+	bench --receive x.bin --port "$p" --size 10 --timeout 3 &
 	r=$!
 	for i in $(seq 50); do grep -q X7B-LISTENING "$T/out" 2> /dev/null && break; sleep 0.1; done
 	check "XF-7 the listener is on 127.0.0.1 (the bind address), not on every interface" \
@@ -816,7 +868,7 @@ t_xfer_signals() {
 		new_env xs$sig
 		p=$((PORT + 10))
 		[ $sig = TERM ] && p=$((PORT + 11))
-		st=$(sigrun $sig X7B-LISTENING --receive got.bin --port "$p" --timeout 60)
+		st=$(sigrun $sig X7B-LISTENING --receive got.bin --port "$p" --size 5000 --timeout 60)
 		sleep 0.3
 		check "XS-1 SIG$sig during --receive: x7-bench ends (130)" eval '[ "$st" = 130 ]'
 		check "XS-1 ...nc is gone: nothing listens on the port" eval '! listening "$p"'
@@ -844,7 +896,7 @@ t_xfer_signals() {
 	"$NC" -l -s 127.0.0.1 -p "$p" < /dev/null > /dev/null 2>&1 &
 	q=$!
 	for i in $(seq 30); do listening "$p" && break; sleep 0.1; done
-	bench --receive x.bin --port "$p" --timeout 5
+	bench --receive x.bin --port "$p" --size 10 --timeout 5
 	check "XS-3 the port is taken: exit 1, no X7B-LISTENING for the old listener" \
 		eval '[ $ST = 1 ] && ! grep -q X7B-LISTENING "$T/out" && grep -q "already in use" "$T/out"'
 	kill "$q" 2> /dev/null
@@ -860,7 +912,7 @@ t_xfer_signals() {
 		eval '[ ! -e "$T/bench/.recv.$(cat "$T/deadpid")" ] && pj "$T/out" "[f[\"name\"] for f in L[0][\"partials\"]] == [\".recv.$$\"] and [f[\"name\"] for f in L[0][\"files\"]] == [\"core.so\",\"rom.bin\",\"rom.state\"]"'
 	echo x > "$T/bench/.recv.$(cat "$T/deadpid")"
 	p=$((PORT + 14))
-	bench --receive nothing.bin --port "$p" --timeout 1
+	bench --receive nothing.bin --port "$p" --size 10 --timeout 1
 	check "XS-4 --receive clears stale partials too, and not the live one" \
 		eval '[ ! -e "$T/bench/.recv.$(cat "$T/deadpid")" ] && [ -e "$T/bench/.recv.$$" ]'
 }

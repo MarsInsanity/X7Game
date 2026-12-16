@@ -2,6 +2,7 @@
 """x7shot.py against the fake console: the capture line runs in a real shell
 (bash, dash, BusyBox) behind a pty, on fake sysfs files and a fake /dev/fb0,
 and every pixel that comes back is checked."""
+import base64
 import os
 import struct
 import sys
@@ -135,17 +136,50 @@ class Shots(ConsoleCase):
             i += 12 + n
         raw = zlib.decompress(idat)
         self.assertEqual(b"".join(raw[y * 1921 + 1:(y + 1) * 1921] for y in range(480)), PAGE_RGB)
-        x7shot.main(args + ["--count", "2", "--every", "0", "burst"])
+        # a small positive pause: --every 0 is refused as unvalidated
+        x7shot.main(args + ["--count", "2", "--every", "0.001", "burst"])
         self.assertIn("burst-01.png", os.listdir(out))
         self.assertIn("burst-02.png", os.listdir(out))
         # --changes: a screen that does not change is kept once
-        x7shot.main(args + ["--count", "3", "--every", "0", "--changes", "still"])
+        x7shot.main(args + ["--count", "3", "--every", "0.001", "--changes", "still"])
         self.assertEqual(sorted(f for f in os.listdir(out) if f.startswith("still")),
                          ["still-01.png"])
 
 
 class Offline(unittest.TestCase):
     """What needs no console: the scale setting, the names."""
+
+    @staticmethod
+    def capture_line(bpp, stride, rows=2, data=None):
+        """A raw (unpacked) capture line, with no console behind it."""
+        if data is None:
+            data = bytes(stride * rows)
+        return ("X7SHOT %d %d 0,0 - %d 0 raw none\n" % (bpp, stride, rows) +
+                base64.b64encode(data).decode("ascii") + "\n")
+
+    def test_bad_capture_headers(self):
+        # frame_from divides stride * 8 by bpp: a bogus bpp or stride must
+        # be a ShotError from parse_capture, not a ZeroDivisionError later
+        with self.assertRaisesRegex(x7shot.ShotError, "16 and 32"):
+            x7shot.parse_capture(self.capture_line(0, 64))
+        with self.assertRaisesRegex(x7shot.ShotError, "16 and 32"):
+            x7shot.parse_capture(self.capture_line(24, 64))
+        with self.assertRaisesRegex(x7shot.ShotError, "stride"):
+            x7shot.parse_capture(self.capture_line(16, 0, rows=0))
+        # a good header still parses the same way
+        hdr, data = x7shot.parse_capture(self.capture_line(32, 8))
+        self.assertEqual((hdr["bpp"], hdr["stride"], len(data)), (32, 8, 16))
+
+    def test_burst_options(self):
+        # argparse has no range checks: a negative count or a non-positive
+        # pause must be refused before the console is touched (exit 2)
+        base = ["--port", "socket://127.0.0.1:1"]
+        for args in (["--count", "-5"], ["--every", "0", "--count", "3"],
+                     ["--every", "-1", "--count", "3"]):
+            with self.subTest(args=args):
+                with self.assertRaises(SystemExit) as cm:
+                    x7shot.main(base + args + ["shot"])
+                self.assertEqual(cm.exception.code, 2)
 
     def test_scale(self):
         self.assertIsNone(x7shot.parse_scale("off"))

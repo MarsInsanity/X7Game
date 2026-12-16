@@ -125,7 +125,7 @@ Exit statuses of the tools: 0 ok, 1 the work failed (see the JSON `error`),
 The PC tells the console over the serial shell to receive, then connects:
 
 ```
-x7-bench --receive NAME [--port 5000] [--size BYTES] [--sha256 HEX] [--timeout SECS]
+x7-bench --receive NAME (--size BYTES | --sha256 HEX) [--port 5000] [--timeout SECS]
 ```
 
 Console side: validates `NAME` (letters, digits, `. _ + -`, at most 64,
