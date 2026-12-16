@@ -856,19 +856,38 @@ static void card_close(void)
  * The card's fd is non-blocking: a blocking write ioctl does not return
  * while the card has no room, so nothing would ever look at quit again (a
  * wedged driver held the release, and with it the game's start, for ever).
- * A little room is waited for at a time, and only for so long */
+ * A little room is waited for at a time, and only for so long.
+ *
+ * A non-blocking ALSA write need not take the whole period: when the room
+ * is smaller than the request it takes what there is, says how much in
+ * x.result, and returns 0. Taking that as the whole period left the rest
+ * out of the stream (a few frames of every period: short menu sounds
+ * chopped and rough), so the rest is written from where the last part
+ * ended, until the whole period is in. A success that carried nothing is
+ * a failure, not a reason to spin. If the wait runs out mid-period (a
+ * card that took a part and then stopped taking more) the rest of the
+ * period cannot be waited for: the deadline holds, 2 is returned, and the
+ * caller drops the rest of that one period. */
 static int card_write(const int16_t *buf, unsigned long frames)
 {
 	struct snd_xferi x;
 	struct pollfd p = { .fd = fd, .events = POLLOUT };
 	long long end = mono_ms() + WRITE_WAIT_MS;
 
-	for (;;) {
+	while (frames) {
 		memset(&x, 0, sizeof(x));
 		x.buf = (void *)buf;
 		x.frames = frames;
-		if (!ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x))
-			return 0;
+		if (!ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x)) {
+			if (x.result <= 0 ||
+			    (unsigned long)x.result > frames) {
+				errno = EIO;
+				return -1;
+			}
+			buf += (unsigned long)x.result * out_ch;
+			frames -= (unsigned long)x.result;
+			continue;
+		}
 		if (errno == EPIPE || errno == EBADFD)
 			return 1;
 		if (errno != EAGAIN && errno != EINTR && errno != EWOULDBLOCK)
@@ -878,6 +897,7 @@ static int card_write(const int16_t *buf, unsigned long frames)
 		p.revents = 0;
 		poll(&p, 1, 10);
 	}
+	return 0;
 }
 
 /* a playing stretch ends: said for the first one and those that had
@@ -957,9 +977,9 @@ static void *player(void *arg)
 		pthread_mutex_lock(&mu);
 		if (rc == 2) {
 			/* the card had no room for a while: not an
-			 * underrun (it never took the period), and not a
-			 * reason to spin - the top of the loop looks at
-			 * quit, then one more period is tried */
+			 * underrun (the period was not fully taken), and
+			 * not a reason to spin - the top of the loop looks
+			 * at quit, then one more period is tried */
 		} else if (rc > 0) {
 			xruns++;
 			running = 0;

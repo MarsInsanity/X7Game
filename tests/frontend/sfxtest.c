@@ -1,15 +1,20 @@
-/* sfxtest - sfx.c's writer against a card that never has room: the write
- * path is bounded, and so is the release's wait for the writer (a wedged
- * driver must not keep a game from starting).
+/* sfxtest - sfx.c's writer against a card that never has room, one that
+ * takes a period a part at a time, and one whose write never returns: the
+ * whole period reaches the card, and the write path (and the release's
+ * wait for it) is bounded (a wedged driver must not keep a game from
+ * starting).
  *
  * Built with -fsanitize=address,undefined against sfx.c (included), with
- * ioctl() wrapped: the fake card answers EAGAIN for ever, or blocks in the
- * write as a wedged driver does.
+ * ioctl() wrapped: the fake card answers EAGAIN for ever, accepts only
+ * part of the frames it is offered per write (as ALSA's non-blocking write
+ * does when the room is smaller than the request), or blocks in the write
+ * as a wedged driver does.
  *
  *   sfxtest        "ok: ..."/"FAIL: ..." lines; exit 1 on a failure
  */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -40,6 +45,14 @@ static long long ms_now(void)
 static int card_fd = -1;	/* the fake card */
 static int block;		/* its writes never return (a wedged driver) */
 static int writes;		/* write ioctls taken */
+/* A card that takes only part of each write: the frames each write ioctl
+ * accepts in turn, 0 for EAGAIN (no room this time), -1 for a success
+ * that carried no frames. Once the list is used up: no room, ever. */
+static int take[4];
+static int ntakes, itake;
+static int16_t got[64 * 2];	/* what the card was handed, in order */
+static unsigned long got_n;	/* samples */
+static int got_bad;		/* more handed to it than the period */
 
 int __wrap_ioctl(int fd, unsigned long req, ...)
 {
@@ -48,7 +61,15 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 		return -1;
 	}
 	switch (req) {
-	case SNDRV_PCM_IOCTL_WRITEI_FRAMES:
+	case SNDRV_PCM_IOCTL_WRITEI_FRAMES: {
+		/* the third argument is the struct snd_xferi * of the write */
+		va_list ap;
+		struct snd_xferi *x;
+		int n;
+
+		va_start(ap, req);
+		x = va_arg(ap, struct snd_xferi *);
+		va_end(ap);
 		writes++;
 		if (block) {
 			struct timespec ts = { 0, 50 * 1000000L };
@@ -56,9 +77,32 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 			for (;;)			/* the driver hangs */
 				nanosleep(&ts, NULL);
 		}
+		if (ntakes && itake < ntakes) {
+			n = take[itake++];
+			if (n < 0) {
+				x->result = 0;
+				return 0;
+			}
+			if (!n) {
+				errno = EAGAIN;
+				return -1;
+			}
+			if ((unsigned long)n > x->frames)
+				n = (int)x->frames;
+			if (got_n + (unsigned long)n * out_ch > N(got)) {
+				got_bad = 1;
+			} else {
+				memcpy(got + got_n, x->buf,
+				       (size_t)n * out_ch * sizeof(*got));
+				got_n += (unsigned long)n * out_ch;
+			}
+			x->result = n;
+			return 0;
+		}
 		errno = EAGAIN;			/* no room, ever */
 		return -1;
-	default:			/* PREPARE, DROP, the params */
+	}
+	default:				/* PREPARE, DROP, the params */
 		return 0;
 	}
 }
@@ -158,7 +202,68 @@ int main(void)
 	ck(dt < WRITE_WAIT_MS + 300, "and it gave up within the wait it has");
 	ck(writes > 0, "it did try the card");
 
-	/* 2: the driver wedged in the write: the release is bounded too (the
+	/* 2: a card that takes only part of the period per write ioctl (what
+	 * ALSA's non-blocking write does when the room is smaller than the
+	 * request): the rest is written too, in order, before the write says
+	 * the period is done */
+	{
+		int16_t buf[64 * 2];
+		int i;
+
+		for (i = 0; i < 64 * 2; i++)
+			buf[i] = (int16_t)(i * 257 - 8000);
+		take[0] = 20;
+		take[1] = 44;
+		ntakes = 2;
+		itake = 0;
+		got_n = 0;
+		got_bad = 0;
+		writes = 0;
+		ck(card_write(buf, 64) == 0,
+		   "a card taking 20 + 44 frames: the write says done");
+		ck(writes == 2, "and it took another ioctl for the rest");
+		ck(!got_bad && got_n == 64 * 2 &&
+		   !memcmp(got, buf, sizeof(buf)),
+		   "every frame of the period reached the card, in order");
+
+		/* no room between the parts: still every frame, once there
+		 * is room again */
+		take[0] = 12;
+		take[1] = 0;
+		take[2] = 0;
+		take[3] = 52;
+		ntakes = 4;
+		itake = 0;
+		got_n = 0;
+		got_bad = 0;
+		writes = 0;
+		ck(card_write(buf, 64) == 0,
+		   "a card with no room between parts: the write says done");
+		ck(writes >= 4, "and it kept trying until the period was in");
+		ck(!got_bad && got_n == 64 * 2 &&
+		   !memcmp(got, buf, sizeof(buf)),
+		   "every frame still reached it, in order");
+
+		/* a driver claiming success with no frame written is a
+		 * failure, not a spin */
+		take[0] = -1;
+		ntakes = 1;
+		itake = 0;
+		got_n = 0;
+		got_bad = 0;
+		writes = 0;
+		t0 = ms_now();
+		ck(card_write(buf, 64) == -1,
+		   "a success with nothing written: the write fails");
+		ck(writes == 1, "and it neither tries again nor spins");
+		dt = ms_now() - t0;
+		ck(dt < WRITE_WAIT_MS, "and it returns at once");
+		ntakes = 0;	/* a card with no room, ever, again */
+		got_n = 0;
+		got_bad = 0;
+	}
+
+	/* 3: the driver wedged in the write: the release is bounded too (the
 	 * writer has a voice to play, so it is in the write, not asleep) */
 	voices[0] = (struct voice){ .s = clip, .n = 64, .gain = 100,
 				    .started = ms_now() };
