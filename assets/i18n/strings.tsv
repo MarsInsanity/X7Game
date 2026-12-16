@@ -82,16 +82,16 @@ Allowed	secpage.c:757
 Allowed apps	secpage.c:1476
 Allowed games	secpage.c:1480
 Allowed systems	secpage.c:1472
-ALPHABETIC	apps.c:784
+ALPHABETIC	apps.c:787
 AM	clockpick.c:170
 AM/PM	clockpick.c:131
-An emulator is running: RetroArch settings not reset	apps.c:1095
+An emulator is running: RetroArch settings not reset	apps.c:1098
 App	appspage.c:955; mempage.c:200
-App Info	apps.c:949
+App Info	apps.c:952
 App permissions	appperm.c:1400
 App size	appspage.c:591
-App uninstalled	apps.c:1131; appspage.c:810
-Applications	apps.c:878
+App uninstalled	apps.c:1134; appspage.c:810
+Applications	apps.c:881
 Apps	appspage.c:947; batpage.c:601; secpage.c:542; secpage.c:976; secpage.c:1403; setpages.c:111; ui.c:244
 Architecture	aboutcards.c:572
 Ask a parent to unlock	pinpick.c:667; pinpick.c:668
@@ -132,7 +132,7 @@ Buttons	syspage.c:77
 Cache cleared: %s freed	storage.c:1117
 Calculating…	appspage.c:133; appspage.c:431; appspage.c:555; appspage.c:556
 CANCEL	about.c:338; appperm.c:1172; clockpick.c:269; dialog.c:479; dialog.c:481; options.c:686; search.c:503; storage.c:1404; x7ui_core.c:912; x7ui_core.c:921; x7ui_core.c:1023; x7ui_core.c:1140; x7ui_core.c:1201; x7ui_core.c:1512
-Cancel	appperm.c:891; appperm.c:992; appperm.c:1014; appperm.c:1147; appperm.c:1335; apps.c:1011; apps.c:1018; appspage.c:687; appspage.c:771; custpage.c:447; options.c:329; reset.c:135; secpage.c:306; secpage.c:1310; secpage.c:1439; storage.c:894
+Cancel	appperm.c:891; appperm.c:992; appperm.c:1014; appperm.c:1147; appperm.c:1335; apps.c:1014; apps.c:1021; appspage.c:687; appspage.c:771; custpage.c:447; options.c:329; reset.c:135; secpage.c:306; secpage.c:1310; secpage.c:1439; storage.c:894
 Carousel	views.c:41
 Cartridge	sfx.c:110; sfx.c:112
 Cartridge Colors	custpage.c:53; custpage.c:338
@@ -200,20 +200,20 @@ Could not delete every save: %s freed	storage.c:1089
 Could not delete everything of %s	games.c:1815
 Could not delete the game.	games.c:1790
 Could not reset the cartridge colors	custpage.c:413
-Could not reset the RetroArch settings	apps.c:1098
-Could not reset the RetroArch settings (error %d)	apps.c:1102
+Could not reset the RetroArch settings	apps.c:1101
+Could not reset the RetroArch settings (error %d)	apps.c:1105
 Could not save (quick save)	ingame.c:687
 Could not save the name	about.c:289
 Could not save the name.	search.c:457
 Could not save the name: the card refused the write.	search.c:452
-Could not save the setting	about.c:87; apps.c:1306; batpage.c:1095; custpage.c:289; custpage.c:296; custpage.c:381; dispage.c:100; main.c:350; pinpick.c:371; secpage.c:77; sndpage.c:59; sndpage.c:78; syspage.c:47; syspage.c:196; syspage.c:203; syspage.c:309; syspage.c:338; syspage.c:344; syspage.c:348; viewcards.c:963
+Could not save the setting	about.c:87; apps.c:1311; batpage.c:1095; custpage.c:289; custpage.c:296; custpage.c:381; dispage.c:100; main.c:350; pinpick.c:371; secpage.c:77; sndpage.c:59; sndpage.c:78; syspage.c:47; syspage.c:196; syspage.c:203; syspage.c:309; syspage.c:338; syspage.c:344; syspage.c:348; viewcards.c:963
 Could not save the setting.	options.c:434; options.c:447; options.c:694; options.c:741
 Could not save to slot %d	ingame.c:693
 Could not set the clock	clockpick.c:223
 Could not start the app.	launch.c:1214
 Could not start the emulator.	launch.c:1520
 Could not start the port.	launch.c:1289; launch.c:1310
-Could not uninstall the app	apps.c:1131; appspage.c:810
+Could not uninstall the app	apps.c:1134; appspage.c:810
 Counting...	storage.c:804
 CPU	aboutcards.c:467; aboutcards.c:615; aboutcards.c:669
 Crack	sfx.c:106
@@ -230,7 +230,7 @@ Data size	appspage.c:591
 Date	storage.c:3030; syspage.c:165
 Date set	clockpick.c:227
 Day	clockpick.c:129
-DEFAULT ORDER	apps.c:784
+DEFAULT ORDER	apps.c:787
 DELETE	about.c:339; about.c:341; search.c:501; search.c:504; search.c:513; x7ui_core.c:1024
 Delete	kbd.c:365; options.c:177; options.c:330; secpage.c:307; secpage.c:309; storage.c:642; storage.c:668; storage.c:680; storage.c:691; storage.c:703; storage.c:714; storage.c:727; storage.c:761
 Delete %s?	secpage.c:289
@@ -358,7 +358,7 @@ Jack	sfx.c:92; sfx.c:94
 Jump	sfx.c:98
 KB	sysinfo.c:331
 KEEP	options.c:685
-Keep %s of app data.	apps.c:1015; appspage.c:768
+Keep %s of app data.	apps.c:1018; appspage.c:768
 Kernel	mempage.c:48; mempage.c:221
 Kernel version	about.c:150
 Key	sfx.c:77; sfx.c:80
@@ -463,10 +463,10 @@ Only give this to an app you trust completely. It is not checked by X7 Game.	app
 Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	options.c:319
 Only time in games and apps counts	secpage.c:1411
 Only what is allowed	secpage.c:1394
-OPEN	apps.c:872; batpage.c:1267; ingame.c:986; mempage.c:438; nav.c:269; secpage.c:1114; storage.c:1644; storage.c:2084; storage.c:2268; storage.c:2507; ui.c:392; ui.c:400; x7ui_core.c:1514
-Open	apps.c:949; appspage.c:76; appspage.c:582
+OPEN	apps.c:875; batpage.c:1267; ingame.c:986; mempage.c:438; nav.c:269; secpage.c:1114; storage.c:1644; storage.c:2084; storage.c:2268; storage.c:2507; ui.c:392; ui.c:400; x7ui_core.c:1514
+Open	apps.c:952; appspage.c:76; appspage.c:582
 Open, confirm	sfx.c:76
-OPTIONS	apps.c:871; storage.c:1643; storage.c:2083; storage.c:2266; storage.c:2506; storage.c:2657; storage.c:3119; ui.c:391; ui.c:397
+OPTIONS	apps.c:874; storage.c:1643; storage.c:2083; storage.c:2266; storage.c:2506; storage.c:2657; storage.c:3119; ui.c:391; ui.c:397
 Options	batpage.c:601
 Orange	tint.c:424; viewcards.c:925
 Original	options.c:583
@@ -534,15 +534,15 @@ Reset all settings	reset.c:112; reset.c:136; syspage.c:85
 Reset all settings?	reset.c:134
 Reset cartridge colors	custpage.c:166; custpage.c:431; custpage.c:448
 Reset cartridge colors?	custpage.c:445
-Reset RetroArch settings	apps.c:949; apps.c:1012
-Reset RetroArch settings?	apps.c:1005
+Reset RetroArch settings	apps.c:952; apps.c:1015
+Reset RetroArch settings?	apps.c:1008
 Reset, but not everything could be saved	reset.c:95
 Resolution	aboutcards.c:580
 RESULTS	search.c:502
 RetroArch menu	ingame.c:1189
-RetroArch settings reset	apps.c:1093
+RetroArch settings reset	apps.c:1096
 RetroArch's cache and logs go: %d file, %s. They are made again when needed. Thumbnails, saves, save states and settings stay.	storage.c:626
-RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	apps.c:1006
+RetroArch's settings go back to the ones the console came with: the controls, the hotkeys, the menu's options. The old file is kept as retroarch.cfg.old. Games, saves and core options are not touched.	apps.c:1009
 RetroArch: %s	options.c:94
 Retry	egg.c:786
 Rocker	sfx.c:84
@@ -622,7 +622,7 @@ slot 0	ingame.c:1088
 Smoke	tint.c:426
 Snap	sfx.c:86
 SNES purple	viewcards.c:924
-SORT	apps.c:871
+SORT	apps.c:874
 Sound	setpages.c:102; sndpage.c:100
 SPACE	about.c:338; search.c:501; search.c:503; x7ui_core.c:1024
 Space	kbd.c:361
@@ -709,8 +709,8 @@ TYPE	about.c:339; search.c:502; search.c:504; x7ui_core.c:1024
 Type	emptyhome.c:556
 Type a name	about.c:328; search.c:581; x7ui_core.c:1064
 UI sounds	sndpage.c:35
-Uninstall	apps.c:950; apps.c:1019; appspage.c:76; appspage.c:614; appspage.c:772; appspage.c:852
-Uninstall %s?	apps.c:1221; appspage.c:765
+Uninstall	apps.c:953; apps.c:1022; appspage.c:76; appspage.c:614; appspage.c:772; appspage.c:852
+Uninstall %s?	apps.c:1225; appspage.c:765
 unknown	sysinfo.c:83; sysinfo.c:127
 Unplugged	sfx.c:93
 Up time	about.c:152

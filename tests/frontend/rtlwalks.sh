@@ -347,7 +347,7 @@ rtl_walks_b5() {
 	RTL_TOKS_b5search='w300,ST,w400,D,^R,^R,^R,^R,^R,^R,^R,^R,A,w300'
 	RTL_TOKS_b5search+=',s@query,ST,w300,s@results,D,w300,s@results2,q'
 	RTL_CFG_b5apps=''
-	RTL_TOKS_b5apps='w300,R1,w700,s@grid,X,w300,s@opt,D,A,w300,s@confirm'
+	RTL_TOKS_b5apps='w300,R1,w700,s@grid,X,w300,s@opt,D,D,A,w300,s@confirm'
 	RTL_TOKS_b5apps+=',B,B,w300,R,w400,s@grid-right,D,w500,s@grid-down'
 	RTL_TOKS_b5apps+=',Y,w400,s@grid-sort,q'
 	RTL_CFG_b5about=''

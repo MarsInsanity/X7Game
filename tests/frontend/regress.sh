@@ -181,15 +181,16 @@ echo "== run F: B on a whitespace-only query deletes, then closes (N7) =="
 rrun f 'ST,w50,sf01-open,Y,w50,sf02-space,B,w50,sf03-after-b,B,w50,sf04-after-bb'
 
 echo "== run U: X on the RetroArch-reset confirmation closes it, as B =="
-# the Apps tab, X opens the options, D to "Reset RetroArch settings", A
-# opens the confirmation: X on it goes back to the options (the way
+# the Apps tab, X opens the options, D, D (past App Info) to "Reset
+# RetroArch settings", A opens the confirmation: X on it goes back to
+# the options (the way
 # options.c's delete confirm answers X), A opens it again, Left to the
 # Reset button, A resets (headless logs the command and the toast), and
 # the panel closes with it
 mkdir -p "$R/usr/share/x7game/apps"
 cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/apps/retroarch.app" \
    "$R/usr/share/x7game/apps/"
-rrun u 'R1,w400,X,w300,D,w200,A,w400,su01-confirm,X,w300,su02-options,A,w400,R,w200,A,w600,su03-grid,q'
+rrun u 'R1,w400,X,w300,D,D,w200,A,w400,su01-confirm,X,w300,su02-options,A,w400,R,w200,A,w600,su03-grid,q'
 ck "the reset command was run" \
    grep -qF 'x7fe: reset command: ' "$LOG/u.err"
 ck "the reset said it worked (a toast)" \

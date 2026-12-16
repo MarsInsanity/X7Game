@@ -155,7 +155,7 @@ d="$PGROOT/usr/share/x7game/apps"
 mkdir -p "$d"
 cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/apps/retroarch.app" "$d/"
 t0=$(date +%s)
-g4_run g4resethang "R1,w600,X,w200,D,A,w200,R,A,w800,q" \
+g4_run g4resethang "R1,w600,X,w200,D,D,A,w200,R,A,w800,q" \
     X7FE_FAKE_RESET='exec sleep 60' X7FE_CHILD_TIMEOUT_MS=700
 t1=$(date +%s)
 g4_ck "the RetroArch reset that hangs is stopped ($((t1 - t0)) s)" \
