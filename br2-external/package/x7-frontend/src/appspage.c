@@ -353,8 +353,9 @@ static void apps_actions_draw(const struct wrow *r, int y, int sel)
 	int running = app_running();
 	int i;
 
-	/* a refill builds the strip with the last picked cell: remember it
-	 * here too so a size tick between Left/Right and A cannot reset it */
+	/* the strip keeps the last picked cell across a refill: apps_app_build()
+	 * reads it back from the old row before one (a size tick between
+	 * Left/Right and A) */
 	actions_pos = r->pos;
 	for (i = 0; i < n; i++) {
 		int cx = cx0 + i * cw;
@@ -525,6 +526,18 @@ static void apps_app_build(struct page *p)
 		memset(&page_sz, 0, sizeof(page_sz));
 		snprintf(page_app, sizeof(page_app), "%s", T("Calculating…"));
 		snprintf(page_data, sizeof(page_data), "%s", T("Calculating…"));
+	} else {
+		/* a rebuild (the 200 ms size tick) can come between
+		 * Left/Right and A: the key only moved the strip's row, so
+		 * keep the cell it moved to, or the refill would put the old
+		 * one back and A would fire the wrong action */
+		int i;
+
+		for (i = 0; i < l->n; i++)
+			if (l->rows[i].id == A_ACTIONS) {
+				actions_pos = l->rows[i].pos;
+				break;
+			}
 	}
 
 	wl_begin(l, l->view_top);

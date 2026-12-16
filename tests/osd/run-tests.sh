@@ -356,12 +356,31 @@ else
 	echo "FAIL: Load Content with the menu still up leaves x7-emu.info naming the old game"
 	rc=1
 fi
-# a save's result reaches the menu as one last= line, kept for its next open
+# a save's result reaches the menu as one last= line, kept for its next open.
+# The verdict is not content_save_state()'s queue check: command_x7_run_state
+# only records the slot (and fails at once when the request is refused
+# before the queue), and task_save_handler_finished reports the task's
+# verdict after its atomic commit or the commit's failure.
 if fn "$RA_CMD" command_x7_info_text | grep -q '"last=save %d %s' &&
-   fn "$RA_CMD" command_x7_run_state | grep -q 'command_x7_write_last()'; then
-	echo "ok: a save's result is written to x7-emu.info (last=save N ok|fail)"
+   order_ok "$RA_CMD" command_x7_run_state \
+	'x7_last_save_slot = slot' \
+	'x7_save_pending   = true' \
+	'if (!ret)' \
+	'command_x7_save_result(false)' &&
+   ! fn "$RA_CMD" command_x7_run_state | grep -q 'x7_last_save_ok\|command_x7_write_last' &&
+   sed -n '/^void command_x7_save_result(bool ok)$/,/^}/p' "$RA_CMD" |
+	grep -q 'x7_last_save_ok = ok' &&
+   sed -n '/^void command_x7_save_result(bool ok)$/,/^}/p' "$RA_CMD" |
+	grep -q 'command_x7_write_last()' &&
+   grep -q '^void command_x7_save_result(bool ok);$' "$WORK/ra/command.h" &&
+   grep -q '^#include "../command.h"$' "$WORK/ra/tasks/task_save.c" &&
+   order_ok "$WORK/ra/tasks/task_save.c" task_save_handler_finished \
+	'task_save_state_finish(state, failed)' \
+	'task_save_state_set_error(task, state->path)' \
+	'command_x7_save_result(task_get_error(task) == NULL)'; then
+	echo "ok: a save's result is written to x7-emu.info (last=save N ok|fail) after the save task commits or fails"
 else
-	echo "FAIL: a failed save shows nowhere: no last= line in x7-emu.info"
+	echo "FAIL: a save's verdict is written before the save task finishes (last=save N ok|fail), or a failed commit is never reported"
 	rc=1
 fi
 # both files go through the one atomic replace, fsync and all: rename()
@@ -394,6 +413,16 @@ if fn "$WORK/pc/src/sio.c" sioEmergencyFlushMcds | grep -q 'n == 0'; then
 else
 	echo "FAIL: sioEmergencyFlushMcds() spins forever if write() returns 0"
 	rc=1
+fi
+# 0005: a save/load queued behind a busy memory card before the menu opens
+# is not thrown away by enter_menu(): state polls only run in pad_update(),
+# not while the menu is paused, so it waits for the card and runs after the
+# menu closes (and still has the busy grace and drop-with-log path).
+if fn "$WORK/pc/src/port/r36sx/port.c" enter_menu | grep -q 'x7_cmd_reset_states'; then
+	echo "FAIL: enter_menu() drops a save/load queued before the menu opened (x7_cmd_reset_states)"
+	rc=1
+else
+	echo "ok: enter_menu() leaves a save/load queued before it in the deferred queue"
 fi
 if grep -q 'read error for block %d at %llx' "$WORK/pc/src/cdriso.c" &&
    grep -q '(long long)start_byte' "$WORK/pc/src/cdriso.c" &&

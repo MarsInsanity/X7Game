@@ -135,6 +135,15 @@ fi
 if [ -f "$PGDIR/labelfit.sh" ]; then
 	. "$PGDIR/labelfit.sh"
 fi
+# bug round 3: the text/i18n fixes (wlist, dialog uppercase, apps name,
+# decimals, clock) and the UI-page fixes (mempage, setpages, syspage,
+# viewcards, appspage), also run alone
+if [ -f "$PGDIR/fix3_text.sh" ]; then
+	. "$PGDIR/fix3_text.sh"
+fi
+if [ -f "$PGDIR/fix3_ui.sh" ]; then
+	. "$PGDIR/fix3_ui.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then

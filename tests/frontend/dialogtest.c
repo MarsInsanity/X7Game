@@ -3,6 +3,7 @@
  * includes x7ui_core.c for it) around a struct dlg the command line fills.
  *
  *   dialogtest [--title T] [--msg M] [--btn B]... [--row "text[|note[|off]]"]...
+ *              [--check "text[|note[|on]]"]...
  *              [--destructive] [--focus N]
  *
  * "\n" in --msg ends a paragraph. At most three buttons, ten rows. The
@@ -53,6 +54,7 @@ int main(int argc, char **argv)
 {
 	const char *title = NULL, *msg = NULL;
 	static char rowbuf[DLG_ROW_MAX][3][160];
+	static int checkv[DLG_ROW_MAX];
 	int destructive = 0, focus = -1, i, r;
 	struct uloop u = { td_draw, td_key, td_tick, NULL, 0, 0 };
 
@@ -94,6 +96,27 @@ int main(int argc, char **argv)
 				}
 			}
 			dlg_row(&td, a, b[0] ? b : NULL, off);
+		} else if (!strcmp(argv[i], "--check") && i + 1 < argc &&
+			   td.nrows < DLG_ROW_MAX) {
+			char *a = rowbuf[td.nrows][0], *b = rowbuf[td.nrows][1];
+			char *bar;
+			int on = 0;
+
+			snprintf(a, 160, "%s", argv[++i]);
+			b[0] = 0;
+			bar = strchr(a, '|');
+			if (bar) {
+				*bar++ = 0;
+				snprintf(b, 160, "%s", bar);
+				bar = strchr(b, '|');
+				if (bar) {
+					*bar++ = 0;
+					on = atoi(bar);
+				}
+			}
+			checkv[td.nrows] = on;
+			dlg_check(&td, a, b[0] ? b : NULL,
+				  &checkv[td.nrows]);
 		} else if (i + 1 < argc && strncmp(argv[i], "--destr", 7)) {
 			i++;
 		}

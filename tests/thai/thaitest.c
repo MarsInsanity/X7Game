@@ -106,6 +106,10 @@ static const struct {
 	{ "sue", "\xe0\xb8\x8b\xe0\xb8\xb7\xe0\xb9\x89\xe0\xb8\xad",
 	  "\xe0\xb8\x8b\xe0\xb8\xb7\xe0\xb8\xad", "\xe0\xb8\x8b\xe0\xb8\xb7",
 	  "\xe0\xb8\x8b", 1 },
+	/* THANTHAT after SARA I, as in สิทธิ์ (App permissions) */
+	{ "sit", "\xe0\xb8\x97\xe0\xb8\xb4\xe0\xb9\x8c",
+	  "\xe0\xb8\x97\xe0\xb8\xb4", "\xe0\xb8\x97\xe0\xb8\xb4",
+	  "\xe0\xb8\x97", 1 },
 	{ "pum", "\xe0\xb8\x9b\xe0\xb8\xb8\xe0\xb9\x88\xe0\xb8\xa1",
 	  "\xe0\xb8\x9b\xe0\xb8\xb8\xe0\xb8\xa1", "\xe0\xb8\x9b\xe0\xb8\xb8",
 	  "\xe0\xb8\x9b", 0 },
@@ -203,7 +207,9 @@ static void test_stack(void)
  * zero advance, only yoff lifted; the predicate sets are the table's */
 static void test_copies(void)
 {
-	static const int tones[] = { 0x0E48, 0x0E49, 0x0E4A, 0x0E4B };
+	static const int tones[] = {
+		0x0E48, 0x0E49, 0x0E4A, 0x0E4B, 0x0E4C
+	};
 	int s, k, ok = 1, pred = 1;
 
 	for (s = 0; s < NSIZES; s++)
@@ -230,7 +236,8 @@ static void test_copies(void)
 		    !cjk_glyph_raised(12, 0x0E48, &b) || a.yoff != b.yoff)
 			ok = 0;
 	}
-	ck("every tone mark has a raised copy at 12, 15, 16, 20 and 24 px: "
+	ck("every raised mark (the four tones and THANTHAT U+0E4C) has a "
+	   "raised copy at 12, 15, 16, 20 and 24 px: "
 	   "the same bitmap, advance 0, yoff lifted (and the nearest size "
 	   "for one not baked)", ok);
 
@@ -243,10 +250,10 @@ static void test_copies(void)
 	if (!cjk_thai_upper(0x0E31) || !cjk_thai_upper(0x0E34) ||
 	    !cjk_thai_upper(0x0E37) || !cjk_thai_upper(0x0E47) ||
 	    cjk_thai_upper(0x0E38) || cjk_thai_upper(0x0E48) ||
-	    cjk_thai_upper('a'))
+	    cjk_thai_upper(0x0E4C) || cjk_thai_upper('a'))
 		pred = 0;
 	ck("cjk_thai_upper: U+0E31, U+0E34..U+0E37 and U+0E47 alone; "
-	   "cjk_thai_raised: the four tones alone", pred);
+	   "cjk_thai_raised: the four tones and THANTHAT U+0E4C alone", pred);
 }
 
 /* a line drawn in a right-to-left UI goes through the bidi order: the

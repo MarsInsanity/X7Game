@@ -590,10 +590,14 @@ _TK_KEYS = {"Up": "up", "Down": "down", "Left": "left", "Right": "right",
             "Shift_R": "right shift", "Shift_L": "left shift",
             "F10": PANIC_KEY}
 
-# pygame's joystick layout (Xbox-ish; the common one on PC):
+# pygame's joystick layout (Xbox-ish; the common one on PC).  6/7 are
+# the triggers where a driver reports a pull as a button too - ours
+# come from axes 4/5, and a second path would inject select/start
+# beside the trigger.  10/11 are the stick clicks: the console has no
+# buttons for them, and aliasing them to l2/r2 would collide with the
+# real analog triggers.
 _JOY_BUTTONS = {0: "a", 1: "b", 2: "x", 3: "y", 4: "l1", 5: "r1",
-                6: "select", 7: "start", 8: "select", 9: "start",
-                10: "l2", 11: "r2"}
+                8: "select", 9: "start"}
 
 
 def ppm_bytes(w, h, rgb):

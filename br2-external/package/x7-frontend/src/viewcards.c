@@ -788,6 +788,11 @@ void viewcards_page_leave(struct page *p)
 	int i;
 
 	(void)p;
+	/* a slide cut short by leaving would go on over the next page's
+	 * preview (sl and vs are shared by all three viewcards pages):
+	 * rest both at their end, as a page opened fresh has them */
+	sl.t = 1;
+	vs.t = 1;
 	for (i = 0; i < HAND_KEEP; i++) {
 		free(hand[i].px);
 		hand[i].px = NULL;

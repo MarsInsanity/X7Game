@@ -78,6 +78,25 @@ else
 	fail "the test_daemon build"
 fi
 
+# --- fix round 3's daemon tests, on the same sed'd copy: the one-sided
+# --- realloc failure (test_fix3_fb.c, ASan catches the old double
+# --- free) and the LAUNCH loop's gate wake (test_fix3_launch.c) ------
+echo "== test_fix3_fb.c (a one-sided realloc failure on a resize) =="
+if "${HOSTCC[@]}" -I"$WORK" -I"$SRC" -o "$WORK/test_fix3_fb" \
+	"$HERE/test_fix3_fb.c" "$SRC/inject.c"; then
+	run_checked "$WORK/test_fix3_fb.log" "$WORK/test_fix3_fb" "$T" || rc=1
+else
+	fail "the test_fix3_fb build"
+fi
+echo "== test_fix3_launch.c (the LAUNCH loop's gate wake) =="
+if "${HOSTCC[@]}" -I"$WORK" -I"$SRC" -o "$WORK/test_fix3_launch" \
+	"$HERE/test_fix3_launch.c" "$SRC/inject.c"; then
+	run_checked "$WORK/test_fix3_launch.log" "$WORK/test_fix3_launch" \
+		"$T" || rc=1
+else
+	fail "the test_fix3_launch build"
+fi
+
 echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
 if have_mips; then
 	for f in "$SRC/x7-remoted.c" "$SRC/inject.c"; do
@@ -154,6 +173,16 @@ rm -rf "$V"
 mkdir -p "$V"
 if ! ( cd "$V" && PYTHONPATH=$HERE TMPDIR=$V python3 -B -m unittest test_view ); then
 	fail "test_view.py"
+fi
+
+# --- fix round 3's PC-side tests (test_fix3.py): the joy map and the
+# --- shot()'s scale latch, the same way as the other suites -----------
+echo "== test_fix3.py =="
+F=$X7TEST_WORK/remote-fix3
+rm -rf "$F"
+mkdir -p "$F"
+if ! ( cd "$F" && PYTHONPATH=$HERE TMPDIR=$F python3 -B -m unittest test_fix3 ); then
+	fail "test_fix3.py"
 fi
 
 # --- the PC library and the real daemon, end to end (the daemon build

@@ -23,9 +23,11 @@ out of line so that the many plain strings do not carry six slots each
 
     { "key", { "form 1", "form 2", ... } }
 
-A plural key holds up to six forms, " | " between them: one | other
-(most languages), one | few | many (Russian), zero | one | two | few |
-many | other (Arabic), or a single form (Chinese, Japanese).
+A plural key holds its rule's full set of forms, " | " between them:
+one | other (most languages), one | few | many (the Slavic rules),
+zero | one | two | few | many | other (Arabic), or a single form
+(Chinese, Japanese, Indonesian, Vietnamese, Thai).  A missing form is
+refused, not silently reused by pick() at run time.
 
 A translation is a printf format whenever its key is one, so its
 arguments must be the key's, in the same order and of the same types,
@@ -143,7 +145,7 @@ def cstr(s):
     return '"' + ''.join(out) + '"'
 
 
-def forms_ok(key, forms, rule, warn):
+def forms_ok(key, forms, rule, warn, plural):
     try:
         want = args_of(key)
     except ValueError as e:
@@ -165,7 +167,9 @@ def forms_ok(key, forms, rule, warn):
             continue
         warn('arguments %s, not %s' % (got, want))
         return False
-    if len(forms) > FORMS[rule]:
+    # a plural key needs the rule's full set of forms: omitting one
+    # would make pick() in i18n.c silently reuse the previous form
+    if plural and len(forms) != FORMS[rule]:
         warn('%d forms, the language has %d' % (len(forms), FORMS[rule]))
         return False
     return True
@@ -197,7 +201,7 @@ def build(i18n_dir, out):
                 dropped += 1
                 continue
             forms = val.split(' | ') if key in plural else [val]
-            if not forms_ok(key, forms, rule, warn):
+            if not forms_ok(key, forms, rule, warn, key in plural):
                 dropped += 1
                 continue
             if lid != 'en' and key not in plural and val == key:

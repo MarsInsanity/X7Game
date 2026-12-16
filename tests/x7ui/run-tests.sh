@@ -828,6 +828,9 @@ else
 	echo "SKIP: the start-up time (no optimised test build)"
 fi
 
+echo "== gfx_text_has at the exact size (fix3-texthas.sh) =="
+bash "$HERE/fix3-texthas.sh" || rc=1
+
 echo "== docs/MAKING-APPS.md, apps-samples/, tools/apps/ (guide-check.sh) =="
 BIN=$BIN bash "$HERE/guide-check.sh" || rc=1
 

@@ -26,10 +26,12 @@
  * baked from each code point's own glyph, without shaping: a Thai code
  * point is looked up there alone. The marks carry the font's zero advance
  * and its negative bearing, so they land over the consonant drawn before
- * them. The table holds a second copy of each tone mark (U+0E48..U+0E4B)
- * at cp + CJK_RAISED, the same coverage bytes and zero advance with its
- * yoff lifted by the upper vowel's height (mkfont_cjk.py --raised): gfx.c
- * draws that copy when a tone follows an upper mark (U+0E31, U+0E34..U+0E37,
+ * them. The table holds a second copy of each mark that lands on an
+ * upper vowel -- the tone marks U+0E48..U+0E4B and THANTHAT U+0E4C (it
+ * follows one in สิทธิ์) -- at cp + CJK_RAISED, the same coverage bytes
+ * and zero advance with its yoff lifted by the upper vowel's height
+ * (mkfont_cjk.py --raised): gfx.c draws that copy when the mark follows
+ * an upper mark (U+0E31, U+0E34..U+0E37,
  * U+0E47) or another raised mark, so two marks of one syllable stack, while
  * a mark straight over a consonant keeps the normal one.
  */
@@ -68,11 +70,16 @@ int  cjk_glyph(int size, int cp, struct cjk_glyph *g);
 /* The Thai marks a second mark may sit above: the upper vowels U+0E31 and
  * U+0E34..U+0E37 and the tone mark U+0E47 */
 int  cjk_thai_upper(int cp);
-/* the Thai marks the table holds a raised copy of: the tones 0E48..0E4B */
+/* the Thai marks the table holds a raised copy of: the tones 0E48..0E4B
+ * and THANTHAT 0E4C */
 int  cjk_thai_raised(int cp);
-/* that copy (cjkfont.h's CJK_RAISED): the tone lifted by the upper vowel's
+/* that copy (cjkfont.h's CJK_RAISED): the mark lifted by the upper vowel's
  * height, the same bitmap and the same zero advance; 1 found */
 int  cjk_glyph_raised(int size, int cp, struct cjk_glyph *g);
+/* the glyph of cp at the size asked for and at no other (gfx_text_has):
+ * 0 when this size was not baked, where cjk_glyph() would take the
+ * nearest one */
+int  cjk_glyph_exact(int size, int cp, struct cjk_glyph *g);
 /* the tables mapped, for the tests: 1 SC, 2 JP, 4 Arabic, 8 Thai, or'ed */
 int  cjk_loaded(void);
 

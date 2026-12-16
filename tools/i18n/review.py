@@ -168,16 +168,11 @@ def validate_value(key, val, lang, fonts):
     plural = key in check.PLURAL_KEYS
     forms = val.split(' | ') if plural else [val]
     if plural:
+        want_forms = check.RULE_FORMS[LANG_RULE[lang]]
+        if len(forms) != want_forms:
+            probs.append(('plural', '%d forms, the language has %d'
+                          % (len(forms), want_forms)))
         for i, f in enumerate(forms):
-            if i and '%s' not in check.phs(key) and '%d' in check.phs(key) \
-                    and '%d' not in check.phs(f):
-                probs.append(('plural', 'form %d has no %%d' % i))
-            if len(forms) == 1 and '%d' in check.phs(key) \
-                    and '%d' not in check.phs(f):
-                probs.append(('plural', 'the single form has no %%d'))
-            if lang in check.KEEP_NUMBER and '%d' not in check.phs(f):
-                probs.append(('plural', 'form %d has no %%d: this language '
-                            'uses the first form for more numbers than 1' % i))
             extra = [p for p in check.phs(f) if p not in check.phs(key)]
             if extra:
                 probs.append(('placeholder', 'form %d has %s, which the key '
@@ -187,7 +182,7 @@ def validate_value(key, val, lang, fonts):
             ' '.join(check.phs(val)) or 'none',
             ' '.join(check.phs(key)) or 'none')))
     msgs = []
-    if not gen.forms_ok(key, forms, LANG_RULE[lang], msgs.append):
+    if not gen.forms_ok(key, forms, LANG_RULE[lang], msgs.append, plural):
         probs.append(('format', 'the build would leave it out: %s'
                       % '; '.join(msgs)))
     if val == key and len(key) > 15 and ' ' in key:

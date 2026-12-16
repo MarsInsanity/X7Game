@@ -233,6 +233,14 @@ EOF
 		echo missing >"$LOG/pt_batch.fifo"
 	fi
 
+	# the refused batch does not take the menu's action with it: Save
+	# sends SAVE_STATE_SLOT on its own, and no cheat (the batch was
+	# refused whole, the emulator kept its cheats) reaches the pipe
+	pt_fresh
+	pt_fb
+	pt_run pt_batch_action "$PTLIST,A,w4500,FN,w600,D,D,D,A$BATCHKEYS,B,U,U,A,w600,A,w600,q" \
+		X7FE_FAKE_GAME="cp '$LOG/pt-info/ok' '$PGROOT/run/x7-emu.info'; cp '$LOG/pt-info/cheats-batch' '$PGROOT/run/x7-emu.cheats'; mkfifo '$PGROOT/run/x7-emu.cmd'; cat '$PGROOT/run/x7-emu.cmd' >'$LOG/pt_batch_action.cmd' & sleep 0.2; exec sleep 30"
+
 	# the time's-up save of a libretro port in child mode (10 s of the
 	# allowance left): the frontend removes the slot's old file first. A
 	# pattern without %d names no slot (nothing removed); a save folder
@@ -518,6 +526,12 @@ ck("a cheat batch over PIPE_BUF is refused whole (%s)" %
 ck("the batch test's pipe was there (%s)" %
    open(os.path.join(log, "pt_batch.fifo")).read().strip(),
    open(os.path.join(log, "pt_batch.fifo")).read().strip() == "there")
+e = err("pt_batch_action")
+p = os.path.join(log, "pt_batch_action.cmd")
+s = open(p).read() if os.path.exists(p) else ""
+ck("a cheat batch over PIPE_BUF does not drop the Save (%r)" % s,
+   "SAVE_STATE_SLOT 1" in s and "CHEAT_SET" not in s and
+   "The game can't take commands yet." not in e)
 e = err("pt_tu_nod")
 v = open(os.path.join(log, "pt_tu_nod.victims")).read()
 gl = open(os.path.join(log, "pt_tu_nod.game.log")).read() if os.path.exists(

@@ -2207,6 +2207,12 @@ static void handle_event(struct input *in, const struct input_event *ev)
 				input_grab_one(in, 1);
 			return;
 		}
+		/* The button that asked for standby (or was down when it began)
+		 * is still held: its auto-repeat must not wake it, or every
+		 * menu-entered standby would come straight back. Below this
+		 * point the value is 1. */
+		if (ev->value == 2)
+			return;
 		/* the press only wakes; holding POWER on still switches off */
 		if (ev->code == KEY_POWER && ev->value == 1) {
 			power_down_at = uptime();

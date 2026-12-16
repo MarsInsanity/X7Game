@@ -300,7 +300,7 @@ index e4d57ca..bbaeaa6 100644
  }
  
  /* ------------------------------------------------------------- buttons */
-@@ -662,9 +826,14 @@ static void pad_init(void)
+@@ -662,9 +826,10 @@ static void pad_init(void)
  static uint_fast8_t in_game_menu = false; /* inside GameMenu() */
  static uint_fast8_t menu_leave = false;   /* FN pressed: back to the game */
  static uint_fast8_t menu_idle = false;    /* the last menu poll found no button */
@@ -308,14 +308,10 @@ index e4d57ca..bbaeaa6 100644
  
  static void enter_menu(void)
  {
-+	/* a request queued for the memory card must not land on top of what
-+	 * the user does in here */
-+	x7_cmd_reset_states();
-+
  	//Sync and close any memcard files opened for writing
  	sioSyncMcds();
  
-@@ -682,22 +851,93 @@ static void enter_menu(void)
+@@ -682,22 +847,93 @@ static void enter_menu(void)
  	prev_held = game_suppress;
  	x7_vout_invalidate();   // the menu covered the black bands too
  	pl_resume();    // Tell plugin_lib we're reentering emu (redraws the screen)
@@ -413,7 +409,7 @@ index e4d57ca..bbaeaa6 100644
  		enter_menu();
  		pad1 = 0xFFFF;
  		return;
-@@ -756,12 +996,15 @@ static unsigned int menu_keys_now(void)
+@@ -756,12 +992,15 @@ static unsigned int menu_keys_now(void)
  	if (h & X7B_L1)     k |= MKEY_L;
  	if (h & X7B_R1)     k |= MKEY_R;
  	if (h & X7B_START)  k |= MKEY_START;
@@ -431,7 +427,7 @@ index e4d57ca..bbaeaa6 100644
  		menu_leave = true;
  	if (menu_leave)
  		k |= MKEY_SELECT;
-@@ -773,14 +1016,21 @@ unsigned int port_menu_keys(void)
+@@ -773,14 +1012,21 @@ unsigned int port_menu_keys(void)
  	unsigned int k;
  
  	check_quit();
@@ -454,7 +450,7 @@ index e4d57ca..bbaeaa6 100644
  		k = menu_keys_now();
  	}
  	menu_idle = (k == 0);
-@@ -912,8 +1162,18 @@ int main (int argc, char **argv)
+@@ -912,8 +1158,18 @@ int main (int argc, char **argv)
  	printf("PCSX4ALL for X7 Game (R36SX), built " __DATE__ " " __TIME__ "\n");
  
  	setup_paths();
@@ -473,7 +469,7 @@ index e4d57ca..bbaeaa6 100644
  	// PCSX
  	Config.McdSlot1 = 1;
  	Config.McdSlot2 = -1;
-@@ -1337,6 +1597,9 @@ int main (int argc, char **argv)
+@@ -1337,6 +1593,9 @@ int main (int argc, char **argv)
  
  	CheckforCDROMid_applyhacks();
  
@@ -1147,7 +1143,7 @@ index 0000000..070910b
 + * card write is not silently lost on the way out. */
 +void x7_cmd_drain_states(void);
 +
-+/* Throws away everything queued (the menu starts, with its own saves). */
++/* Throws away everything queued; enter_menu() leaves the queue alone. */
 +void x7_cmd_reset_states(void);
 +
 +/* cheat.c stores the state in a signed 2-bit bitfield: the 2 it uses for an

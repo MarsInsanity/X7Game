@@ -1694,6 +1694,41 @@ static void test_child(void)
 	storscan_close(s);
 }
 
+/* a plain file directly on X7DATA named like a category belongs to no
+ * category: the known-name skip is only for the category's directory */
+static void test_named_root_files(void)
+{
+	static const char *const names[] = {
+		"roms", "saves", "saves-child", "screenshots", "photos",
+		"music", "videos", "books", "bios", "system",
+	};
+	const int nn = (int)(sizeof(names) / sizeof(names[0]));
+	unsigned long long want = 0;
+	struct storscan *s;
+	const struct stors_cat *c;
+	int i;
+
+	use_root("namedfiles");
+	for (i = 0; i < nn; i++) {
+		char rel[64];
+
+		snprintf(rel, sizeof(rel), "%s", names[i]);
+		file(rel, 101 + (unsigned)i, 0);
+		want += 101 + (unsigned)i;
+	}
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("a root file named like a category: scan");
+		storscan_close(s);
+		return;
+	}
+	c = storscan_cats(s);
+	eq("a root file named like a category counts in Other",
+	   c[STORS_OTHER].bytes, want);
+	ck_ok("and is listed in Other", storscan_nitems(s, STORS_OTHER) == nn);
+	storscan_close(s);
+}
+
 /* folders a PC made with other cases: never Other's, never deletable */
 static void test_case_aliases(void)
 {
@@ -1870,6 +1905,7 @@ int main(int argc, char **argv)
 	test_states_cap();
 	test_delete();
 	test_child();
+	test_named_root_files();
 	test_case_aliases();
 	{
 		char cmd[700];

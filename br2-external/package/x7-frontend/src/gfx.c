@@ -512,10 +512,11 @@ static int utf8_next(const char **s)
 /* the glyph of cp in the text size whose Latin-1 table is f, and the
  * coverage bytes it points into: Roboto's Latin-1, Roboto's sparse
  * table, then the CJK tables (the UI language's first); NULL when none
- * has it */
-static const struct x7_glyph *find_glyph(const struct x7_font *f, int cp,
-					 struct x7_glyph *buf,
-					 const uint8_t **alpha)
+ * has it. exact: the CJK tables only at the size asked for, no
+ * nearest-size fallback (gfx_text_has). */
+static const struct x7_glyph *find_glyph_q(const struct x7_font *f, int cp,
+					   struct x7_glyph *buf,
+					   const uint8_t **alpha, int exact)
 {
 	const struct x7_font *x;
 	int i;
@@ -538,7 +539,8 @@ static const struct x7_glyph *find_glyph(const struct x7_font *f, int cp,
 	if (cp > 255) {
 		struct cjk_glyph cg;
 
-		if (cjk_glyph(f->size, cp, &cg)) {
+		if (exact ? cjk_glyph_exact(f->size, cp, &cg) :
+			    cjk_glyph(f->size, cp, &cg)) {
 			buf->off = cg.off;
 			buf->w = (uint8_t)cg.w;
 			buf->h = (uint8_t)cg.h;
@@ -550,6 +552,13 @@ static const struct x7_glyph *find_glyph(const struct x7_font *f, int cp,
 		}
 	}
 	return NULL;
+}
+
+static const struct x7_glyph *find_glyph(const struct x7_font *f, int cp,
+					 struct x7_glyph *buf,
+					 const uint8_t **alpha)
+{
+	return find_glyph_q(f, cp, buf, alpha, 0);
 }
 
 /* The same, '?' when no table has it */
@@ -690,6 +699,10 @@ static int complex_width(const struct x7_font *f, const char *utf8)
 
 int gfx_text_has(int size, const char *utf8)
 {
+	/* exact: the glyphs of this size and of no other. The tables are
+	 * baked at the UI sizes (12..24), so a question about 48 px (the
+	 * clock's big AM/PM, clockpick.c) must not be answered by the
+	 * nearest size: the translated AM/PM would draw 10 px low. */
 	const struct x7_font *f = font_for(size);
 	const char *s = utf8;
 
@@ -701,8 +714,8 @@ int gfx_text_has(int size, const char *utf8)
 			struct x7_glyph buf;
 			const uint8_t *alpha;
 
-			if (c[i].cp && !find_glyph(f, (int)drawn(&c[i]), &buf,
-						   &alpha))
+			if (c[i].cp && !find_glyph_q(f, (int)drawn(&c[i]),
+						     &buf, &alpha, 1))
 				return 0;
 		}
 		return 1;
@@ -712,7 +725,7 @@ int gfx_text_has(int size, const char *utf8)
 		const uint8_t *alpha;
 		int cp = utf8_next(&s);
 
-		if (!find_glyph(f, cp, &buf, &alpha))
+		if (!find_glyph_q(f, cp, &buf, &alpha, 1))
 			return 0;
 	}
 	return 1;

@@ -109,6 +109,12 @@ def parse_capture(output):
                "packing": f[7], "scale": " ".join(f[8:]) or "none"}
     except (IndexError, ValueError):
         raise ShotError("an unreadable header from the console: %r" % line)
+    # frame_from() divides the stride by the bpp: reject a header that
+    # would divide by (or near) zero here, not with a Python traceback
+    if hdr["bpp"] not in (16, 32):
+        raise ShotError("a %d-bit screen: only 16 and 32 bits are known" % hdr["bpp"])
+    if hdr["stride"] <= 0:
+        raise ShotError("a bad framebuffer stride: %d" % hdr["stride"])
     try:
         data = base64.b64decode("".join(lines[k + 1:]), validate=False)
         if hdr["packing"] == "gzip":
@@ -317,7 +323,12 @@ def build_parser():
 
 
 def main(argv=None):
-    a = build_parser().parse_args(argv)
+    p = build_parser()
+    a = p.parse_args(argv)
+    if a.count < 0:
+        p.error("--count must not be negative")
+    if a.every is not None and a.every <= 0:
+        p.error("--every must be greater than 0")
     if a.every is not None and a.count < 1:
         a.count = 10
     if a.count and a.every is None:

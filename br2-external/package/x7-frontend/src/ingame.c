@@ -718,13 +718,17 @@ static int write_lines(int fd, const char *buf, size_t len)
 }
 
 /* The changed cheats and then action (or NULL) as lines to the emulator;
- * -1: it cannot take them. Nothing to say is success */
+ * -1: it cannot take them. Nothing to say is success. The cheats are all
+ * or nothing; the action is not part of that batch and is sent on its own
+ * even when the cheats are refused, so a big toggle set never takes a save
+ * or load with it. A refused batch leaves the emulator's cheats as they
+ * were, so the was flags are left as they were too. */
 static int send_commands(struct menu *m, const char *action)
 {
 	char path[600], *buf = NULL;
 	struct stat st;
 	size_t len = 0;
-	int i, fd, ret = -1;
+	int i, fd, ret = -1, cheat_ret = 0;
 	FILE *f;
 
 	f = open_memstream(&buf, &len);
@@ -734,11 +738,9 @@ static int send_commands(struct menu *m, const char *action)
 		if (m->cheats[i].on != m->cheats[i].was)
 			fprintf(f, "CHEAT_SET %d %d\n", m->cheats[i].index,
 				m->cheats[i].on);
-	if (action)
-		fputs(action, f);
 	if (fclose(f))
 		goto out;
-	if (!len) {
+	if (!len && !action) {
 		ret = 0;
 		goto out;
 	}
@@ -748,20 +750,33 @@ static int send_commands(struct menu *m, const char *action)
 	 * cheats as unchanged while the emulator has them on. A whole menu
 	 * session's toggles are a few kilobytes at most; more is a fault in
 	 * what the file said, not something to send by halves. */
-	if (len > PIPE_BUF)
+	if (len > PIPE_BUF) {
+		cheat_ret = -1;
+		len = 0;
+	}
+	if (!len && !action) {
+		ret = cheat_ret;
 		goto out;
+	}
 	path_of(path, sizeof(path), CMD_FIFO);
 	/* no O_CREAT: a FIFO that is not there must stay not there, and
 	 * O_NONBLOCK fails at once when nobody has it open */
 	fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
 	if (fd < 0)
 		goto out;
-	if (!fstat(fd, &st) && S_ISFIFO(st.st_mode))
-		ret = write_lines(fd, buf, len);
+	if (!fstat(fd, &st) && S_ISFIFO(st.st_mode)) {
+		if (len) {
+			cheat_ret = write_lines(fd, buf, len);
+			if (!cheat_ret)
+				for (i = 0; i < m->ncheats; i++)
+					m->cheats[i].was = m->cheats[i].on;
+		}
+		if (action)
+			ret = write_lines(fd, action, strlen(action));
+		else
+			ret = cheat_ret;
+	}
 	close(fd);
-	if (!ret)
-		for (i = 0; i < m->ncheats; i++)
-			m->cheats[i].was = m->cheats[i].on;
 out:
 	free(buf);
 	return ret;
