@@ -412,7 +412,9 @@ static void write_scale(const char *line)
 
 /* The kernel shows "W H OW OH OX OY sharp|smooth", or "off". -1: it is on,
  * or may be, with a setting that cannot be read, so it could not be put
- * back: nothing must be drawn */
+ * back: nothing must be drawn. The attribute is world-readable on purpose:
+ * x7ui runs in an app's sandbox as uid "apps" and has to read it, only
+ * root writes it */
 static int read_scale(struct fb_scale *s)
 {
 	char path[600], line[96], mode[8];
