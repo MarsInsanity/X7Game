@@ -97,6 +97,27 @@ else
 	x7_skip "the MIPS build - no mipsel-linux-gnu-gcc"
 fi
 
+# --- --lang: every language the frontend offers (tools/i18n/gen.py LANGS) --
+echo "== x7-sandbox --lang (the 16 languages) =="
+# An invalid app id keeps parsing honest: a language in the list gets as
+# far as the id complaint, an unknown one is thrown out as usage first.
+# Nothing is mounted (the id check fails before run_app) and both ways
+# leave with 125, so the message tells them apart.
+SB=$WORK/x7-sandbox
+for l in en pt-BR zh-CN ru de it fr es ja ar id tl vi th cnr uk; do
+	out=$(timeout 5 "$SB" --lang "$l" -- BADID run.sh 2>&1)
+	if [ $? = 125 ] && printf '%s\n' "$out" | grep -q 'as an app id'; then
+		ok "--lang $l accepted"
+	else
+		printf '%s\n' "$out"
+		bad "--lang $l accepted"
+	fi
+done
+out=$(timeout 5 "$SB" --lang xx -- BADID run.sh 2>&1)
+[ $? = 125 ] && printf '%s\n' "$out" | grep -q 'read the request' &&
+	ok "an unknown language is usage (exit 125)" ||
+	{ printf '%s\n' "$out"; bad "an unknown language is usage (exit 125)"; }
+
 # --- x7-portcfg: a port's config.json, strictly ---------------------------
 echo "== x7-portcfg =="
 P=$WORK/pc
@@ -882,6 +903,19 @@ look "settings: Arabic is a language (docs/RTL-PLAN.md 5)" dark ar
 rm -f "$CFG"
 printf 'ar\n' > "$T/boot/x7game/language"
 look "boot copy: Arabic" dark ar
+# every language the frontend offers (tools/i18n/gen.py LANGS) reaches the
+# box as itself; a language it does not know is still the default
+for l in en pt-BR zh-CN ru de it fr es ja ar id tl vi th cnr uk; do
+	printf 'theme=dark\nlanguage=%s\n' "$l" > "$CFG"
+	look "settings: $l passes as itself" dark "$l"
+done
+printf 'theme=dark\nlanguage=xx\n' > "$CFG"
+look "settings: an unknown language is the default" dark en
+rm -f "$CFG"
+for l in id tl vi th cnr uk; do
+	printf '%s\n' "$l" > "$T/boot/x7game/language"
+	look "boot copy: $l" dark "$l"
+done
 printf 'ja\n' > "$T/boot/x7game/language"
 printf 'theme=dark\nlanguage=fr\n' > "$CFG"
 if [ "$(id -u)" != 0 ]; then

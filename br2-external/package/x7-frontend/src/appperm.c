@@ -867,6 +867,10 @@ static struct wlist modal_list;
 static int modal_root;		/* ROOT_* */
 static struct dlg modal_dlg;
 static int modal_back_state;
+/* the grant as the prompt opened: the toggles write at once so a redraw
+ * keeps its state, and Cancel hands back this snapshot, not what the
+ * toggles left on the disk (fx4) */
+static struct appperm modal_orig;
 
 /* Cancel and Allow stay in the list for the D-pad and A: their pixels are
  * the footer buttons drawn by appperm_modal_draw(), so this hook draws
@@ -943,19 +947,25 @@ static void rows_apply(const struct wlist *l, const char *id)
 	appperm_write(id, &g);
 }
 
-static void root_grant(int ok)
+/* the id is explicit: the Settings confirm page grants the page's app
+ * (page_id), the first-start prompt grants the prompt's app (modal_id);
+ * they are not the same and nothing links them (b13, fx1) */
+static void root_grant(int ok, const char *id)
 {
 	struct appperm g;
 	struct ua_perms asked;
 	struct ua_conf c;
 	char fp[65];
 
-	appperm_load(modal_id, &g, &asked);
-	modal_root = ROOT_NONE;
-	modal_dlg.nbtn = 0;
-	trace("root %s ok=%d", modal_id, ok);
-	if (ok && !appperm_conf(modal_id, &c) &&
-	    !appperm_fingerprint(fp, modal_id, &c)) {
+	appperm_load(id, &g, &asked);
+	/* the modal bits belong to the first-start prompt only; the
+	 * Settings path has no sheet to reset or rebuild */
+	if (modal_on) {
+		modal_root = ROOT_NONE;
+		modal_dlg.nbtn = 0;
+	}
+	trace("root %s ok=%d", id, ok);
+	if (ok && !appperm_conf(id, &c) && !appperm_fingerprint(fp, id, &c)) {
 		g.root = 1;
 		snprintf(g.root_author, sizeof(g.root_author), "%s", fp);
 		g.root_at[0] = 0;	/* appperm_write() stamps the minute */
@@ -963,8 +973,9 @@ static void root_grant(int ok)
 		g.root = 2;
 		g.root_author[0] = 0;
 	}
-	appperm_write(modal_id, &g);
-	modal_build();
+	appperm_write(id, &g);
+	if (modal_on)
+		modal_build();
 }
 
 static void pin_done(int ok, void *ctx)
@@ -973,7 +984,7 @@ static void pin_done(int ok, void *ctx)
 	state = modal_back_state;
 	trans_t = 0;
 	force_next_full = 1;
-	root_grant(ok);
+	root_grant(ok, modal_id);
 }
 
 static void root_step2(void)
@@ -1019,10 +1030,22 @@ static void root_confirm(void)
 static void modal_launch(void)
 {
 	char exec[96], id[32];
+	struct appperm g;
+	struct ua_perms asked;
 
 	snprintf(id, sizeof(id), "%s", modal_id);
 	/* i18n: no */
 	snprintf(exec, sizeof(exec), "--userapp %s", id);
+	/* Allow is an answer even with no switch changed: rows_apply()
+	 * writes only on WL_CHANGED, so with no toggle touched no file
+	 * existed and the prompt came back at every launch (docs §2.6,
+	 * §9.11). A file the toggles already wrote is the answer on its
+	 * own - keep its bytes, b9's contract has them without asked. */
+	if (appperm_read(modal_id, &g) &&
+	    !appperm_load(modal_id, &g, &asked)) {
+		g.asked = 1;
+		appperm_write(modal_id, &g);
+	}
 	modal_on = 0;
 	modal_root = ROOT_NONE;
 	ui_seq++;
@@ -1031,10 +1054,18 @@ static void modal_launch(void)
 
 static void modal_cancel(void)
 {
-	struct appperm g;
+	struct appperm g, scratch;
 	struct ua_perms asked;
 
-	appperm_load(modal_id, &g, &asked);
+	/* Cancel grants nothing: back to the grant the prompt opened
+	 * with, whatever rows_apply() wrote under it. A manifest that
+	 * asks for root also keeps the refusal §9.1 names. The load is
+	 * only to see whether the manifest asks for root - it must not
+	 * overwrite the snapshot. */
+	g = modal_orig;
+	if (!appperm_load(modal_id, &scratch, &asked) &&
+	    asked.asked[AP_ROOT])
+		g.root = 2;
 	g.asked = 1;
 	appperm_write(modal_id, &g);
 	modal_on = 0;
@@ -1052,15 +1083,15 @@ static int modal_dlg_key(int k)
 	switch (ev) {
 	case DLG_CANCEL:
 		/* cancelling only the root sub-choice keeps the prompt up */
-		root_grant(0);
+		root_grant(0, modal_id);
 		return 1;
 	case DLG_PRESS:
 		if (modal_dlg.pick != 1)
-			root_grant(0);
+			root_grant(0, modal_id);
 		else if (modal_root == ROOT_CONFIRM)
 			root_step2();	/* step 1: maybe the PIN */
 		else
-			root_grant(1);	/* step 2, past the PIN */
+			root_grant(1, modal_id);	/* step 2, past the PIN */
 		return 1;
 	}
 	return 1;
@@ -1109,6 +1140,8 @@ int appperm_gate(const char *id)
 		return 1;
 	}
 	snprintf(modal_id, sizeof(modal_id), "%s", id);
+	/* what Cancel must restore: the grant as the prompt opens */
+	modal_orig = g;
 	if (index >= 0 && apps_name(index))
 		snprintf(modal_name, sizeof(modal_name), "%s",
 			 apps_name(index));
@@ -1291,7 +1324,6 @@ static void perms_build(struct page *p)
 }
 
 static struct dlg confirm_dlg;
-static int confirm_page;		/* 1 the root confirm over Permissions */
 static const struct page_def pd_app_root_confirm;
 
 static void perms_act(struct page *p, int ev, int id)
@@ -1335,7 +1367,6 @@ static void perms_act(struct page *p, int ev, int id)
 	dlg_button(&confirm_dlg, T("Cancel"));
 	dlg_button(&confirm_dlg, T("Grant full control…"));
 	dlg_focus(&confirm_dlg, 0);
-	confirm_page = 1;
 	nav_push(&pd_app_root_confirm, NULL);
 }
 
@@ -1347,9 +1378,13 @@ static void confirm_draw(struct page *p)
 static void page_pin_done(int ok, void *ctx)
 {
 	(void)ctx;
-	nav_pop();			/* the confirm page */
-	confirm_page = 0;
-	root_grant(ok);
+	/* the confirm page was already popped before the lock started:
+	 * back to the Settings page the way pin_done() returns to the
+	 * prompt, with no second nav_pop() (fx2) */
+	state = modal_back_state;
+	trans_t = 0;
+	force_next_full = 1;
+	root_grant(ok, page_id);
 	nav_refresh();
 }
 
@@ -1358,22 +1393,24 @@ static int confirm_key(struct page *p, int k)
 	switch (dlg_key(&confirm_dlg, k)) {
 	case DLG_CANCEL:
 		nav_pop();
-		confirm_page = 0;
 		return 1;
 	case DLG_PRESS:
 		if (confirm_dlg.pick == 0) {
 			nav_pop();
-			confirm_page = 0;
 			return 1;
 		}
 		nav_pop();
-		confirm_page = 0;
 		if (sec_pin_set()) {
+			/* the lock is fed and drawn only while the state
+			 * says ST_LOCK (frame.c, main.c); pinpick_lock_start
+			 * fills only its own state (fx2) */
 			modal_back_state = state;
+			state = ST_LOCK;
+			force_next_full = 1;
 			pinpick_lock_start(PP_LOCK_CONFIRM, page_pin_done,
 					   NULL);
 		} else {
-			root_grant(1);
+			root_grant(1, page_id);
 			nav_refresh();
 		}
 		return 1;

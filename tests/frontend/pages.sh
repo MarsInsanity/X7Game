@@ -144,6 +144,11 @@ fi
 if [ -f "$PGDIR/fix3_ui.sh" ]; then
 	. "$PGDIR/fix3_ui.sh"
 fi
+# bug round 3: the app-permission grant and PIN fixes (appperm.c), also
+# runs alone
+if [ -f "$PGDIR/fix3_appperm.sh" ]; then
+	. "$PGDIR/fix3_appperm.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then
