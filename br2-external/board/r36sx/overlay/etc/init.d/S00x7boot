@@ -28,7 +28,10 @@ check_boot_fat() {
 	esac
 	# on the screen: a start that pauses for the check says why
 	/usr/libexec/x7-say "X7 Game: X7GAME was not closed cleanly: checking it..."
-	timeout 120 fsck.fat -a -w "$BOOTDEV" > /run/x7-boot-fsck.log 2>&1
+	# fsck prints one line per error: keep that unbounded output off the
+	# 4 MiB /run tmpfs (which also holds state files and locks), on the
+	# roomier /tmp, without changing fsck's exit status.
+	timeout 120 fsck.fat -a -w "$BOOTDEV" > /tmp/x7-boot-fsck.log 2>&1
 	rc=$?
 	# repaired means the check ran (0 or 1) and the dirty mark is gone
 	s=$(/usr/sbin/x7-datapart fat-state "$BOOTDEV" 2>/dev/null)
@@ -39,7 +42,7 @@ check_boot_fat() {
 		;;
 	*)
 		echo unchecked > "$FATSTATE"
-		echo "<4>x7game: X7GAME was not closed cleanly and the check failed (fsck.fat $rc): see /run/x7-boot-fsck.log" > /dev/kmsg 2>/dev/null
+		echo "<4>x7game: X7GAME was not closed cleanly and the check failed (fsck.fat $rc): see /tmp/x7-boot-fsck.log" > /dev/kmsg 2>/dev/null
 		;;
 	esac
 }

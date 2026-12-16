@@ -100,7 +100,7 @@ def read_strings(path):
 
 def read_lang(path):
     out, dup = {}, []
-    for line in open(path, encoding='utf-8'):
+    for line in open(path, encoding='utf-8-sig'):
         line = line.rstrip('\n')
         if not line or line.startswith('#'):
             continue

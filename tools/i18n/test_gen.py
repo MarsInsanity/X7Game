@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gen  # noqa: E402
 import check  # noqa: E402
+import review  # noqa: E402
 
 
 def entries(path):
@@ -147,6 +148,39 @@ def main():
         print('%s: %s %r kept by gen.py and check.py'
               % ('ok' if ok else 'FAIL', lang, val))
         fails += not ok
+
+    # review.py's page for Arabic crashed (FORM_NAMES had no ARABIC), and
+    # its glyph flag read the raw letters, which the Arabic font lacks,
+    # instead of the shaped forms it holds.
+    fonts = check.parse_font(check.FONT_H)
+    old_lang = check.LANG[0]
+    try:
+        ok = len(review.FORM_NAMES['ARABIC']) == 6
+        print('%s: review.py names Arabic\'s six plural forms'
+              % ('ok' if ok else 'FAIL'))
+        fails += not ok
+        probs, _warns = review.validate_value('anything', 'مرحبا', 'ar', fonts)
+        ok = not [p for p in probs if p[0] == 'glyph']
+        print('%s: review.py finds the Arabic shaped glyphs (%s)'
+              % ('ok' if ok else 'FAIL',
+                 ', '.join(m for _k, m in probs) or 'none'))
+        fails += not ok
+    finally:
+        check.LANG[0] = old_lang
+
+    # a language file with a BOM is read, not rejected (gen.py allows it)
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, 'de.tsv')
+        with open(p, 'wb') as f:
+            f.write('\ufeffSlot %d\tPlatz %d\n'.encode('utf-8'))
+        vals, _dups = check.read_lang(p)
+        ok = vals.get('Slot %d') == 'Platz %d'
+        print('%s: check.py reads a language file with a BOM'
+              % ('ok' if ok else 'FAIL'))
+        fails += not ok
+    finally:
+        shutil.rmtree(d)
 
     # the generated tables' names never take a function's: the id "id"
     # would make a table i18n_id, which i18n.h declares (i18n.c defines)

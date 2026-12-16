@@ -8,6 +8,7 @@
  * apps_icon_draw() and app_root_chip() pass a place the caller mirrored.
  */
 /* rtl: mirrored */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -89,6 +90,11 @@ static char page_desc[400];
 static struct appsize list_sz;
 static char list_val[APPS_MAX][48];
 static char list_id[APPS_MAX][40];
+static char list_ids[APPS_MAX][40];	/* the apps[] ids the cached sizes
+					 * (by index) belong to; a re-sort or
+					 * uninstall on the Apps tab moves
+					 * them, so the build compares */
+static int list_ids_n = -1;
 static unsigned char list_state[APPS_MAX];	/* 0 new, 1 walking, 2 done */
 static int list_cur = -1;
 static int list_dirty;
@@ -121,6 +127,39 @@ static void list_size_done(int i)
 	list_cur = -1;
 }
 
+static void list_ids_take(void)
+{
+	int i, n = apps_count();
+
+	list_ids_n = n < APPS_MAX ? n : APPS_MAX;
+	for (i = 0; i < list_ids_n; i++) {
+		char id[40];
+
+		if (apps_id(i, id, sizeof(id)))
+			id[0] = 0;
+		snprintf(list_ids[i], sizeof(list_ids[i]), "%s", id);
+	}
+}
+
+/* 1 when apps[] still has the same ids in the same order as the cached
+ * sizes were made for */
+static int list_ids_same(void)
+{
+	int i, n = apps_count();
+
+	if (n != list_ids_n)
+		return 0;
+	for (i = 0; i < n; i++) {
+		char id[40];
+
+		if (apps_id(i, id, sizeof(id)))
+			id[0] = 0;
+		if (strcmp(id, list_ids[i]))
+			return 0;
+	}
+	return 1;
+}
+
 static void list_sizes_reset(void)
 {
 	int i;
@@ -131,6 +170,16 @@ static void list_sizes_reset(void)
 	for (i = 0; i < APPS_MAX; i++)
 		snprintf(list_val[i], sizeof(list_val[i]), "%s",
 			 T("Calculating…"));
+	list_ids_take();
+}
+
+static void page_sizes_reset(void)
+{
+	page_sz_state = 0;
+	page_sz_dirty = 0;
+	memset(&page_sz, 0, sizeof(page_sz));
+	snprintf(page_app, sizeof(page_app), "%s", T("Calculating…"));
+	snprintf(page_data, sizeof(page_data), "%s", T("Calculating…"));
 }
 
 static void page_size_done(void)
@@ -174,6 +223,55 @@ static int cap_top(int cy, int size)
 	return cy + cap_h(size) / 2 - gfx_text_ascent(size);
 }
 
+/* the app page's page_id is the app; its apps[] index moves under the page
+ * when the Apps tab re-sorts or rescans (Y, an uninstall, a folder copied
+ * in), so find it again by id before anything reads apps[]. 0 and the
+ * index set when it is there; -1 and page_index = -1 when it is gone. */
+static int page_resolve(void)
+{
+	int i, n = apps_count();
+
+	for (i = 0; i < n; i++) {
+		char id[32];
+		const char *name;
+
+		if (apps_id(i, id, sizeof(id)) || strcmp(id, page_id))
+			continue;
+		name = apps_name(i);
+		if (!name || !*name)
+			continue;
+		page_index = i;
+		return 0;
+	}
+	page_index = -1;
+	return -1;
+}
+
+/* the whole first character of a UTF-8 name, not one byte of it (the same
+ * fallback the Apps tab's tile draws), never past the string's end (a
+ * cut lead byte goes alone and draws as the replacement glyph); "?" for
+ * an empty name */
+static void first_glyph(char *dst, size_t n, const char *s)
+{
+	unsigned char c = (unsigned char)(s && *s ? *s : '?');
+	size_t k = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 :
+		   c >= 0xC0 ? 2 : 1;
+	size_t l = s ? strlen(s) : 0;
+
+	if (k > l)
+		k = l;
+	if (!n)
+		return;
+	if (!k) {
+		snprintf(dst, n, "?");
+		return;
+	}
+	if (k >= n)
+		k = n - 1;
+	memcpy(dst, s, k);
+	dst[k] = 0;
+}
+
 /* wlist's per-row draw hook (wlist.c's draw_row()): focus, keys, scroll and
  * clipping stay the list's; these are the row's pixels. The row tells us
  * its real height in r->h: one box of that height, content centred in it. */
@@ -194,7 +292,7 @@ static void apps_row_draw(const struct wrow *r, int y, int sel)
 	int size_right = end;
 	int root = 0;
 	char fit[128];
-	char first[2];
+	char first[5];
 	int i = r->id - A_BASE;
 	int drawn = 0;
 
@@ -222,8 +320,7 @@ static void apps_row_draw(const struct wrow *r, int y, int sel)
 						       C_ONACC);
 	}
 	if (!drawn && !apps_icon_draw(i, ix, iy, ICON_SZ, C_ONACC)) {
-		first[0] = r->title[0] ? r->title[0] : '?';
-		first[1] = 0;
+		first_glyph(first, sizeof(first), r->title);
 		/* rtl: placed - the letter is centred in the mirrored
 		 * square by the width it draws, and on its capitals: the
 		 * 34 px size draws with the 25 px table (gfx.c's
@@ -275,18 +372,19 @@ static void apps_row_draw(const struct wrow *r, int y, int sel)
  * lines, so there is no blank band under a one-line description. */
 static void apps_head_draw(const struct wrow *r, int y, int sel)
 {
-	char sub[128], first[2];
+	char sub[128], first[5];
 	const char *s = page_desc, *next;
-	int i = page_index;
+	int i;
 	int ix = rtl_x(288, 64);
 	int drawn = 0;
 
 	(void)r;
 	(void)sel;
-	/* an Uninstall rescans apps[] under this page: the old index may be
-	 * gone before nav_pop() draws the page again */
-	if (i < 0 || i >= apps_count() || !apps_name(i))
+	/* apps[] can change under this page (a re-sort or uninstall from the
+	 * Apps tab): use the index the page's id has now, never a stale one */
+	if (page_resolve())
 		return;
+	i = page_index;
 	gfx_round_rect(ix, y + 8, 64, 64, 10, C_FILL);
 	/* rtl: placed - a built-in's glyph is symmetric; its box is the
 	 * caller's mirrored ix */
@@ -294,8 +392,7 @@ static void apps_head_draw(const struct wrow *r, int y, int sel)
 		drawn = app_builtin_glyph_draw(page_id, ix, y + 8, 64,
 					       C_ONACC);
 	if (!drawn && !apps_icon_draw(i, ix, y + 8, 64, C_ONACC)) {
-		first[0] = apps_name(i) ? apps_name(i)[0] : '?';
-		first[1] = 0;
+		first_glyph(first, sizeof(first), apps_name(i));
 		/* rtl: placed - the letter is centred in the mirrored
 		 * square by the width it draws, and on its capitals: the
 		 * 34 px size draws with the 25 px table (gfx.c's
@@ -412,9 +509,10 @@ static void apps_list_build(struct page *p)
 	struct wlist *l = &p->wl;
 	int i, n = apps_count();
 
-	if (!p->built) {
-		/* a fresh scan: every size starts over on the page's first
-		 * build (the first frame always says "Calculating…") */
+	if (!p->built || !list_ids_same()) {
+		/* a fresh scan, or the Apps tab sorted or removed an app since:
+		 * every size starts over (the rows are by apps[] index, so the
+		 * old values would sit on other apps now) */
 		list_sizes_reset();
 		list_dirty = 0;
 	}
@@ -461,6 +559,12 @@ static int apps_list_poll(struct page *p)
 	int i, n = apps_count();
 
 	(void)p;
+	/* the indices can move under a built list (a scan or sort done
+	 * elsewhere): start over rather than write another app's row */
+	if (!list_ids_same()) {
+		list_sizes_reset();
+		return 1;
+	}
 	if (list_cur >= 0) {
 		do {
 			if (appsize_step(list_id[list_cur], &list_sz, 2))
@@ -538,7 +642,18 @@ static void apps_app_build(struct page *p)
 {
 	struct wlist *l = &p->wl;
 	struct wrow *row;
-	int lines, user = apps_user(page_index);
+	int lines, user;
+
+	/* the app may have moved in apps[] (the Apps tab's Y sort or an
+	 * uninstall): resolve the stored id before reading apps[]. A missing
+	 * app is marked here and popped by the poll (nav_pop() is not safe
+	 * inside a build: it can rebuild pages in the middle of a tab move) */
+	if (page_resolve()) {
+		wl_begin(l, l->view_top);
+		wl_end(l);
+		return;
+	}
+	user = apps_user(page_index);
 
 	/* read on demand: a built-in .app has no Description, so its hero
 	 * is the short one below (no reserved blank description block) */
@@ -549,11 +664,7 @@ static void apps_app_build(struct page *p)
 	if (lines > HEAD_DESC_MAX)
 		lines = HEAD_DESC_MAX;
 	if (!p->built) {
-		page_sz_state = 0;
-		page_sz_dirty = 0;
-		memset(&page_sz, 0, sizeof(page_sz));
-		snprintf(page_app, sizeof(page_app), "%s", T("Calculating…"));
-		snprintf(page_data, sizeof(page_data), "%s", T("Calculating…"));
+		page_sizes_reset();
 	} else {
 		/* a rebuild (the 200 ms size tick) can come between
 		 * Left/Right and A: the key only moved the strip's row, so
@@ -586,16 +697,19 @@ static void apps_app_build(struct page *p)
 	wl_row(l, A_PERMS, T("Permissions"), NULL, NULL, WF_CHEVRON);
 
 	/* the two on-card folders, filled in a slice at a time; A on the
-	 * row opens the Clear data confirmation */
-	snprintf(page_sub, sizeof(page_sub), "%s %s · %s %s",
-		 T("App size"), page_app, T("Data size"), page_data);
-	wl_row(l, A_STORAGE, T("Storage & cache"), page_sub, NULL,
-	       WF_CHEVRON);
+	 * row opens the Clear data confirmation. Only a card app has them:
+	 * a built-in would only get a stray /share/appdata/<id> */
+	if (user) {
+		snprintf(page_sub, sizeof(page_sub), "%s %s · %s %s",
+			 T("App size"), page_app, T("Data size"), page_data);
+		wl_row(l, A_STORAGE, T("Storage & cache"), page_sub, NULL,
+		       WF_CHEVRON);
 #ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: appsize: %s app=%s data=%s "
-		"appb=%llu datab=%llu\n", page_id, page_app, page_data,
-		page_sz.app, page_sz.data);
+		fprintf(stderr, "x7fe: appsize: %s app=%s data=%s "
+			"appb=%llu datab=%llu\n", page_id, page_app, page_data,
+			page_sz.app, page_sz.data);
 #endif
+	}
 
 	/* the child-mode rule is a setting now, with the Security page's
 	 * own state and helpers; the two built-in emulators keep their
@@ -658,6 +772,16 @@ static int apps_app_poll(struct page *p)
 	long long end = now_ms() + 6;
 
 	(void)p;
+	/* the app went from apps[] (uninstalled on the Apps tab): back to
+	 * the list; nav_pop() has built the page below, so this old page
+	 * must not be built again */
+	if (page_resolve()) {
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: app-gone %s\n", page_id);
+#endif
+		nav_pop();
+		return 0;
+	}
 	if (page_sz_state == 2)
 		return 0;
 	do {
@@ -694,20 +818,39 @@ static void clr_apply(void)
 {
 	char path[600], parent[600], sz[48], msg[200];
 	unsigned long long freed = 0;
+	struct stat sb;
+	int rc = 0;
 
 	appstore_dir(path, sizeof(path), page_id, 1);
 	if (!path[0])
 		return;
-	rm_tree(path, &freed);
-	/* mkdir on a folder a link kept is harmless */
-	path_of(parent, sizeof(parent), "/share/appdata");
-	mkdir(parent, 0755);
-	mkdir(path, 0755);
+	/* a folder that is not there yet has nothing to clear; rm_tree()
+	 * refuses it as well as a link, a file or a mount at path, so only
+	 * a plain folder goes to the walker */
+	if (!lstat(path, &sb))
+		rc = rm_tree(path, &freed);
+	else if (errno != ENOENT)
+		rc = -1;
 	sysinfo_size(sz, sizeof(sz), freed);
-	snprintf(msg, sizeof(msg), T("Data cleared: %s freed"), sz);
+	if (!rc) {
+		/* mkdir on a folder a link kept is harmless */
+		path_of(parent, sizeof(parent), "/share/appdata");
+		mkdir(parent, 0755);
+		mkdir(path, 0755);
+		snprintf(msg, sizeof(msg), T("Data cleared: %s freed"), sz);
+	} else {
+		/* refused or stopped partway: say so, never claim it is gone */
+		snprintf(msg, sizeof(msg),
+			 T("Could not clear everything: %s freed"), sz);
+	}
 	set_toast(msg);
+	/* the folder changed: measure again, so the page and Uninstall's
+	 * "Keep <size>" show what is there now, not the old size */
+	page_sizes_reset();
+	nav_refresh();
 #ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: clear %s freed=%llu\n", page_id, freed);
+	fprintf(stderr, "x7fe: clear %s freed=%llu ok=%d\n", page_id, freed,
+		!rc);
 #endif
 }
 
@@ -797,6 +940,10 @@ static void un_apply(void)
 		/* i18n: no */
 		snprintf(perms, sizeof(perms), "%s/%.31s.perms", rel, page_id);
 		unlink(perms);
+		/* the child-mode rule goes with the app, as the Apps tab's
+		 * uninstall does: an app installed later with this id must
+		 * not inherit the parent's choice for this one */
+		sec_app_forget(page_id);
 		apps_init();
 		apps_vis_changed();
 		/* apps[] shifted: the list's cached sizes belong to old rows */
@@ -864,8 +1011,13 @@ static void act_open(void)
 	 * has not been answered yet asks there. There is no exec accessor yet
 	 * (phase D can add one): a card app is "--userapp <id>", a built-in
 	 * "--app <id>" */
-	if (!appperm_gate(page_id))
+	if (!appperm_gate(page_id)) {
+		/* the prompt is drawn and answered on the Apps tab only: take
+		 * the user there, or Open would seem to do nothing and the
+		 * prompt would wait unseen */
+		nav_show_apps_tab();
 		return;
+	}
 	{
 		char exec[96];
 		char idbuf[32];
@@ -895,7 +1047,8 @@ static void act_stop(void)
  * row, the rule is saved and the Apps tab walks its visible apps again */
 static void child_set(int on)
 {
-	sec_app_set(page_id, on);
+	if (sec_app_set(page_id, on))
+		set_toast(T("Could not save the setting"));
 	apps_vis_changed();
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: app child rule %s %d\n", page_id, on);
@@ -906,6 +1059,13 @@ static void apps_app_act(struct page *p, int ev, int id)
 {
 	const struct wrow *r;
 
+	/* page_id is the app: after a re-sort or rescan on the Apps tab the
+	 * stored index may name another app. A gone app goes back to the
+	 * list instead of acting through this page */
+	if (page_resolve()) {
+		nav_pop();
+		return;
+	}
 	if (ev == WL_CHANGED && id == A_CHILD) {
 		r = wl_focused(&p->wl);
 		if (r && !(r->flags & WF_DISABLED))
@@ -935,7 +1095,8 @@ static void apps_app_act(struct page *p, int ev, int id)
 		nav_push(&pd_app_perms, NULL);
 		break;
 	case A_STORAGE:
-		clr_open();
+		if (apps_user(page_index))
+			clr_open();
 		break;
 	case A_UNINSTALL:
 		un_open();

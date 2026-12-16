@@ -18,6 +18,9 @@ Writes into DIR, from one set of member bytes:
                             separate squashfs-other (the --squashfs test)
   update-nokernel.x7update  no boot/kernel-b.uImage (a required member)
   update-nosquash.x7update  no root/rootfs.squashfs (a required member)
+  update-noavp.x7update     no boot/avp.uImage (a required member)
+  update-dup.x7update       a SHA256SUMS path listed twice
+  update-badpath.x7update   a SHA256SUMS path outside boot/ and root/
   update-norootbytes.x7update
                             the manifest has no X7U_ROOT_BYTES (a
                             required key)
@@ -129,6 +132,18 @@ def main(outdir):
 	  drop=('boot/kernel-b.uImage',))
 	w('update-nosquash.x7update', sums=without(b'root/rootfs.squashfs'),
 	  drop=('root/rootfs.squashfs',))
+	# a member the console's PKG_FILES requires but the audit's old subset
+	# did not name
+	w('update-noavp.x7update', sums=without(b'boot/avp.uImage'),
+	  drop=('boot/avp.uImage',))
+	# one path listed twice (x7-update requires each member once): the
+	# dict the audit fills would collapse them
+	w('update-dup.x7update',
+	  sums=members()[1] + members()[1].splitlines(keepends=True)[0])
+	# a path outside boot/ and root/: x7-update would not install it
+	w('update-badpath.x7update', files={'etc/evil': b'x'},
+	  sums=members()[1] + hashlib.sha256(b'x').hexdigest().encode()
+	  + b'  etc/evil\n')
 	# a manifest without X7U_ROOT_BYTES: likewise a required key
 	w('update-norootbytes.x7update',
 	  manifest=b''.join(l for l in members()[0].splitlines(keepends=True)

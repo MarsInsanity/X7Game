@@ -492,7 +492,8 @@ for l in de ja zh-CN ru ar; do
 	xu "yesno-$l" 0 "w300,sXU-yesno-$l,A" "X7_LANG=$l" -- yesno --title "?" --text "x"
 	px "XU-yesno-$l" "5,5=ADAEAD"
 done
-grep -q 'hints \[B CANCEL\]' "$LOG/yesno-de.err" && ok "hints keep their English keys in the log"
+grep -q 'hints \[B CANCEL\]' "$LOG/yesno-de.err" && ok "hints keep their English keys in the log" ||
+	bad "the hints lost their English keys"
 xu "theme-env" 0 "w300,sXU-theme-env,A" "X7_THEME=dark" -- msgbox --title "Dark" --text "From the environment"
 px "XU-theme-env" "5,5=080808"
 xu "stopped" 130 "D" -- menu --title "Main" -- A B

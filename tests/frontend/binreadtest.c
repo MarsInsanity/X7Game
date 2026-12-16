@@ -449,6 +449,15 @@ static void reader_checks(void)
 	bin_name(&r, name, 4);
 	ck("a name is NUL-terminated at its size (\"AB\")",
 	   !strcmp(name, "AB") && !bin_err(&r));
+	{
+		struct { char before, name[4]; } nm;
+
+		nm.before = 'Z';
+		bin_init(&r, data, 4);
+		bin_name(&r, nm.name, 0);
+		ck("a name of size 0 touches nothing before it and errs",
+		   nm.before == 'Z' && bin_err(&r));
+	}
 	bin_init(&r, data, 8);
 	bin_skip(&r, 9);
 	ck("a skip past the end errs", bin_err(&r));

@@ -1120,6 +1120,17 @@ static int btn_find(const char *name)
 	return -1;
 }
 
+/* the tap's release, owed since its command answered.  The tick does it,
+ * and so does a blocking LAUNCH wait: that loop is the only thing running
+ * then, and a held button must not stay down for the wait's length. */
+static void tap_tick(long now)
+{
+	if (tap_btn >= 0 && now >= tap_due) {
+		inject_btn(BTNS[tap_btn], 0);
+		tap_btn = -1;
+	}
+}
+
 static void drop_client(void)
 {
 	if (cfd >= 0) {
@@ -1848,7 +1859,7 @@ static void cmd_launch(const char *j, size_t n)
 	char *argv[4];
 	pid_t pid;
 	int i, ok = 0, had_info = 0;
-	long deadline;
+	long deadline, now;
 	struct stat st0;
 
 	st0.st_ino = 0;
@@ -1957,9 +1968,17 @@ static void cmd_launch(const char *j, size_t n)
 			break;		/* a stop or a gate wake (the switch
 					 * turned the listener off) does not
 					 * wait for a game */
-		if (now_ms() > deadline)
+		now = now_ms();
+		if (now > deadline)
 			break;
-		usleep(100000);
+		/* a tap's release may fall due while this waits: the loop
+		 * is the only thing running, so it owes the release, and
+		 * sleeps to it rather than past it */
+		tap_tick(now);
+		if (tap_btn >= 0 && tap_due - now < 100)
+			usleep((useconds_t)(tap_due - now) * 1000);
+		else
+			usleep(100000);
 	}
 	if (ok)
 		reply("\"launched\":1");
@@ -2204,11 +2223,7 @@ static void client_tick(void)
 	int retries;
 
 	stats_roll(now);
-	if (tap_btn >= 0 && now >= tap_due) {
-		/* the tap's release, owed since the command answered */
-		inject_btn(BTNS[tap_btn], 0);
-		tap_btn = -1;
-	}
+	tap_tick(now);
 	if (pnow != paused) {
 		paused = pnow;
 		send_json(paused ? "{\"event\":\"paused\"}"

@@ -94,9 +94,15 @@ fi
 # files; one that does not go is killed, as a respawned service it cannot
 # be left to write to a card that is on its way out.
 if fp=$(pidof x7-frontend); then
+	# x7-bench SIGSTOPs the frontend for a whole benchmark: a stopped
+	# process only acts on SIGTERM once continued, so wake it first and
+	# again each time round (the emulator loop above does the same), or
+	# its settings/play-time exit flush is lost to the SIGKILL below.
+	kill -CONT $fp 2>/dev/null
 	kill -TERM $fp 2>/dev/null
 	i=0
 	while pidof x7-frontend > /dev/null 2>&1 && test $i -lt 30; do
+		kill -CONT $fp 2>/dev/null
 		usleep 100000 2>/dev/null || sleep 1
 		i=$((i + 1))
 	done

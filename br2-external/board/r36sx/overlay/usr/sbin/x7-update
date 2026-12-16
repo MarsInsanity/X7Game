@@ -250,15 +250,26 @@ mark() {
 	return 1
 }
 
-# skip_others FILE: after FILE was installed, every other waiting update file
-# becomes .skipped. The next start would install it over the new system: the
-# newest file isn't always the newest version, and a second copy of the same
-# one would replace the previous system (the one --rollback goes back to).
+# skip_others FILE [KEEP_ABOVE]: after FILE was installed, every other
+# waiting update file becomes .skipped. The next start would install it over
+# the new system: the newest file isn't always the newest version, and a
+# second copy of the same one would replace the previous system (the one
+# --rollback goes back to). With KEEP_ABOVE (a numeric version, the file just
+# installed), a file with a higher version is left waiting: it can still be
+# installed at the next start.
 skip_others() {
 	for o in /share/*.x7update /share/update/*.x7update; do
 		test -f "$o" || continue
 		# -ef: FILE itself, also when it was given as a relative path
 		test "$o" -ef "$1" && continue
+		if test -n "${2:-}"; then
+			ov=$(pkg_meta "$o" X7U_VERSION)
+			if numeric_version "$2" && numeric_version "$ov" &&
+			   newer_than "$ov" "$2"; then
+				say "keeping $(basename "$o"): version $ov is newer than $2"
+				continue
+			fi
+		fi
 		mark "$o" skipped && say "not installing $(basename "$o") as well: renamed to $(basename "$o").skipped"
 	done
 }
@@ -600,6 +611,15 @@ status() {
 	fi
 	p=$(find_update)
 	echo "update file waiting: ${p:-none}"
+	# A power cut between the two kernel renames (install_boot_files) leaves
+	# one file new and one old. Both are written from the same kernel, so a
+	# difference means damage: warn, but leave recovery to the next --boot,
+	# which rewrites the pair (the A/B slots keep a bootable system). Do not
+	# try to switch slots here.
+	if test -f "$CUBE/advapi32.dll" && test -f "$CUBE/vmlinux.uImage" &&
+	   ! cmp -s "$CUBE/advapi32.dll" "$CUBE/vmlinux.uImage"; then
+		echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update?); a waiting update rewrites both at the next start"
+	fi
 }
 
 case "$1" in
@@ -627,12 +647,14 @@ case "$1" in
 	# each start restarting into the other slot
 	if already_installed "$p"; then
 		say "$(basename "$p") is already installed (X7 Game $(installed_version), $(installed_commit))"
+		# Keep a higher-version file waiting (e.g. one built earlier but
+		# copied later, so its time is older): only the installed file is
+		# renamed. Older or equal files are still skipped as after a real
+		# install, so a power cut between the kernel switch and the marks
+		# cannot install a downgrade at the next start.
+		ref=$(pkg_meta "$p" X7U_VERSION)
 		mark "$p" installed
-		# The other waiting files are skipped as after a real install: the
-		# next start would install one of them over the new system, also
-		# when the power was lost between the kernel switch and the marks
-		# and this branch found the file on its checksum list alone.
-		skip_others "$p"
+		skip_others "$p" "$ref"
 		sync
 		exit 0
 	fi

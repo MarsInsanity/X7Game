@@ -68,7 +68,7 @@ error messages, no comments); INI sections buy nothing that a `Key.` prefix does
 |---|---|---|
 | `Id` | yes | must equal the folder name; a mismatch is a skip (a copied folder renamed on a PC still works if the manifest agrees) |
 | `Name` | yes | label, 1..64 bytes UTF-8 |
-| `Name.<lang>` | no | `Name.pt-BR=Jogo`; `<lang>` is an `i18n_id()` (`en pt-BR zh-CN ru de it fr es ja ar`) |
+| `Name.<lang>` | no | `Name.pt-BR=Jogo`; `<lang>` is an `i18n_id()` (`en pt-BR zh-CN ru de it fr es ja ar id tl vi th cnr uk`) |
 | `Version` | no | free text, shown in Settings > Apps (usually `1.2`) |
 | `Author` | no | free text, shown on the info page and in the root prompt |
 | `Description` | no | up to 400 bytes, shown on the info page |
@@ -145,9 +145,10 @@ the manifest; a card app whose `Version` differs from the one the grants were re
 with keeps its non-root grants (they are the user's choice, not the app's) but **drops
 the root grant** (section 2.6).
 
-**Uninstall**: delete `X7DATA/apps/<id>/` and, if the user ticked "also delete data",
+**Uninstall**: delete `X7DATA/apps/<id>/` and, unless the user ticks "Keep <size> of
+app data." in the confirmation (it is unchecked by default, so the data goes too),
 `X7DATA/appdata/<id>/`. Built-ins cannot be removed (they are in the read-only
-squashfs; the button says so instead of failing).
+squashfs; the page shows "Part of X7 Game" instead).
 
 ### 1.5 App data: `X7DATA/appdata/<id>`, separate on purpose
 
@@ -413,6 +414,8 @@ root grant is also lost automatically when:
 (the parent's choice is not destroyed by a child's session) but `x7-launch` ignores it
 while `sec_child_on()` and starts the app sandboxed. Child mode cannot show the prompt
 at all, and a child cannot answer it; the row in Settings > Apps is read-only there.
+Turning child mode on while a prompt is still waiting cancels it, as Cancel does:
+the app is not asked again, and its permissions can be given later in Settings > Apps.
 This also means a root app that is visible in child mode runs with the permissions its
 manifest lists — so a root app with no storage permissions shows an empty browser in
 child mode. Say it in docs/MAKING-APPS.md.
@@ -538,7 +541,7 @@ neither `/boot` nor `/share/system`): x7-launch reads them as the frontend does 
 `x7-settings.cfg`'s `theme=`/`language=` when the file can be read (last line wins,
 blanks and CR trimmed, `light`/`en` when a key is missing), else the boot copies
 `/boot/x7game/theme` (exactly `dark`, else light) and `/boot/x7game/language`. Anything
-not in the fixed lists (`light dark`; `en pt-BR zh-CN ru de it fr es ja ar`) is the default
+not in the fixed lists (`light dark`; `en pt-BR zh-CN ru de it fr es ja ar id tl vi th cnr uk`) is the default
 in x7-launch and refused by x7-sandbox. They become `X7_THEME` and `X7_LANG`, for boxed
 and root apps alike.
 
@@ -891,10 +894,12 @@ manifest asks for root.
   15 px, read from `app.conf` on demand). Then the rows:
   1. `Open` — the same first-start gate as the tile
      (`appperm_gate()`), then `x7-launch --userapp <id>` for a card app
-     or `--app <id>` for a built-in.
-  2. `Force stop` — enabled only while `app_running()` is true, with the
-     subtitle "Running"; otherwise greyed with "Stop the app first".
-     A calls `app_force_stop()` (`launch.c`): SIGTERM to the whole
+     or `--app <id>` for a built-in. With the prompt not answered yet it
+     switches to the Apps tab, where the prompt shows
+     (`nav_show_apps_tab()`), instead of starting.
+  2. `Force stop` — the band's second cell, drawn greyed while
+     `app_running()` is false; the cells carry only their labels, no
+     subtitle. A calls `app_force_stop()` (`launch.c`): SIGTERM to the whole
      process group and the pid, SIGCONT, then SIGKILL after 3 s if the
      group is still there, and the pid file is removed. In practice
      this is only effective for an app started from the USB shell: while
@@ -913,22 +918,23 @@ manifest asks for root.
      the 2.6 confirm and, when a PIN is set, the PIN wheel, and turning
      it off revokes root with no second gate. In child mode the rows are
      built disabled.
-  4. `Storage & cache` — subtitle "App size X · Data size Y" for
+  4. `Storage & cache` — card apps only (a built-in has no app or data
+     folder there, so no row). Subtitle "App size X · Data size Y" for
      `apps/<id>` and `appdata/<id>`. A opens the Clear data
      confirmation (destructive dialog, Cancel focused first): it
      deletes `appdata/<id>` only, recreates the folder, and toasts the
      bytes freed. `Clear cache` is not offered: there is no cache
      convention, and inventing one invites apps to hide data there.
   5. `Uninstall` — card apps only: a destructive confirmation whose one
-     row, "Also delete its data" (off by default, A flips it), decides
-     whether `appdata/<id>` goes too. `apps/<id>` and
+     checkbox, "Keep <size> of app data.", is unchecked by default (A
+     flips it); unchecked, `appdata/<id>` goes too. `apps/<id>` and
      `/boot/x7game/apps/<id>.perms` always go; the Apps tab is rescanned
      and the page pops back to the list. A built-in shows the text row
      "Part of X7 Game" in this place instead.
-  6. `Show in child mode` — subtitle states the rule ("Allowed",
-     "Hidden", or "Not available in child mode" for the two built-in
-     emulators); A goes straight to Settings > Security > Apps
-     (`pd_sec_apps`). The switch itself is not duplicated here.
+  6. `Show in child mode` — a switch, changed in place (A or Left/Right):
+     changing it saves the rule at once, with no jump to the Security
+     page. The two built-in emulators show it disabled, "Not available in
+     child mode".
 * Sizes (`appstore.c`): allocated bytes, `max(st_blocks * 512, st_size)`
   per regular file, counted `lstat`-only - links, sockets and devices
   count for nothing, nothing on another device is entered, depth and

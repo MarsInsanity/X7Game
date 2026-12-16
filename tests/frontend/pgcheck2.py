@@ -1346,7 +1346,7 @@ def main():
     ck("setapps: a built-in shows 'Part of X7 Game' and no Uninstall "
        "row (%s)" % (se_page_rows("se22", "RetroArch"),),
        se_page_rows("se22", "RetroArch") ==
-       ["Open", "Permissions", "Storage & cache", "Show in child mode",
+       ["Open", "Permissions", "Show in child mode",
         "Part of X7 Game"] and
        "x7fe: app-page: 0|Part of X7 Game||0" in
        (log("se22.err") or "") and
@@ -1436,7 +1436,7 @@ def main():
        "x7fe: open app info retroarch" in api_ra_err and
        "x7fe: page Apps:" in api_ra_err and
        se_page_rows("apinfora", "RetroArch") ==
-       ["Open", "Permissions", "Storage & cache", "Show in child mode",
+       ["Open", "Permissions", "Show in child mode",
         "Part of X7 Game"] and
        "x7fe: app-head: name=RetroArch " in api_ra_err and
        near(region(load("API-ra-app"), 288, 78, 352, 142),
@@ -1448,9 +1448,11 @@ def main():
 
     api_ch_opt = app_options_line("apinfoch")
     api_ch_err = log("apinfoch.err") or ""
+    # (the child gets Open alone: App Info is the Settings tab's, and
+    # Uninstall is the parent's - review round 4, F1)
     ck("api: in child mode (no Settings tab) the options have no App Info "
-       "row (%s)" % (api_ch_opt,),
-       api_ch_opt == "x7fe: app options hello: [Open] [Uninstall]" and
+       "row and no Uninstall (%s)" % (api_ch_opt,),
+       api_ch_opt == "x7fe: app options hello: [Open]" and
        "x7fe: open app info" not in api_ch_err and
        "x7fe: page Settings:" not in api_ch_err)
 

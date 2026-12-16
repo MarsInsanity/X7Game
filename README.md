@@ -94,13 +94,15 @@ the most.
    the running system, and you can always go back to the previous version.
 6. **USB debugging.** Run Linux commands on the console in real time through
    PuTTY (see [USB shell](#usb-shell)).
-7. **App support (coming soon).** Make apps for X7 Game OS with a shell script
-   or a compiled program. X7 Game OS offers an entire UI library for shell
+7. **App support.** Make apps for X7 Game OS with a shell script or a
+   compiled program. X7 Game OS offers an entire UI library for shell
    scripters, with the console's own dialogs and keyboard, and a ready-made
    prompt for vibe-coders in the [app guide](docs/MAKING-APPS.md#12-using-ai-to-make-an-x7-game-app).
    Apps run in a sandbox that only sees their own files and the permissions
-   you give them. Starting apps from the Apps tab is coming soon; for now
-   they start over the USB shell.
+   you give them. Copy an app's folder to `X7DATA/apps`, then start it from
+   the Apps tab (it asks for its permissions the first time) or manage it in
+   Settings > Apps. The SDK for compiled apps is not published yet; build it
+   from the image for now (section 8 of the guide).
 
 ### In-game hotkeys
 

@@ -12,7 +12,7 @@ chmod 0755 "$TARGET"/etc/init.d/S*x7* "$TARGET"/etc/init.d/rcS \
 	"$TARGET/usr/sbin/x7-bugreport" \
 	"$TARGET/usr/libexec/x7-usb-shell" "$TARGET/usr/libexec/x7-devopts" \
 	"$TARGET/usr/libexec/x7-say" "$TARGET/usr/libexec/x7-clock" \
-	"$TARGET/usr/libexec/x7-battery"
+	"$TARGET/usr/libexec/x7-battery" "$TARGET/usr/libexec/x7-padd-log"
 
 # Start scripts with nothing to do: there is no /etc/sysctl.conf or
 # /etc/sysctl.d (S02sysctl would still run find, xargs and logger at every
@@ -20,6 +20,13 @@ chmod 0755 "$TARGET"/etc/init.d/S*x7* "$TARGET"/etc/init.d/rcS \
 # applet stays for the USB shell. Bring S02sysctl back if a sysctl file is
 # ever added.
 rm -f "$TARGET/etc/init.d/S02sysctl" "$TARGET/etc/init.d/S11modules"
+
+# With BR2_PACKAGE_X7_REMOTE=n the daemon is not in the image: leave no
+# respawn line for it, or init loops restarting a binary that is not there
+# (a wrapper that exits at once would loop just the same).
+if ! test -e "$TARGET/usr/sbin/x7-remoted"; then
+	sed -i '/x7-remoted/d' "$TARGET/etc/inittab"
+fi
 
 # Audio files nothing uses: the speaker-test voice samples and data
 # (x7-soundtest only plays sine tones) and alsa-lib's shared-memory sound

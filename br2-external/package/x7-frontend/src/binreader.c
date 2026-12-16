@@ -106,6 +106,12 @@ void bin_skip(struct bin_reader *r, size_t n)
 
 void bin_name(struct bin_reader *r, char *dst, size_t n)
 {
+	/* n == 0 has no NUL to write: dst[n - 1] would be out of the
+	 * caller's buffer */
+	if (!n) {
+		r->err = 1;
+		return;
+	}
 	if (!have(r, n))
 		return;
 	memcpy(dst, r->p, n);

@@ -481,10 +481,14 @@ int main(int argc, char **argv)
 	fd = load(argv[2], start, &c, O_RDWR | O_SYNC);
 	if (fd < 0)
 		return 1;
-	if (!c.entry1_ok || c.entry2 == 2 || c.data < MIN_DATA) {
+	if (!c.entry1_ok || c.entry2 == 2 || c.data < MIN_DATA ||
+	    entry_used(c.mbr + 478) || entry_used(c.mbr + 494)) {
+		/* As in fix_length(): X7 Game never makes partitions 3/4, and the
+		 * entry 2 written here could overlap one made on a PC. */
 		fprintf(stderr, "x7-datapart: refusing: %s\n",
 			!c.entry1_ok ? "partition 1 is not the X7 Game boot partition" :
-			c.entry2 == 2 ? "partition 2 is already something else" : "the card is too small");
+			c.entry2 == 2 ? "partition 2 is already something else" :
+			c.data < MIN_DATA ? "the card is too small" : "partition 3 or 4 exists");
 		close(fd);
 		return 1;
 	}

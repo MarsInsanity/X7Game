@@ -62,6 +62,7 @@ int  apps_draw(void);
 int  apps_key(int k);
 /* the options panel or the confirmation is up: every button is theirs */
 int  apps_modal(void);
+void apps_panel_close(void);	/* the options panel goes (child mode) */
 /* which of them: 0 none, 1 the options, 2 the confirmation */
 int  apps_mode(void);
 /* the grid's scroll moves; 1 while it still does */

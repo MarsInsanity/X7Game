@@ -122,6 +122,9 @@ void nav_open_game(int sys, int game);
  * app with this id, its page up and the Apps list below it (B goes back
  * to that list) */
 void nav_open_app_info(const char *id);
+/* From a Settings page: the Apps tab comes in, where the first-start
+ * grant prompt is drawn (Settings cannot show it) */
+void nav_show_apps_tab(void);
 /* the same, and the game starts as the Games page is up (the launch the
  * Game page's A makes) */
 void nav_open_game_start(int sys, int game);

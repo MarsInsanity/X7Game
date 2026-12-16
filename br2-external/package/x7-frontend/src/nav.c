@@ -21,6 +21,7 @@
 
 #include "app.h"
 #include "apps.h"
+#include "appperm.h"
 #include "appspage.h"
 #include "dialog.h"
 #include "ease.h"
@@ -476,6 +477,11 @@ static void switch_tab(int to, int dir)
  * hidden_changed()) before this; Home starts on them. */
 void nav_child_mode_entered(void)
 {
+	/* a first-start grant prompt the parent left unanswered (it is
+	 * hosted by the Apps tab) must not be handed to the child: its
+	 * switches write the grants at once */
+	appperm_modal_close();
+	apps_panel_close();
 	if (state == ST_SLIDE)
 		slide_end();
 	leave_all();
@@ -655,6 +661,20 @@ void nav_open_app_info(const char *id)
 	switch_tab(TAB_SETTINGS, 1);
 }
 
+/* From a Settings page: bring the Apps tab up, where the first-start
+ * grant prompt is hosted (Settings has no way to draw it). Only from the
+ * Settings tab, once it is at rest. */
+void nav_show_apps_tab(void)
+{
+	if (state != ST_PAGE || tab != TAB_SETTINGS)
+		return;
+	/* Apps is the tab before Settings: dir -1 */
+	switch_tab(TAB_APPS, -1);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: nav show apps tab: tab=%d\n", tab);
+#endif
+}
+
 void nav_open_game_start(int sys, int game)
 {
 	start_after = 1;
@@ -711,7 +731,7 @@ static int page_key(struct page *p, int k)
 		p->def->act(p, ev, p->wl.ev_id);
 	/* the page may have opened or closed a page: rebuild only if it is
 	 * still the one that is up */
-	if (state == ST_PAGE && p == top_page())
+	if (state == ST_PAGE && tab == TAB_SETTINGS && p == top_page())
 		rebuild(p);
 	ui_seq++;
 	return 1;

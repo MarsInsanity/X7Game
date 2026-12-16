@@ -5,6 +5,11 @@
  * after LAUNCH_WAIT's 30 s.  The old code only tested g_quit in the
  * loop, so this takes 30 s there; the fix breaks at once.
  *
+ * Fix round 4's F2 rides the same loop: an INPUT tap (down now, up at
+ * tap_due in client_tick) followed by LAUNCH left the button held for
+ * the whole wait, because the tick never runs while cmd_launch loops.
+ * The wait now owes the release itself (test_tap_released_in_the_wait).
+ *
  * run-tests.sh copies x7-remoted.c into the sed'd page-read build, so
  * this file includes the real code like test_daemon.c does and calls
  * cmd_launch() in process (its replies are dropped: cfd is -1).  No
@@ -19,6 +24,7 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -164,6 +170,66 @@ static void test_wake_breaks_the_wait(void)
 	reap();
 }
 
+/* the fake uinput log (X7R_FAKE_UINPUT): 24-byte input_event records,
+ * as test_daemon.c reads them (16 bytes of timeval, then type, code,
+ * value) */
+static int inj_scan(const char *path, int type, int code, int val)
+{
+	FILE *f = fopen(path, "rb");
+	uint8_t rec[24];
+	int hits = 0;
+
+	if (!f)
+		return 0;
+	while (fread(rec, 1, 24, f) == 24) {
+		int t = rec[16] | (rec[17] << 8);
+		int c = rec[18] | (rec[19] << 8);
+		int v = (int32_t)((uint32_t)rec[20] | ((uint32_t)rec[21] << 8) |
+				  ((uint32_t)rec[22] << 16) |
+				  ((uint32_t)rec[23] << 24));
+
+		if (t == type && c == code && v == val)
+			hits++;
+	}
+	fclose(f);
+	return hits;
+}
+
+static void test_tap_released_in_the_wait(void)
+{
+	char p[600], script[600];
+	static const char tap[] =
+		"{\"v\":1,\"cmd\":\"INPUT\",\"op\":\"tap\",\"btn\":\"a\",\"ms\":100}";
+	static const char launch[] =
+		"{\"v\":1,\"cmd\":\"LAUNCH\",\"system\":\"gba\",\"rom\":\"sport.gba\"}";
+
+	printf("== F2: a pending tap is released while LAUNCH waits ==\n");
+	common_setup();
+	snprintf(p, sizeof(p), "%s/inj.log", T);
+	unlink(p);
+	setenv("X7R_FAKE_UINPUT", p, 1);
+	check(inject_open() == 0, "the stand-in pad is up");
+	cmd_input(tap, sizeof(tap) - 1);
+	check(inj_scan(p, 1, 305, 1), "tap a: down at once");
+	/* a launcher that never writes the info and dies after a while:
+	 * the loop runs past the tap's 100 ms, then breaks on the child.
+	 * 3 s, not 1: a slow fork and exec under ASan on a busy runner
+	 * must not let the child end before the loop's first tap check */
+	snprintf(script, sizeof(script), "#!/bin/sh\nexec sleep 3\n");
+	make_launcher(script);
+	unlink(p_emuinfo);
+	g_wake = 0;
+	g_quit = 0;
+	cmd_launch(launch, sizeof(launch) - 1);
+	/* no client_tick runs in this process: an up event can only come
+	 * from the wait loop (the old code left it for a tick that the
+	 * launch blocked) */
+	check(inj_scan(p, 1, 305, 0), "tap a: up during the wait");
+	inject_close();
+	reap();
+	unsetenv("X7R_FAKE_UINPUT");
+}
+
 int main(int argc, char **argv)
 {
 	setvbuf(stdout, NULL, _IONBF, 0);	/* a crash keeps its words */
@@ -173,6 +239,7 @@ int main(int argc, char **argv)
 	}
 	snprintf(T, sizeof(T), "%s", argv[1]);
 	test_wake_breaks_the_wait();
+	test_tap_released_in_the_wait();
 	if (fails)
 		printf("== %d FAILED ==\n", fails);
 	else

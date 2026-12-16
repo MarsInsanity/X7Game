@@ -47,9 +47,13 @@ struct appperm {
 
 /* the manifest fields the fingerprint hashes, read on demand */
 struct ua_conf {
-	char id[32], author[64], entry[120], ver[32];
+	char id[32], author[64], entry[121], ver[32];	/* x7-launch's limits:
+				   Author 63, Entry 120, Version 31 bytes */
 	char args[4][257];
 	int nargs;
+	int cut;		/* a field above those limits was cut: the
+				   fingerprint x7-launch makes is another one,
+				   so root is not possible (fail closed) */
 	char perms[256];	/* raw Permissions, for the notes too */
 	int root_ask;
 };
@@ -82,7 +86,8 @@ void appperm_rows(struct wlist *l, const char *id, int editable, int style);
 /* the Apps-tab prompt, owned here and hosted by apps.c:
  * gate returns 1 to start the app, 0 when it put the prompt up */
 int  appperm_gate(const char *id);
-int  appperm_modal_open(void);
+int  appperm_modal_open(void);	/* 0 in child mode, whatever is pending */
+void appperm_modal_close(void);	/* child mode came on: answer it "no" */
 int  appperm_modal_mode(void);	/* 3 while the prompt is up */
 void appperm_modal_draw(void);
 int  appperm_modal_key(int k);

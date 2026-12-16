@@ -153,6 +153,113 @@ class TestPanic(unittest.TestCase):
         self.assertEqual(sink.releases, 1)
 
 
+class TestHat(unittest.TestCase):
+    """JOYHATMOTION: pygame gives an (x, y) tuple, y +1 for up. The old
+    code read it as SDL's hat bitmask (`value & bit`) and raised TypeError
+    on the first D-pad press."""
+
+    def test_hat_presses_and_releases(self):
+        for value, down in (
+                ((0, 1), {"up"}),
+                ((0, -1), {"down"}),
+                ((-1, 0), {"left"}),
+                ((1, 0), {"right"}),
+                ((1, 1), {"up", "right"}),
+                ((-1, -1), {"down", "left"}),
+                ((0, 0), set())):
+            sink = FakeSink()
+            c = core(sink)
+            x7view._hat_apply(c, value)
+            self.assertEqual(c.joy, down, value)
+            self.assertEqual(set(sink.downs), down, value)
+            # back to neutral: whatever it held is released
+            sink.downs.clear()
+            x7view._hat_apply(c, (0, 0))
+            self.assertEqual(c.joy, set(), value)
+            self.assertEqual(set(sink.ups), down, value)
+
+
+class _FakePygame:
+    """The part of pygame run_pygame touches up to a hat event: one
+    JOYHATMOTION, then QUIT (the loop returns on it, before any blit)."""
+    QUIT, KEYDOWN, KEYUP = 1, 2, 3
+    JOYHATMOTION, JOYBUTTONDOWN, JOYBUTTONUP, JOYAXISMOTION = 4, 5, 6, 7
+
+    def __init__(self):
+        class Ev:
+            def __init__(self, type, **kw):
+                self.type = type
+                self.__dict__.update(kw)
+        self._events = [Ev(self.JOYHATMOTION, value=(0, 1)), Ev(self.QUIT)]
+        self.joystick = self
+        self.display = self
+        self.event = self
+        self.font = self
+        self.time = self
+
+    def init(self):
+        pass
+
+    def quit(self):
+        pass
+
+    def set_mode(self, size):
+        self._size = size
+        return self
+
+    def set_caption(self, caption):
+        pass
+
+    def Font(self, name, size):                     # noqa: N802 (pygame's)
+        return self
+
+    def Clock(self):                                # noqa: N802
+        return self
+
+    def tick(self, fps):
+        pass
+
+    def get(self):
+        return self._events
+
+    def __getattr__(self, name):
+        # the K_* key constants _pg_keymap builds its table from: any
+        # distinct value per name will do
+        if name.startswith("K_"):
+            return self.__dict__.setdefault(name, len(self.__dict__) + 100)
+        raise AttributeError(name)
+
+
+class _FakeFeed:
+    conn_name = "test"
+
+    def start(self):
+        return None
+
+    def poll(self, timeout):
+        time.sleep(timeout)
+        return None
+
+    def close(self):
+        pass
+
+
+class TestPygameHatEvent(unittest.TestCase):
+    """A JOYHATMOTION through run_pygame's own loop. pygame's value is an
+    (x, y) tuple, y +1 for up; the old code read it as SDL's hat bitmask
+    (`value & bit`), so the first D-pad press raised TypeError and closed
+    the window."""
+
+    def test_hat_event_presses_up(self):
+        sink = FakeSink()
+        c = core(sink)
+        with unittest.mock.patch.dict(sys.modules, {"pygame": _FakePygame()}):
+            rc = x7view.run_pygame(c, unittest.mock.Mock(scale=1), _FakeFeed)
+        self.assertEqual(rc, 0)
+        self.assertEqual(sink.downs, ["up"])
+        self.assertEqual(sink.releases, 1)          # the exit's panic
+
+
 class TestDemo(unittest.TestCase):
     def test_frames_are_640x480_and_move(self):
         feed = x7view.DemoFeed(fps=60)

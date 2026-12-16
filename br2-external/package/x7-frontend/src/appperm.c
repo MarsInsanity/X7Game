@@ -293,16 +293,21 @@ int appperm_write(const char *id, const struct appperm *g)
 
 /* ---------------------------------------------- the manifest and the fp */
 
-static void conf_value(char *dst, size_t n, const char *v)
+/* 1 when the value did not fit and was cut */
+static int conf_value(char *dst, size_t n, const char *v)
 {
 	size_t l = strlen(v);
+	int cut = 0;
 
 	while (l && (v[l - 1] == ' ' || v[l - 1] == '\t' || v[l - 1] == '\r'))
 		l--;
-	if (l >= n)
+	if (l >= n) {
 		l = n - 1;
+		cut = 1;
+	}
 	memcpy(dst, v, l);
 	dst[l] = 0;
+	return cut;
 }
 
 static void conf_args(struct ua_conf *c, char *v)
@@ -338,7 +343,7 @@ int appperm_conf(const char *id, struct ua_conf *c)
 	struct stat sb;
 	size_t n;
 	FILE *f;
-	int entry = 0;
+	int entry = 0, cut_a = 0, cut_e = 0, cut_v = 0;
 
 	if (!valid_id(id) || !c)
 		return -1;
@@ -385,13 +390,18 @@ int appperm_conf(const char *id, struct ua_conf *c)
 			k = trim(k);
 			v = trim(v);
 #define IS(kname)	(!strcmp(k, kname))
+			/* the last line of a key wins, so the flag is
+			 * set again by each: it is the final value that
+			 * has to fit */
 			if (IS("Author"))
-				conf_value(c->author, sizeof(c->author), v);
+				cut_a = conf_value(c->author,
+						   sizeof(c->author), v);
 			else if (IS("Entry")) {
-				conf_value(c->entry, sizeof(c->entry), v);
+				cut_e = conf_value(c->entry,
+						   sizeof(c->entry), v);
 				entry = c->entry[0] != 0;
 			} else if (IS("Version"))
-				conf_value(c->ver, sizeof(c->ver), v);
+				cut_v = conf_value(c->ver, sizeof(c->ver), v);
 			else if (IS("Args"))
 				conf_args(c, v);
 			else if (IS("Permissions"))
@@ -401,6 +411,7 @@ int appperm_conf(const char *id, struct ua_conf *c)
 #undef IS
 		}
 	}
+	c->cut = cut_a || cut_e || cut_v;
 	return entry ? 0 : -1;
 }
 
@@ -545,7 +556,7 @@ int appperm_fingerprint(char out[65], const char *id,
 	int n = 0, cap = 0, i, j, rc = -1, argn = 0;
 
 	out[0] = 0;
-	if (!valid_id(id) || !c)
+	if (!valid_id(id) || !c || c->cut)
 		return -1;
 	path_of(rel, sizeof(rel), USER_APPS_DIR);
 	snprintf(top, sizeof(top), "%s/%s", rel, id);
@@ -1135,7 +1146,11 @@ int appperm_gate(const char *id)
 		trace("gate %s answered", id);
 		return 1;
 	}
-	if (appperm_load(id, &g, &asked) && !asked.n) {
+	/* appperm_load() is 0 when it read the manifest: a manifest that
+	 * asks for nothing (no Permissions, no Root=ask: asked.n counts the
+	 * root request too) needs no prompt, and one that cannot be read has
+	 * nothing to ask - x7-launch refuses it itself */
+	if (appperm_load(id, &g, &asked) || !asked.n) {
 		trace("gate %s nothing asked", id);
 		return 1;
 	}
@@ -1155,14 +1170,26 @@ int appperm_gate(const char *id)
 	return 0;
 }
 
+/* A prompt still pending when child mode comes on is answered "Cancel" for
+ * the parent: its switches write the grants at once, and a child must not
+ * be left holding them (the gate itself returns early in child mode). */
+void appperm_modal_close(void)
+{
+	if (!modal_on)
+		return;
+	modal_dlg.nbtn = 0;
+	modal_cancel();
+}
+
+/* never shown or fed in child mode, whatever left it pending */
 int appperm_modal_open(void)
 {
-	return modal_on;
+	return modal_on && !sec_child_on();
 }
 
 int appperm_modal_mode(void)
 {
-	return modal_on ? 3 : 0;
+	return appperm_modal_open() ? 3 : 0;
 }
 
 /* the two buttons, pinned to the sheet's bottom: the dialog's idiom —
@@ -1204,7 +1231,7 @@ void appperm_modal_draw(void)
 	static const char *const l[] = { "A", "B" };
 	static const char *const n[] = { N_("SELECT"), N_("CANCEL") };
 
-	if (!modal_on)
+	if (!appperm_modal_open())
 		return;
 	/* rtl: centred - the sheet is the full width, either way */
 	gfx_fill(0, SHEET_TOP, 640, SHEET_BOT - SHEET_TOP, C_BG);
@@ -1232,6 +1259,10 @@ int appperm_modal_key(int k)
 
 	if (!modal_on)
 		return 0;
+	if (sec_child_on()) {		/* a prompt left over: it ends here */
+		appperm_modal_close();
+		return 1;
+	}
 	if (modal_root != ROOT_NONE)
 		return modal_dlg_key(k);
 	if (k == K_B) {
