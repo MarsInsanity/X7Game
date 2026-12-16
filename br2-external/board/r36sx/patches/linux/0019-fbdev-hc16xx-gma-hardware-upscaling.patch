@@ -4,7 +4,7 @@ Date: Mon, 23 Nov 2026 05:00:00 -0800
 Subject: [PATCH] fbdev: hc16xx-gma: hardware upscaling through a "scale"
  attribute (X7 Game)
 
-The GMA layer has a polyphase scaler set in its descriptor (hcRTOS hcfb.h gma_header_t: dword0 bit 2 scale on, bit 3 edge preserve, dword2/3 the screen window, dword4 the source size, dword8 bit 0 duplicate instead of filter, dword9 the 4.12 steps, dwords 16..143 the filter table). Add a root-only attribute, "scale", on the platform device: "W H [OW OH] [sharp]" shows the top-left W x H pixels of the buffer (usual pitch) stretched to the whole screen or to a centred OW x OH window; "off" goes back to 1:1. An emulator then writes a native-size frame (a quarter of the pixels for 320x240) and the CPU scales nothing. Upscaling only; the filter table is HiChip's upscale table, as run on an SF3000 by the sf3k-hacking project.
+The GMA layer has a polyphase scaler set in its descriptor (hcRTOS hcfb.h gma_header_t: dword0 bit 2 scale on, bit 3 edge preserve, dword2/3 the screen window, dword4 the source size, dword8 bit 0 duplicate instead of filter, dword9 the 4.12 steps, dwords 16..143 the filter table). Add an attribute, "scale", on the platform device (anyone may read it, so x7ui inside an app's sandbox can; only root writes it): "W H [OW OH] [sharp]" shows the top-left W x H pixels of the buffer (usual pitch) stretched to the whole screen or to a centred OW x OH window; "off" goes back to 1:1. An emulator then writes a native-size frame (a quarter of the pixels for 320x240) and the CPU scales nothing. Upscaling only; the filter table is HiChip's upscale table, as run on an SF3000 by the sf3k-hacking project.
 ---
  drivers/video/fbdev/hc16xx-gma-fb.c | 122 ++++++++++++++++++++++++++++++++++++
  1 file changed, 122 insertions(+)
@@ -78,7 +78,7 @@ index de6ea8db9..4c3b583f4 100644
  }
  
 +/*
-+ * X7 Game: "scale" (root only) - hardware upscaling for programs that draw a
++ * X7 Game: "scale" (readable by anyone, written by root) - hardware upscaling for programs that draw a
 + * small frame (an emulator's 320x240, say) into the top-left of the buffer,
 + * with the buffer's usual pitch; the GMA stretches it, so the CPU writes a
 + * quarter of the pixels and scales nothing.
@@ -144,7 +144,7 @@ index de6ea8db9..4c3b583f4 100644
 +		dev_warn(dev, "scale %s: layer did not come back (%d)\n", off ? "off" : "on", ret);
 +	return ret ? ret : len;
 +}
-+static DEVICE_ATTR_ADMIN_RW(scale);
++static DEVICE_ATTR_RW(scale);
 +
 +static struct attribute *hc_attrs[] = {
 +	&dev_attr_scale.attr,

@@ -19,6 +19,10 @@
 # working when the interrupt never arrives (L2). Source checks only: the
 # behaviour needs the board.
 #
+# 0019 (fbdev hc16xx-gma upscaling): the "scale" attribute is DEVICE_ATTR_RW
+# (0644), not ADMIN_RW (0600): x7ui inside an app's sandbox (uid "apps")
+# must be able to read it, and only root writes it. Source checks only.
+#
 # Every edited patch's hunk headers are checked against their bodies, since a
 # hunk count off by one fails `patch` on the console build alone.
 set -u
@@ -28,6 +32,7 @@ PDIR=$REPO/br2-external/board/r36sx/patches/linux
 PATCH=$PDIR/0020-fbdev-hc16xx-gma-page-flipping.patch
 P0006=$PDIR/0006-soc-add-the-R36S-AVP-free-RAM-release-driver.patch
 P0017=$PDIR/0017-nzeus-r36s-interrupts-for-the-power-button-and-headphone-jack.patch
+P0019=$PDIR/0019-fbdev-hc16xx-gma-hardware-upscaling.patch
 P0004=$PDIR/0004-misc-add-the-HC16xx-AVP-RPC-mailbox-driver-display-r.patch
 . "$REPO/tests/lib/common.sh"
 x7_work_init
@@ -40,7 +45,7 @@ STRICT="-Wall -Wextra -Wmissing-prototypes -Wmissing-declarations \
 
 # --- every edited patch's hunk headers match their bodies
 echo "== hunk counts =="
-for p in "$P0004" "$P0006" "$P0017" "$PATCH"; do
+for p in "$P0004" "$P0006" "$P0017" "$P0019" "$PATCH"; do
 	if ! bad=$(awk '
 /^@@ -/ {
 	# "@@ -old[,n] +new[,m] @@": git leaves the count out when it is 1
@@ -230,6 +235,20 @@ fi
 if [ $s17 = 0 ]; then
 	echo "ok: both works keep an idle 500 ms safety poll, and neither stops scheduling"
 else
+	fail=1
+fi
+
+# --- 0019: the scale attribute must be readable by non-root. x7ui inside an
+# app's sandbox (uid "apps") reads it in fb.c's read_scale() and refuses to
+# draw when it cannot; DEVICE_ATTR_ADMIN_RW made it 0600, so every sample
+# app died with "no screen: /dev/fb0 cannot be used".
+echo "== 0019: the scale attribute readable by non-root =="
+if [ "$(grep -c '^+static DEVICE_ATTR_RW(scale);' "$P0019")" = 1 ] &&
+   ! grep -q 'DEVICE_ATTR_ADMIN_RW(scale)' "$P0019" &&
+   ! grep -qE 'root.only' "$P0019"; then
+	echo "ok: DEVICE_ATTR_RW(scale) once, no ADMIN_RW, and the patch no longer calls the read root-only"
+else
+	echo "FAIL: 0019's scale attribute is not world-readable (DEVICE_ATTR_ADMIN_RW is 0600: x7ui in an app's box gets EACCES and the sample apps do not open), or the patch text still says the read is root-only"
 	fail=1
 fi
 
