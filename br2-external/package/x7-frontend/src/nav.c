@@ -21,6 +21,7 @@
 
 #include "app.h"
 #include "apps.h"
+#include "appspage.h"
 #include "dialog.h"
 #include "ease.h"
 #include "frame.h"
@@ -623,6 +624,35 @@ void nav_open_game(int sys, int game)
 		n > 0 ? cur_games[sel_game].name : "-");
 #endif
 	switch_tab(TAB_GAMES, 1);
+}
+
+/* From the Apps tab: the Settings tab comes in on Settings > Apps > the
+ * app with this id, its app page up and the Apps list below it. Only the
+ * Apps tab and only while Settings is there (child mode takes it away). */
+void nav_open_app_info(const char *id)
+{
+	const char *name;
+
+	if (state != ST_PAGE || tab != TAB_APPS || !sec_settings_allowed())
+		return;
+	name = appspage_select(id);
+	if (!name)
+		return;
+	/* the old Settings pages let go what they hold, then the stack is
+	 * the three pages the move lands on: root, list, the app page (the
+	 * same titles and view tops nav_push() gives them) */
+	leave_all();
+	depth = 0;
+	ensure_root();
+	page_init(&stack[1], &pd_apps, NULL, VIEW_SUB);
+	depth = 2;
+	page_init(&stack[2], &pd_app, name, VIEW_SUB);
+	depth = 3;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: open app info %s\n", id);
+#endif
+	/* the tabs' slide is the move; Settings is the next tab, dir +1 */
+	switch_tab(TAB_SETTINGS, 1);
 }
 
 void nav_open_game_start(int sys, int game)

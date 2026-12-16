@@ -504,6 +504,34 @@ static void apps_list_act(struct page *p, int ev, int id)
 	nav_push(&pd_app, name);
 }
 
+/* The Apps tab's App Info opens the same page from outside the Settings
+ * stack: the caller pushes the stack, this only puts the page's state on
+ * the app (page_index, page_id and the action band's first cell, as
+ * apps_list_act() does) and hands back the name for the breadcrumb. */
+const char *appspage_select(const char *id)
+{
+	int i, n = apps_count();
+
+	if (!id || !*id)
+		return NULL;
+	for (i = 0; i < n; i++) {
+		char aid[32];
+		const char *name;
+
+		if (apps_id(i, aid, sizeof(aid)) || strcmp(aid, id))
+			continue;
+		name = apps_name(i);
+		if (!name || !*name)
+			return NULL;
+		page_index = i;
+		snprintf(page_id, sizeof(page_id), "%s", aid);
+		/* each app opens with the first cell of its action band */
+		actions_pos = 0;
+		return name;
+	}
+	return NULL;
+}
+
 /* ------------------------------------------------------------ the app page */
 
 static void apps_app_build(struct page *p)

@@ -615,7 +615,7 @@ ap_user_tree() {
 for th in L D; do
 	fresh; ap_tree
 	[ $th = D ] && cfg_add theme=dark
-	run2 ap$th "R1,w600,sAP-$th-grid,R,w200,sAP-$th-focus-2,D,D,w600,sAP-$th-scrolled,U,U,w600,sAP-$th-top-again,L,X,w300,sAP-$th-options,D,A,w300,sAP-$th-confirm,B,B,R,X,w300,sAP-$th-options-pcsx4all,B,Y,w300,sAP-$th-sorted-alpha,q"
+	run2 ap$th "R1,w600,sAP-$th-grid,R,w200,sAP-$th-focus-2,D,D,w600,sAP-$th-scrolled,U,U,w600,sAP-$th-top-again,L,X,w300,sAP-$th-options,D,D,A,w300,sAP-$th-confirm,B,B,R,X,w300,sAP-$th-options-pcsx4all,B,Y,w300,sAP-$th-sorted-alpha,q"
 	cp "$PGROOT/$CFG" "$LOG/ap$th.cfg"
 done
 # A starts the app through x7-launch; back on the tab, the focus kept
@@ -628,19 +628,19 @@ test -e "$PGROOT/run/x7-emu.app" && echo present >"$LOG/aplaunch.appfile" || ech
 # Reset RetroArch settings: the command, the toast; refused while an
 # emulator runs (exit 4)
 fresh; ap_tree
-run2 apreset "R1,w600,X,w200,D,A,w200,R,w100,sAP-L-confirm-reset-picked,A,w400,sAP-L-reset-toast,q" X7FE_FAKE_RESET='printf "%s %s\n" "$0" "$*" >"'$PGROOT'/run/reset-args"; exit 0'
+run2 apreset "R1,w600,X,w200,D,D,A,w200,R,w100,sAP-L-confirm-reset-picked,A,w400,sAP-L-reset-toast,q" X7FE_FAKE_RESET='printf "%s %s\n" "$0" "$*" >"'$PGROOT'/run/reset-args"; exit 0'
 cp "$PGROOT/run/reset-args" "$LOG/apreset.args" 2>/dev/null || echo none >"$LOG/apreset.args"
 fresh; ap_tree
-run2 apreset4 "R1,w600,X,w200,D,A,w200,R,A,w400,sAP-L-reset-refused,q" X7FE_FAKE_RESET='exit 4'
+run2 apreset4 "R1,w600,X,w200,D,D,A,w200,R,A,w400,sAP-L-reset-refused,q" X7FE_FAKE_RESET='exit 4'
 fresh; ap_tree
-run2 apcancel "R1,w600,X,w200,D,A,w200,A,w400,sAP-L-reset-cancelled,q" X7FE_FAKE_RESET='printf x >"'$PGROOT'/run/reset-args"; exit 0'
+run2 apcancel "R1,w600,X,w200,D,D,A,w200,A,w400,sAP-L-reset-cancelled,q" X7FE_FAKE_RESET='printf x >"'$PGROOT'/run/reset-args"; exit 0'
 test -e "$PGROOT/run/reset-args" && echo ran >"$LOG/apcancel.ran" || echo not >"$LOG/apcancel.ran"
 # AP-U: the Apps tab's options uninstalls a card app: tile and files go in
 # the same run. A built-in's options have no Uninstall row.
 fresh; ap_tree; ap_user_tree
 mkdir -p "$PGROOT/share/appdata/hello"
 printf 'data\n' >"$PGROOT/share/appdata/hello/save"
-run2 apuninst "R1,w600,D,w200,D,w200,R,w200,R,w200,R,w200,sAP-U-grid,X,w300,sAP-U-options,D,A,w300,sAP-U-confirm,D,R,A,w1500,sAP-U-done,q"
+run2 apuninst "R1,w600,D,w200,D,w200,R,w200,R,w200,R,w200,sAP-U-grid,X,w300,sAP-U-options,D,D,A,w300,sAP-U-confirm,D,R,A,w1500,sAP-U-done,q"
 for n in app perms data; do
 	case $n in
 	app) p="$PGROOT/share/apps/hello" ;;
@@ -920,6 +920,21 @@ fresh; ap_perm_tree
 run2 se24prompt 'R1,w600,Y,w400,U,w300,A,w300,sSE24-prompt,q' \
 	X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
 
+# ----------------------- API: the Apps tab's X > App Info (Android's App info)
+# A card app's options list Open, App Info, Uninstall; App Info closes the
+# panel and slides the Settings tab in on Settings > Apps > the app, with
+# the Apps list below it: the page's own actions still work, and B goes
+# back to the list. A built-in (RetroArch) opens its own page; in child
+# mode Settings is hidden, so the row is not there.
+fresh; ap_apps_page_tree
+run2 apinfo "R1,w600,R,w200,R,w200,R,w300,sAPI-grid,X,w300,sAPI-options,D,A,w500,sAPI-app,D,A,w500,sAPI-perms,B,w500,B,w600,sAPI-list,q"
+fresh; ap_apps_page_tree
+run2 apinfora "R1,w600,sAPI-ra-grid,X,w300,sAPI-ra-options,D,A,w500,sAPI-ra-app,B,w600,sAPI-ra-list,q"
+fresh; ap_apps_page_tree
+ap_sec_pin "$PGROOT/apisec" 1
+run2 apinfoch "R1,w600,R,w300,sAPI-ch-grid,X,w300,sAPI-ch-options,B,q" \
+	X7FE_SEC_DIR="$PGROOT/apisec"
+
 # ----------------------- ST: storage, Clear data, Uninstall (phase D)
 echo "== ST: storage, Clear data and Uninstall =="
 
@@ -1131,7 +1146,7 @@ fresh
 run2 lgdump "q" X7FE_I18N_DUMP=1
 for lang in de ru ja zh-CN ar; do
 	tour=${TOUR_GAMES//@/LG-$lang-}${TOUR_SET//@/LG-$lang-}
-	more="w300,A,w1300,X,w200,A,w600,sLG-$lang-ginfo,B,w300,B,w300,B,w1500,R1,w600,sLG-$lang-apps-grid,X,w300,D,A,w300,sLG-$lang-apps-confirm,B,B,R1,w600,D,D,D,D,D,A,w600,sLG-$lang-custom,D,D,A,w600,sLG-$lang-custom-reset,B,w600,B,w600,D,D,A,w600,A,w600,sLG-$lang-languages,q"
+	more="w300,A,w1300,X,w200,A,w600,sLG-$lang-ginfo,B,w300,B,w300,B,w1500,R1,w600,sLG-$lang-apps-grid,X,w300,D,D,A,w300,sLG-$lang-apps-confirm,B,B,R1,w600,D,D,D,D,D,A,w600,sLG-$lang-custom,D,D,A,w600,sLG-$lang-custom-reset,B,w600,B,w600,D,D,A,w600,A,w600,sLG-$lang-languages,q"
 	if [ $lang = ar ]; then
 		# Arabic reads right to left: the side keys swap
 		# (docs/RTL-PLAN.md 1.4), the Game page's R2 too (a jump

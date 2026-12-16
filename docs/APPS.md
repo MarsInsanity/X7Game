@@ -282,6 +282,11 @@ up to six entries fit without a scroll:
 - a 64 px icon at the top of each tile, the name below it in the normal
   list text size, and the focused tile highlighted the way list rows are;
 - D-pad moves the focus, A starts the focused app, L1/R1 still change tabs;
+- X opens the focused app's options: **Open**, **App Info**, **Uninstall**
+  (card apps only), and **Reset RetroArch settings** (RetroArch only).
+  **App Info** closes the panel and opens the app's page in
+  Settings > Apps, with the Apps list below it (B goes back there). It
+  is not shown in child mode, where Settings is hidden;
 - the launch animation, black frame and memory wait are the game path's;
   no state file is written and the Games tab's remembered selection is left
   alone;

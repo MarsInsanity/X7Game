@@ -19,4 +19,9 @@
 extern const struct page_def pd_apps;
 extern const struct page_def pd_app;
 
+/* the app with this id among the current apps, selected for the app page
+ * the way the list's A selects it (no nav_push()): returns its display
+ * name for the breadcrumb, NULL when no app has that id */
+const char *appspage_select(const char *id);
+
 #endif
