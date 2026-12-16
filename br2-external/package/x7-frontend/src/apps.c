@@ -45,6 +45,7 @@
 #include "main.h"
 #include "mirror.h"
 #include "motion.h"
+#include "nav.h"
 #include "ripple.h"
 #include "security.h"
 #include "sysconf.h"
@@ -942,18 +943,25 @@ int apps_tick(double dt)
 #define PX		90
 #define PW		460
 
-enum { P_OPEN, P_RESET, P_UNINSTALL };
+enum { P_OPEN, P_APPINFO, P_RESET, P_UNINSTALL };
 
 static const char *const panel_names[] = {
-	N_("Open"), N_("Reset RetroArch settings"), N_("Uninstall")
+	N_("Open"), N_("App Info"), N_("Reset RetroArch settings"),
+	N_("Uninstall")
 };
 
+/* rows has room for four: a card app named retroarch is a card app to
+ * uninstall and RetroArch to reset */
 static int panel_rows(int *rows)
 {
 	char id[32];
 	int n = 0;
 
 	rows[n++] = P_OPEN;
+	/* the app's page on the Settings tab: only when Settings is there
+	 * (child mode takes it away, so the row goes too) */
+	if (sec_settings_allowed())
+		rows[n++] = P_APPINFO;
 	/* a card app can be removed from the card, like Settings > Apps */
 	if (!apps_id(focus, id, sizeof(id)) && apps[focus].user)
 		rows[n++] = P_UNINSTALL;
@@ -991,7 +999,7 @@ static void un_size_get(void)
 
 static void panel_dlg(struct dlg *d)
 {
-	int rows[3], n = panel_rows(rows), i;
+	int rows[4], n = panel_rows(rows), i;
 
 	if (confirm_on == 1) {
 		dlg_begin(d, T("Reset RetroArch settings?"),
@@ -1141,7 +1149,7 @@ static void launch_focused(void)
 
 static int panel_key(int k)
 {
-	int rows[3], n = panel_rows(rows);
+	int rows[4], n = panel_rows(rows);
 	struct dlg d;
 
 	panel_dlg(&d);
@@ -1195,6 +1203,14 @@ static int panel_key(int k)
 		if (rows[d.pick] == P_OPEN) {
 			panel_on = 0;
 			launch_focused();
+		} else if (rows[d.pick] == P_APPINFO) {
+			/* the panel goes and the Settings tab slides in on
+			 * the app's page */
+			char id[32];
+
+			panel_on = 0;
+			apps_id(focus, id, sizeof(id));
+			nav_open_app_info(id);
 		} else if (rows[d.pick] == P_RESET) {
 			confirm_on = 1;
 			psel = 0;	/* Cancel first */
@@ -1272,7 +1288,7 @@ int apps_key(int k)
 		panel_t0 = now_ms();
 #ifdef X7_HEADLESS
 		{
-			int rows[3], n = panel_rows(rows), i;
+			int rows[4], n = panel_rows(rows), i;
 			char id[32];
 
 			apps_id(focus, id, sizeof(id));

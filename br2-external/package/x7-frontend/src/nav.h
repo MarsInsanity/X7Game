@@ -118,6 +118,10 @@ uint16_t nav_bg(void);
 /* From a Settings page: the Games tab comes in with the Game page of
  * shown system sys up and game selected */
 void nav_open_game(int sys, int game);
+/* From the Apps tab: the Settings tab comes in on Settings > Apps > the
+ * app with this id, its page up and the Apps list below it (B goes back
+ * to that list) */
+void nav_open_app_info(const char *id);
 /* the same, and the game starts as the Games page is up (the launch the
  * Game page's A makes) */
 void nav_open_game_start(int sys, int game);

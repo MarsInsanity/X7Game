@@ -1085,7 +1085,8 @@ def main():
            region(load("AP-%s-top-again" % T), 0, 100, 640, 446) ==
            region(g, 0, 100, 640, 446))
         op = load("AP-%s-options" % T)
-        ck("apps %s: X: the options, Open and Reset RetroArch settings" % T,
+        ck("apps %s: X: the options, Open, App Info and Reset RetroArch "
+           "settings" % T,
            near(region(op, 90, 150, 550, 330), th["sel"], 3) > 3000 and
            diff(op, load("AP-%s-options-pcsx4all" % T)) > 500)
         cf = load("AP-%s-confirm" % T)
@@ -1125,8 +1126,10 @@ def main():
     ck("apps: the options Uninstall removes a card app, its data "
        "and its perms in the same run; a built-in has no row (%s/%s)"
        % (ao_u, ao_b),
-       bool(ao_u) and "[Open] [Uninstall]" in ao_u and
-       bool(ao_b) and "[Uninstall]" not in ao_b and
+       bool(ao_u) and ao_u.endswith("[Open] [App Info] [Uninstall]") and
+       bool(ao_b) and
+       ao_b.endswith("[Open] [App Info] [Reset RetroArch settings]") and
+       "[Uninstall]" not in ao_b and
        "x7fe: apps uninstall hello data=1 ok=1" in
        (log("apuninst.err") or "") and
        all((log("apuninst." + n) or "").strip() == "gone"
@@ -1391,6 +1394,65 @@ def main():
             LIGHT["ink"], 40) > 20 and
        any(near(region(load("SE24-perms"), 20, y, 620, y + 1),
                 LIGHT["surface"], 4) > 550 for y in range(160, 220)))
+
+    # ============================================ API (Apps tab X > App Info)
+    def app_options_line(tag):
+        for l in (log(tag + ".err") or "").splitlines():
+            if l.startswith("x7fe: app options "):
+                return l
+        return None
+
+    api_opt = app_options_line("apinfo")
+    api_err = log("apinfo.err") or ""
+    ck("api: X > App Info on a card app lists App Info between Open and "
+       "Uninstall and opens Settings > Apps > the app with the Apps list "
+       "below it (%s)" % (api_opt,),
+       api_opt == "x7fe: app options hello: "
+                  "[Open] [App Info] [Uninstall]" and
+       "x7fe: open app info hello" in api_err and
+       "x7fe: page Apps:" in api_err and
+       se_page_rows("apinfo", "Hello") ==
+       ["Open", "Permissions", "Storage & cache", "Show in child mode",
+        "Uninstall"] and
+       "x7fe: app-head: name=Hello sub=1.0 · Ann desc=A tiny app." in
+       api_err and
+       "x7fe: page App permissions:" in api_err and
+       se_page_rows("apinfo", "App permissions") ==
+       ["Draw on the screen", "Use the buttons"] and
+       near(region(load("API-app"), 288, 78, 352, 142),
+            LIGHT["fill"], 8) > 2000 and
+       near(region(load("API-list"), 20, 76, 52, 108),
+            LIGHT["fill"], 8) > 200 and
+       near(region(load("API-list"), 288, 78, 352, 142),
+            LIGHT["fill"], 8) < 500)
+
+    api_ra_opt = app_options_line("apinfora")
+    api_ra_err = log("apinfora.err") or ""
+    ck("api: X > App Info on a built-in (RetroArch) opens its own page in "
+       "Settings > Apps, and B goes back to the Apps list (%s)" %
+       (api_ra_opt,),
+       api_ra_opt == "x7fe: app options retroarch: "
+                     "[Open] [App Info] [Reset RetroArch settings]" and
+       "x7fe: open app info retroarch" in api_ra_err and
+       "x7fe: page Apps:" in api_ra_err and
+       se_page_rows("apinfora", "RetroArch") ==
+       ["Open", "Permissions", "Storage & cache", "Show in child mode",
+        "Part of X7 Game"] and
+       "x7fe: app-head: name=RetroArch " in api_ra_err and
+       near(region(load("API-ra-app"), 288, 78, 352, 142),
+            LIGHT["fill"], 8) > 2000 and
+       near(region(load("API-ra-list"), 20, 76, 52, 108),
+            LIGHT["fill"], 8) > 200 and
+       near(region(load("API-ra-list"), 288, 78, 352, 142),
+            LIGHT["fill"], 8) < 500)
+
+    api_ch_opt = app_options_line("apinfoch")
+    api_ch_err = log("apinfoch.err") or ""
+    ck("api: in child mode (no Settings tab) the options have no App Info "
+       "row (%s)" % (api_ch_opt,),
+       api_ch_opt == "x7fe: app options hello: [Open] [Uninstall]" and
+       "x7fe: open app info" not in api_ch_err and
+       "x7fe: page Settings:" not in api_ch_err)
 
     # ===================================================== ST (phase D)
     def appsize(tag):

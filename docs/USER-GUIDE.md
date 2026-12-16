@@ -383,7 +383,7 @@ on the tab when they are ready.
 |---|---|
 | D-pad | Move over the apps |
 | **A** | Open the selected app |
-| **X** | Options for the selected app: **Open**, and for RetroArch also **Reset RetroArch settings** |
+| **X** | Options for the selected app: **Open**, **App Info** (the app's page in Settings > Apps); card apps also **Uninstall**, and RetroArch also **Reset RetroArch settings** |
 | **Y** | Sort the grid alphabetically or in the built-in order (saved) |
 | L1 / R1 | Change tabs |
 
@@ -754,7 +754,7 @@ Settings → System → Time & date; it is then kept across switch-offs.
 |---|---|
 | D-pad | Move over the apps |
 | A | Open the app |
-| X | App options (Open; Reset RetroArch settings) |
+| X | App options (Open, App Info; card apps also Uninstall; RetroArch also Reset RetroArch settings. App Info is absent in child mode) |
 | Y | Sort alphabetically / by order |
 | L1 / R1 | Change tabs |
 
