@@ -1,0 +1,212 @@
+#!/bin/bash
+# fix3 - the app-permission fixes in appperm.c, by trace and grant file
+# (no pixels): fx1 the Settings root grant writes the page's app, not
+# the prompt's (root_grant's id); fx2 the PIN wheel opens from Settings
+# and the page comes back with one pop (confirm_key/page_pin_done); fx3
+# Allow records asked=1 even with no switch changed (modal_launch); fx4
+# Cancel hands back the grant the prompt opened with (modal_orig), and
+# a Root=ask app keeps the refusal ??9.1 names. Sourced by pages.sh after
+# the other scenarios, or run alone (it then builds and makes its tree).
+if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
+	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+	. "$PGDIR/common.sh"
+	mkdir -p "$OUT" "$LOG"
+	build_asan
+	FX_ALONE=1
+fi
+FXNOW='2026-03-04 10:11:12'
+# the fake launcher the same scenarios2's b9 uses, so a launch leaves a line
+BP_FAKE='printf "%s %s\n" "$0" "$*" >>"'$PGROOT'/run/app-args"; exit 0'
+# from boot to a card app on the Apps tab, sorted, one up: the gate
+FXOPEN='R1,w600,Y,w400,U,w300,A,w300'
+# from the Apps tab into Settings, its Apps entry and the app's list
+FXSET='R1,w600,D,D,D,D,D,D,w300,A,w300'
+
+FXBASE=$FE/fix3base
+if [ ! -d "$FXBASE" ]; then
+	mktree "$FXBASE"
+	chmod -R u+w "$FXBASE"
+fi
+fx_fresh() {
+	rm -rf "$PGROOT" "$PGSHARE"
+	cp -a "$FXBASE" "$PGROOT"
+	if [ "${PG_SEPARATE:-1}" = 1 ]; then
+		mv "$PGROOT/share" "$PGSHARE" &&
+			ln -s "$PGSHARE" "$PGROOT/share"
+	fi
+}
+
+fx_tree() {
+	local d="$PGROOT/share/apps" b="$PGROOT/boot/x7game/apps"
+
+	mkdir -p "$d"/hello "$d"/netapp "$d"/stor "$d"/rooter "$b"
+	printf 'Id=hello\nName=Hello\nVersion=1.0\nAuthor=Ann\nEntry=run.sh\nPermissions=display,input\n' >"$d/hello/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/hello/run.sh"
+	printf 'Id=netapp\nName=Net App\nEntry=run.sh\nPermissions=display,network\n' >"$d/netapp/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/netapp/run.sh"
+	printf 'Id=stor\nName=Storage App\nEntry=run.sh\nPermissions=storage.games\n' >"$d/stor/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/stor/run.sh"
+	printf 'Id=rooter\nName=Rooter\nAuthor=Ann\nVersion=1\nEntry=run.sh\nRoot=ask\nPermissions=display\n' >"$d/rooter/app.conf"
+	printf '#!/bin/sh\nexit 0\n' >"$d/rooter/run.sh"
+}
+
+fx_pin() { # <dir>: PIN 0000 (boot_lock=0), as scenarios2's ap_sec_pin
+	local dir=$1 salt=00112233445566778899aabbccddeeff hash
+
+	mkdir -p "$dir"
+	hash=$(python3 -I -c 'import hashlib,sys
+print(hashlib.pbkdf2_hmac("sha256", b"0000", bytes.fromhex(sys.argv[1]), 1).hex())' "$salt")
+	printf 'version=1\npin_len=4\npin_iters=1\npin_salt=%s\npin_hash=%s\nboot_lock=0\nchild=%s\n' \
+		"$salt" "$hash" "${2:-0}" >"$dir/security"
+	chmod 600 "$dir/security"
+}
+
+fx_perms() { # <id> <out>: the grant file, "none" when there is none
+	cp "$PGROOT/boot/x7game/apps/$1.perms" "$LOG/$2" 2>/dev/null ||
+		echo none >"$LOG/$2"
+}
+
+fx_run() {
+	local tag=$1 toks=$2
+
+	shift 2
+	run "$tag" "$PGROOT" "$toks" X7FE_NOW="$FXNOW" "$@"
+}
+
+fx_fingerprint() { # <folder>: the launcher's fingerprint, as b13's
+	python3 -I - "$1" <<'EOF'
+import hashlib, os, sys
+top = sys.argv[1]
+rows = []
+for d, _, files in os.walk(top):
+    for f in files:
+        p = os.path.join(d, f)
+        b = open(p, 'rb').read()
+        rows.append((os.path.relpath(p, top), b))
+lst = ''.join('%s  %d  %s\n' % (hashlib.sha256(b).hexdigest(), len(b), r)
+              for r, b in sorted(rows, key=lambda x: x[0].encode()))
+folder = hashlib.sha256(lst.encode()).hexdigest()
+fp = 'rooter\nAnn\nrun.sh\n1\n\n%s\n' % folder
+print(hashlib.sha256(fp.encode()).hexdigest())
+EOF
+}
+
+echo "== FX: the app-permission fixes =="
+# FX1: the Settings grant goes to the page's app. The prompt for Hello
+# is answered first (Cancel), so the process' modal_id says hello while
+# the page's app is Rooter (Root=ask, no PIN: the confirm grants at
+# once); Rooter must get the grant and Hello must keep its own.
+fx_fresh; fx_tree
+fx_run fx1 "$FXOPEN,B,w300,$FXSET,D,D,w200,A,w600,D,w200,A,w600,D,w200,A,w300,R,w200,A,w600,q" \
+	X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms rooter fx1.rooter
+fx_perms hello fx1.hello
+fx_fingerprint "$PGROOT/share/apps/rooter" >"$LOG/fx1.fp"
+
+# FX2: with a PIN, the wheel comes up from Settings, a correct PIN
+# grants, and the page is back with one pop: B from the Permissions
+# page opens the app's page once more and the Apps list is never rebuilt.
+fx_fresh; fx_tree; fx_pin "$PGROOT/fx2sec" 0
+fx_run fx2 "$FXOPEN,B,w300,$FXSET,D,D,w200,A,w600,D,w200,A,w600,D,w200,A,w300,R,w200,A,w300,U,A,U,A,U,A,U,A,w600,B,w600,q" \
+	X7FE_SEC_DIR="$PGROOT/fx2sec" X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms rooter fx2.rooter
+
+# FX3: Allow with no changed switch records asked=1 and the prompt does
+# not repeat (Net App's display switch is left alone both times).
+fx_fresh; fx_tree
+fx_run fx3 "$FXOPEN,D,w200,D,w200,A,w2000,q" \
+	X7FE_PERM_FORCE_ID=netapp X7FE_FAKE_GAME="$BP_FAKE"
+fx_run fx3again "$FXOPEN,A,w2000,q" \
+	X7FE_PERM_FORCE_ID=netapp X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms netapp fx3.perms
+
+# FX4: a toggle before Cancel grants nothing (Storage App); a Cancel on
+# a Root=ask app's prompt keeps the refusal ??9.1 names.
+fx_fresh; fx_tree
+fx_run fx4 "$FXOPEN,A,w300,B,w300,q" \
+	X7FE_PERM_FORCE_ID=stor X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms stor fx4.perms
+fx_fresh; fx_tree
+fx_run fx4root "$FXOPEN,B,w300,q" X7FE_PERM_FORCE_ID=rooter
+fx_perms rooter fx4root.perms
+
+echo "== FX: the checks =="
+# fx1: the grant, its fingerprint and the untouched prompt app
+fxroot=$(sed -n 's/^root_author=//p' "$LOG/fx1.rooter")
+if grep -q '^root=1$' "$LOG/fx1.rooter" && [ -n "$fxroot" ] &&
+   [ "$fxroot" = "$(cat "$LOG/fx1.fp")" ]; then
+	echo "ok: fx1: the Settings grant lands on the page's app, with Rooter's own fingerprint"
+else
+	echo "FAIL: fx1: the Settings grant lands on the page's app, with Rooter's own fingerprint"
+	echo "  rooter.perms: $(cat "$LOG/fx1.rooter")"
+	fail=1
+fi
+if grep -q '^asked=1$' "$LOG/fx1.hello" &&
+   ! grep -q '^root=1$' "$LOG/fx1.hello"; then
+	echo "ok: fx1: the prompt's app keeps its own grant, no root"
+else
+	echo "FAIL: fx1: the prompt's app keeps its own grant, no root"
+	echo "  hello.perms: $(cat "$LOG/fx1.hello")"
+	fail=1
+fi
+# fx2: the wheel, the grant and the single pop
+if grep -q '^root=1$' "$LOG/fx2.rooter" &&
+   grep -q 'x7fe: pinpick lock confirm' "$LOG/fx2.err" &&
+   grep -q 'x7fe: perm root rooter ok=1' "$LOG/fx2.err"; then
+	echo "ok: fx2: the PIN wheel opens from Settings and a correct PIN grants"
+else
+	echo "FAIL: fx2: the PIN wheel opens from Settings and a correct PIN grants"
+	echo "  rooter.perms: $(cat "$LOG/fx2.rooter")"
+	grep 'x7fe: pinpick\|x7fe: perm root' "$LOG/fx2.err" | head -5
+	fail=1
+fi
+# the pop count after the lock: the app's page opens once more on B,
+# the Apps list's rows never rebuild below it
+fxp=$(sed -n '/pinpick lock over/,$p' "$LOG/fx2.err" |
+	grep -c 'x7fe: app-head: name=Rooter')
+fxa=$(sed -n '/pinpick lock over/,$p' "$LOG/fx2.err" |
+	grep -c 'x7fe: apps-page:')
+if [ "$fxp" = 1 ] && [ "$fxa" = 0 ]; then
+	echo "ok: fx2: the page came back with one pop (B reopens the app's page once, the Apps list is never rebuilt)"
+else
+	echo "FAIL: fx2: the page came back with one pop (B reopens the app's page once, the Apps list is never rebuilt)"
+	echo "  app-page builds: $fxp, apps-list row lines: $fxa"
+	fail=1
+fi
+# fx3: the answer is recorded and the prompt does not repeat
+if [ "$(cat "$LOG/fx3.perms")" = "asked=1" ] &&
+   grep -q 'x7fe: perm write netapp' "$LOG/fx3.err"; then
+	echo "ok: fx3: Allow with no toggle writes asked=1"
+else
+	echo "FAIL: fx3: Allow with no toggle writes asked=1"
+	echo "  netapp.perms: $(cat "$LOG/fx3.perms")"
+	fail=1
+fi
+if grep -q 'x7fe: perm gate netapp answered' "$LOG/fx3again.err" &&
+   ! grep -q 'x7fe: perm gate netapp prompt' "$LOG/fx3again.err"; then
+	echo "ok: fx3: the second launch is answered, no prompt again"
+else
+	echo "FAIL: fx3: the second launch is answered, no prompt again"
+	grep 'x7fe: perm gate netapp' "$LOG/fx3again.err" | head -5
+	fail=1
+fi
+# fx4: Cancel restores the grant the prompt opened with
+if [ "$(cat "$LOG/fx4.perms")" = "asked=1" ]; then
+	echo "ok: fx4: Cancel after a toggle leaves the grant the prompt opened with"
+else
+	echo "FAIL: fx4: Cancel after a toggle leaves the grant the prompt opened with"
+	echo "  stor.perms: $(cat "$LOG/fx4.perms")"
+	fail=1
+fi
+if grep -q '^root=refused$' "$LOG/fx4root.perms" &&
+   grep -q '^asked=1$' "$LOG/fx4root.perms"; then
+	echo "ok: fx4: Cancel on a Root=ask app's prompt keeps the refusal"
+else
+	echo "FAIL: fx4: Cancel on a Root=ask app's prompt keeps the refusal"
+	echo "  rooter.perms: $(cat "$LOG/fx4root.perms")"
+	fail=1
+fi
+if [ -n "${FX_ALONE:-}" ]; then
+	echo "== fix3_appperm: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
+	exit "$fail"
+fi

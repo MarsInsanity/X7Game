@@ -272,6 +272,10 @@ enum { NONE, RO, RW };
 static const char *const themes[] = { "light", "dark" };
 static const char *const langs[] = {
 	"en", "pt-BR", "zh-CN", "ru", "de", "it", "fr", "es", "ja", "ar",
+	/* keep in step with the frontend's LANGS (tools/i18n/gen.py):
+	 * a language the box offers but not this list would fall back
+	 * to English inside every user card app */
+	"id", "tl", "vi", "th", "cnr", "uk",
 };
 
 static struct {
