@@ -137,8 +137,16 @@ static int copy_value(char *dst, size_t n, const char *v)
 	while (v[m]) {
 		unsigned char c = (unsigned char)v[m];
 		size_t k = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 :
-			   c >= 0xC0 ? 2 : 1;
+			   c >= 0xC0 ? 2 : 1, j;
 
+		/* a lead byte whose continuation bytes are not all there
+		 * (the value ends, or another character starts) is one
+		 * byte: stepping k would run past the terminator */
+		for (j = 1; j < k; j++)
+			if (((unsigned char)v[m + j] & 0xC0) != 0x80) {
+				k = 1;
+				break;
+			}
 		if (m + k > n - 1)
 			break;
 		m += k;
@@ -965,8 +973,11 @@ static int panel_rows(int *rows)
 	 * (child mode takes it away, so the row goes too) */
 	if (sec_settings_allowed())
 		rows[n++] = P_APPINFO;
-	/* a card app can be removed from the card, like Settings > Apps */
-	if (!apps_id(focus, id, sizeof(id)) && apps[focus].user)
+	/* a card app can be removed from the card, like Settings > Apps -
+	 * and like it, not in child mode: that page is the parent's, and
+	 * there is no PIN on this path */
+	if (sec_settings_allowed() && !apps_id(focus, id, sizeof(id)) &&
+	    apps[focus].user)
 		rows[n++] = P_UNINSTALL;
 	/* the reset is RetroArch's own: by the app's id, as the Security
 	 * page and the launch know it */
@@ -1117,6 +1128,12 @@ static void do_uninstall(void)
 	unsigned long long freed = 0;
 	int ok = 1;
 
+	/* the options only offer this outside child mode; a panel that was
+	 * already open when child mode came on must not finish it */
+	if (sec_child_on()) {
+		set_toast(T("Could not uninstall the app"));
+		return;
+	}
 	appstore_dir(appdir, sizeof(appdir), un_id, 0);
 	appstore_dir(datadir, sizeof(datadir), un_id, 1);
 	if (!appdir[0] || rm_tree(appdir, &freed))
@@ -1128,9 +1145,17 @@ static void do_uninstall(void)
 		/* i18n: no */
 		snprintf(perms, sizeof(perms), "%s/%.31s.perms", rel, un_id);
 		unlink(perms);
-		apps_init();
-		apps_vis_changed();
+		/* the id leaves child mode's lists too: another app that
+		 * later gets this id must not be allowed by the parent's
+		 * choice for this one (a failed save leaves it, as a rule
+		 * that cannot be written always does) */
+		sec_app_forget(un_id);
 	}
+	/* look at the card again either way: a removal that stopped early
+	 * (a path too long to follow) leaves what it left, and the tile must
+	 * show that and not a stale list */
+	apps_init();
+	apps_vis_changed();
 	set_toast(ok ? T("App uninstalled") : T("Could not uninstall the app"));
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: apps uninstall %s data=%d ok=%d\n", un_id,
@@ -1163,7 +1188,8 @@ static int panel_key(int k)
 			 * closes its own confirm */
 			confirm_on = 0;
 			psel = confirm_row;
-			panel_t0 = now_ms();
+			/* panel_t0 stays: a refill of the dialog that is up,
+			 * not a new one that fades in */
 		} else {
 			panel_on = 0;
 		}
@@ -1178,7 +1204,6 @@ static int panel_key(int k)
 		if (confirm_on) {
 			confirm_on = 0;	/* back to the options */
 			psel = confirm_row;
-			panel_t0 = now_ms();
 		} else {
 			panel_on = 0;
 		}
@@ -1193,13 +1218,12 @@ static int panel_key(int k)
 		} else {
 			confirm_on = 0;	/* Cancel, like B */
 			psel = confirm_row;
-			panel_t0 = now_ms();
 		}
 		break;
 	case DLG_CHECK:		/* A on the Uninstall checkbox: dlg_key()
 				 * already flipped un_keep through its pointer */
-		psel = d.pick;
-		panel_t0 = now_ms();	/* refill without the open animation */
+		psel = d.pick;	/* refilled as it is: panel_t0 stays, no new
+				 * open animation */
 		break;
 	case DLG_SELECT:		/* a row of the options */
 		psel = d.pick;
@@ -1236,6 +1260,14 @@ static int panel_key(int k)
 	(void)n;
 	ui_seq++;
 	return 1;
+}
+
+/* child mode came on with the options (or a confirmation) open: they go,
+ * so the child finds the grid and not the parent's menu */
+void apps_panel_close(void)
+{
+	panel_on = confirm_on = 0;
+	psel = 0;
 }
 
 int apps_modal(void)

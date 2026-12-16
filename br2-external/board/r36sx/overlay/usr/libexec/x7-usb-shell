@@ -100,10 +100,19 @@ net_sync() {
 # Wake the remote-control daemon (it re-reads the gate on SIGUSR1: off, it
 # closes its listener, drops its client and takes its injected pad back;
 # on, it may listen again). pkill by name - no pid file to trust, and
-# nothing else is called x7-remoted. No daemon running: it says nothing.
+# nothing else is called x7-remoted. pkill is not in the image's BusyBox:
+# fall back to /proc by name, as end_session() does, so a switch still
+# wakes the daemon at once instead of waiting for its 30 s check. No
+# daemon running: it says nothing.
 remote_wake() {
-	command -v pkill >/dev/null 2>&1 &&
-		pkill -USR1 x7-remoted 2>/dev/null
+	if command -v pkill >/dev/null 2>&1 &&
+		pkill -USR1 x7-remoted 2>/dev/null; then
+		return 0
+	fi
+	for d in /proc/[0-9]*; do
+		test "$(cat "$d/comm" 2>/dev/null)" = x7-remoted || continue
+		kill -USR1 "${d#/proc/}" 2>/dev/null
+	done
 	return 0
 }
 

@@ -20,7 +20,7 @@ coming is the SDK download; this guide says so where it matters.
 | The Apps tab listing the apps on the card, and starting them | built (copy the folder to `X7DATA/apps/`, open the Apps tab, press A; or start it from the USB shell, section 10) |
 | The permission prompt, Settings > Apps (info, permissions, storage, force stop, uninstall) | built (the prompt asks on the first start; Settings > Apps changes its mind afterwards) |
 | The FN menu over a card app (Continue, Exit App) | built |
-| The SDK for compiled apps as a download with each release | **coming** once the release job exists (today: build it with `make sdk`, section 8) |
+| The SDK for compiled apps as a download with each release | **coming** once the release job exists (today: build it with `make -C output sdk`, section 8) |
 
 ---
 
@@ -160,7 +160,7 @@ If anything is wrong, the app does not start, and the reason is the first line o
 | `Author` | no | Free text. |
 | `MinVersion` | no | The oldest X7 Game the app runs on, as dotted numbers (`1.2`). On an older console the app does not start. |
 | `Description` | no | Up to 400 bytes, shown on the app's page in Settings > Apps. |
-| `Name.<lang>`, `Description.<lang>` | no | The same in another language: `Name.pt-BR=Olá`. Languages: `en pt-BR zh-CN ru de it fr es ja ar`. `Name.<lang>` is the tile's name when the UI language matches. |
+| `Name.<lang>`, `Description.<lang>` | no | The same in another language: `Name.pt-BR=Olá`. Languages: `en pt-BR zh-CN ru de it fr es ja ar id tl vi th cnr uk`. `Name.<lang>` is the tile's name when the UI language matches. |
 | `Icon` | no | The themed icon's name without `.x7i`: `Icon=icon` means `icon.x7i`, drawn by the Apps tab. |
 | `IconColor` | no | The full-colour icon's name without `.x7c`; it wins over `Icon`. |
 | `Category` | no | `Game`, `Utility`, `Media` or `Other` (coming: groups Settings > Apps). |
@@ -384,7 +384,7 @@ pressed, then prints its name.
 * Your text can be in any language. Latin, Cyrillic, and the common Chinese and
   Japanese characters have glyphs; others show as `?`.
 * To show your own words in the user's language, `$X7_LANG` holds it (`en`, `pt-BR`,
-  `zh-CN`, `ru`, `de`, `it`, `fr`, `es`, `ja`, `ar`).
+  `zh-CN`, `ru`, `de`, `it`, `fr`, `es`, `ja`, `ar`, `id`, `tl`, `vi`, `th`, `cnr`, `uk`).
 * In a language that reads right to left (Arabic), the
   dialogs mirror themselves: titles and rows start at the right, the slider and the
   progress bar fill from the right. A script has nothing to do for it.
@@ -950,9 +950,10 @@ Anything else is your app's own exit code.
 * **An update** replaces the folder. The app's data in `X7DATA/appdata/<id>/` stays.
   The user's permissions stay too, but a root grant does not (section 7).
 * **Uninstalling** is deleting `X7DATA/apps/<id>/`. Settings > Apps >
-  Uninstall does it for you - the app folder and its `.perms` file go, and
-  its data in `X7DATA/appdata/<id>/` goes too if you tick "Also delete its
-  data" in the confirmation. To clear only the data and keep the app, use
+  Uninstall does it for you: the app folder and its `.perms` file go. The
+  confirmation has one checkbox, "Keep <size> of app data.", unchecked by
+  default - unchecked deletes the data in `X7DATA/appdata/<id>/` too; tick
+  it to keep the data. To clear only the data and keep the app, use
   Storage & cache > Clear data there instead.
 * **A compiled app** ships its binary, its source and the licence files (section 8).
   `make dist` in `apps-samples/hello-c/` shows how.
@@ -997,7 +998,7 @@ no control characters, one line per value. Keys:
   Permissions=<comma-separated, from the list below>
   Icon=icon                                 (means icon.x7i)
   Args=<up to 4 words passed to the entry>  (optional)
-  Name.<lang>=..., Description.<lang>=...   (lang: en pt-BR zh-CN ru de it fr es ja ar)
+  Name.<lang>=..., Description.<lang>=...   (lang: en pt-BR zh-CN ru de it fr es ja ar id tl vi th cnr uk)
 Example:
   # Notes: a tiny notebook
   Id=notes
@@ -1095,7 +1096,7 @@ everything it started ends. stdout/stderr go to a log file: no secrets there.
    SIGTERM: trap 'save_state; exit 0' TERM. A dialog that returns 130 means stop now.
 6. Quote every variable ("$name"). Never eval user text.
 7. Text shown to the user may be in any language; $X7_LANG holds the user's language
-   (en pt-BR zh-CN ru de it fr es ja ar).
+   (en pt-BR zh-CN ru de it fr es ja ar id tl vi th cnr uk).
 
 == Icon ==
 Give icon.svg: viewBox="0 0 48 48", ONLY filled shapes (path, circle, ellipse, rect,

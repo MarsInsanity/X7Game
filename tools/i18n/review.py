@@ -187,10 +187,14 @@ def validate_value(key, val, lang, fonts):
                       % '; '.join(msgs)))
     if val == key and len(key) > 15 and ' ' in key:
         warns.append(('same', 'same as English: the key shows anyway'))
-    lost = sorted({c for c in val if not check.has_glyph(fonts, ord(c))})
+    # the Arabic font holds the shaped forms only: ask what the screen
+    # draws (check.py shapes it once LANG says Arabic), not the raw chars
+    check.LANG[0] = lang
+    lost = sorted({cp for cp in check.drawn(val)
+                   if not check.has_glyph(fonts, cp)})
     if lost:
         probs.append(('glyph', 'no glyph for %s: it would show as "?"'
-                      % ''.join(lost)))
+                      % ''.join(chr(c) for c in lost)))
     # check.py's width warnings.  A plural key is drawn one form at a
     # time, so the width that matters is the widest form, not the whole
     # "a | b" string; check.width() and the size/limit rules are check.py's.
@@ -344,7 +348,8 @@ def find_shots(shots_dir, lang):
     return out
 
 FORM_NAMES = {'ONE': ('one', 'other'), 'ZERO_ONE': ('zero or one', 'other'),
-              'SLAVIC': ('one', 'few', 'many'), 'NONE': ('text',)}
+              'SLAVIC': ('one', 'few', 'many'), 'NONE': ('text',),
+              'ARABIC': ('zero', 'one', 'two', 'few', 'many', 'other')}
 
 CSS = """
 :root { color-scheme: light dark; }
@@ -597,7 +602,7 @@ def generate(lang, out_dir, shots_dir=None):
     if dups:
         banners.append('%s.tsv has duplicate keys: %s'
                        % (lang, ', '.join(sorted(set(dups)))))
-    extra = sorted(k for k in vals if k not in en_vals)
+    extra = sorted(set(vals) - set(keys))
     if extra:
         banners.append('%s.tsv has %d key(s) strings.tsv does not have: %s'
                        % (lang, len(extra), ', '.join(extra[:8])

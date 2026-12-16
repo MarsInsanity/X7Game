@@ -167,13 +167,14 @@ box_bg() {
 	"$SB" "$@" > "$T/out" 2>&1 < /dev/null &
 	bp=$!
 }
-results() {	# results <name>: every R line ok, and "R done" reached
-	local n f
+results() {	# results <name> [rc]: every R line ok, "R done" reached, rc as wanted
+	local n f want=${2:-0}
 	n=$(grep -c '^R ok' "$T/out")
 	f=$(grep '^R FAIL' "$T/out")
-	if [ -n "$f" ] || ! grep -q '^R done' "$T/out"; then
+	if [ "$n" = 0 ] || [ "$brc" != "$want" ] || [ -n "$f" ] ||
+	   ! grep -q '^R done' "$T/out"; then
 		cat "$T/out"
-		bad "$1 (rc $brc)"
+		bad "$1 (rc $brc, $n checks)"
 		return
 	fi
 	pass=$((pass + n))
@@ -783,9 +784,13 @@ if [ -n "$PAD_VIRT" ]; then
 		ok "native port: the virtual pad only (L2/R2 there; no raw device, no volume or power)" ||
 		{ grep '^R input' "$T/out"; bad "native port: input nodes"; }
 fi
-[ -n "$SHM_OUT" ] && ipcs -m | grep -qw "$SHM_OUT" &&
-	ok "the system's shared memory segment is still there outside" ||
+if [ -z "$SHM_OUT" ]; then
 	echo "note: no ipcmk here: the IPC namespace is checked by the empty list inside only"
+elif ipcs -m | grep -qw "$SHM_OUT"; then
+	ok "the system's shared memory segment is still there outside"
+else
+	bad "the system's shared memory segment is gone: an IPC namespace escape"
+fi
 mkdir -p "$PNAT/gamedata"
 pbox --port native --cwd gamedata --home home --mkdir home/.cfg --env 'FOO=a b' \
 	--env LANG=C -- nat bin/nat table "$T" "$TUID"
@@ -1101,7 +1106,7 @@ mkdir -p "$T/fat27"
 mount -o "loop,rw,gid=$TUID,dmask=0027,fmask=0007" "$T/fat27.img" "$T/fat27"
 mkdir "$T/fat27/appdata"
 if $AS_APP touch "$T/fat27/appdata/f" 2> /dev/null; then
-	echo "note: dmask=0027 let the apps group create a file"
+	bad "dmask=0027 let the apps group create a file: the mount ignores it"
 else
 	ok "dmask=0027 would leave the app unable to create a file in its data folder (so 0007)"
 fi

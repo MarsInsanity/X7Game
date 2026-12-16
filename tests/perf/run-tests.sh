@@ -33,7 +33,8 @@ if timeout 900 python3 -B -m unittest discover -v $DUR -s "$HT" -p 'test_*.py' 2
 	:
 fi
 if grep -qE '^(FAILED|ERROR:|FAIL:)' "$X7TEST_WORK/perf.log" ||
-	! grep -qE '^OK' "$X7TEST_WORK/perf.log"; then
+	! grep -qE '^OK' "$X7TEST_WORK/perf.log" ||
+	! grep -qE '^Ran [1-9]' "$X7TEST_WORK/perf.log"; then
 	grep -vE ' \.\.\. ok$' "$X7TEST_WORK/perf.log" | tail -60
 	echo "FAIL: the tools/perf tests"
 	fail=1

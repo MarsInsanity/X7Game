@@ -1917,6 +1917,25 @@ int sec_app_set(const char *id, int on)
 	return snap_commit(&s);
 }
 
+/* an app that is gone from the card: its id leaves both of child mode's
+ * lists, so another app that later gets the same id is not allowed (or
+ * left blocked) by what the parent chose for this one. 0 when nothing was
+ * there or it was saved. */
+int sec_app_forget(const char *id)
+{
+	struct sec_snap s;
+
+	if (!id || !*id || strlen(id) >= APP_ID_MAX)
+		return -1;
+	if (list_find(&l_allow_app, id) < 0 && list_find(&l_block_app, id) < 0)
+		return 0;
+	if (snap_take(&s, SNAP_ALLOW_APP | SNAP_BLOCK_APP))
+		return SEC_IO;
+	list_del(&l_allow_app, id);
+	list_del(&l_block_app, id);
+	return snap_commit(&s);
+}
+
 /* ------------------------------------------------------- the lists */
 
 int sec_list_count(int kind)

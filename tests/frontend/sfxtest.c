@@ -43,7 +43,8 @@ static long long ms_now(void)
 /* ------------------------------------------------------- the fake card */
 
 static int card_fd = -1;	/* the fake card */
-static int block;		/* its writes never return (a wedged driver) */
+static volatile int block;	/* its writes never return (a wedged driver),
+				   until cleared: the driver unwedges */
 static int writes;		/* write ioctls taken */
 /* A card that takes only part of each write: the frames each write ioctl
  * accepts in turn, 0 for EAGAIN (no room this time), -1 for a success
@@ -74,8 +75,10 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 		if (block) {
 			struct timespec ts = { 0, 50 * 1000000L };
 
-			for (;;)			/* the driver hangs */
+			while (block)			/* the driver hangs */
 				nanosleep(&ts, NULL);
+			errno = EAGAIN;			/* and unwedges */
+			return -1;
 		}
 		if (ntakes && itake < ntakes) {
 			n = take[itake++];
@@ -282,6 +285,36 @@ int main(void)
 	   "wedged (a bounded wait)");
 	ck(dt >= JOIN_WAIT_MS - 100, "and it waited for the thread as long as "
 	   "it said it would");
+
+	/* 4: the wedged write returns at last (the driver unwedged while
+	 * the game it held up was running; launch.c forks and waits, so
+	 * this frontend process is the one that goes on): the writer
+	 * left behind stops, and the next sound must start a fresh
+	 * writer - not queue its voice to the dead thread, with quit
+	 * still set, which no code path ever cleared again */
+	{
+		static int16_t clip2[64];
+		struct clip c = { clip2, 64, 1 };
+		int done = 0, ndone, i;
+
+		block = 0;
+		for (i = 0; i < 500 && !done; i++) {
+			pthread_mutex_lock(&done_mu);
+			done = thread_done;
+			pthread_mutex_unlock(&done_mu);
+			if (!done)
+				usleep(10000);
+		}
+		ck(done, "the left-behind writer stops once its write "
+		   "returns");
+		card_start(&c, 100, 0);
+		pthread_mutex_lock(&done_mu);
+		ndone = thread_done;
+		pthread_mutex_unlock(&done_mu);
+		ck(!quit && !ndone && thread_on,
+		   "the next sound after the wedged release starts a "
+		   "fresh writer (quit cleared, the new thread not done)");
+	}
 
 	close(p[0]);
 	close(p[1]);

@@ -78,12 +78,17 @@ SOURCED_ONLY = ('usr/libexec/x7-bootpage', 'usr/libexec/x7-initrun')
 SCRIPT_DIRS = ('etc/init.d', 'usr/bin', 'usr/sbin', 'usr/libexec')
 # The keys of ports.txt (the header of the file documents them).
 PORT_KEYS = ('cwd', 'home', 'mkdir', 'env', 'args', 'private')
-# The members every .x7update must carry (mkupdate.py writes them), and the
-# keys its manifest must set (x7-update reads them): checked up front, so a
+# The members every .x7update must carry - exactly what mkupdate.py writes,
+# and what x7-update's PKG_FILES requires (each of them once) - and the keys
+# its manifest must set (x7-update reads them): checked up front, so a
 # package missing one is an error and no check below quietly skips what it
-# cannot find.
-UPDATE_MEMBERS = ('manifest', 'SHA256SUMS', 'root/rootfs.squashfs',
-                  'boot/kernel-a.uImage', 'boot/kernel-b.uImage')
+# cannot find. A subset here let a package pass the audit that the console
+# rejects.
+UPDATE_MEMBERS = ('manifest', 'SHA256SUMS',
+                  'boot/kernel-a.uImage', 'boot/kernel-b.uImage',
+                  'boot/avp.uImage', 'boot/Bubbles.scr', 'boot/dtb.bin',
+                  'boot/xgame-logo.bmp', 'boot/README.txt',
+                  'boot/VERSION.txt', 'root/rootfs.squashfs')
 UPDATE_KEYS = ('X7U_FORMAT', 'X7U_BOARD', 'X7U_VARIANT', 'X7U_LAYOUT',
                'X7U_VERSION', 'X7U_COMMIT', 'X7U_ROOT_BYTES')
 
@@ -463,7 +468,17 @@ class Audit:
 					self.error(f'x7update/SHA256SUMS:{ln}: not "sha256  path": '
 					           + line)
 					continue
+				# x7-update requires every member once: a second line
+				# for one path would let a missing file hide behind it
+				if f[1] in hashed:
+					self.error(f'x7update/SHA256SUMS:{ln}: {f[1]} is listed '
+					           'twice (x7-update requires each file once)')
+					continue
 				hashed[f[1]] = f[0]
+				# x7-update installs only boot/ and root/ members
+				if not re.match(r'(boot|root)/', f[1]):
+					self.error(f'x7update/SHA256SUMS:{ln}: {f[1]} is not under '
+					           'boot/ or root/ (x7-update rejects it)')
 			files = {n[len('x7update/'):] for n in names
 				     if n not in ('x7update/manifest', 'x7update/SHA256SUMS')}
 			for name in sorted(files):

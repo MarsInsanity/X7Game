@@ -58,11 +58,17 @@ fi
 echo ">>> Buildroot $have, X7 Game $X7_VERSION ($X7_COMMIT)"
 
 make -C "$BR_DIR" BR2_EXTERNAL="$EXT" O="$OUT" "$DEFCONFIG"
-# every line of our defconfig must have survived (a typo would vanish silently)
+# every line of our defconfig must have survived (a typo would vanish
+# silently) - the "# ... is not set" lines too: a dependency that turns one of
+# them on is as wrong as a lost option, and it would go unnoticed otherwise
+# (the kernel fragment is checked the same way by check-kernel-config.sh)
 missing=0
 while IFS= read -r line; do
 	case "$line" in
 	BR2_*=*) grep -qxF "$line" "$OUT/.config" || { echo "MISSING from .config: $line"; missing=1; } ;;
+	"# BR2_"*" is not set")
+		opt=${line#\# }; opt=${opt%% *}
+		if grep -q "^$opt=" "$OUT/.config"; then echo "SHOULD BE OFF in .config: $opt"; missing=1; fi ;;
 	esac
 done < "$EXT/configs/$DEFCONFIG"
 [ "$missing" = 0 ] || exit 1

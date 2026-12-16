@@ -621,6 +621,12 @@ EOF
 		done
 		if ua_child_mode; then
 			ua_root_note="root granted, but not in child mode: boxed"
+		elif test "$(printf '%s' "$ua_author" | wc -c)" -gt 63 ||
+		     test "$(printf '%s' "$ua_version" | wc -c)" -gt 31; then
+			# the frontend (appperm.c) reads these fields into 63 and
+			# 31 bytes and cannot hash what it cuts: both sides
+			# refuse root rather than disagree about the fingerprint
+			ua_root_note="root not possible: Author or Version too long: boxed"
 		elif ! ua_dirsum=$(ua_folder_sum "$UA_DIR"); then
 			ua_root_note="root granted, but the app's folder cannot be checked (a link or a special file in it, a line break in a name, or more than 1000 files or 32 MiB): boxed"
 		else

@@ -13,6 +13,17 @@ test -n "$level" || exit 0
 # for the boot page's battery line (x7-bootpage): no second reading
 echo "$level" > /run/x7-boot-battery 2>/dev/null
 cutoff=${battery_boot_level:-132}
+# x7game.cfg is untrusted text. As x7-update's power_ok() does, take a bad
+# value as the default: a non-number makes the -le test fail (so the boot
+# check silently passes on an empty battery), and a number at or above the
+# stock ADC scale's full reading (about 128 empty, 175 full) refuses every
+# boot, a full battery's too (the test below is -le).
+case "$cutoff" in
+''|*[!0-9]*) cutoff=132 ;;
+esac
+if test "$cutoff" -ge 175 2>/dev/null; then
+	cutoff=132
+fi
 if test "$level" -le "$cutoff"; then
 	/usr/libexec/x7-say "X7 Game: the battery is too low to start (level $level, needs more than $cutoff)."
 	/usr/libexec/x7-say "Plug a charger into the DC port, then switch on again."

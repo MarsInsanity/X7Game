@@ -176,6 +176,39 @@ int main(int argc, char **argv)
 		}
 		return 0;
 	}
+	if (strcmp(m, "remote") == 0) {
+		/* x7-remoted: on SIGUSR1 (the USB shell's remote_wake) leave a
+		 * marker, so the /proc fallback can be seen without pkill. */
+		const char *mark = getenv("X7TEST_REMOTE_MARK");
+		FILE *f;
+
+		signal(SIGUSR1, on_stop);
+		while (!stop)
+			pause();
+		if (mark && (f = fopen(mark, "w")) != NULL) {
+			fputs("woke\n", f);
+			fclose(f);
+		}
+		return 0;
+	}
+	if (strcmp(m, "stopself") == 0) {
+		/* a frontend SIGSTOPped by x7-bench: SIGTERM alone stays pending;
+		 * only after SIGCONT does it run its exit flush. */
+		const char *mark = getenv("X7TEST_FRONT_MARK");
+		FILE *f;
+
+		signal(SIGTERM, on_stop);
+		puts("stopping");
+		fflush(stdout);
+		raise(SIGSTOP);
+		while (!stop)
+			pause();
+		if (mark && (f = fopen(mark, "w")) != NULL) {
+			fputs("flushed\n", f);
+			fclose(f);
+		}
+		return 0;
+	}
 	if (strcmp(m, "app") == 0) {
 		/* a user app started from the USB shell: x7-launch's
 		 * own_session() wrote this process's pid to x7-app.pid before
@@ -540,6 +573,8 @@ t_sys3() {	# SYS-3: X7GAME checked before the mount when it is dirty
 	check "SYS-3 a dirty X7GAME is checked (fsck.fat -a -w)" has "fsck.fat -a -w $img"
 	check "SYS-3 ...before it is mounted" awk '/^fsck.fat/ { f = NR } /^mount / && !m { m = NR }
 		END { exit !(f && m && f < m) }' "$EV"
+	check "V5 fsck output goes to /tmp, not the 4 MiB /run" \
+		eval '[ -e "$T/tmp/x7-boot-fsck.log" ] && [ ! -e "$T/run/x7-boot-fsck.log" ]'
 	check "SYS-3 ...and says checked" [ "$(cat "$T/run/x7-boot-fat.state" 2> /dev/null)" = checked ]
 	# a check that fails: mounted all the same, and no update writes kernels
 	printf '\001' | dd of="$img" bs=1 seek=65 conv=notrunc 2> /dev/null
@@ -1488,7 +1523,7 @@ t_hw7() {	# HW-7: the root grant covers every file of the app's folder
 	echo 'helper v1' > "$A/lib/helper.sh"
 	# the grant, as docs/APP-PLATFORM.md 2.7 defines the fingerprint
 	fingerprint() {
-		python3 - "$A" <<'EOF'
+		python3 - "$A" "${FPA:-Ann}" <<'EOF'
 import hashlib, os, sys
 top = sys.argv[1]
 rows = []
@@ -1500,7 +1535,7 @@ for d, _, files in os.walk(top):
 lst = ''.join('%s  %d  %s\n' % (hashlib.sha256(b).hexdigest(), len(b), r)
               for r, b in sorted(rows, key=lambda x: x[0].encode()))
 folder = hashlib.sha256(lst.encode()).hexdigest()
-fp = 'rooty\nAnn\nrun.sh\n1\n\n%s\n' % folder
+fp = 'rooty\n%s\nrun.sh\n1\n\n%s\n' % (sys.argv[2], folder)
 print(hashlib.sha256(fp.encode()).hexdigest())
 EOF
 	}
@@ -1553,6 +1588,27 @@ EOF
 	regrant
 	launch
 	check "HW-7 ...and the small folder again: root" grep -qx -- --root "$T/args"
+	# The frontend (appperm.c) keeps an Author in 63 bytes and a Version in
+	# 31, so it cannot make the fingerprint of a longer one: x7-launch
+	# gives such an app no root either, even with a grant that matches
+	# its own fingerprint (63 bytes still get it)
+	local la
+	la=$(printf 'x%.0s' $(seq 63))
+	sed -i "s/^Author=Ann/Author=$la/" "$A/app.conf"
+	FPA=$la regrant
+	launch
+	check "HW-7 an Author of 63 bytes: root" grep -qx -- --root "$T/args"
+	la=$(printf 'x%.0s' $(seq 64))
+	sed -i "s/^Author=x*/Author=$la/" "$A/app.conf"
+	FPA=$la regrant
+	launch
+	check "HW-7 an Author of 64 bytes: no root (the frontend cannot hold it)" \
+		eval '[ -f "$T/args" ] && ! grep -qx -- --root "$T/args"'
+	check "HW-7 ...and the log says why" grep -q 'Author or Version too long' "$T/share/system/logs/last-game.log"
+	sed -i "s/^Author=x*/Author=Ann/" "$A/app.conf"
+	regrant
+	launch
+	check "HW-7 ...the short Author again: root" grep -qx -- --root "$T/args"
 }
 
 t_sys10() {	# SYS-10: the USB shell follows the switch without polling every 2 s
@@ -2453,9 +2509,206 @@ t_stock() {
 	rm -rf "$d"
 }
 
+t_skip_higher() {	# G2 F1: a higher-version file with an older time is not skipped
+	new_env skiphigher
+	local H=$WORK/u-g2-3.0.x7update
+	mkpkg "$H" 3.0 ccccccc
+	# A (v2.0, the running version) copied last: newest time. B (v3.0) built
+	# earlier and copied earlier, so its file time is older.
+	printf 'X7_VERSION=2.0\nX7_COMMIT=bbbbbbb\n' > "$T/etc/x7game-release"
+	cp "$PKG" "$T/share/a.x7update"
+	cp "$H" "$T/share/b.x7update"
+	touch -d '2026-01-02 03:04:09' "$T/share/a.x7update"
+	touch -d '2026-01-02 03:04:05' "$T/share/b.x7update"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "G2F1 the already-installed file is renamed .installed" \
+		[ -f "$T/share/a.x7update.installed" ]
+	check "G2F1 the higher-version file with an older time is kept, not skipped" \
+		eval '[ -f "$T/share/b.x7update" ] && [ ! -e "$T/share/b.x7update.skipped" ]'
+	# next start: with only b waiting, it is installed
+	restart_into B
+	rm -f "$T/run/x7-update.pending"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "G2F1 ...and the next start installs the higher version" \
+		eval 'has "^dd " && [ -f "$T/share/b.x7update.installed" ]'
+}
+
+t_bootlevel() {	# V8: battery_boot_level must be a valid number in range
+	new_env bootlevel
+	echo 0 > "$T/sys/class/power_supply/charger/online"
+	printf '#!/bin/sh\ncat %s/batt.level\n' "$T" > "$T/libexec/x7-battery"
+	chmod +x "$T/libexec/x7-battery"
+	# a non-number falls back to 132, so a low battery is still refused
+	echo battery_boot_level=abc > "$T/run/x7game.conf"
+	echo 120 > "$T/batt.level"
+	: > "$EV"
+	run "$T/initd/S01x7power" start
+	check "V8 a non-numeric battery_boot_level: the default still stops a low battery" \
+		has "poweroff"
+	# a huge number falls back too, so a normal charge is not refused
+	echo battery_boot_level=999 > "$T/run/x7game.conf"
+	echo 150 > "$T/batt.level"
+	: > "$EV"
+	run "$T/initd/S01x7power" start
+	check "V8 a huge battery_boot_level: a normal charge is not refused" \
+		eval '! has "poweroff"'
+	# the full reading itself as the cutoff would refuse a full battery
+	echo battery_boot_level=175 > "$T/run/x7game.conf"
+	echo 175 > "$T/batt.level"
+	: > "$EV"
+	run "$T/initd/S01x7power" start
+	check "V8 battery_boot_level at the full reading: a full battery is not refused" \
+		eval '! has "poweroff"'
+}
+
+t_paddlog() {	# V5: x7-padd-log caps the respawned daemon's stderr log
+	local W=$WORK/paddlog
+	export W
+	rm -rf "$W"
+	mkdir -p "$W/run" "$W/sbin" "$W/real"
+	perl -pe '
+		BEGIN { $W = $ENV{W} }
+		s{(?<![\w./-])/run/}{$W/run/}g;
+		s{/usr/sbin/x7-padd}{$W/sbin/x7-padd}g;
+	' "$OVL/usr/libexec/x7-padd-log" > "$W/x7-padd-log"
+	cat > "$W/sbin/x7-padd" <<EOF
+#!/bin/sh
+echo padd-line >&2
+EOF
+	chmod +x "$W/sbin/x7-padd"
+	head -c 100000 /dev/zero | tr '\000' x > "$W/run/x7-padd.log"
+	env -i PATH="$W/real:/usr/bin:/bin" $SHC "$W/x7-padd-log" > /dev/null 2>&1
+	check "V5 x7-padd-log trims an oversized /run/x7-padd.log" \
+		[ "$(wc -c < "$W/run/x7-padd.log")" -le 16400 ]
+	check "V5 ...and still appends the daemon's stderr" \
+		grep -q padd-line "$W/run/x7-padd.log"
+	check "V5 inittab respawns x7-padd through the capped log wrapper" \
+		grep -q 'respawn:/usr/libexec/x7-padd-log' "$OVL/etc/inittab"
+}
+
+t_remote_wake() {	# V1: remote_wake wakes x7-remoted with no pkill applet
+	new_env remotewake
+	: > "$T/kmsg"
+	echo on > "$T/devopts.value"
+	printf '#!/bin/sh\ncat %s/devopts.value\n' "$T" > "$T/stub/devopts"
+	chmod +x "$T/stub/devopts"
+	cat > "$T/stub/x7-usb-gadget" <<EOF
+#!/bin/sh
+echo "gadget \$*" >> "$T/events"
+EOF
+	chmod +x "$T/stub/x7-usb-gadget"
+	# a real process whose comm is x7-remoted, marking SIGUSR1
+	cp "$WORK/x7-fakegame" "$T/bin/x7-remoted" 2>/dev/null || {
+		mkdir -p "$T/bin"; cp "$WORK/x7-fakegame" "$T/bin/x7-remoted"; }
+	X7TEST_REMOTE_MARK="$T/remote.mark" "$T/bin/x7-remoted" remote &
+	local r=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$r" 2>/dev/null && break; sleep 0.1; done
+	perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{^TTY=.*}{TTY=/dev/null};
+		s{^OPTS=.*}{OPTS=$T/stub/devopts};
+		s{^PIDFILE=.*}{PIDFILE=$T/run/x7-usb-shell.pid};
+		s{^SEC=.*}{SEC=$T/security};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{^STATE=.*}{STATE=$T/run/x7-usb-shell.state};
+		s{/usr/sbin/x7-usb-gadget}{$T/stub/x7-usb-gadget}g;
+	' "$OVL/usr/libexec/x7-usb-shell" > "$T/x7-usb-shell"
+	# no pkill on the shell's PATH, as on the console's BusyBox
+	rm -f "$T/real/pkill" "$T/stub/pkill"
+	env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-shell" apply > /dev/null 2>&1
+	check "V1 remote_wake signals x7-remoted through /proc without pkill" \
+		grep -q woke "$T/remote.mark"
+	kill -9 "$r" 2>/dev/null
+	wait "$r" 2>/dev/null
+}
+
+t_frontend_cont() {	# V3: a SIGSTOPped frontend must be continued to flush
+	local fake=$WORK/x7-fakegame
+	if [ -z "${FAKEGAME:-}" ] || ! command -v pgrep > /dev/null; then
+		echo "note: no fake game or pgrep: the frontend-cont test is skipped"
+		return
+	fi
+	poff_env poffcont
+	cp "$fake" "$T/bin/x7-frontend"
+	X7TEST_POFF="$T" X7TEST_FRONT_MARK="$T/frontcont.mark" \
+		"$T/bin/x7-frontend" stopself > "$T/stopself.out" 2>&1 &
+	local fc=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q stopping "$T/stopself.out" 2>/dev/null && break
+		sleep 0.1
+	done
+	run "$T/initd/S90x7games" stop
+	check "V3 a SIGSTOPped frontend is continued, so its exit flush runs" \
+		test -s "$T/frontcont.mark"
+	kill -9 "$fc" 2>/dev/null
+	wait "$fc" 2>/dev/null
+}
+
+t_status_pair() {	# V9: --status warns when the two kernel files disagree
+	new_env statpair
+	echo different > "$T/boot/cubegm/vmlinux.uImage"
+	run "$T/sbin/x7-update" --status
+	check "V9 --status warns about a mismatched kernel pair" \
+		grep -q "advapi32.dll and cubegm/vmlinux.uImage differ" "$T/out"
+}
+
+t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
+	local W=$WORK/pbremote f
+	rm -rf "$W"
+	mkdir -p "$W/etc/init.d" "$W/usr/bin" "$W/usr/sbin" "$W/usr/libexec" "$W/usr/share/x7game"
+	: > "$W/etc/init.d/rcS"; : > "$W/etc/init.d/rcK"; : > "$W/etc/init.d/S01x7test"
+	: > "$W/usr/bin/x7-test"
+	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
+		: > "$W/usr/sbin/$f"
+	done
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log; do
+		: > "$W/usr/libexec/$f"
+	done
+	# no x7-remoted binary: post-build may fail later at the retroarch
+	# check, but the inittab edit happens before it
+	cp "$OVL/etc/inittab" "$W/etc/inittab"
+	env -i PATH="/usr/bin:/bin" sh "$ROOT/br2-external/board/r36sx/post-build.sh" "$W" > "$W/out" 2>&1
+	check "G8F2 post-build removes the x7-remoted respawn when the binary is absent" \
+		eval '! grep -q "respawn:/usr/sbin/x7-remoted" "$W/etc/inittab"'
+	: > "$W/usr/sbin/x7-remoted"
+	cp "$OVL/etc/inittab" "$W/etc/inittab"
+	env -i PATH="/usr/bin:/bin" sh "$ROOT/br2-external/board/r36sx/post-build.sh" "$W" > "$W/out" 2>&1
+	check "G8F2 ...and keeps it when the binary is present" \
+		grep -q "respawn:/usr/sbin/x7-remoted" "$W/etc/inittab"
+}
+
+t_dp_entry34() {	# V4: write-entry refuses a PC-made partition 3 or 4
+	local card=$WORK/dp34.img rc
+	mkcard() {
+		rm -f "$card"
+		truncate -s 200M "$card"
+		printf '\125\252' | dd of="$card" bs=1 seek=510 conv=notrunc 2>/dev/null
+		printf '\014' | dd of="$card" bs=1 seek=450 conv=notrunc 2>/dev/null
+		printf '\000\010\000\000' | dd of="$card" bs=1 seek=454 conv=notrunc 2>/dev/null
+	}
+	mkcard
+	"$WORK/x7-datapart" write-entry "$card" 2048 0c > "$WORK/dp34.out" 2> "$WORK/dp34.err"
+	rc=$?
+	check "V4 write-entry works on a card with only partitions 1/2" [ "$rc" = 0 ]
+	printf '\203' | dd of="$card" bs=1 seek=482 conv=notrunc 2>/dev/null
+	"$WORK/x7-datapart" write-entry "$card" 2048 0c > "$WORK/dp34b.out" 2> "$WORK/dp34b.err"
+	rc=$?
+	check "V4 write-entry refuses a card with a partition 3" \
+		eval '[ "$rc" != 0 ] && grep -q "partition 3 or 4 exists" "$WORK/dp34b.err"'
+	mkcard
+	printf '\203' | dd of="$card" bs=1 seek=498 conv=notrunc 2>/dev/null
+	"$WORK/x7-datapart" write-entry "$card" 2048 0c > "$WORK/dp34c.out" 2> "$WORK/dp34c.err"
+	rc=$?
+	check "V4 write-entry refuses a card with a partition 4" \
+		eval '[ "$rc" != 0 ] && grep -q "partition 3 or 4 exists" "$WORK/dp34c.err"'
+}
+
 # --- run everything under each shell ------------------------------------------
 # (the stock files are pinned once: nothing here depends on the shell)
 t_stock
+t_dp_entry34
 for SHN in $SHELLS; do
 	case $SHN in
 	busybox) SHC="$BB sh" ;;
@@ -2486,6 +2739,11 @@ for SHN in $SHELLS; do
 	t_sys13
 	t_tries
 	t_low1
+	t_skip_higher
+	t_bootlevel
+	t_frontend_cont
+	t_status_pair
+	t_postbuild_remote
 	t_low2
 	t_sys11
 	t_sys12
@@ -2496,6 +2754,8 @@ for SHN in $SHELLS; do
 	t_childguard
 	t_mountopts
 	t_usbnet
+	t_remote_wake
+	t_paddlog
 	t_bootpage
 	t_ports
 done

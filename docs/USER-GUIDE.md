@@ -383,7 +383,7 @@ on the tab when they are ready.
 |---|---|
 | D-pad | Move over the apps |
 | **A** | Open the selected app |
-| **X** | Options for the selected app: **Open**, **App Info** (the app's page in Settings > Apps); card apps also **Uninstall**, and RetroArch also **Reset RetroArch settings** |
+| **X** | Options for the selected app: **Open**, **App Info** (the app's page in Settings > Apps); card apps also **Uninstall**, and RetroArch also **Reset RetroArch settings**. In child mode App Info and Uninstall are absent |
 | **Y** | Sort the grid alphabetically or in the built-in order (saved) |
 | L1 / R1 | Change tabs |
 
@@ -401,12 +401,14 @@ Open the Settings tab (L1 from Games). The list:
 
 | Row | Sub-text | What's inside |
 |---|---|---|
-| **Battery** | View power management | The Battery page is **coming soon**. |
-| **Storage** | ⟨n⟩% used – ⟨x⟩ free | The Storage page is **coming soon**. |
+| **Battery** | View power management | The level, the last 24 hours, estimated use, and options |
+| **Storage** | ⟨n⟩% used – ⟨x⟩ free | How the card is used, by category |
+| **Memory** | ⟨x⟩ RAM - ⟨y⟩ free | RAM by category, and the processes |
 | **Display** | Dark mode, sleep, brightness | See below |
 | **Sound** | Button sounds and their volume | The sounds the buttons make, and how loud |
 | **Customization** | Cartridge colors | See below |
-| **Security** | Device lock, child mode | The Device lock and Child mode rows are greyed out — not available yet. |
+| **Apps** | Built-in and card apps | Every app: permissions; card apps also storage and uninstall (see [APPS.md](APPS.md)) |
+| **Security** | Device lock, child mode | PIN, child mode, the allowed apps and games, play time |
 | **System** | Languages, buttons, time | See below |
 | **About handheld** | ⟨device name⟩, X7 Game ⟨version⟩ | See below |
 
@@ -437,7 +439,7 @@ You can also change one game's cartridge color from its X options panel
 
 | Row | What it does |
 |---|---|
-| **Languages** | The console's language, applied at once: English, Portuguese (Brazil), Chinese (Simplified), Russian, German, Italian, French, Spanish, Japanese, Arabic (العربية). In Arabic the screens are laid out right to left, as on a phone: lists and tabs start at the right, and the D-pad's Left and Right move the way the arrows on the screen point, so Right on a slider makes it smaller. The L and R buttons keep their sides. |
+| **Languages** | The console's language, applied at once: English, Portuguese (Brazil), Chinese (Simplified), Russian, German, Italian, French, Spanish, Japanese, Arabic (العربية), Indonesian, Tagalog, Vietnamese, Thai, Montenegrin, Ukrainian. In Arabic the screens are laid out right to left, as on a phone: lists and tabs start at the right, and the D-pad's Left and Right move the way the arrows on the screen point, so Right on a slider makes it smaller. The L and R buttons keep their sides. |
 | **Time & date** | Sets the clock (see below). |
 | **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report** and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
@@ -754,7 +756,7 @@ Settings → System → Time & date; it is then kept across switch-offs.
 |---|---|
 | D-pad | Move over the apps |
 | A | Open the app |
-| X | App options (Open, App Info; card apps also Uninstall; RetroArch also Reset RetroArch settings. App Info is absent in child mode) |
+| X | App options (Open, App Info; card apps also Uninstall; RetroArch also Reset RetroArch settings. App Info and Uninstall are absent in child mode) |
 | Y | Sort alphabetically / by order |
 | L1 / R1 | Change tabs |
 

@@ -218,14 +218,19 @@ int appsize_step(const char *id, struct appsize *s, int budget_ms)
 
 /* ------------------------------------------------------------ the removal */
 
+/* The removal has no entry or depth cap of the size walk's kind: those are
+ * for a Settings list that must not stall a frame, and a cap here left an
+ * app of more than 5000 files (or 16 folders deep) half removed - broken,
+ * still listed, "Could not uninstall". What bounds it is the path buffer
+ * (a name that makes a path of PATH_MAX_LOCAL or more is left and counted
+ * in rc), which also bounds the recursion to a few hundred folders. */
 struct rm_state {
 	unsigned long long freed;
-	unsigned n;
 	dev_t dev;
 	int rc;
 };
 
-static void rm_walk(struct rm_state *r, const char *abs, int depth)
+static void rm_walk(struct rm_state *r, const char *abs)
 {
 	char child[PATH_MAX_LOCAL];
 	struct dirent *de;
@@ -248,20 +253,12 @@ static void rm_walk(struct rm_state *r, const char *abs, int depth)
 		}
 		if (lstat(child, &st) || st.st_dev != r->dev)
 			continue;
-		if (++r->n > ASZ_MAX_ENTRIES) {
-			r->rc = -1;
-			break;
-		}
 		if (S_ISLNK(st.st_mode) || S_ISFIFO(st.st_mode) ||
 		    S_ISSOCK(st.st_mode) || S_ISCHR(st.st_mode) ||
 		    S_ISBLK(st.st_mode))
 			continue;
 		if (S_ISDIR(st.st_mode)) {
-			if (depth + 1 > ASZ_MAX_DEPTH) {
-				r->rc = -1;
-				continue;
-			}
-			rm_walk(r, child, depth + 1);
+			rm_walk(r, child);
 			/* empty now, or it still holds a link: leave it */
 			rmdir(child);
 		} else if (S_ISREG(st.st_mode)) {
@@ -299,7 +296,7 @@ int rm_tree(const char *path, unsigned long long *freed)
 	    lstat(parent_path, &parent) || parent.st_dev != st.st_dev)
 		return -1;
 	r.dev = st.st_dev;
-	rm_walk(&r, path, 0);
+	rm_walk(&r, path);
 	/* ignore this: a link left inside keeps the folder (what Clear data
 	 * wants), and the caller makes it again either way */
 	rmdir(path);

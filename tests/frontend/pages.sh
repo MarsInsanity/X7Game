@@ -149,6 +149,18 @@ fi
 if [ -f "$PGDIR/fix3_appperm.sh" ]; then
 	. "$PGDIR/fix3_appperm.sh"
 fi
+# review round 4: the app-security fixes (child mode's Uninstall, the
+# Settings Open prompt, Force stop, the gate, the fingerprint limits,
+# uninstall's child-mode rule and removal), also runs alone
+if [ -f "$PGDIR/fix4_apps.sh" ]; then
+	. "$PGDIR/fix4_apps.sh"
+fi
+# review round 4: the Settings > Apps fixes (the app page's stale index,
+# the list sizes after a re-sort, Clear data's size and failure, the child
+# mode toggle's save, built-ins' Storage row, the UTF-8 fallback glyph)
+if [ -f "$PGDIR/fix4_appspage.sh" ]; then
+	. "$PGDIR/fix4_appspage.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then

@@ -159,7 +159,12 @@ no network, and an app runs only while it is on the screen). **Allow**
 writes the rows as grants and launches the app. **Cancel** (the row, or B)
 writes only `asked=1`, grants nothing and launches nothing; the next
 start goes straight through. An app that asks for nothing is never
-prompted.
+prompted. Turning child mode on while the prompt is still waiting
+cancels it, as Cancel does: the app is not asked again, and its
+permissions can be given later in Settings > Apps > the app >
+Permissions. Open on the app's Settings > Apps page is the same gate:
+with the prompt unanswered it switches to the Apps tab, where the
+prompt shows.
 
 Root goes through two more steps. Turning on Full control (the root row,
 present only when the manifest has `Root=ask`) opens a confirmation -
@@ -177,10 +182,12 @@ Customization, before Security). The list shows every app in tab order -
 32 px icon, name, `Version · Author`, and the total size at the right,
 filled in a slice at a time behind a "Calculating..." placeholder. A
 opens the app's page: the header (icon, name, `Version · Author` and the
-card app's `Description`), then Open, Force stop, Permissions, Storage &
-cache, Uninstall (built-ins show "Part of X7 Game" instead), and Show in
-child mode, whose line states Allowed, Hidden or "Not available in child
-mode" and whose A goes to the Security page's app list.
+card app's `Description`), then the action band (Open, Force stop,
+Uninstall; a built-in has two cells, Open and Force stop), Permissions,
+Storage & cache (card apps only), Show in child mode, and Uninstall as
+the last row (built-ins show "Part of X7 Game" instead). Show in child
+mode is a switch: changing it saves the rule at once. The two built-in
+emulators show it disabled, "Not available in child mode".
 
 - **Force stop** is enabled only while an app is running (a live box in
   `/run/x7-app.pid`, started from the USB shell - Settings cannot be
@@ -190,15 +197,18 @@ mode" and whose A goes to the Security page's app list.
 - **Permissions** is the same switch list as the first-start prompt,
   live (read-only rows in child mode). Turning Full control off revokes
   it at once; turning it on goes through the same confirm-and-PIN gate.
-- **Storage & cache** shows both folder sizes - the app's in
+- **Storage & cache** is a card app's row only (a built-in has no app or
+  data folder, so no row): it shows both folder sizes - the app's in
   `/share/apps/<id>`, its data in `/share/appdata/<id>`, allocated blocks
   counted without following links or leaving the folder's device. A opens
   the Clear data confirmation (Cancel first): it deletes only the data
   folder, makes it again, and toasts what was freed. There is no Clear
   cache row; there is no cache convention to clear.
-- **Uninstall** deletes the app folder and its `.perms` file, and its
-  data too only when the dialog's "Also delete its data" row is ticked
-  (off by default). The Apps tab is rescanned, so the tile goes at once.
+- **Uninstall** asks first ("Uninstall <Name>?"), with one checkbox,
+  "Keep <size> of app data." It is unchecked by default, and unchecked
+  deletes the data too: the app folder, its `.perms` file and
+  `/share/appdata/<id>` all go. Tick it (A) to keep the data. The Apps tab
+  is rescanned, so the tile goes at once.
 
 ### Getting back
 
@@ -285,8 +295,9 @@ up to six entries fit without a scroll:
 - X opens the focused app's options: **Open**, **App Info**, **Uninstall**
   (card apps only), and **Reset RetroArch settings** (RetroArch only).
   **App Info** closes the panel and opens the app's page in
-  Settings > Apps, with the Apps list below it (B goes back there). It
-  is not shown in child mode, where Settings is hidden;
+  Settings > Apps, with the Apps list below it (B goes back there). In
+  child mode **App Info** and **Uninstall** are absent: Settings is
+  hidden, and that page is the parent's;
 - the launch animation, black frame and memory wait are the game path's;
   no state file is written and the Games tab's remembered selection is left
   alone;

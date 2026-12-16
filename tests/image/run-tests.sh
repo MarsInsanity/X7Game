@@ -193,6 +193,12 @@ expect_fail "a package without the slot-B kernel" "$GOOD" \
 	"no boot/kernel-b.uImage in the package" --update "$U/update-nokernel.x7update"
 expect_fail "a package without the embedded squashfs" "$GOOD" \
 	"no root/rootfs.squashfs in the package" --update "$U/update-nosquash.x7update"
+expect_fail "a package without boot/avp.uImage" "$GOOD" \
+	"no boot/avp.uImage in the package" --update "$U/update-noavp.x7update"
+expect_fail "a SHA256SUMS path listed twice" "$GOOD" \
+	"boot/kernel-a.uImage is listed twice" --update "$U/update-dup.x7update"
+expect_fail "a SHA256SUMS path outside boot/ and root/" "$GOOD" \
+	"etc/evil is not under boot/ or root/" --update "$U/update-badpath.x7update"
 
 echo
 [ $fail = 0 ] && echo "ALL IMAGE AUDIT TESTS PASSED" || echo "SOME IMAGE AUDIT TESTS FAILED"

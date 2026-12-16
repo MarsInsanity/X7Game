@@ -1010,6 +1010,28 @@ static int card_start(const struct clip *c, int gain, int replace)
 {
 	pthread_mutex_lock(&mu);
 	preroll_read();		/* here: the thread reads it under mu */
+	/* a writer left behind by a timed-out sfx_release() may have
+	 * stopped since (its wedged write returned while the game ran,
+	 * and the frontend goes on after it: launch.c forks and waits):
+	 * reap it before deciding there is none to start, or every sound
+	 * from here on queues to a dead thread with quit still set. It
+	 * sets thread_done (under done_mu) as its last act and touches
+	 * nothing of the card's after that, so the join and the close
+	 * here are safe; a writer
+	 * still wedged is not done and stays the only one (the player's
+	 * buffer is static: a second writer would share it) */
+	if (thread_on) {
+		int done;
+
+		pthread_mutex_lock(&done_mu);
+		done = thread_done;
+		pthread_mutex_unlock(&done_mu);
+		if (done) {
+			pthread_join(thread, NULL);
+			thread_on = 0;
+			card_close();
+		}
+	}
 	if (!thread_on) {
 		pthread_attr_t at;
 		struct sched_param sp = { .sched_priority = 10 };
@@ -1086,8 +1108,9 @@ void sfx_release(void)
 	 * returns from the write ioctl would keep the frontend from starting
 	 * the game. After JOIN_WAIT_MS the thread is left where it is, with
 	 * the card's fd (closing it here would pull it out from under the
-	 * thread); the game's exec takes the process, and the fd with it, and
-	 * a frontend that goes on has no card of its own to give back */
+	 * thread); the frontend goes on when the game returns (launch.c
+	 * forks and waits), and card_start() reaps the writer if it has
+	 * stopped by then: until it has, no sound plays */
 	{
 		struct timespec ts;
 		int done;

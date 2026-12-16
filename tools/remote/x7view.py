@@ -721,6 +721,25 @@ def _scale_of(args, core, desktop=None):
         return 1
 
 
+def _hat_apply(core, value):
+    """A JOYHATMOTION: press the d-pad buttons the hat holds, release the
+    rest. pygame's value is an (x, y) tuple, each -1, 0 or 1, y +1 for up
+    (not SDL's HAT_* bitmask: `value & bit` on the tuple was a TypeError
+    that killed the window)."""
+    x, y = value
+    on = set()
+    if y > 0:
+        on.add("up")
+    elif y < 0:
+        on.add("down")
+    if x > 0:
+        on.add("right")
+    elif x < 0:
+        on.add("left")
+    for name in ("up", "down", "left", "right"):
+        (core.joy_down if name in on else core.joy_up)(name)
+
+
 def run_pygame(core, args, make_feed):
     """The pygame window: keyboard, and a PC gamepad when one is there."""
     import pygame                                   # noqa: PLC0415
@@ -752,10 +771,7 @@ def run_pygame(core, args, make_feed):
                     core.key_up(keymap.get(ev.key,
                                            pygame.key.name(ev.key).lower()))
                 elif ev.type == pygame.JOYHATMOTION:
-                    for name, bit in (("up", 1), ("down", 4),
-                                      ("left", 8), ("right", 2)):
-                        (core.joy_down if ev.value & bit
-                         else core.joy_up)(name)
+                    _hat_apply(core, ev.value)
                 elif ev.type == pygame.JOYBUTTONDOWN:
                     core.joy_down(_JOY_BUTTONS.get(ev.button))
                 elif ev.type == pygame.JOYBUTTONUP:

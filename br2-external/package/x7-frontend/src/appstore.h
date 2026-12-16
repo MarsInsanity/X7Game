@@ -45,8 +45,10 @@ void appstore_dir(char *dst, size_t n, const char *id, int data);
 int  appsize_step(const char *id, struct appsize *s, int budget_ms);
 
 /* remove a folder safely: lstat only, links and anything on another
- * device are left in place, depth <= ASZ_MAX_DEPTH. A link at path, a
- * file there, or a mount at path is refused (-1) without touching it.
+ * device are left in place. No count or depth cap (an app of any size goes
+ * whole; only a path of 600 bytes or more is left, and then -1). A link at
+ * path, a file there, or a mount at path is refused (-1) without touching
+ * it.
  * freed (when given) is the bytes of the regular files actually removed. */
 int  rm_tree(const char *path, unsigned long long *freed);
 

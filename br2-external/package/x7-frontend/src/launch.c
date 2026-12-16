@@ -277,7 +277,8 @@ int app_running(void)
 	if (!pid_alive(pid) || !cmdline_first(pid, cmd, sizeof(cmd)))
 		return 0;
 	l = strlen(cmd);
-	if (l >= 10 && !strcmp(cmd + l - 10, "/x7-sandbox"))
+	/* "/x7-sandbox" is 11 bytes: the compare must be as long */
+	if (l >= 11 && !strcmp(cmd + l - 11, "/x7-sandbox"))
 		return 1;
 	return !strncmp(cmd, USER_APPS_DIR "/", strlen(USER_APPS_DIR "/"));
 }

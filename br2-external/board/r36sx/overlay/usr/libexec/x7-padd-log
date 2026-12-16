@@ -1,0 +1,17 @@
+#!/bin/sh
+# Respawn wrapper for x7-padd (/etc/inittab). A failing x7-padd (e.g. no
+# /dev/uinput) is restarted by init over and over; its stderr went to
+# /run/x7-padd.log, an unbounded file on the 4 MiB /run tmpfs that also
+# holds state files and locks. Trim that log to its tail before every
+# (re)start, then exec the real daemon: init still tracks the same pid.
+LOG=/run/x7-padd.log
+MAX=65536
+KEEP=16384
+if test -f "$LOG"; then
+	sz=$(wc -c < "$LOG" 2>/dev/null)
+	case "$sz" in ''|*[!0-9]*) sz=0 ;; esac
+	if test "$sz" -gt "$MAX"; then
+		tail -c "$KEEP" "$LOG" > "$LOG.x7new" && mv -f "$LOG.x7new" "$LOG"
+	fi
+fi
+exec /usr/sbin/x7-padd "$@" 2>> "$LOG"
