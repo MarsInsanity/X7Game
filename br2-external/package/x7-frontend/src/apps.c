@@ -544,6 +544,9 @@ void apps_resort(void)
 }
 
 static int focus, panel_on, confirm_on, psel;
+/* the options row that opened the confirmation: B, X or Cancel puts the
+ * focus back on it (its index moves with the rows above it, App Info's) */
+static int confirm_row;
 static float scr, target;
 
 void apps_init(void)
@@ -1159,7 +1162,7 @@ static int panel_key(int k)
 			 * options, the way options.c's delete panel
 			 * closes its own confirm */
 			confirm_on = 0;
-			psel = 1;
+			psel = confirm_row;
 			panel_t0 = now_ms();
 		} else {
 			panel_on = 0;
@@ -1174,7 +1177,7 @@ static int panel_key(int k)
 	case DLG_CANCEL:
 		if (confirm_on) {
 			confirm_on = 0;	/* back to the options */
-			psel = 1;
+			psel = confirm_row;
 			panel_t0 = now_ms();
 		} else {
 			panel_on = 0;
@@ -1189,7 +1192,7 @@ static int panel_key(int k)
 			do_reset();
 		} else {
 			confirm_on = 0;	/* Cancel, like B */
-			psel = 1;
+			psel = confirm_row;
 			panel_t0 = now_ms();
 		}
 		break;
@@ -1213,6 +1216,7 @@ static int panel_key(int k)
 			nav_open_app_info(id);
 		} else if (rows[d.pick] == P_RESET) {
 			confirm_on = 1;
+			confirm_row = d.pick;
 			psel = 0;	/* Cancel first */
 			panel_t0 = now_ms();
 		} else if (rows[d.pick] == P_UNINSTALL) {
@@ -1223,6 +1227,7 @@ static int panel_key(int k)
 			un_keep = 0;		/* unchecked deletes the data */
 			un_size_get();
 			confirm_on = 2;
+			confirm_row = d.pick;
 			psel = 0;	/* the checkbox first */
 			panel_t0 = now_ms();
 		}
