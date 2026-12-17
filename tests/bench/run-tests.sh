@@ -875,9 +875,18 @@ t_xfer_signals() {
 		check "XS-1 ...no partial file left" eval '[ -z "$(ls -A "$T/bench" | grep "^\.recv")" ]'
 		# the same port again works, and is answered by the new listener
 		head -c 5000 /dev/urandom > "$T/data"
+		# the out file still holds the line of the run just killed, and
+		# the new bench may not have truncated it yet: empty it first,
+		# and wait for the port itself, or nc can connect before anyone
+		# listens (a CI flake: no file)
+		: > "$T/out"
 		bench --receive again.bin --port "$p" --size 5000 --timeout 20 &
 		q=$!
-		for i in $(seq 50); do grep -q X7B-LISTENING "$T/out" 2> /dev/null && break; sleep 0.1; done
+		for i in $(seq 100); do
+			grep -q X7B-LISTENING "$T/out" 2> /dev/null &&
+				listening "$p" && break
+			sleep 0.1
+		done
 		"$NC" 127.0.0.1 "$p" < "$T/data" > /dev/null 2>&1
 		wait "$q"
 		check "XS-1 ...a retry on the same port gets its file" cmp -s "$T/data" "$T/bench/again.bin"
