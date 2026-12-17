@@ -205,6 +205,13 @@
 #define PORT_PRIVATE_MAX 4	/* folders a child gets of its own */
 #define RA_CFG_NAME	"x7-ra.cfg"	/* the box's /run: RetroArch's config */
 #define PORT_CFG_NAME	"x7-port.cfg"	/* x7-launch's, copied in */
+/* A restart of RetroArch ("Restart RetroArch": hidden, but a session can
+ * turn it back on) execs it with no arguments, so it reads its default
+ * config file, $XDG_CONFIG_HOME/retroarch/retroarch.cfg. The box sets
+ * XDG_CONFIG_HOME to this folder of its /run, root's and not the port's to
+ * write, and puts there the effective config of the start (the filtered
+ * user config, the fixed one, the port's: put_restart_config()). */
+#define XDG_NAME	"x7-xdg"
 #define RA_CFG_MAX	(1024 * 1024)
 #define PORT_CFG_MAX	65536
 /* what RetroArch tells the in-game menu (0002-x7-command-channel.patch) */
@@ -854,10 +861,11 @@ static char *slurp(int fd, size_t max, size_t *len)
 	return buf;
 }
 
-/* the RetroArch config and x7-launch's port config, read before the
- * covers hide them; written into the box's /run by put_run_file() */
-static char *ra_cfg, *port_cfg;
-static size_t ra_cfg_len, port_cfg_len;
+/* the RetroArch config, X7 Game's fixed one and x7-launch's port config,
+ * read before the covers hide them; written into the box's /run by
+ * put_run_file() */
+static char *ra_cfg, *port_cfg, *fixed_cfg;
+static size_t ra_cfg_len, port_cfg_len, fixed_cfg_len;
 
 /*
  * A key of the config that can hold a secret (RetroArch 1.22.2's
@@ -939,6 +947,14 @@ static void read_port_configs(int share)
 	if (!port_cfg)
 		fail("read " SB_RUN "/" PORT_CFG_NAME " (at most 64 KiB)");
 	close(fd);
+	/* the fixed config RetroArch is started with (--appendconfig), for the
+	 * restart's copy */
+	fd = open(SB_USRSHARE "/x7game/retroarch-fixed.cfg",
+		  O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	fixed_cfg = slurp(fd, PORT_CFG_MAX, &fixed_cfg_len);
+	if (!fixed_cfg)
+		fail("read the fixed RetroArch config (at most 64 KiB)");
+	close(fd);
 }
 
 /* a file of root's in the box's /run that the port may read, not change */
@@ -949,6 +965,47 @@ static void put_run_file(const char *name, const char *buf, size_t len)
 	snprintf(path, sizeof(path), SB_RUN "/%s", name);
 	if (write_at(AT_FDCWD, path, buf, len, 0644, 1))
 		fail("write %s", path);
+}
+
+/* The config a restarted RetroArch finds (see XDG_NAME): what the start
+ * used, as one file. RetroArch's parser keeps the first line of a key
+ * within a file, and an appended file wins over the main config, so the
+ * file is the appended files in reverse order (the port's, then the fixed
+ * one) and the main config last - the same effective values. It is made
+ * of what the box already holds, the user's config WITHOUT its secrets
+ * (strip_secrets): the box is never given the whole file, here or in x7-ra.cfg.
+ * A part without a closing newline gets one, so a key cannot run into the
+ * next file's first line. */
+static void put_restart_config(void)
+{
+	static const char sub[] = XDG_NAME "/retroarch";
+	const char *part[3] = { port_cfg, fixed_cfg, ra_cfg };
+	size_t plen[3] = { port_cfg_len, fixed_cfg_len, ra_cfg_len };
+	size_t total = 0, o = 0;
+	char path[PATH_MAX], *buf;
+	int i;
+
+	for (i = 0; i < 3; i++)
+		total += plen[i] + 1;
+	buf = malloc(total);
+	if (!buf)
+		fail("make the RetroArch restart config");
+	for (i = 0; i < 3; i++) {
+		memcpy(buf + o, part[i], plen[i]);
+		o += plen[i];
+		if (plen[i] && part[i][plen[i] - 1] != '\n')
+			buf[o++] = '\n';
+	}
+	/* root's 0755 folders in the box's /run: the port reads, never
+	 * writes (its group may add files only to /run itself) */
+	snprintf(path, sizeof(path), SB_RUN "/%s", XDG_NAME);
+	if ((mkdir(path, 0755) && errno != EEXIST) || chmod(path, 0755))
+		fail("make %s", path);
+	snprintf(path, sizeof(path), SB_RUN "/%s", sub);
+	if ((mkdir(path, 0755) && errno != EEXIST) || chmod(path, 0755))
+		fail("make %s", path);
+	put_run_file(XDG_NAME "/retroarch/retroarch.cfg", buf, o);
+	free(buf);
 }
 
 struct bind {
@@ -1395,6 +1452,11 @@ static void build_port_env(char **envp)
 	envp[n++] = env_pid;
 	envp[n++] = env_pdir;
 	envp[n++] = env_sdir;
+	/* a restarted RetroArch's default config: in the box's /run, built
+	 * from the filtered config (put_restart_config()) - never in the
+	 * port's own save folder, where its code could read it for good */
+	if (req.port == PORT_LIBRETRO)
+		envp[n++] = "XDG_CONFIG_HOME=" SB_RUN "/" XDG_NAME;
 	if (req.port == PORT_NATIVE) {
 		/* TreeFrogUI's driver interface, preloaded so that the
 		 * buttons' shared word exists before the port's main(); SDL
@@ -2808,10 +2870,11 @@ int main(int argc, char **argv)
 		 * configs below) its own */
 		char opts[64];
 
-		snprintf(opts, sizeof(opts), "mode=1775,gid=%d,size=2m", APP_GID);
+		snprintf(opts, sizeof(opts), "mode=1775,gid=%d,size=4m", APP_GID);
 		cover(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC, opts);
 		put_run_file(RA_CFG_NAME, ra_cfg, ra_cfg_len);
 		put_run_file(PORT_CFG_NAME, port_cfg, port_cfg_len);
+		put_restart_config();
 	} else {
 		cover(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=64k");
 	}

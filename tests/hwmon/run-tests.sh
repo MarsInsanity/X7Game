@@ -73,6 +73,10 @@ sed \
 	-e "s|^#define BATTLOG_SAVED_TMP[[:space:]].*|#define BATTLOG_SAVED_TMP \"$T/battlog.tmp\"|" \
 	-e "s|^#define BATTLOG_SAVED[[:space:]].*|#define BATTLOG_SAVED \"$T/battlog\"|" \
 	-e "s|^#define EMU_APP[[:space:]].*|#define EMU_APP \"$T/x7-emu.app\"|" \
+	-e "s|^#define POWER_RESUME[[:space:]].*|#define POWER_RESUME \"$T/x7-power-resume\"|" \
+	-e "s|^#define POSITION_BIN[[:space:]].*|#define POSITION_BIN \"$T/x7-position\"|" \
+	-e "s|^#define POSITION_WAIT[[:space:]].*|#define POSITION_WAIT 1|" \
+	-e "s|^#define POWER_OFF_WATCH[[:space:]].*|#define POWER_OFF_WATCH 2|" \
 	-e "s|\"/sbin/poweroff\"|POWERED_OFF|" \
 	-e "s|ioctl(in->fd, EVIOCGRAB, |test_grab(in->fd, |g" \
 	-e "s|ioctl(in->fd, EVIOCGKEY(|test_getkey(in->fd, EVIOCGKEY(|g" \
@@ -105,9 +109,41 @@ grep -q "test-only" "$WORK/x7-hwmon-test.c" || {
 
 cat > "$T/poweroff.sh" <<EOF
 #!/bin/sh
+echo off >> "$T/order.log"
 echo off > "$T/powered_off"
 EOF
 chmod +x "$T/poweroff.sh"
+
+# the stand-in x7-position: says what it was run with, in order with the
+# power-off above; with position-hang it never finishes (the bounded wait
+# must kill it), and with position-game-pid it says whether that game runs
+# again (a game paused in standby must be continued before it can save)
+cat > "$T/x7-position" <<EOF
+#!/bin/sh
+echo "pos \$*" >> "$T/order.log"
+if [ -e "$T/position-bl" ]; then
+	echo "bl \$(cat "$T/backlight")" >> "$T/order.log"
+fi
+if [ -e "$T/position-hang" ]; then
+	echo \$\$ > "$T/position.pid"
+	exec sleep 60
+fi
+if [ -e "$T/position-game-pid" ]; then
+	pid=\$(cat "$T/position-game-pid")
+	i=0
+	while [ \$i -lt 100 ] && grep -q '^State:.*T' /proc/\$pid/status 2>/dev/null; do
+		sleep 0.02
+		i=\$((i + 1))
+	done
+	if grep -q '^State:.*T' /proc/\$pid/status 2>/dev/null; then
+		echo stopped >> "$T/order.log"
+	else
+		echo running >> "$T/order.log"
+	fi
+fi
+exit 0
+EOF
+chmod +x "$T/x7-position"
 
 
 cp "$HERE/harness.c" "$WORK/harness.c"
@@ -146,9 +182,90 @@ else
 	rc=1
 fi
 
+# --- x7-position: the real source, its paths and its screen from the
+# X7P_* test overrides; the test runs it against a fake frame buffer, a
+# fake scale attribute and a fake emulator command FIFO (X7_POSITION_SRC:
+# another copy, as X7_HWMON_SRC) -------------------------------------------
+POSITION=${X7_POSITION_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-position.c}
+echo "== x7-position =="
+mkdir -p "$WORK/position"
+# the tests build it with -DX7P_TEST (the X7P_* overrides); the release
+# binary has none, and ignores them (checked below)
+if "${HOSTCC[@]}" -DX7P_TEST -o "$WORK/x7-position" "$POSITION"; then
+	if "${HOSTCC[@]}" -o "$WORK/position_test" "$HERE/position_test.c"; then
+		run_checked "$WORK/position_test.log" "$WORK/position_test" \
+			"$WORK/x7-position" "$WORK/position" || rc=1
+	else
+		echo "x7-position test build FAILED"
+		rc=1
+	fi
+else
+	echo "x7-position build FAILED"
+	rc=1
+fi
+
+# --- the release x7-position (no -DX7P_TEST) must not honour the X7P_*
+# overrides: pointed at a fake game and a fake data folder by the
+# environment, it finds no game (the real /run is not there) and clear
+# leaves the planted record alone (it works on /share, not on X7P_DATA)
+echo "== x7-position: the release build ignores the test overrides =="
+REL=$WORK/position-release
+mkdir -p "$REL/data/system/positions" "$REL/saves"
+if "${HOSTCC[@]}" -o "$WORK/x7-position-rel" "$POSITION"; then
+	printf 'emu=retroarch\nstate=%s/Game.state%%d\n' "$REL/saves" > "$REL/emu.info"
+	: > "$REL/data/system/positions/planted.pos"
+	key=$(printf 'main\nroms\nGame' | python3 -c '
+import sys
+h = 0xcbf29ce484222325
+for b in sys.stdin.buffer.read():
+    h = ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff
+print("%016x" % h)')
+	: > "$REL/data/system/positions/$key.pos"
+	mkfifo "$REL/emu.cmd"
+	export X7P_DATA=$REL/data X7P_FB=$REL/fb X7P_EMU_INFO=$REL/emu.info \
+		X7P_EMU_CMD=$REL/emu.cmd X7P_SCALE=$REL/scale
+	if [ -e /run/x7-emu.info ]; then
+		echo "skipped (a real /run/x7-emu.info exists on this machine)"
+	else
+		"$WORK/x7-position-rel" save roms Game > "$REL/out" 2>&1
+		st=$?
+		if [ $st -eq 1 ] && ! grep -q 'saved' "$REL/out" &&
+		   [ -z "$(ls "$REL/data/system/positions" | grep -v -e planted.pos -e "$key.pos")" ]; then
+			echo "release save ignores X7P_*: ok"
+		else
+			echo "FAIL: the release x7-position honoured the test overrides (exit $st)"
+			rc=1
+		fi
+		"$WORK/x7-position-rel" clear roms Game
+		if [ -e "$REL/data/system/positions/$key.pos" ]; then
+			echo "release clear ignores X7P_DATA: ok"
+		else
+			echo "FAIL: the release x7-position clear worked on X7P_DATA"
+			rc=1
+		fi
+	fi
+	unset X7P_DATA X7P_FB X7P_EMU_INFO X7P_EMU_CMD X7P_SCALE
+else
+	echo "x7-position release build FAILED"
+	rc=1
+fi
+
+# the position step of the power-off is bounded under 5 s in the real
+# source (the tests above shorten POSITION_WAIT to 1)
+echo "== x7-hwmon: the position step's bound =="
+wait_s=$(sed -n 's/^#define POSITION_WAIT[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$SRC")
+wait_ms=$(sed -n 's/^#define POSITION_WAIT_MS[[:space:]]*"\([0-9][0-9]*\)".*/\1/p' "$SRC")
+if [ -n "$wait_s" ] && [ -n "$wait_ms" ] && [ "$wait_s" -lt 5 ] &&
+   [ "$wait_ms" -lt $((wait_s * 1000)) ]; then
+	echo "POSITION_WAIT ${wait_s} s, x7-position told ${wait_ms} ms: ok"
+else
+	echo "FAIL: POSITION_WAIT='$wait_s' POSITION_WAIT_MS='$wait_ms' (want < 5 s, and the ms below it)"
+	rc=1
+fi
+
 echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
 if have_mips; then
-	for f in "$SRC" "$PADD"; do
+	for f in "$SRC" "$PADD" "$POSITION"; do
 		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -c "$f" \
 			-o "$WORK/mips.o"; then
 			echo "clean: ${f##*/}"

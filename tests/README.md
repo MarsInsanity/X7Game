@@ -112,7 +112,13 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   about the x, y, z and a skewed axis, points on the axis staying put, a
   hinge packed by `mkmodels.py` read back by `scene.c` as its JSON gave
   it, and a copy of `hinge_xf()` with the axis's x and y swapped failing
-  it), `regress.sh` (the five scripted scenario runs
+  it), the Game Switcher's picture frame (`frame3d.sh`, also alone:
+  `framecheck.py` holds `assets/models/switcher/frame.*` to the models'
+  conventions at 4:3, 1:2, 2:1 and 16:9, closed and wound outwards, and to
+  its generator; `frame3dtest.c` loads the packed `.x7p` through
+  `frame3d.c`, refuses damaged copies, checks the stretch, the projection
+  and the picture drawn in its opening, and a stretch that moves every
+  corner right must fail it), `regress.sh` (the five scripted scenario runs
   plus the filesystem and pixel checks), then the page scenarios
   (`scenarios.sh`, `scenarios2.sh`): navigation, search, the apps tab,
   settings pages, the display contract, the clock, the reset, the
@@ -184,6 +190,30 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   the old swapped-axes rule fails it), then the Ports system with four box arts:
   fitted or not as the log says, and on the Game page a square art has
   bars above it. Snapshots `LF-*`.
+- `fix5_system.sh` — the Game Switcher and Resume after power off switches
+  of Settings > System (docs/GAME-SWITCHER.md), sourced by `pages.sh` or run
+  alone: both rows there, A writing `game_switcher` / `power_resume` at
+  once, a saved 0 shown as off (A writes 1 back), and Reset all settings
+  taking both away so they come back on.
+- `switcher.sh` — the Game Switcher's UI (docs/GAME-SWITCHER.md), sourced
+  by `pages.sh` or run alone: `positionstest.c` (positions.c: the FNV-1a 64
+  key of profile, folder and entry, the strict record - control
+  characters, a signed saved= -, the current profile only, newest first,
+  the 12 newest of 14, the boot marker taken once - with a NUL inside, of
+  the other profile -, the clear, no link or FIFO followed); FN held on
+  Home (`+FN` .. `-FN`) opens it, a tap, FN with another button (also in
+  the same frame), FN + VOL (the brightness pill) or the hold under the
+  X7DATA repair question do not; the newest focused, Left/Right (mirrored
+  in Arabic), B, L1/R1/X/START going nowhere; A: the cartridge drawn out of
+  the picture, the pick line, then the game started at slot 99; a game
+  gone from the card says so, a refused one its own reason; the setting
+  off; child mode skipping a blocked game; 14 positions open 12, only the
+  frames on the screen drawn; three picture aspects, each frame drawn at
+  its picture's aspect; the flat frame without the model; Reduce motion
+  Max drawing nothing again while still; a corrupt record or picture (also
+  one short or long for its size) skipped. Snapshots `SW-*`.
+- `switcher_accept.sh` — the same features checked from the spec alone
+  (A0-A7; not run by `pages.sh`).
 - `smoke.sh`, `p2.sh` — quick subsets (a few snapshots; phase 2 alone).
 
 The checkers (`pgcheck.py`, `pgcheck2.py`, `pxcheck.py`) are stdlib-only

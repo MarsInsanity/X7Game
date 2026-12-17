@@ -105,7 +105,7 @@ Best: %d	Record: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	I file BIOS sono i programmi di avvio delle console stesse. Alcuni emulatori ne hanno bisogno per eseguire i giochi di quei sistemi, quindi rimuoverli può impedire a quei giochi di avviarsi. Si trovano in X7DATA/bios.
 Black	Nero
-Block	Blocco
+Block	Blocca
 Block selected	Blocca i selezionati
 Blocked apps	App bloccate
 Blocked games	Giochi bloccati
@@ -518,7 +518,7 @@ Saves deleted: %s freed	Salvataggi eliminati: %s liberati
 Saves of no game	Salvataggi senza gioco
 Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Salvataggi senza gioco: per ID del disco, di giochi eliminati, file direttamente in saves/
 Saves: %u (%s)   Save states: %u (%s)	Salvataggi: %u (%s)   Stati salvati: %u (%s)
-SCAN AGAIN	SCANSIONA DI NUOVO
+SCAN AGAIN	RISCANSIONA
 Scanning for games...	Scansione dei giochi...
 Score: %d   Best: %d	Punti: %d   Record: %d
 Screen brightness	Luminosità dello schermo
@@ -745,3 +745,12 @@ Use the buttons	Usa i pulsanti
 Videos	Video
 Your games	I tuoi giochi
 App Info	Info app
+Game Switcher	Cambio giochi
+Resume after power off	Riprendi dopo lo spegnimento
+Hold FN on Home; hold FN 3 s in a game to save and switch	Tieni premuto FN su Home; tieni premuto FN per 3 s in un gioco per salvare e cambiare
+POWER in a game saves your place; the next start goes back to it	POWER in un gioco salva la tua posizione; la prossima partenza torna a essa
+RESUME	RIPRENDI
+This game is no longer on the card	Questo gioco non è più sulla scheda
+%d days ago	1 giorno fa | %d giorni fa
+%d minutes ago	1 minuto fa | %d minuti fa
+%d hours ago	1 ora fa | %d ore fa

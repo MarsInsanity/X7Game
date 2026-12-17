@@ -218,25 +218,41 @@ int appsize_step(const char *id, struct appsize *s, int budget_ms)
 
 /* ------------------------------------------------------------ the removal */
 
-/* The removal has no entry or depth cap of the size walk's kind: those are
- * for a Settings list that must not stall a frame, and a cap here left an
- * app of more than 5000 files (or 16 folders deep) half removed - broken,
- * still listed, "Could not uninstall". What bounds it is the path buffer
- * (a name that makes a path of PATH_MAX_LOCAL or more is left and counted
- * in rc), which also bounds the recursion to a few hundred folders. */
+/* The removal's caps are not the size walk's: those are for a Settings list
+ * that must not stall a frame, and a cap of theirs here left an app of more
+ * than 5000 files (or 16 folders deep) half removed - broken, still listed,
+ * "Could not uninstall". These are high enough for any real app, and a tree
+ * past one is a failure said as one (-1: the caller keeps the tile and says
+ * "Could not uninstall"), never a half removal called a success. The depth
+ * cap also bounds what the recursion holds: each level keeps a DIR open
+ * (~32 KB and a descriptor), so a pathologically deep folder would otherwise
+ * take megabytes and hundreds of descriptors; the path buffer bounds it too,
+ * but only to a few hundred levels. The entry cap bounds a running app that
+ * keeps creating files while Clear data walks it. RM_MAX_ENTRIES is for a
+ * test to build small (200 000 files is not a unit test). */
+#define RM_MAX_DEPTH	64
+#ifndef RM_MAX_ENTRIES
+#define RM_MAX_ENTRIES	200000
+#endif
+
 struct rm_state {
 	unsigned long long freed;
+	unsigned long n;
 	dev_t dev;
 	int rc;
 };
 
-static void rm_walk(struct rm_state *r, const char *abs)
+static void rm_walk(struct rm_state *r, const char *abs, int depth)
 {
 	char child[PATH_MAX_LOCAL];
 	struct dirent *de;
 	struct stat st;
 	DIR *d;
 
+	if (depth > RM_MAX_DEPTH) {
+		r->rc = -1;
+		return;
+	}
 	d = opendir(abs);
 	if (!d) {
 		r->rc = -1;
@@ -245,6 +261,10 @@ static void rm_walk(struct rm_state *r, const char *abs)
 	while ((de = readdir(d))) {
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
+		if (++r->n > RM_MAX_ENTRIES) {
+			r->rc = -1;
+			break;
+		}
 		/* i18n: no - paths */
 		if (snprintf(child, sizeof(child), "%s/%s", abs,
 			     de->d_name) >= (int)sizeof(child)) {
@@ -258,7 +278,7 @@ static void rm_walk(struct rm_state *r, const char *abs)
 		    S_ISBLK(st.st_mode))
 			continue;
 		if (S_ISDIR(st.st_mode)) {
-			rm_walk(r, child);
+			rm_walk(r, child, depth + 1);
 			/* empty now, or it still holds a link: leave it */
 			rmdir(child);
 		} else if (S_ISREG(st.st_mode)) {
@@ -296,7 +316,7 @@ int rm_tree(const char *path, unsigned long long *freed)
 	    lstat(parent_path, &parent) || parent.st_dev != st.st_dev)
 		return -1;
 	r.dev = st.st_dev;
-	rm_walk(&r, path);
+	rm_walk(&r, path, 0);
 	/* ignore this: a link left inside keeps the folder (what Clear data
 	 * wants), and the caller makes it again either way */
 	rmdir(path);

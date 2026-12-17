@@ -1,0 +1,20 @@
+{
+  "type": "stretch",
+  "model": "frame.obj",
+  "view": [0, 0],
+  "opening": {
+    "width": 12.0,
+    "height": 9.0,
+    "corners": [
+      [-6.0, -4.5],
+      [6.0, -4.5],
+      [6.0, 4.5],
+      [-6.0, 4.5]
+    ]
+  },
+  "picture_z": 0.0,
+  "front_z": 1.65,
+  "back_z": -0.2,
+  "aspect": [0.5, 2.0],
+  "stretch": "corners"
+}

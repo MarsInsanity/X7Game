@@ -143,7 +143,7 @@ tableprofile)
 retroarch)
 	# (PWD: the stand-in for RetroArch is a shell script, which exports it
 	# before it starts this; the box itself never sets it)
-	is "environment" "$(envl | sed 's/PWD=[^ ]* //')" "HOME=$SD LANG=pt_BR.UTF-8 PATH=/usr/bin:/bin TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_DIR=$PD X7_PORT_ID=$X7_PORT_ID X7_SAVE_DIR=$SD "
+	is "environment" "$(envl | sed 's/PWD=[^ ]* //')" "HOME=$SD LANG=pt_BR.UTF-8 PATH=/usr/bin:/bin TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_DIR=$PD X7_PORT_ID=$X7_PORT_ID X7_SAVE_DIR=$SD XDG_CONFIG_HOME=$run/x7-xdg "
 	echo "R ra-args $*"
 	layout "roms "
 	[ -e "$T/probe-private" ] && private_checks
@@ -155,6 +155,20 @@ retroarch)
 	# the user's secrets (the cfg of the test has some) are not in the copy
 	is "no secret in the config copy" "$(grep -ciE '^[[:space:]]*(cheevos_(username|password|token)|netplay_(spectate_)?password|webdav_(username|password)|kiosk_mode_password|(youtube|twitch|facebook)_stream_key|ai_service_url)[[:space:]]*=' "$run/x7-ra.cfg")" 0
 	is "the other lines of it are all there" "$(grep -c -e '^audio_latency' -e '^input_player1_a_btn' "$run/x7-ra.cfg")" 2
+	# the restarted RetroArch's default config (XDG_CONFIG_HOME): readable,
+	# the port's values first, then the fixed config, then the user's with
+	# no secret - and neither written nor replaced by the port
+	x=$run/x7-xdg/retroarch/retroarch.cfg
+	t "the restart config is readable" test -r "$x"
+	is "its first line is the port's config" "$(head -n 1 "$x")" "$(head -n 1 "$T/run-port-cfg")"
+	is "the fixed config is in it" "$(grep -c '^# fixed$' "$x")" 1
+	is "the user's lines are in it" "$(grep -c -e '^audio_latency' -e '^input_player1_a_btn' "$x")" 2
+	is "no secret in the restart config" "$(grep -ciE '^[[:space:]]*(cheevos_(username|password|token)|netplay_(spectate_)?password|webdav_(username|password)|kiosk_mode_password|(youtube|twitch|facebook)_stream_key|ai_service_url)[[:space:]]*=' "$x")" 0
+	is "...nor the other spellings" "$(grep -ciE 'some_future_api_token|hunter2' "$x")" 0
+	n "change the restart config" sh -c 'echo x >> "$1"' - "$x"
+	n "replace the restart config" sh -c 'echo x > "$1/mine" && mv -f "$1/mine" "$1/retroarch.cfg"' - "$run/x7-xdg/retroarch"
+	n "make a file in the restart config's folder" touch "$run/x7-xdg/retroarch/x"
+	n "remove the restart config's folder" rmdir "$run/x7-xdg/retroarch"
 	t "write a file of its own in /run" touch "$run/x7-emu.test"
 	# what RetroArch writes for the in-game menu, the honest lines and
 	# some that must not reach the frontend

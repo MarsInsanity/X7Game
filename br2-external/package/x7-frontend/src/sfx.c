@@ -997,12 +997,17 @@ static void *player(void *arg)
 	}
 	if (fd >= 0)
 		stretch_end(since, cpu0, xruns);	/* sfx_release() closes */
-	pthread_mutex_unlock(&mu);
-	/* it is out of the loop: whatever it was in, it is done now */
+	/* it is out of the loop: whatever it was in, it is done now - said
+	 * before mu goes. card_start() takes mu and then reads thread_done:
+	 * released first, a refill in between would see done == 0 with
+	 * thread_on still 1, queue its sound to this thread that is leaving,
+	 * and neither reap it nor start another (the sound lost until the
+	 * next one). Ordered mu then done_mu, as card_start() takes them */
 	pthread_mutex_lock(&done_mu);
 	thread_done = 1;
 	pthread_cond_broadcast(&done_cv);
 	pthread_mutex_unlock(&done_mu);
+	pthread_mutex_unlock(&mu);
 	return NULL;
 }
 

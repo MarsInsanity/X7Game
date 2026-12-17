@@ -109,7 +109,7 @@ Best: %d	Рекорд: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Файли BIOS - це стартові програми самих консолей. Деяким емуляторам вони потрібні, щоб запускати ігри цих систем, тому їхнє видалення може завадити запуску таких ігор. Вони в X7DATA/bios.
 Black	Чорний
-Block	Блок
+Block	Заблокувати
 Block selected	Заблокувати вибране
 Blocked apps	Заблоковані програми
 Blocked games	Заблоковані ігри
@@ -745,3 +745,12 @@ Use the buttons	Використовуйте кнопки
 Videos	Відео
 Your games	Ваші ігри
 App Info	Про застосунок
+Game Switcher	Перемикач ігор
+Resume after power off	Продовжити після вимкнення
+Hold FN on Home; hold FN 3 s in a game to save and switch	Утримуйте FN у «Головній»; утримуйте FN 3 с у грі, щоб зберегти та переключити
+POWER in a game saves your place; the next start goes back to it	POWER у грі зберігає ваше місце; наступний запуск повертається до нього
+RESUME	ПРОДОВЖИТИ
+This game is no longer on the card	Ця гра більше не на картці
+%d days ago	%d день тому | %d дні тому | %d днів тому
+%d minutes ago	%d хвилина тому | %d хвилини тому | %d хвилин тому
+%d hours ago	%d година тому | %d години тому | %d годин тому

@@ -6,8 +6,10 @@
  *
  * The virtual pad sends the D-pad only as ABS_HAT0X/ABS_HAT0Y, the raw
  * devices send BTN_DPAD_*: handle() takes both. key_of() maps
- * only the main pad's keys, so BTN_MODE (FN) and the volume/power keys
- * are ignored (x7-hwmon handles those).
+ * only the main pad's keys; the volume/power keys are ignored (x7-hwmon
+ * handles those). BTN_MODE (FN) is no K_* key either: handle() only
+ * follows whether it is held (input_fn_held(), the Game Switcher's hold
+ * on Home; x7-hwmon has FN + VOL for the brightness).
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -49,6 +51,7 @@ static void press_note(long long mono_ms)
 
 static int in_fd[MAX_IN], nin;
 static int held[K_COUNT];
+static int fn_held;		/* FN (BTN_MODE) is down */
 static int hat_x, hat_y;
 static int queue[16], qhead, qtail;
 static int rep_key = -1;
@@ -95,6 +98,7 @@ static void close_inputs(void)
 	while (nin > 0)
 		close(in_fd[--nin]);
 	memset(held, 0, sizeof(held));
+	fn_held = 0;
 	hat_x = hat_y = 0;
 	qhead = qtail = 0;
 	rep_key = -1;
@@ -104,6 +108,7 @@ static void close_inputs(void)
 void input_release_all(void)
 {
 	memset(held, 0, sizeof(held));
+	fn_held = 0;
 	hat_x = hat_y = 0;
 	qhead = qtail = 0;
 	rep_key = -1;
@@ -220,6 +225,15 @@ static int key_of(unsigned int code)
 
 static void handle(const struct input_event *ev)
 {
+	if (ev->type == EV_KEY && ev->code == BTN_MODE) {
+		/* FN: no K_* key, only the hold (input_fn_held). An
+		 * autorepeat (value 2: a raw key device may send them; x7-padd
+		 * sets no EV_REP) says nothing new, and must not arm the hold
+		 * again after input_release_all() let it go */
+		if (ev->value != 2)
+			fn_held = ev->value != 0;
+		return;
+	}
 	if (ev->type == EV_KEY && ev->value != 2) {
 		key_change(key_of(ev->code), ev->value != 0);
 	} else if (ev->type == EV_ABS && ev->code == ABS_HAT0X) {
@@ -419,6 +433,11 @@ int input_poll(int timeout_ms)
 	return get_key(timeout_ms);
 }
 
+int input_fn_held(void)
+{
+	return fn_held;
+}
+
 /* ---------------------------------------------------- while a game runs */
 
 #define TAP_MS		700	/* held longer, FN is not a tap */
@@ -599,6 +618,7 @@ void watch_open(void)
 	pad_busy = 0;
 	watch_lost = 0;
 	fn_down = 0;
+	fn_held = 0;
 	tapped = 0;
 	reset_keys();
 }
@@ -608,6 +628,7 @@ void watch_close(void)
 	watch_shut();
 	watch_grabbed = 0;
 	pad_busy = 0;
+	fn_held = 0;
 }
 
 int watch_fds(struct pollfd *fds, int max)
@@ -841,19 +862,22 @@ int watch_wait_ms(void)
  * waits that long in 16 ms steps (the virtual clock of main.c advances
  * 16 ms per iteration too), s<name> snapshots, q quits. +<key> presses a
  * key and holds it (a movement key then repeats as on the console: after
- * 300 ms, every 90 ms), -<key> lets it go.
+ * 300 ms, every 90 ms), -<key> lets it go. +FN and -FN hold and let go FN
+ * (no K_* key: the Game Switcher's hold on Home watches it).
  */
 #define SCRIPT_MAX	512
 static char *script[SCRIPT_MAX];
 static int nscript, sidx;
 static int wait_left, done, script_ready;
 static int rep_key = -1, rep_left;	/* the key held, and its repeat */
+static int script_fn;			/* FN held: +FN .. -FN */
 
 void input_release_all(void)
 {
 	if (rep_key >= 0)
 		fprintf(stderr, "x7fe: input released (held %d)\n", rep_key);
 	rep_key = -1;
+	script_fn = 0;
 }
 
 /* the held key's repeat this iteration, or -1 */
@@ -1010,8 +1034,15 @@ static int script_poll(void)
 			continue;
 		}
 		if (t[0] == '+' || t[0] == '-') {
-			int k = script_key(t + 1);
+			int k;
 
+			/* FN is held, not pressed: no K_* key, the
+			 * switcher's hold watches it (input_fn_held) */
+			if (!strcmp(t + 1, "FN")) {
+				script_fn = t[0] == '+';
+				continue;
+			}
+			k = script_key(t + 1);
 			if (k < 0)
 				continue;
 			if (t[0] == '-') {
@@ -1090,6 +1121,11 @@ int input_poll(int timeout_ms)
 {
 	(void)timeout_ms;
 	return script_poll();
+}
+
+int input_fn_held(void)
+{
+	return script_fn;
 }
 
 int script_done(void)

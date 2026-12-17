@@ -316,6 +316,32 @@ int main(void)
 		   "fresh writer (quit cleared, the new thread not done)");
 	}
 
+	/* 5: the writer marks itself done before it lets go of mu (the
+	 * window card_start() could take mu in: done == 0 with thread_on
+	 * still 1, so it neither reaped the thread nor started another and
+	 * the sound queued to a thread that was leaving). Hold done_mu so
+	 * the writer can only be waiting on it, ask it to stop, and look at
+	 * mu: still held (the fix) or already let go (the old order) */
+	{
+		int got;
+
+		pthread_mutex_lock(&mu);
+		pthread_mutex_lock(&done_mu);
+		quit = 1;
+		pthread_cond_signal(&cv);
+		pthread_mutex_unlock(&mu);
+		usleep(300000);		/* out of the loop, waiting on done_mu
+					   (a write waits 100 ms at most) */
+		got = pthread_mutex_trylock(&mu) == 0;
+		if (got)
+			pthread_mutex_unlock(&mu);
+		pthread_mutex_unlock(&done_mu);
+		pthread_join(thread, NULL);
+		thread_on = 0;
+		ck(!got, "the writer is done before mu goes: no sound is "
+		   "queued to a thread about to exit");
+	}
+
 	close(p[0]);
 	close(p[1]);
 	printf("sfxtest: %s\n", fails ? "FAIL" : "PASS");

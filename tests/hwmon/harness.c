@@ -190,6 +190,12 @@ static void clean_files(void)
 	unlink(BATTLOG_RUN);
 	unlink(BATTLOG_SAVED);
 	unlink(EMU_APP);
+	unlink(POWER_RESUME);
+	unlink(TROOT "/order.log");
+	unlink(TROOT "/position-hang");
+	unlink(TROOT "/position.pid");
+	unlink(TROOT "/position-game-pid");
+	unlink(TROOT "/position-bl");
 	if (system("rm -rf '" PROC_DIR "'"))
 		printf("could not clear the fake proc\n");
 	write_text(CONF, "");
@@ -3703,6 +3709,276 @@ static void test_power_off_no_save(void)
 	unlink(BATTLOG_SAVED);
 }
 
+/* POWER with power_resume: /run/x7-power-resume (folder, entry) makes the
+ * monitor save the position before the power-off; a stuck save is killed
+ * after POSITION_WAIT, a damaged file is ignored, and a game paused in
+ * standby runs again before the save. The stand-in x7-position appends
+ * what it was run with to order.log, as the stand-in poweroff does. */
+static void test_power_position(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch";
+	char text[64], longline[400];
+	pid_t game;
+	double t0, took;
+
+	/* without the file: exactly as before */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(file_eq(TROOT "/order.log", "off"));
+
+	/* with it: the position first, then the power-off */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(file_eq(TROOT "/order.log", "pos save --profile main --wait-ms 3000 RPG Game.cue --boot\noff"));
+
+	/* a file written on a PC: the CR of CRLF is not part of the entry */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "RPG\r\nGame.cue\r\nchild\r\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log", "pos save --profile child --wait-ms 3000 RPG Game.cue --boot\noff"));
+
+	/* damaged: an empty folder, a control character, an over-long line */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "\nGame.cue\nmain\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log", "off"));
+	CHECK(access(MARKER, F_OK) == 0);
+
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "RPG\nGa\001me\nmain\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log", "off"));
+
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	memset(longline, 'a', sizeof(longline) - 2);
+	longline[sizeof(longline) - 2] = '\n';
+	longline[sizeof(longline) - 1] = 0;
+	write_text(POWER_RESUME, longline);
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log", "off"));
+
+	/* a save that never finishes does not hold the console on: killed
+	 * after the bound, and the power-off still happens */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(TROOT "/position-hang", "");
+	write_text(POWER_RESUME, "A\nB\nmain\n");
+	t0 = uptime();
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	took = uptime() - t0;
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(took >= POSITION_WAIT - 0.1);
+	CHECK(took < POSITION_WAIT + 5);
+	if (!read_file(TROOT "/position.pid", text, sizeof(text))) {
+		game = (pid_t)atoi(text);
+
+		CHECK(game <= 0 || kill(game, 0) != 0);	/* it was killed */
+	}
+	unlink(TROOT "/position-hang");
+
+	/* a game paused in standby is run again before it is asked to save:
+	 * a stopped process would never read the command */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	game = spawn(0, NULL);
+	fake_proc(game, "retroarch", 'S', cmd, sizeof(cmd));
+	CHECK(standby_enter(10.0, "test") == 0);
+	CHECK(wait_stopped(game, 1));
+	snprintf(text, sizeof(text), "%d", (int)game);
+	write_text(TROOT "/position-game-pid", text);
+	write_text(POWER_RESUME, "S\nRPG.cue\nmain\n");
+	power_off("test");
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log",
+		      "pos save --profile main --wait-ms 3000 S RPG.cue --boot\nrunning\noff"));
+	reap(game, 0);
+}
+
+/* POWER must never cost the game's own save: what the position step skips,
+ * and what it does to the screen */
+static void test_power_position_safety(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch";
+	int i;
+
+	/* a missing or unknown profile line: no save (the 2-line file of an
+	 * older frontend, and a profile this does not know) */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "RPG\nGame.cue\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log", "off"));
+
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "RPG\nGame.cue\nother\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log", "off"));
+
+	/* the game is stopped by someone else (the FN menu holds it): not
+	 * saved, not waited for, and the screen is not darkened for it */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	fake_proc(4343, "retroarch", 'T', cmd, sizeof(cmd));
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log", "off"));
+	CHECK(file_eq(BACKLIGHT, "200"));
+
+	/* ...a running one beside it is not that: it saves */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	fake_proc(4343, "retroarch", 'S', cmd, sizeof(cmd));
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log",
+		      "pos save --profile main --wait-ms 3000 RPG Game.cue --boot\noff"));
+
+	/* the screen is dark when the save starts (and stays dark after) */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(TROOT "/position-bl", "");
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	key(KEY_POWER, 1);
+	wait_powered_off();
+	CHECK(file_eq(TROOT "/order.log",
+		      "pos save --profile main --wait-ms 3000 RPG Game.cue --boot\nbl 0\noff"));
+	CHECK(file_eq(BACKLIGHT, "0"));
+	/* a button during the power-off does not light it again */
+	key(KEY_ENTER, 1);
+	CHECK(file_eq(BACKLIGHT, "0"));
+	unlink(TROOT "/position-bl");
+
+	/* the critical-battery power-off takes no position at all, and darkens
+	 * nothing it did not have to */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	bat_n = BAT_SAMPLES;
+	for (i = 0; i < BAT_SAMPLES; i++)
+		bat_samples[i] = 129;
+	battery_off_level = 130;
+	critical_last = uptime() - 1;
+	critical_tick();
+	critical_last = uptime() - 31;
+	critical_tick();
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+	CHECK(file_eq(TROOT "/order.log", "off"));
+
+	/* the whole step is bounded: run-tests.sh checks the real POSITION_WAIT
+	 * (here it is 1 s) and that x7-position is told less (the --wait-ms
+	 * in the order.log lines above); the hung one is killed at the bound */
+}
+
+/* the power-off that does not happen: /sbin/poweroff cannot be started, or
+ * init ignores it. Either way the console stays on, so the screen the
+ * POWER press made dark comes back and the next press works. */
+static void test_power_off_not_done(void)
+{
+	/* it cannot be started (not executable): dark for the save, then lit */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	CHECK(chmod(POWERED_OFF, 0644) == 0);
+	power_off("test");
+	CHECK(chmod(POWERED_OFF, 0755) == 0);
+	CHECK(access(MARKER, F_OK) != 0);
+	CHECK(!powering_off);
+	CHECK(file_eq(BACKLIGHT, "200"));
+	CHECK(file_eq(TROOT "/order.log", "pos save --profile main --wait-ms 3000 RPG Game.cue --boot"));
+	/* ...and the next try works */
+	power_off("test");
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+
+	/* init ignored it: after POWER_OFF_WATCH s the screen is back and the
+	 * power-off may be asked for again */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	power_off("test");
+	wait_powered_off();
+	CHECK(powering_off);
+	CHECK(file_eq(BACKLIGHT, "0"));
+	power_off_watch(uptime() + POWER_OFF_WATCH - 0.5);	/* not yet */
+	CHECK(powering_off && file_eq(BACKLIGHT, "0"));
+	power_off_watch(uptime() + POWER_OFF_WATCH + 0.5);
+	CHECK(!powering_off);
+	CHECK(file_eq(BACKLIGHT, "200"));
+	unlink(MARKER);
+	power_off("again");
+	wait_powered_off();
+	CHECK(file_eq(MARKER, "off"));
+}
+
 /* HW-8: the volume goes through the card's control, by name, at once and
  * from the card's own level; a refused write is seen */
 static void test_mixer_control(void)
@@ -4136,6 +4412,9 @@ int main(void)
 	test_stop_wakes_poll();
 	test_stop_order();
 	test_power_off_no_save();
+	test_power_position();
+	test_power_position_safety();
+	test_power_off_not_done();
 	test_mixer_control();
 	test_fn_console_keys_only();
 	test_app_pid_rule();

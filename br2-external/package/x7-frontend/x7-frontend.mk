@@ -78,6 +78,13 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/settings/; \
 		fi; \
 	done
+	# the Game Switcher's picture frame (frame3d.c)
+	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models/switcher
+	for f in $(@D)/models/switcher/*.x7p; do \
+		if [ -e "$$f" ]; then \
+			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/switcher/; \
+		fi; \
+	done
 endef
 
 # x7-thumb (the photo previews' decoder, installed by the Makefile's

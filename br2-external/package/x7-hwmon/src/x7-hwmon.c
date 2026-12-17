@@ -103,6 +103,23 @@
 #define EMU_CMD			"/run/x7-emu.cmd"	/* FIFO x7-launch made */
 #define OVERLAY_LINE_MAX	32	/* one X7_OSD line, well under PIPE_BUF */
 
+/* POWER with "power_resume" on: the frontend left the game's folder and
+ * entry here while the game runs, so it can be saved and come back */
+#define POWER_RESUME		"/run/x7-power-resume"
+#define POSITION_BIN		"/usr/libexec/x7-position"
+/* The whole position step is bounded well under the 7 s after which the
+ * hardware cuts the power by itself: x7-position is told to give up after
+ * POSITION_WAIT_MS, and is killed at POSITION_WAIT s whatever it does. The
+ * game's own save (its SIGTERM flush, after this) must still fit in what is
+ * left, so a slow or stuck position costs the player the position and
+ * nothing else. */
+#define POSITION_WAIT		4	/* s: the kill */
+#define POSITION_WAIT_MS	"3000"	/* x7-position's own wait for the state */
+/* A power-off that is still "under way" this long after it was started was
+ * ignored (init did not stop the system): the screen comes back and the
+ * next try may start, so the console never stays on and dark */
+#define POWER_OFF_WATCH		30	/* s */
+
 /* standby: what it pauses and how it puts things back */
 #define PROC_DIR		"/proc"
 #define APP_PID			"/run/x7-app.pid"	/* x7-launch: a user app runs */
@@ -352,8 +369,8 @@ static int write_atomic(const char *path, const char *tmp,
  * caller: this is the power-off, so with the failure hidden the console
  * would stay on and power_off() would never try again. The pipe is closed
  * by a successful exec (O_CLOEXEC), so a byte in it is the errno of a
- * failure. 0 = started. */
-static int run_detached(char *const argv[])
+ * failure. The child's pid, or -1. */
+static pid_t run_detached(char *const argv[])
 {
 	int pfd[2], err;
 	pid_t pid;
@@ -387,7 +404,7 @@ static int run_detached(char *const argv[])
 		errno = err;
 		return -1;
 	}
-	return 0;
+	return pid;
 }
 
 static void format_size(unsigned long long bytes, char *out, size_t len)
@@ -726,6 +743,8 @@ static int dim_visible = 1;	/* the last dim was at least DIM_SEEN darker */
 #define DIM_SEEN	4	/* a smaller step is not seen */
 static int fn_held;
 static volatile sig_atomic_t stopping;	/* SIGTERM from init: save and exit */
+static int powering_off;	/* power_off() has run: no light back, no second try */
+static double power_off_at;	/* when its /sbin/poweroff was started */
 
 static int standby;		/* screen off, game paused, waiting for a button */
 static double standby_since;	/* when it began (or the charger was pulled) */
@@ -1396,6 +1415,10 @@ static void brightness_step(int up)
  * back. The press itself still reaches the game: the devices are not grabbed. */
 static void activity_at(double now)
 {
+	/* the power-off is under way: a button then must not light the screen
+	 * the POWER press has made dark */
+	if (powering_off)
+		return;
 	if (standby) {
 		standby_wake(now, "input");
 		return;
@@ -1505,10 +1528,172 @@ static void backlight_tick(double now)
 
 /* ---------------------------------------------------------- power off */
 
-static int powering_off;
 static void standby_resume(void);
+static int proc_comm(pid_t pid, char *out, size_t len);
+static char proc_state(pid_t pid);
 
-static void power_off(const char *why)
+/* One line of /run/x7-power-resume as a folder or entry: not empty, no
+ * control character (it goes into a record and a command line), short
+ * enough for the frontend's buffers. */
+static int resume_line_ok(const char *s)
+{
+	size_t n = strlen(s);
+
+	if (!n || n > 255)
+		return 0;
+	for (; *s; s++)
+		if ((unsigned char)*s < 0x20 || *s == 0x7f)
+			return 0;
+	return 1;
+}
+
+/* The frontend's file while a game runs: the folder on line 1, the entry on
+ * line 2 and the profile (main or child) on line 3 (docs/GAME-SWITCHER.md).
+ * A damaged one - a missing or unknown profile too - is no reason to do
+ * anything: 0 = all read and usable. */
+static int power_resume_read(char *folder, size_t flen, char *entry, size_t elen,
+			     char *profile, size_t plen)
+{
+	char buf[1024], *line[3], *p, *end;
+	ssize_t n;
+	size_t len;
+	int fd, i;
+
+	fd = open(POWER_RESUME, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+	if (fd < 0)
+		return -1;
+	n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n <= 0)
+		return -1;
+	buf[n] = 0;
+	for (i = 0, p = buf; i < 3; i++) {
+		if (!p || !*p)
+			return -1;
+		end = strchr(p, '\n');
+		if (end)
+			*end = 0;
+		line[i] = p;
+		p = end ? end + 1 : NULL;
+	}
+	for (i = 0; i < 3; i++) {
+		char *out = i == 2 ? profile : i ? entry : folder;
+		size_t olen = i == 2 ? plen : i ? elen : flen;
+
+		len = strlen(line[i]);
+		while (len && line[i][len - 1] == '\r')	/* a file from a PC */
+			line[i][--len] = 0;
+		if (!resume_line_ok(line[i]) || len >= olen)
+			return -1;
+		memcpy(out, line[i], len + 1);
+	}
+	/* a profile this does not know is never guessed: the key would name a
+	 * state of the wrong profile's saves */
+	return strcmp(profile, "main") && strcmp(profile, "child") ? -1 : 0;
+}
+
+/* Is an emulator stopped by someone else? Standby's own stops were
+ * continued by now (standby_resume()), so a stopped one is the FN menu's:
+ * the frontend holds the game there, and it cannot answer a command - a
+ * wait for it would only burn the seconds the game's own save needs. */
+static int emu_stopped_elsewhere(void)
+{
+	char comm[16];
+	DIR *d = opendir(PROC_DIR);
+	struct dirent *e;
+	int stopped = 0;
+
+	if (!d)
+		return 0;
+	while (!stopped && (e = readdir(d))) {
+		pid_t pid;
+
+		if (e->d_name[0] < '0' || e->d_name[0] > '9')
+			continue;
+		pid = (pid_t)atoi(e->d_name);
+		if (proc_comm(pid, comm, sizeof(comm)) ||
+		    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all")))
+			continue;
+		stopped = proc_state(pid) == 'T';
+	}
+	closedir(d);
+	return stopped;
+}
+
+/* Wait for a child we started, at most s seconds. 1 = it finished, 0 = it
+ * was killed (or a stop signal came). SIGCHLD is ignored, so the kernel
+ * reaps the child itself and ECHILD is how waitpid says it is gone. */
+static int wait_child(pid_t pid, double s)
+{
+	double until = uptime() + s;
+	int i, r, status;
+
+	for (;;) {
+		r = waitpid(pid, &status, WNOHANG);
+		if (r == pid || (r < 0 && errno == ECHILD))
+			return 1;
+		if (stopping || uptime() >= until)
+			break;
+		usleep(50000);
+	}
+	kill(pid, SIGKILL);
+	for (i = 0; i < 40; i++) {	/* let it die: never a process left */
+		r = waitpid(pid, &status, WNOHANG);
+		if (r == pid || (r < 0 && errno == ECHILD))
+			break;
+		usleep(50000);
+	}
+	return 0;
+}
+
+/* POWER while a game runs: save its position and mark it for the next
+ * start, before the power-off ends the game. It must never cost the game's
+ * own save, which the power-off asks for next (SIGTERM) and which has to be
+ * done before the hardware cuts the power, 7 s into the hold:
+ *   - the screen goes dark first, so the press is seen to be taken and
+ *     nobody holds POWER on into that cut-off (the picture is read from the
+ *     frame buffer's memory, which the backlight does not touch);
+ *   - a game another program stopped (the FN menu) cannot answer, and a
+ *     state of it would be the menu's frame anyway: nothing is saved;
+ *   - the whole step is bounded by POSITION_WAIT s; a save that hangs is
+ *     killed and the console switches off anyway.
+ * Without the frontend's file (power_resume off, or no game) nothing
+ * happens at all. */
+static void position_save_for_power(void)
+{
+	char folder[256], entry[256], profile[16];
+	char *argv[] = { POSITION_BIN, "save", "--profile", profile,
+			 "--wait-ms", POSITION_WAIT_MS, folder, entry, "--boot",
+			 NULL };
+	pid_t pid;
+
+	if (!emu_running() ||
+	    power_resume_read(folder, sizeof(folder), entry, sizeof(entry),
+			      profile, sizeof(profile)))
+		return;
+	if (emu_stopped_elsewhere()) {
+		say(C_POWER, "The game is held by the menu: no position saved");
+		return;
+	}
+	if (bl_ready)
+		bl_write(0);
+	say(C_POWER, "Saving the game's position");
+	pid = run_detached(argv);
+	if (pid < 0) {
+		say(C_POWER, "Could not start %s: %s", POSITION_BIN, strerror(errno));
+		return;
+	}
+	if (wait_child(pid, POSITION_WAIT))
+		say(C_POWER, "The position is saved");
+	else
+		say(C_POWER, "Saving the position took too long: stopped it");
+}
+
+static void power_off_undo(void);
+
+/* save: the game's position first (position_save_for_power); not on the
+ * critical-battery power-off, which must not spend a second */
+static void power_off_with(const char *why, int save)
 {
 	char *argv[] = { "/sbin/poweroff", NULL };
 
@@ -1520,17 +1705,55 @@ static void power_off(const char *why)
 	 * pending. The screen stays dark and the sound off. */
 	if (standby)
 		standby_resume();
-	/* Nothing to the card here, not even a level or timer changed just
+	/* POWER with "power_resume": the frontend left the game to come back
+	 * to, so it is saved now, while it still runs - the power-off ends it
+	 * below. This is the only card write of the power-off: its own bound
+	 * keeps a stuck save from holding the console on. */
+	if (save)
+		position_save_for_power();
+	/* Nothing else to the card here, not even a level or timer changed just
 	 * before: init stops us after starting the power-off, and the
 	 * SIGTERM exit (monitor_stop) writes them then. A slow card must not
 	 * delay the POWER key or the low-battery cutoff. */
 	say(C_POWER, "%s: turning off. Goodbye!", why);
-	if (run_detached(argv)) {
+	if (run_detached(argv) < 0) {
 		int err = errno;
 
-		powering_off = 0;	/* let the next try work */
+		power_off_undo();
 		say(C_POWER, "Could not start %s: %s", argv[0], strerror(err));
+		return;
 	}
+	power_off_at = uptime();
+}
+
+/* The power-off was not carried out (it could not start, or init ignored
+ * it): the console stays on, so it must not stay dark, and the next try
+ * may go ahead. */
+static void power_off_undo(void)
+{
+	powering_off = 0;
+	power_off_at = 0;
+	idle_since = uptime();
+	if (bl_ready && !standby) {
+		dimmed = 0;
+		dimmed_at = 0;
+		bl_write(bl_level);
+	}
+}
+
+/* every 0.5 s: a power-off that init never acted on */
+static void power_off_watch(double now)
+{
+	if (!powering_off || power_off_at <= 0 ||
+	    now - power_off_at < POWER_OFF_WATCH)
+		return;
+	say(C_POWER, "The power-off did not happen within %d s: the screen is back", POWER_OFF_WATCH);
+	power_off_undo();
+}
+
+static void power_off(const char *why)
+{
+	power_off_with(why, 1);
 }
 
 /* ------------------------------------------------------------ standby */
@@ -2613,7 +2836,9 @@ static void critical_tick_at(double now)
 			critical_seconds += elapsed;
 		}
 		if (critical_seconds >= 30)
-			power_off("Battery critically low");
+			/* no position: the game's own save is all it can
+			 * afford, with the cells nearly empty */
+			power_off_with("Battery critically low", 0);
 	} else if (avg10 > (battery_off_level + 1) * 10L) {
 		critical_seconds = -1;		/* clearly above it again */
 	}
@@ -4355,6 +4580,7 @@ int main(int argc, char **argv)
 			dc_tick(0);
 			otg_tick(0);
 			cards_tick(0);
+			power_off_watch(now);
 			backlight_tick(now);
 			overlay_flush();	/* a line the FIFO refused before */
 			warn_flush();

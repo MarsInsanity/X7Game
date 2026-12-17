@@ -105,7 +105,7 @@ Best: %d	Recorde: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Os arquivos de BIOS são os programas de inicialização dos próprios consoles. Alguns emuladores precisam deles para rodar os jogos desses sistemas, então removê-los pode impedir que esses jogos iniciem. Eles ficam em X7DATA/bios.
 Black	Preto
-Block	Bloco
+Block	Bloquear
 Block selected	Bloquear selecionados
 Blocked apps	Aplicativos bloqueados
 Blocked games	Jogos bloqueados
@@ -518,7 +518,7 @@ Saves deleted: %s freed	Saves excluídos: %s liberados
 Saves of no game	Saves sem jogo
 Saves that match no game: disc-ID saves, those of deleted games, files directly in saves/	Saves sem jogo correspondente: saves por ID de disco, de jogos excluídos, arquivos soltos em saves/
 Saves: %u (%s)   Save states: %u (%s)	Saves: %u (%s)   Estados salvos: %u (%s)
-SCAN AGAIN	ESCANEAR NOVAMENTE
+SCAN AGAIN	REESCANEAR
 Scanning for games...	Procurando jogos...
 Score: %d   Best: %d	Pontos: %d   Recorde: %d
 Screen brightness	Brilho da tela
@@ -564,7 +564,7 @@ Slab %s · page tables %s	Slab %s · tabelas de páginas %s
 Slide	Deslizar
 Slide in	Inserir
 Slip through the gaps in the cartridge stacks!	Passe pelos vãos entre as pilhas de cartuchos!
-Slot	Fenda
+Slot	Slot
 Slot %d	Slot %d
 slot 0	slot 0
 Smoke	Fumê
@@ -745,3 +745,12 @@ Use the buttons	Use os botões
 Videos	Vídeos
 Your games	Seus jogos
 App Info	Informações do app
+Game Switcher	Alternador de jogos
+Resume after power off	Retomar após desligar
+Hold FN on Home; hold FN 3 s in a game to save and switch	Segure FN na Início; segure FN por 3 s em um jogo para salvar e trocar
+POWER in a game saves your place; the next start goes back to it	POWER em um jogo salva sua posição; a próxima inicialização volta a ela
+RESUME	RETOMAR
+This game is no longer on the card	Este jogo não está mais no cartão
+%d days ago	há %d dia | há %d dias
+%d minutes ago	há %d minuto | há %d minutos
+%d hours ago	há %d hora | há %d horas

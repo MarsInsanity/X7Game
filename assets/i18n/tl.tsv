@@ -109,7 +109,7 @@ Best: %d	Pinakamataas: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Ang BIOS ay mga startup program ng console mismo. Kailangan ng ilang emulator ang mga ito para patakbuhin ang mga laro ng mga system na iyon, kaya ang pagtanggal nito ay maaaring pumigil sa pag-start ng mga larong iyon. Nasa X7DATA/bios ito.
 Black	Itim
-Block	Block
+Block	I-block
 Block selected	I-block ang napili
 Blocked apps	Mga naka-block na app
 Blocked games	Mga naka-block na laro
@@ -745,3 +745,12 @@ Use the buttons	Gamitin ang mga pindutan
 Videos	Mga video
 Your games	Ang mga laro mo
 App Info	Impormasyon ng app
+Game Switcher	Pampalit ng Laro
+Resume after power off	Ipagpatuloy matapos patayin
+Hold FN on Home; hold FN 3 s in a game to save and switch	Pindutin nang matagal ang FN sa Home; pindutin nang matagal ang FN ng 3 s sa laro para mag-save at lumipat
+POWER in a game saves your place; the next start goes back to it	Ang POWER sa laro ay nagse-save ng iyong posisyon; babalik dito ang susunod na simula
+RESUME	IPAGPATULOY
+This game is no longer on the card	Ang larong ito ay wala na sa card
+%d days ago	1 araw ang nakararaan | %d araw ang nakararaan
+%d minutes ago	1 minuto ang nakararaan | %d minuto ang nakararaan
+%d hours ago	1 oras ang nakararaan | %d oras ang nakararaan

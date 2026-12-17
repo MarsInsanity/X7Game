@@ -24,6 +24,10 @@ struct game {
 				   GAME_APP an app, GAME_PORT a native port
 				   (x7-launch's /run/x7-emu.app says so too);
 				   0 the full menu */
+	const char *folder;	/* the game's, as launch.c names it (its
+				   position: Exit Game clears it); NULL for
+				   an app */
+	const char *entry;
 	long long term_at;	/* when the SIGTERM went (game_quit()) */
 	int killed;		/* and the SIGKILL after it (game_reap()) */
 	sigset_t wait_mask;	/* for ppoll(): what may wake it */

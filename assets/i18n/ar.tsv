@@ -110,7 +110,7 @@ Best: %d	الأفضل: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	ملفات BIOS هي برامج بدء التشغيل الخاصة بأجهزة الألعاب نفسها. تحتاجها بعض المحاكيات لتشغيل ألعاب تلك الأنظمة، لذا قد تمنع إزالتها تلك الألعاب من العمل. توجد في X7DATA/bios.
 Black	أسود
-Block	كتلة
+Block	حظر
 Block selected	حظر المحدد
 Blocked apps	التطبيقات المحظورة
 Blocked games	الألعاب المحظورة
@@ -569,7 +569,7 @@ Slab %s · page tables %s	ذاكرة Slab %s · جداول الصفحات %s
 Slide	انزلاق
 Slide in	إدخال
 Slip through the gaps in the cartridge stacks!	انسل عبر الفجوات بين أكوام الخراطيش!
-Slot	فتحة
+Slot	الخانة
 Slot %d	الخانة %d
 slot 0	الخانة 0
 Smoke	دخاني
@@ -750,3 +750,12 @@ Use the buttons	استخدم الأزرار
 Videos	مقاطع الفيديو
 Your games	ألعابك
 App Info	معلومات التطبيق
+Game Switcher	مبدل الألعاب
+Resume after power off	الاستئناف بعد إيقاف التشغيل
+Hold FN on Home; hold FN 3 s in a game to save and switch	استمر الضغط على FN في الرئيسية؛ واستمر الضغط على FN 3 ثوانٍ في اللعبة للحفظ والتبديل
+POWER in a game saves your place; the next start goes back to it	يحفظ POWER موضعك في اللعبة؛ ويعود التشغيل التالي إليه
+RESUME	متابعة
+This game is no longer on the card	هذه اللعبة لم تعد على البطاقة
+%d days ago	قبل %d يوم | قبل %d يوم | قبل %d يومين | قبل %d أيام | قبل %d يوم | قبل %d يوم
+%d minutes ago	قبل %d دقيقة | قبل %d دقيقة | قبل %d دقيقتين | قبل %d دقائق | قبل %d دقيقة | قبل %d دقيقة
+%d hours ago	قبل %d ساعة | قبل %d ساعة | قبل %d ساعتين | قبل %d ساعات | قبل %d ساعة | قبل %d ساعة

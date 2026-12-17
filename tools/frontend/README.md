@@ -9,10 +9,12 @@ Packs the 3D models into the frontend's `.x7s` files: for every
 `assets/models/systems/<id>.json` it reads the console and media OBJ
 (via `tools/models/x7model.py`, like `tools/models/scene.py`) and writes
 `<out>/<id>.x7s`. It also packs every `assets/models/settings/<id>.json`
-into `<out>/settings/<id>.x7m` (see below). The Buildroot package runs it
+into `<out>/settings/<id>.x7m`, and the Game Switcher's picture frame into
+`<out>/switcher/frame.x7p` (see below). The Buildroot package runs it
 while building (`x7-frontend.mk`); the files are installed to
-`/usr/share/x7game/frontend/models/` and
-`/usr/share/x7game/frontend/models/settings/`.
+`/usr/share/x7game/frontend/models/`,
+`/usr/share/x7game/frontend/models/settings/` and
+`/usr/share/x7game/frontend/models/switcher/`.
 
     python3 tools/frontend/mkmodels.py assets/models OUT_DIR
 
@@ -68,6 +70,19 @@ stretch for the storage bar is
 to it, taken from the free space; if the shares already fill the bar, all
 stretches are scaled down together. The reference `settings.py` has no such
 floor, so a comparison must apply the same rule before calling it.
+
+### The Game Switcher's picture frame (`.x7p`)
+
+`assets/models/switcher/<id>.json` (type `stretch`) is packed into
+`switcher/<id>.x7p`, installed to
+`/usr/share/x7game/frontend/models/switcher/` and read by
+`br2-external/package/x7-frontend/src/frame3d.c`. The format is in the
+`mkmodels.py` docstring: the built opening's half-size, the picture plane,
+front and back depths and the aspect range, then scene.c's mesh record, in
+which each vertex's part byte names the corner it moves with (+x or -x,
++y or -y) and the picture's triangles carry `IMAGE | GLOW` (drawn unshaded).
+The packer refuses a vertex on an axis, a picture that is not the opening,
+a json that disagrees with the model, and more than 300 triangles.
 
 ## mklabel.py
 

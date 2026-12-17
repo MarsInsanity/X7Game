@@ -25,6 +25,11 @@ void pad_poll(int ms);		/* the pad's sampling interval */
  * the standby would repeat by itself after it) */
 void input_release_all(void);
 
+/* 1 while FN (BTN_MODE) is held. FN is no K_* key: only the Game
+ * Switcher's hold on Home watches it (docs/GAME-SWITCHER.md), so x7ui's
+ * button count stays what it was. */
+int  input_fn_held(void);
+
 /*
  * While a game runs: every input device is read beside the emulator, which
  * loses nothing, to see a tap of FN; while the in-game menu is up the pad is

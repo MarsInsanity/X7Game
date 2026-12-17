@@ -159,6 +159,7 @@ middle is the one you picked.
 | L2 / R2 | 5 systems back / forward |
 | **A** | Open the system: its games come in as cartridges (or discs, cards, boards) |
 | **X** | Options for the selected system (see below) |
+| **FN** (hold) | Game Switcher: back to a game you left (see [Game Switcher](#game-switcher)) |
 | **START** | Search all games |
 
 Under the console you see the system's name and how many games it holds.
@@ -280,6 +281,9 @@ Game menu appears over the paused game:
 
 The D-pad moves, **A** chooses, **B** goes back.
 
+**Holding FN for 3 seconds** in a game is different from a tap: your place
+is saved and the Game Switcher opens (see [Game Switcher](#game-switcher)).
+
 Inside an app from the Apps tab (there is no game to save), the FN menu
 shows only **Continue** and **Exit App**.
 
@@ -314,6 +318,48 @@ the PlayStation mapping.
 **Exit Game** in the FN menu, or **POWER** — both write the game's save
 first and return you to the Games tab.
 
+### Game Switcher
+
+X7 Game can remember exactly where you were in a game. Hold **FN** on the
+Home screen and the Game Switcher comes up over it: the games that have a
+saved position float as framed 3D pictures of where you left them, the
+newest first.
+
+| Button | What it does |
+|---|---|
+| D-pad left / right | Previous / next game |
+| **A** | Go back into the selected game: its cartridge slides out of the picture and into the console, and the game goes on from that position |
+| **B** | Close the switcher (Home as before) |
+
+In a game, hold **FN** for 3 seconds (press FN and keep it): the position
+is saved (the game as it is, plus a picture), the game ends cleanly (its
+in-game save is written, as when you leave it from the FN menu) and the
+Game Switcher opens with that game first.
+
+**Exit Game** in the FN menu is different: it leaves the game as before
+and does **not** save a position. It removes the game's old position, so
+the switcher never offers a stale one.
+
+In child mode the switcher shows only the games child mode allows. A
+blocked game's position is skipped, not deleted, and the play-time limit
+applies as for any launch (a game over its limit is not resumed).
+
+Apps are not covered: an app from the Apps tab has no game state to save,
+so no position is kept for it.
+
+### Resume after power off
+
+With **Resume after power off** on (the default), one press of **POWER**
+while a game runs also saves your position and marks it for the next
+start. Switch the console on again: once the start-up lock is passed (the
+PIN, if one is set), it goes straight back into that game, at that
+position. It tries once only: the mark is used up before the game starts,
+so a game that fails to start leaves you on the Home screen instead of
+trying again and again.
+
+Both features have their own switch in Settings > System, so you can turn
+either off.
+
 ### Volume, brightness and the pill
 
 - **VOL+ / VOL-** change the volume.
@@ -326,7 +372,9 @@ first and return you to the Games tab.
 ### POWER
 
 One press of **POWER** switches the console off cleanly — the running
-game's save is written first. (Holding it is not needed.)
+game's save is written first. (Holding it is not needed.) With **Resume
+after power off** on (the default), POWER in a game also saves your place
+for the next start (see [Resume after power off](#resume-after-power-off)).
 
 ### FN shortcuts in a RetroArch game
 
@@ -441,6 +489,8 @@ You can also change one game's cartridge color from its X options panel
 |---|---|
 | **Languages** | The console's language, applied at once: English, Portuguese (Brazil), Chinese (Simplified), Russian, German, Italian, French, Spanish, Japanese, Arabic (العربية), Indonesian, Tagalog, Vietnamese, Thai, Montenegrin, Ukrainian. In Arabic the screens are laid out right to left, as on a phone: lists and tabs start at the right, and the D-pad's Left and Right move the way the arrows on the screen point, so Right on a slider makes it smaller. The L and R buttons keep their sides. |
 | **Time & date** | Sets the clock (see below). |
+| **Game Switcher** | On or off (on by default): hold FN on Home to go back to a saved game, and hold FN 3 seconds in a game to save your place (see [Game Switcher](#game-switcher)). |
+| **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
 | **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report** and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
 
@@ -691,6 +741,7 @@ Settings → System → Time & date; it is then kept across switch-offs.
 | L2 / R2 | 5 systems back / forward |
 | A | Open the system |
 | X | System options |
+| FN (hold) | Game Switcher |
 | START | Search all games |
 
 ### Games tab — game page
@@ -784,6 +835,7 @@ Settings → System → Time & date; it is then kept across switch-offs.
 | Button | Action |
 |---|---|
 | FN (tap) | Open the menu / continue |
+| FN (hold 3 s) | Save your place and open the Game Switcher |
 | Up / Down | Move between rows |
 | A | Choose |
 | B | Back / continue |

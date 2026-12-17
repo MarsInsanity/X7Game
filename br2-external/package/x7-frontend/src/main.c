@@ -44,6 +44,7 @@
 #include "security.h"
 #include "settings.h"
 #include "sfx.h"
+#include "switcher.h"
 #include "sysconf.h"
 #include "ui.h"
 #include "views.h"
@@ -316,6 +317,11 @@ static void tick_state(void)
 			launch_msg[0] = 0;
 		}
 	}
+	/* the boot marker POWER left: back into its game, once the start-up
+	 * lock is passed (launch.c does nothing before) */
+	launch_boot_resume();
+	/* the Game Switcher: FN's hold on Home, its floating and slides */
+	switcher_tick(now_ms());
 }
 
 /* Child mode went off: what the Games tab shows changes, so every list,
@@ -424,6 +430,11 @@ static void handle_key(int k)
 		search_key(k);
 		return;
 	}
+
+	/* the Game Switcher: open over Home, it owns every button; while
+	 * FN is held on Home it watches the hold */
+	if (switcher_key(k))
+		return;
 
 	/* L1/R1 change the tab; the Apps and Settings pages and the moves
 	 * between pages have all the other buttons */

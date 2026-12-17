@@ -48,6 +48,7 @@
 #include "ripple.h"
 #include "scenes.h"
 #include "usage.h"
+#include "switcher.h"
 #include "sysclock.h"
 #include "ui.h"
 #include "views.h"
@@ -643,7 +644,13 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 		clear_lo(y, bg);
 		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	}
-	views_draw_lo(dy0, dy1);
+	/* the Game Switcher stands over Home: its framed pictures are the
+	 * page's 3D then, and Home's (the list's shelf, the carousel) is
+	 * not drawn under it at all */
+	if (switcher_is_open())
+		switcher_draw_lo(dy0, dy1);
+	else
+		views_draw_lo(dy0, dy1);
 	if (nit > 0)
 		for (y = dy0; y < dy1; y++)
 			memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
@@ -741,14 +748,16 @@ void draw_frame(double dt)
 		return;
 
 	label_tick();
-	nit = build_items(items, t, &crt);
+	/* under the Game Switcher Home has no items: it is not drawn (the
+	 * switcher's frames ask for whole frames while they move) */
+	nit = switcher_is_open() ? 0 : build_items(items, t, &crt);
 	if (crt)
 		force_full = 1;
 	item_rows(items, nit, full || force_full, &dy0, &dy1);
 	/* what the page moves by itself (a list's model floating or
 	 * spinning, a list in a move): its rows. Asked every frame, so the
 	 * page knows the rows it took the frame before */
-	if (!flat) {
+	if (!flat && !switcher_is_open()) {
 		int v0, v1;
 
 		if (views_rows(&v0, &v1) && !all_rows(dy0, dy1))

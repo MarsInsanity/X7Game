@@ -746,7 +746,7 @@ def merge(lang, corr_path, into, dry):
     check.LANG[0] = lang
     fonts = check.parse_font(check.FONT_H)
     known = set(check.read_strings(check.STRINGS))
-    lines = open(target, encoding='utf-8').read().split('\n')
+    lines = open(target, encoding='utf-8-sig').read().split('\n')
     if lines and lines[-1] == '':
         lines.pop()                        # the file ends with a newline
     where = {}                              # key -> [line index, ...]

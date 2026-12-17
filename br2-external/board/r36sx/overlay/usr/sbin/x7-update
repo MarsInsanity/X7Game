@@ -615,10 +615,16 @@ status() {
 	# one file new and one old. Both are written from the same kernel, so a
 	# difference means damage: warn, but leave recovery to the next --boot,
 	# which rewrites the pair (the A/B slots keep a bootable system). Do not
-	# try to switch slots here.
+	# try to switch slots here. What to do depends on what is waiting: an
+	# update file is installed again at the next start; with none, the
+	# previous system is the way back (docs/USER-GUIDE.md).
 	if test -f "$CUBE/advapi32.dll" && test -f "$CUBE/vmlinux.uImage" &&
 	   ! cmp -s "$CUBE/advapi32.dll" "$CUBE/vmlinux.uImage"; then
-		echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update?); a waiting update rewrites both at the next start"
+		if test -n "$p"; then
+			echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update?); $(basename "$p") is waiting: reboot installs it and rewrites both"
+		else
+			echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update?); no update file is waiting: x7-update --rollback (then reboot) puts the previous system back, or copy x7game/previous/* into cubegm/ on a PC"
+		fi
 	fi
 }
 
