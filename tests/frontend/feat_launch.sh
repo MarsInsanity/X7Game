@@ -133,6 +133,18 @@ fl_ck "the launch wrote /run/x7-power-resume (folder, entry, profile main)" \
 	sh -c "printf 'snes\nmario.smc\nmain\n' | cmp -s - '$LOG/hold1-pr'"
 fl_ck "the game's end removed /run/x7-power-resume" \
 	test ! -e "$PGROOT/run/x7-power-resume"
+# the switcher log (/share/system/logs/switcher.log): the frontend's stderr is
+# on tty1, under the picture, so every step of the hold is written there
+SWL=$PGSHARE/system/logs/switcher.log
+fl_ck "the log says the game started and what was watched" \
+	grep -q 'frontend: game started: snes / mario.smc (.*profile main' "$SWL"
+fl_ck "the log: FN went down" grep -q 'frontend: FN down\.' "$SWL"
+fl_ck "the log: the hold was complete, for which game and setting" \
+	grep -q 'frontend: FN held alone for 3000 ms: the hold is complete (game snes / mario.smc, app=0, Game Switcher setting on)' "$SWL"
+fl_ck "the log: x7-position, its profile, exit status and time" \
+	grep -Eq 'frontend: x7-position save snes mario.smc \(profile main\): exit 0 after [0-9]+ ms' "$SWL"
+fl_ck "the log: the game was asked to quit, then the switcher (no positions here: it did not open)" \
+	sh -c "grep -q 'the game is asked to quit' '$SWL' && grep -q 'frontend: switcher did NOT open' '$SWL'"
 
 # ---- the switcher opens on the game the hold left, though it is not the
 # newest (a clock set back, or another game saved later): mario's record is
@@ -143,6 +155,8 @@ FL_ZELDA=$(fl_pos main snes zelda.smc 2000)
 fl_run flHoldFocus "$FLLAUNCH,!fnhold,w3200,!fnrelease,w600,q"
 fl_ck "the switcher opens with both positions" \
 	grep -q 'x7fe: switcher open n=2' "$LOG/flHoldFocus.err"
+fl_ck "the log: the switcher opened (the game it was asked to focus)" \
+	grep -q 'frontend: switcher is open' "$PGSHARE/system/logs/switcher.log"
 fl_ck "and its focus is the game the hold left (mario, not the newer zelda)" \
 	grep -qx "x7fe: switcher focus $FL_MARIO" "$LOG/flHoldFocus.err"
 fl_ck "...and not zelda, the newest" \
@@ -159,6 +173,26 @@ fl_ck "the game's error is a toast on the way back" \
 	grep -qx 'x7fe: toast The emulator stopped with error 3. Log: /share/system/logs/last-game.log' "$LOG/flHoldMsg.err"
 fl_game dflt2
 
+# ---- the log is bounded, and a card that cannot take it costs nothing
+fl_fresh; fl_game logb
+mkdir -p "$PGSHARE/system/logs"
+python3 -I -c '
+for i in range(60):
+    print("old line %d " % i + "x" * 2000)' >"$PGSHARE/system/logs/switcher.log"
+fl_run flLogBig "$FLLAUNCH,!fnhold,w3200,!fnrelease,w600,q"
+fl_ck "a log of 120 KiB is cut to at most 48 KiB, the new lines last" \
+	sh -c "test \$(wc -c <'$PGSHARE/system/logs/switcher.log') -le 49152 &&
+	       tail -n1 '$PGSHARE/system/logs/switcher.log' | grep -q 'frontend:' &&
+	       head -n1 '$PGSHARE/system/logs/switcher.log' | grep -q '^old line'"
+fl_ck "...and the hold itself worked" grep -q 'x7fe: switcher requested' "$LOG/flLogBig.err"
+fl_fresh; fl_game logro
+rm -rf "$PGSHARE/system/logs"
+echo "a file where the folder should be" >"$PGSHARE/system/logs"
+fl_run flLogRo "$FLLAUNCH,!fnhold,w3200,!fnrelease,w600,q"
+fl_ck "a card that cannot take the log: the hold works all the same" \
+	sh -c "grep -q 'x7fe: switcher requested' '$LOG/flLogRo.err' &&
+	       grep -qx 'save --profile main snes mario.smc' '$PGROOT/run/position.args'"
+
 # ---- a tap of FN is still the menu, and saves nothing
 fl_fresh; fl_game tap
 fl_run flTap "$FLLAUNCH,FN,w500,B,w500,q"
@@ -172,6 +206,8 @@ fl_fresh; fl_game fnx
 fl_run flFnX "$FLLAUNCH,!fnhold,w500,!fnother,w3200,!fnrelease,w300,q"
 fl_ck "FN + a button is no hold: no save" \
 	test ! -e "$PGROOT/run/position.args"
+fl_ck "the log says why: FN with another key" \
+	grep -q 'frontend: FN with another key: this is no hold' "$PGSHARE/system/logs/switcher.log"
 fl_ck "FN + a button opens no switcher" \
 	sh -c "! grep -q 'switcher requested' '$LOG/flFnX.err'"
 
@@ -191,6 +227,9 @@ fl_ck "a failed save is logged" \
 	grep -q 'the position was not saved: the game goes on' "$LOG/flBad.err"
 fl_ck "a failed save ends nothing (no switcher)" \
 	sh -c "! grep -q 'switcher requested' '$LOG/flBad.err'"
+fl_ck "the log says the save failed (exit 1) and the game went on" \
+	sh -c "grep -Eq 'x7-position save snes mario.smc \(profile main\): exit 1' '$PGSHARE/system/logs/switcher.log' &&
+	       ! grep -q 'the game is asked to quit' '$PGSHARE/system/logs/switcher.log'"
 fl_ck "a failed save leaves the game running to the script's end" \
 	sh -c "! grep -q 'game over, status 0' '$LOG/flBad.err'"
 

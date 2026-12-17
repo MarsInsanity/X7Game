@@ -908,6 +908,11 @@ void switcher_tick(long long now)
 		if (fn_alone && now - fn_since >= SW_HOLD_MS) {
 			fn_block = 1;
 			switcher_open();
+			/* nothing to show: say so once, or the hold looks
+			 * like a button that does nothing (the feature is
+			 * found by a hold in a game first) */
+			if (!is_open && sysconf_get_bool(SC_GAME_SWITCHER, 1))
+				set_toast(T("No saved positions yet. In a game, hold FN for 3 seconds."));
 		}
 		return;
 	}

@@ -200,6 +200,9 @@ if test -f /share/system/logs/last-game.log; then
 else
 	show_file "last game" /tmp/x7-system/logs/last-game.log 1000
 fi
+# the Game Switcher's FN hold and the position saves (frontend, x7-position,
+# power-off): what the screen cannot show while it happens
+show_file "game switcher log" /share/system/logs/switcher.log 400
 show_file "hardware events" /run/x7-events.log 1000
 show_file "virtual gamepad log" /run/x7-padd.log 200
 show_file "frontend state (last game)" /share/system/frontend.state 200

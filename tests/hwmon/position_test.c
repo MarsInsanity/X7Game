@@ -119,6 +119,15 @@ static int file_there(const char *path)
 	return access(path, F_OK) == 0;
 }
 
+/* no position of any kind was written (the log may be: it is not one) */
+static int nothing_saved(void)
+{
+	char path[600];
+
+	snprintf(path, sizeof(path), "%s/system/positions", data_dir);
+	return !file_there(path);
+}
+
 static void clean(void)
 {
 	char cmd[1200];
@@ -514,7 +523,7 @@ static void test_no_game(void)
 	clean();
 	unlink(info_file);
 	CHECK(run_pos("save", "a", "b", NULL) == 1);
-	CHECK(!file_there(data_dir));
+	CHECK(nothing_saved());
 }
 
 static void test_picture_page(void)
@@ -835,7 +844,7 @@ static void test_no_state_line(void)
 	CHECK(rd >= 0 && read(rd, buf, sizeof(buf)) <= 0);	/* nothing sent */
 	if (rd >= 0)
 		close(rd);
-	CHECK(!file_there(data_dir));
+	CHECK(nothing_saved());
 	/* PCSX4All the same */
 	write_text(info_file, "emu=pcsx4all\ncheats=\n");
 	rd = open(fifo_file, O_RDONLY | O_NONBLOCK);
@@ -843,7 +852,104 @@ static void test_no_state_line(void)
 	CHECK(rd >= 0 && read(rd, buf, sizeof(buf)) <= 0);
 	if (rd >= 0)
 		close(rd);
-	CHECK(!file_there(data_dir));
+	CHECK(nothing_saved());
+}
+
+/* The switcher log (the frontend's stderr is on tty1, under the picture): every
+ * failure leaves one line saying why, a save one line too; the file is
+ * bounded; and a data folder that cannot take it costs nothing. */
+static void test_log(void)
+{
+	char path[600], big[2048], buf[70000], cmd[1400];
+	size_t n;
+	int i, fd;
+
+	snprintf(path, sizeof(path), "%s/system/logs/switcher.log", data_dir);
+
+	/* no state= line: the reason is in the log */
+	clean();
+	game_retroarch();
+	write_text(info_file, "emu=retroarch\ncheats=\n");
+	write_text(scale_file, "off\n");
+	fb_fill(13, 13);
+	CHECK(run_pos("save", "a", "b", NULL) == 1);
+	CHECK(file_has(path, "x7-position: FAILED: the game did not save its state"));
+	CHECK(file_has(path, "has no state= line"));
+	CHECK(file_has(path, "save a/b profile=main"));
+
+	/* no game at all */
+	clean();
+	unlink(info_file);
+	CHECK(run_pos("save", "a", "b", NULL) == 1);
+	CHECK(file_has(path, "no game is running"));
+
+	/* no answer in time: the wait and the state file are named */
+	clean();
+	game_retroarch();
+	write_text(scale_file, "off\n");
+	fb_fill(14, 14);
+	setenv("X7P_WAIT_MS", "300", 1);
+	CHECK(save_with(ANS_IGNORE, "a", "b", NULL) == 1);
+	CHECK(file_has(path, "no answer in 300 ms"));
+
+	/* the fake screen cannot be opened */
+	clean();
+	game_retroarch();
+	unlink(fb_file);
+	CHECK(run_pos("save", "a", "b", NULL) == 1);
+	CHECK(file_has(path, "cannot open the screen"));
+	fb_fill(0, 0);
+
+	/* a save leaves its line: the picture, the frame, the time */
+	clean();
+	game_retroarch();
+	write_text(scale_file, "240 160 640 480 0 0 smooth\n");
+	fb_window(0x1111, 240, 160);
+	CHECK(save_with(ANS_RA_OK, "a", "b", NULL) == 0);
+	CHECK(file_has(path, "saved: picture 320x213 (frame 240x160, scaler on)"));
+
+	/* bounded: a log past 48 KiB is cut to its end, whole lines, the new
+	 * line last */
+	clean();
+	game_retroarch();
+	write_text(scale_file, "off\n");
+	fb_fill(15, 15);
+	snprintf(cmd, sizeof(cmd), "mkdir -p '%s/system/logs'", data_dir);
+	if (system(cmd))
+		printf("could not make the log folder\n");
+	memset(big, 'x', sizeof(big) - 1);
+	big[sizeof(big) - 1] = 0;
+	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	CHECK(fd >= 0);
+	for (i = 0; fd >= 0 && i < 50; i++)	/* 100 KiB of lines */
+		if (dprintf(fd, "old line %d %s\n", i, big) < 0)
+			break;
+	if (fd >= 0)
+		close(fd);
+	CHECK(run_pos("save", "a", "b", "extra", NULL) == 2);	/* no log line: usage */
+	CHECK(save_with(ANS_RA_OK, "a", "b", NULL) == 0);
+	n = read_bytes(path, buf, sizeof(buf) - 1);
+	CHECK(n != (size_t)-1 && n <= 48 * 1024);
+	if (n != (size_t)-1 && n > 0) {
+		buf[n] = 0;
+		CHECK(strstr(buf, "x7-position: saved:") != NULL);
+		CHECK(!strncmp(buf, "old line", 8));	/* cut at a line start */
+		CHECK(strstr(buf, "old line 49") != NULL);	/* the end kept */
+		CHECK(strstr(buf, "old line 0 ") == NULL);	/* the start gone */
+	}
+	snprintf(cmd, sizeof(cmd), "%s.tmp", path);
+	CHECK(!file_there(cmd));
+
+	/* a data folder that cannot take a log (system is a file: also true
+	 * as root): the same exit, nothing else changes, no crash */
+	clean();
+	game_retroarch();
+	write_text(info_file, "emu=retroarch\ncheats=\n");
+	mkdir(data_dir, 0755);
+	snprintf(cmd, sizeof(cmd), "%s/system", data_dir);
+	write_text(cmd, "not a folder");
+	CHECK(run_pos("save", "a", "b", NULL) == 1);
+	CHECK(!file_there(path));
 }
 
 /* a state file that is gone after the command is no saved state, and no
@@ -863,7 +969,7 @@ static void test_state_gone(void)
 	t = now_s() - t0;
 	CHECK(st == 1);
 	CHECK(t < 3.0);			/* seen as it went, not at the bound */
-	CHECK(!file_there(data_dir));
+	CHECK(nothing_saved());
 }
 
 /* --wait-ms: the bound is the option's */
@@ -883,7 +989,7 @@ static void test_wait_option(void)
 	t = now_s() - t0;
 	CHECK(st == 1);
 	CHECK(t >= 0.4 && t < 3.0);
-	CHECK(!file_there(data_dir));
+	CHECK(nothing_saved());
 }
 
 /* a link planted where the temporary file goes is not followed */
@@ -982,6 +1088,7 @@ int main(int argc, char **argv)
 	test_state_gone();
 	test_wait_option();
 	test_tmp_link();
+	test_log();
 	test_picture_shape();
 
 	if (fails) {
