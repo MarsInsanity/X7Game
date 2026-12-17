@@ -316,7 +316,10 @@ static int page_place(int page, struct views_place *p)
 			return 0;
 		return place_launch(p, ease_in(t / L_TXT));
 	case ST_RETURN:
-		if (page != VIEW_GAMES || t < return_car_at())
+		/* back to the Game Switcher: the Game page never comes back
+		 * (the switcher arrives where it would) */
+		if (page != VIEW_GAMES || t < return_car_at() ||
+		    launch_to_switcher())
 			return 0;
 		return place_launch(p, 1 - ease_out((t - return_car_at()) /
 						    R_CAR));

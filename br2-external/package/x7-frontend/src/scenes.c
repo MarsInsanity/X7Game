@@ -433,6 +433,12 @@ float return_end(void)
 {
 	if (motion_level() == MOTION_MILD)
 		return R_CRT + stage_steps();
+	/* back to the Game Switcher (the FN hold): it takes over the moment
+	 * the Game page would start coming back - its frames rise and the
+	 * cartridge drops back into its picture (switcher.c), in the Game
+	 * page's place and time */
+	if (launch_to_switcher())
+		return return_car_at();
 	/* the Game page comes back once the console has gone, a carousel or
 	 * a list (its rows and its ledge slide back in, views.c) */
 	return return_car_at() + R_CAR;
@@ -958,9 +964,12 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 			console_vis = 0;
 		/* 4. the game carousel comes back: the selected cartridge
 		 * drops from the top into the centre slot, the sides slide in
-		 * from the sides (ease-out, 0.40), once the console is gone */
+		 * from the sides (ease-out, 0.40), once the console is gone -
+		 * not on the way back to the Game Switcher, which arrives
+		 * there instead (the stage's last frame may already be past
+		 * that moment) */
 		if (t >= t1 + 0.1f + R_RISE && nit + 4 <= cap &&
-		    views_games_carousel()) {
+		    views_games_carousel() && !launch_to_switcher()) {
 			float p = ease_out(clamp01((t - t1 - 0.1f - R_RISE) /
 						   R_CAR));
 

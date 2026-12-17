@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * ui - the flat parts of the frame: the header with the status clock,
- * the hints, the rings, the letter badge, the panel chrome,
+ * the hints, the counters, the letter badge, the panel chrome,
  * the repair panel, the empty state, and draw_ui() which puts them
  * together.
  *
@@ -280,36 +280,6 @@ void draw_header(void)
 					   other corner */
 }
 
-/* one 10x10 ring per shown system, the current one filled; the first at
- * the start side */
-static void draw_rings(void)
-{
-	int n = games_nshown(), i, cx0, cy0, cx1, cy1;
-	float step = 12.0f, r = 4.5f;
-
-	/* their rows (465 +- 5, with the anti-aliased edge) outside the
-	 * clip: not one pixel of them would be drawn */
-	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
-	if (cy1 <= 458 || cy0 >= 472)
-		return;
-	/* 12 px apart up to 26 systems (to x 315, left of the hints, which
-	 * start near 335); more are packed into the same width, smaller (37
-	 * systems at 12 px ran into the hints) */
-	if (n > 26) {
-		step = 300.0f / (float)(n - 1);
-		r = step / 2 - 0.7f;
-	}
-	for (i = 0; i < n; i++) {
-		float cx = (float)rtl_px((int)(15 + step * (float)i + 0.5f));
-
-		if (i == sel_sys)
-			gfx_circle(cx, 465, r, C_INK);
-		else
-			gfx_ring(cx, 465, r, 1.0f, C_INK);
-	}
-}
-
-
 /* the letter badge after an L2/R2 jump on the Game page: a 64x64 round
  * rect (#B5B6E4) centred on the screen, the letter it jumped to in the
  * accent colour, up for 0.7 s */
@@ -443,8 +413,12 @@ void draw_ui(int textvis)
 					 i18n_ntr("%d Games", s->ngames),
 					 s->ngames);
 				gfx_text_center(320, 393, 15, C_INK, buf);
+				/* where the pick is, as on the Game page */
+				snprintf(buf, sizeof(buf), "%d/%d", sel_sys + 1,
+					 games_nshown());
+				rtl_text_start(10, HINT_TOP, HINT_TEXT, C_INK,
+					       buf);
 			}
-			draw_rings();
 		} else if (cur_ngames > 0 && !panel) {
 			/* a set no core here runs: greyed, and why */
 			int un = views_game_unsupported(cur_sys, sel_game);

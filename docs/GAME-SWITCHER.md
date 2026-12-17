@@ -9,7 +9,7 @@ Two features, each with its own switch in Settings > System:
   screen: the Game Switcher comes up over Home, with the games that have a
   saved position floating as framed 3D pictures of where you left them
   (the newest first). Left/Right move, **A** picks one: the frames drop off
-  the screen while its cartridge slides out from behind the picture, then
+  the screen while its cartridge pops up out of the frame, then goes
   into the console (the usual launch animation), and the game goes on from
   that position. **Y** removes the focused one after asking (not in child
   mode). **B** closes it (Home as before). See "The switcher's UI" below.
@@ -19,8 +19,10 @@ Two features, each with its own switch in Settings > System:
   or just under the hold time when that is shorter): the position is saved
   (state + picture), the game ends cleanly (its in-game save written as
   Exit Game does), the console plays the return every game ends with (the
-  stage, the CRT, their sounds) and only then does the Game Switcher open
-  with that game first. **Exit Game** in the FN menu leaves the game as
+  stage, the CRT, their sounds) and, where the Game page would come back,
+  the Game Switcher arrives instead, with that game first: its cartridge
+  drops back behind its picture as the frames rise into place (one
+  transition, see "The switcher's UI"). **Exit Game** in the FN menu leaves the game as
   before and does **not** save a position; it removes the game's old
   position, so the switcher never offers a stale one.
 - **Any start resumes a position** (as SpruceOS's auto save does). A game
@@ -156,9 +158,11 @@ Save/Load pages.
   watches FN in the game's wait loop: FN held alone for the set time (no
   other button; decided by the events, see "The log") and `game_switcher`
   on -> runs `x7-position save`, ends the game as Exit Game does; the
-  return stage then plays as for any game and `launch_after_return()`
-  (called where main.c's return stage ends) opens the switcher with
-  `switcher_open_game()`; `launch_position()` starts a game from the
+  return stage then plays as for any game up to where the Game page would
+  come back (`return_end()` is `return_car_at()` while
+  `launch_to_switcher()`), and `launch_after_return()` (called where
+  main.c's return stage ends) opens the switcher with
+  `switcher_open_game()`, which arrives; `launch_position()` starts a game from the
   switcher (the stage lifts only the picked cartridge, also on a list
   view) and loads slot 99 once the emulator is up (as the play-time resume
   loads its state); `start_game_at()` does the same for any start of a
@@ -188,11 +192,30 @@ Save/Load pages.
   decelerating (the pictures rise 2.5 cm and grow by a tenth into place),
   the close its mirror, the title and the hints fading with the frames;
   Reduce motion Mild halves them, Max has none.
-- **A (resume).** For 0.55 s (Mild 0.28 s) every frame drops off the bottom
-  of the screen (FastOutLinearIn) while the game's own cartridge (its
-  system's media, colour, label and floating) comes up from behind the
-  focused frame (LinearOutSlowIn). It is drawn first, the frames over it,
-  while the focused frame covers it, and in front once it is clear. It ends
+- **Back from a game (the FN hold)** it arrives instead of opening, in one
+  transition with the return stage: the stage ends where the Game page
+  would start coming back, and over the Game page's time (0.40 s,
+  decelerating; Mild 0.20 s) the frames rise from below the screen (the
+  drop below, mirrored: the sides first, the focused one 0.05 s later)
+  while the game's cartridge drops from above the screen - where the
+  stage's cartridge rose to, the Game page's centred one off the top - to
+  where the focused opening comes to rest, shrinking to 80 % of its height
+  (LinearOutSlowIn). It is drawn behind the frames, so the focused frame
+  rises up over it and it ends put away in the picture. The title and the
+  hints come when the frames are in place; keys pressed before then do
+  nothing. If the game left is not among the pictures (its picture would
+  not load), the arrival brings no cartridge. Max: the switcher is there
+  at once.
+- **A (resume).** For 0.45 s (Mild 0.23 s) the game's own cartridge (its
+  system's media, colour, label and floating) pops up out of the focused
+  frame: it starts hidden behind the picture (its middle, 80 % of the
+  opening's height) and hops - fast up at first, 48 lo px above its path at
+  the highest, a third of the way, then easing down to a stop - while it
+  moves and grows to its place (LinearOutSlowIn). It is drawn first, the
+  frames over it, while the focused frame covers it, and in front once it
+  is clear. Meanwhile every frame drops off the bottom of the screen as
+  Home's consoles do on A (ease-in over 0.35 s, the focused one first, the
+  sides 0.05 s later). The cartridge ends
   exactly on the Game page's centred cartridge (`scenes_cart_item()`), the
   pose the launch stage starts from, so with Reduce motion Off
   `launch_position()` takes over without a jump: the launch lifts it off

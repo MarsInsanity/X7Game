@@ -4,7 +4,7 @@
 # button (also in the same frame) or FN + VOL do not, nor does the hold
 # under the X7DATA repair question; the newest comes first; Left/Right
 # move the focus (mirrored in Arabic), B closes it, L1/R1/X/START go
-# nowhere, A slides the cartridge out and picks the focused one
+# nowhere, A pops the cartridge out of its picture and picks the focused one
 # (launch_position is launch.c's), a game gone from the card says so and a
 # refused one its own reason; the setting off opens nothing; child mode
 # skips a blocked game; at most 12, only the frames on the screen drawn;
@@ -168,22 +168,55 @@ echo "== SW: A picks the focused one =="
 sw_fresh
 sw_pos snes mario.smc 1700000000 >/dev/null
 # the stand-in emulator logs what the frontend sends it (LOAD_STATE_SLOT)
-sw_run swPick "$SW_HOLD,A,w150,sSW-pick,w200,sSW-pick2,w3000,!term,w1200,q" \
+sw_run swPick "$SW_HOLD,w200,sSW-pick0,A,w60,sSW-pick,w250,sSW-pick2,w3000,!term,w1200,q" \
 	X7FE_SWITCHER_TRACE=1 \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
 sw_ck "A picks the focused game" \
 	grep -qF 'x7fe: switcher pick snes|mario.smc' "$LOG/swPick.err"
-sw_ck "the cartridge comes out from behind the frame: drawn behind it, then in front, then the pick" \
-	sh -c "b=\$(grep -n 'x7fe: switcher cart .* behind' '$LOG/swPick.err' | cut -d: -f1)
-	       f=\$(grep -n 'x7fe: switcher cart .* front' '$LOG/swPick.err' | cut -d: -f1)
-	       p=\$(grep -n 'x7fe: switcher pick' '$LOG/swPick.err' | cut -d: -f1)
-	       [ -n \"\$b\" ] && [ -n \"\$f\" ] && [ -n \"\$p\" ] &&
-	       [ \"\$b\" -lt \"\$f\" ] && [ \"\$f\" -lt \"\$p\" ]"
-# the pixels say the same: early on the opening's middle is still the
+sw_ck "the cartridge pops out from behind the picture: behind it from the pick's first frame, then in front, then the pick" \
+	python3 -I - "$LOG/swPick.err" <<'EOF'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+# A's sound is the second opening (the first: the switcher's own)
+a = [i for i, l in enumerate(lines) if 'sfx open-' in l][1]
+b = next(i for i, l in enumerate(lines) if 'switcher cart' in l and l.endswith(' behind'))
+f = next(i for i, l in enumerate(lines) if 'switcher cart' in l and l.endswith(' front'))
+p = next(i for i, l in enumerate(lines) if 'switcher pick' in l)
+assert a < b < f < p, (a, b, f, p)
+# no frame of the pick was drawn without it
+assert not any('switcher lo rows' in l for l in lines[a:b]), lines[a:b]
+EOF
+# where and how big, frame by frame (the trace): it starts on the middle of
+# the opening, smaller than it, hops up (well over its end place) and comes
+# down to stop exactly on its end, growing all the way
+sw_ck "the hop: from behind the opening's middle, up over the frame, down to the end pose" \
+	python3 -I - "$LOG/swPick.err" <<'EOF'
+import re, sys
+t = open(sys.argv[1]).read()
+f = [tuple(float(v) for v in m.groups()) for m in re.finditer(
+    r'switcher cart at x=([\d.-]+) y=([\d.-]+) s=([\d.]+) h=(-?\d+) '
+    r'opening x=([\d.-]+) y=([\d.-]+) h=([\d.]+)', t)]
+e = re.search(r'switcher cart end x=([\d.-]+) y=([\d.-]+) s=([\d.]+)', t)
+assert len(f) >= 5 and e, (len(f), e)
+ex, ey, es = (float(v) for v in e.groups())
+x, y, s, h, ox, oy, oh = f[0]
+# in the frame at first: no taller than the opening, on its middle
+assert h <= oh and abs(x - ox) <= 10, f[0]
+ys = [v[1] for v in f]
+assert min(ys) <= ey - 25, ('no hop up', min(ys), ey)
+k = ys.index(min(ys))
+assert 0 < k < len(ys) - 1, ('the hop is not on the way', k, len(ys))
+assert all(b >= a - 0.5 for a, b in zip(ys[k:], ys[k + 1:])), ('it does not come down', ys[k:])
+sc = [v[2] for v in f]
+assert all(b >= a - 1e-3 for a, b in zip(sc, sc[1:])), ('it shrank on the way', sc)
+assert abs(f[-1][0] - ex) <= 0.5 and abs(f[-1][1] - ey) <= 0.5 and abs(sc[-1] - es) <= 0.005, (f[-1], e.groups())
+EOF
+# the pixels say the same: just after A the opening's middle is still the
 # picture (its gradient: far from grey), the cartridge behind it; later the
-# cartridge (grey plastic) is there in front
+# cartridge (grey plastic) stands in the middle of the screen, the frames
+# gone from there
 sw_ck "the pixels: the picture covers the cartridge first, the cartridge stands in front later" \
-	python3 -I - "$OUT/SW-pick.ppm" "$OUT/SW-pick2.ppm" <<'EOF'
+	python3 -I - "$OUT/SW-pick0.ppm" "$OUT/SW-pick.ppm" "$OUT/SW-pick2.ppm" <<'EOF'
 import sys
 def img(p):
     d = open(p, 'rb').read()
@@ -198,9 +231,20 @@ def spread(p, cx, cy):
             r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
             s += max(r, g, b) - min(r, g, b)
     return s / 25
-early, late = spread(sys.argv[1], 320, 236), spread(sys.argv[2], 320, 290)
-assert early > 60, ('the middle of the opening is not the picture early on', early)
-assert late < 30, ('the cartridge is not in front later on', late)
+def grey(p, x0, y0, x1, y1):
+    w, px = img(p)
+    n = 0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
+            n += max(r, g, b) - min(r, g, b) < 30 and 60 < (r + g + b) // 3 < 220
+    return n / ((x1 - x0) * (y1 - y0))
+before, early, late = sys.argv[1:4]
+assert spread(before, 320, 236) > 60, ('the picture is not in the opening before A',)
+assert spread(early, 320, 236) > 60, ('the middle of the opening is not the picture early on',
+                                      spread(early, 320, 236))
+g = grey(late, 300, 160, 340, 340)
+assert g > 0.3, ('the cartridge is not in front later on', g)
 EOF
 sw_ck "the launch lifts that one cartridge alone (step 1: no neighbours appear)" \
 	grep -qF 'x7fe: stage step1 items=1 switcher=1' "$LOG/swPick.err"
@@ -208,7 +252,7 @@ sw_ck "the frames drop off the bottom meanwhile (the focused frame's top goes do
 	python3 -I - "$LOG/swPick.err" <<'EOF'
 import re, sys
 lines = open(sys.argv[1]).read().splitlines()
-a = next(i for i, l in enumerate(lines) if 'switcher cart' in l and 'behind' in l)
+a = next(i for i, l in enumerate(lines) if 'switcher cart' in l and l.endswith(' behind'))
 p = next(i for i, l in enumerate(lines) if 'switcher pick' in l)
 tops = [int(m.group(1)) for l in lines[a:p]
         for m in [re.search(r'switcher lo rows .* focustop=(-?\d+)', l)] if m]
@@ -240,6 +284,21 @@ sw_ck "its sounds: the opening (A), then the launch's own slide and click" \
 sw_ck "then launch_position starts the game at its position (slot 99)" \
 	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
 	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+
+echo "== SW: a tall picture: the cartridge stays within its opening =="
+sw_fresh
+sw_pos snes mario.smc 1700000000 120 240 >/dev/null
+sw_run swPickTall "$SW_HOLD,A,w2000,q" X7FE_SWITCHER_TRACE=1
+sw_ck "a 1:2 picture: the cartridge starts no wider and no taller than the opening (hidden behind it)" \
+	python3 -I - "$LOG/swPickTall.err" <<'EOF'
+import re, sys
+m = re.search(r'switcher cart at x=[\d.-]+ y=[\d.-]+ s=[\d.]+ h=(-?\d+) '
+              r'opening x=[\d.-]+ y=[\d.-]+ h=([\d.]+) cw=(-?\d+) ow=([\d.]+)',
+              open(sys.argv[1]).read())
+assert m, 'no trace'
+h, oh, cw, ow = (float(v) for v in m.groups())
+assert ow < oh and cw <= ow + 1 and h <= oh + 1, (h, oh, cw, ow)
+EOF
 
 echo "== SW: the sounds: the UI's own, in its way =="
 sw_fresh

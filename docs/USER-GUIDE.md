@@ -162,7 +162,8 @@ middle is the one you picked.
 | **FN** (hold) | Game Switcher: back to a game you left (see [Game Switcher](#game-switcher)) |
 | **START** | Search all games |
 
-Under the console you see the system's name and how many games it holds.
+Under the console you see the system's name and how many games it holds;
+the system's place in the list (like "3/12") is at the bottom left.
 
 **X on a system** opens its options panel:
 

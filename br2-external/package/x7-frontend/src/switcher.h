@@ -11,9 +11,11 @@
  * no position can be shown, or Home is not what is up (state ST_HOME and
  * no X7DATA repair question) */
 void switcher_open(void);
-/* the same, focused on this game's position (after a game left with the
- * 3-second FN hold: that game first, whatever the clock said when it was
- * saved); the newest when it is not among them */
+/* the way back from a game left with the FN hold: the same, focused on
+ * this game's position (that game first, whatever the clock said when it
+ * was saved; the newest when it is not among them), and arriving instead
+ * of opening - the frames rise from below while the return stage's
+ * cartridge drops back behind its picture */
 void switcher_open_game(const char *folder, const char *entry);
 int  switcher_is_open(void);
 /* the frame and the keys while it is open (main loop / nav hooks) */

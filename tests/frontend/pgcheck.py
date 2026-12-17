@@ -233,8 +233,9 @@ def main():
     ck("Games -> Apps -> Settings -> Apps -> Games: back on Home, "
        "the same system selected (the name and count line)",
        region(t09, 100, 355, 540, 410) == region(t00, 100, 355, 540, 410))
-    ck("... and the rings show the same system",
-       region(t09, 0, 455, 60, 475) == region(t00, 0, 455, 60, 475))
+    ck("... and the counter shows the same system",
+       nonwhite(region(t00, 0, 452, 60, 472)) > 20 and
+       region(t09, 0, 452, 60, 472) == region(t00, 0, 452, 60, 472))
     ck("the Game page keeps its state through another tab "
        "(the game's name line)",
        region(t13, 100, 355, 540, 410) == region(t11, 100, 355, 540, 410))
@@ -723,31 +724,37 @@ def main():
     h07, h08, h09 = (load("hom07-right-wrap"), load("hom08-l2"),
                      load("hom09-r2"))
 
-    def ring_filled(img, i):
-        cx = 15 + 12 * i
-        return dark(region(img, cx - 5, 459, cx + 5, 471)) > 40
+    g10, g11 = load("hom10-game-first"), load("hom11-game-third")
+    g12, g13 = load("hom12-game-no-wrap"), load("hom13-game-second")
 
-    ck("Home: the first system has its ring filled",
-       ring_filled(h01, 0) and not ring_filled(h01, 1) and
-       not ring_filled(h01, 2))
-    ck("Home: wrapped left: the last ring is filled",
-       ring_filled(h03, 2) and not ring_filled(h03, 0))
+    # the counter at the bottom left: three systems and three games, so
+    # the Game page's "1/3", "2/3" and "3/3" are the Home counter's
+    # pictures too (the same text, place, size and colour)
+    def counter(img):
+        return region(img, 0, 452, 60, 472)
+
+    ck("Home: the first system shows the counter 1/3 (the Game page's "
+       "1/3, not its 2/3 or 3/3)",
+       nonwhite(counter(h01)) > 20 and
+       counter(h01) == counter(g10) and counter(h01) != counter(g13) and
+       counter(h01) != counter(g11))
+    ck("Home: wrapped left: the counter says 3/3",
+       counter(h03) == counter(g11) and counter(h03) != counter(h01))
     ck("Home: the first system is seen beside the last (both neighbours)",
        nonwhite(region(h03, 0, 150, 60, 330)) > 500 and
        nonwhite(region(h03, 580, 150, 640, 330)) > 500)
     ck("Home: at the first, the last one shows on the left already",
        nonwhite(region(h01, 0, 150, 40, 330)) > 300)
-    ck("Home: wrapped right: the first ring again",
-       ring_filled(h07, 0) and
+    ck("Home: wrapped right: the counter says 1/3 again",
+       counter(h07) == counter(h01) and
        region(h07, 100, 355, 540, 410) == region(h01, 100, 355, 540, 410))
-    ck("Home: L2 from the first goes to the second (five back, round)",
-       ring_filled(h08, 1))
-    ck("Home: R2 comes back to the first",
-       ring_filled(h09, 0))
+    ck("Home: L2 from the first goes to the second (five back, round): "
+       "2/3",
+       counter(h08) == counter(g13) and counter(h08) != counter(h01))
+    ck("Home: R2 comes back to the first: 1/3",
+       counter(h09) == counter(g10))
     ck("Home: mid-wrap is a move between the two (differs from both)",
        diff(h02, h01) > 5000 and diff(h02, h03) > 1000)
-    g10, g11 = load("hom10-game-first"), load("hom11-game-third")
-    g12, g13 = load("hom12-game-no-wrap"), load("hom13-game-second")
     ck("Game page: the third game is the last (the count '3/3')",
        region(g11, 0, 452, 60, 472) == region(g12, 0, 452, 60, 472))
     ck("Game page does NOT wrap: more R stay on the last game",

@@ -181,6 +181,99 @@ fl_ck "and its focus is the game the hold left (mario, not the newer zelda)" \
 fl_ck "...and not zelda, the newest" \
 	sh -c "! grep -qx 'x7fe: switcher focus $FL_ZELDA' '$LOG/flHoldFocus.err'"
 
+# ---- the way back arrives in one transition with the return stage: the
+# stage ends where the Game page would start coming back, and the switcher
+# takes over there - its frames rise from below while the cartridge drops
+# from above the screen behind the focused picture, put away in it - with no
+# Game page between
+fl_fresh; fl_game arrive
+FL_MARIO=$(fl_pos main snes mario.smc 1000)
+fl_pos main snes zelda.smc 2000 >/dev/null
+fl_run flArrive "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_SWITCHER_TRACE=1
+fl_ck "arrival: the return stage ends where the Game page would come back (not R_CAR later)" \
+	python3 -I - "$LOG/flArrive.err" <<'EOF'
+import re, sys
+m = re.search(r'x7fe: return ends t=([\d.]+) car=([\d.]+)', open(sys.argv[1]).read())
+assert m, 'no return end'
+t, car = float(m.group(1)), float(m.group(2))
+assert car <= t < car + 0.2, (t, car)
+EOF
+fl_ck "arrival: the stage ends, then the switcher opens and arrives, its cartridge going in" \
+	fl_order "$LOG/flArrive.err" 'return ends' 'switcher requested' \
+	    'switcher open n=2' 'switcher arrive$' "switcher cart $FL_MARIO in" \
+	    'switcher arrive done'
+fl_ck "...straight from the stage (Return -> Home: no Game page between)" \
+	sh -c "grep -q 'state 5 -> 0' '$LOG/flArrive.err' &&
+	       ! grep -q 'state 5 -> 2' '$LOG/flArrive.err'"
+fl_ck "arrival: the frames rise from below into place, the cartridge drops from above behind its picture" \
+	python3 -I - "$LOG/flArrive.err" <<'EOF'
+import re, sys
+lines = open(sys.argv[1]).read().splitlines()
+a = next(i for i, l in enumerate(lines) if l.endswith('switcher arrive'))
+d = next(i for i, l in enumerate(lines) if 'switcher arrive done' in l)
+seg = lines[a:d + 1]
+tops = [int(m.group(1)) for l in seg
+        for m in [re.search(r'switcher lo rows .* focustop=(-?\d+)', l)] if m]
+assert len(tops) >= 5, tops
+assert tops[0] >= 200 and tops[-1] <= 120, tops                  # from below
+assert all(b <= a + 8 for a, b in zip(tops, tops[1:])), tops      # the bob: a few px
+c = [tuple(float(v) for v in m.groups()) for l in seg for m in [re.search(
+    r'switcher cart at x=([\d.-]+) y=([\d.-]+) s=([\d.]+) h=(-?\d+) '
+    r'opening x=([\d.-]+) y=([\d.-]+) h=([\d.]+)', l)] if m]
+assert len(c) >= 4, c
+assert c[0][1] < 0, ('it does not start above the screen', c[0])
+assert all(b[1] >= a[1] - 1e-3 for a, b in zip(c, c[1:])), 'it does not keep falling'
+assert all(b[2] <= a[2] + 1e-4 for a, b in zip(c, c[1:])), 'it does not keep shrinking'
+x, y, s, h, ox, oy, oh = c[-1]
+# where the opening comes to rest, no taller than it: hidden behind it
+assert h <= 0.9 * oh and abs(x - ox) <= 12 and abs(y - oy) <= 12, ('not in its picture', c[-1])
+# and it is gone at the end: no cartridge after the arrival
+assert not any('switcher cart at' in l for l in lines[d + 1:]), 'drawn after it arrived'
+EOF
+fl_ck "arrival: the switcher's own open sound, and the focus on the game left" \
+	sh -c "sed -n '/switcher requested/,\$p' '$LOG/flArrive.err' | grep -q 'sfx open-' &&
+	       grep -qx 'x7fe: switcher focus $FL_MARIO' '$LOG/flArrive.err'"
+# Reduce motion: Mild in about half the frames, Max none (the switcher at once)
+fl_fresh; fl_game arrivem
+fl_pos main snes mario.smc 1000 >/dev/null
+fl_cfg reduce_motion=1
+fl_run flArriveMild "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_SWITCHER_TRACE=1
+fl_fresh; fl_game arrivex
+fl_pos main snes mario.smc 1000 >/dev/null
+fl_cfg reduce_motion=2
+fl_run flArriveMax "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_SWITCHER_TRACE=1
+fl_ck "arrival with Reduce motion: Mild shorter, Max none (the switcher is open, still)" \
+	sh -c "m=\$(sed -n '/switcher arrive\$/,/switcher arrive done/p' '$LOG/flArriveMild.err' | grep -c 'switcher lo rows')
+	       o=\$(sed -n '/switcher arrive\$/,/switcher arrive done/p' '$LOG/flArrive.err' | grep -c 'switcher lo rows')
+	       [ \"\$m\" -ge 2 ] && [ \$((m * 10)) -le \$((o * 7)) ] &&
+	       grep -q 'x7fe: switcher open n=1' '$LOG/flArriveMax.err' &&
+	       ! grep -q 'switcher arrive' '$LOG/flArriveMax.err' &&
+	       ! grep -q 'switcher cart' '$LOG/flArriveMax.err'"
+# the game left has no picture that loads (mario's is cut short): the
+# switcher opens on the others, and the arrival brings no cartridge (the
+# stage's was mario's, the picture in front is not)
+fl_fresh; fl_game arrivenp
+FL_MARIO=$(fl_pos main snes mario.smc 2000)
+fl_pos main snes zelda.smc 1000 >/dev/null
+truncate -s 20 "$PGSHARE/system/positions/$FL_MARIO.x7th"
+fl_run flArriveNoPic "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_SWITCHER_TRACE=1
+fl_ck "arrival without the game's picture: the others, no cartridge, the arrival still ends" \
+	sh -c "grep -q 'x7fe: switcher open n=1' '$LOG/flArriveNoPic.err' &&
+	       grep -q 'x7fe: switcher arrive done' '$LOG/flArriveNoPic.err' &&
+	       ! grep -q 'x7fe: switcher cart' '$LOG/flArriveNoPic.err'"
+# a plain return (Exit Game) still brings the Game page back, R_CAR long
+fl_fresh; fl_game plain
+fl_run flPlainBack "$FLLAUNCH,FN,w500,D,D,D,D,D,D,A,w5000,q"
+fl_ck "a plain return still ends with the Game page back (R_CAR after car=)" \
+	python3 -I - "$LOG/flPlainBack.err" <<'EOF'
+import re, sys
+t = open(sys.argv[1]).read()
+m = re.search(r'x7fe: return ends t=([\d.]+) car=([\d.]+)', t)
+assert m, 'no return end'
+assert float(m.group(1)) >= float(m.group(2)) + 0.38, m.groups()
+assert 'switcher requested' not in t and 'state 5 -> 2' in t
+EOF
+
 # ---- an error the game ended with is said on the way back to the switcher
 # (the Game page that shows it after a normal return is not up)
 fl_fresh

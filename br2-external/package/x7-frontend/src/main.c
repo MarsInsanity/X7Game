@@ -307,6 +307,12 @@ static void tick_state(void)
 		state = ST_HOME;
 		trans_t = 0;
 	} else if (state == ST_RETURN && trans_t >= return_end()) {
+#ifdef X7_HEADLESS
+		/* where it ended: with the Game page back (its own R_CAR after
+		 * car=), or where that would start (back to the switcher) */
+		fprintf(stderr, "x7fe: return ends t=%.3f car=%.3f\n", trans_t,
+			(double)return_car_at());
+#endif
 		state = ST_GAME;
 		trans_t = 0;
 		force_next_full = 1;	/* the stage frames dirtied every
