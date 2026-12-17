@@ -747,11 +747,25 @@ Your games	Game Anda
 App Info	Info aplikasi
 Game Switcher	Penukar Game
 Resume after power off	Lanjut setelah dimatikan
-Hold FN on Home; hold FN 3 s in a game to save and switch	Tahan FN di Beranda; tahan FN 3 s dalam game untuk menyimpan dan beralih
 POWER in a game saves your place; the next start goes back to it	POWER dalam game menyimpan posisi Anda; mulai berikutnya kembali ke sana
 RESUME	LANJUT
 This game is no longer on the card	Game ini sudah tidak ada di kartu
 %d days ago	%d hari lalu
 %d minutes ago	%d menit lalu
 %d hours ago	%d jam lalu
-No saved positions yet. In a game, hold FN for 3 seconds.	Belum ada posisi tersimpan. Dalam game, tahan FN 3 s.
+Hold FN for	Tahan FN selama
+Hold FN on Home; hold FN in a game to save and switch	Tahan FN di Beranda; tahan FN dalam game untuk menyimpan dan beralih
+No saved positions yet. Hold FN in a game to save one.	Belum ada posisi tersimpan. Dalam game, tahan FN untuk menyimpan satu.
+Could not go back into the game	Tidak bisa kembali ke game
+Remove %s from the Game Switcher?	Hapus %s dari Penukar Game?
+Its saved position goes. The game, its saves and its save states stay.	Posisi tersimpan hilang. Game, simpanan dan save state tetap ada.
+0.5 s	0,5 s
+1 s	1 s
+1.5 s	1,5 s
+2 s	2 s
+2.5 s	2,5 s
+3 s	3 s
+3.5 s	3,5 s
+4 s	4 s
+4.5 s	4,5 s
+5 s	5 s

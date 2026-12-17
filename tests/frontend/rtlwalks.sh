@@ -237,7 +237,7 @@ rtl_walks_b6() {
 			t+=',A,w800,A,w800,s@langs,B,w600,D,A,w800,A,w800'
 			t+=',s@date,R,w200,U,w300,s@date-month,B,w600,D,A,w800'
 			t+=',s@time,^R,w200,U,w300,s@time-min,B,w600,B,w600'
-			t+=',D,D,D,A,w800,s@devopts,B,w600,D,A,w800,s@reset,R,w300'
+			t+=',D,D,D,D,A,w800,s@devopts,B,w600,D,A,w800,s@reset,R,w300'
 			t+=',s@reset-sel,B,w600,B,w500' ;;
 		About)
 			# the licence texts are the last rows: Down past the end

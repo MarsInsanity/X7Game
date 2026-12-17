@@ -168,27 +168,221 @@ echo "== SW: A picks the focused one =="
 sw_fresh
 sw_pos snes mario.smc 1700000000 >/dev/null
 # the stand-in emulator logs what the frontend sends it (LOAD_STATE_SLOT)
-sw_run swPick "$SW_HOLD,A,w250,sSW-pick,w3000,!term,w1200,q" \
+sw_run swPick "$SW_HOLD,A,w150,sSW-pick,w200,sSW-pick2,w3000,!term,w1200,q" \
+	X7FE_SWITCHER_TRACE=1 \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
 sw_ck "A picks the focused game" \
 	grep -qF 'x7fe: switcher pick snes|mario.smc' "$LOG/swPick.err"
-sw_ck "the cartridge slides out of the picture first (drawn, then a snapshot mid-pick)" \
-	sh -c "c=\$(grep -n 'x7fe: switcher cart ' '$LOG/swPick.err' | cut -d: -f1)
-	       s=\$(grep -n 'x7fe: snapshot SW-pick missing=0' '$LOG/swPick.err' | cut -d: -f1)
+sw_ck "the cartridge comes out from behind the frame: drawn behind it, then in front, then the pick" \
+	sh -c "b=\$(grep -n 'x7fe: switcher cart .* behind' '$LOG/swPick.err' | cut -d: -f1)
+	       f=\$(grep -n 'x7fe: switcher cart .* front' '$LOG/swPick.err' | cut -d: -f1)
 	       p=\$(grep -n 'x7fe: switcher pick' '$LOG/swPick.err' | cut -d: -f1)
-	       [ -n \"\$c\" ] && [ -n \"\$s\" ] && [ -n \"\$p\" ] &&
-	       [ \"\$c\" -lt \"\$s\" ] && [ \"\$s\" -lt \"\$p\" ]"
+	       [ -n \"\$b\" ] && [ -n \"\$f\" ] && [ -n \"\$p\" ] &&
+	       [ \"\$b\" -lt \"\$f\" ] && [ \"\$f\" -lt \"\$p\" ]"
+# the pixels say the same: early on the opening's middle is still the
+# picture (its gradient: far from grey), the cartridge behind it; later the
+# cartridge (grey plastic) is there in front
+sw_ck "the pixels: the picture covers the cartridge first, the cartridge stands in front later" \
+	python3 -I - "$OUT/SW-pick.ppm" "$OUT/SW-pick2.ppm" <<'EOF'
+import sys
+def img(p):
+    d = open(p, 'rb').read()
+    parts = d.split(b'\n', 3)
+    w, h = map(int, parts[1].split())
+    return w, parts[3]
+def spread(p, cx, cy):
+    w, px = img(p)
+    s = 0
+    for y in range(cy - 2, cy + 3):
+        for x in range(cx - 2, cx + 3):
+            r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
+            s += max(r, g, b) - min(r, g, b)
+    return s / 25
+early, late = spread(sys.argv[1], 320, 236), spread(sys.argv[2], 320, 290)
+assert early > 60, ('the middle of the opening is not the picture early on', early)
+assert late < 30, ('the cartridge is not in front later on', late)
+EOF
+sw_ck "the launch lifts that one cartridge alone (step 1: no neighbours appear)" \
+	grep -qF 'x7fe: stage step1 items=1 switcher=1' "$LOG/swPick.err"
+sw_ck "the frames drop off the bottom meanwhile (the focused frame's top goes down, off the screen)" \
+	python3 -I - "$LOG/swPick.err" <<'EOF'
+import re, sys
+lines = open(sys.argv[1]).read().splitlines()
+a = next(i for i, l in enumerate(lines) if 'switcher cart' in l and 'behind' in l)
+p = next(i for i, l in enumerate(lines) if 'switcher pick' in l)
+tops = [int(m.group(1)) for l in lines[a:p]
+        for m in [re.search(r'switcher lo rows .* focustop=(-?\d+)', l)] if m]
+assert len(tops) >= 5, tops
+assert all(y1 >= y0 - 8 for y0, y1 in zip(tops, tops[1:])), tops   # the bob: a few px
+assert tops[-1] >= 240 and tops[-1] - tops[0] > 150, tops
+EOF
+sw_ck "the slide ends exactly where the launch starts (the Game page's centred cartridge)" \
+	python3 -I - "$LOG/swPick.err" <<'EOF'
+import re, sys
+t = open(sys.argv[1]).read()
+e = re.search(r'switcher cart end x=([\d.-]+) y=([\d.-]+) s=([\d.]+)', t)
+s = re.search(r'stage cart start x=([\d.-]+) y=([\d.-]+) s=([\d.]+) t=([\d.]+)', t)
+assert e and s, (e, s)
+e = [float(v) for v in e.groups()]
+s = [float(v) for v in s.groups()]
+# the launch's first frame is a frame or so into its lift-off (scenes.h:
+# the cartridge rises by OUT_Y = -200 lo px * ease_in(t / L_TXT 0.35)):
+# where it is then is where the slide ended, moved by that much only
+assert s[3] <= 0.08, s
+lift = -200.0 * min(1.0, s[3] / 0.35) ** 2
+assert abs(e[0] - s[0]) <= 0.5 and abs(e[1] + lift - s[1]) <= 1.0 and abs(e[2] - s[2]) <= 0.005, (e, s, lift)
+EOF
+sw_ck "its sounds: the opening (A), then the launch's own slide and click" \
+	sh -c "sed -n '/switcher cart .* behind/,\$p' '$LOG/swPick.err' | grep -q 'sfx slide-' &&
+	       sed -n '/switcher cart .* behind/,\$p' '$LOG/swPick.err' | grep -q 'sfx click-' &&
+	       sed -n '1,/switcher cart .* behind/p' '$LOG/swPick.err' |
+	       grep -c 'sfx open-' | { read n; [ \"\$n\" -eq 2 ]; }"
 sw_ck "then launch_position starts the game at its position (slot 99)" \
 	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
 	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+
+echo "== SW: the sounds: the UI's own, in its way =="
+sw_fresh
+sw_pos snes mario.smc 1700000000 >/dev/null
+sw_pos snes zelda.smc 1700000100 >/dev/null
+sw_run swSfx "$SW_HOLD,R,w200,R,w200,L,w200,B,w400,q"
+sw_ck "open, move, the end of the row, move, back - one sound each" \
+	sh -c "grep -o 'sfx [a-z]*-[a-z]* vol=' '$LOG/swSfx.err' |
+	       sed 's/sfx \([a-z]*\)-.*/\1/' | tr '\n' ' ' |
+	       grep -qx 'open move bump move back '"
+sw_ck "B closes it as the dialogs open: 150 ms, then Home" \
+	sh -c "grep -qF 'x7fe: switcher close' '$LOG/swSfx.err'"
+# part-way through the close the title and the hints are fainter: their
+# darkest ink is lighter than before B
+sw_run swClose "$SW_HOLD,w400,sSW-close-before,B,w96,sSW-close-mid,w400,q" \
+	X7FE_SWITCHER_TRACE=1
+sw_ck "the title and the hints fade with the frames as it closes (rising to 32/32, then Home)" \
+	python3 -I - "$LOG/swClose.err" <<'EOF'
+import re, sys
+t = open(sys.argv[1]).read()
+c = t.index('x7fe: switcher close')
+a = [int(v) for v in re.findall(r'switcher fade a=(\d+)/32', t[:c])]
+assert len(a) >= 3 and a == sorted(a) and a[-1] >= 16, a
+EOF
+sw_ck "(and the pixels: the hints are fainter part-way through)" \
+	python3 -I - "$OUT/SW-close-before.ppm" "$OUT/SW-close-mid.ppm" <<'EOF'
+import sys
+def darkest(p, y0, y1, x0, x1):
+    d = open(p, 'rb').read()
+    parts = d.split(b'\n', 3)
+    w = int(parts[1].split()[0])
+    px = parts[3]
+    m = 255
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
+            m = min(m, (r * 30 + g * 59 + b * 11) // 100)
+    return m
+# the hints' band holds only them on the page colour (the title's band is
+# faded by the same code, but the frames sink through it as they close)
+before = darkest(sys.argv[1], 446, 474, 280, 640)
+mid = darkest(sys.argv[2], 446, 474, 280, 640)
+assert mid >= before + 10, (before, mid)
+EOF
+sw_fresh
+sw_pos snes mario.smc 1700000000 >/dev/null
+sw_pos snes zelda.smc 1700000100 >/dev/null
+sw_cfg sfx_volume=0
+sw_run swSfxOff "$SW_HOLD,R,w200,R,w200,B,w400,q"
+sw_ck "with the UI sounds off (Settings > Sound) it plays none" \
+	sh -c "grep -qF 'x7fe: switcher open n=2' '$LOG/swSfxOff.err' &&
+	       ! grep -q 'sfx [a-z]*-[a-z]* vol=' '$LOG/swSfxOff.err'"
+
+echo "== SW: Y removes the focused one, after asking =="
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+SW_S=$(sw_pos snes sonic.smc 1700000100)
+SW_Z=$(sw_pos snes zelda.smc 1700000200)
+# zelda, sonic, mario: Right to sonic; Y, Cancel (the focus starts on it);
+# Y again, Right to REMOVE, A
+sw_run swRemove "$SW_HOLD,R,w200,Y,w400,sSW-remove-ask,A,w300,Y,w300,R,w200,A,w200,sSW-remove-gap,w500,sSW-remove-after,B,w400,q" \
+	X7FE_SWITCHER_TRACE=1
+sw_ck "Y asks first, in the house dialog, Cancel focused (nothing removed by Cancel)" \
+	sh -c "grep -qF 'x7fe: switcher ask remove $SW_S' '$LOG/swRemove.err' &&
+	       grep -q 'x7fe: dialog title=\[Remove sonic from the Game Switcher?\].*buttons=\[CANCEL\]\[REMOVE\] focus=0' '$LOG/swRemove.err' &&
+	       test \$(grep -c 'x7fe: switcher ask remove' '$LOG/swRemove.err') -eq 2 &&
+	       test \$(grep -c 'x7fe: switcher remove ' '$LOG/swRemove.err') -eq 1"
+sw_ck "REMOVE takes the record and the picture; the others stay" \
+	sh -c "grep -qF 'x7fe: switcher remove $SW_S snes|sonic.smc' '$LOG/swRemove.err' &&
+	       test ! -e '$PGROOT/$SWPOS/$SW_S.pos' && test ! -e '$PGROOT/$SWPOS/$SW_S.x7th' &&
+	       test -e '$PGROOT/$SWPOS/$SW_M.pos' && test -e '$PGROOT/$SWPOS/$SW_Z.pos'"
+sw_ck "the next one takes the focus and slides into the gap (drawn moving, then still)" \
+	sh -c "sed -n '/switcher remove /,\$p' '$LOG/swRemove.err' | grep -qF 'x7fe: switcher focus $SW_M' &&
+	       test -s '$OUT/SW-remove-gap.ppm' && test -s '$OUT/SW-remove-after.ppm' &&
+	       ! cmp -s '$OUT/SW-remove-gap.ppm' '$OUT/SW-remove-after.ppm'"
+sw_ck "the Y hint is there (REMOVE), the dialog's sounds are a dialog's" \
+	sh -c "grep -q 'x7fe: snapshot SW-remove-ask missing=0' '$LOG/swRemove.err' &&
+	       sed -n '/ask remove/,/switcher remove /p' '$LOG/swRemove.err' | grep -q 'sfx open-' &&
+	       sed -n '/ask remove/,/switcher remove /p' '$LOG/swRemove.err' | grep -q 'sfx move-'"
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+sw_run swRemoveLast "$SW_HOLD,Y,w300,R,w200,A,w400,q"
+sw_ck "removing the last one closes the switcher (Home)" \
+	sh -c "grep -qF 'x7fe: switcher remove $SW_M' '$LOG/swRemoveLast.err' &&
+	       grep -qF 'x7fe: switcher close' '$LOG/swRemoveLast.err' &&
+	       test ! -e '$PGROOT/$SWPOS/$SW_M.pos'"
+sw_fresh
+SW_PROFILE=child
+SW_Z=$(sw_pos snes zelda.smc 1700000100)
+SW_PROFILE=main
+sw_sec "$PGROOT/swsec"
+# Y alone (and the dialog's own keys, were one up): nothing else pressed
+sw_run swRemoveChild "$SW_HOLD,Y,w400,sSW-remove-child,q" X7FE_SEC_DIR="$PGROOT/swsec"
+sw_ck "child mode: Y does nothing (no dialog, no removal), the position stays" \
+	sh -c "grep -qF 'x7fe: switcher open n=1' '$LOG/swRemoveChild.err' &&
+	       ! grep -q 'x7fe: switcher ask remove' '$LOG/swRemoveChild.err' &&
+	       ! grep -q 'x7fe: dialog title=' '$LOG/swRemoveChild.err' &&
+	       ! grep -q 'x7fe: switcher remove' '$LOG/swRemoveChild.err' &&
+	       ! grep -q 'x7fe: switcher pick' '$LOG/swRemoveChild.err' &&
+	       test -e '$PGROOT/$SWPOS/$SW_Z.pos'"
+# the card refuses the removal (the positions folder read-only): the entry
+# stays, on the screen and on the card, and the UI says no
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+SW_Z=$(sw_pos snes zelda.smc 1700000100)
+chmod a-w "$PGROOT/$SWPOS"
+sw_run swRemoveRo "$SW_HOLD,Y,w300,R,w200,A,w400,R,w200,q"
+chmod u+w "$PGROOT/$SWPOS"
+sw_ck "a refused removal keeps the entry: no gap, the end-of-the-line sound, \"Could not delete zelda\"" \
+	sh -c "grep -qF 'x7fe: switcher remove failed $SW_Z' '$LOG/swRemoveRo.err' &&
+	       ! grep -qF 'x7fe: switcher remove $SW_Z' '$LOG/swRemoveRo.err' &&
+	       grep -qF 'x7fe: toast Could not delete zelda' '$LOG/swRemoveRo.err' &&
+	       sed -n '/ask remove/,/remove failed/p' '$LOG/swRemoveRo.err' | grep -q 'sfx bump-' &&
+	       sed -n '/remove failed/,\$p' '$LOG/swRemoveRo.err' | grep -qF 'x7fe: switcher focus $SW_M' &&
+	       test -e '$PGROOT/$SWPOS/$SW_Z.pos' && test -e '$PGROOT/$SWPOS/$SW_Z.x7th'"
+
+echo "== SW: the pick with Reduce motion: Mild shorter, Max none =="
+sw_fresh
+sw_pos snes mario.smc 1700000000 >/dev/null
+sw_cfg reduce_motion=1
+sw_run swPickMild "$SW_HOLD,A,w2000,q" X7FE_SWITCHER_TRACE=1
+sw_fresh
+sw_pos snes mario.smc 1700000000 >/dev/null
+sw_cfg reduce_motion=2
+sw_run swPickMax "$SW_HOLD,A,w2000,q" X7FE_SWITCHER_TRACE=1
+sw_ck "Mild: the cartridge still comes out, in about half the frames" \
+	sh -c "m=\$(sed -n '/switcher cart .* behind/,/switcher pick/p' '$LOG/swPickMild.err' | grep -c 'switcher lo rows')
+	       o=\$(sed -n '/switcher cart .* behind/,/switcher pick/p' '$LOG/swPick.err' | grep -c 'switcher lo rows')
+	       [ \"\$m\" -ge 3 ] && [ \$((m * 10)) -le \$((o * 7)) ]"
+sw_ck "Max: no slide, straight to the launch" \
+	sh -c "grep -qF 'x7fe: switcher pick snes|mario.smc' '$LOG/swPickMax.err' &&
+	       ! grep -q 'x7fe: switcher cart' '$LOG/swPickMax.err'"
 
 echo "== SW: a position whose game left the card =="
 sw_fresh
 sw_pos snes gone.smc 1700000000 >/dev/null
 sw_run swGone "$SW_HOLD,A,w900,sSW-gone,q"
-sw_ck "it is listed, picked, and Home says the game is gone" \
-	sh -c "grep -qF 'x7fe: switcher pick snes|gone.smc' '$LOG/swGone.err' &&
+sw_ck "it is listed; A says at once the game is gone (no slide), the switcher stays" \
+	sh -c "grep -qF 'x7fe: switcher pick refused snes|gone.smc' '$LOG/swGone.err' &&
 	       grep -qF 'x7fe: toast This game is no longer on the card' '$LOG/swGone.err' &&
+	       sed -n '/switcher open/,/pick refused/p' '$LOG/swGone.err' | grep -q 'sfx bump-' &&
+	       ! grep -q 'x7fe: switcher cart' '$LOG/swGone.err' &&
+	       ! grep -q 'x7fe: switcher close' '$LOG/swGone.err' &&
 	       test ! -e '$PGROOT/run/game.log'"
 
 echo "== SW: a listed game the launch refuses says its own reason =="
@@ -197,10 +391,12 @@ sw_fresh
 printf 'zip3' >"$PGROOT/share/roms/fbneo/nosuchset.zip"
 sw_pos fbneo nosuchset.zip 1700000000 >/dev/null
 sw_run swRefused "$SW_HOLD,A,w900,q"
-sw_ck "the launch's own reason shows, not \"no longer on the card\"" \
-	sh -c "grep -qF 'x7fe: switcher pick fbneo|nosuchset.zip' '$LOG/swRefused.err' &&
-	       grep -q 'x7fe: toast ' '$LOG/swRefused.err' &&
+sw_ck "its own reason at once, not \"no longer on the card\", and no slide first" \
+	sh -c "grep -qF 'x7fe: switcher pick refused fbneo|nosuchset.zip' '$LOG/swRefused.err' &&
+	       grep -qF 'x7fe: toast Not supported on this console' '$LOG/swRefused.err' &&
 	       ! grep -qF 'no longer on the card' '$LOG/swRefused.err' &&
+	       sed -n '/switcher open/,/pick refused/p' '$LOG/swRefused.err' | grep -q 'sfx bump-' &&
+	       ! grep -q 'x7fe: switcher cart' '$LOG/swRefused.err' &&
 	       test ! -e '$PGROOT/run/game.log'"
 
 echo "== SW: not over the X7DATA repair question =="
@@ -248,7 +444,7 @@ sw_ck "only the frames on the screen are drawn: 3 at rest, 4 at most in a move" 
 	sh -c "grep -q 'x7fe: switcher lo rows .* frames=' '$LOG/swMany.err' &&
 	       ! grep -qE 'x7fe: switcher lo rows .* frames=([5-9]|[1-9][0-9])' '$LOG/swMany.err' &&
 	       grep 'x7fe: switcher lo rows' '$LOG/swMany.err' | tail -1 |
-	       grep -qE 'frames=[1-3]\$'"
+	       grep -qE 'frames=[1-3] '"
 
 echo "== SW: the setting off =="
 sw_fresh

@@ -1620,6 +1620,35 @@ static int emu_stopped_elsewhere(void)
 	return stopped;
 }
 
+/* Continue the emulators that are stopped. Only for the one case that is
+ * ours: x7-position stopped them (--banner) and the power-off then did not
+ * happen, so the game must run again. The caller knows nobody else stopped
+ * them (emu_stopped_elsewhere() said no before x7-position ran). */
+static void emu_continue_stopped(void)
+{
+	char comm[16];
+	DIR *d = opendir(PROC_DIR);
+	struct dirent *e;
+
+	if (!d)
+		return;
+	while ((e = readdir(d))) {
+		pid_t pid;
+
+		if (e->d_name[0] < '0' || e->d_name[0] > '9')
+			continue;
+		pid = (pid_t)atoi(e->d_name);
+		if (proc_comm(pid, comm, sizeof(comm)) ||
+		    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all")))
+			continue;
+		if (proc_state(pid) == 'T')
+			kill(pid, SIGCONT);
+	}
+	closedir(d);
+}
+
+static int position_ran;	/* x7-position was started for this power-off */
+
 /* Wait for a child we started, at most s seconds. 1 = it finished, 0 = it
  * was killed (or a stop signal came). SIGCHLD is ignored, so the kernel
  * reaps the child itself and ECHILD is how waitpid says it is gone. */
@@ -1634,7 +1663,7 @@ static int wait_child(pid_t pid, double s)
 			return 1;
 		if (stopping || uptime() >= until)
 			break;
-		usleep(50000);
+		usleep(20000);
 	}
 	kill(pid, SIGKILL);
 	for (i = 0; i < 40; i++) {	/* let it die: never a process left */
@@ -1650,9 +1679,10 @@ static int wait_child(pid_t pid, double s)
  * start, before the power-off ends the game. It must never cost the game's
  * own save, which the power-off asks for next (SIGTERM) and which has to be
  * done before the hardware cuts the power, 7 s into the hold:
- *   - the screen goes dark first, so the press is seen to be taken and
- *     nobody holds POWER on into that cut-off (the picture is read from the
- *     frame buffer's memory, which the backlight does not touch);
+ *   - the screen is NOT darkened (a black screen reads as standby): the
+ *     game goes on showing until x7-position has its picture and the state,
+ *     then stops the emulator and draws "SAVING YOUR PLACE..." and
+ *     "TURNING OFF..." over the last frame (--banner);
  *   - a game another program stopped (the FN menu) cannot answer, and a
  *     state of it would be the menu's frame anyway: nothing is saved;
  *   - the whole step is bounded by POSITION_WAIT s; a save that hangs is
@@ -1663,7 +1693,7 @@ static void position_save_for_power(void)
 {
 	char folder[256], entry[256], profile[16];
 	char *argv[] = { POSITION_BIN, "save", "--profile", profile,
-			 "--wait-ms", POSITION_WAIT_MS, folder, entry, "--boot",
+			 "--wait-ms", POSITION_WAIT_MS, "--banner", folder, entry, "--boot",
 			 NULL };
 	pid_t pid;
 	double t0;
@@ -1686,11 +1716,21 @@ static void position_save_for_power(void)
 		say(C_POWER, "The game is held by the menu: no position saved");
 		return;
 	}
-	if (bl_ready)
-		bl_write(0);
 	say(C_POWER, "Saving the game's position (%s / %s, profile %s)",
 	    folder, entry, profile);
 	t0 = uptime();
+	/* The first sign the press was taken, at once - a save that hangs
+	 * would otherwise show nothing until the 4 s are over, and POWER is
+	 * held on towards the hardware cut-off at 7 s. Dimmed, not black (black
+	 * reads as standby; the game and then the bar stay readable): the
+	 * picture is read from the frame buffer's memory, which the backlight
+	 * does not touch. power_off_undo() lights it again. */
+	if (bl_ready) {
+		int dim = bl_level * 3 / 10;
+
+		bl_write(dim < BL_MIN ? BL_MIN : dim < bl_level ? dim : bl_level);
+	}
+	position_ran = 1;
 	pid = run_detached(argv);
 	if (pid < 0) {
 		say(C_POWER, "Could not start %s: %s", POSITION_BIN, strerror(errno));
@@ -1751,6 +1791,11 @@ static void power_off_undo(void)
 	powering_off = 0;
 	power_off_at = 0;
 	idle_since = uptime();
+	/* x7-position stopped the game to draw its bar: it runs again (the
+	 * power-off that would have ended it did not happen) */
+	if (position_ran)
+		emu_continue_stopped();
+	position_ran = 0;
 	if (bl_ready && !standby) {
 		dimmed = 0;
 		dimmed_at = 0;

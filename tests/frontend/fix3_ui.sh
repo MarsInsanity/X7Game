@@ -110,7 +110,7 @@ chmod 600 "$PGROOT/f3sec/security"
 # wheel), 0000, A on the last slot; the page below is filled after the
 # wheel's close
 f3_run fix_v4 \
-	'w300,R1,w500,R1,w700,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,A,w500,D,A,w500,U,A,U,A,U,A,U,A,w1000,sF3-v4-pin,q' \
+	'w300,R1,w500,R1,w700,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,D,A,w500,D,A,w500,U,A,U,A,U,A,U,A,w1000,sF3-v4-pin,q' \
 	X7FE_DRAWLOG=1 X7FE_SEC_DIR="$PGROOT/f3sec"
 f3_track() {	# f3_track <draw> <n>: the nth switch track's colour tag
 	python3 - "$1" "$2" <<'EOF'

@@ -72,8 +72,8 @@
 #define POWER_RESUME	"/run/x7-power-resume"	/* x7-hwmon reads it on
 						   POWER: folder, entry,
 						   profile */
-#define FN_HOLD_MS	3000	/* FN held alone this long in a game: the
-				   Game Switcher */
+/* (how long FN is held alone in a game for the Game Switcher is the
+ * setting SC_GS_HOLD_MS, 0.5 s to 5 s, 3 s by default) */
 #define POS_SAVE_WAIT_MS 15000	/* x7-position's bounded wait */
 
 static void power_resume_clear(void);
@@ -569,24 +569,51 @@ static int switcher_after_game;
  * saved time says), not just the newest */
 static char switcher_folder[256], switcher_entry[256];
 
+/* how a game is started (start_game_at): */
+#define START_NORMAL	0	/* the Game page's A: resumes the game's
+				   position if it has one */
+#define START_POSITION	1	/* a position picked in the switcher */
+#define START_DIRECT	2	/* the boot resume: no Home, no animation,
+				   the emulator at once; back to Home after */
+
+/* After the game: Home (the boot resume came from no page) */
+static int return_home;
+/* the launch under way is a position picked in the Game Switcher: the stage
+ * starts from the one cartridge it slid in (scenes.c) */
+static int from_switcher;
+/* the direct launch is due: main's loop runs it before any frame */
+static int direct_launch;
+
+/* a refusal of the boot resume says why (it falls back to Home): the other
+ * launches have the page they came from to say it on */
+static void direct_failed(int mode, const char *msg)
+{
+	if (mode == START_DIRECT)
+		set_toast(msg);
+}
+
 /* The checks and the launch animation of a game: the Game page's A
  * (start_game) and a position picked in the switcher or resumed at the
- * boot (launch_position) take the same way. position: load its saved
- * state once the emulator is up. 0 started, -1 not. */
-static int start_game_at(int sys, int game, int position)
+ * boot (launch_position) take the same way. A game with a position of this
+ * profile goes back to it whichever way it is started (as SpruceOS's auto
+ * save does): the saved place is loaded once the emulator is up. 0 started,
+ * -1 not. */
+static int start_game_at(int sys, int game, int mode)
 {
 	const struct gsystem *s = games_get(sys);
 	const struct ggame *list;
 	char entry[G_ENTRY_MAX];
-	int have_entry, n = 0;
+	int have_entry, n = 0, position = mode != START_NORMAL;
 
 	/* the page the launch comes from (what run_game() reads) is changed
 	 * only once the checks have passed: a position that cannot be
 	 * started - the switcher, the boot resume - must leave the page the
 	 * user is on as it is */
 	list = games_list(sys, &n);
-	if (!s || !list || n <= 0 || game < 0 || game >= n)
+	if (!s || !list || n <= 0 || game < 0 || game >= n) {
+		direct_failed(mode, T("This game is no longer on the card"));
 		return -1;
+	}
 	/* listed, never started: no core of this console runs it, or a
 	 * port that is damaged or not for this console (its reason) */
 	if (views_game_unsupported(sys, game)) {
@@ -603,8 +630,10 @@ static int start_game_at(int sys, int game, int position)
 		return -1;
 	}
 	if (sec_child_on() &&
-	    (!have_entry || !sec_game_visible(s->folder, entry)))
+	    (!have_entry || !sec_game_visible(s->folder, entry))) {
+		direct_failed(mode, T("Could not go back into the game"));
 		return -1;
+	}
 	/* a port without the user's game files: what goes where, instead
 	 * of a start that could only fail */
 	if (list[game].port == GPORT_FILES) {
@@ -623,9 +652,16 @@ static int start_game_at(int sys, int game, int position)
 	}
 	/* the time ran out in this game last time: its state is loaded
 	 * once the emulator is up (wait_game()); said with the launch
-	 * stage, before the emulator takes the screen (5.5) */
+	 * stage, before the emulator takes the screen (5.5). That state is
+	 * newer than a position: it wins over one found on a plain start */
 	if (have_entry && sec_resume_pending(s->folder, entry))
 		set_toast(T("Continuing where you left off"));
+	else if (mode == START_NORMAL && have_entry &&
+		 sysconf_get_bool(SC_GAME_SWITCHER, 1) &&
+		 positions_has(s->folder, entry)) {
+		position = 1;
+		set_toast(T("Continuing where you left off"));
+	}
 	/* it starts: the page the launch comes from */
 	cur_sys = sys;
 	cur_games = list;
@@ -637,10 +673,18 @@ static int start_game_at(int sys, int game, int position)
 	read_ram_state();
 	launch_msg[0] = 0;
 	position_pending = position && have_entry;
+	return_home = mode == START_DIRECT;
+	from_switcher = mode == START_POSITION;
 	state = ST_LAUNCH;
 	trans_t = 0;
 	black_done = 0;
 	crt_begun = 0;
+	if (mode == START_DIRECT) {
+		/* no stage, no cartridge: the emulator at once (the main loop
+		 * runs it before it draws a frame) */
+		direct_launch = 1;
+		return 0;
+	}
 	/* Reduce motion Max: no stage and no CRT, the first frame is the
 	 * black one the game starts from. Mild: the console is on the stage
 	 * at once and the cartridge goes in (see stage_steps()) */
@@ -655,7 +699,7 @@ static int start_game_at(int sys, int game, int position)
  * and start the launch animation */
 void start_game(void)
 {
-	start_game_at(cur_sys, sel_game, 0);
+	start_game_at(cur_sys, sel_game, START_NORMAL);
 }
 
 /* ------------------------------------------------- while the game runs */
@@ -663,7 +707,8 @@ void start_game(void)
 #ifdef X7_HEADLESS
 static pid_t fake_pid;		/* the stand-in game */
 /* the FN hold the script plays: !fnhold (FN down, alone), !fnother (a
- * button pressed with it), !fnrelease (fn_held(), below) */
+ * button pressed with it), !fnclear (that button let go), !fnrelease
+ * (fn_held(), below) */
 static int script_fn, script_fn_other;
 
 /* the tokens the test script sends while it runs */
@@ -719,6 +764,8 @@ void script_game(const char *token)
 		script_fn_other = 0;
 	} else if (!strcmp(token, "!fnother")) {	/* a button with FN */
 		script_fn_other = 1;
+	} else if (!strcmp(token, "!fnclear")) {	/* ...let go again */
+		script_fn_other = 0;
 	} else if (!strcmp(token, "!fnrelease")) {
 		script_fn = 0;
 	}
@@ -929,6 +976,11 @@ static void resume_tick(struct play *p, long long now)
 			    !strcmp(want, sec_resume_state()) && !emu_send(cmd)) {
 				sec_resume_done(p->folder, p->entry);
 				p->resumed = 1;
+				/* the time's-up state is the newer: a position
+				 * of this game is behind it, and is dropped
+				 * (also one still waiting to be loaded) */
+				p->pos_pending = 0;
+				positions_clear(p->folder, p->entry);
 			} else if (now - p->started >= RESUME_WAIT_MS) {
 				fprintf(stderr, "x7-frontend: the time's-up state was not "
 					"loaded: the emulator did not take it\n");
@@ -937,10 +989,22 @@ static void resume_tick(struct play *p, long long now)
 			}
 		}
 	}
-	if (p->pos_pending) {
+	/* after the play-time state is settled: when a switcher pick or the
+	 * boot resume has both pending, the play-time one is loaded and the
+	 * position dropped above - the newer state wins, deterministically,
+	 * not by which line the emulator happened to take second */
+	if (p->pos_pending && p->resumed) {
 		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n", POS_SLOT);
 		if (!emu_send(cmd)) {
 			p->pos_pending = 0;
+			/* a saved place is used once: loaded, it is gone from
+			 * the switcher and from the next plain start (the next
+			 * FN hold or POWER writes a fresh one). Only the record
+			 * and the picture go - the state file stays. Nothing is
+			 * cleared when the game simply ends: at a power-off the
+			 * game ends before the frontend's own SIGTERM, and what
+			 * POWER just wrote must stay */
+			positions_clear(p->folder, p->entry);
 		} else if (now - p->started >= RESUME_WAIT_MS) {
 			fprintf(stderr, "x7-frontend: the position was not loaded: "
 				"the emulator did not take it\n");
@@ -1406,13 +1470,15 @@ struct fn_hold {
 	long long since;
 	int done;		/* acted: wait for the release */
 	int logged;		/* HL_* : what this hold has said already */
+	int voided;		/* another key was pressed since FN went down:
+				   no hold for the rest of this press */
 	long long t_down;	/* when FN went down, for the log */
 };
 #define HL_DOWN		1
 #define HL_OTHER	2
 #define HL_WHY		4
 
-/* One loop: FN held alone for FN_HOLD_MS in a game saves the position,
+/* One loop: FN held alone for the set time in a game saves the position,
  * ends the game as Exit Game does and opens the switcher on the way back.
  * A tap is input.c's (the menu); anything else held with FN cancels it, and
  * so does a failure: the game goes on. Every step is in the switcher log. */
@@ -1422,7 +1488,7 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 	int other, held = fn_held(&other);
 	const char *why = NULL;
 	long long t0;
-	int rc;
+	int rc, hold_ms;
 
 	if (held && !(h->logged & HL_DOWN)) {
 		char d[320];
@@ -1432,6 +1498,13 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 		fn_describe(d, sizeof(d));
 		swlog("FN down. %s", d);
 	}
+	/* FN, VOL+ for the brightness, VOL+ let go: the press stays void until
+	 * FN itself is let go, or the timer would start again and end the game
+	 * (easy at 0.5 s). The events forget the other key at a rescan too */
+	if (held && other)
+		h->voided = 1;
+	if (held && h->voided)
+		other = 1;
 	if (held && other && !(h->logged & HL_OTHER)) {
 		char d[320];
 
@@ -1458,9 +1531,10 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 			if (h->logged & HL_DOWN)
 				swlog("FN up after %lld ms%s", now_ms() - h->t_down,
 				      h->done ? " (the hold had acted)" :
-				      " (not held for 3 s: no hold)");
+				      " (shorter than the hold time: no hold)");
 			h->done = 0;
 			h->logged = 0;
+			h->voided = 0;
 		}
 		return;
 	}
@@ -1471,11 +1545,12 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 		h->since = now_ms();
 		return;
 	}
-	if (now_ms() - h->since < FN_HOLD_MS)
+	hold_ms = sysconf_gs_hold_ms();
+	if (now_ms() - h->since < hold_ms)
 		return;
 	h->done = 1;
 	swlog("FN held alone for %d ms: the hold is complete (game %s / %s, "
-	      "app=%d, Game Switcher setting %s)", FN_HOLD_MS,
+	      "app=%d, Game Switcher setting %s)", hold_ms,
 	      folder ? folder : "(none)", entry ? entry : "(none)",
 	      g->app != 0, sysconf_get_bool(SC_GAME_SWITCHER, 1) ? "on" : "off");
 	if (!folder || !entry) {
@@ -1571,6 +1646,8 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	time_up = 0;
 	sec_play_start(p.started);
 	watch_open();
+	/* a tap of FN must end before the hold begins, whatever the time set */
+	watch_set_tap_ms(sysconf_gs_hold_ms());
 	swlog("game started: %s / %s (%s, profile %s, Game Switcher %s, "
 	      "power resume %s)", folder ? folder : "(app)",
 	      entry ? entry : "-", emu, game_profile,
@@ -2194,33 +2271,14 @@ void run_game(void)
 		play_lock(ST_GAME);
 		return;
 	}
-	/* the 3-second FN hold: the position is saved and the game is gone;
-	 * the Game Switcher comes up over Home, that game first */
-	if (switcher_after_game) {
-		switcher_after_game = 0;
-#ifdef X7_HEADLESS
-		fprintf(stderr, "x7fe: switcher requested\n");
-#endif
-		swlog("back from the game (status %d): opening the switcher on "
-		      "%s / %s", status, switcher_folder, switcher_entry);
-		state = ST_HOME;
-		trans_t = 0;
-		force_next_full = 1;
-		ui_seq++;
-		/* what the game left to say (an emulator error, the X7DATA
-		 * read-only warning) is said over Home / the switcher: the
-		 * Game page that shows it after a normal return is not up */
-		if (launch_msg[0]) {
-			set_toast(launch_msg);
-			launch_msg[0] = 0;
-		}
-		/* state is Home again: the switcher takes no other */
-		switcher_open_game(switcher_folder, switcher_entry);
-		swlog("switcher %s (state %d)",
-		      switcher_is_open() ? "is open" : "did NOT open", state);
-		clock_reset = 1;
-		return;
-	}
+	/* the 3-second FN hold, or the boot resume, asked for Home (and the
+	 * switcher): the way back is the same as for any game - the return
+	 * stage, the CRT, their sounds - and launch_after_return() takes
+	 * over where that ends */
+	if (switcher_after_game)
+		swlog("back from the game (status %d): the return animation, "
+		      "then the switcher on %s / %s", status, switcher_folder,
+		      switcher_entry);
 	state = ST_RETURN;
 	trans_t = 0;
 	crt_begun = 0;
@@ -2236,6 +2294,7 @@ void run_game(void)
 			set_toast(launch_msg);
 			launch_msg[0] = 0;
 		}
+		launch_after_return();
 	}
 	clock_reset = 1;	/* the game took time: the frame clock
 				   resyncs */
@@ -2320,7 +2379,16 @@ void run_repair(void)
  * entry key. Every refusal of a launch from the Game page holds here too
  * (start_game_at): child mode's hidden games, the play-time limit, an
  * unsupported game, a game already running. */
-int launch_position(const char *folder, const char *entry)
+/* why a position's game is not in the lists: child mode leaves out what it
+ * hides (that list is not the card's), else it is gone from the card */
+static const char *missing_msg(const char *folder, const char *entry)
+{
+	if (sec_child_on() && !sec_game_visible(folder, entry))
+		return T("Could not go back into the game");
+	return T("This game is no longer on the card");
+}
+
+static int launch_at(const char *folder, const char *entry, int mode)
 {
 	char key[G_ENTRY_MAX];
 	const struct gsystem *s;
@@ -2337,16 +2405,77 @@ int launch_position(const char *folder, const char *entry)
 		if (s && !strcmp(s->folder, folder))
 			sys = i;
 	}
-	if (sys < 0)
+	if (sys < 0) {
+		direct_failed(mode, missing_msg(folder, entry));
 		return -1;
+	}
 	games_list(sys, &n);
 	for (g = 0; g < n; g++)
 		if (!games_entry(sys, g, key, sizeof(key)) &&
 		    !strcmp(key, entry))
 			break;
-	if (g >= n)
-		return -1;	/* gone from the card: nothing else */
-	return start_game_at(sys, g, 1) ? -1 : 0;
+	if (g >= n) {
+		/* gone from the card: nothing else */
+		direct_failed(mode, missing_msg(folder, entry));
+		return -1;
+	}
+	return start_game_at(sys, g, mode) ? -1 : 0;
+}
+
+int launch_position(const char *folder, const char *entry)
+{
+	return launch_at(folder, entry, START_POSITION);
+}
+
+/* The way back from the FN hold's game or the boot resume: called where the
+ * return stage ends (main.c), or at once with Reduce motion Max. The Game
+ * Switcher opens over Home, on the game just left (its own open sound and
+ * transition); the boot resume's game came from no page, so Home is what
+ * follows it. */
+void launch_after_return(void)
+{
+	if (switcher_after_game) {
+		switcher_after_game = 0;
+		return_home = 0;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: switcher requested\n");
+#endif
+		state = ST_HOME;
+		trans_t = 0;
+		force_next_full = 1;
+		ui_seq++;
+		/* state is Home again: the switcher takes no other */
+		switcher_open_game(switcher_folder, switcher_entry);
+		swlog("switcher %s (state %d)",
+		      switcher_is_open() ? "is open" : "did NOT open", state);
+		return;
+	}
+	if (return_home) {
+		return_home = 0;
+		state = ST_HOME;
+		trans_t = 0;
+		force_next_full = 1;
+		ui_seq++;
+	}
+}
+
+int launch_from_switcher(void)
+{
+	return from_switcher;
+}
+
+/* the boot resume's launch is due: main's loop runs the game before it
+ * draws anything (no Home, no carousel, no cartridge) */
+int launch_direct_due(void)
+{
+	if (!direct_launch || state != ST_LAUNCH)
+		return 0;
+	direct_launch = 0;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: direct launch: no Home drawn (screen presents "
+		"so far: %d)\n", fb_presents);
+#endif
+	return 1;
 }
 
 /* At start-up, after the start-up lock (main.c calls it once the lock is
@@ -2370,5 +2499,8 @@ void launch_boot_resume(void)
 	 * profile's is dropped unused */
 	if (positions_boot_take(folder, sizeof(folder), entry, sizeof(entry)))
 		return;
-	launch_position(folder, entry);
+	/* straight into the game: no Home, no carousel, no cartridge (the
+	 * start-up lock, if there is one, was the only thing shown). A
+	 * refusal leaves Home, with a toast saying why. */
+	launch_at(folder, entry, START_DIRECT);
 }

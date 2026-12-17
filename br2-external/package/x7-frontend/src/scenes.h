@@ -59,6 +59,13 @@ int build_game_off(struct r3d_item *items, int cap, float t);
 int build_game_out(struct r3d_item *items, int cap, float t);
 int build_home_off2(struct r3d_item *items, int cap, float t);
 int build_stage(struct r3d_item *items, int cap, float t, int *crt);
+/* The Game page's centred cartridge of game <game> of the shown system
+ * <sys>: its camera, slot, colour, label and floating, exactly as the
+ * launch stage draws the selected cartridge at its start (t = 0, before
+ * it lifts off). The Game Switcher's pick slides the cartridge into this
+ * pose and hands over to launch_position(), so the launch goes on from it
+ * without a jump. 0 ok, -1 no model. */
+int scenes_cart_item(struct r3d_item *it, int sys, int game);
 float crt_frac(float t, int st);
 
 #endif

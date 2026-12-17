@@ -124,6 +124,12 @@ echo "pos \$*" >> "$T/order.log"
 if [ -e "$T/position-bl" ]; then
 	echo "bl \$(cat "$T/backlight")" >> "$T/order.log"
 fi
+if [ -e "$T/position-stop-pid" ]; then
+	# x7-position --banner stopped the game (and the fake proc says so)
+	pid=\$(cat "$T/position-stop-pid")
+	kill -STOP \$pid
+	sed -i 's/^State:.*/State:\tT (stopped)/' "$T/proc/\$pid/status"
+fi
 if [ -e "$T/position-hang" ]; then
 	echo \$\$ > "$T/position.pid"
 	exec sleep 60

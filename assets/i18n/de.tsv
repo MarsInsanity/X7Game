@@ -747,11 +747,25 @@ Your games	Deine Spiele
 App Info	App-Info
 Game Switcher	Spielwechsler
 Resume after power off	Fortsetzen nach dem Ausschalten
-Hold FN on Home; hold FN 3 s in a game to save and switch	FN auf Home halten; FN 3 s in einem Spiel halten, um zu speichern und zu wechseln
 POWER in a game saves your place; the next start goes back to it	POWER in einem Spiel speichert deine Position; der nächste Start kehrt dorthin zurück
 RESUME	WEITER
 This game is no longer on the card	Dieses Spiel ist nicht mehr auf der Karte
 %d days ago	vor 1 Tag | vor %d Tagen
 %d minutes ago	vor 1 Minute | vor %d Minuten
 %d hours ago	vor 1 Stunde | vor %d Stunden
-No saved positions yet. In a game, hold FN for 3 seconds.	Noch keine gespeicherten Positionen. In einem Spiel FN 3 s halten.
+Hold FN for	FN halten für
+Hold FN on Home; hold FN in a game to save and switch	FN auf Home halten; FN in einem Spiel halten, um zu speichern und zu wechseln
+No saved positions yet. Hold FN in a game to save one.	Noch keine gespeicherten Positionen. In einem Spiel FN halten, um eine zu speichern.
+Could not go back into the game	Spiel konnte nicht fortgesetzt werden
+Remove %s from the Game Switcher?	%s aus dem Spielwechsler entfernen?
+Its saved position goes. The game, its saves and its save states stay.	Die gespeicherte Position geht verloren. Das Spiel, seine Spielstände und Savestates bleiben.
+0.5 s	0,5 s
+1 s	1 s
+1.5 s	1,5 s
+2 s	2 s
+2.5 s	2,5 s
+3 s	3 s
+3.5 s	3,5 s
+4 s	4 s
+4.5 s	4,5 s
+5 s	5 s

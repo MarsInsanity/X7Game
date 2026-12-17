@@ -316,6 +316,7 @@ static void tick_state(void)
 			set_toast(launch_msg);
 			launch_msg[0] = 0;
 		}
+		launch_after_return();
 	}
 	/* the boot marker POWER left: back into its game, once the start-up
 	 * lock is passed (launch.c does nothing before) */
@@ -385,6 +386,9 @@ static void boot_lock_done(int ok, void *ctx)
 	(void)ok;
 	(void)ctx;
 	state = ST_HOME;
+	/* the PIN was the one thing to show: the game POWER left starts now,
+	 * before Home is ever drawn (launch.c: direct launch) */
+	launch_boot_resume();
 }
 
 /* the buttons: ignored during the transitions,
@@ -605,6 +609,13 @@ static int loop_turn(long long *next_frame, long long *last_frame)
 	if (script_done())
 		return -1;
 #endif
+	/* the boot resume: the game before any frame of ours (Home, the
+	 * carousel, the cartridge); also when the start-up PIN just led to it */
+	if (launch_direct_due()) {
+		run_game();
+		*next_frame = 0;
+		return 1;
+	}
 	if (clock_reset) {
 		/* a game or a repair took time: the next frame starts
 		 * fresh */
@@ -783,6 +794,9 @@ int main(void)
 		else
 			load_games();
 	}
+	/* the game POWER left, straight from the loading page (behind a
+	 * start-up lock, boot_lock_done() does it once the PIN is in) */
+	launch_boot_resume();
 
 #ifdef X7_HEADLESS
 	/* the test build: the virtual clock advances 16 ms per

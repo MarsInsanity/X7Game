@@ -380,6 +380,64 @@ static void test_fn_tap(void)
 	watch_close();
 }
 
+/* One press of FN of this many ms: was it a tap? */
+static int fn_press(int ms)
+{
+	int tapped;
+
+	send(FN, EV_KEY, BTN_MODE, 1);
+	ev_usec += (long long)ms * 1000;
+	send(FN, EV_KEY, BTN_MODE, 0);
+	tapped = watch_read();
+	ev_usec += 50000;
+	return tapped;
+}
+
+/* The Game Switcher's hold time (a setting, 0.5..5 s) and the tap that
+ * opens the FN menu live side by side: a tap ends before the hold begins,
+ * so a press is never both. The window is 700 ms, shortened to just under
+ * the hold when that is shorter. */
+static void test_tap_vs_hold(void)
+{
+	int down, other, code;
+	long long since;
+	const char *devname;
+
+	make(1, 1, 1);
+	watch_open();
+	CHECK(fn_press(300) == 1);
+	CHECK(fn_press(650) == 1);	/* the default window: 700 ms */
+	CHECK(fn_press(800) == 0);
+	watch_set_tap_ms(3000);		/* the default hold: the same */
+	CHECK(fn_press(650) == 1);
+	CHECK(fn_press(800) == 0);
+	watch_set_tap_ms(500);		/* the shortest hold: 450 ms */
+	CHECK(fn_press(300) == 1);	/* a quick tap still opens the menu */
+	CHECK(fn_press(440) == 1);
+	CHECK(fn_press(520) == 0);	/* the hold had begun: no menu */
+	watch_set_tap_ms(1000);		/* 1 s: the full 700 ms again */
+	CHECK(fn_press(650) == 1);
+	CHECK(fn_press(750) == 0);
+
+	/* what the events say about FN, for the hold: down, alone, then with
+	 * another key (and which one, on which device) */
+	watch_set_tap_ms(3000);
+	send(FN, EV_KEY, BTN_MODE, 1);
+	watch_read();
+	watch_fn_info(&down, &other, &since, &code, &devname);
+	CHECK(down == 1 && other == 0);
+	send(RAW, EV_KEY, BTN_SOUTH, 1);
+	watch_read();
+	watch_fn_info(&down, &other, &since, &code, &devname);
+	CHECK(down == 1 && other == 1 && code == BTN_SOUTH);
+	send(RAW, EV_KEY, BTN_SOUTH, 0);
+	send(FN, EV_KEY, BTN_MODE, 0);
+	watch_read();
+	watch_fn_info(&down, &other, &since, &code, &devname);
+	CHECK(down == 0 && other == 0);
+	watch_close();
+}
+
 /* A device that appears after the last scan (the PC's remote pad makes
  * one when it connects, mid-game): the count of event nodes says so with
  * none opened, the next scan finds it (nothing was read before), its FN
@@ -492,6 +550,7 @@ int main(void)
 	test_no_pad();
 	test_held_and_no_raw();
 	test_fn_tap();
+	test_tap_vs_hold();
 	test_device_appears();
 	test_launcher_appears();
 	test_read_eio();

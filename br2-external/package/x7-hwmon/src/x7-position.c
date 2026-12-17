@@ -3,7 +3,7 @@
  * x7-position - one game's saved position: the screen where it was left
  * and the emulator's own state, or clearing them (docs/GAME-SWITCHER.md).
  *
- *   x7-position save [--profile P] [--wait-ms N] <folder> <entry> [--boot]
+ *   x7-position save [--profile P] [--wait-ms N] [--banner] <folder> <entry> [--boot]
  *   x7-position clear [--profile P] <folder> <entry>
  *
  * P is main (the default: child mode off) or child: in child mode the
@@ -38,6 +38,13 @@
  * Exit: 0 saved (or cleared); 1 no game running, or the save failed
  * (nothing written); 2 usage.
  *
+ * --banner (the power key's save): once the state is saved the emulator
+ * is stopped (SIGSTOP: nothing draws over the screen any more, and the
+ * power-off's SIGTERM continues it) and a bar over the picture says "SAVING
+ * YOUR PLACE...", then "TURNING OFF..." when the files are written - the
+ * console must look like it is turning off, not like it went dark. It is
+ * drawn after the picture was taken, so the picture never has it.
+ *
  * Every failure says why on stderr AND in /share/system/logs/switcher.log
  * (the frontend's stderr is on tty1, under the picture, and x7-hwmon starts
  * this with none): one line each, the file cut to its last 32 KiB when it
@@ -51,7 +58,9 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <linux/fb.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -376,8 +385,14 @@ static void sync_dir(const char *path)
 /* Write data through <path>.tmp: a reader - or a power cut - sees the old
  * file or the whole new one, never half of it. The temporary name is made
  * new (removed first, then O_EXCL, never through a link): a link planted
- * there is not followed to a file elsewhere. 0 = written. */
-static int write_atomic(const char *path, const void *data, size_t len)
+ * there is not followed to a file elsewhere. sync: 0 nothing is forced to
+ * the card (the picture: the power-off and the next write do it, and a
+ * record whose picture did not make it is skipped by the switcher), 1 the
+ * file is fsynced, 2 its folder too (the boot marker: it must outlive the
+ * power cut). Each forced write costs the card's latency, which the power
+ * key waits for. 0 = written. */
+static int write_atomic(const char *path, const void *data, size_t len,
+			int sync)
 {
 	char tmp[PATH_MAX_LEN + 8];
 	int fd, err;
@@ -389,7 +404,7 @@ static int write_atomic(const char *path, const void *data, size_t len)
 		  0644);
 	if (fd < 0)
 		return -1;
-	if (write_all(fd, data, len) || fsync(fd)) {
+	if (write_all(fd, data, len) || (sync && fsync(fd))) {
 		err = errno;
 		close(fd);
 		unlink(tmp);
@@ -402,7 +417,8 @@ static int write_atomic(const char *path, const void *data, size_t len)
 		errno = err;
 		return -1;
 	}
-	sync_dir(path);
+	if (sync > 1)
+		sync_dir(path);
 	return 0;
 }
 
@@ -421,7 +437,7 @@ static int save_record(const char *dir, const char *key, const char *profile,
 		     profile, folder, entry, (long long)time(NULL));
 	if (n < 0 || (size_t)n >= sizeof(text))
 		return -1;
-	return write_atomic(path, text, (size_t)n);
+	return write_atomic(path, text, (size_t)n, 1);
 }
 
 static int save_boot(const char *dir, const char *key)
@@ -432,7 +448,7 @@ static int save_boot(const char *dir, const char *key)
 	if (path_file(path, sizeof(path), dir, "boot-resume", ""))
 		return -1;
 	n = snprintf(text, sizeof(text), "%s\n", key);
-	return write_atomic(path, text, (size_t)n);
+	return write_atomic(path, text, (size_t)n, 2);
 }
 
 /* --------------------------------------------------------------- picture */
@@ -584,7 +600,7 @@ static int save_picture(const char *dir, const char *key, const uint16_t *pix,
 		buf[o] = (unsigned char)(pix[i] & 0xff);
 		buf[o + 1] = (unsigned char)(pix[i] >> 8);
 	}
-	ret = write_atomic(path, buf, len);
+	ret = write_atomic(path, buf, len, 0);
 	free(buf);
 	return ret;
 }
@@ -813,7 +829,7 @@ static int save_state(void)
 				   "%s %s)", wait_ms(), now_info.last,
 				   watch.path, watch.exists ? "unchanged" :
 				   "not there");
-		usleep(100000);
+		usleep(20000);	/* the result is read soon after it is there */
 		if (info_read(&now_info))
 			return why("cannot read the info file any more (the game "
 				   "quit?)");
@@ -830,10 +846,203 @@ static int save_state(void)
 	}
 }
 
+/* ---------------------------------------------------------------- banner */
+
+/* A 5x7 face for the few letters the two lines need (one row per byte, the
+ * five low bits, the left pixel the highest) */
+static const struct { char c; unsigned char row[7]; } glyphs[] = {
+	{ 'A', { 0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11 } },
+	{ 'C', { 0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e } },
+	{ 'E', { 0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f } },
+	{ 'F', { 0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10 } },
+	{ 'G', { 0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f } },
+	{ 'I', { 0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e } },
+	{ 'L', { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f } },
+	{ 'N', { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 } },
+	{ 'O', { 0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e } },
+	{ 'P', { 0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10 } },
+	{ 'R', { 0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11 } },
+	{ 'S', { 0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e } },
+	{ 'T', { 0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 } },
+	{ 'U', { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e } },
+	{ 'V', { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0a, 0x04 } },
+	{ 'Y', { 0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04 } },
+	{ '.', { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0c, 0x0c } },
+};
+
+static const unsigned char *glyph(char c)
+{
+	size_t i;
+
+	for (i = 0; i < sizeof(glyphs) / sizeof(glyphs[0]); i++)
+		if (glyphs[i].c == c)
+			return glyphs[i].row;
+	return NULL;		/* a space, or a letter this face lacks */
+}
+
+static int banner_fd = -1;		/* the screen, for writing (--banner) */
+static int banner_on;
+
+/* the state letter of a process ('T' = stopped), 0 = gone */
+static char proc_state(const char *pid)
+{
+	char p[PATH_MAX_LEN], buf[256], *s;
+	ssize_t r;
+	int fd;
+
+	snprintf(p, sizeof(p), "%s/%s/stat", path_env("X7P_PROC", "/proc"), pid);
+	fd = open(p, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+	r = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (r <= 0)
+		return 0;
+	buf[r] = 0;
+	s = strrchr(buf, ')');		/* "pid (name) S ..." */
+	return s && s[1] == ' ' ? s[2] : 0;
+}
+
+/* SIGSTOP the emulators: they stop drawing, so the bar stays; the
+ * power-off's own SIGTERM + SIGCONT (S90x7games) ends them as for a game
+ * stopped by the in-game menu. The kill only queues the signal: each one is
+ * waited for until it reads 'T' (at most ~100 ms), so that no frame - and
+ * no page flip - comes after the bar's page was chosen. 0 = none found.
+ * (A test build can name its own stand-in: X7P_EMU_COMM, so that running
+ * the tests never stops a RetroArch that is open on the same machine.) */
+static int stop_emulators(void)
+{
+	DIR *d = opendir(path_env("X7P_PROC", "/proc"));
+	const char *own = test_env("X7P_EMU_COMM");
+	struct dirent *e;
+	pid_t pids[8];
+	int n = 0, i, tries;
+
+	if (!d)
+		return 0;
+	while ((e = readdir(d))) {
+		char p[PATH_MAX_LEN], comm[32];
+		ssize_t r;
+		int fd;
+
+		if (e->d_name[0] < '1' || e->d_name[0] > '9')
+			continue;
+		snprintf(p, sizeof(p), "%s/%s/comm",
+			 path_env("X7P_PROC", "/proc"), e->d_name);
+		fd = open(p, O_RDONLY | O_CLOEXEC);
+		if (fd < 0)
+			continue;
+		r = read(fd, comm, sizeof(comm) - 1);
+		close(fd);
+		if (r <= 0)
+			continue;
+		comm[r] = 0;
+		comm[strcspn(comm, "\n")] = 0;
+		if (own && *own ? strcmp(comm, own) :
+		    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all")))
+			continue;
+		if (n < 8 && !kill((pid_t)atoi(e->d_name), SIGSTOP))
+			pids[n++] = (pid_t)atoi(e->d_name);
+	}
+	closedir(d);
+	for (i = 0; i < n; i++)
+		for (tries = 0; tries < 20; tries++) {
+			char num[16], st;
+
+			snprintf(num, sizeof(num), "%d", (int)pids[i]);
+			st = proc_state(num);
+
+			if (st == 'T' || st == 't' || !st)
+				break;
+			usleep(5000);
+		}
+	return n;
+}
+
+/* One bar across the middle of the game's frame (the top-left sw x sh of
+ * the page shown, scaled up by the hardware when the scaler is on) with the
+ * text in it, big enough to read at 2.5x scale. */
+static void banner_draw(const char *text, int sw, int sh)
+{
+	size_t page, pitch;
+	int k, len = (int)strlen(text), w, h, x0, y0, y, i, c;
+	uint16_t *row;
+
+	if (!banner_on || banner_fd < 0)
+		return;
+	if (fb_geometry(banner_fd, &page, &pitch))
+		return;
+	k = sh / 100;
+	if (k < 1)
+		k = 1;
+	while (k > 1 && len * 6 * k > sw - 8)
+		k--;
+	w = len * 6 * k - k;
+	h = 7 * k + 8 * k;			/* the face and a margin */
+	x0 = (sw - w) / 2;
+	y0 = (sh - h) / 2;
+	if (x0 < 0 || y0 < 0)
+		return;
+	row = malloc((size_t)sw * 2);
+	if (!row)
+		return;
+	for (y = 0; y < h; y++) {
+		for (i = 0; i < sw; i++)
+			row[i] = 0x0000;	/* the bar */
+		/* a light rule above and below */
+		if (y == 0 || y == h - 1)
+			for (i = 0; i < sw; i++)
+				row[i] = 0xffff;
+		else if (y >= 4 * k && y < 11 * k)
+			for (c = 0; c < len; c++) {
+				const unsigned char *g = glyph(text[c]);
+				int gy = (y - 4 * k) / k, gx, px;
+
+				if (!g)
+					continue;
+				for (gx = 0; gx < 5; gx++) {
+					if (!(g[gy] & (0x10 >> gx)))
+						continue;
+					for (px = 0; px < k; px++) {
+						int x = x0 + c * 6 * k + gx * k + px;
+
+						if (x >= 0 && x < sw)
+							row[x] = 0xffff;
+					}
+				}
+			}
+		if (pwrite(banner_fd, row, (size_t)sw * 2,
+			   (off_t)(page + (size_t)(y0 + y) * pitch)) < 0)
+			break;
+	}
+	free(row);
+}
+
 /* --------------------------------------------------------------- commands */
+
+static int save_inner(const char *profile, const char *folder,
+		      const char *entry, int boot, int *fw, int *fh);
 
 static int save(const char *profile, const char *folder, const char *entry,
 		int boot)
+{
+	int sw = PAGE_W, sh = PAGE_H;
+	int r = save_inner(profile, folder, entry, boot, &sw, &sh);
+
+	/* whatever happened, the console is going off: the screen says so
+	 * (the game is stopped by now when the state was saved) */
+	if (banner_on) {
+		if (r)
+			stop_emulators();
+		banner_draw("TURNING OFF...", sw, sh);
+	}
+	if (banner_fd >= 0)
+		close(banner_fd);
+	return r;
+}
+
+static int save_inner(const char *profile, const char *folder,
+		      const char *entry, int boot, int *fw, int *fh)
 {
 	char dir[PATH_MAX_LEN], key[17];
 	uint16_t *pix;
@@ -850,7 +1059,8 @@ static int save(const char *profile, const char *folder, const char *entry,
 		     path_env("X7P_EMU_INFO", EMU_INFO));
 		return 1;
 	}
-	fd = open(path_env("X7P_FB", FB_DEV), O_RDONLY | O_CLOEXEC);
+	fd = open(path_env("X7P_FB", FB_DEV),
+		  (banner_on ? O_RDWR : O_RDONLY) | O_CLOEXEC);
 	if (fd < 0) {
 		plog("FAILED: cannot open the screen %s: %s",
 		     path_env("X7P_FB", FB_DEV), strerror(errno));
@@ -866,6 +1076,8 @@ static int save(const char *profile, const char *folder, const char *entry,
 		sh = PAGE_H;
 	}
 	picture_size(sw, sh, &dw, &dh);
+	*fw = sw;
+	*fh = sh;
 	pix = malloc((size_t)dw * (size_t)dh * 2);
 	if (!pix) {
 		close(fd);
@@ -878,12 +1090,23 @@ static int save(const char *profile, const char *folder, const char *entry,
 		free(pix);
 		return 1;
 	}
-	close(fd);
+	/* the picture is taken: nothing drawn from here on can be in it */
+	if (banner_on)
+		banner_fd = fd;
+	else
+		close(fd);
 
 	if (save_state()) {
 		plog("FAILED: the game did not save its state: %s", state_why);
 		free(pix);
 		return 1;
+	}
+	if (banner_on) {
+		int n = stop_emulators();
+
+		banner_draw("SAVING YOUR PLACE...", sw, sh);
+		plog("banner: %d emulator(s) stopped, bar drawn (%.0f ms)", n,
+		     (now() - t0) * 1000.0);
 	}
 	if (positions_dir(dir, sizeof(dir), 1)) {
 		plog("FAILED: no %s folder: %s", POS_DIR, strerror(errno));
@@ -957,7 +1180,7 @@ static int clear(const char *profile, const char *folder, const char *entry)
 static int usage(void)
 {
 	fprintf(stderr,
-		"usage: x7-position save [--profile main|child] [--wait-ms N] <folder> <entry> [--boot]\n"
+		"usage: x7-position save [--profile main|child] [--wait-ms N] [--banner] <folder> <entry> [--boot]\n"
 		"       x7-position clear [--profile main|child] <folder> <entry>\n");
 	return 2;
 }
@@ -974,6 +1197,10 @@ static int options(int argc, char **argv, int is_save, const char **profile)
 			*profile = argv[i + 1];
 			if (strcmp(*profile, "main") && strcmp(*profile, "child"))
 				return -1;
+		} else if (is_save && !strcmp(argv[i], "--banner")) {
+			banner_on = 1;
+			i++;
+			continue;
 		} else if (is_save && !strcmp(argv[i], "--wait-ms") &&
 			   i + 1 < argc) {
 			char *end;

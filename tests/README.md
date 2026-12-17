@@ -204,8 +204,13 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   Home (`+FN` .. `-FN`) opens it, a tap, FN with another button (also in
   the same frame), FN + VOL (the brightness pill) or the hold under the
   X7DATA repair question do not; the newest focused, Left/Right (mirrored
-  in Arabic), B, L1/R1/X/START going nowhere; A: the cartridge drawn out of
-  the picture, the pick line, then the game started at slot 99; a game
+  in Arabic), B, L1/R1/X/START going nowhere; the sounds (open, move, the
+  end of the row, back; none with the UI volume at 0); A: the cartridge
+  drawn behind the focused frame, then in front, while the frames drop off
+  the screen, ending on the launch stage's first pose, then the pick line
+  and the game started at slot 99 (Mild shorter, Max no slide); Y: the
+  house confirmation (Cancel first), the record and picture removed, the
+  gap closing, the last one closing the switcher, no Y in child mode; a game
   gone from the card says so, a refused one its own reason; the setting
   off; child mode skipping a blocked game; 14 positions open 12, only the
   frames on the screen drawn; three picture aspects, each frame drawn at

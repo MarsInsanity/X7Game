@@ -15,8 +15,10 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -39,6 +41,8 @@ static char state_file[600];	/* the state file the save should write */
 static const char *test_profile;
 /* --wait-ms for save_with(); NULL = none */
 static const char *test_wait_ms;
+/* --banner for save_with() */
+static int test_banner;
 
 #define CHECK(cond) do { \
 	if (!(cond)) { \
@@ -143,6 +147,7 @@ static void clean(void)
 	state_file[0] = 0;
 	test_profile = NULL;
 	test_wait_ms = NULL;
+	test_banner = 0;
 	setenv("X7P_WAIT_MS", "2000", 1);
 	/* the fake screen is a plain file: no vscreeninfo ioctl, page 0 */
 	setenv("X7P_YOFFSET", "0", 1);
@@ -322,21 +327,11 @@ static void emu_reap(pid_t pid)
 /* -------------------------------------------------------------- running */
 
 /* x7-position with these arguments, ended by NULL; its exit code */
-static int run_pos(const char *a1, ...)
+static int run_argv(char **argv)
 {
-	char *argv[8];
-	int n = 0, st;
-	const char *a;
-	va_list ap;
-	pid_t pid;
+	int st;
+	pid_t pid = fork();
 
-	argv[n++] = (char *)pos_bin;
-	va_start(ap, a1);
-	for (a = a1; a && n < 7; a = va_arg(ap, const char *))
-		argv[n++] = (char *)a;
-	va_end(ap);
-	argv[n] = NULL;
-	pid = fork();
 	if (pid == 0) {
 		int null = open("/dev/null", O_WRONLY);
 
@@ -348,6 +343,22 @@ static int run_pos(const char *a1, ...)
 	if (waitpid(pid, &st, 0) != pid)
 		return -1;
 	return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+static int run_pos(const char *a1, ...)
+{
+	char *argv[16];
+	int n = 0;
+	const char *a;
+	va_list ap;
+
+	argv[n++] = (char *)pos_bin;
+	va_start(ap, a1);
+	for (a = a1; a && n < 15; a = va_arg(ap, const char *))
+		argv[n++] = (char *)a;
+	va_end(ap);
+	argv[n] = NULL;
+	return run_argv(argv);
 }
 
 /* a bounded copy, for paths of unknown length */
@@ -386,19 +397,29 @@ static int save_with(enum answer a, const char *folder, const char *entry,
 	pid_t emu = emu_start(a);
 	/* the list ends at a NULL: extra itself may be one, or "--boot" and
 	 * then the end must follow it */
-	int st;
+	char *argv[16];
+	int n = 0, st;
 
-	if (test_profile && test_wait_ms)
-		st = run_pos("save", "--profile", test_profile, "--wait-ms",
-			     test_wait_ms, folder, entry, extra, NULL);
-	else if (test_profile)
-		st = run_pos("save", "--profile", test_profile, folder, entry,
-			     extra, NULL);
-	else if (test_wait_ms)
-		st = run_pos("save", "--wait-ms", test_wait_ms, folder, entry,
-			     extra, NULL);
-	else
-		st = run_pos("save", folder, entry, extra, NULL);
+	argv[n++] = (char *)pos_bin;
+	argv[n++] = (char *)"save";
+	if (test_profile) {
+		argv[n++] = (char *)"--profile";
+		argv[n++] = (char *)test_profile;
+	}
+	if (test_wait_ms) {
+		argv[n++] = (char *)"--wait-ms";
+		argv[n++] = (char *)test_wait_ms;
+	}
+	if (test_banner)
+		argv[n++] = (char *)"--banner";
+	argv[n++] = (char *)folder;
+	argv[n++] = (char *)entry;
+	/* the list ends at a NULL: extra itself may be one, or "--boot" and
+	 * then the end must follow it */
+	if (extra)
+		argv[n++] = (char *)extra;
+	argv[n] = NULL;
+	st = run_argv(argv);
 
 	emu_reap(emu);
 	return st;
@@ -992,6 +1013,151 @@ static void test_wait_option(void)
 	CHECK(nothing_saved());
 }
 
+/* A stand-in game process: named like the emulators, so that --banner finds
+ * and stops it */
+static pid_t fake_game(void)
+{
+	pid_t pid = fork();
+
+	if (pid == 0) {
+		prctl(PR_SET_NAME, "x7ptest-emu", 0, 0, 0);
+		for (;;)
+			pause();
+	}
+	return pid;
+}
+
+/* 'S', 'T'... of a process: the field after its name in /proc/<pid>/stat */
+static char proc_state(pid_t pid)
+{
+	char path[64], buf[256], *p;
+	size_t n;
+
+	snprintf(path, sizeof(path), "/proc/%d/stat", (int)pid);
+	n = read_bytes(path, buf, sizeof(buf) - 1);
+	if (n == (size_t)-1)
+		return 0;
+	buf[n] = 0;
+	p = strrchr(buf, ')');
+	return p && p[1] == ' ' ? p[2] : 0;
+}
+
+/* one row of the fake screen's first page */
+static int fb_row0(int y, uint16_t *row)
+{
+	int fd = open(fb_file, O_RDONLY);
+	ssize_t n = fd >= 0 ? pread(fd, row, FB_PITCH, (off_t)y * FB_PITCH) : -1;
+
+	if (fd >= 0)
+		close(fd);
+	return n == FB_PITCH ? 0 : -1;
+}
+
+/* The picture is taken before the bar and has none; the bar is drawn on the
+ * page shown, across the middle of the frame; the game is stopped (nothing
+ * draws over the bar, the power-off continues it). Without --banner none of
+ * it. A save that fails stops the game and draws the bar too. */
+static void test_banner_run(void)
+{
+	struct pic p;
+	uint16_t row[FB_W];
+	pid_t game;
+	int x, white = 0, black = 0, tries;
+
+	clean();
+	game_retroarch();
+	write_text(scale_file, "off\n");
+	fb_fill(0x1111, 0x2222);
+	game = fake_game();
+	usleep(100000);
+	CHECK(save_with(ANS_RA_OK, "a", "b", NULL) == 0);	/* no --banner */
+	usleep(50000);
+	CHECK(proc_state(game) != 'T');				/* it runs on */
+	CHECK(fb_row0(240, row) == 0);
+	for (x = 0; x < FB_W; x++)
+		CHECK(row[x] == 0x1111);			/* the page untouched */
+
+	clean();
+	game_retroarch();
+	write_text(scale_file, "off\n");
+	fb_fill(0x1111, 0x2222);
+	test_banner = 1;
+	CHECK(save_with(ANS_RA_OK, "a", "b", "--boot") == 0);
+	test_banner = 0;
+	for (tries = 0; tries < 20 && proc_state(game) != 'T'; tries++)
+		usleep(20000);
+	CHECK(proc_state(game) == 'T');
+	if (!pic_load(&p, "a", "b"))
+		CHECK(pic_uniform(&p, 0x1111));			/* no bar in the picture */
+	else
+		CHECK(0);
+	CHECK(fb_row0(240, row) == 0);
+	for (x = 0; x < FB_W; x++) {
+		white += row[x] == 0xffff;
+		black += row[x] == 0x0000;
+	}
+	CHECK(white > 20);				/* letters... */
+	CHECK(black > 200);				/* ...in a dark bar */
+	CHECK(white + black == FB_W);
+	CHECK(fb_row0(5, row) == 0 && row[100] == 0x1111);	/* the rest is the game's */
+
+	/* the bar goes on the page shown (yoffset 480) and in the scaler's
+	 * frame: 240x160 of the top-left, nothing outside it. The game was
+	 * stopped before the page was chosen, so no flip comes after */
+	kill(game, SIGCONT);
+	usleep(50000);
+	clean();
+	game_retroarch();
+	write_text(scale_file, "240 160 640 480 0 0 smooth\n");
+	fb_fill(0x1111, 0x2222);
+	setenv("X7P_YOFFSET", "480", 1);
+	test_banner = 1;
+	CHECK(save_with(ANS_RA_OK, "a", "b", NULL) == 0);
+	test_banner = 0;
+	for (tries = 0; tries < 20 && proc_state(game) != 'T'; tries++)
+		usleep(20000);
+	CHECK(proc_state(game) == 'T');
+	{
+		int fd = open(fb_file, O_RDONLY), y2;
+		uint16_t r2[FB_W];
+
+		white = black = 0;
+		for (y2 = 480 + 80; fd >= 0 && y2 == 480 + 80; y2++) {
+			CHECK(pread(fd, r2, FB_PITCH, (off_t)y2 * FB_PITCH) == FB_PITCH);
+			for (x = 0; x < 240; x++) {
+				white += r2[x] == 0xffff;
+				black += r2[x] == 0x0000;
+			}
+			CHECK(white + black == 240);	/* the bar spans the frame */
+			CHECK(r2[300] == 0x2222);	/* ...and stops at it */
+		}
+		if (fd >= 0) {
+			CHECK(pread(fd, r2, FB_PITCH, (off_t)240 * FB_PITCH) == FB_PITCH);
+			CHECK(r2[100] == 0x1111);	/* the hidden page: not drawn on */
+			close(fd);
+		}
+		CHECK(white > 10 && black > 100);
+	}
+	setenv("X7P_YOFFSET", "0", 1);
+
+	/* a failed save: the game is stopped and the bar says it is going off */
+	kill(game, SIGCONT);
+	usleep(50000);
+	clean();
+	game_retroarch();
+	write_text(scale_file, "off\n");
+	fb_fill(0x1111, 0x2222);
+	test_banner = 1;
+	CHECK(save_with(ANS_RA_FAIL, "a", "b", NULL) == 1);
+	test_banner = 0;
+	for (tries = 0; tries < 20 && proc_state(game) != 'T'; tries++)
+		usleep(20000);
+	CHECK(proc_state(game) == 'T');
+	CHECK(fb_row0(240, row) == 0 && (row[300] == 0xffff || row[300] == 0x0000));
+	kill(game, SIGKILL);
+	waitpid(game, NULL, 0);
+}
+
 /* a link planted where the temporary file goes is not followed */
 static void test_tmp_link(void)
 {
@@ -1072,6 +1238,9 @@ int main(int argc, char **argv)
 	setenv("X7P_SCALE", scale_file, 1);
 	setenv("X7P_EMU_CMD", fifo_file, 1);
 	setenv("X7P_EMU_INFO", info_file, 1);
+	/* --banner stops processes of this name only, not a RetroArch that is
+	 * open on the machine running the tests */
+	setenv("X7P_EMU_COMM", "x7ptest-emu", 1);
 
 	test_usage();
 	test_no_game();
@@ -1088,6 +1257,7 @@ int main(int argc, char **argv)
 	test_state_gone();
 	test_wait_option();
 	test_tmp_link();
+	test_banner_run();
 	test_log();
 	test_picture_shape();
 

@@ -465,6 +465,7 @@ static int watch_grabbed;	/* the menu is up */
 static int watch_lost;		/* a device went away: look again */
 static long long watch_scan_at;
 
+static int tap_ms = TAP_MS;	/* the longest FN press that is a tap */
 static int fn_down;
 static int other_pressed;	/* something else since FN went down */
 static int other_code;		/* ...which key (the first), and on which
@@ -728,7 +729,7 @@ static void watch_event(const struct input_event *ev,
 		} else if (ev->value == 0 && fn_down) {
 			fn_down = 0;
 			if (!other_pressed &&
-			    event_ms(ev) - fn_since <= TAP_MS)
+			    event_ms(ev) - fn_since <= tap_ms)
 				tapped = 1;
 		}
 		return;
@@ -824,6 +825,17 @@ int watch_read(void)
 int watch_raw_grab(void)
 {
 	return watch_grabbed && (!watch_pad || pad_busy);
+}
+
+/* A tap is FN let go within TAP_MS, but the FN hold of the Game Switcher
+ * acts at hold_ms: a press longer than that is no tap, or the menu would
+ * open over a game that is being saved and ended. The window ends a little
+ * before the hold when the hold is short. */
+void watch_set_tap_ms(int hold_ms)
+{
+	tap_ms = hold_ms < TAP_MS + 50 ? hold_ms - 50 : TAP_MS;
+	if (tap_ms < 100)
+		tap_ms = 100;
 }
 
 void watch_fn_info(int *down, int *other, long long *since_ms, int *code,
@@ -1181,6 +1193,18 @@ int watch_raw_grab(void)
 	return menu_on && getenv("X7FE_RAWPAD") != NULL;
 }
 
+/* the test build's FN press: "FN<ms>" lets go after that many ms, and is a
+ * tap when it is within the window the real code gives (watch_set_tap_ms
+ * above: 700 ms, just under the hold when that is shorter) */
+static int hl_tap_ms = 700;
+
+void watch_set_tap_ms(int hold_ms)
+{
+	hl_tap_ms = hold_ms < 700 + 50 ? hold_ms - 50 : 700;
+	if (hl_tap_ms < 100)
+		hl_tap_ms = 100;
+}
+
 void watch_fn_info(int *down, int *other, long long *since_ms, int *code,
 		   const char **dev)
 {
@@ -1223,6 +1247,10 @@ int watch_read(void)
 		else if (!strcmp(t, "FN")) {
 			press_note(now_ms());
 			return 1;
+		} else if (!strncmp(t, "FN", 2) && t[2] >= '0' && t[2] <= '9') {
+			press_note(now_ms());
+			if (atoi(t + 2) <= hl_tap_ms)
+				return 1;
 		} else {
 			int k = script_key(t);
 
