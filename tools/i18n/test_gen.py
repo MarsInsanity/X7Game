@@ -182,6 +182,31 @@ def main():
     finally:
         shutil.rmtree(d)
 
+    # review.py's merge read the target TSV with plain utf-8: on a
+    # BOM-first file whose first line is a key, that key never matched
+    # (refused as unknown). check.py and gen.py read it with utf-8-sig.
+    d = tempfile.mkdtemp()
+    old_lang = check.LANG[0]
+    try:
+        tgt = os.path.join(d, 'de.tsv')
+        corr = os.path.join(d, 'corr.tsv')
+        key, val = 'Slot %d', 'Platz %d'
+        with open(tgt, 'wb') as f:
+            f.write(('\ufeff%s\talt\n' % key).encode('utf-8'))
+        with open(corr, 'w', encoding='utf-8') as f:
+            f.write('%s\t%s\n' % (key, val))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = review.merge('de', corr, tgt, False)
+        got = open(tgt, encoding='utf-8-sig').read()
+        ok = rc == 0 and ('%s\t%s' % (key, val)) in got
+        print('%s: review.py merges into a BOM-first TSV (its first key)'
+              % ('ok' if ok else 'FAIL'))
+        fails += not ok
+    finally:
+        check.LANG[0] = old_lang
+        shutil.rmtree(d)
+
     # the generated tables' names never take a function's: the id "id"
     # would make a table i18n_id, which i18n.h declares (i18n.c defines)
     d = tempfile.mkdtemp()

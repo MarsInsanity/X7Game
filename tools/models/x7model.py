@@ -45,7 +45,8 @@ import os
 import re
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-KIND_DIRS = {'console': 'consoles', 'media': 'media', 'settings': 'settings'}
+KIND_DIRS = {'console': 'consoles', 'media': 'media', 'settings': 'settings',
+             'switcher': 'switcher'}
 IMAGE = 'image'           # the "colour" of image-area triangles
 GLASS, GLOW = 'g', 'e'    # material kinds after (r, g, b): see glass(), glow()
 

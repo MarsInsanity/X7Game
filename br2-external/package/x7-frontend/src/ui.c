@@ -36,6 +36,7 @@
 #include "search.h"
 #include "sysclock.h"
 #include "sysconf.h"
+#include "switcher.h"
 #include "ui.h"
 #include "views.h"
 
@@ -407,6 +408,13 @@ void draw_ui(int textvis)
 	 * whole screen (it works on the composed frame, header included) */
 	if (state == ST_LAUNCH || state == ST_RETURN)
 		return;
+
+	/* the Game Switcher stands over Home: its flat part (the framed
+	 * pictures are frame.c's, into lo in place of Home's 3D) */
+	if (switcher_is_open()) {
+		switcher_draw();
+		return;
+	}
 
 	/* the Apps and Settings tabs draw their own page */
 	if (state == ST_PAGE) {

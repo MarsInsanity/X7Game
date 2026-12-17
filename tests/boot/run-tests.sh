@@ -2391,13 +2391,153 @@ t_mountopts() {	# MNT-1: /boot mounts so only root reads it (the PIN hash)
 	check "MNT-1 ...the start still succeeds" [ "$lrc" = 0 ]
 }
 
+t_ra_app() {	# RA: a RetroArch restart comes back to the same console
+	new_env raapp
+	local L=$T/x7-launch
+	mkdir -p "$T/bin" "$T/share/system/logs" "$T/usrshare/x7game" \
+		"$T/usrlib/libretro" "$T/share/roms/snes"
+	cp "$OVL/usr/share/x7game/retroarch.cfg" \
+		"$OVL/usr/share/x7game/retroarch-fixed.cfg" \
+		"$OVL/usr/share/x7game/retroarch-core-options.cfg" \
+		"$OVL/usr/share/x7game/retroarch-defaults.version" \
+		"$T/usrshare/x7game/"
+	T=$T perl -pe '
+		BEGIN { $T = $ENV{T} }
+		s{/usr/share/}{\@USRSHARE\@}g;
+		s{(?<![\w./-])/share}{$T/share}g;
+		s{\@USRSHARE\@}{$T/usrshare/}g;
+		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{(?<![\w./-])/usr/lib/libretro/}{$T/usrlib/libretro/}g;
+		s{(?<![\w./-])/usr/bin/retroarch}{$T/bin/retroarch}g;
+		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
+		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
+		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+	' "$OVL/usr/bin/x7-launch" > "$L"
+	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
+	printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
+	chmod +x "$T/bin/mountpoint" "$T/bin/pidof"
+	: > "$T/usrlib/libretro/snes9x2005_libretro.so"
+	: > "$T/share/roms/snes/mario.smc"
+	# the user's config as RetroArch itself saved it: the shipped defaults
+	# (which carry the input lines cfg_ok needs) with keys at odds with the
+	# fixed and profile configs in front. defaults.version matches the
+	# shipped one, so ra_user_config keeps this copy. Inside one file
+	# RetroArch keeps a key's FIRST line, while an appended file wins over
+	# the main config: the mirror must still read with the appended values
+	# (see ra_restart_config in x7-launch)
+	mkdir -p "$T/share/system/retroarch"
+	cp "$T/usrshare/x7game/retroarch-defaults.version" \
+		"$T/share/system/retroarch/defaults.version"
+	{
+		echo 'stdin_cmd_enable = "false"'
+		echo 'menu_show_restart_retroarch = "true"'
+		echo 'savefile_directory = "/elsewhere"'
+		cat "$OVL/usr/share/x7game/retroarch.cfg"
+	} > "$T/share/system/retroarch/retroarch.cfg"
+	ra_first() {	# ra_first <key> <file>: a key's first line in the file
+		grep -m1 "^$1 = " "$2" 2>/dev/null
+	}
+	# RetroArch as this console runs it: the first start has the launcher's
+	# arguments; "Restart RetroArch" execs it again with none (RetroArch
+	# does exactly that, keeping its pid), and what that instance finds is
+	# written down
+	cat > "$T/bin/retroarch" <<EOF
+#!/bin/sh
+if [ \$# -gt 0 ]; then
+	printf '%s\n' "\$@" > "$T/ra.args"
+	echo \$\$ > "$T/ra.pid1"
+	exec "\$0"
+fi
+echo \$\$ > "$T/ra.pid2"
+{
+	printf 'xdg=%s\n' "\${XDG_CONFIG_HOME:-none}"
+	ra_cfg="\${XDG_CONFIG_HOME:-/none}/retroarch/retroarch.cfg"
+	if [ -f "\$ra_cfg" ]; then
+		echo cfg=yes
+		grep -E '^(stdin_cmd_enable|menu_show_restart_retroarch|input_menu_toggle_btn|savefile_directory) ' "\$ra_cfg"
+		cat "\$ra_cfg" > "$T/ra.mirror"
+	fi
+} > "$T/ra.after"
+exit 0
+EOF
+	chmod +x "$T/bin/retroarch"
+	ra_app() {	# ra_app [ENV=...]: the Apps tab's RetroArch
+		rm -f "$T/ra.args" "$T/ra.after" "$T/ra.mirror" \
+			"$T/ra.pid1" "$T/ra.pid2"
+		env -i PATH="$T/bin:$T/stub:$T/real" HOME="$T" "$@" \
+			$SHC "$L" --app retroarch > "$T/out" 2>&1
+	}
+	ra_game() {	# ra_game [ENV=...]: a game, through the same config
+		rm -f "$T/ra.args" "$T/ra.after" "$T/ra.mirror" \
+			"$T/ra.pid1" "$T/ra.pid2"
+		env -i PATH="$T/bin:$T/stub:$T/real" HOME="$T" "$@" \
+			$SHC "$L" snes9x2005 "$T/share/roms/snes/mario.smc" \
+			> "$T/out" 2>&1
+	}
+	ra_app
+	check "RA the app starts RetroArch with --menu and X7's config" \
+		eval 'grep -qx -- --menu "$T/ra.args" &&
+		      grep -qx -- --config "$T/ra.args" &&
+		      grep -qx -- --appendconfig "$T/ra.args"'
+	check "RA a restart finds the default config file (under /run)" \
+		eval 'grep -qx xdg=$T/run/x7-retroarch "$T/ra.after" &&
+		      grep -qx cfg=yes "$T/ra.after"'
+	check "RA a restart is the same process (exec, no new pid)" \
+		eval '[ -n "$(cat "$T/ra.pid1" 2>/dev/null)" ] &&
+		      cmp -s "$T/ra.pid1" "$T/ra.pid2"'
+	# the mirror read as RetroArch reads one file (first line of a key
+	# wins): the appended configs' values, over the seeded main config's
+	check "RA ...with the command channel on and no Restart RetroArch entry" \
+		eval '[ "$(ra_first stdin_cmd_enable "$T/ra.mirror")" = "stdin_cmd_enable = \"true\"" ] &&
+		      [ "$(ra_first menu_show_restart_retroarch "$T/ra.mirror")" = "menu_show_restart_retroarch = \"false\"" ] &&
+		      [ "$(ra_first savefile_directory "$T/ra.mirror")" = "savefile_directory = \"/share/saves\"" ]'
+	# the mirror holds the user's whole config, secrets included: root's
+	# alone (umask 0000 as the worst case a start can have)
+	(umask 000; ra_app)
+	check "RA the restart mirror is readable by its owner only (0600)" \
+		eval '[ "$(stat -c %a "$T/run/x7-retroarch/retroarch/retroarch.cfg")" = 600 ]'
+	ra_app
+	check "RA the Restart RetroArch entry is hidden in the fixed config" \
+		grep -qx 'menu_show_restart_retroarch = "false"' \
+		"$OVL/usr/share/x7game/retroarch-fixed.cfg"
+	ra_game X7_SAVE_PROFILE=child
+	check "RA a child game's restart comes back locked, with the child's saves" \
+		eval '[ "$(ra_first input_menu_toggle_btn "$T/ra.mirror")" = "input_menu_toggle_btn = \"nul\"" ] &&
+		      [ "$(ra_first config_save_on_exit "$T/ra.mirror")" = "config_save_on_exit = \"false\"" ] &&
+		      [ "$(ra_first menu_show_restart_retroarch "$T/ra.mirror")" = "menu_show_restart_retroarch = \"false\"" ] &&
+		      [ "$(ra_first savefile_directory "$T/ra.mirror")" = "savefile_directory = \"$T/share/saves-child\"" ]'
+	check "RA a child's restart has kiosk mode on (Settings cannot bring Load Content back)" \
+		eval '[ "$(ra_first kiosk_mode_enable "$T/ra.mirror")" = "kiosk_mode_enable = \"true\"" ]'
+	ra_game
+	check "RA an adult's game: no kiosk mode, the restart as before" \
+		eval '! grep -q "kiosk_mode_enable" "$T/ra.mirror" &&
+		      [ "$(ra_first menu_show_restart_retroarch "$T/ra.mirror")" = "menu_show_restart_retroarch = \"false\"" ]'
+	ra_app
+	check "RA the adult's RetroArch app: no kiosk mode either" \
+		eval '! grep -q "kiosk_mode_enable" "$T/ra.mirror"'
+}
+
 t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 	new_env ports
 	local L=$T/x7-launch PT=$T/share/roms/ports MKELF=$ROOT/tests/sandbox/mkelf.py
 	mkdir -p "$T/bin" "$T/share/system/logs" "$T/boot/x7game" "$PT/lr/data" "$PT/nat/bin" \
 		"$PT/miss"
 	cp "$OVL/usr/share/x7game/retroarch.cfg" "$OVL/usr/share/x7game/retroarch-fixed.cfg" \
+		"$OVL/usr/share/x7game/retroarch-defaults.version" \
 		"$T/usrshare/x7game/"
+	# the user's RetroArch config with the secrets it can hold, kept as it
+	# is (the defaults' version matches), and an older start's mirror in
+	# the port's save folder, which must go
+	mkdir -p "$T/share/system/retroarch" "$T/share/saves/ports/lr/.config/retroarch"
+	cp "$T/usrshare/x7game/retroarch-defaults.version" \
+		"$T/share/system/retroarch/defaults.version"
+	{
+		echo 'cheevos_password = "hunter2"'
+		echo 'netplay_password = "np-secret"'
+		cat "$OVL/usr/share/x7game/retroarch.cfg"
+	} > "$T/share/system/retroarch/retroarch.cfg"
+	echo 'cheevos_password = "hunter2"' \
+		> "$T/share/saves/ports/lr/.config/retroarch/retroarch.cfg"
 	T=$T WORK=$WORK perl -pe '
 		BEGIN { $T = $ENV{T}; $W = $ENV{WORK} }
 		s{/usr/share/}{\@USRSHARE\@}g;
@@ -2436,6 +2576,21 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 		grep -qx "savestate_directory = \"$T/share/saves/ports/lr\"" "$T/run/x7-port.cfg"'
 	check "PORTS ...and /run/x7-emu.port names it" \
 		eval '[ "$(cat "$T/run/x7-emu.port")" = "$(printf "id=lr\ntype=libretro")" ]'
+	# a restart in the port's RetroArch execs it with no arguments: x7-sandbox
+	# builds its default config in the box's own /run from the filtered
+	# user config. x7-launch writes NO copy of the user's config into the
+	# port's save folder (the port's code reads that, it stays on the card,
+	# and the whole file holds the RetroAchievements/netplay secrets), and
+	# an older start's copy there is removed
+	check "PORTS ...no restart mirror in its save folder (an old one is removed)" \
+		eval '! [ -e "$T/share/saves/ports/lr/.config/retroarch/retroarch.cfg" ]'
+	check "PORTS ...and no secret of the user's config in the port's files or its save folder" \
+		eval '! grep -rqE "hunter2|np-secret" "$T/share/saves/ports" "$T/run/x7-port.cfg"'
+	check "PORTS ...the port config x7-launch hands over is only its own lines" \
+		eval 'grep -qx "menu_show_restart_retroarch = \"false\"" "$T/run/x7-port.cfg" &&
+		      grep -qx "savefile_directory = \"$T/share/saves/ports/lr\"" "$T/run/x7-port.cfg"'
+	check "PORTS ...the child mode lock lines are not in an adult's port config" \
+		eval '! grep -q "kiosk_mode_enable" "$T/run/x7-port.cfg"'
 	plaunch nat
 	check "PORTS a native port: its program and arguments" \
 		eval '[ "$prc" = 0 ] && [ "$(tr "\n" "|" < "$T/args")" = "--port|native|--|nat|bin/nat|-x|a b|" ]'
@@ -2457,6 +2612,8 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 	plaunch lr
 	check "PORTS child mode, another port: starts with the menu shut" \
 		eval '[ "$prc" = 0 ] && grep -qx "input_menu_toggle_btn = \"nul\"" "$T/run/x7-port.cfg"'
+	check "PORTS child mode: kiosk mode too (a restarted instance's Settings cannot undo the lock)" \
+		grep -qx 'kiosk_mode_enable = "true"' "$T/run/x7-port.cfg"
 	check "PORTS the data folders include roms/ports" \
 		grep -qx 'roms/ports' "$OVL/usr/share/x7game/data-folders.txt"
 }
@@ -2652,6 +2809,16 @@ t_status_pair() {	# V9: --status warns when the two kernel files disagree
 	run "$T/sbin/x7-update" --status
 	check "V9 --status warns about a mismatched kernel pair" \
 		grep -q "advapi32.dll and cubegm/vmlinux.uImage differ" "$T/out"
+	# the advice depends on what is waiting: with no update file, the
+	# previous system is the way back (docs/USER-GUIDE.md)
+	check "V9 ...with none waiting it names the rollback and the PC copy" \
+		grep -q "differ.*no update file is waiting: .*--rollback.*copy x7game/previous" "$T/out"
+	check "V9 ...and does not claim a waiting update rewrites them" \
+		eval '! grep -q "waiting update rewrites" "$T/out"'
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" --status
+	check "V9 ...with one waiting it names it and says to reboot" \
+		grep -q "u.x7update is waiting: reboot" "$T/out"
 }
 
 t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
@@ -2758,6 +2925,7 @@ for SHN in $SHELLS; do
 	t_paddlog
 	t_bootpage
 	t_ports
+	t_ra_app
 done
 [ -n "$BB" ] || echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"
 

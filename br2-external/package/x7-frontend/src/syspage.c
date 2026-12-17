@@ -32,8 +32,8 @@
 
 /* ------------------------------------------------------------ System */
 
-enum { Y_LANG = 1, Y_BUTTONS, Y_PROFILES, Y_TIME, Y_DEV, Y_RESET,
-       Y_DEMO = 100 };
+enum { Y_LANG = 1, Y_BUTTONS, Y_PROFILES, Y_TIME, Y_SWITCH, Y_RESUME, Y_DEV,
+       Y_RESET, Y_DEMO = 100 };
 
 /* the Languages page: every language in its own name */
 static const char *lang_names[16];
@@ -78,6 +78,14 @@ static void system_build(struct page *p)
 	wl_disabled(l, Y_PROFILES, T("System profiles"));
 #endif
 	wl_row(l, Y_TIME, T("Time & date"), NULL, NULL, WF_CHEVRON);
+	/* Game Switcher and power resume (docs/GAME-SWITCHER.md): both on
+	 * by default, as the features are */
+	wl_toggle(l, Y_SWITCH, T("Game Switcher"),
+		  T("Hold FN on Home; hold FN 3 s in a game to save and switch"),
+		  sysconf_get_bool(SC_GAME_SWITCHER, 1));
+	wl_toggle(l, Y_RESUME, T("Resume after power off"),
+		  T("POWER in a game saves your place; the next start goes back to it"),
+		  sysconf_get_bool(SC_POWER_RESUME, 1));
 	/* unlocked by pressing A on Build number seven times (About) */
 	if (sysconf_get_bool(SC_DEV_OPTIONS, 0))
 		wl_row(l, Y_DEV, T("Developer options"), NULL, NULL,
@@ -99,6 +107,16 @@ static void system_act(struct page *p, int ev, int id)
 		break;
 	case Y_TIME:
 		nav_push(&pd_time, NULL);
+		break;
+	case Y_SWITCH:
+		if (sysconf_set_int(SC_GAME_SWITCHER,
+				    p->wl.rows[p->wl.focus].on))
+			set_toast(T("Could not save the setting"));
+		break;
+	case Y_RESUME:
+		if (sysconf_set_int(SC_POWER_RESUME,
+				    p->wl.rows[p->wl.focus].on))
+			set_toast(T("Could not save the setting"));
 		break;
 	case Y_DEV:
 		nav_push(&pd_dev, NULL);

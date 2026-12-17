@@ -113,6 +113,24 @@ Group names are all the OBJ groups the model uses, sorted. The packer
 refuses a model whose per-triangle output (the worst state) would need more
 than X7M_MAX_OUT_TRIS triangles, because the frontend's renderer transforms
 at most 4096 vertices per mesh (r3d.c MAXV). See setmodel.c for the states.
+
+The Game Switcher's models (assets/models/switcher/*.json, type "stretch":
+the picture frame) are packed into OUT_DIR/switcher/<id>.x7p, read by
+br2-external/package/x7-frontend/src/frame3d.c (tools/models/stretch.py is
+the reference for what it does with them). .x7p format (little-endian):
+
+    char  magic[4]      "X7P1"
+    u32   version       1
+    f32   view_yaw, view_pitch
+    f32   half_w, half_h                 the built opening's half-size
+    f32   picture_z, front_z, back_z
+    f32   aspect_min, aspect_max         (0 < min <= built aspect <= max)
+    mesh                                  scene.c's record, with:
+      vert.part = the vertex's corner, the way it moves when the opening
+                  changes: bit0 x moves by +dx, bit1 by -dx, bit2 y moves by
+                  +dy, bit3 by -dy (sign(x), sign(y): exactly one of each)
+      tri.flags = 0, or IMAGE|GLOW for the picture (drawn unshaded)
+      tri.group = 0
 """
 import json
 import math
@@ -620,6 +638,96 @@ def pack_settings(path):
     return bytes(out), summary
 
 
+# ------------------------------------------------- the switcher's models
+
+XP_MAGIC = b'X7P1'
+XP_VERSION = 1
+XP_MAX_TRIS = 300          # assets/models/README.md's limit for the frame
+XP_MAX_VERTS = 512         # frame3d.c's ceilings
+XP_X_POS, XP_X_NEG, XP_Y_POS, XP_Y_NEG = 1, 2, 4, 8
+
+
+def pack_stretch(path):
+    """One stretch json -> .x7p bytes, plus a summary tuple."""
+    with open(path) as f:
+        s = json.load(f)
+    if s.get('type') != 'stretch':
+        _fail('type "%s" is not stretch' % (s.get('type'),))
+    if s.get('stretch') != 'corners':
+        _fail('"stretch" is "%s"; only "corners" is known' % (s.get('stretch'),))
+    base = os.path.dirname(os.path.abspath(path))
+    mdl = load_model(os.path.normpath(os.path.join(base, s['model'])))
+    op = s['opening']
+    w, h = float(op['width']), float(op['height'])
+    hw, hh = w / 2, h / 2
+    want = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]
+    if not (w > 0 and h > 0):
+        _fail('the opening %r x %r is empty' % (w, h))
+    if [[float(x), float(y)] for x, y in op['corners']] != want:
+        _fail('the opening\'s corners %r are not its width and height, centred '
+              '(%r)' % (op['corners'], want))
+    amin, amax = (float(x) for x in s['aspect'])
+    if not (0 < amin <= w / h <= amax):
+        _fail('the aspect range %r does not hold the built %r' % (s['aspect'], w / h))
+    pz, fz, bz = float(s['picture_z']), float(s['front_z']), float(s['back_z'])
+    if not (bz < pz < fz):
+        _fail('picture_z %r is not between back_z %r and front_z %r' % (pz, bz, fz))
+    if {t[4] for t in mdl['tris']} != {'body'}:
+        _fail('a stretch model has no moving parts (groups %s)'
+              % sorted({t[4] for t in mdl['tris']}))
+    verts = mdl['verts']
+    if len(verts) > XP_MAX_VERTS or len(mdl['tris']) > XP_MAX_TRIS:
+        _fail('%d vertices, %d triangles: at most %d and %d'
+              % (len(verts), len(mdl['tris']), XP_MAX_VERTS, XP_MAX_TRIS))
+    zs = [v[2] for v in verts]
+    if abs(max(zs) - fz) > 1e-3 or abs(min(zs) - bz) > 1e-3:
+        _fail('front_z/back_z %r/%r are not the model\'s (%r/%r)'
+              % (fz, bz, max(zs), min(zs)))
+    out = bytearray()
+    view = s.get('view', [0, 0])
+    out += struct.pack('<4sIff', XP_MAGIC, XP_VERSION, float(view[0]), float(view[1]))
+    out += struct.pack('<7f', hw, hh, pz, fz, bz, amin, amax)
+    fallback = 0
+    tris = []
+    nimg = 0
+    for ia, ib, ic, col, part, uvi in mdl['tris']:
+        color, flags = _tri_color(col)
+        if flags:
+            _fail('glass or glow in a stretch model (it is drawn as solids)')
+        uv = (0.0,) * 6
+        if uvi is not None:
+            flags = XM_TRI_IMAGE | XM_TRI_GLOW
+            nimg += 1
+            if fallback == 0:
+                fallback = color
+            uv = []
+            for i, k in zip((ia, ib, ic), uvi):
+                x, y, z = verts[i]
+                if abs(abs(x) - hw) > 1e-3 or abs(abs(y) - hh) > 1e-3 or abs(z - pz) > 1e-3:
+                    _fail('a picture vertex (%g, %g, %g) is not an opening '
+                          'corner on the picture plane' % (x, y, z))
+                u, v = mdl['uvs'][k]
+                if abs(u - (x > 0)) > 1e-3 or abs(v - (y > 0)) > 1e-3:
+                    _fail('the picture\'s uv (%g, %g) at (%g, %g) is not its '
+                          'corner\'s' % (u, v, x, y))
+                uv += (u, v)
+            uv = tuple(uv)
+        tris.append((ia, ib, ic, color, flags, uv))
+    if nimg == 0:
+        _fail('no picture (material "image") in the model')
+    out += struct.pack('<II', len(verts), len(tris))
+    out += struct.pack('<fHH', w / h, fallback, 0)
+    for x, y, z in verts:
+        if x == 0 or y == 0:
+            _fail('the vertex (%g, %g, %g) is on an axis: it belongs to no '
+                  'corner' % (x, y, z))
+        q = (XP_X_POS if x > 0 else XP_X_NEG) | (XP_Y_POS if y > 0 else XP_Y_NEG)
+        out += struct.pack('<fffBBBB', x, y, z, q, 0, 0, 0)
+    for a, b, c, color, flags, uv in tris:
+        out += struct.pack('<HHHHBBBB6f', a, b, c, color, flags, 0, 0, 0, *uv)
+    return bytes(out), ('stretch', len(tris), nimg, round(w / h, 4))
+
+
 def main(argv):
     if len(argv) != 3:
         print('usage: mkmodels.py ASSETS_MODELS_DIR OUT_DIR', file=sys.stderr)
@@ -675,6 +783,27 @@ def main(argv):
             with open(os.path.join(outset, sid + '.x7m'), 'wb') as f:
                 f.write(data)
             print('settings/%s: %s' % (sid, summary))
+    # the Game Switcher's picture frame (optional, like the settings models)
+    swdir = os.path.join(assets, 'switcher')
+    if os.path.isdir(swdir):
+        outsw = os.path.join(outdir, 'switcher')
+        os.makedirs(outsw, exist_ok=True)
+        for old in os.listdir(outsw):
+            if old.endswith('.x7p'):
+                os.remove(os.path.join(outsw, old))
+        for fn in sorted(os.listdir(swdir)):
+            if not fn.endswith('.json'):
+                continue
+            sid = fn[:-len('.json')]
+            try:
+                data, summary = pack_stretch(os.path.join(swdir, fn))
+            except Exception as e:                  # noqa: BLE001: report and go on
+                print('error: switcher/%s: %s' % (sid, e), file=sys.stderr)
+                failed = True
+                continue
+            with open(os.path.join(outsw, sid + '.x7p'), 'wb') as f:
+                f.write(data)
+            print('switcher/%s: %s' % (sid, summary))
     return 1 if failed else 0
 
 

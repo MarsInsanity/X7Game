@@ -105,7 +105,7 @@ Best: %d	Récord: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	Los archivos BIOS son los programas de arranque de las propias consolas. Algunos emuladores los necesitan para ejecutar los juegos de esos sistemas, así que quitarlos puede impedir que esos juegos arranquen. Están en X7DATA/bios.
 Black	Negro
-Block	Bloque
+Block	Bloquear
 Block selected	Bloquear lo elegido
 Blocked apps	Aplicaciones bloqueadas
 Blocked games	Juegos bloqueados
@@ -722,8 +722,8 @@ Full control of the console	Control total de la consola
 Full control: granted	Control total: concedido
 Full control: refused	Control total: denegado
 Grant full control…	Conceder control total…
-It can change your PIN, your settings and the console's own software.	Puede cambiar tu PIN, tus ajustes y el software de la consola.
-It can read, change or delete every file: your games, saves, music, photos.	Puede leer, cambiar o borrar todos los archivos: tus juegos, partidas guardadas, música, fotos.
+It can change your PIN, your settings and the console's own software.	Puedes cambiar tu PIN, tus ajustes y el software de la consola.
+It can read, change or delete every file: your games, saves, music, photos.	Puedes leer, cambiar o borrar todos los archivos: tus juegos, partidas guardadas, música, fotos.
 More than %s	Más de %s
 No network: this console has none.	Sin red: esta consola no tiene.
 Not in effect: the app changed	Sin efecto: la app cambió
@@ -745,3 +745,12 @@ Use the buttons	Usa los botones
 Videos	Vídeos
 Your games	Tus juegos
 App Info	Información de la aplicación
+Game Switcher	Cambiador de juegos
+Resume after power off	Reanudar después de apagar
+Hold FN on Home; hold FN 3 s in a game to save and switch	Mantén FN pulsado en Inicio; mantén FN pulsado 3 s en un juego para guardar y cambiar
+POWER in a game saves your place; the next start goes back to it	POWER en un juego guarda tu posición; el próximo inicio vuelve a ella
+RESUME	REANUDAR
+This game is no longer on the card	Este juego ya no está en la tarjeta
+%d days ago	hace 1 día | hace %d días
+%d minutes ago	hace 1 minuto | hace %d minutos
+%d hours ago	hace 1 hora | hace %d horas

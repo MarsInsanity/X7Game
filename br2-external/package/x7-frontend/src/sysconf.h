@@ -28,6 +28,16 @@
 #define SC_LANGUAGE	"language"	/* "en" (the default), "pt-BR",
 					   "zh-CN", "ru", "de", "it",
 					   "fr", "es", "ja", "ar" */
+#define SC_GAME_SWITCHER "game_switcher"	/* 0/1 (default 1): hold FN on
+						   Home for the Game
+						   Switcher; hold FN 3 s in a
+						   game to save the position
+						   and go there
+						   (docs/GAME-SWITCHER.md) */
+#define SC_POWER_RESUME	"power_resume"	/* 0/1 (default 1): POWER in a
+						   game saves the position
+						   and the next start goes
+						   back into it */
 #define SC_DEVICE_DEFAULT	"R36SX"
 #define SC_NAME_LIMIT	32		/* the longest device name, in bytes */
 

@@ -564,10 +564,12 @@ def main():
         "Delete the security files in X7GAME/x7game on a PC."])
     ck("System lists its entries, no Developer options at first",
        page_rows("p2b", "System") ==
-       ["Languages", "Time & date", "Reset all settings"])
+       ["Languages", "Time & date", "Game Switcher",
+        "Resume after power off", "Reset all settings"])
     ck("System lists Developer options once they are on, before Reset",
        page_rows("p3b", "System") ==
-       ["Languages", "Time & date", "Developer options",
+       ["Languages", "Time & date", "Game Switcher",
+        "Resume after power off", "Developer options",
         "Reset all settings"])
 
     ofl = read(os.path.join(LOG, "p3.err")) or ""

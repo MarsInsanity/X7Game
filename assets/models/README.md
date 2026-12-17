@@ -28,6 +28,9 @@ media moves into the console, while lids, doors and trays open and close.
 - `settings/<id>.obj` + `.mtl` + `.json`: the settings-page models (the R36S,
   the storage block, the battery), drawn to follow live values (see
   "Settings-page models")
+- `switcher/frame.obj` + `.mtl` + `.json`: the Game Switcher's picture frame,
+  which stretches to each picture's width:height (see "The Game Switcher's
+  picture frame")
 - `src/<kind>_<id>.py`: the script that builds each model. Run it to rebuild
   the OBJ/MTL (`python assets/models/src/console_nes.py`). `console_segacd.py`
   and `console_sega32x.py` add the Genesis from `consoles/megadrive.obj` (under
@@ -39,6 +42,9 @@ media moves into the console, while lids, doors and trays open and close.
     (`_3` and `_4` have seven systems, the others six)
   - `settings_*`, the settings-page models in several states, on a flat grey
     (`404040`), because glass shows the background
+  - `switcher_frame`, the picture frame at 4:3, 3:2, 10:9, 16:9, 1:2 and 2:1,
+    face-on above and turned 30 degrees below; `switcher_frame_<W>x<H>`, one
+    aspect each
 
 Ids are the ROM folder names: nes, fds, snes, gb, gbc, gba, mastersystem,
 megadrive, gamegear, sg1000, segacd, sega32x, pcengine, pcenginecd, ngp, ngpc,
@@ -58,7 +64,8 @@ pico, msx1, msx2, zxspectrum, amstradcpc.
   cartridges/media 250. Moving parts count towards the limit. The one
   exception is `sega32x`, the 32X plugged into a Genesis: 850. Settings-page
   models: the R36S 600; the storage block and the battery are counted as
-  drawn (see their section).
+  drawn (see their section). The switcher's picture frame: 300 (it is drawn
+  up to five times a frame).
 - Faces that point straight down may be left out (`faces={'bottom': None}`,
   or the Lynx's `drop_undersides()`): every frontend camera looks from
   above, at a pitch of 8 to 30 degrees.
@@ -207,6 +214,36 @@ what the frontend does with them (`SettingsModel(json).scene(state)`).
     above.
   - `bolt` is a glowing lightning bolt, drawn only while charging.
 
+## The Game Switcher's picture frame (`switcher/`)
+
+`frame`, type `stretch`, 100 triangles, 8 colours: a classic wall frame in
+dark walnut, 16.2 x 13.2 x 1.85 cm round a 12 x 9 cm (4:3) opening.
+
+- **The moulding:** one profile swept round the opening, with mitred
+  corners. From the picture outwards: a light inner lip (the fillet), a
+  dark step, a narrow flat, a broad face sloping up and out, a raised outer
+  bead with a lighter top, a chamfer and the outer side. The back is the
+  moulding's raw wood round a kraft-paper backing board.
+- **The picture:** the material `image` (4:3), filling the opening at
+  `picture_z` = 0, 1.65 cm behind the front of the moulding. The frontend
+  draws it unshaded, in the picture's own colours (`render.py` draws it the
+  same way).
+- **The origin** is the opening's centre, not the bottom: the frame hangs.
+- **Stretching** (`frame.json`, `"stretch": "corners"`): a picture of
+  width:height a, clamped to `"aspect"` (1:2 to 2:1; a picture outside is
+  cropped, centred), gets an opening of that shape fitted inside 12 x 9 (the
+  larger side reaches it), W x H. Every vertex belongs to one corner of the
+  frame (none has x = 0 or y = 0), and moves with it:
+  `(x + sign(x) * dx, y + sign(y) * dy, z)`, with `dx = W/2 - 6` and
+  `dy = H/2 - 4.5`. So each corner moves as a whole and keeps its mitred
+  shape, and the four rails lengthen or shorten.
+- **`frame.json`** gives the built opening (`width`, `height`, and its
+  `corners`: bottom left, bottom right, top right, top left), `picture_z`,
+  `front_z` and `back_z`.
+- `tools/models/stretch.py` is the reference for the stretch
+  (`StretchModel(json).scene(aspect)`), and
+  `br2-external/package/x7-frontend/src/frame3d.c` does the same.
+
 ## Tools (`tools/models/`)
 
 - **`x7model.py`:** the modelling library the generators use.
@@ -230,7 +267,9 @@ what the frontend does with them (`SettingsModel(json).scene(state)`).
   with perspective-correct depth and texture.
   - `--system FILE --frames 0,0.35,0.7,1`: an insertion strip.
   - `--settings FILE --states "1;0.6,charging"`: a settings-page model in
-    several states. `--bg 404040` draws on a flat colour instead of the blue
+    several states.
+  - `--stretch FILE --aspects "4:3;16:9;1:2"`: a model that stretches to its
+    picture (the switcher's frame) at several aspects. `--bg 404040` draws on a flat colour instead of the blue
     gradient.
   - Glass and glow are drawn as described above.
   - `--image PNG`: a picture for the image areas. Without it, a test card is

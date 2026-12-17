@@ -178,12 +178,31 @@ f4_ck "F6: the id's allow_app line is gone from the security file ..." \
 f4_ck "F6: ... and another app's stays" \
 	grep -qx 'allow_app=other' "$PGROOT/f4sec6/security"
 
+# ---- G3 F5: a dialog refilled in place keeps its opening (no fade-in again)
+# The opening is 150 ms; the checks below wait 64 ms after the refill, so a
+# line drawn at once can only be one whose t0 was kept. The options of a
+# card app: X opens, Down Down is Uninstall, A its confirmation, 400 ms so
+# it is fully open, then the key under test.
+f4_fresh; f4_app gone Gone 'Permissions=display'
+printf 'asked=1\n' >"$PGROOT/boot/x7game/apps/gone.perms"
+f4_run f4f5chk "$F4OPEN,X,w300,D,D,A,w400,A,w64,q"
+f4_ck "G3F5: the Uninstall data checkbox refills the dialog without a new opening" \
+	sh -c "grep 'title=\[Uninstall Gone?\]' '$LOG/f4f5chk.err' | grep -q 'check=1'"
+# (a wait between the moves: the frame clock draws at 33 ms, and two keys
+# 16 ms apart would be drawn together - the focus=2 line must be there twice)
+f4_run f4f5b "$F4OPEN,X,w300,D,w100,D,w100,A,w400,B,w64,q"
+f4_ck "G3F5: B on the confirmation draws the options again at once (kept t0)" \
+	sh -c "[ \$(grep -c 'title=\[Gone\] rows=3 .*focus=2' '$LOG/f4f5b.err') -ge 2 ]"
+f4_run f4f5x "$F4OPEN,X,w300,D,w100,D,w100,A,w400,X,w64,q"
+f4_ck "G3F5: X on the confirmation likewise (its own branch)" \
+	sh -c "[ \$(grep -c 'title=\[Gone\] rows=3 .*focus=2' '$LOG/f4f5x.err') -ge 2 ]"
+
 # ---- F10 on the real rm_tree, then the panel itself with a big app
 F4U=$X7TEST_WORK/fix4unit
 mkdir -p "$F4U"
-f4_unit() { # <appstore.c to use> <out>
+f4_unit() { # <appstore.c to use> <out> [extra flags...]
 	gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -Wall -Wno-unused-parameter \
-		-I"$SRC" -o "$2" "$PGDIR/fix4test.c" "$1" 2>"$LOG/f4unit.$(basename "$2").log"
+		"${@:3}" -I"$SRC" -o "$2" "$PGDIR/fix4test.c" "$1" 2>"$LOG/f4unit.$(basename "$2").log"
 }
 mkbig() { # <dir>: 5300 files in one folder and a chain 22 folders deep
 	mkdir -p "$1/a"
@@ -191,13 +210,31 @@ mkbig() { # <dir>: 5300 files in one folder and a chain 22 folders deep
 	for i in $(seq 1 5300); do : >"$1/a/f$i"; done
 	for i in $(seq 1 22); do p=$p/d$i; mkdir -p "$p"; : >"$p/x"; done
 }
+mkdeep() { # <dir> <folders>: a chain, each with a file
+	local i d=$1
+	for i in $(seq 1 "$2"); do d=$d/d$i; mkdir -p "$d"; : >"$d/x"; done
+}
 if f4_unit "$SRC/appstore.c" "$F4U/rm-new"; then
 	mkbig "$F4U/t-new/app"
 	"$F4U/rm-new" rm "$F4U/t-new/app" >"$LOG/f4rm.new" 2>&1
 	f4_ck "F10: rm_tree removes 5300 files and 22 folders deep, whole" \
 		grep -qx 'rm rc=0 gone=1' "$LOG/f4rm.new"
+	# the bounds: well past any real app it stops, and says it failed
+	mkdeep "$F4U/t-deep/app" 70
+	"$F4U/rm-new" rm "$F4U/t-deep/app" >"$LOG/f4rm.deep" 2>&1
+	f4_ck "F10: rm_tree stops past 64 folders deep with an honest failure" \
+		grep -qx 'rm rc=-1 gone=0' "$LOG/f4rm.deep"
 else
 	echo "FAIL: F10: fix4test (appstore.c) build"; cat "$LOG/f4unit.rm-new.log"; fail=1
+fi
+if f4_unit "$SRC/appstore.c" "$F4U/rm-small" -DRM_MAX_ENTRIES=100; then
+	mkdir -p "$F4U/t-many/app"
+	for i in $(seq 1 150); do : >"$F4U/t-many/app/f$i"; done
+	"$F4U/rm-small" rm "$F4U/t-many/app" >"$LOG/f4rm.many" 2>&1
+	f4_ck "F10: rm_tree stops at its entry ceiling with an honest failure" \
+		grep -qx 'rm rc=-1 gone=0' "$LOG/f4rm.many"
+else
+	echo "FAIL: F10: fix4test (appstore.c, small cap) build"; cat "$LOG/f4unit.rm-small.log"; fail=1
 fi
 
 # ---- G3 F7: copy_value on a truncated UTF-8 lead byte

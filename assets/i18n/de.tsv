@@ -105,7 +105,7 @@ Best: %d	Bestwert: %d
 BIOS	BIOS
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	BIOS-Dateien sind die Startprogramme der Konsolen selbst. Manche Emulatoren brauchen sie, um Spiele dieser Systeme auszuführen; ohne sie starten diese Spiele womöglich nicht. Sie liegen in X7DATA/bios.
 Black	Schwarz
-Block	Block
+Block	Sperren
 Block selected	Ausgewählte sperren
 Blocked apps	Gesperrte Apps
 Blocked games	Gesperrte Spiele
@@ -349,7 +349,7 @@ Lift	Anheben
 Light mode	Hellmodus
 List	Liste
 Load	Laden
-load state	Spielstand laden
+load state	Savestate laden
 Loading games...	Spiele werden geladen...
 Lock at start-up	Beim Start sperren
 Low-battery warning	Warnung bei schwachem Akku
@@ -506,7 +506,7 @@ Save	Speichern
 Save file	Spielstand
 Save here	Hier speichern
 Save state	Savestate
-save state	Spielstand speichern
+save state	Savestate speichern
 Save states	Savestates
 Save states deleted: %s freed	Savestates gelöscht: %s frei
 Save the battery when it sleeps long	Spart Akku bei langem Standby
@@ -564,7 +564,7 @@ Slab %s · page tables %s	Slab %s · Seitentabellen %s
 Slide	Schieben
 Slide in	Einschieben
 Slip through the gaps in the cartridge stacks!	Schlüpf durch die Lücken in den Modulstapeln!
-Slot	Schacht
+Slot	Slot
 Slot %d	Slot %d
 slot 0	Slot 0
 Smoke	Rauchgrau
@@ -745,3 +745,12 @@ Use the buttons	Benutze die Tasten
 Videos	Videos
 Your games	Deine Spiele
 App Info	App-Info
+Game Switcher	Spielwechsler
+Resume after power off	Fortsetzen nach dem Ausschalten
+Hold FN on Home; hold FN 3 s in a game to save and switch	FN auf Home halten; FN 3 s in einem Spiel halten, um zu speichern und zu wechseln
+POWER in a game saves your place; the next start goes back to it	POWER in einem Spiel speichert deine Position; der nächste Start kehrt dorthin zurück
+RESUME	WEITER
+This game is no longer on the card	Dieses Spiel ist nicht mehr auf der Karte
+%d days ago	vor 1 Tag | vor %d Tagen
+%d minutes ago	vor 1 Minute | vor %d Minuten
+%d hours ago	vor 1 Stunde | vor %d Stunden

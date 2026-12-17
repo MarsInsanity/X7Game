@@ -1,0 +1,511 @@
+/* positionstest - positions.c on its own, the read side of the Game
+ * Switcher's saved positions (docs/GAME-SWITCHER.md): the key hash (the
+ * profile, the folder and the entry), the strict record parsing, the
+ * newest-first listing of the current profile only, the boot marker taken
+ * once (another profile's used up, not resumed), and a clear that removes
+ * the record, the picture and a marker naming it. Runs on the real source (included whole, so the static
+ * helpers are checked too); path_of() is stubbed: every absolute path
+ * goes under $X7FE_ROOT, whose positions folder the caller made.
+ *
+ * Every check prints "ok: what" or "FAIL: what"; a FAIL is the exit 1. */
+#include <dirent.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "positions.c"
+
+/* security.c's: the test turns child mode on and off */
+static int child;
+
+int sec_child_on(void)
+{
+	return child;
+}
+
+void path_of(char *dst, size_t n, const char *path)
+{
+	const char *r = getenv("X7FE_ROOT");
+
+	snprintf(dst, n, "%s%s", r ? r : "", path);
+}
+
+static int fails;
+
+/* the FIFO test's alarm: read_small() waited on a FIFO for 5 s */
+static void fifo_hung(int sig)
+{
+	static const char msg[] = "FAIL: a FIFO is refused, not waited on "
+				  "(read_small() blocked on it for 5 s)\n";
+
+	(void)sig;
+	(void)!write(1, msg, sizeof(msg) - 1);
+	_exit(1);
+}
+
+static void ck(const char *what, int cond)
+{
+	printf("%s: %s\n", cond ? "ok" : "FAIL", what);
+	if (!cond)
+		fails++;
+}
+
+static char dir[600];
+
+/* dir/name */
+static const char *at(const char *name)
+{
+	static char path[700];
+
+	snprintf(path, sizeof(path), "%s/%s", dir, name);
+	return path;
+}
+
+static void put(const char *name, const void *data, size_t n)
+{
+	FILE *f = fopen(at(name), "wb");
+
+	if (!f) {
+		perror(at(name));
+		exit(2);
+	}
+	fwrite(data, 1, n, f);
+	fclose(f);
+}
+
+#define PUTS(name, s)	put(name, s, strlen(s))
+
+static void drop_file(const char *name)
+{
+	unlink(at(name));
+}
+
+static int exists(const char *name)
+{
+	struct stat st;
+
+	return !lstat(at(name), &st);
+}
+
+/* a record as x7-position writes it, at the key of profile/folder/entry */
+static void rec_in(const char *profile, const char *folder, const char *entry,
+		   long long saved)
+{
+	char key[KEY_LEN + 1], text[600], name[KEY_LEN + 5];
+
+	make_key(profile, folder, entry, key);
+	snprintf(text, sizeof(text),
+		 "profile=%s\nfolder=%s\nentry=%s\nsaved=%lld\n",
+		 profile, folder, entry, saved);
+	snprintf(name, sizeof(name), "%s.pos", key);
+	PUTS(name, text);
+}
+
+/* the same in the main profile */
+static void rec(const char *folder, const char *entry, long long saved)
+{
+	rec_in(POS_MAIN, folder, entry, saved);
+}
+
+/* main's key of folder/entry */
+static void mkey(const char *folder, const char *entry, char *dst)
+{
+	make_key(POS_MAIN, folder, entry, dst);
+}
+
+static void boot(const char *text)
+{
+	PUTS("boot-resume", text);
+}
+
+/* every file gone: each part starts from nothing */
+static void wipe(void)
+{
+	DIR *d = opendir(dir);
+	struct dirent *e;
+
+	if (!d)
+		return;
+	while ((e = readdir(d)))
+		if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
+			unlink(at(e->d_name));
+	closedir(d);
+}
+
+int main(void)
+{
+	struct position out[POS_MAX], p;
+	char key[KEY_LEN + 1], key2[KEY_LEN + 1], text[700];
+	const char *root = getenv("X7FE_ROOT");
+	int n;
+
+	if (!root)
+		root = ".";
+	snprintf(dir, sizeof(dir), "%s/share/system/positions", root);
+
+	/* ---- the hash: the standard FNV-1a 64 vectors */
+	ck("FNV-1a 64 of the empty string is the offset basis",
+	   fnv1a(FNV_OFFSET, "", 0) == 0xcbf29ce484222325ULL);
+	ck("FNV-1a 64 of \"a\"",
+	   fnv1a(FNV_OFFSET, "a", 1) == 0xaf63dc4c8601ec8cULL);
+	ck("FNV-1a 64 of \"foobar\"",
+	   fnv1a(FNV_OFFSET, "foobar", 6) == 0x85944171f73967e8ULL);
+	mkey("snes", "mario.smc", key);
+	ck("a key is 16 lower-case hex digits", key_ok(key));
+	ck("and is the hash of profile \\n folder \\n entry",
+	   fnv1a(fnv1a(fnv1a(fnv1a(fnv1a(FNV_OFFSET, "main", 4), "\n", 1),
+			     "snes", 4), "\n", 1),
+		 "mario.smc", 9) == strtoull(key, NULL, 16));
+	/* a vector worked by hand outside this code (python, the
+	 * acceptance test's own hash) */
+	ck("main\\nsnes\\nmario.smc is 4730bebcfd7b6066",
+	   !strcmp(key, "4730bebcfd7b6066"));
+	make_key(POS_CHILD, "snes", "mario.smc", key2);
+	ck("the child profile's key of the same game is another",
+	   strcmp(key, key2) != 0);
+	mkey("snes", "zelda.smc", key2);
+	ck("another game, another key", strcmp(key, key2) != 0);
+	ck("a key with a capital is no key", !key_ok("0123456789ABCDEF"));
+	ck("nor is a short one", !key_ok("0123456789abcde"));
+
+	/* ---- a record, strictly (a literal's length, any NUL in it too) */
+#define PARSE(k, s)	rec_parse(k, s, sizeof(s) - 1, &p)
+	rec("snes", "mario.smc", 1700000000);
+	ck("a record of the writer's shape parses", !rec_read(dir, key, &p));
+	ck("its fields are the file's",
+	   !strcmp(p.folder, "snes") && !strcmp(p.entry, "mario.smc") &&
+	   p.saved == 1700000000 && !strcmp(p.key, key) &&
+	   !strcmp(p.profile, "main"));
+	ck("the lines in another order are the same record",
+	   !PARSE(key, "saved=1\nentry=mario.smc\nfolder=snes\nprofile=main\n"));
+	ck("the last line without its newline is fine",
+	   !PARSE(key, "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1"));
+	ck("a missing profile= is no record",
+	   PARSE(key, "folder=snes\nentry=mario.smc\nsaved=1\n"));
+	ck("a profile that is neither main nor child is no record",
+	   PARSE(key, "profile=kids\nfolder=snes\nentry=mario.smc\nsaved=1\n"));
+	ck("a child record at main's key is no record",
+	   PARSE(key, "profile=child\nfolder=snes\nentry=mario.smc\nsaved=1\n"));
+	ck("an unknown line is no record",
+	   PARSE(key, "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1\n"
+		 "x=2\n"));
+	ck("a missing saved= is no record",
+	   PARSE(key, "profile=main\nfolder=snes\nentry=mario.smc\n"));
+	ck("a repeated line is no record",
+	   PARSE(key, "profile=main\nfolder=snes\nfolder=psx\n"
+		 "entry=mario.smc\nsaved=1\n"));
+	ck("an empty line is no record",
+	   PARSE(key, "profile=main\nfolder=snes\n\nentry=mario.smc\n"
+		 "saved=1\n"));
+	ck("a saved= that is not a number is no record",
+	   PARSE(key, "profile=main\nfolder=snes\nentry=mario.smc\n"
+		 "saved=soon\n"));
+	ck("a negative saved= is no record",
+	   PARSE(key, "profile=main\nfolder=snes\nentry=mario.smc\n"
+		 "saved=-5\n"));
+	ck("a NUL inside is no record",
+	   PARSE(key, "profile=main\nfolder=snes\nentry=mario.smc\n"
+		 "saved=1\n\0"));
+	ck("a record whose stem is not its key is no record",
+	   PARSE(key2, "profile=main\nfolder=snes\nentry=mario.smc\n"
+		 "saved=1\n"));
+
+	ck("a saved= with a leading space is no record",
+	   PARSE(key, "profile=main\nfolder=snes\nentry=mario.smc\n"
+		 "saved= 1\n"));
+	ck("a saved= with a plus is no record",
+	   PARSE(key, "profile=main\nfolder=snes\nentry=mario.smc\n"
+		 "saved=+1\n"));
+	/* the stems of these are their own keys: only the character is
+	 * wrong in them */
+	{
+		char k3[KEY_LEN + 1];
+
+		mkey("snes", "ma\rrio.smc", k3);
+		ck("a control character in the entry is no record",
+		   PARSE(k3, "profile=main\nfolder=snes\nentry=ma\rrio.smc\n"
+			 "saved=1\n"));
+		mkey("sn\033es", "mario.smc", k3);
+		ck("an escape in the folder is no record",
+		   PARSE(k3, "profile=main\nfolder=sn\033es\nentry=mario.smc\n"
+			 "saved=1\n"));
+		mkey("snes", "mar\tio.smc", k3);
+		ck("a tab in the entry is no record",
+		   PARSE(k3, "profile=main\nfolder=snes\nentry=mar\tio.smc\n"
+			 "saved=1\n"));
+		mkey("snes", "Mário ☆.smc", k3);
+		ck("UTF-8 names are records",
+		   !PARSE(k3, "profile=main\nfolder=snes\n"
+			  "entry=Mário ☆.smc\nsaved=1\n"));
+	}
+
+	/* ---- what is read is bounded, no link is followed, no FIFO
+	 * blocks */
+	{
+		char buf[2100];
+		char link[700], target[KEY_LEN + 5];
+		int r;
+
+		/* the link points at a real record, which read_small()
+		 * would read if it followed it */
+		snprintf(target, sizeof(target), "%s.pos", key);
+		ck("the link's target is a record that reads",
+		   read_small(at(target), buf, sizeof(buf) - 1) > 0);
+		snprintf(link, sizeof(link), "%s/link.pos", dir);
+		r = symlink(at(target), link);
+		ck("a link can be made", r == 0);
+		ck("a link is not read through",
+		   read_small(link, buf, sizeof(buf) - 1) < 0);
+		unlink(link);
+		memset(buf, 'x', sizeof(buf) - 1);
+		buf[sizeof(buf) - 1] = 0;
+		PUTS("big.pos", buf);
+		ck("a file over the bound is refused",
+		   read_small(at("big.pos"), buf, 1024) < 0);
+		drop_file("big.pos");
+		PUTS("empty.pos", "");
+		ck("an empty file is refused",
+		   read_small(at("empty.pos"), buf, sizeof(buf) - 1) < 0);
+		drop_file("empty.pos");
+		/* a FIFO by a record's name: refused at once (without
+		 * O_NONBLOCK the open would wait for a writer forever) */
+		ck("a FIFO can be made", mkfifo(at("fifo.pos"), 0600) == 0);
+		/* code that waits on it would hang here: the alarm makes
+		 * that a failure instead */
+		fflush(stdout);		/* the handler cannot */
+		signal(SIGALRM, fifo_hung);
+		alarm(5);
+		ck("a FIFO is refused, not waited on",
+		   read_small(at("fifo.pos"), buf, sizeof(buf) - 1) < 0);
+		alarm(0);
+		signal(SIGALRM, SIG_DFL);
+		drop_file("fifo.pos");
+	}
+
+	/* ---- the list: newest first, good records only */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	rec("snes", "sonic.smc", 300);
+	rec("snes", "zelda.smc", 200);
+	/* a record whose stem is not the key of its content */
+	{
+		char name[KEY_LEN + 5];
+
+		mkey("snes", "ghost.smc", key2);
+		snprintf(name, sizeof(name), "%s.pos", key2);
+		PUTS(name, "profile=main\nfolder=snes\nentry=other.smc\n"
+		     "saved=999\n");
+	}
+	PUTS("zzz.pos", "profile=main\nfolder=snes\nentry=x.smc\nsaved=400\n");
+	PUTS("0123456789abcdef.pos.tmp", "junk");
+	/* a record of the old shape (no profile line) at its old key */
+	{
+		char name[KEY_LEN + 5];
+		unsigned long long h = FNV_OFFSET;
+
+		h = fnv1a(h, "snes\nold.smc", 12);
+		snprintf(name, sizeof(name), "%016llx.pos", h);
+		PUTS(name, "folder=snes\nentry=old.smc\nsaved=800\n");
+	}
+	/* the child profile's: not main's to list */
+	rec_in(POS_CHILD, "snes", "kirby.smc", 700);
+	n = positions_list(out, POS_MAX);
+	ck("three good records are listed (main's, none of the old shape, "
+	   "none of the child's)", n == 3);
+	ck("newest first",
+	   n == 3 && out[0].saved == 300 && out[1].saved == 200 &&
+	   out[2].saved == 100);
+	n = positions_list(out, 2);
+	ck("max keeps the newest",
+	   n == 2 && out[0].saved == 300 && out[1].saved == 200);
+	ck("positions_has finds a game", positions_has("snes", "mario.smc"));
+	ck("and not one that is not there", !positions_has("snes", "nope.smc"));
+	ck("nor a record whose content is not its key",
+	   !positions_has("snes", "ghost.smc"));
+	ck("nor the child profile's game", !positions_has("snes", "kirby.smc"));
+
+	/* ---- child mode on: the child profile's, and only those */
+	child = 1;
+	n = positions_list(out, POS_MAX);
+	ck("child mode lists the child profile's position alone",
+	   n == 1 && out[0].saved == 700 && !strcmp(out[0].entry, "kirby.smc") &&
+	   !strcmp(out[0].profile, "child"));
+	ck("child mode: positions_has is the child's",
+	   positions_has("snes", "kirby.smc") &&
+	   !positions_has("snes", "mario.smc"));
+	n = positions_clear("snes", "mario.smc");
+	child = 0;
+	ck("child mode: clearing main's game leaves main's record",
+	   n == 0 && positions_has("snes", "mario.smc"));
+	child = 1;
+	ck("child mode: clearing the child's game removes it",
+	   !positions_clear("snes", "kirby.smc") &&
+	   !positions_has("snes", "kirby.smc"));
+	child = 0;
+
+	/* ---- the picture's path */
+	mkey("snes", "mario.smc", key);
+	{
+		char dst[700];
+
+		memset(&p, 0, sizeof(p));
+		memcpy(p.key, key, sizeof(key));
+		positions_thumb_path(&p, dst, sizeof(dst));
+		snprintf(text, sizeof(text), "%s/%s.x7th", dir, key);
+		ck("the picture's path is <key>.x7th", !strcmp(dst, text));
+		memcpy(p.key, "nope", sizeof("nope"));
+		positions_thumb_path(&p, dst, sizeof(dst));
+		ck("no key, no path", dst[0] == 0);
+	}
+
+	/* ---- the boot marker: read, removed first, taken once */
+	wipe();
+	rec("snes", "metroid.smc", 500);
+	mkey("snes", "metroid.smc", key);
+	snprintf(text, sizeof(text), "%s\n", key);
+	boot(text);
+	{
+		char folder[256], entry[256];
+
+		ck("boot_take gives the marker's game",
+		   !positions_boot_take(folder, sizeof(folder), entry,
+					sizeof(entry)) &&
+		   !strcmp(folder, "snes") && !strcmp(entry, "metroid.smc"));
+		ck("and the marker is gone", !exists("boot-resume"));
+		ck("a second take finds none",
+		   positions_boot_take(folder, sizeof(folder), entry,
+				       sizeof(entry)) < 0);
+	}
+	/* a marker naming a record that is gone: taken, resolved no */
+	{
+		char name[KEY_LEN + 5];
+
+		snprintf(name, sizeof(name), "%s.pos", key);
+		boot(text);
+		drop_file(name);
+	}
+	{
+		char folder[256], entry[256];
+
+		ck("a marker with no record resolves no game",
+		   positions_boot_take(folder, sizeof(folder), entry,
+				       sizeof(entry)) < 0);
+		ck("... and is used up all the same", !exists("boot-resume"));
+	}
+	/* junk: no key */
+	boot("not-a-key\n");
+	{
+		char folder[256], entry[256];
+
+		ck("a junk marker is no game",
+		   positions_boot_take(folder, sizeof(folder), entry,
+				       sizeof(entry)) < 0);
+		ck("... and is removed", !exists("boot-resume"));
+	}
+	/* a record too long for the caller's buffer */
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	snprintf(text, sizeof(text), "%s\n", key);
+	boot(text);
+	{
+		char folder[2] = { 0, 0 }, entry[256];
+
+		ck("a record longer than the buffer is refused",
+		   positions_boot_take(folder, sizeof(folder), entry,
+				       sizeof(entry)) < 0 && folder[0] == 0);
+		ck("... and the marker still goes", !exists("boot-resume"));
+	}
+	/* a marker with a NUL inside: strlen() would see a key */
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	{
+		char folder[256] = "", entry[256] = "";
+		char raw[KEY_LEN + 6];
+
+		memcpy(raw, key, KEY_LEN);
+		memcpy(raw + KEY_LEN, "\0junk", 5);
+		put("boot-resume", raw, KEY_LEN + 5);
+		ck("a marker with a NUL inside is no game",
+		   positions_boot_take(folder, sizeof(folder), entry,
+				       sizeof(entry)) < 0 && !folder[0]);
+		ck("... and is removed", !exists("boot-resume"));
+		put("boot-resume", raw, KEY_LEN + 5);
+		positions_clear("snes", "zelda.smc");
+		ck("clear does not take it for its own key either",
+		   exists("boot-resume"));
+		rec("snes", "mario.smc", 100);
+		positions_clear("snes", "mario.smc");
+		ck("... not even for the key before the NUL",
+		   exists("boot-resume"));
+		drop_file("boot-resume");
+	}
+	/* a marker of the other profile: removed, unused */
+	rec_in(POS_CHILD, "snes", "kirby.smc", 900);
+	make_key(POS_CHILD, "snes", "kirby.smc", key);
+	snprintf(text, sizeof(text), "%s\n", key);
+	boot(text);
+	{
+		char folder[256] = "", entry[256] = "";
+
+		ck("main does not resume the child profile's marker",
+		   positions_boot_take(folder, sizeof(folder), entry,
+				       sizeof(entry)) < 0 && !folder[0]);
+		ck("... and the marker is used up", !exists("boot-resume"));
+		boot(text);
+		child = 1;
+		ck("child mode resumes its own marker",
+		   !positions_boot_take(folder, sizeof(folder), entry,
+					sizeof(entry)) &&
+		   !strcmp(entry, "kirby.smc") && !exists("boot-resume"));
+		child = 0;
+	}
+
+	/* ---- the bound: 14 records, POS_MAX (12) newest listed */
+	wipe();
+	for (int i = 0; i < 14; i++) {
+		char e[32];
+
+		snprintf(e, sizeof(e), "game%02d.smc", i);
+		/* 1000..1013, each once, not in order (5 and 14 share
+		 * no factor) */
+		rec("snes", e, 1000 + (i * 5) % 14);
+	}
+	n = positions_list(out, POS_MAX);
+	{
+		int ok = n == POS_MAX;
+
+		for (int i = 0; ok && i < n; i++)
+			ok = out[i].saved == 1013 - i;
+		ck("14 records: the 12 newest, newest first", ok);
+	}
+
+	/* ---- clear: the record, the picture and a marker naming it */
+	wipe();
+	rec("psx", "game.cue", 600);
+	mkey("psx", "game.cue", key);
+	snprintf(text, sizeof(text), "%s.x7th", key);
+	PUTS(text, "X7TH....");
+	snprintf(text, sizeof(text), "%s\n", key);
+	boot(text);
+	ck("clear says there is none left", !positions_clear("psx", "game.cue"));
+	ck("the record is gone", !positions_has("psx", "game.cue"));
+	snprintf(text, sizeof(text), "%s.pos", key);
+	ck("... its file too", !exists(text));
+	snprintf(text, sizeof(text), "%s.x7th", key);
+	ck("... and the picture", !exists(text));
+	ck("... and the marker naming it", !exists("boot-resume"));
+	/* a marker naming another game stays */
+	rec("psx", "game.cue", 600);
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key2);
+	snprintf(text, sizeof(text), "%s\n", key2);
+	boot(text);
+	positions_clear("psx", "game.cue");
+	ck("a marker naming another game stays", exists("boot-resume"));
+
+	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);
+	return fails != 0;
+}

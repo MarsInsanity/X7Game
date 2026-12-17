@@ -103,6 +103,10 @@ the most.
    the Apps tab (it asks for its permissions the first time) or manage it in
    Settings > Apps. The SDK for compiled apps is not published yet; build it
    from the image for now (section 8 of the guide).
+8. **Game Switcher.** Hold FN on Home and every game you left comes up as a
+   picture of where you were: A goes back in, B closes it.
+9. **Resume after power off.** POWER in a game saves your place, and the next
+   start goes straight back into it.
 
 ### In-game hotkeys
 

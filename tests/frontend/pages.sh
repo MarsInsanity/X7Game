@@ -29,6 +29,16 @@ fi
 if [ -f "$PGDIR/g5c.sh" ]; then
 	. "$PGDIR/g5c.sh"
 fi
+# the Game Switcher's 3D picture frame: the model and frame3d.c (also runs
+# alone)
+if [ -f "$PGDIR/frame3d.sh" ]; then
+	. "$PGDIR/frame3d.sh"
+fi
+# the Game Switcher and Resume after power off switches of Settings >
+# System (also runs alone)
+if [ -f "$PGDIR/fix5_system.sh" ]; then
+	. "$PGDIR/fix5_system.sh"
+fi
 
 echo "== hinge unit test (r3d.c hinge_xf, mkmodels.py, scene.c) =="
 # a moving part's hinge about any axis (the Lynx's door turns about y):
@@ -160,6 +170,21 @@ fi
 # mode toggle's save, built-ins' Storage row, the UTF-8 fallback glyph)
 if [ -f "$PGDIR/fix4_appspage.sh" ]; then
 	. "$PGDIR/fix4_appspage.sh"
+fi
+# feature 5: the Game Switcher / power resume in launch.c (the FN hold,
+# /run/x7-power-resume, the position launch, Exit Game's clear)
+if [ -f "$PGDIR/feat_launch.sh" ]; then
+	. "$PGDIR/feat_launch.sh"
+fi
+# feature 5: the Game Switcher's UI (switcher.c, positions.c, FN on Home),
+# also runs alone
+if [ -f "$PGDIR/switcher.sh" ]; then
+	. "$PGDIR/switcher.sh"
+fi
+# feature 5: the same feature checked from docs/GAME-SWITCHER.md alone (the
+# spec, not the builders' code); also runs alone
+if [ -f "$PGDIR/switcher_accept.sh" ]; then
+	. "$PGDIR/switcher_accept.sh"
 fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there

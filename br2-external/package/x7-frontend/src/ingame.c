@@ -51,6 +51,7 @@
 #include "main.h"
 #include "mirror.h"
 #include "overlay.h"
+#include "positions.h"
 #include "ripple.h"
 #include "security.h"
 #include "toast.h"
@@ -1582,6 +1583,15 @@ void ingame_menu(struct game *g)
 	/* the one way out: whatever ended the menu, everything goes back */
 	if (m.done == DONE_FORCED && !g->exited)
 		send_commands(&m, NULL);	/* the cheats, if it can */
+	if (m.done == DONE_EXIT && !m.app && g->folder && g->entry) {
+		/* Exit Game leaves the game as before, but its old position
+		 * would be stale: the switcher must not offer it */
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: position cleared %s %s\n",
+			g->folder, g->entry);
+#endif
+		positions_clear(g->folder, g->entry);
+	}
 	if (m.done == DONE_EXIT || quit_sig)
 		game_quit(g);		/* delivered when it goes on */
 	/* A game that is gone has left the screen to others, and one that

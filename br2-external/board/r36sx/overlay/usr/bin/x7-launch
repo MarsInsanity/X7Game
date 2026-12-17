@@ -1001,6 +1001,13 @@ ra_lock_lines() {
 	echo 'menu_show_load_core = "false"'
 	echo 'content_show_history = "false"'
 	echo 'content_show_playlists = "false"'
+	# a restarted instance has no content and opens at the main menu
+	# (ra_restart_config): its Settings must not bring Load Content, the
+	# playlists or the core loader back by turning the menu_show_ lines
+	# above on again. Kiosk mode (no password) hides Settings. Only the
+	# lines of a child's start are these: the adult's RetroArch app and
+	# games never get them.
+	echo 'kiosk_mode_enable = "true"'
 }
 
 # The user's copy of the defaults (RetroArch saves menu changes into it),
@@ -1041,6 +1048,62 @@ ra_user_config() {
 			CFG=$DEF
 		fi
 	fi
+}
+
+# A restart of RetroArch's own ("Restart RetroArch": hidden by
+# retroarch-fixed.cfg, but the menu can turn it back on in a session)
+# execs the binary again with no arguments at all (RetroArch 1.22.2,
+# frontend_unix_exec: execv(path, {path, NULL}) - same pid, no --config,
+# no --appendconfig, no core or content). A start without --config reads
+# the default file, $XDG_CONFIG_HOME/retroarch/retroarch.cfg
+# ($HOME/.config/retroarch/retroarch.cfg without it), so this launch's
+# whole config is mirrored there, and the restarted instance is then the
+# same console - a child's menu stays shut, a save profile keeps its
+# saves, the in-game menu's FIFO (stdin, inherited over the exec) still
+# reaches it - and it can be left normally instead of holding the launch
+# page up. A game is lost to the menu, as upstream intends; the entry is
+# hidden, so this is only the way back if it is reached anyway.
+#
+# The mirror is the files in reverse order, last appended first and the
+# main config last. Inside one file RetroArch's parser keeps the FIRST
+# occurrence of a key (config_file_load_internal); --appendconfig files
+# win over the main config and over earlier appends because each is
+# loaded apart and overwrites the map (config_append_file). Reversing
+# the concatenation gives a single file the same effective values.
+# Returns non-zero (and removes the half-written mirror) if a file
+# cannot be read, so the caller can leave the environment alone.
+ra_restart_config() {	# <dest file> <main config> <appended files, | between, in --appendconfig order>
+	ra_dest=$1
+	ra_tmp=$ra_dest.tmp
+	ra_ifs=$IFS
+	# the user's whole config, secrets included: root's alone to read
+	ra_um=$(umask)
+	umask 077
+	IFS='|'
+	set -f
+	ra_rev=
+	for ra_f in $3; do
+		test -n "$ra_f" && ra_rev="$ra_f${ra_rev:+|$ra_rev}"
+	done
+	{
+		ra_ok=1
+		for ra_f in $ra_rev; do
+			test -n "$ra_f" && { cat "$ra_f" || ra_ok=0; }
+		done
+		cat "$2" || ra_ok=0
+		test "$ra_ok" = 1
+	} > "$ra_tmp" 2>> "$LOG"
+	ra_rc=$?
+	set +f
+	IFS=$ra_ifs
+	umask "$ra_um"
+	if test "$ra_rc" != 0; then
+		echo "X7 Game: cannot mirror the RetroArch config to $ra_dest" >> "$LOG"
+		rm -f "$ra_tmp"
+		return 1
+	fi
+	# (a leftover temp file of an earlier start keeps its old mode)
+	chmod 600 "$ra_tmp" 2>> "$LOG" && mv -f "$ra_tmp" "$ra_dest" 2>> "$LOG"
 }
 
 # A port: x7-sandbox runs it as "apps" (the core or program is code from
@@ -1100,6 +1163,7 @@ EOF
 		if ! {
 			echo "# X7 Game: port $port${profile:+, save profile $profile}, made by x7-launch"
 			echo 'config_save_on_exit = "false"'
+			echo 'menu_show_restart_retroarch = "false"'
 			echo "savefile_directory = \"$PT_SAVES\""
 			echo "savestate_directory = \"$PT_SAVES\""
 			echo "screenshot_directory = \"$PT_SAVES/screenshots\""
@@ -1121,6 +1185,17 @@ EOF
 			echo "X7 Game: cannot write /run/x7-port.cfg: not starting" >> "$LOG"
 			exit 3
 		fi
+		# A restart execs RetroArch with no arguments (see
+		# ra_restart_config). The mirror of this launch's config for
+		# it is made by x7-sandbox, in the box's own /run, from the
+		# user's config WITHOUT the secrets it filters out for the
+		# box (XDG_CONFIG_HOME points there). It is NOT written here:
+		# the port's save folder is the port's, its code reads it and
+		# it stays on the card, and the user's whole retroarch.cfg
+		# holds the RetroAchievements and netplay logins and tokens.
+		# An older start's copy in the save folder is removed.
+		rm -f "$PT_SAVES/.config/retroarch/retroarch.cfg" \
+			"$PT_SAVES/.config/retroarch/retroarch.cfg.tmp" 2>/dev/null
 		set -- "$@" --ra-config "$ra_which" -- "$port" "$pt_bin"
 		test -n "$pt_content" && set -- "$@" "$pt_content"
 	else
@@ -1228,6 +1303,7 @@ pcsx4all)
 	if test -n "$profile" || test -n "$child"; then
 		if ! {
 			echo "# X7 Game: ${profile:+save profile $profile, }${child:+child mode, }made by x7-launch"
+			echo 'menu_show_restart_retroarch = "false"'
 			if test -n "$profile"; then
 				echo "savefile_directory = \"$PROFILE_SAVES\""
 				echo "savestate_directory = \"$PROFILE_SAVES\""
@@ -1243,6 +1319,18 @@ pcsx4all)
 		APPEND=$APPEND"|/run/x7-profile.cfg"
 	fi
 	ra_user_config
+	# the default-config mirror a restart would read (see
+	# ra_restart_config): under /run, gone at the next start and
+	# written again then. XDG_CONFIG_HOME is set only when the mirror
+	# is whole, so the first instance (started with --config, which
+	# wins) is unaffected either way.
+	ra_dir=/run/x7-retroarch
+	rm -rf "$ra_dir"
+	if mkdir -p "$ra_dir/retroarch" 2>> "$LOG" &&
+	   ra_restart_config "$ra_dir/retroarch/retroarch.cfg" "$CFG" "$APPEND"; then
+		XDG_CONFIG_HOME=$ra_dir
+		export XDG_CONFIG_HOME
+	fi
 	if test -n "$app"; then
 		# --menu: no core and no content, so RetroArch opens its own
 		# menu (the same config as a game, so changes made there are

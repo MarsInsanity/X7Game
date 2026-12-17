@@ -27,5 +27,12 @@ int  app_running(void);
 int  app_force_stop(void);
 void run_game(void);
 void run_repair(void);
+/* Game Switcher / power resume (docs/GAME-SWITCHER.md): start the game
+ * the usual way (checks, cartridge animation) and load its position once
+ * the emulator is up; -1 when the game cannot be started */
+int  launch_position(const char *folder, const char *entry);
+/* at start-up, after the start-up lock: the boot marker POWER left goes
+ * back into its game (when power_resume is on) */
+void launch_boot_resume(void);
 
 #endif

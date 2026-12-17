@@ -14,6 +14,9 @@ A console with its game going in (a system file, see scene.py):
 A settings-page model in given states (see settings.py):
     python tools/models/render.py --settings assets/models/settings/battery.json
            [--states "0.15;0.6,charging;1"] [--views ..] [--bg 404040]
+A model that stretches to its picture (see stretch.py), at several aspects:
+    python tools/models/render.py --stretch assets/models/switcher/frame.json
+           [--aspects "4:3;16:9;1:2"] [--views "0,0;30,8"]
 
 --views   several angles side by side (yaw,pitch;yaw,pitch...)
 --states  settings model states side by side, one camera for all of them
@@ -364,8 +367,10 @@ def render(model, cam, nocull=False, cut=None, sampler=test_card, bg=None, glow=
         alpha = col[4] if kind == GLASS else 8
         if back and kind != GLASS:
             flat = rgb565(255, 0, 255) if nocull else rgb565(110, 30, 30)
-        elif kind == GLOW:
+        elif kind == GLOW and uv is None:
             flat = col[:3]
+        elif kind == GLOW:
+            k = 1.0                              # a picture lit from within: unshaded, as r3d.c
         elif uv is None:
             flat = rgb565(min(255, col[0] * k), min(255, col[1] * k), min(255, col[2] * k))
         iw = (1.0 / a[2], 1.0 / b[2], 1.0 / c[2])
@@ -411,7 +416,9 @@ def render(model, cam, nocull=False, cut=None, sampler=test_card, bg=None, glow=
                     continue
                 zrow[x] = q
                 row[x] = pix
-                gmask[y][x] = pix if (kind == GLOW and not back) else None
+                # a glowing picture gets no halo (r3d.c queues glow only
+                # for triangles that are not image triangles)
+                gmask[y][x] = pix if (kind == GLOW and uv is None and not back) else None
     if glow > 0:
         glow_halo(img, gmask, glow)
     return img
@@ -463,13 +470,31 @@ def main():
     ap.add_argument('--states')
     ap.add_argument('--bg')
     ap.add_argument('--glow', type=int, default=HALO_BASE)
+    ap.add_argument('--stretch')
+    ap.add_argument('--aspects')
     a = ap.parse_args()
     sampler = image_sampler(read_png(a.image)) if a.image else test_card
     if a.cut and (len(a.cut) < 3 or a.cut[0] not in 'xyz' or a.cut[1] not in '<>'):
         sys.exit('--cut looks like "x>0" or "z<-2.5"')
     bg = tuple(int(a.bg[i:i + 2], 16) for i in (0, 2, 4)) if a.bg else None
     parts = []
-    if a.settings:
+    if a.stretch:
+        from stretch import StretchModel, parse_aspect
+        fm = StretchModel(a.stretch)
+        aspects = [parse_aspect(s) for s in (a.aspects or '4:3').split(';')]
+        scenes = [fm.scene(x) for x in aspects]
+        if a.views:
+            vs = [tuple(float(x) for x in v.split(',')) for v in a.views.split(';')]
+        else:
+            vs = [(a.yaw if a.yaw is not None else fm.view[0], a.pitch if a.pitch is not None else fm.view[1])]
+        for yw, pt in vs:
+            cam = Camera(yw, pt, [s['verts'] for s in scenes])
+            parts += [render(s, cam, a.nocull, a.cut, sampler, bg, a.glow) for s in scenes]
+        out = a.out or os.path.splitext(a.stretch)[0] + '.png'
+        label = '%s: %d aspects, %d triangles' % (os.path.basename(a.stretch), len(aspects),
+                                                  len(scenes[0]['tris']))
+        cols = a.cols or len(scenes)
+    elif a.settings:
         from settings import SettingsModel
         sm = SettingsModel(a.settings)
         states = a.states.split(';') if a.states else [None]

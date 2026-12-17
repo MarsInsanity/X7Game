@@ -22,3 +22,6 @@ PIN, %d digits	PIN, 1 digit | PIN, %d digits
 %d kernel threads	%d kernel thread | %d kernel threads
 %d processes	%d process | %d processes
 "%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone. | "%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save files and save states (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.
+%d days ago	1 day ago | %d days ago
+%d minutes ago	1 minute ago | %d minutes ago
+%d hours ago	1 hour ago | %d hours ago

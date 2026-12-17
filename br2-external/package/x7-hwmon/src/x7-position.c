@@ -1,0 +1,855 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * x7-position - one game's saved position: the screen where it was left
+ * and the emulator's own state, or clearing them (docs/GAME-SWITCHER.md).
+ *
+ *   x7-position save [--profile P] [--wait-ms N] <folder> <entry> [--boot]
+ *   x7-position clear [--profile P] <folder> <entry>
+ *
+ * P is main (the default: child mode off) or child: in child mode the
+ * emulators keep their saves and states in the child profile, so a
+ * position belongs to one profile. A position is named by <key>, 16
+ * lower-case hex digits: FNV-1a 64 of the profile, a newline, the folder,
+ * a newline and the entry. Its files live in X7DATA's
+ * system/positions (/share on the console):
+ *   <key>.pos    the record: profile=..., folder=..., entry=...,
+ *                saved=<epoch seconds>
+ *   <key>.x7th   the picture: "X7TH", u16 width, u16 height (little endian),
+ *                then width * height RGB565 pixels (little endian), row by row
+ *   boot-resume  the key a start resumes into, written only by save --boot
+ * Every file is written to a temporary name, fsynced and renamed, and the
+ * record comes last: a record never names a state that was not saved.
+ *
+ * The state is the emulator's slot 99 (never one the FN menu lists), asked
+ * for through its command FIFO (/run/x7-emu.cmd) and waited for, 10 s at
+ * most (--wait-ms N shortens it: the power key gives it 3 s). A game whose
+ * emulator cannot save states - no state= line in /run/x7-emu.info - fails
+ * at once, without a command sent. RetroArch reports the save's result in /run/x7-emu.info
+ * ("last=save 99 ok|fail"); PCSX4All reports nothing, so there the state
+ * file changing is the result - its pattern is the info file's state= line.
+ *
+ * The picture keeps the game's aspect ratio, fitted inside 320x240 (the
+ * longer side at the bound). With the hardware scaler on (kernel patch
+ * 0019: the scale attribute says "W H ...") the game's frame is the
+ * top-left W x H of the page and the picture has W:H; without it the whole
+ * 640x480 page is the frame, 4:3, so 320x240. The page read is the one on
+ * the screen (patch 0020 flips pages: the yoffset says which).
+ *
+ * Exit: 0 saved (or cleared); 1 no game running, or the save failed
+ * (nothing written); 2 usage.
+ *
+ * The tests (built with -DX7P_TEST, which turns this on; the release binary
+ * has no such thing) point the paths and the screen elsewhere: X7P_DATA,
+ * X7P_FB, X7P_SCALE, X7P_EMU_CMD, X7P_EMU_INFO, X7P_YOFFSET and X7P_WAIT_MS.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/fb.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#define DATA_DEFAULT	"/share"
+#define POS_DIR		"system/positions"
+#define FB_DEV		"/dev/fb0"
+#define SCALE_ATTR	"/sys/bus/platform/devices/1883a000.framebuffer/scale"
+#define EMU_CMD		"/run/x7-emu.cmd"	/* x7-launch made it */
+#define EMU_INFO	"/run/x7-emu.info"	/* written while a game runs */
+
+#define STATE_SLOT	99		/* ours; the FN menu stops at 9 */
+#define WAIT_MS		10000		/* the save's result, at most */
+
+#define PAGE_W		640		/* the panel, RGB565 */
+#define PAGE_H		480
+#define PIC_W		320		/* the picture, the same shape as
+					   the game's frame at most */
+#define PIC_H		240
+#define PIC_MIN		16		/* no side is thinner */
+
+#define ARG_MAX_LEN	255		/* a folder or entry, as positions.h */
+#define PATH_MAX_LEN	1024
+
+static double now(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+/* The X7P_* overrides exist only in a test build (-DX7P_TEST): the release
+ * binary runs as root from the power key and the frontend, and must not be
+ * pointed at other paths by an environment variable of whoever started it. */
+static const char *test_env(const char *name)
+{
+#ifdef X7P_TEST
+	return getenv(name);
+#else
+	(void)name;
+	return NULL;
+#endif
+}
+
+/* A path, or one of the test overrides. */
+static const char *path_env(const char *name, const char *fallback)
+{
+	const char *v = test_env(name);
+
+	return v && *v ? v : fallback;
+}
+
+/* out = dir "/" name, or out = path suffix: -1 when it does not fit, and
+ * nothing usable written. Built by hand: a printf() form would make the
+ * compiler warn about a cut that these checks prevent. */
+static int path_join(char *out, size_t len, const char *dir, const char *name)
+{
+	size_t d = strlen(dir), n = strlen(name);
+
+	if (d + 1 + n + 1 > len)
+		return -1;
+	memcpy(out, dir, d);
+	out[d] = '/';
+	memcpy(out + d + 1, name, n + 1);
+	return 0;
+}
+
+static int path_file(char *out, size_t len, const char *dir, const char *key,
+		     const char *ext)
+{
+	size_t d = strlen(dir), k = strlen(key), x = strlen(ext);
+
+	if (d + 1 + k + x + 1 > len)
+		return -1;
+	memcpy(out, dir, d);
+	out[d] = '/';
+	memcpy(out + d + 1, key, k);
+	memcpy(out + d + 1 + k, ext, x + 1);
+	return 0;
+}
+
+/* out = path suffix: -1 when it does not fit */
+static int path_suffix(char *out, size_t len, const char *path,
+		       const char *suffix)
+{
+	size_t p = strlen(path), s = strlen(suffix);
+
+	if (p + s + 1 > len)
+		return -1;
+	memcpy(out, path, p);
+	memcpy(out + p, suffix, s + 1);
+	return 0;
+}
+
+/* mkdir -p: every part, 0755; 0 = it is there */
+static int make_dir(const char *path)
+{
+	char tmp[PATH_MAX_LEN];
+	char *p;
+
+	if (strlen(path) >= sizeof(tmp))
+		return -1;
+	strcpy(tmp, path);
+	for (p = tmp + 1; *p; p++) {
+		if (*p != '/')
+			continue;
+		*p = 0;
+		if (mkdir(tmp, 0755) && errno != EEXIST)
+			return -1;
+		*p = '/';
+	}
+	if (mkdir(tmp, 0755) && errno != EEXIST)
+		return -1;
+	return 0;
+}
+
+/* The positions folder under X7DATA. 0 = it is there (made if make). */
+static int positions_dir(char *out, size_t len, int make)
+{
+	const char *data = path_env("X7P_DATA", DATA_DEFAULT);
+
+	if (path_join(out, len, data, POS_DIR))
+		return -1;
+	if (!make)
+		return 0;
+	return make_dir(out);
+}
+
+/* FNV-1a 64 over profile, a newline, folder, a newline and entry: the
+ * position's name. */
+static void position_key(const char *profile, const char *folder,
+			 const char *entry, char out[17])
+{
+	const char *const parts[3] = { profile, folder, entry };
+	uint64_t h = 0xcbf29ce484222325ULL;	/* the offset basis */
+	int i;
+
+	for (i = 0; i < 3; i++) {
+		const unsigned char *s = (const unsigned char *)parts[i];
+
+		for (; *s; s++)
+			h = (h ^ *s) * 0x100000001b3ULL;	/* times the prime */
+		if (i < 2)
+			h = (h ^ '\n') * 0x100000001b3ULL;
+	}
+	snprintf(out, 17, "%016llx", (unsigned long long)h);
+}
+
+/* A folder or entry that fits the record's lines and the files' sizes: not
+ * empty, no control character (a newline would forge record lines), short.
+ */
+static int arg_ok(const char *s)
+{
+	size_t n = strlen(s);
+
+	if (!n || n > ARG_MAX_LEN)
+		return 0;
+	for (; *s; s++)
+		if ((unsigned char)*s < 0x20 || *s == 0x7f)
+			return 0;
+	return 1;
+}
+
+/* ----------------------------------------------------------------- files */
+
+static int write_all(int fd, const void *data, size_t len)
+{
+	const unsigned char *p = data;
+
+	while (len) {
+		ssize_t n = write(fd, p, len);
+
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0)
+			return -1;
+		p += n;
+		len -= (size_t)n;
+	}
+	return 0;
+}
+
+/* The folder of path, fsynced: the rename is what makes the new file
+ * whole, but only a synced folder makes the name survive a power cut.
+ * Best effort - the file itself is already complete. */
+static void sync_dir(const char *path)
+{
+	char dir[PATH_MAX_LEN];
+	char *slash;
+	int fd;
+
+	if (strlen(path) >= sizeof(dir))
+		return;
+	strcpy(dir, path);
+	slash = strrchr(dir, '/');
+	if (!slash)
+		return;
+	if (slash == dir)
+		slash[1] = 0;
+	else
+		*slash = 0;
+	fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd >= 0) {
+		fsync(fd);
+		close(fd);
+	}
+}
+
+/* Write data through <path>.tmp: a reader - or a power cut - sees the old
+ * file or the whole new one, never half of it. The temporary name is made
+ * new (removed first, then O_EXCL, never through a link): a link planted
+ * there is not followed to a file elsewhere. 0 = written. */
+static int write_atomic(const char *path, const void *data, size_t len)
+{
+	char tmp[PATH_MAX_LEN + 8];
+	int fd, err;
+
+	if (path_suffix(tmp, sizeof(tmp), path, ".tmp"))
+		return -1;
+	unlink(tmp);
+	fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+		  0644);
+	if (fd < 0)
+		return -1;
+	if (write_all(fd, data, len) || fsync(fd)) {
+		err = errno;
+		close(fd);
+		unlink(tmp);
+		errno = err;
+		return -1;
+	}
+	if (close(fd) || rename(tmp, path)) {
+		err = errno;
+		unlink(tmp);
+		errno = err;
+		return -1;
+	}
+	sync_dir(path);
+	return 0;
+}
+
+/* The record, last of the three: it must not name a state or a picture
+ * that failed. */
+static int save_record(const char *dir, const char *key, const char *profile,
+		       const char *folder, const char *entry)
+{
+	char path[PATH_MAX_LEN], text[2 * ARG_MAX_LEN + 96];
+	int n;
+
+	if (path_file(path, sizeof(path), dir, key, ".pos"))
+		return -1;
+	n = snprintf(text, sizeof(text),
+		     "profile=%s\nfolder=%s\nentry=%s\nsaved=%lld\n",
+		     profile, folder, entry, (long long)time(NULL));
+	if (n < 0 || (size_t)n >= sizeof(text))
+		return -1;
+	return write_atomic(path, text, (size_t)n);
+}
+
+static int save_boot(const char *dir, const char *key)
+{
+	char path[PATH_MAX_LEN], text[24];
+	int n;
+
+	if (path_file(path, sizeof(path), dir, "boot-resume", ""))
+		return -1;
+	n = snprintf(text, sizeof(text), "%s\n", key);
+	return write_atomic(path, text, (size_t)n);
+}
+
+/* --------------------------------------------------------------- picture */
+
+static int fb_row(int fd, size_t page, size_t pitch, int y, uint16_t *row, int n)
+{
+	size_t want = (size_t)n * 2;
+	ssize_t got = pread(fd, row, want, (off_t)(page + (size_t)y * pitch));
+
+	return got == (ssize_t)want ? 0 : -1;
+}
+
+/* The page shown and its pitch. The kernel's frame buffer says it (16 bpp,
+ * 640x480; patch 0020 flips pages, so the yoffset is the page on screen);
+ * the test overrides the screen with a plain file (X7P_YOFFSET: the page's
+ * first row). 0 = ok. */
+static int fb_geometry(int fd, size_t *page, size_t *pitch)
+{
+	const char *y = test_env("X7P_YOFFSET");
+	struct fb_var_screeninfo v;
+	struct fb_fix_screeninfo f;
+
+	if (y) {
+		*pitch = PAGE_W * 2;
+		*page = (size_t)strtoul(y, NULL, 10) * *pitch;
+		return 0;
+	}
+	if (ioctl(fd, FBIOGET_VSCREENINFO, &v) ||
+	    ioctl(fd, FBIOGET_FSCREENINFO, &f))
+		return -1;
+	if (v.bits_per_pixel != 16 || v.xres < PAGE_W || v.yres < PAGE_H ||
+	    f.line_length < PAGE_W * 2)
+		return -1;
+	*page = (size_t)v.yoffset * f.line_length;
+	*pitch = f.line_length;
+	if (*page + (size_t)PAGE_H * *pitch > f.smem_len)
+		return -1;
+	return 0;
+}
+
+/* The scaler's setting (kernel patch 0019): 1 = on, the game's frame is
+ * the top-left W x H of the page; 0 = off (or an older kernel, or a setting
+ * that cannot be read: then the whole page is the frame, which is never
+ * wrong pixels, only more of them). */
+static int scale_read(int *w, int *h)
+{
+	char line[128], mode[16];
+	int ow, oh, ox, oy;
+	FILE *f = fopen(path_env("X7P_SCALE", SCALE_ATTR), "re");
+
+	if (!f)
+		return 0;
+	if (!fgets(line, sizeof(line), f)) {
+		fclose(f);
+		return 0;
+	}
+	fclose(f);
+	/* "off", or "W H OW OH OX OY sharp|smooth" */
+	if (!strncmp(line, "off", 3))
+		return 0;
+	if (sscanf(line, "%d %d %d %d %d %d %15s", w, h, &ow, &oh, &ox, &oy,
+		   mode) < 2)
+		return 0;
+	if (*w <= 0 || *w > PAGE_W || *h <= 0 || *h > PAGE_H) {
+		*w = *h = 0;
+		return 0;
+	}
+	return 1;
+}
+
+/* The picture's size: the frame's shape fitted in 320x240, its longer side
+ * at the bound. The other side is cut down to a whole number, as the
+ * examples in the doc are (a 160x144 Game Boy frame is 266x240, not 267;
+ * a 240x160 GBA frame 320x213). */
+static void picture_size(int sw, int sh, int *w, int *h)
+{
+	if ((long)sw * PIC_H >= (long)sh * PIC_W) {
+		*w = PIC_W;
+		*h = (int)((long)sh * PIC_W / sw);
+	} else {
+		*h = PIC_H;
+		*w = (int)((long)sw * PIC_H / sh);
+	}
+	if (*w < PIC_MIN)
+		*w = PIC_MIN;
+	if (*h < PIC_MIN)
+		*h = PIC_MIN;
+}
+
+/* Scale the top-left sw x sh of the page to dw x dh, nearest pixel, into
+ * pix (dw * dh). */
+static int capture(int fd, size_t page, size_t pitch, int sw, int sh,
+		   int dw, int dh, uint16_t *pix)
+{
+	uint16_t *row = malloc((size_t)sw * 2);
+	int x, y;
+
+	if (!row)
+		return -1;
+	for (y = 0; y < dh; y++) {
+		int sy = (int)((long)y * sh / dh);
+
+		if (fb_row(fd, page, pitch, sy, row, sw)) {
+			free(row);
+			return -1;
+		}
+		for (x = 0; x < dw; x++)
+			pix[(size_t)y * dw + x] = row[(size_t)x * sw / dw];
+	}
+	free(row);
+	return 0;
+}
+
+static int save_picture(const char *dir, const char *key, const uint16_t *pix,
+			int w, int h)
+{
+	char path[PATH_MAX_LEN];
+	unsigned char *buf;
+	size_t len = 8 + (size_t)w * (size_t)h * 2, i, o;
+	int ret;
+
+	if (path_file(path, sizeof(path), dir, key, ".x7th"))
+		return -1;
+	buf = malloc(len);
+	if (!buf)
+		return -1;
+	memcpy(buf, "X7TH", 4);
+	/* little endian written out: the 74Kc is one too, but the format is
+	 * the format, and the tests run on a PC */
+	buf[4] = (unsigned char)(w & 0xff);
+	buf[5] = (unsigned char)(w >> 8);
+	buf[6] = (unsigned char)(h & 0xff);
+	buf[7] = (unsigned char)(h >> 8);
+	for (i = 0, o = 8; i < (size_t)w * (size_t)h; i++, o += 2) {
+		buf[o] = (unsigned char)(pix[i] & 0xff);
+		buf[o + 1] = (unsigned char)(pix[i] >> 8);
+	}
+	ret = write_atomic(path, buf, len);
+	free(buf);
+	return ret;
+}
+
+/* ---------------------------------------------------------------- state */
+
+struct emu_info {
+	char emu[16];
+	char state[PATH_MAX_LEN];	/* the savestate pattern, %d the slot */
+	char last[64];			/* the last= line's value, "" none */
+};
+
+/* Read the info file the running emulator keeps. A line that is not one of
+ * ours costs only itself. 0 = read. */
+static int info_read(struct emu_info *e)
+{
+	char buf[4096], *line, *next;
+	size_t n;
+	FILE *f = fopen(path_env("X7P_EMU_INFO", EMU_INFO), "re");
+
+	memset(e, 0, sizeof(*e));
+	if (!f)
+		return -1;
+	n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	for (line = buf; line && *line; line = next) {
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		if (!strncmp(line, "emu=", 4))
+			snprintf(e->emu, sizeof(e->emu), "%s", line + 4);
+		else if (!strncmp(line, "state=", 6))
+			snprintf(e->state, sizeof(e->state), "%s", line + 6);
+		else if (!strncmp(line, "last=", 5))
+			snprintf(e->last, sizeof(e->last), "%s", line + 5);
+	}
+	return 0;
+}
+
+/* The state file's name from the info file's pattern. The pattern was
+ * written for printf(): "%d" is the slot, "%%" a percent, anything else is
+ * left as it is. 0 = it fits. */
+static int state_path(char *out, size_t len, const char *pattern, int slot)
+{
+	const char *s;
+	size_t o = 0;
+
+	for (s = pattern; *s; s++) {
+		char num[16];
+		const char *ins;
+		size_t n;
+
+		if (*s == '%' && s[1] == '%') {
+			ins = "%";
+			s++;
+		} else if (*s == '%' && s[1] == 'd') {
+			snprintf(num, sizeof(num), "%d", slot);
+			ins = num;
+			s++;
+		} else if (*s == '%') {
+			ins = "%";	/* the next character is a plain one */
+		} else {
+			if (o + 2 > len)
+				return -1;
+			out[o++] = *s;
+			continue;
+		}
+		n = strlen(ins);
+		if (o + n + 1 > len)
+			return -1;
+		memcpy(out + o, ins, n);
+		o += n;
+	}
+	out[o] = 0;
+	return 0;
+}
+
+/* One line to the running emulator's command FIFO, as x7-hwmon does it:
+ * never created here, never blocking, and a planted file or link is not
+ * written. 0 = sent. */
+static int emu_send(const char *line)
+{
+	struct stat st;
+	size_t len = strlen(line), done = 0;
+	int fd, tries;
+
+	fd = open(path_env("X7P_EMU_CMD", EMU_CMD),
+		  O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	if (fstat(fd, &st) || !S_ISFIFO(st.st_mode)) {
+		close(fd);
+		return -1;
+	}
+	for (tries = 0; tries < 20 && done < len; tries++) {
+		ssize_t n = write(fd, line + done, len - done);
+
+		if (n > 0)
+			done += (size_t)n;
+		else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK &&
+			 errno != EINTR)
+			break;
+		else
+			usleep(50000);
+	}
+	close(fd);
+	return done == len ? 0 : -1;
+}
+
+/* The state file as it was before the save. FAT keeps a coarse time, so
+ * the size and the inode count too. */
+struct state_watch {
+	char path[PATH_MAX_LEN];
+	int exists;
+	struct stat st;
+};
+
+static void watch_take(struct state_watch *w)
+{
+	w->exists = w->path[0] && stat(w->path, &w->st) == 0;
+}
+
+/* 1 = a new state file is there, 0 = nothing yet, -1 = the file that was
+ * there is gone: a state that vanished is no saved state, and no change to
+ * wait for */
+static int watch_changed(const struct state_watch *w)
+{
+	struct stat st;
+
+	if (!w->path[0])
+		return 0;
+	if (stat(w->path, &st))
+		return w->exists ? -1 : 0;
+	if (!w->exists)
+		return 1;		/* it was not there and now is */
+	return st.st_mtim.tv_sec != w->st.st_mtim.tv_sec ||
+	       st.st_mtim.tv_nsec != w->st.st_mtim.tv_nsec ||
+	       st.st_size != w->st.st_size ||
+	       st.st_ino != w->st.st_ino;
+}
+
+static int wait_opt_ms;		/* --wait-ms; 0 = not given */
+
+/* How long to wait for the state: --wait-ms, else (tests) X7P_WAIT_MS,
+ * else WAIT_MS. Never more than WAIT_MS from the command line. */
+static int wait_ms(void)
+{
+	const char *v = test_env("X7P_WAIT_MS");
+	char *end;
+	long ms;
+
+	if (wait_opt_ms)
+		return wait_opt_ms;
+	if (!v || !*v)
+		return WAIT_MS;
+	errno = 0;
+	ms = strtol(v, &end, 10);
+	if (errno || *end || ms <= 0 || ms > 60000)
+		return WAIT_MS;
+	return (int)ms;
+}
+
+/* What a last= line says about our slot: 1 saved, 0 failed, -1 another
+ * slot's or no save at all. */
+static int last_result(const char *last)
+{
+	char what[16];
+	int slot;
+
+	if (sscanf(last, "save %d %15s", &slot, what) != 2 || slot != STATE_SLOT)
+		return -1;
+	if (!strcmp(what, "ok"))
+		return 1;
+	if (!strcmp(what, "fail"))
+		return 0;
+	return -1;
+}
+
+/* Ask the emulator for slot 99 and wait for the result. RetroArch says it in
+ * the info file; PCSX4All says nothing, so there the state file's change is
+ * the save. 0 = saved. */
+static int save_state(void)
+{
+	struct emu_info before, now_info;
+	struct state_watch watch;
+	double until;
+
+	if (info_read(&before))
+		return -1;
+	/* No state= line: the emulator cannot save states for this game (a
+	 * core without serialization). Say so at once instead of asking and
+	 * waiting for an answer that never comes - the power key relies on it. */
+	if (!before.state[0] ||
+	    state_path(watch.path, sizeof(watch.path), before.state, STATE_SLOT))
+		return -1;
+	watch_take(&watch);
+	if (emu_send("SAVE_STATE_SLOT 99\n"))
+		return -1;
+	until = now() + wait_ms() / 1000.0;
+	for (;;) {
+		int r;
+
+		if (now() >= until)
+			return -1;
+		usleep(100000);
+		if (info_read(&now_info))
+			return -1;	/* the game quit */
+		if (strcmp(now_info.last, before.last)) {
+			r = last_result(now_info.last);
+			if (r >= 0)
+				return r ? 0 : -1;
+		}
+		r = watch_changed(&watch);
+		if (r)
+			return r > 0 ? 0 : -1;
+	}
+}
+
+/* --------------------------------------------------------------- commands */
+
+static int save(const char *profile, const char *folder, const char *entry,
+		int boot)
+{
+	char dir[PATH_MAX_LEN], key[17];
+	uint16_t *pix;
+	size_t page, pitch;
+	int fd, sw, sh, dw, dh, ret;
+
+	position_key(profile, folder, entry, key);
+	if (access(path_env("X7P_EMU_INFO", EMU_INFO), F_OK)) {
+		fprintf(stderr, "x7-position: no game is running\n");
+		return 1;
+	}
+	fd = open(path_env("X7P_FB", FB_DEV), O_RDONLY | O_CLOEXEC);
+	if (fd < 0) {
+		fprintf(stderr, "x7-position: no screen: %s\n", strerror(errno));
+		return 1;
+	}
+	if (fb_geometry(fd, &page, &pitch)) {
+		fprintf(stderr, "x7-position: the screen is not 640x480 16-bit\n");
+		close(fd);
+		return 1;
+	}
+	if (!scale_read(&sw, &sh)) {
+		sw = PAGE_W;
+		sh = PAGE_H;
+	}
+	picture_size(sw, sh, &dw, &dh);
+	pix = malloc((size_t)dw * (size_t)dh * 2);
+	if (!pix) {
+		close(fd);
+		return 1;
+	}
+	if (capture(fd, page, pitch, sw, sh, dw, dh, pix)) {
+		fprintf(stderr, "x7-position: could not read the screen\n");
+		close(fd);
+		free(pix);
+		return 1;
+	}
+	close(fd);
+
+	if (save_state()) {
+		fprintf(stderr, "x7-position: the game did not save its state\n");
+		free(pix);
+		return 1;
+	}
+	if (positions_dir(dir, sizeof(dir), 1)) {
+		fprintf(stderr, "x7-position: no %s folder\n", POS_DIR);
+		free(pix);
+		return 1;
+	}
+	ret = save_picture(dir, key, pix, dw, dh);
+	free(pix);
+	if (!ret)
+		ret = save_record(dir, key, profile, folder, entry);
+	if (ret) {
+		char path[PATH_MAX_LEN];
+
+		fprintf(stderr, "x7-position: could not write the position\n");
+		/* a picture with no record helps nobody */
+		if (!path_file(path, sizeof(path), dir, key, ".x7th"))
+			unlink(path);
+		return 1;
+	}
+	if (boot && save_boot(dir, key)) {
+		fprintf(stderr, "x7-position: could not write boot-resume\n");
+		return 1;
+	}
+	return 0;
+}
+
+/* The first line of a small file, without its newline; 0 = read. */
+static int first_line(const char *path, char *out, size_t len)
+{
+	char buf[128];
+	ssize_t n;
+	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+
+	if (fd < 0)
+		return -1;
+	n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n <= 0)
+		return -1;
+	buf[n] = 0;
+	buf[strcspn(buf, "\r\n")] = 0;
+	snprintf(out, len, "%s", buf);
+	return 0;
+}
+
+static int clear(const char *profile, const char *folder, const char *entry)
+{
+	char dir[PATH_MAX_LEN], key[17], path[PATH_MAX_LEN], line[128];
+	int ret = 0;
+
+	position_key(profile, folder, entry, key);
+	if (positions_dir(dir, sizeof(dir), 0))
+		return 0;	/* nowhere to keep one */
+	if (!path_file(path, sizeof(path), dir, key, ".pos") &&
+	    unlink(path) && errno != ENOENT)
+		ret = 1;
+	if (!path_file(path, sizeof(path), dir, key, ".x7th") &&
+	    unlink(path) && errno != ENOENT)
+		ret = 1;
+	/* the boot marker only if it names this game */
+	if (!path_file(path, sizeof(path), dir, "boot-resume", "") &&
+	    !first_line(path, line, sizeof(line)) && !strcmp(line, key) &&
+	    unlink(path) && errno != ENOENT)
+		ret = 1;
+	return ret;
+}
+
+static int usage(void)
+{
+	fprintf(stderr,
+		"usage: x7-position save [--profile main|child] [--wait-ms N] <folder> <entry> [--boot]\n"
+		"       x7-position clear [--profile main|child] <folder> <entry>\n");
+	return 2;
+}
+
+/* The options before the folder: --profile P (both commands), --wait-ms N
+ * (save: the state's wait, 100..10000 ms). The index of the folder, or -1
+ * for a usage error. */
+static int options(int argc, char **argv, int is_save, const char **profile)
+{
+	int i = 2;
+
+	while (i < argc && !strncmp(argv[i], "--", 2)) {
+		if (!strcmp(argv[i], "--profile") && i + 1 < argc) {
+			*profile = argv[i + 1];
+			if (strcmp(*profile, "main") && strcmp(*profile, "child"))
+				return -1;
+		} else if (is_save && !strcmp(argv[i], "--wait-ms") &&
+			   i + 1 < argc) {
+			char *end;
+			long ms;
+
+			errno = 0;
+			ms = strtol(argv[i + 1], &end, 10);
+			if (errno || *end || ms < 100 || ms > WAIT_MS)
+				return -1;
+			wait_opt_ms = (int)ms;
+		} else {
+			return -1;
+		}
+		i += 2;
+	}
+	return i;
+}
+
+int main(int argc, char **argv)
+{
+	const char *profile = "main";
+	int is_save, i;
+
+	if (argc < 2)
+		return usage();
+	is_save = !strcmp(argv[1], "save");
+	if (!is_save && strcmp(argv[1], "clear"))
+		return usage();
+	i = options(argc, argv, is_save, &profile);
+	if (i < 0 || argc < i + 2 || !arg_ok(argv[i]) || !arg_ok(argv[i + 1]))
+		return usage();
+	if (is_save) {
+		if (argc == i + 2)
+			return save(profile, argv[i], argv[i + 1], 0);
+		if (argc == i + 3 && !strcmp(argv[i + 2], "--boot"))
+			return save(profile, argv[i], argv[i + 1], 1);
+		return usage();
+	}
+	if (argc != i + 2)
+		return usage();
+	return clear(profile, argv[i], argv[i + 1]);
+}

@@ -1,0 +1,231 @@
+#!/bin/bash
+# switcher_accept - the Game Switcher and power resume, checked from
+# docs/GAME-SWITCHER.md alone: the spec, not the builders' code.
+#   A0  no positions: holding FN on Home opens nothing
+#   A1  FN held on Home opens the switcher on the saved positions; A goes
+#       back into the newest one and the game gets LOAD_STATE_SLOT 99
+#   A1b Right moves the focus; B closes it: no game starts
+#   A2  FN held 3 s in a game: x7-position saves (no --boot), the game ends
+#       as Exit Game does and the switcher opens on it
+#   A3  Exit Game saves no position and clears the game's old one
+#   A4  /run/x7-power-resume while a game runs, only with the setting on,
+#       and gone when it ends
+#   A5  a boot marker resumes at start-up, once, and is used up
+#   A6  with power_resume off the boot marker is not used
+#   A7  both settings off: none of it
+#
+# The in-game FN hold is scripted as !fnhold ... !fnrelease (launch.c's
+# stand-in for FN held alone); the Home hold as the test build's
+# +<key> ... -<key> hold (input.c). SA_FN_HOLD and SA_FN_HOLD_HOME
+# override either in the environment while the conventions settle.
+# Also runs alone: bash tests/frontend/switcher_accept.sh
+if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
+	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+	. "$PGDIR/common.sh"
+	mkdir -p "$OUT" "$LOG"
+	build_asan
+	SA_ALONE=1
+fi
+SANOW='2026-03-04 10:11:12'
+SACFG=share/system/x7-settings.cfg
+SAPOS=share/system/positions
+# a hold: press and keep the key, wait past the hold time, let it go
+SA_FN_HOLD=${SA_FN_HOLD:-!fnhold,w3400,!fnrelease}	# in a game: 3 s
+SA_FN_HOLD_HOME=${SA_FN_HOLD_HOME:-+FN,w2000,-FN}	# on Home: opens it
+SA_START='w300,A,w1600,A,w4500'	# Home: open snes, start its first game
+
+SABASE=$FE/switcher-base
+if [ ! -d "$SABASE" ]; then
+	mktree "$SABASE"
+	chmod -R u+w "$SABASE"
+fi
+
+sa_fresh() {
+	rm -rf "$PGROOT" "$PGSHARE"
+	cp -a "$SABASE" "$PGROOT"
+	mv "$PGROOT/share" "$PGSHARE" && ln -s "$PGSHARE" "$PGROOT/share"
+	mkdir -p "$PGROOT/$SAPOS" "$PGROOT/run/fakebin" \
+		 "$PGROOT/usr/libexec" "$PGROOT/dev"
+	# the in-game menu needs a screen to draw on (two pages of the panel):
+	# without this file it does not open at all, as on a console with no
+	# frame buffer
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	sa_fake_position
+}
+sa_cfg() { printf '%s\n' "$@" >>"$PGROOT/$SACFG"; }
+
+# The frontend runs x7-position (docs/GAME-SWITCHER.md). Wherever a
+# headless build may look for it - PATH, the fake root's /usr/libexec
+# (path_of), or X7FE_FAKE_POSITION - a stand-in that only records what it
+# was asked.
+sa_fake_position() {
+	local f
+
+	for f in "$PGROOT/run/fakebin/x7-position" \
+		 "$PGROOT/usr/libexec/x7-position"; do
+		cat >"$f" <<-EOF
+		#!/bin/sh
+		printf '%s\n' "\$*" >>'$PGROOT/run/position.log'
+		exit 0
+		EOF
+		chmod +x "$f"
+	done
+}
+
+# sa_pos <folder> <entry> <saved> [profile]: the record and its picture as
+# x7-position writes them (<key> = FNV-1a 64 of profile "\n" folder "\n"
+# entry; the profile is main unless given), and the key on stdout
+sa_pos() {
+	python3 -I - "$PGROOT/$SAPOS" "$1" "$2" "$3" "${4:-main}" <<'EOF'
+import struct, sys
+d, folder, entry, saved, profile = sys.argv[1:6]
+h = 0xcbf29ce484222325
+for b in (profile + "\n" + folder + "\n" + entry).encode():
+    h = ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff
+key = "%016x" % h
+with open(d + "/" + key + ".pos", "w") as f:
+    f.write("profile=%s\nfolder=%s\nentry=%s\nsaved=%s\n" %
+            (profile, folder, entry, saved))
+w, hgt = 320, 240
+px = struct.pack("<H", 0x7BEF) * (w * hgt)
+with open(d + "/" + key + ".x7th", "wb") as f:
+    f.write(b"X7TH" + struct.pack("<HH", w, hgt) + px)
+print(key)
+EOF
+}
+
+# sa_boot <key>: the boot marker x7-position save --boot leaves
+sa_boot() { printf '%s\n' "$1" >"$PGROOT/$SAPOS/boot-resume"; }
+
+sa_run() {	# sa_run <tag> <tokens> [ENV=VALUE...]
+	local tag=$1 toks=$2
+
+	shift 2
+	run "$tag" "$PGROOT" "$toks" X7FE_NOW="$SANOW" \
+	    PATH="$PGROOT/run/fakebin:$PATH" \
+	    X7FE_FAKE_POSITION="$PGROOT/run/fakebin/x7-position" "$@"
+}
+
+# the stand-in emulator: secemu.py writes /run/x7-emu.info and holds the
+# command FIFO, logging what the frontend sends it (SAVE/LOAD_STATE_SLOT)
+SA_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
+# the same, saying whether the power-resume mark was there as the game ran
+SA_GAME_PR="sleep 0.5; cp '$PGROOT/run/x7-power-resume' '$PGROOT/run/power-resume.seen' 2>/dev/null; $SA_GAME"
+
+echo "== A0: no positions, no switcher =="
+sa_fresh
+sa_run sa0 "$SA_FN_HOLD_HOME,w300,q"
+ck "A0: FN held on Home opens nothing without a position" \
+	sh -c "! grep -q 'x7fe: switcher' '$LOG/sa0.err'"
+
+echo "== A1: FN held on Home: the switcher, A goes back in =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+SA_Z=$(sa_pos snes zelda.smc 1700000100)
+sa_run sa1 "$SA_FN_HOLD_HOME,w300,A,w3000,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A1: the switcher opens on both positions" \
+	grep -qF 'x7fe: switcher open n=2' "$LOG/sa1.err"
+# newest first: zelda (saved 1700000100) is newer than mario (1700000000)
+ck "A1: A picks the newest first" \
+	grep -qF 'x7fe: switcher pick snes|zelda.smc' "$LOG/sa1.err"
+ck "A1: the game started and got its position (slot 99)" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+
+echo "== A1b: Right moves the focus, B closes =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+SA_Z=$(sa_pos snes zelda.smc 1700000100)
+sa_run sa1b "$SA_FN_HOLD_HOME,w300,R,w200,B,w300,q"
+ck "A1b: Right moves the focus to the next position" \
+	grep -qF "x7fe: switcher focus $SA_Z" "$LOG/sa1b.err"
+ck "A1b: B closes it: nothing picked, no game started" \
+	sh -c "! grep -q 'x7fe: switcher pick' '$LOG/sa1b.err' &&
+	       test ! -e '$PGROOT/run/game.log'"
+
+echo "== A2: FN held 3 s in a game: saved, ended, the switcher =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+sa_run sa2 "$SA_START,$SA_FN_HOLD,w1500,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A2: x7-position saved the position" \
+	grep -q '^save --profile main snes mario\.smc' "$PGROOT/run/position.log"
+ck "A2: ... without marking it for the next start (no --boot)" \
+	sh -c "! grep -q -- --boot '$PGROOT/run/position.log'"
+ck "A2: the game was ended as Exit Game does (SIGTERM)" \
+	grep -q 'SIGTERM #1' "$PGROOT/run/game.log"
+ck "A2: the switcher opened on it" \
+	grep -qF 'x7fe: switcher open n=1' "$LOG/sa2.err"
+
+echo "== A3: Exit Game saves no position and clears the old one =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+sa_run sa3 "$SA_START,FN,w300,D,D,D,D,D,D,A,w1500,q" \
+	X7FE_FAKE_GAME="$SA_GAME"
+ck "A3: the record is gone" test ! -e "$PGROOT/$SAPOS/$SA_M.pos"
+ck "A3: the picture is gone" test ! -e "$PGROOT/$SAPOS/$SA_M.x7th"
+ck "A3: Exit Game cleared it (the frontend says so)" \
+	grep -qx 'x7fe: position cleared snes mario.smc' "$LOG/sa3.err"
+ck "A3: no position was saved" \
+	sh -c "! grep -q '^save' '$PGROOT/run/position.log' 2>/dev/null"
+
+echo "== A4: the power-resume mark while a game runs =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+sa_run sa4a "$SA_START,w300,!term,w1200,q" X7FE_FAKE_GAME="$SA_GAME_PR"
+ck "A4: the mark names the game while it runs" \
+	test "$(cat "$PGROOT/run/power-resume.seen" 2>/dev/null)" = \
+	     "$(printf 'snes\nmario.smc\nmain')"
+ck "A4: ... and is gone when the game ends" \
+	test ! -e "$PGROOT/run/x7-power-resume"
+sa_fresh
+sa_cfg power_resume=0
+sa_run sa4b "$SA_START,w300,!term,w1200,q" X7FE_FAKE_GAME="$SA_GAME_PR"
+ck "A4: no mark with the setting off" \
+	test ! -e "$PGROOT/run/power-resume.seen"
+
+echo "== A5: a boot marker resumes at start-up, once =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+sa_boot "$SA_M"
+sa_run sa5 "w1500,!term,w1200,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A5: the game was started at start-up" \
+	grep -q '^start' "$PGROOT/run/game.log"
+ck "A5: it went on from the position (slot 99)" \
+	grep -qF 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
+ck "A5: the marker is used up, the game started once" \
+	sh -c "test ! -e '$PGROOT/$SAPOS/boot-resume' &&
+	       test \$(grep -c '^start' '$PGROOT/run/game.log') -eq 1"
+
+echo "== A6: with power_resume off the boot marker is not used =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+sa_boot "$SA_M"
+sa_cfg power_resume=0
+sa_run sa6 "w800,q"
+ck "A6: no game started" test ! -e "$PGROOT/run/game.log"
+ck "A6: the marker is left alone" test -e "$PGROOT/$SAPOS/boot-resume"
+
+echo "== A7: both settings off: none of it =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+SA_Z=$(sa_pos snes zelda.smc 1700000100)
+sa_boot "$SA_M"
+sa_cfg game_switcher=0 power_resume=0
+sa_run sa7 "$SA_FN_HOLD_HOME,w300,$SA_START,$SA_FN_HOLD,w1500,q" \
+	X7FE_FAKE_GAME="$SA_GAME_PR"
+ck "A7: no switcher" \
+	sh -c "! grep -q 'x7fe: switcher' '$LOG/sa7.err'"
+ck "A7: no position saved" test ! -e "$PGROOT/run/position.log"
+ck "A7: no power-resume mark" test ! -e "$PGROOT/run/power-resume.seen"
+ck "A7: the boot marker stays" test -e "$PGROOT/$SAPOS/boot-resume"
+ck "A7: the positions stay" \
+	sh -c "test -e '$PGROOT/$SAPOS/$SA_M.pos' &&
+	       test -e '$PGROOT/$SAPOS/$SA_Z.pos'"
+ck "A7: the game started the normal way, with no slot loaded" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+
+if [ -n "${SA_ALONE:-}" ]; then
+	echo "== switcher_accept: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
+	exit "$fail"
+fi
