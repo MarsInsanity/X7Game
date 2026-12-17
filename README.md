@@ -5,10 +5,10 @@
 X7 Game OS is a custom firmware for the **R36SX** that replaces the stock hOS
 firmware with a lightweight but modern **Linux 7.2** based OS.
 
-> **Only for R36SX consoles on V2.6 firmware.** Consoles on V2.7 or V3.0
-> firmware can't run it: their bootloader only starts encrypted system files,
-> and nothing can be done about that without physical access to those
-> devices.
+> **For R36SX consoles on V2.6, V2.7 and V3.0 firmware.** Consoles on V2.7
+> or V3.0 firmware have a protected bootloader that only starts encrypted
+> system files, so they need their own image, the one named `v27protected`
+> (see [Install](#install)).
 
 > **AI generation disclosure:** a mix of frontier and local LLMs were used to
 > develop this project, please be aware.
@@ -125,12 +125,24 @@ Download the latest version from the
 
 ## Install
 
+Each release has two images:
+
+| Image | For |
+|---|---|
+| `x7game-r36sx-<version>.img` | consoles on V2.6 firmware |
+| `x7game-r36sx-v27protected-<version>.img` | consoles on V2.7 or V3.0 firmware |
+
+If you don't know which firmware your console has, start with the first one.
+
 1. Download the X7 Game image (`.img.xz` or `.img.zip`) from the
    [releases](https://github.com/MarsInsanity/X7Game/releases) and flash it to
    a TF card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/),
    which takes either file as it is. This erases the card, so use a different
    card from the stock one and keep the stock card as it is.
 2. Insert the TF card into the console's **TF1** slot and switch it on.
+   If X7 Game doesn't start, your console has the protected bootloader
+   (V2.7 or V3.0 firmware): flash the `v27protected` image to the card
+   instead and try again. The wrong image doesn't harm the console.
 3. Once the installation is complete, switch the console off and copy your
    games into the `X7DATA/roms` folder on the card.
 
@@ -143,6 +155,8 @@ back makes the console exactly what it was before. The
 From version 0.3 on:
 
 1. Copy the `.x7update` file into the top level of the **X7DATA** drive.
+   Take the one that matches your image: on V2.7 and V3.0 consoles, the
+   `v27protected` one. A console refuses an update made for the other kind.
 2. Insert the TF card into the console and switch it on.
 
 ## USB shell
@@ -176,6 +190,14 @@ scripts/build.sh [OUTPUT_DIR]   # images in output/images/
 The first build takes about an hour (it builds the toolchain).
 
 ## Credits and licences
+
+Thanks to the people who helped bring X7 Game to V2.7 and V3.0 consoles:
+
+- [SiarheiVolkau](https://github.com/SiarheiVolkau) and
+  [NZEUS-LABS](https://github.com/nzeuslab) (Naser), for helping with the
+  support.
+- [Desoxyn](https://github.com/Trademarked69), for the technical expertise.
+- TheCaver, for testing.
 
 X7 Game is free software under the **GNU General Public License v3.0 or
 later** ([LICENSE](LICENSE)). The kernel patches and the board description

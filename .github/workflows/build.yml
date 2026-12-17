@@ -195,7 +195,8 @@ jobs:
           **Flash \`x7game-r36sx-${X7_VERSION}.img\`** (inside the .zip or .xz) to a microSD card with
           balenaEtcher or Rufus, put it in the TF1 slot and switch the console on. This image is for
           consoles that run the V2.6 firmware stack (unencrypted boot files). Files named
-          \`v27protected\` (if present) are for "bootloader protected" V2.7 consoles.
+          \`v27protected\` (if present) are for "bootloader protected" consoles on V2.7 or V3.0
+          firmware: if the plain image doesn't start, flash that one instead.
 
           **Already running X7 Game 0.3 or newer?** Copy \`x7game-r36sx-${X7_VERSION}.x7update\` into the
           X7DATA drive and switch the console on: it installs itself and restarts. Your files and
