@@ -2429,9 +2429,11 @@ int launch_position(const char *folder, const char *entry)
 
 /* The way back from the FN hold's game or the boot resume: called where the
  * return stage ends (main.c), or at once with Reduce motion Max. The Game
- * Switcher opens over Home, on the game just left (its own open sound and
- * transition); the boot resume's game came from no page, so Home is what
- * follows it. */
+ * Switcher opens over Home, on the game just left: the return stage ended
+ * where the Game page would have come back (launch_to_switcher()), and
+ * the switcher's arrival goes on from there - its frames rise, the
+ * cartridge drops back into its picture - with its open sound. The boot
+ * resume's game came from no page, so Home is what follows it. */
 void launch_after_return(void)
 {
 	if (switcher_after_game) {
@@ -2462,6 +2464,11 @@ void launch_after_return(void)
 int launch_from_switcher(void)
 {
 	return from_switcher;
+}
+
+int launch_to_switcher(void)
+{
+	return switcher_after_game;
 }
 
 /* the boot resume's launch is due: main's loop runs the game before it
