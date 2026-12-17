@@ -120,9 +120,21 @@ fl_ck() { # <msg> <command...>
 
 echo "== FEAT-LAUNCH: the FN hold, power resume and the position launch =="
 
+# fl_order <file> <pattern>...: the patterns' first lines, in this order
+fl_order() {
+	local f=$1 prev=0 n p
+
+	shift
+	for p in "$@"; do
+		n=$(awk -v re="$p" -v after="$prev" 'NR > after && $0 ~ re { print NR; exit }' "$f")
+		[ -n "$n" ] || return 1
+		prev=$n
+	done
+}
+
 # ---- FN held alone 3 s: the position saved, the game ended, the switcher
 fl_fresh; fl_game hold1
-fl_run flHold "$FLLAUNCH,!fnhold,w3200,!fnrelease,w600,q"
+fl_run flHold "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q"
 fl_ck "the FN hold saves the position (save --profile main snes mario.smc)" \
 	grep -qx 'save --profile main snes mario.smc' "$PGROOT/run/position.args"
 fl_ck "the FN hold ends the game (status 0: Exit Game's way, not a crash)" \
@@ -135,6 +147,13 @@ fl_ck "the game's end removed /run/x7-power-resume" \
 	test ! -e "$PGROOT/run/x7-power-resume"
 # the switcher log (/share/system/logs/switcher.log): the frontend's stderr is
 # on tty1, under the picture, so every step of the hold is written there
+# the way back is a game's own: the return stage, the CRT and its sounds
+# play first, and only then the Game Switcher is asked for
+fl_ck "the hold's return: game over, the CRT, the return sounds, THEN the switcher" \
+	fl_order "$LOG/flHold.err" 'game over' 'state 4 -> 5' ': crt$' \
+	    'sfx click-latch' 'switcher requested'
+fl_ck "...and the switcher was not opened before the return stage began" \
+	sh -c "! sed -n '1,/state 4 -> 5/p' '$LOG/flHold.err' | grep -q 'switcher requested'"
 SWL=$PGSHARE/system/logs/switcher.log
 fl_ck "the log says the game started and what was watched" \
 	grep -q 'frontend: game started: snes / mario.smc (.*profile main' "$SWL"
@@ -152,7 +171,7 @@ fl_ck "the log: the game was asked to quit, then the switcher (no positions here
 fl_fresh; fl_game holdf
 FL_MARIO=$(fl_pos main snes mario.smc 1000)
 FL_ZELDA=$(fl_pos main snes zelda.smc 2000)
-fl_run flHoldFocus "$FLLAUNCH,!fnhold,w3200,!fnrelease,w600,q"
+fl_run flHoldFocus "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q"
 fl_ck "the switcher opens with both positions" \
 	grep -q 'x7fe: switcher open n=2' "$LOG/flHoldFocus.err"
 fl_ck "the log: the switcher opened (the game it was asked to focus)" \
@@ -167,7 +186,7 @@ fl_ck "...and not zelda, the newest" \
 fl_fresh
 FLGAME="trap 'exit 3' TERM; sleep 100 & wait"
 fl_pos main snes mario.smc 1000 >/dev/null
-fl_run flHoldMsg "$FLLAUNCH,!fnhold,w3200,!fnrelease,w1200,q"
+fl_run flHoldMsg "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q"
 fl_ck "the switcher opened" grep -q 'x7fe: switcher open n=1' "$LOG/flHoldMsg.err"
 fl_ck "the game's error is a toast on the way back" \
 	grep -qx 'x7fe: toast The emulator stopped with error 3. Log: /share/system/logs/last-game.log' "$LOG/flHoldMsg.err"
@@ -179,7 +198,7 @@ mkdir -p "$PGSHARE/system/logs"
 python3 -I -c '
 for i in range(60):
     print("old line %d " % i + "x" * 2000)' >"$PGSHARE/system/logs/switcher.log"
-fl_run flLogBig "$FLLAUNCH,!fnhold,w3200,!fnrelease,w600,q"
+fl_run flLogBig "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q"
 fl_ck "a log of 120 KiB is cut to at most 48 KiB, the new lines last" \
 	sh -c "test \$(wc -c <'$PGSHARE/system/logs/switcher.log') -le 49152 &&
 	       tail -n1 '$PGSHARE/system/logs/switcher.log' | grep -q 'frontend:' &&
@@ -188,7 +207,7 @@ fl_ck "...and the hold itself worked" grep -q 'x7fe: switcher requested' "$LOG/f
 fl_fresh; fl_game logro
 rm -rf "$PGSHARE/system/logs"
 echo "a file where the folder should be" >"$PGSHARE/system/logs"
-fl_run flLogRo "$FLLAUNCH,!fnhold,w3200,!fnrelease,w600,q"
+fl_run flLogRo "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q"
 fl_ck "a card that cannot take the log: the hold works all the same" \
 	sh -c "grep -q 'x7fe: switcher requested' '$LOG/flLogRo.err' &&
 	       grep -qx 'save --profile main snes mario.smc' '$PGROOT/run/position.args'"
@@ -243,7 +262,7 @@ fl_ck "power_resume off: no /run/x7-power-resume" \
 # ---- child mode: the profile is child, in the save and in the run file
 fl_fresh; fl_game child1
 fl_sec child=1 boot_lock=0
-FLBIN=$FLSECBIN fl_run flChild "$FLLAUNCH,!fnhold,w3200,!fnrelease,w600,q"
+FLBIN=$FLSECBIN fl_run flChild "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q"
 fl_ck "child mode: the hold saves with --profile child" \
 	grep -qx 'save --profile child snes mario.smc' "$PGROOT/run/position.args"
 fl_ck "child mode: the run file's third line is child" \
@@ -390,6 +409,158 @@ fl_pos child snes mario.smc 1772600000 boot >/dev/null
 run flBootProf "$PGROOT" "w300,w1500,q" X7FE_NOW="$FLNOW"
 fl_ck "a marker of the other profile is not resumed" \
 	sh -c "! grep -q 'launching' '$LOG/flBootProf.err'"
+# ---- the hold time is a setting (Settings > System > Hold FN for)
+fl_fresh; fl_game hs1
+fl_cfg gs_hold_ms=1000
+fl_run flHold1s "$FLLAUNCH,!fnhold,w1300,!fnrelease,w6000,q"
+fl_ck "gs_hold_ms=1000: a 1 s hold saves the position and opens the switcher" \
+	sh -c "grep -qx 'save --profile main snes mario.smc' '$PGROOT/run/position.args' &&
+	       grep -q 'FN held alone for 1000 ms' '$PGSHARE/system/logs/switcher.log' &&
+	       grep -q 'x7fe: switcher requested' '$LOG/flHold1s.err'"
+fl_fresh; fl_game hs2
+fl_run flHoldShort "$FLLAUNCH,!fnhold,w1300,!fnrelease,w1500,q"
+fl_ck "the default 3 s: a hold of 1.3 s is no hold (no save, FN up says so)" \
+	sh -c "test ! -e '$PGROOT/run/position.args' &&
+	       grep -q 'shorter than the hold time' '$PGSHARE/system/logs/switcher.log'"
+fl_fresh; fl_game hs3
+fl_cfg gs_hold_ms=100
+fl_run flHoldMin "$FLLAUNCH,!fnhold,w700,!fnrelease,w6000,q"
+fl_ck "a value under the lowest is the lowest (0.5 s)" \
+	grep -q 'FN held alone for 500 ms' "$PGSHARE/system/logs/switcher.log"
+fl_fresh; fl_game hs4
+fl_cfg gs_hold_ms=9999 game_switcher=1
+fl_run flHoldMax "$FLLAUNCH,!fnhold,w3800,!fnrelease,w1000,q"
+fl_ck "a value over the highest is the highest (5 s): 3.8 s is no hold" \
+	test ! -e "$PGROOT/run/position.args"
+
+# ---- FN, then another key (VOL for the brightness), then that key let go:
+# no hold for the rest of the press, whatever the time set (0.5 s here)
+fl_fresh; fl_game latch
+fl_cfg gs_hold_ms=500
+fl_run flLatch "$FLLAUNCH,!fnhold,w200,!fnother,w200,!fnclear,w1500,!fnrelease,w800,q"
+fl_ck "FN, another key pressed and let go: the press stays void, no save at 0.5 s" \
+	sh -c "test ! -e '$PGROOT/run/position.args' &&
+	       ! grep -q 'FN held alone' '$PGSHARE/system/logs/switcher.log'"
+# the same press without the other key does hold
+fl_fresh; fl_game latch2
+fl_cfg gs_hold_ms=500
+fl_run flLatch2 "$FLLAUNCH,!fnhold,w1500,!fnrelease,w6000,q"
+fl_ck "...and FN alone at 0.5 s does save (the control)" \
+	test -e "$PGROOT/run/position.args"
+
+# ---- the tap window against the hold time: a release before the hold is a
+# tap (the FN menu), a longer press is not (700 ms, or under the hold when
+# that is shorter: 450 ms at 0.5 s)
+fl_fresh; fl_game tapw1
+fl_cfg gs_hold_ms=500
+fl_run flTapA "$FLLAUNCH,FN300,w500,B,w500,q"
+fl_ck "hold 0.5 s: a 300 ms tap opens the FN menu" grep -q 'x7fe: ingame menu rows=' "$LOG/flTapA.err"
+fl_fresh; fl_game tapw2
+fl_cfg gs_hold_ms=500
+fl_run flTapB "$FLLAUNCH,FN600,w500,q"
+fl_ck "hold 0.5 s: a 600 ms press is no tap (the hold's)" sh -c "! grep -q 'x7fe: ingame menu rows=' '$LOG/flTapB.err'"
+fl_fresh; fl_game tapw3
+fl_run flTapC "$FLLAUNCH,FN650,w500,B,w500,q"
+fl_ck "hold 3 s: a 650 ms tap opens the menu" grep -q 'x7fe: ingame menu rows=' "$LOG/flTapC.err"
+fl_fresh; fl_game tapw4
+fl_run flTapD "$FLLAUNCH,FN800,w500,q"
+fl_ck "hold 3 s: 800 ms is no tap" sh -c "! grep -q 'x7fe: ingame menu rows=' '$LOG/flTapD.err'"
+
+# ---- any start of a game with a position goes back to it (not only the
+# switcher's): the Game page's A, as SpruceOS's auto save does
+FLMARK='A,w800,A,w2500'
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+fl_pos main snes mario.smc 1772600000 >/dev/null
+run flResume "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "a normal start of a game with a position loads slot 99" \
+	test "$(grep -c 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log")" -eq 1
+fl_ck "...and says so (Continuing where you left off)" \
+	grep -q 'toast Continuing where you left off' "$LOG/flResume.err"
+# a saved place is used once: loaded, its record and picture are gone (the
+# state file stays; the next FN hold or POWER writes a fresh one), so a later
+# plain start - after RetroArch's own quit, a crash, the play-time limit -
+# cannot load the old state over newer saves
+fl_ck "...the place is used up once loaded: no record, no picture left" \
+	sh -c "! ls '$PGSHARE'/system/positions/*.pos '$PGSHARE'/system/positions/*.x7th >/dev/null 2>&1"
+rm -f "$PGROOT/run/game.log"
+run flResume2 "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "the next plain start of that game (the first one ended without the hold or Exit Game) is fresh" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+run flNoResume "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "a game without a position starts fresh (no state loaded)" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+fl_pos child snes mario.smc 1772600000 >/dev/null
+run flResumeProf "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "a child's position is not the main profile's: a fresh start" \
+	sh -c "! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+fl_cfg game_switcher=0
+fl_pos main snes mario.smc 1772600000 >/dev/null
+run flResumeOff "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "with the Game Switcher off a start is a fresh one" \
+	sh -c "! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+# child mode and its own position: resumed, and the profile is the child's
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+fl_sec child=1 boot_lock=0
+fl_pos child snes mario.smc 1772600000 >/dev/null
+BIN=$FLSECBIN run flResumeChild "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "child mode with its own position: resumed from it" \
+	grep -q 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
+
+# ---- the boot resume goes straight into the game: no Home frame, no
+# carousel, no cartridge; Home after the game
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+fl_pos main snes mario.smc 1772600000 boot >/dev/null
+run flDirect "$PGROOT" "w300,w6000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT; sleep 1"
+fl_ck "boot resume: the direct launch, with only the loading page presented" \
+	grep -q 'x7fe: direct launch: no Home drawn (screen presents so far: 1)' "$LOG/flDirect.err"
+fl_ck "boot resume: no cartridge stage, no CRT before the game starts" \
+	sh -c "! sed -n '1,/launching/p' '$LOG/flDirect.err' | grep -qE ': crt$|stage cart|state [0-9]+ -> 4'"
+fl_ck "boot resume: the game starts at once and its state is loaded" \
+	sh -c "grep -q 'launching .*mario.smc' '$LOG/flDirect.err' &&
+	       grep -q 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+# a refusal falls back to Home with the reason in a toast
+fl_fresh
+fl_pos main snes gone.smc 1772600000 boot >/dev/null
+run flDirectGone "$PGROOT" "w300,w800,q" X7FE_NOW="$FLNOW"
+fl_ck "boot resume of a game that left the card: Home, and the toast says why" \
+	sh -c "grep -q 'toast This game is no longer on the card' '$LOG/flDirectGone.err' &&
+	       ! grep -q 'launching' '$LOG/flDirectGone.err'"
+fl_fresh
+fl_sec child=1 boot_lock=0 mode=block block_game=snes/mario.smc
+fl_pos child snes mario.smc 1772600000 boot >/dev/null
+BIN=$FLSECBIN run flDirectHid "$PGROOT" "w300,w800,q" X7FE_NOW="$FLNOW"
+fl_ck "boot resume of a game child mode hides: Home and a toast" \
+	sh -c "grep -q 'toast Could not go back into the game' '$LOG/flDirectHid.err' &&
+	       ! grep -q 'launching' '$LOG/flDirectHid.err'"
+# behind the start-up PIN: the PIN screen is the only thing drawn, then the game
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+fl_sec child=0
+fl_pos main snes mario.smc 1772600000 boot >/dev/null
+BIN=$FLSECBIN run flDirectPin "$PGROOT" "w300,$FLPIN,w800,w4000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "boot resume behind the PIN: direct too, and no stage before the game" \
+	sh -c "grep -q 'x7fe: direct launch' '$LOG/flDirectPin.err' &&
+	       ! sed -n '1,/launching/p' '$LOG/flDirectPin.err' | grep -qE ': crt$|stage cart'"
+
 # ---- Exit Game clears the running game's position
 fl_fresh; fl_game exitm
 fl_run flExit "$FLLAUNCH,FN,w500,D,D,D,D,D,D,A,w800,q"

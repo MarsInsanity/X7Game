@@ -8,20 +8,46 @@ Two features, each with its own switch in Settings > System:
 - **Game Switcher** (`game_switcher`, default on). Hold **FN** on the Home
   screen: the Game Switcher comes up over Home, with the games that have a
   saved position floating as framed 3D pictures of where you left them
-  (the newest first). Left/Right move, **A** picks one: its cartridge slides
-  out of the picture and into the console (the usual launch animation), and
-  the game goes on from that position. **B** closes it (Home as before).
-  In a game, **hold FN for 3 seconds**: the
-  position is saved (state + picture), the game ends cleanly (its in-game
-  save written as Exit Game does) and the Game Switcher opens with that
-  game first. **Exit Game** in the FN menu leaves the game as before and
-  does **not** save a position; it removes the game's old position, so the
-  switcher never offers a stale one.
+  (the newest first). Left/Right move, **A** picks one: the frames drop off
+  the screen while its cartridge slides out from behind the picture, then
+  into the console (the usual launch animation), and the game goes on from
+  that position. **Y** removes the focused one after asking (not in child
+  mode). **B** closes it (Home as before). See "The switcher's UI" below.
+  In a game, **hold FN** (`gs_hold_ms`, Settings > System > "Hold FN for",
+  0.5 s to 5 s in half seconds, 3 s by default; a tap of FN, which opens the
+  FN menu, is always shorter than the hold - input.c's tap window is 700 ms,
+  or just under the hold time when that is shorter): the position is saved
+  (state + picture), the game ends cleanly (its in-game save written as
+  Exit Game does), the console plays the return every game ends with (the
+  stage, the CRT, their sounds) and only then does the Game Switcher open
+  with that game first. **Exit Game** in the FN menu leaves the game as
+  before and does **not** save a position; it removes the game's old
+  position, so the switcher never offers a stale one.
+- **Any start resumes a position** (as SpruceOS's auto save does). A game
+  that has a position of the current profile and is started from the Games
+  tab, a search or the text list (not only from the switcher) loads slot 99
+  once the emulator is up, with the toast "Continuing where you left off"
+  (not when the play-time limit's own state is waiting - that one wins - nor
+  with the Game Switcher off). Exit Game removes the position, so the next
+  start is fresh. The in-game Load pages work as ever after the resume. **A position is used
+once:** when the frontend has sent `LOAD_STATE_SLOT 99` (from the switcher,
+a plain start or the boot resume) it removes the record and the picture
+(`positions_clear()`; the state file stays), and also when the play-time
+state is loaded instead - that one is newer and wins, the position is
+dropped unsent. Nothing is cleared when a game merely ends (at a power-off
+the game ends before the frontend's SIGTERM, and what POWER wrote must
+stay). The switcher shows the game again after its next FN hold or POWER.
 - **Resume after power off** (`power_resume`, default on). **POWER** while a
   game runs saves the position (as the FN hold does) and marks it for the
-  next start, then switches off as before. The next start, once the
-  start-up lock (PIN) is passed, goes straight back into that game at that
-  position. One try only: the marker is removed before the game starts.
+  next start, then switches off as before. The next start goes **straight
+  into the game**: the frontend reads the marker, runs its checks (the
+  start-up PIN first - the one screen that may show -, child mode, the
+  play-time limit, the game still on the card) and starts the emulator
+  before any Home frame, carousel or cartridge animation is drawn
+  (`launch_boot_resume()`, main.c's loop runs the launch before it draws);
+  after the game the usual return animation ends on Home. A refused check
+  leaves Home with a toast saying why. One try only: the marker is removed
+  before the game starts.
 
 Neither works for user apps (Apps tab; no state to save) or in the text
 list's repair mode. Child mode: the switcher shows only games child mode
@@ -70,7 +96,7 @@ Save/Load pages.
   writer of a position.
   - The profile is an option on both commands: `--profile main|child`
     (default `main`), before the folder.
-  - `x7-position save [--profile P] [--wait-ms N] <folder> <entry> [--boot]`: captures the visible
+  - `x7-position save [--profile P] [--wait-ms N] [--banner] <folder> <entry> [--boot]`: captures the visible
     frame (/dev/fb0, the page shown; patch 0020 flips pages), asks the
     running emulator to save slot 99 through `/run/x7-emu.cmd`, waits for
     the save's result (RetroArch's `last=save 99 ok|fail` in `x7-emu.info`,
@@ -100,19 +126,22 @@ Save/Load pages.
     for /dev/fb0, with `X7P_YOFFSET` the page's first row), `X7P_SCALE`,
     `X7P_EMU_CMD`, `X7P_EMU_INFO`, `X7P_WAIT_MS`.
 - x7-hwmon (POWER): when `/run/x7-power-resume` exists while a game runs,
-  runs `x7-position save --profile "$profile" --wait-ms 3000 "$folder"
-  "$entry" --boot`
+  runs `x7-position save --profile "$profile" --wait-ms 3000 --banner
+  "$folder" "$entry" --boot`
   (folder line 1, entry line 2, profile line 3 of that file; a missing or
   unknown profile line means no save) before the usual game flush and
   power-off. **POWER must never cost the game's own save:** the position
   is skipped (not waited for) when the emulator cannot save states (no
   state= line in x7-emu.info), when the game is stopped by something other
   than hwmon (the FN menu is up: the frontend also removes the run file
-  while its menu is open), and on the critical-battery power-off; the
-  screen goes dark (backlight off, before the save: the picture is read
-  from the frame buffer's memory, which the backlight does not touch) as
-  soon as the press is taken, so nobody holds POWER on into the hardware
-  cut-off at 7 s. The whole position step is bounded at 4 s (under 5):
+  while its menu is open), and on the critical-battery power-off. The
+  screen is **not** darkened (a black screen reads as standby): the game
+  goes on showing while `x7-position` takes its picture (first) and the
+  emulator saves; then `x7-position --banner` stops the emulator (SIGSTOP:
+  nothing draws over the screen any more; the power-off's S90x7games
+  continues and ends it for its own save) and draws "SAVING YOUR PLACE..."
+  and, when the files are written (or the save failed), "TURNING OFF..." in
+  a bar across the game's frame. The whole position step is bounded at 4 s (under 5):
   `x7-position` is told to give up after 3 s and is killed at 4 s; a save
   that hangs costs only the position, and the console switches off
   anyway. A game paused in standby is continued (SIGCONT) first, so it
@@ -124,13 +153,17 @@ Save/Load pages.
   profile) when a game starts and `power_resume` is on, removes it when the
   game ends, while the FN menu is open, at start-up and before an app;
   passes `--profile` to `x7-position save`;
-  watches FN in the game's wait loop: FN held alone for 3 s (no other
-  button) and `game_switcher` on -> runs `x7-position save`, ends the game
-  as Exit Game does, and on the way back opens the switcher
-  (`switcher_open()`); `launch_position()` starts a game and loads slot 99
-  once the emulator is up (as the play-time resume loads its state);
-  `launch_boot_resume()` at start-up. `ingame.c`: Exit Game calls
-  `positions_clear()`.
+  watches FN in the game's wait loop: FN held alone for the set time (no
+  other button; decided by the events, see "The log") and `game_switcher`
+  on -> runs `x7-position save`, ends the game as Exit Game does; the
+  return stage then plays as for any game and `launch_after_return()`
+  (called where main.c's return stage ends) opens the switcher with
+  `switcher_open_game()`; `launch_position()` starts a game from the
+  switcher (the stage lifts only the picked cartridge, also on a list
+  view) and loads slot 99 once the emulator is up (as the play-time resume
+  loads its state); `start_game_at()` does the same for any start of a
+  game with a position; `launch_boot_resume()` is the direct start at
+  boot. `ingame.c`: Exit Game calls `positions_clear()`.
 - Frontend `positions.c` (read side), `switcher.c` (the UI, Home's FN
   hold), `input.c` (FN on Home), Settings > System rows for both switches.
 - The picture frame: a code-built model like the consoles
@@ -141,6 +174,55 @@ Save/Load pages.
   lengthen) and gives the opening's corners, where the switcher draws the
   picture. Built for a 4:3 opening; any width:height from 1:2 to 2:1 must
   look right.
+
+## The switcher's UI (`switcher.c`)
+
+- **The look.** The positions are framed 3D pictures (`frame3d.c`) on an
+  arc, the focused one in front (about 300 px wide), its neighbours turned
+  towards it, each frame stretched to its picture's width:height; they bob
+  gently. Under the focused one: the game's name (as the Games tab calls
+  it) and how long ago it was saved. Hints: D-pad MOVE, Y REMOVE, B BACK,
+  A RESUME (no Y in child mode). Home is not drawn under it. Without the
+  frame model (a damaged file) a flat frame stands in.
+- **Open and close** are the dialogs' (`dialog.c`): 150 ms, the open
+  decelerating (the pictures rise 2.5 cm and grow by a tenth into place),
+  the close its mirror, the title and the hints fading with the frames;
+  Reduce motion Mild halves them, Max has none.
+- **A (resume).** For 0.55 s (Mild 0.28 s) every frame drops off the bottom
+  of the screen (FastOutLinearIn) while the game's own cartridge (its
+  system's media, colour, label and floating) comes up from behind the
+  focused frame (LinearOutSlowIn). It is drawn first, the frames over it,
+  while the focused frame covers it, and in front once it is clear. It ends
+  exactly on the Game page's centred cartridge (`scenes_cart_item()`), the
+  pose the launch stage starts from, so with Reduce motion Off
+  `launch_position()` takes over without a jump: the launch lifts it off
+  and drops it into the console as from the Games tab. Mild: the slide
+  takes half the time, and the launch then starts later in its timeline,
+  as a normal Mild launch does (at the steps: the console already on the
+  stage, the cartridge going in), so the cartridge is not followed from
+  its pose. Max: no slide, the launch
+  at once. A pick the launch would refuse at its first checks (a game no
+  longer on the card, one no core here runs, the play time over) is
+  refused at once - End of a list and the reason - without the slide.
+- **Y (remove).** The house confirmation, destructive (it opens on Cancel):
+  "Remove <game> from the Game Switcher?" - "Its saved position goes. The
+  game, its saves and its save states stay." CANCEL / REMOVE. Remove takes
+  the record and the picture, and a boot marker naming it
+  (`positions_clear()`, the current profile's). The emulator's slot-99
+  state stays: `x7-position` owns it, no Load page lists it, the game's
+  next position overwrites it, and a normal start never loads it (the next
+  launch starts fresh). The frames after the gap slide over (the house
+  scroll, 0.25 s); the last one removed closes the switcher. If the card
+  refuses (X7DATA read-only) the entry stays, with End of a list and
+  "Could not delete <game>". Child mode: no Y, as every other removal
+  there.
+- **Sounds** (`sfx.c`, Settings > Sound's choices and volume): the opening
+  plays Open, a focus move Move, Left/Right at an end of the row End of a
+  list, A Open (then the launch's own Slide in and Click), B Back, Y Open;
+  the dialog's keys sound as every dialog's. A pick the launch refuses
+  (an unsupported game, the play time over, a game already running) plays
+  End of a list and the launch's own reason shows; a game no longer on the
+  card says "This game is no longer on the card".
 
 ## The log
 
@@ -164,3 +246,20 @@ asked to quit`, `back from the game ...`, `switcher is open` or `did NOT open`.
 The FN hold is decided by the events (input.c's watch, which the tap of FN
 uses too); the key bitmap (EVIOCGKEY) is only a second opinion that FN is
 down, and its readings are logged.
+
+## The POWER timeline (a game with power resume on)
+
+Estimated from the code; the console's card decides the milliseconds.
+
+| Step | Before | Now |
+|---|---|---|
+| POWER held until x7-hwmon acts | 1.5 s | 1.5 s (the hold that tells a power-off from standby) |
+| the screen | dark at once | the game keeps showing |
+| x7-position starts, reads the frame | ~20 ms | ~20 ms |
+| the emulator's save | asked, then looked at every 100 ms (+0..100 ms) | looked at every 20 ms (+0..20 ms); the save itself is the emulator's (the state file is written and fsynced: the card's latency) |
+| the picture, the record, the marker | 6 forced writes (3 files, the file and its folder each) | picture not forced, record one fsync, the marker file + folder: 3 forced writes |
+| x7-hwmon notices x7-position ended | every 50 ms | every 20 ms |
+| the screen says "SAVING YOUR PLACE..." / "TURNING OFF..." | black | from the moment the state is saved |
+| /sbin/poweroff, the games' SIGTERM and SRAM flush, sync, unmount | unchanged | unchanged (S90x7games looks every 100 ms) |
+
+The position step stays bounded at 4 s whatever the card does.

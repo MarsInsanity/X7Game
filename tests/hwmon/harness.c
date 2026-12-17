@@ -196,6 +196,7 @@ static void clean_files(void)
 	unlink(TROOT "/position.pid");
 	unlink(TROOT "/position-game-pid");
 	unlink(TROOT "/position-bl");
+	unlink(TROOT "/position-stop-pid");
 	if (system("rm -rf '" PROC_DIR "'"))
 		printf("could not clear the fake proc\n");
 	write_text(CONF, "");
@@ -3741,7 +3742,7 @@ static void test_power_position(void)
 	key(KEY_POWER, 1);
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
-	CHECK(file_eq(TROOT "/order.log", "pos save --profile main --wait-ms 3000 RPG Game.cue --boot\noff"));
+	CHECK(file_eq(TROOT "/order.log", "pos save --profile main --wait-ms 3000 --banner RPG Game.cue --boot\noff"));
 
 	/* a file written on a PC: the CR of CRLF is not part of the entry */
 	clean_files();
@@ -3752,7 +3753,7 @@ static void test_power_position(void)
 	write_text(POWER_RESUME, "RPG\r\nGame.cue\r\nchild\r\n");
 	key(KEY_POWER, 1);
 	wait_powered_off();
-	CHECK(file_eq(TROOT "/order.log", "pos save --profile child --wait-ms 3000 RPG Game.cue --boot\noff"));
+	CHECK(file_eq(TROOT "/order.log", "pos save --profile child --wait-ms 3000 --banner RPG Game.cue --boot\noff"));
 
 	/* damaged: an empty folder, a control character, an over-long line */
 	clean_files();
@@ -3829,7 +3830,7 @@ static void test_power_position(void)
 	power_off("test");
 	wait_powered_off();
 	CHECK(file_eq(TROOT "/order.log",
-		      "pos save --profile main --wait-ms 3000 S RPG.cue --boot\nrunning\noff"));
+		      "pos save --profile main --wait-ms 3000 --banner S RPG.cue --boot\nrunning\noff"));
 	reap(game, 0);
 }
 
@@ -3887,9 +3888,11 @@ static void test_power_position_safety(void)
 	key(KEY_POWER, 1);
 	wait_powered_off();
 	CHECK(file_eq(TROOT "/order.log",
-		      "pos save --profile main --wait-ms 3000 RPG Game.cue --boot\noff"));
+		      "pos save --profile main --wait-ms 3000 --banner RPG Game.cue --boot\noff"));
 
-	/* the screen is dark when the save starts (and stays dark after) */
+	/* the light stays on while the position is saved: x7-position says
+	 * what is happening on the screen (--banner), the backlight is the
+	 * user's */
 	clean_files();
 	reset_state();
 	lit(200);
@@ -3900,11 +3903,12 @@ static void test_power_position_safety(void)
 	key(KEY_POWER, 1);
 	wait_powered_off();
 	CHECK(file_eq(TROOT "/order.log",
-		      "pos save --profile main --wait-ms 3000 RPG Game.cue --boot\nbl 0\noff"));
-	CHECK(file_eq(BACKLIGHT, "0"));
-	/* a button during the power-off does not light it again */
-	key(KEY_ENTER, 1);
-	CHECK(file_eq(BACKLIGHT, "0"));
+		      "pos save --profile main --wait-ms 3000 --banner RPG Game.cue --boot\nbl 60\noff"));
+	/* the first sign the press was taken is a dim to 30 %, not black (a
+	 * black screen reads as standby): the game shows until x7-position
+	 * draws its bar; the picture is read from memory, the light is no
+	 * part of it */
+	CHECK(file_eq(BACKLIGHT, "60"));
 	unlink(TROOT "/position-bl");
 
 	/* the critical-battery power-off takes no position at all, and darkens
@@ -3950,7 +3954,7 @@ static void test_power_off_not_done(void)
 	CHECK(access(MARKER, F_OK) != 0);
 	CHECK(!powering_off);
 	CHECK(file_eq(BACKLIGHT, "200"));
-	CHECK(file_eq(TROOT "/order.log", "pos save --profile main --wait-ms 3000 RPG Game.cue --boot"));
+	CHECK(file_eq(TROOT "/order.log", "pos save --profile main --wait-ms 3000 --banner RPG Game.cue --boot"));
 	/* ...and the next try works */
 	power_off("test");
 	wait_powered_off();
@@ -3967,9 +3971,8 @@ static void test_power_off_not_done(void)
 	power_off("test");
 	wait_powered_off();
 	CHECK(powering_off);
-	CHECK(file_eq(BACKLIGHT, "0"));
 	power_off_watch(uptime() + POWER_OFF_WATCH - 0.5);	/* not yet */
-	CHECK(powering_off && file_eq(BACKLIGHT, "0"));
+	CHECK(powering_off);
 	power_off_watch(uptime() + POWER_OFF_WATCH + 0.5);
 	CHECK(!powering_off);
 	CHECK(file_eq(BACKLIGHT, "200"));
@@ -3977,6 +3980,53 @@ static void test_power_off_not_done(void)
 	power_off("again");
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
+}
+
+/* The power-off that did not happen continues the game x7-position stopped
+ * (its bar), and only that one: a game the FN menu holds stays held. */
+static void test_power_off_undo_continues(void)
+{
+	static const char cmd[] = "/usr/bin/retroarch";
+	pid_t game;
+	char text[32];
+
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	game = spawn(0, NULL);
+	fake_proc(game, "retroarch", 'S', cmd, sizeof(cmd));
+	snprintf(text, sizeof(text), "%d", (int)game);
+	write_text(TROOT "/position-stop-pid", text);
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	CHECK(chmod(POWERED_OFF, 0644) == 0);
+	power_off("test");
+	CHECK(chmod(POWERED_OFF, 0755) == 0);
+	CHECK(!powering_off);
+	CHECK(wait_stopped(game, 0));		/* it runs again */
+	CHECK(file_eq(BACKLIGHT, "200"));
+	reap(game, 0);
+
+	/* held by the FN menu: no position step, and not continued */
+	clean_files();
+	reset_state();
+	lit(200);
+	set_volume(0);
+	make_emu();
+	game = spawn(0, NULL);
+	kill(game, SIGSTOP);
+	CHECK(wait_stopped(game, 1));
+	fake_proc(game, "retroarch", 'T', cmd, sizeof(cmd));
+	write_text(POWER_RESUME, "RPG\nGame.cue\nmain\n");
+	CHECK(chmod(POWERED_OFF, 0644) == 0);
+	power_off("test");
+	CHECK(chmod(POWERED_OFF, 0755) == 0);
+	CHECK(!powering_off);
+	usleep(100000);
+	CHECK(real_state(game) == 'T');
+	kill(game, SIGCONT);
+	reap(game, 0);
 }
 
 /* HW-8: the volume goes through the card's control, by name, at once and
@@ -4415,6 +4465,7 @@ int main(void)
 	test_power_position();
 	test_power_position_safety();
 	test_power_off_not_done();
+	test_power_off_undo_continues();
 	test_mixer_control();
 	test_fn_console_keys_only();
 	test_app_pid_rule();

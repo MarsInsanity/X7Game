@@ -52,17 +52,20 @@ ck "A on each writes its key at once: game_switcher=0, power_resume=0" eval \
 	'f5key game_switcher 0 && f5key power_resume 0'
 
 # the same tree again: the rows come up off, so A turns them back on
-f5run f5b "$F5SYS,D,D,A,w700,D,A,w700,q"
+# (switching the Game Switcher on brings the Hold FN for row back between it
+# and Resume after power off: two rows down)
+f5run f5b "$F5SYS,D,D,A,w700,D,D,A,w700,q"
 ck "...both read back as off and A writes 1: game_switcher=1, power_resume=1" \
 	eval 'f5key game_switcher 1 && f5key power_resume 1'
 
 # Reset all settings: both keys off first, then rows down to Reset, A, R
 # (off Cancel), A
-printf 'game_switcher=0\npower_resume=0\n' >>"$F5CFG"
+printf 'game_switcher=0\npower_resume=0\ngs_hold_ms=1500\n' >>"$F5CFG"
 f5run f5c "$F5SYS,D,D,D,D,A,w500,R,w200,A,w700,q"
-ck "Reset all settings takes both keys away" eval \
+ck "Reset all settings takes the keys away (the hold time too)" eval \
 	'! grep -q "^game_switcher=" "$F5CFG" &&
-	 ! grep -q "^power_resume=" "$F5CFG"'
+	 ! grep -q "^power_resume=" "$F5CFG" &&
+	 ! grep -q "^gs_hold_ms=" "$F5CFG"'
 
 # and they come back on (the default): A on each writes 0 again
 f5run f5d "$F5SYS,D,D,A,w700,D,A,w700,q"
@@ -79,6 +82,23 @@ rmdir "$F5T/share/system/.x7-settings.cfg.tmp"
 ck "a refused write toasts Could not save the setting, keys unchanged" eval \
 	'f5has "$LOG/f5e.err" "toast Could not save the setting" &&
 	 f5key game_switcher 0 && f5key power_resume 0'
+
+# Hold FN for: a row under Game Switcher while it is on (0.5 s to 5 s, 3 s
+# by default: the radio list opens on it), A opens the list, two up is 2 s;
+# off, the row is gone
+sed -i '/^game_switcher=/d;/^power_resume=/d;/^gs_hold_ms=/d' "$F5CFG"
+f5run f5f "$F5SYS,D,D,D,A,w600,U,U,A,w700,q"
+ck "Hold FN for is there under Game Switcher, and 2 s is saved as gs_hold_ms=2000" eval \
+	'f5has "$LOG/f5f.err" "[Hold FN for]" && f5key gs_hold_ms 2000'
+printf 'game_switcher=0\n' >>"$F5CFG"
+f5run f5g "$F5SYS,w300,q"
+ck "with the Game Switcher off the Hold FN for row is gone" eval \
+	'! f5has "$LOG/f5g.err" "[Hold FN for]"'
+sed -i '/^game_switcher=/d;/^gs_hold_ms=/d' "$F5CFG"
+printf 'gs_hold_ms=9000\n' >>"$F5CFG"
+f5run f5h "$F5SYS,D,D,D,A,w600,U,U,A,w700,q"
+ck "a value out of range reads as 5 s: two up from it is 4 s" eval \
+	'f5key gs_hold_ms 4000'
 
 if [ -n "${F5_ALONE:-}" ]; then
 	echo "== fix5_system: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="

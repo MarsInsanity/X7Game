@@ -38,6 +38,15 @@
 						   game saves the position
 						   and the next start goes
 						   back into it */
+#define SC_GS_HOLD_MS	"gs_hold_ms"	/* how long FN is held in a game for
+						   the Game Switcher: 500..5000
+						   in steps of 500, default 3000
+						   (Settings > System > Hold FN
+						   for) */
+#define SC_GS_HOLD_DEFAULT	3000
+#define SC_GS_HOLD_MIN		500
+#define SC_GS_HOLD_MAX		5000
+#define SC_GS_HOLD_STEP		500
 #define SC_DEVICE_DEFAULT	"R36SX"
 #define SC_NAME_LIMIT	32		/* the longest device name, in bytes */
 
@@ -87,6 +96,20 @@ void sysconf_tick(long long now);
 /* a change still waiting written now (before a game starts, at the end);
  * 0 written or nothing waiting, -1 the card said no */
 int  sysconf_flush(void);
+
+/* the in-game FN hold of the Game Switcher, in ms: gs_hold_ms clamped to
+ * SC_GS_HOLD_MIN..SC_GS_HOLD_MAX and rounded to a step, the default when it
+ * is missing or is not a number */
+static inline int sysconf_gs_hold_ms(void)
+{
+	int v = sysconf_get_int(SC_GS_HOLD_MS, SC_GS_HOLD_DEFAULT);
+
+	if (v < SC_GS_HOLD_MIN)
+		v = SC_GS_HOLD_MIN;
+	if (v > SC_GS_HOLD_MAX)
+		v = SC_GS_HOLD_MAX;
+	return (v + SC_GS_HOLD_STEP / 2) / SC_GS_HOLD_STEP * SC_GS_HOLD_STEP;
+}
 
 /* the device's name: device_name, or SC_DEVICE_DEFAULT while it is unset
  * or empty (same lifetime as sysconf_get()) */

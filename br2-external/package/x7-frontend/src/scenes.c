@@ -14,6 +14,7 @@
 #include "colors.h"
 #include "games.h"
 #include "handheld.h"
+#include "launch.h"
 #include "mirror.h"
 #include "motion.h"
 #include "r3d.h"
@@ -365,6 +366,31 @@ static void media_item(struct r3d_item *it, struct x7_system *s, int i,
 	it->tex = games_label(cur_sys, i, &it->tw, &it->th);
 	if (!it->tex)
 		it->tex = r3d_default_label(&it->tw, &it->th);
+}
+
+int scenes_cart_item(struct r3d_item *it, int sys, int game)
+{
+	struct x7_system *s = sys_model(sys);
+	float x, y, scale;
+
+	item_init(it);
+	if (!s || !s->media.nverts)
+		return -1;
+	it->mesh = &s->media;
+	it->cam = game_cam(sys);
+	if (!it->cam)
+		return -1;
+	game_slot(0.0f, &x, &y, &scale);
+	it->x = x;
+	it->y = y;
+	it->scale = scale;
+	item_color(it, sys, game);
+	it->tex = games_label(sys, game, &it->tw, &it->th);
+	if (!it->tex)
+		it->tex = r3d_default_label(&it->tw, &it->th);
+	/* the selected cartridge keeps floating as the launch lifts it */
+	float_bob(it, 0.0f);
+	return 0;
 }
 
 /* the offsets that take an item fully off the screen (lo px, 400 native):
@@ -792,6 +818,15 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 	int i0 = 0, i1 = -1;	/* the carousel's games near the view */
 	float step_t = 0, yoff = 0;
 
+#ifdef X7_HEADLESS
+	static int start_logged, step1_logged, start_state = -1;
+
+	if (state != start_state) {
+		start_state = state;
+		start_logged = 0;
+		step1_logged = 0;
+	}
+#endif
 	memset(open, 0, sizeof(open));	/* the console starts closed */
 	*crt = 0;
 	if (!s)
@@ -804,10 +839,31 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 		 * (OUT_Y), ease-in over L_TXT s */
 		float p = ease_in(clamp01(t / L_TXT));
 
+		/* From the Game Switcher: the one cartridge it slid in lifts
+		 * from where it ended (scenes_cart_item), on a list view too -
+		 * there are no neighbours to slide out, and none may appear */
+		if (t < L_TXT && launch_from_switcher()) {
+			/* no model for it: nothing lifts, and nothing else
+			 * may stand in for it */
+			if (nit < cap &&
+			    !scenes_cart_item(&items[nit], cur_sys, sel_game)) {
+				struct r3d_item *it = &items[nit++];
+
+				it->y += OUT_Y * p;
+#ifdef X7_HEADLESS
+				if (!start_logged)
+					fprintf(stderr, "x7fe: stage cart start "
+						"x=%.1f y=%.1f s=%.3f t=%.3f\n",
+						(double)it->x, (double)it->y,
+						(double)it->scale, (double)t);
+				start_logged = 1;
+#endif
+				r3d_bbox(it);
+			}
 		/* a Game page that is no carousel (a list) is gone at once:
 		 * the stage plays alone */
-		if (t < L_TXT && views_games_carousel() &&
-		    near_games(&i0, &i1)) {
+		} else if (t < L_TXT && views_games_carousel() &&
+			   near_games(&i0, &i1)) {
 			for (i = i0; i <= i1 && nit < cap; i++) {
 				float o = (float)i - gscroll;
 				struct r3d_item *it;
@@ -819,12 +875,32 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 				if (i == sel_game) {
 					it->y += OUT_Y * p;
 					float_bob(it, o);	/* keeps floating */
+#ifdef X7_HEADLESS
+					/* where the launch starts: the
+					 * Game Switcher's pick must end
+					 * there (its "cart end") */
+					if (!start_logged)
+						fprintf(stderr, "x7fe: stage cart "
+							"start x=%.1f y=%.1f s=%.3f "
+							"t=%.3f\n", (double)it->x,
+							(double)it->y,
+							(double)it->scale, (double)t);
+					start_logged = 1;
+#endif
 				} else {
 					it->x += side_of(o) * OUT_X * p;
 				}
 				r3d_bbox(it);
 			}
 		}
+#ifdef X7_HEADLESS
+		/* the test build: how many cartridges step 1 shows on the
+		 * launch's first frame (from the Game Switcher: its one) */
+		if (!step1_logged)
+			fprintf(stderr, "x7fe: stage step1 items=%d switcher=%d\n",
+				nit, launch_from_switcher());
+		step1_logged = 1;
+#endif
 		/* 2. the console rises from below into the stage: +200 -> 0
 		 * lo px, ease-out, 0.15..0.60 */
 		if (t < L_RISE0) {

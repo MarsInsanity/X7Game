@@ -34,5 +34,15 @@ int  launch_position(const char *folder, const char *entry);
 /* at start-up, after the start-up lock: the boot marker POWER left goes
  * back into its game (when power_resume is on) */
 void launch_boot_resume(void);
+/* the way back from the FN hold's game (the Game Switcher follows the
+ * return animation) and from the boot resume (Home follows it): where
+ * the return stage ends */
+void launch_after_return(void);
+/* 1 when the boot resume's game is to start now, before any frame is drawn
+ * (main.c's loop calls run_game() then) */
+int  launch_direct_due(void);
+/* the launch under way was picked in the Game Switcher: the stage lifts the
+ * one cartridge the switcher slid in, with no neighbours, also on a list */
+int  launch_from_switcher(void);
 
 #endif

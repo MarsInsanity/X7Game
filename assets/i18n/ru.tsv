@@ -747,11 +747,25 @@ Your games	Ваши игры
 App Info	О приложении
 Game Switcher	Переключатель игр
 Resume after power off	Продолжить после выключения
-Hold FN on Home; hold FN 3 s in a game to save and switch	Удерживайте FN в «Главной»; удерживайте FN 3 с в игре, чтобы сохранить и переключиться
 POWER in a game saves your place; the next start goes back to it	POWER в игре сохраняет ваше место; следующий запуск вернётся к нему
 RESUME	ПРОДОЛЖИТЬ
 This game is no longer on the card	Эта игра больше не на карте
 %d days ago	%d день назад | %d дня назад | %d дней назад
 %d minutes ago	%d минута назад | %d минуты назад | %d минут назад
 %d hours ago	%d час назад | %d часа назад | %d часов назад
-No saved positions yet. In a game, hold FN for 3 seconds.	Пока нет сохранённых позиций. В игре удерживайте FN 3 с.
+Hold FN for	Удерживайте FN
+Hold FN on Home; hold FN in a game to save and switch	Удерживайте FN в «Главной»; удерживайте FN в игре, чтобы сохранить и переключиться
+No saved positions yet. Hold FN in a game to save one.	Пока нет сохранённых позиций. В игре удерживайте FN, чтобы сохранить одну.
+Could not go back into the game	Не удалось вернуться в игру
+Remove %s from the Game Switcher?	Удалить %s из переключателя игр?
+Its saved position goes. The game, its saves and its save states stay.	Сохранённая позиция удаляется. Игра, её сохранения и состояния остаются.
+0.5 s	0,5 с
+1 s	1 с
+1.5 s	1,5 с
+2 s	2 с
+2.5 s	2,5 с
+3 s	3 с
+3.5 s	3,5 с
+4 s	4 с
+4.5 s	4,5 с
+5 s	5 с

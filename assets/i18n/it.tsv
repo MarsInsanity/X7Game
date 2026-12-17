@@ -747,11 +747,25 @@ Your games	I tuoi giochi
 App Info	Info app
 Game Switcher	Cambio giochi
 Resume after power off	Riprendi dopo lo spegnimento
-Hold FN on Home; hold FN 3 s in a game to save and switch	Tieni premuto FN su Home; tieni premuto FN per 3 s in un gioco per salvare e cambiare
 POWER in a game saves your place; the next start goes back to it	POWER in un gioco salva la tua posizione; la prossima partenza torna a essa
 RESUME	RIPRENDI
 This game is no longer on the card	Questo gioco non è più sulla scheda
 %d days ago	1 giorno fa | %d giorni fa
 %d minutes ago	1 minuto fa | %d minuti fa
 %d hours ago	1 ora fa | %d ore fa
-No saved positions yet. In a game, hold FN for 3 seconds.	Nessuna posizione salvata. In un gioco, tieni premuto FN per 3 s.
+Hold FN for	Tieni premuto FN per
+Hold FN on Home; hold FN in a game to save and switch	Tieni premuto FN su Home; tieni premuto FN in un gioco per salvare e cambiare
+No saved positions yet. Hold FN in a game to save one.	Nessuna posizione salvata. In un gioco, tieni premuto FN per salvarne una.
+Could not go back into the game	Impossibile tornare al gioco
+Remove %s from the Game Switcher?	Rimuovere %s dal cambio giochi?
+Its saved position goes. The game, its saves and its save states stay.	La sua posizione salvata viene rimossa. Il gioco, i salvataggi e gli stati salvati restano.
+0.5 s	0,5 s
+1 s	1 s
+1.5 s	1,5 s
+2 s	2 s
+2.5 s	2,5 s
+3 s	3 s
+3.5 s	3,5 s
+4 s	4 s
+4.5 s	4,5 s
+5 s	5 s

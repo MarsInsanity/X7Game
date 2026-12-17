@@ -747,11 +747,25 @@ Your games	เกมของคุณ
 App Info	ข้อมูลแอป
 Game Switcher	สลับเกม
 Resume after power off	ดำเนินการต่อหลังปิดเครื่อง
-Hold FN on Home; hold FN 3 s in a game to save and switch	กด FN ค้างที่หน้าแรก; กด FN ค้าง 3 วินาทีในเกมเพื่อเซฟและสลับ
 POWER in a game saves your place; the next start goes back to it	POWER ในเกมจะเซฟตำแหน่งของคุณ; การเริ่มครั้งต่อไปจะกลับไปที่นั่น
 RESUME	ต่อไป
 This game is no longer on the card	เกมนี้ไม่ได้อยู่ในการ์ดอีกต่อไป
 %d days ago	%d วันก่อน
 %d minutes ago	%d นาทีก่อน
 %d hours ago	%d ชั่วโมงก่อน
-No saved positions yet. In a game, hold FN for 3 seconds.	ยังไม่มีตำแหน่งที่เซฟไว้ ในเกมกด FN ค้าง 3 วินาที
+Hold FN for	กด FN ค้างเป็นเวลา
+Hold FN on Home; hold FN in a game to save and switch	กด FN ค้างที่หน้าแรก; กด FN ค้างในเกมเพื่อเซฟและสลับ
+No saved positions yet. Hold FN in a game to save one.	ยังไม่มีตำแหน่งที่เซฟไว้ ในเกมกด FN ค้างเพื่อเซฟตำแหน่ง
+Could not go back into the game	ไม่สามารถกลับเข้าสู่เกมได้
+Remove %s from the Game Switcher?	ลบ %s จากตัวสลับเกมหรือไม่?
+Its saved position goes. The game, its saves and its save states stay.	ตำแหน่งที่เซฟไว้จะถูกลบ เกม เซฟ และเซฟสเตตยังอยู่
+0.5 s	0.5 วิ
+1 s	1 วิ
+1.5 s	1.5 วิ
+2 s	2 วิ
+2.5 s	2.5 วิ
+3 s	3 วิ
+3.5 s	3.5 วิ
+4 s	4 วิ
+4.5 s	4.5 วิ
+5 s	5 วิ

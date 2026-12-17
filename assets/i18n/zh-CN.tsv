@@ -747,11 +747,25 @@ Your games	你的游戏
 App Info	应用信息
 Game Switcher	游戏切换器
 Resume after power off	关机后继续
-Hold FN on Home; hold FN 3 s in a game to save and switch	在主页长按 FN;在游戏中长按 FN 3 秒可保存并切换
 POWER in a game saves your place; the next start goes back to it	在游戏中按 POWER 可保存当前位置;下次启动会回到原位
 RESUME	继续
 This game is no longer on the card	此游戏已不在卡上
 %d days ago	%d 日前
 %d minutes ago	%d 分钟前
 %d hours ago	%d 小时前
-No saved positions yet. In a game, hold FN for 3 seconds.	暂无存档位置。在游戏中长按 FN 3 秒。
+Hold FN for	长按 FN 时长
+Hold FN on Home; hold FN in a game to save and switch	在主页长按 FN;在游戏中长按 FN 可保存并切换
+No saved positions yet. Hold FN in a game to save one.	暂无存档位置。在游戏中长按 FN 保存一个。
+Could not go back into the game	无法返回游戏
+Remove %s from the Game Switcher?	从游戏切换器中移除%s？
+Its saved position goes. The game, its saves and its save states stay.	已保存的位置将被移除。游戏、存档和即时存档会保留。
+0.5 s	0.5 秒
+1 s	1 秒
+1.5 s	1.5 秒
+2 s	2 秒
+2.5 s	2.5 秒
+3 s	3 秒
+3.5 s	3.5 秒
+4 s	4 秒
+4.5 s	4.5 秒
+5 s	5 秒

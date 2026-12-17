@@ -51,6 +51,8 @@ int  watch_read(void);			/* take in what is there; 1: FN
  * device it came from), and when FN went down by the events' own clock. */
 void watch_fn_info(int *down, int *other, long long *since_ms, int *code,
 		   const char **dev);
+/* the Game Switcher's hold time: a tap of FN is shorter than the hold */
+void watch_set_tap_ms(int hold_ms);
 int  watch_raw_grab(void);
 void watch_menu(int on);		/* grab the pad and collect its
 					   presses, or give it back */

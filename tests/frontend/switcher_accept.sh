@@ -54,29 +54,11 @@ sa_fresh() {
 }
 sa_cfg() { printf '%s\n' "$@" >>"$PGROOT/$SACFG"; }
 
-# The frontend runs x7-position (docs/GAME-SWITCHER.md). Wherever a
-# headless build may look for it - PATH, the fake root's /usr/libexec
-# (path_of), or X7FE_FAKE_POSITION - a stand-in that only records what it
-# was asked.
-sa_fake_position() {
-	local f
-
-	for f in "$PGROOT/run/fakebin/x7-position" \
-		 "$PGROOT/usr/libexec/x7-position"; do
-		cat >"$f" <<-EOF
-		#!/bin/sh
-		printf '%s\n' "\$*" >>'$PGROOT/run/position.log'
-		exit 0
-		EOF
-		chmod +x "$f"
-	done
-}
-
-# sa_pos <folder> <entry> <saved> [profile]: the record and its picture as
-# x7-position writes them (<key> = FNV-1a 64 of profile "\n" folder "\n"
-# entry; the profile is main unless given), and the key on stdout
-sa_pos() {
-	python3 -I - "$PGROOT/$SAPOS" "$1" "$2" "$3" "${4:-main}" <<'EOF'
+# The record and picture of one position, as x7-position writes them (<key> =
+# FNV-1a 64 of profile "\n" folder "\n" entry): used by sa_pos and by the
+# stand-in x7-position below
+sa_mkpos_py() {
+	cat >"$PGROOT/run/mkpos.py" <<'EOF'
 import struct, sys
 d, folder, entry, saved, profile = sys.argv[1:6]
 h = 0xcbf29ce484222325
@@ -92,6 +74,48 @@ with open(d + "/" + key + ".x7th", "wb") as f:
     f.write(b"X7TH" + struct.pack("<HH", w, hgt) + px)
 print(key)
 EOF
+}
+
+# The frontend runs x7-position (docs/GAME-SWITCHER.md). Wherever a
+# headless build may look for it - PATH, the fake root's /usr/libexec
+# (path_of), or X7FE_FAKE_POSITION - a stand-in: it records what it was
+# asked, and a save writes the record and the picture as the real one does
+# (a game that resumed used its old position up, so the hold's save is what
+# the switcher then shows).
+sa_fake_position() {
+	local f
+
+	sa_mkpos_py
+	for f in "$PGROOT/run/fakebin/x7-position" \
+		 "$PGROOT/usr/libexec/x7-position"; do
+		cat >"$f" <<-EOF
+		#!/bin/sh
+		printf '%s\n' "\$*" >>'$PGROOT/run/position.log'
+		test "\$1" = save || exit 0
+		shift
+		profile=main
+		while [ \$# -gt 2 ]; do
+			case "\$1" in
+			--profile) profile=\$2; shift 2 ;;
+			--wait-ms) shift 2 ;;
+			--banner) shift ;;
+			*) break ;;
+			esac
+		done
+		mkdir -p '$PGROOT/$SAPOS'
+		python3 -I '$PGROOT/run/mkpos.py' '$PGROOT/$SAPOS' "\$1" "\$2" \
+			1772600000 "\$profile" >/dev/null
+		exit 0
+		EOF
+		chmod +x "$f"
+	done
+}
+
+# sa_pos <folder> <entry> <saved> [profile]: the record and its picture as
+# x7-position writes them (<key> = FNV-1a 64 of profile "\n" folder "\n"
+# entry; the profile is main unless given), and the key on stdout
+sa_pos() {
+	python3 -I "$PGROOT/run/mkpos.py" "$PGROOT/$SAPOS" "$1" "$2" "$3" "${4:-main}"
 }
 
 # sa_boot <key>: the boot marker x7-position save --boot leaves
@@ -118,7 +142,7 @@ sa_run sa0 "$SA_FN_HOLD_HOME,w300,q"
 ck "A0: FN held on Home opens nothing without a position" \
 	sh -c "! grep -q 'x7fe: switcher' '$LOG/sa0.err'"
 ck "A0: ...but says so (a hold that does nothing looks broken)" \
-	grep -qF 'x7fe: toast No saved positions yet. In a game, hold FN for 3 seconds.' "$LOG/sa0.err"
+	grep -qF 'x7fe: toast No saved positions yet. Hold FN in a game to save one.' "$LOG/sa0.err"
 sa_fresh
 sa_cfg game_switcher=0
 sa_run sa0off "$SA_FN_HOLD_HOME,w300,q"
@@ -138,6 +162,8 @@ ck "A1: the switcher opens on both positions" \
 # newest first: zelda (saved 1700000100) is newer than mario (1700000000)
 ck "A1: A picks the newest first" \
 	grep -qF 'x7fe: switcher pick snes|zelda.smc' "$LOG/sa1.err"
+ck "A1: the picked cartridge lifts from where it slid in (stage start logged)" \
+	grep -q 'x7fe: stage cart start' "$LOG/sa1.err"
 ck "A1: the game started and got its position (slot 99)" \
 	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
 	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
@@ -147,8 +173,10 @@ sa_fresh
 SA_M=$(sa_pos snes mario.smc 1700000000)
 SA_Z=$(sa_pos snes zelda.smc 1700000100)
 sa_run sa1b "$SA_FN_HOLD_HOME,w300,R,w200,B,w300,q"
+# zelda (the newest) is focused at the open; Right moves it to mario
 ck "A1b: Right moves the focus to the next position" \
-	grep -qF "x7fe: switcher focus $SA_Z" "$LOG/sa1b.err"
+	sh -c "grep -qF 'x7fe: switcher focus $SA_Z' '$LOG/sa1b.err' &&
+	       grep -qF 'x7fe: switcher focus $SA_M' '$LOG/sa1b.err'"
 ck "A1b: B closes it: nothing picked, no game started" \
 	sh -c "! grep -q 'x7fe: switcher pick' '$LOG/sa1b.err' &&
 	       test ! -e '$PGROOT/run/game.log'"
@@ -156,7 +184,9 @@ ck "A1b: B closes it: nothing picked, no game started" \
 echo "== A2: FN held 3 s in a game: saved, ended, the switcher =="
 sa_fresh
 SA_M=$(sa_pos snes mario.smc 1700000000)
-sa_run sa2 "$SA_START,$SA_FN_HOLD,w1500,q" X7FE_FAKE_GAME="$SA_GAME"
+# (the way back is the game's own return animation, then the switcher: wait
+# for it)
+sa_run sa2 "$SA_START,$SA_FN_HOLD,w6000,q" X7FE_FAKE_GAME="$SA_GAME"
 ck "A2: x7-position saved the position" \
 	grep -q '^save --profile main snes mario\.smc' "$PGROOT/run/position.log"
 ck "A2: ... without marking it for the next start (no --boot)" \
@@ -165,6 +195,12 @@ ck "A2: the game was ended as Exit Game does (SIGTERM)" \
 	grep -q 'SIGTERM #1' "$PGROOT/run/game.log"
 ck "A2: the switcher opened on it" \
 	grep -qF 'x7fe: switcher open n=1' "$LOG/sa2.err"
+ck "A2: ...after the return animation (the CRT), not instead of it" \
+	sh -c "n=\$(grep -n -m1 \": crt\$\" '$LOG/sa2.err' | cut -d: -f1);
+	       s=\$(grep -n -m1 'switcher open' '$LOG/sa2.err' | cut -d: -f1);
+	       g=\$(grep -n -m1 'game over' '$LOG/sa2.err' | cut -d: -f1);
+	       test -n \"\$g\" && test -n \"\$s\" && test \"\$s\" -gt \"\$g\" &&
+	       awk -v g=\$g -v s=\$s 'NR>g && NR<s && /: crt\$/ {f=1} END {exit !f}' '$LOG/sa2.err'"
 
 echo "== A3: Exit Game saves no position and clears the old one =="
 sa_fresh

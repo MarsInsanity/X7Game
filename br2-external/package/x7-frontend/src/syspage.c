@@ -33,7 +33,28 @@
 /* ------------------------------------------------------------ System */
 
 enum { Y_LANG = 1, Y_BUTTONS, Y_PROFILES, Y_TIME, Y_SWITCH, Y_RESUME, Y_DEV,
-       Y_RESET, Y_DEMO = 100 };
+       Y_RESET, Y_HOLD, Y_DEMO = 100 };
+
+/* "Hold FN for": 0.5 s to 5 s in half seconds (SC_GS_HOLD_* in sysconf.h) */
+static const char *const hold_opts[] = {
+	N_("0.5 s"), N_("1 s"), N_("1.5 s"), N_("2 s"), N_("2.5 s"),
+	N_("3 s"), N_("3.5 s"), N_("4 s"), N_("4.5 s"), N_("5 s"),
+};
+#define HOLD_N	((int)(sizeof(hold_opts) / sizeof(hold_opts[0])))
+
+static int hold_pos(void)
+{
+	return (sysconf_gs_hold_ms() - SC_GS_HOLD_MIN) / SC_GS_HOLD_STEP;
+}
+
+static void hold_picked(int idx, void *ctx)
+{
+	(void)ctx;
+	if (idx >= 0 && idx < HOLD_N &&
+	    sysconf_set_int(SC_GS_HOLD_MS,
+			    SC_GS_HOLD_MIN + idx * SC_GS_HOLD_STEP))
+		set_toast(T("Could not save the setting"));
+}
 
 /* the Languages page: every language in its own name */
 static const char *lang_names[16];
@@ -81,8 +102,12 @@ static void system_build(struct page *p)
 	/* Game Switcher and power resume (docs/GAME-SWITCHER.md): both on
 	 * by default, as the features are */
 	wl_toggle(l, Y_SWITCH, T("Game Switcher"),
-		  T("Hold FN on Home; hold FN 3 s in a game to save and switch"),
+		  T("Hold FN on Home; hold FN in a game to save and switch"),
 		  sysconf_get_bool(SC_GAME_SWITCHER, 1));
+	/* only while the switcher is on: the row is the in-game hold's time */
+	if (sysconf_get_bool(SC_GAME_SWITCHER, 1))
+		wl_choice(l, Y_HOLD, T("Hold FN for"), hold_opts, HOLD_N,
+			  hold_pos());
 	wl_toggle(l, Y_RESUME, T("Resume after power off"),
 		  T("POWER in a game saves your place; the next start goes back to it"),
 		  sysconf_get_bool(SC_POWER_RESUME, 1));
@@ -112,6 +137,14 @@ static void system_act(struct page *p, int ev, int id)
 		if (sysconf_set_int(SC_GAME_SWITCHER,
 				    p->wl.rows[p->wl.focus].on))
 			set_toast(T("Could not save the setting"));
+		break;
+	case Y_HOLD:
+		if (ev == WL_ACTIVATE)
+			radio_open(N_("Hold FN for"), hold_opts, HOLD_N,
+				   p->wl.rows[p->wl.focus].pos, hold_picked,
+				   NULL);
+		else
+			hold_picked(p->wl.rows[p->wl.focus].pos, NULL);
 		break;
 	case Y_RESUME:
 		if (sysconf_set_int(SC_POWER_RESUME,

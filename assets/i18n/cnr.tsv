@@ -747,11 +747,25 @@ Your games	Tvoje igre
 App Info	Informacije o aplikaciji
 Game Switcher	Prekidač igara
 Resume after power off	Nastavi nakon isključivanja
-Hold FN on Home; hold FN 3 s in a game to save and switch	Drži FN na Početnoj; drži FN 3 s u igri za čuvanje i prebacivanje
 POWER in a game saves your place; the next start goes back to it	POWER u igri čuva vaš položaj; sledeći start se vraća na njega
 RESUME	NASTAVI
 This game is no longer on the card	Ova igra više nije na kartici
 %d days ago	prije %d dan | prije %d dana | prije %d dana
 %d minutes ago	prije %d minut | prije %d minuta | prije %d minuta
 %d hours ago	prije %d sat | prije %d sata | prije %d sati
-No saved positions yet. In a game, hold FN for 3 seconds.	Još nema sačuvanih pozicija. U igri drži FN 3 s.
+Hold FN for	Drži FN za
+Hold FN on Home; hold FN in a game to save and switch	Drži FN na Početnoj; drži FN u igri za čuvanje i prebacivanje
+No saved positions yet. Hold FN in a game to save one.	Još nema sačuvanih pozicija. U igri drži FN da sačuvaš jednu.
+Could not go back into the game	Nije moguće vratiti se u igru
+Remove %s from the Game Switcher?	Ukloniti %s iz prekidača igara?
+Its saved position goes. The game, its saves and its save states stay.	Sačuvana pozicija se briše. Igra, njene sačuvane igre i stanja igre ostaju.
+0.5 s	0,5 s
+1 s	1 s
+1.5 s	1,5 s
+2 s	2 s
+2.5 s	2,5 s
+3 s	3 s
+3.5 s	3,5 s
+4 s	4 s
+4.5 s	4,5 s
+5 s	5 s
