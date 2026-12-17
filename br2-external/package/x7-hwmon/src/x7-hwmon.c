@@ -1666,25 +1666,42 @@ static void position_save_for_power(void)
 			 "--wait-ms", POSITION_WAIT_MS, folder, entry, "--boot",
 			 NULL };
 	pid_t pid;
+	double t0;
 
-	if (!emu_running() ||
-	    power_resume_read(folder, sizeof(folder), entry, sizeof(entry),
-			      profile, sizeof(profile)))
+	if (access(POWER_RESUME, F_OK))
+		return;		/* power_resume off, or no game: as before */
+	/* the file is there, so a position was meant: say why there is none
+	 * (the events log goes into the bug report) */
+	if (!emu_running()) {
+		say(C_POWER, "POWER: no position saved: no game is running");
 		return;
+	}
+	if (power_resume_read(folder, sizeof(folder), entry, sizeof(entry),
+			      profile, sizeof(profile))) {
+		say(C_POWER, "POWER: no position saved: " POWER_RESUME
+		    " is damaged or names no known profile");
+		return;
+	}
 	if (emu_stopped_elsewhere()) {
 		say(C_POWER, "The game is held by the menu: no position saved");
 		return;
 	}
 	if (bl_ready)
 		bl_write(0);
-	say(C_POWER, "Saving the game's position");
+	say(C_POWER, "Saving the game's position (%s / %s, profile %s)",
+	    folder, entry, profile);
+	t0 = uptime();
 	pid = run_detached(argv);
 	if (pid < 0) {
 		say(C_POWER, "Could not start %s: %s", POSITION_BIN, strerror(errno));
 		return;
 	}
+	/* (the child's exit status is not ours to read - SIGCHLD is ignored;
+	 * x7-position says in X7DATA's system/logs/switcher.log whether it
+	 * saved, and why not) */
 	if (wait_child(pid, POSITION_WAIT))
-		say(C_POWER, "The position is saved");
+		say(C_POWER, "x7-position finished after %.1f s (its own line in "
+		    "the switcher log says whether it saved)", uptime() - t0);
 	else
 		say(C_POWER, "Saving the position took too long: stopped it");
 }

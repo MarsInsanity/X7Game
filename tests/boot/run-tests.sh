@@ -744,7 +744,8 @@ t_sys5() {	# SYS-5: room, previous/ copies, local errors, report housekeeping
 	stub dmesg 'echo kernel'
 	perl -pi -e 's{\Q'"$T"'\E/sbin/x7-report}{x7-report}g' "$T/sbin/x7-bugreport"
 	# the secrets x7-sandbox.c's secret_key() hides, and one plain setting
-	mkdir -p "$T/share/system/retroarch"
+	mkdir -p "$T/share/system/retroarch" "$T/share/system/logs"
+	echo "frontend: switcher-log-marker FN down" > "$T/share/system/logs/switcher.log"
 	cat > "$T/share/system/retroarch/retroarch.cfg" <<'EOF'
 video_vsync = "true"
 user_password = "hunter2"
@@ -768,6 +769,8 @@ EOF
 	check "SYS-5 the report hides every secret x7-sandbox.c strips" \
 		eval '[ -f "$rep" ] && grep -qx "video_vsync = \"true\"" "$rep" &&
 		! grep -qE "hunter2|twitch-secret|youtube-secret|AIzaSecret|cheevos-me|webdav-me|webdav-pass" "$rep"'
+	check "SYS-5 the report carries the Game Switcher log (/share/system/logs/switcher.log)" \
+		eval 'grep -q "game switcher log" "$rep" && grep -q "switcher-log-marker FN down" "$rep"'
 	check "SYS-5 ...each replaced with <redacted>" \
 		eval '[ "$(grep -c "<redacted>" "$rep")" -ge 7 ]'
 	# /run/x7-events.log is cut in place when it fills: nothing ever writes

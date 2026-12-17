@@ -141,3 +141,26 @@ Save/Load pages.
   lengthen) and gives the opening's corners, where the switcher draws the
   picture. Built for a 4:3 opening; any width:height from 1:2 to 2:1 must
   look right.
+
+## The log
+
+The frontend's stderr is on tty1, under the picture, so nothing it says
+about the FN hold is ever seen. `/share/system/logs/switcher.log` (X7DATA;
+`system/logs/switcher.log` on the card) gets one line per event, appended by
+the frontend, `x7-position` (also when x7-hwmon starts it) and, for the
+power-off, the events log (`/run/x7-events.log`). Line format:
+`YYYY-MM-DD HH:MM:SS up=<s>.<d> <frontend|x7-position>: <text>`. The file is
+cut to its last 32 KiB when it passes 48 KiB, and every failure of the log
+itself (read-only or full card) is ignored. `x7-bugreport` includes its tail
+("game switcher log").
+
+What a hold in a game writes, in order: `game started: ... (watching the
+devices)`, `FN down. events: ...; key state: ...` (which device reports FN,
+and which other key on which device if any), `FN with another key` (no hold),
+`FN held but not acted on: <why>`, `FN held alone for 3000 ms: the hold is
+complete`, `skipped: <why>`, `x7-position save ...: exit N after T ms`,
+`saved: picture ...` or `FAILED: <why>` (from x7-position), `the game is
+asked to quit`, `back from the game ...`, `switcher is open` or `did NOT open`.
+The FN hold is decided by the events (input.c's watch, which the tap of FN
+uses too); the key bitmap (EVIOCGKEY) is only a second opinion that FN is
+down, and its readings are logged.

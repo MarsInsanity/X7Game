@@ -45,6 +45,12 @@ int  watch_read(void);			/* take in what is there; 1: FN
 /* the menu has grabbed the raw button devices (there is no virtual pad):
  * x7-hwmon cannot see the presses then. The test build says so when
  * X7FE_RAWPAD is set. */
+/* What the events say about FN right now (the FN hold of launch.c, and its
+ * log): FN is down, something else was pressed since it went down (and the
+ * first such key code - 0x10000 + the axis for a hat - and the name of the
+ * device it came from), and when FN went down by the events' own clock. */
+void watch_fn_info(int *down, int *other, long long *since_ms, int *code,
+		   const char **dev);
 int  watch_raw_grab(void);
 void watch_menu(int on);		/* grab the pad and collect its
 					   presses, or give it back */

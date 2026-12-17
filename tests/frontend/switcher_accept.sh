@@ -117,12 +117,22 @@ sa_fresh
 sa_run sa0 "$SA_FN_HOLD_HOME,w300,q"
 ck "A0: FN held on Home opens nothing without a position" \
 	sh -c "! grep -q 'x7fe: switcher' '$LOG/sa0.err'"
+ck "A0: ...but says so (a hold that does nothing looks broken)" \
+	grep -qF 'x7fe: toast No saved positions yet. In a game, hold FN for 3 seconds.' "$LOG/sa0.err"
+sa_fresh
+sa_cfg game_switcher=0
+sa_run sa0off "$SA_FN_HOLD_HOME,w300,q"
+ck "A0: with the Game Switcher off the hold says nothing" \
+	sh -c "! grep -q 'x7fe: toast No saved positions' '$LOG/sa0off.err'"
 
 echo "== A1: FN held on Home: the switcher, A goes back in =="
 sa_fresh
 SA_M=$(sa_pos snes mario.smc 1700000000)
 SA_Z=$(sa_pos snes zelda.smc 1700000100)
-sa_run sa1 "$SA_FN_HOLD_HOME,w300,A,w3000,q" X7FE_FAKE_GAME="$SA_GAME"
+# 4.5 s after A: the slide, the launch and the load command take ~2.4 s,
+# and the stand-in game must still be alive to log the command (with 3 s
+# the script's end killed it 16 ms after the command under load)
+sa_run sa1 "$SA_FN_HOLD_HOME,w300,A,w4500,q" X7FE_FAKE_GAME="$SA_GAME"
 ck "A1: the switcher opens on both positions" \
 	grep -qF 'x7fe: switcher open n=2' "$LOG/sa1.err"
 # newest first: zelda (saved 1700000100) is newer than mario (1700000000)

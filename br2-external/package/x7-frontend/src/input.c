@@ -445,6 +445,7 @@ int input_fn_held(void)
 
 static struct watched {
 	int fd;
+	char name[48];		/* its name, for the FN hold's log */
 	int pad;		/* the virtual pad */
 	int buttons;		/* a raw device with game buttons */
 	int has_fn;
@@ -466,6 +467,9 @@ static long long watch_scan_at;
 
 static int fn_down;
 static int other_pressed;	/* something else since FN went down */
+static int other_code;		/* ...which key (the first), and on which
+				   device: for the switcher log's FN hold */
+static char other_dev[48];
 static long long fn_since;	/* by the event's own clock, ms */
 static int tapped;
 
@@ -583,6 +587,7 @@ static void watch_scan(void)
 		 * order, and one that setting the time does not move */
 		ioctl(fd, EVIOCSCLOCKID, &clk);
 		w->fd = fd;
+		snprintf(w->name, sizeof(w->name), "%s", name);
 		w->grabbed = 0;
 		w->pad = !strcmp(name, PAD_NAME);
 		w->buttons = !w->pad &&
@@ -731,8 +736,14 @@ static void watch_event(const struct input_event *ev,
 	/* the virtual pad sends the D-pad as a hat, not as keys */
 	if ((ev->type == EV_KEY && ev->value == 1) ||
 	    (ev->type == EV_ABS && ev->value &&
-	     (ev->code == ABS_HAT0X || ev->code == ABS_HAT0Y)))
+	     (ev->code == ABS_HAT0X || ev->code == ABS_HAT0Y))) {
+		if (fn_down && !other_pressed) {
+			other_code = ev->type == EV_KEY ? (int)ev->code :
+				     0x10000 + (int)ev->code;
+			snprintf(other_dev, sizeof(other_dev), "%s", w->name);
+		}
 		other_pressed = 1;
+	}
 	if (watch_grabbed && menu_device(w))
 		handle(ev);
 }
@@ -813,6 +824,16 @@ int watch_read(void)
 int watch_raw_grab(void)
 {
 	return watch_grabbed && (!watch_pad || pad_busy);
+}
+
+void watch_fn_info(int *down, int *other, long long *since_ms, int *code,
+		   const char **dev)
+{
+	*down = fn_down;
+	*other = fn_down && other_pressed;
+	*since_ms = fn_since;
+	*code = other_code;
+	*dev = other_dev;
 }
 
 void watch_menu(int on)
@@ -1158,6 +1179,14 @@ int watch_fds(struct pollfd *fds, int max)
 int watch_raw_grab(void)
 {
 	return menu_on && getenv("X7FE_RAWPAD") != NULL;
+}
+
+void watch_fn_info(int *down, int *other, long long *since_ms, int *code,
+		   const char **dev)
+{
+	*down = *other = *code = 0;
+	*since_ms = 0;
+	*dev = "";
 }
 
 void watch_menu(int on)

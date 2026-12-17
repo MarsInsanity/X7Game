@@ -38,6 +38,12 @@
  * Exit: 0 saved (or cleared); 1 no game running, or the save failed
  * (nothing written); 2 usage.
  *
+ * Every failure says why on stderr AND in /share/system/logs/switcher.log
+ * (the frontend's stderr is on tty1, under the picture, and x7-hwmon starts
+ * this with none): one line each, the file cut to its last 32 KiB when it
+ * passes 48 KiB, every error of the log itself ignored. A successful save
+ * leaves one line too.
+ *
  * The tests (built with -DX7P_TEST, which turns this on; the release binary
  * has no such thing) point the paths and the screen elsewhere: X7P_DATA,
  * X7P_FB, X7P_SCALE, X7P_EMU_CMD, X7P_EMU_INFO, X7P_YOFFSET and X7P_WAIT_MS.
@@ -46,6 +52,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fb.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -102,6 +109,112 @@ static const char *path_env(const char *name, const char *fallback)
 	const char *v = test_env(name);
 
 	return v && *v ? v : fallback;
+}
+
+/* ------------------------------------------------------------------ log */
+
+static int make_dir(const char *path);
+
+#define LOG_REL		"system/logs/switcher.log"
+#define LOG_MAX		(48 * 1024)
+#define LOG_KEEP	(32 * 1024)
+
+static void log_trim(const char *path)
+{
+	char tmp[PATH_MAX_LEN + 8], *buf;
+	struct stat st;
+	size_t skip;
+	ssize_t n;
+	int in, out;
+
+	in = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	if (in < 0)
+		return;
+	if (fstat(in, &st) || st.st_size <= LOG_MAX || !(buf = malloc(LOG_KEEP))) {
+		close(in);
+		return;
+	}
+	n = pread(in, buf, LOG_KEEP, st.st_size - LOG_KEEP);
+	close(in);
+	if (n > 0 && strlen(path) + 5 <= sizeof(tmp)) {
+		/* from the first whole line */
+		for (skip = 0; skip < (size_t)n && buf[skip] != '\n'; skip++)
+			;
+		skip = skip < (size_t)n ? skip + 1 : 0;
+		strcpy(tmp, path);
+		strcat(tmp, ".tmp");
+		unlink(tmp);
+		out = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW |
+			   O_CLOEXEC, 0644);
+		if (out >= 0) {
+			if (write(out, buf + skip, (size_t)n - skip) !=
+			    (ssize_t)((size_t)n - skip) || rename(tmp, path))
+				unlink(tmp);
+			close(out);
+		}
+	}
+	free(buf);
+}
+
+/* One line to stderr and to the switcher log. Nothing here may fail the
+ * program: a read-only or full X7DATA just means no line. */
+static void plog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void plog(const char *fmt, ...)
+{
+	char path[PATH_MAX_LEN], line[640], msg[480];
+	struct timespec up;
+	struct tm tm;
+	time_t t = time(NULL);
+	struct stat st;
+	va_list ap;
+	size_t d, l;
+	int fd, n;
+
+	va_start(ap, fmt);
+	vsnprintf(msg, sizeof(msg), fmt, ap);
+	va_end(ap);
+	fprintf(stderr, "x7-position: %s\n", msg);
+
+	clock_gettime(CLOCK_MONOTONIC, &up);
+	localtime_r(&t, &tm);
+	n = snprintf(line, sizeof(line),
+		     "%04d-%02d-%02d %02d:%02d:%02d up=%ld.%ld x7-position: %s\n",
+		     tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour,
+		     tm.tm_min, tm.tm_sec, (long)up.tv_sec,
+		     (long)(up.tv_nsec / 100000000), msg);
+	if (n < 0)
+		return;
+	if ((size_t)n >= sizeof(line))
+		n = (int)sizeof(line) - 1;
+	d = strlen(path_env("X7P_DATA", DATA_DEFAULT));
+	l = strlen(LOG_REL);
+	if (d + 1 + l + 1 > sizeof(path))
+		return;
+	memcpy(path, path_env("X7P_DATA", DATA_DEFAULT), d);
+	path[d] = '/';
+	memcpy(path + d + 1, LOG_REL, l + 1);
+	fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC,
+		  0644);
+	if (fd < 0 && errno == ENOENT) {
+		char dir[PATH_MAX_LEN], *slash;
+
+		strcpy(dir, path);
+		slash = strrchr(dir, '/');
+		if (slash) {
+			*slash = 0;
+			make_dir(dir);
+		}
+		fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW |
+			  O_CLOEXEC, 0644);
+	}
+	if (fd < 0)
+		return;
+	if (write(fd, line, (size_t)n) < 0) {
+		/* nothing to do */
+	}
+	if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX)
+		log_trim(path);
+	close(fd);
 }
 
 /* out = dir "/" name, or out = path suffix: -1 when it does not fit, and
@@ -324,12 +437,17 @@ static int save_boot(const char *dir, const char *key)
 
 /* --------------------------------------------------------------- picture */
 
+static int fb_errno;	/* why the last fb_row() failed */
+
 static int fb_row(int fd, size_t page, size_t pitch, int y, uint16_t *row, int n)
 {
 	size_t want = (size_t)n * 2;
 	ssize_t got = pread(fd, row, want, (off_t)(page + (size_t)y * pitch));
 
-	return got == (ssize_t)want ? 0 : -1;
+	if (got == (ssize_t)want)
+		return 0;
+	fb_errno = got < 0 ? errno : EIO;	/* a short read: past the end */
+	return -1;
 }
 
 /* The page shown and its pitch. The kernel's frame buffer says it (16 bpp,
@@ -348,15 +466,24 @@ static int fb_geometry(int fd, size_t *page, size_t *pitch)
 		return 0;
 	}
 	if (ioctl(fd, FBIOGET_VSCREENINFO, &v) ||
-	    ioctl(fd, FBIOGET_FSCREENINFO, &f))
+	    ioctl(fd, FBIOGET_FSCREENINFO, &f)) {
+		plog("screen: FBIOGET_V/FSCREENINFO failed: %s", strerror(errno));
 		return -1;
+	}
 	if (v.bits_per_pixel != 16 || v.xres < PAGE_W || v.yres < PAGE_H ||
-	    f.line_length < PAGE_W * 2)
+	    f.line_length < PAGE_W * 2) {
+		plog("screen: %ux%u at %u bpp, line %u bytes: not the 640x480 "
+		     "16-bit page it expects", v.xres, v.yres,
+		     v.bits_per_pixel, f.line_length);
 		return -1;
+	}
 	*page = (size_t)v.yoffset * f.line_length;
 	*pitch = f.line_length;
-	if (*page + (size_t)PAGE_H * *pitch > f.smem_len)
+	if (*page + (size_t)PAGE_H * *pitch > f.smem_len) {
+		plog("screen: yoffset %u + 480 rows of %u bytes pass the %u "
+		     "bytes of memory", v.yoffset, f.line_length, f.smem_len);
 		return -1;
+	}
 	return 0;
 }
 
@@ -637,43 +764,69 @@ static int last_result(const char *last)
 	return -1;
 }
 
+/* why save_state() failed, for the log */
+static char state_why[240];
+
+static int why(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static int why(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(state_why, sizeof(state_why), fmt, ap);
+	va_end(ap);
+	return -1;
+}
+
 /* Ask the emulator for slot 99 and wait for the result. RetroArch says it in
  * the info file; PCSX4All says nothing, so there the state file's change is
- * the save. 0 = saved. */
+ * the save. 0 = saved; else state_why says why. */
 static int save_state(void)
 {
 	struct emu_info before, now_info;
 	struct state_watch watch;
 	double until;
 
+	memset(&now_info, 0, sizeof(now_info));
 	if (info_read(&before))
-		return -1;
+		return why("cannot read %s (the game quit?): %s",
+			   path_env("X7P_EMU_INFO", EMU_INFO), strerror(errno));
 	/* No state= line: the emulator cannot save states for this game (a
 	 * core without serialization). Say so at once instead of asking and
 	 * waiting for an answer that never comes - the power key relies on it. */
-	if (!before.state[0] ||
-	    state_path(watch.path, sizeof(watch.path), before.state, STATE_SLOT))
-		return -1;
+	if (!before.state[0])
+		return why("%s has no state= line (emulator '%s': it cannot "
+			   "save states for this game)",
+			   path_env("X7P_EMU_INFO", EMU_INFO), before.emu);
+	if (state_path(watch.path, sizeof(watch.path), before.state, STATE_SLOT))
+		return why("the state= pattern does not fit: %.100s", before.state);
 	watch_take(&watch);
 	if (emu_send("SAVE_STATE_SLOT 99\n"))
-		return -1;
+		return why("could not send SAVE_STATE_SLOT 99 to %s: %s",
+			   path_env("X7P_EMU_CMD", EMU_CMD), strerror(errno));
 	until = now() + wait_ms() / 1000.0;
 	for (;;) {
 		int r;
 
 		if (now() >= until)
-			return -1;
+			return why("no answer in %d ms (last='%s', state file "
+				   "%s %s)", wait_ms(), now_info.last,
+				   watch.path, watch.exists ? "unchanged" :
+				   "not there");
 		usleep(100000);
 		if (info_read(&now_info))
-			return -1;	/* the game quit */
+			return why("cannot read the info file any more (the game "
+				   "quit?)");
 		if (strcmp(now_info.last, before.last)) {
 			r = last_result(now_info.last);
 			if (r >= 0)
-				return r ? 0 : -1;
+				return r ? 0 : why("the emulator says '%s'",
+						   now_info.last);
 		}
 		r = watch_changed(&watch);
 		if (r)
-			return r > 0 ? 0 : -1;
+			return r > 0 ? 0 : why("the state file %s vanished",
+					       watch.path);
 	}
 }
 
@@ -687,18 +840,24 @@ static int save(const char *profile, const char *folder, const char *entry,
 	size_t page, pitch;
 	int fd, sw, sh, dw, dh, ret;
 
+	double t0 = now();
+
 	position_key(profile, folder, entry, key);
+	plog("save %s/%s profile=%s%s", folder, entry, profile,
+	     boot ? " --boot" : "");
 	if (access(path_env("X7P_EMU_INFO", EMU_INFO), F_OK)) {
-		fprintf(stderr, "x7-position: no game is running\n");
+		plog("FAILED: no game is running (no %s)",
+		     path_env("X7P_EMU_INFO", EMU_INFO));
 		return 1;
 	}
 	fd = open(path_env("X7P_FB", FB_DEV), O_RDONLY | O_CLOEXEC);
 	if (fd < 0) {
-		fprintf(stderr, "x7-position: no screen: %s\n", strerror(errno));
+		plog("FAILED: cannot open the screen %s: %s",
+		     path_env("X7P_FB", FB_DEV), strerror(errno));
 		return 1;
 	}
 	if (fb_geometry(fd, &page, &pitch)) {
-		fprintf(stderr, "x7-position: the screen is not 640x480 16-bit\n");
+		plog("FAILED: the screen cannot be read as a 640x480 page");
 		close(fd);
 		return 1;
 	}
@@ -713,7 +872,8 @@ static int save(const char *profile, const char *folder, const char *entry,
 		return 1;
 	}
 	if (capture(fd, page, pitch, sw, sh, dw, dh, pix)) {
-		fprintf(stderr, "x7-position: could not read the screen\n");
+		plog("FAILED: could not read the screen (page at byte %zu, "
+		     "pitch %zu): %s", page, pitch, strerror(fb_errno));
 		close(fd);
 		free(pix);
 		return 1;
@@ -721,12 +881,12 @@ static int save(const char *profile, const char *folder, const char *entry,
 	close(fd);
 
 	if (save_state()) {
-		fprintf(stderr, "x7-position: the game did not save its state\n");
+		plog("FAILED: the game did not save its state: %s", state_why);
 		free(pix);
 		return 1;
 	}
 	if (positions_dir(dir, sizeof(dir), 1)) {
-		fprintf(stderr, "x7-position: no %s folder\n", POS_DIR);
+		plog("FAILED: no %s folder: %s", POS_DIR, strerror(errno));
 		free(pix);
 		return 1;
 	}
@@ -737,16 +897,19 @@ static int save(const char *profile, const char *folder, const char *entry,
 	if (ret) {
 		char path[PATH_MAX_LEN];
 
-		fprintf(stderr, "x7-position: could not write the position\n");
+		plog("FAILED: could not write the position: %s", strerror(errno));
 		/* a picture with no record helps nobody */
 		if (!path_file(path, sizeof(path), dir, key, ".x7th"))
 			unlink(path);
 		return 1;
 	}
 	if (boot && save_boot(dir, key)) {
-		fprintf(stderr, "x7-position: could not write boot-resume\n");
+		plog("FAILED: could not write boot-resume: %s", strerror(errno));
 		return 1;
 	}
+	plog("saved: picture %dx%d (frame %dx%d%s), state in %.0f ms",
+	     dw, dh, sw, sh, sw == PAGE_W && sh == PAGE_H ? ", no scaler" :
+	     ", scaler on", (now() - t0) * 1000.0);
 	return 0;
 }
 
