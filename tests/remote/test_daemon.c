@@ -1139,7 +1139,12 @@ static void test_protocol(void)
 
 	/* SHOT: the JSON then one full-frame block */
 	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"SHOT\",\"raw\":false}");
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 5000);
+	/* 15 s: a full frame under ASan on a loaded CI runner took more than
+	 * the 5 s this waited before (a FAIL, then -1 read as a huge length
+	 * by the checks below: a heap overflow in the test itself) */
+	n = drecv_msg(fd, &tag, buf, 2 << 20, 15000);
+	if (n < 0)
+		n = 0;		/* the checks below fail, without reading past */
 	{
 		const char *body = (const char *)buf;
 		struct fblock fb;
@@ -1164,7 +1169,7 @@ static void test_protocol(void)
 			memcpy(jbuf, buf, jn);
 			jbuf[jn] = 0;
 			memset(&fb, 0, sizeof(fb));
-			n = drecv_msg(fd, &tag, buf, 2 << 20, 5000);
+			n = drecv_msg(fd, &tag, buf, 2 << 20, 15000);
 			check(n > 0 && tag == 'F' &&
 			      parse_block(buf, (size_t)n, &fb),
 			      "SHOT: one full-frame block follows");
