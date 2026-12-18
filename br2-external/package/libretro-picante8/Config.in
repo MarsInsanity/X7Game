@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LIBRETRO_PICANTE8
+	bool "libretro-picante8"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Picante8 libretro core: PICO-8 carts (.p8 and .p8.png). A fork
+	  of Retro8 by MustardOS with the newer PICO-8 syntax, sound and
+	  API.
+
+	  https://github.com/MustardOS/picante8

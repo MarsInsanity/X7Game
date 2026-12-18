@@ -403,14 +403,21 @@ static int move(int k, int n, int *sel, int *top)
 
 /* ------------------------------------------------------------- the files */
 
-/* the system folder whose .md files are roms (picodrive runs them):
- * everywhere else .md is Markdown, a read-me and never a game */
+/* What a system folder lists that others hide (games.c's the same):
+ * ROMS_MD its .md files are roms (picodrive runs them), everywhere else
+ * .md is Markdown, a read-me and never a game; ROMS_P8 its .p8.png files
+ * are PICO-8 carts, everywhere else a .png is a picture */
+#define ROMS_MD		1
+#define ROMS_P8		2
+
 static int md_roms(const char *folder)
 {
-	return !strcmp(folder, "megadrive") || !strcmp(folder, "pico");
+	if (!strcmp(folder, "megadrive") || !strcmp(folder, "pico"))
+		return ROMS_MD;
+	return !strcmp(folder, "pico8") ? ROMS_P8 : 0;
 }
 
-/* md: the folder is the Mega Drive one (md_roms()) */
+/* md: what the folder lists that others hide (md_roms()) */
 static int hidden(const char *name, int md)
 {
 	static const char *const skip[] = {
@@ -419,16 +426,19 @@ static int hidden(const char *name, int md)
 		"db", "lpl", NULL,
 	};
 	const char *dot = strrchr(name, '.');
+	size_t n = strlen(name);
 	int i;
 
 	if (name[0] == '.')
 		return 1;
 	if (!dot)
 		return 0;
+	if ((md & ROMS_P8) && n > 7 && !strcasecmp(name + n - 7, ".p8.png"))
+		return 0;
 	for (i = 0; skip[i]; i++)
 		if (!strcasecmp(dot + 1, skip[i]))
 			return 1;
-	return !md && !strcasecmp(dot + 1, "md");
+	return !(md & ROMS_MD) && !strcasecmp(dot + 1, "md");
 }
 
 static int by_name(const void *a, const void *b)

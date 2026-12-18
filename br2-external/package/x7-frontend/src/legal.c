@@ -99,6 +99,8 @@ static const struct para licenses[] = {
 	{ P_BULLET, "Caprice32: GPL-2.0-or-later; the Amstrad CPC ROMs it "
 		    "builds in are (C) Amstrad, which allows their "
 		    "distribution with emulators" },
+	{ P_BULLET, "Picante8 (a fork of Retro8 by Jack): GPL-3.0; Lua MIT; "
+		    "Eris MIT" },
 	{ P_BULLET, "FB Alpha 2012 CPS-1, CPS-2, Neo Geo: FB Alpha licence "
 		    "(n-c), MAME licence (n-c); zlib and minizip Zlib; Neo "
 		    "Geo also LZMA SDK public domain, un7z BSD-3-Clause" },

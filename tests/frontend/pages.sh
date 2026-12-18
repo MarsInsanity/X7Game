@@ -150,7 +150,7 @@ fi
 if [ -f "$PGDIR/ports.sh" ]; then
 	. "$PGDIR/ports.sh"
 fi
-# the 37 systems of systems.txt (also runs alone)
+# every system of systems.txt (also runs alone)
 if [ -f "$PGDIR/systems12.sh" ]; then
 	. "$PGDIR/systems12.sh"
 fi

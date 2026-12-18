@@ -258,6 +258,7 @@ are under **GPL-2.0**, like the Linux kernel. X7 Game builds on:
   | blueMSX | [libretro/blueMSX-libretro](https://github.com/libretro/blueMSX-libretro) | blueMSX licence (zlib-style); its openMSX-derived parts GPL-2.0-or-later; the [C-BIOS](http://cbios.sourceforge.net/) MSX, MSX2 and MSX2+ BIOS ROMs installed with it BSD-2-Clause (only these; none of the repository's other machine ROMs) |
   | Fuse | [libretro/fuse-libretro](https://github.com/libretro/fuse-libretro) | GPL-3.0-or-later (the libretro port), Fuse and libspectrum GPL-2.0-or-later, zlib Zlib, bzip2 bzip2 licence; the ZX Spectrum ROMs it builds in are © Amstrad, which allows their distribution with emulators |
   | Caprice32 | [libretro/libretro-cap32](https://github.com/libretro/libretro-cap32) | GPL-2.0-or-later; the Amstrad CPC ROMs it builds in are © Amstrad, which allows their distribution with emulators |
+  | Picante8 | [MustardOS/picante8](https://github.com/MustardOS/picante8), a fork of [Retro8](https://github.com/libretro/retro8) by Jack (jakz) | GPL-3.0; Lua MIT; Eris (save states) MIT |
 
 - **[PCSX4All](https://github.com/gameblabla/pcsx4all_rs97_rg350)**,
   gameblabla's RG350 fork (from PCSX / PCSX-df / PCSX-R, with work by

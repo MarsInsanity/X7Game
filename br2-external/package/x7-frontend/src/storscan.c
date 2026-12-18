@@ -484,6 +484,10 @@ static void display_name(char *dst, size_t n, const char *name)
 
 	stem_of(buf, sizeof(buf), name);
 	len = strlen(buf);
+	/* a PICO-8 cart picture: both extensions off (games.c) */
+	if (len > 3 && !strcasecmp(name + len, ".png") &&
+	    !strcasecmp(buf + len - 3, ".p8"))
+		buf[len -= 3] = 0;
 	while (changed) {
 		changed = 0;
 		while (len && buf[len - 1] == ' ')
@@ -1667,7 +1671,10 @@ static void system_entry(struct storscan *s, const char *rel,
 		pending_add(s, name, bytes);
 		return;
 	}
-	if (not_a_game(name)) {
+	/* a PICO-8 cart is a picture in its folder (games.c's md_roms()) */
+	if (not_a_game(name) &&
+	    !(!strcmp(s->cur_sys, "pico8") && strlen(name) > 7 &&
+	      !strcasecmp(name + strlen(name) - 7, ".p8.png"))) {
 		game_add(s, -1, bytes);
 		return;
 	}

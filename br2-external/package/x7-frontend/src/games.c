@@ -189,15 +189,32 @@ static int emu_installed(const char *emu)
 
 static int save_like(const char *name);
 
-/* the system folders whose .md files are roms (picodrive runs them; Sega
- * Pico games are .md too): everywhere else .md is Markdown, a read-me and
- * never a game. (.bin and .gen are no skipped extension: listed as is) */
+/* What a system folder lists that others hide (x7-browser.c's the same):
+ * ROMS_MD its .md files are roms (picodrive runs them; Sega Pico games are
+ * .md too), everywhere else .md is Markdown, a read-me and never a game;
+ * ROMS_P8 its .p8.png files are PICO-8 carts (the cart is a picture with
+ * the game in it), everywhere else a .png is a picture. (.bin and .gen are
+ * no skipped extension: listed as is) */
+#define ROMS_MD		1
+#define ROMS_P8		2
+
 static int md_roms(const char *folder)
 {
-	return !strcmp(folder, "megadrive") || !strcmp(folder, "pico");
+	if (!strcmp(folder, "megadrive") || !strcmp(folder, "pico"))
+		return ROMS_MD;
+	return !strcmp(folder, "pico8") ? ROMS_P8 : 0;
 }
 
-/* x7-browser's hidden(); md: the folder is the Mega Drive one (md_roms()) */
+/* a PICO-8 cart stored as a picture: name.p8.png */
+static int p8_png(const char *name)
+{
+	size_t n = strlen(name);
+
+	return n > 7 && !strcasecmp(name + n - 7, ".p8.png");
+}
+
+/* x7-browser's hidden(); md: what the folder lists that others hide
+ * (md_roms()) */
 static int hidden(const char *name, int md)
 {
 	static const char *const skip[] = {
@@ -214,10 +231,12 @@ static int hidden(const char *name, int md)
 		return 1;
 	if (!dot)
 		return 0;
+	if ((md & ROMS_P8) && p8_png(name))
+		return 0;
 	for (i = 0; skip[i]; i++)
 		if (!strcasecmp(dot + 1, skip[i]))
 			return 1;
-	if (!md && !strcasecmp(dot + 1, "md"))
+	if (!(md & ROMS_MD) && !strcasecmp(dot + 1, "md"))
 		return 1;
 	/* every save state slot, .state10 and up too: a save is never a
 	 * game, and Delete keeps exactly what is hidden this way */
@@ -416,7 +435,10 @@ static void display_name(char *dst, size_t n, const char *file)
 	int changed = 1;
 
 	snprintf(buf, sizeof(buf), "%s", file);
-	if ((dot = strrchr(buf, '.')) && dot != buf)
+	/* a PICO-8 cart picture: both extensions go (celeste.p8.png) */
+	if (p8_png(buf) && strlen(buf) > 7)
+		buf[strlen(buf) - 7] = 0;
+	else if ((dot = strrchr(buf, '.')) && dot != buf)
 		*dot = 0;
 	len = strlen(buf);
 	while (changed) {
@@ -1763,7 +1785,7 @@ enum { F_EMPTY, F_GAME, F_CAT };
 
 struct sctx {
 	const char *base;	/* the system's folder */
-	int md;			/* the Mega Drive folder (hidden()) */
+	int md;			/* what the folder lists (md_roms()) */
 	int collect;		/* build the games (else only count them) */
 	struct ggame *g;
 	int n, cap;
@@ -2454,6 +2476,15 @@ static int scan_games(const char *base, const char *folder,
 			return 0;
 		}
 	}
+#ifdef X7_HEADLESS
+	/* the test build names a short list's games as they are shown */
+	if (ng <= 8) {
+		fprintf(stderr, "x7fe: list %s:", folder);
+		for (int k = 0; k < ng; k++)
+			fprintf(stderr, " [%s]", g[k].name);
+		fprintf(stderr, "\n");
+	}
+#endif
 	if (tree) {
 		int games = ng;
 
