@@ -1,4 +1,4 @@
-![X7 Game: intelligent game OS for the R36SX](docs/images/x7game-banner.png)
+[![X7 Game: intelligent game OS, now for the R36SX v2.6, V2.7 and V3.0. Download](docs/images/x7game-banner.png)](https://github.com/MarsInsanity/X7Game/releases/latest)
 
 # X7 Game
 
