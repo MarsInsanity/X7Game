@@ -1365,20 +1365,25 @@ pcsx4all)
 	# categories of one name ("Favorites", "Sonic") or a game's folder of
 	# the name of a system's would share them, slot 99 (Resume, the
 	# Switcher) included. A game at the top of its system's folder keeps
-	# today's saves/<system>/. Last in APPEND, so it wins over the profile.
+	# today's saves/<system>/. Last in APPEND, so it wins over the profile
+	# and over retroarch-fixed.cfg, which turns the sorting back on for
+	# every other game: RetroArch writes what was in force back into
+	# retroarch.cfg when it quits, and this file's "false" must not stay
+	# there.
 	rm -f /run/x7-nested.cfg
+	nest_dir=
 	case "$rom" in
 	/share/roms/?*/?*/?*)
 		nest_rel=${rom#/share/roms/}
 		nest_sys=${nest_rel%%/*}
 		nest_rel=${nest_rel#*/}
 		nest_dir=${nest_rel%/*}
-		case "/$nest_rel/" in
-		*//*|*/./*|*/../*|*\"*) nest_dir= ;;
+		# a plain path only: no empty, "." or ".." part, no quote, no
+		# control character (a newline would write a line of its own
+		# into the config)
+		case "/$nest_sys/$nest_rel/" in
+		*//*|*/./*|*/../*|*\"*|*[[:cntrl:]]*) nest_dir= ;;
 		esac
-		;;
-	*)
-		nest_dir=
 		;;
 	esac
 	if test -n "$nest_dir"; then
@@ -1386,23 +1391,44 @@ pcsx4all)
 		test -n "$profile" && nest_root=$PROFILE_SAVES
 		nest_new=$nest_root/.folders/$nest_sys/$nest_dir
 		if ! mkdir -p "$nest_new" 2>> "$LOG"; then
-			echo "X7 Game: cannot create $nest_new: not starting with the other games' saves" >> "$LOG"
-			exit 3
+			# a card that is read-only or full: the game starts as
+			# before (saves/<folder>/<game>.*; on such a card
+			# nothing new is saved anyway), no other game's saves
+			# are touched by the move
+			echo "X7 Game: cannot create $nest_new: starting with the saves of the folder's name" >> "$LOG"
+			nest_dir=
 		fi
+	fi
+	if test -n "$nest_dir"; then
 		# the saves a game's folder had when it sat at the top of its
 		# system's folder (saves/<folder's name>/<game>.*, also the
-		# multi-disc folder of a game): copied, never moved, the
-		# ones already here are kept
-		nest_par=${nest_dir##*/}
-		nest_base=${rom##*/}
-		nest_base=${nest_base%.*}
-		if test -d "$nest_root/$nest_par"; then
-			for nest_f in "$nest_root/$nest_par/$nest_base".*; do
-				test -f "$nest_f" || continue
-				test -e "$nest_new/${nest_f##*/}" ||
-					cp "$nest_f" "$nest_new/" 2>> "$LOG"
-			done
-		fi
+		# multi-disc folder of a game): copied, never moved, once for each game (a
+		# marker in the new folder; saves deleted since do not come
+		# back), only for a folder that was at the top (no unrelated
+		# folder's saves are borrowed), each file under a temporary
+		# name first, the ones already here kept
+		case "$nest_dir" in
+		*/*) ;;
+		*)
+			nest_base=${rom##*/}
+			nest_base=${nest_base%.*}
+			if ! test -e "$nest_new/.x7-copied.$nest_base" &&
+			   test -d "$nest_root/$nest_dir"; then
+				for nest_f in "$nest_root/$nest_dir/$nest_base".*; do
+					test -f "$nest_f" || continue
+					test -e "$nest_new/${nest_f##*/}" && continue
+					nest_t=$nest_new/.x7-copy.$$
+					if cp "$nest_f" "$nest_t" 2>> "$LOG" &&
+					   mv "$nest_t" "$nest_new/${nest_f##*/}" 2>> "$LOG"; then
+						:
+					else
+						rm -f "$nest_t"
+					fi
+				done
+			fi
+			: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
+			;;
+		esac
 		if ! {
 			echo "# X7 Game: a game in a sub-folder, made by x7-launch"
 			echo 'sort_savefiles_by_content_enable = "false"'

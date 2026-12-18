@@ -553,29 +553,34 @@ echo "== SF8: a tree from before the sub-folders (the old folder keys) =="
 # and is a category now. What the owner kept under its old key (settings,
 # the gamelist's name, the label picture, a position, the parent's block)
 # goes on working for the file the old scan started, and for that file only
-U=$SFR/upgrade
-sf_tree "$U"
-sed -i -E 's/^psx[[:space:]].*$/psx  pcsx4all,gpsp  PlayStation/' \
-	"$U/usr/share/x7game/systems.txt"
-for d in 1 2; do
-	sf_put "$U" "Old/Disc $d.cue" "FILE \"Disc $d.bin\" BINARY
+sf_old_tree() {	# sf_old_tree <root>: the upgraded tree (a second emulator for psx)
+	local U=$1 d
+	sf_tree "$U"
+	sed -i -E 's/^psx[[:space:]].*$/psx  pcsx4all,gpsp  PlayStation/' \
+		"$U/usr/share/x7game/systems.txt"
+	for d in 1 2; do
+		sf_put "$U" "Old/Disc $d.cue" "FILE \"Disc $d.bin\" BINARY
 "
-	sf_put "$U" "Old/Disc $d.bin"
-done
-sf_put "$U" 'Other.sfc'
-sf_put "$U" 'Cat/y.sfc'
-sf_put "$U" 'Cat/Sub/x.sfc'
-cat >"$U/share/roms/psx/gamelist.xml" <<'XML'
+		sf_put "$U" "Old/Disc $d.bin"
+	done
+	sf_put "$U" 'Other.sfc'
+	sf_put "$U" 'Cat/y.sfc'
+	sf_put "$U" 'Cat/Sub/x.sfc'
+	cat >"$U/share/roms/psx/gamelist.xml" <<'XML'
 <?xml version="1.0"?>
 <gameList>
   <game><path>./Old</path><name>Alpha Old</name></game>
 </gameList>
 XML
-printf '%s\n' "psx${G_TAB}Old${G_TAB}emulator${G_TAB}gpsp" \
-	>"$U/share/system/frontend-games.cfg"
-sf_art "$U" 'Old' $RED	# the label picture of the folder-game
-mkdir -p "$U/share/system/positions"
-SF_OLDPOS=$(sf_pos "$U" psx 'Old' 1700000000)
+	printf '%s\n' "psx${G_TAB}Old${G_TAB}emulator${G_TAB}gpsp" \
+		"psx${G_TAB}Old${G_TAB}color${G_TAB}red" \
+		>"$U/share/system/frontend-games.cfg"
+	sf_art "$U" 'Old' $RED	# the label picture of the folder-game
+	mkdir -p "$U/share/system/positions"
+	SF_OLDPOS=$(sf_pos "$U" psx 'Old' 1700000000)
+}
+U=$SFR/upgrade
+sf_old_tree "$U"
 sf_run sf8a "$U" 'w200,A,w1024,R,A,w1024,q' \
 	X7FE_FAKE_GAME='exit 0'
 SFL=$LOG/sf8a.err
@@ -741,6 +746,105 @@ for f in 1 2 3 4 5; do
 	ck "SF8 five folders in view: F$f's preview loaded once, no thrash" \
 	   test "$(grep -c "^x7fe: folder preview \"F$f\": 3 games" "$LOG/sf8o.err")" -eq 1
 done
+
+# --------------------------------------------------------------- SF9
+echo "== SF9: the old key, to the end =="
+# "System default" on the disc the old key belongs to takes the old line
+# with it (or the old choice would come back as the disc's own)
+D9=$SFR/upgrade-default
+sf_old_tree "$D9"
+sf_run sf9a "$D9" 'w200,A,w1024,R,A,w300,X,w300,R,w400,q'
+ck "SF9 the options panel of that disc has an Emulator row" \
+   grep -q '^x7fe: options: \[Emulator' "$LOG/sf9a.err"
+ck "SF9 System default removes the old key's emulator line" \
+   bash -c '! grep -q "^psx	Old	emulator" "$0"' "$D9/share/system/frontend-games.cfg"
+ck "SF9 and the old key's other settings stay (the colour)" \
+   grep -q "^psx${G_TAB}Old${G_TAB}color${G_TAB}red" "$D9/share/system/frontend-games.cfg"
+sf_run sf9b "$D9" 'w200,A,w1024,R,A,w300,A,w3000,w3000,q' X7FE_FAKE_GAME='exit 0'
+ck "SF9 the disc now starts in the system's emulator" \
+   grep -q 'launching .*/share/roms/psx/Old/Disc 1.cue on pcsx4all' "$LOG/sf9b.err"
+
+# the heir deleted: disc 2 is the folder's one game then, under that very
+# key, and must inherit nothing that was kept for the folder
+E9=$SFR/upgrade-heir
+sf_old_tree "$E9"
+sf_run sf9c "$E9" 'w200,A,w1024,R,A,w300,X,w300,q'
+sed -n 's/^x7fe: options: //p' "$LOG/sf9c.err" | head -1 >"$SFLOG/sf9-rows.txt"
+ck "SF9 the options panel lists a Delete row" grep -q 'Delete' "$SFLOG/sf9-rows.txt"
+SF9_DOWNS=$(python3 -B - "$SFLOG/sf9-rows.txt" <<'PY'
+import re, sys
+rows = re.findall(r"\[([^\]]*)\]", open(sys.argv[1]).read())
+i = next((k for k, r in enumerate(rows) if r.startswith("Delete")), 0)
+print("D," * i, end="")
+PY
+)
+sf_run sf9d "$E9" "w200,A,w1024,R,A,w300,X,w300,${SF9_DOWNS}A,w300,R,A,w1200,q"
+ck "SF9 the heir's files are gone" \
+   test ! -e "$E9/share/roms/psx/Old/Disc 1.cue" -a \
+	! -e "$E9/share/roms/psx/Old/Disc 1.bin"
+ck "SF9 disc 2 stayed" test -s "$E9/share/roms/psx/Old/Disc 2.cue"
+ck "SF9 the old key's settings went with the heir" \
+   bash -c '! grep -q "^psx	Old	" "$0"' "$E9/share/system/frontend-games.cfg"
+ck "SF9 the old key's position went" \
+   test ! -e "$E9/share/system/positions/$SF_OLDPOS.pos"
+ck "SF9 the old key's gamelist name went" \
+   bash -c '! grep -q "Alpha Old" "$0"' "$E9/share/roms/psx/gamelist.xml"
+ck "SF9 the old key's label picture went" \
+   test ! -e "$E9/share/roms/psx/media/x7/Old.x7l"
+sf_run sf9e "$E9" 'w200,A,w1024,R,A,w3000,w3000,q' X7FE_FAKE_GAME='exit 0'
+ck "SF9 disc 2 starts in the system's emulator, not the old gpsp" \
+   grep -q 'launching .*/share/roms/psx/Old/Disc 2.cue on pcsx4all' "$LOG/sf9e.err"
+sf_run sf9f "$E9" 'w200,A,w1024,q'
+SFL=$LOG/sf9f.err
+ck_view "SF9 the folder is one game again, with its own name (not the old gamelist's)" \
+	1 'open psx "" sel=1: [Cat/] [Old] [Other]'
+
+# A folder entry the parent made (the old key of a folder that was one game)
+# covers the discs of the category it is now: the Security page of the system
+# lists it as a row of its own ("Old (all games)"), X removes it, and a disc
+# switched on takes it apart (each other disc keeps an entry of its own) -
+# in block mode, and in allow mode with a hidden folder
+echo "-- the Security page's games of a system: a folder entry that covers games"
+SF9_DN="D,w150,D,w150,D,w150,D,w150,D,w150,D,w150,D,w150,"
+SF9_SYS="w300,R1,w600,R1,w800,${SF9_DN}A,w800,${SF9_DN}A,w800,A,w800"
+sf_sec_tree() {	# sf_sec_tree <root> <security lines...>: the upgraded tree, child mode off
+	local root=$1
+	shift
+	sf_old_tree "$root"
+	mkdir -p "$root/sec"
+	sf_sec "$root/sec" "$@"
+	sed -i 's/^child=1/child=0/' "$root/sec/security"
+}
+sf_lastrows() { grep '^x7fe: secgames ' "$1" | tail -1; }
+S9=$SFR/secb
+sf_sec_tree "$S9" mode=block block_game=psx/Old
+sf_run sf9g "$S9" "$SF9_SYS,q" X7FE_SEC_DIR="$S9/sec"
+ck "SF9 block: the folder's entry is a row of its own, the discs show as off" \
+   bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue off] [Old/Disc 2.cue off] [Other.sfc on] [Cat/Sub on] [Cat/y.sfc on] [*Old]"' "$LOG/sf9g.err"
+# A on the first disc: the folder's entry is replaced by one for the other disc
+sf_run sf9h "$S9" "$SF9_SYS,A,w600,q" X7FE_SEC_DIR="$S9/sec"
+ck "SF9 block: a disc switched on: it shows, the other disc is still blocked, no folder row" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]" && ! echo "$sf" | grep -qF "[*Old]"' "$LOG/sf9h.err"
+ck "SF9 block: the file holds the other disc's entry, not the folder's, not this disc's" \
+   bash -c 'grep -qx "block_game=psx/Old/Disc 2.cue" "$0" && ! grep -qx "block_game=psx/Old" "$0" && ! grep -qx "block_game=psx/Old/Disc 1.cue" "$0"' "$S9/sec/security"
+# X on the folder's row: removed, the discs show again
+sf_sec_tree "$S9" mode=block block_game=psx/Old
+sf_run sf9i "$S9" "$SF9_SYS,${SF9_DN%D,w150,D,w150,},X,w500,R,w150,A,w600,q" X7FE_SEC_DIR="$S9/sec"
+ck "SF9 block: X on the folder's row and Remove: its entry is gone from the file" \
+   bash -c '! grep -q "^block_game=" "$0"' "$S9/sec/security"
+ck "SF9 block: and both discs show" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue on]" && ! echo "$sf" | grep -qF "[*Old]"' "$LOG/sf9i.err"
+# allow mode: the system is allowed, the folder hidden by an entry
+S9A=$SFR/seca
+sf_sec_tree "$S9A" mode=allow allow_sys=psx allow_hide_game=psx/Old
+sf_run sf9j "$S9A" "$SF9_SYS,q" X7FE_SEC_DIR="$S9A/sec"
+ck "SF9 allow: a hidden folder's entry is a row of its own too" \
+   bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue off] [Old/Disc 2.cue off]" && grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[*Old]"' "$LOG/sf9j.err"
+sf_run sf9k "$S9A" "$SF9_SYS,A,w600,q" X7FE_SEC_DIR="$S9A/sec"
+ck "SF9 allow: a disc switched on shows, the other stays hidden, the folder row is gone" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]" && ! echo "$sf" | grep -qF "[*Old]"' "$LOG/sf9k.err"
+ck "SF9 allow: the file hides the other disc, not the folder" \
+   bash -c 'grep -qx "allow_hide_game=psx/Old/Disc 2.cue" "$0" && ! grep -qx "allow_hide_game=psx/Old" "$0"' "$S9A/sec/security"
 
 # --------------------------------------------------------------- SF4
 echo "== SF4: keys =="

@@ -487,6 +487,30 @@ cat > "$T/bin/stub-retroarch" <<EOF
 for a in "\$@"; do printf '%s\n' "\$a"; done > "$T/ra-args"
 cp "$T/run/x7-profile.cfg" "$T/ra-profile" 2>/dev/null
 cp "$T/run/x7-nested.cfg" "$T/ra-nested" 2>/dev/null
+# what RetroArch would hold for the two sort keys: --config, then each
+# --appendconfig file in order, the last one to name a key winning
+# (config_append_file); and, with config_save_on_exit on, it writes what is
+# in force back into that --config file when it quits
+cfg=; app=; nx=
+for a in "\$@"; do
+	case "\$nx" in c) cfg=\$a ;; p) app=\$a ;; esac
+	nx=
+	case "\$a" in --config) nx=c ;; --appendconfig) nx=p ;; esac
+done
+eff() {
+	v=
+	for f in "\$cfg" \$(printf %s "\$app" | tr "|" " "); do
+		l=\$(grep "^\$1 = " "\$f" 2>/dev/null | tail -n 1)
+		if test -n "\$l"; then v=\$l; fi
+	done
+	printf "%s\n" "\$v"
+}
+{ eff sort_savefiles_by_content_enable; eff sort_savestates_by_content_enable; } > "$T/ra-sort"
+if [ "\$(eff config_save_on_exit)" = "config_save_on_exit = \"true\"" ] && [ -f "\$cfg" ]; then
+	grep -v "^sort_sav" "\$cfg" > "\$cfg.new"
+	cat "$T/ra-sort" >> "\$cfg.new"
+	mv "\$cfg.new" "\$cfg"
+fi
 exit 0
 EOF
 cat > "$T/bin/stub-pcsx4all" <<EOF
@@ -1222,6 +1246,9 @@ launch_rom snes9x "$T/share/roms/snes/MGS/Game.cue" X7_SAVE_PROFILE=kid
 	{ cat "$T/ra-nested" 2>/dev/null; bad "nested game saves, child profile (rc $lrc)"; }
 mkdir -p "$T/share/saves-kid/MGS"
 printf 'kidold' > "$T/share/saves-kid/MGS/Game.srm"
+# (the start above was the first one of this game, and its marker is there:
+# this is a first start again)
+rm -f "$T/share/saves-kid/.folders/snes/MGS/.x7-copied.Game"
 launch_rom snes9x "$T/share/roms/snes/MGS/Game.cue" X7_SAVE_PROFILE=kid
 [ "$lrc" = 0 ] &&
 	[ "$(cat "$T/share/saves-kid/.folders/snes/MGS/Game.srm")" = kidold ] &&
@@ -1242,6 +1269,98 @@ launch_rom snes9x "$T/share/roms/snes/x/../x/y.sfc"
 [ "$lrc" = 0 ] && [ ! -e "$T/ra-nested" ] && [ ! -d "$NSV/.folders/snes/x" ] &&
 	ok "a path with .. : no nested folder" ||
 	bad "a path with .. was taken (rc $lrc)"
+# a "." system part, and a control character (a newline would write a line
+# of its own into the config): no nested folder either
+mkdir -p "$T/share/roms/snes/x"
+launch_rom snes9x "$T/share/roms/./snes/x/y.sfc"
+[ "$lrc" = 0 ] && [ ! -e "$T/ra-nested" ] &&
+	[ ! -e "$NSV/.folders/snes/x" ] &&
+	ok "a path with a . part: no nested folder" ||
+	bad "a path with a . part was taken (rc $lrc)"
+NLD="$T/share/roms/snes/Nl
+Inj"
+mkdir -p "$NLD"
+: > "$NLD/g.sfc"
+launch_rom snes9x "$NLD/g.sfc"
+[ "$lrc" = 0 ] && [ ! -e "$T/ra-nested" ] && [ ! -e "$T/run/x7-nested.cfg" ] &&
+	ok "a newline in the path: no nested config (no line injected)" ||
+	bad "a newline in the path was taken (rc $lrc)"
+rm -rf "$NLD"
+# RetroArch writes the config in force back when it quits (config_save_on_exit):
+# the "false" a nested game ran with must not stay in retroarch.cfg and send
+# every other game's saves to saves/<game>.* (retroarch-fixed.cfg says "true"
+# again, in the first file appended; the later nested one wins for its game)
+launch_rom snes9x "$T/share/roms/snes/Favorites/Sonic.sfc"
+RC=$T/share/system/retroarch/retroarch.cfg
+[ "$lrc" = 0 ] && [ "$(cat "$T/ra-sort")" = 'sort_savefiles_by_content_enable = "false"
+sort_savestates_by_content_enable = "false"' ] &&
+	grep -qx 'sort_savefiles_by_content_enable = "false"' "$RC" &&
+	ok "a nested game runs with sorting off, and RetroArch's quit wrote that into retroarch.cfg" ||
+	{ cat "$T/ra-sort"; grep sort_ "$RC"; bad "nested game: sort keys (rc $lrc)"; }
+launch_rom snes9x "$T/share/roms/snes/game.sfc"
+[ "$lrc" = 0 ] && [ "$(cat "$T/ra-sort")" = 'sort_savefiles_by_content_enable = "true"
+sort_savestates_by_content_enable = "true"' ] &&
+	[ ! -e "$T/ra-nested" ] &&
+	ok "the next top-level game still sorts by content, whatever the file kept" ||
+	{ cat "$T/ra-sort"; grep sort_ "$RC"; bad "top-level game after a nested one: sort keys (rc $lrc)"; }
+launch_rom snes9x "$T/share/roms/snes/Favorites/Sonic.sfc"
+[ "$lrc" = 0 ] && grep -q '^sort_savefiles_by_content_enable = "false"' "$T/ra-sort" &&
+	ok "and a nested game after that has it off again" ||
+	bad "nested game after a top-level one: sort keys (rc $lrc)"
+# the old saves are copied once: files deleted since (in Storage) stay gone,
+# and the marker is no save of the game's
+mkdir -p "$T/share/roms/snes/Once" "$NSV/Once"
+: > "$T/share/roms/snes/Once/Game.sfc"
+printf 'o1' > "$NSV/Once/Game.srm"
+printf 'o2' > "$NSV/Once/Game.state"
+launch_rom snes9x "$T/share/roms/snes/Once/Game.sfc"
+[ "$lrc" = 0 ] && [ "$(cat "$NSV/.folders/snes/Once/Game.srm")" = o1 ] &&
+	[ -e "$NSV/.folders/snes/Once/.x7-copied.Game" ] &&
+	[ -z "$(ls -A "$NSV/.folders/snes/Once" | grep '^\.x7-copy\.')" ] &&
+	ok "the old saves are copied, a marker says so, no temporary file is left" ||
+	{ ls -la "$NSV/.folders/snes/Once"; bad "copy once: first launch (rc $lrc)"; }
+rm -f "$NSV/.folders/snes/Once/Game.srm" "$NSV/.folders/snes/Once/Game.state"
+launch_rom snes9x "$T/share/roms/snes/Once/Game.sfc"
+[ "$lrc" = 0 ] && [ ! -e "$NSV/.folders/snes/Once/Game.srm" ] &&
+	[ ! -e "$NSV/.folders/snes/Once/Game.state" ] &&
+	ok "saves deleted in Storage do not come back from the old folder" ||
+	bad "the deleted saves came back (rc $lrc)"
+# only a folder that sat at the top of the system's folder lends its saves:
+# Cat2/Sub2/Game must not take saves/Sub2/Game.* (another folder's)
+mkdir -p "$T/share/roms/snes/Cat2/Sub2" "$NSV/Sub2"
+: > "$T/share/roms/snes/Cat2/Sub2/Game.sfc"
+printf 'mine?' > "$NSV/Sub2/Game.srm"
+launch_rom snes9x "$T/share/roms/snes/Cat2/Sub2/Game.sfc"
+[ "$lrc" = 0 ] && has_nested "$NSV/.folders/snes/Cat2/Sub2" &&
+	[ ! -e "$NSV/.folders/snes/Cat2/Sub2/Game.srm" ] &&
+	[ -f "$NSV/Sub2/Game.srm" ] &&
+	ok "a folder two down borrows no top-level folder's saves" ||
+	bad "an unrelated folder's saves were copied (rc $lrc)"
+if [ "$(id -u)" != 0 ]; then
+	# a read-only or full card: the game starts as before (the folder's
+	# name's saves), it is not refused
+	mkdir -p "$T/share/roms/snes/Ro" "$NSV/.folders/snes"
+	: > "$T/share/roms/snes/Ro/g.sfc"
+	chmod 555 "$NSV/.folders/snes"
+	launch_rom snes9x "$T/share/roms/snes/Ro/g.sfc"
+	chmod 755 "$NSV/.folders/snes"
+	[ "$lrc" = 0 ] && [ ! -e "$T/ra-nested" ] && [ -f "$T/ra-args" ] &&
+		grep -q 'cannot create .*/\.folders/snes/Ro' "$LOGF" &&
+		ok "the folder cannot be made: the game starts without it, the log says why" ||
+		{ cat "$T/out"; bad "unwritable saves folder (rc $lrc)"; }
+	# a copy that fails leaves no temporary file
+	mkdir -p "$T/share/roms/snes/Bad" "$NSV/Bad"
+	: > "$T/share/roms/snes/Bad/G.sfc"
+	printf 'x' > "$NSV/Bad/G.srm"
+	chmod 000 "$NSV/Bad/G.srm"
+	launch_rom snes9x "$T/share/roms/snes/Bad/G.sfc"
+	chmod 600 "$NSV/Bad/G.srm"
+	[ "$lrc" = 0 ] && has_nested "$NSV/.folders/snes/Bad" &&
+		[ ! -e "$NSV/.folders/snes/Bad/G.srm" ] &&
+		[ -z "$(ls -A "$NSV/.folders/snes/Bad" | grep '^\.x7-copy\.')" ] &&
+		ok "a save that cannot be read: not copied, no temporary file, the game starts" ||
+		{ ls -la "$NSV/.folders/snes/Bad"; bad "failed copy (rc $lrc)"; }
+fi
 rm -f "$T/boot/x7game/security"
 port_dry_runs
 }

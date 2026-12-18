@@ -29,6 +29,7 @@
 #include "i18n.h"
 #include "labels.h"
 #include "ports.h"
+#include "positions.h"
 #include "security.h"
 #include "settings.h"
 #include "toast.h"
@@ -1054,7 +1055,7 @@ int games_reveal(int i, const char *file)
 	return -1;
 }
 
-int games_find(int i, const char *key)
+int games_find_exact(int i, const char *key)
 {
 	size_t kl;
 	int si, n, a;
@@ -1070,6 +1071,21 @@ int games_find(int i, const char *key)
 		if (!g->dir && key_len(g, rel) == kl && !memcmp(rel, key, kl))
 			return reveal_at(si, a);
 	}
+	return -1;
+}
+
+int games_find(int i, const char *key)
+{
+	size_t kl;
+	int si, n, a;
+
+	a = games_find_exact(i, key);
+	if (a >= 0)
+		return a;
+	if (!key || !key[0] || !games_list(i, &n))
+		return -1;
+	si = shown[i];
+	kl = strlen(key);
 	/* the key a folder had when it was one game (a position, a boot
 	 * marker or a remembered game from before it became a category):
 	 * the game that folder used to start */
@@ -1145,6 +1161,22 @@ const char *games_setting_own(int i, int g, const char *key)
 	return v;
 }
 
+int games_setting_set(int i, int g, const char *key, const char *val)
+{
+	char entry[G_ENTRY_MAX], old[G_ENTRY_MAX];
+	const struct gsystem *s = games_get(i);
+	int rc;
+
+	if (!s || games_entry(i, g, entry, sizeof(entry)))
+		return -1;
+	rc = settings_set(s->folder, entry, key, val);
+	/* "System default" must not let the line of the folder's old key
+	 * (games_setting_own()) come back as the game's own */
+	if (!rc && !val && !games_legacy_entry(i, g, old, sizeof(old)) &&
+	    settings_get_own(s->folder, old, key))
+		rc = settings_set(s->folder, old, key, NULL);
+	return rc;
+}
 int games_folder_games(int i, int g, const struct ggame *out[3])
 {
 	const char *p;
@@ -2937,10 +2969,10 @@ int games_delete(int i, int g)
 
 int games_delete_game(struct games_del *d)
 {
-	char folder[32], entry[G_ENTRY_MAX];
+	char folder[32], entry[G_ENTRY_MAX], old[G_ENTRY_MAX];
 	const char *name;
 	const struct gsystem *s;
-	int rc;
+	int rc, has_old;
 
 	if (!d)
 		return -2;
@@ -2956,6 +2988,9 @@ int games_delete_game(struct games_del *d)
 	    games_entry(d->i, d->g, entry, sizeof(entry)))
 		return -2;
 	snprintf(folder, sizeof(folder), "%s", s->folder);
+	/* the folder's old key, when this is the file the old scan started (read
+	 * before the list moves) */
+	has_old = !games_legacy_entry(d->i, d->g, old, sizeof(old));
 	rc = games_delete(d->i, d->g);
 	if (rc == -2)
 		return -2;
@@ -2963,8 +2998,24 @@ int games_delete_game(struct games_del *d)
 	 * only partial (rc -3): some of its files may still be there. A
 	 * damaged gamelist inside games_delete() still counts as deleted
 	 * (rc -1) */
-	if (rc != -3)
+	if (rc != -3) {
 		settings_drop_entry(folder, entry);
+		if (has_old) {
+			/* its heir is gone: the next disc of the folder (the
+			 * folder is one game again, under that very key) must not
+			 * inherit what was kept for the folder: settings, the
+			 * position, the gamelist's name, the label */
+			char lp[600], full[700];
+
+			settings_drop_entry(folder, old);
+			positions_clear(folder, old);
+			gamelist_remove_exact(folder, old);
+			snprintf(lp, sizeof(lp), "%s/%s/media/x7/%s.x7l", ROMS,
+				 folder, old);
+			path_of(full, sizeof(full), lp);
+			unlink(full);
+		}
+	}
 	colors_invalidate();
 	d->rc = rc;
 	if (rc == -1)

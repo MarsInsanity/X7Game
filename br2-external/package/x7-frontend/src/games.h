@@ -131,7 +131,11 @@ const struct ggame *games_all(int i, int *n);
  * it, -1 when it is not on the card */
 int  games_reveal(int i, const char *file);
 /* the same by the game's entry key (games_entry()) */
+/* (a key a folder had when it was one game finds the file the old scan
+ * started: games_legacy_entry()) */
 int  games_find(int i, const char *key);
+/* the same without that: the key must be a game's own */
+int  games_find_exact(int i, const char *key);
 /* The folder entry g of the open folder: its first (up to) three games, in
  * the list's order: the games directly in it, then, when it has fewer, the
  * games of its sub-folders in their list order, folder after folder. Sub-
@@ -196,12 +200,17 @@ int games_legacy_key(const char *folder, const char *entry, char *dst,
 		     size_t n);
 /* settings_get_own() of a game, then of its legacy key (games_legacy_entry) */
 const char *games_setting_own(int i, int g, const char *key);
+/* settings_set() of a game's own line; a removal (val NULL) takes the line of
+ * its legacy key too. 0 saved */
+int games_setting_set(int i, int g, const char *key, const char *val);
 /* A new frame is drawn: the folder pictures asked for from now on are the
  * frame's, and are not given up to another folder of the same frame */
 void games_labels_frame(void);
 int gamelist_set_name(const char *folder, const char *entry,
 		      const char *rel, const char *name);
 int gamelist_remove_entry(const char *folder, const char *entry);
+/* the same for the element of exactly this path (nothing inside it) */
+int gamelist_remove_exact(const char *folder, const char *entry);
 /* the index of the i-th shown system in the full system list (the
  * order of systems.txt): the caches that must not move when the shown
  * list changes are keyed by it. -1 when there is no such system. */

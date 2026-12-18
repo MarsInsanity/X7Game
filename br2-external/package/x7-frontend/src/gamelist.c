@@ -1250,8 +1250,10 @@ static char *gl_path_str(const char *ps, const char *pe)
  * gamelist may also name one disc inside it
  * ("<path>./folder/disc.bin</path>"), so a path below the entry counts
  * too (the reader accepts those as well).
+ * (inside 0: the entry itself only.)
  * 1 yes, 0 no, -1 out of memory */
-static int gl_path_is(const char *ps, const char *pe, const char *entry)
+static int gl_path_is(const char *ps, const char *pe, const char *entry,
+		      int inside)
 {
 	char *p = gl_path_str(ps, pe);
 	size_t el = strlen(entry);
@@ -1260,7 +1262,7 @@ static int gl_path_is(const char *ps, const char *pe, const char *entry)
 	if (!p)
 		return -1;
 	eq = !strcmp(p, entry) ||
-	     (!strncmp(p, entry, el) && p[el] == '/');
+	     (inside && !strncmp(p, entry, el) && p[el] == '/');
 	free(p);
 	return eq;
 }
@@ -1795,7 +1797,7 @@ out:
  * leaves the file alone (the entries name files that are gone, so they
  * show nothing). 0 ok, -1 damaged, not readable or refused, -2 out of
  * memory, -4 too big to edit */
-int gamelist_remove_entry(const char *folder, const char *entry)
+static int gl_remove(const char *folder, const char *entry, int inside)
 {
 	char tmp[600], base[600], path[700];
 	char *buf = NULL, *scan = NULL, *end;
@@ -1838,7 +1840,7 @@ int gamelist_remove_entry(const char *folder, const char *entry)
 
 		if (!el[i].has_path)
 			continue;
-		m = gl_path_is(el[i].ps, el[i].pe, entry);
+		m = gl_path_is(el[i].ps, el[i].pe, entry, inside);
 		if (m < 0) {
 			rc = -2;
 			goto out;
@@ -1891,4 +1893,16 @@ out:
 	free(scan);
 	free(buf);
 	return rc;
+}
+
+int gamelist_remove_entry(const char *folder, const char *entry)
+{
+	return gl_remove(folder, entry, 1);
+}
+
+/* the element of exactly this path, none inside it (the entry a folder had
+ * when it was one game, its name kept under the folder's own key) */
+int gamelist_remove_exact(const char *folder, const char *entry)
+{
+	return gl_remove(folder, entry, 0);
 }

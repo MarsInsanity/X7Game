@@ -179,14 +179,21 @@ rename and delete. Two things to know:
   set for that folder (its name in `gamelist.xml`, its settings, its
   artwork, its Game Switcher position, Child mode's block) still applies
   to the sheet the old version started, and to that one only; the files
-  are not rewritten.
+  are not rewritten. Choosing "System default" for that sheet's emulator, or
+  deleting that sheet, removes what was kept under the old name, so no other
+  disc of the folder inherits it.
 - **Saves of games in a folder**: a game in a sub-folder keeps its saves
   and save states in `saves/.folders/<system>/<folders>/` (child mode:
   `saves-<profile>/.folders/...`), so two games of the same name in
   different folders or systems never share them. A game at the top of its
   system's folder keeps `saves/<system>/` as before. The first time a game
   that used to sit in a folder of its own starts, its old saves are
-  **copied** (never moved) from `saves/<folder>/` into the new place.
+  **copied** (never moved) from `saves/<folder>/` into the new place, once
+  (a hidden marker file there says so, so saves you delete in Storage do not
+  come back) and only for a folder that sat at the top of its system's
+  folder. If the folder for the saves cannot be made (a card that is
+  read-only or full), the game starts as before, with the saves of the
+  folder's name, and `system/logs/last-game.log` says why.
 - **Soft patches** (`.ips`, `.bps`, `.ups`, `.xdelta` next to a game of the
   same name) are not games and do not turn a folder into a category.
 - **Folders that are links** (symbolic links) are never entered when they
@@ -200,8 +207,9 @@ rename and delete. Two things to know:
   so does everything else in a sub-folder the index points into. Folders
   left empty are removed. A category itself has no delete.
 - **Storage**: the Storage page counts a category as one entry (the total
-  of its games, saves in `.folders` included) and offers no delete for it;
-  open it from the Games page to delete a game.
+  of its games, saves in `.folders` included) and offers no panel for it (X
+  on its row does nothing: a delete there would take the saves of every game
+  in it); open it from the Games page to delete a game or its saves.
 
 Artwork for a game in a category goes in `media/x7/` under the same path:
 `roms/psx/media/x7/Platformers/Rayman.chd.x7l`.

@@ -187,7 +187,7 @@ int colors_set_choice(int sys, int game, const char *value)
 		return -1;
 	if (!value_known(value))
 		value = NULL;
-	if (settings_set(s->folder, entry, "color", value))
+	if (games_setting_set(sys, game, "color", value))
 		return -1;
 	/* The cached answer is updated with the file: a later lookup is a
 	 * cache hit and does not re-read the setting, so the browse result
