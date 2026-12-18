@@ -51,8 +51,8 @@ BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_X7GAME_PATH)/board/r36sx/post-image
 BR2_LINUX_KERNEL=y
 BR2_LINUX_KERNEL_CUSTOM_TARBALL=y
 # from X7 Game's fork of linux-hichip (the commit is tagged there as
-# x7game-base-da5f1a22, so it stays available if the original branch moves)
-BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="https://github.com/MarsInsanity/linux-hichip/archive/da5f1a22ef2ff5c46aa3f750fa10825813970b09.tar.gz"
+# x7game-base-22d03eeb, so it stays available if the original branch moves)
+BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="https://github.com/MarsInsanity/linux-hichip/archive/22d03eeb66c8c64349378d6577802dd8197597c9.tar.gz"
 BR2_LINUX_KERNEL_PATCH="$(BR2_EXTERNAL_X7GAME_PATH)/board/r36sx/patches/linux"
 BR2_LINUX_KERNEL_USE_CUSTOM_CONFIG=y
 BR2_LINUX_KERNEL_CUSTOM_CONFIG_FILE="$(BR2_EXTERNAL_X7GAME_PATH)/board/r36sx/linux.config"

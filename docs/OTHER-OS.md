@@ -97,8 +97,8 @@ section 7).
   [linux-hichip](https://github.com/SiarheiVolkau/linux-hichip) (`hc16xx-7.2`),
   in X7 Game's fork
   [MarsInsanity/linux-hichip](https://github.com/MarsInsanity/linux-hichip) at
-  the tag **`x7game-base-da5f1a22`** (commit
-  `da5f1a22ef2ff5c46aa3f750fa10825813970b09`). The drivers for this console
+  the tag **`x7game-base-22d03eeb`** (commit
+  `22d03eeb66c8c64349378d6577802dd8197597c9`). The drivers for this console
   (buttons, framebuffer, sound, battery, the AVP memory) come from
   [NZEUS Deck](https://github.com/nzeuslab/nzeus-deck) by NZEUS LAB, who
   measured them on real consoles.
@@ -494,7 +494,7 @@ To see everything kexec-tools does, run the same command by hand with `-d`
   board description and the drivers from NZEUS Deck) are **GPL-2.0**. If you
   hand someone a kernel built from X7 Game's sources or patches, you must offer
   them the source of that kernel (the fork at the tag
-  `x7game-base-da5f1a22`, X7 Game's patches, and your own changes) under the
+  `x7game-base-22d03eeb`, X7 Game's patches, and your own changes) under the
   same licence, with the build configuration.
 - X7 Game itself (the scripts and tools here, including `S07x7kexec`) is
   **GPL-3.0-or-later**; kexec-tools is **GPL-2.0**; Buildroot is

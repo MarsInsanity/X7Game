@@ -219,7 +219,7 @@ are under **GPL-2.0**, like the Linux kernel. X7 Game builds on:
 - **[linux-hichip](https://github.com/SiarheiVolkau/linux-hichip)** by
   Siarhei Volkau, GPL-2.0: the HiChip HC16xx Linux kernel (built from X7
   Game's [fork](https://github.com/MarsInsanity/linux-hichip), tag
-  `x7game-base-da5f1a22`).
+  `x7game-base-22d03eeb`).
 - **[Buildroot](https://buildroot.org/)**, GPL-2.0-or-later: the build
   system. Every package keeps its own licence; `make legal-info` writes them
   all to `output/legal-info`.
