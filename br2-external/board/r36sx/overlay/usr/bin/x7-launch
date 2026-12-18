@@ -1414,6 +1414,7 @@ pcsx4all)
 			nest_base=${nest_base%.*}
 			if ! test -e "$nest_new/.x7-copied.$nest_base" &&
 			   test -d "$nest_root/$nest_dir"; then
+				nest_ok=1
 				for nest_f in "$nest_root/$nest_dir/$nest_base".*; do
 					test -f "$nest_f" || continue
 					test -e "$nest_new/${nest_f##*/}" && continue
@@ -1423,10 +1424,17 @@ pcsx4all)
 						:
 					else
 						rm -f "$nest_t"
+						nest_ok=
 					fi
 				done
+				# the marker only when every file came over: a full
+				# card, or a file that could not be read, tries again
+				# at the next start
+				test -n "$nest_ok" &&
+					: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
+			else
+				: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
 			fi
-			: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
 			;;
 		esac
 		if ! {

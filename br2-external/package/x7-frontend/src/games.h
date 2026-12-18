@@ -225,6 +225,8 @@ const struct gsystem *games_sys(int i);
  * malloc'd (the caller frees); the count comes back, or -1 out of
  * memory or the folder is not one of the card's systems */
 int games_scan_folder(const char *folder, struct ggame **out);
+/* the same without Customization's hiding: every game the folder holds */
+int games_scan_all(const char *folder, struct ggame **out);
 /* the entry key of the game <g> of the system folder <folder> (the key
  * games_scan_folder() listed): its file name, or the sub-folder's name
  * for a sub-folder game. 0 ok, -1 the game is not under the folder */

@@ -761,6 +761,8 @@ const struct gsystem *games_sys(int i)
 	return &sys[i];
 }
 
+static int scan_unhidden;	/* games_scan_all(): Customization hides nothing */
+
 /* the games of one system folder as the card holds them, with only
  * Customization's hiding (gmeta.h) and no child mode's rule: the
  * Security page needs the games child mode hides now, to allow them.
@@ -778,6 +780,19 @@ int games_scan_folder(const char *folder, struct ggame **out)
 	path_of(full, sizeof(full), path);
 	n = scan_games(full, folder, out, NULL, 0, 0, &oom, NULL);
 	return oom ? -1 : n;
+}
+
+/* the same with no hiding at all, not even Customization's: every game of
+ * the folder the card has (the Security page splits a folder's entry into
+ * one for each game it covered, hidden ones too) */
+int games_scan_all(const char *folder, struct ggame **out)
+{
+	int n;
+
+	scan_unhidden = 1;
+	n = games_scan_folder(folder, out);
+	scan_unhidden = 0;
+	return n;
 }
 
 /* the entry key of the game <g> of the system folder <folder> (the key
@@ -2421,8 +2436,10 @@ static int scan_games(const char *base, const char *folder,
 		/* arcade sets no gamelist entry covers: the built-in names */
 		arcadedb_apply_folder(folder, g, ng);
 	}
-	/* what is hidden goes before the count and the sort */
-	ng = gmeta_keep_shown(g, ng);
+	/* what is hidden goes before the count and the sort (but for a scan that
+	 * wants every game: games_scan_all()) */
+	if (!scan_unhidden)
+		ng = gmeta_keep_shown(g, ng);
 	if (sec_filter)
 		ng = sec_keep_shown(g, ng, base, folder);
 	if (!out) {

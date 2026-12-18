@@ -1306,9 +1306,13 @@ static void save_match(struct storscan *s, const char *rel, const char *name,
 		char nsys[NAME_BUF], ntop[NAME_BUF];
 
 		if (nested_parse(p, nsys, sizeof(nsys), ntop, sizeof(ntop)))
-			/* (a dotted file there is x7-launch's own marker, no save) */
-			g = name[0] == '.' ? -1 : nested_game(s, nsys, ntop);
+			g = nested_game(s, nsys, ntop);
 	}
+	/* a dotted file is no game's save (x7-launch's marker and its
+	 * temporary copy): its bytes are in the totals, no game has it, and
+	 * game_walk() never deletes it */
+	if (name[0] == '.')
+		g = -1;
 	if (child) {
 		if (g < 0)
 			return;
@@ -2995,6 +2999,11 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 			continue;
 		}
 		if (!S_ISREG(st.st_mode))
+			continue;
+		/* a dotted file is x7-launch's (the marker that says the old
+		 * saves were copied, its temporary copy): not a save, so a
+		 * delete keeps it and the old saves are not copied back */
+		if (de->d_name[0] == '.')
 			continue;
 		/* the same split as the scan's (save_match()) */
 		kind = game_file_kind(child, de->d_name, plen, g);
