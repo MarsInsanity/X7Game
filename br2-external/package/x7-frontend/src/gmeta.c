@@ -289,5 +289,8 @@ int gmeta_desc(int sys, int game, char *buf, size_t n)
 		if (rc != -2)
 			return rc;
 	}
-	return gamelist_desc(base, g[game].file, g[game].klen, buf, n);
+	/* (a game that was a folder's one game: the folder's element too) */
+	return gamelist_desc(base, g[game].file,
+			     g[game].lklen ? g[game].lklen : g[game].klen,
+			     buf, n);
 }

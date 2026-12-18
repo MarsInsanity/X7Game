@@ -469,6 +469,24 @@ static const struct gl_entry *gl_hit_for(const struct gl_entry *ent, size_t n,
 	return hit;
 }
 
+/* The entry of the folder a game used to be (ggame.lklen: the folder was
+ * one game, the gamelist knew it by the folder's name and the started
+ * file's path): the folder's own element, none below it. */
+static const struct gl_entry *gl_hit_legacy(const struct gl_entry *ent,
+					    size_t n, const char *rel,
+					    size_t lklen)
+{
+	char fold[512];
+	const struct gl_entry *hit;
+
+	if (lklen + 1 >= sizeof(fold))
+		return NULL;
+	memcpy(fold, rel, lklen);
+	fold[lklen] = 0;
+	hit = find_path(ent, n, fold);
+	return hit && hit->name[0] ? hit : NULL;
+}
+
 /* The gamelist.xml of the system folder <base>: its <name>s replace the
  * file-name-derived display names of the games of g[]. Matching is on
  * the <path> (relative to the folder, a leading "./" stripped), best
@@ -664,6 +682,8 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		if (!rel[0])
 			continue;
 		hit = gl_hit_for(ent, nent, rel, g[i].klen);
+		if (!hit && g[i].lklen)
+			hit = gl_hit_legacy(ent, nent, rel, g[i].lklen);
 		if (!hit)
 			continue;
 		if (hit->name[0])

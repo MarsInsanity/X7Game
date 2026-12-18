@@ -1499,6 +1499,159 @@ static void test_delete(void)
 	storscan_close(s);
 }
 
+/* the game row of the folder <name> of the system <sys> */
+static const struct stors_game *find_in(const struct storscan *s,
+					const char *sys, const char *name)
+{
+	int i;
+
+	for (i = 0; i < storscan_ngames(s); i++) {
+		const struct stors_game *g = storscan_game(s, i);
+
+		if (!strcmp(g->sys, sys) && !strcmp(g->name, name))
+			return g;
+	}
+	return NULL;
+}
+
+/* the saves of games in folders of their system's (x7-launch gives each a
+ * folder: saves/.folders/<system>/<folder>/..., and saves-child/ likewise):
+ * the row of a folder (a game of its own, or a category) has all the files
+ * below it, whatever they are called; two folders of one name in two
+ * systems have their own; the saves of a top-level game stay where they
+ * were; delete takes the folder's files and no other */
+static void test_nested(void)
+{
+	static const char *const mine[] = {
+		"saves/.folders/psx/MGS/MGS.srm",
+		"saves/.folders/psx/MGS/MGS.state",
+		"saves/.folders/psx/MGS/MGS.state1.png",
+	};
+	const struct stors_game *mgs, *cat, *scat, *top;
+	struct stors_game mg;
+	struct storscan *s;
+	struct stors_free f;
+	size_t i;
+	int mi;
+
+	use_root("nested");
+	/* a folder that is one game, a category, the same name in another
+	 * system, a top-level game */
+	file("roms/psx/MGS/MGS.cue", 10, 0);
+	file("roms/psx/MGS/MGS.bin", 1000, 0);
+	file("roms/psx/Cat/a.cue", 10, 0);
+	file("roms/psx/Cat/a.bin", 400, 0);
+	file("roms/psx/Cat/Sub/b.cue", 10, 0);
+	file("roms/snes/Cat/x.sfc", 500, 0);
+	file("roms/psx/Top.cue", 10, 0);
+	file("saves/.folders/psx/MGS/MGS.srm", 100, 0);
+	file("saves/.folders/psx/MGS/MGS.state", 200, 10);
+	file("saves/.folders/psx/MGS/MGS.state1.png", 20, 10);
+	file("saves/.folders/psx/Cat/Sub/b.srm", 50, 0);
+	file("saves/.folders/psx/Cat/a.state2", 70, 20);
+	file("saves/.folders/snes/Cat/x.srm", 30, 0);
+	file("saves/.folders/psx/lost/y.srm", 7, 0);
+	file("saves/psx/Top.srm", 60, 0);
+	file("saves/MGS/MGS.srm", 5, 0);	/* the layout of before */
+	file("saves-child/.folders/psx/MGS/MGS.srm", 11, 0);
+	file("saves-child/.folders/psx/MGS/MGS.state3", 13, 30);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("nested: scan");
+		storscan_close(s);
+		return;
+	}
+	mgs = find_in(s, "psx", "MGS");
+	cat = find_in(s, "psx", "Cat");
+	scat = find_in(s, "snes", "Cat");
+	top = find_game(s, "Top");
+	if (!mgs || !cat || !scat || !top) {
+		fail("nested: the games");
+		storscan_close(s);
+		return;
+	}
+	ck_ok("nested: a one-game folder has its saves and states (the picture "
+	      "is the state's, not a state)",
+	      mgs->saves == 2 && mgs->save_bytes == 100 + 5 &&
+	      mgs->states == 1 && mgs->state_bytes == 220);
+	ck_ok("nested: a category has the saves of every game below it",
+	      cat->saves == 1 && cat->save_bytes == 50 && cat->states == 1 &&
+	      cat->state_bytes == 70);
+	ck_ok("nested: the folder of the same name in another system is "
+	      "another game's",
+	      scat->saves == 1 && scat->save_bytes == 30 && scat->states == 0);
+	ck_ok("nested: a top-level game's saves are where they were",
+	      top->saves == 1 && top->save_bytes == 60);
+	ck_ok("nested: child mode's copies, the same way",
+	      mgs->child_saves == 1 && mgs->child_save_bytes == 11 &&
+	      mgs->child_states == 1 && mgs->child_state_bytes == 13 &&
+	      cat->child_saves == 0);
+	eq("nested: every file is counted once, those of no game too",
+	   storscan_saves_bytes(s) + storscan_states_bytes(s),
+	   100 + 5 + 200 + 20 + 50 + 70 + 30 + 7 + 60);
+	mi = (int)(mgs - storscan_game(s, 0));
+	ck_ok("nested: a child file's game is found",
+	      storscan_child_game_of(s, "saves-child/.folders/psx/MGS/MGS.srm")
+	      == mi &&
+	      storscan_child_game_of(s, "saves-child/.folders/snes/MGS/a.srm")
+	      == -1);
+	/* delete the saves of the folder of MGS: its files, not the snes
+	 * folder's, not the child's, not a top-level game's */
+	mg = *mgs;
+	ck_ok("nested: a dry run counts the folder's saves",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES, 1, &f) == 0 &&
+	      f.files == 2 && f.bytes == 105);
+	ck_ok("nested: delete takes the folder's saves and the old layout's",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 4);
+	for (i = 0; i < sizeof(mine) / sizeof(mine[0]); i++)
+		ck_ok(mine[i], !exists(mine[i]));
+	ck_ok("nested: the other folders' saves and the child's stay",
+	      exists("saves/.folders/psx/Cat/a.state2") &&
+	      exists("saves/.folders/snes/Cat/x.srm") &&
+	      exists("saves/psx/Top.srm") &&
+	      exists("saves-child/.folders/psx/MGS/MGS.srm"));
+	ck_ok("nested: the child's, with the flag",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_CHILD |
+					 STORS_DEL_SAVES | STORS_DEL_STATES, 0,
+					 &f) == 0 && f.files == 2 &&
+	      !exists("saves-child/.folders/psx/MGS/MGS.srm") &&
+	      exists("saves/.folders/psx/Cat/Sub/b.srm"));
+	storscan_close(s);
+
+	/* a link in the way is not followed */
+	use_root("nestedlink");
+	file("roms/psx/MGS/MGS.cue", 10, 0);
+	file("outside/MGS/MGS.srm", 9, 0);
+	{
+		char path[1200];
+
+		snprintf(path, sizeof(path), "%s/saves/.folders", root);
+		mkdirs(path);
+		snprintf(path, sizeof(path), "%s/saves/.folders/psx", root);
+		if (symlink("../../outside", path))
+			perror("symlink");
+	}
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("nested link: scan");
+		storscan_close(s);
+		return;
+	}
+	mgs = find_in(s, "psx", "MGS");
+	ck_ok("nested link: a link is not followed: no saves for the game",
+	      mgs && mgs->saves == 0);
+	if (mgs) {
+		mg = *mgs;
+		ck_ok("nested link: delete does not follow it either",
+		      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES, 0,
+						 &f) == 0 && f.files == 0 &&
+		      exists("outside/MGS/MGS.srm"));
+	}
+	storscan_close(s);
+}
+
 /* child mode's saves (saves-child/, docs/SECURITY.md 6.2): given to their
  * games apart from the parent's, listed per game, deleted one by one, per
  * game and all at once; never the parent's, never through a link */
@@ -1905,6 +2058,7 @@ int main(int argc, char **argv)
 	test_states_cap();
 	test_delete();
 	test_child();
+	test_nested();
 	test_named_root_files();
 	test_case_aliases();
 	{

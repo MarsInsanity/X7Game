@@ -62,6 +62,14 @@ struct ggame {
 	unsigned short klen;
 	unsigned short plen;
 	int nsub;
+	/* The file a top-level folder used to start (the scan before the
+	 * sub-folders: one game per folder, its first .m3u, else .cue, .chd,
+	 * .pbp, .iso, else its first file), in a folder that is a category
+	 * now: lklen is the folder's name length, the key the game had ("Folder")
+	 * is the first lklen bytes of its key, and what the user set for that key
+	 * (settings, position, gamelist name, label) still counts for it. 0: any
+	 * other game. */
+	unsigned short lklen;
 };
 
 /* a port's state (ggame.port): it starts; it needs the user's game files
@@ -173,6 +181,24 @@ void games_lists_free(int keep);
  * edit; gamelist_remove_entry() reports 0 ok, -1 damaged, not
  * readable or refused, -2 out of memory, -4 too big to edit. */
 int games_entry(int i, int g, char *dst, size_t n);
+/* The key the game <g> of the i-th shown system had when its folder was
+ * ONE game (the folder's name; ggame.lklen), 0 and *dst filled, or -1 when
+ * it has none. What the user set for that key before the folder became a
+ * category (its settings, a saved position, a gamelist name, a label) keeps
+ * counting for the game that folder used to start: a lookup of the new key
+ * that finds nothing asks for this one (never a rewrite of what is on the
+ * card). */
+int games_legacy_entry(int i, int g, char *dst, size_t n);
+/* the same for the game of the system folder <folder> with the entry key
+ * <entry> (a list of that system is in memory: the game is being started
+ * or shown), for the files that are keyed by names alone (positions) */
+int games_legacy_key(const char *folder, const char *entry, char *dst,
+		     size_t n);
+/* settings_get_own() of a game, then of its legacy key (games_legacy_entry) */
+const char *games_setting_own(int i, int g, const char *key);
+/* A new frame is drawn: the folder pictures asked for from now on are the
+ * frame's, and are not given up to another folder of the same frame */
+void games_labels_frame(void);
 int gamelist_set_name(const char *folder, const char *entry,
 		      const char *rel, const char *name);
 int gamelist_remove_entry(const char *folder, const char *entry);

@@ -166,7 +166,7 @@ const char *colors_choice(int sys, int game)
 		return NULL;
 	c = cache_find(si, entry);
 	if (!c) {
-		const char *v = settings_get_own(s->folder, entry, "color");
+		const char *v = games_setting_own(sys, game, "color");
 
 		if (!value_known(v))
 			v = NULL;
