@@ -169,6 +169,15 @@ PuTTY: **Connection type: Serial**, **Serial line:** the COM port Windows shows
 in Device Manager (e.g. COM5), **Speed: 115200**, then **Open** and press
 Enter. The shell is closed while child mode is on.
 
+## Run another OS
+
+X7 Game's kernel is one the console's bootloader accepts, including on V2.7 and
+V3.0 consoles, so it can hand over to a kernel of your own with `kexec`: put
+the kernel (an ELF `vmlinux`) in `os/kernel` on the X7DATA drive and switch
+on. Hold **B** at power-on to start X7 Game instead. This is for developers of
+custom firmware, and has not been tried on a console yet. See
+[docs/OTHER-OS.md](docs/OTHER-OS.md).
+
 ## Support
 
 No official Discord server, but you can meet me in the

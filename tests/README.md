@@ -340,6 +340,10 @@ proc directory are really stopped and continued; a fake `amixer` logs the
 stopped state and the backlight at each mixer change, which checks the
 order: dark, recovery file, muted, paused, and back in reverse; the input
 grab goes to a harness stub that can answer EBUSY, also grep-verified).
+`x7-padd` and `x7-keyheld` (the "is B held" tool of `S07x7kexec`) are built
+from their real sources, `/dev/input` a scratch folder of fake button
+devices and the device ioctls the test's: held, not held, no device, a device
+that appears while it waits, bad use (`keyheld_test.c`).
 Then the MIPS cross compile, the init-script syntax check
 (`sh -n`, `dash -n`, and BusyBox `sh -n` when a BusyBox is around), and
 the `S00x7boot` clock save/restore and stop-wait tests with fake
@@ -458,7 +462,14 @@ line's PNGs. About a minute; skipped without pyserial.
 ### boot (`tests/boot/`)
 
 The boot, update and storage scripts and `x7-datapart` in dry runs on a
-fake card, under sh, dash and BusyBox; see the script's header.
+fake card, under sh, dash and BusyBox; see the script's header. The
+`KX` checks run `S07x7kexec` (the hand-over to the kernel in `X7DATA/os/`,
+docs/OTHER-OS.md) with a stub `kexec` that logs every argument and a stub
+`x7-keyheld`: no folder or no kernel or no X7DATA means nothing happens;
+the arguments of `kexec -l` for kernel, dtb and `cmdline.txt`; the unmounts
+in order before `kexec -e`; refused files (symlink, pipe, folder, empty,
+too big, a bad command line); B held; `kexec -l` failing; the boot page's
+last line.
 
 ### bootlogo (`tests/bootlogo/`)
 

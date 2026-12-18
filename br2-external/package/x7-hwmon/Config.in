@@ -30,6 +30,10 @@ config BR2_PACKAGE_X7_HWMON
 	  x7-fbspeed: measures how fast programs can write the screen,
 	  uncached and write-combined.
 
+	  x7-keyheld: says whether a button is held at this moment
+	  (exit 0 held, 1 not, 2 no answer); S07x7kexec uses it for the
+	  B escape hatch before the daemons are running.
+
 comment "x7-hwmon needs a toolchain w/ threads"
 	depends on BR2_USE_MMU
 	depends on !BR2_TOOLCHAIN_HAS_THREADS

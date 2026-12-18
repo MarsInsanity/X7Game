@@ -188,6 +188,39 @@ else
 	rc=1
 fi
 
+# --- x7-keyheld: the real source, /dev/input a scratch folder, the two device
+# ioctls the test's: fake button devices that say what they have and hold
+# (X7_KEYHELD_SRC: another copy, as X7_HWMON_SRC) ---------------------------
+KEYHELD=${X7_KEYHELD_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-keyheld.c}
+echo "== x7-keyheld =="
+mkdir -p "$WORK/kinput"
+sed \
+	-e "s|^#define INPUT_DIR[[:space:]].*|#define INPUT_DIR \"$WORK/kinput\"|" \
+	-e "s|ioctl(fd, EVIOCG|test_evioc(fd, EVIOCG|g" \
+	-e "s|^#define POLL_MS[[:space:]].*|&\nint test_evioc(int fd, unsigned long req, void *arg);|" \
+	"$KEYHELD" > "$WORK/x7-keyheld-test.c"
+if [ "$(grep -c 'test_evioc(fd, EVIOCG' "$WORK/x7-keyheld-test.c")" != 2 ] ||
+   ! grep -q "INPUT_DIR \"$WORK/kinput\"" "$WORK/x7-keyheld-test.c"; then
+	echo "could not prepare the x7-keyheld test"
+	rc=1
+elif "${HOSTCC[@]}" -I"$WORK" -o "$WORK/keyheld_test" "$HERE/keyheld_test.c"; then
+	run_checked "$WORK/keyheld_test.log" "$WORK/keyheld_test" "$WORK/kinput" || rc=1
+else
+	echo "x7-keyheld test build FAILED"
+	rc=1
+fi
+# the release build keeps the real input folder (the test's is only the sed's)
+if "${HOSTCC[@]}" -o "$WORK/x7-keyheld" "$KEYHELD"; then
+	"$WORK/x7-keyheld" > /dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: x7-keyheld with no button name must exit 2"; rc=1; }
+	"$WORK/x7-keyheld" NOSUCH > /dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: x7-keyheld with an unknown button must exit 2"; rc=1; }
+	echo "x7-keyheld release build: bad use exits 2: ok"
+else
+	echo "x7-keyheld release build FAILED"
+	rc=1
+fi
+
 # --- x7-position: the real source, its paths and its screen from the
 # X7P_* test overrides; the test runs it against a fake frame buffer, a
 # fake scale attribute and a fake emulator command FIFO (X7_POSITION_SRC:
@@ -271,7 +304,7 @@ fi
 
 echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
 if have_mips; then
-	for f in "$SRC" "$PADD" "$POSITION"; do
+	for f in "$SRC" "$PADD" "$POSITION" "$KEYHELD"; do
 		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -c "$f" \
 			-o "$WORK/mips.o"; then
 			echo "clean: ${f##*/}"

@@ -633,6 +633,15 @@ text** (hidden by default) and **Create bug report**, which writes one file
 to `X7GAME/x7game/logs/` for a bug report (its PIN hash and salt are never
 included, and the device name is removed).
 
+**Running another operating system (for developers).** If X7DATA holds a
+folder `os/` with a file `kernel` in it, the console starts that kernel
+instead of X7 Game. Most people never have this folder, and nothing happens.
+If you see the console start something else, or a message that "the other OS
+could not be started", look for the `os` folder on the X7DATA drive and
+rename or delete it, or hold **B** while switching on to start X7 Game this
+once. The details, for people who write their own firmware, are in
+`docs/OTHER-OS.md`.
+
 ## 11. Troubleshooting
 
 ### "X7DATA was not closed cleanly"

@@ -1,0 +1,342 @@
+#!/bin/sh
+# X7 Game: start another operating system instead of X7 Game (docs/OTHER-OS.md).
+#
+# X7 Game's kernel is the one the console's bootloader accepts, so it can be
+# the launcher: when the data partition holds os/kernel (an ELF vmlinux), the
+# start goes on from here into that kernel with kexec, and X7 Game never
+# comes up. The files, all in X7DATA/os/ and nothing else read:
+#   kernel       required. A plain file, 1 byte to 24 MiB (kexec holds it whole
+#                in RAM, next to the copy the kernel makes; strip it first)
+#   board.dtb    optional (kexec --dtb=), up to 1 MiB, starting with the device
+#                tree magic. The tree goes to the new kernel as it is. Without
+#                it kexec-tools builds one from X7 Game's running tree
+#                (/proc/device-tree) with the command line in /chosen/bootargs
+#   cmdline.txt  optional. Its first line is the kernel command line (printable
+#                ASCII, at most 500 bytes with board.dtb, 470 without it: the
+#                MIPS loader of kexec-tools keeps it in 512-byte buffers, and
+#                without --dtb it may add X7 Game's own root=... to it).
+#                Without the file the running command line is reused
+#                (kexec --reuse-cmdline), but with a board.dtb no command line
+#                is passed at all: the tree's own /chosen/bootargs is it. A
+#                cmdline.txt next to a board.dtb is NOT put into the tree
+#                (kexec-tools does that only for a tree it builds)
+# The new kernel gets the tree in a0 = -2, a1 = its address (the UHI way),
+# which X7 Game's kernel passes since patch 0021 (CONFIG_UHI_BOOT). A kernel
+# with a valid tree of its own appended to it uses that one instead.
+# A link, a folder or a pipe in the place of a file is refused. Holding B at
+# power-on skips the hand-over (x7-keyheld), and so does taking os/ away on
+# a PC. What happened is in x7game/logs/kexec.log on X7GAME, for the
+# developer to read on a PC.
+#
+# It runs after S06x7update (a pending update installs first) and before the
+# USB, sound, screen settings and the AVP memory release, so as little of
+# the console as possible is in use when the other kernel takes over. Any
+# problem, and X7 Game starts as usual with /run/x7-kexec.state saying why:
+#   skipped-b    B was held
+#   bad-files    a file in os/ was refused
+#   load-failed  kexec could not load the kernel
+#   data-dirty   X7DATA was not closed cleanly: X7 Game's repair prompt goes
+#                first (S05x7data leaves /run/x7-data.dirty)
+#   exec-failed  the last hand-over came back from kexec -e: skipped once
+#                (x7game/kexec-skip-once on X7GAME is the marker)
+test "$1" = start || exit 0
+
+OSDIR=/share/os
+KERNEL=$OSDIR/kernel
+DTB=$OSDIR/board.dtb
+CMDFILE=$OSDIR/cmdline.txt
+LOGDIR=/boot/x7game/logs
+LOG=$LOGDIR/kexec.log
+SKIPFILE=/boot/x7game/kexec-skip-once
+STATE=/run/x7-kexec.state
+OUT=/tmp/x7-kexec.out
+MAGIC=/tmp/x7-dtb-magic
+KEXEC=/usr/sbin/kexec
+# kexec reads the kernel file whole (malloc) and the kernel makes a second
+# copy of what the ELF loads. RAM at this point of the boot is about 40 MiB
+# (the AVP area is still reserved), and the kernel refuses an image of more
+# than half of it. A file over 24 MiB cannot be loaded whatever it holds.
+MAX_KERNEL_KIB=24576
+MAX_DTB_KIB=1024
+MAX_CMDFILE_KIB=16
+# kexec-tools' MIPS loader copies the command line into a 512-byte buffer
+# after "kexec " and a NUL, without checking: stay well inside it. Without
+# --dtb it also builds the tree itself (fs2dt.c, another 512-byte buffer),
+# and when the new command line has no root= it appends the old one
+# ("root=/dev/mmcblk0p2", 19 bytes) and a space: leave room for that
+MAX_CMDLINE=500
+MAX_CMDLINE_NODTB=470
+# how long kexec -l may take (the tests set another time)
+ktimeout=${X7_KEXEC_TIMEOUT:-60}
+case $ktimeout in
+''|*[!0-9]*|0) ktimeout=60 ;;
+esac
+
+logok=
+logline() {
+	test -n "$logok" || return 0
+	printf '%s\n' "$*" 2>/dev/null >> "$LOG"
+}
+
+# The problem is logged, remembered, said on the screen, and X7 Game starts.
+# A kernel that was half loaded is dropped (kexec -u).
+fail() {	# fail STATE REASON
+	logline "$2"
+	logline "X7 Game starts as usual."
+	echo "$1" 2>/dev/null > "$STATE"
+	rm -f "$OUT" "$MAGIC"
+	if test "$1" = load-failed && test -x "$KEXEC"; then
+		"$KEXEC" -u > /dev/null 2>&1
+	fi
+	/usr/libexec/x7-say "X7 Game: the other OS could not be started. See logs/kexec.log on X7GAME."
+	exit 0
+}
+
+# human KIB: "24 MiB" or "16 KiB"
+human() {
+	if test "$1" -ge 1024; then
+		echo "$(($1 / 1024)) MiB"
+	else
+		echo "$1 KiB"
+	fi
+}
+
+# check_file NAME FILE MAXKIB: a plain, non-empty file of a sane size
+check_file() {
+	if test -L "$2"; then
+		fail bad-files "$1 is a symbolic link: refused"
+	fi
+	if ! test -f "$2"; then
+		fail bad-files "$1 is not a regular file: refused"
+	fi
+	if ! test -s "$2"; then
+		fail bad-files "$1 is empty: refused"
+	fi
+	if test -n "$(find "$2" -size +"$3"k 2>/dev/null)"; then
+		fail bad-files "$1 is larger than $(human "$3"): refused"
+	fi
+}
+
+# X7DATA must be there, and have an os/kernel: otherwise nothing at all (no
+# log, no state, no wait)
+mountpoint -q /share || exit 0
+test -e "$KERNEL" || test -L "$KERNEL" || exit 0
+
+# a log of its own, the last one kept as kexec-previous.log
+bootok=
+if mountpoint -q /boot; then
+	bootok=1
+fi
+if test -n "$bootok" && test -d "$LOGDIR"; then
+	test -f "$LOG" && mv -f "$LOG" "$LOGDIR/kexec-previous.log" 2>/dev/null
+	( : > "$LOG" ) 2>/dev/null && logok=1
+fi
+logline "X7 Game: other OS hand-over, $(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
+logline "found: $KERNEL"
+
+# The last hand-over came back from kexec -e (see the end of this file): this
+# start is X7 Game's, once, so a hand-over that fails the same way every time
+# cannot restart the console for ever.
+if test -n "$bootok" && test -e "$SKIPFILE"; then
+	rm -f "$SKIPFILE"
+	logline "the last hand-over came back from kexec -e: skipped this once. X7 Game starts as usual."
+	echo exec-failed 2>/dev/null > "$STATE"
+	/usr/libexec/x7-say "X7 Game: the last try to start the other OS failed. See logs/kexec.log on X7GAME."
+	exit 0
+fi
+
+# X7DATA not closed cleanly (S05x7data): X7 Game asks whether to check and
+# repair it first. A kernel that wrote to it and was switched off leaves it so.
+if test -e /run/x7-data.dirty; then
+	logline "X7DATA was not closed cleanly: the other OS is skipped so X7 Game can offer to repair it. X7 Game starts as usual."
+	echo data-dirty 2>/dev/null > "$STATE"
+	exit 0
+fi
+
+# The escape hatch: B held now means X7 Game, whatever is in os/. No answer
+# from the buttons (no device, no x7-keyheld, a hang) does not stop the
+# hand-over: the developer asked for it, and the log says why B did not count.
+timeout 3 /usr/libexec/x7-keyheld B
+rc=$?
+case $rc in
+0)
+	logline "B is held: the other OS is skipped. X7 Game starts as usual."
+	echo skipped-b 2>/dev/null > "$STATE"
+	exit 0
+	;;
+1) logline "B is not held" ;;
+*) logline "x7-keyheld B gave $rc (no button device?): B was not checked, the hand-over goes on" ;;
+esac
+
+if test -L "$OSDIR"; then
+	fail bad-files "os is a symbolic link: refused"
+fi
+check_file kernel "$KERNEL" "$MAX_KERNEL_KIB"
+set -- -l "$KERNEL"
+maxcmd=$MAX_CMDLINE_NODTB
+havedtb=
+if test -e "$DTB" || test -L "$DTB"; then
+	check_file board.dtb "$DTB" "$MAX_DTB_KIB"
+	# a device tree starts with d0 0d fe ed
+	printf '\320\015\376\355' 2>/dev/null > "$MAGIC"
+	if ! head -c 4 "$DTB" | cmp -s - "$MAGIC"; then
+		fail bad-files "board.dtb does not start with the device tree magic d00dfeed (a .dts instead of a compiled .dtb?): refused"
+	fi
+	rm -f "$MAGIC"
+	set -- "$@" "--dtb=$DTB"
+	maxcmd=$MAX_CMDLINE
+	havedtb=1
+	logline "device tree: board.dtb, passed to the new kernel as it is"
+else
+	logline "device tree: none in os/, kexec-tools builds one from X7 Game's running tree with the command line in /chosen/bootargs"
+fi
+if test -e "$CMDFILE" || test -L "$CMDFILE"; then
+	check_file cmdline.txt "$CMDFILE" "$MAX_CMDFILE_KIB"
+	# the first line only, and at most 1 KiB of the file is ever read; a
+	# UTF-8 byte order mark (Windows editors) and the CR are not part of it
+	cmdline=$(head -c 1024 "$CMDFILE" | head -n 1)
+	bom=$(printf '\357\273\277')
+	cmdline=${cmdline#"$bom"}
+	cr=$(printf '\r')
+	cmdline=${cmdline%"$cr"}
+	if test -z "$cmdline"; then
+		fail bad-files "cmdline.txt: the first line is empty: refused"
+	fi
+	case $cmdline in
+	*[!\ -~]*)
+		fail bad-files "cmdline.txt: the first line has a character that is not printable ASCII (a control character?): refused"
+		;;
+	esac
+	if test ${#cmdline} -gt "$maxcmd"; then
+		fail bad-files "cmdline.txt: the first line is longer than $maxcmd bytes (with no board.dtb, $MAX_CMDLINE_NODTB; with it, $MAX_CMDLINE): refused"
+	fi
+	set -- "$@" "--command-line=$cmdline"
+	logline "command line: $cmdline"
+	# kexec-tools writes the command line into /chosen/bootargs only of a
+	# tree it builds itself; a board.dtb goes to the new kernel untouched
+	if test -n "$havedtb"; then
+		logline "note: kexec-tools does not put cmdline.txt into board.dtb: the new kernel reads its command line from the tree's /chosen/bootargs"
+	fi
+elif test -n "$havedtb"; then
+	# no command-line option at all: kexec-tools would only put it in the
+	# legacy buffer nothing reads, and the tree is the new kernel's
+	logline "command line: no cmdline.txt, and a board.dtb: the tree's own /chosen/bootargs is the new kernel's command line"
+else
+	# the running one, as kexec-tools reads it from /proc/cmdline
+	running=
+	read -r running 2>/dev/null < /proc/cmdline
+	if test ${#running} -gt "$maxcmd"; then
+		fail bad-files "no cmdline.txt, and the running command line is longer than $maxcmd bytes: it cannot be reused"
+	fi
+	set -- "$@" --reuse-cmdline
+	logline "command line: none in os/, the running one is reused: $running"
+fi
+if test -n "$logok"; then
+	{
+		echo "files:"
+		ls -l "$KERNEL" "$DTB" "$CMDFILE" 2>&1
+	} 2>/dev/null >> "$LOG"
+fi
+
+shown=kexec
+for a in "$@"; do
+	shown="$shown '$a'"
+done
+logline "command: $shown"
+if ! test -x "$KEXEC"; then
+	fail load-failed "$KEXEC is not in this image"
+fi
+# The kernel refuses an image whose segments (memory size: BSS and a built-in
+# initramfs count) take more than half of the RAM it has: say what that is
+memtotal=
+if test -r /proc/meminfo; then
+	while read -r k n u; do
+		if test "$k" = MemTotal:; then
+			memtotal=$n
+			break
+		fi
+	done < /proc/meminfo
+fi
+case $memtotal in
+''|*[!0-9]*) logline "MemTotal: unknown" ;;
+*) logline "MemTotal: $memtotal kB: the kernel refuses an image of more than half of it ($((memtotal / 2)) kB), BSS and any built-in initramfs included" ;;
+esac
+# kexec reads the kernel whole and the kernel copies it again: a big file
+# takes a while on a card, so the time is bounded rather than short
+timeout "$ktimeout" "$KEXEC" "$@" > "$OUT" 2>&1
+rc=$?
+logline "kexec output:"
+if test -n "$logok"; then
+	{ head -c 8192 "$OUT"; echo; } 2>/dev/null >> "$LOG"
+fi
+rm -f "$OUT"
+if test "$rc" != 0; then
+	case $rc in
+	124|143) fail load-failed "kexec -l failed (exit $rc: it ran out of time after $ktimeout s)" ;;
+	esac
+	fail load-failed "kexec -l failed (exit $rc)"
+fi
+# the kernel says whether an image is loaded
+if test -r /sys/kernel/kexec_loaded; then
+	loaded=
+	read -r loaded < /sys/kernel/kexec_loaded
+	if test "$loaded" != 1; then
+		fail load-failed "kexec -l said it was done, but /sys/kernel/kexec_loaded is '$loaded'"
+	fi
+fi
+logline "kexec -l: the kernel is loaded"
+logline "handing over: X7DATA, then X7GAME are unmounted, then kexec -e. Nothing more can be logged unless kexec -e comes back."
+
+# From here on there is no way back to the start script. The page's last
+# line first (the page is only there with boot_console off).
+if test -r /usr/libexec/x7-bootpage; then
+	( . /usr/libexec/x7-bootpage; bp_other_os ) 2>/dev/null
+fi
+
+# Closed the way rcK does it, in its order: X7DATA (S05x7data: exFAT left
+# unclean would offer the repair next time), then X7GAME. S00x7boot's stop
+# is not run whole: it also writes last-session.log, which would replace the
+# report of the last real session with one of these few seconds. What
+# matters of it is done here: the clock is kept (the console has no clock
+# battery), then sync and unmount, read-only if something still holds it.
+/etc/init.d/S05x7data stop
+/usr/libexec/x7-clock save
+sync
+i=0
+while mountpoint -q /boot && ! umount /boot 2>/dev/null; do
+	i=$((i + 1))
+	test $i -ge 10 && break
+	usleep 100000 2>/dev/null || sleep 1
+done
+if mountpoint -q /boot; then
+	mount -o remount,ro /boot 2>/dev/null
+fi
+
+"$KEXEC" -e
+rc=$?
+# Only an early error brings kexec -e back: the kernel starts the new one or
+# none, and nothing of this system has been shut down. Put X7GAME back (the
+# way S00x7boot mounts it) to say so in the log, leave a marker so that the
+# next start is X7 Game's once (or the console would restart for ever), and
+# restart.
+if mountpoint -q /boot; then
+	mount -o remount,rw /boot 2>/dev/null
+else
+	mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 /dev/mmcblk0p1 /boot 2>/dev/null
+fi
+if mountpoint -q /boot; then
+	logline "kexec -e returned ($rc): the new kernel did not start. The next start skips the other OS once."
+	if test -d /boot/x7game; then
+		( : > "$SKIPFILE" ) 2>/dev/null
+	fi
+	sync
+	umount /boot 2>/dev/null
+fi
+reboot -f
+# A restart that does not happen: /boot is not mounted, so the PIN check must
+# fail closed (S00x7boot's marker), and nothing more is started
+echo mount-failed 2>/dev/null > /run/x7-boot.state
+/usr/libexec/x7-say "X7 Game: the console could not restart. Hold POWER to switch it off."
+while :; do
+	sleep 60
+done
