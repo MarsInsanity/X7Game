@@ -353,4 +353,19 @@ mountflags)
 	check /dev nosuid noexec
 	echo "R done"
 	;;
+asound)
+	# S30x7audio's ALSA override is copied in when the console has one;
+	# the app can read it but not change it. No file means MONO.
+	exp=$(cat "$X7_APP_DIR/expect-asound" 2>/dev/null)
+	if [ -n "$exp" ]; then
+		is "the ALSA override is copied in" "$(cat "$run/x7-asound.conf" 2>/dev/null)" "$exp"
+		is "root's 0644" "$(stat -c %u:%a "$run/x7-asound.conf" 2>/dev/null)" "0:644"
+		n "write the ALSA override" sh -c "echo x > '$run/x7-asound.conf'"
+		is "/run holds only the override" "$(words "$run")" "x7-asound.conf "
+	else
+		n "no ALSA override when the console has none" test -e "$run/x7-asound.conf"
+		is "/run is empty" "$(words "$run")" ""
+	fi
+	echo "R done"
+	;;
 esac

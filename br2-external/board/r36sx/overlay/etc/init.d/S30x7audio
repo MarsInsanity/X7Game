@@ -1,7 +1,8 @@
 #!/bin/sh
 # X7 Game: sound settings from x7game.cfg - the headphone detect polarity
 # (automatic speaker/headphone switching is done by the kernel driver; "off"
-# ignores the detect pin and always uses the speaker) and the start volume.
+# ignores the detect pin and always uses the speaker), the start volume and
+# the mono/stereo output (audio_mono, 1 by default).
 test "$1" = start || exit 0
 test -f /run/x7game.conf && . /run/x7game.conf
 for A in /sys/bus/platform/devices/*.audio; do break; done
@@ -13,4 +14,52 @@ pct=${volume_percent:-25}
 case "$pct" in *[!0-9]*|'') pct=25 ;; esac
 test "$pct" -gt 100 && pct=100
 amixer -q -c 0 cset name='Master Playback Volume' $((pct * 255 / 100)) 2>/dev/null
+
+# The read-only /etc/asound.conf is MONO and loads /run/x7-asound.conf at
+# the end (errors false: a missing file leaves MONO). Write the override
+# here, in one of exactly two complete forms, through a temp file and a
+# rename on the tmpfs: a half-written config would cost all sound. Doing
+# this at every start also repairs a damaged file from an earlier session.
+# Only 0 is stereo; 1, a missing key and any garbage are MONO, the console's
+# single speaker. A toggle in Settings › Sound writes the same two files at
+# once, so it takes effect for the next sound opened without a restart.
+case "${audio_mono:-1}" in
+0) X7A_MODE=stereo ;;
+*) X7A_MODE=mono ;;
+esac
+# Never rename a partial file: if the tmpfs is full, the redirect fails and
+# the old config (or none, i.e. MONO) stays rather than a truncated config
+# that would make ALSA drop the whole tree. The group's status is checked
+# before the rename, as in the other scripts' atomic writes.
+if test "$X7A_MODE" = stereo; then
+	if {
+		echo 'pcm.!default {'
+		echo '	type plug'
+		echo '	slave.pcm "hw:0,0"'
+		echo '}'
+	} > /run/x7-asound.conf.x7new; then
+		mv -f /run/x7-asound.conf.x7new /run/x7-asound.conf 2>/dev/null ||
+			rm -f /run/x7-asound.conf.x7new
+	else
+		rm -f /run/x7-asound.conf.x7new
+	fi
+else
+	if {
+		echo 'pcm.!default {'
+		echo '	type plug'
+		echo '	slave.pcm "x7-route-mono"'
+		echo '}'
+	} > /run/x7-asound.conf.x7new; then
+		mv -f /run/x7-asound.conf.x7new /run/x7-asound.conf 2>/dev/null ||
+			rm -f /run/x7-asound.conf.x7new
+	else
+		rm -f /run/x7-asound.conf.x7new
+	fi
+fi
+if echo "$X7A_MODE" > /run/x7-audio.mode.x7new; then
+	mv -f /run/x7-audio.mode.x7new /run/x7-audio.mode 2>/dev/null ||
+		rm -f /run/x7-audio.mode.x7new
+else
+	rm -f /run/x7-audio.mode.x7new
+fi
 exit 0

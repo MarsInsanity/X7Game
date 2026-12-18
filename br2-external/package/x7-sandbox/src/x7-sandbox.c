@@ -19,8 +19,10 @@
  * Without --root the app runs as uid/gid 1000 ("apps") in a mount, PID and
  * network namespace where it sees the read-only system, its own folder
  * (read-only), its data folder /share/appdata/ID (read-write), the granted
- * areas, an empty /boot and /run, a small /tmp, and a /dev with only the
- * device nodes its permissions allow. Every step that fails stops the
+ * areas, an empty /boot and /run (but for a copy of the console's ALSA
+ * mono/stereo override, so its sound matches the rest of the system), a
+ * small /tmp, and a /dev with only the device nodes its permissions allow.
+ * Every step that fails stops the
  * start with exit status 125 and one line naming the step: an app is never
  * started with less protection than asked for. 126 means the box was
  * built but the entry could not be executed.
@@ -965,6 +967,40 @@ static void put_run_file(const char *name, const char *buf, size_t len)
 	snprintf(path, sizeof(path), SB_RUN "/%s", name);
 	if (write_at(AT_FDCWD, path, buf, len, 0644, 1))
 		fail("write %s", path);
+}
+
+/* The console's mono/stereo ALSA override, read from the real /run through
+ * the descriptor opened before the cover and written into the fresh one as
+ * root's 0644, like the port's config: an app must hear what every other
+ * program hears. run_dir still names the real /run after the cover. A
+ * missing file, a link, one that is not a plain root-owned file and one
+ * larger than a few KiB are skipped: no override means MONO, the console's
+ * default. Nothing else from the real /run is let into the box. */
+static void put_asound_config(int run_dir)
+{
+	static const char name[] = "x7-asound.conf";
+	char buf[4097];
+	struct stat st;
+	ssize_t n;
+	int fd;
+
+	if (run_dir < 0)
+		return;
+	/* O_NONBLOCK: a FIFO in its place must not hang the start before
+	 * fstat() refuses it */
+	fd = openat(run_dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+	    st.st_size > (off_t)(sizeof(buf) - 1)) {
+		close(fd);
+		return;
+	}
+	n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n < 0)
+		return;
+	put_run_file(name, buf, (size_t)n);
 }
 
 /* The config a restarted RetroArch finds (see XDG_NAME): what the start
@@ -2875,8 +2911,10 @@ int main(int argc, char **argv)
 		put_run_file(RA_CFG_NAME, ra_cfg, ra_cfg_len);
 		put_run_file(PORT_CFG_NAME, port_cfg, port_cfg_len);
 		put_restart_config();
+		put_asound_config(run_dir);
 	} else {
 		cover(SB_RUN, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=64k");
+		put_asound_config(run_dir);
 	}
 	if (has_request_file()) {
 		/* step 8: the one file the app may write in /run */

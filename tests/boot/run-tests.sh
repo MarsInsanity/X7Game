@@ -392,6 +392,8 @@ grep -vx "$1" "$T/mounted" > "$T/mounted.new"; mv "$T/mounted.new" "$T/mounted"'
 	# (block.sleep: S07x7kexec's last loop must really wait; 3 s, then the test ends it)
 	stub sleep 'test -e "$T/block.sleep" && exec "$REAL/sleep" 3
 echo "sleep $*" >> "$EV"'
+	stub amixer 'echo "amixer $*" >> "$EV"'
+	stub speaker-test 'echo "speaker-test $*" >> "$EV"'
 	stub fsck.fat 'echo "fsck.fat $*" >> "$EV"
 for a; do d=$a; done
 rc=$(cat "$T/fsck.rc" 2>/dev/null || echo 0)
@@ -453,7 +455,7 @@ install_scripts() {
 	for s in x7-update x7-datarepair x7-bugreport; do
 		[ -f "$OVL/usr/sbin/$s" ] && prep "$OVL/usr/sbin/$s" "$T/sbin/$s"
 	done
-	for s in S00x7boot S01x7power S05x7data S07x7kexec S90x7games; do
+	for s in S00x7boot S01x7power S05x7data S07x7kexec S30x7audio S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
 	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun; do
@@ -1180,7 +1182,7 @@ EOF
 		"$T/run/x7-boot-console.log" | tr '\n' ' ')
 	# (S07x7kexec only acts on start: its stop is a no-op, but rcK runs it)
 	check "POFF rcK runs the stop scripts backwards (S90 before S05x7data)" \
-		[ "$order" = "S90x7games S07x7kexec S05x7data S01x7power S00x7boot " ]
+		[ "$order" = "S90x7games S30x7audio S07x7kexec S05x7data S01x7power S00x7boot " ]
 	pkill -9 -f "$T/bin/x7-sandbox" 2> /dev/null
 	pkill -9 -f "$T/bin/pcsx4all" 2> /dev/null
 
@@ -3295,6 +3297,133 @@ t_kexec() {
 	check "KX S07x7kexec is an init script with a shebang" eval 'head -n 1 "$OVL/etc/init.d/S07x7kexec" | grep -qx "#!/bin/sh"'
 }
 
+t_audio_mono() {	# S30x7audio: the /run ALSA override from audio_mono
+	# the shipped config is MONO and loads the runtime file at the end
+	check "AUD asound.conf defaults to the mono route" \
+		grep -qF 'slave.pcm "x7-route-mono"' "$OVL/etc/asound.conf"
+	check "AUD ...loads the runtime file" \
+		grep -qF '/run/x7-asound.conf' "$OVL/etc/asound.conf"
+	check "AUD ...and the route mixes both channels at 0.5 (four entries)" \
+		eval '[ "$(grep -c "ttable\." "$OVL/etc/asound.conf")" = 4 ] &&
+		      [ "$(grep -c "ttable\.[01]\.[01] 0\.5" "$OVL/etc/asound.conf")" = 4 ]'
+
+	new_env audiomono0
+	printf 'audio_mono=0\nvolume_percent=40\n' > "$T/run/x7game.conf"
+	run "$T/initd/S30x7audio" start
+	check "AUD audio_mono=0 writes the stereo override" \
+		eval 'grep -qF "slave.pcm \"hw:0,0\"" "$T/run/x7-asound.conf" &&
+		      ! grep -q route "$T/run/x7-asound.conf" &&
+		      [ "$(cat "$T/run/x7-audio.mode")" = stereo ]'
+	check "AUD ...with no temp file left behind" \
+		eval '[ ! -e "$T/run/x7-asound.conf.x7new" ] && [ ! -e "$T/run/x7-audio.mode.x7new" ]'
+	check "AUD ...and the volume is still set" \
+		has 'Master Playback Volume 102'
+
+	new_env audiomono1
+	printf 'audio_mono=1\n' > "$T/run/x7game.conf"
+	run "$T/initd/S30x7audio" start
+	check "AUD audio_mono=1 writes the mono override" \
+		eval 'grep -qF "slave.pcm \"x7-route-mono\"" "$T/run/x7-asound.conf" &&
+		      [ "$(cat "$T/run/x7-audio.mode")" = mono ]'
+
+	new_env audiomono2
+	: > "$T/run/x7game.conf"
+	run "$T/initd/S30x7audio" start
+	check "AUD an absent setting is mono" \
+		eval 'grep -qF "slave.pcm \"x7-route-mono\"" "$T/run/x7-asound.conf" &&
+		      [ "$(cat "$T/run/x7-audio.mode")" = mono ]'
+
+	new_env audiomono3
+	printf 'audio_mono=banana\n' > "$T/run/x7game.conf"
+	run "$T/initd/S30x7audio" start
+	check "AUD a garbage setting is mono" \
+		eval 'grep -qF "slave.pcm \"x7-route-mono\"" "$T/run/x7-asound.conf" &&
+		      [ "$(cat "$T/run/x7-audio.mode")" = mono ]'
+
+	new_env audiomono4
+	printf 'audio_mono=2\n' > "$T/run/x7game.conf"
+	echo 'not alsa config at all !!!' > "$T/run/x7-asound.conf"
+	run "$T/initd/S30x7audio" start
+	check "AUD a damaged runtime file is replaced at boot (with mono)" \
+		eval 'grep -qF "slave.pcm \"x7-route-mono\"" "$T/run/x7-asound.conf" &&
+		      [ "$(cat "$T/run/x7-audio.mode")" = mono ] && [ ! -e "$T/run/x7-asound.conf.x7new" ]'
+
+	# a /run that cannot take the write must not leave a truncated file
+	new_env audiomono5
+	printf 'audio_mono=0\n' > "$T/run/x7game.conf"
+	cp "$OVL/etc/asound.conf" "$T/run/x7-asound.conf"
+	sha256sum < "$T/run/x7-asound.conf" > "$T/asound.before"
+	chmod 555 "$T/run"
+	run "$T/initd/S30x7audio" start
+	chmod 755 "$T/run"
+	check "AUD a /run that refuses the write leaves no partial file" \
+		eval '[ ! -e "$T/run/x7-asound.conf.x7new" ] &&
+		      [ ! -e "$T/run/x7-audio.mode.x7new" ] &&
+		      [ "$(sha256sum < "$T/run/x7-asound.conf")" = "$(cat "$T/asound.before")" ]'
+
+	check "AUD the mono default is in x7game.conf" \
+		grep -q '^audio_mono=1$' "$OVL/etc/x7game.conf"
+	new_env audiomono6
+	mkdir -p "$T/bin"
+	prep "$OVL/usr/bin/x7-soundtest" "$T/bin/x7-soundtest"
+	echo mono > "$T/run/x7-audio.mode"
+	run "$T/bin/x7-soundtest"
+	check "AUD soundtest in mono says MONO, not three channels" \
+		eval 'grep -q MONO "$T/out" && ! grep -q "left, right, then both" "$T/out"'
+	echo stereo > "$T/run/x7-audio.mode"
+	run "$T/bin/x7-soundtest"
+	check "AUD soundtest in stereo says left, right, then both" \
+		grep -q "left, right, then both" "$T/out"
+}
+
+t_alsa_conf() {	# parse the shipped config with the host's alsa-lib
+	# alsa-lib's route plugin and the config parser are checked here; none
+	# of this needs a sound card (the card slave is a null PCM). Skipped
+	# where there is no libasound development package.
+	local al=$WORK/alsacfgtest A=$WORK/alsa conf
+	command -v gcc > /dev/null || { echo "note: no gcc: ALSA config parse check skipped"; return; }
+	if ! gcc -std=gnu11 -Wall -Wextra -O2 -o "$al" "$HERE/alsacfgtest.c" \
+		-lasound 2> "$WORK/alsa.err"; then
+		echo "note: no libasound (alsa-lib development files): ALSA config parse check skipped"
+		return
+	fi
+	ok "ALSA config test builds against alsa-lib"
+	mkdir -p "$A"
+	for conf in base basebad basestereo basebroken; do
+		{
+			echo 'pcm.nullhw { type null }'
+			perl -pe 's{hw:0,0}{nullhw}g' "$OVL/etc/asound.conf"
+		} > "$A/$conf.conf"
+	done
+	# the override files: a missing one, one that names no PCM (so a
+	# successful load says so by failing), and a valid stereo one
+	printf 'pcm.!default {\n\ttype plug\n\tslave.pcm "x7-no-such-pcm"\n}\n' \
+		> "$A/bad.conf"
+	printf 'pcm.!default {\n\ttype plug\n\tslave.pcm "nullhw"\n}\n' \
+		> "$A/stereo.conf"
+	# a truncated one: what a failed redirect would have left behind
+	printf 'pcm.!default {\n\ttype plug\n\tslave.pcm "nullhw"\n' \
+		> "$A/broken.conf"
+	perl -pi -e "s{/run/x7-asound\.conf}{$A/bad.conf}g" "$A/basebad.conf"
+	perl -pi -e "s{/run/x7-asound\.conf}{$A/stereo.conf}g" "$A/basestereo.conf"
+	perl -pi -e "s{/run/x7-asound\.conf}{$A/broken.conf}g" "$A/basebroken.conf"
+	perl -pi -e "s{/run/x7-asound\.conf}{$A/missing.conf}g" "$A/base.conf"
+	check "AUD/ALSA the shipped mono config parses, with four 0.5 entries" \
+		"$al" table "$OVL/etc/asound.conf"
+	check "AUD/ALSA a missing runtime file leaves mono working" \
+		"$al" open "$A/base.conf" ok
+	check "AUD/ALSA 16-bit stereo at 48 kHz needs no conversion path" \
+		"$al" pcm "$A/base.conf"
+	check "AUD/ALSA a runtime override is actually loaded (bad slave fails)" \
+		"$al" open "$A/basebad.conf" bad
+	check "AUD/ALSA a stereo runtime override parses and opens" \
+		"$al" open "$A/basestereo.conf" ok
+	# not a regression: errors false only skips a missing file, so a
+	# malformed one would cost all sound. The writers avoid that.
+	check "AUD/ALSA a malformed runtime file drops the config (no fallback)" \
+		"$al" broken "$A/basebroken.conf"
+}
+
 # --- run everything under each shell ------------------------------------------
 # (the stock files are pinned once: nothing here depends on the shell)
 t_stock
@@ -3317,6 +3446,8 @@ for SHN in $SHELLS; do
 		head -n 1 "$f" | grep -q '^#!/bin/sh' || continue
 		check "syntax ($SHN -n) ${f#"$ROOT"/}" $SHC -n "$f"
 	done
+	t_audio_mono
+	t_alsa_conf
 	t_sys1
 	t_sys4
 	t_sys3

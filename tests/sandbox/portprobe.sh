@@ -110,6 +110,19 @@ native_common() {
 	is "/run is empty" "$(words "$run")" ""
 	n "write /run" touch "$run/x"
 }
+
+# S30x7audio's ALSA override: copied into the box when the console has one,
+# root's 0644, readable but not writable. No file means MONO.
+asound_common() {
+	exp=$(cat "$PD/expect-asound" 2>/dev/null)
+	if [ -n "$exp" ]; then
+		is "the ALSA override is copied in" "$(cat "$run/x7-asound.conf" 2>/dev/null)" "$exp"
+		is "root's 0644" "$(stat -c %u:%a "$run/x7-asound.conf" 2>/dev/null)" "0:644"
+		n "write the ALSA override" sh -c "echo x > '$run/x7-asound.conf'"
+	else
+		n "no ALSA override when the console has none" test -e "$run/x7-asound.conf"
+	fi
+}
 case $mode in
 native)
 	is "environment" "$(envl)" "HOME=$PD LANG=pt_BR.UTF-8 LD_PRELOAD=$T/x7-tfdriver.so PATH=/usr/bin:/bin SDL_AUDIODRIVER=dummy SDL_NOMOUSE=1 SDL_NO_SIGNAL_HANDLERS=1 SDL_VIDEODRIVER=dummy TF_DRIVER=$T/x7-tfdriver.so TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_DIR=$PD X7_PORT_ID=$X7_PORT_ID X7_SAVE_DIR=$SD "
@@ -170,6 +183,7 @@ retroarch)
 	n "make a file in the restart config's folder" touch "$run/x7-xdg/retroarch/x"
 	n "remove the restart config's folder" rmdir "$run/x7-xdg/retroarch"
 	t "write a file of its own in /run" touch "$run/x7-emu.test"
+	asound_common
 	# what RetroArch writes for the in-game menu, the honest lines and
 	# some that must not reach the frontend
 	printf '1\t1\tInfinite lives\n2\t0\tRed\033[31m\ttext\nnot a cheat\n' > "$run/x7-emu.cheats.tmp"
@@ -178,6 +192,9 @@ retroarch)
 		"$SD" "$SD" "$SD" "$SD" "$SD" "$SD" > "$run/x7-emu.info.tmp"
 	mv "$run/x7-emu.info.tmp" "$run/x7-emu.info"
 	sleep 1
+	;;
+asound)
+	asound_common
 	;;
 esac
 echo "R done"
