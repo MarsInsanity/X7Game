@@ -339,7 +339,8 @@ same in every view.
 
 **Shelf** looks like a bookcase. The systems or games stand side by side on
 the lower shelf, each name written down its spine; the one you picked is
-pulled up and outlined. The upper shelf shows the pick: on Home its console,
+pulled up and outlined. The upper shelf shows the pick standing on it: on
+Home its console,
 its name and how many games it holds; on a game page its cartridge (or disc,
 card…) with the box art on its label, and its stars, year, genre and players
 beside it (a folder shows its first games in its pocket and how many games
