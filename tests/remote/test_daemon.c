@@ -2103,6 +2103,9 @@ static void test_launch(void)
 		static const char *const bad[] = {
 			"../outside.gba",		/* up */
 			"Cat/../../outside.gba",	/* up from inside */
+			"Cat/../Cat/Sub/deep.gba",	/* up, and back in */
+			".Cat/deep.gba",		/* a dotted first folder */
+			"Cat/./Sub/deep.gba",		/* a dot part */
 			"Cat//deep.gba",		/* an empty part */
 			"Cat/.hidden/deep.gba",		/* a dotted folder */
 			"/etc/passwd",			/* absolute */

@@ -26,6 +26,17 @@ int sec_child_on(void)
 	return child;
 }
 
+/* games.c's: the one game the old scan started in the folder "Old" of psx (it
+ * was one game, its key the folder's name; now a category) */
+int games_legacy_key(const char *folder, const char *entry, char *dst,
+		     size_t n)
+{
+	if (strcmp(folder, "psx") || strcmp(entry, "Old/Disc 1.cue") || n < 4)
+		return -1;
+	memcpy(dst, "Old", 4);
+	return 0;
+}
+
 void path_of(char *dst, size_t n, const char *path)
 {
 	const char *r = getenv("X7FE_ROOT");
@@ -505,6 +516,25 @@ int main(void)
 	boot(text);
 	positions_clear("psx", "game.cue");
 	ck("a marker naming another game stays", exists("boot-resume"));
+
+	/* a position saved under the old key of a folder that was one game */
+	wipe();
+	rec("psx", "Old", 700);
+	ck("the old key's position is the started disc's",
+	   positions_has("psx", "Old/Disc 1.cue"));
+	ck("... and no other disc's", !positions_has("psx", "Old/Disc 2.cue"));
+	ck("... and no other system's", !positions_has("snes", "Old/Disc 1.cue"));
+	positions_clear("psx", "Old/Disc 1.cue");
+	mkey("psx", "Old", key);
+	snprintf(text, sizeof(text), "%s.pos", key);
+	ck("clearing the disc's position clears the old key's record", !exists(text));
+	rec("psx", "Old", 700);
+	rec("psx", "Old/Disc 1.cue", 800);
+	positions_clear("psx", "Old/Disc 1.cue");
+	mkey("psx", "Old", key);
+	snprintf(text, sizeof(text), "%s.pos", key);
+	ck("a record under both keys: both go", !exists(text) &&
+	   !positions_has("psx", "Old/Disc 1.cue"));
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);
 	return fails != 0;

@@ -2094,7 +2094,7 @@ void run_game(void)
 					  sizeof(entry));
 
 		saved = have_entry ?
-			settings_get_own(s->folder, entry, "emulator") :
+			games_setting_own(cur_sys, sel_game, "emulator") :
 			NULL;
 		/* an arcade system: the core that runs the set, before the
 		 * system's default (the game's own choice still wins) */

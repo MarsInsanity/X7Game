@@ -355,7 +355,16 @@ int games_label_load(int i, int g)
 		 s->folder, key);
 	path_of(full, sizeof(full), path);
 
-	switch (x7l_read(full, &px, &w, &h)) {
+	st = x7l_read(full, &px, &w, &h);
+	if (st == 1 && !games_legacy_entry(i, g, key, sizeof(key))) {
+		/* none under its key: the label it had as its folder's one
+		 * game (a folder that became a category) */
+		snprintf(path, sizeof(path), "%s/%s/media/x7/%s.x7l", ROMS,
+			 s->folder, key);
+		path_of(full, sizeof(full), path);
+		st = x7l_read(full, &px, &w, &h);
+	}
+	switch (st) {
 	case 0:
 		break;
 	case 2:
@@ -377,18 +386,26 @@ int games_label_load(int i, int g)
  * (the labels the card holds: at most 256 x 256, mostly a good deal less),
  * the least recently drawn goes first. A picture is read the first time it
  * is asked for, one a call, so a held button never waits for three. */
-#define FP_SLOTS	4
+#define FP_SLOTS	6
 static struct fpslot {
 	int live, si;
 	char dir[512];		/* the folder entry's file: the key */
 	int n;			/* games it has (0..3) */
 	char path[3][1200];	/* each one's .x7l */
+	char old[3][1200];	/* the label it had as its folder's one game,
+				   tried when there is none under its key */
 	uint16_t *px[3];
 	int w[3], h[3];
 	unsigned char st[3];	/* 0 not read yet, 1 read, 2 none or bad */
 	unsigned long long used;
+	unsigned long long frame;	/* the frame it was last asked for in */
 } fps[FP_SLOTS];
-static unsigned long long fpclock;
+static unsigned long long fpclock, fpframe = 1;
+
+void games_labels_frame(void)
+{
+	fpframe++;
+}
 
 static void fp_free(struct fpslot *s)
 {
@@ -431,18 +448,30 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 			break;
 		}
 	if (!f) {
-		/* a slot for it: a free one, else the least recently drawn */
-		f = &fps[0];
-		for (j = 1; j < FP_SLOTS; j++)
-			if (!fps[j].live ||
-			    (f->live && fps[j].used < f->used))
+		/* a slot for it: a free one, else the least recently drawn
+		 * of those no folder of this frame is using (another folder
+		 * of the frame would have its pictures taken, and take them
+		 * back the next frame: all of them read again, all the time).
+		 * None: nothing this time; the pictures come the next frame */
+		for (j = 0; j < FP_SLOTS; j++) {
+			if (!fps[j].live) {
 				f = &fps[j];
+				break;
+			}
+			if (fps[j].frame != fpframe &&
+			    (!f || fps[j].used < f->used))
+				f = &fps[j];
+		}
+		if (!f) {
+			pv->more = 1;
+			return;
+		}
 		if (f->live)
 			fp_free(f);
 		memset(f, 0, sizeof(*f));
 		f->n = games_folder_games(i, g, three);
 		for (k = 0; k < f->n; k++) {
-			char key[G_ENTRY_MAX], rel[1200];
+			char key[G_ENTRY_MAX], rel[1200], old[G_ENTRY_MAX];
 
 			if (games_key_of(s->folder, three[k], key,
 					 sizeof(key))) {
@@ -452,6 +481,13 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 			snprintf(rel, sizeof(rel), "%s/%s/media/x7/%s.x7l",
 				 ROMS, s->folder, key);
 			path_of(f->path[k], sizeof(f->path[k]), rel);
+			if (!games_legacy_key(s->folder, key, old,
+					      sizeof(old))) {
+				snprintf(rel, sizeof(rel),
+					 "%s/%s/media/x7/%s.x7l", ROMS,
+					 s->folder, old);
+				path_of(f->old[k], sizeof(f->old[k]), rel);
+			}
 		}
 		f->live = 1;
 		f->si = si;
@@ -465,6 +501,7 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 #endif
 	}
 	f->used = ++fpclock;
+	f->frame = fpframe;
 	for (k = 0; k < f->n; k++) {
 		if (f->st[k] == 0 && !loaded) {
 			uint16_t *px;
@@ -489,6 +526,13 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 			case 2:
 				break;		/* no memory: asked again */
 			default:
+				if (f->old[k][0]) {
+					/* its folder's label, next call */
+					memcpy(f->path[k], f->old[k],
+					       sizeof(f->path[k]));
+					f->old[k][0] = 0;
+					break;
+				}
 				f->st[k] = 2;
 #ifdef X7_HEADLESS
 				fprintf(stderr, "x7fe: folder preview \"%s\" "

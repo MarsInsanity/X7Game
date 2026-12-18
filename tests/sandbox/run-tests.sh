@@ -486,6 +486,7 @@ cat > "$T/bin/stub-retroarch" <<EOF
 #!/bin/sh
 for a in "\$@"; do printf '%s\n' "\$a"; done > "$T/ra-args"
 cp "$T/run/x7-profile.cfg" "$T/ra-profile" 2>/dev/null
+cp "$T/run/x7-nested.cfg" "$T/ra-nested" 2>/dev/null
 exit 0
 EOF
 cat > "$T/bin/stub-pcsx4all" <<EOF
@@ -1130,6 +1131,117 @@ lrc=$?
 [ "$lrc" = 0 ] && grep -qx -- -iso "$T/pc-args" 2>/dev/null &&
 	ok "child=1: a game in PCSX4All still starts" ||
 	{ cat "$T/out"; bad "child=1: the PCSX4All game did not start (rc $lrc)"; }
+rm -f "$T/boot/x7game/security"
+
+# A game in a sub-folder of its system's folder (a category of the Games
+# page) keeps its saves and states in a folder of its own: RetroArch sorts
+# them by the content's folder name, so "Favorites" in two systems, or a
+# game folder named like a system, would share them (and slot 99, which
+# Resume and the Switcher use). A game at the top of its system's folder
+# keeps saves/<system>/ exactly.
+launch_rom() {	# launch_rom <emulator> <rom> [env...]; sets lrc
+	local emu=$1 rom=$2
+	shift 2
+	rm -f "$T/ra-args" "$T/pc-args" "$T/ra-profile" "$T/ra-nested" \
+		"$T/run/x7-profile.cfg" "$T/run/x7-nested.cfg"
+	env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" "$@" $LSH "$T/x7-launch" \
+		"$emu" "$rom" > "$T/out" 2>&1
+	lrc=$?
+}
+has_nested() {	# <dir>: the nested config gives the game this save folder
+	[ -f "$T/ra-nested" ] &&
+	grep -qx "savefile_directory = \"$1\"" "$T/ra-nested" &&
+	grep -qx "savestate_directory = \"$1\"" "$T/ra-nested" &&
+	grep -qx 'sort_savefiles_by_content_enable = "false"' "$T/ra-nested" &&
+	grep -qx 'sort_savestates_by_content_enable = "false"' "$T/ra-nested" &&
+	[ -d "$1" ]
+}
+NSV=$T/share/saves
+rm -rf "$NSV" "$T/share/saves-kid"	# (this part runs once for each shell)
+mkdir -p "$T/share/roms/snes/Favorites" "$T/share/roms/psx/Favorites" \
+	"$T/share/roms/snes/MGS" "$T/share/roms/psx/PcOnly" \
+	"$T/share/roms/snes/A/B/C/D"
+: > "$T/share/roms/snes/Favorites/Sonic.sfc"
+: > "$T/share/roms/psx/Favorites/Sonic.sfc"
+: > "$T/share/roms/snes/MGS/Game.cue"
+: > "$T/share/roms/psx/PcOnly/Game.cue"
+: > "$T/share/roms/snes/A/B/C/D/deep.sfc"
+launch_rom snes9x "$T/share/roms/snes/game.sfc"
+[ "$lrc" = 0 ] && [ ! -e "$T/ra-nested" ] && [ ! -d "$NSV/.folders" ] &&
+	[ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg" ] &&
+	ok "a game at the top of its system's folder: saves where they were, no nested config" ||
+	{ cat "$T/out"; echo "appended: $(appended)"; ls -a "$NSV"; ls "$T/ra-nested" 2>&1
+	  bad "top-level game saves (rc $lrc)"; }
+launch_rom snes9x "$T/share/roms/snes/Favorites/Sonic.sfc"
+[ "$lrc" = 0 ] && has_nested "$NSV/.folders/snes/Favorites" &&
+	[ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg|$T/run/x7-nested.cfg" ] &&
+	ok "a game in a folder: its own save and state folder, sorting by content off" ||
+	{ cat "$T/ra-nested" 2>/dev/null; bad "nested game saves (rc $lrc)"; }
+launch_rom snes9x "$T/share/roms/psx/Favorites/Sonic.sfc"
+[ "$lrc" = 0 ] && has_nested "$NSV/.folders/psx/Favorites" &&
+	[ -d "$NSV/.folders/snes/Favorites" ] &&
+	ok "the same folder and file names in another system: another folder" ||
+	{ cat "$T/ra-nested" 2>/dev/null; bad "nested game saves, two systems (rc $lrc)"; }
+launch_rom snes9x "$T/share/roms/snes/A/B/C/D/deep.sfc"
+[ "$lrc" = 0 ] && has_nested "$NSV/.folders/snes/A/B/C/D" &&
+	ok "a game four folders down: the whole path" ||
+	{ cat "$T/ra-nested" 2>/dev/null; bad "nested game saves, four deep (rc $lrc)"; }
+# a former top-level game folder: its saves under saves/<folder>/ are
+# copied (never moved) on the first start, the files of that game only, and
+# what is already in the new folder is kept
+mkdir -p "$NSV/MGS"
+printf 'old' > "$NSV/MGS/Game.srm"
+printf 'oldstate' > "$NSV/MGS/Game.state"
+printf 'oldpos' > "$NSV/MGS/Game.state99"
+printf 'oldpng' > "$NSV/MGS/Game.state99.png"
+printf 'other' > "$NSV/MGS/Other.srm"
+launch_rom snes9x "$T/share/roms/snes/MGS/Game.cue"
+[ "$lrc" = 0 ] && has_nested "$NSV/.folders/snes/MGS" &&
+	[ "$(cat "$NSV/.folders/snes/MGS/Game.srm")" = old ] &&
+	[ "$(cat "$NSV/.folders/snes/MGS/Game.state99")" = oldpos ] &&
+	[ -f "$NSV/.folders/snes/MGS/Game.state" ] &&
+	[ -f "$NSV/.folders/snes/MGS/Game.state99.png" ] &&
+	[ ! -e "$NSV/.folders/snes/MGS/Other.srm" ] &&
+	[ "$(cat "$NSV/MGS/Game.srm")" = old ] &&
+	[ -f "$NSV/MGS/Game.state99" ] &&
+	ok "a former top-level game folder: its saves, states and position copied, none moved" ||
+	{ ls -la "$NSV/.folders/snes/MGS"; cat "$T/out"; bad "copy of the old saves (rc $lrc)"; }
+printf 'new' > "$NSV/.folders/snes/MGS/Game.srm"
+rm -f "$NSV/.folders/snes/MGS/Game.state"
+launch_rom snes9x "$T/share/roms/snes/MGS/Game.cue"
+[ "$lrc" = 0 ] && [ "$(cat "$NSV/.folders/snes/MGS/Game.srm")" = new ] &&
+	ok "a save already in the new folder is not overwritten by the old one" ||
+	bad "the old save came over the new one (rc $lrc)"
+# the child profile: the same, one root down
+launch_rom snes9x "$T/share/roms/snes/MGS/Game.cue" X7_SAVE_PROFILE=kid
+[ "$lrc" = 0 ] && has_nested "$T/share/saves-kid/.folders/snes/MGS" &&
+	[ ! -e "$T/share/saves-kid/.folders/snes/MGS/Game.srm" ] &&
+	[ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg|$T/run/x7-profile.cfg|$T/run/x7-nested.cfg" ] &&
+	[ ! -d "$NSV/.folders/snes/MGS-kid" ] &&
+	ok "the child profile: saves-kid/.folders/<system>/<path>, after the profile's config" ||
+	{ cat "$T/ra-nested" 2>/dev/null; bad "nested game saves, child profile (rc $lrc)"; }
+mkdir -p "$T/share/saves-kid/MGS"
+printf 'kidold' > "$T/share/saves-kid/MGS/Game.srm"
+launch_rom snes9x "$T/share/roms/snes/MGS/Game.cue" X7_SAVE_PROFILE=kid
+[ "$lrc" = 0 ] &&
+	[ "$(cat "$T/share/saves-kid/.folders/snes/MGS/Game.srm")" = kidold ] &&
+	[ "$(cat "$NSV/.folders/snes/MGS/Game.srm")" = new ] &&
+	ok "the child's old saves are copied into the child's folder, not the parent's" ||
+	bad "the child's saves came wrong (rc $lrc)"
+# PCSX4All keeps its own save folder: nothing of this
+launch_rom pcsx4all "$T/share/roms/psx/PcOnly/Game.cue"
+[ "$lrc" = 0 ] && grep -qx -- -iso "$T/pc-args" 2>/dev/null &&
+	[ ! -e "$T/ra-nested" ] && [ ! -e "$T/run/x7-nested.cfg" ] &&
+	[ ! -e "$NSV/.folders/psx/PcOnly" ] &&
+	ok "PCSX4All: no nested config, no folder made" ||
+	bad "PCSX4All was touched by the nested saves (rc $lrc)"
+# a path that is not plain gets no folder (nothing outside saves/ is made)
+mkdir -p "$T/share/roms/snes/x"
+: > "$T/share/roms/snes/x/y.sfc"
+launch_rom snes9x "$T/share/roms/snes/x/../x/y.sfc"
+[ "$lrc" = 0 ] && [ ! -e "$T/ra-nested" ] && [ ! -d "$NSV/.folders/snes/x" ] &&
+	ok "a path with .. : no nested folder" ||
+	bad "a path with .. was taken (rc $lrc)"
 rm -f "$T/boot/x7game/security"
 port_dry_runs
 }

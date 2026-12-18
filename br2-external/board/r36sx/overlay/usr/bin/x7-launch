@@ -1359,6 +1359,62 @@ pcsx4all)
 		fi
 		APPEND=$APPEND"|/run/x7-profile.cfg"
 	fi
+	# A game in a sub-folder of its system's folder (a category of the
+	# Games page) keeps its saves and states in a folder of its own:
+	# RetroArch sorts them by the name of the content's folder, and two
+	# categories of one name ("Favorites", "Sonic") or a game's folder of
+	# the name of a system's would share them, slot 99 (Resume, the
+	# Switcher) included. A game at the top of its system's folder keeps
+	# today's saves/<system>/. Last in APPEND, so it wins over the profile.
+	rm -f /run/x7-nested.cfg
+	case "$rom" in
+	/share/roms/?*/?*/?*)
+		nest_rel=${rom#/share/roms/}
+		nest_sys=${nest_rel%%/*}
+		nest_rel=${nest_rel#*/}
+		nest_dir=${nest_rel%/*}
+		case "/$nest_rel/" in
+		*//*|*/./*|*/../*|*\"*) nest_dir= ;;
+		esac
+		;;
+	*)
+		nest_dir=
+		;;
+	esac
+	if test -n "$nest_dir"; then
+		nest_root=/share/saves
+		test -n "$profile" && nest_root=$PROFILE_SAVES
+		nest_new=$nest_root/.folders/$nest_sys/$nest_dir
+		if ! mkdir -p "$nest_new" 2>> "$LOG"; then
+			echo "X7 Game: cannot create $nest_new: not starting with the other games' saves" >> "$LOG"
+			exit 3
+		fi
+		# the saves a game's folder had when it sat at the top of its
+		# system's folder (saves/<folder's name>/<game>.*, also the
+		# multi-disc folder of a game): copied, never moved, the
+		# ones already here are kept
+		nest_par=${nest_dir##*/}
+		nest_base=${rom##*/}
+		nest_base=${nest_base%.*}
+		if test -d "$nest_root/$nest_par"; then
+			for nest_f in "$nest_root/$nest_par/$nest_base".*; do
+				test -f "$nest_f" || continue
+				test -e "$nest_new/${nest_f##*/}" ||
+					cp "$nest_f" "$nest_new/" 2>> "$LOG"
+			done
+		fi
+		if ! {
+			echo "# X7 Game: a game in a sub-folder, made by x7-launch"
+			echo 'sort_savefiles_by_content_enable = "false"'
+			echo 'sort_savestates_by_content_enable = "false"'
+			echo "savefile_directory = \"$nest_new\""
+			echo "savestate_directory = \"$nest_new\""
+		} > /run/x7-nested.cfg 2>> "$LOG"; then
+			echo "X7 Game: cannot write /run/x7-nested.cfg: not starting with the other games' saves" >> "$LOG"
+			exit 3
+		fi
+		APPEND=$APPEND"|/run/x7-nested.cfg"
+	fi
 	ra_user_config
 	# the default-config mirror a restart would read (see
 	# ra_restart_config): under /run, gone at the next start and

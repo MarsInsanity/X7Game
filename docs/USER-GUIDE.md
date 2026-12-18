@@ -175,14 +175,33 @@ rename and delete. Two things to know:
 - **Several games in one folder with CD sheets and no `.m3u`**: a folder
   with two `.cue` files and no `.m3u` was one game (it started the first
   sheet, and Delete took that one). It is now a category with two
-  entries. Multi-disc games should have an `.m3u` (above).
-- **Saves of games with the same name**: RetroArch files a game's saves
-  under the name of the folder the file is in. Two games with the same
-  folder name and file name (`A/Game/Zelda.nes` and `B/Game/Zelda.nes`)
-  share their save files. Keep file names different.
+  entries. Multi-disc games should have an `.m3u` (above). What you had
+  set for that folder (its name in `gamelist.xml`, its settings, its
+  artwork, its Game Switcher position, Child mode's block) still applies
+  to the sheet the old version started, and to that one only; the files
+  are not rewritten.
+- **Saves of games in a folder**: a game in a sub-folder keeps its saves
+  and save states in `saves/.folders/<system>/<folders>/` (child mode:
+  `saves-<profile>/.folders/...`), so two games of the same name in
+  different folders or systems never share them. A game at the top of its
+  system's folder keeps `saves/<system>/` as before. The first time a game
+  that used to sit in a folder of its own starts, its old saves are
+  **copied** (never moved) from `saves/<folder>/` into the new place.
+- **Soft patches** (`.ips`, `.bps`, `.ups`, `.xdelta` next to a game of the
+  same name) are not games and do not turn a folder into a category.
+- **Folders that are links** (symbolic links) are never entered when they
+  hold several games; a linked folder with one game is that one game.
+- **Very large sheets**: a `.cue`/`.m3u` over 64 KiB, or one that names
+  more than 512 files, is not read. Its folder shows as a category with the
+  sheet as one entry and its track files hidden. A category can hold 8,192
+  games below the top level; the rest are skipped and counted at boot.
+- **Delete** takes the files an index (`.cue`, `.m3u`, `.gdi`) names, and
+  nothing else: a track another sheet of the folder also names stays, and
+  so does everything else in a sub-folder the index points into. Folders
+  left empty are removed. A category itself has no delete.
 - **Storage**: the Storage page counts a category as one entry (the total
-  of its games) and offers no delete for it; open it from the Games page
-  to delete a game.
+  of its games, saves in `.folders` included) and offers no delete for it;
+  open it from the Games page to delete a game.
 
 Artwork for a game in a category goes in `media/x7/` under the same path:
 `roms/psx/media/x7/Platformers/Rayman.chd.x7l`.
@@ -192,7 +211,7 @@ Artwork for a game in a category goes in `media/x7/` under the same path:
 | Folder | What's in it |
 |---|---|
 | `bios/` | BIOS files some systems need (table above) |
-| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`) |
+| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; games in sub-folders: `saves/.folders/<system>/<folders>/`) |
 | `screenshots/` | Screenshots you take in a game |
 | `cheats/` | Cheat files (RetroArch: `cheats/<core name>/<game>.cht`; PlayStation: `system/pcsx4all/cheats/`) |
 | `music/`, `videos/`, `photos/` | Media |

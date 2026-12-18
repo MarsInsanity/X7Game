@@ -382,7 +382,7 @@ void open_opts(int home)
 	if (home)
 		saved = settings_get(s->folder, "*", "emulator");
 	else if (!games_entry(cur_sys, sel_game, entry, sizeof(entry)))
-		saved = settings_get_own(s->folder, entry, "emulator");
+		saved = games_setting_own(cur_sys, sel_game, "emulator");
 	idx = emu_index(s, saved);
 	panel_home = home;
 	opts_sel = 0;

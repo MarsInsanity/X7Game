@@ -547,6 +547,201 @@ ck "SF6 the 8 games over the cap and the 2 whose key is over 255 bytes are count
 	"$LOG/sf6.err"
 ck "SF6 the system lists 8192 games in folders and the 2 short ones beside them" \
    grep -q ' psx=8194' "$LOG/sf6.err"
+# --------------------------------------------------------------- SF8
+echo "== SF8: a tree from before the sub-folders (the old folder keys) =="
+# "Old" was ONE game (several .cue files, no .m3u: the first .cue started it)
+# and is a category now. What the owner kept under its old key (settings,
+# the gamelist's name, the label picture, a position, the parent's block)
+# goes on working for the file the old scan started, and for that file only
+U=$SFR/upgrade
+sf_tree "$U"
+sed -i -E 's/^psx[[:space:]].*$/psx  pcsx4all,gpsp  PlayStation/' \
+	"$U/usr/share/x7game/systems.txt"
+for d in 1 2; do
+	sf_put "$U" "Old/Disc $d.cue" "FILE \"Disc $d.bin\" BINARY
+"
+	sf_put "$U" "Old/Disc $d.bin"
+done
+sf_put "$U" 'Other.sfc'
+sf_put "$U" 'Cat/y.sfc'
+sf_put "$U" 'Cat/Sub/x.sfc'
+cat >"$U/share/roms/psx/gamelist.xml" <<'XML'
+<?xml version="1.0"?>
+<gameList>
+  <game><path>./Old</path><name>Alpha Old</name></game>
+</gameList>
+XML
+printf '%s\n' "psx${G_TAB}Old${G_TAB}emulator${G_TAB}gpsp" \
+	>"$U/share/system/frontend-games.cfg"
+sf_art "$U" 'Old' $RED	# the label picture of the folder-game
+mkdir -p "$U/share/system/positions"
+SF_OLDPOS=$(sf_pos "$U" psx 'Old' 1700000000)
+sf_run sf8a "$U" 'w200,A,w1024,R,A,w1024,q' \
+	X7FE_FAKE_GAME='exit 0'
+SFL=$LOG/sf8a.err
+ck_view "SF8 the old folder is a category: the file the old scan started has the gamelist's name" \
+	2 'folder psx "Old" sel=0: [Alpha Old] [Disc 2]'
+ck "SF8 the folder's preview has the old label on that disc (and none on the other)" \
+   grep -q '^x7fe: folder preview "Old" sheet 1: 8x8 0xF800$' "$SFL"
+# launch the first entry: the old per-game emulator, then the second entry
+sf_run sf8b "$U" 'w200,A,w1024,R,A,w300,A,w3000,w3000,q' \
+	X7FE_FAKE_GAME='exit 0'
+ck "SF8 the old setting is that disc's: it starts in gpsp" \
+   grep -q 'launching .*/share/roms/psx/Old/Disc 1.cue on gpsp' "$LOG/sf8b.err"
+sf_run sf8c "$U" 'w200,A,w1024,R,A,w300,R,A,w3000,w3000,q' \
+	X7FE_FAKE_GAME='exit 0'
+ck "SF8 the other disc has no setting: the system's emulator" \
+   grep -q 'launching .*/share/roms/psx/Old/Disc 2.cue on pcsx4all' "$LOG/sf8c.err"
+# the Switcher: the position saved under the old key starts that disc
+sf_run sf8d "$U" 'w300,+FN,w900,-FN,w300,A,w3000,w3000,q' \
+	X7FE_NOW='2026-03-04 10:11:12' X7FE_FAKE_GAME='exit 0' \
+	X7FE_SWITCHER_TRACE=1
+ck "SF8 Switcher: the old position is listed and A starts the disc the old scan started" \
+   grep -q 'launching .*/share/roms/psx/Old/Disc 1.cue on ' "$LOG/sf8d.err"
+# B1: the parent's block of the old key covers every disc below it
+mkdir -p "$U/sec"
+sf_sec "$U/sec" block_game=psx/Old
+rm -f "$U/share/system/frontend.state"
+sf_run sf8e "$U" 'w200,A,w1024,q' X7FE_SEC_DIR="$U/sec"
+SFL=$LOG/sf8e.err
+ck_view "SF8 a block on the folder's old key hides what is in it now (the folder is not listed)" \
+	1 'open psx "" sel=0: [Cat/] [Other]'
+sf_run sf8f "$U" 'w300,+FN,w900,-FN,w300,A,w3000,w3000,q' \
+	X7FE_SEC_DIR="$U/sec" X7FE_NOW='2026-03-04 10:11:12' \
+	X7FE_FAKE_GAME='exit 0' X7FE_SWITCHER_TRACE=1
+ck "SF8 and the Switcher does not start a disc of it (child mode)" \
+   bash -c '! grep -q "launching .*psx/Old/" "$0"' "$LOG/sf8f.err"
+sf_sec "$U/sec" block_game=psx/Cat
+rm -f "$U/share/system/frontend.state"
+sf_run sf8g "$U" 'w200,A,w1024,q' X7FE_SEC_DIR="$U/sec"
+SFL=$LOG/sf8g.err
+ck_view "SF8 a block on a category hides every game below it, at any depth" \
+	1 'open psx "" sel=0: [Old/] [Other]'
+
+# the minors: soft patches, a one-game folder with a name near the limit, a
+# link to a category, an .m3u that names a file in a sub-folder
+X8=$SFR/misc
+sf_tree "$X8"
+sf_put "$X8" 'Pt/Game.sfc'; sf_put "$X8" 'Pt/Game.ips'; sf_put "$X8" 'Pt/Game.bps'
+sf_put "$X8" 'Pack/Pack.m3u' 'discs/d1.chd
+'
+sf_put "$X8" 'Pack/discs/d1.chd'
+sf_put "$X8" 'Pack/discs/extra.sfc'
+mkdir -p "$X8/outside2"
+printf 'x' >"$X8/outside2/a.sfc"; printf 'x' >"$X8/outside2/b.sfc"
+ln -s "$X8/outside2" "$X8/share/roms/psx/Lcat"
+LF=$(printf 'n%.0s' $(seq 1 250))
+sf_put "$X8" "$LF/game.cue" 'FILE "game.bin" BINARY
+'
+sf_put "$X8" "$LF/game.bin"
+sf_run sf8h "$X8" 'w200,A,w1024,A,w300,q'
+SFL=$LOG/sf8h.err
+ck "SF8 soft patches (.ips, .bps) are the game's, not games: [Pt] is one entry" \
+   bash -c 'grep "^x7fe: view open psx" "$0" | head -1 | grep -q "\[Pt\]"' "$SFL"
+ck "SF8 an index that names a file in a sub-folder: the folder stays a category" \
+   bash -c 'grep "^x7fe: view open psx" "$0" | head -1 | grep -q "\[Pack/\]"' "$SFL"
+ck "SF8 a linked category is not entered or listed" \
+   bash -c '! grep -q "Lcat\|outside2" "$0"' "$SFL"
+ck "SF8 a game folder whose folder + file name is over 255 bytes is not hidden" \
+   bash -c 'grep "^x7fe: view open psx" "$0" | head -1 | grep -q "\[n\{100,\}\]"' "$SFL"
+ck "SF8 and nothing was skipped for its length" \
+   bash -c '! grep -q "entries skipped" "$0"' "$SFL"
+sf_run sf8i "$X8" 'w200,A,w1024,A,w300,q'
+SFL=$LOG/sf8i.err
+ck_view "SF8 the .m3u hides the file it names, not the folder: the other game of its sub-folder is listed" \
+	2 'folder psx "Pack" sel=0: [discs] [Pack]'
+
+# delete: a one-game folder inside a category, and the sheets' shared files
+D8=$SFR/del
+sf_tree "$D8"
+sf_put "$D8" 'Cat/Game/Game.cue' 'FILE "Game.bin" BINARY
+'
+sf_put "$D8" 'Cat/Game/Game.bin'
+sf_put "$D8" 'Cat/other.sfc'
+sf_run sf8j "$D8" 'w200,A,w1024,A,w300,X,w100,D,D,D,A,w50,R,A,w800,q'
+ck "SF8 delete: the one-game folder in a category: its files went" \
+   test ! -e "$D8/share/roms/psx/Cat/Game/Game.cue" -a \
+	! -e "$D8/share/roms/psx/Cat/Game/Game.bin"
+ck "SF8 delete: the other game of the category stayed" \
+   test -s "$D8/share/roms/psx/Cat/other.sfc"
+# two sheets that share a track: deleting the first keeps the shared file
+S8=$SFR/share
+sf_tree "$S8"
+sf_put "$S8" 'Cat/a.cue' 'FILE "shared.bin" BINARY
+'
+sf_put "$S8" 'Cat/b.cue' 'FILE "shared.bin" BINARY
+FILE "b.bin" BINARY
+'
+sf_put "$S8" 'Cat/shared.bin'; sf_put "$S8" 'Cat/b.bin'
+sf_run sf8k "$S8" 'w200,A,w1024,A,w300,X,w100,D,D,D,A,w50,R,A,w800,q'
+ck "SF8 delete: the sheet went" test ! -e "$S8/share/roms/psx/Cat/a.cue"
+ck "SF8 delete: a track another sheet names stayed, and that sheet" \
+   test -e "$S8/share/roms/psx/Cat/shared.bin" -a -e "$S8/share/roms/psx/Cat/b.cue" \
+	-a -e "$S8/share/roms/psx/Cat/b.bin"
+# a sheet with a BOM and CRLF line ends: its track is found
+B8=$SFR/bom
+sf_tree "$B8"
+printf '\xef\xbb\xbfFILE "c.bin" BINARY\r\n  TRACK 01 MODE2/2352\r\n' |
+	{ mkdir -p "$B8/share/roms/psx/Cat"; cat >"$B8/share/roms/psx/Cat/c.cue"; }
+sf_put "$B8" 'Cat/c.bin'
+sf_put "$B8" 'Cat/z.sfc'
+sf_run sf8l "$B8" 'w200,A,w1024,A,w300,X,w100,D,D,D,A,w50,R,A,w800,q'
+ck "SF8 delete: a sheet with a BOM and CRLF: the sheet and its track went" \
+   test ! -e "$B8/share/roms/psx/Cat/c.cue" -a ! -e "$B8/share/roms/psx/Cat/c.bin"
+ck "SF8 delete: the other game of the category stayed" \
+   test -s "$B8/share/roms/psx/Cat/z.sfc"
+# an index that names a file in a sub-folder: delete takes that file, and
+# no other file of the sub-folder
+sf_run sf8m "$X8" 'w200,A,w1024,A,w300,R,X,w100,D,D,D,A,w50,R,A,w800,q'
+ck "SF8 delete: the .m3u and the file it names went" \
+   test ! -e "$X8/share/roms/psx/Pack/Pack.m3u" -a \
+	! -e "$X8/share/roms/psx/Pack/discs/d1.chd"
+ck "SF8 delete: the other game in that sub-folder stayed" \
+   test -s "$X8/share/roms/psx/Pack/discs/extra.sfc"
+
+# the caps: a 64 KiB sheet and a sheet that names 512+ files are not read
+# (the folder is a category and the index one entry); a category of 1000
+# .cue games has them all and the scan reads no sheet
+C8=$SFR/caps
+sf_tree "$C8"
+{ printf 'FILE "Big.bin" BINARY\n'; head -c 70000 /dev/zero | tr '\0' '#'; printf '\n'; } |
+	{ mkdir -p "$C8/share/roms/psx/Big"; cat >"$C8/share/roms/psx/Big/Big.cue"; }
+sf_put "$C8" 'Big/Big.bin'; sf_put "$C8" 'Big/z.sfc'
+mkdir -p "$C8/share/roms/psx/Many"
+for i in $(seq 1 600); do : >"$C8/share/roms/psx/Many/t$i.bin"; done
+seq 1 600 | sed 's/^/t/; s/$/.bin/' >"$C8/share/roms/psx/Many/Many.m3u"
+sf_put "$C8" 'Many/z.sfc'
+mkdir -p "$C8/share/roms/psx/Thou"
+for i in $(seq 1 1000); do
+	printf 'FILE "g%s.bin" BINARY\n' "$i" >"$C8/share/roms/psx/Thou/g$i.cue"
+	: >"$C8/share/roms/psx/Thou/g$i.bin"
+done
+sf_run sf8n "$C8" 'w200,A,w1024,A,w300,B,w300,R,A,w300,B,w300,R,A,w300,q'
+SFL=$LOG/sf8n.err
+ck_view "SF8 a sheet over 64 KiB is not read: the index is an entry, its track hidden, the neighbour stays" \
+	2 'folder psx "Big" sel=0: [Big] [z]'
+ck_view "SF8 an index naming over 512 files: the same, never an error for the system" \
+	4 'folder psx "Many" sel=0: [Many] [z]'
+ck "SF8 a category of 1000 CD games lists all of them, one entry each" \
+   bash -c 'grep "^x7fe: view folder psx \"Thou\"" "$0" | head -1 | grep -q " n=1000:"' "$SFL"
+ck "SF8 and nothing is skipped (the caps are on files named, not on entries)" \
+   bash -c '! grep -q "entries skipped" "$0"' "$SFL"
+
+# five folders walked right and back left: every one's preview loaded once (the\n# label slots keep all five: none is evicted by another one in view)
+F8=$SFR/five
+sf_tree "$F8"
+for f in 1 2 3 4 5; do
+	for g in a b c; do
+		sf_put "$F8" "F$f/$g.sfc"
+		sf_art "$F8" "F$f/$g.sfc" $RED
+	done
+done
+sf_run sf8o "$F8" 'w200,A,w1024,R,w500,R,w500,R,w500,R,w500,L,w500,L,w500,L,w500,L,w800,q'
+for f in 1 2 3 4 5; do
+	ck "SF8 five folders in view: F$f's preview loaded once, no thrash" \
+	   test "$(grep -c "^x7fe: folder preview \"F$f\": 3 games" "$LOG/sf8o.err")" -eq 1
+done
+
 # --------------------------------------------------------------- SF4
 echo "== SF4: keys =="
 # the game at the top level keeps the key it had (its file name), a game in

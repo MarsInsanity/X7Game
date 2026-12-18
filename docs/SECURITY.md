@@ -833,6 +833,19 @@ allow_app=pcsx4all
   Rayman.chd`, `psx/Platformers/Tomb Raider`); the key of a game at the top
   level is unchanged. A key longer than 255 bytes is not listed (the game is
   skipped at the scan, which counts it).
+  An entry for a folder **covers everything below it**: `block_game=psx/
+  Metal Gear Solid` (the key the parent made when the folder was one game)
+  still blocks the discs once the folder became a category, and
+  `block_game=psx/Platformers` blocks every game in `Platformers` at any
+  depth. The check looks for the key itself, then for each parent of it
+  (`a/b/c.chd`: `a/b/c.chd`, `a/b`, `a`; at most four lookups, the system
+  level is not one). In allow mode the order is: a `hide` entry on the game
+  or on any parent hides it, then `allow_sys`, then an `allow_game` entry
+  on the game or a parent shows it; what no entry names is hidden. A
+  list that cannot be read, or a key that does not fit, is hidden, never
+  shown. (`allow_game=psx/Metal Gear Solid` therefore allows every disc in
+  it, wider than "the one the old scan started"; hide a disc to take it
+  out.)
 - `block_app` / `allow_app` values are app ids (the `<id>` of
   `Exec=x7-launch --app <id>`, or the `.app` file's name without its
   extension).

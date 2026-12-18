@@ -552,6 +552,46 @@ static int under_folder(const char *s, const char *folder)
 	return !strncmp(s, folder, n) && s[n] == '/';
 }
 
+/* the game key "sys/a/b/c" has the parents "sys/a/b" and "sys/a" (not the
+ * system: that has its own lists). A sub-folder of games is a category,
+ * and a folder that was one game before it held several is a category
+ * now: an entry for the folder has to cover what is in it, or a game of
+ * the folder would be free of the block the parent set on the folder.
+ * Returns 1 when l has a parent of key (at most SEC_PARENTS lookups: a key
+ * has no more than G_MAX_DEPTH parts, the cap is for a damaged one). */
+#define SEC_PARENTS	8
+static int list_has_parent(const struct sec_list *l, const char *folder,
+			   const char *key)
+{
+	char buf[ITEM_MAX];
+	size_t flen = strlen(folder), n = strlen(key);
+	int looks = 0;
+
+	if (n >= sizeof(buf))
+		return 0;
+	memcpy(buf, key, n + 1);
+	while (n > flen + 1 && looks < SEC_PARENTS) {
+		while (n > flen + 1 && buf[n - 1] != '/')
+			n--;
+		if (n <= flen + 1)
+			break;
+		buf[--n] = '\0';	/* the parent */
+		if (n <= flen + 1)
+			break;
+		looks++;
+		if (list_find(l, buf) >= 0)
+			return 1;
+	}
+	return 0;
+}
+
+/* is the key in l itself, or is a folder it is in? */
+static int list_covers(const struct sec_list *l, const char *folder,
+		       const char *key)
+{
+	return list_find(l, key) >= 0 || list_has_parent(l, folder, key);
+}
+
 /* ----------------------------------------------------------- the clock */
 
 /* The wall clock, for the PIN's cool-down only: the play time never reads
@@ -1685,14 +1725,17 @@ int sec_game_visible(const char *folder, const char *entry)
 		return 0;
 	if (game_key(key, sizeof(key), folder, entry))
 		return 0;
+	/* an entry for a folder covers the games in it (list_has_parent): a
+	 * hidden or blocked folder takes its games with it, and in allow
+	 * mode a hidden entry beats an allowed one at any depth */
 	if (mode == SEC_MODE_ALLOW) {
-		if (list_find(&l_allow_hide_game, key) >= 0)
+		if (list_covers(&l_allow_hide_game, folder, key))
 			return 0;
 		if (list_find(&l_allow_sys, folder) >= 0)
 			return 1;
-		return list_find(&l_allow_game, key) >= 0;
+		return list_covers(&l_allow_game, folder, key);
 	}
-	return list_find(&l_block_game, key) < 0;
+	return !list_covers(&l_block_game, folder, key);
 }
 
 /* --------------------------------------------------------- child mode */
@@ -1825,12 +1868,12 @@ int sec_game_rule(const char *folder, const char *entry)
 	if (game_key(key, sizeof(key), folder, entry))
 		return 1;
 	if (mode == SEC_MODE_ALLOW) {
-		if (list_find(&l_allow_hide_game, key) >= 0)
+		if (list_covers(&l_allow_hide_game, folder, key))
 			return 0;
 		return list_find(&l_allow_sys, folder) >= 0 ||
-		       list_find(&l_allow_game, key) >= 0;
+		       list_covers(&l_allow_game, folder, key);
 	}
-	return list_find(&l_block_game, key) < 0;
+	return !list_covers(&l_block_game, folder, key);
 }
 
 int sec_game_set(const char *folder, const char *entry, int on)
@@ -1852,8 +1895,10 @@ int sec_game_set(const char *folder, const char *entry, int on)
 		if (on) {
 			list_del(&l_allow_hide_game, key);
 			list_add(&l_allow_game, key);
-		} else if (list_find(&l_allow_sys, folder) >= 0) {
-			/* its system is allowed: hide just this one */
+		} else if (list_find(&l_allow_sys, folder) >= 0 ||
+			   list_has_parent(&l_allow_game, folder, key)) {
+			/* its system, or the folder it is in, is allowed: hide
+			 * just this one */
 			list_add(&l_allow_hide_game, key);
 			list_del(&l_allow_game, key);
 		} else {

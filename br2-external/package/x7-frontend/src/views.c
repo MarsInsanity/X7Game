@@ -161,6 +161,7 @@ int views_build(struct r3d_item *items, int cap, float t)
 	const struct view *gv = view_of(VIEW_GAMES);
 	int n = 0;
 
+	games_labels_frame();	/* the folder pictures of this frame */
 	switch (state) {
 	case ST_HOME:
 		return sv->build ? sv->build(items, cap) : 0;

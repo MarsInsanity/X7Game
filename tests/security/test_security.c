@@ -750,6 +750,88 @@ static void test_allow_mode(void)
 	CHECK(sec_list_count(SEC_LIST_APP) == 0);
 }
 
+/* An entry for a folder covers what is in it (sub-folders of games): a
+ * folder that was one game ("psx/Metal Gear Solid") and holds several now
+ * (a category) is still blocked, or allowed, by the entry the parent made
+ * for it, and a parent can block or allow a whole category. */
+static void test_parent_entries(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+
+	/* block mode: the old key of the folder blocks its games, at any
+	 * depth, and nothing that only starts like it */
+	CHECK(sec_game_set("psx", "Metal Gear Solid", 0) == SEC_OK);
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid"));
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Disc 1.cue"));
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Disc 2.cue"));
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/a/b/c.cue"));
+	CHECK(!sec_game_rule("psx", "Metal Gear Solid/Disc 1.cue"));
+	CHECK(sec_game_visible("psx", "Metal Gear Solid 2/Disc 1.cue"));
+	CHECK(sec_game_visible("psx", "Metal Gear/Disc 1.cue"));
+	CHECK(sec_game_visible("psx", "Metal Gear Solid.cue"));
+	CHECK(sec_game_visible("snes", "Metal Gear Solid/Disc 1.cue"));
+	/* a category blocked whole */
+	CHECK(sec_game_set("psx", "Favorites/Sonic", 0) == SEC_OK);
+	CHECK(!sec_game_visible("psx", "Favorites/Sonic/x.cue"));
+	CHECK(!sec_game_visible("psx", "Favorites/Sonic/a/b.cue"));
+	CHECK(sec_game_visible("psx", "Favorites/Mario/x.cue"));
+	CHECK(sec_game_visible("psx", "Favorites/Sonic2/x.cue"));
+	/* the list is in the file and it comes back */
+	CHECK(sec_init() == 0);
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Disc 2.cue"));
+	CHECK(!sec_game_visible("psx", "Favorites/Sonic/x.cue"));
+	/* a game unblocked: its own entry goes, the parent's stays */
+	CHECK(sec_game_set("psx", "Metal Gear Solid/Disc 1.cue", 1) == SEC_OK);
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Disc 1.cue"));
+	CHECK(sec_game_set("psx", "Metal Gear Solid", 1) == SEC_OK);
+	CHECK(sec_game_visible("psx", "Metal Gear Solid/Disc 1.cue"));
+
+	/* allow mode: the entry of the folder allows what is in it, a hidden
+	 * entry at any depth beats it, and what nothing names stays hidden */
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_OK);
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Disc 1.cue"));
+	CHECK(sec_game_set("psx", "Metal Gear Solid", 1) == SEC_OK);
+	CHECK(sec_system_visible("psx"));
+	CHECK(sec_game_visible("psx", "Metal Gear Solid/Disc 1.cue"));
+	CHECK(sec_game_visible("psx", "Metal Gear Solid/a/b/c.cue"));
+	CHECK(sec_game_rule("psx", "Metal Gear Solid/Disc 1.cue"));
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid 2/Disc 1.cue"));
+	CHECK(!sec_game_visible("psx", "Other/x.cue"));
+	CHECK(!sec_game_visible("snes", "Metal Gear Solid/Disc 1.cue"));
+	/* one game of the allowed folder hidden: it is the only one gone */
+	CHECK(sec_game_set("psx", "Metal Gear Solid/Disc 2.cue", 0) == SEC_OK);
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Disc 2.cue"));
+	CHECK(!sec_game_rule("psx", "Metal Gear Solid/Disc 2.cue"));
+	CHECK(sec_game_visible("psx", "Metal Gear Solid/Disc 1.cue"));
+	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 1);
+	/* a folder hidden inside it hides what is below it */
+	CHECK(sec_game_set("psx", "Metal Gear Solid/Extras", 0) == SEC_OK);
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Extras/x.cue"));
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Extras/y/z.cue"));
+	CHECK(sec_game_visible("psx", "Metal Gear Solid/Extras2/x.cue"));
+	/* hiding wins over allowing at every depth: the folder allowed and
+	 * hidden by two entries is hidden */
+	CHECK(sec_game_set("psx", "Metal Gear Solid/Extras", 1) == SEC_OK);
+	CHECK(sec_game_visible("psx", "Metal Gear Solid/Extras/x.cue"));
+	/* all of it comes back after a restart */
+	CHECK(sec_init() == 0);
+	CHECK(sec_game_visible("psx", "Metal Gear Solid/Disc 1.cue"));
+	CHECK(!sec_game_visible("psx", "Metal Gear Solid/Disc 2.cue"));
+	CHECK(!sec_game_visible("psx", "Other/x.cue"));
+	/* an entry that does not fit is hidden, not allowed by default */
+	{
+		char big[600];
+
+		memset(big, 'x', sizeof(big) - 1);
+		big[sizeof(big) - 1] = 0;
+		CHECK(!sec_game_visible("psx", big));
+		memcpy(big, "Metal Gear Solid/", 17);
+		CHECK(!sec_game_visible("psx", big));
+	}
+}
+
 static void test_list_remove(void)
 {
 	fresh();
@@ -2009,6 +2091,12 @@ static void test_state_path(void)
 		lng[SEC_PATTERN_MAX] = 0;
 		CHECK(sec_state_pattern_ok(lng));
 		CHECK(sec_state_pattern_ok("/share/saves-child/ports/2048/2048.state%d"));
+		/* where x7-launch keeps the states of a game in a folder of
+		 * its system's: Resume and the Switcher read the emulator's
+		 * own pattern, so they find them there */
+		CHECK(sec_state_pattern_ok("/share/saves/.folders/snes/Favorites/Sonic.state%d"));
+		CHECK(sec_state_pattern_ok("/share/saves-kid/.folders/psx/A/B/C/Game (Disc 1).state%d"));
+		CHECK(!sec_state_pattern_ok("/share/saves/.folders/snes/../x.state%d"));
 	}
 	/* it will not cut a name short */
 	CHECK(sec_state_path(tiny, sizeof(tiny), "/share/saves/%d.sav", 10) ==
@@ -2165,6 +2253,7 @@ int main(void)
 	test_verify_saves_only_on_change();
 	test_block_mode();
 	test_allow_mode();
+	test_parent_entries();
 	test_list_remove();
 	test_child_needs_pin();
 	test_save_profile();

@@ -294,7 +294,7 @@ int positions_list(struct position *out, int max)
 	return n;
 }
 
-int positions_has(const char *folder, const char *entry)
+static int has_exact(const char *folder, const char *entry)
 {
 	char dir[600], key[KEY_LEN + 1];
 	struct position p;
@@ -308,6 +308,20 @@ int positions_has(const char *folder, const char *entry)
 	/* the stem already says it; compare them all the same */
 	return !strcmp(p.folder, folder) && !strcmp(p.entry, entry) &&
 	       !strcmp(p.profile, cur_profile());
+}
+
+/* A position saved while the game's folder was ONE game has the folder's name
+ * for its entry (games.h, games_legacy_key()): it is the position of the
+ * game that folder used to start, now "Folder/<file>" */
+int positions_has(const char *folder, const char *entry)
+{
+	char old[G_ENTRY_MAX];
+
+	if (!folder || !entry)
+		return 0;
+	return has_exact(folder, entry) ||
+	       (!games_legacy_key(folder, entry, old, sizeof(old)) &&
+		has_exact(folder, old));
 }
 
 /* unlink a file: 0 gone or was not there, -1 it is still there */
@@ -336,7 +350,7 @@ static int mark_key(const char *buf, int n, char *key)
 	return key_ok(key) ? 0 : -1;
 }
 
-int positions_clear(const char *folder, const char *entry)
+static int clear_exact(const char *folder, const char *entry)
 {
 	char dir[600], path[700], mark[700], key[KEY_LEN + 1];
 	char buf[MARK_MAX + 1], named[KEY_LEN + 1];
@@ -365,6 +379,21 @@ int positions_clear(const char *folder, const char *entry)
 		    drop(mark))
 			rc = -1;
 	}
+	return rc;
+}
+
+/* the game's position, and the one it had under its folder's name */
+int positions_clear(const char *folder, const char *entry)
+{
+	char old[G_ENTRY_MAX];
+	int rc;
+
+	if (!folder || !entry)
+		return -1;
+	rc = clear_exact(folder, entry);
+	if (!games_legacy_key(folder, entry, old, sizeof(old)) &&
+	    clear_exact(folder, old))
+		rc = -1;
 	return rc;
 }
 
