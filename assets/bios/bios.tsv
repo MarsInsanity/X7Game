@@ -45,7 +45,7 @@
 #
 # --- Famicom Disk System (fceumm: disksys.rom required; add-ons optional) ---
 fds	Famicom Disk System	bios/disksys.rom	required	-	ca30b50f880eb660a320674ed365ef7a	Famicom Disk System BIOS (Japan, Rev 1)	core:fceumm; nointro	-
-fds	Famicom Disk System	bios/gamegenie.nes	optional	-	7f98d77d7a094ad7d069b74bd553ec98	Game Genie v1.5A (USA)	core:fceumm; sysdat-master@33ffffd; nointro	-
+fds	Famicom Disk System	bios/gamegenie.nes	optional	-	7f98d77d7a094ad7d069b74bd553ec98	Game Genie v1.5A (USA)	core:fceumm; sysdat-master@33ffffd; tosec	-
 fds	Famicom Disk System	bios/nes.pal	optional	-	-	Custom palette (no checksum published)	core:fceumm	-
 # --- Game Boy / Game Boy Color / GBA (built-in fallbacks in the cores) ---
 gb	Game Boy	bios/gb_bios.bin	optional	-	32fbbd84168d3482956eb3c5051637f5	Game Boy boot ROM (World, Rev 1)	core:gambatte; sysdat; nointro	-
@@ -54,7 +54,7 @@ gba	Game Boy Advance	bios/gba_bios.bin	optional	-	a860e8c0b6d573d191e4ec7db1b1e4
 # --- Sega CD / Mega CD. PicoDrive picks the disc's region name list; any
 # one file of that region is enough, and one region is enough for the system. ---
 segacd	Sega CD / Mega CD	bios/bios_CD_U.bin	required	region:USA	2efd74e3232ff260e371b99f84024f7f	USA, Sega CD Model 1 v1.10 (Rev B)	core:picodrive; sysdat; retropie; nointro	-
-segacd	Sega CD / Mega CD	bios/bios_CD_U.bin	required	region:USA	854b9150240a198070150e4566ae1290	USA, Sega CD Model 2 v2.00w (Rev A)	bato43; retrobat8; nointro; tosec	-
+segacd	Sega CD / Mega CD	bios/bios_CD_U.bin	required	region:USA	854b9150240a198070150e4566ae1290	USA, Sega CD Model 2 v2.00w (Rev A)	bato43; nointro; tosec	-
 segacd	Sega CD / Mega CD	bios/us_scd1_9210.bin	required	region:USA	2efd74e3232ff260e371b99f84024f7f	USA, Sega CD Model 1 v1.10 (Rev B)	retropie; nointro	-
 segacd	Sega CD / Mega CD	bios/us_scd2_9306.bin	required	region:USA	854b9150240a198070150e4566ae1290	USA, Sega CD Model 2 v2.00w (Rev A)	nointro; tosec	-
 segacd	Sega CD / Mega CD	bios/SegaCDBIOS9303.bin	required	region:USA	310a9081d2edf2d316ab38813136725e	USA, Sega CD Model 2 v2.00	nointro; tosec	-
@@ -65,7 +65,7 @@ segacd	Sega CD / Mega CD	bios/eu_mcd2_9306.bin	required	region:Europe	b10c0a97ab
 segacd	Sega CD / Mega CD	bios/bios_CD_J.bin	required	region:Japan	278a9397d192149e84e820ac621a8edd	Japan, Mega-CD v1.00p (Rev E)	core:picodrive; sysdat; bato43; nointro	-
 segacd	Sega CD / Mega CD	bios/bios_CD_J.bin	required	region:Japan	bdeb4c47da613946d422d97d98b21cda	Japan/Asia, Mega-CD v1.00s (Rev H)	retropie; nointro	-
 segacd	Sega CD / Mega CD	bios/jp_mcd1_9112.bin	required	region:Japan	bdeb4c47da613946d422d97d98b21cda	Japan/Asia, Mega-CD v1.00s (Rev H)	retropie; nointro	-
-segacd	Sega CD / Mega CD	bios/jp_mcd1_9111.bin	required	region:Japan	-	Japan, Mega-CD v1.00 (no checksum published)	retropie	-
+segacd	Sega CD / Mega CD	bios/jp_mcd1_9111.bin	required	region:Japan	-	Japan, Mega-CD v1.00 (no checksum published)	core:picodrive	-
 segacd	Sega CD / Mega CD	bios/jp_mcd2_921222.bin	required	region:Japan	683a8a9e273662561172468dfa2858eb	Japan, Mega-CD 2 v2.00c	nointro; tosec	-
 # --- PC Engine CD: only the file named by pce_fast_cdbios is loaded; the
 # default (syscard3.pce) is the one required file. ---
@@ -73,10 +73,10 @@ pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3.pce	required	-	38179df8f4a
 pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3.pce	required	-	ff1a674273fe3540ccef576376407d1d	Super CD-ROM System card v3.0, alternate dump	recalbox10	-
 pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3.pce	required	-	1e47a1780aaa7e277a3896c1ba00e317	Super CD-ROM System card v3.0, alternate dump	recalbox10	-
 pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3u.pce	option-only	-	0754f903b52e3b3342202bdafb13efa5	TurboGrafx-CD Super System Card v3.0 (USA)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to System Card 3 US
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2.pce	option-only	-	3cdd6614a918616bfc41c862e889dd79	CD-ROM System card v2.1 (Japan)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to System Card 2
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2.pce	option-only	-	3cdd6614a918616bfc41c862e889dd79	CD-ROM System card v2.1 (Japan)	sysdat; nointro	Used if the emulator's BIOS option is set to System Card 2
 pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2.pce	option-only	-	424f1d6bf93259bf255afa7d1dc9f721	CD-ROM System card v2.0 (Japan), alternate dump	recalbox10	Used if the emulator's BIOS option is set to System Card 2
 pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2u.pce	option-only	-	94279f315e8b52904f65ab3108542afe	TurboGrafx-CD System Card v2.0 (USA)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to System Card 2 US
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard1.pce	option-only	-	2b7ccb3d86baa18f6402c176f3065082	CD-ROM System card v1.0 (Japan)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to System Card 1
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard1.pce	option-only	-	2b7ccb3d86baa18f6402c176f3065082	CD-ROM System card v1.0 (Japan)	sysdat; nointro	Used if the emulator's BIOS option is set to System Card 1
 pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard1.pce	option-only	-	9f770275393b8627cf9d24e5c56d2ab9	CD-ROM System card v1.0 (Japan), alternate dump	recalbox10	Used if the emulator's BIOS option is set to System Card 1
 pcenginecd	PC Engine CD / TurboGrafx-CD	bios/gexpress.pce	option-only	-	6d2cb14fc3e1f65ceb135633d1694122	Games Express CD Card (Japan, blue)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to Games Express
 # --- Atari Lynx: Handy has an HLE fallback, so the boot ROM is optional. ---
@@ -94,6 +94,8 @@ colecovision	ColecoVision	bios/writer.rom	optional	coleco-writer	4fe4f6800076ea3
 colecovision	ColecoVision	bios/wp.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (alias wp.rom)	core:gearcoleco (alias); sysdat-master@33ffffd	-
 colecovision	ColecoVision	bios/wp_r80.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (alias wp_r80.rom)	core:gearcoleco (alias); sysdat-master@33ffffd	-
 colecovision	ColecoVision	bios/gearcoleco/writer.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (gearcoleco subfolder)	core:gearcoleco (alias)	-
+colecovision	ColecoVision	bios/gearcoleco/wp.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (alias wp.rom, gearcoleco subfolder)	core:gearcoleco (alias)	-
+colecovision	ColecoVision	bios/gearcoleco/wp_r80.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (alias wp_r80.rom, gearcoleco subfolder)	core:gearcoleco (alias)	-
 # --- Intellivision (FreeIntv) ---
 intellivision	Intellivision	bios/exec.bin	required	-	62e761035cb657903761800f4437b8af	Intellivision Executive ROM (World)	core:freeintv; sysdat; nointro	-
 intellivision	Intellivision	bios/grom.bin	required	-	0cd5946c6473e42e8e4c2137785e427f	Intellivision Graphic ROM (World)	core:freeintv; sysdat; nointro	-
@@ -142,7 +144,7 @@ psx	PlayStation	bios/scph7502.bin	optional	psx-bios	b9d9a0286c33dc6b7237bb13cd46
 psx	PlayStation	bios/scph9002.bin	optional	psx-bios	b9d9a0286c33dc6b7237bb13cd46fdee	SCPH-9002 (Europe, v4.1, shares 7002 dump)	redump18	-
 psx	PlayStation	bios/scph102.bin	optional	psx-bios	b10f5e0e3d9eb60e5159690680b1e774	PSone SCPH-102 (v4.4)	sysdat; emudeck2.7; tosec	-
 psx	PlayStation	bios/scph1002.bin	optional	psx-bios	54847e693405ffeb0359c6287434cbef	SCPH-1002 (v2.0)	sysdat; emudeck2.7; tosec	-
-psx	PlayStation	bios/scph5002.bin	optional	psx-bios	-	SCPH-5002 (no verified dump published)	patch 0004 known_bios; redump18	-
+psx	PlayStation	bios/scph5002.bin	optional	psx-bios	-	SCPH-5002 (no verified dump published)	patch 0004 known_bios	-
 psx	PlayStation	bios/psxonpsp660.bin	optional	psx-bios	c53ca5908936d412331790f4426c6c33	PSone SCPH-102 v4.5 (from PSP 6.60)	bato43; emudeck2.7; sysdat-master@33ffffd; tosec	-
 psx	PlayStation	bios/ps1_rom.bin	optional	psx-bios	81bbe60ba7a3d1cea1d48c14cbcc647b	PlayStation BIOS v5.0 (from PS3)	emudeck2.7; sysdat-master@33ffffd; tosec	-
 # --- Atari 5200 / 7800 / Pokémon mini ---
