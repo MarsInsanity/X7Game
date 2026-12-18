@@ -323,6 +323,22 @@ static void item_init(struct r3d_item *it)
 	memset(it, 0, sizeof(*it));
 }
 
+int scenes_console_item(struct r3d_item *it, int sys, float x, float y,
+			float scale)
+{
+	struct x7_system *s = sys_model(sys);
+
+	item_init(it);
+	if (!s || !(it->cam = home_cam(sys)))
+		return -1;
+	it->mesh = &s->console;
+	it->x = x;
+	it->y = y;
+	it->scale = scale;
+	r3d_bbox(it);
+	return 0;
+}
+
 /* every drawing of a game's cartridge asks for its effective colour;
  * the console items never do */
 static void item_color(struct r3d_item *it, int i, int g)

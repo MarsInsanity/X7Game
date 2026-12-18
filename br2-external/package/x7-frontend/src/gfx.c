@@ -44,16 +44,23 @@ int gfx_alloc(void)
 	return 0;
 }
 
+/* gfx_text_turned()'s canvas: rows of 640, TURN_ROWS of them, made when it
+ * is first needed */
+#define TURN_ROWS	64
+static uint16_t (*turn_buf)[640];
+
 void gfx_release(void)
 {
 	free(gfx_hi);
 	free(gfx_lo);
 	free(gfx_zb);
 	free(crt_copy);
+	free(turn_buf);
 	gfx_hi = NULL;		/* the two have different row types */
 	gfx_lo = NULL;
 	gfx_zb = NULL;
 	crt_copy = NULL;
+	turn_buf = NULL;
 }
 
 static int clip_x0, clip_y0, clip_x1, clip_y1;
@@ -72,6 +79,9 @@ static struct dl_rec {
 	char tag[72];
 } dl[DL_MAX];
 static int dl_n, dl_para_x = -1, dl_para_w;
+/* gfx_text_turned()'s canvas is no place on the screen: nothing drawn
+ * there is logged (the turned text is, once, in its box) */
+static int dl_mute;
 
 int gfx_drawlog_on(void)
 {
@@ -89,7 +99,7 @@ static void dl_add(char kind, int x, int y, int w, int h, const char *tag)
 {
 	struct dl_rec *r;
 
-	if (!gfx_drawlog_on() || dl_n >= DL_MAX || w <= 0 || h <= 0)
+	if (!gfx_drawlog_on() || dl_mute || dl_n >= DL_MAX || w <= 0 || h <= 0)
 		return;
 	/* what the clip hides is not on the picture */
 	if (x >= clip_x1 || x + w <= clip_x0 || y >= clip_y1 ||
@@ -915,6 +925,71 @@ void gfx_text_center(int cx, int top, int size, uint16_t c, const char *utf8)
 	if (line_in_clip(top, size))	/* else not even measured */
 		gfx_text(cx - gfx_text_width(size, utf8) / 2, top, size, c,
 			 utf8);
+}
+
+/* The box is copied onto a canvas turned back a quarter (the box's right
+ * column is the canvas's top row), the text drawn there as any line is,
+ * and the canvas turned onto the box again: the
+ * glyphs blend with what the box shows, as on the screen. A canvas pixel
+ * (u, v) is the screen's (x + w - 1 - v, y + u). */
+void gfx_text_turned(int x, int y, int w, int h, int pad, int size,
+		     uint16_t c, const char *utf8)
+{
+	uint16_t (*keep)[640] = gfx_hi;
+	int cx0 = clip_x0, cy0 = clip_y0, cx1 = clip_x1, cy1 = clip_y1;
+	int u0, u1, u, v, cap, top;
+
+	if (w <= 0 || h <= 0 || w > TURN_ROWS || h > 640 || !*utf8)
+		return;
+	/* the box's rows and columns the clip leaves */
+	u0 = cy0 - y > 0 ? cy0 - y : 0;
+	u1 = cy1 - y < h ? cy1 - y : h;
+	if (u0 >= u1 || x >= cx1 || x + w <= cx0)
+		return;
+	if (!turn_buf && !(turn_buf = malloc(TURN_ROWS * sizeof(*turn_buf))))
+		return;
+	for (v = 0; v < w; v++) {
+		int sx = x + w - 1 - v;
+
+		/* a column off the screen: blank (the text may reach it; it
+		 * is never copied back) */
+		if (sx < 0 || sx >= 640) {
+			memset(&turn_buf[v][u0], 0,
+			       (size_t)(u1 - u0) * sizeof(turn_buf[0][0]));
+			continue;
+		}
+		for (u = u0; u < u1; u++)
+			turn_buf[v][u] = gfx_hi[y + u][sx];
+	}
+	/* the capitals in the middle across the spine */
+	cap = size * 72 / 100;
+	top = (w - cap) / 2 - (gfx_text_ascent(size) - cap);
+#ifdef X7_HEADLESS
+	dl_mute++;
+#endif
+	gfx_hi = turn_buf;
+	clip_x0 = u0;
+	clip_x1 = u1;
+	clip_y0 = 0;
+	clip_y1 = w;
+	gfx_text(pad, top, size, c, utf8);
+	gfx_hi = keep;
+	clip_x0 = cx0;
+	clip_y0 = cy0;
+	clip_x1 = cx1;
+	clip_y1 = cy1;
+#ifdef X7_HEADLESS
+	dl_mute--;
+#endif
+	for (v = 0; v < w; v++) {
+		int sx = x + w - 1 - v;
+
+		if (sx < cx0 || sx >= cx1)
+			continue;
+		for (u = u0; u < u1; u++)
+			gfx_hi[y + u][sx] = turn_buf[v][u];
+	}
+	DL_TEXT(x, y, w, h, utf8);
 }
 
 void gfx_text_right(int right, int top, int size, uint16_t c, const char *utf8)

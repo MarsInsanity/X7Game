@@ -66,6 +66,12 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt);
  * pose and hands over to launch_position(), so the launch goes on from it
  * without a jump. 0 ok, -1 no model. */
 int scenes_cart_item(struct r3d_item *it, int sys, int game);
+/* The console of the shown system sys as the Home carousel draws it (its
+ * camera and its Handheld color), its box's centre at x, y (lo px), scale
+ * times the carousel's centred size, not floating; it->bbox set. 0 ok,
+ * -1 no model. */
+int scenes_console_item(struct r3d_item *it, int sys, float x, float y,
+			float scale);
 /* The folder model (games_folder()) in the accent's colours; NULL when
  * there is none. */
 struct x7_folder;
