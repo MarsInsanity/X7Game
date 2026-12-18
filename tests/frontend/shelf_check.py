@@ -113,14 +113,29 @@ for th in ("L", "D"):
        media("SH-%s-aladdin" % th))
     ck("%s: EarthBound's cartridge with its box art" % th,
        media("SH-%s-earthbound" % th))
-    # the display has no shelf under the model (it floats, as the
-    # carousel's does): the page colour where the upper shelf was
+    # the model stands on a ledge across the screen (shelf.c's): its top
+    # under the text, its face under the spines' shelf down to 442, the
+    # page above it and under the face (the hint row)
     for n in ("SH-%s-aladdin" % th, "SH-%s-home-snes" % th):
         img = ppm(n)
-        ck("%s: no shelf under the display" % n,
-           img is not None and
-           all(near(px(img, x, y), px(img, 630, 270), 2)
-               for x in (300, 600) for y in (264, 268, 272)))
+        page = img and sum(px(img, 630, 80))
+        ck("%s: the ledge across the screen, its face down to the hints"
+           % n, img is not None and
+           all(abs(sum(px(img, x, 240)) - page) > 60 for x in (400, 630)) and
+           all(abs(sum(px(img, x, 300)) - page) > 15 for x in (400, 630)) and
+           sum(px(img, 400, 240)) != sum(px(img, 400, 300)) and
+           near(px(img, 630, 460), px(img, 630, 80), 2))
+    # the cartridge's shadow on the ledge's top, beside its foot
+    img = ppm("SH-%s-aladdin" % th)
+    ck("SH-%s-aladdin: its shadow on the ledge" % th,
+       img is not None and
+       sum(px(img, 280, 224)) < 0.6 * sum(px(img, 600, 224)))
+    # the text stays above the ledge: its top (the back edge down) has
+    # nothing of the text on it, right of the shadow
+    ck("SH-%s-aladdin: the text above the ledge, not on it" % th,
+       img is not None and
+       all(abs(sum(px(img, x, y)) - sum(px(img, 600, y))) < 100
+           for x in range(360, 620, 3) for y in range(222, 256, 2)))
     ck("%s: another game, another label" % th,
        region(ppm("SH-%s-aladdin" % th), DISP_L) !=
        region(ppm("SH-%s-earthbound" % th), DISP_L))
@@ -133,8 +148,8 @@ for th in ("L", "D"):
 dark = ppm("SH-D-home")
 light = ppm("SH-L-home")
 if dark and light:
-    ck("the dark page is dark", sum(px(dark, 630, 270)) < 150 and
-       sum(px(light, 630, 270)) > 600)
+    ck("the dark page is dark", sum(px(dark, 630, 80)) < 150 and
+       sum(px(light, 630, 80)) > 600)
 
 print("-- a folder, the jumps, the ends")
 e = err("shnav")
@@ -161,11 +176,14 @@ ck("Japanese: the cartridge", media("SH-ja-earthbound"))
 print("-- the moves, the launch, the return")
 e = err("shmv")
 hdr = (300, 0, 540, 70)	# between the tabs and the battery
+whole = (0, 0, 640, 70)		# the tabs too: the model goes over them
 for n in ("SH-mv-1", "SH-mv-2", "SH-mv-3", "SH-ln-1", "SH-mvb-1",
           "SH-mvb-2"):
     img = ppm(n)
+    # only the launch lifts the model off the top, over the tabs
+    box = hdr if n == "SH-ln-1" else whole
     ck("%s: drawn, nothing of the page over the header" % n,
-       img is not None and region(img, hdr) == region(light, hdr))
+       img is not None and region(img, box) == region(light, box))
 states = re.findall(r"state (-?\d+) -> (\d+)", e)
 ck("the launch ran and came back to the Game page",
    ("2", "4") in states and ("4", "5") in states and ("5", "2") in states)

@@ -6,10 +6,12 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "app.h"
 #include "colors.h"
 #include "ease.h"
+#include "foldermodel.h"
 #include "games.h"
 #include "gfx.h"
 #include "hints.h"
@@ -22,6 +24,7 @@
 #include "motion.h"
 #include "r3d.h"
 #include "scenes.h"
+#include "shelf.h"
 #include "shelfview.h"
 #include "stars.h"
 #include "theme.h"
@@ -29,9 +32,10 @@
 #include "viewcards.h"
 #include "views.h"
 
-/* The page, screen px in the left-to-right design. The display is the
- * column DISP_X .. DISP_X + DISP_W, rows DISP_TOP .. TOP_LEDGE; its text in
- * the column right of it. The shelf's top is FOOT: the spines stand on it,
+/* The page, screen px in the left-to-right design. The ledge's front face
+ * starts at TOP_LEDGE; the model stands on its top in the column DISP_X ..
+ * DISP_X + DISP_W, its text in the column right of it from DISP_TOP down
+ * to the ledge's back edge. The shelf's top is FOOT: the spines stand on it,
  * between SH_X0 and SH_X1; a top face LEDGE_H deep over a front LIP_H high
  * with a soft shadow under it. The hint row (hints.c, from 450) stays on
  * the page colour. */
@@ -44,7 +48,7 @@
 #define SHADOW_H	5
 #define DISP_X		40
 #define DISP_W		248
-#define DISP_TOP	88
+#define DISP_TOP	80
 #define TEXT_X		(DISP_X + DISP_W + 28)
 #define TEXT_W		(SH_X1 - 8 - TEXT_X)
 /* the spines: as wide as this, so far apart, as tall as the base and up
@@ -203,7 +207,26 @@ static void page_unclip(const int *was)
 
 /* ------------------------------------------------------------- shelves */
 
-/* a shelf from x0 to x1 (design x) whose top face starts at y */
+/* what is on the screen in a box (screen x) darkened to f of itself, in
+ * the clip: a shadow on whatever it falls on (the ledge's face) */
+static void dim(int x, int y, int w, int h, float f)
+{
+	int cx0, cy0, cx1, cy1, r, c, k = (int)(f * 256);
+
+	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
+	for (r = y > cy0 ? y : cy0; r < y + h && r < cy1; r++)
+		for (c = x > cx0 ? x : cx0; c < x + w && c < cx1; c++) {
+			uint16_t p = gfx_hi[r][c];
+
+			gfx_hi[r][c] = (uint16_t)(
+				((((p >> 11) & 31) * k >> 8) << 11) |
+				((((p >> 5) & 63) * k >> 8) << 5) |
+				((p & 31) * k >> 8));
+		}
+}
+
+/* a shelf from x0 to x1 (design x) whose top face starts at y, fixed to
+ * the ledge's face: its shadow falls on the face under it */
 static void ledge(int x0, int x1, int y)
 {
 	int w = x1 - x0;
@@ -213,11 +236,15 @@ static void ledge(int x0, int x1, int y)
 	gfx_fill(rtl_x(x0, w), y + LEDGE_H, w, LIP_H, wood_front());
 	gfx_fill(rtl_x(x0, w), y + LEDGE_H + LIP_H - 1, w, 1,
 		 shade(wood_front(), -0.3f));
-	/* the shadow under it, fading into the page */
-	gfx_fill(rtl_x(x0 + 4, w - 8), y + LEDGE_H + LIP_H, w - 8, 2,
-		 shade(C_BG, theme_is_dark() ? -0.45f : -0.16f));
-	gfx_fill(rtl_x(x0 + 8, w - 16), y + LEDGE_H + LIP_H + 2, w - 16,
-		 SHADOW_H - 2, shade(C_BG, theme_is_dark() ? -0.25f : -0.07f));
+	/* the shadow under it, fading into the face */
+	dim(rtl_x(x0 + 2, w - 4), y + LEDGE_H + LIP_H, w - 4, 2, 0.62f);
+	dim(rtl_x(x0 + 6, w - 12), y + LEDGE_H + LIP_H + 2, w - 12,
+	    SHADOW_H - 2, 0.8f);
+	/* the brackets that hold it to the face, at its ends */
+	gfx_fill(rtl_x(x0 + 14, 8), y + LEDGE_H + LIP_H, 8, 10,
+		 shade(wood_front(), -0.25f));
+	gfx_fill(rtl_x(x1 - 22, 8), y + LEDGE_H + LIP_H, 8, 10,
+		 shade(wood_front(), -0.25f));
 }
 
 /* --------------------------------------------------------------- spines */
@@ -236,13 +263,12 @@ static void spine(int x, int foot, int w, int h, uint16_t c, const char *name,
 
 	if (picked) {
 		/* the outline, round the spine (and a folder's tab) with two
-		 * pixels of page between */
+		 * pixels of the face between */
 		int up = count >= 0 ? 8 : 4;
 
-		gfx_round_rect(rtl_x(x - 4, w + 8), y - up, w + 8, h + up, 4,
-			       C_ACCENT);
-		gfx_fill(rtl_x(x - 2, w + 4), y - up + 2, w + 4, h + up - 2,
-			 C_BG);
+		gfx_fill(rtl_x(x - 4, w + 8), y - up, w + 8, 2, C_ACCENT);
+		gfx_fill(rtl_x(x - 4, 2), y - up, 2, h + up, C_ACCENT);
+		gfx_fill(rtl_x(x + w + 2, 2), y - up, 2, h + up, C_ACCENT);
 	}
 	if (count >= 0)	/* a folder's tab, over its left half */
 		gfx_round_rect(rtl_x(x + 2, w / 2), y - 4, w / 2, 6, 2, dk);
@@ -512,50 +538,284 @@ static int big_name(int x, int y, const char *s)
 
 /* ------------------------------------------------------ the display */
 
-/* The pick's model in the display column, in the 3D frame (lo px): its
- * box's middle at DISP_CY, where views.c places the page (the launch lifts
- * it off the top), floating as the carousel's centred item does. The
- * display has no shelf of its own: a model drawn from in front cannot be
- * seen to stand on a shelf drawn flat, so it floats, as everywhere else. */
-#define DISP_CY		((DISP_TOP + TOP_LEDGE) / 4)
+/* The pick stands on a ledge that runs across the screen: the List view's
+ * (shelf.c), its top under the display and the text, its front face from
+ * TOP_LEDGE (screen row) down to FACE_CUT, where the page takes the hint
+ * row; the spines' shelf is fixed to that face. The model is posed as the
+ * List view's (a console as it is, a medium leaning back), its shadows on
+ * the ledge's top worked out once per model (shelf_build()), and it floats
+ * over its contact shadow as the List view's does. A system without a
+ * model has the ledge alone, its box art standing flat on it. */
+#define SCENE_Y		(PAGE_TOP / 2)
+#define FACE_CUT	221	/* frame row: screen row 442 */
+#define FOLDER_KEY	G_MAX_SYSTEMS
+/* the camera's pitch (degrees: low, so the ledge's top is a narrow band
+ * under the model and the text above it), the model's share of the
+ * display column's width (a tall one less: shelf_setup_room()) */
+#define PITCH		10.0f
+#define FILL		0.9f
+#define DEPTH_FRONT	1.0f	/* the ledge before the model and behind it,
+				   in shelf.c's units (shelf_depth()) */
+#define DEPTH_BACK	1.0f
+/* a pick this soon after the one before is a held button: the model there
+ * stays until the pick has rested (the shadow work with it) */
+#define FAST_MS		200
+#define REST_MS		150
 
-static void model_place(struct r3d_item *it)
+struct scene {
+	int console;		/* Home's: consoles */
+	struct shelf sh;
+	struct shelf_mesh pm;	/* the model, posed */
+	/* a folder: pm without the papers, and the accent its colours are */
+	struct x7_mesh pm_bare;
+	int pm_accent;
+	int have, model, key, look;
+	int bare;		/* the picture without the model's shadow (the
+				   launch lifted it off) is the newest */
+	int game;		/* the game whose label it shows */
+	/* the pick, when it last changed */
+	int pkey;
+	long long picked_at;
+	int r0, r1;		/* the model's rows last frame */
+	int back;		/* the ledge's back edge, screen row */
+};
+
+static struct scene sc_sys = { .console = 1, .key = -1, .pkey = -1 };
+static struct scene sc_game = { .key = -1, .pkey = -1 };
+
+/* The ledge's back edge (screen row): where its picture stops being the
+ * page, at the side away from the model. The text stays above it. */
+static int ledge_back(const struct shelf *sh)
 {
+	const uint16_t *pic = sh->pic[sh->cur];
+	int y, x = rtl_on() ? 0 : sh->w - 1;
+
+	for (y = 0; pic && y < 240 - sh->y0; y++)
+		if (pic[(size_t)y * (size_t)sh->w + (size_t)x] != sh->look.page)
+			return 2 * (sh->y0 + y);
+	return TOP_LEDGE;
+}
+
+static int look_code(void)
+{
+	return theme_is_dark() | (rtl_on() ? 2 : 0);
+}
+
+static void scene_free(struct scene *s)
+{
+	shelf_free(&s->sh);
+	shelf_pose_free(&s->pm);
+	s->have = s->model = s->bare = 0;
+	s->key = s->pkey = -1;
+	s->r0 = s->r1 = 0;
+}
+
+/* The ledge for key (a system's console or medium, FOLDER_KEY the folder
+ * model) in the theme in use: the model in the display column, as wide as
+ * the List view's in its column, the front's top at TOP_LEDGE. */
+static void scene_make(struct scene *sc, int key)
+{
+	static const float box[8 * 3] = {
+		-6, 0, -0.5f, 6, 0, -0.5f, -6, 9, -0.5f, 6, 9, -0.5f,
+		-6, 0, 0.5f, 6, 0, 0.5f, -6, 9, 0.5f, 6, 9, 0.5f,
+	};
+	const struct shelf_look *look = shelf_look_theme(C_BG, 0);
+	const struct x7_mesh *src = NULL, *m;
+	struct x7_system *s;
+	struct x7_folder *fm;
+	float *pts, dy, w = (float)DISP_W / 2;
+#ifdef X7_HEADLESS
+	struct timespec t0, t1;
+
+	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t0);
+#endif
+
+	sc->model = sc->bare = 0;
+	shelf_pose_free(&sc->pm);
+	fm = key == FOLDER_KEY ? scenes_folder() : NULL;
+	s = key >= 0 && key != FOLDER_KEY ? games_model(key) : NULL;
+	src = fm ? &fm->mesh : s ? (sc->console ? &s->console : &s->media) :
+	      NULL;
+	if (src && !shelf_pose(&sc->pm, src, sc->console ? 0.0f : 9.0f,
+			       sc->console ? -30.0f : -24.0f)) {
+		if (fm) {
+			sc->pm_bare = sc->pm.m;
+			sc->pm_bare.ntris = fm->nbare;
+			sc->pm_accent = fm->color_key;
+		}
+		pts = shelf_points(&sc->pm);
+		/* the scene is the screen's width: the model's share of it
+		 * is its share of the display column */
+		if (pts && shelf_setup_room(&sc->sh, pts, sc->pm.m.nverts,
+					    PITCH, FILL * w / 320.0f, 0,
+					    SCENE_Y, 320, look, TOP_LEDGE) >= 0)
+			sc->model = 1;
+		shelf_points_free(pts);
+	}
+	if (!sc->model) {
+		shelf_pose_free(&sc->pm);
+		shelf_setup(&sc->sh, box, 8, PITCH, FILL * w / 320.0f, 0,
+			    SCENE_Y, 320, 0, 0, look);
+	}
+	/* a shallow ledge, so its top is a narrow band under the model and
+	 * the text has the page above it; the model in the display column,
+	 * the front's top at TOP_LEDGE (whatever the model's height: the
+	 * text and the spines stay) */
+	shelf_depth(&sc->sh, DEPTH_FRONT, DEPTH_BACK);
+	sc->sh.ix = (float)rtl_px(DISP_X + DISP_W / 2) * 0.5f;
+	dy = (float)(TOP_LEDGE - sc->sh.panel_top) * 0.5f;
+	sc->sh.iy += dy;
+	sc->sh.panel_top = TOP_LEDGE;
+	m = &sc->pm.m;
+	if (sc->model)
+		sc->model = shelf_build(&sc->sh, &m, 1, NULL, NULL, 0) == 0;
+	if (!sc->model)
+		shelf_build(&sc->sh, NULL, 0, NULL, NULL, 0);
+	sc->back = ledge_back(&sc->sh);
+	sc->have = 1;
+	sc->key = key;
+	sc->look = look_code();
+#ifdef X7_HEADLESS
+	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t1);
+	fprintf(stderr, "x7fe: t=%lld ms: shelfview ledge %s key=%d model=%d "
+		"%ld us\n", now_ms(), sc->console ? "console" : "media", key,
+		sc->model, (long)((t1.tv_sec - t0.tv_sec) * 1000000L +
+				  (t1.tv_nsec - t0.tv_nsec) / 1000));
+#endif
+}
+
+/* The ledge stands ready for key: made now when it is another one, but
+ * for a held button's pick, which keeps the one there until it rests
+ * (a page drawn off its place, or nothing there yet: at once). 1 when
+ * what stands there changed. */
+static int scene_want(struct scene *sc, int key, int game)
+{
+	long long now = now_ms();
+	int fast;
+
+	if (key != sc->pkey) {
+		fast = sc->pkey >= 0 && now - sc->picked_at < FAST_MS;
+		sc->pkey = key;
+		sc->picked_at = fast ? now : now - REST_MS;
+	}
+	sc->game = game;
+	if (sc->have && sc->key == key && sc->look == look_code())
+		return 0;
+	if (sc->have && sc->look == look_code() && !placed() &&
+	    now - sc->picked_at < REST_MS)
+		return 0;
+	scene_make(sc, key);
+	return 1;
+}
+
+/* the model as it stands this frame (where views.c places the page, the
+ * floating): 0 when there is none */
+static int scene_item(struct scene *sc, struct r3d_item *it)
+{
+	struct r3d_item f;
+
+	if (!sc->have || !sc->model)
+		return 0;
+	shelf_item(&sc->sh, it, &sc->pm.m);
 	it->x += (float)(rtl_on() ? -views_place.model_dx :
 			 views_place.model_dx);
 	it->y += (float)views_place.model_dy;
-	float_item(it);
-	r3d_bbox(it);
+	f = *it;
+	float_item(&f);
+	it->tilt[0] = f.tilt[0];
+	it->tilt[1] = f.tilt[1];
+	it->tilt[2] = f.tilt[2];
+	it->y = f.y;
+	if (!sc->console) {
+		int g = sc->game;
+
+		if (sc->key == FOLDER_KEY) {
+			/* the folder in the accent's colours, its first three
+			 * games in its pocket */
+			const struct x7_folder *fm = scenes_folder();
+
+			if (fm && sc->pm_accent != fm->color_key) {
+				int i;
+
+				for (i = 0; i < sc->pm.m.ntris; i++)
+					sc->pm.t[i].color = fm->mesh.t[i].color;
+				sc->pm_accent = fm->color_key;
+			}
+			it->mesh = scenes_folder_subs(it, cur_sys, g,
+						      &sc->pm.pose, 3) ?
+				   &sc->pm_bare : &sc->pm.m;
+			return 1;
+		}
+		if (g >= 0 && g < cur_ngames) {
+			it->tex = games_label(cur_sys, g, &it->tw, &it->th);
+			views_game_look(it, cur_sys, g);
+		}
+		if (!it->tex)
+			it->tex = r3d_default_label(&it->tw, &it->th);
+	}
+	return 1;
 }
 
-/* the model into the 3D frame, rows y0..y1, under the header */
-static void model_lo(struct r3d_item *it, int y0, int y1)
+/* the ledge and the model into the 3D frame, rows y0..y1: the page down to
+ * FACE_CUT where views.c places it, the page under that */
+static void scene_lo(struct scene *sc, int y0, int y1)
 {
-	int top = y0 > PAGE_TOP / 2 ? y0 : PAGE_TOP / 2;
+	struct r3d_item it;
+	int n, top = y0 > SCENE_Y ? y0 : SCENE_Y, y, x, dx;
 
-	if (top < y1)
-		r3d_draw(it, top, y1);
+	if (!sc->have)
+		return;
+	/* the launch lifts the model off: its shadow fades as it goes (the
+	 * picture without it, worked out once), back with it on the return */
+	if (views_place.fade > 0 && sc->model && !sc->bare) {
+		if (!shelf_build(&sc->sh, NULL, 0, NULL, NULL, 0))
+			sc->bare = 1;
+	} else if (views_place.fade <= 0 && sc->bare) {
+		sc->sh.cur = !sc->sh.cur;	/* the one with the shadow */
+		sc->bare = 0;
+	}
+	n = scene_item(sc, &it);
+	/* the ledge stays across the screen in the launch (the spines go
+	 * left, the text right, the model off the top: the only thing drawn
+	 * over the header) */
+	dx = views_place.fade > 0 ? 0 : rtl_on() ? -views_place.ledge_dx :
+	     views_place.ledge_dx;
+	shelf_draw_lo_at(&sc->sh, &it, n, dx, views_place.ledge_dy,
+			 views_place.ledge_dy, top, y1 < FACE_CUT ? y1 : FACE_CUT,
+			 views_place.fade > 0 ? y0 : top,
+			 y1 < FACE_CUT ? y1 : FACE_CUT,
+			 sc->bare ? views_place.fade : 1.0f);
+	/* the hint row's page, under the front */
+	for (y = y0 > FACE_CUT ? y0 : FACE_CUT; y < y1 && y < 240; y++)
+		for (x = 0; x < 320; x++)
+			gfx_lo[y][x] = C_BG;
 }
 
-/* the rows a floating model takes this frame and took the last (ok: it is
- * there); last: the page's own */
-static int model_rows(const struct r3d_item *it, int ok, int last[2],
-		      int *y0, int *y1)
+/* the text column's foot: above the ledge, clear of its back edge */
+static int text_bottom(const struct scene *sc)
 {
+	return (sc->have ? sc->back : TOP_LEDGE) - 4;
+}
+
+/* the rows a floating model takes this frame and took the last */
+static int scene_rows(struct scene *sc, int *y0, int *y1)
+{
+	struct r3d_item it;
 	int r0 = 240, r1 = 0;
 
-	if (ok && float_on()) {
-		r0 = it->bbox[1] - 1 > 0 ? it->bbox[1] - 1 : 0;
-		r1 = it->bbox[3] + 1 < 240 ? it->bbox[3] + 1 : 240;
+	if (float_on() && scene_item(sc, &it)) {
+		r3d_bbox(&it);
+		r0 = it.bbox[1] - 1 > 0 ? it.bbox[1] - 1 : 0;
+		r1 = it.bbox[3] + 1 < FACE_CUT ? it.bbox[3] + 1 : FACE_CUT;
 	}
 	*y0 = r0;
 	*y1 = r1;
-	if (last[1] > last[0]) {
-		*y0 = last[0] < *y0 ? last[0] : *y0;
-		*y1 = last[1] > *y1 ? last[1] : *y1;
+	if (sc->r1 > sc->r0) {
+		*y0 = sc->r0 < *y0 ? sc->r0 : *y0;
+		*y1 = sc->r1 > *y1 ? sc->r1 : *y1;
 	}
-	last[0] = r0;
-	last[1] = r1;
+	sc->r0 = r0;
+	sc->r1 = r1;
 	return *y1 > *y0;
 }
 
@@ -570,32 +830,17 @@ static void sys_spine(int i, uint16_t *c, const char **name, int *count)
 	*count = -1;
 }
 
-/* the picked system's console in the display column */
-static int console_item(struct r3d_item *it)
-{
-	float cx = (float)rtl_px(DISP_X + DISP_W / 2) * 0.5f;
-
-	if (games_nshown() <= 0 ||
-	    scenes_console_item(it, sel_sys, cx, (float)DISP_CY, 0.72f))
-		return 0;
-	model_place(it);
-	return 1;
-}
-
 static void sys_draw_lo(int y0, int y1)
 {
-	struct r3d_item it;
-
-	if (console_item(&it))
-		model_lo(&it, y0, y1);
+	if (games_nshown() <= 0)
+		return;	/* the empty page has the screen (emptyhome.c) */
+	scene_want(&sc_sys, sel_sys, -1);
+	scene_lo(&sc_sys, y0, y1);
 }
 
 static int sys_rows(int *y0, int *y1)
 {
-	static int last[2];
-	struct r3d_item it;
-
-	return model_rows(&it, console_item(&it), last, y0, y1);
+	return scene_rows(&sc_sys, y0, y1);
 }
 
 static void sys_page(void);
@@ -627,8 +872,8 @@ static void sys_page(void)
 		return;
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	if (clip_in(TEXT_X, DISP_TOP + dy, SH_X1 - TEXT_X,
-		    TOP_LEDGE - DISP_TOP)) {
-		y = big_name(x, DISP_TOP + 40 + dy, s->name);
+		    text_bottom(&sc_sys) - DISP_TOP)) {
+		y = big_name(x, DISP_TOP + 22 + dy, s->name);
 		snprintf(buf, sizeof(buf), i18n_ntr("%d Games", s->ngames),
 			 s->ngames);
 		rtl_text_start(x, y + 6, 16, C_INK2, buf);
@@ -673,11 +918,21 @@ static int sys_tick(double dt)
 		sel_sys = n - 1;
 	if (sel_sys != shown) {
 		shown = sel_sys;
-		r = 1;		/* the new console and its text */
+		r = 1;		/* the new console's text */
 	}
+	/* the console on the ledge: a new one once the pick rests */
+	if (scene_want(&sc_sys, sel_sys, -1))
+		r |= 1;
+	else if (sc_sys.key != sel_sys)
+		r |= 2;		/* until it rests */
 	if (row_step(&rs, sel_sys, n, (unsigned)n, dt) || rs.lift < 1.0f)
 		r |= 3;
 	return r;
+}
+
+static void sys_release(void)
+{
+	scene_free(&sc_sys);
 }
 
 const struct view shelfview_systems = {
@@ -687,6 +942,7 @@ const struct view shelfview_systems = {
 	.draw = sys_draw,
 	.key = sys_key,
 	.tick = sys_tick,
+	.release = sys_release,
 	.mock = viewcards_mock_home_shelf,
 	.draws_moves = 1,
 	.rows = sys_rows,
@@ -781,48 +1037,43 @@ static void plain_box(int g, int mx, int foot)
 	gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 }
 
-/* The pick in the display as the Game carousel shows it: its cartridge (or
+/* The pick on the ledge as the Game carousel shows it: its cartridge (or
  * disc, card...) in its colour with its box art on the label, a folder its
- * model with its first games in the pocket, floating (model_place()). 0: no
- * model (the box art is drawn flat instead, games_display()). */
-#define MEDIA_SCALE	0.85f
-
-static int shelf_media(struct r3d_item *it)
+ * model with its first games in the pocket (scene_item()). A system
+ * without a media model: its box art flat (games_display()). */
+static int ledge_key(int g)
 {
-	float cx = (float)rtl_px(DISP_X + DISP_W / 2) * 0.5f;
-	int g;
+	return cur_games[g].dir && games_folder() ? FOLDER_KEY : cur_sys;
+}
 
-	if (cur_ngames <= 0)
-		return 0;
-	g = sel_game >= 0 && sel_game < cur_ngames ? sel_game : 0;
-	if (scenes_media_item(it, g, cx, (float)DISP_CY, MEDIA_SCALE))
-		return 0;
-	model_place(it);
-	return 1;
+static int games_pick(void)
+{
+	return sel_game >= 0 && sel_game < cur_ngames ? sel_game : 0;
 }
 
 static void games_draw_lo(int y0, int y1)
 {
-	struct r3d_item it;
+	int g;
 
-	if (shelf_media(&it))
-		model_lo(&it, y0, y1);
+	if (cur_ngames <= 0)
+		return;
+	g = games_pick();
+	scene_want(&sc_game, ledge_key(g), g);
+	scene_lo(&sc_game, y0, y1);
 }
 
 static int games_rows(int *y0, int *y1)
 {
-	static int last[2];
-	struct r3d_item it;
-
-	return model_rows(&it, shelf_media(&it), last, y0, y1);
+	return scene_rows(&sc_game, y0, y1);
 }
 
 /* the display without a model: the pick's box art, flat; a folder's first
  * games' pictures, the first in front */
 static void games_display(int g, int dx, int dy)
 {
-	int mx = DISP_X + DISP_W / 2 + dx, foot = TOP_LEDGE + dy, k, w, h;
-	int bh = TOP_LEDGE - DISP_TOP;
+	/* on the ledge's top, a little in from its front */
+	int mx = DISP_X + DISP_W / 2 + dx, foot = TOP_LEDGE - 10 + dy, k, w, h;
+	int bh = TOP_LEDGE - 10 - DISP_TOP;
 	const uint16_t *px;
 
 	if (cur_games[g].dir) {
@@ -848,6 +1099,9 @@ static void games_display(int g, int dx, int dy)
 	else
 		plain_box(g, mx, foot);
 }
+
+/* the players beside the stars: after five stars and a gap */
+#define PLAYERS_DX	104
 
 /* "1992 · Beat'em Up" */
 static void meta_text(char *t, size_t n, const struct gmeta *m)
@@ -887,21 +1141,27 @@ static void games_text(int g, int x, int y)
 		gfx_text_para(rtl_x(x, TEXT_W), y, 15, 20, TEXT_W, C_INK2, note);
 		return;
 	}
-	if (m->rating >= 0) {
-		stars_draw(x, y + 2, 14, m->rating, C_ACCENT, C_INK3);
+	/* the stars and the players on one line (the text stays above the
+	 * ledge), then the year and the genre */
+	if (m->rating >= 0 || m->players[0]) {
+		int px = x;
+
+		if (m->rating >= 0) {
+			stars_draw(x, y + 2, 14, m->rating, C_ACCENT, C_INK3);
+			px = x + PLAYERS_DX;
+		}
+		if (m->players[0]) {
+			int lw = gfx_text_width(15, T("Players")) + 10;
+
+			rtl_text_start(px, y, 15, C_INK2, T("Players"));
+			rtl_text_start(px + lw, y, 15, C_INK, m->players);
+		}
 		y += 24;
 	}
 	meta_text(t, sizeof(t), m);
 	if (t[0]) {
 		gfx_text_fit(buf, sizeof(buf), 15, TEXT_W, t);
 		rtl_text_start(x, y, 15, C_INK2, buf);
-		y += 22;
-	}
-	if (m->players[0]) {
-		int lw = gfx_text_width(15, T("Players")) + 10;
-
-		rtl_text_start(x, y, 15, C_INK2, T("Players"));
-		rtl_text_start(x + lw, y, 15, C_INK, m->players);
 	}
 }
 
@@ -924,21 +1184,17 @@ static void games_page(void)
 	/* the folder emptied (the card was changed): only B */
 	if (cur_ngames <= 0)
 		return;
-	/* (the upper shelf is the 3D frame's: games_draw_lo()) */
+	/* (the ledge and the model are the 3D frame's: games_draw_lo()) */
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	/* the display goes with the model's place (the launch lifts it off
 	 * the top), its text with the ledge's */
-	{
-		struct r3d_item it;
-
-		if (!shelf_media(&it) &&
-		    clip_in(SH_X0, 0, SH_X1 - SH_X0, TOP_LEDGE + ldy))
-			games_display(g, 2 * views_place.model_dx,
-				      2 * views_place.model_dy);
-	}
+	if (sc_game.have && !sc_game.model &&
+	    clip_in(SH_X0, 0, SH_X1 - SH_X0, TOP_LEDGE + ldy))
+		games_display(g, 2 * views_place.model_dx,
+			      2 * views_place.model_dy);
 	gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 	if (clip_in(TEXT_X + ldx, DISP_TOP + ldy, SH_X1 - TEXT_X,
-		    TOP_LEDGE - DISP_TOP))
+		    text_bottom(&sc_game) - DISP_TOP))
 		games_text(g, TEXT_X + ldx, DISP_TOP + 6 + ldy);
 	gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 	row_draw(&rg, g, cur_ngames, game_spine);
@@ -1002,7 +1258,18 @@ static int games_tick(double dt)
 		     (unsigned)games_dir_depth(cur_sys) << 16, dt) ||
 	    rg.lift < 1.0f)
 		r |= 3;
+	/* the ledge: another model (a folder's, the system's medium) once
+	 * the pick rests */
+	if (scene_want(&sc_game, ledge_key(g), g))
+		r |= 1;
+	else if (sc_game.key != ledge_key(g))
+		r |= 2;
 	return r;
+}
+
+static void games_release(void)
+{
+	scene_free(&sc_game);
 }
 
 const struct view shelfview_games = {
@@ -1012,6 +1279,7 @@ const struct view shelfview_games = {
 	.draw = games_draw,
 	.key = games_key,
 	.tick = games_tick,
+	.release = games_release,
 	.mock = viewcards_mock_game_shelf,
 	.draws_moves = 1,
 	.rows = games_rows,
