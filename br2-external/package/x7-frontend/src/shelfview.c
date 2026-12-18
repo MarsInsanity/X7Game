@@ -1100,9 +1100,6 @@ static void games_display(int g, int dx, int dy)
 		plain_box(g, mx, foot);
 }
 
-/* the players beside the stars: after five stars and a gap */
-#define PLAYERS_DX	104
-
 /* "1992 · Beat'em Up" */
 static void meta_text(char *t, size_t n, const struct gmeta *m)
 {
@@ -1141,21 +1138,10 @@ static void games_text(int g, int x, int y)
 		gfx_text_para(rtl_x(x, TEXT_W), y, 15, 20, TEXT_W, C_INK2, note);
 		return;
 	}
-	/* the stars and the players on one line (the text stays above the
-	 * ledge), then the year and the genre */
-	if (m->rating >= 0 || m->players[0]) {
-		int px = x;
-
-		if (m->rating >= 0) {
-			stars_draw(x, y + 2, 14, m->rating, C_ACCENT, C_INK3);
-			px = x + PLAYERS_DX;
-		}
-		if (m->players[0]) {
-			int lw = gfx_text_width(15, T("Players")) + 10;
-
-			rtl_text_start(px, y, 15, C_INK2, T("Players"));
-			rtl_text_start(px + lw, y, 15, C_INK, m->players);
-		}
+	/* the stars, then the year and the genre (no players: the text
+	 * stays above the ledge, and it says the least) */
+	if (m->rating >= 0) {
+		stars_draw(x, y + 2, 14, m->rating, C_ACCENT, C_INK3);
 		y += 24;
 	}
 	meta_text(t, sizeof(t), m);

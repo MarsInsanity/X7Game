@@ -12,7 +12,7 @@
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	storage.c:653
 %d days ago	switcher.c:787
 %d files	storage.c:1455; storage.c:2177; storage.c:2394; storage.c:3164
-%d Games	listview.c:781; listview.c:959; listview.c:1032; shelfview.c:877; shelfview.c:1134; ui.c:435; ui.c:458
+%d Games	listview.c:781; listview.c:959; listview.c:1032; shelfview.c:877; shelfview.c:1131; ui.c:435; ui.c:458
 %d games	options.c:250; search.c:560; secpage.c:954; storage.c:1447; storage.c:2023
 %d h ago	batpage.c:909
 %d hours ago	switcher.c:785
@@ -529,7 +529,7 @@ Play a random game from your library	egg.c:786
 Play sound	appperm.c:609
 Play time	secpage.c:1575; secpage.c:1654
 Play time is over for today	launch.c:645; launch.c:1788; pinpick.c:663; switcher.c:1422
-Players	ginfo.c:261; listview.c:1073; shelfview.c:1154; shelfview.c:1156
+Players	ginfo.c:261; listview.c:1073
 Plugged in	about.c:162; batpage.c:613; sfx.c:91
 PM	clockpick.c:170
 Pop	sfx.c:99
@@ -641,7 +641,7 @@ Settings	nav.c:203; nav.c:224; setpages.c:190; ui.c:246
 Settings reset	reset.c:96
 Setup guide	ginfo.c:350
 Share of battery use	batpage.c:982
-Shelf	shelfview.c:940; shelfview.c:1277
+Shelf	shelfview.c:940; shelfview.c:1263
 Shell	sfx.c:97
 SHIFT	about.c:338; search.c:515; search.c:517; x7ui_core.c:1023
 Shift	kbd.c:350

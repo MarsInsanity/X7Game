@@ -342,7 +342,7 @@ written down its spine; the one you picked is pulled up and outlined. The
 shelf hangs on the front of a ledge that runs across the screen, and the
 pick stands on top of that ledge: on Home its console, its name and how
 many games it holds; on a game page its cartridge (or disc, card…) with the
-box art on its label, and its stars, players, year and genre beside it (a
+box art on its label, and its stars, year and genre beside it (a
 folder shows its first games in its pocket and how many games it holds). A
 spine has the cartridge color you picked for the game, or a color of its
 own.
