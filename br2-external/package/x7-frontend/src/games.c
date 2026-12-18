@@ -22,6 +22,7 @@
 
 #include "arcadedb.h"
 #include "colors.h"
+#include "foldermodel.h"
 #include "games.h"
 #include "gamelist.h"
 #include "i18n.h"
@@ -48,10 +49,108 @@ static int model_loaded[G_MAX_SYSTEMS];
 static int model_failed[G_MAX_SYSTEMS];	/* bad file or no memory */
 
 /* the game lists, built when a system is first opened and kept; keyed
- * by the system's own index, as the models are */
+ * by the system's own index, as the models are. The whole list of a system
+ * (allbuf: its games and its category folders, grouped by the folder they
+ * are in) is one block; lists[]/listn[] are the slice of the folder that
+ * is open (the top level at first), which is the list every page reads.
+ * flat[] is the search's copy (games only, in the order of a top-level
+ * list), made when asked for and only when there are folders. */
 struct ggame *lists[G_MAX_SYSTEMS];
 unsigned games_lists_gen;
 int listn[G_MAX_SYSTEMS];
+static struct ggame *allbuf[G_MAX_SYSTEMS];
+static int alln[G_MAX_SYSTEMS];
+static struct ggame *flat[G_MAX_SYSTEMS];
+static int flatn[G_MAX_SYSTEMS];
+static int ndirs[G_MAX_SYSTEMS];
+/* the open folder: its path below the system's folder, "" at the top. It
+ * outlives the list: a list made again (a reload, a delete) opens it
+ * again, or the nearest folder above it that still has games */
+static char curdir[G_MAX_SYSTEMS][G_KEY_MAX + 1];
+/* the length of the system's folder path the list was made under (a
+ * game's path below it starts after that and a '/') */
+static size_t basel[G_MAX_SYSTEMS];
+
+/* the cached labels are keyed by the game's place in its list: with the
+ * list gone, or another folder's list there, they would show the wrong
+ * picture - the slots of the system si go */
+static void drop_labels(int si)
+{
+	int j;
+
+	for (j = 0; j < LABELS; j++)
+		if (lslot[j].live && lslot[j].sys == si) {
+			free(lslot[j].px);
+			lslot[j].live = 0;
+		}
+	labels_preview_drop(si);
+}
+
+/* the list of the system si goes (the open folder is remembered) */
+static void list_drop(int si)
+{
+	free(allbuf[si]);
+	free(flat[si]);
+	allbuf[si] = flat[si] = NULL;
+	alln[si] = flatn[si] = ndirs[si] = 0;
+	lists[si] = NULL;
+	listn[si] = 0;
+}
+
+/* the open folder's slice of the whole list: the entries whose folder is
+ * curdir (they are together: by_tree()). A folder that has no entry any
+ * more (a delete took the last game, a switch hid them) opens the nearest
+ * one above it that has */
+static void view_set(int si)
+{
+	size_t bl = basel[si];
+	char *cd = curdir[si];
+
+	for (;;) {
+		size_t cl = strlen(cd);
+		int i, lo = -1, hi = 0;
+
+		for (i = 0; i < alln[si]; i++) {
+			const struct ggame *g = &allbuf[si][i];
+
+			if (g->plen == cl &&
+			    !memcmp(g->file + bl + 1, cd, cl)) {
+				if (lo < 0)
+					lo = i;
+				hi = i + 1;
+			} else if (lo >= 0) {
+				break;
+			}
+		}
+		if (lo >= 0 || !cl) {
+			lists[si] = allbuf[si] + (lo < 0 ? 0 : lo);
+			listn[si] = lo < 0 ? 0 : hi - lo;
+			return;
+		}
+		/* up one folder */
+		{
+			char *slash = strrchr(cd, '/');
+
+			if (slash)
+				*slash = 0;
+			else
+				cd[0] = 0;
+		}
+	}
+}
+
+/* show the folder <dir> of the system si (its slice, the labels of the
+ * old one gone) */
+static void view_open(int si, const char *dir)
+{
+	/* <dir> may be curdir[si] itself (going up): no snprintf from a
+	 * buffer into itself */
+	if (dir != curdir[si])
+		snprintf(curdir[si], sizeof(curdir[si]), "%s", dir);
+	view_set(si);
+	drop_labels(si);
+	games_lists_gen++;
+}
 /* a list could not be built for lack of memory: remembered until the
  * next games_reload()/games_init() so a frame loop does not rescan and
  * log it every call (views.c asks every frame) */
@@ -174,6 +273,7 @@ static int ext_is_track(const char *name)
 struct ent {
 	char name[256];
 	int dir;
+	int lnk;	/* a link (followed to know what it is, never into) */
 };
 
 static int by_ent(const void *a, const void *b)
@@ -237,7 +337,7 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 	if (!d)
 		return 0;
 	while ((de = readdir(d))) {
-		int dir;
+		int dir, lnk = 0;
 
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
@@ -251,6 +351,10 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 			struct stat st;
 
 			snprintf(full, sizeof(full), "%s/%s", path, de->d_name);
+			if (de->d_type == DT_LNK)
+				lnk = 1;
+			else if (!lstat(full, &st) && S_ISLNK(st.st_mode))
+				lnk = 1;
 			if (stat(full, &st))
 				continue;
 			if (S_ISDIR(st.st_mode))
@@ -288,6 +392,7 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 		}
 		snprintf(e[n].name, sizeof(e[n].name), "%s", de->d_name);
 		e[n].dir = dir;
+		e[n].lnk = lnk;
 		n++;
 		if (!dir && ext_is_image(de->d_name))
 			*cd = 1;
@@ -350,25 +455,41 @@ static void display_name(char *dst, size_t n, const char *file)
 	snprintf(dst, n, "%s", buf);
 }
 
-/* the entry key of the game whose file is <file>, under the system
- * folder <base>: its file name, or the sub-folder's name for a
- * sub-folder game - the key the gamelist and security.c use. The file
- * must be under <base> (games_entry() has checked the same); 0 ok,
- * -1 it is not */
-static int entry_key_of(const char *base, const char *file,
-			char *dst, size_t n)
+/* the length of the entry key of the game <g>, whose path below the
+ * system folder is <rel>: the key is the first part of that path. A game
+ * the scan made says how long (klen); one that does not (a port) has the
+ * old key, the first path component */
+static size_t key_len(const struct ggame *g, const char *rel)
 {
-	size_t bl = strlen(base);
-	const char *rel, *slash;
+	const char *slash;
 
-	if (strncmp(file, base, bl) || file[bl] != '/')
-		return -1;
-	rel = file + bl + 1;
+	if (g->klen)
+		return g->klen;
 	slash = strchr(rel, '/');
-	if (slash)
-		snprintf(dst, n, "%.*s", (int)(slash - rel), rel);
-	else
-		snprintf(dst, n, "%s", rel);
+	return slash ? (size_t)(slash - rel) : strlen(rel);
+}
+
+/* the entry key of the game <g> of the system folder <base>: the file's
+ * name for a game in a plain file at the top level, the sub-folder's name
+ * for a game kept in a folder there - the key the gamelist, the settings,
+ * the positions and security.c use; deeper, the same with the path of the
+ * file or of its game folder below <base> ("Category/Game.nes"), so two
+ * games of one name in two folders never share a key. The game must be
+ * under <base> (games_entry() has checked the same); 0 ok, -1 it is not */
+static int game_key_of(const char *base, const struct ggame *g,
+		       char *dst, size_t n)
+{
+	size_t bl = strlen(base), kl;
+	const char *rel;
+
+	if (strncmp(g->file, base, bl) || g->file[bl] != '/')
+		return -1;
+	rel = g->file + bl + 1;
+	kl = key_len(g, rel);
+	if (!kl || kl >= n || kl > strlen(rel))
+		return -1;
+	memcpy(dst, rel, kl);
+	dst[kl] = 0;
 	return 0;
 }
 
@@ -385,7 +506,7 @@ static int sec_keep_shown(struct ggame *g, int ng, const char *base,
 	for (i = 0; i < ng; i++) {
 		char entry[G_ENTRY_MAX];
 
-		if (entry_key_of(base, g[i].file, entry, sizeof(entry)) ||
+		if (game_key_of(base, &g[i], entry, sizeof(entry)) ||
 		    !sec_game_visible(folder, entry))
 			continue;
 		if (w != i)
@@ -395,197 +516,11 @@ static int sec_keep_shown(struct ggame *g, int ng, const char *base,
 	return w;
 }
 
-/* the file a sub-folder game starts, the rule the scan lists it by: the
- * first .m3u, else .cue, .chd, .pbp, .iso, else the first file that is
- * not a track of the folder's CD image (icd). 1 and *start filled, 0
- * nothing startable */
-static int pick_start(const struct ent *in, int m, int icd,
-		      char *start, size_t sn)
-{
-	static const char *const pri[] = {
-		"m3u", "cue", "chd", "pbp", "iso", NULL,
-	};
-	int i, j;
-
-	for (j = 0; pri[j]; j++)
-		for (i = 0; i < m; i++)
-			if (!in[i].dir && ext_is(in[i].name, pri[j])) {
-				snprintf(start, sn, "%s", in[i].name);
-				return 1;
-			}
-	for (i = 0; i < m; i++)
-		if (!in[i].dir && !(icd && ext_is_track(in[i].name))) {
-			snprintf(start, sn, "%s", in[i].name);
-			return 1;
-		}
-	return 0;
-}
-
-/* does the sub-folder <path> hold a startable file (pick_start())? 1
- * yes and *start is its name; 0 no; -1 out of memory */
-static int sub_is_game(const char *path, int md, char *start, size_t sn,
-		       int *skips)
-{
-	struct ent *in = NULL;
-	int icd, m, oom = 0, rc;
-
-	m = read_dir(path, md, &in, &icd, &oom, skips);
-	if (oom) {
-		free(in);
-		return -1;
-	}
-	rc = m > 0 ? pick_start(in, m, icd, start, sn) : 0;
-	free(in);
-	return rc;
-}
-
-/* the games of the folder <base>, the rom folder of the system <folder>
- * (a systems.txt folder name): the entries of read_dir() turned into
- * games. A sub-folder is one game when it holds a startable file (the
- * first sorted .m3u, else .cue, .chd, .pbp, .iso, else the first file not
- * hidden by the rules above; one level deep), otherwise it is left out.
- * When a CD image is in the folder, the tracks are skipped. Sorted by
- * display name. Returns the count; *out: malloc'd (the caller frees), or
- * NULL to only count. <sec_filter>: child mode's rule applies too
- * (security.h); 0 for the Security page, which lists what it hides.
- * *oom (may be NULL): 1 when the count failed for lack of memory (the
- * folder may hold games, the count is 0) - a count of 0 with *oom 0 is
- * "no games". *skips (may be NULL): entries with names too long to
- * represent, so they never became games. */
+/* the games of the folder <base> and of the folders below it: see
+ * scan_games() further down, after the helpers it uses */
 static int scan_games(const char *base, const char *folder,
-		      struct ggame **out, int sec_filter, int *oom, int *skips)
-{
-	struct ent *e = NULL;
-	struct ggame *g;
-	int md = md_roms(folder);
-	int oom_rd = 0, cd, n, ng = 0, i;
-	int skips_rd = 0;
-
-	if (oom)
-		*oom = 0;
-	if (skips)
-		*skips = 0;
-	/* the Ports system: a game per port folder (ports.c), no gamelist,
-	 * no Customization's hiding (a port is in no gamelist: "hide the
-	 * unscraped" would hide them all); child mode's rule all the same */
-	if (ports_is(folder)) {
-		ng = ports_scan(base, &g);
-		if (ng < 0) {
-			if (oom)
-				*oom = 1;
-			return 0;
-		}
-		if (sec_filter)
-			ng = sec_keep_shown(g, ng, base, folder);
-		if (ng > 1)
-			qsort(g, ng, sizeof(g[0]), by_game);
-		if (out)
-			*out = g;
-		else
-			free(g);
-		return ng;
-	}
-	n = read_dir(base, md, &e, &cd, &oom_rd, &skips_rd);
-	if (skips)
-		*skips += skips_rd;
-	if (oom_rd) {
-		if (oom)
-			*oom = 1;
-		free(e);
-		return 0;
-	}
-	g = calloc(n ? (size_t)n : 1, sizeof(*g));
-#ifdef X7_HEADLESS
-	/* the tests force the allocation failure of one system's scan: the
-	 * count at start (X7FE_SCAN_OOM), or the list a system opens with
-	 * (X7FE_LIST_OOM: the count is fine, the list is not) */
-	{
-		const char *t = getenv("X7FE_SCAN_OOM");
-
-		if (g && t && *t && !strcmp(t, folder)) {
-			free(g);
-			g = NULL;
-		}
-		t = getenv("X7FE_LIST_OOM");
-		if (g && out && t && *t && !strcmp(t, folder)) {
-			free(g);
-			g = NULL;
-		}
-	}
-#endif
-	if (!g) {
-		if (oom)
-			*oom = 1;
-		free(e);
-		return 0;
-	}
-	for (i = 0; i < n; i++) {
-		if (e[i].dir) {
-			char path[1280], start[256];
-			int r, sub_skips = 0;
-
-			snprintf(path, sizeof(path), "%s/%s", base, e[i].name);
-			r = sub_is_game(path, md, start, sizeof(start),
-					&sub_skips);
-			if (skips)
-				*skips += sub_skips;
-			if (r < 0) {
-				if (oom)
-					*oom = 1;
-				free(e);
-				free(g);
-				return 0;
-			}
-			/* start is a copy of the file's name: the path is
-			 * built into path[] (big enough for the worst case)
-			 * and copied only when it fits ggame.file */
-			if (r > 0) {
-				int l = snprintf(path, sizeof(path),
-						"%s/%s/%s", base, e[i].name,
-						start);
-				if (l > 0 && (size_t)l < sizeof(g[ng].file)) {
-					display_name(g[ng].name,
-						     sizeof(g[ng].name),
-						     e[i].name);
-					memcpy(g[ng].file, path,
-					       (size_t)l + 1);
-					ng++;
-				}
-			}
-			continue;
-		}
-		if (cd && ext_is_track(e[i].name))
-			continue;		/* a track of the CD game */
-		display_name(g[ng].name, sizeof(g[ng].name), e[i].name);
-		snprintf(g[ng].file, sizeof(g[ng].file), "%s/%s",
-			 base, e[i].name);
-		ng++;
-	}
-	/* the entries are not needed once the list is built: the gamelist
-	 * parse below is the largest allocation of a counting scan */
-	free(e);
-	e = NULL;
-	/* the gamelist names replace the file-name ones, then the sort
-	 * follows the new display names. The count at start needs the
-	 * gamelist and the arcade names only when Customization hides some
-	 * of what they mark (gmeta.h) */
-	if (ng && (out || gmeta_hiding())) {
-		apply_gamelist(base, g, ng);
-		/* arcade sets no gamelist entry covers: the built-in names */
-		arcadedb_apply_folder(folder, g, ng);
-	}
-	/* what is hidden goes before the count and the sort */
-	ng = gmeta_keep_shown(g, ng);
-	if (sec_filter)
-		ng = sec_keep_shown(g, ng, base, folder);
-	if (ng > 1)
-		qsort(g, ng, sizeof(g[0]), by_game);
-	if (out)
-		*out = g;
-	else
-		free(g);
-	return ng;
-}
+		      struct ggame **out, int *nall, int sec_filter, int tree,
+		      int *oom, int *skips);
 
 /* the model id is the folder, except the "Arcade" system: its folder is
  * mame, its model the MAME cabinet called arcade */
@@ -634,7 +569,7 @@ static void ports_system(void)
 		return;
 	snprintf(path, sizeof(path), "%s/%s", ROMS, PORTS_FOLDER);
 	path_of(full, sizeof(full), path);
-	n = scan_games(full, PORTS_FOLDER, &g, 0, NULL, NULL);
+	n = scan_games(full, PORTS_FOLDER, &g, NULL, 0, 0, NULL, NULL);
 	if (n <= 0) {
 		free(g);
 		return;
@@ -661,9 +596,11 @@ static void ports_system(void)
 #endif
 	}
 	s->ngames = n;
-	free(lists[nsys]);
-	lists[nsys] = g;
-	listn[nsys] = n;
+	list_drop(nsys);
+	allbuf[nsys] = lists[nsys] = g;
+	alln[nsys] = listn[nsys] = n;
+	basel[nsys] = strlen(full);
+	curdir[nsys][0] = 0;
 	games_lists_gen++;
 	ports_si = nsys++;
 }
@@ -678,6 +615,7 @@ int games_init(void)
 	nsys = nshown = 0;
 	ports_si = -1;
 	memset(list_failed, 0, sizeof(list_failed));
+	memset(curdir, 0, sizeof(curdir));	/* the systems are counted again */
 	path_of(full, sizeof(full), SYSTEMS_FILE);
 	f = fopen(full, "re");
 	if (!f)
@@ -717,8 +655,8 @@ int games_init(void)
 
 			snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
 			path_of(full, sizeof(full), path);
-			s->ngames = scan_games(full, folder, NULL, 1, &oom,
-					       &skips);
+			s->ngames = scan_games(full, folder, NULL, NULL, 1, 0,
+					       &oom, &skips);
 		}
 		long_skips += skips;
 		/* a folder too big to count is not the same as an empty
@@ -744,13 +682,14 @@ int games_init(void)
 			 toast_name);
 		set_toast(msg);
 	}
-	/* entries whose names would not fit struct ent were dropped: one
-	 * line for the whole card, the way an OOM hide is reported. A new
+	/* entries whose names would not fit struct ent (or whose path would
+	 * not fit a key, or past the cap of games in folders) were dropped:
+	 * one line for the whole card, the way an OOM hide is reported. A new
 	 * toast string would need an i18n key (strings.tsv), so stderr is
 	 * the diagnostic here */
 	if (long_skips)
 		fprintf(stderr, "x7fe: games: %d entries skipped: names too "
-			"long\n", long_skips);
+			"long, or too many in folders\n", long_skips);
 #ifdef X7_HEADLESS
 	{
 		int models = 0;
@@ -823,8 +762,9 @@ const struct gsystem *games_sys(int i)
 /* the games of one system folder as the card holds them, with only
  * Customization's hiding (gmeta.h) and no child mode's rule: the
  * Security page needs the games child mode hides now, to allow them.
- * The list is malloc'd (the caller frees); the count comes back, or
- * -1 out of memory or the folder is not one of the card's systems */
+ * Every game of every folder, no folder entries. The list is malloc'd
+ * (the caller frees); the count comes back, or -1 out of memory or the
+ * folder is not one of the card's systems */
 int games_scan_folder(const char *folder, struct ggame **out)
 {
 	char path[300], full[600];
@@ -834,14 +774,15 @@ int games_scan_folder(const char *folder, struct ggame **out)
 		return -1;
 	snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
 	path_of(full, sizeof(full), path);
-	n = scan_games(full, folder, out, 0, &oom, NULL);
+	n = scan_games(full, folder, out, NULL, 0, 0, &oom, NULL);
 	return oom ? -1 : n;
 }
 
 /* the entry key of the game <g> of the system folder <folder> (the key
  * games_scan_folder() listed): its file name, or the sub-folder's name
- * for a sub-folder game - the key the gamelist and security.c use.
- * 0 ok, -1 the game is not under the folder */
+ * for a sub-folder game, the path of either below the system's folder
+ * for a game in a folder that only sorts games - the key the gamelist
+ * and security.c use. 0 ok, -1 the game is not under the folder */
 int games_key_of(const char *folder, const struct ggame *g,
 		 char *dst, size_t n)
 {
@@ -851,7 +792,7 @@ int games_key_of(const char *folder, const struct ggame *g,
 		return -1;
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
 	path_of(base, sizeof(base), tmp);
-	return entry_key_of(base, g->file, dst, n);
+	return game_key_of(base, g, dst, n);
 }
 
 const struct ggame *games_list(int i, int *n)
@@ -866,11 +807,11 @@ const struct ggame *games_list(int i, int *n)
 	if (!list_failed[si] && !lists[si]) {
 		const struct gsystem *s = games_get(i);
 		struct ggame *g = NULL;
-		int ng, oom = 0;
+		int ng, nall = 0, oom = 0;
 
 		snprintf(path, sizeof(path), "%s/%s", ROMS, s->folder);
 		path_of(full, sizeof(full), path);
-		ng = scan_games(full, s->folder, &g, 1, &oom, NULL);
+		ng = scan_games(full, s->folder, &g, &nall, 1, 1, &oom, NULL);
 		if (!g) {
 			/* out of memory: nothing shown; say so once, not
 			 * every frame (views.c asks for the list again) */
@@ -887,44 +828,299 @@ const struct ggame *games_list(int i, int *n)
 			}
 			return NULL;
 		}
-		lists[si] = g;
-		listn[si] = ng;
+		allbuf[si] = g;
+		alln[si] = nall;
+		ndirs[si] = nall - ng;
+		basel[si] = strlen(full);
+		view_set(si);
 		games_lists_gen++;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: games: %s: %d games, %d folders, "
+			"open \"%s\"\n", s->folder, ng, ndirs[si], curdir[si]);
+#endif
 	}
 	*n = listn[si];
 	return lists[si];
 }
 
 /* the entry key of the game <g> of the i-th shown system: the rom file
- * name, or the sub-folder's name for a sub-folder game. 0 ok, -1 no
- * such game */
+ * name, or the sub-folder's name for a sub-folder game, or the path of
+ * either for a game in a folder that sorts games (games_key_of()). 0 ok,
+ * -1 no such game, or a folder of the list */
 int games_entry(int i, int g, char *dst, size_t n)
 {
 	char tmp[600], base[600];
 	const struct gsystem *s;
-	const struct ggame *gg;
-	const char *rel, *slash;
 	int si;
 
 	if (i < 0 || i >= nshown)
 		return -1;
 	si = shown[i];
-	if (g < 0 || g >= listn[si] || !lists[si])
+	if (g < 0 || g >= listn[si] || !lists[si] || lists[si][g].dir)
 		return -1;
 	s = games_get(i);
-	gg = &lists[si][g];
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
 	path_of(base, sizeof(base), tmp);
-	if (strncmp(gg->file, base, strlen(base)) ||
-	    gg->file[strlen(base)] != '/')
-		return -1;
-	rel = gg->file + strlen(base) + 1;
-	slash = strchr(rel, '/');
+	return game_key_of(base, &lists[si][g], dst, n);
+}
+
+int games_is_dir(int i, int g)
+{
+	int si;
+
+	if (i < 0 || i >= nshown)
+		return 0;
+	si = shown[i];
+	return g >= 0 && g < listn[si] && lists[si] && lists[si][g].dir;
+}
+
+/* the last folder of a path ("A/B" -> "A", "A" -> "") */
+static void dir_parent(char *path)
+{
+	char *slash = strrchr(path, '/');
+
 	if (slash)
-		snprintf(dst, n, "%.*s", (int)(slash - rel), rel);
+		*slash = 0;
 	else
-		snprintf(dst, n, "%s", rel);
+		path[0] = 0;
+}
+
+int games_dir_open(int i, int g)
+{
+	int si;
+	const char *rel;
+	char dir[G_KEY_MAX + 1];
+	size_t kl;
+
+	if (!games_is_dir(i, g))
+		return -1;
+	si = shown[i];
+	rel = lists[si][g].file + basel[si] + 1;
+	kl = lists[si][g].klen;
+	if (kl >= sizeof(dir))
+		return -1;
+	memcpy(dir, rel, kl);
+	dir[kl] = 0;
+	view_open(si, dir);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: folder open %s \"%s\": %d entries\n",
+		sys[si].folder, curdir[si], listn[si]);
+#endif
 	return 0;
+}
+
+int games_dir_up(int i)
+{
+	char left[G_KEY_MAX + 1];
+	size_t ll;
+	int si, k;
+
+	if (i < 0 || i >= nshown)
+		return -1;
+	si = shown[i];
+	if (!lists[si] || !curdir[si][0])
+		return -1;
+	snprintf(left, sizeof(left), "%s", curdir[si]);
+	ll = strlen(left);
+	dir_parent(curdir[si]);
+	view_open(si, curdir[si]);
+	/* the cursor goes back to the folder just left */
+	for (k = 0; k < listn[si]; k++) {
+		const struct ggame *g = &lists[si][k];
+
+		if (g->dir && g->klen == ll &&
+		    !memcmp(g->file + basel[si] + 1, left, ll))
+			break;
+	}
+	if (k >= listn[si])
+		k = 0;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: folder up %s \"%s\": %d entries, left at %d\n",
+		sys[si].folder, curdir[si], listn[si], k);
+#endif
+	return k;
+}
+
+int games_dir_depth(int i)
+{
+	const char *p;
+	int n = 1;
+
+	if (i < 0 || i >= nshown || !curdir[shown[i]][0])
+		return 0;
+	for (p = curdir[shown[i]]; *p; p++)
+		n += *p == '/';
+	return n;
+}
+
+const char *games_dir_path(int i)
+{
+	if (i < 0 || i >= nshown)
+		return "";
+	return curdir[shown[i]];
+}
+
+void games_dir_top(int i)
+{
+	int si;
+
+	if (i < 0 || i >= nshown)
+		return;
+	si = shown[i];
+	if (!curdir[si][0])
+		return;
+	curdir[si][0] = 0;
+	if (lists[si])
+		view_open(si, "");
+}
+
+void games_dir_goto(int i, const char *dir)
+{
+	int si;
+
+	if (i < 0 || i >= nshown || !dir)
+		return;
+	si = shown[i];
+	if (!strcmp(dir, curdir[si]))
+		return;
+	if (lists[si])
+		view_open(si, dir);
+	else
+		snprintf(curdir[si], sizeof(curdir[si]), "%s", dir);
+}
+
+const struct ggame *games_all(int i, int *n)
+{
+	int si, j, k = 0;
+
+	*n = 0;
+	if (!games_list(i, n) || i < 0 || i >= nshown)
+		return NULL;
+	si = shown[i];
+	/* no folder: the list is the whole list */
+	if (!ndirs[si]) {
+		*n = alln[si];
+		return allbuf[si];
+	}
+	if (!flat[si]) {
+		flat[si] = malloc((size_t)(alln[si] - ndirs[si] + 1) *
+				  sizeof(*flat[si]));
+		if (!flat[si]) {
+			*n = 0;
+			return NULL;
+		}
+		for (j = 0; j < alln[si]; j++)
+			if (!allbuf[si][j].dir)
+				flat[si][k++] = allbuf[si][j];
+		flatn[si] = k;
+		if (k > 1)
+			qsort(flat[si], (size_t)k, sizeof(flat[si][0]),
+			      by_game);
+	}
+	*n = flatn[si];
+	return flat[si];
+}
+
+/* open the folder of the game at place a of the whole list; its place in
+ * the folder's list */
+static int reveal_at(int si, int a)
+{
+	const struct ggame *g = &allbuf[si][a];
+	char dir[G_KEY_MAX + 1];
+	size_t pl = g->plen;
+
+	if (pl >= sizeof(dir))
+		return -1;
+	memcpy(dir, g->file + basel[si] + 1, pl);
+	dir[pl] = 0;
+	if (strcmp(dir, curdir[si]))
+		view_open(si, dir);
+	if (a < lists[si] - allbuf[si] || a >= lists[si] - allbuf[si] + listn[si])
+		return -1;
+	return a - (int)(lists[si] - allbuf[si]);
+}
+
+int games_reveal(int i, const char *file)
+{
+	int si, n, a;
+
+	if (!file || !games_list(i, &n))
+		return -1;
+	si = shown[i];
+	for (a = 0; a < alln[si]; a++)
+		if (!allbuf[si][a].dir && !strcmp(allbuf[si][a].file, file))
+			return reveal_at(si, a);
+	return -1;
+}
+
+int games_find(int i, const char *key)
+{
+	size_t kl;
+	int si, n, a;
+
+	if (!key || !key[0] || !games_list(i, &n))
+		return -1;
+	si = shown[i];
+	kl = strlen(key);
+	for (a = 0; a < alln[si]; a++) {
+		const struct ggame *g = &allbuf[si][a];
+		const char *rel = g->file + basel[si] + 1;
+
+		if (!g->dir && key_len(g, rel) == kl && !memcmp(rel, key, kl))
+			return reveal_at(si, a);
+	}
+	return -1;
+}
+
+int games_folder_games(int i, int g, const struct ggame *out[3])
+{
+	const char *p;
+	size_t pl;
+	int si, a, pass, n = 0;
+
+	if (i < 0 || i >= nshown)
+		return 0;
+	si = shown[i];
+	if (!lists[si] || g < 0 || g >= listn[si] || !lists[si][g].dir)
+		return 0;
+	p = lists[si][g].file + basel[si] + 1;
+	pl = strlen(p);
+	/* pass 0: the games directly in the folder; pass 1: those of the
+	 * folders below it, in the list's order */
+	for (pass = 0; pass < 2 && n < 3; pass++)
+		for (a = 0; a < alln[si] && n < 3; a++) {
+			const struct ggame *e = &allbuf[si][a];
+			const char *rel = e->file + basel[si] + 1;
+
+			if (e->dir || strncmp(rel, p, pl) || rel[pl] != '/')
+				continue;
+			if ((e->plen == pl) != (pass == 0))
+				continue;
+			out[n++] = e;
+		}
+	return n;
+}
+
+/* the folder model (folder/folder.x7f), loaded the first time a folder is
+ * drawn and kept; given back with the others before a game starts */
+static struct x7_folder folder_store;
+static int folder_loaded, folder_failed;
+
+struct x7_folder *games_folder(void)
+{
+	char path[600];
+
+	if (folder_loaded)
+		return &folder_store;
+	if (folder_failed)
+		return NULL;	/* not again every frame */
+	path_of(path, sizeof(path), MODELS_DIR "/folder/folder.x7f");
+	if (x7f_load(path, &folder_store)) {
+		folder_failed = 1;
+		return NULL;
+	}
+	folder_loaded = 1;
+	return &folder_store;
 }
 
 int games_loaded(int i)
@@ -933,11 +1129,11 @@ int games_loaded(int i)
 }
 
 /* forget the list of the i-th system (it changed on the card): the
- * next games_list() builds it again. A pointer into the list is not
- * valid afterwards */
+ * next games_list() builds it again, with the same folder open when it
+ * still has games. A pointer into the list is not valid afterwards */
 void games_reload(int i)
 {
-	int j, si;
+	int si;
 
 	if (i < 0 || i >= nshown)
 		return;
@@ -945,14 +1141,8 @@ void games_reload(int i)
 	list_failed[si] = 0;	/* a real reload may try again */
 	if (!lists[si])
 		return;
-	free(lists[si]);
-	lists[si] = NULL;
-	listn[si] = 0;
-	for (j = 0; j < LABELS; j++)
-		if (lslot[j].live && lslot[j].sys == si) {
-			free(lslot[j].px);
-			lslot[j].live = 0;
-		}
+	list_drop(si);
+	drop_labels(si);
 }
 
 /* remove the entries of the open folder <d>: every file and folder
@@ -1063,25 +1253,19 @@ static int rm_tree(const char *path, dev_t root_dev)
 	return 0;
 }
 
-/* the track files named by CD image sheets */
+/* the track files named by CD image sheets; loose: every name an index
+ * gives, whatever it is (ref_add()), for the scan's rule of what belongs to
+ * which game - not only the track files a delete may remove */
 struct tracks {
 	char (*v)[256];
 	size_t n, cap;
+	int loose;
 };
 
-/* add a name a sheet gives, when it is one a delete may remove: a bare
- * file name of a kind the scan hides as a track. Anything else (a
- * path, a save, the gamelist, another game) is left out, so a sheet
- * can never take it away. 0 ok, -1 out of memory */
-static int track_add(struct tracks *t, const char *name)
-{
-	size_t l = strlen(name);
+static char *m3u_line(char *line);
 
-	if (!l || l >= sizeof(t->v[0]) || strchr(name, '/') ||
-	    strchr(name, '\\') || strstr(name, ".."))
-		return 0;
-	if (name[0] == '.' || !ext_is_track(name) || save_like(name))
-		return 0;
+static int tracks_put(struct tracks *t, const char *name, size_t l)
+{
 	if (t->n == t->cap) {
 		size_t ncap = t->cap ? t->cap * 2 : 16;
 		void *nv = realloc(t->v, ncap * sizeof(t->v[0]));
@@ -1091,8 +1275,50 @@ static int track_add(struct tracks *t, const char *name)
 		t->v = nv;
 		t->cap = ncap;
 	}
-	memcpy(t->v[t->n++], name, l + 1);
+	memcpy(t->v[t->n], name, l);
+	t->v[t->n++][l] = 0;
 	return 0;
+}
+
+/* a name an index gives, for the scan: a file's name as it is, or - when
+ * the name is a path - the folder it starts in, with a '/' after it (the
+ * folder is part of the game). A path that leaves the folder or starts at
+ * the root names nothing. 0 ok, -1 out of memory */
+static int ref_add(struct tracks *t, const char *name)
+{
+	const char *p = name, *sep;
+	size_t l;
+	char buf[256];
+
+	while (p[0] == '.' && (p[1] == '/' || p[1] == '\\'))
+		p += 2;
+	sep = p + strcspn(p, "/\\");
+	l = (size_t)(sep - p);
+	if (!l || l >= sizeof(buf) - 1 || (l == 2 && p[0] == '.' && p[1] == '.'))
+		return 0;
+	memcpy(buf, p, l);
+	if (*sep)
+		buf[l++] = '/';
+	buf[l] = 0;
+	return tracks_put(t, buf, l);
+}
+
+/* add a name a sheet gives, when it is one a delete may remove: a bare
+ * file name of a kind the scan hides as a track. Anything else (a
+ * path, a save, the gamelist, another game) is left out, so a sheet
+ * can never take it away. 0 ok, -1 out of memory */
+static int track_add(struct tracks *t, const char *name)
+{
+	size_t l = strlen(name);
+
+	if (t->loose)
+		return ref_add(t, name);
+	if (!l || l >= sizeof(t->v[0]) || strchr(name, '/') ||
+	    strchr(name, '\\') || strstr(name, ".."))
+		return 0;
+	if (name[0] == '.' || !ext_is_track(name) || save_like(name))
+		return 0;
+	return tracks_put(t, name, l);
 }
 
 /* the next field of a sheet line at *pp, in quotes (it may then hold
@@ -1144,6 +1370,18 @@ static int sheet_tracks(const char *base, const char *sheet,
 	f = fopen(path, "re");
 	if (!f)
 		return 0;
+	if (ext_is(sheet, "m3u")) {
+		/* a playlist: every line names a file (or a path in a
+		 * folder); only the scan's rule reads one (loose) */
+		while (!rc && fgets(line, sizeof(line), f)) {
+			char *p = m3u_line(line);
+
+			if (p)
+				rc = track_add(t, p);
+		}
+		fclose(f);
+		return rc;
+	}
 	while (!rc && fgets(line, sizeof(line), f)) {
 		char *p = line, *w;
 		int i;
@@ -1285,159 +1523,695 @@ static char *m3u_line(char *line)
 	return *p ? p : NULL;
 }
 
-/* does the .m3u <m3u> of <base> name the file <name> at the folder's top
- * (a bare name: a path is a file in a sub-folder, m3u_names_in())? The
- * same case rules as a sheet's FILE line. 0 no, 1 yes */
-static int m3u_names_top(const char *base, const char *m3u, const char *name)
+/* ------------------------------------------------------------ the scan
+ *
+ * What a rom folder holds, below the system's own folder. A plain file at
+ * the top level is a game; a folder there (or deeper) is judged by what is
+ * in it, never by its name:
+ *
+ *  - it is ONE GAME when it holds exactly one game: one file no index
+ *    names, or one index (a .cue, .gdi, .ccd or .m3u) with the files it
+ *    names (the .bin tracks, the discs of a playlist, even a folder of
+ *    them) - and nothing else that could start: no other file, no folder
+ *    with a game in it. The game is the file (the index, or the lone
+ *    file), the entry key (saves, settings, positions) is the folder's
+ *    path - the same key a folder game always had, at the top level;
+ *  - it is a CATEGORY when it holds more: each of its games is an entry of
+ *    its own, in the folder, the sub-folders that hold games are folders
+ *    in the list, and so on, G_MAX_DEPTH deep;
+ *  - it is nothing when no game is in it: it is not listed.
+ *
+ * Whether a file belongs to an index is read from the index (the FILE lines
+ * of a .cue, the track lines of a .gdi, the lines of an .m3u, the
+ * same-named .img and .sub of a .ccd), never guessed from the extension.
+ * The extra files of a CD image that no game is made of - .sbi, .sub and
+ * the audio - are never a game; a .bin no index names is.
+ *
+ * The top level is as it always was: every file is a game, the tracks are
+ * left out when an index is there. */
+
+enum { F_EMPTY, F_GAME, F_CAT };
+
+struct sctx {
+	const char *base;	/* the system's folder */
+	int md;			/* the Mega Drive folder (hidden()) */
+	int collect;		/* build the games (else only count them) */
+	struct ggame *g;
+	int n, cap;
+	int total;		/* the games met */
+	int nested;		/* of them, in folders two or more deep */
+	int oom;
+	int skips;		/* entries left out: a path too long, a cap */
+};
+
+static int ctx_grow(struct sctx *c)
 {
-	char path[1400], line[512];
-	FILE *f;
-	int found = 0;
+	int ncap = c->cap ? c->cap * 2 : 64;
+	struct ggame *ng = realloc(c->g, (size_t)ncap * sizeof(*ng));
 
-	snprintf(path, sizeof(path), "%s/%s", base, m3u);
-	f = fopen(path, "re");
-	if (!f)
+	if (!ng) {
+		c->oom = 1;
+		return -1;
+	}
+	memset(ng + c->cap, 0, (size_t)(ncap - c->cap) * sizeof(*ng));
+	c->g = ng;
+	c->cap = ncap;
+	return 0;
+}
+
+/* one game: the file <fname> of the folder <dir>, whose path below the
+ * system's folder is <rel> (NULL: the top level). 1 made, 0 left out
+ * (counted in skips), -1 out of memory */
+static int emit(struct sctx *c, const char *dir, const char *rel,
+		const char *fname, int depth)
+{
+	size_t rl = rel ? strlen(rel) : 0, fl = strlen(fname), kl;
+	char full[1400];
+	struct ggame *g;
+	int l;
+
+	kl = rl ? rl + 1 + fl : fl;
+	/* x7-position and x7-hwmon take a key of 255 bytes at most */
+	if (kl > G_KEY_MAX) {
+		c->skips++;
 		return 0;
-	while (!found && fgets(line, sizeof(line), f)) {
-		char *p = m3u_line(line);
+	}
+	if (depth >= 2 && c->nested >= G_NEST_MAX) {
+		c->skips++;
+		return 0;
+	}
+	l = snprintf(full, sizeof(full), "%s/%s", dir, fname);
+	if (l <= 0 || (size_t)l >= sizeof(g->file)) {
+		c->skips++;
+		return 0;
+	}
+	if (c->collect) {
+		if (c->n == c->cap && ctx_grow(c))
+			return -1;
+		g = &c->g[c->n++];
+		display_name(g->name, sizeof(g->name), fname);
+		memcpy(g->file, full, (size_t)l + 1);
+		g->klen = (unsigned short)kl;
+		g->plen = (unsigned short)rl;
+	}
+	c->total++;
+	if (depth >= 2)
+		c->nested++;
+	return 1;
+}
 
-		if (!p || strchr(p, '/') || strchr(p, '\\'))
+/* a file that is never a game of its own: what a CD image keeps beside its
+ * tracks (the subchannel, the libcrypt patch) and the audio tracks */
+static int sidecar(const char *name)
+{
+	static const char *const sc[] = {
+		/* i18n: no */	/* file extensions, not text */
+		"sbi", "sub", "wav", "mp3", "ogg", "raw", NULL,
+	};
+	int i;
+
+	for (i = 0; sc[i]; i++)
+		if (ext_is(name, sc[i]))
+			return 1;
+	return 0;
+}
+
+/* is <name> (a folder: dir) one of the names the indexes gave? The card
+ * does not tell upper from lower case */
+static int ref_has(const struct tracks *t, const char *name, int dir)
+{
+	size_t i, l = strlen(name);
+
+	for (i = 0; i < t->n; i++) {
+		size_t vl = strlen(t->v[i]);
+
+		if (dir) {
+			if (vl == l + 1 && t->v[i][l] == '/' &&
+			    !strncasecmp(t->v[i], name, l))
+				return 1;
+		} else if (vl == l && !strcasecmp(t->v[i], name)) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* the file name without its extension, to compare two */
+static int same_stem(const char *a, const char *b)
+{
+	const char *da = strrchr(a, '.'), *db = strrchr(b, '.');
+	size_t la = da ? (size_t)(da - a) : strlen(a);
+	size_t lb = db ? (size_t)(db - b) : strlen(b);
+
+	return la == lb && !strncasecmp(a, b, la);
+}
+
+/* the folder <path> (<rel> below the system's folder, <depth> folders
+ * deep, 1 at the top level's sub-folders): F_GAME, F_CAT or F_EMPTY; the
+ * games of it and below are made on the way. nodescend: it is a link, no
+ * folder below it is looked into. The folder is read once. */
+static int analyze_folder(struct sctx *c, const char *path, const char *rel,
+			  int depth, int nodescend)
+{
+	struct ent *in = NULL;
+	struct tracks refs = { .loose = 1 };
+	int icd, m, oom = 0, skips = 0, i, nidx = 0, has_m3u = 0, lone = 0;
+	int nfile = 0, ndir = 0, mark = c->n, kind = F_EMPTY;
+
+	m = read_dir(path, c->md, &in, &icd, &oom, &skips);
+	c->skips += skips;
+	if (oom) {
+		c->oom = 1;
+		goto out;
+	}
+	if (m <= 0)
+		goto out;
+	for (i = 0; i < m; i++) {
+		if (in[i].dir || !ext_is_image(in[i].name))
 			continue;
-		if (!strcasecmp(p, name))
-			found = 1;
+		nidx++;
+		has_m3u |= ext_is(in[i].name, "m3u");
 	}
-	fclose(f);
-	return found;
+	/* read the indexes only when they can change the answer: not for a
+	 * folder with nothing else in it and no playlist (an index never
+	 * names another), and not for the usual one sheet and its one
+	 * track, which has the sheet's name */
+	if (nidx && (m > nidx || has_m3u)) {
+		if (m == 2 && nidx == 1 && !has_m3u) {
+			const struct ent *a = !in[0].dir &&
+				ext_is_image(in[0].name) ? &in[0] : &in[1];
+			const struct ent *b = a == &in[0] ? &in[1] : &in[0];
+
+			lone = !b->dir && (ext_is(b->name, "bin") ||
+					   ext_is(b->name, "img")) &&
+			       same_stem(a->name, b->name);
+			if (lone && ref_add(&refs, b->name)) {
+				c->oom = 1;
+				goto out;
+			}
+		}
+		if (lone <= 0) {
+			for (i = 0; i < m; i++)
+				if (!in[i].dir && ext_is_image(in[i].name) &&
+				    sheet_tracks(path, in[i].name, &refs)) {
+					c->oom = 1;
+					goto out;
+				}
+		}
+	}
+	for (i = 0; i < m; i++) {
+		int r;
+
+		if (in[i].dir || sidecar(in[i].name) ||
+		    ref_has(&refs, in[i].name, 0))
+			continue;
+		r = emit(c, path, rel, in[i].name, depth);
+		if (r < 0)
+			goto out;
+		nfile += r;
+	}
+	for (i = 0; i < m; i++) {
+		char sub[1400], subrel[G_KEY_MAX + 2];
+		int l, l2, k;
+
+		if (!in[i].dir || ref_has(&refs, in[i].name, 1))
+			continue;	/* the folder of a game's discs */
+		if (nodescend || depth >= G_MAX_DEPTH)
+			continue;
+		l = snprintf(sub, sizeof(sub), "%s/%s", path, in[i].name);
+		l2 = snprintf(subrel, sizeof(subrel), "%s/%s", rel,
+			      in[i].name);
+		if (l < 0 || (size_t)l >= sizeof(sub) || l2 < 0 ||
+		    l2 > G_KEY_MAX) {
+			c->skips++;
+			continue;
+		}
+		k = analyze_folder(c, sub, subrel, depth + 1, in[i].lnk);
+		if (c->oom)
+			goto out;
+		if (k != F_EMPTY)
+			ndir++;
+	}
+	if (nfile == 1 && ndir == 0) {
+		/* the folder is the game: its key is the folder's path, and
+		 * it sits where the folder sat */
+		const char *slash = strrchr(rel, '/');
+
+		kind = F_GAME;
+		if (c->collect && c->n == mark + 1) {
+			struct ggame *g = &c->g[mark];
+
+			g->klen = (unsigned short)strlen(rel);
+			g->plen = slash ? (unsigned short)(slash - rel) : 0;
+			display_name(g->name, sizeof(g->name),
+				     slash ? slash + 1 : rel);
+		}
+	} else if (nfile || ndir) {
+		kind = F_CAT;
+	}
+out:
+	free(refs.v);
+	free(in);
+	return kind;
 }
 
-/* does the .m3u <m3u> of <base> name any file inside the sub-folder
- * <dir> (a path that starts with it)? */
-static int m3u_names_in(const char *base, const char *m3u, const char *dir)
+/* the top level: every file is a game (the tracks are left out when an
+ * index is there), every folder is judged */
+static void scan_top(struct sctx *c)
 {
-	char path[1400], line[512];
-	size_t dl = strlen(dir);
-	FILE *f;
-	int found = 0;
+	struct ent *e = NULL;
+	int cd, oom = 0, skips = 0, n, i;
 
-	snprintf(path, sizeof(path), "%s/%s", base, m3u);
-	f = fopen(path, "re");
-	if (!f)
+	n = read_dir(c->base, c->md, &e, &cd, &oom, &skips);
+	c->skips += skips;
+	if (oom) {
+		c->oom = 1;
+		free(e);
+		return;
+	}
+	for (i = 0; i < n && !c->oom; i++) {
+		char path[1400];
+		int l;
+
+		if (e[i].dir) {
+			l = snprintf(path, sizeof(path), "%s/%s", c->base,
+				     e[i].name);
+			if (l < 0 || (size_t)l >= sizeof(path)) {
+				c->skips++;
+				continue;
+			}
+			analyze_folder(c, path, e[i].name, 1, e[i].lnk);
+			continue;
+		}
+		if (cd && ext_is_track(e[i].name))
+			continue;		/* a track of the CD game */
+		emit(c, c->base, NULL, e[i].name, 0);
+	}
+	free(e);
+}
+
+/* the order of a whole list: the games and folders of one folder together
+ * (its path below the system's folder, bytewise), the folders first, then
+ * as the lists always sorted */
+static size_t sort_bl;
+
+static int by_tree(const void *a, const void *b)
+{
+	const struct ggame *x = a, *y = b;
+	size_t m = x->plen < y->plen ? x->plen : y->plen;
+	int c = memcmp(x->file + sort_bl + 1, y->file + sort_bl + 1, m);
+
+	if (c)
+		return c;
+	if (x->plen != y->plen)
+		return x->plen < y->plen ? -1 : 1;
+	if (x->dir != y->dir)
+		return x->dir ? -1 : 1;
+	return games_cmp(x, y);
+}
+
+/* a folder to be listed: its path, the games below it */
+struct dnode {
+	char rel[G_KEY_MAX + 1];
+	int nsub;
+};
+
+/* where rel is in d[0..n), sorted: 1 found at *pos, 0 would go at *pos */
+static int dn_find(const struct dnode *d, int n, const char *rel, int *pos)
+{
+	int lo = 0, hi = n;
+
+	while (lo < hi) {
+		int mid = lo + (hi - lo) / 2, c = strcmp(d[mid].rel, rel);
+
+		if (!c) {
+			*pos = mid;
+			return 1;
+		}
+		if (c < 0)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	*pos = lo;
+	return 0;
+}
+
+/* the folders that hold games (what is left after the hiding): one entry
+ * each, after the games, g is grown (NULL: out of memory, g is freed).
+ * *ng the entries now, *nd how many are folders */
+static struct ggame *add_dirs(const char *base, struct ggame *g, int *ng,
+			      int *nd)
+{
+	struct dnode *d = NULL;
+	struct ggame *ngm;
+	size_t bl = strlen(base);
+	int n = 0, cap = 0, i, j;
+
+	*nd = 0;
+	for (i = 0; i < *ng; i++) {
+		const char *rel;
+		size_t pl = g[i].plen, pos = 0;
+
+		if (!pl)
+			continue;
+		rel = g[i].file + bl + 1;
+		for (;;) {
+			size_t end = pos;
+			char tmp[G_KEY_MAX + 1];
+			int at;
+
+			while (end < pl && rel[end] != '/')
+				end++;
+			memcpy(tmp, rel, end);
+			tmp[end] = 0;
+			if (!dn_find(d, n, tmp, &at)) {
+				if (n == cap) {
+					int ncap = cap ? cap * 2 : 16;
+					struct dnode *nd2 = realloc(d,
+						(size_t)ncap * sizeof(*d));
+
+					if (!nd2) {
+						free(d);
+						free(g);
+						return NULL;
+					}
+					d = nd2;
+					cap = ncap;
+				}
+				memmove(d + at + 1, d + at,
+					(size_t)(n - at) * sizeof(*d));
+				memcpy(d[at].rel, tmp, end + 1);
+				d[at].nsub = 0;
+				n++;
+			}
+			d[at].nsub++;
+			if (end >= pl)
+				break;
+			pos = end + 1;
+		}
+	}
+	ngm = realloc(g, (size_t)(*ng + (n ? n : 1)) * sizeof(*g));
+	if (!ngm) {
+		free(d);
+		free(g);
+		return NULL;
+	}
+	g = ngm;
+	for (j = 0; j < n; j++) {
+		struct ggame *e = &g[*ng + j];
+		const char *slash = strrchr(d[j].rel, '/');
+
+		memset(e, 0, sizeof(*e));
+		gmeta_clear(&e->meta);
+		set_name(e, slash ? slash + 1 : d[j].rel);
+		snprintf(e->file, sizeof(e->file), "%s/%s", base, d[j].rel);
+		e->dir = 1;
+		e->klen = (unsigned short)strlen(d[j].rel);
+		e->plen = slash ? (unsigned short)(slash - d[j].rel) : 0;
+		e->nsub = d[j].nsub;
+	}
+	free(d);
+	*ng += n;
+	*nd = n;
+	return g;
+}
+
+/* the games of the folder <base>, the rom folder of the system <folder>
+ * (a systems.txt folder name), and of the folders below it (the scan
+ * above): the entries of read_dir() turned into games. Names are the
+ * gamelist's where it has one. Returns the count of games; *out: malloc'd
+ * (the caller frees), or NULL to only count. With <tree>, *out also holds
+ * the folders that hold games (never counted), grouped by the folder they
+ * are in and sorted (by_tree()), *nall the whole count; without it, the
+ * games alone, sorted by name. <sec_filter>: child mode's rule applies too
+ * (security.h); 0 for the Security page, which lists what it hides.
+ * *oom (may be NULL): 1 when the count failed for lack of memory (the
+ * folder may hold games, the count is 0) - a count of 0 with *oom 0 is
+ * "no games". *skips (may be NULL): entries that never became games (a
+ * name or path too long to represent, a cap), so they can be told to the
+ * user. */
+static int scan_games(const char *base, const char *folder,
+		      struct ggame **out, int *nall, int sec_filter, int tree,
+		      int *oom, int *skips)
+{
+	struct sctx c;
+	struct ggame *g;
+	int ng, nd = 0;
+
+	if (oom)
+		*oom = 0;
+	if (skips)
+		*skips = 0;
+	if (nall)
+		*nall = 0;
+	/* the Ports system: a game per port folder (ports.c), no gamelist,
+	 * no Customization's hiding (a port is in no gamelist: "hide the
+	 * unscraped" would hide them all); child mode's rule all the same */
+	if (ports_is(folder)) {
+		ng = ports_scan(base, &g);
+		if (ng < 0) {
+			if (oom)
+				*oom = 1;
+			return 0;
+		}
+		if (sec_filter)
+			ng = sec_keep_shown(g, ng, base, folder);
+		if (ng > 1)
+			qsort(g, ng, sizeof(g[0]), by_game);
+		if (nall)
+			*nall = ng;
+		if (out)
+			*out = g;
+		else
+			free(g);
+		return ng;
+	}
+	memset(&c, 0, sizeof(c));
+	c.base = base;
+	c.md = md_roms(folder);
+	/* the games are made when a list is wanted, and for a count when
+	 * something can take some away: Customization's hiding (it needs
+	 * the gamelist) and child mode's rule */
+	c.collect = out || gmeta_hiding() || (sec_filter && sec_child_on());
+	scan_top(&c);
+	if (skips)
+		*skips += c.skips;
+#ifdef X7_HEADLESS
+	/* the tests force the allocation failure of one system's scan: the
+	 * count at start (X7FE_SCAN_OOM), or the list a system opens with
+	 * (X7FE_LIST_OOM: the count is fine, the list is not) */
+	{
+		const char *t = getenv("X7FE_SCAN_OOM");
+
+		if (t && *t && !strcmp(t, folder))
+			c.oom = 1;
+		t = getenv("X7FE_LIST_OOM");
+		if (out && t && *t && !strcmp(t, folder))
+			c.oom = 1;
+	}
+#endif
+	if (c.oom) {
+		free(c.g);
+		if (oom)
+			*oom = 1;
 		return 0;
-	while (!found && fgets(line, sizeof(line), f)) {
-		char *p = m3u_line(line);
-
-		if (p && !strncasecmp(p, dir, dl) &&
-		    (p[dl] == '/' || p[dl] == '\\'))
-			found = 1;
 	}
-	fclose(f);
-	return found;
+	if (!c.collect)
+		return c.total;
+	g = c.g;
+	ng = c.n;
+	/* the gamelist names replace the file-name ones, then the sort
+	 * follows the new display names. The count at start needs the
+	 * gamelist and the arcade names only when Customization hides some
+	 * of what they mark (gmeta.h) */
+	if (ng && (out || gmeta_hiding())) {
+		apply_gamelist(base, g, ng);
+		/* arcade sets no gamelist entry covers: the built-in names */
+		arcadedb_apply_folder(folder, g, ng);
+	}
+	/* what is hidden goes before the count and the sort */
+	ng = gmeta_keep_shown(g, ng);
+	if (sec_filter)
+		ng = sec_keep_shown(g, ng, base, folder);
+	if (!out) {
+		free(g);
+		return ng;
+	}
+	if (!g) {
+		g = calloc(1, sizeof(*g));
+		if (!g) {
+			if (oom)
+				*oom = 1;
+			return 0;
+		}
+	}
+	if (tree) {
+		int games = ng;
+
+		g = add_dirs(base, g, &ng, &nd);
+		if (!g) {
+			if (oom)
+				*oom = 1;
+			return 0;
+		}
+		sort_bl = strlen(base);
+		if (ng > 1)
+			qsort(g, (size_t)ng, sizeof(g[0]), by_tree);
+		if (nall)
+			*nall = ng;
+		*out = g;
+		return games;
+	}
+	if (ng > 1)
+		qsort(g, ng, sizeof(g[0]), by_game);
+	if (nall)
+		*nall = ng;
+	*out = g;
+	return ng;
 }
 
-/* a .m3u in the folder names <name> at its top, or a file inside <dir> */
-static int m3u_groups(const char *base, const struct ent *in, int m,
-		      const char *name)
+/* does the folder <path> hold exactly one game (the scan's rule above)?
+ * 1 and *start, the name of the file that starts it; -1 it does not (it is
+ * a category, or empty), or the folder cannot be read or memory ran out */
+static int folder_kind(const char *path, int md, char *start, size_t sn)
 {
+	struct sctx c;
+	const char *name;
 	int k;
 
-	for (k = 0; k < m; k++)
-		if (!in[k].dir && ext_is(in[k].name, "m3u") &&
-		    m3u_names_top(base, in[k].name, name))
-			return 1;
-	return 0;
+	memset(&c, 0, sizeof(c));
+	c.md = md;
+	c.collect = 1;
+	k = analyze_folder(&c, path, "k", 1, 0);
+	if (k != F_GAME || c.oom || c.n != 1) {
+		free(c.g);
+		return -1;
+	}
+	name = strrchr(c.g[0].file, '/');
+	name = name ? name + 1 : c.g[0].file;
+	k = strlen(name) < sn;	/* a name that does not fit is no start */
+	if (k)
+		memcpy(start, name, strlen(name) + 1);
+	free(c.g);
+	return k ? 1 : -1;
 }
 
-static int m3u_groups_dir(const char *base, const struct ent *in, int m,
-			  const char *dir)
-{
-	int k;
-
-	for (k = 0; k < m; k++)
-		if (!in[k].dir && ext_is(in[k].name, "m3u") &&
-		    m3u_names_in(base, in[k].name, dir))
-			return 1;
-	return 0;
-}
-
-/* is <name> one of the files a sheet in the folder names? */
-static int track_named(const struct tracks *t, const char *name)
+/* is the name <v>, as an index gives it (a folder ends in '/'), in the
+ * list? */
+static int ref_has_raw(const struct tracks *t, const char *v)
 {
 	size_t i;
 
 	for (i = 0; i < t->n; i++)
-		if (!strcasecmp(t->v[i], name))
+		if (!strcasecmp(t->v[i], v))
 			return 1;
 	return 0;
 }
 
-/* what the sub-folder game <path> is, the rule the scan lists a folder
- * by: 1 the folder holds exactly one game (one startable file - one
- * .m3u counts as one game, with every file it names, sub-folders too -
- * plus its tracks, saves and pictures): the whole folder may go; 2 it
- * holds more than one startable file: only *start, the file the scan
- * starts, may go; -1 nothing startable, the folder cannot be read, or
- * memory ran out.
- * A file a sheet in the folder names is that game's (a disc, a track),
- * never a game of its own, whatever its extension; a sub-folder is a
- * game of its own unless an .m3u names a file inside it, and only when
- * it holds a startable file (the scan's own rule, sub_is_game()).
- * <start> gets the startable file's name (the scan's pick, pick_start()). */
-static int folder_kind(const char *path, int md, char *start, size_t sn)
+/* remove the game that is the file <path>, in a folder that only sorts
+ * games: the file, and what its index names (a sheet's tracks, a
+ * playlist's discs and their tracks, a folder of discs) - but never what
+ * another index of the folder also names (a shared track): the folder's
+ * other games stay. What the index names goes first and the index last, so
+ * a game that could not go whole is still there to see. root_dev: the
+ * device the game lives on (rm_dir()). 0 done, -1 nothing was removed, -2
+ * only partly */
+static int rm_unit(const char *path, dev_t root_dev)
 {
-	struct tracks named = { 0 };
-	struct ent *in = NULL;
-	int icd, m, i, oom = 0, nstart = 0, rc = -1;
-	char pick[256];
+	struct tracks set = { .loose = 1 }, refs = { .loose = 1 };
+	struct tracks others = { .loose = 1 };
+	const char *slash = strrchr(path, '/');
+	char dir[1400], name[256], full[1700];
+	struct dirent *de;
+	size_t i, j, dl;
+	int rc = 0, removed = 0, bad = 0;
+	DIR *d;
 
-	m = read_dir(path, md, &in, &icd, &oom, NULL);
-	if (oom || m <= 0)
+	if (!slash)
+		return -1;
+	dl = (size_t)(slash - path);
+	if (dl >= sizeof(dir) || strlen(slash + 1) >= sizeof(name))
+		return -1;
+	memcpy(dir, path, dl);
+	dir[dl] = 0;
+	snprintf(name, sizeof(name), "%s", slash + 1);
+	if (tracks_put(&set, name, strlen(name))) {
+		rc = -1;
 		goto out;
-	for (i = 0; i < m; i++) {
-		if (in[i].dir) {
-			char sub[1400], sname[256];
-			int l, r;
+	}
+	/* the file, what it names, what those name */
+	for (i = 0; i < set.n; i++) {
+		size_t l = strlen(set.v[i]);
 
-			if (m3u_groups_dir(path, in, m, in[i].name))
-				continue;	/* a disc folder of the .m3u */
-			l = snprintf(sub, sizeof(sub), "%s/%s", path,
-				     in[i].name);
-			if (l < 0 || (size_t)l >= sizeof(sub))
-				goto out;	/* cannot be said */
-			/* the scan's rule: a sub-folder is a game only
-			 * when it holds a startable file */
-			r = sub_is_game(sub, md, sname, sizeof(sname), NULL);
-			if (r < 0)
-				goto out;
-			nstart += r;
+		if (set.v[i][l - 1] == '/' || !ext_is_image(set.v[i]))
+			continue;
+		refs.n = 0;
+		if (sheet_tracks(dir, set.v[i], &refs)) {
+			bad = 1;
+			break;
+		}
+		for (j = 0; j < refs.n; j++)
+			if (!ref_has_raw(&set, refs.v[j]) &&
+			    tracks_put(&set, refs.v[j], strlen(refs.v[j]))) {
+				bad = 1;
+				break;
+			}
+		if (bad)
+			break;
+	}
+	/* what the folder's other indexes name stays with them */
+	d = opendir(dir);
+	if (!d)
+		bad = 1;
+	while (!bad && d && (de = readdir(d))) {
+		if (de->d_name[0] == '.' || !ext_is_image(de->d_name) ||
+		    ref_has_raw(&set, de->d_name))
+			continue;
+		if (sheet_tracks(dir, de->d_name, &others))
+			bad = 1;
+	}
+	if (d)
+		closedir(d);
+	if (bad) {
+		rc = -1;	/* cannot be said: nothing goes */
+		goto out;
+	}
+	for (i = set.n; i-- > 0; ) {
+		/* the index itself (the first) is the last to go */
+		size_t l = strlen(set.v[i]);
+		int folder = set.v[i][l - 1] == '/';
+		struct stat st;
+
+		if (ref_has_raw(&others, set.v[i]))
+			continue;
+		if (snprintf(full, sizeof(full), "%s/%s", dir, set.v[i]) >=
+		    (int)sizeof(full)) {
+			rc = -2;
 			continue;
 		}
-		if (ext_is(in[i].name, "m3u"))
-			nstart++;
-		else if (ext_is(in[i].name, "cue") ||
-			 ext_is(in[i].name, "gdi") ||
-			 ext_is(in[i].name, "ccd")) {
-			/* its FILE lines are the discs and tracks, not
-			 * games of their own */
-			if (sheet_tracks(path, in[i].name, &named))
-				goto out;
+		if (folder)
+			full[strlen(full) - 1] = 0;
+		if (lstat(full, &st))
+			continue;	/* not there: nothing to remove */
+		if (folder) {
+			if (rm_tree(full, root_dev) >= 0)
+				removed++;
+			else
+				rc = -2;
+		} else if (S_ISREG(st.st_mode) || S_ISLNK(st.st_mode)) {
+			if (unlink(full))
+				rc = -2;
+			else
+				removed++;
 		}
 	}
-	for (i = 0; i < m; i++) {
-		if (in[i].dir || ext_is(in[i].name, "m3u"))
-			continue;
-		if (m3u_groups(path, in, m, in[i].name))
-			continue;	/* a disc of the m3u game */
-		if (track_named(&named, in[i].name))
-			continue;	/* a track of a sheet here */
-		nstart++;
-	}
-	if (!pick_start(in, m, icd, pick, sizeof(pick)) || nstart < 1)
-		goto out;
-	snprintf(start, sn, "%s", pick);
-	rc = nstart == 1 ? 1 : 2;
 out:
-	free(named.v);
-	free(in);
+	free(set.v);
+	free(refs.v);
+	free(others.v);
+	if (rc && !removed)
+		return -1;
 	return rc;
 }
 
@@ -1474,73 +2248,6 @@ int games_delete_kind(int i, int g)
 	if (S_ISREG(st.st_mode))
 		return 0;
 	return -1;
-}
-
-/* <a>/<b> into <dst>, or -1 when it does not fit */
-static int join2(char *dst, size_t n, const char *a, const char *b)
-{
-	int l = snprintf(dst, n, "%s/%s", a, b);
-
-	return l < 0 || (size_t)l >= n ? -1 : 0;
-}
-
-/* the bytes and files a delete of one game in a folder that holds
- * several takes (games_delete_kind() 2: the startable file and the CD
- * tracks it names that no other sheet keeps): 1 and *bytes, *files
- * filled; 0 when the game is not such a partial case; -1 when it cannot
- * be said. Lets the Storage page count what really goes. */
-int games_delete_part_bytes(int i, int g, unsigned long long *bytes,
-			    int *files)
-{
-	char tmp[600], base[600], full[1400], entry[G_ENTRY_MAX];
-	char start[256], spath[1400];
-	struct tracks t = { 0 };
-	const struct gsystem *s;
-	struct stat st;
-	size_t j;
-	int sidx, kind;
-
-	*bytes = 0;
-	*files = 0;
-	if (i < 0 || i >= nshown)
-		return -1;
-	sidx = shown[i];
-	if (g < 0 || g >= listn[sidx] || !lists[sidx])
-		return -1;
-	s = games_get(i);
-	if (ports_is(s->folder) ||
-	    games_entry(i, g, entry, sizeof(entry)))
-		return -1;
-	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
-	path_of(base, sizeof(base), tmp);
-	snprintf(full, sizeof(full), "%s/%s", base, entry);
-	if (lstat(full, &st) || !S_ISDIR(st.st_mode))
-		return 0;
-	kind = folder_kind(full, md_roms(s->folder), start, sizeof(start));
-	if (kind != 2)
-		return 0;
-	if (join2(spath, sizeof(spath), full, start))
-		return -1;
-	if (lstat(spath, &st) || !S_ISREG(st.st_mode))
-		return -1;
-	*bytes = (unsigned long long)st.st_size;
-	*files = 1;
-	if (ext_is_image(start)) {
-		if (cd_rm_tracks(full, start, &t)) {
-			free(t.v);
-			return -1;
-		}
-		for (j = 0; j < t.n; j++) {
-			if (join2(spath, sizeof(spath), full, t.v[j]))
-				continue;
-			if (!lstat(spath, &st) && S_ISREG(st.st_mode)) {
-				*bytes += (unsigned long long)st.st_size;
-				(*files)++;
-			}
-		}
-		free(t.v);
-	}
-	return 1;
 }
 
 /* rename the game <g> of the system <i>: the gamelist of the system
@@ -1593,21 +2300,26 @@ int games_rename(int i, int g, const char *name)
 	if (saved && saved[0])
 		set_name(&list[g], saved);
 	else {
-		display_name(nm, sizeof(nm), entry);
+		/* (the key of a game in a folder is a path: its last part
+		 * is the game's file or folder) */
+		display_name(nm, sizeof(nm), strrchr(entry, '/') ?
+			     strrchr(entry, '/') + 1 : entry);
 		set_name(&list[g], nm);
 	}
+	/* the folder's entries only, which sort as they did */
+	sort_bl = basel[si];
 	if (ng > 1)
-		qsort(list, (size_t)ng, sizeof(*list), by_game);
+		qsort(list, (size_t)ng, sizeof(*list), by_tree);
+	/* the search's copy holds the old name */
+	free(flat[si]);
+	flat[si] = NULL;
+	flatn[si] = 0;
 	games_lists_gen++;	/* the same array, its rows moved */
 	/* the list moved: the cached labels are keyed by the game's
 	 * place in it, so they would show the wrong picture - the
 	 * slots of this system go (keyed by the system, not by its
 	 * shown place, which a later delete may change) */
-	for (j = 0; j < LABELS; j++)
-		if (lslot[j].live && lslot[j].sys == si) {
-			free(lslot[j].px);
-			lslot[j].live = 0;
-		}
+	drop_labels(si);
 	for (j = 0; j < ng; j++)
 		if (!strcmp(list[j].file, file)) {
 			ni = j;
@@ -1623,7 +2335,8 @@ static void games_recount(int i, const char *base)
 	int si = shown[i], j, oom = 0;
 
 	games_reload(i);
-	sys[si].ngames = scan_games(base, sys[si].folder, NULL, 1, &oom, NULL);
+	sys[si].ngames = scan_games(base, sys[si].folder, NULL, NULL, 1, 0,
+				    &oom, NULL);
 	if (oom) {
 		char msg[160];
 
@@ -1639,14 +2352,14 @@ static void games_recount(int i, const char *base)
 			shown[nshown++] = j;
 }
 
-/* remove the game <g> of the system <i> for good: its file (or, when
- * it is the only game in its sub-folder, the sub-folder with its
- * contents), its label picture, its gamelist entries. A sub-folder that
- * holds several games loses only the startable file the scan starts
- * (and its CD tracks): the folder, its other games and their picture
- * stay. The saves and memory-card images are not touched (they are not
- * under the game's folder, and the ones inside it are kept, with the
- * folder). A CD image sheet takes its track files with it.
+/* remove the game <g> of the system <i> for good: its file (or, for a game
+ * that is a sub-folder of its own, the sub-folder with its contents), its
+ * label picture, its gamelist entries. A game in a folder that sorts games
+ * (a category) loses only its own files (rm_unit(): the file, what its
+ * index names): the folder, its other games and their pictures stay. The
+ * saves and memory-card images are not touched (they are not under the
+ * game's folder, and the ones inside it are kept, with the folder). A CD
+ * image sheet takes its track files with it.
  * The system is recounted and the shown list rebuilt: a display
  * index from before is not valid when the system ran out of games,
  * and the list of the system is forgotten (the next games_list()
@@ -1658,12 +2371,10 @@ static void games_recount(int i, const char *base)
 int games_delete(int i, int g)
 {
 	char tmp[600], base[600], full[1400], rel[500], entry[G_ENTRY_MAX];
-	char start[256], spath[1400], glent[600];
-	struct tracks gone = { 0 };
+	char start[256];
 	const struct gsystem *s;
 	struct stat st, bst;
-	int sidx, rc = 0, tracks = 0, still_game = 0;
-	size_t j;
+	int sidx, rc = 0, tracks = 0;
 
 	if (i < 0 || i >= nshown)
 		return -2;
@@ -1681,94 +2392,51 @@ int games_delete(int i, int g)
 	snprintf(full, sizeof(full), "%s/%s", base, entry);
 	if (stat(base, &bst))
 		return -2;
-	/* the game itself: a plain file goes; a sub-folder goes whole only
-	 * when it holds one game, else just its startable file; a link or
-	 * anything else is refused. A CD image sheet is read BEFORE it
-	 * goes: the sheet names the track files, and once it is gone they
-	 * cannot be found */
+	/* the game itself: a plain file goes, a sub-folder that is one game
+	 * goes whole; a link or anything else is refused. A CD image sheet
+	 * is read BEFORE it goes: the sheet names the track files, and once
+	 * it is gone they cannot be found */
 	if (lstat(full, &st))
 		return -2;
 	if (S_ISDIR(st.st_mode)) {
-		int kind = folder_kind(full, md_roms(s->folder), start,
-				       sizeof(start));
-
-		if (kind == 1) {
+		if (folder_kind(full, md_roms(s->folder), start,
+				sizeof(start)) == 1)
 			rc = rm_tree(full, bst.st_dev);
-		} else if (kind == 2) {
-			/* other games stay in the folder: it stays one game,
-			 * but the game that went keeps no name or picture of
-			 * its own there */
-			int l = snprintf(spath, sizeof(spath), "%s/%s", full,
-					 start);
-
-			still_game = 1;
-			if (l < 0 || (size_t)l >= sizeof(spath)) {
-				rc = -1;
-			} else if (ext_is_image(start)) {
-				/* the tracks are named before the sheet goes */
-				if (cd_rm_tracks(full, start, &gone)) {
-					rc = -1;
-				} else if (rm_cd_refs(full, start, &tracks)) {
-					rc = -1;	/* tracks stay: keep the game */
-				} else if (unlink(spath)) {
-					rc = -1;
-				}
-			} else if (unlink(spath)) {
-				rc = -1;
-			}
-			if (rc && tracks)
-				rc = -2;	/* some tracks are gone already */
-		} else {
+		else
 			rc = -1;	/* cannot be said: nothing goes */
-		}
 	} else if (S_ISREG(st.st_mode)) {
-		if (ext_is_image(entry) &&
-		    rm_cd_refs(base, entry, &tracks))
+		if (strchr(entry, '/')) {
+			/* a game in a folder that sorts games: its own files
+			 * (rm_unit()), nothing of the folder's other games */
+			rc = rm_unit(full, bst.st_dev);
+		} else if (ext_is_image(entry) &&
+			   rm_cd_refs(base, entry, &tracks)) {
 			rc = -1;	/* tracks stay: keep the game */
-		else if (unlink(full))
+		} else if (unlink(full)) {
 			rc = -1;
+		}
 		if (rc && tracks)
 			rc = -2;	/* some tracks are gone already */
 	} else
 		rc = -1;
-	if (rc == -1) {
-		free(gone.v);
+	if (rc == -1)
 		return -2;
-	}
 	if (rc) {
-		free(gone.v);
 		/* what is left must show as it now is on the card */
 		sync();
 		games_recount(i, base);
 		return -3;
 	}
-	/* the label picture (a missing one is fine); a folder that keeps
-	 * other games loses it too: it was made from the game that went */
+	/* the label picture (a missing one is fine) */
 	snprintf(rel, sizeof(rel), "%s/%s/media/x7/%s.x7l", ROMS,
 		 s->folder, entry);
 	path_of(full, sizeof(full), rel);
 	unlink(full);
-	if (!still_game) {
-		/* the gamelist entries of the game: a damaged gamelist is
-		 * left alone and the delete still counts (its entries name
-		 * files that are gone) */
-		if (gamelist_remove_entry(s->folder, entry) != 0)
-			rc = -1;
-	} else {
-		/* the folder entry now names another game: only what the
-		 * deleted game's path named goes (the scan's own entry, then
-		 * each track that went) */
-		snprintf(glent, sizeof(glent), "%s/%s", entry, start);
-		if (gamelist_remove_entry(s->folder, glent) != 0)
-			rc = -1;
-		for (j = 0; j < gone.n; j++) {
-			snprintf(glent, sizeof(glent), "%s/%s", entry,
-				 gone.v[j]);
-			if (gamelist_remove_entry(s->folder, glent) != 0)
-				rc = -1;
-		}
-	}
-	free(gone.v);
+	/* the gamelist entries of the game: a damaged gamelist is left alone
+	 * and the delete still counts (its entries name files that are
+	 * gone) */
+	if (gamelist_remove_entry(s->folder, entry) != 0)
+		rc = -1;
 	sync();
 	/* the list and the counts follow the card */
 	games_recount(i, base);
@@ -1803,7 +2471,7 @@ int games_delete_game(struct games_del *d)
 	 * only partial (rc -3): some of its files may still be there. A
 	 * damaged gamelist inside games_delete() still counts as deleted
 	 * (rc -1) */
-	if (rc != -3 && d->kind != 2)
+	if (rc != -3)
 		settings_drop_entry(folder, entry);
 	colors_invalidate();
 	d->rc = rc;
@@ -1886,24 +2554,23 @@ void games_models_free(int keep)
 		}
 		model_failed[i] = 0;	/* memory is back: may load now */
 	}
+	if (folder_loaded) {
+		x7f_free(&folder_store);
+		folder_loaded = 0;
+	}
+	folder_failed = 0;
 }
 
 void games_lists_free(int keep)
 {
-	int i, j, k = keep >= 0 && keep < nshown ? shown[keep] : -1;
+	int i, k = keep >= 0 && keep < nshown ? shown[keep] : -1;
 
 	for (i = 0; i < nsys; i++)
 		if (i != k && lists[i]) {
-			free(lists[i]);
-			lists[i] = NULL;
-			listn[i] = 0;
+			list_drop(i);
 			/* the cached labels are keyed by the game's
 			 * place in its list: with the list gone they
 			 * would show the wrong picture */
-			for (j = 0; j < LABELS; j++)
-				if (lslot[j].live && lslot[j].sys == i) {
-					free(lslot[j].px);
-					lslot[j].live = 0;
-				}
+			drop_labels(i);
 		}
 }

@@ -395,6 +395,28 @@ void draw_ui(int textvis)
 	/* the page text; textvis says whether it is on
 	 * screen yet (it appears when the items land, vanishes at once) */
 	if (textvis) {
+		/* in a folder that sorts games: where, under the tabs, left of
+		 * the page's own text (B goes up) */
+		if (state == ST_GAME && !panel && cur_ngames > 0 &&
+		    games_dir_depth(cur_sys) > 0) {
+			const char *p = games_dir_path(cur_sys);
+			char crumb[G_KEY_MAX * 3 + 8];
+			size_t o = 0;
+
+			/* "Cat/Sub" as "Cat / Sub" */
+			for (; *p && o + 4 < sizeof(crumb); p++) {
+				if (*p == '/') {
+					crumb[o++] = ' ';
+					crumb[o++] = '/';
+					crumb[o++] = ' ';
+				} else {
+					crumb[o++] = *p;
+				}
+			}
+			crumb[o] = 0;
+			gfx_text_fit(buf, sizeof(buf), 15, 560, crumb);
+			rtl_text_start(10, 54, 15, C_INK2, buf);
+		}
 		if (state == ST_SEARCH) {
 			/* the search page draws its own text */
 		} else if (views_draw()) {
@@ -422,18 +444,27 @@ void draw_ui(int textvis)
 		} else if (cur_ngames > 0 && !panel) {
 			/* a set no core here runs: greyed, and why */
 			int un = views_game_unsupported(cur_sys, sel_game);
+			int isdir = cur_games[sel_game].dir;
 
 			gfx_text_fit(buf, sizeof(buf), 20, 600,
 				     cur_games[sel_game].name);
 			gfx_text_center(320, 367, 20, un ? C_INK3 : C_INK, buf);
 			/* the rating, year and genre: a line of its own under
 			 * the name, only when the game has them (the name
-			 * stays where it is either way) */
-			if (un || cur_games[sel_game].port == GPORT_FILES)
+			 * stays where it is either way); a folder: how many
+			 * games are in it */
+			if (isdir) {
+				snprintf(buf, sizeof(buf),
+					 i18n_ntr("%d Games",
+						  cur_games[sel_game].nsub),
+					 cur_games[sel_game].nsub);
+				gfx_text_center(320, 395, 15, C_INK2, buf);
+			} else if (un || cur_games[sel_game].port == GPORT_FILES) {
 				gfx_text_center(320, 395, 15, C_INK2,
 					views_game_note(&cur_games[sel_game]));
-			else
+			} else {
 				ginfo_draw_line(cur_sys, sel_game);
+			}
 			/* at the start side: right to left the hints are
 			 * at the left, so it moves out of their way */
 			snprintf(buf, sizeof(buf), "%d/%d", sel_game + 1,
@@ -469,8 +500,15 @@ void draw_ui(int textvis)
 		 * own hints over these rows (frame.c), and the ones below
 		 * would only be painted over */
 		else if (state == ST_GAME && !color_page_open() &&
-			 !ginfo_is_open())
-			draw_hints(game_letters, game_labels, 4);
+			 !ginfo_is_open()) {
+			/* A opens a folder that sorts games, B goes up in one */
+			const char *gl[4] = { game_labels[0], game_labels[1],
+					      game_labels[2], game_labels[3] };
+
+			if (games_is_dir(cur_sys, sel_game))
+				gl[3] = N_("OPEN");
+			draw_hints(game_letters, gl, 4);
+		}
 	}
 
 	/* the panels and the empty state */

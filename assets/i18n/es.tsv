@@ -692,9 +692,6 @@ The two PINs did not match	Los dos PIN no coinciden
 This arcade game needs another emulator; see last-game.log.	Este juego de arcade necesita otro emulador; consulta last-game.log.
 Try again in %d:%02d	Inténtalo de nuevo en %d:%02d
 tries left: %d	intentos restantes: %d
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": el archivo del juego, sus pistas de CD, su imagen y %d partida o estado guardado (%s) se eliminan de X7DATA. El resto de su carpeta, con sus otros juegos, se queda. Las partidas del modo infantil se quedan. No se puede deshacer. | "%s": el archivo del juego, sus pistas de CD, su imagen y %d partidas y estados guardados (%s) se eliminan de X7DATA. El resto de su carpeta, con sus otros juegos, se queda. Las partidas del modo infantil se quedan. No se puede deshacer.
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": el archivo del juego, sus pistas de CD y su imagen se eliminan de X7DATA. El resto de su carpeta, con sus otros juegos y sus imágenes, se queda. Las partidas y los estados guardados se quedan, también los del modo infantil.
-Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Solo el archivo del juego, sus pistas de CD y su imagen se eliminan de X7DATA; la carpeta y los otros juegos se quedan.
 The folder "%s" and everything in it are removed from X7DATA.	La carpeta "%s" y todo lo que contiene se eliminan de X7DATA.
 Too many games to list in %s	Demasiados juegos para listar en %s
 Could not save (quick save)	No se pudo guardar (guardado rápido)

@@ -115,7 +115,8 @@ static void open_search(int all, int sys)
 	}
 	for (i = 0; i < n && i < G_MAX_SYSTEMS; i++) {
 		if (all || i == sys)
-			srch_g[i] = games_list(i, &srch_n[i]);
+			/* every game of the system, in every folder */
+			srch_g[i] = games_all(i, &srch_n[i]);
 		else
 			srch_n[i] = 0;
 		srch_base[i] = k;
@@ -471,9 +472,19 @@ static void rename_save(void)
 static void open_result(void)
 {
 	struct sres r = res_list[res_sel];
+	char file[512];
+	int place;
 
+	snprintf(file, sizeof(file), "%s", srch_g[r.sys][r.game].file);
 	search_free();
 	open_system(r.sys);
+	/* the result may be in a folder: that folder is opened, and the
+	 * game's place there is what is selected */
+	place = games_reveal(r.sys, file);
+	if (place >= 0) {
+		cur_games = games_list(r.sys, &cur_ngames);
+		r.game = place;
+	}
 	/* Home should show the system the result belongs to when the
 	 * Game page is left again: select it there and centre the
 	 * carousel on it at once (the game scroll is set below, after
@@ -486,6 +497,9 @@ static void open_result(void)
 	if (sel_game < 0)
 		sel_game = 0;
 	gscroll = gscroll_target = (float)sel_game;
+#ifdef X7_HEADLESS
+	view_dump("result");
+#endif
 }
 
 /* the hint groups of the page while the keyboard has the focus, for

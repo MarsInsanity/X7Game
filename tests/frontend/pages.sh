@@ -34,6 +34,17 @@ fi
 if [ -f "$PGDIR/frame3d.sh" ]; then
 	. "$PGDIR/frame3d.sh"
 fi
+# the folder model and what draws it: the model against its brief, the
+# packing, the three sheets in r3d.c (also runs alone)
+if [ -f "$PGDIR/foldermodel.sh" ]; then
+	. "$PGDIR/foldermodel.sh"
+fi
+# the Game page's folders (docs/USER-GUIDE.md): one game or a category,
+# moving in them, a game in one through what a game goes through, the
+# folder's three sheets (also runs alone)
+if [ -f "$PGDIR/subfolders.sh" ]; then
+	. "$PGDIR/subfolders.sh"
+fi
 # the Game Switcher and Resume after power off switches of Settings >
 # System (also runs alone)
 if [ -f "$PGDIR/fix5_system.sh" ]; then

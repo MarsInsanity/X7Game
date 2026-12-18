@@ -131,6 +131,30 @@ the reference for what it does with them). .x7p format (little-endian):
                   +dy, bit3 by -dy (sign(x), sign(y): exactly one of each)
       tri.flags = 0, or IMAGE|GLOW for the picture (drawn unshaded)
       tri.group = 0
+
+The folder (assets/models/folder/folder.json, type "folder": a sub-folder of
+a system's games; tools/models/folder.py is the reference for what the
+frontend does with it) is packed into OUT_DIR/folder/folder.x7f, read by
+br2-external/package/x7-frontend/src/foldermodel.c. .x7f format
+(little-endian):
+
+    char  magic[4]      "X7F1"
+    u32   version       1
+    f32   view_yaw, view_pitch
+    f32   box_w, box_h                  what one game's media are fitted into
+    f32   depth_max, back, gap, sink    the json's (see folder.py)
+    u32   naccent                       (<= 4)
+    accent[naccent]: f32 l, s           lightness, saturation factor of the
+                                        material number i + 1 (sorted names)
+    slots for 1, 2 and 3 games, in that order (1 + 2 + 3 = 6 of):
+      f32 x, top, roll
+    u32   nbare                         the triangles drawn with games shown
+    mesh                                the record above; the triangles after
+                                        nbare are the json's "empty" groups
+                                        (the papers), drawn only for a folder
+                                        with no games. No picture areas.
+      tri.group = bits 0-3: 0 an ordinary colour, i the accent material i
+                  (the frontend recolours it); bit 7: an "empty" group's
 """
 import json
 import math
@@ -289,20 +313,22 @@ def read_shell_colors(obj_path):
     return colors
 
 
-def pack_mesh(mdl, part_index, all_body, shell=None):
+def pack_mesh(mdl, part_index, all_body, shell=None, groups=None):
     """One mesh. mdl: load_model dict; part_index: part name -> index ({}
     for the media, which is all body); shell: RGB565 colours of the plastic
     shell (media only), flagged with bit1. Glass and glow materials get
     their bits as in the settings models (bit2 glow, bit3 glass, the
     opacity in bits 4-6). Vertices shared by triangles of
     different parts are duplicated, one copy per (vertex, part), like
-    scene.py's vmap. Returns (bytes, ntris, nshell)."""
+    scene.py's vmap. groups: a byte per triangle for the byte after the
+    flags (the folder's; a .x7s leaves it 0). Returns (bytes, ntris,
+    nshell)."""
     verts = []                       # (x, y, z, part byte)
     vmap = {}
     tris = []
     fallback = 0
     nshell = 0
-    for ia, ib, ic, col, part, uvi in mdl['tris']:
+    for ti, (ia, ib, ic, col, part, uvi) in enumerate(mdl['tris']):
         idx = []
         for i in (ia, ib, ic):
             key = (i, part)
@@ -327,7 +353,8 @@ def pack_mesh(mdl, part_index, all_body, shell=None):
                 u, v = mdl['uvs'][k]
                 uv += (u, v)
             uv = tuple(uv)
-        tris.append((idx[0], idx[1], idx[2], _color565(col), flags, uv))
+        tris.append((idx[0], idx[1], idx[2], _color565(col), flags, uv,
+                     groups[ti] if groups else 0))
     if len(verts) > MAX_INDEX:
         _fail('%d vertices: the frontend draws at most %d per mesh' % (len(verts), MAX_INDEX))
     out = struct.pack('<II', len(verts), len(tris))
@@ -335,8 +362,8 @@ def pack_mesh(mdl, part_index, all_body, shell=None):
     out += struct.pack('<fHH', aspect if aspect else 0.0, fallback, 0)
     for x, y, z, p in verts:
         out += struct.pack('<fffBBBB', x, y, z, p, 0, 0, 0)
-    for a, b, c, col, flags, uv in tris:
-        out += struct.pack('<HHHHBBBB6f', a, b, c, col, flags, 0, 0, 0, *uv)
+    for a, b, c, col, flags, uv, group in tris:
+        out += struct.pack('<HHHHBBBB6f', a, b, c, col, flags, group, 0, 0, *uv)
     return out, len(tris), nshell
 
 
@@ -408,6 +435,118 @@ def pack_system(path):
     out += cdata
     out += mdata
     return bytes(out), nct, nmt, len(names)
+
+
+# ------------------------------------------------------- the folder model
+
+FD_MAGIC = b'X7F1'
+FD_VERSION = 1
+FD_MAX_TRIS = 250          # the same ceiling as a cartridge (assets/models/README.md)
+FD_MAX_COLORS = 14
+FD_MAX_ACCENT = 4          # the accent group is the low bits of the group byte
+FD_EMPTY = 0x80            # group bit: drawn only when the folder shows no games
+FD_SLOT_COUNTS = (1, 2, 3)
+
+
+def _num(spec, key, what, lo=None, hi=None):
+    v = spec.get(key)
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        _fail('%s: "%s" is not a number' % (what, key))
+    if (lo is not None and v < lo) or (hi is not None and v > hi):
+        _fail('%s: "%s" = %s is outside %s..%s' % (what, key, v, lo, hi))
+    return float(v)
+
+
+def pack_folder(path):
+    """The folder (assets/models/folder/folder.json, type "folder") ->
+    .x7f bytes, plus a summary string. The model's triangles are packed
+    with the `empty` groups last and a group byte each: the accent material
+    (1..) in the low bits, FD_EMPTY for a triangle of an `empty` group. See
+    the module docstring for the format."""
+    with open(path) as f:
+        cfg = json.load(f)
+    if cfg.get('type') != 'folder':
+        _fail('%s: type is not "folder"' % path)
+    mdl = load_model(os.path.join(os.path.dirname(os.path.abspath(path)),
+                                  cfg['model']))
+    n = len(mdl['tris'])
+    if n == 0:
+        _fail('%s: no triangles' % cfg['model'])
+    if n > FD_MAX_TRIS:
+        _fail('%s: %d triangles, at most %d' % (cfg['model'], n, FD_MAX_TRIS))
+    if any(t[5] is not None for t in mdl['tris']):
+        _fail("%s: a picture area: the folder shows its games' own media, "
+              'it has none' % cfg['model'])
+    colors = set()
+    for t in mdl['tris']:
+        col = t[3]
+        if len(col) != 3:
+            _fail('%s: glass and glow do not belong on the folder' % cfg['model'])
+        if rgb565(*col) != tuple(col):
+            _fail('%s: colour %s is not an exact RGB565 colour'
+                  % (cfg['model'], color_name(col)))
+        colors.add(tuple(col))
+    if len(colors) > FD_MAX_COLORS:
+        _fail('%s: %d colours, at most %d' % (cfg['model'], len(colors),
+                                              FD_MAX_COLORS))
+    accent = cfg.get('accent') or {}
+    if not accent or len(accent) > FD_MAX_ACCENT:
+        _fail('"accent": 1 to %d materials' % FD_MAX_ACCENT)
+    names = sorted(accent)
+    have = {color_name(t[3]) for t in mdl['tris']}
+    for nm in names:
+        if nm not in have:
+            _fail('"accent": the model has no material %s (it has: %s)'
+                  % (nm, ', '.join(sorted(have))))
+    groups_have = {t[4] for t in mdl['tris']}
+    empty = set(cfg.get('empty') or [])
+    for g in empty:
+        if g not in groups_have:
+            _fail('"empty": the model has no group %s (it has: %s)'
+                  % (g, ', '.join(sorted(groups_have))))
+    # the triangles that stay, then the ones drawn only for an empty folder
+    order = sorted(range(n), key=lambda i: (mdl['tris'][i][4] in empty, i))
+    tris = [mdl['tris'][i] for i in order]
+    groups = []
+    for t in tris:
+        g = 0
+        if color_name(t[3]) in accent:
+            g = names.index(color_name(t[3])) + 1
+        if t[4] in empty:
+            g |= FD_EMPTY
+        groups.append(g)
+    nbare = sum(1 for t in tris if t[4] not in empty)
+    sub = dict(mdl, tris=tris)
+    out = bytearray()
+    out += struct.pack('<4sI', FD_MAGIC, FD_VERSION)
+    view = cfg.get('view', [18, 8])
+    out += struct.pack('<ff', float(view[0]), float(view[1]))
+    box = cfg['box']
+    if len(box) != 2 or not all(isinstance(v, (int, float)) and v > 0 for v in box):
+        _fail('"box" is [width, height] in cm')
+    out += struct.pack('<ff', float(box[0]), float(box[1]))
+    out += struct.pack('<ffff', _num(cfg, 'depth_max', 'folder', 0.01),
+                       _num(cfg, 'back', 'folder', 0),
+                       _num(cfg, 'gap', 'folder', 0),
+                       _num(cfg, 'sink', 'folder', 0))
+    out += struct.pack('<I', len(names))
+    for nm in names:
+        out += struct.pack('<ff', _num(accent[nm], 'l', nm, 0, 1),
+                           _num(accent[nm], 's', nm, 0, 8))
+    slots = cfg['slots']
+    for k in FD_SLOT_COUNTS:
+        sl = slots.get(str(k))
+        if not sl or len(sl) != k:
+            _fail('"slots" "%d": %d slots wanted' % (k, k))
+        for s in sl:
+            out += struct.pack('<fff', _num(s, 'x', 'slot'),
+                               _num(s, 'top', 'slot'),
+                               _num(s, 'roll', 'slot', -90, 90))
+    out += struct.pack('<I', nbare)
+    mdata, nmt, _ = pack_mesh(sub, {}, True, None, groups)
+    out += mdata
+    return bytes(out), ('%d tris (%d with the papers), %d colours, %d accent '
+                        'materials' % (nbare, nmt, len(colors), len(names)))
 
 
 # ------------------------------------------------------- settings models
@@ -804,6 +943,28 @@ def main(argv):
             with open(os.path.join(outsw, sid + '.x7p'), 'wb') as f:
                 f.write(data)
             print('switcher/%s: %s' % (sid, summary))
+    # the folder the game list shows for a sub-folder (optional too: with
+    # none, a folder is a plain entry with a picture of its own)
+    fdir = os.path.join(assets, 'folder')
+    if os.path.isdir(fdir):
+        outfd = os.path.join(outdir, 'folder')
+        os.makedirs(outfd, exist_ok=True)
+        for old in os.listdir(outfd):
+            if old.endswith('.x7f'):
+                os.remove(os.path.join(outfd, old))
+        for fn in sorted(os.listdir(fdir)):
+            if not fn.endswith('.json'):
+                continue
+            sid = fn[:-len('.json')]
+            try:
+                data, summary = pack_folder(os.path.join(fdir, fn))
+            except Exception as e:                  # noqa: BLE001: report and go on
+                print('error: folder/%s: %s' % (sid, e), file=sys.stderr)
+                failed = True
+                continue
+            with open(os.path.join(outfd, sid + '.x7f'), 'wb') as f:
+                f.write(data)
+            print('folder/%s: %s' % (sid, summary))
     return 1 if failed else 0
 
 

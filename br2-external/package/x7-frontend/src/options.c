@@ -302,8 +302,7 @@ void draw_options(void)
 }
 
 /* the delete confirmation: CANCEL (focused first) and DELETE; its text
- * says what really goes: a sub-folder that holds one game goes whole, one
- * that holds several loses just its startable file and tracks */
+ * says what really goes: a sub-folder that is one game goes whole */
 static void delete_dlg(struct dlg *d)
 {
 	const struct ggame *g = &cur_games[sel_game];
@@ -314,11 +313,6 @@ static void delete_dlg(struct dlg *d)
 		snprintf(what, sizeof(what),
 			 T("The folder \"%s\" and everything in it are removed "
 			   "from X7DATA."), entry);
-	else if (del_kind == 2)
-		snprintf(what, sizeof(what), "%s",
-			 T("Only its game file, its CD tracks and its picture "
-			   "are removed from X7DATA; the folder and its other "
-			   "games stay."));
 	else
 		snprintf(what, sizeof(what), "%s",
 			 T("The game file and its picture are removed from "
@@ -380,6 +374,10 @@ void open_opts(int home)
 
 	s = games_get(home ? sel_sys : cur_sys);
 	if (!s || (!home && (cur_ngames <= 0 || sel_game >= cur_ngames)))
+		return;
+	/* a folder that sorts games has no options of its own: its games
+	 * have */
+	if (!home && cur_games[sel_game].dir)
 		return;
 	if (home)
 		saved = settings_get(s->folder, "*", "emulator");
@@ -481,12 +479,9 @@ static void do_delete(void)
 	 * with the whole 119 chars, inside the 160 of msg and toast) */
 	snprintf(name, sizeof(name), "%.119s", cur_games[sel_game].name);
 	snprintf(folder, sizeof(folder), "%s", s->folder);
-	/* what goes was read when the panel opened: a folder that keeps
-	 * other games keeps the settings keyed by its entry too */
 	d.i = cur_sys;
 	d.g = sel_game;
 	d.name = name;
-	d.kind = del_kind;
 	if (games_delete_game(&d) == -2) {
 		/* the files could not be removed: nothing changed */
 		set_toast(d.msg);
@@ -524,13 +519,14 @@ static void do_delete(void)
 		float_a = 0;
 	} else {
 		cur_sys = k;
-		s = games_get(k);
-		if (sel_game >= s->ngames)
-			sel_game = s->ngames - 1;
+		cur_ngames = 0;
+		/* the open folder, or the nearest one above it that still
+		 * has games (its last game went) */
+		cur_games = games_list(k, &cur_ngames);
+		if (sel_game >= cur_ngames)
+			sel_game = cur_ngames - 1;
 		if (sel_game < 0)
 			sel_game = 0;
-		cur_ngames = 0;
-		cur_games = games_list(k, &cur_ngames);
 		gscroll = gscroll_target = (float)sel_game;
 	}
 	set_toast(d.msg);

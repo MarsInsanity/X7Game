@@ -80,6 +80,9 @@ static void power_resume_clear(void);
 
 char remember_sys[32];		/* the state file's system */
 char remember_game[128];		/* the state file's game file name */
+char remember_key[G_ENTRY_MAX];		/* and its entry key, when that is a
+					   path (a game in a folder that sorts
+					   games; "" otherwise) */
 
 /* ------------------------------------------------------ starting a game */
 
@@ -459,14 +462,22 @@ static void write_state_file(void)
 {
 	const struct gsystem *s = games_get(cur_sys);
 	const char *base;
-	char path[600], tmp[620];
+	char path[600], tmp[620], key[G_ENTRY_MAX];
 	FILE *f;
 	int ok;
 
 	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames)
 		return;
+	/* a folder is no game to remember (it has no entry key) */
+	if (cur_games[sel_game].dir)
+		return;
 	base = strrchr(cur_games[sel_game].file, '/');
 	base = base ? base + 1 : cur_games[sel_game].file;
+	/* the key of a game in a folder that sorts games is its path: the
+	 * file name alone would find another game of the same name */
+	key[0] = 0;
+	if (games_entry(cur_sys, sel_game, key, sizeof(key)))
+		key[0] = 0;
 	path_of(path, sizeof(path), STATE_FILE);
 	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
 	f = fopen(tmp, "we");
@@ -475,6 +486,7 @@ static void write_state_file(void)
 	/* on the card before the rename, or a power cut can leave the new
 	 * name on an empty file */
 	ok = fprintf(f, "system=%s\ngame=%s\n", s->folder, base) > 0 &&
+	     (!strchr(key, '/') || fprintf(f, "key=%s\n", key) > 0) &&
 	     !fflush(f) && !fsync(fileno(f));
 	if (fclose(f))
 		ok = 0;
@@ -519,11 +531,11 @@ static void copy_str(char *dst, size_t n, const char *src)
 void read_state_file(void)
 {
 	char path[600], line[700];
-	char folder[32], gname[128];
+	char folder[32], gname[128], gkey[G_ENTRY_MAX];
 	FILE *f;
 	int i, n, found = -1;
 
-	folder[0] = gname[0] = 0;
+	folder[0] = gname[0] = gkey[0] = 0;
 	path_of(path, sizeof(path), STATE_FILE);
 	f = fopen(path, "re");
 	if (!f)
@@ -534,6 +546,8 @@ void read_state_file(void)
 			copy_str(folder, sizeof(folder), line + 7);
 		else if (!strncmp(line, "game=", 5))
 			copy_str(gname, sizeof(gname), line + 5);
+		else if (!strncmp(line, "key=", 4))
+			copy_str(gkey, sizeof(gkey), line + 4);
 	}
 	fclose(f);
 	if (!folder[0])
@@ -553,6 +567,7 @@ void read_state_file(void)
 	scroll = scroll_target = (float)found;
 	copy_str(remember_sys, sizeof(remember_sys), folder);
 	copy_str(remember_game, sizeof(remember_game), gname);
+	copy_str(remember_key, sizeof(remember_key), gkey);
 }
 
 /* the failure message of the last game, shown as a toast when the
@@ -610,7 +625,8 @@ static int start_game_at(int sys, int game, int mode)
 	 * started - the switcher, the boot resume - must leave the page the
 	 * user is on as it is */
 	list = games_list(sys, &n);
-	if (!s || !list || n <= 0 || game < 0 || game >= n) {
+	if (!s || !list || n <= 0 || game < 0 || game >= n ||
+	    list[game].dir) {	/* a folder is opened (main.c), never started */
 		direct_failed(mode, T("This game is no longer on the card"));
 		return -1;
 	}
@@ -2390,9 +2406,9 @@ static const char *missing_msg(const char *folder, const char *entry)
 
 static int launch_at(const char *folder, const char *entry, int mode)
 {
-	char key[G_ENTRY_MAX];
+	char prev[G_KEY_MAX + 1];
 	const struct gsystem *s;
-	int i, g, n, sys = -1;
+	int i, g, sys = -1;
 
 	if (!folder || !folder[0] || !entry || !entry[0])
 		return -1;
@@ -2409,17 +2425,22 @@ static int launch_at(const char *folder, const char *entry, int mode)
 		direct_failed(mode, missing_msg(folder, entry));
 		return -1;
 	}
-	games_list(sys, &n);
-	for (g = 0; g < n; g++)
-		if (!games_entry(sys, g, key, sizeof(key)) &&
-		    !strcmp(key, entry))
-			break;
-	if (g >= n) {
+	/* the game in whichever folder it is: that folder opens (the page
+	 * comes back to it) and the game is its place there */
+	snprintf(prev, sizeof(prev), "%s", games_dir_path(sys));
+	g = games_find(sys, entry);
+	if (g < 0) {
 		/* gone from the card: nothing else */
+		games_dir_goto(sys, prev);
 		direct_failed(mode, missing_msg(folder, entry));
 		return -1;
 	}
-	return start_game_at(sys, g, mode) ? -1 : 0;
+	if (start_game_at(sys, g, mode)) {
+		/* refused: the page the user is on stays as it is */
+		games_dir_goto(sys, prev);
+		return -1;
+	}
+	return 0;
 }
 
 int launch_position(const char *folder, const char *entry)

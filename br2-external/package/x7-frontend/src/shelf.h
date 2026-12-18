@@ -178,6 +178,9 @@ struct shelf_mesh {
 	struct x7_mesh m;	/* the copy; m.v and m.t are the ones below */
 	struct x7_vert *v;
 	struct x7_tri *t;
+	struct r3d_pre pose;	/* the pose as a transform of the source's
+				   points (what else is drawn with the model
+				   goes through it too) */
 };
 /* 0 ok; -1 no usable mesh or no memory (pm is then empty) */
 int  shelf_pose(struct shelf_mesh *pm, const struct x7_mesh *src, float lean,

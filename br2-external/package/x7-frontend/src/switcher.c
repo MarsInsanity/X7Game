@@ -112,6 +112,9 @@ struct pic {
 	uint16_t *tex;			/* the .x7th pixels, RGB565 */
 	int tw, th;
 	int sys, game;			/* where the Games tab lists it, or -1 */
+	char dir[G_KEY_MAX + 1];	/* ... in the folder of that path: game
+					   is its place in that folder's list
+					   (games_dir_goto() before it is used) */
 	char name[128];			/* what the Games tab calls it */
 	int drawn;			/* its frame was drawn once (the log) */
 	float phase;			/* its own bob (kept when the arc
@@ -263,11 +266,12 @@ static void game_name(const struct position *p, char *dst, size_t n)
  * game's own cartridge. -1 in sys/game when it is not listed. */
 static void find_game(struct pic *p)
 {
-	char key[G_ENTRY_MAX];
+	char prev[G_KEY_MAX + 1];
 	const struct ggame *list;
 	int i, g, n = 0;
 
 	p->sys = p->game = -1;
+	p->dir[0] = 0;
 	game_name(&p->pos, p->name, sizeof(p->name));
 	for (i = 0; i < games_nshown(); i++) {
 		const struct gsystem *s = games_get(i);
@@ -280,16 +284,28 @@ static void find_game(struct pic *p)
 	list = games_list(i, &n);
 	if (!list)
 		return;
-	for (g = 0; g < n; g++)
-		if (!games_entry(i, g, key, sizeof(key)) &&
-		    !strcmp(key, p->pos.entry)) {
-			p->sys = i;
-			p->game = g;
-			if (list[g].name[0])
-				snprintf(p->name, sizeof(p->name), "%s",
-					 list[g].name);
-			return;
-		}
+	/* the game may be in a folder of the system: its place is in that
+	 * folder's list; the folder the system had open stays open */
+	snprintf(prev, sizeof(prev), "%s", games_dir_path(i));
+	g = games_find(i, p->pos.entry);
+	if (g >= 0) {
+		list = games_list(i, &n);
+		p->sys = i;
+		p->game = g;
+		snprintf(p->dir, sizeof(p->dir), "%s", games_dir_path(i));
+		if (list[g].name[0])
+			snprintf(p->name, sizeof(p->name), "%s",
+				 list[g].name);
+	}
+	games_dir_goto(i, prev);
+}
+
+/* the folder the picture's game is listed in is the open one, so its place
+ * (p->game) is the right index */
+static void pic_folder(const struct pic *p)
+{
+	if (p->sys >= 0 && p->game >= 0)
+		games_dir_goto(p->sys, p->dir);
 }
 
 /* back: 1 on the way back from a game (the arrival, not the open) */
@@ -886,6 +902,7 @@ static int cart_item(struct r3d_item *it, const struct pic *p)
 
 	if (p->sys < 0 || p->game < 0)
 		return -1;
+	pic_folder(p);
 	/* the label, if it is on the card: the launch shows it too */
 	if (!games_label(p->sys, p->game, &end.tw, &end.th) &&
 	    games_label_state(p->sys, p->game) == 0)
@@ -1395,6 +1412,8 @@ static int pick_refused(void)
 	const struct pic *p = &pics[focus];
 	const char *why = NULL;
 
+	if (p->game >= 0)
+		pic_folder(p);
 	if (p->game < 0)
 		why = T("This game is no longer on the card");
 	else if (views_game_unsupported(p->sys, p->game))

@@ -144,7 +144,9 @@ If you don't know which firmware your console has, start with the first one.
    (V2.7 or V3.0 firmware): flash the `v27protected` image to the card
    instead and try again. The wrong image doesn't harm the console.
 3. Once the installation is complete, switch the console off and copy your
-   games into the `X7DATA/roms` folder on the card.
+   games into the `X7DATA/roms` folder on the card (one folder per system;
+   you can sort games into your own sub-folders, and a game of several
+   files goes in a sub-folder of its own: see the user guide).
 
 X7 Game never touches the console's internal memory: putting the stock card
 back makes the console exactly what it was before. The

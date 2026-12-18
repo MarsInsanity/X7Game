@@ -13,6 +13,7 @@
 
 #include "app.h"
 #include "ease.h"
+#include "foldermodel.h"
 #include "games.h"
 #include "gfx.h"
 #include "hints.h"
@@ -84,6 +85,10 @@ static const struct lk_rows *const LV = &lk_rows56;
 struct slot {
 	struct shelf sh;
 	struct shelf_mesh pm;	/* the model, posed */
+	/* a folder: pm without the papers (drawn when it shows games), and
+	 * the accent pm's colours are in */
+	struct x7_mesh pm_bare;
+	int pm_accent;
 	int have;		/* sh is set up for sys in look */
 	int model;		/* pm holds the model */
 	int sys, look;
@@ -98,6 +103,7 @@ struct col {
 				   next system's while a spin brings it */
 	int cur;
 	int shown, sys, game;	/* what stands there (its front says it) */
+	int key;		/* the slot it stands in (slot_key()) */
 	/* the pick, when it last changed, and whether that was a held
 	 * button's (soon after the change before) */
 	int psys, pgame, fast;
@@ -170,7 +176,21 @@ static void col_free(struct col *c)
 	c->r0 = c->r1 = 0;
 }
 
-/* the shelf for system sys's console or media, in the theme in use */
+/* A slot is keyed by what stands on its ledge: the system (whose console or
+ * medium it is), or FOLDER_KEY, the folder model of a folder entry (its own
+ * shelf: it is another shape than the system's medium). */
+#define FOLDER_KEY	G_MAX_SYSTEMS
+
+static int slot_key(const struct col *c, int sys, int game)
+{
+	if (!c->console && game >= 0 && game < cur_ngames &&
+	    cur_games[game].dir && games_folder())
+		return FOLDER_KEY;
+	return sys;
+}
+
+/* the shelf for system sys's console or media (sys FOLDER_KEY: the folder
+ * model), in the theme in use */
 static void slot_scene(const struct col *c, struct slot *sl, int sys)
 {
 	static const float box[8 * 3] = {
@@ -179,6 +199,8 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 	};
 	const struct shelf_look *look;
 	struct x7_system *s;
+	struct x7_folder *fm;
+	const struct x7_mesh *src;
 	const struct x7_mesh *m;
 	float *pts;
 	int dark = look_code();
@@ -196,12 +218,20 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 	/* right to left the ledge is built into the left wall, its end at
 	 * the column's right (D2): mirrored geometry, the model as it is */
 	look = shelf_look_end_side(C_BG, END_INSET, FOOT_Y, rtl_on());
-	s = sys >= 0 ? games_model(sys) : NULL;
+	fm = sys == FOLDER_KEY ? scenes_folder() : NULL;
+	s = sys >= 0 && sys != FOLDER_KEY ? games_model(sys) : NULL;
+	src = fm ? &fm->mesh : s ? (c->console ? &s->console : &s->media) :
+	      NULL;
 	/* a console stands as it is, turned like the Home carousel's; a
-	 * cartridge or a disc leans back a little, as on Storage > Games */
-	if (s && !shelf_pose(&sl->pm, c->console ? &s->console : &s->media,
-			     c->console ? 0.0f : 9.0f,
-			     c->console ? -30.0f : -24.0f)) {
+	 * cartridge, a disc or a folder leans back a little, as on
+	 * Storage > Games */
+	if (src && !shelf_pose(&sl->pm, src, c->console ? 0.0f : 9.0f,
+			       c->console ? -30.0f : -24.0f)) {
+		if (fm) {
+			sl->pm_bare = sl->pm.m;
+			sl->pm_bare.ntris = fm->nbare;
+			sl->pm_accent = fm->color_key;
+		}
 		pts = shelf_points(&sl->pm);
 		if (pts && shelf_setup_room(&sl->sh, pts, sl->pm.m.nverts,
 					    c->console ? 20.0f : 16.0f,
@@ -248,13 +278,15 @@ static void col_swap(struct col *c, int sys, int game)
 {
 	struct slot *now = &c->s[c->cur], *nx = &c->s[!c->cur];
 	int top = now->have ? now->sh.panel_top : 0;
+	int key = slot_key(c, sys, game);
 
-	if (!slot_ready(now, sys)) {
-		if (!slot_ready(nx, sys))
-			slot_scene(c, nx, sys);
+	if (!slot_ready(now, key)) {
+		if (!slot_ready(nx, key))
+			slot_scene(c, nx, key);
 		c->cur = !c->cur;
 		now = nx;
 	}
+	c->key = key;
 	/* the front's top, screen rows; the ledge moves in frame rows */
 	c->ledge_from = top && now->have ?
 		(float)(top - now->sh.panel_top) / 2.0f : 0.0f;
@@ -262,7 +294,7 @@ static void col_swap(struct col *c, int sys, int game)
 	c->sys = sys;
 	c->game = game;
 	if (!c->console && game >= 0 && game < cur_ngames &&
-	    games_label_state(sys, game) == 0)
+	    key != FOLDER_KEY && games_label_state(sys, game) == 0)
 		games_label_load(sys, game);
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: t=%lld ms: listview swap %s sys=%d game=%d "
@@ -319,7 +351,7 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 	col_pick(c, sys, game, now);
 	rested = !c->fast || now - c->picked_at >= REST_MS;
 	/* back after a while, or the theme changed: as it rests */
-	if (!c->shown || away || !slot_ready(&c->s[c->cur], c->sys)) {
+	if (!c->shown || away || !slot_ready(&c->s[c->cur], c->key)) {
 		col_snap(c, sys, game);
 		return 1;
 	}
@@ -337,6 +369,13 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 		if (sys == c->sys && game == c->game) {
 			/* a label not read yet (the pick came back here
 			 * while a held button ran) */
+			if (c->key == FOLDER_KEY) {
+				/* a folder's pictures, one a tick */
+				struct gpreview pv;
+
+				games_folder_preview(sys, game, &pv);
+				return pv.more;
+			}
 			if (!c->console && game < cur_ngames &&
 			    games_label_state(sys, game) == 0) {
 				games_label_load(sys, game);
@@ -414,6 +453,24 @@ static int col_item(struct col *c, struct r3d_item *it)
 	if (!c->console) {
 		int g = c->game;
 
+		if (c->key == FOLDER_KEY) {
+			/* the folder, in the accent's colours, with its first
+			 * three games in its pocket (their media, the box art
+			 * on their labels), posed as the folder is */
+			const struct x7_folder *fm = scenes_folder();
+
+			if (fm && sl->pm_accent != fm->color_key) {
+				int i;
+
+				for (i = 0; i < sl->pm.m.ntris; i++)
+					sl->pm.t[i].color = fm->mesh.t[i].color;
+				sl->pm_accent = fm->color_key;
+			}
+			it->mesh = scenes_folder_subs(it, c->sys, g,
+						      &sl->pm.pose, 3) ?
+				   &sl->pm_bare : &sl->pm.m;
+			return 1;
+		}
 		if (g >= 0 && g < cur_ngames) {
 			it->tex = games_label(c->sys, g, &it->tw, &it->th);
 			views_game_look(it, c->sys, g);
@@ -428,7 +485,7 @@ static int col_item(struct col *c, struct r3d_item *it)
 static void col_placed(struct col *c, int sys, int game)
 {
 	if (!c->shown || c->sys != sys || c->game != game ||
-	    !slot_ready(&c->s[c->cur], sys))
+	    !slot_ready(&c->s[c->cur], slot_key(c, sys, game)))
 		col_snap(c, sys, game);
 	c->seen = now_ms();
 }
@@ -529,6 +586,9 @@ static int game_tall(int i)
 {
 	const struct gmeta *m = &cur_games[i].meta;
 
+	/* a folder says how many games are in it */
+	if (cur_games[i].dir)
+		return 1;
 	/* (a port's note: "Needs game files", why it does not start) */
 	return views_game_note(&cur_games[i]) || m->rating >= 0 || m->year ||
 	       m->genre[0];
@@ -893,6 +953,15 @@ static void game_row(int i, int y, int picked)
 
 	lk_var_back(&vg, i, x0, row_x1(), y, picked);
 	gfx_text_fit(buf, sizeof(buf), 16, w, g->name);
+	/* a folder: its name, and how many games are in it */
+	if (g->dir) {
+		rtl_text_start(x, y + LV->name_y, 16, ink, buf);
+		snprintf(t, sizeof(t), i18n_ntr("%d Games", g->nsub), g->nsub);
+		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w, t);
+		rtl_text_start(x, y + LV->sub_y, SUB_TEXT,
+			       picked ? C_ACCENT : C_INK2, buf);
+		return;
+	}
 	/* a set no core here runs: greyed, and why in place of what is
 	 * known of it */
 	if (m->flags & GMETA_UNSUPPORTED) {
@@ -958,6 +1027,13 @@ static void games_info(void)
 	g = &cur_games[cg.game];
 	m = &g->meta;
 	y = front_name(cg.s[cg.cur].sh.panel_top + 14 + info_dy, g->name) + 8;
+	/* a folder: how many games it holds */
+	if (g->dir) {
+		snprintf(v, sizeof(v), i18n_ntr("%d Games", g->nsub), g->nsub);
+		gfx_text_fit(buf, sizeof(buf), 15, info_w, v);
+		rtl_text_start(info_x, y, 15, ink2, buf);
+		return;
+	}
 	/* a port's note ("Needs game files", why it does not start): a
 	 * label of the page, at the start side when it fits one line */
 	if (g->port && views_game_note(g) &&

@@ -39,6 +39,10 @@ struct label_slot {
 extern struct label_slot lslot[LABELS];
 extern unsigned long long lclock;
 
+/* games.c's lists of the system si (its own index) changed: the pictures
+ * of its folders' previews (games_folder_preview()) go too */
+void labels_preview_drop(int si);
+
 /* The automatic cartridge colour of a cached label: 1 and *out set when
  * the label is cached and gave a usable colour (a missing label, or one
  * still loading, gives 0). */

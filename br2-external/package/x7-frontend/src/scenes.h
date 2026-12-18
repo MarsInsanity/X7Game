@@ -66,6 +66,17 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt);
  * pose and hands over to launch_position(), so the launch goes on from it
  * without a jump. 0 ok, -1 no model. */
 int scenes_cart_item(struct r3d_item *it, int sys, int game);
+/* The folder model (games_folder()) in the accent's colours; NULL when
+ * there is none. */
+struct x7_folder;
+struct x7_folder *scenes_folder(void);
+/* The games in the pocket of the folder entry g of system sys: it->sub[]
+ * gets the system's media with the games' box art (up to three), each
+ * placed as the folder.json says and then through base (NULL: as it is);
+ * only the first show (1..3) are drawn. Returns how many; the caller draws the folder's mesh for that many
+ * (x7f_mesh()). */
+int scenes_folder_subs(struct r3d_item *it, int sys, int g,
+		       const struct r3d_pre *base, int show);
 float crt_frac(float t, int st);
 
 #endif

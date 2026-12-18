@@ -12,8 +12,6 @@
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": file game, gambarnya, dan %d file save atau save state (%s) dihapus dari X7DATA. Save mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": folder game dengan semua disc-nya, gambarnya, dan %d file save atau save state (%s) dihapus dari X7DATA. Save mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": folder game dengan semua disc dan file di dalamnya, beserta gambarnya, dihapus dari X7DATA. Save dan save state tetap ada, begitu juga mode anak.
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": file game itu sendiri, trek CD, dan gambarnya dihapus dari X7DATA, bersama %d file save atau save state (%s). Sisa foldernya dengan game lain tetap ada. Save mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": file game itu sendiri, trek CD, dan gambarnya dihapus dari X7DATA. Sisa foldernya dengan game lain beserta gambar mereka tetap ada. Save dan save state tetap ada, begitu juga mode anak.
 %d files	%d file
 %d Games	%d Game
 %d games	%d game
@@ -433,7 +431,6 @@ OK	OK
 Ok! Fine!	Oke! Baik!
 On	Nyala
 On battery	Memakai baterai
-Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Hanya file game, trek CD, dan gambarnya yang dihapus dari X7DATA; folder dan game lain di dalamnya tetap ada.
 Only time in games and apps counts	Hanya waktu di game & aplikasi yang dihitung
 Only what is allowed	Hanya yang diizinkan
 OPEN	BUKA
