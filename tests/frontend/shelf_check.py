@@ -113,14 +113,14 @@ for th in ("L", "D"):
        media("SH-%s-aladdin" % th))
     ck("%s: EarthBound's cartridge with its box art" % th,
        media("SH-%s-earthbound" % th))
-    # it stands on the shelf's top face: its shadow darkens the wood
-    # under it (row 268), the face away from it is the plain wood
+    # the display has no shelf under the model (it floats, as the
+    # carousel's does): the page colour where the upper shelf was
     for n in ("SH-%s-aladdin" % th, "SH-%s-home-snes" % th):
         img = ppm(n)
-        ck("%s: it stands on the shelf, its shadow on the wood" % n,
+        ck("%s: no shelf under the display" % n,
            img is not None and
-           sum(px(img, 600, 268)) - sum(px(img, 164, 268)) > 60 and
-           sum(px(img, 600, 268)) - sum(px(img, 600, 300)) != 0)
+           all(near(px(img, x, y), px(img, 630, 270), 2)
+               for x in (300, 600) for y in (264, 268, 272)))
     ck("%s: another game, another label" % th,
        region(ppm("SH-%s-aladdin" % th), DISP_L) !=
        region(ppm("SH-%s-earthbound" % th), DISP_L))

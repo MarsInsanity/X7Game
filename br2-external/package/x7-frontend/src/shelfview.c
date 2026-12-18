@@ -29,11 +29,10 @@
 #include "viewcards.h"
 #include "views.h"
 
-/* The bookcase, screen px in the left-to-right design. The upper shelf's
- * top is TOP_LEDGE: the display stands on it, in its column DISP_X ..
- * DISP_X + DISP_W from DISP_TOP down; its text in the column right of it.
- * The lower shelf's top is FOOT: the spines stand on it, between SH_X0 and
- * SH_X1. Both shelves are a top face LEDGE_H deep over a front LIP_H high
+/* The page, screen px in the left-to-right design. The display is the
+ * column DISP_X .. DISP_X + DISP_W, rows DISP_TOP .. TOP_LEDGE; its text in
+ * the column right of it. The shelf's top is FOOT: the spines stand on it,
+ * between SH_X0 and SH_X1; a top face LEDGE_H deep over a front LIP_H high
  * with a soft shadow under it. The hint row (hints.c, from 450) stays on
  * the page colour. */
 #define SH_X0		20
@@ -67,8 +66,6 @@
 #define KEEP		2
 /* a page not shown for this long comes back as it rests */
 #define AWAY_MS		200
-/* the console set down on the upper shelf after a new pick, lo px */
-#define DROP		10
 
 #define DOT		" \xC2\xB7 "	/* " · " between the fields */
 
@@ -513,126 +510,53 @@ static int big_name(int x, int y, const char *s)
 	return y + 60;
 }
 
-/* ------------------------------------------------- the upper shelf */
+/* ------------------------------------------------------ the display */
 
-/* The upper shelf is drawn into the 3D frame (lo px), under the model that
- * stands on it, so the model's foot is on its top face, not at its back
- * edge: the face UP_FACE rows deep from UP_Y, its front UP_LIP rows, the
- * model's front edge FOOT_IN rows into the face, its shadow on the wood
- * round its foot. The model stands still (no floating); a new pick is set
- * down onto the shelf from DROP rows up, its shadow growing as it comes. */
-#define UP_Y		(TOP_LEDGE / 2)
-#define UP_FACE		5
-#define UP_LIP		4
-#define FOOT_IN		3
+/* The pick's model in the display column, in the 3D frame (lo px): its
+ * box's middle at DISP_CY, where views.c places the page (the launch lifts
+ * it off the top), floating as the carousel's centred item does. The
+ * display has no shelf of its own: a model drawn from in front cannot be
+ * seen to stand on a shelf drawn flat, so it floats, as everywhere else. */
+#define DISP_CY		((DISP_TOP + TOP_LEDGE) / 4)
 
-struct setdown {
-	int key;	/* what stands there (-1: nothing yet) */
-	float k;	/* 0..1 of the way down */
-	long long seen;	/* the last tick */
-};
-
-static struct setdown sd_sys = { -1, 1.0f, 0 }, sd_game = { -1, 1.0f, 0 };
-
-/* how far above the shelf it is this frame, lo px (Reduce motion: none) */
-static float setdown_lift(const struct setdown *d)
+static void model_place(struct r3d_item *it)
 {
-	if (motion_level() != MOTION_OFF)
-		return 0.0f;
-	return DROP * (1.0f - ease_fosi(d->k));
+	it->x += (float)(rtl_on() ? -views_place.model_dx :
+			 views_place.model_dx);
+	it->y += (float)views_place.model_dy;
+	float_item(it);
+	r3d_bbox(it);
 }
 
-/* a frame's time: 1 the pick changed (drawn whole), 3 it is coming down */
-static int setdown_tick(struct setdown *d, int key, double dt)
+/* the model into the 3D frame, rows y0..y1, under the header */
+static void model_lo(struct r3d_item *it, int y0, int y1)
 {
-	long long now = now_ms();
-	int r = 0, away = now - d->seen > AWAY_MS;
+	int top = y0 > PAGE_TOP / 2 ? y0 : PAGE_TOP / 2;
 
-	d->seen = now;
-	if (key != d->key) {
-		/* a page shown again (a move brought it): at rest at once;
-		 * a new pick on the page: set down */
-		d->k = d->key < 0 || away ? 1.0f : 0.0f;
-		d->key = key;
-		r = 1;
+	if (top < y1)
+		r3d_draw(it, top, y1);
+}
+
+/* the rows a floating model takes this frame and took the last (ok: it is
+ * there); last: the page's own */
+static int model_rows(const struct r3d_item *it, int ok, int last[2],
+		      int *y0, int *y1)
+{
+	int r0 = 240, r1 = 0;
+
+	if (ok && float_on()) {
+		r0 = it->bbox[1] - 1 > 0 ? it->bbox[1] - 1 : 0;
+		r1 = it->bbox[3] + 1 < 240 ? it->bbox[3] + 1 : 240;
 	}
-	if (d->k < 1.0f) {
-		d->k += (float)(dt * (double)motion_speed()) / EASE_SCROLL;
-		d->k = d->k > 1.0f ? 1.0f : d->k;
-		r |= 3;
+	*y0 = r0;
+	*y1 = r1;
+	if (last[1] > last[0]) {
+		*y0 = last[0] < *y0 ? last[0] : *y0;
+		*y1 = last[1] > *y1 ? last[1] : *y1;
 	}
-	return r;
-}
-
-/* a rect of the 3D frame (lo px, on the screen), rows within y0..y1 and
- * under the header */
-static void lo_rect(int x0, int x1, int y, int h, uint16_t c, int y0, int y1)
-{
-	int r, x, top = y0 > PAGE_TOP / 2 ? y0 : PAGE_TOP / 2;
-
-	x0 = x0 < 0 ? 0 : x0;
-	x1 = x1 > 320 ? 320 : x1;
-	for (r = y; r < y + h; r++) {
-		if (r < top || r >= y1)
-			continue;
-		for (x = x0; x < x1; x++)
-			gfx_lo[r][x] = c;
-	}
-}
-
-/* the same for a box of the design (screen px, left to right), mirrored */
-static void lo_box(int x, int w, int y, int h, uint16_t c, int y0, int y1)
-{
-	int sx = rtl_x(x, w);
-
-	lo_rect(sx / 2, (sx + w + 1) / 2, y, h, c, y0, y1);
-}
-
-/* the foot's row for a model standing on the shelf (or lifted off it) */
-static float foot_row(const struct setdown *d)
-{
-	return (float)(UP_Y + FOOT_IN + views_place.model_dy) -
-	       setdown_lift(d);
-}
-
-/* The shelf where views.c places it, the shadow of the model it (it: NULL,
- * none) where it stands on it, then the model: rows y0..y1. */
-static void upper_lo(struct r3d_item *it, const struct setdown *d,
-		     int y0, int y1)
-{
-	uint16_t top = wood_top(), front = wood_front();
-	int x = SH_X0 + top_dx(), w = SH_X1 - SH_X0;
-	int y = UP_Y + views_place.ledge_dy, sh;
-
-	lo_box(x, w, y, UP_FACE, top, y0, y1);
-	lo_box(x, w, y, 1, shade(top, -0.12f), y0, y1);	/* the back edge */
-	lo_box(x, w, y + UP_FACE - 1, 1, shade(top, 0.25f), y0, y1);
-	lo_box(x, w, y + UP_FACE, UP_LIP, front, y0, y1);
-	lo_box(x, w, y + UP_FACE + UP_LIP - 1, 1, shade(front, -0.3f), y0,
-	       y1);
-	lo_box(x + 4, w - 8, y + UP_FACE + UP_LIP, 1,
-	       shade(C_BG, theme_is_dark() ? -0.45f : -0.16f), y0, y1);
-	lo_box(x + 8, w - 16, y + UP_FACE + UP_LIP + 1, 2,
-	       shade(C_BG, theme_is_dark() ? -0.25f : -0.07f), y0, y1);
-	if (!it)
-		return;
-	/* the shadow on the face, round the foot: under it and a little
-	 * either side, softer at the ends; smaller and lighter while the
-	 * model is still coming down, none once the launch lifts it */
-	if (views_place.fade <= 0 &&
-	    views_place.model_dy == views_place.ledge_dy) {
-		float k = 1.0f - setdown_lift(d) / (float)DROP;
-		int x0 = it->bbox[0], x1 = it->bbox[2], m = (x1 - x0) / 10;
-
-		x0 += (int)((float)m * (1.0f - k) * 2) - 2;
-		x1 -= (int)((float)m * (1.0f - k) * 2) - 2;
-		sh = 1 + (int)lroundf(2.0f * k);
-		lo_rect(x0, x1, y + FOOT_IN - sh + 1, sh + 1,
-			shade(top, -0.18f * k), y0, y1);
-		lo_rect(x0 + 3, x1 - 3, y + FOOT_IN - sh + 2, sh,
-			shade(top, -0.36f * k), y0, y1);
-	}
-	r3d_draw(it, y0 > PAGE_TOP / 2 ? y0 : PAGE_TOP / 2, y1);
+	last[0] = r0;
+	last[1] = r1;
+	return *y1 > *y0;
 }
 
 /* ------------------------------------------------------------- Systems */
@@ -646,17 +570,15 @@ static void sys_spine(int i, uint16_t *c, const char **name, int *count)
 	*count = -1;
 }
 
-/* the picked system's console standing on the upper shelf, in the display
- * column, where views.c places the page */
+/* the picked system's console in the display column */
 static int console_item(struct r3d_item *it)
 {
 	float cx = (float)rtl_px(DISP_X + DISP_W / 2) * 0.5f;
 
 	if (games_nshown() <= 0 ||
-	    scenes_console_item(it, sel_sys, cx, (float)UP_Y - 40, 0.72f))
+	    scenes_console_item(it, sel_sys, cx, (float)DISP_CY, 0.72f))
 		return 0;
-	it->y += foot_row(&sd_sys) - (float)it->bbox[3];
-	r3d_bbox(it);
+	model_place(it);
 	return 1;
 }
 
@@ -664,9 +586,16 @@ static void sys_draw_lo(int y0, int y1)
 {
 	struct r3d_item it;
 
-	if (games_nshown() <= 0)
-		return;	/* the empty page has the screen (emptyhome.c) */
-	upper_lo(console_item(&it) ? &it : NULL, &sd_sys, y0, y1);
+	if (console_item(&it))
+		model_lo(&it, y0, y1);
+}
+
+static int sys_rows(int *y0, int *y1)
+{
+	static int last[2];
+	struct r3d_item it;
+
+	return model_rows(&it, console_item(&it), last, y0, y1);
 }
 
 static void sys_page(void);
@@ -735,23 +664,20 @@ static int sys_key(int k)
 
 static int sys_tick(double dt)
 {
+	static int shown = -1;
 	int n = games_nshown(), r = 0;
 
 	if (n <= 0)
 		return 0;
 	if (sel_sys >= n)
 		sel_sys = n - 1;
-	/* a new console is set down onto the shelf; its text at once */
-	r = setdown_tick(&sd_sys, sel_sys, dt);
+	if (sel_sys != shown) {
+		shown = sel_sys;
+		r = 1;		/* the new console and its text */
+	}
 	if (row_step(&rs, sel_sys, n, (unsigned)n, dt) || rs.lift < 1.0f)
 		r |= 3;
 	return r;
-}
-
-static void sys_release(void)
-{
-	sd_sys.key = -1;
-	sd_sys.k = 1.0f;
 }
 
 const struct view shelfview_systems = {
@@ -761,9 +687,9 @@ const struct view shelfview_systems = {
 	.draw = sys_draw,
 	.key = sys_key,
 	.tick = sys_tick,
-	.release = sys_release,
 	.mock = viewcards_mock_home_shelf,
 	.draws_moves = 1,
+	.rows = sys_rows,
 };
 
 /* --------------------------------------------------------------- Games */
@@ -855,12 +781,10 @@ static void plain_box(int g, int mx, int foot)
 	gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 }
 
-/* The pick standing on the upper shelf as the Game carousel shows it: its
- * cartridge (or disc, card...) in its colour with its box art on the label,
- * a folder its model with its first games in the pocket. In the display
- * column, standing on the shelf (upper_lo()), where views.c places the
- * page (the launch lifts it off the top). 0: no model (the box art is
- * drawn flat instead, games_display()). */
+/* The pick in the display as the Game carousel shows it: its cartridge (or
+ * disc, card...) in its colour with its box art on the label, a folder its
+ * model with its first games in the pocket, floating (model_place()). 0: no
+ * model (the box art is drawn flat instead, games_display()). */
 #define MEDIA_SCALE	0.85f
 
 static int shelf_media(struct r3d_item *it)
@@ -871,12 +795,9 @@ static int shelf_media(struct r3d_item *it)
 	if (cur_ngames <= 0)
 		return 0;
 	g = sel_game >= 0 && sel_game < cur_ngames ? sel_game : 0;
-	if (scenes_media_item(it, g, cx, (float)UP_Y - 50, MEDIA_SCALE))
+	if (scenes_media_item(it, g, cx, (float)DISP_CY, MEDIA_SCALE))
 		return 0;
-	it->y += foot_row(&sd_game) - (float)it->bbox[3];
-	it->x += (float)(rtl_on() ? -views_place.model_dx :
-			 views_place.model_dx);
-	r3d_bbox(it);
+	model_place(it);
 	return 1;
 }
 
@@ -884,13 +805,20 @@ static void games_draw_lo(int y0, int y1)
 {
 	struct r3d_item it;
 
-	if (cur_ngames <= 0)
-		return;
-	upper_lo(shelf_media(&it) ? &it : NULL, &sd_game, y0, y1);
+	if (shelf_media(&it))
+		model_lo(&it, y0, y1);
 }
 
-/* the display without a model: the pick's box art standing flat on the
- * upper shelf; a folder's first games' pictures, the first in front */
+static int games_rows(int *y0, int *y1)
+{
+	static int last[2];
+	struct r3d_item it;
+
+	return model_rows(&it, shelf_media(&it), last, y0, y1);
+}
+
+/* the display without a model: the pick's box art, flat; a folder's first
+ * games' pictures, the first in front */
 static void games_display(int g, int dx, int dy)
 {
 	int mx = DISP_X + DISP_W / 2 + dx, foot = TOP_LEDGE + dy, k, w, h;
@@ -1069,20 +997,12 @@ static int games_tick(double dt)
 			r = 1;
 		}
 	}
-	/* the new pick is set down onto the shelf */
-	r |= setdown_tick(&sd_game, g, dt);
 	if (row_step(&rg, g, cur_ngames,
 		     games_lists_gen ^ (unsigned)cur_sys << 20 ^
 		     (unsigned)games_dir_depth(cur_sys) << 16, dt) ||
 	    rg.lift < 1.0f)
 		r |= 3;
 	return r;
-}
-
-static void games_release(void)
-{
-	sd_game.key = -1;
-	sd_game.k = 1.0f;
 }
 
 const struct view shelfview_games = {
@@ -1092,7 +1012,7 @@ const struct view shelfview_games = {
 	.draw = games_draw,
 	.key = games_key,
 	.tick = games_tick,
-	.release = games_release,
 	.mock = viewcards_mock_game_shelf,
 	.draws_moves = 1,
+	.rows = games_rows,
 };
