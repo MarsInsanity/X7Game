@@ -8,6 +8,16 @@
  * a "one of" group, the region/revision and the source of the checksum.
  * Several rows with the same path are one file with several good dumps.
  *
+ * Roles:
+ *   required     the shipped core loads this under its defaults
+ *   optional     a fallback exists; a missing file is never "Something missing"
+ *   option-only  loaded only when the named core option is changed; it is
+ *                Optional and never satisfies the system's "All good"
+ *   provided     X7 Game copies this file itself; never counted as missing
+ *
+ * Groups are either a plain "one of" id (any one file is enough) or
+ * "region:<name>", where only discs of that region need the group.
+ *
  * Hashing is incremental (bios_step() with a few milliseconds of work per
  * call) and the result is cached by (path, size, mtime) for the session.
  * Only checksums travel with the image: no BIOS bytes are read into the
@@ -23,14 +33,15 @@
 #include "biosmd5.h"
 
 #define BIOS_MAX_SYS		24
-#define BIOS_MAX_FILES		128
-#define BIOS_MAX_DUMPS		160
+#define BIOS_MAX_FILES		160
+#define BIOS_MAX_DUMPS		200
 #define BIOS_MAX_DUMPS_FILE	10
 #define BIOS_PATH_MAX		168
 #define BIOS_LABEL_MAX		96
 #define BIOS_SOURCE_MAX		128
 #define BIOS_NAME_MAX		72
 #define BIOS_GROUP_MAX		32
+#define BIOS_NOTE_MAX		160
 #define BIOS_CACHE_MAX		128
 #define BIOS_CHUNK		32768	/* bytes per slice of a hash */
 
@@ -50,6 +61,14 @@ enum {
 	BIOS_SUM_WRONG
 };
 
+/* the role, read from the data file */
+enum {
+	BIOS_ROLE_REQUIRED = 0,
+	BIOS_ROLE_OPTIONAL,
+	BIOS_ROLE_OPTION_ONLY,
+	BIOS_ROLE_PROVIDED
+};
+
 struct bios_dump {
 	char md5[33];
 	char label[BIOS_LABEL_MAX];
@@ -60,8 +79,9 @@ struct bios_file {
 	char path[BIOS_PATH_MAX];	/* relative to X7DATA */
 	char sys[BIOS_GROUP_MAX];	/* first system id (for the detail page) */
 	char group[BIOS_GROUP_MAX];	/* "one of" group, "" = stand-alone */
-	char role[12];			/* "required" / "optional" */
-	unsigned char optional;
+	char role[16];			/* the data file's word */
+	char note[BIOS_NOTE_MAX];	/* UI string key, or "" */
+	int roletype;			/* BIOS_ROLE_* */
 	int sysidx;			/* index in b->sys */
 	int ndumps;
 	int dumps[BIOS_MAX_DUMPS_FILE];
@@ -126,10 +146,12 @@ int bios_step(struct bios *b, int budget_ms);
 int bios_busy(const struct bios *b);
 unsigned bios_take_dirty(struct bios *b);
 
-/* the summary of one system (BIOS_SUM_*) and whether its rom folder has
- * games on the card */
+/* the summary of one system (BIOS_SUM_*), whether its rom folder has
+ * games on the card, and the "region:<name>" groups not covered */
 int bios_system_status(const struct bios *b, int s);
 int bios_has_games(const struct bios *b, int s);
+int bios_system_uncovered(const struct bios *b, int s, char *dst, size_t n);
+int bios_group_is_region(const char *group, char *region, size_t n);
 /* the first file index of a system, or -1 */
 int bios_system_detail(const struct bios *b, const char *sysid);
 const char *bios_system_name(const struct bios *b, int s);

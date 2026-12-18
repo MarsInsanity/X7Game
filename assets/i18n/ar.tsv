@@ -778,7 +778,6 @@ Stereo	ستيريو
 # BIOS Checklist: new keys (draft, needs native review).
 A wrong file	ملف خاطئ
 All good	كل شيء سليم
-Any file chosen in PCSX4All's BIOS menu works	أي ملف تختاره من قائمة BIOS في PCSX4All يعمل
 BIOS Checklist	قائمة فحص BIOS
 BIOS files	ملفات BIOS
 BIOS files, checked by MD5	ملفات BIOS، فحصت بـ MD5
@@ -795,3 +794,20 @@ Required	مطلوب
 Something missing	بعض الملفات مفقودة
 Wrong file or bad copy	ملف خاطئ أو نسخة تالفة
 Your systems	أنظمة لديها ألعاب
+# BIOS checklist: option-only notes and region groups.
+Needed for %s games	مطلوب لألعاب %s
+Not covered: %s	غير مشمول: %s
+PCSX4All uses these BIOS names automatically	يستخدم PCSX4All أسماء BIOS هذه تلقائيا
+Used if the emulator's BIOS option is set to System Card 1	يُستخدم إذا كان خيار BIOS في المحاكي هو System Card 1
+Used if the emulator's BIOS option is set to System Card 2	يُستخدم إذا كان خيار BIOS في المحاكي هو System Card 2
+Used if the emulator's BIOS option is set to System Card 2 US	يُستخدم إذا كان خيار BIOS في المحاكي هو System Card 2 US
+Used if the emulator's BIOS option is set to System Card 3 US	يُستخدم إذا كان خيار BIOS في المحاكي هو System Card 3 US
+Used if the emulator's BIOS option is set to Games Express	يُستخدم إذا كان خيار BIOS في المحاكي هو Games Express
+Used if the emulator's BIOS option is set to c52.bin	يُستخدم إذا كان خيار BIOS في المحاكي هو c52.bin
+Used if the emulator's BIOS option is set to g7400.bin	يُستخدم إذا كان خيار BIOS في المحاكي هو g7400.bin
+Used if the emulator's BIOS option is set to jopac.bin	يُستخدم إذا كان خيار BIOS في المحاكي هو jopac.bin
+Put it next to the games	ضعه بجوار الألعاب
+Provided by X7 Game	يوفره X7 Game
+USA	أمريكا
+Europe	أوروبا
+Japan	اليابان

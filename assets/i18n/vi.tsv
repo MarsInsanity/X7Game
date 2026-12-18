@@ -773,7 +773,6 @@ Stereo	Stereo
 # BIOS Checklist: new keys (draft, needs native review).
 A wrong file	Tệp sai
 All good	Tất cả tốt
-Any file chosen in PCSX4All's BIOS menu works	Bất kỳ tệp nào chọn trong menu BIOS của PCSX4All đều dùng được
 BIOS Checklist	Danh sách kiểm tra BIOS
 BIOS files	Tệp BIOS
 BIOS files, checked by MD5	Tệp BIOS, kiểm tra bằng MD5
@@ -790,3 +789,20 @@ Required	Bắt buộc
 Something missing	Có tệp bị thiếu
 Wrong file or bad copy	Tệp sai hoặc bản sao hỏng
 Your systems	Hệ của bạn
+# BIOS checklist: option-only notes and region groups.
+Needed for %s games	Cần cho game %s
+Not covered: %s	Không bao phủ: %s
+PCSX4All uses these BIOS names automatically	PCSX4All tự dùng các tên BIOS này
+Used if the emulator's BIOS option is set to System Card 1	Chỉ dùng nếu tùy chọn BIOS của giả lập là System Card 1
+Used if the emulator's BIOS option is set to System Card 2	Chỉ dùng nếu tùy chọn BIOS của giả lập là System Card 2
+Used if the emulator's BIOS option is set to System Card 2 US	Chỉ dùng nếu tùy chọn BIOS của giả lập là System Card 2 US
+Used if the emulator's BIOS option is set to System Card 3 US	Chỉ dùng nếu tùy chọn BIOS của giả lập là System Card 3 US
+Used if the emulator's BIOS option is set to Games Express	Chỉ dùng nếu tùy chọn BIOS của giả lập là Games Express
+Used if the emulator's BIOS option is set to c52.bin	Chỉ dùng nếu tùy chọn BIOS của giả lập là c52.bin
+Used if the emulator's BIOS option is set to g7400.bin	Chỉ dùng nếu tùy chọn BIOS của giả lập là g7400.bin
+Used if the emulator's BIOS option is set to jopac.bin	Chỉ dùng nếu tùy chọn BIOS của giả lập là jopac.bin
+Put it next to the games	Đặt cạnh các game
+Provided by X7 Game	Do X7 Game cung cấp
+USA	Mỹ
+Europe	Châu Âu
+Japan	Nhật Bản

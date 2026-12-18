@@ -51,6 +51,27 @@ for line in open(os.path.join(root, 'assets/bios/bios.tsv'),
         entry['files'].add(os.path.basename(col[2]))
 
 errors = []
+# the shipped Fuse reads names directly in /share/bios
+if any(line.split('\t')[2].startswith('bios/fuse/')
+       for line in open(os.path.join(root, 'assets/bios/bios.tsv'),
+                        encoding='utf-8')
+       if line.strip() and not line.startswith('#')):
+    errors.append('Fuse ROMs must be in bios/, not bios/fuse/')
+for sid in ('neogeo', 'mame', 'fbneo'):
+    want = 'roms/%s/neogeo.zip' % sid
+    rows = [l.rstrip('\n').split('\t')
+            for l in open(os.path.join(root, 'assets/bios/bios.tsv'),
+                          encoding='utf-8')
+            if l.strip() and not l.startswith('#') and
+            l.split('\t')[0] == sid]
+    if any(r[2] != want for r in rows):
+        errors.append('%s: neogeo.zip must be at %s' % (sid, want))
+raw = open(os.path.join(root, 'assets/bios/bios.tsv'),
+           encoding='utf-8').read()
+for bad in ('eb201d2d98251a598af467d4347bb62f',
+            '81328b966e6dcf7ea1e32e55e1c104bb'):
+    if bad in raw:
+        errors.append('bad dump %s must not be listed' % bad)
 for sid, e in sorted(data.items()):
     if sid not in systems:
         errors.append('%s: no row in the USER-GUIDE systems table' % sid)
@@ -69,7 +90,9 @@ for sid, e in sorted(data.items()):
                       (sid, len(e['files'])))
         continue
     loose = ('...' in bios or '…' in bios or 'also accepts' in bios or
-             'C-BIOS' in bios or 'bios/fuse' in bios or 'scph' in bios)
+             'C-BIOS' in bios or 'scph' in bios or '24 names' in bios or
+             'BIOS option is changed' in bios or 'longer names' in bios or
+             'Pentagon/Scorpion' in bios)
     for f in sorted(e['files']):
         if not loose and f.lower() not in bios.lower():
             errors.append('%s: %s is in the data but not in the guide' %
@@ -89,6 +112,24 @@ for sid, (_, bios) in systems.items():
     if sid not in data:
         errors.append('%s: the guide names a BIOS file but the data has no '
                       'row' % sid)
+
+# PCSX4All's auto-selected names come from patch 0004's known_bios[]; the
+# checklist must match that list exactly (other names can only be picked by
+# hand in its menu, so they must not say "OK" under the shipped defaults).
+patch = open(os.path.join(root, 'br2-external/package/pcsx4all',
+    '0004-Add-the-X7-Game-R36SX-port-and-Makefile.r36sx.patch'),
+    encoding='utf-8').read()
+m = re.search(r'known_bios\[\] = \{(.*?)\};', patch, re.S)
+if not m:
+    errors.append('known_bios[] not found in the PCSX4All patch')
+else:
+    known = set(re.findall(r'"([^"]+)"', m.group(1)))
+    listed = {os.path.basename(p) for p in data['psx']['files']} \
+        if 'psx' in data else set()
+    if known != listed:
+        errors.append('PCSX4All known_bios[] differs from the PS1 rows: '
+                      'missing %s, extra %s' %
+                      (sorted(known - listed), sorted(listed - known)))
 
 if errors:
     for e in errors:

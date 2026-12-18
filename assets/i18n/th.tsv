@@ -773,7 +773,6 @@ Stereo	สเตอริโอ
 # BIOS Checklist: new keys (draft, needs native review).
 A wrong file	ไฟล์ผิด
 All good	ทุกอย่างปกติ
-Any file chosen in PCSX4All's BIOS menu works	ไฟล์ใดที่เลือกในเมนู BIOS ของ PCSX4All ก็ใช้ได้
 BIOS Checklist	รายการตรวจสอบ BIOS
 BIOS files	ไฟล์ BIOS
 BIOS files, checked by MD5	ไฟล์ BIOS ตรวจสอบด้วย MD5
@@ -790,3 +789,20 @@ Required	บังคับ
 Something missing	มีไฟล์ขาดหาย
 Wrong file or bad copy	ไฟล์ผิดหรือสำเนาเสีย
 Your systems	ระบบของคุณ
+# BIOS checklist: option-only notes and region groups.
+Needed for %s games	ต้องใช้สำหรับเกม %s
+Not covered: %s	ไม่ครอบคลุม: %s
+PCSX4All uses these BIOS names automatically	PCSX4All ใช้ชื่อ BIOS เหล่านี้โดยอัตโนมัติ
+Used if the emulator's BIOS option is set to System Card 1	ใช้ก็ต่อเมื่อตัวเลือก BIOS ของโปรแกรมจำลองเป็น System Card 1
+Used if the emulator's BIOS option is set to System Card 2	ใช้ก็ต่อเมื่อตัวเลือก BIOS ของโปรแกรมจำลองเป็น System Card 2
+Used if the emulator's BIOS option is set to System Card 2 US	ใช้ก็ต่อเมื่อตัวเลือก BIOS ของโปรแกรมจำลองเป็น System Card 2 US
+Used if the emulator's BIOS option is set to System Card 3 US	ใช้ก็ต่อเมื่อตัวเลือก BIOS ของโปรแกรมจำลองเป็น System Card 3 US
+Used if the emulator's BIOS option is set to Games Express	ใช้ก็ต่อเมื่อตัวเลือก BIOS ของโปรแกรมจำลองเป็น Games Express
+Used if the emulator's BIOS option is set to c52.bin	ใช้ก็ต่อเมื่อตัวเลือก BIOS ของโปรแกรมจำลองเป็น c52.bin
+Used if the emulator's BIOS option is set to g7400.bin	ใช้ก็ต่อเมื่อตัวเลือก BIOS ของโปรแกรมจำลองเป็น g7400.bin
+Used if the emulator's BIOS option is set to jopac.bin	ใช้ก็ต่อเมื่อตัวเลือก BIOS ของโปรแกรมจำลองเป็น jopac.bin
+Put it next to the games	วางไว้ข้างๆ เกม
+Provided by X7 Game	จัดให้โดย X7 Game
+USA	อเมริกา
+Europe	ยุโรป
+Japan	ญี่ปุ่น

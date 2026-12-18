@@ -50,6 +50,45 @@ static void build_order(void)
 	}
 }
 
+/* The data file names these strings; keep their literals here too, so
+ * extract.py sees every user-visible key and translations cannot drift. */
+static const char *const region_keys[] = { N_("USA"), N_("Europe"),
+					   N_("Japan") };
+static const char *const region_vals[] = { N_("USA"), N_("Europe"),
+					   N_("Japan") };
+static const char *const note_keys[] = {
+	N_("Used if the emulator's BIOS option is set to System Card 1"),
+	N_("Used if the emulator's BIOS option is set to System Card 2"),
+	N_("Used if the emulator's BIOS option is set to System Card 2 US"),
+	N_("Used if the emulator's BIOS option is set to System Card 3 US"),
+	N_("Used if the emulator's BIOS option is set to Games Express"),
+	N_("Used if the emulator's BIOS option is set to c52.bin"),
+	N_("Used if the emulator's BIOS option is set to g7400.bin"),
+	N_("Used if the emulator's BIOS option is set to jopac.bin"),
+	N_("Put it next to the games"),
+	N_("Provided by X7 Game"),
+};
+
+static const char *region_text(const char *r)
+{
+	int i;
+
+	for (i = 0; i < 3; i++)
+		if (!strcmp(r, region_keys[i]))
+			return T(region_vals[i]);
+	return T(r);
+}
+
+static const char *note_text(const char *k)
+{
+	int i;
+
+	for (i = 0; i < 10; i++)
+		if (!strcmp(k, note_keys[i]))
+			return T(note_keys[i]);
+	return T(k);
+}
+
 static const char *summary_text(int s)
 {
 	switch (s) {
@@ -60,9 +99,40 @@ static const char *summary_text(int s)
 	}
 }
 
+/* the system row's sub-text: the summary, plus the regions a Sega CD
+ * setup does not cover (one region is enough for "All good") */
+static const char *summary_sub(int s, char *dst, size_t n)
+{
+	char regions[120], names[160], note[200];
+	char *p, *next;
+	int first = 1;
+
+	snprintf(dst, n, "%s", summary_text(s));
+	if (!bios_system_uncovered(&gb, s, regions, sizeof(regions)))
+		return dst;
+	p = regions;
+	names[0] = 0;
+	for (;;) {
+		next = strchr(p, ',');
+		if (next)
+			*next = 0;
+		if (!first)
+			strncat(names, ", ", sizeof(names) - strlen(names) - 1);
+		strncat(names, region_text(p), sizeof(names) - strlen(names) - 1);
+		first = 0;
+		if (!next)
+			break;
+		p = next + 1;
+	}
+	snprintf(note, sizeof(note), T("Not covered: %s"), names);
+	snprintf(dst, n, "%s · %s", summary_text(s), note);
+	return dst;
+}
+
 static void checklist_build(struct page *p)
 {
 	struct wlist *l = &p->wl;
+	char sub[220];
 	int i, last = -1;
 
 	if (!gb.loaded) {
@@ -92,8 +162,11 @@ static void checklist_build(struct page *p)
 			last = with;
 		}
 		wl_row(l, BIO_SYS_ID(i), bios_system_name(&gb, s),
-		       summary_text(bios_system_status(&gb, s)), NULL,
-		       WF_CHEVRON);
+		       summary_sub(bios_system_status(&gb, s), sub,
+				    sizeof(sub)), NULL, WF_CHEVRON);
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: bios checklist sub %s\n", sub);
+#endif
 	}
 	if (!norder)
 		wl_text(l, T("No BIOS files to check"));
@@ -132,7 +205,7 @@ static void detail_build(struct page *p)
 {
 	struct wlist *l = &p->wl;
 	const struct bios_system *y;
-	char sub[240], value[200];
+	char sub[240], value[200], head[200], roles[48];
 	const char *last_group = NULL;
 	int i;
 
@@ -145,22 +218,40 @@ static void detail_build(struct page *p)
 		const char *slash = strrchr(f->path, '/');
 		const char *name = slash ? slash + 1 : f->path;
 		const char *group = f->group[0] ? f->group : NULL;
+		char region[BIOS_GROUP_MAX];
 
-		if (group && (!last_group || strcmp(group, last_group)))
-			wl_section(l, T("One of these is enough"));
+		if (group && (!last_group || strcmp(group, last_group))) {
+			if (bios_group_is_region(group, region, sizeof(region))) {
+				snprintf(head, sizeof(head),
+					 T("Needed for %s games"),
+					 region_text(region));
+				wl_section(l, head);
+			} else {
+				wl_section(l, T("One of these is enough"));
+			}
+		}
 		last_group = group;
-		snprintf(sub, sizeof(sub), "%s · %s", f->path,
-			 f->optional ? T("Optional") : T("Required"));
+		snprintf(roles, sizeof(roles), "%s",
+			 f->roletype == BIOS_ROLE_OPTION_ONLY ||
+			 f->roletype == BIOS_ROLE_OPTIONAL ||
+			 f->roletype == BIOS_ROLE_PROVIDED ?
+			 T("Optional") : T("Required"));
+		snprintf(sub, sizeof(sub), "%s · %s%s%s", f->path, roles,
+			 f->note[0] ? " · " : "",
+			 f->note[0] ? note_text(f->note) : "");
 		wl_row(l, BIO_SYS_ID(i), name, sub,
 		       state_text(f, value, sizeof(value)), 0);
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: bios detail %s %s state=%d %s\n",
 			y->id, f->path, f->state, f->matched);
+		if (f->note[0])
+			fprintf(stderr, "x7fe: bios note %s %s\n", f->path,
+				f->note);
 #endif
 	}
 	/* notes for the two systems whose cores have a built-in fallback */
 	if (!strcmp(y->id, "psx"))
-		wl_text(l, T("Any file chosen in PCSX4All's BIOS menu works"));
+		wl_text(l, T("PCSX4All uses these BIOS names automatically"));
 	else if (!strcmp(y->id, "msx1") || !strcmp(y->id, "msx2"))
 		wl_text(l, T("blueMSX copies these files itself"));
 	wl_end(l);

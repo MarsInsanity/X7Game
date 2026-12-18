@@ -80,8 +80,9 @@ static int find_sys(struct bios *b, const char *id)
 int bios_load(struct bios *b, const char *path)
 {
 	char abs[512], line[1024], ids[BIOS_GROUP_MAX], name[BIOS_NAME_MAX];
-	char rel[BIOS_PATH_MAX], role[12], group[BIOS_GROUP_MAX];
+	char rel[BIOS_PATH_MAX], role[16], group[BIOS_GROUP_MAX];
 	char md5[33], label[BIOS_LABEL_MAX], source[BIOS_SOURCE_MAX];
+	char note[BIOS_NOTE_MAX];
 	FILE *f;
 	int n = 0;
 
@@ -94,14 +95,14 @@ int bios_load(struct bios *b, const char *path)
 	if (!f)
 		return -1;
 	while (fgets(line, sizeof(line), f)) {
-		char *col[8], *p = line, *next;
+		char *col[9], *p = line, *next;
 		int i, si;
 
 		n++;
 		if (line[0] == '#' || line[0] == '\n' || line[0] == '\r')
 			continue;
 		line[strcspn(line, "\r\n")] = 0;
-		for (i = 0; i < 8; i++) {
+		for (i = 0; i < 9; i++) {
 			col[i] = p;
 			next = p ? strchr(p, '\t') : NULL;
 			if (next) {
@@ -111,9 +112,9 @@ int bios_load(struct bios *b, const char *path)
 				p = NULL;
 			}
 		}
-		/* p is NULL after the eighth column: only col[7] tells us
-		 * the source column was there at all */
-		if (!col[0] || !col[1] || !col[2] || !col[3] || !col[7])
+		/* the ninth column may be '-' (no note), but must be there */
+		if (!col[0] || !col[1] || !col[2] || !col[3] || !col[7] ||
+		    !col[8])
 			continue;
 		copy(ids, sizeof(ids), col[0]);
 		copy(name, sizeof(name), col[1]);
@@ -123,8 +124,11 @@ int bios_load(struct bios *b, const char *path)
 		copy(md5, sizeof(md5), col[5]);
 		copy(label, sizeof(label), col[6]);
 		copy(source, sizeof(source), col[7]);
+		copy(note, sizeof(note), col[8]);
 		if (!strcmp(group, "-"))
 			group[0] = 0;
+		if (!strcmp(note, "-"))
+			note[0] = 0;
 		if (!valid_md5(md5))
 			md5[0] = 0;
 		si = find_sys(b, ids);
@@ -158,8 +162,16 @@ int bios_load(struct bios *b, const char *path)
 				     sizeof(b->files[fi].group), group);
 				copy(b->files[fi].role,
 				     sizeof(b->files[fi].role), role);
-				b->files[fi].optional =
-					!strcmp(role, "optional");
+				b->files[fi].roletype =
+					!strcmp(role, "required") ?
+					BIOS_ROLE_REQUIRED :
+					!strcmp(role, "option-only") ?
+					BIOS_ROLE_OPTION_ONLY :
+					!strcmp(role, "provided") ?
+					BIOS_ROLE_PROVIDED :
+					BIOS_ROLE_OPTIONAL;
+				copy(b->files[fi].note,
+				     sizeof(b->files[fi].note), note);
 				b->files[fi].sysidx = si;
 				if (!b->sys[si].nfiles)
 					b->sys[si].first = fi;
@@ -536,36 +548,139 @@ unsigned bios_take_dirty(struct bios *b)
 	return d;
 }
 
+int bios_group_is_region(const char *group, char *region, size_t n)
+{
+	if (!group || strncmp(group, "region:", 7) || !group[7])
+		return 0;
+	if (region)
+		copy(region, n, group + 7);
+	return 1;
+}
+
+/* does the shipped core load this file with its shipped settings? */
+static int counts_for_default(const struct bios_file *f)
+{
+	return f->roletype != BIOS_ROLE_OPTION_ONLY &&
+	       f->roletype != BIOS_ROLE_PROVIDED;
+}
+
+static int file_good(const struct bios_file *f)
+{
+	return counts_for_default(f) &&
+	       (f->state == BIOS_OK || f->state == BIOS_FOUND_UNCHECKED);
+}
+
+/* Is one file of this region group there? Only discs of that region need
+ * it; option-only alternatives never cover a region. */
+static int region_covered(const struct bios *b, const struct bios_system *y,
+			  const char *region)
+{
+	int i;
+
+	for (i = y->first; i < y->first + y->nfiles && i < b->nfiles; i++) {
+		char r[BIOS_GROUP_MAX];
+
+		if (!bios_group_is_region(b->files[i].group, r, sizeof(r)) ||
+		    strcmp(r, region))
+			continue;
+		if (file_good(&b->files[i]))
+			return 1;
+	}
+	return 0;
+}
+
+int bios_system_uncovered(const struct bios *b, int s, char *dst, size_t n)
+{
+	const struct bios_system *y;
+	int i, first = 1;
+
+	dst[0] = 0;
+	if (s < 0 || s >= b->nsys)
+		return 0;
+	y = &b->sys[s];
+	for (i = y->first; i < y->first + y->nfiles && i < b->nfiles; i++) {
+		char r[BIOS_GROUP_MAX], x[BIOS_GROUP_MAX];
+		int j, seen = 0;
+
+		if (!bios_group_is_region(b->files[i].group, r, sizeof(r)))
+			continue;
+		for (j = y->first; j < i; j++)
+			if (bios_group_is_region(b->files[j].group, x,
+						 sizeof(x)) &&
+			    !strcmp(x, r))
+				seen = 1;
+		if (seen || region_covered(b, y, r))
+			continue;
+		if (!first && n > 1)
+			strncat(dst, ",", n - strlen(dst) - 1);
+		strncat(dst, r, n - strlen(dst) - 1);
+		first = 0;
+	}
+	return !first;
+}
+
 int bios_system_status(const struct bios *b, int s)
 {
 	const struct bios_system *y;
-	int i, status = BIOS_SUM_GOOD;
+	int i, j, status = BIOS_SUM_GOOD, region_system = 0;
+	int region_good = 0;
 
 	if (s < 0 || s >= b->nsys)
 		return BIOS_SUM_GOOD;
 	y = &b->sys[s];
+
+	/* Sega CD: any one complete region is enough. Regions not covered
+	 * are listed beside the summary instead of saying "missing". */
+	for (i = y->first; i < y->first + y->nfiles && i < b->nfiles; i++) {
+		char r[BIOS_GROUP_MAX];
+
+		if (!bios_group_is_region(b->files[i].group, r, sizeof(r)))
+			continue;
+		region_system = 1;
+		if (region_covered(b, y, r))
+			region_good = 1;
+	}
+	if (region_system) {
+		if (region_good)
+			return BIOS_SUM_GOOD;
+		for (i = y->first; i < y->first + y->nfiles && i < b->nfiles;
+		     i++) {
+			const struct bios_file *f = &b->files[i];
+
+			if (!counts_for_default(f))
+				continue;
+			if (f->state == BIOS_CHECKING)
+				return BIOS_SUM_CHECKING;
+			if (f->state == BIOS_WRONG)
+				status = BIOS_SUM_WRONG;
+		}
+		return status == BIOS_SUM_WRONG ? BIOS_SUM_WRONG :
+						  BIOS_SUM_MISSING;
+	}
+
 	for (i = y->first; i < y->first + y->nfiles && i < b->nfiles; i++) {
 		const struct bios_file *f = &b->files[i];
-		int ok = f->state == BIOS_OK ||
-			 f->state == BIOS_FOUND_UNCHECKED;
-		int bad = 0, missing = 0, checking = 0, j;
+		int ok = 0, bad = 0, missing = 0, checking = 0;
 
-		if (f->state == BIOS_WRONG)
-			bad = 1;
-		if (f->state == BIOS_MISSING)
-			missing = 1;
-		if (f->state == BIOS_CHECKING)
-			checking = 1;
+		if (!counts_for_default(f)) {
+			/* option-only and X7-provided files never decide the
+			 * system's summary, even when they are wrong */
+			continue;
+		}
+		ok = file_good(f);
+		bad = f->state == BIOS_WRONG;
+		missing = f->state == BIOS_MISSING;
+		checking = f->state == BIOS_CHECKING;
 		/* a single good file satisfies a "one of" group */
 		if (f->group[0]) {
 			for (j = y->first;
 			     j < y->first + y->nfiles && j < b->nfiles; j++) {
 				const struct bios_file *g = &b->files[j];
 
-				if (g == f || strcmp(g->group, f->group))
+				if (g == f || strcmp(g->group, f->group) ||
+				    strcmp(g->role, f->role))
 					continue;
-				if (g->state == BIOS_OK ||
-				    g->state == BIOS_FOUND_UNCHECKED)
+				if (file_good(g))
 					ok = 1;
 				if (g->state == BIOS_WRONG)
 					bad = 1;
@@ -579,12 +694,11 @@ int bios_system_status(const struct bios *b, int s)
 			if (ok)
 				bad = 0;
 		}
-		if (f->optional) {
-			/* an optional file missing is fine: the core has a
-			 * built-in fallback. A wrong optional file is still
-			 * worth reporting. */
+		/* an optional file missing is fine: the core has a fallback */
+		if (f->roletype == BIOS_ROLE_OPTIONAL)
 			missing = 0;
-		}
+		if (f->state == BIOS_FOUND_UNCHECKED)
+			missing = 0;
 		if (checking)
 			status = BIOS_SUM_CHECKING;
 		else if (bad && status != BIOS_SUM_MISSING)

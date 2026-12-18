@@ -3,153 +3,167 @@
 # Columns (tab separated; '#' at the start of a line is a comment):
 #   system ids   comma-separated X7DATA/roms folder ids (systems.txt)
 #   system name  display name (the name column of systems.txt / the Owner's Guide)
-#   path         file path relative to X7DATA (X7DATA/bios/... or roms/...)
-#   role         required | optional (optional files have a built-in fallback)
-#   group        "one of" group: any one file in it is enough; empty = stand-alone
+#   path         file path relative to X7DATA, where the SHIPPED core looks
+#   role         required (loaded under the shipped defaults) | optional (a
+#                fallback exists) | option-only (loaded only when the named
+#                core option is changed) | provided (X7 Game copies it itself)
+#   group        "one of" group (any one file is enough), "region:<name>" (only
+#                discs of that region need it), or '-' for no group
 #   md5          known-good dump (32 hex), or '-' when no source gives one
 #   label        region / revision of this dump, shown when it matches
 #   source       where this md5 was documented
+#   note         an optional UI string key, or '-'
 #
 # The shipped cores and their BIOS names come from the defconfig's
 # BR2_PACKAGE_LIBRETRO_* / BR2_PACKAGE_PCSX4ALL, systems.txt, x7-launch and
-# docs/USER-GUIDE.md.  The checksum sources (downloaded and cross-checked when
+# docs/USER-GUIDE.md. The checksum sources (downloaded and cross-checked when
 # this file was made, never shipped with the image) are:
-#   core:<name>   libretro/libretro-core-info <name>_libretro.info,
-#                 firmwareN_path / firmwareN_desc / "(!) name (md5): ..."
-#   sysdat        libretro/libretro-database dat/System.dat v1.19.0
-#   bato43        batocera-linux/batocera.linux batocera-43.1 batocera-systems
-#   retrobat8     RetroBat-Official/emulatorlauncher batocera-systems.json
-#   emudeck2.7    dragoonDorise/EmuDeck dddb302 checkBIOS.sh (PS1's 31 hashes)
-#   nointro / tosec  Abdess/retrobios database.json provenance names
-#   retropie      retropie.org.uk/docs/Sega-CD checksum table
-#   bluemsx@75de53a  libretro/blueMSX-libretro, the exact files the X7 package
-#                 installs from Machines/* - C-BIOS (computed at build research;
-#                 only checksums are stored here, never the ROMs)
+#   core:<name>       libretro/libretro-core-info <name>_libretro.info
+#   sysdat            libretro-database dat/System.dat v1.19.0
+#   sysdat-master@33ffffd  the same file on master at commit 33ffffd, for
+#                     entries the tagged v1.19.0 does not have
+#   bato43            batocera-linux/batocera.linux batocera-43.1 batocera-systems
+#   recalbox10        Recalbox 10.1.1 es_bios.xml (fetchable from GitLab)
+#   emudeck2.7        EmuDeck dddb302 checkBIOS.sh's PS1 hash list
+#   redump18          the Redump-based "Sony - PlayStation - BIOS Images
+#                     (2018, Fixed)" DAT, for models that share a dump
+#   nointro / tosec   Abdess/retrobios database.json provenance names
+#   retropie          retropie.org.uk/docs/Sega-CD checksum table
+#   bluemsx@75de53a   libretro/blueMSX-libretro, the exact files the X7 package
+#                     installs from Machines/* - C-BIOS (checksums computed
+#                     while researching; no ROM data is stored here)
+#   x7-launch         the X7 Game overlay script that copies blueMSX's database
 #
-# Two sources disagree in a few places.  Both dumps are documented good dumps,
-# so both are listed and labelled; note this on those rows:
-#   scph1001.bin: sysdat's retail v2.2 and Batocera's DTL-H1001 v2.0 dev dump.
+# Only good dumps are listed. The known bad PlayStation dumps (TOSEC [b],
+# e.g. scph5000 eb201d2d and scph5903 81328b96) are excluded. Sources that
+# disagree about a name list both dumps with their revisions:
+#   scph1001.bin: the retail v2.2 dump and Batocera's DTL-H1001 v2.0 dev dump.
 #   bios_CD_U.bin: PicoDrive's Model 1 v1.10 and Batocera's Model 2 v2.00w.
 #   bios_CD_J.bin: libretro's Rev E v1.00p and RetroPie/No-Intro's Rev H v1.00s.
-#   neogeo.zip: sysdat's older set and RetroBat's newer set.
+#   neogeo.zip: System.dat's older set and Batocera's set.
 # A '-' md5 means "found, not checked": no authoritative source gave a hash.
 #
 # --- Famicom Disk System (fceumm: disksys.rom required; add-ons optional) ---
-fds	Famicom Disk System	bios/disksys.rom	required	fds-bios	ca30b50f880eb660a320674ed365ef7a	Famicom Disk System BIOS (Japan, Rev 1)	core:fceumm; sysdat; nointro
-fds	Famicom Disk System	bios/gamegenie.nes	optional	-	7f98d77d7a094ad7d069b74bd553ec98	Game Genie v1.5A (USA)	core:fceumm; sysdat
-fds	Famicom Disk System	bios/nes.pal	optional	-	-	Custom palette (no checksum published)	core:fceumm
-# --- Game Boy / Game Boy Color (gambatte: both have a built-in fallback) ---
-gb	Game Boy	bios/gb_bios.bin	optional	-	32fbbd84168d3482956eb3c5051637f5	Game Boy boot ROM (World, Rev 1)	core:gambatte; sysdat; nointro
-gbc	Game Boy Color	bios/gbc_bios.bin	optional	-	dbfce9db9deaa2567f6a84fde55f9680	Game Boy Color boot ROM (World, Rev 1)	core:gambatte; sysdat; nointro
-# --- Game Boy Advance (gpSP builds an open BIOS into the core when absent) ---
-gba	Game Boy Advance	bios/gba_bios.bin	optional	-	a860e8c0b6d573d191e4ec7db1b1e4f6	Game Boy Advance boot ROM (World)	core:gpsp; sysdat; nointro
-# --- Sega CD / Mega CD (PicoDrive tries 4 names per region; any one works) ---
-# PicoDrive's own name list, platform/libretro/libretro.c:1274-1280.
-segacd	Sega CD / Mega CD	bios/bios_CD_U.bin	required	segacd-us	2efd74e3232ff260e371b99f84024f7f	USA, Sega CD Model 1 v1.10 (Rev B)	core:picodrive; sysdat; retropie
-segacd	Sega CD / Mega CD	bios/bios_CD_U.bin	required	segacd-us	854b9150240a198070150e4566ae1290	USA, Sega CD Model 2 v2.00w (Rev A)	bato43; retrobat8; nointro; tosec
-segacd	Sega CD / Mega CD	bios/us_scd1_9210.bin	required	segacd-us	2efd74e3232ff260e371b99f84024f7f	USA, Sega CD Model 1 v1.10 (Rev B)	core:picodrive; retropie
-segacd	Sega CD / Mega CD	bios/us_scd2_9306.bin	required	segacd-us	854b9150240a198070150e4566ae1290	USA, Sega CD Model 2 v2.00w (Rev A)	core:picodrive; nointro; tosec
-segacd	Sega CD / Mega CD	bios/SegaCDBIOS9303.bin	required	segacd-us	310a9081d2edf2d316ab38813136725e	USA, Sega CD Model 2 v2.00	core:picodrive; nointro
-segacd	Sega CD / Mega CD	bios/bios_CD_E.bin	required	segacd-eu	e66fa1dc5820d254611fdcdba0662372	Europe, Mega-CD Model 1 v1.00	core:picodrive; sysdat; bato43
-segacd	Sega CD / Mega CD	bios/eu_mcd1_9210.bin	required	segacd-eu	e66fa1dc5820d254611fdcdba0662372	Europe, Mega-CD Model 1 v1.00	core:picodrive; retropie
-segacd	Sega CD / Mega CD	bios/eu_mcd2_9303.bin	required	segacd-eu	9b562ebf2d095bf1dabadbc1881f519a	Europe, Mega-CD 2 v2.00	core:picodrive; nointro
-segacd	Sega CD / Mega CD	bios/eu_mcd2_9306.bin	required	segacd-eu	b10c0a97abc57b758497d3fae6ab35a4	Europe, Mega-CD 2 v2.00w (Rev A)	core:picodrive; nointro
-segacd	Sega CD / Mega CD	bios/bios_CD_J.bin	required	segacd-jp	278a9397d192149e84e820ac621a8edd	Japan, Mega-CD v1.00p (Rev E)	core:picodrive; sysdat; bato43
-segacd	Sega CD / Mega CD	bios/bios_CD_J.bin	required	segacd-jp	bdeb4c47da613946d422d97d98b21cda	Japan/Asia, Mega-CD v1.00s (Rev H)	retropie; nointro
-segacd	Sega CD / Mega CD	bios/jp_mcd1_9112.bin	required	segacd-jp	bdeb4c47da613946d422d97d98b21cda	Japan/Asia, Mega-CD v1.00s (Rev H)	core:picodrive; retropie; nointro
-segacd	Sega CD / Mega CD	bios/jp_mcd1_9111.bin	required	segacd-jp	-	Japan, Mega-CD v1.00 (no checksum published)	core:picodrive
-segacd	Sega CD / Mega CD	bios/jp_mcd2_921222.bin	required	segacd-jp	683a8a9e273662561172468dfa2858eb	Japan, Mega-CD 2 v2.00c	core:picodrive; nointro
-# --- PC Engine CD (Beetle PCE Fast: 6 names in libretro.c:1896-1911) ---
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3.pce	required	pce-card	38179df8f4ac870017db21ebcbf53114	Super CD-ROM System card v3.0 (Japan)	core:mednafen_pce_fast; sysdat; bato43; retrobat8
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3u.pce	required	pce-card	0754f903b52e3b3342202bdafb13efa5	TurboGrafx-CD Super System Card v3.0 (USA)	core:mednafen_pce_fast; sysdat; nointro
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2.pce	required	pce-card	3cdd6614a918616bfc41c862e889dd79	CD-ROM System card v2.1 (Japan)	core:mednafen_pce_fast; sysdat; nointro
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2.pce	required	pce-card	424f1d6bf93259bf255afa7d1dc9f721	CD-ROM System card v2.0 (Japan), alternate dump	BatoceraPLUS BIOS list
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2u.pce	required	pce-card	94279f315e8b52904f65ab3108542afe	TurboGrafx-CD System Card v2.0 (USA)	core:mednafen_pce_fast; sysdat; nointro
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard1.pce	required	pce-card	2b7ccb3d86baa18f6402c176f3065082	CD-ROM System card v1.0 (Japan)	core:mednafen_pce_fast; sysdat; nointro
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard1.pce	required	pce-card	9f770275393b8627cf9d24e5c56d2ab9	CD-ROM System card v1.0 (Japan), alternate dump	BatoceraPLUS BIOS list
-pcenginecd	PC Engine CD / TurboGrafx-CD	bios/gexpress.pce	required	pce-card	6d2cb14fc3e1f65ceb135633d1694122	Games Express CD Card (Japan, blue)	core:mednafen_pce_fast; sysdat; nointro
-# --- Atari Lynx (Handy) ---
-lynx	Atari Lynx	bios/lynxboot.img	required	-	fcd403db69f54290b51035d82f835e7b	Atari Lynx boot ROM (World)	core:handy; sysdat; nointro
-# --- ColecoVision / ADAM (Gearcoleco) ---
-colecovision	ColecoVision	bios/colecovision.rom	required	coleco-os7	2c66f5911e5b42b8ebe113403548eee7	ColecoVision OS-7 (USA/Europe)	core:gearcoleco; sysdat; nointro
-colecovision	ColecoVision	bios/coleco.rom	required	coleco-os7	2c66f5911e5b42b8ebe113403548eee7	ColecoVision OS-7 (alias coleco.rom)	core:gearcoleco (alias); sysdat; nointro
-colecovision	ColecoVision	bios/eos.rom	optional	-	01df3140909f09aa9aac4f88890f676c	ADAM EOS (only ADAM games)	core:gearcoleco; sysdat
-colecovision	ColecoVision	bios/writer.rom	optional	-	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (only ADAM games)	core:gearcoleco; sysdat
+fds	Famicom Disk System	bios/disksys.rom	required	-	ca30b50f880eb660a320674ed365ef7a	Famicom Disk System BIOS (Japan, Rev 1)	core:fceumm; nointro	-
+fds	Famicom Disk System	bios/gamegenie.nes	optional	-	7f98d77d7a094ad7d069b74bd553ec98	Game Genie v1.5A (USA)	core:fceumm; sysdat-master@33ffffd; nointro	-
+fds	Famicom Disk System	bios/nes.pal	optional	-	-	Custom palette (no checksum published)	core:fceumm	-
+# --- Game Boy / Game Boy Color / GBA (built-in fallbacks in the cores) ---
+gb	Game Boy	bios/gb_bios.bin	optional	-	32fbbd84168d3482956eb3c5051637f5	Game Boy boot ROM (World, Rev 1)	core:gambatte; sysdat; nointro	-
+gbc	Game Boy Color	bios/gbc_bios.bin	optional	-	dbfce9db9deaa2567f6a84fde55f9680	Game Boy Color boot ROM (World, Rev 1)	core:gambatte; sysdat; nointro	-
+gba	Game Boy Advance	bios/gba_bios.bin	optional	-	a860e8c0b6d573d191e4ec7db1b1e4f6	Game Boy Advance boot ROM (World)	core:gpsp; sysdat; nointro	-
+# --- Sega CD / Mega CD. PicoDrive picks the disc's region name list; any
+# one file of that region is enough, and one region is enough for the system. ---
+segacd	Sega CD / Mega CD	bios/bios_CD_U.bin	required	region:USA	2efd74e3232ff260e371b99f84024f7f	USA, Sega CD Model 1 v1.10 (Rev B)	core:picodrive; sysdat; retropie; nointro	-
+segacd	Sega CD / Mega CD	bios/bios_CD_U.bin	required	region:USA	854b9150240a198070150e4566ae1290	USA, Sega CD Model 2 v2.00w (Rev A)	bato43; retrobat8; nointro; tosec	-
+segacd	Sega CD / Mega CD	bios/us_scd1_9210.bin	required	region:USA	2efd74e3232ff260e371b99f84024f7f	USA, Sega CD Model 1 v1.10 (Rev B)	retropie; nointro	-
+segacd	Sega CD / Mega CD	bios/us_scd2_9306.bin	required	region:USA	854b9150240a198070150e4566ae1290	USA, Sega CD Model 2 v2.00w (Rev A)	nointro; tosec	-
+segacd	Sega CD / Mega CD	bios/SegaCDBIOS9303.bin	required	region:USA	310a9081d2edf2d316ab38813136725e	USA, Sega CD Model 2 v2.00	nointro; tosec	-
+segacd	Sega CD / Mega CD	bios/bios_CD_E.bin	required	region:Europe	e66fa1dc5820d254611fdcdba0662372	Europe, Mega-CD Model 1 v1.00	core:picodrive; sysdat; bato43; nointro	-
+segacd	Sega CD / Mega CD	bios/eu_mcd1_9210.bin	required	region:Europe	e66fa1dc5820d254611fdcdba0662372	Europe, Mega-CD Model 1 v1.00	retropie; nointro	-
+segacd	Sega CD / Mega CD	bios/eu_mcd2_9303.bin	required	region:Europe	9b562ebf2d095bf1dabadbc1881f519a	Europe, Mega-CD 2 v2.00	nointro; tosec	-
+segacd	Sega CD / Mega CD	bios/eu_mcd2_9306.bin	required	region:Europe	b10c0a97abc57b758497d3fae6ab35a4	Europe, Mega-CD 2 v2.00w (Rev A)	nointro; tosec	-
+segacd	Sega CD / Mega CD	bios/bios_CD_J.bin	required	region:Japan	278a9397d192149e84e820ac621a8edd	Japan, Mega-CD v1.00p (Rev E)	core:picodrive; sysdat; bato43; nointro	-
+segacd	Sega CD / Mega CD	bios/bios_CD_J.bin	required	region:Japan	bdeb4c47da613946d422d97d98b21cda	Japan/Asia, Mega-CD v1.00s (Rev H)	retropie; nointro	-
+segacd	Sega CD / Mega CD	bios/jp_mcd1_9112.bin	required	region:Japan	bdeb4c47da613946d422d97d98b21cda	Japan/Asia, Mega-CD v1.00s (Rev H)	retropie; nointro	-
+segacd	Sega CD / Mega CD	bios/jp_mcd1_9111.bin	required	region:Japan	-	Japan, Mega-CD v1.00 (no checksum published)	retropie	-
+segacd	Sega CD / Mega CD	bios/jp_mcd2_921222.bin	required	region:Japan	683a8a9e273662561172468dfa2858eb	Japan, Mega-CD 2 v2.00c	nointro; tosec	-
+# --- PC Engine CD: only the file named by pce_fast_cdbios is loaded; the
+# default (syscard3.pce) is the one required file. ---
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3.pce	required	-	38179df8f4ac870017db21ebcbf53114	Super CD-ROM System card v3.0 (Japan)	core:mednafen_pce_fast; sysdat; bato43; recalbox10	-
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3.pce	required	-	ff1a674273fe3540ccef576376407d1d	Super CD-ROM System card v3.0, alternate dump	recalbox10	-
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3.pce	required	-	1e47a1780aaa7e277a3896c1ba00e317	Super CD-ROM System card v3.0, alternate dump	recalbox10	-
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard3u.pce	option-only	-	0754f903b52e3b3342202bdafb13efa5	TurboGrafx-CD Super System Card v3.0 (USA)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to System Card 3 US
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2.pce	option-only	-	3cdd6614a918616bfc41c862e889dd79	CD-ROM System card v2.1 (Japan)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to System Card 2
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2.pce	option-only	-	424f1d6bf93259bf255afa7d1dc9f721	CD-ROM System card v2.0 (Japan), alternate dump	recalbox10	Used if the emulator's BIOS option is set to System Card 2
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard2u.pce	option-only	-	94279f315e8b52904f65ab3108542afe	TurboGrafx-CD System Card v2.0 (USA)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to System Card 2 US
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard1.pce	option-only	-	2b7ccb3d86baa18f6402c176f3065082	CD-ROM System card v1.0 (Japan)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to System Card 1
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/syscard1.pce	option-only	-	9f770275393b8627cf9d24e5c56d2ab9	CD-ROM System card v1.0 (Japan), alternate dump	recalbox10	Used if the emulator's BIOS option is set to System Card 1
+pcenginecd	PC Engine CD / TurboGrafx-CD	bios/gexpress.pce	option-only	-	6d2cb14fc3e1f65ceb135633d1694122	Games Express CD Card (Japan, blue)	sysdat; nointro; recalbox10	Used if the emulator's BIOS option is set to Games Express
+# --- Atari Lynx: Handy has an HLE fallback, so the boot ROM is optional. ---
+lynx	Atari Lynx	bios/lynxboot.img	optional	-	fcd403db69f54290b51035d82f835e7b	Atari Lynx boot ROM (World)	core:handy; sysdat; nointro	-
+# --- ColecoVision / ADAM. Gearcoleco tries each alias in these groups. ---
+colecovision	ColecoVision	bios/colecovision.rom	required	coleco-os7	2c66f5911e5b42b8ebe113403548eee7	ColecoVision OS-7 (USA/Europe)	core:gearcoleco; sysdat; nointro	-
+colecovision	ColecoVision	bios/coleco.rom	required	coleco-os7	2c66f5911e5b42b8ebe113403548eee7	ColecoVision OS-7 (alias coleco.rom)	core:gearcoleco; sysdat; nointro	-
+colecovision	ColecoVision	bios/os7.u2	required	coleco-os7	2c66f5911e5b42b8ebe113403548eee7	ColecoVision OS-7 (alias os7.u2)	core:gearcoleco (alias); sysdat; nointro	-
+colecovision	ColecoVision	bios/gearcoleco/colecovision.rom	required	coleco-os7	2c66f5911e5b42b8ebe113403548eee7	ColecoVision OS-7 (gearcoleco subfolder)	core:gearcoleco (alias); sysdat	-
+colecovision	ColecoVision	bios/gearcoleco/coleco.rom	required	coleco-os7	2c66f5911e5b42b8ebe113403548eee7	ColecoVision OS-7 (gearcoleco subfolder)	core:gearcoleco (alias); sysdat	-
+colecovision	ColecoVision	bios/gearcoleco/os7.u2	required	coleco-os7	2c66f5911e5b42b8ebe113403548eee7	ColecoVision OS-7 (gearcoleco subfolder)	core:gearcoleco (alias); sysdat	-
+colecovision	ColecoVision	bios/eos.rom	optional	-	01df3140909f09aa9aac4f88890f676c	ADAM EOS (only ADAM games)	core:gearcoleco	-
+colecovision	ColecoVision	bios/gearcoleco/eos.rom	optional	-	01df3140909f09aa9aac4f88890f676c	ADAM EOS (gearcoleco subfolder)	core:gearcoleco (alias)	-
+colecovision	ColecoVision	bios/writer.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (only ADAM games)	core:gearcoleco; sysdat-master@33ffffd	-
+colecovision	ColecoVision	bios/wp.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (alias wp.rom)	core:gearcoleco (alias); sysdat-master@33ffffd	-
+colecovision	ColecoVision	bios/wp_r80.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (alias wp_r80.rom)	core:gearcoleco (alias); sysdat-master@33ffffd	-
+colecovision	ColecoVision	bios/gearcoleco/writer.rom	optional	coleco-writer	4fe4f6800076ea3d897d4285653447bd	ADAM SmartWriter (gearcoleco subfolder)	core:gearcoleco (alias)	-
 # --- Intellivision (FreeIntv) ---
-intellivision	Intellivision	bios/exec.bin	required	-	62e761035cb657903761800f4437b8af	Intellivision Executive ROM (World)	core:freeintv; sysdat; nointro
-intellivision	Intellivision	bios/grom.bin	required	-	0cd5946c6473e42e8e4c2137785e427f	Intellivision Graphic ROM (World)	core:freeintv; sysdat; nointro
-# --- Odyssey² / Videopac (O2EM: one BIOS per machine model) ---
-o2em	Odyssey² / Videopac	bios/o2rom.bin	required	o2em-g7000	562d5ebf9e030a40d6fabfc2f33139fd	Odyssey² G7000 (USA/Europe)	core:o2em; sysdat; nointro
-o2em	Odyssey² / Videopac	bios/c52.bin	required	o2em-g7000	f1071cdb0b6b10dde94d3bc8a6146387	Philips C52, French G7000	core:o2em; sysdat; nointro
-o2em	Odyssey² / Videopac	bios/g7400.bin	required	o2em-g7400	c500ff71236068e0dc0d0603d265ae76	Videopac+ G7400 (Europe)	core:o2em; sysdat; nointro
-o2em	Odyssey² / Videopac	bios/jopac.bin	required	o2em-g7400	279008e4a0db2dc5f1c048853b033828	Brandt Jopac, French Videopac+	core:o2em; sysdat; nointro
-# --- MSX / MSX2: x7-launch copies the three C-BIOS machines from blueMSX ---
-msx1	MSX	bios/Machines/MSX - C-BIOS/cbios_main_msx1.rom	optional	msx1-cbios	87b27f48cc25e2b6f749c019587d5f23	C-BIOS MSX main ROM (built in)	bluemsx@75de53a
-msx1	MSX	bios/Machines/MSX - C-BIOS/cbios_logo_msx1.rom	optional	msx1-cbios	25b5cdea5040883a206b89845cdf55f1	C-BIOS MSX logo ROM (built in)	bluemsx@75de53a
-msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_main_msx2.rom	optional	msx2-cbios	98b94c2d99066f272bb5de07778f7fd1	C-BIOS MSX2 main ROM (built in)	bluemsx@75de53a
-msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_sub.rom	optional	msx2-cbios	9dd9a69432cc116d0f1d4ec7a51053e0	C-BIOS MSX2 sub ROM (built in)	bluemsx@75de53a
-msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_logo_msx2.rom	optional	msx2-cbios	659db9142e62c51f2f75fd52fac78e44	C-BIOS MSX2 logo ROM (built in)	bluemsx@75de53a
-msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_main_msx2+.rom	optional	msx2plus-cbios	0a34c660614ead31dab78638ce7745e9	C-BIOS MSX2+ main ROM (built in)	bluemsx@75de53a
-msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_sub.rom	optional	msx2plus-cbios	9dd9a69432cc116d0f1d4ec7a51053e0	C-BIOS MSX2+ sub ROM (built in)	bluemsx@75de53a
-msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_logo_msx2+.rom	optional	msx2plus-cbios	462d6ecb52a8c35dd7d48c2d46687f14	C-BIOS MSX2+ logo ROM (built in)	bluemsx@75de53a
-msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_music.rom	optional	msx2plus-cbios	e09783c4ec6d4770c5395c42bb0e1d91	C-BIOS MSX2+ music ROM (built in)	bluemsx@75de53a
-# --- PlayStation (PCSX4All: scans bios/ and lets you pick any file) ---
-# PCSX4All's Config.Bios defaults to scph1001.bin (src/port/sdl/port.c:1264),
-# but "Set BIOS file" accepts any name; these are the documented good dumps.
-psx	PlayStation	bios/scph1000.bin	optional	psx-bios	239665b1a3dade1b5a52c06338011044	SCPH-1000 (Japan, v1.0)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph1001.bin	optional	psx-bios	924e392ed05558ffdb115408c263dccf	SCPH-1001 (USA, v2.2)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph1001.bin	optional	psx-bios	dc2b9bf8da62ec93e868cfd29f0d067d	DTL-H1001 (USA, v2.0, dev board)	bato43; retrobat8; emudeck2.7; tosec
-psx	PlayStation	bios/scph1002.bin	optional	psx-bios	54847e693405ffeb0359c6287434cbef	SCPH-1002 (v2.0)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph100.bin	optional	psx-bios	8abc1b549a4a80954addc48ef02c4521	PSone SCPH-100 (Japan, v4.3)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph101.bin	optional	psx-bios	6e3735ff4c7dc899ee98981385f6f3d0	PSone SCPH-101 (USA, v4.5)	sysdat; bato43; emudeck2.7; tosec
-psx	PlayStation	bios/scph102A.bin	optional	psx-bios	b10f5e0e3d9eb60e5159690680b1e774	PSone SCPH-102 (v4.4)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph102B.bin	optional	psx-bios	de93caec13d1a141a40a79f5c86168d6	PSone SCPH-102 (v4.5)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph102C.bin	optional	psx-bios	de93caec13d1a141a40a79f5c86168d6	PSone SCPH-102 (v4.5, 102C dump)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph3000.bin	optional	psx-bios	849515939161e62f6b866f6853006780	SCPH-3000 (Japan, v1.1)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph3500.bin	optional	psx-bios	cba733ceeff5aef5c32254f1d617fa62	SCPH-3500 (Japan, v2.1)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph5000.bin	optional	psx-bios	eb201d2d98251a598af467d4347bb62f	SCPH-5000 (Japan, v3.0)	sysdat; tosec
-psx	PlayStation	bios/scph5000.bin	optional	psx-bios	57a06303dfa9cf9351222dfcbb4a29d9	SCPH-5000 (Japan, v2.2 dump)	emudeck2.7; tosec
-psx	PlayStation	bios/scph5500.bin	optional	psx-bios	8dd7d5296a650fac7319bce665a6a53c	SCPH-5500 (Japan, v3.0)	sysdat; bato43; emudeck2.7; tosec
-psx	PlayStation	bios/scph5501.bin	optional	psx-bios	490f666e1afb15b7362b406ed1cea246	SCPH-5501/5503/7003 (USA/Asia, v3.0)	sysdat; bato43; emudeck2.7; tosec
-psx	PlayStation	bios/scph5502.bin	optional	psx-bios	32736f17079d0b2b7024407c39bd3050	SCPH-5502/5552 (v3.0)	sysdat; bato43; emudeck2.7; tosec
-psx	PlayStation	bios/scph5552.bin	optional	psx-bios	32736f17079d0b2b7024407c39bd3050	SCPH-5552 (= SCPH-5502 dump)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph7001.bin	optional	psx-bios	1e68c231d0896b7eadcad1d7d8e76129	SCPH-7001/7501/9001 (USA, v4.1)	sysdat; bato43; emudeck2.7; tosec
-psx	PlayStation	bios/scph7002.bin	optional	psx-bios	b9d9a0286c33dc6b7237bb13cd46fdee	SCPH-7002/7502/9002 (v4.1)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph7003.bin	optional	psx-bios	490f666e1afb15b7362b406ed1cea246	SCPH-7003 (= SCPH-5501 dump)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph7502.bin	optional	psx-bios	b9d9a0286c33dc6b7237bb13cd46fdee	SCPH-7502 (= SCPH-7002 dump)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/scph9002(7502).bin	optional	psx-bios	b9d9a0286c33dc6b7237bb13cd46fdee	SCPH-9002/7502 (= SCPH-7002 dump)	sysdat
-psx	PlayStation	bios/psxonpsp660.bin	optional	psx-bios	c53ca5908936d412331790f4426c6c33	PSone SCPH-102 v4.5 (from PSP 6.60)	sysdat; bato43; emudeck2.7; tosec
-psx	PlayStation	bios/ps1_rom.bin	optional	psx-bios	81bbe60ba7a3d1cea1d48c14cbcc647b	PlayStation BIOS v5.0 (from PS3)	sysdat; emudeck2.7; tosec
-psx	PlayStation	bios/ps1_rom.bin	optional	psx-bios	fbb5f59ec332451debccf1e377017237	PlayStation BIOS v5.0, alternate dump	emudeck2.7
-psx	PlayStation	bios/scph1000r.bin	optional	psx-bios	476d68a94ccec3b9c8303bbd1daf2810	SCPH-1000 revision dump	emudeck2.7
-psx	PlayStation	bios/dtlh1100.bin	optional	psx-bios	ca5cfc321f916756e3f0effbfaeba13b	DTL-H1100 (Japan, v2.2)	emudeck2.7; tosec
-psx	PlayStation	bios/dtlh1101.bin	optional	psx-bios	da27e8b6dab242d8f91a9b25d80c63b8	DTL-H1101 (USA, v2.1)	emudeck2.7; tosec
-psx	PlayStation	bios/scph1002b.bin	optional	psx-bios	417b34706319da7cf001e76e40136c23	DTL-H1102 / SCPH-1002 (v2.1)	emudeck2.7; tosec
-psx	PlayStation	bios/scph1002c.bin	optional	psx-bios	e2110b8a2b97a8e0b857a45d32f7e187	DTL-H1202 / SCPH-1002 (v2.2)	emudeck2.7; tosec
-psx	PlayStation	bios/scph101_v44.bin	optional	psx-bios	9a09ab7e49b422c007e6d54d7c49b965	PSone SCPH-102 (v4.4 dump)	emudeck2.7; tosec
-psx	PlayStation	bios/scph5903.bin	optional	psx-bios	81328b966e6dcf7ea1e32e55e1c104bb	DTL-H1202 / SCPH-1002 variant dump	emudeck2.7; tosec
-psx	PlayStation	bios/scph7000.bin	optional	psx-bios	8e4c14f567745eff2f0408c8129f72a6	SCPH-7000/7500/9000 (Japan, v4.0)	emudeck2.7; tosec
-psx	PlayStation	bios/scph7000w.bin	optional	psx-bios	b84be139db3ee6cbd075630aa20a6553	SCPH-7000/7500/9000 (v4.1)	emudeck2.7; tosec
-psx	PlayStation	bios/ps2-50j.bin	optional	psx-bios	d8f485717a5237285e4d7c5f881b7f32	PlayStation BIOS v5.0 (from PS2, Japan)	emudeck2.7; tosec
-psx	PlayStation	bios/PSX_DTLH2000.bin	optional	psx-bios	2118230527a9f51bd9216e32fa912842	DTL-H2000 development board	emudeck2.7
-# --- Atari 5200 / 7800 / Pokémon mini (all three have built-in fallbacks) ---
-atari5200	Atari 5200	bios/5200.rom	optional	-	281f20ea4320404ec820fb7ec0693b38	Atari 5200 BIOS (USA)	core:a5200; sysdat; nointro
-atari7800	Atari 7800	bios/7800 BIOS (U).rom	optional	-	0763f1ffb006ddbe32e52d497ee848ae	Atari 7800 BIOS (USA, NTSC)	core:prosystem; sysdat; nointro
-atari7800	Atari 7800	bios/7800 BIOS (E).rom	optional	-	397bb566584be7b9764e7a68974c4263	Atari 7800 BIOS (Europe, PAL)	sysdat; nointro
-pokemini	Pokémon mini	bios/bios.min	optional	-	1e4fb124a3a886865acb574f388c803d	Pokémon mini BIOS (World)	core:pokemini; sysdat; nointro
-# --- ZX Spectrum (Fuse: only the default Spectrum ROMs are built in) ---
-zxspectrum	ZX Spectrum	bios/fuse/128p-0.rom	optional	-	-	Pentagon 128K ROM 0 (no checksum published)	core:fuse
-zxspectrum	ZX Spectrum	bios/fuse/128p-1.rom	optional	-	-	Pentagon 128K ROM 1 (no checksum published)	core:fuse
-zxspectrum	ZX Spectrum	bios/fuse/trdos.rom	optional	-	-	Pentagon TR-DOS ROM (no checksum published)	core:fuse
-zxspectrum	ZX Spectrum	bios/fuse/gluck.rom	optional	-	-	Pentagon 512K/1024 Gluck ROM (no checksum published)	core:fuse
-zxspectrum	ZX Spectrum	bios/fuse/256s-0.rom	optional	-	-	Scorpion 256K ROM 0 (no checksum published)	core:fuse
-zxspectrum	ZX Spectrum	bios/fuse/256s-1.rom	optional	-	-	Scorpion 256K ROM 1 (no checksum published)	core:fuse
-zxspectrum	ZX Spectrum	bios/fuse/256s-2.rom	optional	-	-	Scorpion 256K ROM 2 (no checksum published)	core:fuse
-zxspectrum	ZX Spectrum	bios/fuse/256s-3.rom	optional	-	-	Scorpion 256K ROM 3 (no checksum published)	core:fuse
-# --- Neo Geo BIOS: FB Alpha 2012 reads neogeo.zip from roms/neogeo/ ---
-neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat
-neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (RetroBat dump)	retrobat8
-mame	Arcade	roms/neogeo/neogeo.zip	optional	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set, for Neo Geo games	sysdat
-mame	Arcade	roms/neogeo/neogeo.zip	optional	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set, for Neo Geo games	retrobat8
-fbneo	FB Alpha (CPS-1, CPS-2, Neo Geo)	roms/neogeo/neogeo.zip	optional	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set, for Neo Geo games	sysdat
-fbneo	FB Alpha (CPS-1, CPS-2, Neo Geo)	roms/neogeo/neogeo.zip	optional	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set, for Neo Geo games	retrobat8
+intellivision	Intellivision	bios/exec.bin	required	-	62e761035cb657903761800f4437b8af	Intellivision Executive ROM (World)	core:freeintv; sysdat; nointro	-
+intellivision	Intellivision	bios/grom.bin	required	-	0cd5946c6473e42e8e4c2137785e427f	Intellivision Graphic ROM (World)	core:freeintv; sysdat; nointro	-
+# --- Odyssey² / Videopac: only the file named by o2em_bios is loaded. ---
+o2em	Odyssey² / Videopac	bios/o2rom.bin	required	-	562d5ebf9e030a40d6fabfc2f33139fd	Odyssey² G7000 (USA/Europe)	core:o2em; sysdat; nointro	-
+o2em	Odyssey² / Videopac	bios/c52.bin	option-only	-	f1071cdb0b6b10dde94d3bc8a6146387	Philips C52, French G7000	core:o2em; sysdat; nointro	Used if the emulator's BIOS option is set to c52.bin
+o2em	Odyssey² / Videopac	bios/g7400.bin	option-only	-	c500ff71236068e0dc0d0603d265ae76	Videopac+ G7400 (Europe)	core:o2em; sysdat; nointro	Used if the emulator's BIOS option is set to g7400.bin
+o2em	Odyssey² / Videopac	bios/jopac.bin	option-only	-	279008e4a0db2dc5f1c048853b033828	Brandt Jopac, French Videopac+	core:o2em; sysdat; nointro	Used if the emulator's BIOS option is set to jopac.bin
+# --- MSX / MSX2: x7-launch copies the three C-BIOS machines and the database.
+# The shipped machines use no commercial MSX BIOS, so none is listed. ---
+msx1	MSX	bios/Databases/msxromdb.xml	provided	-	-	blueMSX ROM database, copied from the image by X7 Game	x7-launch	Provided by X7 Game
+msx2	MSX2	bios/Databases/msxromdb.xml	provided	-	-	blueMSX ROM database, copied from the image by X7 Game	x7-launch	Provided by X7 Game
+msx1	MSX	bios/Machines/MSX - C-BIOS/cbios_main_msx1.rom	optional	msx1-cbios	87b27f48cc25e2b6f749c019587d5f23	C-BIOS MSX main ROM (built in)	bluemsx@75de53a	-
+msx1	MSX	bios/Machines/MSX - C-BIOS/cbios_logo_msx1.rom	optional	msx1-cbios	25b5cdea5040883a206b89845cdf55f1	C-BIOS MSX logo ROM (built in)	bluemsx@75de53a	-
+msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_main_msx2.rom	optional	msx2-cbios	98b94c2d99066f272bb5de07778f7fd1	C-BIOS MSX2 main ROM (built in)	bluemsx@75de53a	-
+msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_sub.rom	optional	msx2-cbios	9dd9a69432cc116d0f1d4ec7a51053e0	C-BIOS MSX2 sub ROM (built in)	bluemsx@75de53a	-
+msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_logo_msx2.rom	optional	msx2-cbios	659db9142e62c51f2f75fd52fac78e44	C-BIOS MSX2 logo ROM (built in)	bluemsx@75de53a	-
+msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_main_msx2+.rom	optional	msx2plus-cbios	0a34c660614ead31dab78638ce7745e9	C-BIOS MSX2+ main ROM (built in)	bluemsx@75de53a	-
+msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_sub.rom	optional	msx2plus-cbios	9dd9a69432cc116d0f1d4ec7a51053e0	C-BIOS MSX2+ sub ROM (built in)	bluemsx@75de53a	-
+msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_logo_msx2+.rom	optional	msx2plus-cbios	462d6ecb52a8c35dd7d48c2d46687f14	C-BIOS MSX2+ logo ROM (built in)	bluemsx@75de53a	-
+msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_music.rom	optional	msx2plus-cbios	e09783c4ec6d4770c5395c42bb0e1d91	C-BIOS MSX2+ music ROM (built in)	bluemsx@75de53a	-
+# --- PlayStation. PCSX4All's known_bios[] (patch 0004) is the exact list of
+# names it auto-selects when Config.Bios (default scph1001.bin) is missing.
+# Other names can only be picked by hand in its BIOS menu, so they are not
+# listed: they would never satisfy the checklist under the shipped defaults.
+# The whole system is optional: with no BIOS, PCSX4All falls back to HLE. ---
+psx	PlayStation	bios/scph1001.bin	optional	psx-bios	924e392ed05558ffdb115408c263dccf	SCPH-1001 (USA, v2.2)	sysdat; emudeck2.7; redump18	-
+psx	PlayStation	bios/scph1001.bin	optional	psx-bios	dc2b9bf8da62ec93e868cfd29f0d067d	DTL-H1001 (USA, v2.0, dev board)	bato43; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph5501.bin	optional	psx-bios	490f666e1afb15b7362b406ed1cea246	SCPH-5501/5503/7003 (USA/Asia, v3.0)	sysdat; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph7001.bin	optional	psx-bios	1e68c231d0896b7eadcad1d7d8e76129	SCPH-7001/7501/9001 (USA, v4.1)	sysdat; emudeck2.7; tosec; redump18	-
+psx	PlayStation	bios/scph7501.bin	optional	psx-bios	1e68c231d0896b7eadcad1d7d8e76129	SCPH-7501 (USA, v4.1, shares 7001 dump)	redump18	-
+psx	PlayStation	bios/scph101.bin	optional	psx-bios	6e3735ff4c7dc899ee98981385f6f3d0	PSone SCPH-101 (USA, v4.5)	sysdat; bato43; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph1000.bin	optional	psx-bios	239665b1a3dade1b5a52c06338011044	SCPH-1000 (Japan, v1.0)	sysdat; emudeck2.7; redump18	-
+psx	PlayStation	bios/scph3000.bin	optional	psx-bios	849515939161e62f6b866f6853006780	SCPH-3000 (Japan, v1.1)	sysdat; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph3500.bin	optional	psx-bios	cba733ceeff5aef5c32254f1d617fa62	SCPH-3500 (Japan, v2.1)	sysdat; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph5000.bin	optional	psx-bios	57a06303dfa9cf9351222dfcbb4a29d9	SCPH-5000 (Japan, v2.2, good dump)	emudeck2.7; tosec	-
+psx	PlayStation	bios/scph5500.bin	optional	psx-bios	8dd7d5296a650fac7319bce665a6a53c	SCPH-5500 (Japan, v3.0)	sysdat; bato43; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph7000.bin	optional	psx-bios	8e4c14f567745eff2f0408c8129f72a6	SCPH-7000 (Japan, v4.0)	emudeck2.7; tosec; redump18	-
+psx	PlayStation	bios/scph7500.bin	optional	psx-bios	8e4c14f567745eff2f0408c8129f72a6	SCPH-7500 (Japan, v4.0, shares 7000 dump)	redump18	-
+psx	PlayStation	bios/scph9000.bin	optional	psx-bios	8e4c14f567745eff2f0408c8129f72a6	SCPH-9000 (Japan, v4.0, shares 7000 dump)	redump18	-
+psx	PlayStation	bios/scph100.bin	optional	psx-bios	8abc1b549a4a80954addc48ef02c4521	PSone SCPH-100 (Japan, v4.3)	sysdat; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph5502.bin	optional	psx-bios	32736f17079d0b2b7024407c39bd3050	SCPH-5502/5552 (Europe, v3.0)	sysdat; bato43; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph5552.bin	optional	psx-bios	32736f17079d0b2b7024407c39bd3050	SCPH-5552 (Europe, v3.0)	sysdat; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph7002.bin	optional	psx-bios	b9d9a0286c33dc6b7237bb13cd46fdee	SCPH-7002/7502 (Europe, v4.1)	sysdat; emudeck2.7; tosec; redump18	-
+psx	PlayStation	bios/scph7502.bin	optional	psx-bios	b9d9a0286c33dc6b7237bb13cd46fdee	SCPH-7502 (Europe, v4.1)	sysdat; emudeck2.7; tosec; redump18	-
+psx	PlayStation	bios/scph9002.bin	optional	psx-bios	b9d9a0286c33dc6b7237bb13cd46fdee	SCPH-9002 (Europe, v4.1, shares 7002 dump)	redump18	-
+psx	PlayStation	bios/scph102.bin	optional	psx-bios	b10f5e0e3d9eb60e5159690680b1e774	PSone SCPH-102 (v4.4)	sysdat; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph1002.bin	optional	psx-bios	54847e693405ffeb0359c6287434cbef	SCPH-1002 (v2.0)	sysdat; emudeck2.7; tosec	-
+psx	PlayStation	bios/scph5002.bin	optional	psx-bios	-	SCPH-5002 (no verified dump published)	patch 0004 known_bios; redump18	-
+psx	PlayStation	bios/psxonpsp660.bin	optional	psx-bios	c53ca5908936d412331790f4426c6c33	PSone SCPH-102 v4.5 (from PSP 6.60)	bato43; emudeck2.7; sysdat-master@33ffffd; tosec	-
+psx	PlayStation	bios/ps1_rom.bin	optional	psx-bios	81bbe60ba7a3d1cea1d48c14cbcc647b	PlayStation BIOS v5.0 (from PS3)	emudeck2.7; sysdat-master@33ffffd; tosec	-
+# --- Atari 5200 / 7800 / Pokémon mini ---
+atari5200	Atari 5200	bios/5200.rom	optional	-	281f20ea4320404ec820fb7ec0693b38	Atari 5200 BIOS (USA)	core:a5200; sysdat; nointro	-
+atari7800	Atari 7800	bios/7800 BIOS (U).rom	optional	-	0763f1ffb006ddbe32e52d497ee848ae	Atari 7800 BIOS (USA, NTSC)	core:prosystem; sysdat; nointro	-
+atari7800	Atari 7800	bios/7800 BIOS (E).rom	optional	-	397bb566584be7b9764e7a68974c4263	Atari 7800 BIOS (Europe, PAL, reference only)	sysdat; nointro	-
+pokemini	Pokémon mini	bios/bios.min	optional	-	1e4fb124a3a886865acb574f388c803d	Pokémon mini BIOS (World)	core:pokemini; sysdat; nointro	-
+# --- ZX Spectrum. The shipped Fuse reads these names from /share/bios
+# (src/compat/paths.c, fuse/utils.c, fuse/settings.c), not from bios/fuse/. ---
+zxspectrum	ZX Spectrum	bios/128p-0.rom	optional	-	-	Pentagon 128K ROM 0 (no checksum published)	core:fuse	-
+zxspectrum	ZX Spectrum	bios/128p-1.rom	optional	-	-	Pentagon 128K ROM 1 (no checksum published)	core:fuse	-
+zxspectrum	ZX Spectrum	bios/trdos.rom	optional	-	-	Pentagon TR-DOS ROM (no checksum published)	core:fuse	-
+zxspectrum	ZX Spectrum	bios/gluck.rom	optional	-	-	Pentagon 512K/1024 Gluck ROM (no checksum published)	core:fuse	-
+zxspectrum	ZX Spectrum	bios/256s-0.rom	optional	-	-	Scorpion 256K ROM 0 (no checksum published)	core:fuse	-
+zxspectrum	ZX Spectrum	bios/256s-1.rom	optional	-	-	Scorpion 256K ROM 1 (no checksum published)	core:fuse	-
+zxspectrum	ZX Spectrum	bios/256s-2.rom	optional	-	-	Scorpion 256K ROM 2 (no checksum published)	core:fuse	-
+zxspectrum	ZX Spectrum	bios/256s-3.rom	optional	-	-	Scorpion 256K ROM 3 (no checksum published)	core:fuse	-
+# --- Neo Geo BIOS: the zip must sit next to the games of each system. ---
+neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat	Put it next to the games
+neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games
+mame	Arcade	roms/mame/neogeo.zip	optional	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat	Put it next to the games
+mame	Arcade	roms/mame/neogeo.zip	optional	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games
+fbneo	FB Alpha (CPS-1, CPS-2, Neo Geo)	roms/fbneo/neogeo.zip	optional	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat	Put it next to the games
+fbneo	FB Alpha (CPS-1, CPS-2, Neo Geo)	roms/fbneo/neogeo.zip	optional	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games

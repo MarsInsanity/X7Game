@@ -773,7 +773,6 @@ Stereo	ステレオ
 # BIOS Checklist: new keys (draft, needs native review).	
 A wrong file	ファイルが正しくありません
 All good	すべて正常
-Any file chosen in PCSX4All's BIOS menu works	PCSX4All の BIOS メニューで選んだファイルならどれでも使えます
 BIOS Checklist	BIOS チェックリスト
 BIOS files	BIOS ファイル
 BIOS files, checked by MD5	BIOS ファイルを MD5 で確認
@@ -790,3 +789,20 @@ Required	必要
 Something missing	ファイルがありません
 Wrong file or bad copy	正しくないファイルかダメなコピー
 Your systems	あなたのシステム
+# BIOS checklist: option-only notes and region groups.	
+Needed for %s games	%s のゲームに必要
+Not covered: %s	未チェック: %s
+PCSX4All uses these BIOS names automatically	PCSX4All はこれらの BIOS 名を自動で使います
+Used if the emulator's BIOS option is set to System Card 1	エミュレータの BIOS オプションが System Card 1 のときだけ使う
+Used if the emulator's BIOS option is set to System Card 2	エミュレータの BIOS オプションが System Card 2 のときだけ使う
+Used if the emulator's BIOS option is set to System Card 2 US	エミュレータの BIOS オプションが System Card 2 US のときだけ使う
+Used if the emulator's BIOS option is set to System Card 3 US	エミュレータの BIOS オプションが System Card 3 US のときだけ使う
+Used if the emulator's BIOS option is set to Games Express	エミュレータの BIOS オプションが Games Express のときだけ使う
+Used if the emulator's BIOS option is set to c52.bin	エミュレータの BIOS オプションが c52.bin のときだけ使う
+Used if the emulator's BIOS option is set to g7400.bin	エミュレータの BIOS オプションが g7400.bin のときだけ使う
+Used if the emulator's BIOS option is set to jopac.bin	エミュレータの BIOS オプションが jopac.bin のときだけ使う
+Put it next to the games	ゲームの近くに置く
+Provided by X7 Game	X7 Game から
+USA	アメリカ
+Europe	ヨーロッパ
+Japan	日本
