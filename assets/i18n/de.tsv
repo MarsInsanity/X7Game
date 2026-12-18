@@ -770,3 +770,23 @@ Sound output	Tonausgabe
 Mono	Mono
 Stereo	Stereo
 %s (all games)	%s (alle Spiele)
+# BIOS Checklist: new keys (draft, needs native review).
+A wrong file	Eine falsche Datei
+All good	Alles in Ordnung
+Any file chosen in PCSX4All's BIOS menu works	Jede im BIOS-Menü von PCSX4All gewählte Datei funktioniert
+BIOS Checklist	BIOS-Checkliste
+BIOS files	BIOS-Dateien
+BIOS files, checked by MD5	BIOS-Dateien, per MD5 geprüft
+blueMSX copies these files itself	blueMSX kopiert diese Dateien selbst
+Checking...	Prüfung läuft...
+Found, not checked	Gefunden, nicht geprüft
+Missing	Fehlt
+No BIOS files to check	Keine BIOS-Dateien zu prüfen
+OK: %s	OK: %s
+One of these is enough	Eine dieser Dateien genügt
+Optional	Optional
+Other systems	Andere Systeme
+Required	Erforderlich
+Something missing	Etwas fehlt
+Wrong file or bad copy	Falsche Datei oder schlechte Kopie
+Your systems	Ihre Systeme
