@@ -130,3 +130,7 @@ CONFIG_BLK_DEV_LOOP_MIN_COUNT=0
 # bootloader (kexec-tools, BR2_PACKAGE_KEXEC). It needs root (CAP_SYS_BOOT):
 # the sandboxed apps run as "apps" and cannot use it.
 CONFIG_KEXEC=y
+# kexec turns on CRASH_DUMP by default on MIPS, and CRASH_DUMP moves the
+# kernel's load address to PHYSICAL_START (0x84000000). The bootloader loads
+# it at 0x80100000 (post-image checks it). No crash-dump kernels here.
+# CONFIG_CRASH_DUMP is not set
