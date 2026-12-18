@@ -422,6 +422,8 @@ static void switch_tab(int to, int dir)
 		return;
 	if (from == TAB_GAMES)
 		games_state = state;
+	if (to == TAB_GAMES)
+		list_resync();	/* another page may have opened a folder */
 	if (slide_begin(0)) {
 		/* no memory for the pictures (or Reduce motion Max): change
 		 * page without the move */

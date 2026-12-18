@@ -827,7 +827,12 @@ allow_app=pcsx4all
 - `block_sys` / `allow_sys` values are `/share/roms` folder names.
 - `*_game` values are `<folder>/<entry>`, where entry is the game's file
   name or, for a game in a sub-folder, the sub-folder's name - the same key
-  the gamelist uses.
+  the gamelist uses. A game inside a folder that only sorts games (a
+  category, USER-GUIDE.md "Sorting games into folders") has its path below
+  the system's folder as the entry, folders and all (`psx/Platformers/
+  Rayman.chd`, `psx/Platformers/Tomb Raider`); the key of a game at the top
+  level is unchanged. A key longer than 255 bytes is not listed (the game is
+  skipped at the scan, which counts it).
 - `block_app` / `allow_app` values are app ids (the `<id>` of
   `Exec=x7-launch --app <id>`, or the `.app` file's name without its
   extension).

@@ -2063,6 +2063,72 @@ static void test_launch(void)
 			     &(size_t){0}, &(int){0}),
 	      "LAUNCH: a system with a slash is refused");
 
+	/* a game in a folder that sorts games: its path below the system's
+	 * folder, folders and all, and nothing that leads out of it */
+	mksub("share/roms/gba/Cat");
+	mksub("share/roms/gba/Cat/Sub");
+	snprintf(p, sizeof(p), "%s/share/roms/gba/Cat/Sub/deep.gba", T);
+	wtext(p, "rom\n");
+	snprintf(p, sizeof(p), "%s/share/roms/gba/Out", T);
+	if (symlink(T, p))
+		check(0, "LAUNCH: the link to a folder outside is made");
+	snprintf(p, sizeof(p), "%s/outside.gba", T);
+	wtext(p, "rom\n");
+	snprintf(p, sizeof(p), "%s/run/x7-emu.info", T);
+	unlink(p);
+	unlink(args);
+	dsend_json(fd, "{\"v\":1,\"id\":10,\"cmd\":\"LAUNCH\","
+			"\"system\":\"gba\",\"rom\":\"Cat/Sub/deep.gba\"}");
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
+	      "LAUNCH: a game two folders down starts");
+	{
+		char want[600], got[600];
+		FILE *a = fopen(args, "r");
+		size_t o = 0;
+
+		got[0] = 0;
+		if (a) {
+			o = fread(got, 1, sizeof(got) - 1, a);
+			got[o] = 0;
+			fclose(a);
+		}
+		snprintf(want, sizeof(want),
+			 "gpsp\n%s/share/roms/gba/Cat/Sub/deep.gba\n", T);
+		check(strcmp(got, want) == 0,
+		      "LAUNCH: x7-launch gets the whole path");
+	}
+	unlink(p);
+	{
+		static const char *const bad[] = {
+			"../outside.gba",		/* up */
+			"Cat/../../outside.gba",	/* up from inside */
+			"Cat//deep.gba",		/* an empty part */
+			"Cat/.hidden/deep.gba",		/* a dotted folder */
+			"/etc/passwd",			/* absolute */
+			"Cat/",				/* no file */
+			"Out/outside.gba",		/* through a link out */
+			"A/B/C/D/E/f.gba",		/* deeper than the list */
+		};
+		unsigned k;
+
+		for (k = 0; k < sizeof(bad) / sizeof(bad[0]); k++) {
+			char req[300], what[120];
+
+			snprintf(req, sizeof(req),
+				 "{\"v\":1,\"id\":%u,\"cmd\":\"LAUNCH\","
+				 "\"system\":\"gba\",\"rom\":\"%s\"}", 20 + k,
+				 bad[k]);
+			dsend_json(fd, req);
+			n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+			snprintf(what, sizeof(what), "LAUNCH: \"%s\" is refused",
+				 bad[k]);
+			check(n > 0 && jfind((const char *)buf, (size_t)n,
+					     "error", &(size_t){0}, &(int){0}),
+			      what);
+		}
+	}
+
 	stop_daemon(pid);
 }
 

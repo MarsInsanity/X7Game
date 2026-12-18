@@ -20,6 +20,15 @@
  * no name is cut short on the way from the list to the writer */
 #define G_ENTRY_MAX	288
 #define ROMS		"/share/roms"
+/* Folders that only sort games (a "category": it holds several games, or
+ * games and folders) are looked into this deep below the system's folder,
+ * and no further; games below the top level are kept up to G_NEST_MAX per
+ * system (the Storage page's own cap on game rows, STORS_MAX_GAMES). The
+ * top level has no cap, as before. An entry key longer than G_KEY_MAX is
+ * never listed (x7-position and x7-hwmon take 255 bytes). */
+#define G_MAX_DEPTH	4
+#define G_NEST_MAX	8192
+#define G_KEY_MAX	255
 
 struct gsystem {
 	char folder[32];
@@ -32,7 +41,8 @@ struct gsystem {
 
 struct ggame {
 	char name[128];		/* display name */
-	char file[512];		/* full path of the startable file */
+	char file[512];		/* full path of the startable file (a folder
+				   entry: of the folder) */
 	struct gmeta meta;	/* rating, year, genre, players, ...: goes
 				   with the list (gmeta.h) */
 	int label_missing;	/* the label file is missing or bad: do not
@@ -41,6 +51,17 @@ struct ggame {
 	unsigned char port;	/* GPORT_*: a port of the Ports system
 				   (ports.h) and what it is; 0 any other */
 	unsigned char port_native;	/* a native port (else libretro) */
+	/* Sub-folders (README of the ROM layout, docs/USER-GUIDE.md): the
+	 * path of the file below the system's folder starts with the game's
+	 * entry key (its first klen bytes: the file's own path, or its
+	 * game folder's), after the category folders it sits in (the first
+	 * plen bytes, "" at the top level: klen 0 there is the old rule, the
+	 * first path component). dir: this is a category folder, not a game
+	 * (nsub: the games below it) */
+	unsigned char dir;
+	unsigned short klen;
+	unsigned short plen;
+	int nsub;
 };
 
 /* a port's state (ggame.port): it starts; it needs the user's game files
@@ -66,6 +87,68 @@ int games_cmp(const struct ggame *a, const struct ggame *b);
 int games_name_cmp(const char *a, const char *b);
 /* the games of the i-th system, built on first call and kept */
 const struct ggame *games_list(int i, int *n);
+/* Folders that sort games. games_list() is the list of the folder that is
+ * open in the system (the top level until games_dir_open()): its category
+ * folders first (entries with dir set, never started), then its games, each
+ * group in games_cmp() order; a folder with no game below it (after what
+ * Customization and child mode hide) is not listed. A folder is ONE GAME
+ * (never a category, whatever it holds besides) when it has exactly one
+ * game: one file that no index names, or one index (.cue, .gdi, .ccd, .m3u)
+ * with the files it names - and no other file, no folder with a game
+ * in it. Everything else is a category. */
+int  games_is_dir(int i, int g);	/* the g-th entry is a folder */
+/* open the folder entry g of the i-th system's list (the list becomes the
+ * folder's; 0 ok, -1 not a folder) */
+int  games_dir_open(int i, int g);
+/* back up one folder: the index, in the new list, of the folder just left
+ * (so the cursor goes back to it); -1 when the top level is open */
+int  games_dir_up(int i);
+/* the open folder: 0 at the top level, else how many folders deep */
+int  games_dir_depth(int i);
+/* its path below the system's folder ("" at the top level, else
+ * "Category/Sub") */
+const char *games_dir_path(int i);
+/* the top level is open again (a system opened from Home) */
+void games_dir_top(int i);
+/* open the folder of that path (as games_dir_path() gave it): a page that
+ * changed the open folder puts it back; one that is gone opens the nearest
+ * folder above it that still holds games */
+void games_dir_goto(int i, const char *dir);
+/* every game of the system, in all its folders, sorted by name as a
+ * top-level list is (the search); folder entries are not in it. A game's
+ * index here is not its index in games_list() */
+const struct ggame *games_all(int i, int *n);
+/* open the folder that holds the game <file> (a path as ggame.file has
+ * it): games_list() is that folder's list afterwards; the game's index in
+ * it, -1 when it is not on the card */
+int  games_reveal(int i, const char *file);
+/* the same by the game's entry key (games_entry()) */
+int  games_find(int i, const char *key);
+/* The folder entry g of the open folder: its first (up to) three games, in
+ * the list's order: the games directly in it, then, when it has fewer, the
+ * games of its sub-folders in their list order, folder after folder. Sub-
+ * folders are looked into only for what is missing; a folder is never one
+ * of the three. Pointers into the system's whole list (valid until the list
+ * is made again); returns how many (0..3). */
+int  games_folder_games(int i, int g, const struct ggame *out[3]);
+/* The pictures (labels) of those games, on their media in the folder
+ * model's pocket: px[k] is the box art of the k-th game (w x h RGB565) or
+ * NULL (none on the card, none read yet); n the games it has; more:
+ * pictures still to be read, one is read each call (call again next
+ * frame). The arrays belong to the cache (four folders are kept); valid
+ * until the next call for another folder. */
+struct gpreview {
+	const uint16_t *px[3];
+	int w[3], h[3];
+	int n, more;
+};
+void games_folder_preview(int i, int g, struct gpreview *pv);
+/* The folder model (assets/models/folder/folder.json, packed as
+ * folder/folder.x7f), loaded the first time and kept; NULL when the image
+ * has none (the list then draws a plain entry with a picture of a folder
+ * of its own). */
+struct x7_folder;
+struct x7_folder *games_folder(void);
 int  games_loaded(int i);		/* its list is in memory already */
 int  games_share_ready(void);		/* /share/roms exists */
 const char *games_share_problem(void);	/* x7-browser's warning, or NULL */
@@ -120,10 +203,10 @@ int games_key_of(const char *folder, const struct ggame *g,
  * changed), -4 the gamelist is too big to edit (not saved). */
 int games_rename(int i, int g, const char *name);
 /* Remove the game <g> of the i-th shown system for good: its file (or,
- * when it is the only game in its sub-folder, the sub-folder with its
- * contents; a sub-folder that holds several games loses only the
- * startable file the scan starts and its CD tracks), its label picture,
- * its gamelist entries; the system is recounted and the shown list
+ * for a game that is a folder of its own, the sub-folder with its
+ * contents; a game in a folder that sorts games loses only its own files:
+ * the file and what its index names), its label picture, its gamelist
+ * entries; the system is recounted and the shown list
  * rebuilt (a display index from before is not valid when the system ran
  * out of games). 0 done, -1 the gamelist was damaged, not readable, too
  * big or would not write (the files are gone either way), -2 the game
@@ -132,39 +215,28 @@ int games_rename(int i, int g, const char *name);
  * above, the gamelist and the label are left alone). */
 int games_delete(int i, int g);
 /* The whole delete a page runs: the game's files (games_delete()), its
- * own settings (unless only a part of it could go, kind 2), and the card's
- * colours, with the text the toast says. <kind> is games_delete_kind()
- * read before it went (the confirmation and the Storage page's counts
- * need it then); *msg receives one of the three delete texts, 160 bytes
- * (the name is kept short: the longest text adds 37 characters). The
- * shown indices may have moved: the page fixes its own selection after.
- * Returns 0, -1 or -3 as games_delete(), or -2 when nothing went (a game
- * that cannot be named; *msg says so). */
+ * own settings (unless only a part of it could go), and the card's
+ * colours, with the text the toast says; *msg receives one of the three
+ * delete texts, 160 bytes (the name is kept short: the longest text adds
+ * 37 characters). The shown indices may have moved: the page fixes its own
+ * selection after. Returns 0, -1 or -3 as games_delete(), or -2 when
+ * nothing went (a game that cannot be named; *msg says so). */
 struct games_del {
 	int i;			/* the i-th shown system */
 	int g;			/* the game's place in its list */
 	const char *name;	/* what the toast calls it */
-	int kind;		/* games_delete_kind(), read before it goes */
 	/* filled in: */
 	int rc;
 	char msg[160];
 };
 int games_delete_game(struct games_del *d);
 /* What games_delete() will do with the game <g> of the i-th shown
- * system: 1 the whole sub-folder goes (it holds exactly one game), 0
- * the game's file alone goes (a plain rom, or one game of a folder that
- * holds several: its startable file and CD tracks), -1 the game cannot
- * be deleted (a link, a device, a folder nothing startable is found in,
- * or memory ran out). The delete confirmation uses it to say what will
- * really go. */
+ * system: 1 the whole sub-folder goes (the game is a folder of its own),
+ * 0 the game's file alone goes (a plain rom, or a game in a folder that
+ * sorts games: its own file and what its index names), -1 the game cannot
+ * be deleted (a link, a device, a folder entry (a category), or memory ran
+ * out). The delete confirmation uses it to say what will really go. */
 int games_delete_kind(int i, int g);
-/* The bytes and files a delete of one game in a folder that holds
- * several takes (games_delete_kind() 2: the startable file and the CD
- * tracks it names that no other sheet keeps, not the folder's other
- * games): 1 and *bytes, *files filled; 0 when the game is not such a
- * partial case; -1 when it cannot be said. */
-int games_delete_part_bytes(int i, int g, unsigned long long *bytes,
-			    int *files);
 /* Forget the list of the i-th system (it changed on the card); the
  * next games_list() builds it again. */
 void games_reload(int i);

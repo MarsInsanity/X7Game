@@ -245,7 +245,7 @@ ck "the too-big gamelist was not touched" \
 ck "the Rename page stayed up" test -s "$OUT/g02-still-there.ppm"
 rm -rf "$R2"
 
-echo "== runs J..L: a sub-folder game's delete goes as far as the folder's games (H1) =="
+echo "== runs J..Q: a delete goes as far as the game's own files (H1) =="
 # a tree with only psx, so the one game is at the top of its page; the
 # Game page's Delete is row 3 (psx has one emulator: no emulator row)
 mini_tree() {	# mini_tree <root>: systems, models, the folders a run needs
@@ -258,6 +258,11 @@ mini_tree() {	# mini_tree <root>: systems, models, the folders a run needs
 }
 del_run() {	# del_run <tag> <root>: Home > psx > the game > Delete > yes
 	run "$1" "$2" 'A,w800,X,w100,D,D,D,A,w50,R,A,w500'
+}
+# the same for a game in a folder that only sorts games (the page's one entry
+# is that folder: A opens it, <moves> goes to the game)
+del_in_run() {	# del_in_run <tag> <root> <moves>
+	run "$1" "$2" "A,w800,A,w300,$3X,w100,D,D,D,A,w50,R,A,w500"
 }
 
 J=$FE/soroot-multi
@@ -273,26 +278,32 @@ cat >"$J/share/roms/psx/gamelist.xml" <<'EOF'
   <game><path>./Multi/b.chd</path><name>Other</name></game>
 </gameList>
 EOF
+mkdir -p "$J/share/roms/psx/media/x7/Multi"
 python3 - "$J" <<'PY'
 import struct, sys
 px = struct.pack("<H", 0xF800) * 64
-open(sys.argv[1] + "/share/roms/psx/media/x7/Multi.x7l", "wb").write(
-    b"X7L1" + struct.pack("<HH", 8, 8) + px)
+for n in ("a.chd", "b.chd"):
+    open(sys.argv[1] + "/share/roms/psx/media/x7/Multi/" + n + ".x7l",
+         "wb").write(b"X7L1" + struct.pack("<HH", 8, 8) + px)
 PY
-del_run j "$J"
-ck "a folder with two games: the game it started went" \
+# a folder of two games is a category now: it lists both (the game list
+# page shows the folder, A opens it); before, it was one game that started
+# the first file, and the delete took only that file
+del_in_run j "$J" ''
+ck "a folder with two games: the game that was selected went" \
    test ! -e "$J/share/roms/psx/Multi/a.chd"
 ck "a folder with two games: the other game stayed" \
    test -s "$J/share/roms/psx/Multi/b.chd"
 ck "a folder with two games: the folder stayed" \
    test -d "$J/share/roms/psx/Multi"
-ck "a partial delete removed the deleted game's name" \
+ck "a delete removed the deleted game's name" \
    bash -c '! grep -q "Ghost" "$0"' \
    "$J/share/roms/psx/gamelist.xml"
-ck "a partial delete kept the other game's name" \
+ck "a delete kept the other game's name" \
    grep -q '<name>Other</name>' "$J/share/roms/psx/gamelist.xml"
-ck "a partial delete dropped the folder's picture" \
-   test ! -e "$J/share/roms/psx/media/x7/Multi.x7l"
+ck "a delete dropped the deleted game's picture, not the other's" \
+   test ! -e "$J/share/roms/psx/media/x7/Multi/a.chd.x7l" -a \
+	-s "$J/share/roms/psx/media/x7/Multi/b.chd.x7l"
 
 K=$FE/soroot-solo
 mini_tree "$K"
@@ -329,19 +340,22 @@ del_run m "$M"
 ck "an .m3u game took the .chd discs it names whole" \
    test ! -e "$M/share/roms/psx/M3u"
 
-# M3(b): a sub-folder is another game unless the .m3u names a file in it
+# M3(b): a sub-folder is another game unless the .m3u names a file in it:
+# the folder lists a and More (More holds one game, so it is a game: the
+# games sort by name); the cursor starts on a
 N=$FE/soroot-sub
 mini_tree "$N"
 mkdir -p "$N/share/roms/psx/Sub/More"
 printf 'rom a' >"$N/share/roms/psx/Sub/a.gba"
 printf 'rom b' >"$N/share/roms/psx/Sub/More/b.gba"
-del_run n "$N"
+del_in_run n "$N" ''
 ck "a folder with a game in a sub-folder: the game it started went" \
    test ! -e "$N/share/roms/psx/Sub/a.gba"
 ck "a folder with a game in a sub-folder: the sub-folder stayed" \
    test -s "$N/share/roms/psx/Sub/More/b.gba"
 
-# M3(c): a loose .bin is a game of its own unless a sheet names it
+# M3(c): a loose .bin is a game of its own unless a sheet names it: the
+# folder lists cart and game (by name); the cursor goes to game (R)
 P=$FE/soroot-bin
 mini_tree "$P"
 mkdir -p "$P/share/roms/psx/Bin"
@@ -349,7 +363,7 @@ printf 'FILE "track.bin" BINARY\n  TRACK 01 MODE2/2352\n' \
 	>"$P/share/roms/psx/Bin/game.cue"
 printf 'bin' >"$P/share/roms/psx/Bin/track.bin"
 printf 'cart' >"$P/share/roms/psx/Bin/cart.bin"
-del_run p "$P"
+del_in_run p "$P" 'R,'
 ck "a sheet and its track went, the loose .bin stayed a game" \
    test ! -e "$P/share/roms/psx/Bin/game.cue" -a \
 	  ! -e "$P/share/roms/psx/Bin/track.bin" -a \
@@ -460,26 +474,28 @@ ck "a box with a live parent is left as it is" box_group_running "$wx"
 kill -TERM -- -"$wp" -"$wx" 2>/dev/null
 rm -rf "$W"
 
-# M5: Storage > Games follows the same rule: one game of several goes,
-# the folder's settings stay, and only its files count as freed
+# M5: Storage > Games: a folder of several games is a category (it is one
+# row of the page, its games' total size) and is never deleted from here;
+# a game that is a folder of its own is, whole
 S=$FE/soroot-stor
 mini_tree "$S"
-mkdir -p "$S/share/roms/psx/Multi"
+mkdir -p "$S/share/roms/psx/Multi" "$S/share/roms/psx/Solo"
 truncate -s 100 "$S/share/roms/psx/Multi/a.chd"
 truncate -s 5000 "$S/share/roms/psx/Multi/b.chd"
+truncate -s 9000 "$S/share/roms/psx/Solo/only.chd"
 printf 'psx\tMulti\temulator\tpcsx4all\n' \
 	>"$S/share/system/frontend-games.cfg"
 run st "$S" 'R1,w500,R1,w600,D,A,w2000,A,w600,X,w300,A,w300,R,A,w900,q' \
     X7FE_STOR_CARD=64000000000,26200000000
-ck "Storage deleted the game it started" \
-   test ! -e "$S/share/roms/psx/Multi/a.chd"
-ck "Storage kept the folder's other game" \
-   test -s "$S/share/roms/psx/Multi/b.chd"
-ck "Storage kept the folder's settings" \
+ck "Storage deleted the game that is a folder of its own, whole" \
+   test ! -e "$S/share/roms/psx/Solo"
+ck "Storage kept both games of the category" \
+   test -s "$S/share/roms/psx/Multi/a.chd" -a -s "$S/share/roms/psx/Multi/b.chd"
+ck "Storage kept the category's settings" \
    grep -qP '^psx\tMulti\temulator\tpcsx4all$' \
    "$S/share/system/frontend-games.cfg"
-ck "Storage counted only the files that went" \
-   grep -q 'x7fe: storage freed action=2 bytes=100 files=1' \
+ck "Storage counted the game's files that went" \
+   grep -q 'x7fe: storage freed action=2 bytes=9000 files=1' \
    "$LOG/st.err"
 rm -rf "$S"
 

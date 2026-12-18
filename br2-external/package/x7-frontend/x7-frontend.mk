@@ -85,6 +85,13 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/switcher/; \
 		fi; \
 	done
+	# the folder the game list shows for a sub-folder (foldermodel.c)
+	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models/folder
+	for f in $(@D)/models/folder/*.x7f; do \
+		if [ -e "$$f" ]; then \
+			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/folder/; \
+		fi; \
+	done
 endef
 
 # x7-thumb (the photo previews' decoder, installed by the Makefile's

@@ -10,9 +10,7 @@
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	storage.c:754
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	storage.c:745
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	storage.c:656
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	storage.c:734
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	storage.c:647
-%d days ago	switcher.c:771
+%d days ago	switcher.c:697
 %d files	storage.c:1484; storage.c:2200; storage.c:2417; storage.c:3187
 %d Games	listview.c:721; ui.c:413
 %d games	options.c:250; search.c:546; secpage.c:800; storage.c:1476; storage.c:2046
@@ -480,7 +478,6 @@ Ok! Fine!	egg.c:71
 On	ingame.c:1182; options.c:114
 On battery	batpage.c:614
 Only give this to an app you trust completely. It is not checked by X7 Game.	appperm.c:823; appperm.c:1012; appperm.c:1028; appperm.c:1395
-Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	options.c:319
 Only time in games and apps counts	secpage.c:1411
 Only what is allowed	secpage.c:1394
 OPEN	apps.c:883; batpage.c:1267; ingame.c:987; mempage.c:438; nav.c:270; secpage.c:1114; storage.c:1644; storage.c:2084; storage.c:2268; storage.c:2507; ui.c:363; ui.c:371; x7ui_core.c:1514

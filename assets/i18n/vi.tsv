@@ -12,8 +12,6 @@
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": tệp trò chơi, ảnh và %d tệp lưu hoặc trạng thái lưu (%s) sẽ bị xóa khỏi X7DATA. Bản lưu chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": thư mục trò chơi cùng tất cả đĩa, ảnh và %d tệp lưu hoặc trạng thái lưu (%s) sẽ bị xóa khỏi X7DATA. Bản lưu chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": thư mục trò chơi cùng tất cả đĩa, tệp và ảnh sẽ bị xóa khỏi X7DATA. Các bản lưu và trạng thái lưu vẫn giữ nguyên, kể cả của chế độ trẻ em.
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": tệp riêng của trò chơi, các bản nhạc CD và ảnh sẽ bị xóa khỏi X7DATA, cùng %d tệp lưu hoặc trạng thái lưu (%s). Phần còn lại của thư mục, gồm các trò chơi khác, vẫn giữ nguyên. Bản lưu chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": tệp riêng của trò chơi, các bản nhạc CD và ảnh sẽ bị xóa khỏi X7DATA. Phần còn lại của thư mục, gồm các trò chơi khác và ảnh của chúng, vẫn giữ nguyên. Các bản lưu và trạng thái lưu vẫn giữ nguyên, kể cả của chế độ trẻ em.
 %d files	%d tệp
 %d Games	%d trò chơi
 %d games	%d trò chơi
@@ -433,7 +431,6 @@ OK	OK
 Ok! Fine!	Được! Thôi được!
 On	Bật
 On battery	Đang dùng pin
-Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	Chỉ tệp trò chơi, các bản nhạc CD và ảnh bị xóa khỏi X7DATA; thư mục và các trò chơi khác vẫn giữ nguyên.
 Only time in games and apps counts	Chỉ tính thời gian trong trò chơi và ứng dụng
 Only what is allowed	Chỉ những mục được phép
 OPEN	MỞ

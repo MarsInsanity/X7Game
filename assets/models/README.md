@@ -289,9 +289,14 @@ it and renders its previews (`python tools/models/folder.py --previews`).
      the front-most.
   4. Rolled by the slot's `roll`, in degrees (+ leans left), about its
      bottom centre.
-- **Not in the frontend yet:** `tools/frontend/mkmodels.py` packs only
-  `systems/`, `settings/` and `switcher/`, so the folder is not on the
-  console until the sub-folder support packs and draws it.
+- **In the frontend:** `tools/frontend/mkmodels.py` packs it into
+  `folder/folder.x7f` (the json's numbers, the accent materials and the
+  `empty` group travel in the file), `foldermodel.c` places the media as
+  `place()` above does, and `r3d` draws them with the folder. A folder in a
+  carousel's side slot shows its front game only (the whole costs a medium
+  three times over); the one in the middle and the list view's show all of
+  them. `tests/frontend/foldermodel.sh` compares every triangle of every
+  system's medium, for one, two and three games, with `folder.py`.
 
 ## Tools (`tools/models/`)
 

@@ -118,8 +118,26 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   its generator; `frame3dtest.c` loads the packed `.x7p` through
   `frame3d.c`, refuses damaged copies, checks the stretch, the projection
   and the picture drawn in its opening, and a stretch that moves every
-  corner right must fail it), `regress.sh` (the five scripted scenario runs
-  plus the filesystem and pixel checks), then the page scenarios
+  corner right must fail it), the folder model (`foldermodel.sh`, also
+  alone: `mkmodels.py` packs `assets/models/folder/` into `folder.x7f` and
+  refuses what cannot be drawn (an accent material the model lacks, too few
+  slots, no box, a colour that is not RGB565, too many triangles);
+  `foldertest.c` loads it with `foldermodel.c` and draws it with `r3d.c`
+  under ASan/UBSan (the games' pictures in their places and each game's
+  medium inside the item's bbox, the papers only for a folder with no games,
+  a tilt, a damaged file refused); `foldercheck.py` compares the json as read
+  back and every triangle of every system's medium, for one, two and three
+  games, with `tools/models/folder.py`; and a screen of folders against a
+  screen of games in an optimised build), the Game page's
+  folders (`subfolders.sh`, also alone: one game or a category, moving in
+  and out with the cursor kept, a game in a folder through launch, Resume,
+  Switcher, delete, Child mode and its settings; the box art of a folder of
+  2, 3 and 5 games, the three media standing in the folder in the carousel
+  and the list view, and the folder's colours for each of the eight
+  accents against `folder.py`), `regress.sh` (the five scripted
+  scenario runs plus the filesystem and pixel checks, with the delete runs
+  `J..Q` for single games, categories and the Storage page), then the page
+  scenarios
   (`scenarios.sh`, `scenarios2.sh`): navigation, search, the apps tab,
   settings pages, the display contract, the clock, the reset, the
   in-game menu over a fake framebuffer (`igaux/`), the battery and

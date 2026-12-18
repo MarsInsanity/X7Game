@@ -25,6 +25,23 @@ void r3d_fit(struct r3d_cam *cam, float yaw, float pitch,
 /* struct r3d_item has .grey (views.c sets it only then) */
 #define R3D_GREY	1
 
+/* A placement applied to a mesh's points before anything else: p' = m*p + o
+ * (the folder stands its games' media in its pocket with it). */
+struct r3d_pre {
+	float m[3][3];
+	float o[3];
+};
+
+/* A mesh drawn with its parent item: the parent's place on the screen,
+ * camera and tilt, its own mesh, picture and placement. */
+struct r3d_sub {
+	const struct x7_mesh *mesh;
+	const uint16_t *tex; int tw, th;
+	struct r3d_pre pre;
+};
+
+#define R3D_MAX_SUB	3
+
 struct r3d_item {
 	const struct x7_mesh *mesh;
 	const struct r3d_cam *cam;
@@ -40,7 +57,18 @@ struct r3d_item {
 	uint16_t tint, tint_ref;	/* recolour the shell: tint 0 = none */
 	int grey;			/* 1: every colour and the label in greys,
 					   lifted (a game that cannot start) */
+	const struct r3d_pre *pre;	/* placement of the mesh's points, or
+					   NULL (set by r3d for a sub item) */
+	const float *pivot;		/* the tilt's pivot (3 floats), or NULL:
+					   the mesh's bottom centre */
 	int bbox[4];			/* out: x0, y0, x1, y1 drawn, for dirty rows */
+	/* The folder: its mesh is the item's, and up to three more meshes
+	 * (the games' media) are drawn with it, each placed by its own
+	 * r3d_pre, all tilting about the item's own mesh (the tilt's pivot
+	 * is the bottom centre of mesh). r3d_draw() and r3d_bbox() take them
+	 * in. nsub 0: a plain item. */
+	int nsub;
+	struct r3d_sub sub[R3D_MAX_SUB];
 };
 
 /*

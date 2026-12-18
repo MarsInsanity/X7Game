@@ -919,6 +919,7 @@ static void punch(void)
  * within what it really holds). */
 static void random_game(void)
 {
+	const struct ggame *all;
 	int n = games_nshown(), sys, ng = 0, total = 0, pick, k;
 
 	for (sys = 0; sys < n; sys++)
@@ -940,8 +941,9 @@ static void random_game(void)
 	}
 	if (sys >= n)
 		return;
-	games_list(sys, &ng);
-	if (ng <= 0) {
+	/* every game of the system, in every folder */
+	all = games_all(sys, &ng);
+	if (!all || ng <= 0) {
 		set_toast(T("There are no games in your library yet."));
 		return;
 	}
@@ -949,14 +951,19 @@ static void random_game(void)
 		pick = ng - 1;
 	/* a set no core here runs is listed but never starts: the next one
 	 * in its list that does */
-	for (k = 0; k < ng && views_game_unsupported(sys, (pick + k) % ng);
-	     k++)
+	for (k = 0; k < ng &&
+	     (all[(pick + k) % ng].meta.flags & GMETA_UNSUPPORTED); k++)
 		;
 	if (k == ng) {
 		set_toast(views_unsupported_text());
 		return;
 	}
-	pick = (pick + k) % ng;
+	/* its folder is opened, and the place it has there is the pick */
+	pick = games_reveal(sys, all[(pick + k) % ng].file);
+	if (pick < 0) {
+		set_toast(T("There are no games in your library yet."));
+		return;
+	}
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: egg random %s %d/%d\n", games_get(sys)->folder,
 		pick, total);

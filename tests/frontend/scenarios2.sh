@@ -1463,6 +1463,10 @@ st_fill() {
 	truncate -s 2M "$S/roms/snes/zelda.smc"
 	truncate -s 684M "$S/roms/psx/Chrono Cross/game.bin"
 	for i in 1 2 3 4 5 6; do truncate -s 3G "$S/roms/psx/big/disc$i.iso"; done
+	# one game of six discs: its .m3u makes the folder one game (without
+	# it the six would be six games in a folder that sorts them)
+	printf 'disc1.iso\ndisc2.iso\ndisc3.iso\ndisc4.iso\ndisc5.iso\ndisc6.iso\n' \
+		>"$S/roms/psx/big/big.m3u"
 	truncate -s 1200M "$S/saves/psx/states/SLUS01234.1.sav"
 	truncate -s 8K "$S/saves/snes/mario.srm" "$S/saves/snes/zelda.srm"
 	for s in state state1 state2 state3 state4; do

@@ -444,11 +444,23 @@ static void item_xf(struct r3d_item *it, struct r3d_xf *all)
 	int i, k;
 
 	xf_identity(all);
+	if (it->pre) {
+		for (i = 0; i < 3; i++) {
+			for (k = 0; k < 3; k++)
+				all->m[i][k] = it->pre->m[i][k];
+			all->o[i] = it->pre->o[i];
+		}
+	}
+	if (it->pivot) {
+		bcx = it->pivot[0];
+		bcy = it->pivot[1];
+		bcz = it->pivot[2];
+	}
 	if (it->pose) {
 		rot_matrix(pose_xf.m, it->pose->rot);
 		for (k = 0; k < 3; k++)
 			pose_xf.o[k] = it->pose->pos[k];
-		xf_comp(&pose_xf, all, all);
+		xf_comp(all, &pose_xf, all);	/* the placement first */
 	}
 	if (it->tilt[0] != 0 || it->tilt[1] != 0 || it->tilt[2] != 0) {
 		c0[0] = bcx;
@@ -594,7 +606,34 @@ static uint16_t pack565(int r, int g, int b)
 	return (uint16_t)((r5 << 11) | (g6 << 5) | b5);
 }
 
-void r3d_bbox(struct r3d_item *it)
+/* the k-th sub item of p as an item of its own: p's place, camera and tilt
+ * (about p's own mesh: pv, 3 floats, is where it keeps the pivot), its
+ * own mesh, picture and placement */
+static void sub_item(const struct r3d_item *p, int k, struct r3d_item *s,
+		     float pv[3])
+{
+	const struct x7_mesh *m = p->mesh;
+
+	*s = *p;
+	s->nsub = 0;
+	s->mesh = p->sub[k].mesh;
+	s->tex = p->sub[k].tex;
+	s->tw = p->sub[k].tw;
+	s->th = p->sub[k].th;
+	s->pre = &p->sub[k].pre;
+	if (p->pivot) {
+		pv[0] = p->pivot[0];
+		pv[1] = p->pivot[1];
+		pv[2] = p->pivot[2];
+	} else {
+		pv[0] = (m->bmin[0] + m->bmax[0]) * 0.5f;
+		pv[1] = m->bmin[1];
+		pv[2] = (m->bmin[2] + m->bmax[2]) * 0.5f;
+	}
+	s->pivot = pv;
+}
+
+static void bbox_one(struct r3d_item *it)
 {
 	const struct x7_mesh *m = it->mesh;
 	const struct r3d_cam *cam = it->cam;
@@ -656,6 +695,34 @@ void r3d_bbox(struct r3d_item *it)
 		it->bbox[2] = 320;
 	if (it->bbox[3] > 240)
 		it->bbox[3] = 240;
+}
+
+void r3d_bbox(struct r3d_item *it)
+{
+	int k;
+
+	bbox_one(it);
+	for (k = 0; k < it->nsub && k < R3D_MAX_SUB; k++) {
+		struct r3d_item s;
+		float pv[3];
+
+		sub_item(it, k, &s, pv);
+		bbox_one(&s);
+		if (s.bbox[2] <= s.bbox[0] || s.bbox[3] <= s.bbox[1])
+			continue;
+		if (it->bbox[2] <= it->bbox[0] || it->bbox[3] <= it->bbox[1]) {
+			memcpy(it->bbox, s.bbox, sizeof(it->bbox));
+			continue;
+		}
+		if (s.bbox[0] < it->bbox[0])
+			it->bbox[0] = s.bbox[0];
+		if (s.bbox[1] < it->bbox[1])
+			it->bbox[1] = s.bbox[1];
+		if (s.bbox[2] > it->bbox[2])
+			it->bbox[2] = s.bbox[2];
+		if (s.bbox[3] > it->bbox[3])
+			it->bbox[3] = s.bbox[3];
+	}
 }
 
 /* ------------------------------------------------------------- glass */
@@ -1508,7 +1575,23 @@ void r3d_glow_halo_reuse(int strength)
 	halo_apply(strength);
 }
 
+static void draw_one(struct r3d_item *it, int sy0, int sy1);
+
 void r3d_draw(struct r3d_item *it, int sy0, int sy1)
+{
+	int k;
+
+	draw_one(it, sy0, sy1);
+	for (k = 0; k < it->nsub && k < R3D_MAX_SUB; k++) {
+		struct r3d_item s;
+		float pv[3];
+
+		sub_item(it, k, &s, pv);
+		draw_one(&s, sy0, sy1);
+	}
+}
+
+static void draw_one(struct r3d_item *it, int sy0, int sy1)
 {
 	const struct x7_mesh *m = it->mesh;
 	/* render.py's lights, normalised once */

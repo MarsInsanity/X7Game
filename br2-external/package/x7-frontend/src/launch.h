@@ -5,9 +5,13 @@
 #ifndef X7_LAUNCH_H
 #define X7_LAUNCH_H
 
+#include "games.h"
+
 /* what the state file remembers, used once by open_system() */
 extern char remember_sys[32];
 extern char remember_game[128];
+extern char remember_key[G_ENTRY_MAX];	/* the game's entry key when that is
+					   a path, else "" */
 /* the failure message of the last game, shown after the return */
 extern char launch_msg[160];
 

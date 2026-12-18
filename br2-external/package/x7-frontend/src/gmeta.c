@@ -289,5 +289,5 @@ int gmeta_desc(int sys, int game, char *buf, size_t n)
 		if (rc != -2)
 			return rc;
 	}
-	return gamelist_desc(base, g[game].file, buf, n);
+	return gamelist_desc(base, g[game].file, g[game].klen, buf, n);
 }

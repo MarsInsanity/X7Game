@@ -52,6 +52,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/input.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -1885,19 +1886,55 @@ static void cmd_launch(const char *j, size_t n)
 			reply_err("badsystem");
 			return;
 		}
-	if (!rom[0] || rom[0] == '.') {
+	if (!rom[0] || rom[0] == '.' || rom[0] == '/') {
 		reply_err("badrom");
 		return;
 	}
 	for (i = 0; rom[i]; i++)
 		if (rom[i] < 0x20 || rom[i] == 0x7f || rom[i] == '"' ||
-		    rom[i] == '\\' || rom[i] == '/') {
+		    rom[i] == '\\') {
 			reply_err("badrom");
 			return;
 		}
 	if (strstr(rom, "..")) {
 		reply_err("badrom");
 		return;
+	}
+	/* a game in a folder that sorts games is its path below the system's
+	 * folder, "Category/Game.nes": folder names by the same rule as the
+	 * file's (no empty part, none that starts with a dot), at most the
+	 * depth the frontend lists (docs/USER-GUIDE.md), and the folder it
+	 * is in is resolved and must be inside the system's own, so a link
+	 * cannot lead out of it (the file itself may be a link, as it always
+	 * could) */
+	if (strchr(rom, '/')) {
+		char dir[512], sysd[512], rd[PATH_MAX], rs[PATH_MAX], *slash;
+		const char *c;
+		int parts = 1;
+
+		for (c = rom; *c; c++) {
+			if (*c == '/') {
+				parts++;
+				if (c[1] == '.' || c[1] == '/' || !c[1]) {
+					reply_err("badrom");
+					return;
+				}
+			}
+		}
+		if (parts > 5) {
+			reply_err("badrom");
+			return;
+		}
+		snprintf(dir, sizeof(dir), "%s/%s/%s", P.roms, system_, rom);
+		slash = strrchr(dir, '/');
+		*slash = 0;
+		snprintf(sysd, sizeof(sysd), "%s/%s", P.roms, system_);
+		if (!realpath(dir, rd) || !realpath(sysd, rs) ||
+		    strncmp(rd, rs, strlen(rs)) ||
+		    (rd[strlen(rs)] && rd[strlen(rs)] != '/')) {
+			reply_err("badrom");
+			return;
+		}
 	}
 	if (access(P.launch, X_OK) != 0) {
 		reply_err("nolauncher");

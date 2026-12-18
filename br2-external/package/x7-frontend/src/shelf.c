@@ -481,6 +481,18 @@ int shelf_pose(struct shelf_mesh *pm, const struct x7_mesh *src, float lean,
 			pm->m.bmax[k] = fmaxf(pm->m.bmax[k], pm->v[i].p[k]);
 		}
 	}
+	/* the loop above as a matrix: the lean about x, the turn about y,
+	 * then down by lo */
+	memset(&pm->pose, 0, sizeof(pm->pose));
+	pm->pose.m[0][0] = cb;
+	pm->pose.m[0][1] = -sb * sa;
+	pm->pose.m[0][2] = sb * ca;
+	pm->pose.m[1][1] = ca;
+	pm->pose.m[1][2] = sa;
+	pm->pose.m[2][0] = -sb;
+	pm->pose.m[2][1] = -cb * sa;
+	pm->pose.m[2][2] = cb * ca;
+	pm->pose.o[1] = -lo;
 	return 0;
 }
 

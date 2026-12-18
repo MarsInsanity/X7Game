@@ -10,11 +10,13 @@ Packs the 3D models into the frontend's `.x7s` files: for every
 (via `tools/models/x7model.py`, like `tools/models/scene.py`) and writes
 `<out>/<id>.x7s`. It also packs every `assets/models/settings/<id>.json`
 into `<out>/settings/<id>.x7m`, and the Game Switcher's picture frame into
-`<out>/switcher/frame.x7p` (see below). The Buildroot package runs it
+`<out>/switcher/frame.x7p`, and the folder into `<out>/folder/folder.x7f`
+(see below). The Buildroot package runs it
 while building (`x7-frontend.mk`); the files are installed to
 `/usr/share/x7game/frontend/models/`,
-`/usr/share/x7game/frontend/models/settings/` and
-`/usr/share/x7game/frontend/models/switcher/`.
+`/usr/share/x7game/frontend/models/settings/`,
+`/usr/share/x7game/frontend/models/switcher/` and
+`/usr/share/x7game/frontend/models/folder/`.
 
     python3 tools/frontend/mkmodels.py assets/models OUT_DIR
 
@@ -71,6 +73,36 @@ to it, taken from the free space; if the shares already fill the bar, all
 stretches are scaled down together. The reference `settings.py` has no such
 floor, so a comparison must apply the same rule before calling it.
 
+### The folder (`.x7f`)
+
+`assets/models/folder/folder.json` (type `folder`) is the folder the Games
+page shows for a sub-folder of games. It is packed into
+`folder/folder.x7f`, installed to
+`/usr/share/x7game/frontend/models/folder/` and read by
+`br2-external/package/x7-frontend/src/foldermodel.c`;
+`tools/models/folder.py` is the reference for what the frontend does with it.
+The format is in the `mkmodels.py` docstring: the view, the numbers of the
+json (`box`, `depth_max`, `back`, `gap`, `sink`, the accent materials' `l` and
+`s`, the slots for one, two and three games) and scene.c's mesh record, whose
+group byte says which triangles are an accent material (1.., sorted by name)
+and which belong to an `empty` group (bit 7: the papers, packed last and drawn
+only for a folder with no games). The packer refuses a model that is not RGB565
+or has glass, glow or a picture area, more than 250 triangles or 14 colours,
+an accent or `empty` name the model does not have, and slots, a box or a
+`depth_max` that cannot be drawn.
+
+The frontend draws a folder as its mesh plus up to three more meshes, the
+system's medium for each of the folder's first games (`r3d_item.sub[]`): each
+is stood up, fitted into `box`, placed and rolled by `x7f_place()`, which is
+`folder.py`'s `place()` as a transform of the medium's own points
+(`r3d_pre`); the game's box art (`.x7l`, below) is on its label, as on a
+cartridge in the carousel, and the built-in label when there is none. The
+accent's colours come from `theme_shade()` (`theme.c`): the preset's primary
+at the json's lightness. All the media and the folder tilt about the folder's
+own bottom centre. A folder beside the middle one of the carousel draws its
+front game only (`scenes.c`, `FOLDER_FULL_O`): a screen of folders with
+three games each costs about twice a screen of games, and this takes it to
+about one and a half (`tests/frontend/foldertest.c perf`).
 ### The Game Switcher's picture frame (`.x7p`)
 
 `assets/models/switcher/<id>.json` (type `stretch`) is packed into
@@ -101,7 +133,13 @@ Needs Pillow (host python3). The X7 Game scraper app (coming) writes
 these files to `X7DATA/roms/<system>/media/x7/<key>.x7l`, where `<key>`
 is the rom file name with its extension, or the sub-folder's name for a
 CD game; the frontend draws them on the cartridges as they are (at most
-one is loaded per frame).
+one is loaded per frame). A game inside a folder that only sorts games
+(USER-GUIDE.md, "Sorting games into folders") has its path below the
+system's folder as the key, so its label is
+`media/x7/<Folder>/<file>.x7l` (`media/x7/Platformers/Rayman.chd.x7l`;
+`media/x7/Platformers/Tomb Raider.x7l` for a game that is a folder); the
+key of a game at the top level is unchanged. The same files, of a
+folder's first three games, are the three pictures of its 3D folder.
 
 .x7l format (little-endian):
 

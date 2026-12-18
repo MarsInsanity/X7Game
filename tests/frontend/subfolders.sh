@@ -1,0 +1,562 @@
+#!/bin/bash
+# subfolders - game folders that sort games (docs/USER-GUIDE.md, "Folders
+# inside a system's folder"):
+#   SF1  what a folder is: ONE GAME (a CD folder, an .m3u set) or a CATEGORY
+#        that lists its games (several games, even several CD games; a game
+#        and a loose .sfc; an index and a game it does not name), nested
+#        categories, folders with no game hidden, the depth limit, sub-
+#        folders the index names;
+#   SF2  moving in the list: A opens a folder, B goes up with the cursor on
+#        the folder just left, B at the top is Home, the carousel and the
+#        list view, search, the folder's hint;
+#   SF3  a game in a category through everything a game goes through:
+#        launch (the path), the state file, Resume at the start, per-game
+#        settings, rename, delete (its own files only), its label picture;
+#   SF4  keys: the top-level games keep their keys; no two games share one;
+#   SF5  which games a folder shows: the box art of its first three games
+#        (0, 1, 2, 3 and 5 games; the games directly in it first);
+#   SF7  the folder model drawn: those games' media with their pictures
+#        standing in its pocket (carousel and list view), in the accent's
+#        colours for each of the eight accents (foldermodel.sh: the model,
+#        its packing and its placement).
+# Sourced by pages.sh, or run alone (it then builds the frontend and makes
+# its own work directory).
+SFDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [ -z "${PGDIR:-}" ] || ! type x7_work_init >/dev/null 2>&1; then
+	PGDIR=$SFDIR
+	. "$PGDIR/common.sh"
+	mkdir -p "$OUT" "$LOG" "$SHOTS_WIN"
+	SF_ALONE=1
+	[ -x "$BIN" ] || build_asan
+fi
+
+SFR=$FE/sf-root
+SFLOG=$LOG/sf
+mkdir -p "$SFLOG"
+
+# sf_tree <root> <dir...>: a psx-only tree (every run opens it with A)
+SFMODELS=$FE/sf-models
+if [ ! -d "$SFMODELS" ]; then
+	mkdir -p "$SFMODELS"
+	python3 -B "$REPO/tools/frontend/mkmodels.py" "$REPO/assets/models" \
+		"$SFMODELS" >"$SFLOG/mkmodels.log" 2>&1 ||
+		{ echo "FAIL: mkmodels"; cat "$SFLOG/mkmodels.log"; fail=1; }
+fi
+sf_tree() {
+	local R=$1
+	rm -rf "$R"
+	mkdir -p "$R/share/roms/psx/media/x7" "$R/share/system" "$R/run" \
+		 "$R/usr/share/x7game/frontend"
+	cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt" \
+	   "$R/usr/share/x7game/systems.txt"
+	cp -r "$SFMODELS" "$R/usr/share/x7game/frontend/models"
+}
+sf_put() {	# sf_put <root> <path below psx> [text]
+	mkdir -p "$(dirname "$1/share/roms/psx/$2")"
+	printf '%s' "${3:-x}" >"$1/share/roms/psx/$2"
+}
+# sf_view <log> <n>: the n-th "x7fe: view" line, without its prefix
+sf_view() {
+	grep '^x7fe: view ' "$1" | sed -n "${2}p" | sed 's/^x7fe: view //'
+}
+sf_run() {	# sf_run <tag> <root> <tokens> [ENV=VALUE...]
+	run "$@"
+}
+
+# --------------------------------------------------------------- SF1
+echo "== SF1: what a folder is (one game or a category) =="
+S=$SFR/classify
+sf_tree "$S"
+# ONE GAME: a CD folder (cue + bin), an .m3u set, a single file in a folder
+sf_put "$S" 'Solo/game.cue' 'FILE "game.bin" BINARY
+  TRACK 01 MODE2/2352
+'
+sf_put "$S" 'Solo/game.bin'
+sf_put "$S" 'M3u/Game.m3u' 'Game (Disc 1).chd
+Game (Disc 2).chd
+'
+sf_put "$S" 'M3u/Game (Disc 1).chd'
+sf_put "$S" 'M3u/Game (Disc 2).chd'
+sf_put "$S" 'One/only.chd'
+# a CD game at the top level, its track hidden
+sf_put "$S" 'Root.cue' 'FILE "Root.bin" BINARY
+'
+sf_put "$S" 'Root.bin'
+# CATEGORY: a cue game next to a loose .sfc (a game of another kind)
+sf_put "$S" 'Mix/Alpha.cue' 'FILE "Alpha.bin" BINARY
+'
+sf_put "$S" 'Mix/Alpha.bin'
+sf_put "$S" 'Mix/Beta.sfc'
+# CATEGORY: an index and a game it does not name
+sf_put "$S" 'Extra/Disc.cue' 'FILE "Disc.bin" BINARY
+'
+sf_put "$S" 'Extra/Disc.bin'
+sf_put "$S" 'Extra/Other.bin'
+# CATEGORY: three CD games, each with its own data file
+for g in One Two Three; do
+	sf_put "$S" "Three/$g.cue" "FILE \"$g.bin\" BINARY
+"
+	sf_put "$S" "Three/$g.bin"
+done
+# CATEGORY of categories; a folder with no game is hidden
+sf_put "$S" 'Nest/z.gba'
+sf_put "$S" 'Nest/Inner/x.gba'
+sf_put "$S" 'Nest/Inner/y.gba'
+sf_put "$S" 'Hidden/readme.txt'
+mkdir -p "$S/share/roms/psx/Void/Void2"
+# a sub-folder the index names is part of its game (ONE GAME)
+sf_put "$S" 'Ref/Ref.m3u' 'discs/d1.chd
+'
+sf_put "$S" 'Ref/discs/d1.chd'
+# two CD games and no .m3u: a folder of two entries (it was one game that
+# started the first sheet)
+for g in a b; do
+	sf_put "$S" "Twocue/$g.cue" "FILE \"$g.bin\" BINARY
+"
+	sf_put "$S" "Twocue/$g.bin"
+done
+# the depth limit: a folder four down still sorts its games, one five down
+# is not entered
+sf_put "$S" 'D1/D2/D3/D4/ok4a.gba'
+sf_put "$S" 'D1/D2/D3/D4/ok4b.gba'
+sf_put "$S" 'D1/D2/D3/D4/D5/deep.gba'
+# a link to a folder is never entered
+mkdir -p "$S/outside"
+printf 'x' >"$S/outside/linked.gba"
+ln -s "$S/outside" "$S/share/roms/psx/Linked"
+
+# A on Home opens psx; then each folder is opened and left again (A, B):
+# Extra, Mix, Nest > Inner, Three. The "x7fe: view" lines (main.c, the test
+# build) say what the page lists each time
+sf_run sf1 "$S" 'w200,A,w1024,sf1-top,R,A,w300,B,w300,R,A,w300,B,w300,R,A,w300,A,w300,B,w300,B,w300,R,A,w300,B,w300,q'
+SFL=$LOG/sf1.err
+SF1_TOP=$(sf_view "$SFL" 1 | sed 's/ n=[0-9]*:/:/')
+sfv() { sf_view "$SFL" "$1" | sed 's/ n=[0-9]*:/:/'; }
+ck_view() {	# ck_view <msg> <n> <expected>
+	local got
+	got=$(sfv "$2")
+	if [ "$got" = "$3" ]; then
+		echo "ok: $1"
+	else
+		echo "FAIL: $1"
+		echo "   want: $3"
+		echo "   got:  $got"
+		fail=1
+	fi
+}
+TOP='[D1/] [Extra/] [Mix/] [Nest/] [Three/] [Twocue/] [Linked] [M3u] [One] [Ref] [Root] [Solo]'
+ck_view "SF1 the top list: folders first, then the games; Hidden and Void are not there; a one-game folder, an .m3u set and a CD pair are one entry each" \
+	1 "open psx \"\" sel=0: $TOP"
+ck_view "SF1 a cue game and a stray .bin: two entries (the index and the unreferenced file)" \
+	2 'folder psx "Extra" sel=0: [Disc] [Other]'
+ck_view "SF1 B leaves the folder with the cursor on it" \
+	3 "folder psx \"\" sel=1: $TOP"
+ck_view "SF1 a cue game and a loose .sfc: two entries, the .bin hidden" \
+	4 'folder psx "Mix" sel=0: [Alpha] [Beta]'
+ck_view "SF1 B again: the cursor on Mix" 5 "folder psx \"\" sel=2: $TOP"
+ck_view "SF1 a category in a category: the folder first" \
+	6 'folder psx "Nest" sel=0: [Inner/] [z]'
+ck_view "SF1 the inner folder's games" \
+	7 'folder psx "Nest/Inner" sel=0: [x] [y]'
+ck_view "SF1 B goes up one folder, onto the one just left" \
+	8 'folder psx "Nest" sel=0: [Inner/] [z]'
+ck_view "SF1 B again: the cursor on Nest" 9 "folder psx \"\" sel=3: $TOP"
+ck_view "SF1 three CD games make three entries, their .bin files hidden" \
+	10 'folder psx "Three" sel=0: [One] [Three] [Two]'
+ck "SF1 the walk logged eleven views" \
+   test "$(grep -c '^x7fe: view' "$SFL")" -eq 11
+
+# two CD games and no .m3u: a folder of two entries
+sf_run sf1b "$S" 'w200,A,w1024,R,R,R,R,R,A,w300,q'
+ck_view_in() {	# ck_view_in <log> <msg> <n> <expected>
+	local SFL=$1
+	ck_view "$2" "$3" "$4"
+}
+ck_view_in "$LOG/sf1b.err" "SF1 two .cue games and no .m3u: a category with two entries" \
+	2 'folder psx "Twocue" sel=0: [a] [b]'
+
+# the depth limit
+sf_run sf1c "$S" 'w200,A,w1024,A,w300,A,w300,A,w300,A,w300,B,w300,B,w300,B,w300,B,w300,q'
+ck_view_in "$LOG/sf1c.err" "SF1 four folders down: a folder that sorts its games" \
+	5 'folder psx "D1/D2/D3/D4" sel=0: [ok4a] [ok4b]'
+ck "SF1 the folder five down is not entered or listed" \
+   bash -c '! grep -q deep "$0"' "$LOG/sf1c.err"
+ck_view_in "$LOG/sf1c.err" "SF1 up four times: back on D1" \
+	9 "folder psx \"\" sel=0: $TOP"
+
+# --------------------------------------------------------------- SF2
+echo "== SF2: moving in the list =="
+# the carousel: A opens Mix, B goes up (the cursor on Mix), B at the top is
+# Home. The snapshots show the breadcrumb: the top of the system has none
+sf_run sf2 "$S" 'w200,A,w1024,ssf2-top,R,R,A,w1024,ssf2-mix,B,w600,B,w1200,ssf2-home,q'
+SFL=$LOG/sf2.err
+ck_view "SF2 the carousel opens a folder" 2 'folder psx "Mix" sel=0: [Alpha] [Beta]'
+ck_view "SF2 and goes up onto it" 3 "folder psx \"\" sel=2: $TOP"
+ck "SF2 B at the top of the system leaves for Home (no view after it)" \
+   test "$(grep -c '^x7fe: view' "$SFL")" -eq 3 -a -s "$OUT/sf2-home.ppm"
+# the breadcrumb: a line of the folder's name under the tabs, drawn only in
+# a folder; its pixels (x 8..200, y 52..72) differ from the top's
+sf_region_diff() {	# sf_region_diff <a> <b> <min>: pixels that differ
+	python3 -B - "$1" "$2" "$3" <<'PY'
+import sys
+def ppm(p):
+    d = open(p, "rb").read()
+    parts = d.split(None, 4)
+    assert parts[0] == b"P6"
+    w, h = int(parts[1]), int(parts[2])
+    return w, h, d[len(d) - w * h * 3:]
+w, h, a = ppm(sys.argv[1])
+_, _, b = ppm(sys.argv[2])
+n = 0
+for y in range(52, 72):
+    for x in range(8, 200):
+        o = (y * w + x) * 3
+        if a[o:o + 3] != b[o:o + 3]:
+            n += 1
+print(n)
+sys.exit(0 if n >= int(sys.argv[3]) else 1)
+PY
+}
+ck "SF2 the carousel shows the folder's name under the tabs" \
+   sf_region_diff "$OUT/sf2-top.ppm" "$OUT/sf2-mix.ppm" 40
+
+# the list view: D moves down, A opens, B comes back on the folder
+printf 'games_view=list\n' >"$S/share/system/x7-settings.cfg"
+sf_run sf2l "$S" 'w200,A,w1024,D,D,A,w1024,ssf2l-mix,D,B,w1024,ssf2l-up,q'
+SFL=$LOG/sf2l.err
+ck_view "SF2 the list view opens Mix" 2 'folder psx "Mix" sel=0: [Alpha] [Beta]'
+ck_view "SF2 the list view goes up onto it" 3 "folder psx \"\" sel=2: $TOP"
+ck "SF2 the list view shows the folder's name too" \
+   sf_region_diff "$OUT/sf2-top.ppm" "$OUT/sf2l-mix.ppm" 40
+rm -f "$S/share/system/x7-settings.cfg"
+
+# the search finds a game in a folder and opens that folder on it
+sf_run sf2s "$S" 'w200,A,w1024,ST,w200,D,D,D,R,A,w200,ST,w300,A,w500,q'
+SFL=$LOG/sf2s.err
+ck_view "SF2 a search result in a folder opens the folder with the cursor on the game" \
+	3 'result psx "Nest" sel=1: [Inner/] [z]'
+
+# --------------------------------------------------------------- SF3
+echo "== SF3: a game in a folder, through what a game goes through =="
+G=$SFR/games
+G_TAB=$(printf '\t')
+sf_g_tree() {
+	sf_tree "$G"
+	sf_put "$G" 'Cat/Beta.sfc' 'beta in Cat'
+	sf_put "$G" 'Cat/Mario.sfc' 'mario'
+	sf_put "$G" 'Cat/Zelda.sfc' 'zelda'
+	sf_put "$G" 'Cat/Sub/Deep.sfc' 'deep'
+	sf_put "$G" 'Cat/Sub/Deeper.sfc' 'deeper'
+	sf_put "$G" 'Beta.sfc' 'beta at the top'
+	sf_put "$G" 'Top.sfc' 'top'
+	cat >"$G/share/roms/psx/gamelist.xml" <<'XML'
+<?xml version="1.0"?>
+<gameList>
+  <game><path>./Cat/Beta.sfc</path><name>Ghost</name></game>
+  <game><path>./Cat/Mario.sfc</path><name>Super M</name></game>
+  <game><path>./Beta.sfc</path><name>Keep</name></game>
+</gameList>
+XML
+	printf '%s\n' "psx${G_TAB}Cat/Beta.sfc${G_TAB}color${G_TAB}red" \
+		"psx${G_TAB}Beta.sfc${G_TAB}color${G_TAB}blue" \
+		>"$G/share/system/frontend-games.cfg"
+	for k in 'Cat/Beta.sfc' 'Beta.sfc'; do
+		mkdir -p "$(dirname "$G/share/roms/psx/media/x7/$k")"
+		python3 -B - "$G/share/roms/psx/media/x7/$k.x7l" <<'PY'
+import struct, sys
+open(sys.argv[1], "wb").write(
+    b"X7L1" + struct.pack("<HH", 8, 8) + struct.pack("<H", 0xF800) * 64)
+PY
+	done
+}
+sf_g_tree
+CAT='[Sub/] [Ghost] [Super M] [Zelda]'
+FAKE='cat "$X7FE_ROOT/run/x7-power-resume" >"$X7FE_ROOT/pr.copy"; exit 0'
+# launch the game in Cat: the path, the state file, the Resume file
+sf_run sf3a "$G" 'w200,A,w1024,A,w300,R,A,w3000,w3000,q' X7FE_FAKE_GAME="$FAKE"
+ck "SF3 launch: the whole path is handed to the emulator" \
+   grep -q "x7fe: t=[0-9]* ms: launching .*/share/roms/psx/Cat/Beta.sfc on " \
+	"$LOG/sf3a.err"
+ck "SF3 the state file names the game and its path" \
+   grep -qx 'key=Cat/Beta.sfc' "$G/share/system/frontend.state"
+ck "SF3 the state file keeps the old lines" \
+   grep -qx 'game=Beta.sfc' "$G/share/system/frontend.state"
+ck "SF3 Resume: the entry the power button saves is the path" \
+   test "$(sed -n 2p "$G/pr.copy")" = 'Cat/Beta.sfc'
+# the next start: Home on psx, A, and the game is on its folder, selected
+sf_run sf3b "$G" 'w200,A,w1024,q'
+SFL=$LOG/sf3b.err
+ck_view "SF3 the next start opens the folder the last game was in, on it" \
+	1 "open psx \"Cat\" sel=1: $CAT"
+# the game of the same name at the top level is another game
+sf_g_tree
+sf_run sf3c "$G" 'w200,A,w1024,R,A,w3000,w3000,q' X7FE_FAKE_GAME="$FAKE"
+ck "SF3 the top-level game of the same name starts its own file" \
+   grep -q "launching .*/share/roms/psx/Beta.sfc on " "$LOG/sf3c.err"
+ck "SF3 and the state file has no key for it" \
+   bash -c '! grep -q "^key=" "$0"' "$G/share/system/frontend.state"
+ck "SF3 and Resume names it by its file name" \
+   test "$(sed -n 2p "$G/pr.copy")" = 'Beta.sfc'
+sf_run sf3d "$G" 'w200,A,w1024,q'
+SFL=$LOG/sf3d.err
+ck_view "SF3 the next start on the top-level game: the top list, on it" \
+	1 'open psx "" sel=1: [Cat/] [Keep] [Top]'
+
+# the gamelist names, the settings and the pictures follow the path, not
+# the file name: delete the game in Cat (X, Delete, yes)
+sf_g_tree
+sf_run sf3e "$G" 'w200,A,w1024,A,w300,R,X,w100,D,D,D,A,w50,R,A,w800,q'
+ck "SF3 delete: the game in Cat went" test ! -e "$G/share/roms/psx/Cat/Beta.sfc"
+ck "SF3 delete: the other games of the folder stayed" \
+   test -s "$G/share/roms/psx/Cat/Mario.sfc" -a -s "$G/share/roms/psx/Cat/Zelda.sfc"
+ck "SF3 delete: the game of the same name at the top level stayed" \
+   test -s "$G/share/roms/psx/Beta.sfc"
+ck "SF3 delete: the folder stayed" test -d "$G/share/roms/psx/Cat"
+ck "SF3 delete: its settings went" \
+   bash -c '! grep -q "Cat/Beta.sfc" "$0"' "$G/share/system/frontend-games.cfg"
+ck "SF3 delete: the other game's settings stayed" \
+   grep -q "^psx${G_TAB}Beta.sfc${G_TAB}color${G_TAB}blue" \
+	"$G/share/system/frontend-games.cfg"
+ck "SF3 delete: its name left the gamelist, the others stayed" \
+   bash -c '! grep -q Ghost "$0" && grep -q "Super M" "$0" && grep -q Keep "$0"' \
+	"$G/share/roms/psx/gamelist.xml"
+ck "SF3 delete: its picture went, the other game's stayed" \
+   test ! -e "$G/share/roms/psx/media/x7/Cat/Beta.sfc.x7l" -a \
+	-s "$G/share/roms/psx/media/x7/Beta.sfc.x7l"
+
+# Child mode: a blocked game is gone from its folder, and a folder whose
+# games are all blocked is not listed
+sf_g_tree
+mkdir -p "$G/sec"
+sf_sec() {	# sf_sec <dir> [line...]
+	local dir=$1 salt=00112233445566778899aabbccddeeff hash
+	shift
+	mkdir -p "$dir"
+	hash=$(python3 -I -c 'import hashlib,sys
+print(hashlib.pbkdf2_hmac("sha256", b"0000", bytes.fromhex(sys.argv[1]), 1).hex())' "$salt")
+	printf 'version=1\npin_len=4\npin_iters=1\npin_salt=%s\npin_hash=%s\nboot_lock=0\nchild=1\n' \
+		"$salt" "$hash" >"$dir/security"
+	[ $# -gt 0 ] && printf '%s\n' "$@" >>"$dir/security"
+	chmod 600 "$dir/security"
+}
+sf_sec "$G/sec" block_game=psx/Cat/Beta.sfc
+sf_run sf3f "$G" 'w200,A,w1024,A,w300,q' X7FE_SEC_DIR="$G/sec"
+SFL=$LOG/sf3f.err
+ck_view "SF3 Child mode: the blocked game is not in its folder" \
+	2 'folder psx "Cat" sel=0: [Sub/] [Super M] [Zelda]'
+sf_sec "$G/sec" block_game=psx/Cat/Beta.sfc block_game=psx/Cat/Mario.sfc \
+	block_game=psx/Cat/Zelda.sfc block_game=psx/Cat/Sub/Deep.sfc \
+	block_game=psx/Cat/Sub/Deeper.sfc
+sf_run sf3g "$G" 'w200,A,w1024,q' X7FE_SEC_DIR="$G/sec"
+SFL=$LOG/sf3g.err
+ck_view "SF3 Child mode: a folder with every game blocked is not listed" \
+	1 'open psx "" sel=0: [Keep] [Top]'
+
+# the Game Switcher: a position saved for a game in Cat is found by its
+# path, and A starts that game (not the one of the same name at the top)
+sf_pos() {	# sf_pos <root> <folder> <entry> <saved>
+	python3 -I - "$1/share/system/positions" "$2" "$3" "$4" <<'PY'
+import struct, sys
+d, folder, entry, saved = sys.argv[1:5]
+w, h = 320, 240
+hsh = 0xcbf29ce484222325
+for b in ("main\n" + folder + "\n" + entry).encode():
+    hsh = ((hsh ^ b) * 0x100000001b3) & 0xffffffffffffffff
+key = "%016x" % hsh
+open(d + "/" + key + ".pos", "w").write(
+    "profile=main\nfolder=%s\nentry=%s\nsaved=%s\n" % (folder, entry, saved))
+px = b"".join(struct.pack("<H", ((x * 31 // (w - 1)) << 11) |
+                          ((y * 63 // (h - 1)) << 5) | 0x1F)
+               for y in range(h) for x in range(w))
+open(d + "/" + key + ".x7th", "wb").write(
+    b"X7TH" + struct.pack("<HH", w, h) + px)
+print(key)
+PY
+}
+sf_g_tree
+mkdir -p "$G/share/system/positions"
+SF_KEY=$(sf_pos "$G" psx 'Cat/Beta.sfc' 1700000000)
+sf_run sf3h "$G" 'w300,+FN,w900,-FN,w300,A,w3000,w3000,q' \
+	X7FE_NOW='2026-03-04 10:11:12' X7FE_FAKE_GAME='exit 0' \
+	X7FE_SWITCHER_TRACE=1
+ck "SF3 Switcher: the position of a game in a folder is listed" \
+   grep -qF 'x7fe: switcher open n=1' "$LOG/sf3h.err"
+ck "SF3 Switcher: A starts that game, by its path" \
+   grep -q "launching .*/share/roms/psx/Cat/Beta.sfc on " "$LOG/sf3h.err"
+ck "SF3 Switcher: the game of the same name at the top level did not start" \
+   bash -c '! grep -q "psx/Beta.sfc on " "$0"' "$LOG/sf3h.err"
+
+# --------------------------------------------------------------- SF5
+echo "== SF5: which games the folder shows =="
+# the box art of a folder's first three games: those directly in it first,
+# then the games of the folders below (listed order). Each game's picture is
+# one solid colour here, so the game it is of is told by its pixel
+P5=$SFR/preview
+sf_tree "$P5"
+sf_art() {	# sf_art <root> <key> <rgb565 hex>: the picture of a game
+	mkdir -p "$(dirname "$1/share/roms/psx/media/x7/$2")"
+	python3 -B - "$1/share/roms/psx/media/x7/$2.x7l" "$3" <<'PY'
+import struct, sys
+open(sys.argv[1], "wb").write(
+    b"X7L1" + struct.pack("<HH", 8, 8) + struct.pack("<H", int(sys.argv[2], 16)) * 64)
+PY
+}
+RED=F800; GRN=07E0; BLU=001F; YEL=FFE0; CYN=07FF
+# two games, only the first has a picture
+sf_put "$P5" 'F2/a.sfc'; sf_put "$P5" 'F2/b.sfc'; sf_art "$P5" 'F2/a.sfc' $RED
+# three games, three pictures
+for g in a b c; do sf_put "$P5" "F3/$g.sfc"; done
+sf_art "$P5" 'F3/a.sfc' $RED; sf_art "$P5" 'F3/b.sfc' $GRN
+sf_art "$P5" 'F3/c.sfc' $BLU
+# five games: the first three count, the others are never read
+for g in a b c d e; do sf_put "$P5" "F5/$g.sfc"; done
+sf_art "$P5" 'F5/a.sfc' $RED; sf_art "$P5" 'F5/b.sfc' $GRN
+sf_art "$P5" 'F5/c.sfc' $BLU; sf_art "$P5" 'F5/d.sfc' $YEL
+sf_art "$P5" 'F5/e.sfc' $CYN
+# a game of its own and a folder below it: its game first, then the folder's
+sf_put "$P5" 'Mixed/d.sfc'; sf_put "$P5" 'Mixed/Sub/s1.sfc'
+sf_put "$P5" 'Mixed/Sub/s2.sfc'
+sf_art "$P5" 'Mixed/d.sfc' $BLU; sf_art "$P5" 'Mixed/Sub/s1.sfc' $RED
+sf_art "$P5" 'Mixed/Sub/s2.sfc' $GRN
+# F2 F3 F5 Mixed: the carousel loads the pictures of the ones near the cursor
+sf_run sf5 "$P5" 'w200,A,w1024,w600,R,w600,R,w600,R,w900,q'
+SFP=$LOG/sf5.err
+sheet() {	# sheet <folder> <n> <expect>: the picture on that sheet
+	grep -q "^x7fe: folder preview \"$1\" sheet $2: $3\$" "$SFP"
+}
+ck "SF5 the list shows F2 F3 F5 Mixed" \
+   grep -q '^x7fe: view open psx "" sel=0 n=4: \[F2/\] \[F3/\] \[F5/\] \[Mixed/\]' "$SFP"
+ck "SF5 two games: the first one's picture is on sheet 1" \
+   sheet F2 1 '8x8 0xF800'
+ck "SF5 two games, the second has none: sheet 2 keeps its colour" \
+   sheet F2 2 none
+ck "SF5 two games: there is no third sheet's picture" \
+   bash -c '! grep -q "\"F2\" sheet 3" "$0"' "$SFP"
+ck "SF5 three games: their pictures on sheets 1, 2 and 3" \
+   sheet F3 1 '8x8 0xF800'
+ck "SF5 three games: sheet 2" sheet F3 2 '8x8 0x07E0'
+ck "SF5 three games: sheet 3" sheet F3 3 '8x8 0x001F'
+ck "SF5 five games: sheets 1, 2 and 3 are the first three games'" \
+   sheet F5 1 '8x8 0xF800'
+ck "SF5 five games: sheet 2" sheet F5 2 '8x8 0x07E0'
+ck "SF5 five games: sheet 3" sheet F5 3 '8x8 0x001F'
+ck "SF5 five games: the 4th and 5th game's pictures are never read" \
+   bash -c '! grep -qE "0x(FFE0|07FF)" "$0"' "$SFP"
+ck "SF5 a game and a folder below: the game's picture first" \
+   sheet Mixed 1 '8x8 0x001F'
+ck "SF5 then the folder's games, in order" \
+   sheet Mixed 2 '8x8 0xF800'
+ck "SF5 and the third" sheet Mixed 3 '8x8 0x07E0'
+ck "SF5 five games: the preview is of the first three" \
+   grep -q '^x7fe: folder preview "F5": 3 games: \[a\] \[b\] \[c\]$' "$SFP"
+ck "SF5 a game and a folder below: the preview is d, then the folder's two" \
+   grep -q '^x7fe: folder preview "Mixed": 3 games: \[d\] \[s1\] \[s2\]$' "$SFP"
+
+# --------------------------------------------------------------- SF7
+echo "== SF7: the folder's games stand in its pocket, in the accent's colours =="
+# F3 is the page's second entry: its three games' pictures are one pure
+# colour each (game 0 red, 1 green, 2 blue), so the pixels say where each
+# game's medium stands: game 1 left of game 0, game 0 left of game 2
+# (folder.json's slots for three games), in the carousel and the list view
+sf_run sf7 "$P5" 'w200,A,w1024,R,w1500,ssf7-car,q'
+printf 'games_view=list\n' >"$P5/share/system/x7-settings.cfg"
+sf_run sf7l "$P5" 'w200,A,w1024,D,w1500,ssf7-list,q'
+rm -f "$P5/share/system/x7-settings.cfg"
+cat >"$SFLOG/sf7-pix.py" <<'PY'
+import sys
+
+def load(p):
+    with open(p, "rb") as f:
+        assert f.readline().strip() == b"P6"
+        w, h = map(int, f.readline().split())
+        f.readline()
+        return w, h, f.read()
+
+def classes(p):
+    w, h, d = load(p)
+    n = {"R": [0, 0], "G": [0, 0], "B": [0, 0]}
+    for i in range(0, len(d), 3):
+        # the carousel's neighbours (F2, F5) have pictures too: only the
+        # centre of the page, where the pick stands
+        if p.endswith("car.ppm") and not 190 <= (i // 3) % w < 450:
+            continue
+        r, g, b = d[i], d[i + 1], d[i + 2]
+        c = ("R" if r >= 56 and g < 24 and b < 24 else
+             "G" if g >= 56 and r < 24 and b < 24 else
+             "B" if b >= 56 and r < 24 and g < 24 else None)
+        if c:
+            n[c][0] += 1
+            n[c][1] += (i // 3) % w
+    return {k: (v[0], v[1] / v[0] if v[0] else -1) for k, v in n.items()}
+
+ok = True
+for p in sys.argv[1:]:
+    c = classes(p)
+    print(p.split("/")[-1], {k: (v[0], round(v[1], 1)) for k, v in c.items()})
+    ok = ok and all(v[0] >= 25 for v in c.values())
+    ok = ok and c["G"][1] < c["R"][1] < c["B"][1]
+sys.exit(0 if ok else 1)
+PY
+ck "SF7 the carousel: three games' pictures on three media, game 1 left of 0 left of 2" \
+   python3 -B "$SFLOG/sf7-pix.py" "$OUT/sf7-car.ppm"
+ck "SF7 the list view: the same three media in the folder on the shelf" \
+   python3 -B "$SFLOG/sf7-pix.py" "$OUT/sf7-list.ppm"
+# the eight accents: what the frontend draws the folder's accent materials
+# in, against tools/models/folder.py
+: >"$SFLOG/sf7-accents.txt"
+for acc in purple blue teal green orange red pink graphite; do
+	printf 'accent=%s\n' "$acc" >"$P5/share/system/x7-settings.cfg"
+	sf_run "sf7a-$acc" "$P5" 'w200,A,w1024,q'
+	sed -n "s/^x7fe: ACC \(.*\)$/ACC \1/p" "$LOG/sf7a-$acc.err" |
+		head -1 >>"$SFLOG/sf7-accents.txt"
+done
+rm -f "$P5/share/system/x7-settings.cfg"
+python3 -B "$PGDIR/foldercheck.py" "$REPO" - "$SFLOG/sf7-accents.txt" \
+	>"$SFLOG/sf7-accents.out" 2>&1
+sed -n 's/^\(ok\|FAIL\): \(accent.*\|all eight.*\)$/\1: SF7 \2/p' "$SFLOG/sf7-accents.out"
+grep -q '^FAIL' "$SFLOG/sf7-accents.out" && fail=1
+
+# rename: a game in Cat gets its new name in the gamelist under its path
+# (X, Rename, the keyboard: A types "1", START saves); the game of the same
+# name at the top level keeps its own
+sf_g_tree
+sf_run sf3r "$G" 'w200,A,w1024,A,w300,R,X,w100,D,A,w300,A,w100,ST,w500,q'
+ck "SF3 rename: the gamelist names the game in Cat (under its path)" \
+   grep -q '<path>./Cat/Beta.sfc</path><name>Ghost1</name>' \
+	"$G/share/roms/psx/gamelist.xml"
+ck "SF3 rename: the game of the same name at the top level kept its name" \
+   grep -q '<path>./Beta.sfc</path><name>Keep</name>' \
+	"$G/share/roms/psx/gamelist.xml"
+
+# --------------------------------------------------------------- SF6
+echo "== SF6: the limits =="
+L6=$SFR/limits
+sf_tree "$L6"
+# 8200 games two folders down: the cap on games in folders (8192) leaves 8
+sf_put "$L6" 'Cat/top.sfc'
+mkdir -p "$L6/share/roms/psx/Cat/Sub"
+for i in $(seq 1 8200); do : >"$L6/share/roms/psx/Cat/Sub/g$i.sfc"; done
+# a key that does not fit 255 bytes: skipped and counted, its neighbours stay
+LN=$(printf 'n%.0s' $(seq 1 110))
+sf_put "$L6" "Cat/$LN/$LN/long.sfc"
+sf_put "$L6" "Cat/$LN/$LN/other.sfc"
+sf_put "$L6" 'Cat/short.sfc'
+sf_run sf6 "$L6" 'w200,A,w800,q'
+ck "SF6 the 8 games over the cap and the 2 whose key is over 255 bytes are counted at boot" \
+   grep -qx 'x7fe: games: 10 entries skipped: names too long, or too many in folders' \
+	"$LOG/sf6.err"
+ck "SF6 the system lists 8192 games in folders and the 2 short ones beside them" \
+   grep -q ' psx=8194' "$LOG/sf6.err"
+# --------------------------------------------------------------- SF4
+echo "== SF4: keys =="
+# the game at the top level keeps the key it had (its file name), a game in
+# Cat has its path: the same file name at two depths gives two keys
+ck "SF4 a top-level game's setting line is its file name" \
+   grep -q "^psx${G_TAB}Beta.sfc${G_TAB}" "$G/share/system/frontend-games.cfg"
+ck "SF4 the same file name in Cat is another game (its own line)" \
+   grep -q "^psx${G_TAB}Cat/Beta.sfc${G_TAB}" "$G/share/system/frontend-games.cfg"
+
+if [ -n "${SF_ALONE:-}" ]; then
+	[ "$fail" = 0 ] && echo "== result: PASS ==" || echo "== result: FAIL =="
+	exit "$fail"
+fi

@@ -579,6 +579,32 @@ static const char *sg_key_at(int i)
 	return i >= 0 && i < sg.ng && sg.key && sg.key[i] ? sg.key[i] : "";
 }
 
+/* what a game row says: its name; a game in a folder that sorts games
+ * is told from another of the same name by its folders ("Cat / Sub / Name") */
+static void sg_label(char *dst, size_t n, int i)
+{
+	const char *key = sg_key_at(i), *slash = strrchr(key, '/');
+	size_t o = 0;
+
+	dst[0] = 0;
+	for (; slash && key < slash && o + 4 < n; key++) {
+		if (*key == '/') {
+			dst[o++] = ' ';
+			dst[o++] = '/';
+			dst[o++] = ' ';
+		} else {
+			dst[o++] = *key;
+		}
+	}
+	if (o) {
+		dst[o++] = ' ';
+		dst[o++] = '/';
+		dst[o++] = ' ';
+	}
+	dst[o] = 0;
+	snprintf(dst + o, n - o, "%s", sg.g[i].name);
+}
+
 static void sg_free(void)
 {
 	int i;
@@ -773,11 +799,12 @@ static void sg_draw(struct page *p)
 		lk_row_back_g(SR, SG_X0, SG_X1, y, picked);
 		if (i < sg.ng) {
 			int on = sec_game_rule(sg.folder, sg_key_at(i));
+			char lab[G_KEY_MAX + 64];
 
 			draw_switch(SG_X1 - SR->inset - 44, y + SR->row_h / 2,
 				    on, picked);
-			gfx_text_fit(buf, sizeof(buf), 16, tw - 44 - 12,
-				     sg.g[i].name);
+			sg_label(lab, sizeof(lab), i);
+			gfx_text_fit(buf, sizeof(buf), 16, tw - 44 - 12, lab);
 			rtl_text_start(SG_X0 + SR->inset, y + SR->mid_y, 16,
 				       picked ? C_ACCENT : C_INK, buf);
 		} else {
@@ -837,8 +864,7 @@ static int sg_key(struct page *p, int k)
 			snprintf(rm.key, sizeof(rm.key), "%s", sg.folder);
 			snprintf(rm.entry, sizeof(rm.entry), "%s",
 				 sg_key_at(sg.sel));
-			snprintf(rm.name, sizeof(rm.name), "%s",
-				 sg.g[sg.sel].name);
+			sg_label(rm.name, sizeof(rm.name), sg.sel);
 		} else {
 			int j = sg.sel - sg.ng;
 			const char *e = sg_stale_item(sg.sel);

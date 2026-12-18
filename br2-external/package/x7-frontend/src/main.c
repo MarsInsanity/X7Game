@@ -174,6 +174,24 @@ int clock_reset;		/* a game or a repair took time: the
 const struct ggame *cur_games;
 int cur_ngames;
 
+#ifdef X7_HEADLESS
+/* the test build says what the Game page lists: its folder and entries (a
+ * folder's name ends in a slash) */
+void view_dump(const char *why)
+{
+	const struct gsystem *s = games_get(cur_sys);
+	int k;
+
+	fprintf(stderr, "x7fe: view %s %s \"%s\" sel=%d n=%d:", why,
+		s ? s->folder : "-", games_dir_path(cur_sys), sel_game,
+		cur_ngames);
+	for (k = 0; k < cur_ngames && cur_games; k++)
+		fprintf(stderr, " [%s%s]", cur_games[k].name,
+			cur_games[k].dir ? "/" : "");
+	fprintf(stderr, "\n");
+}
+#endif
+
 void open_system(int i)
 {
 	const struct gsystem *s = games_get(i);
@@ -200,6 +218,9 @@ void open_system(int i)
 		script_snapshot("loading-game");
 #endif
 	}
+	/* a system opens at its top level (folders that sort games are
+	 * opened from there) */
+	games_dir_top(i);
 	cur_games = games_list(i, &cur_ngames);
 	/* the card may have been changed while the game ran: try the
 	 * labels of the missing files again */
@@ -210,22 +231,84 @@ void open_system(int i)
 	 * same system is opened */
 	if (remember_sys[0] && s && !strcmp(s->folder, remember_sys) &&
 	    remember_game[0]) {
-		for (k = 0; k < cur_ngames; k++) {
-			const char *base = strrchr(cur_games[k].file, '/');
-
-			base = base ? base + 1 : cur_games[k].file;
-			if (!strcmp(base, remember_game)) {
+		if (remember_key[0]) {
+			/* a game in a folder: that folder is opened */
+			k = games_find(i, remember_key);
+			if (k >= 0) {
+				cur_games = games_list(i, &cur_ngames);
 				sel_game = k;
-				break;
+			}
+		} else {
+			for (k = 0; k < cur_ngames; k++) {
+				const char *base = strrchr(cur_games[k].file,
+							   '/');
+
+				base = base ? base + 1 : cur_games[k].file;
+				if (!cur_games[k].dir &&
+				    !strcmp(base, remember_game)) {
+					sel_game = k;
+					break;
+				}
 			}
 		}
 		gscroll = gscroll_target = (float)sel_game;
 	}
-	remember_sys[0] = remember_game[0] = 0;	/* used once */
+	remember_sys[0] = remember_game[0] = remember_key[0] = 0;	/* used once */
 	letter_badge = 0;
+#ifdef X7_HEADLESS
+	view_dump("open");
+#endif
 	state = ST_TO_GAME;
 	trans_t = 0;
 	float_a = 0;
+}
+
+/* the Game page's list is another folder's now (one was opened or left:
+ * games.c's view): the page reads it again and starts on place <sel> */
+void list_folder_changed(int sel)
+{
+	cur_games = games_list(cur_sys, &cur_ngames);
+	if (sel >= cur_ngames)
+		sel = cur_ngames - 1;
+	if (sel < 0)
+		sel = 0;
+	sel_game = sel;
+	gscroll = gscroll_target = (float)sel_game;
+	letter_badge = 0;
+	games_label_forget(cur_sys);
+	/* a list view's shelf stands for the old list's pick (a cartridge or
+	 * a folder) */
+	views_release();
+	ui_seq++;
+	force_next_full = 1;
+#ifdef X7_HEADLESS
+	view_dump("folder");
+#endif
+}
+
+void list_resync(void)
+{
+	int n = 0;
+	const struct ggame *l;
+
+	if (!cur_games || !games_get(cur_sys))
+		return;
+	l = games_list(cur_sys, &n);
+	if (l == cur_games && n == cur_ngames)
+		return;
+	cur_games = l;
+	cur_ngames = n;
+	if (sel_game >= n)
+		sel_game = n - 1;
+	if (sel_game < 0)
+		sel_game = 0;
+	gscroll = gscroll_target = (float)sel_game;
+	letter_badge = 0;
+	views_release();
+	ui_seq++;
+#ifdef X7_HEADLESS
+	view_dump("resync");
+#endif
 }
 
 /* read X7DATA: the systems and their game counts, the frontend's own
@@ -513,11 +596,24 @@ static void handle_key(int k)
 		} else if (k == K_START && cur_ngames > 0) {
 			open_search_page(0, cur_sys, 0);
 		} else if (k == K_B) {
-			state = ST_TO_HOME;
-			trans_t = 0;
-			float_a = 0;
+			/* in a folder that sorts games: up one, on the folder
+			 * just left; at the top level: Home */
+			int up = games_dir_up(cur_sys);
+
+			if (up >= 0) {
+				list_folder_changed(up);
+			} else {
+				state = ST_TO_HOME;
+				trans_t = 0;
+				float_a = 0;
+			}
 		} else if (k == K_A) {
-			start_game();
+			if (games_is_dir(cur_sys, sel_game)) {
+				if (!games_dir_open(cur_sys, sel_game))
+					list_folder_changed(0);
+			} else {
+				start_game();
+			}
 		} else if (k == K_SELECT) {
 			child_leave();
 		}

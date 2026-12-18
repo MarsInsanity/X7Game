@@ -12,6 +12,7 @@
 
 #include "app.h"
 #include "colors.h"
+#include "foldermodel.h"
 #include "games.h"
 #include "handheld.h"
 #include "launch.h"
@@ -21,6 +22,7 @@
 #include "scene.h"
 #include "scenes.h"
 #include "sfx.h"
+#include "theme.h"
 #include "views.h"
 
 /* ---------------------------------------------------------- easing etc. */
@@ -346,6 +348,103 @@ static int near_games(int *i0, int *i1)
 	return *i0 <= *i1;
 }
 
+/* a carousel item nearer the middle than this draws all its games */
+#define FOLDER_FULL_O	0.5f
+
+/* The folder model, recoloured for the accent in use (the materials
+ * folder.json lists become the accent's hue at its lightness; the mesh is
+ * the model's own, shared by every folder drawn). NULL: no folder model. */
+struct x7_folder *scenes_folder(void)
+{
+	struct x7_folder *f = games_folder();
+	int a = theme_accent();
+
+	if (f && f->color_key != a) {
+		uint16_t col[X7F_MAX_ACCENT];
+		int i;
+
+		for (i = 0; i < f->naccent; i++)
+			col[i] = theme_shade(a, f->accent[i].l, f->accent[i].s);
+		x7f_colors(f, col, a);
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: ACC %s", theme_accent_id(a));
+		for (i = 0; i < f->naccent; i++)
+			fprintf(stderr, " %04X", col[i]);
+		fprintf(stderr, "\n");
+#endif
+	}
+	return f;
+}
+
+/* The camera of the folder model, like the Game carousel's for a medium
+ * (the folder.json's view), fitted to the folder alone: it does not move
+ * with the games in its pocket. */
+static const struct r3d_cam *folder_cam(const struct x7_folder *f)
+{
+	static struct r3d_cam cam;
+	static int ok;
+
+	if (!ok) {
+		int n = gather_mesh(&f->mesh, NULL, fit_pts,
+				    (int)(sizeof(fit_pts) / sizeof(fit_pts[0])));
+
+		r3d_fit(&cam, f->view_yaw, f->view_pitch, fit_pts, n, 133, 99);
+		ok = 1;
+	}
+	return &cam;
+}
+
+/* The games in the pocket of the folder entry g of system sys: up to
+ * three of the system's media models, each with the game's box art on its
+ * label (the built-in sunset where it has none), put in their places
+ * (tools/models/folder.py). base: the transform the page poses the folder
+ * with, or NULL. Only the first show are drawn (they stand where they do for
+ * all of them): a side item of the carousel draws one, the whole costs a
+ * medium three times over (a screen of folders against one of games). Returns
+ * how many (0 with none, or when the system has no
+ * media model: the folder then shows its papers). */
+int scenes_folder_subs(struct r3d_item *it, int sys, int g,
+		       const struct r3d_pre *base, int show)
+{
+	const struct x7_folder *f = scenes_folder();
+	struct x7_system *s = sys_model(sys);
+	const struct x7_mesh *media[X7F_MAX_GAMES];
+	struct r3d_pre pre[X7F_MAX_GAMES];
+	struct gpreview pv;
+	int k, n;
+
+	it->nsub = 0;
+	if (!f)
+		return 0;
+	games_folder_preview(sys, g, &pv);
+	n = pv.n;
+	if (n > X7F_MAX_GAMES)
+		n = X7F_MAX_GAMES;
+	if (!s || s->media.nverts <= 0 || n < 1)
+		return 0;
+	for (k = 0; k < n; k++)
+		media[k] = &s->media;
+	if (x7f_place(f, media, n, pre))
+		return 0;
+	for (k = 0; k < n && k < show; k++) {
+		struct r3d_sub *sub = &it->sub[k];
+
+		sub->mesh = media[k];
+		sub->tex = pv.px[k];
+		sub->tw = pv.w[k];
+		sub->th = pv.h[k];
+		if (!sub->tex)
+			sub->tex = r3d_default_label(&sub->tw, &sub->th);
+		if (base)
+			x7f_compose(base, &pre[k], &sub->pre);
+		else
+			sub->pre = pre[k];
+	}
+	/* the first show of them are drawn (the placement is for all n) */
+	it->nsub = n < show ? n : show;
+	return it->nsub;
+}
+
 /* the cartridge of game i of the Game carousel, at offset o from the
  * scroll: its slot, the system's media, the game's colour and its label
  * (the built-in sunset until it is cached). The caller moves it, floats
@@ -354,8 +453,24 @@ static void media_item(struct r3d_item *it, struct x7_system *s, int i,
 		       float o)
 {
 	float x, y, scale;
+	struct x7_folder *fm = games_is_dir(cur_sys, i) ?
+			       scenes_folder() : NULL;
 
 	item_init(it);
+	if (fm) {
+		/* a folder takes the place of the cartridge, its games
+		 * standing in its pocket */
+		it->cam = folder_cam(fm);
+		game_slot(o, &x, &y, &scale);
+		it->x = x;
+		it->y = y;
+		it->scale = scale;
+		/* the folder in the middle shows all its games, those beside it
+		 * the front one (the screen of folders: foldertest.c perf) */
+		it->mesh = x7f_mesh(fm, scenes_folder_subs(it, cur_sys, i, NULL,
+				    fabsf(o) < FOLDER_FULL_O ? 3 : 1));
+		return;
+	}
 	it->mesh = &s->media;
 	it->cam = game_cam(cur_sys);
 	game_slot(o, &x, &y, &scale);

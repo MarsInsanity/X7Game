@@ -97,11 +97,95 @@ its folder holds at least one game.
 
 - **Zipped games work** (`.zip`). You don't need to unzip them.
 - A game made of several files (for example a CD game's `.cue` and `.bin`
-  tracks) goes in **its own sub-folder**. Each sub-folder counts as one
-  game; don't sort several games into one sub-folder.
+  tracks) goes in **its own sub-folder**. A sub-folder with a single game
+  in it counts as that one game.
+- You can sort games into sub-folders of your own (by genre, year, ...):
+  a sub-folder with **several games** in it shows on the Games page as a
+  folder you open with **A** and leave with **B** (see
+  [Sorting games into folders](#sorting-games-into-folders) below).
+- A CD game of several discs needs an **`.m3u`** file listing its discs, one
+  file name per line, next to them:
+
+  ```
+  Final Fantasy VII/
+    Final Fantasy VII.m3u
+    Final Fantasy VII (Disc 1).chd
+    Final Fantasy VII (Disc 2).chd
+    Final Fantasy VII (Disc 3).chd
+  ```
+
+  where `Final Fantasy VII.m3u` holds the three disc names:
+
+  ```
+  Final Fantasy VII (Disc 1).chd
+  Final Fantasy VII (Disc 2).chd
+  Final Fantasy VII (Disc 3).chd
+  ```
+
+  Without the `.m3u`, each disc shows as a game of its own.
 - Names are shown without their tags: `Tetris (USA) [!].gb` shows as
   "Tetris". **X** on a game shows its file name and size.
 - PlayStation games can be `.cue`/`.bin`, `.chd`, `.pbp` or `.iso`.
+
+### Sorting games into folders
+
+Any folder inside a system's folder is judged by what it holds:
+
+- **One game**: a folder with a single game. Its `.cue` (with the `.bin`
+  tracks it names), or its `.m3u` (with the discs it names), or its one
+  game file; plus anything the game's sheet or `.m3u` points at in a
+  sub-folder, and files that are not games (artwork, notes). The folder
+  shows as that one game, as it always did.
+- **A category**: a folder with **several games**, or a game and a
+  sub-folder that has games in it. It shows on the Games page as a folder
+  (a folder in the colours of your accent, with the first three games
+  standing in it, their box art on their cartridges or discs, and "N Games").
+  **A**
+  opens it, **B** goes up one folder with the cursor on the folder you just
+  left; at the top **B** goes Home as before. The page's top left says
+  where you are (`Platformers / 2D`). Folders can nest, up to **four deep**;
+  empty folders, and folders with only files that are not games, are
+  hidden. Folders are listed first, then the games, each by name.
+- In a category, a game made of several files is **one entry**: its `.cue`,
+  `.m3u` or `.gdi`, and the files it names (`.bin` tracks, `.chd` discs)
+  are hidden. A file the sheet does not name is a game of its own.
+
+Example:
+
+```
+X7DATA/roms/psx/
+  Crash Bandicoot.chd                 a game on its own
+  Spyro/                              ONE GAME: a .cue and its .bin tracks
+    Spyro.cue  Spyro.bin
+  Platformers/                        A CATEGORY: three games
+    Rayman.chd
+    Tomb Raider/                      one game (cue + bins), shown in the category
+      Tomb Raider.cue  Track 01.bin  Track 02.bin
+    Classics/                         a category in the category
+      Pitfall.chd   Montezuma.chd
+```
+
+On the Games page: `Platformers/`, then `Crash Bandicoot` and `Spyro`.
+Opening `Platformers` lists `Classics/`, then `Rayman` and `Tomb Raider`.
+
+Everything works for a game in a category as for any other: its saves,
+Resume, the Game Switcher, search, per-game settings, artwork, Child mode,
+rename and delete. Two things to know:
+
+- **Several games in one folder with CD sheets and no `.m3u`**: a folder
+  with two `.cue` files and no `.m3u` was one game (it started the first
+  sheet, and Delete took that one). It is now a category with two
+  entries. Multi-disc games should have an `.m3u` (above).
+- **Saves of games with the same name**: RetroArch files a game's saves
+  under the name of the folder the file is in. Two games with the same
+  folder name and file name (`A/Game/Zelda.nes` and `B/Game/Zelda.nes`)
+  share their save files. Keep file names different.
+- **Storage**: the Storage page counts a category as one entry (the total
+  of its games) and offers no delete for it; open it from the Games page
+  to delete a game.
+
+Artwork for a game in a category goes in `media/x7/` under the same path:
+`roms/psx/media/x7/Platformers/Rayman.chd.x7l`.
 
 ### The other X7DATA folders
 
@@ -697,7 +781,9 @@ game, or when X7DATA is not ready. Copy games into the folders from
 - Check the game is in the right folder (table in section 2), that the
   file format is supported, and — for the systems that need one — that the
   BIOS file is in `X7DATA/bios/`.
-- Zipped games work; a multi-file game must be alone in its sub-folder.
+- Zipped games work; a multi-file game goes in its own sub-folder (a
+  multi-disc one with an `.m3u`, see "How to copy games"). Several games in
+  one sub-folder show as a folder on the Games page, not as one game.
 - Emulation is new on this console: if a game misbehaves, please report it
   (with a photo of the screen and, if the console got that far,
   `x7game/logs/boot.log` from the card).

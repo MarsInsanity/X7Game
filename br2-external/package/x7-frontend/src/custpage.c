@@ -225,7 +225,7 @@ void custpage_hidden_changed(void)
 	const struct gsystem *s;
 	/* the picked game, kept by value: its list goes below */
 	static struct ggame was;
-	char self[32] = "", curf[32] = "";
+	char self[32] = "", curf[32] = "", curdir[G_KEY_MAX + 1] = "";
 	int i, old_sel = sel_sys, had = 0;
 
 	if (cur_games && sel_game >= 0 && sel_game < cur_ngames) {
@@ -236,8 +236,12 @@ void custpage_hidden_changed(void)
 	if (s)
 		snprintf(self, sizeof(self), "%s", s->folder);
 	s = games_get(cur_sys);
-	if (s)
+	if (s) {
 		snprintf(curf, sizeof(curf), "%s", s->folder);
+		/* the folder the page has open (games_init() starts every
+		 * system at its top again) */
+		snprintf(curdir, sizeof(curdir), "%s", games_dir_path(cur_sys));
+	}
 	/* every list goes and every system is counted again, as at start
 	 * (the systems keep their places: systems.txt has not changed) */
 	games_lists_free(-1);
@@ -258,6 +262,7 @@ void custpage_hidden_changed(void)
 	i = shown_index(curf);
 	if (nav_games_state_get() == ST_GAME && i >= 0) {
 		cur_sys = i;
+		games_dir_goto(i, curdir);
 		cur_games = games_list(i, &cur_ngames);
 	}
 	if (nav_games_state_get() != ST_HOME && cur_ngames <= 0) {

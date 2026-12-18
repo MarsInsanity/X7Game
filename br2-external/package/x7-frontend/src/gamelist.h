@@ -22,8 +22,10 @@ void apply_gamelist(const char *base, struct ggame *g, int ng);
 /* the <desc> of the gamelist element that names the game whose startable
  * file is <file> (an absolute path under <base>), read on demand by
  * gmeta_desc(): decoded and CRLF-normalised into buf, 0 ok, -1 no desc
- * or no readable gamelist */
-int gamelist_desc(const char *base, const char *file, char *buf, size_t n);
+ * or no readable gamelist. klen: the game's entry key length (ggame.klen),
+ * 0 for the first path component */
+int gamelist_desc(const char *base, const char *file, size_t klen, char *buf,
+		  size_t n);
 /* the same from the place apply_gamelist() recorded (gmeta's desc_off,
  * desc_len, gl_size): only that part of the file is read. -2 when the
  * file is not the one the place came from (then gamelist_desc()). */

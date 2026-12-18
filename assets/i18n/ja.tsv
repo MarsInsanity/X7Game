@@ -692,9 +692,6 @@ The two PINs did not match	2つのPINが合いませんでした
 This arcade game needs another emulator; see last-game.log.	このアーケードゲームには別のエミュレーターが必要です。last-game.log を見てください。
 Try again in %d:%02d	リトライまで %d:%02d
 tries left: %d	残り回数：%d
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s"：ゲームファイルそのもの、CDトラック、画像が X7DATA から削除されます。%d 個のセーブまたはステートセーブ（%s）も削除されます。フォルダーの残りと、その中の他のゲームは残ります。子供モードのセーブも残ります。元に戻せません。
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s"：ゲームファイルそのもの、CDトラック、画像が X7DATA から削除されます。フォルダーの残りと、その中の他のゲームとその画像は残ります。セーブとステートセーブは残ります。子供モードのセーブも残ります。
-Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	ゲームファイルそのもの、CDトラック、画像だけが X7DATA から削除されます。フォルダーと他のゲームは残ります。
 The folder "%s" and everything in it are removed from X7DATA.	フォルダー「%s」とその中身すべてが X7DATA から削除されます。
 Too many games to list in %s	%sのゲームが増えすぎてリスト表示できません
 Could not save (quick save)	保存できませんでした（クイックセーブ）

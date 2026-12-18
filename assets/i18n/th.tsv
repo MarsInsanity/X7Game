@@ -12,8 +12,6 @@
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": ไฟล์เกม รูปภาพ และเซฟหรือเซฟสเตต %d รายการ (%s) ถูกลบออกจาก X7DATA. เซฟของโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": โฟลเดอร์ของเกมพร้อมแผ่นดิสก์ทั้งหมด รูปภาพ และเซฟหรือเซฟสเตต %d รายการ (%s) ถูกลบออกจาก X7DATA. เซฟของโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": โฟลเดอร์ของเกมพร้อมแผ่นดิสก์และไฟล์ทั้งหมด และรูปภาพ จะถูกลบออกจาก X7DATA. เซฟและเซฟสเตตยังอยู่ รวมถึงของโหมดเด็ก.
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s": ไฟล์ของเกม แทร็ก CD และรูปภาพถูกลบออกจาก X7DATA พร้อมเซฟหรือเซฟสเตต %d รายการ (%s). โฟลเดอร์ที่เหลือพร้อมเกมอื่นยังอยู่. เซฟของโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s": ไฟล์ของเกม แทร็ก CD และรูปภาพจะถูกลบออกจาก X7DATA. โฟลเดอร์ที่เหลือพร้อมเกมอื่นและรูปภาพยังอยู่. เซฟและเซฟสเตตยังอยู่ รวมถึงของโหมดเด็ก.
 %d files	%d ไฟล์
 %d Games	%d เกม
 %d games	%d เกม
@@ -433,7 +431,6 @@ OK	OK
 Ok! Fine!	โอเค! ได้เลย!
 On	เปิด
 On battery	ใช้แบตเตอรี่
-Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	ลบเฉพาะไฟล์เกม แทร็ก CD และรูปภาพออกจาก X7DATA โฟลเดอร์และเกมอื่นยังอยู่.
 Only time in games and apps counts	นับเฉพาะเวลาในเกมและแอป
 Only what is allowed	เฉพาะสิ่งที่อนุญาต
 OPEN	เปิด

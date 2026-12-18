@@ -203,6 +203,36 @@ static void port_art_drop(void)
 	pa_pic = NULL;
 }
 
+/* a folder's label: a folder in yellows on a pale card, drawn here (there
+ * is no file for it); always works, or the memory is short */
+static int dir_art_load(int si, int g)
+{
+	enum { W = 96, H = 64 };
+	const uint16_t bg = 0xEF7E, tab = 0xE546, body = 0xF649, front = 0xFEED;
+	uint16_t *px = malloc((size_t)W * H * sizeof(*px));
+	int x, y;
+
+	if (!px)
+		return 0;	/* no memory: tried again */
+	for (y = 0; y < H; y++)
+		for (x = 0; x < W; x++) {
+			uint16_t c = bg;
+
+			if (x >= 10 && x < 46 && y >= 8 && y < 18)
+				c = tab;	/* the folder's tab */
+			if (x >= 10 && x < 86 && y >= 14 && y < 54)
+				c = y < 24 ? tab : body;
+			if (x >= 10 && x < 86 && y >= 24 && y < 54 &&
+			    (y == 24 || x == 10 || x == 85 || y == 53))
+				c = body;
+			if (x >= 12 && x < 84 && y >= 26 && y < 52)
+				c = front;
+			px[y * W + x] = c;
+		}
+	label_put(si, g, px, W, H);
+	return 1;
+}
+
 int games_label_state(int i, int g)
 {
 	int j, si;
@@ -214,6 +244,10 @@ int games_label_state(int i, int g)
 		return 2;	/* no such game: nothing to load */
 	if (lists[si][g].label_missing)
 		return 2;	/* missing or bad: not tried again */
+	/* a folder with the folder model shows its games' pictures
+	 * (games_folder_preview()), no label of its own */
+	if (lists[si][g].dir && games_folder())
+		return 2;
 	for (j = 0; j < LABELS; j++)
 		if (lslot[j].live && lslot[j].sys == si &&
 		    lslot[j].game == g)
@@ -241,16 +275,57 @@ const uint16_t *games_label(int i, int g, int *w, int *h)
 	return NULL;
 }
 
-int games_label_load(int i, int g)
+/* one .x7l: 0 read (px is malloc'd, w x h), 1 missing or bad, 2 no
+ * memory. The header is "X7L1", the width and the height (u16 LE, 1..256),
+ * then the pixels; the file must hold exactly header + pixels */
+static int x7l_read(const char *full, uint16_t **pxp, int *wp, int *hp)
 {
-	char base[600], key[512], path[1200], full[1200];
-	const struct gsystem *s;
-	struct ggame *gg;
 	uint8_t head[8];
 	uint16_t *px;
-	int w, h, st, si;
+	int w, h;
 	long size;
-	FILE *f;
+	FILE *f = fopen(full, "re");
+
+	if (!f)
+		return 1;
+	if (fread(head, 1, sizeof(head), f) != sizeof(head) ||
+	    memcmp(head, "X7L1", 4)) {
+		fclose(f);
+		return 1;
+	}
+	w = head[4] | head[5] << 8;
+	h = head[6] | head[7] << 8;
+	if (w < 1 || w > 256 || h < 1 || h > 256 ||
+	    fseek(f, 0, SEEK_END) || (size = ftell(f)) !=
+	    (long)sizeof(head) + (long)w * h * 2) {
+		fclose(f);
+		return 1;
+	}
+	px = malloc((size_t)w * h * 2);
+	if (!px) {
+		fclose(f);
+		return 2;
+	}
+	if (fseek(f, (long)sizeof(head), SEEK_SET) ||
+	    fread(px, 2, (size_t)w * h, f) != (size_t)w * h) {
+		free(px);
+		fclose(f);
+		return 1;
+	}
+	fclose(f);
+	*pxp = px;
+	*wp = w;
+	*hp = h;
+	return 0;
+}
+
+int games_label_load(int i, int g)
+{
+	char key[512], path[1200], full[1200];
+	const struct gsystem *s;
+	struct ggame *gg;
+	uint16_t *px;
+	int w, h, st, si;
 
 	st = games_label_state(i, g);
 	if (st == 1) {		/* cached: just newer */
@@ -264,71 +339,192 @@ int games_label_load(int i, int g)
 	gg = &lists[si][g];
 	if (gg->port)
 		return port_art_load(i, si, g, gg);
+	/* a folder has no picture on the card: it is drawn */
+	if (gg->dir)
+		return dir_art_load(si, g);
 
 	/* the key is the game's entry name in the system folder: the rom
-	 * file name with its extension, or the sub-folder's name */
-	{
-		char tmp[600];
-
-		snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
-		path_of(base, sizeof(base), tmp);
-	}
-	if (strncmp(gg->file, base, strlen(base)) ||
-	    gg->file[strlen(base)] != '/') {
+	 * file name with its extension, or the sub-folder's name; for a game
+	 * in a folder that only sorts games, the path of either
+	 * (media/x7/<Folder>/<file>.x7l) */
+	if (games_entry(i, g, key, sizeof(key))) {
 		gg->label_missing = 1;
 		return 0;
-	}
-	{
-		const char *rel = gg->file + strlen(base) + 1;
-		const char *slash = strchr(rel, '/');
-
-		if (slash)
-			snprintf(key, sizeof(key), "%.*s",
-				 (int)(slash - rel), rel);
-		else
-			snprintf(key, sizeof(key), "%s", rel);
 	}
 	snprintf(path, sizeof(path), "%s/%s/media/x7/%s.x7l", ROMS,
 		 s->folder, key);
 	path_of(full, sizeof(full), path);
 
-	f = fopen(full, "re");
-	if (!f)
-		goto missing;
-	/* the header: "X7L1", the width and the height (u16 LE, 1..256),
-	 * then the pixels; the file must hold exactly header + pixels */
-	if (fread(head, 1, sizeof(head), f) != sizeof(head) ||
-	    memcmp(head, "X7L1", 4)) {
-		fclose(f);
-		goto missing;
-	}
-	w = head[4] | head[5] << 8;
-	h = head[6] | head[7] << 8;
-	if (w < 1 || w > 256 || h < 1 || h > 256 ||
-	    fseek(f, 0, SEEK_END) || (size = ftell(f)) !=
-	    (long)sizeof(head) + (long)w * h * 2) {
-		fclose(f);
-		goto missing;
-	}
-	px = malloc((size_t)w * h * 2);
-	if (!px) {
-		fclose(f);
+	switch (x7l_read(full, &px, &w, &h)) {
+	case 0:
+		break;
+	case 2:
 		return 0;	/* no memory: try again later */
+	default:
+		gg->label_missing = 1;	/* not tried again until opened again */
+		return 0;
 	}
-	if (fseek(f, (long)sizeof(head), SEEK_SET) ||
-	    fread(px, 2, (size_t)w * h, f) != (size_t)w * h) {
-		free(px);
-		fclose(f);
-		goto missing;
-	}
-	fclose(f);
-
 	label_put(si, g, px, w, h);
 	return 1;
+}
 
-missing:
-	gg->label_missing = 1;	/* not tried again until opened again */
-	return 0;
+/* ------------------------------------------- a folder's three pictures */
+
+/* The folder model shows the box art of the folder's first three games
+ * (games.h): the pictures are read here, apart from the label slots (those
+ * are keyed by a game's place in the open folder's list; these games are in
+ * the folder below it). FP_SLOTS folders are kept, three pictures each
+ * (the labels the card holds: at most 256 x 256, mostly a good deal less),
+ * the least recently drawn goes first. A picture is read the first time it
+ * is asked for, one a call, so a held button never waits for three. */
+#define FP_SLOTS	4
+static struct fpslot {
+	int live, si;
+	char dir[512];		/* the folder entry's file: the key */
+	int n;			/* games it has (0..3) */
+	char path[3][1200];	/* each one's .x7l */
+	uint16_t *px[3];
+	int w[3], h[3];
+	unsigned char st[3];	/* 0 not read yet, 1 read, 2 none or bad */
+	unsigned long long used;
+} fps[FP_SLOTS];
+static unsigned long long fpclock;
+
+static void fp_free(struct fpslot *s)
+{
+	int k;
+
+	for (k = 0; k < 3; k++) {
+		free(s->px[k]);
+		s->px[k] = NULL;
+	}
+	s->live = 0;
+}
+
+/* the pictures of the system si are not valid any more (its list changed) */
+void labels_preview_drop(int si)
+{
+	int j;
+
+	for (j = 0; j < FP_SLOTS; j++)
+		if (fps[j].live && fps[j].si == si)
+			fp_free(&fps[j]);
+}
+
+void games_folder_preview(int i, int g, struct gpreview *pv)
+{
+	const struct ggame *three[3];
+	const struct gsystem *s;
+	struct fpslot *f = NULL;
+	int j, k, si, loaded = 0;
+
+	memset(pv, 0, sizeof(*pv));
+	if (i < 0 || i >= nshown || !(s = games_get(i)))
+		return;
+	si = shown[i];
+	if (g < 0 || g >= listn[si] || !lists[si] || !lists[si][g].dir)
+		return;
+	for (j = 0; j < FP_SLOTS; j++)
+		if (fps[j].live && fps[j].si == si &&
+		    !strcmp(fps[j].dir, lists[si][g].file)) {
+			f = &fps[j];
+			break;
+		}
+	if (!f) {
+		/* a slot for it: a free one, else the least recently drawn */
+		f = &fps[0];
+		for (j = 1; j < FP_SLOTS; j++)
+			if (!fps[j].live ||
+			    (f->live && fps[j].used < f->used))
+				f = &fps[j];
+		if (f->live)
+			fp_free(f);
+		memset(f, 0, sizeof(*f));
+		f->n = games_folder_games(i, g, three);
+		for (k = 0; k < f->n; k++) {
+			char key[G_ENTRY_MAX], rel[1200];
+
+			if (games_key_of(s->folder, three[k], key,
+					 sizeof(key))) {
+				f->st[k] = 2;
+				continue;
+			}
+			snprintf(rel, sizeof(rel), "%s/%s/media/x7/%s.x7l",
+				 ROMS, s->folder, key);
+			path_of(f->path[k], sizeof(f->path[k]), rel);
+		}
+		f->live = 1;
+		f->si = si;
+		snprintf(f->dir, sizeof(f->dir), "%s", lists[si][g].file);
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: folder preview \"%s\": %d games:",
+			lists[si][g].name, f->n);
+		for (k = 0; k < f->n; k++)
+			fprintf(stderr, " [%s]", three[k]->name);
+		fprintf(stderr, "\n");
+#endif
+	}
+	f->used = ++fpclock;
+	for (k = 0; k < f->n; k++) {
+		if (f->st[k] == 0 && !loaded) {
+			uint16_t *px;
+			int w, h;
+
+			loaded = 1;
+			switch (x7l_read(f->path[k], &px, &w, &h)) {
+			case 0:
+				f->px[k] = px;
+				f->w[k] = w;
+				f->h[k] = h;
+				f->st[k] = 1;
+				games_label_gen++;
+#ifdef X7_HEADLESS
+				fprintf(stderr, "x7fe: folder preview \"%s\" "
+					"sheet %d: %dx%d 0x%04X\n",
+					strrchr(f->dir, '/') ?
+					strrchr(f->dir, '/') + 1 : f->dir,
+					k + 1, w, h, px[0]);
+#endif
+				break;
+			case 2:
+				break;		/* no memory: asked again */
+			default:
+				f->st[k] = 2;
+#ifdef X7_HEADLESS
+				fprintf(stderr, "x7fe: folder preview \"%s\" "
+					"sheet %d: none\n",
+					strrchr(f->dir, '/') ?
+					strrchr(f->dir, '/') + 1 : f->dir,
+					k + 1);
+#endif
+			}
+		}
+		if (f->st[k] == 1) {
+			pv->px[k] = f->px[k];
+			pv->w[k] = f->w[k];
+			pv->h[k] = f->h[k];
+		}
+	}
+	pv->n = f->n;
+	/* pictures still to read: the page asks again (a frame each) */
+	for (k = 0; k < f->n; k++)
+		if (f->st[k] == 0)
+			pv->more = 1;
+}
+
+void games_label_free(void)
+{
+	int j;
+
+	port_art_drop();
+	for (j = 0; j < FP_SLOTS; j++)
+		if (fps[j].live)
+			fp_free(&fps[j]);
+	for (j = 0; j < LABELS; j++)
+		if (lslot[j].live) {
+			free(lslot[j].px);
+			lslot[j].live = 0;
+		}
 }
 
 /* a picture into the cache as the label of the game g of the system si
@@ -362,18 +558,6 @@ static void label_put(int si, int g, uint16_t *px, int w, int h)
 	lslot[j].auto_ok = auto_ok;
 	lslot[j].used = ++lclock;
 	games_label_gen++;	/* new pixels, maybe at a freed one's address */
-}
-
-void games_label_free(void)
-{
-	int j;
-
-	port_art_drop();
-	for (j = 0; j < LABELS; j++)
-		if (lslot[j].live) {
-			free(lslot[j].px);
-			lslot[j].live = 0;
-		}
 }
 
 void games_label_forget(int i)

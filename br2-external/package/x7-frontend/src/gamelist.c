@@ -436,10 +436,13 @@ static const struct gl_entry *find_path(const struct gl_entry *ent, size_t n,
  * reader skips it. Shared by the names/metadata pass and the on-demand
  * description reader, so both land on the same element. */
 static const struct gl_entry *gl_hit_for(const struct gl_entry *ent, size_t n,
-					 const char *rel)
+					 const char *rel, size_t klen)
 {
 	const struct gl_entry *hit;
-	const char *slash = strchr(rel, '/');
+	/* the game's folder is the first klen bytes of the path (its entry
+	 * key); a game that is its own file has none */
+	const char *slash = klen && klen < strlen(rel) ? rel + klen :
+			    klen ? NULL : strchr(rel, '/');
 	char fold[512];
 	size_t fl, k;
 
@@ -660,7 +663,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		rel = g[i].file + bl + 1;
 		if (!rel[0])
 			continue;
-		hit = gl_hit_for(ent, nent, rel);
+		hit = gl_hit_for(ent, nent, rel, g[i].klen);
 		if (!hit)
 			continue;
 		if (hit->name[0])
@@ -936,7 +939,8 @@ static void decoded_copy(char *dst, size_t n, const char *s, const char *e)
  * records: a path and some name text), decoded as desc_out() says. The
  * description is not kept in the game list: it is read here only when a
  * page asks for it. */
-int gamelist_desc(const char *base, const char *file, char *buf, size_t n)
+int gamelist_desc(const char *base, const char *file, size_t klen, char *buf,
+		  size_t n)
 {
 	char *src = NULL, *end, *p;
 	char *hit_s[2] = { NULL, NULL }, *hit_e[2] = { NULL, NULL };
@@ -954,9 +958,11 @@ int gamelist_desc(const char *base, const char *file, char *buf, size_t n)
 	rel = file + bl + 1;
 	if (!rel[0])
 		return -1;
-	sub = strchr(rel, '/') != NULL;
+	/* the game's folder is the first klen bytes (its entry key); no
+	 * klen: the first path component, as before */
+	sub = klen ? klen < strlen(rel) : strchr(rel, '/') != NULL;
 	if (sub) {
-		fl = (size_t)(strchr(rel, '/') - rel);
+		fl = klen ? klen : (size_t)(strchr(rel, '/') - rel);
 		if (fl + 1 >= sizeof(fold))
 			return -1;
 		memcpy(fold, rel, fl);

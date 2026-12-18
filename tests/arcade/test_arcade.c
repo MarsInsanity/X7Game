@@ -72,10 +72,12 @@ int sysconf_set_int(const char *key, int value)
 	return 0;
 }
 
-int gamelist_desc(const char *base, const char *file, char *buf, size_t n)
+int gamelist_desc(const char *base, const char *file, size_t klen, char *buf,
+		  size_t n)
 {
 	(void)base;
 	(void)file;
+	(void)klen;
 	(void)buf;
 	(void)n;
 	return -1;

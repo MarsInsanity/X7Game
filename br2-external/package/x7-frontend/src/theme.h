@@ -69,6 +69,10 @@ void theme_set_accent(int i);
 /* the palette of a theme (0 light, 1 dark) with accent i, for a preview:
  * a copy kept until the next call with the same theme */
 const struct palette *theme_preview(int dark, int accent);
+/* A colour in accent i's hue (the preset's primary) at lightness l, with
+ * its saturation times s (at most 1), as the nearest RGB565: what the folder
+ * model is drawn in (tools/models/folder.py shade()). */
+uint16_t theme_shade(int i, double l, double s);
 /* differs for every palette (theme and accent): a key for what caches
  * pictures drawn in the palette's colours */
 int  theme_key(void);

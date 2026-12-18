@@ -692,9 +692,6 @@ The two PINs did not match	2 次输入的 PIN 不正确
 This arcade game needs another emulator; see last-game.log.	此游戏需要其他模拟器。日志：last-game.log
 Try again in %d:%02d	请在 %d:%02d 后重试
 tries left: %d	剩余次数：%d
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA, with %d save file or save state (%s). The rest of its folder, with its other games, stays. Child mode's saves stay. This cannot be undone.	"%s"：游戏文件本身、CD 音轨、图片以及 %d 个存档或即时存档（%s）将从 X7DATA 中删除。文件夹的其余部分（含其他游戏）会保留。儿童模式的存档会保留。此操作无法撤销。
-"%s": the game's own file, its CD tracks and its picture are removed from X7DATA. The rest of its folder, with its other games and their pictures, stays. Its saves and save states stay, and so do child mode's.	"%s"：游戏文件本身、CD 音轨和图片将从 X7DATA 中删除。文件夹的其余部分（含其他游戏及其图片）会保留。存档和即时存档会保留，儿童模式的存档也会保留。
-Only its game file, its CD tracks and its picture are removed from X7DATA; the folder and its other games stay.	只有游戏文件本身、CD 音轨和图片会从 X7DATA 中删除。文件夹和其他游戏会保留。
 The folder "%s" and everything in it are removed from X7DATA.	文件夹"%s"及其中的所有内容都将从 X7DATA 中删除。
 Too many games to list in %s	%s中的游戏数量过大，无法列出
 Could not save (quick save)	无法保存（快速存档）
