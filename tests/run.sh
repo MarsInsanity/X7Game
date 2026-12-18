@@ -208,6 +208,10 @@ suite sandbox bash "$HERE/sandbox/run-tests.sh"
 if [ -f "$HERE/boot/run-tests.sh" ]; then
 	suite boot bash "$HERE/boot/run-tests.sh"
 fi
+# x7-launch's versioned RetroArch config migration (v1 -> v2 in place)
+if [ -f "$HERE/boot/ra-defaults.sh" ]; then
+	suite ra-defaults bash "$HERE/boot/ra-defaults.sh"
+fi
 if [ -f "$FE_SRC/storscan.c" ]; then
 	# build and run in the work directory: no artifacts in the repository
 	rm -rf "$X7TEST_WORK/storscan-build"

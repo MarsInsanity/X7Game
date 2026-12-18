@@ -6,8 +6,8 @@ Subject: [PATCH] fbdev: hc16xx-gma: hardware upscaling through a "scale"
 
 The GMA layer has a polyphase scaler set in its descriptor (hcRTOS hcfb.h gma_header_t: dword0 bit 2 scale on, bit 3 edge preserve, dword2/3 the screen window, dword4 the source size, dword8 bit 0 duplicate instead of filter, dword9 the 4.12 steps, dwords 16..143 the filter table). Add an attribute, "scale", on the platform device (anyone may read it, so x7ui inside an app's sandbox can; only root writes it): "W H [OW OH] [sharp]" shows the top-left W x H pixels of the buffer (usual pitch) stretched to the whole screen or to a centred OW x OH window; "off" goes back to 1:1. An emulator then writes a native-size frame (a quarter of the pixels for 320x240) and the CPU scales nothing. Upscaling only; the filter table is HiChip's upscale table, as run on an SF3000 by the sf3k-hacking project.
 ---
- drivers/video/fbdev/hc16xx-gma-fb.c | 122 ++++++++++++++++++++++++++++++++++++
- 1 file changed, 122 insertions(+)
+ drivers/video/fbdev/hc16xx-gma-fb.c | 129 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 129 insertions(+)
 
 diff --git a/drivers/video/fbdev/hc16xx-gma-fb.c b/drivers/video/fbdev/hc16xx-gma-fb.c
 index de6ea8db9..4c3b583f4 100644
@@ -73,7 +73,17 @@ index de6ea8db9..4c3b583f4 100644
  	for (i = 0; i < ARRAY_SIZE(coefficients); i++)
  		h[144 + i] = cpu_to_le32(coefficients[i]);
  	memcpy(g->header, h, HEADER_BYTES);
-@@ -507,6 +553,81 @@ static int hc_probe(struct platform_device *pdev)
+@@ -435,6 +481,9 @@ static int hc_probe(struct platform_device *pdev)
+ 	/* No clear needed: dma_alloc_coherent() zeroes; keep_active fills opaque black. */
+ 	g->bpp = 32;				/* ARGB8888 until a program asks for 16 */
++	/* X7 Game: pixel-exact scaling is the default. The GMA powers up
++	 * filtering (h[8] = 0), which blurs a native-size emulator frame. */
++	g->sharp = true;
+ 	hc_header(g);
+ 	info->fix = (struct fb_fix_screeninfo) {
+ 		.id = "hc16xx-gma-argb", .smem_start = g->pixels_dma,
+ 		.smem_len = PIXEL_BYTES, .type = FB_TYPE_PACKED_PIXELS,
+@@ -507,6 +556,85 @@ static int hc_probe(struct platform_device *pdev)
  	return ret;
  }
  
@@ -134,7 +144,11 @@ index de6ea8db9..4c3b583f4 100644
 +		g->out_h = oh;
 +		g->out_x = (WIDTH - ow) / 2;
 +		g->out_y = (HEIGHT - oh) / 2;
-+		g->sharp = strstr(buf, "sharp") != NULL;
++		/* A "W H [OW OH]" line with no mode word keeps the current
++		 * mode (pixel-exact by default): don't silently fall back
++		 * to the polyphase filter. */
++		if (strstr(buf, "sharp") || strstr(buf, "smooth"))
++			g->sharp = strstr(buf, "sharp") != NULL;
 +	}
 +	hc_header(g);
 +	if (g->active)
@@ -155,7 +169,7 @@ index de6ea8db9..4c3b583f4 100644
  static const struct of_device_id hc_match[] = {
  	{ .compatible = "nzeus,hc16xx-gma-firmware-fb" }, { }
  };
-@@ -517,6 +638,7 @@ static struct platform_driver hc_driver = {
+@@ -517,6 +645,7 @@ static struct platform_driver hc_driver = {
  	.driver = {
  		.name = "hc16xx-gma-firmware-fb", .of_match_table = hc_match,
  		.suppress_bind_attrs = true,

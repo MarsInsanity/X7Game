@@ -138,7 +138,24 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   `/sys/bus/platform/devices/1883a000.framebuffer/scale`) uses HiChip's
   upscale filter table, the one the sf3k-hacking project ran on an SF3000
   (github.com/SiarheiVolkau/sf3k-hacking). Confirmed on the R36SX (X7 Game
-  dev-46883ac): by hand and with RetroArch.
+  dev-46883ac): by hand and with RetroArch. The mode is dword8 bit 0: the
+  filter table (blurry) or `duplicate` (nearest). The GMA powers up in
+  filter mode, so patch 0019 now starts in `duplicate` and a `W H [OW OH]`
+  line with no mode word keeps the current mode instead of resetting it.
+  x7fb writes the mode with the size, at init and on every reconfiguration:
+  a same-size write still goes to sysfs, because the frontend's FN menu
+  turns the scaler off and restores the line it read, and the layer can
+  come back in its default mode without any video setting changing.
+- `duplicate` is nearest-neighbour: dword9 holds the 4.12 fixed-point steps
+  `4096 x source / output`. At a whole-number scale (2x) every source pixel
+  is exactly 2x2. At a fractional scale (256x224 into 640x480) the steps
+  are 1638/1911 and successive source pixels repeat 2 or 3 times: still
+  hard-edged, but with uneven pixel widths. That is why the console
+  defaults to integer scaling: NES 256x240 -> 512x480, SNES 256x224 ->
+  512x448, GBA 240x160 -> 480x320, all exact 2x with borders, all in the
+  hardware scaler (no CPU work). A "sharp bilinear" (integer pre-scale,
+  then filter) would need a CPU pass: the GMA filters the native source
+  directly through its 16-phase table and has no integer pre-scale stage.
 - The CPU writes the buffer uncached; the 74K's "uncached accelerated"
   attribute (write gathering) can be switched on for programs' mappings
   (patch 0018). Measured on the R36SX with x7-fbspeed: a full 640x480 16-bit

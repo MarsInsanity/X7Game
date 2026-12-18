@@ -1010,6 +1010,32 @@ ra_lock_lines() {
 	echo 'kiosk_mode_enable = "true"'
 }
 
+# v1 -> v2 only adds pixel-exact scaling (integer steps, duplicate mode).
+# Change those two keys in the user's file and keep everything else, through
+# a temporary file so a full card can't leave a half-written config. 0: done
+# (or nothing to do - cfg_ok creates the file from the defaults below),
+# 1: refused, leave both the config and its version untouched.
+ra_migrate_v1_v2() {
+	local tmp=$CFG.mig
+
+	test -f "$CFG" || return 0
+	sed -e 's/^video_scale_integer[[:space:]]*=.*/video_scale_integer = "true"/' \
+	    -e 's/^video_smooth[[:space:]]*=.*/video_smooth = "false"/' \
+	    "$CFG" 2>> "$LOG" > "$tmp" || {
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	}
+	grep -q '^video_scale_integer[[:space:]]*=' "$tmp" ||
+		printf 'video_scale_integer = "true"\n' >> "$tmp" 2>> "$LOG"
+	grep -q '^video_smooth[[:space:]]*=' "$tmp" ||
+		printf 'video_smooth = "false"\n' >> "$tmp" 2>> "$LOG"
+	if ! mv -f "$tmp" "$CFG" 2>> "$LOG"; then
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	fi
+	return 0
+}
+
 # The user's copy of the defaults (RetroArch saves menu changes into it),
 # checked before every start; sets CFG. A bad copy is replaced through a
 # temporary file, so a full card can't leave a half-written one in its
@@ -1025,19 +1051,34 @@ ra_user_config() {
 	# systems), copied once; RetroArch keeps each core's own after that
 	test -s "$RA/retroarch-core-options.cfg" ||
 		cp /usr/share/x7game/retroarch-core-options.cfg "$RA/retroarch-core-options.cfg" 2>> "$LOG"
-	# X7 Game's defaults have a version number. When an update changes them
-	# (buttons, audio...), the user's copy is kept as retroarch.cfg.old and
-	# the new defaults are copied below (RetroArch drops comments when it
-	# saves, so the version lives in its own file).
+	# X7 Game's defaults have a version number (RetroArch drops comments
+	# when it saves, so the version lives in its own file). Most changes
+	# still need a full reset: the user's copy is kept as retroarch.cfg.old
+	# and the new defaults are copied below. v1 -> v2 only adds integer
+	# scaling and the duplicate mode, so it is migrated in place instead:
+	# losing every button, audio and hotkey to turn on one video setting
+	# would not be worth it.
 	defver=
 	userver=
+	ra_migrated=1
 	read -r defver 2>/dev/null < /usr/share/x7game/retroarch-defaults.version
 	read -r userver 2>/dev/null < "$RA/defaults.version"
 	if test -n "$defver" && test "$defver" != "$userver"; then
-		if test -f "$CFG" && mv -f "$CFG" "$CFG.old" 2>> "$LOG"; then
-			echo "X7 Game: new RetroArch defaults (version $defver): the old settings are in $CFG.old" >> "$LOG"
+		if test "$userver" = 1 && test "$defver" = 2; then
+			if ra_migrate_v1_v2; then
+				echo "X7 Game: RetroArch defaults v1 -> v2: pixel-exact scaling migrated, the other settings are kept" >> "$LOG"
+			else
+				ra_migrated=0
+				echo "X7 Game: could not migrate the v1 RetroArch config: it is left untouched" >> "$LOG"
+			fi
+		else
+			if test -f "$CFG" && mv -f "$CFG" "$CFG.old" 2>> "$LOG"; then
+				echo "X7 Game: new RetroArch defaults (version $defver): the old settings are in $CFG.old" >> "$LOG"
+			fi
 		fi
-		echo "$defver" > "$RA/defaults.version" 2>> "$LOG"
+		if test "$ra_migrated" = 1; then
+			echo "$defver" > "$RA/defaults.version" 2>> "$LOG"
+		fi
 	fi
 	if ! cfg_ok "$CFG"; then
 		echo "X7 Game: $CFG missing or damaged: copying the defaults" >> "$LOG"

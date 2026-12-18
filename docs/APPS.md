@@ -82,7 +82,10 @@ cause, it needs its own "Reset remaps" action, not a wider reset here.
 
 The image-update path is separate and already exists: a new
 `retroarch-defaults.version` replaces the user's copy once, keeping the old
-one as `.old`.
+one as `.old`. The 1 -> 2 step is an exception: it only sets
+`video_scale_integer = "true"` (and adds `video_smooth = "false"` if the key
+is missing) in the existing file, so a menu setting is not lost to turn on
+integer scaling. Every other version jump still does the full reset.
 
 ### PCSX4All
 
