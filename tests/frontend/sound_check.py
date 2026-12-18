@@ -136,6 +136,31 @@ ck('the console at volume 0: the preview is silent, the file all zero',
    'sfx move silent' in err('snd_page0') and not plays('snd_page0') and
    s0 is not None and peak(s0, 0, len(s0) / 44.1) == 0)
 
+# ------------------------------------------------ Sound output (mono/stereo)
+e = err('snd_mode')
+saves = re.findall(r'x7fe: audio mono=([01]) \(ok\)', e)
+ck('Sound output: Stereo then Mono, both saved (%s)' % saves,
+   saves == ['0', '1'])
+for n in ('SND-stereo', 'SND-mono'):
+    ck('snapshot %s' % n, os.path.isfile(os.path.join(OUT, n + '.ppm')))
+cfg_on = open(os.path.join(LOG, 'snd_mode_on.cfg')).read()
+asound_on = open(os.path.join(LOG, 'snd_mode_on.asound')).read()
+cfg_mono = open(os.path.join(LOG, 'snd_mode.cfg')).read()
+asound_mono = open(os.path.join(LOG, 'snd_mode.asound')).read()
+ck('Stereo saves audio_mono=0, keeps the other card lines, and writes the '
+   'straight ALSA path at once',
+   'audio_mono=0' in cfg_on and 'volume_percent=25' in cfg_on and
+   '# X7 Game settings' in cfg_on and 'hw:0,0' in asound_on and
+   'route' not in asound_on, [cfg_on.strip(), asound_on.strip()])
+ck('Mono saves audio_mono=1 and restores the route at once',
+   'audio_mono=1' in cfg_mono and 'x7-route-mono' in asound_mono,
+   [cfg_mono.strip(), asound_mono.strip()])
+grammar = open(os.path.join(LOG, 'snd_grammar.cfg')).read()
+ck('the card grammar: comment, leading space and bad value stay; the last '
+   'kept line is rewritten (%r)' % grammar,
+   grammar == ('# audio_mono=0\n audio_mono=0\naudio_mono=0\n'
+               'audio_mono=1 2 garbage\n'))
+
 # ---------------------------------------------- the launch, the R36S
 e = err('snd_launch')
 st = [(int(t), int(b)) for t, b in re.findall(

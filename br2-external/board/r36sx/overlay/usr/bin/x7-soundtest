@@ -1,12 +1,23 @@
 #!/bin/sh
 # X7 Game: play test tones (speaker, or headphones when they are plugged in:
 # the kernel switches automatically).
-#   x7-soundtest          left, right, then both channels
+#   x7-soundtest          left, right, then both channels (stereo) or one
+#                         mono tone mixed into both channels
 #   x7-soundtest SECONDS  a 440 Hz tone on both channels
+# MONO is the default (one speaker): then "left" and "right" are the same
+# signal mixed to both channels, so they cannot be told apart by ear. Say
+# only that, and do not claim three distinct tests; the Sound setting can
+# switch to Stereo for headphones.
+mode=
+read -r mode < /run/x7-audio.mode 2>/dev/null || mode=
 if test -n "$1"; then
 	exec timeout "$1" speaker-test -D default -c 2 -r 48000 -t sine -f 440
 fi
-echo "X7 Game sound test: left, right, then both channels"
+if test "$mode" != stereo; then
+	echo "X7 Game sound test: MONO (left and right mixed into both channels)"
+else
+	echo "X7 Game sound test: left, right, then both channels"
+fi
 speaker-test -D default -c 2 -r 48000 -t sine -f 440 -s 1
 speaker-test -D default -c 2 -r 48000 -t sine -f 660 -s 2
 timeout 2 speaker-test -D default -c 2 -r 48000 -t sine -f 880 > /dev/null 2>&1

@@ -47,10 +47,10 @@ pass=0
 failn=0
 pids=
 cleanup() {
+	# Only this run's own processes: kill by pid, never a pattern that
+	# could reach another agent's test processes on the same machine.
 	for p in $pids; do kill -9 "$p" 2> /dev/null; done
-	pkill -9 -u "$TUID" 2> /dev/null
-	pkill -9 -f 'sleep 4343' 2> /dev/null
-	pkill -9 -f "$T/share/apps/probe/run.sh" 2> /dev/null
+	for p in $(pgrep -u "$TUID" 2> /dev/null); do kill -9 "$p" 2> /dev/null; done
 	[ -n "${SHM_OUT:-}" ] && ipcrm -m "$SHM_OUT" 2> /dev/null
 	umount -l "$T/share" "$T/fat27" 2> /dev/null
 	rm -rf "$T" /tmp/x7sb-host-marker
@@ -257,6 +257,28 @@ rm -f "$T/run/x7-display.req"
 ls "$T/run" | grep -qv -e '^x7-display.req.app$' -e '^x7-emu.cmd$' &&
 	bad "settings: other files left in /run" || ok "settings: nothing else in the real /run"
 
+# The console's ALSA override reaches the box, but nothing else of /run
+# does. It is root's 0644 and read-only to the app; without it the app is
+# MONO, and a symlink planted in the real /run is not followed.
+ASOUND=$T/run/x7-asound.conf
+ASOUND_TEXT='pcm.!default {
+	type plug
+	slave.pcm "x7-route-mono"
+}'
+rm -f "$ASOUND" "$S/apps/probe/expect-asound"
+box -- probe run.sh asound "$T" "$outpid" "$TUID"
+results "a boxed app with no ALSA override (MONO)"
+printf '%s\n' "$ASOUND_TEXT" > "$ASOUND"
+printf '%s\n' "$ASOUND_TEXT" > "$S/apps/probe/expect-asound"
+box -- probe run.sh asound "$T" "$outpid" "$TUID"
+results "a boxed app gets the console's ALSA override"
+rm -f "$ASOUND"
+ln -s "$T/boot/x7game/security" "$ASOUND"
+: > "$S/apps/probe/expect-asound"
+box -- probe run.sh asound "$T" "$outpid" "$TUID"
+results "a symlink ALSA override is refused"
+rm -f "$ASOUND" "$S/apps/probe/expect-asound"
+
 # after one request, process 1 must sleep (it once woke itself for good)
 rm -f "$REL" "$H/ready"
 box_bg --settings --input -- probe run.sh spin "$T" "$outpid" "$TUID"
@@ -418,7 +440,9 @@ kill -KILL "$bp"
 wait "$bp" 2> /dev/null
 sleep 0.3
 if pgrep -u "$TUID" -f "run.sh count" > /dev/null; then
-	pkill -9 -u "$TUID" -f "run.sh count"
+	for p in $(pgrep -u "$TUID" -f "run.sh count" 2> /dev/null); do
+		kill -9 "$p" 2> /dev/null
+	done
 	bad "SIGKILL to x7-sandbox left the app running"
 else
 	ok "SIGKILL to x7-sandbox ends the app too"
@@ -440,11 +464,13 @@ case "$first" in
 */x7-sandbox) ok "root app: the waited-for pid is x7-sandbox ($first)" ;;
 *) bad "root app: the waited-for pid is '$first'" ;;
 esac
-if [ "$brc" = 143 ] && ! pgrep -f 'sleep 4343' > /dev/null; then
+if [ "$brc" = 143 ] && ! pgrep -u "$TUID" -f 'sleep 4343' > /dev/null; then
 	ok "root app: SIGTERM reaches every process of the app (143)"
 else
-	pkill -9 -f 'sleep 4343'
-	bad "root app: SIGTERM (rc $brc, helper left: $(pgrep -f 'sleep 4343'))"
+	for p in $(pgrep -u "$TUID" -f 'sleep 4343' 2> /dev/null); do
+		kill -9 "$p" 2> /dev/null
+	done
+	bad "root app: SIGTERM (rc $brc, helper left: $(pgrep -u "$TUID" -f 'sleep 4343'))"
 fi
 rm -f "$H/ready"
 box_bg --root -- probe run.sh count "$T" "$outpid" "$TUID"
@@ -453,7 +479,10 @@ kill -KILL "$bp"
 wait "$bp" 2> /dev/null
 sleep 0.3
 if pgrep -f "$S/apps/probe/run.sh count" > /dev/null; then
-	pkill -9 -f "$S/apps/probe/run.sh count"
+	# the root app's own pid was waited for; kill only what it left behind
+	for p in $(pgrep -f "$S/apps/probe/run.sh count" 2> /dev/null); do
+		kill -9 "$p" 2> /dev/null
+	done
 	bad "root app: SIGKILL to x7-sandbox left the app running"
 else
 	ok "root app: SIGKILL to x7-sandbox ends the app too"
@@ -481,7 +510,9 @@ kill -KILL "$bp"
 wait "$bp" 2> /dev/null
 sleep 0.3
 if pgrep -u "$TUID" -f "run.sh count" > /dev/null; then
-	pkill -9 -u "$TUID" -f "run.sh count"
+	for p in $(pgrep -u "$TUID" -f "run.sh count" 2> /dev/null); do
+		kill -9 "$p" 2> /dev/null
+	done
 	bad "group leader start: killing the waiting parent left the app running"
 else
 	ok "group leader start: killing the waiting parent ends the box"
@@ -525,7 +556,9 @@ kill -KILL "$bp"
 wait "$bp" 2> /dev/null
 rm -f "$T/run/x7-app.pid"
 sleep 0.3
-pkill -9 -u "$TUID" -f "run.sh count" 2> /dev/null
+for p in $(pgrep -u "$TUID" -f "run.sh count" 2> /dev/null); do
+	kill -9 "$p" 2> /dev/null
+done
 
 echo "== the app's log: x7-launch's last-game.log is out of reach =="
 # x7-launch starts the box with stdout and stderr on the card's
@@ -775,6 +808,23 @@ pbox() {	# (a hang fails, never waits: 124)
 	brc=$?
 }
 
+# the ports get the same override; no file means MONO, a link is refused
+ASOUND=$T/run/x7-asound.conf
+rm -f "$ASOUND" "$PNAT/expect-asound" "$PLR/expect-asound"
+pbox --port native -- nat bin/nat asound "$T" "$TUID"
+results "a native port with no ALSA override (MONO)"
+printf '%s\n' "$ASOUND_TEXT" > "$ASOUND"
+printf '%s\n' "$ASOUND_TEXT" > "$PNAT/expect-asound"
+printf '%s\n' "$ASOUND_TEXT" > "$PLR/expect-asound"
+pbox --port native -- nat bin/nat asound "$T" "$TUID"
+results "a native port gets the console's ALSA override"
+rm -f "$ASOUND"
+ln -s "$T/boot/x7game/security" "$ASOUND"
+: > "$PNAT/expect-asound"
+pbox --port native -- nat bin/nat asound "$T" "$TUID"
+results "a native port refuses a symlink ALSA override"
+rm -f "$ASOUND" "$PNAT/expect-asound"
+
 pbox --port native -- nat bin/nat native "$T" "$TUID" 'two words' '$(id) ;x'
 results "a native port in the box"
 grep -qx 'R arg two words' "$T/out" && grep -qxF 'R arg $(id) ;x' "$T/out" &&
@@ -810,8 +860,10 @@ results "a native port with a save profile"
 rm -f "$T/run/x7-emu.info" "$T/run/x7-emu.cheats"
 cp "$T/run-port-cfg" "$T/run/x7-port.cfg"
 echo 'x7test = "user"' > "$T/expect-cfg"
+printf '%s\n' "$ASOUND_TEXT" > "$ASOUND"
 pbox --port libretro --ra-config user -- lr core.so data/game.dat
 results "a libretro port: RetroArch in the box"
+rm -f "$ASOUND" "$PLR/expect-asound"
 grep -qxF "R ra-args --verbose --config $T/run/x7-ra.cfg --appendconfig $T/usrshare/x7game/retroarch-fixed.cfg|$T/run/x7-port.cfg -L $PLR/core.so $PLR/data/game.dat" "$T/out" &&
 	ok "libretro port: RetroArch's command line" ||
 	{ grep '^R ra-args' "$T/out"; bad "libretro port: RetroArch's command line"; }
@@ -1039,7 +1091,9 @@ esc_run() {
 	wait "$bp" 2> /dev/null
 	sleep 0.4
 	if pgrep -u "$TUID" -f 'esc$' > /dev/null; then
-		pkill -9 -u "$TUID" -f 'esc$'
+		for p in $(pgrep -u "$TUID" -f 'esc$' 2> /dev/null); do
+			kill -9 "$p" 2> /dev/null
+		done
 		bad "$what: SIGKILL ($how) left the program or its child running"
 	else
 		ok "$what: SIGKILL ($how) took the whole box down"

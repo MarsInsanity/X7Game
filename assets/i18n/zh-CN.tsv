@@ -769,3 +769,6 @@ Its saved position goes. The game, its saves and its save states stay.	已保存
 4 s	4 秒
 4.5 s	4.5 秒
 5 s	5 秒
+Sound output	音频输出
+Mono	单声道
+Stereo	立体声

@@ -31,6 +31,11 @@ SNDSTATE=run/x7-display.state
 snd_fresh() {
 	rm -rf "$PGROOT" "$PGSHARE"
 	cp -a "$SNDBASE" "$PGROOT"
+	# the boot partition's settings file: Sound output is saved there,
+	# around lines this build does not touch
+	mkdir -p "$PGROOT/boot/x7game"
+	printf '# X7 Game settings\nvolume_percent=25\n' \
+		> "$PGROOT/boot/x7game/x7game.cfg"
 	if [ "${PG_SEPARATE:-1}" = 1 ]; then
 		mv "$PGROOT/share" "$PGSHARE" && ln -s "$PGSHARE" "$PGROOT/share"
 	fi
@@ -65,15 +70,33 @@ snd_run snd_mute "$NAV"
 # each
 SOUND='w300,L1,w700,D,D,D,D,A,w700'
 snd_fresh 60
-snd_run snd_page "$SOUND,sSND-page,R,w300,D,w200,R,w300,sSND-pip,A,w700,sSND-radio,D,w100,A,w700,sSND-wood,R,w300,sSND-off,q"
+snd_run snd_page "$SOUND,sSND-page,R,w300,D,w200,D,w200,R,w300,sSND-pip,A,w700,sSND-radio,D,w100,A,w700,sSND-wood,R,w300,sSND-off,q"
 cp "$PGROOT/$SNDCFG" "$LOG/snd_page.cfg"
 # the same Pip at a UI volume of 25: the volume's square, (25/60)^2
 snd_fresh 60
 snd_cfg sfx_volume=25
-snd_run snd_quiet "$SOUND,D,w200,R,w300,q"
+snd_run snd_quiet "$SOUND,D,w200,D,w200,R,w300,q"
 # the console's volume at 0: the page says it, a preview is silent
 snd_fresh 0
 snd_run snd_page0 "$SOUND,sSND-silent,R,w300,q"
+# Sound output: MONO by default (one speaker), Right makes Stereo for
+# headphones, Right again goes back to MONO. Both the card's setting and
+# the /run files follow each change, so a game started now has the new mode.
+snd_fresh 60
+snd_run snd_mode "$SOUND,D,w200,R,w300,sSND-stereo,R,w300,sSND-mono,q"
+cp "$PGROOT/boot/x7game/x7game.cfg" "$LOG/snd_mode.cfg"
+cp "$PGROOT/run/x7-asound.conf" "$LOG/snd_mode.asound"
+snd_fresh 60
+snd_run snd_mode_on "$SOUND,D,w200,R,w300,q"
+cp "$PGROOT/boot/x7game/x7game.cfg" "$LOG/snd_mode_on.cfg"
+cp "$PGROOT/run/x7-asound.conf" "$LOG/snd_mode_on.asound"
+# S00x7boot's grammar: a comment, a key with a leading space and a bad
+# value are not settings. The last kept line wins and is the one rewritten.
+snd_fresh 60
+printf '# audio_mono=0\n audio_mono=0\naudio_mono=1\naudio_mono=1 2 garbage\n' \
+	> "$PGROOT/boot/x7game/x7game.cfg"
+snd_run snd_grammar "$SOUND,D,w200,R,w300,q"
+cp "$PGROOT/boot/x7game/x7game.cfg" "$LOG/snd_grammar.cfg"
 # the card's stretches (the speaker amp is on only while it plays): on
 # the Sound page, once the buttons' sounds getting there have died away
 # and the card has closed, the volume previewed (a cold card: the

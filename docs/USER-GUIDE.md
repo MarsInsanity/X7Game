@@ -474,7 +474,7 @@ Open the Settings tab (L1 from Games). The list:
 | **Storage** | ⟨n⟩% used – ⟨x⟩ free | How the card is used, by category |
 | **Memory** | ⟨x⟩ RAM - ⟨y⟩ free | RAM by category, and the processes |
 | **Display** | Dark mode, sleep, brightness | See below |
-| **Sound** | Button sounds and their volume | The sounds the buttons make, and how loud |
+| **Sound** | Button sounds, volume, mono/stereo | The sounds the buttons make, how loud, and the output mode |
 | **Customization** | Cartridge colors | See below |
 | **Apps** | Built-in and card apps | Every app: permissions; card apps also storage and uninstall (see [APPS.md](APPS.md)) |
 | **Security** | Device lock, child mode | PIN, child mode, the allowed apps and games, play time |
@@ -492,6 +492,32 @@ Up/Down moves, **A** opens a row, **B** goes back one level.
 | **Auto-dim** | After no button press for a while, the screen dims: Never, 30 s, 1 min (the default), 2 min or 5 min. |
 | **Auto-sleep** | After idle time, the console **turns itself off**: Never (the default), 1, 3, 5, 10 or 30 min. |
 | **Reduce motion** | Off ("Everything moves as designed"), Mild ("Pages open and models switch instantly": pages and systems open and close at once, with no console turning into its cartridges; in the list views the model on the shelf changes to the next pick at once instead of spinning; the models still float gently, the tabs still slide) or Max ("No animation"). |
+
+### Sound
+
+| Row | What it does |
+|---|---|
+| **UI sounds** | A 0–100% slider for the frontend's own clicks and tones (steps of 10%). They are silent while the console's volume is 0. |
+| **Sound output** | **Mono** (the default) or **Stereo**. |
+
+The console has **one speaker**, so **Mono** is the default: the left and
+right channels are added together and played out of that speaker. Some games
+pan sounds hard to one side (Mega Man X on SNES, for example); in stereo you
+would lose the other side on the speaker. Mono keeps both.
+
+Mono is done in the system's sound configuration, not in any one emulator,
+so it covers RetroArch, PCSX4All, apps and everything else. Change **Sound
+output** to **Stereo** for headphones: the same setting applies to the
+headphone jack too, and headphone users will usually want Stereo. The change
+is saved and applies to every sound opened from then on — start a game after
+changing it and the game has the new mode; a game already running keeps the
+mode it started with. The frontend's own button sounds are already mono
+(the same clip in both channels), so they sound the same either way.
+
+The `x7-soundtest` command plays left, right, then both channels. In Mono it
+first says that left and right are mixed into both channels, so the three
+tones cannot be told apart by ear; switch to Stereo to check the channels
+separately with headphones.
 
 ### Customization
 
