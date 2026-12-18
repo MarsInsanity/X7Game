@@ -75,6 +75,8 @@ BR2_PACKAGE_ALSA_UTILS_SPEAKER_TEST=y
 BR2_PACKAGE_EXFATPROGS=y
 BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
+# kexec: start another kernel from the running one (CONFIG_KEXEC)
+BR2_PACKAGE_KEXEC=y
 BR2_PACKAGE_X7_HWMON=y
 BR2_PACKAGE_X7_FRONTEND=y
 # user apps from the SD card run in its box, as the user "apps"
