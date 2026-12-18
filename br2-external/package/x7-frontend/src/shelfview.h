@@ -11,7 +11,7 @@
  * name and its number of games beside it; on a Game page its cartridge (or
  * disc, card...) as the Game carousel draws it, in its colour with its box
  * art on the label, with what is known of the game beside it - the List
- * view's rating, players, year and genre - or a folder's model with its
+ * view's rating, year and genre - or a folder's model with its
  * first games in the pocket and how many games it holds. A system without
  * a media model shows the box art flat on the ledge. The text stays on the
  * page above the ledge, not on it.
