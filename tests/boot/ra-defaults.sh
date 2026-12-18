@@ -1,0 +1,134 @@
+#!/bin/bash
+# x7-launch's RetroArch defaults version step: v1 -> v2 only adds integer
+# scaling and the duplicate mode, so it is migrated in place; other version
+# jumps still reset the user's copy. The three functions are cut out of the
+# shipped x7-launch and run against a fake /share and /usr/share: a v1 file
+# with menu changes keeps every other line byte-identical, a missing file
+# gets the defaults, and a read-only /share is left untouched.
+set -u
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+. "$REPO/tests/lib/common.sh"
+x7_work_init
+W=$X7TEST_WORK/ra-defaults
+mkdir -p "$W"
+L=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
+SHIP=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game
+
+# cut the three functions out of the real script (a copy in a test would
+# stop testing the shipped one)
+for f in cfg_ok ra_migrate_v1_v2 ra_user_config; do
+	awk -v n="$f" '
+		!on && $0 ~ "^" n "\\(\\) \\{" { on = 1 }
+		on { print }
+		on && /^}/ { exit }
+	' "$L" >> "$W/funcs.sh" || exit 1
+done
+sed -i 's|/usr/share/x7game/|${USR}|g' "$W/funcs.sh"
+
+pass=0; failn=0
+check() {	# check <name> <condition...>
+	local name=$1
+	shift
+	if "$@"; then
+		echo "ok: $name"
+		pass=$((pass + 1))
+	else
+		echo "FAIL: $name"
+		failn=$((failn + 1))
+	fi
+}
+
+fresh() {	# fresh <version>: an empty fake partition with that version
+	T=$W/fake
+	rm -rf "$T"
+	mkdir -p "$T/usrshare/x7game" "$T/share/system/retroarch"
+	printf '%s\n' "$1" > "$T/usrshare/x7game/retroarch-defaults.version"
+	cp "$SHIP/retroarch.cfg" "$SHIP/retroarch-core-options.cfg" \
+		"$T/usrshare/x7game/"
+	: > "$T/log"
+	USR=$T/usrshare/x7game/
+	SYS=$T/share/system
+	LOG=$T/log
+	CFG=$T/share/system/retroarch/retroarch.cfg
+	# shellcheck disable=SC1090
+	. "$W/funcs.sh"
+}
+
+run() { ra_user_config; }	# sets CFG itself
+
+echo "== v1 -> v2 keeps every other line =="
+fresh 2
+printf '1\n' > "$T/share/system/retroarch/defaults.version"
+{
+	echo '# my own header'
+	echo 'input_player1_a_btn = "7"'
+	echo 'input_exit_emulator_btn = "9"'
+	echo 'video_scale_integer = "false"'
+	echo 'audio_latency = "99"'
+	echo 'video_smooth = "true"'
+	echo 'video_vsync = "true"'
+} > "$CFG"
+cp "$CFG" "$W/before"
+sed -e 's/^video_scale_integer .*/video_scale_integer = "true"/' \
+    -e 's/^video_smooth .*/video_smooth = "false"/' "$W/before" > "$W/want"
+run
+check "only the two video keys changed" cmp -s "$W/want" "$CFG"
+check "the version is now 2" grep -q '^2$' "$T/share/system/retroarch/defaults.version"
+check "no full reset (.old)" test ! -e "$CFG.old"
+check "the user's button and audio lines are still there" \
+	sh -c 'grep -q "^input_player1_a_btn = \"7\"" "$1" && grep -q "^audio_latency = \"99\"" "$1"' sh "$CFG"
+
+echo "== a missing video_smooth key is added =="
+fresh 2
+printf '1\n' > "$T/share/system/retroarch/defaults.version"
+{
+	echo 'input_player1_a_btn = "7"'
+	echo 'input_exit_emulator_btn = "9"'
+	echo 'video_scale_integer = "false"'
+} > "$CFG"
+run
+check "video_smooth was added" grep -q '^video_smooth = "false"$' "$CFG"
+check "video_scale_integer was changed" grep -q '^video_scale_integer = "true"$' "$CFG"
+check "the other lines are kept" sh -c 'test "$(wc -l < "$1")" = 4 && grep -q "^input_exit_emulator_btn = \"9\"" "$1"' sh "$CFG"
+check "no reset" test ! -e "$CFG.old"
+
+echo "== a missing file gets the defaults =="
+fresh 2
+printf '1\n' > "$T/share/system/retroarch/defaults.version"
+run
+check "the defaults were copied" cmp -s "$CFG" "$SHIP/retroarch.cfg"
+check "the version is now 2" grep -q '^2$' "$T/share/system/retroarch/defaults.version"
+check "integer scaling is on in the new file" grep -q '^video_scale_integer = "true"' "$CFG"
+
+echo "== an unwritable /share is left alone =="
+fresh 2
+printf '1\n' > "$T/share/system/retroarch/defaults.version"
+{
+	echo 'input_player1_a_btn = "7"'
+	echo 'input_exit_emulator_btn = "9"'
+	echo 'video_scale_integer = "false"'
+	echo 'video_smooth = "true"'
+} > "$CFG"
+cp "$CFG" "$W/untouched"
+chmod 555 "$T/share/system/retroarch"
+trap 'chmod 755 "$T/share/system/retroarch" 2>/dev/null' EXIT
+run
+check "the config is byte-identical" cmp -s "$W/untouched" "$CFG"
+check "the version is still 1" grep -q '^1$' "$T/share/system/retroarch/defaults.version"
+check "no half-migrated temp file" test ! -e "$CFG.mig"
+chmod 755 "$T/share/system/retroarch"
+trap - EXIT
+
+echo "== other version jumps still reset =="
+fresh 3
+printf '1\n' > "$T/share/system/retroarch/defaults.version"
+printf 'input_player1_a_btn = "7"\n' > "$CFG"
+cp "$CFG" "$W/v1copy"
+run
+check "the old copy was kept" cmp -s "$CFG.old" "$W/v1copy"
+check "the new defaults were copied" cmp -s "$CFG" "$SHIP/retroarch.cfg"
+check "the version is now 3" grep -q '^3$' "$T/share/system/retroarch/defaults.version"
+
+echo "== ra-defaults: $pass passed, $failn failed =="
+exit $((failn != 0))

@@ -252,6 +252,21 @@ else
 	fail=1
 fi
 
+# --- 0019: the GMA powers up in its polyphase filter mode (h[8] = 0).
+# A program that enables scaling with a "W H [OW OH]" line and no mode word
+# would get a blurred picture, and the first frame before an emulator writes
+# "sharp" would too. The console default is pixel-exact (duplicate) and a
+# mode-less line keeps whichever mode is already set.
+echo "== 0019: pixel-exact is the default scale mode =="
+if grep -q 'g->sharp = true;' "$P0019" &&
+   grep -q 'if (strstr(buf, "sharp") || strstr(buf, "smooth"))' "$P0019" &&
+   grep -q 'g->sharp = strstr(buf, "sharp") != NULL;' "$P0019"; then
+	echo "ok: the scaler defaults to duplicate mode and a mode-less scale line keeps it"
+else
+	echo "FAIL: 0019 leaves the GMA in its blurry power-on filter mode, or a mode-less scale line resets the mode"
+	fail=1
+fi
+
 echo
 [ $fail = 0 ] && echo "ALL KERNEL PATCH TESTS PASSED" ||
 	echo "SOME KERNEL PATCH TESTS FAILED"

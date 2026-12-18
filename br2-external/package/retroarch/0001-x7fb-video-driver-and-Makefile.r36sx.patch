@@ -197,7 +197,7 @@ new file mode 100644
 index 0000000..7b225f7
 --- /dev/null
 +++ b/gfx/drivers/x7fb_gfx.c
-@@ -0,0 +1,976 @@
+@@ -0,0 +1,992 @@
 +/*  RetroArch - A frontend for libretro.
 + *  Copyright (C) 2026 - X7 Game
 + *
@@ -390,12 +390,24 @@ index 0000000..7b225f7
 +}
 +
 +/* Tell the GMA how to scale ("W H OW OH smooth|sharp", or "off"). A failed
-+ * write gives up hardware scaling for the rest of the session. */
++ * write gives up hardware scaling for the rest of the session.
++ *
++ * Always write, even when the line is the same as the last one. The GMA
++ * powers up in its filter mode (kernel patch 0019: h[8] = 0 until a line
++ * containing "sharp" is stored) and the frontend's FN menu writes "off"
++ * and then restores the line it read. Deduplicating here would let either
++ * of those leave the hardware in a mode the driver only *thinks* it set:
++ * sysfs writes happen a handful of times per game, never per frame. */
 +static void x7fb_scale_write(x7fb_video_t *vid, const char *line)
 +{
-+   if (vid->scale_fd < 0 || string_is_equal(line, vid->scale_now))
++   if (vid->scale_fd < 0)
 +      return;
-+   if (pwrite(vid->scale_fd, line, strlen(line), 0) < 0)
++   size_t len = strlen(line);
++   ssize_t n  = pwrite(vid->scale_fd, line, len, 0);
++
++   /* A short write to sysfs would leave a half line (a mode word missing,
++    * say): treat it exactly like a refused write, not as success. */
++   if (n < 0 || (size_t)n != len)
 +   {
 +      RARCH_WARN("[x7fb] Hardware scaling refused (%s): scaling on the CPU.\n", line);
 +      close(vid->scale_fd);
@@ -1096,16 +1108,20 @@ index 0000000..7b225f7
 +   if (!vid || !settings)
 +      return;
 +
-+   if (vid->scale_integer != settings->bools.video_scale_integer ||
-+         vid->keep_aspect != settings->bools.video_force_aspect ||
-+         vid->smooth != settings->bools.video_smooth)
-+   {
-+      vid->scale_integer = settings->bools.video_scale_integer;
-+      vid->keep_aspect   = settings->bools.video_force_aspect;
-+      vid->smooth        = settings->bools.video_smooth;
-+      if (!vid->menu_active)
-+         x7fb_set_output(vid, vid->src_w, vid->src_h, vid->src_rgb32, false);
-+   }
++   /* Re-assert the configured mode on every call, not just when a cached
++    * value changed. RetroArch only sends CMD_EVENT_VIDEO_APPLY_STATE_CHANGES
++    * for menu setting changes (menu_setting.c, never per frame): the FN
++    * menu's off/restore or a layer re-init can leave the GMA in its
++    * power-on filter mode with all three settings unchanged. Pause/resume,
++    * save-state loads and core changes do NOT call this hook - a new
++    * content or core load reinitialises the video driver instead
++    * (drivers_init -> x7fb_gfx_init), whose set_output() writes the mode. */
++   vid->scale_integer = settings->bools.video_scale_integer;
++   vid->keep_aspect   = settings->bools.video_force_aspect;
++   vid->smooth        = settings->bools.video_smooth;
++   x7fb_set_output(vid, vid->menu_active ? vid->menu_w : vid->src_w,
++         vid->menu_active ? vid->menu_h : vid->src_h, vid->src_rgb32,
++         vid->menu_active);
 +}
 +
 +static uint32_t x7fb_get_flags(void *data) { return 0; }

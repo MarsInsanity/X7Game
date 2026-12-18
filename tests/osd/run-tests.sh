@@ -470,6 +470,12 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	# the state= pattern, from the name the state files are made from
 	fn "$RA_CMD" command_x7_state_pattern
 } > "$WORK/ra_osd.h"
+# the driver's sysfs scale writer: the configured mode has to reach the GMA
+# on every write, including when the line is unchanged (the FN menu restores
+# a line it read, and the hardware powers up in its filter mode)
+{
+	fn "$RA_FB" x7fb_scale_write
+} > "$WORK/ra_scale.h"
 {
 	echo "/* taken from the patched PCSX4All */"
 	grep -E '^#define X7_FB_[WH] ' "$WORK/pc/src/port/r36sx/x7_hw.h"
@@ -516,12 +522,57 @@ for f in x7_cmd_state_ops x7_cmd_queue_state x7_cmd_poll_states \
 	grep -q "$f" "$WORK/pc_state.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
 done
 
+# the shipped defaults: integer steps and the GMA's duplicate mode, both
+# free, with a defaults version bump so consoles with an old copy get them
+echo "== pixel-exact RetroArch defaults =="
+RA_CFG=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch.cfg
+RA_DEFVER=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch-defaults.version
+if grep -q '^video_smooth = "false"' "$RA_CFG" &&
+   grep -q '^video_scale_integer = "true"' "$RA_CFG" &&
+   [ "$(cat "$RA_DEFVER" 2>/dev/null)" != "1" ]; then
+	echo "ok: nearest duplicate mode + integer scale, and the defaults version was bumped"
+else
+	echo "FAIL: the console defaults do not give pixel-exact integer scaling, or old configs will not be replaced"
+	rc=1
+fi
+
 echo "== the parser and the pill =="
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
 	-o "$WORK/test_osd" "$HERE/test_osd.c"; then
 	"$WORK/test_osd" || rc=1
 else
 	echo "FAIL: test_osd does not build"
+	rc=1
+fi
+
+# x7fb's mode write, on its own: a duplicate/smooth line reaches sysfs every
+# time, so the mode set at init cannot be lost to a same-size reconfiguration
+echo "== the configured scale mode is asserted at init and on state changes =="
+if grep -q 'x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2' "$RA_FB" &&
+   grep -q 'x7fb_set_output(vid, vid->menu_active ? vid->menu_w' "$RA_FB" &&
+   grep -q 'vid->smooth ? "smooth" : "sharp"' "$RA_FB" &&
+   ! grep -q 'vid->smooth != settings->bools.video_smooth' "$RA_FB"; then
+	echo "ok: init writes the mode before the first frame and apply_state_changes always re-asserts it"
+else
+	echo "FAIL: the scale mode is not applied at init, or apply_state_changes still waits for a cached setting to change"
+	rc=1
+fi
+
+echo "== the GMA scale mode is written every time =="
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
+	-o "$WORK/test_scale" "$HERE/test_scale.c"; then
+	"$WORK/test_scale" || rc=1
+else
+	echo "FAIL: test_scale does not build"
+	rc=1
+fi
+# the same test with the local strlcpy stub forced, as on glibc < 2.38
+# and musl (the ships' C libraries here have it)
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -DNO_LIBC_STRLCPY \
+	-I"$WORK" -o "$WORK/test_scale_stub" "$HERE/test_scale.c"; then
+	"$WORK/test_scale_stub" || rc=1
+else
+	echo "FAIL: test_scale does not build with the local strlcpy stub"
 	rc=1
 fi
 
