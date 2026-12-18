@@ -129,6 +129,11 @@ int  shelf_build(struct shelf *sh, const struct x7_mesh *const *meshes,
  * the shelf. */
 void shelf_draw(struct shelf *sh, float mix, struct r3d_item *items,
 		int nitems);
+/* A ledge across its column (no end, no legend) only so deep: its front
+ * front units (U: a twelfth of the model's width) before the model, its
+ * back back units behind it (shelf_setup()'s: 2.2 and 3); panel_top goes
+ * with the front. Before shelf_build(). */
+void shelf_depth(struct shelf *sh, float front, float back);
 /* an r3d_item for a mesh of this scene */
 void shelf_item(const struct shelf *sh, struct r3d_item *it,
 		const struct x7_mesh *mesh);

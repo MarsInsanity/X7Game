@@ -354,9 +354,24 @@ void viewcards_mock_game_list(int x, int y, int w, int h)
 	hints(x, y, w, h, 4);
 }
 
-/* The Shelf views (shelfview.c): the pick's model with its text beside it,
- * the spines on a wooden shelf under them with the pick lifted and
- * outlined. In units. */
+/* The Shelf views (shelfview.c): the pick's model standing on a ledge
+ * across the card with its text beside it, the spines on a wooden shelf
+ * fixed to the ledge's face with the pick lifted and outlined. In units. */
+static void ledge_across(int x0, int x1, int ft, int fb, int td)
+{
+	const struct shelf_look *l = shelf_look_theme(C_BG, 0);
+	uint16_t t = RGB(l->top[0], l->top[1], l->top[2]);
+
+	m_fill(x0, ft - td, x1 - x0, td, t);
+	m_fill(x0, ft, x1 - x0, fb - ft, scale565(t, l->face));
+	m_fill(x0, ft, x1 - x0, 1, RGB(l->top[0] + (int)((255 - l->top[0]) *
+							l->edge_lift),
+				       l->top[1] + (int)((255 - l->top[1]) *
+							l->edge_lift),
+				       l->top[2] + (int)((255 - l->top[2]) *
+							l->edge_lift)));
+}
+
 static void wood(int x0, int x1, int y)
 {
 	int dark = theme_is_dark();
@@ -395,6 +410,7 @@ void viewcards_mock_home_shelf(int x, int y, int w, int h)
 {
 	m_fill(x, y, w, h, C_BG);
 	hdr(x, y, w);
+	ledge_across(x, x + w, y + 62, y + h - 13, 8);
 	console(x + 14, y + 36, 40, 24);
 	m_fill(x + 70, y + 38, 44, 4, C_INK);	/* its name */
 	m_fill(x + 70, y + 46, 24, 2, C_INK2);	/* its games */
@@ -407,7 +423,8 @@ void viewcards_mock_game_shelf(int x, int y, int w, int h)
 {
 	m_fill(x, y, w, h, C_BG);
 	hdr(x, y, w);
-	cart(x + 24, y + 26, 26, 32, C_CART);	/* the pick's cartridge */
+	ledge_across(x, x + w, y + 62, y + h - 13, 8);
+	cart(x + 24, y + 24, 26, 32, C_CART);	/* the pick's cartridge */
 	m_fill(x + 70, y + 26, 22, 2, C_ACCENT);	/* the system */
 	m_fill(x + 70, y + 33, 50, 4, C_INK);	/* its name */
 	star_dots(x + 70, y + 43, 4);

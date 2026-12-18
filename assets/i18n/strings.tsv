@@ -12,7 +12,7 @@
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	storage.c:653
 %d days ago	switcher.c:787
 %d files	storage.c:1455; storage.c:2177; storage.c:2394; storage.c:3164
-%d Games	listview.c:781; listview.c:959; listview.c:1032; shelfview.c:632; shelfview.c:880; ui.c:435; ui.c:458
+%d Games	listview.c:781; listview.c:959; listview.c:1032; shelfview.c:877; shelfview.c:1134; ui.c:435; ui.c:458
 %d games	options.c:250; search.c:560; secpage.c:954; storage.c:1447; storage.c:2023
 %d h ago	batpage.c:909
 %d hours ago	switcher.c:785
@@ -83,7 +83,7 @@ A root shell on the USB cable	syspage.c:285
 A wrong file	biospage.c:98
 A: hop. Every hop uses some battery.	egg.c:817
 About handheld	about.c:254; setpages.c:124
-Accent color	viewcards.c:998
+Accent color	viewcards.c:1015
 Accent color, handheld color	custpage.c:56
 Access	appperm.c:778
 Active %s	batpage.c:811
@@ -136,7 +136,7 @@ Block selected	secpage.c:1313
 Blocked apps	secpage.c:1646
 Blocked games	secpage.c:1650
 Blocked systems	secpage.c:1642
-Blue	tint.c:425; viewcards.c:987
+Blue	tint.c:425; viewcards.c:1004
 Blue light care	dispage.c:88
 blueMSX copies these files itself	biospage.c:256
 Bonk	sfx.c:105
@@ -226,7 +226,7 @@ Could not save (quick save)	ingame.c:688
 Could not save the name	about.c:289
 Could not save the name.	search.c:458
 Could not save the name: the card refused the write.	search.c:453
-Could not save the setting	about.c:87; apps.c:1343; appspage.c:1051; batpage.c:1095; custpage.c:294; custpage.c:301; custpage.c:386; dispage.c:100; main.c:446; pinpick.c:371; secpage.c:77; sndpage.c:67; sndpage.c:80; sndpage.c:99; syspage.c:56; syspage.c:68; syspage.c:139; syspage.c:152; syspage.c:247; syspage.c:254; syspage.c:360; syspage.c:389; syspage.c:395; syspage.c:399; viewcards.c:1026
+Could not save the setting	about.c:87; apps.c:1343; appspage.c:1051; batpage.c:1095; custpage.c:294; custpage.c:301; custpage.c:386; dispage.c:100; main.c:446; pinpick.c:371; secpage.c:77; sndpage.c:67; sndpage.c:80; sndpage.c:99; syspage.c:56; syspage.c:68; syspage.c:139; syspage.c:152; syspage.c:247; syspage.c:254; syspage.c:360; syspage.c:389; syspage.c:395; syspage.c:399; viewcards.c:1043
 Could not save the setting.	options.c:432; options.c:445; options.c:690; options.c:737
 Could not save to slot %d	ingame.c:694
 Could not set the clock	clockpick.c:223
@@ -352,7 +352,7 @@ gamelist.xml is damaged: rename not saved	search.c:450
 gamelist.xml is too big to edit	search.c:456
 Games	secpage.c:1059; secpage.c:1304; secpage.c:1573; storage.c:86; storage.c:101; storage.c:2104; ui.c:245
 Games View	custpage.c:52; custpage.c:121
-Games view	viewcards.c:979
+Games view	viewcards.c:996
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	reset.c:132
 GB	sysinfo.c:312; sysinfo.c:323
 Genre	ginfo.c:259; listview.c:1065; listview.c:1067
@@ -360,9 +360,9 @@ Given back when a game needs it	mempage.c:300
 Gold	tint.c:426
 Grant full control…	appperm.c:1015; appperm.c:1037; appperm.c:1399
 Graph	batpage.c:601
-Graphite	viewcards.c:988
-Green	tint.c:425; viewcards.c:987
-Handheld color	viewcards.c:1000
+Graphite	viewcards.c:1005
+Green	tint.c:425; viewcards.c:1004
+Handheld color	viewcards.c:1017
 Hardware monitor	mempage.c:188
 Hidden	secpage.c:896; secpage.c:948; secpage.c:1163
 Hide Games	custpage.c:55; custpage.c:353
@@ -503,7 +503,7 @@ Open, confirm	sfx.c:76
 Optional	biospage.c:238
 OPTIONS	apps.c:882; storage.c:1614; storage.c:2060; storage.c:2243; storage.c:2483; storage.c:2634; storage.c:3096; ui.c:362; ui.c:368
 Options	batpage.c:601
-Orange	tint.c:424; viewcards.c:988
+Orange	tint.c:424; viewcards.c:1005
 Original	options.c:579
 Other	storage.c:93; storage.c:108
 Other apps	batpage.c:894
@@ -523,13 +523,13 @@ Pictures, lists and tracks no game names	storage.c:2010
 PID %d	mempage.c:235
 PIN	pinpick.c:466
 PIN, %d digits	secpage.c:1547
-Pink	tint.c:425; viewcards.c:988
+Pink	tint.c:425; viewcards.c:1005
 PLAY	ui.c:369
 Play a random game from your library	egg.c:786
 Play sound	appperm.c:609
 Play time	secpage.c:1575; secpage.c:1654
 Play time is over for today	launch.c:645; launch.c:1788; pinpick.c:663; switcher.c:1422
-Players	ginfo.c:261; listview.c:1073; shelfview.c:901; shelfview.c:903
+Players	ginfo.c:261; listview.c:1073; shelfview.c:1154; shelfview.c:1156
 Plugged in	about.c:162; batpage.c:613; sfx.c:91
 PM	clockpick.c:170
 Pop	sfx.c:99
@@ -559,7 +559,7 @@ Rating	ginfo.c:252; listview.c:1053
 Read and write	appperm.c:741
 Read only	appperm.c:740
 Reading mode	dispage.c:89
-Red	handheld.c:37; tint.c:424; viewcards.c:988
+Red	handheld.c:37; tint.c:424; viewcards.c:1005
 Reduce motion	dispage.c:92
 Released	ginfo.c:256; listview.c:1060
 REMOVE	secpage.c:1038; secpage.c:1282; switcher.c:1211
@@ -641,7 +641,7 @@ Settings	nav.c:203; nav.c:224; setpages.c:190; ui.c:246
 Settings reset	reset.c:96
 Setup guide	ginfo.c:350
 Share of battery use	batpage.c:982
-Shelf	shelfview.c:685; shelfview.c:1010
+Shelf	shelfview.c:940; shelfview.c:1277
 Shell	sfx.c:97
 SHIFT	about.c:338; search.c:515; search.c:517; x7ui_core.c:1023
 Shift	kbd.c:350
@@ -666,7 +666,7 @@ Slot %d	ingame.c:1068
 slot 0	ingame.c:1089
 Smoke	tint.c:426
 Snap	sfx.c:86
-SNES purple	viewcards.c:987
+SNES purple	viewcards.c:1004
 Something missing	biospage.c:97
 SORT	apps.c:882
 Sound	setpages.c:103; sndpage.c:129
@@ -694,9 +694,9 @@ System	mempage.c:47; setpages.c:119; storage.c:94; storage.c:109; syspage.c:169
 System profiles	syspage.c:99
 System: %s	options.c:267; storage.c:842
 Systems	custpage.c:164; custpage.c:391; secpage.c:492; secpage.c:1571
-Systems view	viewcards.c:976
+Systems view	viewcards.c:993
 Systems view, Games view	custpage.c:52
-Teal	tint.c:425; viewcards.c:987
+Teal	tint.c:425; viewcards.c:1004
 TF card	aboutcards.c:422
 That name cannot be used	x7ui_core.c:1588; x7ui_core.c:1595
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1932

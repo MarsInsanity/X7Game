@@ -362,6 +362,18 @@ int shelf_setup(struct shelf *sh, const float *pts, int n, float pitch,
 	return cw;
 }
 
+void shelf_depth(struct shelf *sh, float front, float back)
+{
+	float sx, sy;
+
+	if (sh->look.end || sh->zl != 0)
+		return;
+	sh->zf += (front - 2.2f) * sh->U;	/* from hi + 2.2 U */
+	sh->zb += (BACK - back) * sh->U;	/* from lo - BACK U */
+	screen(sh, sh->cx, sh->ytop - sh->ch, sh->zf, &sx, &sy);
+	sh->panel_top = (int)ceilf(2 * sy);
+}
+
 void shelf_item(const struct shelf *sh, struct r3d_item *it,
 		const struct x7_mesh *mesh)
 {
