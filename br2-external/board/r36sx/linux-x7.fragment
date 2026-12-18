@@ -125,3 +125,8 @@ CONFIG_BLK_DEV_LOOP_MIN_COUNT=0
 # and the oops text reaches the logs) instead of freezing the whole console.
 # A real panic still stops the console (panic=0 on the command line).
 # CONFIG_PANIC_ON_OOPS is not set
+
+# kexec: load another kernel from the running one and start it without the
+# bootloader (kexec-tools, BR2_PACKAGE_KEXEC). It needs root (CAP_SYS_BOOT):
+# the sandboxed apps run as "apps" and cannot use it.
+CONFIG_KEXEC=y

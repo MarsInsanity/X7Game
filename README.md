@@ -218,6 +218,9 @@ are under **GPL-2.0**, like the Linux kernel. X7 Game builds on:
   libretro team, GPL-3.0-or-later.
 - **[libudev-zero](https://github.com/illiliti/libudev-zero)** by illiliti,
   ISC.
+- **[kexec-tools](https://git.kernel.org/pub/scm/utils/kernel/kexec/kexec-tools.git)**
+  by Eric Biederman and contributors, GPL-2.0: `kexec`, which starts another
+  kernel from the running one.
 - The libretro cores, each under its own licence. Several allow only
   non-commercial use (marked *n-c*); X7 Game is free and never sold, and
   anyone selling a product based on it must leave those cores out.
