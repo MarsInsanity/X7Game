@@ -51,13 +51,15 @@ bios_fresh() {
 	# the test table uses tiny files with published MD5s; no BIOS data
 	cat >"$PGROOT/usr/share/x7game/frontend/bios.tsv" <<'EOF'
 # frontend page test data (checksums only)
-ts1	Test System One	bios/scph1001.bin	optional	psx-one	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit
-ts1	Test System One	bios/other.bin	optional	psx-one	00000000000000000000000000000000	Bad dump	unit
-ts2	Test System Two	bios/missing.bin	required	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit
-ts3	Test System Three	bios/unchecked.bin	optional	-	-	No checksum published	unit
+ts1	Test System One	bios/scph1001.bin	optional	psx-one	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts1	Test System One	bios/syscard2.pce	option-only	-	900150983cd24fb0d6963f7d28e17f72	Option dump (USA)	unit	Used if the emulator's BIOS option is set to System Card 2
+ts1	Test System One	bios/other.bin	optional	psx-one	00000000000000000000000000000000	Bad dump	unit	-
+ts2	Test System Two	bios/missing.bin	required	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts3	Test System Three	bios/unchecked.bin	optional	-	-	No checksum published	unit	-
 EOF
 	# exFAT/FAT names are case-insensitive: the file on the card is upper
 	printf 'abc' >"$PGROOT/share/bios/SCPH1001.BIN"
+	printf 'abc' >"$PGROOT/share/bios/syscard2.pce"
 	printf 'bad' >"$PGROOT/share/bios/other.bin"
 	printf 'plain' >"$PGROOT/share/bios/unchecked.bin"
 }

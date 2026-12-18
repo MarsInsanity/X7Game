@@ -28,7 +28,7 @@ light = lines('bios_light')
 dark = lines('bios_dark')
 
 ck('the test data was parsed',
-   any('bios data systems=3 files=4' in l for l in light))
+   any('bios data systems=3 files=5' in l for l in light))
 
 order = {}
 for l in light:
@@ -65,6 +65,11 @@ ck('a missing file is Missing',
 ck('a file without a checksum is Found, not checked',
    detail.get(('ts3', 'bios/unchecked.bin'), (None,))[0] == 5,
    repr(detail.get(('ts3', 'bios/unchecked.bin'))))
+ck('an option-only file shows its note',
+   any('bios note bios/syscard2.pce Used if the emulator' in l
+       for l in light))
+ck('an option-only file does not change the system summary',
+   order[0][1] == 1)
 
 for name in ['BIOS-light.ppm', 'BIOS-light-done.ppm', 'BIOS-light-one.ppm',
              'BIOS-light-two.ppm', 'BIOS-light-three.ppm', 'BIOS-dark.ppm',

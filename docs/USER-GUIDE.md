@@ -54,11 +54,11 @@ folder names are the same as RecalBox's:
 | `megadrive` | Sega Mega Drive / Genesis | PicoDrive | — |
 | `gamegear` | Sega Game Gear | PicoDrive | — |
 | `sg1000` | Sega SG-1000 | PicoDrive | — |
-| `segacd` | Sega CD / Mega CD | PicoDrive | `bios_CD_U.bin`, `bios_CD_E.bin`, `bios_CD_J.bin` (one per region; PicoDrive also accepts its longer names) |
+| `segacd` | Sega CD / Mega CD | PicoDrive | `bios_CD_U.bin` (USA), `bios_CD_E.bin` (Europe), `bios_CD_J.bin` (Japan), or PicoDrive's longer names; one region is enough |
 | `sega32x` | Sega 32X | PicoDrive | — |
 | `pico` | Sega Pico | PicoDrive | — |
 | `pcengine` | PC Engine / TurboGrafx-16 | Beetle PCE Fast | — |
-| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast | `syscard3.pce` (or `syscard3u.pce`, `syscard2.pce`, `syscard2u.pce`, `syscard1.pce`, `gexpress.pce`) |
+| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast | `bios/syscard3.pce` required; the other system cards only if the BIOS option is changed |
 | `ngp` | Neo Geo Pocket | RACE | — |
 | `ngpc` | Neo Geo Pocket Color | RACE | — |
 | `wswan` | WonderSwan | Beetle WonderSwan | — |
@@ -66,19 +66,19 @@ folder names are the same as RecalBox's:
 | `atari2600` | Atari 2600 | Stella 2014 | — |
 | `atari5200` | Atari 5200 | a5200 | `5200.rom` (optional; a built-in one is used otherwise) |
 | `atari7800` | Atari 7800 | ProSystem | `7800 BIOS (U).rom` (optional; `7800 BIOS (E).rom` is listed for reference) |
-| `lynx` | Atari Lynx | Handy | `lynxboot.img` (required to boot games) |
-| `colecovision` | ColecoVision | Gearcoleco | `colecovision.rom` (or `coleco.rom`); ADAM: `eos.rom`, `writer.rom` |
+| `lynx` | Atari Lynx | Handy | `lynxboot.img` (optional; Handy has an HLE fallback) |
+| `colecovision` | ColecoVision | Gearcoleco | `colecovision.rom`, `coleco.rom` or `os7.u2` (also in `bios/gearcoleco/`); ADAM: `eos.rom`, `writer.rom`/`wp.rom`/`wp_r80.rom` |
 | `intellivision` | Intellivision | FreeIntv | `exec.bin` and `grom.bin` |
 | `vectrex` | Vectrex | vecx | — |
-| `o2em` | Odyssey² / Videopac | O2EM | `o2rom.bin` or `c52.bin` (French); Videopac+ games `g7400.bin` or `jopac.bin` (French) |
-| `msx1` | MSX | blueMSX | C-BIOS in `bios/Machines/` (built in; see below) |
-| `msx2` | MSX2 | blueMSX | C-BIOS in `bios/Machines/` (the same) |
-| `zxspectrum` | ZX Spectrum | Fuse | optional `bios/fuse/` ROMs for Pentagon/Scorpion; the default ROMs are built in |
+| `o2em` | Odyssey² / Videopac | O2EM | `o2rom.bin` required; `c52.bin`, `g7400.bin`, `jopac.bin` only when the BIOS option is changed |
+| `msx1` | MSX | blueMSX | C-BIOS in `bios/Machines/`, plus `bios/Databases/msxromdb.xml` (both copied in by X7 Game) |
+| `msx2` | MSX2 | blueMSX | the same C-BIOS and database |
+| `zxspectrum` | ZX Spectrum | Fuse | optional `bios/128p-0.rom`, `bios/256s-0.rom` etc for Pentagon/Scorpion; the default ROMs are built in |
 | `amstradcpc` | Amstrad CPC | Caprice32 | — (the CPC ROMs are built in) |
-| `psx` | PlayStation | PCSX4All | `scph1001.bin` (or `scph5501.bin`, `scph7001.bin`, …; without one a built-in BIOS is used, which most games accept) |
-| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` (put it next to the games, in `roms/neogeo/`) |
-| `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `neogeo.zip` next to the Neo Geo games |
-| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` (`neogeo.zip`) |
+| `psx` | PlayStation | PCSX4All | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …); without one a built-in BIOS is used |
+| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` next to the games, in `roms/neogeo/` |
+| `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
+| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` (`roms/fbneo/neogeo.zip`) |
 
 **Arcade games** (`mame`, `fbneo`): the console has no MAME emulator. The
 games run on FB Alpha 2012, which knows the CPS-1, CPS-2 and Neo Geo games of
@@ -101,6 +101,11 @@ row gives the file's path under `X7DATA`, whether it is Required or
 Optional, and its state — OK with the matched model or region, Wrong file
 or bad copy, Missing, Found (not checked), or Checking... while the card
 is read. Files in an "one of" group are alternatives: any one is enough.
+For Sega CD, the files are split by region: only discs of that region need
+that group, one region is enough for **All good**, and the row names any
+regions you have not covered. Files marked Optional with an "Used if the
+emulator's BIOS option..." note are loaded only when you change that core
+option; they never make a working setup say **Something missing**.
 
 X7 Game checks files by MD5 against a list of known-good dumps that ships
 with the console. It hashes the file when the page opens, a little at a

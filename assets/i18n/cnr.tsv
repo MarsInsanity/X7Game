@@ -773,7 +773,6 @@ Stereo	Stereo
 # BIOS Checklist: new keys (draft, needs native review).
 A wrong file	Pogrešna datoteka
 All good	Sve je u redu
-Any file chosen in PCSX4All's BIOS menu works	Bilo koja datoteka izabrala u BIOS meniju PCSX4All radi
 BIOS Checklist	Spisak provere BIOS-a
 BIOS files	Datoteke BIOS-a
 BIOS files, checked by MD5	Datoteke BIOS-a, proverene po MD5
@@ -790,3 +789,20 @@ Required	Obavezno
 Something missing	Nešto nedostaje
 Wrong file or bad copy	Pogrešna datoteka ili oštećena kopija
 Your systems	Vaši sistemi
+# BIOS checklist: option-only notes and region groups.
+Needed for %s games	Potrebno za igre %s
+Not covered: %s	Nije pokriveno: %s
+PCSX4All uses these BIOS names automatically	PCSX4All automatski koristi ova imena BIOS-a
+Used if the emulator's BIOS option is set to System Card 1	Koristi se samo ako je opcija BIOS emulatora System Card 1
+Used if the emulator's BIOS option is set to System Card 2	Koristi se samo ako je opcija BIOS emulatora System Card 2
+Used if the emulator's BIOS option is set to System Card 2 US	Koristi se samo ako je opcija BIOS emulatora System Card 2 US
+Used if the emulator's BIOS option is set to System Card 3 US	Koristi se samo ako je opcija BIOS emulatora System Card 3 US
+Used if the emulator's BIOS option is set to Games Express	Koristi se samo ako je opcija BIOS emulatora Games Express
+Used if the emulator's BIOS option is set to c52.bin	Koristi se samo ako je opcija BIOS emulatora c52.bin
+Used if the emulator's BIOS option is set to g7400.bin	Koristi se samo ako je opcija BIOS emulatora g7400.bin
+Used if the emulator's BIOS option is set to jopac.bin	Koristi se samo ako je opcija BIOS emulatora jopac.bin
+Put it next to the games	Stavite pored igara
+Provided by X7 Game	Isporučuje X7 Game
+USA	SAD
+Europe	Evropa
+Japan	Japan

@@ -773,7 +773,6 @@ Stereo	立体声
 # BIOS Checklist: new keys (draft, needs native review).	
 A wrong file	文件错误
 All good	全部正常
-Any file chosen in PCSX4All's BIOS menu works	PCSX4All 的 BIOS 菜单里, 选哪个文件都可以
 BIOS Checklist	BIOS 检查清单
 BIOS files	BIOS 文件
 BIOS files, checked by MD5	BIOS 文件，通过 MD5 检查
@@ -790,3 +789,20 @@ Required	必需
 Something missing	有文件找不到
 Wrong file or bad copy	文件错误或文件已坏
 Your systems	你的系统
+# BIOS checklist: option-only notes and region groups.	
+Needed for %s games	%s 游戏需要
+Not covered: %s	未覆盖：%s
+PCSX4All uses these BIOS names automatically	PCSX4All 会自动使用这些 BIOS 文件名
+Used if the emulator's BIOS option is set to System Card 1	仅当模拟器的 BIOS 选项设为 System Card 1 时使用
+Used if the emulator's BIOS option is set to System Card 2	仅当模拟器的 BIOS 选项设为 System Card 2 时使用
+Used if the emulator's BIOS option is set to System Card 2 US	仅当模拟器的 BIOS 选项设为 System Card 2 US 时使用
+Used if the emulator's BIOS option is set to System Card 3 US	仅当模拟器的 BIOS 选项设为 System Card 3 US 时使用
+Used if the emulator's BIOS option is set to Games Express	仅当模拟器的 BIOS 选项设为 Games Express 时使用
+Used if the emulator's BIOS option is set to c52.bin	仅当模拟器的 BIOS 选项设为 c52.bin 时使用
+Used if the emulator's BIOS option is set to g7400.bin	仅当模拟器的 BIOS 选项设为 g7400.bin 时使用
+Used if the emulator's BIOS option is set to jopac.bin	仅当模拟器的 BIOS 选项设为 jopac.bin 时使用
+Put it next to the games	放在游戏里
+Provided by X7 Game	X7 Game 自带
+USA	USA
+Europe	Europe
+Japan	Japan
