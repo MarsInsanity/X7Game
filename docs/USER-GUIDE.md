@@ -337,15 +337,13 @@ view**) and a system's games (**Games view**) look: **Carousel** /
 **Cartridges** (above), **List**, or **Shelf**. A, B, X and START do the
 same in every view.
 
-**Shelf** looks like a bookcase. The systems or games stand side by side on
-the lower shelf, each name written down its spine; the one you picked is
-pulled up and outlined. The upper shelf shows the pick standing on it: on
-Home its console,
-its name and how many games it holds; on a game page its cartridge (or disc,
-card…) with the box art on its label, and its stars, year, genre and players
-beside it (a folder shows its first games in its pocket and how many games
-it holds). A spine has the cartridge color you
-picked for the game, or a color of its own.
+**Shelf** puts the systems or games side by side on a shelf, each name
+written down its spine; the one you picked is pulled up and outlined. Above
+the shelf you see the pick: on Home its console, its name and how many games
+it holds; on a game page its cartridge (or disc, card…) with the box art on
+its label, and its stars, year, genre and players beside it (a folder shows
+its first games in its pocket and how many games it holds). A spine has the
+cartridge color you picked for the game, or a color of its own.
 
 | Button | What it does in the Shelf view |
 |---|---|

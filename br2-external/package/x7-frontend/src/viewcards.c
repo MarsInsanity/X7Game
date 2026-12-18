@@ -354,9 +354,9 @@ void viewcards_mock_game_list(int x, int y, int w, int h)
 	hints(x, y, w, h, 4);
 }
 
-/* The Shelf views (shelfview.c): a bookcase of two shelves in wood, the
- * pick on the upper one with its text beside it, the spines on the lower
- * one with the pick lifted and outlined. In units. */
+/* The Shelf views (shelfview.c): the pick's model with its text beside it,
+ * the spines on a wooden shelf under them with the pick lifted and
+ * outlined. In units. */
 static void wood(int x0, int x1, int y)
 {
 	int dark = theme_is_dark();
@@ -396,7 +396,6 @@ void viewcards_mock_home_shelf(int x, int y, int w, int h)
 	m_fill(x, y, w, h, C_BG);
 	hdr(x, y, w);
 	console(x + 14, y + 36, 40, 24);
-	wood(x + 4, x + w - 4, y + 61);
 	m_fill(x + 70, y + 38, 44, 4, C_INK);	/* its name */
 	m_fill(x + 70, y + 46, 24, 2, C_INK2);	/* its games */
 	spines(x + 4, y + h - 16, w - 8, 8, 24);
@@ -408,9 +407,7 @@ void viewcards_mock_game_shelf(int x, int y, int w, int h)
 {
 	m_fill(x, y, w, h, C_BG);
 	hdr(x, y, w);
-	m_fill(x + 18, y + 26, 36, 35, C_SKY);	/* the box art */
-	m_fill(x + 18, y + 46, 36, 15, C_SUN);
-	wood(x + 4, x + w - 4, y + 61);
+	cart(x + 24, y + 26, 26, 32, C_CART);	/* the pick's cartridge */
 	m_fill(x + 70, y + 26, 22, 2, C_ACCENT);	/* the system */
 	m_fill(x + 70, y + 33, 50, 4, C_INK);	/* its name */
 	star_dots(x + 70, y + 43, 4);
