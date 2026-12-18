@@ -75,10 +75,17 @@ folder names are the same as RecalBox's:
 | `msx2` | MSX2 | blueMSX | the same C-BIOS and database |
 | `zxspectrum` | ZX Spectrum | Fuse | optional `bios/128p-0.rom`, `bios/256s-0.rom` etc for Pentagon/Scorpion; the default ROMs are built in |
 | `amstradcpc` | Amstrad CPC | Caprice32 | — (the CPC ROMs are built in) |
+| `pico8` | PICO-8 | Picante8 | — (carts are `.p8` or `.p8.png`) |
 | `psx` | PlayStation | PCSX4All | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …); without one a built-in BIOS is used |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` next to the games, in `roms/neogeo/` |
 | `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
 | `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` (`roms/fbneo/neogeo.zip`) |
+
+**PICO-8** (`pico8`): carts are `.p8` files or `.p8.png` pictures, as
+the PICO-8 website gives them; the picture is the cart, so keep its name
+ending in `.p8.png`. They run on Picante8, a free re-creation of PICO-8, not
+on PICO-8 itself: most carts work, a few may not. A cart's own saves go in
+`X7DATA/saves/`.
 
 **Arcade games** (`mame`, `fbneo`): the console has no MAME emulator. The
 games run on FB Alpha 2012, which knows the CPS-1, CPS-2 and Neo Geo games of

@@ -1,15 +1,15 @@
 #!/bin/bash
-# systems12 - the 37 systems of systems.txt in the frontend (the twelve of
+# systems12 - every system of systems.txt in the frontend (the twelve of
 # commit 5161e85: ColecoVision, Intellivision, Vectrex, Odyssey2, Atari 5200,
 # Sega Pico, Pokemon mini, Virtual Boy, MSX, MSX2, ZX Spectrum, Amstrad CPC):
 # a game in every roms/ folder of the real systems.txt, then
-#   - every system is counted, shown and has its model; Pico lists its .md
-#     files and the others still hide a read-me .md;
-#   - Home walks all 37 (carousel); the names with their ² and é render (no
+#   - every system is counted, shown and has its model; Pico lists its .md files and the others still hide a read-me .md;
+#     PICO-8 lists its .p8 and .p8.png carts, named without the extensions;
+#   - Home walks them all (carousel); the names with their ² and é render (no
 #     glyph missing in the snapshots); the list views; the Pico list;
 #   - the cassette decks (ZX Spectrum, Amstrad CPC): the launch strip;
-#   - search over 37 systems, child mode blocking one, Customization's
-#     Hide Games / Systems pages and the Security page's lists name all 37;
+#   - search over all of them, child mode blocking one, Customization's
+#     Hide Games / Systems pages and the Security page's lists name them all;
 #   - the arcade-only greying never marks a game of the new systems;
 #   - Arabic.
 # Snapshots S12-*. Sourced by pages.sh after the other scenarios, or run alone.
@@ -56,7 +56,7 @@ s12_row() {	# s12_row <tag> <nth page> <title>: a row's place on a page
 		grep -n -x -F "[$3]" | cut -d: -f1 | head -1
 }
 
-echo "== S12: the 37 systems =="
+echo "== S12: every system of systems.txt =="
 rm -rf "$S12BASE"
 mktree "$S12BASE"
 chmod -R u+w "$S12BASE"
@@ -68,10 +68,42 @@ for f in $S12SYS; do
 	mkdir -p "$S12BASE/share/roms/$f"
 	case $f in
 	pico) ext=md ;;
+	pico8) ext=p8 ;;
 	*) ext=rom ;;
 	esac
 	printf 'x' >"$S12BASE/share/roms/$f/q$f.$ext"
 done
+# PICO-8: a cart that is a picture (.p8.png) is a game there, listed without
+# both its extensions; any other picture is not (nor a cart's .p8d.txt save)
+# the cart picture: 160 x 205, grey round its label, the label (16, 24,
+# 128 x 128) red; x7-thumb (built as ports.sh builds it) decodes it
+python3 -B - "$S12BASE/share/roms/pico8/cart.p8.png" <<'EOF'
+import struct, sys, zlib
+W, H = 160, 205
+rows = b""
+for y in range(H):
+    row = bytearray(b"\0")
+    for x in range(W):
+        row += bytes((220, 30, 30) if 16 <= x < 144 and 24 <= y < 152
+                     else (90, 90, 90))
+    rows += bytes(row)
+def ch(t, d):
+    return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" +
+    ch(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0)) +
+    ch(b"IDAT", zlib.compress(rows)) + ch(b"IEND", b""))
+EOF
+mkdir -p "$S12BASE/usr/libexec"
+if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -Wall -Wextra -Werror \
+	-I"$SRC" -o "$S12BASE/usr/libexec/x7-thumb" "$SRC/x7thumb.c" \
+	2>"$LOG/s12-thumb.log"; then
+	S12THUMB=1
+else
+	echo "FAIL: S12: x7-thumb"; cat "$LOG/s12-thumb.log"; fail=1
+fi
+printf 'x' >"$S12BASE/share/roms/pico8/title.png"
+printf 'x' >"$S12BASE/share/roms/pico8/cart.p8d.txt"
+printf 'x' >"$S12BASE/share/roms/snes/stray.p8.png"
 # a read-me .md is no game anywhere but Mega Drive and Pico; Pico's notes.txt
 # is none either
 printf '# read me\n' >"$S12BASE/share/roms/colecovision/README.md"
@@ -120,6 +152,16 @@ s12_run s12_hlist "$t,q"
 # Pico's games (its .md files) on the Game page, in the carousel
 s12_fresh
 s12_run s12_pico "w300,$(s12_to 1 "$S12PICO")w400,A,w1300,sS12-pico-games,R,w600,sS12-pico-games2,q"
+# PICO-8's games: the text cart and the picture cart, by their names
+S12P8=$(echo "$S12SYS" | grep -n -x pico8 | cut -d: -f1)
+s12_fresh
+s12_run s12_pico8 "w300,$(s12_to 1 "$S12P8")w400,A,w1300,sS12-pico8-games,q"
+# the cart picture as its box art, on the cartridge on the Shelf view's
+# ledge: the cart first in the list
+s12_fresh
+s12_cfg reduce_motion=1 games_view=shelf
+s12_run s12_p8art "w300,$(s12_to 1 "$S12P8")w400,A,w1500,w1500,sS12-pico8-art,q" \
+	X7FE_THUMB_WAIT=1
 # the cassette decks: on the Game page (the cassette in the console), then
 # the launch (lid open, the cassette in, lid shut). reduce_motion off (the
 # default) plays all of it
@@ -132,7 +174,7 @@ for sysn in zxspectrum amstradcpc; do
 	for k in 1 2 3 4 5 6 7 8 9 10 11 12; do t+=",w100,sS12-$sysn-ln$k"; done
 	s12_run s12_$sysn "$t,w3000,w3000,q" X7FE_FAKE_GAME='exit 0'
 done
-# search over 37 systems: q finds a game in each
+# search over every system: q finds a game in each
 s12_fresh
 s12_run s12_search "w300,ST,w300,D,w100,A,w300,sS12-search,q"
 # Odyssey2 and Pokemon mini in Arabic (the names stay Latin, the page mirrors)
@@ -197,16 +239,38 @@ def err(tag):
 
 e = err("s12_home")
 m = re.search(r"x7fe: systems: (\d+) of (\d+) shown, (\d+) with a model:(.*)", e)
-ck("%d systems, all shown, all with a model (%s)" % (nsys, m.group(0)[:60] if m else None),
-   m is not None and m.group(1) == str(nsys) == m.group(2) == m.group(3))
+# a system allowed without its model yet (a new one before its model)
+NO_MODEL_YET = set()
+nomodel = set(re.findall(r"(\w+)=\d+\(no model\)", m.group(4))) if m else set()
+ck("%d systems, all shown, all with a model but %s (%s)"
+   % (nsys, sorted(nomodel), m.group(0)[:60] if m else None),
+   m is not None and m.group(1) == str(nsys) == m.group(2) and
+   int(m.group(3)) == nsys - len(nomodel) and nomodel <= NO_MODEL_YET)
 cnt = dict(re.findall(r" (\w+)=(\d+)", m.group(4))) if m else {}
+ck("PICO-8 lists its .p8 and .p8.png carts, not a picture or a save "
+   "(pico8=%s); a .p8.png elsewhere is a picture (snes=%s)"
+   % (cnt.get("pico8"), cnt.get("snes")),
+   cnt.get("pico8") == "2" and cnt.get("snes") == "1")
+lst = re.findall(r"x7fe: list pico8:(.*)", err("s12_pico8"))
+ck("PICO-8's carts by their names, both extensions gone: %s" % lst[:1],
+   bool(lst) and sorted(re.findall(r"\[([^]]*)\]", lst[-1])) ==
+   ["cart", "qpico8"])
+e = err("s12_p8art")
+# 160 x 205 decoded to fit 192 x 144: 112 x 144; the cartridge model's face
+# is the cart picture's shape (media/pico8.obj), so it goes on whole, its
+# label not cut out
+ck("PICO-8: the cart picture whole on the cartridge (%s)"
+   % re.findall(r"x7fe: (?:port art|p8 label).*", e)[:3],
+   re.search(r"x7fe: port art done 112x144 \S*cart\.p8\.png", e) is not None
+   and "p8 label" not in e)
 ck("Pico lists its two .md files, not notes.txt (pico=%s)" % cnt.get("pico"),
    cnt.get("pico") == "2")
 ck("a read-me .md is no game of ColecoVision or the Pokemon mini (%s, %s)"
    % (cnt.get("colecovision"), cnt.get("pokemini")),
    cnt.get("colecovision") == "1" and cnt.get("pokemini") == "1")
-ck("no folder without its model: %s" % re.findall(r"\w+=\d+\(no model\)", e),
-   "(no model)" not in (m.group(4) if m else "(no model)"))
+ck("no folder without its model but %s: %s" % (sorted(NO_MODEL_YET),
+   re.findall(r"\w+=\d+\(no model\)", e)), m is not None and
+   nomodel <= NO_MODEL_YET)
 ck("Home counts %d systems in its moves" % nsys,
    re.search(r"x7fe: home \+1: target \d+, system \d+ of %d" % nsys, e) is not None)
 for p in ("s12_home", "s12_pico", "s12_zxspectrum", "s12_amstradcpc",

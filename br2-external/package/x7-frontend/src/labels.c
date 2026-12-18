@@ -3,9 +3,11 @@
  * labels - the cartridge label (.x7l) cache: the games_label*() API
  * (declared in games.h) over the LRU of slots declared in labels.h.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 #include "games.h"
@@ -63,6 +65,8 @@ static struct {
 	uint16_t bg;		/* the card's colour: what a transparent
 				   picture lies over, and fills the label
 				   round a fitted one */
+	int cart;		/* a PICO-8 cart picture: its label is cut
+				   out of it (p8_label()) */
 } pa;
 static struct thumb *pa_pic;
 
@@ -76,6 +80,64 @@ static int find_game(int si, const char *file)
 		if (!strcmp(lists[si][g].file, file))
 			return g;
 	return -1;
+}
+
+/* A PICO-8 cart picture (name.p8.png) is 160 x 205: the cart's frame with
+ * the game's own 128 x 128 label at 16, 24, which is its box art. The
+ * decoder gives the whole of it made smaller (to fit THUMB_W x THUMB_H):
+ * the label is cut out of that, in place. A picture of another shape is
+ * no cart's: kept whole. */
+#define P8_W		160
+#define P8_H		205
+#define P8_LX		16
+#define P8_LY		24
+#define P8_L		128
+
+static void p8_label(struct thumb *t)
+{
+	int x0, y0, lw, lh, y;
+
+	/* the cart's shape, within a pixel of the scaling */
+	if (abs(t->w * P8_H - t->h * P8_W) > P8_H + P8_W)
+		return;
+	x0 = P8_LX * t->w / P8_W;
+	y0 = P8_LY * t->h / P8_H;
+	lw = P8_L * t->w / P8_W;
+	lh = P8_L * t->h / P8_H;
+	if (lw < 1 || lh < 1 || x0 + lw > t->w || y0 + lh > t->h)
+		return;
+	for (y = 0; y < lh; y++)
+		memmove(&t->px[(size_t)y * lw], &t->px[(size_t)(y0 + y) * t->w + x0],
+			(size_t)lw * sizeof(t->px[0]));
+	t->w = lw;
+	t->h = lh;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: p8 label %dx%d centre %04x\n", lw, lh,
+		t->px[(size_t)(lh / 2) * lw + lw / 2]);
+#endif
+}
+
+/* the name of a PICO-8 cart picture */
+static int p8_png(const char *name)
+{
+	size_t n = strlen(name);
+
+	return n > 7 && !strcasecmp(name + n - 7, ".p8.png");
+}
+
+/* a game's file (a full path) as a path under the system folder folder,
+ * the way thumb_start_bg() takes it; NULL when it is not under it */
+static const char *cart_rel(const char *folder, const char *file)
+{
+	char tmp[300], root[600];
+	size_t n;
+
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
+	path_of(root, sizeof(root), tmp);
+	n = strlen(root);
+	if (strncmp(file, root, n) || file[n] != '/' || !file[n + 1])
+		return NULL;
+	return file + n + 1;
 }
 
 /* our decoder's answer, if it came: 1 the game (si, g) got its picture
@@ -112,6 +174,12 @@ static int port_art_poll(int si, int g)
 #endif
 	if (k < 0)
 		return 0;
+	/* a cartridge model shaped like the cart picture (media/pico8.obj:
+	 * the picture is its face) shows it whole; any other label (or
+	 * none) its own label, cut out */
+	if (r == THUMB_DONE && pa.cart &&
+	    !(pa.aspect > 0 && fabsf(pa.aspect - (float)P8_W / P8_H) < 0.02f))
+		p8_label(pa_pic);
 	if (r == THUMB_DONE) {
 		size_t sz = (size_t)pa_pic->w * pa_pic->h * 2;
 		int w = pa_pic->w, h = pa_pic->h, fw, fh;
@@ -145,11 +213,15 @@ static int port_art_poll(int si, int g)
 	return got;
 }
 
-/* i: the system's place on the Games page (games_label_load()'s), for its
- * model: the card's label and colour */
-static int port_art_load(int i, int si, int g, struct ggame *gg)
+/* The picture rel (a relative path under the system folder folder) decoded
+ * as the game's label; cart: a PICO-8 cart picture (its label cut out).
+ * i: the system's place on the Games page (games_label_load()'s), for its
+ * model: the card's label and colour. 1 the label is there, 0 not yet (or
+ * none: the game is marked so) */
+static int art_load(int i, int si, int g, struct ggame *gg,
+		    const char *folder, const char *rel, int cart)
 {
-	char tmp[300], root[600], rel[64], helper[600], id[40];
+	char tmp[300], root[600], helper[600];
 	const struct x7_system *model;
 	uint16_t card;
 	int rgb;
@@ -157,17 +229,13 @@ static int port_art_load(int i, int si, int g, struct ggame *gg)
 	if (port_art_poll(si, g))
 		return 1;
 	if (pa.job || thumb_busy())
-		return 0;	/* ours for another port, or Storage's */
-	if (ports_id(gg, id, sizeof(id)) ||
-	    snprintf(rel, sizeof(rel), "%s/%s", id, PORTS_ART) >=
-	    (int)sizeof(rel))
-		goto none;
+		return 0;	/* ours for another game, or Storage's */
 	if (!pa_pic && !(pa_pic = malloc(sizeof(*pa_pic))))
 		return 0;
-	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, PORTS_FOLDER);
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
 	path_of(root, sizeof(root), tmp);
 	path_of(helper, sizeof(helper), THUMB_HELPER);
-	/* opened a part of the path at a time under the ports folder, no
+	/* opened a part of the path at a time under the system folder, no
 	 * link followed (thumb.c); no decoder, no file: no picture */
 	/* the card's colour (the model's plastic: black on the microSD) for
 	 * what is behind a transparent picture and round a fitted one */
@@ -179,18 +247,36 @@ static int port_art_load(int i, int si, int g, struct ggame *gg)
 	rgb = (((card >> 11) & 31) * 255 / 31) << 16 |
 	      (((card >> 5) & 63) * 255 / 63) << 8 |
 	      ((card & 31) * 255 / 31);
-	if (thumb_start_bg(helper, root, rel, pa.aspect > 0 ? rgb : -1))
-		goto none;
+	if (thumb_start_bg(helper, root, rel, pa.aspect > 0 ? rgb : -1)) {
+		gg->label_missing = 1;
+		return 0;
+	}
 	pa.job = thumb_job();
 	pa.si = si;
+	pa.cart = cart;
 	snprintf(pa.file, sizeof(pa.file), "%s", gg->file);
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: port art start %s\n", rel);
 #endif
 	return port_art_poll(si, g);
-none:
-	gg->label_missing = 1;
-	return 0;
+}
+
+/* a port's boxart.png */
+static int port_art_load(int i, int si, int g, struct ggame *gg)
+{
+	char rel[64], id[40];
+
+	if (port_art_poll(si, g))
+		return 1;
+	if (pa.job || thumb_busy())
+		return 0;
+	if (ports_id(gg, id, sizeof(id)) ||
+	    snprintf(rel, sizeof(rel), "%s/%s", id, PORTS_ART) >=
+	    (int)sizeof(rel)) {
+		gg->label_missing = 1;
+		return 0;
+	}
+	return art_load(i, si, g, gg, PORTS_FOLDER, rel, 0);
 }
 
 /* a launch frees the cache: our decoder goes with it */
@@ -370,6 +456,15 @@ int games_label_load(int i, int g)
 	case 2:
 		return 0;	/* no memory: try again later */
 	default:
+		/* a PICO-8 cart picture with no label made for it: the
+		 * picture is its box art (also for a cart alone in a folder,
+		 * whose key is the folder's name) */
+		if (!strcmp(s->folder, "pico8") && p8_png(gg->file)) {
+			const char *rel = cart_rel(s->folder, gg->file);
+
+			if (rel)
+				return art_load(i, si, g, gg, s->folder, rel, 1);
+		}
 		gg->label_missing = 1;	/* not tried again until opened again */
 		return 0;
 	}

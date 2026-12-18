@@ -2638,12 +2638,18 @@ def main():
     def diag(im):
         return region(im, 0, 180, 640, 440)
 
+    # as many folders as systems.txt has systems
+    systxt = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                          "..", "br2-external", "board", "r36sx", "overlay",
+                          "usr", "share", "x7game", "systems.txt")
+    nsys = sum(1 for l in open(systxt) if l.strip() and not l.startswith("#"))
     for T in ("L", "D"):
         e = log("empty%s.err" % T) or ""
         ck("EMPTY %s: systems.txt's folders, sorted, as many rows as fit, "
            "gba the drop target fourth from the top: %s"
            % (T, re.findall(r"emptyhome folders (.*)", e)[:1]),
-           "emptyhome folders 37, rows 8 from fds, into gba (row 3)" in e)
+           "emptyhome folders %d, rows 8 from fds, into gba (row 3)" % nsys
+           in e)
         ck("EMPTY %s: A SCAN AGAIN is the hint" % T,
            "x7fe: hints [A SCAN AGAIN]" in e)
         pics = [load("EMPTY-%s-%d" % (T, i)) for i in range(3)]

@@ -37,6 +37,7 @@ msx1           bluemsx                                         MSX
 msx2           bluemsx                                         MSX2
 zxspectrum     fuse                                            ZX Spectrum
 amstradcpc     cap32                                           Amstrad CPC
+pico8          picante8                                        PICO-8
 psx            pcsx4all                                        PlayStation
 neogeo         fbalpha2012_neogeo                              Neo Geo
 # Arcade: the folder other handheld firmwares use; there is no MAME core,

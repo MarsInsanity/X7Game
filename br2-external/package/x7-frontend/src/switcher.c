@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -254,6 +255,10 @@ static void game_name(const struct position *p, char *dst, size_t n)
 	dot = strrchr(base, '.');
 	if (dot && dot != base && strlen(dot) <= 5)
 		l = (size_t)(dot - base);
+	/* a PICO-8 cart picture: both extensions off (games.c) */
+	if (l > 3 && !strcasecmp(base + l, ".png") &&
+	    !strncasecmp(base + l - 3, ".p8", 3))
+		l -= 3;
 	if (l >= n)
 		l = n - 1;
 	memcpy(dst, base, l);
