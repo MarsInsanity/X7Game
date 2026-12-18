@@ -29,7 +29,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	appspage.c appstore.c \
 	hints.c hooks.c textshape.c mirror.c \
 	security.c pinpick.c secpage.c \
-	views.c listview.c listkit.c viewcards.c sndpage.c \
+	views.c listview.c shelfview.c listkit.c viewcards.c sndpage.c \
 	memstat.c mempage.c labelfit.c \
 	ports.c dialog.c positions.c switcher.c frame3d.c foldermodel.c \
 	biosmd5.c bioscheck.c biospage.c

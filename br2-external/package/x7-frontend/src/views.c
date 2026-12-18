@@ -17,6 +17,7 @@
 #include "main.h"
 #include "ports.h"
 #include "scenes.h"
+#include "shelfview.h"
 #include "sysconf.h"
 #include "toast.h"
 #include "ui.h"
@@ -25,15 +26,6 @@
 
 #define N(a)	((int)(sizeof(a) / sizeof((a)[0])))
 #define VIEWS_MAX	4
-
-/* the moves between Home and a Game page (frame.c, main.c): Home -> Game
- * takes 0.75 s, the consoles going first and the cartridges coming from
- * 0.35; Game -> Home takes 0.65 s, the cartridges going first and the
- * consoles coming from 0.30 */
-#define TO_GAME_IN	0.35
-#define TO_GAME_END	0.75
-#define TO_HOME_IN	0.30
-#define TO_HOME_END	0.65
 
 /* the carousels: scenes.c's builders as they always were */
 static const struct view v_carousel = {
@@ -58,9 +50,11 @@ static const struct view v_cartridges = {
 
 /* each page's views, the default first */
 static const struct view *const systems_views[] = { &v_carousel,
-						    &listview_systems };
+						    &listview_systems,
+						    &shelfview_systems };
 static const struct view *const games_views[] = { &v_cartridges,
-						  &listview_games };
+						  &listview_games,
+						  &shelfview_games };
 
 static const struct {
 	const char *key;
@@ -232,7 +226,7 @@ struct views_place views_place;
 /* how far a list page goes in a move: as far as the carousels' items
  * (200 frame px, 400 on the screen): off the page's area below the
  * header and above the hints */
-#define MOVE_LO		200
+#define MOVE_LO		VIEWS_MOVE_LO
 /* the launch: the rows go left by more than their width, the ledge right
  * by more than its column; the model lifts off the top as the carousel's
  * picked cartridge does (scenes.c's OUT_Y) */

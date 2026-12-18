@@ -330,6 +330,27 @@ bottom left.
 The last game you started is remembered and selected again the next time
 you open the system.
 
+### Other views: List and Shelf
+
+**Settings › Customization › Games View** changes how Home (**Systems
+view**) and a system's games (**Games view**) look: **Carousel** /
+**Cartridges** (above), **List**, or **Shelf**. A, B, X and START do the
+same in every view.
+
+**Shelf** looks like a bookcase. The systems or games stand side by side on
+the lower shelf, each name written down its spine; the one you picked is
+pulled up and outlined. The upper shelf shows the pick: on Home its console,
+its name and how many games it holds; on a game page its box art, with its
+stars, year, genre and players beside it (a folder shows its first games'
+pictures and how many games it holds). A spine has the cartridge color you
+picked for the game, or a color of its own.
+
+| Button | What it does in the Shelf view |
+|---|---|
+| D-pad left / right | Previous / next spine (the row stops at its ends) |
+| D-pad up / down | A shelf's width back / forward |
+| L2 / R2 | Home: 5 systems back / forward; games: the previous / next letter |
+
 ### X options on a game
 
 The panel shows the game's system, file name and size, then these rows

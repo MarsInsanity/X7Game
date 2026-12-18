@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""shelf_check - the checks of shelf.sh: <log dir> <snapshot dir>.
+
+The snapshots are the frontend's own frames (P6 PPM, 640x480). The pages
+are looked at where shelfview.c draws them: the display on the upper shelf
+(x 40..288 in the left-to-right design, rows 88..262), the spines on the
+lower one (rows 280..404), the header above row 74."""
+import os
+import re
+import sys
+
+LOG, OUT = sys.argv[1], sys.argv[2]
+fails = 0
+oks = 0
+
+
+def ck(msg, cond):
+    global fails, oks
+    if cond:
+        oks += 1
+        print("ok: " + msg)
+    else:
+        fails += 1
+        print("FAIL: " + msg)
+
+
+def err(tag):
+    p = os.path.join(LOG, tag + ".err")
+    return open(p, errors="replace").read() if os.path.exists(p) else ""
+
+
+def ppm(name):
+    p = os.path.join(OUT, name + ".ppm")
+    if not os.path.exists(p):
+        return None
+    d = open(p, "rb").read()
+    # P6\n640 480\n255\n
+    parts = d.split(b"\n", 3)
+    w, h = (int(v) for v in parts[1].split())
+    return w, h, parts[3]
+
+
+def px(img, x, y):
+    w, _, d = img
+    i = 3 * (y * w + x)
+    return d[i], d[i + 1], d[i + 2]
+
+
+def count(img, box, pred):
+    x0, y0, x1, y1 = box
+    n = 0
+    for y in range(y0, y1):
+        for x in range(x0, x1, 2):
+            if pred(px(img, x, y)):
+                n += 1
+    return n
+
+
+def near(c, ref, tol=14):
+    return all(abs(a - b) <= tol for a, b in zip(c, ref))
+
+
+def not_bg(img):
+    bg = px(img, 630, 270)	# the page between the shelves, at the edge
+    return lambda c: not near(c, bg, 6)
+
+
+def region(img, box):
+    if img is None:
+        return None
+    x0, y0, x1, y1 = box
+    w = img[0]
+    return b"".join(img[2][3 * (y * w + x0):3 * (y * w + x1)]
+                    for y in range(y0, y1))
+
+
+DISP_L = (40, 88, 288, 262)	# the display, left to right
+DISP_R = (352, 88, 600, 262)	# right to left
+SPINES = (20, 280, 620, 404)
+ALADDIN = (250, 220, 90)	# the disc of shelf.sh's box art
+EARTHBOUND = (255, 160, 20)
+CHRONO = (250, 250, 200)
+SECRET = (250, 230, 120)
+
+print("-- the pages, light and dark")
+for th in ("L", "D"):
+    e = err("sh" + th)
+    home = ppm("SH-%s-home" % th)
+    ck("%s: Home is drawn" % th, home is not None)
+    if home is None:
+        continue
+    ck("%s: Home's console stands on the upper shelf" % th,
+       count(home, DISP_L, not_bg(home)) > 1500)
+    ck("%s: Home's systems stand on the lower shelf" % th,
+       count(home, SPINES, not_bg(home)) > 3000)
+    ck("%s: Right picks the next system" % th,
+       "shelfview pick sys=1" in e)
+    ck("%s: another console for another system" % th,
+       region(home, DISP_L) != region(ppm("SH-%s-home-snes" % th), DISP_L))
+    ck("%s: the folder's games' pictures in the display" % th,
+       count(ppm("SH-%s-folder" % th), DISP_L,
+             lambda c: near(c, CHRONO)) > 200 and
+       count(ppm("SH-%s-folder" % th), DISP_L,
+             lambda c: near(c, SECRET)) > 50)
+    ck("%s: Aladdin's box art in the display" % th,
+       count(ppm("SH-%s-aladdin" % th), DISP_L,
+             lambda c: near(c, ALADDIN)) > 500)
+    ck("%s: EarthBound's box art in the display" % th,
+       count(ppm("SH-%s-earthbound" % th), DISP_L,
+             lambda c: near(c, EARTHBOUND)) > 500)
+    rows = re.findall(r"shelfview row games sel=(\d+) off=(\d+) n=(\d+)", e)
+    ck("%s: the row scrolls to keep the last game in view" % th,
+       any(s == "19" and int(o) > 0 and n == "20" for s, o, n in rows))
+    ck("%s: the row does not scroll with the pick in view" % th,
+       any(s == "2" and o == "0" for s, o, n in rows))
+
+dark = ppm("SH-D-home")
+light = ppm("SH-L-home")
+if dark and light:
+    ck("the dark page is dark", sum(px(dark, 630, 270)) < 150 and
+       sum(px(light, 630, 270)) > 600)
+
+print("-- a folder, the jumps, the ends")
+e = err("shnav")
+rows = re.findall(r"shelfview row games sel=(-?\d+) off=(\d+) n=(\d+)", e)
+ns = [n for _, _, n in rows]
+ck("A on a folder opens it: its three games", "3" in ns)
+ck("B leaves it, on the folder", "3" in ns and any(
+    s == "0" and n == "20" for s, _, n in rows[ns.index("3"):]))
+# the picks: Right in the folder, R2 three times, Down, Up twice, Left
+picks = [int(g) for g in re.findall(r"shelfview pick game=(\d+)", e)]
+ck("R2 jumps by letter: 1942, Aladdin, bomberman (%s)" % picks,
+   picks[1:4] == [1, 2, 4])
+ck("Down goes a shelf on, Up back, Left stops at the first (%s)" % picks,
+   len(picks) == 8 and picks[4] - picks[3] >= 10 and picks[6:] == [0, 0])
+ck("inside the folder: its first game's box art",
+   count(ppm("SH-in-folder"), DISP_L, lambda c: near(c, CHRONO)) > 500)
+
+print("-- right to left")
+ar = ppm("SH-ar-aladdin")
+ck("Arabic: the box art stands at the right",
+   ar is not None and count(ar, DISP_R, lambda c: near(c, ALADDIN)) > 500 and
+   count(ar, DISP_L, lambda c: near(c, ALADDIN)) == 0)
+ck("Arabic: Left goes on along the row", "shelfview pick sys=1" in err("shar"))
+ck("Japanese: drawn", ppm("SH-ja-earthbound") is not None and
+   count(ppm("SH-ja-earthbound"), DISP_L,
+         lambda c: near(c, EARTHBOUND)) > 500)
+
+print("-- the moves, the launch, the return")
+e = err("shmv")
+hdr = (300, 0, 540, 70)	# between the tabs and the battery
+for n in ("SH-mv-1", "SH-mv-2", "SH-mv-3", "SH-ln-1", "SH-mvb-1",
+          "SH-mvb-2"):
+    img = ppm(n)
+    ck("%s: drawn, nothing of the page over the header" % n,
+       img is not None and region(img, hdr) == region(light, hdr))
+states = re.findall(r"state (-?\d+) -> (\d+)", e)
+ck("the launch ran and came back to the Game page",
+   ("2", "4") in states and ("4", "5") in states and ("5", "2") in states)
+ck("back from the game: the box art again",
+   count(ppm("SH-ln-back"), DISP_L, lambda c: near(c, ALADDIN)) > 500)
+ck("the shelf moves with the page (a list page's moves)",
+   "list page 1 moves in state 1" in e and "list page 0 moves in state 3" in e)
+end = ppm("SH-mvb-end")
+ck("back on Home: the console again", end is not None and
+   count(end, DISP_L, not_bg(end)) > 1500)
+
+print("-- Reduce motion Max")
+img = ppm("SH-max-open")
+ck("Max: the Game page's shelf at once", img is not None and
+   count(img, SPINES, not_bg(img)) > 3000)
+
+print("-- Customization")
+cfg = open(os.path.join(LOG, "shcust.cfg")).read() \
+    if os.path.exists(os.path.join(LOG, "shcust.cfg")) else ""
+ck("the choices are saved: systems_view=shelf, games_view=shelf",
+   "systems_view=shelf" in cfg and "games_view=shelf" in cfg)
+img = ppm("SH-cust-home")
+ck("used at once: Home is a shelf", img is not None and
+   count(img, SPINES, not_bg(img)) > 3000)
+for n in ("SH-cust-sys", "SH-cust-games"):
+    ck("%s: three cards" % n, ppm(n) is not None)
+
+print("shelf_check: %d ok, %d failed" % (oks, fails))
+sys.exit(1 if fails else 0)

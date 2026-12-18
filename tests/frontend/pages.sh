@@ -102,6 +102,10 @@ fi
 if [ -f "$PGDIR/views.sh" ]; then
 	. "$PGDIR/views.sh"
 fi
+# the Shelf views (also runs alone)
+if [ -f "$PGDIR/shelf.sh" ]; then
+	. "$PGDIR/shelf.sh"
+fi
 if [ -f "$PGDIR/battery.sh" ]; then
 	. "$PGDIR/battery.sh"
 fi

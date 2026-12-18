@@ -187,6 +187,14 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   work (one shelf per system, one drawing per pick, nothing slow while a
   button is held). `views_check.py` checks the snapshots `VW-*` and the
   logs.
+- `shelf.sh` — the Shelf views (`shelfview.c`), sourced by `pages.sh` or
+  run alone: Home's systems and a Game page's games as spines, the pick on
+  the shelf above (the console; the box art, a folder's first pictures) in
+  both themes, in Japanese and right to left; the row's moves, its ends and
+  the L2/R2 jumps, a folder opened and left, the moves between the pages,
+  the launch and the return (nothing over the header), Reduce motion Max,
+  the Customization cards and the choice saved and used at once.
+  `shelf_check.py` checks the snapshots `SH-*` and the logs.
 - `glassshell.sh` — a console whose shell is glass (the Ports R36S),
   sourced by `pages.sh` or run alone: `shelltest.c` (scene.c keeps a
   `.x7s`'s glass and glow bits, the triangle counts as the OBJ has them;

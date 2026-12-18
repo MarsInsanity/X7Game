@@ -24,8 +24,21 @@
 
 enum { VIEW_SYSTEMS, VIEW_GAMES, VIEW_NPAGES };
 
-#define SC_SYSTEMS_VIEW	"systems_view"	/* "carousel" (default) or "list" */
-#define SC_GAMES_VIEW	"games_view"	/* "cartridges" (default) or "list" */
+#define SC_SYSTEMS_VIEW	"systems_view"	/* "carousel" (default), "list" or
+					   "shelf" */
+#define SC_GAMES_VIEW	"games_view"	/* "cartridges" (default), "list" or
+					   "shelf" */
+
+/* the moves between Home and a Game page (frame.c, main.c): Home -> Game
+ * takes 0.75 s, the consoles going first and the cartridges coming from
+ * 0.35; Game -> Home takes 0.65 s, the cartridges going first and the
+ * consoles coming from 0.30. A page goes or comes VIEWS_MOVE_LO frame px
+ * (down or up), as the carousels' items do */
+#define TO_GAME_IN	0.35
+#define TO_GAME_END	0.75
+#define TO_HOME_IN	0.30
+#define TO_HOME_END	0.65
+#define VIEWS_MOVE_LO	200
 
 struct view {
 	const char *id;		/* its value in x7-settings.cfg */

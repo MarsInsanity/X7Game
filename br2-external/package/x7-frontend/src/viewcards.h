@@ -51,6 +51,8 @@ void viewcards_mock_home_carousel(int x, int y, int w, int h);
 void viewcards_mock_home_list(int x, int y, int w, int h);
 void viewcards_mock_game_carts(int x, int y, int w, int h);
 void viewcards_mock_game_list(int x, int y, int w, int h);
+void viewcards_mock_home_shelf(int x, int y, int w, int h);
+void viewcards_mock_game_shelf(int x, int y, int w, int h);
 
 /* the page_def hooks of a list page that has the preview under its rows */
 void viewcards_page_draw(struct page *p);
