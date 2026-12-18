@@ -846,6 +846,13 @@ allow_app=pcsx4all
   shown. (`allow_game=psx/Metal Gear Solid` therefore allows every disc in
   it, wider than "the one the old scan started"; hide a disc to take it
   out.)
+  On the Security page a system's games list shows such an entry as a row of
+  its own, "<folder> (all games)" (a stored entry that is a folder, not a
+  game, and has games below it on the card): X removes it. Switching a game
+  on that such an entry covers takes the entry apart: each other game it
+  covered gets an entry of its own (a block in Block mode, a hide in Allow
+  mode when the system or a parent is allowed), then the folder's entry
+  goes, and the game is on.
 - `block_app` / `allow_app` values are app ids (the `<id>` of
   `Exec=x7-launch --app <id>`, or the `.app` file's name without its
   extension).

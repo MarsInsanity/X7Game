@@ -264,6 +264,7 @@ enum { RM_APP, RM_SYS, RM_GAME };
 static struct {
 	int what;		/* RM_* */
 	int stale;		/* an entry of a list the card no longer has */
+	int cover;		/* an entry of a folder that covers games (sg) */
 	int kind;		/* its SEC_LIST_* (stale only) */
 	char key[SP_ITEM];	/* the app id, the folder, or the stale entry
 				   as the list holds it */
@@ -314,7 +315,7 @@ static int rm_apply(void)
 {
 	int rc;
 
-	if (rm.stale) {
+	if (rm.stale || rm.cover) {
 		rc = sec_list_remove(rm.kind, rm.key);
 		if (rc == -1)
 			rc = 0;		/* not on the list any more: gone */
@@ -568,6 +569,8 @@ static struct {
 	struct {
 		int kind, idx;	/* sec_list_item(kind, idx): read again after
 				   every change, the lists move */
+		int cover;	/* not stale: the entry of a folder that
+				   covers the games below it */
 	} *stale;
 	int nstale, cap;
 	int n, sel, first;	/* the rows: games, then stale entries */
@@ -687,8 +690,27 @@ static void sg_load(void)
 	sg.loaded = 1;
 }
 
-/* the entries of the lists under this folder whose game is gone; read
- * again after every change, as the stored places move */
+/* the card has a game whose entry key is under the folder entry e (a key of
+ * a folder, not of a game: a block the parent made when the folder was one
+ * game covers the games in it, security.c list_covers) */
+static int sg_covers(const char *e)
+{
+	size_t n = strlen(e);
+	int i;
+
+	for (i = 0; i < sg.ng; i++) {
+		const char *k = sg_key_at(i);
+
+		if (!strncmp(k, e, n) && k[n] == '/')
+			return 1;
+	}
+	return 0;
+}
+
+/* the entries of the lists under this folder whose game is gone, and the ones
+ * of a folder that covers games here (rows of their own, or nothing could
+ * switch them off); read again after every change, as the stored places
+ * move */
 static void sg_stale_scan(void)
 {
 	static const int kinds[] = { SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN };
@@ -712,12 +734,19 @@ static void sg_stale_scan(void)
 		for (i = 0; i < n && sg.nstale < sg.cap; i++) {
 			const char *e = sec_list_item(kinds[k], i);
 
+			int cover;
+
 			if (!e || !key_under(e, sg.folder) ||
-			    sg_has_key(e + fl + 1) ||
-			    game_on_card(sg.folder, e + fl + 1))
+			    sg_has_key(e + fl + 1))
+				continue;
+			/* on the card: it is listed only when it is a folder
+			 * entry that covers games on this page */
+			cover = game_on_card(sg.folder, e + fl + 1);
+			if (cover && !sg_covers(e + fl + 1))
 				continue;
 			sg.stale[sg.nstale].kind = kinds[k];
 			sg.stale[sg.nstale].idx = i;
+			sg.stale[sg.nstale].cover = cover;
 			sg.nstale++;
 		}
 	}
@@ -727,6 +756,74 @@ static void sg_stale_scan(void)
 	if (sg.sel < 0)
 		sg.sel = 0;
 	lk_first_follow_g(SR, &sg.first, sg.sel, sg.n);
+#ifdef X7_HEADLESS
+	{
+		/* the test build lists the rows: a game's key and switch, a
+		 * folder entry that covers games ("*"), a stale entry ("?") */
+		fprintf(stderr, "x7fe: secgames %s sel=%d:", sg.folder, sg.sel);
+		for (i = 0; i < sg.ng; i++)
+			fprintf(stderr, " [%s %s]", sg_key_at(i),
+				sec_game_rule(sg.folder, sg_key_at(i)) ?
+				"on" : "off");
+		for (i = 0; i < sg.nstale; i++) {
+			const char *e = sec_list_item(sg.stale[i].kind,
+						      sg.stale[i].idx);
+
+			fprintf(stderr, " [%s%s]", sg.stale[i].cover ? "*" :
+				"?", e ? e + fl + 1 : "");
+		}
+		fprintf(stderr, "\n");
+	}
+#endif
+}
+
+/* the game e (an entry key of this page) is switched on, and a folder's
+ * entry covers it (a cover row): each other game of the page that entry
+ * covered gets an entry of its own, then the folder's entry goes. What
+ * the folder's entry did to the other games stays the same; only this one
+ * is free. A save that fails stops it (the entry is then kept). */
+static void sg_uncover(const char *e)
+{
+	size_t fl = strlen(sg.folder);
+	int j;
+
+	for (j = 0; j < sg.nstale; j++) {
+		const char *c;
+		char ckey[G_ENTRY_MAX + 40];
+		size_t cl;
+		int kind = sg.stale[j].kind, i, rc;
+
+		if (!sg.stale[j].cover)
+			continue;
+		c = sec_list_item(kind, sg.stale[j].idx);
+		if (!c)
+			continue;
+		snprintf(ckey, sizeof(ckey), "%s", c);
+		c = ckey + fl + 1;
+		cl = strlen(c);
+		if (strncmp(e, c, cl) || e[cl] != '/')
+			continue;
+		for (i = 0; i < sg.ng; i++) {
+			const char *k = sg_key_at(i);
+
+			if (!strcmp(k, e) || strncmp(k, c, cl) || k[cl] != '/')
+				continue;
+			rc = sec_game_set(sg.folder, k, 0);
+			if (rc) {
+				save_failed(rc);
+				return;
+			}
+		}
+		rc = sec_list_remove(kind, ckey);
+		if (rc == -1)
+			rc = 0;		/* not on the list any more: gone */
+		if (rc) {
+			save_failed(rc);
+			return;
+		}
+		sg_stale_scan();	/* the lists moved */
+		j = -1;			/* read the rows again */
+	}
 }
 
 /* row i's stored entry when it is a stale one ("folder/entry"), else
@@ -812,13 +909,28 @@ static void sg_draw(struct page *p)
 			 * X removes it */
 			const char *e = sg_stale_item(i);
 			uint16_t ink = picked ? C_INK2 : C_INK3;
+			char lab[G_KEY_MAX + 64];
+			int cover = sg.stale[i - sg.ng].cover;
 
-			gfx_text_fit(buf, sizeof(buf), 16, tw,
-				     e ? e + strlen(sg.folder) + 1 : "");
+			/* a folder entry that covers games here says so (its
+			 * games' switches follow it), and what it does */
+			if (cover) {
+				snprintf(lab, sizeof(lab), T("%s (all games)"),
+					 e + strlen(sg.folder) + 1);
+				ink = picked ? C_ACCENT : C_INK;
+			} else {
+				snprintf(lab, sizeof(lab), "%s",
+					 e ? e + strlen(sg.folder) + 1 : "");
+			}
+			gfx_text_fit(buf, sizeof(buf), 16, tw, lab);
 			rtl_text_start(SG_X0 + SR->inset, y + SR->name_y, 16,
 				       ink, buf);
 			gfx_text_fit(buf, sizeof(buf), 15, tw,
-				     T("Not on the card"));
+				     !cover ? T("Not on the card") :
+				     sg.stale[i - sg.ng].kind ==
+				     SEC_LIST_GAME_HIDDEN ||
+				     sec_mode() == SEC_MODE_BLOCK ?
+				     T("Hidden") : T("Allowed"));
 			rtl_text_start(SG_X0 + SR->inset, y + SR->sub_y, 15,
 				       ink, buf);
 		}
@@ -849,8 +961,15 @@ static int sg_key(struct page *p, int k)
 		if (sg.sel < sg.ng && sg_key_at(sg.sel)[0]) {
 			const char *e = sg_key_at(sg.sel);
 
-			save_failed(sec_game_set(sg.folder, e,
-						 !sec_game_rule(sg.folder, e)));
+			/* switched on while a folder's entry (one the parent
+			 * made when the folder was one game) blocks it: that
+			 * entry is replaced by one for each of the other
+			 * games it covered, or this switch would do nothing */
+			int on = !sec_game_rule(sg.folder, e);
+
+			if (on)
+				sg_uncover(e);
+			save_failed(sec_game_set(sg.folder, e, on));
 			games_changed();
 			sg_stale_scan();	/* the lists moved */
 		}
@@ -869,11 +988,20 @@ static int sg_key(struct page *p, int k)
 			int j = sg.sel - sg.ng;
 			const char *e = sg_stale_item(sg.sel);
 
-			rm.stale = 1;
 			rm.kind = sg.stale[j].kind;
 			snprintf(rm.key, sizeof(rm.key), "%s", e);
-			snprintf(rm.name, sizeof(rm.name), "%s",
-				 e + strlen(sg.folder) + 1);
+			if (sg.stale[j].cover) {
+				/* removed as a switch is: nothing on the card
+				 * changes */
+				rm.cover = 1;
+				snprintf(rm.name, sizeof(rm.name),
+					 T("%s (all games)"),
+					 e + strlen(sg.folder) + 1);
+			} else {
+				rm.stale = 1;
+				snprintf(rm.name, sizeof(rm.name), "%s",
+					 e + strlen(sg.folder) + 1);
+			}
 		}
 		rm_open();
 		return 1;

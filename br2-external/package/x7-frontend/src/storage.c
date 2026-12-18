@@ -456,7 +456,9 @@ static int map_game(const struct stors_game *g, int *sys, int *game)
 
 		if (!s || strcmp(s->folder, g->sys))
 			continue;
-		k = games_find(j, key);
+		/* the folder's own key: a category is not the game its old key
+		 * started (games_find() would say it is) */
+		k = games_find_exact(j, key);
 		if (k >= 0) {
 			*sys = j;
 			*game = k;
@@ -593,6 +595,14 @@ static void open_game_panel(const struct stors_game *g)
 	snprintf(rel, sizeof(rel), "/share/%s", g->file);
 	path_of(path, sizeof(path), rel);
 	P.g_folder = !stat(path, &st) && S_ISDIR(st.st_mode);
+	/* a category (a folder that sorts games, no game of its own) has no
+	 * panel: its row adds up every game below it, and a delete here would
+	 * take the save states of all of them. Its games are the Games
+	 * page's (A opens it there) */
+	if (P.g_folder && P.g_sys < 0) {
+		memset(&P, 0, sizeof(P));
+		return;
+	}
 	/* the safest choice that frees the most comes first */
 	P.sel = row_on(0) ? 0 : row_on(1) ? 1 : 2;
 }

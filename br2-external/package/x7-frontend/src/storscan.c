@@ -1306,7 +1306,8 @@ static void save_match(struct storscan *s, const char *rel, const char *name,
 		char nsys[NAME_BUF], ntop[NAME_BUF];
 
 		if (nested_parse(p, nsys, sizeof(nsys), ntop, sizeof(ntop)))
-			g = nested_game(s, nsys, ntop);
+			/* (a dotted file there is x7-launch's own marker, no save) */
+			g = name[0] == '.' ? -1 : nested_game(s, nsys, ntop);
 	}
 	if (child) {
 		if (g < 0)
@@ -2940,6 +2941,8 @@ static int game_file_kind(const char *child, const char *name, size_t plen,
 		char nsys[NAME_BUF], ntop[NAME_BUF], gsys[sizeof(g->sys)];
 
 		if (nested_parse(p, nsys, sizeof(nsys), ntop, sizeof(ntop))) {
+			if (name[0] == '.')
+				return 0;	/* x7-launch's marker: not a save */
 			lower_str(gsys, sizeof(gsys), g->sys);
 			if (!is_folder_game(g) || strcmp(nsys, gsys) ||
 			    strcmp(ntop, g->savedir))

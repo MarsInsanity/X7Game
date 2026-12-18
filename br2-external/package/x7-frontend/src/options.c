@@ -440,8 +440,8 @@ static void emu_cycle(int right)
 			next = 0;
 		if (games_entry(cur_sys, sel_game, entry, sizeof(entry)))
 			return;
-		if (settings_set(s->folder, entry, "emulator",
-				 next ? s->emu[next - 1] : NULL)) {
+		if (games_setting_set(cur_sys, sel_game, "emulator",
+				      next ? s->emu[next - 1] : NULL)) {
 			set_toast(T("Could not save the setting."));
 			return;
 		}

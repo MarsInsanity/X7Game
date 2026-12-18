@@ -499,6 +499,26 @@ ck "Storage counted the game's files that went" \
    "$LOG/st.err"
 rm -rf "$S"
 
+# a category's row has no delete panel in Storage: its save states are the
+# sum of every game's, and one X would take all of them (the games are the
+# Games page's). A game's own row still has its panel (M5 above)
+S=$FE/soroot-stor2
+mini_tree "$S"
+mkdir -p "$S/share/roms/psx/Multi" "$S/share/saves/.folders/psx/Multi"
+truncate -s 100 "$S/share/roms/psx/Multi/a.chd"
+truncate -s 5000 "$S/share/roms/psx/Multi/b.chd"
+truncate -s 70 "$S/share/saves/.folders/psx/Multi/a.state"
+truncate -s 30 "$S/share/saves/.folders/psx/Multi/b.state"
+run st2 "$S" 'R1,w500,R1,w600,D,A,w2000,A,w600,X,w300,A,w300,R,A,w900,q' \
+    X7FE_STOR_CARD=64000000000,26200000000
+ck "Storage: X on a category's row opens no panel and deletes nothing" \
+   test -s "$S/share/saves/.folders/psx/Multi/a.state" -a \
+	-s "$S/share/saves/.folders/psx/Multi/b.state" -a \
+	-s "$S/share/roms/psx/Multi/a.chd"
+ck "Storage: no confirmation, no delete ran for it" \
+   bash -c '! grep -qE "x7fe: storage (confirm|freed|dry)" "$0"' "$LOG/st2.err"
+rm -rf "$S"
+
 # run D: only Sonic went; Mario and his label stay, the gamelist keeps
 # the comment and the Mario entry, the Sonic entry is gone
 echo "== filesystem checks after run D =="
