@@ -781,8 +781,67 @@ static void plain_box(int g, int mx, int foot)
 	gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 }
 
-/* the display: the pick's box art standing on the upper shelf; a folder's
- * first games' pictures, the first in front */
+/* The pick standing on the upper shelf as the Game carousel shows it: its
+ * cartridge (or disc, card...) in its colour with its box art on the label,
+ * a folder its model with its first games in the pocket. In the display
+ * column, its foot on the shelf, where views.c places the page (the launch
+ * lifts it off the top); it floats where the carousel's would. 0: no model
+ * (the box art is drawn flat instead, games_display()). */
+#define MEDIA_SCALE	0.85f
+
+static int shelf_media(struct r3d_item *it)
+{
+	float cx = (float)rtl_px(DISP_X + DISP_W / 2) * 0.5f;
+	float base = (float)TOP_LEDGE * 0.5f;
+	int g;
+
+	if (cur_ngames <= 0)
+		return 0;
+	g = sel_game >= 0 && sel_game < cur_ngames ? sel_game : 0;
+	if (scenes_media_item(it, g, cx, base - 50, MEDIA_SCALE))
+		return 0;
+	it->y += base - (float)it->bbox[3] + (float)views_place.model_dy;
+	it->x += (float)(rtl_on() ? -views_place.model_dx :
+			 views_place.model_dx);
+	float_item(it);
+	r3d_bbox(it);
+	return 1;
+}
+
+/* into the 3D frame, rows y0..y1, under the header */
+static void games_draw_lo(int y0, int y1)
+{
+	struct r3d_item it;
+	int top = y0 > PAGE_TOP / 2 ? y0 : PAGE_TOP / 2;
+
+	if (top < y1 && shelf_media(&it))
+		r3d_draw(&it, top, y1);
+}
+
+/* the rows the floating model takes this frame and took the last */
+static int games_rows(int *y0, int *y1)
+{
+	static int l0, l1;
+	struct r3d_item it;
+	int r0 = 240, r1 = 0;
+
+	if (float_on() && shelf_media(&it)) {
+		r0 = it.bbox[1] - 1 > 0 ? it.bbox[1] - 1 : 0;
+		r1 = it.bbox[3] + 1 < 240 ? it.bbox[3] + 1 : 240;
+	}
+	*y0 = r0;
+	*y1 = r1;
+	if (l1 > l0) {
+		*y0 = l0 < *y0 ? l0 : *y0;
+		*y1 = l1 > *y1 ? l1 : *y1;
+	}
+	l0 = r0;
+	l1 = r1;
+	return *y1 > *y0;
+}
+
+/* the display without a model: the pick's box art standing flat on the
+ * upper shelf; a folder's first games' pictures, the first in front */
 static void games_display(int g, int dx, int dy)
 {
 	int mx = DISP_X + DISP_W / 2 + dx, foot = TOP_LEDGE + dy, k, w, h;
@@ -892,9 +951,14 @@ static void games_page(void)
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	/* the display goes with the model's place (the launch lifts it off
 	 * the top), its text with the ledge's */
-	if (clip_in(SH_X0, 0, SH_X1 - SH_X0, TOP_LEDGE + ldy))
-		games_display(g, 2 * views_place.model_dx,
-			      2 * views_place.model_dy);
+	{
+		struct r3d_item it;
+
+		if (!shelf_media(&it) &&
+		    clip_in(SH_X0, 0, SH_X1 - SH_X0, TOP_LEDGE + ldy))
+			games_display(g, 2 * views_place.model_dx,
+				      2 * views_place.model_dy);
+	}
 	gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 	if (clip_in(TEXT_X + ldx, DISP_TOP + ldy, SH_X1 - TEXT_X,
 		    TOP_LEDGE - DISP_TOP))
@@ -967,9 +1031,11 @@ static int games_tick(double dt)
 const struct view shelfview_games = {
 	.id = "shelf",
 	.name = N_("Shelf"),
+	.draw_lo = games_draw_lo,
 	.draw = games_draw,
 	.key = games_key,
 	.tick = games_tick,
 	.mock = viewcards_mock_game_shelf,
 	.draws_moves = 1,
+	.rows = games_rows,
 };

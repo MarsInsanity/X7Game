@@ -10,10 +10,12 @@
  *
  * The upper shelf shows the pick: on Home its console standing there (the
  * carousel's model, floating as the carousel's centred one does) with the
- * system's name and its number of games; on a Game page its box art (the
- * label picture, enlarged) standing there with what is known of the game
- * beside it - the List view's rating, year, genre and players - or a
- * folder's first games' pictures and how many games it holds.
+ * system's name and its number of games; on a Game page its cartridge (or
+ * disc, card...) as the Game carousel draws it, in its colour with its box
+ * art on the label, floating, with what is known of the game beside it -
+ * the List view's rating, year, genre and players - or a folder's model
+ * with its first games in the pocket and how many games it holds. A system
+ * without a media model shows the box art flat instead.
  *
  * A spine has the game's own cartridge colour when the user picked one for
  * it (greyed when no core here runs it); every other spine takes one of a
