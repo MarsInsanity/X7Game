@@ -77,10 +77,20 @@ def region(img, box):
 DISP_L = (40, 88, 288, 262)	# the display, left to right
 DISP_R = (352, 88, 600, 262)	# right to left
 SPINES = (20, 280, 620, 404)
-ALADDIN = (250, 220, 90)	# the disc of shelf.sh's box art
-EARTHBOUND = (255, 160, 20)
-CHRONO = (250, 250, 200)
-SECRET = (250, 230, 120)
+
+
+def warm(c):
+    """the yellow or orange of shelf.sh's box art (its disc, Chrono's
+    sky), as the lit label shows it: nothing else on the page is"""
+    r, g, b = c
+    return r > 140 and g > 90 and b < 110 and r - b > 80
+
+
+def media(name, box=DISP_L, labels=100):
+    """a model stands in the box with box art on its label"""
+    img = ppm(name)
+    return img is not None and count(img, box, not_bg(img)) > 1500 and \
+        count(img, box, warm) > labels
 
 print("-- the pages, light and dark")
 for th in ("L", "D"):
@@ -97,17 +107,15 @@ for th in ("L", "D"):
        "shelfview pick sys=1" in e)
     ck("%s: another console for another system" % th,
        region(home, DISP_L) != region(ppm("SH-%s-home-snes" % th), DISP_L))
-    ck("%s: the folder's games' pictures in the display" % th,
-       count(ppm("SH-%s-folder" % th), DISP_L,
-             lambda c: near(c, CHRONO)) > 200 and
-       count(ppm("SH-%s-folder" % th), DISP_L,
-             lambda c: near(c, SECRET)) > 50)
-    ck("%s: Aladdin's box art in the display" % th,
-       count(ppm("SH-%s-aladdin" % th), DISP_L,
-             lambda c: near(c, ALADDIN)) > 500)
-    ck("%s: EarthBound's box art in the display" % th,
-       count(ppm("SH-%s-earthbound" % th), DISP_L,
-             lambda c: near(c, EARTHBOUND)) > 500)
+    ck("%s: the folder's model, its games' box art in its pocket" % th,
+       media("SH-%s-folder" % th, labels=20))
+    ck("%s: Aladdin's cartridge with its box art" % th,
+       media("SH-%s-aladdin" % th))
+    ck("%s: EarthBound's cartridge with its box art" % th,
+       media("SH-%s-earthbound" % th))
+    ck("%s: another game, another label" % th,
+       region(ppm("SH-%s-aladdin" % th), DISP_L) !=
+       region(ppm("SH-%s-earthbound" % th), DISP_L))
     rows = re.findall(r"shelfview row games sel=(\d+) off=(\d+) n=(\d+)", e)
     ck("%s: the row scrolls to keep the last game in view" % th,
        any(s == "19" and int(o) > 0 and n == "20" for s, o, n in rows))
@@ -133,18 +141,14 @@ ck("R2 jumps by letter: 1942, Aladdin, bomberman (%s)" % picks,
    picks[1:4] == [1, 2, 4])
 ck("Down goes a shelf on, Up back, Left stops at the first (%s)" % picks,
    len(picks) == 8 and picks[4] - picks[3] >= 10 and picks[6:] == [0, 0])
-ck("inside the folder: its first game's box art",
-   count(ppm("SH-in-folder"), DISP_L, lambda c: near(c, CHRONO)) > 500)
+ck("inside the folder: its first game's cartridge", media("SH-in-folder"))
 
 print("-- right to left")
 ar = ppm("SH-ar-aladdin")
-ck("Arabic: the box art stands at the right",
-   ar is not None and count(ar, DISP_R, lambda c: near(c, ALADDIN)) > 500 and
-   count(ar, DISP_L, lambda c: near(c, ALADDIN)) == 0)
+ck("Arabic: the cartridge stands at the right",
+   media("SH-ar-aladdin", DISP_R) and count(ar, DISP_L, warm) == 0)
 ck("Arabic: Left goes on along the row", "shelfview pick sys=1" in err("shar"))
-ck("Japanese: drawn", ppm("SH-ja-earthbound") is not None and
-   count(ppm("SH-ja-earthbound"), DISP_L,
-         lambda c: near(c, EARTHBOUND)) > 500)
+ck("Japanese: the cartridge", media("SH-ja-earthbound"))
 
 print("-- the moves, the launch, the return")
 e = err("shmv")
@@ -157,8 +161,7 @@ for n in ("SH-mv-1", "SH-mv-2", "SH-mv-3", "SH-ln-1", "SH-mvb-1",
 states = re.findall(r"state (-?\d+) -> (\d+)", e)
 ck("the launch ran and came back to the Game page",
    ("2", "4") in states and ("4", "5") in states and ("5", "2") in states)
-ck("back from the game: the box art again",
-   count(ppm("SH-ln-back"), DISP_L, lambda c: near(c, ALADDIN)) > 500)
+ck("back from the game: the cartridge again", media("SH-ln-back"))
 ck("the shelf moves with the page (a list page's moves)",
    "list page 1 moves in state 1" in e and "list page 0 moves in state 3" in e)
 end = ppm("SH-mvb-end")

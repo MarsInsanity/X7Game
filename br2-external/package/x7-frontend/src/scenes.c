@@ -499,6 +499,25 @@ static void media_item(struct r3d_item *it, struct x7_system *s, int i,
 		it->tex = r3d_default_label(&it->tw, &it->th);
 }
 
+int scenes_media_item(struct r3d_item *it, int game, float x, float y,
+		       float scale)
+{
+	struct x7_system *s = sys_model(cur_sys);
+
+	item_init(it);
+	if (!s || game < 0 || game >= cur_ngames ||
+	    (!s->media.nverts && !games_is_dir(cur_sys, game)))
+		return -1;
+	media_item(it, s, game, 0.0f);
+	if (!it->cam || !it->mesh)
+		return -1;
+	it->x = x;
+	it->y = y;
+	it->scale *= scale;
+	r3d_bbox(it);
+	return 0;
+}
+
 int scenes_cart_item(struct r3d_item *it, int sys, int game)
 {
 	struct x7_system *s = sys_model(sys);

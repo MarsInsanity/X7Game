@@ -72,6 +72,12 @@ int scenes_cart_item(struct r3d_item *it, int sys, int game);
  * -1 no model. */
 int scenes_console_item(struct r3d_item *it, int sys, float x, float y,
 			float scale);
+/* The same for the Game page's entry game (of cur_sys): its cartridge (or
+ * disc, card...) in its colour with its label, or a folder's model with
+ * its first games in its pocket, as the Game carousel's centred one. 0 ok,
+ * -1 no model. */
+int scenes_media_item(struct r3d_item *it, int game, float x, float y,
+		      float scale);
 /* The folder model (games_folder()) in the accent's colours; NULL when
  * there is none. */
 struct x7_folder;
