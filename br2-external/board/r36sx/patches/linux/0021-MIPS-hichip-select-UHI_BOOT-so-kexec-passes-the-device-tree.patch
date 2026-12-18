@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game build <x7game@invalid>
+Date: Thu, 17 Dec 2026 18:00:00 -0800
+Subject: [PATCH] MIPS: hichip: select UHI_BOOT so kexec passes the device tree (X7 Game)
+
+kexec on MIPS hands the new kernel its device tree (a0 = -2, a1 = the tree, the UHI convention) only when UHI_BOOT is set: machine_kexec.c is the only user of the option. MIPS_GENERIC_KERNEL selects it, MACH_HICHIP_SOC did not, so a kernel started with kexec got a0-a3 all zero and kexec-tools' --dtb and --command-line (which kexec-tools writes into the tree's /chosen/bootargs) never reached it. get_fdt() on the receiving side already takes a1 when a0 is -2 and the kernel has no appended tree of its own. A normal boot from the bootloader is unchanged.
+---
+ arch/mips/Kconfig | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/mips/Kconfig b/arch/mips/Kconfig
+--- a/arch/mips/Kconfig
++++ b/arch/mips/Kconfig
+@@ -477,6 +477,7 @@ config MACH_HICHIP_SOC
+ 	select SYS_SUPPORTS_ZBOOT_UART16550
+ 	select BOOT_RAW
+ 	select NO_EXCEPT_FILL
++	select UHI_BOOT
+ 
+ config MACH_INGENIC_SOC
+ 	bool "Ingenic SoC based machines"

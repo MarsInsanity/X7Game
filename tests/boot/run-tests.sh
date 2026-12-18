@@ -1,6 +1,6 @@
 #!/bin/bash
 # The boot, update and storage scripts (S00x7boot, S01x7power, S05x7data,
-# x7-update, x7-datarepair, x7-bugreport, x7-usb-shell, x7-launch's root
+# S07x7kexec, x7-update, x7-datarepair, x7-bugreport, x7-usb-shell, x7-launch's root
 # fingerprint) and x7-datapart, in dry runs on a fake card: each script is
 # copied with its absolute paths moved under a work directory, and the
 # commands that would touch a real card or the machine (dd, mount, umount,
@@ -377,13 +377,21 @@ esac
 test -e "$T/fail.mount" && exit 1
 echo "$d" >> "$T/mounted"'
 	stub umount 'echo "umount $*" >> "$EV"
+# a card something still holds open (busy.boot, busy.share)
+case "$1" in
+"$T/boot") test -e "$T/busy.boot" && exit 1 ;;
+"$T/share") test -e "$T/busy.share" && exit 1 ;;
+esac
 n=$(cat "$T/umount.fails" 2>/dev/null || echo 0)
 if test "$n" -gt 0; then echo $((n - 1)) > "$T/umount.fails"; exit 1; fi
 grep -vx "$1" "$T/mounted" > "$T/mounted.new"; mv "$T/mounted.new" "$T/mounted"'
-	stub reboot 'echo "reboot $*" >> "$EV"'
+	# (reboot.dies: a restart ends the script that asked for it, as it ends everything)
+	stub reboot 'echo "reboot $*" >> "$EV"; test -e "$T/reboot.dies" && kill -9 $PPID; true'
 	stub poweroff 'echo "poweroff $*" >> "$EV"'
 	stub usleep 'echo "usleep $*" >> "$EV"'
-	stub sleep 'echo "sleep $*" >> "$EV"'
+	# (block.sleep: S07x7kexec's last loop must really wait; 3 s, then the test ends it)
+	stub sleep 'test -e "$T/block.sleep" && exec "$REAL/sleep" 3
+echo "sleep $*" >> "$EV"'
 	stub fsck.fat 'echo "fsck.fat $*" >> "$EV"
 for a; do d=$a; done
 rc=$(cat "$T/fsck.rc" 2>/dev/null || echo 0)
@@ -392,6 +400,23 @@ test "$rc" -le 1 && printf "\000" | "$REAL/dd" of="$d" bs=1 seek=65 conv=notrunc
 exit "$rc"'
 	stub mkfs.exfat 'echo "mkfs.exfat $*" >> "$EV"'
 	stub x7-say-stub 'echo "say $*" >> "$EV"'
+	# S07x7kexec: the buttons (keyheld.rc: the exit status; none = 1, not
+	# held) and kexec (every argument in [], fail.kexec makes -l fail)
+	stub x7-keyheld 'echo "keyheld $*" >> "$EV"; exit "$(cat "$T/keyheld.rc" 2>/dev/null || echo 1)"'
+	cat > "$T/sbin/kexec" <<EOF
+#!/bin/sh
+{ printf kexec; for a; do printf ' [%s]' "\$a"; done; echo; } >> "$EV"
+if [ "\$1" = -l ] && [ -e "$T/hang.kexec" ]; then
+	exec "$T/real/sleep" 30
+fi
+if [ "\$1" = -l ] && [ -e "$T/fail.kexec" ]; then
+	echo "kexec: the file is not for this kernel" >&2
+	exit 1
+fi
+echo "kexec says: \$*"
+exit 0
+EOF
+	chmod +x "$T/sbin/kexec"
 	ln -s "$WORK/x7-datapart" "$T/sbin/x7-datapart" 2> /dev/null
 }
 
@@ -405,13 +430,15 @@ prep() {	# prep <source> <dest>
 		s{\$\{dev#/dev/\}}{\$\{dev##*/\}}g;
 		s{test -b }{test -f }g;
 		s{/usr/libexec/x7-say}{$T/stub/x7-say-stub}g;
+		s{/usr/libexec/x7-keyheld}{$T/stub/x7-keyheld}g;
+		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
 		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts)}{$SH $T/libexec/$1}g;
 		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
 		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
 		s{(?<![\w./-])/usr/share/x7game/}{$T/usrshare/x7game/}g;
 		s{(?<![\w./-])/etc/x7game}{$T/etc/x7game}g;
-		s{(?<![\w./-])/proc/cmdline}{$T/proc/cmdline}g;
+		s{(?<![\w./-])/proc/(cmdline|meminfo)}{$T/proc/$1}g;
 		s{(?<![\w./-])/sys/}{$T/sys/}g;
 		s{(?<![\w./-])/dev/(mmcblk0|kmsg)}{$T/dev/$1}g;
 		s{(?<![\w./-])/tmp/x7}{$T/tmp/x7}g;
@@ -422,11 +449,11 @@ prep() {	# prep <source> <dest>
 }
 
 install_scripts() {
-	export T EV SH="$SHC"
+	export T EV SH="$SHC" BOOTPAGE=$OVL/usr/libexec/x7-bootpage
 	for s in x7-update x7-datarepair x7-bugreport; do
 		[ -f "$OVL/usr/sbin/$s" ] && prep "$OVL/usr/sbin/$s" "$T/sbin/$s"
 	done
-	for s in S00x7boot S01x7power S05x7data S90x7games; do
+	for s in S00x7boot S01x7power S05x7data S07x7kexec S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
 	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun; do
@@ -1151,8 +1178,9 @@ EOF
 	local order
 	order=$(sed -n 's/^== \(S[0-9][0-9][^ ]*\) ==$/\1/p' \
 		"$T/run/x7-boot-console.log" | tr '\n' ' ')
+	# (S07x7kexec only acts on start: its stop is a no-op, but rcK runs it)
 	check "POFF rcK runs the stop scripts backwards (S90 before S05x7data)" \
-		[ "$order" = "S90x7games S05x7data S01x7power S00x7boot " ]
+		[ "$order" = "S90x7games S07x7kexec S05x7data S01x7power S00x7boot " ]
 	pkill -9 -f "$T/bin/x7-sandbox" 2> /dev/null
 	pkill -9 -f "$T/bin/pcsx4all" 2> /dev/null
 
@@ -2875,6 +2903,398 @@ t_dp_entry34() {	# V4: write-entry refuses a PC-made partition 3 or 4
 		eval '[ "$rc" != 0 ] && grep -q "partition 3 or 4 exists" "$WORK/dp34c.err"'
 }
 
+# --- S07x7kexec: the hand-over to another kernel (docs/OTHER-OS.md) -----------
+# kx_env <name>: a console whose mounted X7DATA holds os/kernel
+kx_env() {
+	new_env "kexec$1"
+	echo "$T/share" >> "$T/mounted"
+	OS=$T/share/os
+	KL=$T/boot/x7game/logs/kexec.log
+	mkdir -p "$OS"
+	printf '\177ELFfake kernel' > "$OS/kernel"
+	printf 'MemTotal:          40960 kB\nMemFree:           20000 kB\n' > "$T/proc/meminfo"
+	: > "$T/reboot.dies"
+}
+# a device tree: the magic d00dfeed and some bytes
+kx_dtb() {
+	printf '\320\015\376\355dtbdata' > "$OS/board.dtb"
+}
+# kx_run: the script as init runs it, both cards mounted again (a hand-over
+# unmounts them) unless kx_noshare is set; $kx = the calls that matter, in
+# order
+kx_noshare=
+kx_noboot=
+kx_keepskip=
+kx_extra=
+kx_run() {
+	: > "$EV"
+	if [ -z "$kx_noshare" ]; then
+		printf '%s\n' "$T/boot" "$T/share" > "$T/mounted"
+		if [ -n "$kx_noboot" ]; then
+			printf '%s\n' "$T/share" > "$T/mounted"
+		fi
+	fi
+	# the marker a failed hand-over leaves is the test's to keep or not
+	if [ -z "$kx_keepskip" ]; then
+		rm -f "$T/boot/x7game/kexec-skip-once"
+	fi
+	env -i PATH="$T/stub:$T/real" HOME="$T" $kx_extra $SHC "$T/initd/S07x7kexec" "${1:-start}" > "$T/out" 2>&1
+	lrc=$?
+	# (reboot.dies: the stub restarted the "console" by ending the script)
+	if [ "$lrc" = 137 ] && [ -e "$T/reboot.dies" ]; then
+		lrc=0
+	fi
+	kx=$(grep -E '^(keyheld|kexec|sync|umount|reboot|say|mount )' "$EV" | tr '\n' '|')
+}
+# kx_untouched: nothing unmounted, kexec -e not run, no reboot: X7 Game goes on
+kx_untouched() {
+	[ "$lrc" = 0 ] && ! grep -qE '^(kexec \[-e\]|umount|reboot)' "$EV"
+}
+# kx_notried: and kexec was not even run to load the kernel
+kx_notried() {
+	kx_untouched && ! grep -q '^kexec' "$EV"
+}
+
+t_kexec() {
+	local want big tail1
+
+	# nothing there: nothing happens (no log, no state, no button read)
+	kx_env a
+	rm -rf "$OS"
+	kx_run
+	check "KX no os folder: nothing at all" \
+		eval '[ "$lrc" = 0 ] && [ -z "$kx" ] && [ ! -e "$KL" ] && [ ! -e "$T/run/x7-kexec.state" ]'
+	mkdir -p "$OS"
+	kx_dtb
+	echo "console=tty0" > "$OS/cmdline.txt"
+	kx_run
+	check "KX os folder without a kernel: nothing at all" \
+		eval '[ "$lrc" = 0 ] && [ -z "$kx" ] && [ ! -e "$KL" ]'
+	kx_env b
+	kx_noshare=1
+	grep -vx "$T/share" "$T/mounted" > "$T/m.new"; mv "$T/m.new" "$T/mounted"
+	kx_run
+	kx_noshare=
+	check "KX X7DATA not mounted: nothing at all" \
+		eval '[ "$lrc" = 0 ] && [ -z "$kx" ] && [ ! -e "$KL" ]'
+	kx_env c
+	kx_run stop
+	check "KX only start does anything" eval '[ "$lrc" = 0 ] && [ -z "$kx" ] && [ ! -e "$KL" ]'
+
+	# the kernel alone: load with the running command line, close X7DATA and
+	# then X7GAME, run it; kexec -e returning means reboot
+	kx_env d
+	kx_run
+	want="keyheld B|kexec [-l] [$OS/kernel] [--reuse-cmdline]|sync|umount $T/share|sync|umount $T/boot|kexec [-e]|mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 $T/dev/mmcblk0p1 $T/boot|sync|umount $T/boot|reboot -f|"
+	[ "$kx" = "$want" ] || echo "   got: $kx"
+	check "KX kernel only: -l with --reuse-cmdline, X7DATA then X7GAME closed, -e, reboot if it returns" \
+		eval '[ "$kx" = "$want" ] && [ "$lrc" = 0 ]'
+	check "KX ...the log: command, kexec's own words, the hand-over, in that order" \
+		eval 'grep -n "" "$KL" | sed -n "s/^[0-9]*://p" | grep -E "^(command:|kexec output:|kexec says:|handing over)" | tr "\n" "|" | grep -q "^command: kexec .-l. .$OS/kernel. .--reuse-cmdline.|kexec output:|kexec says: -l $OS/kernel --reuse-cmdline|handing over"'
+	check "KX ...MemTotal and the half the kernel allows are logged before kexec -l" \
+		eval '[ "$(grep -n "" "$KL" | sed -n "s/^\([0-9]*\):MemTotal: 40960 kB: the kernel refuses an image of more than half of it (20480 kB).*/\1/p")" -lt "$(grep -n "^kexec output:" "$KL" | cut -d: -f1)" ]'
+	check "KX ...the log says what was found and that B was not held" \
+		eval 'grep -q "^found: $OS/kernel" "$KL" && grep -q "^B is not held" "$KL" && grep -q "^command line: none in os/" "$KL"'
+	check "KX ...no state file, no message: X7 Game is not started at all" \
+		eval '[ ! -e "$T/run/x7-kexec.state" ] && ! has "^say "'
+	check "KX ...the clock is saved for the next start" \
+		eval 'grep -q "^20[0-9][0-9]-" "$T/boot/x7game/clock"'
+	# a second run keeps the first log as kexec-previous.log
+	echo "marker of the first run" >> "$KL"
+	kx_run
+	check "KX the last log is kept as kexec-previous.log" \
+		eval 'grep -q "marker of the first run" "$T/boot/x7game/logs/kexec-previous.log" && ! grep -q "marker of the first run" "$KL"'
+
+	# the device tree and the command line
+	kx_env e
+	kx_dtb
+	printf 'console=tty0 root=/dev/mmcblk0p9 rootwait\r\nthis second line is not read\r\n' > "$OS/cmdline.txt"
+	kx_run
+	want="keyheld B|kexec [-l] [$OS/kernel] [--dtb=$OS/board.dtb] [--command-line=console=tty0 root=/dev/mmcblk0p9 rootwait]|sync|umount $T/share|sync|umount $T/boot|kexec [-e]|mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 $T/dev/mmcblk0p1 $T/boot|sync|umount $T/boot|reboot -f|"
+	[ "$kx" = "$want" ] || echo "   got: $kx"
+	check "KX dtb and cmdline.txt: --dtb=, --command-line= (first line, no CR), no --reuse-cmdline" \
+		eval '[ "$kx" = "$want" ]'
+	# exactly 500 bytes is the longest accepted
+	kx_env e2
+	kx_dtb
+	l500=$(printf 'k=%0498d' 0)
+	printf '%s\n' "$l500" > "$OS/cmdline.txt"
+	kx_run
+	check "KX with board.dtb a 500-byte command line is accepted" has "^kexec \[-l\] .*\[--command-line=$l500\]"
+	check "KX ...the log says the tree is board.dtb, and that it does not get the command line" \
+		eval 'grep -q "^device tree: board.dtb" "$KL" && grep -q "^note: kexec-tools does not put cmdline.txt into board.dtb" "$KL"'
+	# without board.dtb kexec-tools builds the tree and may add root=: 470 at most
+	rm -f "$OS/board.dtb"
+	l470=$(printf 'k=%0468d' 0)
+	printf '%s\n' "$l470" > "$OS/cmdline.txt"
+	kx_run
+	check "KX with no board.dtb a 470-byte command line is accepted" has "^kexec \[-l\] .*\[--command-line=$l470\]"
+	check "KX ...the log says kexec-tools builds the tree (and no note about board.dtb)" \
+		eval 'grep -q "^device tree: none in os/" "$KL" && ! grep -q "^note: " "$KL"'
+	printf '%s\n' "${l470}x" > "$OS/cmdline.txt"
+	kx_run
+	check "KX with no board.dtb a 471-byte command line is refused" \
+		eval 'kx_notried && grep -q "longer than 470 bytes" "$KL"'
+	kx_dtb
+	# no final newline is fine too
+	printf 'noeol=1' > "$OS/cmdline.txt"
+	kx_run
+	check "KX a command line with no newline at the end is accepted" has '\[--command-line=noeol=1\]'
+
+	# a bad command line: refused, said, remembered, X7 Game goes on
+	kx_env f
+	kx_dtb
+	printf '%s\n' "${l500}x" > "$OS/cmdline.txt"
+	kx_run
+	check "KX a 501-byte command line is refused: no kexec, nothing unmounted" \
+		eval 'kx_notried && grep -q "longer than 500 bytes" "$KL" && [ "$(cat "$T/run/x7-kexec.state")" = bad-files ]'
+	check "KX ...said on the screen once" eval '[ "$(grep -c "^say .*could not be started" "$EV")" = 1 ]'
+	check "KX ...the log ends with X7 Game starting as usual" \
+		eval '[ "$(tail -n 1 "$KL")" = "X7 Game starts as usual." ]'
+	for bad in "$(printf 'a\tb')" "$(printf 'a\001b')" "$(printf 'a\033[2Jb')" "$(printf 'caf\303\251')"; do
+		printf '%s\n' "$bad" > "$OS/cmdline.txt"
+		rm -f "$T/run/x7-kexec.state"
+		kx_run
+		check "KX a command line with a control or non-ASCII character is refused ($(printf '%s' "$bad" | od -An -c | tr -s ' ' | cut -c1-24))" \
+			eval 'kx_notried && grep -q "not printable ASCII" "$KL" && [ -e "$T/run/x7-kexec.state" ]'
+	done
+	printf '\n' > "$OS/cmdline.txt"
+	kx_run
+	check "KX an empty first line is refused" \
+		eval 'kx_notried && grep -q "first line is empty" "$KL"'
+	: > "$OS/cmdline.txt"
+	kx_run
+	check "KX an empty cmdline.txt is refused" eval 'kx_notried && grep -q "cmdline.txt is empty" "$KL"'
+	# a first line that is far longer than the limit is not read whole
+	head -c 3000000 /dev/zero | tr '\0' x > "$OS/cmdline.txt"
+	kx_run
+	check "KX a huge cmdline.txt is refused, the size said in KiB" \
+		eval 'kx_notried && grep -qx "cmdline.txt is larger than 16 KiB: refused" "$KL"'
+
+	# not plain files: a link, a pipe, a folder - kernel and dtb
+	kx_env g
+	rm -f "$OS/kernel"
+	printf '\177ELFreal' > "$T/elsewhere"
+	ln -s "$T/elsewhere" "$OS/kernel"
+	kx_run
+	check "KX a symlink as kernel is refused (the link is not followed)" \
+		eval 'kx_notried && grep -q "kernel is a symbolic link" "$KL" && [ "$(cat "$T/run/x7-kexec.state")" = bad-files ]'
+	rm -f "$OS/kernel"
+	ln -s "$T/no-such-file" "$OS/kernel"
+	kx_run
+	check "KX a dangling symlink as kernel is refused too" \
+		eval 'kx_notried && grep -q "kernel is a symbolic link" "$KL"'
+	rm -f "$OS/kernel"
+	mkfifo "$OS/kernel"
+	kx_run
+	check "KX a pipe as kernel is refused (and the script does not wait on it)" \
+		eval 'kx_notried && grep -q "kernel is not a regular file" "$KL"'
+	rm -f "$OS/kernel"
+	mkdir "$OS/kernel"
+	kx_run
+	check "KX a folder as kernel is refused" eval 'kx_notried && grep -q "kernel is not a regular file" "$KL"'
+	rmdir "$OS/kernel"
+	: > "$OS/kernel"
+	kx_run
+	check "KX an empty kernel is refused" eval 'kx_notried && grep -q "kernel is empty" "$KL"'
+	printf '\177ELFfake kernel' > "$OS/kernel"
+	ln -s "$T/elsewhere" "$OS/board.dtb"
+	kx_run
+	check "KX a symlink as board.dtb is refused" eval 'kx_notried && grep -q "board.dtb is a symbolic link" "$KL"'
+	rm -f "$OS/board.dtb"
+	mkfifo "$OS/board.dtb"
+	kx_run
+	check "KX a pipe as board.dtb is refused" eval 'kx_notried && grep -q "board.dtb is not a regular file" "$KL"'
+	rm -f "$OS/board.dtb"
+	ln -s "$T/elsewhere" "$OS/cmdline.txt"
+	kx_run
+	check "KX a symlink as cmdline.txt is refused" eval 'kx_notried && grep -q "cmdline.txt is a symbolic link" "$KL"'
+	rm -f "$OS/cmdline.txt"
+
+	# sizes: the kernel up to 24 MiB, the dtb up to 1 MiB (sparse files)
+	kx_env h
+	dd if=/dev/null of="$OS/kernel" bs=1 seek=25165824 2> /dev/null
+	kx_run
+	check "KX a 24 MiB kernel is accepted" has '^kexec \[-l\]'
+	dd if=/dev/null of="$OS/kernel" bs=1 seek=25165825 2> /dev/null
+	kx_run
+	check "KX a kernel of 24 MiB + 1 byte is refused" \
+		eval 'kx_notried && grep -q "kernel is larger than 24 MiB: refused" "$KL"'
+	printf '\177ELFfake kernel' > "$OS/kernel"
+	dd if=/dev/null of="$OS/board.dtb" bs=1 seek=1048576 2> /dev/null
+	printf '\320\015\376\355' | dd of="$OS/board.dtb" conv=notrunc 2> /dev/null
+	kx_run
+	check "KX a 1 MiB board.dtb is accepted" has '^kexec \[-l\].*--dtb='
+	dd if=/dev/null of="$OS/board.dtb" bs=1 seek=1048577 2> /dev/null
+	printf '\320\015\376\355' | dd of="$OS/board.dtb" conv=notrunc 2> /dev/null
+	kx_run
+	check "KX a board.dtb of 1 MiB + 1 byte is refused" \
+		eval 'kx_notried && grep -q "board.dtb is larger than 1 MiB: refused" "$KL"'
+
+	# B held: skipped, said, remembered; no answer from the buttons: goes on
+	kx_env i
+	echo 0 > "$T/keyheld.rc"
+	kx_run
+	check "KX B held: nothing is loaded or unmounted, X7 Game starts" \
+		eval 'kx_notried && [ "$kx" = "keyheld B|" ] && [ "$(cat "$T/run/x7-kexec.state")" = skipped-b ] && grep -q "^B is held" "$KL"'
+	rm -f "$T/run/x7-kexec.state"
+	echo 2 > "$T/keyheld.rc"
+	kx_run
+	check "KX no button device (x7-keyheld 2): the hand-over goes on, and the log says B was not checked" \
+		eval 'has "^kexec \[-e\]" && grep -q "gave 2" "$KL"'
+	rm -f "$T/keyheld.rc" "$T/stub/x7-keyheld"
+	kx_run
+	check "KX no x7-keyheld at all: the hand-over goes on" \
+		eval 'has "^kexec \[-e\]" && grep -q "gave 127" "$KL"'
+
+	# kexec -l fails: its words in the log, X7 Game starts, state load-failed
+	kx_env j
+	touch "$T/fail.kexec"
+	kx_run
+	check "KX kexec -l fails: no -e, nothing unmounted, normal boot, state load-failed" \
+		eval 'kx_untouched && [ "$(cat "$T/run/x7-kexec.state")" = load-failed ] && ! has "^kexec \[-e\]"'
+	check "KX ...kexec's message and the exit status are in the log" \
+		eval 'grep -q "not for this kernel" "$KL" && grep -q "kexec -l failed (exit 1)" "$KL"'
+	check "KX ...said on the screen, and the half-loaded kernel dropped (kexec -u)" \
+		eval 'has "^say .*logs/kexec.log on X7GAME" && has "^kexec \[-u\]"'
+	# the kernel says nothing is loaded
+	kx_env k
+	mkdir -p "$T/sys/kernel"
+	echo 0 > "$T/sys/kernel/kexec_loaded"
+	kx_run
+	check "KX kexec -l ok but /sys/kernel/kexec_loaded is 0: load-failed, normal boot" \
+		eval 'kx_untouched && [ "$(cat "$T/run/x7-kexec.state")" = load-failed ]'
+	echo 1 > "$T/sys/kernel/kexec_loaded"
+	kx_run
+	check "KX ...and with kexec_loaded 1 it goes on" has '^kexec \[-e\]'
+	# no kexec in the image
+	kx_env l
+	rm -f "$T/sbin/kexec"
+	kx_run
+	check "KX no kexec binary: load-failed, normal boot" \
+		eval 'kx_untouched && [ "$(cat "$T/run/x7-kexec.state")" = load-failed ] && grep -q "is not in this image" "$KL"'
+	# a running command line too long to reuse (kexec-tools' buffer)
+	kx_env m
+	printf 'x=%0600d\n' 0 > "$T/proc/cmdline"
+	kx_run
+	check "KX no cmdline.txt, no board.dtb and a running command line over 470 bytes: refused" \
+		eval 'kx_notried && grep -q "cannot be reused" "$KL"'
+
+	# the boot page: its last line only when the page is up
+	kx_env n
+	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="$T/tty1" $SHC "$T/initd/S07x7kexec" start > "$T/out" 2>&1
+	check "KX without the page up (flag empty): nothing drawn" eval '[ ! -e "$T/tty1" ]'
+	kx_env o
+	echo 1 > "$T/run/x7-bootpage"
+	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="$T/tty1" $SHC "$T/initd/S07x7kexec" start > "$T/out" 2>&1
+	printf '\033[30;2H\033[0;1;37mStarting the other OS...\033[0m\033[?25h' > "$T/want.tty"
+	check "KX with the page up: its last line, \"Starting the other OS...\", and the page is over" \
+		eval 'cmp -s "$T/tty1" "$T/want.tty" && [ ! -s "$T/run/x7-bootpage" ]'
+
+
+	# kexec -e comes back: X7GAME mounted again, the log says so, a marker, a
+	# restart - and the next start is X7 Game's, once
+	kx_env p
+	kx_run
+	check "KX kexec -e comes back: X7GAME mounted again, the log says so, a marker is left, then reboot -f" \
+		eval '[ -e "$T/boot/x7game/kexec-skip-once" ] && grep -q "^kexec -e returned (0)" "$KL" && has "^reboot -f"'
+	kx_keepskip=1
+	kx_run
+	kx_keepskip=
+	check "KX ...the next start skips the other OS once: marker gone, state exec-failed, nothing run, said" \
+		eval 'kx_notried && [ ! -e "$T/boot/x7game/kexec-skip-once" ] && [ "$(cat "$T/run/x7-kexec.state")" = exec-failed ] && grep -q "came back from kexec -e" "$KL" && [ -z "$(grep "^keyheld" "$EV")" ] && has "^say "'
+	kx_run
+	check "KX ...and the start after that hands over again" has '^kexec \[-e\]'
+
+	# a restart that does not happen: fail closed, and stay here
+	kx_env q
+	rm -f "$T/reboot.dies"
+	: > "$T/block.sleep"
+	: > "$EV"
+	env -i PATH="$T/stub:$T/real" HOME="$T" timeout 2 $SHC "$T/initd/S07x7kexec" start > "$T/out" 2>&1
+	lrc=$?
+	rm -f "$T/block.sleep"
+	check "KX reboot -f that returns: boot state mount-failed (PIN fails closed), and the script waits for ever" \
+		eval '[ "$(cat "$T/run/x7-boot.state")" = mount-failed ] && has "^reboot -f" && [ "$lrc" != 0 ] && has "^say .*could not restart"'
+
+	# X7GAME held open: ten tries, read-only, and kexec -e still runs
+	kx_env r
+	: > "$T/busy.boot"
+	kx_run
+	check "KX X7GAME busy: 10 unmount tries, then read-only, and kexec -e still runs" \
+		eval '[ "$(grep -c "^umount $T/boot" "$EV")" -ge 10 ] && has "^mount -o remount,ro $T/boot" && has "^kexec \[-e\]"'
+	# X7DATA held open: S05x7data's own retries, read-only, X7GAME closed, kexec -e runs
+	kx_env s
+	: > "$T/busy.share"
+	kx_run
+	check "KX X7DATA busy: read-only, X7GAME still closed, kexec -e still runs" \
+		eval 'has "^mount -o remount,ro $T/share" && has "^umount $T/boot" && has "^kexec \[-e\]"'
+
+	# kexec -l that never ends: stopped by the time limit, dropped, X7 Game starts
+	kx_env t
+	: > "$T/hang.kexec"
+	kx_extra=X7_KEXEC_TIMEOUT=1
+	t0=$(date +%s)
+	kx_run
+	kx_extra=
+	check "KX kexec -l that hangs: stopped after the time limit, kexec -u, state load-failed, normal boot" \
+		eval 'kx_untouched && [ $(($(date +%s) - t0)) -le 8 ] && has "^kexec \[-u\]" && [ "$(cat "$T/run/x7-kexec.state")" = load-failed ] && grep -q "ran out of time after 1 s" "$KL"'
+
+	# X7GAME not mounted: no log, the hand-over goes on
+	kx_env u
+	kx_noboot=1
+	kx_run
+	kx_noboot=
+	want="keyheld B|kexec [-l] [$OS/kernel] [--reuse-cmdline]|sync|umount $T/share|sync|kexec [-e]|"
+	check "KX X7GAME not mounted: no log, X7DATA closed, nothing to unmount, kexec -e runs" \
+		eval '[ ! -e "$KL" ] && [ "${kx#"$want"}" != "$kx" ]'
+
+	# board.dtb and no cmdline.txt: no command-line option at all
+	kx_env v
+	kx_dtb
+	printf 'x=%0600d\n' 0 > "$T/proc/cmdline"
+	kx_run
+	want="keyheld B|kexec [-l] [$OS/kernel] [--dtb=$OS/board.dtb]|sync|umount $T/share|sync|umount $T/boot|kexec [-e]|mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 $T/dev/mmcblk0p1 $T/boot|sync|umount $T/boot|reboot -f|"
+	[ "$kx" = "$want" ] || echo "   got: $kx"
+	check "KX board.dtb and no cmdline.txt: no --command-line, no --reuse-cmdline, no length check on the running one" \
+		eval '[ "$kx" = "$want" ]'
+	check "KX ...the log says the tree's own /chosen/bootargs is used" \
+		eval 'grep -q "^command line: no cmdline.txt, and a board.dtb: the tree.s own /chosen/bootargs" "$KL"'
+
+	# X7DATA not closed cleanly: X7 Game's repair prompt first
+	kx_env w
+	: > "$T/run/x7-data.dirty"
+	kx_run
+	check "KX X7DATA not closed cleanly: skipped, state data-dirty, logged, nothing run (not even the buttons)" \
+		eval 'kx_notried && [ -z "$kx" ] && [ "$(cat "$T/run/x7-kexec.state")" = data-dirty ] && grep -q "not closed cleanly" "$KL"'
+
+	# a UTF-8 byte order mark (and CR LF) at the start of cmdline.txt
+	kx_env x
+	printf '\357\273\277console=tty0 x=1\r\nsecond\r\n' > "$OS/cmdline.txt"
+	kx_run
+	check "KX a BOM at the start of cmdline.txt is dropped" has '\[--command-line=console=tty0 x=1\]'
+
+	# board.dtb must be a device tree
+	kx_env y
+	printf '/dts-v1/; / { };\n' > "$OS/board.dtb"
+	kx_run
+	check "KX a board.dtb that does not start with d00dfeed (a .dts) is refused" \
+		eval 'kx_notried && grep -q "board.dtb does not start with the device tree magic" "$KL" && [ "$(cat "$T/run/x7-kexec.state")" = bad-files ]'
+	kx_dtb
+	kx_run
+	check "KX ...and one that does is accepted" has '^kexec \[-l\].*--dtb='
+
+	# x7-keyheld is given 3 s: a hang does not stop the boot
+	check "KX x7-keyheld runs under timeout 3" \
+		eval 'grep -q "^timeout 3 /usr/libexec/x7-keyheld B" "$OVL/etc/init.d/S07x7kexec"'
+
+	# where it runs in the start: after the update, before USB, sound, screen, RAM
+	order=$(cd "$OVL/etc/init.d" && ls S??* | tr '\n' ' ')
+	check "KX S07x7kexec starts after S06x7update and before S20, S30, S32 and S40" \
+		eval 'case "$order" in *S06x7update\ S07x7kexec\ S20x7usb*S30x7audio*S32x7display*S40x7ram*) true ;; *) false ;; esac'
+	check "KX S07x7kexec is an init script with a shebang" eval 'head -n 1 "$OVL/etc/init.d/S07x7kexec" | grep -qx "#!/bin/sh"'
+}
+
 # --- run everything under each shell ------------------------------------------
 # (the stock files are pinned once: nothing here depends on the shell)
 t_stock
@@ -2927,6 +3347,7 @@ for SHN in $SHELLS; do
 	t_remote_wake
 	t_paddlog
 	t_bootpage
+	t_kexec
 	t_ports
 	t_ra_app
 done

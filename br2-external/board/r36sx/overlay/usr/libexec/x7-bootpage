@@ -11,6 +11,12 @@
 #                    (S01x7power: the battery; S05x7data: X7DATA)
 #   bp_end           at the end of rcS: "Starting X7 Game..." and the cursor
 #
+# S07x7kexec is its own process, so rcS's functions are not its: it sources
+# this file (nothing runs on sourcing) and calls
+#
+#   bp_other_os      when the page is up: "Starting the other OS..." in the
+#                    place of bp_end's line, and the page is over
+#
 # With boot_console on there is no page: the scripts' messages go to the
 # screen as plain text, as before.
 #
@@ -336,5 +342,17 @@ bp_end() {
 	bp_put "$BP_W%s\033[0m\033[?25h" 'Starting X7 Game...'
 	bp_on=
 	# the page is over: x7-say no longer clears anything
+	printf '' 2>/dev/null > "$BP_FLAG"
+}
+
+# S07x7kexec: the page this boot drew (its flag is still set, no x7-say has
+# cleared it), a last line, and the page is over. Nothing otherwise.
+bp_other_os() {
+	test -s "$BP_FLAG" || return 0
+	printf '' 2>/dev/null >> "$BP_TTY" || return 0
+	bp_on=1
+	bp_at 29 1
+	bp_put "$BP_W%s\033[0m\033[?25h" 'Starting the other OS...'
+	bp_on=
 	printf '' 2>/dev/null > "$BP_FLAG"
 }

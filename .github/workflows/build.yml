@@ -159,6 +159,13 @@ jobs:
           sha256sum * > SHA256SUMS
           ls -l
           cat SHA256SUMS
+          # The kernel as an ELF vmlinux, for testing kexec on a console
+          # (docs/OTHER-OS.md: X7 Game starting its own kernel again). Only
+          # in the build artifact: releases publish dist/ and nothing else.
+          mkdir -p "$GITHUB_WORKSPACE/kexec-test"
+          cd "$GITHUB_WORKSPACE/kexec-test"
+          xz -9 -T0 -k -c "$GITHUB_WORKSPACE/output/images/vmlinux" > vmlinux.xz
+          sha256sum vmlinux.xz > SHA256SUMS
 
       - name: Upload build artifact
         if: always()
@@ -167,6 +174,7 @@ jobs:
           name: x7game-${{ steps.v.outputs.version }}
           path: |
             dist/
+            kexec-test/
             build.log
           if-no-files-found: warn
 

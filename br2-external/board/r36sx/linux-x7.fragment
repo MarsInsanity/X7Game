@@ -134,3 +134,7 @@ CONFIG_KEXEC=y
 # kernel's load address to PHYSICAL_START (0x84000000). The bootloader loads
 # it at 0x80100000 (post-image checks it). No crash-dump kernels here.
 # CONFIG_CRASH_DUMP is not set
+# kexec hands the next kernel its device tree (a0 = -2, a1 = the tree) only
+# with UHI_BOOT. It has no prompt: patch 0021 selects it from MACH_HICHIP_SOC.
+# This line only makes check-kernel-config.sh fail if the patch stops working.
+CONFIG_UHI_BOOT=y
