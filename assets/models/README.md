@@ -4,7 +4,7 @@ Low-poly models of each system's console and its cartridge (or disc, card,
 disk or board) for the frontend game list. When a game is selected, its
 media moves into the console, while lids, doors and trays open and close.
 
-- `consoles/<id>.obj` + `.mtl`: the 38 consoles. Two are upright arcade
+- `consoles/<id>.obj` + `.mtl`: the 39 consoles. Two are upright arcade
   cabinets: `arcade` (MAME) is a two-player multi-game cabinet in the look
   of MAME's branding (indigo space, a blue planet, chrome-blue strokes, no
   logo), and `fbneo` a classic single-game one. `ports`, for games ported
@@ -17,13 +17,17 @@ media moves into the console, while lids, doors and trays open and close.
   - `vectrex` has its own vector screen (glowing lines), `virtualboy`
     stands on its bipod, and `pico` (the Japanese yellow-and-navy Sega
     Pico) is modelled open
-- `media/<id>.obj` + `.mtl`: the 38 cartridges/media. The disc systems (segacd,
+  - `pico8` is made up: PICO-8 is a fantasy console with no hardware. It is
+    a small home console in PICO-8 palette colours, its cartridge standing
+    face-forward in a slot on top
+- `media/<id>.obj` + `.mtl`: the 39 cartridges/media. The disc systems (segacd,
   pcenginecd, psx) are bare discs, `fds` is a disk card, `arcade` and
   `fbneo` are the same game board (`src/media_arcade.py` writes both), and
   `ports` is a microSD card, which goes into the R36S's TF1 slot.
   `msx1` and `msx2` share one MSX cartridge (`src/media_msx1.py` writes
   both), `zxspectrum` and `amstradcpc` one compact cassette
-  (`src/media_zxspectrum.py`), and `pico` is a Storyware book
+  (`src/media_zxspectrum.py`), `pico` is a Storyware book, and `pico8`'s
+  cartridge is a `.p8.png` made solid (see "The game's picture")
 - `systems/<id>.json`: how that system's media goes into its console (see below)
 - `settings/<id>.obj` + `.mtl` + `.json`: the settings-page models (the R36S,
   the storage block, the battery), drawn to follow live values (see
@@ -42,7 +46,7 @@ media moves into the console, while lids, doors and trays open and close.
   - `console_*` and `media_*`, one per model
   - `system_*`, a four-frame insertion strip per system
   - contact sheets: `sheet_console`, `sheet_media`, and `sheet_system_1` to `_6`
-    (`_3` and `_4` have seven systems, the others six)
+    (`_3`, `_4` and `_6` have seven systems, the others six)
   - `settings_*`, the settings-page models in several states, on a flat grey
     (`404040`), because glass shows the background
   - `switcher_frame`, the picture frame at 4:3, 3:2, 10:9, 16:9, 1:2 and 2:1,
@@ -56,7 +60,7 @@ Ids are the ROM folder names: nes, fds, snes, gb, gbc, gba, mastersystem,
 megadrive, gamegear, sg1000, segacd, sega32x, pcengine, pcenginecd, ngp, ngpc,
 wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, fbneo, arcade, ports,
 colecovision, intellivision, vectrex, o2em, pokemini, virtualboy, atari5200,
-pico, msx1, msx2, zxspectrum, amstradcpc.
+pico, msx1, msx2, zxspectrum, amstradcpc, pico8.
 
 ## Conventions
 
@@ -77,7 +81,8 @@ pico, msx1, msx2, zxspectrum, amstradcpc.
   above, at a pitch of 8 to 30 degrees.
 - No text, logos or trademarks.
 - The shapes and proportions are taken from photos of the real hardware on
-  Wikimedia Commons.
+  Wikimedia Commons. The exception is `pico8`, which has no hardware (see
+  `src/console_pico8.py`).
 
 ## The game's picture
 
@@ -86,6 +91,11 @@ box art or label:
 - **Cartridges and cards:** the label.
 - **Discs:** the printed side, as a ring around the hole.
 - **The arcade board:** a sticker.
+- **The PICO-8 cartridge:** its whole face. A PICO-8 game is itself a picture
+  of a cartridge (every `.p8.png` is 160 x 205 pixels), so the cartridge has
+  the picture's outline and the frontend draws the game file there,
+  uncropped (`image_aspect` 0.7805 is 160/205). A `.p8` text cart has no
+  picture and shows the fallback, the picture's grey.
 
 How the picture area is defined:
 - Its triangles use the material `image`, and they carry texture coordinates
