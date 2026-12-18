@@ -31,6 +31,9 @@ media moves into the console, while lids, doors and trays open and close.
 - `switcher/frame.obj` + `.mtl` + `.json`: the Game Switcher's picture frame,
   which stretches to each picture's width:height (see "The Game Switcher's
   picture frame")
+- `folder/folder.obj` + `.mtl` + `.json`: the folder for a sub-folder of
+  games, in the accent's colours, with the games' media peeking out of it
+  (see "The folder")
 - `src/<kind>_<id>.py`: the script that builds each model. Run it to rebuild
   the OBJ/MTL (`python assets/models/src/console_nes.py`). `console_segacd.py`
   and `console_sega32x.py` add the Genesis from `consoles/megadrive.obj` (under
@@ -45,6 +48,9 @@ media moves into the console, while lids, doors and trays open and close.
   - `switcher_frame`, the picture frame at 4:3, 3:2, 10:9, 16:9, 1:2 and 2:1,
     face-on above and turned 30 degrees below; `switcher_frame_<W>x<H>`, one
     aspect each
+  - `folder` (three SNES cartridges, purple), `folder_accents` (empty, as
+    built and in the eight accents) and `folder_media` (one to three games
+    of several systems)
 
 Ids are the ROM folder names: nes, fds, snes, gb, gbc, gba, mastersystem,
 megadrive, gamegear, sg1000, segacd, sega32x, pcengine, pcenginecd, ngp, ngpc,
@@ -65,7 +71,7 @@ pico, msx1, msx2, zxspectrum, amstradcpc.
   exception is `sega32x`, the 32X plugged into a Genesis: 850. Settings-page
   models: the R36S 600; the storage block and the battery are counted as
   drawn (see their section). The switcher's picture frame: 300 (it is drawn
-  up to five times a frame).
+  up to five times a frame). The folder: 250, besides the media it shows.
 - Faces that point straight down may be left out (`faces={'bottom': None}`,
   or the Lynx's `drop_undersides()`): every frontend camera looks from
   above, at a pitch of 8 to 30 degrees.
@@ -243,6 +249,49 @@ dark walnut, 16.2 x 13.2 x 1.85 cm round a 12 x 9 cm (4:3) opening.
 - `tools/models/stretch.py` is the reference for the stretch
   (`StretchModel(json).scene(aspect)`), and
   `br2-external/package/x7-frontend/src/frame3d.c` does the same.
+
+## The folder (`folder/`)
+
+A sub-folder of a system's games, as the game list shows it: a file folder
+in the look of the familiar flat folder icon. `src/folder.py` builds it;
+`tools/models/folder.py` is the reference for what the frontend does with
+it and renders its previews (`python tools/models/folder.py --previews`).
+
+- **The model:** 15 x 13.6 cm (the back), 194 triangles, 4 colours.
+  - The back, with its tab on the left, and the front flap: a slanted
+    panel, open 6 degrees, with a step up to its own tab on the right.
+    Leaning further makes the flap face the floor, and the light makes it
+    darker than the back.
+  - Between them a pocket, 1.8 cm deep at the bottom, where the games
+    stand.
+  - `papers`: two paper sheets, drawn only when the folder shows no games.
+  - As built it is the icon's yellow (#FFCE01 flap, #EDAF01 back).
+- **The accent** (`accent`): each listed material becomes the accent's hue
+  at lightness `l`, with the accent's saturation times `s` (at most 1),
+  snapped to RGB565. The flap is lighter (`l` 0.56) than the back (0.4).
+  Every accent then gives an equally light folder, on the dark and the
+  light theme's background, and graphite a grey one. The frontend's
+  `theme.c` already has the HLS helpers (`to_hls()`, `hls()`).
+- **The games** (`slots`, `box`, `depth_max`, `back`, `gap`, `sink`): the
+  folder shows its first games, up to three. Slot i of the list for that
+  number holds game i. Each is the system's media model with the game's
+  picture on its label, placed in four steps:
+  1. Stood up: a model deeper than it is tall (the Intellivision cartridge
+     lies flat) is stood on its far end, its near end up and its top to the
+     front: (x, y, z) -> (-x, z, y).
+  2. Fitted: scaled by s = min(box width / width, box height / height) in x
+     and y, and by min(s, depth_max / depth) in z. A thick cartridge is
+     flattened, so three fit in the pocket.
+  3. Placed: its bottom centre at the slot's x, at height
+     min(top - height, sink), so a short one does not float above the
+     pocket. In depth the last slot's item stands at the back (z = `back`),
+     and each slot before it `gap` in front of the one after it. Game 0 is
+     the front-most.
+  4. Rolled by the slot's `roll`, in degrees (+ leans left), about its
+     bottom centre.
+- **Not in the frontend yet:** `tools/frontend/mkmodels.py` packs only
+  `systems/`, `settings/` and `switcher/`, so the folder is not on the
+  console until the sub-folder support packs and draws it.
 
 ## Tools (`tools/models/`)
 
