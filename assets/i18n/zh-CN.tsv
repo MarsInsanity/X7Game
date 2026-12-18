@@ -1,7 +1,7 @@
-# Chinese (Simplified) - DRAFT, machine-translated; needs native review.
+# Chinese (Simplified) - DRAFT, machine-translated; needs native review.	
 # key	translation
-# Phase B: new keys, English values until phase E translates them.
-# Phase C: new keys, English values until phase E translates them.
+# Phase B: new keys, English values until phase E translates them.	
+# Phase C: new keys, English values until phase E translates them.	
 "%s"	"%s"
 "%s" (%s) is removed from %s. This cannot be undone.	“%s”（%s）将从%s中删除。此操作无法撤消。
 "%s" is there already. Replace it?	"%s" 已存在。要替换吗？
@@ -770,3 +770,23 @@ Sound output	音频输出
 Mono	单声道
 Stereo	立体声
 %s (all games)	%s（所有游戏）
+# BIOS Checklist: new keys (draft, needs native review).	
+A wrong file	文件错误
+All good	全部正常
+Any file chosen in PCSX4All's BIOS menu works	PCSX4All 的 BIOS 菜单里, 选哪个文件都可以
+BIOS Checklist	BIOS 检查清单
+BIOS files	BIOS 文件
+BIOS files, checked by MD5	BIOS 文件，通过 MD5 检查
+blueMSX copies these files itself	blueMSX 会自动复制这些文件
+Checking...	正在检查...
+Found, not checked	已找到，未检查
+Missing	找不到
+No BIOS files to check	没有要检查的 BIOS 文件
+OK: %s	正常：%s
+One of these is enough	其中任一个即可
+Optional	可选
+Other systems	其他系统
+Required	必需
+Something missing	有文件找不到
+Wrong file or bad copy	文件错误或文件已坏
+Your systems	你的系统

@@ -78,6 +78,10 @@ define X7_FRONTEND_INSTALL_TARGET_CMDS
 			$(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/x7game/frontend/models/settings/; \
 		fi; \
 	done
+	# the BIOS checklist's one source of truth (checksums only, never
+	# any BIOS data)
+	$(INSTALL) -D -m 0644 $(X7_FRONTEND_ROOT)/assets/bios/bios.tsv \
+		$(TARGET_DIR)/usr/share/x7game/frontend/bios.tsv
 	# the Game Switcher's picture frame (frame3d.c)
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models/switcher
 	for f in $(@D)/models/switcher/*.x7p; do \

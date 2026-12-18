@@ -183,6 +183,9 @@ mktree() {
 	# battery at 86 % on the charger at 3.92 V, a 64 GB SanDisk card
 	mkdir -p "$R/usr/share/x7game/licenses" \
 		 "$R/usr/share/x7game/frontend/fonts"
+	# the BIOS checklist's data (checksums only, no BIOS files)
+	cp "$REPO/assets/bios/bios.tsv" \
+	   "$R/usr/share/x7game/frontend/bios.tsv"
 	cp "$SRC/OFL-Roboto.txt" "$SRC/OFL-NotoSansSC.txt" \
 	   "$SRC/OFL-NotoSansJP.txt" "$SRC/OFL-NotoSansArabic.txt" \
 	   "$SRC/OFL-NotoSansThai.txt" \

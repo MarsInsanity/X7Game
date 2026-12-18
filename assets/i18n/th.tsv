@@ -770,3 +770,23 @@ Sound output	เอาต์พุตเสียง
 Mono	โมโน
 Stereo	สเตอริโอ
 %s (all games)	%s (เกมทั้งหมด)
+# BIOS Checklist: new keys (draft, needs native review).
+A wrong file	ไฟล์ผิด
+All good	ทุกอย่างปกติ
+Any file chosen in PCSX4All's BIOS menu works	ไฟล์ใดที่เลือกในเมนู BIOS ของ PCSX4All ก็ใช้ได้
+BIOS Checklist	รายการตรวจสอบ BIOS
+BIOS files	ไฟล์ BIOS
+BIOS files, checked by MD5	ไฟล์ BIOS ตรวจสอบด้วย MD5
+blueMSX copies these files itself	blueMSX คัดลอกไฟล์เหล่านี้เอง
+Checking...	กำลังตรวจสอบ...
+Found, not checked	พบแล้ว ยังไม่ได้ตรวจสอบ
+Missing	ขาดหาย
+No BIOS files to check	ไม่มีไฟล์ BIOS ที่ต้องตรวจสอบ
+OK: %s	OK: %s
+One of these is enough	ใช้ไฟล์ใดไฟล์หนึ่งก็พอ
+Optional	ไม่บังคับ
+Other systems	ระบบอื่น
+Required	บังคับ
+Something missing	มีไฟล์ขาดหาย
+Wrong file or bad copy	ไฟล์ผิดหรือสำเนาเสีย
+Your systems	ระบบของคุณ

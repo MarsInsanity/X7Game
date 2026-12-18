@@ -43,10 +43,10 @@ folder names are the same as RecalBox's:
 | Folder | Systems | Emulator | BIOS file (goes in `X7DATA/bios/`) |
 |---|---|---|---|
 | `nes` | Nintendo NES / Famicom | FCEUmm | — |
-| `fds` | Famicom Disk System | FCEUmm | `disksys.rom` |
+| `fds` | Famicom Disk System | FCEUmm | `disksys.rom`; optional `gamegenie.nes`, `nes.pal` |
 | `snes` | Super Nintendo / Super Famicom | Snes9x 2005 | — |
-| `gb` | Game Boy | Gambatte | — |
-| `gbc` | Game Boy Color | Gambatte | — |
+| `gb` | Game Boy | Gambatte | `gb_bios.bin` (optional; built in otherwise) |
+| `gbc` | Game Boy Color | Gambatte | `gbc_bios.bin` (optional; built in otherwise) |
 | `gba` | Game Boy Advance | gpSP | `gba_bios.bin` (optional; a built-in one is used otherwise) |
 | `pokemini` | Pokémon mini | PokeMini | `bios.min` (optional; a free one is built in) |
 | `virtualboy` | Virtual Boy | Beetle VB | — |
@@ -54,31 +54,31 @@ folder names are the same as RecalBox's:
 | `megadrive` | Sega Mega Drive / Genesis | PicoDrive | — |
 | `gamegear` | Sega Game Gear | PicoDrive | — |
 | `sg1000` | Sega SG-1000 | PicoDrive | — |
-| `segacd` | Sega CD / Mega CD | PicoDrive | `bios_CD_U.bin`, `bios_CD_E.bin`, `bios_CD_J.bin` |
+| `segacd` | Sega CD / Mega CD | PicoDrive | `bios_CD_U.bin`, `bios_CD_E.bin`, `bios_CD_J.bin` (one per region; PicoDrive also accepts its longer names) |
 | `sega32x` | Sega 32X | PicoDrive | — |
 | `pico` | Sega Pico | PicoDrive | — |
 | `pcengine` | PC Engine / TurboGrafx-16 | Beetle PCE Fast | — |
-| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast | `syscard3.pce` |
+| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast | `syscard3.pce` (or `syscard3u.pce`, `syscard2.pce`, `syscard2u.pce`, `syscard1.pce`, `gexpress.pce`) |
 | `ngp` | Neo Geo Pocket | RACE | — |
 | `ngpc` | Neo Geo Pocket Color | RACE | — |
 | `wswan` | WonderSwan | Beetle WonderSwan | — |
 | `wswanc` | WonderSwan Color | Beetle WonderSwan | — |
 | `atari2600` | Atari 2600 | Stella 2014 | — |
 | `atari5200` | Atari 5200 | a5200 | `5200.rom` (optional; a built-in one is used otherwise) |
-| `atari7800` | Atari 7800 | ProSystem | `7800 BIOS (U).rom` (optional) |
-| `lynx` | Atari Lynx | Handy | `lynxboot.img` |
-| `colecovision` | ColecoVision | Gearcoleco | `colecovision.rom` (or `coleco.rom`) |
+| `atari7800` | Atari 7800 | ProSystem | `7800 BIOS (U).rom` (optional; `7800 BIOS (E).rom` is listed for reference) |
+| `lynx` | Atari Lynx | Handy | `lynxboot.img` (required to boot games) |
+| `colecovision` | ColecoVision | Gearcoleco | `colecovision.rom` (or `coleco.rom`); ADAM: `eos.rom`, `writer.rom` |
 | `intellivision` | Intellivision | FreeIntv | `exec.bin` and `grom.bin` |
 | `vectrex` | Vectrex | vecx | — |
-| `o2em` | Odyssey² / Videopac | O2EM | `o2rom.bin`; Videopac+ games also `g7400.bin` |
-| `msx1` | MSX | blueMSX | — (the free C-BIOS is included; see below) |
-| `msx2` | MSX2 | blueMSX | — (the same) |
-| `zxspectrum` | ZX Spectrum | Fuse | — (the Spectrum ROMs are built in) |
+| `o2em` | Odyssey² / Videopac | O2EM | `o2rom.bin` or `c52.bin` (French); Videopac+ games `g7400.bin` or `jopac.bin` (French) |
+| `msx1` | MSX | blueMSX | C-BIOS in `bios/Machines/` (built in; see below) |
+| `msx2` | MSX2 | blueMSX | C-BIOS in `bios/Machines/` (the same) |
+| `zxspectrum` | ZX Spectrum | Fuse | optional `bios/fuse/` ROMs for Pentagon/Scorpion; the default ROMs are built in |
 | `amstradcpc` | Amstrad CPC | Caprice32 | — (the CPC ROMs are built in) |
 | `psx` | PlayStation | PCSX4All | `scph1001.bin` (or `scph5501.bin`, `scph7001.bin`, …; without one a built-in BIOS is used, which most games accept) |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` (put it next to the games, in `roms/neogeo/`) |
 | `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `neogeo.zip` next to the Neo Geo games |
-| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` |
+| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` (`neogeo.zip`) |
 
 **Arcade games** (`mame`, `fbneo`): the console has no MAME emulator. The
 games run on FB Alpha 2012, which knows the CPS-1, CPS-2 and Neo Geo games of
@@ -89,6 +89,25 @@ so instead of starting it.
 **MSX** (`msx1`, `msx2`): the first MSX game you start copies blueMSX's
 `Machines` and `Databases` folders into `X7DATA/bios/`. They hold C-BIOS, a
 free MSX BIOS that runs most cartridge games.
+
+### The BIOS checklist
+
+**Settings → BIOS Checklist** tells you which BIOS files are on the card.
+The systems you have games for come first. **All good** means every file the
+system needs is there; **Something missing** means a required one is not;
+**A wrong file** means a file of the right name is there but its contents
+are not a known-good dump. Press **A** on a system to see its files: each
+row gives the file's path under `X7DATA`, whether it is Required or
+Optional, and its state — OK with the matched model or region, Wrong file
+or bad copy, Missing, Found (not checked), or Checking... while the card
+is read. Files in an "one of" group are alternatives: any one is enough.
+
+X7 Game checks files by MD5 against a list of known-good dumps that ships
+with the console. It hashes the file when the page opens, a little at a
+time, and remembers the result for the rest of the session. The image
+contains **checksums only**, never any BIOS data: you still supply your own
+dumps from a console you own. A file with no published checksum shows as
+Found (not checked) rather than being called wrong.
 
 A system only appears on the Games page when its emulator is installed and
 its folder holds at least one game.
@@ -591,6 +610,7 @@ Open the Settings tab (L1 from Games). The list:
 | **Security** | Device lock, child mode | PIN, child mode, the allowed apps and games, play time |
 | **System** | Languages, buttons, time | See below |
 | **About handheld** | ⟨device name⟩, X7 Game ⟨version⟩ | See below |
+| **BIOS Checklist** | BIOS files, checked by MD5 | See [The BIOS checklist](#the-bios-checklist) |
 
 Up/Down moves, **A** opens a row, **B** goes back one level.
 

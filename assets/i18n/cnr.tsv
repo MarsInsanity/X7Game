@@ -770,3 +770,23 @@ Sound output	Izlaz zvuka
 Mono	Mono
 Stereo	Stereo
 %s (all games)	%s (sve igre)
+# BIOS Checklist: new keys (draft, needs native review).
+A wrong file	Pogrešna datoteka
+All good	Sve je u redu
+Any file chosen in PCSX4All's BIOS menu works	Bilo koja datoteka izabrala u BIOS meniju PCSX4All radi
+BIOS Checklist	Spisak provere BIOS-a
+BIOS files	Datoteke BIOS-a
+BIOS files, checked by MD5	Datoteke BIOS-a, proverene po MD5
+blueMSX copies these files itself	blueMSX sam kopira ove datoteke
+Checking...	Provera...
+Found, not checked	Nađeno, nije provereno
+Missing	Nedostaje
+No BIOS files to check	Nema datoteka BIOS-a za proveru
+OK: %s	Ispravno: %s
+One of these is enough	Dovoljna je bilo koja od ovih
+Optional	Neobavezno
+Other systems	Drugi sistemi
+Required	Obavezno
+Something missing	Nešto nedostaje
+Wrong file or bad copy	Pogrešna datoteka ili oštećena kopija
+Your systems	Vaši sistemi

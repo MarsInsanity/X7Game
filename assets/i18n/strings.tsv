@@ -26,7 +26,7 @@
 %d save states	storage.c:2187; storage.c:2397
 %d saves	storage.c:2185; storage.c:2394
 %d%% now	aboutcards.c:436
-%d%% used - %s free	setpages.c:81
+%d%% used - %s free	setpages.c:82
 %d-bit	aboutcards.c:584
 %d.%d / 5	ginfo.c:250
 %d:%02d:%02d AM	syspage.c:199
@@ -44,7 +44,7 @@
 %s · %d%% of the card	storage.c:1435
 %s · %d%% of the memory	mempage.c:286
 %s · PID %d	mempage.c:233
-%s, X7 Game %s	setpages.c:121
+%s, X7 Game %s	setpages.c:122
 - the display settings: brightness, auto-dim and auto-sleep	reset.c:130
 - the per-game choices: emulators and cartridge colors	reset.c:129
 - the system settings: theme, reduce motion, clock format, device name and the rest of x7-settings.cfg	reset.c:127
@@ -80,12 +80,14 @@ A file for a PC, in x7game/logs	syspage.c:292
 A game is already running (started from the USB shell?)	launch.c:665; launch.c:1794; launch.c:1865; launch.c:2023; launch.c:2133
 A readout in the corner, in ms	syspage.c:281
 A root shell on the USB cable	syspage.c:285
+A wrong file	biospage.c:59
 A: hop. Every hop uses some battery.	egg.c:817
-About handheld	about.c:254; setpages.c:123
+About handheld	about.c:254; setpages.c:124
 Accent color	viewcards.c:935
 Accent color, handheld color	custpage.c:56
 Access	appperm.c:778
 Active %s	batpage.c:811
+All good	biospage.c:57; biospage.c:122
 All of this app's saved data goes. The app itself stays. This cannot be undone.	appspage.c:809
 All systems	custpage.c:36
 Allow	appperm.c:909; appperm.c:1207
@@ -98,6 +100,7 @@ ALPHABETIC	apps.c:795
 AM	clockpick.c:170
 AM/PM	clockpick.c:131
 An emulator is running: RetroArch settings not reset	apps.c:1109
+Any file chosen in PCSX4All's BIOS menu works	biospage.c:163
 App	appspage.c:1116; mempage.c:200
 App Info	apps.c:960
 App permissions	appperm.c:1468
@@ -105,6 +108,7 @@ App size	appspage.c:704
 App uninstalled	apps.c:1159; appspage.c:957
 Applications	apps.c:889
 Apps	appspage.c:1108; batpage.c:601; secpage.c:543; secpage.c:1055; secpage.c:1482; setpages.c:111; ui.c:245
+Apps	appspage.c:1108; batpage.c:601; secpage.c:542; secpage.c:976; secpage.c:1403; setpages.c:112; ui.c:245
 Architecture	aboutcards.c:572
 Ask a parent to unlock	pinpick.c:667; pinpick.c:668
 At %d%%	batpage.c:1046
@@ -117,7 +121,7 @@ Automatic colors from the pictures	custpage.c:162
 Automatic colors, reset	custpage.c:53
 BACK	batpage.c:1263; batpage.c:1266; batpage.c:1268; batpage.c:1271; batpage.c:1275; egg.c:1025; egg.c:1026; egg.c:1027; egg.c:1028; ginfo.c:570; ingame.c:1274; mempage.c:437; mempage.c:509; nav.c:251; nav.c:321; pinpick.c:458; secpage.c:948; secpage.c:1192; storage.c:1605; storage.c:2050; storage.c:2233; storage.c:2235; storage.c:2473; storage.c:2476; storage.c:2624; storage.c:3086; switcher.c:1212; switcher.c:1214; ui.c:369; x7ui_core.c:1512
 Back	egg.c:787; sfx.c:79
-Battery	about.c:161; aboutcards.c:475; batpage.c:1382; setpages.c:91
+Battery	about.c:161; aboutcards.c:475; batpage.c:1382; setpages.c:92
 Battery low	batpage.c:1406
 Battery low: %d%%	batpage.c:1404
 Battery percentage	batpage.c:1052
@@ -125,6 +129,11 @@ Bell	sfx.c:102
 Best: %d	egg.c:780; egg.c:831
 BIOS	storage.c:92; storage.c:107; storage.c:3190
 BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	storage.c:3140
+BIOS	storage.c:92; storage.c:107; storage.c:3223
+BIOS Checklist	biospage.c:189; setpages.c:127
+BIOS files	biospage.c:197
+BIOS files are the start-up programs of the consoles themselves. Some emulators need them to run games of those systems, so removing them can stop those games from starting. They are in X7DATA/bios.	storage.c:3173
+BIOS files, checked by MD5	setpages.c:128
 Black	tint.c:424
 Block	sfx.c:90
 Block selected	secpage.c:1223
@@ -133,13 +142,14 @@ Blocked games	secpage.c:1560
 Blocked systems	secpage.c:1552
 Blue	tint.c:425; viewcards.c:924
 Blue light care	dispage.c:88
+blueMSX copies these files itself	biospage.c:165
 Bonk	sfx.c:105
 Books	appperm.c:607; storage.c:91; storage.c:106
 Boot and shutdown text	syspage.c:287
 Bug report saved: %s	syspage.c:305
 Build number	about.c:153
-Built-in and card apps	setpages.c:111
-Button sounds and their volume	setpages.c:103
+Built-in and card apps	setpages.c:112
+Button sounds and their volume	setpages.c:104
 Buttons	syspage.c:98
 Cache cleared: %s freed	storage.c:1085
 Calculating…	appspage.c:172; appspage.c:181; appspage.c:182; appspage.c:529
@@ -150,6 +160,9 @@ Cartridge	sfx.c:110; sfx.c:112
 Cartridge Colors	custpage.c:53; custpage.c:343
 Cartridge colors	custpage.c:159; setpages.c:105
 Cartridge colors reset	custpage.c:420
+Cartridge Colors	custpage.c:53; custpage.c:338
+Cartridge colors	custpage.c:159; setpages.c:106
+Cartridge colors reset	custpage.c:415
 Cartridges	views.c:51
 Catch the lightning bolts to charge up.	egg.c:818
 CATEGORY	mempage.c:437; storage.c:1604
@@ -169,6 +182,10 @@ Check and repair it now? It takes about a minute on a big card.	ui.c:311
 Checking the card...	storage.c:2015; storage.c:2198; storage.c:2406; storage.c:3059
 Checking the card... %d%%	storage.c:1480; storage.c:1670
 Child mode	secpage.c:1386; secpage.c:1465; secpage.c:1536; storage.c:2171; storage.c:2223; storage.c:2510; storage.c:2653
+Checking the card...	storage.c:2048; storage.c:2231; storage.c:2439; storage.c:3092
+Checking the card... %d%%	storage.c:1519; storage.c:1709
+Checking...	biospage.c:56; biospage.c:125; biospage.c:127
+Child mode	secpage.c:1307; secpage.c:1386; secpage.c:1457; storage.c:2204; storage.c:2256; storage.c:2543; storage.c:2686
 Child mode - enter PIN to leave	pinpick.c:676
 Child mode hides it. Nothing is deleted from the card.	secpage.c:301
 Child mode is turned off too, and the console no longer locks at start-up.	secpage.c:1516
@@ -236,8 +253,10 @@ Creating the report...	syspage.c:291
 Cross	ingame.c:1203
 Customization	custpage.c:104; setpages.c:104
 Damaged port	ginfo.c:418; launch.c:2016; ports.c:461; views.c:654
+Customization	custpage.c:104; setpages.c:105
+Damaged port	ginfo.c:418; launch.c:2000; ports.c:461; views.c:653
 Dark mode	dispage.c:76; themecards.c:151
-Dark mode, sleep, brightness	setpages.c:100
+Dark mode, sleep, brightness	setpages.c:101
 Data cleared: %s freed	appspage.c:840
 Data size	appspage.c:704
 Date	storage.c:2997; syspage.c:216
@@ -275,12 +294,12 @@ Developer	ginfo.c:263
 Developer options	syspage.c:116; syspage.c:409
 Developer options are off	syspage.c:403
 Device facts	about.c:143
-Device lock, child mode	setpages.c:117
+Device lock, child mode	setpages.c:118
 Device name	about.c:145; about.c:311; about.c:348
 Dial	sfx.c:75
 Discharging	batpage.c:635
 Discharging · about %s left	batpage.c:633
-Display	aboutcards.c:473; aboutcards.c:669; dispage.c:191; setpages.c:99
+Display	aboutcards.c:473; aboutcards.c:669; dispage.c:191; setpages.c:100
 DONE	x7ui_core.c:912; x7ui_core.c:1024
 Done	kbd.c:371
 Downloads	emptyhome.c:533
@@ -327,6 +346,8 @@ For every game the newest %d save states stay and the older ones go: %d file, %s
 Force stop	appspage.c:77
 Forget the colors picked for single games	custpage.c:167
 Forgot the PIN?	secpage.c:1495
+Forgot the PIN?	secpage.c:1416
+Found, not checked	biospage.c:126
 Free	mempage.c:50; storage.c:95; storage.c:110
 Free memory	about.c:191
 Free up space	storage.c:791
@@ -384,7 +405,7 @@ Knock	sfx.c:96
 L1 / R1	ingame.c:1207
 L2 / R2	ingame.c:1208
 Languages	syspage.c:84; syspage.c:93
-Languages, buttons, time	setpages.c:119
+Languages, buttons, time	setpages.c:120
 Last 24 hours switched on	batpage.c:648
 Last full charge %s	batpage.c:1034
 Last game: %s	mempage.c:216
@@ -404,9 +425,10 @@ Lock at start-up	secpage.c:1462; secpage.c:1527
 Low-battery warning	batpage.c:1066
 Max	dispage.c:44
 MB	sysinfo.c:326
-Memory	aboutcards.c:469; mempage.c:447; setpages.c:98
+Memory	aboutcards.c:469; mempage.c:447; setpages.c:99
 Mild	dispage.c:44
 Minute	clockpick.c:130
+Missing	biospage.c:124
 Model	about.c:147; aboutcards.c:561
 Mono	sndpage.c:26
 Month	clockpick.c:128
@@ -428,6 +450,8 @@ No animation	dispage.c:49
 No apps yet	appspage.c:549; nav.c:325; secpage.c:526
 No battery history yet	batpage.c:721
 No books on the card	storage.c:2678
+No BIOS files to check	biospage.c:71; biospage.c:99
+No books on the card	storage.c:2711
 No button pressed: standby comes soon.	standby.c:100
 No button pressed: the console switches off soon.	standby.c:101
 No cheats for this game	ingame.c:1132
@@ -454,6 +478,11 @@ Not accounted for: %s	storage.c:1453
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	storage.c:3172
 Not available	about.c:160; about.c:174; about.c:181; aboutcards.c:399; aboutcards.c:408; aboutcards.c:419; aboutcards.c:439; aboutcards.c:571; mempage.c:549; setpages.c:75
 Not available in child mode	appspage.c:719; launch.c:1939; launch.c:2011; secpage.c:518; storage.c:1023; storage.c:1242
+Not a port for this console	ginfo.c:417; launch.c:2000; ports.c:459; views.c:652
+Not accounted for: %s	storage.c:1492
+Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	storage.c:3205
+Not available	about.c:160; about.c:174; about.c:181; aboutcards.c:399; aboutcards.c:408; aboutcards.c:419; aboutcards.c:439; aboutcards.c:571; mempage.c:549; setpages.c:76
+Not available in child mode	appspage.c:719; launch.c:1923; launch.c:1995; secpage.c:517; storage.c:1055; storage.c:1281
 Not available yet	ingame.c:1053
 Not in effect: the app changed	appperm.c:799
 NOT NOW	ui.c:314
@@ -476,8 +505,10 @@ of the %s allowance played	secpage.c:1266
 Off	batpage.c:1049; custpage.c:37; dispage.c:44; ingame.c:1182; options.c:114; secpage.c:1226; sfx.c:139
 OK	aboutcards.c:651; x7ui_core.c:879
 Ok! Fine!	egg.c:71
+OK: %s	biospage.c:119
 On	ingame.c:1182; options.c:114
 On battery	batpage.c:614
+One of these is enough	biospage.c:150
 Only give this to an app you trust completely. It is not checked by X7 Game.	appperm.c:823; appperm.c:1012; appperm.c:1028; appperm.c:1395
 Only time in games and apps counts	secpage.c:1490
 Only what is allowed	secpage.c:1473
@@ -485,11 +516,14 @@ OPEN	apps.c:883; batpage.c:1267; ingame.c:987; mempage.c:438; nav.c:270; secpage
 Open	apps.c:960; appspage.c:77; appspage.c:693
 Open, confirm	sfx.c:76
 OPTIONS	apps.c:882; storage.c:1604; storage.c:2050; storage.c:2233; storage.c:2473; storage.c:2624; storage.c:3086; ui.c:362; ui.c:368
+Optional	biospage.c:153
+OPTIONS	apps.c:882; storage.c:1643; storage.c:2083; storage.c:2266; storage.c:2506; storage.c:2657; storage.c:3119; ui.c:362; ui.c:368
 Options	batpage.c:601
 Orange	tint.c:424; viewcards.c:925
 Original	options.c:579
 Other	storage.c:93; storage.c:108
 Other apps	batpage.c:894
+Other systems	biospage.c:91
 Overwrite slot %d?	ingame.c:1107
 Ow! What was that for?	egg.c:68
 Pad	sfx.c:74
@@ -549,6 +583,7 @@ Remove the PIN?	secpage.c:1515
 Remove?	secpage.c:299
 Rename	options.c:157; search.c:542
 REPAIR	ui.c:315
+Required	biospage.c:153
 reset	ingame.c:1198
 Reset all settings	reset.c:112; reset.c:136; syspage.c:118
 Reset all settings?	reset.c:134
@@ -609,13 +644,16 @@ Seat	sfx.c:113
 Security	secpage.c:440; secpage.c:1573; setpages.c:116
 Security settings could not be read	main.c:371; pinpick.c:655
 SELECT	appperm.c:1232; dialog.c:479; dialog.c:482; egg.c:1028; ingame.c:987; ingame.c:993; nav.c:251; storage.c:1365; storage.c:2476; x7ui_core.c:843; x7ui_core.c:921; x7ui_core.c:1514
+Security	secpage.c:439; secpage.c:1494; setpages.c:117
+Security settings could not be read	main.c:288; pinpick.c:655
+SELECT	appperm.c:1232; dialog.c:479; dialog.c:482; egg.c:1021; ingame.c:987; ingame.c:993; nav.c:251; storage.c:1404; storage.c:2509; x7ui_core.c:843; x7ui_core.c:921; x7ui_core.c:1514
 SET	clockpick.c:269; pinpick.c:451
 Set	clockpick.c:277
 Set PIN	secpage.c:1452
 Set the date	clockpick.c:145
 Set the time	clockpick.c:146
 Set, but not saved for the next start	clockpick.c:225
-Settings	nav.c:203; nav.c:224; setpages.c:182; ui.c:246
+Settings	nav.c:203; nav.c:224; setpages.c:190; ui.c:246
 Settings reset	reset.c:96
 Setup guide	ginfo.c:350
 Share of battery use	batpage.c:982
@@ -644,8 +682,9 @@ slot 0	ingame.c:1089
 Smoke	tint.c:426
 Snap	sfx.c:86
 SNES purple	viewcards.c:924
+Something missing	biospage.c:58
 SORT	apps.c:882
-Sound	setpages.c:102; sndpage.c:129
+Sound	setpages.c:103; sndpage.c:129
 Sound output	sndpage.c:44; sndpage.c:105
 SPACE	about.c:338; search.c:515; search.c:517; x7ui_core.c:1024
 Space	kbd.c:361
@@ -663,10 +702,11 @@ Stereo	sndpage.c:26
 Still no games on the card	emptyhome.c:765
 Stop	sfx.c:89
 Storage	aboutcards.c:471; setpages.c:94; storage.c:1641
+Storage	aboutcards.c:471; setpages.c:95; storage.c:1680
 Storage & cache	appspage.c:705
 Switch	sfx.c:85
 Switch off after standby	batpage.c:1059
-System	mempage.c:47; setpages.c:118; storage.c:94; storage.c:109; syspage.c:169
+System	mempage.c:47; setpages.c:119; storage.c:94; storage.c:109; syspage.c:169
 System profiles	syspage.c:99
 System: %s	options.c:267; storage.c:832
 Systems	custpage.c:164; custpage.c:391; secpage.c:492; secpage.c:1481
@@ -747,10 +787,13 @@ Videos	appperm.c:607
 VIEW	batpage.c:1263
 View power management	setpages.c:92
 Visible	secpage.c:813; secpage.c:1072
+View power management	setpages.c:93
+Visible	secpage.c:758; secpage.c:993
 Warn before the battery runs out	batpage.c:1069
 Which systems have them	custpage.c:164
 White	handheld.c:29; tint.c:424
 Wind-down	sfx.c:108
+Wrong file or bad copy	biospage.c:123
 X7 Game	mempage.c:46; mempage.c:186
 X7 Game menus	batpage.c:880
 X7 Game version	about.c:148
@@ -768,3 +811,4 @@ Yellow	handheld.c:38; tint.c:424
 Yes	ingame.c:1103; x7ui_core.c:894
 You are now %d steps away from being a developer	about.c:80
 Your games	appperm.c:606
+Your systems	biospage.c:90

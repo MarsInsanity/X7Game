@@ -770,3 +770,23 @@ Sound output	Đầu ra âm thanh
 Mono	Mono
 Stereo	Stereo
 %s (all games)	%s (tất cả trò chơi)
+# BIOS Checklist: new keys (draft, needs native review).
+A wrong file	Tệp sai
+All good	Tất cả tốt
+Any file chosen in PCSX4All's BIOS menu works	Bất kỳ tệp nào chọn trong menu BIOS của PCSX4All đều dùng được
+BIOS Checklist	Danh sách kiểm tra BIOS
+BIOS files	Tệp BIOS
+BIOS files, checked by MD5	Tệp BIOS, kiểm tra bằng MD5
+blueMSX copies these files itself	blueMSX tự sao chép các tệp này
+Checking...	Đang kiểm tra...
+Found, not checked	Đã tìm thấy, chưa kiểm tra
+Missing	Thiếu
+No BIOS files to check	Không có tệp BIOS để kiểm tra
+OK: %s	OK: %s
+One of these is enough	Chỉ cần một trong các tệp này
+Optional	Tùy chọn
+Other systems	Hệ khác
+Required	Bắt buộc
+Something missing	Có tệp bị thiếu
+Wrong file or bad copy	Tệp sai hoặc bản sao hỏng
+Your systems	Hệ của bạn

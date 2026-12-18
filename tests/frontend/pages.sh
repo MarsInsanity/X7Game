@@ -138,6 +138,10 @@ fi
 if [ -f "$PGDIR/memory.sh" ]; then
 	. "$PGDIR/memory.sh"
 fi
+# Settings > BIOS Checklist (also runs alone)
+if [ -f "$PGDIR/bios.sh" ]; then
+	. "$PGDIR/bios.sh"
+fi
 # the Ports system (also runs alone)
 if [ -f "$PGDIR/ports.sh" ]; then
 	. "$PGDIR/ports.sh"
