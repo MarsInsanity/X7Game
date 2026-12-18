@@ -1549,6 +1549,8 @@ static void test_nested(void)
 	file("saves/.folders/psx/MGS/MGS.state1.png", 20, 10);
 	/* x7-launch's own marker (the old saves were copied once): no save */
 	file("saves/.folders/psx/MGS/.x7-copied.MGS", 1, 0);
+	file("saves/.folders/psx/MGS/.x7-copy.99", 4, 0);	/* and its temporary copy */
+	file("saves/MGS/.x7-hidden", 3, 0);	/* a dotted file of the old layout */
 	file("saves/.folders/psx/Cat/Sub/b.srm", 50, 0);
 	file("saves/.folders/psx/Cat/a.state2", 70, 20);
 	file("saves/.folders/snes/Cat/x.srm", 30, 0);
@@ -1590,7 +1592,7 @@ static void test_nested(void)
 	      cat->child_saves == 0);
 	eq("nested: every file is counted once, those of no game too",
 	   storscan_saves_bytes(s) + storscan_states_bytes(s),
-	   100 + 5 + 200 + 20 + 50 + 70 + 30 + 7 + 60 + 1);
+	   100 + 5 + 200 + 20 + 50 + 70 + 30 + 7 + 60 + 1 + 4 + 3);
 	mi = (int)(mgs - storscan_game(s, 0));
 	ck_ok("nested: a child file's game is found",
 	      storscan_child_game_of(s, "saves-child/.folders/psx/MGS/MGS.srm")
@@ -1610,7 +1612,9 @@ static void test_nested(void)
 	for (i = 0; i < sizeof(mine) / sizeof(mine[0]); i++)
 		ck_ok(mine[i], !exists(mine[i]));
 	ck_ok("nested: the copy marker is no save: not counted, not deleted",
-	      exists("saves/.folders/psx/MGS/.x7-copied.MGS"));
+	      exists("saves/.folders/psx/MGS/.x7-copied.MGS") &&
+	      exists("saves/.folders/psx/MGS/.x7-copy.99") &&
+	      exists("saves/MGS/.x7-hidden"));
 	ck_ok("nested: the other folders' saves and the child's stay",
 	      exists("saves/.folders/psx/Cat/a.state2") &&
 	      exists("saves/.folders/snes/Cat/x.srm") &&

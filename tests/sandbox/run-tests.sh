@@ -1360,6 +1360,15 @@ if [ "$(id -u)" != 0 ]; then
 		[ -z "$(ls -A "$NSV/.folders/snes/Bad" | grep '^\.x7-copy\.')" ] &&
 		ok "a save that cannot be read: not copied, no temporary file, the game starts" ||
 		{ ls -la "$NSV/.folders/snes/Bad"; bad "failed copy (rc $lrc)"; }
+	# and no marker, so the next start tries again (a full card)
+	[ ! -e "$NSV/.folders/snes/Bad/.x7-copied.G" ] &&
+		ok "a copy that failed leaves no marker" ||
+		bad "marker written after a failed copy"
+	launch_rom snes9x "$T/share/roms/snes/Bad/G.sfc"
+	[ "$lrc" = 0 ] && [ "$(cat "$NSV/.folders/snes/Bad/G.srm")" = x ] &&
+		[ -e "$NSV/.folders/snes/Bad/.x7-copied.G" ] &&
+		ok "the next start copies it, then writes the marker" ||
+		{ ls -la "$NSV/.folders/snes/Bad"; bad "retry after a failed copy (rc $lrc)"; }
 fi
 rm -f "$T/boot/x7game/security"
 port_dry_runs

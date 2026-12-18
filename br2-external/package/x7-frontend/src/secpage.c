@@ -778,14 +778,17 @@ static void sg_stale_scan(void)
 }
 
 /* the game e (an entry key of this page) is switched on, and a folder's
- * entry covers it (a cover row): each other game of the page that entry
- * covered gets an entry of its own, then the folder's entry goes. What
- * the folder's entry did to the other games stays the same; only this one
- * is free. A save that fails stops it (the entry is then kept). */
+ * entry covers it (a cover row): each other game that entry covered gets an
+ * entry of its own, then the folder's entry goes. What the folder's entry
+ * did to the other games stays the same; only this one is free. The games
+ * are all the folder holds, the ones Customization hides now too (this
+ * page does not list those): a game unhidden later must still be blocked.
+ * A save that fails stops it (the entry is then kept). */
 static void sg_uncover(const char *e)
 {
 	size_t fl = strlen(sg.folder);
-	int j;
+	struct ggame *all = NULL;
+	int nall = -1, j;
 
 	for (j = 0; j < sg.nstale; j++) {
 		const char *c;
@@ -803,14 +806,25 @@ static void sg_uncover(const char *e)
 		cl = strlen(c);
 		if (strncmp(e, c, cl) || e[cl] != '/')
 			continue;
-		for (i = 0; i < sg.ng; i++) {
-			const char *k = sg_key_at(i);
+		if (nall < 0) {
+			nall = games_scan_all(sg.folder, &all);
+			if (nall < 0) {
+				/* out of memory: nothing changes, the game
+				 * stays as it was */
+				save_failed(-1);
+				return;
+			}
+		}
+		for (i = 0; i < nall; i++) {
+			char k[G_ENTRY_MAX];
 
-			if (!strcmp(k, e) || strncmp(k, c, cl) || k[cl] != '/')
+			if (games_key_of(sg.folder, &all[i], k, sizeof(k)) ||
+			    !strcmp(k, e) || strncmp(k, c, cl) || k[cl] != '/')
 				continue;
 			rc = sec_game_set(sg.folder, k, 0);
 			if (rc) {
 				save_failed(rc);
+				free(all);
 				return;
 			}
 		}
@@ -819,13 +833,14 @@ static void sg_uncover(const char *e)
 			rc = 0;		/* not on the list any more: gone */
 		if (rc) {
 			save_failed(rc);
+			free(all);
 			return;
 		}
 		sg_stale_scan();	/* the lists moved */
 		j = -1;			/* read the rows again */
 	}
+	free(all);
 }
-
 /* row i's stored entry when it is a stale one ("folder/entry"), else
  * NULL */
 static const char *sg_stale_item(int i)

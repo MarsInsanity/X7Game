@@ -845,6 +845,33 @@ ck "SF9 allow: a disc switched on shows, the other stays hidden, the folder row 
    bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]" && ! echo "$sf" | grep -qF "[*Old]"' "$LOG/sf9k.err"
 ck "SF9 allow: the file hides the other disc, not the folder" \
    bash -c 'grep -qx "allow_hide_game=psx/Old/Disc 2.cue" "$0" && ! grep -qx "allow_hide_game=psx/Old" "$0"' "$S9A/sec/security"
+# a covered game that Customization hides at that moment (the gamelist says
+# <hidden>true</hidden>) is not on the page, but the folder's entry covers it
+# all the same: switching the other disc on must give it an entry of its own,
+# or it is free the day it is shown again
+S9H=$SFR/sech
+sf_sec_tree "$S9H" mode=block block_game=psx/Old
+cat >"$S9H/share/roms/psx/gamelist.xml" <<'XML'
+<?xml version="1.0"?>
+<gameList>
+  <game><path>./Old/Disc 2.cue</path><name>Disc Two</name><hidden>true</hidden></game>
+</gameList>
+XML
+sf_run sf9l "$S9H" "$SF9_SYS,A,w600,q" X7FE_SEC_DIR="$S9H/sec"
+ck "SF9 hidden: the page lists only the disc Customization shows, switched on" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Old/Disc 1.cue on]" && ! echo "$sf" | grep -qF "Disc 2"' "$LOG/sf9l.err"
+ck "SF9 hidden: the hidden disc got its own block, the folder's entry is gone" \
+   bash -c 'grep -qx "block_game=psx/Old/Disc 2.cue" "$0" && ! grep -qx "block_game=psx/Old" "$0"' "$S9H/sec/security"
+# shown again: it is still blocked
+cat >"$S9H/share/roms/psx/gamelist.xml" <<'XML'
+<?xml version="1.0"?>
+<gameList>
+  <game><path>./Old/Disc 2.cue</path><name>Disc Two</name></game>
+</gameList>
+XML
+sf_run sf9m "$S9H" "$SF9_SYS,q" X7FE_SEC_DIR="$S9H/sec"
+ck "SF9 hidden: shown again, the disc is still blocked and the other is on" \
+   bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]"' "$LOG/sf9m.err"
 
 # --------------------------------------------------------------- SF4
 echo "== SF4: keys =="
