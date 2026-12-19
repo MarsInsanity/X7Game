@@ -4,7 +4,9 @@
 # jumps still reset the user's copy. The three functions are cut out of the
 # shipped x7-launch and run against a fake /share and /usr/share: a v1 file
 # with menu changes keeps every other line byte-identical, a missing file
-# gets the defaults, and a read-only /share is left untouched.
+# gets the defaults, and a read-only /share is left untouched. Also
+# PCSX-ReMIPSed's 4:3 core override: copied once, kept when changed, not
+# copied back once removed, tried again after a failed copy.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -46,6 +48,8 @@ fresh() {	# fresh <version>: an empty fake partition with that version
 	printf '%s\n' "$1" > "$T/usrshare/x7game/retroarch-defaults.version"
 	cp "$SHIP/retroarch.cfg" "$SHIP/retroarch-core-options.cfg" \
 		"$T/usrshare/x7game/"
+	cp -r "$SHIP/retroarch-overrides" "$T/usrshare/x7game/"
+	O=$T/share/system/retroarch/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg
 	: > "$T/log"
 	USR=$T/usrshare/x7game/
 	SYS=$T/share/system
@@ -117,6 +121,7 @@ run
 check "the config is byte-identical" cmp -s "$W/untouched" "$CFG"
 check "the version is still 1" grep -q '^1$' "$T/share/system/retroarch/defaults.version"
 check "no half-migrated temp file" test ! -e "$CFG.mig"
+check "no override folder" test ! -e "$T/share/system/retroarch/PCSX-ReMIPSed"
 chmod 755 "$T/share/system/retroarch"
 trap - EXIT
 
@@ -129,6 +134,30 @@ run
 check "the old copy was kept" cmp -s "$CFG.old" "$W/v1copy"
 check "the new defaults were copied" cmp -s "$CFG" "$SHIP/retroarch.cfg"
 check "the version is now 3" grep -q '^3$' "$T/share/system/retroarch/defaults.version"
+
+echo "== PCSX-ReMIPSed's 4:3 override is copied once =="
+fresh 2
+printf '2\n' > "$T/share/system/retroarch/defaults.version"
+run
+check "the override was copied" cmp -s "$O" "$SHIP/retroarch-overrides/PCSX-ReMIPSed.cfg"
+check "it turns whole-number scaling off" grep -qx 'video_scale_integer = "false"' "$O"
+check "the other cores keep whole-number scaling" grep -qx 'video_scale_integer = "true"' "$CFG"
+printf 'video_scale_integer = "true"\n' > "$O"
+run
+check "an override changed in the menu is kept" grep -qx 'video_scale_integer = "true"' "$O"
+rm -f "$O"
+run
+check "a removed override is not copied back" test ! -e "$O"
+
+echo "== a failed override copy is tried again =="
+fresh 2
+printf '2\n' > "$T/share/system/retroarch/defaults.version"
+mv "$T/usrshare/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg" "$W/ovr-away"
+run
+check "no empty folder is left behind" test ! -e "$T/share/system/retroarch/PCSX-ReMIPSed"
+mv "$W/ovr-away" "$T/usrshare/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg"
+run
+check "the next start copies it" cmp -s "$O" "$SHIP/retroarch-overrides/PCSX-ReMIPSed.cfg"
 
 echo "== ra-defaults: $pass passed, $failn failed =="
 exit $((failn != 0))
