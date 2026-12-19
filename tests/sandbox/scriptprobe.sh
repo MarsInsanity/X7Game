@@ -85,6 +85,7 @@ n "write /run" touch "$run/x"
 n "see /share/system" test -e "$S/system/secret"
 n "see another system's games at their real path" test -e "$S/roms/nes/game.nes"
 n "write the card's top at its real path" touch "$S/x"
+is "a mount on the card under roms is not carried (the bind is not recursive)" "$(words "$M/roms/ports/other/tmpm")" ""
 t "write its save folder" sh -c 'echo x > "$1/written"' - "$SD"
 t "/dev/fb0" test -c /dev/fb0
 t "the sound card" test -c /dev/snd/pcmC0D0p

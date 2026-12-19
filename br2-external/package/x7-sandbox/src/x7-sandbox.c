@@ -2659,13 +2659,45 @@ static void bind_mnt(void)
 static int sd_fd = -1, roms_fd = -1, vp_fd = -1;
 
 /*
+ * What is in the way of a mount point is not the port's to keep: the port
+ * writes this folder (the card's file system is writable by its group), and
+ * a start it could make fail for ever would be a port that cannot be
+ * played again. It is moved aside as "<name>.x7-old" (or ".x7-old2" ...
+ * ".x7-old9" when those are taken by something rename() will not replace:
+ * a folder with files in it): nothing is removed, nothing is followed
+ * (rename() moves a link itself), and the port's files stay for the owner to
+ * find on the card. Only when all ten are taken does the start fail.
+ */
+static void move_aside(int dirfd, const char *name)
+{
+	char to[NAME_MAX + 16];
+	int i;
+
+	for (i = 0; i < 10; i++) {
+		if (i)
+			snprintf(to, sizeof(to), "%s.x7-old%d", name, i + 1);
+		else
+			snprintf(to, sizeof(to), "%s.x7-old", name);
+		if (!renameat(dirfd, name, dirfd, to)) {
+			fprintf(stderr, "x7-sandbox: %s: %s was in the way of a mount "
+				"point of the card: moved aside as %s\n", app_id, name, to);
+			return;
+		}
+		if (errno != EISDIR && errno != ENOTDIR && errno != ENOTEMPTY &&
+		    errno != EEXIST)
+			break;
+	}
+	fail("move %s aside: it is in the way of a mount point", name);
+}
+
+/*
  * A mount point in the folder dirfd: the folder (dir) or file (not dir)
  * called name, made as root if it is not there, and its descriptor
  * (O_PATH) to mount onto. The folder is the port's own writable card, so
  * the port may have left anything there: nothing is opened through a link
- * (O_NOFOLLOW), a file is made with O_EXCL, and an entry of the wrong kind
- * is replaced only when it is an empty file or an empty folder - else the
- * start fails and says so, never a guess at what the port meant.
+ * (O_NOFOLLOW), a file is made with O_EXCL, an entry of the wrong kind is
+ * removed when it is an empty file or an empty folder and moved aside
+ * (move_aside()) when it is anything else.
  */
 static int mount_point(int dirfd, const char *name, int dir)
 {
@@ -2687,16 +2719,9 @@ static int mount_point(int dirfd, const char *name, int dir)
 			if (S_ISREG(st.st_mode) && !st.st_size) {
 				if (unlinkat(dirfd, name, 0))
 					fail("replace the empty file %s by a folder", name);
-			} else if (S_ISDIR(st.st_mode)) {
-				if (unlinkat(dirfd, name, AT_REMOVEDIR)) {
-					errno = 0;
-					fail("replace the folder %s by a file: it is not empty",
-					     name);
-				}
-			} else {
-				fail("use %s as a mount point: it is %s in the port's "
-				     "own folder", name, S_ISREG(st.st_mode) ?
-				     "a file that is not empty" : "no file or folder");
+			} else if (!S_ISDIR(st.st_mode) ||
+				   unlinkat(dirfd, name, AT_REMOVEDIR)) {
+				move_aside(dirfd, name);
 			}
 		}
 		if (dir) {
@@ -2713,7 +2738,6 @@ static int mount_point(int dirfd, const char *name, int dir)
 	errno = 0;
 	fail("make the mount point %s", name);
 }
-
 /*
  * Bind src (a descriptor, closed here) onto the mount point name of dirfd:
  * through /proc/self/fd of the mount point's own descriptor, not by a path;
@@ -2817,6 +2841,10 @@ static int open_script(void)
 	if (savesfd < 0)
 		fail("open the save folder " SB_SHARE "/%s", rel);
 	snprintf(saves_dir, sizeof(saves_dir), SB_SHARE "/%s", rel);
+	/* the port writes this folder: a link or a file where the card
+	 * folder goes is moved aside, not a start that fails for ever */
+	if (!fstatat(savesfd, "sdcard", &st, AT_SYMLINK_NOFOLLOW) && !S_ISDIR(st.st_mode))
+		move_aside(savesfd, "sdcard");
 	sd_fd = open_dir_beneath(savesfd, "sdcard", 1);
 	if (sd_fd < 0)
 		fail("make the card folder sdcard in " SB_SHARE "/%s", rel);
