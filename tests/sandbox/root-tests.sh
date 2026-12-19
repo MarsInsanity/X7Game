@@ -1059,7 +1059,14 @@ SAVESTOP='$3'
 EOF
 }
 sconf 1 'cubegm cubevol-args roms ' 'saves ' "$SSD"
+# a mount on the card under roms (a USB stick, a tmpfs): the bind is not
+# recursive, so the box shows the folder as it is under the mount
+mkdir -p "$S/roms/ports/other/tmpm"
+mount -t tmpfs tmpfs "$S/roms/ports/other/tmpm" && echo inside > "$S/roms/ports/other/tmpm/inside" &&
+	[ -f "$S/roms/ports/other/tmpm/inside" ] || bad "the tmpfs on the card (the test below would prove nothing)"
 pbox --port script -- "$SID" Probe.sh
+umount "$S/roms/ports/other/tmpm"
+rmdir "$S/roms/ports/other/tmpm"
 results "a launcher script in the box"
 if [ -n "$PAD_VIRT" ]; then
 	grep -qx "R input $PAD_VIRT " "$T/out" &&
@@ -1093,8 +1100,10 @@ results "a launcher script as a child"
 	ok "a child's card is in saves-kid, its own" || bad "a child's sdcard"
 rm -f "$S/roms/ports/Probe.conf"
 
-# the mount points are the port's own files: made without following a
-# link, a wrong kind replaced only when empty, else the start fails
+# the mount points are in the port's own writable folder: made without
+# following a link, a wrong kind of entry removed when it is empty and moved
+# aside (as <name>.x7-old) when it is not, so that nothing the port leaves
+# there keeps it from starting again
 printf '#!/bin/sh\nexit 0\n' > "$S/roms/ports/Triv.sh"
 TS=$S/saves/ports/triv.sh/sdcard
 pbox --port script -- triv.sh Triv.sh
@@ -1107,9 +1116,30 @@ pbox --port script -- triv.sh Triv.sh
 rmdir "$TS/roms"
 echo not empty > "$TS/roms"
 pbox --port script -- triv.sh Triv.sh
-refused "a file that is not empty where roms goes" "use roms as a mount point"
-rm "$TS/roms"
-mkdir "$TS/roms"
+[ "$brc" = 0 ] && [ -d "$TS/roms" ] && [ "$(cat "$TS/roms.x7-old" 2> /dev/null)" = "not empty" ] &&
+	grep -q 'roms was in the way of a mount point of the card: moved aside as roms.x7-old' "$T/out" &&
+	ok "a file that is not empty where roms goes: moved aside as roms.x7-old, said, the start goes on" ||
+	{ cat "$T/out"; bad "a file that is not empty at roms (rc $brc)"; }
+# again: the older one is replaced (a file over a file), and when the older
+# one is a folder with files in it the next name is taken
+rmdir "$TS/roms"
+echo newer > "$TS/roms"
+pbox --port script -- triv.sh Triv.sh
+[ "$brc" = 0 ] && [ "$(cat "$TS/roms.x7-old" 2> /dev/null)" = newer ] &&
+	ok "...and an older roms.x7-old that is a file is replaced" ||
+	{ cat "$T/out"; bad "a second file at roms (rc $brc)"; }
+rm "$TS/roms.x7-old"
+mkdir "$TS/roms.x7-old"
+: > "$TS/roms.x7-old/keep"
+rmdir "$TS/roms"
+echo third > "$TS/roms"
+pbox --port script -- triv.sh Triv.sh
+[ "$brc" = 0 ] && [ -f "$TS/roms.x7-old/keep" ] && [ "$(cat "$TS/roms.x7-old2" 2> /dev/null)" = third ] &&
+	ok "...an older roms.x7-old that is a folder with files is kept: roms.x7-old2 is next" ||
+	{ cat "$T/out"; find "$TS" | head; bad "roms.x7-old2 (rc $brc)"; }
+rm -r "$TS/roms.x7-old" "$TS/roms.x7-old2"
+rm -f "$TS/roms"
+mkdir -p "$TS/roms"
 rm "$TS/cubegm/video_player"
 mkdir "$TS/cubegm/video_player"
 pbox --port script -- triv.sh Triv.sh
@@ -1120,30 +1150,51 @@ rm "$TS/cubegm/video_player"
 mkdir "$TS/cubegm/video_player"
 : > "$TS/cubegm/video_player/x"
 pbox --port script -- triv.sh Triv.sh
-refused "a folder that is not empty where the player goes" "replace the folder video_player by a file: it is not empty"
-rm -r "$TS/cubegm/video_player"
-: > "$TS/cubegm/video_player"
+[ "$brc" = 0 ] && [ -f "$TS/cubegm/video_player" ] && [ -f "$TS/cubegm/video_player.x7-old/x" ] &&
+	ok "a folder that is not empty where the player goes: moved aside as video_player.x7-old" ||
+	{ cat "$T/out"; bad "a folder that is not empty at video_player (rc $brc)"; }
+rm -r "$TS/cubegm/video_player.x7-old"
+# the port moves cubegm away, or makes it a file: the next start makes it again
+mv "$TS/cubegm" "$TS/cubegm-mine"
+pbox --port script -- triv.sh Triv.sh
+[ "$brc" = 0 ] && [ -f "$TS/cubegm/video_player" ] && [ -d "$TS/cubegm-mine" ] &&
+	ok "the port renamed cubegm: it is made again, the port's folder is left alone" ||
+	{ cat "$T/out"; bad "a renamed cubegm (rc $brc)"; }
+rm -r "$TS/cubegm" "$TS/cubegm-mine"
+echo "a file" > "$TS/cubegm"
+pbox --port script -- triv.sh Triv.sh
+[ "$brc" = 0 ] && [ -f "$TS/cubegm/video_player" ] && [ "$(cat "$TS/cubegm.x7-old")" = "a file" ] &&
+	ok "a file where cubegm goes: moved aside as cubegm.x7-old" ||
+	{ cat "$T/out"; bad "a file at cubegm (rc $brc)"; }
+rm -r "$TS/cubegm.x7-old"
 rm -rf "$S3/saves/ports" "$T/elsewhere4"
 mkdir -p "$T/elsewhere4" "$S3/saves/ports/triv.sh/sdcard" "$S3/roms/ports"
 PSB=$T/x7-sandbox-port3
 printf '#!/bin/sh\nexit 0\n' > "$S3/roms/ports/Triv.sh"
 ln -s "$T/elsewhere4" "$S3/saves/ports/triv.sh/sdcard/cubegm"
 pbox --port script -- triv.sh Triv.sh
-refused "a link where cubegm goes" "use cubegm as a mount point"
-rm -rf "$S3/saves/ports/triv.sh/sdcard/cubegm" "$S3/saves/ports/triv.sh/sdcard/roms"
+[ "$brc" = 0 ] && [ -L "$S3/saves/ports/triv.sh/sdcard/cubegm.x7-old" ] && [ -d "$S3/saves/ports/triv.sh/sdcard/cubegm" ] &&
+	ok "a link where cubegm goes: moved aside (the link itself), a folder made, the start goes on" ||
+	{ cat "$T/out"; bad "a link at cubegm (rc $brc)"; }
+rm -rf "$S3/saves/ports/triv.sh/sdcard/cubegm" "$S3/saves/ports/triv.sh/sdcard/roms" \
+	"$S3/saves/ports/triv.sh/sdcard/cubegm.x7-old"
 ln -s /etc "$S3/saves/ports/triv.sh/sdcard/roms"
 pbox --port script -- triv.sh Triv.sh
-refused "a link where roms goes" "use roms as a mount point"
-rm -rf "$S3/saves/ports/triv.sh/sdcard/roms"
+[ "$brc" = 0 ] && [ -L "$S3/saves/ports/triv.sh/sdcard/roms.x7-old" ] && [ -d "$S3/saves/ports/triv.sh/sdcard/roms" ] &&
+	ok "a link where roms goes: moved aside, a folder made, the start goes on" ||
+	{ cat "$T/out"; bad "a link at roms (rc $brc)"; }
+rm -rf "$S3/saves/ports/triv.sh/sdcard/roms" "$S3/saves/ports/triv.sh/sdcard/roms.x7-old"
 [ -z "$(ls -A "$T/elsewhere4")" ] && ok "...and nothing was made where the links point" ||
 	bad "something was made through a mount point's link"
 rm -rf "$S3/saves/ports/triv.sh/sdcard"
 ln -s "$T/elsewhere4" "$S3/saves/ports/triv.sh/sdcard"
 pbox --port script -- triv.sh Triv.sh
-refused "a link as the port's card folder" "card folder sdcard"
+[ "$brc" = 0 ] && [ -L "$S3/saves/ports/triv.sh/sdcard.x7-old" ] && [ -d "$S3/saves/ports/triv.sh/sdcard" ] &&
+	ok "a link as the port's card folder: moved aside, a folder made, the start goes on" ||
+	{ cat "$T/out"; bad "a link as the card folder (rc $brc)"; }
 [ -z "$(ls -A "$T/elsewhere4")" ] && ok "...and nothing was made where it points" ||
 	bad "something was made through the card folder's link"
-rm "$S3/saves/ports/triv.sh/sdcard"
+rm -rf "$S3/saves/ports/triv.sh/sdcard" "$S3/saves/ports/triv.sh/sdcard.x7-old"
 ln -s /bin/sh "$S3/roms/ports/Lnk.sh"
 pbox --port script -- lnk.sh Lnk.sh
 refused "a script that is a link" "find the script Lnk.sh"
@@ -1158,6 +1209,67 @@ rm "$S3/roms/ports"
 mkdir "$S3/roms/ports"
 rm -rf "$S3/saves/ports" "$T/elsewhere4"
 PSB=$T/x7-sandbox-port
+
+# the real cubevol under the box, stopped as the console stops a game: SIGTERM
+# to x7-sandbox, which has process 1 signal every process of the box at once.
+# The shell of the script dies at once; the port it started (a subshell that
+# traps SIGTERM and saves half a second later) must be left to finish, and the
+# box must end of SIGTERM (a signal death, python's returncode -15), not by an
+# exit status of 143 (the frontend: "The port stopped with error 143").
+gcc -std=gnu11 -O2 -Wall -Wextra -o "$T/cubevol-real" \
+	"$REPO/br2-external/package/x7-ports/src/cubevol.c" -lpthread 2>> "$T/build.err" ||
+	bad "the real cubevol's test build"
+cp "$T/cubevol-stub" "$T/cubevol-stub.keep"
+cp "$T/cubevol-real" "$T/cubevol-stub"
+cat > "$S/roms/ports/Save.sh" <<'EOF'
+#!/bin/sh
+# (HOME is /mnt/sdcard; the test build's card is elsewhere)
+(trap 'sleep 0.5; echo saved > $HOME/saved.txt; exit 0' TERM
+ echo ready > $HOME/ready
+ while :; do sleep 0.1; done) &
+wait
+EOF
+printf '#!/bin/sh\nexit 3\n' > "$S/roms/ports/Exit3.sh"
+printf '#!/bin/sh\necho ready > $HOME/ready\nsleep 30 &\nexit 4\n' > "$S/roms/ports/Left.sh"
+printf '#!/bin/sh\necho ready > $HOME/ready\nsleep 30\n' > "$S/roms/ports/Plain.sh"
+portstop() {	# portstop <id> <file> <signal>: sigrc = how the box ended
+	rm -f "$S/saves/ports/$1/sdcard/ready" "$S/saves/ports/$1/sdcard/saved.txt"
+	sigrc=$(python3 -I -c 'import subprocess, sys, os, time, signal
+p = subprocess.Popen([sys.argv[1], "--port", "script", "--", sys.argv[2], sys.argv[3]],
+                     stdin=subprocess.DEVNULL, stdout=open(sys.argv[6], "w"), stderr=subprocess.STDOUT,
+                     env={"PATH": "/usr/bin:/bin", "HOME": "/root"})
+for i in range(100):
+    if os.path.exists(sys.argv[4]) or p.poll() is not None:
+        break
+    time.sleep(0.1)
+time.sleep(0.3)
+if sys.argv[5] != "none":
+    p.send_signal(getattr(signal, sys.argv[5]))
+try:
+    print(p.wait(15))
+except subprocess.TimeoutExpired:
+    p.kill()
+    print("hang")' "$PSB" "$1" "$2" "$S/saves/ports/$1/sdcard/ready" "$3" "$T/portstop.out")
+}
+portstop save.sh Save.sh SIGTERM
+[ "$sigrc" = -15 ] && [ "$(cat "$S/saves/ports/save.sh/sdcard/saved.txt" 2> /dev/null)" = saved ] &&
+	ok "Exit Game on a script port: the port that saves at SIGTERM finished saving, and the box ended of SIGTERM (returncode $sigrc)" ||
+	{ cat "$T/portstop.out"; bad "stopping a script port (returncode $sigrc, saved: $(cat "$S/saves/ports/save.sh/sdcard/saved.txt" 2> /dev/null))"; }
+portstop plain.sh Plain.sh SIGTERM
+[ "$sigrc" = -15 ] && ok "a script that waits for its program: asked to leave, the box ends of SIGTERM (returncode $sigrc)" ||
+	bad "stopping a script that waits (returncode $sigrc)"
+portstop save.sh Save.sh SIGUSR1
+[ "$sigrc" = -10 ] &&
+	ok "SIGUSR1 to the box is passed on like SIGTERM: the box ends of SIGUSR1 (returncode $sigrc)" ||
+	bad "SIGUSR1 to a script box (returncode $sigrc)"
+portstop exit3.sh Exit3.sh none
+[ "$sigrc" = 3 ] && ok "a script that exits 3: the box exits 3" || bad "a script's exit status (returncode $sigrc)"
+portstop left.sh Left.sh none
+[ "$sigrc" = 4 ] && ok "a script that leaves a job in the background: the box ends with its status at once (returncode $sigrc)" ||
+	bad "a job left behind held the box up (returncode $sigrc)"
+cp "$T/cubevol-stub.keep" "$T/cubevol-stub"
+rm -rf "$S/roms/ports/Save.sh" "$S/roms/ports/Exit3.sh" "$S/roms/ports/Left.sh" "$S/roms/ports/Plain.sh" \
+	"$S/saves/ports/save.sh" "$S/saves/ports/plain.sh" "$S/saves/ports/exit3.sh" "$S/saves/ports/left.sh"
 
 # fail closed
 pbox --port script -- other.sh Triv.sh
