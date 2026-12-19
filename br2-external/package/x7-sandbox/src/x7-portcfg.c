@@ -60,6 +60,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -909,6 +910,7 @@ struct ent {
 	char id[ID_MAX + 1];	/* a script's id, when its name makes one */
 	int has_id;
 	int hidden;		/* a script that a config.json launches */
+	int dup;		/* its id is another entry's: not shown under it */
 	const char *bad;	/* a script that cannot be a port, and why */
 };
 
@@ -991,17 +993,120 @@ static int by_ent_name(const void *a, const void *b)
 	return strcmp(((const struct ent *)a)->name, ((const struct ent *)b)->name);
 }
 
+/* write all of a short buffer to a pipe (at most PIPE_BUF: one piece) */
+static void put_all(int fd, const char *p, size_t n)
+{
+	while (n) {
+		ssize_t k = write(fd, p, n);
+
+		if (k < 0 && errno == EINTR)
+			continue;
+		if (k <= 0)
+			_exit(1);
+		p += k;
+		n -= (size_t)k;
+	}
+}
+
+/* what the launcher reads of every listed folder come to, as name NUL
+ * launcher NUL (a name is at most 255 bytes: 512 for the pair) */
+#define LAUNCHERS_MAX	(LIST_MAX * 512)
+
 /*
- * What roms/ports holds, sorted by name, at most LIST_MAX of it (the first
- * the folder lists): its folders (not hidden, not "media"; a link and an
- * entry of unknown kind count as one, as they always did) and its
- * candidate scripts, then each script's verdict (ents[].bad and .hidden).
- * A name ending in ".sh" that is not a folder is a script, whatever else it
- * is: a link, a FIFO, a device are damaged ones, not left out.
+ * The scripts that a config.json launches are not ports of their own: each
+ * listed folder's "launcher" hides the script of that name (compared
+ * without regard to case: the card's file systems do not tell Pico8.sh
+ * from pico8.sh). Only the listed folders are read (the first LIST_MAX),
+ * and only when a script is listed at all. The reading is done by one child
+ * under the time limit of a port's check, as a stalled card would otherwise
+ * stall the listing: when it does not finish, or anything is wrong, nothing
+ * is hidden (a script that shows twice is a smaller harm than a port that
+ * vanishes).
+ */
+static void hide_launched(void)
+{
+	static char buf[LAUNCHERS_MAX];
+	size_t have = 0;
+	int p[2], i, any = 0, st;
+	pid_t pid;
+	char *q, *stop;
+
+	for (i = 0; i < nents; i++)
+		any |= ents[i].script;
+	if (!any || pipe2(p, O_CLOEXEC))
+		return;
+	fflush(stdout);
+	pid = fork();
+	if (pid < 0) {
+		close(p[0]);
+		close(p[1]);
+		return;
+	}
+	if (pid == 0) {
+		alarm(PORT_SECONDS);
+		for (i = 0; i < nents; i++) {
+			char *launcher, pair[600];
+			int n;
+
+			if (ents[i].script)
+				continue;
+			launcher = read_launcher(ents[i].name);
+			if (!launcher)
+				continue;
+			n = snprintf(pair, sizeof(pair), "%s%c%s", ents[i].name, 0,
+				     launcher);
+			if (n > 0 && (size_t)n + 1 < sizeof(pair))
+				put_all(p[1], pair, (size_t)n + 1);
+		}
+		_exit(0);
+	}
+	close(p[1]);
+	for (;;) {
+		ssize_t k = read(p[0], buf + have, sizeof(buf) - have);
+
+		if (k < 0 && errno == EINTR)
+			continue;
+		if (k <= 0)
+			break;
+		have += (size_t)k;
+		if (have == sizeof(buf))
+			break;
+	}
+	close(p[0]);
+	if (waitpid(pid, &st, 0) != pid || !WIFEXITED(st) || WEXITSTATUS(st) ||
+	    have == sizeof(buf))
+		return;
+	stop = buf + have;
+	for (q = buf; q < stop; ) {
+		char *launcher = q + strlen(q) + 1;
+
+		if (launcher >= stop)
+			break;
+		for (i = 0; i < nents; i++)
+			if (ents[i].script && !strcasecmp(ents[i].name, launcher))
+				ents[i].hidden = 1;
+		q = launcher + strlen(launcher) + 1;
+	}
+}
+
+/* the scripts' candidates, looked at in the order the folder lists them */
+#define SCRIPT_CAND	1024
+static struct ent sents[SCRIPT_CAND];
+
+/*
+ * What roms/ports holds: its folders (not hidden, not "media"; a link and
+ * an entry of unknown kind count as one, as they always did), the first
+ * LIST_MAX the folder lists, sorted by name - and then, in the room left,
+ * its scripts, sorted by name (a script never takes a folder's place; of
+ * the files that end in ".sh" at most SCRIPT_CAND are looked at, in the
+ * order the folder lists them). Then each script's verdict (.bad, .dup and
+ * .hidden). A name ending in ".sh" that is not a folder is a script,
+ * whatever else it is: a link, a FIFO, a device are damaged ones, not left
+ * out.
  */
 static void scan_ports(void)
 {
-	int fd, i, j;
+	int fd, i, j, nsents = 0, room;
 	struct dirent *e;
 	DIR *d;
 
@@ -1014,6 +1119,7 @@ static void scan_ports(void)
 	while ((e = readdir(d)) != NULL) {
 		int folder = 0, script = 0;
 		struct stat st;
+		struct ent *to;
 
 		if (e->d_name[0] == '.' || !strcmp(e->d_name, "media"))
 			continue;
@@ -1035,32 +1141,27 @@ static void scan_ports(void)
 		}
 		if (!folder && !script)
 			continue;
-		if (nents == LIST_MAX) {
+		if (folder ? nents == LIST_MAX : nsents == SCRIPT_CAND) {
 			more_ents = 1;
 			continue;
 		}
-		memset(&ents[nents], 0, sizeof(ents[nents]));
-		snprintf(ents[nents].name, sizeof(ents[nents].name), "%s", e->d_name);
-		ents[nents].script = script;
-		nents++;
+		to = folder ? &ents[nents++] : &sents[nsents++];
+		memset(to, 0, sizeof(*to));
+		snprintf(to->name, sizeof(to->name), "%s", e->d_name);
+		to->script = script;
 	}
 	closedir(d);
 	qsort(ents, (size_t)nents, sizeof(ents[0]), by_ent_name);
-
-	/* the scripts a config.json launches are not ports of their own */
-	for (i = 0; i < nents; i++) {
-		char *launcher;
-
-		if (ents[i].script)
-			continue;
-		launcher = read_launcher(ents[i].name);
-		if (!launcher)
-			continue;
-		for (j = 0; j < nents; j++)
-			if (ents[j].script && !strcmp(ents[j].name, launcher))
-				ents[j].hidden = 1;
-		free(launcher);
+	qsort(sents, (size_t)nsents, sizeof(sents[0]), by_ent_name);
+	room = LIST_MAX - nents;
+	if (nsents > room) {
+		more_ents = 1;
+		nsents = room;
 	}
+	memcpy(&ents[nents], sents, (size_t)nsents * sizeof(sents[0]));
+	nents += nsents;
+
+	hide_launched();
 	for (i = 0; i < nents; i++) {
 		struct ent *s = &ents[i];
 		const unsigned char *p;
@@ -1079,6 +1180,9 @@ static void scan_ports(void)
 					 "(1-32 of a-z 0-9 . _ -)";
 		}
 	}
+	/* an id is one port's: a folder of that name is the port (a folder
+	 * always wins), another script's id is nobody's; the script is
+	 * damaged, and shown by its file name, never under the id */
 	for (i = 0; i < nents; i++) {
 		if (!ents[i].script || ents[i].hidden || !ents[i].has_id)
 			continue;
@@ -1086,15 +1190,18 @@ static void scan_ports(void)
 			if (j == i)
 				continue;
 			if (ents[j].script && !ents[j].hidden && ents[j].has_id &&
-			    !strcmp(ents[i].id, ents[j].id) && !ents[i].bad)
+			    !strcmp(ents[i].id, ents[j].id) && !ents[i].bad) {
 				ents[i].bad = "another script makes the same id";
+				ents[i].dup = 1;
+			}
 			if (!ents[j].script && !strcmp(ents[i].id, ents[j].name) &&
-			    !ents[i].bad)
+			    !ents[i].bad) {
 				ents[i].bad = "a folder in roms/ports has the same name";
+				ents[i].dup = 1;
+			}
 		}
 	}
 }
-
 /* the script ents[i] as one port's lines; the status (refuse() exits) */
 static int check_script(int i)
 {
@@ -1103,7 +1210,7 @@ static int check_script(int i)
 	struct stat st;
 	int fd;
 
-	if (s->has_id)
+	if (s->has_id && !s->dup)
 		printf("id=%s\n", s->id);
 	if (s->bad)
 		refuse(EXIT_INVALID, "%s", s->bad);
@@ -1147,17 +1254,37 @@ static int check_script_id(const char *root, const char *id)
 	return check_script(first);
 }
 
-/* a port by its id: a script when the id says so, else a folder */
+/* is roms/ports/<id> a folder (not a link to one)? */
+static int is_folder(const char *id)
+{
+	char rel[64];
+	int fd;
+
+	if (g_rootfd < 0 || !port_id_ok(id))
+		return 0;
+	snprintf(rel, sizeof(rel), "roms/ports/%.40s", id);
+	fd = open_beneath(g_rootfd, rel, O_PATH | O_DIRECTORY);
+	if (fd < 0)
+		return 0;
+	close(fd);
+	return 1;
+}
+
+/* a port by its id: a folder when there is one of that name, whatever it
+ * is called (a folder always wins), else a script when the id says so */
 static int check_id(const char *root, const char *id)
 {
-	return script_name(id) ? check_script_id(root, id) : check_port(root, id);
+	if (script_name(id) && !is_folder(id))
+		return check_script_id(root, id);
+	return check_port(root, id);
 }
 
 /* --------------------------------------------------- several ports at once */
 
 /*
- * Several ids, or --list (every folder and script of roms/ports but hidden
- * ones and "media", sorted, at most LIST_MAX together): one process for the
+ * Several ids, or --list (every folder of roms/ports but hidden ones and
+ * "media", sorted, then its scripts in the room left of LIST_MAX, sorted;
+ * each id once): one process for the
  * frontend's scan. Each port is answered by a child of its own, so its
  * lines and status are exactly a single run's, framed:
  *
@@ -1212,7 +1339,7 @@ static int list_all(const char *root)
 		if (e->script && e->hidden)
 			continue;
 		if (e->script)
-			one_block(root, e->has_id ? e->id : e->name, BLOCK_SCRIPT, i);
+			one_block(root, e->has_id && !e->dup ? e->id : e->name, BLOCK_SCRIPT, i);
 		else
 			one_block(root, e->name, BLOCK_FOLDER, -1);
 	}

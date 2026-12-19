@@ -495,8 +495,8 @@ P=$WORK/pc
 mkdir -p "$S/roms/ports/media" "$S/roms/ports/.dot"
 sc --list
 [ "$scrc" = 0 ] && [ "$(printf '%s\n' "$scout" | grep '^port=' | tr '\n' ' ')" = \
-	"port=bad-onion.sh port=pico8.sh port=cave port=plain " ] &&
-	ok "--list: scripts and folders sorted together; the launcher's script, hidden files, other suffixes and media left out" ||
+	"port=cave port=plain port=bad-onion.sh port=pico8.sh " ] &&
+	ok "--list: the folders sorted, then the scripts sorted; the launcher's script, hidden files, other suffixes and media left out" ||
 	{ printf '%s\n' "$scout"; bad "--list with scripts (rc $scrc)"; }
 sc cave.sh
 [ "$scrc" = 1 ] && printf '%s\n' "$scout" | grep -q '^reason=no script' &&
@@ -523,31 +523,63 @@ sc --list
 ! printf '%s\n' "$scout" | grep -qx 'port=pico8.sh' &&
 	ok "a launcher in a config.json with a byte order mark hides its script" ||
 	bad "hiding through a BOM"
+# the card's file systems do not tell Pico8.sh from pico8.sh: nor does the hiding
 printf '%s' '{"id": "plain", "launcher": "pico8.sh"}' > "$S/roms/ports/plain/config.json"
 sc --list
+! printf '%s\n' "$scout" | grep -qx 'port=pico8.sh' && printf '%s\n' "$scout" | grep -qx 'port=bad-onion.sh' &&
+	ok "a launcher named pico8.sh hides the script Pico8.sh (ASCII case ignored), and only it" ||
+	{ printf '%s\n' "$scout"; bad "hiding ignoring case"; }
+printf '%s' '{"id": "plain", "launcher": "PICO8.SH"}' > "$S/roms/ports/plain/config.json"
+sc --list
+! printf '%s\n' "$scout" | grep -qx 'port=pico8.sh' &&
+	ok "...in either direction" || bad "hiding ignoring case, the other way"
+printf '%s' '{"id": "plain", "launcher": "Pic\u00f98.sh"}' > "$S/roms/ports/plain/config.json"
+sc --list
 printf '%s\n' "$scout" | grep -qx 'port=pico8.sh' &&
-	ok "the launcher's name is exact: pico8.sh does not hide Pico8.sh" ||
-	bad "hiding is case-sensitive"
+	ok "a launcher that differs by more than ASCII case hides nothing" || bad "hiding by a near name"
 rm -rf "$S/roms/ports/plain" "$S/roms/ports/cave" "$S/roms/ports/cave.sh" \
 	"$S/roms/ports/.hidden.sh" "$S/roms/ports/notes.txt" "$S/roms/ports/Upper.SH"
 
-# folders keep their behaviour; a folder named like a script's id
+rm -f "$S/roms/ports/Bad Onion.sh"
+# a folder named like a script's id: the folder wins (it is the port, by its
+# id and in the list), the script is damaged and shown by its file name; no
+# id is in two blocks
 mkdir "$S/roms/ports/pico8.sh"
 sc --list
-blk=$(printf '%s\n' "$scout" | awk '$0 == "port=pico8.sh" { n++ } END { print n }')
-[ "$blk" = 2 ] && printf '%s\n' "$scout" | grep -q '^reason=a folder in roms/ports has the same name$' &&
-	printf '%s\n' "$scout" | grep -q '^reason=no config.json$' &&
-	ok "a folder named like a script's id: the folder is checked as a folder, the script is damaged" ||
+[ "$(printf '%s\n' "$scout" | grep -cx 'port=pico8.sh')" = 1 ] && [ "$(printf '%s\n' "$scout" | grep -cx 'port=Pico8.sh')" = 1 ] &&
+	[ "$(sc_block pico8.sh | grep '^reason=')" = "reason=no config.json" ] &&
+	[ "$(sc_block Pico8.sh | grep '^reason=')" = "reason=a folder in roms/ports has the same name" ] &&
+	! sc_block Pico8.sh | grep -q '^id=' &&
+	ok "a folder named like a script's id: the folder is the port, the script is damaged, listed by its file name, no id twice" ||
 	{ printf '%s\n' "$scout"; bad "folder named like the script's id"; }
 sc pico8.sh
-[ "$scrc" = 1 ] && printf '%s\n' "$scout" | grep -q 'same name' &&
-	ok "...and x7-portcfg pico8.sh says so" || { printf '%s\n' "$scout"; bad "folder/script id by id"; }
+[ "$scrc" = 1 ] && printf '%s\n' "$scout" | grep -qx 'reason=no config.json' &&
+	ok "...and x7-portcfg pico8.sh asks the folder, not the script" || { printf '%s\n' "$scout"; bad "folder/script id by id"; }
 rmdir "$S/roms/ports/pico8.sh"
-# two scripts, one id: both damaged, neither chosen
+# a folder port whose name ends in .sh starts by its id
+P=$S
+mkport pico8.sh native a.out
+P=$WORK/pc
+sc pico8.sh
+[ "$scrc" = 0 ] && printf '%s\n' "$scout" | grep -qx 'type=native' && printf '%s\n' "$scout" | grep -qx 'id=pico8.sh' &&
+	ok "a config.json port in a folder named pico8.sh is a folder port by its id (type=native), not a script" ||
+	{ printf '%s\n' "$scout"; bad "a folder port named *.sh by id"; }
+sc --list
+[ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 2 ] && [ "$(sc_block pico8.sh | tail -n 1)" = end=0 ] &&
+	[ "$(sc_block Pico8.sh | tail -n 1)" = end=1 ] &&
+	ok "...and in the list: the folder port ok, the script (Pico8.sh) damaged" ||
+	{ printf '%s\n' "$scout"; bad "a folder port named *.sh in the list"; }
+sc pico8.sh other.sh
+[ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 2 ] && printf '%s\n' "$scout" | sed -n '/^port=pico8.sh/,/^end=/p' | grep -qx 'type=native' &&
+	ok "...and in a run of several ids" || { printf '%s\n' "$scout"; bad "a folder port named *.sh among several ids"; }
+rm -rf "$S/roms/ports/pico8.sh"
+# two scripts, one id: both damaged, neither chosen, each listed by its file name
 mkscript pico8.sh
 sc --list
 [ "$(printf '%s\n' "$scout" | grep -c '^reason=another script makes the same id$')" = 2 ] &&
-	ok "two scripts with one id (Pico8.sh, pico8.sh): both damaged" ||
+	[ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 2 ] && [ "$(printf '%s\n' "$scout" | grep -c '^id=')" = 0 ] &&
+	[ "$(printf '%s\n' "$scout" | grep '^port=' | sort | tr '\n' ' ')" = "port=Pico8.sh port=pico8.sh " ] &&
+	ok "two scripts with one id (Pico8.sh, pico8.sh): both damaged, by their file names, no id emitted twice" ||
 	{ printf '%s\n' "$scout"; bad "two scripts, one id"; }
 sc pico8.sh
 [ "$scrc" = 1 ] && printf '%s\n' "$scout" | grep -qx 'reason=another script makes the same id' &&
@@ -605,15 +637,72 @@ sc real.sh other.sh
 # the run as root reads the scripts as the card's group (the id rule is the
 # same program): nothing more to check here
 
-# scripts count toward the 256
+# scripts count toward the 256, but never take a folder's place
 rm -rf "$S/roms/ports"
 mkdir -p "$S/roms/ports"
 for i in $(seq 1 254); do mkdir "$S/roms/ports/p$i"; done
 for i in 1 2 3 4; do mkscript "s$i.sh"; done
 sc --list
 [ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 256 ] && [ "$(printf '%s\n' "$scout" | tail -n 1)" = truncated=1 ] &&
-	ok "--list: scripts count toward the 256, then truncated=1" ||
+	[ "$(printf '%s\n' "$scout" | grep -c '^port=p')" = 254 ] && [ "$(printf '%s\n' "$scout" | grep '^port=s' | tr '\n' ' ')" = "port=s1.sh port=s2.sh " ] &&
+	ok "--list: 254 folders and 4 scripts: all the folders, the first two scripts (sorted), then truncated=1" ||
 	{ printf '%s\n' "$scout" | grep -c '^port='; bad "scripts and the 256 limit"; }
+rm -rf "$S/roms/ports"
+mkdir -p "$S/roms/ports"
+for i in $(seq 1 256); do mkdir "$S/roms/ports/p$i"; done
+for i in 1 2 3; do mkscript "s$i.sh"; done
+sc --list
+[ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 256 ] && [ "$(printf '%s\n' "$scout" | grep -c '^port=s')" = 0 ] &&
+	[ "$(printf '%s\n' "$scout" | tail -n 1)" = truncated=1 ] &&
+	ok "--list: 256 folders and scripts: not one script pushes a folder off the list" ||
+	{ printf '%s\n' "$scout" | grep -c '^port=s'; bad "scripts pushed folders off"; }
+rm -rf "$S/roms/ports"
+mkdir -p "$S/roms/ports"
+for i in $(seq 1 40); do mkdir "$S/roms/ports/p$i"; done
+for i in $(seq 1 300); do mkscript "s$(printf %04d $i).sh"; done
+sc --list
+[ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 256 ] && [ "$(printf '%s\n' "$scout" | grep -c '^port=s')" = 216 ] &&
+	[ "$(printf '%s\n' "$scout" | grep '^port=s' | head -n 1)" = port=s0001.sh ] &&
+	[ "$(printf '%s\n' "$scout" | grep '^port=s' | tail -n 1)" = port=s0216.sh ] &&
+	[ "$(printf '%s\n' "$scout" | tail -n 1)" = truncated=1 ] &&
+	ok "--list: 40 folders and 300 scripts: the first 216 scripts in name order fill the room, truncated=1" ||
+	{ printf '%s\n' "$scout" | grep -c '^port=s'; bad "300 scripts"; }
+# the folders' own order and answers are those of a card without scripts
+rm -rf "$S/roms/ports"
+mkdir -p "$S/roms/ports"
+for i in 3 1 2; do mkdir "$S/roms/ports/p$i"; done
+sc --list
+[ "$(printf '%s\n' "$scout" | grep '^port=' | tr '\n' ' ')" = "port=p1 port=p2 port=p3 " ] &&
+	ok "--list: folders only, as before" || bad "--list of folders only"
+
+# a launcher read that stalls (a FIFO nobody writes to stands in for a card
+# that hangs: its open() blocks) does not stall the list beyond the limit,
+# and hides nothing
+rm -rf "$S/roms/ports"
+mkdir -p "$S/roms/ports/stall"
+mkfifo "$S/roms/ports/stall/config.json"
+mkscript Pico8.sh
+start=$(date +%s)
+sc --list
+took=$(( $(date +%s) - start ))
+[ "$scrc" = 0 ] && [ "$took" -lt 10 ] && printf '%s\n' "$scout" | grep -qx 'port=pico8.sh' &&
+	[ "$(sc_block stall | tail -n 1)" = end=1 ] &&
+	ok "--list: a launcher read that stalls ends at the limit ($took s), nothing is hidden, the other ports are listed" ||
+	{ printf '%s\n' "$scout"; bad "--list over a stalled launcher read ($took s)"; }
+start=$(date +%s)
+sc pico8.sh
+took=$(( $(date +%s) - start ))
+[ "$scrc" = 0 ] && [ "$took" -lt 10 ] && printf '%s\n' "$scout" | grep -qx 'type=script' &&
+	ok "x7-portcfg pico8.sh: the same limit on the launcher reads ($took s)" ||
+	{ printf '%s\n' "$scout"; bad "a script by id over a stalled launcher read ($took s)"; }
+# without a script in the list no config.json is read for it: no wait
+rm -f "$S/roms/ports/Pico8.sh"
+start=$(date +%s)
+sc --list
+took=$(( $(date +%s) - start ))
+[ "$scrc" = 0 ] && [ "$took" -lt 2 ] &&
+	ok "--list without scripts reads no launcher ($took s): a card with only folders is as fast as before" ||
+	bad "--list without scripts took $took s"
 rm -rf "$S" "$WORK/sc-target" "$WORK/sc-dir"
 
 # no answer line ever holds a control character (each is one field)
