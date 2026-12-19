@@ -64,6 +64,7 @@
  *              [--private DIR]... -- ID BINARY [ARG]...
  *   x7-sandbox --port libretro --ra-config user|default
  *              [--saves-profile WORD] [--private DIR]... -- ID CORE [CONTENT]
+ *   x7-sandbox --port script [--saves-profile WORD] -- ID FILE
  *
  *   ID       the port's folder name in /share/roms/ports
  *   BINARY   its program, CORE its libretro core, CONTENT what the core
@@ -89,6 +90,16 @@
  * defaults) and of x7-launch's /run/x7-port.cfg, and process 1 passes the
  * two files RetroArch writes for the in-game menu (x7-emu.info,
  * x7-emu.cheats) out to the real /run, checked.
+ *
+ * A launcher script (--port script): a TreeFrogUI launcher,
+ * roms/ports/FILE, that no config.json names; ID is the id x7-portcfg made
+ * of FILE's name (x7-script.h: it is made again here, and a mismatch is
+ * refused). The box is a native port's, with no folder of its own to
+ * show, and the card as TreeFrogUI shows it at /mnt/sdcard (open_script(),
+ * bind_card()): the port's save folder's "sdcard" folder, writable (where
+ * the port's writes to the card's top persist), with all of /share/roms at
+ * /mnt/sdcard/roms, read-only. The script runs under /usr/bin/cubevol,
+ * which serves the buttons: cubevol -- /bin/sh /mnt/sdcard/roms/ports/FILE.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -123,6 +134,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "x7-script.h"
 #include "x7-walk.h"
 
 /* where things are; the tests build with other values */
@@ -174,6 +186,18 @@
 #define SB_MNT		"/mnt"
 #endif
 #define TF_DEFAULT_REL	"sdcard/cubegm/driver_sf3500.so"
+/* a launcher script's helpers (package x7-ports): cubevol serves the
+ * buttons and runs the script; the stand-in for TreeFrogUI's
+ * cubegm/video_player plays the sounds the script's program asks for */
+#ifndef SB_CUBEVOL
+#define SB_CUBEVOL	"/usr/bin/cubevol"
+#endif
+#ifndef SB_SHELL
+#define SB_SHELL	"/bin/sh"
+#endif
+#ifndef SB_VIDEOPLAYER
+#define SB_VIDEOPLAYER	SB_USRSHARE "/x7game/tf/video_player"
+#endif
 
 /* "apps", the image's users table (the tests use an id of their own) */
 #ifndef APP_UID
@@ -229,7 +253,7 @@
 #define APPLOG_NAME	"x7-app.log"
 #define APPLOG_MAX	(256 * 1024)	/* what reaches the real log, at most */
 
-enum { PORT_NONE, PORT_NATIVE, PORT_LIBRETRO };
+enum { PORT_NONE, PORT_NATIVE, PORT_LIBRETRO, PORT_SCRIPT };
 enum { RA_NONE, RA_USER, RA_DEFAULT };
 
 #define EXIT_BOX	125
@@ -443,7 +467,8 @@ static void __attribute__((noreturn)) usage(void)
 	     "[--input] [--audio] [--settings] [--saves-profile WORD] [--root] "
 	     "[--theme light|dark] [--lang ID] -- ID ENTRY [ARG]... | "
 	     "x7-sandbox --port native|libretro [--ra-config user|default] "
-	     "[--saves-profile WORD] -- ID BINARY [ARG]...)");
+	     "[--saves-profile WORD] -- ID BINARY [ARG]... | "
+	     "x7-sandbox --port script [--saves-profile WORD] -- ID FILE)");
 }
 
 /* A setting from X7 Game's table: NAME=VALUE, NAME [A-Z_][A-Z0-9_]{0,31},
@@ -472,13 +497,30 @@ static int env_ok(const char *s)
 	return 1;
 }
 
+/* a launcher script's file name: a plain name in roms/ports ending in
+ * ".sh", no folder in it, no control character */
+static int script_file_ok(const char *s)
+{
+	size_t n = strlen(s), i;
+
+	if (!script_name(s) || n > PORT_PATH_MAX)
+		return 0;
+	for (i = 0; i < n; i++)
+		if ((unsigned char)s[i] < 0x20 || s[i] == 0x7f || s[i] == '/')
+			return 0;
+	return 1;
+}
+
 /* a port's request: its id and paths, and nothing an app may ask for */
 static void parse_port(void)
 {
 	int i;
 
 	errno = 0;
-	if (req.port != PORT_NATIVE && (req.cwd || req.home || req.nmkdir || req.nenv))
+	if (req.port == PORT_SCRIPT && (req.cwd || req.home || req.nmkdir ||
+					req.nenv || req.nprivate))
+		fail("give a launcher script a port's settings");
+	if (req.port == PORT_LIBRETRO && (req.cwd || req.home || req.nmkdir || req.nenv))
 		fail("give a libretro port a native port's settings");
 	if (req.cwd && !port_path_ok(req.cwd))
 		fail("use \"%s\" as the working folder", req.cwd);
@@ -501,6 +543,23 @@ static void parse_port(void)
 		fail("use \"%s\" as a port id", req.id);
 	}
 	app_id = req.id;
+	if (req.port == PORT_SCRIPT) {
+		char want[PORT_ID_MAX + 1];
+
+		if (req.ra_config != RA_NONE)
+			fail("give --ra-config to a launcher script");
+		if (req.nargs)
+			fail("pass arguments to a launcher script");
+		if (!script_file_ok(req.entry))
+			fail("use \"%s\" as the launcher script", req.entry);
+		/* the id is made of the file name by one rule (x7-script.h):
+		 * the script that runs is the one the id stands for */
+		if (!script_id(req.entry, want) || strcmp(want, req.id))
+			fail("use \"%s\" as the id of the script \"%s\"", req.id,
+			     req.entry);
+		req.display = req.input = req.audio = 1;
+		return;
+	}
 	if (!port_path_ok(req.entry))
 		fail("use \"%s\" as the port's %s", req.entry,
 		     req.port == PORT_LIBRETRO ? "core" : "program");
@@ -584,6 +643,8 @@ static void parse(int argc, char **argv)
 				req.port = PORT_NATIVE;
 			else if (!strcmp(optarg, "libretro"))
 				req.port = PORT_LIBRETRO;
+			else if (!strcmp(optarg, "script"))
+				req.port = PORT_SCRIPT;
 			else
 				usage();
 			break;
@@ -1477,30 +1538,37 @@ static void build_port_env(char **envp)
 	snprintf(env_pdir, sizeof(env_pdir), "X7_PORT_DIR=%s", port_dir);
 	snprintf(env_sdir, sizeof(env_sdir), "X7_SAVE_DIR=%s", saves_dir);
 	/* RetroArch's home: the save folder (it writes nothing there
-	 * through HOME: its paths are set); a native port's: open_port()'s */
+	 * through HOME: its paths are set); a native port's: open_port()'s;
+	 * a launcher script's: the card (open_script()) */
 	snprintf(env_phome, sizeof(env_phome), "HOME=%s",
-		 req.port == PORT_NATIVE ? port_home : saves_dir);
+		 req.port == PORT_LIBRETRO ? saves_dir : port_home);
 	envp[n++] = "PATH=/usr/bin:/bin";
 	envp[n++] = env_phome;
 	envp[n++] = "TMPDIR=/tmp";
 	if (env_lang[0] && !table_sets("LANG="))
 		envp[n++] = env_lang;
 	envp[n++] = env_pid;
-	envp[n++] = env_pdir;
+	/* (a script has no folder of its own) */
+	if (req.port != PORT_SCRIPT)
+		envp[n++] = env_pdir;
 	envp[n++] = env_sdir;
 	/* a restarted RetroArch's default config: in the box's /run, built
 	 * from the filtered config (put_restart_config()) - never in the
 	 * port's own save folder, where its code could read it for good */
 	if (req.port == PORT_LIBRETRO)
 		envp[n++] = "XDG_CONFIG_HOME=" SB_RUN "/" XDG_NAME;
-	if (req.port == PORT_NATIVE) {
+	if (req.port != PORT_LIBRETRO) {
 		/* TreeFrogUI's driver interface, preloaded so that the
 		 * buttons' shared word exists before the port's main(); SDL
 		 * only for timers, surfaces and fonts. No library path: the
 		 * system's SDL_ttf wins over a copy in the port's folder
-		 * (the binaries have no RUNPATH) */
+		 * (the binaries have no RUNPATH). A launcher script's
+		 * programs are not preloaded: cubevol serves the buttons
+		 * for the whole script (and many of its programs are
+		 * static, which a preload cannot reach) */
 		envp[n++] = "TF_DRIVER=" SB_TFDRIVER;
-		envp[n++] = "LD_PRELOAD=" SB_TFDRIVER;
+		if (req.port == PORT_NATIVE)
+			envp[n++] = "LD_PRELOAD=" SB_TFDRIVER;
 		envp[n++] = "SDL_VIDEODRIVER=dummy";
 		envp[n++] = "SDL_AUDIODRIVER=dummy";
 		envp[n++] = "SDL_NOMOUSE=1";
@@ -1547,7 +1615,17 @@ static void exec_port(void)
 	int i, n = 0;
 
 	build_port_env(envp);
-	if (req.port == PORT_NATIVE) {
+	if (req.port == PORT_SCRIPT) {
+		/* cubevol serves the buttons while the script runs and ends
+		 * with it; the script as the card shows it, read-only */
+		snprintf(path, sizeof(path), "%s", SB_CUBEVOL);
+		snprintf(content, sizeof(content), SB_MNT "/sdcard/roms/ports/%s",
+			 req.entry);
+		argv[n++] = path;
+		argv[n++] = "--";
+		argv[n++] = SB_SHELL;
+		argv[n++] = content;
+	} else if (req.port == PORT_NATIVE) {
 		snprintf(path, sizeof(path), "%s/%s", port_dir, req.entry);
 		argv[n++] = path;
 		for (i = 0; i < req.nargs; i++)
@@ -2575,6 +2653,190 @@ static void bind_mnt(void)
 	make_ro(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
 }
 
+/* what a launcher script's card is made of, opened before the covers: the
+ * port's "sdcard" folder in its save folder, all of /share/roms, and the
+ * stand-in for TreeFrogUI's video player (tf_fd is the driver, above) */
+static int sd_fd = -1, roms_fd = -1, vp_fd = -1;
+
+/*
+ * A mount point in the folder dirfd: the folder (dir) or file (not dir)
+ * called name, made as root if it is not there, and its descriptor
+ * (O_PATH) to mount onto. The folder is the port's own writable card, so
+ * the port may have left anything there: nothing is opened through a link
+ * (O_NOFOLLOW), a file is made with O_EXCL, and an entry of the wrong kind
+ * is replaced only when it is an empty file or an empty folder - else the
+ * start fails and says so, never a guess at what the port meant.
+ */
+static int mount_point(int dirfd, const char *name, int dir)
+{
+	int pass, fd;
+
+	for (pass = 0; pass < 2; pass++) {
+		struct stat st;
+
+		fd = openat(dirfd, name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+		if (fd < 0 && errno != ENOENT)
+			fail("open the mount point %s", name);
+		if (fd >= 0) {
+			if (fstat(fd, &st))
+				fail("look at the mount point %s", name);
+			if (dir ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode))
+				return fd;
+			close(fd);
+			errno = 0;
+			if (S_ISREG(st.st_mode) && !st.st_size) {
+				if (unlinkat(dirfd, name, 0))
+					fail("replace the empty file %s by a folder", name);
+			} else if (S_ISDIR(st.st_mode)) {
+				if (unlinkat(dirfd, name, AT_REMOVEDIR)) {
+					errno = 0;
+					fail("replace the folder %s by a file: it is not empty",
+					     name);
+				}
+			} else {
+				fail("use %s as a mount point: it is %s in the port's "
+				     "own folder", name, S_ISREG(st.st_mode) ?
+				     "a file that is not empty" : "no file or folder");
+			}
+		}
+		if (dir) {
+			if (mkdirat(dirfd, name, 0755))
+				fail("make the mount point %s", name);
+		} else {
+			fd = openat(dirfd, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW |
+				    O_CLOEXEC, 0644);
+			if (fd < 0)
+				fail("make the mount point %s", name);
+			close(fd);
+		}
+	}
+	errno = 0;
+	fail("make the mount point %s", name);
+}
+
+/*
+ * Bind src (a descriptor, closed here) onto the mount point name of dirfd:
+ * through /proc/self/fd of the mount point's own descriptor, not by a path;
+ * then the flags (nosuid, nodev, read-only unless rw; programs may run)
+ * set on what is bound there, found again by name below dirfd, which must
+ * be the very object bound (the same inode of the same device).
+ */
+static void bind_point(int dirfd, const char *name, int dir, int src, int rw)
+{
+	char from[64], to[64];
+	struct stat want, got;
+	int at, top;
+
+	at = mount_point(dirfd, name, dir);
+	snprintf(from, sizeof(from), "/proc/self/fd/%d", src);
+	snprintf(to, sizeof(to), "/proc/self/fd/%d", at);
+	if (mount(from, to, NULL, MS_BIND, NULL))
+		fail("bind onto the mount point %s", name);
+	close(at);
+	top = openat(dirfd, name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+	if (top < 0 || fstat(src, &want) || fstat(top, &got))
+		fail("find what is bound at %s", name);
+	if (want.st_dev != got.st_dev || want.st_ino != got.st_ino) {
+		errno = 0;
+		fail("check what is bound at %s", name);
+	}
+	snprintf(to, sizeof(to), "/proc/self/fd/%d", top);
+	if (mount(NULL, to, NULL, MS_REMOUNT | MS_BIND | MS_NOSUID | MS_NODEV |
+		  (rw ? 0 : MS_RDONLY), NULL))
+		fail("set the flags of the mount point %s", name);
+	close(top);
+	close(src);
+}
+
+/*
+ * The card as a launcher script of TreeFrogUI sees it: a tmpfs over SB_MNT
+ * holding only /mnt/sdcard, which is the port's own "sdcard" folder (in
+ * its save folder: what the port writes at the card's top, picoarch/...,
+ * stays from one start to the next), writable, never a place for programs
+ * (noexec: TreeFrogUI's card is noexec too, so the scripts copy their
+ * programs to /tmp), with the mount points made inside it as root, and
+ *
+ *   /mnt/sdcard/roms                     all of /share/roms, read-only (the
+ *                                        programs of the ports live there)
+ *   /mnt/sdcard/cubegm/driver_sf3500.so  x7-tfdriver.so, read-only
+ *   /mnt/sdcard/cubegm/video_player      the stand-in player, read-only
+ *
+ * Nothing else of the card: no other port's save folder, no /share/saves.
+ */
+static void bind_card(void)
+{
+	int base, cube;
+
+	cover(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=16k");
+	mkdir_p(SB_MNT "/sdcard");
+	bind_and_flag(sd_fd, SB_MNT "/sdcard", 1, 1);
+	base = open(SB_MNT "/sdcard", O_PATH | O_DIRECTORY | O_CLOEXEC);
+	if (base < 0)
+		fail("open " SB_MNT "/sdcard");
+	bind_point(base, "roms", 1, roms_fd, 0);
+	cube = mount_point(base, "cubegm", 1);
+	bind_point(cube, "driver_sf3500.so", 0, tf_fd, 0);
+	bind_point(cube, "video_player", 0, vp_fd, 0);
+	close(cube);
+	close(base);
+	make_ro(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
+}
+
+/* a launcher script: the script itself checked (a plain file of the ports
+ * folder, at most 64 KiB, reached through no link), its save folder and the
+ * "sdcard" in it (made at the first start), the card's parts opened; only
+ * the save folder is bound at its real path; returns the card's fd */
+static int open_script(void)
+{
+	char rel[96];	/* saves-WORD/ports/ID: at most 61 */
+	int share = open(SB_SHARE, O_PATH | O_DIRECTORY | O_CLOEXEC), portsfd, fd,
+	    savesfd;
+	struct stat st;
+
+	if (share < 0)
+		fail("open " SB_SHARE);
+	portsfd = open_dir_beneath(share, "roms/ports", 0);
+	if (portsfd < 0)
+		fail("open the ports folder " SB_SHARE "/roms/ports");
+	/* (O_NONBLOCK: a FIFO in its place must not hold the open up) */
+	fd = open_in_port(portsfd, req.entry, O_RDONLY | O_NONBLOCK, &st);
+	if (fd < 0)
+		fail("find the script %s", req.entry);
+	close(fd);
+	close(portsfd);
+	errno = 0;
+	if (!S_ISREG(st.st_mode))
+		fail("start %s: not a plain file", req.entry);
+	if (st.st_size > SCRIPT_MAX)
+		fail("start %s: larger than 64 KiB", req.entry);
+	if (req.profile[0])
+		snprintf(rel, sizeof(rel), "saves-%s/ports/%s", req.profile, req.id);
+	else
+		snprintf(rel, sizeof(rel), "saves/ports/%s", req.id);
+	savesfd = open_dir_beneath(share, rel, 1);
+	if (savesfd < 0)
+		fail("open the save folder " SB_SHARE "/%s", rel);
+	snprintf(saves_dir, sizeof(saves_dir), SB_SHARE "/%s", rel);
+	sd_fd = open_dir_beneath(savesfd, "sdcard", 1);
+	if (sd_fd < 0)
+		fail("make the card folder sdcard in " SB_SHARE "/%s", rel);
+	roms_fd = open_dir_beneath(share, "roms", 0);
+	if (roms_fd < 0)
+		fail("open " SB_SHARE "/roms");
+	tf_fd = open(SB_TFDRIVER, O_PATH | O_CLOEXEC);
+	if (tf_fd < 0)
+		fail("find " SB_TFDRIVER " (the ports' driver, package x7-ports)");
+	vp_fd = open(SB_VIDEOPLAYER, O_PATH | O_CLOEXEC);
+	if (vp_fd < 0)
+		fail("find " SB_VIDEOPLAYER " (the sound player, package x7-ports)");
+	snprintf(port_cwd, sizeof(port_cwd), SB_MNT "/sdcard/roms/ports");
+	snprintf(port_home, sizeof(port_home), SB_MNT "/sdcard");
+	/* the save folder at its real path too (the port's X7_SAVE_DIR):
+	 * data, never programs */
+	add_bind(savesfd, 1, 1, "%s", saves_dir);
+	return share;
+}
+
 /* a port: its folder (its program or core checked) and its save folder
  * (made at the first start), bound where they are on the card; returns the
  * card's fd */
@@ -2849,7 +3111,9 @@ int main(int argc, char **argv)
 	/* Everything the box shows is opened now: inside the new mount
 	 * namespace (the kernel binds only from mounts of the caller's own)
 	 * and before the covers hide the real paths. */
-	if (req.port) {
+	if (req.port == PORT_SCRIPT) {
+		share = open_script();
+	} else if (req.port) {
 		share = open_port();
 	} else {
 		share = open_app(&appfd, &datafd);
@@ -2926,7 +3190,9 @@ int main(int argc, char **argv)
 		close(fd);
 	}
 	cover(SB_TMP, MS_NOSUID | MS_NODEV, "mode=1777,size=4m");
-	if (req.port)
+	if (req.port == PORT_SCRIPT)
+		bind_card();
+	else if (req.port)
 		bind_mnt();
 	/* /sys: a fresh read-only one (of the box's own network namespace),
 	 * without what is mounted below the console's (configfs: the USB

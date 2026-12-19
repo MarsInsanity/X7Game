@@ -65,6 +65,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "x7-script.h"
 #include "x7-walk.h"
 
 #define CFG_MAX		65536
@@ -79,7 +80,6 @@
 #define SET_PATHS_MAX	64
 #define GUIDE_MAX	1024
 #define URL_MAX		512
-#define SCRIPT_MAX	65536	/* a launcher script */
 #define LIST_MAX	256	/* ports in one run */
 #define PORT_SECONDS	3	/* one port's check, in a run of several */
 
@@ -898,15 +898,10 @@ static int check_port(const char *root, const char *id)
  * it as its "launcher" (those ports start from their config.json). It has
  * no folder and no program to check: x7-sandbox runs the script itself.
  *
- * Its id is made of its file name, for ids are no file names: the name
- * without ".sh", in lower case, every byte that is not a-z 0-9 . _ -
- * (every byte of a UTF-8 letter) made '-', a run of '-' made one, leading
- * '.' and '-' and trailing '.' dropped, at most 29 bytes (then trailing
- * '.' and '-' dropped again), and ".sh" put back, so the id ends in ".sh"
- * and "Pico8.sh" is "pico8.sh", "Bad Onion.sh" is "bad-onion.sh". What
- * comes out must pass the port id rule, else the script is damaged.
- * Two scripts that make one id (Pico8.sh and pico8.sh), and a script whose
- * id is a folder's name, are damaged: none of them is chosen for the other.
+ * Its id is made of its file name by x7-script.h's rule and ends in
+ * ".sh". Two scripts that make one id (Pico8.sh and pico8.sh), and a script
+ * whose id is a folder's name, are damaged: none of them is chosen for the
+ * other.
  */
 struct ent {
 	char name[256];		/* the entry's name in roms/ports */
@@ -919,13 +914,6 @@ struct ent {
 
 static struct ent ents[LIST_MAX];
 static int nents, more_ents;
-
-static int ends_sh(const char *s)
-{
-	size_t n = strlen(s);
-
-	return n > 3 && !strcmp(s + n - 3, ".sh");
-}
 
 /* well-formed UTF-8 (no NUL inside: a C string) */
 static int utf8_ok(const char *s)
@@ -945,39 +933,6 @@ static int utf8_ok(const char *s)
 		p += k;
 	}
 	return 1;
-}
-
-/* the id of the script called name (ends in ".sh"); 0 when none comes out */
-static int script_id(const char *name, char *out)
-{
-	char s[256];
-	size_t n = strlen(name) - 3, i, o = 0, from = 0;
-
-	for (i = 0; i < n; i++) {
-		unsigned char c = (unsigned char)name[i];
-
-		if (c >= 'A' && c <= 'Z')
-			c = (unsigned char)(c + 32);
-		if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-		      c == '.' || c == '_'))
-			c = '-';
-		if (c == '-' && o && s[o - 1] == '-')
-			continue;
-		s[o++] = (char)c;
-	}
-	while (from < o && (s[from] == '.' || s[from] == '-'))
-		from++;
-	while (o > from && s[o - 1] == '.')
-		o--;
-	if (o - from > 29)
-		o = from + 29;
-	while (o > from && (s[o - 1] == '.' || s[o - 1] == '-'))
-		o--;
-	if (o == from)
-		return 0;
-	memcpy(out, s + from, o - from);
-	strcpy(out + (o - from), ".sh");
-	return port_id_ok(out);
 }
 
 /* the "launcher" a folder's config.json names, in a new string; NULL when
@@ -1065,7 +1020,7 @@ static void scan_ports(void)
 		if (e->d_type == DT_DIR) {
 			folder = 1;
 		} else if (e->d_type == DT_LNK || e->d_type == DT_UNKNOWN) {
-			if (ends_sh(e->d_name)) {
+			if (script_name(e->d_name)) {
 				if (e->d_type == DT_UNKNOWN &&
 				    !fstatat(fd, e->d_name, &st, AT_SYMLINK_NOFOLLOW) &&
 				    S_ISDIR(st.st_mode))
@@ -1075,7 +1030,7 @@ static void scan_ports(void)
 			} else {
 				folder = 1;
 			}
-		} else if (ends_sh(e->d_name)) {
+		} else if (script_name(e->d_name)) {
 			script = 1;
 		}
 		if (!folder && !script)
@@ -1195,7 +1150,7 @@ static int check_script_id(const char *root, const char *id)
 /* a port by its id: a script when the id says so, else a folder */
 static int check_id(const char *root, const char *id)
 {
-	return ends_sh(id) ? check_script_id(root, id) : check_port(root, id);
+	return script_name(id) ? check_script_id(root, id) : check_port(root, id);
 }
 
 /* --------------------------------------------------- several ports at once */
