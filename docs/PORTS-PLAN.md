@@ -507,9 +507,16 @@ is as it was.
 every plain file directly in it whose name ends in `.sh` (case-sensitive),
 not hidden, opened without following a link, at most 64 KiB, as a port of
 type `script`, unless a folder's `config.json` names it as its `launcher`
-(that port starts from its `config.json`; a `config.json` that does not
-parse hides nothing). Scripts count toward the 256 and the 3 s check like
-folders. Its **id** is the file name without `.sh`, in lower case, every byte
+(that port starts from its `config.json`; the names are compared without
+regard to ASCII case, as the card's file systems do; a `config.json` that
+does not parse hides nothing). The launchers are read from the folders
+listed (the first 256), by one child under the 3 s limit of a port's
+check and only when a script is listed at all: when a read stalls or fails,
+nothing is hidden. The list is the folders first, as it always was (the
+first 256 the directory gives, sorted), then the scripts, sorted, in the room
+left of the 256 (of the files ending in `.sh` the first 1024 the directory
+gives are looked at): a script never takes a folder's place, and `truncated=1`
+says when anything was left out. Each 3 s check is a script's too. Its **id** is the file name without `.sh`, in lower case, every byte
 outside `a-z 0-9 . _ -` made `-`, runs of `-` made one, leading `.` and `-`
 and trailing `.` taken off, cut to 29 bytes (trailing `.` and `-` off again),
 and `.sh` added: `Pico8.sh` is `pico8.sh`, `Bad Onion.sh` is `bad-onion.sh`.
@@ -520,7 +527,11 @@ made spaces), `type=script`, `binary=<file name>`. Invalid, with a reason: two
 scripts with one id (both), a folder named like the id (the script), too
 large, not a plain file (a link, a FIFO), a name with a control character or
 that is not UTF-8 (the name goes on to the box). `x7-portcfg <id>.sh` answers
-the same block for one; a folder named `x.sh` is still a folder.
+the same block for one. **A folder always wins**: a folder named `x.sh` is a
+folder port, listed and started by that id (`x7-portcfg x.sh` checks the
+folder); a script whose id is a folder's name, or another script's id, is
+damaged (`reason=` says so) and is listed by its **file name** with no `id=`
+line, so that `--list` never has two blocks for one id.
 
 **2. The frontend** treats `type=script` as native (the in-game menu of an
 app: Continue, Exit Game). The entry's key is `roms/ports/<id>/config.json`
@@ -554,14 +565,17 @@ port's own:
 * `/mnt/sdcard/cubegm/driver_sf3500.so`: `x7-tfdriver.so`, and
   `/mnt/sdcard/cubegm/video_player`: X7 Game's stand-in (5), both read-only.
 * The mount points are made by root in that folder, which the port could
-  have filled: each opened one name at a time with `O_NOFOLLOW` (a link is
-  refused, nothing is made where it points), a wrong kind replaced only when
-  empty, else the start fails with the reason; the file is mounted through
-  `/proc/self/fd/N` of what was opened, and the mount's flags are set
-  through the same descriptor, whose device and inode are checked, so that
-  a name the port changed cannot be mounted. What a port leaves in the
-  wrong place (a non-empty folder where `roms` goes) is not removed: the
-  next start fails and says why.
+  have filled: each opened one name at a time with `O_NOFOLLOW` (nothing is
+  made where a link points), a wrong kind removed when it is an empty file
+  or folder and otherwise **moved aside** as `<name>.x7-old` (`.x7-old2` to
+  `.x7-old9` when `rename()` cannot replace what is there: a folder with
+  files; nothing is deleted, a link is moved as a link, and the log says
+  it), so that nothing the port leaves can keep it from starting again; the
+  same for a file or a link where the card folder `sdcard` itself goes.
+  The file is mounted through `/proc/self/fd/N` of what was opened, and the
+  mount's flags are set through the same descriptor, whose device and inode
+  are checked, so that a name the port changed cannot be mounted. Only when
+  all ten names are taken does the start fail.
 * The save folder is also bound at its real path (read-write, no-exec):
   `X7_SAVE_DIR` is there, as for every port.
 * The environment is the native port's (`HOME` is `/mnt/sdcard`, `PATH`,
@@ -585,13 +599,27 @@ the program. A dead one of the same user is taken over, or made again if it
 is smaller than 64 bytes. `cubevol` alone serves until SIGTERM or SIGINT.
 `cubevol -- PROGRAM [ARG...]` does not exec: it serves, runs the program in a
 child (signals at their default, no attachment of the segment), waits,
-removes the segment and ends with the program's status (128 plus the signal
-when it was killed). It is the process that keeps the name `cubevol`, so the
-script's `pidof cubevol` finds it and does not start a second. While it
-waits it ignores SIGTERM, SIGINT and SIGHUP: when the console ends the game it
-signals the whole box, the program ends, and the daemon after it with its
-status, the buttons served to the end. `x7-tfdriver.so`'s constructor keeps
-backing off from a live server and accepts a segment of 64 bytes.
+removes the segment and ends as the program did: with its exit status, and
+**when the program died of a signal by dying of that signal** (no core file;
+128 plus the signal only where raising it does not end the process), so that
+`x7-sandbox` mirrors it to the frontend, which takes a SIGTERM death after
+Exit Game for a clean exit (an exit status of 143 was "The port stopped with
+error 143"). It is the process that keeps the name `cubevol`, so the script's
+`pidof cubevol` finds it and does not start a second.
+
+When the console ends a game, `x7-sandbox`'s process 1 sends the signal to
+every process of the box at once and the box ends when `cubevol` does. The
+script's shell dies at once, and the port it started (which saves at
+SIGTERM) would be killed in the middle of it. So while a program runs,
+`cubevol` is a **subreaper** (`PR_SET_CHILD_SUBREAPER`: what the script
+leaves behind when its shell ends becomes its child) and takes SIGTERM,
+SIGINT, SIGHUP, SIGQUIT, SIGUSR1 and SIGUSR2, the signals `x7-sandbox`
+passes on, only as a note (the program has them at their default). When the
+program has ended and one of them came, it waits for every other process to
+end (the frontend's SIGKILL 5 s after the SIGTERM bounds it) before it ends
+as above; when none came it ends at once, so a job the script left running
+in the background cannot hold the box up. `x7-tfdriver.so`'s constructor
+keeps backing off from a live server and accepts a segment of 64 bytes.
 
 `/usr/share/x7game/tf/video_player` (0755, a `/bin/sh` script of a few lines,
 the file the box shows at `/mnt/sdcard/cubegm/video_player`) is `exec

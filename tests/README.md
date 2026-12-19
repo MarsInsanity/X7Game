@@ -448,17 +448,21 @@ docs/PORTS-PLAN.md "SDL for ports"), its test build driven by `tftest
 a file for the sound, a FIFO as the pad's event device with the joy_key
 word read through `ftok`/`shmat` (every button, FN/volume/power kept out, a
 stale segment taken over, the segment gone after `dlclose`); ASan, strict.
-Then cubevol (the button daemon the launcher scripts run under, docs/PORTS-PLAN.md
-"Launcher scripts"), its test build driven by 	ftest --cubevol: the 64-byte
-segment (a dead 4-byte one made again, a dead 64-byte one taken over), readers
-attaching with size 4 and 8 getting the bits, FN/volume/power kept out, SIGTERM
-and SIGINT, a second one backing off, cubevol -- PROGRAM (the status, 128+the
-signal, the signals ignored while it runs, no mapping of the segment in the
-program, a missing program, usage errors, the process named cubevol), and
-x7-tfdriver.so taking over a 64-byte segment and backing off from cubevol's; ASan,
-strict. Then the MIPS build (zero warnings, exactly the six functions exported,
-no libasound link, make install putting x7-tfdriver.so, cubevol and the
-ideo_player script where the image has them) and `tftest --device` for the console. With `X7_BR_OUT`
+Then `cubevol` (the button daemon the launcher scripts run under,
+docs/PORTS-PLAN.md "Launcher scripts"), its test build driven by `tftest
+--cubevol`: the 64-byte segment (a dead 4-byte one made again, a dead 64-byte
+one taken over), readers attaching with size 4 and 8 getting the bits,
+FN/volume/power kept out, SIGTERM and SIGINT, a second one backing off,
+`cubevol -- PROGRAM` (its status, death by the signal its program died of,
+the six signals the box passes on only noted while it runs, a port the script
+left behind finishing its save before it ends, a job left behind not holding
+it up when none came, no mapping of the segment in the program, a missing
+program, usage errors, the process named `cubevol`), and `x7-tfdriver.so`
+taking over a 64-byte segment and backing off from cubevol's; ASan, strict.
+Then the MIPS build (zero warnings, exactly the six functions exported, no
+libasound link, `make install` putting `x7-tfdriver.so`, `cubevol` and the
+`video_player` script where the image has them) and `tftest --device` for the
+console. With `X7_BR_OUT`
 (a Buildroot output the firmware was built in), `check-needs.sh` checks its
 `target/` against `port-needs.txt`: every soname, symbol version and
 unversioned symbol the `ports-43` binaries need, and prints the size;
