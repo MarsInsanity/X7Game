@@ -1190,3 +1190,51 @@ fail-closed rule the USB shell and the remote follow (1, 11).
 network and the remote control stay off even when the developer option is
 on (1, 11). The setting itself is not changed; unplugging the cable ends
 it.
+
+## 13. Ports: what a launcher-script port sees and can write
+
+A port is code from the card, run as `apps` (uid and gid 1000, never as
+root), in the box of `x7-sandbox` (PORTS-PLAN.md, "The launcher and the
+box"). A port with a `config.json` sees and writes its own folder and its
+save folder, and nothing else of the card. A **launcher script**
+(`roms/ports/<Name>.sh` with no `config.json` of its own: PORTS-PLAN.md,
+"Launcher scripts") has no folder of its own, and the TreeFrogUI card it
+expects is a view of more of the card, so what it can reach is written down
+here:
+
+* **Writes:** only its own `sdcard` folder inside its own save folder
+  (`saves/ports/<id>.sh/sdcard`, of the child's profile in child mode),
+  which is `/mnt/sdcard` in the box, and that save folder itself (the same
+  files at their real path). Both are `nosuid,nodev,noexec`. The box's own
+  4 MiB `/tmp` (the only place a script can run a program it wrote). Nothing
+  of the games, the other ports, `saves` of another port, `bios`, `system`,
+  `/boot` or the system.
+* **Reads:** every game and every port's files (`/share/roms`, read-only at
+  `/mnt/sdcard/roms`, not recursive, `nosuid,nodev`). Not `saves` (the
+  other ports' and the games'), `bios`, `system` or `/boot` (the PIN
+  hash and the security file).
+  A launcher script in child mode is a port of the system `ports` like any
+  other: blocked or allowed by `ports/<id>.sh`.
+* **The mount points** (`roms`, `cubegm` and its two files) are inside the
+  folder the port can write, so the port can leave anything there before
+  the next start. Root makes them without following a link (a link is
+  refused and nothing is made where it points), replaces a wrong kind only
+  when it is empty, and mounts through the descriptor of what it opened:
+  a path the port changed afterwards is never mounted, and a start the port
+  made impossible fails with the reason, not into a wider view.
+* **The script itself** is read-only in the box and is checked at the start
+  (a plain file, at most 64 KiB, not a link; its id is recomputed, and the
+  `x7-sandbox` that runs it takes no argument, folder, setting or private
+  folder from outside). Its working directory and `HOME` are the card's.
+* **No `LD_PRELOAD`, and a daemon of ours:** the button word is served by
+  `cubevol`, a program of the image run as the same unprivileged user, a
+  segment of the box's own IPC namespace (no segment of the system's is
+  there).
+* **The same as every port:** the namespaces, the seccomp filter (no
+  `setsid`/`setpgid`), no network, a read-only `/sys`, the virtual pad only,
+  the frontend's Exit Game and SIGKILL, and nothing of the console's lock
+  files.
+
+**What it does not stop** (the same honesty as 1): a script port can read any
+game or other port's files on the card (they are not secret) and fill the
+card's free space through its own save folder.
