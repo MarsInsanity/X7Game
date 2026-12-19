@@ -37,7 +37,12 @@
  * are only recorded here (the program has them at their default, in the
  * child), and it is a subreaper: what the script started and left behind
  * when its shell ended (the port itself, saving its state at the SIGTERM)
- * becomes its child. After the program ends, if one of the signals came, it
+ * becomes its child (and is reaped as it ends, as process 1 of the box
+ * would: a zombie counts against the box's process limit). Only a signal the
+ * console sent counts (from outside the box, from process 1, or from what
+ * started this), not one a script sends to cubevol. After the program ends,
+ * if one came (also one held back until the program was started: the program
+ * is told then), it
  * waits for all of them to end too (the console's SIGKILL, a few seconds
  * later, is the limit); without one it ends at once, so that what a script
  * left running in the background cannot hold the box up. It ends as the
@@ -181,12 +186,22 @@ static void on_signal(int sig)
 static const int fwd_sigs[] = { SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGUSR1, SIGUSR2 };
 #define NFWD	(sizeof(fwd_sigs) / sizeof(fwd_sigs[0]))
 
-static volatile sig_atomic_t stop_req;
+static volatile sig_atomic_t stop_req, stop_sig;
 
-static void on_stop(int sig)
+/*
+ * A stop request is one the console made: from outside the box (the sender
+ * is not in its PID namespace: si_pid 0), or process 1 passing it on (1), or
+ * whatever started this (its parent: x7-sandbox, or a test). One from the
+ * script or a program it started (a "kill 0" at its end, a killall cubevol)
+ * is no request of the console's and ends nothing early.
+ */
+static void on_stop(int sig, siginfo_t *si, void *ctx)
 {
-	(void)sig;
-	stop_req = 1;
+	(void)ctx;
+	if (si->si_pid == 0 || si->si_pid == 1 || si->si_pid == getppid()) {
+		stop_sig = sig;
+		stop_req = 1;
+	}
 }
 
 /* end as the program did: the same signal, if it died of one */
@@ -266,7 +281,12 @@ int main(int argc, char **argv)
 	}
 	sigprocmask(SIG_BLOCK, &block, &old);
 	memset(&sa, 0, sizeof(sa));
-	sa.sa_handler = prog ? on_stop : on_signal;
+	if (prog) {
+		sa.sa_sigaction = on_stop;
+		sa.sa_flags = SA_SIGINFO;
+	} else {
+		sa.sa_handler = on_signal;
+	}
 	sigemptyset(&sa.sa_mask);
 	if (prog) {
 		for (k = 0; k < NFWD; k++)
@@ -306,12 +326,27 @@ int main(int argc, char **argv)
 	}
 	if (pid == 0)
 		run_child(prog, &old);
+	/* a signal held since before the program existed (the box signalled
+	 * everyone then) arrives now: the program is told too */
 	sigprocmask(SIG_SETMASK, &old, NULL);
-	while (waitpid(pid, &status, 0) < 0) {
-		if (errno != EINTR) {
-			status = 0;
+	if (stop_req)
+		kill(pid, stop_sig);
+	/*
+	 * Every child is waited for, not only the program: what it left behind
+	 * is ours (subreaper) and would stay a zombie for the whole session,
+	 * each one counting against the box's process limit, where process 1
+	 * of the box reaped them as they ended.
+	 */
+	for (;;) {
+		int st;
+		pid_t w = waitpid(-1, &st, 0);
+
+		if (w == pid) {
+			status = st;
 			break;
 		}
+		if (w < 0 && errno != EINTR)
+			break;		/* (no child left: cannot be) */
 	}
 	if (stop_req) {
 		int other;
