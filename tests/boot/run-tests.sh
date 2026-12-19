@@ -2885,6 +2885,42 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 		eval '[ "$prc" = 0 ] && [ "$(tr "\n" "|" < "$T/args")" = "--port|native|--|nat|bin/nat|-x|a b|" ]'
 	plaunch ../lr
 	check "PORTS a bad id: exit 7, nothing started" eval '[ "$prc" = 7 ] && ! [ -f "$T/args" ]'
+	# a TreeFrogUI launcher script no config.json names: a port of type script
+	printf '#!/bin/sh\nexit 0\n' > "$PT/Pico 8.sh"
+	printf 'pico-8.sh env=FOO=bar\npico-8.sh args=-x\npico-8.sh private=data\npico-8.sh cwd=bin\n' \
+		> "$T/usrshare/x7game/ports.txt"
+	plaunch pico-8.sh
+	check "PORTS a launcher script: --port script -- <id> <file name>, the table ignored" \
+		eval '[ "$prc" = 0 ] && [ "$(tr "\n" "|" < "$T/args")" = "--port|script|--|pico-8.sh|Pico 8.sh|" ]'
+	check "PORTS ...the menu's file says type=native (an app's menu)" \
+		eval '[ "$(cat "$T/run/x7-emu.port")" = "$(printf "id=pico-8.sh\ntype=native")" ]'
+	check "PORTS ...the log names it a script, and no table line for it" \
+		eval 'grep -q "port pico-8.sh: script, Pico 8.sh" "$T/share/system/logs/last-game.log" &&
+		      ! grep -q "X7 Game.s settings" "$T/share/system/logs/last-game.log"'
+	rm -f "$T/usrshare/x7game/ports.txt"
+	plaunch Pico-8.sh
+	check "PORTS a script id in upper case: exit 7, nothing started" eval '[ "$prc" = 7 ] && ! [ -f "$T/args" ]'
+	plaunch nothere.sh
+	check "PORTS a script that is not there: exit 7, nothing started" eval '[ "$prc" = 7 ] && ! [ -f "$T/args" ]'
+	printf 'a\n' > "$PT/Other.sh"
+	printf '{"id": "own", "name": "O", "launcher": "Other.sh", "launch": {"type": "native", "binary": "prog"}}' \
+		> "$PT/miss/config.json"
+	plaunch other.sh
+	check "PORTS a script a config.json launches is no port: exit 7" eval '[ "$prc" = 7 ] && ! [ -f "$T/args" ]'
+	echo '{"id": "miss", "name": "M", "launch": {"type": "native", "binary": "prog"}, "required_file_sets": [["game.pak"]]}' \
+		> "$PT/miss/config.json"
+	rm -f "$PT/Other.sh"
+	printf 'child=1\nblock_game=ports/pico-8.sh\n' > "$T/boot/x7game/security"
+	plaunch pico-8.sh
+	check "PORTS child mode, the script blocked: exit 6" eval '[ "$prc" = 6 ] && ! [ -f "$T/args" ]'
+	printf 'child=1\n' > "$T/boot/x7game/security"
+	plaunch pico-8.sh
+	check "PORTS child mode, the script not blocked: it starts" \
+		eval '[ "$prc" = 0 ] && [ "$(tr "\n" "|" < "$T/args")" = "--port|script|--|pico-8.sh|Pico 8.sh|" ]'
+	check "PORTS ...with a save profile: it is passed to the box" \
+		eval 'rm -f "$T/args"; timeout 20 env -i PATH="$T/bin:$T/stub:$T/real" X7_SAVE_PROFILE=kid $SHC "$L" --port pico-8.sh > "$T/out" 2>&1;
+		      [ "$(tr "\n" "|" < "$T/args")" = "--port|script|--saves-profile|kid|--|pico-8.sh|Pico 8.sh|" ]'
+	rm -f "$T/boot/x7game/security"
 	mkdir -p "$PT/x86"
 	python3 "$MKELF" "$PT/x86/prog" x86
 	echo '{"id": "x86", "name": "X", "launch": {"type": "native", "binary": "prog"}}' \

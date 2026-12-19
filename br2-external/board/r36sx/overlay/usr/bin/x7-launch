@@ -24,7 +24,8 @@
 #   on), 125 the box could not be built,
 #   126 the entry could not be executed; else the app's own exit status.
 # A port from the SD card (X7DATA/roms/ports/<id>, docs/PORTS-PLAN.md), a
-# libretro core in RetroArch or a native program, both in x7-sandbox:
+# libretro core in RetroArch or a native program, both in x7-sandbox, or a
+# TreeFrogUI launcher script (its id ends in ".sh", see x7-portcfg):
 #                     x7-launch --port <id>
 #   exit 6 child mode does not allow it, 7 the port is invalid (its
 #   config.json, x7-portcfg says why), 8 its game files are missing; these
@@ -784,7 +785,7 @@ EOF
 	*) pt_refuse 7 "config.json could not be checked (x7-portcfg status $pt_rc)" ;;
 	esac
 	case "$pt_type" in
-	native|libretro) ;;
+	native|libretro|script) ;;
 	*) pt_refuse 7 "no launch type" ;;
 	esac
 	test -n "$pt_bin" && test "$pt_argc" = "$pt_n" && test "$pt_n" -le 8 ||
@@ -1164,7 +1165,8 @@ ra_restart_config() {	# <dest file> <main config> <appended files, | between, in
 # the card), with its folder and its save folder; the pid and the id are
 # written as for a user app, plus /run/x7-emu.port (id= and type=) for the
 # frontend's in-game menu: a libretro port is a RetroArch game there (save
-# states, cheats), a native one an app (Continue, Exit). Not
+# states, cheats), a native one an app (Continue, Exit), and so is a launcher
+# script, which says type=native there. Not
 # /run/x7-emu.app: that would make the menu leave the states out.
 if test -n "$port"; then
 	PT_DIR=/share/roms/ports/$port
@@ -1178,16 +1180,20 @@ if test -n "$port"; then
 	test -n "$profile" && set -- "$@" --saves-profile "$profile"
 	# X7 Game's table: this port's lines, {port} made its folder;
 	# x7-sandbox checks every value again. Either kind of port: private=
-	# (folders a child gets of its own); a native one: all the rest too
-	pt_set=$(LC_ALL=C awk -v id="$port" -v pd="$PT_DIR" '
-		{ sub(/\r$/, "") }
-		/^[ \t]*(#|$)/ || $1 != id { next }
-		{
-			v = $0
-			sub(/^[ \t]*[^ \t]+[ \t]+/, "", v)
-			gsub(/[{]port[}]/, pd, v)
-			print v
-		}' "$PORTS_TABLE" 2>/dev/null)
+	# (folders a child gets of its own); a native one: all the rest too.
+	# A launcher script has no line there: it sets its own environment
+	pt_set=
+	if test "$pt_type" != script; then
+		pt_set=$(LC_ALL=C awk -v id="$port" -v pd="$PT_DIR" '
+			{ sub(/\r$/, "") }
+			/^[ \t]*(#|$)/ || $1 != id { next }
+			{
+				v = $0
+				sub(/^[ \t]*[^ \t]+[ \t]+/, "", v)
+				gsub(/[{]port[}]/, pd, v)
+				print v
+			}' "$PORTS_TABLE" 2>/dev/null)
+	fi
 	pt_targs=
 	while IFS= read -r line; do
 		case "$line" in
@@ -1271,7 +1277,9 @@ EOF
 		fi
 	fi
 	echo $$ > "$APP_PID" 2>/dev/null
-	printf 'id=%s\ntype=%s\n' "$port" "$pt_type" > /run/x7-emu.port 2>/dev/null
+	pt_menu=$pt_type
+	test "$pt_type" = script && pt_menu=native
+	printf 'id=%s\ntype=%s\n' "$port" "$pt_menu" > /run/x7-emu.port 2>/dev/null
 	exec "$SANDBOX" "$@" 0<> "$IN" >> "$LOG" 2>&1
 fi
 
