@@ -14,7 +14,8 @@
 #   armthing an x86-64 program: not for this console
 #   broken   bad JSON: damaged                             (not in small)
 #   linked   a link to gweled: damaged                     (not in small)
-# with the collection's *.sh launchers and a media/ folder beside them.
+# with the collection's *.sh launchers (each named by its config.json, so
+# no port of its own) and a media/ folder beside them.
 # Needs REPO and SRC; 1 when x7-portcfg.c or mkelf.py is not there yet.
 ports_fixture() {
 	local root=$1 small=${2:-} bin
@@ -79,8 +80,11 @@ def port(pid, name, typ, binary, kind, required=(), content=None,
         raw if raw is not None else json.dumps(cfg, indent=2))
     if art:
         png(os.path.join(d, "boxart.png"), 96, 120, art)
-    # the collection's own launcher beside it: never run, never listed
-    open(os.path.join(P, name + ".sh"), "w").write("#!/bin/sh\nexit 1\n")
+    # the collection's own launcher beside it: never run, never listed (its
+    # config.json names it; a config.json that does not parse names nothing,
+    # so a damaged port has no launcher here, or it would be a port of its own)
+    if raw is None:
+        open(os.path.join(P, name + ".sh"), "w").write("#!/bin/sh\nexit 1\n")
 
 red = lambda x, y: (230, 30, 30) if 8 <= x < 88 else (250, 250, 250)
 blue = lambda x, y: (30, 60, 230)

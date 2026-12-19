@@ -177,7 +177,9 @@ static void field(struct reader *r, char *line)
 		copy_val(pi->name, sizeof(pi->name), v);
 		clean_text(pi->name);
 	} else if (!strcmp(line, "type")) {
-		pi->native = !strcmp(v, "native");
+		/* a launcher script is a program of the card too, not a
+		 * RetroArch game: the in-game menu is an app's */
+		pi->native = !strcmp(v, "native") || !strcmp(v, "script");
 	} else if (!strcmp(line, "setup_guide_url")) {
 		copy_val(pi->url, sizeof(pi->url), v);
 	} else if (!strcmp(line, "missing")) {
