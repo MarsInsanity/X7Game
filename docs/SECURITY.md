@@ -1217,11 +1217,12 @@ here:
   other: blocked or allowed by `ports/<id>.sh`.
 * **The mount points** (`roms`, `cubegm` and its two files) are inside the
   folder the port can write, so the port can leave anything there before
-  the next start. Root makes them without following a link (a link is
-  refused and nothing is made where it points), replaces a wrong kind only
-  when it is empty, and mounts through the descriptor of what it opened:
-  a path the port changed afterwards is never mounted, and a start the port
-  made impossible fails with the reason, not into a wider view.
+  the next start. Root makes them without following a link (nothing is made
+  where a link points), removes a wrong kind only when it is an empty file
+  or folder and moves anything else aside as `<name>.x7-old` (never
+  deleting it, a link moved as a link), and mounts through the descriptor of
+  what it opened: a path the port changed afterwards is never mounted, and
+  a port cannot keep itself from starting again by what it leaves there.
 * **The script itself** is read-only in the box and is checked at the start
   (a plain file, at most 64 KiB, not a link; its id is recomputed, and the
   `x7-sandbox` that runs it takes no argument, folder, setting or private
@@ -1230,6 +1231,9 @@ here:
   `cubevol`, a program of the image run as the same unprivileged user, a
   segment of the box's own IPC namespace (no segment of the system's is
   there).
+  `cubevol` is a subreaper: it stays until what the script started has
+  ended after an Exit Game, so a port can save; the console's SIGKILL, a few
+  seconds after the SIGTERM, ends everything that does not.
 * **The same as every port:** the namespaces, the seccomp filter (no
   `setsid`/`setpgid`), no network, a read-only `/sys`, the virtual pad only,
   the frontend's Exit Game and SIGKILL, and nothing of the console's lock
