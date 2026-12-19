@@ -1051,6 +1051,19 @@ ra_user_config() {
 	# systems), copied once; RetroArch keeps each core's own after that
 	test -s "$RA/retroarch-core-options.cfg" ||
 		cp /usr/share/x7game/retroarch-core-options.cfg "$RA/retroarch-core-options.cfg" 2>> "$LOG"
+	# PCSX-ReMIPSed's picture at the PlayStation's 4:3 instead of in
+	# whole-number steps (a PlayStation game's pixel shape changes with its
+	# screen mode): RetroArch's core override for that core, copied once,
+	# when its folder is made; RetroArch's Quick Menu > Overrides can change
+	# or remove it, and a removed one is not copied back. A copy that fails
+	# (a full card) takes the folder with it, so the next start tries again.
+	if ! test -d "$RA/PCSX-ReMIPSed" && mkdir "$RA/PCSX-ReMIPSed" 2>> "$LOG"; then
+		cp /usr/share/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg \
+			"$RA/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg" 2>> "$LOG" || {
+			rm -f "$RA/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg"
+			rmdir "$RA/PCSX-ReMIPSed"
+		} 2>/dev/null
+	fi
 	# X7 Game's defaults have a version number (RetroArch drops comments
 	# when it saves, so the version lives in its own file). Most changes
 	# still need a full reset: the user's copy is kept as retroarch.cfg.old
