@@ -193,12 +193,16 @@ static volatile sig_atomic_t stop_req, stop_sig;
  * is not in its PID namespace: si_pid 0), or process 1 passing it on (1), or
  * whatever started this (its parent: x7-sandbox, or a test). One from the
  * script or a program it started (a "kill 0" at its end, a killall cubevol)
- * is no request of the console's and ends nothing early.
+ * is no request of the console's and ends nothing early. Only a kill()
+ * (SI_USER): rt_sigqueueinfo() lets a process of the same user write any
+ * si_pid with a negative si_code, which the kernel never lets it forge as
+ * SI_USER.
  */
 static void on_stop(int sig, siginfo_t *si, void *ctx)
 {
 	(void)ctx;
-	if (si->si_pid == 0 || si->si_pid == 1 || si->si_pid == getppid()) {
+	if (si->si_code == SI_USER &&
+	    (si->si_pid == 0 || si->si_pid == 1 || si->si_pid == getppid())) {
 		stop_sig = sig;
 		stop_req = 1;
 	}
