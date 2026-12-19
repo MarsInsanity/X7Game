@@ -277,6 +277,13 @@ if [ "$HAVE_DAEMON" = 1 ]; then
 	out=$("$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)
 	[ "$out" = "usb_shell=1 child=0" ] && ok "x7-remoted --gate: usb_shell=on, no security file" ||
 		bad "x7-remoted --gate, usb_shell=on: '$out'"
+	# "Charge only" for the cable in now (x7-usb-transfer charge): off,
+	# whatever the switch says, as x7-devopts has it
+	: >"$W/usb-charge"
+	out=$(X7R_CHARGE=$W/usb-charge "$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)
+	[ "$out" = "usb_shell=0 child=0" ] && ok "x7-remoted --gate: usb_shell=on, but Charge only for this cable" ||
+		bad "x7-remoted --gate, Charge only: '$out'"
+	rm -f "$W/usb-charge"
 fi
 usb_off
 off "usb_shell=off"

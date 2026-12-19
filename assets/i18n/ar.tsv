@@ -141,6 +141,7 @@ Change PIN	تغيير رقم PIN
 Change tab	تغيير التبويب
 Charge cycles	دورات الشحن
 Charge Hop	قفزة الشحن
+Charge only	الشحن فقط
 Charger	الشاحن
 Charging	جارٍ الشحن
 Charging · about %s to full	جارٍ الشحن · نحو %s حتى الامتلاء
@@ -178,6 +179,7 @@ Controller daemon	خدمة وحدة التحكم
 Controls	عناصر التحكم
 Copy each game into the folder for its system on the SD card.	انسخ كل لعبة إلى مجلد نظامها على بطاقة SD.
 Copy these files into %s on the card:	انسخ هذه الملفات إلى %s على البطاقة:
+Copy your files to it, then eject it on the computer when you are done.	انسخ ملفاتك إليه، ثم أخرجه من الحاسوب عند الانتهاء.
 Cores	الأنوية
 Could not clear everything: %s freed	تعذر مسح كل شيء: تم تحرير %s
 Could not create the bug report	تعذر إنشاء تقرير الأخطاء
@@ -256,6 +258,7 @@ DONE	تم
 Done	تم
 Downloads	التنزيلات
 Drop	سقوط
+Eject X7DATA on the computer first, or files being copied may be damaged.	أخرج X7DATA من الحاسوب أولًا، وإلا فقد تتلف الملفات التي تُنسخ.
 Empty	فارغ
 Emulator: %s	المحاكي: %s
 Emulator: < %s >	المحاكي: < %s >
@@ -393,6 +396,7 @@ PID %d	PID %d
 PIN, %d digits	رقم PIN بلا أرقام | رقم PIN من رقم واحد | رقم PIN من رقمين | رقم PIN من %d أرقام | رقم PIN من %d رقمًا | رقم PIN من %d رقم
 PLAY	العب
 Play time	وقت اللعب
+Please wait...	يرجى الانتظار...
 Pop	فرقعة
 Ports	ألعاب منقولة
 POWER puts it to sleep; hold POWER to switch off	‏POWER للاستعداد؛ اضغط عليه مطولًا لإيقاف التشغيل
@@ -592,6 +596,8 @@ Step 1 of 2	الخطوة 1 من 2
 Step 2 of 2	الخطوة 2 من 2
 Still no games on the card	لا توجد ألعاب على البطاقة حتى الآن
 Stop	توقف
+STOP	إيقاف
+Stop Transfer files?	إيقاف نقل الملفات؟
 Storage	التخزين
 Switch	مفتاح
 Switch off after standby	إيقاف التشغيل بعد الاستعداد
@@ -608,6 +614,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	تعطل ال
 The app stopped with error %d. Log: /share/system/logs/last-game.log	توقف التطبيق بالخطأ %d. السجل: /share/system/logs/last-game.log
 The card could not be read.	تعذرت قراءة البطاقة.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	نسيت الألوان المختارة لألعاب بعينها: تظهر تلك الألعاب بما يمنحها إعداد ألوان الخراطيش.
+The computer still has X7DATA. Eject it there first.	ما زال X7DATA على الحاسوب. أخرجه من هناك أولًا.
 The data partition (X7DATA) is not ready.	قسم البيانات (X7DATA) غير جاهز.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	تعطل المحاكي (الإشارة %d). السجل: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	توقف المحاكي بالخطأ %d. السجل: /share/system/logs/last-game.log
@@ -639,6 +646,10 @@ Time's up	انتهى الوقت
 To leave child mode, press SELECT on the Games page and enter your PIN.	للخروج من وضع الأطفال، اضغط SELECT في صفحة الألعاب وأدخل رقم PIN.
 TOGGLE	تبديل
 Too short (at least %d)	قصير جدا (%d على الأقل)
+Transfer files	نقل الملفات
+Transfer files could not be stopped	تعذر إيقاف نقل الملفات
+Transfer files could not start	تعذر بدء نقل الملفات
+Transfer files will be turned off if you open a game or an app.	سيتوقف نقل الملفات إذا فتحت لعبة أو تطبيقًا.
 Transparent black	أسود شفاف
 Transparent blue	أزرق شفاف
 Transparent green	أخضر شفاف
@@ -659,7 +670,9 @@ unknown	غير معروف
 Unplugged	مفصول
 Up time	مدة التشغيل
 USB debug shell	سطر أوامر تصحيح الأخطاء عبر USB
+USB debugging	تصحيح أخطاء USB
 Use standby	استخدام الاستعداد
+Use USB to	استخدام USB في
 Video	الفيديو
 VIEW	العرض
 View power management	عرض إدارة الطاقة
@@ -674,8 +687,11 @@ X7 Game version	إصدار X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	ملفات X7 Game الخاصة: الإعدادات، وتهيئات المحاكيات، والسجلات وذاكرات التخزين المؤقت في X7DATA/system، والمساحة التي يحتفظ بها نظام ملفات البطاقة لنفسه. لتحرير مساحة هنا، استخدم مسح ذاكرة التخزين المؤقت في خيارات صفحة التخزين (X).
 X7DATA (SD card)	‏X7DATA (بطاقة SD)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	لم يغلق X7DATA (ألعابك وملفات حفظك) بشكل سليم في المرة الأخيرة، مثلا لأن البطارية نفدت أو لأن الجهاز تجمد. قد يكون تالفا، وقد تفشل الألعاب حينها في الحفظ.
+X7DATA could not be mounted again	تعذر إعادة تحميل X7DATA
 X7DATA free	المتاح في X7DATA
 X7DATA is almost full: games may not save.	أوشك X7DATA على الامتلاء: قد لا تحفظ الألعاب.
+X7DATA is in use: Transfer files could not start	‏X7DATA قيد الاستخدام: تعذر بدء نقل الملفات
+X7DATA is on the computer as a USB drive.	‏X7DATA على الحاسوب كقرص USB.
 X7DATA is read-only: games will not save. Check the card on a PC.	القسم X7DATA للقراءة فقط: لن تحفظ الألعاب. افحص البطاقة على حاسوب.
 X7DATA still has problems: check the card on a PC.	لا تزال في X7DATA مشكلات: افحص البطاقة على حاسوب.
 X7DATA total	إجمالي X7DATA

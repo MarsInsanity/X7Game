@@ -233,6 +233,19 @@ void dlg_check(struct dlg *d, const char *text, const char *sub, int *on)
 	}
 }
 
+void dlg_radio(struct dlg *d, const char *text, const char *sub, int lit)
+{
+	if (d->nrows < DLG_ROW_MAX) {
+		d->rows[d->nrows].text = text;
+		d->rows[d->nrows].sub = sub;
+		d->rows[d->nrows].off = 0;
+		d->rows[d->nrows].on = NULL;
+		d->rows[d->nrows].radio = 1;
+		d->rows[d->nrows].radio_on = lit != 0;
+		d->nrows++;
+	}
+}
+
 static int first_on(const struct dlg *d)
 {
 	int i;
@@ -697,6 +710,19 @@ static void draw_rows(const struct dlg *d, const struct geo *g)
 			}
 			tx += CHECK_SZ + 12;
 		}
+		if (r->radio) {
+			/* a ring, and a dot in it when lit; the circle is
+			 * the same whichever way it is read */
+			/* rtl: placed - the box moves, the circle is round */
+			float cx = (float)rtl_x(tx, CHECK_SZ) + CHECK_SZ / 2.0f;
+			float cy = (float)y + rh / 2.0f;
+
+			gfx_ring(cx, cy, 9.0f, 2.0f,
+				 r->radio_on ? C_ACCENT : C_INK3);
+			if (r->radio_on)
+				gfx_circle(cx, cy, 5.0f, C_ACCENT);
+			tx += CHECK_SZ + 12;
+		}
 		gfx_text_fit(fit, sizeof(fit), ROW_SIZE, g->x + DLG_W -
 			     DLG_PAD - tx, r->text);
 		rtl_text_start(tx, y + (r->sub ? 8 : 11), ROW_SIZE,
@@ -784,8 +810,17 @@ static void say(const struct dlg *d, const struct geo *g, float p)
 				break;
 			}
 		if (ck >= 0)
-			snprintf(line + o, sizeof(line) - (size_t)o,
-				 " check=%d", ck);
+			o += snprintf(line + o, sizeof(line) - (size_t)o,
+				      " check=%d", ck);
+		/* and the lit radio button, the same way */
+		for (i = 0; i < d->nrows; i++)
+			if (d->rows[i].radio && d->rows[i].radio_on) {
+				if (o < (int)sizeof(line))
+					snprintf(line + o,
+						 sizeof(line) - (size_t)o,
+						 " radio=%d", i);
+				break;
+			}
 	}
 	if (strcmp(line, last) && p >= 1.0f) {
 		snprintf(last, sizeof(last), "%s", line);

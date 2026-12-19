@@ -138,6 +138,7 @@ Change PIN	Ubah PIN
 Change tab	Ubah tab
 Charge cycles	Siklus pengisian
 Charge Hop	Charge Hop
+Charge only	Hanya mengisi daya
 Charger	Pengisi daya
 Charging	Mengisi
 Charging · about %s to full	Mengisi · sekitar %s lagi sampai penuh
@@ -176,6 +177,7 @@ Controller daemon	Daemon kontroler
 Controls	Kontrol
 Copy each game into the folder for its system on the SD card.	Salin tiap game ke folder sistemnya di kartu SD.
 Copy these files into %s on the card:	Salin file berikut ke %s di kartu:
+Copy your files to it, then eject it on the computer when you are done.	Salin file Anda ke sana, lalu keluarkan di PC setelah selesai.
 Cores	Core
 Could not clear everything: %s freed	Tidak semua bisa dibersihkan: %s dibebaskan
 Could not create the bug report	Laporan bug tidak bisa dibuat
@@ -256,6 +258,7 @@ DONE	SELESAI
 Done	Selesai
 Downloads	Unduhan
 Drop	Jatuh
+Eject X7DATA on the computer first, or files being copied may be damaged.	Keluarkan X7DATA di PC dulu, atau file yang sedang disalin bisa rusak.
 Empty	Kosong
 Emulator: %s	Emulator: %s
 Emulator: < %s >	Emulator: < %s >
@@ -459,6 +462,7 @@ Play a random game from your library	Mainkan game acak dari koleksimu
 Play time	Waktu bermain
 Play time is over for today	Waktu bermain hari ini sudah habis
 Players	Pemain
+Please wait...	Harap tunggu...
 Plugged in	Tersambung
 PM	PM
 Pop	Pop
@@ -601,6 +605,8 @@ Step 1 of 2	Langkah 1 dari 2
 Step 2 of 2	Langkah 2 dari 2
 Still no games on the card	Masih belum ada game di kartu
 Stop	Henti
+STOP	BERHENTI
+Stop Transfer files?	Hentikan transfer file?
 Storage	Penyimpanan
 Switch	Sakelar
 Switch off after standby	Matikan setelah siaga
@@ -617,6 +623,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	Aplikasi cras
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Aplikasi berhenti dengan galat %d. Log: /share/system/logs/last-game.log
 The card could not be read.	Kartu tidak bisa dibaca.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Warna pilihan per game dilupakan: game itu memakai warna dari setelan Warna kartrid.
+The computer still has X7DATA. Eject it there first.	PC masih memegang X7DATA. Keluarkan dulu di sana.
 The data partition (X7DATA) is not ready.	Partisi data (X7DATA) belum siap.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Emulator crash (sinyal %d). Log: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Emulator berhenti dengan galat %d. Log: /share/system/logs/last-game.log
@@ -652,6 +659,10 @@ To leave child mode, press SELECT on the Games page and enter your PIN.	Untuk ke
 TOGGLE	ALIHKAN
 Too many games to list in %s	Game terlalu banyak untuk didaftar di %s
 Too short (at least %d)	Terlalu pendek (minimal %d)
+Transfer files	Transfer file
+Transfer files could not be stopped	Transfer file tidak bisa dihentikan
+Transfer files could not start	Transfer file tidak bisa dimulai
+Transfer files will be turned off if you open a game or an app.	Transfer file akan dimatikan jika Anda membuka game atau aplikasi.
 Transparent black	Hitam transparan
 Transparent blue	Biru transparan
 Transparent green	Hijau transparan
@@ -674,7 +685,9 @@ unknown	tidak diketahui
 Unplugged	Tidak tersambung
 Up time	Waktu nyala
 USB debug shell	Shell debug USB
+USB debugging	Debug USB
 Use standby	Pakai siaga
+Use USB to	Gunakan USB untuk
 Video	Video
 VIEW	LIHAT
 View power management	Lihat manajemen daya
@@ -689,8 +702,11 @@ X7 Game version	Versi X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	File milik X7 Game: setelan, konfigurasi emulator, log, dan cache di X7DATA/system, serta ruang yang disimpan sistem file kartu untuk dirinya sendiri. Untuk membebaskan ruang di sini, pakai Bersihkan cache di opsi halaman Penyimpanan (X).
 X7DATA (SD card)	X7DATA (kartu SD)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (game dan save-mu) tidak ditutup dengan bersih terakhir kali, misalnya karena baterai habis atau konsol macet. X7DATA mungkin rusak, dan game bisa gagal menyimpan.
+X7DATA could not be mounted again	X7DATA tidak bisa dipasang lagi
 X7DATA free	X7DATA bebas
 X7DATA is almost full: games may not save.	X7DATA hampir penuh: game mungkin tidak bisa menyimpan.
+X7DATA is in use: Transfer files could not start	X7DATA sedang dipakai: transfer file tidak bisa dimulai
+X7DATA is on the computer as a USB drive.	X7DATA ada di PC sebagai drive USB.
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA hanya-baca: game tidak akan bisa menyimpan. Periksa kartu di PC.
 X7DATA still has problems: check the card on a PC.	X7DATA masih bermasalah: periksa kartu di PC.
 X7DATA total	X7DATA total

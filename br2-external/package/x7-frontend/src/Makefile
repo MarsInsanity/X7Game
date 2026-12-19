@@ -32,7 +32,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	views.c listview.c shelfview.c listkit.c viewcards.c sndpage.c \
 	memstat.c mempage.c labelfit.c \
 	ports.c dialog.c positions.c switcher.c frame3d.c foldermodel.c \
-	biosmd5.c bioscheck.c biospage.c
+	biosmd5.c bioscheck.c biospage.c usbxfer.c
 OBJS = $(SOURCES:.c=.o)
 # every header of the folder, and the generated one: what the test build
 # (make host) rebuilds after; the objects know their own (-MMD below)

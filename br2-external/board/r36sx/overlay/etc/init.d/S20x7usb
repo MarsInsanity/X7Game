@@ -4,7 +4,18 @@
 # option usb_shell (off by default) only makes x7-usb-shell idle, so the PC's COM port stays
 # the same and the switch works without re-plugging. If the USB controller
 # is not ready yet, x7-usb-gadget waits for it in the background.
+#
+# At power-off, a USB drive still on the PC (Transfer files) is taken back
+# first: the PC sees the drive go before the console does, and what it had
+# sent is on the card. X7DATA itself stays unmounted (S05x7data's stop has
+# nothing to do); the next start finds out whether the PC closed it.
 case "$1" in
 start) /usr/sbin/x7-usb-gadget ;;
+stop)
+	if test -e /run/x7-usb-storage; then
+		/usr/sbin/x7-usb-gadget storage-off > /dev/null 2>&1
+		sync
+	fi
+	;;
 esac
 exit 0

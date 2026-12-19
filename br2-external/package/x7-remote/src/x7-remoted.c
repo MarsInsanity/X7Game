@@ -99,6 +99,7 @@ struct paths {
 	const char *fb_dev;	/* the page itself */
 	const char *scale_attr;	/* the hardware scaler's attribute */
 	const char *devopts;	/* the developer options (the gate) */
+	const char *charge;	/* "Charge only" for this cable: off */
 	const char *security;	/* the security file (child mode) */
 	const char *state;	/* off / listening / connected */
 	const char *bench_lock;	/* x7-bench's lock: the pause */
@@ -116,6 +117,7 @@ static struct paths P = {
 	"/dev/fb0",
 	"/sys/bus/platform/devices/1883a000.framebuffer/scale",
 	"/boot/x7game/devopts",
+	"/run/x7-usb-charge",
 	"/boot/x7game/security",
 	"/run/x7-remote.state",
 	"/run/x7-bench.lock",
@@ -152,6 +154,7 @@ static void paths_from_env(void)
 	if ((s = getenv("X7R_STATE")) != NULL && *s) P.state = s;
 	if ((s = getenv("X7R_BENCH_LOCK")) != NULL && *s) P.bench_lock = s;
 	if ((s = getenv("X7R_DEVOPS")) != NULL && *s) P.devopts = s;
+	if ((s = getenv("X7R_CHARGE")) != NULL && *s) P.charge = s;
 	if ((s = getenv("X7R_SECURITY")) != NULL && *s) P.security = s;
 	if ((s = getenv("X7R_BATTERY")) != NULL && *s) P.battery = s;
 	if ((s = getenv("X7R_EMU_INFO")) != NULL && *s) P.emu_info = s;
@@ -326,13 +329,17 @@ static void rtrim(char *s)
  * usb_shell line at all - it leaves the value the lines before it set
  * (x7-devopts' `case "$k=$v" in usb_shell=on|usb_shell=off)`, which is
  * what keeps the two readers equal).  A file that cannot be read, or one
- * past the 1 MiB bound, is off. */
+ * past the 1 MiB bound, is off. "Charge only" chosen for the cable
+ * plugged in now (x7-usb-transfer charge) is off too, as x7-devopts has
+ * it. */
 static int devopts_on(void)
 {
 	char *buf, *line;
 	size_t len;
 	int on = 0;
 
+	if (access(P.charge, F_OK) == 0)
+		return 0;
 	if (read_small(P.devopts, SEC_MAX - 1, &buf, &len) != 0)
 		return 0;	/* fail closed */
 	for (line = buf; line && *line; ) {

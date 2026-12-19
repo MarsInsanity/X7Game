@@ -51,6 +51,7 @@
 #include "switcher.h"
 #include "sysclock.h"
 #include "ui.h"
+#include "usbxfer.h"
 #include "views.h"
 
 /* the rows the last frame presented, and a request for the next one to
@@ -374,7 +375,11 @@ static void frame_ticks(double dt)
 		ui_seq++;	/* the Game info page scrolls: drawn again */
 	if (dialog_animating())
 		ui_seq++;	/* a dialog opens: whole frames meanwhile */
-	if (views_tick(dt))
+	/* the computer has X7DATA: the lists (and the pictures they read) are
+	 * let go and not drawn */
+	if (usbx_full())
+		views_release();
+	else if (views_tick(dt))
 		ui_seq++;	/* a list glides, or its shelf has news */
 	frametime_tick();
 	/* the status bar's minute: a new one redraws the frame - only
@@ -649,7 +654,7 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 	 * not drawn under it at all */
 	if (switcher_is_open())
 		switcher_draw_lo(dy0, dy1);
-	else
+	else if (!usbx_full())
 		views_draw_lo(dy0, dy1);
 	if (nit > 0)
 		for (y = dy0; y < dy1; y++)
@@ -719,7 +724,7 @@ void draw_frame(double dt)
 	int textvis, full, crt = 0, force_full = 0, ft_corner = 0;
 	/* a flat page, drawn whole or not at all: the Apps and Settings
 	 * pages, and the Game info page over the Game page */
-	int flat = state == ST_PAGE || ginfo_is_open();
+	int flat = state == ST_PAGE || ginfo_is_open() || usbx_full();
 	float t;
 
 	if (dt > 0.1)
@@ -749,8 +754,10 @@ void draw_frame(double dt)
 
 	label_tick();
 	/* under the Game Switcher Home has no items: it is not drawn (the
-	 * switcher's frames ask for whole frames while they move) */
-	nit = switcher_is_open() ? 0 : build_items(items, t, &crt);
+	 * switcher's frames ask for whole frames while they move); nor under
+	 * the transfer screen, which has the whole screen */
+	nit = switcher_is_open() || usbx_full() ? 0 :
+	      build_items(items, t, &crt);
 	if (crt)
 		force_full = 1;
 	item_rows(items, nit, full || force_full, &dy0, &dy1);

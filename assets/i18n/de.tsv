@@ -136,6 +136,7 @@ Change PIN	PIN ändern
 Change tab	Tab wechseln
 Charge cycles	Ladezyklen
 Charge Hop	Charge Hop
+Charge only	Nur laden
 Charger	Ladegerät
 Charging	Wird geladen
 Charging · about %s to full	Wird geladen · noch etwa %s bis voll
@@ -173,6 +174,7 @@ Controller daemon	Controller-Dienst
 Controls	Steuerung
 Copy each game into the folder for its system on the SD card.	Kopiere jedes Spiel in den Ordner seines Systems auf der SD-Karte.
 Copy these files into %s on the card:	Kopiere diese Dateien auf der Karte nach %s:
+Copy your files to it, then eject it on the computer when you are done.	Kopiere deine Dateien darauf und wirf es am Computer aus, wenn du fertig bist.
 Cores	Kerne
 Could not clear everything: %s freed	Nicht alles konnte geleert werden: %s frei
 Could not create the bug report	Der Fehlerbericht konnte nicht erstellt werden
@@ -251,6 +253,7 @@ DONE	FERTIG
 Done	Fertig
 Downloads	Downloads
 Drop	Fallen
+Eject X7DATA on the computer first, or files being copied may be damaged.	Wirf X7DATA zuerst am Computer aus, sonst können kopierte Dateien beschädigt werden.
 Empty	Leer
 Emulator: %s	Emulator: %s
 Emulator: < %s >	Emulator: < %s >
@@ -447,6 +450,7 @@ PLAY	SPIELEN
 Play a random game from your library	Ein zufälliges Spiel aus deiner Sammlung spielen
 Play time	Spielzeit
 Players	Spieler
+Please wait...	Bitte warten...
 Plugged in	Angeschlossen
 PM	PM
 Pop	Plopp
@@ -587,6 +591,8 @@ Step 1 of 2	Schritt 1 von 2
 Step 2 of 2	Schritt 2 von 2
 Still no games on the card	Noch immer keine Spiele auf der Karte
 Stop	Anschlag
+STOP	STOPP
+Stop Transfer files?	Dateiübertragung beenden?
 Storage	Speicher
 Switch	Schalter
 Switch off after standby	Nach Standby ausschalten
@@ -603,6 +609,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	Die App ist a
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Die App wurde mit Fehler %d beendet. Log: /share/system/logs/last-game.log
 The card could not be read.	Die Karte konnte nicht gelesen werden.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Die für einzelne Spiele gewählten Farben werden vergessen: Diese Spiele zeigen dann, was die Einstellung Cartridge-Farben vorgibt.
+The computer still has X7DATA. Eject it there first.	Der Computer hat X7DATA noch. Wirf es dort zuerst aus.
 The data partition (X7DATA) is not ready.	Die Datenpartition (X7DATA) ist nicht bereit.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Der Emulator ist abgestürzt (Signal %d). Log: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Der Emulator wurde mit Fehler %d beendet. Log: /share/system/logs/last-game.log
@@ -634,6 +641,10 @@ Time's up	Zeit abgelaufen
 To leave child mode, press SELECT on the Games page and enter your PIN.	Um den Kindermodus zu verlassen, drücke SELECT auf der Seite Spiele und gib deine PIN ein.
 TOGGLE	UMSCHALTEN
 Too short (at least %d)	Zu kurz (mindestens %d)
+Transfer files	Dateien übertragen
+Transfer files could not be stopped	Die Übertragung konnte nicht beendet werden
+Transfer files could not start	Die Übertragung konnte nicht gestartet werden
+Transfer files will be turned off if you open a game or an app.	Die Übertragung wird beendet, wenn du ein Spiel oder eine App öffnest.
 Transparent black	Transparentes Schwarz
 Transparent blue	Transparentes Blau
 Transparent green	Transparentes Grün
@@ -654,7 +665,9 @@ unknown	unbekannt
 Unplugged	Getrennt
 Up time	Betriebszeit
 USB debug shell	USB-Debug-Shell
+USB debugging	USB-Debugging
 Use standby	Standby verwenden
+Use USB to	USB verwenden für
 Video	Videos
 VIEW	ANSICHT
 View power management	Energieverwaltung ansehen
@@ -669,8 +682,11 @@ X7 Game version	X7 Game-Version
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Die eigenen Dateien von X7 Game: Einstellungen, Konfigurationen der Emulatoren, Protokolle und Caches in X7DATA/system sowie der Platz, den das Dateisystem der Karte für sich reserviert. Um hier Platz zu schaffen, nutze „Cache leeren“ in den Optionen der Speicherseite (X).
 X7DATA (SD card)	X7DATA (SD-Karte)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (deine Spiele und Spielstände) wurde beim letzten Mal nicht sauber geschlossen, zum Beispiel weil der Akku leer war oder die Konsole hängen blieb. Es kann beschädigt sein, und Spiele können dann vielleicht nicht speichern.
+X7DATA could not be mounted again	X7DATA ließ sich nicht wieder einbinden
 X7DATA free	X7DATA frei
 X7DATA is almost full: games may not save.	X7DATA ist fast voll: Spiele speichern möglicherweise nicht.
+X7DATA is in use: Transfer files could not start	X7DATA wird verwendet: Die Übertragung konnte nicht gestartet werden
+X7DATA is on the computer as a USB drive.	X7DATA ist am Computer als USB-Laufwerk.
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA ist schreibgeschützt: Spiele speichern nicht. Prüfe die Karte an einem PC.
 X7DATA still has problems: check the card on a PC.	X7DATA hat noch Probleme: Prüfe die Karte an einem PC.
 X7DATA total	X7DATA gesamt

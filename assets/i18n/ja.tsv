@@ -136,6 +136,7 @@ Change PIN	PINを変更
 Change tab	タブ切り替え
 Charge cycles	充電サイクル
 Charge Hop	Charge Hop
+Charge only	充電のみ
 Charger	充電器
 Charging	充電中
 Charging · about %s to full	充電中 · フル充電まで約 %s
@@ -173,6 +174,7 @@ Controller daemon	コントローラーデーモン
 Controls	操作
 Copy each game into the folder for its system on the SD card.	各ゲームを SD カード上のそのシステムのフォルダーにコピーしてください。
 Copy these files into %s on the card:	次をカードの %s にコピー：
+Copy your files to it, then eject it on the computer when you are done.	ファイルをコピーしたら、終わったときに PC で取り出してください。
 Cores	コア数
 Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
 Could not create the bug report	バグレポートを作成できませんでした
@@ -251,6 +253,7 @@ DONE	完了
 Done	完了
 Downloads	ダウンロード
 Drop	ドロップ
+Eject X7DATA on the computer first, or files being copied may be damaged.	先に PC で X7DATA を取り出してください。コピー中のファイルが壊れることがあります。
 Empty	空き
 Emulator: %s	エミュレーター：%s
 Emulator: < %s >	エミュレーター：< %s >
@@ -447,6 +450,7 @@ PLAY	プレイ
 Play a random game from your library	ライブラリからランダムにゲームを遊ぶ
 Play time	プレイ時間
 Players	プレイヤー数
+Please wait...	お待ちください...
 Plugged in	接続済み
 PM	午後
 Pop	ポン
@@ -587,6 +591,8 @@ Step 1 of 2	ステップ 1 / 2
 Step 2 of 2	ステップ 2 / 2
 Still no games on the card	カードにはまだゲームがありません
 Stop	ストップ
+STOP	停止
+Stop Transfer files?	ファイル転送を停止しますか？
 Storage	ストレージ
 Switch	スイッチ
 Switch off after standby	スタンバイ後に電源オフ
@@ -603,6 +609,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	アプリが�
 The app stopped with error %d. Log: /share/system/logs/last-game.log	アプリがエラー %d で終了しました。ログ：/share/system/logs/last-game.log
 The card could not be read.	カードを読み取れませんでした。
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	個々のゲームで選んだ色は消去され、それらのゲームには「カートリッジの色」設定の色が表示されます。
+The computer still has X7DATA. Eject it there first.	PC にまだ X7DATA があります。先にそこで取り出してください。
 The data partition (X7DATA) is not ready.	データ領域（X7DATA）の準備ができていません。
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	エミュレーターがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	エミュレーターがエラー %d で停止しました。ログ：/share/system/logs/last-game.log
@@ -634,6 +641,10 @@ Time's up	時間切れ
 To leave child mode, press SELECT on the Games page and enter your PIN.	子供モードを終了するには、ゲームのページでSELECTを押してPINを入力します。
 TOGGLE	切り替え
 Too short (at least %d)	%d 文字以上にしてください
+Transfer files	ファイル転送
+Transfer files could not be stopped	ファイル転送を停止できませんでした
+Transfer files could not start	ファイル転送を開始できませんでした
+Transfer files will be turned off if you open a game or an app.	ゲームやアプリを開くとファイル転送はオフになります。
 Transparent black	クリアブラック
 Transparent blue	クリアブルー
 Transparent green	クリアグリーン
@@ -654,7 +665,9 @@ unknown	不明
 Unplugged	取り外し
 Up time	稼働時間
 USB debug shell	USB デバッグシェル
+USB debugging	USB デバッグ
 Use standby	スタンバイを使う
+Use USB to	USB の用途
 Video	動画
 VIEW	表示
 View power management	電源管理を表示
@@ -669,8 +682,11 @@ X7 Game version	X7 Game バージョン
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	X7 Game 自身のファイル：X7DATA/system にある設定、エミュレーターの構成、ログ、キャッシュ、およびカードのファイルシステムが自身のために確保している領域です。ここで空き容量を増やすには、ストレージページのオプション（X）の「キャッシュを消去」を使ってください。
 X7DATA (SD card)	X7DATA (SD カード)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA（ゲームとセーブデータ）は前回正しく閉じられませんでした（バッテリー切れや本体のフリーズなど）。破損している可能性があり、ゲームが保存できないことがあります。
+X7DATA could not be mounted again	X7DATA を再マウントできませんでした
 X7DATA free	X7DATA 空き
 X7DATA is almost full: games may not save.	X7DATA がほぼ満杯です：ゲームが保存できない可能性があります。
+X7DATA is in use: Transfer files could not start	X7DATA 使用中：ファイル転送を開始できませんでした
+X7DATA is on the computer as a USB drive.	X7DATA は USB ドライブとして PC に接続されています。
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA が読み取り専用です：ゲームは保存されません。PC でカードを確認してください。
 X7DATA still has problems: check the card on a PC.	X7DATA にまだ問題があります：PC でカードを確認してください。
 X7DATA total	X7DATA 合計

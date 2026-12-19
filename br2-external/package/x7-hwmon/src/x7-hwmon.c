@@ -125,6 +125,10 @@
 #define APP_PID			"/run/x7-app.pid"	/* x7-launch: a user app runs */
 #define STANDBY_SAVED		"/run/x7-standby.paused"
 #define STANDBY_SAVED_TMP	"/run/x7-standby.paused.tmp"
+/* x7-usb-transfer's guard: X7DATA is on the computer as a USB drive
+ * ("Transfer files"). A copy gives no input for as long as it takes:
+ * Auto-sleep must not end it, as on the charger */
+#define USB_TRANSFER		"/run/x7-usb-transfer"
 
 /* the sound card's volume (kernel patch 0008): 0..255, and at 0 the driver
  * switches the speaker amp off (patch 0014) */
@@ -1487,7 +1491,9 @@ static void backlight_tick(double now)
 	if (standby_tick(now))
 		return;		/* dark and waiting: no dim, no idle timers */
 	idle = now - idle_since;
-	if (dc_online == 1) {		/* on the charger: no dimming, no sleep */
+	/* on the charger, or the computer has X7DATA (Transfer files): no
+	 * dimming, no sleep */
+	if (dc_online == 1 || access(USB_TRANSFER, F_OK) == 0) {
 		/* the idle clock stops here; otherwise a long charge would
 		 * count as idle and switch the console off the moment the
 		 * cable is pulled */
@@ -2351,8 +2357,9 @@ static int standby_tick(double now)
 		return 0;
 	inputs_grab_late(now);
 	/* on the charger it may stay in standby: the count to the power-off
-	 * starts when the cable is pulled */
-	if (dc_online == 1)
+	 * starts when the cable is pulled. So while the computer has X7DATA
+	 * (a POWER press darkens the screen; the copy goes on) */
+	if (dc_online == 1 || access(USB_TRANSFER, F_OK) == 0)
 		standby_since = now;
 	else if (off_after_standby && now - standby_since >= off_after_standby &&
 		 !auto_off_held(now))

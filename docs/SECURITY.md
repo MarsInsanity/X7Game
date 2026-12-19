@@ -1160,3 +1160,33 @@ exemption a game started from the shell has (5.1).
 **What it still does not stop** (the same honesty as 1): the cable's
 owner is a parent's PC; the gate's threat model is a child or a guest
 with the console, and the card remains the master key.
+
+## 12. "Use USB to": Transfer files and Charge only
+
+The OTG port can give a computer X7DATA as a USB drive. This is a physical
+action: someone has to hold the console, connect the cable and answer the
+dialog. The dialog comes up only on Home, with no panel, game or other page
+open. The start-up PIN lock (3.4) owns the screen before Home: the dialog is
+not asked behind it, and nothing is shown or said while the lock is up.
+
+**What Transfer files exposes.** X7DATA - games, saves, BIOS, music and
+photos - is unmounted here and handed to the computer as a drive (Windows,
+macOS, Linux, no drivers). Only X7DATA: X7GAME, which holds the security
+file and the PIN hash (2), is never offered. While the computer has it the
+console cannot use it. Whoever can reach Home and connect the cable can
+read, copy or change everything in X7DATA this way, but the lock files are
+not among it. That is the same honesty as 1: the cable's owner is not what
+this is meant to stop, and the card remains the master key. A drive the
+computer did not close cleanly is offered the usual X7DATA check and repair
+when the console takes it back (USER-GUIDE.md, "X7DATA was not closed
+cleanly").
+
+**Child mode.** Transfer files never runs in child mode. The dialog does
+not appear there and the start is refused. Turning child mode on while a
+transfer is up ends the transfer and brings X7DATA back. This is the same
+fail-closed rule the USB shell and the remote follow (1, 11).
+
+**Charge only.** For this cable connection the USB debug shell, its USB
+network and the remote control stay off even when the developer option is
+on (1, 11). The setting itself is not changed; unplugging the cable ends
+it.

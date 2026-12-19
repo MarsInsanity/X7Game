@@ -26,6 +26,9 @@ void list_folder_changed(int sel);
  * in its folder, as Storage does, left another one open): read it again,
  * the selection kept where it still is */
 void list_resync(void);
+/* X7DATA is back from a computer (usbxfer.c): the lists and settings are
+ * read again; dirty: the repair question comes first */
+void share_back(int dirty);
 #ifdef X7_HEADLESS
 /* the test build's line "x7fe: view <why> ...": the folder the Game page
  * lists and its entries (tests/frontend/subfolders.sh reads them) */

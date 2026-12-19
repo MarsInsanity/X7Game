@@ -138,6 +138,7 @@ Change PIN	เปลี่ยน PIN
 Change tab	เปลี่ยนแท็บ
 Charge cycles	รอบการชาร์จ
 Charge Hop	Charge Hop
+Charge only	ชาร์จเท่านั้น
 Charger	เครื่องชาร์จ
 Charging	กำลังชาร์จ
 Charging · about %s to full	กำลังชาร์จ · อีกประมาณ %s จะเต็ม
@@ -176,6 +177,7 @@ Controller daemon	เดมอนตัวควบคุม
 Controls	ปุ่มควบคุม
 Copy each game into the folder for its system on the SD card.	คัดลอกทุกเกมลงในโฟลเดอร์ของระบบบนการ์ด SD.
 Copy these files into %s on the card:	คัดลอกไฟล์เหล่านี้ไปยัง %s บนการ์ด:
+Copy your files to it, then eject it on the computer when you are done.	คัดลอกไฟล์ของคุณลงไป แล้วถอดออกจากคอมพิวเตอร์เมื่อเสร็จ
 Cores	คอร์
 Could not clear everything: %s freed	ล้างไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
 Could not create the bug report	สร้างรายงานข้อบกพร่องไม่ได้
@@ -256,6 +258,7 @@ DONE	เสร็จ
 Done	เสร็จแล้ว
 Downloads	ดาวน์โหลด
 Drop	ร่วง
+Eject X7DATA on the computer first, or files being copied may be damaged.	ถอด X7DATA ออกจากคอมพิวเตอร์ก่อน มิฉะนั้นไฟล์ที่กำลังคัดลอกอาจเสียหาย
 Empty	ว่างเปล่า
 Emulator: %s	อีมูเลเตอร์: %s
 Emulator: < %s >	อีมูเลเตอร์: < %s >
@@ -459,6 +462,7 @@ Play a random game from your library	เล่นเกมสุ่มจาก�
 Play time	เวลาเล่น
 Play time is over for today	หมดเวลาเล่นสำหรับวันนี้แล้ว
 Players	จำนวนผู้เล่น
+Please wait...	โปรดรอ...
 Plugged in	เสียบปลั๊กอยู่
 PM	PM
 Pop	ป๊อป
@@ -601,6 +605,8 @@ Step 1 of 2	ขั้นตอนที่ 1 จาก 2
 Step 2 of 2	ขั้นตอนที่ 2 จาก 2
 Still no games on the card	ยังไม่มีเกมบนการ์ดอยู่ดี
 Stop	หยุด
+STOP	หยุด
+Stop Transfer files?	หยุดถ่ายโอนไฟล์?
 Storage	ที่เก็บข้อมูล
 Switch	สวิตช์
 Switch off after standby	ปิดเครื่องหลังสแตนด์บาย
@@ -617,6 +623,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	แอปข�
 The app stopped with error %d. Log: /share/system/logs/last-game.log	แอปหยุดทำงานด้วยข้อผิดพลาด %d. บันทึกเหตุการณ์: /share/system/logs/last-game.log
 The card could not be read.	อ่านการ์ดไม่ได้.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	สีที่เลือกไว้สำหรับแต่ละเกมจะถูกลืม เกมเหล่านั้นจะแสดงสีตามการตั้งค่าสีตลับเกม.
+The computer still has X7DATA. Eject it there first.	คอมพิวเตอร์ยังมี X7DATA อยู่ ถอดออกจากที่นั่นก่อน
 The data partition (X7DATA) is not ready.	พาร์ติชันข้อมูล (X7DATA) ยังไม่พร้อม.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	อีมูเลเตอร์ขัดข้อง (สัญญาณ %d). บันทึกเหตุการณ์: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	อีมูเลเตอร์หยุดทำงานด้วยข้อผิดพลาด %d. บันทึกเหตุการณ์: /share/system/logs/last-game.log
@@ -652,6 +659,10 @@ To leave child mode, press SELECT on the Games page and enter your PIN.	หา�
 TOGGLE	สลับ
 Too many games to list in %s	มีเกมมากเกินไปที่จะแสดงใน %s
 Too short (at least %d)	สั้นเกินไป (อย่างน้อย %d)
+Transfer files	ถ่ายโอนไฟล์
+Transfer files could not be stopped	หยุดถ่ายโอนไฟล์ไม่ได้
+Transfer files could not start	เริ่มถ่ายโอนไฟล์ไม่ได้
+Transfer files will be turned off if you open a game or an app.	การถ่ายโอนไฟล์จะถูกปิดหากคุณเปิดเกมหรือแอป
 Transparent black	ดำโปร่งใส
 Transparent blue	น้ำเงินโปร่งใส
 Transparent green	เขียวโปร่งใส
@@ -674,7 +685,9 @@ unknown	ไม่ทราบ
 Unplugged	ถอดปลั๊ก
 Up time	เวลาเปิดเครื่อง
 USB debug shell	เชลล์ดีบัก USB
+USB debugging	ดีบัก USB
 Use standby	ใช้โหมดสแตนด์บาย
+Use USB to	ใช้ USB เพื่อ
 Video	วิดีโอ
 VIEW	ดู
 View power management	ดูการจัดการพลังงาน
@@ -689,8 +702,11 @@ X7 Game version	เวอร์ชัน X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	ไฟล์ของ X7 Game เอง: การตั้งค่า การกำหนดค่าของอีมูเลเตอร์ บันทึกเหตุการณ์และแคชใน X7DATA/system และพื้นที่ที่ระบบไฟล์ของการ์ดสงวนไว้ หากต้องการเพิ่มพื้นที่ ให้ใช้ ล้างแคช ในตัวเลือกของหน้าที่เก็บข้อมูล (X).
 X7DATA (SD card)	X7DATA (การ์ด SD)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (เกมและเซฟของคุณ) ไม่ได้ปิดอย่างถูกต้องในครั้งก่อน เช่น เพราะแบตเตอรี่หมดหรือเครื่องค้าง อาจเสียหายและทำให้เกมเซฟไม่ได้.
+X7DATA could not be mounted again	เชื่อมต่อ X7DATA อีกครั้งไม่ได้
 X7DATA free	X7DATA ว่าง
 X7DATA is almost full: games may not save.	X7DATA ใกล้เต็ม: เกมอาจเซฟไม่ได้.
+X7DATA is in use: Transfer files could not start	X7DATA กำลังถูกใช้งาน: เริ่มถ่ายโอนไฟล์ไม่ได้
+X7DATA is on the computer as a USB drive.	X7DATA อยู่ในคอมพิวเตอร์เป็นไดรฟ์ USB
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA เป็นแบบอ่านอย่างเดียว: เกมจะเซฟไม่ได้ ตรวจสอบการ์ดบน PC.
 X7DATA still has problems: check the card on a PC.	X7DATA ยังมีปัญหาอยู่: ตรวจสอบการ์ดบน PC.
 X7DATA total	X7DATA รวม

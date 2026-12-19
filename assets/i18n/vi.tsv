@@ -138,6 +138,7 @@ Change PIN	Đổi PIN
 Change tab	Đổi thẻ
 Charge cycles	Chu kỳ sạc
 Charge Hop	Charge Hop
+Charge only	Chỉ sạc
 Charger	Bộ sạc
 Charging	Đang sạc
 Charging · about %s to full	Đang sạc · khoảng %s nữa đầy
@@ -176,6 +177,7 @@ Controller daemon	Trình nền điều khiển
 Controls	Điều khiển
 Copy each game into the folder for its system on the SD card.	Chép từng trò chơi vào thư mục của hệ máy tương ứng trên thẻ SD.
 Copy these files into %s on the card:	Chép các tệp này vào %s trên thẻ:
+Copy your files to it, then eject it on the computer when you are done.	Sao chép tệp của bạn vào đó, rồi tháo nó trên máy tính khi xong.
 Cores	Lõi
 Could not clear everything: %s freed	Không thể xóa hết mọi thứ: đã giải phóng %s
 Could not create the bug report	Không thể tạo báo cáo lỗi
@@ -256,6 +258,7 @@ DONE	XONG
 Done	Xong
 Downloads	Tải xuống
 Drop	Thả
+Eject X7DATA on the computer first, or files being copied may be damaged.	Hãy tháo X7DATA trên máy tính trước, nếu không các tệp đang sao chép có thể bị hỏng.
 Empty	Trống
 Emulator: %s	Trình giả lập: %s
 Emulator: < %s >	Trình giả lập: < %s >
@@ -459,6 +462,7 @@ Play a random game from your library	Chơi ngẫu nhiên một trò chơi trong 
 Play time	Thời gian chơi
 Play time is over for today	Hết thời gian chơi hôm nay
 Players	Người chơi
+Please wait...	Vui lòng đợi...
 Plugged in	Đã cắm sạc
 PM	CH
 Pop	Bóp
@@ -601,6 +605,8 @@ Step 1 of 2	Bước 1/2
 Step 2 of 2	Bước 2/2
 Still no games on the card	Vẫn không có trò chơi trên thẻ
 Stop	Dừng
+STOP	DỪNG
+Stop Transfer files?	Dừng truyền tệp?
 Storage	Bộ nhớ
 Switch	Chuyển
 Switch off after standby	Tắt máy sau chế độ chờ
@@ -617,6 +623,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	Ứng dụng 
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Ứng dụng dừng với lỗi %d. Nhật ký: /share/system/logs/last-game.log
 The card could not be read.	Không thể đọc thẻ.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Màu đã chọn cho từng trò chơi sẽ bị quên: các trò chơi đó sẽ hiển thị theo cài đặt Màu băng.
+The computer still has X7DATA. Eject it there first.	Máy tính vẫn đang giữ X7DATA. Hãy tháo nó ở đó trước.
 The data partition (X7DATA) is not ready.	Phân vùng dữ liệu (X7DATA) chưa sẵn sàng.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Trình giả lập bị lỗi (tín hiệu %d). Nhật ký: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Trình giả lập dừng với lỗi %d. Nhật ký: /share/system/logs/last-game.log
@@ -652,6 +659,10 @@ To leave child mode, press SELECT on the Games page and enter your PIN.	Để th
 TOGGLE	BẬT/TẮT
 Too many games to list in %s	Quá nhiều trò chơi để liệt kê trong %s
 Too short (at least %d)	Quá ngắn (ít nhất %d)
+Transfer files	Truyền tệp
+Transfer files could not be stopped	Không thể dừng truyền tệp
+Transfer files could not start	Không thể bắt đầu truyền tệp
+Transfer files will be turned off if you open a game or an app.	Truyền tệp sẽ tắt nếu bạn mở trò chơi hoặc ứng dụng.
 Transparent black	Đen trong suốt
 Transparent blue	Xanh dương trong suốt
 Transparent green	Xanh lá trong suốt
@@ -674,7 +685,9 @@ unknown	không rõ
 Unplugged	Đã rút sạc
 Up time	Thời gian hoạt động
 USB debug shell	Shell gỡ lỗi USB
+USB debugging	Gỡ lỗi USB
 Use standby	Dùng chế độ chờ
+Use USB to	Dùng USB để
 Video	Video
 VIEW	XEM
 View power management	Xem quản lý nguồn
@@ -689,8 +702,11 @@ X7 Game version	Phiên bản X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Các tệp riêng của X7 Game: cài đặt, cấu hình trình giả lập, nhật ký và bộ nhớ đệm trong X7DATA/system, cùng dung lượng mà hệ thống tệp của thẻ giữ lại cho chính nó. Để giải phóng dung lượng ở đây, dùng Xóa bộ nhớ đệm trong tùy chọn (X) của trang Bộ nhớ.
 X7DATA (SD card)	X7DATA (thẻ SD)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (trò chơi và bản lưu của bạn) đã không được đóng đúng cách lần trước, ví dụ do hết pin hoặc máy bị treo. Phân vùng này có thể bị hỏng, và khi đó trò chơi có thể không lưu được.
+X7DATA could not be mounted again	Không thể gắn lại X7DATA
 X7DATA free	X7DATA còn trống
 X7DATA is almost full: games may not save.	X7DATA gần đầy: trò chơi có thể không lưu được.
+X7DATA is in use: Transfer files could not start	X7DATA đang được dùng: không thể bắt đầu truyền tệp
+X7DATA is on the computer as a USB drive.	X7DATA trên máy tính như ổ USB.
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA ở chế độ chỉ đọc: trò chơi sẽ không lưu được. Hãy kiểm tra thẻ trên máy tính.
 X7DATA still has problems: check the card on a PC.	X7DATA vẫn có vấn đề: hãy kiểm tra thẻ trên máy tính.
 X7DATA total	Tổng dung lượng X7DATA

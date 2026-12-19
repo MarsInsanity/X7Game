@@ -1000,6 +1000,9 @@ static int script_key(const char *t)
  *   Wconsume                               deletes a waiting request
  *   Woverlay=seq=3;kind=volume;percent=40  writes /run/x7-overlay.state
  *   Wbattery=percent=63;charging=0         writes /run/x7-battery.state
+ *   Wudc=configured                        writes the OTG cable's state
+ *   Wxfer=ejected                          writes what the stand-in
+ *                                          x7-usb-transfer says is "status"
  * all in the fake root. */
 static void script_world(const char *tok)
 {
@@ -1009,6 +1012,8 @@ static void script_world(const char *tok)
 		{ "state=", "/run/x7-display.state" },
 		{ "overlay=", "/run/x7-overlay.state" },
 		{ "battery=", "/run/x7-battery.state" },
+		{ "udc=", "/sys/class/udc/fake.usb/state" },
+		{ "xfer=", "/run/x7-fake-usbxfer.status" },
 	};
 	char path[600], tmp[620], text[256];
 	FILE *f;

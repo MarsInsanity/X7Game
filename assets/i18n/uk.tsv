@@ -138,6 +138,7 @@ Change PIN	Змінити PIN
 Change tab	Зміна вкладки
 Charge cycles	Цикли заряду
 Charge Hop	Charge Hop
+Charge only	Лише заряджання
 Charger	Зарядний пристрій
 Charging	Заряджається
 Charging · about %s to full	Заряджається · приблизно %s до повного
@@ -176,6 +177,7 @@ Controller daemon	Служба контролера
 Controls	Керування
 Copy each game into the folder for its system on the SD card.	Скопіюйте кожну гру в теку її системи на SD-картці.
 Copy these files into %s on the card:	Скопіюйте ці файли в %s на картці:
+Copy your files to it, then eject it on the computer when you are done.	Скопіюйте файли на нього, а коли закінчите, вилучіть його на комп'ютері.
 Cores	Ядра
 Could not clear everything: %s freed	Не вдалося очистити все: звільнено %s
 Could not create the bug report	Не вдалося створити звіт про помилку
@@ -256,6 +258,7 @@ DONE	ГОТОВО
 Done	Готово
 Downloads	Завантаження
 Drop	Падіння
+Eject X7DATA on the computer first, or files being copied may be damaged.	Спочатку вилучіть X7DATA на комп'ютері, інакше файли, що копіюються, можуть пошкодитися.
 Empty	Порожньо
 Emulator: %s	Емулятор: %s
 Emulator: < %s >	Емулятор: < %s >
@@ -459,6 +462,7 @@ Play a random game from your library	Зіграти випадкову гру з
 Play time	Ігровий час
 Play time is over for today	Ігровий час на сьогодні скінчився
 Players	Гравці
+Please wait...	Зачекайте...
 Plugged in	Підключено
 PM	PM
 Pop	Поп
@@ -601,6 +605,8 @@ Step 1 of 2	Крок 1 із 2
 Step 2 of 2	Крок 2 із 2
 Still no games on the card	На картці досі немає ігор
 Stop	Стоп
+STOP	СТОП
+Stop Transfer files?	Зупинити передачу файлів?
 Storage	Сховище
 Switch	Перемикач
 Switch off after standby	Вимикати після очікування
@@ -617,6 +623,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	Програ�
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Програма зупинилася з помилкою %d. Журнал: /share/system/logs/last-game.log
 The card could not be read.	Не вдалося прочитати картку.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Кольори, обрані для окремих ігор, буде забуто: ці ігри показуватимуть те, що дає їм налаштування "Кольори картриджа".
+The computer still has X7DATA. Eject it there first.	На комп'ютері ще є X7DATA. Спочатку вилучіть його там.
 The data partition (X7DATA) is not ready.	Розділ даних (X7DATA) не готовий.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Емулятор аварійно завершився (сигнал %d). Журнал: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Емулятор зупинився з помилкою %d. Журнал: /share/system/logs/last-game.log
@@ -652,6 +659,10 @@ To leave child mode, press SELECT on the Games page and enter your PIN.	Щоб �
 TOGGLE	ПЕРЕКЛЮЧИТИ
 Too many games to list in %s	Забагато ігор, щоб перелічити в %s
 Too short (at least %d)	Занадто коротко (щонайменше %d)
+Transfer files	Передача файлів
+Transfer files could not be stopped	Не вдалося зупинити передачу файлів
+Transfer files could not start	Не вдалося запустити передачу файлів
+Transfer files will be turned off if you open a game or an app.	Передачу файлів буде вимкнено, якщо ви відкриєте гру або програму.
 Transparent black	Прозорий чорний
 Transparent blue	Прозорий синій
 Transparent green	Прозорий зелений
@@ -674,7 +685,9 @@ unknown	невідомо
 Unplugged	Від'єднано
 Up time	Час роботи
 USB debug shell	Налагоджувальна оболонка USB
+USB debugging	Налагодження USB
 Use standby	Використовувати очікування
+Use USB to	Використання USB
 Video	Відео
 VIEW	ВИД
 View power management	Керування живленням
@@ -689,8 +702,11 @@ X7 Game version	Версія X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Власні файли X7 Game: налаштування, конфігурації емуляторів, журнали та кеші в X7DATA/system, а також місце, яке файлова система картки лиша собі. Щоб звільнити тут місце, використайте "Очистити кеш" в опціях сторінки "Сховище" (X).
 X7DATA (SD card)	X7DATA (SD-картка)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (ваші ігри та збереження) минулого разу не було закрито коректно - наприклад, сів акумулятор або консоль зависла. Він може бути пошкоджений, і тоді ігри можуть не зберігатися.
+X7DATA could not be mounted again	Не вдалося знову підключити X7DATA
 X7DATA free	X7DATA вільно
 X7DATA is almost full: games may not save.	X7DATA майже заповнений: ігри можуть не зберігатися.
+X7DATA is in use: Transfer files could not start	X7DATA використовується: не вдалося запустити передачу файлів
+X7DATA is on the computer as a USB drive.	X7DATA на комп'ютері як USB-диск.
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA лише для читання: ігри не зберігатимуться. Перевірте картку на ПК.
 X7DATA still has problems: check the card on a PC.	У X7DATA досі є проблеми: перевірте картку на ПК.
 X7DATA total	X7DATA всього

@@ -136,6 +136,7 @@ Change PIN	更改 PIN
 Change tab	切换标签
 Charge cycles	充电循环次数
 Charge Hop	Charge Hop
+Charge only	仅充电
 Charger	充电器
 Charging	正在充电
 Charging · about %s to full	正在充电 · 约 %s 充满
@@ -173,6 +174,7 @@ Controller daemon	手柄守护进程
 Controls	操作
 Copy each game into the folder for its system on the SD card.	将每个游戏复制到 SD 卡上对应系统的文件夹中。
 Copy these files into %s on the card:	请将以下文件复制到卡上的 %s：
+Copy your files to it, then eject it on the computer when you are done.	将文件复制到其中，完成后在电脑上弹出它。
 Cores	核心数
 Could not clear everything: %s freed	未能全部清除，已释放 %s
 Could not create the bug report	无法创建错误报告
@@ -251,6 +253,7 @@ DONE	完成
 Done	完成
 Downloads	下载
 Drop	坠落
+Eject X7DATA on the computer first, or files being copied may be damaged.	请先在电脑上弹出 X7DATA，否则正在复制的文件可能损坏。
 Empty	空
 Emulator: %s	模拟器：%s
 Emulator: < %s >	模拟器：< %s >
@@ -447,6 +450,7 @@ PLAY	开始游戏
 Play a random game from your library	从你的游戏库中随机玩一个游戏
 Play time	游戏时间
 Players	玩家数
+Please wait...	请稍候...
 Plugged in	已连接
 PM	下午
 Pop	啵
@@ -587,6 +591,8 @@ Step 1 of 2	第 1 步，共 2 步
 Step 2 of 2	第 2 步，共 2 步
 Still no games on the card	存储卡上仍然没有游戏
 Stop	止挡
+STOP	停止
+Stop Transfer files?	停止传输文件？
 Storage	存储
 Switch	开关
 Switch off after standby	待机后关机
@@ -603,6 +609,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	应用崩溃�
 The app stopped with error %d. Log: /share/system/logs/last-game.log	应用因错误 %d 而停止。日志：/share/system/logs/last-game.log
 The card could not be read.	无法读取存储卡。
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	为单个游戏选择的颜色将被清除：这些游戏将显示“卡带颜色”设置给出的颜色。
+The computer still has X7DATA. Eject it there first.	电脑仍占用 X7DATA。请先在那里弹出它。
 The data partition (X7DATA) is not ready.	数据分区（X7DATA）尚未就绪。
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	模拟器崩溃（信号 %d）。日志：/share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	模拟器因错误 %d 停止。日志：/share/system/logs/last-game.log
@@ -634,6 +641,10 @@ Time's up	时间到
 To leave child mode, press SELECT on the Games page and enter your PIN.	要退出儿童模式，请在游戏页面按 SELECT 并输入 PIN。
 TOGGLE	切换
 Too short (at least %d)	太少了（最少 %d 个）
+Transfer files	传输文件
+Transfer files could not be stopped	无法停止传输文件
+Transfer files could not start	无法开始传输文件
+Transfer files will be turned off if you open a game or an app.	打开游戏或应用将关闭文件传输。
 Transparent black	透明黑
 Transparent blue	透明蓝
 Transparent green	透明绿
@@ -654,7 +665,9 @@ unknown	未知
 Unplugged	已断开
 Up time	运行时间
 USB debug shell	USB 调试 Shell
+USB debugging	USB 调试
 Use standby	使用待机
+Use USB to	USB 用途
 Video	视频
 VIEW	视图
 View power management	查看电源管理
@@ -669,8 +682,11 @@ X7 Game version	X7 Game 版本
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	X7 Game 自身的文件：X7DATA/system 中的设置、模拟器配置、日志和缓存，以及存储卡文件系统为自身保留的空间。要在这里释放空间，请在存储页面的选项（X）中使用“清除缓存”。
 X7DATA (SD card)	X7DATA (SD 卡)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA（你的游戏和存档）上次没有正常关闭，例如电池耗尽或主机死机。它可能已损坏，游戏可能会无法保存。
+X7DATA could not be mounted again	无法重新挂载 X7DATA
 X7DATA free	X7DATA 可用
 X7DATA is almost full: games may not save.	X7DATA 几乎已满：游戏可能无法保存。
+X7DATA is in use: Transfer files could not start	X7DATA 正在使用中：无法开始传输文件
+X7DATA is on the computer as a USB drive.	X7DATA 已作为 USB 驱动器连接到电脑。
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA 为只读：游戏将无法保存。请在电脑上检查存储卡。
 X7DATA still has problems: check the card on a PC.	X7DATA 仍有问题：请在电脑上检查存储卡。
 X7DATA total	X7DATA 总计

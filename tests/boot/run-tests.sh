@@ -1726,6 +1726,262 @@ usbnet_run() {	# usbnet_run [args]: the gadget script, as init runs it
 	env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-gadget" "$@" > "$T/gadget.out" 2>&1
 }
 
+# XFER: "Transfer files" (x7-usb-transfer and x7-usb-gadget's USB drive).
+# The one rule: X7DATA is never mounted here while the PC has it, and the
+# PC gets it only once it is unmounted here.
+xfer() {	# xfer <args>: x7-usb-transfer as the frontend runs it; $? its exit
+	env -i PATH="$T/stub:$T/real" $SHC "$T/sbin/x7-usb-transfer" "$@" > "$T/xfer.out" 2>&1
+}
+
+t_usbxfer() {
+	new_env usbxfer
+	local G=$T/cfg/usb_gadget/x7game2 MS rc
+	MS=$G/functions/mass_storage.usb0
+	mkdir -p "$T/cfg/usb_gadget" "$T/udc/ci_hdrc.0"
+	echo "$T/cfg" >> "$T/mounted"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	: > "$T/dev/mmcblk0p4"
+	echo "$T/share" >> "$T/mounted"
+	echo on > "$T/devopts.value"
+	printf '#!/bin/sh\ncat %s/devopts.value\n' "$T" > "$T/stub/devopts"
+	chmod +x "$T/stub/devopts"
+	stub ifconfig 'echo "ifconfig $*" >> "$EV"'
+	stub childmode 'test -e "$T/child"'
+	stub usbshell 'echo "usb-shell $*" >> "$EV"'
+	rm -f "$T/stub/sleep"
+	# X7DATA as the probe sees it (fs, dirty: files the test sets)
+	rm -f "$T/sbin/x7-datapart"
+	cat > "$T/sbin/x7-datapart" <<EOF
+#!/bin/sh
+echo "datapart \$*" >> "$EV"
+echo fs=\$(cat "$T/fs" 2>/dev/null || echo exfat)
+echo dirty=\$(cat "$T/dirty" 2>/dev/null || echo 0)
+EOF
+	chmod +x "$T/sbin/x7-datapart"
+	usbnet_gadget
+	perl -pi -e 'BEGIN { $T = $ENV{T} }
+		s{^STORAGE=.*}{STORAGE=$T/run/x7-usb-storage};
+		s{test -b }{test -f };' "$T/x7-usb-gadget"
+	usbnet_run
+	# the gadget where x7-usb-transfer calls it, under the shell being tested
+	printf '#!/bin/sh\nexec %s %s "$@"\n' "$SHC" "$T/x7-usb-gadget" > "$T/sbin/x7-usb-gadget"
+	chmod +x "$T/sbin/x7-usb-gadget"
+	export T EV SH="$SHC"
+	prep "$OVL/usr/sbin/x7-usb-transfer" "$T/xfer.tmp"
+	perl -pe 'BEGIN { $T = $ENV{T} }
+		s{^CHILDMODE=.*}{CHILDMODE=$T/stub/childmode};
+		s{^USBSHELL=.*}{USBSHELL=$T/stub/usbshell};
+		s{^PROCS=.*}{PROCS=$T/proc};' "$T/xfer.tmp" > "$T/sbin/x7-usb-transfer"
+	# the partition's device number, and a process whose mounts lack it
+	mkdir -p "$T/sys/class/block/mmcblk0p4" "$T/proc/1"
+	echo 179:4 > "$T/sys/class/block/mmcblk0p4/dev"
+	echo "20 1 179:2 / / ro - squashfs /dev/root ro" > "$T/proc/1/mountinfo"
+	check "XFER-0 at boot: the serial gadget (and the network: the shell is on)" \
+		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
+
+	# Transfer files: unmounted first, then the drive, alone
+	: > "$EV"
+	xfer start
+	rc=$?
+	check "XFER-1 start: exit 0" [ "$rc" = 0 ]
+	check "XFER-1 X7DATA unmounted here before the PC gets it" \
+		eval '! grep -qx "$T/share" "$T/mounted" && grep -q "umount $T/share" "$EV"'
+	check "XFER-1 the drive is X7DATA's partition, removable, read-write" \
+		eval '[ "$(cat "$MS/lun.0/file")" = "$T/dev/mmcblk0p4" ] && [ "$(cat "$MS/lun.0/removable")" = 1 ] &&
+		[ "$(cat "$MS/lun.0/ro")" = 0 ]'
+	check "XFER-1 the drive alone: no serial, no network linked" \
+		eval '[ -e "$G/configs/c.1/mass_storage.usb0" ] && [ ! -e "$G/configs/c.1/acm.usb0" ] &&
+		[ ! -e "$G/configs/c.1/ncm.usb0" ]'
+	check "XFER-1 a USB drive's ids (0525:a4a5, class 00), plugged in" \
+		eval '[ "$(cat "$G/idVendor")" = 0x0525 ] && [ "$(cat "$G/idProduct")" = 0xa4a5 ] &&
+		[ "$(cat "$G/bDeviceClass")" = 0x00 ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	xfer status
+	check "XFER-1 status: on" grep -qx on "$T/xfer.out"
+
+	# nothing else may take it back meanwhile
+	usbnet_run net-sync
+	check "XFER-2 the shell's net-sync changes nothing while the PC has it" \
+		eval '[ -e "$G/configs/c.1/mass_storage.usb0" ] && [ ! -e "$G/configs/c.1/acm.usb0" ]'
+	run "$T/initd/S05x7data" mount
+	check "XFER-3 S05x7data mount refuses while the PC has it" \
+		eval '! grep -qx "$T/share" "$T/mounted"'
+	: > "$EV"
+	run "$T/sbin/x7-datarepair"
+	check "XFER-4 x7-datarepair refuses (exit 3), no check run" \
+		eval '[ "$lrc" = 3 ] && ! grep -q fsck "$EV"'
+
+	# the PC ejects it: status says so, stop gives it back
+	echo "" > "$MS/lun.0/file"
+	xfer status
+	check "XFER-5 the PC's Eject: status ejected" grep -qx ejected "$T/xfer.out"
+	xfer stop
+	rc=$?
+	check "XFER-6 stop: exit 0, X7DATA mounted here again" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted"'
+	check "XFER-6 the drive gone, the serial gadget (and the network) back, plugged in" \
+		eval '[ ! -e "$G/configs/c.1/mass_storage.usb0" ] && [ ! -d "$MS" ] && [ -e "$G/configs/c.1/acm.usb0" ] &&
+		[ -e "$G/configs/c.1/ncm.usb0" ] && [ "$(cat "$G/idVendor")" = 0x1d6b ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	xfer status
+	check "XFER-6 status off, no guard, no repair asked" \
+		eval 'grep -qx off "$T/xfer.out" && [ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-data.dirty" ]'
+
+	# pulled out without Eject: the PC left it dirty, the repair is offered
+	xfer start
+	echo 1 > "$T/dirty"
+	xfer stop
+	rc=$?
+	check "XFER-7 not closed cleanly by the PC: exit 1, mounted, the repair offered" \
+		eval '[ "$rc" = 1 ] && grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty"'
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+
+	# refusals change nothing
+	touch "$T/busy.share"
+	xfer start
+	rc=$?
+	check "XFER-8 X7DATA in use here: exit 2, still mounted, the serial gadget, no guard" \
+		eval '[ "$rc" = 2 ] && grep -qx "$T/share" "$T/mounted" && [ -e "$G/configs/c.1/acm.usb0" ] &&
+		[ ! -e "$G/configs/c.1/mass_storage.usb0" ] && [ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/busy.share"
+	touch "$T/child"
+	: > "$EV"
+	xfer start
+	rc=$?
+	check "XFER-9 child mode: exit 3, nothing unmounted" \
+		eval '[ "$rc" = 3 ] && grep -qx "$T/share" "$T/mounted" && ! grep -q umount "$EV"'
+	rm -f "$T/child"
+	echo none > "$T/fs"
+	xfer start
+	rc=$?
+	check "XFER-9 no exFAT/FAT32 X7DATA: exit 4, nothing unmounted" \
+		eval '[ "$rc" = 4 ] && grep -qx "$T/share" "$T/mounted"'
+	rm -f "$T/fs"
+	# a controller that will not take the drive: X7DATA mounted again
+	: > "$MS"
+	xfer start
+	rc=$?
+	check "XFER-10 the drive refused: exit 5, X7DATA mounted again, the serial gadget back" \
+		eval '[ "$rc" = 5 ] && grep -qx "$T/share" "$T/mounted" && [ -e "$G/configs/c.1/acm.usb0" ] &&
+		grep -qx ci_hdrc.0 "$G/UDC" && [ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-usb-storage" ]'
+	rm -f "$MS"
+	# a stop cut short (the frontend died between): still ours to finish
+	touch "$T/run/x7-usb-transfer"
+	xfer status
+	check "XFER-11 a guard with the drive back: status ejected (stop finishes it)" \
+		grep -qx ejected "$T/xfer.out"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	xfer stop
+	check "XFER-11 ...and stop mounts it" eval 'grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-usb-transfer" ]'
+
+	# Charge only: the shell off for this cable, the switch kept
+	echo "usb_shell=on" > "$T/boot/x7game/devopts"
+	: > "$EV"
+	xfer charge
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 charge: x7-devopts says off, the shell is told at once" \
+		eval 'grep -qx off "$T/out" && grep -q "usb-shell apply" "$EV" && grep -qx usb_shell=on "$T/boot/x7game/devopts"'
+	: > "$EV"
+	xfer unplugged
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 the cable out: on again, the shell told" \
+		eval 'grep -qx on "$T/out" && grep -q "usb-shell apply" "$EV" && [ ! -e "$T/run/x7-usb-charge" ]'
+	: > "$EV"
+	xfer debug
+	check "XFER-12 debug with no charge set: nothing to tell" eval '! grep -q usb-shell "$EV"'
+	# a cable pulled where the frontend did not see it (in a game): the
+	# shell's next look at x7-devopts ends Charge only
+	xfer charge
+	mkdir -p "$T/sys/class/udc/ci_hdrc.0"
+	echo configured > "$T/sys/class/udc/ci_hdrc.0/state"
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 Charge only holds while the cable is in" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ]'
+	echo "not attached" > "$T/sys/class/udc/ci_hdrc.0/state"
+	mkdir -p "$T/sys/kernel/config/usb_gadget/x7game2"
+	: > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 \"not attached\" while the gadget is unplugged (its own re-plug): Charge only holds" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ]'
+	echo ci_hdrc.0 > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 ...and ends when x7-devopts finds the cable out" \
+		eval 'grep -qx on "$T/out" && [ ! -e "$T/run/x7-usb-charge" ]'
+	: > "$EV"
+	xfer stop
+	rc=$?
+	check "XFER-12 stop with nothing to take back: exit 0, nothing probed or mounted" \
+		eval '[ "$rc" = 0 ] && ! grep -qE "datapart|mount " "$EV"'
+
+	# one start or stop at a time: another one at work says busy
+	setsid sh -c 'sleep 30; :' x7-usb-transfer < /dev/null > /dev/null 2>&1 &
+	local holder=$!
+	mkdir "$T/run/x7-usb-transfer.lock"
+	echo "$holder" > "$T/run/x7-usb-transfer.lock/pid"
+	xfer status
+	check "XFER-13 a start or stop at work: status busy" grep -qx busy "$T/xfer.out"
+	: > "$EV"
+	xfer stop
+	rc=$?
+	check "XFER-13 ...a second stop waits its turn and gives up (exit 7), nothing touched" \
+		eval '[ "$rc" = 7 ] && ! grep -qE "umount|mount " "$EV"'
+	xfer start
+	rc=$?
+	check "XFER-13 ...so does a start (exit 7), X7DATA still mounted" \
+		eval '[ "$rc" = 7 ] && grep -qx "$T/share" "$T/mounted"'
+	kill "$holder" 2> /dev/null
+	wait "$holder" 2> /dev/null
+	xfer status
+	check "XFER-13 its owner gone: not busy (the lock is taken over)" grep -qx off "$T/xfer.out"
+	rm -rf "$T/run/x7-usb-transfer.lock"
+
+	# still mounted in another mount namespace (an app's sandbox): refused
+	mkdir -p "$T/proc/42"
+	echo "36 35 179:4 / /share rw,noatime - exfat /dev/mmcblk0p4 rw" > "$T/proc/42/mountinfo"
+	xfer start
+	rc=$?
+	check "XFER-14 X7DATA mounted in another namespace: exit 2, mounted here again, no drive" \
+		eval '[ "$rc" = 2 ] && grep -qx "$T/share" "$T/mounted" && [ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -rf "$T/proc/42"
+	rm -f "$T/sys/class/block/mmcblk0p4/dev"
+	xfer start
+	rc=$?
+	check "XFER-14 no device number to look for: refused (fail closed)" \
+		eval '[ "$rc" = 2 ] && grep -qx "$T/share" "$T/mounted"'
+	echo 179:4 > "$T/sys/class/block/mmcblk0p4/dev"
+
+	# a drive the gadget can neither plug in nor take back: X7DATA stays
+	# the PC's (never mounted here), and status sends the frontend to stop
+	mkdir -p "$MS/lun.0"
+	chmod a-w "$G/functions"
+	rm -rf "$T/udc/ci_hdrc.0"
+	xfer start
+	rc=$?
+	xfer status
+	check "XFER-15 refused and not taken back: exit 5, the guard kept, not mounted, status ejected" \
+		eval '[ "$rc" = 5 ] && [ -e "$T/run/x7-usb-transfer" ] && ! grep -qx "$T/share" "$T/mounted" &&
+		grep -qx ejected "$T/xfer.out"'
+	xfer start
+	rc=$?
+	check "XFER-15 ...a start then finishes nothing of its own (exit 6)" [ "$rc" = 6 ]
+	chmod u+w "$G/functions"
+	mkdir -p "$T/udc/ci_hdrc.0"
+	xfer stop
+	rc=$?
+	check "XFER-15 ...and stop takes it back and mounts it" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" && [ ! -d "$MS" ] && [ -e "$G/configs/c.1/acm.usb0" ]'
+
+	# power-off with the drive on the PC: S20x7usb gives it back first
+	xfer start
+	prep "$OVL/etc/init.d/S20x7usb" "$T/initd/S20x7usb"
+	run "$T/initd/S20x7usb" stop
+	check "XFER-16 power-off: the drive taken back, the serial gadget, X7DATA left unmounted" \
+		eval '[ ! -e "$G/configs/c.1/mass_storage.usb0" ] && [ -e "$G/configs/c.1/acm.usb0" ] &&
+		! grep -qx "$T/share" "$T/mounted"'
+	xfer stop
+}
+
 # DEF: the USB debug shell is OFF by default. A missing devopts file, line
 # or value means off everywhere it is read (x7-devopts, x7-usb-shell,
 # x7-usb-gadget). A card image carries x7game/usb-shell-default; a console
@@ -3475,6 +3731,7 @@ for SHN in $SHELLS; do
 	t_childguard
 	t_mountopts
 	t_usbnet
+	t_usbxfer
 	t_remote_wake
 	t_paddlog
 	t_bootpage

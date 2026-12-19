@@ -138,6 +138,7 @@ Change PIN	Promijeni PIN
 Change tab	Promijeni list
 Charge cycles	Ciklusi punjenja
 Charge Hop	Punjenje skokom
+Charge only	Samo punjenje
 Charger	Punjač
 Charging	Punjenje
 Charging · about %s to full	Punjenje · još oko %s do punog
@@ -176,6 +177,7 @@ Controller daemon	Servis kontrolora
 Controls	Kontrole
 Copy each game into the folder for its system on the SD card.	Kopiraj svaku igru u fasciklu njenog sistema na SD kartici.
 Copy these files into %s on the card:	Kopiraj ove datoteke u %s na kartici:
+Copy your files to it, then eject it on the computer when you are done.	Kopiraj svoje datoteke na njega, pa ga izbaci na PC-u kad završiš.
 Cores	Jezgra
 Could not clear everything: %s freed	Nije moguće očistiti sve: oslobođeno %s
 Could not create the bug report	Nije moguće napraviti izvještaj o grešci
@@ -256,6 +258,7 @@ DONE	GOTOVO
 Done	Gotovo
 Downloads	Preuzimanja
 Drop	Ispusti
+Eject X7DATA on the computer first, or files being copied may be damaged.	Prvo izbaci X7DATA na PC-u, inače se datoteke koje se kopiraju mogu oštetiti.
 Empty	Prazno
 Emulator: %s	Emulator: %s
 Emulator: < %s >	Emulator: < %s >
@@ -459,6 +462,7 @@ Play a random game from your library	Pokreni nasumičnu igru iz tvoje biblioteke
 Play time	Vrijeme igranja
 Play time is over for today	Vrijeme za igranje je gotovo za danas
 Players	Igrači
+Please wait...	Sačekaj...
 Plugged in	Priključen
 PM	PM
 Pop	Puk
@@ -601,6 +605,8 @@ Step 1 of 2	Korak 1 od 2
 Step 2 of 2	Korak 2 od 2
 Still no games on the card	Još uvijek nema igara na kartici
 Stop	Zaustavi
+STOP	STOP
+Stop Transfer files?	Zaustaviti prenos datoteka?
 Storage	Pohrana
 Switch	Preklop
 Switch off after standby	Isključi se nakon mirovanja
@@ -617,6 +623,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	Aplikacija se
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Aplikacija se zaustavila s greškom %d. Dnevnik: /share/system/logs/last-game.log
 The card could not be read.	Kartica nije mogla biti pročitana.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Boje izabrane za pojedine igre se zaboravljaju: te igre prikazuju ono što im daje postavka Boje kertridža.
+The computer still has X7DATA. Eject it there first.	PC još ima X7DATA. Prvo ga izbaci tamo.
 The data partition (X7DATA) is not ready.	Particija s podacima (X7DATA) nije spremna.
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Emulator se srušio (signal %d). Dnevnik: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Emulator se zaustavio s greškom %d. Dnevnik: /share/system/logs/last-game.log
@@ -652,6 +659,10 @@ To leave child mode, press SELECT on the Games page and enter your PIN.	Za izlaz
 TOGGLE	UKLJUČI/ISKLJUČI
 Too many games to list in %s	Previše igara za prikaz u %s
 Too short (at least %d)	Prekratko (najmanje %d)
+Transfer files	Prenos datoteka
+Transfer files could not be stopped	Prenos datoteka nije mogao biti zaustavljen
+Transfer files could not start	Prenos datoteka nije mogao biti pokrenut
+Transfer files will be turned off if you open a game or an app.	Prenos datoteka će se isključiti ako otvoriš igru ili aplikaciju.
 Transparent black	Prozirna crna
 Transparent blue	Prozirna plava
 Transparent green	Prozirna zelena
@@ -674,7 +685,9 @@ unknown	nepoznato
 Unplugged	Isključen
 Up time	Vrijeme rada
 USB debug shell	USB ljuska za otklanjanje grešaka
+USB debugging	USB otklanjanje grešaka
 Use standby	Koristi mirovanje
+Use USB to	Koristi USB za
 Video	Video
 VIEW	PREGLED
 View power management	Pogledaj upravljanje napajanjem
@@ -689,8 +702,11 @@ X7 Game version	Verzija X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Vlastite datoteke X7 Game: postavke, konfiguracije emulatora, dnevnici i predmemorije u X7DATA/system, te prostor koji datotečni sistem kartice zadržava za sebe. Za oslobađanje prostora ovdje koristi Očisti predmemoriju u opcijama stranice Pohrana (X).
 X7DATA (SD card)	X7DATA (SD kartica)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	X7DATA (tvoje igre i sačuvane igre) nije uredno zatvoren posljednji put, na primjer jer je baterija nestala ili se konzola zaglavila. Možda je oštećen i igre tada možda neće moći da se sačuvaju.
+X7DATA could not be mounted again	X7DATA nije mogao ponovo biti montiran
 X7DATA free	Slobodno na X7DATA
 X7DATA is almost full: games may not save.	X7DATA je skoro puna: igre možda neće moći da se sačuvaju.
+X7DATA is in use: Transfer files could not start	X7DATA je u upotrebi: prenos datoteka nije mogao biti pokrenut
+X7DATA is on the computer as a USB drive.	X7DATA je na PC-u kao USB disk.
 X7DATA is read-only: games will not save. Check the card on a PC.	X7DATA je samo za čitanje: igre neće moći da se sačuvaju. Provjeri karticu na PC-u.
 X7DATA still has problems: check the card on a PC.	X7DATA i dalje ima problema: provjeri karticu na PC-u.
 X7DATA total	Ukupno na X7DATA

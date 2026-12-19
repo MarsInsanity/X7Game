@@ -60,6 +60,7 @@
 #include "sysconf.h"
 #include "theme.h"
 #include "toast.h"
+#include "usbxfer.h"
 #include "views.h"
 
 /* FN held alone this long on Home opens it. Long enough for FN + VOL (the
@@ -344,7 +345,7 @@ static void open_at(const char *folder, const char *entry, int back)
 	/* over Home only: never over the X7DATA repair question (Home's
 	 * state, but the card is not checked yet and the question owns
 	 * every button), the lock or a page */
-	if (state != ST_HOME || repair_open || panel)
+	if (state != ST_HOME || repair_open || panel || usbx_open())
 		return;
 	if (!sysconf_get_bool(SC_GAME_SWITCHER, 1))
 		return;
@@ -1515,10 +1516,23 @@ int switcher_key(int key)
 
 /* ------------------------------------------------------------ the frame */
 
+/* the FN hold's open, and what it says when there is nothing to show: the
+ * hold looks like a button that does nothing otherwise (the feature is
+ * found by a hold in a game first) */
+static void hold_open(void)
+{
+	switcher_open();
+	if (!is_open && sysconf_get_bool(SC_GAME_SWITCHER, 1))
+		set_toast(T("No saved positions yet. Hold FN in a game to save one."));
+}
+
 void switcher_tick(long long now)
 {
 	float dt;
 	int moving = 0;
+	/* the computer has X7DATA: the positions are in it, so the hold is
+	 * a game asked for - the transfer's question comes first */
+	int xfer = usbx_full();
 
 	dt = last_ms > 0 && now > last_ms ?
 	     (float)(now - last_ms) / 1000.0f : 0.0f;
@@ -1530,7 +1544,7 @@ void switcher_tick(long long now)
 		 * never over the X7DATA repair question: Home's state, the
 		 * card not checked, every button the question's) */
 		if (state != ST_HOME || panel || repair_open ||
-		    !input_fn_held() || fn_block) {
+		    (usbx_open() && !xfer) || !input_fn_held() || fn_block) {
 			if (!input_fn_held()) {
 				fn_since = -1;
 				fn_alone = 0;
@@ -1552,12 +1566,10 @@ void switcher_tick(long long now)
 		}
 		if (fn_alone && now - fn_since >= SW_HOLD_MS) {
 			fn_block = 1;
-			switcher_open();
-			/* nothing to show: say so once, or the hold looks
-			 * like a button that does nothing (the feature is
-			 * found by a hold in a game first) */
-			if (!is_open && sysconf_get_bool(SC_GAME_SWITCHER, 1))
-				set_toast(T("No saved positions yet. Hold FN in a game to save one."));
+			if (xfer)
+				usbx_ask_launch(hold_open);
+			else
+				hold_open();
 		}
 		return;
 	}
