@@ -1,39 +1,25 @@
 <p align="center">
   <a href="https://github.com/MarsInsanity/X7Game/releases/latest"><img src="docs/images/x7game-banner.png" alt="X7 Game: intelligent game OS, now for the R36SX V2.6, V2.7 and V3.0. Download"></a>
 </p>
-
-<h1 align="center">X7 Game</h1>
-
+<h3 align="center">A beautiful, intelligent game OS that fully replaces the R36SX's stock OS.</h3>
 <p align="center">
-  X7 Game OS is a custom firmware for the <b>R36SX</b> that replaces the stock hOS
-  firmware with a lightweight but modern <b>Linux 7.2</b> based OS.
+Based on <a href="https://github.com/nzeuslab/nzeus-deck">NZEUS Deck</a> and SiarheiVolkau's <a href="https://github.com/SiarheiVolkau/linux-hichip">port of the Linux 7.2 kernel</a>, X7 Game is a lightweight, modern custom firmware made for retro gaming, with an open-source kernel that makes it extremely tunable and friendly for developers.
 </p>
 
 <p align="center">
-  <a href="https://github.com/MarsInsanity/X7Game/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
-  <a href="#why-x7-game">Why X7 Game</a> &nbsp;·&nbsp;
-  <a href="#install">Install</a> &nbsp;·&nbsp;
-  <a href="#features">Features</a> &nbsp;·&nbsp;
-  <a href="docs/USER-GUIDE.md">User guide</a> &nbsp;·&nbsp;
-  <a href="#support">Support</a> &nbsp;·&nbsp;
-  <a href="#for-developers">For developers</a>
+  <a href="https://github.com/MarsInsanity/X7Game/releases/latest"><img src="https://img.shields.io/github/v/release/MarsInsanity/X7Game?include_prereleases&style=flat-square&label=download&color=5b4fcf" alt="Download release"></a>
+  <a href="docs/USER-GUIDE.md"><img src="https://img.shields.io/badge/user_guide-read-7d72e0?style=flat-square" alt="User guide"></a>
+  <a href="https://youtube.com/shorts/pt9wuKSl7C8"><img src="https://img.shields.io/badge/demo-YouTube-7d72e0?style=flat-square&logo=youtube&logoColor=white" alt="Demo video on YouTube"></a>
+  <a href="https://github.com/X7-Game/x7-scraper/releases"><img src="https://img.shields.io/badge/box_art-X7_Scraper_(beta)-7d72e0?style=flat-square" alt="X7 Scraper: box art, in development"></a>
+  <a href="https://discord.gg/JYFsmBYFBd"><img src="https://img.shields.io/badge/chat-TreeFrogUI_Discord_(X7_Affiliated)-7d72e0?style=flat-square&logo=discord&logoColor=white" alt="TreeFrogUI Discord server (X7 Affiliated)"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-9b93ea?style=flat-square" alt="GPL-3.0 licence"></a>
 </p>
 
-> **For R36SX consoles on V2.6, V2.7 and V3.0 firmware.** Consoles on V2.7
-> or V3.0 firmware have a protected bootloader that only starts encrypted
-> system files, so they need their own image, the one named `v27protected`
-> (see [Install](#install)).
-
-> **AI generation disclosure:** a mix of frontier and local LLMs were used to
-> develop this project, please be aware.
-
-> **Release candidate:** please report what you find (see [Support](#support)).
-
-**Demonstration video:** <https://youtube.com/shorts/pt9wuKSl7C8>
-
-**Game artwork: [x7-scraper](https://github.com/X7-Game/x7-scraper/releases).**
-The separate scraper fills in game names and box art for your ROMs. It is
-still in development; releases and status are on its releases page.
+<p align="center"><sub>
+  <b>For V2.6, V2.7 and V3.0 firmware.</b> V2.7 and V3.0 consoles have a protected bootloader and need the <code>v27protected</code> image (see <a href="#install">Install</a>).<br>
+  <b>Release candidate:</b> please report what you find (see <a href="#support">Support</a>).<br>
+  <b>AI generation disclosure:</b> a mix of frontier and local LLMs were used to develop this project, please be aware.
+</sub></p>
 
 ## Why X7 Game
 
