@@ -126,18 +126,27 @@ jobs:
           mkdir -p "$X7TEST_WORK"
           tests/run.sh
 
+      - name: Gather the logs of a failed run
+        # The work directory holds symlink loops (the init-script suites'
+        # fake command folders), and upload-artifact's globs follow links
+        # into them (ELOOP), so the logs are copied out first; find does
+        # not follow links. tests/bench keeps each test's output in
+        # extension-less files ($T/out, $T/err), hence out and err.
+        if: failure()
+        run: |
+          src="$RUNNER_TEMP/x7work" dst="$RUNNER_TEMP/x7logs"
+          mkdir -p "$dst"
+          [ -d "$src" ] || exit 0
+          cd "$src"
+          find . -type f \( -name '*.log' -o -name '*.err' -o -name '*.out' \
+            -o -name out -o -name err \) \
+            -exec cp --parents -t "$dst" {} + || true
+
       - name: Keep the logs of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-logs-${{ matrix.os }}
-          # tests/bench keeps each test's output in extension-less files
-          # ($T/out, $T/err), which the .log/.err/.out patterns miss
-          path: |
-            ${{ runner.temp }}/x7work/**/*.log
-            ${{ runner.temp }}/x7work/**/*.err
-            ${{ runner.temp }}/x7work/**/*.out
-            ${{ runner.temp }}/x7work/**/out
-            ${{ runner.temp }}/x7work/**/err
+          path: ${{ runner.temp }}/x7logs
           retention-days: 7
           if-no-files-found: ignore
