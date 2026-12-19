@@ -1023,6 +1023,9 @@ static void put_all(int fd, const char *p, size_t n)
  * is hidden (a script that shows twice is a smaller harm than a port that
  * vanishes).
  */
+/* its limit: a port's check, or less inside one (one_block()) */
+static unsigned launcher_secs = PORT_SECONDS;
+
 static void hide_launched(void)
 {
 	static char buf[LAUNCHERS_MAX];
@@ -1043,7 +1046,7 @@ static void hide_launched(void)
 		return;
 	}
 	if (pid == 0) {
-		alarm(PORT_SECONDS);
+		alarm(launcher_secs);
 		for (i = 0; i < nents; i++) {
 			char *launcher, pair[600];
 			int n;
@@ -1088,6 +1091,8 @@ static void hide_launched(void)
 		q = launcher + strlen(launcher) + 1;
 	}
 }
+
+static int is_folder(const char *id);
 
 /* the scripts' candidates, looked at in the order the folder lists them */
 #define SCRIPT_CAND	1024
@@ -1199,6 +1204,12 @@ static void scan_ports(void)
 				ents[i].bad = "a folder in roms/ports has the same name";
 				ents[i].dup = 1;
 			}
+		}
+		/* a folder of that name that is not in the list (any), which
+		 * check_id() would start in its place: asked of the card */
+		if (!ents[i].bad && is_folder(ents[i].id)) {
+			ents[i].bad = "a folder in roms/ports has the same name";
+			ents[i].dup = 1;
 		}
 	}
 }
@@ -1313,6 +1324,9 @@ static void one_block(const char *root, const char *id, int kind, int ent)
 	pid = fork();
 	if (pid == 0) {
 		alarm(PORT_SECONDS);
+		/* the launcher reads of an id's check are inside its limit: they
+		 * are given less, and hide nothing when they run out */
+		launcher_secs = PORT_SECONDS > 1 ? PORT_SECONDS / 2 : 1;
 		exit(kind == BLOCK_SCRIPT ? check_script(ent) :
 		     kind == BLOCK_FOLDER ? check_port(root, id) :
 		     check_id(root, id));

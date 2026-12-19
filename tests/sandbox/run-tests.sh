@@ -400,8 +400,9 @@ echo "== x7-portcfg: TreeFrogUI launcher scripts =="
 S=$WORK/sc
 rm -rf "$S"
 mkdir -p "$S/roms/ports"
+SCENV=		# "NAME=value ..." for the next runs (env)
 sc() {		# sc <args>: runs it; scrc, scout
-	scout=$(timeout 20 "$PC" --root "$S" "$@" 2>&1)
+	scout=$(timeout 20 env $SCENV "$PC" --root "$S" "$@" 2>&1)
 	scrc=$?
 }
 mkscript() { printf '#!/bin/sh\necho hi\n' > "$S/roms/ports/$1"; }
@@ -415,7 +416,7 @@ sc_is() {	# sc_is <id> <status> <the whole answer> <name>
 	fi
 }
 sc_block() {	# the lines of --list between port=$1 and its end=, the end too
-	timeout 20 "$PC" --root "$S" --list 2>&1 | awk -v id="$1" '$0 == "port=" id { on = 1; next }
+	timeout 20 env $SCENV "$PC" --root "$S" --list 2>&1 | awk -v id="$1" '$0 == "port=" id { on = 1; next }
 		on { print } on && /^end=/ { exit }'
 }
 
@@ -675,26 +676,70 @@ sc --list
 [ "$(printf '%s\n' "$scout" | grep '^port=' | tr '\n' ' ')" = "port=p1 port=p2 port=p3 " ] &&
 	ok "--list: folders only, as before" || bad "--list of folders only"
 
-# a launcher read that stalls (a FIFO nobody writes to stands in for a card
-# that hangs: its open() blocks) does not stall the list beyond the limit,
-# and hides nothing
+# a launcher read that stalls does not stall the list beyond the limit, and
+# hides nothing. (A FIFO is no stall: the walk opens without blocking and
+# refuses it. A card that hangs is stood in for by a preloaded read() that
+# sleeps for the one file stall/config.json: the program is unchanged.)
+cat > "$WORK/stall.c" <<'EOF'
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+ssize_t read(int fd, void *buf, size_t n)
+{
+	static ssize_t (*real)(int, void *, size_t);
+	char l[64], t[512];
+	ssize_t k;
+
+	if (!real)
+		real = (ssize_t (*)(int, void *, size_t))dlsym(RTLD_NEXT, "read");
+	if (getenv("X7T_STALL")) {
+		snprintf(l, sizeof(l), "/proc/self/fd/%d", fd);
+		k = readlink(l, t, sizeof(t) - 1);
+		if (k > 0) {
+			t[k] = 0;
+			if (strstr(t, "/stall/config.json"))
+				sleep(30);
+		}
+	}
+	return real(fd, buf, n);
+}
+EOF
+sed -i 's/#include <string.h>/#include <stdio.h>\n#include <string.h>/' "$WORK/stall.c"
+if gcc -shared -fPIC -o "$WORK/stall.so" "$WORK/stall.c" -ldl 2>> "$WORK/host.err"; then
+SCENV="LD_PRELOAD=$WORK/stall.so X7T_STALL=1"
 rm -rf "$S/roms/ports"
 mkdir -p "$S/roms/ports/stall"
-mkfifo "$S/roms/ports/stall/config.json"
+echo '{"launcher": "Pico8.sh"}' > "$S/roms/ports/stall/config.json"
 mkscript Pico8.sh
 start=$(date +%s)
 sc --list
 took=$(( $(date +%s) - start ))
-[ "$scrc" = 0 ] && [ "$took" -lt 10 ] && printf '%s\n' "$scout" | grep -qx 'port=pico8.sh' &&
+[ "$scrc" = 0 ] && [ "$took" -ge 2 ] && [ "$took" -lt 15 ] && printf '%s\n' "$scout" | grep -qx 'port=pico8.sh' &&
 	[ "$(sc_block stall | tail -n 1)" = end=1 ] &&
 	ok "--list: a launcher read that stalls ends at the limit ($took s), nothing is hidden, the other ports are listed" ||
 	{ printf '%s\n' "$scout"; bad "--list over a stalled launcher read ($took s)"; }
 start=$(date +%s)
 sc pico8.sh
 took=$(( $(date +%s) - start ))
-[ "$scrc" = 0 ] && [ "$took" -lt 10 ] && printf '%s\n' "$scout" | grep -qx 'type=script' &&
+[ "$scrc" = 0 ] && [ "$took" -ge 2 ] && [ "$took" -lt 10 ] && printf '%s\n' "$scout" | grep -qx 'type=script' &&
 	ok "x7-portcfg pico8.sh: the same limit on the launcher reads ($took s)" ||
 	{ printf '%s\n' "$scout"; bad "a script by id over a stalled launcher read ($took s)"; }
+# in a run of several ids the launcher reads are inside the id's own 3 s: a
+# stalled one ends earlier, hides nothing, and is no "check did not finish"
+start=$(date +%s)
+sc pico8.sh other.sh
+took=$(( $(date +%s) - start ))
+[ "$scrc" = 0 ] && [ "$took" -ge 1 ] && [ "$took" -lt 5 ] &&
+	[ "$(printf '%s\n' "$scout" | sed -n '/^port=pico8.sh/,/^end=/p' | tr '\n' ' ')" = \
+	  "port=pico8.sh id=pico8.sh result=ok name=Pico8 type=script binary=Pico8.sh end=0 " ] &&
+	ok "several ids, a stalled launcher read: the script is answered ok, not 'the check did not finish' ($took s)" ||
+	{ printf '%s\n' "$scout"; bad "a script among several ids over a stalled launcher read ($took s)"; }
+SCENV=
+else
+	bad "building the read() that stalls (see host.err)"
+fi
 # without a script in the list no config.json is read for it: no wait
 rm -f "$S/roms/ports/Pico8.sh"
 start=$(date +%s)
