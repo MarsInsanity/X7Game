@@ -1120,25 +1120,33 @@ pbox --port script -- triv.sh Triv.sh
 	grep -q 'roms was in the way of a mount point of the card: moved aside as roms.x7-old' "$T/out" &&
 	ok "a file that is not empty where roms goes: moved aside as roms.x7-old, said, the start goes on" ||
 	{ cat "$T/out"; bad "a file that is not empty at roms (rc $brc)"; }
-# again: the older one is replaced (a file over a file), and when the older
-# one is a folder with files in it the next name is taken
+# again: nothing is replaced, whatever is already there (a file, an empty
+# folder): the next name that is free is taken
 rmdir "$TS/roms"
 echo newer > "$TS/roms"
 pbox --port script -- triv.sh Triv.sh
-[ "$brc" = 0 ] && [ "$(cat "$TS/roms.x7-old" 2> /dev/null)" = newer ] &&
-	ok "...and an older roms.x7-old that is a file is replaced" ||
-	{ cat "$T/out"; bad "a second file at roms (rc $brc)"; }
-rm "$TS/roms.x7-old"
-mkdir "$TS/roms.x7-old"
-: > "$TS/roms.x7-old/keep"
+[ "$brc" = 0 ] && [ "$(cat "$TS/roms.x7-old" 2> /dev/null)" = "not empty" ] &&
+	[ "$(cat "$TS/roms.x7-old2" 2> /dev/null)" = newer ] &&
+	ok "...an older roms.x7-old that is a file is never replaced: roms.x7-old2 is next" ||
+	{ cat "$T/out"; find "$TS" | head; bad "a second file at roms (rc $brc)"; }
+mkdir "$TS/roms.x7-old3"
 rmdir "$TS/roms"
 echo third > "$TS/roms"
 pbox --port script -- triv.sh Triv.sh
-[ "$brc" = 0 ] && [ -f "$TS/roms.x7-old/keep" ] && [ "$(cat "$TS/roms.x7-old2" 2> /dev/null)" = third ] &&
-	ok "...an older roms.x7-old that is a folder with files is kept: roms.x7-old2 is next" ||
-	{ cat "$T/out"; find "$TS" | head; bad "roms.x7-old2 (rc $brc)"; }
-rm -r "$TS/roms.x7-old" "$TS/roms.x7-old2"
-rm -f "$TS/roms"
+[ "$brc" = 0 ] && [ -d "$TS/roms.x7-old3" ] && [ "$(cat "$TS/roms.x7-old4" 2> /dev/null)" = third ] &&
+	ok "...nor an empty roms.x7-old3 folder: roms.x7-old4 is next" ||
+	{ cat "$T/out"; find "$TS" | head; bad "roms.x7-old4 (rc $brc)"; }
+# all nine taken: the start fails, says why, and nothing is lost
+for n in "" 2 3 4 5 6 7 8 9; do
+	[ -e "$TS/roms.x7-old$n" ] || echo "old$n" > "$TS/roms.x7-old$n"
+done
+rmdir "$TS/roms" 2> /dev/null || rm -f "$TS/roms"
+echo last > "$TS/roms"
+pbox --port script -- triv.sh Triv.sh
+refused "every name roms.x7-old ... roms.x7-old9 taken: the start fails, with the reason" "every name roms.x7-old ... roms.x7-old9 is taken"
+[ "$(cat "$TS/roms")" = last ] && [ "$(cat "$TS/roms.x7-old")" = "not empty" ] &&
+	ok "...and the port's files are as they were" || bad "files lost when every aside name was taken"
+rm -rf "$TS"/roms.x7-old*rm -f "$TS/roms"
 mkdir -p "$TS/roms"
 rm "$TS/cubegm/video_player"
 mkdir "$TS/cubegm/video_player"

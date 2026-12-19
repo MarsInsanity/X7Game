@@ -2662,34 +2662,44 @@ static int sd_fd = -1, roms_fd = -1, vp_fd = -1;
  * What is in the way of a mount point is not the port's to keep: the port
  * writes this folder (the card's file system is writable by its group), and
  * a start it could make fail for ever would be a port that cannot be
- * played again. It is moved aside as "<name>.x7-old" (or ".x7-old2" ...
- * ".x7-old9" when those are taken by something rename() will not replace:
- * a folder with files in it): nothing is removed, nothing is followed
- * (rename() moves a link itself), and the port's files stay for the owner to
- * find on the card. Only when all ten are taken does the start fail.
+ * played again. It is moved aside as "<name>.x7-old", or the first of
+ * ".x7-old2" ... ".x7-old9" that is not there: nothing is removed, nothing
+ * is replaced (a name that exists, whatever it is, is skipped), nothing is
+ * followed (rename() moves a link itself), and the port's files stay for
+ * the owner to find on the card. The file system may refuse
+ * RENAME_NOREPLACE (old kernels, FAT): then the name is checked just
+ * before the plain rename, which is safe here, as no code of the port runs
+ * while the box is set up. Only when all nine names are taken does the start
+ * fail, and the log says so.
  */
 static void move_aside(int dirfd, const char *name)
 {
 	char to[NAME_MAX + 16];
-	int i;
+	struct stat st;
+	int i, r;
 
-	for (i = 0; i < 10; i++) {
+	for (i = 0; i < 9; i++) {
 		if (i)
 			snprintf(to, sizeof(to), "%s.x7-old%d", name, i + 1);
 		else
 			snprintf(to, sizeof(to), "%s.x7-old", name);
-		if (!renameat(dirfd, name, dirfd, to)) {
+		if (fstatat(dirfd, to, &st, AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT)
+			continue;	/* taken (or not to be looked at: not ours) */
+		r = renameat2(dirfd, name, dirfd, to, RENAME_NOREPLACE);
+		if (r && (errno == EINVAL || errno == ENOSYS))
+			r = renameat(dirfd, name, dirfd, to);
+		if (!r) {
 			fprintf(stderr, "x7-sandbox: %s: %s was in the way of a mount "
 				"point of the card: moved aside as %s\n", app_id, name, to);
 			return;
 		}
-		if (errno != EISDIR && errno != ENOTDIR && errno != ENOTEMPTY &&
-		    errno != EEXIST)
-			break;
+		if (errno != EEXIST && errno != ENOTEMPTY)
+			fail("move %s aside: it is in the way of a mount point", name);
 	}
-	fail("move %s aside: it is in the way of a mount point", name);
+	errno = 0;
+	fail("move %s aside: it is in the way of a mount point, and every name "
+	     "%s.x7-old ... %s.x7-old9 is taken", name, name, name);
 }
-
 /*
  * A mount point in the folder dirfd: the folder (dir) or file (not dir)
  * called name, made as root if it is not there, and its descriptor
