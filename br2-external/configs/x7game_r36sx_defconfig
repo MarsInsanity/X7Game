@@ -65,6 +65,9 @@ BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_X7GAME_PATH)/board/r36sx/busybox.fragment"
 BR2_PACKAGE_ALSA_UTILS=y
 BR2_PACKAGE_ALSA_UTILS_AMIXER=y
+# aplay: the sound player the launcher scripts' video_player runs
+# (docs/PORTS-PLAN.md, "Launcher scripts")
+BR2_PACKAGE_ALSA_UTILS_APLAY=y
 BR2_PACKAGE_ALSA_UTILS_SPEAKER_TEST=y
 # The mono default uses ALSA's route plugin (etc/asound.conf). alsa-lib's
 # default is "all" on this MMU target; ask for it explicitly so that a
