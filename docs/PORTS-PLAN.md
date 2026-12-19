@@ -512,7 +512,10 @@ regard to ASCII case, as the card's file systems do; a `config.json` that
 does not parse hides nothing). The launchers are read from the folders
 listed (the first 256), by one child under the 3 s limit of a port's
 check and only when a script is listed at all: when a read stalls or fails,
-nothing is hidden. The list is the folders first, as it always was (the
+nothing is hidden. In a run of several ids the reads of an id are inside that
+id's own 3 s and get half of it (a slow card is no "the check did not finish").
+A script is also damaged when the card has a folder of its id that the list
+did not carry (past the 256). The list is the folders first, as it always was (the
 first 256 the directory gives, sorted), then the scripts, sorted, in the room
 left of the 256 (of the files ending in `.sh` the first 1024 the directory
 gives are looked at): a script never takes a folder's place, and `truncated=1`
@@ -567,15 +570,18 @@ port's own:
 * The mount points are made by root in that folder, which the port could
   have filled: each opened one name at a time with `O_NOFOLLOW` (nothing is
   made where a link points), a wrong kind removed when it is an empty file
-  or folder and otherwise **moved aside** as `<name>.x7-old` (`.x7-old2` to
-  `.x7-old9` when `rename()` cannot replace what is there: a folder with
-  files; nothing is deleted, a link is moved as a link, and the log says
-  it), so that nothing the port leaves can keep it from starting again; the
+  or folder and otherwise **moved aside** as `<name>.x7-old`, or the first
+  of `.x7-old2` ... `.x7-old9` that does not exist (nothing is deleted or
+  replaced: `RENAME_NOREPLACE`, or a check just before the plain rename
+  where the file system refuses it, safe as no code of the port runs while
+  the box is set up; a link is moved as a link; the log says it), so that
+  nothing the port leaves by accident can keep it from starting again; the
   same for a file or a link where the card folder `sdcard` itself goes.
   The file is mounted through `/proc/self/fd/N` of what was opened, and the
   mount's flags are set through the same descriptor, whose device and inode
   are checked, so that a name the port changed cannot be mounted. Only when
-  all ten names are taken does the start fail.
+  all nine names are taken (a port that fills them on purpose) does the
+  start of that port fail, with the reason in the log.
 * The save folder is also bound at its real path (read-write, no-exec):
   `X7_SAVE_DIR` is there, as for every port.
 * The environment is the native port's (`HOME` is `/mnt/sdcard`, `PATH`,
@@ -614,11 +620,16 @@ SIGTERM) would be killed in the middle of it. So while a program runs,
 `cubevol` is a **subreaper** (`PR_SET_CHILD_SUBREAPER`: what the script
 leaves behind when its shell ends becomes its child) and takes SIGTERM,
 SIGINT, SIGHUP, SIGQUIT, SIGUSR1 and SIGUSR2, the signals `x7-sandbox`
-passes on, only as a note (the program has them at their default). When the
-program has ended and one of them came, it waits for every other process to
-end (the frontend's SIGKILL 5 s after the SIGTERM bounds it) before it ends
-as above; when none came it ends at once, so a job the script left running
-in the background cannot hold the box up. `x7-tfdriver.so`'s constructor
+passes on, only as a note (the program has them at their default), and only
+one the console sent: from outside the box, from process 1, or from what
+started `cubevol`; one a script sends it (a `kill $PPID`, a `killall cubevol`)
+counts for nothing. A signal held from before the program was started is
+passed to the program then. What the script leaves behind is reaped as it
+ends (as process 1 would: a zombie counts against the box's process limit).
+When the program has ended and a stop request came, `cubevol` waits for every
+other process to end (the frontend's SIGKILL 5 s after the SIGTERM bounds it)
+before it ends as above; when none came it ends at once, so a job the script
+left running in the background cannot hold the box up. `x7-tfdriver.so`'s constructor
 keeps backing off from a live server and accepts a segment of 64 bytes.
 
 `/usr/share/x7game/tf/video_player` (0755, a `/bin/sh` script of a few lines,
