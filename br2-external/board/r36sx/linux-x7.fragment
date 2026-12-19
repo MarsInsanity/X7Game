@@ -141,3 +141,17 @@ CONFIG_KEXEC=y
 # with UHI_BOOT. It has no prompt: patch 0021 selects it from MACH_HICHIP_SOC.
 # This line only makes check-kernel-config.sh fail if the patch stops working.
 CONFIG_UHI_BOOT=y
+
+# 16 KB pages: the 74K's 32-entry TLB maps 4x as much memory (TLB refills
+# were about 8% of PCSX4ALL's cycles with 4 KB pages). Measured on an
+# R36SX against 4 KB pages: PCSX4ALL +2.4% to +6.3% headless and +2.8% to
+# +4.0% on screen, RetroArch cores +1.8% to +15% (Yoshi's Island's 1-1
+# cave 52.6 -> 58.9 fps on screen), identical emulation results.
+# It costs about 6 MB of free RAM (95.8 MB available at the menu, against
+# 101.9): fbalpha2012_neogeo's biggest games (King of Fighters '98) fit
+# only with its ROM cache (X7 Game's fork; KOF '98 kept 78 MB free). The
+# data cache keeps its aliases: this 74K (rev 2.3) has the erratum
+# alias_74k_erratum() checks. Every ELF on the console, the ports
+# collection's included, is linked for at least 16 KB pages.
+CONFIG_PAGE_SIZE_16KB=y
+# CONFIG_PAGE_SIZE_4KB is not set
