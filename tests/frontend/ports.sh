@@ -143,6 +143,7 @@ else
 	pt_run pt_fns "$PTLIST,D,w300,D,w300,D,w300,D,w300,D,w300,D,w300,D,w900,A,w4500,FN,w600,q" \
 		X7FE_FAKE_GAME='exec sleep 30'
 
+
 	# x7-emu.info and x7-emu.cheats come from the emulator, for a libretro
 	# port from code on the card: hostile contents never pass. The menu
 	# reads them once its picture is up (a framebuffer, as the FN walks
@@ -285,6 +286,14 @@ EOF
 	pt_fb
 	pt_run pt_kill_exit "$PTLIST,D,w300,D,w300,D,w300,D,w900,A,w4500,FN,w600,D,A,w9000,q" \
 		X7FE_FAKE_GAME="$PTIGN"
+	# Exit Game on it: the box ends of SIGTERM (as x7-sandbox mirrors what
+	# cubevol's program died of), which is asked for, not an error
+	pt_fresh
+	pt_cfg games_view=list
+	pt_fb
+	printf '#!/bin/sh\nexit 0\n' >"$PGSHARE/roms/ports/Zed.sh"
+	pt_run pt_exit_s "$PTLIST,D,w300,D,w300,D,w300,D,w300,D,w300,D,w300,D,w900,A,w4500,FN,w600,D,A,w9000,q" \
+		X7FE_FAKE_GAME='exec sleep 30'
 	pt_fresh
 	pt_sec child=1 mode=block limit_min=1
 	printf 'played_s=50\nrest_s=0\nrest_need_s=0\n' >"$PGROOT/ptsec/playtime"
@@ -568,6 +577,11 @@ e = err("pt_kill_exit")
 ck("Exit Game: it was asked to leave first (the menu's Exit Game)",
    "ingame menu rows=2 app=1 port=1" in e and
    "The port crashed" not in e)
+e = err("pt_exit_s")
+ck("Exit Game on a launcher script: the menu is the app's, the box ended of SIGTERM "
+   "is asked for: no error toast (%s)" % re.findall(r"x7fe: toast .*", e),
+   "ingame menu rows=2 app=1 port=1" in e and "game over, status 0" in e and
+   "x7fe: toast The port" not in e and "The port crashed" not in e)
 e = err("pt_kill_tu")
 k = e.find("killed")
 ck("Time's up: then the lock comes up",
