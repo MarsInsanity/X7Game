@@ -6,4 +6,12 @@ config BR2_PACKAGE_LIBRETRO_FBALPHA2012_NEOGEO
 	  FB Alpha 2012 Neo Geo libretro core: SNK Neo Geo MVS / AES
 	  arcade games.
 
-	  https://github.com/libretro/fbalpha2012_neogeo
+	  X7 Game's fork: the sprite and sample ROMs of the biggest games
+	  (60 MB and up: The King of Fighters '98 and later, Metal Slug 3
+	  to 5, Garou, SNK vs. Capcom) are kept in a file in the save
+	  folder and mapped into memory, so they fit in the R36SX's RAM.
+	  The first launch of such a game writes the file (about 85 MB)
+	  and takes 30-50 seconds; core option "Neo Geo ROM Cache".
+
+	  https://github.com/X7-Game/fbalpha2012_neogeo (branch x7)
+	  https://github.com/libretro/fbalpha2012_neogeo (upstream)
