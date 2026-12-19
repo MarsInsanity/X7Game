@@ -1,9 +1,23 @@
-[![X7 Game: intelligent game OS, now for the R36SX V2.6, V2.7 and V3.0. Download](docs/images/x7game-banner.png)](https://github.com/MarsInsanity/X7Game/releases/latest)
+<p align="center">
+  <a href="https://github.com/MarsInsanity/X7Game/releases/latest"><img src="docs/images/x7game-banner.png" alt="X7 Game: intelligent game OS, now for the R36SX V2.6, V2.7 and V3.0. Download"></a>
+</p>
 
-# X7 Game
+<h1 align="center">X7 Game</h1>
 
-X7 Game OS is a custom firmware for the **R36SX** that replaces the stock hOS
-firmware with a lightweight but modern **Linux 7.2** based OS.
+<p align="center">
+  X7 Game OS is a custom firmware for the <b>R36SX</b> that replaces the stock hOS
+  firmware with a lightweight but modern <b>Linux 7.2</b> based OS.
+</p>
+
+<p align="center">
+  <a href="https://github.com/MarsInsanity/X7Game/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="#why-x7-game">Why X7 Game</a> &nbsp;·&nbsp;
+  <a href="#install">Install</a> &nbsp;·&nbsp;
+  <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="docs/USER-GUIDE.md">User guide</a> &nbsp;·&nbsp;
+  <a href="#support">Support</a> &nbsp;·&nbsp;
+  <a href="#for-developers">For developers</a>
+</p>
 
 > **For R36SX consoles on V2.6, V2.7 and V3.0 firmware.** Consoles on V2.7
 > or V3.0 firmware have a protected bootloader that only starts encrypted
@@ -21,109 +35,47 @@ firmware with a lightweight but modern **Linux 7.2** based OS.
 The separate scraper fills in game names and box art for your ROMs. It is
 still in development; releases and status are on its releases page.
 
+## Why X7 Game
+
 When you buy an R36S nowadays, you have a high likelihood of getting a dud that
 can barely even run PS1. These are known as the SF3000/GB350 clones of the R36S,
 and they've become a widespread problem amongst new R36S buyers. Usually you
 should return these units, but if you can't, X7 Game OS is the solution.
 
-## Main features
+- **Fast boot times.** X7 Game OS boots in 13 s from a cold start. The
+  console's chip has no real sleep mode, so fast boot times make up for it.
+  There is also an optional standby (**Settings › Battery › Use standby**):
+  POWER turns the screen off and pauses the game, and holding POWER switches
+  the console off.
+- **3D interactive effects.** X7 Game OS offers an interactive feast of
+  animated 3D UI elements sprinkled throughout the OS: 3D cartridges and CDs
+  going into their consoles, the storage, memory and battery bars expanding
+  when their settings pages open, and a fun Easter egg tucked into the About
+  page. It is supposed to remind you that this low-end device isn't entirely
+  e-waste.
+- **Based on RetroArch.** Games run in the full RetroArch frontend instead of
+  a light libretro core frontend, which allows for various emulator cores and
+  a slew of customization options not typically available on other libretro
+  frontends. PlayStation runs in PCSX4All. **30+ systems** are supported, from
+  NES, SNES, Game Boy, Game Boy Advance and Mega Drive to PlayStation, Neo Geo
+  and arcade (CPS-1, CPS-2); the
+  [user guide](docs/USER-GUIDE.md#where-games-go) has the full list with the
+  BIOS files each one needs.
+- **Parental controls.** For parents who decided to hand this hunk of junk
+  down to their kids after realizing they've been scammed and figured "I'll
+  just buy an Odin 3."
+  - Block apps, games and even entire systems in child mode.
+  - Set a time limit; only the time actually spent playing counts.
+  - Child mode and its settings are locked behind a PIN, so you are in
+    control. Children's saves are kept apart from yours.
+- **Storage manager.** If you run out of storage, X7 Game OS helps you free
+  some up. See which categories of files take up the space on your card, and
+  delete what takes up the most.
 
-### 1. Fast boot times
-
-X7 Game OS boots in 13 s from a cold start. The console's chip has no real
-sleep mode, so fast boot times make up for it. There is also an optional
-standby (**Settings › Battery › Use standby**): POWER turns the screen off and
-pauses the game, and holding POWER switches the console off.
-
-### 2. 3D interactive effects
-
-X7 Game OS offers an interactive feast of animated 3D UI elements sprinkled
-throughout the OS: 3D cartridges and CDs going into their consoles, the
-storage, memory and battery bars expanding when their settings pages open,
-and a fun Easter egg tucked into the About page. It is supposed to remind you
-that this low-end device isn't entirely e-waste.
-
-### 3. Based on RetroArch
-
-Games run in the full RetroArch frontend instead of a light libretro core
-frontend, which allows for various emulator cores and a slew of customization
-options not typically available on other libretro frontends. PlayStation runs
-in PCSX4All. **30+ systems** are supported, from NES, SNES, Game Boy, Game Boy
-Advance and Mega Drive to PlayStation, Neo Geo and arcade (CPS-1, CPS-2); the
-[user guide](docs/USER-GUIDE.md#where-games-go) has the full list with the
-BIOS files each one needs.
-
-### 4. Parental controls
-
-For parents who decided to hand this hunk of junk down to their kids after
-realizing they've been scammed and figured "I'll just buy an Odin 3."
-
-- Block apps, games and even entire systems in child mode.
-- Set a time limit; only the time actually spent playing counts.
-- Child mode and its settings are locked behind a PIN, so you are in control.
-  Children's saves are kept apart from yours.
-
-### 5. Storage manager
-
-If you run out of storage, X7 Game OS helps you free some up. See which
-categories of files take up the space on your card, and delete what takes up
-the most.
-
-## Other features
-
-1. **Customizability.** Light or dark mode, a carousel or list view, and a
-   choice of accent colors.
-2. **16 languages.** English, Arabic (with full right-to-left support),
-   Chinese (Simplified), French, German, Indonesian, Italian, Japanese,
-   Montenegrin, Portuguese (Brazil), Russian, Spanish, Tagalog, Thai,
-   Ukrainian and Vietnamese. All languages except English are machine
-   translated and may not be accurate or native sounding.
-3. **TreeFrogUI ports.** Play ports made for TreeFrogUI (a modified stock OS
-   for this device), including Bad Onion, ClassiCube, Minecraft PE, Gweled
-   and SuperTux. Ports aren't included: get them from the
-   [TreeFrogUI Ports Collection](https://github.com/tzubertowski/TreeFrogUI_PortsCollection).
-   Sound in ports isn't supported yet.
-4. **RecalBox layout and gamelist.xml.** The ROM folders have RecalBox's
-   names, and `gamelist.xml` files are read for game names, star ratings,
-   years, genres, descriptions and more. Game pictures come from the separate
-   [x7-scraper](https://github.com/X7-Game/x7-scraper/releases) (in development),
-   not from the gamelist's image paths.
-5. **Easy updating.** Just drag a `.x7update` file into the **X7DATA** drive
-   and switch on. Your games, saves and settings stay untouched. The update
-   goes onto a second system partition, so a power cut mid-update can't break
-   the running system, and you can always go back to the previous version.
-6. **USB debugging.** Run Linux commands on the console in real time through
-   PuTTY (see [USB shell](#usb-shell)).
-7. **App support.** Make apps for X7 Game OS with a shell script or a
-   compiled program. X7 Game OS offers an entire UI library for shell
-   scripters, with the console's own dialogs and keyboard, and a ready-made
-   prompt for vibe-coders in the [app guide](docs/MAKING-APPS.md#12-using-ai-to-make-an-x7-game-app).
-   Apps run in a sandbox that only sees their own files and the permissions
-   you give them. Copy an app's folder to `X7DATA/apps`, then start it from
-   the Apps tab (it asks for its permissions the first time) or manage it in
-   Settings > Apps. The SDK for compiled apps is not published yet; build it
-   from the image for now (section 8 of the guide).
-8. **Game Switcher.** Hold FN on Home and every game you left comes up as a
-   picture of where you were: A goes back in, B closes it.
-9. **Resume after power off.** POWER in a game saves your place, and the next
-   start goes straight back into it.
-
-### In-game hotkeys
-
-| Hotkey | Action |
-|---|---|
-| FN | Menu |
-| FN + R1 | Save state |
-| FN + L1 | Load state |
-| FN + R2 | Fast-forward |
-| FN + VOL+ / VOL- | Brightness |
-
-## Download
+## Install
 
 Download the latest version from the
 [releases](https://github.com/MarsInsanity/X7Game/releases).
-
-## Install
 
 Each release has two images:
 
@@ -152,7 +104,7 @@ X7 Game never touches the console's internal memory: putting the stock card
 back makes the console exactly what it was before. The
 [user guide](docs/USER-GUIDE.md) explains everything else.
 
-## Update
+### Update
 
 From version 0.3 on:
 
@@ -161,7 +113,65 @@ From version 0.3 on:
    `v27protected` one. A console refuses an update made for the other kind.
 2. Insert the TF card into the console and switch it on.
 
-## USB shell
+## Features
+
+- **Customizability.** Light or dark mode, a carousel or list view, and a
+  choice of accent colors.
+- **16 languages.** English, Arabic (with full right-to-left support),
+  Chinese (Simplified), French, German, Indonesian, Italian, Japanese,
+  Montenegrin, Portuguese (Brazil), Russian, Spanish, Tagalog, Thai,
+  Ukrainian and Vietnamese. All languages except English are machine
+  translated and may not be accurate or native sounding.
+- **TreeFrogUI ports.** Play ports made for TreeFrogUI (a modified stock OS
+  for this device), including Bad Onion, ClassiCube, Minecraft PE, Gweled
+  and SuperTux. Ports aren't included: get them from the
+  [TreeFrogUI Ports Collection](https://github.com/tzubertowski/TreeFrogUI_PortsCollection).
+  Sound in ports isn't supported yet.
+- **RecalBox layout and gamelist.xml.** The ROM folders have RecalBox's
+  names, and `gamelist.xml` files are read for game names, star ratings,
+  years, genres, descriptions and more. Game pictures come from the separate
+  [x7-scraper](https://github.com/X7-Game/x7-scraper/releases) (in development),
+  not from the gamelist's image paths.
+- **Easy updating.** Just drag a `.x7update` file into the **X7DATA** drive
+  and switch on. Your games, saves and settings stay untouched. The update
+  goes onto a second system partition, so a power cut mid-update can't break
+  the running system, and you can always go back to the previous version.
+- **USB debugging.** Run Linux commands on the console in real time through
+  PuTTY (see [USB shell](#usb-shell)).
+- **App support.** Make apps for X7 Game OS with a shell script or a
+  compiled program. X7 Game OS offers an entire UI library for shell
+  scripters, with the console's own dialogs and keyboard, and a ready-made
+  prompt for vibe-coders in the [app guide](docs/MAKING-APPS.md#12-using-ai-to-make-an-x7-game-app).
+  Apps run in a sandbox that only sees their own files and the permissions
+  you give them. Copy an app's folder to `X7DATA/apps`, then start it from
+  the Apps tab (it asks for its permissions the first time) or manage it in
+  Settings > Apps. The SDK for compiled apps is not published yet; build it
+  from the image for now (section 8 of the guide).
+- **Game Switcher.** Hold FN on Home and every game you left comes up as a
+  picture of where you were: A goes back in, B closes it.
+- **Resume after power off.** POWER in a game saves your place, and the next
+  start goes straight back into it.
+
+### In-game hotkeys
+
+| Hotkey | Action |
+|---|---|
+| FN | Menu |
+| FN + R1 | Save state |
+| FN + L1 | Load state |
+| FN + R2 | Fast-forward |
+| FN + VOL+ / VOL- | Brightness |
+
+## Support
+
+No official Discord server, but you can meet me in the
+[TreeFrogUI Discord server](https://discord.gg/JYFsmBYFBd), where I am open to
+talk and listen to feedback. Bugs can also go in an [issue](../../issues),
+with a photo of the screen.
+
+## For developers
+
+### USB shell
 
 Connect the console's **OTG** USB-C port to a PC and you can send Linux
 commands straight to the console. The shell is off by default: first switch on
@@ -171,7 +181,7 @@ PuTTY: **Connection type: Serial**, **Serial line:** the COM port Windows shows
 in Device Manager (e.g. COM5), **Speed: 115200**, then **Open** and press
 Enter. The shell is closed while child mode is on.
 
-## Run another OS
+### Run another OS
 
 X7 Game's kernel is one the console's bootloader accepts, including on V2.7 and
 V3.0 consoles, so it can hand over to a kernel of your own with `kexec`: put
@@ -180,14 +190,7 @@ on. Hold **B** at power-on to start X7 Game instead. This is for developers of
 custom firmware, and has not been tried on a console yet. See
 [docs/OTHER-OS.md](docs/OTHER-OS.md).
 
-## Support
-
-No official Discord server, but you can meet me in the
-[TreeFrogUI Discord server](https://discord.gg/JYFsmBYFBd), where I am open to
-talk and listen to feedback. Bugs can also go in an [issue](../../issues),
-with a photo of the screen.
-
-## Building
+### Building
 
 The GitHub workflow (`.github/workflows/build.yml`) builds the image; it can
 be started by hand (Actions > Build X7 Game > Run workflow). Locally, on Linux
@@ -200,7 +203,7 @@ scripts/build.sh [OUTPUT_DIR]   # images in output/images/
 
 The first build takes about an hour (it builds the toolchain).
 
-## Credits and licences
+## Credits
 
 Thanks to the people who helped bring X7 Game to V2.7 and V3.0 consoles:
 
@@ -210,9 +213,7 @@ Thanks to the people who helped bring X7 Game to V2.7 and V3.0 consoles:
 - [Desoxyn](https://github.com/Trademarked69), for the technical expertise.
 - TheCaver, for testing.
 
-X7 Game is free software under the **GNU General Public License v3.0 or
-later** ([LICENSE](LICENSE)). The kernel patches and the board description
-are under **GPL-2.0**, like the Linux kernel. X7 Game builds on:
+X7 Game builds on:
 
 - **[NZEUS Deck](https://github.com/nzeuslab/nzeus-deck)** by NZEUS LAB
   (Naser Ashknani), GPL-3.0-or-later (its Linux kernel code GPL-2.0): the
@@ -282,6 +283,12 @@ Hardware research used (no code copied):
 [TreeFrogUI](https://github.com/tzubertowski/TreeFrogUI),
 [LilSmokeOS](https://github.com/josepilas/LilSmokeOS) and
 [ShallotsOS](https://github.com/MarsInsanity/ShallotsOS).
+
+## Licence
+
+X7 Game is free software under the **GNU General Public License v3.0 or
+later** ([LICENSE](LICENSE)). The kernel patches and the board description
+are under **GPL-2.0**, like the Linux kernel.
 
 **Stock board files:** `br2-external/board/r36sx/stock/` holds the console
 manufacturer's own board description files (`Bubbles.scr`, `dtb.bin`),
