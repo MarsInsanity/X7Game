@@ -111,6 +111,12 @@ static const struct para licenses[] = {
 		    "dynarec MIT, minizip Zlib: the PlayStation emulator." },
 	{ P_BULLET, "libchdr by Romain Tisserand, BSD-3-Clause: CHD disc "
 		    "images for PCSX4All." },
+	{ P_BULLET, "PCSX-ReMIPSed, X7 Game's fork of PCSX ReARMed (notaz "
+		    "and the libretro team, from PCSX / PCSX-df / PCSX-R) with "
+		    "PCSX4All's MIPS recompiler: GPL-2.0; the recompiler MIT and "
+		    "GPL-2.0-or-later; libchdr BSD-3-Clause; LZMA SDK public "
+		    "domain; zstd BSD-3-Clause or GPL-2.0; miniz MIT; "
+		    "libretro-common MIT: the PlayStation core for RetroArch." },
 	{ P_BULLET, "SDL 1.2, LGPL-2.1-or-later; SDL 2, SDL_image, "
 		    "SDL2_image and SDL_ttf, Zlib: for the ports." },
 	{ P_BULLET, "FreeType, FTL or GPL-2.0-or-later: portions of this "

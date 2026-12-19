@@ -305,7 +305,7 @@ ck_view "SF3 the next start on the top-level game: the top list, on it" \
 # the gamelist names, the settings and the pictures follow the path, not
 # the file name: delete the game in Cat (X, Delete, yes)
 sf_g_tree
-sf_run sf3e "$G" 'w200,A,w1024,A,w300,R,X,w100,D,D,D,A,w50,R,A,w800,q'
+sf_run sf3e "$G" "w200,A,w1024,A,w300,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF3 delete: the game in Cat went" test ! -e "$G/share/roms/psx/Cat/Beta.sfc"
 ck "SF3 delete: the other games of the folder stayed" \
    test -s "$G/share/roms/psx/Cat/Mario.sfc" -a -s "$G/share/roms/psx/Cat/Zelda.sfc"
@@ -520,7 +520,7 @@ grep -q '^FAIL' "$SFLOG/sf7-accents.out" && fail=1
 # (X, Rename, the keyboard: A types "1", START saves); the game of the same
 # name at the top level keeps its own
 sf_g_tree
-sf_run sf3r "$G" 'w200,A,w1024,A,w300,R,X,w100,D,A,w300,A,w100,ST,w500,q'
+sf_run sf3r "$G" "w200,A,w1024,A,w300,R,X,w100,${PSXD}D,A,w300,A,w100,ST,w500,q"
 ck "SF3 rename: the gamelist names the game in Cat (under its path)" \
    grep -q '<path>./Cat/Beta.sfc</path><name>Ghost1</name>' \
 	"$G/share/roms/psx/gamelist.xml"
@@ -663,7 +663,7 @@ sf_put "$D8" 'Cat/Game/Game.cue' 'FILE "Game.bin" BINARY
 '
 sf_put "$D8" 'Cat/Game/Game.bin'
 sf_put "$D8" 'Cat/other.sfc'
-sf_run sf8j "$D8" 'w200,A,w1024,A,w300,X,w100,D,D,D,A,w50,R,A,w800,q'
+sf_run sf8j "$D8" "w200,A,w1024,A,w300,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: the one-game folder in a category: its files went" \
    test ! -e "$D8/share/roms/psx/Cat/Game/Game.cue" -a \
 	! -e "$D8/share/roms/psx/Cat/Game/Game.bin"
@@ -678,7 +678,7 @@ sf_put "$S8" 'Cat/b.cue' 'FILE "shared.bin" BINARY
 FILE "b.bin" BINARY
 '
 sf_put "$S8" 'Cat/shared.bin'; sf_put "$S8" 'Cat/b.bin'
-sf_run sf8k "$S8" 'w200,A,w1024,A,w300,X,w100,D,D,D,A,w50,R,A,w800,q'
+sf_run sf8k "$S8" "w200,A,w1024,A,w300,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: the sheet went" test ! -e "$S8/share/roms/psx/Cat/a.cue"
 ck "SF8 delete: a track another sheet names stayed, and that sheet" \
    test -e "$S8/share/roms/psx/Cat/shared.bin" -a -e "$S8/share/roms/psx/Cat/b.cue" \
@@ -690,14 +690,14 @@ printf '\xef\xbb\xbfFILE "c.bin" BINARY\r\n  TRACK 01 MODE2/2352\r\n' |
 	{ mkdir -p "$B8/share/roms/psx/Cat"; cat >"$B8/share/roms/psx/Cat/c.cue"; }
 sf_put "$B8" 'Cat/c.bin'
 sf_put "$B8" 'Cat/z.sfc'
-sf_run sf8l "$B8" 'w200,A,w1024,A,w300,X,w100,D,D,D,A,w50,R,A,w800,q'
+sf_run sf8l "$B8" "w200,A,w1024,A,w300,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: a sheet with a BOM and CRLF: the sheet and its track went" \
    test ! -e "$B8/share/roms/psx/Cat/c.cue" -a ! -e "$B8/share/roms/psx/Cat/c.bin"
 ck "SF8 delete: the other game of the category stayed" \
    test -s "$B8/share/roms/psx/Cat/z.sfc"
 # an index that names a file in a sub-folder: delete takes that file, and
 # no other file of the sub-folder
-sf_run sf8m "$X8" 'w200,A,w1024,A,w300,R,X,w100,D,D,D,A,w50,R,A,w800,q'
+sf_run sf8m "$X8" "w200,A,w1024,A,w300,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: the .m3u and the file it names went" \
    test ! -e "$X8/share/roms/psx/Pack/Pack.m3u" -a \
 	! -e "$X8/share/roms/psx/Pack/discs/d1.chd"

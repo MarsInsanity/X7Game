@@ -42,7 +42,7 @@ should return these units, but if you can't, X7 Game OS is the solution.
 - **Based on RetroArch.** Games run in the full RetroArch frontend instead of
   a light libretro core frontend, which allows for various emulator cores and
   a slew of customization options not typically available on other libretro
-  frontends. PlayStation runs in PCSX4All. **30+ systems** are supported, from
+  frontends. PlayStation runs in PCSX4All, or in PCSX-ReMIPSed under RetroArch. **30+ systems** are supported, from
   NES, SNES, Game Boy, Game Boy Advance and Mega Drive to PlayStation, Neo Geo
   and arcade (CPS-1, CPS-2); the
   [user guide](docs/USER-GUIDE.md#where-games-go) has the full list with the
@@ -246,6 +246,7 @@ X7 Game builds on:
   | Fuse | [libretro/fuse-libretro](https://github.com/libretro/fuse-libretro) | GPL-3.0-or-later (the libretro port), Fuse and libspectrum GPL-2.0-or-later, zlib Zlib, bzip2 bzip2 licence; the ZX Spectrum ROMs it builds in are © Amstrad, which allows their distribution with emulators |
   | Caprice32 | [libretro/libretro-cap32](https://github.com/libretro/libretro-cap32) | GPL-2.0-or-later; the Amstrad CPC ROMs it builds in are © Amstrad, which allows their distribution with emulators |
   | Picante8 | [MustardOS/picante8](https://github.com/MustardOS/picante8), a fork of [Retro8](https://github.com/libretro/retro8) by Jack (jakz) | GPL-3.0; Lua MIT; Eris (save states) MIT |
+  | PCSX-ReMIPSed | [X7-Game/PCSX-ReMIPSed](https://github.com/X7-Game/PCSX-ReMIPSed), X7 Game's fork of [libretro/pcsx_rearmed](https://github.com/libretro/pcsx_rearmed) with PCSX4All's MIPS recompiler | GPL-2.0; the recompiler MIT and GPL-2.0-or-later; libchdr BSD-3-Clause; LZMA SDK public domain; zstd BSD-3-Clause or GPL-2.0; miniz MIT; libretro-common MIT |
 
 - **[PCSX4All](https://github.com/gameblabla/pcsx4all_rs97_rg350)**,
   gameblabla's RG350 fork (from PCSX / PCSX-df / PCSX-R, with work by
