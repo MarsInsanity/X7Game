@@ -30,11 +30,20 @@
  * is run all the same (it has no buttons), the daemon alone exits 1.
  *
  * The serving process is the one that keeps the name cubevol (it does not
- * exec the program, so pidof cubevol finds it). While it waits for the
- * program it ignores SIGTERM, SIGINT and SIGHUP: when the console ends the
- * game it signals the whole group, and the program (which gets them back at
- * their default in the child) ends, then the daemon with its status, a
- * moment after: the buttons are served until the very end.
+ * exec the program, so pidof cubevol finds it). The console ends a game by
+ * sending SIGTERM (and, as the box passes them on, SIGINT, SIGHUP, SIGQUIT,
+ * SIGUSR1 and SIGUSR2) to every process of the box at once, and the box
+ * ends when this one does. So while it waits for the program, these signals
+ * are only recorded here (the program has them at their default, in the
+ * child), and it is a subreaper: what the script started and left behind
+ * when its shell ended (the port itself, saving its state at the SIGTERM)
+ * becomes its child. After the program ends, if one of the signals came, it
+ * waits for all of them to end too (the console's SIGKILL, a few seconds
+ * later, is the limit); without one it ends at once, so that what a script
+ * left running in the background cannot hold the box up. It ends as the
+ * program did: with its exit status, and when the program died of a signal
+ * by dying of the same signal (so that the console sees "asked to leave",
+ * not an error), 128 + the signal only where that does not end it.
  *
  * Built with -DX7TF_TEST (tests/ports) the segment's file and the input
  * folder come from the environment (X7TF_JOYKEY, X7TF_INPUT).
@@ -49,6 +58,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ipc.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/shm.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -166,16 +177,46 @@ static void on_signal(int sig)
 	done = 1;
 }
 
+/* the signals the box passes on to every process, with a program running */
+static const int fwd_sigs[] = { SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGUSR1, SIGUSR2 };
+#define NFWD	(sizeof(fwd_sigs) / sizeof(fwd_sigs[0]))
+
+static volatile sig_atomic_t stop_req;
+
+static void on_stop(int sig)
+{
+	(void)sig;
+	stop_req = 1;
+}
+
+/* end as the program did: the same signal, if it died of one */
+static void __attribute__((noreturn)) mirror(int st)
+{
+	if (WIFSIGNALED(st)) {
+		int sig = WTERMSIG(st);
+		struct rlimit nocore = { 0, 0 };
+		sigset_t none;
+
+		setrlimit(RLIMIT_CORE, &nocore);
+		signal(sig, SIG_DFL);
+		sigemptyset(&none);
+		sigprocmask(SIG_SETMASK, &none, NULL);
+		raise(sig);
+		_exit(128 + sig);	/* (it did not end us) */
+	}
+	_exit(WIFEXITED(st) ? WEXITSTATUS(st) : 0);
+}
+
 /* the program: its own signals, no segment, then exec */
 static void run_child(char **argv, const sigset_t *old)
 {
+	size_t k;
 	int e;
 
 	if (PAD.word)
 		shmdt((const void *)PAD.word);
-	signal(SIGTERM, SIG_DFL);
-	signal(SIGINT, SIG_DFL);
-	signal(SIGHUP, SIG_DFL);
+	for (k = 0; k < NFWD; k++)
+		signal(fwd_sigs[k], SIG_DFL);
 	sigprocmask(SIG_SETMASK, old, NULL);
 	execvp(argv[0], argv);
 	e = errno;
@@ -190,6 +231,7 @@ int main(int argc, char **argv)
 	pthread_t th;
 	char **prog = NULL;
 	int status = 0, r;
+	size_t k;
 	pid_t pid;
 
 	if (argc == 1) {
@@ -211,18 +253,32 @@ int main(int argc, char **argv)
 		return r == ELSEWHERE ? 0 : 1;
 	}
 
-	/* the signals are ours to take (and, with a program, to leave to it) */
+	/* the signals are ours to take; with a program they are only noted
+	 * (blocked until the program is started, and in the button thread) */
 	sigemptyset(&block);
-	sigaddset(&block, SIGTERM);
-	sigaddset(&block, SIGINT);
-	sigaddset(&block, SIGHUP);
+	if (prog) {
+		for (k = 0; k < NFWD; k++)
+			sigaddset(&block, fwd_sigs[k]);
+	} else {
+		sigaddset(&block, SIGTERM);
+		sigaddset(&block, SIGINT);
+		sigaddset(&block, SIGHUP);
+	}
 	sigprocmask(SIG_BLOCK, &block, &old);
 	memset(&sa, 0, sizeof(sa));
-	sa.sa_handler = prog ? SIG_IGN : on_signal;
+	sa.sa_handler = prog ? on_stop : on_signal;
 	sigemptyset(&sa.sa_mask);
-	sigaction(SIGTERM, &sa, NULL);
-	sigaction(SIGINT, &sa, NULL);
-	sigaction(SIGHUP, &sa, NULL);
+	if (prog) {
+		for (k = 0; k < NFWD; k++)
+			sigaction(fwd_sigs[k], &sa, NULL);
+		/* what the script leaves behind comes to us, not to process 1
+		 * (a kernel without it: as before, the box ends at once) */
+		prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
+	} else {
+		sigaction(SIGTERM, &sa, NULL);
+		sigaction(SIGINT, &sa, NULL);
+		sigaction(SIGHUP, &sa, NULL);
+	}
 
 	if (pthread_create(&th, NULL, pump, NULL) != 0) {
 		logmsg("cannot start the button thread");
@@ -257,16 +313,22 @@ int main(int argc, char **argv)
 			break;
 		}
 	}
+	if (stop_req) {
+		int other;
+
+		/* asked to leave: what the script started may still be saving,
+		 * and is ours now (until none is left, or the console's SIGKILL) */
+		while (waitpid(-1, &other, 0) >= 0 || errno == EINTR)
+			;
+	}
 	release(th);
-	if (WIFSIGNALED(status))
-		return 128 + WTERMSIG(status);
-	return WIFEXITED(status) ? WEXITSTATUS(status) : 0;
+	mirror(status);
 
 run_unserved:
+	prctl(PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0);	/* (kept over exec) */
 	sigprocmask(SIG_SETMASK, &old, NULL);
-	signal(SIGTERM, SIG_DFL);
-	signal(SIGINT, SIG_DFL);
-	signal(SIGHUP, SIG_DFL);
+	for (k = 0; k < NFWD; k++)
+		signal(fwd_sigs[k], SIG_DFL);
 	execvp(prog[0], prog);
 	logmsg("cannot run %s: %s", prog[0], strerror(errno));
 	return errno == ENOENT ? 127 : 126;
