@@ -1,8 +1,11 @@
 config BR2_PACKAGE_X7_PORTS
 	bool "x7-ports"
+	depends on BR2_USE_MMU # fork, alsa-utils
 	depends on BR2_TOOLCHAIN_HAS_THREADS
 	depends on !BR2_STATIC_LIBS # sdl2, dlopen
 	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_ALSA_UTILS
+	select BR2_PACKAGE_ALSA_UTILS_APLAY # video_player
 	select BR2_PACKAGE_SDL
 	select BR2_PACKAGE_SDL_IMAGE
 	select BR2_PACKAGE_SDL_IMAGE_PNG
@@ -21,10 +24,16 @@ config BR2_PACKAGE_X7_PORTS
 	  sound_driver_*, and the /tmp/joy_key buttons) on the
 	  framebuffer, ALSA and the X7 pad.
 
+	  cubevol: TreeFrogUI's button daemon (the /tmp/joy_key word),
+	  which the box starts a launcher script under, and the
+	  video_player stand-in (aplay) for its cubegm/video_player
+	  (docs/PORTS-PLAN.md, "Launcher scripts").
+
 	  The libraries the ports are linked with, at their sonames:
 	  SDL 1.2, SDL_image, SDL_ttf, SDL2, SDL2_image, libpng16,
 	  zlib and FreeType. The ports use SDL's dummy video and audio
 	  drivers (they draw and play through x7-tfdriver.so).
 
 comment "x7-ports needs a toolchain w/ threads, dynamic library"
+	depends on BR2_USE_MMU
 	depends on !BR2_TOOLCHAIN_HAS_THREADS || BR2_STATIC_LIBS

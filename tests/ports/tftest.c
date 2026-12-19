@@ -8,7 +8,7 @@
  *                           of the driver: X7TF_FB (a 640x960x2 file),
  *                           X7TF_INPUT (a directory with the FIFO event0),
  *                           X7TF_JOYKEY, X7TF_PCM. Exit status 0 = pass.
- *   tftest --device [DRIVER]  on the console (default /usr/lib/x7-tfdriver.so):
+ *   tftest --cubevol CUBEVOL [DRIVER]  (tests/ports/run-tests.sh) the test\n *                           build of cubevol, started and signalled the way\n *                           a launcher script's box does: the segment, the\n *                           buttons as ports read them, one server at a\n *                           time, a program run under it, its status, and\n *                           DRIVER taking the segment over and backing off.\n *   tftest --device [DRIVER]  on the console (default /usr/lib/x7-tfdriver.so):
  *                           colour bars and a square that moves with the
  *                           D-pad, a 440 Hz tone at each press of A, the
  *                           joy_key bits printed as they change; SELECT+START
@@ -20,6 +20,7 @@
 #include <fcntl.h>
 #include <linux/input.h>
 #include <math.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -347,6 +348,312 @@ static int host(const char *driver)
 	return failures ? 1 : 0;
 }
 
+/* --------------------------------------------------------------- --cubevol */
+
+#define PASS(cond, ...) do { \
+	if (cond) { \
+		printf("ok: "); \
+	} else { \
+		failures++; \
+		printf("FAIL: "); \
+	} \
+	printf(__VA_ARGS__); \
+	printf("\n"); \
+} while (0)
+
+/* attach the way a port does, with the size it asks for */
+static volatile uint32_t *attach_n(key_t key, size_t size)
+{
+	int id = shmget(key, size, 0666);
+	void *m;
+
+	if (id < 0)
+		return NULL;
+	m = shmat(id, NULL, 0);
+	return m == (void *)-1 ? NULL : m;
+}
+
+static pid_t spawn(char *const av[])
+{
+	pid_t pid;
+
+	fflush(stdout);
+	pid = fork();
+	if (pid == 0) {
+		execv(av[0], av);
+		_exit(127);
+	}
+	return pid;
+}
+
+/* the status of a child that ends within ms, -1 while it runs */
+static int reap(pid_t pid, int ms)
+{
+	int st, i;
+
+	for (i = 0; i < ms / 5; i++) {
+		if (waitpid(pid, &st, WNOHANG) == pid)
+			return st;
+		usleep(5000);
+	}
+	return -1;
+}
+
+static int exit_is(int st, int code)
+{
+	return st >= 0 && WIFEXITED(st) && WEXITSTATUS(st) == code;
+}
+
+/* the segment, once a process is attached to it (2 s at most) */
+static int wait_up(key_t key)
+{
+	struct shmid_ds ds;
+	int i, id;
+
+	for (i = 0; i < 400; i++) {
+		id = shmget(key, 0, 0);
+		if (id >= 0 && shmctl(id, IPC_STAT, &ds) == 0 && ds.shm_nattch > 0)
+			return id;
+		usleep(5000);
+	}
+	return -1;
+}
+
+static int seg_gone(key_t key)
+{
+	errno = 0;
+	return shmget(key, 0, 0) < 0 && errno == ENOENT;
+}
+
+static int seg_size(int id)
+{
+	struct shmid_ds ds;
+
+	return shmctl(id, IPC_STAT, &ds) == 0 ? (int)ds.shm_segsz : -1;
+}
+
+static int stale(key_t key, size_t size)
+{
+	return shmget(key, size, IPC_CREAT | IPC_EXCL | 0600);
+}
+
+/* cubevol, as a port and a launcher script see it: one segment, the buttons
+ * in it, one server at a time, a program run under it (X7TF_JOYKEY,
+ * X7TF_INPUT: the test build's) */
+static int cubevol_host(const char *cubevol, const char *driver)
+{
+	const char *joy = getenv("X7TF_JOYKEY"), *indir = getenv("X7TF_INPUT");
+	char evpath[512], pidfile[600], comm[64] = "", cmd[800], cpath[64];
+	char *const bare[] = { (char *)cubevol, NULL };
+	char *const quick[] = { (char *)cubevol, "--", "/bin/sh", "-c", "exit 7", NULL };
+	char *const ex3[] = { (char *)cubevol, "--", "/bin/sh", "-c", "exit 3", NULL };
+	char *const kill9[] = { (char *)cubevol, "--", "/bin/sh", "-c", "kill -9 $$", NULL };
+	char *const nomaps[] = { (char *)cubevol, "--", "/bin/sh", "-c",
+		"if grep -q SYSV /proc/$$/maps; then exit 9; fi; exit 0", NULL };
+	char *const nothere[] = { (char *)cubevol, "--", "/nonexistent/program", NULL };
+	char *const usage[] = { (char *)cubevol, "--", NULL };
+	char *const badarg[] = { (char *)cubevol, "-x", NULL };
+	char *const wrap[] = { (char *)cubevol, "--", "/bin/sh", "-c", cmd, NULL };
+	volatile uint32_t *w4, *w8;
+	struct shmid_ds ds;
+	int evfd, id, id2, st, fd;
+	key_t key;
+	pid_t pid, p2;
+	FILE *f;
+
+	if (!joy || !indir) {
+		printf("FAIL: X7TF_JOYKEY and X7TF_INPUT must be set\n");
+		return 1;
+	}
+	snprintf(evpath, sizeof(evpath), "%s/event0", indir);
+	snprintf(pidfile, sizeof(pidfile), "%s.child", joy);
+	snprintf(cmd, sizeof(cmd), "echo $$ > '%s'; exec sleep 30", pidfile);
+	evfd = open(evpath, O_RDWR);
+	fd = open(joy, O_RDONLY | O_CREAT, 0644);
+	if (evfd < 0 || fd < 0) {
+		printf("FAIL: open %s / %s\n", evpath, joy);
+		return 1;
+	}
+	close(fd);
+	key = ftok(joy, 'a');
+
+	/* --- a dead segment too small to serve (4 bytes) is made again, 64 */
+	id = stale(key, 4);
+	PASS(id >= 0, "cubevol: a dead 4-byte segment left behind");
+	pid = spawn(bare);
+	id2 = wait_up(key);
+	PASS(id2 >= 0 && seg_size(id2) == 64, "cubevol: the segment is 64 bytes (a dead 4-byte one is made again)");
+	PASS(id2 >= 0 && id2 != id && shmctl(id2, IPC_STAT, &ds) == 0 &&
+	     (ds.shm_perm.mode & 0777) == 0600 && ds.shm_perm.uid == geteuid(),
+	     "cubevol: it is mode 0600 and ours");
+	snprintf(cpath, sizeof(cpath), "/proc/%d/comm", (int)pid);
+	f = fopen(cpath, "r");
+	if (f) {
+		if (fgets(comm, sizeof(comm), f))
+			comm[strcspn(comm, "\n")] = 0;
+		fclose(f);
+	}
+	PASS(!strcmp(comm, "cubevol"), "cubevol: the process is named cubevol (%s)", comm);
+	w4 = attach_n(key, 4);
+	w8 = attach_n(key, 8);
+	PASS(w4 && w8, "cubevol: a port attaches it with size 4 and with size 8");
+	if (!w4 || !w8) {
+		kill(pid, SIGKILL);
+		return 1;
+	}
+	PASS(wait_word(w4, 0) == 0, "cubevol: the word is 0 at the start");
+	check_keys(w4, evfd, "cubevol: A (size 4)", EV_KEY, BTN_EAST, 1, 1u << 13);
+	PASS(*w8 == 1u << 13, "cubevol: the size 8 reader sees the same bits (0x%04x)", *w8);
+	check_keys(w8, evfd, "cubevol: +D-pad left (size 8)", EV_KEY, BTN_DPAD_LEFT, 1, 1u << 13 | 1u << 7);
+	check_keys(w4, evfd, "cubevol: hat up", EV_ABS, ABS_HAT0Y, -1, 1u << 13 | 1u << 7 | 1u << 2);
+	check_keys(w4, evfd, "cubevol: FN: not passed on", EV_KEY, BTN_MODE, 1, 1u << 13 | 1u << 7 | 1u << 2);
+	check_keys(w4, evfd, "cubevol: POWER: not passed on", EV_KEY, KEY_POWER, 1, 1u << 13 | 1u << 7 | 1u << 2);
+	check_keys(w4, evfd, "cubevol: -hat", EV_ABS, ABS_HAT0Y, 0, 1u << 13 | 1u << 7);
+	check_keys(w4, evfd, "cubevol: -D-pad left", EV_KEY, BTN_DPAD_LEFT, 0, 1u << 13);
+	check_keys(w4, evfd, "cubevol: -A", EV_KEY, BTN_EAST, 0, 0);
+
+	/* --- a second one backs off: the first keeps serving */
+	p2 = spawn(bare);
+	st = reap(p2, 3000);
+	PASS(exit_is(st, 0), "cubevol: a second one (no program) exits 0 (status %d)", st);
+	p2 = spawn(quick);
+	st = reap(p2, 3000);
+	PASS(exit_is(st, 7), "cubevol: a second one runs its program all the same (status %d)", st);
+	PASS(reap(pid, 100) == -1 && shmget(key, 0, 0) == id2,
+	     "cubevol: the first still serves the same segment");
+	check_keys(w4, evfd, "cubevol: B, served by the first", EV_KEY, BTN_SOUTH, 1, 1u << 14);
+	check_keys(w4, evfd, "cubevol: -B", EV_KEY, BTN_SOUTH, 0, 0);
+	/* --- SIGTERM ends it and removes the segment */
+	kill(pid, SIGTERM);
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 0), "cubevol: SIGTERM ends it with 0 (status %d)", st);
+	shmdt((const void *)w4);
+	shmdt((const void *)w8);
+	PASS(seg_gone(key), "cubevol: ...and the segment is removed");
+
+	/* --- a dead segment of 64 bytes is taken over; SIGINT ends it */
+	id = stale(key, 64);
+	PASS(id >= 0, "cubevol: a dead 64-byte segment left behind");
+	pid = spawn(bare);
+	id2 = wait_up(key);
+	PASS(id2 == id, "cubevol: it is taken over, not made again");
+	w4 = attach_n(key, 4);
+	if (w4)
+		check_keys(w4, evfd, "cubevol: Y on the taken-over segment", EV_KEY, BTN_WEST, 1, 1u << 15);
+	if (w4)
+		check_keys(w4, evfd, "cubevol: -Y", EV_KEY, BTN_WEST, 0, 0);
+	PASS(w4 != NULL, "cubevol: ...and a reader attaches it");
+	kill(pid, SIGINT);
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 0), "cubevol: SIGINT ends it with 0 (status %d)", st);
+	if (w4)
+		shmdt((const void *)w4);
+	PASS(seg_gone(key), "cubevol: ...and the segment is removed");
+
+	/* --- with a program: served while it runs, ignoring the signals the
+	 * console sends the group, the program's status at the end */
+	unlink(pidfile);
+	pid = spawn(wrap);
+	id = wait_up(key);
+	w8 = attach_n(key, 8);
+	PASS(id >= 0 && w8 != NULL, "cubevol -- PROGRAM: the segment is up");
+	for (st = 0; st < 400; st++) {
+		f = fopen(pidfile, "r");
+		if (f) {
+			if (fscanf(f, "%d", &fd) == 1 && fd > 1)
+				break;
+			fclose(f);
+		}
+		usleep(5000);
+	}
+	p2 = st < 400 ? (pid_t)fd : 0;
+	if (st < 400)
+		fclose(f);
+	PASS(p2 > 1, "cubevol -- PROGRAM: the program runs (pid %d)", (int)p2);
+	if (w8)
+		check_keys(w8, evfd, "cubevol -- PROGRAM: R2", EV_KEY, BTN_TR2, 1, 1u << 9);
+	kill(pid, SIGTERM);
+	kill(pid, SIGINT);
+	kill(pid, SIGHUP);
+	PASS(reap(pid, 300) == -1 && kill(p2, 0) == 0 && shmget(key, 0, 0) == id,
+	     "cubevol -- PROGRAM: SIGTERM, SIGINT and SIGHUP leave it serving");
+	if (w8)
+		check_keys(w8, evfd, "cubevol -- PROGRAM: -R2, still served", EV_KEY, BTN_TR2, 0, 0);
+	kill(p2, SIGTERM);		/* the program has them at their default */
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 128 + SIGTERM), "cubevol -- PROGRAM: the program killed by SIGTERM: exit 143 (status %d)", st);
+	if (w8)
+		shmdt((const void *)w8);
+	PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
+	unlink(pidfile);
+
+	/* --- its status, and nothing else of it */
+	pid = spawn(ex3);
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 3), "cubevol -- PROGRAM: exit 3 is passed on (status %d)", st);
+	PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
+	pid = spawn(kill9);
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 128 + SIGKILL), "cubevol -- PROGRAM: killed by SIGKILL: exit 137 (status %d)", st);
+	PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
+	pid = spawn(nomaps);
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 0), "cubevol -- PROGRAM: the program has no mapping of the segment (status %d)", st);
+	pid = spawn(nothere);
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 127), "cubevol -- PROGRAM: a program that is not there: exit 127 (status %d)", st);
+	PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
+	pid = spawn(usage);
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 2), "cubevol --: no program is a usage error, exit 2 (status %d)", st);
+	pid = spawn(badarg);
+	st = reap(pid, 3000);
+	PASS(exit_is(st, 2), "cubevol -x: an unknown option is a usage error, exit 2 (status %d)", st);
+	PASS(seg_gone(key), "cubevol: ...and no segment was made");
+
+	/* --- x7-tfdriver.so: it accepts a segment of 64 bytes, serves it, and
+	 * a cubevol started meanwhile backs off */
+	if (driver) {
+		void *h;
+
+		id = stale(key, 64);
+		PASS(id >= 0, "x7-tfdriver.so: a dead 64-byte segment left behind");
+		h = load(driver);
+		id2 = shmget(key, 0, 0);
+		PASS(id2 == id && seg_size(id2) == 64, "x7-tfdriver.so: it takes the 64-byte segment over");
+		w4 = attach_n(key, 4);
+		if (w4)
+			check_keys(w4, evfd, "x7-tfdriver.so: L1 on the 64-byte segment", EV_KEY, BTN_TL, 1, 1u << 10);
+		if (w4)
+			check_keys(w4, evfd, "x7-tfdriver.so: -L1", EV_KEY, BTN_TL, 0, 0);
+		PASS(w4 != NULL, "x7-tfdriver.so: ...and a reader attaches it");
+		pid = spawn(bare);
+		st = reap(pid, 3000);
+		PASS(exit_is(st, 0), "cubevol backs off from x7-tfdriver.so's segment (status %d)", st);
+		pid = spawn(quick);
+		st = reap(pid, 3000);
+		PASS(exit_is(st, 7) && shmget(key, 0, 0) == id,
+		     "cubevol -- PROGRAM runs the program under x7-tfdriver.so's segment (status %d)", st);
+		if (w4)
+			shmdt((const void *)w4);
+		dlclose(h);
+		PASS(seg_gone(key), "x7-tfdriver.so: unloaded, the segment is removed");
+
+		/* the other way round: the driver backs off from cubevol's */
+		pid = spawn(bare);
+		id = wait_up(key);
+		h = load(driver);
+		PASS(shmget(key, 0, 0) == id && seg_size(id) == 64,
+		     "x7-tfdriver.so backs off from cubevol's segment");
+		dlclose(h);
+		PASS(shmget(key, 0, 0) == id && reap(pid, 100) == -1,
+		     "x7-tfdriver.so: unloaded, cubevol's segment is still there");
+		kill(pid, SIGTERM);
+		st = reap(pid, 3000);
+		PASS(exit_is(st, 0) && seg_gone(key), "cubevol: ended, the segment is removed (status %d)", st);
+	}
+	return failures ? 1 : 0;
+}
 /* ---------------------------------------------------------------- --device */
 
 static double now(void)
@@ -428,8 +735,10 @@ int main(int argc, char **argv)
 {
 	if (argc == 3 && !strcmp(argv[1], "--host"))
 		return host(argv[2]);
+	if (argc >= 3 && !strcmp(argv[1], "--cubevol"))
+		return cubevol_host(argv[2], argc >= 4 ? argv[3] : NULL);
 	if (argc >= 2 && !strcmp(argv[1], "--device"))
 		return device(argc >= 3 ? argv[2] : "/usr/lib/x7-tfdriver.so");
-	fprintf(stderr, "usage: tftest --host DRIVER | --device [DRIVER]\n");
+	fprintf(stderr, "usage: tftest --host DRIVER | --cubevol CUBEVOL [DRIVER] | --device [DRIVER]\n");
 	return 2;
 }

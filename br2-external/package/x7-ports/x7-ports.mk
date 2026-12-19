@@ -8,7 +8,7 @@ X7_PORTS_VERSION = 1.0
 X7_PORTS_SITE = $(BR2_EXTERNAL_X7GAME_PATH)/package/x7-ports/src
 X7_PORTS_SITE_METHOD = local
 # x7-tfdriver.so is loaded into the ports' own processes: a permissive
-# licence, like SDL's
+# licence, like SDL's (cubevol shares its code; video_player is a script)
 X7_PORTS_LICENSE = Zlib
 
 define X7_PORTS_BUILD_CMDS

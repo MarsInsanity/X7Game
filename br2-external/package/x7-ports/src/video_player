@@ -1,0 +1,12 @@
+#!/bin/sh
+# video_player - X7 Game's stand-in for TreeFrogUI's cubegm/video_player.
+#
+# The launcher scripts' ports (the PICO-8 port, say) play a sound effect or a
+# piece of music by running /mnt/sdcard/cubegm/video_player with the file to
+# play as its argument: on the SF3500 it is a media player that plays sound.
+# Here it plays what it is given through aplay, which uses the box's ALSA
+# configuration the way x7-tfdriver.so does. A second player started while
+# the first plays (an effect over the music) may fail to open the card when
+# the sound card does not mix: it ends with an error, which the ports take
+# for silence.
+exec /usr/bin/aplay -q -- "$1"
