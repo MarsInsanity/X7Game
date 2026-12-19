@@ -111,10 +111,11 @@ echo "== G3/FC-2: the list view's shelf follows a delete =="
 g3_after_delete() { awk -v re="$2" '/toast Deleted/ { d = 1 } d && $0 ~ re { f = 1 } END { exit !f }' "$LOG/$1.err"; }
 # the last game of psx (the second system) deleted from its Game page: Home
 # comes back on the system now in that place, fbneo, and its console must
-# stand on the shelf, not psx's
+# stand on the shelf, not psx's. X, then Down to Delete: past the Emulator
+# row ($PSXD, common.sh) and Game info, Rename, Search this system
 g3_fresh
 g3_cfg systems_view=list games_view=list
-run g3delsys "$PGROOT" "D,w500,A,w800,X,D,D,D,A,w50,R,A,w1500,q"
+run g3delsys "$PGROOT" "D,w500,A,w800,X,${PSXD}D,D,D,A,w50,R,A,w1500,q"
 g3_ck "the psx game was deleted" test ! -e "$PGROOT/share/roms/psx/Chrono Cross"
 g3_ck "Home's shelf built again for the system now second (fbneo)" \
 	g3_after_delete g3delsys 'listview shelf console sys=1 '
