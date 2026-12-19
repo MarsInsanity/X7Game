@@ -404,6 +404,31 @@ static int exit_is(int st, int code)
 	return st >= 0 && WIFEXITED(st) && WEXITSTATUS(st) == code;
 }
 
+static int sig_is(int st, int sig)
+{
+	return st >= 0 && WIFSIGNALED(st) && WTERMSIG(st) == sig;
+}
+
+/* a number a script wrote to a file (2 s at most), else 0 */
+static int wait_pid_file(const char *path)
+{
+	int i, v = 0;
+	FILE *f;
+
+	for (i = 0; i < 400; i++) {
+		f = fopen(path, "r");
+		if (f) {
+			if (fscanf(f, "%d", &v) != 1)
+				v = 0;
+			fclose(f);
+			if (v > 1)
+				return v;
+		}
+		usleep(5000);
+	}
+	return 0;
+}
+
 /* the segment, once a process is attached to it (2 s at most) */
 static int wait_up(key_t key)
 {
@@ -575,13 +600,16 @@ static int cubevol_host(const char *cubevol, const char *driver)
 	kill(pid, SIGTERM);
 	kill(pid, SIGINT);
 	kill(pid, SIGHUP);
+	kill(pid, SIGQUIT);
+	kill(pid, SIGUSR1);
+	kill(pid, SIGUSR2);
 	PASS(reap(pid, 300) == -1 && kill(p2, 0) == 0 && shmget(key, 0, 0) == id,
-	     "cubevol -- PROGRAM: SIGTERM, SIGINT and SIGHUP leave it serving");
+	     "cubevol -- PROGRAM: SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGUSR1 and SIGUSR2 leave it serving");
 	if (w8)
 		check_keys(w8, evfd, "cubevol -- PROGRAM: -R2, still served", EV_KEY, BTN_TR2, 0, 0);
 	kill(p2, SIGTERM);		/* the program has them at their default */
 	st = reap(pid, 3000);
-	PASS(exit_is(st, 128 + SIGTERM), "cubevol -- PROGRAM: the program killed by SIGTERM: exit 143 (status %d)", st);
+	PASS(sig_is(st, SIGTERM), "cubevol -- PROGRAM: the program killed by SIGTERM: it dies of SIGTERM too, not exit 143 (status %d)", st);
 	if (w8)
 		shmdt((const void *)w8);
 	PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
@@ -594,7 +622,7 @@ static int cubevol_host(const char *cubevol, const char *driver)
 	PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
 	pid = spawn(kill9);
 	st = reap(pid, 3000);
-	PASS(exit_is(st, 128 + SIGKILL), "cubevol -- PROGRAM: killed by SIGKILL: exit 137 (status %d)", st);
+	PASS(sig_is(st, SIGKILL), "cubevol -- PROGRAM: killed by SIGKILL: it dies of SIGKILL too (status %d)", st);
 	PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
 	pid = spawn(nomaps);
 	st = reap(pid, 3000);
@@ -610,6 +638,57 @@ static int cubevol_host(const char *cubevol, const char *driver)
 	st = reap(pid, 3000);
 	PASS(exit_is(st, 2), "cubevol -x: an unknown option is a usage error, exit 2 (status %d)", st);
 	PASS(seg_gone(key), "cubevol: ...and no segment was made");
+
+	/* --- asked to leave (the box signals every process at once): what the
+	 * script started and left behind saves, and cubevol waits for it */
+	{
+		char p1[640], p2f[640], saved[640], leftover[640], c2[2400], c3[1000];
+		char *const orphan[] = { (char *)cubevol, "--", "/bin/sh", "-c", c2, NULL };
+		char *const bg[] = { (char *)cubevol, "--", "/bin/sh", "-c", c3, NULL };
+		pid_t shell, port;
+
+		snprintf(p1, sizeof(p1), "%s.p1", joy);
+		snprintf(p2f, sizeof(p2f), "%s.p2", joy);
+		snprintf(saved, sizeof(saved), "%s.saved", joy);
+		snprintf(leftover, sizeof(leftover), "%s.left", joy);
+		unlink(p1);
+		unlink(p2f);
+		unlink(saved);
+		/* the shell starts the port in the background and waits; the
+		 * port saves 0.4 s after its SIGTERM */
+		snprintf(c2, sizeof(c2),
+			 "sh -c \"trap \\\"sleep 0.4; echo saved > %s; exit 0\\\" TERM; "
+			 "echo \\$\\$ > %s; while :; do sleep 0.05; done\" & echo $$ > %s; wait",
+			 saved, p2f, p1);
+		pid = spawn(orphan);
+		shell = wait_pid_file(p1);
+		port = wait_pid_file(p2f);
+		PASS(shell > 1 && port > 1, "cubevol -- PROGRAM: a script with a port in the background runs");
+		/* what process 1 of the box does: the signal to all of them */
+		kill(pid, SIGTERM);
+		kill(shell, SIGTERM);
+		kill(port, SIGTERM);
+		st = reap(pid, 4000);
+		PASS(sig_is(st, SIGTERM), "cubevol -- PROGRAM: asked to leave, it dies of SIGTERM (status %d)", st);
+		PASS(access(saved, F_OK) == 0, "cubevol -- PROGRAM: ...after the port the script started had saved");
+		PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
+		unlink(p1);
+		unlink(p2f);
+		unlink(saved);
+
+		/* not asked: a job left in the background does not hold it up */
+		unlink(leftover);
+		snprintf(c3, sizeof(c3), "sleep 5 & echo $! > %s; sleep 0.2; exit 4", leftover);
+		pid = spawn(bg);
+		st = reap(pid, 3000);
+		PASS(exit_is(st, 4), "cubevol -- PROGRAM: no signal came: its status at once, "
+		     "a job left behind does not hold it (status %d)", st);
+		port = wait_pid_file(leftover);
+		if (port > 1)
+			kill(port, SIGKILL);
+		unlink(leftover);
+		PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
+	}
 
 	/* --- x7-tfdriver.so: it accepts a segment of 64 bytes, serves it, and
 	 * a cubevol started meanwhile backs off */
