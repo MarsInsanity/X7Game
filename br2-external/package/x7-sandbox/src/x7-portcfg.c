@@ -18,8 +18,9 @@
  *   reason=<why>                    (invalid, arch, missing)
  *   id=<ID>
  *   name=<name>
- *   type=libretro|native
- *   binary=<path in the folder>     (the core or the program)
+ *   type=libretro|native|script
+ *   binary=<path in the folder>     (the core or the program; for a script
+ *                                    the script's file name in roms/ports)
  *   content=<path in the folder>    (libretro, optional)
  *   argc=<n>, then n lines arg=<text> (native, optional)
  *   missing=<path in the folder>    (missing: one per file still needed
@@ -41,6 +42,13 @@
  * without following any symbolic link; the binary must be a 32-bit
  * little-endian MIPS ELF (o32, MIPS32r2 or older), a shared object for a
  * libretro core.
+ *
+ * TreeFrogUI starts a port from its launcher script, roms/ports/<Name>.sh.
+ * Such a script that no config.json names as its "launcher" is a port of
+ * its own, of type "script" (see the scripts' part below): its id is made
+ * of its file name, and ends in ".sh", so that an id says which kind it is.
+ * x7-portcfg ID with an id that ends in ".sh" looks for that script; any
+ * other id is a folder, exactly as before.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -71,6 +79,7 @@
 #define SET_PATHS_MAX	64
 #define GUIDE_MAX	1024
 #define URL_MAX		512
+#define SCRIPT_MAX	65536	/* a launcher script */
 #define LIST_MAX	256	/* ports in one run */
 #define PORT_SECONDS	3	/* one port's check, in a run of several */
 
@@ -880,15 +889,324 @@ static int check_port(const char *root, const char *id)
 	return EXIT_OK;
 }
 
+/* ------------------------------------------------------------ the scripts */
+
+/*
+ * A launcher script of TreeFrogUI (roms/ports/<Name>.sh) is a port when it
+ * is a plain file of at most 64 KiB directly in roms/ports, its name does
+ * not start with '.', and no config.json of a folder in roms/ports names
+ * it as its "launcher" (those ports start from their config.json). It has
+ * no folder and no program to check: x7-sandbox runs the script itself.
+ *
+ * Its id is made of its file name, for ids are no file names: the name
+ * without ".sh", in lower case, every byte that is not a-z 0-9 . _ -
+ * (every byte of a UTF-8 letter) made '-', a run of '-' made one, leading
+ * '.' and '-' and trailing '.' dropped, at most 29 bytes (then trailing
+ * '.' and '-' dropped again), and ".sh" put back, so the id ends in ".sh"
+ * and "Pico8.sh" is "pico8.sh", "Bad Onion.sh" is "bad-onion.sh". What
+ * comes out must pass the port id rule, else the script is damaged.
+ * Two scripts that make one id (Pico8.sh and pico8.sh), and a script whose
+ * id is a folder's name, are damaged: none of them is chosen for the other.
+ */
+struct ent {
+	char name[256];		/* the entry's name in roms/ports */
+	int script;		/* a candidate script, else a folder */
+	char id[ID_MAX + 1];	/* a script's id, when its name makes one */
+	int has_id;
+	int hidden;		/* a script that a config.json launches */
+	const char *bad;	/* a script that cannot be a port, and why */
+};
+
+static struct ent ents[LIST_MAX];
+static int nents, more_ents;
+
+static int ends_sh(const char *s)
+{
+	size_t n = strlen(s);
+
+	return n > 3 && !strcmp(s + n - 3, ".sh");
+}
+
+/* well-formed UTF-8 (no NUL inside: a C string) */
+static int utf8_ok(const char *s)
+{
+	const unsigned char *p = (const unsigned char *)s, *e = p + strlen(s);
+
+	while (p < e) {
+		size_t k;
+
+		if (*p < 0x80) {
+			p++;
+			continue;
+		}
+		k = utf8_len(p, e);
+		if (!k)
+			return 0;
+		p += k;
+	}
+	return 1;
+}
+
+/* the id of the script called name (ends in ".sh"); 0 when none comes out */
+static int script_id(const char *name, char *out)
+{
+	char s[256];
+	size_t n = strlen(name) - 3, i, o = 0, from = 0;
+
+	for (i = 0; i < n; i++) {
+		unsigned char c = (unsigned char)name[i];
+
+		if (c >= 'A' && c <= 'Z')
+			c = (unsigned char)(c + 32);
+		if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+		      c == '.' || c == '_'))
+			c = '-';
+		if (c == '-' && o && s[o - 1] == '-')
+			continue;
+		s[o++] = (char)c;
+	}
+	while (from < o && (s[from] == '.' || s[from] == '-'))
+		from++;
+	while (o > from && s[o - 1] == '.')
+		o--;
+	if (o - from > 29)
+		o = from + 29;
+	while (o > from && (s[o - 1] == '.' || s[o - 1] == '-'))
+		o--;
+	if (o == from)
+		return 0;
+	memcpy(out, s + from, o - from);
+	strcpy(out + (o - from), ".sh");
+	return port_id_ok(out);
+}
+
+/* the "launcher" a folder's config.json names, in a new string; NULL when
+ * there is none, the file cannot be read, is not JSON as check_port reads
+ * it, or the member is not a plain file name */
+static char *read_launcher(const char *folder)
+{
+	static char buf[CFG_MAX + 1];
+	char rel[300], *out = NULL;
+	struct stat st;
+	ssize_t n;
+	int fd, top, k, i;
+
+	snprintf(rel, sizeof(rel), "roms/ports/%.255s/config.json", folder);
+	fd = open_beneath(g_rootfd, rel, O_RDONLY);
+	if (fd < 0)
+		return NULL;
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > CFG_MAX) {
+		close(fd);
+		return NULL;
+	}
+	n = read(fd, buf, CFG_MAX + 1);
+	close(fd);
+	if (n < 0 || n > CFG_MAX || memchr(buf, 0, (size_t)n))
+		return NULL;
+	buf[n] = 0;
+	nnodes = 0;
+	jerr = NULL;
+	src = (const unsigned char *)buf;
+	end = src + n;
+	if (n >= 3 && !memcmp(src, "\xEF\xBB\xBF", 3))
+		src += 3;
+	top = parse_value(0);
+	if (top >= 0) {
+		skip_ws();
+		if (src != end)
+			top = -1;
+	}
+	if (top >= 0 && nodes[top].type == J_OBJ) {
+		k = member(top, "launcher");
+		/* a plain file name: a path's rules, and no folder in it */
+		if (k >= 0 && nodes[k].type == J_STR &&
+		    rel_ok(nodes[k].str, nodes[k].len) && !strchr(nodes[k].str, '/'))
+			out = strdup(nodes[k].str);
+	}
+	for (i = 0; i < nnodes; i++) {
+		free(nodes[i].str);
+		free(nodes[i].key);
+	}
+	nnodes = 0;
+	return out;
+}
+
+static int by_ent_name(const void *a, const void *b)
+{
+	return strcmp(((const struct ent *)a)->name, ((const struct ent *)b)->name);
+}
+
+/*
+ * What roms/ports holds, sorted by name, at most LIST_MAX of it (the first
+ * the folder lists): its folders (not hidden, not "media"; a link and an
+ * entry of unknown kind count as one, as they always did) and its
+ * candidate scripts, then each script's verdict (ents[].bad and .hidden).
+ * A name ending in ".sh" that is not a folder is a script, whatever else it
+ * is: a link, a FIFO, a device are damaged ones, not left out.
+ */
+static void scan_ports(void)
+{
+	int fd, i, j;
+	struct dirent *e;
+	DIR *d;
+
+	nents = more_ents = 0;
+	fd = g_rootfd < 0 ? -1 : open_beneath(g_rootfd, "roms/ports",
+					      O_RDONLY | O_DIRECTORY);
+	d = fd < 0 ? NULL : fdopendir(fd);
+	if (!d)
+		return;			/* no ports folder: no ports */
+	while ((e = readdir(d)) != NULL) {
+		int folder = 0, script = 0;
+		struct stat st;
+
+		if (e->d_name[0] == '.' || !strcmp(e->d_name, "media"))
+			continue;
+		if (e->d_type == DT_DIR) {
+			folder = 1;
+		} else if (e->d_type == DT_LNK || e->d_type == DT_UNKNOWN) {
+			if (ends_sh(e->d_name)) {
+				if (e->d_type == DT_UNKNOWN &&
+				    !fstatat(fd, e->d_name, &st, AT_SYMLINK_NOFOLLOW) &&
+				    S_ISDIR(st.st_mode))
+					folder = 1;
+				else
+					script = 1;
+			} else {
+				folder = 1;
+			}
+		} else if (ends_sh(e->d_name)) {
+			script = 1;
+		}
+		if (!folder && !script)
+			continue;
+		if (nents == LIST_MAX) {
+			more_ents = 1;
+			continue;
+		}
+		memset(&ents[nents], 0, sizeof(ents[nents]));
+		snprintf(ents[nents].name, sizeof(ents[nents].name), "%s", e->d_name);
+		ents[nents].script = script;
+		nents++;
+	}
+	closedir(d);
+	qsort(ents, (size_t)nents, sizeof(ents[0]), by_ent_name);
+
+	/* the scripts a config.json launches are not ports of their own */
+	for (i = 0; i < nents; i++) {
+		char *launcher;
+
+		if (ents[i].script)
+			continue;
+		launcher = read_launcher(ents[i].name);
+		if (!launcher)
+			continue;
+		for (j = 0; j < nents; j++)
+			if (ents[j].script && !strcmp(ents[j].name, launcher))
+				ents[j].hidden = 1;
+		free(launcher);
+	}
+	for (i = 0; i < nents; i++) {
+		struct ent *s = &ents[i];
+		const unsigned char *p;
+
+		if (!s->script || s->hidden)
+			continue;
+		for (p = (const unsigned char *)s->name; *p; p++)
+			if (*p < 0x20 || *p == 0x7f)
+				s->bad = "the file name has a control character";
+		if (!s->bad && !utf8_ok(s->name))
+			s->bad = "the file name is not UTF-8 text";
+		if (!s->bad) {
+			s->has_id = script_id(s->name, s->id);
+			if (!s->has_id)
+				s->bad = "no id can be made of the file name "
+					 "(1-32 of a-z 0-9 . _ -)";
+		}
+	}
+	for (i = 0; i < nents; i++) {
+		if (!ents[i].script || ents[i].hidden || !ents[i].has_id)
+			continue;
+		for (j = 0; j < nents; j++) {
+			if (j == i)
+				continue;
+			if (ents[j].script && !ents[j].hidden && ents[j].has_id &&
+			    !strcmp(ents[i].id, ents[j].id) && !ents[i].bad)
+				ents[i].bad = "another script makes the same id";
+			if (!ents[j].script && !strcmp(ents[i].id, ents[j].name) &&
+			    !ents[i].bad)
+				ents[i].bad = "a folder in roms/ports has the same name";
+		}
+	}
+}
+
+/* the script ents[i] as one port's lines; the status (refuse() exits) */
+static int check_script(int i)
+{
+	char rel[300], stem[256];
+	struct ent *s = &ents[i];
+	struct stat st;
+	int fd;
+
+	if (s->has_id)
+		printf("id=%s\n", s->id);
+	if (s->bad)
+		refuse(EXIT_INVALID, "%s", s->bad);
+	snprintf(rel, sizeof(rel), "roms/ports/%.255s", s->name);
+	fd = open_beneath(g_rootfd, rel, O_RDONLY);
+	if (fd < 0)
+		refuse(EXIT_INVALID, errno == ELOOP ? "the script is a link" :
+		       "cannot open the script");
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode))
+		refuse(EXIT_INVALID, "the script is not a plain file");
+	if (st.st_size > SCRIPT_MAX)
+		refuse(EXIT_INVALID, "the script is larger than 64 KiB");
+	close(fd);
+	snprintf(stem, sizeof(stem), "%s", s->name);
+	stem[strlen(stem) - 3] = 0;
+	printf("result=ok\n");
+	put_line("name", stem, NAME_MAX_B);
+	printf("type=script\nbinary=%s\n", s->name);
+	return EXIT_OK;
+}
+
+/* the one script an id ending in ".sh" stands for */
+static int check_script_id(const char *root, const char *id)
+{
+	int i, first = -1;
+
+	if (!port_id_ok(id))
+		refuse(EXIT_INVALID, "the id is not 1-32 of a-z 0-9 . _ - "
+		       "(not starting with . or -, no .., not ending with .)");
+	if (g_rootfd < 0)
+		refuse(EXIT_INVALID, "cannot open %s", root);
+	scan_ports();
+	for (i = 0; i < nents; i++)
+		if (ents[i].script && !ents[i].hidden && ents[i].has_id &&
+		    !strcmp(ents[i].id, id)) {
+			first = i;
+			break;
+		}
+	if (first < 0)
+		refuse(EXIT_INVALID, "no script in roms/ports has the id %s", id);
+	return check_script(first);
+}
+
+/* a port by its id: a script when the id says so, else a folder */
+static int check_id(const char *root, const char *id)
+{
+	return ends_sh(id) ? check_script_id(root, id) : check_port(root, id);
+}
+
 /* --------------------------------------------------- several ports at once */
 
 /*
- * Several ids, or --list (every folder of roms/ports but hidden ones and
- * "media", sorted, at most LIST_MAX): one process for the frontend's scan.
- * Each port is answered by a child of its own, so its lines and status are
- * exactly a single run's, framed:
+ * Several ids, or --list (every folder and script of roms/ports but hidden
+ * ones and "media", sorted, at most LIST_MAX together): one process for the
+ * frontend's scan. Each port is answered by a child of its own, so its
+ * lines and status are exactly a single run's, framed:
  *
- *   port=<the folder's name>      (control characters as '?')
+ *   port=<the folder's name, a script's id>   (control characters as '?')
  *   ...the single run's lines...
  *   end=<its exit status>         (1 for a check that did not finish)
  *
@@ -896,7 +1214,10 @@ static int check_port(const char *root, const char *id)
  * that takes longer than PORT_SECONDS is ended (a card that hangs). The
  * run's own status is 0, 64 for bad usage.
  */
-static void one_block(const char *root, const char *id)
+enum { BLOCK_ID, BLOCK_FOLDER, BLOCK_SCRIPT };
+
+/* ent: the script's place in ents, for BLOCK_SCRIPT */
+static void one_block(const char *root, const char *id, int kind, int ent)
 {
 	pid_t pid;
 	int st, code;
@@ -910,7 +1231,9 @@ static void one_block(const char *root, const char *id)
 	pid = fork();
 	if (pid == 0) {
 		alarm(PORT_SECONDS);
-		exit(check_port(root, id));
+		exit(kind == BLOCK_SCRIPT ? check_script(ent) :
+		     kind == BLOCK_FOLDER ? check_port(root, id) :
+		     check_id(root, id));
 	}
 	if (pid < 0 || waitpid(pid, &st, 0) != pid)
 		st = -1;
@@ -923,43 +1246,22 @@ static void one_block(const char *root, const char *id)
 	fflush(stdout);
 }
 
-static int by_name(const void *a, const void *b)
-{
-	return strcmp(*(char *const *)a, *(char *const *)b);
-}
-
 static int list_all(const char *root)
 {
-	static char *names[LIST_MAX + 1];
-	char path[4096];
-	struct dirent *e;
-	int n = 0, more = 0, i, rootfd, fd;
-	DIR *d;
+	int i;
 
-	rootfd = g_rootfd;
-	fd = rootfd < 0 ? -1 : open_beneath(rootfd, "roms/ports", O_RDONLY | O_DIRECTORY);
-	d = fd < 0 ? NULL : fdopendir(fd);
-	if (!d)
-		return EXIT_OK;		/* no ports folder: no ports */
-	while ((e = readdir(d)) != NULL) {
-		if (e->d_name[0] == '.' || !strcmp(e->d_name, "media"))
+	scan_ports();
+	for (i = 0; i < nents; i++) {
+		struct ent *e = &ents[i];
+
+		if (e->script && e->hidden)
 			continue;
-		if (e->d_type != DT_DIR && e->d_type != DT_LNK && e->d_type != DT_UNKNOWN)
-			continue;
-		if (n == LIST_MAX) {
-			more = 1;
-			continue;
-		}
-		names[n] = strdup(e->d_name);
-		if (names[n])
-			n++;
+		if (e->script)
+			one_block(root, e->has_id ? e->id : e->name, BLOCK_SCRIPT, i);
+		else
+			one_block(root, e->name, BLOCK_FOLDER, -1);
 	}
-	closedir(d);
-	qsort(names, (size_t)n, sizeof(names[0]), by_name);
-	snprintf(path, sizeof(path), "%s", root);
-	for (i = 0; i < n; i++)
-		one_block(path, names[i]);
-	if (more)
+	if (more_ents)
 		printf("truncated=1\n");
 	return EXIT_OK;
 }
@@ -993,8 +1295,8 @@ int main(int argc, char **argv)
 			usage();
 	open_card(root);
 	if (argc - i == 1)
-		return check_port(root, argv[i]);
+		return check_id(root, argv[i]);
 	for (; i < argc; i++)
-		one_block(root, argv[i]);
+		one_block(root, argv[i], BLOCK_ID, -1);
 	return EXIT_OK;
 }
