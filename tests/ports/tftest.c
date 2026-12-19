@@ -688,6 +688,43 @@ static int cubevol_host(const char *cubevol, const char *driver)
 			kill(port, SIGKILL);
 		unlink(leftover);
 		PASS(seg_gone(key), "cubevol -- PROGRAM: ...and the segment is removed");
+
+		/* a signal from the script itself is no request of the console's:
+		 * a script that ends with "kill $PPID" (or killall cubevol) and a
+		 * job that ignores SIGTERM must not hold a finished port up */
+		snprintf(c3, sizeof(c3),
+			 "(trap \"\" TERM; exec sleep 5) & echo $! > %s; kill -TERM $PPID; "
+			 "kill -USR1 $PPID; kill -HUP $PPID; sleep 0.3; exit 5", leftover);
+		pid = spawn(bg);
+		st = reap(pid, 3000);
+		PASS(exit_is(st, 5), "cubevol -- PROGRAM: signals from the script itself are no stop request: it ends with the program's status, not after its leftover job (status %d)", st);
+		port = wait_pid_file(leftover);
+		if (port > 1)
+			kill(port, SIGKILL);
+		unlink(leftover);
+
+		/* the orphans of a program that starts a job for each sound are
+		 * reaped as they end (subreaper): no zombie piles up, none is
+		 * left to count against the box's process limit */
+		snprintf(c3, sizeof(c3),
+			 "for i in $(seq 300); do sh -c \"true &\"; done; sleep 1; "
+			 "z=$(ps --ppid $PPID -o stat= | grep -c Z); echo $z > %s; "
+			 "sh -c true && exit 0; exit 9", leftover);
+		pid = spawn(bg);
+		st = reap(pid, 30000);
+		PASS(exit_is(st, 0), "cubevol -- PROGRAM: 300 jobs started and left behind, forks still work (status %d)", st);
+		{
+			int z = -1;
+			FILE *zf = fopen(leftover, "r");
+
+			if (zf) {
+				if (fscanf(zf, "%d", &z) != 1)
+					z = -1;
+				fclose(zf);
+			}
+			PASS(z == 0, "cubevol -- PROGRAM: ...and none is left a zombie (%d counted)", z);
+		}
+		unlink(leftover);
 	}
 
 	/* --- x7-tfdriver.so: it accepts a segment of 64 bytes, serves it, and
