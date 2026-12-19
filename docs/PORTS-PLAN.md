@@ -31,9 +31,13 @@ paths), `setup_guide`, `setup_guide_url`.
 
 ## Rules for X7 Game
 
-1. **Never run a port's `run.sh` or `<Name>.sh`.** They call TreeFrogUI's own
-   paths (`/mnt/sdcard/cubegm/...`). X7 Game reads `config.json` and starts
-   the binary itself. The `.sh` files and `frogui/` are ignored.
+1. **A port with a `config.json` never runs its `run.sh` or `<Name>.sh`.**
+   They call TreeFrogUI's own paths (`/mnt/sdcard/cubegm/...`). X7 Game reads
+   `config.json` and starts the binary itself; those `.sh` files and
+   `frogui/` are ignored. **A launcher script without a `config.json`** (a
+   `roms/ports/<Name>.sh` that no `config.json` names as its `launcher`: the
+   PICO-8 port is one) is a port of its own, of type `script`, and runs in
+   the box with a TreeFrogUI-like environment: "Launcher scripts" below.
 2. **Downloaded code never runs as root.** A port's core or binary comes
    from the card: it runs inside `x7-sandbox` (uid 1000, as user apps do),
    for libretro ports RetroArch included (it loads the core). Its write
@@ -179,9 +183,11 @@ a `case`, never with `eval`.
 
 ```
 x7-portcfg [--root DIR] ID          one port (DIR: /share)
-x7-portcfg [--root DIR] ID ID...    several, at most 256
+x7-portcfg [--root DIR] ID ID...    several, at most 256 (an id ending in .sh is a
+                                    launcher script: "Launcher scripts")
 x7-portcfg [--root DIR] --list      every folder of roms/ports, but hidden
-                                    ones and media, sorted, at most 256
+                                    ones and media, and every launcher script,
+                                    sorted, at most 256
 ```
 
 | Status | `result=` | Meaning |
@@ -483,6 +489,137 @@ SIGTERM and the SIGKILL escalation, save files in `saves/ports/<id>`, a
 failed core load ending RetroArch, the volume untouched after a port, and
 no "no IPC namespace" line in the log (the kernel has one now).
 
+## Launcher scripts: a TreeFrogUI-like environment
+
+Some ports are not a folder with a `config.json` but a TreeFrogUI launcher
+script, `roms/ports/<Name>.sh`, that starts a program in a folder beside it
+(`roms/ports/<Name>/...`). The script is written for TreeFrogUI's card, so
+the box gives it that card, and the two daemons the script expects:
+`cubevol` (the buttons) and `cubegm/video_player` (the sound). Nothing is
+special to one port: the PICO-8 port (`Pico8.sh` and `Pico8/pico8_emu`, a
+static musl binary the driver cannot be preloaded into, which opens
+`/dev/fb0` itself, reads its buttons from the joy_key segment with size 8 and
+plays sound by running `cubegm/video_player`) is the test that the
+environment is TreeFrogUI's, not a rule for it. A port with a `config.json`
+is as it was.
+
+**1. `x7-portcfg`.** Besides the folders of `roms/ports`, `--list` lists
+every plain file directly in it whose name ends in `.sh` (case-sensitive),
+not hidden, opened without following a link, at most 64 KiB, as a port of
+type `script`, unless a folder's `config.json` names it as its `launcher`
+(that port starts from its `config.json`; a `config.json` that does not
+parse hides nothing). Scripts count toward the 256 and the 3 s check like
+folders. Its **id** is the file name without `.sh`, in lower case, every byte
+outside `a-z 0-9 . _ -` made `-`, runs of `-` made one, leading `.` and `-`
+and trailing `.` taken off, cut to 29 bytes (trailing `.` and `-` off again),
+and `.sh` added: `Pico8.sh` is `pico8.sh`, `Bad Onion.sh` is `bad-onion.sh`.
+It must pass the id rule of a folder; the rule is one header,
+`x7-script.h`, which `x7-portcfg` and `x7-sandbox` both include. Its block:
+`id=`, `result=ok`, `name=` (the file name without `.sh`, control characters
+made spaces), `type=script`, `binary=<file name>`. Invalid, with a reason: two
+scripts with one id (both), a folder named like the id (the script), too
+large, not a plain file (a link, a FIFO), a name with a control character or
+that is not UTF-8 (the name goes on to the box). `x7-portcfg <id>.sh` answers
+the same block for one; a folder named `x.sh` is still a folder.
+
+**2. The frontend** treats `type=script` as native (the in-game menu of an
+app: Continue, Exit Game). The entry's key is `roms/ports/<id>/config.json`
+as for any port; the box art and options pages only use the id.
+
+**3. `x7-launch --port <id>.sh`** passes `--port script [--saves-profile P]
+-- <id> <file name>` to `x7-sandbox`. The table (`ports.txt`) does not apply:
+the script sets what it needs. `/run/x7-emu.port` says `type=native`. Child
+mode (the system `ports`, the game `ports/<id>.sh`), the one-at-a-time check,
+the save folder `saves[-P]/ports/<id>.sh`, the exit statuses and the log are
+a native port's.
+
+**4. `x7-sandbox --port script`.** The native port's box (uid/gid 1000, the
+namespaces, the seccomp filter, the devices, a read-only `/sys`, the box's
+4 MiB `/tmp`) with TreeFrogUI's card at `/mnt/sdcard` and no folder of the
+port's own:
+
+* The script: opened beneath `/share` at `roms/ports/<file>`, without
+  following a link, a plain file of at most 64 KiB; the id given must be the
+  one the file name yields (recomputed, a mismatch refused). No `--cwd`,
+  `--env`, `--home`, `--mkdir`, `--private`, `--ra-config` or arguments.
+* `/mnt/sdcard`: the port's save folder's own `sdcard`
+  (`/share/saves[-P]/ports/<id>/sdcard`), read-write, `nosuid,nodev,noexec`
+  as TreeFrogUI's card is (which is why a script copies a program to `/tmp`
+  before it runs it). The writes a port makes to the top of the card
+  (`picoarch/...`) stay there, per port and per profile.
+* `/mnt/sdcard/roms`: **all** of `/share/roms`, read-only (`nosuid,nodev`,
+  execution allowed: the ports' programs are there), not recursive. A script
+  port can read every game and every port's files, and write none; it does
+  not see `saves`, `bios`, `system` or `/boot`.
+* `/mnt/sdcard/cubegm/driver_sf3500.so`: `x7-tfdriver.so`, and
+  `/mnt/sdcard/cubegm/video_player`: X7 Game's stand-in (5), both read-only.
+* The mount points are made by root in that folder, which the port could
+  have filled: each opened one name at a time with `O_NOFOLLOW` (a link is
+  refused, nothing is made where it points), a wrong kind replaced only when
+  empty, else the start fails with the reason; the file is mounted through
+  `/proc/self/fd/N` of what was opened, and the mount's flags are set
+  through the same descriptor, whose device and inode are checked, so that
+  a name the port changed cannot be mounted. What a port leaves in the
+  wrong place (a non-empty folder where `roms` goes) is not removed: the
+  next start fails and says why.
+* The save folder is also bound at its real path (read-write, no-exec):
+  `X7_SAVE_DIR` is there, as for every port.
+* The environment is the native port's (`HOME` is `/mnt/sdcard`, `PATH`,
+  `TMPDIR`, `LANG`, `X7_PORT_ID`, `X7_SAVE_DIR`, `TF_DRIVER`, SDL's dummy
+  drivers, `X7_OSD_*`) with **no `LD_PRELOAD` and no `X7_PORT_DIR`**: the
+  buttons come from `cubevol`. The working directory is
+  `/mnt/sdcard/roms/ports`.
+* The program: `/usr/bin/cubevol -- /bin/sh /mnt/sdcard/roms/ports/<file>`.
+
+**5. `cubevol` and `video_player`** (package `x7-ports`).
+
+`/usr/bin/cubevol` is what the stock firmware's daemon of that name is for
+the scripts: it keeps the word of the joy_key segment, `ftok("/tmp/joy_key",
+'a')`, 64 bytes, made exclusively with mode 0600 (a port attaches it with
+size 4 or 8: a smaller segment would make its `shmget` fail), from the pad's
+event devices, **with the code `x7-tfdriver.so` uses** (`x7-joykey.h`: the
+bit table, FN, volume and power kept out, devices rescanned while none). A
+live process attached to the segment is a server already (another cubevol
+or `x7-tfdriver.so`): `cubevol` alone exits 0, `cubevol -- PROGRAM` runs
+the program. A dead one of the same user is taken over, or made again if it
+is smaller than 64 bytes. `cubevol` alone serves until SIGTERM or SIGINT.
+`cubevol -- PROGRAM [ARG...]` does not exec: it serves, runs the program in a
+child (signals at their default, no attachment of the segment), waits,
+removes the segment and ends with the program's status (128 plus the signal
+when it was killed). It is the process that keeps the name `cubevol`, so the
+script's `pidof cubevol` finds it and does not start a second. While it
+waits it ignores SIGTERM, SIGINT and SIGHUP: when the console ends the game it
+signals the whole box, the program ends, and the daemon after it with its
+status, the buttons served to the end. `x7-tfdriver.so`'s constructor keeps
+backing off from a live server and accepts a segment of 64 bytes.
+
+`/usr/share/x7game/tf/video_player` (0755, a `/bin/sh` script of a few lines,
+the file the box shows at `/mnt/sdcard/cubegm/video_player`) is `exec
+/usr/bin/aplay -q -- "$1"`: ports play a sound by running it with the file as
+its argument. `aplay` uses the box's ALSA configuration (`etc/asound.conf`,
+the route plugin) like `x7-tfdriver.so`, and is in the image
+(`BR2_PACKAGE_ALSA_UTILS_APLAY`). A second player while the first plays (an
+effect over music) may fail to open the card if it does not mix: the port
+takes that for silence.
+
+**Checked on the PICO-8 port's files (not run):** `Pico8.sh` finds `cubevol`
+running (`pidof` sees the wrapper in the box's own PID namespace), copies
+`pico8_emu` (612 KB) to the box's 4 MiB `/tmp` and runs it from there; its
+`shmget(.., 8, 0666|IPC_CREAT)` attaches the 64-byte segment; it writes
+`/dev/fb0` itself (in the box); `cubegm/video_player` is a regular file of
+a few hundred bytes (between 1 and 1048576), copied to `/tmp/p8_snd` with its
+strings replaced, which still starts `/bin/sh` and runs `aplay` with the
+`.wav`; carts are `/mnt/sdcard/roms/pico8/*.p8` (X7 Game's PICO-8 folder),
+saves are `/mnt/sdcard/picoarch/Pico_emu`. **To check on the console:** the
+picture, buttons, SELECT/START menu, sound through aplay (two at once), the
+write of the framebuffer by the port from inside the box, the 4 MiB of `/tmp`
+with a bigger program and its sounds, and FN's Exit Game ending `cubevol`
+and the port.
+
+Tests: `tests/sandbox` (the listing, the ids, the box's card view, the mount
+points and the refusals), `tests/frontend/ports.sh`, `tests/boot` `t_ports`,
+and `tests/ports` (`cubevol` against the readers' sizes, the wrapper's
+status and signals, one server at a time, the MIPS build and the install).
 ## SDL for ports
 
 Read from the ELF headers and strings of the `ports-43` binaries and the
@@ -528,6 +665,11 @@ What X7 Game ships for them (`BR2_PACKAGE_X7_PORTS`, package `x7-ports`):
   it from the pad's event devices (`X7 Game Gamepad` or the raw button
   devices, `ABS_HAT0X/Y` and `BTN_DPAD_*`); FN, volume and power are not
   passed on. The segment is removed when the library is unloaded.
+- **`/usr/bin/cubevol`** and **`/usr/share/x7game/tf/video_player`**: the
+  button daemon and the sound player of the launcher scripts, which run
+  programs a preload cannot reach (`cubevol.c`, `x7-joykey.h`, the pump it
+  shares with the library; `video_player`, a `/bin/sh` script around
+  `aplay`): "Launcher scripts" above.
 - **The libraries, at the ports' sonames, in `/usr/lib`** (nothing else on
   the system has these sonames: no conflict): SDL 1.2.15
   (`libSDL-1.2.so.0`; fbcon off: dummy video, ALSA/OSS audio), SDL_image

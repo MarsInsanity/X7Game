@@ -23,7 +23,7 @@ tests/osd/run-tests.sh       the emulators' X7_OSD patches (needs the archives)
 tests/arcade/run-tests.sh    the built-in arcade names
 tests/security/run-tests.sh  the security.c tests alone
 tests/input/run-tests.sh     the in-game menu's way to the buttons (input.c)
-tests/ports/run-tests.sh     the ports' driver interface (x7-tfdriver.so) alone
+tests/ports/run-tests.sh     the ports' driver interface (x7-tfdriver.so) and cubevol
 tests/perf/run-tests.sh      the performance harness' PC side (tools/perf/), fake console
 tests/bench/run-tests.sh     the performance harness' console side (x7-perfstat, x7-bench), stub RetroArch
 tests/storscan               the storscan tests alone (make run)
@@ -448,8 +448,17 @@ docs/PORTS-PLAN.md "SDL for ports"), its test build driven by `tftest
 a file for the sound, a FIFO as the pad's event device with the joy_key
 word read through `ftok`/`shmat` (every button, FN/volume/power kept out, a
 stale segment taken over, the segment gone after `dlclose`); ASan, strict.
-Then the MIPS build (zero warnings, exactly the six functions exported, no
-libasound link) and `tftest --device` for the console. With `X7_BR_OUT`
+Then cubevol (the button daemon the launcher scripts run under, docs/PORTS-PLAN.md
+"Launcher scripts"), its test build driven by 	ftest --cubevol: the 64-byte
+segment (a dead 4-byte one made again, a dead 64-byte one taken over), readers
+attaching with size 4 and 8 getting the bits, FN/volume/power kept out, SIGTERM
+and SIGINT, a second one backing off, cubevol -- PROGRAM (the status, 128+the
+signal, the signals ignored while it runs, no mapping of the segment in the
+program, a missing program, usage errors, the process named cubevol), and
+x7-tfdriver.so taking over a 64-byte segment and backing off from cubevol's; ASan,
+strict. Then the MIPS build (zero warnings, exactly the six functions exported,
+no libasound link, make install putting x7-tfdriver.so, cubevol and the
+ideo_player script where the image has them) and `tftest --device` for the console. With `X7_BR_OUT`
 (a Buildroot output the firmware was built in), `check-needs.sh` checks its
 `target/` against `port-needs.txt`: every soname, symbol version and
 unversioned symbol the `ports-43` binaries need, and prints the size;

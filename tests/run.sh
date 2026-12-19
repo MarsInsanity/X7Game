@@ -243,8 +243,9 @@ suite_bg arcade bash "$HERE/arcade/run-tests.sh"
 suite_bg security bash "$HERE/security/run-tests.sh"
 # the in-game menu's way to the buttons (input.c's watch_*) over fake devices
 suite_bg input bash "$HERE/input/run-tests.sh"
-# the ports' driver interface (x7-tfdriver.so) and, with X7_BR_OUT, the
-# libraries a built image gives them
+# the ports' driver interface (x7-tfdriver.so), cubevol (the launcher
+# scripts' button daemon) and, with X7_BR_OUT, the libraries a built image
+# gives them
 suite_bg ports bash "$HERE/ports/run-tests.sh"
 # the PC side of the performance harness (tools/perf/): a fake console, no hardware
 suite_bg perf bash "$HERE/perf/run-tests.sh"
