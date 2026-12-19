@@ -135,6 +135,13 @@ else
 	pt_cfg games_view=list
 	pt_run pt_fnn "$PTLIST,D,w300,D,w300,D,w300,D,w900,A,w4500,FN,w600,q" \
 		X7FE_FAKE_GAME='exec sleep 30'
+	# a TreeFrogUI launcher script no config.json names (type=script) is a
+	# native port to the menu, listed last here (Zed), started by its id
+	pt_fresh
+	pt_cfg games_view=list
+	printf '#!/bin/sh\nexit 0\n' >"$PGSHARE/roms/ports/Zed.sh"
+	pt_run pt_fns "$PTLIST,D,w300,D,w300,D,w300,D,w300,D,w300,D,w300,D,w900,A,w4500,FN,w600,q" \
+		X7FE_FAKE_GAME='exec sleep 30'
 
 	# x7-emu.info and x7-emu.cheats come from the emulator, for a libretro
 	# port from code on the card: hostile contents never pass. The menu
@@ -462,6 +469,12 @@ ck("FN over a libretro port: the game's menu (%s)" % m,
 m = re.findall(r"x7fe: ingame menu .*", err("pt_fnn"))
 ck("FN over a native port: Continue and Exit Game (%s)" % m,
    m == ["x7fe: ingame menu rows=2 app=1 port=1"])
+e = err("pt_fns")
+m = re.findall(r"x7fe: ingame menu .*", e)
+ck("a launcher script is a port, a native one for the menu (%s)" % m,
+   "x7fe: port zed.sh ok" in e and "ports: 8 on the card, 8 shown" in e and
+   "launching port: /usr/bin/x7-launch --port zed.sh (native, headless)" in e
+   and m == ["x7fe: ingame menu rows=2 app=1 port=1"])
 
 info = {c: re.findall(r"x7fe: ingame info (.*)", err("pt_info_" + c))
         for c in ("ok", "fmt", "two", "none", "dots", "out", "dir", "ctl",
