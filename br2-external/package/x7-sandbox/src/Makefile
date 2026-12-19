@@ -9,8 +9,9 @@ PROGRAMS = x7-sandbox x7-portcfg
 
 all: $(PROGRAMS)
 
-# the path walk both share: a change of it rebuilds both
-$(PROGRAMS): x7-walk.h
+# the path walk and the launcher scripts' id rule both share: a change of
+# either rebuilds both
+$(PROGRAMS): x7-walk.h x7-script.h
 
 %: %.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<

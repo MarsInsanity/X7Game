@@ -719,6 +719,7 @@ build_port() {	# build_port <out> <share> [extra gcc flags]
 		-DSB_ELF_MACHINE="$HM" -DSB_ELF_CLASS="$HC" \
 		-DSB_RETROARCH="\"$T/fake-retroarch\"" -DSB_USRSHARE="\"$T/usrshare\"" \
 		-DSB_TFDRIVER="\"$T/x7-tfdriver.so\"" -DSB_MNT="\"$T/mnt\"" \
+		-DSB_CUBEVOL="\"$T/cubevol-stub\"" -DSB_VIDEOPLAYER="\"$T/video_player\"" \
 		-o "$1" "$SRC"
 }
 # the ports' driver: a shared object of this machine (it is preloaded)
@@ -1028,6 +1029,186 @@ refused "a save folder through a link" "open the save folder"
 	bad "a folder was made through the save folder's link"
 rm "$S3/saves/ports"
 PSB=$T/x7-sandbox-port
+
+echo "== ports: a launcher script (TreeFrogUI's card, cubevol) =="
+# x7-sandbox --port script -- <id> <file>: roms/ports/<file>, a TreeFrogUI
+# launcher, run as "cubevol -- /bin/sh <script>" with the card at /mnt/sdcard:
+# the port's own writable "sdcard", the games read-only. The test build's
+# cubevol is a stand-in that writes what it is told to the card and execs the
+# rest; the script is scriptprobe.sh, which reads its numbers from Probe.conf.
+SID=probe.sh
+SSD=$S/saves/ports/$SID
+printf '#!/bin/sh\nprintf "%%s\\n" "$0" "$@" > "$HOME/cubevol-args"\nshift\nexec "$@"\n' \
+	> "$T/cubevol-stub"
+printf '#!/bin/sh\nexit 0\n' > "$T/video_player"
+chmod 755 "$T/cubevol-stub" "$T/video_player"
+cp "$HERE/scriptprobe.sh" "$S/roms/ports/Probe.sh"
+sconf() {	# sconf <run> <words at the card's top> <the card's top in the box> <save folder>
+	local roms
+	roms=$(ls -A "$S/roms" | LC_ALL=C sort | tr '\n' ' ')
+	cat > "$S/roms/ports/Probe.conf" <<EOF
+T='$T'
+TUID='$TUID'
+S='$S'
+ID='$SID'
+SD='$4'
+RUN='$1'
+WORDS='$2'
+ROMS='$roms'
+SAVESTOP='$3'
+EOF
+}
+sconf 1 'cubegm cubevol-args roms ' 'saves ' "$SSD"
+pbox --port script -- "$SID" Probe.sh
+results "a launcher script in the box"
+if [ -n "$PAD_VIRT" ]; then
+	grep -qx "R input $PAD_VIRT " "$T/out" &&
+		ok "launcher script: the virtual pad only, as for a native port" ||
+		{ grep '^R input' "$T/out"; bad "launcher script: input nodes"; }
+fi
+[ "$(cat "$SSD/sdcard/picoarch/Pico_emu/emu_cfg.txt" 2> /dev/null)" = v ] &&
+	[ -d "$SSD/sdcard/roms" ] && [ -d "$SSD/sdcard/cubegm" ] &&
+	[ -f "$SSD/sdcard/cubegm/driver_sf3500.so" ] && [ ! -s "$SSD/sdcard/cubegm/driver_sf3500.so" ] &&
+	[ -f "$SSD/sdcard/cubegm/video_player" ] && [ ! -s "$SSD/sdcard/cubegm/video_player" ] &&
+	[ -f "$SSD/written" ] &&
+	ok "launcher script: its writes to the card's top are in saves/ports/<id>/sdcard, with the empty mount points" ||
+	{ find "$SSD" | head -20; bad "launcher script: the save folder after the run"; }
+[ "$(cat "$SSD/sdcard/cubevol-args" 2> /dev/null)" = "$(printf '%s\n--\n/bin/sh\n%s' "$T/cubevol-stub" "$T/mnt/sdcard/roms/ports/Probe.sh")" ] &&
+	ok "launcher script: cubevol -- /bin/sh /mnt/sdcard/roms/ports/<file>" ||
+	{ cat "$SSD/sdcard/cubevol-args" 2> /dev/null; bad "launcher script: cubevol's command line"; }
+[ "$(cat "$S/roms/nes/game.nes")" = rom ] && [ ! -e "$S/roms/x" ] && [ ! -e "$S/x" ] &&
+	[ ! -e "$S/roms/ports/other/mnt-marker" ] &&
+	ok "launcher script: the games and the rest of the card untouched" ||
+	bad "launcher script: the card after the run"
+ls "$S/saves/ports" | grep -qx "$SID" && [ -z "$(ls -A "$S/saves/ports/other" 2> /dev/null)" ] &&
+	ok "launcher script: only its own save folder was made" || bad "launcher script: save folders"
+sconf 2 'cubegm cubevol-args own.txt picoarch roms ' 'saves ' "$SSD"
+pbox --port script -- "$SID" Probe.sh
+results "the same script again: the card's top is as it was left"
+# a child: saves-kid's own sdcard
+sconf 1 'cubegm cubevol-args roms ' 'saves-kid ' "$S/saves-kid/ports/$SID"
+pbox --port script --saves-profile kid -- "$SID" Probe.sh
+results "a launcher script as a child"
+[ "$(cat "$S/saves-kid/ports/$SID/sdcard/picoarch/Pico_emu/emu_cfg.txt" 2> /dev/null)" = v ] &&
+	ok "a child's card is in saves-kid, its own" || bad "a child's sdcard"
+rm -f "$S/roms/ports/Probe.conf"
+
+# the mount points are the port's own files: made without following a
+# link, a wrong kind replaced only when empty, else the start fails
+printf '#!/bin/sh\nexit 0\n' > "$S/roms/ports/Triv.sh"
+TS=$S/saves/ports/triv.sh/sdcard
+pbox --port script -- triv.sh Triv.sh
+[ "$brc" = 0 ] && ok "a trivial script starts (rc 0)" || { cat "$T/out"; bad "a trivial script (rc $brc)"; }
+rmdir "$TS/roms"
+: > "$TS/roms"
+pbox --port script -- triv.sh Triv.sh
+[ "$brc" = 0 ] && [ -d "$TS/roms" ] && ok "an empty file where roms goes: replaced by the folder" ||
+	{ cat "$T/out"; bad "an empty file at roms (rc $brc)"; }
+rmdir "$TS/roms"
+echo not empty > "$TS/roms"
+pbox --port script -- triv.sh Triv.sh
+refused "a file that is not empty where roms goes" "use roms as a mount point"
+rm "$TS/roms"
+mkdir "$TS/roms"
+rm "$TS/cubegm/video_player"
+mkdir "$TS/cubegm/video_player"
+pbox --port script -- triv.sh Triv.sh
+[ "$brc" = 0 ] && [ -f "$TS/cubegm/video_player" ] &&
+	ok "an empty folder where the player goes: replaced by the file" ||
+	{ cat "$T/out"; bad "an empty folder at video_player (rc $brc)"; }
+rm "$TS/cubegm/video_player"
+mkdir "$TS/cubegm/video_player"
+: > "$TS/cubegm/video_player/x"
+pbox --port script -- triv.sh Triv.sh
+refused "a folder that is not empty where the player goes" "replace the folder video_player by a file: it is not empty"
+rm -r "$TS/cubegm/video_player"
+: > "$TS/cubegm/video_player"
+rm -rf "$S3/saves/ports" "$T/elsewhere4"
+mkdir -p "$T/elsewhere4" "$S3/saves/ports/triv.sh/sdcard" "$S3/roms/ports"
+PSB=$T/x7-sandbox-port3
+printf '#!/bin/sh\nexit 0\n' > "$S3/roms/ports/Triv.sh"
+ln -s "$T/elsewhere4" "$S3/saves/ports/triv.sh/sdcard/cubegm"
+pbox --port script -- triv.sh Triv.sh
+refused "a link where cubegm goes" "use cubegm as a mount point"
+rm -rf "$S3/saves/ports/triv.sh/sdcard/cubegm" "$S3/saves/ports/triv.sh/sdcard/roms"
+ln -s /etc "$S3/saves/ports/triv.sh/sdcard/roms"
+pbox --port script -- triv.sh Triv.sh
+refused "a link where roms goes" "use roms as a mount point"
+rm -rf "$S3/saves/ports/triv.sh/sdcard/roms"
+[ -z "$(ls -A "$T/elsewhere4")" ] && ok "...and nothing was made where the links point" ||
+	bad "something was made through a mount point's link"
+rm -rf "$S3/saves/ports/triv.sh/sdcard"
+ln -s "$T/elsewhere4" "$S3/saves/ports/triv.sh/sdcard"
+pbox --port script -- triv.sh Triv.sh
+refused "a link as the port's card folder" "card folder sdcard"
+[ -z "$(ls -A "$T/elsewhere4")" ] && ok "...and nothing was made where it points" ||
+	bad "something was made through the card folder's link"
+rm "$S3/saves/ports/triv.sh/sdcard"
+ln -s /bin/sh "$S3/roms/ports/Lnk.sh"
+pbox --port script -- lnk.sh Lnk.sh
+refused "a script that is a link" "find the script Lnk.sh"
+mkfifo "$S3/roms/ports/Fifo.sh"
+pbox --port script -- fifo.sh Fifo.sh
+refused "a FIFO as the script (not waited on)" "not a plain file"
+rm -rf "$S3/roms/ports"
+ln -s /etc "$S3/roms/ports"
+pbox --port script -- triv.sh Triv.sh
+refused "roms/ports that is a link" "open the ports folder"
+rm "$S3/roms/ports"
+mkdir "$S3/roms/ports"
+rm -rf "$S3/saves/ports" "$T/elsewhere4"
+PSB=$T/x7-sandbox-port
+
+# fail closed
+pbox --port script -- other.sh Triv.sh
+refused "an id that is not the script's" "as the id of the script"
+pbox --port script -- Triv.sh Triv.sh
+refused "an id with a capital" "as a port id"
+pbox --port script -- triv.sh ../Triv.sh
+refused "a script name with .." "as the launcher script"
+pbox --port script -- triv.sh nes/../Triv.sh
+refused "a script name with a folder" "as the launcher script"
+pbox --port script -- triv.sh Triv.txt
+refused "a name that is no .sh" "as the launcher script"
+pbox --port script -- triv.sh .sh
+refused "just .sh" "as the launcher script"
+pbox --port script -- nothere.sh Nothere.sh
+refused "a script that is not there" "find the script"
+pbox --port script -- triv.sh Triv.sh extra
+refused "an argument for a script" "pass arguments"
+pbox --port script --cwd x -- triv.sh Triv.sh
+refused "a working folder for a script" "launcher script a port's settings"
+pbox --port script --env A=b -- triv.sh Triv.sh
+refused "a setting for a script" "launcher script a port's settings"
+pbox --port script --private games -- triv.sh Triv.sh
+refused "a private folder for a script" "launcher script a port's settings"
+pbox --port script --ra-config user -- triv.sh Triv.sh
+refused "--ra-config for a script" "--ra-config to a launcher script"
+pbox --port script --area games:ro -- triv.sh Triv.sh
+refused "an app's grant for a script" "combine --port"
+head -c 65537 /dev/zero | tr '\0' '#' > "$S/roms/ports/Big.sh"
+pbox --port script -- big.sh Big.sh
+refused "a script of 64 KiB and a byte" "larger than 64 KiB"
+head -c 65536 /dev/zero | tr '\0' '#' > "$S/roms/ports/Big.sh"
+pbox --port script -- big.sh Big.sh
+[ "$brc" = 0 ] && ok "a script of exactly 64 KiB starts" || { cat "$T/out"; bad "a 64 KiB script (rc $brc)"; }
+rm -f "$S/roms/ports/Big.sh"
+mkdir "$S/roms/ports/Dir.sh"
+pbox --port script -- dir.sh Dir.sh
+refused "a folder as the script" "not a plain file"
+rmdir "$S/roms/ports/Dir.sh"
+mv "$T/video_player" "$T/video_player.away"
+pbox --port script -- triv.sh Triv.sh
+refused "no stand-in sound player" "video_player"
+mv "$T/video_player.away" "$T/video_player"
+mv "$T/x7-tfdriver.so" "$T/tf.away"
+pbox --port script -- triv.sh Triv.sh
+refused "no x7-tfdriver.so" "x7-tfdriver.so"
+mv "$T/tf.away" "$T/x7-tfdriver.so"
+rm -rf "$S/roms/ports/Probe.sh" "$S/roms/ports/Triv.sh" \
+	"$S/saves/ports/triv.sh" "$SSD" "$S/saves-kid/ports/$SID"
+! grep -q " $T/mnt" /proc/mounts && ok "no mount of the script boxes leaked to the console" ||
+	bad "a script box's mount leaked out"
 
 echo "== ports and apps: staying in the process group =="
 # The in-game menu and standby stop a box with kill(-pid, SIGSTOP). A
