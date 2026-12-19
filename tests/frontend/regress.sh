@@ -106,7 +106,7 @@ echo "== run B: the empty search, the home panel, the rename =="
 # itself), then "Deluxe": d = Down x2 (a), Right x2 (Shift gives the
 # capital); e = Up; l = Down (d), Right x6; u = Up (o), Left x2;
 # x = Down x2 (n), Left x4; e = Up x2
-rrun b 'ST,w50,sb03-search-empty,B,X,w50,sb04-panel,B,R,A,w900,X,D,A,Y,D,D,R,R,A,U,A,D,R,R,R,R,R,R,A,U,L,L,A,D,D,L,L,L,L,A,U,U,A,ST,w600'
+rrun b "ST,w50,sb03-search-empty,B,X,w50,sb04-panel,B,R,A,w900,X,${PSXD}D,A,Y,D,D,R,R,A,U,A,D,R,R,R,R,R,R,A,U,L,L,A,D,D,L,L,L,L,A,U,U,A,ST,w600"
 
 # run A opened the all-games search with no list read yet: the loading
 # frame went up first, the same picture as the boot frame
@@ -142,14 +142,15 @@ echo "== run H: the keyboard on the Search page (shots for the report) =="
 rrun h 'w200,ST,w50,sh01-search-empty,D,R,R,A,w50,sh02-search-results,X,w50,sh03-shift-one,X,w50,sh04-caps-lock,X,X,U,w50,sh05-shifted-numbers,X,X,D,D,D,D,R,R,R,R,w50,sh06-done-focus,ST,w50,sh07-results-focus,q'
 
 echo "== run I: the keyboard on the Rename page (shots for the report) =="
-# the psx page, X, A = Rename; the name ends in a letter, Shift is off;
+# the psx page, X, D = Rename (after the Emulator row, $PSXD); the name
+# ends in a letter, Shift is off;
 # Y types a space and Shift lights by itself; SE cancels
-rrun i 'w200,R,A,w1200,X,w50,D,A,w50,si01-rename-open,Y,w50,si02-rename-auto,SE,w300,q'
+rrun i "w200,R,A,w1200,X,w50,${PSXD}D,A,w50,si01-rename-open,Y,w50,si02-rename-auto,SE,w300,q"
 ck "run I: the Rename page did not change the name" \
    grep -q '<name>Chrono Cross Deluxe</name>' "$R/share/roms/psx/gamelist.xml"
 
 echo "== run C: delete the psx game (its folder goes with it) =="
-rrun c 'R,A,w800,X,D,D,D,A,w50,sc01-panel2,R,A,w400,sc03-home'
+rrun c "R,A,w800,X,${PSXD}D,D,D,A,w50,sc01-panel2,R,A,w400,sc03-home"
 
 # run C: the delete took the game's folder, its label and its gamelist
 # entry; the psx folder itself stays (the gamelist is rewritten without
@@ -238,7 +239,7 @@ EOF
 cp "$R2/share/roms/psx/gamelist.xml" "$LOG/big.xml"
 RMAIN=$R
 R=$R2
-rrun g 'w200,A,w1200,X,w50,D,A,Y,ST,w100,sg01-too-big,A,w100,sg02-still-there'
+rrun g "w200,A,w1200,X,w50,${PSXD}D,A,Y,ST,w100,sg01-too-big,A,w100,sg02-still-there"
 R=$RMAIN
 ck "the too-big gamelist was not touched" \
    cmp "$R2/share/roms/psx/gamelist.xml" "$LOG/big.xml"
@@ -247,7 +248,8 @@ rm -rf "$R2"
 
 echo "== runs J..Q: a delete goes as far as the game's own files (H1) =="
 # a tree with only psx, so the one game is at the top of its page; the
-# Game page's Delete is row 3 (psx has one emulator: no emulator row)
+# Game page's Delete is row 3 after the Emulator row ($PSXD: psx has two
+# emulators)
 mini_tree() {	# mini_tree <root>: systems, models, the folders a run needs
 	rm -rf "$1"
 	mkdir -p "$1/share/roms/psx" "$1/share/system" "$1/run" \
@@ -257,12 +259,12 @@ mini_tree() {	# mini_tree <root>: systems, models, the folders a run needs
 	      "$1/usr/share/x7game/frontend/"
 }
 del_run() {	# del_run <tag> <root>: Home > psx > the game > Delete > yes
-	run "$1" "$2" 'A,w800,X,w100,D,D,D,A,w50,R,A,w500'
+	run "$1" "$2" "A,w800,X,w100,${PSXD}D,D,D,A,w50,R,A,w500"
 }
 # the same for a game in a folder that only sorts games (the page's one entry
 # is that folder: A opens it, <moves> goes to the game)
 del_in_run() {	# del_in_run <tag> <root> <moves>
-	run "$1" "$2" "A,w800,A,w300,$3X,w100,D,D,D,A,w50,R,A,w500"
+	run "$1" "$2" "A,w800,A,w300,$3X,w100,${PSXD}D,D,D,A,w50,R,A,w500"
 }
 
 J=$FE/soroot-multi

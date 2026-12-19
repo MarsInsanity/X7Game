@@ -120,7 +120,7 @@ folder names are the same as RecalBox's:
 | `zxspectrum` | ZX Spectrum | Fuse | optional `bios/128p-0.rom`, `bios/256s-0.rom` etc for Pentagon/Scorpion; the default ROMs are built in |
 | `amstradcpc` | Amstrad CPC | Caprice32 | — (the CPC ROMs are built in) |
 | `pico8` | PICO-8 | Picante8 | — (carts are `.p8` or `.p8.png`) |
-| `psx` | PlayStation | PCSX4All | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …); without one a built-in BIOS is used |
+| `psx` | PlayStation | PCSX4All; PCSX-ReMIPSed in RetroArch (X picks it) | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …), which PCSX-ReMIPSed finds too; without one a built-in BIOS is used |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` next to the games, in `roms/neogeo/` |
 | `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
 | `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` (`roms/fbneo/neogeo.zip`) |
