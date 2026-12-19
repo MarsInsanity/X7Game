@@ -1220,9 +1220,12 @@ here:
   the next start. Root makes them without following a link (nothing is made
   where a link points), removes a wrong kind only when it is an empty file
   or folder and moves anything else aside as `<name>.x7-old` (never
-  deleting it, a link moved as a link), and mounts through the descriptor of
-  what it opened: a path the port changed afterwards is never mounted, and
-  a port cannot keep itself from starting again by what it leaves there.
+  deleting or replacing anything, a link moved as a link), and mounts through
+  the descriptor of what it opened: a path the port changed afterwards is
+  never mounted, and what a port leaves there by accident cannot keep it from
+  starting again. A port that deliberately fills every aside name
+  (`<name>.x7-old` ... `.x7-old9`) next to a wrong entry blocks only its own
+  start, with the reason in the log, and nothing else.
 * **The script itself** is read-only in the box and is checked at the start
   (a plain file, at most 64 KiB, not a link; its id is recomputed, and the
   `x7-sandbox` that runs it takes no argument, folder, setting or private
@@ -1232,8 +1235,9 @@ here:
   segment of the box's own IPC namespace (no segment of the system's is
   there).
   `cubevol` is a subreaper: it stays until what the script started has
-  ended after an Exit Game, so a port can save; the console's SIGKILL, a few
-  seconds after the SIGTERM, ends everything that does not.
+  ended after an Exit Game (a request from the console, not a signal the
+  script sends it), so a port can save; the console's SIGKILL, a few seconds
+  after the SIGTERM, ends everything that does not.
 * **The same as every port:** the namespaces, the seccomp filter (no
   `setsid`/`setpgid`), no network, a read-only `/sys`, the virtual pad only,
   the frontend's Exit Game and SIGKILL, and nothing of the console's lock
