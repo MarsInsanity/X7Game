@@ -61,6 +61,7 @@
 #include "switcher.h"
 #include "sysconf.h"
 #include "ui.h"
+#include "usbxfer.h"
 #include "views.h"
 
 #define LAUNCH		"/usr/bin/x7-launch"
@@ -711,10 +712,49 @@ static int start_game_at(int sys, int game, int mode)
 	return 0;
 }
 
+/* A game or an app asked for while the computer has X7DATA (usbxfer.c)
+ * does not start: the question "Transfer files will be turned off" comes
+ * up instead, and Continue runs this once X7DATA is back. The game is kept
+ * by its folder and entry (the lists are read again by then), an app by
+ * its arguments. */
+static int launch_at(const char *folder, const char *entry, int mode);
+
+static struct {
+	int app;
+	char folder[256], entry[G_ENTRY_MAX];
+	int mode;
+	char exec[96], id[32];
+} usbx_held;
+
+static void held_go(void)
+{
+	if (usbx_held.app)
+		start_app(usbx_held.exec, usbx_held.id);
+	else
+		launch_at(usbx_held.folder, usbx_held.entry, usbx_held.mode);
+}
+
+static void hold_game(const char *folder, const char *entry, int mode)
+{
+	usbx_held.app = 0;
+	snprintf(usbx_held.folder, sizeof(usbx_held.folder), "%s", folder);
+	snprintf(usbx_held.entry, sizeof(usbx_held.entry), "%s", entry);
+	usbx_held.mode = mode;
+	usbx_ask_launch(held_go);
+}
+
 /* A on a game: check the pad, remember the selection,
  * and start the launch animation */
 void start_game(void)
 {
+	const struct gsystem *s = games_get(cur_sys);
+	char entry[G_ENTRY_MAX];
+
+	if (usbx_full()) {
+		if (s && !games_entry(cur_sys, sel_game, entry, sizeof(entry)))
+			hold_game(s->folder, entry, START_NORMAL);
+		return;
+	}
 	start_game_at(cur_sys, sel_game, START_NORMAL);
 }
 
@@ -1782,6 +1822,13 @@ static char app_exec[96], app_name[32];
 
 void start_app(const char *exec, const char *id)
 {
+	if (usbx_full()) {
+		usbx_held.app = 1;
+		snprintf(usbx_held.exec, sizeof(usbx_held.exec), "%s", exec);
+		snprintf(usbx_held.id, sizeof(usbx_held.id), "%s", id);
+		usbx_ask_launch(held_go);
+		return;
+	}
 	/* child mode: the allowance counts apps too; an app the mode hides
 	 * is not on the Apps tab - this is the last word (5.4) */
 	if (sec_limit_locked()) {
@@ -2412,6 +2459,12 @@ static int launch_at(const char *folder, const char *entry, int mode)
 
 	if (!folder || !folder[0] || !entry || !entry[0])
 		return -1;
+	/* the computer has X7DATA: nothing is looked up in it, nothing
+	 * starts; the question is asked instead */
+	if (usbx_full()) {
+		hold_game(folder, entry, mode);
+		return -1;
+	}
 	/* the start-up lock owns the screen: never behind it (the boot
 	 * resume runs after it; the switcher only over Home) */
 	if (state == ST_LOCK || repair_open)

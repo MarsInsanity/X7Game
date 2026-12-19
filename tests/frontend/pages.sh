@@ -154,6 +154,10 @@ fi
 if [ -f "$PGDIR/systems12.sh" ]; then
 	. "$PGDIR/systems12.sh"
 fi
+# "Use USB to" and Transfer files on the OTG cable (also runs alone)
+if [ -f "$PGDIR/usbxfer.sh" ]; then
+	. "$PGDIR/usbxfer.sh"
+fi
 # a console whose shell is glass: the Ports R36S, its Handheld color
 # (also runs alone)
 if [ -f "$PGDIR/glassshell.sh" ]; then

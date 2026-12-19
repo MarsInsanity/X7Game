@@ -1,0 +1,234 @@
+#!/bin/sh
+# X7 Game: "Use USB to" on the OTG cable (the frontend's dialog, docs/
+# USER-GUIDE.md "Transfer files").
+#
+#   x7-usb-transfer start      Transfer files: X7DATA unmounted here and given
+#                              to the PC as a USB drive. Exit 0 the PC has
+#                              it; 2 X7DATA is in use here (nothing changed);
+#                              3 child mode (never); 4 no X7DATA to give;
+#                              5 the USB drive was refused; 6 a stop cut
+#                              short is to be finished first; 7 another
+#                              start or stop runs. After any failure ask
+#                              "status": on or ejected means X7DATA is
+#                              still not ours (finish with "stop")
+#   x7-usb-transfer status     on (the PC has the drive), ejected (the PC let
+#                              it go, or a stop was cut short: stop now),
+#                              busy (a start or stop at work: ask again),
+#                              off
+#   x7-usb-transfer stop       the drive taken back from the PC and X7DATA
+#                              mounted here again. Exit 0 mounted; 1 mounted,
+#                              but the PC did not close it cleanly (the
+#                              repair is offered: /run/x7-data.dirty); 2 not
+#                              mounted; 3 the PC still has it (never
+#                              mounted then); 7 another start or stop runs.
+#                              Nothing to take back (X7DATA mounted, no
+#                              guard): 0, nothing done
+#   (8: start or stop killed part-way: ask "status")
+#   x7-usb-transfer charge     this connection only charges: the USB debug
+#                              shell (and its network) off until the cable is
+#                              out, whatever the switch says
+#   x7-usb-transfer debug      this connection: the USB debug shell as the
+#                              switch says
+#   x7-usb-transfer unplugged  the cable is out: "charge" ends
+#
+# The one rule: X7DATA is never mounted here while the PC has it. GUARD
+# says it is the PC's, from before the unmount until the drive is back;
+# S05x7data's mount and x7-datarepair refuse while it is there. A guard
+# left by a frontend that died is found again by "status" (and "stop" ends
+# it).
+#
+# Transfer files is a grown-up's tool: never in child mode (x7-childmode,
+# fail closed, as x7-usb-shell and x7-usb-gadget read it).
+PART=/dev/mmcblk0p4
+MNT=/share
+GADGET=/usr/sbin/x7-usb-gadget
+GUARD=/run/x7-usb-transfer
+CHARGE=/run/x7-usb-charge
+SEC=/boot/x7game/security
+CHILDMODE=/usr/libexec/x7-childmode
+USBSHELL=/usr/libexec/x7-usb-shell
+REPAIRLOCK=/run/x7-datarepair.lock
+LOCK=/run/x7-usb-transfer.lock
+PROCS=/proc
+
+klog() {
+	echo "<${2:-5}>x7-usb-transfer: $1" > /dev/kmsg 2>/dev/null
+}
+
+child_mode() {
+	"$CHILDMODE" "$SEC" > /dev/null 2>&1
+	cr=$?
+	case $cr in
+	0|1) return $cr ;;
+	esac
+	return 0
+}
+
+probe_get() {
+	printf '%s\n' "$probe" | sed -n "s/^$1=//p"
+}
+
+# the shell, its network and the remote follow "charge" at once
+apply() {
+	"$USBSHELL" apply > /dev/null 2>&1
+}
+
+# X7DATA's file system still mounted somewhere: in another mount namespace
+# (an app's sandbox binds /share into its own) unmounting /share here does
+# not close it. Every process's mountinfo is looked at for the partition's
+# device number; no number to look for is "mounted" (fail closed).
+mounted_anywhere() {
+	dev=$(cat /sys/class/block/mmcblk0p4/dev 2>/dev/null)
+	test -n "$dev" || return 0
+	for m in $PROCS/[0-9]*/mountinfo; do
+		test -r "$m" || continue
+		grep -q " $dev " "$m" 2>/dev/null && return 0
+	done
+	return 1
+}
+
+# a repair at work (x7-datarepair's lock, its owner alive)
+repairing() {
+	p=$(cat "$REPAIRLOCK/pid" 2>/dev/null)
+	case "$p" in
+	''|*[!0-9]*) return 1 ;;
+	esac
+	kill -0 "$p" 2>/dev/null
+}
+
+start() {
+	child_mode && { klog "refused: child mode" 4; return 3; }
+	test "$("$GADGET" storage-state)" = on && return 0
+	# a guard left by a stop cut short: that stop is to be finished first
+	test -e "$GUARD" && return 6
+	mountpoint -q "$MNT" || return 4
+	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) || return 4
+	case "$(probe_get fs)" in
+	exfat|fat32) ;;
+	*) return 4 ;;
+	esac
+	# the guard first, then the repair's lock: a repair that starts now
+	# finds the guard (x7-datarepair looks again right before its check)
+	echo "$$" > "$GUARD"
+	if repairing; then
+		rm -f "$GUARD"
+		return 2
+	fi
+	sync
+	if ! umount "$MNT" 2>/dev/null || mounted_anywhere; then
+		mountpoint -q "$MNT" || mount_back
+		rm -f "$GUARD"
+		klog "X7DATA is in use: not given to the PC" 4
+		return 2
+	fi
+	if ! "$GADGET" storage-on "$PART"; then
+		# the serial gadget is back: X7DATA is ours again. Else the
+		# drive could not be taken back: the guard stays, and
+		# "status" sends the frontend to finish it with "stop"
+		if test "$("$GADGET" storage-state)" = off; then
+			rm -f "$GUARD"
+			mount_back
+		fi
+		return 5
+	fi
+	klog "X7DATA is on the PC as a USB drive"
+	return 0
+}
+
+# S05x7data's mount (it refuses while the guard is there: the guard goes
+# just before)
+mount_back() {
+	g=
+	test -e "$GUARD" && g=1 && rm -f "$GUARD"
+	/etc/init.d/S05x7data mount > /dev/null 2>&1
+	test -n "$g" && echo "$$" > "$GUARD"
+	return 0
+}
+
+stop() {
+	# nothing to take back: X7DATA is ours and mounted (a mounted exFAT
+	# reads as dirty, so no probe either)
+	if test "$("$GADGET" storage-state)" = off && ! test -e "$GUARD" &&
+		mountpoint -q "$MNT"; then
+		return 0
+	fi
+	if test "$("$GADGET" storage-state)" != off; then
+		"$GADGET" storage-off
+		if test "$("$GADGET" storage-state)" != off; then
+			klog "the PC still has X7DATA: not mounted here" 3
+			return 3
+		fi
+	fi
+	# the PC may not have closed it cleanly (pulled without Eject): the
+	# repair is offered, as after a power cut
+	rc=0
+	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null)
+	fs=$(probe_get fs)
+	if test "$(probe_get dirty)" = 1; then
+		echo "$fs" > /run/x7-data.dirty
+		echo "<4>x7game: X7DATA ($fs) was not closed cleanly by the PC" > /dev/kmsg 2>/dev/null
+		rc=1
+	fi
+	rm -f "$GUARD"
+	mountpoint -q "$MNT" || /etc/init.d/S05x7data mount > /dev/null 2>&1
+	mountpoint -q "$MNT" || return 2
+	klog "X7DATA is back from the PC"
+	return $rc
+}
+
+# One start or stop at a time: a frontend restarted while its start still
+# runs must not stop beside it (a stop that mounts X7DATA between the
+# start's unmount and its storage-on would leave it mounted here and on the
+# PC). The x7-lock.sh folder lock, its owner's pid in it; a dead owner's is
+# taken over.
+locked() {	# locked <start|stop>: 7 when another one runs
+	. /usr/libexec/x7-lock.sh || return 7
+	x7_lock_take "$LOCK" x7-usb-transfer || return 7
+	trap 'x7_lock_drop "$LOCK"' EXIT
+	trap 'exit 8' INT TERM HUP
+	"$1"
+	lrc=$?
+	x7_lock_drop "$LOCK"
+	trap - EXIT INT TERM HUP
+	return $lrc
+}
+
+case "$1" in
+start)	locked start; exit $? ;;
+stop)	locked stop; exit $? ;;
+status)
+	# a start or stop at work: wait for it to say
+	p=$(cat "$LOCK/pid" 2>/dev/null)
+	case "$p" in
+	''|*[!0-9]*) ;;
+	*)
+		# (alive and that program: a pid used again since is no owner)
+		if test "$p" != "$$" && kill -0 "$p" 2>/dev/null &&
+			tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q x7-usb-transfer; then
+			echo busy
+			exit 0
+		fi
+		;;
+	esac
+	s=$("$GADGET" storage-state)
+	# the drive is back but X7DATA not mounted yet (a stop cut short):
+	# still ours to finish
+	test "$s" = off && test -e "$GUARD" && s=ejected
+	echo "$s"
+	exit 0
+	;;
+charge)
+	: > "$CHARGE"
+	apply
+	;;
+debug|unplugged)
+	if test -e "$CHARGE"; then
+		rm -f "$CHARGE"
+		apply
+	fi
+	;;
+*)
+	echo "usage: x7-usb-transfer start|status|stop|charge|debug|unplugged" >&2
+	exit 64
+	;;
+esac

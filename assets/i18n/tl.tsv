@@ -138,6 +138,7 @@ Change PIN	Baguhin ang PIN
 Change tab	Palitan ang tab
 Charge cycles	Mga cycle ng charge
 Charge Hop	Charge Hop
+Charge only	Karga lang
 Charger	Charger
 Charging	Nagcha-charge
 Charging · about %s to full	Nagcha-charge · mga %s pa hanggang puno
@@ -176,6 +177,7 @@ Controller daemon	Controller daemon
 Controls	Mga kontrol
 Copy each game into the folder for its system on the SD card.	Kopyahin ang bawat laro sa folder ng system nito sa SD card.
 Copy these files into %s on the card:	Kopyahin ang mga file na ito sa %s sa card:
+Copy your files to it, then eject it on the computer when you are done.	Kopyahin ang iyong mga file doon, tapos i-eject ito sa PC kapag tapos ka na.
 Cores	Mga core
 Could not clear everything: %s freed	Hindi ma-clear ang lahat: %s libre
 Could not create the bug report	Hindi makagawa ng bug report
@@ -256,6 +258,7 @@ DONE	TAPOS
 Done	Tapos
 Downloads	Mga download
 Drop	Drop
+Eject X7DATA on the computer first, or files being copied may be damaged.	I-eject muna ang X7DATA sa PC, o baka masira ang mga file na kinokopya.
 Empty	Walang laman
 Emulator: %s	Emulator: %s
 Emulator: < %s >	Emulator: < %s >
@@ -459,6 +462,7 @@ Play a random game from your library	Maglaro ng random na laro mula sa iyong lib
 Play time	Oras ng paglalaro
 Play time is over for today	Tapos na ang oras ng paglalaro para ngayon
 Players	Mga manlalaro
+Please wait...	Maghintay...
 Plugged in	Naka-plug
 PM	PM
 Pop	Pop
@@ -601,6 +605,8 @@ Step 1 of 2	Hakbang 1 ng 2
 Step 2 of 2	Hakbang 2 ng 2
 Still no games on the card	Wala pa ring laro sa card
 Stop	Stop
+STOP	ITIGIL
+Stop Transfer files?	Itigil ang paglipat ng file?
 Storage	Imbakan
 Switch	Switch
 Switch off after standby	Mag-off pagkatapos ng standby
@@ -617,6 +623,7 @@ The app crashed (signal %d). Log: /share/system/logs/last-game.log	Nag-crash ang
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Huminto ang app na may error %d. Log: /share/system/logs/last-game.log
 The card could not be read.	Hindi mabasa ang card.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Nakakalimutan ang mga kulay na pinili para sa iisang laro: ipinapakita ng mga iyon ang ibinibigay ng setting ng Mga kulay ng cartridge.
+The computer still has X7DATA. Eject it there first.	Nasa PC pa ang X7DATA. I-eject doon muna.
 The data partition (X7DATA) is not ready.	Hindi handa ang data partition (X7DATA).
 The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	Nag-crash ang emulator (signal %d). Log: /share/system/logs/last-game.log
 The emulator stopped with error %d. Log: /share/system/logs/last-game.log	Huminto ang emulator na may error %d. Log: /share/system/logs/last-game.log
@@ -652,6 +659,10 @@ To leave child mode, press SELECT on the Games page and enter your PIN.	Para uma
 TOGGLE	I-TOGGLE
 Too many games to list in %s	Masyadong maraming laro para mailista sa %s
 Too short (at least %d)	Masyadong maikli (hindi bababa sa %d)
+Transfer files	Paglipat ng file
+Transfer files could not be stopped	Hindi mapigil ang paglipat ng file
+Transfer files could not start	Hindi masimulan ang paglipat ng file
+Transfer files will be turned off if you open a game or an app.	Mapapatay ang paglipat ng file kapag nagbukas ka ng laro o app.
 Transparent black	Transparent na itim
 Transparent blue	Transparent na asul
 Transparent green	Transparent na berde
@@ -674,7 +685,9 @@ unknown	hindi alam
 Unplugged	Hindi naka-plug
 Up time	Oras ng operasyon
 USB debug shell	USB debug shell
+USB debugging	Pag-debug ng USB
 Use standby	Gamitin ang standby
+Use USB to	Gamitin ang USB para sa
 Video	Video
 VIEW	TINGNAN
 View power management	Tingnan ang power management
@@ -689,8 +702,11 @@ X7 Game version	Bersyon ng X7 Game
 X7 Game's own files: the settings, the emulators' configurations, logs and caches in X7DATA/system, and the space the card's file system keeps for itself. To free space here, use Clear the cache in the Storage page's options (X).	Ang sariling file ng X7 Game: ang mga setting, configuration ng emulator, log at cache sa X7DATA/system, at ang espasyong pinananatili ng file system ng card. Para palayain ang espasyo dito, gamitin ang "I-clear ang cache" sa mga opsyon ng pahina ng Imbakan (X).
 X7DATA (SD card)	X7DATA (SD card)
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	Hindi maayos na natapos ang X7DATA (ang iyong mga laro at save) noong huling beses, halimbawa dahil naubos ang baterya o nag-hang ang console. Maaaring nasira ito, at baka hindi na mag-save ang mga laro.
+X7DATA could not be mounted again	Hindi ma-mount muli ang X7DATA
 X7DATA free	Libre sa X7DATA
 X7DATA is almost full: games may not save.	Halos puno na ang X7DATA: baka hindi mag-save ang mga laro.
+X7DATA is in use: Transfer files could not start	Ginagamit ang X7DATA: hindi masimulan ang paglipat ng file
+X7DATA is on the computer as a USB drive.	Nasa PC ang X7DATA bilang USB drive.
 X7DATA is read-only: games will not save. Check the card on a PC.	Read-only ang X7DATA: hindi mag-save ang mga laro. Suriin ang card sa PC.
 X7DATA still has problems: check the card on a PC.	May problema pa rin ang X7DATA: suriin ang card sa PC.
 X7DATA total	Kabuuan ng X7DATA

@@ -60,6 +60,7 @@ sed \
 	-e "s|^#define EMU_CMD[[:space:]].*|#define EMU_CMD \"$T/x7-emu.cmd\"|" \
 	-e "s|^#define PROC_DIR[[:space:]].*|#define PROC_DIR \"$T/proc\"|" \
 	-e "s|^#define APP_PID[[:space:]].*|#define APP_PID \"$T/x7-app.pid\"|" \
+	-e "s|^#define USB_TRANSFER[[:space:]].*|#define USB_TRANSFER \"$T/x7-usb-transfer\"|" \
 	-e "s|^#define STANDBY_SAVED_TMP[[:space:]].*|#define STANDBY_SAVED_TMP \"$T/x7-standby.paused.tmp\"|" \
 	-e "s|^#define STANDBY_SAVED[[:space:]].*|#define STANDBY_SAVED \"$T/x7-standby.paused\"|" \
 	-e "s|^#define MIXER_DEV[[:space:]].*|#define MIXER_DEV \"$T/controlC0\"|" \

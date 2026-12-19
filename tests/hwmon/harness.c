@@ -181,6 +181,7 @@ static void clean_files(void)
 	unlink(EMU_INFO);
 	unlink(EMU_CMD);
 	unlink(APP_PID);
+	unlink(USB_TRANSFER);
 	unlink(STANDBY_SAVED);
 	unlink(STANDBY_SAVED_TMP);
 	unlink(TROOT "/mixer.log");
@@ -694,6 +695,51 @@ static void test_dim_restore_sleep(void)
 	backlight_tick(1190);		/* 120 s: clean power-off */
 	wait_powered_off();
 	CHECK(access(MARKER, F_OK) == 0);
+	CHECK(file_eq(MARKER, "off"));
+}
+
+/* Transfer files (x7-usb-transfer's guard): the computer has X7DATA, a copy
+ * gives no input - no dim, no Auto-sleep, and no power-off after a long
+ * standby; once it is back, a full idle period again */
+static void test_usb_transfer_blocks(void)
+{
+	clean_files();
+	reset_state();
+	bl_level = 200;
+	bl_now = 200;
+	bl_ready = 1;
+	dim_after = 60;
+	off_after = 120;
+	idle_since = 0;
+	write_text(BACKLIGHT, "200\n");
+	write_text(USB_TRANSFER, "4711\n");
+
+	backlight_tick(100000);		/* hours of copying: no dim, no off */
+	CHECK(file_eq(BACKLIGHT, "200"));
+	CHECK(!dimmed);
+	CHECK(access(MARKER, F_OK) != 0);
+
+	/* dark by POWER (standby) while it copies: never the long
+	 * standby's power-off */
+	standby = 1;
+	standby_since = 100000;
+	off_after_standby = 7200;
+	backlight_tick(100000 + 20000);
+	CHECK(access(MARKER, F_OK) != 0);
+	standby = 0;			/* (woken, the copy still going) */
+	backlight_tick(120000);
+
+	/* the transfer over: the timers run from now */
+	unlink(USB_TRANSFER);
+	backlight_tick(120000.5);
+	CHECK(!dimmed);
+	backlight_tick(120059);
+	CHECK(!dimmed);
+	CHECK(access(MARKER, F_OK) != 0);
+	backlight_tick(120060);		/* auto-dim after its 60 s */
+	CHECK(dimmed == 1);
+	backlight_tick(120120);		/* the full sleep time after it */
+	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
 }
 
@@ -4400,6 +4446,7 @@ int main(void)
 	test_dim_before_sleep_stall();
 	test_dim_restore_sleep();
 	test_charger_blocks();
+	test_usb_transfer_blocks();
 	test_timer_persistence();
 	test_load();
 	test_battery_state_contents();

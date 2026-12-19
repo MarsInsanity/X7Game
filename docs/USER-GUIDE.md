@@ -35,6 +35,50 @@ When the card is in a PC (card reader), it shows two drives:
 | **X7GAME** (small, ~48 MB) | The console's system files. You normally never need it. It holds the settings file `x7game/x7game.cfg` (all settings are commented out, so the defaults apply) and the logs in `x7game/logs/` (`boot.log` from the last start, `last-session.log` from the last session). |
 | **X7DATA** (the rest of the card) | **Your files**: games, saves, BIOS files, music, videos, photos. |
 
+You can also leave the card in and connect the console's **OTG** USB-C
+port to a computer instead of taking the card out. Then the computer sees
+only X7DATA — see [Connecting to a computer](#connecting-to-a-computer-use-usb-to)
+below.
+
+### Connecting to a computer (Use USB to)
+
+Connect the console's **OTG** USB-C port to a computer while you are on
+Home. A dialog "Use USB to" appears with these choices:
+
+| Choice | What it does |
+|---|---|
+| **Transfer files** | X7DATA appears on the computer as a USB drive (below) |
+| **USB debugging** | The USB debug shell (see section 10); only shown when Settings > System > Developer options > USB debug shell is on |
+| **Charge only** | Charge the console; the debug shell stays off for this cable (below) |
+
+The dialog starts on **USB debugging** if that choice is shown, otherwise
+on **Charge only**. **A** picks the highlighted choice; **B** leaves things
+as they are. If you connect the cable anywhere else — in a game, on another
+page — there is no dialog: the console does as it did before, with the USB
+debug shell if it is switched on. In child mode the dialog does not appear
+and Transfer files cannot start.
+
+**Transfer files.** X7DATA appears on the computer as a USB drive. This
+works on Windows, macOS and Linux without drivers. Only X7DATA is given:
+X7GAME, the boot partition with the security file, is never offered. While
+the computer has X7DATA the console cannot use it, so it shows a
+"Transfer files" screen and nothing else. Copy your files to the drive and
+eject it on the computer when you are done. The console then takes X7DATA
+back by itself and re-reads the game lists. Pulling the cable ends it too.
+**B** on the console offers to stop. It warns you to eject the drive on the
+computer first, or files being copied may be damaged. If the drive was not
+closed cleanly (the cable was pulled without ejecting), the console offers
+the usual [X7DATA check and repair](#x7data-was-not-closed-cleanly). If
+something on the console still uses X7DATA, Transfer files cannot start
+and the console says so. Opening a game or an app while it is on — for
+example with the Game Switcher's **FN** hold — asks first: "Transfer files
+will be turned off if you open a game or an app." Auto-sleep and auto-dim
+wait while the computer has X7DATA, so a long copy is never cut off.
+
+**Charge only.** For this cable connection the USB debug shell stays off,
+with its network and the remote control, even when the developer option is
+on. It ends when you unplug the cable; the setting itself is not changed.
+
 ### Where games go
 
 Copy each game into the folder of its system inside `X7DATA/roms/`. The

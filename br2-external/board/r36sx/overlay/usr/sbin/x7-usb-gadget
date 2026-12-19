@@ -5,6 +5,20 @@
 #   x7-usb-gadget             boot: make the gadget, plug it in
 #   x7-usb-gadget net-sync    make the network function match the switch
 #                             (x7-usb-shell calls it when usb_shell changes)
+#   x7-usb-gadget storage-on <partition>
+#                             the PC gets the partition as a USB drive, and
+#                             nothing else (x7-usb-transfer, which has
+#                             unmounted it first); 1 = refused, the serial
+#                             gadget is back
+#   x7-usb-gadget storage-off the drive taken back, the serial gadget (and
+#                             the network function the switch wants) back
+#   x7-usb-gadget storage-state
+#                             on (the PC has the drive), ejected (the PC let
+#                             it go), off
+#
+# While the drive is out (STORAGE holds its partition) net-sync changes
+# nothing: the shell's 30 s backstop must not plug the serial function back
+# in beside it.
 #
 # configfs gadget "x7game2". Serial only (the network function off), the
 # proven form: VID 1d6b / PID 0104, device class 02 (CDC) with one ACM
@@ -37,6 +51,8 @@ SEC=/boot/x7game/security
 STATE=/run/x7-usb-net.state
 FAILED=/run/x7-usb-net.failed
 LOCKD=/run/x7-usb-net.lock
+STORAGE=/run/x7-usb-storage
+MS=$G/functions/mass_storage.usb0
 ADDR=10.77.0.2
 HOSTMAC=02:58:37:00:00:01
 DEVMAC=02:58:37:00:00:02
@@ -129,6 +145,7 @@ make_serial() {
 }
 
 serial_descriptor() {
+	echo 0x1d6b > "$G/idVendor"
 	echo 0x0104 > "$G/idProduct"
 	echo 0x02 > "$G/bDeviceClass"
 	echo 0x00 > "$G/bDeviceSubClass"
@@ -163,6 +180,7 @@ add_net() {
 	mkdir -p "$G/functions/$f.usb0" || return 1
 	echo "$HOSTMAC" > "$G/functions/$f.usb0/host_addr" 2>/dev/null
 	echo "$DEVMAC" > "$G/functions/$f.usb0/dev_addr" 2>/dev/null
+	echo 0x1d6b > "$G/idVendor"
 	echo 0x0105 > "$G/idProduct"
 	echo 0xEF > "$G/bDeviceClass"
 	echo 0x02 > "$G/bDeviceSubClass"
@@ -199,6 +217,8 @@ net_address() {
 # nothing changes. A function the controller refuses is remembered (until
 # the next boot or a different wish) instead of tried again every time.
 net_sync() {
+	# the drive is out: the PC has the partition and nothing else
+	test -e "$STORAGE" && return 0
 	want=$(want_net)
 	have=$(have_net)
 	if test "$want" = "$have"; then
@@ -281,6 +301,124 @@ take_lock() {
 	done
 	return 1
 }
+
+# --- the USB drive ("Transfer files", x7-usb-transfer) ---
+#
+# The plain mass-storage descriptor, alone in the configuration: the
+# Linux USB drive's ids (0525:a4a5, which every PC knows as a disk), not
+# the serial gadget's, so a PC that remembers 1d6b:0104 as a COM port does
+# not look for its serial driver on it. One removable LUN, read-write: the
+# PC's Eject empties lun.0/file (storage-state "ejected").
+
+# the drive and its link away (the gadget must be unbound)
+drop_storage() {
+	rm -f "$G/configs/c.1/mass_storage.usb0"
+	if test -d "$MS"; then
+		echo "" > "$MS/lun.0/file" 2>/dev/null
+		rmdir "$MS" 2>/dev/null || rm -rf "$MS" 2>/dev/null
+	fi
+}
+
+# the partition the drive shows now, or nothing
+storage_file() {
+	cat "$MS/lun.0/file" 2>/dev/null
+}
+
+storage_state() {
+	if test -n "$(storage_file)"; then
+		echo on
+	elif test -e "$STORAGE" || test -e "$G/configs/c.1/mass_storage.usb0"; then
+		echo ejected
+	else
+		echo off
+	fi
+}
+
+# 1 = refused (the gadget is the serial one again)
+storage_on() {
+	part=$1
+	test -b "$part" || return 1
+	echo "$part" > "$STORAGE"
+	unbind
+	drop_net
+	rm -f "$G/configs/c.1/acm.usb0"
+	# (the kernel makes lun.0 with the function: -p is a no-op there)
+	if mkdir -p "$MS/lun.0" &&
+		echo 1 > "$MS/lun.0/removable" &&
+		echo 0 > "$MS/lun.0/ro" &&
+		echo 0 > "$MS/lun.0/cdrom" 2>/dev/null; then
+		echo "X7 Game X7DATA" > "$MS/lun.0/inquiry_string" 2>/dev/null
+		echo 0x0525 > "$G/idVendor"
+		echo 0xa4a5 > "$G/idProduct"
+		echo 0x00 > "$G/bDeviceClass"
+		echo 0x00 > "$G/bDeviceSubClass"
+		echo 0x00 > "$G/bDeviceProtocol"
+		echo "X7 Game USB drive" > "$G/strings/0x409/product"
+		echo "USB drive" > "$G/configs/c.1/strings/0x409/configuration"
+		if echo "$part" > "$MS/lun.0/file" &&
+			ln -s "$MS" "$G/configs/c.1/mass_storage.usb0" &&
+			bind; then
+			klog "USB drive: $part on the PC"
+			return 0
+		fi
+	fi
+	klog "USB drive refused: the serial gadget again" 4
+	storage_off
+	return 1
+}
+
+# Always ends with the serial gadget plugged in (and the network function
+# the switch wants); 1 = the drive could not be taken back from the PC
+# (its partition must not be mounted then).
+storage_off() {
+	unbind
+	drop_storage
+	if test -n "$(storage_file)" || test -d "$MS"; then
+		klog "USB drive: could not be taken back" 3
+		return 1
+	fi
+	rm -f "$STORAGE"
+	drop_net
+	want=$(want_net)
+	if test "$want" != none && test "$(cat "$FAILED" 2>/dev/null)" != "$want"; then
+		if add_net "$want" && bind; then
+			net_address
+			echo "$want" > "$STATE"
+			klog "USB drive back from the PC; network function $want on usb0"
+			return 0
+		fi
+		unbind
+		drop_net
+		echo "$want" > "$FAILED"
+		echo "none ($want refused)" > "$STATE"
+	else
+		echo none > "$STATE"
+	fi
+	bind
+	klog "USB drive back from the PC: the serial gadget again"
+	return 0
+}
+
+case "$1" in
+storage-on|storage-off)
+	test -d "$G" || exit 1
+	take_lock || { klog "$1: another sync is stuck, giving up" 4; exit 1; }
+	trap 'rm -rf "$LOCKD"; exit 1' INT TERM HUP
+	if test "$1" = storage-on; then
+		storage_on "$2"
+	else
+		storage_off
+	fi
+	rc=$?
+	trap - INT TERM HUP
+	rm -rf "$LOCKD"
+	exit $rc
+	;;
+storage-state)
+	storage_state
+	exit 0
+	;;
+esac
 
 if test "$1" = net-sync; then
 	test -d "$G" || exit 1

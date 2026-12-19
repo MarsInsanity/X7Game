@@ -188,6 +188,15 @@ mount)
 	# the first-start branches of "start" (formatting, the partition
 	# table). A check that leaves the boot sector unreadable, or a torn one
 	# on a re-flashed card without partition 2, must not end in a format.
+	# Never while the PC has X7DATA as a USB drive (x7-usb-transfer's
+	# guard): two file system drivers on one partition wreck it.
+	# The gadget's drive itself is asked too: its partition set means the
+	# PC has it, guard or not.
+	if test -e /run/x7-usb-transfer ||
+		test -n "$(cat /sys/kernel/config/usb_gadget/x7game2/functions/mass_storage.usb0/lun.0/file 2>/dev/null)"; then
+		echo "<4>x7game: X7DATA not mounted: the PC has it (Transfer files)" > /dev/kmsg 2>/dev/null
+		exit 0
+	fi
 	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
 	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card: X7DATA left alone"; exit 0; }
 	fs=$(probe_get fs)

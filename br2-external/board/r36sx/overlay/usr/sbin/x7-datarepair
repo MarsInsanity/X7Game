@@ -15,6 +15,11 @@ fs=
 x7_lock_take "$LOCK" x7-datarepair ||
 	{ echo "X7DATA: another check is running, left alone for now."; exit 3; }
 trap 'x7_lock_drop "$LOCK"' EXIT
+# the PC has X7DATA as a USB drive (x7-usb-transfer): not ours to check
+if test -e /run/x7-usb-transfer; then
+	echo "X7DATA is on the computer (Transfer files): eject it there first."
+	exit 3
+fi
 test -f /run/x7-data.dirty && read -r fs < /run/x7-data.dirty
 if test -z "$fs"; then
 	# started by hand (USB shell): ask the card
@@ -59,6 +64,13 @@ fi
 sync
 if mountpoint -q "$MNT" && ! umount "$MNT"; then
 	echo "X7DATA is in use and can't be checked now."
+	exit 3
+fi
+# again, right before the check: Transfer files may have begun between the
+# first look and the unmount (it writes its guard before it looks at this
+# lock); its storage-on waits for nothing we do
+if test -e /run/x7-usb-transfer; then
+	echo "X7DATA is on the computer (Transfer files): eject it there first."
 	exit 3
 fi
 echo "Checking X7DATA ($fs). This can take a minute on a big card..."

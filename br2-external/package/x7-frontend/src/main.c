@@ -47,6 +47,7 @@
 #include "switcher.h"
 #include "sysconf.h"
 #include "ui.h"
+#include "usbxfer.h"
 #include "views.h"
 
 #define BROWSER		"/usr/bin/x7-browser"
@@ -364,6 +365,10 @@ static void tick_state(void)
 {
 	/* a settings change still waiting (a burst) */
 	sysconf_tick(now_ms());
+	/* the OTG cable, once a second; the computer's hold on X7DATA while
+	 * there is one (it waits for x7-usb-transfer, so it stands here, after
+	 * the frame, and not in the middle of one) */
+	usbx_tick();
 	/* the security file could not be read whole (FP-1): said once
 	 * something other than the lock is up to say it on */
 	if (sec_boot_warn && state != ST_LOCK) {
@@ -436,6 +441,49 @@ static void games_reread(void)
 	ui_seq++;
 }
 
+/* X7DATA is back from a computer (usbxfer.c): what the frontend knew of it
+ * is old - the lists, the box art, the settings, the last game - and is read
+ * again, the selected system kept where it still is. dirty: the computer did
+ * not close it cleanly, so it is not read before the repair question
+ * (handle_key() reads it once that is answered), as at the start. Without a
+ * card to read (it could not be mounted) the read finds Home's own "X7DATA
+ * is not ready" */
+void share_back(int dirty)
+{
+	const struct gsystem *s = games_get(sel_sys);
+	char folder[32];
+	int i, n;
+
+	folder[0] = 0;
+	if (s)
+		snprintf(folder, sizeof(folder), "%s", s->folder);
+	games_lists_free(-1);
+	games_models_free(-1);
+	games_label_free();
+	views_release();
+	colors_invalidate();
+	cur_games = NULL;
+	cur_ngames = 0;
+	cur_sys = sel_sys = 0;
+	scroll = scroll_target = 0;
+	if (dirty) {
+		repair_open = 1;
+	} else {
+		load_games();
+		n = games_nshown();
+		for (i = 0; folder[0] && i < n; i++) {
+			s = games_get(i);
+			if (s && !strcmp(s->folder, folder)) {
+				sel_sys = i;
+				scroll = scroll_target = (float)i;
+				break;
+			}
+		}
+	}
+	force_next_full = 1;
+	ui_seq++;
+}
+
 /* the panel SELECT opens on the Games tab in child mode (docs/SECURITY.md
  * 4): the PIN turns child mode off; B leaves it as it was */
 static void child_leave_done(int ok, void *ctx)
@@ -495,6 +543,11 @@ static void handle_key(int k)
 		pinpick_lock_key(k);
 		return;
 	}
+
+	/* "Use USB to" and the transfer screen own every button, and are
+	 * the only thing that may be up with them (usbxfer.c) */
+	if (usbx_key(k))
+		return;
 
 	/* the X7DATA repair panel owns the buttons */
 	if (repair_open) {
@@ -885,15 +938,19 @@ int main(void)
 	script_snapshot("boot");
 #endif
 	input_open(3000);
+	/* a transfer a frontend that died left (the computer still has
+	 * X7DATA): its screen is up and X7DATA is read when it ends; one the
+	 * computer let go of is taken back first */
+	usbx_init();
 	{
 		char path[600];
 
 		/* X7DATA was not closed cleanly: ask before reading it (as
 		 * x7-browser does); the games are read once it is answered */
 		path_of(path, sizeof(path), DIRTY_FILE);
-		if (!access(path, F_OK))
+		if (!usbx_full() && !access(path, F_OK))
 			repair_open = 1;
-		else
+		else if (!usbx_full())
 			load_games();
 	}
 	/* the game POWER left, straight from the loading page (behind a

@@ -7,7 +7,13 @@
 # Missing file, missing line or any other value means the default. Read,
 # never written. With no argument both key=value lines are printed; with
 # usb_shell or boot_console only that value.
+# "Charge only" chosen for the cable plugged in now (x7-usb-transfer charge,
+# /run/x7-usb-charge, gone when the cable is out or at a restart) makes
+# usb_shell off whatever the file says: the shell, its network and the
+# remote all ask here. The file itself (and Settings) keep the switch. (It
+# is the one thing this reader removes, below.)
 FILE=/boot/x7game/devopts
+CHARGE=/run/x7-usb-charge
 usb=off
 console=off
 cr=$(printf '\r')
@@ -24,6 +30,26 @@ if test -r "$FILE"; then
 		boot_console=on|boot_console=off) console=$v ;;
 		esac
 	done < "$FILE"
+fi
+# The cable that was chosen for is out (the frontend says "unplugged" only
+# when Home sees it; the shell asks here every 30 s, in a game too): the
+# choice ends with it, not with the next cable.
+if test -e "$CHARGE"; then
+	cable=
+	for f in /sys/class/udc/*/state; do
+		test -r "$f" && read -r cable < "$f"
+		break
+	done
+	# (only with the gadget plugged into the controller: unplugged for a
+	# moment by x7-usb-gadget, the port also reads "not attached")
+	udc=
+	f=/sys/kernel/config/usb_gadget/x7game2/UDC
+	test -r "$f" && read -r udc < "$f"
+	if test "$cable" = "not attached" && test -n "$udc"; then
+		rm -f "$CHARGE"
+	else
+		usb=off
+	fi
 fi
 
 case "${1:-all}" in

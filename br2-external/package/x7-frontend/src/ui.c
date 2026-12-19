@@ -38,6 +38,7 @@
 #include "sysconf.h"
 #include "switcher.h"
 #include "ui.h"
+#include "usbxfer.h"
 #include "views.h"
 
 #define CAPACITY	"/sys/class/power_supply/battery/capacity"
@@ -372,6 +373,12 @@ void draw_ui(int textvis)
 	const struct gsystem *s;
 	char buf[160];
 
+	/* the computer has X7DATA: this screen has all of it, no header, no
+	 * page, nothing that reads /share */
+	if (usbx_full()) {
+		usbx_draw();
+		return;
+	}
 	draw_header();
 
 	/* the stage: only the header stays, until the CRT effect wipes the
@@ -475,7 +482,7 @@ void draw_ui(int textvis)
 
 	/* the hint groups: the panels and the static pages replace them */
 	/* (the dialogs draw their own hints, over their scrim) */
-	if (panel == 1 || panel == 2 || repair_open) {
+	if (panel == 1 || panel == 2 || repair_open || usbx_open()) {
 		/* none here */
 	} else if (state == ST_SEARCH) {
 		const char *const *kl, *const *kn;
@@ -518,6 +525,8 @@ void draw_ui(int textvis)
 		draw_delete();
 	else if (repair_open)
 		draw_repair();
+	else if (usbx_open())
+		usbx_draw();	/* "Use USB to" */
 	else if (state == ST_SEARCH)
 		draw_search();
 	else if (games_nshown() == 0)

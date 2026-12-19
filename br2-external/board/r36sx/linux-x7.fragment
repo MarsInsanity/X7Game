@@ -45,6 +45,9 @@ CONFIG_NZEUS_R36S_RAM=y
 CONFIG_USB_GADGET=y
 CONFIG_USB_CONFIGFS=y
 CONFIG_USB_CONFIGFS_ACM=y
+# "Transfer files": X7DATA as a USB drive (x7-usb-transfer, unmounted on the
+# console while the PC has it)
+CONFIG_USB_CONFIGFS_MASS_STORAGE=y
 
 # Cards in TF2 / USB storage: FAT32 and exFAT.
 CONFIG_VFAT_FS=y
