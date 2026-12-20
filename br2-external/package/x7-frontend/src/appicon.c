@@ -181,8 +181,8 @@ int app_icon_draw(int index, const char *folder, const char *stem, int colour,
 /* The Settings page's built-ins: no baked mask (the design file that would
  * make one is not in the tree), so a flat outline in one tone instead of a
  * filled silhouette inside the pale tile. The gamepad is a rounded-rect
- * outline plus two dots; the disc is an outer ring and a centre hole. Both
- * are drawn to the 32 px row box and the 64 px app-page box.
+ * outline plus two dots; the disc is an outer ring and a centre hole; the
+ * File Manager's folder is an outline with its tab. All are drawn to the 32 px row box and the 64 px app-page box.
  *
  * rtl: placed - the caller mirrored (x, y); both glyphs are left-right
  * symmetric (the gamepad's two dots sit one above the other on its right,
@@ -202,6 +202,22 @@ int app_builtin_glyph_draw(const char *id, int x, int y, int size, uint16_t c)
 	if (!strcmp(id, "pcsx4all")) {
 		gfx_ring(cx, cy, (float)size * 0.35f, wd, c);
 		gfx_ring(cx, cy, (float)size * 0.09f, wd, c);
+		return 1;
+	}
+	if (!strcmp(id, "files")) {
+		/* the File Manager: a folder, its tab on the left (a picture,
+		 * not text: it does not turn right to left) */
+		static const float f[][2] = {
+			{ 0.14f, 0.72f }, { 0.14f, 0.28f }, { 0.40f, 0.28f },
+			{ 0.47f, 0.36f }, { 0.86f, 0.36f }, { 0.86f, 0.72f },
+			{ 0.14f, 0.72f },
+		};
+
+		for (i = 0; i < 7; i++) {
+			pt[2 * i] = x + (float)size * f[i][0];
+			pt[2 * i + 1] = y + (float)size * f[i][1];
+		}
+		gfx_stroke(pt, 7, wd, c);
 		return 1;
 	}
 	if (strcmp(id, "retroarch"))

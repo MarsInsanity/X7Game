@@ -30,6 +30,7 @@ enum icon_id {
 	ICON_MUTE,		/* the speaker crossed out (0 %) */
 	ICON_APP_RETROARCH,	/* the Apps tab (assets/icons/retroarch.svg) */
 	ICON_APP_PCSX4ALL,	/* (assets/icons/pcsx4all.svg) */
+	ICON_APP_FILES,		/* the File Manager (assets/icons/files.svg) */
 	ICON_FACT_CPU,		/* About handheld's Device facts cards (drawn
 				   in mkicons.py): the processor, */
 	ICON_FACT_RAM,		/* the memory module, */

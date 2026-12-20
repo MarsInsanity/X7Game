@@ -146,8 +146,9 @@ int sec_game_visible(const char *folder, const char *entry);	/* one game,
 /* One app, by the id it is started with (the <id> of
  * Exec=x7-launch --app <id>, or the .app file's name without its extension
  * for an app started another way). The Apps tab is hidden when no app the
- * card has passes this. The two built-in emulators (sec_app_never_child)
- * never pass while child mode is on, whatever the lists say. */
+ * card has passes this. The built-in emulators and the File Manager
+ * (sec_app_never_child) never pass while child mode is on, whatever the
+ * lists say. */
 int sec_app_never_child(const char *id);	/* the id is one of them:
 						   pure check, gate on
 						   sec_child_on() */

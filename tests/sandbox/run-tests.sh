@@ -848,6 +848,7 @@ sed -e "s|/usr/share/|@USRSHARE@|g" \
 	-e "s|/usr/lib/libretro/|$T/libretro/|g" \
 	-e "s|/usr/bin/retroarch|$T/bin/stub-retroarch|g" \
 	-e "s|/usr/bin/pcsx4all|$T/bin/stub-pcsx4all|g" \
+	-e "s|/usr/bin/x7-files|$T/bin/stub-x7files|g" \
 	-e "s|^UA_BOOT=.*|UA_BOOT=$T/boot/x7game|" \
 	-e "s|^SANDBOX=.*|SANDBOX=$T/bin/stub-sandbox|" \
 	-e "s|^RELEASE=.*|RELEASE=$T/release|" \
@@ -901,7 +902,13 @@ cat > "$T/bin/stub-pcsx4all" <<EOF
 for a in "\$@"; do printf '%s\n' "\$a"; done > "$T/pc-args"
 exit 0
 EOF
-chmod +x "$T/bin/stub-pcsx4all"
+cat > "$T/bin/stub-x7files" <<EOF
+#!/bin/sh
+for a in "\$@"; do printf '%s\n' "\$a"; done > "$T/xf-args"
+echo started >> "$T/xf-args"
+exit 0
+EOF
+chmod +x "$T/bin/stub-pcsx4all" "$T/bin/stub-x7files"
 mkdir -p "$T/libretro" "$T/share/roms/snes"
 : > "$T/libretro/snes9x_libretro.so"
 : > "$T/share/roms/snes/game.sfc"
@@ -941,7 +948,7 @@ launch_game() {
 launch_tile() {
 	local a=$1
 	shift
-	rm -f "$T/ra-args" "$T/pc-args" "$T/ra-profile"
+	rm -f "$T/ra-args" "$T/pc-args" "$T/ra-profile" "$T/xf-args"
 	env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" "$@" $LSH "$T/x7-launch" --app "$a" \
 		> "$T/out" 2>&1
 	lrc=$?
@@ -1498,10 +1505,11 @@ launch_game
 # a game in the same emulator still starts in child mode
 tile_refused() {	# <app>: refused with exit 6, nothing started, said so
 	[ "$lrc" = 6 ] && [ ! -e "$T/ra-args" ] && [ ! -e "$T/pc-args" ] &&
+		[ ! -e "$T/xf-args" ] &&
 		grep -qx "X7 Game: app $1: not started: not available in child mode" "$LOGF" &&
 		grep -q "not available in child mode" "$T/out"
 }
-for a in retroarch pcsx4all; do
+for a in retroarch pcsx4all files; do
 	printf 'version=1\nchild=1\n' > "$T/boot/x7game/security"
 	launch_tile $a
 	tile_refused $a && ok "--app $a, child=1: refused (exit 6), nothing started" ||
@@ -1515,7 +1523,7 @@ for a in retroarch pcsx4all; do
 		bad "--app $a with a bad profile (rc $lrc)"
 	printf 'version=1\nchild=0\n' > "$T/boot/x7game/security"
 	launch_tile $a
-	if [ "$lrc" = 0 ] && { [ -e "$T/ra-args" ] || [ -e "$T/pc-args" ]; }; then
+	if [ "$lrc" = 0 ] && { [ -e "$T/ra-args" ] || [ -e "$T/pc-args" ] || [ -e "$T/xf-args" ]; }; then
 		ok "--app $a, child=0: started as before"
 	else
 		cat "$T/out"; bad "--app $a with child=0 (rc $lrc)"

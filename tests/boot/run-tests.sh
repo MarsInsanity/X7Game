@@ -1005,7 +1005,7 @@ T=$T
 out=
 for n in "\$@"; do
 	case "\$n" in
-	retroarch|pcsx4all|x7-frontend) for p in \$(pgrep -x "\$n"); do
+	retroarch|pcsx4all|x7-files|x7-frontend) for p in \$(pgrep -x "\$n"); do
 		test "\$(awk '{print \$3}' "/proc/\$p/stat" 2>/dev/null)" = Z && continue
 		tr '\000' '\n' < "/proc/\$p/environ" 2>/dev/null |
 			grep -qxF "X7TEST_POFF=\$T" || continue
@@ -1138,14 +1138,17 @@ EOF
 	# both SIGKILLed, then X7DATA and the card unmounted.
 	poff_env poff3
 	cp "$fake" "$T/bin/pcsx4all"
+	cp "$fake" "$T/bin/x7-files"
 	cp "$fake" "$T/bin/x7-sandbox"
 	X7TEST_POFF="$T" "$T/bin/pcsx4all" ignore &
 	local e=$!
+	X7TEST_POFF="$T" "$T/bin/x7-files" ignore &
+	local xf=$!
 	X7TEST_POFF="$T" setsid "$T/bin/x7-sandbox" ignorechild &
 	a=$!
 	echo "$a" > "$T/run/x7-app.pid"
 	check "POFF rcK: the fakes are running (test setup)" \
-		eval 'kill -0 "$e" 2>/dev/null && kill -0 "$a" 2>/dev/null'
+		eval 'kill -0 "$e" 2>/dev/null && kill -0 "$a" 2>/dev/null && kill -0 "$xf" 2>/dev/null'
 	echo "$T/share" >> "$T/mounted"
 	: > "$T/dev/kmsg"
 	T="$T" SHC="$SHC" perl -pe '
@@ -1164,6 +1167,8 @@ EOF
 	t1=$(date +%s)
 	check "POFF rcK: the hung emulator is gone" \
 		eval '[ -z "$(pgrep -f "$T/bin/pcsx4all")" ]'
+	check "POFF rcK: the hung File Manager is gone too" \
+		eval '[ -z "$(pgrep -f "$T/bin/x7-files")" ]'
 	check "POFF rcK: the hung app's group is gone" \
 		eval '[ "$(pgrep -fc "$T/bin/x7-sandbox")" = 0 ]'
 	check "POFF rcK: the kernel log names both" \
@@ -1185,6 +1190,7 @@ EOF
 		[ "$order" = "S90x7games S30x7audio S07x7kexec S05x7data S01x7power S00x7boot " ]
 	pkill -9 -f "$T/bin/x7-sandbox" 2> /dev/null
 	pkill -9 -f "$T/bin/pcsx4all" 2> /dev/null
+	pkill -9 -f "$T/bin/x7-files" 2> /dev/null
 
 	# Without the usleep applet (a BusyBox built without it) the 5 s grace
 	# must be a sleep, not a spin: a failing usleep stands in for the

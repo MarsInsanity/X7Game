@@ -24,7 +24,7 @@
 # the games above, so it does not pass a second SIGTERM to a game that is
 # already on its way out.
 test "$1" = stop || exit 0
-EMUS="retroarch pcsx4all"
+EMUS="retroarch pcsx4all x7-files"
 pids=$(pidof $EMUS)
 app=
 test -f /run/x7-app.pid && read -r app < /run/x7-app.pid

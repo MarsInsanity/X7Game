@@ -1618,7 +1618,8 @@ static int emu_stopped_elsewhere(void)
 			continue;
 		pid = (pid_t)atoi(e->d_name);
 		if (proc_comm(pid, comm, sizeof(comm)) ||
-		    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all")))
+		    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all") &&
+		     strcmp(comm, "x7-files")))
 			continue;
 		stopped = proc_state(pid) == 'T';
 	}
@@ -1645,7 +1646,8 @@ static void emu_continue_stopped(void)
 			continue;
 		pid = (pid_t)atoi(e->d_name);
 		if (proc_comm(pid, comm, sizeof(comm)) ||
-		    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all")))
+		    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all") &&
+		     strcmp(comm, "x7-files")))
 			continue;
 		if (proc_state(pid) == 'T')
 			kill(pid, SIGCONT);
@@ -2146,7 +2148,8 @@ static void standby_find(void)
 				continue;
 			pid = (pid_t)atoi(e->d_name);
 			if (proc_comm(pid, comm, sizeof(comm)) ||
-			    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all")))
+			    (strcmp(comm, "retroarch") && strcmp(comm, "pcsx4all") &&
+			     strcmp(comm, "x7-files")))
 				continue;
 			pause_note(pid, comm, 0);
 		}
@@ -4147,7 +4150,8 @@ static pid_t emu_find(char *comm, size_t len)
 			continue;
 		pid = (pid_t)atoi(e->d_name);
 		if (!proc_comm(pid, comm, len) &&
-		    (!strcmp(comm, "retroarch") || !strcmp(comm, "pcsx4all")))
+		    (!strcmp(comm, "retroarch") || !strcmp(comm, "pcsx4all") ||
+		     !strcmp(comm, "x7-files")))
 			found = pid;
 	}
 	closedir(d);

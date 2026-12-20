@@ -11,6 +11,8 @@
 # An app takes the same way out of the frontend, but starts at its own menu
 # instead of a game:  x7-launch --app retroarch
 #                     x7-launch --app pcsx4all
+#                     x7-launch --app files    (the File Manager, /usr/bin/x7-files:
+#                                               never in child mode)
 # (no content is loaded, so the app's menu is what comes up).
 # --reset-config retroarch puts the user's RetroArch settings aside so the
 # next start copies the image's defaults again.
@@ -80,9 +82,9 @@ elif test "$emu" = --app; then
 	emu=$app
 	rom=
 	case "$app" in
-	retroarch|pcsx4all) ;;
+	retroarch|pcsx4all|files) ;;
 	*)
-		echo "usage: x7-launch --app retroarch|pcsx4all" >&2
+		echo "usage: x7-launch --app retroarch|pcsx4all|files" >&2
 		exit 2
 		;;
 	esac
@@ -97,7 +99,7 @@ elif test "$emu" = --reset-config; then
 	esac
 elif test -z "$emu" || test -z "$rom"; then
 	echo "usage: x7-launch <emulator> <game file>" >&2
-	echo "       x7-launch --app retroarch|pcsx4all" >&2
+	echo "       x7-launch --app retroarch|pcsx4all|files" >&2
 	echo "       x7-launch --reset-config retroarch" >&2
 	echo "       x7-launch --userapp <id>" >&2
 	echo "       x7-launch --port <id>" >&2
@@ -133,7 +135,7 @@ app_running() {
 # still reacts to the buttons). A reset moves a file the running emulator
 # would write back when it quits, so it waits for it too. A user app counts
 # as one: it may hold the screen, the buttons and the sound card as well.
-if pidof retroarch pcsx4all >/dev/null || app_running; then
+if pidof retroarch pcsx4all x7-files >/dev/null || app_running; then
 	echo 'X7 Game: a game is already running' >&2
 	exit 4
 fi
@@ -1308,6 +1310,12 @@ if test -n "$userapp"; then
 fi
 
 case "$emu" in
+files)
+	# the File Manager: drawn with libx7ui, as root; it asks the console's PIN
+	# before it leaves /share, and the refusal in child mode above is the
+	# same one every app gets
+	exec /usr/bin/x7-files 0<> "$IN" >> "$LOG" 2>&1
+	;;
 pcsx4all)
 	if test -n "$app"; then
 		# no disc image: its own menu comes up (Load game, settings,

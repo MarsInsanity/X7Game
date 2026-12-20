@@ -130,7 +130,7 @@ static int read_status(struct emu_proc *p)
 	return 0;
 }
 
-static const char *const emu_names[] = { "retroarch", "pcsx4all", NULL };
+static const char *const emu_names[] = { "retroarch", "pcsx4all", "x7-files", NULL };
 static const char *const box_names[] = { "x7-sandbox", NULL };
 
 /* the processes whose comm (the executable's name, at most 15 characters)

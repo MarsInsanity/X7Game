@@ -151,8 +151,14 @@ def photos():
     return [frame, window, sun]
 
 
-ICONS = {'retroarch': retroarch, 'pcsx4all': pcsx4all, 'music': music,
-         'video': video, 'ebook': ebook, 'photos': photos}
+def files():
+    """File Manager: a folder, an outline with its tab."""
+    body = ('M6 8 H19.5 C21 8 22 8.6 22.9 9.8 L25 12.8 H42 C44.2 12.8 46 14.6 46 16.8 V37 '
+            'C46 39.2 44.2 41 42 41 H6 C3.8 41 2 39.2 2 37 V12 C2 9.8 3.8 8 6 8 Z')
+    return [body, rrect(6.4, 17.4, 41.6, 36.6, 2.0)]
+
+ICONS = {'retroarch': retroarch, 'pcsx4all': pcsx4all, 'files': files,
+         'music': music, 'video': video, 'ebook': ebook, 'photos': photos}
 
 
 def main():
