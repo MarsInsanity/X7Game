@@ -28,6 +28,7 @@
 #define IW		(DLG_W - 2 * DLG_PAD)	/* the inside's width */
 #define TITLE_SIZE	20
 #define TITLE_LH	26
+#define TITLE_LINES	3	/* the most lines of a title */
 #define MSG_SIZE	16
 #define MSG_LH		22
 #define PARA_GAP	6
@@ -333,7 +334,12 @@ static void layout(const struct dlg *d, struct geo *g)
 	g->w = DLG_W;
 	g->x = (640 - DLG_W) / 2;
 	if (d->title && d->title[0]) {
+		/* a long title takes at most TITLE_LINES lines: the rest is
+		 * cut, so that the message and the buttons keep their room
+		 * (the card is never taller than the screen) */
 		g->title_n = gfx_text_nlines(TITLE_SIZE, IW, d->title);
+		if (g->title_n > TITLE_LINES)
+			g->title_n = TITLE_LINES;
 		g->title_y = h;
 		h += g->title_n * TITLE_LH;
 	}
@@ -769,9 +775,17 @@ static void draw_buttons(const struct dlg *d, const struct geo *g)
 static void draw_card(const struct dlg *d, const struct geo *g)
 {
 	gfx_round_rect(rtl_x(g->x, g->w), g->y, g->w, g->h, CARD_R, C_PANEL);
-	if (g->title_n)
+	if (g->title_n) {
+		int c0, r0, c1, r1, b = g->title_y + g->title_n * TITLE_LH;
+
+		/* only the lines that were given room (see layout()) */
+		gfx_get_clip(&c0, &r0, &c1, &r1);
+		gfx_set_clip(c0, g->title_y > r0 ? g->title_y : r0, c1,	/* rtl: same - rows */
+			     b < r1 ? b : r1);
 		para_medium(g->x + DLG_PAD, g->title_y, TITLE_SIZE, TITLE_LH,
 			    IW, C_INK, d->title);
+		gfx_set_clip(c0, r0, c1, r1);
+	}
 	if (g->msg_total)
 		draw_message(d, g);
 	if (d->nrows)

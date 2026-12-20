@@ -56,6 +56,14 @@ if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
 else
 	bad "C app test build"; head -30 "$LOG/capp-build.log"
 fi
+# the x7ui program's parser and progress page, called directly (maintest.c)
+if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
+    -I"$SRC" -I"$GEN" -o "$XU/maintest" "$HERE/maintest.c" $LIBSRC -lm \
+    2>"$LOG/maintest-build.log" && [ ! -s "$LOG/maintest-build.log" ]; then
+	ok "x7ui program test build, zero warnings"
+else
+	bad "x7ui program test build"; head -30 "$LOG/maintest-build.log"
+fi
 # the C API function by function (apitest.c)
 if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
     -I"$SRC" -I"$GEN" -o "$XU/apitest" "$HERE/apitest.c" $LIBSRC -lm \
@@ -63,7 +71,8 @@ if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
 	ok "API test build, zero warnings"
 else
 	bad "API test build"; head -30 "$LOG/apitest-build.log"
-fi# the Android dialog (dialog.c) of any shape: tests/frontend/dialogtest.c
+fi
+# the Android dialog (dialog.c) of any shape: tests/frontend/dialogtest.c
 # (it includes x7ui_core.c, so the loop's helpers are in reach)
 DT=$XU/dialogtest
 DTSRC=$(printf '%s\n' $LIBSRC | grep -v '/x7ui_core.c$')
@@ -853,6 +862,107 @@ out_is() {
 	fi
 }
 
+# ---- x7ui_area, x7ui_pick, x7ui_input, x7ui_slider, x7ui_wait, the title
+mktree light
+if at area 0 w10 -- area; then
+	out_is area "bad arguments are ERROR, *writable only on OK, buffers too small" <<'EOF'
+no_root=3
+n0=3
+no_area=3
+empty_area=3
+w_after_errors=7
+games=0 /share/roms w=0
+saves=0 /share/saves w=1
+games_tiny=3 w=7
+appdata_tiny=3 w=7
+appdata=0 /share/appdata/demo
+appdata_w=0 w=1
+music=2 w=7
+bogus=2
+EOF
+fi
+# pick <tag> <script> <root> <start> <outn>
+pick() {
+	at "$1" 0 "$2" -- pick $3 $4 $5
+}
+# pickis <tag> <script> <root> <start> <outn> <rc> <out>
+pickis() {
+	if pick "$1" "$2" "$3" "$4" "$5"; then
+		out_is "$1" "x7ui_pick $3 $4: rc $6${7:+, $7}" <<EOF
+rc=$6
+out=$7
+EOF
+	fi
+}
+pickis pick-up B /share/roms ../saves 0 2 unset
+pickis pick-up2 B /share/roms ../nosuch 0 2 unset
+pickis pick-up3 B /share/roms nosuch/../.. 0 2 unset
+pickis pick-link B /share/roms away 0 2 unset
+pickis pick-gone B /share/roms nosuch 0 1 unset
+pickis pick-sub A /share/roms snes/sub 0 0 /share/roms/snes/sub/deep.smc
+pickis pick-slash 'B,B' /share/roms/ ./snes// 0 1 unset
+pickis pick-rootfs 'D,A' / share/roms/snes 0 0 /share/roms/snes/mario.smc
+pickis pick-rootin 'A,A' / - 0 0 /dev/fb0
+pickis pick-short 'D,A' /share/roms snes 8 3 ""
+# input: more characters wanted than there is room for; the size cap; digits
+input() {	# input <tag> <script> <min> <max> <size> <text> <flags> <rc> <text out>
+	if at "$1" 0 "$2" -- input $3 $4 $5 $6 $7; then
+		out_is "$1" "x7ui_input min $3 max $4 size $5 '$6' flags $7" <<EOF
+rc=$8
+text=$9
+EOF
+	fi
+}
+input in-min ST 8 4 16 x 0 3 x
+input in-size ST 0 0 2000 x 0 3 x
+input in-digits ST 0 0 16 ab1 2 0 ""
+input in-digits2 ST 0 0 16 123 2 0 123
+# slider: ten steps of a step near INT_MAX do not overflow
+slider() {	# slider <tag> <script> <min> <max> <step> <value> <out>
+	if at "$1" 0 "$2" -- slider $3 $4 $5 $6; then
+		out_is "$1" "x7ui_slider $3..$4 step $5: $7" <<EOF
+rc=0
+value=$7
+EOF
+	fi
+}
+slider sl-big R1,A 0 2000000000 1000000000 0 2000000000
+slider sl-big2 R1,R1,A 0 2000000000 2000000000 5 2000000000
+slider sl-neg L1,A -2000000000 2000000000 1000000000 0 -2000000000
+# a stop is not a B
+if at progstop 0 w10 -- progstop; then
+	out_is progstop "x7ui_progress_cancelled() is B only, not a stop" <<'EOF'
+cancelled=0
+stopped=1
+EOF
+fi
+# a text of 30 lines: 12 drawn, centred on them; a title of 150 words
+if at waitlong 0 "w50,sXU-waitlong,A" -- waitlong; then
+	if python3 - "$OUT/XU-waitlong.ppm" <<'EOF'
+import sys
+d = open(sys.argv[1], 'rb').read().split(b'\n', 3)
+px = d[3]
+def dark(y0, y1):
+    return any(px[(y * 640 + x) * 3] < 200 for y in range(y0, y1) for x in range(200, 440))
+# first line at 220 - 12 * 26 / 2 = 64; the hint at 64 + 12 * 26 + 16 = 392
+sys.exit(0 if dark(64, 86) and dark(392, 410) and not dark(0, 60) and not dark(420, 480) else 1)
+EOF
+	then ok "waitlong: 12 lines, centred, the hint under them"
+	else bad "waitlong: the page is not centred on the 12 lines drawn"; fi
+fi
+if at longtitle 0 "w50,sXU-longtitle,A" -- longtitle; then
+	out_is longtitle "a long title is cut at 3 lines: msgbox ends OK" <<'EOF'
+rc=0
+EOF
+	px XU-longtitle "520,294=6359AD" "5,5=BDBEBD"
+fi
+# the x7ui program's parser and progress page (maintest.c)
+( cd "$XU" && ASAN_OPTIONS=detect_leaks=1 ./maintest ) >"$LOG/maintest.out" 2>&1
+if [ $? = 0 ] && ! grep -q FAIL "$LOG/maintest.out"; then
+	ok "x7ui program: parser and progress ($(grep -c '^ok:' "$LOG/maintest.out") checks)"
+else
+	bad "x7ui program: parser and progress"; grep -E 'FAIL|Sanitizer|runtime' "$LOG/maintest.out"
+fi
 # x7ui_key(-1) and a real SIGTERM (X7FE_BLOCK: the test build waits for a
 # button as the device does, only x7ui_stop() ends it)
 mktree light
