@@ -295,8 +295,8 @@ four things:
    the only tab left.
 2. **Apps are chosen one by one.** The parent lists the apps a child may
    use (4.1); the Apps tab disappears only when no app the card has is
-   visible. RetroArch, whose menu is the card browser (1), and PCSX4All
-   are never available in child mode (4.1).
+   visible. RetroArch, whose menu is the card browser (1), PCSX4All and
+   the File Manager are never available in child mode (4.1).
 3. **Systems and games are hidden** as the parent chose them (below).
 4. **The play time allowance is active** (section 5).
 
@@ -324,12 +324,14 @@ forth loses nothing:
 | A new system added later | visible | hidden until the parent allows it |
 
 The exception in that last app row is the owner's decision: RetroArch and
-PCSX4All, the two built-in emulators, are **never available in child
-mode**, whatever the lists say. The Apps page greys their rows out with
+PCSX4All, the two built-in emulators, and the File Manager are **never
+available in child mode**, whatever the lists say. The Apps page greys their rows out with
 "Not available in child mode", the review list does not count them on the
-visible side, and `x7-launch` refuses them too. RetroArch's menu is the
-card browser (4 above): the decision is that the child never gets either
-of them - allowing them in the lists does not change that.
+visible side, and `x7-launch` refuses them too (`x7-files` checks a
+second time itself). RetroArch's menu is the card browser (4 above), the
+File Manager is a root program that sees every file of the console: the
+decision is that the child never gets any of them - allowing them in the
+lists does not change that.
 
 In **Block selected** a blocked system hides all of its games, and single
 games can be blocked inside a system that stays visible.
@@ -357,6 +359,31 @@ choosing anything shows an empty Games page; the Child mode page says so
 from all systems, then remove" action (the page calls `sec_system_set()`
 for every system the card has, so the file gets one line per system).
 
+### 4.1a The File Manager and the PIN
+
+`/usr/bin/x7-files` (docs/APPS.md "File Manager") runs as root and links
+`security.c`, so the PIN is the one of this document (3). What it adds:
+
+- Its lock is **where a path resolves**, not what the user typed: a folder
+  is "outside /share" when its realpath is not `/share` or under it, so a
+  link or `..` cannot get round the PIN. It asks once per run (the unlock
+  lives in the process only). Every operation re-checks the resolved source
+  and destination, and a failed resolution is treated as outside.
+- **No PIN set means no way out of /share.** `sec_pin_set()` is true for an
+  unreadable security file too, so a damaged card does not open the system.
+  A PIN line that does not decode counts as no PIN here: still refused.
+- Wrong PINs and the cool-down are `security.c`'s: five tries, then a
+  doubling wait, kept in the security file (`fail`, `fail_until`).
+  `x7-files` loads the file when it starts and writes every try back
+  through `security.c`. The frontend, which stays alive under the app,
+  keeps its own in-memory counters and does not read the file again while
+  it runs: a wrong try made in the File Manager is in the file at once, and
+  the frontend sees it at its next start. The wait a PC-side or later start
+  reads is the file's, so the limit cannot be got round by starting the
+  app again.
+- No shell, no `system()`, no `popen()`; links are never followed in a
+  copy, move or delete (fd-relative operations with `O_NOFOLLOW`).
+- A PC that holds the card (USB transfer) blocks writes inside `/share`.
 ### 4.2 The pages
 
 Settings > Security (the PIN is needed to be here when child mode is on -
