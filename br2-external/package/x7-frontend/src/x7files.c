@@ -654,6 +654,19 @@ static void reread_all(void)
 {
 	int i;
 
+#ifdef X7_HEADLESS
+	{
+		/* the test's card taken out in the middle of an operation */
+		const char *gone = getenv("X7FILES_VANISH");
+		char to[PATH_MAX];
+
+		if (gone) {
+			snprintf(to, sizeof(to), "%s.gone", gone);
+			if (rename(gone, to))
+				TRACE("vanish failed");
+		}
+	}
+#endif
 	for (i = 0; i < 2; i++) {
 		char keep[NAME_MAX + 1] = "";
 		struct panel *p = &P[i];
@@ -671,6 +684,11 @@ static void reread_all(void)
 				char *s = strrchr(up, '/');
 
 				if (!s)
+					break;
+				/* never above /share on this way: that is
+				 * the PIN's to open (a card taken out in the
+				 * middle of a copy must not show "/") */
+				if (!unlocked && !strcmp(up, root_real))
 					break;
 				if (s == up)
 					up[1] = 0;
