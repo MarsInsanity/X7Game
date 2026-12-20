@@ -411,20 +411,19 @@ for every system the card has, so the file gets one line per system).
   (`/proc/self/mountinfo`) names its file system type - not the path it
   was reached by, so a link or `..` changes nothing; the file system's
   magic number is asked only when the table cannot be read or does not
-  know the device, because on exFAT `statfs`/`fstatfs` counts the free
-  clusters (reading the whole allocation bitmap) on its first call after
-  mount. A folder that cannot be looked at is refused. The refusal is in
-  `fileops.c` itself (`FO_E_SYSFS`), so no caller can skip it, and the
-  screen says why ("This is the console's live system, not stored
-  files..."). Other tmpfs (`/tmp`, `/dev/shm`) are stored files.
+  know the device. A folder that cannot be looked at is refused. The
+  refusal is in `fileops.c` itself (`FO_E_SYSFS`), so no caller can skip
+  it, and the screen says why ("This is the console's live system, not
+  stored files..."). Other tmpfs (`/tmp`, `/dev/shm`) are stored files.
 - **A file system mounted read-only takes no write, and says so once.**
-  The root (squashfs) is one: the mount's `ro` flag in the mount table
-  says so (no `statvfs`: on exFAT it counts the free clusters), and
-  `op_ok` in x7files.c shows "This folder is read-only" before anything
-  starts, and `fileops.c` refuses with `FO_E_RDONLY` on its own (delete,
-  move from or to, copy into, new folder, rename), with one error, never
-  one Skip/Cancel question for every file of `/usr`. Size and copying
-  *out* of it are reading and go on.
+  The root (squashfs) is one: its mount table line says `ro`, in the
+  mount's own options or in the superblock's after ` - ` (as
+  `errors=remount-ro` puts `ro` there while the mount field stays `rw`),
+  and `op_ok` in x7files.c shows "This folder is read-only" before
+  anything starts, and `fileops.c` refuses with `FO_E_RDONLY` on its own
+  (delete, move from or to, copy into, new folder, rename), with one
+  error, never one Skip/Cancel question for every file of `/usr`. Size
+  and copying *out* of it are reading and go on.
 - **The boot partition (`/boot`, FAT, the one mounted there) can be
   changed, after a second warning**: "These files start the console. If you
   change them, it might not start any more. Go on?" (No is the default),

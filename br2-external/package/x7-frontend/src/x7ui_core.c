@@ -125,6 +125,12 @@ static struct {
 } ui;
 
 static volatile sig_atomic_t stop_flag;
+static void (*drawn_hook)(void);
+
+void x7ui_dialog_drawn(void (*fn)(void))
+{
+	drawn_hook = fn;
+}
 
 /* The look the console shows: its boot copies first (what the frontend
  * draws its loading screen with), then the settings when they can be
@@ -661,6 +667,7 @@ static void frame(struct uloop *d)
 static int run(struct uloop *d)
 {
 	long long start;
+	int first = 1;
 
 	/* every dialog starts here: before x7ui_open() or after x7ui_close()
 	 * there is no canvas to draw on */
@@ -697,6 +704,19 @@ static int run(struct uloop *d)
 		if (d->dirty || moving) {
 			frame(d);
 			d->dirty = 0;
+			if (first) {
+				first = 0;
+				if (drawn_hook)
+					drawn_hook();
+			}
+			/* a dialog starting its opening animation: its first
+			 * frame set it going, so the next frame comes at the
+			 * 60 Hz pace, not after the pill's 100 ms poll */
+			if (d->tick && !moving && d->tick(d, 0)) {
+				idle = 0;
+				if (wait < 0 || wait > 16)
+					wait = 16;
+			}
 		}
 		k = key_in(wait, idle);
 		if (k < 0)

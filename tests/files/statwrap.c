@@ -6,11 +6,10 @@
  * them): every call from the program under test comes through a __wrap_
  * here and adds one to x7_test_statfs_calls.
  *
- * The File Manager must make no such call on the way to a delete
- * question: on exFAT (fs/exfat/super.c exfat_statfs) the first statfs
- * after mount counts the free clusters by reading the whole allocation
- * bitmap from the card, which on a big slow card takes seconds, with
- * nothing on the screen meanwhile.
+ * The File Manager's delete question calls none of them on the way from
+ * Delete to the question: the file system kind and the read-only flags
+ * come from the mount table (fileops.c), so the count in the trace lines
+ * stays the same from start to the question.
  */
 #define _GNU_SOURCE
 #include <sys/statfs.h>

@@ -32,7 +32,6 @@
 #include "positions.h"
 #include "security.h"
 #include "settings.h"
-#include "sysinfo.h"
 #include "toast.h"
 
 #define SYSTEMS_FILE	"/usr/share/x7game/systems.txt"
@@ -3098,17 +3097,12 @@ const char *games_share_problem(void)
 	path_of(root, sizeof(root), "/");
 	if (stat(sh, &a) || stat(root, &b) || a.st_dev == b.st_dev)
 		return NULL;
-	/* read-only is the mount's flag in the mount table: no statvfs (on
-	 * exFAT its first call after mount counts the free clusters by
-	 * reading the whole allocation bitmap from the card) */
-	if (sysinfo_mount_ro(sh))
+	if (statvfs(sh, &v))
+		return NULL;
+	if (v.f_flag & ST_RDONLY)
 		return T("X7DATA is read-only: games will not save. Check "
 			 "the card on a PC.");
-	/* free space is needed for this warning; the statvfs call that can
-	 * be slow (the first after mount) is made with the frame the
-	 * caller has up: the boot's Loading line, the USB Please wait */
-	if (!statvfs(sh, &v) &&
-	    (unsigned long long)v.f_bavail * v.f_frsize < SHARE_LOW)
+	if ((unsigned long long)v.f_bavail * v.f_frsize < SHARE_LOW)
 		return T("X7DATA is almost full: games may not save.");
 	return NULL;
 }

@@ -112,9 +112,8 @@ int fo_within(const char *root, const char *path, char *real, size_t n);
  * (its file system type) - never on the name or the path that led there,
  * so a link or a ".." changes nothing; the file system's own magic number
  * is asked only when the table cannot be read or does not know the device.
- * No statfs on the normal path: on exFAT it counts the free clusters (the
- * whole allocation bitmap) on its first call after mount. Fails closed: a
- * folder that cannot be opened or looked at is FO_FS_SYSTEM. */
+ * Fails closed: a folder that cannot be opened or looked at is
+ * FO_FS_SYSTEM. */
 int fo_fs_kind(const char *dir);
 /* The same for the item dir/name: a folder that is a mount point is its
  * own file system (the worse of its own and the one holding it); anything
@@ -128,9 +127,10 @@ int fo_fs_kind_at(const char *dir, const char *name);
  * Fails closed as fo_fs_kind_at does. */
 int fo_fs_kind_names(const char *dir, const char **names, int n);
 /* The same as fo_fs_kind(dir), and *ro (when not NULL) is 1 when the mount
- * the folder is on has the ro flag in the mount table, 0 when not (or when
- * it cannot be told: the write then says what is wrong). One look at the
- * folder and the mount table for both, no statfs/statvfs. */
+ * the folder is on is read-only: the mount table's ro flag, the mount's
+ * own option or the superblock's (after " - "). 0 when not, or when it
+ * cannot be told (the write then says what is wrong). One look at the
+ * folder and the mount table for both. */
 int fo_fs_kind_ro(const char *dir, int *ro);
 /* Another mount table than /proc/self/mountinfo (the tests'); NULL or ""
  * for the real one. */
@@ -139,12 +139,13 @@ void fo_fs_mountinfo(const char *path);
  * (the tests'). */
 int fo_mount_scans(void);
 
-/* 1 when the folder dir is on a file system mounted read-only: the mount's
- * ro flag in the mount table (the same flag fo_fs_kind_ro returns). Every
- * write is refused there up front with FO_E_RDONLY (fo_copy to it,
- * fo_delete and fo_move from it, fo_mkdir, fo_rename), so a delete of /usr
- * is one message, not one error per file. 0 when it is not, or cannot be
- * told (the write then says what is wrong). */
+/* 1 when the folder dir is on a file system mounted read-only: the mount
+ * table's ro flag for it (the mount's own option or the superblock's; the
+ * same flag fo_fs_kind_ro returns). Every write is refused there up front
+ * with FO_E_RDONLY (fo_copy to it, fo_delete and fo_move from it,
+ * fo_mkdir, fo_rename), so a delete of /usr is one message, not one error
+ * per file. 0 when it is not, or cannot be told (the write then says what
+ * is wrong). */
 int fo_fs_readonly(const char *dir);
 /* The tests' way to make a folder read-only: fn(fd) says it for the folder
  * open on fd; NULL for the real one. */

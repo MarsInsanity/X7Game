@@ -445,10 +445,16 @@ expect "... with the mount table read twice, not once per name (no scan before i
 	test -n "$sc" -a "$sc" -le 2
 expect "... within 2 script frames of choosing Delete" \
 	test -n "$df0" -a -n "$af" -a "$((af - df0))" -le 32
-expect "... with no statfs/statvfs call at all (0 from start to the question)" \
-	test "$sf0" = 0 -a "$sf1" = 0
+expect "... with no statfs/statvfs call between choosing Delete and it" \
+	test -n "$sf0" -a -n "$sf1" -a "$sf1" = "$sf0"
 expect "... and the Delete question is on the screen" \
 	grep -qF 'x7fe: dialog title=[Delete]' "$ERR"
+expect "the delete timing trace names choosing Delete, the checks and the question drawn" \
+	test "$(grep -c '^x7-files: delete timing: ' "$ERR")" -ge 5
+expect "... with chosen and question drawn" \
+	grep -qF 'x7-files: delete timing: chosen t=' "$ERR"
+expect "... and question drawn" \
+	grep -qF 'x7-files: delete timing: question drawn t=' "$ERR"
 ui big-del-yes 'A,Y,A,X,D,D,A,R,A,w3000'
 finish big-del-yes
 expect "the marked folders of a big tree go with everything in them" \
@@ -591,8 +597,8 @@ world
 ui ro-elsewhere 'D,D,X,D,D,D,A,R,A,w2500' X7FILES_RDONLY="$W/etc"
 finish ro-elsewhere
 expect "read-only somewhere else: delete goes" gone "$S/b.txt"
-# read-only from the mount's ro flag in the mount table (no statvfs: on
-# exFAT that counts the free clusters)
+# read-only from the mount table's ro flag (the mount's own or the
+# superblock's options)
 world
 mi / ext4 ro
 ui ro-mount 'D,D,X,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"

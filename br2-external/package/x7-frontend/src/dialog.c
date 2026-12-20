@@ -853,9 +853,7 @@ void dlg_draw(struct dlg *d)
 	layout(d, &g);
 	if (d->scroll > g.scroll_max)
 		d->scroll = g.scroll_max;
-	if (p < 1.0f)
-		anim_until = now_ms() + 48;
-	else if (anim_until && now_ms() >= anim_until)
+	if (p >= 1.0f)
 		anim_until = 0;
 	scrim_and_shadow(g.x, g.y, g.w, g.h, scrim);
 	if (p >= 1.0f) {
@@ -889,6 +887,7 @@ void dlg_draw(struct dlg *d)
 			free(bg);
 			free(dr);
 			draw_card(d, &g);
+			anim_until = now_ms() + 48;
 			return;
 		}
 		for (y = 0; y < rh; y++)
@@ -930,5 +929,8 @@ void dlg_draw(struct dlg *d)
 		}
 		free(bg);
 		free(dr);
+		/* after the work, so a slow first frame on the console
+		 * (the console is 900 MHz) still gets its next frame */
+		anim_until = now_ms() + 48;
 	}
 }

@@ -19,6 +19,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/fb.h>
 #include <linux/input.h>
 #include <linux/kd.h>
@@ -673,36 +674,71 @@ static int game_running(void)
 	return found;
 }
 
-/* 1 when /share is mounted read-only, from the mount's ro flag in
- * /proc/mounts: never statvfs (on exFAT its first call after mount counts
- * the free clusters by reading the whole allocation bitmap) */
+/* is opt one of the comma-separated options of a mount table's field? */
+static int share_opt(const char *opts, const char *opt)
+{
+	size_t n = strlen(opt);
+	const char *p = opts;
+
+	while (p && *p) {
+		const char *e = strchr(p, ',');
+		size_t l;
+
+		if (!e)
+			e = p + strlen(p);
+		l = (size_t)(e - p);
+		if (l == n && !strncmp(p, opt, n))
+			return 1;
+		p = *e ? e + 1 : NULL;
+	}
+	return 0;
+}
+
+/* 1 when /share is mounted read-only: the ro flag in the kernel's mount
+ * table, the mount's own option or the superblock's (after " - ", as
+ * errors=remount-ro puts ro there while the mount field stays rw); of
+ * stacked mounts at one point the last one is on top */
 static int share_ro(void)
 {
-	FILE *f = fopen("/proc/mounts", "re");
-	char line[512];
-	int ro = 0;
+	char real[PATH_MAX], *line = NULL;
+	size_t cap = 0, ml;
+	FILE *f;
+	int best = -1, best_ro = 0;
 
+	if (!realpath("/share", real))
+		snprintf(real, sizeof(real), "%s", "/share");
+	f = fopen("/proc/self/mountinfo", "re");
 	if (!f)
 		return 0;
-	while (fgets(line, sizeof(line), f)) {
-		char dev[128], dir[128], type[32], opts[256], *p;
+	while (getline(&line, &cap, f) > 0) {
+		char *tok[64], *t, *sp = NULL, *mp, *sopt = "";
+		int n = 0, i;
 
-		if (sscanf(line, "%127s %127s %31s %255s", dev, dir, type,
-			   opts) != 4 || strcmp(dir, "/share"))
+		for (t = strtok_r(line, " \n", &sp); t && n < 64;
+		     t = strtok_r(NULL, " \n", &sp))
+			tok[n++] = t;
+		if (n < 6)
 			continue;
-		for (p = opts; p && *p; ) {
-			char *e = strchr(p, ',');
-
-			if (!e)
-				e = p + strlen(p);
-			if (e - p == 2 && !strncmp(p, "ro", 2))
-				ro = 1;
-			p = *e ? e + 1 : NULL;
-		}
-		break;
+		mp = tok[4];
+		ml = strlen(mp);
+		if (!((ml == 1 && mp[0] == '/') ||
+		      (!strncmp(real, mp, ml) &&
+		       (real[ml] == 0 || real[ml] == '/'))))
+			continue;
+		if ((int)ml < best)
+			continue;
+		for (i = 6; i + 1 < n; i++)
+			if (!strcmp(tok[i], "-")) {
+				if (i + 3 < n)
+					sopt = tok[i + 3];
+				break;
+			}
+		best = (int)ml;
+		best_ro = share_opt(tok[5], "ro") || share_opt(sopt, "ro");
 	}
+	free(line);
 	fclose(f);
-	return ro;
+	return best >= 0 ? best_ro : 0;
 }
 
 /* Why games may not save on X7DATA, or NULL. The exFAT driver turns the

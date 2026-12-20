@@ -782,8 +782,8 @@ The `say_hello` screen above is centred, so it needs nothing.
 
 Every name the library defines starts with `x7ui_`, so it never clashes with yours.
 It is not thread-safe: call it from one thread. `X7UI_API_VERSION` says which API
-the header describes (2 added `x7ui_rtl()`; `#if X7UI_API_VERSION >= 2` keeps an
-app building against an older SDK).
+the header describes (2 added `x7ui_rtl()`, 3 added `x7ui_dialog_drawn()`;
+`#if X7UI_API_VERSION >= 2` keeps an app building against an older SDK).
 
 **What linking costs.** An app that calls one `x7ui_msgbox` is about 840 KiB bigger,
 stripped, almost all of it the font glyphs. One copy per app: `libx7ui.a` is linked
