@@ -315,6 +315,7 @@ Games view	Вид ігор
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Ігри, збереження, збережені стани, знімки екрана та власні налаштування емуляторів не змінюються.
 GB	ГБ
 Genre	Жанр
+Getting the game ready. Its first start takes about %d seconds.	Підготовка гри. Перший запуск триватиме близько %d секунди. | Підготовка гри. Перший запуск триватиме близько %d секунд. | Підготовка гри. Перший запуск триватиме близько %d секунд.
 Given back when a game needs it	Звільняється, коли він потрібен грі
 Gold	Золотий
 Graph	Графік

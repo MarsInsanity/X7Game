@@ -307,6 +307,7 @@ Games View	Vue des jeux
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Les jeux, sauvegardes, états sauvegardés, captures d'écran et les réglages propres aux émulateurs ne sont pas touchés.
 GB	Go
 Genre	Genre
+Getting the game ready. Its first start takes about %d seconds.	Préparation du jeu. Le premier lancement prend environ %d seconde. | Préparation du jeu. Le premier lancement prend environ %d secondes.
 Given back when a game needs it	Libéré quand un jeu en a besoin
 Gold	Or
 Graph	Graphique

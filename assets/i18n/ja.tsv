@@ -307,6 +307,7 @@ Games View	ゲームの表示
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	ゲーム、セーブ、ステートセーブ、スクリーンショット、エミュレーター自体の設定は変更されません。
 GB	GB
 Genre	ジャンル
+Getting the game ready. Its first start takes about %d seconds.	ゲームを準備中です。初回の起動には約%d秒かかります。
 Given back when a game needs it	ゲームが必要とするときに解放されます
 Gold	ゴールド
 Graph	グラフ

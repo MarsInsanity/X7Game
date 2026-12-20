@@ -24,3 +24,4 @@ PIN, %d digits	PIN, 1 digit | PIN, %d digits
 %d days ago	1 day ago | %d days ago
 %d minutes ago	1 minute ago | %d minutes ago
 %d hours ago	1 hour ago | %d hours ago
+Getting the game ready. Its first start takes about %d seconds.	Getting the game ready. Its first start takes about 1 second. | Getting the game ready. Its first start takes about %d seconds.

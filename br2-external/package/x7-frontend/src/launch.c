@@ -600,6 +600,9 @@ static int from_switcher;
 /* the direct launch is due: main's loop runs it before any frame */
 static int direct_launch;
 
+static int rom_cache_game(const struct gsystem *s, int sys, int game,
+			  const struct ggame *list);
+
 /* a refusal of the boot resume says why (it falls back to Home): the other
  * launches have the page they came from to say it on */
 static void direct_failed(int mode, const char *msg)
@@ -688,6 +691,7 @@ static int start_game_at(int sys, int game, int mode)
 		gscroll = gscroll_target = (float)game;
 	write_state_file();
 	read_ram_state();
+	rom_cache_pending = rom_cache_game(s, sys, game, list);
 	launch_msg[0] = 0;
 	position_pending = position && have_entry;
 	return_home = mode == START_DIRECT;
@@ -1845,6 +1849,7 @@ void start_app(const char *exec, const char *id)
 	snprintf(app_exec, sizeof(app_exec), "%s", exec);
 	snprintf(app_name, sizeof(app_name), "%s", id);
 	read_ram_state();
+	rom_cache_pending = 0;
 	launch_msg[0] = 0;
 	app_launch = 1;
 	/* no stage for an app: the first frame is the black one */
@@ -2090,6 +2095,133 @@ static void port_msg(char *msg, size_t n, pid_t pid, int status,
 	free(pi);
 }
 
+/* The emulator a game of system <s> (games_get(sys)) is started with: the
+ * game's own choice, else for an arcade system the core that runs the set,
+ * else the system's default, else the first installed one. A name that is
+ * not installed any more ends the search there: the first installed one is
+ * used, the steps between are not tried again. The system default is
+ * looked up even when the entry cannot be read: the game's own choice then
+ * simply does not exist. *have_entry and entry: the game's key (n bytes).
+ * NULL: the system has no emulator. */
+static const char *launch_emu_of(const struct gsystem *s, int sys, int game,
+				 const struct ggame *list, char *entry,
+				 size_t n, int *have_entry)
+{
+	const char *emu = NULL, *saved;
+	int i;
+
+	*have_entry = 0;
+	if (!s || !s->nemu)
+		return NULL;
+	*have_entry = !games_entry(sys, game, entry, n);
+	saved = *have_entry ? games_setting_own(sys, game, "emulator") : NULL;
+	/* an arcade system: the core that runs the set, before the
+	 * system's default (the game's own choice still wins) */
+	if (!saved && s->nemu > 1) {
+		const char *cores[G_MAX_EMU];
+		struct arcade_info a;
+		char set[32];
+		int k;
+
+		for (k = 0; k < s->nemu; k++)
+			cores[k] = s->emu[k];
+		if (!arcadedb_set_of(list[game].file, set, sizeof(set)) &&
+		    !arcadedb_find_any(cores, s->nemu, set, &a))
+			saved = a.core;
+	}
+	if (!saved)
+		saved = settings_get(s->folder, "*", "emulator");
+	if (saved)
+		for (i = 0; i < s->nemu; i++)
+			if (!strcmp(saved, s->emu[i]))
+				emu = s->emu[i];
+	return emu ? emu : s->emu[0];
+}
+
+/* Is the Neo Geo core's cache file of set <set> for the game file <file>
+ * there already, and complete? The core keeps it in the save folder
+ * RetroArch gives it, which x7-launch sets up: saves/<system>/ for a game
+ * at the top of its system's folder, saves/.folders/<system>/<sub-folders>/
+ * for one below, both under saves-<profile>/ instead for a save profile
+ * (child mode). Its header (neo_romcache.cpp NeoCacheHeader) starts with
+ * the magic, the version and "complete", which is 1 once the build is
+ * done: a build cut short (power off) leaves 0 and is built again. 0 when
+ * it cannot tell (a file outside /share/roms). */
+static int rom_cache_built(const char *file, const char *set)
+{
+	static const char magic[] = "FBA2012 NEOCACHE";
+	char roms[600], logical[900], path[1100];
+	const char *rel, *slash, *last, *profile = sec_save_profile();
+	unsigned char h[24];
+	size_t n;
+	ssize_t got;
+	int w, fd;
+
+	path_of(roms, sizeof(roms), "/share/roms/");
+	n = strlen(roms);
+	if (strncmp(file, roms, n))
+		return 0;
+	rel = file + n;			/* <system>/[<folders>/]<file> */
+	slash = strchr(rel, '/');
+	last = strrchr(rel, '/');
+	if (!slash || slash == rel)
+		return 0;
+	if (last == slash)		/* at the top of its system's folder */
+		w = snprintf(logical, sizeof(logical), "/share/saves%s%s/%.*s",
+			     *profile ? "-" : "", profile,
+			     (int)(slash - rel), rel);
+	else
+		w = snprintf(logical, sizeof(logical),
+			     "/share/saves%s%s/.folders/%.*s", *profile ? "-" : "",
+			     profile, (int)(last - rel), rel);
+	if (w < 0 || (size_t)w >= sizeof(logical) - 64)
+		return 0;
+	snprintf(logical + w, sizeof(logical) - (size_t)w,
+		 "/fbalpha2012_neogeo_cache/%s.cache", set);
+	path_of(path, sizeof(path), logical);
+	fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	if (fd < 0)
+		return 0;
+	got = read(fd, h, sizeof(h));
+	close(fd);
+	return got == (ssize_t)sizeof(h) && !memcmp(h, magic, 16) &&
+	       h[20] == 1 && !h[21] && !h[22] && !h[23];	/* LE 1 */
+}
+
+/* Does the game start with the Neo Geo core, and is it one of the sets
+ * that core keeps in a ROM cache file (arcade_db.h's ARCADE_ROM_CACHE:
+ * about 60 MB of graphics and sound and up), with no cache file yet? Its
+ * first start builds the file on the black frame, for 15 s to over a
+ * minute: the frame says about how long. The estimate in seconds, or 0. */
+static int rom_cache_game(const struct gsystem *s, int sys, int game,
+			  const struct ggame *list)
+{
+	char entry[G_ENTRY_MAX], set[32];
+	struct arcade_info a;
+	const char *emu;
+	int have_entry;
+
+	if (!s || ports_is(s->folder))
+		return 0;
+	emu = launch_emu_of(s, sys, game, list, entry, sizeof(entry),
+			    &have_entry);
+	if (!emu || strcmp(emu, "fbalpha2012_neogeo") ||
+	    arcadedb_set_of(list[game].file, set, sizeof(set)) ||
+	    arcadedb_find(emu, set, &a) || !a.rom_cache)
+		return 0;
+	if (rom_cache_built(list[game].file, a.set)) {
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: rom cache of %s: built\n", a.set);
+#endif
+		return 0;
+	}
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: rom cache of %s: about %d s\n", a.set,
+		a.rom_cache_secs);
+#endif
+	return a.rom_cache_secs;
+}
+
 /* the game runs now (the black frame is up): free the memory the
  * emulators need, hand over the screen, wait for the game, and come
  * back */
@@ -2100,7 +2232,7 @@ void run_game(void)
 	 * (G_ENTRY_MAX): a long name must not cut the lookup short */
 	char emu_name[32], game_path[600], msg[160], entry[G_ENTRY_MAX];
 	char folder[32];	/* gsystem.folder's size */
-	const char *emu, *saved, *arg1;
+	const char *emu, *arg1;
 	pid_t pid;
 	int status = 0, have_entry = 0, port = 0, native = 0;
 	int position = position_pending;
@@ -2133,40 +2265,8 @@ void run_game(void)
 	 * again. The system default is looked up even when the entry
 	 * cannot be read: the game's own choice then simply does not
 	 * exist */
-	emu = NULL;
-	if (s && s->nemu) {
-		int i;
-
-		have_entry = !games_entry(cur_sys, sel_game, entry,
-					  sizeof(entry));
-
-		saved = have_entry ?
-			games_setting_own(cur_sys, sel_game, "emulator") :
-			NULL;
-		/* an arcade system: the core that runs the set, before the
-		 * system's default (the game's own choice still wins) */
-		if (!saved && s->nemu > 1) {
-			const char *cores[G_MAX_EMU];
-			struct arcade_info a;
-			char set[32];
-			int k;
-
-			for (k = 0; k < s->nemu; k++)
-				cores[k] = s->emu[k];
-			if (!arcadedb_set_of(cur_games[sel_game].file, set, sizeof(set)) &&
-			    !arcadedb_find_any(cores, s->nemu, set, &a))
-				saved = a.core;
-		}
-		if (!saved)
-			saved = settings_get(s->folder, "*",
-					    "emulator");
-		if (saved)
-			for (i = 0; i < s->nemu; i++)
-				if (!strcmp(saved, s->emu[i]))
-					emu = s->emu[i];
-		if (!emu)
-			emu = s->emu[0];
-	}
+	emu = launch_emu_of(s, cur_sys, sel_game, cur_games, entry,
+			    sizeof(entry), &have_entry);
 	if (!emu) {
 		/* cannot happen: a shown system always has an emulator */
 		state = ST_GAME;

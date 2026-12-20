@@ -315,6 +315,7 @@ Games view	Prikaz igara
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	Igre, sačuvane igre, stanja igre, snimci ekrana i postavke samih emulatora se ne diraju.
 GB	GB
 Genre	Žanr
+Getting the game ready. Its first start takes about %d seconds.	Igra se priprema. Prvo pokretanje traje oko %d sekunde. | Igra se priprema. Prvo pokretanje traje oko %d sekunde. | Igra se priprema. Prvo pokretanje traje oko %d sekundi.
 Given back when a game needs it	Vraća se kada igri zatreba
 Gold	Zlatna
 Graph	Grafikon

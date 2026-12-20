@@ -142,11 +142,12 @@ Slug 3 to 5, Garou, SNK vs. Capcom) don't fit in the console's memory as
 they are. The first time you start one, the emulator unpacks its graphics
 and sound into a file in the game's save folder (for a game in
 `roms/neogeo/`: `X7DATA/saves/neogeo/fbalpha2012_neogeo_cache/`), about
-85 MB, so keep room on the card. The screen stays black for 30 to 50
-seconds while it does; later starts take a few seconds. For the first half
-minute after switching on, such a game can run a little slow while the file
-is read from the card. Deleting the file is safe: the next start makes it
-again.
+85 MB, so keep room on the card. That takes from 20 seconds to over a
+minute, depending on the game and the card, and the screen says about how
+long ("Getting the game ready"); later starts take a few seconds. For the
+first half minute after switching on, such a game can run a little slow
+while the file is read from the card. Deleting the file is safe: the next
+start makes it again.
 
 **MSX** (`msx1`, `msx2`): the first MSX game you start copies blueMSX's
 `Machines` and `Databases` folders into `X7DATA/bios/`. They hold C-BIOS, a

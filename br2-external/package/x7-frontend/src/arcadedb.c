@@ -55,6 +55,8 @@ static void fill(const struct arcade_db_row *r, struct arcade_info *out)
 	out->players = r->players;
 	out->is_bios = !!(r->flags & ARCADE_BIOS);
 	out->is_clone = !!(r->flags & ARCADE_CLONE);
+	out->rom_cache = !!(r->flags & ARCADE_ROM_CACHE);
+	out->rom_cache_secs = out->rom_cache ? ARCADE_CACHE_SECS(r->flags) : 0;
 }
 
 int arcadedb_find(const char *core, const char *set, struct arcade_info *out)

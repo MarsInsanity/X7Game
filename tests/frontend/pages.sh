@@ -199,6 +199,11 @@ fi
 if [ -f "$PGDIR/feat_launch.sh" ]; then
 	. "$PGDIR/feat_launch.sh"
 fi
+# the launch frame's line for a Neo Geo game with a ROM cache (launch.c
+# rom_cache_game()); also runs alone
+if [ -f "$PGDIR/romcache.sh" ]; then
+	. "$PGDIR/romcache.sh"
+fi
 # feature 5: the Game Switcher's UI (switcher.c, positions.c, FN on Home),
 # also runs alone
 if [ -f "$PGDIR/switcher.sh" ]; then
