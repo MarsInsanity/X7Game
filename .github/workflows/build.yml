@@ -28,13 +28,21 @@ jobs:
   # runners): an image, and above all a release, is only ever built from
   # a commit whose tests pass - a tag may name a commit that never ran
   # them, or one whose run failed
+  #
+  # Only for a release (a pushed tag, or "release" ticked): a dev build
+  # skips them to save CI minutes, its commit's suites having run in WSL
+  # (tests/run.sh) before the push
   tests:
+    if: github.ref_type == 'tag' || inputs.release
     uses: ./.github/workflows/tests.yml
     permissions:
       contents: read
 
   build:
     needs: tests
+    # a skipped tests job (a dev build) lets the build go on; a failed or
+    # cancelled one stops it
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     env:
