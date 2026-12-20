@@ -124,9 +124,9 @@ ux_run ux_charge2 "$UXPLUG,A,w600,q"
 # the cable out closes it (A on Home then opens the system, not a choice) and
 # runs "unplugged" once; in again opens it again
 ux_fresh
-ux_run ux_unplugask "$UXPLUG,Wudc=not attached,w1800,A,w1800,q"
+ux_run ux_unplugask "$UXPLUG,Wudc=not attached,w3600,A,w1800,q"
 ux_fresh
-ux_run ux_replug "$UXPLUG,B,w300,Wudc=not attached,w1800,Wudc=configured,w1800,U,w300,B,w300,q"
+ux_run ux_replug "$UXPLUG,B,w300,Wudc=not attached,w3600,Wudc=configured,w1800,U,w300,B,w300,q"
 # not on Home: another tab, the Game page; not in child mode
 ux_fresh
 ux_run ux_settings "R1,w1000,R1,w1000,Wudc=configured,w1800,sUX-settings,L1,w1000,L1,w1500,q"
@@ -175,6 +175,10 @@ ux_run ux_unplug_replug "$UXSTART,Wudc=not attached,w4500,Wudc=default,w300,Wudc
 # Charge only, the cable pulled for long and put in again: asks again
 ux_fresh
 ux_run ux_charge_replug "$UXPLUG,A,w600,Wudc=not attached,w4000,Wudc=default,w300,Wudc=configured,w1800,B,w300,q"
+# Charge only, then the gadget's own re-plug (unbound for 1.5 s: the port
+# reads "not attached"): no "unplugged", the choice holds and nothing asks
+ux_fresh
+ux_run ux_charge_flap "$UXPLUG,A,w600,Wudc=not attached,w1500,Wudc=default,w300,Wudc=configured,w2000,q"
 ux_fresh
 ux_rc start 2
 ux_run ux_fail2 "$UXSTART,sUX-fail-use,q"
@@ -392,6 +396,10 @@ ck("Charge only, the cable out for 4 s and in again: asks again, unplugged "
    "ran once (%s)" % cmds("ux_charge_replug"),
    len(opens("ux_charge_replug")) == 2 and
    cmds("ux_charge_replug") == ["charge", "unplugged"])
+ck("Charge only, a 1.5 s \"not attached\" flap of the gadget's own re-plug: "
+   "unplugged does not run, no second dialog (%s, %d asks)" %
+   (cmds("ux_charge_flap"), len(ask("ux_charge_flap"))),
+   cmds("ux_charge_flap") == ["charge"] and len(ask("ux_charge_flap")) == 1)
 ck("start 2: X7DATA is in use, it says so (%s)" % toasts("ux_fail2")[-1:],
    any("X7DATA is in use: Transfer files could not start" in t
        for t in toasts("ux_fail2")) and "title=[Transfer files]" not in
