@@ -720,6 +720,7 @@ build_port() {	# build_port <out> <share> [extra gcc flags]
 		-DSB_RETROARCH="\"$T/fake-retroarch\"" -DSB_USRSHARE="\"$T/usrshare\"" \
 		-DSB_TFDRIVER="\"$T/x7-tfdriver.so\"" -DSB_MNT="\"$T/mnt\"" \
 		-DSB_CUBEVOL="\"$T/cubevol-stub\"" -DSB_VIDEOPLAYER="\"$T/video_player\"" \
+		-DSB_WC_PARAM="\"$T/mmap_wc\"" \
 		-o "$1" "$SRC"
 }
 # the ports' driver: a shared object of this machine (it is preloaded)
@@ -1043,6 +1044,10 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$0" "$@" > "$HOME/cubevol-args"\nshift\nexec
 printf '#!/bin/sh\nexit 0\n' > "$T/video_player"
 chmod 755 "$T/cubevol-stub" "$T/video_player"
 cp "$HERE/scriptprobe.sh" "$S/roms/ports/Probe.sh"
+# the kernel's screen write-combining switch, as the console's sysfs
+# shows it when it is on (x7-sandbox --port script turns it off while the
+# script's box runs and puts this back afterwards)
+printf 'Y\n' > "$T/mmap_wc"
 sconf() {	# sconf <run> <words at the card's top> <the card's top in the box> <save folder>
 	local roms
 	roms=$(ls -A "$S/roms" | LC_ALL=C sort | tr '\n' ' ')
@@ -1068,6 +1073,9 @@ pbox --port script -- "$SID" Probe.sh
 umount "$S/roms/ports/other/tmpm"
 rmdir "$S/roms/ports/other/tmpm"
 results "a launcher script in the box"
+[ "$(cat "$T/mmap_wc" 2>/dev/null)" = Y ] &&
+	ok "launcher script: the screen's write-combining was put back after the box" ||
+	{ cat "$T/mmap_wc" 2>/dev/null; bad "launcher script: mmap_wc not put back"; }
 if [ -n "$PAD_VIRT" ]; then
 	grep -qx "R input $PAD_VIRT " "$T/out" &&
 		ok "launcher script: the virtual pad only, as for a native port" ||
@@ -1108,6 +1116,16 @@ printf '#!/bin/sh\nexit 0\n' > "$S/roms/ports/Triv.sh"
 TS=$S/saves/ports/triv.sh/sdcard
 pbox --port script -- triv.sh Triv.sh
 [ "$brc" = 0 ] && ok "a trivial script starts (rc 0)" || { cat "$T/out"; bad "a trivial script (rc $brc)"; }
+[ "$(cat "$T/mmap_wc" 2>/dev/null)" = Y ] &&
+	ok "launcher script: the screen's write-combining is put back after a trivial script too" ||
+	bad "launcher script: mmap_wc after a trivial script"
+# a kernel without the mmap_wc switch (no file): the script still starts
+rm -f "$T/mmap_wc"
+pbox --port script -- triv.sh Triv.sh
+[ "$brc" = 0 ] && [ ! -e "$T/mmap_wc" ] &&
+	ok "launcher script: no mmap_wc switch (an older kernel): it still starts" ||
+	{ cat "$T/out"; bad "launcher script without mmap_wc (rc $brc)"; }
+printf 'Y\n' > "$T/mmap_wc"
 rmdir "$TS/roms"
 : > "$TS/roms"
 pbox --port script -- triv.sh Triv.sh

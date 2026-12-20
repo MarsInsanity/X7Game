@@ -574,6 +574,14 @@ port's own:
   not see `saves`, `bios`, `system` or `/boot`.
 * `/mnt/sdcard/cubegm/driver_sf3500.so`: `x7-tfdriver.so`, and
   `/mnt/sdcard/cubegm/video_player`: X7 Game's stand-in (5), both read-only.
+* **The screen mapped uncached**, as TreeFrogUI's framebuffer is: while the
+  script's box runs, `x7-sandbox` turns the kernel's `mmap_wc` switch
+  (`/sys/module/hc16xx_gma_fb/parameters/mmap_wc`) off and puts its previous
+  value back when the box ends. A TreeFrogUI launcher program may map
+  `/dev/fb0` itself and copy rows into it with `memcpy` (PICO-8's
+  `pico8_emu` does); on this console `memcpy` into the write-combined
+  mapping corrupts words (docs/HARDWARE.md "Display"), and leaving the
+  mapping uncached is what the programs were written for.
 * The mount points are made by root in that folder, which the port could
   have filled: each opened one name at a time with `O_NOFOLLOW` (nothing is
   made where a link points), a wrong kind removed when it is an empty file
@@ -655,9 +663,13 @@ running (`pidof` sees the wrapper in the box's own PID namespace), copies
 `/dev/fb0` itself (in the box); `cubegm/video_player` is a regular file of
 a few hundred bytes (between 1 and 1048576), copied to `/tmp/p8_snd` with its
 strings replaced, which still starts `/bin/sh` and runs `aplay` with the
-`.wav`; carts are `/mnt/sdcard/roms/pico8/*.p8` (X7 Game's PICO-8 folder),
-saves are `/mnt/sdcard/picoarch/Pico_emu`. **To check on the console:** the
-picture, buttons, SELECT/START menu, sound through aplay (two at once), the
+`.wav`; carts are `/mnt/sdcard/roms/pico8/*.p8` (X7 Game's PICO-8 folder;
+the port's scan reads only top-level `.p8` files, not sub-folders or
+`.p8.png` pictures, which are Picante8's), saves are
+`/mnt/sdcard/picoarch/Pico_emu`. It writes each frame with `memcpy` into
+the mapped screen, hence the uncached mapping above. **To check on the
+console:** the picture, buttons, SELECT/START menu, sound through aplay
+(two at once),
 write of the framebuffer by the port from inside the box, the 4 MiB of `/tmp`
 with a bigger program and its sounds, and FN's Exit Game ending `cubevol`
 and the port.
@@ -683,9 +695,10 @@ the ones without SDL alike) use TreeFrogUI's device driver interface:
   `blockdude`, `defensemania` and `formido` only open the default path.
 - **Buttons:** SysV shared memory, `ftok("/tmp/joy_key", 'a')`, 4 bytes,
   attached by the port (`shmget(key, 4, 0666)`, no `IPC_CREAT`), one bit a
-  button: SELECT 0, START 1, UP 2, DOWN 3, RIGHT 5, LEFT 7, L2 8, R2 9, L1 10,
-  R1 11, X 12, A 13, B 14, Y 15 (`/mnt/sdcard/frogui/keymap.txt` may move
-  them; absent on X7 Game, so these). SDL key codes are not used.
+  button: SELECT 0, START 3, UP 4, DOWN 6, RIGHT 5, LEFT 7, L2 8, R2 9,
+  L1 10, R1 11, X 12, A 13, B 14, Y 15 (TreeFrogUI's cubevol layout, bits 1
+  and 2 unused; `/mnt/sdcard/frogui/keymap.txt` may move them; absent on X7
+  Game, so these). SDL key codes are not used.
 - **SDL** only gives timers, software surfaces, SDL_ttf and SDL_image: the
   ports run it with `SDL_VIDEODRIVER=dummy` (some `fbcon`, only so that
   `SDL_SetVideoMode` succeeds), `SDL_AUDIODRIVER=dummy`, `SDL_NOMOUSE=1`.

@@ -180,6 +180,12 @@
 #ifndef SB_TFDRIVER
 #define SB_TFDRIVER	"/usr/lib/x7-tfdriver.so"
 #endif
+/* the screen's write-combining switch (kernel patch 0018): a launcher
+ * script's box runs with it off, as TreeFrogUI's framebuffer is (the test
+ * build uses a file of its own) */
+#ifndef SB_WC_PARAM
+#define SB_WC_PARAM	"/sys/module/hc16xx_gma_fb/parameters/mmap_wc"
+#endif
 /* where three ports open it whatever TF_DRIVER says: a bind under a cover
  * of SB_MNT */
 #ifndef SB_MNT
@@ -1512,6 +1518,54 @@ static void keep_osd(void)
 		if (v && strlen(v) == 6 && strspn(v, "0123456789abcdefABCDEF") == 6)
 			snprintf(env_osd[i], sizeof(env_osd[i]), "%s=%s", names[i], v);
 	}
+}
+
+/*
+ * TreeFrogUI's framebuffer mapping is ordinary uncached memory. A launcher
+ * script's program may map /dev/fb0 itself and copy its rows in with
+ * memcpy (PICO-8's pico8_emu does); on this console memcpy into the
+ * write-combined mapping corrupts words (docs/HARDWARE.md "Display").
+ * While a launcher script's box runs, the screen is therefore mapped
+ * uncached (mmap_wc off), and the switch's previous value is put back
+ * when the box ends. A kernel without the switch (or a test build with no
+ * file) leaves nothing to do.
+ */
+static int wc_fd = -1, wc_off;
+static char wc_orig;
+
+static void wc_open(void)
+{
+	if (req.port != PORT_SCRIPT)
+		return;
+	wc_fd = open(SB_WC_PARAM, O_RDWR | O_CLOEXEC);
+	if (wc_fd >= 0 && read(wc_fd, &wc_orig, 1) != 1) {
+		close(wc_fd);
+		wc_fd = -1;
+	}
+}
+
+static void wc_uncached(void)
+{
+	if (wc_fd >= 0 && pwrite(wc_fd, "0", 1, 0) == 1) {
+		wc_off = 1;
+		fprintf(stderr, "x7-sandbox: %s: the screen maps uncached "
+			"(TreeFrogUI's framebuffer) while the launcher script runs\n",
+			app_id);
+	}
+}
+
+static void wc_restore(void)
+{
+	if (wc_fd < 0)
+		return;
+	if (wc_off) {
+		ssize_t r = pwrite(wc_fd, &wc_orig, 1, 0);
+
+		(void)r;
+	}
+	close(wc_fd);
+	wc_fd = -1;
+	wc_off = 0;
 }
 
 static char env_pid[64], env_pdir[PATH_MAX + 16], env_sdir[PATH_MAX + 16],
@@ -2962,12 +3016,18 @@ stand_by(pid_t pid, const sigset_t *fwd, const sigset_t *old, int status_fd,
 		sigaction(SIGCONT, &sa, NULL);
 	sigprocmask(SIG_SETMASK, old, NULL);
 	sigprocmask(SIG_UNBLOCK, fwd, NULL);
-	while (waitpid(pid, &st, 0) < 0)
-		if (errno != EINTR)
-			fail("wait for the box");
+	while (waitpid(pid, &st, 0) < 0) {
+		if (errno == EINTR)
+			continue;
+		wc_restore();
+		fail("wait for the box");
+	}
 	if (status_fd >= 0 &&
-	    read(status_fd, &app_st, sizeof(app_st)) == sizeof(app_st))
+	    read(status_fd, &app_st, sizeof(app_st)) == sizeof(app_st)) {
+		wc_restore();
 		mirror(app_st);
+	}
+	wc_restore();
 	mirror(st);
 }
 
@@ -3108,6 +3168,7 @@ int main(int argc, char **argv)
 		fail("build the box without root");
 	}
 	own_session(&fwd, &old);
+	wc_open();
 
 	if (req.root) {
 		share = open_app(&appfd, &datafd);
@@ -3244,9 +3305,12 @@ int main(int argc, char **argv)
 	if (pipe2(sp, O_CLOEXEC) || pipe2(lp, O_CLOEXEC))
 		fail("make the status pipes");
 	/* step 6: process 1 of the new PID namespace mounts its /proc */
+	wc_uncached();
 	pid = fork();
-	if (pid < 0)
+	if (pid < 0) {
+		wc_restore();
 		fail("start the box");
+	}
 	if (!pid) {
 		close(sp[0]);
 		close(lp[1]);
