@@ -59,12 +59,20 @@ ts3	Test System Three	bios/unchecked.bin	optional	-	-	No checksum published	unit
 ts4	Test System Four	bios/oneopt.bin	optional	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
 ts5	Test System Five	bios/twoopt1.bin	optional	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
 ts5	Test System Five	bios/twoopt2.bin	optional	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts6	Test System Six	bios/grp1.bin	optional	six-grp	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts6	Test System Six	bios/grp2.bin	optional	six-grp	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts7	Test System Seven	bios/rgus.bin	required	region:USA	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts7	Test System Seven	bios/rgus2.bin	required	region:USA	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts7	Test System Seven	bios/rgeu.bin	required	region:Europe	900150983cd24fb0d6963f7d28e17f72	Test dump (Europe)	unit	-
+ts8	Test System Eight	bios/provided.bin	provided	-	-	Copied by X7 Game	unit	Provided by X7 Game
 EOF
 	# exFAT/FAT names are case-insensitive: the file on the card is upper
 	printf 'abc' >"$PGROOT/share/bios/SCPH1001.BIN"
 	printf 'abc' >"$PGROOT/share/bios/syscard2.pce"
 	printf 'bad' >"$PGROOT/share/bios/other.bin"
 	printf 'plain' >"$PGROOT/share/bios/unchecked.bin"
+	printf 'abc' >"$PGROOT/share/bios/grp1.bin"
+	printf 'abc' >"$PGROOT/share/bios/rgus.bin"
 }
 bios_run() {
 	local tag=$1 toks=$2
@@ -76,7 +84,7 @@ bios_run() {
 # Apps, Security, System, About, BIOS Checklist -> ten Downs from the top.
 BIOSOPEN='w300,L1,w700,D,D,D,D,D,D,D,D,D,D,A,w1200'
 bios_fresh
-bios_run bios_light "$BIOSOPEN,sBIOS-light,w2500,sBIOS-light-done,A,w900,sBIOS-light-one,B,w900,D,A,w900,sBIOS-light-two,B,w900,D,A,w900,sBIOS-light-three,q"
+bios_run bios_light "$BIOSOPEN,sBIOS-light,w2500,sBIOS-light-done,A,w900,sBIOS-light-one,B,w900,D,A,w900,sBIOS-light-two,B,w900,D,A,w900,sBIOS-light-three,B,w900,D,D,D,A,w900,sBIOS-light-six,B,w900,D,A,w900,sBIOS-light-seven,B,w900,D,A,w900,sBIOS-light-eight,q"
 bios_fresh
 printf 'theme=dark\n' >>"$PGROOT/share/system/x7-settings.cfg"
 bios_run bios_dark "$BIOSOPEN,sBIOS-dark,w2500,sBIOS-dark-done,A,w900,sBIOS-dark-one,B,w900,q"

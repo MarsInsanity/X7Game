@@ -709,22 +709,44 @@ int bios_system_status(const struct bios *b, int s)
 	return status;
 }
 
-/* Only called when the system's summary is GOOD, so a missing file here is
- * one the system works without: an optional file, a region not needed
- * because another one is complete, or a "one of" alternative. Provided
- * files are copied by X7 Game and never count as missing. */
+/* Missing optional BIOS files a working system can do without. Only the
+ * roles shown as Optional on the detail page count (optional and
+ * option-only); required and X7-provided rows never do. Region files are
+ * left to bios_system_uncovered()'s "Not covered:" note, and a missing
+ * "one of" alternative does not count when another file covers the group. */
 int bios_system_optional_missing(const struct bios *b, int s)
 {
 	const struct bios_system *y;
-	int i, n = 0;
+	int i, j, end, n = 0;
 
 	if (s < 0 || s >= b->nsys)
 		return 0;
 	y = &b->sys[s];
-	for (i = y->first; i < y->first + y->nfiles && i < b->nfiles; i++)
-		if (b->files[i].state == BIOS_MISSING &&
-		    b->files[i].roletype != BIOS_ROLE_PROVIDED)
-			n++;
+	end = y->first + y->nfiles;
+	if (end > b->nfiles)
+		end = b->nfiles;
+	for (i = y->first; i < end; i++) {
+		const struct bios_file *f = &b->files[i];
+
+		if (f->state != BIOS_MISSING ||
+		    (f->roletype != BIOS_ROLE_OPTIONAL &&
+		     f->roletype != BIOS_ROLE_OPTION_ONLY))
+			continue;
+		if (bios_group_is_region(f->group, NULL, 0))
+			continue;
+		if (f->group[0]) {
+			for (j = y->first; j < end; j++) {
+				const struct bios_file *g = &b->files[j];
+
+				if (g != f && !strcmp(g->group, f->group) &&
+				    file_good(g))
+					break;
+			}
+			if (j < end)
+				continue;
+		}
+		n++;
+	}
 	return n;
 }
 
