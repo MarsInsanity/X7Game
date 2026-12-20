@@ -742,8 +742,7 @@ exit codes above: `X7UI_OK`, `X7UI_CANCEL`, `X7UI_DENIED`, `X7UI_ERROR`, `X7UI_S
   `x7ui_toast`, `x7ui_text_view`, `x7ui_image`, `x7ui_wait`. `x7ui_progress` draws
   one frame; call `x7ui_progress_cancelled()` between frames to see whether B was
   pressed.
-* **Buttons:** `x7ui_key(timeout_ms)` returns `X7UI_UP` ... `X7UI_SELECT` or -1.
-  `x7ui_key_name()` and `x7ui_key_of()` convert to and from names.
+* **Buttons:** `x7ui_key(timeout_ms)` returns `X7UI_UP` ... `X7UI_SELECT` or -1\n  (after the timeout, or within 100 ms of `x7ui_stop()`: a waiting app still gets to\n  save and leave when Exit App sends SIGTERM). While it waits it keeps the volume pill\n  up to date, presenting the canvas again with the pill over it when the pill changes.\n  An app with a wait loop of its own calls `x7ui_pill_tick()` for the same.\n  `x7ui_key_name()` and `x7ui_key_of()` convert to and from names.
 * **Drawing your own screen:**
   * `x7ui_canvas()` is the 640x480 RGB565 picture, row by row.
   * `x7ui_color(X7UI_C_BG ...)` gives the theme's colours.
@@ -817,8 +816,8 @@ statically.
 * **Controls:** **D-pad, A, B, X, Y, L1, R1, SELECT, START.** Nothing else reaches an
   app: not L2/R2, not FN (the console's menu), not volume, not power. x7ui's
   dialogs use only these buttons too.
-* **The volume pill** shows over x7ui dialogs only, not over a screen the app draws
-  itself.
+* **The volume pill** shows over x7ui dialogs and, while the app waits in `x7ui_key()`,
+  over the screen it presented with `x7ui_present()`.
 * **Leaving:** FN opens the console's menu with Continue and Exit App.
   Exit App sends SIGTERM: save, and exit within a few seconds. In a shell
   script, `trap 'save; exit 0' TERM`; x7ui dialogs end with 130 by themselves.

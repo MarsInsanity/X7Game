@@ -266,7 +266,9 @@ int x7ui_stopped(void)
 }
 
 /* idle: the caller would wait for a button for ever. A test script that
- * has run out then ends the dialog, as a signal would. */
+ * has run out then ends the dialog, as a signal would. With X7FE_BLOCK in
+ * the environment the test build waits instead (sleeping, as the device
+ * does), and only x7ui_stop() ends it: that is how a real signal is tested. */
 static int key_in(int timeout_ms, int idle)
 {
 	int k;
@@ -274,10 +276,14 @@ static int key_in(int timeout_ms, int idle)
 	if (stop_flag)
 		return -1;
 #ifdef X7_HEADLESS
-	(void)timeout_ms;
 	vm_now += 16;
 	k = input_poll(0);
 	if (k < 0 && script_done() && idle) {
+		if (getenv("X7FE_BLOCK")) {
+			if (timeout_ms > 0)
+				usleep((useconds_t)timeout_ms * 1000);
+			return -1;
+		}
 		fprintf(stderr, "x7ui: the script ended\n");
 		stop_flag = 1;
 	}
@@ -288,9 +294,38 @@ static int key_in(int timeout_ms, int idle)
 	return k;
 }
 
+/* how long x7ui_key() waits in one go: a signal that lands between the
+ * stop_flag test and the wait (or one that only interrupts the wait, which
+ * the pad's read starts again) is noticed within this */
+#define KEY_SLICE_MS	100
+
 int x7ui_key(int timeout_ms)
 {
-	return key_in(timeout_ms, timeout_ms < 0);
+	long long end = timeout_ms < 0 ? -1 : now_ms() + timeout_ms;
+
+	for (;;) {
+		int slice = KEY_SLICE_MS, w = INT_MAX, k;
+
+		if (stop_flag)
+			return -1;
+		/* the pill (volume, brightness) over the app's screen: shown
+		 * again when it changes, and its own wake-up taken */
+		if (ui.open && x7ui_pill_tick(&w))
+			x7ui_present();
+		if (w < slice)
+			slice = w;
+		if (end >= 0) {
+			long long left = end - now_ms();
+
+			if (left < slice)
+				slice = left < 0 ? 0 : (int)left;
+		}
+		k = key_in(slice, timeout_ms < 0);
+		if (k >= 0)
+			return k;
+		if (stop_flag || (end >= 0 && now_ms() >= end))
+			return -1;
+	}
 }
 
 /* the buttons' names, as printed on the console */
@@ -414,9 +449,15 @@ void x7ui_present(void)
 
 int x7ui_pill_tick(int *wait_ms)
 {
+	int none = INT_MAX;
+
+	if (!wait_ms)
+		wait_ms = &none;
 	/* no limit means: look at the pill's file at its own pace */
 	if (*wait_ms < 0)
 		*wait_ms = INT_MAX;
+	if (!ui.open)
+		return 0;
 	return overlay_menu_tick(wait_ms);
 }
 
