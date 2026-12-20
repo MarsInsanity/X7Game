@@ -510,6 +510,64 @@ static void test_pin_len_known(void)
 	CHECK(sec_pin_len_known());
 }
 
+/* sec_tries_saved(): a wrong try can be written, or it cannot (a damaged
+ * file: the guess is not written over it) */
+static void test_tries_saved(void)
+{
+	char *src, text[2048];
+	FILE *f;
+
+	fresh();
+	CHECK(sec_tries_saved());
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_tries_saved());
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_saved());
+	/* a NUL in the security file: read as damaged */
+	snprintf(text, sizeof(text), "%s", slurp(SEC_FILE));
+	src = text;
+	f = fopen(SEC_FILE, "ab");
+	CHECK(f != NULL);
+	if (f) {
+		fwrite("\0z\n", 1, 3, f);
+		fclose(f);
+	}
+	(void)src;
+	CHECK(sec_init() == -1);
+	CHECK(sec_pin_set());
+	CHECK(!sec_tries_saved());
+	/* a wrong try is only in memory ... */
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(!sec_tries_saved());
+	/* ... and the right PIN makes the writes go again */
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_tries_saved());
+
+	/* the playtime file damaged: the same */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	write_text(SEC_USAGE_FILE, "played_s=5\n");
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_saved());
+	f = fopen(SEC_USAGE_FILE, "ab");
+	CHECK(f != NULL);
+	if (f) {
+		fwrite("\0z\n", 1, 3, f);
+		fclose(f);
+	}
+	CHECK(sec_init() == -1);
+	CHECK(!sec_tries_saved());
+	/* /boot that did not mount */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	write_text(SEC_BOOT_STATE, "mount-failed\n");
+	CHECK(sec_init() == -1);
+	CHECK(!sec_tries_saved());
+	write_text(SEC_BOOT_STATE, "ok\n");
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_saved());
+}
+
 /* a pin_salt or pin_hash line that is there but does not decode is a
  * damaged file, not "no PIN": the console says so, keeps child mode off
  * (nothing can check a PIN against half a pair) and writes nothing over
@@ -2475,6 +2533,7 @@ int main(void)
 	test_boot_lock();
 	test_pin_damaged();
 	test_pin_len_known();
+	test_tries_saved();
 	test_pin_line_damaged();
 	test_pin_iters_capped();
 	test_attempts();

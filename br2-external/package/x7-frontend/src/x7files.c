@@ -418,6 +418,16 @@ static int unlock(void)
 			    NULL);
 		return 0;
 	}
+	/* a security or playtime file that is damaged, or a /boot that did
+	 * not mount: a wrong try cannot be written, so a start of this
+	 * program would give the five tries back each time. Not asked then
+	 * (closed, as without a PIN) */
+	if (!sec_tries_saved()) {
+		say(T("System files"),
+		    T("The security settings cannot be saved, so the PIN is "
+		      "not asked here."), NULL);
+		return 0;
+	}
 	if (sec_wait_s() > 0) {
 		wait_message();
 		return 0;

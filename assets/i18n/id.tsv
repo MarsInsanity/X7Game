@@ -898,3 +898,4 @@ View	Lihat
 Wrong PIN	PIN salah
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ini adalah sistem konsol yang sedang berjalan, bukan file tersimpan. Di sini tidak bisa diubah, disalin, atau diukur.
 These files start the console. If you change them, it might not start any more. Go on?	File ini menjalankan konsol. Jika kamu mengubahnya, konsol mungkin tidak bisa menyala lagi. Lanjutkan?
+The security settings cannot be saved, so the PIN is not asked here.	Pengaturan keamanan tidak dapat disimpan, jadi PIN tidak ditanyakan di sini.

@@ -1554,6 +1554,11 @@ int sec_pin_len_known(void)
 	return have_pin && pin_len_seen;
 }
 
+int sec_tries_saved(void)
+{
+	return writable;
+}
+
 int sec_child_on(void)
 {
 	return child;

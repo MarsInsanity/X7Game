@@ -193,6 +193,16 @@ world; pin 111111
 ui pin-six 'U,A,A,A,A,A,A,A,ST,sP'
 finish pin-six
 expect "a 6-digit PIN with its length known: opens" traced "unlocked"
+# tries that cannot be written (a damaged security or playtime file): the
+# PIN is not asked here - a start of the program would give the tries back
+for dmg in nultail badusage; do
+	world; pin 1111 $dmg
+	ui "pin-$dmg" 'U,A,A,A,A,A,ST,A'
+	finish "pin-$dmg"
+	expect "$dmg: said, the PIN is not asked" \
+		traced "msg System files | The security settings cannot be saved"
+	expect "... nothing opened" untraced "unlocked"
+done
 world; pin 1111
 ui pin-wrong 'U,A,R,A,A,A,A,ST,A'
 finish pin-wrong

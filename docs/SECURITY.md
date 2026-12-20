@@ -377,6 +377,12 @@ for every system the card has, so the file gets one line per system).
   the length unknown: the prompt then takes any 4 to 6 digits and checks
   them, so a 6-digit PIN is not locked out by a guess of 4. (The frontend's
   own wheels still use `sec_pin_len()`: with such a file they offer 4.)
+- A program that quits and starts again (the File Manager) would give the
+  five tries back each time if a wrong try could not be written. When the
+  security or playtime file is damaged or unreadable, or /boot did not mount,
+  `sec_tries_saved()` is 0 (until the PIN is entered in this run) and the File
+  Manager treats the console as locked: it says "The security settings cannot
+  be saved, so the PIN is not asked here." and does not offer the PIN prompt.
 - **No PIN set means no way out of /share.** `sec_pin_set()` is true for an
   unreadable security file too, so a damaged card does not open the system.
   A PIN line that does not decode counts as no PIN here: still refused.
