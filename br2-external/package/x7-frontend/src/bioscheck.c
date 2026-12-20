@@ -709,6 +709,25 @@ int bios_system_status(const struct bios *b, int s)
 	return status;
 }
 
+/* Only called when the system's summary is GOOD, so a missing file here is
+ * one the system works without: an optional file, a region not needed
+ * because another one is complete, or a "one of" alternative. Provided
+ * files are copied by X7 Game and never count as missing. */
+int bios_system_optional_missing(const struct bios *b, int s)
+{
+	const struct bios_system *y;
+	int i, n = 0;
+
+	if (s < 0 || s >= b->nsys)
+		return 0;
+	y = &b->sys[s];
+	for (i = y->first; i < y->first + y->nfiles && i < b->nfiles; i++)
+		if (b->files[i].state == BIOS_MISSING &&
+		    b->files[i].roletype != BIOS_ROLE_PROVIDED)
+			n++;
+	return n;
+}
+
 int bios_has_games(const struct bios *b, int s)
 {
 	const struct gsystem *g;

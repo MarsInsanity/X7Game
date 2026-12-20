@@ -156,8 +156,10 @@ free MSX BIOS that runs most cartridge games.
 ### The BIOS checklist
 
 **Settings → BIOS Checklist** tells you which BIOS files are on the card.
-The systems you have games for come first. **All good** means every file the
-system needs is there; **Something missing** means a required one is not;
+The systems you have games for come first. **All good** means nothing at all
+is missing; **Okay • 1 optional BIOS missing** (the count grows with the
+number of files) means the system works without the BIOS files it is
+missing; **Something missing** means a required one is not;
 **A wrong file** means a file of the right name is there but its contents
 are not a known-good dump. Press **A** on a system to see its files: each
 row gives the file's path under `X7DATA`, whether it is Required or
@@ -165,10 +167,11 @@ Optional, and its state — OK with the matched model or region, Wrong file
 or bad copy, Missing, Found (not checked), or Checking... while the card
 is read. Files in an "one of" group are alternatives: any one is enough.
 For Sega CD, the files are split by region: only discs of that region need
-that group, one region is enough for **All good**, and the row names any
-regions you have not covered. Files marked Optional with an "Used if the
-emulator's BIOS option..." note are loaded only when you change that core
-option; they never make a working setup say **Something missing**.
+that group, one region is enough for the system to work, and the row names
+any regions you have not covered and counts their missing BIOSes. Files
+marked Optional with an "Used if the emulator's BIOS option..." note are
+loaded only when you change that core option; they never make a working
+setup say **Something missing**.
 
 X7 Game checks files by MD5 against a list of known-good dumps that ships
 with the console. It hashes the file when the page opens, a little at a

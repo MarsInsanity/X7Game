@@ -805,6 +805,7 @@ Found, not checked	Знайдено, не перевірено
 Missing	Відсутній
 No BIOS files to check	Немає файлів BIOS для перевірки
 OK: %s	Годится: %s
+Okay • %d optional BIOS missing	Гаразд • відсутній %d додатковий BIOS | Гаразд • відсутні %d додаткові BIOS | Гаразд • відсутні %d додаткових BIOS
 One of these is enough	Досить будь-якого одного
 Optional	Необов'язково
 Other systems	Інші системи
