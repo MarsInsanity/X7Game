@@ -98,6 +98,27 @@ repairing() {
 	kill -0 "$p" 2>/dev/null
 }
 
+# X7DATA is marked dirty (the PC did not close it, or a clean unmount still
+# leaves a stale VolumeDirty bit, which iOS/macOS may refuse to mount):
+# repair with fsck.exfat -p when the image has it (the tool x7-datarepair
+# uses). One kernel line says what happened; bounded so Transfer files
+# never holds the screen for long. 0 clean/repaired, 2 still dirty/no tool.
+repair_exfat() {
+	if command -v fsck.exfat >/dev/null 2>&1; then
+		timeout 20 fsck.exfat -p "$PART" >/dev/null 2>&1
+		frc=$?
+		case $frc in
+		0)	klog "X7DATA check: no problems found" 5 ;;
+		1)	klog "X7DATA check: problems found and repaired" 5 ;;
+		*)	klog "X7DATA check: could not all be repaired (fsck.exfat exit $frc): check the card on a PC" 4 ;;
+		esac
+		case $frc in 0|1) return 0 ;; esac
+		return 2
+	fi
+	klog "X7DATA marked dirty by the PC (no fsck.exfat to check it)" 4
+	return 2
+}
+
 start() {
 	child_mode && { klog "refused: child mode" 4; return 3; }
 	test "$("$GADGET" storage-state)" = on && return 0
@@ -117,11 +138,34 @@ start() {
 		return 2
 	fi
 	sync
-	if ! umount "$MNT" 2>/dev/null || mounted_anywhere; then
+	if ! umount "$MNT" 2>/dev/null || mountpoint -q "$MNT" ||
+		mounted_anywhere; then
 		mountpoint -q "$MNT" || mount_back
 		rm -f "$GUARD"
 		klog "X7DATA is in use: not given to the PC" 4
 		return 2
+	fi
+	# The unmount is real now: read VolumeDirty (exFAT boot sector, the
+	# same probe the repair prompt reads). A dirty volume left after a
+	# clean unmount was marked by a PC or a crash; iOS and macOS may
+	# refuse to mount it, so check and repair it before handing it over.
+	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) || {
+		mountpoint -q "$MNT" || mount_back
+		rm -f "$GUARD"
+		klog "USB drive: X7DATA could not be read after the unmount: not given to the PC" 4
+		return 4
+	}
+	fs=$(probe_get fs)
+	state=clean
+	test "$(probe_get dirty)" = 1 && state=dirty
+	klog "USB drive: X7DATA $state when handed to the PC"
+	if test "$state" = dirty && test "$fs" = exfat; then
+		if repair_exfat; then
+			probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) || probe=
+			state=clean
+			test "$(probe_get dirty)" = 1 && state=dirty
+			klog "USB drive: X7DATA $state after the check" 5
+		fi
 	fi
 	if ! "$GADGET" storage-on "$PART"; then
 		# the serial gadget is back: X7DATA is ours again. Else the
@@ -161,15 +205,27 @@ stop() {
 			return 3
 		fi
 	fi
-	# the PC may not have closed it cleanly (pulled without Eject): the
-	# repair is offered, as after a power cut
+	# the PC may not have closed it cleanly (pulled without Eject): check
+	# exFAT here with fsck.exfat -p if the image has it before mounting rw;
+	# still dirty ends with the repair prompt, as after a power cut
 	rc=0
 	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null)
 	fs=$(probe_get fs)
 	if test "$(probe_get dirty)" = 1; then
-		echo "$fs" > /run/x7-data.dirty
-		echo "<4>x7game: X7DATA ($fs) was not closed cleanly by the PC" > /dev/kmsg 2>/dev/null
-		rc=1
+		if test "$fs" = exfat; then
+			if repair_exfat; then
+				probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) || probe=
+				fs=$(probe_get fs)
+			fi
+			if test "$(probe_get dirty)" = 1; then
+				echo "$fs" > /run/x7-data.dirty
+				rc=1
+			fi
+		else
+			echo "$fs" > /run/x7-data.dirty
+			echo "<4>x7game: X7DATA ($fs) was not closed cleanly by the PC" > /dev/kmsg 2>/dev/null
+			rc=1
+		fi
 	fi
 	rm -f "$GUARD"
 	mountpoint -q "$MNT" || /etc/init.d/S05x7data mount > /dev/null 2>&1
