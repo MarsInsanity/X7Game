@@ -1048,13 +1048,15 @@ static void script_world(const char *tok)
 		overlay_poll_now();
 }
 
-static int script_poll(void)
+/* quiet: a button is not taken, it stays for the next call (a toast that
+ * reads no button still lets the script's waits and snapshots run) */
+static int script_poll(int quiet)
 {
 	int rep;
 
 	if (done)
 		return -1;
-	rep = repeat_due();
+	rep = quiet ? -1 : repeat_due();
 	if (wait_left > 0) {
 		wait_left -= 16;
 		if (wait_left < 0)
@@ -1083,6 +1085,10 @@ static int script_poll(void)
 			k = script_key(t + 1);
 			if (k < 0)
 				continue;
+			if (quiet && t[0] == '+') {
+				sidx--;
+				return -1;
+			}
 			if (t[0] == '-') {
 				if (rep_key == k)
 					rep_key = -1;
@@ -1123,6 +1129,10 @@ static int script_poll(void)
 		{
 			int k = script_key(t);
 
+			if (k >= 0 && quiet) {
+				sidx--;
+				return -1;
+			}
 			if (k >= 0) {
 				press_note(now_ms());
 				return k;
@@ -1158,7 +1168,13 @@ void input_close(void)
 int input_poll(int timeout_ms)
 {
 	(void)timeout_ms;
-	return script_poll();
+	return script_poll(0);
+}
+
+/* one step of the script that takes no button: its waits and snapshots */
+void input_script_tick(void)
+{
+	script_poll(1);
 }
 
 int input_fn_held(void)

@@ -67,6 +67,9 @@ int  watch_wait_ms(void);		/* until the next repeat, or -1 */
  * per loop iteration; w<ms> tokens wait that long in 16 ms steps. */
 void script_snapshot(const char *name);	/* s<name>: hi -> PPM */
 int  script_done(void);			/* 1 when the script says quit */
+/* a step of the script that takes no button (its waits, snapshots): what a
+ * toast does that reads none */
+void input_script_tick(void);
 /* While a (fake) game runs, watch_read() runs the script: FN is a tap, and
  * the s<name> and !<what> tokens go to launch.c, which knows the game. */
 void script_game(const char *token);

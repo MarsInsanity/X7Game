@@ -200,7 +200,11 @@ int x7ui_list(const char *title, struct x7ui_item *items, int n, int multi,
 /* text from the on-screen keyboard into text (size bytes, holding the
  * text it starts with), at most max bytes (0: size - 1), at least min
  * characters to be done. START or the Done key is done; B deletes, and
- * cancels when the text is empty; SELECT cancels at any time. */
+ * cancels when the text is empty; SELECT cancels at any time.
+ * X7UI_ERROR when text is NULL, size is below 2 or above 1024, or min is
+ * more than the room there is (max, or size - 1, bytes): it could never be
+ * done. With X7UI_DIGITS a starting text that is not all digits is
+ * replaced by an empty one. */
 int x7ui_input(const char *title, const char *placeholder, char *text,
 	       size_t size, int min, int max, int flags);
 /* a value from min to max in steps of step: *value is where it starts
@@ -210,15 +214,19 @@ int x7ui_slider(const char *title, const char *label, int min, int max,
 
 /* One frame of a progress page: value of max (value < 0: still working,
  * no measure). Not waiting for anything: call it again as the work goes
- * on, and x7ui_progress_cancelled() in between. */
+ * on, and x7ui_progress_cancelled() in between. text is shown in at most 3
+ * wrapped lines (the rest is left out). */
 void x7ui_progress(const char *title, const char *text, int value, int max);
-/* B was pressed since the last call (it looks at the pad, briefly) */
+/* B was pressed since the last call (it looks at the pad, briefly). A stop
+ * is not B: ask x7ui_stopped() as well. */
 int  x7ui_progress_cancelled(void);
 
 /* A storage folder's path for the app, when X7_APP_AREAS (the sandbox's
  * "games:ro,saves:rw") grants it: X7UI_OK and *writable 1 for rw;
- * X7UI_DENIED when not granted; X7UI_ERROR when root (n bytes) is too
- * small. The folders and the grant (permission storage.<grant>) that
+ * X7UI_DENIED when not granted or the area is not one of these;
+ * X7UI_ERROR when an argument is missing or root (n bytes) is too small
+ * (root is then left empty; *writable is set only when X7UI_OK comes
+ * back). The folders and the grant (permission storage.<grant>) that
  * opens each:
  *   games -> /share/roms (games)      saves -> /share/saves (saves)
  *   photos -> /share/photos (photos)  screenshots -> /share/screenshots
@@ -233,11 +241,15 @@ int x7ui_area(const char *area, char *root, size_t n, int *writable);
  * itself), the files whose names match filter (a shell pattern, "*.nes";
  * NULL: all) shown with every folder. save: a name may be typed for a new
  * file ("Save here"). Nothing above root can be reached, through ".." or a
- * link: X7UI_DENIED when start tries. The full path goes to out. */
+ * link: X7UI_DENIED when start tries (also when it does not exist but
+ * would be outside), or root is not there; a start that is not there but
+ * would be under root shows root. root may be "/". The full path goes to
+ * out; X7UI_ERROR (and out empty) when it does not fit n bytes. */
 int x7ui_pick(const char *title, const char *root, const char *start,
 	      const char *filter, int save, char *out, size_t n);
 
-/* the toast over what is on the screen, for ms (0: 2000); with wait, it
+/* the toast over what is on the screen (the app's canvas, which is the
+ * same after it), for ms (0: 2000); with wait, it
  * stays until a button is pressed */
 int x7ui_toast(const char *text, int ms, int wait);
 /* a text to read: wrapped, scrolled with the D-pad (left/right and

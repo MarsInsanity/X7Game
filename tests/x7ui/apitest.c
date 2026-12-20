@@ -131,8 +131,124 @@ static int c_seed(void)
 	return 0;
 }
 
-struct acase {
-	const char *name;
+/* the arguments after the case's name */
+static char **args;
+static int nargs;
+
+static const char *arg(int i)
+{
+	return i < nargs ? args[i] : "";
+}
+
+/* x7ui_area: every argument fault, a buffer that is too small, the grants */
+static int c_area(void)
+{
+	char r[64], tiny[8] = "";
+	int w = 7;
+
+	setenv("X7_APP_AREAS", "games:ro,saves:rw", 1);
+	setenv("X7_APP_ID", "demo", 1);
+	printf("no_root=%d\n", x7ui_area("games", NULL, 64, &w));
+	printf("n0=%d\n", x7ui_area("games", r, 0, &w));
+	printf("no_area=%d\n", x7ui_area(NULL, r, sizeof(r), &w));
+	printf("empty_area=%d\n", x7ui_area("", r, sizeof(r), &w));
+	printf("w_after_errors=%d\n", w);
+	printf("games=%d", x7ui_area("games", r, sizeof(r), &w));
+	printf(" %s w=%d\n", r, w);
+	printf("saves=%d", x7ui_area("saves", r, sizeof(r), &w));
+	printf(" %s w=%d\n", r, w);
+	w = 7;
+	printf("games_tiny=%d w=%d\n", x7ui_area("games", tiny, sizeof(tiny), &w), w);
+	printf("appdata_tiny=%d w=%d\n", x7ui_area("appdata", tiny, sizeof(tiny), &w), w);
+	printf("appdata=%d", x7ui_area("appdata", r, sizeof(r), NULL));
+	printf(" %s\n", r);
+	printf("appdata_w=%d", x7ui_area("appdata", r, sizeof(r), &w));
+	printf(" w=%d\n", w);
+	w = 7;
+	printf("music=%d w=%d\n", x7ui_area("music", r, sizeof(r), &w), w);
+	printf("bogus=%d\n", x7ui_area("bogus", r, sizeof(r), &w));
+	return 0;
+}
+
+/* x7ui_pick ROOT START OUTN ("-": NULL start): what it answered, and the path */
+static int c_pick(void)
+{
+	char out[256] = "unset";
+	size_t n = (size_t)atoi(arg(2));
+	int r = x7ui_pick("Pick", arg(0), strcmp(arg(1), "-") ? arg(1) : NULL,
+			  NULL, 0, out, n && n < sizeof(out) ? n : sizeof(out));
+
+	printf("rc=%d\nout=%s\n", r, out);
+	return 0;
+}
+
+/* x7ui_input MIN MAX SIZE TEXT FLAGS */
+static int c_input(void)
+{
+	size_t size = (size_t)atoi(arg(2));
+	char *text = calloc(size ? size : 1, 1);
+	int r;
+
+	if (!text)
+		return 1;
+	snprintf(text, size, "%s", arg(3));
+	r = x7ui_input("In", NULL, text, size, atoi(arg(0)), atoi(arg(1)),
+		       atoi(arg(4)));
+	printf("rc=%d\ntext=%s\n", r, text);
+	free(text);
+	return 0;
+}
+
+/* x7ui_slider MIN MAX STEP VALUE */
+static int c_slider(void)
+{
+	int v = atoi(arg(3));
+	int r = x7ui_slider("Sl", "Value", atoi(arg(0)), atoi(arg(1)),
+			    atoi(arg(2)), &v);
+
+	printf("rc=%d\nvalue=%d\n", r, v);
+	return 0;
+}
+
+/* a text of 30 lines: only 12 are drawn, centred, with the line under */
+static int c_waitlong(void)
+{
+	char text[1024] = "";
+	int i, got = -2, r;
+
+	for (i = 1; i <= 30; i++)
+		snprintf(text + strlen(text), sizeof(text) - strlen(text),
+			 "line %d\n", i);
+	r = x7ui_wait(text, -1, 0, &got);
+	printf("rc=%d\n", r);
+	return 0;
+}
+
+/* a stop (a SIGTERM) is not a B: progress_cancelled() says 0 */
+static int c_progstop(void)
+{
+	signal(SIGTERM, on_term);
+	x7ui_progress("Work", "text", 5, 10);
+	raise(SIGTERM);
+	printf("cancelled=%d\nstopped=%d\n", x7ui_progress_cancelled(),
+	       x7ui_stopped());
+	return 0;
+}
+
+/* a title of 150 words: the buttons are still on the screen */
+static int c_longtitle(void)
+{
+	char t[2048] = "";
+	int i, r;
+
+	for (i = 0; i < 150; i++)
+		strcat(t, "Wordy title ");
+	r = x7ui_msgbox(t, "Message", NULL);
+	printf("rc=%d\n", r);
+	return 0;
+}
+
+struct acase {	const char *name;
 	int (*fn)(void);
 	int needs_open;
 };
@@ -143,6 +259,13 @@ static const struct acase cases[] = {
 	{ "toastkeys", c_toastkeys, 1 },
 	{ "closed", c_closed_wrap, 0 },
 	{ "seed", c_seed, 1 },
+	{ "area", c_area, 0 },
+	{ "pick", c_pick, 1 },
+	{ "input", c_input, 1 },
+	{ "slider", c_slider, 1 },
+	{ "waitlong", c_waitlong, 1 },
+	{ "progstop", c_progstop, 1 },
+	{ "longtitle", c_longtitle, 1 },
 };
 
 int main(int argc, char **argv)
@@ -152,6 +275,8 @@ int main(int argc, char **argv)
 
 	if (argc < 2)
 		return 2;
+	args = argv + 2;
+	nargs = argc - 2;
 	for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		if (strcmp(argv[1], cases[i].name))
 			continue;
