@@ -149,9 +149,10 @@ unsigned bios_take_dirty(struct bios *b);
 /* the summary of one system (BIOS_SUM_*), whether its rom folder has
  * games on the card, and the "region:<name>" groups not covered */
 int bios_system_status(const struct bios *b, int s);
-/* missing files a working system does not need: once the summary is GOOD,
- * every missing file is optional in effect (a fallback, a covered region
- * or a "one of" alternative). Provided files are never counted. */
+/* missing optional BIOS files a working system can do without: only the
+ * roles shown as Optional on the detail page (optional and option-only),
+ * never a required or provided row, a "one of" alternative covered by
+ * another file, or a region file (those are in bios_system_uncovered) */
 int bios_system_optional_missing(const struct bios *b, int s);
 int bios_has_games(const struct bios *b, int s);
 int bios_system_uncovered(const struct bios *b, int s, char *dst, size_t n);

@@ -167,11 +167,13 @@ Optional, and its state — OK with the matched model or region, Wrong file
 or bad copy, Missing, Found (not checked), or Checking... while the card
 is read. Files in an "one of" group are alternatives: any one is enough.
 For Sega CD, the files are split by region: only discs of that region need
-that group, one region is enough for the system to work, and the row names
-any regions you have not covered and counts their missing BIOSes. Files
-marked Optional with an "Used if the emulator's BIOS option..." note are
-loaded only when you change that core option; they never make a working
-setup say **Something missing**.
+that group, one region is enough for the system to work, and missing region
+files appear only in the row's "Not covered: ..." note, not in the count.
+Files marked Optional with an "Used if the emulator's BIOS option..." note
+are loaded only when you change that core option; they count as missing
+optional BIOSes, but never make a working setup say **Something missing**.
+Files X7 Game copies itself, such as the blueMSX C-BIOS machines, are
+marked provided and are never counted as missing.
 
 X7 Game checks files by MD5 against a list of known-good dumps that ships
 with the console. It hashes the file when the page opens, a little at a
