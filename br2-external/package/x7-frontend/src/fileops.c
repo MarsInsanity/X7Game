@@ -26,7 +26,6 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
-#include <sys/statvfs.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
@@ -287,6 +286,46 @@ static int mount_kind(const char *mp, const char *fstype)
 	return FO_FS_NORMAL;
 }
 
+/* is opt one of the comma-separated options of a mount table's field? */
+static int opt_has(const char *opts, const char *opt)
+{
+	size_t n = strlen(opt);
+	const char *p = opts;
+
+	while (p && *p) {
+		const char *e = strchr(p, ',');
+		size_t l;
+
+		if (!e)
+			e = p + strlen(p);
+		l = (size_t)(e - p);
+		if (l == n && !strncmp(p, opt, n))
+			return 1;
+		p = *e ? e + 1 : NULL;
+	}
+	return 0;
+}
+
+/* the file system of the open descriptor by its magic number, told only
+ * when the mount table cannot say (unreadable, or the device is not in
+ * it). This calls fstatfs - on exFAT that counts the free clusters by
+ * reading the whole allocation bitmap the first time after mount - so it
+ * is the fallback, never the first answer. */
+static int magic_kind_fd(int fd)
+{
+	struct statfs sf;
+
+	if (fstatfs(fd, &sf))
+		return FO_FS_SYSTEM;
+	if (live_magic((long)sf.f_type))
+		return FO_FS_SYSTEM;
+	if ((unsigned long)sf.f_type == 0x01021994UL ||
+	    (unsigned long)sf.f_type == 0x858458f6UL)
+		return FO_FS_SYSTEM;	/* a tmpfs the table does not know: the
+					   running system's /run (fail closed) */
+	return FO_FS_NORMAL;
+}
+
 /* how many times the mount table has been read (the tests count them) */
 static int mount_scans;
 
@@ -295,28 +334,31 @@ int fo_mount_scans(void)
 	return mount_scans;
 }
 
-/* the file system of the open descriptor (a folder, or O_PATH of one).
- * Decided on the device the kernel says it is, through the mount table -
- * never on the name the caller used for it. Fails closed. */
-static int kind_fd(int fd)
+/* The file system of the open descriptor (a folder, or O_PATH of one) and,
+ * when ro is not NULL, whether it is mounted read-only. Both come from the
+ * kernel's mount table: the device the kernel says it is, its file system
+ * type and the mount's ro flag - never from the name the caller used for
+ * it, and never from statfs, which on exFAT counts the free clusters (the
+ * whole allocation bitmap) on its first call after mount. The magic
+ * number is asked only when the table is unreadable or does not know the
+ * device. Fails closed on the kind; read-only that cannot be told counts
+ * as writable (the write then says what is wrong). */
+static int kind_ro_fd(int fd, int *ro)
 {
 	struct stat sb;
-	struct statfs sf;
 	unsigned maj, min, want_maj, want_min;
-	int kind = FO_FS_NORMAL, seen = 0, tmpfs;
-	int best = FO_FS_NORMAL, best_len = -1;
+	int kind = FO_FS_NORMAL, seen = 0;
+	int best = FO_FS_NORMAL, best_len = -1, best_ro = 0, any_ro = 0;
 	char *line = NULL;
 	char here[PATH_MAX], self[48];
 	ssize_t hn;
 	size_t cap = 0;
 	FILE *fp;
 
-	if (fstat(fd, &sb) || fstatfs(fd, &sf))
+	if (ro)
+		*ro = 0;
+	if (fstat(fd, &sb))
 		return FO_FS_SYSTEM;
-	if (live_magic((long)sf.f_type))
-		return FO_FS_SYSTEM;
-	tmpfs = (unsigned long)sf.f_type == 0x01021994UL ||
-		(unsigned long)sf.f_type == 0x858458f6UL;
 	want_maj = major(sb.st_dev);
 	want_min = minor(sb.st_dev);
 	/* where the kernel says the descriptor is: one device can be
@@ -329,11 +371,11 @@ static int kind_fd(int fd)
 	here[hn > 0 ? hn : 0] = 0;
 	fp = fopen(mountinfo_path, "re");
 	if (!fp)
-		return tmpfs ? FO_FS_SYSTEM : FO_FS_NORMAL;
+		return magic_kind_fd(fd);
 	mount_scans++;
 	while (getline(&line, &cap, fp) > 0) {
 		char *tok[48], *sp = NULL, *t, *mp, *fst = NULL;
-		int n = 0, i, k;
+		int n = 0, i, k, line_ro;
 
 		for (t = strtok_r(line, " \n", &sp); t && n < 48;
 		     t = strtok_r(NULL, " \n", &sp))
@@ -354,6 +396,9 @@ static int kind_fd(int fd)
 		k = mount_kind(mp, fst);
 		if (k > kind)
 			kind = k;
+		line_ro = opt_has(tok[5], "ro");
+		if (line_ro)
+			any_ro = 1;
 		/* the mount the folder is in: the longest mount point that
 		 * is a folder-wise prefix of where it is */
 		if (here[0]) {
@@ -365,17 +410,25 @@ static int kind_fd(int fd)
 				if ((int)ml > best_len) {
 					best_len = (int)ml;
 					best = k;
+					best_ro = line_ro;
 				}
 			}
 		}
 	}
 	free(line);
 	fclose(fp);
-	if (!seen && tmpfs)
-		return FO_FS_SYSTEM;	/* a tmpfs the table does not know */
+	if (!seen)
+		return magic_kind_fd(fd);
+	if (ro)
+		*ro = best_len >= 0 ? best_ro : any_ro;
 	/* the mount it is in, when that is plain; else (the path told
 	 * nothing: the worst of every mount of the device) fail closed */
 	return best_len >= 0 ? best : kind;
+}
+
+static int kind_fd(int fd)
+{
+	return kind_ro_fd(fd, NULL);
 }
 
 int fo_fs_kind(const char *dir)
@@ -389,9 +442,9 @@ int fo_fs_kind(const char *dir)
 	return k;
 }
 
-/* a folder on a file system mounted read-only: fstatvfs says it (the
- * mount's flag and the file system's own both show as ST_RDONLY). What
- * cannot be told counts as writable: the write then says what is wrong. */
+/* a folder on a file system mounted read-only: the mount's ro flag in the
+ * mount table (the same look kind_ro_fd makes; no statvfs). What cannot be
+ * told counts as writable: the write then says what is wrong. */
 static int (*ro_hook)(int fd);
 
 void fo_fs_readonly_hook(int (*fn)(int fd))
@@ -401,13 +454,12 @@ void fo_fs_readonly_hook(int (*fn)(int fd))
 
 static int ro_fd(int fd)
 {
-	struct statvfs sv;
+	int ro = 0;
 
 	if (ro_hook)
 		return ro_hook(fd);
-	if (fstatvfs(fd, &sv))
-		return 0;
-	return (sv.f_flag & ST_RDONLY) != 0;
+	kind_ro_fd(fd, &ro);
+	return ro;
 }
 
 int fo_fs_readonly(const char *dir)
@@ -419,6 +471,23 @@ int fo_fs_readonly(const char *dir)
 	r = ro_fd(fd);
 	close(fd);
 	return r;
+}
+
+int fo_fs_kind_ro(const char *dir, int *ro)
+{
+	int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC), k, r = 0;
+
+	if (ro)
+		*ro = 0;
+	if (fd < 0)
+		return FO_FS_SYSTEM;
+	k = kind_ro_fd(fd, ro ? &r : NULL);
+	if (ro && ro_hook)
+		r = ro_hook(fd);
+	if (ro)
+		*ro = r ? 1 : 0;
+	close(fd);
+	return k;
 }
 
 /* the item itself: a folder that is a mount point is its own file

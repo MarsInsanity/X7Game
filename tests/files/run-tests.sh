@@ -20,9 +20,12 @@ SAN="-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-p
 STRICT="-Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Werror"
 
 echo "== fileops host build (ASan + UBSan) =="
-# (-Wl,--wrap=fsync: the test counts the write-outs)
+# (-Wl,--wrap=fsync: the test counts the write-outs; statwrap.c and the
+# wraps count every statfs/statvfs call of the program)
 if ! gcc -std=gnu11 $STRICT -Wno-unused-parameter -O1 $SAN -I"$SRC" \
-	-Wl,--wrap=fsync \
+	-Wl,--wrap=fsync "$HERE/statwrap.c" \
+	-Wl,--wrap=statfs,--wrap=statfs64,--wrap=fstatfs,--wrap=fstatfs64 \
+	-Wl,--wrap=statvfs,--wrap=statvfs64,--wrap=fstatvfs,--wrap=fstatvfs64 \
 	-o "$WORK/test" "$HERE/test_fileops.c" "$SRC/fileops.c"; then
 	echo "host build FAILED"
 	exit 1

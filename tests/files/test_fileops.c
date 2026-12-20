@@ -30,6 +30,7 @@
 static int fails, checks, skips;
 static char T[PATH_MAX];	/* the work folder */
 static char OTHER[PATH_MAX];	/* a folder on another file system, or "" */
+extern unsigned long x7_test_statfs_calls;	/* statwrap.c: the count */
 
 #define CHECK(cond) do { \
 	checks++; \
@@ -1904,6 +1905,26 @@ static void mi_set(const char *mp, const char *fst)
 	fo_fs_mountinfo(path);
 }
 
+/* the same with the mount's own options field (rw or ro, ...) */
+static void mi_opts(const char *mp, const char *fst, const char *opts)
+{
+	struct stat sb;
+	char path[PATH_MAX], text[1024];
+
+	if (stat(T, &sb)) {
+		perror(T);
+		exit(2);
+	}
+	snprintf(text, sizeof(text),
+		 "20 1 0:%u / /decoy rw - ext4 /dev/x rw\n"
+		 "36 1 %u:%u / %s %s shared:1 - %s src rw\n",
+		 minor(sb.st_dev) + 1000, major(sb.st_dev), minor(sb.st_dev),
+		 mp, opts, fst);
+	p(path, T, "mountinfo");
+	put(path, text);
+	fo_fs_mountinfo(path);
+}
+
 /* The table the other tests run under: the work folder, the other file
  * system and /dev are plain mounts of stored files, whatever this host
  * calls them (a devtmpfs and a tmpfs would be the running system, and
@@ -1961,6 +1982,7 @@ static void test_fs_kind(void)
 	struct fo_hooks h;
 	struct statfs sf;
 	int i, kind_tmp;
+	unsigned long sc;
 
 	/* by the mount table, whatever the folder is called */
 	for (i = 0; live[i]; i++) {
@@ -2066,7 +2088,9 @@ static void test_fs_kind(void)
 	/* the real system: by the file system's own magic, with no table
 	 * or a wrong one - /proc is never files */
 	fo_fs_mountinfo("/no/such/mountinfo");
+	sc = x7_test_statfs_calls;
 	CHECK_INT(fo_fs_kind("/proc"), FO_FS_SYSTEM);
+	CHECK(x7_test_statfs_calls > sc);	/* the fallback asks fstatfs */
 	CHECK_INT(fo_fs_kind_at("/", "proc"), FO_FS_SYSTEM);
 	if (is_dir("/sys") && !statfs("/sys", &sf))
 		CHECK_INT(fo_fs_kind("/sys"), FO_FS_SYSTEM);
@@ -2110,7 +2134,9 @@ static void test_fs_kind(void)
 }
 
 /* the names of one folder: the folder and the mount table are looked at
- * once, not once per name, and the worst kind of all of them is told */
+ * once, not once per name, and the worst kind of all of them is told;
+ * nothing on these paths calls statfs/statvfs (on exFAT that counts the
+ * free clusters by reading the whole allocation bitmap) */
 static void test_fs_kind_names(void)
 {
 	char s[PATH_MAX], a[PATH_MAX];
@@ -2120,7 +2146,8 @@ static void test_fs_kind_names(void)
 	static const char *bad[] = { "a/b" };
 	static const char *none[] = { "" };
 	static const char *nil[] = { NULL };
-	int i, before;
+	int i, before, ro;
+	unsigned long sc;
 
 	fresh(s, "fk-names");
 	for (i = 0; i < 64; i++) {
@@ -2129,25 +2156,52 @@ static void test_fs_kind_names(void)
 		p(a, s, names[i]);
 		put(a, "x");
 	}
-	/* 64 files on a plain mount: one reading of the mount table */
+	/* 64 files on a plain mount: one reading of the mount table, no
+	 * statfs/statvfs */
 	mi_set("/share", "ext4");
 	before = fo_mount_scans();
+	sc = x7_test_statfs_calls;
 	CHECK_INT(fo_fs_kind_names(s, list, 64), FO_FS_NORMAL);
 	CHECK_INT(fo_mount_scans() - before, 1);
+	CHECK_INT(x7_test_statfs_calls - sc, 0);
 	/* the boot partition: told as boot, the table still read once */
 	mi_set("/boot", "vfat");
 	before = fo_mount_scans();
+	sc = x7_test_statfs_calls;
 	CHECK_INT(fo_fs_kind_names(s, list, 64), FO_FS_BOOT);
 	CHECK_INT(fo_mount_scans() - before, 1);
+	CHECK_INT(x7_test_statfs_calls - sc, 0);
 	/* the folder itself on the running system: refused, one reading */
 	mi_set("/run", "tmpfs");
 	before = fo_mount_scans();
 	CHECK_INT(fo_fs_kind_names(s, list, 64), FO_FS_SYSTEM);
 	CHECK_INT(fo_mount_scans() - before, 1);
+	/* the kind and the read-only flag together: the mount's ro option
+	 * in the table, no statfs/statvfs */
+	mi_opts("/boot", "vfat", "rw,relatime");
+	sc = x7_test_statfs_calls;
+	ro = -1;
+	CHECK_INT(fo_fs_kind_ro(s, &ro), FO_FS_BOOT);
+	CHECK_INT(ro, 0);
+	CHECK_INT(fo_fs_readonly(s), 0);
+	CHECK_INT(x7_test_statfs_calls - sc, 0);
+	mi_opts("/boot", "vfat", "ro,relatime");
+	sc = x7_test_statfs_calls;
+	ro = -1;
+	CHECK_INT(fo_fs_kind_ro(s, &ro), FO_FS_BOOT);
+	CHECK_INT(ro, 1);
+	CHECK_INT(fo_fs_readonly(s), 1);
+	CHECK_INT(x7_test_statfs_calls - sc, 0);
+	/* the longest mount point above the folder is the one that counts;
+	 * a mount point that is the folder itself is the folder's own */
+	mi_opts(s, "ext4", "ro");
+	CHECK_INT(fo_fs_kind_names(s, list, 64), FO_FS_NORMAL);
+	CHECK_INT(fo_fs_readonly(s), 1);
+	mi_opts("/share", "ext4", "rw");
+	CHECK_INT(fo_fs_readonly(s), 0);
 	/* gone names are nothing (the folder's own file system counts); a
 	 * name that is not one plain name, or cannot be looked at, fails
 	 * closed */
-	mi_set("/share", "ext4");
 	CHECK_INT(fo_fs_kind_names(s, gone, 1), FO_FS_NORMAL);
 	CHECK_INT(fo_fs_kind_names(s, bad, 1), FO_FS_SYSTEM);
 	CHECK_INT(fo_fs_kind_names(s, none, 1), FO_FS_SYSTEM);

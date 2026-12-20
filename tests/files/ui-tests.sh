@@ -35,7 +35,10 @@ echo "== builds =="
 python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$GEN/i18n_data.h" \
 	>"$U/gen.log" 2>&1 || { bad "gen.py"; cat "$U/gen.log"; }
 if gcc $SAN -std=gnu11 -DX7_HEADLESS $XWARN -I"$SRC" -I"$GEN" -o "$BIN" \
-    "$SRC/x7files.c" "$SRC/fileops.c" "$SRC/security.c" $LIBSRC -lm \
+    "$SRC/x7files.c" "$SRC/fileops.c" "$SRC/security.c" $LIBSRC \
+    "$HERE/statwrap.c" -Wl,--wrap=statfs,--wrap=statfs64,--wrap=fstatfs \
+    -Wl,--wrap=fstatfs64,--wrap=statvfs,--wrap=statvfs64,--wrap=fstatvfs \
+    -Wl,--wrap=fstatvfs64 -lm \
     2>"$U/build.log" && [ ! -s "$U/build.log" ]; then
 	ok "x7files test build (ASan + UBSan), zero warnings"
 else
@@ -47,7 +50,10 @@ fi
 FIT=$U/fit-test
 if gcc $SAN -std=gnu11 -DX7_HEADLESS $XWARN \
     -Wno-unused-function -I"$SRC" -I"$GEN" -o "$FIT" "$HERE/fit_test.c" \
-    "$SRC/fileops.c" "$SRC/security.c" $LIBSRC -lm 2>"$U/fit-build.log" &&
+    "$SRC/fileops.c" "$SRC/security.c" $LIBSRC "$HERE/statwrap.c" \
+    -Wl,--wrap=statfs,--wrap=statfs64,--wrap=fstatfs,--wrap=fstatfs64 \
+    -Wl,--wrap=statvfs,--wrap=statvfs64,--wrap=fstatvfs,--wrap=fstatvfs64 \
+    -lm 2>"$U/fit-build.log" &&
    [ ! -s "$U/fit-build.log" ]; then
 	ok "the cut-name test builds (ASan + UBSan), zero warnings"
 	if ASAN_OPTIONS=detect_leaks=1 "$FIT" >"$U/fit.out" 2>&1; then
@@ -428,15 +434,19 @@ world
 bigtree "$S/Big"
 ui big-del-ask 'A,Y,A,X,D,D,A,w300'
 finish big-del-ask
-df0=$(sed -n 's/^x7files: delete 200 frame \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
-sc=$(sed -n 's/^x7files: ask delete 200 mount-scans \([0-9][0-9]*\) frame [0-9][0-9]*$/\1/p' "$ERR" | head -1)
-af=$(sed -n 's/^x7files: ask delete 200 mount-scans [0-9][0-9]* frame \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
+df0=$(sed -n 's/^x7files: delete 200 frame \([0-9][0-9]*\) statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
+sc=$(sed -n 's/^x7files: ask delete 200 mount-scans \([0-9][0-9]*\) frame [0-9][0-9]* statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
+af=$(sed -n 's/^x7files: ask delete 200 mount-scans [0-9][0-9]* frame \([0-9][0-9]*\) statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
+sf0=$(sed -n 's/^x7files: delete 200 frame [0-9][0-9]* statfs \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
+sf1=$(sed -n 's/^x7files: ask delete 200 mount-scans [0-9][0-9]* frame [0-9][0-9]* statfs \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
 expect "a big marked tree: Delete asks for the 200 marked folders" \
 	traced "ask delete 200"
 expect "... with the mount table read twice, not once per name (no scan before it)" \
 	test -n "$sc" -a "$sc" -le 2
 expect "... within 2 script frames of choosing Delete" \
 	test -n "$df0" -a -n "$af" -a "$((af - df0))" -le 32
+expect "... with no statfs/statvfs call at all (0 from start to the question)" \
+	test "$sf0" = 0 -a "$sf1" = 0
 expect "... and the Delete question is on the screen" \
 	grep -qF 'x7fe: dialog title=[Delete]' "$ERR"
 ui big-del-yes 'A,Y,A,X,D,D,A,R,A,w3000'
@@ -495,14 +505,14 @@ expect "... nor the other panel" puntraced "panel 1 $W"
 expect "... the copy had been made" body "$W/share.gone/Dir1/b.txt" bee
 
 echo "== the running system and the boot partition =="
-# mi <mount point> <type>: a mount table in which the world's device is
-# that mount (the real table says the world is stored files)
+# mi <mount point> <type> [rw|ro]: a mount table in which the world's
+# device is that mount (the real table says the world is stored files)
 mi() {
-	local d maj min
+	local d maj min opt=${3:-rw}
 	d=$(stat -c %d "$W")
 	maj=$(( ((d >> 8) & 0xfff) | ((d >> 32) & ~0xfff) ))
 	min=$(( (d & 0xff) | ((d >> 12) & ~0xff) ))
-	printf '36 1 %s:%s / %s rw - %s src rw\n' "$maj" "$min" "$1" "$2" \
+	printf '36 1 %s:%s / %s %s - %s src rw\n' "$maj" "$min" "$1" "$opt" "$2" \
 		>"$U/mountinfo"
 }
 SYS="msg System files | This is the console's live system"
@@ -581,6 +591,16 @@ world
 ui ro-elsewhere 'D,D,X,D,D,D,A,R,A,w2500' X7FILES_RDONLY="$W/etc"
 finish ro-elsewhere
 expect "read-only somewhere else: delete goes" gone "$S/b.txt"
+# read-only from the mount's ro flag in the mount table (no statvfs: on
+# exFAT that counts the free clusters)
+world
+mi / ext4 ro
+ui ro-mount 'D,D,X,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
+finish ro-mount
+expect "a ro mount in the table: delete refused, said once" traced "$RO"
+expect "... once" [ "$(grep -cF "x7files: $RO" "$ERR")" -eq 1 ]
+expect "... before any question" untraced "ask delete"
+expect "... the file is there" body "$S/b.txt" bee
 
 world
 mi /boot vfat

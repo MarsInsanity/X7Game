@@ -40,6 +40,7 @@
 #ifdef X7_HEADLESS
 #define TRACE(...) do { fprintf(stderr, "x7files: " __VA_ARGS__); fputc('\n', stderr); } while (0)
 extern long long vm_now;	/* x7ui_core.c: the test's frame clock */
+extern unsigned long x7_test_statfs_calls;	/* statwrap.c: statfs calls */
 #else
 #define TRACE(...) do { } while (0)
 #endif
@@ -84,8 +85,6 @@ struct panel {
 	struct ent *e;
 	int n, sel, top;
 	int truncated;
-	unsigned long long free_b, total_b;
-	int have_space;
 };
 
 static struct panel P[2];
@@ -519,7 +518,7 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 
 	for (i = 0; i < 2; i++) {
 		char real[PATH_MAX];
-		int kind;
+		int kind, ro = 0;
 
 		if (!ps[i])
 			continue;
@@ -531,14 +530,17 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 			in_share = 1;
 		else if (!unlock())
 			return 0;
-		kind = fo_fs_kind(real);
+		/* the mount table once for the kind and the read-only flag:
+		 * no statfs, whose exFAT free-cluster count reads the whole
+		 * card the first time after it is mounted */
+		kind = fo_fs_kind_ro(real, wr[i] ? &ro : NULL);
 		if (kind == FO_FS_SYSTEM) {
 			system_message();
 			return 0;
 		}
 		/* a read-only file system (the root): said once, here, and
 		 * not once for every file the operation would fail on */
-		if (wr[i] && fo_fs_readonly(real)) {
+		if (wr[i] && ro) {
 			TRACE("readonly %s", real);
 			say(T("File Manager"), err_text(FO_E_RDONLY), NULL);
 			return 0;
@@ -613,7 +615,6 @@ static int panel_read(struct panel *p, const char *path, const char *keep)
 	struct panel np;
 	DIR *d;
 	struct dirent *de;
-	struct statvfs sv;
 	int cap = 64, i;
 
 	memset(&np, 0, sizeof(np));
@@ -681,11 +682,6 @@ static int panel_read(struct panel *p, const char *path, const char *keep)
 			}
 	if (!keep && np.n > 1 && np.e[0].up)
 		np.sel = 0;
-	if (!statvfs(path, &sv)) {
-		np.have_space = 1;
-		np.free_b = (unsigned long long)sv.f_bavail * sv.f_frsize;
-		np.total_b = (unsigned long long)sv.f_blocks * sv.f_frsize;
-	}
 	panel_free(p);
 	*p = np;
 	TRACE("panel %d %s", (int)(p - P), np.path);
@@ -901,19 +897,13 @@ static void draw_all(void)
 					  N_("ACTIONS"), N_("MENU"),
 					  N_("MARK") };
 	struct panel *p = &P[act];
-	char t[96], sz[32];
+	char t[96];
 	int m;
 
 	x7ui_fill(0, 0, 640, 480, x7ui_color(X7UI_C_BG));
 	text_start(24, 10, 20, x7ui_color(X7UI_C_INK), T("File Manager"));
 	draw_panel(1 - act);
 	draw_panel(act);
-	if (p->have_space) {
-		fmt_size(sz, sizeof(sz), p->free_b);
-		snprintf(t, sizeof(t), "%s: %s", T("Free"), sz);
-		text_start(24, PANEL_Y + PANEL_H + 8, 15,
-			   x7ui_color(X7UI_C_INK2), t);
-	}
 	m = marked_count(p);
 	if (m) {
 		snprintf(t, sizeof(t), T("Marked: %d"), m);
@@ -1123,7 +1113,8 @@ static void do_delete(void)
 		free(names);
 		return;
 	}
-	TRACE("delete %d frame %lld", n, vm_now);
+	TRACE("delete %d frame %lld statfs %lu", n, vm_now,
+	      x7_test_statfs_calls);
 	if (!op_ok(s->path, 1, NULL, 0, names, n)) {
 		free(names);
 		return;
@@ -1156,8 +1147,8 @@ static void do_delete(void)
 	if (any_dir)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text),
 			 "\n%s", T("A folder goes with everything in it."));
-	TRACE("ask delete %d mount-scans %d frame %lld", n, fo_mount_scans(),
-	      vm_now);
+	TRACE("ask delete %d mount-scans %d frame %lld statfs %lu", n,
+	      fo_mount_scans(), vm_now, x7_test_statfs_calls);
 	if (x7ui_yesno(T("Delete"), text, NULL, NULL, 1) != X7UI_OK) {
 		free(names);
 		return;
@@ -1350,6 +1341,11 @@ static void disk_info(void)
 	struct statvfs sv;
 	char text[300], a[32], b[32], c[32];
 
+	/* the numbers are the kernel's statvfs (on exFAT it counts the free
+	 * clusters by reading the whole allocation bitmap the first time
+	 * after mount): the wait frame is up before it, never a still
+	 * screen while it reads */
+	x7ui_progress(T("Disk info"), T("Please wait..."), -1, 1000);
 	if (statvfs(p->path, &sv)) {
 		say_error(p->path, errno);
 		return;

@@ -36,6 +36,11 @@ void sysinfo_battery(struct sys_battery *b);
 /* X7DATA (/share): 0 ok, -1 not readable or not mounted as a partition
  * of its own */
 int  sysinfo_data(unsigned long long *total, unsigned long long *avail);
+/* 1 when path is on a file system mounted read-only: its mount's ro flag
+ * in the kernel's mount table (/proc/self/mountinfo). No statvfs (exFAT
+ * counts the free clusters by reading the whole allocation bitmap on its
+ * first call after mount). 0 when read-write, or when it cannot be told. */
+int  sysinfo_mount_ro(const char *path);
 void sysinfo_sd(struct sys_sd *sd);
 /* memory a program can still get, and the total; 0 ok, -1 unreadable */
 int  sysinfo_ram(unsigned long long *avail, unsigned long long *total);
