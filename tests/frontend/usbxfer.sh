@@ -84,6 +84,10 @@ test -f "$R/fake-xfer.$1.rc" && rc=$(cat "$R/fake-xfer.$1.rc")
 case $1 in
 start)
 	if test "$rc" = 0; then
+		if test -e "$R/fake-xfer.logdir"; then
+			rm -f "$S/system/logs/switcher.log"
+			mkdir -p "$S/system/logs/switcher.log"
+		fi
 		echo on >"$R/x7-fake-usbxfer.status"
 		test -d "$S/roms" && mv "$S/roms" "$S/roms.pc"
 	elif test -f "$R/fake-xfer.start.status"; then
@@ -99,6 +103,10 @@ stop)
 		printf 'x' >"$S/roms/snes/fromPC.smc"
 		test "$rc" = 1 && echo exfat >"$R/x7-data.dirty" ;;
 	esac ;;
+unplugged|charge)
+	# the card can be written again once the command has cleared its fault
+	test -d "$S/system/logs/switcher.log" &&
+		rmdir "$S/system/logs/switcher.log" ;;
 status)
 	cat "$R/x7-fake-usbxfer.status" 2>/dev/null || echo off
 	exit 0 ;;
@@ -215,10 +223,15 @@ ux_run ux_bstop "$UXSTART,B,w500,sUX-stop-q,A,w600,B,w500,R,w300,A,w1800,sUX-sto
 ux_fresh
 ux_rc stop 1
 ux_run ux_dirty "$UXSTART,Wxfer=ejected,w1500,sUX-repair,A,w400,A,w1500,q"
-# not mounted again: Home as with no X7DATA
+# not mounted again: Home as with no X7DATA; the transfer's log lines stay
+# queued while it is unmounted and go out on the later remount
 ux_fresh
 ux_rc stop 2
-ux_run ux_nomount "$UXSTART,Wxfer=ejected,w1500,sUX-nomount,q"
+ux_run ux_nomount "$UXSTART,Wshare=0,Wxfer=ejected,w1500,sUX-nomount,Wshare=1,w1500,q"
+# a log that cannot be written keeps the lines queued until it can be
+ux_fresh
+touch "$PGROOT/run/fake-xfer.logdir"
+ux_run ux_logfail "$UXSTART,Wxfer=ejected,w1500,sUX-logfail,Wudc=not attached,w3600,w1500,q"
 # the computer still has it: it stays, and the stop is not tried again at once
 ux_fresh
 ux_rc stop 3
@@ -335,6 +348,12 @@ ck("the log has the cable: its start-up word, then each change once, with "
    any(re.match(r"usb cable: 'not attached' -> 'configured' \(up=\d+\.\d, "
                 r"fresh=0, quiet 0 ms left, ux=0, state=\d+\)", l)
        for l in ulog("ux_ask")) and len(opens("ux_ask")) == 1)
+_u = ulog("ux_ask")
+_i = [(i, l) for i, l in enumerate(_u) if l.startswith("usb transfer: status is now off")]
+_j = [(i, l) for i, l in enumerate(_u) if l.startswith("usb cable: at start-up")]
+ck("the log keeps its queue's order: the held-back start-up status is "
+   "written before the newer start-up cable line (%s)" % _u[:3],
+   bool(_i and _j and _i[0][0] < _j[0][0]))
 ck("... and it is bounded: no line while the word stays (%d lines)" %
    len(ulog("ux_ask")), len(ulog("ux_ask")) <= 6)
 ck("a connection that opens nothing says why: not on Home (%s)" %
@@ -448,6 +467,23 @@ e = err("ux_nomount")
 ck("not mounted again: it says so, Home has no X7DATA (%s)" %
    toasts("ux_nomount")[-1:],
    any("X7DATA could not be mounted again" in t for t in toasts("ux_nomount")))
+_sn = e.find("x7fe: snapshot UX-nomount")
+_ln = [e.find("x7fe: log usb transfer: x7-usb-transfer start -> exit 0"),
+       e.find("x7fe: log usb transfer: x7-usb-transfer stop -> exit 2")]
+ck("not mounted again: the log lines wait for the remount, then are "
+   "written in order (snapshot %d, start %d, stop %d)" % (_sn, _ln[0], _ln[1]),
+   _sn >= 0 and _ln[0] > _sn and _ln[1] > _ln[0])
+e = err("ux_logfail")
+_sn = e.find("x7fe: snapshot UX-logfail")
+_ln = [e.find("x7fe: log usb transfer: status is now on"),
+       e.find("x7fe: log usb transfer: status is now ejected"),
+       e.find("x7fe: log usb transfer: x7-usb-transfer stop -> exit 0"),
+       e.find("x7fe: log usb cable: out")]
+ck("a failed write keeps the lines queued: written once the log is back, "
+   "in order (snapshot %d, %s)" % (_sn, _ln),
+   _sn >= 0 and all(p > _sn for p in _ln) and
+   _ln[0] < _ln[1] < _ln[2] < _ln[3] and
+   "held back until X7DATA was ours" in e)
 ck("the computer still has it: it says so and stays, no second try at once "
    "(%s)" % cmds("ux_stop3"),
    any("The computer still has X7DATA" in t for t in toasts("ux_stop3")) and

@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "app.h"
@@ -108,7 +109,8 @@ static void (*held)(void);	/* the launch the question is about */
  * x7-usb-transfer answered. Bounded: a line per change, never per look,
  * and CABLE_LOG_MAX of the cable's per run. While the computer has X7DATA
  * the card is not ours to write: the lines wait (LOGQ of them) until it is
- * back. */
+ * back, and they also wait while X7DATA is not mounted or a write failed,
+ * written oldest first before any newer line. */
 #define LOGQ		12
 #define CABLE_LOG_MAX	400
 static char logq[LOGQ][300];
@@ -118,6 +120,50 @@ static int cable_lines;
 static int log_held(void)
 {
 	return pc_has || ux >= UX_ON;
+}
+
+/* X7DATA (/share) is mounted: its device is not the root's. Without it the
+ * log path is the root file system's empty mountpoint, not the card's. */
+static int share_mounted(void)
+{
+	char sh[600], root[600];
+	struct stat a, b;
+
+	path_of(sh, sizeof(sh), "/share");
+	path_of(root, sizeof(root), "/");
+	if (stat(sh, &a) || stat(root, &b))
+		return 0;
+	return a.st_dev != b.st_dev;
+}
+
+static void log_queue(const char *line, long long t)
+{
+	if (logq_n < LOGQ)
+		snprintf(logq[logq_n++], sizeof(logq[0]),
+			 "%.230s (held back until X7DATA was ours, "
+			 "was up=%lld.%lld)", line, t / 1000,
+			 t % 1000 / 100);
+}
+
+/* Write the queued lines, oldest first, while X7DATA is mounted; stop at
+ * the first one that could not be written (the rest stays queued). */
+static void ulog_flush(void)
+{
+	int i, n = 0;
+
+	if (!logq_n || log_held() || !share_mounted())
+		return;
+	for (i = 0; i < logq_n; i++) {
+		if (!fe_log("%s", logq[i]))
+			break;
+		n++;
+	}
+	if (n) {
+		if (n < logq_n)
+			memmove(logq, logq + n,
+				(size_t)(logq_n - n) * sizeof(logq[0]));
+		logq_n -= n;
+	}
 }
 
 static void ulog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -131,25 +177,12 @@ static void ulog(const char *fmt, ...)
 	vsnprintf(line, sizeof(line), fmt, ap);
 	va_end(ap);
 	if (log_held()) {
-		if (logq_n < LOGQ)
-			snprintf(logq[logq_n++], sizeof(logq[0]),
-				 "%.230s (held back until X7DATA was ours, "
-				 "was up=%lld.%lld)", line, t / 1000,
-				 t % 1000 / 100);
+		log_queue(line, t);
 		return;
 	}
-	fe_log("%s", line);
-}
-
-static void ulog_flush(void)
-{
-	int i;
-
-	if (!logq_n || log_held())
-		return;
-	for (i = 0; i < logq_n; i++)
-		fe_log("%s", logq[i]);
-	logq_n = 0;
+	ulog_flush();	/* older lines first */
+	if (logq_n || !share_mounted() || !fe_log("%s", line))
+		log_queue(line, t);
 }
 
 /* ---------------------------------------------------- x7-usb-transfer */
