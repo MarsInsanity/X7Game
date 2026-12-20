@@ -829,3 +829,70 @@ Provided by X7 Game	X7 Game から
 USA	アメリカ
 Europe	ヨーロッパ
 Japan	日本
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s は同名のフォルダーが既にあります
+%s is there already	%s は既に存在します
+A computer is using the card. Eject it there first.	パソコンがカードを使用中です。先にパソコン側で取り出してください。
+A folder and a file cannot replace each other	フォルダーとファイルは置き換えられません
+A folder cannot go into itself	フォルダーを自分自身の中には入れられません
+A folder goes with everything in it.	フォルダーは中身ごと削除されます。
+ACTIONS	操作
+Actions	操作
+Already there	既にあります
+Another drive: left alone	別のドライブ:そのままにしました
+Both are the same file	同じファイルです
+Both panels show the same folder.	両方のパネルで同じフォルダーを表示しています。
+Cancelled	キャンセルしました
+Copy to the other panel	もう一方のパネルへコピー
+Move to the other panel	もう一方のパネルへ移動
+Copying	コピー中
+Delete the marked items (%d)?	マークした項目を削除しますか?(%d)
+Deleting	削除中
+Details	詳細
+Disk info	ディスク情報
+Done, but not everything	完了しましたが、一部は処理されていません
+Done: other drives were left alone	完了:他のドライブには触れていません
+Error	エラー
+File Manager	ファイルマネージャー
+Files	ファイル
+Folders	フォルダー
+MARK	選択
+Mark all	すべて選択
+Mark none	選択を解除
+Marked: %d	選択中:%d
+MENU	メニュー
+Menu	メニュー
+Merge	統合
+Modified	更新日時
+Moving	移動中
+New folder	新しいフォルダー
+Not a file, folder or link	ファイル、フォルダー、リンクのいずれでもありません
+Not found	見つかりません
+Not permitted	許可されていません
+Nothing to do	対象がありません
+On disk	ディスク上
+Only the first %d are shown	最初の %d 件のみ表示しています
+Open the system's folders instead? This needs the PIN.	代わりにシステムのフォルダーを開きますか?PINが必要です。
+Other drives were not counted.	他のドライブは数えていません。
+Overwrite	上書き
+Overwrite all	すべて上書き
+Owner	所有者
+Quit	終了
+Read or write error	読み書きエラー
+Read-only	読み取り専用
+Set a PIN in Settings to open X7 Game's own files.	X7 Game自身のファイルを開くには、設定でPINを設定してください。
+Skip	スキップ
+Skip all	すべてスキップ
+System files	システムファイル
+The file is empty	ファイルは空です
+The folders are nested too deep	フォルダーの階層が深すぎます
+The game card is not mounted.	ゲームカードがマウントされていません。
+The name is too long	名前が長すぎます
+There is no space left	空き容量がありません
+This file is too big to view	このファイルは大きすぎて表示できません
+This is not a text file	テキストファイルではありません
+This name cannot be used	この名前は使えません
+Total	合計
+Used	使用済み
+View	表示
+Wrong PIN	PINが違います

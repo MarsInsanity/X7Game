@@ -829,3 +829,70 @@ Provided by X7 Game	Ibinibigay ng X7 Game
 USA	USA
 Europe	Europa
 Japan	Japan
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	May folder na %s doon
+%s is there already	Nandiyan na ang %s
+A computer is using the card. Eject it there first.	Ginagamit ng computer ang card. I-eject muna ito doon.
+A folder and a file cannot replace each other	Hindi mapapalitan ng folder ang file o ng file ang folder
+A folder cannot go into itself	Hindi maaaring ilagay ang folder sa sarili nito
+A folder goes with everything in it.	Buburahin ang folder kasama ang lahat ng laman nito.
+ACTIONS	MGA AKSYON
+Actions	Mga aksyon
+Already there	Nandiyan na
+Another drive: left alone	Ibang drive: hindi ginalaw
+Both are the same file	Parehong file ang dalawa
+Both panels show the same folder.	Iisang folder ang ipinapakita ng dalawang panel.
+Cancelled	Nakansela
+Copy to the other panel	Kopyahin sa kabilang panel
+Move to the other panel	Ilipat sa kabilang panel
+Copying	Kinokopya
+Delete the marked items (%d)?	Burahin ang mga minarkahang item (%d)?
+Deleting	Binubura
+Details	Mga detalye
+Disk info	Info ng disk
+Done, but not everything	Tapos, pero hindi lahat
+Done: other drives were left alone	Tapos: hindi ginalaw ang ibang drive
+Error	Error
+File Manager	Tagapamahala ng file
+Files	Mga file
+Folders	Mga folder
+MARK	MARKAHAN
+Mark all	Markahan lahat
+Mark none	Alisin ang lahat ng marka
+Marked: %d	Namarkahan: %d
+MENU	MENU
+Menu	Menu
+Merge	Pagsamahin
+Modified	Binago
+Moving	Inililipat
+New folder	Bagong folder
+Not a file, folder or link	Hindi file, folder, o link
+Not found	Hindi natagpuan
+Not permitted	Hindi pinapayagan
+Nothing to do	Walang gagawin
+On disk	Sa disk
+Only the first %d are shown	Ang unang %d lang ang ipinapakita
+Open the system's folders instead? This needs the PIN.	Buksan na lang ang mga folder ng system? Kailangan ng PIN.
+Other drives were not counted.	Hindi binilang ang ibang drive.
+Overwrite	I-overwrite
+Overwrite all	I-overwrite lahat
+Owner	May-ari
+Quit	Lumabas
+Read or write error	Error sa pagbasa o pagsulat
+Read-only	Read-only
+Set a PIN in Settings to open X7 Game's own files.	Magtakda ng PIN sa Mga setting para mabuksan ang sariling mga file ng X7 Game.
+Skip	Laktawan
+Skip all	Laktawan lahat
+System files	Mga file ng system
+The file is empty	Walang laman ang file
+The folders are nested too deep	Masyadong malalim ang pagkakapugad ng mga folder
+The game card is not mounted.	Hindi naka-mount ang game card.
+The name is too long	Masyadong mahaba ang pangalan
+There is no space left	Wala nang espasyo
+This file is too big to view	Masyadong malaki ang file na ito para tingnan
+This is not a text file	Hindi ito text file
+This name cannot be used	Hindi magagamit ang pangalang ito
+Total	Kabuuan
+Used	Nagamit
+View	Tingnan
+Wrong PIN	Maling PIN

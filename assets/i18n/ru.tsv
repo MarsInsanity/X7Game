@@ -829,3 +829,70 @@ Provided by X7 Game	Поставляется с X7 Game
 USA	США
 Europe	Европа
 Japan	Япония
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s: такая папка уже есть
+%s is there already	%s уже существует
+A computer is using the card. Eject it there first.	Карту использует компьютер. Сначала извлеките её на компьютере.
+A folder and a file cannot replace each other	Папка и файл не могут заменить друг друга
+A folder cannot go into itself	Папку нельзя поместить в саму себя
+A folder goes with everything in it.	Папка удаляется вместе со всем содержимым.
+ACTIONS	ДЕЙСТВИЯ
+Actions	Действия
+Already there	Уже есть
+Another drive: left alone	Другой диск: не тронут
+Both are the same file	Это один и тот же файл
+Both panels show the same folder.	Обе панели показывают одну папку.
+Cancelled	Отменено
+Copy to the other panel	Копировать в другую панель
+Move to the other panel	Переместить в другую панель
+Copying	Копирование
+Delete the marked items (%d)?	Удалить отмеченные элементы (%d)?
+Deleting	Удаление
+Details	Сведения
+Disk info	О диске
+Done, but not everything	Готово, но не всё
+Done: other drives were left alone	Готово: другие диски не тронуты
+Error	Ошибка
+File Manager	Файловый менеджер
+Files	Файлы
+Folders	Папки
+MARK	ОТМЕТИТЬ
+Mark all	Отметить все
+Mark none	Снять все отметки
+Marked: %d	Отмечено: %d
+MENU	МЕНЮ
+Menu	Меню
+Merge	Объединить
+Modified	Изменён
+Moving	Перемещение
+New folder	Новая папка
+Not a file, folder or link	Не файл, не папка и не ссылка
+Not found	Не найдено
+Not permitted	Не разрешено
+Nothing to do	Делать нечего
+On disk	На диске
+Only the first %d are shown	Показаны только первые %d
+Open the system's folders instead? This needs the PIN.	Открыть системные папки? Нужен PIN.
+Other drives were not counted.	Другие диски не учтены.
+Overwrite	Заменить
+Overwrite all	Заменить все
+Owner	Владелец
+Quit	Выход
+Read or write error	Ошибка чтения или записи
+Read-only	Только чтение
+Set a PIN in Settings to open X7 Game's own files.	Задайте PIN в настройках, чтобы открывать собственные файлы X7 Game.
+Skip	Пропустить
+Skip all	Пропустить все
+System files	Системные файлы
+The file is empty	Файл пуст
+The folders are nested too deep	Слишком глубокая вложенность папок
+The game card is not mounted.	Карта с играми не подключена.
+The name is too long	Имя слишком длинное
+There is no space left	Нет свободного места
+This file is too big to view	Файл слишком велик для просмотра
+This is not a text file	Это не текстовый файл
+This name cannot be used	Это имя использовать нельзя
+Total	Всего
+Used	Занято
+View	Просмотр
+Wrong PIN	Неверный PIN

@@ -829,3 +829,70 @@ Provided by X7 Game	จัดให้โดย X7 Game
 USA	อเมริกา
 Europe	ยุโรป
 Japan	ญี่ปุ่น
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	มีโฟลเดอร์ %s อยู่แล้ว
+%s is there already	มี %s อยู่แล้ว
+A computer is using the card. Eject it there first.	คอมพิวเตอร์กำลังใช้การ์ดอยู่ ให้ถอดการ์ดออกบนคอมพิวเตอร์ก่อน
+A folder and a file cannot replace each other	โฟลเดอร์กับไฟล์ไม่สามารถแทนที่กันได้
+A folder cannot go into itself	ไม่สามารถวางโฟลเดอร์ไว้ในตัวมันเองได้
+A folder goes with everything in it.	โฟลเดอร์จะถูกลบพร้อมทุกอย่างในนั้น
+ACTIONS	การทำงาน
+Actions	การทำงาน
+Already there	มีอยู่แล้ว
+Another drive: left alone	ไดรฟ์อื่น: ไม่ได้แตะต้อง
+Both are the same file	เป็นไฟล์เดียวกัน
+Both panels show the same folder.	ทั้งสองแผงแสดงโฟลเดอร์เดียวกัน
+Cancelled	ยกเลิกแล้ว
+Copy to the other panel	คัดลอกไปอีกแผง
+Move to the other panel	ย้ายไปอีกแผง
+Copying	กำลังคัดลอก
+Delete the marked items (%d)?	ลบรายการที่เลือกไว้ (%d) ไหม?
+Deleting	กำลังลบ
+Details	รายละเอียด
+Disk info	ข้อมูลดิสก์
+Done, but not everything	เสร็จแล้ว แต่ไม่ครบทั้งหมด
+Done: other drives were left alone	เสร็จแล้ว: ไม่ได้แตะต้องไดรฟ์อื่น
+Error	ข้อผิดพลาด
+File Manager	ตัวจัดการไฟล์
+Files	ไฟล์
+Folders	โฟลเดอร์
+MARK	เลือก
+Mark all	เลือกทั้งหมด
+Mark none	ยกเลิกการเลือก
+Marked: %d	เลือกแล้ว: %d
+MENU	เมนู
+Menu	เมนู
+Merge	รวม
+Modified	แก้ไขเมื่อ
+Moving	กำลังย้าย
+New folder	โฟลเดอร์ใหม่
+Not a file, folder or link	ไม่ใช่ไฟล์ โฟลเดอร์ หรือลิงก์
+Not found	ไม่พบ
+Not permitted	ไม่ได้รับอนุญาต
+Nothing to do	ไม่มีอะไรให้ทำ
+On disk	บนดิสก์
+Only the first %d are shown	แสดงเฉพาะ %d รายการแรก
+Open the system's folders instead? This needs the PIN.	เปิดโฟลเดอร์ของระบบแทนไหม? ต้องใช้ PIN
+Other drives were not counted.	ไม่ได้นับไดรฟ์อื่น
+Overwrite	เขียนทับ
+Overwrite all	เขียนทับทั้งหมด
+Owner	เจ้าของ
+Quit	ออก
+Read or write error	อ่านหรือเขียนผิดพลาด
+Read-only	อ่านอย่างเดียว
+Set a PIN in Settings to open X7 Game's own files.	ตั้ง PIN ในการตั้งค่าเพื่อเปิดไฟล์ของ X7 Game เอง
+Skip	ข้าม
+Skip all	ข้ามทั้งหมด
+System files	ไฟล์ระบบ
+The file is empty	ไฟล์ว่างเปล่า
+The folders are nested too deep	โฟลเดอร์ซ้อนกันลึกเกินไป
+The game card is not mounted.	ยังไม่ได้เมานต์การ์ดเกม
+The name is too long	ชื่อยาวเกินไป
+There is no space left	พื้นที่เต็มแล้ว
+This file is too big to view	ไฟล์นี้ใหญ่เกินกว่าจะดูได้
+This is not a text file	นี่ไม่ใช่ไฟล์ข้อความ
+This name cannot be used	ไม่สามารถใช้ชื่อนี้ได้
+Total	ทั้งหมด
+Used	ใช้แล้ว
+View	ดู
+Wrong PIN	PIN ไม่ถูกต้อง

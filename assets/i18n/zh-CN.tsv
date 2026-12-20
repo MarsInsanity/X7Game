@@ -829,3 +829,70 @@ Provided by X7 Game	X7 Game 自带
 USA	USA
 Europe	Europe
 Japan	Japan
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s 已存在同名文件夹
+%s is there already	%s 已存在
+A computer is using the card. Eject it there first.	电脑正在使用存储卡。请先在电脑上弹出。
+A folder and a file cannot replace each other	文件夹和文件不能互相替换
+A folder cannot go into itself	文件夹不能放入自身
+A folder goes with everything in it.	文件夹及其中所有内容都会被删除。
+ACTIONS	操作
+Actions	操作
+Already there	已存在
+Another drive: left alone	其他驱动器:未改动
+Both are the same file	两者是同一个文件
+Both panels show the same folder.	两个面板显示的是同一个文件夹。
+Cancelled	已取消
+Copy to the other panel	复制到另一个面板
+Move to the other panel	移动到另一个面板
+Copying	正在复制
+Delete the marked items (%d)?	删除已标记的项目(%d)?
+Deleting	正在删除
+Details	详细信息
+Disk info	磁盘信息
+Done, but not everything	已完成,但并非全部
+Done: other drives were left alone	已完成:未改动其他驱动器
+Error	错误
+File Manager	文件管理器
+Files	文件
+Folders	文件夹
+MARK	标记
+Mark all	全部标记
+Mark none	取消全部标记
+Marked: %d	已标记:%d
+MENU	菜单
+Menu	菜单
+Merge	合并
+Modified	修改时间
+Moving	正在移动
+New folder	新建文件夹
+Not a file, folder or link	不是文件、文件夹或链接
+Not found	未找到
+Not permitted	不允许
+Nothing to do	没有可做的
+On disk	占用空间
+Only the first %d are shown	仅显示前 %d 项
+Open the system's folders instead? This needs the PIN.	改为打开系统文件夹?这需要 PIN。
+Other drives were not counted.	其他驱动器未计入。
+Overwrite	覆盖
+Overwrite all	全部覆盖
+Owner	所有者
+Quit	退出
+Read or write error	读写错误
+Read-only	只读
+Set a PIN in Settings to open X7 Game's own files.	请先在设置中设置 PIN,才能打开 X7 Game 自己的文件。
+Skip	跳过
+Skip all	全部跳过
+System files	系统文件
+The file is empty	文件是空的
+The folders are nested too deep	文件夹嵌套过深
+The game card is not mounted.	游戏存储卡未挂载。
+The name is too long	名称太长
+There is no space left	没有剩余空间
+This file is too big to view	此文件太大,无法查看
+This is not a text file	这不是文本文件
+This name cannot be used	无法使用此名称
+Total	总计
+Used	已用
+View	查看
+Wrong PIN	PIN 错误

@@ -829,3 +829,70 @@ Provided by X7 Game	Isporučuje X7 Game
 USA	SAD
 Europe	Evropa
 Japan	Japan
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s već postoji kao fascikla
+%s is there already	%s već postoji
+A computer is using the card. Eject it there first.	Računar koristi karticu. Prvo je izbaci na računaru.
+A folder and a file cannot replace each other	Fascikla i datoteka ne mogu zamijeniti jedna drugu
+A folder cannot go into itself	Fascikla ne može ući u samu sebe
+A folder goes with everything in it.	Fascikla se briše sa svim što je u njoj.
+ACTIONS	RADNJE
+Actions	Radnje
+Already there	Već postoji
+Another drive: left alone	Drugi disk: ostavljen netaknut
+Both are the same file	Riječ je o istoj datoteci
+Both panels show the same folder.	Oba panela prikazuju istu fasciklu.
+Cancelled	Otkazano
+Copy to the other panel	Kopiraj u drugi panel
+Move to the other panel	Premjesti u drugi panel
+Copying	Kopiranje
+Delete the marked items (%d)?	Izbrisati označene stavke (%d)?
+Deleting	Brisanje
+Details	Detalji
+Disk info	Podaci o disku
+Done, but not everything	Gotovo, ali ne sve
+Done: other drives were left alone	Gotovo: drugi diskovi su ostali netaknuti
+Error	Greška
+File Manager	Upravljač datotekama
+Files	Datoteke
+Folders	Fascikle
+MARK	OZNAČI
+Mark all	Označi sve
+Mark none	Poništi oznake
+Marked: %d	Označeno: %d
+MENU	MENI
+Menu	Meni
+Merge	Spoji
+Modified	Izmijenjeno
+Moving	Premještanje
+New folder	Nova fascikla
+Not a file, folder or link	Nije datoteka, fascikla ni veza
+Not found	Nije pronađeno
+Not permitted	Nije dozvoljeno
+Nothing to do	Nema šta da se radi
+On disk	Na disku
+Only the first %d are shown	Prikazano je samo prvih %d
+Open the system's folders instead? This needs the PIN.	Otvoriti umjesto toga sistemske fascikle? Potreban je PIN.
+Other drives were not counted.	Drugi diskovi nisu prebrojani.
+Overwrite	Prepiši
+Overwrite all	Prepiši sve
+Owner	Vlasnik
+Quit	Izađi
+Read or write error	Greška pri čitanju ili pisanju
+Read-only	Samo za čitanje
+Set a PIN in Settings to open X7 Game's own files.	Postavi PIN u Postavkama da bi otvorio vlastite datoteke X7 Game-a.
+Skip	Preskoči
+Skip all	Preskoči sve
+System files	Sistemske datoteke
+The file is empty	Datoteka je prazna
+The folders are nested too deep	Fascikle su previše duboko ugniježđene
+The game card is not mounted.	Kartica sa igrama nije montirana.
+The name is too long	Naziv je predug
+There is no space left	Nema više prostora
+This file is too big to view	Ova datoteka je prevelika za prikaz
+This is not a text file	Ovo nije tekstualna datoteka
+This name cannot be used	Ovaj naziv se ne može koristiti
+Total	Ukupno
+Used	Iskorišćeno
+View	Prikaži
+Wrong PIN	Pogrešan PIN
