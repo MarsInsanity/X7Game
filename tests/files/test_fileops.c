@@ -1684,6 +1684,90 @@ static void test_setid_bits(void)
 	wipe(d);
 }
 
+/* one action over many names looks at the destination once (its dead
+ * copies' leftovers), not once for every name; outside a batch every copy
+ * still looks */
+static void test_clean_once(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], d2[PATH_MAX], a[PATH_MAX], n[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	pid_t dead = dead_pid();
+	int i, before;
+
+	fresh(s, "co-src");
+	fresh(d, "co-dst");
+	fresh(d2, "co-dst2");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	h = hooks_of(&k);
+	/* a big destination folder (2000 names) and 60 files to copy */
+	for (i = 0; i < 2000; i++) {
+		snprintf(n, sizeof(n), "old%04d", i);
+		p(a, d, n);
+		put(a, "o");
+	}
+	for (i = 0; i < 60; i++) {
+		snprintf(n, sizeof(n), "f%02d", i);
+		p(a, s, n);
+		put(a, "x");
+	}
+	snprintf(n, sizeof(n), ".x7files-%ld-4.tmp", (long)dead);
+	p(a, d, n);
+	put(a, "half");
+
+	/* outside a batch: a look before every copy, as it was */
+	before = fo_clean_scans();
+	for (i = 0; i < 10; i++) {
+		snprintf(n, sizeof(n), "f%02d", i);
+		CHECK_INT(fo_copy(s, n, d, &h, &st), FO_DONE);
+	}
+	CHECK_INT(fo_clean_scans() - before, 10);
+	CHECK(!there(a));		/* the leftover went at the first */
+
+	/* in a batch: one look, for 50 names, and all of them copied */
+	snprintf(n, sizeof(n), ".x7files-%ld-5.tmp", (long)dead);
+	p(a, d, n);
+	put(a, "half");
+	before = fo_clean_scans();
+	fo_batch(1);
+	for (i = 10; i < 60; i++) {
+		snprintf(n, sizeof(n), "f%02d", i);
+		CHECK_INT(fo_copy(s, n, d, &h, &st), FO_DONE);
+	}
+	CHECK_INT(fo_clean_scans() - before, 1);
+	CHECK(!there(a));		/* ... and it was cleaned all the same */
+	/* the same folder again in the batch: no new look */
+	snprintf(n, sizeof(n), "f%02d", 0);
+	CHECK_INT(fo_copy(s, n, d, &h, &st), FO_DONE);
+	CHECK_INT(fo_clean_scans() - before, 1);
+	/* another destination in the same batch: one look more, once */
+	for (i = 0; i < 5; i++) {
+		snprintf(n, sizeof(n), "f%02d", i);
+		CHECK_INT(fo_copy(s, n, d2, &h, &st), FO_DONE);
+	}
+	CHECK_INT(fo_clean_scans() - before, 2);
+	/* the next action looks again */
+	fo_batch(0);
+	fo_batch(1);
+	snprintf(n, sizeof(n), "f%02d", 0);
+	CHECK_INT(fo_copy(s, n, d2, &h, &st), FO_DONE);
+	CHECK_INT(fo_clean_scans() - before, 3);
+	fo_batch(0);
+	/* and out of the batch every copy looks again */
+	CHECK_INT(fo_copy(s, n, d2, &h, &st), FO_DONE);
+	CHECK_INT(fo_clean_scans() - before, 4);
+	for (i = 0; i < 60; i++) {
+		snprintf(n, sizeof(n), "f%02d", i);
+		p(a, d, n);
+		CHECK(there(a));
+	}
+	wipe(s);
+	wipe(d);
+	wipe(d2);
+}
+
 /* a folder on a read-only file system (the hook says it for the one folder
  * and all under it): every write is refused at once, with one error, and
  * reading from it is as before */
@@ -2065,6 +2149,7 @@ int main(int argc, char **argv)
 	test_replace_fsync();
 	test_setid_bits();
 	test_readonly();
+	test_clean_once();
 	{
 		char c[PATH_MAX];
 

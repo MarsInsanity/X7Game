@@ -312,6 +312,12 @@ finish copy-link
 expect "a link is copied as a link, never what it points at" [ -L "$S/Dir1/linkout" ]
 expect "... the target is untouched" body "$W/boot/x7game/secret.txt" secret
 world
+ui copy-two 'ST,D,D,SE,D,D,SE,X,A,w2500'
+finish copy-two
+expect "two files copied in one action" [ "$(ls "$S/Dir1" | wc -l)" -eq 3 ]
+expect "... the destination looked at once, not once per file" \
+	traced "clean-scans 1"
+world
 echo old >"$S/Dir1/b.txt"
 ui over-skip 'ST,D,D,X,A,w100,D,A,w2500'
 finish over-skip
