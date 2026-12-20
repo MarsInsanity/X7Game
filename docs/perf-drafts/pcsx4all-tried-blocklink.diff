@@ -1,0 +1,253 @@
+diff --git a/src/recompiler/mips/rec_bcu.cpp.h b/src/recompiler/mips/rec_bcu.cpp.h
+index c159668..991dcc2 100644
+--- a/src/recompiler/mips/rec_bcu.cpp.h
++++ b/src/recompiler/mips/rec_bcu.cpp.h
+@@ -288,7 +288,7 @@ static void iJumpNormal(uint32_t bpc)
+ 	if (!use_fastpath_return)
+ 		emitBlockReturnPC(bpc, BCU_FIRST_INSTRUCTION_ALWAYS_EXECUTED);
+ 
+-	rec_recompile_end_part2(use_fastpath_return);
++	rec_recompile_end_chain(bpc, use_fastpath_return, 1);
+ 
+ 	end_block = 1;
+ }
+@@ -322,7 +322,7 @@ static void iJumpAL(uint32_t bpc, uint32_t nbpc)
+ 	if (!use_fastpath_return)
+ 		emitBlockReturnPC(bpc, BCU_FIRST_INSTRUCTION_ALWAYS_EXECUTED);
+ 
+-	rec_recompile_end_part2(use_fastpath_return);
++	rec_recompile_end_chain(bpc, use_fastpath_return, 2);
+ 
+ 	end_block = 1;
+ }
+@@ -483,7 +483,7 @@ static void emitBxxZ(int andlink, uint32_t bpc, uint32_t nbpc)
+ 	if (bd_slot_loc == (uintptr_t)recMem)
+ 		NOP();  // <BD slot>
+ 
+-	rec_recompile_end_part2(use_fastpath_return);
++	rec_recompile_end_chain(bpc, use_fastpath_return, 8);
+ 
+ 	regPopState();
+ 
+@@ -605,7 +605,7 @@ static void emitBxx(uint32_t bpc)
+ 	if (bd_slot_loc == (uintptr_t)recMem)
+ 		NOP();  // <BD slot>
+ 
+-	rec_recompile_end_part2(use_fastpath_return);
++	rec_recompile_end_chain(bpc, use_fastpath_return, 4);
+ 
+ 	fixup_branch(backpatch);
+ 	regUnlock(br1);
+diff --git a/src/recompiler/mips/recompiler.c b/src/recompiler/mips/recompiler.c
+index ed9ca12..9addf4d 100644
+--- a/src/recompiler/mips/recompiler.c
++++ b/src/recompiler/mips/recompiler.c
+@@ -374,6 +374,145 @@ do { \
+ #endif
+ 
+ 
++/* Block linking. A block exit to a constant PC in RAM (J, JAL, BEQ/BNE and
++ *  the other branches) does what the dispatch loop does between blocks:
++ *  adds the block's cycles to psxRegs.cycle, stores pc and cycle, and
++ *  unless psxBranchTest() is due (cycle >= io_cycle_counter) or the target
++ *  isn't compiled, jumps straight into the target's code. Otherwise it
++ *  returns to the loop with no cycles left to add ($v1 = 0), through $ra
++ *  (indirect block returns: a linked jump keeps $ra, which part1 loaded)
++ *  or block_ret_addr (direct returns). Exits a block returns from to its
++ *  own start through the direct loop's 'fastpath' aren't linked.
++ * Not inside recExecuteBlock(): its loop stops at
++ *  a target PC, which a linked jump would skip (the real BIOS's start-up
++ *  runs there, until 0x80030000; recExecute() clears that code). HLE
++ *  softcalls also run blocks through recExecuteBlock() and stop at
++ *  0x80001000: exits into the first 64 KB of RAM are never linked.
++ * A target compiled when the exit is compiled is reached with a direct J,
++ *  after checking that its code table entry still points there (stores
++ *  that hit code clear entries from emitted code, see
++ *  emit_code_invalidations); others through the table with JR. Exits to a
++ *  target that isn't compiled yet are noted, and rewritten in the J form
++ *  when it is (end of recRecompile()). Both forms take 6 words.
++ * MIPSREC_CHAIN=0: off; =1: link but never rewrite to J.
++ *  MIPSREC_CHAIN_KINDS: 1 J, 2 JAL, 4 BEQ/BNE, 8 other branches. */
++static inline void clear_insn_cache(void *start, void *end, int flags);
++
++static uint8_t rec_chain_on = 1;
++static uint8_t rec_chain_patch_on = 1;
++static uint32_t rec_chain_kinds = ~0u;
++static uint8_t rec_in_execute_block;	/* recExecuteBlock() is running */
++
++#define CHAIN_SITES_MAX 32768
++#define CHAIN_HASH      4096
++static struct { uint32_t *site; uint32_t pc; int32_t next; uint8_t direct; } chain_site[CHAIN_SITES_MAX];
++static int32_t chain_head[CHAIN_HASH];
++static uint32_t chain_nsites;
++
++static void rec_chain_reset(void)
++{
++	memset(chain_head, 0xff, sizeof(chain_head));	/* -1: none */
++	chain_nsites = 0;
++}
++
++/* With direct block returns, the dispatch loop keeps the code address of
++ *  the block it entered at 16($sp), where a block's 'fastpath' return to
++ *  its own start jumps: a linked jump into another block updates it. */
++#define CHAIN_SW_START_ADDR	(0xac000000 | (MIPSREG_SP << 21) | (TEMP_2 << 16) | 16)	/* sw $t2, 16($sp) */
++
++static void rec_chain_write_jr(uint32_t *w, int direct)
++{
++	w[0] = 0x10000000 | (TEMP_2 << 21) | 5;		/* beqz $t2, slow */
++	w[1] = 0;
++	w[2] = 0x00000008 | (TEMP_2 << 21);		/* jr   $t2 */
++	w[3] = direct ? CHAIN_SW_START_ADDR : 0;	/* <BD> */
++	w[4] = 0;
++	w[5] = 0;
++}
++
++static void rec_chain_write_j(uint32_t *w, uint32_t code, int direct)
++{
++	w[0] = 0x3c000000 | (TEMP_3 << 16) | (code >> 16);	/* lui  $t3, hi */
++	w[1] = 0x34000000 | (TEMP_3 << 21) | (TEMP_3 << 16) | (code & 0xffff);
++	w[2] = 0x14000000 | (TEMP_2 << 21) | (TEMP_3 << 16) | 3; /* bne $t2, $t3, slow */
++	w[3] = 0;
++	w[4] = 0x08000000 | ((code & 0x0fffffff) >> 2);		/* j    code */
++	w[5] = direct ? CHAIN_SW_START_ADDR : 0;		/* <BD> */
++}
++
++/* The block for 'bpc' was just compiled at 'code': point noted exits at it */
++static void rec_chain_patch(uint32_t bpc, uint32_t code)
++{
++	int32_t i;
++
++	for (i = chain_head[(bpc >> 2) & (CHAIN_HASH - 1)]; i >= 0; i = chain_site[i].next) {
++		if (chain_site[i].pc != bpc)
++			continue;
++		rec_chain_write_j(chain_site[i].site, code, chain_site[i].direct);
++		clear_insn_cache(chain_site[i].site, chain_site[i].site + 6, 0);
++	}
++}
++
++/* Can the exit to 'bpc' be linked? */
++static inline int rec_chain_ok(uint32_t bpc, uint32_t kind)
++{
++	return rec_chain_on && (rec_chain_kinds & kind) && rec_mem_mapped &&
++	       !rec_in_execute_block &&
++	       !(bpc & 3) && !(bpc & 0x0f800000) && (bpc & 0x1fffff) >= 0x10000;
++}
++
++/* In place of rec_recompile_end_part2(), with $v0 = new PC (from
++ *  emitBlockReturnPC()) and $ra = block return (part1) */
++static void rec_recompile_end_chain(uint32_t bpc, uint8_t use_fastpath_return, uint32_t kind)
++{
++	const uint32_t cycles = ADJUST_CLOCK((pc - oldpc) / 4);
++	const uint32_t ent = (uint32_t)(REC_RAM_VADDR | (bpc & 0x00ffffff));
++	uint32_t *skip1;
++	uint32_t code;
++
++	if (use_fastpath_return || !rec_chain_ok(bpc, kind)) {
++		rec_recompile_end_part2(use_fastpath_return);
++		return;
++	}
++	code = PC_REC32(bpc);
++
++	LUI(TEMP_2, (ent + 0x8000) >> 16);
++	LW(TEMP_0, PERM_REG_1, off(cycle));
++	LW(TEMP_1, PERM_REG_1, off(io_cycle_counter));
++	LW(TEMP_2, TEMP_2, ent & 0xffff);		// code table entry
++	if (cycles <= 0x7fff) {
++		ADDIU(TEMP_0, TEMP_0, cycles);
++	} else {
++		LI32(TEMP_3, cycles);
++		ADDU(TEMP_0, TEMP_0, TEMP_3);
++	}
++	SW(TEMP_0, PERM_REG_1, off(cycle));
++	SLTU(TEMP_1, TEMP_0, TEMP_1);			// cycle < io_cycle_counter
++	skip1 = recMem;
++	BEQZ(TEMP_1, 0);				// psxBranchTest() is due
++	SW(MIPSREG_V0, PERM_REG_1, off(pc));		// <BD>
++	if (code) {
++		rec_chain_write_j(recMem, code, block_ret_addr != 0);	// slow path when
++	} else {						//  the entry has changed
++		rec_chain_write_jr(recMem, block_ret_addr != 0);	// slow path: not compiled
++		if (rec_chain_patch_on && chain_nsites < CHAIN_SITES_MAX) {
++			const uint32_t h = (bpc >> 2) & (CHAIN_HASH - 1);
++			chain_site[chain_nsites].site = recMem;
++			chain_site[chain_nsites].pc = bpc;
++			chain_site[chain_nsites].direct = block_ret_addr != 0;
++			chain_site[chain_nsites].next = chain_head[h];
++			chain_head[h] = (int32_t)chain_nsites++;
++		}
++	}
++	recMem += 6;
++	fixup_branch(skip1);
++	if (block_ret_addr)
++		J(block_ret_addr);
++	else
++		JR(MIPSREG_RA);
++	LI16(MIPSREG_V1, 0);				// <BD> cycles already added
++}
++
+ #include "opcodes.h"
+ 
+ #ifndef HAVE_MIPS32R2_CACHE_OPS
+@@ -517,6 +656,9 @@ static void recRecompile()
+ 
+ 	DISASM_HOST();
+ 	clear_insn_cache(recMemStart, recMem, 0);
++
++	if (rec_chain_patch_on)
++		rec_chain_patch(oldpc, (uint32_t)(uintptr_t)recMemStart);
+ }
+ 
+ 
+@@ -524,6 +666,16 @@ static int recInit()
+ {
+ 	REC_LOG("Initializing\n");
+ 
++	{
++		const char *e = getenv("MIPSREC_CHAIN");
++		rec_chain_on = !(e && e[0] == '0');
++		rec_chain_patch_on = rec_chain_on && !(e && e[0] == '1');
++		e = getenv("MIPSREC_CHAIN_KINDS");
++		if (e)
++			rec_chain_kinds = strtoul(e, NULL, 0);
++		rec_chain_reset();
++	}
++
+ 	recMem = (uint32_t*)recMemBase;
+ 
+ 	// Init code buffer, to allocate the RAM we need in advance. Filling with
+@@ -1465,7 +1617,7 @@ __asm__ __volatile__ (
+  * IMPORTANT: Functions containing inline ASM should have attribute 'noinline'.
+  *            Crashes at callsites can occur otherwise, at least with GCC 4.xx.
+  */
+-__attribute__((noinline)) static void recExecuteBlock(unsigned target_pc)
++__attribute__((noinline)) static void recExecuteBlock_run(unsigned target_pc)
+ {
+ 	// Set block_ret_addr to 0, so generated code uses indirect returns
+ 	block_ret_addr = block_fast_ret_addr = 0;
+@@ -1633,6 +1785,18 @@ __asm__ __volatile__ (
+ #endif
+ }
+ 
++/* Blocks compiled while this runs get no linked exits (see rec_chain_ok()).
++ *  Kept out of recExecuteBlock_run(): nothing may stay live across its asm,
++ *  which overwrites temporaries without listing them. */
++static void recExecuteBlock(unsigned target_pc)
++{
++	const uint8_t in_block_old = rec_in_execute_block;
++
++	rec_in_execute_block = 1;
++	recExecuteBlock_run(target_pc);
++	rec_in_execute_block = in_block_old;
++}
++
+ 
+ static void recExecute()
+ {
+@@ -1784,6 +1948,7 @@ static void recReset()
+ 	memset(recROM, 0, REC_ROM_SIZE);
+ 
+ 	recMem = (uint32_t*)recMemBase;
++	rec_chain_reset();
+ 
+ 	regReset();
+ 

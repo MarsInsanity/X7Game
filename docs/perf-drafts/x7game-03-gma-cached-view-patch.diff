@@ -1,0 +1,134 @@
+diff --git a/br2-external/board/r36sx/patches/linux/0022-fbdev-hc16xx-gma-opt-in-cached-view-for-16-KB-pages.patch b/br2-external/board/r36sx/patches/linux/0022-fbdev-hc16xx-gma-opt-in-cached-view-for-16-KB-pages.patch
+new file mode 100644
+index 0000000..146dacf
+--- /dev/null
++++ b/br2-external/board/r36sx/patches/linux/0022-fbdev-hc16xx-gma-opt-in-cached-view-for-16-KB-pages.patch
+@@ -0,0 +1,128 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: X7 Game build <x7game@invalid>
++Date: Thu, 17 Dec 2026 23:20:00 -0800
++Subject: [PATCH] fbdev: hc16xx-gma: opt-in cached view for 16 KB pages (X7 Game)
++
++DRAFT, not run on a console. Builds on linux-hichip 22d03eeb with X7's 0001-0021, 16 KB pages.
++
++User space maps the pixels uncached, so every store of an emulator frame is
++its own bus write: drawing Bloody Roar II's frames to the screen costs
++PCSX4ALL about 3 M cycles a frame (43.4 fps on screen, 50.5 headless).
++Add a second, cached view of the same buffer at mmap offset CACHED_VIEW
++(PAGE_ALIGN(PIXEL_BYTES), just past the buffer). A program that maps it
++stores into the data cache like into any memory, and FBIOPAN_DISPLAY writes
++the page back before the flip (dma_cache_wback() on the kernel's KSEG0
++address; a page larger than the cache costs one index walk of the 32 KB
++data cache). Programs that map at 0 see no change.
++
++The view needs a data cache without aliases: the 74K's 32 KB 4-way cache
++has 8 KB ways, more than a 4 KB page, so with 4 KB pages the kernel's
++write-back could miss lines the program dirtied. hc_mmap() refuses the
++view (EINVAL) while cpu_has_dc_aliases, so it only works with
++CONFIG_PAGE_SIZE_16KB - the same reason SiarheiVolkau's hc16xx DRM driver
++(linux-hichip c9aec1f9c8, "DE make framebuffers cacheable") went to 16 KB
++pages. Programs fall back to offset 0 on EINVAL.
++
++A program using the view must show every frame with FBIOPAN_DISPLAY, also
++with a single buffer (same yoffset): that is when the write-back happens.
++For the best result it should also prepare each output line with
++PREF 30 (PrepareForStore) so that writing a line does not first read it.
++---
++diff --git a/drivers/video/fbdev/hc16xx-gma-fb.c b/drivers/video/fbdev/hc16xx-gma-fb.c
++index 8cdbe4a..b32e24d 100644
++--- a/drivers/video/fbdev/hc16xx-gma-fb.c
+++++ b/drivers/video/fbdev/hc16xx-gma-fb.c
++@@ -22,6 +22,8 @@
++  */
++ #include <linux/dma-direct.h>
++ #include <linux/dma-mapping.h>
+++#include <asm/cpu-features.h>
+++#include <asm/io.h>
++ #include <linux/fb.h>
++ #include <linux/mm.h>
++ #include <linux/io.h>
++@@ -84,6 +86,7 @@ struct hc_gma {
++ 	 * the buffer into the out_* window ("scale" attribute); src_w 0 = off */
++ 	unsigned int src_w, src_h, out_x, out_y, out_w, out_h;
++ 	bool sharp;			/* scale_mode "duplicate" instead of the filter */
+++	bool cached_view;		/* X7 Game: someone mapped CACHED_VIEW (see hc_mmap) */
++ };
++ 
++ /*
++@@ -473,12 +476,34 @@ static void hc_flip_locked(struct hc_gma *g)
++ 	writel(g->saved_mask, g->regs + GMA_MASK);
++ }
++ 
+++/*
+++ * X7 Game: the cached view (see hc_mmap). A program that draws through it
+++ * shows a page with FBIOPAN_DISPLAY, also when the page does not change (a
+++ * single buffer): its stores may still sit in the data cache, so write the
+++ * page back first. dma_cache_wback() works on the kernel's cached (KSEG0)
+++ * address of the same memory; that reaches the lines the program dirtied
+++ * only because the data cache has no aliases (16 KB pages; hc_mmap refuses
+++ * the view otherwise). A page larger than the cache costs one walk of the
+++ * whole cache by index (r4k_dma_cache_wback_inv), not a walk of the page.
+++ */
+++static void hc_wback_page(struct hc_gma *g, struct fb_info *info, u32 yoffset)
+++{
+++	unsigned long base;
+++
+++	if (!READ_ONCE(g->cached_view))
+++		return;
+++	base = (unsigned long)phys_to_virt(dma_to_phys(g->dev, g->pixels_dma));
+++	dma_cache_wback(base + yoffset * info->fix.line_length,
+++			info->var.yres * info->fix.line_length);
+++}
+++
++ static int hc_pan_display(struct fb_var_screeninfo *v, struct fb_info *info)
++ {
++ 	struct hc_gma *g = info->par;
++ 
++ 	if (v->xoffset || !hc_yoffset_ok(v->yoffset, info->var.yres_virtual))
++ 		return -EINVAL;
+++	hc_wback_page(g, info, v->yoffset);
++ 	mutex_lock(&g->lock);
++ 	if (v->yoffset != g->yoffset) {
++ 		g->yoffset = v->yoffset;
++@@ -522,6 +547,20 @@ static int hc_ioctl(struct fb_info *info, unsigned int cmd, unsigned long arg)
++  */
++ static bool mmap_wc;
++ module_param(mmap_wc, bool, 0644);
+++
+++/*
+++ * X7 Game: a cached view of the pixels, for programs that ask for it by
+++ * mapping at offset CACHED_VIEW (just past the buffer) instead of 0. Their
+++ * stores go to the data cache like any other memory instead of out to the
+++ * bus one by one, and hc_pan_display() writes the page back before it is
+++ * shown, so such a program must show every frame with FBIOPAN_DISPLAY (the
+++ * emulators flip pages anyway). Programs that map at 0 are not affected.
+++ * Only without data-cache aliases: the 74K's 32 KB 4-way cache has 8 KB per
+++ * way, more than a 4 KB page, so this needs CONFIG_PAGE_SIZE_16KB (as
+++ * SiarheiVolkau's hc16xx DRM driver does for its cacheable framebuffers);
+++ * with 4 KB pages the mmap fails with EINVAL and the program maps at 0.
+++ */
+++#define CACHED_VIEW PAGE_ALIGN(PIXEL_BYTES)
++ MODULE_PARM_DESC(mmap_wc, "map the pixels for user space write-combined (MIPS uncached accelerated); off by default");
++ 
++ static int hc_mmap(struct fb_info *info, struct vm_area_struct *vma)
++@@ -532,6 +571,20 @@ static int hc_mmap(struct fb_info *info, struct vm_area_struct *vma)
++ 	phys_addr_t phys;
++ 	pgprot_t prot;
++ 
+++	if (off >= CACHED_VIEW) {
+++		off -= CACHED_VIEW;
+++		if (cpu_has_dc_aliases || off >= PAGE_ALIGN(PIXEL_BYTES) ||
+++		    size > PAGE_ALIGN(PIXEL_BYTES) - off)
+++			return -EINVAL;
+++		phys = dma_to_phys(g->dev, g->pixels_dma);
+++		WRITE_ONCE(g->cached_view, true);
+++		dev_info_once(g->dev, "user space mapping: cached view\n");
+++		/* vm_page_prot of a shared mapping is cacheable */
+++		return remap_pfn_range(vma, vma->vm_start,
+++				       PHYS_PFN(phys) + (off >> PAGE_SHIFT),
+++				       size, vma->vm_page_prot);
+++	}
+++
++ 	if (!READ_ONCE(mmap_wc))
++ 		return dma_mmap_coherent(g->dev, vma, g->pixels, g->pixels_dma, PIXEL_BYTES);
++ 
