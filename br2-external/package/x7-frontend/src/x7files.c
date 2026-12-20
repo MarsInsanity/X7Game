@@ -343,7 +343,7 @@ static void wait_message(void)
 static int unlock(void)
 {
 	char digits[SEC_PIN_MAX + 2];
-	int len, r, rc;
+	int len, min, max, r, rc;
 
 	if (unlocked)
 		return 1;
@@ -362,11 +362,17 @@ static int unlock(void)
 		wait_message();
 		return 0;
 	}
+	/* the PIN's length as the file says; when the file does not say (a
+	 * damaged or missing pin_len line), any of 4..6 digits is taken and
+	 * checked - a 6-digit PIN must not be locked out by a guess of 4 */
 	len = sec_pin_len();
-	if (len < SEC_PIN_MIN || len > SEC_PIN_MAX)
-		len = SEC_PIN_MIN;
+	min = max = len;
+	if (!sec_pin_len_known() || len < SEC_PIN_MIN || len > SEC_PIN_MAX) {
+		min = SEC_PIN_MIN;
+		max = SEC_PIN_MAX;
+	}
 	digits[0] = 0;
-	r = x7ui_input(T("Enter PIN"), NULL, digits, sizeof(digits), len, len,
+	r = x7ui_input(T("Enter PIN"), NULL, digits, sizeof(digits), min, max,
 		       X7UI_SECRET | X7UI_DIGITS);
 	if (r != X7UI_OK) {
 		memset(digits, 0, sizeof(digits));

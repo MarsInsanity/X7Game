@@ -79,6 +79,11 @@ int sec_init(void);
 int sec_pin_set(void);		/* a PIN is stored (or the file cannot be
 				   read: as if one were) */
 int sec_pin_len(void);		/* its digits (SEC_PIN_MIN when none) */
+/* 1 when sec_pin_len() is what the file said (or the PIN set in this run);
+ * 0 when there is no PIN or the file's pin_len line is missing or not a
+ * length of 4..6 - then sec_pin_len() is only the shortest, and a prompt
+ * that wants the PIN must take any of 4..6 digits and check them. */
+int sec_pin_len_known(void);
 int sec_child_on(void);		/* child mode is on */
 /* the security file is there but could not be read at all (or there was no
  * memory to read it): the boot lock says so and how to recover, as no PIN

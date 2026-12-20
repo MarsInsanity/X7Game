@@ -443,6 +443,73 @@ static void test_pin_damaged(void)
 	CHECK(!sec_pin_set());
 }
 
+/* sec_pin_len_known(): the file's pin_len was a length, or it was not (a
+ * missing or damaged line leaves the shortest as a guess, and a prompt that
+ * wants the PIN must then take any of 4..6 digits) */
+static void test_pin_len_known(void)
+{
+	static const char *const lens[] = {
+		"", "pin_len=\n", "pin_len=abc\n", "pin_len=3\n",
+		"pin_len=7\n", "pin_len=-6\n", "pin_len=99999999999999999\n",
+	};
+	char hash[65], text[900];
+	size_t i;
+
+	fresh();
+	CHECK(!sec_pin_len_known());		/* no PIN */
+	CHECK(sec_set_pin("123456") == SEC_OK);
+	CHECK(sec_pin_len_known());
+	CHECK(sec_pin_len() == 6);
+	CHECK(sec_init() == 0);			/* read back from the file */
+	CHECK(sec_pin_len_known());
+	CHECK(sec_pin_len() == 6);
+	CHECK(sec_remove_pin() == SEC_OK);
+	CHECK(!sec_pin_len_known());
+
+	hex_of("123456", "000102030405060708090a0b0c0d0e0f", 1000, hash);
+	for (i = 0; i < sizeof(lens) / sizeof(lens[0]); i++) {
+		snprintf(text, sizeof(text),
+			 "version=1\n%spin_iters=1000\n"
+			 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+			 "pin_hash=%s\n", lens[i], hash);
+		write_text(SEC_FILE, text);
+		CHECK(sec_init() == 0);
+		CHECK(sec_pin_set());
+		CHECK(!sec_pin_len_known());	/* not said */
+		CHECK(sec_pin_len() == SEC_PIN_MIN);	/* only the shortest */
+		/* and the six digits still check */
+		CHECK(sec_verify_pin("123456") == SEC_OK);
+		CHECK(sec_verify_pin("1234") == SEC_WRONG);
+	}
+	/* a good line is known: 4, 5, 6 */
+	for (i = 4; i <= 6; i++) {
+		snprintf(text, sizeof(text),
+			 "version=1\npin_len=%zu\npin_iters=1000\n"
+			 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+			 "pin_hash=%s\n", i, hash);
+		write_text(SEC_FILE, text);
+		CHECK(sec_init() == 0);
+		CHECK(sec_pin_len_known());
+		CHECK(sec_pin_len() == (int)i);
+	}
+	/* a failed change of the PIN gives the old state back, length too */
+	snprintf(text, sizeof(text),
+		 "version=1\npin_iters=1000\n"
+		 "pin_salt=000102030405060708090a0b0c0d0e0f\n"
+		 "pin_hash=%s\n", hash);
+	write_text(SEC_FILE, text);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_len_known());
+	CHECK(sec_verify_pin("123456") == SEC_OK);	/* writes allowed */
+	save_block();
+	CHECK(sec_set_pin("1111") == SEC_IO);
+	save_unblock();
+	CHECK(!sec_pin_len_known());
+	CHECK(sec_pin_len() == SEC_PIN_MIN);
+	CHECK(sec_set_pin("1111") == SEC_OK);
+	CHECK(sec_pin_len_known());
+}
+
 /* a pin_salt or pin_hash line that is there but does not decode is a
  * damaged file, not "no PIN": the console says so, keeps child mode off
  * (nothing can check a PIN against half a pair) and writes nothing over
@@ -2407,6 +2474,7 @@ int main(void)
 	test_pin_iters_kept();
 	test_boot_lock();
 	test_pin_damaged();
+	test_pin_len_known();
 	test_pin_line_damaged();
 	test_pin_iters_capped();
 	test_attempts();

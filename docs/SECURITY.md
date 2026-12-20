@@ -372,6 +372,11 @@ for every system the card has, so the file gets one line per system).
   link or `..` cannot get round the PIN. It asks once per run (the unlock
   lives in the process only). Every operation re-checks the resolved source
   and destination, and a failed resolution is treated as outside.
+- Its PIN prompt takes the digits the file's `pin_len` says. A file whose
+  `pin_len` line is missing or not 4..6 (`sec_pin_len_known()` is 0) leaves
+  the length unknown: the prompt then takes any 4 to 6 digits and checks
+  them, so a 6-digit PIN is not locked out by a guess of 4. (The frontend's
+  own wheels still use `sec_pin_len()`: with such a file they offer 4.)
 - **No PIN set means no way out of /share.** `sec_pin_set()` is true for an
   unreadable security file too, so a damaged card does not open the system.
   A PIN line that does not decode counts as no PIN here: still refused.

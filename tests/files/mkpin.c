@@ -5,6 +5,7 @@
  * folder X7FE_SEC_DIR names:
  *   mkpin 1111            a PIN
  *   mkpin 1111 child      a PIN and child mode
+ *   mkpin 123456 nolen    a PIN whose file has no pin_len line
  *   mkpin - garbage       a security file whose PIN lines do not decode: the\n *                         console reads it as unreadable (sec_unreadable())
  */
 #include <stdio.h>
@@ -37,6 +38,43 @@ int main(int argc, char **argv)
 		return 1;
 	if (argc > 2 && !strcmp(argv[2], "child") && sec_child_set(1) != SEC_OK)
 		return 1;
+	if (argc > 2 && !strcmp(argv[2], "nolen")) {
+		/* a file with no pin_len line: the length is not known */
+		char *text = NULL, *out;
+		long n;
+		size_t o = 0;
+		char *p, *e;
+
+		snprintf(path, sizeof(path), "%s/security", dir);
+		f = fopen(path, "rb");
+		if (!f)
+			return 1;
+		fseek(f, 0, SEEK_END);
+		n = ftell(f);
+		rewind(f);
+		text = calloc((size_t)n + 1, 1);
+		out = calloc((size_t)n + 1, 1);
+		if (!text || !out || fread(text, 1, (size_t)n, f) != (size_t)n)
+			return 1;
+		fclose(f);
+		for (p = text; *p; p = e) {
+			size_t l;
+
+			e = strchr(p, '\n');
+			e = e ? e + 1 : p + strlen(p);
+			if (!strncmp(p, "pin_len=", 8))
+				continue;
+			l = (size_t)(e - p);
+			memcpy(out + o, p, l);
+			o += l;
+		}
+		f = fopen(path, "wb");
+		if (!f || fwrite(out, 1, o, f) != o)
+			return 1;
+		fclose(f);
+		free(text);
+		free(out);
+	}
 	if (argc > 2 && !strcmp(argv[2], "unreadable")) {
 		snprintf(path, sizeof(path), "%s/security", dir);
 		if (chmod(path, 0))
