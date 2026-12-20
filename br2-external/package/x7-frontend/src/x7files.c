@@ -1702,11 +1702,17 @@ int main(void)
 		fprintf(stderr, "x7-files: %s\n", x7ui_error());
 		return X7UI_ERROR;
 	}
-	/* never in child mode (x7-launch refuses it too) */
-	if (sec_child_on()) {
-		toast(T("Not available in child mode"), 2000);
-		x7ui_close();
-		return X7UI_DENIED;
+	/* never in child mode (x7-launch refuses it too, and by the same two
+	 * signs: the security file, and a save profile in the environment -
+	 * any non-empty X7_SAVE_PROFILE counts, a bad name too) */
+	{
+		const char *prof = getenv("X7_SAVE_PROFILE");
+
+		if (sec_child_on() || (prof && prof[0])) {
+			toast(T("Not available in child mode"), 2000);
+			x7ui_close();
+			return X7UI_DENIED;
+		}
 	}
 	if (!realpath(root_dir, root_real))
 		snprintf(root_real, sizeof(root_real), "%s", root_dir);

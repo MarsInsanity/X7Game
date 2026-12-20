@@ -97,6 +97,11 @@ elif test "$emu" = --reset-config; then
 		exit 2
 		;;
 	esac
+elif test "$emu" = files; then
+	# the File Manager is an app, and only --app files carries the
+	# child-mode refusal (below): the game form would skip it
+	echo "usage: x7-launch --app files   (the File Manager is not a game's emulator)" >&2
+	exit 2
 elif test -z "$emu" || test -z "$rom"; then
 	echo "usage: x7-launch <emulator> <game file>" >&2
 	echo "       x7-launch --app retroarch|pcsx4all|files" >&2
@@ -1313,7 +1318,9 @@ case "$emu" in
 files)
 	# the File Manager: drawn with libx7ui, as root; it asks the console's PIN
 	# before it leaves /share, and the refusal in child mode above is the
-	# same one every app gets
+	# same one every app gets. Never without it: a game start has no
+	# "files" emulator (usage error above), and this is the second lock
+	test -n "$app" || exit 2
 	exec /usr/bin/x7-files 0<> "$IN" >> "$LOG" 2>&1
 	;;
 pcsx4all)

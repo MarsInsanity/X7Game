@@ -1532,6 +1532,25 @@ done
 grep -qx -- --menu "$T/ra-args" 2>/dev/null || launch_tile retroarch
 grep -qx -- --menu "$T/ra-args" && ok "--app retroarch outside child mode opens its menu" ||
 	bad "--app retroarch without --menu"
+# the game form is no way to the File Manager: only "--app files" carries
+# the child-mode refusal, so "files" as an emulator is a usage error (2),
+# in child mode or not, and nothing starts
+for cm in 1 0; do
+	printf 'version=1\nchild=%s\n' $cm > "$T/boot/x7game/security"
+	rm -f "$T/xf-args"
+	env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" $LSH "$T/x7-launch" files \
+		"$T/share/roms/foo.zip" > "$T/out" 2>&1
+	lrc=$?
+	[ "$lrc" = 2 ] && [ ! -e "$T/xf-args" ] &&
+		ok "x7-launch files <game>, child=$cm: a usage error (2), the File Manager not started" ||
+		{ cat "$T/out"; bad "x7-launch files <game> child=$cm (rc $lrc)"; }
+done
+env -i PATH="$T/bin:$T/bb:/usr/bin:/bin" $LSH "$T/x7-launch" files > "$T/out" 2>&1
+lrc=$?
+[ "$lrc" = 2 ] && [ ! -e "$T/xf-args" ] &&
+	ok "x7-launch files (no game): a usage error (2)" ||
+	bad "x7-launch files alone (rc $lrc)"
+rm -f "$T/boot/x7game/security"
 printf 'version=1\nchild=1\n' > "$T/boot/x7game/security"
 launch_game
 [ "$lrc" = 0 ] && [ -e "$T/ra-args" ] && has_lock &&
