@@ -1,18 +1,21 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: X7 Game build <x7game@invalid>
-Date: Sun, 20 Dec 2026 15:30:00 -0800
-Subject: [PATCH] usb: musb: gadget: count givebacks in busy (X7 Game)
+From: Elvira Khabirova <lineprinter0@gmail.com>
+Date: Sat, 7 Nov 2026 23:19:03 +0100
+Subject: [PATCH] usb: musb: gadget: count givebacks in busy
 
-Upstream patch 1/2 of Elvira Khabirova's series (linux-usb, 2026-11-07,
-v4, 20261107221904.82487-1-lineprinter0@gmail.com). Not in mainline
-7.2-rc5 yet; needed by the next patch, which lets a deferred RX kick run
-when the last giveback ends (busy drops to 0). Applied here as v4, based
-on c339f4010dea, re-diffed against 7.2-rc5: line numbers only.
+The ep->busy flag is used by musb_g_giveback() to signal that
+req->complete() is running on an endpoint, the ep is busy and
+starting a new request is not appropriate right now.
 
-ep->busy is a flag: musb_g_giveback() saves it, sets it to 1, drops the
-lock to run ->complete(), then restores the saved value. If two
-givebacks run at once (interrupt and musb_gadget_dequeue()), the
-save/restore can end with busy stuck at 1 and wedge the endpoint:
+It is only a flag and not a counter currently;
+musb_g_giveback() saves the old ep->busy value, sets busy to 1,
+releases musb->lock, runs req->complete(), restores the old ep->busy.
+This works when there is no possibility of two musb_g_giveback()s
+running in parallel.
+
+This does not work when musb_gadget_dequeue()->...->musb_g_giveback()
+happens at the same time as musb_interrupt()->...->musb_g_giveback().
+The above save-then-restore can get the busy flag stuck at 1.
 
   CPU0 (interrupt)                CPU1 (usb_ep_dequeue())
   giveback: saved 0, busy = 1
@@ -22,17 +25,41 @@ save/restore can end with busy stuck at 1 and wedge the endpoint:
   lock, busy = 0
                                   lock, busy = 1
 
-Make it a counter (musb_g_giveback() and nuke() ++/--), and stop
-musb_gadget_enable() resetting it to 0, which could underflow if it ran
-beside a giveback. The author reproduced the stuck endpoint on a Pine
-A64+ with f_fs and io_cancel().
+...and this gets the entire endpoint stuck.
+
+This was reproduced and the patch was tested on a Pine A64+
+(Allwinner A64, four cores, no DMA) with PREEMPT_DYNAMIC and lockdep,
+using a specially constructed f_fs function that keeps two AIO requests
+queued on a bulk endpoint and cancels the newer one with io_cancel(),
+in a loop. Tested with both a bulk IN and a bulk OUT endpoint.
+
+If musb_g_giveback() were to be started from some other context,
+the same issue would come up.
+
+"Promote" ep->busy from a flag to a counter.
+
+musb_gadget_enable() should not reset `busy` to 0 anymore because
+musb_g_giveback() decrements busy, and if these two run in parallel,
+it would be problematic (cause an underflow).
+
+Fixes: 550a7375fe72 ("USB: Add MUSB and TUSB support")
+Signed-off-by: Elvira Khabirova <lineprinter0@gmail.com>
+Link: https://lore.kernel.org/linux-usb/20261107221904.82487-2-lineprinter0@gmail.com/
+Signed-off-by: Greg Kroah-Hartman <gregkh@linuxfoundation.org>
+Upstream: linux-next a21aced0fc77
 ---
  drivers/usb/musb/musb_gadget.c | 10 +++++-----
  drivers/usb/musb/musb_gadget.h |  2 +-
  2 files changed, 6 insertions(+), 6 deletions(-)
 
+X7 Game: "Transfer files" (X7DATA as configfs mass_storage on
+musb-hc16xx) needs this fix. Drop both patches (0022, 0023) when moving
+to a kernel that contains upstream linux-next a21aced0fc77 and
+0a3f238ecbc5; an alternative stable fix (revert + IRQ masking,
+A. Ardelean 2026-11-24) may conflict with them.
+
 diff --git a/drivers/usb/musb/musb_gadget.c b/drivers/usb/musb/musb_gadget.c
-index 016d3f3..b500e0d 100644
+index 016d3f3fc..b500e0d8b 100644
 --- a/drivers/usb/musb/musb_gadget.c
 +++ b/drivers/usb/musb/musb_gadget.c
 @@ -129,7 +129,6 @@ __acquires(ep->musb->lock)
@@ -88,7 +115,7 @@ index 016d3f3..b500e0d 100644
  	status = 0;
  
 diff --git a/drivers/usb/musb/musb_gadget.h b/drivers/usb/musb/musb_gadget.h
-index f49f25b..95bc746 100644
+index f49f25b3b..95bc746f7 100644
 --- a/drivers/usb/musb/musb_gadget.h
 +++ b/drivers/usb/musb/musb_gadget.h
 @@ -90,7 +90,7 @@ struct musb_ep {

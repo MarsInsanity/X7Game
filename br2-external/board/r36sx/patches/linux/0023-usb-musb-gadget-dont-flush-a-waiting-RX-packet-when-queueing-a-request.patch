@@ -1,46 +1,139 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: X7 Game build <x7game@invalid>
-Date: Sun, 20 Dec 2026 15:30:00 -0800
-Subject: [PATCH] usb: musb: gadget: don't flush a waiting RX packet when
- queueing a request (X7 Game)
+From: Elvira Khabirova <lineprinter0@gmail.com>
+Date: Sat, 7 Nov 2026 23:19:04 +0100
+Subject: [PATCH] usb: musb: gadget: don't flush a waiting RX packet when queueing a request
 
-Upstream patch 2/2 of Elvira Khabirova's series (linux-usb, 2026-11-07,
-v4, 20261107221904.82487-3-lineprinter0@gmail.com). Not in mainline
-7.2-rc5 yet; this is the "Transfer files" (f_mass_storage) fix.
+Since commit 3fc137386c46 ("usb: musb: Fix hardware lockup on first Rx
+endpoint request"), musb_ep_restart() flushes the RX FIFO instead of
+calling rxstate(), with the premise that in case of Ethernet, dropping
+a couple of packets during gadget initialization is not an issue,
+because it will only happen when the software is not yet ready.
 
-Since 3fc137386c46 ("usb: musb: Fix hardware lockup on first Rx endpoint
-request") musb_ep_restart() flushes the RX FIFO instead of calling
-rxstate(). That was meant for packets arriving while a gadget is not
-ready, but with functions that do not keep requests queued (f_mass_storage,
-f_acm) it runs mid-communication and loses a packet:
+But when using other functions with musb, for example, f_mass_storage
+or f_acm, this code path will be used not only when the software is not
+yet ready, but also mid-communication, and it will cause data loss.
+Data loss happens on gadgets that don't always have requests queued
+for an ep.
 
-  1. the function completes an OUT request; its queue is empty
-  2. the next packet arrives: MUSB auto-acks it, puts it in the FIFO,
-     sets RXPKTRDY and raises the interrupt
-  3. musb_g_rx() finds no request and returns, leaving RXPKTRDY set
-  4. the function queues the next request (f_mass_storage does so from
-     its thread); musb_ep_restart() flushes the FIFO: the packet is gone
-  5. the packet was already ACKed, so the host does not resend it
+The timeline of a data loss:
 
-f_mass_storage then waits forever for the lost CBW/data; the host times
-out (Windows: 20 s, then a bus reset) and repeats. The console shows no
-error: no request fails, nothing is logged.
+1. A function that does not have a lot of requests pre-queued
+   completes an OUT request. The queue is empty.
+2. The next packet comes. MUSB auto-acks it, places it into the FIFO,
+   sets RXPKTRDY, raises an interrupt.
+3. musb_g_rx() is called, sees the request queue is empty,
+   early returns.
+4. The function queues the next request (f_mass_storage does it from
+   the main fsg thread), musb_ep_restart does FLUSHFIFO, packet is lost.
+5. The packet was auto-acked by MUSB, so it is not resent by the host.
 
-Replace the flush with a system_bh_wq work item (rx_kick) that reruns
-the RX path once a request is queued; if a giveback is in progress on
-the endpoint, defer it until busy drops to 0 (musb_g_giveback()), so
-data is not delivered out of order. Disable the works on system suspend
-and cleanup and re-enable/kick on resume. The author reproduced the
-data loss and tested the fix with f_mass_storage, f_acm, f_hid, f_printer
-and f_fs on a BeagleBone Black (AM335x, no RX DMA) and a Pine A64+.
+Next data chunk arrives with an IRQ like so:
+
+musb_g_rx returns, queue empty
+        (drivers/usb/musb/musb_gadget.c:810)
+musb_g_rx from musb_interrupt
+        (drivers/usb/musb/musb_core.c:1786)
+musb_interrupt from dsps_interrupt
+        (drivers/usb/musb/musb_dsps.c:389)
+
+and then it is dropped from the FIFO when usb_ep_queue() is called:
+
+MUSB_RXCSR_FLUSHFIFO from musb_ep_restart
+        (drivers/usb/musb/musb_gadget.c:1174)
+musb_ep_restart from musb_ep_restart_resume_work
+        (drivers/usb/musb/musb_gadget.c:1184)
+musb_ep_restart_resume_work from musb_queue_resume_work
+        (drivers/usb/musb/musb_core.c:2277)
+musb_queue_resume_work from musb_gadget_queue
+        (drivers/usb/musb/musb_gadget.c:1249)
+musb_gadget_queue from usb_ep_queue
+        (drivers/usb/gadget/udc/core.c:306)
+
+In case of f_mass_storage, it keeps waiting for the lost data;
+the host then times out and resets the device. Since this is a race
+condition, this can be seen as data transfers taking too long,
+or as drives getting mounted but disappearing when data
+is read/written, and so on.
+
+  usb 1-8.4: reset high-speed USB device number 31 using xhci_hcd
+  I/O error, dev sdb, sector 240 op 0x1:(WRITE) flags 0x804800 phys_seg 30 prio class 2
+  Buffer I/O error on dev sdb, logical block 30, lost async page write
+
+When testing f_acm, this is seen as byte loss on the tty. f_hid,
+f_printer and f_fs lose data similarly.
+
+Testing with commit 3fc137386c46 ("usb: musb: Fix hardware lockup on
+first Rx endpoint request") reverted fixed these symptoms.
+
+Move the data processing to system_bh_wq. Purpose of doing so is to
+honor the usb_ep_queue docstring and to run in an interrupt context,
+avoiding the lockup Hubert described in his commit message.
+Alternative way of looking at this is it "re-triggers" the interrupt,
+running the musb_g_rx that had to be skipped.
+
+Such a change makes a different race condition more visible.
+On SMP or PREEMPT_RT, the RX interrupt can come while musb_g_giveback()
+is running on the same endpoint and has already dropped musb->lock;
+before this patch, that would be possible only when usb_ep_dequeue()
+runs in parallel with an interrupt, but after this patch,
+it could be the workqueue item running when an interrupt comes.
+Handling it at that moment could lead to packets getting stuck
+never matched with their requests (locking up the device essentially)
+or requests completing but out of order.
+
+So in musb_g_rx() and musb_gadget_queue(), also defer the RX'd data
+to a work item if ep->busy is set. The deferred work items are scheduled
+when the last musb_g_giveback() finishes and busy drops to 0.
+
+On suspend, disable the work items; on resume, enable the work items
+and also schedule one work item on every enabled OUT endpoint,
+to be sure no work is pending from before the suspend.
+
+Do not do any deferral of DMA completion. When musb_g_rx() is called
+with DMAENAB set, it means it's called from musb_dma_completion().
+A DMA completion could not be happening at the same time as
+a workqueue non-DMA giveback (because this DMA needed to be programmed
+first, and programming of a DMA is only possible when all non-DMA
+requests ahead in the request queue already got their givebacks).
+And work items of DMA requests don't do givebacks.
+Deferring DMA completion is more work, so just don't change
+the behavior there.
+
+DMA completion can still race with usb_ep_dequeue(), that's the same
+as without this patch. So DMA situation should not become any worse.
+
+The issue was reproduced and the patch was tested on a BeagleBone Black
+(AM335x, one core, no RX DMA) with f_mass_storage, f_acm, f_hid, f_printer
+and f_fs. It was also verified OK before and after this patch
+with f_ecm and f_ncm.
+
+This issue was also reproduced and the patch was tested on a Pine A64+
+(Allwinner A64, four cores, no DMA) with both PREEMPT_DYNAMIC
+and PREEMPT_RT, with lockdep enabled, with f_mass_storage, f_acm,
+f_hid, f_printer and f_fs. PREEMPT_DYNAMIC was also tested with KASAN.
+
+This patch was also tested with suspend to RAM on the Pine A64+,
+both idle and during a transfer.
+
+Fixes: 3fc137386c46 ("usb: musb: Fix hardware lockup on first Rx endpoint request")
+Signed-off-by: Elvira Khabirova <lineprinter0@gmail.com>
+Link: https://lore.kernel.org/linux-usb/20261107221904.82487-3-lineprinter0@gmail.com/
+Signed-off-by: Greg Kroah-Hartman <gregkh@linuxfoundation.org>
+Upstream: linux-next 0a3f238ecbc5
 ---
  drivers/usb/musb/musb_core.c   |   3 +
- drivers/usb/musb/musb_gadget.c | 118 +++++++++++++++++++++++++++++++++++++++-
+ drivers/usb/musb/musb_gadget.c | 118 ++++++++++++++++++++++++++++++++++++++++-
  drivers/usb/musb/musb_gadget.h |   9 +++
  3 files changed, 127 insertions(+), 3 deletions(-)
 
+X7 Game: "Transfer files" (X7DATA as configfs mass_storage on
+musb-hc16xx) needs this fix. Drop both patches (0022, 0023) when moving
+to a kernel that contains upstream linux-next a21aced0fc77 and
+0a3f238ecbc5; an alternative stable fix (revert + IRQ masking,
+A. Ardelean 2026-11-24) may conflict with them.
+
 diff --git a/drivers/usb/musb/musb_core.c b/drivers/usb/musb/musb_core.c
-index 73ac25f..b187727 100644
+index 73ac25f53..b187727ff 100644
 --- a/drivers/usb/musb/musb_core.c
 +++ b/drivers/usb/musb/musb_core.c
 @@ -2818,6 +2818,8 @@ static int musb_suspend(struct device *dev)
@@ -61,7 +154,7 @@ index 73ac25f..b187727 100644
  	if (error)
  		dev_err(musb->controller, "resume work failed with %i\n",
 diff --git a/drivers/usb/musb/musb_gadget.c b/drivers/usb/musb/musb_gadget.c
-index b500e0d..08bb605 100644
+index b500e0d8b..08bb605aa 100644
 --- a/drivers/usb/musb/musb_gadget.c
 +++ b/drivers/usb/musb/musb_gadget.c
 @@ -147,6 +147,21 @@ __acquires(ep->musb->lock)
@@ -235,7 +328,7 @@ index b500e0d..08bb605 100644
  
  /*
 diff --git a/drivers/usb/musb/musb_gadget.h b/drivers/usb/musb/musb_gadget.h
-index 95bc746..25482d4 100644
+index 95bc746f7..25482d46a 100644
 --- a/drivers/usb/musb/musb_gadget.h
 +++ b/drivers/usb/musb/musb_gadget.h
 @@ -11,6 +11,7 @@
