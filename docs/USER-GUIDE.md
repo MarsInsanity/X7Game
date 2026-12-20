@@ -684,7 +684,9 @@ Today it holds three:
   never goes out, and says "Set a PIN in Settings to open X7 Game's own
   files." Take care: with the PIN it can delete what the console runs on
   (the boot partition asks once more first; the live system - `/proc`,
-  `/sys`, `/dev`, `/run` - cannot be changed from here at all).
+  `/sys`, `/dev`, `/run` - cannot be changed from here at all, and a
+  folder that is read-only, like the system's own `/usr`, says "This folder
+  is read-only" once and nothing is tried).
   It is not in child mode. **D-pad** up/down move, left/right change the
   panel, **L1/R1** a page, **A** opens a folder or a file's menu (View,
   Details), **B** goes up, **X** acts on the marked files (Copy, Move,

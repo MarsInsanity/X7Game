@@ -38,6 +38,10 @@ enum {
 	FO_E_SYSFS,		/* the running system (/proc, /sys, /dev, /run
 				   ...): not for writing, and not files to
 				   copy or measure */
+	FO_E_RDONLY,		/* a folder on a file system mounted read-only
+				   (the root, for one): nothing is written
+				   there, and it is said once, up front, not
+				   once per file */
 };
 
 /* what a folder is on, by its mount (fo_fs_kind) */
@@ -116,6 +120,16 @@ int fo_fs_kind_at(const char *dir, const char *name);
 /* Another mount table than /proc/self/mountinfo (the tests'); NULL or ""
  * for the real one. */
 void fo_fs_mountinfo(const char *path);
+
+/* 1 when the folder dir is on a file system mounted read-only (fstatvfs
+ * says ST_RDONLY). Every write is refused there up front with FO_E_RDONLY
+ * (fo_copy to it, fo_delete and fo_move from it, fo_mkdir, fo_rename), so
+ * a delete of /usr is one message, not one error per file. 0 when it is
+ * not, or cannot be told (the write then says what is wrong). */
+int fo_fs_readonly(const char *dir);
+/* The tests' way to make a folder read-only: fn(fd) says it for the folder
+ * open on fd; NULL for the real one. */
+void fo_fs_readonly_hook(int (*fn)(int fd));
 
 /* 1 when name is one plain name for a new file or folder: not empty, not
  * "." or "..", no '/', no control character, at most 255 bytes. Otherwise

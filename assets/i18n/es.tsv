@@ -899,3 +899,4 @@ Wrong PIN	PIN incorrecto
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Este es el sistema en ejecución de la consola, no archivos guardados. Aquí no se puede cambiar, copiar ni medir.
 These files start the console. If you change them, it might not start any more. Go on?	Estos archivos inician la consola. Si los cambias, puede que ya no arranque. ¿Continuar?
 The security settings cannot be saved, so the PIN is not asked here.	Los ajustes de seguridad no se pueden guardar, así que aquí no se pide el PIN.
+This folder is read-only	Esta carpeta es de solo lectura

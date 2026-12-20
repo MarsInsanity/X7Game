@@ -139,6 +139,9 @@ so it sees the whole system, and it is guarded in three ways:
   type, not the name) take no change and give nothing to copy or
   measure; and a change on the boot partition (`/boot`) asks a second time
   that the console might not start afterwards (docs/SECURITY.md 4.1a).
+  A folder on a file system mounted read-only (the root, for one) takes no
+  write either: it says "This folder is read-only" once, up front, instead
+  of failing on every file.
 - **Never in child mode.** `x7-launch --app files` refuses it (exit 6, as
   for the emulators), the Apps tab does not show it, and the program checks
   once more itself (`sec_child_on()`).
