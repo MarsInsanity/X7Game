@@ -1,0 +1,82 @@
+From 1ff41f126d1941768d011d9e5c702b62b582e7dc Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 17:04:49 -0800
+Subject: [PATCH 29/34] r36sx bench: run a bare PS-X EXE (-file), dump PS1 RAM
+ at the end
+
+X7_BENCH_RAM_DUMP=FILE writes the 2 MB of PS1 RAM when the run ends, for
+tests that leave their results in memory (tools/lrbench/cputest), and
+bench mode now takes -file EXE without a game instead of opening the
+menu.
+---
+ src/port/r36sx/port.c     |  7 ++++---
+ src/port/r36sx/x7_bench.c | 18 ++++++++++++++++++
+ 2 files changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
+index 4974664..a3cf485 100644
+--- a/src/port/r36sx/port.c
++++ b/src/port/r36sx/port.c
+@@ -1590,12 +1590,13 @@ int main (int argc, char **argv)
+ 	if (!x7_bench_on)
+ 		x7_input_init(1000);
+ 
+-	if (x7_bench_on && cdrfilename[0] == '\0') {
+-		fprintf(stderr, "[X7 bench] a game is needed (-iso FILE)\n");
++	/* a game, or a PS-X EXE alone (-file: the CPU and GPU tests) */
++	if (x7_bench_on && cdrfilename[0] == '\0' && filename[0] == '\0') {
++		fprintf(stderr, "[X7 bench] a game is needed (-iso FILE or -file EXE)\n");
+ 		exit(2);
+ 	}
+ 
+-	if (argc < 2 || cdrfilename[0] == '\0') {
++	if ((argc < 2 || cdrfilename[0] == '\0') && !(x7_bench_on && filename[0] != '\0')) {
+ 		// Enter frontend main-menu:
+ 		emu_running = false;
+ 		if (!SelectGame()) {
+diff --git a/src/port/r36sx/x7_bench.c b/src/port/r36sx/x7_bench.c
+index 9b4b6a2..3d65a8e 100644
+--- a/src/port/r36sx/x7_bench.c
++++ b/src/port/r36sx/x7_bench.c
+@@ -24,6 +24,7 @@
+  *   X7_BENCH_SHOTS=F,F,.. write the picture shown at these frames (the first
+  *   X7_BENCH_SHOT_EVERY=N drawn frame from there) to X7_BENCH_SHOT_DIR as
+  *                         shot-FFFFFF.ppm; or every N frames
++ *   X7_BENCH_RAM_DUMP=F   write PS1 RAM (2 MB) to F at the end
+  *
+  * The input script: items separated by commas, spaces or new lines, '#' to
+  * the end of a line is a comment. Each item is FRAMES:KEYS[:LEN]:
+@@ -664,6 +665,22 @@ static double ts_diff(const struct timespec *a, const struct timespec *b)
+ 
+ extern void x7_tex4_report(void);	/* gpu_unai/gpulib_if.cpp */
+ 
++/* X7_BENCH_RAM_DUMP=FILE: PS1 RAM at the end, for tests that leave their
++ * results in memory (tools/lrbench/cputest) */
++static void ram_dump(void)
++{
++	const char *path = getenv("X7_BENCH_RAM_DUMP");
++	FILE *f;
++
++	if (!path || !*path)
++		return;
++	f = fopen(path, "wb");
++	if (!f || fwrite(psxM, 1, 0x200000, f) != 0x200000)
++		fprintf(stderr, "[X7 bench] cannot write %s\n", path);
++	if (f)
++		fclose(f);
++}
++
+ static void bench_finish(void)
+ {
+ 	struct timespec t1_wall, t1_cpu;
+@@ -680,6 +697,7 @@ static void bench_finish(void)
+ 	ev_print();
+ 	fputc('\n', stderr);
+ 	prof_write();
++	ram_dump();
+ 	x7_tex4_report();
+ 	if (prof_path)
+ 		fprintf(stderr, "[X7 bench] profile: %u samples in %s\n", prof_n, prof_path);
+-- 
+2.55.0.windows.5
+

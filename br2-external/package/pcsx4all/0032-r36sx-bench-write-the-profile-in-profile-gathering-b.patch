@@ -1,0 +1,40 @@
+From 23226a055f519bbd15982c8312b4f21fe253bdda Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 22:00:30 -0800
+Subject: [PATCH 32/34] r36sx bench: write the profile in profile-gathering
+ builds
+
+Bench mode ends with _exit(), which skips the atexit handler that writes
+-fprofile-generate data. Call __gcov_dump() first when it is linked in
+(a weak reference, NULL in normal builds; link with -Wl,-u,__gcov_dump).
+---
+ src/port/r36sx/x7_bench.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/port/r36sx/x7_bench.c b/src/port/r36sx/x7_bench.c
+index 47fb7a6..46f6272 100644
+--- a/src/port/r36sx/x7_bench.c
++++ b/src/port/r36sx/x7_bench.c
+@@ -683,6 +683,8 @@ static void ram_dump(void)
+ 		fclose(f);
+ }
+ 
++extern void __gcov_dump(void) __attribute__((weak));
++
+ /* X7_BENCH_STATE_SAVE=FILE: a save state at the end, the way the in-game
+  * menu saves one; X7_BENCH_STATE loads it back */
+ static void bench_state_save(void)
+@@ -722,6 +724,10 @@ static void bench_finish(void)
+ 	fflush(stdout);
+ 	if (x7_bench_present)
+ 		x7_video_restore();
++	/* a profile-gathering build (-fprofile-generate): write the profile,
++	 * which _exit() would skip; a weak symbol, NULL in other builds */
++	if (__gcov_dump)
++		__gcov_dump();
+ 	_exit(0);
+ }
+ 
+-- 
+2.55.0.windows.5
+

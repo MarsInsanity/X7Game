@@ -1,0 +1,52 @@
+From e97bd477aa9b0faa079f863d8c7903cc586ce7d8 Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:47:43 -0800
+Subject: [PATCH 35/35] r36sx bench: read the frontend's commands before the
+ benchmark's buttons
+
+pad_update() returned in benchmark mode before it read X7's commands,
+which X7's osd test forbids (the commands must be read whatever happens
+next). Read them first, as in a game: a benchmark started by hand has a
+terminal or /dev/null on stdin, which is never a command channel, so
+nothing changes for it.
+---
+ src/port/r36sx/port.c | 16 +++++++++-------
+ 1 file changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
+index a3cf485..85caba3 100644
+--- a/src/port/r36sx/port.c
++++ b/src/port/r36sx/port.c
+@@ -939,13 +939,6 @@ void pad_update()
+ 
+ 	check_quit();
+ 
+-	/* a benchmark: the scripted buttons only (X7_BENCH_INPUT), no frontend
+-	 * commands, no menu */
+-	if (x7_bench_on) {
+-		pad1 = x7_bench_pad();
+-		return;
+-	}
+-
+ 	// A save or load that was held back for a memory card write
+ 	x7_cmd_poll_states(&state_ops);
+ 
+@@ -953,6 +946,15 @@ void pad_update()
+ 	// makes the frame loop return right after this)
+ 	x7_cmd_poll(&cmd_ops);
+ 
++	/* a benchmark: the scripted buttons only (X7_BENCH_INPUT), no menu.
++	 * The commands above are read first, as in a game (X7's osd test
++	 * wants them before any return); a benchmark started by hand has a
++	 * terminal or /dev/null on stdin, so there are none. */
++	if (x7_bench_on) {
++		pad1 = x7_bench_pad();
++		return;
++	}
++
+ 	h = x7_input_poll();
+ 	pressed = h & ~prev_held;
+ 
+-- 
+2.55.0.windows.5
+

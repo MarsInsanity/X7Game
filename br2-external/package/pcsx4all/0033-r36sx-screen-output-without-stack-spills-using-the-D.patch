@@ -1,0 +1,216 @@
+From c91c0e3f111632489d6c6412e630ee00cce02654 Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 22:59:42 -0800
+Subject: [PATCH 33/34] r36sx: screen output without stack spills, using the DSP r2
+ shifts
+
+The hardware-scaled path converts and writes each line with an 8-word
+unrolled loop. GCC compiled it by loading all 8 words first, ran out of
+registers and spilled to the stack: 15.6 instructions per 32-bit word
+(two pixels). x7_line15.h converts each word right after loading it (an
+empty asm with a memory clobber keeps the scheduler from hoisting the
+next loads above it), and RGB565 uses shll.ph/shrl.ph, which drop what
+leaves each halfword, so red and blue need no masks: 8.4 instructions a
+word. The CPU-scaled 640-wide path uses the same conversion. The result
+is the same as the C conversion for every 16-bit value in either half.
+
+On screen with hardware scaling, 1800 frames from saved scenes:
+Bloody Roar II 51.6 -> 53.5 fps, Wipeout 3 72.7 -> 74.6, Crash 3
+75.6 -> 77.5, CTR 86.4 -> 88.6. Tekken 3 stays at 59.0, the display's
+refresh (it draws every frame, and a flip waits for the previous one),
+but takes 3% fewer cycles a frame. Headless results don't change.
+---
+ Makefile.r36sx             |  7 +++-
+ src/port/r36sx/vout_x7.c   | 45 ++++-----------------
+ src/port/r36sx/x7_line15.h | 82 ++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 94 insertions(+), 40 deletions(-)
+ create mode 100644 src/port/r36sx/x7_line15.h
+
+diff --git a/Makefile.r36sx b/Makefile.r36sx
+index 55d438e..13c66fc 100644
+--- a/Makefile.r36sx
++++ b/Makefile.r36sx
+@@ -33,8 +33,9 @@ endif
+ 
+ OPT ?= -O2
+ 
+-# MIPS32r2 for the 74Kc. No DSP ASE (-mdsp/-mdspr2): not verified on this
+-# chip. FP mode stays the toolchain default (FPXX).
++# MIPS32r2 for the 74Kc. The DSP ASE rev 2 (-mdspr2) only for the files
++# listed further down (for every file it was no faster). FP mode stays the
++# toolchain default (FPXX).
+ # -mno-check-zero-division: as in the upstream release builds (faster
+ #  software rendering; PS1 code never reaches a host division by zero).
+ # -mplt -mno-shared -fno-pie / -no-pie: a non-PIC executable at the usual
+@@ -151,6 +152,8 @@ obj/spu/$(SPU)/out.o: CFLAGS += -DHAVE_ALSA
+ obj/gte.o: CFLAGS += -mdspr2
+ # gpu_unai's texture lighting uses the DSP ASE's indexed load (lbux)
+ obj/gpu/$(GPU)/gpulib_if.o: CFLAGS += -mdspr2
++# the screen output's colour conversion uses its halfword shifts (x7_line15.h)
++obj/port/$(PORT)/vout_x7.o: CFLAGS += -mdspr2
+ 
+ ifeq ($(SUPPORT_CHD),1)
+ OBJDIRS += obj/libchdr obj/libchdr/deps/lzma-19.00/src obj/libchdr/src
+diff --git a/src/port/r36sx/vout_x7.c b/src/port/r36sx/vout_x7.c
+index 7c55134..382179f 100644
+--- a/src/port/r36sx/vout_x7.c
++++ b/src/port/r36sx/vout_x7.c
+@@ -32,12 +32,8 @@
+ #endif
+ #include "x7_hw.h"
+ #include "x7_bench.h"
+-
+-/* PS1 BGR555 -> RGB565 / BGR565, one pixel or two packed in 32 bits */
+-#define RGB565(p)   ((((p) & 0x1f) << 11) | (((p) & 0x3e0) << 1) | (((p) >> 10) & 0x1f))
+-#define BGR565(p)   ((((p) & 0x7fe0) << 1) | ((p) & 0x1f))
+-#define RGB565X2(c) ((((c) & 0x001f001fu) << 11) | (((c) & 0x03e003e0u) << 1) | (((c) >> 10) & 0x001f001fu))
+-#define BGR565X2(c) ((((c) & 0x7fe07fe0u) << 1) | ((c) & 0x001f001fu))
++/* PS1 BGR555 -> RGB565 / BGR565 (RGB565(), RGB565X2() and the line loop) */
++#include "x7_line15.h"
+ /* 24-bit (MDEC movies) */
+ #define RGB24_565(r, g, b) ((((r) & 0xf8) << 8) | (((g) & 0xfc) << 3) | ((b) >> 3))
+ 
+@@ -85,10 +81,10 @@ static void build_line15(const uint16_t *src, int w, int bgr)
+ 		const uint32_t *s32 = (const uint32_t *)(const void *)src;
+ 		if (bgr) {
+ 			for (i = 0; i < 320; i++)
+-				line[i] = BGR565X2(s32[i]);
++				line[i] = x7_bgr565x2(s32[i]);
+ 		} else {
+ 			for (i = 0; i < 320; i++)
+-				line[i] = RGB565X2(s32[i]);
++				line[i] = x7_rgb565x2(s32[i]);
+ 		}
+ 	} else {
+ 		if (xmap_w != w)
+@@ -152,36 +148,9 @@ static void native_line15(const uint16_t *src, int w, int bgr)
+ #define LINE15_PF_WORDS 32
+ static void native_line15_fb(int r, const uint16_t *src, int w, int bgr)
+ {
+-	const uint32_t *s = (const uint32_t *)(const void *)src;
+-	volatile uint32_t *d = x7_fb + (unsigned int)r * x7_fb_pitch32;
+-	const int n = w / 2;
+-	int i = 0;
+-
+-	if (bgr) {
+-		for (; i + 8 <= n; i += 8) {
+-			__builtin_prefetch(s + i + LINE15_PF_WORDS);
+-			uint32_t a = s[i], b = s[i + 1], c = s[i + 2], e = s[i + 3];
+-			uint32_t f = s[i + 4], g = s[i + 5], h = s[i + 6], k = s[i + 7];
+-			d[i] = BGR565X2(a); d[i + 1] = BGR565X2(b);
+-			d[i + 2] = BGR565X2(c); d[i + 3] = BGR565X2(e);
+-			d[i + 4] = BGR565X2(f); d[i + 5] = BGR565X2(g);
+-			d[i + 6] = BGR565X2(h); d[i + 7] = BGR565X2(k);
+-		}
+-		for (; i < n; i++)
+-			d[i] = BGR565X2(s[i]);
+-	} else {
+-		for (; i + 8 <= n; i += 8) {
+-			__builtin_prefetch(s + i + LINE15_PF_WORDS);
+-			uint32_t a = s[i], b = s[i + 1], c = s[i + 2], e = s[i + 3];
+-			uint32_t f = s[i + 4], g = s[i + 5], h = s[i + 6], k = s[i + 7];
+-			d[i] = RGB565X2(a); d[i + 1] = RGB565X2(b);
+-			d[i + 2] = RGB565X2(c); d[i + 3] = RGB565X2(e);
+-			d[i + 4] = RGB565X2(f); d[i + 5] = RGB565X2(g);
+-			d[i + 6] = RGB565X2(h); d[i + 7] = RGB565X2(k);
+-		}
+-		for (; i < n; i++)
+-			d[i] = RGB565X2(s[i]);
+-	}
++	x7_line15_words(x7_fb + (unsigned int)r * x7_fb_pitch32,
++			(const uint32_t *)(const void *)src, w / 2, bgr,
++			LINE15_PF_WORDS);
+ }
+ 
+ /* 24-bit line, 1:1 */
+diff --git a/src/port/r36sx/x7_line15.h b/src/port/r36sx/x7_line15.h
+new file mode 100644
+index 0000000..453640f
+--- /dev/null
++++ b/src/port/r36sx/x7_line15.h
+@@ -0,0 +1,82 @@
++/*
++ * PS1 15-bit pixels (bits 0-4 red, 5-9 green, 10-14 blue, 15 the mask bit)
++ * to the screen's RGB565 or BGR565, one pixel or two packed in 32 bits.
++ * Its own header so a test program can check the line loop against the
++ * plain C conversion.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ */
++
++#ifndef X7_LINE15_H
++#define X7_LINE15_H
++
++#include <stdint.h>
++
++#define RGB565(p)   ((((p) & 0x1f) << 11) | (((p) & 0x3e0) << 1) | (((p) >> 10) & 0x1f))
++#define BGR565(p)   ((((p) & 0x7fe0) << 1) | ((p) & 0x1f))
++#define RGB565X2(c) ((((c) & 0x001f001fu) << 11) | (((c) & 0x03e003e0u) << 1) | (((c) >> 10) & 0x001f001fu))
++#define BGR565X2(c) ((((c) & 0x7fe07fe0u) << 1) | ((c) & 0x001f001fu))
++
++/* Two pixels to RGB565. With the DSP ASE rev 2 (the 74Kc has it), the
++ * halfword shifts drop what leaves each half: red needs no mask, and blue
++ * comes from shifting the green-and-blue word right again, which also
++ * drops the mask bit. 6 operations instead of 8. */
++static inline uint32_t x7_rgb565x2(uint32_t c)
++{
++#if defined(__mips_dspr2)
++	uint32_t r, t, b;
++
++	__asm__ ("shll.ph %0, %1, 11" : "=r"(r) : "r"(c));
++	__asm__ ("shll.ph %0, %1, 1" : "=r"(t) : "r"(c));
++	__asm__ ("shrl.ph %0, %1, 11" : "=r"(b) : "r"(t));
++	return r | (t & 0x07c007c0u) | b;
++#else
++	return RGB565X2(c);
++#endif
++}
++
++/* Two pixels to BGR565: the blue and green bits move up one, red stays. */
++static inline uint32_t x7_bgr565x2(uint32_t c)
++{
++	return BGR565X2(c);
++}
++
++/* n words (2n pixels) from s to the screen at d. The source is read once,
++ * so each 32-byte cache line is prefetched pf_words ahead.
++ *
++ * Each word is loaded, converted and stored before the next one is loaded:
++ * the 8-word loop GCC made from loading all 8 words first ran out of
++ * registers and spilled to the stack (15.6 instructions a word). The empty
++ * asm after each load keeps GCC's scheduler from hoisting the next loads
++ * above it again. */
++#define X7_LINE15_STEP(conv, k) do {				\
++	uint32_t v_ = s[k];					\
++	__asm__ ("" : "+r"(v_) : : "memory");			\
++	d[k] = conv(v_);					\
++} while (0)
++
++#define X7_LINE15_LOOP(conv) do {				\
++	for (; n >= 8; n -= 8, s += 8, d += 8) {		\
++		__builtin_prefetch(s + pf_words);		\
++		X7_LINE15_STEP(conv, 0); X7_LINE15_STEP(conv, 1); \
++		X7_LINE15_STEP(conv, 2); X7_LINE15_STEP(conv, 3); \
++		X7_LINE15_STEP(conv, 4); X7_LINE15_STEP(conv, 5); \
++		X7_LINE15_STEP(conv, 6); X7_LINE15_STEP(conv, 7); \
++	}							\
++	for (; n > 0; n--, s++, d++)				\
++		*d = conv(*s);					\
++} while (0)
++
++static inline void x7_line15_words(volatile uint32_t *d, const uint32_t *s,
++				   int n, int bgr, int pf_words)
++{
++	if (bgr)
++		X7_LINE15_LOOP(x7_bgr565x2);
++	else
++		X7_LINE15_LOOP(x7_rgb565x2);
++}
++
++#endif
+-- 
+2.55.0.windows.5
+

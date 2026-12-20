@@ -650,6 +650,11 @@ back.
 The emulator's own menu is under **Native Menu** in the FN menu; "Quit to
 game list" is at the bottom of it.
 
+Games that switch to a 480-line picture (Tekken 3's fights, Bloody Roar
+II) are drawn at half the lines, each shown twice: about 30% faster, a
+little less sharp. To draw every line instead, set **Hi-res lines** to
+**full** in the emulator's GPU settings.
+
 ## 6. The Apps tab
 
 The Apps tab is a small grid of apps that take over the whole console.
