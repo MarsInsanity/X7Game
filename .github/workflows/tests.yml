@@ -1,12 +1,11 @@
 name: tests
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  # build.yml runs these first: no image is built from a commit whose
-  # tests fail
+  # Not on every push or pull request: the CI minutes are limited, and the
+  # full suites run on the developers' machines (WSL, tests/run.sh) before
+  # a push. Run by hand (Actions > tests > Run workflow), and by build.yml
+  # before a release: no release is built from a commit whose tests fail
+  workflow_dispatch:
   workflow_call:
 
 # a newer push to the same pull request makes the older run pointless
