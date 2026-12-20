@@ -1,0 +1,1521 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * Host tests for fileops.c (the File Manager's file operations): every
+ * operation against a temporary tree - copy, move, delete, size, new
+ * folder, rename - with names that are shell syntax, links that must not be
+ * followed, folders into themselves, the answers of the hooks, a copy that
+ * fails or is cancelled half way, and the resolved-path rule that decides
+ * what is outside /share. Compiled by run-tests.sh with ASan and UBSan;
+ * the folder to work in is argv[1] (made if missing, emptied at the end).
+ */
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include "fileops.h"
+
+static int fails, checks, skips;
+static char T[PATH_MAX];	/* the work folder */
+static char OTHER[PATH_MAX];	/* a folder on another file system, or "" */
+
+#define CHECK(cond) do { \
+	checks++; \
+	if (!(cond)) { \
+		printf("FAIL line %d: %s\n", __LINE__, #cond); \
+		fails++; \
+	} \
+} while (0)
+
+#define CHECK_INT(a, b) do { \
+	long long a_ = (a), b_ = (b); \
+	checks++; \
+	if (a_ != b_) { \
+		printf("FAIL line %d: %s is %lld, wanted %lld\n", __LINE__, \
+		       #a, a_, b_); \
+		fails++; \
+	} \
+} while (0)
+
+/* the hooks of a test: what they answer, and what they were asked */
+struct hk {
+	int exists_answer;	/* for every question */
+	int error_answer;
+	int cancel_after;	/* progress calls before it says stop; 0 never */
+	int calls, exists_calls, error_calls, dir_questions;
+	int last_err;
+	char last_path[PATH_MAX];
+	int errs[32];
+	char asked[8][PATH_MAX];
+	int plain_progress;	/* progress calls with no total (counting) */
+	unsigned long long max_done, max_total;
+};
+
+static int h_progress(void *ctx, const char *name, unsigned long long done,
+		      unsigned long long total)
+{
+	struct hk *k = ctx;
+
+	(void)name;
+	k->calls++;
+	if (!total)
+		k->plain_progress++;
+	if (done > k->max_done)
+		k->max_done = done;
+	if (total > k->max_total)
+		k->max_total = total;
+	return k->cancel_after && k->calls >= k->cancel_after;
+}
+
+static int h_exists(void *ctx, const char *path, int is_dir)
+{
+	struct hk *k = ctx;
+
+	if (k->exists_calls < 8)
+		snprintf(k->asked[k->exists_calls], PATH_MAX, "%s", path);
+	k->exists_calls++;
+	if (is_dir)
+		k->dir_questions++;
+	return k->exists_answer;
+}
+
+/* merge a folder, skip a file that is there */
+static int h_merge_skip(void *ctx, const char *path, int is_dir)
+{
+	(void)ctx;
+	(void)path;
+	return is_dir ? FO_REPLACE : FO_SKIP;
+}
+
+static int h_error(void *ctx, const char *path, int err)
+{
+	struct hk *k = ctx;
+
+	if (k->error_calls < 32)
+		k->errs[k->error_calls] = err;
+	k->error_calls++;
+	k->last_err = err;
+	snprintf(k->last_path, sizeof(k->last_path), "%s", path);
+	return k->error_answer;
+}
+
+static struct fo_hooks hooks_of(struct hk *k)
+{
+	struct fo_hooks h = { h_progress, h_exists, h_error, k };
+
+	return h;
+}
+
+/* ------------------------------------------------------------ helpers */
+
+static void p(char *dst, const char *a, const char *b)
+{
+	snprintf(dst, PATH_MAX, "%s/%s", a, b);
+}
+
+static void mkd(const char *path)
+{
+	if (mkdir(path, 0755) && errno != EEXIST) {
+		perror(path);
+		exit(2);
+	}
+}
+
+static void put(const char *path, const char *text)
+{
+	FILE *f = fopen(path, "we");
+
+	if (!f) {
+		perror(path);
+		exit(2);
+	}
+	fputs(text, f);
+	fclose(f);
+}
+
+/* the file's whole text (a static buffer), "" when it is not there */
+static const char *get(const char *path)
+{
+	static char buf[1 << 16];
+	FILE *f = fopen(path, "re");
+	size_t n;
+
+	buf[0] = 0;
+	if (!f)
+		return buf;
+	n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	return buf;
+}
+
+static int there(const char *path)
+{
+	struct stat sb;
+
+	return !lstat(path, &sb);
+}
+
+static int is_dir(const char *path)
+{
+	struct stat sb;
+
+	return !lstat(path, &sb) && S_ISDIR(sb.st_mode);
+}
+
+static int is_link(const char *path)
+{
+	struct stat sb;
+
+	return !lstat(path, &sb) && S_ISLNK(sb.st_mode);
+}
+
+static const char *target(const char *path)
+{
+	static char buf[PATH_MAX];
+	ssize_t n = readlink(path, buf, sizeof(buf) - 1);
+
+	buf[n < 0 ? 0 : n] = 0;
+	return buf;
+}
+
+/* "rm -rf" for the tests: by nftw-less recursion, links not followed */
+static void wipe(const char *path)
+{
+	struct stat sb;
+	DIR *d;
+	struct dirent *e;
+
+	if (lstat(path, &sb))
+		return;
+	if (S_ISDIR(sb.st_mode)) {
+		chmod(path, 0700);
+		d = opendir(path);
+		while (d && (e = readdir(d))) {
+			char c[PATH_MAX];
+
+			if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+				continue;
+			p(c, path, e->d_name);
+			wipe(c);
+		}
+		if (d)
+			closedir(d);
+		rmdir(path);
+	} else {
+		unlink(path);
+	}
+}
+
+/* a fresh folder under T */
+static void fresh(char *dst, const char *name)
+{
+	p(dst, T, name);
+	wipe(dst);
+	mkd(dst);
+}
+
+static int count_entries(const char *dir)
+{
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	int n = 0;
+
+	while (d && (e = readdir(d)))
+		if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
+			n++;
+	if (d)
+		closedir(d);
+	return n;
+}
+
+/* a file whose name starts with the temporary prefix is a leftover */
+static int leftovers(const char *dir)
+{
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	int n = 0;
+
+	while (d && (e = readdir(d)))
+		if (!strncmp(e->d_name, ".x7files-", 9))
+			n++;
+	if (d)
+		closedir(d);
+	return n;
+}
+
+static void big(const char *path, size_t bytes)
+{
+	FILE *f = fopen(path, "we");
+	char blk[4096];
+	size_t i;
+
+	memset(blk, 'x', sizeof(blk));
+	for (i = 0; i < bytes; i += sizeof(blk))
+		fwrite(blk, 1, bytes - i < sizeof(blk) ? bytes - i :
+		       sizeof(blk), f);
+	fclose(f);
+}
+
+/* ------------------------------------------------------------- names */
+
+static void test_names(void)
+{
+	int why;
+	char longname[300];
+
+	CHECK(fo_name_ok("a.txt", NULL));
+	CHECK(fo_name_ok("with space", NULL));
+	CHECK(fo_name_ok("$(touch x)", NULL));
+	CHECK(fo_name_ok("..hidden", NULL));
+	CHECK(fo_name_ok("Ñ‚ÐµÑÑ‚", NULL));
+	CHECK(!fo_name_ok("", &why) && why == EINVAL);
+	CHECK(!fo_name_ok(NULL, &why) && why == EINVAL);
+	CHECK(!fo_name_ok(".", &why) && why == EINVAL);
+	CHECK(!fo_name_ok("..", &why) && why == EINVAL);
+	CHECK(!fo_name_ok("a/b", &why) && why == EINVAL);
+	CHECK(!fo_name_ok("/", &why) && why == EINVAL);
+	CHECK(!fo_name_ok("a\nb", &why) && why == EINVAL);
+	CHECK(!fo_name_ok("a\tb", &why) && why == EINVAL);
+	CHECK(!fo_name_ok("a\x7f", &why) && why == EINVAL);
+	memset(longname, 'n', sizeof(longname));
+	longname[255] = 0;
+	CHECK(fo_name_ok(longname, NULL));
+	longname[255] = 'n';
+	longname[256] = 0;
+	CHECK(!fo_name_ok(longname, &why) && why == ENAMETOOLONG);
+}
+
+/* ------------------------------------------------- the place (/share) */
+
+static void test_within(void)
+{
+	char share[PATH_MAX], boot[PATH_MAX], c[PATH_MAX], real[PATH_MAX];
+	char tiny[8];
+
+	fresh(share, "wi-share");
+	p(boot, T, "wi-boot");
+	wipe(boot);
+	mkd(boot);
+	p(c, share, "sub");
+	mkd(c);
+	/* inside: the folder itself, a folder in it, with a trailing slash */
+	CHECK_INT(fo_within(share, share, real, sizeof(real)), 1);
+	CHECK(strstr(real, "wi-share") != NULL);
+	CHECK_INT(fo_within(share, c, NULL, 0), 1);
+	p(c, share, "sub/");
+	CHECK_INT(fo_within(share, c, NULL, 0), 1);
+	/* "..": /share/../boot is outside, and so is the parent */
+	p(c, share, "../wi-boot");
+	CHECK_INT(fo_within(share, c, real, sizeof(real)), 0);
+	CHECK(strstr(real, "wi-boot") && !strstr(real, ".."));
+	p(c, share, "sub/../..");
+	CHECK_INT(fo_within(share, c, NULL, 0), 0);
+	p(c, share, "sub/..");
+	CHECK_INT(fo_within(share, c, NULL, 0), 1);
+	/* a link from inside to outside: outside */
+	p(c, share, "tomboot");
+	CHECK(!symlink(boot, c));
+	CHECK_INT(fo_within(share, c, real, sizeof(real)), 0);
+	CHECK(strstr(real, "wi-boot") != NULL);
+	p(c, share, "tomboot/deeper");
+	mkd(boot);
+	p(c, boot, "deeper");
+	mkd(c);
+	p(c, share, "tomboot/deeper");
+	CHECK_INT(fo_within(share, c, NULL, 0), 0);
+	/* a link from outside to inside: inside */
+	p(c, boot, "intoshare");
+	CHECK(!symlink(share, c));
+	CHECK_INT(fo_within(share, c, NULL, 0), 1);
+	/* the name that only starts the same */
+	{
+		char sib[PATH_MAX];
+
+		p(sib, T, "wi-share2");
+		wipe(sib);
+		mkd(sib);
+		CHECK_INT(fo_within(share, sib, NULL, 0), 0);
+		wipe(sib);
+	}
+	/* the root of everything holds all */
+	CHECK_INT(fo_within("/", share, NULL, 0), 1);
+	/* not there: cannot be told */
+	p(c, share, "nothing-here");
+	CHECK_INT(fo_within(share, c, real, sizeof(real)), -1);
+	CHECK(real[0] == 0);
+	CHECK_INT(fo_within("/nonexistent-root", share, NULL, 0), -1);
+	CHECK_INT(fo_within(NULL, share, NULL, 0), -1);
+	CHECK_INT(fo_within(share, NULL, NULL, 0), -1);
+	/* a result that does not fit */
+	CHECK_INT(fo_within(share, share, tiny, sizeof(tiny)), -1);
+	CHECK(tiny[0] == 0);
+	/* a dangling link: not there */
+	p(c, share, "dangling");
+	CHECK(!symlink("/nonexistent-target-x7", c));
+	CHECK_INT(fo_within(share, c, NULL, 0), -1);
+	wipe(share);
+	wipe(boot);
+}
+
+/* -------------------------------------------------------------- copy */
+
+static void test_copy_file(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	struct stat sa, sb;
+	struct timespec ts[2] = { { 1000000000, 0 }, { 1100000000, 123456789 } };
+
+	fresh(s, "cf-src");
+	fresh(d, "cf-dst");
+	p(a, s, "a.txt");
+	put(a, "hello");
+	chmod(a, 0640);
+	utimensat(AT_FDCWD, a, ts, 0);
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_copy(s, "a.txt", d, &h, &st), FO_DONE);
+	p(b, d, "a.txt");
+	CHECK(!strcmp(get(b), "hello"));
+	CHECK(!stat(a, &sa) && !stat(b, &sb));
+	CHECK_INT(sb.st_mode & 07777, 0640);
+	CHECK_INT(sb.st_mtim.tv_sec, 1100000000);
+	CHECK_INT(sb.st_mtim.tv_nsec, 123456789);
+	CHECK_INT(st.files, 1);
+	CHECK_INT(st.bytes, 5);
+	CHECK_INT(st.errors, 0);
+	CHECK_INT(leftovers(d), 0);
+	CHECK(there(a));	/* a copy leaves the source */
+	CHECK(k.calls > 0);
+	/* with no hooks at all */
+	p(a, s, "a.txt");
+	put(a, "newer");
+	/* (no exists hook: the name that is there is skipped) */
+	{
+		struct fo_hooks none = { NULL, NULL, NULL, NULL };
+
+		CHECK_INT(fo_copy(s, "a.txt", d, &none, &st), FO_PARTLY);
+		CHECK_INT(st.skipped, 1);
+		p(b, d, "a.txt");
+		CHECK(!strcmp(get(b), "hello"));	/* skipped: as it was */
+	}
+	/* an empty file, a file of exactly one chunk and one byte more */
+	p(a, s, "empty");
+	put(a, "");
+	CHECK_INT(fo_copy(s, "empty", d, NULL, &st), FO_DONE);
+	p(b, d, "empty");
+	CHECK(there(b) && !stat(b, &sb) && sb.st_size == 0);
+	p(a, s, "chunk");
+	big(a, 256 * 1024);
+	CHECK_INT(fo_copy(s, "chunk", d, NULL, &st), FO_DONE);
+	p(b, d, "chunk");
+	CHECK(!stat(b, &sb) && sb.st_size == 256 * 1024);
+	p(a, s, "chunk1");
+	big(a, 256 * 1024 + 4096);
+	CHECK_INT(fo_copy(s, "chunk1", d, NULL, &st), FO_DONE);
+	p(b, d, "chunk1");
+	CHECK(!stat(b, &sb) && sb.st_size == 256 * 1024 + 4096);
+	CHECK_INT(leftovers(d), 0);
+	/* a file that is not there */
+	CHECK_INT(fo_copy(s, "nothing", d, &h, &st), FO_PARTLY);
+	CHECK_INT(st.errors, 1);
+	CHECK_INT(k.last_err, ENOENT);
+	/* a folder that is not there */
+	CHECK_INT(fo_copy(s, "a.txt", "/nonexistent-x7", &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, ENOENT);
+	wipe(s);
+	wipe(d);
+}
+
+/* the names that are shell syntax are names: and no command ever runs */
+static void test_copy_names(void)
+{
+	static const char *const names[] = {
+		"it's \"quoted\"", "$(touch PWNED)", "`touch PWNED`",
+		"a;touch PWNED;b", "a && touch PWNED", "with space",
+		" leading and trailing ", "line\nbreak", "tab\there",
+		"*", "?", "[abc]", "-rf", "--no-preserve-root", "~", "$HOME",
+		"a|b", "a>b", "a<b", "\\", "%s%n", "Ã¼nÃ¯Â©Ã¸dÃ©", "...", "-",
+	};
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX], pw[PATH_MAX];
+	struct fo_stats st;
+	unsigned i;
+
+	fresh(s, "cn-src");
+	fresh(d, "cn-dst");
+	/* the place PWNED would be made, if a shell ever ran a name: the
+	 * folder the tests run in, and the work folder */
+	p(pw, T, "PWNED");
+	wipe(pw);
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		p(a, s, names[i]);
+		put(a, names[i]);
+	}
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		CHECK_INT(fo_copy(s, names[i], d, NULL, &st), FO_DONE);
+		p(b, d, names[i]);
+		CHECK(!strcmp(get(b), names[i]));
+	}
+	CHECK_INT(count_entries(d), (int)(sizeof(names) / sizeof(names[0])));
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		fresh(a, "cn-mv");
+		CHECK_INT(fo_move(s, names[i], a, NULL, &st), FO_DONE);
+		p(b, a, names[i]);
+		CHECK(!strcmp(get(b), names[i]));
+		p(b, s, names[i]);
+		CHECK(!there(b));
+	}
+	wipe(a);
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		CHECK_INT(fo_delete(d, names[i], NULL, &st), FO_DONE);
+		p(b, d, names[i]);
+		CHECK(!there(b));
+	}
+	CHECK_INT(count_entries(d), 0);
+	/* a folder with such a name, with such names inside */
+	p(a, s, "$(touch PWNED)");
+	mkd(a);
+	p(b, a, "`touch PWNED`;x");
+	put(b, "inner");
+	CHECK_INT(fo_copy(s, "$(touch PWNED)", d, NULL, &st), FO_DONE);
+	p(b, d, "$(touch PWNED)/`touch PWNED`;x");
+	CHECK(!strcmp(get(b), "inner"));
+	CHECK_INT(fo_delete(d, "$(touch PWNED)", NULL, &st), FO_DONE);
+	CHECK(!there(pw));
+	CHECK(!there("PWNED"));
+	CHECK(!there("/tmp/PWNED"));
+	/* a bad item name is refused, not looked up */
+	CHECK_INT(fo_copy(s, "../x", d, NULL, &st), FO_PARTLY);
+	CHECK_INT(fo_copy(s, "a/b", d, NULL, &st), FO_PARTLY);
+	CHECK_INT(fo_copy(s, "", d, NULL, &st), FO_PARTLY);
+	CHECK_INT(fo_copy(s, "..", d, NULL, &st), FO_PARTLY);
+	CHECK_INT(fo_delete(s, "..", NULL, &st), FO_PARTLY);
+	CHECK_INT(fo_delete(s, ".", NULL, &st), FO_PARTLY);
+	CHECK_INT(fo_move(s, "..", d, NULL, &st), FO_PARTLY);
+	CHECK_INT(fo_size(s, "..", &st, NULL), FO_PARTLY);
+	/* a 255 byte name */
+	{
+		char ln[300];
+
+		memset(ln, 'n', 255);
+		ln[255] = 0;
+		p(a, s, ln);
+		put(a, "long");
+		CHECK_INT(fo_copy(s, ln, d, NULL, &st), FO_DONE);
+		p(b, d, ln);
+		CHECK(!strcmp(get(b), "long"));
+	}
+	wipe(s);
+	wipe(d);
+}
+
+static void test_copy_tree(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX], ext[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	struct stat sb;
+
+	fresh(s, "ct-src");
+	fresh(d, "ct-dst");
+	fresh(ext, "ct-ext");
+	p(a, ext, "secret.txt");
+	put(a, "secret");
+	p(a, s, "top");
+	mkd(a);
+	p(b, a, "one.txt");
+	put(b, "one");
+	p(b, a, "sub");
+	mkd(b);
+	p(a, b, "two.txt");
+	put(a, "two");
+	p(b, s, "top/emptydir");
+	mkd(b);
+	/* a link to a folder outside, a link to a file, a dangling link, a
+	 * link to the folder itself (a loop), a relative one */
+	p(a, s, "top/tofolder");
+	CHECK(!symlink(ext, a));
+	p(a, s, "top/tofile");
+	CHECK(!symlink("one.txt", a));
+	p(a, s, "top/dangling");
+	CHECK(!symlink("/nonexistent/x7", a));
+	p(a, s, "top/loop");
+	CHECK(!symlink("..", a));
+	p(a, s, "top/abs");
+	CHECK(!symlink(s, a));
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_copy(s, "top", d, &h, &st), FO_DONE);
+	CHECK_INT(k.error_calls, 0);
+	p(a, d, "top/one.txt");
+	CHECK(!strcmp(get(a), "one"));
+	p(a, d, "top/sub/two.txt");
+	CHECK(!strcmp(get(a), "two"));
+	p(a, d, "top/emptydir");
+	CHECK(is_dir(a));
+	/* the links are links, with the same text, and nothing behind them
+	 * was copied */
+	p(a, d, "top/tofolder");
+	CHECK(is_link(a) && !strcmp(target(a), ext));
+	p(a, d, "top/tofile");
+	CHECK(is_link(a) && !strcmp(target(a), "one.txt"));
+	p(a, d, "top/dangling");
+	CHECK(is_link(a) && !strcmp(target(a), "/nonexistent/x7"));
+	p(a, d, "top/loop");
+	CHECK(is_link(a) && !strcmp(target(a), ".."));
+	p(a, d, "top/abs");
+	CHECK(is_link(a) && !strcmp(target(a), s));
+	CHECK(!strcmp(get(ext), ""));
+	p(a, ext, "secret.txt");
+	CHECK(!strcmp(get(a), "secret"));
+	CHECK_INT(count_entries(ext), 1);
+	CHECK_INT(st.links, 5);
+	CHECK_INT(st.files, 2);
+	CHECK_INT(st.dirs, 3);	/* top, sub, emptydir */
+	CHECK_INT(leftovers(d), 0);
+	p(a, d, "top");
+	CHECK_INT(leftovers(a), 0);
+	/* the whole tree again: every file asks (the folder merges) */
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_copy(s, "top", d, &h, &st), FO_DONE);
+	CHECK_INT(k.dir_questions, 1);	/* "top", not "sub" or "emptydir" */
+	CHECK(k.exists_calls >= 6);	/* top, 2 files, 5 links... */
+	/* the same, answering skip: the destination is untouched */
+	p(a, d, "top/one.txt");
+	put(a, "changed");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_SKIP;
+	CHECK_INT(fo_copy(s, "top", d, &h, &st), FO_PARTLY);
+	CHECK(!strcmp(get(a), "changed"));
+	CHECK_INT(st.skipped, 1);	/* the folder itself was skipped */
+	/* merge: replace the folder, the files take their turn: replace some */
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_copy(s, "top", d, &h, &st), FO_DONE);
+	CHECK(!strcmp(get(a), "one"));
+	/* cancel at the first question: nothing more is done */
+	p(a, d, "top/one.txt");
+	put(a, "changed again");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_CANCEL;
+	CHECK_INT(fo_copy(s, "top", d, &h, &st), FO_CANCELLED);
+	CHECK_INT(k.exists_calls, 1);
+	CHECK(!strcmp(get(a), "changed again"));
+	/* a read-only folder is copied read-only, with its files in it */
+	p(a, s, "ro");
+	mkd(a);
+	p(b, a, "f");
+	put(b, "inro");
+	chmod(a, 0555);
+	CHECK_INT(fo_copy(s, "ro", d, NULL, &st), FO_DONE);
+	p(a, d, "ro");
+	CHECK(!stat(a, &sb) && (sb.st_mode & 07777) == 0555);
+	p(b, d, "ro/f");
+	CHECK(!strcmp(get(b), "inro"));
+	chmod(a, 0755);
+	p(b, s, "ro");
+	chmod(b, 0755);
+	wipe(s);
+	wipe(d);
+	wipe(ext);
+}
+
+static void test_copy_conflicts(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+
+	fresh(s, "cc-src");
+	fresh(d, "cc-dst");
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	h = hooks_of(&k);
+	/* a file where the destination has a folder, and the reverse */
+	p(a, s, "thing");
+	put(a, "file");
+	p(b, d, "thing");
+	mkd(b);
+	p(a, b, "keep");
+	put(a, "kept");
+	CHECK_INT(fo_copy(s, "thing", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_KIND);
+	CHECK(is_dir(b));
+	CHECK(!strcmp(get(a), "kept"));
+	CHECK_INT(k.exists_calls, 0);
+	p(a, s, "folder");
+	mkd(a);
+	p(b, a, "x");
+	put(b, "x");
+	p(b, d, "folder");
+	put(b, "I am a file");
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_copy(s, "folder", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_KIND);
+	CHECK(!is_dir(b));
+	CHECK(!strcmp(get(b), "I am a file"));
+	/* a link where the destination has a folder */
+	p(a, s, "lnk");
+	CHECK(!symlink("x", a));
+	p(b, d, "lnk");
+	mkd(b);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_copy(s, "lnk", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_KIND);
+	CHECK(is_dir(b));
+	/* a link in the destination where a file comes: the link itself is
+	 * replaced, never what it points at */
+	p(a, d, "victim");
+	put(a, "must not change");
+	p(b, d, "viaLink");
+	CHECK(!symlink(a, b));
+	p(a, s, "viaLink");
+	put(a, "new content");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_copy(s, "viaLink", d, &h, &st), FO_DONE);
+	CHECK(!is_link(b));
+	CHECK(!strcmp(get(b), "new content"));
+	p(a, d, "victim");
+	CHECK(!strcmp(get(a), "must not change"));
+	/* the same file: a hard link in the destination */
+	p(a, s, "hard");
+	put(a, "h");
+	p(b, d, "hard");
+	CHECK(!link(a, b));
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_copy(s, "hard", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_SAME);
+	/* into its own folder */
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_copy(s, "hard", s, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_SAME);
+	/* an error answer of cancel stops the rest */
+	p(a, s, "tree");
+	mkd(a);
+	p(b, a, "fifo");
+	CHECK(!mkfifo(b, 0600));
+	p(b, a, "zzafter");
+	put(b, "after");
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_CANCEL;
+	CHECK_INT(fo_copy(s, "tree", d, &h, &st), FO_CANCELLED);
+	CHECK_INT(k.last_err, FO_E_OTHER);
+	/* skip: the fifo is left, the rest comes (and nothing blocks) */
+	p(b, d, "tree");
+	wipe(b);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_copy(s, "tree", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.error_calls, 1);
+	CHECK_INT(k.last_err, FO_E_OTHER);
+	p(b, d, "tree/zzafter");
+	CHECK(!strcmp(get(b), "after"));
+	p(b, d, "tree/fifo");
+	CHECK(!there(b));
+	wipe(s);
+	wipe(d);
+}
+
+static void test_copy_into_self(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+
+	fresh(s, "cs-src");
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	h = hooks_of(&k);
+	p(a, s, "dir");
+	mkd(a);
+	p(b, a, "f");
+	put(b, "f");
+	p(d, a, "sub");
+	mkd(d);
+	p(b, d, "deeper");
+	mkd(b);
+	/* into its own folder (the parent already holds it), into itself, into
+	 * a folder inside it, into a folder inside that */
+	CHECK_INT(fo_copy(s, "dir", a, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_INTO);
+	CHECK_INT(fo_copy(s, "dir", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_INTO);
+	CHECK_INT(fo_copy(s, "dir", b, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_INTO);
+	CHECK_INT(count_entries(b), 0);
+	CHECK_INT(count_entries(d), 1);
+	/* the same through a link that leads in */
+	p(b, s, "backdoor");
+	CHECK(!symlink(d, b));
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_copy(s, "dir", b, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_INTO);
+	/* a move too */
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_move(s, "dir", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_INTO);
+	CHECK(is_dir(a));
+	CHECK_INT(fo_move(s, "dir", b, &h, &st), FO_PARTLY);
+	CHECK(is_dir(a));
+	/* a sibling is no inside: "dir" next to "dir2" */
+	p(d, s, "dir2");
+	mkd(d);
+	memset(&k, 0, sizeof(k));
+	CHECK_INT(fo_copy(s, "dir", d, &h, &st), FO_DONE);
+	p(b, d, "dir/f");
+	CHECK(!strcmp(get(b), "f"));
+	wipe(s);
+}
+
+/* ------------------------------------------------------------ move */
+
+static void test_move(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	struct stat sa, sb;
+
+	fresh(s, "mv-src");
+	fresh(d, "mv-dst");
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	/* a file: renamed, the same inode */
+	p(a, s, "f");
+	put(a, "moved");
+	CHECK(!stat(a, &sa));
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_DONE);
+	p(b, d, "f");
+	CHECK(!stat(b, &sb) && sa.st_ino == sb.st_ino);
+	CHECK(!there(a));
+	CHECK(!strcmp(get(b), "moved"));
+	CHECK_INT(st.files, 1);
+	/* a link: moved as a link */
+	p(a, s, "l");
+	CHECK(!symlink("/nonexistent/where", a));
+	CHECK_INT(fo_move(s, "l", d, &h, &st), FO_DONE);
+	p(b, d, "l");
+	CHECK(is_link(b) && !strcmp(target(b), "/nonexistent/where"));
+	CHECK(!there(a));
+	/* a file onto one that is there: asks */
+	p(a, s, "f");
+	put(a, "second");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_SKIP;
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_PARTLY);
+	CHECK(there(a));
+	p(b, d, "f");
+	CHECK(!strcmp(get(b), "moved"));
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_DONE);
+	CHECK(!there(a));
+	CHECK(!strcmp(get(b), "second"));
+	put(a, "third");
+	k.exists_answer = FO_CANCEL;
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_CANCELLED);
+	CHECK(there(a));
+	CHECK(!strcmp(get(b), "second"));
+	/* a folder: renamed whole, files and links in it kept as they are */
+	p(a, s, "dir");
+	mkd(a);
+	p(b, a, "x");
+	put(b, "x");
+	p(b, a, "lnk");
+	CHECK(!symlink(T, b));
+	CHECK_INT(fo_move(s, "dir", d, &h, &st), FO_DONE);
+	p(b, d, "dir/x");
+	CHECK(!strcmp(get(b), "x"));
+	p(b, d, "dir/lnk");
+	CHECK(is_link(b) && !strcmp(target(b), T));
+	CHECK(!there(a));
+	/* a folder into one that has it: merged, and the source goes only
+	 * when all arrived */
+	p(a, s, "dir");
+	mkd(a);
+	p(b, a, "x");
+	put(b, "new x");
+	p(b, a, "y");
+	put(b, "new y");
+	p(b, a, "sub");
+	mkd(b);
+	p(b, a, "sub/z");
+	put(b, "new z");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_move(s, "dir", d, &h, &st), FO_DONE);
+	CHECK(!there(a));
+	p(b, d, "dir/x");
+	CHECK(!strcmp(get(b), "new x"));
+	p(b, d, "dir/y");
+	CHECK(!strcmp(get(b), "new y"));
+	p(b, d, "dir/sub/z");
+	CHECK(!strcmp(get(b), "new z"));
+	CHECK_INT(k.dir_questions, 1);
+	CHECK_INT(leftovers(d), 0);
+	/* the same with a skipped file: the source stays, with all of it */
+	p(a, s, "dir");
+	mkd(a);
+	p(b, a, "x");
+	put(b, "again x");
+	p(b, a, "w");
+	put(b, "w");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	/* merge the folder, skip a file that is there */
+	{
+		struct fo_hooks mix = { NULL, h_merge_skip, NULL, &k };
+
+		CHECK_INT(fo_move(s, "dir", d, &mix, &st), FO_PARTLY);
+	}
+	CHECK(there(a));
+	p(b, a, "x");
+	CHECK(!strcmp(get(b), "again x"));
+	p(b, d, "dir/w");
+	CHECK(!strcmp(get(b), "w"));	/* the file with no clash did arrive */
+	p(b, d, "dir/x");
+	CHECK(!strcmp(get(b), "new x"));	/* the skipped one did not */
+	/* a mount point is not moved: /dev/shm, if it is one */
+	{
+		struct stat ds, ss;
+
+		if (!stat("/dev", &ds) && !stat("/dev/shm", &ss) &&
+		    ds.st_dev != ss.st_dev) {
+			memset(&k, 0, sizeof(k));
+			k.error_answer = FO_SKIP;
+			CHECK_INT(fo_move("/dev", "shm", d, &h, &st),
+				  FO_PARTLY);
+			CHECK_INT(k.last_err, FO_E_MOUNT);
+			p(b, d, "shm");
+			CHECK(!there(b));
+		} else {
+			printf("SKIP: no mount point under /dev here\n");
+			skips++;
+		}
+	}
+	wipe(s);
+	wipe(d);
+}
+
+/* a move onto another file system: copy, then delete */
+static void test_move_across(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX], ext[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+
+	if (!OTHER[0]) {
+		printf("SKIP: no second file system here (/dev/shm)\n");
+		skips++;
+		return;
+	}
+	fresh(s, "ma-src");
+	p(d, OTHER, "ma-dst");
+	wipe(d);
+	mkd(d);
+	fresh(ext, "ma-ext");
+	p(a, ext, "outside.txt");
+	put(a, "outside");
+	p(a, s, "tree");
+	mkd(a);
+	p(b, a, "f.txt");
+	put(b, "file");
+	p(b, a, "sub");
+	mkd(b);
+	p(b, a, "sub/g.txt");
+	put(b, "g");
+	p(b, a, "lnk");
+	CHECK(!symlink(ext, b));
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_move(s, "tree", d, &h, &st), FO_DONE);
+	p(b, d, "tree/sub/g.txt");
+	CHECK(!strcmp(get(b), "g"));
+	p(b, d, "tree/lnk");
+	CHECK(is_link(b) && !strcmp(target(b), ext));
+	CHECK(!there(a));
+	/* the link was never followed: the other folder is whole and was not
+	 * copied or deleted from */
+	p(a, ext, "outside.txt");
+	CHECK(!strcmp(get(a), "outside"));
+	CHECK_INT(count_entries(ext), 1);
+	CHECK(k.calls > 0);
+	CHECK(k.max_total > 0);
+	CHECK(k.plain_progress >= 1);	/* the count of a folder says so */
+	CHECK_INT(leftovers(d), 0);
+	/* one file across: the source is kept when the copy fails */
+	p(a, s, "keep.bin");
+	put(a, "must stay");
+	{
+		struct rlimit old, lim = { 0, 0 };
+		struct sigaction sa, osa;
+
+		/* a write that fails: the file size limit is zero, and the
+		 * signal it raises is ignored */
+		memset(&sa, 0, sizeof(sa));
+		sa.sa_handler = SIG_IGN;
+		sigaction(SIGXFSZ, &sa, &osa);
+		getrlimit(RLIMIT_FSIZE, &old);
+		lim.rlim_cur = 0;
+		lim.rlim_max = old.rlim_max;
+		setrlimit(RLIMIT_FSIZE, &lim);
+		memset(&k, 0, sizeof(k));
+		k.error_answer = FO_SKIP;
+		CHECK_INT(fo_move(s, "keep.bin", d, &h, &st), FO_PARTLY);
+		setrlimit(RLIMIT_FSIZE, &old);
+		sigaction(SIGXFSZ, &osa, NULL);
+		CHECK_INT(k.last_err, EFBIG);
+	}
+	CHECK(there(a));
+	CHECK(!strcmp(get(a), "must stay"));
+	p(b, d, "keep.bin");
+	CHECK(!there(b));
+	CHECK_INT(leftovers(d), 0);
+	wipe(s);
+	wipe(d);
+	wipe(ext);
+}
+
+/* ----------------------------------------------------- failed copies */
+
+static void test_copy_fails(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	struct rlimit old, lim;
+	struct sigaction sa, osa;
+
+	fresh(s, "cx-src");
+	fresh(d, "cx-dst");
+	p(a, s, "big.bin");
+	big(a, 3 * 1024 * 1024);
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = SIG_IGN;
+	sigaction(SIGXFSZ, &sa, &osa);
+	getrlimit(RLIMIT_FSIZE, &old);
+	lim.rlim_cur = 1024 * 1024;
+	lim.rlim_max = old.rlim_max;
+	/* a new file: the write fails after a megabyte: nothing is left, not
+	 * the half file and not its temporary name */
+	setrlimit(RLIMIT_FSIZE, &lim);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	h = hooks_of(&k);
+	CHECK_INT(fo_copy(s, "big.bin", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, EFBIG);
+	setrlimit(RLIMIT_FSIZE, &old);
+	CHECK_INT(count_entries(d), 0);
+	/* the same over a file that is there: the old one is whole */
+	p(b, d, "big.bin");
+	put(b, "the old file");
+	setrlimit(RLIMIT_FSIZE, &lim);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_copy(s, "big.bin", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, EFBIG);
+	setrlimit(RLIMIT_FSIZE, &old);
+	CHECK(!strcmp(get(b), "the old file"));
+	CHECK_INT(count_entries(d), 1);
+	CHECK_INT(leftovers(d), 0);
+	/* an error answered with cancel */
+	setrlimit(RLIMIT_FSIZE, &lim);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_CANCEL;
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_copy(s, "big.bin", d, &h, &st), FO_CANCELLED);
+	setrlimit(RLIMIT_FSIZE, &old);
+	CHECK(!strcmp(get(b), "the old file"));
+	CHECK_INT(leftovers(d), 0);
+	sigaction(SIGXFSZ, &osa, NULL);
+	/* cancelled by the user half way (progress says stop): the same */
+	wipe(b);
+	memset(&k, 0, sizeof(k));
+	k.cancel_after = 6;	/* the count's looks, then some chunks */
+	CHECK_INT(fo_copy(s, "big.bin", d, &h, &st), FO_CANCELLED);
+	CHECK_INT(count_entries(d), 0);
+	put(b, "the old file");
+	memset(&k, 0, sizeof(k));
+	k.cancel_after = 6;
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_copy(s, "big.bin", d, &h, &st), FO_CANCELLED);
+	CHECK(!strcmp(get(b), "the old file"));
+	CHECK_INT(leftovers(d), 0);
+	/* an unreadable source (a folder where a file is wanted ... as a
+	 * file: a dangling name) */
+	CHECK_INT(fo_copy(s, "big.bin", "/nonexistent-x7", &h, &st), FO_PARTLY);
+	/* a destination that cannot be written (not for root) */
+	if (geteuid()) {
+		char ro[PATH_MAX];
+
+		fresh(ro, "cx-ro");
+		chmod(ro, 0555);
+		memset(&k, 0, sizeof(k));
+		k.error_answer = FO_SKIP;
+		CHECK_INT(fo_copy(s, "big.bin", ro, &h, &st), FO_PARTLY);
+		CHECK_INT(k.last_err, EACCES);
+		chmod(ro, 0755);
+		wipe(ro);
+	}
+	/* a count for the bar, and the progress as it goes: done never over
+	 * total, and the end is the total */
+	memset(&k, 0, sizeof(k));
+	wipe(b);
+	CHECK_INT(fo_copy(s, "big.bin", d, &h, &st), FO_DONE);
+	CHECK(k.max_total >= 3 * 1024 * 1024);
+	CHECK(k.max_done <= k.max_total);
+	CHECK(k.max_done >= 3 * 1024 * 1024);
+	wipe(s);
+	wipe(d);
+}
+
+/* ------------------------------------------------------------ delete */
+
+static void test_delete(void)
+{
+	char s[PATH_MAX], ext[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	int i;
+
+	fresh(s, "dl-src");
+	fresh(ext, "dl-ext");
+	p(a, ext, "precious.txt");
+	put(a, "precious");
+	p(a, ext, "inner");
+	mkd(a);
+	p(b, a, "deep.txt");
+	put(b, "deep");
+	p(a, s, "tree");
+	mkd(a);
+	p(b, a, "f");
+	put(b, "f");
+	p(b, a, "sub");
+	mkd(b);
+	p(b, a, "sub/g");
+	put(b, "g");
+	p(b, a, "linkdir");
+	CHECK(!symlink(ext, b));
+	{
+		char tgt[PATH_MAX];
+
+		p(tgt, ext, "precious.txt");
+		p(b, a, "linkfile");
+		CHECK(!symlink(tgt, b));
+	}
+	/* a lot of files (more than a directory read gives at once) */
+	{
+		char many[PATH_MAX];
+
+		p(many, a, "many");
+		mkd(many);
+		for (i = 0; i < 3000; i++) {
+			char n[64], f[PATH_MAX];
+
+			snprintf(n, sizeof(n), "file-%04d-with-a-longer-name", i);
+			p(f, many, n);
+			put(f, "");
+		}
+	}
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_delete(s, "tree", &h, &st), FO_DONE);
+	CHECK(!there(a));
+	CHECK_INT(k.error_calls, 0);
+	CHECK_INT(st.files, 2 + 3000);	/* f, g and the many */
+	CHECK_INT(st.links, 2);
+	CHECK_INT(st.dirs, 3);	/* tree, sub and many */
+	/* the links went, what they led to is whole */
+	p(a, ext, "precious.txt");
+	CHECK(!strcmp(get(a), "precious"));
+	p(a, ext, "inner/deep.txt");
+	CHECK(!strcmp(get(a), "deep"));
+	/* a link alone */
+	p(a, s, "alone");
+	CHECK(!symlink(ext, a));
+	CHECK_INT(fo_delete(s, "alone", NULL, &st), FO_DONE);
+	CHECK(!there(a));
+	CHECK(is_dir(ext));
+	CHECK_INT(count_entries(ext), 2);
+	/* a link to a folder given with a "/" at no end: the name is only a
+	 * name */
+	/* one that is not there: said */
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_delete(s, "ghost", &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, ENOENT);
+	/* a folder that cannot be emptied (not for root): the error names
+	 * the file, the folder stays, and the rest of what was asked goes */
+	if (geteuid()) {
+		p(a, s, "locked");
+		mkd(a);
+		p(b, a, "x");
+		put(b, "x");
+		p(b, a, "y");
+		mkd(b);
+		p(b, a, "y/z");
+		put(b, "z");
+		chmod(a, 0555);
+		memset(&k, 0, sizeof(k));
+		k.error_answer = FO_SKIP;
+		CHECK_INT(fo_delete(s, "locked", &h, &st), FO_PARTLY);
+		CHECK_INT(k.last_err, EACCES);
+		CHECK(!strcmp(k.last_path, "locked/x") ||
+		      !strcmp(k.last_path, "locked/y"));
+		CHECK(is_dir(a));
+		chmod(a, 0755);
+		CHECK_INT(fo_delete(s, "locked", &h, &st), FO_DONE);
+		CHECK(!there(a));
+	}
+	/* a file, an empty folder */
+	p(a, s, "plain");
+	put(a, "p");
+	CHECK_INT(fo_delete(s, "plain", NULL, &st), FO_DONE);
+	CHECK(!there(a));
+	p(a, s, "empty");
+	mkd(a);
+	CHECK_INT(fo_delete(s, "empty", NULL, &st), FO_DONE);
+	CHECK(!there(a));
+	/* cancelled half way */
+	p(a, s, "half");
+	mkd(a);
+	for (i = 0; i < 50; i++) {
+		char n[64];
+
+		snprintf(n, sizeof(n), "f%d", i);
+		p(b, a, n);
+		put(b, "x");
+	}
+	memset(&k, 0, sizeof(k));
+	k.cancel_after = 10;
+	CHECK_INT(fo_delete(s, "half", &h, &st), FO_CANCELLED);
+	CHECK(there(a));
+	CHECK(count_entries(a) > 0 && count_entries(a) < 50);
+	/* a mount point is not deleted (and nothing in it is touched) */
+	{
+		struct stat ds, ss;
+
+		if (!stat("/dev", &ds) && !stat("/dev/shm", &ss) &&
+		    ds.st_dev != ss.st_dev) {
+			memset(&k, 0, sizeof(k));
+			k.error_answer = FO_SKIP;
+			CHECK_INT(fo_delete("/dev", "shm", &h, &st), FO_PARTLY);
+			CHECK_INT(k.last_err, FO_E_MOUNT);
+			CHECK(is_dir("/dev/shm"));
+		} else {
+			printf("SKIP: no mount point under /dev here\n");
+			skips++;
+		}
+	}
+	wipe(s);
+	wipe(ext);
+}
+
+/* a tree deeper than the limit: reported, no crash, no endless run */
+static void test_deep(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], cur[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	int i;
+
+	fresh(s, "dp-src");
+	fresh(d, "dp-dst");
+	p(cur, s, "t");
+	mkd(cur);
+	/* 150 levels of one letter: a path of 300 bytes */
+	for (i = 0; i < 150; i++) {
+		size_t n = strlen(cur);
+
+		snprintf(cur + n, sizeof(cur) - n, "/d");
+		mkd(cur);
+	}
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	h = hooks_of(&k);
+	CHECK_INT(fo_copy(s, "t", d, &h, &st), FO_PARTLY);
+	CHECK(k.error_calls >= 1 && k.errs[0] == FO_E_DEEP);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_size(s, "t", &st, &h), FO_PARTLY);
+	CHECK(k.error_calls >= 1 && k.errs[0] == FO_E_DEEP);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_delete(s, "t", &h, &st), FO_PARTLY);
+	CHECK(k.error_calls >= 1 && k.errs[0] == FO_E_DEEP);
+	/* what is under the limit goes; wipe() takes the rest */
+	wipe(s);
+	wipe(d);
+}
+
+/* ------------------------------------------------------------- size */
+
+static void test_size(void)
+{
+	char s[PATH_MAX], a[PATH_MAX], b[PATH_MAX], ext[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+
+	fresh(s, "sz-src");
+	fresh(ext, "sz-ext");
+	p(a, ext, "outside");
+	big(a, 100000);
+	p(a, s, "t");
+	mkd(a);
+	p(b, a, "one");
+	big(b, 10000);
+	p(b, a, "two");
+	big(b, 4097);
+	p(b, a, "sub");
+	mkd(b);
+	p(b, a, "sub/three");
+	put(b, "123");
+	p(b, a, "lnk");
+	CHECK(!symlink(ext, b));
+	{
+		char tgt[PATH_MAX];
+
+		p(tgt, ext, "outside");
+		p(b, a, "lnk2");
+		CHECK(!symlink(tgt, b));
+	}
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_size(s, "t", &st, &h), FO_DONE);
+	CHECK_INT(st.bytes, 10000 + 4097 + 3);
+	CHECK_INT(st.files, 3);
+	CHECK_INT(st.dirs, 2);
+	CHECK_INT(st.links, 2);
+	CHECK(st.used >= st.bytes);
+	CHECK(k.calls > 0);
+	CHECK_INT(k.max_done, 0);	/* a count has no measure */
+	/* a single file */
+	CHECK_INT(fo_size(s, "t/one", &st, &h), FO_PARTLY);
+	CHECK_INT(fo_size(ext, "outside", &st, NULL), FO_DONE);
+	CHECK_INT(st.bytes, 100000);
+	CHECK_INT(st.files, 1);
+	/* cancelled */
+	memset(&k, 0, sizeof(k));
+	k.cancel_after = 1;
+	CHECK_INT(fo_size(s, "t", &st, &h), FO_CANCELLED);
+	/* the walk stays on its file system: /dev holds /dev/shm (a mount) */
+	{
+		struct stat ds, ss;
+
+		if (!stat("/dev", &ds) && !stat("/dev/shm", &ss) &&
+		    ds.st_dev != ss.st_dev) {
+			memset(&k, 0, sizeof(k));
+			CHECK_INT(fo_size("/", "dev", &st, &h), FO_DONE);
+			CHECK(st.other_fs >= 1);
+			/* nothing of /dev/shm is in the count: put a big file
+			 * there and count again */
+			{
+				char shm[PATH_MAX];
+				struct fo_stats st2;
+
+				snprintf(shm, sizeof(shm), "/dev/shm/x7files-size-%d",
+					 (int)getpid());
+				big(shm, 50000);
+				CHECK_INT(fo_size("/", "dev", &st2, NULL),
+					  FO_DONE);
+				CHECK_INT(st2.bytes, st.bytes);
+				unlink(shm);
+			}
+		} else {
+			printf("SKIP: no mount point under /dev here\n");
+			skips++;
+		}
+	}
+	wipe(s);
+	wipe(ext);
+}
+
+/* ------------------------------------------------ new folder, rename */
+
+static void test_mkdir_rename(void)
+{
+	char s[PATH_MAX], a[PATH_MAX];
+	struct stat sb;
+
+	fresh(s, "mr-src");
+	CHECK_INT(fo_mkdir(s, "new"), 0);
+	p(a, s, "new");
+	CHECK(!stat(a, &sb) && S_ISDIR(sb.st_mode));
+	CHECK_INT(sb.st_mode & 0777, 0755);
+	CHECK_INT(fo_mkdir(s, "new"), EEXIST);
+	CHECK_INT(fo_mkdir(s, ""), EINVAL);
+	CHECK_INT(fo_mkdir(s, "."), EINVAL);
+	CHECK_INT(fo_mkdir(s, ".."), EINVAL);
+	CHECK_INT(fo_mkdir(s, "a/b"), EINVAL);
+	CHECK_INT(fo_mkdir(s, "a\nb"), EINVAL);
+	{
+		char ln[300];
+
+		memset(ln, 'x', 256);
+		ln[256] = 0;
+		CHECK_INT(fo_mkdir(s, ln), ENAMETOOLONG);
+		ln[255] = 0;
+		CHECK_INT(fo_mkdir(s, ln), 0);
+	}
+	CHECK_INT(fo_mkdir("/nonexistent-x7", "x"), ENOENT);
+	CHECK_INT(fo_mkdir(s, "$(touch PWNED)"), 0);
+	p(a, s, "$(touch PWNED)");
+	CHECK(is_dir(a));
+	/* rename */
+	p(a, s, "old");
+	put(a, "o");
+	CHECK_INT(fo_rename(s, "old", "renamed"), 0);
+	CHECK(!there(a));
+	p(a, s, "renamed");
+	CHECK(!strcmp(get(a), "o"));
+	p(a, s, "other");
+	put(a, "other");
+	CHECK_INT(fo_rename(s, "renamed", "other"), EEXIST);
+	CHECK(!strcmp(get(a), "other"));
+	CHECK_INT(fo_rename(s, "renamed", "new"), EEXIST);	/* a folder */
+	CHECK_INT(fo_rename(s, "renamed", ""), EINVAL);
+	CHECK_INT(fo_rename(s, "renamed", "."), EINVAL);
+	CHECK_INT(fo_rename(s, "renamed", ".."), EINVAL);
+	CHECK_INT(fo_rename(s, "renamed", "a/b"), EINVAL);
+	CHECK_INT(fo_rename(s, "renamed", "x\ny"), EINVAL);
+	CHECK_INT(fo_rename(s, "ghost", "x"), ENOENT);
+	CHECK_INT(fo_rename(s, "..", "x"), EINVAL);
+	CHECK_INT(fo_rename(s, "a/b", "x"), EINVAL);
+	CHECK_INT(fo_rename("/nonexistent-x7", "a", "b"), ENOENT);
+	/* to itself: nothing to do, no error (the file manager does not ask) */
+	CHECK_INT(fo_rename(s, "renamed", "renamed"), 0);
+	p(a, s, "renamed");
+	CHECK(!strcmp(get(a), "o"));
+	/* a link is renamed as a link */
+	p(a, s, "ln");
+	CHECK(!symlink("/nonexistent/x7", a));
+	CHECK_INT(fo_rename(s, "ln", "ln2"), 0);
+	p(a, s, "ln2");
+	CHECK(is_link(a));
+	CHECK(!there("PWNED"));
+	wipe(s);
+}
+
+/* a name that differs in case only, on a file system that does not tell
+ * them apart (FAT, exFAT): the two names are one file, and the rename is
+ * allowed. Made with a hard link, which is the nearest a case sensitive
+ * file system has: the rule asks for one inode and names equal but for
+ * case, so the test shows both halves. */
+static void test_rename_case(void)
+{
+	char s[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+
+	fresh(s, "rc-src");
+	p(a, s, "file");
+	put(a, "f");
+	p(b, s, "FILE");
+	CHECK(!link(a, b));
+	/* one inode, names that differ in case: allowed (rename of a link
+	 * to the same inode does nothing, as POSIX says, and returns 0) */
+	CHECK_INT(fo_rename(s, "file", "FILE"), 0);
+	/* one inode, other names: refused */
+	p(b, s, "other");
+	CHECK(!link(a, b));
+	CHECK_INT(fo_rename(s, "file", "other"), EEXIST);
+	wipe(s);
+}
+
+/* a name that cannot be a name for the system: the error is the system's */
+static void test_errors_reported(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+
+	fresh(s, "er-src");
+	fresh(d, "er-dst");
+	p(a, s, "f");
+	put(a, "f");
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	h = hooks_of(&k);
+	/* the message is given the name of the item (relative to what was
+	 * chosen), not the whole path */
+	p(a, s, "tree");
+	mkd(a);
+	p(a, s, "tree/bad");
+	CHECK(!mkfifo(a, 0600));
+	CHECK_INT(fo_copy(s, "tree", d, &h, &st), FO_PARTLY);
+	CHECK(!strcmp(k.last_path, "tree/bad"));
+	CHECK_INT(st.errors, 1);
+	wipe(s);
+	wipe(d);
+}
+
+int main(int argc, char **argv)
+{
+	struct stat ds, ss;
+
+	if (argc < 2) {
+		fprintf(stderr, "usage: test_fileops WORKDIR\n");
+		return 2;
+	}
+	snprintf(T, sizeof(T), "%s", argv[1]);
+	mkd(T);
+	/* a second file system: /dev/shm, when it is another device than
+	 * the work folder */
+	OTHER[0] = 0;
+	if (!stat(T, &ds) && !stat("/dev/shm", &ss) && ds.st_dev != ss.st_dev &&
+	    !access("/dev/shm", W_OK))
+		snprintf(OTHER, sizeof(OTHER), "%s", "/dev/shm");
+	umask(022);
+	test_names();
+	test_within();
+	test_copy_file();
+	test_copy_names();
+	test_copy_tree();
+	test_copy_conflicts();
+	test_copy_into_self();
+	test_move();
+	test_move_across();
+	test_copy_fails();
+	test_delete();
+	test_deep();
+	test_size();
+	test_mkdir_rename();
+	test_rename_case();
+	test_errors_reported();
+	if (OTHER[0]) {
+		char c[PATH_MAX];
+
+		p(c, OTHER, "ma-dst");
+		wipe(c);
+	}
+	printf("fileops: %d checks, %d failed, %d skipped\n", checks, fails,
+	       skips);
+	return fails ? 1 : 0;
+}
