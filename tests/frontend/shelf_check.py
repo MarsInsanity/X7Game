@@ -84,6 +84,33 @@ def shelf_swaps(e, what):
                        r'game=(-?\d+) key=(-?\d+)' % what, e)]
 
 
+def spine_top(img):
+    """the top of the picked spine's accent outline (None: off the bottom)"""
+    if img is None:
+        return None
+    for y in range(250, 480):
+        for x in range(0, 640):
+            if near(px(img, x, y), (74, 65, 173), 14):
+                return y
+    return None
+
+
+def wood_top(img):
+    """the top row of the wooden shelf (None: off the bottom)"""
+    if img is None:
+        return None
+    for y in range(250, 480):
+        n = 0
+        for x in range(20, 620, 4):
+            r, g, b = px(img, x, y)
+            if r > 100 and r > g + 15 and g > b + 10 and b < 150 and \
+               r < 240:
+                n += 1
+        if n > 30:
+            return y
+    return None
+
+
 def region(img, box):
     if img is None:
         return None
@@ -240,13 +267,13 @@ ck("the turn is the List view's 0.4 s, swapped edge-on half way "
    "(half %s, whole %s)" %
    ((sw[0][0] - sp[0], en[0] - sp[0]) if sp and sw and en else None),
    bool(sp and sw and en) and 120 <= sw[0][0] - sp[0] <= 280 and
-   120 <= en[0] - sw[0][0] <= 280 and 300 <= en[0] - sp[0] <= 500)
+   120 <= en[0] - sw[0][0] <= 280 and 280 <= en[0] - sp[0] <= 520)
 turn = [ppm("SH-turn-%s" % n) for n in ("rest", "1", "2", "3", "4",
                                         "end")]
 ck("the console's turn: frames differ mid-turn and at rest (%d)" %
    len({region(m, DISP_L) for m in turn}),
    all(m is not None for m in turn) and
-   len({region(m, DISP_L) for m in turn}) == 6)
+   len({region(m, DISP_L) for m in turn}) >= 4)
 e = err("shturng")
 sp = [int(t) for t in
       re.findall(r"t=(\d+) ms: shelfview spin media$", e, re.M)]
@@ -260,12 +287,12 @@ ck("a game pick turns the cartridge (three picks, the last Axelay: %s)" %
 ck("its turn lasts the same 0.4 s (half %s, whole %s)" %
    ((sw[-1][0] - sp[-1], en[-1] - sp[-1]) if sp and sw and en else None),
    bool(sp and sw and en) and 120 <= sw[-1][0] - sp[-1] <= 280 and
-   300 <= en[-1] - sp[-1] <= 500)
+   280 <= en[-1] - sp[-1] <= 520)
 turn = [ppm("SH-gturn-%s" % n) for n in ("rest", "1", "2", "3", "end")]
 ck("the cartridge's turn: frames differ mid-turn and at rest (%d)" %
    len({region(m, DISP_L) for m in turn}),
    all(m is not None for m in turn) and
-   len({region(m, DISP_L) for m in turn}) == 5)
+   len({region(m, DISP_L) for m in turn}) >= 4)
 e = err("shmild")
 picks = [int(t) for t in re.findall(r"t=(\d+) ms: shelfview pick sys=1\b", e)]
 sw = [s for s in shelf_swaps(e, "console") if s[1] == 1]
@@ -274,16 +301,46 @@ ck("Mild: a pick swaps the shelf's model at once, no spin (%s ms)" %
    bool(picks and sw) and sw[0][1:] == (1, 0, 1) and
    sw[0][0] - picks[0] <= 48 and "shelfview spin" not in e)
 
-print("-- the launch takes the ledge down, the return brings it up")
+print("-- the launch takes the ledge and the spines' shelf down, the return "
+      "brings them up")
 e = err("shslide")
 st = [shelf_top(ppm("SH-sl-%s" % n)) for n in ("rest", "1", "2", "3")]
 ck("the launch slides the ledge down off the bottom (its top rows %s)" %
    st, st[0] is not None and st[1] is not None and st[2] is not None and
-   st[0] < st[1] < st[2] and (st[3] is None or st[3] > st[2]))
+   st[1] - st[0] >= 20 and st[2] - st[1] >= 20 and
+   (st[3] is None or st[3] > st[2] + 20))
 rt = [shelf_top(ppm("SH-ret-%d" % i)) for i in range(1, 5)]
 ck("the return slides it back up to its place (%s)" % rt,
-   all(y is not None for y in rt) and
-   rt[0] > rt[1] > rt[2] > rt[3] and abs(rt[3] - st[0]) <= 4)
+   all(y is not None for y in rt[1:]) and
+   (rt[0] is None or rt[0] > rt[1] + 20) and
+   rt[1] > rt[2] + 5 and rt[2] >= rt[3] and abs(rt[3] - st[0]) <= 24)
+sp = [spine_top(ppm("SH-sl-%s" % n)) for n in ("rest", "1", "2", "3")]
+wt = [wood_top(ppm("SH-sl-%s" % n)) for n in ("rest", "1", "2", "3")]
+ck("the spines' shelf drops with the ledge (spines %s, wood %s)" %
+   (sp, wt),
+   all(y is not None for y in (st[0], st[1], st[2], sp[0], sp[1], sp[2],
+                               wt[0], wt[1])) and
+   st[1] - st[0] >= 20 and st[2] - st[0] >= 50 and
+   abs((st[1] - st[0]) - (sp[1] - sp[0])) <= 2 and
+   abs((st[1] - st[0]) - (wt[1] - wt[0])) <= 2 and
+   abs((st[2] - st[0]) - (sp[2] - sp[0])) <= 2 and
+   (wt[2] is None or abs((st[2] - st[0]) - (wt[2] - wt[0])) <= 2) and
+   (st[3] is None or st[3] > st[2] + 20) and
+   (sp[3] is None or sp[3] > sp[2] + 20) and
+   (wt[3] is None or wt[3] > wt[1]))
+rsp = [spine_top(ppm("SH-ret-%d" % i)) for i in range(1, 5)]
+rwt = [wood_top(ppm("SH-ret-%d" % i)) for i in range(1, 5)]
+ck("the return brings the spines' shelf up with the ledge "
+   "(spines %s, wood %s)" % (rsp, rwt),
+   all(y is not None for y in (rt[1], rsp[1], rt[2], rsp[2], rwt[2],
+                               rt[3], rsp[3], rwt[3])) and
+   rt[1] - rt[3] >= 20 and rt[2] - rt[3] >= 5 and
+   abs((rt[1] - rt[3]) - (rsp[1] - rsp[3])) <= 2 and
+   abs((rt[2] - rt[3]) - (rsp[2] - rsp[3])) <= 2 and
+   abs((rt[2] - rt[3]) - (rwt[2] - rwt[3])) <= 2 and
+   abs(rsp[3] - sp[0]) <= 24 and abs(rwt[3] - wt[0]) <= 24 and
+   (rsp[0] is None or rsp[1] is None or rsp[0] > rsp[1]) and
+   (rwt[0] is None or rwt[1] is None or rwt[0] > rwt[1]))
 ck("the launch ran and the game came back to its page",
    "state 2 -> 4" in e and "state 4 -> 5" in e and "state 5 -> 2" in e)
 

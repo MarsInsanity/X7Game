@@ -6,6 +6,14 @@
 #include "motion.h"
 #include "spin.h"
 
+void spin_stop(struct spin *s)
+{
+	s->on = 0;
+	s->swapped = 0;
+	s->dir = 0;
+	s->p = 0.0f;
+}
+
 void spin_start(struct spin *s, int dir)
 {
 	s->on = 1;
