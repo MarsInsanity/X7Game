@@ -673,6 +673,38 @@ static int game_running(void)
 	return found;
 }
 
+/* 1 when /share is mounted read-only, from the mount's ro flag in
+ * /proc/mounts: never statvfs (on exFAT its first call after mount counts
+ * the free clusters by reading the whole allocation bitmap) */
+static int share_ro(void)
+{
+	FILE *f = fopen("/proc/mounts", "re");
+	char line[512];
+	int ro = 0;
+
+	if (!f)
+		return 0;
+	while (fgets(line, sizeof(line), f)) {
+		char dev[128], dir[128], type[32], opts[256], *p;
+
+		if (sscanf(line, "%127s %127s %31s %255s", dev, dir, type,
+			   opts) != 4 || strcmp(dir, "/share"))
+			continue;
+		for (p = opts; p && *p; ) {
+			char *e = strchr(p, ',');
+
+			if (!e)
+				e = p + strlen(p);
+			if (e - p == 2 && !strncmp(p, "ro", 2))
+				ro = 1;
+			p = *e ? e + 1 : NULL;
+		}
+		break;
+	}
+	fclose(f);
+	return ro;
+}
+
 /* Why games may not save on X7DATA, or NULL. The exFAT driver turns the
  * partition read-only after an error; a full card fails the same way.
  * Only when X7DATA is mounted: the root file system under an empty /share is
@@ -684,11 +716,10 @@ static const char *share_problem(void)
 
 	if (stat("/share", &sh) || stat("/", &root) || sh.st_dev == root.st_dev)
 		return NULL;
-	if (statvfs("/share", &v))
-		return NULL;
-	if (v.f_flag & ST_RDONLY)
+	if (share_ro())
 		return "X7DATA is read-only: games will not save. Check the card on a PC.";
-	if ((unsigned long long)v.f_bavail * v.f_frsize < SHARE_LOW)
+	if (!statvfs("/share", &v) &&
+	    (unsigned long long)v.f_bavail * v.f_frsize < SHARE_LOW)
 		return "X7DATA is almost full: games may not save.";
 	return NULL;
 }

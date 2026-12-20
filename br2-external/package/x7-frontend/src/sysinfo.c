@@ -5,6 +5,7 @@
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -169,6 +170,83 @@ void sysinfo_battery(struct sys_battery *b)
 	v = read_num(PS_BATTERY "capacity", -1);
 	b->pct = v >= 0 && v <= 100 ? (int)v : -1;
 	b->charging = read_num(PS_CHARGER, 0) == 1;
+}
+
+/* the same for the mount table: is opt one of the comma-separated options
+ * of a field? */
+static int mi_opt(const char *opts, const char *opt)
+{
+	size_t n = strlen(opt);
+	const char *p = opts;
+
+	while (p && *p) {
+		const char *e = strchr(p, ',');
+		size_t l;
+
+		if (!e)
+			e = p + strlen(p);
+		l = (size_t)(e - p);
+		if (l == n && !strncmp(p, opt, n))
+			return 1;
+		p = *e ? e + 1 : NULL;
+	}
+	return 0;
+}
+
+/* "\040" and the like in a mount point of the table */
+static void mi_unescape(char *s)
+{
+	char *o = s;
+
+	while (*s) {
+		if (s[0] == '\\' && s[1] >= '0' && s[1] <= '3' &&
+		    s[2] >= '0' && s[2] <= '7' && s[3] >= '0' && s[3] <= '7') {
+			*o++ = (char)(((s[1] - '0') << 6) | ((s[2] - '0') << 3) |
+				      (s[3] - '0'));
+			s += 4;
+		} else {
+			*o++ = *s++;
+		}
+	}
+	*o = 0;
+}
+
+int sysinfo_mount_ro(const char *path)
+{
+	char real[PATH_MAX], *line = NULL;
+	size_t cap = 0, ml;
+	FILE *f;
+	int best = -1, best_ro = 0;
+
+	if (!path || !realpath(path, real))
+		return 0;
+	f = fopen("/proc/self/mountinfo", "re");
+	if (!f)
+		return 0;
+	while (getline(&line, &cap, f) > 0) {
+		char *tok[6], *t, *sp = NULL, *mp;
+		int n = 0;
+
+		for (t = strtok_r(line, " \n", &sp); t && n < 6;
+		     t = strtok_r(NULL, " \n", &sp))
+			tok[n++] = t;
+		if (n < 6)
+			continue;
+		mp = tok[4];
+		mi_unescape(mp);
+		ml = strlen(mp);
+		if (!((ml == 1 && mp[0] == '/') ||
+		      (!strncmp(real, mp, ml) &&
+		       (real[ml] == 0 || real[ml] == '/'))))
+			continue;
+		if ((int)ml <= best)
+			continue;
+		best = (int)ml;
+		best_ro = mi_opt(tok[5], "ro");
+	}
+	free(line);
+	fclose(f);
+	return best >= 0 ? best_ro : 0;
 }
 
 int sysinfo_data(unsigned long long *total, unsigned long long *avail)

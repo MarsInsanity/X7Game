@@ -4351,8 +4351,13 @@ static void cards_tick(int initial)
 
 /* ---------------------------------------------------------------- status */
 
-/* the data partition (X7DATA at /share, made by /etc/init.d/S05x7data) */
-static void data_status(void)
+/* the data partition (X7DATA at /share, made by /etc/init.d/S05x7data).
+ * with_free: print the card's total and free space too (--status, shown
+ * on demand). Not at the monitor's start: statvfs() on exFAT counts the
+ * free clusters by reading the whole allocation bitmap the first time
+ * after mount, a pause nobody sees on the boot path (the event log line
+ * needs no sizes). */
+static void data_status(int with_free)
 {
 	char line[512], fstype[32] = "", state[256], total[32], avail[32];
 	struct statvfs st;
@@ -4369,11 +4374,13 @@ static void data_status(void)
 		}
 		fclose(f);
 	}
-	if (fstype[0] && statvfs("/share", &st) == 0) {
+	if (fstype[0] && with_free && statvfs("/share", &st) == 0) {
 		format_size((unsigned long long)st.f_blocks * st.f_frsize, total, sizeof(total));
 		format_size((unsigned long long)st.f_bavail * st.f_frsize, avail, sizeof(avail));
 		say(C_CARDS, "Data: X7DATA (%s) at /share, %s, %s free - your ROMs, saves and media",
 		    fstype, total, avail);
+	} else if (fstype[0]) {
+		say(C_CARDS, "Data: X7DATA (%s) at /share - your ROMs, saves and media", fstype);
 	} else if (!read_file("/run/x7-data.state", state, sizeof(state))) {
 		say(C_CARDS, "Data: %s", state);
 	} else {
@@ -4432,7 +4439,7 @@ static void status_lines(int at_boot)
 		format_size((unsigned long long)read_long(path, 0) * 512ULL, buf, sizeof(buf));
 		say(C_CARDS, "TF1: X7 Game system card, %s", buf);
 	}
-	data_status();
+	data_status(at_boot == 0);
 	cards_tick(1);
 	battery_tick(1);
 	dc_tick(1);
