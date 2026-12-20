@@ -1341,7 +1341,8 @@ static void test_stream(void)
 		/* collect the resync's blocks until the composed picture
 		 * is the whole frame, or 3 s pass */
 		uint8_t *acc;
-		int ms = 0, whole = 0, got = 0;
+		long t0 = now_ms();
+		int whole = 0, got = 0;
 
 		memset(&fb, 0, sizeof(fb));
 		n = drecv_msg(fd, &tag, buf, sizeof(buf), 5000);
@@ -1355,9 +1356,8 @@ static void test_stream(void)
 		} else {
 			check(0, "STREAM: the resync block parsed");
 		}
-		while (!whole && ms < 3000) {
+		while (!whole && now_ms() - t0 < 3000) {
 			int m = drecv_msg(fd, &tag, buf, sizeof(buf), 300);
-			ms += 300;
 			if (m > 0 && tag == 'F' &&
 			    parse_block(buf, (size_t)m, &fb)) {
 				size_t o;
@@ -1368,7 +1368,7 @@ static void test_stream(void)
 				fb.pix = NULL;
 				got++;
 			}
-			if (ms > 2400 && !got)
+			if (now_ms() - t0 > 2400 && !got)
 				break;	/* nothing is coming */
 		}
 		if (fb.w == FPW && fb.h == FPH)
@@ -1380,10 +1380,9 @@ static void test_stream(void)
 	/* nothing changed: no more blocks */
 	blocks = 0;
 	{
-		int ms = 0;
-		while (ms < 1200) {
+		long t0 = now_ms();
+		while (now_ms() - t0 < 1200) {
 			int m = drecv_msg(fd, &tag, buf, sizeof(buf), 200);
-			ms += 200;
 			if (m > 0 && tag == 'F')
 				blocks++;
 		}
@@ -1432,10 +1431,9 @@ static void test_stream(void)
 	      "under x7-bench: the paused event");
 	blocks = 0;
 	{
-		int ms = 0;
-		while (ms < 1200) {
+		long t0 = now_ms();
+		while (now_ms() - t0 < 1200) {
 			int m = drecv_msg(fd, &tag, buf, sizeof(buf), 200);
-			ms += 200;
 			if (m > 0 && tag == 'F')
 				blocks++;
 		}
@@ -1614,9 +1612,9 @@ static void test_slow_client(void)
 	for (i = 0; i < 16; i++)
 		dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"SHOT\"}");
 	{
-		int ms = 0;
+		long t0 = now_ms();
 
-		while (ms < 12000 && !closed) {
+		while (!closed && now_ms() - t0 < 12000) {
 			struct pollfd pfd = { fd, POLLIN, 0 };
 			ssize_t r;
 
@@ -1630,7 +1628,6 @@ static void test_slow_client(void)
 					closed = 1;
 				}
 			}
-			ms += 200;
 		}
 	}
 	check(closed, "a client that cannot keep up is dropped");
