@@ -1,0 +1,13 @@
+x7-like.opts: ReARMed / ReMIPSed core options that match X7 Game's PCSX4ALL
+settings (port.c defaults), for like-for-like benchmarks:
+  --env X7_LR_OPTS=$(cat tools/emu-perf/lrbench/x7-like.opts)
+  dithering off          PCSX4ALL dithering = 0 (ReARMed default: on)
+  reverb off             spu_config.iUseReverb = 0 (ReARMed default: on)
+  interpolation off      spu_config.iUseInterpolation = 0 (default: simple)
+  fast lighting on       gpu_unai fast_lighting = 1 (default: off)
+  scale_hires on         like half480 = 1: 480-line games draw half the lines
+  psxclock 50            2.0 PS1 cycles per instruction, like PCSX4ALL's
+                         cycle_multiplier 0x200. ReARMed's "auto" is 57
+                         (1.75) plus per-game overrides from its database;
+                         a fixed value turns those overrides off, so check
+                         games that need them before making it a default.

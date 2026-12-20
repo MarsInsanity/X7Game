@@ -163,7 +163,7 @@ The RetroArch cores gain more than PCSX4ALL (2-6%); not profiled why.
 (`RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE`), which RetroArch does with
 its null video driver, so `x7-bench` headless numbers for it leave the
 drawing out. (None of the other cores in the table asks.) Timed with the
-bare libretro runner written for this (`x7lr`, not in X7), which always draws, frameskip
+libretro runner `tools/emu-perf/lrbench/x7lr.c`, which always draws, frameskip
 off, from boot:
 
 | snes9x2005, drawing every frame | 4 KB | 16 KB | |

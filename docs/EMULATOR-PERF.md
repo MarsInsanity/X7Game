@@ -34,7 +34,9 @@ The changes that alter the picture on purpose (half-line mode) were
 judged by screenshots instead. To check a port on another device, run the
 same save states in bench mode before and after and compare the hashes.
 Bench mode can also play a game from boot with scripted buttons and save
-screenshots (PCSX4ALL-PERF.md, section 1.1).
+screenshots (PCSX4ALL-PERF.md, section 1.1). The PC side, the libretro
+runner, the CPU and GPU test programs and the sound counter are in
+`tools/emu-perf/` (its README says what each needs).
 
 ## PCSX4ALL, in short
 

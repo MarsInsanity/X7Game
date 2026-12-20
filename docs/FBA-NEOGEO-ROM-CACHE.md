@@ -166,7 +166,7 @@ to sorting the decrypted words (22% of the load), unzipping (16%), the
 decryption itself (14%) and the zip's CRC check (7%), and much of it already
 overlaps with the card. A faster card shortens all of this directly.
 
-The profile came from `x7lr` (a bare libretro runner written for this, not in X7) with `X7_BENCH_PROFILE_LOAD=1`. Its timer
+The profile came from `x7lr` (`tools/emu-perf/lrbench/x7lr.c`) with `X7_BENCH_PROFILE_LOAD=1`. Its timer
 signal can't count time spent blocked in the kernel, so time waiting on the
 card shows up only as the `pwrite`/`pread` syscall wrapper, and too small.
 

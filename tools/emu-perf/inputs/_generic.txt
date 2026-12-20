@@ -1,0 +1,14 @@
+# Generic autoplay for the sweep: get past logos, movies, the title and the
+# first menus, then play blind. Frames count from the emulator's start.
+#
+# boot and title: CROSS skips movies and confirms menu items, START at the
+# title screen (stops before the game starts, where START pauses)
+300-2700/90:start:4
+345-3600/90:cross:4
+# playing: CROSS held most of the time (accelerate in racers, jump or act
+# elsewhere), forward and some steering, an attack button now and then
+3600/60:cross:45
+3600/500:up:300
+3600/400:left:90
+3800/400:right:90
+3600/131:square:4

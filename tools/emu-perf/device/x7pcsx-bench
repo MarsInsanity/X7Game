@@ -1,0 +1,168 @@
+#!/bin/sh
+# x7pcsx-bench: run PCSX4ALL's benchmark mode (X7_BENCH_*, src/port/r36sx/
+# x7_bench.c) on the console, the way x7-bench runs RetroArch: one at a time
+# (x7-bench's own lock, so x7-hwmon holds off sleep), the frontend paused
+# while the emulator is timed, nothing of the user's written (a scratch
+# folder in /tmp with a copy of the user's PCSX4ALL settings), and a
+# watchdog that lets the frontend go on even if this script is killed.
+#
+#   x7pcsx-bench BIN ISO STATE|- FRAMES WARMUP REPEAT PRESENT PROFILE [EVENTS [LOAD_AT [ENV...]]]
+#
+# EVENTS: counter names (x7_bench.c) or - for the default; LOAD_AT: the
+# vsync the state is loaded at; ENV: extra NAME=VALUE settings for the
+# emulator (for A/B switches)
+#
+# Prints one line per run:
+#   RUN <i> exit=<n> [X7 bench] frames=... seconds=... cpu=... ...
+# and with PROFILE=1 the last run's profile, gzip'd and base64'd, between
+# PROFILE-BEGIN and PROFILE-END lines.
+test $# -ge 8 || { echo "ERROR usage: x7pcsx-bench BIN ISO STATE|- FRAMES WARMUP REPEAT PRESENT PROFILE [EVENTS [LOAD_AT [ENV...]]]"; exit 1; }
+BIN=$1 ISO=$2 STATE=$3 FRAMES=$4 WARMUP=$5 REPEAT=$6 PRESENT=$7 PROFILE=$8
+EVENTS=${9:-}
+test "$EVENTS" = - && EVENTS=
+LOAD_AT=${10:-1}
+shift 8; test $# -gt 0 && shift; test $# -gt 0 && shift
+# CFG:Key=Value items set a line of the scratch copy of pcsx4all.cfg (as
+# "Key Value"); the rest are NAME=VALUE settings for the emulator
+EXTRA=
+CFGSET=
+for a in "$@"; do
+	case "$a" in
+	CFG:*=*) CFGSET="$CFGSET ${a#CFG:}" ;;
+	*) EXTRA="$EXTRA $a" ;;
+	esac
+done
+RUN=/run
+LOCK=$RUN/x7-bench.lock
+FRONTEND_PIDFILE=$RUN/x7-frontend.pid
+FRONTEND_EXE=/usr/bin/x7-frontend
+SCR=
+FPIDS=
+CHILD=
+WATCH=
+
+fail() { echo "ERROR $1"; exit 1; }
+
+test -x "$BIN" || fail "no binary $BIN"
+test -f "$ISO" || fail "no game $ISO"
+test "$STATE" = - || test -f "$STATE" || fail "no state $STATE"
+
+frontend_pid() {
+	fp=
+	test -f "$FRONTEND_PIDFILE" && read -r fp < "$FRONTEND_PIDFILE" 2>/dev/null
+	case "$fp" in ''|*[!0-9]*) return 1 ;; esac
+	test "$(readlink "/proc/$fp/exe" 2>/dev/null)" = "$FRONTEND_EXE" || return 1
+	echo "$fp"
+}
+
+cleanup() {
+	trap '' INT TERM HUP
+	# our watchdog first: left running, it wakes after we are gone and
+	# continues the frontend in the middle of the NEXT benchmark's run
+	test -n "$WATCH" && kill -KILL "$WATCH" 2>/dev/null
+	WATCH=
+	test -n "$CHILD" && kill -KILL -- "-$CHILD" 2>/dev/null
+	CHILD=
+	test -n "$FPIDS" && kill -CONT $FPIDS 2>/dev/null
+	FPIDS=
+	test -n "$SCR" && rm -rf "$SCR"
+	test "$(cat "$LOCK/pid" 2>/dev/null)" = "$$" && rm -rf "$LOCK"
+}
+
+# the lock: a folder with the owner's pid; a dead owner's is taken over
+if ! mkdir "$LOCK" 2>/dev/null; then
+	p=$(cat "$LOCK/pid" 2>/dev/null)
+	case "$p" in ''|*[!0-9]*) ;; *) kill -0 "$p" 2>/dev/null && fail "another benchmark is running" ;; esac
+	rm -rf "$LOCK"
+	mkdir "$LOCK" 2>/dev/null || fail "cannot take $LOCK"
+fi
+echo $$ > "$LOCK/pid"
+trap 'cleanup; exit 130' INT TERM HUP
+trap cleanup EXIT
+
+if pidof retroarch pcsx4all >/dev/null 2>&1; then
+	fail "a game is running"
+fi
+
+SCR=$(mktemp -d /tmp/x7pb.XXXXXX) || fail "no scratch folder"
+mkdir -p "$SCR/cfg" "$SCR/saves"
+cp /share/system/pcsx4all/pcsx4all.cfg "$SCR/cfg/" 2>/dev/null
+for kv in $CFGSET; do
+	k=${kv%%=*}; v=${kv#*=}
+	grep -v "^$k " "$SCR/cfg/pcsx4all.cfg" > "$SCR/cfg/c.tmp" 2>/dev/null
+	echo "$k $v" >> "$SCR/cfg/c.tmp"
+	mv "$SCR/cfg/c.tmp" "$SCR/cfg/pcsx4all.cfg"
+	echo "CFG $k $v"
+done
+
+FPIDS=$(frontend_pid)
+test -n "$FPIDS" && kill -STOP $FPIDS 2>/dev/null
+# the watchdog: once this script is gone (even by SIGKILL), end the
+# emulator's group, let the frontend go on, clean up
+setsid /bin/sh -c 'while kill -0 "$1" 2>/dev/null; do
+	case "$(cat "/proc/$1/stat" 2>/dev/null)" in *") Z "*) break ;; esac
+	sleep 1
+done
+g=$(cat "$3/child" 2>/dev/null)
+case "$g" in ""|*[!0-9]*) ;; *) kill -KILL -- "-$g" 2>/dev/null ;; esac
+rm -rf "$3"
+# the lock still ours (we died without cleaning up): free it and let the
+# frontend go on; taken by a newer benchmark: that one owns the frontend now
+o=$(cat "$4/pid" 2>/dev/null)
+if test -z "$o" || test "$o" = "$1"; then
+	rm -rf "$4"
+	test -n "$2" && kill -CONT $2 2>/dev/null
+fi
+exit 0' x7pcsx-bench-watch "$$" "$FPIDS" "$SCR" "$LOCK" > /dev/null 2>&1 < /dev/null &
+WATCH=$!
+
+# generous: 2 minutes plus a quarter of a second per frame
+LIMIT=$((120 + (FRAMES + WARMUP) / 4))
+mkdir -p "$SCR/shots"
+i=1
+while test "$i" -le "$REPEAT"; do
+	PROF=
+	if test "$PROFILE" = 1 && test "$i" -eq "$REPEAT"; then
+		PROF=$SCR/prof.txt
+	fi
+	ST=
+	test "$STATE" = - || ST=$STATE
+	# every run from the same empty memory cards: a card a game wrote in
+	# one run would change the next
+	rm -rf "$SCR/saves" && mkdir -p "$SCR/saves"
+	X7_BENCH_FRAMES=$FRAMES X7_BENCH_WARMUP=$WARMUP X7_BENCH_STATE=$ST \
+	X7_BENCH_PRESENT=$PRESENT X7_BENCH_PROFILE=$PROF X7_BENCH_EVENTS=$EVENTS \
+	X7_BENCH_LOAD_AT=$LOAD_AT X7_BENCH_SHOT_DIR=$SCR/shots \
+	PCSX4ALL_CONFIG_DIR=$SCR/cfg PCSX4ALL_SAVE_DIR=$SCR/saves \
+	PCSX4ALL_BIOS_DIR=$SCR/no-bios \
+		setsid env $EXTRA timeout -s KILL "$LIMIT" "$BIN" -iso "$ISO" \
+		< /dev/null > "$SCR/out.$i" 2> "$SCR/err.$i" &
+	CHILD=$!
+	echo "$CHILD" > "$SCR/child"
+	wait "$CHILD"
+	e=$?
+	CHILD=
+	rm -f "$SCR/child"
+	line=$(grep '^\[X7 bench\] frames=' "$SCR/err.$i" | tail -n 1)
+	echo "RUN $i exit=$e $line"
+	grep -E '^\[X7 (seg|hash|tex4)\] |^\[FBA cache\] |^\[fsm-alsa\] ' "$SCR/err.$i"
+	test "$i" -eq 1 && grep -i -E 'memory card|memcard' "$SCR/out.$i" | sed 's/^/MCD /' | head -n 8
+	if test -z "$line"; then
+		echo "--- stdout"; tail -n 15 "$SCR/out.$i"
+		echo "--- stderr"; tail -n 15 "$SCR/err.$i"
+	fi
+	i=$((i + 1))
+done
+# pictures (X7_BENCH_SHOTS): the last run's; every run shows the same
+for f in "$SCR"/shots/*.ppm; do
+	test -f "$f" || continue
+	echo "SHOT-BEGIN ${f##*/}"
+	gzip -c "$f" | base64
+	echo SHOT-END
+done
+if test -n "$PROF" && test -s "$PROF"; then
+	echo PROFILE-BEGIN
+	gzip -c "$PROF" | base64
+	echo PROFILE-END
+fi
+exit 0

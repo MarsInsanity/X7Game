@@ -11,6 +11,8 @@ __pycache__/
 /tools/perf/my-scenes*.toml
 /tools/perf/my-scenes*.json
 /tools/perf/results/
+# builds and results of the emulator benchmark tools (tools/emu-perf)
+/tools/emu-perf/out/
 # frontend test builds made in its source folder (make, make host)
 /br2-external/package/x7-frontend/src/*.o
 /br2-external/package/x7-frontend/src/*.d
