@@ -6,6 +6,8 @@
  *   mkpin 1111            a PIN
  *   mkpin 1111 child      a PIN and child mode
  *   mkpin 123456 nolen    a PIN whose file has no pin_len line
+ *   mkpin 1111 nultail    a PIN, and a NUL byte at the end of the file
+ *   mkpin 1111 badusage   a PIN, and a playtime file with a NUL byte
  *   mkpin - garbage       a security file whose PIN lines do not decode: the\n *                         console reads it as unreadable (sec_unreadable())
  */
 #include <stdio.h>
@@ -38,6 +40,18 @@ int main(int argc, char **argv)
 		return 1;
 	if (argc > 2 && !strcmp(argv[2], "child") && sec_child_set(1) != SEC_OK)
 		return 1;
+	if (argc > 2 && (!strcmp(argv[2], "nultail") ||
+			 !strcmp(argv[2], "badusage"))) {
+		/* a file that cannot be read whole (a NUL in it): the PIN is
+		 * there, but a wrong try could not be written. nultail: the
+		 * security file; badusage: the playtime file */
+		snprintf(path, sizeof(path), "%s/%s", dir,
+			 !strcmp(argv[2], "nultail") ? "security" : "playtime");
+		f = fopen(path, "ab");
+		if (!f || fwrite("\0x\n", 1, 3, f) != 3)
+			return 1;
+		fclose(f);
+	}
 	if (argc > 2 && !strcmp(argv[2], "nolen")) {
 		/* a file with no pin_len line: the length is not known */
 		char *text = NULL, *out;
