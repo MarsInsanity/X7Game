@@ -1810,9 +1810,12 @@ int main(void)
 		fprintf(stderr, "x7-files: %s\n", x7ui_error());
 		return X7UI_ERROR;
 	}
-	/* never in child mode (x7-launch refuses it too, and by the same two
-	 * signs: the security file, and a save profile in the environment -
-	 * any non-empty X7_SAVE_PROFILE counts, a bad name too) */
+	/* never in child mode. x7-launch refuses it first (it reads the
+	 * security file and the save profile, then unsets X7_SAVE_PROFILE
+	 * before the exec, so what arrives here is the security file's
+	 * word). Started by hand, x7-files looks at both itself: the
+	 * security file, and a save profile in the environment - any
+	 * non-empty X7_SAVE_PROFILE counts, a bad name too */
 	{
 		const char *prof = getenv("X7_SAVE_PROFILE");
 
