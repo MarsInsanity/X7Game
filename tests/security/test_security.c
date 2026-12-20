@@ -566,6 +566,44 @@ static void test_tries_saved(void)
 	write_text(SEC_BOOT_STATE, "ok\n");
 	CHECK(sec_init() == 0);
 	CHECK(sec_tries_saved());
+
+	/* a start that could write, and a save that fails later (the card
+	 * went read-only, or is full): the wrong try is in memory only, and
+	 * a program that starts again would have the tries back */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_saved());
+	save_block();
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(!sec_tries_saved());
+	CHECK(sec_tries_left() == 4);	/* memory is ahead of the card */
+	CHECK(sec_verify_pin("1111") == SEC_WRONG);
+	CHECK(!sec_tries_saved());
+	CHECK(sec_tries_left() == 3);
+	/* the card is as it was: a start that reads it has all the tries */
+	save_unblock();
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_saved());
+	CHECK(sec_tries_left() == 5);
+	/* the card back: the next wrong try is written, and it is saved */
+	save_block();
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(!sec_tries_saved());
+	save_unblock();
+	CHECK(sec_verify_pin("1111") == SEC_WRONG);
+	CHECK(sec_tries_saved());
+	CHECK(sec_tries_left() == 3);	/* both are on the card now */
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_left() == 3);
+	/* the right PIN while the card still does not take it: the PIN is
+	 * right, and the count is reset in memory */
+	save_block();
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(!sec_tries_saved());
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_tries_left() == 5);
+	save_unblock();
 }
 
 /* a pin_salt or pin_hash line that is there but does not decode is a

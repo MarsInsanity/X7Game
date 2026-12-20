@@ -1556,7 +1556,9 @@ int sec_pin_len_known(void)
 
 int sec_tries_saved(void)
 {
-	return writable;
+	/* fail_unsaved: a wrong try whose save failed (a FAT card remounted
+	 * read-only, a full partition) after a start that could write */
+	return writable && !fail_unsaved;
 }
 
 int sec_child_on(void)

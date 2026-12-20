@@ -383,6 +383,12 @@ for every system the card has, so the file gets one line per system).
   `sec_tries_saved()` is 0 (until the PIN is entered in this run) and the File
   Manager treats the console as locked: it says "The security settings cannot
   be saved, so the PIN is not asked here." and does not offer the PIN prompt.
+  The same when a save fails *later* in the run (a FAT card remounted
+  read-only, a full partition): the wrong try that could not be written
+  clears `sec_tries_saved()` (`fail_unsaved`), and the File Manager says
+  the same words at once and never asks for the PIN again in that run (it
+  stays in /share). Only the File Manager reads `sec_tries_saved()`; the
+  frontend's own PIN pages are as they were.
 - **No PIN set means no way out of /share.** `sec_pin_set()` is true for an
   unreadable security file too, so a damaged card does not open the system.
   A PIN line that does not decode counts as no PIN here: still refused.

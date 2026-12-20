@@ -399,6 +399,18 @@ static void wait_message(void)
 	say(T("System files"), t, NULL);
 }
 
+/* a wrong try that could not be written to the card (it went read-only, or
+ * full) was only counted in memory: a start of this program would give the
+ * tries back. From then on this run does not ask for the PIN again */
+static int tries_lost;
+
+static void nosave_message(void)
+{
+	say(T("System files"),
+	    T("The security settings cannot be saved, so the PIN is "
+	      "not asked here."), NULL);
+}
+
 /* The PIN, once per run: 1 when this run may go outside /share. With no PIN
  * set it never may (and says how to change that); a security file that could
  * not be read counts as a PIN that cannot be checked. */
@@ -424,10 +436,8 @@ static int unlock(void)
 	 * not mount: a wrong try cannot be written, so a start of this
 	 * program would give the five tries back each time. Not asked then
 	 * (closed, as without a PIN) */
-	if (!sec_tries_saved()) {
-		say(T("System files"),
-		    T("The security settings cannot be saved, so the PIN is "
-		      "not asked here."), NULL);
+	if (tries_lost || !sec_tries_saved()) {
+		nosave_message();
 		return 0;
 	}
 	if (sec_wait_s() > 0) {
@@ -464,6 +474,13 @@ static int unlock(void)
 
 		snprintf(t, sizeof(t), T("tries left: %d"), sec_tries_left());
 		say(T("Wrong PIN"), t, NULL);
+	}
+	/* the wrong try (or the one that began the wait) is not on the card:
+	 * said, and the PIN is not asked again in this run */
+	if (!sec_tries_saved()) {
+		tries_lost = 1;
+		TRACE("tries lost");
+		nosave_message();
 	}
 	return 0;
 }
