@@ -1349,6 +1349,12 @@ mv "$T/tf.away" "$T/x7-tfdriver.so"
 mv "$T/keymap.txt" "$T/keymap.away"
 pbox --port script -- triv.sh Triv.sh
 refused "no TreeFrogUI button map" "keymap"
+pbox --port native -- nat bin/nat
+refused "a native port without TreeFrogUI's button map" "keymap"
+cp "$T/run-port-cfg" "$T/run/x7-port.cfg"
+echo 'x7test = "user"' > "$T/expect-cfg"
+pbox --port libretro --ra-config user -- lr core.so data/game.dat
+results "a libretro port does not read joy_key: it starts without the button map"
 mv "$T/keymap.away" "$T/keymap.txt"
 rm -rf "$S/roms/ports/Probe.sh" "$S/roms/ports/Triv.sh" \
 	"$S/saves/ports/triv.sh" "$SSD" "$S/saves-kid/ports/$SID"

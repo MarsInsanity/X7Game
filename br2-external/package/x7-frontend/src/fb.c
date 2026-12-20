@@ -40,13 +40,18 @@
 void fb_wc_restore(void)
 {
 	char path[600], line[256];
-	int fd, on = -1;
+	int fd, on = -1, e;
+	ssize_t r;
 	FILE *f;
 
 	path_of(path, sizeof(path), RUN_CONF);
 	f = fopen(path, "re");
-	if (!f)
+	if (!f) {
+		if (errno != ENOENT)
+			fprintf(stderr, "x7-frontend: cannot read %s for "
+				"fb_writecombine: %s\n", path, strerror(errno));
 		return;
+	}
 	while (fgets(line, sizeof(line), f)) {
 		line[strcspn(line, "\r\n")] = 0;
 		if (!strncmp(line, "fb_writecombine=", 16))
@@ -57,12 +62,17 @@ void fb_wc_restore(void)
 		return;
 	path_of(path, sizeof(path), WC_SYSFS);
 	fd = open(path, O_WRONLY | O_CLOEXEC);
-	if (fd < 0)
+	if (fd < 0) {
+		fprintf(stderr, "x7-frontend: cannot open %s to set mmap_wc=%d: "
+			"%s\n", path, on, strerror(errno));
 		return;
-	if (write(fd, on ? "1" : "0", 1) < 0) {
-		/* nothing to do: an older kernel has no switch */
 	}
+	r = write(fd, on ? "1" : "0", 1);
+	e = errno;
 	close(fd);
+	if (r != 1)
+		fprintf(stderr, "x7-frontend: cannot restore mmap_wc=%d: %s\n",
+			on, (r < 0) ? strerror(e) : "short write");
 }
 
 /*

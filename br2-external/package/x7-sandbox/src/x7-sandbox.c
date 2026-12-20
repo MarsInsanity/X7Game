@@ -1540,10 +1540,22 @@ static char wc_orig;
 
 static void wc_open(void)
 {
+	int e;
+
 	if (req.port != PORT_SCRIPT)
 		return;
 	wc_fd = open(SB_WC_PARAM, O_RDWR | O_CLOEXEC);
-	if (wc_fd >= 0 && read(wc_fd, &wc_orig, 1) != 1) {
+	if (wc_fd < 0) {
+		if (errno != ENOENT)
+			fprintf(stderr, "x7-sandbox: %s: cannot open the screen's "
+				"mmap_wc switch " SB_WC_PARAM ": %s\n",
+				app_id, strerror(errno));
+		return;
+	}
+	if (read(wc_fd, &wc_orig, 1) != 1) {
+		e = errno;
+		fprintf(stderr, "x7-sandbox: %s: cannot read the screen's mmap_wc "
+			"switch: %s\n", app_id, e ? strerror(e) : "empty file");
 		close(wc_fd);
 		wc_fd = -1;
 	}
@@ -1551,11 +1563,17 @@ static void wc_open(void)
 
 static void wc_uncached(void)
 {
-	if (wc_fd >= 0 && pwrite(wc_fd, "0", 1, 0) == 1) {
+	if (wc_fd < 0)
+		return;
+	if (pwrite(wc_fd, "0", 1, 0) == 1) {
 		wc_off = 1;
 		fprintf(stderr, "x7-sandbox: %s: the screen maps uncached "
 			"(TreeFrogUI's framebuffer) while the launcher script runs\n",
 			app_id);
+	} else {
+		fprintf(stderr, "x7-sandbox: %s: cannot turn the screen's "
+			"write-combining off (mmap_wc): %s\n", app_id,
+			strerror(errno));
 	}
 }
 
@@ -1566,7 +1584,10 @@ static void wc_restore(void)
 	if (wc_off) {
 		ssize_t r = pwrite(wc_fd, &wc_orig, 1, 0);
 
-		(void)r;
+		if (r != 1)
+			fprintf(stderr, "x7-sandbox: %s: cannot put the screen's "
+				"mmap_wc back: %s\n", app_id,
+				(r < 0) ? strerror(errno) : "short write");
 	}
 	close(wc_fd);
 	wc_fd = -1;
@@ -2682,10 +2703,11 @@ static int mnt_priv_fd[PORT_PRIVATE_MAX];
  *                                and the child's private folders in it)
  *   /mnt/sdcard/cubegm/driver_sf3500.so  x7-tfdriver.so, read-only (a
  *                                native port: three ignore TF_DRIVER)
- *   /mnt/sdcard/frogui/keymap.txt  TreeFrogUI's button map, read-only (the
- *                                ports read it before their own defaults,
- *                                which are older; the bits cubevol writes
- *                                are TreeFrogUI's)
+ *   /mnt/sdcard/frogui/keymap.txt  TreeFrogUI's button map, read-only (a
+ *                                native port: the programs read it before
+ *                                their own defaults, which are older; the
+ *                                bits cubevol writes are TreeFrogUI's; a
+ *                                libretro port reads no joy_key and gets none)
  *   /mnt/sdcard                  a 1 MiB scratch tmpfs of the box's own for
  *                                the files a core writes at the card's top
  *                                (a log: Quake's q2.log), so that a failed
@@ -2714,13 +2736,15 @@ static void bind_mnt(void)
 		close(fd);
 		bind_and_flag(tf_fd, SB_MNT "/" TF_DEFAULT_REL, 0, 0);
 	}
-	mkdir_p(SB_MNT "/sdcard/frogui");
-	fd = open(SB_MNT "/sdcard/frogui/keymap.txt",
-		  O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-	if (fd < 0)
-		fail("make " SB_MNT "/sdcard/frogui/keymap.txt");
-	close(fd);
-	bind_and_flag(keymap_fd, SB_MNT "/sdcard/frogui/keymap.txt", 0, 0);
+	if (keymap_fd >= 0) {
+		mkdir_p(SB_MNT "/sdcard/frogui");
+		fd = open(SB_MNT "/sdcard/frogui/keymap.txt",
+			  O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+		if (fd < 0)
+			fail("make " SB_MNT "/sdcard/frogui/keymap.txt");
+		close(fd);
+		bind_and_flag(keymap_fd, SB_MNT "/sdcard/frogui/keymap.txt", 0, 0);
+	}
 	snprintf(dst, sizeof(dst), SB_MNT "/sdcard/roms/ports/%s", req.id);
 	mkdir_p(dst);
 	bind_and_flag(mnt_port_fd, dst, 1, 0);
@@ -3020,7 +3044,8 @@ static int open_port(void)
 	}
 	if (req.port == PORT_LIBRETRO)
 		read_port_configs(share);
-	open_keymap();
+	if (req.port == PORT_NATIVE)
+		open_keymap();
 	return share;
 }
 
@@ -3342,6 +3367,10 @@ int main(int argc, char **argv)
 		fail("start the box");
 	}
 	if (!pid) {
+		if (wc_fd >= 0) {
+			close(wc_fd);
+			wc_fd = -1;
+		}
 		close(sp[0]);
 		close(lp[1]);
 		ns_init(&fwd, sp[1], lp[0]);

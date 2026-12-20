@@ -1,16 +1,14 @@
-# TreeFrogUI's default button map (frogui/keymap.txt): the raw bit of each
-# button in cubevol's /tmp/joy_key shared word, as x7-joykey.h writes it.
-SELECT=0
-START=3
 UP=4
 DOWN=6
-RIGHT=5
 LEFT=7
-L2=8
-R2=9
-L1=10
-R1=11
-X=12
+RIGHT=5
 A=13
 B=14
+X=12
 Y=15
+L1=10
+R1=11
+L2=-1
+R2=-1
+START=3
+SELECT=0
