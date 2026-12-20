@@ -42,6 +42,22 @@ else
 	bad "x7files test build"; head -30 "$U/build.log"
 	exit 1
 fi
+# the cut names (fit_end, fit_start): the program's own functions, against
+# the one-character-at-a-time version, and a long path in a short time
+FIT=$U/fit-test
+if gcc $SAN -std=gnu11 -DX7_HEADLESS $XWARN \
+    -Wno-unused-function -I"$SRC" -I"$GEN" -o "$FIT" "$HERE/fit_test.c" \
+    "$SRC/fileops.c" "$SRC/security.c" $LIBSRC -lm 2>"$U/fit-build.log" &&
+   [ ! -s "$U/fit-build.log" ]; then
+	ok "the cut-name test builds (ASan + UBSan), zero warnings"
+	if ASAN_OPTIONS=detect_leaks=1 "$FIT" >"$U/fit.out" 2>&1; then
+		ok "fit_end / fit_start: $(tail -1 "$U/fit.out")"
+	else
+		bad "fit_end / fit_start"; head -20 "$U/fit.out"
+	fi
+else
+	bad "the cut-name test build"; head -20 "$U/fit-build.log"
+fi
 if gcc -O1 -std=gnu11 -Wall -Wextra -I"$SRC" -o "$MKPIN" "$HERE/mkpin.c" \
     "$SRC/security.c" -DX7_HEADLESS 2>"$U/mkpin.log"; then
 	:

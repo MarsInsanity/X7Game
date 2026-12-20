@@ -156,55 +156,115 @@ static int u8len(const unsigned char *s)
 	return n;
 }
 
-/* s into dst (n bytes, at least 4) in at most px pixels at size: cut at the
- * end with "..." */
-static void fit_end(char *dst, size_t n, int size, int px, const char *s)
+/* the byte offset of every character of s (u8len's idea of a character):
+ * offs[0..c], offs[c] = len. offs has room for len + 1. Returns c. */
+static size_t char_offsets(const char *s, size_t len, size_t *offs)
 {
-	size_t len = strlen(s), i = 0, best = 0;
+	size_t i = 0, c = 0;
 
-	if (len < n && x7ui_text_width(size, s) <= px) {
-		memcpy(dst, s, len + 1);
-		return;
-	}
-	/* the longest start, on a character boundary, that fits with "..." */
 	while (i < len) {
 		size_t k = (size_t)u8len((const unsigned char *)s + i);
 
 		if (i + k > len)
 			k = len - i;
-		if (i + k + 4 > n)
-			break;
-		memcpy(dst, s, i + k);
-		memcpy(dst + i + k, "...", 4);
-		if (x7ui_text_width(size, dst) > px)
-			break;
-		best = i + k;
+		offs[c++] = i;
 		i += k;
 	}
-	memcpy(dst, s, best);
-	memcpy(dst + best, "...", 4);
+	offs[c] = len;
+	return c;
 }
-/* the same, cut at the start: the end of a path is what matters */
+
+/* s into dst (n bytes, at least 4) in at most px pixels at size: cut at the
+ * end with "..." - the longest start, on a character boundary, that fits.
+ * A longer start is never narrower, so the answer is found by halving the
+ * characters (a name is measured about log2(length) times, not length
+ * times: a path of thousands of bytes is drawn on every frame). */
+static void fit_end(char *dst, size_t n, int size, int px, const char *s)
+{
+	size_t len = strlen(s), c, lo, hi, *offs;
+
+	if (len < n && x7ui_text_width(size, s) <= px) {
+		memcpy(dst, s, len + 1);
+		return;
+	}
+	offs = malloc((len + 1) * sizeof(*offs));
+	if (!offs) {
+		/* no memory: what fits the buffer, on a boundary */
+		size_t cut = n >= 4 ? n - 4 : 0;
+
+		if (cut > len)
+			cut = len;
+		while (cut && (((unsigned char)s[cut]) & 0xC0) == 0x80)
+			cut--;
+		memcpy(dst, s, cut);
+		memcpy(dst + cut, "...", 4);
+		return;
+	}
+	c = char_offsets(s, len, offs);
+	/* lo characters fit (0: only the dots), hi + 1 or more do not */
+	lo = 0;
+	hi = c;
+	while (lo < hi) {
+		size_t mid = lo + (hi - lo + 1) / 2, b = offs[mid];
+
+		if (b + 4 > n) {
+			hi = mid - 1;
+			continue;
+		}
+		memcpy(dst, s, b);
+		memcpy(dst + b, "...", 4);
+		if (x7ui_text_width(size, dst) > px)
+			hi = mid - 1;
+		else
+			lo = mid;
+	}
+	memcpy(dst, s, offs[lo]);
+	memcpy(dst + offs[lo], "...", 4);
+	free(offs);
+}
+
+/* the same, cut at the start: the end of a path is what matters. The
+ * shortest tail that fits is found by halving too. */
 static void fit_start(char *dst, size_t n, int size, int px, const char *s)
 {
-	size_t len = strlen(s), i;
+	size_t len = strlen(s), c, lo, hi, *offs;
 
 	if (x7ui_text_width(size, s) <= px && len < n) {
 		memcpy(dst, s, len + 1);
 		return;
 	}
-	for (i = 1; i < len; i++) {
-		if ((((unsigned char)s[i]) & 0xC0) == 0x80)
-			continue;
-		if (len - i + 4 > n)
-			continue;
+	offs = malloc((len + 1) * sizeof(*offs));
+	if (!offs) {
 		/* i18n: no */
-		snprintf(dst, n, "...%s", s + i);
-		if (x7ui_text_width(size, dst) <= px)
-			return;
+		snprintf(dst, n, "...");
+		return;
 	}
-	/* i18n: no */
-	snprintf(dst, n, "...");
+	c = char_offsets(s, len, offs);
+	/* the tail from character j (1 <= j < c) fits when j >= lo; c: only
+	 * the dots (a tail never shorter than one character) */
+	lo = 1;
+	hi = c;
+	while (lo < hi) {
+		size_t mid = lo + (hi - lo) / 2;
+		int fits = len - offs[mid] + 4 <= n;
+
+		if (fits) {
+			/* i18n: no */
+			snprintf(dst, n, "...%s", s + offs[mid]);
+			fits = x7ui_text_width(size, dst) <= px;
+		}
+		if (fits)
+			hi = mid;
+		else
+			lo = mid + 1;
+	}
+	if (lo < c)
+		/* i18n: no */
+		snprintf(dst, n, "...%s", s + offs[lo]);
+	else
+		/* i18n: no */
+		snprintf(dst, n, "...");
+	free(offs);
 }
 
 /* a size for people: "812 B", "3.4 MB". The decimal sign follows the
