@@ -56,6 +56,9 @@ ts1	Test System One	bios/syscard2.pce	option-only	-	900150983cd24fb0d6963f7d28e1
 ts1	Test System One	bios/other.bin	optional	psx-one	00000000000000000000000000000000	Bad dump	unit	-
 ts2	Test System Two	bios/missing.bin	required	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
 ts3	Test System Three	bios/unchecked.bin	optional	-	-	No checksum published	unit	-
+ts4	Test System Four	bios/oneopt.bin	optional	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts5	Test System Five	bios/twoopt1.bin	optional	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts5	Test System Five	bios/twoopt2.bin	optional	-	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
 EOF
 	# exFAT/FAT names are case-insensitive: the file on the card is upper
 	printf 'abc' >"$PGROOT/share/bios/SCPH1001.BIN"

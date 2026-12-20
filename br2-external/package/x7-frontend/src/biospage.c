@@ -100,15 +100,25 @@ static const char *summary_text(int s)
 }
 
 /* the system row's sub-text: the summary, plus the regions a Sega CD
- * setup does not cover (one region is enough for "All good") */
-static const char *summary_sub(int s, char *dst, size_t n)
+ * setup does not cover (one region is enough for "All good"). A system
+ * that works but is missing a BIOS says so instead of "All good". */
+static const char *summary_sub(int sys, char *dst, size_t n)
 {
-	char regions[120], names[160], note[200];
+	char sum[200], regions[120], names[160], note[200];
 	char *p, *next;
-	int first = 1;
+	int first = 1, status, optional;
 
-	snprintf(dst, n, "%s", summary_text(s));
-	if (!bios_system_uncovered(&gb, s, regions, sizeof(regions)))
+	status = bios_system_status(&gb, sys);
+	optional = status == BIOS_SUM_GOOD ?
+		   bios_system_optional_missing(&gb, sys) : 0;
+	if (optional)
+		snprintf(sum, sizeof(sum),
+			 i18n_ntr("Okay • %d optional BIOS missing", optional),
+			 optional);
+	else
+		snprintf(sum, sizeof(sum), "%s", summary_text(status));
+	snprintf(dst, n, "%s", sum);
+	if (!bios_system_uncovered(&gb, sys, regions, sizeof(regions)))
 		return dst;
 	p = regions;
 	names[0] = 0;
@@ -125,7 +135,8 @@ static const char *summary_sub(int s, char *dst, size_t n)
 		p = next + 1;
 	}
 	snprintf(note, sizeof(note), T("Not covered: %s"), names);
-	snprintf(dst, n, "%s · %s", summary_text(s), note);
+	strncat(dst, " · ", n - strlen(dst) - 1);
+	strncat(dst, note, n - strlen(dst) - 1);
 	return dst;
 }
 
@@ -162,8 +173,7 @@ static void checklist_build(struct page *p)
 			last = with;
 		}
 		wl_row(l, BIO_SYS_ID(i), bios_system_name(&gb, s),
-		       summary_sub(bios_system_status(&gb, s), sub,
-				    sizeof(sub)), NULL, WF_CHEVRON);
+		       summary_sub(s, sub, sizeof(sub)), NULL, WF_CHEVRON);
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: bios checklist sub %s\n", sub);
 #endif

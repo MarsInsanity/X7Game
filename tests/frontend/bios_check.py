@@ -28,25 +28,52 @@ light = lines('bios_light')
 dark = lines('bios_dark')
 
 ck('the test data was parsed',
-   any('bios data systems=3 files=5' in l for l in light))
+   any('bios data systems=5 files=8' in l for l in light))
 
 order = {}
+status_rows = []
 for l in light:
     m = re.search(r'bios checklist (\d+) (.+?) status=(\d+)', l)
     if m:
         order[int(m.group(1))] = (m.group(2), int(m.group(3)))
-ck('the checklist has one row per system', sorted(order) == [0, 1, 2],
+        status_rows.append((int(m.group(1)), m.group(2), int(m.group(3))))
+ck('the checklist has one row per system', sorted(order) == [0, 1, 2, 3, 4],
    repr(order))
 names = [order[i][0] for i in sorted(order)]
 ck('systems with games come first, then data order',
-   names == ['Test System One', 'Test System Two', 'Test System Three'],
-   repr(names))
+   names == ['Test System One', 'Test System Two', 'Test System Three',
+             'Test System Four', 'Test System Five'], repr(names))
 ck('a system with a good one-of file and a wrong one is all good',
    order[0][1] == 1, repr(order.get(0)))
 ck('a missing required file is reported', order[1][1] == 2,
    repr(order.get(1)))
 ck('an optional file with no checksum is found, not checked',
    order[2][1] == 1, repr(order.get(2)))
+ck('optional files missing do not break the summary',
+   order[3][1] == 1 and order[4][1] == 1,
+   repr((order.get(3), order.get(4))))
+
+# The row's sub-text is the summary the user reads. The two headless loops
+# print every row's status then every row's sub, so zip the last build's.
+subs = []
+for l in light:
+    m = re.search(r'bios checklist sub (.*)$', l)
+    if m:
+        subs.append(m.group(1))
+subs_by_name = {}
+for (_, name, _), sub in zip(status_rows[-len(order):], subs[-len(order):]):
+    subs_by_name[name] = sub
+ck('nothing missing says All good',
+   subs_by_name.get('Test System One') == 'All good', repr(subs_by_name))
+ck('a required file missing keeps Something missing',
+   subs_by_name.get('Test System Two') == 'Something missing',
+   repr(subs_by_name))
+ck('one optional BIOS missing shows the singular',
+   subs_by_name.get('Test System Four') == 'Okay • 1 optional BIOS missing',
+   repr(subs_by_name))
+ck('two optional BIOS missing show the plural',
+   subs_by_name.get('Test System Five') == 'Okay • 2 optional BIOS missing',
+   repr(subs_by_name))
 
 detail = {}
 for l in light:

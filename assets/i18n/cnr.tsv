@@ -805,6 +805,7 @@ Found, not checked	Nađeno, nije provereno
 Missing	Nedostaje
 No BIOS files to check	Nema datoteka BIOS-a za proveru
 OK: %s	Ispravno: %s
+Okay • %d optional BIOS missing	U redu • nedostaje %d neobavezni BIOS | U redu • nedostaju %d neobavezna BIOS | U redu • nedostaje %d neobaveznih BIOS
 One of these is enough	Dovoljna je bilo koja od ovih
 Optional	Neobavezno
 Other systems	Drugi sistemi
