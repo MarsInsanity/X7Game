@@ -1351,14 +1351,12 @@ static void swlog_trim(const char *path)
 	free(buf);
 }
 
-static void swlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-static void swlog(const char *fmt, ...)
+static void vswlog(const char *fmt, va_list ap)
 {
 	char path[600], line[600];
 	struct timespec up;
 	struct tm tm;
 	time_t t = time(NULL);
-	va_list ap;
 	struct stat st;
 	int fd, n;
 
@@ -1371,9 +1369,12 @@ static void swlog(const char *fmt, ...)
 		     (long)up.tv_sec, (long)(up.tv_nsec / 100000000));
 	if (n < 0 || (size_t)n >= sizeof(line) - 2)
 		return;
-	va_start(ap, fmt);
 	vsnprintf(line + n, sizeof(line) - (size_t)n - 1, fmt, ap);
-	va_end(ap);
+#ifdef X7_HEADLESS
+	/* the test build has no X7DATA log to read back: the checks read
+	 * this line */
+	fprintf(stderr, "x7fe: log %s\n", line + n);
+#endif
 	n = (int)strlen(line);
 	line[n++] = '\n';
 	path_of(path, sizeof(path), SW_LOG);
@@ -1399,6 +1400,27 @@ static void swlog(const char *fmt, ...)
 	if (fstat(fd, &st) == 0 && st.st_size > SW_LOG_MAX)
 		swlog_trim(path);
 	close(fd);
+}
+
+static void swlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void swlog(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	vswlog(fmt, ap);
+	va_end(ap);
+}
+
+/* the same line for the other files of the frontend (usbxfer.c's cable and
+ * transfer lines): "<date> up=<s> frontend: <text>" in the switcher log */
+void fe_log(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	vswlog(fmt, ap);
+	va_end(ap);
 }
 
 /* ------------------------------------------------------------ FN, held */

@@ -114,6 +114,48 @@ unbind() {
 	done
 }
 
+# How long the PC is left without the device when the function set changes
+# (seconds), and how long after a plug-in the controller's state is logged
+# (0: not). A PC that sees the device go and come back within a few
+# milliseconds takes it for a glitch: it resets the port and keeps what it
+# knows (its COM port, no drive: the bug report of a Transfer files that
+# showed nothing had the controller going "default" and "configured" with
+# the new descriptors behind it). Held for a second and a half, the cable
+# is really pulled for the PC.
+HOLD=1.5
+DIAG=3
+
+udc_state() {
+	cat /sys/class/udc/*/state 2>/dev/null | head -n 1
+}
+
+# The gadget is taken away from the PC for a function change: unbound (the
+# UDC core drops the D+ pull-up first, usb_gadget_disconnect() in
+# gadget_unbind_driver(), and musb_gadget_pullup() clears SOFTCONN from its
+# work item), then held unplugged for HOLD s. The controller's own
+# soft_connect switch is not used on top of it: "disconnect" there stops the
+# controller, and the unbind that follows stops it a second time ("UDC had
+# already stopped" in the kernel log). Nothing to do (and no wait) when the
+# gadget is not plugged in.
+unplug() {
+	bound || return 0
+	klog "gadget unplugged for ${HOLD} s (udc was $(udc_state))" 6
+	unbind
+	sleep "$HOLD"
+}
+
+# what the controller says some seconds after a plug-in (background; the
+# bug report's kernel log then shows whether the PC set the device up: it
+# goes default, addressed, configured when it did, stays "not attached" when
+# it did not look)
+diag_state() {	# <what was plugged in>
+	test "$DIAG" != 0 || return 0
+	(
+		sleep "$DIAG"
+		klog "$1: the PC's side after ${DIAG} s: udc $(udc_state)" 6
+	) > /dev/null 2>&1 &
+}
+
 # Plug the gadget into the board's USB device controller (the OTG port,
 # 18844000.usb). Normally it is already there; otherwise wait for it in the
 # background so the start-up goes on.
@@ -233,7 +275,7 @@ net_sync() {
 	if test "$want" != none && test "$(cat "$FAILED" 2>/dev/null)" = "$want"; then
 		return 0
 	fi
-	unbind
+	unplug
 	drop_net
 	if test "$want" != none; then
 		if add_net "$want" && bind; then
@@ -241,6 +283,7 @@ net_sync() {
 			echo "$want" > "$STATE"
 			rm -f "$FAILED"
 			klog "network function $want on usb0 ($ADDR), USB shell is on"
+			diag_state "network function $want"
 			return 0
 		fi
 		klog "network function $want refused: serial only" 4
@@ -253,6 +296,7 @@ net_sync() {
 		rm -f "$FAILED"
 	fi
 	bind
+	diag_state "serial only"
 	return 0
 }
 
@@ -339,7 +383,7 @@ storage_on() {
 	part=$1
 	test -b "$part" || return 1
 	echo "$part" > "$STORAGE"
-	unbind
+	unplug
 	drop_net
 	rm -f "$G/configs/c.1/acm.usb0"
 	# (the kernel makes lun.0 with the function: -p is a no-op there)
@@ -359,6 +403,7 @@ storage_on() {
 			ln -s "$MS" "$G/configs/c.1/mass_storage.usb0" &&
 			bind; then
 			klog "USB drive: $part on the PC"
+			diag_state "USB drive"
 			return 0
 		fi
 	fi
@@ -371,7 +416,7 @@ storage_on() {
 # the switch wants); 1 = the drive could not be taken back from the PC
 # (its partition must not be mounted then).
 storage_off() {
-	unbind
+	unplug
 	drop_storage
 	if test -n "$(storage_file)" || test -d "$MS"; then
 		klog "USB drive: could not be taken back" 3
@@ -385,6 +430,7 @@ storage_off() {
 			net_address
 			echo "$want" > "$STATE"
 			klog "USB drive back from the PC; network function $want on usb0"
+			diag_state "serial and network"
 			return 0
 		fi
 		unbind
@@ -396,6 +442,7 @@ storage_off() {
 	fi
 	bind
 	klog "USB drive back from the PC: the serial gadget again"
+	diag_state "serial gadget"
 	return 0
 }
 
