@@ -2218,6 +2218,10 @@ int x7ui_wait(const char *text, int key, int ms, int *got)
 	struct uloop d = { wait_draw, wait_key, NULL, &w, ms > 0 ? ms : 0, 0 };
 	int r;
 
+	/* L2 and R2 never reach an app (docs/APP-PLATFORM.md): a wait for one
+	 * would never end */
+	if (key == X7UI_L2 || key == X7UI_R2)
+		return X7UI_ERROR;
 	memset(&w, 0, sizeof(w));
 	w.text = text;
 	w.key = key >= 0 && key < X7UI_NKEYS ? key : -1;

@@ -1127,6 +1127,56 @@ pill_over_screen=1
 null_ok=1
 EOF
 fi
+# ---- MAKING-APPS.md section 4 against the code
+# x7ui.sh sets only X7UI and names starting with _x7; the 13 functions of
+# the table are all there (dash, and BusyBox sh when there is one)
+cat >"$XU/shnames.sh" <<'EOF'
+vars() { set | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | sort; }
+vars >"$1.before"
+X7UI=/bin/true
+. "$2"
+for _x7f in msgbox yesno input password menu list progress slider picker toast image textview waitkey; do
+	"$_x7f" a b c </dev/null >/dev/null 2>&1 || echo "$_x7f: not a function that runs"
+done
+vars >"$1.after"
+comm -13 "$1.before" "$1.after" | grep -v '^_x7' | grep -vx 'X7UI' | sed 's/^/stray variable: /'
+EOF
+for sh in sh ${X7_BUSYBOX:+"$X7_BUSYBOX sh"}; do
+	out=$($sh "$XU/shnames.sh" "$XU/shnames" "$SRC/x7ui.sh" 2>&1)
+	if [ -z "$out" ]; then
+		ok "x7ui.sh under ${sh##*/}: 13 functions, no variable but X7UI and _x7*"
+	else
+		bad "x7ui.sh under ${sh##*/}: $out"
+	fi
+done
+xu "wait-l2" 3 "" -- wait --text x --key L2
+xu "wait-r2" 3 "" -- wait --text x --key R2
+# a SIGTERM to x7ui progress: exit 130 (the FN menu's Exit App), the screen back
+mktree light
+mkfifo "$XU/pstop.fifo"
+env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT="w50,sXU-pstop" \
+    "$BIN" progress --title Work --text "x" --max 10 <"$XU/pstop.fifo" \
+    >"$LOG/pstop.out" 2>"$LOG/pstop.err" &
+ppid=$!
+exec 7>"$XU/pstop.fifo"
+n=0
+until grep -q 'snapshot XU-pstop' "$LOG/pstop.err" 2>/dev/null || [ $n -gt 300 ]; do
+	sleep 0.05; n=$((n + 1))
+done
+kill -TERM $ppid 2>/dev/null
+n=0
+while kill -0 $ppid 2>/dev/null && [ $n -lt 100 ]; do sleep 0.05; n=$((n + 1)); done
+if kill -0 $ppid 2>/dev/null; then
+	kill -KILL $ppid 2>/dev/null; bad "progress: SIGTERM did not end it"
+else
+	wait $ppid; st=$?
+	exec 7>&-
+	if [ "$st" = 130 ] && cmp -s "$R/dev/fb0" "$XU/fb0.orig"; then
+		ok "x7ui progress: SIGTERM ends it with 130, the screen is back"
+	else
+		bad "x7ui progress: SIGTERM: exit $st"
+	fi
+fi
 # x7ui_key(-1) and a real SIGTERM (X7FE_BLOCK: the test build waits for a
 # button as the device does, only x7ui_stop() ends it)
 mktree light

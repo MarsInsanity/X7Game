@@ -33,7 +33,7 @@ yesno() {	# yesno TITLE TEXT [--default no] [--yes WORD --no WORD]
 	"$X7UI" yesno --title "$_x7t" --text "$_x7x" "$@"
 }
 
-input() {	# input TITLE [TEXT] [--placeholder P --max N --password]
+input() {	# input TITLE [TEXT] [--placeholder P --max N --min N --password]
 	_x7t=${1-} _x7x=; shift "$(_x7n 1 $#)"
 	case ${1-} in
 	--*) ;;
