@@ -1,0 +1,90 @@
+From 73378e4d26b709cb682f8834b6f900c0ebda6b6c Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 20:16:38 -0800
+Subject: [PATCH 15/34] gpu_unai: fill rectangles a cache line at a time with
+ PREF 30
+
+A store that misses the cache reads the whole line from memory first,
+though a fill is about to overwrite all of it. With
+GPU_UNAI_FILL_PREPARE_FOR_STORE (set in Makefile.r36sx) each whole 32-byte
+line of a fill is allocated with PREF 30 (PrepareForStore), which does not
+read memory, and written in full right after. VRAM is private memory with
+one mapping, so the 74Kc's cache aliasing does not come into it.
+
+Also no longer writes 2^32 words for a fill one pixel wide at an even x.
+
+Same RAM and VRAM contents after 1200 frames; +1.3% to +2.3% on the
+R36SX.
+---
+ Makefile.r36sx                      |  3 +++
+ src/gpu/gpu_unai/gpu_raster_image.h | 26 ++++++++++++++++++++++----
+ 2 files changed, 25 insertions(+), 4 deletions(-)
+
+diff --git a/Makefile.r36sx b/Makefile.r36sx
+index 8fae5dd..4125d59 100644
+--- a/Makefile.r36sx
++++ b/Makefile.r36sx
+@@ -125,6 +125,9 @@ CFLAGS += -DUSE_GPULIB
+ # (VRAM's 2 KB rows alias in the 74K's 8 KB cache ways). 3 and 4 were best
+ # on the R36SX, 2 and 8 slower; see gpu_inner.h.
+ CFLAGS += -DGPU_UNAI_TEX_PREFETCH=4
++# gpu_unai: fill rectangles a cache line at a time with PREF 30 (PrepareFor
++# Store), so lines about to be overwritten are not read from memory first.
++CFLAGS += -DGPU_UNAI_FILL_PREPARE_FOR_STORE
+ OBJS += obj/gpu/$(GPU)/gpulib_if.o obj/gpu/gpulib/gpu.o
+ 
+ # Port: main, settings, buttons, screen, frontend command channel
+diff --git a/src/gpu/gpu_unai/gpu_raster_image.h b/src/gpu/gpu_unai/gpu_raster_image.h
+index 77be987..ea28cd6 100644
+--- a/src/gpu/gpu_unai/gpu_raster_image.h
++++ b/src/gpu/gpu_unai/gpu_raster_image.h
+@@ -151,6 +151,26 @@ void gpuMoveImage(PtrUnion packet)
+ 	}
+ }
+ 
++// Fill 'n' 32-bit words. With GPU_UNAI_FILL_PREPARE_FOR_STORE (MIPS cores
++// that implement PREF hint 30), every whole 32-byte cache line is allocated
++// without being read from memory first: a store miss otherwise reads the
++// line that is about to be overwritten entirely. Each such line is written
++// in full right after, so the zeroed line the hint leaves is never seen.
++GPU_INLINE uint32_t* gpuFillWords(uint32_t *p, uint32_t n, uint32_t v)
++{
++#ifdef GPU_UNAI_FILL_PREPARE_FOR_STORE
++	while (n && ((uintptr_t)p & 31)) { *p++ = v; n--; }
++	while (n >= 8) {
++		__asm__ __volatile__ ("pref 30, 0(%0)" : : "r" (p) : "memory");
++		p[0] = v; p[1] = v; p[2] = v; p[3] = v;
++		p[4] = v; p[5] = v; p[6] = v; p[7] = v;
++		p += 8; n -= 8;
++	}
++#endif
++	while (n) { *p++ = v; n--; }
++	return p;
++}
++
+ void gpuClearImage(PtrUnion packet)
+ {
+ 	int32_t   x0, y0, w0, h0;
+@@ -195,8 +215,7 @@ void gpuClearImage(PtrUnion packet)
+ 			y0 = (FRAME_WIDTH - w0 +1)>>1;
+ 			w0>>=1;
+ 			do {
+-				x0=w0;
+-				do { *pixel++ = rgb; } while (--x0);
++				pixel = gpuFillWords(pixel, w0, rgb);
+ 				*((uint16_t*)pixel) = (uint16_t)rgb;
+ 				pixel += y0;
+ 			} while (--h0);
+@@ -206,8 +225,7 @@ void gpuClearImage(PtrUnion packet)
+ 			y0 = (FRAME_WIDTH - w0)>>1;
+ 			w0>>=1;
+ 			do {
+-				x0=w0;
+-				do { *pixel++ = rgb; } while (--x0);
++				pixel = gpuFillWords(pixel, w0, rgb);
+ 				pixel += y0;
+ 			} while (--h0);
+ 		}
+-- 
+2.55.0.windows.5
+

@@ -1,0 +1,73 @@
+From 68a80e837129c6f1747a63c0b978e72b36ab396c Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 08:22:09 -0800
+Subject: [PATCH 26/34] gpu_unai: DSP indexed loads for the 4-bit texel and its
+ CLUT entry
+
+With -mdspr2 (gpulib_if.cpp), the 4-bit polygon span loads the texel byte
+with lbux (base + index, no add) and the CLUT entry with lhx; the prefetch
+base takes the prefetch distance outside the loop. lhx sign-extends, so the
+transparency test is on the 32-bit value and uSrc keeps the low half. The
+asm takes the page and the CLUT as memory operands rather than a "memory"
+clobber. The unlit, unblended loop goes from 23 to 21 instructions a
+pixel, lit ones lose one, blended ones none.
+
+R36SX, headless, against the packed-texture build: Bloody Roar II 57.90 ->
+58.60 fps (+1.2%), Tekken 3 67.47 -> 68.26 (+1.2%), CTR unchanged, Crash 3
+-0.9% (80.17 -> 79.46). Kept for the two games below 60 fps. Hashes
+unchanged.
+---
+ src/gpu/gpu_unai/gpu_inner.h | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/src/gpu/gpu_unai/gpu_inner.h b/src/gpu/gpu_unai/gpu_inner.h
+index 659f1ef..93bb9c1 100644
+--- a/src/gpu/gpu_unai/gpu_inner.h
++++ b/src/gpu/gpu_unai/gpu_inner.h
+@@ -600,6 +600,10 @@ endpolynotextgou:
+ 			if (CF_TEXTMODE==2) pf_d += du >> 10;
+ 			if (CF_TEXTMODE==3) pf_d += (du >> 10) * 2;
+ 		}
++#if defined(__mips_dsp) && (__mips_isa_rev >= 2)
++		// 4-bit: prefetch base, so the loop prefetches base + texel offset
++		const uint8_t* TBA4pf_; if (CF_TEXTMODE==1) TBA4pf_ = TBA4_ + pf_d;
++#endif
+ 
+ 		do
+ 		{
+@@ -612,11 +616,32 @@ endpolynotextgou:
+ 			if (CF_TEXTMODE==1) {  //  4bpp (CLUT)
+ 				uint32_t tu=(l_u>>10);
+ 				uint32_t tv=(l_v>>10)<<rs4;  // l_v stays below 256<<10 (v_msk)
++#if defined(__mips_dsp) && (__mips_isa_rev >= 2)
++				// The DSP ASE's indexed loads take base + index without
++				// an add: lbux for the texel byte, lhx for the CLUT entry.
++				// lhx sign-extends, so the zero test is on the 32-bit value
++				// (zero only if the entry is) and uSrc keeps the low half.
++				const uint32_t off = tv + (tu>>1);
++				uint32_t rgb, c;
++				if (PF) __asm__ ("prefx 6, %0(%1)" : : "r" (off), "r" (TBA4pf_));
++				// what each load reads, so stores can't move across it:
++				// a 4-bit page (packed or VRAM) and a 16-entry CLUT
++				__asm__ ("lbux %0, %1(%2)" : "=r" (rgb)
++				         : "r" (off), "r" (TBA4_),
++				           "m" (*(const uint8_t (*)[256 * 2048])TBA4_));
++				const uint32_t ci = ((rgb>>((tu&1)<<2))&0xf) << 1;
++				__asm__ ("lhx %0, %1(%2)" : "=r" (c)
++				         : "r" (ci), "r" (CBA_),
++				           "m" (*(const uint16_t (*)[16])CBA_));
++				if (!c) goto endpolytext;
++				uSrc = c;
++#else
+ 				const uint8_t *tp = TBA4_ + tv + (tu>>1);
+ 				if (PF) __builtin_prefetch(tp + pf_d);
+ 				uint8_t rgb=*tp;
+ 				uSrc=CBA_[(rgb>>((tu&1)<<2))&0xf];
+ 				if (!uSrc) goto endpolytext;
++#endif
+ 			}
+ 			if (CF_TEXTMODE==2) {  //  8bpp (CLUT)
+ 				const uint8_t *tp = (const uint8_t*)TBA_ + (l_u>>10) + ((l_v<<1)&(0xff<<11));
+-- 
+2.55.0.windows.5
+

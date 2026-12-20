@@ -1,0 +1,48 @@
+From 29662c7789df285155b2207d354fa02f125843f1 Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 22:00:30 -0800
+Subject: [PATCH 31/34] mips dynarec: zero-extend SB/SH values passed to the C
+ write functions
+
+Stores whose address isn't known when the block is compiled call
+psxMemWrite8/16 (or psxHwWrite8/16), which take a uint8_t/uint16_t
+value. The MIPS o32 ABI has the caller extend such arguments, and GCC
+compiles the callee to rely on it, but the dynarec passed the whole
+32-bit register. The upper bits then reached code that assumes they are
+zero: psxHwWrite16() hands 'value' to SPUwriteRegister(), whose key-on
+loop keyed on an extra channel for a halfword store of 0x00010000
+(Crash Bandicoot 3 keys on channel 16 with two SH of a 24-bit mask).
+What happened depended on how the SPU code was compiled: a
+profile-guided build of registers.c gave different results.
+
+Mask the value in the delay slot (ANDI instead of MOVE), as the
+constant-address paths already do. Same instruction count.
+---
+ src/recompiler/mips/rec_lsu.cpp.h | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/recompiler/mips/rec_lsu.cpp.h b/src/recompiler/mips/rec_lsu.cpp.h
+index 34ffcef..3aac6ff 100644
+--- a/src/recompiler/mips/rec_lsu.cpp.h
++++ b/src/recompiler/mips/rec_lsu.cpp.h
+@@ -1011,12 +1011,15 @@ static void general_loads_stores(const int  count,
+ 					case 0xa0000000: // SB
+ 						ADDIU(MIPSREG_A0, rs, op_imm);
+ 						JAL(write_func[WIDTH_8]);
+-						MOV(MIPSREG_A1, rt); // <BD> Branch delay slot
++						// The write funcs take uint8_t/uint16_t: the MIPS ABI has the
++						//  caller zero-extend those, and the callee relies on it
++						//  (psxHwWrite16() passes 'value' on to the SPU as it is).
++						ANDI(MIPSREG_A1, rt, 0xff); // <BD> Branch delay slot
+ 						break;
+ 					case 0xa4000000: // SH
+ 						ADDIU(MIPSREG_A0, rs, op_imm);
+ 						JAL(write_func[WIDTH_16]);
+-						MOV(MIPSREG_A1, rt); // <BD> Branch delay slot
++						ANDI(MIPSREG_A1, rt, 0xffff); // <BD> Branch delay slot
+ 						break;
+ 					case 0xac000000: // SW
+ 						ADDIU(MIPSREG_A0, rs, op_imm);
+-- 
+2.55.0.windows.5
+

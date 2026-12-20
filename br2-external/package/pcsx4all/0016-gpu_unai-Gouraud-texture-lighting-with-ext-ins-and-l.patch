@@ -1,0 +1,78 @@
+From 09f22f4d0e8cac6955cc9355bcc64c62f98d52ea Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 20:22:01 -0800
+Subject: [PATCH 16/34] gpu_unai: Gouraud texture lighting with ext/ins and
+ lbux on MIPS DSP
+
+The three LightLUT lookups of gpuLightingTXTGouraud(), in the hottest
+span loops, built each index with shifts, masks and ORs and put the
+results together the same way. With the DSP ASE (Makefile.r36sx now
+builds gpulib_if.o with -mdspr2) they are written with MIPS32r2 bit-field
+instructions and the indexed byte load lbux: 13 instructions instead of
+22. -mdspr2 also lets GCC use lbux for the texel fetch.
+
+Same RAM and VRAM contents after 1200 frames; +3.1% to +3.5% on the
+R36SX, 6-7% fewer instructions per frame.
+---
+ Makefile.r36sx                     |  2 ++
+ src/gpu/gpu_unai/gpu_inner_light.h | 28 ++++++++++++++++++++++++++++
+ 2 files changed, 30 insertions(+)
+
+diff --git a/Makefile.r36sx b/Makefile.r36sx
+index 4125d59..eb5f038 100644
+--- a/Makefile.r36sx
++++ b/Makefile.r36sx
+@@ -148,6 +148,8 @@ obj/spu/$(SPU)/out.o: CFLAGS += -DHAVE_ALSA
+ # its state. With it GCC accumulates the GTE's 64-bit sums of products with
+ # madd in HI/LO instead of adding 64-bit values from 32-bit halves.
+ obj/gte.o: CFLAGS += -mdspr2
++# gpu_unai's texture lighting uses the DSP ASE's indexed load (lbux)
++obj/gpu/$(GPU)/gpulib_if.o: CFLAGS += -mdspr2
+ 
+ ifeq ($(SUPPORT_CHD),1)
+ OBJDIRS += obj/libchdr obj/libchdr/deps/lzma-19.00/src obj/libchdr/src
+diff --git a/src/gpu/gpu_unai/gpu_inner_light.h b/src/gpu/gpu_unai/gpu_inner_light.h
+index 35a22e7..371860f 100644
+--- a/src/gpu/gpu_unai/gpu_inner_light.h
++++ b/src/gpu/gpu_unai/gpu_inner_light.h
+@@ -192,9 +192,37 @@ GPU_INLINE uint16_t gpuLightingTXT(uint16_t uSrc, uint8_t r5, uint8_t g5, uint8_
+ ////////////////////////////////////////////////////////////////////////////////
+ GPU_INLINE uint16_t gpuLightingTXTGouraud(uint16_t uSrc, uint32_t gCol)
+ {
++#if defined(__mips_dsp) && (__mips_isa_rev >= 2)
++	// The same three lookups with MIPS32r2 bit-field ops and the DSP ASE's
++	// indexed byte load: 13 instructions instead of 22 in the hottest span
++	// loop. Each index is texel component << 5 | light component; LightLUT
++	// entries are at most 31, so 'ins' puts them together as the ORs do.
++	uint32_t r, g, b, t0, t1;
++	__asm__ (
++		"srl   %[r], %[gc], 27      \n"
++		"ext   %[g], %[gc], 16, 5   \n"
++		"ext   %[b], %[gc], 5, 5    \n"
++		"srl   %[t0], %[src], 5     \n"
++		"srl   %[t1], %[src], 10    \n"
++		"ins   %[r], %[src], 5, 5   \n"
++		"ins   %[g], %[t0], 5, 5    \n"
++		"ins   %[b], %[t1], 5, 5    \n"
++		"lbux  %[r], %[r](%[lut])   \n"
++		"lbux  %[g], %[g](%[lut])   \n"
++		"lbux  %[b], %[b](%[lut])   \n"
++		"ins   %[r], %[g], 5, 5     \n"
++		"ins   %[r], %[b], 10, 5    \n"
++		: [r] "=&r" (r), [g] "=&r" (g), [b] "=&r" (b),
++		  [t0] "=&r" (t0), [t1] "=&r" (t1)
++		: [gc] "r" (gCol), [src] "r" ((uint32_t)uSrc),
++		  [lut] "r" (gpu_unai.LightLUT)
++		: "memory");
++	return r;
++#else
+ 	return (gpu_unai.LightLUT[((uSrc&0x7C00)>>5) | ((gCol>> 5)&0x1F)]<<10) |
+ 	       (gpu_unai.LightLUT[ (uSrc&0x03E0)     | ((gCol>>16)&0x1F)]<< 5) |
+ 	       (gpu_unai.LightLUT[((uSrc&0x001F)<<5) |  (gCol>>27)      ]    );
++#endif
+ }
+ 
+ 
+-- 
+2.55.0.windows.5
+
