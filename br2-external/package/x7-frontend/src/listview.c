@@ -164,7 +164,7 @@ static void col_free(struct col *c)
 	slot_free(&c->s[0]);
 	slot_free(&c->s[1]);
 	c->shown = 0;
-	memset(&c->spin, 0, sizeof(c->spin));
+	spin_stop(&c->spin);
 	c->ledge_dy = 0;
 	c->r0 = c->r1 = 0;
 }
@@ -300,7 +300,7 @@ static void col_swap(struct col *c, int sys, int game)
 static void col_snap(struct col *c, int sys, int game)
 {
 	col_swap(c, sys, game);
-	memset(&c->spin, 0, sizeof(c->spin));
+	spin_stop(&c->spin);
 	c->ledge_from = 0;
 	c->ledge_dy = 0;
 	slot_free(&c->s[!c->cur]);
@@ -343,10 +343,23 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 			col_snap(c, sys, game);
 			return 1;
 		}
+		if (c->spin.on) {
+			/* Reduce motion switched on while it turned: stop it
+			 * where it is, on the front, and settle the ledge */
+			spin_stop(&c->spin);
+			c->ledge_from = 0;
+			c->ledge_dy = 0;
+			slot_free(&c->s[!c->cur]);
+			return 1;
+		}
+		if (c->s[!c->cur].have)
+			slot_free(&c->s[!c->cur]);
 		return 0;
 	}
 	if (!c->spin.on) {
 		if (sys == c->sys && game == c->game) {
+			if (c->s[!c->cur].have)
+				slot_free(&c->s[!c->cur]);
 			/* a label not read yet (the pick came back here
 			 * while a held button ran) */
 			if (c->key == FOLDER_KEY) {
@@ -452,9 +465,11 @@ static int col_item(struct col *c, struct r3d_item *it)
 /* a page drawn off its place shows its pick as it rests */
 static void col_placed(struct col *c, int sys, int game)
 {
-	if (!c->shown || c->sys != sys || c->game != game ||
+	if (!c->shown || c->sys != sys || c->game != game || c->spin.on ||
 	    !slot_ready(&c->s[c->cur], slot_key(c, sys, game)))
 		col_snap(c, sys, game);
+	if (c->s[!c->cur].have)
+		slot_free(&c->s[!c->cur]);
 	c->seen = now_ms();
 }
 

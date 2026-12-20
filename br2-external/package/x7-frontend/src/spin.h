@@ -28,6 +28,8 @@ struct spin {
 	float p;		/* 0..1: away until 0.5, in after it */
 };
 
+/* stop a turn: the model at rest on the front, nothing turning */
+void  spin_stop(struct spin *s);
 /* the pick changed: its way toward the next (+), or back to the one
  * before (-) */
 void  spin_start(struct spin *s, int dir);

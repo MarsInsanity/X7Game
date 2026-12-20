@@ -5,10 +5,10 @@
 # in both themes, in Japanese and right to left (Arabic); the buttons (the
 # row's moves, its ends, the jumps, a folder opened and left, the launch
 # and the return), the moves between the pages, the pick's turn (as the
-# List view's), Reduce motion Mild and Max, the launch taking the ledge
-# down and the return bringing it up, and the Customization card.
-# Snapshots SH-*. Sourced by pages.sh, or run alone (it then builds and
-# makes its own tree).
+# List view's), Reduce motion Mild and Max, the launch taking the ledge and
+# the spines' shelf down and the return bringing them up, and the
+# Customization card. Snapshots SH-*. Sourced by pages.sh, or run alone
+# (it then builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
 	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 	. "$PGDIR/common.sh"
@@ -188,10 +188,10 @@ sh_fresh
 sh_cfg systems_view=shelf games_view=shelf reduce_motion=1
 sh_run shmild "w400,R,w60,sSH-mild-pick,q"
 
-echo "== SH: the launch takes the ledge down =="
+echo "== SH: the launch takes the ledge and the spines' shelf down =="
 sh_fresh
 sh_cfg systems_view=shelf games_view=shelf
-sh_run shslide "w300,R,w600,A,w1200,R,w700,sSH-sl-rest,A,w100,sSH-sl-1,w80,sSH-sl-2,w80,sSH-sl-3,w4000,sSH-ret-1,w100,sSH-ret-2,w100,sSH-ret-3,w100,sSH-ret-4,q"
+sh_run shslide "w300,R,w600,A,w1200,R,w700,sSH-sl-rest,A,w100,sSH-sl-1,w40,sSH-sl-2,w128,sSH-sl-3,w3984,sSH-ret-1,w100,sSH-ret-2,w100,sSH-ret-3,w100,sSH-ret-4,q"
 
 echo "== SH: Customization: the cards, the choice saved and used =="
 sh_fresh

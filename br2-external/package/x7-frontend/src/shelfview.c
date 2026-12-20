@@ -387,17 +387,26 @@ static int placed(void)
 }
 
 /* The launch and the return (views_place.fade: 0 at rest, 1 gone): the
- * list's distances are for its narrower columns; the shelves run across
- * the screen, so the row goes left and the upper shelf right by more than
- * the screen's width, k of the way. Otherwise views.c's (a move between
- * the pages has none sideways). Screen px, the design's x. */
+ * shelves run across the screen, so the text goes right by more than the
+ * screen's width, k of the way; the spines' shelf and the 3D ledge go
+ * down off the bottom together, the List view's ledge distance (views.c's
+ * LAUNCH_LEDGE). Otherwise views.c's (a move between the pages has none
+ * sideways). Screen px, the design's x; the drop is frame px. */
 #define LAUNCH_DX	(SH_X1 + 40)
+#define LAUNCH_DROP	130	/* frame px: the ledge's box is ~116 deep */
 
 static int row_dx(void)
 {
-	if (views_place.fade > 0)
-		return -(int)lroundf((float)LAUNCH_DX * views_place.fade);
-	return views_place.rows_dx;
+	/* the launch drops the spines' shelf, not the list's rows left */
+	return views_place.fade > 0 ? 0 : views_place.rows_dx;
+}
+
+/* how far the launch (or its return) has taken the ledge and the spines'
+ * shelf down, frame px (lo rows) */
+static int launch_drop(void)
+{
+	return views_place.fade > 0 ?
+	       (int)lroundf((float)LAUNCH_DROP * views_place.fade) : 0;
 }
 
 static int top_dx(void)
@@ -415,7 +424,8 @@ typedef void (*spine_fn)(int i, uint16_t *c, const char **name, int *count);
 static void row_draw(struct row *r, int sel, int n, spine_fn spine_of)
 {
 	int cx0, cy0, cx1, cy1, dx = row_dx();
-	int dy = views_place.rows_dy, foot = FOOT + dy, p = pitch(r);
+	int dy = views_place.rows_dy + 2 * launch_drop();
+	int foot = FOOT + dy, p = pitch(r);
 	int off, i, i0, i1, x0 = SH_X0 + ROW_PAD + dx;
 	char buf[24];
 
@@ -558,10 +568,6 @@ static int big_name(int x, int y, const char *s)
 #define DEPTH_FRONT	1.0f	/* the ledge before the model and behind it,
 				   in shelf.c's units (shelf_depth()) */
 #define DEPTH_BACK	1.0f
-/* the launch takes the ledge down off the bottom by as far as the List
- * view's goes off the side (views.c's LAUNCH_LEDGE); place_launch()'s k
- * drives it, so the return brings it back up */
-#define LAUNCH_DROP	130	/* frame px: the ledge's box is ~116 deep */
 
 struct scene {
 	struct shelf sh;
@@ -734,7 +740,7 @@ static void ledge_swap(struct ledge *l, int key, int sys, int game)
 static void ledge_snap(struct ledge *l, int key, int sys, int game)
 {
 	ledge_swap(l, key, sys, game);
-	memset(&l->spin, 0, sizeof(l->spin));
+	spin_stop(&l->spin);
 	slot_free(&l->s[!l->cur]);
 }
 
@@ -772,11 +778,23 @@ static int ledge_tick(struct ledge *l, int key, int sys, int game, double dt)
 			ledge_snap(l, key, sys, game);
 			return 1;
 		}
+		if (l->spin.on) {
+			/* Reduce motion switched on while it turned: stop it
+			 * where it is, on the front */
+			spin_stop(&l->spin);
+			slot_free(&l->s[!l->cur]);
+			return 1;
+		}
+		if (l->s[!l->cur].have)
+			slot_free(&l->s[!l->cur]);
 		return 0;
 	}
 	if (!l->spin.on) {
-		if (sys == l->sys && game == l->game)
+		if (sys == l->sys && game == l->game) {
+			if (l->s[!l->cur].have)
+				slot_free(&l->s[!l->cur]);
 			return 0;
+		}
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: t=%lld ms: shelfview spin %s\n", now,
 			l->console ? "console" : "media");
@@ -874,12 +892,11 @@ static void scene_lo(struct ledge *l, int y0, int y1)
 		sc->bare = 0;
 	}
 	n = scene_item(l, &it);
-	/* the launch takes the ledge down (the spines go left, the text
-	 * right, the model off the top), and the return brings it back up */
+	/* the launch takes the ledge down (the text goes right, the model
+	 * off the top), and the return brings it back up */
 	dx = views_place.fade > 0 ? 0 : rtl_on() ? -views_place.ledge_dx :
 	     views_place.ledge_dx;
-	dy = views_place.ledge_dy +
-	     (int)lroundf((float)LAUNCH_DROP * views_place.fade);
+	dy = views_place.ledge_dy + launch_drop();
 	shelf_draw_lo_at(&sc->sh, &it, n, dx, dy, views_place.ledge_dy,
 			 top, y1 < FACE_CUT ? y1 : FACE_CUT,
 			 views_place.fade > 0 ? y0 : top,
@@ -926,8 +943,10 @@ static int scene_rows(struct ledge *l, int *y0, int *y1)
 static void ledge_placed(struct ledge *l, int key, int sys, int game)
 {
 	if (!l->shown || l->key != key || l->sys != sys || l->game != game ||
-	    !slot_ready(&l->s[l->cur], key))
+	    l->spin.on || !slot_ready(&l->s[l->cur], key))
 		ledge_snap(l, key, sys, game);
+	if (l->s[!l->cur].have)
+		slot_free(&l->s[!l->cur]);
 	l->seen = now_ms();
 }
 
@@ -936,7 +955,7 @@ static void ledge_free(struct ledge *l)
 	slot_free(&l->s[0]);
 	slot_free(&l->s[1]);
 	l->shown = 0;
-	memset(&l->spin, 0, sizeof(l->spin));
+	spin_stop(&l->spin);
 	l->r0 = l->r1 = 0;
 }
 
