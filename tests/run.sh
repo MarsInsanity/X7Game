@@ -241,6 +241,7 @@ fi
 # the built-in arcade names (its generator check needs the cores' archives)
 suite_bg arcade bash "$HERE/arcade/run-tests.sh"
 suite_bg security bash "$HERE/security/run-tests.sh"
+suite_bg files bash "$HERE/files/run-tests.sh"
 # the in-game menu's way to the buttons (input.c's watch_*) over fake devices
 suite_bg input bash "$HERE/input/run-tests.sh"
 # the ports' driver interface (x7-tfdriver.so), cubevol (the launcher

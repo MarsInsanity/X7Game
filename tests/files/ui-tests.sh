@@ -99,6 +99,8 @@ ui() {
 	RC=$?
 }
 traced() { grep -qF -- "x7files: $1" "$ERR"; }
+ptraced() { grep -qxF -- "x7files: $1" "$ERR"; }	# the whole line (a path that is a prefix of another)
+puntraced() { ! grep -qxF -- "x7files: $1" "$ERR"; }
 untraced() { ! grep -qF -- "x7files: $1" "$ERR"; }
 sane() {	# no sanitizer report, no crash
 	! grep -qE 'AddressSanitizer|UndefinedBehaviorSanitizer|LeakSanitizer|runtime error' "$ERR"
@@ -122,8 +124,8 @@ echo "== start, quit, panels =="
 world
 ui start 'sA,Y,D,D,D,D,A'
 finish start
-expect "starts at /share: both panels" traced "panel 0 $S"
-expect "the second panel too" traced "panel 1 $S"
+expect "starts at /share: both panels" ptraced "panel 0 $S"
+expect "the second panel too" ptraced "panel 1 $S"
 expect "the snapshot was taken" [ -s "$OUT/start/A.ppm" ]
 world
 ui end-of-script 'U,D'
@@ -133,24 +135,24 @@ echo "== moving about =="
 world
 ui nav 'A,sIN,B,sOUT'
 finish nav
-expect "A opens the folder" traced "panel 0 $S/Dir1"
+expect "A opens the folder" ptraced "panel 0 $S/Dir1"
 expect "B goes back up to /share" [ "$(grep -c "panel 0 $S\$" "$ERR")" -ge 2 ]
 world
 ui nonup 'B'
 finish nonup
 expect "B at /share without a PIN: the System files message" \
 	traced "msg System files | Set a PIN in Settings to open X7 Game's own files."
-expect "... and stays" untraced "panel 0 $W"
+expect "... and stays" puntraced "panel 0 $W"
 world
-ui startfolder 'START,sS'
-expect "START opens the highlighted folder in the other panel" traced "panel 1 $S/Dir1"
+ui startfolder 'ST,sS'
+expect "START opens the highlighted folder in the other panel" ptraced "panel 1 $S/Dir1"
 world
-ui startfile 'D,D,START'
+ui startfile 'D,D,ST'
 expect "START on a file: the other panel gets this folder" [ "$(grep -c "panel 1 $S\$" "$ERR")" -ge 2 ]
 world
 ui noparent 'U,U,A'
 expect "no \"..\" at /share without a PIN (the first row is the first folder)" \
-	traced "panel 0 $S/Dir1"
+	ptraced "panel 0 $S/Dir1"
 world
 ui link-nopin 'D,A'
 finish link-nopin
@@ -161,24 +163,24 @@ echo "== the PIN =="
 world; pin 1111
 ui pin-ok 'U,A,A,A,A,A,ST,sP'
 finish pin-ok
-expect "with a PIN set, \"..\" is listed at /share" traced "panel 0 $S"
+expect "with a PIN set, \"..\" is listed at /share" ptraced "panel 0 $S"
 expect "the PIN opens the folder above: unlocked, panel at /" traced "unlocked"
-expect "... the panel goes up" traced "panel 0 $W"
+expect "... the panel goes up" ptraced "panel 0 $W"
 world; pin 1111
 ui pin-wrong 'U,A,R,A,A,A,A,ST,A'
 finish pin-wrong
 expect "a wrong PIN: Wrong PIN, tries left" traced "msg Wrong PIN | tries left: 4"
 expect "... and nothing opened" untraced "unlocked"
-expect "... the panel stayed" untraced "panel 0 $W"
+expect "... the panel stayed" puntraced "panel 0 $W"
 world; pin 1111
 ui pin-cancel 'U,A,B,B,B,B,B'
 finish pin-cancel
 expect "B cancels the PIN prompt: nothing opened" untraced "unlocked"
 world; pin 1111
-ui pin-link 'D,A,A,A,A,A,ST'
+ui pin-link 'D,D,A,A,A,A,A,ST'
 finish pin-link
 expect "a link out of /share asks the PIN, and with it goes in" traced "unlocked"
-expect "... to the real folder behind the link" traced "panel 0 $W/boot"
+expect "... to the real folder behind the link" ptraced "panel 0 $W/boot"
 world; pin 1111
 wrong='U,A,R,A,A,A,A,ST,A'
 ui pin-lockout "$wrong,$wrong,$wrong,$wrong,$wrong,U,A"
@@ -190,10 +192,22 @@ ui pin-once 'U,A,A,A,A,A,ST,D,D,A,B,B,B'
 finish pin-once
 expect "the PIN is asked once per run" [ "$(grep -c '^x7files: unlocked' "$ERR")" -eq 1 ]
 world; pin - garbage
-ui pin-unreadable 'B'
-finish pin-unreadable
-expect "a security file that cannot be read: said, nothing opened" \
-	traced "msg System files | Security settings could not be read"
+ui pin-garbage 'B'
+finish pin-garbage
+expect "a PIN that does not decode counts as no PIN: nothing opens" \
+	traced "msg System files | Set a PIN in Settings to open X7 Game's own files."
+world; pin 1111 unreadable
+st=$?
+if [ "$st" = 77 ]; then
+	x7_skip "an unreadable security file - running as root, which can open it"
+else
+	ui pin-unreadable 'B'
+	finish pin-unreadable
+	expect "a security file that cannot be read: said, nothing opened" \
+		traced "msg System files | Security settings could not be read"
+	expect "... and nothing was unlocked" untraced "unlocked"
+fi
+chmod 600 "$W/sec/security" 2>/dev/null
 world; pin 1111 child
 ui child 'A'
 expect "child mode: the program refuses to run (exit 2)" [ "$RC" -eq 2 ]
@@ -214,56 +228,56 @@ expect "a PC has the drive, no PIN: said, and quits" \
 	traced "msg File Manager | A computer is using the card. Eject it there first."
 expect "... without showing anything" untraced "panel"
 world; pin 1111
-ui unmounted-pin 'A,L,A,A,A,A,A,ST' X7FILES_MOUNTED=0
+ui unmounted-pin 'A,R,A,A,A,A,A,ST' X7FILES_MOUNTED=0
 finish unmounted-pin
-expect "no /share, a PIN: offered, the PIN given: starts at /" traced "panel 0 $W"
+expect "no /share, a PIN: offered, the PIN given: starts at /" ptraced "panel 0 $W"
 world; pin 1111
 : >"$W/usbflag"
 # the PC has the drive: start at / with the PIN, go into /share, copy out of it
-ui usb-op 'A,L,A,A,A,A,A,ST,D,D,D,D,A,D,D,D,X,A,w2000'
+ui usb-op 'A,R,A,A,A,A,A,ST,D,D,D,D,A,D,D,D,X,A,w2000'
 finish usb-op
 expect "a PC has the drive: no copy out of /share" gone "$W/b.txt"
 expect "... and it said so in the operation too" [ "$(grep -c 'A computer is using the card' "$ERR")" -ge 2 ]
 
 echo "== copy, move, delete =="
 world
-ui copy 'START,D,D,X,A,w2500'
+ui copy 'ST,D,D,X,A,w2500'
 finish copy
 expect "copy: the file arrived" body "$S/Dir1/b.txt" bee
 expect "copy: the source is still there" body "$S/b.txt" bee
 expect "copy: said so" traced "toast Done"
 world
-ui move 'START,D,D,D,D,D,X,D,A,w2500'
+ui move 'ST,D,D,D,D,D,X,D,A,w2500'
 finish move
 expect "move: the file arrived" body "$S/Dir1/c.txt" sea
 expect "move: the source is gone" gone "$S/c.txt"
 world
-ui copy-link 'START,D,X,A,w2500'
+ui copy-link 'ST,D,X,A,w2500'
 finish copy-link
 expect "a link is copied as a link, never what it points at" [ -L "$S/Dir1/linkout" ]
 expect "... the target is untouched" body "$W/boot/x7game/secret.txt" secret
 world
 echo old >"$S/Dir1/b.txt"
-ui over-skip 'START,D,D,X,A,D,A,w2500'
+ui over-skip 'ST,D,D,X,A,w100,D,A,w2500'
 finish over-skip
 expect "a name that is there asks: Skip leaves it" body "$S/Dir1/b.txt" old
 expect "... the question was asked" traced "exists b.txt 0"
 world
 echo old >"$S/Dir1/b.txt"
-ui over-yes 'START,D,D,X,A,A,w2500'
+ui over-yes 'ST,D,D,X,A,w100,A,w2500'
 finish over-yes
 expect "Overwrite replaces it" body "$S/Dir1/b.txt" bee
 world
 echo old >"$S/Dir1/b.txt"
 echo oldc >"$S/Dir1/c.txt"
-ui over-cancel 'START,D,D,SE,SE,X,A,D,D,A,w2500'
+ui over-cancel 'ST,D,D,SE,D,D,SE,X,A,w100,D,D,A,w2500'
 finish over-cancel
 expect "Cancel stops the copy: the first file is untouched" body "$S/Dir1/b.txt" old
 expect "... and the second never asked" body "$S/Dir1/c.txt" oldc
 world
 echo old >"$S/Dir1/b.txt"
 echo oldc >"$S/Dir1/c.txt"
-ui over-all 'START,D,D,SE,SE,X,A,D,D,D,A,w2500'
+ui over-all 'ST,D,D,SE,D,D,SE,X,A,w100,D,D,D,A,w2500'
 finish over-all
 expect "Overwrite all replaces both after one question" body "$S/Dir1/b.txt" bee
 expect "... the second too" body "$S/Dir1/c.txt" sea
@@ -271,7 +285,7 @@ expect "... asked once" [ "$(grep -c '^x7files: exists' "$ERR")" -eq 1 ]
 world
 echo old >"$S/Dir1/b.txt"
 echo oldc >"$S/Dir1/c.txt"
-ui skip-all 'START,D,D,SE,SE,X,A,D,D,D,D,A,w2500'
+ui skip-all 'ST,D,D,SE,D,D,SE,X,A,w100,D,D,D,D,A,w2500'
 finish skip-all
 expect "Skip all leaves both" body "$S/Dir1/b.txt" old
 expect "... and the second" body "$S/Dir1/c.txt" oldc
@@ -286,22 +300,22 @@ ui del-no 'D,D,X,D,D,D,A,A'
 finish del-no
 expect "delete: the question has No focused, A keeps the file" body "$S/b.txt" bee
 world
-ui del-yes 'D,D,X,D,D,D,A,L,A,w2500'
+ui del-yes 'D,D,X,D,D,D,A,R,A,w2500'
 finish del-yes
 expect "delete: Yes deletes" gone "$S/b.txt"
 expect "... only that one" body "$S/c.txt" sea
 world
-ui del-many 'D,D,SE,D,SE,X,D,D,A,L,A,w2500'
+ui del-many 'D,D,SE,D,SE,X,D,D,A,R,A,w2500'
 finish del-many
 expect "delete the marked: both gone" gone "$S/b.txt"
 expect "... the second too" gone "$S/bin.dat"
 expect "... an unmarked one stays" body "$S/c.txt" sea
 world
-ui del-folder 'X,D,D,D,A,L,A,w2500'
+ui del-folder 'X,D,D,D,A,R,A,w2500'
 finish del-folder
 expect "a folder goes with what is in it" gone "$S/Dir1"
 world
-ui del-link 'D,X,D,D,D,A,L,A,w2500'
+ui del-link 'D,X,D,D,D,A,R,A,w2500'
 finish del-link
 expect "a link is deleted, not what it points at" gone "$S/linkout"
 expect "... the folder behind it is whole" body "$W/boot/x7game/secret.txt" secret
@@ -318,7 +332,7 @@ expect "rename: the new name is there" body "$S/1" bee
 expect "... the old one is gone" gone "$S/b.txt"
 world
 echo one >"$S/1"
-ui rename-exists 'D,D,X,D,D,A,B,B,B,B,B,A,ST,A,w1000'
+ui rename-exists 'D,D,D,X,D,D,A,B,B,B,B,B,A,ST,A,w1000'
 finish rename-exists
 expect "rename onto a name that is there: said, nothing replaced" traced "msg Rename | 1 is there already"
 expect "... both files whole" body "$S/b.txt" bee
@@ -346,11 +360,11 @@ ui view 'D,D,D,D,D,D,A,A,sV,B,B'
 finish view
 expect "View of a text file: a page" [ -s "$OUT/view/V.ppm" ]
 world
-ui view-bin 'D,D,D,A,A'
+ui view-bin 'D,D,D,D,A,A'
 finish view-bin
 expect "a file with a NUL byte: not text" traced "msg File Manager | This is not a text file"
 world
-ui view-big 'D,D,D,D,A,A'
+ui view-big 'D,D,D,A,A'
 finish view-big
 expect "a file over 256 KiB: too big" traced "msg File Manager | This file is too big to view"
 world
@@ -373,9 +387,12 @@ world
 echo x >"$S/\$(touch PWNED)"
 echo x >"$S/a;touch PWNED;b"
 printf 'x' >"$S/it's \"quoted\""
-ui shellnames 'START,D,D,D,D,D,D,D,D,D,SE,SE,SE,SE,X,A,w2500'
+ui shellnames 'ST,D,D,SE,SE,D,D,D,D,SE,X,A,w2500'
 finish shellnames
-expect "names with \$() ; quotes copy as plain names" [ -e "$S/Dir1/a;touch PWNED;b" ]
+dollar='$(touch PWNED)'
+quoted="it's \"quoted\""
+expect "names with \$() ; quotes copy as plain names" \
+	[ -e "$S/Dir1/a;touch PWNED;b" -a -e "$S/Dir1/$dollar" -a -e "$S/Dir1/$quoted" ]
 expect "no command was run" gone "$W/PWNED"
 expect "... not in the folder it runs in either" gone "PWNED"
 

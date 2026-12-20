@@ -79,7 +79,7 @@ I18N_DIR ?= ../../../../assets/i18n
 I18N_GEN ?= ../../../../tools/i18n/gen.py
 I18N_TSV = $(wildcard $(I18N_DIR)/*.tsv)
 
-all: $(PROGRAM) x7ui
+all: $(PROGRAM) x7ui x7-files
 
 # -pthread: the sounds are played by a thread of their own (sfx.c)
 $(PROGRAM): $(OBJS)
@@ -97,6 +97,12 @@ libx7ui.a: $(X7UI_LIB_OBJS)
 
 x7ui: x7ui_main.o libx7ui.a
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ x7ui_main.o libx7ui.a -lm
+
+# x7-files, the File Manager (docs/APPS.md): drawn with libx7ui.a, asks the
+# PIN with the frontend's security.c, changes files with fileops.c (system
+# calls only). Never available in child mode.
+x7-files: x7files.o fileops.o security.o libx7ui.a
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ x7files.o fileops.o security.o libx7ui.a -lm
 
 # header dependencies: every object's, written by the compiler as it
 # compiles (-MMD -MP, the %.d beside each .o) and read back here. A
@@ -148,7 +154,12 @@ host: $(SOURCES) $(HEADERS)
 x7ui-host: x7ui_main.c $(X7UI_LIB_SOURCES) $(HEADERS)
 	$(HOSTCC) $(HOSTFLAGS) -o x7ui-host x7ui_main.c $(X7UI_LIB_SOURCES) -lm
 
-install: $(PROGRAM) x7ui
+# the File Manager's, the same way (X7FILES_* and X7FE_* drive it)
+x7files-host: x7files.c fileops.c security.c $(X7UI_LIB_SOURCES) $(HEADERS)
+	$(HOSTCC) $(HOSTFLAGS) -o x7files-host x7files.c fileops.c security.c \
+		$(X7UI_LIB_SOURCES) -lm
+
+install: $(PROGRAM) x7ui x7-files
 	install -D -m 0755 x7-frontend $(DESTDIR)$(PREFIX)/bin/x7-frontend
 	install -D -m 0755 x7ui $(DESTDIR)$(PREFIX)/bin/x7ui
 	install -D -m 0644 x7ui.sh $(DESTDIR)$(PREFIX)/share/x7game/x7ui.sh
@@ -173,5 +184,6 @@ clean:
 	rm -f x7ui x7ui-host x7ui_main.o x7ui_core.o x7ui_lib.o \
 		x7ui_main.d x7ui_core.d \
 		x7ui_lib.syms libx7ui.a
+	rm -f x7-files x7files-host x7files.o x7files.d fileops.o fileops.d
 
-.PHONY: all host x7ui-host install install-sdk clean
+.PHONY: all host x7ui-host x7files-host install install-sdk clean
