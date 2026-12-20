@@ -203,6 +203,22 @@ for dmg in nultail badusage; do
 		traced "msg System files | The security settings cannot be saved"
 	expect "... nothing opened" untraced "unlocked"
 done
+# a card that takes no write after the start (it went read-only, or full): a
+# wrong try is only counted in memory, so after the first one this run does
+# not ask for the PIN again (a start of the program would give the tries
+# back), and says why - the same words as for a damaged file
+world; pin 1111 nosave
+ui pin-nosave 'U,A,R,A,A,A,A,ST,A,A,U,A,A,U,A,A'
+finish pin-nosave
+NOSAVE="msg System files | The security settings cannot be saved"
+expect "a try that cannot be saved: the wrong PIN was said" \
+	traced "msg Wrong PIN | tries left: 4"
+expect "... and why the PIN stops being asked" traced "tries lost"
+expect "... asked once only" \
+	[ "$(grep -c 'msg Wrong PIN' "$ERR")" -eq 1 ]
+expect "... said again at every later try, no prompt" \
+	[ "$(grep -cF "x7files: $NOSAVE" "$ERR")" -ge 3 ]
+expect "... nothing opened" untraced "unlocked"
 world; pin 1111
 ui pin-wrong 'U,A,R,A,A,A,A,ST,A'
 finish pin-wrong

@@ -8,6 +8,7 @@
  *   mkpin 123456 nolen    a PIN whose file has no pin_len line
  *   mkpin 1111 nultail    a PIN, and a NUL byte at the end of the file
  *   mkpin 1111 badusage   a PIN, and a playtime file with a NUL byte
+ *   mkpin 1111 nosave     a PIN, and a card on which no save works later
  *   mkpin - garbage       a security file whose PIN lines do not decode: the\n *                         console reads it as unreadable (sec_unreadable())
  */
 #include <stdio.h>
@@ -51,6 +52,14 @@ int main(int argc, char **argv)
 		if (!f || fwrite("\0x\n", 1, 3, f) != 3)
 			return 1;
 		fclose(f);
+	}
+	if (argc > 2 && !strcmp(argv[2], "nosave")) {
+		/* a card that takes no write from here on (it went read-only,
+		 * or full): the file is as it was, and the temporary name the
+		 * saves use is a folder, so every save fails */
+		snprintf(path, sizeof(path), "%s/security.tmp", dir);
+		if (mkdir(path, 0755))
+			return 1;
 	}
 	if (argc > 2 && !strcmp(argv[2], "nolen")) {
 		/* a file with no pin_len line: the length is not known */
