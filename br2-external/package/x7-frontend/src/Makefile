@@ -159,10 +159,14 @@ x7files-host: x7files.c fileops.c security.c $(X7UI_LIB_SOURCES) $(HEADERS)
 	$(HOSTCC) $(HOSTFLAGS) -o x7files-host x7files.c fileops.c security.c \
 		$(X7UI_LIB_SOURCES) -lm
 
-install: $(PROGRAM) x7ui x7-files
+install: $(PROGRAM) x7ui install-files
 	install -D -m 0755 x7-frontend $(DESTDIR)$(PREFIX)/bin/x7-frontend
 	install -D -m 0755 x7ui $(DESTDIR)$(PREFIX)/bin/x7ui
 	install -D -m 0644 x7ui.sh $(DESTDIR)$(PREFIX)/share/x7game/x7ui.sh
+
+# the File Manager: x7-launch --app files runs /usr/bin/x7-files
+install-files: x7-files
+	install -D -m 0755 x7-files $(DESTDIR)$(PREFIX)/bin/x7-files
 
 # what compiled apps build against (the SDK's sysroot), and the licences
 # an app that links libx7ui.a must ship with it: the GPL (the Buildroot
@@ -186,4 +190,4 @@ clean:
 		x7ui_lib.syms libx7ui.a
 	rm -f x7-files x7files-host x7files.o x7files.d fileops.o fileops.d
 
-.PHONY: all host x7ui-host x7files-host install install-sdk clean
+.PHONY: all host x7ui-host x7files-host install install-files install-sdk clean

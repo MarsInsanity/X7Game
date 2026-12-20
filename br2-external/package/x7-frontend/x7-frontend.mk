@@ -42,8 +42,8 @@ endef
 define X7_FRONTEND_INSTALL_TARGET_CMDS
 	# the same variables as the build: install's dependencies reach
 	# i18n_data.h, whose default paths only exist in the repository, and
-	# anything rebuilt must be the target's. This also puts x7ui in
-	# /usr/bin and x7ui.sh in /usr/share/x7game.
+	# anything rebuilt must be the target's. This also puts x7ui and
+	# x7-files (the File Manager) in /usr/bin and x7ui.sh in /usr/share/x7game.
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) $(X7_FRONTEND_MAKE_OPTS) \
 		DESTDIR="$(TARGET_DIR)" PREFIX=/usr install
 	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/x7game/frontend/models
