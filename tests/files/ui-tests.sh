@@ -217,6 +217,20 @@ ui child 'A'
 expect "child mode: the program refuses to run (exit 2)" [ "$RC" -eq 2 ]
 expect "... with the child mode toast" traced "toast Not available in child mode"
 expect "... and shows no folder" untraced "panel"
+# a save profile in the environment is child mode too (x7-launch's rule:
+# any non-empty X7_SAVE_PROFILE, a bad name as well), with no PIN made
+world
+ui child-profile 'A' X7_SAVE_PROFILE=child
+expect "a save profile in the environment: refused (exit 2)" [ "$RC" -eq 2 ]
+expect "... with the same toast" traced "toast Not available in child mode"
+expect "... and shows no folder" untraced "panel"
+world
+ui child-badprofile 'A' "X7_SAVE_PROFILE=Not A Word!"
+expect "a save profile that is no plain word counts too" [ "$RC" -eq 2 ]
+world
+ui child-emptyprofile 'sA,Y,D,D,D,D,A' X7_SAVE_PROFILE=
+finish child-emptyprofile
+expect "an empty one is no profile: it starts" ptraced "panel 0 $S"
 
 echo "== the drive =="
 world
