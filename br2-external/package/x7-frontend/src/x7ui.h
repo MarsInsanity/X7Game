@@ -116,8 +116,16 @@ const char *x7ui_key_name(int k);
 /* X7UI_A ... for "A", "B", "UP" ... (any case); -1 */
 int  x7ui_key_of(const char *name);
 
-/* the English text in the user's language, when x7ui's tables have it */
+/* The English text in the user's language, when x7ui's tables have it,
+ * else the English text itself. A text with a % conversion keeps the same
+ * conversions in every language, so snprintf(buf, n, x7ui_tr("Saved %d"),
+ * 3) is as safe as with the literal (the compiler checks the arguments
+ * against the English text). */
+#ifdef __GNUC__
+const char *x7ui_tr(const char *english) __attribute__((format_arg(1)));
+#else
 const char *x7ui_tr(const char *english);
+#endif
 const char *x7ui_lang(void);	/* "en", "pt-BR", ... */
 int  x7ui_dark(void);		/* 1: the dark theme */
 /* 1: the user's language reads right to left (Arabic). The dialogs then
