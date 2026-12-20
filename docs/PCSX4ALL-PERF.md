@@ -68,14 +68,14 @@ Every change below was judged the same way, and only kept if it passed:
 4. **The console is otherwise quiet:** the frontend is stopped (SIGSTOP)
    for the run and continued after; nothing else runs.
 
-A script on the PC (not part of X7; it drives the console over the USB
-serial shell, see PERF-HARNESS.md) built each version, copied it over, ran
-the suite and compared two builds. Bench mode itself needs only a shell on
-the console: set the `X7_BENCH_*` variables and start `pcsx4all -iso GAME`
+`tools/emu-perf/x7pcsx.py` (it drives the console over the USB serial
+shell, see PERF-HARNESS.md) built each version, copied it over, ran the
+suite and compared two builds; `tools/emu-perf/README.md` shows a session.
+Bench mode itself needs only a shell on the console: set the `X7_BENCH_*` variables and start `pcsx4all -iso GAME`
 (the comment at the top of `src/port/r36sx/x7_bench.c` lists them all).
 
 Profiles come from bench mode too: `X7_BENCH_PROFILE=file` samples the
-program counter and `$ra` at 1 kHz (SIGPROF), and the PC script mapped them to
+program counter and `$ra` at 1 kHz (SIGPROF), and `x7pcsx.py` maps them to
 functions (or "[dynarec code]") and to single instructions. Where a stall
 sits shows up as samples on the first instruction that needs a load's
 result.
@@ -101,7 +101,8 @@ logos, title and first menus, then CROSS held most of the time with forward
 and some steering. The sweep in section 7 ran it on every game on the card
 (or a game's own script where one was written) and recorded the average and
 the slowest 300 frames of each, with a picture every 1200 frames. One item
-per line in `X7_BENCH_INPUT_FILE`; frames count from the emulator's start:
+per line in `X7_BENCH_INPUT_FILE`; frames count from the emulator's start
+(`tools/emu-perf/inputs/_generic.txt` has it with comments):
 
 ```
 300-2700/90:start:4
@@ -397,7 +398,7 @@ this path.
 
 Checks:
 
-- A CPU test program written for this (`cputest`, not in X7), section 15, reads GPU status through a fused LUI
+- `tools/emu-perf/lrbench/cputest` section 15 reads GPU status through a fused LUI
   with four different old base values. The old dynarec gets all four
   wrong (0 instead of the display mode bits); with 0028 they match the
   interpreter. The other 5992 results are unchanged. The R36SX and qemu
@@ -479,7 +480,7 @@ faster than the panel refreshes: about 59 a second. Wipeout 3 draws every
 other frame, so its cap is twice that. The saving shows in Tekken 3's
 cycles per frame (13.45 M -> 13.03 M) and as more idle time.
 
-Checks: a test program (`line15test`, not in X7) runs
+Checks: a test program (`tools/emu-perf/lrbench/line15test`) runs
 `x7_line15_words()` on every 16-bit value in either half of a word and
 every line length from 0 to 70 words, against the C conversion: the same
 under qemu and on the R36SX, and nothing past the line is written. RAM
@@ -508,7 +509,7 @@ sprite drawn over its own texture could read differently.
 | The 12 suite scenes (3D) | | | -0.5% to +0.8% |
 
 Checks: RAM and VRAM hashes unchanged in Street Fighter Alpha 3, SotN
-and the 12 suite scenes; the GPU test (`gputest`, not in X7; every
+and the 12 suite scenes; the GPU test (`tools/emu-perf/lrbench/gputest`, every
 rectangle kind with texture windows, mask bits and drawing into texture
 pages) gives the same 517 and 259 results under qemu.
 
@@ -694,8 +695,9 @@ Measured during the same benchmarks; each is a system decision.
   voltage step cannot jump it), so a charger that supplies less than the
   benchmark draws shows a steady number while the battery empties. Watch
   `percent_raw` instead (the kernel's single-sample level; it reads high on
-  the charger). The PC script read `percent_raw` before
-  every game or scene and stopped below 20 %, or below 30 % on the charger. Not measured:
+  the charger). `x7pcsx.py sweep` and `suite` read `percent_raw` before
+  every game or scene and stop below 20 %, or below 30 % on the charger
+  (`--min-battery`; `suite --no-battery-check` turns it off). Not measured:
   the charger's current or how much a benchmark draws, so whether a
   stronger charger keeps up is open. Give the console breaks to recharge
   between long runs.
@@ -846,7 +848,8 @@ saved state with scripted buttons, 2400 frames per run:
   (`retroarch-core-options.cfg`) say the same. RetroArch keeps a value a
   player already saved, so the new default only reaches fresh installs.
 
-The sound dropouts were counted with a small `LD_PRELOAD` library that
+The sound dropouts were counted with `tools/emu-perf/lrbench/fsmeter.c`:
+a pass-through core in front of ReMIPSed and an `LD_PRELOAD` library that
 wraps ALSA's `snd_pcm_writei()` and `snd_pcm_recover()`: in RetroArch's
 blocking ALSA output an underrun comes back as `-EPIPE` and is recovered
 there.
@@ -906,8 +909,8 @@ run, 2 runs each:
 How it was measured: bench mode with `X7_BENCH_REALTIME=1` (a ten-line
 switch in the fork's local history, not in X7's patches: bench mode keeps
 pcsx4all.cfg's frame limit and frame skip instead of turning them off)
-and `X7_BENCH_AUDIO=1`. ALSA underruns were counted with an `LD_PRELOAD`
-library that wraps `snd_pcm_prepare()`, which PCSX4ALL's ALSA output calls
+and `X7_BENCH_AUDIO=1`. ALSA underruns were counted with fsmeter's
+`LD_PRELOAD` library (`FSM_ALSA_REPORT=1`), which wraps `snd_pcm_prepare()`, which PCSX4ALL's ALSA output calls
 to recover from one, and `_exit()`, which bench mode leaves through (so
 the count can be printed). The skip decisions and drawn words were
 counted with temporary counters in gpulib's `decide_frameskip()` and
