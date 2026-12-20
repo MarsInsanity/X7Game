@@ -240,24 +240,27 @@ whether child mode is on cannot be known then.
 
 ### 3.5 Wrong tries and waiting
 
-- Five wrong tries **in one run** start a cool-down, and its length is set
-  by the tries on the card, across runs: **30 s, 60 s, 2 min, 4 min,
-  10 min**, and 10 min for every failure after that (the count doubles the
-  wait per lifetime wrong try, capped at 10 min). The screen shows a
+- Five wrong tries **since the last right PIN** start a cool-down, and
+  its length is set by the same count: **30 s, 60 s, 2 min, 4 min,
+  10 min**, and 10 min for every failure after that (the wait doubles per
+  wrong try past the fifth, capped at 10 min). The screen shows a
   countdown; A does nothing until it reaches zero. The "tries left" count
-  on the screen is this run's: five wrong tries in one run start the wait;
-  after a wait one try is taken ("tries left: 1"), and a wrong one waits
-  again.
-- Every wrong try is written to the card at once (`fail`). A restart does
-  not restore the short cool-down: the level comes from that lifetime
-  count, so four wrong tries, a restart and one more are already past the
-  first level. The wait itself is a wall-clock time, so
-  a restart does not skip it - as long as the clock is set. With the clock
-  unset (fresh card, first start) the wait lives in RAM and a restart does
-  clear it; the level the next wait starts from does not, because it is on
-  the card. That is accepted: a reboot costs a boot, buys five more tries
-  against a 4-digit PIN, and the child who thinks of rebooting has usually
-  already been stopped by the lock screen itself.
+  on the screen is the card's: five minus the wrong tries on it; after a
+  wait one try is taken ("tries left: 1"), and a wrong one waits again.
+- Every wrong try is written to the card at once (`fail`), and the count
+  is **the card's, not a program's**: the frontend, the File Manager
+  started again and again, and a restart all add to the same number. Four
+  wrong tries, a quit and a start, and one more are the fifth and wait.
+  Every PIN check, and every save of the file, first reads the count and
+  the wait from the card again, so a try made by the File Manager (the
+  frontend stays alive under it) is neither ignored nor written over by the
+  frontend's next save; a right PIN entered in either clears both. The
+  wait itself is a wall-clock time, so a restart does not skip it - as
+  long as the clock is set. With the clock unset (fresh card, first start)
+  the wait lives in RAM and a restart does clear it, but the count does
+  not: after it each start has one try, which waits again at the next
+  level. (Before the File Manager, the trigger was a per-run count and a
+  restart gave five more tries; that is gone.)
 - A right PIN clears the count (and the stored cool-down).
 - A wait never ends more than 10 min from now: a stored end further out (a
   clock set wrongly and then corrected, a hand edit) is pulled in to 10 min
@@ -373,14 +376,12 @@ for every system the card has, so the file gets one line per system).
   unreadable security file too, so a damaged card does not open the system.
   A PIN line that does not decode counts as no PIN here: still refused.
 - Wrong PINs and the cool-down are `security.c`'s: five tries, then a
-  doubling wait, kept in the security file (`fail`, `fail_until`).
-  `x7-files` loads the file when it starts and writes every try back
-  through `security.c`. The frontend, which stays alive under the app,
-  keeps its own in-memory counters and does not read the file again while
-  it runs: a wrong try made in the File Manager is in the file at once, and
-  the frontend sees it at its next start. The wait a PC-side or later start
-  reads is the file's, so the limit cannot be got round by starting the
-  app again.
+  doubling wait, kept in the security file (`fail`, `fail_until`) and
+  counted across programs (3.5): quitting and starting `x7-files` again
+  does not give the tries back. The frontend, which stays alive under the
+  app, reads the lines again before every PIN check and every save and
+  after an app ends (`sec_refresh_fail()`), so neither program loses the
+  other's tries.
 - No shell, no `system()`, no `popen()`; links are never followed in a
   copy, move or delete (fd-relative operations with `O_NOFOLLOW`).
 - A PC that holds the card (USB transfer) blocks writes inside `/share`.
@@ -883,10 +884,11 @@ allow_app=pcsx4all
 - `block_app` / `allow_app` values are app ids (the `<id>` of
   `Exec=x7-launch --app <id>`, or the `.app` file's name without its
   extension).
-- `fail` is a lifetime count of wrong tries, and the cool-down's level
-  comes from it (3.5), so a restart does not restore the short cool-down;
-  the per-boot count that triggers the cool-down is in RAM. `fail_until`
-  is a wall time and is written only when the clock is set.
+- `fail` is the count of wrong tries since the last right PIN: five start
+  the cool-down, and its level comes from the same number (3.5), so a
+  restart or another program does not restore the tries. A file without
+  the line is a count of 0. `fail_until` is a wall time and is written
+  only when the clock is set.
 - `limit_min` is 0 (off) or 1..1440; the Settings page offers 0, 30, 60,
   90, 120 and 180 minutes.
 

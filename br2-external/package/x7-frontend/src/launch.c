@@ -1779,6 +1779,10 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	watch_close();
 	mem_game_end();
 	sec_play_stop(now_ms());
+	/* an app may have made wrong PIN tries (the File Manager asks for the
+	 * PIN itself): the count and the wait are on the card, and the lock
+	 * screens that follow show them */
+	sec_refresh_fail();
 	/* the limit reached in the last count, as the game ended by
 	 * itself: the lock screen all the same */
 	if (sec_limit_locked())

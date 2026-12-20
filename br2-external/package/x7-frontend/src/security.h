@@ -117,12 +117,19 @@ int sec_remove_pin(void);
  * all, every input is SEC_WRONG and no try is counted: there is nothing to
  * count against. */
 int sec_verify_pin(const char *digits);
+/* Read the failure count and the cool-down in from the file again. Another
+ * process (the File Manager, which asks for the PIN itself while the
+ * frontend waits under it) writes them too; every check and every save
+ * does this on its own, this is for a screen that shows them (after an
+ * app has ended). Does nothing while the file could not be read whole. */
+void sec_refresh_fail(void);
 /* seconds still to wait before another try (0: now). Never more than the
  * longest cool-down: a wait that ends further out (a clock that went back,
  * a hand-edited file) is pulled in to that, so it runs out. */
 int sec_wait_s(void);
-/* tries left in this run before the next cool-down (1 once a cool-down
- * has passed: one try is taken, a wrong one waits again) */
+/* tries left before the next cool-down: five minus the wrong tries on the
+ * card since the last right PIN, whichever program made them (1 once a
+ * cool-down has passed: one try is taken, a wrong one waits again) */
 int sec_tries_left(void);
 /* 1 when digits is what sec_set_pin() takes */
 int sec_pin_valid(const char *digits);

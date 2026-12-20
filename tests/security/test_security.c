@@ -551,8 +551,9 @@ static void test_attempts(void)
 	CHECK(strstr(slurp(SEC_FILE), "fail=0") != NULL);
 
 	/* without a clock the wait is this run's only, as documented: a
-	 * restart gives the tries back, which is why the tries per run are
-	 * few and the PIN is the real lock */
+	 * restart clears the wait, but the tries are on the card - the
+	 * count is not given back (one try, which waits again, a level
+	 * higher) */
 	sec_clock_override(1000000);	/* 1970 */
 	CHECK(sec_init() == 0);
 	CHECK(sec_set_pin("1234") == SEC_OK);
@@ -562,6 +563,166 @@ static void test_attempts(void)
 	CHECK(sec_wait_s() == 30);
 	CHECK(sec_init() == 0);
 	CHECK(sec_wait_s() == 0);
+	CHECK(sec_tries_left() == 1);
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	CHECK(sec_wait_s() == 60);
+}
+
+/* the file as another process leaves it: the failure lines set */
+static void other_process_fail(int total, long long until)
+{
+	char *src = slurp(SEC_FILE), text[4096], line[256];
+	char *p, *e;
+
+	text[0] = 0;
+	for (p = src; p && *p; p = e) {
+		e = strchr(p, '\n');
+		if (e)
+			*e++ = 0;
+		if (!strncmp(p, "fail=", 5) || !strncmp(p, "fail_until=", 11))
+			continue;
+		snprintf(line, sizeof(line), "%s\n", p);
+		strncat(text, line, sizeof(text) - strlen(text) - 1);
+	}
+	snprintf(line, sizeof(line), "fail=%d\nfail_until=%lld\n", total,
+		 until);
+	strncat(text, line, sizeof(text) - strlen(text) - 1);
+	write_text(SEC_FILE, text);
+}
+
+/* the File Manager starts and quits again and again: its tries are the
+ * card's, and a new start does not give five more (B2) */
+static void test_attempts_relaunch(void)
+{
+	int i;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	for (i = 0; i < 4; i++)
+		CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(sec_tries_left() == 1);
+	/* quit and start again */
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_left() == 1);		/* the saved count shows */
+	CHECK(sec_wait_s() == 0);
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);	/* the fifth waits */
+	CHECK(sec_wait_s() == 30);
+	/* and again: the wait is the card's */
+	CHECK(sec_init() == 0);
+	CHECK(sec_wait_s() == 30);
+	CHECK(sec_verify_pin("1234") == SEC_WAIT);
+	/* one start per try, as a program that quits after each: three
+	 * tries with five starts' worth of waiting never get past the
+	 * cool-down's level */
+	sec_clock_override(NOON + 31);
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_left() == 1);
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	CHECK(sec_wait_s() == 60);		/* the next level, not 30 */
+	/* a right PIN, once the wait is over, clears it for every start */
+	sec_clock_override(NOON + 31 + 61);
+	CHECK(sec_init() == 0);
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_left() == 5);
+	CHECK(strstr(slurp(SEC_FILE), "fail=0") != NULL);
+
+	/* an older file has the same lines: its count is the count */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	other_process_fail(3, 0);
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_left() == 2);
+	/* a file without any failure line is a clean start */
+	{
+		char *src = slurp(SEC_FILE), text[4096], line[256];
+		char *p, *e;
+
+		text[0] = 0;
+		for (p = src; p && *p; p = e) {
+			e = strchr(p, '\n');
+			if (e)
+				*e++ = 0;
+			if (!strncmp(p, "fail", 4))
+				continue;
+			snprintf(line, sizeof(line), "%s\n", p);
+			strncat(text, line, sizeof(text) - strlen(text) - 1);
+		}
+		write_text(SEC_FILE, text);
+	}
+	CHECK(sec_init() == 0);
+	CHECK(sec_tries_left() == 5);
+}
+
+/* the frontend stays alive under the File Manager: the File Manager's
+ * tries are on the card, and the frontend neither loses them in its own
+ * next save nor ignores them when it checks a PIN (M1, B2) */
+static void test_attempts_two_programs(void)
+{
+	int i;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);	/* the frontend: one */
+	other_process_fail(4, 0);	/* the File Manager adds three */
+	/* the frontend's next save keeps them */
+	CHECK(sec_limit_set(30) == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "fail=4\n") != NULL);
+	CHECK(sec_tries_left() == 1);
+	/* the frontend's try is the fifth, over both */
+	CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	CHECK(sec_wait_s() == 30);
+	CHECK(strstr(slurp(SEC_FILE), "fail=5\n") != NULL);
+
+	/* a wait the File Manager started stops the frontend's checks, the
+	 * right PIN too */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	other_process_fail(5, (long long)NOON + 60);
+	CHECK(sec_verify_pin("1234") == SEC_WAIT);
+	CHECK(sec_wait_s() == 60);
+	/* sec_refresh_fail() is what shows it after the app has ended */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_wait_s() == 0);
+	CHECK(sec_tries_left() == 5);
+	other_process_fail(3, 0);
+	CHECK(sec_tries_left() == 5);		/* not read yet */
+	sec_refresh_fail();
+	CHECK(sec_tries_left() == 2);
+	other_process_fail(5, (long long)NOON + 45);
+	sec_refresh_fail();
+	CHECK(sec_wait_s() == 45);
+	CHECK(sec_tries_left() == 0);
+
+	/* the right PIN in the File Manager clears the frontend's count: a
+	 * save of the frontend's must not bring the old count back */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	for (i = 0; i < 3; i++)
+		CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	other_process_fail(0, 0);
+	CHECK(sec_limit_set(60) == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "fail=0\n") != NULL);
+	CHECK(sec_tries_left() == 5);
+
+	/* a wrong try that could not be written is not lost to the card's
+	 * smaller count */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	save_block();
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	save_unblock();
+	sec_refresh_fail();
+	CHECK(sec_tries_left() == 3);	/* two, though the card said none */
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(strstr(slurp(SEC_FILE), "fail=3\n") != NULL);
+
+	/* a changed PIN starts the count over, whatever the card said */
+	other_process_fail(4, 0);
+	CHECK(sec_set_pin("4321") == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "fail=0\n") != NULL);
 	CHECK(sec_tries_left() == 5);
 }
 
@@ -1242,7 +1403,7 @@ static void test_verify_saves_only_on_change(void)
 
 	/* the right PIN then resets the count, and that reset is the change
 	 * worth writing */
-	write_text(SEC_FILE, "marker=2\n");
+	write_text(SEC_FILE, "marker=2\nfail=1\n");
 	CHECK(sec_verify_pin("1234") == SEC_OK);
 	CHECK(strstr(slurp(SEC_FILE), "marker=2") == NULL);
 	CHECK(strstr(slurp(SEC_FILE), "fail=0") != NULL);
@@ -1615,23 +1776,25 @@ static void test_cool_survives_restart(void)
 	CHECK(sec_wait_s() == 30);
 	CHECK(strstr(slurp(SEC_FILE), "fail=5") != NULL);	/* on the card */
 
-	/* a restart: the per-boot count is gone, the wall time and the
-	 * card's count stay */
+	/* a restart: the wall time and the card's count stay */
 	CHECK(sec_init() == 0);
 	CHECK(sec_wait_s() == 30);
 	CHECK(sec_tries_left() == 0);	/* the wait is in force */
 
-	/* the wait passes; the next four tries are this boot's count,
-	 * under the trigger */
+	/* the wait passes: one try is taken, and a wrong one starts the next
+	 * cool-down at the next level, restart or not - the count is the
+	 * card's (B2: it used to be this run's, five fresh tries each) */
 	sec_clock_override(NOON + 31);
 	CHECK(sec_wait_s() == 0);
-	for (i = 0; i < 4; i++)
-		CHECK(sec_verify_pin("0000") == SEC_WRONG);
-
-	/* the 5th triggers again - but the level comes from the card's
-	 * count (5 + 5 = 10), so it is the long cool-down, not 30 s */
 	CHECK(sec_verify_pin("0000") == SEC_WAIT);
-	CHECK(sec_wait_s() == 600);	/* 960 s doubled, capped at COOL_MAX */
+	CHECK(sec_wait_s() == 60);
+	for (i = 0; i < 4; i++) {
+		sec_clock_override(NOON + 31 + 61 * (i + 1) + 700 * i);
+		CHECK(sec_init() == 0);
+		CHECK(sec_verify_pin("0000") == SEC_WAIT);
+	}
+	/* 30 s doubled, capped at COOL_MAX */
+	CHECK(sec_wait_s() == 600);
 	CHECK(strstr(slurp(SEC_FILE), "fail=10") != NULL);
 }
 
@@ -1677,7 +1840,7 @@ static void test_wait_cap(void)
 }
 
 /* every wrong try is on the card at once, not only the fifth: four
- * tries, a restart and five more are the level of nine, not of five */
+ * tries, a restart and one more are the fifth, and wait */
 static void test_wrong_tries_saved(void)
 {
 	int i;
@@ -1688,13 +1851,10 @@ static void test_wrong_tries_saved(void)
 		CHECK(sec_verify_pin("0000") == SEC_WRONG);
 	CHECK(strstr(slurp(SEC_FILE), "fail=4\n") != NULL);
 	CHECK(sec_init() == 0);		/* a restart */
-	CHECK(sec_tries_left() == 5);	/* the trigger is per run */
-	for (i = 0; i < 4; i++)
-		CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(sec_tries_left() == 1);	/* the count is the card's */
 	CHECK(sec_verify_pin("0000") == SEC_WAIT);
-	/* the 9th lifetime try: 30 s doubled four times */
-	CHECK(sec_wait_s() == 480);
-	CHECK(strstr(slurp(SEC_FILE), "fail=9\n") != NULL);
+	CHECK(sec_wait_s() == 30);
+	CHECK(strstr(slurp(SEC_FILE), "fail=5\n") != NULL);
 }
 
 /* child mode that could not be saved stays off: the console never runs
@@ -2250,6 +2410,8 @@ int main(void)
 	test_pin_line_damaged();
 	test_pin_iters_capped();
 	test_attempts();
+	test_attempts_relaunch();
+	test_attempts_two_programs();
 	test_cool_survives_restart();
 	test_wait_cap();
 	test_wrong_tries_saved();
