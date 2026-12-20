@@ -65,6 +65,25 @@ def not_bg(img):
     return lambda c: not near(c, bg, 6)
 
 
+def shelf_top(img, x=630, y0=190):
+    """the shelf's top row at its side away from the model (None: off
+    the bottom); the page above the rows looked at is px(630, 70)"""
+    if img is None:
+        return None
+    b = px(img, 630, 70)
+    for y in range(y0, 442):
+        if not near(px(img, x, y), b, 12):
+            return y
+    return None
+
+
+def shelf_swaps(e, what):
+    """(t, sys, game, key) of every swap of the shelf view's model"""
+    return [(int(t), int(s), int(gm), int(k)) for t, s, gm, k in
+            re.findall(r't=(\d+) ms: shelfview swap %s sys=(\d+) '
+                       r'game=(-?\d+) key=(-?\d+)' % what, e)]
+
+
 def region(img, box):
     if img is None:
         return None
@@ -198,6 +217,75 @@ print("-- Reduce motion Max")
 img = ppm("SH-max-open")
 ck("Max: the Game page's shelf at once", img is not None and
    count(img, SPINES, not_bg(img)) > 3000)
+e = err("shmax")
+picks = [int(t) for t in re.findall(r"t=(\d+) ms: shelfview pick sys=1\b", e)]
+sw = [s for s in shelf_swaps(e, "console") if s[1] == 1]
+ck("Max: a pick swaps the model at once, no spin (%s ms)" %
+   (sw[0][0] - picks[0] if picks and sw else None),
+   bool(picks and sw) and sw[0][1:] == (1, 0, 1) and
+   sw[0][0] - picks[0] <= 48 and "shelfview spin" not in e)
+
+print("-- the pick's turn, and Reduce motion Mild")
+e = err("shturn")
+sp = [int(t) for t in
+      re.findall(r"t=(\d+) ms: shelfview spin console$", e, re.M)]
+sw = [s for s in shelf_swaps(e, "console") if s[1] == 1]
+en = [int(t) for t in
+      re.findall(r"t=(\d+) ms: shelfview spin end console$", e, re.M)]
+ck("a system pick turns the console (spin, swap, end: %s %s %s)" %
+   (sp, [s[0] for s in sw], en),
+   len(sp) == 1 and len(sw) == 1 and len(en) == 1 and
+   sw[0][1:] == (1, 0, 1))
+ck("the turn is the List view's 0.4 s, swapped edge-on half way "
+   "(half %s, whole %s)" %
+   ((sw[0][0] - sp[0], en[0] - sp[0]) if sp and sw and en else None),
+   bool(sp and sw and en) and 120 <= sw[0][0] - sp[0] <= 280 and
+   120 <= en[0] - sw[0][0] <= 280 and 300 <= en[0] - sp[0] <= 500)
+turn = [ppm("SH-turn-%s" % n) for n in ("rest", "1", "2", "3", "4",
+                                        "end")]
+ck("the console's turn: frames differ mid-turn and at rest (%d)" %
+   len({region(m, DISP_L) for m in turn}),
+   all(m is not None for m in turn) and
+   len({region(m, DISP_L) for m in turn}) == 6)
+e = err("shturng")
+sp = [int(t) for t in
+      re.findall(r"t=(\d+) ms: shelfview spin media$", e, re.M)]
+sw = [s for s in shelf_swaps(e, "media") if s[3] == 1]
+en = [int(t) for t in
+      re.findall(r"t=(\d+) ms: shelfview spin end media$", e, re.M)]
+ck("a game pick turns the cartridge (three picks, the last Axelay: %s)" %
+   [s[1:] for s in sw],
+   len(sp) == 3 and len(en) == 3 and len(sw) == 3 and
+   sw[-1][1:] == (1, 3, 1))
+ck("its turn lasts the same 0.4 s (half %s, whole %s)" %
+   ((sw[-1][0] - sp[-1], en[-1] - sp[-1]) if sp and sw and en else None),
+   bool(sp and sw and en) and 120 <= sw[-1][0] - sp[-1] <= 280 and
+   300 <= en[-1] - sp[-1] <= 500)
+turn = [ppm("SH-gturn-%s" % n) for n in ("rest", "1", "2", "3", "end")]
+ck("the cartridge's turn: frames differ mid-turn and at rest (%d)" %
+   len({region(m, DISP_L) for m in turn}),
+   all(m is not None for m in turn) and
+   len({region(m, DISP_L) for m in turn}) == 5)
+e = err("shmild")
+picks = [int(t) for t in re.findall(r"t=(\d+) ms: shelfview pick sys=1\b", e)]
+sw = [s for s in shelf_swaps(e, "console") if s[1] == 1]
+ck("Mild: a pick swaps the shelf's model at once, no spin (%s ms)" %
+   (sw[0][0] - picks[0] if picks and sw else None),
+   bool(picks and sw) and sw[0][1:] == (1, 0, 1) and
+   sw[0][0] - picks[0] <= 48 and "shelfview spin" not in e)
+
+print("-- the launch takes the ledge down, the return brings it up")
+e = err("shslide")
+st = [shelf_top(ppm("SH-sl-%s" % n)) for n in ("rest", "1", "2", "3")]
+ck("the launch slides the ledge down off the bottom (its top rows %s)" %
+   st, st[0] is not None and st[1] is not None and st[2] is not None and
+   st[0] < st[1] < st[2] and (st[3] is None or st[3] > st[2]))
+rt = [shelf_top(ppm("SH-ret-%d" % i)) for i in range(1, 5)]
+ck("the return slides it back up to its place (%s)" % rt,
+   all(y is not None for y in rt) and
+   rt[0] > rt[1] > rt[2] > rt[3] and abs(rt[3] - st[0]) <= 4)
+ck("the launch ran and the game came back to its page",
+   "state 2 -> 4" in e and "state 4 -> 5" in e and "state 5 -> 2" in e)
 
 print("-- Customization")
 cfg = open(os.path.join(LOG, "shcust.cfg")).read() \

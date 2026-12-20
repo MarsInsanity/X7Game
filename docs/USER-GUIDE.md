@@ -742,7 +742,7 @@ Up/Down moves, **A** opens a row, **B** goes back one level.
 | **Screen brightness** | A 0–100% slider (steps of 5%). FN + VOL± works too, and the slider follows it. |
 | **Auto-dim** | After no button press for a while, the screen dims: Never, 30 s, 1 min (the default), 2 min or 5 min. |
 | **Auto-sleep** | After idle time, the console **turns itself off**: Never (the default), 1, 3, 5, 10 or 30 min. |
-| **Reduce motion** | Off ("Everything moves as designed"), Mild ("Pages open and models switch instantly": pages and systems open and close at once, with no console turning into its cartridges; in the list views the model on the shelf changes to the next pick at once instead of spinning; the models still float gently, the tabs still slide) or Max ("No animation"). |
+| **Reduce motion** | Off ("Everything moves as designed"), Mild ("Pages open and models switch instantly": pages and systems open and close at once, with no console turning into its cartridges; in the List and Shelf views the model on the shelf changes to the next pick at once instead of spinning; the models still float gently, the tabs still slide) or Max ("No animation"). |
 
 ### Sound
 

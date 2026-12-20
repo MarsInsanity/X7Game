@@ -21,8 +21,8 @@
  * written down it: the systems on Home, the games (and the folders that
  * sort them) on a Game page. The pick is pulled up out of the row,
  * outlined in the accent; Left and Right go along the row, which slides to
- * keep the pick in view. A new model for the ledge waits until a held
- * button's pick rests.
+ * keep the pick in view. A new pick turns the model as the List view's
+ * (spin.h), waiting edge-on until a held button's pick rests.
  *
  * A spine has the game's own cartridge colour when the user picked one for
  * it (greyed when no core here runs it); every other spine takes one of a
@@ -32,12 +32,14 @@
  *
  * The page goes and comes as the List view's does (views.c's places), the
  * ledge and the model with it; on the launch the spines go left, the text
- * right and the model lifts off the top, its shadow fading, the ledge
- * staying. Right to left the page is mirrored: the row starts at the
- * right, the model stands at the right, its text at the left.
+ * right, the model lifts off the top and the ledge goes down off the
+ * bottom, its shadow fading; the return brings them back. Right to left
+ * the page is mirrored: the row starts at the right, the model stands at
+ * the right, its text at the left.
  *
- * Reduce motion: Mild floats at half the amplitude, as the List view does;
- * Max: nothing floats, the row and the pick's lift move at once.
+ * Reduce motion: Mild floats at half the amplitude, as the List view does,
+ * and changes the model at once once the pick rests (no spin); Max:
+ * nothing floats, no spin, the row and the pick's lift move at once.
  */
 #ifndef X7_SHELFVIEW_H
 #define X7_SHELFVIEW_H

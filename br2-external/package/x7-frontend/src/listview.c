@@ -28,6 +28,7 @@
 #include "r3d.h"
 #include "scenes.h"
 #include "shelf.h"
+#include "spin.h"
 #include "stars.h"
 #include "theme.h"
 #include "ui.h"
@@ -67,12 +68,6 @@ static const struct lk_rows *const LV = &lk_rows56;
  * system's name and its number of games, above the front's foot (442) */
 #define PANEL_MAX_GAMES	282
 #define PANEL_MAX_SYS	330
-/* a whole spin, away to edge-on and back to the front, s */
-#define SPIN_S		0.40f
-/* a pick this soon after the one before is a held button: the model
- * waits edge-on (the slow work with it) until the pick has rested */
-#define FAST_MS		200
-#define REST_MS		150
 /* a list not shown for this long comes back as it rests: no spin from
  * what it showed before, no glide of its rows */
 #define AWAY_MS		200
@@ -108,10 +103,8 @@ struct col {
 	 * button's (soon after the change before) */
 	int psys, pgame, fast;
 	long long picked_at;
-	/* the spin: p from 0 to 1, out to edge-on until 0.5, the swap
-	 * there, in after it; dir: the way it turns (the pick's) */
-	int spin, swapped, dir;
-	float p;
+	/* the spin on a new pick (spin.h) */
+	struct spin spin;
 	/* the ledge moves from the old model's height to the new one's in
 	 * the spin's second half: from (frame px, old minus new) and where
 	 * it is this frame */
@@ -171,7 +164,7 @@ static void col_free(struct col *c)
 	slot_free(&c->s[0]);
 	slot_free(&c->s[1]);
 	c->shown = 0;
-	c->spin = 0;
+	memset(&c->spin, 0, sizeof(c->spin));
 	c->ledge_dy = 0;
 	c->r0 = c->r1 = 0;
 }
@@ -307,23 +300,10 @@ static void col_swap(struct col *c, int sys, int game)
 static void col_snap(struct col *c, int sys, int game)
 {
 	col_swap(c, sys, game);
-	c->spin = 0;
-	c->p = 0;
+	memset(&c->spin, 0, sizeof(c->spin));
 	c->ledge_from = 0;
 	c->ledge_dy = 0;
 	slot_free(&c->s[!c->cur]);
-}
-
-/* the spin's angle (degrees about the vertical): away with the pick's way
- * to edge-on, then from the other edge back to the front */
-static float col_angle(const struct col *c)
-{
-	if (!c->spin)
-		return 0.0f;
-	if (!c->swapped)
-		return (float)c->dir * 90.0f * ease_foli(c->p / 0.5f);
-	return -(float)c->dir * 90.0f *
-	       (1.0f - ease_losi((c->p - 0.5f) / 0.5f));
 }
 
 /* where the pick is: sys / game */
@@ -331,7 +311,7 @@ static int col_pick(struct col *c, int sys, int game, long long now)
 {
 	if (sys == c->psys && game == c->pgame)
 		return 0;
-	c->fast = c->psys >= 0 && now - c->picked_at < FAST_MS;
+	c->fast = c->psys >= 0 && now - c->picked_at < SPIN_FAST_MS;
 	c->picked_at = now;
 	c->psys = sys;
 	c->pgame = game;
@@ -349,7 +329,7 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 
 	c->seen = now;
 	col_pick(c, sys, game, now);
-	rested = !c->fast || now - c->picked_at >= REST_MS;
+	rested = !c->fast || now - c->picked_at >= SPIN_REST_MS;
 	/* back after a while, or the theme changed: as it rests */
 	if (!c->shown || away || !slot_ready(&c->s[c->cur], c->key)) {
 		col_snap(c, sys, game);
@@ -365,7 +345,7 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 		}
 		return 0;
 	}
-	if (!c->spin) {
+	if (!c->spin.on) {
 		if (sys == c->sys && game == c->game) {
 			/* a label not read yet (the pick came back here
 			 * while a held button ran) */
@@ -383,43 +363,31 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 			}
 			return 0;
 		}
-		c->spin = 1;
-		c->swapped = 0;
-		c->p = 0;
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: t=%lld ms: listview spin %s\n", now_ms(),
 			c->console ? "console" : "media");
 #endif
-		c->dir = (c->console ? sys - c->sys : game - c->game) >= 0 ?
-			 1 : -1;
+		spin_start(&c->spin,
+			   c->console ? sys - c->sys : game - c->game);
 		/* a single press: the next console's shelf now, in the
 		 * frame that draws the moved pick anyway, not at the turn */
 		if (c->console && sys != c->sys && !c->fast &&
 		    !slot_ready(&c->s[!c->cur], sys))
 			slot_scene(c, &c->s[!c->cur], sys);
 	}
-	c->p += (float)(dt * (double)motion_speed()) / SPIN_S;
-	r = 2;
-	if (!c->swapped && c->p >= 0.5f) {
-		if (!rested) {
-			c->p = 0.5f;	/* edge-on until the pick rests */
-		} else {
-			col_swap(c, sys, game);
-			c->swapped = 1;
-			r |= 1;		/* the front says the new one */
-		}
-	}
-	if (c->swapped) {
-		k = c->p >= 1.0f ? 1.0f : ease_fosi((c->p - 0.5f) / 0.5f);
+	r = spin_step(&c->spin, dt, rested);
+	if (r & SPIN_SWAP)
+		col_swap(c, sys, game);
+	if (c->spin.swapped) {
+		k = c->spin.p >= 1.0f ? 1.0f :
+		    ease_fosi((c->spin.p - 0.5f) / 0.5f);
 		dy = (int)lroundf(c->ledge_from * (1.0f - k));
 		if (dy != c->ledge_dy)
 			r |= 1;		/* the front and its text moved */
 		c->ledge_dy = dy;
-		if (c->p >= 1.0f) {
+		if (!c->spin.on) {
 			/* at the front: its rows are drawn once more (col_rows
 			 * keeps last frame's), nothing else changed */
-			c->spin = 0;
-			c->p = 0;
 			c->ledge_from = 0;
 			c->ledge_dy = 0;
 			slot_free(&c->s[!c->cur]);
@@ -435,7 +403,7 @@ static int col_item(struct col *c, struct r3d_item *it)
 	struct slot *sl = &c->s[c->cur];
 	struct r3d_item f;
 	float angle = views_place.model_dy || views_place.model_dx ? 0.0f :
-		      col_angle(c);
+		      spin_angle(&c->spin);
 
 	if (!c->shown || !sl->have || !sl->model)
 		return 0;
@@ -556,7 +524,7 @@ static void col_draw_lo(struct col *c, int sys, int game, int y0, int y1)
 static int col_rows(struct col *c, int *y0, int *y1)
 {
 	struct r3d_item it;
-	int r0 = 240, r1 = 0, moving = c->spin || float_on();
+	int r0 = 240, r1 = 0, moving = c->spin.on || float_on();
 
 	if (moving && col_item(c, &it)) {
 		r3d_bbox(&it);
