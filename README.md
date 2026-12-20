@@ -72,10 +72,10 @@ Each release has two images:
 
 If you don't know which firmware your console has, start with the first one.
 
-1. Download the X7 Game image (`.img.xz` or `.img.zip`) from the
+1. Download the X7 Game image (`.img.zip`) from the
    [releases](https://github.com/MarsInsanity/X7Game/releases) and flash it to
    a TF card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/),
-   which takes either file as it is. This erases the card, so use a different
+   which takes the file as it is. This erases the card, so use a different
    card from the stock one and keep the stock card as it is.
 2. Insert the TF card into the console's **TF1** slot and switch it on.
    If X7 Game doesn't start, your console has the protected bootloader

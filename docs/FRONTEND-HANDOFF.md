@@ -73,7 +73,7 @@ gh run download <run-id>                    # artifact x7game-dev-<commit>
 ```
 
 The artifact contains:
-- `x7game-r36sx-<ver>.img.zip` / `.img.xz`: the full SD card image.
+- `x7game-r36sx-<ver>.img.zip`: the full SD card image.
 - `x7game-r36sx-<ver>.x7update`: the update file, the quickest way to test
   (section 4).
 - `boot-files.json` and `SHA256SUMS`.
