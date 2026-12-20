@@ -302,8 +302,8 @@ The options:
 
 * `--text` is what the field starts with;
 * `--placeholder` is the grey hint shown while it is empty;
-* `--max` is the most bytes (default 255);
-* `--min` is the fewest characters before Done works (a "Too short" line says so);
+* `--max` is the most bytes (default 255, at most 1000);
+* `--min` is the fewest characters before Done works (a "Too short" line says so); more than `--max` is an error (exit 3), as it could never be done;
 * `--password` shows dots.
 
 **password** is the keyboard for digits only, shown as dots, 4 to 6 digits unless
@@ -313,8 +313,11 @@ The options:
 
 * a number from 0 to `--max` (default 100) sets the bar;
 * `-1` shows a moving bar with no measure;
-* a line starting with `#` replaces the text line (a line is read up to 511 bytes, the\n  rest is left out, never in the middle of a character; the page shows the first 3 lines\n  the text wraps to);
-* the end of the input ends the dialog with 0. A last line that no newline ended counts and\n  is drawn.
+* a line starting with `#` replaces the text line (a line is read up to 511 bytes, the
+  rest is left out, never in the middle of a character; the page shows the first 3 lines
+  the text wraps to);
+* the end of the input ends the dialog with 0. A last line that no newline ended counts and
+  is drawn.
 
 B ends it with 1, and whatever writes into the pipe then stops. **Always pipe into
 `progress` and `list`.** An app's own stdin never ends, so a `progress` reading it
@@ -336,7 +339,9 @@ upper and lower case are the same. A opens a folder or chooses a file, and B goe
 a folder (at the top it cancels). Hidden files are not shown.
 
 * `--dir` starts in a folder inside FOLDER. A `--dir` that points outside it, or a
-  link out of it, ends with 2. A link out is never followed while browsing either.
+  link out of it, ends with 2, also when that folder does not exist (`../nosuch`). A
+  `--dir` that is not there but would be inside starts at the top of FOLDER. A link out
+  is never followed while browsing either.
 * `--save` adds a "Save here" row that asks for a file name with the keyboard. Choosing
   a file that exists asks before replacing it. `--save` needs the folder read-write.
 
@@ -742,7 +747,12 @@ exit codes above: `X7UI_OK`, `X7UI_CANCEL`, `X7UI_DENIED`, `X7UI_ERROR`, `X7UI_S
   `x7ui_toast`, `x7ui_text_view`, `x7ui_image`, `x7ui_wait`. `x7ui_progress` draws
   one frame (its text in at most 3 lines); call `x7ui_progress_cancelled()` between
   frames to see whether B was pressed (a stop is not B: ask `x7ui_stopped()` too).
-* **Buttons:** `x7ui_key(timeout_ms)` returns `X7UI_UP` ... `X7UI_SELECT` or -1\n  (after the timeout, or within 100 ms of `x7ui_stop()`: a waiting app still gets to\n  save and leave when Exit App sends SIGTERM). While it waits it keeps the volume pill\n  up to date, presenting the canvas again with the pill over it when the pill changes.\n  An app with a wait loop of its own calls `x7ui_pill_tick()` for the same.\n  `x7ui_key_name()` and `x7ui_key_of()` convert to and from names.
+* **Buttons:** `x7ui_key(timeout_ms)` returns `X7UI_UP` ... `X7UI_SELECT` or -1
+  (after the timeout, or within 100 ms of `x7ui_stop()`: a waiting app still gets to
+  save and leave when Exit App sends SIGTERM). While it waits it keeps the volume pill
+  up to date, presenting the canvas again with the pill over it when the pill changes.
+  An app with a wait loop of its own calls `x7ui_pill_tick()` for the same.
+  `x7ui_key_name()` and `x7ui_key_of()` convert to and from names.
 * **Drawing your own screen:**
   * `x7ui_canvas()` is the 640x480 RGB565 picture, row by row.
   * `x7ui_color(X7UI_C_BG ...)` gives the theme's colours.
