@@ -405,25 +405,55 @@ uint16_t x7ui_color(int id)
 
 /* the app's own drawing: at its coordinates, which it mirrors itself when
  * x7ui_rtl() says so (x7ui.h) */
+/* The app's numbers are anything an int holds, and x + w or a glyph's
+ * position at the end of an int must not overflow inside the drawing code:
+ * the span p..p+len is cut to what is near the canvas (nothing is seen
+ * further out: the canvas is 640x480); 0 says it is empty. */
+#define FAR	2048
+static int near_span(int *p, int *len)
+{
+	long long a = *p, b = a + (long long)*len;
+
+	if (*len <= 0)
+		return 0;
+	if (a < -FAR)
+		a = -FAR;
+	if (b > FAR)
+		b = FAR;
+	if (b <= a)
+		return 0;
+	*p = (int)a;
+	*len = (int)(b - a);
+	return 1;
+}
+
+/* a position far off the canvas, brought to just off it */
+static int near_pos(int p)
+{
+	return p < -100000 ? -100000 : p > 100000 ? 100000 : p;
+}
+
 void x7ui_fill(int x, int y, int w, int h, uint16_t c)
 {
-	if (!ui.open)
+	if (!ui.open || !near_span(&x, &w) || !near_span(&y, &h))
 		return;
 	gfx_fill(x, y, w, h, c);	/* rtl: same - the app's x */
 }
 
 void x7ui_round_rect(int x, int y, int w, int h, int r, uint16_t c)
 {
-	if (!ui.open)
+	if (!ui.open || !near_span(&x, &w) || !near_span(&y, &h))
 		return;
-	gfx_round_rect(x, y, w, h, r, c);	/* rtl: same - the app's x */
+	/* rtl: same - the app's x */
+	gfx_round_rect(x, y, w, h, r < 0 ? 0 : r > FAR ? FAR : r, c);
 }
 
 void x7ui_text(int x, int top, int size, uint16_t c, const char *utf8)
 {
 	if (!ui.open || !utf8)
 		return;
-	gfx_text(x, top, size, c, utf8);	/* rtl: same - the app's x */
+	/* rtl: same - the app's x */
+	gfx_text(near_pos(x), near_pos(top), size, c, utf8);
 }
 
 void x7ui_text_center(int cx, int top, int size, uint16_t c,
@@ -431,7 +461,8 @@ void x7ui_text_center(int cx, int top, int size, uint16_t c,
 {
 	if (!ui.open || !utf8)
 		return;
-	gfx_text_center(cx, top, size, c, utf8);	/* rtl: same - the app's x */
+	/* rtl: same - the app's x */
+	gfx_text_center(near_pos(cx), near_pos(top), size, c, utf8);
 }
 
 int x7ui_text_width(int size, const char *utf8)
@@ -1030,7 +1061,7 @@ int x7ui_list(const char *title, struct x7ui_item *items, int n, int multi,
 	unsigned char *fl = calloc((size_t)(n > 0 ? n : 1), 1);
 	int i, r;
 
-	if (!fl || n < 0) {
+	if (!fl || n < 0 || (n > 0 && !items)) {
 		free(fl);
 		return X7UI_ERROR;
 	}
@@ -1052,7 +1083,7 @@ int x7ui_menu(const char *title, const char *const *items, int n,
 	struct x7ui_item *it = calloc((size_t)(n > 0 ? n : 1), sizeof(*it));
 	int i, r;
 
-	if (!it || n < 0) {
+	if (!it || n < 0 || (n > 0 && !items)) {
 		free(it);
 		return X7UI_ERROR;
 	}

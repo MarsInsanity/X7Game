@@ -963,6 +963,170 @@ if [ $? = 0 ] && ! grep -q FAIL "$LOG/maintest.out"; then
 else
 	bad "x7ui program: parser and progress"; grep -E 'FAIL|Sanitizer|runtime' "$LOG/maintest.out"
 fi
+# ---- the session, the look, the canvas, lists, images, the pill
+SCALEF=$R/sys/bus/platform/devices/1883a000.framebuffer/scale
+mkdir -p "$(dirname "$SCALEF")"
+echo "320 240 640 480 0 0 smooth" >"$SCALEF"
+if at scale 0 w10 -- scale; then
+	out_is scale "the scaler: off while the screen is up, back at close" <<'EOF'
+before=320 240 640 480 0 0 smooth
+opened=320 240 640 480 0 0 smooth
+shown=off
+closed=320 240 640 480 smooth
+EOF
+fi
+# (the kernel would show the line it was given in its own format again)
+echo "320 240 640 480 0 0 smooth" >"$SCALEF"
+if at crash 0 w10 -- crash; then
+	out_is crash "x7ui_crash_restore() puts the scaler back (twice is harmless)" <<'EOF'
+shown=off
+restored=320 240 640 480 smooth
+again=320 240 640 480 smooth
+closed=320 240 640 480 smooth
+EOF
+fi
+rm -f "$SCALEF"
+if at open-nopad 0 w10 X7FE_NOPAD=1 -- open; then
+	out_is open-nopad "no pad device: the open fails and says why" <<'EOF'
+open=3
+error=no buttons: no pad device in /dev/input (an app needs the input permission)
+key_after=-1
+EOF
+fi
+mktree light
+if at reopen 0 A -- reopen; then
+	out_is reopen "open twice, close twice, open again: the screen comes back" <<'EOF'
+open1=0
+open1b=0
+open2=0
+msgbox=0
+screen_back=1
+EOF
+fi
+if at keys 0 w10 -- keys; then
+	out_is keys "x7ui_key_name() and x7ui_key_of(): both ways, any case, no FN" <<'EOF'
+names_roundtrip_bad=0
+names=UP A L1 START SELECT
+of=4 12 13 -1
+none=-1 -1 -1
+out_of_range=NULL NULL
+EOF
+fi
+if at look-en 0 w10 -- look; then
+	out_is look-en "language en, light: tr, colours" <<'EOF'
+lang=en dark=0 rtl=0
+tr_same=1
+tr_null=NULL
+cancel=Cancel
+bg=ffff ink=0000 fill=4a15 panel=ffff
+color_bad=0000 0000
+EOF
+fi
+if at look-de 0 w10 X7_LANG=de X7_THEME=dark -- look; then
+	out_is look-de "X7_LANG=de, X7_THEME=dark win over the settings" <<'EOF'
+lang=de dark=1 rtl=0
+tr_same=1
+tr_null=NULL
+cancel=Abbrechen
+bg=1082 ink=f79e fill=6afc panel=18e4
+color_bad=f79e f79e
+EOF
+fi
+if at look-ar 0 w10 X7_LANG=ar -- look; then
+	if grep -q '^lang=ar dark=0 rtl=1$' "$LOG/look-ar.out" &&
+	   grep -q '^cancel=.\+' "$LOG/look-ar.out" &&
+	   ! grep -q '^cancel=Cancel$' "$LOG/look-ar.out"; then
+		ok "look-ar: Arabic reads right to left (x7ui_rtl() 1), tr gives Arabic"
+	else
+		bad "look-ar: $(cat "$LOG/look-ar.out")"
+	fi
+fi
+if at draw 0 w10 -- draw; then
+	out_is draw "canvas drawing at the edges and far outside; text, widths, hints" <<'EOF'
+fill_corner=ffff f800 0000
+fill_far=07e0 07e0
+zero_width=0000
+round=f81f
+round_edges=07ff 07ff
+text_drawn=1
+width_empty=0
+width_grows=1
+width_size=1
+width_big=1
+screen=ffff 07e0
+canvas_kept=1
+EOF
+fi
+if at list 0 "D,A,A,D,A,ST,B" -- list; then
+	out_is list "x7ui_list: one choice, ticks, empty, NULL, a stop" <<'EOF'
+single=0 chosen=1
+multi=0 on=111
+empty=1 chosen=-1
+null=3
+back=130
+EOF
+fi
+if at image 0 A -- image "$XU/pic.x7c"; then
+	out_is image "x7ui_image: a picture, and NULL" <<'EOF'
+image=0
+null=2
+EOF
+fi
+if at stopall 0 w10 -- stopall "$XU/pic.x7c"; then
+	out_is stopall "after x7ui_stop() every dialog ends with 130, at once" <<'EOF'
+stopped=1
+key=-1
+msgbox=130
+yesno=130
+menu=130
+list=130
+input=130
+slider=130
+pick=130
+toast=130
+toast_wait=130
+text_view=130
+image=130
+wait=130
+progress_cancelled=0
+EOF
+fi
+if at nulls 0 "B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B" -- nulls; then
+	out_is nulls "a NULL text, array or pointer: no crash, a usable answer" <<'EOF'
+msgbox=0
+yesno=1
+menu_null_item=1
+menu_no_items=3
+menu_no_chosen=1
+list_null_title=1
+list_no_items=3
+list_none=1
+list_negative=3
+text_view=0
+input=1
+input_no_text=3
+slider=1
+slider_no_value=3
+wait=0
+pick_no_root=3
+pick_no_out=3
+pick_relative_root=3
+pick_null_title=1
+toast=3
+progress=drawn
+EOF
+fi
+# the pill from x7-hwmon's file, over an app's own screen
+if at pill 0 w10 -- pill; then
+	out_is pill "the volume pill: pill_tick() says when, x7ui_key() presents it" <<'EOF'
+quiet=0
+quiet_wait=1
+changed=1
+wait_short=1
+pill_over_screen=1
+null_ok=1
+EOF
+fi
 # x7ui_key(-1) and a real SIGTERM (X7FE_BLOCK: the test build waits for a
 # button as the device does, only x7ui_stop() ends it)
 mktree light

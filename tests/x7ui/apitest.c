@@ -248,6 +248,373 @@ static int c_longtitle(void)
 	return 0;
 }
 
+/* ---- the fake world's files, read as the library sees them */
+static const char *rootdir(void)
+{
+	const char *r = getenv("X7FE_ROOT");
+
+	return r ? r : "";
+}
+
+/* the first line of a file of the fake world ("-" when it is not there) */
+static const char *rd(const char *path)
+{
+	static char buf[4][128];
+	static int n;
+	char full[600];
+	char *b = buf[n++ & 3];
+	FILE *f;
+
+	snprintf(full, sizeof(full), "%s%s", rootdir(), path);
+	f = fopen(full, "r");
+	if (!f || !fgets(b, 128, f)) {
+		if (f)
+			fclose(f);
+		return "-";
+	}
+	fclose(f);
+	b[strcspn(b, "\n")] = 0;
+	return b;
+}
+
+/* a pixel of the fake screen's first page */
+static int fbpix(int x, int y)
+{
+	char full[600];
+	unsigned char b[2];
+	FILE *f;
+	int n;
+
+	snprintf(full, sizeof(full), "%s/dev/fb0", rootdir());
+	f = fopen(full, "rb");
+	if (!f)
+		return -1;
+	fseek(f, ((long)y * 640 + x) * 2, SEEK_SET);
+	n = (int)fread(b, 1, 2, f);
+	fclose(f);
+	return n == 2 ? b[0] | b[1] << 8 : -1;
+}
+
+#define SCALE "/sys/bus/platform/devices/1883a000.framebuffer/scale"
+
+/* the hardware scaler is switched off while the app's screen is up and put
+ * back by x7ui_close() */
+static int c_scale(void)
+{
+	printf("before=%s\n", rd(SCALE));
+	if (x7ui_open()) {
+		printf("open failed: %s\n", x7ui_error());
+		return 0;
+	}
+	printf("opened=%s\n", rd(SCALE));
+	x7ui_present();
+	printf("shown=%s\n", rd(SCALE));
+	x7ui_close();
+	printf("closed=%s\n", rd(SCALE));
+	return 0;
+}
+
+/* ... and by x7ui_crash_restore() when the app dies with the screen up
+ * (nothing else runs then) */
+static int c_crash(void)
+{
+	if (x7ui_open())
+		return 1;
+	x7ui_present();
+	printf("shown=%s\n", rd(SCALE));
+	x7ui_crash_restore();
+	printf("restored=%s\n", rd(SCALE));
+	x7ui_crash_restore();
+	printf("again=%s\n", rd(SCALE));
+	x7ui_close();
+	printf("closed=%s\n", rd(SCALE));
+	return 0;
+}
+
+/* a scaler setting that cannot be read, or no pad: nothing is drawn, the
+ * open fails and says why */
+static int c_open(void)
+{
+	int r = x7ui_open();
+
+	printf("open=%d\nerror=%s\n", r, x7ui_error());
+	if (!r)
+		x7ui_close();
+	printf("key_after=%d\n", x7ui_key(0));
+	return 0;
+}
+
+/* open, close, open again, close twice; open twice */
+static int c_reopen(void)
+{
+	int k;
+
+	x7ui_close();			/* never opened: nothing */
+	printf("open1=%d\n", x7ui_open());
+	printf("open1b=%d\n", x7ui_open());
+	x7ui_close();
+	x7ui_close();
+	printf("open2=%d\n", x7ui_open());
+	printf("msgbox=%d\n", x7ui_msgbox("Again", "Second time", NULL));
+	k = fbpix(0, 0);
+	x7ui_close();
+	printf("screen_back=%d\n", fbpix(0, 0) == 0xf800 && k != 0xf800);
+	return 0;
+}
+
+/* the buttons' names, both ways */
+static int c_keys(void)
+{
+	int k, bad = 0;
+
+	for (k = 0; k < X7UI_NKEYS; k++) {
+		const char *n = x7ui_key_name(k);
+
+		if (!n || x7ui_key_of(n) != k)
+			bad++;
+	}
+	printf("names_roundtrip_bad=%d\n", bad);
+	printf("names=%s %s %s %s %s\n", x7ui_key_name(X7UI_UP),
+	       x7ui_key_name(X7UI_A), x7ui_key_name(X7UI_L1),
+	       x7ui_key_name(X7UI_START), x7ui_key_name(X7UI_SELECT));
+	printf("of=%d %d %d %d\n", x7ui_key_of("a"), x7ui_key_of("Start"),
+	       x7ui_key_of("select"), x7ui_key_of("FN"));
+	printf("none=%d %d %d\n", x7ui_key_of(""), x7ui_key_of(NULL),
+	       x7ui_key_of("A "));
+	printf("out_of_range=%s %s\n", x7ui_key_name(-1) ? "name" : "NULL",
+	       x7ui_key_name(X7UI_NKEYS) ? "name" : "NULL");
+	return 0;
+}
+
+/* language, theme, direction and colours, as the environment says */
+static int c_look(void)
+{
+	const char *no = "No such text in any table";
+
+	printf("lang=%s dark=%d rtl=%d\n", x7ui_lang(), x7ui_dark(),
+	       x7ui_rtl());
+	printf("tr_same=%d\n", !strcmp(x7ui_tr(no), no));
+	printf("tr_null=%s\n", x7ui_tr(NULL) ? "text" : "NULL");
+	printf("cancel=%s\n", x7ui_tr("Cancel"));
+	printf("bg=%04x ink=%04x fill=%04x panel=%04x\n",
+	       x7ui_color(X7UI_C_BG), x7ui_color(X7UI_C_INK),
+	       x7ui_color(X7UI_C_FILL), x7ui_color(X7UI_C_PANEL));
+	printf("color_bad=%04x %04x\n", x7ui_color(-1), x7ui_color(99));
+	return 0;
+}
+
+/* drawing at the edges and far outside: clipped, nothing outside the
+ * canvas is touched (ASan watches), the pixels inside are as asked */
+static int c_draw(void)
+{
+	uint16_t *cv = x7ui_canvas();
+	char big[4096];
+	int x, y, n = 0, w;
+	static const char *const l[] = { "A", "B", "X", "Y", "START", "SELECT" };
+	static const char *const nm[] = { "OK", "BACK", "MORE", "LESS", "GO",
+					  "MARK" };
+
+	x7ui_fill(0, 0, 640, 480, 0x0000);
+	x7ui_fill(-5, -5, 10, 10, 0xf800);
+	x7ui_fill(635, 475, 50, 50, 0x07e0);
+	x7ui_fill(100, 100, 0, 10, 0x001f);
+	x7ui_fill(100, 100, -3, 10, 0x001f);
+	x7ui_fill(1000000, 1000000, 5, 5, 0x001f);
+	x7ui_fill(-1000000, 0, 2000000, 1, 0xffff);
+	x7ui_fill(2147483000, 0, 2147483000, 5, 0x001f);	/* x + w overflows */
+	x7ui_round_rect(300, 200, 40, 40, 100, 0xf81f);	/* r above half */
+	x7ui_round_rect(300, 300, 40, 40, -4, 0xf81f);
+	x7ui_round_rect(-10, 300, 30, 30, 8, 0x07ff);
+	x7ui_round_rect(620, 300, 30, 30, 8, 0x07ff);
+	x7ui_round_rect(2147483000, 5, 2147483000, 5, 3, 0x07ff);
+	x7ui_round_rect(5, 5, 20, 20, 2147483000, 0x07ff);
+	printf("fill_corner=%04x %04x %04x\n", cv[0], cv[4 * 640 + 4],
+	       cv[5 * 640 + 5]);
+	printf("fill_far=%04x %04x\n", cv[479 * 640 + 639], cv[475 * 640 + 635]);
+	printf("zero_width=%04x\n", cv[100 * 640 + 100]);
+	printf("round=%04x\n", cv[220 * 640 + 320]);
+	printf("round_edges=%04x %04x\n", cv[315 * 640 + 0], cv[315 * 640 + 639]);
+	/* text */
+	memset(big, 'W', sizeof(big) - 1);
+	big[sizeof(big) - 1] = 0;
+	x7ui_text(-50, 10, 16, 0xffff, "Clipped at the left");
+	x7ui_text(600, 10, 16, 0xffff, "Clipped at the right");
+	x7ui_text(10, -8, 16, 0xffff, "Clipped at the top");
+	x7ui_text(10, 470, 16, 0xffff, "Clipped at the bottom");
+	x7ui_text(10, 100, 13, 0xffff, "an odd size");
+	x7ui_text(10, 100, 0, 0xffff, "size 0");
+	x7ui_text(10, 100, -1, 0xffff, "size -1");
+	x7ui_text(10, 120, 16, 0xffff, "");
+	x7ui_text(10, 140, 16, 0xffff, big);
+	x7ui_text_center(320, 160, 24, 0xffff, "centred \xe2\x82\xac \xc3\xa9");
+	x7ui_text_center(0, 160, 24, 0xffff, "centred at the edge");
+	x7ui_text_center(640, 160, 24, 0xffff, big);
+	x7ui_text(10, 200, 16, 0xffff, "bad utf8: \xff\xc3 and a cut \xe2\x82");
+	x7ui_text(INT_MAX, INT_MAX, 16, 0xffff, "far");
+	x7ui_text(INT_MIN, INT_MIN, 16, 0xffff, "far");
+	x7ui_text_center(INT_MAX, 10, 16, 0xffff, "far");
+	x7ui_text_center(INT_MIN, 10, 16, 0xffff, "far");
+	for (y = 150; y < 190; y++)
+		for (x = 0; x < 640; x++)
+			n += cv[y * 640 + x] != 0;
+	printf("text_drawn=%d\n", n > 100);
+	printf("width_empty=%d\n", x7ui_text_width(16, ""));
+	w = x7ui_text_width(16, "iiii");
+	printf("width_grows=%d\n", x7ui_text_width(16, "iiiiiiii") > w && w > 0);
+	printf("width_size=%d\n", x7ui_text_width(24, "Hello") >
+	       x7ui_text_width(12, "Hello"));
+	printf("width_big=%d\n", x7ui_text_width(16, big) > 640);
+	x7ui_hints(l, nm, 6);
+	x7ui_hints(l, nm, 0);
+	x7ui_hints(l, nm, 1);
+	x7ui_hints(NULL, NULL, 3);
+	x7ui_present();
+	printf("screen=%04x %04x\n", fbpix(0, 0), fbpix(639, 479));
+	printf("canvas_kept=%d\n", x7ui_canvas() == cv);
+	return 0;
+}
+
+/* x7ui_list: one choice, many, none; B */
+static int c_list(void)
+{
+	struct x7ui_item it[3] = {
+		{ "One", "the first", "1", 0 }, { "Two", NULL, NULL, 0 },
+		{ "Three", NULL, "3", 1 },
+	};
+	int ch = -1, r;
+
+	r = x7ui_list("Single", it, 3, 0, &ch);
+	printf("single=%d chosen=%d\n", r, ch);
+	ch = -1;
+	r = x7ui_list("Multi", it, 3, 1, &ch);
+	printf("multi=%d on=%d%d%d\n", r, it[0].on, it[1].on, it[2].on);
+	ch = -1;
+	r = x7ui_list("None", it, 0, 0, &ch);
+	printf("empty=%d chosen=%d\n", r, ch);
+	r = x7ui_list("Null", NULL, 3, 0, &ch);
+	printf("null=%d\n", r);
+	r = x7ui_list("Back", it, 3, 0, &ch);
+	printf("back=%d\n", r);
+	return 0;
+}
+
+/* x7ui_image PATH */
+static int c_image(void)
+{
+	printf("image=%d\n", x7ui_image("Pic", arg(0)));
+	printf("null=%d\n", x7ui_image("Pic", NULL));
+	return 0;
+}
+
+/* after x7ui_stop() every dialog ends with STOPPED, at once */
+static int c_stopall(void)
+{
+	char t[8] = "";
+	int v = 5, ch = 0, got = 0;
+	struct x7ui_item it[1] = { { "One", NULL, NULL, 0 } };
+	char out[64];
+	const char *const m[] = { "a", "b" };
+
+	x7ui_stop();
+	printf("stopped=%d\n", x7ui_stopped());
+	printf("key=%d\n", x7ui_key(-1));
+	printf("msgbox=%d\n", x7ui_msgbox("t", "x", NULL));
+	printf("yesno=%d\n", x7ui_yesno("t", "x", NULL, NULL, 0));
+	printf("menu=%d\n", x7ui_menu("t", m, 2, &ch));
+	printf("list=%d\n", x7ui_list("t", it, 1, 0, &ch));
+	printf("input=%d\n", x7ui_input("t", NULL, t, sizeof(t), 0, 0, 0));
+	printf("slider=%d\n", x7ui_slider("t", "l", 0, 10, 1, &v));
+	printf("pick=%d\n", x7ui_pick("t", "/share/roms", NULL, NULL, 0, out,
+				      sizeof(out)));
+	printf("toast=%d\n", x7ui_toast("x", 100, 0));
+	printf("toast_wait=%d\n", x7ui_toast("x", 100, 1));
+	printf("text_view=%d\n", x7ui_text_view("t", "x"));
+	printf("image=%d\n", x7ui_image("t", arg(0)));
+	printf("wait=%d\n", x7ui_wait("x", -1, 0, &got));
+	printf("progress_cancelled=%d\n", x7ui_progress_cancelled());
+	return 0;
+}
+
+/* the volume pill, from the file x7-hwmon writes: x7ui_pill_tick() says
+ * when it changes, x7ui_key() presents it over the app's screen */
+static int c_pill(void)
+{
+	char path[600];
+	FILE *f;
+	int w = 1000, changed = 0, i;
+	uint16_t *cv = x7ui_canvas();
+
+	for (i = 0; i < 640 * 480; i++)
+		cv[i] = 0x07e0;
+	x7ui_present();
+	printf("quiet=%d\n", x7ui_pill_tick(&w));
+	printf("quiet_wait=%d\n", w <= 100);
+	snprintf(path, sizeof(path), "%s/run/x7-overlay.state", rootdir());
+	f = fopen(path, "w");
+	if (!f)
+		return 1;
+	fprintf(f, "seq=7\nkind=volume\npercent=40\n");
+	fclose(f);
+	for (i = 0; i < 40 && !changed; i++) {
+		w = INT_MAX;
+		changed = x7ui_pill_tick(&w);
+		if (!changed)
+			x7ui_key(16);
+	}
+	printf("changed=%d\n", changed);
+	printf("wait_short=%d\n", w <= 100);
+	/* x7ui_key presents it by itself */
+	x7ui_key(300);
+	printf("pill_over_screen=%d\n", fbpix(602, 160) != 0x07e0 &&
+	       fbpix(100, 100) == 0x07e0);
+	printf("null_ok=%d\n", x7ui_pill_tick(NULL) >= 0);
+	return 0;
+}
+
+
+/* a NULL where a text or an array may be: no crash, the answer a caller
+ * can use. B ends each dialog. */
+static int c_nulls(void)
+{
+	const char *const mi[] = { NULL, "b" };
+	struct x7ui_item it[2] = { { NULL, NULL, NULL, 0 },
+				   { "two", NULL, NULL, 0 } };
+	char t[8] = "", out[64] = "";
+	int ch = 0, v = 3;
+
+	printf("msgbox=%d\n", x7ui_msgbox(NULL, NULL, NULL));
+	printf("yesno=%d\n", x7ui_yesno(NULL, NULL, NULL, NULL, 0));
+	printf("menu_null_item=%d\n", x7ui_menu(NULL, mi, 2, &ch));
+	printf("menu_no_items=%d\n", x7ui_menu("t", NULL, 2, &ch));
+	printf("menu_no_chosen=%d\n", x7ui_menu("t", mi + 1, 1, NULL));
+	printf("list_null_title=%d\n", x7ui_list(NULL, it, 2, 0, NULL));
+	printf("list_no_items=%d\n", x7ui_list("t", NULL, 2, 0, &ch));
+	printf("list_none=%d\n", x7ui_list("t", NULL, 0, 0, &ch));
+	printf("list_negative=%d\n", x7ui_list("t", it, -1, 0, &ch));
+	printf("text_view=%d\n", x7ui_text_view(NULL, NULL));
+	printf("input=%d\n", x7ui_input(NULL, NULL, t, sizeof(t), 0, 0, 0));
+	printf("input_no_text=%d\n", x7ui_input("t", NULL, NULL, 8, 0, 0, 0));
+	printf("slider=%d\n", x7ui_slider(NULL, NULL, 0, 10, 1, &v));
+	printf("slider_no_value=%d\n", x7ui_slider("t", "l", 0, 10, 1, NULL));
+	printf("wait=%d\n", x7ui_wait(NULL, -1, 0, NULL));
+	printf("pick_no_root=%d\n", x7ui_pick("t", NULL, NULL, NULL, 0, out,
+					      sizeof(out)));
+	printf("pick_no_out=%d\n", x7ui_pick("t", "/share/roms", NULL, NULL, 0,
+					     NULL, 0));
+	printf("pick_relative_root=%d\n", x7ui_pick("t", "share", NULL, NULL,
+						    0, out, sizeof(out)));
+	printf("pick_null_title=%d\n", x7ui_pick(NULL, "/share/roms", NULL,
+						 NULL, 0, out, sizeof(out)));
+	printf("toast=%d\n", x7ui_toast(NULL, 100, 0));
+	x7ui_progress(NULL, NULL, 5, 10);
+	x7ui_progress("t", "x", 5, 0);
+	x7ui_progress("t", "x", 50, 10);
+	x7ui_progress("t", "x", -7, 10);
+	x7ui_progress("t", "x", 5, -3);
+	printf("progress=drawn\n");
+	return 0;
+}
+
 struct acase {	const char *name;
 	int (*fn)(void);
 	int needs_open;
@@ -266,6 +633,18 @@ static const struct acase cases[] = {
 	{ "waitlong", c_waitlong, 1 },
 	{ "progstop", c_progstop, 1 },
 	{ "longtitle", c_longtitle, 1 },
+	{ "scale", c_scale, 0 },
+	{ "crash", c_crash, 0 },
+	{ "open", c_open, 0 },
+	{ "reopen", c_reopen, 0 },
+	{ "keys", c_keys, 0 },
+	{ "look", c_look, 1 },
+	{ "draw", c_draw, 1 },
+	{ "list", c_list, 1 },
+	{ "image", c_image, 1 },
+	{ "stopall", c_stopall, 1 },
+	{ "pill", c_pill, 1 },
+	{ "nulls", c_nulls, 1 },
 };
 
 int main(int argc, char **argv)
