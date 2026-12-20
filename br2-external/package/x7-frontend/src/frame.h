@@ -14,6 +14,8 @@ extern int force_next_full;
 extern int full_dirty;		/* test builds: every frame full */
 extern int crt_begun;		/* gfx_crt_begin() ran */
 extern int ram_pending;		/* say that memory is being prepared */
+extern int rom_cache_pending;	/* say that the first start of a big Neo
+				   Geo game takes about this many seconds */
 extern int black_done;		/* the black frame is up: launch now */
 #ifdef X7_HEADLESS
 extern int frame_redraws;	/* frames that redrew any row, counted for the

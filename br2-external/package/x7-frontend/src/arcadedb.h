@@ -28,6 +28,9 @@ struct arcade_info {
 	uint8_t players;	/* 0 unknown */
 	uint8_t is_bios;	/* a BIOS: not a game */
 	uint8_t is_clone;	/* another version of its parent */
+	uint8_t rom_cache;	/* the core keeps its graphics and sound in a
+				   cache file: the first start builds it */
+	uint8_t rom_cache_secs;	/* that first start's estimate, seconds */
 };
 
 /* The set <set> ("sf2", no ".zip", any case) of the core <core> (a

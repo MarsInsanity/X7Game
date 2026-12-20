@@ -88,6 +88,8 @@ int full_dirty;		/* X7FE_FULLDIRTY (test builds): every frame
 				   logic and prove nothing is clipped */
 int crt_begun;		/* gfx_crt_begin() ran for this effect */
 int ram_pending;		/* /run/x7-ram.state said "pending" */
+int rom_cache_pending;		/* a Neo Geo game builds its ROM cache: about
+				   this many seconds */
 int black_done;		/* the black frame is up: launch now */
 #ifdef X7_HEADLESS
 int frame_redraws, frame_fulls;
@@ -538,9 +540,23 @@ static int other_frame(float t)
 			gfx_set_clip(0, 0, 640, 480);
 			gfx_fill(0, 0, 640, 480, COLOR_BLACK);
 			if (ram_pending)
-				gfx_text_center(320, 231, 16, C_OVL_TEXT2,
+				gfx_text_center(320, rom_cache_pending ? 215 : 231,
+					16, C_OVL_TEXT2,
 					T("Preparing memory, the game starts "
 					  "in a few seconds..."));
+			/* the Neo Geo core builds the ROM cache file of a
+			 * big game on this frame (launch.c rom_cache_game()) */
+			if (rom_cache_pending) {
+				char line[256];
+
+				snprintf(line, sizeof(line),
+					 i18n_ntr("Getting the game ready. Its "
+						  "first start takes about %d "
+						  "seconds.", rom_cache_pending),
+					 rom_cache_pending);
+				gfx_text_center(320, ram_pending ? 247 : 231, 16,
+						C_OVL_TEXT2, line);
+			}
 			fb_present(gfx_hi[0], 0, 480);
 			fb_present(gfx_hi[0], 0, 480);
 			prev_hy0 = 0;

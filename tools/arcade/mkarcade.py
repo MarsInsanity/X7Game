@@ -329,11 +329,14 @@ def read_core(path):
             die("%s: %d driver lists" % (path, len(lists)))
         wanted = driver_list(text_of(lists[0]))
         defs = {}
+        neo_text, cache_min = "", None
         for m in members:
             if not m.isfile() or "/src/burn/drv/" not in m.name or \
                     not re.search(r"\.(c|cpp)$", m.name):
                 continue
             text = strip_comments(text_of(m))
+            if m.name.endswith("/src/burn/drv/neogeo/d_neogeo.cpp"):
+                neo_text = text
             for d in re.finditer(
                     r"struct\s+BurnDriver[DX]?\s+(BurnDrv\w+)\s*=\s*\{",
                     text):
@@ -341,6 +344,12 @@ def read_core(path):
                 if end < 0:
                     continue
                 defs.setdefault(d.group(1), text[d.end():end])
+        for m in members:
+            if m.isfile() and m.name.endswith(
+                    "/src/burn/drv/neogeo/neo_romcache.cpp"):
+                cache_min = neo_cache_min(text_of(m))
+    descs = neo_rom_descs(neo_text) if cache_min else {}
+    picks = neo_picks(neo_text) if cache_min else {}
     out, seen = [], set()
     for var in wanted:
         if var in seen or var not in defs:
@@ -352,6 +361,15 @@ def read_core(path):
         if len(f) < 17:
             die("%s: %s has %d fields" % (path, var, len(f)))
         flags, genre = flag_words(f[13]), flag_words(f[16])
+        rom_cache = 0           # the first start's estimate, s
+        if cache_min:
+            desc = picks.get(re.sub(r"RomInfo$", "", f[19].strip()))
+            if desc in descs:
+                z = neo_cache_sizes(c_string(f[0]) or "",
+                                    flag_words(f[15]), descs[desc])
+                if z and z["alloc"] + z["a"] + z["b"] >= cache_min:
+                    rom_cache = neo_first_start_secs(z, flags,
+                                                     flag_words(f[15]))
         try:
             players = int(f[14], 0)
         except ValueError:
@@ -368,8 +386,161 @@ def read_core(path):
             "clone": "BDF_CLONE" in flags,
             "genre": next((g for flag, g in GENRES if flag in genre), ""),
             "players": max(0, min(players, 255)),
+            "rom_cache": rom_cache,
         })
     return out
+
+
+# ------------------------------------------- the Neo Geo core's ROM cache
+
+# X7 Game's Neo Geo core (X7-Game/fbalpha2012_neogeo) keeps the graphics
+# and sound of a big game in a cache file (neo_romcache.cpp): with its
+# default setting, when sprites + ADPCM-A + ADPCM-B come to at least
+# NEO_CACHE_AUTO_MIN. Its first start builds the file, which the frontend
+# says on the launch frame. The sizes are worked out here as LoadRoms()
+# in neo_run.cpp does from the driver's ROM list; at e5a3800 they match
+# what the core itself computes for every set it loads (314 of them).
+
+def neo_rom_descs(text):
+    """name -> [(file, length, type)] of every BurnRomInfo ...RomDesc[]"""
+    out = {}
+    ent = re.compile(r'\{\s*"((?:[^"\\]|\\.)*)"\s*,\s*(0x[0-9a-fA-F]+|\d+)'
+                     r'\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*,([^}]*)\}')
+    for m in re.finditer(r"struct\s+BurnRomInfo\s+(\w+)RomDesc\s*\[\s*\]"
+                         r"\s*=\s*\{(.*?)\n\s*\}\s*;", text, re.S):
+        rows = []
+        for e in ent.finditer(m.group(2)):
+            # the type's low bits are the number in the flags field (the
+            # BRF_ flags are bits 20 and up)
+            nums = re.findall(r"\b(0x[0-9a-fA-F]+|\d+)\b", e.group(4))
+            rows.append((e.group(1), int(e.group(2), 0),
+                         sum(int(t, 0) for t in nums)))
+        out[m.group(1)] = rows
+    return out
+
+
+def neo_picks(text):
+    """a RomInfo function's name -> the RomDesc of the game's own ROMs"""
+    out = {}
+    for m in re.finditer(r"STDROMPICKEXT\s*\(\s*(\w+)\s*,\s*(\w+)\s*,",
+                         text):
+        out[m.group(1)] = m.group(2)
+    for m in re.finditer(r"STD_ROM_PICK\s*\(\s*(\w+)\s*\)", text):
+        out.setdefault(m.group(1), m.group(1))
+    return out
+
+
+# the sets LoadRoms() gives another ADPCM-A size by name: added, or set
+NEO_ADPCMA_ADD = {"kof2k4se": 0x800000, "kf2k4pls": 0x800000,
+                  "svcboot": 0x400000, "svcplus": 0x400000,
+                  "svcplusa": 0x400000, "svcsplus": 0x400000}
+NEO_ADPCMA_SET = {"pbobblenb": 0x380000, "alpham2p": 0x200000,
+                  "burningfp": 0x180000, "kotm2p": 0x300000,
+                  "sbp": 0x800000, "lasthope": 0x600000}
+
+
+def neo_cache_sizes(name, hardware, rows):
+    """a set's sizes as LoadRoms() works them out: the sprites as read
+    ("sprite") and as allocated ("alloc", a power of two of tiles),
+    ADPCM-A ("a"), ADPCM-B ("b"), the text ROM ("text"); None for a set
+    without sprite ROMs (a BIOS)"""
+    def rom(i):
+        # STDROMPICKEXT: past the list an empty entry, from 0x80 the BIOS
+        return rows[i] if i < len(rows) else ("", 0, 0)
+
+    def find(t):
+        off = 0
+        while off < 0x80 and (rom(off)[2] & 7) != t:
+            off += 1
+        if off >= 0x7F:
+            return -1, 0
+        n = 0
+        while (rom(off + n)[2] & 7) == t and off + n < 0x80:
+            n += 1
+        return off, n
+
+    so, sn = find(3)
+    ao, an = find(5)
+    bn = find(6)[1]
+    if sn == 0:
+        return None
+    spr = 0
+    if "HARDWARE_SNK_SWAPC" in hardware:
+        if sn == 2:                     # viewpoint, aof, ssideki
+            spr = 0x600000
+        if sn == 4 and rom(so + 2)[1] == 0x80000:   # kotm2
+            spr = 0x600000
+    if spr == 0:
+        for i in range(0, sn - 2, 2):   # the gaps of kizuna
+            spr = max(spr, rom(so + i)[1])
+        spr *= sn - 2
+        if name == "kof97oro":
+            spr = 0x2400000
+        spr += rom(so + sn - 2)[1] * 2
+    mask = 1
+    while mask < spr:
+        mask <<= 1
+    mask = (mask >> 7) - 1
+    alloc = (mask + 1) << 7 if spr < (mask << 7) else spr
+    ti = find(2)[0]
+    text = rom(ti)[1] if ti > 0 else 0x80000
+    a = b = 0
+    if ao >= 0 and name not in NEO_ADPCMA_SET:
+        a = rom(ao)[1]
+        if an > 1:
+            last = rom(ao + an - 1)
+            k = 0
+            while k < len(last[0]) and last[0][k] not in "-_":
+                k += 1
+            k += 2 if bn == 0 else 3    # the bank digit after the type
+            if k >= len(last[0]):
+                die("%s: no bank digit in %s" % (name, last[0]))
+            a = a * (ord(last[0][k]) - ord("1")) + last[1]
+        if bn:
+            b = rom(ao + an)[1] * (bn - 1) + rom(ao + an + bn - 1)[1]
+    a = NEO_ADPCMA_SET.get(name, a + NEO_ADPCMA_ADD.get(name, 0))
+    return {"sprite": spr, "alloc": alloc, "a": a, "b": b, "text": text}
+
+
+def neo_cache_bytes(name, hardware, rows):
+    """what the core compares with NEO_CACHE_AUTO_MIN: the sprites as
+    allocated + ADPCM-A + ADPCM-B; None for a BIOS"""
+    z = neo_cache_sizes(name, hardware, rows)
+    return None if z is None else z["alloc"] + z["a"] + z["b"]
+
+
+# The first start of a cached set, from pressing A to the game, in X7
+# Game's RetroArch on the R36SX with a card that writes 7 MB/s and reads
+# 9 MB/s, per MB of the cache file (the sprites as allocated and the
+# samples). The fast build (CanStream() in neo_romcache.cpp) decodes each
+# ROM once in memory and writes it once: Metal Slug X (76 MB) 18 s, KOF '98
+# (82 MB) 22 s, the CMC-encrypted KOF 2000 (82 MB) 40 s with its
+# decryption. Bootlegs, hacks, the SWAPC/SWAPV boards and the 96 MB PCB
+# set go through the file's mapping instead: KOF '98 that way 61 s, KOF
+# 2000 92 s. A faster card takes less.
+NEO_SECS_PER_MB = {(False, False): 0.27, (True, False): 0.49,
+                   (False, True): 0.74, (True, True): 1.12}
+
+
+def neo_first_start_secs(z, flags, hardware):
+    """the estimate shown on the launch frame, in seconds, to the nearest 5
+    (the row keeps it in 5 bits, in steps of 5 s)"""
+    cmc = bool(hardware & {"HARDWARE_SNK_CMC42", "HARDWARE_SNK_CMC50"})
+    slow = bool(flags & {"BDF_BOOTLEG", "BDF_HACK"}) or \
+        bool(hardware & {"HARDWARE_SNK_SWAPC", "HARDWARE_SNK_SWAPV"}) or \
+        z["alloc"] > 0x4000000 or z["text"] > 0x80000
+    mb = (z["alloc"] + z["a"] + z["b"]) / float(1 << 20)
+    secs = mb * NEO_SECS_PER_MB[(cmc, slow)]
+    return min(155, max(5, 5 * int((secs + 2.5) // 5)))
+
+
+def neo_cache_min(text):
+    """NEO_CACHE_AUTO_MIN of neo_romcache.cpp; None without it"""
+    m = re.search(r"#\s*define\s+NEO_CACHE_AUTO_MIN\s+\(?\s*(\d+)\s*"
+                  r"(?:<<\s*(\d+))?\s*\)?", text)
+    if not m:
+        return None
+    return int(m.group(1)) << int(m.group(2) or 0)
 
 
 # ----------------------------------------------------------------- names
@@ -504,7 +675,9 @@ def build(paths):
         table.append((off(d["set"]), off(base), off(qual),
                       off(d["parent"]), off(d["maker"]), year_of(d["date"]),
                       ci, GENRE_NAMES.index(d["genre"]), d["players"],
-                      (1 if d["bios"] else 0) | (2 if d["clone"] else 0)))
+                      (1 if d["bios"] else 0) | (2 if d["clone"] else 0) |
+                      (4 | d["rom_cache"] // 5 << 3 if d["rom_cache"]
+                       else 0)))
     size = sum(len(p.encode("utf-8")) + 1 for p in pool)
     off_t = "uint16_t" if size < 65536 else "uint32_t"
     return rows, pool, table, size, off_t
@@ -529,6 +702,10 @@ def render(paths):
     o.append("#define ARCADE_DB_POOL %d" % size)
     o.append("#define ARCADE_BIOS 1")
     o.append("#define ARCADE_CLONE 2")
+    o.append("#define ARCADE_ROM_CACHE 4")
+    o.append("/* a set with a ROM cache: its first start's estimate, "
+             "seconds */")
+    o.append("#define ARCADE_CACHE_SECS(flags) (((flags) >> 3) * 5)")
     o.append("typedef %s arcade_off_t;" % off_t)
     o.append("")
     o.append("struct arcade_db_row {")
@@ -538,7 +715,8 @@ def render(paths):
     o.append("\tuint8_t core;\t\t/* arcade_db_cores[] */")
     o.append("\tuint8_t genre;\t\t/* arcade_db_genres[] */")
     o.append("\tuint8_t players;\t/* 0 unknown */")
-    o.append("\tuint8_t flags;\t\t/* ARCADE_BIOS, ARCADE_CLONE */")
+    o.append("\tuint8_t flags;\t\t/* ARCADE_BIOS, ARCADE_CLONE, "
+             "ARCADE_ROM_CACHE */")
     o.append("};")
     o.append("")
     o.append("static const char *const arcade_db_cores[] = {")
@@ -569,8 +747,9 @@ def render(paths):
     # (each string brings its own "\0"; the array has one byte more for the
     # compiler's NUL after the literal: declared without it, GCC 15 warns
     # -Wunterminated-string-initialization, an error under -Werror)
-    stats = "%d sets, a string pool of %d bytes (%s offsets)" % (
-        len(table), size, off_t)
+    stats = "%d sets (%d with a ROM cache), a string pool of %d bytes " \
+        "(%s offsets)" % (len(table), sum(1 for t in table if t[9] & 4),
+                          size, off_t)
     return "\n".join(o) + "\n", rows, stats
 
 
@@ -595,8 +774,10 @@ def main():
     sys.stderr.write("mkarcade.py: %s\n" % stats)
     if a.list:
         for ci, d, base, qual in rows:
-            print("%s\t%s\t%s" % (CORES[ci], d["set"],
-                                  base + (" (%s)" % qual if qual else "")))
+            print("%s\t%s\t%s%s" % (CORES[ci], d["set"],
+                                    base + (" (%s)" % qual if qual else ""),
+                                    "\trom cache, %d s" % d["rom_cache"]
+                                    if d["rom_cache"] else ""))
     if a.output:
         tmp = a.output + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:

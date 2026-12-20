@@ -133,6 +133,75 @@ static void test_known(void)
 	CHECK(!strcmp(a.name, "Super Street Fighter II Turbo"));
 }
 
+/* the Neo Geo sets the core keeps in a ROM cache file: sprites + ADPCM-A
+ * + ADPCM-B of NEO_CACHE_AUTO_MIN (60 MB) and up, as the core itself works
+ * them out (mkarcade.py, neo_cache_bytes()); the launch frame says that
+ * their first start takes up to a minute */
+static void test_rom_cache(void)
+{
+	static const char *const big[] = {
+		"kof98",	/* 80 MB */
+		"mslugx",	/* 74 MB: the smallest of them */
+		"kof97", "garou", "mslug5", "svc", "kof2003",
+		"kf2k3pcb",	/* the PCB's own BIOS list: 144 MB */
+		"lastbladsp",	/* a hack of 80 MB */
+	};
+	static const char *const small[] = {
+		"mslug",	/* 24 MB */
+		"kof96",	/* 42 MB */
+		"aof",		/* the SWAPC rule: 16 MB */
+		"kotm2",
+		"pbobblenb",	/* its ADPCM-A size is the core's own */
+		"neogeo",	/* the BIOS */
+	};
+	/* the first start's estimate (mkarcade.py neo_first_start_secs()):
+	 * the fast build, plain and CMC-encrypted, and the slower one of
+	 * bootlegs and hacks, plain and encrypted */
+	static const struct { const char *set; int secs; } est[] = {
+		{ "kof98", 20 }, { "mslugx", 20 }, { "kof2000", 40 },
+		{ "garou", 40 }, { "kog", 55 }, { "kf2k3bl", 90 },
+		{ "kf2k3pcb", 155 },	/* the most the row holds */
+	};
+	struct arcade_info a;
+	int i, n, cache = 0;
+
+	for (i = 0; i < (int)(sizeof(big) / sizeof(big[0])); i++) {
+		CHECK(arcadedb_find("fbalpha2012_neogeo", big[i], &a) == 0);
+		if (!a.rom_cache) {
+			printf("FAIL: %s has no ROM cache\n", big[i]);
+			fails++;
+		}
+	}
+	for (i = 0; i < (int)(sizeof(est) / sizeof(est[0])); i++) {
+		CHECK(arcadedb_find("fbalpha2012_neogeo", est[i].set, &a) == 0);
+		if (a.rom_cache_secs != est[i].secs) {
+			printf("FAIL: %s's first start: %d s, not %d s\n",
+			       est[i].set, a.rom_cache_secs, est[i].secs);
+			fails++;
+		}
+	}
+	for (i = 0; i < (int)(sizeof(small) / sizeof(small[0])); i++) {
+		CHECK(arcadedb_find("fbalpha2012_neogeo", small[i], &a) == 0);
+		if (a.rom_cache) {
+			printf("FAIL: %s has a ROM cache\n", small[i]);
+			fails++;
+		}
+	}
+	/* only the Neo Geo core has one */
+	n = arcadedb_count();
+	for (i = 0; i < n; i++) {
+		CHECK(arcadedb_get(i, &a) == 0);
+		if (a.rom_cache) {
+			cache++;
+			CHECK(!strcmp(a.core, "fbalpha2012_neogeo"));
+			CHECK(a.rom_cache_secs >= 5 && a.rom_cache_secs <= 155);
+		} else {
+			CHECK(!a.rom_cache_secs);
+		}
+	}
+	CHECK(cache == 97);	/* the core's e5a3800 */
+}
+
 static void test_miss(void)
 {
 	struct arcade_info a;
@@ -419,6 +488,7 @@ static void test_mame(void)
 int main(int argc, char **argv)
 {
 	test_known();
+	test_rom_cache();
 	test_miss();
 	test_table();
 	test_apply();
