@@ -1297,7 +1297,7 @@ static void view_file(const char *name)
 {
 	struct panel *p = &P[act];
 	char path[PATH_MAX], real[PATH_MAX];
-	struct stat sb;
+	struct stat sb, pre;
 	char *buf;
 	ssize_t got;
 	int fd;
@@ -1310,13 +1310,27 @@ static void view_file(const char *name)
 	/* a link in /share to a file outside it: the PIN's business */
 	if (fo_within(root_dir, real, NULL, 0) != 1 && !unlock())
 		return;
+	/* look before opening: opening a device node or a pipe can do
+	 * something (a tape rewinds, a pipe's other end is told). Only a
+	 * regular file is ever opened */
+	if (lstat(real, &pre)) {
+		say_error(name, errno);
+		return;
+	}
+	if (!S_ISREG(pre.st_mode)) {
+		say(T("File Manager"), T("This is not a text file"), NULL);
+		return;
+	}
 	fd = open(real, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK |
 		  O_NOCTTY);
 	if (fd < 0) {
 		say_error(name, errno);
 		return;
 	}
-	if (fstat(fd, &sb) || !S_ISREG(sb.st_mode)) {
+	/* and the same file that was looked at (a name swapped for a link or
+	 * a device in between is refused) */
+	if (fstat(fd, &sb) || !S_ISREG(sb.st_mode) ||
+	    sb.st_dev != pre.st_dev || sb.st_ino != pre.st_ino) {
 		close(fd);
 		say(T("File Manager"), T("This is not a text file"),
 			    NULL);
