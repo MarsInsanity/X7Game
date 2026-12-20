@@ -244,7 +244,7 @@ for example `yesno "Q" "T" --default no`.
 * The answer goes to stdout, followed by a newline. Messages for you go to stderr.
 * The screen is put back as it was before the answer is printed.
 * `x7ui --help` lists it all.
-* An option x7ui does not know is named on stderr and left out.
+* An option x7ui does not know is named on stderr and left out, with the value after it if there is one that is not itself an option ("--"...): `--bogus --title T` keeps its title.
 
 | Command | Options | Prints |
 |---|---|---|
@@ -313,8 +313,8 @@ The options:
 
 * a number from 0 to `--max` (default 100) sets the bar;
 * `-1` shows a moving bar with no measure;
-* a line starting with `#` replaces the text line;
-* the end of the input ends the dialog with 0.
+* a line starting with `#` replaces the text line (a line is read up to 511 bytes, the\n  rest is left out, never in the middle of a character; the page shows the first 3 lines\n  the text wraps to);
+* the end of the input ends the dialog with 0. A last line that no newline ended counts and\n  is drawn.
 
 B ends it with 1, and whatever writes into the pipe then stops. **Always pipe into
 `progress` and `list`.** An app's own stdin never ends, so a `progress` reading it
@@ -740,8 +740,8 @@ exit codes above: `X7UI_OK`, `X7UI_CANCEL`, `X7UI_DENIED`, `X7UI_ERROR`, `X7UI_S
 * **Dialogs:** `x7ui_msgbox`, `x7ui_yesno`, `x7ui_menu`, `x7ui_list`, `x7ui_input`
   (flags `X7UI_SECRET`, `X7UI_DIGITS`), `x7ui_slider`, `x7ui_pick` with `x7ui_area`,
   `x7ui_toast`, `x7ui_text_view`, `x7ui_image`, `x7ui_wait`. `x7ui_progress` draws
-  one frame; call `x7ui_progress_cancelled()` between frames to see whether B was
-  pressed.
+  one frame (its text in at most 3 lines); call `x7ui_progress_cancelled()` between
+  frames to see whether B was pressed (a stop is not B: ask `x7ui_stopped()` too).
 * **Buttons:** `x7ui_key(timeout_ms)` returns `X7UI_UP` ... `X7UI_SELECT` or -1\n  (after the timeout, or within 100 ms of `x7ui_stop()`: a waiting app still gets to\n  save and leave when Exit App sends SIGTERM). While it waits it keeps the volume pill\n  up to date, presenting the canvas again with the pill over it when the pill changes.\n  An app with a wait loop of its own calls `x7ui_pill_tick()` for the same.\n  `x7ui_key_name()` and `x7ui_key_of()` convert to and from names.
 * **Drawing your own screen:**
   * `x7ui_canvas()` is the 640x480 RGB565 picture, row by row.
