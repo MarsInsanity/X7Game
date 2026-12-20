@@ -834,3 +834,70 @@ Provided by X7 Game	يوفره X7 Game
 USA	أمريكا
 Europe	أوروبا
 Japan	اليابان
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	‏%s موجود بالفعل كمجلد
+%s is there already	‏%s موجود بالفعل
+A computer is using the card. Eject it there first.	الكمبيوتر يستخدم البطاقة. أخرجها من هناك أولاً.
+A folder and a file cannot replace each other	لا يمكن استبدال مجلد بملف أو العكس
+A folder cannot go into itself	لا يمكن وضع المجلد داخل نفسه
+A folder goes with everything in it.	يُحذف المجلد مع كل ما فيه.
+ACTIONS	إجراءات
+Actions	إجراءات
+Already there	موجود بالفعل
+Another drive: left alone	قرص آخر: تُرك كما هو
+Both are the same file	هما الملف نفسه
+Both panels show the same folder.	اللوحتان تعرضان المجلد نفسه.
+Cancelled	أُلغي
+Copy to the other panel	نسخ إلى اللوحة الأخرى
+Move to the other panel	نقل إلى اللوحة الأخرى
+Copying	جارٍ النسخ
+Delete the marked items (%d)?	حذف العناصر المحددة (%d)؟
+Deleting	جارٍ الحذف
+Details	التفاصيل
+Disk info	معلومات القرص
+Done, but not everything	تم، لكن ليس كل شيء
+Done: other drives were left alone	تم: لم تُمسّ الأقراص الأخرى
+Error	خطأ
+File Manager	مدير الملفات
+Files	الملفات
+Folders	المجلدات
+MARK	تحديد
+Mark all	تحديد الكل
+Mark none	إلغاء تحديد الكل
+Marked: %d	المحدد: %d
+MENU	القائمة
+Menu	القائمة
+Merge	دمج
+Modified	آخر تعديل
+Moving	جارٍ النقل
+New folder	مجلد جديد
+Not a file, folder or link	ليس ملفًا أو مجلدًا أو رابطًا
+Not found	غير موجود
+Not permitted	غير مسموح
+Nothing to do	لا شيء للقيام به
+On disk	على القرص
+Only the first %d are shown	تُعرض أول %d فقط
+Open the system's folders instead? This needs the PIN.	فتح مجلدات النظام بدلاً من ذلك؟ يلزم إدخال PIN.
+Other drives were not counted.	لم تُحسب الأقراص الأخرى.
+Overwrite	استبدال
+Overwrite all	استبدال الكل
+Owner	المالك
+Quit	خروج
+Read or write error	خطأ في القراءة أو الكتابة
+Read-only	للقراءة فقط
+Set a PIN in Settings to open X7 Game's own files.	عيّن PIN في الإعدادات لفتح ملفات X7 Game الخاصة.
+Skip	تخطي
+Skip all	تخطي الكل
+System files	ملفات النظام
+The file is empty	الملف فارغ
+The folders are nested too deep	المجلدات متداخلة بعمق شديد
+The game card is not mounted.	بطاقة الألعاب غير مركّبة.
+The name is too long	الاسم طويل جدًا
+There is no space left	لا توجد مساحة متبقية
+This file is too big to view	هذا الملف كبير جدًا للعرض
+This is not a text file	هذا ليس ملفًا نصيًا
+This name cannot be used	لا يمكن استخدام هذا الاسم
+Total	الإجمالي
+Used	المستخدم
+View	عرض
+Wrong PIN	‏PIN غير صحيح

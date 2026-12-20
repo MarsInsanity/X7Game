@@ -829,3 +829,70 @@ Provided by X7 Game	Disediakan oleh X7 Game
 USA	AS
 Europe	Eropa
 Japan	Jepang
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s sudah ada sebagai folder
+%s is there already	%s sudah ada
+A computer is using the card. Eject it there first.	Komputer sedang memakai kartu. Keluarkan dulu dari komputer.
+A folder and a file cannot replace each other	Folder dan file tidak bisa saling menggantikan
+A folder cannot go into itself	Folder tidak bisa dimasukkan ke dalam dirinya sendiri
+A folder goes with everything in it.	Folder dihapus beserta seluruh isinya.
+ACTIONS	AKSI
+Actions	Aksi
+Already there	Sudah ada
+Another drive: left alone	Drive lain: tidak disentuh
+Both are the same file	Keduanya file yang sama
+Both panels show the same folder.	Kedua panel menampilkan folder yang sama.
+Cancelled	Dibatalkan
+Copy to the other panel	Salin ke panel lain
+Move to the other panel	Pindahkan ke panel lain
+Copying	Menyalin
+Delete the marked items (%d)?	Hapus item yang ditandai (%d)?
+Deleting	Menghapus
+Details	Detail
+Disk info	Info disk
+Done, but not everything	Selesai, tetapi tidak semuanya
+Done: other drives were left alone	Selesai: drive lain tidak disentuh
+Error	Kesalahan
+File Manager	Pengelola file
+Files	File
+Folders	Folder
+MARK	TANDAI
+Mark all	Tandai semua
+Mark none	Hapus semua tanda
+Marked: %d	Ditandai: %d
+MENU	MENU
+Menu	Menu
+Merge	Gabungkan
+Modified	Diubah
+Moving	Memindahkan
+New folder	Folder baru
+Not a file, folder or link	Bukan file, folder, atau tautan
+Not found	Tidak ditemukan
+Not permitted	Tidak diizinkan
+Nothing to do	Tidak ada yang dikerjakan
+On disk	Di disk
+Only the first %d are shown	Hanya %d pertama yang ditampilkan
+Open the system's folders instead? This needs the PIN.	Buka folder sistem saja? Perlu PIN.
+Other drives were not counted.	Drive lain tidak dihitung.
+Overwrite	Timpa
+Overwrite all	Timpa semua
+Owner	Pemilik
+Quit	Keluar
+Read or write error	Kesalahan baca atau tulis
+Read-only	Hanya baca
+Set a PIN in Settings to open X7 Game's own files.	Setel PIN di Setelan untuk membuka file milik X7 Game.
+Skip	Lewati
+Skip all	Lewati semua
+System files	File sistem
+The file is empty	File kosong
+The folders are nested too deep	Folder terlalu dalam bersarang
+The game card is not mounted.	Kartu game tidak terpasang.
+The name is too long	Nama terlalu panjang
+There is no space left	Ruang habis
+This file is too big to view	File ini terlalu besar untuk dilihat
+This is not a text file	Ini bukan file teks
+This name cannot be used	Nama ini tidak dapat dipakai
+Total	Total
+Used	Terpakai
+View	Lihat
+Wrong PIN	PIN salah

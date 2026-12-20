@@ -829,3 +829,70 @@ Provided by X7 Game	Fornito da X7 Game
 USA	USA
 Europe	Europa
 Japan	Giappone
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s è già una cartella lì
+%s is there already	%s esiste già
+A computer is using the card. Eject it there first.	Un computer sta usando la scheda. Espellila prima dal computer.
+A folder and a file cannot replace each other	Una cartella e un file non possono sostituirsi a vicenda
+A folder cannot go into itself	Una cartella non può andare dentro se stessa
+A folder goes with everything in it.	Una cartella viene eliminata con tutto il suo contenuto.
+ACTIONS	AZIONI
+Actions	Azioni
+Already there	Già presente
+Another drive: left alone	Altra unità: lasciata stare
+Both are the same file	Sono lo stesso file
+Both panels show the same folder.	I due pannelli mostrano la stessa cartella.
+Cancelled	Annullato
+Copy to the other panel	Copia nell'altro pannello
+Move to the other panel	Sposta nell'altro pannello
+Copying	Copia in corso
+Delete the marked items (%d)?	Eliminare gli elementi contrassegnati (%d)?
+Deleting	Eliminazione
+Details	Dettagli
+Disk info	Info disco
+Done, but not everything	Fatto, ma non tutto
+Done: other drives were left alone	Fatto: le altre unità non sono state toccate
+Error	Errore
+File Manager	Gestione file
+Files	File
+Folders	Cartelle
+MARK	SEGNA
+Mark all	Segna tutto
+Mark none	Deseleziona tutto
+Marked: %d	Segnati: %d
+MENU	MENU
+Menu	Menu
+Merge	Unisci
+Modified	Modificato
+Moving	Spostamento
+New folder	Nuova cartella
+Not a file, folder or link	Non è un file, una cartella o un collegamento
+Not found	Non trovato
+Not permitted	Non consentito
+Nothing to do	Niente da fare
+On disk	Su disco
+Only the first %d are shown	Vengono mostrati solo i primi %d
+Open the system's folders instead? This needs the PIN.	Aprire invece le cartelle di sistema? Serve il PIN.
+Other drives were not counted.	Le altre unità non sono state contate.
+Overwrite	Sovrascrivi
+Overwrite all	Sovrascrivi tutti
+Owner	Proprietario
+Quit	Esci
+Read or write error	Errore di lettura o scrittura
+Read-only	Sola lettura
+Set a PIN in Settings to open X7 Game's own files.	Imposta un PIN nelle Impostazioni per aprire i file di X7 Game.
+Skip	Salta
+Skip all	Salta tutti
+System files	File di sistema
+The file is empty	Il file è vuoto
+The folders are nested too deep	Le cartelle sono annidate troppo in profondità
+The game card is not mounted.	La scheda dei giochi non è montata.
+The name is too long	Il nome è troppo lungo
+There is no space left	Spazio esaurito
+This file is too big to view	Questo file è troppo grande per essere visualizzato
+This is not a text file	Questo non è un file di testo
+This name cannot be used	Questo nome non può essere usato
+Total	Totale
+Used	Usato
+View	Visualizza
+Wrong PIN	PIN errato

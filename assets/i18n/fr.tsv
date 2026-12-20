@@ -829,3 +829,70 @@ Provided by X7 Game	Fourni par X7 Game
 USA	USA
 Europe	Europe
 Japan	Japon
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s existe déjà comme dossier
+%s is there already	%s existe déjà
+A computer is using the card. Eject it there first.	Un ordinateur utilise la carte. Éjectez-la d'abord depuis l'ordinateur.
+A folder and a file cannot replace each other	Un dossier et un fichier ne peuvent pas se remplacer
+A folder cannot go into itself	Un dossier ne peut pas aller dans lui-même
+A folder goes with everything in it.	Un dossier est supprimé avec tout son contenu.
+ACTIONS	ACTIONS
+Actions	Actions
+Already there	Déjà présent
+Another drive: left alone	Autre disque : laissé tel quel
+Both are the same file	C'est le même fichier
+Both panels show the same folder.	Les deux panneaux affichent le même dossier.
+Cancelled	Annulé
+Copy to the other panel	Copier vers l'autre panneau
+Move to the other panel	Déplacer vers l'autre panneau
+Copying	Copie en cours
+Delete the marked items (%d)?	Supprimer les éléments cochés (%d) ?
+Deleting	Suppression
+Details	Détails
+Disk info	Infos disque
+Done, but not everything	Terminé, mais pas tout
+Done: other drives were left alone	Terminé : les autres disques n'ont pas été touchés
+Error	Erreur
+File Manager	Gestionnaire de fichiers
+Files	Fichiers
+Folders	Dossiers
+MARK	COCHER
+Mark all	Tout cocher
+Mark none	Tout décocher
+Marked: %d	Cochés : %d
+MENU	MENU
+Menu	Menu
+Merge	Fusionner
+Modified	Modifié
+Moving	Déplacement
+New folder	Nouveau dossier
+Not a file, folder or link	Ni fichier, ni dossier, ni lien
+Not found	Introuvable
+Not permitted	Non autorisé
+Nothing to do	Rien à faire
+On disk	Sur le disque
+Only the first %d are shown	Seuls les %d premiers sont affichés
+Open the system's folders instead? This needs the PIN.	Ouvrir plutôt les dossiers système ? Le PIN est requis.
+Other drives were not counted.	Les autres disques n'ont pas été comptés.
+Overwrite	Remplacer
+Overwrite all	Tout remplacer
+Owner	Propriétaire
+Quit	Quitter
+Read or write error	Erreur de lecture ou d'écriture
+Read-only	Lecture seule
+Set a PIN in Settings to open X7 Game's own files.	Définissez un PIN dans les Paramètres pour ouvrir les fichiers de X7 Game.
+Skip	Ignorer
+Skip all	Tout ignorer
+System files	Fichiers système
+The file is empty	Le fichier est vide
+The folders are nested too deep	Les dossiers sont imbriqués trop profondément
+The game card is not mounted.	La carte de jeux n'est pas montée.
+The name is too long	Le nom est trop long
+There is no space left	Plus d'espace disponible
+This file is too big to view	Ce fichier est trop gros pour être affiché
+This is not a text file	Ce n'est pas un fichier texte
+This name cannot be used	Ce nom ne peut pas être utilisé
+Total	Total
+Used	Utilisé
+View	Afficher
+Wrong PIN	PIN incorrect

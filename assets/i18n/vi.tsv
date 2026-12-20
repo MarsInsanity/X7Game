@@ -829,3 +829,70 @@ Provided by X7 Game	Do X7 Game cung cấp
 USA	Mỹ
 Europe	Châu Âu
 Japan	Nhật Bản
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s đã tồn tại dưới dạng thư mục
+%s is there already	%s đã tồn tại
+A computer is using the card. Eject it there first.	Máy tính đang dùng thẻ. Hãy tháo thẻ trên máy tính trước.
+A folder and a file cannot replace each other	Thư mục và tệp không thể thay thế nhau
+A folder cannot go into itself	Không thể đưa thư mục vào chính nó
+A folder goes with everything in it.	Thư mục sẽ bị xóa cùng mọi thứ trong đó.
+ACTIONS	THAO TÁC
+Actions	Thao tác
+Already there	Đã có
+Another drive: left alone	Ổ khác: giữ nguyên
+Both are the same file	Hai tệp là một
+Both panels show the same folder.	Hai khung đang hiển thị cùng một thư mục.
+Cancelled	Đã hủy
+Copy to the other panel	Sao chép sang khung kia
+Move to the other panel	Di chuyển sang khung kia
+Copying	Đang sao chép
+Delete the marked items (%d)?	Xóa các mục đã đánh dấu (%d)?
+Deleting	Đang xóa
+Details	Chi tiết
+Disk info	Thông tin ổ đĩa
+Done, but not everything	Xong, nhưng chưa hết
+Done: other drives were left alone	Xong: các ổ khác được giữ nguyên
+Error	Lỗi
+File Manager	Quản lý tệp
+Files	Tệp
+Folders	Thư mục
+MARK	ĐÁNH DẤU
+Mark all	Đánh dấu tất cả
+Mark none	Bỏ đánh dấu
+Marked: %d	Đã đánh dấu: %d
+MENU	MENU
+Menu	Menu
+Merge	Gộp
+Modified	Sửa đổi
+Moving	Đang di chuyển
+New folder	Thư mục mới
+Not a file, folder or link	Không phải tệp, thư mục hay liên kết
+Not found	Không tìm thấy
+Not permitted	Không được phép
+Nothing to do	Không có gì để làm
+On disk	Trên ổ đĩa
+Only the first %d are shown	Chỉ hiển thị %d mục đầu
+Open the system's folders instead? This needs the PIN.	Mở các thư mục hệ thống thay thế? Cần có PIN.
+Other drives were not counted.	Các ổ khác không được tính.
+Overwrite	Ghi đè
+Overwrite all	Ghi đè tất cả
+Owner	Chủ sở hữu
+Quit	Thoát
+Read or write error	Lỗi đọc hoặc ghi
+Read-only	Chỉ đọc
+Set a PIN in Settings to open X7 Game's own files.	Hãy đặt PIN trong Cài đặt để mở các tệp riêng của X7 Game.
+Skip	Bỏ qua
+Skip all	Bỏ qua tất cả
+System files	Tệp hệ thống
+The file is empty	Tệp trống
+The folders are nested too deep	Các thư mục lồng nhau quá sâu
+The game card is not mounted.	Thẻ trò chơi chưa được gắn.
+The name is too long	Tên quá dài
+There is no space left	Hết dung lượng
+This file is too big to view	Tệp này quá lớn để xem
+This is not a text file	Đây không phải tệp văn bản
+This name cannot be used	Không thể dùng tên này
+Total	Tổng
+Used	Đã dùng
+View	Xem
+Wrong PIN	Sai PIN

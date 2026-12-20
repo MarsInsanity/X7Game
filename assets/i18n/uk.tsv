@@ -829,3 +829,70 @@ Provided by X7 Game	Надається X7 Game
 USA	США
 Europe	Європа
 Japan	Японія
+# File Manager: drafts, machine-translated; need native review.
+%s is a folder there already	%s: така тека вже є
+%s is there already	%s уже існує
+A computer is using the card. Eject it there first.	Картку використовує комп'ютер. Спершу витягніть її на комп'ютері.
+A folder and a file cannot replace each other	Тека й файл не можуть замінити одне одного
+A folder cannot go into itself	Теку не можна помістити саму в себе
+A folder goes with everything in it.	Теку буде видалено з усім вмістом.
+ACTIONS	ДІЇ
+Actions	Дії
+Already there	Вже є
+Another drive: left alone	Інший диск: не чіпали
+Both are the same file	Це той самий файл
+Both panels show the same folder.	Обидві панелі показують одну теку.
+Cancelled	Скасовано
+Copy to the other panel	Копіювати в іншу панель
+Move to the other panel	Перемістити в іншу панель
+Copying	Копіювання
+Delete the marked items (%d)?	Видалити позначені елементи (%d)?
+Deleting	Видалення
+Details	Відомості
+Disk info	Про диск
+Done, but not everything	Готово, але не все
+Done: other drives were left alone	Готово: інші диски не чіпали
+Error	Помилка
+File Manager	Файловий менеджер
+Files	Файли
+Folders	Теки
+MARK	ПОЗНАЧИТИ
+Mark all	Позначити все
+Mark none	Зняти всі позначки
+Marked: %d	Позначено: %d
+MENU	МЕНЮ
+Menu	Меню
+Merge	Об'єднати
+Modified	Змінено
+Moving	Переміщення
+New folder	Нова тека
+Not a file, folder or link	Не файл, не тека й не посилання
+Not found	Не знайдено
+Not permitted	Не дозволено
+Nothing to do	Нічого робити
+On disk	На диску
+Only the first %d are shown	Показано лише перші %d
+Open the system's folders instead? This needs the PIN.	Відкрити натомість системні теки? Потрібен PIN.
+Other drives were not counted.	Інші диски не враховано.
+Overwrite	Замінити
+Overwrite all	Замінити все
+Owner	Власник
+Quit	Вийти
+Read or write error	Помилка читання або запису
+Read-only	Лише читання
+Set a PIN in Settings to open X7 Game's own files.	Задайте PIN у налаштуваннях, щоб відкрити власні файли X7 Game.
+Skip	Пропустити
+Skip all	Пропустити все
+System files	Системні файли
+The file is empty	Файл порожній
+The folders are nested too deep	Теки вкладені надто глибоко
+The game card is not mounted.	Картку з іграми не змонтовано.
+The name is too long	Назва задовга
+There is no space left	Немає вільного місця
+This file is too big to view	Файл завеликий для перегляду
+This is not a text file	Це не текстовий файл
+This name cannot be used	Цю назву не можна використати
+Total	Усього
+Used	Використано
+View	Переглянути
+Wrong PIN	Неправильний PIN
