@@ -784,7 +784,7 @@ static void draw_card(const struct dlg *d, const struct geo *g)
 			     b < r1 ? b : r1);
 		para_medium(g->x + DLG_PAD, g->title_y, TITLE_SIZE, TITLE_LH,
 			    IW, C_INK, d->title);
-		gfx_set_clip(c0, r0, c1, r1);
+		gfx_set_clip(c0, r0, c1, r1);	/* rtl: same - the clip as it was */
 	}
 	if (g->msg_total)
 		draw_message(d, g);
