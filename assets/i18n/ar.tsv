@@ -184,6 +184,7 @@ Cores	الأنوية
 Could not clear everything: %s freed	تعذر مسح كل شيء: تم تحرير %s
 Could not create the bug report	تعذر إنشاء تقرير الأخطاء
 Could not delete %s	تعذر حذف %s
+Could not delete all of the Neo Geo cache	تعذر حذف كل ذاكرة Neo Geo المؤقتة
 Could not delete every child mode save: %s freed	تعذر حذف كل ملفات حفظ وضع الأطفال: تم تحرير %s
 Could not delete every old save state: %s freed	تعذر حذف كل حالات الحفظ القديمة: تم تحرير %s
 Could not delete every save state: %s freed	تعذر حذف كل حالات الحفظ: تم تحرير %s
@@ -226,6 +227,7 @@ Delete its save states	حذف حالات حفظها
 Delete its save states?	حذف حالات حفظها؟
 Delete its saves	حذف ملفات حفظها
 Delete its saves?	حذف ملفات حفظها؟
+Delete Neo Geo cache	حذف ذاكرة Neo Geo المؤقتة
 Delete old save states	حذف حالات الحفظ القديمة
 Delete old save states?	حذف حالات الحفظ القديمة؟
 Delete the game, its saves and states?	حذف اللعبة وملفات حفظها وحالاتها؟
@@ -430,6 +432,7 @@ Month	الشهر
 Music	الموسيقى
 Name	الاسم
 Native Menu	القائمة الأصلية
+Neo Geo cache deleted: %llu MB	تم حذف ذاكرة Neo Geo المؤقتة: %llu م.ب
 Never	أبدا
 New best!	رقم قياسي جديد!
 No	لا
@@ -613,6 +616,7 @@ TF card	بطاقة TF
 That name cannot be used	لا يمكن استخدام هذا الاسم
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	تعطل التطبيق (الإشارة %d). السجل: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	توقف التطبيق بالخطأ %d. السجل: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	ملفات الرسومات والصوت للألعاب الكبيرة: تعاد عند تشغيلها التالي
 The card could not be read.	تعذرت قراءة البطاقة.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	نسيت الألوان المختارة لألعاب بعينها: تظهر تلك الألعاب بما يمنحها إعداد ألوان الخراطيش.
 The computer still has X7DATA. Eject it there first.	ما زال X7DATA على الحاسوب. أخرجه من هناك أولًا.
@@ -631,6 +635,7 @@ The R36S in About	جهاز R36S في حول الجهاز
 The setting itself, the emulators and the games stay.	يبقى الإعداد نفسه والمحاكيات والألعاب.
 The storage page could not be drawn.	تعذر رسم صفحة التخزين.
 There are no games in your library yet.	لا توجد ألعاب في مكتبتك بعد.
+There is no Neo Geo cache to delete	لا توجد ذاكرة Neo Geo مؤقتة لحذفها
 Third party licenses	تراخيص الجهات الخارجية
 This app may not open that folder	لا يسمح لهذا التطبيق بفتح هذا المجلد
 this menu	هذه القائمة

@@ -182,6 +182,7 @@ Cores	คอร์
 Could not clear everything: %s freed	ล้างไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
 Could not create the bug report	สร้างรายงานข้อบกพร่องไม่ได้
 Could not delete %s	ลบ %s ไม่ได้
+Could not delete all of the Neo Geo cache	ลบแคชของ Neo Geo ไม่ได้ทั้งหมด
 Could not delete every child mode save: %s freed	ลบเซฟโหมดเด็กไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
 Could not delete every old save state: %s freed	ลบเซฟสเตตเก่าไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
 Could not delete every save state: %s freed	ลบเซฟสเตตไม่ได้ทั้งหมด: พื้นที่ว่างเพิ่มขึ้น %s
@@ -226,6 +227,7 @@ Delete its save states	ลบเซฟสเตตของเกมนี้
 Delete its save states?	ลบเซฟสเตตของเกมนี้?
 Delete its saves	ลบเซฟของเกมนี้
 Delete its saves?	ลบเซฟของเกมนี้?
+Delete Neo Geo cache	ลบแคชของ Neo Geo
 Delete old save states	ลบเซฟสเตตเก่า
 Delete old save states?	ลบเซฟสเตตเก่า?
 Delete the game, its saves and states?	ลบเกม เซฟ และเซฟสเตต?
@@ -381,6 +383,7 @@ Native Menu	เมนูของเครื่อง
 Native port	พอร์ตของเครื่อง
 Navigation	การนำทาง
 Needs game files	ต้องการไฟล์เกม
+Neo Geo cache deleted: %llu MB	ลบแคชของ Neo Geo แล้ว: %llu MB
 Never	ไม่เคย
 New best!	สถิติใหม่!
 New day	วันใหม่
@@ -622,6 +625,7 @@ TF card	การ์ด TF
 That name cannot be used	ใช้ชื่อนั้นไม่ได้
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	แอปขัดข้อง (สัญญาณ %d). บันทึกเหตุการณ์: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	แอปหยุดทำงานด้วยข้อผิดพลาด %d. บันทึกเหตุการณ์: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	ไฟล์กราฟิกและเสียงของเกมใหญ่: สร้างใหม่เมื่อเริ่มเกมครั้งต่อไป
 The card could not be read.	อ่านการ์ดไม่ได้.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	สีที่เลือกไว้สำหรับแต่ละเกมจะถูกลืม เกมเหล่านั้นจะแสดงสีตามการตั้งค่าสีตลับเกม.
 The computer still has X7DATA. Eject it there first.	คอมพิวเตอร์ยังมี X7DATA อยู่ ถอดออกจากที่นั่นก่อน
@@ -642,6 +646,7 @@ The setting itself, the emulators and the games stay.	การตั้งค�
 The storage page could not be drawn.	แสดงหน้าที่เก็บข้อมูลไม่ได้.
 The two PINs did not match	PIN สองครั้งไม่ตรงกัน
 There are no games in your library yet.	ยังไม่มีเกมในคลังของคุณ.
+There is no Neo Geo cache to delete	ไม่มีแคชของ Neo Geo ให้ลบ
 Third party licenses	ใบอนุญาตของบุคคลที่สาม
 This app may not open that folder	แอปนี้อาจเปิดโฟลเดอร์นั้นไม่ได้
 This arcade game needs another emulator; see last-game.log.	เกมอาร์เคดนี้ต้องใช้อีมูเลเตอร์อื่น ดู last-game.log.

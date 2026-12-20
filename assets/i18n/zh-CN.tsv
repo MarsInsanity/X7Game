@@ -179,6 +179,7 @@ Cores	核心数
 Could not clear everything: %s freed	未能全部清除，已释放 %s
 Could not create the bug report	无法创建错误报告
 Could not delete %s	无法删除%s
+Could not delete all of the Neo Geo cache	无法删除全部 Neo Geo 缓存
 Could not delete every child mode save: %s freed	未能删除儿童模式的全部存档，已释放 %s
 Could not delete every old save state: %s freed	未能删除全部旧即时存档，已释放 %s
 Could not delete every save state: %s freed	未能删除全部即时存档，已释放 %s
@@ -221,6 +222,7 @@ Delete its save states	删除其即时存档
 Delete its save states?	删除其即时存档？
 Delete its saves	删除其存档
 Delete its saves?	删除其存档？
+Delete Neo Geo cache	删除 Neo Geo 缓存
 Delete old save states	删除旧即时存档
 Delete old save states?	删除旧即时存档？
 Delete the game, its saves and states?	删除游戏及其存档和即时存档？
@@ -373,6 +375,7 @@ Native Menu	原生菜单
 Native port	原生移植游戏
 Navigation	导航
 Needs game files	需要游戏文件
+Neo Geo cache deleted: %llu MB	Neo Geo 缓存已删除：%llu MB
 Never	永不
 New best!	新纪录！
 No	否
@@ -608,6 +611,7 @@ TF card	TF 卡
 That name cannot be used	不能使用这个名称
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	应用崩溃（信号 %d）。日志：/share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	应用因错误 %d 而停止。日志：/share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	大型游戏的图形和声音文件：下次启动时重新生成
 The card could not be read.	无法读取存储卡。
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	为单个游戏选择的颜色将被清除：这些游戏将显示“卡带颜色”设置给出的颜色。
 The computer still has X7DATA. Eject it there first.	电脑仍占用 X7DATA。请先在那里弹出它。
@@ -626,6 +630,7 @@ The R36S in About	关于设备中的 R36S
 The setting itself, the emulators and the games stay.	设置本身、模拟器和游戏都会保留。
 The storage page could not be drawn.	无法显示存储页面。
 There are no games in your library yet.	你的游戏库中还没有游戏。
+There is no Neo Geo cache to delete	没有可删除的 Neo Geo 缓存
 Third party licenses	第三方许可
 This app may not open that folder	此应用不能打开这个文件夹
 this menu	此菜单

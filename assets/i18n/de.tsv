@@ -179,6 +179,7 @@ Cores	Kerne
 Could not clear everything: %s freed	Nicht alles konnte geleert werden: %s frei
 Could not create the bug report	Der Fehlerbericht konnte nicht erstellt werden
 Could not delete %s	%s konnte nicht gelöscht werden
+Could not delete all of the Neo Geo cache	Der Cache von Neo Geo konnte nicht vollständig gelöscht werden
 Could not delete every child mode save: %s freed	Nicht alle Kindermodus-Spielstände konnten gelöscht werden: %s frei
 Could not delete every old save state: %s freed	Nicht alle alten Savestates konnten gelöscht werden: %s frei
 Could not delete every save state: %s freed	Nicht alle Savestates konnten gelöscht werden: %s frei
@@ -221,6 +222,7 @@ Delete its save states	Savestates löschen
 Delete its save states?	Savestates löschen?
 Delete its saves	Spielstände löschen
 Delete its saves?	Spielstände löschen?
+Delete Neo Geo cache	Cache von Neo Geo löschen
 Delete old save states	Alte Savestates löschen
 Delete old save states?	Alte Savestates löschen?
 Delete the game, its saves and states?	Spiel, Spielstände und Savestates löschen?
@@ -373,6 +375,7 @@ Native Menu	Eigenes Menü
 Native port	Nativer Port
 Navigation	Navigation
 Needs game files	Benötigt Spieldateien
+Neo Geo cache deleted: %llu MB	Cache von Neo Geo gelöscht: %llu MB
 Never	Nie
 New best!	Neuer Bestwert!
 No	Nein
@@ -608,6 +611,7 @@ TF card	TF-Karte
 That name cannot be used	Dieser Name ist nicht möglich
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Die App ist abgestürzt (Signal %d). Log: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Die App wurde mit Fehler %d beendet. Log: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	Grafik- und Sounddateien der großen Spiele: werden beim nächsten Start neu erstellt
 The card could not be read.	Die Karte konnte nicht gelesen werden.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Die für einzelne Spiele gewählten Farben werden vergessen: Diese Spiele zeigen dann, was die Einstellung Cartridge-Farben vorgibt.
 The computer still has X7DATA. Eject it there first.	Der Computer hat X7DATA noch. Wirf es dort zuerst aus.
@@ -626,6 +630,7 @@ The R36S in About	Der R36S (Über das Gerät)
 The setting itself, the emulators and the games stay.	Die Einstellung selbst, die Emulatoren und die Spiele bleiben.
 The storage page could not be drawn.	Die Speicherseite konnte nicht angezeigt werden.
 There are no games in your library yet.	In deiner Sammlung sind noch keine Spiele.
+There is no Neo Geo cache to delete	Kein Cache von Neo Geo zum Löschen
 Third party licenses	Lizenzen Dritter
 This app may not open that folder	Diese App darf diesen Ordner nicht öffnen
 this menu	dieses Menü

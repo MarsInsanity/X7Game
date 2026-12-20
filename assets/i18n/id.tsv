@@ -182,6 +182,7 @@ Cores	Core
 Could not clear everything: %s freed	Tidak semua bisa dibersihkan: %s dibebaskan
 Could not create the bug report	Laporan bug tidak bisa dibuat
 Could not delete %s	Tidak bisa menghapus %s
+Could not delete all of the Neo Geo cache	Tidak semua cache Neo Geo bisa dihapus
 Could not delete every child mode save: %s freed	Tidak semua save mode anak bisa dihapus: %s dibebaskan
 Could not delete every old save state: %s freed	Tidak semua save state lama bisa dihapus: %s dibebaskan
 Could not delete every save state: %s freed	Tidak semua save state bisa dihapus: %s dibebaskan
@@ -226,6 +227,7 @@ Delete its save states	Hapus save state-nya
 Delete its save states?	Hapus save state-nya?
 Delete its saves	Hapus save-nya
 Delete its saves?	Hapus save-nya?
+Delete Neo Geo cache	Hapus cache Neo Geo
 Delete old save states	Hapus save state lama
 Delete old save states?	Hapus save state lama?
 Delete the game, its saves and states?	Hapus game, save, dan state-nya?
@@ -381,6 +383,7 @@ Native Menu	Menu asli
 Native port	Port asli
 Navigation	Navigasi
 Needs game files	Butuh file game
+Neo Geo cache deleted: %llu MB	Cache Neo Geo dihapus: %llu MB
 Never	Tidak pernah
 New best!	Rekor baru!
 New day	Hari baru
@@ -622,6 +625,7 @@ TF card	Kartu TF
 That name cannot be used	Nama itu tidak bisa dipakai
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Aplikasi crash (sinyal %d). Log: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Aplikasi berhenti dengan galat %d. Log: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	File grafis dan suara game besar: dibuat lagi saat game dimulai
 The card could not be read.	Kartu tidak bisa dibaca.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Warna pilihan per game dilupakan: game itu memakai warna dari setelan Warna kartrid.
 The computer still has X7DATA. Eject it there first.	PC masih memegang X7DATA. Keluarkan dulu di sana.
@@ -642,6 +646,7 @@ The setting itself, the emulators and the games stay.	Setelan itu sendiri, emula
 The storage page could not be drawn.	Halaman penyimpanan tidak bisa digambar.
 The two PINs did not match	Dua PIN tidak cocok
 There are no games in your library yet.	Koleksimu belum punya game.
+There is no Neo Geo cache to delete	Tidak ada cache Neo Geo untuk dihapus
 Third party licenses	Lisensi pihak ketiga
 This app may not open that folder	Aplikasi ini tidak bisa membuka folder itu
 This arcade game needs another emulator; see last-game.log.	Game arcade ini butuh emulator lain; lihat last-game.log.

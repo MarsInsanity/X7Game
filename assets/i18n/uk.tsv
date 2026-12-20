@@ -182,6 +182,7 @@ Cores	Ядра
 Could not clear everything: %s freed	Не вдалося очистити все: звільнено %s
 Could not create the bug report	Не вдалося створити звіт про помилку
 Could not delete %s	Не вдалося видалити %s
+Could not delete all of the Neo Geo cache	Не вдалося видалити весь кеш Neo Geo
 Could not delete every child mode save: %s freed	Не вдалося видалити всі дитячі збереження: звільнено %s
 Could not delete every old save state: %s freed	Не вдалося видалити всі старі збережені стани: звільнено %s
 Could not delete every save state: %s freed	Не вдалося видалити всі збережені стани: звільнено %s
@@ -226,6 +227,7 @@ Delete its save states	Видалити її збережені стани
 Delete its save states?	Видалити її збережені стани?
 Delete its saves	Видалити її збереження
 Delete its saves?	Видалити її збереження?
+Delete Neo Geo cache	Видалити кеш Neo Geo
 Delete old save states	Видалити старі збережені стани
 Delete old save states?	Видалити старі збережені стани?
 Delete the game, its saves and states?	Видалити гру, її збереження та стани?
@@ -381,6 +383,7 @@ Native Menu	Власне меню
 Native port	Нативний порт
 Navigation	Навігація
 Needs game files	Потрібні файли ігор
+Neo Geo cache deleted: %llu MB	Кеш Neo Geo видалено: %llu МБ
 Never	Ніколи
 New best!	Новий рекорд!
 New day	Новий день
@@ -622,6 +625,7 @@ TF card	TF-картка
 That name cannot be used	Цю назву використати не можна
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Програма аварійно завершилася (сигнал %d). Журнал: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Програма зупинилася з помилкою %d. Журнал: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	Файли графіки та звуку великих ігор: створюються заново під час наступного запуску
 The card could not be read.	Не вдалося прочитати картку.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Кольори, обрані для окремих ігор, буде забуто: ці ігри показуватимуть те, що дає їм налаштування "Кольори картриджа".
 The computer still has X7DATA. Eject it there first.	На комп'ютері ще є X7DATA. Спочатку вилучіть його там.
@@ -642,6 +646,7 @@ The setting itself, the emulators and the games stay.	Саме налаштув�
 The storage page could not be drawn.	Не вдалося показати сторінку сховища.
 The two PINs did not match	Два PIN не збігаються
 There are no games in your library yet.	У вашій бібліотеці поки немає ігор.
+There is no Neo Geo cache to delete	Немає кешу Neo Geo, який можна видалити
 Third party licenses	Ліцензії третіх сторін
 This app may not open that folder	Цій програмі не можна відкривати цю теку
 This arcade game needs another emulator; see last-game.log.	Цій аркадній грі потрібен інший емулятор; див. last-game.log.
