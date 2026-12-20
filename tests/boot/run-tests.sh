@@ -1725,6 +1725,8 @@ usbnet_gadget() {	# the gadget script with its paths moved under $T
 		s{^FAILED=.*}{FAILED=$T/run/x7-usb-net.failed};
 		s{^LOCKD=.*}{LOCKD=$T/run/x7-usb-net.lock};
 		s{^DEVOPTS=.*}{DEVOPTS=$T/stub/devopts};
+		s{^HOLD=.*}{HOLD=0};	# (the PC is held without the device: XFER-17)
+		s{^DIAG=.*}{DIAG=0};
 	' "$OVL/usr/sbin/x7-usb-gadget" > "$T/x7-usb-gadget"
 }
 
@@ -1986,6 +1988,45 @@ EOF
 		eval '[ ! -e "$G/configs/c.1/mass_storage.usb0" ] && [ -e "$G/configs/c.1/acm.usb0" ] &&
 		! grep -qx "$T/share" "$T/mounted"'
 	xfer stop
+
+	# The PC is left without the device for a while around every change of
+	# the function set (a PC that sees it go and come back within
+	# milliseconds resets the port and keeps its COM port, no drive), and
+	# the controller's state is logged some seconds after the plug-in.
+	# (the two waits call the stub by its path: BusyBox's shell runs its own
+	# sleep applet without looking at PATH)
+	perl -pi -e 'BEGIN { $T = $ENV{T} }
+		s{^HOLD=.*}{HOLD=1.5}; s{^DIAG=.*}{DIAG=3};
+		s{^(\s+)sleep "\$(HOLD|DIAG)"}{$1$T/stub/sleep "\$$2"}' "$T/x7-usb-gadget"
+	echo configured > "$T/udc/ci_hdrc.0/state"
+	stub sleep 'echo "sleep $1 UDC=[$(cat "$T/cfg/usb_gadget/x7game2/UDC" 2>/dev/null)]" >> "$EV"'
+	: > "$EV"
+	: > "$T/kmsg"
+	xfer start
+	rc=$?
+	sleep 1
+	check "XFER-17 start: held unplugged 1.5 s (the gadget unbound then), then plugged in" \
+		eval '[ "$rc" = 0 ] && grep -qx "sleep 1.5 UDC=\[\]" "$EV" && grep -qx ci_hdrc.0 "$G/UDC" &&
+		[ "$(grep -c "^sleep 1.5 " "$EV")" = 1 ]'
+	check "XFER-17 the controller state is logged some seconds after the plug-in" \
+		eval 'grep -q "x7-usb-gadget: USB drive: the PC.s side after 3 s: udc configured" "$T/kmsg"'
+	: > "$EV"
+	xfer stop
+	rc=$?
+	check "XFER-17 stop: held unplugged 1.5 s too, once, and the serial gadget plugged in" \
+		eval '[ "$rc" = 0 ] && [ "$(grep -c "^sleep 1.5 UDC=\[\]" "$EV")" = 1 ] && grep -qx ci_hdrc.0 "$G/UDC" &&
+		[ -e "$G/configs/c.1/acm.usb0" ]'
+	: > "$EV"
+	usbnet_run net-sync
+	check "XFER-17 a net-sync that changes nothing does not unplug the PC (no hold)" \
+		eval '! grep -q "^sleep 1.5" "$EV"'
+	echo off > "$T/devopts.value"
+	: > "$EV"
+	usbnet_run net-sync
+	check "XFER-17 net-sync dropping the network function holds too, before the serial gadget is back" \
+		eval 'grep -qx "sleep 1.5 UDC=\[\]" "$EV" && [ ! -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	rm -f "$T/stub/sleep"
+	echo on > "$T/devopts.value"
 }
 
 # DEF: the USB debug shell is OFF by default. A missing devopts file, line

@@ -16,8 +16,10 @@
  * it by itself, and a game or an app asked for meanwhile is held back by a
  * question that offers to stop first.
  *
- * The cable is looked at once a second in the frame (frame.c) and costs a
- * redraw only when its dialog opens or closes.
+ * The cable is looked at four times a second in the frame and costs a
+ * redraw only when its dialog opens or closes. Its changes, why a connection
+ * did not open the dialog, and what x7-usb-transfer answered are lines in the
+ * switcher log ("usb cable: ...", "usb transfer: ...").
  */
 #ifndef X7_USBXFER_H
 #define X7_USBXFER_H
