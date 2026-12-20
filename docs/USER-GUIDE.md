@@ -655,6 +655,12 @@ II) are drawn at half the lines, each shown twice: about 30% faster, a
 little less sharp. To draw every line instead, set **Hi-res lines** to
 **full** in the emulator's GPU settings.
 
+In PCSX-ReMIPSed (X on a PlayStation game picks it), a game that cannot
+keep full speed skips pictures so that it keeps its speed and its sound:
+Bloody Roar II's fights draw about 25 pictures a second this way, against
+53 at reduced speed with crackling sound without it. To turn it off: FN +
+X, **Quick Menu** > **Core Options** > **Video** > **Frameskip**.
+
 ## 6. The Apps tab
 
 The Apps tab is a small grid of apps that take over the whole console.
