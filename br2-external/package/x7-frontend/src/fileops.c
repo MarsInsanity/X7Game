@@ -19,6 +19,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -527,6 +528,62 @@ static void names_free(char **v)
 	free(v);
 }
 
+/* Is name one of ours: ".x7files-<pid>-<n>.tmp", with *pid the process
+ * that made it. Nothing else matches - not a file a user could have
+ * named by accident ("." and the exact pattern only). */
+static int temp_owner(const char *name, long *pid)
+{
+	const char *p;
+	char *end;
+	long v;
+
+	if (strncmp(name, ".x7files-", 9))	/* i18n: no */
+		return 0;
+	p = name + 9;
+	if (*p < '1' || *p > '9')
+		return 0;
+	v = strtol(p, &end, 10);
+	if (end == p || *end != '-' || v <= 0 || v > 4194304L * 16)
+		return 0;
+	p = end + 1;
+	if (*p < '0' || *p > '9')
+		return 0;
+	while (*p >= '0' && *p <= '9')
+		p++;
+	if (strcmp(p, ".tmp"))	/* i18n: no */
+		return 0;
+	*pid = v;
+	return 1;
+}
+
+/* A copy that was killed (power cut, SIGKILL) leaves its half-written
+ * ".x7files-<pid>-<n>.tmp" in the destination, and nothing ever looks for
+ * it again. Before a copy writes into a folder, the ones of processes that
+ * are gone are removed - a file or a link only, never a folder, and never
+ * one whose process is alive (this one's too: they are the copy under
+ * way; a number the system has given to another process by now only
+ * leaves the file where it is). */
+static void clean_stale(int dfd)
+{
+	char **v = list_names(dfd);
+	size_t i;
+
+	for (i = 0; v && v[i]; i++) {
+		struct stat sb;
+		long pid;
+
+		if (!temp_owner(v[i], &pid) || pid == (long)getpid())
+			continue;
+		if (!kill((pid_t)pid, 0) || errno != ESRCH)
+			continue;
+		if (fstatat(dfd, v[i], &sb, AT_SYMLINK_NOFOLLOW) ||
+		    S_ISDIR(sb.st_mode))
+			continue;
+		ignore(unlinkat(dfd, v[i], 0));
+	}
+	names_free(v);
+}
+
 /* ------------------------------------------------------------- counting */
 
 /* Count dir/name: what a copy has to move (for the bar), or what a Size
@@ -715,6 +772,10 @@ static int copy_dir(struct fo *f, int sfd, int dfd, const char *name,
 			ignore(unlinkat(dfd, name, AT_REMOVEDIR));
 		return fail(f, err);
 	}
+	/* a folder merged into may hold what an earlier copy that was killed
+	 * left; one just made holds nothing */
+	if (!made)
+		clean_stale(ndfd);
 	f->depth++;
 	copy_children(f, cfd, ndfd);
 	f->depth--;
@@ -919,6 +980,8 @@ static int copy_begin(struct fo *f, const char *dir, const char *name,
 		fail(f, FO_E_INTO);
 		return f->stop ? FO_CANCELLED : FO_PARTLY;
 	}
+	/* a copy killed before leaves its temporary file here for good */
+	clean_stale(*dfd);
 	f->dev = sb.st_dev;
 	f->into_dev = ds.st_dev;
 	f->into_ino = ds.st_ino;

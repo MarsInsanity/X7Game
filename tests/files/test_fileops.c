@@ -22,6 +22,7 @@
 #include <sys/statfs.h>
 #include <sys/sysmacros.h>
 #include <sys/time.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "fileops.h"
@@ -1478,6 +1479,113 @@ static void test_errors_reported(void)
 	wipe(d);
 }
 
+/* a process number that is surely not alive */
+static pid_t dead_pid(void)
+{
+	pid_t c = fork();
+
+	if (c == 0)
+		_exit(0);
+	waitpid(c, NULL, 0);
+	return c;
+}
+
+/* ------------------------- leftovers of a killed copy, fsync, set-id bits */
+
+static void test_stale_temp(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], n[128];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	pid_t dead = dead_pid();
+
+	fresh(s, "st-src");
+	fresh(d, "st-dst");
+	p(a, s, "f");
+	put(a, "data");
+	/* what a killed copy left, and what is not ours or is alive */
+	snprintf(n, sizeof(n), ".x7files-%ld-0.tmp", (long)dead);
+	p(a, d, n);
+	put(a, "half");
+	snprintf(n, sizeof(n), ".x7files-%ld-7.tmp", (long)dead);
+	p(a, d, n);
+	CHECK(!symlink("/nowhere", a));
+	snprintf(n, sizeof(n), ".x7files-%ld-3.tmp", (long)dead);
+	p(a, d, n);
+	mkd(a);					/* a folder is never removed */
+	snprintf(n, sizeof(n), ".x7files-%ld-0.tmp", (long)getppid());
+	p(a, d, n);
+	put(a, "alive");			/* a live process's */
+	snprintf(n, sizeof(n), ".x7files-%ld-99.tmp", (long)getpid());
+	p(a, d, n);
+	put(a, "mine");				/* this process's: under way */
+	snprintf(n, sizeof(n), ".x7files-%ld-x.tmp", (long)dead);
+	p(a, d, n);
+	put(a, "n1");				/* not the pattern */
+	snprintf(n, sizeof(n), ".x7files-%ld-1.txt", (long)dead);
+	p(a, d, n);
+	put(a, "n2");
+	snprintf(n, sizeof(n), "x7files-%ld-1.tmp", (long)dead);
+	p(a, d, n);
+	put(a, "n3");
+	p(a, d, ".x7files-0-1.tmp");
+	put(a, "n4");
+	p(a, d, ".x7files-notes.tmp");
+	put(a, "n5");
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_copy(s, "f", d, &h, &st), FO_DONE);
+	snprintf(n, sizeof(n), ".x7files-%ld-0.tmp", (long)dead);
+	p(a, d, n);
+	CHECK(!there(a));
+	snprintf(n, sizeof(n), ".x7files-%ld-7.tmp", (long)dead);
+	p(a, d, n);
+	CHECK(!there(a));
+	snprintf(n, sizeof(n), ".x7files-%ld-3.tmp", (long)dead);
+	p(a, d, n);
+	CHECK(is_dir(a));
+	snprintf(n, sizeof(n), ".x7files-%ld-0.tmp", (long)getppid());
+	p(a, d, n);
+	CHECK(there(a));
+	snprintf(n, sizeof(n), ".x7files-%ld-99.tmp", (long)getpid());
+	p(a, d, n);
+	CHECK(there(a));
+	snprintf(n, sizeof(n), ".x7files-%ld-x.tmp", (long)dead);
+	p(a, d, n);
+	CHECK(there(a));
+	snprintf(n, sizeof(n), ".x7files-%ld-1.txt", (long)dead);
+	p(a, d, n);
+	CHECK(there(a));
+	snprintf(n, sizeof(n), "x7files-%ld-1.tmp", (long)dead);
+	p(a, d, n);
+	CHECK(there(a));
+	p(a, d, ".x7files-0-1.tmp");
+	CHECK(there(a));
+	p(a, d, ".x7files-notes.tmp");
+	CHECK(there(a));
+	p(a, d, "f");
+	CHECK(!strcmp(get(a), "data"));
+
+	/* a folder merged into is cleaned too */
+	p(a, s, "tree");
+	mkd(a);
+	p(a, s, "tree/g");
+	put(a, "g");
+	p(a, d, "tree");
+	mkd(a);
+	snprintf(n, sizeof(n), "tree/.x7files-%ld-5.tmp", (long)dead);
+	p(a, d, n);
+	put(a, "half");
+	k.exists_answer = FO_REPLACE;
+	CHECK_INT(fo_copy(s, "tree", d, &h, &st), FO_DONE);
+	CHECK(!there(a));
+	p(a, d, "tree/g");
+	CHECK(!strcmp(get(a), "g"));
+	wipe(s);
+	wipe(d);
+}
+
 /* ----------------------------------------- the running system (M2) */
 
 /* a mount table in which the device of T is one mount, "mp" of type
@@ -1741,6 +1849,8 @@ int main(int argc, char **argv)
 	test_rename_case();
 	test_errors_reported();
 	test_fs_kind();
+	mi_base();
+	test_stale_temp();
 	{
 		char c[PATH_MAX];
 
