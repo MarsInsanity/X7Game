@@ -624,8 +624,8 @@ def main():
     ck("... and the user's own lines are kept",
        cfg.startswith("# my settings\nfoo=bar\n"))
     ck("... no temporary file is left next to it",
-       (read(os.path.join(LOG, "p3b.ls")) or "").split() ==
-       ["x7-settings.cfg"])
+       [f for f in (read(os.path.join(LOG, "p3b.ls")) or "").split()
+        if f != "logs"] == ["x7-settings.cfg"])  # (logs: fe_log's folder)
     pgs = load("pg-system")
     ck("System with developer options: one more row (Developer options)",
        diff(region(d04, 0, 70, 640, 450), region(pgs, 0, 70, 640, 450)) >
@@ -675,8 +675,8 @@ def main():
     ck("rename: device_name=Q1 written, the user's lines kept in order",
        cfg == "# my settings\nfoo=bar\ndevice_name=Q1\n")
     ck("rename: no temporary file left",
-       (read(os.path.join(LOG, "p4.ls")) or "").split() ==
-       ["x7-settings.cfg"])
+       [f for f in (read(os.path.join(LOG, "p4.ls")) or "").split()
+        if f != "logs"] == ["x7-settings.cfg"])
     # the summary lines only (Storage=... About=...): the per-row
     # "settings row ..." lines (the Apps entry among them) follow each
     st = [l for l in (read(os.path.join(LOG, "p4.settings")) or "").splitlines()

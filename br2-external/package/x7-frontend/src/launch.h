@@ -15,6 +15,10 @@ extern char remember_key[G_ENTRY_MAX];	/* the game's entry key when that is
 /* the failure message of the last game, shown after the return */
 extern char launch_msg[160];
 
+/* one line in the switcher log (X7DATA's system/logs/switcher.log), as the
+ * game start and the FN hold write theirs. Not while the computer has
+ * X7DATA (usbxfer.c holds its lines back then) */
+void fe_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void end_orphans(void);	/* at start-up, before the screen is taken */
 void read_state_file(void);
 void start_game(void);

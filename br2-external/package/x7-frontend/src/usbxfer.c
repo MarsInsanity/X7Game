@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <glob.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +36,7 @@
 #include "ginfo.h"
 #include "i18n.h"
 #include "input.h"
+#include "launch.h"
 #include "main.h"
 #include "security.h"
 #include "storage.h"
@@ -47,7 +49,10 @@
 
 #define XFER		"/usr/sbin/x7-usb-transfer"
 #define UDC_STATE	"/sys/class/udc/*/state"
-#define CABLE_MS	1000	/* the cable is looked at once a second */
+#define CABLE_MS	250	/* the cable is looked at four times a second
+				   (one read of a sysfs file): the computer's
+				   "default" and "addressed" while it sets
+				   the console up last well under a second */
 #define STATUS_MS	500	/* the computer's hold on X7DATA, twice */
 #define GAP_MS		4000	/* no frame for this long: a game ran or the
 				   console slept, so a plug-in is not "seen" */
@@ -67,8 +72,17 @@ static int ux;
 enum { CB_NONE = -1, CB_OUT, CB_MID, CB_UP, CB_SUSP };
 static int cable = CB_NONE;
 static long long cable_at;	/* when the cable was last looked at */
-static long long out_since;	/* since when it says "not attached" */
+static long long out_since;	/* since when it says "not attached" (a
+				   transfer's own clock: cleared when the
+				   stop is begun) */
+static long long away_since;	/* since when the cable has been out or the
+				   port suspended, without a break: the
+				   cable's own clock, kept across a stop */
 static long long quiet_until;
+static char cable_raw[64];	/* the udc's own word, for the log */
+static char cable_last_raw[64];
+static int pc_has;		/* X7DATA is (about to be) the computer's: the
+				   log lines wait */
 static long long status_at;
 static int was_child;
 
@@ -82,6 +96,58 @@ static struct dlg d_ask, d_xfer, d_conf;
 static int ask_kind[3];
 static char xfer_msg[400];
 static void (*held)(void);	/* the launch the question is about */
+
+/* ------------------------------------------------------------- the log */
+
+/* The cable's and the transfer's lines go to the switcher log (launch.c's
+ * fe_log, which the bug report carries) at the default log level: what the
+ * udc said and when, why a connection did not open the dialog, what
+ * x7-usb-transfer answered. Bounded: a line per change, never per look,
+ * and CABLE_LOG_MAX of the cable's per run. While the computer has X7DATA
+ * the card is not ours to write: the lines wait (LOGQ of them) until it is
+ * back. */
+#define LOGQ		12
+#define CABLE_LOG_MAX	400
+static char logq[LOGQ][300];
+static int logq_n;
+static int cable_lines;
+
+static int log_held(void)
+{
+	return pc_has || ux >= UX_ON;
+}
+
+static void ulog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void ulog(const char *fmt, ...)
+{
+	char line[240];
+	va_list ap;
+	long long t = now_ms();
+
+	va_start(ap, fmt);
+	vsnprintf(line, sizeof(line), fmt, ap);
+	va_end(ap);
+	if (log_held()) {
+		if (logq_n < LOGQ)
+			snprintf(logq[logq_n++], sizeof(logq[0]),
+				 "%.230s (held back until X7DATA was ours, "
+				 "was up=%lld.%lld)", line, t / 1000,
+				 t % 1000 / 100);
+		return;
+	}
+	fe_log("%s", line);
+}
+
+static void ulog_flush(void)
+{
+	int i;
+
+	if (!logq_n || log_held())
+		return;
+	for (i = 0; i < logq_n; i++)
+		fe_log("%s", logq[i]);
+	logq_n = 0;
+}
 
 /* ---------------------------------------------------- x7-usb-transfer */
 
@@ -150,26 +216,42 @@ static int xfer_change(const char *arg, int ms)
 	int rc = xfer_run(arg, ms, NULL, 0);
 
 	quiet_until = now_ms() + QUIET_MS;
+	/* (start: 0 the computer has it, 2 in use here, 3 child mode, 4 no
+	 * X7DATA to give, 5 refused, 6 a stop to finish first, 7 another
+	 * one at work; stop: 0 mounted, 1 mounted but not closed cleanly,
+	 * 2 not mounted, 3 the computer still has it, 7 busy; -1 it could
+	 * not run, hung or was killed) */
+	ulog("usb transfer: x7-usb-transfer %s -> exit %d (the cable's own "
+	     "changes are quiet for %d s)", arg, rc, QUIET_MS / 1000);
 	return rc;
 }
 
 static int xfer_status(void)
 {
+	static int last = -2;
+	static const char *const words[] = { "unknown", "off", "on",
+					     "ejected", "busy" };
 	char out[32];
+	int xs;
 
-	if (xfer_run("status", QUICK_MS, out, sizeof(out)) != 0)
-		return XS_UNKNOWN;
-	if (!strcmp(out, "on"))
-		return XS_ON;
-	if (!strcmp(out, "ejected"))
-		return XS_EJECTED;
-	if (!strcmp(out, "off"))
-		return XS_OFF;
-	/* a start or stop at work (a frontend restarted under it): asked
-	 * again later, nothing done meanwhile */
-	if (!strcmp(out, "busy"))
-		return XS_BUSY;
-	return XS_UNKNOWN;
+	xs = XS_UNKNOWN;
+	if (xfer_run("status", QUICK_MS, out, sizeof(out)) == 0) {
+		if (!strcmp(out, "on"))
+			xs = XS_ON;
+		else if (!strcmp(out, "ejected"))
+			xs = XS_EJECTED;
+		else if (!strcmp(out, "off"))
+			xs = XS_OFF;
+		/* a start or stop at work (a frontend restarted under it):
+		 * asked again later, nothing done meanwhile */
+		else if (!strcmp(out, "busy"))
+			xs = XS_BUSY;
+	}
+	if (xs != last) {
+		last = xs;
+		ulog("usb transfer: status is now %s", words[xs + 1]);
+	}
+	return xs;
 }
 
 /* ------------------------------------------------------------- the cable */
@@ -201,13 +283,16 @@ static int read_cable(void)
 			return CB_NONE;
 	}
 	f = fopen(path, "re");
-	if (!f)
+	if (!f) {
+		cable_raw[0] = 0;
 		return CB_NONE;
+	}
 	raw[0] = 0;
 	if (!fgets(raw, sizeof(raw), f))
 		raw[0] = 0;
 	fclose(f);
 	raw[strcspn(raw, "\r\n")] = 0;
+	snprintf(cable_raw, sizeof(cable_raw), "%s", raw);
 	/* i18n: no */
 	if (!strcmp(raw, "not attached"))
 		return CB_OUT;
@@ -326,9 +411,11 @@ static void do_start(void)
 		return;
 	release_share();
 	busy_frame();
+	pc_has = 1;		/* the log waits from here (see ulog) */
 	rc = xfer_change("start", SLOW_MS);
 	if (rc == 0) {
 		go_on();
+		pc_has = 0;	/* (the screen holds the log from now on) */
 		return;
 	}
 	/* Whatever failed (it hung and was stopped, the drive could not be
@@ -340,8 +427,10 @@ static void do_start(void)
 		if (rc > 0)
 			set_toast(T("Transfer files could not start"));
 		go_on();
+		pc_has = 0;
 		return;
 	}
+	pc_has = 0;		/* X7DATA is ours: the lines are written */
 	/* 2 in use here, 3 child mode, 4 no X7DATA to give, 5 the computer
 	 * refused the drive (mounted here again), 7 another one at work.
 	 * 2 may also be a check of X7DATA started meanwhile that let go of it
@@ -386,6 +475,8 @@ static void ask_pick(int kind)
 {
 	ux = UX_IDLE;
 	ui_seq++;
+	ulog("usb dialog: %s picked", kind == ASK_FILES ? "Transfer files" :
+	     kind == ASK_DEBUG ? "USB debugging" : "Charge only");
 	if (kind == ASK_FILES)
 		do_start();
 	else
@@ -433,12 +524,94 @@ int usbx_full(void)
 
 /* a computer set the console up (the first "configured" since it was out
  * or in between): on Home, with nothing else open, the question */
+static int busy_reasons(char *buf, size_t n)
+{
+	int k = 0;
+	size_t len = 0;
+
+	buf[0] = 0;
+	if (state != ST_HOME) {
+		len += (size_t)snprintf(buf + len, n - len, "%sstate=%d "
+					"(not Home)", k ? ", " : "", (int)state);
+		k++;
+	}
+	if (panel) {
+		len += (size_t)snprintf(buf + len, n - len, "%spanel=%d",
+					k ? ", " : "", (int)panel);
+		k++;
+	}
+	if (repair_open) {
+		len += (size_t)snprintf(buf + len, n - len, "%srepair question "
+					"open", k ? ", " : "");
+		k++;
+	}
+	if (switcher_is_open()) {
+		len += (size_t)snprintf(buf + len, n - len, "%sGame Switcher "
+					"open", k ? ", " : "");
+		k++;
+	}
+	if (ginfo_is_open()) {
+		len += (size_t)snprintf(buf + len, n - len, "%sgame info open",
+					k ? ", " : "");
+		k++;
+	}
+	if (ux != UX_IDLE) {
+		len += (size_t)snprintf(buf + len, n - len, "%sux=%d (a USB "
+					"screen is up)", k ? ", " : "", ux);
+		k++;
+	}
+	if (sec_child_on()) {
+		len += (size_t)snprintf(buf + len, n - len, "%schild mode",
+					k ? ", " : "");
+		k++;
+	}
+	return k;
+}
+
 static void plugged(void)
 {
-	if (state != ST_HOME || panel || repair_open || switcher_is_open() ||
-	    ginfo_is_open() || ux != UX_IDLE || sec_child_on())
+	char why[200];
+
+	if (busy_reasons(why, sizeof(why))) {
+		ulog("usb cable: configured, no dialog: %s", why);
 		return;
+	}
+	ulog("usb cable: configured, the Use USB to dialog opens");
 	ask_open();
+}
+
+static const char *cable_name(int c)
+{
+	switch (c) {
+	case CB_OUT:
+		return "out";
+	case CB_MID:
+		return "setting up";
+	case CB_UP:
+		return "configured";
+	case CB_SUSP:
+		return "suspended";
+	}
+	return "none";
+}
+
+/* one line for each word the udc says (it is not logged again while it
+ * stays): what changed, when, and what the dialog's gates were */
+static void cable_log_change(long long t, int fresh)
+{
+	long long left = quiet_until > t ? quiet_until - t : 0;
+
+	if (!strcmp(cable_raw, cable_last_raw))
+		return;
+	if (cable_lines == CABLE_LOG_MAX)
+		ulog("usb cable: %d lines logged: no more of them in this run",
+		     CABLE_LOG_MAX);
+	if (cable_lines++ < CABLE_LOG_MAX)
+		ulog("usb cable: '%s' -> '%s' (up=%lld.%lld, fresh=%d, "
+		     "quiet %lld ms left, ux=%d, state=%d)",
+		     cable_last_raw[0] ? cable_last_raw : "-", cable_raw,
+		     t / 1000, t % 1000 / 100, fresh, left, ux, (int)state);
+	snprintf(cable_last_raw, sizeof(cable_last_raw), "%s", cable_raw);
 }
 
 static void cable_tick(long long t)
@@ -456,12 +629,35 @@ static void cable_tick(long long t)
 		return;
 	was = cable;
 	cable = s;
+	cable_log_change(t, fresh);
+	/* The cable out or the port suspended, without a break for as long
+	 * as the gadget's own re-plug never lasts (UNPLUG_MS): the computer
+	 * is really gone (or asleep), not flapping after one of our
+	 * commands. The quiet time that command began ends here, so the
+	 * next plug-in is a plug-in: unplug and plug in again within
+	 * QUIET_MS of a Stop, a Charge only, a USB debugging asked the
+	 * dialog for, still asks. (It is not cleared by the clock of a
+	 * transfer, out_since, which a stop resets.) */
+	if (s == CB_OUT || s == CB_SUSP) {
+		if (!away_since)
+			away_since = t;
+		if (quiet_until > t && t - away_since >= UNPLUG_MS) {
+			ulog("usb cable: '%s' for %lld ms: the quiet time after "
+			     "our own gadget change ends (%lld ms were left)",
+			     cable_raw, t - away_since, quiet_until - t);
+			quiet_until = 0;
+		}
+	} else {
+		away_since = 0;
+	}
 	if (s == CB_OUT) {
 		if (!out_since)
 			out_since = t;
 		/* once, when it goes out: the charge-only mode ends, and the
 		 * question of a cable that is not there closes */
 		if (was != CB_OUT && was != CB_NONE) {
+			ulog("usb cable: out (it was '%s' before)",
+			     cable_name(was));
 			xfer_run("unplugged", QUICK_MS, NULL, 0);
 			if (ux == UX_ASK) {
 				ux = UX_IDLE;
@@ -471,9 +667,21 @@ static void cable_tick(long long t)
 		return;
 	}
 	out_since = 0;
-	if (s == CB_UP && was != CB_UP && was != CB_SUSP && was != CB_NONE &&
-	    !fresh && t >= quiet_until)
-		plugged();
+	if (s == CB_UP && was != CB_UP && was != CB_NONE) {
+		if (was == CB_SUSP) {
+			/* the computer woke the port: no new connection */
+		} else if (fresh) {
+			ulog("usb cable: configured, no dialog: fresh (the "
+			     "frame loop was away for over %d ms: a game ran, "
+			     "the console slept or X7DATA was busy)", GAP_MS);
+		} else if (t < quiet_until) {
+			ulog("usb cable: configured, no dialog: quiet (the "
+			     "gadget's own re-plug after our command, %lld ms "
+			     "left)", quiet_until - t);
+		} else {
+			plugged();
+		}
+	}
 }
 
 /* the computer let go, or the cable is out for good, or child mode came on
@@ -514,6 +722,7 @@ void usbx_tick(void)
 	if (state == ST_LOCK)
 		return;
 	cable_tick(t);
+	ulog_flush();
 	/* child mode came on: the question closes, a transfer ends */
 	child = sec_child_on();
 	if (child && !was_child) {
@@ -530,8 +739,10 @@ void usbx_tick(void)
 
 void usbx_init(void)
 {
-	int xs = xfer_status();
+	int xs;
 
+	pc_has = 1;	/* a transfer the frontend before left may be on */
+	xs = xfer_status();
 	was_child = sec_child_on();
 	if ((xs == XS_ON && !was_child) || xs == XS_BUSY) {
 		/* busy: a start or stop of the frontend before this one
@@ -547,10 +758,15 @@ void usbx_init(void)
 		if (rc > 1 || rc < 0)
 			set_toast(T("X7DATA could not be mounted again"));
 	}
+	pc_has = 0;
 	cable = read_cable();
 	cable_at = now_ms();
 	if (cable == CB_OUT)
 		out_since = cable_at;
+	ulog("usb cable: at start-up '%s' (up=%lld.%lld)",
+	     cable_raw[0] ? cable_raw : "no controller", cable_at / 1000,
+	     cable_at % 1000 / 100);
+	snprintf(cable_last_raw, sizeof(cable_last_raw), "%s", cable_raw);
 }
 
 /* -------------------------------------------------------------- the keys */

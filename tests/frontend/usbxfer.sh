@@ -143,10 +143,38 @@ ux_run ux_child "$UXPLUG,q" X7FE_SEC_DIR="$PGROOT/uxsec"
 ux_fresh
 printf 'configured\n' >"$PGROOT/sys/class/udc/fake.usb/state"
 ux_run ux_already "w2500,q"
+# The computer's side of a plug-in is quick: the udc says "default", then
+# "addressed", then "configured". A port that was suspended (a cable pulled
+# where there is nothing to sense it, or a computer asleep) and is set up again
+# is a plug-in when the setting up was seen (cable_tick looks four times a
+# second), not when it only wakes (resume: configured at once).
+ux_fresh
+ux_run ux_susp_replug "$UXPLUG,B,w300,Wudc=suspended,w1500,Wudc=default,w200,Wudc=addressed,w100,Wudc=configured,w1800,B,w300,q"
+ux_fresh
+ux_run ux_susp_resume "$UXPLUG,B,w300,Wudc=suspended,w1500,Wudc=configured,w1800,q"
+# a cable that is in with a screen of the dialog's kind up, or on another
+# page, says why in the log
+ux_fresh
+ux_run ux_why "R1,w1000,R1,w1000,Wudc=default,w300,Wudc=configured,w1800,q"
 
 # --- Transfer files ---------------------------------------------------------
 ux_fresh
 ux_run ux_files "$UXSTART,sUX-xfer,w4000,q"
+# the transfer ends (B, Stop): the gadget's own flap right after it (the
+# computer sets the console up again, a second or two) asks nothing; a cable
+# pulled for 3 s and more and put in again, 15 s of quiet or not, asks
+ux_fresh
+ux_run ux_stop_flap "$UXSTART,B,w500,R,w300,A,w1800,Wudc=not attached,w800,Wudc=default,w400,Wudc=configured,w2500,q"
+ux_fresh
+ux_run ux_stop_replug "$UXSTART,B,w500,R,w300,A,w1800,Wudc=not attached,w800,Wudc=default,w400,Wudc=configured,w1500,Wudc=not attached,w3600,Wudc=default,w300,Wudc=configured,w1800,B,w300,q"
+# the cable pulled under the transfer (it ends by itself, after UNPLUG_MS) and
+# put in again at once: the same, though the stop's 15 s of quiet have not
+# passed
+ux_fresh
+ux_run ux_unplug_replug "$UXSTART,Wudc=not attached,w4500,Wudc=default,w300,Wudc=configured,w1800,B,w300,q"
+# Charge only, the cable pulled for long and put in again: asks again
+ux_fresh
+ux_run ux_charge_replug "$UXPLUG,A,w600,Wudc=not attached,w4000,Wudc=default,w300,Wudc=configured,w1800,B,w300,q"
 ux_fresh
 ux_rc start 2
 ux_run ux_fail2 "$UXSTART,sUX-fail-use,q"
@@ -285,6 +313,40 @@ ck("in a game nothing is asked, nor back on Home with the cable in",
    "game over" in err("ux_ingame"))
 ck("child mode: nothing is asked", len(ask("ux_child")) == 0 and
    cmds("ux_child") == [])
+
+def ulog(tag):
+    # the frontend's own lines of the cable and the transfer (fe_log: in the
+    # switcher log on the console, here on stderr too)
+    return re.findall(r"x7fe: log (usb .*)", err(tag))
+
+def opens(tag):
+    return [l for l in ulog(tag) if "the Use USB to dialog opens" in l]
+
+def refused(tag):
+    return [l for l in ulog(tag) if "configured, no dialog:" in l]
+
+ck("the log has the cable: its start-up word, then each change once, with "
+   "the uptime and the gates (%s)" % ulog("ux_ask")[:3],
+   any(l.startswith("usb cable: at start-up 'not attached'") for l in ulog("ux_ask")) and
+   any(re.match(r"usb cable: 'not attached' -> 'configured' \(up=\d+\.\d, "
+                r"fresh=0, quiet 0 ms left, ux=0, state=\d+\)", l)
+       for l in ulog("ux_ask")) and len(opens("ux_ask")) == 1)
+ck("... and it is bounded: no line while the word stays (%d lines)" %
+   len(ulog("ux_ask")), len(ulog("ux_ask")) <= 6)
+ck("a connection that opens nothing says why: not on Home (%s)" %
+   refused("ux_why")[:1], len(refused("ux_why")) == 1 and
+   len(opens("ux_why")) == 0)
+ck("a connection already there at start-up is not a plug-in: no 'configured' "
+   "line of a refusal either (%s)" % ulog("ux_already"),
+   len(opens("ux_already")) == 0)
+ck("child mode says so (%s)" % refused("ux_child")[:1],
+   len(refused("ux_child")) == 1 and "child mode" in refused("ux_child")[0])
+ck("a suspended port set up again (default, addressed, configured) is a "
+   "plug-in: asks again (%d opens)" % len(opens("ux_susp_replug")),
+   len(opens("ux_susp_replug")) == 2)
+ck("a suspended port that only wakes is not (%d opens)" %
+   len(opens("ux_susp_resume")), len(opens("ux_susp_resume")) == 1 and
+   cmds("ux_susp_resume") == [])
 ck("a cable in when the frontend starts: nothing is asked",
    len(ask("ux_already")) == 0 and cmds("ux_already") == [])
 
@@ -302,6 +364,34 @@ ck("the transfer screen is still: no frame redraws in %d seconds of it" %
    len(st), len(st) >= 2 and all(s[2] == "0" for s in st))
 ck("no list is read while the computer has it: the lists are read once, at "
    "the start (%s)" % systems("ux_files"), len(systems("ux_files")) == 1)
+ck("nothing is written to the log while the computer has X7DATA: its start "
+   "answer is held back (%s)" % ulog("ux_files")[-2:],
+   not any("x7-usb-transfer start" in l for l in ulog("ux_files")))
+ck("... and is in it, with the status and the stop's answer, once X7DATA is "
+   "back (%s)" % ulog("ux_eject")[-5:],
+   any(l.startswith("usb transfer: x7-usb-transfer start -> exit 0") and
+       "held back until X7DATA was ours" in l for l in ulog("ux_eject")) and
+   any(l.startswith("usb transfer: status is now ejected") for l in ulog("ux_eject")) and
+   any(l.startswith("usb transfer: x7-usb-transfer stop -> exit 0") for l in ulog("ux_eject")))
+ck("after Stop with the gadget's own flap (not attached, default, configured) "
+   "right after it: no second dialog, 'quiet' says why (%s)" %
+   refused("ux_stop_flap"),
+   len(opens("ux_stop_flap")) == 1 and
+   any("quiet" in l for l in refused("ux_stop_flap")))
+ck("... a cable pulled for 3.6 s and put in again 4 s after the Stop (inside "
+   "the quiet 15 s) asks again (%d opens)" % len(opens("ux_stop_replug")),
+   len(opens("ux_stop_replug")) == 2 and
+   any("the quiet time after our own gadget change ends" in l
+       for l in ulog("ux_stop_replug")))
+ck("the cable pulled under the transfer (it ends by itself) and put in again "
+   "inside the stop's quiet time asks again (%d opens, %s)" %
+   (len(opens("ux_unplug_replug")), cmds("ux_unplug_replug")),
+   len(opens("ux_unplug_replug")) == 2 and
+   cmds("ux_unplug_replug") == ["start", "unplugged", "stop"])
+ck("Charge only, the cable out for 4 s and in again: asks again, unplugged "
+   "ran once (%s)" % cmds("ux_charge_replug"),
+   len(opens("ux_charge_replug")) == 2 and
+   cmds("ux_charge_replug") == ["charge", "unplugged"])
 ck("start 2: X7DATA is in use, it says so (%s)" % toasts("ux_fail2")[-1:],
    any("X7DATA is in use: Transfer files could not start" in t
        for t in toasts("ux_fail2")) and "title=[Transfer files]" not in
