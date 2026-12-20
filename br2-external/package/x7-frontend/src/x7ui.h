@@ -108,8 +108,13 @@ void x7ui_crash_restore(void);
 void x7ui_stop(void);
 int  x7ui_stopped(void);
 
-/* the next button press (with the pad's auto-repeat), or -1 after
- * timeout_ms (-1: no limit). The pill is kept up to date meanwhile. */
+/* The next button press (with the pad's auto-repeat), or -1 after
+ * timeout_ms (-1: no limit). It also returns -1, within 100 ms, once
+ * x7ui_stop() was called (from a signal handler: the FN menu's Exit App is
+ * a SIGTERM): an app that waits here for ever still gets to save and leave.
+ * Meanwhile the volume / brightness pill is kept up to date: when it
+ * appears, moves or fades, the canvas is presented again with the pill over
+ * it, so draw your screen and x7ui_present() it before waiting. */
 int  x7ui_key(int timeout_ms);
 /* "A", "B", "UP" ... for X7UI_A ...; NULL for anything else */
 const char *x7ui_key_name(int k);
@@ -160,8 +165,11 @@ void x7ui_hints(const char *const *letters, const char *const *labels,
 /* the canvas to the screen, with the volume / brightness pill over it
  * when x7-hwmon says one is up */
 void x7ui_present(void);
-/* the pill changed since the last x7ui_present() (it fades): present
- * again; *wait_ms is lowered to when it next will */
+/* The pill changed since the last x7ui_present() (it fades): present
+ * again; *wait_ms is lowered to when it next will (it is INT_MAX for no
+ * limit, so a caller that waits for -1 converts it back). x7ui_key() does
+ * all this by itself; an app with a loop of its own that never calls it
+ * uses this. wait_ms may be NULL. */
 int  x7ui_pill_tick(int *wait_ms);
 
 /* ------------------------------------------------------------ dialogs */

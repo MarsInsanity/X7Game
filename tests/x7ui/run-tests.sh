@@ -56,7 +56,14 @@ if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
 else
 	bad "C app test build"; head -30 "$LOG/capp-build.log"
 fi
-# the Android dialog (dialog.c) of any shape: tests/frontend/dialogtest.c
+# the C API function by function (apitest.c)
+if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -DX7_HEADLESS $XWARN \
+    -I"$SRC" -I"$GEN" -o "$XU/apitest" "$HERE/apitest.c" $LIBSRC -lm \
+    2>"$LOG/apitest-build.log" && [ ! -s "$LOG/apitest-build.log" ]; then
+	ok "API test build, zero warnings"
+else
+	bad "API test build"; head -30 "$LOG/apitest-build.log"
+fi# the Android dialog (dialog.c) of any shape: tests/frontend/dialogtest.c
 # (it includes x7ui_core.c, so the loop's helpers are in reach)
 DT=$XU/dialogtest
 DTSRC=$(printf '%s\n' $LIBSRC | grep -v '/x7ui_core.c$')
@@ -814,6 +821,66 @@ else
 	x7_no_busybox "x7ui.sh under BusyBox"
 fi
 
+echo "== the C API, function by function (apitest.c) =="
+# at <tag> <exit> <script> [VAR=value ...] -- <case> [args]: one run; stdout
+# in $LOG/<tag>.out, the screen checked as for xu
+at() {
+	local tag=$1 want=$2 toks=$3 got envs=()
+	shift 3
+	while [ $# -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
+	shift
+	env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT="$toks" \
+	    ASAN_OPTIONS=detect_leaks=1 "${envs[@]}" "$XU/apitest" "$@" \
+	    </dev/null >"$LOG/$tag.out" 2>"$LOG/$tag.err"
+	got=$?
+	if [ "$got" != "$want" ]; then
+		bad "$tag: exit $got, wanted $want"; tail -3 "$LOG/$tag.err"
+		return 1
+	elif grep -qE 'AddressSanitizer|LeakSanitizer|runtime error' \
+	    "$LOG/$tag.err"; then
+		bad "$tag: sanitizer report"; grep -m3 -E 'Sanitizer|runtime error' "$LOG/$tag.err"
+		return 1
+	fi
+	return 0
+}
+# out_is <tag> <what>: the case printed exactly this (a here-document)
+out_is() {
+	local tag=$1 what=$2
+	if diff -u - "$LOG/$tag.out" >"$LOG/$tag.diff"; then
+		ok "$tag: $what"
+	else
+		bad "$tag: $what"; cat "$LOG/$tag.diff"
+	fi
+}
+
+# x7ui_key(-1) and a real SIGTERM (X7FE_BLOCK: the test build waits for a
+# button as the device does, only x7ui_stop() ends it)
+mktree light
+env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT=w10 X7FE_BLOCK=1 \
+    "$XU/apitest" keystop >"$LOG/keystop.out" 2>"$LOG/keystop.err" </dev/null &
+kpid=$!
+n=0
+until grep -q '^ready' "$LOG/keystop.out" 2>/dev/null || [ $n -gt 200 ]; do
+	sleep 0.05; n=$((n + 1))
+done
+sleep 0.3
+kill -TERM $kpid 2>/dev/null
+n=0
+while kill -0 $kpid 2>/dev/null && [ $n -lt 100 ]; do sleep 0.05; n=$((n + 1)); done
+if kill -0 $kpid 2>/dev/null; then
+	kill -KILL $kpid 2>/dev/null
+	bad "keystop: x7ui_key(-1) did not return after SIGTERM"
+else
+	wait $kpid
+	late=$(sed -n 's/^late_ms=//p' "$LOG/keystop.out")
+	if [ "$(sed -n 's/^key=//p' "$LOG/keystop.out")" = -1 ] &&
+	   [ "$(sed -n 's/^stopped=//p' "$LOG/keystop.out")" = 1 ] &&
+	   [ -n "$late" ] && [ "$late" -le 300 ]; then
+		ok "x7ui_key(-1) returns -1 within ${late} ms of a real SIGTERM"
+	else
+		bad "keystop: $(tr '\n' ' ' <"$LOG/keystop.out")"
+	fi
+fi
 echo "== start-up (this PC; optimised test build, no sanitizers) =="
 mktree light
 if [ -x "$XU/x7ui-fast" ]; then
