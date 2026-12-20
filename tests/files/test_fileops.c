@@ -19,6 +19,8 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
+#include <sys/sysmacros.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -1476,6 +1478,234 @@ static void test_errors_reported(void)
 	wipe(d);
 }
 
+/* ----------------------------------------- the running system (M2) */
+
+/* a mount table in which the device of T is one mount, "mp" of type
+ * "fst" (and a decoy line of another device) */
+static void mi_set(const char *mp, const char *fst)
+{
+	struct stat sb;
+	char path[PATH_MAX], text[1024];
+
+	if (stat(T, &sb)) {
+		perror(T);
+		exit(2);
+	}
+	snprintf(text, sizeof(text),
+		 "20 1 0:%u / /decoy rw - ext4 /dev/x rw\n"
+		 "36 1 %u:%u / %s rw,relatime shared:1 - %s src rw\n",
+		 minor(sb.st_dev) + 1000, major(sb.st_dev), minor(sb.st_dev),
+		 mp, fst);
+	p(path, T, "mountinfo");
+	put(path, text);
+	fo_fs_mountinfo(path);
+}
+
+/* The table the other tests run under: the work folder, the other file
+ * system and /dev are plain mounts of stored files, whatever this host
+ * calls them (a devtmpfs and a tmpfs would be the running system, and
+ * the tests of "another file system" walk through both). */
+static void mi_base(void)
+{
+	const char *devs[3] = { T, OTHER[0] ? OTHER : NULL, "/dev" };
+	char path[PATH_MAX], text[2048] = "";
+	struct stat sb;
+	int i;
+
+	for (i = 0; i < 3; i++) {
+		char line[128];
+
+		if (!devs[i] || stat(devs[i], &sb))
+			continue;
+		snprintf(line, sizeof(line), "%d 1 %u:%u / /base%d rw - ext4 x rw\n",
+			 40 + i, major(sb.st_dev), minor(sb.st_dev), i);
+		strncat(text, line, sizeof(text) - strlen(text) - 1);
+	}
+	p(path, T, "mountinfo");
+	put(path, text);
+	fo_fs_mountinfo(path);
+}
+
+/* the same device twice, as two mounts */
+static void mi_set2(const char *mp1, const char *f1, const char *mp2,
+		    const char *f2)
+{
+	struct stat sb;
+	char path[PATH_MAX], text[1024];
+
+	if (stat(T, &sb)) {
+		perror(T);
+		exit(2);
+	}
+	snprintf(text, sizeof(text),
+		 "36 1 %u:%u / %s rw - %s src rw\n"
+		 "37 1 %u:%u /sub %s rw - %s src rw\n",
+		 major(sb.st_dev), minor(sb.st_dev), mp1, f1,
+		 major(sb.st_dev), minor(sb.st_dev), mp2, f2);
+	p(path, T, "mountinfo");
+	put(path, text);
+	fo_fs_mountinfo(path);
+}
+
+static void test_fs_kind(void)
+{
+	static const char *const live[] = { "proc", "sysfs", "devtmpfs",
+		"devpts", "configfs", "debugfs", "tracefs", "securityfs",
+		"cgroup", "cgroup2", NULL };
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	struct statfs sf;
+	int i, kind_tmp;
+
+	/* by the mount table, whatever the folder is called */
+	for (i = 0; live[i]; i++) {
+		mi_set("/somewhere", live[i]);
+		CHECK_INT(fo_fs_kind(T), FO_FS_SYSTEM);
+	}
+	mi_set("/run", "tmpfs");
+	CHECK_INT(fo_fs_kind(T), FO_FS_SYSTEM);
+	mi_set("/run/lock", "tmpfs");
+	CHECK_INT(fo_fs_kind(T), FO_FS_SYSTEM);
+	mi_set("/tmp", "tmpfs");
+	CHECK_INT(fo_fs_kind(T), FO_FS_NORMAL);
+	mi_set("/dev/shm", "tmpfs");
+	CHECK_INT(fo_fs_kind(T), FO_FS_NORMAL);
+	mi_set("/runner", "tmpfs");
+	CHECK_INT(fo_fs_kind(T), FO_FS_NORMAL);
+	mi_set("/boot", "vfat");
+	CHECK_INT(fo_fs_kind(T), FO_FS_BOOT);
+	mi_set("/\\057boot", "vfat");		/* an escaped slash */
+	CHECK_INT(fo_fs_kind(T), FO_FS_NORMAL);
+	mi_set("\\057boot", "vfat");
+	CHECK_INT(fo_fs_kind(T), FO_FS_BOOT);
+	mi_set("/boot2", "vfat");
+	CHECK_INT(fo_fs_kind(T), FO_FS_NORMAL);
+	mi_set("/share", "ext4");
+	CHECK_INT(fo_fs_kind(T), FO_FS_NORMAL);
+	/* one device mounted twice: the worse of them */
+	mi_set2("/share", "ext4", "/boot", "vfat");
+	CHECK_INT(fo_fs_kind(T), FO_FS_BOOT);
+	mi_set2("/share", "ext4", "/run", "tmpfs");
+	CHECK_INT(fo_fs_kind(T), FO_FS_SYSTEM);
+	/* a folder that is not there cannot be told: closed */
+	CHECK_INT(fo_fs_kind("/no/such/folder"), FO_FS_SYSTEM);
+	CHECK_INT(fo_fs_kind_at(T, "a/b"), FO_FS_SYSTEM);
+	CHECK_INT(fo_fs_kind_at(T, ""), FO_FS_SYSTEM);
+
+	/* every write is refused on the running system, and nothing moves */
+	fresh(s, "fk-src");
+	fresh(d, "fk-dst");
+	p(a, s, "f");
+	put(a, "data");
+	p(a, s, "tree");
+	mkd(a);
+	p(a, s, "tree/x");
+	put(a, "x");
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	k.exists_answer = FO_REPLACE;
+	h = hooks_of(&k);
+	mi_set("/run", "tmpfs");
+	CHECK_INT(fo_delete(s, "f", &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_SYSFS);
+	p(a, s, "f");
+	CHECK(there(a));
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_delete(s, "tree", &h, &st), FO_PARTLY);
+	p(a, s, "tree/x");
+	CHECK(there(a));
+	/* a source of the running system is no source, and no destination */
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_copy(s, "f", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_SYSFS);
+	CHECK_INT(count_entries(d), 0);
+	CHECK_INT(fo_copy(s, "tree", d, &h, &st), FO_PARTLY);
+	CHECK_INT(count_entries(d), 0);
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_PARTLY);
+	p(a, s, "f");
+	CHECK(there(a));
+	CHECK_INT(count_entries(d), 0);
+	CHECK_INT(fo_rename(s, "f", "g"), FO_E_SYSFS);
+	p(a, s, "g");
+	CHECK(!there(a));
+	CHECK_INT(fo_mkdir(s, "newdir"), FO_E_SYSFS);
+	p(a, s, "newdir");
+	CHECK(!there(a));
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	memset(&st, 0, sizeof(st));
+	CHECK_INT(fo_size(s, "tree", &st, &h), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_SYSFS);
+	CHECK_INT(st.files, 0);
+
+	/* the boot partition: allowed (the program asks before) */
+	mi_set("/boot", "vfat");
+	CHECK_INT(fo_mkdir(s, "newdir"), 0);
+	CHECK_INT(fo_rename(s, "newdir", "g"), 0);
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_copy(s, "f", d, &h, &st), FO_DONE);
+	p(a, d, "f");
+	CHECK(there(a));
+	CHECK_INT(fo_delete(d, "f", &h, &st), FO_DONE);
+	p(a, d, "f");
+	CHECK(!there(a));
+	/* stored files: all of it */
+	mi_set("/share", "ext4");
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_DONE);
+	p(a, d, "f");
+	CHECK(there(a));
+
+	/* the real system: by the file system's own magic, with no table
+	 * or a wrong one - /proc is never files */
+	fo_fs_mountinfo("/no/such/mountinfo");
+	CHECK_INT(fo_fs_kind("/proc"), FO_FS_SYSTEM);
+	CHECK_INT(fo_fs_kind_at("/", "proc"), FO_FS_SYSTEM);
+	if (is_dir("/sys") && !statfs("/sys", &sf))
+		CHECK_INT(fo_fs_kind("/sys"), FO_FS_SYSTEM);
+	/* a folder of stored files with no table to read: stored files,
+	 * unless it is a tmpfs (which cannot be told from /run then) */
+	kind_tmp = !statfs(T, &sf) && ((unsigned long)sf.f_type == 0x01021994UL);
+	CHECK_INT(fo_fs_kind(T), kind_tmp ? FO_FS_SYSTEM : FO_FS_NORMAL);
+	fo_fs_mountinfo(NULL);
+	mi_set("/share", "ext4");
+	/* a copy of /proc from the root is refused whatever the table says */
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	h = hooks_of(&k);
+	fresh(b, "fk-proc");
+	CHECK_INT(fo_copy("/", "proc", b, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_SYSFS);
+	CHECK_INT(count_entries(b), 0);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	memset(&st, 0, sizeof(st));
+	CHECK_INT(fo_size("/", "proc", &st, &h), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_SYSFS);
+	CHECK_INT(st.files + st.dirs, 0);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_move("/", "proc", b, &h, &st), FO_PARTLY);
+	CHECK_INT(count_entries(b), 0);
+	/* and out of a file of /proc */
+	CHECK_INT(fo_copy("/proc/self", "status", b, &h, &st), FO_PARTLY);
+	CHECK_INT(count_entries(b), 0);
+	CHECK_INT(fo_mkdir("/proc/self", "x"), FO_E_SYSFS);
+	CHECK_INT(fo_rename("/proc/self", "status", "x"), FO_E_SYSFS);
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	CHECK_INT(fo_delete("/proc/self", "status", &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_SYSFS);
+	mi_base();
+	wipe(s);
+	wipe(d);
+	wipe(b);
+}
+
 int main(int argc, char **argv)
 {
 	struct stat ds, ss;
@@ -1493,6 +1723,7 @@ int main(int argc, char **argv)
 	    !access("/dev/shm", W_OK))
 		snprintf(OTHER, sizeof(OTHER), "%s", "/dev/shm");
 	umask(022);
+	mi_base();
 	test_names();
 	test_within();
 	test_copy_file();
@@ -1509,6 +1740,14 @@ int main(int argc, char **argv)
 	test_mkdir_rename();
 	test_rename_case();
 	test_errors_reported();
+	test_fs_kind();
+	{
+		char c[PATH_MAX];
+
+		p(c, T, "mountinfo");
+		unlink(c);
+		fo_fs_mountinfo(NULL);
+	}
 	if (OTHER[0]) {
 		char c[PATH_MAX];
 

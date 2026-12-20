@@ -354,6 +354,78 @@ ui mkdir-cancel 'Y,D,D,A,SE'
 finish mkdir-cancel
 expect "SELECT cancels the name: no folder" gone "$S/1"
 
+echo "== the running system and the boot partition =="
+# mi <mount point> <type>: a mount table in which the world's device is
+# that mount (the real table says the world is stored files)
+mi() {
+	local d maj min
+	d=$(stat -c %d "$W")
+	maj=$(( ((d >> 8) & 0xfff) | ((d >> 32) & ~0xfff) ))
+	min=$(( (d & 0xff) | ((d >> 12) & ~0xff) ))
+	printf '36 1 %s:%s / %s rw - %s src rw\n' "$maj" "$min" "$1" "$2" \
+		>"$U/mountinfo"
+}
+SYS="msg System files | This is the console's live system"
+world
+mi /run tmpfs
+ui sys-delete 'D,D,X,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
+finish sys-delete
+expect "the running system: delete refused, said" traced "$SYS"
+expect "... the file is there" body "$S/b.txt" bee
+ui sys-copy 'ST,D,D,X,A,A,w300' X7FILES_MOUNTINFO="$U/mountinfo"
+finish sys-copy
+expect "the running system: copy refused, said" traced "$SYS"
+expect "... nothing copied" [ ! -e "$S/Dir1/b.txt" ]
+ui sys-move 'ST,D,D,X,D,A,A,w300' X7FILES_MOUNTINFO="$U/mountinfo"
+finish sys-move
+expect "the running system: move refused, said" traced "$SYS"
+expect "... the file stays" body "$S/b.txt" bee
+ui sys-rename 'D,D,X,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
+finish sys-rename
+expect "the running system: rename refused, said" traced "$SYS"
+expect "... same name" body "$S/b.txt" bee
+ui sys-mkdir 'Y,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
+finish sys-mkdir
+expect "the running system: new folder refused, said" traced "$SYS"
+ui sys-size 'X,D,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
+finish sys-size
+expect "the running system: size refused, said" traced "$SYS"
+expect "... no size page" untraced "msg Size"
+for t in proc sysfs devtmpfs configfs debugfs tracefs securityfs cgroup2; do
+	world
+	mi /x "$t"
+	ui "sys-$t" 'D,D,X,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
+	finish "sys-$t"
+	expect "$t: delete refused, the file is there" traced "$SYS"
+done
+world
+mi /tmp tmpfs
+ui sys-tmp 'D,D,X,D,D,D,A,R,A,w2500' X7FILES_MOUNTINFO="$U/mountinfo"
+finish sys-tmp
+expect "another tmpfs is stored files: delete goes" gone "$S/b.txt"
+
+world
+mi /boot vfat
+ui boot-no 'D,D,X,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
+finish boot-no
+expect "the boot partition: delete asks first" traced "bootwarn"
+expect "... No (the default) leaves the file" body "$S/b.txt" bee
+world
+mi /boot vfat
+ui boot-yes 'D,D,X,D,D,D,A,R,A,R,A,w2500' X7FILES_MOUNTINFO="$U/mountinfo"
+finish boot-yes
+expect "the boot partition: Yes, then the usual question: deleted" gone "$S/b.txt"
+world
+mi /boot vfat
+ui boot-copy 'ST,D,D,X,A,R,A,w2500' X7FILES_MOUNTINFO="$U/mountinfo"
+finish boot-copy
+expect "the boot partition: copy into it asks too" traced "bootwarn"
+expect "... Yes: copied" body "$S/Dir1/b.txt" bee
+world
+ui share-nowarn 'D,D,X,D,D,D,A,R,A,w2500'
+finish share-nowarn
+expect "stored files: no warning" untraced "bootwarn"
+
 echo "== marks, view, details, disk =="
 world
 ui marks 'SE,SE,sM,Y,A,sALL,Y,D,A,sNONE'

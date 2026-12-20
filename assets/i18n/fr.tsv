@@ -896,3 +896,5 @@ Total	Total
 Used	Utilisé
 View	Afficher
 Wrong PIN	PIN incorrect
+This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ceci est le système en cours d'exécution de la console, pas des fichiers stockés. Il ne peut pas être modifié, copié ni mesuré ici.
+These files start the console. If you change them, it might not start any more. Go on?	Ces fichiers démarrent la console. Si tu les modifies, elle risque de ne plus démarrer. Continuer ?

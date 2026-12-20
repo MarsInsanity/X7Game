@@ -896,3 +896,5 @@ Total	总计
 Used	已用
 View	查看
 Wrong PIN	PIN 错误
+This is the console's live system, not stored files. It cannot be changed, copied or measured here.	这是主机正在运行的系统，不是存储的文件。这里不能更改、复制或测量。
+These files start the console. If you change them, it might not start any more. Go on?	这些文件用于启动主机。如果更改它们，主机可能无法再启动。要继续吗？

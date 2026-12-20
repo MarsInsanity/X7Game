@@ -289,6 +289,10 @@ static const char *err_text(int e)
 		return T("Another drive: left alone");
 	case FO_E_DEEP:
 		return T("The folders are nested too deep");
+	case FO_E_SYSFS:
+		return T("This is the console's live system, not stored "
+			 "files. It cannot be changed, copied or measured "
+			 "here.");
 	case FO_E_NAME:
 	case EINVAL:
 		return T("This name cannot be used");
@@ -398,15 +402,28 @@ static void usb_message(void)
 		    NULL);
 }
 
-/* may the operation start: both folders allowed, and no PC on the card
- * while it would write inside /share */
-static int op_ok(const char *a, const char *b, int writes)
+static void system_message(void)
+{
+	say(T("System files"), err_text(FO_E_SYSFS), NULL);
+}
+
+/* may the operation start: both folders allowed (the PIN outside /share),
+ * neither is the console's running system (/proc, /sys, /dev, /run: no
+ * writes there, nothing copied or measured from there), no PC on the card
+ * while it would write inside /share, and a write to the boot partition
+ * only after a second, plain warning. a is the folder the names are in,
+ * b the folder it goes to (or NULL); a_wr and b_wr say what is done to
+ * each. */
+static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
+		 const char **names, int n)
 {
 	const char *ps[2] = { a, b };
-	int i, in_share = 0;
+	int wr[2] = { a_wr, b_wr };
+	int i, in_share = 0, boot_write = 0;
 
 	for (i = 0; i < 2; i++) {
 		char real[PATH_MAX];
+		int kind;
 
 		if (!ps[i])
 			continue;
@@ -418,11 +435,33 @@ static int op_ok(const char *a, const char *b, int writes)
 			in_share = 1;
 		else if (!unlock())
 			return 0;
+		kind = fo_fs_kind(real);
+		if (kind == FO_FS_SYSTEM) {
+			system_message();
+			return 0;
+		}
+		if (kind == FO_FS_BOOT && wr[i])
+			boot_write = 1;
 	}
-	if (writes && in_share && usb_busy()) {
+	/* a folder that is a mount point of the running system, inside a
+	 * folder that is not (/run, in /) */
+	for (i = 0; i < n; i++)
+		if (fo_fs_kind_at(a, names[i]) == FO_FS_SYSTEM) {
+			system_message();
+			return 0;
+		}
+	if ((a_wr || b_wr) && in_share && usb_busy()) {
 		usb_message();
 		return 0;
 	}
+	if (boot_write)
+		TRACE("bootwarn");
+	if (boot_write &&
+	    x7ui_yesno(T("System files"),
+		       T("These files start the console. If you change them, "
+			 "it might not start any more. Go on?"),
+		       NULL, NULL, 1) != X7UI_OK)
+		return 0;
 	return 1;
 }
 
@@ -913,7 +952,7 @@ static void copy_or_move(int move)
 		free(names);
 		return;
 	}
-	if (!op_ok(s->path, d->path, 1)) {
+	if (!op_ok(s->path, move, d->path, 1, names, n)) {
 		free(names);
 		return;
 	}
@@ -955,7 +994,7 @@ static void do_delete(void)
 		free(names);
 		return;
 	}
-	if (!op_ok(s->path, NULL, 1)) {
+	if (!op_ok(s->path, 1, NULL, 0, names, n)) {
 		free(names);
 		return;
 	}
@@ -1028,7 +1067,7 @@ static void do_size(void)
 		free(names);
 		return;
 	}
-	if (!op_ok(s->path, NULL, 0)) {
+	if (!op_ok(s->path, 0, NULL, 0, names, n)) {
 		free(names);
 		return;
 	}
@@ -1076,8 +1115,12 @@ static void do_rename(void)
 		return;
 	}
 	e = &s->e[s->sel];
-	if (!op_ok(s->path, NULL, 1))
-		return;
+	{
+		const char *one = e->name;
+
+		if (!op_ok(s->path, 1, NULL, 0, &one, 1))
+			return;
+	}
 	snprintf(name, sizeof(name), "%s", e->name);
 	r = x7ui_input(T("Rename"), NULL, name, sizeof(name), 1, NAME_MAX, 0);
 	if (r != X7UI_OK || !strcmp(name, e->name))
@@ -1124,7 +1167,7 @@ static void do_mkdir(void)
 	char name[NAME_MAX + 2];
 	int why = 0, r, i;
 
-	if (!op_ok(s->path, NULL, 1))
+	if (!op_ok(s->path, 1, NULL, 0, NULL, 0))
 		return;
 	name[0] = 0;
 	r = x7ui_input(T("New folder"), NULL, name, sizeof(name), 1, NAME_MAX,
@@ -1651,6 +1694,8 @@ int main(void)
 			top_dir = v;
 		if ((v = getenv("X7FILES_USB")))
 			usb_flag = v;
+		if ((v = getenv("X7FILES_MOUNTINFO")))
+			fo_fs_mountinfo(v);
 	}
 #endif
 	if (x7ui_open()) {

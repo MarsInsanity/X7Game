@@ -682,7 +682,9 @@ Today it holds three:
   starts in your game card (X7DATA). Going out of it (**B** at the top, or
   a link to somewhere else) asks the console's PIN once; with no PIN set it
   never goes out, and says "Set a PIN in Settings to open X7 Game's own
-  files." Take care: with the PIN it can delete what the console runs on.
+  files." Take care: with the PIN it can delete what the console runs on
+  (the boot partition asks once more first; the live system - `/proc`,
+  `/sys`, `/dev`, `/run` - cannot be changed from here at all).
   It is not in child mode. **D-pad** up/down move, left/right change the
   panel, **L1/R1** a page, **A** opens a folder or a file's menu (View,
   Details), **B** goes up, **X** acts on the marked files (Copy, Move,

@@ -382,6 +382,25 @@ for every system the card has, so the file gets one line per system).
   app, reads the lines again before every PIN check and every save and
   after an app ends (`sec_refresh_fail()`), so neither program loses the
   other's tries.
+- **The running system is read-only to it.** With the PIN the File Manager
+  can open every folder, but not change what is not stored files: no
+  write (delete, move, rename, new folder, copy into) in a folder that is
+  on `proc`, `sysfs`, `devtmpfs`, `devpts`, `configfs`, `debugfs`,
+  `tracefs`, `securityfs`, `cgroup`, `cgroup2` (and `pstore`, `bpf`,
+  `mqueue`, `binfmt_misc`, `fusectl`, `efivarfs`, `selinuxfs`, `nsfs`) or
+  on the tmpfs mounted at `/run` (the USB flag, pid files), and nothing is
+  copied, moved or measured *from* them (a copy of `/proc/kcore` on the
+  card). "On" is the folder's device as the kernel's mount table
+  (`/proc/self/mountinfo`) and `statfs` say - not the path it was reached
+  by, so a link or `..` changes nothing; a folder that cannot be looked at
+  is refused. The refusal is in `fileops.c` itself (`FO_E_SYSFS`), so no
+  caller can skip it, and the screen says why ("This is the console's
+  live system, not stored files..."). Other tmpfs (`/tmp`, `/dev/shm`) are
+  stored files.
+- **The boot partition (`/boot`, FAT, the one mounted there) can be
+  changed, after a second warning**: "These files start the console. If you
+  change them, it might not start any more. Go on?" (No is the default),
+  for every write there; reading and copying out of it asks nothing.
 - No shell, no `system()`, no `popen()`; links are never followed in a
   copy, move or delete (fd-relative operations with `O_NOFOLLOW`).
 - A PC that holds the card (USB transfer) blocks writes inside `/share`.
