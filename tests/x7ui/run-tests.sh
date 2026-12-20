@@ -856,6 +856,61 @@ out_is() {
 # x7ui_key(-1) and a real SIGTERM (X7FE_BLOCK: the test build waits for a
 # button as the device does, only x7ui_stop() ends it)
 mktree light
+# the canvas starts as the page that was on the screen (red, from mktree)
+if at seed 0 w10 -- seed; then
+	out_is seed "the canvas is the page at open, not memory" <<'EOF'
+seed=f800 f800
+EOF
+fi
+# drawing and dialogs before x7ui_open() and after x7ui_close()
+if at closed 0 w10 -- closed; then
+	out_is closed "no crash, no canvas, every dialog says ERROR (3)" <<'EOF'
+canvas=null
+width=0
+msgbox=3
+yesno=3
+menu=3
+input=3
+slider=3
+toast=3
+text_view=3
+pill=0
+pill_null=0
+key=-1
+-- after close
+canvas=null
+width=0
+msgbox=3
+yesno=3
+menu=3
+input=3
+slider=3
+toast=3
+text_view=3
+pill=0
+pill_null=0
+key=-1
+EOF
+fi
+# a toast over the app's own screen: the app's screen is back after it
+if at toastscreen 0 w10 -- toastscreen; then
+	out_is toastscreen "the canvas is the app's screen again after a toast" <<'EOF'
+canvas=07e0
+EOF
+	if [ "$(od -An -tx1 -j $(( (100 * 640 + 100) * 2 )) -N2 "$R/dev/fb0" | tr -d ' \n')" = e007 ]; then
+		ok "toastscreen: the screen shows the app's screen, not the page it started from"
+	else
+		bad "toastscreen: the screen after the toast is not the app's"
+	fi
+fi
+mktree light
+if at toastkeys 0 A -- toastkeys; then
+	out_is toastkeys "a toast without wait leaves the button for the app" <<'EOF'
+toast=0
+key=A
+EOF
+fi
+mktree light
 env X7FE_ROOT="$R" X7FE_OUT="$OUT" X7FE_SCRIPT=w10 X7FE_BLOCK=1 \
     "$XU/apitest" keystop >"$LOG/keystop.out" 2>"$LOG/keystop.err" </dev/null &
 kpid=$!
