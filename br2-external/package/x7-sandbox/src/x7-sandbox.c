@@ -1552,6 +1552,7 @@ static void wc_open(void)
 				app_id, strerror(errno));
 		return;
 	}
+	errno = 0;
 	if (read(wc_fd, &wc_orig, 1) != 1) {
 		e = errno;
 		fprintf(stderr, "x7-sandbox: %s: cannot read the screen's mmap_wc "

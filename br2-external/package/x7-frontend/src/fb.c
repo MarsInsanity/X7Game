@@ -63,8 +63,9 @@ void fb_wc_restore(void)
 	path_of(path, sizeof(path), WC_SYSFS);
 	fd = open(path, O_WRONLY | O_CLOEXEC);
 	if (fd < 0) {
-		fprintf(stderr, "x7-frontend: cannot open %s to set mmap_wc=%d: "
-			"%s\n", path, on, strerror(errno));
+		if (errno != ENOENT)
+			fprintf(stderr, "x7-frontend: cannot open %s to set "
+				"mmap_wc=%d: %s\n", path, on, strerror(errno));
 		return;
 	}
 	r = write(fd, on ? "1" : "0", 1);

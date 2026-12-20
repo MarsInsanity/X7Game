@@ -1,7 +1,7 @@
 /*
  * The keymap parser of TreeFrogUI's native ports, run against X7 Game's
  * keymap.txt: a faithful copy of the load_keymap() in
- *   ports/bad-onion/source/sf3500/joykey.c (17-32)
+ *   ports/bad-onion/source/sf3500/joykey.c (14-32; key names 14-15)
  *   ports/blockdude/source/src/sf3500/joykey.cpp (19-31)
  *   ports/gweled/source/plat/joykey.cpp (18-30)
  *   ports/watercloset/source/sf3500/joykey.cpp (18-30)
