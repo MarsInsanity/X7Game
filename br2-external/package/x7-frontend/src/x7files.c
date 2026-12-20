@@ -1060,6 +1060,9 @@ static void copy_or_move(int move)
 		return;
 	}
 	memset(&all, 0, sizeof(all));
+	/* one destination for all the names: it is looked at for a dead
+	 * copy's leftovers once, not once for every name */
+	fo_batch(1);
 	for (i = 0; i < n && res != FO_CANCELLED; i++) {
 		int r;
 
@@ -1072,6 +1075,8 @@ static void copy_or_move(int move)
 		all.errors += st.errors;
 		all.other_fs += st.other_fs;
 	}
+	fo_batch(0);
+	TRACE("clean-scans %d", fo_clean_scans());
 	free(names);
 	reread_all();
 	summary(res, &all);

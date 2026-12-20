@@ -131,6 +131,14 @@ int fo_fs_readonly(const char *dir);
  * open on fd; NULL for the real one. */
 void fo_fs_readonly_hook(int (*fn)(int fd));
 
+/* A run of copies and moves into one folder (the File Manager's one action
+ * over many names): between fo_batch(1) and fo_batch(0) the destination is
+ * looked at for a dead copy's temporary files once, not before every item.
+ * Outside, every copy looks (as it did). fo_clean_scans() counts the looks
+ * made since the program started (the tests'). */
+void fo_batch(int on);
+int fo_clean_scans(void);
+
 /* 1 when name is one plain name for a new file or folder: not empty, not
  * "." or "..", no '/', no control character, at most 255 bytes. Otherwise
  * 0, and *why (when not NULL) says it: EINVAL for a bad character or an

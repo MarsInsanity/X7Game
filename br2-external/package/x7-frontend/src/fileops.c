@@ -596,11 +596,29 @@ static int temp_owner(const char *name, long *pid)
  * one whose process is alive (this one's too: they are the copy under
  * way; a number the system has given to another process by now only
  * leaves the file where it is). */
+static int clean_scans;		/* looks made (the tests count them) */
+static int batch_on;		/* inside fo_batch(1) */
+static int batch_have;		/* the folder below was looked at already */
+static dev_t batch_dev;
+static ino_t batch_ino;
+
+void fo_batch(int on)
+{
+	batch_on = on;
+	batch_have = 0;
+}
+
+int fo_clean_scans(void)
+{
+	return clean_scans;
+}
+
 static void clean_stale(int dfd)
 {
 	char **v = list_names(dfd);
 	size_t i;
 
+	clean_scans++;
 	for (i = 0; v && v[i]; i++) {
 		struct stat sb;
 		long pid;
@@ -615,6 +633,24 @@ static void clean_stale(int dfd)
 		ignore(unlinkat(dfd, v[i], 0));
 	}
 	names_free(v);
+}
+
+/* the destination of a copy or a move: looked at once for the whole run
+ * between fo_batch(1) and fo_batch(0) (a folder of thousands of names is not
+ * read again and again for each item), every time outside one */
+static void clean_dest(int dfd)
+{
+	struct stat ds;
+
+	if (batch_on && !fstat(dfd, &ds)) {
+		if (batch_have && batch_dev == ds.st_dev &&
+		    batch_ino == ds.st_ino)
+			return;
+		batch_have = 1;
+		batch_dev = ds.st_dev;
+		batch_ino = ds.st_ino;
+	}
+	clean_stale(dfd);
 }
 
 /* ------------------------------------------------------------- counting */
@@ -1028,7 +1064,7 @@ static int copy_begin(struct fo *f, const char *dir, const char *name,
 		return f->stop ? FO_CANCELLED : FO_PARTLY;
 	}
 	/* a copy killed before leaves its temporary file here for good */
-	clean_stale(*dfd);
+	clean_dest(*dfd);
 	f->dev = sb.st_dev;
 	f->into_dev = ds.st_dev;
 	f->into_ino = ds.st_ino;
