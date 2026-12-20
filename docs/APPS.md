@@ -134,6 +134,11 @@ so it sees the whole system, and it is guarded in three ways:
   name. A link is copied or deleted as a link and never followed. A folder
   cannot be copied into itself, a folder is never replaced by a file (or the
   reverse), a half-written copy is removed after an error or a cancel.
+- **The running system is read-only.** The PIN opens every folder, but
+  `/proc`, `/sys`, `/dev`, `/run` and the like (by the mount's file system
+  type, not the name) take no change and give nothing to copy or
+  measure; and a change on the boot partition (`/boot`) asks a second time
+  that the console might not start afterwards (docs/SECURITY.md 4.1a).
 - **Never in child mode.** `x7-launch --app files` refuses it (exit 6, as
   for the emulators), the Apps tab does not show it, and the program checks
   once more itself (`sec_child_on()`).

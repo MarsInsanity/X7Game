@@ -24,6 +24,8 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 
 #include "fileops.h"
@@ -196,6 +198,221 @@ static int item_ok(const char *name)
 static int open_dir(const char *path)
 {
 	return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+}
+
+/* ------------------------------------------------- what a folder is on */
+
+static char mountinfo_path[PATH_MAX] = "/proc/self/mountinfo";
+
+void fo_fs_mountinfo(const char *path)
+{
+	snprintf(mountinfo_path, sizeof(mountinfo_path), "%s",
+		 path && path[0] ? path : "/proc/self/mountinfo");
+}
+
+/* file systems that are the running system, not stored files: a write
+ * there acts on the kernel (a node of /dev, a switch of /sys, the USB
+ * flag in /run), and a read of them is not a copy of anything. By the
+ * name the mount table gives them. */
+static const char *const live_fs[] = {	/* i18n: no */
+	"proc", "sysfs", "devtmpfs", "devpts", "configfs", "debugfs", /* i18n: no */
+	"tracefs", "securityfs", "cgroup", "cgroup2", "pstore", "bpf", /* i18n: no */
+	"mqueue", "binfmt_misc", "fusectl", "efivarfs", "selinuxfs", "nsfs", /* i18n: no */
+	"rpc_pipefs", NULL	/* i18n: no */
+};
+
+/* the same by the magic number statfs() gives them (when the mount table
+ * cannot be read, or does not know the device). devtmpfs and tmpfs have
+ * the same one: a tmpfs is told apart by its mount point, below. */
+static int live_magic(long t)
+{
+	switch ((unsigned long)t & 0xffffffffUL) {
+	case 0x9fa0UL:		/* proc */
+	case 0x62656572UL:	/* sysfs */
+	case 0x62656570UL:	/* configfs */
+	case 0x64626720UL:	/* debugfs */
+	case 0x74726163UL:	/* tracefs */
+	case 0x73636673UL:	/* securityfs */
+	case 0x27e0ebUL:	/* cgroup */
+	case 0x63677270UL:	/* cgroup2 */
+	case 0x1cd1UL:		/* devpts */
+	case 0x6165676cUL:	/* pstore */
+	case 0xcafe4a11UL:	/* bpf */
+	case 0x19800202UL:	/* mqueue */
+	case 0x42494e4dUL:	/* binfmt_misc */
+	case 0xde5e81e4UL:	/* efivarfs */
+	case 0xf97cff8cUL:	/* selinuxfs */
+		return 1;
+	}
+	return 0;
+}
+
+/* "\040" and the like in a mount point of the table */
+static void mi_unescape(char *s)
+{
+	char *o = s;
+
+	while (*s) {
+		if (s[0] == '\\' && s[1] >= '0' && s[1] <= '3' &&
+		    s[2] >= '0' && s[2] <= '7' && s[3] >= '0' && s[3] <= '7') {
+			*o++ = (char)(((s[1] - '0') << 6) | ((s[2] - '0') << 3) |
+				      (s[3] - '0'));
+			s += 4;
+		} else {
+			*o++ = *s++;
+		}
+	}
+	*o = 0;
+}
+
+/* what one mount of the table is */
+static int mount_kind(const char *mp, const char *fstype)
+{
+	int i;
+
+	for (i = 0; live_fs[i]; i++)
+		if (!strcmp(fstype, live_fs[i]))
+			return FO_FS_SYSTEM;
+	/* /run is a tmpfs of the running system (the USB flag, the pid
+	 * files); any other tmpfs (/tmp, /dev/shm) is only a place to put
+	 * files */
+	if ((!strcmp(fstype, "tmpfs") || !strcmp(fstype, "ramfs")) &&
+	    (!strcmp(mp, "/run") || !strncmp(mp, "/run/", 5)))
+		return FO_FS_SYSTEM;
+	/* the boot partition: the kernel and what starts it */
+	if (!strcmp(mp, "/boot"))
+		return FO_FS_BOOT;
+	return FO_FS_NORMAL;
+}
+
+/* the file system of the open descriptor (a folder, or O_PATH of one).
+ * Decided on the device the kernel says it is, through the mount table -
+ * never on the name the caller used for it. Fails closed. */
+static int kind_fd(int fd)
+{
+	struct stat sb;
+	struct statfs sf;
+	unsigned maj, min, want_maj, want_min;
+	int kind = FO_FS_NORMAL, seen = 0, tmpfs;
+	int best = FO_FS_NORMAL, best_len = -1;
+	char *line = NULL;
+	char here[PATH_MAX], self[48];
+	ssize_t hn;
+	size_t cap = 0;
+	FILE *fp;
+
+	if (fstat(fd, &sb) || fstatfs(fd, &sf))
+		return FO_FS_SYSTEM;
+	if (live_magic((long)sf.f_type))
+		return FO_FS_SYSTEM;
+	tmpfs = (unsigned long)sf.f_type == 0x01021994UL ||
+		(unsigned long)sf.f_type == 0x858458f6UL;
+	want_maj = major(sb.st_dev);
+	want_min = minor(sb.st_dev);
+	/* where the kernel says the descriptor is: one device can be
+	 * mounted in two places (/dev/shm and /run/shm), and the mount the
+	 * folder was reached through is the one that counts. Not the name
+	 * the caller gave: what the kernel made of it. */
+	here[0] = 0;
+	snprintf(self, sizeof(self), "/proc/self/fd/%d", fd);
+	hn = readlink(self, here, sizeof(here) - 1);
+	here[hn > 0 ? hn : 0] = 0;
+	fp = fopen(mountinfo_path, "re");
+	if (!fp)
+		return tmpfs ? FO_FS_SYSTEM : FO_FS_NORMAL;
+	while (getline(&line, &cap, fp) > 0) {
+		char *tok[48], *sp = NULL, *t, *mp, *fst = NULL;
+		int n = 0, i, k;
+
+		for (t = strtok_r(line, " \n", &sp); t && n < 48;
+		     t = strtok_r(NULL, " \n", &sp))
+			tok[n++] = t;
+		if (n < 10 || sscanf(tok[2], "%u:%u", &maj, &min) != 2 ||
+		    maj != want_maj || min != want_min)
+			continue;
+		for (i = 6; i + 1 < n; i++)
+			if (!strcmp(tok[i], "-")) {
+				fst = tok[i + 1];
+				break;
+			}
+		if (!fst)
+			continue;
+		mp = tok[4];
+		mi_unescape(mp);
+		seen = 1;
+		k = mount_kind(mp, fst);
+		if (k > kind)
+			kind = k;
+		/* the mount the folder is in: the longest mount point that
+		 * is a folder-wise prefix of where it is */
+		if (here[0]) {
+			size_t ml = strlen(mp);
+
+			if ((ml == 1 && mp[0] == '/') ||
+			    (!strncmp(here, mp, ml) &&
+			     (here[ml] == 0 || here[ml] == '/'))) {
+				if ((int)ml > best_len) {
+					best_len = (int)ml;
+					best = k;
+				}
+			}
+		}
+	}
+	free(line);
+	fclose(fp);
+	if (!seen && tmpfs)
+		return FO_FS_SYSTEM;	/* a tmpfs the table does not know */
+	/* the mount it is in, when that is plain; else (the path told
+	 * nothing: the worst of every mount of the device) fail closed */
+	return best_len >= 0 ? best : kind;
+}
+
+int fo_fs_kind(const char *dir)
+{
+	int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC), k;
+
+	if (fd < 0)
+		return FO_FS_SYSTEM;
+	k = kind_fd(fd);
+	close(fd);
+	return k;
+}
+
+/* the item itself: a folder that is a mount point is its own file
+ * system; anything else is on the folder's */
+static int kind_at(int dfd, const char *name)
+{
+	struct stat sb, ds;
+	int fd, k;
+
+	if (fstat(dfd, &ds))
+		return FO_FS_SYSTEM;
+	if (fstatat(dfd, name, &sb, AT_SYMLINK_NOFOLLOW))
+		return errno == ENOENT ? kind_fd(dfd) : FO_FS_SYSTEM;
+	if (!S_ISDIR(sb.st_mode) || sb.st_dev == ds.st_dev)
+		return kind_fd(dfd);
+	fd = openat(dfd, name, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0)
+		return FO_FS_SYSTEM;
+	k = kind_fd(fd);
+	close(fd);
+	if (kind_fd(dfd) > k)
+		k = kind_fd(dfd);
+	return k;
+}
+
+int fo_fs_kind_at(const char *dir, const char *name)
+{
+	int fd, k;
+
+	if (!name || !name[0] || strchr(name, '/'))
+		return FO_FS_SYSTEM;
+	fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0)
+		return FO_FS_SYSTEM;
+	k = kind_at(fd, name);
+	close(fd);
+	return k;
 }
 
 /* the temporary name of a file being made beside its destination: short,
@@ -398,6 +615,13 @@ int fo_size(const char *dir, const char *name, struct fo_stats *st,
 		return f.stop ? FO_CANCELLED : FO_PARTLY;
 	}
 	snprintf(f.path, sizeof(f.path), "%s", name);
+	/* the running system is not files to measure (its sizes are not
+	 * real, and some of it blocks a read) */
+	if (kind_at(dfd, name) == FO_FS_SYSTEM) {
+		fail(&f, FO_E_SYSFS);
+		close(dfd);
+		return f.stop ? FO_CANCELLED : FO_PARTLY;
+	}
 	f.scan = 1;
 	if (!fstatat(dfd, name, &sb, AT_SYMLINK_NOFOLLOW))
 		f.dev = sb.st_dev;
@@ -684,6 +908,13 @@ static int copy_begin(struct fo *f, const char *dir, const char *name,
 		fail(f, errno);
 		return f->stop ? FO_CANCELLED : FO_PARTLY;
 	}
+	/* never from the running system (a copy of /proc is the kernel's
+	 * memory on the card), never into it */
+	if (kind_at(*sfd, name) == FO_FS_SYSTEM ||
+	    kind_fd(*dfd) == FO_FS_SYSTEM) {
+		fail(f, FO_E_SYSFS);
+		return f->stop ? FO_CANCELLED : FO_PARTLY;
+	}
 	if (S_ISDIR(sb.st_mode) && is_inside(*dfd, &sb)) {
 		fail(f, FO_E_INTO);
 		return f->stop ? FO_CANCELLED : FO_PARTLY;
@@ -839,6 +1070,13 @@ int fo_delete(const char *dir, const char *name, const struct fo_hooks *h,
 		close(dfd);
 		return f.stop ? FO_CANCELLED : FO_PARTLY;
 	}
+	/* nothing is deleted from the running system: a node of /dev, the
+	 * USB flag of /run, a switch of /sys */
+	if (kind_fd(dfd) == FO_FS_SYSTEM) {
+		fail(&f, FO_E_SYSFS);
+		close(dfd);
+		return f.stop ? FO_CANCELLED : FO_PARTLY;
+	}
 	/* a folder that is another file system than the one holding it is a
 	 * mount point: its contents are not this program's to take away
 	 * with it */
@@ -878,6 +1116,12 @@ int fo_move(const char *dir, const char *name, const char *ddir,
 		if (dfd >= 0)
 			close(dfd);
 		return f.stop ? FO_CANCELLED : FO_PARTLY;
+	}
+	/* the running system is neither a source nor a destination */
+	if (kind_fd(sfd) == FO_FS_SYSTEM || kind_fd(dfd) == FO_FS_SYSTEM ||
+	    kind_at(sfd, name) == FO_FS_SYSTEM) {
+		fail(&f, FO_E_SYSFS);
+		goto out;
 	}
 	if (S_ISDIR(sb.st_mode) && sb.st_dev != ss.st_dev) {
 		fail(&f, FO_E_MOUNT);
@@ -959,7 +1203,9 @@ int fo_mkdir(const char *dir, const char *name)
 	dfd = open_dir(dir);
 	if (dfd < 0)
 		return errno;
-	if (mkdirat(dfd, name, 0755))
+	if (kind_fd(dfd) == FO_FS_SYSTEM)
+		err = FO_E_SYSFS;
+	else if (mkdirat(dfd, name, 0755))
 		err = errno;
 	close(dfd);
 	return err;
@@ -977,6 +1223,10 @@ int fo_rename(const char *dir, const char *from, const char *to)
 	dfd = open_dir(dir);
 	if (dfd < 0)
 		return errno;
+	if (kind_fd(dfd) == FO_FS_SYSTEM) {
+		close(dfd);
+		return FO_E_SYSFS;
+	}
 	if (!fstatat(dfd, to, &tb, AT_SYMLINK_NOFOLLOW)) {
 		/* there already; only the same file under a name that differs
 		 * in case (a card that does not tell them apart) goes on */

@@ -35,6 +35,22 @@ enum {
 	FO_E_MOUNT,		/* a mount point: another file system */
 	FO_E_DEEP,		/* folders nested too deep */
 	FO_E_NAME,		/* not a name a file may be given */
+	FO_E_SYSFS,		/* the running system (/proc, /sys, /dev, /run
+				   ...): not for writing, and not files to
+				   copy or measure */
+};
+
+/* what a folder is on, by its mount (fo_fs_kind) */
+enum {
+	FO_FS_NORMAL = 0,	/* stored files */
+	FO_FS_BOOT,		/* the boot partition (mounted at /boot): what
+				   starts the console; a write is allowed, the
+				   program asks first */
+	FO_FS_SYSTEM,		/* the running system: proc, sysfs, devtmpfs,
+				   devpts, configfs, debugfs, tracefs,
+				   securityfs, cgroup and the tmpfs of /run.
+				   fileops refuses every write there, and
+				   copy and size from it (FO_E_SYSFS) */
 };
 
 /* what an operation ends with (the return value) */
@@ -86,6 +102,20 @@ struct fo_stats {
  * caller treats that as outside. real (n bytes), when not NULL, gets the
  * resolved path; it is left empty on -1. */
 int fo_within(const char *root, const char *path, char *real, size_t n);
+
+/* What the folder dir is on: FO_FS_NORMAL, FO_FS_BOOT or FO_FS_SYSTEM.
+ * Decided on the device the folder is on, through the kernel's mount table
+ * and the file system's own magic number - never on the name or the path
+ * that led there, so a link or a ".." changes nothing. Fails closed: a
+ * folder that cannot be opened or looked at is FO_FS_SYSTEM. */
+int fo_fs_kind(const char *dir);
+/* The same for the item dir/name: a folder that is a mount point is its
+ * own file system (the worse of its own and the one holding it); anything
+ * else is on the folder's. */
+int fo_fs_kind_at(const char *dir, const char *name);
+/* Another mount table than /proc/self/mountinfo (the tests'); NULL or ""
+ * for the real one. */
+void fo_fs_mountinfo(const char *path);
 
 /* 1 when name is one plain name for a new file or folder: not empty, not
  * "." or "..", no '/', no control character, at most 255 bytes. Otherwise
