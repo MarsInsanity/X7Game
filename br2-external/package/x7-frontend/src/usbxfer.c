@@ -265,7 +265,9 @@ static int xfer_change(const char *arg, int ms)
 static int xfer_status(void)
 {
 	static int last = -2;
+	/* i18n: no */	/* (log words, not UI text) */
 	static const char *const words[] = { "unknown", "off", "on",
+					     /* i18n: no */
 					     "ejected", "busy" };
 	char out[32];
 	int xs;
@@ -577,16 +579,19 @@ static int busy_reasons(char *buf, size_t n)
 		k++;
 	}
 	if (repair_open) {
+		/* i18n: no */
 		len += (size_t)snprintf(buf + len, n - len, "%srepair question "
 					"open", k ? ", " : "");
 		k++;
 	}
 	if (switcher_is_open()) {
+		/* i18n: no */
 		len += (size_t)snprintf(buf + len, n - len, "%sGame Switcher "
 					"open", k ? ", " : "");
 		k++;
 	}
 	if (ginfo_is_open()) {
+		/* i18n: no */
 		len += (size_t)snprintf(buf + len, n - len, "%sgame info open",
 					k ? ", " : "");
 		k++;
@@ -597,6 +602,7 @@ static int busy_reasons(char *buf, size_t n)
 		k++;
 	}
 	if (sec_child_on()) {
+		/* i18n: no */
 		len += (size_t)snprintf(buf + len, n - len, "%schild mode",
 					k ? ", " : "");
 		k++;
