@@ -50,10 +50,12 @@ static const char *env_or(const char *name, const char *def)
 #define JOYKEY_PATH	"/tmp/joy_key"
 #endif
 
-/* TreeFrogUI's joy_key bits (picoarch's layout on the SF3000/SF3500; the
- * ports' default table, overridden only by /mnt/sdcard/frogui/keymap.txt) */
+/* TreeFrogUI's joy_key bits (cubevol; picoarch's plat_sdl.c; the ports'
+ * default table, overridden only by /mnt/sdcard/frogui/keymap.txt): SELECT 0,
+ * START 3, UP 4, RIGHT 5, DOWN 6, LEFT 7, L2 8, R2 9, L1 10, R1 11, X 12,
+ * A 13, B 14, Y 15. Bits 1 and 2 are not buttons. */
 enum {
-	JB_SELECT = 0, JB_START = 1, JB_UP = 2, JB_DOWN = 3, JB_RIGHT = 5,
+	JB_SELECT = 0, JB_START = 3, JB_UP = 4, JB_DOWN = 6, JB_RIGHT = 5,
 	JB_LEFT = 7, JB_L2 = 8, JB_R2 = 9, JB_L1 = 10, JB_R1 = 11, JB_X = 12,
 	JB_A = 13, JB_B = 14, JB_Y = 15,
 };

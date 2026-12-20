@@ -297,9 +297,9 @@ static int host(const char *driver)
 	check_keys(word, evfd, "-B", EV_KEY, BTN_SOUTH, 0, 0);
 	check_keys(word, evfd, "hat left", EV_ABS, ABS_HAT0X, -1, 1u << 7);
 	check_keys(word, evfd, "hat right", EV_ABS, ABS_HAT0X, 1, 1u << 5);
-	check_keys(word, evfd, "+hat up", EV_ABS, ABS_HAT0Y, -1, 1u << 5 | 1u << 2);
-	check_keys(word, evfd, "hat centre", EV_ABS, ABS_HAT0X, 0, 1u << 2);
-	check_keys(word, evfd, "hat down", EV_ABS, ABS_HAT0Y, 1, 1u << 3);
+	check_keys(word, evfd, "+hat up", EV_ABS, ABS_HAT0Y, -1, 1u << 5 | 1u << 4);
+	check_keys(word, evfd, "hat centre", EV_ABS, ABS_HAT0X, 0, 1u << 4);
+	check_keys(word, evfd, "hat down", EV_ABS, ABS_HAT0Y, 1, 1u << 6);
 	check_keys(word, evfd, "hat y centre", EV_ABS, ABS_HAT0Y, 0, 0);
 	check_keys(word, evfd, "D-pad left key", EV_KEY, BTN_DPAD_LEFT, 1, 1u << 7);
 	check_keys(word, evfd, "-D-pad left key", EV_KEY, BTN_DPAD_LEFT, 0, 0);
@@ -312,10 +312,10 @@ static int host(const char *driver)
 	check_keys(word, evfd, "L2", EV_KEY, BTN_TL2, 1, 0xc00u | 1u << 8);
 	check_keys(word, evfd, "R2", EV_KEY, BTN_TR2, 1, 0xf00u);
 	check_keys(word, evfd, "SELECT", EV_KEY, BTN_SELECT, 1, 0xf01u);
-	check_keys(word, evfd, "START (held: repeat)", EV_KEY, BTN_START, 2, 0xf03u);
-	check_keys(word, evfd, "FN: not passed on", EV_KEY, BTN_MODE, 1, 0xf03u);
-	check_keys(word, evfd, "VOL+: not passed on", EV_KEY, KEY_VOLUMEUP, 1, 0xf03u);
-	check_keys(word, evfd, "POWER: not passed on", EV_KEY, KEY_POWER, 1, 0xf03u);
+	check_keys(word, evfd, "START (held: repeat)", EV_KEY, BTN_START, 2, 0xf09u);
+	check_keys(word, evfd, "FN: not passed on", EV_KEY, BTN_MODE, 1, 0xf09u);
+	check_keys(word, evfd, "VOL+: not passed on", EV_KEY, KEY_VOLUMEUP, 1, 0xf09u);
+	check_keys(word, evfd, "POWER: not passed on", EV_KEY, KEY_POWER, 1, 0xf09u);
 	check_keys(word, evfd, "-START", EV_KEY, BTN_START, 0, 0xf01u);
 	/* a child that exits without exec leaves the parent's segment alone */
 	{
@@ -530,9 +530,10 @@ static int cubevol_host(const char *cubevol, const char *driver)
 	check_keys(w4, evfd, "cubevol: A (size 4)", EV_KEY, BTN_EAST, 1, 1u << 13);
 	PASS(*w8 == 1u << 13, "cubevol: the size 8 reader sees the same bits (0x%04x)", *w8);
 	check_keys(w8, evfd, "cubevol: +D-pad left (size 8)", EV_KEY, BTN_DPAD_LEFT, 1, 1u << 13 | 1u << 7);
-	check_keys(w4, evfd, "cubevol: hat up", EV_ABS, ABS_HAT0Y, -1, 1u << 13 | 1u << 7 | 1u << 2);
-	check_keys(w4, evfd, "cubevol: FN: not passed on", EV_KEY, BTN_MODE, 1, 1u << 13 | 1u << 7 | 1u << 2);
-	check_keys(w4, evfd, "cubevol: POWER: not passed on", EV_KEY, KEY_POWER, 1, 1u << 13 | 1u << 7 | 1u << 2);
+	check_keys(w4, evfd, "cubevol: hat up", EV_ABS, ABS_HAT0Y, -1, 1u << 13 | 1u << 7 | 1u << 4);
+	check_keys(w4, evfd, "cubevol: FN: not passed on", EV_KEY, BTN_MODE, 1, 1u << 13 | 1u << 7 | 1u << 4);
+	check_keys(w4, evfd, "cubevol: POWER: not passed on", EV_KEY, KEY_POWER, 1, 1u << 13 | 1u << 7 | 1u << 4);
+	check_keys(w4, evfd, "cubevol: hat down", EV_ABS, ABS_HAT0Y, 1, 1u << 13 | 1u << 7 | 1u << 6);
 	check_keys(w4, evfd, "cubevol: -hat", EV_ABS, ABS_HAT0Y, 0, 1u << 13 | 1u << 7);
 	check_keys(w4, evfd, "cubevol: -D-pad left", EV_KEY, BTN_DPAD_LEFT, 0, 1u << 13);
 	check_keys(w4, evfd, "cubevol: -A", EV_KEY, BTN_EAST, 0, 0);
