@@ -666,7 +666,8 @@ static int game_running(void)
 			continue;
 		comm[r] = 0;
 		comm[strcspn(comm, "\n")] = 0;
-		found = !strcmp(comm, "retroarch") || !strcmp(comm, "pcsx4all");
+		found = !strcmp(comm, "retroarch") || !strcmp(comm, "pcsx4all") ||
+			!strcmp(comm, "x7-files");
 	}
 	closedir(d);
 	return found;

@@ -1675,8 +1675,10 @@ int sec_app_never_child(const char *id)
 	if (!id)
 		return 0;
 	/* a plain id test, not a list: the owner's decision is that these
-	 * two are never for a child, whatever the lists say */
-	return !strcmp(id, "retroarch") || !strcmp(id, "pcsx4all");
+	 * are never for a child, whatever the lists say (the File Manager
+	 * runs as root and sees the whole system) */
+	return !strcmp(id, "retroarch") || !strcmp(id, "pcsx4all") ||
+	       !strcmp(id, "files");
 }
 
 /* an app, by the id it is started with (the <id> of

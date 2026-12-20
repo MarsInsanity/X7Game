@@ -762,6 +762,7 @@ static const struct {
 } known_icons[] = {
 	{ "retroarch", ICON_APP_RETROARCH },
 	{ "pcsx4all", ICON_APP_PCSX4ALL },
+	{ "files", ICON_APP_FILES },
 };
 
 static int icon_of(const struct app *a)

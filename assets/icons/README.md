@@ -6,6 +6,7 @@ One-colour SVG icons for the frontend's apps, on a 48 x 48 grid:
 |---|---|
 | `retroarch.svg` | RetroArch: a game pad |
 | `pcsx4all.svg` | PCSX4All (its settings app): a game disc with a gear |
+| `files.svg` | File Manager: a folder |
 | `music.svg` | Music: two beamed notes |
 | `video.svg` | Video: a film frame with a play triangle |
 | `ebook.svg` | E-Book: an open book |
@@ -21,6 +22,6 @@ Each icon is one `<path>` with one fill colour:
   the path, so the background shows through.
 - **Original drawings:** none copies an existing logo.
 
-`mkicons.py` writes all six. To change the colour, run it with a different one:
+`mkicons.py` writes all seven. To change the colour, run it with a different one:
 
     python assets/icons/mkicons.py "#RRGGBB"

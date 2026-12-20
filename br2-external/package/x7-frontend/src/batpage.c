@@ -887,6 +887,9 @@ static const char *app_name(const struct batapp *a)
 		/* i18n: no */
 		if (!strcmp(a->name, "pcsx4all"))
 			return "PCSX4All";
+		/* i18n: no */
+		if (!strcmp(a->name, "x7-files"))
+			return "File Manager";
 		return a->name;
 	}
 	/* i18n: no */

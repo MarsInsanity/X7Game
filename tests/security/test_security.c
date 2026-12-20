@@ -1951,13 +1951,15 @@ static void test_tmp_fallback(void)
 	CHECK(sec_verify_pin("5678") == SEC_OK);
 }
 
-/* the two built-in emulators are never available in child mode,
- * whatever the lists say (the owner's decision) */
+/* the built-in emulators and the File Manager are never available in child
+ * mode, whatever the lists say (the owner's decision) */
 static void test_never_child_apps(void)
 {
 	/* the pure id check: no lists, no child mode involved */
 	CHECK(sec_app_never_child("retroarch"));
 	CHECK(sec_app_never_child("pcsx4all"));
+	CHECK(sec_app_never_child("files"));
+	CHECK(!sec_app_never_child("Files"));
 	CHECK(!sec_app_never_child("mupen64"));
 	CHECK(!sec_app_never_child("RetroArch"));	/* exact ids only */
 	CHECK(!sec_app_never_child(""));
@@ -1968,10 +1970,12 @@ static void test_never_child_apps(void)
 	/* child mode off: all of it is available */
 	CHECK(sec_app_visible("retroarch"));
 	CHECK(sec_app_visible("pcsx4all"));
+	CHECK(sec_app_visible("files"));
 	CHECK(sec_app_visible("mupen64"));
 
 	CHECK(sec_child_set(1) == SEC_OK);
-	/* child mode on: the two are hidden whatever the lists say */
+	/* child mode on: these are hidden whatever the lists say */
+	CHECK(!sec_app_visible("files"));
 	CHECK(!sec_app_visible("retroarch"));
 	CHECK(!sec_app_visible("pcsx4all"));
 	CHECK(sec_app_visible("mupen64"));	/* the block list is empty */
@@ -1982,6 +1986,8 @@ static void test_never_child_apps(void)
 	CHECK(sec_app_rule("retroarch"));
 	CHECK(!sec_app_visible("retroarch"));
 	CHECK(!sec_app_visible("pcsx4all"));	/* not allowed: hidden too */
+	CHECK(sec_app_set("files", 1) == SEC_OK);
+	CHECK(!sec_app_visible("files"));	/* allowed: the refusal wins */
 	CHECK(sec_app_set("mupen64", 1) == SEC_OK);
 	CHECK(sec_app_visible("mupen64"));
 

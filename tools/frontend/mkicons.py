@@ -299,7 +299,8 @@ def design_icons():
 # view box, fill-rule evenodd; mkicons.py there writes them)
 SVG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        '..', '..', 'assets', 'icons')
-SVG_ICONS = {'APP_RETROARCH': 'retroarch', 'APP_PCSX4ALL': 'pcsx4all'}
+SVG_ICONS = {'APP_RETROARCH': 'retroarch', 'APP_PCSX4ALL': 'pcsx4all',
+             'APP_FILES': 'files'}
 SVG_BOX = 48.0
 
 
@@ -518,7 +519,7 @@ def main(argv):
     order = ['BATTERY', 'STORAGE', 'DISPLAY', 'SECURITY', 'SYSTEM',
              'ABOUT', 'CHEVRON', 'CHECK', 'SUN', 'PALETTE', 'VOL0', 'VOL1',
              'VOL2', 'VOL3', 'MUTE', 'APP_RETROARCH', 'APP_PCSX4ALL',
-             'FACT_CPU', 'FACT_RAM', 'FACT_SD', 'FACT_SCREEN',
+             'APP_FILES', 'FACT_CPU', 'FACT_RAM', 'FACT_SD', 'FACT_SCREEN',
              'FACT_BATTERY']
     header = os.path.join(os.path.dirname(os.path.abspath(argv[2])),
                           'icons.h')
