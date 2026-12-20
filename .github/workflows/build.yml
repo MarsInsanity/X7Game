@@ -151,7 +151,6 @@ jobs:
           cd output/images
           for img in x7game-*.img; do
             zip -9 -j "$GITHUB_WORKSPACE/dist/${img}.zip" "$img"
-            xz -9 -T0 -k -c "$img" > "$GITHUB_WORKSPACE/dist/${img}.xz"
           done
           cp x7game-*.x7update "$GITHUB_WORKSPACE/dist/"
           cp boot-files/boot-files.json "$GITHUB_WORKSPACE/dist/"
@@ -200,7 +199,7 @@ jobs:
           cat > notes.md <<EOF
           X7 Game ${X7_VERSION} (commit ${X7_COMMIT}) for the R36SX / R36S V2.6 / V2.7 (HiChip E3100).
 
-          **Flash \`x7game-r36sx-${X7_VERSION}.img\`** (inside the .zip or .xz) to a microSD card with
+          **Flash \`x7game-r36sx-${X7_VERSION}.img\`** (inside the .zip) to a microSD card with
           balenaEtcher or Rufus, put it in the TF1 slot and switch the console on. This image is for
           consoles that run the V2.6 firmware stack (unencrypted boot files). Files named
           \`v27protected\` (if present) are for "bootloader protected" consoles on V2.7 or V3.0
