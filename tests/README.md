@@ -589,8 +589,11 @@ WSL and the CI runners satisfy this by default.
 
 ## CI
 
-`.github/workflows/tests.yml` runs `tests/run.sh` on every push and pull
-request to `main`, twice side by side: on `ubuntu-24.04` with the MIPS
+The full suites run on the developer's machine (WSL, `tests/run.sh`) before
+a push: CI minutes are limited, so nothing runs them on a push or a pull
+request. `.github/workflows/tests.yml` runs `tests/run.sh` when started by
+hand (Actions > tests > Run workflow) or before a release, twice side by
+side: on `ubuntu-24.04` with the MIPS
 cross compiler (the MIPS passes) and on `ubuntu-latest` for the newest GCC
 (no MIPS there: those passes are skipped). Each installs gcc, make,
 python3, patch, curl, busybox (checked to run what is first on the PATH)
@@ -601,6 +604,7 @@ build. It runs with `X7TEST_STRICT=1`: a skip off the allow list fails it
 (ubuntu-latest also allows the re-bake's "another Pillow/FreeType"). A
 failed run keeps the suites' logs as an artifact for 7 days.
 
-`.github/workflows/build.yml` (the SD card image) calls `tests.yml` first:
-an image, and above all a release, is only built from a commit whose
-tests pass.
+`.github/workflows/build.yml` (the SD card image) calls `tests.yml` first
+for a release (a pushed tag, or "release" ticked): a release is only built
+from a commit whose tests pass in CI. A dev build skips them and builds the
+image straight away.
