@@ -2068,12 +2068,29 @@ EOF
 	cat > "$T/stub/sleep" <<EOF
 #!/bin/sh
 echo "sleep \$1 UDC=[\$(cat "$T/cfg/usb_gadget/x7game2/UDC" 2>/dev/null)]" >> "$T/events"
+# only the unplug hold (1.5 s) blocks here and raises the marker: a
+# diagnostic's sleep 3 (DIAG, still pending from net-sync) is not the hold
+test "\$1" = 1.5 || exit 0
 echo ready > "$T/sleep.ready"
 while test ! -e "$T/sleep.release"; do
 	"$T/real/sleep" 0.05
 done
 EOF
 	chmod +x "$T/stub/sleep"
+	rm -f "$T/sleep.ready" "$T/sleep.release"
+	# a diagnostic child of net-sync finishing sleep 3 now must not look
+	# like the unplug hold
+	: > "$EV"
+	"$T/stub/sleep" 3 &
+	diag=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "^sleep 3 " "$EV" && break
+		sleep 0.05
+	done
+	check "XFER-18 a diagnostic sleep (3 s) is not the unplug hold" \
+		eval '[ ! -e "$T/sleep.ready" ] && grep -q "^sleep 3 " "$EV"'
+	: > "$T/sleep.release"
+	wait "$diag" 2>/dev/null
 	rm -f "$T/sleep.ready" "$T/sleep.release"
 	: > "$EV"
 	( exec env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-gadget" \
