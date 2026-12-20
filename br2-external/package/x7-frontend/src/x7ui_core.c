@@ -1180,6 +1180,8 @@ int x7ui_input(const char *title, const char *placeholder, char *text,
 	in.text = text;
 	in.size = size;
 	in.limit = max > 0 && (size_t)max < size ? (size_t)max : size - 1;
+	if (min > 0 && (size_t)min > in.limit)
+		return X7UI_ERROR;	/* it could never be done */
 	in.min = min;
 	in.flags = flags;
 	if ((flags & X7UI_DIGITS) && strspn(text, "0123456789") != strlen(text))
@@ -1220,7 +1222,9 @@ static void slider_draw(struct uloop *d)
 static int slider_key(struct uloop *d, int k)
 {
 	struct sliderdlg *s = d->ctx;
-	int v = s->val, sk = rtl_key(k);
+	/* (long long: ten steps of a step near INT_MAX do not fit an int) */
+	long long v = s->val;
+	int sk = rtl_key(k);
 
 	if (k == X7UI_B)
 		return X7UI_CANCEL;
@@ -1230,10 +1234,10 @@ static int slider_key(struct uloop *d, int k)
 	 * the side pressed, so right to left (min at the right) Right and
 	 * R1 lower the value */
 	if (sk == K_LEFT || sk == K_RIGHT)
-		v += (sk == K_LEFT ? -1 : 1) * s->step;
+		v += (sk == K_LEFT ? -1LL : 1LL) * s->step;
 	else if (k == X7UI_L1 || k == X7UI_R1)
-		v += rtl_dir(k == X7UI_R1) * 10 * s->step;
-	s->val = v < s->min ? s->min : v > s->max ? s->max : v;
+		v += (long long)rtl_dir(k == X7UI_R1) * 10 * s->step;
+	s->val = v < s->min ? s->min : v > s->max ? s->max : (int)v;
 	return -1;
 }
 
@@ -1313,10 +1317,12 @@ int x7ui_progress_cancelled(void)
 {
 	int k;
 
+	/* B only, as the header says; a stop (x7ui_stopped()) is for the
+	 * caller to ask about */
 	while ((k = x7ui_key(0)) >= 0)
 		if (k == X7UI_B)
 			return 1;
-	return stop_flag != 0;
+	return 0;
 }
 
 /* ------------------------------------------------------------- areas */
@@ -1358,7 +1364,11 @@ static int put_root(char *root, size_t n, const char *a, const char *b)
 {
 	int k = snprintf(root, n, "%s%s", a, b);
 
-	return k < 0 || (size_t)k >= n ? X7UI_ERROR : X7UI_OK;
+	if (k < 0 || (size_t)k >= n) {
+		root[0] = 0;	/* never a path cut short */
+		return X7UI_ERROR;
+	}
+	return X7UI_OK;
 }
 
 int x7ui_area(const char *area, char *root, size_t n, int *writable)
@@ -1367,15 +1377,18 @@ int x7ui_area(const char *area, char *root, size_t n, int *writable)
 	size_t i, al;
 
 	if (!area || !area[0] || !root || !n)
-		return X7UI_DENIED;
+		return X7UI_ERROR;
 	if (!strcmp(area, "appdata")) {
 		const char *id = getenv("X7_APP_ID");
 
 		if (!id_ok(id))
 			return X7UI_DENIED;
+		/* *writable only says something when X7UI_OK comes back */
+		if (put_root(root, n, "/share/appdata/", id))
+			return X7UI_ERROR;
 		if (writable)
 			*writable = 1;
-		return put_root(root, n, "/share/appdata/", id);
+		return X7UI_OK;
 	}
 	for (i = 0; i < sizeof(areas) / sizeof(areas[0]); i++)
 		if (!strcmp(area, areas[i].area))
@@ -1391,10 +1404,12 @@ int x7ui_area(const char *area, char *root, size_t n, int *writable)
 
 		if (len >= al && !strncmp(p, grant, al) &&
 		    (len == al || p[al] == ':')) {
+			if (put_root(root, n, "", areas[i].dir))
+				return X7UI_ERROR;
 			if (writable)
 				*writable = len == al + 3 &&
 					    !strncmp(p + al, ":rw", 3);
-			return put_root(root, n, "", areas[i].dir);
+			return X7UI_OK;
 		}
 		p += len;
 		if (*p)
@@ -1413,7 +1428,11 @@ struct entry {
 struct picker {
 	const char *title, *root, *filter;
 	int save;
+	char rootbuf[PATH_MAX];		/* root without a trailing "/": "" for
+					   the whole file system */
 	char real_root[PATH_MAX];	/* the root as the system sees it */
+	size_t rrl;			/* its length; 0 for "/" itself, so that
+					   "/" + "etc" is under it */
 	char rel[PATH_MAX];		/* the folder shown, under root ("" the
 					   root itself) */
 	struct entry *e;
@@ -1467,20 +1486,72 @@ static void fs_path(const struct picker *pk, const char *rel,
 
 	snprintf(logical, sizeof(logical), "%s%s%s%s%s", pk->root,
 		 rel[0] ? "/" : "", rel, name ? "/" : "", name ? name : "");
-	path_of(dst, n, logical);
+	path_of(dst, n, logical[0] ? logical : "/");
+}
+
+/* the real path is the root or under it */
+static int under(const struct picker *pk, const char *real)
+{
+	return !strncmp(real, pk->real_root, pk->rrl) &&
+	       (real[pk->rrl] == 0 || real[pk->rrl] == '/');
 }
 
 /* rel (and name, if any) stays under the root, links followed: 1 */
 static int inside(const struct picker *pk, const char *rel, const char *name)
 {
 	char path[PATH_MAX * 2 + 64], real[PATH_MAX];
-	size_t rl = strlen(pk->real_root);
 
 	fs_path(pk, rel, name, path, sizeof(path));
 	if (!realpath(path, real))
 		return 0;
-	return !strncmp(real, pk->real_root, rl) &&
-	       (real[rl] == 0 || real[rl] == '/');
+	return under(pk, real);
+}
+
+/* The folder to start in (pk->rel, as given): under the root, links
+ * followed, never above it. 0: it is there, and pk->rel is now its own name
+ * under the root ("a/../b" is "b"); 1: it is not there (or not a folder),
+ * so the root is shown; -1: it is, or would be, outside the root. */
+static int pick_start(struct picker *pk)
+{
+	char tmp[PATH_MAX * 2], real[PATH_MAX], *sl;
+	struct stat st;
+	int depth = 0;
+	const char *p;
+
+	fs_path(pk, pk->rel, NULL, tmp, sizeof(tmp));
+	if (realpath(tmp, real)) {
+		if (!under(pk, real))
+			return -1;
+		if (stat(real, &st) || !S_ISDIR(st.st_mode)) {
+			pk->rel[0] = 0;
+			return 1;
+		}
+		snprintf(pk->rel, sizeof(pk->rel), "%s",
+			 real[pk->rrl] == '/' ? real + pk->rrl + 1 : "");
+		return 0;
+	}
+	/* Not there. Where it would be still has to be under the root: no
+	 * ".." may climb out of it, and what part of it exists must not lead
+	 * out through a link. */
+	for (p = pk->rel; *p; ) {
+		size_t len = strcspn(p, "/");
+
+		if (len == 2 && p[0] == '.' && p[1] == '.') {
+			if (--depth < 0)
+				return -1;
+		} else if (len && !(len == 1 && p[0] == '.')) {
+			depth++;
+		}
+		p += len;
+		if (*p)
+			p++;
+	}
+	while ((sl = strrchr(tmp, '/')) && sl != tmp) {
+		*sl = 0;
+		if (realpath(tmp, real))
+			return under(pk, real) ? 1 : -1;
+	}
+	return 1;
 }
 
 static void pick_clear(struct picker *pk)
@@ -1572,6 +1643,8 @@ static void pick_draw(struct uloop *d)
 	 * folders under it */
 	snprintf(where, sizeof(where), "%s%s%s", pk->root, pk->rel[0] ?
 		 "/" : "", pk->rel);
+	if (!where[0])
+		snprintf(where, sizeof(where), "/");
 	gfx_text_fit(buf, sizeof(buf), 15, 600, where);
 	rtl_text_start(PAD, 48, 15, C_INK2, buf);	/* the crumb's line and size */
 	rows_draw(&pk->rows, T("Nothing here"));
@@ -1586,7 +1659,11 @@ static int pick_out(struct picker *pk, const char *name)
 	int n = snprintf(pk->out, pk->outn, "%s%s%s/%s", pk->root,
 			 pk->rel[0] ? "/" : "", pk->rel, name);
 
-	return n < 0 || (size_t)n >= pk->outn ? X7UI_ERROR : X7UI_OK;
+	if (n < 0 || (size_t)n >= pk->outn) {
+		pk->out[0] = 0;	/* never a path cut short */
+		return X7UI_ERROR;
+	}
+	return X7UI_OK;
 }
 
 static int name_ok(const char *s)
@@ -1713,50 +1790,48 @@ int x7ui_pick(const char *title, const char *root, const char *start,
 	if (!pk)
 		return X7UI_ERROR;
 	pk->title = title;
-	pk->root = root;
+	/* the root without its trailing "/" ("/" itself becomes "") */
+	if (snprintf(pk->rootbuf, sizeof(pk->rootbuf), "%s", root) >=
+	    (int)sizeof(pk->rootbuf)) {
+		free(pk);
+		return X7UI_ERROR;
+	}
+	rl = strlen(pk->rootbuf);
+	while (rl && pk->rootbuf[rl - 1] == '/')
+		pk->rootbuf[--rl] = 0;
+	pk->root = pk->rootbuf;
 	pk->filter = filter;
 	pk->save = save;
 	pk->out = out;
 	pk->outn = n;
-	path_of(path, sizeof(path), root);
+	path_of(path, sizeof(path), pk->root[0] ? pk->root : "/");
 	if (!realpath(path, pk->real_root)) {
 		free(pk);
 		return X7UI_DENIED;
 	}
-	/* the folder to start in: under the root, "." and ".." resolved
-	 * by the system, links followed, never above it */
+	pk->rrl = strlen(pk->real_root);
+	if (pk->rrl == 1)
+		pk->rrl = 0;
 	if (start && start[0]) {
 		while (*start == '/')
 			start++;
-		snprintf(pk->rel, sizeof(pk->rel), "%s", start);
+		if (snprintf(pk->rel, sizeof(pk->rel), "%s", start) >=
+		    (int)sizeof(pk->rel)) {
+			free(pk);
+			return X7UI_DENIED;
+		}
 		rl = strlen(pk->rel);
 		while (rl && pk->rel[rl - 1] == '/')
 			pk->rel[--rl] = 0;
-		if (pk->rel[0] && !inside(pk, pk->rel, NULL)) {
-			char tmp[PATH_MAX * 2];
-			struct stat st;
-
-			fs_path(pk, pk->rel, NULL, tmp, sizeof(tmp));
-			r = stat(tmp, &st) ? X7UI_ERROR : X7UI_DENIED;
-			free(pk);
-			/* a folder that is not there starts at the root */
-			if (r == X7UI_DENIED)
-				return r;
-			return x7ui_pick(title, root, NULL, filter, save, out,
-					 n);
-		}
 		if (pk->rel[0]) {
-			/* shown by its own name under the root: "a/../b"
-			 * becomes "b" */
-			char tmp[PATH_MAX * 2], real[PATH_MAX];
+			int s = pick_start(pk);
 
-			fs_path(pk, pk->rel, NULL, tmp, sizeof(tmp));
-			if (realpath(tmp, real)) {
-				size_t k = strlen(pk->real_root);
-
-				snprintf(pk->rel, sizeof(pk->rel), "%s",
-					 real[k] == '/' ? real + k + 1 : "");
+			if (s < 0) {
+				free(pk);
+				return X7UI_DENIED;
 			}
+			if (s > 0)
+				pk->rel[0] = 0;	/* not there: the root */
 		}
 	}
 	d.ctx = pk;
@@ -1774,7 +1849,11 @@ static void nap(int ms)
 	if (ms < 1)
 		ms = 1;
 #ifdef X7_HEADLESS
-	vm_now += ms;
+	/* one step of the clock, as a button wait takes; the script goes on
+	 * (waits, snapshots), the buttons stay in it */
+	(void)ms;
+	vm_now += 16;
+	input_script_tick();
 #else
 	usleep((useconds_t)ms * 1000);
 #endif
@@ -2071,7 +2150,8 @@ static void wait_draw(struct uloop *d)
 	static const char *const n[] = { N_("CONTINUE") };
 	struct waitdlg *w = d->ctx;
 	const char *l[1];
-	int i, y = 220 - w->ls.n * 26 / 2;
+	int i, shown = w->ls.n < 12 ? w->ls.n : 12;
+	int y = 220 - shown * 26 / 2;	/* centred on the lines drawn */
 
 	page_bg(NULL);
 	for (i = 0; i < w->ls.n && i < 12; i++) {

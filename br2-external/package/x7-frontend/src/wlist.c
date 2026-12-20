@@ -596,8 +596,10 @@ static void draw_slider(const struct wrow *r, int y, int sel, uint16_t ink)
 	}
 	kx0 = tx0 + 10;
 	kx1 = tx1 - 10;
-	kx = kx0 + (int)((float)(kx1 - kx0) * (float)(r->pos - r->min) /
-			 (float)(r->max - r->min) + 0.5f);
+	/* (the differences in long long: min..max may span all of an int) */
+	kx = kx0 + (int)((float)(kx1 - kx0) *
+			 (float)((long long)r->pos - r->min) /
+			 (float)((long long)r->max - r->min) + 0.5f);
 	gfx_round_rect(rtl_x(tx0, tx1 - tx0), ty, tx1 - tx0, 6, 3,
 		       sel ? C_BG : C_SURFACE);
 	if (kx > tx0)
