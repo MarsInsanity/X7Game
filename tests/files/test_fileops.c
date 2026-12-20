@@ -1479,6 +1479,17 @@ static void test_errors_reported(void)
 	wipe(d);
 }
 
+/* fsync() is counted (the test links with -Wl,--wrap=fsync) */
+int __real_fsync(int fd);
+int __wrap_fsync(int fd);
+static int fsyncs;
+
+int __wrap_fsync(int fd)
+{
+	fsyncs++;
+	return __real_fsync(fd);
+}
+
 /* a process number that is surely not alive */
 static pid_t dead_pid(void)
 {
@@ -1582,6 +1593,37 @@ static void test_stale_temp(void)
 	CHECK(!there(a));
 	p(a, d, "tree/g");
 	CHECK(!strcmp(get(a), "g"));
+	wipe(s);
+	wipe(d);
+}
+
+static void test_replace_fsync(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	int before;
+
+	fresh(s, "fs-src");
+	fresh(d, "fs-dst");
+	p(a, s, "f");
+	put(a, "new");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	h = hooks_of(&k);
+	/* a new small file: no write-out of its own */
+	before = fsyncs;
+	CHECK_INT(fo_copy(s, "f", d, &h, &st), FO_DONE);
+	CHECK_INT(fsyncs - before, 0);
+	/* the same name over the old one: written out before the rename */
+	p(a, s, "f");
+	put(a, "newer");
+	before = fsyncs;
+	CHECK_INT(fo_copy(s, "f", d, &h, &st), FO_DONE);
+	CHECK(fsyncs - before >= 1);
+	p(a, d, "f");
+	CHECK(!strcmp(get(a), "newer"));
 	wipe(s);
 	wipe(d);
 }
@@ -1851,6 +1893,7 @@ int main(int argc, char **argv)
 	test_fs_kind();
 	mi_base();
 	test_stale_temp();
+	test_replace_fsync();
 	{
 		char c[PATH_MAX];
 
