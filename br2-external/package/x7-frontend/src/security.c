@@ -192,6 +192,9 @@ struct sec_list {
 /* the file's fields */
 static int version;
 static int pin_len;
+static int pin_len_seen;	/* the file's pin_len line was a valid length (a
+				   PIN's digits can be 4..6; without the line the
+				   length is a guess: SEC_PIN_MIN) */
 static unsigned int pin_iters;
 static unsigned char pin_salt[SALT_LEN];
 static unsigned char pin_hash[HASH_LEN];
@@ -892,6 +895,7 @@ static void set_defaults(void)
 {
 	version = 1;
 	pin_len = SEC_PIN_MIN;
+	pin_len_seen = 0;
 	pin_iters = SEC_KDF_ITERS;
 	memset(pin_salt, 0, sizeof(pin_salt));
 	memset(pin_hash, 0, sizeof(pin_hash));
@@ -939,8 +943,10 @@ static void take_line(char *line)
 			version = (int)x;
 	} else if (!strcmp(k, "pin_len")) {
 		if (!parse_int(v, &x) && x >= SEC_PIN_MIN &&
-		    x <= SEC_PIN_MAX)
+		    x <= SEC_PIN_MAX) {
 			pin_len = (int)x;
+			pin_len_seen = 1;
+		}
 	} else if (!strcmp(k, "pin_iters")) {
 		if (!parse_int(v, &x)) {
 			if (x >= 1 && x <= ITERS_MAX)
@@ -1180,7 +1186,7 @@ enum {
 
 struct sec_snap {
 	unsigned mask;
-	int version, pin_len;
+	int version, pin_len, pin_len_seen;
 	unsigned int pin_iters;
 	unsigned char pin_salt[SALT_LEN], pin_hash[HASH_LEN];
 	int have_salt, have_hash, have_pin;
@@ -1217,6 +1223,7 @@ static int snap_take(struct sec_snap *s, unsigned mask)
 	s->mask = mask;
 	s->version = version;
 	s->pin_len = pin_len;
+	s->pin_len_seen = pin_len_seen;
 	s->pin_iters = pin_iters;
 	memcpy(s->pin_salt, pin_salt, sizeof(pin_salt));
 	memcpy(s->pin_hash, pin_hash, sizeof(pin_hash));
@@ -1264,6 +1271,7 @@ static void snap_restore(struct sec_snap *s)
 
 	version = s->version;
 	pin_len = s->pin_len;
+	pin_len_seen = s->pin_len_seen;
 	pin_iters = s->pin_iters;
 	memcpy(pin_salt, s->pin_salt, sizeof(pin_salt));
 	memcpy(pin_hash, s->pin_hash, sizeof(pin_hash));
@@ -1541,6 +1549,11 @@ int sec_pin_len(void)
 	return have_pin ? pin_len : SEC_PIN_MIN;
 }
 
+int sec_pin_len_known(void)
+{
+	return have_pin && pin_len_seen;
+}
+
 int sec_child_on(void)
 {
 	return child;
@@ -1613,6 +1626,7 @@ int sec_set_pin_lock(const char *digits, int lock)
 	else if (!have_pin)
 		boot_lock = 1;
 	pin_len = (int)strlen(digits);
+	pin_len_seen = 1;
 	pin_iters = SEC_KDF_ITERS;
 	make_salt(pin_salt);
 	sec_pbkdf2_sha256(digits, strlen(digits), pin_salt, SALT_LEN,
@@ -1647,6 +1661,7 @@ int sec_remove_pin(void)
 	memset(pin_hash, 0, sizeof(pin_hash));
 	memset(pin_salt, 0, sizeof(pin_salt));
 	pin_len = SEC_PIN_MIN;
+	pin_len_seen = 0;
 	pin_iters = SEC_KDF_ITERS;
 	/* the PIN goes, and child mode with it: leaving child mode asks for
 	 * the PIN, which is about to be gone (a new PIN keeps child mode;

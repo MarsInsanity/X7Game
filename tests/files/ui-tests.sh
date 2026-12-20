@@ -166,6 +166,17 @@ finish pin-ok
 expect "with a PIN set, \"..\" is listed at /share" ptraced "panel 0 $S"
 expect "the PIN opens the folder above: unlocked, panel at /" traced "unlocked"
 expect "... the panel goes up" ptraced "panel 0 $W"
+# a 6-digit PIN whose file lost its pin_len line: the length is not known,
+# so the prompt takes 4..6 digits and checks them (a guess of 4 would lock
+# it out)
+world; pin 111111 nolen
+ui pin-nolen 'U,A,A,A,A,A,A,A,ST,sP'
+finish pin-nolen
+expect "a 6-digit PIN with no pin_len line: still opens" traced "unlocked"
+world; pin 111111
+ui pin-six 'U,A,A,A,A,A,A,A,ST,sP'
+finish pin-six
+expect "a 6-digit PIN with its length known: opens" traced "unlocked"
 world; pin 1111
 ui pin-wrong 'U,A,R,A,A,A,A,ST,A'
 finish pin-wrong
