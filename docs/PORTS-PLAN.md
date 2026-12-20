@@ -512,7 +512,14 @@ regard to ASCII case, as the card's file systems do; a `config.json` that
 does not parse hides nothing). The launchers are read from the folders
 listed (the first 256), by one child under the 3 s limit of a port's
 check and only when a script is listed at all: when a read stalls or fails,
-nothing is hidden. In a run of several ids the reads of an id are inside that
+nothing is hidden. The same read hides a folder that has no `config.json` at
+all, when a script is listed as a port (the collection's launchers, hidden by
+their `config.json`, do not count): on TreeFrogUI that is a script's own files
+(`Pico8.sh` runs what is in `Pico8/`), not a port. A folder whose name is a
+script's id stays listed (it is that id's port, and the clash must be seen);
+a folder whose `config.json` is wrong stays listed, damaged; and with no
+script at all a folder without `config.json` is listed, damaged, as before,
+which says what is wrong with a port copied one folder too deep. In a run of several ids the reads of an id are inside that
 id's own 3 s and get half of it (a slow card is no "the check did not finish").
 A script is also damaged when the card has a folder of its id that the list
 did not carry (past the 256). The list is the folders first, as it always was (the

@@ -909,7 +909,9 @@ struct ent {
 	int script;		/* a candidate script, else a folder */
 	char id[ID_MAX + 1];	/* a script's id, when its name makes one */
 	int has_id;
-	int hidden;		/* a script that a config.json launches */
+	int hidden;		/* a script that a config.json launches, or a
+				 * folder without config.json beside scripts */
+	int nocfg;		/* a folder with no config.json at all */
 	int dup;		/* its id is another entry's: not shown under it */
 	const char *bad;	/* a script that cannot be a port, and why */
 };
@@ -939,8 +941,9 @@ static int utf8_ok(const char *s)
 
 /* the "launcher" a folder's config.json names, in a new string; NULL when
  * there is none, the file cannot be read, is not JSON as check_port reads
- * it, or the member is not a plain file name */
-static char *read_launcher(const char *folder)
+ * it, or the member is not a plain file name. *absent: the folder has no
+ * config.json at all (nothing of that name in it) */
+static char *read_launcher(const char *folder, int *absent)
 {
 	static char buf[CFG_MAX + 1];
 	char rel[300], *out = NULL;
@@ -948,10 +951,13 @@ static char *read_launcher(const char *folder)
 	ssize_t n;
 	int fd, top, k, i;
 
+	*absent = 0;
 	snprintf(rel, sizeof(rel), "roms/ports/%.255s/config.json", folder);
 	fd = open_beneath(g_rootfd, rel, O_RDONLY);
-	if (fd < 0)
+	if (fd < 0) {
+		*absent = errno == ENOENT;
 		return NULL;
+	}
 	if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > CFG_MAX) {
 		close(fd);
 		return NULL;
@@ -1016,7 +1022,11 @@ static void put_all(int fd, const char *p, size_t n)
  * The scripts that a config.json launches are not ports of their own: each
  * listed folder's "launcher" hides the script of that name (compared
  * without regard to case: the card's file systems do not tell Pico8.sh
- * from pico8.sh). Only the listed folders are read (the first LIST_MAX),
+ * from pico8.sh). And a folder with no config.json at all, when launcher
+ * scripts are there, is one of theirs (TreeFrogUI's layout: Pico8.sh runs
+ * what is in Pico8/), not a port: it is not listed. Without scripts it is
+ * still listed, as damaged ("no config.json"), which says what is wrong
+ * with a port copied one folder too deep. Only the listed folders are read (the first LIST_MAX),
  * and only when a script is listed at all. The reading is done by one child
  * under the time limit of a port's check, as a stalled card would otherwise
  * stall the listing: when it does not finish, or anything is wrong, nothing
@@ -1049,15 +1059,17 @@ static void hide_launched(void)
 		alarm(launcher_secs);
 		for (i = 0; i < nents; i++) {
 			char *launcher, pair[600];
-			int n;
+			int n, absent;
 
 			if (ents[i].script)
 				continue;
-			launcher = read_launcher(ents[i].name);
-			if (!launcher)
+			launcher = read_launcher(ents[i].name, &absent);
+			if (!launcher && !absent)
 				continue;
+			/* no config.json: an empty launcher stands for it */
 			n = snprintf(pair, sizeof(pair), "%s%c%s", ents[i].name, 0,
-				     launcher);
+				     launcher ? launcher : "");
+			free(launcher);
 			if (n > 0 && (size_t)n + 1 < sizeof(pair))
 				put_all(p[1], pair, (size_t)n + 1);
 		}
@@ -1085,9 +1097,17 @@ static void hide_launched(void)
 
 		if (launcher >= stop)
 			break;
-		for (i = 0; i < nents; i++)
-			if (ents[i].script && !strcasecmp(ents[i].name, launcher))
+		for (i = 0; i < nents; i++) {
+			if (!*launcher) {
+				/* a folder without config.json, beside launcher
+				 * scripts (scan_ports() decides) */
+				if (!ents[i].script && !strcmp(ents[i].name, q))
+					ents[i].nocfg = 1;
+			} else if (ents[i].script &&
+				   !strcasecmp(ents[i].name, launcher)) {
 				ents[i].hidden = 1;
+			}
+		}
 		q = launcher + strlen(launcher) + 1;
 	}
 }
@@ -1211,6 +1231,25 @@ static void scan_ports(void)
 			ents[i].bad = "a folder in roms/ports has the same name";
 			ents[i].dup = 1;
 		}
+	}
+	/* a folder with no config.json beside script ports is one of theirs
+	 * (TreeFrogUI's layout: Pico8.sh runs what is in Pico8/), not a port:
+	 * not listed. Only when a script is a port of its own (the
+	 * collection's launchers, hidden by their config.json, are not).
+	 * Unless a script's id names it: that folder is the port of the id
+	 * (it wins) and is shown, damaged, so the clash is seen. */
+	for (i = j = 0; i < nents; i++)
+		j |= ents[i].script && !ents[i].hidden;
+	for (i = 0; j && i < nents; i++) {
+		int k;
+
+		if (ents[i].script || !ents[i].nocfg)
+			continue;
+		ents[i].hidden = 1;
+		for (k = 0; k < nents; k++)
+			if (ents[k].script && ents[k].has_id &&
+			    !strcmp(ents[k].id, ents[i].name))
+				ents[i].hidden = 0;
 	}
 }
 /* the script ents[i] as one port's lines; the status (refuse() exits) */
@@ -1350,7 +1389,7 @@ static int list_all(const char *root)
 	for (i = 0; i < nents; i++) {
 		struct ent *e = &ents[i];
 
-		if (e->script && e->hidden)
+		if (e->hidden)
 			continue;
 		if (e->script)
 			one_block(root, e->has_id && !e->dup ? e->id : e->name, BLOCK_SCRIPT, i);
