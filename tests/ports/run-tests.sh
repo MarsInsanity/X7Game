@@ -64,28 +64,55 @@ else
 	fail=1
 fi
 
-echo "== keymap.txt: TreeFrogUI's map and x7-joykey.h agree =="
-cat > "$W/kmcheck.c" <<'EOF'
-#include <stdio.h>
-#include "x7-joykey.h"
-int main(void)
-{
-	printf("SELECT=%d\nSTART=%d\nUP=%d\nDOWN=%d\nRIGHT=%d\nLEFT=%d\n"
-	       "L2=%d\nR2=%d\nL1=%d\nR1=%d\nX=%d\nA=%d\nB=%d\nY=%d\n",
-	       JB_SELECT, JB_START, JB_UP, JB_DOWN, JB_RIGHT, JB_LEFT,
-	       JB_L2, JB_R2, JB_L1, JB_R1, JB_X, JB_A, JB_B, JB_Y);
-	return 0;
-}
+echo "== keymap.txt: TreeFrogUI's file, and the ports' parser reads it =="
+# byte-for-byte the keymap TreeFrogUI v2.0.0 ships on its cards
+# (release/frogui/keymap.txt in TreeFrogUI_v2.0.0_g.zip)
+cat > "$W/keymap.want" <<'EOF'
+UP=4
+DOWN=6
+LEFT=7
+RIGHT=5
+A=13
+B=14
+X=12
+Y=15
+L1=10
+R1=11
+L2=-1
+R2=-1
+START=3
+SELECT=0
 EOF
-if gcc -std=gnu11 -I"$SRC" -o "$W/kmcheck" "$W/kmcheck.c" 2>>"$W/build.log" &&
-    "$W/kmcheck" >"$W/kmcheck.out" &&
-    grep -E '^[A-Z0-9]+=[0-9]+$' "$SRC/keymap.txt" | LC_ALL=C sort >"$W/kmfile.out" &&
-    LC_ALL=C sort "$W/kmcheck.out" >"$W/kmwant.out" &&
-    cmp -s "$W/kmfile.out" "$W/kmwant.out"; then
-	echo "ok: keymap.txt is exactly x7-joykey.h's TreeFrogUI bits (START 3, UP 4, DOWN 6, ...)"
+# the parsers' own code (faithful copy, see tests/ports/keymaptest.c)
+cat > "$W/keymap.parse.want" <<'EOF'
+hits=12
+LEFT=7
+RIGHT=5
+UP=4
+DOWN=6
+A=13
+B=14
+L1=10
+R1=11
+X=12
+Y=15
+START=3
+SELECT=0
+EOF
+if cmp -s "$W/keymap.want" "$SRC/keymap.txt"; then
+	echo "ok: keymap.txt is byte-for-byte TreeFrogUI's shipped keymap (key order, no comments, LF, L2=-1/R2=-1)"
 else
-	echo "FAIL: keymap.txt and x7-joykey.h disagree"
-	diff "$W/kmfile.out" "$W/kmwant.out" 2>/dev/null || cat "$W/build.log"
+	echo "FAIL: keymap.txt is not TreeFrogUI's shipped file"
+	diff "$W/keymap.want" "$SRC/keymap.txt"
+	fail=1
+fi
+if gcc -std=gnu11 -Wall -Wextra -O2 -o "$W/keymaptest" "$HT/keymaptest.c" \
+    2>>"$W/build.log" && "$W/keymaptest" "$SRC/keymap.txt" >"$W/keymap.parse" &&
+    cmp -s "$W/keymap.parse.want" "$W/keymap.parse"; then
+	echo "ok: the ports' keymap parser (bad-onion/joykey.c and 4 others) reads every key's bit from it"
+else
+	echo "FAIL: the ports' keymap parser on keymap.txt"
+	diff "$W/keymap.parse.want" "$W/keymap.parse" 2>/dev/null || cat "$W/build.log"
 	fail=1
 fi
 
@@ -165,7 +192,7 @@ if have_mips; then
 		# joy_key word (root's file, read by the ports that honour it)
 		km=ok
 		for kv in SELECT=0 START=3 UP=4 DOWN=6 RIGHT=5 LEFT=7 \
-			  L2=8 R2=9 L1=10 R1=11 X=12 A=13 B=14 Y=15; do
+			  L2=-1 R2=-1 L1=10 R1=11 X=12 A=13 B=14 Y=15; do
 			grep -qx "$kv" "$SRC/keymap.txt" || { km="missing $kv"; break; }
 		done
 		if [ "$km" = ok ] && [ -n "$(head -n 1 "$SRC/keymap.txt")" ]; then
