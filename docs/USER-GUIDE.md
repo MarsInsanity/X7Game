@@ -63,12 +63,17 @@ works on Windows, macOS and Linux without drivers. Only X7DATA is given:
 X7GAME, the boot partition with the security file, is never offered. While
 the computer has X7DATA the console cannot use it, so it shows a
 "Transfer files" screen and nothing else. Copy your files to the drive and
-eject it on the computer when you are done. The console then takes X7DATA
-back by itself and re-reads the game lists. Pulling the cable ends it too.
+eject it on the computer when you are done: on Windows or macOS eject the
+drive there first, as with any USB drive. iPhone and iPad have no eject,
+so press **B** on the console and choose **Stop** - the console takes the
+disk away from the host cleanly before disconnecting. The console then
+takes X7DATA back by itself and re-reads the game lists. Pulling the cable
+ends it too.
 **B** on the console offers to stop. It warns you to eject the drive on the
 computer first, or files being copied may be damaged. If the drive was not
-closed cleanly (the cable was pulled without ejecting), the console offers
-the usual [X7DATA check and repair](#x7data-was-not-closed-cleanly). If
+closed cleanly (the cable was pulled without ejecting), the console checks
+and repairs X7DATA first (or offers the usual
+[X7DATA check and repair](#x7data-was-not-closed-cleanly) if it could not). If
 something on the console still uses X7DATA, Transfer files cannot start
 and the console says so. Opening a game or an app while it is on — for
 example with the Game Switcher's **FN** hold — asks first: "Transfer files

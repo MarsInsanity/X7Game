@@ -124,6 +124,8 @@ unbind() {
 # is really pulled for the PC.
 HOLD=1.5
 DIAG=3
+EJECT_STEP=0.2	# the host gets up to EJECT_STEPS of these to see the medium
+EJECT_STEPS=10	# gone (2 s) and close its mount before the UDC is unbound
 
 udc_state() {
 	cat /sys/class/udc/*/state 2>/dev/null | head -n 1
@@ -156,12 +158,25 @@ diag_state() {	# <what was plugged in>
 	) > /dev/null 2>&1 &
 }
 
+# The console runs from its own battery and asks the PC for almost nothing
+# over OTG: say self-powered (bmAttributes 0xC0: USB_CONFIG_ATT_ONE 0x80 |
+# self-powered 0x40) and MaxPower 2 mA, so the configuration descriptor's
+# bMaxPower is 1 (2 mA units; the kernel divides MaxPower by 2 below SuperSpeed).
+# iOS refuses an accessory that claims too much bus power ("uses too much
+# power"), as a 250 mA bus-powered gadget did. Every configuration the
+# script builds (serial, network, mass storage) uses configs/c.1.
+power_config() {
+	echo 0xc0 > "$G/configs/c.1/bmAttributes" 2>/dev/null
+	echo 2 > "$G/configs/c.1/MaxPower" 2>/dev/null
+}
+
 # Plug the gadget into the board's USB device controller (the OTG port,
 # 18844000.usb). Normally it is already there; otherwise wait for it in the
 # background so the start-up goes on.
 bind() {
 	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
 	test -n "$udc" || return 1
+	power_config
 	if echo "$udc" > "$G/UDC" 2>/dev/null; then
 		return 0
 	fi
@@ -179,7 +194,6 @@ make_serial() {
 		echo "X7GAME-R36SX-2" > "$G/strings/0x409/serialnumber"
 		echo "X7 Game" > "$G/strings/0x409/manufacturer"
 		mkdir -p "$G/configs/c.1/strings/0x409"
-		echo 250 > "$G/configs/c.1/MaxPower"
 		mkdir -p "$G/functions/acm.usb0"
 		ln -s "$G/functions/acm.usb0" "$G/configs/c.1/acm.usb0"
 		serial_descriptor
@@ -402,7 +416,7 @@ storage_on() {
 		if echo "$part" > "$MS/lun.0/file" &&
 			ln -s "$MS" "$G/configs/c.1/mass_storage.usb0" &&
 			bind; then
-			klog "USB drive: $part on the PC"
+			klog "USB drive: $part on the PC (the partition alone, a superfloppy: no partition table)"
 			diag_state "USB drive"
 			return 0
 		fi
@@ -411,6 +425,36 @@ storage_on() {
 	STORAGE_START_FAIL=1
 	storage_off
 	return 1
+}
+
+# The host may still have the medium open (an iPhone never ejects it): take
+# it away while the gadget is still bound, so the host's next TEST UNIT
+# READY sees "medium not present" and closes its side, instead of the disk
+# being yanked under it (which left exFAT dirty and the host complaining).
+# forced_eject also clears a host's prevent-medium-removal lock; without it,
+# empty lun.0/file does the same where the host allows it. The LUN is polled
+# while the host gets up to 2 s to notice before the UDC is unbound.
+eject_medium() {
+	test -n "$(storage_file)" || return 0
+	bound || return 0
+	how=file
+	if test -e "$MS/lun.0/forced_eject"; then
+		echo 1 > "$MS/lun.0/forced_eject" 2>/dev/null && how=forced_eject
+	fi
+	if test "$how" = file; then
+		echo "" > "$MS/lun.0/file" 2>/dev/null
+	fi
+	klog "USB drive: medium withdrawn ($how) before the unplug" 6
+	i=0
+	while test $i -lt "$EJECT_STEPS"; do
+		# (forced_eject missing and the host had locked removal: retry
+		# emptying the file while the host closes its mount)
+		if test "$how" = file && test -n "$(storage_file)"; then
+			echo "" > "$MS/lun.0/file" 2>/dev/null
+		fi
+		sleep "$EJECT_STEP"
+		i=$((i + 1))
+	done
 }
 
 # Always ends with the serial gadget plugged in (and the network function
@@ -425,6 +469,7 @@ storage_off() {
 	else
 		msg="USB drive back from the PC"
 	fi
+	eject_medium
 	unplug
 	drop_storage
 	if test -n "$(storage_file)" || test -d "$MS"; then

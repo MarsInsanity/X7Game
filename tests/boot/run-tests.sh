@@ -1780,21 +1780,30 @@ EOF
 	perl -pe 'BEGIN { $T = $ENV{T} }
 		s{^CHILDMODE=.*}{CHILDMODE=$T/stub/childmode};
 		s{^USBSHELL=.*}{USBSHELL=$T/stub/usbshell};
-		s{^PROCS=.*}{PROCS=$T/proc};' "$T/xfer.tmp" > "$T/sbin/x7-usb-transfer"
+		s{^PROCS=.*}{PROCS=$T/proc};
+		s{> $T/dev/kmsg}{>> $T/dev/kmsg}g;	# (the real one journals)
+	' "$T/xfer.tmp" > "$T/sbin/x7-usb-transfer"
 	# the partition's device number, and a process whose mounts lack it
 	mkdir -p "$T/sys/class/block/mmcblk0p4" "$T/proc/1"
 	echo 179:4 > "$T/sys/class/block/mmcblk0p4/dev"
 	echo "20 1 179:2 / / ro - squashfs /dev/root ro" > "$T/proc/1/mountinfo"
 	check "XFER-0 at boot: the serial gadget (and the network: the shell is on)" \
 		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	check "XFER-0 the configuration is self-powered and asks 2 mA (iOS refuses 250 mA)" \
+		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 
 	# Transfer files: unmounted first, then the drive, alone
 	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
 	xfer start
 	rc=$?
 	check "XFER-1 start: exit 0" [ "$rc" = 0 ]
 	check "XFER-1 X7DATA unmounted here before the PC gets it" \
 		eval '! grep -qx "$T/share" "$T/mounted" && grep -q "umount $T/share" "$EV"'
+	check "XFER-1 a clean unmount is logged clean when handed to the PC, no fsck" \
+		eval 'grep -q "USB drive: X7DATA clean when handed to the PC" "$T/dev/kmsg" &&
+		! grep -q "X7DATA check" "$T/dev/kmsg" && ! grep -q "X7DATA marked dirty" "$T/dev/kmsg"'
 	check "XFER-1 the drive is X7DATA's partition, removable, read-write" \
 		eval '[ "$(cat "$MS/lun.0/file")" = "$T/dev/mmcblk0p4" ] && [ "$(cat "$MS/lun.0/removable")" = 1 ] &&
 		[ "$(cat "$MS/lun.0/ro")" = 0 ]'
@@ -1804,6 +1813,10 @@ EOF
 	check "XFER-1 a USB drive's ids (0525:a4a5, class 00), plugged in" \
 		eval '[ "$(cat "$G/idVendor")" = 0x0525 ] && [ "$(cat "$G/idProduct")" = 0xa4a5 ] &&
 		[ "$(cat "$G/bDeviceClass")" = 0x00 ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	check "XFER-1 the log says the LUN is the partition alone (superfloppy, no partition table)" \
+		grep -q "USB drive: $T/dev/mmcblk0p4 on the PC (the partition alone, a superfloppy: no partition table)" "$T/kmsg"
+	check "XFER-1 the mass storage configuration is self-powered, asks 2 mA" \
+		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 	xfer status
 	check "XFER-1 status: on" grep -qx on "$T/xfer.out"
 
@@ -1830,18 +1843,91 @@ EOF
 	check "XFER-6 the drive gone, the serial gadget (and the network) back, plugged in" \
 		eval '[ ! -e "$G/configs/c.1/mass_storage.usb0" ] && [ ! -d "$MS" ] && [ -e "$G/configs/c.1/acm.usb0" ] &&
 		[ -e "$G/configs/c.1/ncm.usb0" ] && [ "$(cat "$G/idVendor")" = 0x1d6b ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	check "XFER-6 the serial and network configuration is self-powered, asks 2 mA" \
+		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 	xfer status
 	check "XFER-6 status off, no guard, no repair asked" \
 		eval 'grep -qx off "$T/xfer.out" && [ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-data.dirty" ]'
 
-	# pulled out without Eject: the PC left it dirty, the repair is offered
+	# pulled out without Eject: the PC left it dirty; without fsck.exfat
+	# here the PC is blamed, the repair is offered and boot-like mount runs
 	xfer start
 	echo 1 > "$T/dirty"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
 	xfer stop
 	rc=$?
 	check "XFER-7 not closed cleanly by the PC: exit 1, mounted, the repair offered" \
 		eval '[ "$rc" = 1 ] && grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty"'
+	check "XFER-7 no fsck.exfat: the medium is withdrawn first, the kernel log says X7DATA marked dirty by the PC" \
+		eval 'grep -q "X7DATA marked dirty by the PC" "$T/dev/kmsg" &&
+		grep -q "medium withdrawn (file)" "$T/kmsg" &&
+		awk "/medium withdrawn \(file\)/ { w = NR } /gadget unplugged/ { u = NR } END { exit !(w && u && w < u) }" "$T/kmsg"'
 	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+
+	# with fsck.exfat the dirty exFAT is repaired before it is mounted rw
+	stub fsck.exfat 'echo "fsck.exfat $*" >> "$EV"
+rc=$(cat "$T/fsck.rc" 2>/dev/null || echo 0)
+test "$rc" -le 1 && rm -f "$T/dirty"
+exit "$rc"'
+	xfer start
+	echo 1 > "$T/dirty"
+	echo 1 > "$T/fsck.rc"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer stop
+	rc=$?
+	check "XFER-7 fsck.exfat: dirty exFAT checked with -p before the mount, repaired, result logged, no repair prompt" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-data.dirty" ] &&
+		grep -qx "fsck.exfat -p $T/dev/mmcblk0p4" "$EV" &&
+		grep -q "X7DATA check: problems found and repaired" "$T/dev/kmsg" &&
+		awk "/^fsck.exfat / { f = NR } /^mount / { m = NR } END { exit !(f && m && f < m) }" "$EV"'
+	# a repair that leaves it dirty still offers the repair
+	xfer start
+	echo 1 > "$T/dirty"
+	echo 2 > "$T/fsck.rc"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer stop
+	rc=$?
+	check "XFER-7 fsck.exfat failing: the result is logged, repair offered, mounted" \
+		eval '[ "$rc" = 1 ] && grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty" &&
+		grep -q "X7DATA check: could not all be repaired (fsck.exfat exit 2)" "$T/dev/kmsg"'
+	rm -f "$T/fsck.rc" "$T/dirty" "$T/run/x7-data.dirty"
+
+	# starting from a dirty exFAT after a clean unmount: logged and
+	# checked with fsck.exfat -p before the drive is linked to the PC
+	echo 1 > "$T/dirty"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer start
+	rc=$?
+	check "XFER-19 start: dirty exFAT logged dirty and checked before the export" \
+		eval '[ "$rc" = 0 ] && [ "$(cat "$MS/lun.0/file")" = "$T/dev/mmcblk0p4" ] &&
+		grep -qx "fsck.exfat -p $T/dev/mmcblk0p4" "$EV" &&
+		grep -q "USB drive: X7DATA dirty when handed to the PC" "$T/dev/kmsg" &&
+		grep -q "X7DATA check: no problems found" "$T/dev/kmsg" &&
+		grep -q "USB drive: X7DATA clean after the check" "$T/dev/kmsg" &&
+		grep -q "USB drive: $T/dev/mmcblk0p4 on the PC" "$T/kmsg"'
+	xfer stop
+	rm -f "$T/stub/fsck.exfat"
+	# without fsck.exfat the dirty flag is said clearly and it still exports
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	echo 1 > "$T/dirty"
+	xfer start
+	rc=$?
+	check "XFER-19 start, no fsck.exfat: dirty is logged clearly, still exported" \
+		eval '[ "$rc" = 0 ] && [ "$(cat "$MS/lun.0/file")" = "$T/dev/mmcblk0p4" ] &&
+		grep -q "USB drive: X7DATA dirty when handed to the PC" "$T/dev/kmsg" &&
+		grep -q "X7DATA marked dirty by the PC" "$T/dev/kmsg" && ! grep -q "fsck" "$EV"'
+	rm -f "$T/dirty"
+	xfer stop
 
 	# refusals change nothing
 	touch "$T/busy.share"
@@ -2033,7 +2119,7 @@ EOF
 	# sleep applet without looking at PATH)
 	perl -pi -e 'BEGIN { $T = $ENV{T} }
 		s{^HOLD=.*}{HOLD=1.5}; s{^DIAG=.*}{DIAG=3};
-		s{^(\s+)sleep "\$(HOLD|DIAG)"}{$1$T/stub/sleep "\$$2"}' "$T/x7-usb-gadget"
+		s{^(\s+)sleep "\$(HOLD|DIAG|EJECT_STEP)"}{$1$T/stub/sleep "\$$2"}' "$T/x7-usb-gadget"
 	echo configured > "$T/udc/ci_hdrc.0/state"
 	stub sleep 'echo "sleep $1 UDC=[$(cat "$T/cfg/usb_gadget/x7game2/UDC" 2>/dev/null)]" >> "$EV"'
 	: > "$EV"
@@ -2046,12 +2132,20 @@ EOF
 		[ "$(grep -c "^sleep 1.5 " "$EV")" = 1 ]'
 	check "XFER-17 the controller state is logged some seconds after the plug-in" \
 		eval 'grep -q "x7-usb-gadget: USB drive: the PC.s side after 3 s: udc configured" "$T/kmsg"'
+	: > "$T/forced_eject.out"
+	ln -s "$T/forced_eject.out" "$MS/lun.0/forced_eject"
 	: > "$EV"
+	: > "$T/kmsg"
 	xfer stop
 	rc=$?
 	check "XFER-17 stop: held unplugged 1.5 s too, once, and the serial gadget plugged in" \
 		eval '[ "$rc" = 0 ] && [ "$(grep -c "^sleep 1.5 UDC=\[\]" "$EV")" = 1 ] && grep -qx ci_hdrc.0 "$G/UDC" &&
 		[ -e "$G/configs/c.1/acm.usb0" ]'
+	check "XFER-17 stop: forced_eject, the host is waited for while still bound, then unbind and drop" \
+		eval '[ "$(cat "$T/forced_eject.out")" = 1 ] &&
+		grep -q "medium withdrawn (forced_eject)" "$T/kmsg" &&
+		awk "/medium withdrawn \(forced_eject\)/ { w = NR } /gadget unplugged/ { u = NR } END { exit !(w && u && w < u) }" "$T/kmsg" &&
+		awk "/^sleep 0\.2 UDC=\[ci_hdrc\.0\]$/ { w = NR } /^sleep 1\.5 UDC=\[\]$/ { u = NR } END { exit !(w && u && w < u) }" "$EV"'
 	: > "$EV"
 	usbnet_run net-sync
 	check "XFER-17 a net-sync that changes nothing does not unplug the PC (no hold)" \
@@ -2061,6 +2155,8 @@ EOF
 	usbnet_run net-sync
 	check "XFER-17 net-sync dropping the network function holds too, before the serial gadget is back" \
 		eval 'grep -qx "sleep 1.5 UDC=\[\]" "$EV" && [ ! -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	check "XFER-17 the serial-only configuration is self-powered, asks 2 mA" \
+		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 
 	# A TERM at power-off (or a timeout kill) during the hold: the trap
 	# must put the serial shell back instead of leaving the UDC unbound
