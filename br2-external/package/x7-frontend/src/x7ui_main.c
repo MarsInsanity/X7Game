@@ -133,6 +133,19 @@ static int parse(int argc, char **argv)
 			fprintf(stderr, "x7ui: unexpected \"%s\"\n", a);
 			return -1;
 		}
+		/* A name x7ui does not know is named and left out, with the
+		 * value that follows it, if one does (we cannot know whether
+		 * it takes one). What follows is never taken when it is an
+		 * option itself ("--"...): `--bogus --title T` keeps
+		 * its title. */
+		if (strcmp(a, "--item") && !one_of(flag_names, a + 2) &&
+		    !one_of(value_names, a + 2)) {
+			fprintf(stderr, "x7ui: %s is not an option of x7ui: left "
+				"out\n", a);
+			if (i + 1 < argc && strncmp(argv[i + 1], "--", 2))
+				i++;
+			continue;
+		}
 		if (!is_flag(a + 2) && i + 1 >= argc) {
 			fprintf(stderr, "x7ui: %s wants a value\n", a);
 			return -1;
@@ -144,9 +157,6 @@ static int parse(int argc, char **argv)
 			i++;
 			continue;
 		}
-		if (!one_of(flag_names, a + 2) && !one_of(value_names, a + 2))
-			fprintf(stderr, "x7ui: %s is not an option of x7ui: left "
-				"out\n", a);
 		if (nopts >= MAX_OPTS) {
 			fprintf(stderr, "x7ui: more than %d options\n", MAX_OPTS);
 			return -1;
@@ -344,8 +354,27 @@ static int cmd_list(char *out, size_t outn, char **outv)
 	return r;
 }
 
+/* s without a UTF-8 character cut off at its end (a line that did not fit
+ * is cut at a byte, which may be in the middle of one) */
+static void utf8_whole(char *s)
+{
+	size_t n = strlen(s), k = n;
+
+	while (k && ((unsigned char)s[k - 1] & 0xC0) == 0x80)
+		k--;			/* continuation bytes */
+	if (k && (unsigned char)s[k - 1] >= 0xC0) {
+		unsigned char lead = (unsigned char)s[k - 1];
+		size_t want = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
+
+		if (n - (k - 1) < want)
+			s[k - 1] = 0;	/* its end is missing: drop it */
+	}
+}
+
 /* one line of progress's stdin: a number, -1 (no measure), or "#text"
- * for the line above the bar */
+ * for the line above the bar. A line is read up to 511 bytes (the rest is
+ * left out, never in the middle of a character) and the page shows the
+ * first 3 lines the text wraps to. */
 static void progress_line(const char *line, int max, int *value, char *text,
 			  size_t textn)
 {
@@ -354,6 +383,7 @@ static void progress_line(const char *line, int max, int *value, char *text,
 
 	if (line[0] == '#') {
 		snprintf(text, textn, "%s", line + 1);
+		utf8_whole(text);
 		return;
 	}
 	v = strtol(line, &end, 10);
@@ -374,6 +404,7 @@ static int cmd_progress(void)
 	if (bad || max < 1)
 		return X7UI_ERROR;
 	snprintf(text, sizeof(text), "%s", opt("text", ""));
+	utf8_whole(text);
 	/* a line written in two pieces must not hold the pad up: stdin is
 	 * read without waiting, and the piece kept for the next look */
 	if (fl >= 0)
@@ -420,13 +451,17 @@ static int cmd_progress(void)
 				len = 0;
 				progress_line(line, max, &value, text,
 					      sizeof(text));
+				dirty = 1;
 			}
 		}
 		if (!eof && x7ui_progress_cancelled()) {
-			r = x7ui_stopped() ? X7UI_STOPPED : X7UI_CANCEL;
+			r = X7UI_CANCEL;	/* B (a stop is seen at the top) */
 			break;
 		}
 	}
+	/* the last line, one that no newline ended, is on the page too */
+	if (r == X7UI_OK && dirty)
+		x7ui_progress(title, text, value, max);
 	if (fl >= 0)
 		fcntl(0, F_SETFL, fl);
 	return r;
