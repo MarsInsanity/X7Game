@@ -31,11 +31,11 @@
  * in the accent's colour with a tab at the top and their count at the foot.
  *
  * The page goes and comes as the List view's does (views.c's places), the
- * ledge and the model with it; on the launch the spines go left, the text
- * right, the model lifts off the top and the ledge goes down off the
- * bottom, its shadow fading; the return brings them back. Right to left
- * the page is mirrored: the row starts at the right, the model stands at
- * the right, its text at the left.
+ * ledge and the model with it; on the launch the text goes right, the
+ * model lifts off the top and the ledge and the spines' wooden shelf go
+ * down off the bottom together, the shadow fading; the return brings
+ * them back up. Right to left the page is mirrored: the row starts at
+ * the right, the model stands at the right, its text at the left.
  *
  * Reduce motion: Mild floats at half the amplitude, as the List view does,
  * and changes the model at once once the pick rests (no spin); Max:
