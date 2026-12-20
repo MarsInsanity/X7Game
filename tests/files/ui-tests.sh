@@ -88,6 +88,12 @@ mkdir -p "$OUT"
 world() {
 	rm -rf "$W"
 	mkdir -p "$W/share/Dir1" "$W/boot/x7game" "$W/etc" "$W/sec" "$W/root"
+	# the console's font tables (CJK, Arabic, Thai) where the frontend's
+	# drawing code looks for them under the fake root; links, not copies
+	# (some 6 MB, and a world is made a hundred times)
+	mkdir -p "$W/root/usr/share/x7game/frontend/fonts"
+	ln -s "$REPO"/assets/i18n/fonts/*.x7f \
+		"$W/root/usr/share/x7game/frontend/fonts/"
 	echo inner >"$W/share/Dir1/inner.txt"
 	printf bee >"$W/share/b.txt"
 	printf sea >"$W/share/c.txt"
@@ -607,10 +613,29 @@ world
 ui look-light 'sL' X7_THEME=light
 world
 ui look-dark 'sL' X7_THEME=dark
+missing() { grep -oE 'snapshot L missing=[0-9]+' "$ERR" | tail -1 | cut -d= -f2; }
 world
 ui look-rtl 'sL' X7_LANG=ar X7FE_FORCE_RTL=1
+expect "Arabic: the title and the rows are drawn with real glyphs (none missing)" \
+	[ "$(missing)" = 0 ]
 world
 ui look-lang 'sL' X7_LANG=de
+# the scripts' own languages, each with its font table: no glyph is missing
+# (a missing one is drawn as a box). The same run with no font tables is the
+# control: the check must see boxes there, or it proves nothing
+world
+ui look-ja 'sL' X7_LANG=ja
+expect "Japanese: no glyph missing" [ "$(missing)" = 0 ]
+world
+ui look-zh 'sL' X7_LANG=zh-CN
+expect "Chinese: no glyph missing" [ "$(missing)" = 0 ]
+world
+rm -rf "$W/root/usr"
+ui look-ar-nofont 'sL' X7_LANG=ar X7FE_FORCE_RTL=1
+expect "control: with no font tables the Arabic screen has boxes" \
+	[ "$(missing)" -gt 0 ]
+ui look-ja-nofont 'sL' X7_LANG=ja
+expect "control: ... and the Japanese one" [ "$(missing)" -gt 0 ]
 python3 - "$OUT" <<'EOF' && ok "pixel checks: themes, mirrored panels, the title" || bad "pixel checks"
 import sys
 
