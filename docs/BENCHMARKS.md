@@ -1,5 +1,7 @@
 # Graphics performance (measured)
 
+Emulator speed, and what X7 changed to raise it: EMULATOR-PERF.md.
+
 Measured on the developer's R36SX (v2.7 hardware, V2.6 bootloader) with X7
 Game 0.3.1 and its `x7-bench3d` tool, 2026-11-22. The tool was removed from
 the system afterwards; its source is kept in the history:

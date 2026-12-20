@@ -1,0 +1,208 @@
+diff --git a/src/gpu/gpulib/gpu.c b/src/gpu/gpulib/gpu.c
+index d728995..227d5a6 100644
+--- a/src/gpu/gpulib/gpu.c
++++ b/src/gpu/gpulib/gpu.c
+@@ -702,6 +702,15 @@ uint32_t GPU_readData(void)
+   return ret;
+ }
+ 
++/* Where GPU_readStatus() reads: for the MIPS dynarec's inline GPUSTAT
++ * read (recompiler/mips/rec_lsu_hw.cpp.h), which calls the C path only
++ * while a GP0 command is part-way written (cmd_len > 0). */
++void GPU_getStatusRefs(uint32_t **status, int **cmd_len)
++{
++  *status = &gpu.status.reg;
++  *cmd_len = &gpu.cmd_len;
++}
++
+ uint32_t GPU_readStatus(void)
+ {
+   uint32_t ret;
+diff --git a/src/plugins.h b/src/plugins.h
+index 3d94148..2b4c9c7 100644
+--- a/src/plugins.h
++++ b/src/plugins.h
+@@ -60,6 +60,9 @@ extern void GPU_writeStatus(uint32_t data);
+ extern void GPU_writeData(uint32_t data);
+ extern void GPU_writeDataMem(uint32_t *, int);
+ extern uint32_t GPU_readStatus(void);
++#ifdef USE_GPULIB
++extern void GPU_getStatusRefs(uint32_t **status, int **cmd_len);
++#endif
+ extern uint32_t GPU_readData(void);
+ extern void GPU_readDataMem(uint32_t *, int);
+ extern long GPU_dmaChain(uint32_t *,uint32_t);
+diff --git a/src/recompiler/mips/rec_lsu.cpp.h b/src/recompiler/mips/rec_lsu.cpp.h
+index 3aac6ff..51b66fe 100644
+--- a/src/recompiler/mips/rec_lsu.cpp.h
++++ b/src/recompiler/mips/rec_lsu.cpp.h
+@@ -962,7 +962,11 @@ static void general_loads_stores(const int  count,
+ 		const uintptr_t *write_func = mem_write_func;
+ #ifdef USE_HW_FUNCS_FOR_INDIRECT_ACCESS
+ 		// See notes at top of file
+-		const uintptr_t hw_read_func[]   = { (uintptr_t)psxHwRead8,   (uintptr_t)psxHwRead16,   (uintptr_t)psxHwRead32   };
++		const uintptr_t hw_read_func[]   = { (uintptr_t)psxHwRead8,   (uintptr_t)psxHwRead16,
++#ifdef USE_GPULIB
++		                                     rec_gpustat_inline ? (uintptr_t)rec_hw_read32 :
++#endif
++		                                     (uintptr_t)psxHwRead32   };
+ 		const uintptr_t hw_write_func[]  = { (uintptr_t)psxHwWrite8,  (uintptr_t)psxHwWrite16,  (uintptr_t)psxHwWrite32  };
+ 		if (psx_mem_mapped) {
+ 			read_func  = hw_read_func;
+diff --git a/src/recompiler/mips/rec_lsu_hw.cpp.h b/src/recompiler/mips/rec_lsu_hw.cpp.h
+index fbe97c2..fc34571 100644
+--- a/src/recompiler/mips/rec_lsu_hw.cpp.h
++++ b/src/recompiler/mips/rec_lsu_hw.cpp.h
+@@ -485,6 +485,74 @@ static uint8_t emit_const_hw_store(uint32_t addr, uint32_t r2, uint32_t opcode,
+  *  'C_func_called' will be set to 1 if a call to C is made, 0 if not.
+  * Returns: 1 if caller should do a direct store to psxH[]
+  */
++#ifdef USE_GPULIB
++/* LW from GPUSTAT (0x1f801814), inline. Games poll it in tight loops, and
++ * the C path (psxHwRead32() -> GPU_readStatus()) costs ~150 instructions a
++ * read. This does what psxHwRead32() does:
++ *   if (gpu.cmd_len > 0) flush_cmd_buffer();          (GPU_readStatus())
++ *   HW_GPU_STATUS = (HW_GPU_STATUS & PSXGPU_TIMING_BITS)
++ *                 | (gpu.status.reg & ~PSXGPU_TIMING_BITS);
++ *   ret = HW_GPU_STATUS;
++ *   if (hSyncCount < 240 && (ret & PSXGPU_ILACE_BITS) != PSXGPU_ILACE_BITS)
++ *       ret |= PSXGPU_LCF & (psxRegs.cycle << 20);
++ * A GP0 command that is part-way written (cmd_len > 0) takes the C path,
++ * which flushes it. psxRegs.cycle is read from memory, as the C path sees
++ * it: blocks add their cycles at the end. */
++static void emit_gpustat_read(uint32_t r2, uint32_t rt)
++{
++	uint32_t *status = rec_gpustat_ref, *hw = (uint32_t *)(void *)(psxH + 0x1814);
++	int *cmd_len = rec_gpu_cmd_len_ref;
++	uint32_t *slow, *done;
++
++	_Static_assert((PSXGPU_TIMING_BITS & 0xffff) == 0 && (PSXGPU_ILACE_BITS & 0xffff) == 0,
++		       "GPUSTAT masks are loaded with one LUI");
++
++	LUI(TEMP_0, ADR_HI(cmd_len));
++	LW(TEMP_0, TEMP_0, ADR_LO(cmd_len));
++	LUI(TEMP_1, ADR_HI(status));
++	slow = (uint32_t *)recMem;
++	BGTZ(TEMP_0, 0);                        // part-way GP0 command: C path
++	LW(TEMP_1, TEMP_1, ADR_LO(status));     // <BD> temp_1 = gpu.status.reg
++
++	// temp_3 = old ^ ((old ^ new) & ~TIMING): the timing bits kept
++	LUI(TEMP_2, ADR_HI(hw));
++	LW(TEMP_3, TEMP_2, ADR_LO(hw));
++	LUI(MIPSREG_A0, ((uint32_t)PSXGPU_TIMING_BITS >> 16) & 0xffff);
++	XOR(MIPSREG_A1, TEMP_1, TEMP_3);
++	AND(MIPSREG_A1, MIPSREG_A1, MIPSREG_A0);
++	XOR(TEMP_3, TEMP_1, MIPSREG_A1);
++	SW(TEMP_3, TEMP_2, ADR_LO(hw));         // HW_GPU_STATUS
++
++	// LCF: bit 11 of the cycle count, if hSyncCount < 240 and the frame
++	//  isn't interlaced (both interlace bits set)
++	LUI(TEMP_0, ADR_HI(&hSyncCount));
++	LW(TEMP_0, TEMP_0, ADR_LO(&hSyncCount));
++	LUI(MIPSREG_A0, ((uint32_t)PSXGPU_ILACE_BITS >> 16) & 0xffff);
++	AND(MIPSREG_A1, TEMP_3, MIPSREG_A0);
++	XOR(MIPSREG_A1, MIPSREG_A1, MIPSREG_A0);
++	SLTU(MIPSREG_A1, 0, MIPSREG_A1);        // not both interlace bits
++	SLTIU(TEMP_0, TEMP_0, 240);
++	AND(TEMP_0, TEMP_0, MIPSREG_A1);
++	LW(TEMP_1, PERM_REG_1, off(cycle));
++	SRL(TEMP_1, TEMP_1, 11);
++	AND(TEMP_1, TEMP_1, TEMP_0);
++	SLL(TEMP_1, TEMP_1, 31);
++	done = (uint32_t *)recMem;
++	B(0);
++	OR(TEMP_3, TEMP_3, TEMP_1);             // <BD> temp_3 = the value read
++
++	fixup_branch(slow);
++	LI32(MIPSREG_A0, 0x1f801814);
++	JAL(psxHwRead32);
++	NOP();                                  // <BD>
++	MOV(TEMP_3, MIPSREG_V0);
++
++	fixup_branch(done);
++	if (rt)
++		MOV(r2, TEMP_3);
++}
++#endif
++
+ static uint8_t emit_const_hw_load(uint32_t addr, uint32_t r2, uint32_t opcode, uint8_t *C_func_called)
+ {
+ 	uint32_t rt = _fRt_(opcode);
+@@ -741,6 +809,13 @@ static uint8_t emit_const_hw_load(uint32_t addr, uint32_t r2, uint32_t opcode, u
+ 					break;
+ 
+ 				case 0x1814:  // GPU STATUS (Send GP1 Commands (Display Control))
++#ifdef USE_GPULIB
++					if (rec_gpustat_inline) {
++						emit_gpustat_read(r2, rt);
++						*C_func_called = 1;  // the slow path calls C
++						break;
++					}
++#endif
+ 					indirect = 1;
+ 					break;
+ 
+diff --git a/src/recompiler/mips/recompiler.c b/src/recompiler/mips/recompiler.c
+index ed9ca12..693ed76 100644
+--- a/src/recompiler/mips/recompiler.c
++++ b/src/recompiler/mips/recompiler.c
+@@ -251,6 +251,34 @@ extern void (*recCP2[64])();
+ extern void (*recCP2BSC[32])();
+ 
+ 
++#ifdef USE_GPULIB
++/* GPUSTAT reads without psxHwRead32()'s switch and calls: inline for a
++ * known address (rec_lsu_hw.cpp.h), rec_hw_read32() for one known only at
++ * run time (rec_lsu.cpp.h). MIPSREC_GPUSTAT=0 reads it through
++ * psxHwRead32() as before. Where GPU_readStatus() reads: */
++static int rec_gpustat_inline = 1;
++static uint32_t *rec_gpustat_ref;
++static int *rec_gpu_cmd_len_ref;
++
++/* 32-bit reads at a run-time address that isn't RAM or the scratchpad:
++ * GPUSTAT as psxHwRead32() reads it (a leaf function), the rest through
++ * psxHwRead32(). A GP0 command that is part-way written goes there too
++ * (GPU_readStatus() flushes it). */
++static uint32_t rec_hw_read32(uint32_t add)
++{
++	if (add == 0x1f801814 && *rec_gpu_cmd_len_ref <= 0) {
++		uint32_t old = HW_GPU_STATUS;
++		uint32_t hard = old ^ ((old ^ *rec_gpustat_ref) & ~PSXGPU_TIMING_BITS);
++
++		HW_GPU_STATUS = hard;
++		if (hSyncCount < 240 && (hard & PSXGPU_ILACE_BITS) != PSXGPU_ILACE_BITS)
++			hard |= PSXGPU_LCF & (psxRegs.cycle << 20);
++		return hard;
++	}
++	return psxHwRead32(add);
++}
++#endif
++
+ #ifdef WITH_DISASM
+ 
+ #define make_stub_label(name) \
+@@ -293,6 +321,9 @@ disasm_label stub_labels[] =
+   make_stub_label(psxHwRead8),
+   make_stub_label(psxHwRead16),
+   make_stub_label(psxHwRead32),
++#ifdef USE_GPULIB
++  make_stub_label(rec_hw_read32),
++#endif
+   make_stub_label(psxHwWrite8),
+   make_stub_label(psxHwWrite16),
+   make_stub_label(psxHwWrite32),
+@@ -524,6 +555,14 @@ static int recInit()
+ {
+ 	REC_LOG("Initializing\n");
+ 
++#ifdef USE_GPULIB
++	{
++		const char *e = getenv("MIPSREC_GPUSTAT");
++		rec_gpustat_inline = !(e && e[0] == '0');
++		GPU_getStatusRefs(&rec_gpustat_ref, &rec_gpu_cmd_len_ref);
++	}
++#endif
++
+ 	recMem = (uint32_t*)recMemBase;
+ 
+ 	// Init code buffer, to allocate the RAM we need in advance. Filling with

@@ -1,0 +1,18 @@
+diff --git a/br2-external/board/r36sx/x7game-r36sx.dts b/br2-external/board/r36sx/x7game-r36sx.dts
+index 7c17108..ac5f5fe 100644
+--- a/br2-external/board/r36sx/x7game-r36sx.dts
++++ b/br2-external/board/r36sx/x7game-r36sx.dts
+@@ -146,8 +146,11 @@
+ 		bus-width = <4>;
+ 		no-1-8-v;
+ 		max-frequency = <20000000>;
+-		broken-cd;
+-		card-detect-delay = <200>;
++		/* X7 Game: TF1 holds the root file system, so the system cannot
++		 * outlive its removal: no card-detect polling (broken-cd made
++		 * the MMC core rescan it every second, a status command to the
++		 * card each time) */
++		non-removable;
+ 	};
+ 
+ 	/* UART0: its TX pin L12 is the Vol- button, so it stays off. */

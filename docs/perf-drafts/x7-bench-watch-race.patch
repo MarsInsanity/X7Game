@@ -1,0 +1,68 @@
+From bd2740a6e031cbb34100165a9d02d659edb4553c Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 02:00:28 -0800
+Subject: [PATCH] x7-bench: a run's watchdog no longer resumes the frontend
+ during the next run
+
+The watchdog waits for its x7-bench to be gone, polling once a second, and
+then sends the frontend SIGCONT. cleanup() has already done that, so on a
+normal exit the watchdog only acts up to a second late. An x7-bench
+started in that second has paused the frontend for its own run by then,
+and the frontend runs during that run (about a third of the CPU at the
+menu). On an R36SX, back-to-back x7-bench calls alternated 72 and 49 fps
+(PCSX-ReMIPSed, Wipeout 3), with the same CPU time in every run.
+
+cleanup() now kills its watchdog first, and the watchdog lets the frontend
+go on only when the lock is still its own x7-bench's or free, not when a
+newer x7-bench holds it.
+---
+ .../board/r36sx/overlay/usr/bin/x7-bench        | 17 +++++++++++++++--
+ 1 file changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/br2-external/board/r36sx/overlay/usr/bin/x7-bench b/br2-external/board/r36sx/overlay/usr/bin/x7-bench
+index 3ce1a29..a8b2033 100755
+--- a/br2-external/board/r36sx/overlay/usr/bin/x7-bench
++++ b/br2-external/board/r36sx/overlay/usr/bin/x7-bench
+@@ -35,6 +35,7 @@ FRONTEND_PIDFILE=${X7_BENCH_FRONTEND_PIDFILE:-/run/x7-frontend.pid}
+ FRONTEND_EXE=${X7_BENCH_FRONTEND_EXE:-/usr/bin/x7-frontend}
+ SCR=
+ FPIDS=
++WATCH=
+ CHILD=
+ XFER=
+ TMPF=
+@@ -275,6 +276,11 @@ killgrp() {
+ 
+ cleanup() {
+ 	trap '' INT TERM HUP
++	# the watchdog first: left running, it wakes up to 1 s after this
++	# script is gone and lets the frontend go on, in the middle of the run
++	# of an x7-bench started right after this one
++	test -n "$WATCH" && kill -KILL "$WATCH" 2>/dev/null
++	WATCH=
+ 	test -n "$CHILD" && killgrp "$CHILD"
+ 	test -n "$XFER" && killgrp "$XFER"
+ 	CHILD=
+@@ -765,10 +771,17 @@ cmd_bench() {
+ 	""|*[!0-9]*) ;;
+ 	*) kill -KILL -- "-$g" 2>/dev/null || kill -KILL "-$g" 2>/dev/null ;;
+ 	esac
+-	test -n "$2" && kill -CONT $2 2>/dev/null
+ 	rm -rf "$3"
+-	test "$(cat "$4/pid" 2>/dev/null)" = "$1" && rm -rf "$4"
++	# the lock still ours (killed before cleanup()) or free: let the
++	# frontend go on; taken by a newer x7-bench: that one has paused the
++	# frontend for its own run, and lets it go on itself
++	o=$(cat "$4/pid" 2>/dev/null)
++	if test ! -e "$4" || test "$o" = "$1"; then
++		test -n "$2" && kill -CONT $2 2>/dev/null
++		test "$o" = "$1" && rm -rf "$4"
++	fi
+ 	exit 0' x7-bench-watch "$$" "$FPIDS" "$SCR" "$LOCK" > /dev/null 2>&1 < /dev/null &
++	WATCH=$!
+ 	# only now: a game that was started while the frontend was running is
+ 	# seen, and none can be started from the frontend any more
+ 	why=$(game_running) && fail 3 "$why"
+-- 
+2.43.0
+

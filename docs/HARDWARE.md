@@ -197,6 +197,26 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
 
 - OTG USB-C port = MUSB controller at 0x18844000 (TreeFrogUI, ShallotsOS).
   The second MUSB (0x18850000) is unused. The DC USB-C port only charges.
+- **OTG and DC at the same time work** (seen on a console, X7 Game
+  0.5.0-rc1, 2026-12-17): with the OTG port connected to a PC (USB debug
+  shell, serial port open) and a charger plugged into DC, the battery
+  charges (`charging=1 charger=1` in `/run/x7-battery.state`, the kernel's
+  `battery` status `Charging`, `charger` online 1) and the serial shell
+  keeps working; the kernel logged no USB disconnect or reset when the
+  charger went in. The USB network was not tested that way.
+- **The OTG port does not charge the console.** Connected to the PC alone,
+  the console runs on its battery (`charger=0`, status `Discharging`) and
+  drains as usual. For long sessions over USB (benchmarks, the remote
+  screen), plug a charger into DC as well.
+- **On the charger, a heavy load can still empty the battery, and the
+  header percentage will not show it.** During hours of back-to-back
+  emulator benchmarks with OTG and a charger connected, a console ran flat
+  while `/run/x7-battery.state` kept showing `percent=36 charging=1`:
+  `percent` only moves up while a charger is in (see Power above), so a
+  charger that supplies less than the load shows a steady number. Watch
+  `percent_raw` for drain on the charger (it reads high there because of
+  the cable's voltage step). The charger's current and the load's draw were
+  not measured.
 
 ## TF2
 
