@@ -225,6 +225,14 @@ int x7ui_open(void)
 	/* what the pill's file says now is an old step */
 	overlay_menu_open();
 	gfx_set_clip(0, 0, 640, 480);
+	/* The canvas starts as the page that is on the screen (the background,
+	 * when the screen was taken over), never as whatever memory held: an
+	 * app that presents a screen it has drawn only part of, or toasts
+	 * before it draws, shows the page it came from. */
+	if (ui.over && fb_overlay_page())
+		memcpy(gfx_hi[0], fb_overlay_page(), (size_t)640 * 480 * 2);
+	else
+		gfx_fill(0, 0, 640, 480, C_BG);
 	ui.last = now_ms();
 	ui.open = 1;
 	return X7UI_OK;
@@ -374,7 +382,7 @@ int x7ui_rtl(void)
 
 uint16_t *x7ui_canvas(void)
 {
-	return gfx_hi ? gfx_hi[0] : NULL;
+	return ui.open && gfx_hi ? gfx_hi[0] : NULL;
 }
 
 uint16_t x7ui_color(int id)
@@ -399,33 +407,45 @@ uint16_t x7ui_color(int id)
  * x7ui_rtl() says so (x7ui.h) */
 void x7ui_fill(int x, int y, int w, int h, uint16_t c)
 {
+	if (!ui.open)
+		return;
 	gfx_fill(x, y, w, h, c);	/* rtl: same - the app's x */
 }
 
 void x7ui_round_rect(int x, int y, int w, int h, int r, uint16_t c)
 {
+	if (!ui.open)
+		return;
 	gfx_round_rect(x, y, w, h, r, c);	/* rtl: same - the app's x */
 }
 
 void x7ui_text(int x, int top, int size, uint16_t c, const char *utf8)
 {
+	if (!ui.open || !utf8)
+		return;
 	gfx_text(x, top, size, c, utf8);	/* rtl: same - the app's x */
 }
 
 void x7ui_text_center(int cx, int top, int size, uint16_t c,
 		      const char *utf8)
 {
+	if (!ui.open || !utf8)
+		return;
 	gfx_text_center(cx, top, size, c, utf8);	/* rtl: same - the app's x */
 }
 
 int x7ui_text_width(int size, const char *utf8)
 {
+	if (!ui.open || !utf8)
+		return 0;
 	return gfx_text_width(size, utf8);
 }
 
 void x7ui_hints(const char *const *letters, const char *const *labels,
 		int n)
 {
+	if (!ui.open || !letters || !labels || n <= 0)
+		return;
 	draw_hints(letters, labels, n);
 }
 
@@ -609,8 +629,13 @@ static void frame(struct uloop *d)
 
 static int run(struct uloop *d)
 {
-	long long start = now_ms();
+	long long start;
 
+	/* every dialog starts here: before x7ui_open() or after x7ui_close()
+	 * there is no canvas to draw on */
+	if (!ui.open)
+		return X7UI_ERROR;
+	start = now_ms();
 	ui.last = start;
 	d->dirty = 1;
 	for (;;) {
@@ -1743,14 +1768,36 @@ int x7ui_pick(const char *title, const char *root, const char *start,
 
 /* -------------------------------------------------------------- toast */
 
+/* a pause that reads no button (the test build's clock moves by it) */
+static void nap(int ms)
+{
+	if (ms < 1)
+		ms = 1;
+#ifdef X7_HEADLESS
+	vm_now += ms;
+#else
+	usleep((useconds_t)ms * 1000);
+#endif
+}
+
+/* The toast goes over what the app has on its canvas now (a copy of it is
+ * kept), and the canvas is the app's own again when it ends: the next
+ * x7ui_present() shows the app's screen, not the toast and not the page the
+ * app was started from. Without wait it takes none of the app's buttons
+ * (they stay for its next x7ui_key()); with wait the one that ends it is
+ * taken. */
 int x7ui_toast(const char *text, int ms, int wait)
 {
-	const uint16_t *under = ui.over ? fb_overlay_page() : NULL;
+	uint16_t *under;
 	long long from, until;
 	int last_a = -1, r = X7UI_OK;
 
-	if (!ui.open)
+	if (!ui.open || !text)
 		return X7UI_ERROR;
+	under = malloc((size_t)640 * 480 * 2);
+	if (!under)
+		return X7UI_ERROR;
+	memcpy(under, gfx_hi[0], (size_t)640 * 480 * 2);
 	if (ms <= 0)
 		ms = 2000;
 	from = now_ms();
@@ -1759,8 +1806,10 @@ int x7ui_toast(const char *text, int ms, int wait)
 		long long t = now_ms();
 		int a, w, k;
 
-		if (stop_flag)
-			return X7UI_STOPPED;
+		if (stop_flag) {
+			r = X7UI_STOPPED;
+			break;
+		}
 		if (t >= until)
 			break;
 		a = toast_alpha_at(from, until);
@@ -1768,29 +1817,34 @@ int x7ui_toast(const char *text, int ms, int wait)
 		 * pill, every frame again once the fade-out is near */
 		w = a < 32 || until - t < 400 ? 16 : 100;
 		if (x7ui_pill_tick(&w) || a != last_a) {
-			/* over what the app had on the screen */
 			gfx_set_clip(0, 0, 640, 480);
-			if (under)
-				memcpy(gfx_hi[0], under, 640 * 480 * 2);
-			else
-				gfx_fill(0, 0, 640, 480, C_BG);
+			memcpy(gfx_hi[0], under, (size_t)640 * 480 * 2);
 			toast_draw_at(text, a, C_SURFACE, C_INK);
 			overlay_draw_if_up();
 			show();
 			last_a = a;
 		}
+		if (!wait) {
+			nap(w);
+			continue;
+		}
 		k = key_in(w, 0);
-		if (wait && k >= 0 && until > t + 200) {
+		if (k >= 0 && until > t + 200) {
 			/* a button: it fades out from now */
 			until = now_ms() + 200;
 			from = now_ms() - 1000;
 		}
 #ifdef X7_HEADLESS
 		/* a test that has run out of buttons ends the wait */
-		if (wait && script_done() && until > now_ms() + 200)
+		if (script_done() && until > now_ms() + 200)
 			until = now_ms() + 200;
 #endif
 	}
+	/* the app's screen back, on the canvas and on the screen */
+	gfx_set_clip(0, 0, 640, 480);
+	memcpy(gfx_hi[0], under, (size_t)640 * 480 * 2);
+	free(under);
+	x7ui_present();
 	return r;
 }
 
