@@ -2109,6 +2109,56 @@ static void test_fs_kind(void)
 	wipe(b);
 }
 
+/* the names of one folder: the folder and the mount table are looked at
+ * once, not once per name, and the worst kind of all of them is told */
+static void test_fs_kind_names(void)
+{
+	char s[PATH_MAX], a[PATH_MAX];
+	char names[64][16];
+	const char *list[64];
+	static const char *gone[] = { "no-such-name" };
+	static const char *bad[] = { "a/b" };
+	static const char *none[] = { "" };
+	static const char *nil[] = { NULL };
+	int i, before;
+
+	fresh(s, "fk-names");
+	for (i = 0; i < 64; i++) {
+		snprintf(names[i], sizeof(names[i]), "n%02d", i);
+		list[i] = names[i];
+		p(a, s, names[i]);
+		put(a, "x");
+	}
+	/* 64 files on a plain mount: one reading of the mount table */
+	mi_set("/share", "ext4");
+	before = fo_mount_scans();
+	CHECK_INT(fo_fs_kind_names(s, list, 64), FO_FS_NORMAL);
+	CHECK_INT(fo_mount_scans() - before, 1);
+	/* the boot partition: told as boot, the table still read once */
+	mi_set("/boot", "vfat");
+	before = fo_mount_scans();
+	CHECK_INT(fo_fs_kind_names(s, list, 64), FO_FS_BOOT);
+	CHECK_INT(fo_mount_scans() - before, 1);
+	/* the folder itself on the running system: refused, one reading */
+	mi_set("/run", "tmpfs");
+	before = fo_mount_scans();
+	CHECK_INT(fo_fs_kind_names(s, list, 64), FO_FS_SYSTEM);
+	CHECK_INT(fo_mount_scans() - before, 1);
+	/* gone names are nothing (the folder's own file system counts); a
+	 * name that is not one plain name, or cannot be looked at, fails
+	 * closed */
+	mi_set("/share", "ext4");
+	CHECK_INT(fo_fs_kind_names(s, gone, 1), FO_FS_NORMAL);
+	CHECK_INT(fo_fs_kind_names(s, bad, 1), FO_FS_SYSTEM);
+	CHECK_INT(fo_fs_kind_names(s, none, 1), FO_FS_SYSTEM);
+	CHECK_INT(fo_fs_kind_names(s, nil, 1), FO_FS_SYSTEM);
+	CHECK_INT(fo_fs_kind_names(s, list, 0), FO_FS_NORMAL);
+	CHECK_INT(fo_fs_kind_names("/no/such/folder", list, 64),
+		  FO_FS_SYSTEM);
+	wipe(s);
+	mi_base();
+}
+
 int main(int argc, char **argv)
 {
 	struct stat ds, ss;
@@ -2145,6 +2195,7 @@ int main(int argc, char **argv)
 	test_errors_reported();
 	test_fs_kind();
 	mi_base();
+	test_fs_kind_names();
 	test_stale_temp();
 	test_replace_fsync();
 	test_setid_bits();

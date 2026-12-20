@@ -407,6 +407,55 @@ ui size 'X,D,D,D,D,A,sSZ,B'
 finish size
 expect "size: a page with the numbers (no crash)" [ -s "$OUT/size/SZ.ppm" ]
 
+echo "== a big tree: the delete question at once, then progress, B cancels =="
+# 5,000 small files in 200 folders: the question comes before any scan, the
+# marked folders go, and B stops a delete half way
+bigtree() {
+	rm -rf "$1"
+	python3 - "$1" <<'PY'
+import os, sys
+root = sys.argv[1]
+os.mkdir(root)
+for i in range(200):
+    d = os.path.join(root, "d%03d" % i)
+    os.mkdir(d)
+    for j in range(25):
+        open(os.path.join(d, "f%02d.txt" % j), "w").close()
+PY
+}
+# world has Big at the top of the list (the first folder)
+world
+bigtree "$S/Big"
+ui big-del-ask 'A,Y,A,X,D,D,A,w300'
+finish big-del-ask
+df0=$(sed -n 's/^x7files: delete 200 frame \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
+sc=$(sed -n 's/^x7files: ask delete 200 mount-scans \([0-9][0-9]*\) frame [0-9][0-9]*$/\1/p' "$ERR" | head -1)
+af=$(sed -n 's/^x7files: ask delete 200 mount-scans [0-9][0-9]* frame \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
+expect "a big marked tree: Delete asks for the 200 marked folders" \
+	traced "ask delete 200"
+expect "... with the mount table read twice, not once per name (no scan before it)" \
+	test -n "$sc" -a "$sc" -le 2
+expect "... within 2 script frames of choosing Delete" \
+	test -n "$df0" -a -n "$af" -a "$((af - df0))" -le 32
+expect "... and the Delete question is on the screen" \
+	grep -qF 'x7fe: dialog title=[Delete]' "$ERR"
+ui big-del-yes 'A,Y,A,X,D,D,A,R,A,w3000'
+finish big-del-yes
+expect "the marked folders of a big tree go with everything in them" \
+	test -d "$S/Big" -a -z "$(ls -A "$S/Big")"
+expect "... and it says Done" traced "toast Done"
+world
+bigtree "$S/Big"
+ui big-del-cancel 'X,D,D,D,A,R,A,sPROG,w32,B,w3000'
+finish big-del-cancel
+left=$(find "$S/Big" -type f 2>/dev/null | wc -l)
+expect "B during a delete of a big tree: the progress page was drawn" \
+	[ -s "$OUT/big-del-cancel/PROG.ppm" ]
+expect "... some of the tree is gone and the rest stays" \
+	test "$left" -gt 0 -a "$left" -lt 5000
+expect "... and it says Cancelled" traced "toast Cancelled"
+expect "... with no error reported" untraced "msg Error"
+
 echo "== rename, new folder =="
 world
 ui rename 'D,D,X,D,D,A,B,B,B,B,B,A,ST,w1000'

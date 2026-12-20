@@ -39,6 +39,7 @@
 /* the test build says what the program did, on stderr, for the tests to read */
 #ifdef X7_HEADLESS
 #define TRACE(...) do { fprintf(stderr, "x7files: " __VA_ARGS__); fputc('\n', stderr); } while (0)
+extern long long vm_now;	/* x7ui_core.c: the test's frame clock */
 #else
 #define TRACE(...) do { } while (0)
 #endif
@@ -546,12 +547,13 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 			boot_write = 1;
 	}
 	/* a folder that is a mount point of the running system, inside a
-	 * folder that is not (/run, in /) */
-	for (i = 0; i < n; i++)
-		if (fo_fs_kind_at(a, names[i]) == FO_FS_SYSTEM) {
-			system_message();
-			return 0;
-		}
+	 * folder that is not (/run, in /): looked at together, the mount
+	 * table read for the folder and for a mount point, never once per
+	 * name */
+	if (n > 0 && names && fo_fs_kind_names(a, names, n) == FO_FS_SYSTEM) {
+		system_message();
+		return 0;
+	}
 	if ((a_wr || b_wr) && in_share && usb_busy()) {
 		usb_message();
 		return 0;
@@ -950,9 +952,11 @@ static int h_progress(void *ctx, const char *name, unsigned long long done,
 				  (unsigned long long)(done * 1000 / total));
 		x7ui_progress(r->title, shown, v, 1000);
 		r->last_ms = now ? now : 1;
-		if (x7ui_progress_cancelled())
-			r->cancelled = 1;
 	}
+	/* B is looked at on every step, not only when the bar is redrawn:
+	 * a quick delete or copy stops at once */
+	if (!r->cancelled && x7ui_progress_cancelled())
+		r->cancelled = 1;
 	return r->cancelled;
 }
 
@@ -1119,6 +1123,7 @@ static void do_delete(void)
 		free(names);
 		return;
 	}
+	TRACE("delete %d frame %lld", n, vm_now);
 	if (!op_ok(s->path, 1, NULL, 0, names, n)) {
 		free(names);
 		return;
@@ -1151,6 +1156,8 @@ static void do_delete(void)
 	if (any_dir)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text),
 			 "\n%s", T("A folder goes with everything in it."));
+	TRACE("ask delete %d mount-scans %d frame %lld", n, fo_mount_scans(),
+	      vm_now);
 	if (x7ui_yesno(T("Delete"), text, NULL, NULL, 1) != X7UI_OK) {
 		free(names);
 		return;

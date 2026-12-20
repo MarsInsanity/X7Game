@@ -155,9 +155,11 @@ Details), **B** goes up, **X** acts on the marked items (or the one
 highlighted): Copy, Move, Rename, Delete (asks, No focused) and Size;
 **Y** is the menu (Mark all, Mark none, New folder, Disk info, Quit),
 **SELECT** marks and moves down, **START** opens the highlighted folder in
-the other panel. There is no Execute. The copy shows progress, B cancels it,
-and a name that is there asks Overwrite / Skip / Cancel (also "Overwrite
-all" and "Skip all" for a batch; a folder is merged into).
+the other panel. There is no Execute. Delete asks first (No focused; a
+folder is said to go with everything in it), without counting the tree,
+then shows progress and B cancels it. The copy shows progress, B cancels
+it, and a name that is there asks Overwrite / Skip / Cancel (also
+"Overwrite all" and "Skip all" for a batch; a folder is merged into).
 
 The program is also in the lists of what counts as a running game: `x7-launch`'s
 "one at a time" rule, S90x7games' power-off kill, and x7-hwmon's FN menu,

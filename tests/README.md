@@ -22,7 +22,7 @@ tests/bootlogo/run-tests.sh  the power-on picture (mklogo.py)
 tests/osd/run-tests.sh       the emulators' X7_OSD patches (needs the archives)
 tests/arcade/run-tests.sh    the built-in arcade names
 tests/security/run-tests.sh  the security.c tests alone
-tests/files/run-tests.sh     the File Manager: fileops.c (host tests, 520 checks) and
+tests/files/run-tests.sh     the File Manager: fileops.c (host tests, 808 checks) and
                              ui-tests.sh, x7files.c driven by buttons, both themes, RTL
 tests/input/run-tests.sh     the in-game menu's way to the buttons (input.c)
 tests/ports/run-tests.sh     the ports' driver interface (x7-tfdriver.so) and cubevol
