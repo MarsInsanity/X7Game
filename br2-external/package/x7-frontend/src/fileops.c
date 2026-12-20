@@ -287,6 +287,14 @@ static int mount_kind(const char *mp, const char *fstype)
 	return FO_FS_NORMAL;
 }
 
+/* how many times the mount table has been read (the tests count them) */
+static int mount_scans;
+
+int fo_mount_scans(void)
+{
+	return mount_scans;
+}
+
 /* the file system of the open descriptor (a folder, or O_PATH of one).
  * Decided on the device the kernel says it is, through the mount table -
  * never on the name the caller used for it. Fails closed. */
@@ -322,6 +330,7 @@ static int kind_fd(int fd)
 	fp = fopen(mountinfo_path, "re");
 	if (!fp)
 		return tmpfs ? FO_FS_SYSTEM : FO_FS_NORMAL;
+	mount_scans++;
 	while (getline(&line, &cap, fp) > 0) {
 		char *tok[48], *sp = NULL, *t, *mp, *fst = NULL;
 		int n = 0, i, k;
@@ -445,6 +454,51 @@ int fo_fs_kind_at(const char *dir, const char *name)
 	if (fd < 0)
 		return FO_FS_SYSTEM;
 	k = kind_at(fd, name);
+	close(fd);
+	return k;
+}
+
+int fo_fs_kind_names(const char *dir, const char **names, int n)
+{
+	struct stat ds, sb;
+	int fd, i, k;
+
+	fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0)
+		return FO_FS_SYSTEM;
+	k = kind_fd(fd);
+	if (k == FO_FS_SYSTEM || fstat(fd, &ds)) {
+		close(fd);
+		return FO_FS_SYSTEM;
+	}
+	/* only a folder on another file system than dir's can be a mount
+	 * point: every other name is on dir's file system, already told */
+	for (i = 0; i < n && k != FO_FS_SYSTEM; i++) {
+		int cfd, ck;
+
+		if (!names || !names[i] || !names[i][0] ||
+		    strchr(names[i], '/')) {
+			k = FO_FS_SYSTEM;
+			break;
+		}
+		if (fstatat(fd, names[i], &sb, AT_SYMLINK_NOFOLLOW)) {
+			if (errno != ENOENT)
+				k = FO_FS_SYSTEM;
+			continue;
+		}
+		if (!S_ISDIR(sb.st_mode) || sb.st_dev == ds.st_dev)
+			continue;
+		cfd = openat(fd, names[i],
+			     O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+		if (cfd < 0) {
+			k = FO_FS_SYSTEM;
+			break;
+		}
+		ck = kind_fd(cfd);
+		close(cfd);
+		if (ck > k)
+			k = ck;
+	}
 	close(fd);
 	return k;
 }

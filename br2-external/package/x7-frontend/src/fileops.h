@@ -117,9 +117,19 @@ int fo_fs_kind(const char *dir);
  * own file system (the worse of its own and the one holding it); anything
  * else is on the folder's. */
 int fo_fs_kind_at(const char *dir, const char *name);
+/* The worst kind of dir and the n names in it (fo_fs_kind and
+ * fo_fs_kind_at's answers together). dir is opened once, and the mount
+ * table read for it and for a name only when that name is a folder on
+ * another file system than dir's (a mount point): a folder of thousands of
+ * names is one look at the folder and the mount table, not one per name.
+ * Fails closed as fo_fs_kind_at does. */
+int fo_fs_kind_names(const char *dir, const char **names, int n);
 /* Another mount table than /proc/self/mountinfo (the tests'); NULL or ""
  * for the real one. */
 void fo_fs_mountinfo(const char *path);
+/* How many times the mount table has been read since the program started
+ * (the tests'). */
+int fo_mount_scans(void);
 
 /* 1 when the folder dir is on a file system mounted read-only (fstatvfs
  * says ST_RDONLY). Every write is refused there up front with FO_E_RDONLY

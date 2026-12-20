@@ -693,8 +693,9 @@ Today it holds three:
   Rename, Delete, Size), **Y** is the menu (Mark all, Mark none, New
   folder, Disk info, Quit), **SELECT** marks a file, **START** opens the
   folder in the other panel. Copy and Move go to the *other* panel's
-  folder; a name that is there asks Overwrite or Skip. If a computer has
-  the card (USB transfer), it waits for you to eject it.
+  folder; a name that is there asks Overwrite or Skip. Delete asks first
+  (No is focused), then shows progress; **B** cancels it. If a computer
+  has the card (USB transfer), it waits for you to eject it.
 More apps (music, video, photos, e-book) are **coming soon**; they appear
 on the tab when they are ready.
 
