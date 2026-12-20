@@ -26,6 +26,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/statvfs.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
@@ -377,6 +378,38 @@ int fo_fs_kind(const char *dir)
 	k = kind_fd(fd);
 	close(fd);
 	return k;
+}
+
+/* a folder on a file system mounted read-only: fstatvfs says it (the
+ * mount's flag and the file system's own both show as ST_RDONLY). What
+ * cannot be told counts as writable: the write then says what is wrong. */
+static int (*ro_hook)(int fd);
+
+void fo_fs_readonly_hook(int (*fn)(int fd))
+{
+	ro_hook = fn;
+}
+
+static int ro_fd(int fd)
+{
+	struct statvfs sv;
+
+	if (ro_hook)
+		return ro_hook(fd);
+	if (fstatvfs(fd, &sv))
+		return 0;
+	return (sv.f_flag & ST_RDONLY) != 0;
+}
+
+int fo_fs_readonly(const char *dir)
+{
+	int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC), r;
+
+	if (fd < 0)
+		return 0;
+	r = ro_fd(fd);
+	close(fd);
+	return r;
 }
 
 /* the item itself: a folder that is a mount point is its own file
@@ -984,6 +1017,12 @@ static int copy_begin(struct fo *f, const char *dir, const char *name,
 		fail(f, FO_E_SYSFS);
 		return f->stop ? FO_CANCELLED : FO_PARTLY;
 	}
+	/* nothing is written to a read-only file system: said here, once,
+	 * not once per file */
+	if (ro_fd(*dfd)) {
+		fail(f, FO_E_RDONLY);
+		return f->stop ? FO_CANCELLED : FO_PARTLY;
+	}
 	if (S_ISDIR(sb.st_mode) && is_inside(*dfd, &sb)) {
 		fail(f, FO_E_INTO);
 		return f->stop ? FO_CANCELLED : FO_PARTLY;
@@ -1148,6 +1187,12 @@ int fo_delete(const char *dir, const char *name, const struct fo_hooks *h,
 		close(dfd);
 		return f.stop ? FO_CANCELLED : FO_PARTLY;
 	}
+	/* a read-only file system (the root): one message, not one per file */
+	if (ro_fd(dfd)) {
+		fail(&f, FO_E_RDONLY);
+		close(dfd);
+		return f.stop ? FO_CANCELLED : FO_PARTLY;
+	}
 	/* a folder that is another file system than the one holding it is a
 	 * mount point: its contents are not this program's to take away
 	 * with it */
@@ -1192,6 +1237,12 @@ int fo_move(const char *dir, const char *name, const char *ddir,
 	if (kind_fd(sfd) == FO_FS_SYSTEM || kind_fd(dfd) == FO_FS_SYSTEM ||
 	    kind_at(sfd, name) == FO_FS_SYSTEM) {
 		fail(&f, FO_E_SYSFS);
+		goto out;
+	}
+	/* a move takes the name out of the source and puts it in the
+	 * destination: neither may be read-only */
+	if (ro_fd(sfd) || ro_fd(dfd)) {
+		fail(&f, FO_E_RDONLY);
 		goto out;
 	}
 	if (S_ISDIR(sb.st_mode) && sb.st_dev != ss.st_dev) {
@@ -1276,6 +1327,8 @@ int fo_mkdir(const char *dir, const char *name)
 		return errno;
 	if (kind_fd(dfd) == FO_FS_SYSTEM)
 		err = FO_E_SYSFS;
+	else if (ro_fd(dfd))
+		err = FO_E_RDONLY;
 	else if (mkdirat(dfd, name, 0755))
 		err = errno;
 	close(dfd);
@@ -1297,6 +1350,10 @@ int fo_rename(const char *dir, const char *from, const char *to)
 	if (kind_fd(dfd) == FO_FS_SYSTEM) {
 		close(dfd);
 		return FO_E_SYSFS;
+	}
+	if (ro_fd(dfd)) {
+		close(dfd);
+		return FO_E_RDONLY;
 	}
 	if (!fstatat(dfd, to, &tb, AT_SYMLINK_NOFOLLOW)) {
 		/* there already; only the same file under a name that differs

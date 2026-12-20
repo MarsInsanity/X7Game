@@ -353,6 +353,8 @@ static const char *err_text(int e)
 		return T("This is the console's live system, not stored "
 			 "files. It cannot be changed, copied or measured "
 			 "here.");
+	case FO_E_RDONLY:
+		return T("This folder is read-only");
 	case FO_E_NAME:
 	case EINVAL:
 		return T("This name cannot be used");
@@ -514,6 +516,13 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 		kind = fo_fs_kind(real);
 		if (kind == FO_FS_SYSTEM) {
 			system_message();
+			return 0;
+		}
+		/* a read-only file system (the root): said once, here, and
+		 * not once for every file the operation would fail on */
+		if (wr[i] && fo_fs_readonly(real)) {
+			TRACE("readonly %s", real);
+			say(T("File Manager"), err_text(FO_E_RDONLY), NULL);
 			return 0;
 		}
 		if (kind == FO_FS_BOOT && wr[i])
@@ -1786,6 +1795,27 @@ static int app_run(void)
 	return 0;
 }
 
+#ifdef X7_HEADLESS
+/* the test build's read-only file system: the folder X7FILES_RDONLY names
+ * and all under it (what the descriptor's own path says) */
+static char ro_test_dir[PATH_MAX];
+
+static int ro_test(int fd)
+{
+	char self[48], here[PATH_MAX];
+	ssize_t n;
+	size_t l = strlen(ro_test_dir);
+
+	snprintf(self, sizeof(self), "/proc/self/fd/%d", fd);
+	n = readlink(self, here, sizeof(here) - 1);
+	if (n < 0)
+		return 0;
+	here[n] = 0;
+	return !strncmp(here, ro_test_dir, l) &&
+	       (here[l] == 0 || here[l] == '/');
+}
+#endif
+
 int main(void)
 {
 	int rc;
@@ -1804,6 +1834,10 @@ int main(void)
 			usb_flag = v;
 		if ((v = getenv("X7FILES_MOUNTINFO")))
 			fo_fs_mountinfo(v);
+		/* a folder (and what is under it) that counts as mounted
+		 * read-only */
+		if ((v = getenv("X7FILES_RDONLY")) && realpath(v, ro_test_dir))
+			fo_fs_readonly_hook(ro_test);
 	}
 #endif
 	if (x7ui_open()) {

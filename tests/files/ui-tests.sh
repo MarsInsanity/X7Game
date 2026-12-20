@@ -467,6 +467,44 @@ ui sys-tmp 'D,D,X,D,D,D,A,R,A,w2500' X7FILES_MOUNTINFO="$U/mountinfo"
 finish sys-tmp
 expect "another tmpfs is stored files: delete goes" gone "$S/b.txt"
 
+# a read-only file system (the root): refused at once, in one message, never
+# one question per file (X7FILES_RDONLY says which folder the test makes so)
+RO="msg File Manager | This folder is read-only"
+world
+ui ro-delete 'D,D,X,D,D,D,A,A' X7FILES_RDONLY="$S"
+finish ro-delete
+expect "read-only: delete refused, said once" traced "$RO"
+expect "... once" [ "$(grep -cF "x7files: $RO" "$ERR")" -eq 1 ]
+expect "... no question per file" untraced "msg Error"
+expect "... the file is there" body "$S/b.txt" bee
+world
+ui ro-copy 'ST,D,D,X,A,A,w300' X7FILES_RDONLY="$S"
+finish ro-copy
+expect "read-only: copy refused, said" traced "$RO"
+expect "... nothing copied" [ ! -e "$S/Dir1/b.txt" ]
+world
+ui ro-move 'ST,D,D,X,D,A,A,w300' X7FILES_RDONLY="$S"
+finish ro-move
+expect "read-only: move refused, said" traced "$RO"
+expect "... the file stays" body "$S/b.txt" bee
+world
+ui ro-rename 'D,D,X,D,D,A,A' X7FILES_RDONLY="$S"
+finish ro-rename
+expect "read-only: rename refused, said" traced "$RO"
+expect "... same name" body "$S/b.txt" bee
+world
+ui ro-mkdir 'Y,D,D,A,A' X7FILES_RDONLY="$S"
+finish ro-mkdir
+expect "read-only: new folder refused, said" traced "$RO"
+world
+ui ro-size 'X,D,D,D,D,A,A' X7FILES_RDONLY="$S"
+finish ro-size
+expect "read-only: Size is reading, it goes" untraced "$RO"
+world
+ui ro-elsewhere 'D,D,X,D,D,D,A,R,A,w2500' X7FILES_RDONLY="$W/etc"
+finish ro-elsewhere
+expect "read-only somewhere else: delete goes" gone "$S/b.txt"
+
 world
 mi /boot vfat
 ui boot-no 'D,D,X,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"

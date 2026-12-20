@@ -1684,6 +1684,119 @@ static void test_setid_bits(void)
 	wipe(d);
 }
 
+/* a folder on a read-only file system (the hook says it for the one folder
+ * and all under it): every write is refused at once, with one error, and
+ * reading from it is as before */
+static char ro_dir[PATH_MAX];
+
+static int ro_test(int fd)
+{
+	char self[48], here[PATH_MAX];
+	ssize_t n;
+	size_t l = strlen(ro_dir);
+
+	snprintf(self, sizeof(self), "/proc/self/fd/%d", fd);
+	n = readlink(self, here, sizeof(here) - 1);
+	if (n < 0)
+		return 0;
+	here[n] = 0;
+	return !strncmp(here, ro_dir, l) && (here[l] == 0 || here[l] == '/');
+}
+
+static void test_readonly(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	int i;
+
+	fresh(s, "ro-src");
+	fresh(d, "ro-dst");
+	CHECK(realpath(d, ro_dir) != NULL);
+	p(a, s, "f");
+	put(a, "data");
+	/* a tree of 40 files to delete there */
+	p(a, d, "tree");
+	mkd(a);
+	for (i = 0; i < 40; i++) {
+		char nm[32];
+
+		snprintf(nm, sizeof(nm), "tree/n%02d", i);
+		p(a, d, nm);
+		put(a, "x");
+	}
+	p(a, d, "old");
+	put(a, "old");
+
+	CHECK_INT(fo_fs_readonly(d), 0);
+	fo_fs_readonly_hook(ro_test);
+	CHECK_INT(fo_fs_readonly(d), 1);
+	CHECK_INT(fo_fs_readonly(s), 0);
+
+	/* delete: one error for the tree, nothing removed (not 40 asks) */
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_delete(d, "tree", &h, &st), FO_PARTLY);
+	CHECK_INT(k.error_calls, 1);
+	CHECK_INT(k.last_err, FO_E_RDONLY);
+	p(a, d, "tree/n00");
+	CHECK(there(a));
+	/* copy into it */
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_copy(s, "f", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.error_calls, 1);
+	CHECK_INT(k.last_err, FO_E_RDONLY);
+	p(a, d, "f");
+	CHECK(!there(a));
+	/* move into it, and out of it: the source stays */
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.error_calls, 1);
+	CHECK_INT(k.last_err, FO_E_RDONLY);
+	p(a, s, "f");
+	CHECK(there(a));
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_move(d, "old", s, &h, &st), FO_PARTLY);
+	CHECK_INT(k.error_calls, 1);
+	CHECK_INT(k.last_err, FO_E_RDONLY);
+	p(a, d, "old");
+	CHECK(there(a));
+	p(a, s, "old");
+	CHECK(!there(a));
+	/* new folder, rename */
+	CHECK_INT(fo_mkdir(d, "newdir"), FO_E_RDONLY);
+	p(a, d, "newdir");
+	CHECK(!there(a));
+	CHECK_INT(fo_rename(d, "old", "older"), FO_E_RDONLY);
+	p(a, d, "old");
+	p(b, d, "older");
+	CHECK(there(a) && !there(b));
+	/* reading is as before: a copy out of it */
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_copy(d, "old", s, &h, &st), FO_DONE);
+	p(a, s, "old");
+	CHECK(there(a));
+	CHECK_INT(k.error_calls, 0);
+
+	/* the real one again: it is all as before */
+	fo_fs_readonly_hook(NULL);
+	CHECK_INT(fo_fs_readonly(d), 0);
+	memset(&k, 0, sizeof(k));
+	h = hooks_of(&k);
+	CHECK_INT(fo_delete(d, "tree", &h, &st), FO_DONE);
+	CHECK_INT(fo_mkdir(d, "newdir"), 0);
+	CHECK_INT(fo_rename(d, "old", "older"), 0);
+	/* a folder nobody can open is not "read-only" (the write says) */
+	CHECK_INT(fo_fs_readonly("/nonexistent-x7"), 0);
+	wipe(s);
+	wipe(d);
+}
+
 /* ----------------------------------------- the running system (M2) */
 
 /* a mount table in which the device of T is one mount, "mp" of type
@@ -1951,6 +2064,7 @@ int main(int argc, char **argv)
 	test_stale_temp();
 	test_replace_fsync();
 	test_setid_bits();
+	test_readonly();
 	{
 		char c[PATH_MAX];
 
