@@ -214,7 +214,7 @@ run2 d1 "$SYSTEM,D,D,D,D,D,A,w500,sV-0-dev,A,w1300,sV-1-frametime,B,w500,D,w100,
 cp "$PGROOT/$CFG" "$LOG/d1.cfg"
 fresh
 cfg_add dev_options=1 dev_frametime=1
-run2 d2 "$SYSTEM,D,D,D,D,D,A,w500,D,D,D,D,A,w600,sV-3-off,q"
+run2 d2 "$SYSTEM,D,D,D,D,D,A,w500,D,D,D,D,D,A,w600,sV-3-off,q"
 cp "$PGROOT/$CFG" "$LOG/d2.cfg"
 # the readout's update once a second redraws its own rows, not the frame:
 # Home (floating) and the Settings list; the same with every frame full

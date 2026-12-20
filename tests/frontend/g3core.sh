@@ -839,7 +839,37 @@ g3_srun g3secsh-nopin "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,
 g3_ck "no PIN: the switch turns the shell on without asking (no pinpick at all)" \
 	sh -c "grep -qx 'usb_shell=on' '$PGROOT/boot/x7game/devopts' &&
 	       ! grep -q 'pinpick' '$LOG/g3secsh-nopin.err'"
-unset srow drow urow
+# Delete Neo Geo cache: every fbalpha2012_neogeo_cache folder in saves/ and
+# saves-<profile>/, at a system's top and under .folders/, goes; a link
+# named so is not followed, and the saves beside stay
+g3_fresh
+g3_cfg dev_options=1
+g3_nosec
+for d in saves/neogeo saves/.folders/mame/kof saves-child/fbneo; do
+	mkdir -p "$PGSHARE/$d/fbalpha2012_neogeo_cache"
+	head -c 300000 /dev/zero >"$PGSHARE/$d/fbalpha2012_neogeo_cache/kof98.cache"
+done
+echo keep >"$PGSHARE/saves/neogeo/kof98.srm"
+mkdir -p "$PGSHARE/saves/arcade" "$FE/g3neokeep"
+echo keep >"$FE/g3neokeep/kof98.cache"
+ln -s "$FE/g3neokeep" "$PGSHARE/saves/arcade/fbalpha2012_neogeo_cache"
+g3_srun g3neo-pr "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,q"
+nrow=$(g3_row g3neo-pr 3 'Delete Neo Geo cache')
+g3_srun g3neo "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$nrow")A,w1200,q"
+g3_ck "Delete Neo Geo cache (row $nrow): the three cache folders went, the save and the link's target stayed" \
+	sh -c "test -n '$nrow' &&
+	       grep -q 'x7fe: neo geo cache: 3 folders' '$LOG/g3neo.err' &&
+	       grep -q 'x7fe: toast Neo Geo cache deleted: 1 MB' '$LOG/g3neo.err' &&
+	       ! test -e '$PGSHARE/saves/neogeo/fbalpha2012_neogeo_cache' &&
+	       ! test -e '$PGSHARE/saves/.folders/mame/kof/fbalpha2012_neogeo_cache' &&
+	       ! test -e '$PGSHARE/saves-child/fbneo/fbalpha2012_neogeo_cache' &&
+	       test -f '$PGSHARE/saves/neogeo/kof98.srm' &&
+	       test -f '$FE/g3neokeep/kof98.cache'"
+g3_srun g3neo2 "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$nrow")A,w1200,q"
+g3_ck "and again: there is none to delete" \
+	grep -q 'x7fe: toast There is no Neo Geo cache to delete' "$LOG/g3neo2.err"
+rm -rf "$FE/g3neokeep"
+unset srow drow urow nrow
 
 echo "-- re-review: the recovery, the temp file, the emulators' rows, the unreadable file"
 # the Security page's rows, its Apps page and its review list, with three

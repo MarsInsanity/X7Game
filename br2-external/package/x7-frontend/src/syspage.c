@@ -4,12 +4,16 @@
  * yet), Time & date, Developer options (once they are unlocked on the About
  * page) and Reset all settings.
  */
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "app.h"
+#include "appstore.h"
 #include "bugrep.h"
+#include "games.h"
 #include "clockpick.h"
 #include "devopts.h"
 #include "frametime.h"
@@ -266,11 +270,110 @@ const struct page_def pd_time = {
 
 /* --------------------------------------------------- Developer options */
 
-enum { V_FRAMETIME = 1, V_USB, V_CONSOLE, V_REPORT, V_OFF };
+enum { V_FRAMETIME = 1, V_USB, V_CONSOLE, V_REPORT, V_NEOCACHE, V_OFF };
 
 /* Create bug report: 1 asked (the row says so in the next frame), 2 that
  * frame is up, the report is made at the next step */
 static int report_step;
+/* Delete Neo Geo cache: the same steps */
+static int neocache_step;
+
+/* The Neo Geo core's ROM cache files (launch.c's rom_cache_built()): a
+ * folder fbalpha2012_neogeo_cache in a game's save folder, under
+ * /share/saves and every /share/saves-<profile>, at the top of a system's
+ * folder or under .folders/. Each one found goes with rm_tree() (no links
+ * followed, never off the card's file system); the next start of the game
+ * builds its file again. Bounded in depth. Folders deleted, -1 on a
+ * failure; *freed the bytes. */
+#define NEOCACHE_DIR	"fbalpha2012_neogeo_cache"
+
+static int neocache_walk(const char *dir, dev_t dev, int depth,
+			 unsigned long long *freed)
+{
+	char child[700];
+	struct dirent *de;
+	struct stat st;
+	int n = 0, r;
+	DIR *d;
+
+	if (depth > 8 || !(d = opendir(dir)))
+		return 0;
+	while ((de = readdir(d))) {
+		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
+			continue;
+		if (snprintf(child, sizeof(child), "%s/%s", dir, de->d_name) >=
+		    (int)sizeof(child))
+			continue;
+		if (lstat(child, &st) || !S_ISDIR(st.st_mode) ||
+		    st.st_dev != dev)
+			continue;
+		if (!strcmp(de->d_name, NEOCACHE_DIR)) {
+			unsigned long long f = 0;
+
+			if (rm_tree(child, &f))
+				n = -1;
+			else if (n >= 0)
+				n++;
+			*freed += f;
+		} else {
+			r = neocache_walk(child, dev, depth + 1, freed);
+			if (r < 0)
+				n = -1;
+			else if (n >= 0)
+				n += r;
+		}
+	}
+	closedir(d);
+	return n;
+}
+
+static int neocache_delete(unsigned long long *freed)
+{
+	char share[600], dir[600 + 1 + 256];
+	struct dirent *de;
+	struct stat st;
+	int n = 0, r;
+	DIR *d;
+
+	*freed = 0;
+	path_of(share, sizeof(share), "/share");
+	if (!(d = opendir(share)))
+		return 0;
+	while ((de = readdir(d))) {
+		if (strcmp(de->d_name, "saves") && strncmp(de->d_name, "saves-", 6))
+			continue;
+		snprintf(dir, sizeof(dir), "%s/%s", share, de->d_name);
+		if (lstat(dir, &st) || !S_ISDIR(st.st_mode))
+			continue;
+		r = neocache_walk(dir, st.st_dev, 0, freed);
+		if (r < 0)
+			n = -1;
+		else if (n >= 0)
+			n += r;
+	}
+	closedir(d);
+	return n;
+}
+
+static void neocache_now(void)
+{
+	unsigned long long freed;
+	char msg[200];
+	int n = neocache_delete(&freed);
+
+	neocache_step = 0;
+	fprintf(stderr, "x7fe: neo geo cache: %d folders, %llu bytes\n", n,
+		freed);
+	if (n < 0)
+		set_toast(T("Could not delete all of the Neo Geo cache"));
+	else if (!n)
+		set_toast(T("There is no Neo Geo cache to delete"));
+	else {
+		snprintf(msg, sizeof(msg), T("Neo Geo cache deleted: %llu MB"),
+			 (freed + (1 << 19)) >> 20);
+		set_toast(msg);
+	}
+}
 
 static void dev_build(struct page *p)
 {
@@ -290,6 +393,10 @@ static void dev_build(struct page *p)
 	wl_row(l, V_REPORT, T("Create bug report"),
 	       report_step ? T("Creating the report...") :
 	       T("A file for a PC, in x7game/logs"), NULL, 0);
+	wl_row(l, V_NEOCACHE, T("Delete Neo Geo cache"),
+	       neocache_step ? T("Deleting...") :
+	       T("The big games' graphics and sound files: made again at their next start"),
+	       NULL, 0);
 	wl_row(l, V_OFF, T("Turn off developer options"), NULL, NULL, 0);
 	wl_end(l);
 }
@@ -329,24 +436,33 @@ static int dev_anim(struct page *p, double dt)
 		dev_build(p);
 		ui_seq++;
 	}
+	if (neocache_step == 1) {
+		neocache_step = 2;	/* "Deleting..." drawn after this step */
+	} else if (neocache_step == 2) {
+		neocache_now();
+		dev_build(p);
+		ui_seq++;
+	}
 	return wl_tick(&p->wl, dt);
 }
 
-/* the buttons wait while the report is made */
+/* the buttons wait while the report is made or the cache deleted */
 static int dev_key(struct page *p, int k)
 {
 	(void)p;
 	(void)k;
-	return report_step != 0;
+	return report_step != 0 || neocache_step != 0;
 }
 
 /* left with a report asked for (the tab switched): it is made all the
- * same, its toast shows where the user is */
+ * same, its toast shows where the user is; so is the cache deleted */
 static void dev_leave(struct page *p)
 {
 	(void)p;
 	if (report_step)
 		report_now();
+	if (neocache_step)
+		neocache_now();
 }
 
 /* the wheel guarded the root shell: ok when the PIN matched */
@@ -389,6 +505,8 @@ static void dev_act(struct page *p, int ev, int id)
 			set_toast(T("Could not save the setting"));
 	} else if (id == V_REPORT) {
 		report_step = 1;
+	} else if (id == V_NEOCACHE) {
+		neocache_step = 1;
 	} else if (id == V_FRAMETIME) {
 		if (sysconf_set_int(SC_DEV_FRAMETIME,
 				    p->wl.rows[p->wl.focus].on))

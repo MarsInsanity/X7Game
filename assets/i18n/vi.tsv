@@ -182,6 +182,7 @@ Cores	Lõi
 Could not clear everything: %s freed	Không thể xóa hết mọi thứ: đã giải phóng %s
 Could not create the bug report	Không thể tạo báo cáo lỗi
 Could not delete %s	Không thể xóa %s
+Could not delete all of the Neo Geo cache	Không thể xóa hết bộ nhớ đệm của Neo Geo
 Could not delete every child mode save: %s freed	Không thể xóa hết bản lưu chế độ trẻ em: đã giải phóng %s
 Could not delete every old save state: %s freed	Không thể xóa hết trạng thái lưu cũ: đã giải phóng %s
 Could not delete every save state: %s freed	Không thể xóa hết trạng thái lưu: đã giải phóng %s
@@ -226,6 +227,7 @@ Delete its save states	Xóa các trạng thái lưu của trò chơi
 Delete its save states?	Xóa các trạng thái lưu của trò chơi?
 Delete its saves	Xóa các bản lưu của trò chơi
 Delete its saves?	Xóa các bản lưu của trò chơi?
+Delete Neo Geo cache	Xóa bộ nhớ đệm của Neo Geo
 Delete old save states	Xóa trạng thái lưu cũ
 Delete old save states?	Xóa trạng thái lưu cũ?
 Delete the game, its saves and states?	Xóa trò chơi, bản lưu và trạng thái lưu?
@@ -381,6 +383,7 @@ Native Menu	Menu gốc
 Native port	Bản chuyển gốc
 Navigation	Điều hướng
 Needs game files	Cần tệp trò chơi
+Neo Geo cache deleted: %llu MB	Đã xóa bộ nhớ đệm của Neo Geo: %llu MB
 Never	Không bao giờ
 New best!	Kỷ lục mới!
 New day	Ngày mới
@@ -622,6 +625,7 @@ TF card	Thẻ TF
 That name cannot be used	Không thể dùng tên này
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Ứng dụng bị lỗi (tín hiệu %d). Nhật ký: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Ứng dụng dừng với lỗi %d. Nhật ký: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	Các tệp đồ họa và âm thanh của trò chơi lớn: được tạo lại khi chơi lần sau
 The card could not be read.	Không thể đọc thẻ.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Màu đã chọn cho từng trò chơi sẽ bị quên: các trò chơi đó sẽ hiển thị theo cài đặt Màu băng.
 The computer still has X7DATA. Eject it there first.	Máy tính vẫn đang giữ X7DATA. Hãy tháo nó ở đó trước.
@@ -642,6 +646,7 @@ The setting itself, the emulators and the games stay.	Bản thân cài đặt, t
 The storage page could not be drawn.	Không thể hiển thị trang Bộ nhớ.
 The two PINs did not match	Hai PIN không khớp
 There are no games in your library yet.	Chưa có trò chơi nào trong thư viện của bạn.
+There is no Neo Geo cache to delete	Không có bộ nhớ đệm Neo Geo để xóa
 Third party licenses	Giấy phép bên thứ ba
 This app may not open that folder	Ứng dụng này không được mở thư mục đó
 This arcade game needs another emulator; see last-game.log.	Trò chơi arcade này cần trình giả lập khác; xem last-game.log.

@@ -179,6 +179,7 @@ Cores	Ядра
 Could not clear everything: %s freed	Не удалось очистить всё: освобождено %s
 Could not create the bug report	Не удалось создать отчёт об ошибке
 Could not delete %s	Не удалось удалить %s
+Could not delete all of the Neo Geo cache	Не удалось удалить весь кэш Neo Geo
 Could not delete every child mode save: %s freed	Не удалось удалить все сохранения детского режима: освобождено %s
 Could not delete every old save state: %s freed	Не удалось удалить все старые состояния: освобождено %s
 Could not delete every save state: %s freed	Не удалось удалить все состояния: освобождено %s
@@ -221,6 +222,7 @@ Delete its save states	Удалить состояния
 Delete its save states?	Удалить состояния?
 Delete its saves	Удалить сохранения
 Delete its saves?	Удалить сохранения?
+Delete Neo Geo cache	Удалить кэш Neo Geo
 Delete old save states	Удалить старые состояния
 Delete old save states?	Удалить старые состояния?
 Delete the game, its saves and states?	Удалить игру, её сохранения и состояния?
@@ -373,6 +375,7 @@ Native Menu	Собственное меню
 Native port	Нативный порт
 Navigation	Навигация
 Needs game files	Нужны файлы игры
+Neo Geo cache deleted: %llu MB	Кэш Neo Geo удалён: %llu МБ
 Never	Никогда
 New best!	Новый рекорд!
 No	Нет
@@ -608,6 +611,7 @@ TF card	Карта TF
 That name cannot be used	Это имя использовать нельзя
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Приложение аварийно завершилось (сигнал %d). Журнал: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Приложение остановилось с ошибкой %d. Журнал: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	Файлы графики и звука больших игр: создаются заново при следующем запуске
 The card could not be read.	Не удалось прочитать карту.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Цвета, выбранные для отдельных игр, будут забыты: эти игры покажут то, что задаёт настройка «Цвета картриджа».
 The computer still has X7DATA. Eject it there first.	На компьютере всё ещё X7DATA. Сначала извлеките его там.
@@ -626,6 +630,7 @@ The R36S in About	R36S в «О устройстве»
 The setting itself, the emulators and the games stay.	Сама настройка, эмуляторы и игры остаются.
 The storage page could not be drawn.	Не удалось показать страницу памяти.
 There are no games in your library yet.	В вашей библиотеке пока нет игр.
+There is no Neo Geo cache to delete	Нет кэша Neo Geo, который можно удалить
 Third party licenses	Лицензии третьих сторон
 This app may not open that folder	Этому приложению нельзя открывать эту папку
 this menu	это меню

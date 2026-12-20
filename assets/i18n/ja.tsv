@@ -179,6 +179,7 @@ Cores	コア数
 Could not clear everything: %s freed	すべては消去できませんでした：%s 解放
 Could not create the bug report	バグレポートを作成できませんでした
 Could not delete %s	%sを削除できませんでした
+Could not delete all of the Neo Geo cache	Neo Geo のキャッシュをすべて削除できませんでした
 Could not delete every child mode save: %s freed	子供モードのセーブをすべては削除できませんでした：%s 解放
 Could not delete every old save state: %s freed	古いステートセーブをすべては削除できませんでした：%s 解放
 Could not delete every save state: %s freed	ステートセーブをすべては削除できませんでした：%s 解放
@@ -221,6 +222,7 @@ Delete its save states	ステートセーブを削除
 Delete its save states?	ステートセーブを削除しますか？
 Delete its saves	セーブを削除
 Delete its saves?	セーブを削除しますか？
+Delete Neo Geo cache	Neo Geo のキャッシュを削除
 Delete old save states	古いステートセーブを削除
 Delete old save states?	古いステートセーブを削除しますか？
 Delete the game, its saves and states?	ゲームとセーブ、ステートセーブを削除しますか？
@@ -373,6 +375,7 @@ Native Menu	本体メニュー
 Native port	ネイティブ移植版
 Navigation	操作
 Needs game files	ゲームファイルが必要です
+Neo Geo cache deleted: %llu MB	Neo Geo のキャッシュを削除しました：%llu MB
 Never	なし
 New best!	ベスト更新！
 No	いいえ
@@ -608,6 +611,7 @@ TF card	TFカード
 That name cannot be used	その名前は使えません
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	アプリがクラッシュしました（シグナル %d）。ログ：/share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	アプリがエラー %d で終了しました。ログ：/share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	大型ゲームのグラフィックとサウンドのファイル：次回起動時に再生成されます
 The card could not be read.	カードを読み取れませんでした。
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	個々のゲームで選んだ色は消去され、それらのゲームには「カートリッジの色」設定の色が表示されます。
 The computer still has X7DATA. Eject it there first.	PC にまだ X7DATA があります。先にそこで取り出してください。
@@ -626,6 +630,7 @@ The R36S in About	デバイス情報の R36S
 The setting itself, the emulators and the games stay.	設定自体、エミュレーター、ゲームは残ります。
 The storage page could not be drawn.	ストレージのページを表示できませんでした。
 There are no games in your library yet.	ライブラリにはまだゲームがありません。
+There is no Neo Geo cache to delete	削除できる Neo Geo のキャッシュがありません
 Third party licenses	サードパーティライセンス
 This app may not open that folder	このアプリはそのフォルダーを開けません
 this menu	このメニュー

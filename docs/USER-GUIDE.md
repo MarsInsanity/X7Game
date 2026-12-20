@@ -761,7 +761,7 @@ You can also change one game's cartridge color from its X options panel
 | **Game Switcher** | On or off (on by default): hold FN on Home to go back to a saved game, and hold FN in a game to save your place (see [Game Switcher](#game-switcher)). |
 | **Hold FN for** | Under Game Switcher, while it is on: how long FN is held in a game to save your place, 0.5 s to 5 s in half seconds (3 s by default). |
 | **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
-| **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report** and **Turn off developer options**. |
+| **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
 
 ### Time & date

@@ -182,6 +182,7 @@ Cores	Jezgra
 Could not clear everything: %s freed	Nije moguće očistiti sve: oslobođeno %s
 Could not create the bug report	Nije moguće napraviti izvještaj o grešci
 Could not delete %s	Nije moguće izbrisati %s
+Could not delete all of the Neo Geo cache	Nije moguće izbrisati svu predmemoriju Neo Geo
 Could not delete every child mode save: %s freed	Nije moguće izbrisati sve sačuvane igre dječjeg režima: oslobođeno %s
 Could not delete every old save state: %s freed	Nije moguće izbrisati sva stara stanja igre: oslobođeno %s
 Could not delete every save state: %s freed	Nije moguće izbrisati sva stanja igre: oslobođeno %s
@@ -226,6 +227,7 @@ Delete its save states	Izbriši njena stanja igre
 Delete its save states?	Izbrisati njena stanja igre?
 Delete its saves	Izbriši njena sačuvane igre
 Delete its saves?	Izbrisati njena sačuvane igre?
+Delete Neo Geo cache	Izbriši predmemoriju Neo Geo
 Delete old save states	Izbriši stara stanja igre
 Delete old save states?	Izbrisati stara stanja igre?
 Delete the game, its saves and states?	Izbrisati igru, njena sačuvane igre i stanja?
@@ -381,6 +383,7 @@ Native Menu	Izvorni meni
 Native port	Izvorni port
 Navigation	Navigacija
 Needs game files	Treba datoteke igre
+Neo Geo cache deleted: %llu MB	Predmemorija Neo Geo izbrisana: %llu MB
 Never	Nikada
 New best!	Novi rekord!
 New day	Novi dan
@@ -622,6 +625,7 @@ TF card	TF kartica
 That name cannot be used	To ime se ne može koristiti
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Aplikacija se srušila (signal %d). Dnevnik: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Aplikacija se zaustavila s greškom %d. Dnevnik: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	Datoteke grafike i zvuka velikih igara: ponovo se prave pri sljedećem pokretanju
 The card could not be read.	Kartica nije mogla biti pročitana.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Boje izabrane za pojedine igre se zaboravljaju: te igre prikazuju ono što im daje postavka Boje kertridža.
 The computer still has X7DATA. Eject it there first.	PC još ima X7DATA. Prvo ga izbaci tamo.
@@ -642,6 +646,7 @@ The setting itself, the emulators and the games stay.	Sama postavka, emulatori i
 The storage page could not be drawn.	Stranica pohrane nije mogla biti prikazana.
 The two PINs did not match	Dva PIN-a se ne slažu
 There are no games in your library yet.	Još nema igara u tvojoj biblioteci.
+There is no Neo Geo cache to delete	Nema predmemorije Neo Geo za brisanje
 Third party licenses	Licence trećih strana
 This app may not open that folder	Ova aplikacija možda ne može otvoriti tu fasciklu
 This arcade game needs another emulator; see last-game.log.	Ova arkadna igra treba drugi emulator; pogledaj last-game.log.

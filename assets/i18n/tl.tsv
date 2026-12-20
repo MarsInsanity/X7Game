@@ -182,6 +182,7 @@ Cores	Mga core
 Could not clear everything: %s freed	Hindi ma-clear ang lahat: %s libre
 Could not create the bug report	Hindi makagawa ng bug report
 Could not delete %s	Hindi madelete ang %s
+Could not delete all of the Neo Geo cache	Hindi madelete ang lahat ng cache ng Neo Geo
 Could not delete every child mode save: %s freed	Hindi madelete ang lahat ng save ng mode ng bata: %s libre
 Could not delete every old save state: %s freed	Hindi madelete ang lahat ng lumang save state: %s libre
 Could not delete every save state: %s freed	Hindi madelete ang lahat ng save state: %s libre
@@ -226,6 +227,7 @@ Delete its save states	Burahin ang mga save state nito
 Delete its save states?	Burahin ang mga save state nito?
 Delete its saves	Burahin ang mga save nito
 Delete its saves?	Burahin ang mga save nito?
+Delete Neo Geo cache	Burahin ang cache ng Neo Geo
 Delete old save states	Burahin ang mga lumang save state
 Delete old save states?	Burahin ang mga lumang save state?
 Delete the game, its saves and states?	Burahin ang laro, mga save at save state nito?
@@ -381,6 +383,7 @@ Native Menu	Native Menu
 Native port	Native port
 Navigation	Navigation
 Needs game files	Kailangan ng mga file ng laro
+Neo Geo cache deleted: %llu MB	Na-delete ang cache ng Neo Geo: %llu MB
 Never	Never
 New best!	Bagong rekord!
 New day	Bagong araw
@@ -622,6 +625,7 @@ TF card	TF card
 That name cannot be used	Hindi magagamit ang pangalang iyan
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	Nag-crash ang app (signal %d). Log: /share/system/logs/last-game.log
 The app stopped with error %d. Log: /share/system/logs/last-game.log	Huminto ang app na may error %d. Log: /share/system/logs/last-game.log
+The big games' graphics and sound files: made again at their next start	Ang mga file ng graphics at tunog ng malalaking laro: ginawa muli sa susunod na pagsisimula
 The card could not be read.	Hindi mabasa ang card.
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	Nakakalimutan ang mga kulay na pinili para sa iisang laro: ipinapakita ng mga iyon ang ibinibigay ng setting ng Mga kulay ng cartridge.
 The computer still has X7DATA. Eject it there first.	Nasa PC pa ang X7DATA. I-eject doon muna.
@@ -642,6 +646,7 @@ The setting itself, the emulators and the games stay.	Ang setting mismo, ang mga
 The storage page could not be drawn.	Hindi maipakita ang pahina ng imbakan.
 The two PINs did not match	Hindi tugma ang dalawang PIN
 There are no games in your library yet.	Wala pang laro sa iyong library.
+There is no Neo Geo cache to delete	Walang cache ng Neo Geo na mabubura
 Third party licenses	Mga lisensya ng third party
 This app may not open that folder	Baka hindi mabuksan ng app ang folder na iyon
 This arcade game needs another emulator; see last-game.log.	Ang arcade game na ito ay nangangailangan ng ibang emulator; tingnan ang last-game.log.
