@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * fileops - the File Manager's file operations (x7files.c), by system
+ * calls only: open, read, write, rename, unlink, mkdir, lstat and their
+ * *at() forms. No shell, no system(), no popen(): a name from the card is
+ * only ever a name, never a command.
+ *
+ * Nothing here draws or reads the pad. The program asks the user through
+ * the hooks (a name that is there already, an error, the progress and the
+ * cancel), and decides what may be touched at all (the PIN, x7files.c)
+ * before it calls any of this.
+ *
+ * Links are never followed. A symlink is copied as the link it is, moved
+ * as the link, and deleted as the link; a link to a folder is not entered.
+ * Every file and folder is opened through the folder that holds it, with
+ * O_NOFOLLOW, and checked again after the open, so a name swapped for a
+ * link in between is refused.
+ *
+ * An operation takes the folder and the name of the item, never a path:
+ * the name is one plain name (no '/'), so it can only mean what the folder
+ * holds. The folders are real paths (x7files.c resolves them first).
+ */
+#ifndef X7_FILEOPS_H
+#define X7_FILEOPS_H
+
+#include <stddef.h>
+
+/* the errors fileops has of its own, above every errno */
+enum {
+	FO_E_SAME = 100000,	/* the source and the destination are one file */
+	FO_E_KIND,		/* a folder where a file is, or the reverse */
+	FO_E_INTO,		/* a folder into itself */
+	FO_E_OTHER,		/* not a file, a folder or a link (a device, a
+				   pipe, a socket) */
+	FO_E_MOUNT,		/* a mount point: another file system */
+	FO_E_DEEP,		/* folders nested too deep */
+	FO_E_NAME,		/* not a name a file may be given */
+};
+
+/* what an operation ends with (the return value) */
+enum {
+	FO_DONE = 0,		/* all of it was done */
+	FO_PARTLY = 1,		/* it went to the end, but something was
+				   skipped or failed (the counts say what) */
+	FO_CANCELLED = 2,	/* stopped by the user or by a signal */
+};
+
+/* what the hooks answer */
+enum {
+	FO_REPLACE,		/* exists(): write over it (a folder: merge) */
+	FO_SKIP,		/* leave this one, go on */
+	FO_CANCEL,		/* stop the whole operation */
+};
+
+struct fo_hooks {
+	/* Bytes done of total, with the name being worked on; total 0: not
+	 * known (the count before a copy). Nonzero: stop. NULL: no
+	 * progress, never stopped. */
+	int (*progress)(void *ctx, const char *name, unsigned long long done,
+			unsigned long long total);
+	/* The name at path is there already (is_dir: a folder, which is
+	 * then merged into). FO_REPLACE, FO_SKIP or FO_CANCEL. NULL: skip. */
+	int (*exists)(void *ctx, const char *path, int is_dir);
+	/* path could not be done, err is an errno or an FO_E_*. FO_SKIP goes
+	 * on with the next one, FO_CANCEL stops. NULL: skip. */
+	int (*error)(void *ctx, const char *path, int err);
+	void *ctx;
+};
+
+/* what an operation did, for the summary (and the tests) */
+struct fo_stats {
+	unsigned long long bytes;	/* file bytes copied (or counted) */
+	unsigned long long used;	/* fo_size: disk space they take */
+	unsigned files, dirs, links;	/* made (fo_size: found) */
+	unsigned skipped;		/* left alone on the user's word */
+	unsigned errors;		/* failed */
+	unsigned other_fs;		/* folders of another file system, left
+					   alone */
+};
+
+/* Is path the folder root, or somewhere inside it? Decided on the real
+ * paths (what the system makes of them: links and ".." followed, so
+ * "/share/../boot" and a link in /share that points at /boot are outside
+ * /share, and "/share2" is not inside "/share"). 1 inside, 0 outside, -1
+ * when either cannot be resolved (it is not there, or cannot be read): the
+ * caller treats that as outside. real (n bytes), when not NULL, gets the
+ * resolved path; it is left empty on -1. */
+int fo_within(const char *root, const char *path, char *real, size_t n);
+
+/* 1 when name is one plain name for a new file or folder: not empty, not
+ * "." or "..", no '/', no control character, at most 255 bytes. Otherwise
+ * 0, and *why (when not NULL) says it: EINVAL for a bad character or an
+ * empty name, ENAMETOOLONG for one over 255 bytes. */
+int fo_name_ok(const char *name, int *why);
+
+/* The size of dir/name: bytes (st->bytes), the disk space (st->used), and
+ * the files, folders and links in it. Folders on another file system are
+ * not entered (st->other_fs counts them). */
+int fo_size(const char *dir, const char *name, struct fo_stats *st,
+	    const struct fo_hooks *h);
+
+/* dir/name into the folder ddir, under the same name: a file, a folder
+ * with all in it, or a link. A name that exists: h->exists decides. Mode,
+ * owner and times are kept where the file system lets them be. The
+ * destination file is made under a temporary name and renamed when it is
+ * whole, so an error or a cancel leaves the old file and no half-written
+ * one. */
+int fo_copy(const char *dir, const char *name, const char *ddir,
+	    const struct fo_hooks *h, struct fo_stats *st);
+
+/* The same, then the source goes: by rename() on one file system, else by
+ * copy and delete - and the source is deleted only when the whole copy
+ * was done (nothing skipped, nothing failed). */
+int fo_move(const char *dir, const char *name, const char *ddir,
+	    const struct fo_hooks *h, struct fo_stats *st);
+
+/* dir/name away, a folder with all in it. A link is removed, never what it
+ * points at. A mount point is refused. */
+int fo_delete(const char *dir, const char *name, const struct fo_hooks *h,
+	      struct fo_stats *st);
+
+/* a new folder dir/name (mode 0755): 0, or an errno (EEXIST when it is
+ * there; EINVAL or ENAMETOOLONG for a name fo_name_ok() refuses) */
+int fo_mkdir(const char *dir, const char *name);
+
+/* dir/from becomes dir/to: 0, or an errno (EEXIST when to is there already,
+ * another file; the same file under a name that differs in case is
+ * allowed; EINVAL or ENAMETOOLONG for a name fo_name_ok() refuses) */
+int fo_rename(const char *dir, const char *from, const char *to);
+
+#endif
