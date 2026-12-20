@@ -78,6 +78,39 @@ else
 	x7_skip "the MIPS cross-compile - no mipsel-linux-gnu-gcc (install gcc-mipsel-linux-gnu)"
 fi
 
+echo "== make install puts x7-files in /usr/bin (x7-launch execs it there) =="
+MK=$WORK/mk
+rm -rf "$MK" "$WORK/inst"
+mkdir -p "$MK"
+cp "$SRC"/* "$MK"/
+rm -f "$MK/i18n_data.h"
+if make -s -j"${X7_JOBS:-2}" -C "$MK" I18N_DIR="$REPO/assets/i18n" \
+	I18N_GEN="$REPO/tools/i18n/gen.py" DESTDIR="$WORK/inst" PREFIX=/usr \
+	install-files >"$WORK/install.log" 2>&1; then
+	if [ -x "$WORK/inst/usr/bin/x7-files" ] &&
+	   [ "$(stat -c %a "$WORK/inst/usr/bin/x7-files")" = 755 ]; then
+		echo "ok: install-files: /usr/bin/x7-files, 0755"
+	else
+		echo "FAIL: install-files did not leave an executable 0755 /usr/bin/x7-files"
+		rc=1
+	fi
+else
+	echo "FAIL: make install-files"; tail -20 "$WORK/install.log"; rc=1
+fi
+# the whole install target and the Buildroot package both go through it
+if make -n -C "$MK" I18N_DIR="$REPO/assets/i18n" \
+	I18N_GEN="$REPO/tools/i18n/gen.py" DESTDIR="$WORK/inst2" PREFIX=/usr \
+	install 2>/dev/null | grep -q "inst2/usr/bin/x7-files"; then
+	echo "ok: make install installs x7-files"
+else
+	echo "FAIL: make install does not install x7-files"; rc=1
+fi
+if grep -q 'PREFIX=/usr install' "$SRC/../x7-frontend.mk"; then
+	echo "ok: x7-frontend.mk installs with the Makefile's install target"
+else
+	echo "FAIL: x7-frontend.mk no longer runs the Makefile's install"; rc=1
+fi
+
 echo "== the File Manager's screens (ui-tests.sh) =="
 bash "$HERE/ui-tests.sh" || rc=1
 
