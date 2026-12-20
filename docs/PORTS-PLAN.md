@@ -325,6 +325,12 @@ box therefore has a tmpfs over `/mnt` (read-only, root's) holding only:
   files and rights (rw) as at `/share/roms/ports/<id>`, with a child's
   private folders in it. No other port, no `/share/saves`, `bios`, `system`.
 * `/mnt/sdcard/cubegm/driver_sf3500.so`: x7-tfdriver.so, read-only (native).
+* `/mnt/sdcard/frogui/keymap.txt`: TreeFrogUI's button map, read-only: the
+  raw `joy_key` bit of each button (SELECT 0, START 3, UP 4, DOWN 6, RIGHT 5,
+  LEFT 7, L2 8, R2 9, L1 10, R1 11, X 12, A 13, B 14, Y 15). The ports'
+  programs read it before their own compiled-in defaults (which are an older
+  layout: START 1, UP 2, DOWN 3, as image_viewer.c had); programs that do not
+  read it (PICO-8's `pico8_emu`) use the same bits directly.
 * `/mnt/sdcard` itself: a **1 MiB scratch tmpfs of the box's own** (no exec,
   at most 64 files) for what a core writes at the card's top (Quake's
   `q2.log`, `tyrquake_debug.txt`), so a failed `fopen` does not crash it. It
@@ -333,8 +339,9 @@ box therefore has a tmpfs over `/mnt` (read-only, root's) holding only:
 
 Found by `strings` on the ports-43 cores and programs (read only, in a temp
 folder): every native program names `/mnt/sdcard/cubegm/driver_sf3500.so`
-(covered) and `/mnt/sdcard/frogui/keymap.txt` (absent: its defaults, as the
-plan says); `watercloset` `/mnt/sdcard/frogui/fonts/TreeFrogUnicode.ttf`
+(covered) and `/mnt/sdcard/frogui/keymap.txt` (covered now: TreeFrogUI's
+button map, since the programs' own defaults are an older bit layout than
+cubevol's); `watercloset` `/mnt/sdcard/frogui/fonts/TreeFrogUnicode.ttf`
 (absent: its own `fonts/EnterCommand.ttf`, `WC_FALLBACK_FONT`); `devilutionx`
 `/mnt/sdcard/cubegm/driver.so` (only when `TF_DRIVER` is unset); `quake`,
 `quake2` log files at the top (scratch); `classicube` and `mcpe`
@@ -574,10 +581,14 @@ port's own:
   not see `saves`, `bios`, `system` or `/boot`.
 * `/mnt/sdcard/cubegm/driver_sf3500.so`: `x7-tfdriver.so`, and
   `/mnt/sdcard/cubegm/video_player`: X7 Game's stand-in (5), both read-only.
+* `/mnt/sdcard/frogui/keymap.txt`: TreeFrogUI's button map, read-only (the
+  same file the other ports get).
 * **The screen mapped uncached**, as TreeFrogUI's framebuffer is: while the
   script's box runs, `x7-sandbox` turns the kernel's `mmap_wc` switch
   (`/sys/module/hc16xx_gma_fb/parameters/mmap_wc`) off and puts its previous
-  value back when the box ends. A TreeFrogUI launcher program may map
+  value back when the box ends; the frontend also puts the configured value
+  back at start-up and after every game, port or app (a box killed outright
+  cannot). A TreeFrogUI launcher program may map
   `/dev/fb0` itself and copy rows into it with `memcpy` (PICO-8's
   `pico8_emu` does); on this console `memcpy` into the write-combined
   mapping corrupts words (docs/HARDWARE.md "Display"), and leaving the
@@ -697,8 +708,10 @@ the ones without SDL alike) use TreeFrogUI's device driver interface:
   attached by the port (`shmget(key, 4, 0666)`, no `IPC_CREAT`), one bit a
   button: SELECT 0, START 3, UP 4, DOWN 6, RIGHT 5, LEFT 7, L2 8, R2 9,
   L1 10, R1 11, X 12, A 13, B 14, Y 15 (TreeFrogUI's cubevol layout, bits 1
-  and 2 unused; `/mnt/sdcard/frogui/keymap.txt` may move them; absent on X7
-  Game, so these). SDL key codes are not used.
+  and 2 unused; `/mnt/sdcard/frogui/keymap.txt` is the card's button map,
+  provided in the box). SDL key codes are not used. The libretro cores
+  (ClassiCube, Minecraft PE, ...) get their buttons through libretro's
+  input callbacks from RetroArch, not from `joy_key`.
 - **SDL** only gives timers, software surfaces, SDL_ttf and SDL_image: the
   ports run it with `SDL_VIDEODRIVER=dummy` (some `fbcon`, only so that
   `SDL_SetVideoMode` succeeds), `SDL_AUDIODRIVER=dummy`, `SDL_NOMOUSE=1`.

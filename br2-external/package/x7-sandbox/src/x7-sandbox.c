@@ -204,6 +204,11 @@
 #ifndef SB_VIDEOPLAYER
 #define SB_VIDEOPLAYER	SB_USRSHARE "/x7game/tf/video_player"
 #endif
+/* TreeFrogUI's card has a button map (frogui/keymap.txt): its ports read it
+ * before their own defaults, which are older than cubevol's layout */
+#ifndef SB_KEYMAP
+#define SB_KEYMAP	SB_USRSHARE "/x7game/tf/keymap.txt"
+#endif
 
 /* "apps", the image's users table (the tests use an id of their own) */
 #ifndef APP_UID
@@ -2599,6 +2604,15 @@ static int open_app(int *appfd, int *datafd)
 	return share;
 }
 
+static int keymap_fd = -1;
+
+static void open_keymap(void)
+{
+	keymap_fd = open(SB_KEYMAP, O_PATH | O_CLOEXEC);
+	if (keymap_fd < 0)
+		fail("find " SB_KEYMAP " (TreeFrogUI's keymap, package x7-ports)");
+}
+
 /* x7-tfdriver.so, opened before the covers: bound in the box where three
  * ports look for TreeFrogUI's driver */
 static int tf_fd = -1;
@@ -2668,6 +2682,10 @@ static int mnt_priv_fd[PORT_PRIVATE_MAX];
  *                                and the child's private folders in it)
  *   /mnt/sdcard/cubegm/driver_sf3500.so  x7-tfdriver.so, read-only (a
  *                                native port: three ignore TF_DRIVER)
+ *   /mnt/sdcard/frogui/keymap.txt  TreeFrogUI's button map, read-only (the
+ *                                ports read it before their own defaults,
+ *                                which are older; the bits cubevol writes
+ *                                are TreeFrogUI's)
  *   /mnt/sdcard                  a 1 MiB scratch tmpfs of the box's own for
  *                                the files a core writes at the card's top
  *                                (a log: Quake's q2.log), so that a failed
@@ -2696,6 +2714,13 @@ static void bind_mnt(void)
 		close(fd);
 		bind_and_flag(tf_fd, SB_MNT "/" TF_DEFAULT_REL, 0, 0);
 	}
+	mkdir_p(SB_MNT "/sdcard/frogui");
+	fd = open(SB_MNT "/sdcard/frogui/keymap.txt",
+		  O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+	if (fd < 0)
+		fail("make " SB_MNT "/sdcard/frogui/keymap.txt");
+	close(fd);
+	bind_and_flag(keymap_fd, SB_MNT "/sdcard/frogui/keymap.txt", 0, 0);
 	snprintf(dst, sizeof(dst), SB_MNT "/sdcard/roms/ports/%s", req.id);
 	mkdir_p(dst);
 	bind_and_flag(mnt_port_fd, dst, 1, 0);
@@ -2853,7 +2878,7 @@ static void bind_point(int dirfd, const char *name, int dir, int src, int rw)
  */
 static void bind_card(void)
 {
-	int base, cube;
+	int base, cube, key;
 
 	cover(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=16k");
 	mkdir_p(SB_MNT "/sdcard");
@@ -2866,6 +2891,9 @@ static void bind_card(void)
 	bind_point(cube, "driver_sf3500.so", 0, tf_fd, 0);
 	bind_point(cube, "video_player", 0, vp_fd, 0);
 	close(cube);
+	key = mount_point(base, "frogui", 1);
+	bind_point(key, "keymap.txt", 0, keymap_fd, 0);
+	close(key);
 	close(base);
 	make_ro(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
 }
@@ -2923,6 +2951,7 @@ static int open_script(void)
 		fail("find " SB_VIDEOPLAYER " (the sound player, package x7-ports)");
 	snprintf(port_cwd, sizeof(port_cwd), SB_MNT "/sdcard/roms/ports");
 	snprintf(port_home, sizeof(port_home), SB_MNT "/sdcard");
+	open_keymap();
 	/* the save folder at its real path too (the port's X7_SAVE_DIR):
 	 * data, never programs */
 	add_bind(savesfd, 1, 1, "%s", saves_dir);
@@ -2991,6 +3020,7 @@ static int open_port(void)
 	}
 	if (req.port == PORT_LIBRETRO)
 		read_port_configs(share);
+	open_keymap();
 	return share;
 }
 
