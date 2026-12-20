@@ -156,10 +156,11 @@ free MSX BIOS that runs most cartridge games.
 ### The BIOS checklist
 
 **Settings → BIOS Checklist** tells you which BIOS files are on the card.
-The systems you have games for come first. **All good** means nothing at all
-is missing; **Okay • 1 optional BIOS missing** (the count grows with the
-number of files) means the system works without the BIOS files it is
-missing; **Something missing** means a required one is not;
+The systems you have games for come first. **All good** means nothing you
+can add is missing; uncovered regions show in the row's "Not covered: ..."
+note. **Okay • 1 optional BIOS missing** counts the files or "one of"
+groups you can add (one per group, however many names it has) and means the
+system works without them; **Something missing** means a required one is not;
 **A wrong file** means a file of the right name is there but its contents
 are not a known-good dump. Press **A** on a system to see its files: each
 row gives the file's path under `X7DATA`, whether it is Required or

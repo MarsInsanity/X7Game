@@ -65,6 +65,8 @@ ts7	Test System Seven	bios/rgus.bin	required	region:USA	900150983cd24fb0d6963f7d
 ts7	Test System Seven	bios/rgus2.bin	required	region:USA	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
 ts7	Test System Seven	bios/rgeu.bin	required	region:Europe	900150983cd24fb0d6963f7d28e17f72	Test dump (Europe)	unit	-
 ts8	Test System Eight	bios/provided.bin	provided	-	-	Copied by X7 Game	unit	Provided by X7 Game
+ts9	Test System Nine	bios/pair1.bin	optional	nine-pair	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
+ts9	Test System Nine	bios/pair2.bin	optional	nine-pair	900150983cd24fb0d6963f7d28e17f72	Test dump (USA)	unit	-
 EOF
 	# exFAT/FAT names are case-insensitive: the file on the card is upper
 	printf 'abc' >"$PGROOT/share/bios/SCPH1001.BIN"
