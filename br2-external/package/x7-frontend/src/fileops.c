@@ -202,6 +202,7 @@ static int open_dir(const char *path)
  * and never a name the user could have */
 static void temp_name(struct fo *f, char *dst, size_t n)
 {
+	/* i18n: no */
 	snprintf(dst, n, ".x7files-%ld-%u.tmp", (long)getpid(), f->seq++);
 }
 

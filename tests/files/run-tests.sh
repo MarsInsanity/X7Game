@@ -78,4 +78,7 @@ else
 	x7_skip "the MIPS cross-compile - no mipsel-linux-gnu-gcc (install gcc-mipsel-linux-gnu)"
 fi
 
+echo "== the File Manager's screens (ui-tests.sh) =="
+bash "$HERE/ui-tests.sh" || rc=1
+
 exit $rc
