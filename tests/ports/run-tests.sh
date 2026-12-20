@@ -64,6 +64,31 @@ else
 	fail=1
 fi
 
+echo "== keymap.txt: TreeFrogUI's map and x7-joykey.h agree =="
+cat > "$W/kmcheck.c" <<'EOF'
+#include <stdio.h>
+#include "x7-joykey.h"
+int main(void)
+{
+	printf("SELECT=%d\nSTART=%d\nUP=%d\nDOWN=%d\nRIGHT=%d\nLEFT=%d\n"
+	       "L2=%d\nR2=%d\nL1=%d\nR1=%d\nX=%d\nA=%d\nB=%d\nY=%d\n",
+	       JB_SELECT, JB_START, JB_UP, JB_DOWN, JB_RIGHT, JB_LEFT,
+	       JB_L2, JB_R2, JB_L1, JB_R1, JB_X, JB_A, JB_B, JB_Y);
+	return 0;
+}
+EOF
+if gcc -std=gnu11 -I"$SRC" -o "$W/kmcheck" "$W/kmcheck.c" 2>>"$W/build.log" &&
+    "$W/kmcheck" >"$W/kmcheck.out" &&
+    grep -E '^[A-Z0-9]+=[0-9]+$' "$SRC/keymap.txt" | LC_ALL=C sort >"$W/kmfile.out" &&
+    LC_ALL=C sort "$W/kmcheck.out" >"$W/kmwant.out" &&
+    cmp -s "$W/kmfile.out" "$W/kmwant.out"; then
+	echo "ok: keymap.txt is exactly x7-joykey.h's TreeFrogUI bits (START 3, UP 4, DOWN 6, ...)"
+else
+	echo "FAIL: keymap.txt and x7-joykey.h disagree"
+	diff "$W/kmfile.out" "$W/kmwant.out" 2>/dev/null || cat "$W/build.log"
+	fail=1
+fi
+
 echo "== cubevol, the test build, with x7-tfdriver.so's =="
 # the daemon the launcher scripts run under (docs/PORTS-PLAN.md, "Launcher
 # scripts"): the segment, the buttons as a port reads them (sizes 4 and 8),
@@ -95,7 +120,7 @@ if have_mips; then
 	# the package's Makefile, built in the work directory (nothing left
 	# in the source tree)
 	mkdir -p "$W/mips" && cp "$SRC/Makefile" "$SRC/x7-tfdriver.c" "$SRC/cubevol.c" \
-		"$SRC/x7-joykey.h" "$SRC/video_player" "$W/mips/"
+		"$SRC/x7-joykey.h" "$SRC/video_player" "$SRC/keymap.txt" "$W/mips/"
 	if make -s -C "$W/mips" CC=mipsel-linux-gnu-gcc \
 	    CFLAGS="-march=mips32r2 -O2 -Werror $STRICT" >"$W/mips.log" 2>&1 &&
 	    mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 $STRICT \
@@ -127,11 +152,26 @@ if have_mips; then
 		    [ "$(stat -c %a "$W/root/usr/share/x7game/tf/video_player")" = 755 ] &&
 		    [ "$(head -n 1 "$W/root/usr/share/x7game/tf/video_player")" = '#!/bin/sh' ] &&
 		    [ "$(stat -c %s "$W/root/usr/share/x7game/tf/video_player")" -lt 1048576 ] &&
-		    grep -qx 'exec /usr/bin/aplay -q -- "\$1"' "$W/root/usr/share/x7game/tf/video_player"; then
-			echo "ok: installed: usr/lib/x7-tfdriver.so, usr/bin/cubevol, usr/share/x7game/tf/video_player (a /bin/sh script, 0755, under 1 MiB)"
+		    grep -qx 'exec /usr/bin/aplay -q -- "\$1"' "$W/root/usr/share/x7game/tf/video_player" &&
+		    [ -f "$W/root/usr/share/x7game/tf/keymap.txt" ] &&
+		    [ "$(stat -c %a "$W/root/usr/share/x7game/tf/keymap.txt")" = 644 ]; then
+			echo "ok: installed: usr/lib/x7-tfdriver.so, usr/bin/cubevol, usr/share/x7game/tf/video_player (a /bin/sh script, 0755, under 1 MiB), tf/keymap.txt (0644)"
 		else
 			echo "FAIL: what make install puts in the image"
 			find "$W/root" -type f 2>/dev/null
+			fail=1
+		fi
+		# TreeFrogUI's button map: the same bits x7-joykey.h puts in the
+		# joy_key word (root's file, read by the ports that honour it)
+		km=ok
+		for kv in SELECT=0 START=3 UP=4 DOWN=6 RIGHT=5 LEFT=7 \
+			  L2=8 R2=9 L1=10 R1=11 X=12 A=13 B=14 Y=15; do
+			grep -qx "$kv" "$SRC/keymap.txt" || { km="missing $kv"; break; }
+		done
+		if [ "$km" = ok ] && [ -n "$(head -n 1 "$SRC/keymap.txt")" ]; then
+			echo "ok: keymap.txt maps TreeFrogUI's raw joy_key bits (START 3, UP 4, DOWN 6, ...)"
+		else
+			echo "FAIL: keymap.txt: $km"
 			fail=1
 		fi
 		cneeded=$(readelf -d "$W/mips/cubevol" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')

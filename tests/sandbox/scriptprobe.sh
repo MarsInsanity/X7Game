@@ -46,6 +46,10 @@ is "environment" "$(envl | sed 's/PWD=[^ ]* //')" "HOME=$M LANG=pt_BR.UTF-8 PATH
 # the screen mapping: the kernel's mmap_wc switch off while the script runs
 is "the screen maps uncached while the launcher script runs" \
 	"$(cat "$T/mmap_wc" 2>&1)" 0
+# TreeFrogUI's card button map (ports that read it use the real layout)
+t "TreeFrogUI's button map at /mnt/sdcard/frogui/keymap.txt" \
+	cmp "$T/mnt/sdcard/frogui/keymap.txt" "$T/keymap.txt"
+n "write the button map" sh -c 'echo x >> "$1"' - "$T/mnt/sdcard/frogui/keymap.txt"
 
 # the card as TreeFrogUI has it
 is "/mnt holds only the card" "$(words "$T/mnt")" "sdcard "
