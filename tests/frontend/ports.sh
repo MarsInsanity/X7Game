@@ -126,6 +126,34 @@ else
 		[ -e "$PGROOT/run/x7-emu.port" ] && echo left >"$LOG/pt_rc$c.portfile"
 	done
 
+	# mmap_wc: a launcher script's box turns the screen's write-combining
+	# off while it runs; a box killed outright leaves it off, so the
+	# frontend puts the system setting back at start-up and after every
+	# game/port/app that ends (a SIGKILLed one included)
+	PTCWC=$PGROOT/sys/module/hc16xx_gma_fb/parameters/mmap_wc
+	pt_fresh
+	pt_cfg games_view=list
+	mkdir -p "$(dirname "$PTCWC")"
+	printf 'fb_writecombine=1\n' >"$PGROOT/run/x7game.conf"
+	printf 'N\n' >"$PTCWC"
+	pt_run pt_wc_start q
+	cat "$PTCWC" >"$LOG/pt_wc_start.out" 2>/dev/null
+	pt_fresh
+	pt_cfg games_view=list
+	mkdir -p "$(dirname "$PTCWC")"
+	printf 'fb_writecombine=0\n' >"$PGROOT/run/x7game.conf"
+	printf 'Y\n' >"$PTCWC"
+	pt_run pt_wc_start0 q
+	cat "$PTCWC" >"$LOG/pt_wc_start0.out" 2>/dev/null
+	pt_fresh
+	pt_cfg games_view=list
+	mkdir -p "$(dirname "$PTCWC")"
+	printf 'fb_writecombine=1\n' >"$PGROOT/run/x7game.conf"
+	printf 'Y\n' >"$PTCWC"
+	pt_run pt_wc_kill "$PTLIST,A,w3000,w3000,w2000,q" \
+		X7FE_FAKE_GAME="printf 'N\n' > '$PTCWC'; kill -KILL \$\$"
+	cat "$PTCWC" >"$LOG/pt_wc_kill.out" 2>/dev/null
+
 	# FN over a port: a libretro one gets the game's menu, a native one
 	# an app's (Continue, Exit Game)
 	pt_fresh
@@ -631,6 +659,14 @@ ck("child mode, allow: only Quake, and it starts (%r)" % args,
 e = err("pt_none")
 ck("no x7-portcfg: no Ports system",
    "x7fe: ports:" not in e and "x7fe: port " not in e)
+for tag, want, msg in [
+    ("pt_wc_start", "1", "start-up: the screen's write-combining goes back to the config's 1"),
+    ("pt_wc_start0", "0", "start-up: ...and to the config's 0"),
+    ("pt_wc_kill", "1", "a port killed outright (SIGKILL) still ends with it restored"),
+]:
+    f = os.path.join(log, tag + ".out")
+    got = open(f).read().split() if os.path.exists(f) else []
+    ck("mmap_wc: " + msg + " (%s)" % got, got == [want])
 sys.exit(bad)
 EOF
 fi

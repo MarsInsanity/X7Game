@@ -338,6 +338,7 @@ int app_force_stop(void)
 	}
 	path_of(path, sizeof(path), "/run/x7-app.pid");
 	unlink(path);
+	fb_wc_restore();
 	return stopped;
 }
 
@@ -446,8 +447,10 @@ void end_orphans(void)
 		kill(emu[i].pid, SIGTERM);
 		kill(emu[i].pid, SIGCONT);
 	}
-	if (!orphans_left())
+	if (!orphans_left()) {
+		fb_wc_restore();
 		return;
+	}
 	do
 		wait_or_leave();
 	while (orphans_left());
@@ -455,6 +458,7 @@ void end_orphans(void)
 	 * to be unmounted: give that time before reading from it */
 	for (i = 0; i < 4; i++)
 		wait_or_leave();
+	fb_wc_restore();
 }
 /* remember the selection: system=<folder>, game=<file
  * name>, via a temp file + rename; errors are ignored, and a card that is
@@ -1813,6 +1817,7 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	sigaction(SIGCHLD, &old_sa, NULL);
 	/* Exit Game before the emulator could catch it (x7-launch still
 	 * waiting for memory): asked for, not a crash */
+	fb_wc_restore();
 	if (g.term_sent && WIFSIGNALED(g.status) &&
 	    (WTERMSIG(g.status) == SIGTERM ||
 	     (g.killed && WTERMSIG(g.status) == SIGKILL)))
