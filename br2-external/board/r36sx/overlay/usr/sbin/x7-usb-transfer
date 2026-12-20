@@ -29,7 +29,8 @@
 #                              out, whatever the switch says
 #   x7-usb-transfer debug      this connection: the USB debug shell as the
 #                              switch says
-#   x7-usb-transfer unplugged  the cable is out: "charge" ends
+#   x7-usb-transfer unplugged  the cable is out (and the gadget bound, not
+#                              in its own 1.5 s unplug): "charge" ends
 #
 # The one rule: X7DATA is never mounted here while the PC has it. GUARD
 # says it is the PC's, from before the unmount until the drive is back;
@@ -44,6 +45,7 @@ MNT=/share
 GADGET=/usr/sbin/x7-usb-gadget
 GUARD=/run/x7-usb-transfer
 CHARGE=/run/x7-usb-charge
+AWAY=/run/x7-usb-charge.away
 SEC=/boot/x7game/security
 CHILDMODE=/usr/libexec/x7-childmode
 USBSHELL=/usr/libexec/x7-usb-shell
@@ -218,13 +220,33 @@ status)
 	exit 0
 	;;
 charge)
+	rm -f "$AWAY"
 	: > "$CHARGE"
 	apply
 	;;
-debug|unplugged)
+debug)
 	if test -e "$CHARGE"; then
-		rm -f "$CHARGE"
+		rm -f "$CHARGE" "$AWAY"
 		apply
+	fi
+	;;
+unplugged)
+	# The same evidence as x7-devopts: the gadget bound (not unbound for
+	# x7-usb-gadget's 1.5 s hold on its own change) and the port really
+	# reading "not attached". A transient never ends Charge only.
+	if test -e "$CHARGE"; then
+		udc=
+		f=/sys/kernel/config/usb_gadget/x7game2/UDC
+		test -r "$f" && read -r udc < "$f"
+		cable=
+		for f in /sys/class/udc/*/state; do
+			test -r "$f" && read -r cable < "$f"
+			break
+		done
+		if test "$cable" = "not attached" && test -n "$udc"; then
+			rm -f "$CHARGE" "$AWAY"
+			apply
+		fi
 	fi
 	;;
 *)

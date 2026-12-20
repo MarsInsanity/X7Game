@@ -14,6 +14,8 @@
 # is the one thing this reader removes, below.)
 FILE=/boot/x7game/devopts
 CHARGE=/run/x7-usb-charge
+AWAY=/run/x7-usb-charge.away	# when "not attached" was first seen (uptime,
+				# hundredths of a second)
 usb=off
 console=off
 cr=$(printf '\r')
@@ -31,25 +33,55 @@ if test -r "$FILE"; then
 		esac
 	done < "$FILE"
 fi
+# hundredths of a second of uptime, empty when it cannot be read or parsed
+up_cs() {
+	read -r up rest < /proc/uptime 2>/dev/null || return 1
+	case "$up" in
+	*.*)	hi=${up%%.*}; lo=${up#*.} ;;
+	*)	hi=$up; lo=0 ;;
+	esac
+	lo=${lo#0}
+	[ -n "$lo" ] || lo=0
+	case "$hi" in ''|*[!0-9]*) return 1 ;; esac
+	case "$lo" in ''|*[!0-9]*) return 1 ;; esac
+	echo $((hi * 100 + lo))
+}
+
 # The cable that was chosen for is out (the frontend says "unplugged" only
 # when Home sees it; the shell asks here every 30 s, in a game too): the
-# choice ends with it, not with the next cable.
+# choice ends with it, not with the next cable. "not attached" counts only
+# with the gadget bound and for 3 s without a break: x7-usb-gadget unbinds
+# it for 1.5 s on every change of its own, and the port reads "not attached"
+# while the PC sets it up again.
 if test -e "$CHARGE"; then
 	cable=
 	for f in /sys/class/udc/*/state; do
 		test -r "$f" && read -r cable < "$f"
 		break
 	done
-	# (only with the gadget plugged into the controller: unplugged for a
-	# moment by x7-usb-gadget, the port also reads "not attached")
 	udc=
 	f=/sys/kernel/config/usb_gadget/x7game2/UDC
 	test -r "$f" && read -r udc < "$f"
 	if test "$cable" = "not attached" && test -n "$udc"; then
-		rm -f "$CHARGE"
+		now=$(up_cs) || now=
+		was=
+		test -r "$AWAY" && read -r was < "$AWAY" 2>/dev/null
+		case "$was" in ''|*[!0-9]*) was= ;; esac
+		if test -n "$now" && test -n "$was" &&
+		   test $((now - was)) -ge 300; then
+			rm -f "$CHARGE" "$AWAY"
+		else
+			if test -n "$now" && test -z "$was"; then
+				echo "$now" > "$AWAY" 2>/dev/null
+			fi
+			usb=off
+		fi
 	else
+		rm -f "$AWAY"
 		usb=off
 	fi
+else
+	rm -f "$AWAY"
 fi
 
 case "${1:-all}" in

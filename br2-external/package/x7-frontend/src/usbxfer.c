@@ -60,8 +60,8 @@
 				   and the computer sets it up again: its
 				   state flaps, and that is no plug-in */
 #define UNPLUG_MS	3000	/* "not attached" for this long ends a
-				   transfer (the gadget's own change is
-				   shorter) */
+				   transfer or Charge only (the gadget's own
+				   change holds it unbound for 1.5 s) */
 #define SLOW_MS		60000	/* start and stop sync and unmount a card */
 #define QUICK_MS	5000
 
@@ -78,6 +78,9 @@ static long long out_since;	/* since when it says "not attached" (a
 static long long away_since;	/* since when the cable has been out or the
 				   port suspended, without a break: the
 				   cable's own clock, kept across a stop */
+static long long out_run_since;	/* since when it says "not attached" without a
+				   break: "unplugged" waits UNPLUG_MS */
+static int out_ran;		/* "unplugged" ran for this time out */
 static long long quiet_until;
 static char cable_raw[64];	/* the udc's own word, for the log */
 static char cable_last_raw[64];
@@ -653,20 +656,20 @@ static void cable_tick(long long t)
 	if (s == CB_OUT) {
 		if (!out_since)
 			out_since = t;
-		/* once, when it goes out: the charge-only mode ends, and the
-		 * question of a cable that is not there closes */
 		if (was != CB_OUT && was != CB_NONE) {
 			ulog("usb cable: out (it was '%s' before)",
 			     cable_name(was));
-			xfer_run("unplugged", QUICK_MS, NULL, 0);
-			if (ux == UX_ASK) {
-				ux = UX_IDLE;
-				ui_seq++;
-			}
+			/* "not attached" for UNPLUG_MS without a break: the
+			 * gadget's own re-plug (unbound for 1.5 s) reads the
+			 * same for a moment, and must not end Charge only */
+			out_run_since = t;
+			out_ran = 0;
 		}
 		return;
 	}
 	out_since = 0;
+	out_run_since = 0;
+	out_ran = 0;
 	if (s == CB_UP && was != CB_UP && was != CB_NONE) {
 		if (was == CB_SUSP) {
 			/* the computer woke the port: no new connection */
@@ -681,6 +684,23 @@ static void cable_tick(long long t)
 		} else {
 			plugged();
 		}
+	}
+}
+
+/* "not attached" for UNPLUG_MS without a break: the gadget's own re-plug
+ * (unbound for 1.5 s) reads the same for a moment, and must not end Charge
+ * only. Only then does "unplugged" run and the question of a cable that is
+ * not there close. */
+static void unplug_tick(long long t)
+{
+	if (cable != CB_OUT || !out_run_since || out_ran ||
+	    t - out_run_since < UNPLUG_MS)
+		return;
+	out_ran = 1;
+	xfer_run("unplugged", QUICK_MS, NULL, 0);
+	if (ux == UX_ASK) {
+		ux = UX_IDLE;
+		ui_seq++;
 	}
 }
 
@@ -722,6 +742,7 @@ void usbx_tick(void)
 	if (state == ST_LOCK)
 		return;
 	cable_tick(t);
+	unplug_tick(t);
 	ulog_flush();
 	/* child mode came on: the question closes, a transfer ends */
 	child = sec_child_on();

@@ -1888,11 +1888,31 @@ EOF
 
 	# Charge only: the shell off for this cable, the switch kept
 	echo "usb_shell=on" > "$T/boot/x7game/devopts"
+	mkdir -p "$T/sys/class/udc/ci_hdrc.0" "$T/sys/kernel/config/usb_gadget/x7game2"
+	echo "not attached" > "$T/sys/class/udc/ci_hdrc.0/state"
+	echo ci_hdrc.0 > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
 	: > "$EV"
 	xfer charge
 	run "$T/libexec/x7-devopts" usb_shell
 	check "XFER-12 charge: x7-devopts says off, the shell is told at once" \
 		eval 'grep -qx off "$T/out" && grep -q "usb-shell apply" "$EV" && grep -qx usb_shell=on "$T/boot/x7game/devopts"'
+	# "unplugged" on a transient (the gadget unbound for its 1.5 s hold, or
+	# the cable still in) does not end Charge only: the same evidence as
+	# x7-devopts, the gadget bound and the port reading "not attached"
+	: > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
+	: > "$EV"
+	xfer unplugged
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 unplugged with the gadget unbound (its own re-plug): Charge only holds" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && ! grep -q "usb-shell" "$EV"'
+	echo ci_hdrc.0 > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
+	echo configured > "$T/sys/class/udc/ci_hdrc.0/state"
+	: > "$EV"
+	xfer unplugged
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 unplugged with the cable in: Charge only holds" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && ! grep -q "usb-shell" "$EV"'
+	echo "not attached" > "$T/sys/class/udc/ci_hdrc.0/state"
 	: > "$EV"
 	xfer unplugged
 	run "$T/libexec/x7-devopts" usb_shell
@@ -1902,23 +1922,35 @@ EOF
 	xfer debug
 	check "XFER-12 debug with no charge set: nothing to tell" eval '! grep -q usb-shell "$EV"'
 	# a cable pulled where the frontend did not see it (in a game): the
-	# shell's next look at x7-devopts ends Charge only
+	# shell's next look at x7-devopts ends Charge only, once the bound
+	# gadget has said "not attached" for 3 s without a break
+	echo 1 > "$T/run/x7-usb-charge.away"
 	xfer charge
-	mkdir -p "$T/sys/class/udc/ci_hdrc.0"
+	check "XFER-12 a new Charge only drops an old away stamp" \
+		test ! -e "$T/run/x7-usb-charge.away"
 	echo configured > "$T/sys/class/udc/ci_hdrc.0/state"
 	run "$T/libexec/x7-devopts" usb_shell
 	check "XFER-12 Charge only holds while the cable is in" \
-		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ]'
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && [ ! -e "$T/run/x7-usb-charge.away" ]'
 	echo "not attached" > "$T/sys/class/udc/ci_hdrc.0/state"
-	mkdir -p "$T/sys/kernel/config/usb_gadget/x7game2"
 	: > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
 	run "$T/libexec/x7-devopts" usb_shell
 	check "XFER-12 \"not attached\" while the gadget is unplugged (its own re-plug): Charge only holds" \
-		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ]'
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && [ ! -e "$T/run/x7-usb-charge.away" ]'
 	echo ci_hdrc.0 > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
 	run "$T/libexec/x7-devopts" usb_shell
-	check "XFER-12 ...and ends when x7-devopts finds the cable out" \
-		eval 'grep -qx on "$T/out" && [ ! -e "$T/run/x7-usb-charge" ]'
+	check "XFER-12 bound and \"not attached\": one look is not enough (3 s rule)" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && [ -s "$T/run/x7-usb-charge.away" ]'
+	read -r up _ < /proc/uptime
+	cs=$((10#${up/./}))
+	echo $((cs - 100)) > "$T/run/x7-usb-charge.away"
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 ...still inside the 3 s: Charge only holds" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ]'
+	echo $((cs - 400)) > "$T/run/x7-usb-charge.away"
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 ...and ends when x7-devopts finds the cable out for 3 s" \
+		eval 'grep -qx on "$T/out" && [ ! -e "$T/run/x7-usb-charge" ] && [ ! -e "$T/run/x7-usb-charge.away" ]'
 	: > "$EV"
 	xfer stop
 	rc=$?
