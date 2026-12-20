@@ -470,6 +470,13 @@ ui view-big 'D,D,D,A,A'
 finish view-big
 expect "a file over 256 KiB: too big" traced "msg File Manager | This file is too big to view"
 world
+# a pipe is never opened to be viewed (mode 000: opening it would fail with
+# "Not permitted" when not root - the answer is the same either way)
+mkfifo -m 000 "$S/zz.fifo"
+ui view-fifo 'D,D,D,D,D,D,D,A,A,A'
+finish view-fifo
+expect "a pipe: not text, and not opened" traced "msg File Manager | This is not a text file"
+world
 ln -sf "$W/boot/x7game/secret.txt" "$S/readme.txt"
 ui view-link-out 'D,D,D,D,D,D,A,A'
 finish view-link-out
