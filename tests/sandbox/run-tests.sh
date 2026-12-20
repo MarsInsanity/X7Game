@@ -541,6 +541,31 @@ printf '%s\n' "$scout" | grep -qx 'port=pico8.sh' &&
 rm -rf "$S/roms/ports/plain" "$S/roms/ports/cave" "$S/roms/ports/cave.sh" \
 	"$S/roms/ports/.hidden.sh" "$S/roms/ports/notes.txt" "$S/roms/ports/Upper.SH"
 
+# TreeFrogUI's layout: Pico8.sh runs what is in Pico8/, a folder with no
+# config.json: the script is the port, the folder is no port of its own.
+# A folder with a config.json that is wrong is still a (damaged) port, and
+# without any script a folder with no config.json is listed, damaged, as
+# before (a port copied one folder too deep says what is wrong).
+mkdir -p "$S/roms/ports/Pico8" "$S/roms/ports/broken"
+printf 'ELF' > "$S/roms/ports/Pico8/pico8_emu"
+printf '{"id": ' > "$S/roms/ports/broken/config.json"
+sc --list
+[ "$scrc" = 0 ] && [ "$(printf '%s\n' "$scout" | grep '^port=' | tr '\n' ' ')" = \
+	"port=broken port=bad-onion.sh port=pico8.sh " ] &&
+	[ "$(sc_block pico8.sh | grep -x 'result=ok')" = result=ok ] &&
+	ok "a script's folder without config.json is not listed; one with a bad config.json still is" ||
+	{ printf '%s\n' "$scout"; bad "a script's data folder in the list"; }
+mv "$S/roms/ports/Pico8.sh" "$WORK/Pico8.sh.aside"
+mv "$S/roms/ports/Bad Onion.sh" "$WORK/BadOnion.sh.aside"
+sc --list
+printf '%s\n' "$scout" | grep -qx 'port=Pico8' &&
+	[ "$(sc_block Pico8 | grep -x 'end=1')" = end=1 ] &&
+	ok "without scripts, a folder with no config.json is still listed, damaged" ||
+	{ printf '%s\n' "$scout"; bad "a folder with no config.json and no scripts"; }
+mv "$WORK/Pico8.sh.aside" "$S/roms/ports/Pico8.sh"
+mv "$WORK/BadOnion.sh.aside" "$S/roms/ports/Bad Onion.sh"
+rm -rf "$S/roms/ports/Pico8" "$S/roms/ports/broken"
+
 rm -f "$S/roms/ports/Bad Onion.sh"
 # a folder named like a script's id: the folder wins (it is the port, by its
 # id and in the list), the script is damaged and shown by its file name; no
@@ -641,7 +666,10 @@ sc real.sh other.sh
 # scripts count toward the 256, but never take a folder's place
 rm -rf "$S/roms/ports"
 mkdir -p "$S/roms/ports"
-for i in $(seq 1 254); do mkdir "$S/roms/ports/p$i"; done
+# (each folder with a config.json, even a bad one: one without is a
+# script's data folder beside script ports, never listed)
+mkfolders() { for i in $(seq 1 "$1"); do mkdir "$S/roms/ports/p$i"; echo '{}' > "$S/roms/ports/p$i/config.json"; done; }
+mkfolders 254
 for i in 1 2 3 4; do mkscript "s$i.sh"; done
 sc --list
 [ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 256 ] && [ "$(printf '%s\n' "$scout" | tail -n 1)" = truncated=1 ] &&
@@ -650,7 +678,7 @@ sc --list
 	{ printf '%s\n' "$scout" | grep -c '^port='; bad "scripts and the 256 limit"; }
 rm -rf "$S/roms/ports"
 mkdir -p "$S/roms/ports"
-for i in $(seq 1 256); do mkdir "$S/roms/ports/p$i"; done
+mkfolders 256
 for i in 1 2 3; do mkscript "s$i.sh"; done
 sc --list
 [ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 256 ] && [ "$(printf '%s\n' "$scout" | grep -c '^port=s')" = 0 ] &&
@@ -659,7 +687,7 @@ sc --list
 	{ printf '%s\n' "$scout" | grep -c '^port=s'; bad "scripts pushed folders off"; }
 rm -rf "$S/roms/ports"
 mkdir -p "$S/roms/ports"
-for i in $(seq 1 40); do mkdir "$S/roms/ports/p$i"; done
+mkfolders 40
 for i in $(seq 1 300); do mkscript "s$(printf %04d $i).sh"; done
 sc --list
 [ "$(printf '%s\n' "$scout" | grep -c '^port=')" = 256 ] && [ "$(printf '%s\n' "$scout" | grep -c '^port=s')" = 216 ] &&
