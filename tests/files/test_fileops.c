@@ -1628,6 +1628,62 @@ static void test_replace_fsync(void)
 	wipe(d);
 }
 
+static void test_setid_bits(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	struct stat sb;
+
+	fresh(s, "sid-src");
+	fresh(d, "sid-dst");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	h = hooks_of(&k);
+	p(a, s, "su");
+	put(a, "#!/bin/sh\n");
+	CHECK(!chmod(a, 06755));
+	p(a, s, "usr");
+	put(a, "x");
+	CHECK(!chmod(a, 04711));
+	p(a, s, "grp");
+	put(a, "x");
+	CHECK(!chmod(a, 02750));
+	p(a, s, "plain");
+	put(a, "x");
+	CHECK(!chmod(a, 0640));
+	CHECK_INT(fo_copy(s, "su", d, &h, &st), FO_DONE);
+	CHECK_INT(fo_copy(s, "usr", d, &h, &st), FO_DONE);
+	CHECK_INT(fo_copy(s, "grp", d, &h, &st), FO_DONE);
+	CHECK_INT(fo_copy(s, "plain", d, &h, &st), FO_DONE);
+	p(a, d, "su");
+	CHECK(!stat(a, &sb) && (sb.st_mode & 07777) == 0755);
+	p(a, d, "usr");
+	CHECK(!stat(a, &sb) && (sb.st_mode & 07777) == 0711);
+	p(a, d, "grp");
+	CHECK(!stat(a, &sb) && (sb.st_mode & 07777) == 0750);
+	p(a, d, "plain");
+	CHECK(!stat(a, &sb) && (sb.st_mode & 07777) == 0640);
+	/* the original is as it was (a copy changes nothing there) */
+	p(a, s, "su");
+	CHECK(!stat(a, &sb) && (sb.st_mode & 07777) == 06755);
+	/* a move by copy (another file system) drops them too */
+	if (OTHER[0]) {
+		char od[PATH_MAX];
+
+		p(od, OTHER, "sid-move");
+		wipe(od);
+		mkd(od);
+		CHECK_INT(fo_move(s, "usr", od, &h, &st), FO_DONE);
+		p(a, od, "usr");
+		CHECK(!stat(a, &sb) && (sb.st_mode & 07777) == 0711);
+		wipe(od);
+	}
+	wipe(s);
+	wipe(d);
+}
+
 /* ----------------------------------------- the running system (M2) */
 
 /* a mount table in which the device of T is one mount, "mp" of type
@@ -1894,6 +1950,7 @@ int main(int argc, char **argv)
 	mi_base();
 	test_stale_temp();
 	test_replace_fsync();
+	test_setid_bits();
 	{
 		char c[PATH_MAX];
 

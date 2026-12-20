@@ -856,7 +856,11 @@ static int copy_file(struct fo *f, int sfd, int dfd, const char *name,
 		/* the owner first (a new owner clears the set-id bits), then
 		 * the mode, then the times, which the writing moved */
 		ignore(fchown(out, sb->st_uid, sb->st_gid));
-		ignore(fchmod(out, sb->st_mode & 07777));
+		/* never the set-user-id and set-group-id bits: a copy made
+		 * by root of a program that has them is not a program that
+		 * runs as its owner (the kernel keeps them when root's
+		 * chown changes nothing, so they are cleared here) */
+		ignore(fchmod(out, sb->st_mode & 01777));
 		ignore(futimens(out, ts));
 		/* a big file is written out here, so a full card says so now;
 		 * a file that takes the place of another is too, whatever its
