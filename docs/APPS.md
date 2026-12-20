@@ -7,7 +7,7 @@ comes back to this tab. Nothing on the tab runs while another tab is up.
 
 The first entries are RetroArch and PCSX4All, which are already in the
 image. They start at their own menu instead of loading content, so the tab
-opens the emulator itself, not a game. Apps the user puts on the card sit
+opens the emulator itself, not a game. The File Manager is the third. Apps the user puts on the card sit
 alongside them (see "User apps" below).
 
 ## Entries
@@ -16,6 +16,7 @@ alongside them (see "User apps" below).
 |---|---|---|
 | RetroArch | `x7-launch --app retroarch` | RetroArch's RGUI menu, no core and no content |
 | PCSX4All | `x7-launch --app pcsx4all` | PCSX4All's main menu (Load game, Core/GPU/SPU settings, Credits, Quit) |
+| File Manager | `x7-launch --app files` | a two-pane file manager (below), drawn with libx7ui; never in child mode |
 
 Both calls wait for the AVP memory and write `/share/system/logs/last-game.log`
 (`/tmp/x7-system/...` without X7DATA) the same way a game does; the log's
@@ -111,6 +112,48 @@ on) or boots the PlayStation BIOS screen when HLE is off. From there FN
 still belongs to the frontend when `X7_EXTERNAL_MENU=1`, so "Exit App" in
 the FN menu is the way out. The hint should say "Quit", not "B back", on
 this screen.
+
+### File Manager
+
+`x7-launch --app files` execs `/usr/bin/x7-files` (`files.app`, `Order=30`).
+It is a program of our own (`x7files.c`, GPL-3.0-or-later; nothing of
+DinguxCommander's code), drawn entirely with libx7ui: it follows the theme,
+the accent and the language, and mirrors for right to left. It runs as root,
+so it sees the whole system, and it is guarded in three ways:
+
+- **Where it may go.** It starts at `/share` (X7DATA). Going anywhere that
+  *resolves* (realpath: `..` and links count) outside `/share` asks the
+  console's PIN, once per run, through `security.c` (the same PBKDF2 file,
+  the same cool-down after wrong tries). With no PIN set it never leaves
+  `/share`: "System files / Set a PIN in Settings to open X7 Game's own
+  files." A security file that cannot be read counts as a PIN that cannot be
+  verified: refused.
+- **No shell.** Every operation is a system call (`fileops.c`: fd-relative,
+  `O_NOFOLLOW`, device and inode checked again after each step). Never
+  `system()`, `popen()` or a command line, so a file name is only ever a
+  name. A link is copied or deleted as a link and never followed. A folder
+  cannot be copied into itself, a folder is never replaced by a file (or the
+  reverse), a half-written copy is removed after an error or a cancel.
+- **Never in child mode.** `x7-launch --app files` refuses it (exit 6, as
+  for the emulators), the Apps tab does not show it, and the program checks
+  once more itself (`sec_child_on()`).
+
+If `/share` is not mounted, or a PC has the card (`/run/x7-usb-transfer`),
+it says so; with a PIN it offers to start at `/`, without one it quits.
+
+Buttons: D-pad up/down move, left/right change the active panel, L1/R1 a
+page, **A** opens a folder (`..` goes up; on a file it asks View or
+Details), **B** goes up, **X** acts on the marked items (or the one
+highlighted): Copy, Move, Rename, Delete (asks, No focused) and Size;
+**Y** is the menu (Mark all, Mark none, New folder, Disk info, Quit),
+**SELECT** marks and moves down, **START** opens the highlighted folder in
+the other panel. There is no Execute. The copy shows progress, B cancels it,
+and a name that is there asks Overwrite / Skip / Cancel (also "Overwrite
+all" and "Skip all" for a batch; a folder is merged into).
+
+The program is also in the lists of what counts as a running game: `x7-launch`'s
+"one at a time" rule, S90x7games' power-off kill, and x7-hwmon's FN menu,
+overlay pill and sleep rule (the program name `x7-files`).
 
 ### User apps
 

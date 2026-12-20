@@ -187,6 +187,10 @@ ui pin-lockout "$wrong,$wrong,$wrong,$wrong,$wrong,U,A"
 finish pin-lockout
 expect "five wrong PINs: the cool-down is said" traced "msg System files | Try again in"
 expect "... and never unlocked" untraced "unlocked"
+ui pin-lockout-again 'U,A'
+finish pin-lockout-again
+expect "... and a new start still waits: the cool-down is in the file" \
+	traced "msg System files | Try again in"
 world; pin 1111
 ui pin-once 'U,A,A,A,A,A,ST,D,D,A,B,B,B'
 finish pin-once
