@@ -32,7 +32,38 @@
 
 #define SCALE_SYSFS \
 	"/sys/bus/platform/devices/1883a000.framebuffer/scale"
+#define WC_SYSFS \
+	"/sys/module/hc16xx_gma_fb/parameters/mmap_wc"
+#define RUN_CONF	"/run/x7game.conf"
 #define CONSOLE_BPP	32		/* the depth the screen console boots in */
+
+void fb_wc_restore(void)
+{
+	char path[600], line[256];
+	int fd, on = -1;
+	FILE *f;
+
+	path_of(path, sizeof(path), RUN_CONF);
+	f = fopen(path, "re");
+	if (!f)
+		return;
+	while (fgets(line, sizeof(line), f)) {
+		line[strcspn(line, "\r\n")] = 0;
+		if (!strncmp(line, "fb_writecombine=", 16))
+			on = !strcmp(line + 16, "1");
+	}
+	fclose(f);
+	if (on < 0)
+		return;
+	path_of(path, sizeof(path), WC_SYSFS);
+	fd = open(path, O_WRONLY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	if (write(fd, on ? "1" : "0", 1) < 0) {
+		/* nothing to do: an older kernel has no switch */
+	}
+	close(fd);
+}
 
 /*
  * One 640-pixel row into the screen with plain 32-bit stores, 8 at a time.
