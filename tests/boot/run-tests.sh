@@ -1866,11 +1866,15 @@ EOF
 	rm -f "$T/fs"
 	# a controller that will not take the drive: X7DATA mounted again
 	: > "$MS"
+	: > "$T/kmsg"
 	xfer start
 	rc=$?
 	check "XFER-10 the drive refused: exit 5, X7DATA mounted again, the serial gadget back" \
 		eval '[ "$rc" = 5 ] && grep -qx "$T/share" "$T/mounted" && [ -e "$G/configs/c.1/acm.usb0" ] &&
 		grep -qx ci_hdrc.0 "$G/UDC" && [ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-usb-storage" ]'
+	check "XFER-10 a failed start is logged as such, not as the PC giving the drive back" \
+		eval 'grep -q "USB drive could not start" "$T/kmsg" &&
+		! grep -q "USB drive back from the PC" "$T/kmsg"'
 	rm -f "$MS"
 	# a stop cut short (the frontend died between): still ours to finish
 	touch "$T/run/x7-usb-transfer"
@@ -2025,7 +2029,44 @@ EOF
 	usbnet_run net-sync
 	check "XFER-17 net-sync dropping the network function holds too, before the serial gadget is back" \
 		eval 'grep -qx "sleep 1.5 UDC=\[\]" "$EV" && [ ! -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
-	rm -f "$T/stub/sleep"
+
+	# A TERM at power-off (or a timeout kill) during the hold: the trap
+	# must put the serial shell back instead of leaving the UDC unbound
+	# until a reboot. Stub sleep to block inside the hold, then signal it.
+	cat > "$T/stub/sleep" <<EOF
+#!/bin/sh
+echo "sleep \$1 UDC=[\$(cat "$T/cfg/usb_gadget/x7game2/UDC" 2>/dev/null)]" >> "$T/events"
+echo ready > "$T/sleep.ready"
+while test ! -e "$T/sleep.release"; do
+	"$T/real/sleep" 0.05
+done
+EOF
+	chmod +x "$T/stub/sleep"
+	rm -f "$T/sleep.ready" "$T/sleep.release"
+	: > "$EV"
+	( exec env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-gadget" \
+		storage-on "$T/dev/mmcblk0p4" > "$T/gadget.out" 2>&1 ) &
+	local victim=$!
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+		test -e "$T/sleep.ready" && break
+		sleep 0.1
+	done
+	check "XFER-18 a start is stopped in the unplug hold" \
+		eval '[ -e "$T/sleep.ready" ] && grep -qx "sleep 1.5 UDC=\[\]" "$EV"'
+	kill -TERM "$victim"
+	# free the stub before waiting: a trapped shell runs its trap only
+	# once the child it waits for has gone
+	: > "$T/sleep.release"
+	wait "$victim" 2>/dev/null
+	check "XFER-18 TERM in the hold: the serial gadget is back and plugged in" \
+		eval 'grep -qx ci_hdrc.0 "$G/UDC" && [ -e "$G/configs/c.1/acm.usb0" ] &&
+		[ ! -e "$G/configs/c.1/mass_storage.usb0" ]'
+	check "XFER-18 ...and the lock folder is gone" \
+		eval '[ ! -e "$T/run/x7-usb-net.lock" ]'
+	usbnet_run storage-state
+	check "XFER-18 ...the transfer is still ejected, so stop can mount X7DATA back" \
+		grep -qx ejected "$T/gadget.out"
+	rm -f "$T/stub/sleep" "$T/sleep.ready" "$T/sleep.release"
 	echo on > "$T/devopts.value"
 }
 

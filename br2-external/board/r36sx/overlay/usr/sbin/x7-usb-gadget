@@ -408,6 +408,7 @@ storage_on() {
 		fi
 	fi
 	klog "USB drive refused: the serial gadget again" 4
+	STORAGE_START_FAIL=1
 	storage_off
 	return 1
 }
@@ -416,6 +417,14 @@ storage_on() {
 # the switch wants); 1 = the drive could not be taken back from the PC
 # (its partition must not be mounted then).
 storage_off() {
+	# A failed start arrives here too: it never gave the PC a drive, so
+	# say that rather than thanking the PC for giving one back.
+	if test "$STORAGE_START_FAIL" = 1; then
+		msg="USB drive could not start"
+		STORAGE_START_FAIL=
+	else
+		msg="USB drive back from the PC"
+	fi
 	unplug
 	drop_storage
 	if test -n "$(storage_file)" || test -d "$MS"; then
@@ -429,7 +438,7 @@ storage_off() {
 		if add_net "$want" && bind; then
 			net_address
 			echo "$want" > "$STATE"
-			klog "USB drive back from the PC; network function $want on usb0"
+			klog "$msg; network function $want on usb0"
 			diag_state "serial and network"
 			return 0
 		fi
@@ -441,16 +450,34 @@ storage_off() {
 		echo none > "$STATE"
 	fi
 	bind
-	klog "USB drive back from the PC: the serial gadget again"
+	klog "$msg: the serial gadget again"
 	diag_state "serial gadget"
 	return 0
+}
+
+# A signal during a function change (the unplug hold) left the gadget
+# unbound. Give the PC the plain serial shell back: a gadget that never
+# comes back means no COM port until a reboot. A gadget still bound is left
+# alone - the PC may have the drive there (S20x7usb's stop at power-off),
+# and taking that away is storage-off's job, not a signal handler's.
+# Nothing here waits: power-off must not be held up by the 1.5 s hold.
+# STORAGE stays, so "ejected" still sends the frontend to finish the
+# transfer and mount X7DATA back.
+restore_serial() {
+	bound && return 0
+	# Unbound: the PC cannot have the drive, so any mass storage left is
+	# half-built and safe to drop (no partition is the PC's any more).
+	drop_storage
+	drop_net
+	serial_descriptor
+	bind
 }
 
 case "$1" in
 storage-on|storage-off)
 	test -d "$G" || exit 1
 	take_lock || { klog "$1: another sync is stuck, giving up" 4; exit 1; }
-	trap 'rm -rf "$LOCKD"; exit 1' INT TERM HUP
+	trap 'restore_serial; rm -rf "$LOCKD"; exit 1' INT TERM HUP
 	if test "$1" = storage-on; then
 		storage_on "$2"
 	else
@@ -470,7 +497,7 @@ esac
 if test "$1" = net-sync; then
 	test -d "$G" || exit 1
 	take_lock || { klog "net-sync: another one is stuck, giving up" 4; exit 1; }
-	trap 'rm -rf "$LOCKD"; exit 1' INT TERM HUP
+	trap 'restore_serial; rm -rf "$LOCKD"; exit 1' INT TERM HUP
 	net_sync
 	trap - INT TERM HUP
 	rm -rf "$LOCKD"
