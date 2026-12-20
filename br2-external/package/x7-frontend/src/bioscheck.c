@@ -712,8 +712,9 @@ int bios_system_status(const struct bios *b, int s)
 /* Missing optional BIOS files a working system can do without. Only the
  * roles shown as Optional on the detail page count (optional and
  * option-only); required and X7-provided rows never do. Region files are
- * left to bios_system_uncovered()'s "Not covered:" note, and a missing
- * "one of" alternative does not count when another file covers the group. */
+ * left to bios_system_uncovered()'s "Not covered:" note. A "one of" group
+ * is one file the user can add, under several names: count an unsatisfied
+ * group once, at its first optional row, and each ungrouped row on its own. */
 int bios_system_optional_missing(const struct bios *b, int s)
 {
 	const struct bios_system *y;
@@ -735,6 +736,19 @@ int bios_system_optional_missing(const struct bios *b, int s)
 		if (bios_group_is_region(f->group, NULL, 0))
 			continue;
 		if (f->group[0]) {
+			/* an earlier missing optional row of the group already
+			 * counted it; one good row satisfies the whole group */
+			for (j = y->first; j < i; j++) {
+				const struct bios_file *g = &b->files[j];
+
+				if (g->state == BIOS_MISSING &&
+				    (g->roletype == BIOS_ROLE_OPTIONAL ||
+				     g->roletype == BIOS_ROLE_OPTION_ONLY) &&
+				    !strcmp(g->group, f->group))
+					break;
+			}
+			if (j < i)
+				continue;
 			for (j = y->first; j < end; j++) {
 				const struct bios_file *g = &b->files[j];
 

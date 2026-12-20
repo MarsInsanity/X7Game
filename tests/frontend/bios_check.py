@@ -28,7 +28,7 @@ light = lines('bios_light')
 dark = lines('bios_dark')
 
 ck('the test data was parsed',
-   any('bios data systems=8 files=14' in l for l in light))
+   any('bios data systems=9 files=16' in l for l in light))
 
 order = {}
 status_rows = []
@@ -38,12 +38,13 @@ for l in light:
         order[int(m.group(1))] = (m.group(2), int(m.group(3)))
         status_rows.append((int(m.group(1)), m.group(2), int(m.group(3))))
 ck('the checklist has one row per system',
-   sorted(order) == [0, 1, 2, 3, 4, 5, 6, 7], repr(order))
+   sorted(order) == [0, 1, 2, 3, 4, 5, 6, 7, 8], repr(order))
 names = [order[i][0] for i in sorted(order)]
 ck('systems with games come first, then data order',
    names == ['Test System One', 'Test System Two', 'Test System Three',
              'Test System Four', 'Test System Five', 'Test System Six',
-             'Test System Seven', 'Test System Eight'], repr(names))
+             'Test System Seven', 'Test System Eight', 'Test System Nine'],
+   repr(names))
 ck('a system with a good one-of file and a wrong one is all good',
    order[0][1] == 1, repr(order.get(0)))
 ck('a missing required file is reported', order[1][1] == 2,
@@ -51,8 +52,8 @@ ck('a missing required file is reported', order[1][1] == 2,
 ck('an optional file with no checksum is found, not checked',
    order[2][1] == 1, repr(order.get(2)))
 ck('optional files missing do not break the summary',
-   all(order[i][1] == 1 for i in (3, 4, 5, 6, 7)),
-   repr([order.get(i) for i in (3, 4, 5, 6, 7)]))
+   all(order[i][1] == 1 for i in (3, 4, 5, 6, 7, 8)),
+   repr([order.get(i) for i in (3, 4, 5, 6, 7, 8)]))
 
 # The row's sub-text is the summary the user reads. The two headless loops
 # print every row's status then every row's sub, so zip the last build's.
@@ -82,6 +83,9 @@ ck('uncovered regions are a note, not an optional BIOS count',
    repr(subs_by_name))
 ck('a provided row is never counted as missing',
    subs_by_name.get('Test System Eight') == 'All good', repr(subs_by_name))
+ck('an unsatisfied optional group counts once, not once per name',
+   subs_by_name.get('Test System Nine') == 'Okay • 1 optional BIOS missing',
+   repr(subs_by_name))
 
 detail = {}
 for l in light:

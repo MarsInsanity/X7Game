@@ -151,8 +151,9 @@ unsigned bios_take_dirty(struct bios *b);
 int bios_system_status(const struct bios *b, int s);
 /* missing optional BIOS files a working system can do without: only the
  * roles shown as Optional on the detail page (optional and option-only),
- * never a required or provided row, a "one of" alternative covered by
- * another file, or a region file (those are in bios_system_uncovered) */
+ * never a required or provided row, a satisfied "one of" group or a region
+ * file (those are in bios_system_uncovered). An unsatisfied group counts
+ * once however many names it has; ungrouped rows count one each. */
 int bios_system_optional_missing(const struct bios *b, int s);
 int bios_has_games(const struct bios *b, int s);
 int bios_system_uncovered(const struct bios *b, int s, char *dst, size_t n);

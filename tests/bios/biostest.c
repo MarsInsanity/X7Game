@@ -111,6 +111,11 @@ static void data_file(void)
 	      "900150983cd24fb0d6963f7d28e17f72\tABC digest\ttest\t-\n", f);
 	fputs("al\tAlias System\tbios/coleco.rom\trequired\talias-os7\t"
 	      "900150983cd24fb0d6963f7d28e17f72\tABC digest\ttest\t-\n", f);
+	/* two names of one optional "one of" group: one file to add */
+	fputs("pair\tPair System\tbios/w1.bin\toptional\tpair\t-\t"
+	      "no checksum\ttest\t-\n", f);
+	fputs("pair\tPair System\tbios/w2.bin\toptional\tpair\t-\t"
+	      "no checksum\ttest\t-\n", f);
 	fclose(f);
 	snprintf(cmd, sizeof(cmd), "truncate -s 20M %s/share/bios/huge.bin",
 		 root);
@@ -195,7 +200,7 @@ int main(int argc, char **argv)
 		snprintf(path, sizeof(path), "%s/data.tsv", root);
 		CK(bios_load(&b, path) == 0);
 	}
-	CK(b.nsys == 4 && b.nfiles == 12 && b.ndumps == 11);
+	CK(b.nsys == 5 && b.nfiles == 14 && b.ndumps == 11);
 	CK(bios_system_detail(&b, "ts") == 0);
 	CK(!strcmp(bios_system_name(&b, 0), "Test System"));
 	CK(b.files[6].roletype == BIOS_ROLE_OPTION_ONLY);
@@ -217,6 +222,8 @@ int main(int argc, char **argv)
 	CK(b.files[7].state == BIOS_OK);
 	CK(b.files[8].state == BIOS_MISSING);
 	CK(b.files[10].state == BIOS_OK);
+	/* two names of an unsatisfied optional group count once */
+	CK(bios_system_optional_missing(&b, 4) == 1);
 	/* a stand-alone required file that is missing says so */
 	CK(bios_system_status(&b, 0) == BIOS_SUM_MISSING);
 	/* neither it nor a missing "one of" alternative is optional */
