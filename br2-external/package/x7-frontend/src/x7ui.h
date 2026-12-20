@@ -260,7 +260,8 @@ int x7ui_text_view(const char *title, const char *text);
  * file cannot be read or is neither. There is no PNG or JPEG decoder. */
 int x7ui_image(const char *title, const char *path);
 /* text until key is pressed (-1: any button), at most ms (0: no limit):
- * X7UI_OK with *got the button, X7UI_CANCEL after ms */
+ * X7UI_OK with *got the button, X7UI_CANCEL after ms. X7UI_ERROR for L2 and
+ * R2: they never reach an app. */
 int x7ui_wait(const char *text, int key, int ms, int *got);
 
 #endif

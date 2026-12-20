@@ -591,7 +591,8 @@ static int run_cmd(const char *cmd, char *out, size_t outn, char **outv)
 		int ms = num("ms", 0, &bad);
 
 		k = strcmp(key, "any") ? x7ui_key_of(key) : -1;
-		if (bad || ms < 0 || (strcmp(key, "any") && k < 0)) {
+		if (bad || ms < 0 || (strcmp(key, "any") && k < 0) ||
+		    k == X7UI_L2 || k == X7UI_R2) {
 			fprintf(stderr, "x7ui: --key is a button name (A, B, "
 				"START ...) or any\n");
 			return X7UI_ERROR;
