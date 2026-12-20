@@ -368,6 +368,18 @@ ui mkdir-cancel 'Y,D,D,A,SE'
 finish mkdir-cancel
 expect "SELECT cancels the name: no folder" gone "$S/1"
 
+echo "== a card taken out in the middle of an operation =="
+# the copy ends, /share is gone (the test moves it away just before the
+# panels are read again): the panels do not climb out of /share to "/"
+# without the PIN
+world
+ui vanish 'ST,D,D,X,A,w2500' X7FILES_VANISH="$S"
+finish vanish
+expect "the card vanished: the panels stay on /share's side (no listing of the folder above)" \
+	puntraced "panel 0 $W"
+expect "... nor the other panel" puntraced "panel 1 $W"
+expect "... the copy had been made" body "$W/share.gone/Dir1/b.txt" bee
+
 echo "== the running system and the boot partition =="
 # mi <mount point> <type>: a mount table in which the world's device is
 # that mount (the real table says the world is stored files)
