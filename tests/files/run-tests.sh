@@ -26,7 +26,8 @@ if ! gcc -std=gnu11 $STRICT -Wno-unused-parameter -O1 $SAN -I"$SRC" \
 	-Wl,--wrap=fsync "$HERE/statwrap.c" \
 	-Wl,--wrap=statfs,--wrap=statfs64,--wrap=fstatfs,--wrap=fstatfs64 \
 	-Wl,--wrap=statvfs,--wrap=statvfs64,--wrap=fstatvfs,--wrap=fstatvfs64 \
-	-o "$WORK/test" "$HERE/test_fileops.c" "$SRC/fileops.c"; then
+	-o "$WORK/test" "$HERE/test_fileops.c" "$SRC/fileops.c" \
+	"$SRC/sysinfo.c"; then
 	echo "host build FAILED"
 	exit 1
 fi

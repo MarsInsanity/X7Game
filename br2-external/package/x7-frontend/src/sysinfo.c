@@ -213,21 +213,22 @@ static void mi_unescape(char *s)
 
 int sysinfo_mount_ro(const char *path)
 {
-	char real[PATH_MAX], *line = NULL;
+	char real[PATH_MAX], mi[600], *line = NULL;
 	size_t cap = 0, ml;
 	FILE *f;
 	int best = -1, best_ro = 0;
 
 	if (!path || !realpath(path, real))
 		return 0;
-	f = fopen("/proc/self/mountinfo", "re");
+	path_of(mi, sizeof(mi), "/proc/self/mountinfo");
+	f = fopen(mi, "re");
 	if (!f)
 		return 0;
 	while (getline(&line, &cap, f) > 0) {
-		char *tok[6], *t, *sp = NULL, *mp;
-		int n = 0;
+		char *tok[64], *t, *sp = NULL, *mp, *sopt = "";
+		int n = 0, i;
 
-		for (t = strtok_r(line, " \n", &sp); t && n < 6;
+		for (t = strtok_r(line, " \n", &sp); t && n < 64;
 		     t = strtok_r(NULL, " \n", &sp))
 			tok[n++] = t;
 		if (n < 6)
@@ -239,10 +240,17 @@ int sysinfo_mount_ro(const char *path)
 		      (!strncmp(real, mp, ml) &&
 		       (real[ml] == 0 || real[ml] == '/'))))
 			continue;
-		if ((int)ml <= best)
+		/* of stacked mounts at one point the last one is on top */
+		if ((int)ml < best)
 			continue;
+		for (i = 6; i + 1 < n; i++)
+			if (!strcmp(tok[i], "-")) {
+				if (i + 3 < n)
+					sopt = tok[i + 3];
+				break;
+			}
 		best = (int)ml;
-		best_ro = mi_opt(tok[5], "ro");
+		best_ro = mi_opt(tok[5], "ro") || mi_opt(sopt, "ro");
 	}
 	free(line);
 	fclose(f);

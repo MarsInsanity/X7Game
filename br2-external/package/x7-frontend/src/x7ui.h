@@ -50,7 +50,7 @@
 #include <stdint.h>
 
 /* this header's API: raised when a function is added or one changes */
-#define X7UI_API_VERSION	2	/* 2: x7ui_rtl() */
+#define X7UI_API_VERSION	3	/* 3: x7ui_dialog_drawn() */
 
 /* results (also the x7ui program's exit codes) */
 enum {
@@ -180,6 +180,10 @@ int x7ui_msgbox(const char *title, const char *text, const char *ok);
  * focus first */
 int x7ui_yesno(const char *title, const char *text, const char *yes,
 	       const char *no, int def_no);
+/* A function called once after a dialog's first frame has been drawn and
+ * put on the screen (NULL: none). The File Manager logs when its delete
+ * question is drawn with it. */
+void x7ui_dialog_drawn(void (*fn)(void));
 /* one of n items: *chosen is its index */
 int x7ui_menu(const char *title, const char *const *items, int n,
 	      int *chosen);

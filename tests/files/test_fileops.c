@@ -26,11 +26,62 @@
 #include <unistd.h>
 
 #include "fileops.h"
+#include "sysinfo.h"
+
+/* the parts of the frontend's sysinfo.c this test links but does not use
+ * (only sysinfo_mount_ro() is tested; its mount table path is the file in
+ * X7_TEST_MOUNTINFO) */
+void path_of(char *dst, size_t n, const char *path);
+const char *i18n_tr(const char *key);
+const char *i18n_ntr(const char *key, long n);
+int i18n_current(void);
+const char *i18n_id(int i);
+int battery_from_state(int *pct, int *charging, int *charger);
 
 static int fails, checks, skips;
 static char T[PATH_MAX];	/* the work folder */
 static char OTHER[PATH_MAX];	/* a folder on another file system, or "" */
 extern unsigned long x7_test_statfs_calls;	/* statwrap.c: the count */
+
+void path_of(char *dst, size_t n, const char *path)
+{
+	const char *mi = getenv("X7_TEST_MOUNTINFO");
+
+	if (mi && !strcmp(path, "/proc/self/mountinfo"))
+		snprintf(dst, n, "%s", mi);
+	else
+		snprintf(dst, n, "%s", path);
+}
+
+const char *i18n_tr(const char *key)
+{
+	return key;
+}
+
+const char *i18n_ntr(const char *key, long n)
+{
+	(void)n;
+	return key;
+}
+
+int i18n_current(void)
+{
+	return 0;
+}
+
+const char *i18n_id(int i)
+{
+	(void)i;
+	return "en";
+}
+
+int battery_from_state(int *pct, int *charging, int *charger)
+{
+	(void)pct;
+	(void)charging;
+	(void)charger;
+	return 0;
+}
 
 #define CHECK(cond) do { \
 	checks++; \
@@ -2133,10 +2184,30 @@ static void test_fs_kind(void)
 	wipe(b);
 }
 
+/* the same with the mount's own options field and the superblock options
+ * (after " - ") */
+static void mi_super(const char *mp, const char *fst, const char *mopts,
+		     const char *sopts)
+{
+	struct stat sb;
+	char path[PATH_MAX], text[1024];
+
+	if (stat(T, &sb)) {
+		perror(T);
+		exit(2);
+	}
+	snprintf(text, sizeof(text),
+		 "20 1 0:%u / /decoy rw - ext4 /dev/x rw\n"
+		 "36 1 %u:%u / %s %s shared:1 - %s src %s\n",
+		 minor(sb.st_dev) + 1000, major(sb.st_dev), minor(sb.st_dev),
+		 mp, mopts, fst, sopts);
+	p(path, T, "mountinfo");
+	put(path, text);
+	fo_fs_mountinfo(path);
+}
+
 /* the names of one folder: the folder and the mount table are looked at
- * once, not once per name, and the worst kind of all of them is told;
- * nothing on these paths calls statfs/statvfs (on exFAT that counts the
- * free clusters by reading the whole allocation bitmap) */
+ * once, not once per name, and the worst kind of all of them is told */
 static void test_fs_kind_names(void)
 {
 	char s[PATH_MAX], a[PATH_MAX];
@@ -2209,8 +2280,123 @@ static void test_fs_kind_names(void)
 	CHECK_INT(fo_fs_kind_names(s, list, 0), FO_FS_NORMAL);
 	CHECK_INT(fo_fs_kind_names("/no/such/folder", list, 64),
 		  FO_FS_SYSTEM);
+	/* the superblock's read-only option counts too (errors=remount-ro
+	 * sets ro there while the mount's own field stays rw) */
+	mi_super("/", "exfat", "rw,noatime", "ro,errors=remount-ro");
+	CHECK_INT(fo_fs_kind_ro(s, &ro), FO_FS_NORMAL);
+	CHECK_INT(ro, 1);
+	CHECK_INT(fo_fs_readonly(s), 1);
+	mi_super("/", "exfat", "rw,noatime", "rw,relatime");
+	CHECK_INT(fo_fs_kind_ro(s, &ro), FO_FS_NORMAL);
+	CHECK_INT(ro, 0);
+	CHECK_INT(fo_fs_readonly(s), 0);
+	mi_super("/", "exfat", "ro,noatime", "rw,relatime");
+	CHECK_INT(fo_fs_readonly(s), 1);
+	/* a mount-point child inside the folder: its own file system is
+	 * looked at, not just the folder's */
+	{
+		const char *kid[1];
+		struct stat rs, ds;
+
+		kid[0] = "proc";
+		CHECK_INT(fo_fs_kind_names("/", kid, 1), FO_FS_SYSTEM);
+		if (is_dir("/dev") && !stat("/", &rs) &&
+		    !stat("/dev", &ds) && rs.st_dev != ds.st_dev) {
+			char text[1024];
+
+			snprintf(text, sizeof(text),
+				 "20 1 0:%u / /decoy rw - ext4 /dev/x rw\n"
+				 "36 1 %u:%u / / rw,relatime shared:1 - ext4 src rw\n"
+				 "37 1 %u:%u / /boot rw,relatime shared:2 - vfat src rw\n",
+				 minor(rs.st_dev) + 1000, major(rs.st_dev),
+				 minor(rs.st_dev), major(ds.st_dev),
+				 minor(ds.st_dev));
+			p(a, T, "mountinfo");
+			put(a, text);
+			fo_fs_mountinfo(a);
+			kid[0] = "dev";
+			CHECK_INT(fo_fs_kind_names("/", kid, 1), FO_FS_BOOT);
+		}
+	}
 	wipe(s);
 	mi_base();
+}
+
+/* one look at the mount table per folder for the operations, not two:
+ * mkdir, rename, delete one; move and copy source and destination (2) */
+static void test_mount_reads_once(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	int before;
+
+	fresh(s, "mr-src");
+	fresh(d, "mr-dst");
+	mi_set("/share", "ext4");
+	memset(&k, 0, sizeof(k));
+	k.error_answer = FO_SKIP;
+	k.exists_answer = FO_REPLACE;
+	h = hooks_of(&k);
+	p(a, s, "f");
+	put(a, "x");
+	before = fo_mount_scans();
+	CHECK_INT(fo_mkdir(s, "sub"), 0);
+	CHECK_INT(fo_mount_scans() - before, 1);
+	before = fo_mount_scans();
+	CHECK_INT(fo_rename(s, "sub", "sub2"), 0);
+	CHECK_INT(fo_mount_scans() - before, 1);
+	before = fo_mount_scans();
+	CHECK_INT(fo_delete(s, "sub2", &h, &st), FO_DONE);
+	CHECK_INT(fo_mount_scans() - before, 1);
+	before = fo_mount_scans();
+	CHECK_INT(fo_delete(s, "f", &h, &st), FO_DONE);
+	CHECK_INT(fo_mount_scans() - before, 1);
+	p(a, s, "g");
+	put(a, "y");
+	before = fo_mount_scans();
+	CHECK_INT(fo_move(s, "g", d, &h, &st), FO_DONE);
+	CHECK_INT(fo_mount_scans() - before, 2);
+	p(a, s, "h");
+	put(a, "z");
+	before = fo_mount_scans();
+	CHECK_INT(fo_copy(s, "h", d, &h, &st), FO_DONE);
+	CHECK_INT(fo_mount_scans() - before, 2);
+	wipe(s);
+	wipe(d);
+	mi_base();
+}
+
+/* sysinfo_mount_ro(): read-only from the mount table, the mount's own ro
+ * option or the superblock's, last of stacked mounts */
+static void test_sysinfo_mount_ro(void)
+{
+	char path[PATH_MAX];
+
+	p(path, T, "sys-mountinfo");
+	setenv("X7_TEST_MOUNTINFO", path, 1);
+	put(path, "36 1 0:40 / / rw,noatime - exfat src "
+		  "ro,errors=remount-ro\n");
+	CHECK_INT(sysinfo_mount_ro("/"), 1);
+	put(path, "36 1 0:40 / / rw,noatime - exfat src rw,relatime\n");
+	CHECK_INT(sysinfo_mount_ro("/"), 0);
+	put(path, "36 1 0:40 / / ro,noatime - exfat src rw,relatime\n");
+	CHECK_INT(sysinfo_mount_ro("/"), 1);
+	/* stacked mounts at one point: the last is the one on top */
+	put(path, "36 1 0:40 / / rw,noatime - exfat src rw\n"
+		  "37 1 0:41 / / ro,noatime - ext4 src rw\n");
+	CHECK_INT(sysinfo_mount_ro("/"), 1);
+	put(path, "36 1 0:40 / / ro,noatime - exfat src rw\n"
+		  "37 1 0:41 / / rw,noatime - ext4 src rw\n");
+	CHECK_INT(sysinfo_mount_ro("/"), 0);
+	/* the longest mount point above the path is the one that counts */
+	put(path, "36 1 0:40 / / ro,noatime - exfat src rw\n"
+		  "37 1 0:41 / /tmp rw,noatime - tmpfs src rw\n");
+	CHECK_INT(sysinfo_mount_ro("/tmp"), 0);
+	CHECK_INT(sysinfo_mount_ro("/"), 1);
+	unsetenv("X7_TEST_MOUNTINFO");
+	unlink(path);
 }
 
 int main(int argc, char **argv)
@@ -2250,6 +2436,8 @@ int main(int argc, char **argv)
 	test_fs_kind();
 	mi_base();
 	test_fs_kind_names();
+	test_mount_reads_once();
+	test_sysinfo_mount_ro();
 	test_stale_temp();
 	test_replace_fsync();
 	test_setid_bits();

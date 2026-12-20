@@ -308,9 +308,7 @@ static int opt_has(const char *opts, const char *opt)
 
 /* the file system of the open descriptor by its magic number, told only
  * when the mount table cannot say (unreadable, or the device is not in
- * it). This calls fstatfs - on exFAT that counts the free clusters by
- * reading the whole allocation bitmap the first time after mount - so it
- * is the fallback, never the first answer. */
+ * it). The fallback, never the first answer. */
 static int magic_kind_fd(int fd)
 {
 	struct statfs sf;
@@ -337,12 +335,12 @@ int fo_mount_scans(void)
 /* The file system of the open descriptor (a folder, or O_PATH of one) and,
  * when ro is not NULL, whether it is mounted read-only. Both come from the
  * kernel's mount table: the device the kernel says it is, its file system
- * type and the mount's ro flag - never from the name the caller used for
- * it, and never from statfs, which on exFAT counts the free clusters (the
- * whole allocation bitmap) on its first call after mount. The magic
- * number is asked only when the table is unreadable or does not know the
- * device. Fails closed on the kind; read-only that cannot be told counts
- * as writable (the write then says what is wrong). */
+ * type and the read-only flags - the mount's own ro option and the
+ * superblock's (the options after " - ": errors=remount-ro puts ro there
+ * while the mount's field stays rw). Never from the name the caller used
+ * for it. The magic number is asked only when the table is unreadable or
+ * does not know the device. Fails closed on the kind; read-only that
+ * cannot be told counts as writable (the write then says what is wrong). */
 static int kind_ro_fd(int fd, int *ro)
 {
 	struct stat sb;
@@ -374,7 +372,7 @@ static int kind_ro_fd(int fd, int *ro)
 		return magic_kind_fd(fd);
 	mount_scans++;
 	while (getline(&line, &cap, fp) > 0) {
-		char *tok[48], *sp = NULL, *t, *mp, *fst = NULL;
+		char *tok[48], *sp = NULL, *t, *mp, *fst = NULL, *sopt = "";
 		int n = 0, i, k, line_ro;
 
 		for (t = strtok_r(line, " \n", &sp); t && n < 48;
@@ -386,6 +384,8 @@ static int kind_ro_fd(int fd, int *ro)
 		for (i = 6; i + 1 < n; i++)
 			if (!strcmp(tok[i], "-")) {
 				fst = tok[i + 1];
+				if (i + 3 < n)
+					sopt = tok[i + 3];
 				break;
 			}
 		if (!fst)
@@ -396,18 +396,19 @@ static int kind_ro_fd(int fd, int *ro)
 		k = mount_kind(mp, fst);
 		if (k > kind)
 			kind = k;
-		line_ro = opt_has(tok[5], "ro");
+		line_ro = opt_has(tok[5], "ro") || opt_has(sopt, "ro");
 		if (line_ro)
 			any_ro = 1;
 		/* the mount the folder is in: the longest mount point that
-		 * is a folder-wise prefix of where it is */
+		 * is a folder-wise prefix of where it is; of stacked mounts
+		 * at one point the last in the table is the one on top */
 		if (here[0]) {
 			size_t ml = strlen(mp);
 
 			if ((ml == 1 && mp[0] == '/') ||
 			    (!strncmp(here, mp, ml) &&
 			     (here[ml] == 0 || here[ml] == '/'))) {
-				if ((int)ml > best_len) {
+				if ((int)ml >= best_len) {
 					best_len = (int)ml;
 					best = k;
 					best_ro = line_ro;
@@ -442,9 +443,10 @@ int fo_fs_kind(const char *dir)
 	return k;
 }
 
-/* a folder on a file system mounted read-only: the mount's ro flag in the
- * mount table (the same look kind_ro_fd makes; no statvfs). What cannot be
- * told counts as writable: the write then says what is wrong. */
+/* a folder on a file system mounted read-only: the ro flag in the mount
+ * table, the mount's own option or the superblock's (the same look
+ * kind_ro_fd makes; no statvfs). What cannot be told counts as writable:
+ * the write then says what is wrong. */
 static int (*ro_hook)(int fd);
 
 void fo_fs_readonly_hook(int (*fn)(int fd))
@@ -452,13 +454,25 @@ void fo_fs_readonly_hook(int (*fn)(int fd))
 	ro_hook = fn;
 }
 
+/* the kind and the read-only flag of the open folder: one look at the
+ * mount table (the tests' hook, when set, says read-only) */
+static int fd_kind_ro(int fd, int *ro)
+{
+	int r = 0, k = kind_ro_fd(fd, &r);
+
+	if (ro) {
+		if (ro_hook)
+			r = ro_hook(fd);
+		*ro = r ? 1 : 0;
+	}
+	return k;
+}
+
 static int ro_fd(int fd)
 {
 	int ro = 0;
 
-	if (ro_hook)
-		return ro_hook(fd);
-	kind_ro_fd(fd, &ro);
+	fd_kind_ro(fd, &ro);
 	return ro;
 }
 
@@ -475,24 +489,21 @@ int fo_fs_readonly(const char *dir)
 
 int fo_fs_kind_ro(const char *dir, int *ro)
 {
-	int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC), k, r = 0;
+	int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC), k;
 
 	if (ro)
 		*ro = 0;
 	if (fd < 0)
 		return FO_FS_SYSTEM;
-	k = kind_ro_fd(fd, ro ? &r : NULL);
-	if (ro && ro_hook)
-		r = ro_hook(fd);
-	if (ro)
-		*ro = r ? 1 : 0;
+	k = fd_kind_ro(fd, ro);
 	close(fd);
 	return k;
 }
 
 /* the item itself: a folder that is a mount point is its own file
- * system; anything else is on the folder's */
-static int kind_at(int dfd, const char *name)
+ * system; anything else is on the folder's (whose kind, when known, is
+ * passed in so the mount table is not read again) */
+static int kind_at_parent(int dfd, const char *name, int pkind)
 {
 	struct stat sb, ds;
 	int fd, k;
@@ -500,17 +511,22 @@ static int kind_at(int dfd, const char *name)
 	if (fstat(dfd, &ds))
 		return FO_FS_SYSTEM;
 	if (fstatat(dfd, name, &sb, AT_SYMLINK_NOFOLLOW))
-		return errno == ENOENT ? kind_fd(dfd) : FO_FS_SYSTEM;
+		return errno == ENOENT ? pkind : FO_FS_SYSTEM;
 	if (!S_ISDIR(sb.st_mode) || sb.st_dev == ds.st_dev)
-		return kind_fd(dfd);
+		return pkind;
 	fd = openat(dfd, name, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (fd < 0)
 		return FO_FS_SYSTEM;
 	k = kind_fd(fd);
 	close(fd);
-	if (kind_fd(dfd) > k)
-		k = kind_fd(dfd);
+	if (pkind > k)
+		k = pkind;
 	return k;
+}
+
+static int kind_at(int dfd, const char *name)
+{
+	return kind_at_parent(dfd, name, kind_fd(dfd));
 }
 
 int fo_fs_kind_at(const char *dir, const char *name)
@@ -1144,6 +1160,7 @@ static int copy_begin(struct fo *f, const char *dir, const char *name,
 	struct fo_stats scratch;
 	struct fo c;
 	struct stat sb, ds;
+	int dro = 0, dk;
 
 	*sfd = *dfd = -1;
 	if (!item_ok(name)) {
@@ -1171,14 +1188,14 @@ static int copy_begin(struct fo *f, const char *dir, const char *name,
 	}
 	/* never from the running system (a copy of /proc is the kernel's
 	 * memory on the card), never into it */
-	if (kind_at(*sfd, name) == FO_FS_SYSTEM ||
-	    kind_fd(*dfd) == FO_FS_SYSTEM) {
+	dk = fd_kind_ro(*dfd, &dro);
+	if (kind_at(*sfd, name) == FO_FS_SYSTEM || dk == FO_FS_SYSTEM) {
 		fail(f, FO_E_SYSFS);
 		return f->stop ? FO_CANCELLED : FO_PARTLY;
 	}
 	/* nothing is written to a read-only file system: said here, once,
 	 * not once per file */
-	if (ro_fd(*dfd)) {
+	if (dro) {
 		fail(f, FO_E_RDONLY);
 		return f->stop ? FO_CANCELLED : FO_PARTLY;
 	}
@@ -1321,7 +1338,7 @@ int fo_delete(const char *dir, const char *name, const struct fo_hooks *h,
 {
 	struct fo f;
 	struct stat sb, ds;
-	int dfd;
+	int dfd, dro = 0;
 
 	fo_init(&f, h, st);
 	if (!item_ok(name)) {
@@ -1339,15 +1356,20 @@ int fo_delete(const char *dir, const char *name, const struct fo_hooks *h,
 		close(dfd);
 		return f.stop ? FO_CANCELLED : FO_PARTLY;
 	}
-	/* nothing is deleted from the running system: a node of /dev, the
-	 * USB flag of /run, a switch of /sys */
-	if (kind_fd(dfd) == FO_FS_SYSTEM) {
-		fail(&f, FO_E_SYSFS);
-		close(dfd);
-		return f.stop ? FO_CANCELLED : FO_PARTLY;
+	/* one look at the mount table: the running system is not deleted
+	 * from (a node of /dev, the USB flag of /run, a switch of /sys),
+	 * and a read-only file system (the root) is said once here, not
+	 * once per file */
+	{
+		int kind = fd_kind_ro(dfd, &dro);
+
+		if (kind == FO_FS_SYSTEM) {
+			fail(&f, FO_E_SYSFS);
+			close(dfd);
+			return f.stop ? FO_CANCELLED : FO_PARTLY;
+		}
 	}
-	/* a read-only file system (the root): one message, not one per file */
-	if (ro_fd(dfd)) {
+	if (dro) {
 		fail(&f, FO_E_RDONLY);
 		close(dfd);
 		return f.stop ? FO_CANCELLED : FO_PARTLY;
@@ -1373,7 +1395,7 @@ int fo_move(const char *dir, const char *name, const char *ddir,
 {
 	struct fo f;
 	struct stat sb, db, ds, ss;
-	int sfd, dfd, have, r;
+	int sfd, dfd, have, r, sro = 0, dro = 0, sk, dk;
 
 	fo_init(&f, h, st);
 	if (!item_ok(name)) {
@@ -1392,15 +1414,18 @@ int fo_move(const char *dir, const char *name, const char *ddir,
 			close(dfd);
 		return f.stop ? FO_CANCELLED : FO_PARTLY;
 	}
-	/* the running system is neither a source nor a destination */
-	if (kind_fd(sfd) == FO_FS_SYSTEM || kind_fd(dfd) == FO_FS_SYSTEM ||
-	    kind_at(sfd, name) == FO_FS_SYSTEM) {
+	/* one look at the mount table per folder: the running system is
+	 * neither a source nor a destination, and a move takes the name out
+	 * of the source and puts it in the destination, so neither may be
+	 * read-only */
+	sk = fd_kind_ro(sfd, &sro);
+	dk = fd_kind_ro(dfd, &dro);
+	if (sk == FO_FS_SYSTEM || dk == FO_FS_SYSTEM ||
+	    kind_at_parent(sfd, name, sk) == FO_FS_SYSTEM) {
 		fail(&f, FO_E_SYSFS);
 		goto out;
 	}
-	/* a move takes the name out of the source and puts it in the
-	 * destination: neither may be read-only */
-	if (ro_fd(sfd) || ro_fd(dfd)) {
+	if (sro || dro) {
 		fail(&f, FO_E_RDONLY);
 		goto out;
 	}
@@ -1477,16 +1502,16 @@ out:
 
 int fo_mkdir(const char *dir, const char *name)
 {
-	int dfd, why, err = 0;
+	int dfd, why, err = 0, ro = 0;
 
 	if (!fo_name_ok(name, &why))
 		return why;
 	dfd = open_dir(dir);
 	if (dfd < 0)
 		return errno;
-	if (kind_fd(dfd) == FO_FS_SYSTEM)
+	if (fd_kind_ro(dfd, &ro) == FO_FS_SYSTEM)
 		err = FO_E_SYSFS;
-	else if (ro_fd(dfd))
+	else if (ro)
 		err = FO_E_RDONLY;
 	else if (mkdirat(dfd, name, 0755))
 		err = errno;
@@ -1497,7 +1522,7 @@ int fo_mkdir(const char *dir, const char *name)
 int fo_rename(const char *dir, const char *from, const char *to)
 {
 	struct stat fb, tb;
-	int dfd, why, err = 0;
+	int dfd, why, err = 0, ro = 0;
 
 	if (!item_ok(from))
 		return EINVAL;
@@ -1506,11 +1531,11 @@ int fo_rename(const char *dir, const char *from, const char *to)
 	dfd = open_dir(dir);
 	if (dfd < 0)
 		return errno;
-	if (kind_fd(dfd) == FO_FS_SYSTEM) {
+	if (fd_kind_ro(dfd, &ro) == FO_FS_SYSTEM) {
 		close(dfd);
 		return FO_E_SYSFS;
 	}
-	if (ro_fd(dfd)) {
+	if (ro) {
 		close(dfd);
 		return FO_E_RDONLY;
 	}
