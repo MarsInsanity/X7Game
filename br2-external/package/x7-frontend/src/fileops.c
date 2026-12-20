@@ -797,7 +797,7 @@ static int copy_dir(struct fo *f, int sfd, int dfd, const char *name,
 /* the regular file sfd/name (looked at: sb) as dfd/name. It is written
  * under a temporary name and renamed over the old one when whole. */
 static int copy_file(struct fo *f, int sfd, int dfd, const char *name,
-		     const struct stat *sb)
+		     const struct stat *sb, int replace)
 {
 	struct stat chk;
 	struct timespec ts[2] = { sb->st_atim, sb->st_mtim };
@@ -858,7 +858,11 @@ static int copy_file(struct fo *f, int sfd, int dfd, const char *name,
 		ignore(fchown(out, sb->st_uid, sb->st_gid));
 		ignore(fchmod(out, sb->st_mode & 07777));
 		ignore(futimens(out, ts));
-		if (sb->st_size >= FSYNC_MIN && fsync(out))
+		/* a big file is written out here, so a full card says so now;
+		 * a file that takes the place of another is too, whatever its
+		 * size: the rename below must not leave an empty one if the
+		 * power goes between the rename and the write-back */
+		if ((replace || sb->st_size >= FSYNC_MIN) && fsync(out))
 			err = errno;
 	}
 	if (close(out) && !err)
@@ -931,7 +935,7 @@ static int copy_node(struct fo *f, int sfd, int dfd, const char *name)
 		return fail(f, FO_E_KIND);
 	if (have && ask_exists(f, 0) != FO_REPLACE)
 		return f->stop;
-	return S_ISREG(sb.st_mode) ? copy_file(f, sfd, dfd, name, &sb) :
+	return S_ISREG(sb.st_mode) ? copy_file(f, sfd, dfd, name, &sb, have) :
 	       copy_link(f, sfd, dfd, name, &sb);
 }
 
