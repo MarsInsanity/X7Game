@@ -3821,10 +3821,15 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 		done
 		return 1
 	}
-	zram_run() {	# zram_run <config-line>: resets the device, runs, waits
+	zram_run() {	# zram_run <config-line> [ram-state]: reset, run, wait
 		: > "$T/sys/block/zram0/disksize"
 		: > "$T/dev/kmsg"
 		printf '%s\n' "$1" > "$T/run/x7game.conf"
+		if [ $# -gt 1 ]; then
+			printf '%s\n' "$2" > "$T/run/x7-ram.state"
+		else
+			rm -f "$T/run/x7-ram.state"
+		fi
 		run "$T/initd/S41x7zram" start
 		zram_wait
 	}
@@ -3849,6 +3854,22 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 
 	zram_run 'zram_mb=abc'
 	check "ZRAM a bad value falls back to 128 MiB" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 134217728 ]
+
+	# the AVP memory did not arrive: Linux only has the ~38 MiB it booted
+	# with, so a 128 MiB swap would be larger than all RAM
+	zram_run 'zram_mb=128' refused
+	check "ZRAM refused AVP memory caps 128 MiB to 32 MiB" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 33554432 ]
+	check "ZRAM the boot log says 32 MiB after a refusal" \
+		grep -q "zram swap on (32 MiB)" "$T/dev/kmsg"
+
+	zram_run 'zram_mb=64' none
+	check "ZRAM no AVP driver caps 64 MiB to 32 MiB" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 33554432 ]
+
+	zram_run 'zram_mb=128' released
+	check "ZRAM released AVP memory allows the full 128 MiB" \
 		[ "$(cat "$T/sys/block/zram0/disksize")" = 134217728 ]
 
 	: > "$T/sys/block/zram0/disksize"
