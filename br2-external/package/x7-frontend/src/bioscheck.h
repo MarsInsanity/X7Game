@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * bioscheck - the data and the MD5 check behind Settings > BIOS Checklist.
+ * bioscheck - the data and MD5 check behind Settings > System > BIOS
+ * Checklist.
  *
  * The data file (assets/bios/bios.tsv, installed as
  * /usr/share/x7game/frontend/bios.tsv) is the only source of truth: a row

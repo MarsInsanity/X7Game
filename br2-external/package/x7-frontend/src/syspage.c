@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * syspage - System: Languages, Buttons and System profiles (not there
- * yet), Time & date, Developer options (once they are unlocked on the About
- * page) and Reset all settings.
+ * yet), Time & date, the BIOS Checklist, Developer options (once they are
+ * unlocked on the About page) and Reset all settings.
  */
 #include <dirent.h>
 #include <stdio.h>
@@ -12,6 +12,7 @@
 
 #include "app.h"
 #include "appstore.h"
+#include "biospage.h"
 #include "bugrep.h"
 #include "games.h"
 #include "clockpick.h"
@@ -36,8 +37,8 @@
 
 /* ------------------------------------------------------------ System */
 
-enum { Y_LANG = 1, Y_BUTTONS, Y_PROFILES, Y_TIME, Y_SWITCH, Y_RESUME, Y_DEV,
-       Y_RESET, Y_HOLD, Y_DEMO = 100 };
+enum { Y_LANG = 1, Y_BUTTONS, Y_PROFILES, Y_TIME, Y_BIOS, Y_SWITCH, Y_RESUME,
+       Y_DEV, Y_RESET, Y_HOLD, Y_DEMO = 100 };
 
 /* "Hold FN for": 0.5 s to 5 s in half seconds (SC_GS_HOLD_* in sysconf.h) */
 static const char *const hold_opts[] = {
@@ -125,6 +126,10 @@ static void system_build(struct page *p)
 		wl_row(l, Y_DEMO, "Widget demo", "Every kind of row", NULL,
 		       WF_CHEVRON);
 #endif
+	/* last, so every row above keeps its place in scripts and muscle
+	 * memory: the checklist opens from here */
+	wl_row(l, Y_BIOS, T("BIOS Checklist"), NULL,
+	       T("BIOS files, checked by MD5"), WF_CHEVRON);
 	wl_end(l);
 }
 
@@ -136,6 +141,9 @@ static void system_act(struct page *p, int ev, int id)
 		break;
 	case Y_TIME:
 		nav_push(&pd_time, NULL);
+		break;
+	case Y_BIOS:
+		nav_push(&pd_bios, NULL);
 		break;
 	case Y_SWITCH:
 		if (sysconf_set_int(SC_GAME_SWITCHER,
