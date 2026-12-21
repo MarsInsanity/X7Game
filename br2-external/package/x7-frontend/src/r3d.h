@@ -54,6 +54,9 @@ struct r3d_item {
 	const float *open;
 	int nparts;
 	const uint16_t *tex; int tw, th;	/* label picture (RGB565), or NULL */
+	/* 1: stretch the whole picture into the mesh's image area instead of
+	 * centre-cropping it to the area's aspect (r3d_crop_rect's rule). */
+	int stretch_picture;
 	uint16_t tint, tint_ref;	/* recolour the shell: tint 0 = none */
 	int grey;			/* 1: every colour and the label in greys,
 					   lifted (a game that cannot start) */

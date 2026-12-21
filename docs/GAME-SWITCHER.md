@@ -83,8 +83,10 @@ All under X7DATA (`/share` on the console; the frontend through
   temp/rename rule. The switcher sizes each picture frame to the picture's
   width:height (the frame model stretches, docs below) - except for the
   systems whose pixels are not square (PSX with either core, SNES, Mega
-  Drive / Genesis, PC Engine and Neo Geo): their frame is 4:3, the shape
-  the game was shown at, whatever size the raw framebuffer was captured.
+  Drive / Genesis, PC Engine and Neo Geo, including Neo Geo sets in the
+  Arcade and FB Alpha folders): their frame is 4:3, the shape the game was
+  shown at, and the whole raw picture is stretched into it (other pictures
+  are centre-cropped to their frame, as before).
 - `boot-resume` - the boot marker: one line, the key. Written only by
   `x7-position save --boot`.
 - `<key>` = 16 lower-case hex digits: FNV-1a 64 of
