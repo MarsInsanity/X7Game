@@ -96,10 +96,10 @@ folder (`gba`, `gb`, `gbc`, `gamegear`, `ngp`, `ngpc`, `wswan`, `wswanc`,
 `lynx`, `pico8`, also when the game is in a sub-folder of it) `x7-launch`
 writes `/run/x7-scale.cfg` (`video_scale_integer = "false"`,
 `video_smooth = "true"`: x7fb's sharp-bilinear scaling) and appends it
-right after `retroarch-fixed.cfg`; for any other game (and the RetroArch
-app) it removes that file. A game's or core's override saved in
-RetroArch's menu (Quick Menu > Overrides) is loaded after the appended
-files and wins, so whole-number scaling can be kept for one game or one
+right after `retroarch-fixed.cfg`; for any other game started in
+RetroArch, and for the RetroArch app, it removes that file. A game's or
+core's override saved in RetroArch's menu (Quick Menu > Overrides) is
+loaded after the appended files and wins, so whole-number scaling can be kept for one game or one
 core that way; the scaling entries in RetroArch's Video menu without an
 override last for the running session only (the pinned default and
 `/run/x7-scale.cfg` win at the next start). See docs/HARDWARE.md for the

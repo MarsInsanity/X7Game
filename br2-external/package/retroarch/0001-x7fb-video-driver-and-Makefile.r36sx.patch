@@ -197,7 +197,7 @@ new file mode 100644
 index 0000000..7b225f7
 --- /dev/null
 +++ b/gfx/drivers/x7fb_gfx.c
-@@ -0,0 +1,1116 @@
+@@ -0,0 +1,1132 @@
 +/*  RetroArch - A frontend for libretro.
 + *  Copyright (C) 2026 - X7 Game
 + *
@@ -431,10 +431,15 @@ index 0000000..7b225f7
 + * (nearest) mode. With whole-number steps off and the filter on the picture
 + * is sharp-bilinear: x7fb_blit prescales the frame by the largest whole
 + * factor that fits (hw_s, nearest neighbour) and the GMA's filter does the
-+ * small remaining step up to the aspect-correct window. When the window is
-+ * already a whole multiple of the source there is nothing to filter: *filter
++ * small remaining step up to the aspect-correct window. Both axes have to
++ * be enlarged by the filter: the GMA has one mode for both axes and its
++ * phase-0 filter is not the identity at 1:1. When the window is a whole
++ * multiple of the source on both axes there is nothing to filter: *filter
 + * is false and the GMA's duplicate mode scales it exactly (this also keeps
-+ * the RGUI menu sharp when video_smooth is on). */
++ * the RGUI menu sharp when video_smooth is on). If the factor would leave
++ * exactly one axis at 1:1, it is lowered by one (at 1 the native frame is
++ * filtered on both axes). If no factor >= 2 exists and an axis already
++ * equals the window, duplicate mode is used instead (no filter at 1:1). */
 +static bool x7fb_hw_plan(unsigned src_w, unsigned src_h, unsigned out_w,
 +      unsigned out_h, bool integer_scale, bool smooth,
 +      unsigned *hw_w, unsigned *hw_h, unsigned *ow, unsigned *oh,
@@ -452,17 +457,21 @@ index 0000000..7b225f7
 +   {
 +      unsigned fs = MIN(outw / w, outh / h);
 +
-+      if (fs >= 2)
++      if (fs >= 2 && fs * w == outw && fs * h == outh)
++         *filter = false;          /* a whole multiple: no step to filter */
++      else if (fs >= 2)
 +      {
-+         if (fs * w == outw && fs * h == outh)
-+            *filter = false;       /* a whole multiple: no step to filter */
-+         else
++         if (fs * w == outw || fs * h == outh)
++            fs--;
++         if (fs >= 2)
 +         {
 +            s = fs;
 +            w *= fs;
 +            h *= fs;
 +         }
 +      }
++      else if (w == outw || h == outh)
++         *filter = false;          /* an axis is already 1:1: no filter */
 +   }
 +   *hw_w     = w;
 +   *hw_h     = h;
@@ -521,23 +530,22 @@ index 0000000..7b225f7
 +      out_h = sh;
 +   }
 +
-+   out_w &= ~1u;                     /* whole 32-bit words per row */
-+   out_h &= ~1u;                     /* the GMA scales even sizes only */
++   out_w &= ~3u;                     /* whole 32-bit words, even centre */
 +   if (out_w > sw)
 +      out_w = sw;
 +   if (out_h > sh)
 +      out_h = sh;
-+   if (out_w < 2)
-+      out_w = 2;
-+   if (out_h < 2)
-+      out_h = 2;
++   if (out_w < 4)
++      out_w = 4;
++   if (out_h < 1)
++      out_h = 1;
 +
 +   vid->src_w     = src_w;
 +   vid->src_h     = src_h;
 +   vid->src_rgb32 = rgb32;
 +   vid->out_w     = out_w;
 +   vid->out_h     = out_h;
-+   vid->out_x     = ((sw - out_w) / 2) & ~1u;
++   vid->out_x     = (sw - out_w) / 2;
 +   vid->out_y     = (sh - out_h) / 2;
 +
 +   for (i = 0; i < out_w; i++)
@@ -548,7 +556,10 @@ index 0000000..7b225f7
 +   vid->need_clear = vid->pages;
 +
 +   /* Hardware upscaling when the GMA can do this size. The kernel centres
-+    * the window like this function does (out_w and out_h are both even). */
++    * the window with (WIDTH - ow) / 2, exactly this function's out_x (out_w
++    * is a multiple of 4, so x stays even for the 32-bit stores). The window
++    * the GMA shows is even in height: out_h and out_y are then set to it
++    * as the kernel places it; the CPU path keeps an odd height. */
 +   vid->hw   = false;
 +   vid->hw_s = 1;
 +   if (vid->scale_fd >= 0)
@@ -566,10 +577,15 @@ index 0000000..7b225f7
 +         x7fb_scale_write(vid, line);
 +         if (vid->scale_fd >= 0)
 +         {
-+            vid->hw   = true;
-+            vid->hw_w = hw_w;
-+            vid->hw_h = hw_h;
-+            vid->hw_s = s;
++            vid->hw    = true;
++            vid->hw_w  = hw_w;
++            vid->hw_h  = hw_h;
++            vid->hw_s  = s;
++            /* the rectangle on the screen, where the kernel puts it */
++            vid->out_w = ow;
++            vid->out_h = oh;
++            vid->out_x = (sw - ow) / 2;
++            vid->out_y = (sh - oh) / 2;
 +         }
 +      }
 +   }
