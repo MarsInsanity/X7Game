@@ -697,7 +697,9 @@ static int pic_neogeo_game(const struct pic *p)
 static void pic_stretch_init(struct pic *p)
 {
 	static const char *const four3[] = {
+		/* i18n: no */
 		"psx", "snes", "megadrive", "segacd", "sega32x",
+		/* i18n: no */
 		"pcengine", "pcenginecd", "neogeo", NULL
 	};
 	int i;
