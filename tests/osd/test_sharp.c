@@ -286,6 +286,15 @@ int main(void)
 	CHECK(vid.hw && vid.hw_w == 240 && vid.hw_h == 160 && vid.hw_s == 1);
 	CHECK(vid.out_w == 480 && vid.out_h == 320);
 
+	/* an integer width whose 3x is 2 mod 4: the hw plan must get the
+	 * exact 306, not a 304 masked for the CPU's 32-bit stores. The GMA
+	 * scales into the top-left, so the odd centre (out_x 167) is fine. */
+	setup(&vid, 640, 480, 102, 160, true, false);
+	want_line("102x160 integer", "102 160 306 480 sharp");
+	CHECK(vid.hw && vid.hw_w == 102 && vid.hw_h == 160 && vid.hw_s == 1);
+	CHECK(vid.out_w == 306 && vid.out_h == 480 &&
+		vid.out_x == 167 && vid.out_y == 0);
+
 	/* whole-number steps off, filter off: fractional nearest, untouched */
 	setup(&vid, 640, 480, 240, 160, false, false);
 	want_line("GBA nearest", "240 160 640 426 sharp");
@@ -345,13 +354,15 @@ int main(void)
 	want_line("both axes 1:1 native", "640 480 640 480 sharp");
 	CHECK(vid.hw && vid.hw_w == 640 && vid.hw_h == 480 && vid.hw_s == 1);
 
-	/* out_w is a multiple of 4, so the centred out_x is even and equals
-	 * the kernel's (640 - ow) / 2 (1.055 gives 506 without it) */
+	/* the GMA writes at x=0 and scales into its own window, so the hw
+	 * path keeps the exact width and an odd centre is fine: 1.055 gives
+	 * 506 and out_x 67, where the kernel places it. The ~3 mask is only
+	 * for the CPU path's 32-bit stores (checked further down). */
 	test_aspect = 1.055f;
 	setup(&vid, 640, 480, 252, 240, false, true);
-	want_line("out_x parity (hw)", "252 240 504 480 sharp");
-	CHECK(vid.hw && vid.out_w == 504 && vid.out_h == 480 &&
-		vid.out_x == 68 && vid.out_y == 0);
+	want_line("out_x parity (hw)", "252 240 506 480 smooth");
+	CHECK(vid.hw && vid.out_w == 506 && vid.out_h == 480 &&
+		vid.out_x == 67 && vid.out_y == 0);
 
 	/* the RGUI menu (320x240) stays sharp with the filter on */
 	test_aspect = 1.5f;
