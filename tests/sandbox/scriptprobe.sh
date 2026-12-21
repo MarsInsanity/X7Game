@@ -43,6 +43,14 @@ is "cwd is /mnt/sdcard/roms/ports" "$(pwd)" "$M/roms/ports"
 is "HOME is the card" "$HOME" "$M"
 is "environment" "$(envl | sed 's/PWD=[^ ]* //')" "HOME=$M LANG=pt_BR.UTF-8 PATH=/usr/bin:/bin SDL_AUDIODRIVER=dummy SDL_NOMOUSE=1 SDL_NO_SIGNAL_HANDLERS=1 SDL_VIDEODRIVER=dummy TF_DRIVER=$T/x7-tfdriver.so TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_ID=$ID X7_SAVE_DIR=$SD "
 
+# the screen mapping: the kernel's mmap_wc switch off while the script runs
+is "the screen maps uncached while the launcher script runs" \
+	"$(cat "$T/mmap_wc" 2>&1)" 0
+# TreeFrogUI's card button map (ports that read it use the real layout)
+t "TreeFrogUI's button map at /mnt/sdcard/frogui/keymap.txt" \
+	cmp "$T/mnt/sdcard/frogui/keymap.txt" "$T/keymap.txt"
+n "write the button map" sh -c 'echo x >> "$1"' - "$T/mnt/sdcard/frogui/keymap.txt"
+
 # the card as TreeFrogUI has it
 is "/mnt holds only the card" "$(words "$T/mnt")" "sdcard "
 is "the top of the card: the mount points and what the port wrote" "$(words "$M")" "$WORDS"
