@@ -192,6 +192,7 @@ Could not reset the RetroArch settings (error %d)	Não foi possível redefinir a
 Could not save the name	Não foi possível salvar o nome
 Could not save the name.	Não foi possível salvar o nome.
 Could not save the name: the card refused the write.	Não foi possível salvar o nome: o cartão recusou a gravação.
+Could not save the position: the game goes on	Não foi possível salvar a posição: o jogo continua
 Could not save the setting	Não foi possível salvar a configuração
 Could not save the setting.	Não foi possível salvar a configuração.
 Could not set the clock	Não foi possível acertar o relógio
