@@ -1802,6 +1802,9 @@ echo "\$n" > "$T/probe.calls"
 if test -e "$T/fail.probe" && test "\$n" -ge "\$(cat "$T/fail.probe" 2>/dev/null || echo 0)"; then
 	exit 1
 fi
+if test -e "$T/fail.probe.once" && test "\$n" = "\$(cat "$T/fail.probe.once" 2>/dev/null)"; then
+	exit 1
+fi
 echo fs=\$(cat "$T/fs" 2>/dev/null || echo exfat)
 echo dirty=\$(cat "$T/dirty" 2>/dev/null || echo 0)
 EOF
@@ -2078,6 +2081,28 @@ exit "$(cat "$T/fsck.rc" 2>/dev/null || echo 0)"'
 	check "XFER-19 ...and stop mounts X7DATA again after the failed probe" \
 		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted"'
 
+	# post-unmount probe fails but mounting back succeeds: unverified is
+	# "no check", not silent success: mounted back, repair offered (exit
+	# 1), the first probe's fs saved in the marker
+	echo fat32 > "$T/fs"
+	echo 0 > "$T/probe.calls"
+	echo 2 > "$T/fail.probe.once"
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer start
+	rc=$?
+	check "XFER-19 start, probe fails after the unmount, mounted back: exit 1, repair offered" \
+		eval '[ "$rc" = 1 ] && [ "$(cat "$T/probe.calls")" -ge 2 ] &&
+		grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ] &&
+		grep -qx fat32 "$T/run/x7-data.dirty" &&
+		grep -q "X7DATA could not be read after the unmount: mounted back, repair offered" "$T/dev/kmsg"'
+	rm -f "$T/fail.probe.once" "$T/fs" "$T/run/x7-data.dirty"
+	xfer stop
+
 	# storage-on refused and mounting X7DATA back fails: the card was
 	# verified, so no dirty marker; the guard stays and status says
 	# ejected, which leads the frontend's auto-stop to retry the stop
@@ -2217,11 +2242,30 @@ exit 0'
 	check "XFER-11 ...once it is gone stop mounts X7DATA and clears the guard" \
 		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
 		[ ! -e "$T/run/x7-usb-transfer" ]'
+
+	# The same contention, but the holder lets go inside stop's retry
+	# window: that one stop call takes the lock and mounts X7DATA.
+	xfer start
+	lock_holder x7-datarepair
+	repair=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$repair" > "$T/run/x7-datarepair.lock/pid"
+	( "$T/real/sleep" 1.5; kill "$repair" 2> /dev/null ) &
+	local killer=$!
+	: > "$EV"
+	xfer stop
+	rc=$?
+	wait "$killer" 2> /dev/null
+	wait "$repair" 2> /dev/null
+	check "XFER-11 a repair lock freed inside stop's retry window: that stop mounts, guard gone" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ]'
 	rm -f "$T/fs"
 
 	# stop with a clean, successfully probed X7DATA whose mount back
-	# fails: the repair prompt is offered (exit 9, dirty fs saved), guard
-	# and lock are gone; a later stop mounts it again
+	# fails: the card is verified, so no dirty marker; the guard stays
+	# (status ejected) and the lock is freed, exit 2. A later stop mounts
+	# it again and clears the guard.
 	echo fat32 > "$T/fs"
 	rm -f "$T/dirty" "$T/run/x7-data.dirty"
 	xfer start
@@ -2231,14 +2275,56 @@ exit 0'
 	: > "$T/dev/kmsg"
 	xfer stop
 	rc=$?
-	check "XFER-11 stop, mount back fails: exit 9, dirty fs saved, guard and lock gone" \
+	check "XFER-11 stop, mount back fails (clean): exit 2, no dirty, guard kept, lock gone" \
+		eval '[ "$rc" = 2 ] && ! grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-data.dirty" ] && [ -e "$T/run/x7-usb-transfer" ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ]'
+	xfer status
+	check "XFER-11 ...status ejected while the guard stays" \
+		grep -qx ejected "$T/xfer.out"
+	rm -f "$T/fail.mount" "$T/fs"
+	xfer stop
+	rc=$?
+	check "XFER-11 ...then stop mounts X7DATA again and clears the guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+
+	# stop whose probe fails: unverified is "no check", so the marker is
+	# written with the fs known from the guard and the repair is offered;
+	# mounted back, exit 1, no fsck run
+	echo fat32 > "$T/fs"
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+	xfer start
+	echo 0 > "$T/probe.calls"
+	echo 1 > "$T/fail.probe.once"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer stop
+	rc=$?
+	check "XFER-11 stop, probe fails, mounted back: exit 1, fat32 marker, no fsck" \
+		eval '[ "$rc" = 1 ] && grep -qx "$T/share" "$T/mounted" &&
+		grep -qx fat32 "$T/run/x7-data.dirty" &&
+		! grep -q fsck "$EV" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ] &&
+		grep -q "X7DATA could not be read after the PC: repair offered" "$T/dev/kmsg"'
+	# probe fails and the mount back fails too: repair offered, unmounted
+	rm -f "$T/fail.probe.once" "$T/run/x7-data.dirty"
+	xfer start
+	echo 0 > "$T/probe.calls"
+	echo 1 > "$T/fail.probe.once"
+	touch "$T/fail.mount"
+	: > "$EV"
+	xfer stop
+	rc=$?
+	check "XFER-11 stop, probe fails and mount back fails: exit 9, fat32 marker, guard and lock gone" \
 		eval '[ "$rc" = 9 ] && ! grep -qx "$T/share" "$T/mounted" &&
 		grep -qx fat32 "$T/run/x7-data.dirty" &&
 		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ]'
-	rm -f "$T/fail.mount" "$T/fs" "$T/run/x7-data.dirty"
+	rm -f "$T/fail.mount" "$T/fail.probe.once" "$T/fs" "$T/run/x7-data.dirty"
 	xfer stop
 	rc=$?
-	check "XFER-11 ...then stop mounts X7DATA again" \
+	check "XFER-11 ...and stop mounts X7DATA again after the failed probe" \
 		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted"'
 
 	# Charge only: the shell off for this cable, the switch kept
@@ -2387,6 +2473,30 @@ exit 0'
 	check "XFER-14 no readable mountinfo (empty glob): refused (fail closed)" \
 		eval '[ "$rc" = 2 ] && grep -qx "$T/share" "$T/mounted" && [ ! -e "$G/configs/c.1/mass_storage.usb0" ]'
 	mv "$T/proc/1/mountinfo.off" "$T/proc/1/mountinfo"
+
+	# in use in another namespace and the mount back also fails: the
+	# guard stays (status ejected) so a later stop can mount it, exit 2
+	mkdir -p "$T/proc/42"
+	echo "36 35 179:4 / /share rw,noatime - exfat /dev/mmcblk0p4 rw" > "$T/proc/42/mountinfo"
+	touch "$T/fail.mount"
+	: > "$EV"
+	xfer start
+	rc=$?
+	check "XFER-14 ...and mount back fails: exit 2, guard kept, not mounted" \
+		eval '[ "$rc" = 2 ] && [ -e "$T/run/x7-usb-transfer" ] &&
+		! grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ]'
+	xfer status
+	check "XFER-14 ...status ejected while the guard stays" \
+		grep -qx ejected "$T/xfer.out"
+	rm -f "$T/fail.mount"
+	rm -rf "$T/proc/42"
+	xfer stop
+	rc=$?
+	check "XFER-14 ...then stop mounts X7DATA and clears the guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
 
 	# a drive the gadget can neither plug in nor take back: X7DATA stays
 	# the PC's (never mounted here), and status sends the frontend to stop
