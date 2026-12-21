@@ -506,10 +506,10 @@ The D-pad moves, **A** chooses, **B** goes back.
 
 **Reset Game** asks first (No is selected); Yes starts the same game again
 with the same saves — it does not leave the game or clear your place. The
-row is only shown for emulators that take a reset command: RetroArch (every
-core, including both PlayStation cores) and PCSX4All. Ports, apps and any
-other emulator have no Reset row. In a RetroArch game it does the same as
-**FN + SELECT**.
+row is only shown for **RetroArch (every core, including PCSX-ReMIPSed) and
+PCSX4All**; ports, apps and any other emulator have no Reset row. A RetroArch
+core that has no reset of its own ignores the command. In a RetroArch game
+it does the same as **FN + SELECT**.
 
 **Holding FN** (3 seconds by default; Settings > System > Hold FN for sets
 it from 0.5 to 5 s) in a game is different from a tap: your place is saved

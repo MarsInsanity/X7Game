@@ -785,6 +785,36 @@ out:
 	return ret;
 }
 
+/* The running emulator names itself in /run/x7-emu.info: "retroarch" for
+ * every libretro core (pcsx_remipsed included), "pcsx4all" for the standalone
+ * one. Only those two take a RESET line; an unknown name gets no Reset row.
+ * A positive list, not "anything that is not PCSX4All". */
+static int emu_has_reset(void)
+{
+	char path[600], line[128], name[64], *nl;
+	FILE *f;
+	int yes = 0;
+
+	path_of(path, sizeof(path), "/run/x7-emu.info");
+	f = fopen(path, "re");
+	if (!f)
+		return 0;
+	while (fgets(line, sizeof(line), f))
+		if (!strncmp(line, "emu=", 4)) {
+			nl = strpbrk(line + 4, "\r\n");
+			if (nl)
+				*nl = '\0';
+			if (strlen(line + 4) < sizeof(name)) {
+				strcpy(name, line + 4);
+				yes = !strcmp(name, "retroarch") ||
+				      !strcmp(name, "pcsx4all");
+			}
+			break;
+		}
+	fclose(f);
+	return yes;
+}
+
 /* leave the menu with action sent; stay and say so if that fails */
 static void resume_with(struct menu *m, const char *action)
 {
@@ -1599,8 +1629,7 @@ void ingame_menu(struct game *g)
 	/* RESET is a command-line on the emulator's channel: RetroArch takes
 	 * it for every core (pcsx_remipsed included), PCSX4All takes it too.
 	 * A port or an app has the short menu and no reset command. */
-	m.can_reset = !m.app && !m.port &&
-		(m.retroarch || !strcmp(g->emu, "pcsx4all"));
+	m.can_reset = !m.app && !m.port && emu_has_reset();
 	m.dirty = 1;
 #ifdef X7_HEADLESS
 	/* the test build says which menu it is (a native port's is an

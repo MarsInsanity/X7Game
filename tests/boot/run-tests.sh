@@ -3825,11 +3825,7 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 		: > "$T/sys/block/zram0/disksize"
 		: > "$T/dev/kmsg"
 		printf '%s\n' "$1" > "$T/run/x7game.conf"
-		if [ $# -gt 1 ]; then
-			printf '%s\n' "$2" > "$T/run/x7-ram.state"
-		else
-			rm -f "$T/run/x7-ram.state"
-		fi
+		printf '%s\n' "${2:-released}" > "$T/run/x7-ram.state"
 		run "$T/initd/S41x7zram" start
 		zram_wait
 	}
@@ -3871,6 +3867,16 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 	zram_run 'zram_mb=128' released
 	check "ZRAM released AVP memory allows the full 128 MiB" \
 		[ "$(cat "$T/sys/block/zram0/disksize")" = 134217728 ]
+
+	# no state file at all: no confirmed release, so keep the small size
+	: > "$T/sys/block/zram0/disksize"
+	: > "$T/dev/kmsg"
+	printf 'zram_mb=128\n' > "$T/run/x7game.conf"
+	rm -f "$T/run/x7-ram.state"
+	run "$T/initd/S41x7zram" start
+	zram_wait
+	check "ZRAM a missing RAM state keeps 32 MiB" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 33554432 ]
 
 	: > "$T/sys/block/zram0/disksize"
 	: > "$T/dev/kmsg"
