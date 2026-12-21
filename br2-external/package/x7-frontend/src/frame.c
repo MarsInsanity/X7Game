@@ -791,6 +791,12 @@ void draw_frame(double dt)
 				   the loops also resync the clock after a
 				   game or a repair */
 	frame_ticks(dt);
+	/* the folder move's half way: trans_t has advanced for this frame but
+	 * the list has not been built yet. Do it here (tick_state runs too
+	 * late), so the crossing frame draws the new list, opening or closing. */
+	if ((state == ST_FOLDER_IN || state == ST_FOLDER_OUT) &&
+	    trans_t >= (state == ST_FOLDER_IN ? TO_GAME_IN : TO_HOME_IN))
+		fold_apply();
 	t = (float)trans_t;
 	textvis = text_visible(t);
 	full = ui_changed(textvis);

@@ -197,6 +197,15 @@ for v in ("cartridges", "list", "shelf"):
        e.find("state 10 -> 2") and
        e.find("folder move out") < e.find('view folder psx ""') <
        e.find("state 11 -> 2"))
+    # the crossing (midpoint) frame is the one in3/out3 capture: the new
+    # list must already be installed when it is drawn, opening and closing.
+    ck("%s: the midpoint frame shows the new list" % v,
+       e.find('view folder psx "Cat"') >= 0 and
+       e.find('view folder psx "Cat"') <
+           e.find('x7fe: snapshot FA-anim-%s-in3' % v) and
+       e.find('view folder psx ""') >= 0 and
+       e.find('view folder psx ""') <
+           e.find('x7fe: snapshot FA-anim-%s-out3' % v))
     names = ["rest", "in1", "in2", "in3", "in4", "in5", "in6", "opened",
              "out1", "out2", "out3", "out4", "out5", "out6", "closed"]
     imgs = {n: ppm("FA-anim-%s-%s" % (v, n)) for n in names}
