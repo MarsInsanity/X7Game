@@ -514,12 +514,20 @@ Game menu appears over the paused game:
 | **Continue** | Back to the game (tapping FN does the same) |
 | **Save** | Save state into a slot |
 | **Load** | Load a saved state |
+| **Reset Game** | Start this game over from the beginning |
 | **Cheats** | Turn the game's cheats on and off |
 | **Controls** | Shows the button list for this game |
 | **Native Menu** | The emulator's own menu |
 | **Exit Game** | Leave the game cleanly |
 
 The D-pad moves, **A** chooses, **B** goes back.
+
+**Reset Game** asks first (No is selected); Yes starts the same game again
+with the same saves — it does not leave the game or clear your place. The
+row is only shown for **RetroArch (every core, including PCSX-ReMIPSed) and
+PCSX4All**; ports, apps and any other emulator have no Reset row. A RetroArch
+core that has no reset of its own ignores the command. In a RetroArch game
+it does the same as **FN + SELECT**.
 
 **Holding FN** (3 seconds by default; Settings > System > Hold FN for sets
 it from 0.5 to 5 s) in a game is different from a tap: your place is saved

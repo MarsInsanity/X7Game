@@ -263,7 +263,7 @@ fl_ck "arrival without the game's picture: the others, no cartridge, the arrival
 	       ! grep -q 'x7fe: switcher cart' '$LOG/flArriveNoPic.err'"
 # a plain return (Exit Game) still brings the Game page back, R_CAR long
 fl_fresh; fl_game plain
-fl_run flPlainBack "$FLLAUNCH,FN,w500,D,D,D,D,D,D,A,w5000,q"
+fl_run flPlainBack "$FLLAUNCH,FN,w500,D,D,D,D,D,D,D,A,w5000,q"
 fl_ck "a plain return still ends with the Game page back (R_CAR after car=)" \
 	python3 -I - "$LOG/flPlainBack.err" <<'EOF'
 import re, sys
@@ -656,6 +656,6 @@ fl_ck "boot resume behind the PIN: direct too, and no stage before the game" \
 
 # ---- Exit Game clears the running game's position
 fl_fresh; fl_game exitm
-fl_run flExit "$FLLAUNCH,FN,w500,D,D,D,D,D,D,A,w800,q"
+fl_run flExit "$FLLAUNCH,FN,w500,D,D,D,D,D,D,D,A,w800,q"
 fl_ck "Exit Game clears the game's position" \
 	grep -qx 'x7fe: position cleared snes mario.smc' "$LOG/flExit.err"
