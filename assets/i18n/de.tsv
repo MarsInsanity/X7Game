@@ -806,6 +806,7 @@ Found, not checked	Gefunden, nicht geprüft
 Missing	Fehlt
 No BIOS files to check	Keine BIOS-Dateien zu prüfen
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	Okay • 1 optionales BIOS fehlt | Okay • %d optionale BIOS fehlen
 One of these is enough	Eine dieser Dateien genügt
 Optional	Optional
 Other systems	Andere Systeme

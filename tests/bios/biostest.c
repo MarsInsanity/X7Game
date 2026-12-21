@@ -111,6 +111,11 @@ static void data_file(void)
 	      "900150983cd24fb0d6963f7d28e17f72\tABC digest\ttest\t-\n", f);
 	fputs("al\tAlias System\tbios/coleco.rom\trequired\talias-os7\t"
 	      "900150983cd24fb0d6963f7d28e17f72\tABC digest\ttest\t-\n", f);
+	/* two names of one optional "one of" group: one file to add */
+	fputs("pair\tPair System\tbios/w1.bin\toptional\tpair\t-\t"
+	      "no checksum\ttest\t-\n", f);
+	fputs("pair\tPair System\tbios/w2.bin\toptional\tpair\t-\t"
+	      "no checksum\ttest\t-\n", f);
 	fclose(f);
 	snprintf(cmd, sizeof(cmd), "truncate -s 20M %s/share/bios/huge.bin",
 		 root);
@@ -195,7 +200,7 @@ int main(int argc, char **argv)
 		snprintf(path, sizeof(path), "%s/data.tsv", root);
 		CK(bios_load(&b, path) == 0);
 	}
-	CK(b.nsys == 4 && b.nfiles == 12 && b.ndumps == 11);
+	CK(b.nsys == 5 && b.nfiles == 14 && b.ndumps == 11);
 	CK(bios_system_detail(&b, "ts") == 0);
 	CK(!strcmp(bios_system_name(&b, 0), "Test System"));
 	CK(b.files[6].roletype == BIOS_ROLE_OPTION_ONLY);
@@ -217,12 +222,25 @@ int main(int argc, char **argv)
 	CK(b.files[7].state == BIOS_OK);
 	CK(b.files[8].state == BIOS_MISSING);
 	CK(b.files[10].state == BIOS_OK);
+	/* two names of an unsatisfied optional group count once */
+	CK(bios_system_optional_missing(&b, 4) == 1);
 	/* a stand-alone required file that is missing says so */
 	CK(bios_system_status(&b, 0) == BIOS_SUM_MISSING);
+	/* neither it nor a missing "one of" alternative is optional */
+	CK(bios_system_optional_missing(&b, 0) == 0);
+	b.files[1].state = BIOS_MISSING;	/* a.bin still covers the group */
+	CK(bios_system_optional_missing(&b, 0) == 0);
+	b.files[1].state = BIOS_WRONG;
+	/* only the option-only row is Optional, not the required d.bin */
+	b.files[6].state = BIOS_MISSING;
+	CK(bios_system_optional_missing(&b, 1) == 1);
+	b.files[6].state = BIOS_OK;
 	/* an option-only file never covers a required one */
 	CK(bios_system_status(&b, 1) == BIOS_SUM_MISSING);
 	/* one region is enough, and the other two are only noted */
 	CK(bios_system_status(&b, 2) == BIOS_SUM_GOOD);
+	/* the uncovered region files are not optional BIOSes */
+	CK(bios_system_optional_missing(&b, 2) == 0);
 	{
 		char regions[80];
 
@@ -232,6 +250,7 @@ int main(int argc, char **argv)
 	}
 	/* one alias in a group satisfies it */
 	CK(bios_system_status(&b, 3) == BIOS_SUM_GOOD);
+	CK(bios_system_optional_missing(&b, 3) == 0);
 	/* one good member satisfies the group even when another is wrong */
 	b.files[3].state = BIOS_FOUND_UNCHECKED;
 	CK(bios_system_status(&b, 0) == BIOS_SUM_GOOD);
@@ -271,6 +290,7 @@ int main(int argc, char **argv)
 	for (guard = 0; bios_busy(&b) && guard < 100; guard++)
 		bios_step(&b, 20);
 	CK(bios_system_status(&b, 2) == BIOS_SUM_GOOD);
+	CK(bios_system_optional_missing(&b, 2) == 0);
 
 	/* the other alias also satisfies the group */
 	{
@@ -286,6 +306,7 @@ int main(int argc, char **argv)
 	CK(b.files[10].state == BIOS_MISSING);
 	CK(b.files[11].state == BIOS_OK);
 	CK(bios_system_status(&b, 3) == BIOS_SUM_GOOD);
+	CK(bios_system_optional_missing(&b, 3) == 0);
 
 	printf("biostest: %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);
 	return fails ? 1 : 0;

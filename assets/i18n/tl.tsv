@@ -806,6 +806,7 @@ Found, not checked	Nahanap, hindi pa sinusuri
 Missing	Nawawala
 No BIOS files to check	Walang file ng BIOS na susuriin
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	Ayos • 1 opsyonal na BIOS ang nawawala | Ayos • %d opsyonal na BIOS ang nawawala
 One of these is enough	Sapat na ang alinman sa mga ito
 Optional	Opsyon
 Other systems	Iba pang sistema

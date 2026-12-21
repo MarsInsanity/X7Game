@@ -806,6 +806,7 @@ Found, not checked	見つかりました（未確認）
 Missing	見つかりません
 No BIOS files to check	確認する BIOS ファイルがありません
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	OK • オプション BIOS が %d 個ありません
 One of these is enough	どれか一つでOKです
 Optional	オプション
 Other systems	他のシステム

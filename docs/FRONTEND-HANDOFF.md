@@ -375,8 +375,8 @@ their strings stay; `tools/i18n/extract.py` reads both sides of an
 `#ifdef`, so the translation keys stay in the TSVs. The test walks assume
 the rows are hidden (Display: Reduce motion is the fifth row; System:
 Time & date the second): with `X7_SOON` they need their step counts back
-(tests/frontend: scenarios*.sh, g4pages.sh, colors.sh, views.sh, hide.sh,
-rtlwalks.sh, pgcheck*.py). The test demo row in `widgetdemo.c` is
+(tests/frontend: scenarios*.sh, g4pages.sh, bios.sh, colors.sh, views.sh,
+hide.sh, rtlwalks.sh, pgcheck*.py). The test demo row in `widgetdemo.c` is
 unaffected.
 
 ## 8. Ask the owner first

@@ -806,6 +806,7 @@ Found, not checked	已找到，未检查
 Missing	找不到
 No BIOS files to check	没有要检查的 BIOS 文件
 OK: %s	正常：%s
+Okay • %d optional BIOS missing	正常 • %d 个可选 BIOS 未找到
 One of these is enough	其中任一个即可
 Optional	可选
 Other systems	其他系统

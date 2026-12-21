@@ -26,8 +26,9 @@ fi
 # System (Battery, Storage, Memory, Display, Sound, Customization, Apps,
 # Security, System); A opens it
 F5SYS='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500'
-# on the System page: Languages, Time & date, Game Switcher, Resume after
-# power off, Reset all settings (developer options are locked here)
+# on the System page: Languages, Time & date, Game Switcher, Hold FN for,
+# Resume after power off, Reset all settings, BIOS Checklist (developer
+# options are locked here)
 
 f5run() {	# f5run <tag> <tokens>
 	run "$1" "$F5T" "$2" X7FE_NOW='2026-03-04 10:11:12'
