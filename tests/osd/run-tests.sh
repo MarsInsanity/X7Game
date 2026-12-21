@@ -85,7 +85,7 @@ RA_SAVE=$WORK/ra/save.c
 # line after it
 fn() {	# fn <file> <name>
 	awk -v n="$2" '
-		!on && $0 ~ "^(static )?[a-z0-9_ ]+[ *]" n "\\(" { on = 1 }
+		!on && $0 ~ "^(static )?[A-Za-z0-9_ ]+[ *]" n "\\(" { on = 1 }
 		on { print }
 		on && /^}/ { exit }' "$1"
 }
@@ -476,6 +476,16 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 {
 	fn "$RA_FB" x7fb_scale_write
 } > "$WORK/ra_scale.h"
+# the sharp-bilinear scaling: the GMA plan, the scale line it writes and
+# the nearest prescale x7fb_blit puts into the framebuffer
+{
+	echo "/* taken from the patched RetroArch */"
+	grep -E '^#define X7FB_(MAX_W|MAX_H) ' "$RA_FB"
+	for f in x7fb_xrgb8888_to_rgb565 x7fb_put_row x7fb_clear_screen \
+		 x7fb_hw_plan x7fb_scale_write x7fb_set_output x7fb_blit; do
+		fn "$RA_FB" "$f"
+	done
+} > "$WORK/ra_sharp.h"
 {
 	echo "/* taken from the patched PCSX4All */"
 	grep -E '^#define X7_FB_[WH] ' "$WORK/pc/src/port/r36sx/x7_hw.h"
@@ -550,12 +560,51 @@ fi
 echo "== the configured scale mode is asserted at init and on state changes =="
 if grep -q 'x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2' "$RA_FB" &&
    grep -q 'x7fb_set_output(vid, vid->menu_active ? vid->menu_w' "$RA_FB" &&
-   grep -q 'vid->smooth ? "smooth" : "sharp"' "$RA_FB" &&
+   grep -q 'filter ? "smooth" : "sharp"' "$RA_FB" &&
+   grep -q 'x7fb_hw_plan(src_w, src_h, out_w, out_h' "$RA_FB" &&
    ! grep -q 'vid->smooth != settings->bools.video_smooth' "$RA_FB"; then
 	echo "ok: init writes the mode before the first frame and apply_state_changes always re-asserts it"
 else
 	echo "FAIL: the scale mode is not applied at init, or apply_state_changes still waits for a cached setting to change"
 	rc=1
+fi
+
+echo "== sharp-bilinear scaling: plan, scale line and prescaled pixels =="
+RA_FIXED=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch-fixed.cfg
+if grep -qx 'video_scale_integer = "true"' "$RA_FIXED" &&
+   grep -qx 'video_smooth = "false"' "$RA_FIXED"; then
+	echo "ok: retroarch-fixed.cfg pins the integer baseline for every game and the app"
+else
+	echo "FAIL: retroarch-fixed.cfg does not pin the integer baseline (a small system's values would carry over)"
+	rc=1
+fi
+for f in x7fb_hw_plan x7fb_set_output x7fb_blit x7fb_put_row; do
+	grep -q "$f" "$WORK/ra_sharp.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
+done
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
+	-o "$WORK/test_sharp" "$HERE/test_sharp.c"; then
+	"$WORK/test_sharp" || rc=1
+else
+	echo "FAIL: test_sharp does not build"
+	rc=1
+fi
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -DNO_LIBC_STRLCPY \
+	-I"$WORK" -o "$WORK/test_sharp_stub" "$HERE/test_sharp.c"; then
+	"$WORK/test_sharp_stub" || rc=1
+else
+	echo "FAIL: test_sharp does not build with the local strlcpy stub"
+	rc=1
+fi
+# host timing of the prescale (not a pass/fail): X7_SHARP_BENCH=1 tests/osd/run-tests.sh
+if [ "${X7_SHARP_BENCH:-0}" = 1 ]; then
+	echo "== sharp-bilinear blit: host timing per frame (-O2) =="
+	if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O2 -DBENCH_SHARP \
+		-I"$WORK" -o "$WORK/bench_sharp" "$HERE/test_sharp.c"; then
+		"$WORK/bench_sharp"
+	else
+		echo "FAIL: bench_sharp does not build"
+		rc=1
+	fi
 fi
 
 echo "== the GMA scale mode is written every time =="

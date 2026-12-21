@@ -644,6 +644,32 @@ Hold **FN** and press:
 In RetroArch's menu, as everywhere on the console, A chooses and B goes
 back.
 
+### Picture scaling (RetroArch games)
+
+Each system is drawn the way that suits its screen:
+
+- **Small, non-4:3 screens** — Game Boy Advance, Game Boy / Game Boy
+  Color, Game Gear, Neo Geo Pocket, WonderSwan, Atari Lynx and PICO-8 —
+  fill the screen sharp-bilinear: the game's pixels are first enlarged by
+  the largest whole number that fits (sharp, even pixels), then smoothed
+  just enough to reach the full height or width in the right shape (3:2
+  on GBA, for example). Not blurred, not stretched.
+- **Other systems** — NES, SNES, Mega Drive, Master System, Neo Geo,
+  PC Engine, arcade and the rest — are drawn in whole-number steps
+  (usually 2x) with black borders, pixel-exact.
+
+To change it for a game: **FN + X** opens RetroArch's menu; under
+**Video** > **Scaling** turn **Integer Scale** on (with **Bilinear
+Filtering** off) for whole-number steps, or **Integer Scale** off with
+**Bilinear Filtering** on for sharp-bilinear. To keep that choice,
+**Quick Menu** > **Overrides** > **Save Game Override** (that game) or
+**Save Core Override** (every game from the same emulator core); **Remove
+Game Override** / **Remove Core Override** there goes back to the
+console's default. An override always wins over the console's per-system
+default. The two Video settings without an override apply to the running
+game only (the console's per-system default is put back at the next
+start).
+
 ### PlayStation (PCSX4All) buttons
 
 | Console button | PlayStation |

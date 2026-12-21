@@ -1620,6 +1620,51 @@ launch_rom snes9x "$T/share/roms/snes/A/B/C/D/deep.sfc"
 [ "$lrc" = 0 ] && has_nested "$NSV/.folders/snes/A/B/C/D" &&
 	ok "a game four folders down: the whole path" ||
 	{ cat "$T/ra-nested" 2>/dev/null; bad "nested game saves, four deep (rc $lrc)"; }
+# The per-system picture default: a small non-4:3 system (GBA) runs with
+# /run/x7-scale.cfg appended right after retroarch-fixed.cfg (sharp-bilinear:
+# video_scale_integer off, video_smooth on), a game in a sub-folder of it
+# too; any other system gets no scaling config and a stale one is removed
+mkdir -p "$T/share/roms/gba/Favorites"
+: > "$T/libretro/gpsp_libretro.so"
+: > "$T/share/roms/gba/game.gba"
+: > "$T/share/roms/gba/Favorites/Sonic.gba"
+launch_rom gpsp "$T/share/roms/gba/game.gba"
+[ "$lrc" = 0 ] &&
+	[ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg|$T/run/x7-scale.cfg" ] &&
+	grep -qx 'video_scale_integer = "false"' "$T/run/x7-scale.cfg" &&
+	grep -qx 'video_smooth = "true"' "$T/run/x7-scale.cfg" &&
+	grep -qx '# X7 Game: sharp-bilinear scaling for gba (small screen), made by x7-launch' \
+		"$T/run/x7-scale.cfg" &&
+	ok "GBA: the sharp-bilinear config is appended after the fixed config" ||
+	{ cat "$T/out"; echo "appended: $(appended)"; ls -l "$T/run/x7-scale.cfg" 2>&1
+	  cat "$T/run/x7-scale.cfg" 2>/dev/null; bad "GBA scaling config (rc $lrc)"; }
+launch_rom gpsp "$T/share/roms/gba/Favorites/Sonic.gba"
+[ "$lrc" = 0 ] &&
+	[ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg|$T/run/x7-scale.cfg|$T/run/x7-nested.cfg" ] &&
+	ok "GBA in a sub-folder: still sharp-bilinear, before the nested saves config" ||
+	{ cat "$T/out"; echo "appended: $(appended)"; bad "GBA sub-folder scaling config (rc $lrc)"; }
+launch_rom gpsp "$T/share/roms/gba/game.gba" X7_SAVE_PROFILE=kid
+[ "$lrc" = 0 ] &&
+	[ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg|$T/run/x7-scale.cfg|$T/run/x7-profile.cfg" ] &&
+	ok "GBA with a save profile: the profile config comes after the scaling config" ||
+	{ cat "$T/out"; echo "appended: $(appended)"; bad "GBA profile scaling config (rc $lrc)"; }
+launch_rom snes9x "$T/share/roms/snes/game.sfc"
+[ "$lrc" = 0 ] && [ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg" ] &&
+	[ ! -e "$T/run/x7-scale.cfg" ] &&
+	ok "SNES after GBA: no scaling config, the stale one removed (integer default)" ||
+	{ cat "$T/out"; echo "appended: $(appended)"; bad "SNES scaling config (rc $lrc)"; }
+: > "$T/run/x7-scale.cfg"
+launch_rom gpsp "$T/share/roms/./gba/game.gba"
+[ "$lrc" = 0 ] && [ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg" ] &&
+	[ ! -e "$T/run/x7-scale.cfg" ] &&
+	ok "an odd path to a GBA game: no scaling config (integer default)" ||
+	{ cat "$T/out"; echo "appended: $(appended)"; bad "odd-path GBA scaling config (rc $lrc)"; }
+: > "$T/run/x7-scale.cfg"
+launch_tile retroarch
+[ "$lrc" = 0 ] && [ "$(appended)" = "$T/usrshare/x7game/retroarch-fixed.cfg" ] &&
+	[ ! -e "$T/run/x7-scale.cfg" ] &&
+	ok "--app retroarch: no scaling config, a stale one removed" ||
+	{ cat "$T/out"; echo "appended: $(appended)"; bad "--app retroarch scaling config (rc $lrc)"; }
 # a former top-level game folder: its saves under saves/<folder>/ are
 # copied (never moved) on the first start, the files of that game only, and
 # what is already in the new folder is kept
