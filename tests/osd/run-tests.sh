@@ -597,9 +597,12 @@ echo "$PERFORM" | grep -qF 'x7_reset_pending = 0' ||
 ! grep -A3 'psxCpu->Execute();' "$PCPORT" | grep -qF 'x7_reset_pending = 0' ||
 	{ echo "FAIL: main clears the flag before the reset is done"; rc=1; }
 PCREC=$WORK/pc/src/recompiler/mips/recompiler.c
-# 5 dispatch loops plus 2 direct-return fastpath branch tests
-[ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -eq 7 ] ||
-	{ echo "FAIL: not all 7 dispatch-loop checks exit on a deferred reset"; rc=1; }
+# 5 dispatch loops plus 2 direct-return fastpath branch tests. The 7th was
+# in recExecuteBlock(): a real BIOS's psxExecuteBios() spins in softCall()
+# on ExecuteBlock() until the PC reaches its target, and a check there
+# returned without progress forever - Reset froze right after psxReset().
+[ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -eq 6 ] ||
+	{ echo "FAIL: expected 6 top-level dispatch-loop checks (ExecuteBlock must make progress); got $(grep -Fc 'bnez  $t9, exit%=' "$PCREC")"; rc=1; }
 grep -q 'extern unsigned int x7_reset_pending;' "$WORK/pc/src/r3000a.h" ||
 	{ echo "FAIL: the deferred reset flag is not shared with port.c"; rc=1; }
 # only the top-level interpreter loop checks the flag: intExecuteBlock must
