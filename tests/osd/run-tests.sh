@@ -779,6 +779,30 @@ fi
 for f in x7fb_hw_plan x7fb_set_output x7fb_blit x7fb_put_row; do
 	grep -q "$f" "$WORK/ra_sharp.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
+
+# the filter type is a normal config key (saved by the config and overrides),
+# x7fb-only, missing = sharp-bilinear, and applies live from the menu
+echo "== x7fb filter type setting =="
+RA_CFG=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch.cfg
+grep -qF 'SETTING_UINT("x7fb_filter_type"' "$WORK/ra/configuration.c" &&
+grep -qF 'DEFAULT_X7FB_FILTER_TYPE X7FB_FILTER_SHARP_BILINEAR' "$WORK/ra/config.def.h" &&
+grep -q 'X7FB_FILTER_SHARP_BILINEAR = 0' "$WORK/ra/menu/menu_defines.h" ||
+	{ echo "FAIL: x7fb_filter_type is not a normal setting defaulting to sharp-bilinear"; rc=1; }
+# no forced config writes the key: a user's saved choice survives the fixed
+# config, the per-system file and the defaults step
+! grep -q 'x7fb_filter_type' "$RA_CFG" "$RA_FIXED" \
+	"$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch" ||
+	{ echo "FAIL: a forced config sets x7fb_filter_type over the user's saved choice"; rc=1; }
+awk '/^static size_t setting_get_string_representation_uint_x7fb_filter_type\(/,/^}/' \
+	"$WORK/ra/menu/menu_setting.c" |
+	grep -qF 'MENU_ENUM_LABEL_VALUE_X7FB_FILTER_BILINEAR' &&
+awk '/^static void x7fb_apply_state_changes\(/,/^}/' "$WORK/ra/gfx/drivers/x7fb_gfx.c" |
+	grep -qF 'settings->uints.x7fb_filter_type' ||
+	{ echo "FAIL: the filter type does not reach the driver live from the menu"; rc=1; }
+grep -q 'MENU_ENUM_SUBLABEL_X7FB_FILTER_TYPE' "$WORK/ra/intl/msg_hash_us.h" &&
+grep -q 'No effect with Integer Scale on or Bilinear Filtering off' \
+	"$WORK/ra/intl/msg_hash_us.h" ||
+	{ echo "FAIL: the sublabel does not say when the setting has no effect"; rc=1; }
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
 	-o "$WORK/test_sharp" "$HERE/test_sharp.c"; then
 	"$WORK/test_sharp" || rc=1

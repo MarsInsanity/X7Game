@@ -75,6 +75,7 @@ printf '1\n' > "$T/share/system/retroarch/defaults.version"
 	echo 'audio_latency = "99"'
 	echo 'video_smooth = "true"'
 	echo 'video_vsync = "true"'
+	echo 'x7fb_filter_type = "1"'
 } > "$CFG"
 cp "$CFG" "$W/before"
 sed -e 's/^video_scale_integer .*/video_scale_integer = "true"/' \
@@ -85,6 +86,7 @@ check "the version is now 2" grep -q '^2$' "$T/share/system/retroarch/defaults.v
 check "no full reset (.old)" test ! -e "$CFG.old"
 check "the user's button and audio lines are still there" \
 	sh -c 'grep -q "^input_player1_a_btn = \"7\"" "$1" && grep -q "^audio_latency = \"99\"" "$1"' sh "$CFG"
+check "a saved x7fb filter type survives" grep -q '^x7fb_filter_type = "1"$' "$CFG"
 
 echo "== a missing video_smooth key is added =="
 fresh 2
