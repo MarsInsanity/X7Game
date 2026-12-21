@@ -341,7 +341,6 @@ CASE_CABLE=configured
 CASE_UDC=ci_hdrc.0
 CASE_BOUND=
 CASE_AWAY=
-CASE_DEBUG=0
 rd_setup() {	# rd_setup <dir>: the same state for one reader
 	local d=$1
 	rm -rf "$d"
@@ -350,7 +349,6 @@ rd_setup() {	# rd_setup <dir>: the same state for one reader
 		printf '%b' "$CASE_DEVOPS" >"$d/devopts"
 	fi
 	[ "$CASE_CHARGE" = 1 ] && : >"$d/usb-charge"
-	[ "$CASE_DEBUG" = 1 ] && : >"$d/usb-debug"
 	if [ -n "$CASE_CABLE" ]; then
 		printf '%s\n' "$CASE_CABLE" >"$d/udc/ci_hdrc.0/state"
 	fi
@@ -415,7 +413,6 @@ reset_case() {
 	CASE_UDC=ci_hdrc.0
 	CASE_BOUND=
 	CASE_AWAY=
-	CASE_DEBUG=0
 }
 usb_shell_on='usb_shell=on\n'
 reset_case
@@ -517,10 +514,6 @@ readers_case "unknown with the switch off" off 1 absent
 reset_case
 CASE_AWAY=$((NOW - 1000))
 readers_case "a stale away stamp without Charge only is cleared" on 0 absent
-reset_case
-CASE_DEBUG=1
-readers_case "a per-cable debugging marker alone does not gate" on 0 absent
-CASE_DEBUG=0
 
 echo "== the security shapes (usb_shell=on) =="
 table

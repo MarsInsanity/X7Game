@@ -2206,12 +2206,13 @@ exit 0'
 		eval 'grep -qx on "$T/out" && grep -q "usb-shell apply" "$EV" && [ ! -e "$T/run/x7-usb-charge" ]'
 	: > "$EV"
 	xfer debug
-	check "XFER-12 debug with no charge set: USB debugging for this cable (marker, shell told)" \
-		eval 'grep -q "usb-shell apply" "$EV" && [ -e "$T/run/x7-usb-debug" ] && [ ! -e "$T/run/x7-usb-charge" ]'
+	check "XFER-12 debug with no Charge only: nothing to change, the shell not told" \
+		eval '! grep -q "usb-shell" "$EV" && [ ! -e "$T/run/x7-usb-charge" ]'
+	xfer charge
 	: > "$EV"
-	xfer unplugged
-	check "XFER-12 unplugged: the per-cable USB debugging choice ends too" \
-		eval 'grep -q "usb-shell apply" "$EV" && [ ! -e "$T/run/x7-usb-debug" ]'
+	xfer debug
+	check "XFER-12 debug ends Charge only for this cable, the shell told" \
+		eval 'grep -q "usb-shell apply" "$EV" && [ ! -e "$T/run/x7-usb-charge" ]'
 	# a cable pulled where the frontend did not see it (in a game): the
 	# shell's next look at x7-devopts ends Charge only, when two looks see
 	# the bound gadget say "not attached" at least 3 s apart
@@ -2503,12 +2504,8 @@ t_usbdefault() {
 	check "DEF-1 the last usb_connect line wins (unknown: off)" \
 		[ "$(dv usb_shell)" = off ]
 	printf 'usb_shell=on\nusb_connect=ask\n' > "$D"
-	: > "$T/run/x7-usb-debug"
-	check "DEF-1 per-cable USB debugging marker does not gate the shell" \
-		[ "$(dv usb_shell)" = on ]
-	rm -f "$T/run/x7-usb-debug"
 	: > "$T/run/x7-usb-charge"
-	check "DEF-1 ...but Charge only for the cable wins" \
+	check "DEF-1 Charge only for the cable wins under Ask" \
 		[ "$(dv usb_shell)" = off ]
 	rm -f "$T/run/x7-usb-charge"
 	printf 'usb_shell=on\nusb_connect=debug\n' > "$D"
@@ -2684,7 +2681,7 @@ t_usbdefault() {
 		grep -q "shell off" "$T/run/x7-usb-shell.state"
 	kill "$sp" 2> /dev/null
 	pkill -f "$T/x7-usb-shell" 2> /dev/null
-	rm -f "$T/run/x7-usb-debug" "$D"
+	rm -f "$D"
 
 	local G=$T/cfg/usb_gadget/x7game2
 	mkdir -p "$T/cfg/usb_gadget" "$T/udc/ci_hdrc.0"
@@ -2739,7 +2736,6 @@ t_usbdefault() {
 	check "DEF-5 boot with usb_connect unknown: serial only (fail closed)" \
 		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ ! -e "$G/configs/c.1/ncm.usb0" ] &&
 		[ "$(cat "$G/idProduct")" = 0x0104 ] && grep -qx ci_hdrc.0 "$G/UDC"'
-	rm -f "$T/run/x7-usb-debug"
 	printf 'usb_shell=banana\n' > "$D"
 	usbnet_run net-sync
 	check "DEF-5 an invalid value takes it away again" eval '[ ! -e "$G/configs/c.1/ncm.usb0" ]'
