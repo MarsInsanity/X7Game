@@ -155,9 +155,13 @@ free MSX BIOS that runs most cartridge games.
 
 ### The BIOS checklist
 
-**Settings → BIOS Checklist** tells you which BIOS files are on the card.
-The systems you have games for come first. **All good** means every file the
-system needs is there; **Something missing** means a required one is not;
+**Settings → System → BIOS Checklist** tells you which BIOS files are on
+the card.
+The systems you have games for come first. **All good** means nothing you
+can add is missing; uncovered regions show in the row's "Not covered: ..."
+note. **Okay • 1 optional BIOS missing** counts the files or "one of"
+groups you can add (one per group, however many names it has) and means the
+system works without them; **Something missing** means a required one is not;
 **A wrong file** means a file of the right name is there but its contents
 are not a known-good dump. Press **A** on a system to see its files: each
 row gives the file's path under `X7DATA`, whether it is Required or
@@ -165,10 +169,13 @@ Optional, and its state — OK with the matched model or region, Wrong file
 or bad copy, Missing, Found (not checked), or Checking... while the card
 is read. Files in an "one of" group are alternatives: any one is enough.
 For Sega CD, the files are split by region: only discs of that region need
-that group, one region is enough for **All good**, and the row names any
-regions you have not covered. Files marked Optional with an "Used if the
-emulator's BIOS option..." note are loaded only when you change that core
-option; they never make a working setup say **Something missing**.
+that group, one region is enough for the system to work, and missing region
+files appear only in the row's "Not covered: ..." note, not in the count.
+Files marked Optional with an "Used if the emulator's BIOS option..." note
+are loaded only when you change that core option; they count as missing
+optional BIOSes, but never make a working setup say **Something missing**.
+Files X7 Game copies itself, such as the blueMSX C-BIOS machines, are
+marked provided and are never counted as missing.
 
 X7 Game checks files by MD5 against a list of known-good dumps that ships
 with the console. It hashes the file when the page opens, a little at a
@@ -731,7 +738,6 @@ Open the Settings tab (L1 from Games). The list:
 | **Security** | Device lock, child mode | PIN, child mode, the allowed apps and games, play time |
 | **System** | Languages, buttons, time | See below |
 | **About handheld** | ⟨device name⟩, X7 Game ⟨version⟩ | See below |
-| **BIOS Checklist** | BIOS files, checked by MD5 | See [The BIOS checklist](#the-bios-checklist) |
 
 Up/Down moves, **A** opens a row, **B** goes back one level.
 
@@ -793,6 +799,7 @@ You can also change one game's cartridge color from its X options panel
 | **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
 | **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
+| **BIOS Checklist** | BIOS files, checked by MD5 — see [The BIOS checklist](#the-bios-checklist). |
 
 ### Time & date
 
