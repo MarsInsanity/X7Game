@@ -145,7 +145,7 @@ So, for each change you want tested:
 | | |
 |---|---|
 | CPU | MIPS 74Kc, **one core**, 900 MHz, hardware FPU (MIPS32r2, little-endian) |
-| RAM | about **114 MiB** for programs, plus zram (32 MiB by default). **In the first 15-20 s after power-on only about 38 MiB exist**: the rest is released later (`/run/x7-ram.state` says `pending` until then). The frontend starts in that window, so it must start small |
+| RAM | about **114 MiB** for programs, plus zram (128 MiB by default). **In the first 15-20 s after power-on only about 38 MiB exist**: the rest is released later (`/run/x7-ram.state` says `pending` until then). The frontend starts in that window, so it must start small |
 | GPU | **none**: all drawing is done by the CPU |
 | Screen | 640x480 framebuffer, `/dev/fb0` (driver `hc16xx-gma-fb`). The text console runs at 32 bpp |
 | Buttons | D-pad, A, B, X, Y, L1, L2, R1, R2, SELECT, START, FN, VOL+, VOL-, POWER. No analog input: the sticks are wired to the D-pad and the face buttons |
