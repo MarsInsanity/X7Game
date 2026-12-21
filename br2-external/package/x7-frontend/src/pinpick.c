@@ -283,6 +283,7 @@ static const struct page_def pd_pin = {
 	.key = pp_key,
 	.draw = pp_draw,
 	.hints = pp_hints,
+	.flags = PF_PROMPT,
 };
 
 /* the page mode's open: the wheel over the Settings page that is up.

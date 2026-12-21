@@ -903,3 +903,7 @@ This is the console's live system, not stored files. It cannot be changed, copie
 These files start the console. If you change them, it might not start any more. Go on?	这些文件用于启动主机。如果更改它们，主机可能无法再启动。要继续吗？
 The security settings cannot be saved, so the PIN is not asked here.	无法保存安全设置，因此这里不会询问 PIN。
 This folder is read-only	此文件夹为只读
+Ask	询问
+When connected to a computer	连接到电脑时
+Connect the USB cable to a computer.	将 USB 线连接到电脑。
+X7DATA will appear there as a USB drive.	X7DATA 会显示为 USB 驱动器。

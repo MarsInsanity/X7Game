@@ -122,6 +122,13 @@ static struct page *top_page(void)
 	return depth > 0 ? &stack[depth - 1] : NULL;
 }
 
+int nav_dialog_open(void)
+{
+	const struct page *p = top_page();
+
+	return p && (p->def->flags & (PF_DIALOG | PF_PROMPT));
+}
+
 static void page_build(struct page *p)
 {
 	if (p->def->build)

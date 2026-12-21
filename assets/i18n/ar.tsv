@@ -908,3 +908,7 @@ This is the console's live system, not stored files. It cannot be changed, copie
 These files start the console. If you change them, it might not start any more. Go on?	هذه الملفات تشغّل الجهاز. إذا غيّرتها فقد لا يعمل الجهاز بعد ذلك. هل تريد المتابعة؟
 The security settings cannot be saved, so the PIN is not asked here.	تعذّر حفظ إعدادات الأمان، لذلك لا يُطلب رمز PIN هنا.
 This folder is read-only	هذا المجلد للقراءة فقط
+Ask	اسأل
+When connected to a computer	عند الاتصال بجهاز كمبيوتر
+Connect the USB cable to a computer.	صِل كابل USB بجهاز كمبيوتر.
+X7DATA will appear there as a USB drive.	‏ستظهر X7DATA هناك كمحرك USB.

@@ -1,12 +1,21 @@
 #!/bin/bash
 # usbxfer - "Use USB to" (usbxfer.c): the dialog a computer on the OTG cable
-# brings up on Home, and Transfer files (X7DATA given to the computer as a
-# USB drive), with a stand-in for /usr/sbin/x7-usb-transfer that logs its
+# brings up, Transfer files (X7DATA given to the computer as a USB
+# drive), with a stand-in for /usr/sbin/x7-usb-transfer that logs its
 # calls and answers from files this test sets (X7FE_FAKE_USBXFER), and a
 # fake udc state file the script changes with its Wudc= token:
-#   - the dialog on Home when the cable is "configured"; not on another page,
-#     not in a game, not in child mode; USB debugging only with the switch on;
+#   - the dialog on Home or any resting page when the cable is
+#     "configured"; pending while a panel is up and asked once it closes;
+#     not during a game (asked after it), child mode, or a quiet time;
 #     closed when the cable goes out; the cable seen again opens it again;
+#   - cable detection: suspended >= 3 s -> configured is a plug-in, a
+#     short suspend is a wake-up; a connection made during a long frame
+#     gap (a game ran) and still configured is asked on the way back;
+#   - Settings > System's "When connected to a computer": Ask, Transfer
+#     files, USB debugging (only with the USB shell switch on), Charge
+#     only; USB debugging hidden without the switch;
+#   - Settings > System's Transfer files row: starts by hand, waits for
+#     a computer, Stop works, same checks (child mode refused);
 #   - each choice runs its command, B none; Transfer files that cannot
 #     start says why (in use, no X7DATA, refused);
 #   - the transfer screen: still (no redraws), nothing of /share read; the
@@ -63,6 +72,9 @@ UXPLUG="w300,Wudc=configured,w1800"
 # a transfer started from the dialog (Charge only is where it opens when the
 # switch is off: one up is Transfer files)
 UXSTART="$UXPLUG,U,A,w1500"
+# Settings list to System: R1 (Apps), R1 (Settings), 8 Downs to System, A
+UXSYS='w300,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w700'
+ux_save() { cp "$PGROOT/$UXCFG" "$LOG/$1.cfg" 2>/dev/null || :; }
 
 echo "== UX: Use USB to / Transfer files =="
 rm -rf "$UXBASE"
@@ -140,14 +152,21 @@ ux_fresh
 ux_run ux_unplugask "$UXPLUG,Wudc=not attached,w3600,A,w1800,q"
 ux_fresh
 ux_run ux_replug "$UXPLUG,B,w300,Wudc=not attached,w3600,Wudc=configured,w1800,U,w300,B,w300,q"
-# not on Home: another tab, the Game page; not in child mode
+# on Settings or the Game page (any resting page): the dialog stands over it
 ux_fresh
-ux_run ux_settings "R1,w1000,R1,w1000,Wudc=configured,w1800,sUX-settings,L1,w1000,L1,w1500,q"
+ux_run ux_settings "R1,w1000,R1,w1000,Wudc=configured,w1800,sUX-settings,q"
 ux_fresh
 ux_run ux_gamepage "w300,A,w1500,Wudc=configured,w1800,B,w1500,q"
+# a cable connected during a game: nothing while it runs (no frames), then
+# the question once the return has ended
 ux_fresh
 ux_run ux_ingame "w300,A,w1500,A,w2500,Wudc=configured,w5000,B,w2500,q" \
 	X7FE_FAKE_GAME='sleep 3; exit 0'
+# the frame loop away for more than GAP_MS with the cable configured during
+# it (a long game) and still configured: asked on the way back (fresh=1)
+ux_fresh
+ux_run ux_freshgap "w300,A,w1500,A,w2500,Wudc=configured,w8000,B,w1500,q" \
+	X7FE_FAKE_GAME='sleep 5; exit 0'
 ux_fresh
 ux_sec child=1 mode=block
 ux_run ux_child "$UXPLUG,q" X7FE_SEC_DIR="$PGROOT/uxsec"
@@ -165,10 +184,48 @@ ux_fresh
 ux_run ux_susp_replug "$UXPLUG,B,w300,Wudc=suspended,w1500,Wudc=default,w200,Wudc=addressed,w100,Wudc=configured,w1800,B,w300,q"
 ux_fresh
 ux_run ux_susp_resume "$UXPLUG,B,w300,Wudc=suspended,w1500,Wudc=configured,w1800,q"
-# a cable that is in with a screen of the dialog's kind up, or on another
-# page, says why in the log
+# suspended >= UNPLUG_MS then configured (a cable pulled on this musb may
+# read suspended): a new connection, asks again
 ux_fresh
-ux_run ux_why "R1,w1000,R1,w1000,Wudc=default,w300,Wudc=configured,w1800,q"
+ux_run ux_susp_long "$UXPLUG,B,w300,Wudc=suspended,w3600,Wudc=configured,w1800,q"
+# while Home's options panel is up the connection waits; closing the panel
+# asks (the pending line then asked later)
+ux_fresh
+ux_run ux_pending "w300,X,w400,Wudc=configured,w1200,sUX-pending,B,w1200,sUX-pending-cleared,q"
+# --- Settings > System: "When connected to a computer" and manual start --
+# default (Ask) opens the dialog; each stored value runs its own action
+ux_fresh
+ux_cfg usb_connect=ask
+ux_run ux_set_ask "$UXPLUG,B,w600,q"
+ux_fresh
+ux_cfg usb_connect=files
+ux_run ux_set_files "$UXPLUG,w1500,q"
+ux_fresh
+ux_dbg
+ux_cfg usb_connect=debug
+ux_run ux_set_debug "$UXPLUG,q"
+ux_fresh
+ux_cfg usb_connect=charge
+ux_run ux_set_charge "$UXPLUG,q"
+# child mode never runs the setting (nor asks)
+ux_fresh
+ux_sec child=1 mode=block
+ux_cfg usb_connect=files
+ux_run ux_set_child "$UXPLUG,q" X7FE_SEC_DIR="$PGROOT/uxsec"
+# System page: the choice row, with the USB shell switch off (3 options,
+# USB debugging hidden) and on (4 options); choosing saves the key
+ux_fresh
+ux_run ux_sys_off "$UXSYS,D,D,D,D,D,w300,A,w800,sUX-sys-off,B,w500,R,w800,R,w800,q"
+ux_save ux_sys_off
+ux_fresh
+ux_dbg
+ux_run ux_sys_on "$UXSYS,D,D,D,D,D,w300,A,w800,sUX-sys-on,D,D,A,w800,q"
+ux_save ux_sys_on
+# manual Transfer files (Settings > System): starts with the cable not
+# attached, waits and says so, Stop works as usual
+ux_fresh
+ux_run ux_manual "$UXSYS,D,D,D,D,D,D,A,w1800,sUX-manual-wait,B,w500,R,w300,A,w1800,sUX-manual-back,q" \
+	X7FE_DRAWLOG=1
 
 # --- Transfer files ---------------------------------------------------------
 ux_fresh
@@ -329,6 +386,17 @@ def toasts(tag):
 def systems(tag):
     return re.findall(r"x7fe: systems: .*? snes=(\d+)", err(tag))
 
+def ulog(tag):
+    # the frontend's own lines of the cable and the transfer (fe_log: in the
+    # switcher log on the console, here on stderr too)
+    return re.findall(r"x7fe: log (usb .*)", err(tag))
+
+def opens(tag):
+    return [l for l in ulog(tag) if "the Use USB to dialog opens" in l]
+
+def refused(tag):
+    return [l for l in ulog(tag) if "configured, no dialog:" in l]
+
 # --- the dialog ---
 a = ask("ux_ask")
 ck("on Home, a cable that is configured asks: Use USB to, Transfer files and "
@@ -355,26 +423,27 @@ ck("the cable out and in again asks again; unplugged ran once (%s, %d asks)"
    % (cmds("ux_replug"), len(ask("ux_replug"))),
    cmds("ux_replug") == ["unplugged"] and len(ask("ux_replug")) == 2 and
    " focus=0 " in ask("ux_replug")[1])
-ck("on the Settings tab nothing is asked (%d)" % len(ask("ux_settings")),
-   len(ask("ux_settings")) == 0 and cmds("ux_settings") == [])
-ck("on the Game page nothing is asked, nor back on Home with the cable in",
-   len(ask("ux_gamepage")) == 0 and cmds("ux_gamepage") == [])
-ck("in a game nothing is asked, nor back on Home with the cable in",
-   len(ask("ux_ingame")) == 0 and cmds("ux_ingame") == [] and
-   "game over" in err("ux_ingame"))
+ck("on the Settings tab the dialog asks over the page (%s)" %
+   ask("ux_settings")[:1], len(ask("ux_settings")) == 1 and
+   cmds("ux_settings") == [] and "x7fe: page Settings:" in err("ux_settings"))
+ck("on the Game page the dialog asks too (%s)" % ask("ux_gamepage")[:1],
+   len(ask("ux_gamepage")) == 1 and cmds("ux_gamepage") == [] and
+   "x7fe: page Settings" not in err("ux_gamepage"))
+ck("in a game nothing is asked while it runs; back on the Game page it asks "
+   "(%s)" % ask("ux_ingame")[:1],
+   len(ask("ux_ingame")) == 1 and cmds("ux_ingame") == [] and
+   "game over" in err("ux_ingame") and
+   err("ux_ingame").find("x7fe: dialog title=[Use USB to]") >
+   err("ux_ingame").find("game over"))
+ck("a cable configured during a long gap (a game ran) and still configured "
+   "is asked on the way back, fresh=1 (%s)" % ulog("ux_freshgap"),
+   len(ask("ux_freshgap")) == 1 and cmds("ux_freshgap") == [] and
+   any("fresh=1" in l for l in ulog("ux_freshgap")) and
+   "game over" in err("ux_freshgap") and
+   err("ux_freshgap").find("x7fe: dialog title=[Use USB to]") >
+   err("ux_freshgap").find("game over"))
 ck("child mode: nothing is asked", len(ask("ux_child")) == 0 and
    cmds("ux_child") == [])
-
-def ulog(tag):
-    # the frontend's own lines of the cable and the transfer (fe_log: in the
-    # switcher log on the console, here on stderr too)
-    return re.findall(r"x7fe: log (usb .*)", err(tag))
-
-def opens(tag):
-    return [l for l in ulog(tag) if "the Use USB to dialog opens" in l]
-
-def refused(tag):
-    return [l for l in ulog(tag) if "configured, no dialog:" in l]
 
 ck("the log has the cable: its start-up word, then each change once, with "
    "the uptime and the gates (%s)" % ulog("ux_ask")[:3],
@@ -390,9 +459,6 @@ ck("the log keeps its queue's order: the held-back start-up status is "
    bool(_i and _j and _i[0][0] < _j[0][0]))
 ck("... and it is bounded: no line while the word stays (%d lines)" %
    len(ulog("ux_ask")), len(ulog("ux_ask")) <= 6)
-ck("a connection that opens nothing says why: not on Home (%s)" %
-   refused("ux_why")[:1], len(refused("ux_why")) == 1 and
-   len(opens("ux_why")) == 0)
 ck("a connection already there at start-up is not a plug-in: no 'configured' "
    "line of a refusal either (%s)" % ulog("ux_already"),
    len(opens("ux_already")) == 0)
@@ -404,8 +470,107 @@ ck("a suspended port set up again (default, addressed, configured) is a "
 ck("a suspended port that only wakes is not (%d opens)" %
    len(opens("ux_susp_resume")), len(opens("ux_susp_resume")) == 1 and
    cmds("ux_susp_resume") == [])
+ck("a suspended port for 3.6 s then configured is a plug-in: asks again "
+   "(%d opens, %s)" % (len(opens("ux_susp_long")),
+                       [l for l in ulog("ux_susp_long")
+                        if "suspended" in l and "new connection" in l]),
+   len(opens("ux_susp_long")) == 2 and cmds("ux_susp_long") == [] and
+   any("suspended" in l and "a new connection" in l
+       for l in ulog("ux_susp_long")))
 ck("a cable in when the frontend starts: nothing is asked",
    len(ask("ux_already")) == 0 and cmds("ux_already") == [])
+_p = err("ux_pending")
+ck("while a panel is up the connection is pending, then asked when it "
+   "closes (%s; %s)" % (ask("ux_pending")[:1],
+                        [l for l in ulog("ux_pending") if "pending" in l or
+                         "asked later" in l]),
+   len(ask("ux_pending")) == 1 and
+   any("pending: the question waits" in l and "panel=1" in l
+       for l in ulog("ux_pending")) and
+   any("asked later" in l and "the Use USB to dialog opens" in l
+       for l in ulog("ux_pending")) and
+   _p.find("x7fe: snapshot UX-pending ") >= 0 and
+   _p.find("x7fe: dialog title=[Use USB to]") >
+   _p.find("x7fe: snapshot UX-pending "))
+
+# --- Settings > System: "When connected to a computer" and manual start ---
+ck("setting Ask: the dialog opens, nothing run (%s)" % ask("ux_set_ask"),
+   len(ask("ux_set_ask")) == 1 and cmds("ux_set_ask") == [] and
+   len(opens("ux_set_ask")) == 1)
+ck("setting Transfer files: starts straight away, no dialog (%s, %s)" %
+   (cmds("ux_set_files"),
+    [l for l in ulog("ux_set_files") if "setting" in l]),
+   cmds("ux_set_files") == ["start"] and
+   len(ask("ux_set_files")) == 0 and
+   any("setting Transfer files applied" in l
+       for l in ulog("ux_set_files")) and
+   "dialog title=[Transfer files] rows=0" in err("ux_set_files"))
+ck("setting USB debugging (switch on): runs debug, no dialog (%s, %s)" %
+   (cmds("ux_set_debug"),
+    [l for l in ulog("ux_set_debug") if "setting" in l]),
+   cmds("ux_set_debug") == ["debug"] and
+   len(ask("ux_set_debug")) == 0 and
+   any("setting USB debugging applied" in l
+       for l in ulog("ux_set_debug")))
+ck("setting Charge only: runs charge, no dialog (%s, %s)" %
+   (cmds("ux_set_charge"),
+    [l for l in ulog("ux_set_charge") if "setting" in l]),
+   cmds("ux_set_charge") == ["charge"] and
+   len(ask("ux_set_charge")) == 0 and
+   any("setting Charge only applied" in l
+       for l in ulog("ux_set_charge")))
+ck("setting Transfer files in child mode: refused, nothing started (%s, %s)" %
+   (cmds("ux_set_child"), refused("ux_set_child")),
+   cmds("ux_set_child") == [] and len(ask("ux_set_child")) == 0 and
+   any("child mode" in l for l in refused("ux_set_child")))
+
+def cfg(tag):
+    try:
+        return open(os.path.join(log, tag + ".cfg"), encoding="utf-8").read()
+    except OSError:
+        return None
+
+def page_named(tag, name):
+    return [l for l in err(tag).splitlines()
+            if l.startswith("x7fe: page %s:" % name)]
+
+_s = page_named("ux_sys_off", "System")
+ck("System lists When connected to a computer and the manual Transfer files "
+   "row (%s)" % _s[:1],
+   _s and "[Languages] [Time & date] [Game Switcher] [Hold FN for] "
+          "[Resume after power off] [When connected to a computer] "
+          "[Transfer files] [Reset all settings] [BIOS Checklist]" in _s[0])
+_r = page_named("ux_sys_off", "When connected to a computer")
+ck("with the USB shell switch off the choices have no USB debugging (%s)" %
+   _r, len(_r) >= 1 and _r[0].endswith(
+       ": [Ask] [Transfer files] [Charge only]") and
+   "USB debugging" not in _r[0])
+_c = cfg("ux_sys_off")
+ck("changing the choice in place saves each value, the last Charge only "
+   "(%r)" % _c, _c is not None and _c.count("usb_connect=") == 1 and
+   _c.endswith("usb_connect=charge\n"))
+_r = page_named("ux_sys_on", "When connected to a computer")
+ck("with the USB shell switch on USB debugging is offered too (%s)" % _r,
+   len(_r) >= 1 and _r[0].endswith(
+       ": [Ask] [Transfer files] [USB debugging] [Charge only]"))
+_c = cfg("ux_sys_on")
+ck("choosing USB debugging in the list saves usb_connect=debug (%r)" % _c,
+   _c is not None and _c.count("usb_connect=") == 1 and
+   _c.endswith("usb_connect=debug\n"))
+ck("manual Transfer files: starts and stops by hand, same commands (%s)" %
+   cmds("ux_manual"), cmds("ux_manual") == ["start", "stop"] and
+   len(ask("ux_manual")) == 0 and
+   "dialog title=[Transfer files] rows=0" in err("ux_manual") and
+   "dialog title=[Stop Transfer files?]" in err("ux_manual") and
+   any("Transfer files row: starting by hand" in l
+       for l in ulog("ux_manual")))
+_man = os.path.join(out, "UX-manual-wait.draw")
+_man_txt = open(_man, encoding="utf-8").read() if os.path.exists(_man) else ""
+ck("with no computer attached the transfer screen says to connect the USB "
+   "cable (%s)" % ("found" if "Connect the USB cable to a computer." in
+                   _man_txt else "missing"), "Connect the USB cable to a "
+   "computer." in _man_txt and "X7DATA is on the computer as a USB drive."
+   not in _man_txt)
 
 # --- Transfer files ---
 e = err("ux_files")
@@ -578,7 +743,8 @@ ck("start-up in child mode with the computer having it: stopped at once, no "
    "dialog title=[Transfer files]" not in err("ux_boot_child"))
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
           "ux_nomount", "ux_launch", "ux_boot_on", "ux_dirty",
-          "ux_startdirty", "ux_startnomount"):
+          "ux_startdirty", "ux_startnomount", "ux_pending", "ux_sys_off",
+          "ux_sys_on", "ux_manual"):
     ee = err(p)
     sn = re.findall(r"x7fe: snapshot (\S+) missing=(\d+)", ee)
     ck("%s: every character has a glyph in its %d snapshots" % (p, len(sn)),
