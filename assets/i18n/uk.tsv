@@ -903,3 +903,7 @@ This is the console's live system, not stored files. It cannot be changed, copie
 These files start the console. If you change them, it might not start any more. Go on?	Ці файли запускають консоль. Якщо їх змінити, вона може більше не запуститися. Продовжити?
 The security settings cannot be saved, so the PIN is not asked here.	Налаштування безпеки не вдається зберегти, тому PIN-код тут не запитується.
 This folder is read-only	Ця тека доступна лише для читання
+Ask	Запитати
+When connected to a computer	При підключенні до комп'ютера
+Connect the USB cable to a computer.	Підключіть USB-кабель до комп'ютера.
+X7DATA will appear there as a USB drive.	X7DATA з'явиться там як USB-накопичувач.

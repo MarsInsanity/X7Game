@@ -3,18 +3,24 @@
  * usbxfer - "Use USB to": what the console does when a computer is plugged
  * into its OTG port. The system side is /usr/sbin/x7-usb-transfer.
  *
- * On Home, the first time the cable's controller says "configured" a dialog
- * asks: Transfer files, USB debugging (only with Developer options' switch
- * on) or Charge only. Anywhere else (another page, a game, the start-up
- * lock) a new connection does nothing: the console stays as it is, which is
- * USB debugging as the switch says. Never in child mode.
+ * On a new connection (the cable's controller says "configured") the
+ * console does what Settings > System > "When connected to a computer"
+ * says: ask (the default: the "Use USB to" dialog), start Transfer files
+ * straight away, USB debugging as the switch says, or Charge only. A
+ * connection is seen on any page the console is resting on; while a
+ * panel, dialog, Game Switcher, lock or transition is up the connection
+ * waits and asks as soon as it clears, while the cable stays configured.
+ * Never in child mode.
  *
- * Transfer files gives X7DATA (/share) to the computer as a USB drive: the
- * console unmounts it, so from the start until it is back nothing here may
- * read or write /share. The transfer screen is the whole screen; B stops
- * (after a question), the computer's Eject or the cable pulled out stops
- * it by itself, and a game or an app asked for meanwhile is held back by a
- * question that offers to stop first.
+ * The dialog asks: Transfer files, USB debugging (only with Developer
+ * options' switch on) or Charge only. Transfer files gives X7DATA
+ * (/share) to the computer as a USB drive: the console unmounts it, so
+ * from the start until it is back nothing here may read or write /share.
+ * The transfer screen is the whole screen; B stops (after a question),
+ * the computer's Eject or the cable pulled out stops it by itself, and a
+ * game or an app asked for meanwhile is held back by a question that
+ * offers to stop first. Settings > System > Transfer files starts it by
+ * hand, the same way, and waits for a computer if none is attached.
  *
  * The cable is looked at four times a second in the frame and costs a
  * redraw only when its dialog opens or closes. Its changes, why a connection
@@ -23,6 +29,23 @@
  */
 #ifndef X7_USBXFER_H
 #define X7_USBXFER_H
+
+/* "When connected to a computer" (Settings > System): what a new
+ * connection does */
+enum usb_connect {
+	USB_CONNECT_ASK = 0,	/* the "Use USB to" dialog (the default) */
+	USB_CONNECT_FILES,	/* Transfer files, straight away */
+	USB_CONNECT_DEBUG,	/* USB debugging, as the switch says */
+	USB_CONNECT_CHARGE	/* Charge only: the shell off for this cable */
+};
+/* the saved choice; USB_CONNECT_ASK when unset or unknown, and while the
+ * USB debug shell option is off for USB_CONNECT_DEBUG */
+int  usbx_connect_get(void);
+/* save it (0 ok, -1 the card refused) */
+int  usbx_connect_set(int mode);
+/* Settings > System's Transfer files row: start the transfer by hand,
+ * with the dialog's own gates and path */
+void usbx_manual(void);
 
 /* at start-up (after the security file, before X7DATA is read): a transfer
  * a frontend that died left is shown again, or ended at once when the

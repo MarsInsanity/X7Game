@@ -114,7 +114,7 @@ grep '^x7fe: home ' "$LOG/p5.err" >"$LOG/p5.home"
 # ---------------------------------------------------- P6: the widgets
 echo "== P6: the widgets (the test build's demo page) =="
 fresh
-run p6 "$PGROOT" 'R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,D,D,D,D,w200,sdem00-system,A,w600,sdem01-top,A,w200,sdem02-toggle-on,D,R,w200,sdem03-choice-mild,R,w200,A,w100,sdem04-radio-mid,w500,sdem05-radio,U,A,w600,sdem06-back-mild,D,R,R,R,L,w200,sdem07-slider,D,D,D,D,D,w300,sdem08-rows,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,w700,sdem09-bottom,B,w600,q' X7FE_DEMO=1
+run p6 "$PGROOT" 'R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w600,D,D,D,D,D,D,D,D,w200,sdem00-system,A,w600,sdem01-top,A,w200,sdem02-toggle-on,D,R,w200,sdem03-choice-mild,R,w200,A,w100,sdem04-radio-mid,w500,sdem05-radio,U,A,w600,sdem06-back-mild,D,R,R,R,L,w200,sdem07-slider,D,D,D,D,D,w300,sdem08-rows,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,w700,sdem09-bottom,B,w600,q' X7FE_DEMO=1
 
 # ------------------------------------------- P7: static pages, no redraw
 echo "== P8: no memory for the pictures: the pages change without the move =="

@@ -42,8 +42,8 @@ below.
 
 ### Connecting to a computer (Use USB to)
 
-Connect the console's **OTG** USB-C port to a computer while you are on
-Home. A dialog "Use USB to" appears with these choices:
+Connect the console's **OTG** USB-C port to a computer. By default a dialog
+"Use USB to" appears with these choices:
 
 | Choice | What it does |
 |---|---|
@@ -53,10 +53,24 @@ Home. A dialog "Use USB to" appears with these choices:
 
 The dialog starts on **USB debugging** if that choice is shown, otherwise
 on **Charge only**. **A** picks the highlighted choice; **B** leaves things
-as they are. If you connect the cable anywhere else — in a game, on another
-page — there is no dialog: the console does as it did before, with the USB
-debug shell if it is switched on. In child mode the dialog does not appear
-and Transfer files cannot start.
+as they are. It appears on any page the console is resting on (Games, Apps
+or Settings). During a game, a transition, or while a panel or another
+dialog is open, the connection waits and the question comes as soon as the
+screen is free, while the cable stays connected. In child mode the dialog
+does not appear and Transfer files cannot start.
+
+**Settings > System > When connected to a computer** chooses what a new
+connection does instead of asking: **Ask** (the default, the dialog above),
+**Transfer files** (starts straight away), **USB debugging** (only offered
+while the USB debug shell developer option is on, with the same PIN rules
+as the dialog's choice) or **Charge only** (no question, no transfer). It
+is saved with the other system settings, and **Reset all settings** puts it
+back to Ask.
+
+**Settings > System > Transfer files** starts the transfer by hand, with
+the same checks as the dialog's Transfer files. If no computer is attached
+yet, the transfer screen waits and says to connect the USB cable; **B** and
+**Stop** work as usual.
 
 **Transfer files.** X7DATA appears on the computer as a USB drive. This
 works on Windows, macOS and Linux without drivers. Only X7DATA is given:
@@ -842,6 +856,8 @@ You can also change one game's cartridge color from its X options panel
 | **Game Switcher** | On or off (on by default): hold FN on Home to go back to a saved game, and hold FN in a game to save your place (see [Game Switcher](#game-switcher)). |
 | **Hold FN for** | Under Game Switcher, while it is on: how long FN is held in a game to save your place, 0.5 s to 5 s in half seconds (3 s by default). |
 | **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
+| **When connected to a computer** | Ask (the default), Transfer files, USB debugging or Charge only: what a new cable connection does (see [Connecting to a computer](#connecting-to-a-computer-use-usb-to)). |
+| **Transfer files** | Starts the transfer by hand, even before the cable is noticed; the same checks as the dialog's choice. |
 | **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
 | **BIOS Checklist** | BIOS files, checked by MD5 — see [The BIOS checklist](#the-bios-checklist). |

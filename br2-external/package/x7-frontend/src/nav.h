@@ -33,6 +33,9 @@ enum { TAB_GAMES, TAB_APPS, TAB_SETTINGS, TAB_COUNT };	/* L1/R1 go round */
  * tab behind it. Its .draw is required, and .anim should return
  * dialog_animating() */
 #define PF_DIALOG	2
+/* a prompt of the Settings stack that is not a PF_DIALOG card (the PIN
+ * wheel): the plug-in question waits while it is up */
+#define PF_PROMPT	4
 
 struct page;
 
@@ -91,6 +94,9 @@ void nav_child_mode_entered(void);
 int  nav_tab(void);
 /* how many pages are open on the Settings tab */
 int  nav_depth(void);
+/* the page on top of the Settings stack is a dialog or a prompt (a
+ * PF_DIALOG card, the PIN wheel): the USB question waits for it */
+int  nav_dialog_open(void);
 /* A button; 1 when the page logic used it up. Called for every button
  * after the panels and the Search page had theirs. */
 int  nav_key(int k);

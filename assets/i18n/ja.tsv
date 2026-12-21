@@ -903,3 +903,7 @@ This is the console's live system, not stored files. It cannot be changed, copie
 These files start the console. If you change them, it might not start any more. Go on?	これらのファイルは本体を起動します。変更すると、起動しなくなるかもしれません。続けますか？
 The security settings cannot be saved, so the PIN is not asked here.	セキュリティ設定を保存できないため、ここではPINを尋ねません。
 This folder is read-only	このフォルダは読み取り専用です
+Ask	確認する
+When connected to a computer	パソコンに接続したとき
+Connect the USB cable to a computer.	USBケーブルをパソコンに接続してください。
+X7DATA will appear there as a USB drive.	X7DATA は USB ドライブとして表示されます。
