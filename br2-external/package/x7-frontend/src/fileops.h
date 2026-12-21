@@ -128,9 +128,10 @@ int fo_fs_kind_at(const char *dir, const char *name);
 int fo_fs_kind_names(const char *dir, const char **names, int n);
 /* The same as fo_fs_kind(dir), and *ro (when not NULL) is 1 when the mount
  * the folder is on is read-only: the mount table's ro flag, the mount's
- * own option or the superblock's (after " - "). 0 when not, or when it
- * cannot be told (the write then says what is wrong). One look at the
- * folder and the mount table for both. */
+ * own option or the superblock's (after " - "), or fstatvfs()'s ST_RDONLY
+ * when the table is unreadable or does not know the device. 0 when not, or
+ * when it cannot be told (the write then says what is wrong). One look at
+ * the folder and the mount table for both. */
 int fo_fs_kind_ro(const char *dir, int *ro);
 /* Another mount table than /proc/self/mountinfo (the tests'); NULL or ""
  * for the real one. */
@@ -141,7 +142,8 @@ int fo_mount_scans(void);
 
 /* 1 when the folder dir is on a file system mounted read-only: the mount
  * table's ro flag for it (the mount's own option or the superblock's; the
- * same flag fo_fs_kind_ro returns). Every write is refused there up front
+ * fallback's fstatvfs when the table cannot say; the same flag
+ * fo_fs_kind_ro returns). Every write is refused there up front
  * with FO_E_RDONLY (fo_copy to it, fo_delete and fo_move from it,
  * fo_mkdir, fo_rename), so a delete of /usr is one message, not one error
  * per file. 0 when it is not, or cannot be told (the write then says what

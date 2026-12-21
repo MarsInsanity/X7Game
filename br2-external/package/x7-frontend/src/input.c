@@ -35,6 +35,7 @@
 extern void usbx_manual(void) __attribute__((weak));
 /* Weak: those builds link input.c without thumb.c too */
 extern unsigned thumb_job(void) __attribute__((weak));
+extern int sec_init(void) __attribute__((weak));
 #endif
 
 /* security.c's press hook (security.h declares it for the rest of the
@@ -1011,6 +1012,10 @@ static int script_key(const char *t)
  *   Wdevopts=<text>                        writes /boot/x7game/devopts
  *   Wmanual                                calls usbx_manual() (the manual
  *                                          Transfer files row)
+ *   Wsecreload                             reads the security file again
+ *                                          (a test changes child mode)
+ *   Wrepairlock=0|1                        removes / makes the repair lock
+ *                                          folder (a held repair check)
  *   Wshare=0|1                             unmounts / mounts the fake
  *                                          /share: 0 moves it aside and
  *                                          leaves an empty folder on the
@@ -1035,6 +1040,19 @@ static void script_world(const char *tok)
 	if (!strcmp(tok, "consume")) {
 		path_of(path, sizeof(path), "/run/x7-display.req");
 		unlink(path);
+		return;
+	}
+	if (!strcmp(tok, "secreload")) {
+		if (sec_init)
+			sec_init();
+		return;
+	}
+	if (!strncmp(tok, "repairlock=", 11)) {
+		path_of(path, sizeof(path), "/run/x7-datarepair.lock");
+		if (tok[11] == '0')
+			rmdir(path);
+		else
+			mkdir(path, 0755);
 		return;
 	}
 	if (!strcmp(tok, "manual")) {
