@@ -83,7 +83,16 @@ rc=0
 test -f "$R/fake-xfer.$1.rc" && rc=$(cat "$R/fake-xfer.$1.rc")
 case $1 in
 start)
+	if test -e "$R/fake-xfer.checking"; then
+		: > "$R/x7-usb-transfer.check"
+		sleep 0.1
+		rm -f "$R/x7-usb-transfer.check"
+	fi
 	if test "$rc" = 0; then
+		if test -e "$R/fake-xfer.logdir"; then
+			rm -f "$S/system/logs/switcher.log"
+			mkdir -p "$S/system/logs/switcher.log"
+		fi
 		echo on >"$R/x7-fake-usbxfer.status"
 		test -d "$S/roms" && mv "$S/roms" "$S/roms.pc"
 	elif test -f "$R/fake-xfer.start.status"; then
@@ -99,6 +108,10 @@ stop)
 		printf 'x' >"$S/roms/snes/fromPC.smc"
 		test "$rc" = 1 && echo exfat >"$R/x7-data.dirty" ;;
 	esac ;;
+unplugged|charge)
+	# the card can be written again once the command has cleared its fault
+	test -d "$S/system/logs/switcher.log" &&
+		rmdir "$S/system/logs/switcher.log" ;;
 status)
 	cat "$R/x7-fake-usbxfer.status" 2>/dev/null || echo off
 	exit 0 ;;
@@ -124,9 +137,9 @@ ux_run ux_charge2 "$UXPLUG,A,w600,q"
 # the cable out closes it (A on Home then opens the system, not a choice) and
 # runs "unplugged" once; in again opens it again
 ux_fresh
-ux_run ux_unplugask "$UXPLUG,Wudc=not attached,w1800,A,w1800,q"
+ux_run ux_unplugask "$UXPLUG,Wudc=not attached,w3600,A,w1800,q"
 ux_fresh
-ux_run ux_replug "$UXPLUG,B,w300,Wudc=not attached,w1800,Wudc=configured,w1800,U,w300,B,w300,q"
+ux_run ux_replug "$UXPLUG,B,w300,Wudc=not attached,w3600,Wudc=configured,w1800,U,w300,B,w300,q"
 # not on Home: another tab, the Game page; not in child mode
 ux_fresh
 ux_run ux_settings "R1,w1000,R1,w1000,Wudc=configured,w1800,sUX-settings,L1,w1000,L1,w1500,q"
@@ -160,6 +173,10 @@ ux_run ux_why "R1,w1000,R1,w1000,Wudc=default,w300,Wudc=configured,w1800,q"
 # --- Transfer files ---------------------------------------------------------
 ux_fresh
 ux_run ux_files "$UXSTART,sUX-xfer,w4000,q"
+# while x7-usb-transfer checks X7DATA, the wait screen says what is going on
+ux_fresh
+touch "$PGROOT/run/fake-xfer.checking"
+ux_run ux_checkwait "$UXSTART,q"
 # the transfer ends (B, Stop): the gadget's own flap right after it (the
 # computer sets the console up again, a second or two) asks nothing; a cable
 # pulled for 3 s and more and put in again, 15 s of quiet or not, asks
@@ -175,6 +192,14 @@ ux_run ux_unplug_replug "$UXSTART,Wudc=not attached,w4500,Wudc=default,w300,Wudc
 # Charge only, the cable pulled for long and put in again: asks again
 ux_fresh
 ux_run ux_charge_replug "$UXPLUG,A,w600,Wudc=not attached,w4000,Wudc=default,w300,Wudc=configured,w1800,B,w300,q"
+# Charge only, then the gadget's own re-plug (unbound for 1.5 s: the port
+# reads "not attached"): no "unplugged", the choice holds and nothing asks
+ux_fresh
+ux_run ux_charge_flap "$UXPLUG,A,w600,Wudc=not attached,w1500,Wudc=default,w300,Wudc=configured,w2000,q"
+# "not attached" for 2 s, broken by 0.25 s "default", then 2 s again: no
+# continuous 3 s, so no "unplugged"
+ux_fresh
+ux_run ux_charge_break "$UXPLUG,A,w600,Wudc=not attached,w2000,Wudc=default,w250,Wudc=not attached,w2000,Wudc=configured,w500,q"
 ux_fresh
 ux_rc start 2
 ux_run ux_fail2 "$UXSTART,sUX-fail-use,q"
@@ -211,10 +236,36 @@ ux_run ux_bstop "$UXSTART,B,w500,sUX-stop-q,A,w600,B,w500,R,w300,A,w1800,sUX-sto
 ux_fresh
 ux_rc stop 1
 ux_run ux_dirty "$UXSTART,Wxfer=ejected,w1500,sUX-repair,A,w400,A,w1500,q"
-# not mounted again: Home as with no X7DATA
+# start whose check found problems: not exported, the same repair question
+ux_fresh
+ux_rc start 1
+ux_run ux_startdirty "$UXSTART,w400,sUX-startdirty,w400,q"
+# start whose check flagged problems and mount back failed (exit 9): no
+# second stop check, no "in use" toast, the repair question comes
+ux_fresh
+ux_rc start 9
+ux_run ux_startnomount "$UXSTART,w400,sUX-startnomount,w400,q"
+# not mounted again: Home as with no X7DATA; the transfer's log lines stay
+# queued while it is unmounted and go out on the later remount
 ux_fresh
 ux_rc stop 2
-ux_run ux_nomount "$UXSTART,Wxfer=ejected,w1500,sUX-nomount,q"
+ux_run ux_nomount "$UXSTART,Wshare=0,Wxfer=ejected,w1500,sUX-nomount,Wshare=1,w1500,q"
+# stop 2 while a repair holds its lock: nothing says it could not be mounted
+ux_fresh
+mkdir "$PGROOT/run/x7-datarepair.lock"
+ux_rc stop 2
+ux_run ux_repairstop "$UXSTART,Wxfer=ejected,w1500,q"
+# a log that cannot be written keeps the lines queued until it can be
+ux_fresh
+touch "$PGROOT/run/fake-xfer.logdir"
+ux_run ux_logfail "$UXSTART,Wxfer=ejected,w1500,sUX-logfail,Wudc=not attached,w3600,w1500,q"
+# a queue that overflows while held records how many lines were dropped
+ux_fresh
+UXDROP=
+for _i in 1 2 3 4 5 6 7 8; do
+	UXDROP="${UXDROP}Wudc=default,w300,Wudc=addressed,w300,"
+done
+ux_run ux_logdrop "$UXSTART,${UXDROP}Wxfer=ejected,w1500,w1500,q"
 # the computer still has it: it stays, and the stop is not tried again at once
 ux_fresh
 ux_rc stop 3
@@ -331,6 +382,12 @@ ck("the log has the cable: its start-up word, then each change once, with "
    any(re.match(r"usb cable: 'not attached' -> 'configured' \(up=\d+\.\d, "
                 r"fresh=0, quiet 0 ms left, ux=0, state=\d+\)", l)
        for l in ulog("ux_ask")) and len(opens("ux_ask")) == 1)
+_u = ulog("ux_ask")
+_i = [(i, l) for i, l in enumerate(_u) if l.startswith("usb transfer: status is now off")]
+_j = [(i, l) for i, l in enumerate(_u) if l.startswith("usb cable: at start-up")]
+ck("the log keeps its queue's order: the held-back start-up status is "
+   "written before the newer start-up cable line (%s)" % _u[:3],
+   bool(_i and _j and _i[0][0] < _j[0][0]))
 ck("... and it is bounded: no line while the word stays (%d lines)" %
    len(ulog("ux_ask")), len(ulog("ux_ask")) <= 6)
 ck("a connection that opens nothing says why: not on Home (%s)" %
@@ -362,6 +419,10 @@ sec = re.findall(r"x7fe: t=(\d+) s: (\d+) frames, (\d+) redrawn", e)
 st = [s for s in sec if int(s[0]) >= 6]
 ck("the transfer screen is still: no frame redraws in %d seconds of it" %
    len(st), len(st) >= 2 and all(s[2] == "0" for s in st))
+_ws = re.findall(r"x7fe: wait (.*)", err("ux_checkwait"))
+ck("while x7-usb-transfer checks X7DATA the wait screen says "
+   "Checking X7DATA… (%s)" % _ws,
+   "Checking X7DATA\u2026" in _ws and "Please wait..." in _ws)
 ck("no list is read while the computer has it: the lists are read once, at "
    "the start (%s)" % systems("ux_files"), len(systems("ux_files")) == 1)
 ck("nothing is written to the log while the computer has X7DATA: its start "
@@ -392,6 +453,25 @@ ck("Charge only, the cable out for 4 s and in again: asks again, unplugged "
    "ran once (%s)" % cmds("ux_charge_replug"),
    len(opens("ux_charge_replug")) == 2 and
    cmds("ux_charge_replug") == ["charge", "unplugged"])
+ck("Charge only, a 1.5 s \"not attached\" flap of the gadget's own re-plug: "
+   "unplugged does not run, no second dialog (%s, %d asks)" %
+   (cmds("ux_charge_flap"), len(ask("ux_charge_flap"))),
+   cmds("ux_charge_flap") == ["charge"] and len(ask("ux_charge_flap")) == 1)
+ck("Charge only, 2 s \"not attached\", 0.25 s \"default\", 2 s \"not attached\" "
+   "again: unplugged does not run (%s)" % cmds("ux_charge_break"),
+   cmds("ux_charge_break") == ["charge"] and
+   len(ask("ux_charge_break")) == 1)
+ck("start 1 (dirty check found problems): the repair question comes, no "
+   "transfer screen (%s)" % dialogs("ux_startdirty")[-2:],
+   any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs("ux_startdirty")) and
+   "title=[Transfer files]" not in " ".join(dialogs("ux_startdirty")))
+ck("start 9 (check failed and mount back failed): no stop, no in-use toast, "
+   "the repair question comes (%s %s)" %
+   (cmds("ux_startnomount"), toasts("ux_startnomount")),
+   cmds("ux_startnomount") == ["start"] and
+   not any("X7DATA is in use" in t for t in toasts("ux_startnomount")) and
+   any("buttons=[NOT NOW][REPAIR]" in d
+       for d in dialogs("ux_startnomount")))
 ck("start 2: X7DATA is in use, it says so (%s)" % toasts("ux_fail2")[-1:],
    any("X7DATA is in use: Transfer files could not start" in t
        for t in toasts("ux_fail2")) and "title=[Transfer files]" not in
@@ -440,6 +520,35 @@ e = err("ux_nomount")
 ck("not mounted again: it says so, Home has no X7DATA (%s)" %
    toasts("ux_nomount")[-1:],
    any("X7DATA could not be mounted again" in t for t in toasts("ux_nomount")))
+ck("stop 2 while a repair holds its lock does not say it could not be mounted "
+   "(%s)" % toasts("ux_repairstop"),
+   not any("X7DATA could not be mounted again" in t
+           for t in toasts("ux_repairstop")))
+_sn = e.find("x7fe: snapshot UX-nomount")
+_ln = [e.find("x7fe: log usb transfer: x7-usb-transfer start -> exit 0"),
+       e.find("x7fe: log usb transfer: x7-usb-transfer stop -> exit 2")]
+ck("not mounted again: the log lines wait for the remount, then are "
+   "written in order (snapshot %d, start %d, stop %d)" % (_sn, _ln[0], _ln[1]),
+   _sn >= 0 and _ln[0] > _sn and _ln[1] > _ln[0])
+e = err("ux_logfail")
+_sn = e.find("x7fe: snapshot UX-logfail")
+_ln = [e.find("x7fe: log usb transfer: status is now on"),
+       e.find("x7fe: log usb transfer: status is now ejected"),
+       e.find("x7fe: log usb transfer: x7-usb-transfer stop -> exit 0"),
+       e.find("x7fe: log usb cable: out")]
+ck("a failed write keeps the lines queued: written once the log is back, "
+   "in order (snapshot %d, %s)" % (_sn, _ln),
+   _sn >= 0 and all(p > _sn for p in _ln) and
+   _ln[0] < _ln[1] < _ln[2] < _ln[3] and
+   "held back until X7DATA was ours" in e)
+_dr = [l for l in ulog("ux_logdrop")
+       if re.match(r"usb transfer: (\d+) log lines dropped$", l)]
+_held = [l for l in ulog("ux_logdrop")
+         if "held back until X7DATA was ours" in l and "was up=0.0" not in l]
+ck("a full queue keeps 12 held lines, drops the rest and records the count "
+   "(%s, %d held)" % (_dr, len(_held)),
+   len(_held) == 12 and len(_dr) == 1 and
+   int(_dr[0].split()[2]) > 0)
 ck("the computer still has it: it says so and stays, no second try at once "
    "(%s)" % cmds("ux_stop3"),
    any("The computer still has X7DATA" in t for t in toasts("ux_stop3")) and
@@ -468,7 +577,8 @@ ck("start-up in child mode with the computer having it: stopped at once, no "
    cmds("ux_boot_child") == ["stop"] and
    "dialog title=[Transfer files]" not in err("ux_boot_child"))
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
-          "ux_nomount", "ux_launch", "ux_boot_on", "ux_dirty"):
+          "ux_nomount", "ux_launch", "ux_boot_on", "ux_dirty",
+          "ux_startdirty", "ux_startnomount"):
     ee = err(p)
     sn = re.findall(r"x7fe: snapshot (\S+) missing=(\d+)", ee)
     ck("%s: every character has a glyph in its %d snapshots" % (p, len(sn)),
