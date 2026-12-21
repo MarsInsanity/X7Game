@@ -2262,10 +2262,43 @@ exit 0'
 		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ]'
 	rm -f "$T/fs"
 
+	# The same guardless stop with the card not mounted and a repair lock
+	# held: stop restores the guard with the fs it read before the loop
+	# (status ejected), exit 2; once free stop mounts and clears it.
+	echo fat32 > "$T/fs"
+	rm -f "$T/run/x7-usb-transfer" "$T/run/x7-data.dirty" "$T/dirty"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	lock_holder x7-datarepair
+	repair=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$repair" > "$T/run/x7-datarepair.lock/pid"
+	xfer status
+	check "XFER-11 no guard, card unmounted: status off before" \
+		grep -qx off "$T/xfer.out"
+	xfer stop
+	rc=$?
+	check "XFER-11 guardless stop, lock held, card unmounted: exit 2, fat32 guard restored" \
+		eval '[ "$rc" = 2 ] && [ -e "$T/run/x7-usb-transfer" ] &&
+		grep -qE "^[0-9]+ fat32$" "$T/run/x7-usb-transfer" &&
+		! grep -qx "$T/share" "$T/mounted" &&
+		[ -e "$T/run/x7-datarepair.lock/pid" ]'
+	xfer status
+	check "XFER-11 ...status ejected after" grep -qx ejected "$T/xfer.out"
+	kill "$repair" 2> /dev/null
+	wait "$repair" 2> /dev/null
+	rm -rf "$T/run/x7-datarepair.lock"
+	xfer stop
+	rc=$?
+	check "XFER-11 ...then stop mounts and clears the restored guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/fs"
+
 	# stop with a clean, successfully probed X7DATA whose mount back
 	# fails: the card is verified, so no dirty marker; the guard stays
-	# (status ejected) and the lock is freed, exit 2. A later stop mounts
-	# it again and clears the guard.
+	# (status ejected) and the lock is freed, exit 2. The last capped try
+	# ("stop final") marks it dirty, drops the guard and returns 9.
 	echo fat32 > "$T/fs"
 	rm -f "$T/dirty" "$T/run/x7-data.dirty"
 	xfer start
@@ -2282,7 +2315,13 @@ exit 0'
 	xfer status
 	check "XFER-11 ...status ejected while the guard stays" \
 		grep -qx ejected "$T/xfer.out"
-	rm -f "$T/fail.mount" "$T/fs"
+	xfer stop final
+	rc=$?
+	check "XFER-11 ...stop final with the mount still failing: exit 9, fat32 marker, no guard" \
+		eval '[ "$rc" = 9 ] && ! grep -qx "$T/share" "$T/mounted" &&
+		grep -qx fat32 "$T/run/x7-data.dirty" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ]'
+	rm -f "$T/fail.mount" "$T/fs" "$T/run/x7-data.dirty"
 	xfer stop
 	rc=$?
 	check "XFER-11 ...then stop mounts X7DATA again and clears the guard" \
