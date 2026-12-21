@@ -287,7 +287,8 @@ sw_ck "then launch_position starts the game at its position (slot 99)" \
 
 echo "== SW: a tall picture: the cartridge stays within its opening =="
 sw_fresh
-sw_pos snes mario.smc 1700000000 120 240 >/dev/null
+# a square-pixel game (a CPS2 set, not the Neo Geo core): SNES is framed 4:3
+sw_pos fbneo sf2ce.zip 1700000000 120 240 >/dev/null
 sw_run swPickTall "$SW_HOLD,A,w2000,q" X7FE_SWITCHER_TRACE=1
 sw_ck "a 1:2 picture: the cartridge starts no wider and no taller than the opening (hidden behind it)" \
 	python3 -I - "$LOG/swPickTall.err" <<'EOF'
@@ -531,11 +532,11 @@ sw_ck "the allowed one is focused" \
 sw_ck "the blocked one is never focused" \
 	sh -c "! grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swChild.err'"
 
-echo "== SW: pictures of different aspects =="
+echo "== SW: pictures of different aspects (square-pixel systems) =="
 sw_fresh
-sw_pos snes mario.smc 1700000000 320 213 >/dev/null
-sw_pos snes zelda.smc 1700000100 266 240 >/dev/null
-sw_pos psx "Chrono Cross" 1700000200 16 16 >/dev/null
+sw_pos gba metroid.gba 1700000000 320 213 >/dev/null
+sw_pos gbc tetris.gbc 1700000100 266 240 >/dev/null
+sw_pos nes mario.nes 1700000200 16 16 >/dev/null
 sw_run swAspects "$SW_HOLD,w200,sSW-aspects,R,w300,sSW-aspects2,q"
 sw_ck "three pictures of different aspects open" \
 	grep -qF 'x7fe: switcher open n=3' "$LOG/swAspects.err"
@@ -550,6 +551,89 @@ sw_ck "frame3d's frame takes each picture's aspect (3:2, 10:9, 1:1)" \
 	sh -c "grep -q 'x7fe: switcher frame .* 3d aspect=1.502' '$LOG/swAspects.err' &&
 	       grep -q 'x7fe: switcher frame .* 3d aspect=1.108' '$LOG/swAspects.err' &&
 	       grep -q 'x7fe: switcher frame .* 3d aspect=1.000' '$LOG/swAspects.err'"
+
+echo "== SW: non-square-pixel systems frame their picture as 4:3 =="
+sw_fresh
+# the .x7th keeps the raw framebuffer's shape (fit in 320x240): PSX
+# 640x240 -> 320x120, 512x240 -> 320x150, 368x240 -> 320x208; SNES and
+# Neo Geo 256x224 / 320x224. None of those is 4:3, but all display as such.
+sw_pos psx "Chrono Cross" 1700000000 320 120 >/dev/null
+sw_pos psx "Final Fantasy" 1700000100 320 150 >/dev/null
+sw_pos snes mario.smc 1700000200 256 224 >/dev/null
+sw_pos megadrive sonic.md 1700000300 320 224 >/dev/null
+sw_pos pcengine bonk.pce 1700000400 256 224 >/dev/null
+sw_pos neogeo kof98.zip 1700000500 320 224 >/dev/null
+sw_run swDar "$SW_HOLD,w200,sSW-dar,R,w200,R,w200,R,w200,R,w200,R,w200,sSW-dar2,q"
+sw_ck "six non-square systems open" \
+	grep -qF 'x7fe: switcher open n=6' "$LOG/swDar.err"
+sw_ck "their pictures stay as captured (no resampling)" \
+	sh -c "grep -q 'x7fe: switcher pic .* 320x120' '$LOG/swDar.err' &&
+	       grep -q 'x7fe: switcher pic .* 320x150' '$LOG/swDar.err'"
+sw_ck "every frame is 4:3, not the raw framebuffer's shape" \
+	sh -c "test \"\$(grep -c 'x7fe: switcher frame .* 3d aspect=1.333' '$LOG/swDar.err')\" = 6 &&
+	       ! grep -q 'x7fe: switcher frame .* aspect=2.667' '$LOG/swDar.err'"
+sw_ck "a snapshot is drawn with no missing glyphs" \
+	sh -c "grep -q 'x7fe: snapshot SW-dar missing=0' '$LOG/swDar.err' &&
+	       test -s '$OUT/SW-dar.ppm'"
+# the other PSX core: the choice is per game, and must not change the shape
+sw_cfg "$(printf 'psx\t*\temulator\tpcsx_remipsed')"
+sw_run swDar2 "$SW_HOLD,w200,sSW-dar2,R,w200,R,w200,R,w200,R,w200,R,w200,q"
+sw_ck "pcsx_remipsed frames its pictures 4:3 too" \
+	sh -c "test \"\$(grep -c 'x7fe: switcher frame .* 3d aspect=1.333' '$LOG/swDar2.err')\" = 6"
+
+echo "== SW: the whole picture is drawn in the 4:3 opening (no centre crop) =="
+# Centre-cropping a raw framebuffer loses its left/right bands on PSX and
+# its top/bottom bands on 256x224. Put a bright band on all four edges of a
+# .x7th and check all four land on the screen, for frame3d and the stand-in.
+sw_bands() {	# sw_bands <tag> <folder> <entry> <w> <h> [flat]
+	local tag=$1 folder=$2 entry=$3 w=$4 h=$5 key
+
+	sw_fresh
+	key=$(sw_pos "$folder" "$entry" 1700000000 "$w" "$h")
+	python3 -I - "$PGROOT/$SWPOS/$key.x7th" "$w" "$h" <<'EOF'
+import struct, sys
+p, w, h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+bw, bh = max(6, w // 40), max(4, h // 40)
+px = []
+for y in range(h):
+    for x in range(w):
+        if x < bw: c = 0xF800		# red, left
+        elif x >= w - bw: c = 0x07E0	# green, right
+        elif y < bh: c = 0x001F		# blue, top
+        elif y >= h - bh: c = 0xFFE0	# yellow, bottom
+        else: c = 0x0801
+        px.append(struct.pack('<H', c))
+open(p, 'wb').write(b'X7TH' + struct.pack('<HH', w, h) + b''.join(px))
+EOF
+	[ "${6:-}" = flat ] &&
+		rm -f "$PGROOT/usr/share/x7game/frontend/models/switcher/frame.x7p"
+	sw_run "swBand$tag" "$SW_HOLD,w300,sSW-band-$tag,q"
+	sw_ck "SW $tag ($w x $h): all four edge bands are drawn" \
+		python3 -I - "$OUT/SW-band-$tag.ppm" <<'EOF'
+import sys
+d = open(sys.argv[1], 'rb').read().split(b'\n', 3)[3]
+for name, rgb in (('red', (255, 0, 0)), ('green', (0, 255, 0)),
+                  ('blue', (0, 0, 255)), ('yellow', (255, 255, 0))):
+    n = sum(1 for i in range(0, len(d), 3)
+            if all(abs(d[i + k] - rgb[k]) <= 12 for k in range(3)))
+    assert n >= 20, '%s: only %d pixels' % (name, n)
+EOF
+}
+sw_bands psx640 psx "Wipeout" 320 120
+sw_bands psx512 psx "FF7" 320 150
+sw_bands psx368 psx "Resident Evil" 320 208
+sw_bands snes snes "Mario" 256 224
+sw_bands md megadrive "Sonic" 320 224
+sw_bands flat psx "Ridge Racer" 320 120 flat
+
+echo "== SW: Neo Geo sets in the Arcade folders are matched by core =="
+sw_fresh
+sw_pos fbneo mslug.zip 1700000000 320 224 >/dev/null
+sw_pos fbneo sf2ce.zip 1700000100 320 224 >/dev/null
+sw_run swNeoArcade "$SW_HOLD,w200,sSW-neoarcade,R,w200,sSW-neoarcade2,q"
+sw_ck "a Neo Geo set in fbneo is 4:3 by core; a CPS2 set keeps its shape" \
+	sh -c "grep -q 'x7fe: switcher frame .* 3d aspect=1.333' '$LOG/swNeoArcade.err' &&
+	       grep -q 'x7fe: switcher frame .* 3d aspect=1.429' '$LOG/swNeoArcade.err'"
 
 echo "== SW: the flat frame when the model is missing =="
 sw_fresh

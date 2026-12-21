@@ -261,7 +261,7 @@ EOF
 		BATCHKEYS="$BATCHKEYS,D,A"
 		i=$((i + 1))
 	done
-	pt_run pt_batch "$PTLIST,A,w4500,FN,w600,D,D,D,A$BATCHKEYS,B,B,w600,q" \
+	pt_run pt_batch "$PTLIST,A,w4500,FN,w600,D,D,D,D,A$BATCHKEYS,B,B,w600,q" \
 		X7FE_FAKE_GAME="cp '$LOG/pt-info/ok' '$PGROOT/run/x7-emu.info'; cp '$LOG/pt-info/cheats-batch' '$PGROOT/run/x7-emu.cheats'; mkfifo '$PGROOT/run/x7-emu.cmd'; exec 3<>'$PGROOT/run/x7-emu.cmd'; exec sleep 30"
 	if [ -p "$PGROOT/run/x7-emu.cmd" ]; then
 		echo there >"$LOG/pt_batch.fifo"
@@ -274,7 +274,7 @@ EOF
 	# refused whole, the emulator kept its cheats) reaches the pipe
 	pt_fresh
 	pt_fb
-	pt_run pt_batch_action "$PTLIST,A,w4500,FN,w600,D,D,D,A$BATCHKEYS,B,U,U,A,w600,A,w600,q" \
+	pt_run pt_batch_action "$PTLIST,A,w4500,FN,w600,D,D,D,D,A$BATCHKEYS,B,U,U,U,A,w600,A,w600,q" \
 		X7FE_FAKE_GAME="cp '$LOG/pt-info/ok' '$PGROOT/run/x7-emu.info'; cp '$LOG/pt-info/cheats-batch' '$PGROOT/run/x7-emu.cheats'; mkfifo '$PGROOT/run/x7-emu.cmd'; cat '$PGROOT/run/x7-emu.cmd' >'$LOG/pt_batch_action.cmd' & sleep 0.2; exec sleep 30"
 
 	# the time's-up save of a libretro port in child mode (10 s of the
@@ -505,13 +505,13 @@ ck("FN over a libretro port: the game's menu (%s)" % m,
    len(m) == 1 and "app=0 port=0" in m[0] and "rows=2 " not in m[0])
 m = re.findall(r"x7fe: ingame menu .*", err("pt_fnn"))
 ck("FN over a native port: Continue and Exit Game (%s)" % m,
-   m == ["x7fe: ingame menu rows=2 app=1 port=1"])
+   m == ["x7fe: ingame menu rows=2 app=1 port=1 reset=0"])
 e = err("pt_fns")
 m = re.findall(r"x7fe: ingame menu .*", e)
 ck("a launcher script is a port, a native one for the menu (%s)" % m,
    "x7fe: port zed.sh ok" in e and "ports: 8 on the card, 8 shown" in e and
    "launching port: /usr/bin/x7-launch --port zed.sh (native, headless)" in e
-   and m == ["x7fe: ingame menu rows=2 app=1 port=1"])
+   and m == ["x7fe: ingame menu rows=2 app=1 port=1 reset=0"])
 
 info = {c: re.findall(r"x7fe: ingame info (.*)", err("pt_info_" + c))
         for c in ("ok", "fmt", "two", "none", "dots", "out", "dir", "ctl",
@@ -603,12 +603,12 @@ for tag, what in (("pt_kill_exit", "Exit Game"), ("pt_kill_tu", "Time's up")):
        (what, k, go), k > 0 and go > k)
 e = err("pt_kill_exit")
 ck("Exit Game: it was asked to leave first (the menu's Exit Game)",
-   "ingame menu rows=2 app=1 port=1" in e and
+   "ingame menu rows=2 app=1 port=1 reset=0" in e and
    "The port crashed" not in e)
 e = err("pt_exit_s")
 ck("Exit Game on a launcher script: the menu is the app's, the box ended of SIGTERM "
    "is asked for: no error toast (%s)" % re.findall(r"x7fe: toast .*", e),
-   "ingame menu rows=2 app=1 port=1" in e and "game over, status 0" in e and
+   "ingame menu rows=2 app=1 port=1 reset=0" in e and "game over, status 0" in e and
    "x7fe: toast The port" not in e and "The port crashed" not in e)
 e = err("pt_kill_tu")
 k = e.find("killed")

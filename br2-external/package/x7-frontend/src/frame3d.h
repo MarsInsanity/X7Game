@@ -61,6 +61,9 @@ struct frame3d_item {
 	const uint16_t *pic;	/* RGB565, row 0 at the top, pw x ph; or NULL:
 				   the picture area in its plain colour */
 	int pw, ph;
+	/* 1: stretch the whole picture into the opening instead of cropping it
+	 * to the opening's aspect (as r3d_item.stretch_picture) */
+	int stretch_picture;
 	int grey;		/* 1: in greys, lifted (as r3d_item.grey) */
 	/* out (frame3d_draw, frame3d_place) */
 	float corners[4][2];	/* lo px: the opening's bottom left, bottom
