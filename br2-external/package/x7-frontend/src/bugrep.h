@@ -25,4 +25,7 @@ int bugrep_run(char *where, size_t n);
  * takes the limit from X7FE_CHILD_TIMEOUT_MS. */
 int child_wait(pid_t pid, int timeout_ms);
 
+/* the same, calling tick() on every look while the child runs */
+int child_wait_tick(pid_t pid, int timeout_ms, void (*tick)(void));
+
 #endif

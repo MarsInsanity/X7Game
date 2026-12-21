@@ -1351,14 +1351,14 @@ static void swlog_trim(const char *path)
 	free(buf);
 }
 
-static void vswlog(const char *fmt, va_list ap)
+static int vswlog(const char *fmt, va_list ap)
 {
 	char path[600], line[600];
 	struct timespec up;
 	struct tm tm;
 	time_t t = time(NULL);
 	struct stat st;
-	int fd, n;
+	int fd, n, len;
 
 	clock_gettime(CLOCK_MONOTONIC, &up);
 	localtime_r(&t, &tm);
@@ -1368,15 +1368,10 @@ static void vswlog(const char *fmt, va_list ap)
 		     tm.tm_hour, tm.tm_min, tm.tm_sec,
 		     (long)up.tv_sec, (long)(up.tv_nsec / 100000000));
 	if (n < 0 || (size_t)n >= sizeof(line) - 2)
-		return;
+		return 0;
 	vsnprintf(line + n, sizeof(line) - (size_t)n - 1, fmt, ap);
-#ifdef X7_HEADLESS
-	/* the test build has no X7DATA log to read back: the checks read
-	 * this line */
-	fprintf(stderr, "x7fe: log %s\n", line + n);
-#endif
-	n = (int)strlen(line);
-	line[n++] = '\n';
+	len = (int)strlen(line);
+	line[len++] = '\n';
 	path_of(path, sizeof(path), SW_LOG);
 	fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW |
 		  O_CLOEXEC, 0644);
@@ -1393,13 +1388,22 @@ static void vswlog(const char *fmt, va_list ap)
 			  O_CLOEXEC, 0644);
 	}
 	if (fd < 0)
-		return;
-	if (write(fd, line, (size_t)n) < 0) {
-		/* full or read-only: nothing to do */
+		return 0;
+	if (write(fd, line, (size_t)len) != (ssize_t)len) {
+		/* full or read-only: the caller keeps the line for later */
+		close(fd);
+		return 0;
 	}
 	if (fstat(fd, &st) == 0 && st.st_size > SW_LOG_MAX)
 		swlog_trim(path);
 	close(fd);
+#ifdef X7_HEADLESS
+	/* the test build has no X7DATA log to read back: the checks read
+	 * this line, once it is really in the file */
+	line[len - 1] = 0;
+	fprintf(stderr, "x7fe: log %s\n", line + n);
+#endif
+	return 1;
 }
 
 static void swlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -1408,19 +1412,22 @@ static void swlog(const char *fmt, ...)
 	va_list ap;
 
 	va_start(ap, fmt);
-	vswlog(fmt, ap);
+	(void)vswlog(fmt, ap);
 	va_end(ap);
 }
 
 /* the same line for the other files of the frontend (usbxfer.c's cable and
- * transfer lines): "<date> up=<s> frontend: <text>" in the switcher log */
-void fe_log(const char *fmt, ...)
+ * transfer lines): "<date> up=<s> frontend: <text>" in the switcher log.
+ * 1 when it was written, 0 when not. */
+int fe_log(const char *fmt, ...)
 {
 	va_list ap;
+	int ok;
 
 	va_start(ap, fmt);
-	vswlog(fmt, ap);
+	ok = vswlog(fmt, ap);
 	va_end(ap);
+	return ok;
 }
 
 /* ------------------------------------------------------------ FN, held */

@@ -123,6 +123,25 @@ def region(img, box):
 DISP_L = (40, 88, 288, 262)	# the display, left to right
 DISP_R = (352, 88, 600, 262)	# right to left
 SPINES = (20, 280, 620, 404)
+MODEL_BAND = (40, 148, 288, 199)	# the model on the white page, above the
+					# shelf's top edge
+
+
+def silhouette(img):
+    """the model's pixels in MODEL_BAND (None when the capture is missing)"""
+    if img is None:
+        return None
+    x0, y0, x1, y1 = MODEL_BAND
+    return {(x, y) for y in range(y0, y1) for x in range(x0, x1)
+            if not near(px(img, x, y), (255, 255, 255), 6)}
+
+
+def sil_xor(a, b):
+    """pixels of one model silhouette not in the other (None if missing)"""
+    sa, sb = silhouette(a), silhouette(b)
+    if sa is None or sb is None:
+        return None
+    return len(sa ^ sb)
 
 
 def warm(c):
@@ -151,8 +170,9 @@ for th in ("L", "D"):
        count(home, SPINES, not_bg(home)) > 3000)
     ck("%s: Right picks the next system" % th,
        "shelfview pick sys=1" in e)
+    snes = ppm("SH-%s-home-snes" % th)
     ck("%s: another console for another system" % th,
-       region(home, DISP_L) != region(ppm("SH-%s-home-snes" % th), DISP_L))
+       snes is not None and region(home, DISP_L) != region(snes, DISP_L))
     ck("%s: the folder's model, its games' box art in its pocket" % th,
        media("SH-%s-folder" % th, labels=20))
     ck("%s: Aladdin's cartridge with its box art" % th,
@@ -182,9 +202,11 @@ for th in ("L", "D"):
        img is not None and
        all(abs(sum(px(img, x, y)) - sum(px(img, 600, y))) < 100
            for x in range(360, 620, 3) for y in range(222, 256, 2)))
+    al = ppm("SH-%s-aladdin" % th)
+    eb = ppm("SH-%s-earthbound" % th)
     ck("%s: another game, another label" % th,
-       region(ppm("SH-%s-aladdin" % th), DISP_L) !=
-       region(ppm("SH-%s-earthbound" % th), DISP_L))
+       al is not None and eb is not None and
+       region(al, DISP_L) != region(eb, DISP_L))
     rows = re.findall(r"shelfview row games sel=(\d+) off=(\d+) n=(\d+)", e)
     ck("%s: the row scrolls to keep the last game in view" % th,
        any(s == "19" and int(o) > 0 and n == "20" for s, o, n in rows))
@@ -193,9 +215,8 @@ for th in ("L", "D"):
 
 dark = ppm("SH-D-home")
 light = ppm("SH-L-home")
-if dark and light:
-    ck("the dark page is dark", sum(px(dark, 630, 80)) < 150 and
-       sum(px(light, 630, 80)) > 600)
+ck("the dark page is dark", dark is not None and light is not None and
+   sum(px(dark, 630, 80)) < 150 and sum(px(light, 630, 80)) > 600)
 
 print("-- a folder, the jumps, the ends")
 e = err("shnav")
@@ -215,7 +236,8 @@ ck("inside the folder: its first game's cartridge", media("SH-in-folder"))
 print("-- right to left")
 ar = ppm("SH-ar-aladdin")
 ck("Arabic: the cartridge stands at the right",
-   media("SH-ar-aladdin", DISP_R) and count(ar, DISP_L, warm) == 0)
+   ar is not None and media("SH-ar-aladdin", DISP_R) and
+   count(ar, DISP_L, warm) == 0)
 ck("Arabic: Left goes on along the row", "shelfview pick sys=1" in err("shar"))
 ck("Japanese: the cartridge", media("SH-ja-earthbound"))
 
@@ -265,7 +287,7 @@ ck("a system pick turns the console (spin, swap, end: %s %s %s)" %
    sw[0][1:] == (1, 0, 1))
 ck("the turn is the List view's 0.4 s, swapped edge-on half way "
    "(half %s, whole %s)" %
-   ((sw[0][0] - sp[0], en[0] - sp[0]) if sp and sw and en else None),
+   ((sw[0][0] - sp[0], en[0] - sp[0]) if sp and sw and en else (None, None)),
    bool(sp and sw and en) and 120 <= sw[0][0] - sp[0] <= 280 and
    120 <= en[0] - sw[0][0] <= 280 and 280 <= en[0] - sp[0] <= 520)
 turn = [ppm("SH-turn-%s" % n) for n in ("rest", "1", "2", "3", "4",
@@ -274,6 +296,9 @@ ck("the console's turn: frames differ mid-turn and at rest (%d)" %
    len({region(m, DISP_L) for m in turn}),
    all(m is not None for m in turn) and
    len({region(m, DISP_L) for m in turn}) >= 4)
+moved = sil_xor(turn[0], turn[1])
+ck("the console's turn: the first frame's silhouette turns with the spin "
+   "(%s px)" % moved, moved is not None and moved > 500)
 e = err("shturng")
 sp = [int(t) for t in
       re.findall(r"t=(\d+) ms: shelfview spin media$", e, re.M)]
@@ -285,7 +310,7 @@ ck("a game pick turns the cartridge (three picks, the last Axelay: %s)" %
    len(sp) == 3 and len(en) == 3 and len(sw) == 3 and
    sw[-1][1:] == (1, 3, 1))
 ck("its turn lasts the same 0.4 s (half %s, whole %s)" %
-   ((sw[-1][0] - sp[-1], en[-1] - sp[-1]) if sp and sw and en else None),
+   ((sw[-1][0] - sp[-1], en[-1] - sp[-1]) if sp and sw and en else (None, None)),
    bool(sp and sw and en) and 120 <= sw[-1][0] - sp[-1] <= 280 and
    280 <= en[-1] - sp[-1] <= 520)
 turn = [ppm("SH-gturn-%s" % n) for n in ("rest", "1", "2", "3", "end")]
@@ -293,6 +318,9 @@ ck("the cartridge's turn: frames differ mid-turn and at rest (%d)" %
    len({region(m, DISP_L) for m in turn}),
    all(m is not None for m in turn) and
    len({region(m, DISP_L) for m in turn}) >= 4)
+moved = sil_xor(turn[0], turn[1])
+ck("the cartridge's turn: the first frame's silhouette turns with the spin "
+   "(%s px)" % moved, moved is not None and moved > 500)
 e = err("shmild")
 picks = [int(t) for t in re.findall(r"t=(\d+) ms: shelfview pick sys=1\b", e)]
 sw = [s for s in shelf_swaps(e, "console") if s[1] == 1]
@@ -304,20 +332,33 @@ ck("Mild: a pick swaps the shelf's model at once, no spin (%s ms)" %
 print("-- the launch takes the ledge and the spines' shelf down, the return "
       "brings them up")
 e = err("shslide")
-st = [shelf_top(ppm("SH-sl-%s" % n)) for n in ("rest", "1", "2", "3")]
+sl = [ppm("SH-sl-%s" % n) for n in ("rest", "1", "2", "3")]
+rt_img = [ppm("SH-ret-%d" % i) for i in range(1, 5)]
+missing = ([n for n, m in zip(("sl-rest", "sl-1", "sl-2", "sl-3"), sl)
+            if m is None] +
+           [n for n, m in zip(("ret-1", "ret-2", "ret-3", "ret-4"), rt_img)
+            if m is None])
+ck("the launch and return captures are all there (%s)" %
+   (missing or "all"), not missing)
+sl_ok = not any(m is None for m in sl)
+rt_ok = not any(m is None for m in rt_img)
+st = [shelf_top(m) for m in sl]
 ck("the launch slides the ledge down off the bottom (its top rows %s)" %
-   st, st[0] is not None and st[1] is not None and st[2] is not None and
+   st, sl_ok and st[0] is not None and st[1] is not None and
+   st[2] is not None and
    st[1] - st[0] >= 20 and st[2] - st[1] >= 20 and
    (st[3] is None or st[3] > st[2] + 20))
-rt = [shelf_top(ppm("SH-ret-%d" % i)) for i in range(1, 5)]
+rt = [shelf_top(m) for m in rt_img]
 ck("the return slides it back up to its place (%s)" % rt,
-   all(y is not None for y in rt[1:]) and
+   sl_ok and rt_ok and all(y is not None for y in rt[1:]) and
+   st[0] is not None and
    (rt[0] is None or rt[0] > rt[1] + 20) and
    rt[1] > rt[2] + 5 and rt[2] >= rt[3] and abs(rt[3] - st[0]) <= 24)
-sp = [spine_top(ppm("SH-sl-%s" % n)) for n in ("rest", "1", "2", "3")]
-wt = [wood_top(ppm("SH-sl-%s" % n)) for n in ("rest", "1", "2", "3")]
+sp = [spine_top(m) for m in sl]
+wt = [wood_top(m) for m in sl]
 ck("the spines' shelf drops with the ledge (spines %s, wood %s)" %
    (sp, wt),
+   sl_ok and
    all(y is not None for y in (st[0], st[1], st[2], sp[0], sp[1], sp[2],
                                wt[0], wt[1])) and
    st[1] - st[0] >= 20 and st[2] - st[0] >= 50 and
@@ -328,12 +369,13 @@ ck("the spines' shelf drops with the ledge (spines %s, wood %s)" %
    (st[3] is None or st[3] > st[2] + 20) and
    (sp[3] is None or sp[3] > sp[2] + 20) and
    (wt[3] is None or wt[3] > wt[1]))
-rsp = [spine_top(ppm("SH-ret-%d" % i)) for i in range(1, 5)]
-rwt = [wood_top(ppm("SH-ret-%d" % i)) for i in range(1, 5)]
+rsp = [spine_top(m) for m in rt_img]
+rwt = [wood_top(m) for m in rt_img]
 ck("the return brings the spines' shelf up with the ledge "
    "(spines %s, wood %s)" % (rsp, rwt),
+   sl_ok and rt_ok and
    all(y is not None for y in (rt[1], rsp[1], rt[2], rsp[2], rwt[2],
-                               rt[3], rsp[3], rwt[3])) and
+                               rt[3], rsp[3], rwt[3], sp[0], wt[0])) and
    rt[1] - rt[3] >= 20 and rt[2] - rt[3] >= 5 and
    abs((rt[1] - rt[3]) - (rsp[1] - rsp[3])) <= 2 and
    abs((rt[2] - rt[3]) - (rsp[2] - rsp[3])) <= 2 and
