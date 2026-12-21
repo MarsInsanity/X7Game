@@ -604,6 +604,61 @@ sw_ck "(and without it they float: drawn again and again)" \
 	sh -c "sed -n '/snapshot SW-float /,/snapshot SW-float-end/p' '$LOG/swFloat.err' |
 	       grep -c 'x7fe: switcher lo rows' | { read n; [ \"\$n\" -ge 20 ]; }"
 
+echo "== SW: from the switcher the launch stage lifts one cartridge alone =="
+# Open the switcher on Home, press A to pick the saved game, and snapshot
+# every 16 ms step through the pick and the launch stage: the list and
+# shelf Game pages must not be drawn under it (the carousel is the stage
+# alone), every frame equals the FULLDIRTY reference, and nothing moves
+# as a list page in state 4.
+sw_launch_toks() {	# sw_launch_toks <snapshot suffix>
+	local t="w300,+FN,w900,-FN,w300,sSW-launch-$1-open,A" i
+	for i in $(seq -w 0 27); do
+		t="$t,w16,sSW-launch-$1-$i"
+	done
+	printf '%s,w80,sSW-launch-%s-end,q' "$t" "$1"
+}
+for v in carousel list shelf; do
+	sw_fresh
+	sw_pos snes mario.smc 1700000000 >/dev/null
+	sw_run "swLaunch-$v" "$(sw_launch_toks "$v")"
+done
+for v in list shelf; do
+	sw_fresh
+	sw_pos snes mario.smc 1700000000 >/dev/null
+	sw_run "swLaunch-$v-fd" "$(sw_launch_toks "$v-fd")" X7FE_FULLDIRTY=1
+done
+sw_ck "from the switcher the list/shelf launch frames are the carousel's and the full-dirty reference's (no Game page, no leftover frames)" \
+	python3 -I - "$OUT" "$LOG" <<'EOF'
+import os, re, sys
+out, log = sys.argv[1], sys.argv[2]
+names = ["open"] + ["%02d" % i for i in range(28)] + ["end"]
+
+
+def snap(name):
+    d = open(os.path.join(out, "SW-launch-" + name + ".ppm"), "rb").read()
+    return d.split(b"\n", 3)[3]
+
+
+for v in ("list", "shelf"):
+    for n in names:
+        assert snap(v + "-" + n) == snap("carousel-" + n), (v, n, "differs")
+        assert snap(v + "-" + n) == snap(v + "-fd-" + n), (v, n, "fd")
+for v in ("carousel", "list", "shelf"):
+    e = open(os.path.join(log, "swLaunch-%s.err" % v),
+             errors="replace").read()
+    assert "switcher close" in e and "state 0 -> 4" in e, v
+    assert "stage step1 items=1 switcher=1" in e, v
+    assert "list page 1 moves in state 4" not in e, v
+    after, closed = [], False
+    for l in e.splitlines():
+        if "switcher close" in l:
+            closed = True
+        m = re.search(r"snapshot SW-launch-%s-(\S+) missing=0" % v, l)
+        if m and closed:
+            after.append(m.group(1))
+    assert len(after) >= 12, (v, len(after))
+EOF
+
 echo "== SW: a corrupt record or picture is skipped =="
 sw_fresh
 SW_M=$(sw_pos snes mario.smc 1700000000)
