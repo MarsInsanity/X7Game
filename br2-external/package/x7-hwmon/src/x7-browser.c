@@ -674,9 +674,10 @@ static int game_running(void)
 }
 
 /* Why games may not save on X7DATA, or NULL. The exFAT driver turns the
- * partition read-only after an error; a full card fails the same way.
- * Only when X7DATA is mounted: the root file system under an empty /share is
- * read-only anyway, and the "not ready" message covers that case. */
+ * partition read-only after an error (statvfs's ST_RDONLY, as games.c);
+ * a full card fails the same way. Only when X7DATA is mounted: the root
+ * file system under an empty /share is read-only anyway, and the "not
+ * ready" message covers that case. */
 static const char *share_problem(void)
 {
 	struct stat sh, root;

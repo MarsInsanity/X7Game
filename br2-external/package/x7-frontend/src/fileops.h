@@ -109,23 +109,43 @@ int fo_within(const char *root, const char *path, char *real, size_t n);
 
 /* What the folder dir is on: FO_FS_NORMAL, FO_FS_BOOT or FO_FS_SYSTEM.
  * Decided on the device the folder is on, through the kernel's mount table
- * and the file system's own magic number - never on the name or the path
- * that led there, so a link or a ".." changes nothing. Fails closed: a
- * folder that cannot be opened or looked at is FO_FS_SYSTEM. */
+ * (its file system type) - never on the name or the path that led there,
+ * so a link or a ".." changes nothing; the file system's own magic number
+ * is asked only when the table cannot be read or does not know the device.
+ * Fails closed: a folder that cannot be opened or looked at is
+ * FO_FS_SYSTEM. */
 int fo_fs_kind(const char *dir);
 /* The same for the item dir/name: a folder that is a mount point is its
  * own file system (the worse of its own and the one holding it); anything
  * else is on the folder's. */
 int fo_fs_kind_at(const char *dir, const char *name);
+/* The worst kind of dir and the n names in it (fo_fs_kind and
+ * fo_fs_kind_at's answers together). dir is opened once, and the mount
+ * table read for it and for a name only when that name is a folder on
+ * another file system than dir's (a mount point): a folder of thousands of
+ * names is one look at the folder and the mount table, not one per name.
+ * Fails closed as fo_fs_kind_at does. */
+int fo_fs_kind_names(const char *dir, const char **names, int n);
+/* The same as fo_fs_kind(dir), and *ro (when not NULL) is 1 when the mount
+ * the folder is on is read-only: the mount table's ro flag, the mount's
+ * own option or the superblock's (after " - "). 0 when not, or when it
+ * cannot be told (the write then says what is wrong). One look at the
+ * folder and the mount table for both. */
+int fo_fs_kind_ro(const char *dir, int *ro);
 /* Another mount table than /proc/self/mountinfo (the tests'); NULL or ""
  * for the real one. */
 void fo_fs_mountinfo(const char *path);
+/* How many times the mount table has been read since the program started
+ * (the tests'). */
+int fo_mount_scans(void);
 
-/* 1 when the folder dir is on a file system mounted read-only (fstatvfs
- * says ST_RDONLY). Every write is refused there up front with FO_E_RDONLY
- * (fo_copy to it, fo_delete and fo_move from it, fo_mkdir, fo_rename), so
- * a delete of /usr is one message, not one error per file. 0 when it is
- * not, or cannot be told (the write then says what is wrong). */
+/* 1 when the folder dir is on a file system mounted read-only: the mount
+ * table's ro flag for it (the mount's own option or the superblock's; the
+ * same flag fo_fs_kind_ro returns). Every write is refused there up front
+ * with FO_E_RDONLY (fo_copy to it, fo_delete and fo_move from it,
+ * fo_mkdir, fo_rename), so a delete of /usr is one message, not one error
+ * per file. 0 when it is not, or cannot be told (the write then says what
+ * is wrong). */
 int fo_fs_readonly(const char *dir);
 /* The tests' way to make a folder read-only: fn(fd) says it for the folder
  * open on fd; NULL for the real one. */
