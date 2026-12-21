@@ -1,4 +1,5 @@
-# X7 Game BIOS checklist: the one source of truth for Settings > BIOS Checklist.
+# X7 Game BIOS checklist: the source of truth for Settings > System >
+# BIOS Checklist.
 #
 # Columns (tab separated; '#' at the start of a line is a comment):
 #   system ids   comma-separated X7DATA/roms folder ids (systems.txt)

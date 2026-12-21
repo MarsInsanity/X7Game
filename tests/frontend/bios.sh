@@ -1,5 +1,6 @@
 #!/bin/bash
-# bios - Settings > BIOS Checklist (biospage.c, bioscheck.c, biosmd5.c).
+# bios - Settings > System > BIOS Checklist (biospage.c, bioscheck.c,
+# biosmd5.c).
 #   - the data file matches the Owner's Guide and systems.txt (data_check.py);
 #   - the matcher, the safe case-folded lookup, the MD5 and the session
 #     cache (biostest.c, ASan + UBSan): OK, Wrong, Missing, found-not-
@@ -83,8 +84,9 @@ bios_run() {
 }
 
 # Settings list: Battery, Storage, Memory, Display, Sound, Customization,
-# Apps, Security, System, About, BIOS Checklist -> ten Downs from the top.
-BIOSOPEN='w300,L1,w700,D,D,D,D,D,D,D,D,D,D,A,w1200'
+# Apps, Security, System (eighth Down), About. On System the checklist is
+# the last row, after Reset all settings (six Downs with the switches on).
+BIOSOPEN='w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,D,D,D,D,A,w1200'
 bios_fresh
 bios_run bios_light "$BIOSOPEN,sBIOS-light,w2500,sBIOS-light-done,A,w900,sBIOS-light-one,B,w900,D,A,w900,sBIOS-light-two,B,w900,D,A,w900,sBIOS-light-three,B,w900,D,D,D,A,w900,sBIOS-light-six,B,w900,D,A,w900,sBIOS-light-seven,B,w900,D,A,w900,sBIOS-light-eight,q"
 bios_fresh

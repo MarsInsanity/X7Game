@@ -155,7 +155,8 @@ free MSX BIOS that runs most cartridge games.
 
 ### The BIOS checklist
 
-**Settings → BIOS Checklist** tells you which BIOS files are on the card.
+**Settings → System → BIOS Checklist** tells you which BIOS files are on
+the card.
 The systems you have games for come first. **All good** means nothing you
 can add is missing; uncovered regions show in the row's "Not covered: ..."
 note. **Okay • 1 optional BIOS missing** counts the files or "one of"
@@ -736,7 +737,6 @@ Open the Settings tab (L1 from Games). The list:
 | **Security** | Device lock, child mode | PIN, child mode, the allowed apps and games, play time |
 | **System** | Languages, buttons, time | See below |
 | **About handheld** | ⟨device name⟩, X7 Game ⟨version⟩ | See below |
-| **BIOS Checklist** | BIOS files, checked by MD5 | See [The BIOS checklist](#the-bios-checklist) |
 
 Up/Down moves, **A** opens a row, **B** goes back one level.
 
@@ -798,6 +798,7 @@ You can also change one game's cartridge color from its X options panel
 | **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
 | **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
+| **BIOS Checklist** | BIOS files, checked by MD5 — see [The BIOS checklist](#the-bios-checklist). |
 
 ### Time & date
 

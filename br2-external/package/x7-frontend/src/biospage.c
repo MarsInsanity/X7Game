@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * biospage - Settings > BIOS Checklist (see biospage.h).
+ * biospage - Settings > System > BIOS Checklist (see biospage.h).
  *
  * The list puts systems with games first, the rest after it, in the data
  * file's (systems.txt's) order. A opens the system's files. Hashing runs

@@ -10,7 +10,6 @@
 #include "about.h"
 #include "appspage.h"
 #include "batpage.h"
-#include "biospage.h"
 #include "custpage.h"
 #include "dispage.h"
 #include "gfx.h"
@@ -31,7 +30,7 @@
 /* ------------------------------------------------------ the list */
 
 enum { E_BATTERY = 1, E_STORAGE, E_MEMORY, E_DISPLAY, E_SOUND, E_CUSTOM,
-       E_APPS, E_SECURITY, E_SYSTEM, E_ABOUT, E_BIOS };
+       E_APPS, E_SECURITY, E_SYSTEM, E_ABOUT };
 
 #define ENTRY_H		92	/* wlist.c's ENTRY_H: this entry draws itself */
 #define PAD_X		20	/* the Settings list's left margin */
@@ -122,10 +121,6 @@ static void settings_build(struct page *p)
 	snprintf(sub, sizeof(sub), T("%s, X7 Game %s"), sysconf_device_name(),
 		 ver);
 	wl_entry(&p->wl, E_ABOUT, ICON_ABOUT, T("About handheld"), sub);
-	/* last so every page above keeps its place in scripts and muscle
-	 * memory: the checklist opens from here */
-	wl_entry(&p->wl, E_BIOS, ICON_STORAGE, T("BIOS Checklist"),
-		 T("BIOS files, checked by MD5"));
 	wl_end(&p->wl);
 #ifdef X7_HEADLESS
 	{
@@ -179,9 +174,6 @@ static void settings_act(struct page *p, int ev, int id)
 		break;
 	case E_ABOUT:
 		nav_push(&pd_about, NULL);
-		break;
-	case E_BIOS:
-		nav_push(&pd_bios, NULL);
 		break;
 	}
 }
