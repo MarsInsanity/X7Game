@@ -26,6 +26,19 @@ diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
  	/* X7_OSD <volume|brightness|battery> <percent>: the overlay x7-hwmon
  	 * asks for */
  	void (*osd)(int kind, int percent);
+@@ -80,6 +82,12 @@
+  * card write is not silently lost on the way out. */
+ void x7_cmd_drain_states(void);
+ 
++/* Runs queued saves now and throws away queued loads: when a game is
++ * reset in place a save the player asked for must still land, but an old
++ * state must not be loaded into the new game. The card is synced first.
++ * The queue is empty afterwards. */
++void x7_cmd_drain_saves(void);
++
+ /* Throws away everything queued; enter_menu() leaves the queue alone. */
+ void x7_cmd_reset_states(void);
+ 
 diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
 --- a/src/port/r36sx/x7_cmd.c
 +++ b/src/port/r36sx/x7_cmd.c
@@ -43,10 +56,34 @@ diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
  	if ((args = match_cmd(line, "X7_OSD"))) {
  		int kind, percent;
  
+@@ -369,6 +376,23 @@
+ 		x7_cmd_poll_states(drain_ops);
+ }
+ 
++void x7_cmd_drain_saves(void)
++{
++	if (!drain_ops || !drain_ops->run)
++		return;
++	while (state_qn) {
++		if (state_q[0].load ||
++		    (drain_ops->busy && drain_ops->busy(drain_ops->arg))) {
++			/* a load into the game that is about to restart, or a card
++			 * still writing: nothing safe to run here */
++			state_drop_first();
++			continue;
++		}
++		drain_ops->run(state_q[0].slot, 0, drain_ops->arg);
++		state_drop_first();
++	}
++}
++
+ void x7_cmd_reset_states(void)
+ {
+ 	state_qn = 0;
 diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
-@@ -857,6 +857,15 @@
+@@ -857,6 +857,16 @@
  	write_status_files();
  }
  
@@ -54,15 +91,16 @@ diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
 +{
 +	//Sync and close any memcard files opened for writing, as enter_menu() does
 +	sioSyncMcds();
-+	// a save or load waiting on a card must not run into the new game
-+	x7_cmd_reset_states();
++	// a queued save must still land; a queued load must not start the
++	// new game from an old state
++	x7_cmd_drain_saves();
 +	psxReset();
 +}
 +
  static void cmd_menu_toggle(void)
  {
  	enter_menu();
-@@ -875,6 +884,7 @@
+@@ -875,6 +885,7 @@
  	.load_state = cmd_state_load,
  	.menu_toggle = cmd_menu_toggle,
  	.cheat_set = cmd_cheat_set,
@@ -70,7 +108,7 @@ diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
  	.osd = cmd_osd,
  	.batch_end = cmd_batch_end,
  };
-@@ -905,11 +915,19 @@
+@@ -905,11 +916,19 @@
  	menu_leave = true;
  }
  

@@ -531,6 +531,25 @@ static void test_drain(void)
 	x7_cmd_poll_states(&drain_ops_test);
 	CHECK(drain_runs == 5);
 	CHECK(drain_slots[3] == 6 && drain_slots[4] == 7);
+
+	/* a reset in place keeps a queued save (it lands once the card is
+	 * idle) but throws away a queued load: no old state in the new game */
+	drain_busy = 1;
+	x7_cmd_reset_states();
+	x7_cmd_queue_state(8, 0, &drain_ops_test);
+	x7_cmd_queue_state(9, 1, &drain_ops_test);
+	x7_cmd_queue_state(10, 0, &drain_ops_test);
+	{
+		int before = drain_runs;
+
+		drain_busy = 0;
+		x7_cmd_drain_saves();
+		CHECK(drain_runs == before + 2);
+		CHECK(drain_slots[before % 8] == 8 &&
+		      drain_slots[(before + 1) % 8] == 10);
+		CHECK(drain_loads[before % 8] == 0 &&
+		      drain_loads[(before + 1) % 8] == 0);
+	}
 	x7_cmd_reset_states();
 }
 

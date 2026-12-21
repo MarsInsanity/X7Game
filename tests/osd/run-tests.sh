@@ -503,7 +503,7 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	sed -n '/^struct state_req {/,/^static int state_qn;/p' "$PC_CMD"
 	sed -n '/^static const struct x7_cmd_state_ops \*drain_ops;/p' "$PC_CMD"
 	for f in state_drop_first x7_cmd_queue_state x7_cmd_poll_states \
-		 x7_cmd_drain_states x7_cmd_reset_states; do
+		 x7_cmd_drain_states x7_cmd_drain_saves x7_cmd_reset_states; do
 		fn "$PC_CMD" "$f"
 	done
 } > "$WORK/pc_state.h"
@@ -522,7 +522,7 @@ done
 # any save/load waiting on a card dropped (it must not run into the new game)
 PCPORT=$WORK/pc/src/port/r36sx/port.c
 RESET_FN=$(awk '/^static void cmd_reset\(/,/^}/' "$PCPORT")
-for f in sioSyncMcds x7_cmd_reset_states psxReset; do
+for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
 	echo "$RESET_FN" | grep -q "$f();" ||
 		{ echo "FAIL: cmd_reset does not call $f()"; rc=1; }
 done

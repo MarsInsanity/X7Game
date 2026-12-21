@@ -699,6 +699,26 @@ g3_ck "Yes on Reset: RESET sent, no SIGTERM (the game keeps running)" \
 	sh -c "grep -q 'command: RESET' '$LOG/g3secResetyes.game.log' &&
 	       ! grep -q 'SIGTERM' '$LOG/g3secResetyes.game.log'"
 
+echo "-- the in-game menu: Reset only for emulators that say they take it"
+for v in psx4all other; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	g3_nosec
+	name=retroarch
+	[ "$v" = psx4all ] && name=pcsx4all
+	[ "$v" = other ] && name=some_other_core
+	g3_srun g3secResetEmu$v "$PGROOT" "w300,A,w800,A,w2500,FN,w800,q" \
+		X7FE_FAKE_GAME="$G3EMU" X7FE_EMU_NAME="$name"
+done
+g3_ck "pcsx4all reports Reset: eight rows, reset=1" \
+	grep -q 'x7fe: ingame menu rows=8 app=0 port=0 reset=1' \
+		"$LOG/g3secResetEmupsx4all.err"
+g3_ck "an unknown emulator reports no Reset: seven rows, reset=0" \
+	grep -q 'x7fe: ingame menu rows=7 app=0 port=0 reset=0' \
+		"$LOG/g3secResetEmuother.err"
+
 echo "-- the in-game Controls page: FN + X (RetroArch's menu) only outside child mode"
 for v in child none; do
 	g3_fresh
