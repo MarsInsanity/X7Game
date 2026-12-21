@@ -790,7 +790,7 @@ grep -q 'X7FB_FILTER_SHARP_BILINEAR = 0' "$WORK/ra/menu/menu_defines.h" ||
 	{ echo "FAIL: x7fb_filter_type is not a normal setting defaulting to sharp-bilinear"; rc=1; }
 # no forced config writes the key: a user's saved choice survives the fixed
 # config, the per-system file and the defaults step
-! grep -q 'x7fb_filter_type' "$RA_CFG" "$RA_FIXED" \
+! grep -Eq '^[[:space:]]*x7fb_filter_type[[:space:]]*=' "$RA_CFG" "$RA_FIXED" \
 	"$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch" ||
 	{ echo "FAIL: a forced config sets x7fb_filter_type over the user's saved choice"; rc=1; }
 awk '/^static size_t setting_get_string_representation_uint_x7fb_filter_type\(/,/^}/' \

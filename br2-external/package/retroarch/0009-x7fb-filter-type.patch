@@ -8,9 +8,10 @@ ignored with Integer Scale on or Bilinear Filtering off, as the menu
 sublabel says, and reaches the driver live through the state-changes hook.
 
 diff --git a/menu/menu_defines.h b/menu/menu_defines.h
+index 27704d0..f7b1c9b 100644
 --- a/menu/menu_defines.h
 +++ b/menu/menu_defines.h
-@@ -540,6 +540,16 @@
+@@ -540,6 +540,16 @@ enum dingux_rs90_softfilter_type
  };
  #endif
  
@@ -28,22 +29,24 @@ diff --git a/menu/menu_defines.h b/menu/menu_defines.h
  enum menu_screensaver_effect
  {
 diff --git a/config.def.h b/config.def.h
+index a2f36da..a19f32e 100644
 --- a/config.def.h
 +++ b/config.def.h
-@@ -569,6 +569,9 @@
- #define DEFAULT_DINGUX_RS90_SOFTFILTER_TYPE DINGUX_RS90_SOFTFILTER_POINT
+@@ -570,6 +570,9 @@
  #endif
  #endif
-+
+ 
 +/* X7 Game x7fb: sharp-bilinear is the default; a missing key keeps it. */
 +#define DEFAULT_X7FB_FILTER_TYPE X7FB_FILTER_SHARP_BILINEAR
- 
++
  /* Save configuration file on exit. */
  #define DEFAULT_CONFIG_SAVE_ON_EXIT true
+ 
 diff --git a/configuration.h b/configuration.h
+index 81b30e8..9c7329c 100644
 --- a/configuration.h
 +++ b/configuration.h
-@@ -276,6 +276,9 @@
+@@ -276,6 +276,9 @@ typedef struct settings
        unsigned video_dingux_ipu_filter_type;
        unsigned video_dingux_refresh_rate;
        unsigned video_dingux_rs90_softfilter_type;
@@ -54,9 +57,10 @@ diff --git a/configuration.h b/configuration.h
        unsigned video_overscan_correction_top;
        unsigned video_overscan_correction_bottom;
 diff --git a/configuration.c b/configuration.c
+index 0ec2ee4..2ed24de 100644
 --- a/configuration.c
 +++ b/configuration.c
-@@ -2649,6 +2649,9 @@
+@@ -2649,6 +2649,9 @@ static struct config_uint_setting *populate_settings_uint(
     SETTING_UINT("video_dingux_rs90_softfilter_type", &settings->uints.video_dingux_rs90_softfilter_type, true, DEFAULT_DINGUX_RS90_SOFTFILTER_TYPE, false);
  #endif
  #endif
@@ -67,9 +71,10 @@ diff --git a/configuration.c b/configuration.c
  #ifdef HAVE_LAKKA
     SETTING_UINT("cpu_scaling_mode",              &settings->uints.cpu_scaling_mode,    true,   0, false);
 diff --git a/msg_hash.h b/msg_hash.h
+index 25a1423..237b02b 100644
 --- a/msg_hash.h
 +++ b/msg_hash.h
-@@ -1482,6 +1482,9 @@
+@@ -1482,6 +1482,9 @@ enum msg_hash_enums
     MENU_LABEL(VIDEO_SCALE),
     MENU_LABEL(VIDEO_RECORD_THREADS),
     MENU_LABEL(VIDEO_SMOOTH),
@@ -80,26 +85,29 @@ diff --git a/msg_hash.h b/msg_hash.h
  #ifdef HAVE_ODROIDGO2
     MENU_LABEL(VIDEO_RGA_SCALING),
 diff --git a/intl/msg_hash_lbl.h b/intl/msg_hash_lbl.h
+index d27a77d..03323a1 100644
 --- a/intl/msg_hash_lbl.h
 +++ b/intl/msg_hash_lbl.h
-@@ -4711,6 +4711,10 @@
+@@ -4710,6 +4710,10 @@ MSG_HASH(
+    MENU_ENUM_LABEL_VIDEO_SMOOTH,
     "video_smooth"
     )
- MSG_HASH(
++MSG_HASH(
 +   MENU_ENUM_LABEL_X7FB_FILTER_TYPE,
 +   "x7fb_filter_type"
 +   )
-+MSG_HASH(
+ MSG_HASH(
     MENU_ENUM_LABEL_VIDEO_CTX_SCALING,
     "video_ctx_scaling"
-    )
 diff --git a/intl/msg_hash_us.h b/intl/msg_hash_us.h
+index d63ccc8..6b002f6 100644
 --- a/intl/msg_hash_us.h
 +++ b/intl/msg_hash_us.h
-@@ -2119,6 +2119,22 @@
+@@ -2118,6 +2118,22 @@ MSG_HASH(
+    MENU_ENUM_LABEL_VALUE_VIDEO_SMOOTH,
     "Bilinear Filtering"
     )
- MSG_HASH(
++MSG_HASH(
 +   MENU_ENUM_LABEL_VALUE_X7FB_FILTER_TYPE,
 +   "Filter Type"
 +   )
@@ -115,14 +123,14 @@ diff --git a/intl/msg_hash_us.h b/intl/msg_hash_us.h
 +   MENU_ENUM_SUBLABEL_X7FB_FILTER_TYPE,
 +   "How the GMA scales the picture. Sharp-bilinear keeps pixel edges with a whole-number prescale; Bilinear lets the GMA filter do all the scaling. No effect with Integer Scale on or Bilinear Filtering off."
 +   )
-+MSG_HASH(
+ MSG_HASH(
     MENU_ENUM_SUBLABEL_VIDEO_SMOOTH,
     "Add a slight blur to the image to soften hard pixel edges. This option has very little impact on performance. Should be disabled if using shaders."
-    )
 diff --git a/menu/menu_setting.c b/menu/menu_setting.c
+index 6371398..82a7f07 100644
 --- a/menu/menu_setting.c
 +++ b/menu/menu_setting.c
-@@ -5316,6 +5316,30 @@
+@@ -5316,6 +5316,36 @@ static size_t setting_get_string_representation_uint_video_dingux_rs90_softfilte
  #endif
  #endif
  
@@ -144,6 +152,12 @@ diff --git a/menu/menu_setting.c b/menu/menu_setting.c
 +                  msg_hash_to_str(
 +                     MENU_ENUM_LABEL_VALUE_X7FB_FILTER_BILINEAR),
 +                  len);
++         default:
++            /* an out-of-range config value shows the default, not a blank */
++            return strlcpy(s,
++                  msg_hash_to_str(
++                     MENU_ENUM_LABEL_VALUE_X7FB_FILTER_SHARP_BILINEAR),
++                  len);
 +      }
 +   }
 +   return 0;
@@ -153,7 +167,7 @@ diff --git a/menu/menu_setting.c b/menu/menu_setting.c
  static size_t setting_get_string_representation_uint_input_auto_game_focus(
        rarch_setting_t *setting, char *s, size_t len)
  {
-@@ -13617,6 +13641,29 @@
+@@ -13617,6 +13647,29 @@ static bool setting_append_list(
                 MENU_SETTINGS_LIST_CURRENT_ADD_CMD(list, list_info, CMD_EVENT_REINIT);
              }
  
@@ -184,9 +198,10 @@ diff --git a/menu/menu_setting.c b/menu/menu_setting.c
              CONFIG_BOOL(
                    list, list_info,
 diff --git a/menu/cbs/menu_cbs_sublabel.c b/menu/cbs/menu_cbs_sublabel.c
+index 57fa8db..d183f8a 100644
 --- a/menu/cbs/menu_cbs_sublabel.c
 +++ b/menu/cbs/menu_cbs_sublabel.c
-@@ -609,6 +609,9 @@
+@@ -609,6 +609,9 @@ DEFAULT_SUBLABEL_MACRO(action_bind_sublabel_pause_nonactive,               MENU_
  DEFAULT_SUBLABEL_MACRO(action_bind_sublabel_pause_on_disconnect,           MENU_ENUM_SUBLABEL_PAUSE_ON_DISCONNECT)
  DEFAULT_SUBLABEL_MACRO(action_bind_sublabel_video_disable_composition,     MENU_ENUM_SUBLABEL_VIDEO_DISABLE_COMPOSITION)
  DEFAULT_SUBLABEL_MACRO(action_bind_sublabel_video_smooth,                  MENU_ENUM_SUBLABEL_VIDEO_SMOOTH)
@@ -196,7 +211,7 @@ diff --git a/menu/cbs/menu_cbs_sublabel.c b/menu/cbs/menu_cbs_sublabel.c
  #ifdef HAVE_ODROIDGO2
  DEFAULT_SUBLABEL_MACRO(action_bind_sublabel_video_ctx_scaling,             MENU_ENUM_SUBLABEL_VIDEO_RGA_SCALING)
  #else
-@@ -4665,6 +4668,11 @@
+@@ -4665,6 +4668,11 @@ int menu_cbs_init_bind_sublabel(menu_file_list_cbs_t *cbs,
           case MENU_ENUM_LABEL_VIDEO_SMOOTH:
              BIND_ACTION_SUBLABEL(cbs, action_bind_sublabel_video_smooth);
              break;
@@ -209,9 +224,10 @@ diff --git a/menu/cbs/menu_cbs_sublabel.c b/menu/cbs/menu_cbs_sublabel.c
              BIND_ACTION_SUBLABEL(cbs, action_bind_sublabel_video_ctx_scaling);
              break;
 diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
+index caf0a0a..7484a28 100644
 --- a/gfx/drivers/x7fb_gfx.c
 +++ b/gfx/drivers/x7fb_gfx.c
-@@ -139,6 +139,7 @@
+@@ -139,6 +139,7 @@ typedef struct x7fb_video
     bool scale_integer;
     bool keep_aspect;
     bool smooth;                      /* video_smooth: the GMA's filter, else duplicate */
@@ -219,7 +235,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
     /* hardware upscaling: the frame goes to the top-left of the buffer
      * (nearest-prescaled when hw_s > 1) and the GMA stretches it into the
      * output rectangle */
-@@ -329,7 +330,7 @@
+@@ -329,7 +330,7 @@ static void x7fb_scale_write(x7fb_video_t *vid, const char *line)
   * filtered on both axes). If no factor >= 2 exists and an axis already
   * equals the window, duplicate mode is used instead (no filter at 1:1). */
  static bool x7fb_hw_plan(unsigned src_w, unsigned src_h, unsigned out_w,
@@ -228,7 +244,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
        unsigned *hw_w, unsigned *hw_h, unsigned *ow, unsigned *oh,
        unsigned *prescale, bool *filter)
  {
-@@ -341,7 +342,15 @@
+@@ -341,7 +342,15 @@ static bool x7fb_hw_plan(unsigned src_w, unsigned src_h, unsigned out_w,
        return false;
  
     *filter = smooth;
@@ -245,7 +261,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
     {
        unsigned fs = MIN(outw / w, outh / h);
  
-@@ -455,7 +464,8 @@
+@@ -455,7 +464,8 @@ static void x7fb_set_output(x7fb_video_t *vid,
        bool filter;
  
        if (x7fb_hw_plan(src_w, src_h, out_w, out_h, vid->scale_integer,
@@ -255,7 +271,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
        {
           char line[48];
  
-@@ -1886,6 +1896,7 @@
+@@ -1886,6 +1896,7 @@ static void *x7fb_gfx_init(const video_info_t *video,
     /* video_force_aspect: keep the aspect ratio (else stretch) */
     vid->keep_aspect   = settings->bools.video_force_aspect;
     vid->smooth        = settings->bools.video_smooth;
@@ -263,7 +279,7 @@ diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
     if (access(X7FB_HWSCALE_ON, F_OK) == 0)
     {
        vid->scale_fd = open(X7FB_SCALE_ATTR, O_WRONLY | O_CLOEXEC);
-@@ -2246,6 +2257,7 @@
+@@ -2246,6 +2257,7 @@ static void x7fb_apply_state_changes(void *data)
     vid->scale_integer = settings->bools.video_scale_integer;
     vid->keep_aspect   = settings->bools.video_force_aspect;
     vid->smooth        = settings->bools.video_smooth;
