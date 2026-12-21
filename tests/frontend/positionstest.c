@@ -551,6 +551,28 @@ int main(void)
 	/* a position saved under the old key of a folder that was one game */
 	wipe();
 	rec("psx", "Old", 700);
+	/* the record's entry, for the switcher focus on the game just left:
+	 * a legacy record names the folder, not the disc now inside it */
+	{
+		char ent[256];
+
+		ck("a legacy game reports the folder's old entry",
+		   !positions_record_entry("psx", "Old/Disc 1.cue", ent,
+					   sizeof(ent)) &&
+		   !strcmp(ent, "Old"));
+	}
+	rec("psx", "Old/Disc 1.cue", 800);
+	{
+		char ent[256];
+
+		ck("the exact record wins over the legacy one",
+		   !positions_record_entry("psx", "Old/Disc 1.cue", ent,
+					   sizeof(ent)) &&
+		   !strcmp(ent, "Old/Disc 1.cue"));
+		ck("a game with no record reports no entry",
+		   positions_record_entry("psx", "Other.cue", ent,
+					  sizeof(ent)) < 0);
+	}
 	ck("the old key's position is the started disc's",
 	   positions_has("psx", "Old/Disc 1.cue"));
 	ck("... and no other disc's", !positions_has("psx", "Old/Disc 2.cue"));

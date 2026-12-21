@@ -843,12 +843,17 @@ mkdir -p "$PGROOT/share/saves/snes"
 printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
 printf 'in-game progress' >"$PGROOT/share/saves/snes/mario.srm"
 rm -f "$PGROOT/run/game.log"
-sw_run swCrash "$SW_HOLD,w200,A,w4000,q" X7_NATIVE_CRASH=1 \
+sw_run swCrash "$SW_HOLD,w200,A,w9000,q" X7_NATIVE_CRASH=1 \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
 sw_ck "a crash keeps the entry: no SIGTERM from us, record and picture stay" \
 	sh -c "grep -qF 'native crash (no SIGTERM)' '$PGROOT/run/game.log' &&
 	       ! grep -q '^SIGTERM #' '$PGROOT/run/game.log' &&
 	       test -s '$PGROOT/$SWPOS/$SW_M.pos' && test -s '$PGROOT/$SWPOS/$SW_M.x7th'"
+# the crash reason must show over the switcher, not be lost with the return
+sw_ck "the crash reason is shown over the switcher" \
+	sh -c "grep -qF 'x7fe: toast The emulator crashed (signal 9)' '$LOG/swCrash.err' &&
+	       grep -qF 'x7fe: switcher open n=1' '$LOG/swCrash.err' &&
+	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swCrash.err'"
 rm -f "$PGROOT/run/game.log"
 sw_run swPlainAfterCrash "w300,A,w1600,A,w4500,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
@@ -972,6 +977,27 @@ sw_run swExitFnPSpick "$SW_HOLD,w200,A,w4000,q" \
 sw_ck "a switcher pick loads the original slot 99" \
 	sh -c "grep -qF 'x7fe: switcher pick psx|test.cue' '$LOG/swExitFnPSpick.err' &&
 	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+
+echo "== SW: a mark that cannot be written never leaves the position resumable =="
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+mkdir -p "$PGROOT/share/saves/snes"
+printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+mkdir -p "$PGROOT/$SWPOS/$SW_M.stale"	# the mark's name cannot be written
+rm -f "$PGROOT/run/game.log"
+sw_run swMarkFail "$SW_HOLD,w200,A,w9000,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "a failed mark is logged and the position is dropped, not returned to" \
+	sh -c "grep -q 'could not mark' '$LOG/swMarkFail.err' &&
+	       test ! -e '$PGROOT/$SWPOS/$SW_M.pos' &&
+	       test ! -e '$PGROOT/$SWPOS/$SW_M.x7th' &&
+	       ! grep -qF 'x7fe: switcher requested' '$LOG/swMarkFail.err'"
+rm -f "$PGROOT/run/game.log"
+sw_run swMarkFailPlain "w300,A,w1600,A,w4500,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "a plain start cannot load the unmarked position" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
 
 if [ -n "${SW_ALONE:-}" ]; then
 	echo "== switcher: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="

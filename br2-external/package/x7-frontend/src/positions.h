@@ -39,6 +39,11 @@ int positions_list(struct position *out, int max);
 /* 1 when the game has a position the plain start may resume: a position
  * left by a game that quit itself is marked older and does not count */
 int positions_has(const char *folder, const char *entry);
+/* the entry the game's record names (its exact key, or the folder's old
+ * key when that folder used to be one game), for focusing the switcher on
+ * the game just left; 0 when found */
+int positions_record_entry(const char *folder, const char *entry, char *dst,
+			   size_t n);
 /* One record's identity when the game started: a fresh save during the run
  * (POWER, x7-position --boot) replaces the file, so it is not marked older.
  * The two slots are the exact key and the folder's old, legacy key. */

@@ -1830,16 +1830,40 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	 * unmarked (end_orphans marks nothing), so a later plain start could
 	 * still resume it; upgrade when the mark is written at launch. */
 	if (from_switcher && !p.saved && folder && entry) {
-		if (positions_mark_stale(folder, entry,
-					 have_pos_id ? &pos_id : NULL))
+		int marked = positions_mark_stale(folder, entry,
+						  have_pos_id ? &pos_id : NULL);
+
+		if (marked)		/* a slow card can answer twice */
+			marked = positions_mark_stale(folder, entry,
+						      have_pos_id ? &pos_id : NULL);
+		if (marked) {
+			/* Without the mark a plain start would load the old
+			 * state over the player's saves. The entry cannot be
+			 * kept safely: drop it (and its boot pointer) instead
+			 * of returning as if it were. */
 			swlog("could not mark %s %s as older: the mark was "
-			      "not written", folder, entry);
-		/* Exit from either menu keeps the position; come back to the
-		 * switcher on it, not to the game's cartridge or page. The
-		 * FN hold's fresh save set this already (p.saved). */
-		switcher_after_game = 1;
-		snprintf(switcher_folder, sizeof(switcher_folder), "%s", folder);
-		snprintf(switcher_entry, sizeof(switcher_entry), "%s", entry);
+			      "not written; clearing the position", folder,
+			      entry);
+			positions_clear(folder, entry);
+		} else {
+			/* Exit from either menu keeps the position; come back
+			 * to the switcher on it, not to the game's cartridge
+			 * or page. The FN hold's fresh save set this already
+			 * (p.saved). Use the record's entry: a legacy record
+			 * names the folder, not the game now inside it. */
+			char rec_entry[sizeof(switcher_entry)];
+
+			switcher_after_game = 1;
+			snprintf(switcher_folder, sizeof(switcher_folder),
+				 "%s", folder);
+			if (!positions_record_entry(folder, entry, rec_entry,
+						    sizeof(rec_entry)))
+				snprintf(switcher_entry, sizeof(switcher_entry),
+					 "%s", rec_entry);
+			else
+				snprintf(switcher_entry, sizeof(switcher_entry),
+					 "%s", entry);
+		}
 	}
 	watch_close();
 	mem_game_end();
@@ -2683,6 +2707,12 @@ void launch_after_return(void)
 	if (switcher_after_game) {
 		switcher_after_game = 0;
 		return_home = 0;
+		/* the crash/error reason a plain start would show: keep it
+		 * over the switcher instead of losing it with the return */
+		if (launch_msg[0]) {
+			set_toast(launch_msg);
+			launch_msg[0] = 0;
+		}
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: switcher requested\n");
 #endif
