@@ -800,6 +800,7 @@ BIOS Checklist	BIOS 检查清单
 BIOS files	BIOS 文件
 BIOS files, checked by MD5	BIOS 文件，通过 MD5 检查
 blueMSX copies these files itself	blueMSX 会自动复制这些文件
+Checking X7DATA…	正在检查 X7DATA…
 Checking...	正在检查...
 Found, not checked	已找到，未检查
 Missing	找不到

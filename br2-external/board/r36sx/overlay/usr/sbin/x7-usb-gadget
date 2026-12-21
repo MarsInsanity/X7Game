@@ -52,6 +52,9 @@ STATE=/run/x7-usb-net.state
 FAILED=/run/x7-usb-net.failed
 LOCKD=/run/x7-usb-net.lock
 STORAGE=/run/x7-usb-storage
+BOUND=/run/x7-usb-bound	# uptime (hundredths of a second) when the
+			# last bind succeeded; x7-devopts and
+			# x7-usb-transfer wait 3 s from it
 MS=$G/functions/mass_storage.usb0
 ADDR=10.77.0.2
 HOSTMAC=02:58:37:00:00:01
@@ -59,6 +62,21 @@ DEVMAC=02:58:37:00:00:02
 
 klog() {
 	echo "<${2:-5}>x7-usb-gadget: $1" > /dev/kmsg 2>/dev/null
+}
+
+# hundredths of a second of uptime; returns 1 with nothing printed when it
+# cannot be read. /proc/uptime never goes backwards, but counts suspend.
+up_cs() {
+	read -r up rest 2>/dev/null < /proc/uptime || return 1
+	case "$up" in
+	*.*)	hi=${up%%.*}; lo=${up#*.} ;;
+	*)	hi=$up; lo=0 ;;
+	esac
+	lo=${lo#0}
+	[ -n "$lo" ] || lo=0
+	case "$hi" in ''|*[!0-9]*) return 1 ;; esac
+	case "$lo" in ''|*[!0-9]*) return 1 ;; esac
+	echo $((hi * 100 + lo))
 }
 
 # Child mode on (the security file) closes the network function whatever
@@ -105,7 +123,8 @@ bound() {
 }
 
 unbind() {
-	bound || return 0
+	bound || { rm -f "$BOUND"; return 0; }
+	rm -f "$BOUND"
 	echo "" > "$G/UDC"
 	i=0
 	while bound && test $i -lt 20; do
@@ -124,8 +143,8 @@ unbind() {
 # is really pulled for the PC.
 HOLD=1.5
 DIAG=3
-EJECT_STEP=0.2	# the host gets up to EJECT_STEPS of these to see the medium
-EJECT_STEPS=10	# gone (2 s) and close its mount before the UDC is unbound
+EJECT_STEP=0.2	# a fixed wait for the host to notice the medium gone:
+EJECT_STEPS=10	# EJECT_STEPS of these (2 s) before the UDC is unbound
 
 udc_state() {
 	cat /sys/class/udc/*/state 2>/dev/null | head -n 1
@@ -178,6 +197,8 @@ bind() {
 	test -n "$udc" || return 1
 	power_config
 	if echo "$udc" > "$G/UDC" 2>/dev/null; then
+		rm -f "$BOUND"
+		now=$(up_cs) && echo "$now" 2>/dev/null > "$BOUND"
 		return 0
 	fi
 	return 1
@@ -429,11 +450,13 @@ storage_on() {
 
 # The host may still have the medium open (an iPhone never ejects it): take
 # it away while the gadget is still bound, so the host's next TEST UNIT
-# READY sees "medium not present" and closes its side, instead of the disk
-# being yanked under it (which left exFAT dirty and the host complaining).
-# forced_eject also clears a host's prevent-medium-removal lock; without it,
-# empty lun.0/file does the same where the host allows it. The LUN is polled
-# while the host gets up to 2 s to notice before the UDC is unbound.
+# READY sees "medium not present" instead of the disk being yanked under it
+# (which left exFAT dirty and the host complaining). forced_eject also
+# clears a host's prevent-medium-removal lock; without it, emptying
+# lun.0/file does the same where the host allows it. configfs gives no sign
+# that the host has acted on it, so this waits a fixed 2 s (EJECT_STEPS x
+# EJECT_STEP) before the UDC is unbound, not until the host is known to have
+# seen it.
 eject_medium() {
 	test -n "$(storage_file)" || return 0
 	bound || return 0
@@ -444,11 +467,11 @@ eject_medium() {
 	if test "$how" = file; then
 		echo "" > "$MS/lun.0/file" 2>/dev/null
 	fi
-	klog "USB drive: medium withdrawn ($how) before the unplug" 6
+	klog "USB drive: medium withdrawn ($how); waiting 2 s before the unplug" 6
 	i=0
 	while test $i -lt "$EJECT_STEPS"; do
 		# (forced_eject missing and the host had locked removal: retry
-		# emptying the file while the host closes its mount)
+		# emptying the file while the 2 s pass)
 		if test "$how" = file && test -n "$(storage_file)"; then
 			echo "" > "$MS/lun.0/file" 2>/dev/null
 		fi
