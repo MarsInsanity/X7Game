@@ -118,6 +118,31 @@ static void test_reset(void)
 	CHECK(feed("RESETX") == -1 && got_reset == 3);	/* not a prefix match */
 }
 
+/* ---- last=: PCSX4All's answer at POWER, as RetroArch reports it ------- */
+
+static void test_last(void)
+{
+	const char *t = getenv("X7_TEST_TMP");
+	char path[512], got[1024];
+
+	snprintf(path, sizeof(path), "%s/info-last", t);
+	info_path_set(path);
+	CHECK(x7_cmd_write_info(path, "pcsx4all",
+		"/share/saves/psx/states/G.%d.sav", "/share/cheats") == 0);
+	x7_cmd_write_last("save 99 ok");
+	read_file(path, got, sizeof(got));
+	CHECK(strstr(got, "emu=pcsx4all\n") != NULL);
+	CHECK(strstr(got, "state=/share/saves/psx/states/G.%d.sav\n") != NULL);
+	CHECK(strstr(got, "cheats=/share/cheats\n") != NULL);
+	CHECK(strstr(got, "last=save 99 ok\n") != NULL);
+	/* a later result replaces the line, it does not append another */
+	x7_cmd_write_last("save 99 fail");
+	read_file(path, got, sizeof(got));
+	CHECK(strstr(got, "last=save 99 ok") == NULL);
+	CHECK(strstr(got, "last=save 99 fail\n") != NULL);
+	tmp_gone(path);
+}
+
 /* ---- the info file: one bad field costs its line only ----------------- */
 
 static void test_info(void)
@@ -295,6 +320,7 @@ int main(int argc, char **argv)
 
 	test_slots();
 	test_reset();
+	test_last();
 	test_info();
 	test_atomic();
 	test_status();

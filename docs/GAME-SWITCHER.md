@@ -106,8 +106,9 @@ Save/Load pages.
   - `x7-position save [--profile P] [--wait-ms N] [--banner] <folder> <entry> [--boot]`: captures the visible
     frame (/dev/fb0, the page shown; patch 0020 flips pages), asks the
     running emulator to save slot 99 through `/run/x7-emu.cmd`, waits for
-    the save's result (RetroArch's `last=save 99 ok|fail` in `x7-emu.info`,
-    or - PCSX4All reports none - its state file's change; at most 10 s),
+    the save's result (`last=save 99 ok|fail` in `x7-emu.info`, from both
+    RetroArch and PCSX4All, with the state file's change as a fallback; at
+    most 10 s),
     then writes the picture and the record (record last: a record is never
     without its state). `--boot` also writes `boot-resume`. Exit 0 saved;
     1 no game running / the save failed (nothing written); 2 usage.

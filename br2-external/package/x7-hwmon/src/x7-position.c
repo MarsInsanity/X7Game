@@ -25,8 +25,8 @@
  * most (--wait-ms N shortens it: the power key gives it 3 s). A game whose
  * emulator cannot save states - no state= line in /run/x7-emu.info - fails
  * at once, without a command sent. RetroArch reports the save's result in /run/x7-emu.info
- * ("last=save 99 ok|fail"); PCSX4All reports nothing, so there the state
- * file changing is the result - its pattern is the info file's state= line.
+ * ("last=save 99 ok|fail"), and PCSX4All does too; the state file changing
+ * is a fallback - its pattern is the info file's state= line.
  *
  * The picture keeps the game's aspect ratio, fitted inside 320x240 (the
  * longer side at the bound). With the hardware scaler on (kernel patch
