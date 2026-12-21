@@ -534,6 +534,34 @@ int positions_has(const char *folder, const char *entry)
 		has_exact(folder, old));
 }
 
+int positions_record_entry(const char *folder, const char *entry, char *dst,
+			   size_t n)
+{
+	char dir[600], key[KEY_LEN + 1], old[G_ENTRY_MAX];
+	struct position p;
+
+	if (!folder || !entry || !dst || !n)
+		return -1;
+	path_of(dir, sizeof(dir), POS_DIR);
+	make_key(cur_profile(), folder, entry, key);
+	if (!rec_read(dir, key, &p) && !strcmp(p.profile, cur_profile()) &&
+	    !strcmp(p.folder, folder) && !strcmp(p.entry, entry))
+		goto found;
+	if (!games_legacy_key(folder, entry, old, sizeof(old))) {
+		make_key(cur_profile(), folder, old, key);
+		if (!rec_read(dir, key, &p) &&
+		    !strcmp(p.profile, cur_profile()) &&
+		    !strcmp(p.folder, folder) && !strcmp(p.entry, old))
+			goto found;
+	}
+	return -1;
+found:
+	if (strlen(p.entry) >= n)
+		return -1;
+	strcpy(dst, p.entry);
+	return 0;
+}
+
 /* unlink a file: 0 gone or was not there, -1 it is still there */
 static int drop(const char *path)
 {

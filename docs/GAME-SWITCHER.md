@@ -191,7 +191,10 @@ Save/Load pages.
   view) and loads slot 99 once the emulator is up (as the play-time resume
   loads its state); `start_game_at()` does the same for any start of a
   game with a position; `launch_boot_resume()` is the direct start at
-  boot. `ingame.c`: Exit Game calls `positions_clear()`.
+  boot. `ingame.c`: Exit Game calls `positions_clear()` unless the game came
+   from the switcher - then the entry and the state it was opened with are
+   kept (marked `.stale`), nothing newer is saved, and the way back ends
+   in the switcher on that game.
 - Frontend `positions.c` (read side), `switcher.c` (the UI, Home's FN
   hold), `input.c` (FN on Home), Settings > System rows for both switches.
 - The picture frame: a code-built model like the consoles
