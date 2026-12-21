@@ -192,6 +192,7 @@ Could not reset the RetroArch settings (error %d)	Не удалось сброс
 Could not save the name	Не удалось сохранить имя
 Could not save the name.	Не удалось сохранить имя.
 Could not save the name: the card refused the write.	Не удалось сохранить имя: карта отклонила запись.
+Could not save the position: the game goes on	Не удалось сохранить позицию: игра продолжается
 Could not save the setting	Не удалось сохранить настройку
 Could not save the setting.	Не удалось сохранить настройку.
 Could not set the clock	Не удалось установить часы
