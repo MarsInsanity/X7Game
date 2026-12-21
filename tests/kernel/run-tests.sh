@@ -23,6 +23,12 @@
 # (0644), not ADMIN_RW (0600): x7ui inside an app's sandbox (uid "apps")
 # must be able to read it, and only root writes it. Source checks only.
 #
+# 0022/0023 (musb gadget RX packet loss, "Transfer files"): 0023's
+# musb_ep_restart() hunk is applied to a file rebuilt from its own context
+# and removed lines; after applying, the OUT path must not write
+# MUSB_RXCSR_FLUSHFIFO and must queue the rx_kick work item instead. If the
+# hunk moves, update the extraction.
+#
 # Every edited patch's hunk headers are checked against their bodies, since a
 # hunk count off by one fails `patch` on the console build alone.
 set -u
@@ -34,6 +40,8 @@ P0006=$PDIR/0006-soc-add-the-R36S-AVP-free-RAM-release-driver.patch
 P0017=$PDIR/0017-nzeus-r36s-interrupts-for-the-power-button-and-headphone-jack.patch
 P0019=$PDIR/0019-fbdev-hc16xx-gma-hardware-upscaling.patch
 P0004=$PDIR/0004-misc-add-the-HC16xx-AVP-RPC-mailbox-driver-display-r.patch
+P0022=$PDIR/0022-usb-musb-gadget-count-givebacks-in-busy.patch
+P0023=$PDIR/0023-usb-musb-gadget-dont-flush-a-waiting-RX-packet-when-queueing-a-request.patch
 . "$REPO/tests/lib/common.sh"
 x7_work_init
 W=$X7TEST_WORK/kernel
@@ -45,7 +53,7 @@ STRICT="-Wall -Wextra -Wmissing-prototypes -Wmissing-declarations \
 
 # --- every edited patch's hunk headers match their bodies
 echo "== hunk counts =="
-for p in "$P0004" "$P0006" "$P0017" "$P0019" "$PATCH"; do
+for p in "$P0004" "$P0006" "$P0017" "$P0019" "$P0022" "$P0023" "$PATCH"; do
 	if ! bad=$(awk '
 /^@@ -/ {
 	# "@@ -old[,n] +new[,m] @@": git leaves the count out when it is 1
@@ -83,6 +91,55 @@ END {
 	fi
 done
 [ $fail = 0 ] && echo "ok: every hunk's counts match its body"
+
+# --- 0022/0023: musb_ep_restart() must not flush a waiting RX packet
+echo "== 0022/0023: musb_ep_restart() queues rx_kick, no FIFO flush =="
+awk '
+/^@@ / {
+	if (inhunk)
+		exit
+	if ($0 ~ /musb_ep_restart\(/) {
+		inhunk = 1
+		print
+		next
+	}
+}
+inhunk && /^diff --git / { exit }
+inhunk { print }
+' "$P0023" > "$W/restart.hunk"
+old=$(sed -n 's/^@@ -\([0-9]*\),.*/\1/p' "$W/restart.hunk")
+if [ -n "$old" ] && [ -s "$W/restart.hunk" ]; then
+	{
+		echo "--- a/drivers/usb/musb/musb_gadget.c"
+		echo "+++ b/drivers/usb/musb/musb_gadget.c"
+		cat "$W/restart.hunk"
+	} > "$W/restart.patch"
+	# the pre-patch file: the hunk's context and removed lines, padded to the
+	# hunk's old start line so it applies at its recorded line
+	awk -v old="$old" '
+	BEGIN { for (i = 1; i < old; i++) print "/* padding */" }
+	/^ / || /^-/ { print substr($0, 2) }
+	' "$W/restart.hunk" > "$W/restart.pre"
+	rm -f "$W/restart.post"
+	if patch -s -o "$W/restart.post" "$W/restart.pre" < "$W/restart.patch" >/dev/null 2>&1 &&
+	   [ -s "$W/restart.post" ]; then
+		if grep -q 'MUSB_RXCSR_FLUSHFIFO' "$W/restart.post"; then
+			echo "FAIL: 0023 no longer removes the RX FIFO flush from musb_ep_restart()"
+			fail=1
+		elif ! grep -q 'queue_work(system_bh_wq, &req->ep->rx_kick)' "$W/restart.post"; then
+			echo "FAIL: 0023's musb_ep_restart() no longer queues rx_kick for a waiting packet"
+			fail=1
+		else
+			echo "ok: musb_ep_restart() queues rx_kick instead of flushing RXPKTRDY"
+		fi
+	else
+		echo "FAIL: 0023's musb_ep_restart hunk does not apply"
+		fail=1
+	fi
+else
+	echo "FAIL: 0023 has no musb_ep_restart hunk (the patch moved; update the extraction)"
+	fail=1
+fi
 
 # --- 0020: the range helper, and the two places that ask it
 echo "== 0020: hc_yoffset_ok() and its call sites =="
