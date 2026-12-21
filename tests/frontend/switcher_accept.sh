@@ -205,7 +205,7 @@ ck "A2: ...after the return animation (the CRT), not instead of it" \
 echo "== A3: Exit Game saves no position and clears the old one =="
 sa_fresh
 SA_M=$(sa_pos snes mario.smc 1700000000)
-sa_run sa3 "$SA_START,FN,w300,D,D,D,D,D,D,A,w1500,q" \
+sa_run sa3 "$SA_START,FN,w300,D,D,D,D,D,D,D,A,w1500,q" \
 	X7FE_FAKE_GAME="$SA_GAME"
 ck "A3: the record is gone" test ! -e "$PGROOT/$SAPOS/$SA_M.pos"
 ck "A3: the picture is gone" test ! -e "$PGROOT/$SAPOS/$SA_M.x7th"

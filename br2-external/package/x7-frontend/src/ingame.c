@@ -80,14 +80,14 @@
 #define SUB_ROWS	((BAR_Y - SUB_Y) / ROW_H)
 
 enum { PAGE_TOP, PAGE_SAVE, PAGE_LOAD, PAGE_OVERWRITE, PAGE_CHEATS,
-	PAGE_CONTROLS };
+	PAGE_CONTROLS, PAGE_RESET };
 
-enum { IT_CONTINUE, IT_SAVE, IT_LOAD, IT_CHEATS, IT_CONTROLS, IT_NATIVE,
-	IT_EXIT, IT_COUNT };
+enum { IT_CONTINUE, IT_SAVE, IT_LOAD, IT_RESET, IT_CHEATS, IT_CONTROLS,
+	IT_NATIVE, IT_EXIT, IT_COUNT };
 
 static const char *const item_name[IT_COUNT] = {
-	N_("Continue"), N_("Save"), N_("Load"), N_("Cheats"), N_("Controls"),
-	N_("Native Menu"), N_("Exit Game"),
+	N_("Continue"), N_("Save"), N_("Load"), N_("Reset Game"), N_("Cheats"),
+	N_("Controls"), N_("Native Menu"), N_("Exit Game"),
 };
 
 enum { DONE_NO, DONE_RESUME, DONE_EXIT, DONE_FORCED };
@@ -983,9 +983,11 @@ static const char *a_label(const struct menu *m)
 	switch (m->page) {
 	case PAGE_TOP:
 		it = top_item(m, m->top);
-		return it == IT_SAVE || it == IT_LOAD || it == IT_CHEATS ||
-		       it == IT_CONTROLS ? N_("OPEN") : N_("SELECT");
+		return it == IT_SAVE || it == IT_LOAD || it == IT_RESET ||
+		       it == IT_CHEATS || it == IT_CONTROLS ?
+		       N_("OPEN") : N_("SELECT");
 	case PAGE_OVERWRITE:
+	case PAGE_RESET:
 		return N_("CONFIRM");
 	case PAGE_CHEATS:
 		return N_("TOGGLE");
@@ -1098,13 +1100,16 @@ static void draw_slots(struct menu *m)
 	}
 }
 
-static void draw_overwrite(struct menu *m)
+static void draw_confirm(struct menu *m)
 {
 	static const char *const answer[2] = { N_("No"), N_("Yes") };
-	char title[32];
+	char title[64];
 	int i;
 
-	snprintf(title, sizeof(title), T("Overwrite slot %d?"), m->slot);
+	if (m->page == PAGE_RESET)
+		snprintf(title, sizeof(title), "%s", T("Restart this game?"));
+	else
+		snprintf(title, sizeof(title), T("Overwrite slot %d?"), m->slot);
 	draw_title(title, -1, 0);
 	for (i = 0; i < 2; i++) {
 		int y = SUB_Y + i * ROW_H;
@@ -1265,7 +1270,8 @@ static void draw_menu(struct menu *m)
 	case PAGE_TOP:		draw_top(m);		break;
 	case PAGE_SAVE:
 	case PAGE_LOAD:		draw_slots(m);		break;
-	case PAGE_OVERWRITE:	draw_overwrite(m);	break;
+	case PAGE_OVERWRITE:
+	case PAGE_RESET:	draw_confirm(m);	break;
 	case PAGE_CHEATS:	draw_cheats(m);		break;
 	case PAGE_CONTROLS:	draw_controls(m);	break;
 	}
@@ -1334,6 +1340,8 @@ static void top_key(struct menu *m, int k)
 		open_page(m, PAGE_SAVE);
 	else if (it == IT_LOAD)
 		open_page(m, PAGE_LOAD);
+	else if (it == IT_RESET)
+		open_page(m, PAGE_RESET);
 	else if (it == IT_CHEATS)
 		open_page(m, PAGE_CHEATS);
 	else if (it == IT_CONTROLS)
@@ -1404,6 +1412,16 @@ static void menu_key(struct menu *m, int k)
 		break;
 	case PAGE_OVERWRITE:
 		overwrite_key(m, k);
+		break;
+	case PAGE_RESET:
+		if (k == K_UP)
+			m->sel = 0;
+		else if (k == K_DOWN)
+			m->sel = 1;
+		else if (k == K_A && m->sel == 1)
+			resume_with(m, "RESET\n");
+		else if (k == K_A || k == K_B)
+			m->page = PAGE_TOP;
 		break;
 	case PAGE_CHEATS:
 		if (k == K_B)
