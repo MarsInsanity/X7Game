@@ -543,11 +543,31 @@ for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
 done
 grep -A5 'psxCpu->Execute();' "$PCPORT" | grep -q 'x7_reset_perform()' ||
 	{ echo "FAIL: main() does not perform the deferred reset"; rc=1; }
+# stop the old game's audio, and restart the disc the way startup does
+for f in pl_pause CDR_stop SPU_async pl_resume check_spec_bios LoadCdrom \
+	 cheat_load CheckforCDROMid_applyhacks; do
+	echo "$PERFORM" | grep -qF "$f(" ||
+		{ echo "FAIL: x7_reset_perform does not call $f()"; rc=1; }
+done
+echo "$RESET_FN" | grep -qF 'x7_reset_busy' ||
+	{ echo "FAIL: a RESET during a reset is not ignored"; rc=1; }
+# the flag is cleared by the safe point, not before it in main()
+echo "$PERFORM" | grep -qF 'x7_reset_pending = 0' ||
+	{ echo "FAIL: the deferred reset flag is not cleared"; rc=1; }
+! grep -A3 'psxCpu->Execute();' "$PCPORT" | grep -qF 'x7_reset_pending = 0' ||
+	{ echo "FAIL: main clears the flag before the reset is done"; rc=1; }
 PCREC=$WORK/pc/src/recompiler/mips/recompiler.c
-[ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -ge 5 ] ||
-	{ echo "FAIL: the dispatch loops do not exit on a deferred reset"; rc=1; }
+# 5 dispatch loops plus 2 direct-return fastpath branch tests
+[ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -eq 7 ] ||
+	{ echo "FAIL: not all 7 dispatch-loop checks exit on a deferred reset"; rc=1; }
 grep -q 'extern unsigned int x7_reset_pending;' "$WORK/pc/src/r3000a.h" ||
 	{ echo "FAIL: the deferred reset flag is not shared with port.c"; rc=1; }
+# the interpreter must return to main() too, or Reset does nothing there
+PCINT=$WORK/pc/src/psxinterpreter.c
+for f in intExecute intExecuteBlock; do
+	awk "/^static void $f\\(/,/^}/" "$PCINT" | grep -qF 'x7_reset_pending' ||
+		{ echo "FAIL: $f does not check the deferred reset"; rc=1; }
+done
 
 # PCSX4All must answer SAVE_STATE_SLOT 99 in last= so x7-position at POWER
 # can confirm the save (it has no other result line for this emulator)
@@ -559,6 +579,8 @@ echo "$RUN_STATE" | grep -qF '"save"' &&
 	{ echo "FAIL: the last= result is not save 99 ok/fail"; rc=1; }
 grep -q 'void x7_cmd_write_last' "$WORK/pc/src/port/r36sx/x7_cmd.h" ||
 	{ echo "FAIL: the last= writer is not declared"; rc=1; }
+grep -qF 'could not write last=' "$PC_CMD" ||
+	{ echo "FAIL: a failed last= write is not logged to last-game.log"; rc=1; }
 for ops in cmd_ops menu_cmd_ops; do
 	awk "/^static const struct x7_cmd_ops $ops = \{/,/^};/" "$PCPORT" |
 		grep -q '\.reset = ' ||

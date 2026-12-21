@@ -232,6 +232,7 @@ enum answer {
 	ANS_RA_OK,	/* RetroArch: "last=save 99 ok" in the info file */
 	ANS_RA_FAIL,	/* RetroArch: "last=save 99 fail" */
 	ANS_PCSX_OK,	/* PCSX4All: only the state file changes */
+	ANS_PCSX_LAST_OK,/* PCSX4All: last=save 99 ok, the result it now reports */
 	ANS_PCSX_FAIL,	/* PCSX4All: nothing */
 	ANS_IGNORE,	/* reads the command and says nothing */
 	ANS_GONE	/* PCSX4All: the state file is removed */
@@ -282,8 +283,10 @@ static pid_t emu_start(enum answer a)
 			printf("the command was \"%s\"\n", buf);
 			_exit(3);
 		}
-		if (a == ANS_RA_OK || a == ANS_RA_FAIL) {
-			const char *line = a == ANS_RA_OK
+		if (a == ANS_RA_OK || a == ANS_RA_FAIL ||
+		    a == ANS_PCSX_LAST_OK) {
+			const char *line = (a == ANS_RA_OK ||
+					    a == ANS_PCSX_LAST_OK)
 				? "last=save 99 ok\n" : "last=save 99 fail\n";
 			int w = open(info_file, O_WRONLY | O_APPEND);
 
@@ -697,6 +700,25 @@ static void test_pcsx4all(void)
 	/* no result line: the state file changing is the save */
 	CHECK(save_with(ANS_PCSX_OK, "a", "b", NULL) == 0);
 	CHECK(save_with(ANS_PCSX_FAIL, "a", "b", NULL) == 1);
+}
+
+/* the POWER save of a PCSX4All game: last=save 99 ok is its answer, the
+ * state file does not change (it was written before), but the position
+ * and the boot marker must still be written for the next start */
+static void test_pcsx4all_last(void)
+{
+	char key[17], path[600];
+
+	clean();
+	game_pcsx4all();
+	write_text(scale_file, "off\n");
+	fb_fill(9, 9);
+	CHECK(save_with(ANS_PCSX_LAST_OK, "a", "b", "--boot") == 0);
+	key_of("a", "b", key);
+	snprintf(path, sizeof(path), "%s/system/positions/%s.pos", data_dir, key);
+	CHECK(file_there(path));
+	snprintf(path, sizeof(path), "%s/system/positions/boot-resume", data_dir);
+	CHECK(file_there(path));
 }
 
 static void test_pattern_percent(void)
@@ -1249,6 +1271,7 @@ int main(int argc, char **argv)
 	test_record();
 	test_retroarch_result();
 	test_pcsx4all();
+	test_pcsx4all_last();
 	test_pattern_percent();
 	test_hang();
 	test_boot_and_clear();
