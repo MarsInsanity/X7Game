@@ -155,7 +155,7 @@ for v in cartridges list shelf; do
 	rm -rf "$PGROOT/share/roms/pico8/Sub"
 	fa_slow_thumb
 	nk=$(fa_other_key "$v")
-	fa_run "fa_p8late_$v" "w300,A,w1800,A,w1800,B,w1024,${nk},w80,${nk},w300,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,w1200,sFA-p8late-$v,q"
+	fa_run "fa_p8late_$v" "w300,A,w1800,A,w1800,B,w1024,${nk},w80,${nk},w300,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,J,w1200,sFA-p8late-$v,q"
 done
 
 # a game's .x7l under a nested folder ("Nest/Deep/x1.sfc.x7l"): the
