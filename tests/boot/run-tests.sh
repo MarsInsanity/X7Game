@@ -2206,7 +2206,12 @@ exit 0'
 		eval 'grep -qx on "$T/out" && grep -q "usb-shell apply" "$EV" && [ ! -e "$T/run/x7-usb-charge" ]'
 	: > "$EV"
 	xfer debug
-	check "XFER-12 debug with no charge set: nothing to tell" eval '! grep -q usb-shell "$EV"'
+	check "XFER-12 debug with no charge set: USB debugging for this cable (marker, shell told)" \
+		eval 'grep -q "usb-shell apply" "$EV" && [ -e "$T/run/x7-usb-debug" ] && [ ! -e "$T/run/x7-usb-charge" ]'
+	: > "$EV"
+	xfer unplugged
+	check "XFER-12 unplugged: the per-cable USB debugging choice ends too" \
+		eval 'grep -q "usb-shell apply" "$EV" && [ ! -e "$T/run/x7-usb-debug" ]'
 	# a cable pulled where the frontend did not see it (in a game): the
 	# shell's next look at x7-devopts ends Charge only, when two looks see
 	# the bound gadget say "not attached" at least 3 s apart
@@ -2475,6 +2480,31 @@ t_usbdefault() {
 	check "DEF-1 on (blanks and CR as a PC editor leaves them): on" [ "$(dv usb_shell)" = on ]
 	printf 'usb_shell=off\n' > "$D"
 	check "DEF-1 off: off" [ "$(dv usb_shell)" = off ]
+	# the standing "When connected to a computer" mirrored from sysconf:
+	# Charge only keeps the shell off; Ask keeps it off until USB debugging
+	# is chosen for this cable (/run/x7-usb-debug); a missing line keeps the
+	# old behaviour (usb_shell alone)
+	printf 'usb_shell=on\nusb_connect=charge\n' > "$D"
+	check "DEF-1 usb_connect=charge: usb_shell off" [ "$(dv usb_shell)" = off ]
+	printf 'usb_shell=on\nusb_connect=ask\n' > "$D"
+	check "DEF-1 usb_connect=ask: usb_shell off until USB debugging is chosen" \
+		[ "$(dv usb_shell)" = off ]
+	: > "$T/run/x7-usb-debug"
+	check "DEF-1 ...and on with /run/x7-usb-debug for this cable" \
+		[ "$(dv usb_shell)" = on ]
+	: > "$T/run/x7-usb-charge"
+	check "DEF-1 ...but Charge only for the cable wins" \
+		[ "$(dv usb_shell)" = off ]
+	rm -f "$T/run/x7-usb-charge"
+	printf 'usb_shell=on\nusb_connect=debug\n' > "$D"
+	check "DEF-1 usb_connect=debug: usb_shell on" [ "$(dv usb_shell)" = on ]
+	rm -f "$T/run/x7-usb-debug"
+	printf 'usb_shell=off\nusb_connect=debug\n' > "$D"
+	check "DEF-1 usb_connect=debug with usb_shell off: off" \
+		[ "$(dv usb_shell)" = off ]
+	printf 'usb_shell=on\n' > "$D"
+	check "DEF-1 no usb_connect line: the switch alone still opens it" \
+		[ "$(dv usb_shell)" = on ]
 
 	# a fresh image: the marker is there, no devopts: nothing is written, the shell is off
 	rm -f "$D"
@@ -2601,6 +2631,46 @@ t_usbdefault() {
 	kill "$sp" 2> /dev/null
 	pkill -f "$T/x7-usb-shell" 2> /dev/null
 
+	# standing Charge only and Ask (until USB debugging is chosen for this
+	# cable) also keep the shell closed
+	printf 'usb_shell=on\nusb_connect=charge\n' > "$D"
+	rm -f "$T/run/x7-usb-shell.state"
+	env -i PATH="$T/stub:$T/real" HOME="$T" T="$T" setsid $SHC "$T/x7-usb-shell" > /dev/null 2>&1 &
+	sp=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "shell off" "$T/run/x7-usb-shell.state" 2> /dev/null && break
+		sleep 0.2
+	done
+	check "DEF-5 usb_connect=charge: x7-usb-shell offers no shell" \
+		grep -q "shell off" "$T/run/x7-usb-shell.state"
+	kill "$sp" 2> /dev/null
+	pkill -f "$T/x7-usb-shell" 2> /dev/null
+	printf 'usb_shell=on\nusb_connect=ask\n' > "$D"
+	rm -f "$T/run/x7-usb-shell.state"
+	env -i PATH="$T/stub:$T/real" HOME="$T" T="$T" setsid $SHC "$T/x7-usb-shell" > /dev/null 2>&1 &
+	sp=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "shell off" "$T/run/x7-usb-shell.state" 2> /dev/null && break
+		sleep 0.2
+	done
+	check "DEF-5 usb_connect=ask: x7-usb-shell offers no shell until chosen" \
+		grep -q "shell off" "$T/run/x7-usb-shell.state"
+	kill "$sp" 2> /dev/null
+	pkill -f "$T/x7-usb-shell" 2> /dev/null
+	: > "$T/run/x7-usb-debug"
+	rm -f "$T/run/x7-usb-shell.state"
+	env -i PATH="$T/stub:$T/real" HOME="$T" T="$T" setsid $SHC "$T/x7-usb-shell" > /dev/null 2>&1 &
+	sp=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		grep -q "shell started" "$T/run/x7-usb-shell.state" 2> /dev/null && break
+		sleep 0.2
+	done
+	check "DEF-5 usb_connect=ask + USB debugging chosen: the shell starts" \
+		grep -q "shell started" "$T/run/x7-usb-shell.state"
+	kill "$sp" 2> /dev/null
+	pkill -f "$T/x7-usb-shell" 2> /dev/null
+	rm -f "$T/run/x7-usb-debug" "$D"
+
 	local G=$T/cfg/usb_gadget/x7game2
 	mkdir -p "$T/cfg/usb_gadget" "$T/udc/ci_hdrc.0"
 	echo "$T/cfg" >> "$T/mounted"
@@ -2616,6 +2686,42 @@ t_usbdefault() {
 	printf 'usb_shell=on\n' > "$D"
 	usbnet_run net-sync
 	check "DEF-5 usb_shell=on: the network function comes" test -e "$G/configs/c.1/ncm.usb0"
+	# standing Charge only and Ask (not yet chosen): no network function
+	printf 'usb_shell=on\nusb_connect=charge\n' > "$D"
+	usbnet_run net-sync
+	check "DEF-5 usb_connect=charge: the network function goes away" \
+		eval '[ ! -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	run "$T/libexec/x7-devopts" usb_shell
+	check "DEF-5 ...and x7-devopts says usb_shell off" grep -qx off "$T/out"
+	printf 'usb_shell=on\nusb_connect=ask\n' > "$D"
+	usbnet_run net-sync
+	check "DEF-5 usb_connect=ask: no network until USB debugging is chosen" \
+		eval '[ ! -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	: > "$T/run/x7-usb-debug"
+	usbnet_run net-sync
+	check "DEF-5 ...and the per-cable USB debugging choice brings it" \
+		test -e "$G/configs/c.1/ncm.usb0"
+	rm -f "$T/run/x7-usb-debug"
+	: > "$G/UDC"
+	rm -rf "$G"
+	printf 'usb_shell=on\nusb_connect=charge\n' > "$D"
+	usbnet_run
+	check "DEF-5 boot with usb_connect=charge: serial only, no network function" \
+		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ ! -e "$G/configs/c.1/ncm.usb0" ] &&
+		[ "$(cat "$G/idProduct")" = 0x0104 ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	rm -f "$T/run/x7-usb-debug"
+	: > "$G/UDC"
+	rm -rf "$G"
+	printf 'usb_shell=on\nusb_connect=ask\n' > "$D"
+	usbnet_run
+	check "DEF-5 boot with usb_connect=ask: serial only, no network until chosen" \
+		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ ! -e "$G/configs/c.1/ncm.usb0" ] &&
+		[ "$(cat "$G/idProduct")" = 0x0104 ] && grep -qx ci_hdrc.0 "$G/UDC"'
+	: > "$T/run/x7-usb-debug"
+	usbnet_run net-sync
+	check "DEF-5 ...and the USB debugging choice brings the network" \
+		test -e "$G/configs/c.1/ncm.usb0"
+	rm -f "$T/run/x7-usb-debug"
 	printf 'usb_shell=banana\n' > "$D"
 	usbnet_run net-sync
 	check "DEF-5 an invalid value takes it away again" eval '[ ! -e "$G/configs/c.1/ncm.usb0" ]'

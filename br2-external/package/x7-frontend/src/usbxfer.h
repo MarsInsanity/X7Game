@@ -51,6 +51,9 @@ void usbx_manual(void);
  * a frontend that died left is shown again, or ended at once when the
  * computer let go of it */
 void usbx_init(void);
+/* sysconf was read (or read again): mirror usb_connect to the boot
+ * partition's devopts when it holds the key */
+void usbx_settings_loaded(void);
 /* once a frame: the cable, and while the computer has X7DATA its state */
 void usbx_tick(void);
 /* a screen of it is up: it owns every button */

@@ -39,7 +39,10 @@ cable. Every part of this lives on the same SD card the games live on:
   mode on turns it off - turning it back on asks for the PIN, and the shell
   scripts refuse it while child mode is on). Once it is on, it gives a root
   login (and the USB network) to
-  anyone who plugs the cable in, and the console is root-only: from that shell the files can be
+  anyone who plugs the cable in when **When connected to a computer** is
+  **USB debugging** (or has no mirrored line yet); **Ask** grants it only
+  after **USB debugging** is chosen on the console, and **Charge only** never
+  does. The console is root-only: from that shell the files can be
   read, changed or deleted, and a hidden game can be started with
   `x7-launch` directly. Ending a session does not end what was started from
   it: a process a root user started with `setsid` (detached from the
@@ -1272,7 +1275,12 @@ fail-closed rule the USB shell and the remote follow (1, 11).
 **Charge only.** For this cable connection the USB debug shell, its USB
 network and the remote control stay off even when the developer option is
 on (1, 11). The setting itself is not changed; unplugging the cable ends
-it.
+it. Set as **When connected to a computer > Charge only** it is mirrored
+on the boot partition (`usb_connect=charge` in `x7game/devopts`) and keeps
+the shell and network off from boot. **Ask** (`usb_connect=ask`) keeps them
+off until **USB debugging** is chosen for that cable (`/run/x7-usb-debug`);
+a per-cable **Charge only** stays off until the cable is out
+(`/run/x7-usb-charge`).
 
 ## 13. Ports: what a launcher-script port sees and can write
 
