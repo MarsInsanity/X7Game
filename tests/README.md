@@ -393,6 +393,17 @@ command channel's status files, its one save-state slot range and
 patched `x7_cmd.c` and `x7_atomic.c`), as does the emergency memory-card
 flush skipping a card whose sector copy a signal interrupted
 (`test_mcd.c`).
+The sharp-bilinear path is taken out of the patched x7fb driver too
+(`test_sharp.c`): for each small system's frame size and aspect (GBA,
+GB/GBC/Game Gear, NGP, WonderSwan, Lynx, PICO-8) the plan and the scale
+line written to sysfs (`480 320 640 426 smooth` and so on), the integer and
+nearest modes left as they were, the one-axis 1:1 rule and the window
+centring, that the RGUI menu stays sharp, and full-screen pixel checks that
+the 1x/2x/3x nearest prescale maps every source pixel to an exact s x s
+block (RGB565 and XRGB8888, an odd source size with a padded pitch, and a
+mid-game resolution change) with every row and column outside the source
+rectangle untouched. `X7_SHARP_BENCH=1 tests/osd/run-tests.sh` also prints the
+driver's own `x7fb_blit` host time per frame for 240x160 and 160x144.
 `tests/run.sh` skips the suite when the archives are not there.
 
 `tests/osd/fetch-archives.sh <dir>` puts them there: versions and sites from
