@@ -1046,11 +1046,17 @@ static void script_world(const char *tok)
 		return;
 	}
 	if (!strncmp(tok, "repairlock=", 11)) {
+		char pid[620];
+
 		path_of(path, sizeof(path), "/run/x7-datarepair.lock");
-		if (tok[11] == '0')
+		if (tok[11] == '0') {
+			path_of(pid, sizeof(pid),
+				"/run/x7-datarepair.lock/pid");
+			unlink(pid);
 			rmdir(path);
-		else
+		} else {
 			mkdir(path, 0755);
+		}
 		return;
 	}
 	if (!strcmp(tok, "manual")) {

@@ -125,6 +125,7 @@ static int xfer_seen_up;	/* this transfer has seen the cable configured:
 
 /* x7-usb-transfer status */
 enum { XS_UNKNOWN = -1, XS_OFF, XS_ON, XS_EJECTED, XS_BUSY };
+static int xfer_last = -2;	/* the last status seen (xfer_status) */
 
 /* the dialog's rows, in this order */
 enum { ASK_FILES, ASK_DEBUG, ASK_CHARGE };
@@ -249,6 +250,7 @@ static void ulog(const char *fmt, ...)
 /* ---------------------------------------------------- x7-usb-transfer */
 
 static void busy_frame(const char *s);
+static int xfer_status(void);
 
 /* x7-usb-transfer marks a running read-only check of X7DATA with
  * XFER_CHECK; the wait screen says what is happening while it lasts */
@@ -349,13 +351,24 @@ static int xfer_run(const char *arg, int ms, char *out, size_t n, int watch)
 	return xfer_run_args(arg, NULL, ms, out, n, watch);
 }
 
-/* a command that changes the gadget: the cable's state flaps for a while */
+/* a command that changes the gadget: the cable's state flaps for a while.
+ * A stop with the gadget already off (ejected or off: the PC has let go)
+ * only mounts X7DATA, so it keeps no quiet time: a genuine new plug must
+ * not be dropped by an idle retry. */
 static int xfer_change_args(const char *arg, const char *arg2, int ms,
 			    int watch)
 {
-	int rc = xfer_run_args(arg, arg2, ms, NULL, 0, watch);
+	int rc, gadget = 1;
 
-	quiet_until = now_ms() + QUIET_MS;
+	if (!strcmp(arg, "stop")) {
+		int xs = xfer_status();
+
+		if (xs == XS_OFF || xs == XS_EJECTED)
+			gadget = 0;
+	}
+	rc = xfer_run_args(arg, arg2, ms, NULL, 0, watch);
+	if (gadget)
+		quiet_until = now_ms() + QUIET_MS;
 	/* (start: 0 the computer has it, 1 check found problems or the
 	 * probe failed and it was not given (repair offered), 2 in use
 	 * here, 3 child mode, 4 no X7DATA to give, 5 refused, 6 a stop to
@@ -366,14 +379,25 @@ static int xfer_change_args(const char *arg, const char *arg2, int ms,
 	 * computer still has it, 7 busy, 9 not mounted and repair offered
 	 * (or stop final after the clean card kept failing to mount); -1 it
 	 * could not run, hung or was killed) */
-	if (arg2)
-		ulog("usb transfer: x7-usb-transfer %s %s -> exit %d (the "
-		     "cable's own changes are quiet for %d s)",
-		     arg, arg2, rc, QUIET_MS / 1000);
-	else
-		ulog("usb transfer: x7-usb-transfer %s -> exit %d (the "
-		     "cable's own changes are quiet for %d s)",
-		     arg, rc, QUIET_MS / 1000);
+	if (gadget) {
+		if (arg2)
+			ulog("usb transfer: x7-usb-transfer %s %s -> exit %d "
+			     "(the cable's own changes are quiet for %d s)",
+			     arg, arg2, rc, QUIET_MS / 1000);
+		else
+			ulog("usb transfer: x7-usb-transfer %s -> exit %d "
+			     "(the cable's own changes are quiet for %d s)",
+			     arg, rc, QUIET_MS / 1000);
+	} else {
+		if (arg2)
+			ulog("usb transfer: x7-usb-transfer %s %s -> exit %d "
+			     "(the gadget was off: no cable quiet time)",
+			     arg, arg2, rc);
+		else
+			ulog("usb transfer: x7-usb-transfer %s -> exit %d "
+			     "(the gadget was off: no cable quiet time)",
+			     arg, rc);
+	}
 	return rc;
 }
 
@@ -384,7 +408,6 @@ static int xfer_change(const char *arg, int ms, int watch)
 
 static int xfer_status(void)
 {
-	static int last = -2;
 	/* i18n: no */	/* (log words, not UI text) */
 	static const char *const words[] = { "unknown", "off", "on",
 					     /* i18n: no */
@@ -405,8 +428,8 @@ static int xfer_status(void)
 		else if (!strcmp(out, "busy"))
 			xs = XS_BUSY;
 	}
-	if (xs != last) {
-		last = xs;
+	if (xs != xfer_last) {
+		xfer_last = xs;
 		ulog("usb transfer: status is now %s", words[xs + 1]);
 	}
 	return xs;
@@ -634,6 +657,19 @@ static int repair_running(void)
 	return strstr(buf, "x7-datarepair") || strstr(buf, "x7-usb-transfer");
 }
 
+/* a stop that returned 2 still needs the retry loop: the guard was kept
+ * (status ejected), or x7-datarepair owns the repair lock and the guard
+ * was not restored (status off; it mounts X7DATA when its check ends).
+ * An unknown or busy status does not end the retry either. */
+static int stop_retry_wanted(void)
+{
+	int xs = xfer_status();
+
+	if (xs == XS_EJECTED || xs == XS_UNKNOWN || xs == XS_BUSY)
+		return 1;
+	return xs == XS_OFF && repair_running();
+}
+
 /* stop returned 2 with the guard kept and status ejected: retry a few
  * times; the last try is "stop final" (a clean card that still does not
  * mount is marked dirty and gets the repair prompt). After the cap leave
@@ -658,7 +694,10 @@ static void stop_ejected_retry(void)
 /* the idle retry of a guard left behind when the stop retries hit their cap.
  * Only on a resting screen, never during a game or transition, and never
  * while a repair holds the repair lock (stop would block its 4 tries, ~3 s).
- * When the card mounts (or needs the repair) the lists are read again. */
+ * When the card mounts (or needs the repair) the lists are read again under
+ * the page that is up (share_back_keep). Only a mount or a repair prompt
+ * ends the retry: an unknown or busy status, the PC still having the card,
+ * or a stop that still says 2 keeps it pending for the next beat. */
 static int remount_resting(void)
 {
 	if (state != ST_HOME && state != ST_GAME && state != ST_PAGE)
@@ -688,7 +727,7 @@ static void remount_tick(long long t)
 	if (xs == XS_OFF) {
 		if (share_mounted()) {
 			remount_pending = 0;
-			share_back(0);
+			share_back_keep(0);
 			return;
 		}
 	} else if (xs != XS_EJECTED) {
@@ -699,23 +738,20 @@ static void remount_tick(long long t)
 	switch (rc) {
 	case 0:
 		remount_pending = 0;
-		share_back(0);
+		share_back_keep(0);
 		break;
 	case 1:
 	case 9:
 		remount_pending = 0;
-		share_back(1);
+		share_back_keep(1);
 		break;
 	case 2:
 		xs = xfer_status();
-		if (xs == XS_EJECTED) {
-			remount_at = now_ms() + REMOUNT_MS;
-		} else {
+		if (xs == XS_OFF && share_mounted()) {
 			remount_pending = 0;
-			share_back(0);
-			if (!repair_running())
-				set_toast(T("X7DATA could not be mounted "
-					    "again"));
+			share_back_keep(0);
+		} else {
+			remount_at = now_ms() + REMOUNT_MS;
 		}
 		break;
 	default:
@@ -752,7 +788,7 @@ static void do_stop(void (*go)(void))
 		 * verified card could not be mounted back: the stop kept
 		 * the guard (status ejected). Retry a bounded number of
 		 * times (the last try final); the screen stays up meanwhile. */
-		if (xfer_status() == XS_EJECTED) {
+		if (stop_retry_wanted()) {
 			stop_ejected_retry();
 			return;
 		}
@@ -851,8 +887,9 @@ static void do_start(void)
 			share_back(1);
 			return;
 		}
-		if (s == 2 && xfer_status() == XS_EJECTED) {
-			/* guard kept: same bounded retry as do_stop() */
+		if (s == 2 && stop_retry_wanted()) {
+			/* guard kept, or x7-datarepair mounts it itself:
+			 * same bounded retry as do_stop() */
 			go_on();
 			stop_ejected_retry();
 			return;
@@ -1420,10 +1457,11 @@ void usbx_init(void)
 			/* the marker is set: the repair question opens
 			 * before anything is read */
 			repair_open = 1;
-		} else if (rc == 2 && xfer_status() == XS_EJECTED) {
-			/* guard kept: retry on the screen with the same
-			 * bounded loop do_stop() uses, child mode too
-			 * (remounting is not starting a transfer) */
+		} else if (rc == 2 && stop_retry_wanted()) {
+			/* guard kept, or x7-datarepair mounts it itself:
+			 * retry on the screen with the same bounded loop
+			 * do_stop() uses, child mode too (remounting is not
+			 * starting a transfer) */
 			retry_stop = 1;
 		} else if (rc > 1 || rc < 0) {
 			set_toast(T("X7DATA could not be mounted again"));

@@ -38,8 +38,11 @@
 #                              mounted: a repair check holds the lock, or a
 #                              verified card could not be mounted back; the
 #                              guard stays (status ejected; the frontend
-#                              retries stop for a bounded time); 3 the PC still
-#                              has it (never mounted then); 7 another start or
+#                              retries stop for a bounded time), except a
+#                              guardless stop while x7-datarepair holds the
+#                              lock (it mounts the card when its check ends;
+#                              the frontend still keeps retrying); 3 the PC
+#                              still has it (never mounted then); 7 another start or
 #                              stop runs; 9 X7DATA could not be mounted again
 #                              and needs the repair (/run/x7-data.dirty is
 #                              set: the probe failed or found problems, or
@@ -350,7 +353,9 @@ stop() {
 	fi
 	# A guardless stop with the card not mounted still has to say ejected
 	# if the lock is held: read the fs type before the wait so the guard
-	# can be restored with it on giving up.
+	# can be restored with it on giving up. (Not while x7-datarepair
+	# owns the lock: it mounts X7DATA when its check ends, and a guard
+	# would make S05x7data refuse that mount.)
 	pre_fs=
 	if test ! -e "$GUARD" && ! mountpoint -q "$MNT"; then
 		pre_probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) &&
@@ -362,15 +367,22 @@ stop() {
 	# does, and return 1 so the repair is offered. A repair already
 	# running holds the repair lock: it refuses while our guard exists
 	# and drops the lock, so retry for a few seconds before giving up.
-	# Giving up keeps the guard (status ejected) for the frontend to retry.
+	# Giving up keeps the guard (status ejected) for the frontend to retry;
+	# a guardless one is put back unless x7-datarepair holds the lock.
 	i=0
 	while ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; do
 		i=$((i + 1))
 		if test "$i" -ge 4; then
-			if test ! -e "$GUARD" && ! mountpoint -q "$MNT"; then
+			if test ! -e "$GUARD" && ! mountpoint -q "$MNT" &&
+			   ! _x7l_owner "$(cat "$REPAIRLOCK/pid" 2>/dev/null)" \
+				   "x7-datarepair"; then
 				guard_put "$pre_fs"
 			fi
-			klog "X7DATA check in progress: not mounted here (guard kept)" 4
+			if test -e "$GUARD"; then
+				klog "X7DATA check in progress: not mounted here (guard kept)" 4
+			else
+				klog "X7DATA check in progress: not mounted here (repair mounts it)" 4
+			fi
 			return 2
 		fi
 		sleep 1
