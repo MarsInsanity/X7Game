@@ -720,9 +720,13 @@ Filtering** is off, as its note in the menu says. To keep that choice,
 **Save Core Override** (every game from the same emulator core); **Remove
 Game Override** / **Remove Core Override** there goes back to the
 console's default. An override always wins over the console's per-system
-default. The two Video settings without an override apply to the running
-game only (the console's per-system default is put back at the next
-start).
+default. **Integer Scale** and **Bilinear Filtering** without an override
+apply to the running game only: x7-launch puts the console's default back
+at the next start. **Filter Type** is saved in RetroArch's own config when
+the game quits (Save configuration on exit is on), and nothing x7-launch
+writes sets it, so a choice made in the menu without an override stays for
+every later game until you change it or remove the config. An override
+still wins over that saved value.
 
 ### PlayStation (PCSX4All) buttons
 
