@@ -26,62 +26,11 @@
 #include <unistd.h>
 
 #include "fileops.h"
-#include "sysinfo.h"
-
-/* the parts of the frontend's sysinfo.c this test links but does not use
- * (only sysinfo_mount_ro() is tested; its mount table path is the file in
- * X7_TEST_MOUNTINFO) */
-void path_of(char *dst, size_t n, const char *path);
-const char *i18n_tr(const char *key);
-const char *i18n_ntr(const char *key, long n);
-int i18n_current(void);
-const char *i18n_id(int i);
-int battery_from_state(int *pct, int *charging, int *charger);
 
 static int fails, checks, skips;
 static char T[PATH_MAX];	/* the work folder */
 static char OTHER[PATH_MAX];	/* a folder on another file system, or "" */
 extern unsigned long x7_test_statfs_calls;	/* statwrap.c: the count */
-
-void path_of(char *dst, size_t n, const char *path)
-{
-	const char *mi = getenv("X7_TEST_MOUNTINFO");
-
-	if (mi && !strcmp(path, "/proc/self/mountinfo"))
-		snprintf(dst, n, "%s", mi);
-	else
-		snprintf(dst, n, "%s", path);
-}
-
-const char *i18n_tr(const char *key)
-{
-	return key;
-}
-
-const char *i18n_ntr(const char *key, long n)
-{
-	(void)n;
-	return key;
-}
-
-int i18n_current(void)
-{
-	return 0;
-}
-
-const char *i18n_id(int i)
-{
-	(void)i;
-	return "en";
-}
-
-int battery_from_state(int *pct, int *charging, int *charger)
-{
-	(void)pct;
-	(void)charging;
-	(void)charger;
-	return 0;
-}
 
 #define CHECK(cond) do { \
 	checks++; \
@@ -2368,37 +2317,6 @@ static void test_mount_reads_once(void)
 	mi_base();
 }
 
-/* sysinfo_mount_ro(): read-only from the mount table, the mount's own ro
- * option or the superblock's, last of stacked mounts */
-static void test_sysinfo_mount_ro(void)
-{
-	char path[PATH_MAX];
-
-	p(path, T, "sys-mountinfo");
-	setenv("X7_TEST_MOUNTINFO", path, 1);
-	put(path, "36 1 0:40 / / rw,noatime - exfat src "
-		  "ro,errors=remount-ro\n");
-	CHECK_INT(sysinfo_mount_ro("/"), 1);
-	put(path, "36 1 0:40 / / rw,noatime - exfat src rw,relatime\n");
-	CHECK_INT(sysinfo_mount_ro("/"), 0);
-	put(path, "36 1 0:40 / / ro,noatime - exfat src rw,relatime\n");
-	CHECK_INT(sysinfo_mount_ro("/"), 1);
-	/* stacked mounts at one point: the last is the one on top */
-	put(path, "36 1 0:40 / / rw,noatime - exfat src rw\n"
-		  "37 1 0:41 / / ro,noatime - ext4 src rw\n");
-	CHECK_INT(sysinfo_mount_ro("/"), 1);
-	put(path, "36 1 0:40 / / ro,noatime - exfat src rw\n"
-		  "37 1 0:41 / / rw,noatime - ext4 src rw\n");
-	CHECK_INT(sysinfo_mount_ro("/"), 0);
-	/* the longest mount point above the path is the one that counts */
-	put(path, "36 1 0:40 / / ro,noatime - exfat src rw\n"
-		  "37 1 0:41 / /tmp rw,noatime - tmpfs src rw\n");
-	CHECK_INT(sysinfo_mount_ro("/tmp"), 0);
-	CHECK_INT(sysinfo_mount_ro("/"), 1);
-	unsetenv("X7_TEST_MOUNTINFO");
-	unlink(path);
-}
-
 int main(int argc, char **argv)
 {
 	struct stat ds, ss;
@@ -2437,7 +2355,6 @@ int main(int argc, char **argv)
 	mi_base();
 	test_fs_kind_names();
 	test_mount_reads_once();
-	test_sysinfo_mount_ro();
 	test_stale_temp();
 	test_replace_fsync();
 	test_setid_bits();

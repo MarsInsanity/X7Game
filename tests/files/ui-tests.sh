@@ -278,13 +278,16 @@ finish pin-link
 expect "a link out of /share asks the PIN, and with it goes in" traced "unlocked"
 expect "... to the real folder behind the link" ptraced "panel 0 $W/boot"
 world; pin 1111
-ui pin-lockout "A,$(pinseq 0000),A,A,A,A,sLOCK"
+ui pin-lockout "A,$(pinseq 0000),A,A,A,A,A,A,A,sLOCK"
 finish pin-lockout
 expect "wrong PINs: the wheel shows the tries left" \
 	grep -qF "x7ui: pinpad status tries left: 4" "$ERR"
 expect "... five wrong PINs: the cool-down is shown on the wheel" \
 	grep -qF "x7ui: pinpad status Try again in" "$ERR"
 expect "... the wheel says it is waiting" traced "pin wait"
+expect "... extra A presses during the cool-down add no try" \
+	[ "$(grep -cE '^x7files: pin (wrong|wait)' "$ERR")" -eq 5 ]
+expect "... nor change the card's count" grep -qx 'fail=5' "$W/sec/security"
 expect "... and never unlocked" untraced "unlocked"
 expect "... the lockout screen is a snapshot" [ -s "$OUT/pin-lockout/LOCK.ppm" ]
 ui pin-lockout-again "A,sAGAIN"
@@ -292,6 +295,62 @@ finish pin-lockout-again
 expect "... and a new start still waits: the cool-down is in the file" \
 	grep -qF "x7ui: pinpad status Try again in" "$ERR"
 expect "... drawn on the wheel's first frame" [ -s "$OUT/pin-lockout-again/AGAIN.ppm" ]
+# after the cool-down has passed, one more try is allowed: a wrong one is
+# checked, counted (fail=6) and starts the next cool-down at 1:00
+sed -i '/^fail_until=/d' "$W/sec/security"
+ui pin-after-cool "A,$(pinseq 0000)"
+finish pin-after-cool
+expect "after the cool-down one more try is allowed: it was checked" \
+	traced "pin wait"
+expect "... counted: the next wait starts at its level" \
+	grep -qx 'fail=6' "$W/sec/security"
+expect "... shown on the wheel" \
+	grep -qE 'x7ui: pinpad status Try again in (0:59|1:00)' "$ERR"
+expect "... and nothing opened" untraced "unlocked"
+# SIGTERM while the pad is up (the test build held open like the device)
+# ends it at once, not unlocked; the cool-down line counts down meanwhile
+world; pin 1111
+fail_until=$(( $(date +%s) + 4 ))
+sed -i -e 's/^fail=.*/fail=5/' -e "s/^fail_until=.*/fail_until=$fail_until/" \
+    "$W/sec/security"
+mkdir -p "$OUT/pin-term"
+ERR=$U/pin-term.err
+env X7FILES_ROOT="$W/share" X7FILES_TOP="$W" X7FILES_USB="$W/usbflag" \
+    X7FILES_MOUNTED=1 X7FE_ROOT="$W/root" X7FE_SEC_DIR="$W/sec" \
+    X7FE_OUT="$OUT/pin-term" X7FE_SCRIPT="A" X7FE_BLOCK=1 \
+    X7_THEME=light X7_LANG=en ASAN_OPTIONS=detect_leaks=1 \
+    "$BIN" >/dev/null 2>"$ERR" &
+pid=$!
+n=0
+until [ "$(grep '^x7ui: pinpad status Try again in' "$ERR" 2>/dev/null |
+           sort -u | wc -l)" -ge 2 ] || [ "$n" -gt 160 ]; do
+    sleep 0.05
+    n=$((n + 1))
+done
+sleep 0.2
+kill -TERM "$pid" 2>/dev/null
+n=0
+while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 100 ]; do
+    sleep 0.05
+    n=$((n + 1))
+done
+if kill -0 "$pid" 2>/dev/null; then
+    kill -KILL "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    bad "SIGTERM with the PIN pad up (X7FE_BLOCK) did not end it"
+else
+    wait "$pid"
+    RC=$?
+    expect "SIGTERM with the PIN pad up (X7FE_BLOCK) ends it: not unlocked" \
+        [ "$RC" -eq 0 ]
+    expect "... the pad was up first" \
+        grep -q '^x7ui: pinpad wheel 4' "$ERR"
+    expect "... the cool-down line recorded a new second" \
+        [ "$(grep '^x7ui: pinpad status Try again in' "$ERR" |
+            sort -u | wc -l)" -ge 2 ]
+    expect "... no sanitizer report" sane
+    expect "... and nothing was unlocked" untraced "unlocked"
+fi
 world; pin 1111
 ui pin-once "A,$(pinseq 1111),D,D,A,B,B,B"
 finish pin-once
