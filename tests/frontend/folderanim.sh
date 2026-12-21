@@ -109,6 +109,21 @@ fa_run() {
 fa_other_key() {	# the next pick in this view
 	[ "$1" = list ] && echo D || echo R
 }
+# The decoder waits until the script writes Wstate=go (10 ms of real time
+# each), so a cart's label job can still be in flight when its folder closes.
+fa_slow_thumb() {
+	local h=$PGROOT/usr/libexec
+	rm -f "$PGROOT/run/x7-display.state"
+	mv "$h/x7-thumb" "$h/x7-thumb-real"
+	cat >"$h/x7-thumb" <<'SH'
+#!/bin/sh
+d=$(dirname "$0")
+r=$(cd "$d/../.." && pwd)
+while [ ! -e "$r/run/x7-display.state" ]; do sleep 0.002; done
+exec "$d/x7-thumb-real" "$@"
+SH
+	chmod +x "$h/x7-thumb"
+}
 
 echo "== FA1: PICO-8 carts inside folders, and art under a nested path =="
 for v in cartridges list shelf; do
@@ -122,6 +137,27 @@ for v in cartridges list shelf; do
 	fa_run "fa_p8_${v}_in" "w300,A,w1800,A,w1800,sFA-p8-${v}-inside,${nk},w1200,sFA-p8-${v}-inside2,q" \
 		X7FE_THUMB_WAIT=1
 done
+# a cart's label decoder still running when its folder closes finishes
+# after it: the old job's picture is not put on the parent's game
+echo "== FA1: a PICO-8 cart's decode completes after its folder closed =="
+# The parent has two folder entries and a game beyond the carousel's
+# preload reach; the folder's cart starts the decoder, the folder closes
+# before the script lets it finish (Wstate=go), and the parent's game is
+# picked to poll it.
+for v in cartridges list shelf; do
+	fa_fresh p8
+	fa_cfg "games_view=$v"
+	mkdir -p "$PGROOT/share/roms/pico8/Other"
+	cp -a "$PGROOT/share/roms/pico8/Cat/a.p8.png" \
+		"$PGROOT/share/roms/pico8/Other/x.p8.png"
+	cp -a "$PGROOT/share/roms/pico8/Cat/b.p8.png" \
+		"$PGROOT/share/roms/pico8/Other/y.p8.png"
+	rm -rf "$PGROOT/share/roms/pico8/Sub"
+	fa_slow_thumb
+	nk=$(fa_other_key "$v")
+	fa_run "fa_p8late_$v" "w300,A,w1800,A,w1800,B,w1024,${nk},w80,${nk},w300,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,Wstate=go,w80,w1200,sFA-p8late-$v,q"
+done
+
 # a game's .x7l under a nested folder ("Nest/Deep/x1.sfc.x7l"): the
 # folder's preview reads it through its path key
 fa_fresh anim
@@ -132,6 +168,13 @@ for v in cartridges list shelf; do
 	fa_fresh anim
 	fa_cfg systems_view=carousel "games_view=$v"
 	fa_run "fa_anim_$v" "w300,A,w1200,sFA-anim-${v}-rest,A,w100,sFA-anim-${v}-in1,w100,sFA-anim-${v}-in2,w100,sFA-anim-${v}-in3,w100,sFA-anim-${v}-in4,w100,sFA-anim-${v}-in5,w100,sFA-anim-${v}-in6,w500,sFA-anim-${v}-opened,B,w100,sFA-anim-${v}-out1,w100,sFA-anim-${v}-out2,w100,sFA-anim-${v}-out3,w100,sFA-anim-${v}-out4,w100,sFA-anim-${v}-out5,w100,sFA-anim-${v}-out6,w500,sFA-anim-${v}-closed,q"
+done
+
+echo "== FA2: buttons mashed during the folder move are ignored =="
+for v in cartridges list shelf; do
+	fa_fresh anim
+	fa_cfg systems_view=carousel "games_view=$v"
+	fa_run "fa_mash_$v" "w300,A,w1200,sFA-mash-${v}-rest,A,w16,A,w16,B,w16,X,w16,D,w16,U,w16,L,w16,R,w16,ST,w16,SE,w16,L1,w16,R1,w16,L2,w16,R2,w16,sFA-mash-${v}-inmid,w500,sFA-mash-${v}-in,B,w16,A,w16,X,w16,B,w16,L,w16,R,w16,D,w16,ST,w16,SE,w16,sFA-mash-${v}-outmid,w500,sFA-mash-${v}-out,q"
 done
 
 echo "== FA2: Reduce motion Mild and Max open and close at once =="

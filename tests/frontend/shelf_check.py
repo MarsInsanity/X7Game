@@ -344,6 +344,31 @@ ck("the return brings the spines' shelf up with the ledge "
 ck("the launch ran and the game came back to its page",
    "state 2 -> 4" in e and "state 4 -> 5" in e and "state 5 -> 2" in e)
 
+print("-- full-frame reference equality")
+
+for n in ("home0", "home1", "glide1", "glide2", "glide3", "glide4",
+          "toast", "toast2"):
+    a, b = ppm("SH-eq-" + n), ppm("SH-fd-eq-" + n)
+    ck("the shelf's %s frame is the one drawn whole (and cleared) %s" %
+       (n, "drawn" if a is not None else "missing"),
+       a is not None and b is not None and a[2] == b[2])
+for tag in ("empty", "del", "oom"):
+    ns = {"empty": ("empty0", "empty1", "empty2"),
+          "del": ("del0", "del1", "del2", "del3"),
+          "oom": ("oom0", "oom1")}[tag]
+    for n in ns:
+        a, b = ppm("SH-eq-" + n), ppm("SH-fd-eq-" + n)
+        ck("full-frame reference: %s (%s)" % (n, "drawn" if a else "missing"),
+           a is not None and b is not None and a[2] == b[2])
+e = err("sheq-del")
+ck("the open folder's games were deleted, the system's empty page up",
+   "toast Deleted a" in e and "toast Deleted Cat" in e and
+   "state 2 -> 0" in e and "emptyhome folders" in e)
+e = err("sheq-oom")
+ck("the Game page's empty list was said and drawn",
+   "out of memory, its list is empty" in e and
+   ppm("SH-eq-oom0") is not None)
+
 print("-- Customization")
 cfg = open(os.path.join(LOG, "shcust.cfg")).read() \
     if os.path.exists(os.path.join(LOG, "shcust.cfg")) else ""
@@ -408,7 +433,7 @@ ck("Home at rest: no full frame, only the model's rectangle redrawn (%s)"
 ck("Home at rest: no clear, fill, text, spine or ledge redrawn (%s)" %
    avg(w, "clear", "cover", "glyph", "spine", "row"),
    zero_work(w, ("clear", "fill", "cover", "glyph", "text", "fit",
-                 "turned", "spine", "row", "ledge", "dim")))
+                 "turned", "tpx", "spine", "row", "ledge", "dim")))
 ck("Home at rest: the model and its patch stay within their work caps "
    "(%s)" % avg(w, "rpx", "rhit", "shelf", "dbl", "present", "verts"),
    w is not None and w["rpx"] <= 8000 and w["rhit"] <= 6500 and
@@ -422,8 +447,8 @@ ck("Game at rest: no full frame, no page text, clear or spines redrawn "
    "(%s)" % avg(w, "frames", "full", "cover", "clear", "spine"),
    w is not None and w["full"] == 0 and w["frames"] >= 18 * 3 and
    zero_work(w, ("clear", "fill", "cover", "glyph", "text", "fit",
-                 "turned", "spine", "row", "ledge", "dim", "label", "x7l",
-                 "art", "pask", "pread")))
+                 "turned", "tpx", "spine", "row", "ledge", "dim",
+                 "label", "x7l", "art", "pask", "pread")))
 ck("Game at rest: the cartridge and its patch stay within their caps "
    "(%s)" % avg(w, "rpx", "rhit", "rtex", "shelf", "present", "verts"),
    w is not None and w["rpx"] <= 17500 and w["rhit"] <= 14500 and
@@ -441,9 +466,9 @@ ck("moving and turning: no full-screen clear per frame and the turned "
    "text draws straight (%s)" %
    avg(w, "clear", "cover", "turned", "shelf", "present", "dim", "tpx"),
    w is not None and w["clear"] <= 3000 and w["cover"] <= 8000 and
-   w["turned"] <= 20 and w["spine"] <= 20 and w["shelf"] <= 50000 and
-   w["dbl"] <= 50000 and w["fill"] <= 60000 and w["present"] <= 380 and
-   w["tpx"] == 0 and w["dim"] <= 2500)
+   w["turned"] > 0 and w["turned"] <= 20 and w["spine"] <= 20 and
+   w["shelf"] <= 50000 and w["dbl"] <= 50000 and w["fill"] <= 60000 and
+   w["present"] <= 380 and w["tpx"] > 0 and w["dim"] <= 2500)
 ck("moving and turning: the model stays within its caps (%s)" %
    avg(w, "rpx", "rhit", "rtex", "sbuild"),
    w is not None and w["rpx"] <= 15000 and w["rhit"] <= 13000 and

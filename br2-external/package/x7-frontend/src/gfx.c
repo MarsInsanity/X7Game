@@ -34,10 +34,10 @@ static uint16_t *crt_copy;
 
 int gfx_alloc(void)
 {
-	gfx_hi = malloc(480 * sizeof(*gfx_hi));
-	gfx_lo = malloc(240 * sizeof(*gfx_lo));
-	gfx_zb = malloc(240 * sizeof(*gfx_zb));
-	crt_copy = malloc(HI_N * sizeof(*crt_copy));
+	gfx_hi = calloc(480, sizeof(*gfx_hi));
+	gfx_lo = calloc(240, sizeof(*gfx_lo));
+	gfx_zb = calloc(240, sizeof(*gfx_zb));
+	crt_copy = calloc(HI_N, sizeof(*crt_copy));
 	if (!gfx_hi || !gfx_lo || !gfx_zb || !crt_copy) {
 		gfx_release();
 		return -1;
@@ -73,9 +73,6 @@ static struct dl_rec {
 	char tag[72];
 } dl[DL_MAX];
 static int dl_n, dl_para_x = -1, dl_para_w;
-/* gfx_text_turned()'s canvas is no place on the screen: nothing drawn
- * there is logged (the turned text is, once, in its box) */
-static int dl_mute;
 
 int gfx_drawlog_on(void)
 {
@@ -93,7 +90,7 @@ static void dl_add(char kind, int x, int y, int w, int h, const char *tag)
 {
 	struct dl_rec *r;
 
-	if (!gfx_drawlog_on() || dl_mute || dl_n >= DL_MAX || w <= 0 || h <= 0)
+	if (!gfx_drawlog_on() || dl_n >= DL_MAX || w <= 0 || h <= 0)
 		return;
 	/* what the clip hides is not on the picture */
 	if (x >= clip_x1 || x + w <= clip_x0 || y >= clip_y1 ||
@@ -961,6 +958,7 @@ static void put_glyph_turned(const struct x7_font *f,
 			u = gx + g->xoff + i;
 			if (u < u0 || u >= u1)
 				continue;
+			PF(turned_px, 1);
 			cover(sx, y + u, c, a);
 		}
 	}
