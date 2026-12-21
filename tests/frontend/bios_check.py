@@ -28,18 +28,22 @@ light = lines('bios_light')
 dark = lines('bios_dark')
 
 ck('the test data was parsed',
-   any('bios data systems=3 files=5' in l for l in light))
+   any('bios data systems=9 files=16' in l for l in light))
 
 order = {}
+status_rows = []
 for l in light:
     m = re.search(r'bios checklist (\d+) (.+?) status=(\d+)', l)
     if m:
         order[int(m.group(1))] = (m.group(2), int(m.group(3)))
-ck('the checklist has one row per system', sorted(order) == [0, 1, 2],
-   repr(order))
+        status_rows.append((int(m.group(1)), m.group(2), int(m.group(3))))
+ck('the checklist has one row per system',
+   sorted(order) == [0, 1, 2, 3, 4, 5, 6, 7, 8], repr(order))
 names = [order[i][0] for i in sorted(order)]
 ck('systems with games come first, then data order',
-   names == ['Test System One', 'Test System Two', 'Test System Three'],
+   names == ['Test System One', 'Test System Two', 'Test System Three',
+             'Test System Four', 'Test System Five', 'Test System Six',
+             'Test System Seven', 'Test System Eight', 'Test System Nine'],
    repr(names))
 ck('a system with a good one-of file and a wrong one is all good',
    order[0][1] == 1, repr(order.get(0)))
@@ -47,6 +51,41 @@ ck('a missing required file is reported', order[1][1] == 2,
    repr(order.get(1)))
 ck('an optional file with no checksum is found, not checked',
    order[2][1] == 1, repr(order.get(2)))
+ck('optional files missing do not break the summary',
+   all(order[i][1] == 1 for i in (3, 4, 5, 6, 7, 8)),
+   repr([order.get(i) for i in (3, 4, 5, 6, 7, 8)]))
+
+# The row's sub-text is the summary the user reads. The two headless loops
+# print every row's status then every row's sub, so zip the last build's.
+subs = []
+for l in light:
+    m = re.search(r'bios checklist sub (.*)$', l)
+    if m:
+        subs.append(m.group(1))
+subs_by_name = {}
+for (_, name, _), sub in zip(status_rows[-len(order):], subs[-len(order):]):
+    subs_by_name[name] = sub
+ck('nothing missing says All good',
+   subs_by_name.get('Test System One') == 'All good', repr(subs_by_name))
+ck('a required file missing keeps Something missing',
+   subs_by_name.get('Test System Two') == 'Something missing',
+   repr(subs_by_name))
+ck('one optional BIOS missing shows the singular',
+   subs_by_name.get('Test System Four') == 'Okay • 1 optional BIOS missing',
+   repr(subs_by_name))
+ck('two optional BIOS missing show the plural',
+   subs_by_name.get('Test System Five') == 'Okay • 2 optional BIOS missing',
+   repr(subs_by_name))
+ck('a covered one-of group does not count its missing alternative',
+   subs_by_name.get('Test System Six') == 'All good', repr(subs_by_name))
+ck('uncovered regions are a note, not an optional BIOS count',
+   subs_by_name.get('Test System Seven') == 'All good · Not covered: Europe',
+   repr(subs_by_name))
+ck('a provided row is never counted as missing',
+   subs_by_name.get('Test System Eight') == 'All good', repr(subs_by_name))
+ck('an unsatisfied optional group counts once, not once per name',
+   subs_by_name.get('Test System Nine') == 'Okay • 1 optional BIOS missing',
+   repr(subs_by_name))
 
 detail = {}
 for l in light:
@@ -70,9 +109,19 @@ ck('an option-only file shows its note',
        for l in light))
 ck('an option-only file does not change the system summary',
    order[0][1] == 1)
+ck('the covered alternative is still shown as Missing',
+   detail.get(('ts6', 'bios/grp2.bin'), (None,))[0] == 4,
+   repr(detail.get(('ts6', 'bios/grp2.bin'))))
+ck('the missing region alias is still shown as Missing',
+   detail.get(('ts7', 'bios/rgus2.bin'), (None,))[0] == 4,
+   repr(detail.get(('ts7', 'bios/rgus2.bin'))))
+ck('a missing provided row is shown as Missing but not counted',
+   detail.get(('ts8', 'bios/provided.bin'), (None,))[0] == 4,
+   repr(detail.get(('ts8', 'bios/provided.bin'))))
 
 for name in ['BIOS-light.ppm', 'BIOS-light-done.ppm', 'BIOS-light-one.ppm',
-             'BIOS-light-two.ppm', 'BIOS-light-three.ppm', 'BIOS-dark.ppm',
+             'BIOS-light-two.ppm', 'BIOS-light-three.ppm', 'BIOS-light-six.ppm',
+             'BIOS-light-seven.ppm', 'BIOS-light-eight.ppm', 'BIOS-dark.ppm',
              'BIOS-dark-done.ppm', 'BIOS-dark-one.ppm', 'BIOS-max.ppm']:
     p = os.path.join(OUT, name)
     ck('snapshot %s' % name, os.path.exists(p) and os.path.getsize(p) > 1000)

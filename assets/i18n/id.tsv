@@ -806,6 +806,7 @@ Found, not checked	Ditemukan, belum diperiksa
 Missing	Tidak ada
 No BIOS files to check	Tidak ada file BIOS untuk diperiksa
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	OK • %d BIOS opsional hilang
 One of these is enough	Salah satu saja sudah cukup
 Optional	Opsional
 Other systems	Sistem lain

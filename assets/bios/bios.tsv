@@ -1,4 +1,5 @@
-# X7 Game BIOS checklist: the one source of truth for Settings > BIOS Checklist.
+# X7 Game BIOS checklist: the source of truth for Settings > System >
+# BIOS Checklist.
 #
 # Columns (tab separated; '#' at the start of a line is a comment):
 #   system ids   comma-separated X7DATA/roms folder ids (systems.txt)
@@ -32,7 +33,9 @@
 #   bluemsx@75de53a   libretro/blueMSX-libretro, the exact files the X7 package
 #                     installs from Machines/* - C-BIOS (checksums computed
 #                     while researching; no ROM data is stored here)
-#   x7-launch         the X7 Game overlay script that copies blueMSX's database
+#   x7-launch         the X7 Game overlay script that copies blueMSX's
+#                     Machines/ (the C-BIOS ROMs) and Databases/ on a first
+#                     MSX launch
 #
 # Only good dumps are listed. The known bad PlayStation dumps (TOSEC [b],
 # e.g. scph5000 eb201d2d and scph5903 81328b96) are excluded. Sources that
@@ -108,15 +111,15 @@ o2em	Odyssey² / Videopac	bios/jopac.bin	option-only	-	279008e4a0db2dc5f1c048853
 # The shipped machines use no commercial MSX BIOS, so none is listed. ---
 msx1	MSX	bios/Databases/msxromdb.xml	provided	-	-	blueMSX ROM database, copied from the image by X7 Game	x7-launch	Provided by X7 Game
 msx2	MSX2	bios/Databases/msxromdb.xml	provided	-	-	blueMSX ROM database, copied from the image by X7 Game	x7-launch	Provided by X7 Game
-msx1	MSX	bios/Machines/MSX - C-BIOS/cbios_main_msx1.rom	optional	msx1-cbios	87b27f48cc25e2b6f749c019587d5f23	C-BIOS MSX main ROM (built in)	bluemsx@75de53a	-
-msx1	MSX	bios/Machines/MSX - C-BIOS/cbios_logo_msx1.rom	optional	msx1-cbios	25b5cdea5040883a206b89845cdf55f1	C-BIOS MSX logo ROM (built in)	bluemsx@75de53a	-
-msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_main_msx2.rom	optional	msx2-cbios	98b94c2d99066f272bb5de07778f7fd1	C-BIOS MSX2 main ROM (built in)	bluemsx@75de53a	-
-msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_sub.rom	optional	msx2-cbios	9dd9a69432cc116d0f1d4ec7a51053e0	C-BIOS MSX2 sub ROM (built in)	bluemsx@75de53a	-
-msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_logo_msx2.rom	optional	msx2-cbios	659db9142e62c51f2f75fd52fac78e44	C-BIOS MSX2 logo ROM (built in)	bluemsx@75de53a	-
-msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_main_msx2+.rom	optional	msx2plus-cbios	0a34c660614ead31dab78638ce7745e9	C-BIOS MSX2+ main ROM (built in)	bluemsx@75de53a	-
-msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_sub.rom	optional	msx2plus-cbios	9dd9a69432cc116d0f1d4ec7a51053e0	C-BIOS MSX2+ sub ROM (built in)	bluemsx@75de53a	-
-msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_logo_msx2+.rom	optional	msx2plus-cbios	462d6ecb52a8c35dd7d48c2d46687f14	C-BIOS MSX2+ logo ROM (built in)	bluemsx@75de53a	-
-msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_music.rom	optional	msx2plus-cbios	e09783c4ec6d4770c5395c42bb0e1d91	C-BIOS MSX2+ music ROM (built in)	bluemsx@75de53a	-
+msx1	MSX	bios/Machines/MSX - C-BIOS/cbios_main_msx1.rom	provided	msx1-cbios	87b27f48cc25e2b6f749c019587d5f23	C-BIOS MSX main ROM (built in)	bluemsx@75de53a	Provided by X7 Game
+msx1	MSX	bios/Machines/MSX - C-BIOS/cbios_logo_msx1.rom	provided	msx1-cbios	25b5cdea5040883a206b89845cdf55f1	C-BIOS MSX logo ROM (built in)	bluemsx@75de53a	Provided by X7 Game
+msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_main_msx2.rom	provided	msx2-cbios	98b94c2d99066f272bb5de07778f7fd1	C-BIOS MSX2 main ROM (built in)	bluemsx@75de53a	Provided by X7 Game
+msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_sub.rom	provided	msx2-cbios	9dd9a69432cc116d0f1d4ec7a51053e0	C-BIOS MSX2 sub ROM (built in)	bluemsx@75de53a	Provided by X7 Game
+msx2	MSX2	bios/Machines/MSX2 - C-BIOS/cbios_logo_msx2.rom	provided	msx2-cbios	659db9142e62c51f2f75fd52fac78e44	C-BIOS MSX2 logo ROM (built in)	bluemsx@75de53a	Provided by X7 Game
+msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_main_msx2+.rom	provided	msx2plus-cbios	0a34c660614ead31dab78638ce7745e9	C-BIOS MSX2+ main ROM (built in)	bluemsx@75de53a	Provided by X7 Game
+msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_sub.rom	provided	msx2plus-cbios	9dd9a69432cc116d0f1d4ec7a51053e0	C-BIOS MSX2+ sub ROM (built in)	bluemsx@75de53a	Provided by X7 Game
+msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_logo_msx2+.rom	provided	msx2plus-cbios	462d6ecb52a8c35dd7d48c2d46687f14	C-BIOS MSX2+ logo ROM (built in)	bluemsx@75de53a	Provided by X7 Game
+msx2	MSX2	bios/Machines/MSX2+ - C-BIOS/cbios_music.rom	provided	msx2plus-cbios	e09783c4ec6d4770c5395c42bb0e1d91	C-BIOS MSX2+ music ROM (built in)	bluemsx@75de53a	Provided by X7 Game
 # --- PlayStation. PCSX4All's known_bios[] (patch 0004) is the exact list of
 # names it auto-selects when Config.Bios (default scph1001.bin) is missing.
 # Other names can only be picked by hand in its BIOS menu, so they are not

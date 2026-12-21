@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * bioscheck - the data and the MD5 check behind Settings > BIOS Checklist.
+ * bioscheck - the data and MD5 check behind Settings > System > BIOS
+ * Checklist.
  *
  * The data file (assets/bios/bios.tsv, installed as
  * /usr/share/x7game/frontend/bios.tsv) is the only source of truth: a row
@@ -149,6 +150,12 @@ unsigned bios_take_dirty(struct bios *b);
 /* the summary of one system (BIOS_SUM_*), whether its rom folder has
  * games on the card, and the "region:<name>" groups not covered */
 int bios_system_status(const struct bios *b, int s);
+/* missing optional BIOS files a working system can do without: only the
+ * roles shown as Optional on the detail page (optional and option-only),
+ * never a required or provided row, a satisfied "one of" group or a region
+ * file (those are in bios_system_uncovered). An unsatisfied group counts
+ * once however many names it has; ungrouped rows count one each. */
+int bios_system_optional_missing(const struct bios *b, int s);
 int bios_has_games(const struct bios *b, int s);
 int bios_system_uncovered(const struct bios *b, int s, char *dst, size_t n);
 int bios_group_is_region(const char *group, char *region, size_t n);

@@ -566,12 +566,12 @@ def main():
     ck("System lists its entries, no Developer options at first",
        page_rows("p2b", "System") ==
        ["Languages", "Time & date", "Game Switcher", "Hold FN for",
-        "Resume after power off", "Reset all settings"])
+        "Resume after power off", "Reset all settings", "BIOS Checklist"])
     ck("System lists Developer options once they are on, before Reset",
        page_rows("p3b", "System") ==
        ["Languages", "Time & date", "Game Switcher", "Hold FN for",
         "Resume after power off", "Developer options",
-        "Reset all settings"])
+        "Reset all settings", "BIOS Checklist"])
 
     ofl = read(os.path.join(LOG, "p3.err")) or ""
     got = dict(re.findall(r"x7fe: licenses ofl (OFL-\w+\.txt) (\d+) bytes",

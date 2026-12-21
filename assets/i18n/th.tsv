@@ -806,6 +806,7 @@ Found, not checked	พบแล้ว ยังไม่ได้ตรวจส
 Missing	ขาดหาย
 No BIOS files to check	ไม่มีไฟล์ BIOS ที่ต้องตรวจสอบ
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	ตกลง • ขาด BIOS ไม่บังคับ %d ไฟล์
 One of these is enough	ใช้ไฟล์ใดไฟล์หนึ่งก็พอ
 Optional	ไม่บังคับ
 Other systems	ระบบอื่น

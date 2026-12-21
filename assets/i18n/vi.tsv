@@ -806,6 +806,7 @@ Found, not checked	Đã tìm thấy, chưa kiểm tra
 Missing	Thiếu
 No BIOS files to check	Không có tệp BIOS để kiểm tra
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	OK • thiếu %d BIOS tùy chọn
 One of these is enough	Chỉ cần một trong các tệp này
 Optional	Tùy chọn
 Other systems	Hệ khác

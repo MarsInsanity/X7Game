@@ -25,3 +25,4 @@ PIN, %d digits	PIN, 1 digit | PIN, %d digits
 %d minutes ago	1 minute ago | %d minutes ago
 %d hours ago	1 hour ago | %d hours ago
 Getting the game ready. Its first start takes about %d seconds.	Getting the game ready. Its first start takes about 1 second. | Getting the game ready. Its first start takes about %d seconds.
+Okay • %d optional BIOS missing	Okay • 1 optional BIOS missing | Okay • %d optional BIOS missing

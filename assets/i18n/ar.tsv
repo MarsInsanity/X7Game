@@ -811,6 +811,7 @@ Found, not checked	موجود، لم يفحص
 Missing	مفقود
 No BIOS files to check	لا توجد ملفات BIOS للفحص
 OK: %s	سليم: %s
+Okay • %d optional BIOS missing	حسنا • لا يوجد BIOS اختياري مفقود | حسنا • BIOS اختياري واحد مفقود | حسنا • BIOS اختياريان مفقودان | حسنا • %d BIOS اختيارية مفقودة | حسنا • %d BIOS اختياري مفقود | حسنا • %d BIOS اختياري مفقود
 One of these is enough	أي واحد من هذه يكفي
 Optional	اختياري
 Other systems	أنظمة أخرى
