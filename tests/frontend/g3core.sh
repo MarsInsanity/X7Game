@@ -686,14 +686,17 @@ for v in no yes; do
 	g3_nosec
 	rm -f "$PGROOT/run/game.log"
 	keys="w300,A,w800,A,w2500,FN,w500,D,D,D,A,w300"
+	# No is selected first: press A on it too, so the cancellation is real
+	[ "$v" = no ] && keys="$keys,A"
 	[ "$v" = yes ] && keys="$keys,D,A"
 	g3_srun g3secReset$v "$PGROOT" "$keys,w1500,q" X7FE_FAKE_GAME="$G3EMU"
 	cp "$PGROOT/run/game.log" "$LOG/g3secReset$v.game.log" 2>/dev/null
 done
 g3_ck "the menu has eight rows (Reset between Load and Cheats)" \
 	grep -q 'x7fe: ingame menu rows=8' "$LOG/g3secResetyes.err"
-g3_ck "No on Reset: no command, no SIGTERM, the game stays" \
-	sh -c "! grep -q 'RESET' '$LOG/g3secResetno.game.log' &&
+g3_ck "No on Reset: back to the top menu, no command, no SIGTERM" \
+	sh -c "grep -q 'x7fe: ingame page 0' '$LOG/g3secResetno.err' &&
+	       ! grep -q 'RESET' '$LOG/g3secResetno.game.log' &&
 	       ! grep -q 'SIGTERM' '$LOG/g3secResetno.game.log'"
 g3_ck "Yes on Reset: RESET sent, no SIGTERM (the game keeps running)" \
 	sh -c "grep -q 'command: RESET' '$LOG/g3secResetyes.game.log' &&

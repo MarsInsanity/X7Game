@@ -1492,6 +1492,11 @@ static void menu_key(struct menu *m, int k)
 			m->page = PAGE_TOP;
 		break;
 	}
+#ifdef X7_HEADLESS
+	/* a page change is otherwise only visible in the pixels */
+	if (m->page != page)
+		fprintf(stderr, "x7fe: ingame page %d\n", m->page);
+#endif
 	/* A that left the menu where it is (a cheat on or off): the press
 	 * shows on the row. One that opened a page or closed the menu
 	 * shows the result at once */

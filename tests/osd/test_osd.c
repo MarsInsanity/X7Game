@@ -487,15 +487,16 @@ static void test_slots(void)
 
 /* ---- the deferred save/load queue: drained on quit, not before --------- */
 
-static int drain_busy, drain_runs;
+static int drain_busy, drain_runs, drain_fail;
 static int drain_slots[8], drain_loads[8];
 static int drain_is_busy(void *arg) { (void)arg; return drain_busy; }
-static void drain_run(int slot, int load, void *arg)
+static int drain_run(int slot, int load, void *arg)
 {
 	(void)arg;
 	drain_slots[drain_runs % 8] = slot;
 	drain_loads[drain_runs % 8] = load;
 	drain_runs++;
+	return drain_fail ? -1 : 0;
 }
 
 static const struct x7_cmd_state_ops drain_ops_test = {
@@ -543,13 +544,50 @@ static void test_drain(void)
 		int before = drain_runs;
 
 		drain_busy = 0;
-		x7_cmd_drain_saves();
+		CHECK(x7_cmd_drain_saves() == 0);
 		CHECK(drain_runs == before + 2);
 		CHECK(drain_slots[before % 8] == 8 &&
 		      drain_slots[(before + 1) % 8] == 10);
 		CHECK(drain_loads[before % 8] == 0 &&
 		      drain_loads[(before + 1) % 8] == 0);
 	}
+	x7_cmd_reset_states();
+}
+
+/* a queued save that fails must be reported, so the reset can keep the
+ * live game instead of throwing away progress the player asked to save */
+static void test_reset_save_fail(void)
+{
+	int before;
+
+	drain_fail = 0;
+	x7_cmd_reset_states();
+	CHECK(x7_cmd_drain_saves() == 0);	/* nothing queued is not a failure */
+	drain_busy = 1;
+	x7_cmd_queue_state(11, 0, &drain_ops_test);
+	before = drain_runs;
+	drain_busy = 0;
+	CHECK(x7_cmd_drain_saves() == 0);	/* a good save: reset proceeds */
+	CHECK(drain_runs == before + 1);
+
+	drain_fail = 1;
+	drain_busy = 1;
+	x7_cmd_reset_states();
+	x7_cmd_queue_state(12, 0, &drain_ops_test);
+	before = drain_runs;
+	drain_busy = 0;
+	CHECK(x7_cmd_drain_saves() != 0);	/* a failed save: no reset */
+	CHECK(drain_runs == before + 1);
+
+	/* a card still writing is also a save that did not land */
+	drain_fail = 0;
+	drain_busy = 1;
+	x7_cmd_reset_states();
+	x7_cmd_queue_state(13, 0, &drain_ops_test);
+	before = drain_runs;
+	CHECK(x7_cmd_drain_saves() != 0);
+	CHECK(drain_runs == before);
+	drain_busy = 0;
 	x7_cmd_reset_states();
 }
 
@@ -608,6 +646,7 @@ int main(void)
 	test_slots();
 	test_state_pattern();
 	test_drain();
+	test_reset_save_fail();
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);
 		return 1;
