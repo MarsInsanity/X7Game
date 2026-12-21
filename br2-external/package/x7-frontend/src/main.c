@@ -620,16 +620,6 @@ static void share_restore(void)
 		nav_games_state(ST_HOME);
 		cur_games = NULL;
 		cur_ngames = 0;
-	} else if (share_was.state == ST_SEARCH) {
-		/* the Search page holds pointers into the old lists: leave
-		 * it for Home rather than draw them again */
-		search_forget();
-		state = ST_HOME;
-		trans_t = 0;
-		float_a = 0;
-		nav_games_state(ST_HOME);
-		cur_games = NULL;
-		cur_ngames = 0;
 	}
 	force_next_full = 1;
 	ui_seq++;
