@@ -3,8 +3,10 @@
  * positions - the games' saved positions, see positions.h and
  * docs/GAME-SWITCHER.md.
  *
- * x7-position is the only writer. Everything here is a read side that
- * trusts nothing it finds on the card: a record is a small regular file
+ * x7-position writes a position; this module is the read side plus the
+ * frontend's own ".stale" mark on a pick whose game ended without a fresh
+ * save. Nothing here trusts what it finds on the card: a record is a small
+ * regular file
  * (no link followed, a bounded size), its lines are the three known keys
  * once each, and its name must be the key of what it says. A record that
  * fails any of it is skipped, never repaired: the state behind it belongs
@@ -294,6 +296,47 @@ int positions_list(struct position *out, int max)
 	return n;
 }
 
+/* A tiny file in one piece: a reader never sees half a mark. */
+static int put_small(const char *path, const char *text, size_t len)
+{
+	char tmp[708];			/* a 700-byte path plus ".tmp" */
+	int fd, err;
+
+	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+	unlink(tmp);
+	fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+		  0644);
+	if (fd < 0)
+		return -1;
+	if (write(fd, text, len) != (ssize_t)len || fsync(fd)) {
+		err = errno;
+		close(fd);
+		unlink(tmp);
+		errno = err;
+		return -1;
+	}
+	if (close(fd) || rename(tmp, path)) {
+		err = errno;
+		unlink(tmp);
+		errno = err;
+		return -1;
+	}
+	return 0;
+}
+
+/* <key>.stale: the position is kept for the switcher but a plain start and
+ * the boot resume must not load it. Anything at that name counts (a link
+ * included): that fails closed, away from an old state. */
+static int is_stale(const char *dir, const char *key)
+{
+	char path[700];
+	struct stat st;
+
+	/* i18n: no */
+	snprintf(path, sizeof(path), "%s/%s.stale", dir, key);
+	return !lstat(path, &st);
+}
+
 static int has_exact(const char *folder, const char *entry)
 {
 	char dir[600], key[KEY_LEN + 1];
@@ -303,11 +346,42 @@ static int has_exact(const char *folder, const char *entry)
 		return 0;
 	make_key(cur_profile(), folder, entry, key);
 	path_of(dir, sizeof(dir), POS_DIR);
-	if (rec_read(dir, key, &p))
+	if (rec_read(dir, key, &p) || is_stale(dir, key))
 		return 0;
 	/* the stem already says it; compare them all the same */
 	return !strcmp(p.folder, folder) && !strcmp(p.entry, entry) &&
 	       !strcmp(p.profile, cur_profile());
+}
+
+/* A switcher pick's saved place stays on the card, but the game may have
+ * left through its own menu (or crashed) with no fresh save to write a
+ * newer position. Mark it older: the switcher still offers it, while a
+ * plain start and the boot resume do not load its state 99 over saves the
+ * player made in the game (whose states may carry SRAM). */
+int positions_mark_stale(const char *folder, const char *entry)
+{
+	char dir[600], path[700], stale[700], key[KEY_LEN + 1];
+	struct stat st;
+	int fd, rc = -1;
+
+	if (!folder || !entry)
+		return -1;
+	make_key(cur_profile(), folder, entry, key);
+	path_of(dir, sizeof(dir), POS_DIR);
+	/* only a position that is still there is marked: Exit Game's clear
+	 * must not bring an entry back */
+	/* i18n: no */
+	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
+	fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	rc = !fstat(fd, &st) && S_ISREG(st.st_mode) ? 0 : -1;
+	close(fd);
+	if (rc)
+		return -1;
+	/* i18n: no */
+	snprintf(stale, sizeof(stale), "%s/%s.stale", dir, key);
+	return put_small(stale, "1\n", 2);
 }
 
 /* A position saved while the game's folder was ONE game has the folder's name
@@ -368,6 +442,10 @@ static int clear_exact(const char *folder, const char *entry)
 	snprintf(path, sizeof(path), "%s/%s.x7th", dir, key);
 	if (drop(path))
 		rc = -1;
+	/* i18n: no */
+	snprintf(path, sizeof(path), "%s/%s.stale", dir, key);
+	if (drop(path))
+		rc = -1;
 	/* a boot marker naming it: the next start must not resume a game
 	 * whose position is gone */
 	/* i18n: no */
@@ -421,6 +499,10 @@ int positions_boot_take(char *folder, size_t fn, char *entry, size_t en)
 	 * since): its state is not where this profile's emulators look.
 	 * The marker is gone all the same, unused */
 	if (strcmp(p.profile, cur_profile()))
+		return -1;
+	/* a position left by a game that quit itself is for the switcher only:
+	 * its state 99 may be older than the player's in-game saves */
+	if (is_stale(dir, key))
 		return -1;
 	if (strlen(p.folder) >= fn || strlen(p.entry) >= en)
 		return -1;

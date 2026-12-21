@@ -39,6 +39,9 @@ while True:
             log.write('command: %s\n' % line)
             if line == 'LOAD_STATE_SLOT 99':
                 time.sleep(0.2)     # the load, then the menu's Exit/Quit
+                if os.environ.get('X7_NATIVE_CRASH'):
+                    log.write('native crash (no SIGTERM)\n')
+                    os.kill(os.getpid(), signal.SIGKILL)
                 log.write('native exit (no SIGTERM)\n')
                 sys.exit(0)
     if terms:

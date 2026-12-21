@@ -860,6 +860,7 @@ struct play {
 	int resumed;			/* the resume is settled */
 	int pos_pending;		/* the switcher's position is still
 					   to be loaded (slot POS_SLOT) */
+	int saved;			/* this game wrote a fresh position */
 	char state[600];		/* the time's-up slot's file, "" none */
 	int standby;			/* x7-hwmon's standby holds the count */
 	char banner[48];		/* a timer banner the emulator did not
@@ -1674,6 +1675,7 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 			"the game goes on\n");
 		return;
 	}
+	p->saved = 1;			/* a fresh position: no older mark to keep */
 	game_check(g);
 	if (g->exited) {
 		swlog("the game had ended meanwhile: no switcher");
@@ -1813,6 +1815,14 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 			kill(pid, SIGKILL);	/* the test is over */
 #endif
 	}
+	/* A switcher pick keeps its position, but a game that ends without a
+	 * fresh save (its own Quit/Exit, a crash, a kill) left state 99 behind
+	 * the player's later progress. Mark it older: the switcher still
+	 * offers it, a plain start and the boot resume do not load it.
+	 * No-op when the hold saved, or Exit Game / the time's-up state
+	 * already cleared the record. */
+	if (from_switcher && !p.saved && folder && entry)
+		positions_mark_stale(folder, entry);
 	watch_close();
 	mem_game_end();
 	sec_play_stop(now_ms());
