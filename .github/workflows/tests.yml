@@ -38,7 +38,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install dependencies
         run: |
@@ -85,7 +85,7 @@ jobs:
       # runner: both matrix jobs share one entry (when both miss, the
       # second to finish only warns that the key is already saved).
       - name: Cache the emulators' source archives
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/x7-dl
           key: osd-archives-${{ hashFiles('br2-external/package/retroarch/retroarch.mk', 'br2-external/package/pcsx4all/pcsx4all.mk', 'br2-external/package/retroarch/*.hash', 'br2-external/package/pcsx4all/*.hash', 'tests/osd/archives.sha256', 'br2-external/package/libretro-fbalpha2012-*/*.mk', 'br2-external/package/libretro-fbalpha2012-*/*.hash', 'tools/arcade/sources.sha256') }}
@@ -102,7 +102,7 @@ jobs:
       # The pinned fonts the glyph tables were baked from (about 28 MB):
       # the i18n suite bakes them again and compares
       - name: Cache the pinned fonts
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/x7-fonts
           key: fonts-${{ hashFiles('tools/i18n/fonts.txt') }}
@@ -143,7 +143,7 @@ jobs:
 
       - name: Keep the logs of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-logs-${{ matrix.os }}
           path: ${{ runner.temp }}/x7logs
