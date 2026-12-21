@@ -34,9 +34,11 @@
 #include "lift.h"
 #include "main.h"
 #include "mirror.h"
+#include "motion.h"
 #include "nav.h"
 #include "options.h"
 #include "overlay.h"
+#include "perf.h"
 #include "pinpick.h"
 #include "ripple.h"
 #include "scenes.h"
@@ -59,6 +61,10 @@ volatile sig_atomic_t quit_sig;
 static int sec_boot_warn;	/* sec_init() could not read the file whole */
 static int sec_ready;		/* sec_init() has run */
 static int child_back;		/* the page child mode's panel came from */
+/* the folder a folder move (ST_FOLDER_IN/OUT) opens, or 0: opens the
+ * pick, 1: goes up; and whether the list was switched yet (at the
+ * move's half way) */
+static int fold_what, fold_sel, fold_switched;
 
 static void on_term(int sig)
 {
@@ -287,6 +293,40 @@ void list_folder_changed(int sel)
 #endif
 }
 
+/* the folder move's half way: the list becomes the folder's (or its
+ * parent's), and the page draws it from there */
+static void fold_apply(void)
+{
+	if (fold_switched)
+		return;
+	fold_switched = 1;
+	if (fold_what == 1) {
+		if (!games_dir_open(cur_sys, fold_sel))
+			list_folder_changed(0);
+	} else if (fold_what == 2) {
+		int up = games_dir_up(cur_sys);
+
+		if (up >= 0)
+			list_folder_changed(up);
+	}
+}
+
+/* start a folder move between the Game page's lists */
+static void fold_start(int what, int sel)
+{
+	fold_what = what;
+	fold_sel = sel;
+	fold_switched = 0;
+	state = what == 1 ? ST_FOLDER_IN : ST_FOLDER_OUT;
+	trans_t = 0;
+	float_a = 0;
+	letter_badge = 0;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: t=%lld ms: folder move %s\n", now_ms(),
+		what == 1 ? "in" : "out");
+#endif
+}
+
 void list_resync(void)
 {
 	int n = 0;
@@ -394,6 +434,19 @@ static void tick_state(void)
 	} else if (state == ST_TO_HOME && trans_t >= 0.65) {
 		state = ST_HOME;
 		trans_t = 0;
+	} else if (state == ST_FOLDER_IN || state == ST_FOLDER_OUT) {
+		double mid = state == ST_FOLDER_IN ? TO_GAME_IN : TO_HOME_IN;
+		double end = state == ST_FOLDER_IN ? TO_GAME_END : TO_HOME_END;
+
+		if (trans_t >= mid)
+			fold_apply();
+		if (trans_t >= end) {
+			state = ST_GAME;
+			trans_t = 0;
+			force_next_full = 1;
+			fold_what = 0;
+			fold_switched = 0;
+		}
 	} else if (state == ST_RETURN && trans_t >= return_end()) {
 #ifdef X7_HEADLESS
 		/* where it ended: with the Game page back (its own R_CAR after
@@ -651,19 +704,27 @@ static void handle_key(int k)
 		} else if (k == K_B) {
 			/* in a folder that sorts games: up one, on the folder
 			 * just left; at the top level: Home */
-			int up = games_dir_up(cur_sys);
-
-			if (up >= 0) {
-				list_folder_changed(up);
+			if (games_dir_depth(cur_sys) > 0 && motion_opens()) {
+				fold_start(2, 0);
 			} else {
-				state = ST_TO_HOME;
-				trans_t = 0;
-				float_a = 0;
+				int up = games_dir_up(cur_sys);
+
+				if (up >= 0) {
+					list_folder_changed(up);
+				} else {
+					state = ST_TO_HOME;
+					trans_t = 0;
+					float_a = 0;
+				}
 			}
 		} else if (k == K_A) {
 			if (games_is_dir(cur_sys, sel_game)) {
-				if (!games_dir_open(cur_sys, sel_game))
+				if (motion_opens()) {
+					fold_start(1, sel_game);
+				} else if (!games_dir_open(cur_sys,
+							  sel_game)) {
 					list_folder_changed(0);
+				}
 			} else {
 				start_game();
 			}
@@ -692,7 +753,7 @@ void script_snapshot(const char *name)
 #ifdef X7_HEADLESS
 /* the test build's report, once a (virtual) second: the frames, the ones
  * that redrew rows, the CPU they took, the whole ones; then the presents
- * and the page flips */
+ * and the page flips; then the work counters (perf.h) */
 static void report_tick(int *nframes)
 {
 	static long long next_report = 1000;
@@ -714,6 +775,21 @@ static void report_tick(int *nframes)
 	 * checks */
 	fprintf(stderr, "x7fe: t=%lld s: fb %d presents, %d flips\n",
 		vm_now / 1000, fb_presents, fb_flips);
+	fprintf(stderr, "x7fe: t=%lld s: work clear=%llu dbl=%llu fill=%llu "
+		"cover=%llu glyph=%llu text=%llu fit=%llu turned=%llu "
+		"tpx=%llu verts=%llu tris=%llu spans=%llu rpx=%llu "
+		"rhit=%llu rtex=%llu shelf=%llu sbuild=%llu spine=%llu "
+		"row=%llu ledge=%llu dim=%llu present=%llu label=%llu "
+		"x7l=%llu art=%llu pask=%llu pread=%llu\n",
+		vm_now / 1000, x7pf.clear_px, x7pf.double_px, x7pf.fill_px,
+		x7pf.cover_px, x7pf.glyphs, x7pf.texts, x7pf.fits,
+		x7pf.turned, x7pf.turned_px, x7pf.r3d_verts, x7pf.r3d_tris,
+		x7pf.r3d_spans, x7pf.r3d_px, x7pf.r3d_hit, x7pf.r3d_tex,
+		x7pf.shelf_px, x7pf.shelf_builds, x7pf.spines,
+		x7pf.row_draws, x7pf.ledges, x7pf.dim_px,
+		x7pf.present_rows, x7pf.label_loads, x7pf.x7l_reads,
+		x7pf.art_starts, x7pf.preview_asks, x7pf.preview_reads);
+	memset(&x7pf, 0, sizeof(x7pf));
 	fb_presents = fb_flips = 0;
 	c0 = c1;
 	*nframes = 0;

@@ -137,12 +137,7 @@ void shelf_depth(struct shelf *sh, float front, float back);
 /* an r3d_item for a mesh of this scene */
 void shelf_item(const struct shelf *sh, struct r3d_item *it,
 		const struct x7_mesh *mesh);
-/* The scene into gfx_lo alone, for a page whose frame doubles the rows
- * itself: the shelf's columns (x0..x0+w) from y0 down, their depth
- * cleared, the items over them. The rest of each row is left as it is,
- * nothing is doubled and no legend is laid. */
-void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems);
-/* The same, the shelf moved dx, dy frame px off its place, frame rows
+/* The scene into gfx_lo, the shelf moved dx, dy frame px off its place, frame rows
  * y0..y1 only: the page where the moved shelf does not reach (its column
  * and where it moved to), a ledge with an end cut by the page cut_dy rows
  * below where it always is (a page moving takes the cut along; a ledge
@@ -153,6 +148,11 @@ void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems);
 void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
 		      int dx, int dy, int cut_dy, int y0, int y1, int iy0,
 		      int iy1, float mix);
+/* The same within the lo columns x0..x1 only (a model's dirty
+ * rectangle: the rest of the rows is left as it is) */
+void shelf_draw_lo_rect(struct shelf *sh, struct r3d_item *items, int nitems,
+			int dx, int dy, int cut_dy, int y0, int y1, int iy0,
+			int iy1, float mix, int x0, int x1);
 /* shelf_setup() with no legend, the model as wide as fill of the scene
  * unless it is so tall that the front's top (panel_top, screen rows)
  * would come below panel_max: then smaller, so the text on the front

@@ -128,7 +128,7 @@ ln -s "$S/outside" "$S/share/roms/psx/Linked"
 # A on Home opens psx; then each folder is opened and left again (A, B):
 # Extra, Mix, Nest > Inner, Three. The "x7fe: view" lines (main.c, the test
 # build) say what the page lists each time
-sf_run sf1 "$S" 'w200,A,w1024,sf1-top,R,A,w300,B,w300,R,A,w300,B,w300,R,A,w300,A,w300,B,w300,B,w300,R,A,w300,B,w300,q'
+sf_run sf1 "$S" 'w200,A,w1024,sf1-top,R,A,w1024,B,w1024,R,A,w1024,B,w1024,R,A,w1024,A,w1024,B,w1024,B,w1024,R,A,w1024,B,w1024,q'
 SFL=$LOG/sf1.err
 SF1_TOP=$(sf_view "$SFL" 1 | sed 's/ n=[0-9]*:/:/')
 sfv() { sf_view "$SFL" "$1" | sed 's/ n=[0-9]*:/:/'; }
@@ -167,7 +167,7 @@ ck "SF1 the walk logged eleven views" \
    test "$(grep -c '^x7fe: view' "$SFL")" -eq 11
 
 # two CD games and no .m3u: a folder of two entries
-sf_run sf1b "$S" 'w200,A,w1024,R,R,R,R,R,A,w300,q'
+sf_run sf1b "$S" 'w200,A,w1024,R,R,R,R,R,A,w1024,q'
 ck_view_in() {	# ck_view_in <log> <msg> <n> <expected>
 	local SFL=$1
 	ck_view "$2" "$3" "$4"
@@ -176,7 +176,7 @@ ck_view_in "$LOG/sf1b.err" "SF1 two .cue games and no .m3u: a category with two 
 	2 'folder psx "Twocue" sel=0: [a] [b]'
 
 # the depth limit
-sf_run sf1c "$S" 'w200,A,w1024,A,w300,A,w300,A,w300,A,w300,B,w300,B,w300,B,w300,B,w300,q'
+sf_run sf1c "$S" 'w200,A,w1024,A,w1024,A,w1024,A,w1024,A,w1024,B,w1024,B,w1024,B,w1024,B,w1024,q'
 ck_view_in "$LOG/sf1c.err" "SF1 four folders down: a folder that sorts its games" \
 	5 'folder psx "D1/D2/D3/D4" sel=0: [ok4a] [ok4b]'
 ck "SF1 the folder five down is not entered or listed" \
@@ -188,7 +188,7 @@ ck_view_in "$LOG/sf1c.err" "SF1 up four times: back on D1" \
 echo "== SF2: moving in the list =="
 # the carousel: A opens Mix, B goes up (the cursor on Mix), B at the top is
 # Home. The snapshots show the breadcrumb: the top of the system has none
-sf_run sf2 "$S" 'w200,A,w1024,ssf2-top,R,R,A,w1024,ssf2-mix,B,w600,B,w1200,ssf2-home,q'
+sf_run sf2 "$S" 'w200,A,w1024,ssf2-top,R,R,A,w1024,ssf2-mix,B,w1024,B,w1200,ssf2-home,q'
 SFL=$LOG/sf2.err
 ck_view "SF2 the carousel opens a folder" 2 'folder psx "Mix" sel=0: [Alpha] [Beta]'
 ck_view "SF2 and goes up onto it" 3 "folder psx \"\" sel=2: $TOP"
@@ -273,7 +273,7 @@ sf_g_tree
 CAT='[Sub/] [Ghost] [Super M] [Zelda]'
 FAKE='cat "$X7FE_ROOT/run/x7-power-resume" >"$X7FE_ROOT/pr.copy"; exit 0'
 # launch the game in Cat: the path, the state file, the Resume file
-sf_run sf3a "$G" 'w200,A,w1024,A,w300,R,A,w3000,w3000,q' X7FE_FAKE_GAME="$FAKE"
+sf_run sf3a "$G" 'w200,A,w1024,A,w1024,R,w400,A,w3000,w3000,q' X7FE_FAKE_GAME="$FAKE"
 ck "SF3 launch: the whole path is handed to the emulator" \
    grep -q "x7fe: t=[0-9]* ms: launching .*/share/roms/psx/Cat/Beta.sfc on " \
 	"$LOG/sf3a.err"
@@ -305,7 +305,7 @@ ck_view "SF3 the next start on the top-level game: the top list, on it" \
 # the gamelist names, the settings and the pictures follow the path, not
 # the file name: delete the game in Cat (X, Delete, yes)
 sf_g_tree
-sf_run sf3e "$G" "w200,A,w1024,A,w300,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+sf_run sf3e "$G" "w200,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF3 delete: the game in Cat went" test ! -e "$G/share/roms/psx/Cat/Beta.sfc"
 ck "SF3 delete: the other games of the folder stayed" \
    test -s "$G/share/roms/psx/Cat/Mario.sfc" -a -s "$G/share/roms/psx/Cat/Zelda.sfc"
@@ -340,7 +340,7 @@ print(hashlib.pbkdf2_hmac("sha256", b"0000", bytes.fromhex(sys.argv[1]), 1).hex(
 	chmod 600 "$dir/security"
 }
 sf_sec "$G/sec" block_game=psx/Cat/Beta.sfc
-sf_run sf3f "$G" 'w200,A,w1024,A,w300,q' X7FE_SEC_DIR="$G/sec"
+sf_run sf3f "$G" 'w200,A,w1024,A,w1024,q' X7FE_SEC_DIR="$G/sec"
 SFL=$LOG/sf3f.err
 ck_view "SF3 Child mode: the blocked game is not in its folder" \
 	2 'folder psx "Cat" sel=0: [Sub/] [Super M] [Zelda]'
@@ -520,7 +520,7 @@ grep -q '^FAIL' "$SFLOG/sf7-accents.out" && fail=1
 # (X, Rename, the keyboard: A types "1", START saves); the game of the same
 # name at the top level keeps its own
 sf_g_tree
-sf_run sf3r "$G" "w200,A,w1024,A,w300,R,X,w100,${PSXD}D,A,w300,A,w100,ST,w500,q"
+sf_run sf3r "$G" "w200,A,w1024,A,w1024,R,X,w100,${PSXD}D,A,w300,A,w100,ST,w500,q"
 ck "SF3 rename: the gamelist names the game in Cat (under its path)" \
    grep -q '<path>./Cat/Beta.sfc</path><name>Ghost1</name>' \
 	"$G/share/roms/psx/gamelist.xml"
@@ -589,11 +589,11 @@ ck_view "SF8 the old folder is a category: the file the old scan started has the
 ck "SF8 the folder's preview has the old label on that disc (and none on the other)" \
    grep -q '^x7fe: folder preview "Old" sheet 1: 8x8 0xF800$' "$SFL"
 # launch the first entry: the old per-game emulator, then the second entry
-sf_run sf8b "$U" 'w200,A,w1024,R,A,w300,A,w3000,w3000,q' \
+sf_run sf8b "$U" 'w200,A,w1024,R,A,w1024,A,w3000,w3000,q' \
 	X7FE_FAKE_GAME='exit 0'
 ck "SF8 the old setting is that disc's: it starts in gpsp" \
    grep -q 'launching .*/share/roms/psx/Old/Disc 1.cue on gpsp' "$LOG/sf8b.err"
-sf_run sf8c "$U" 'w200,A,w1024,R,A,w300,R,A,w3000,w3000,q' \
+sf_run sf8c "$U" 'w200,A,w1024,R,A,w1024,R,w400,A,w3000,w3000,q' \
 	X7FE_FAKE_GAME='exit 0'
 ck "SF8 the other disc has no setting: the system's emulator" \
    grep -q 'launching .*/share/roms/psx/Old/Disc 2.cue on pcsx4all' "$LOG/sf8c.err"
@@ -639,7 +639,7 @@ LF=$(printf 'n%.0s' $(seq 1 250))
 sf_put "$X8" "$LF/game.cue" 'FILE "game.bin" BINARY
 '
 sf_put "$X8" "$LF/game.bin"
-sf_run sf8h "$X8" 'w200,A,w1024,A,w300,q'
+sf_run sf8h "$X8" 'w200,A,w1024,A,w1024,q'
 SFL=$LOG/sf8h.err
 ck "SF8 soft patches (.ips, .bps) are the game's, not games: [Pt] is one entry" \
    bash -c 'grep "^x7fe: view open psx" "$0" | head -1 | grep -q "\[Pt\]"' "$SFL"
@@ -651,7 +651,7 @@ ck "SF8 a game folder whose folder + file name is over 255 bytes is not hidden" 
    bash -c 'grep "^x7fe: view open psx" "$0" | head -1 | grep -q "\[n\{100,\}\]"' "$SFL"
 ck "SF8 and nothing was skipped for its length" \
    bash -c '! grep -q "entries skipped" "$0"' "$SFL"
-sf_run sf8i "$X8" 'w200,A,w1024,A,w300,q'
+sf_run sf8i "$X8" 'w200,A,w1024,A,w1024,q'
 SFL=$LOG/sf8i.err
 ck_view "SF8 the .m3u hides the file it names, not the folder: the other game of its sub-folder is listed" \
 	2 'folder psx "Pack" sel=0: [discs] [Pack]'
@@ -663,7 +663,7 @@ sf_put "$D8" 'Cat/Game/Game.cue' 'FILE "Game.bin" BINARY
 '
 sf_put "$D8" 'Cat/Game/Game.bin'
 sf_put "$D8" 'Cat/other.sfc'
-sf_run sf8j "$D8" "w200,A,w1024,A,w300,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+sf_run sf8j "$D8" "w200,A,w1024,A,w1024,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: the one-game folder in a category: its files went" \
    test ! -e "$D8/share/roms/psx/Cat/Game/Game.cue" -a \
 	! -e "$D8/share/roms/psx/Cat/Game/Game.bin"
@@ -678,7 +678,7 @@ sf_put "$S8" 'Cat/b.cue' 'FILE "shared.bin" BINARY
 FILE "b.bin" BINARY
 '
 sf_put "$S8" 'Cat/shared.bin'; sf_put "$S8" 'Cat/b.bin'
-sf_run sf8k "$S8" "w200,A,w1024,A,w300,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+sf_run sf8k "$S8" "w200,A,w1024,A,w1024,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: the sheet went" test ! -e "$S8/share/roms/psx/Cat/a.cue"
 ck "SF8 delete: a track another sheet names stayed, and that sheet" \
    test -e "$S8/share/roms/psx/Cat/shared.bin" -a -e "$S8/share/roms/psx/Cat/b.cue" \
@@ -690,14 +690,14 @@ printf '\xef\xbb\xbfFILE "c.bin" BINARY\r\n  TRACK 01 MODE2/2352\r\n' |
 	{ mkdir -p "$B8/share/roms/psx/Cat"; cat >"$B8/share/roms/psx/Cat/c.cue"; }
 sf_put "$B8" 'Cat/c.bin'
 sf_put "$B8" 'Cat/z.sfc'
-sf_run sf8l "$B8" "w200,A,w1024,A,w300,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+sf_run sf8l "$B8" "w200,A,w1024,A,w1024,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: a sheet with a BOM and CRLF: the sheet and its track went" \
    test ! -e "$B8/share/roms/psx/Cat/c.cue" -a ! -e "$B8/share/roms/psx/Cat/c.bin"
 ck "SF8 delete: the other game of the category stayed" \
    test -s "$B8/share/roms/psx/Cat/z.sfc"
 # an index that names a file in a sub-folder: delete takes that file, and
 # no other file of the sub-folder
-sf_run sf8m "$X8" "w200,A,w1024,A,w300,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+sf_run sf8m "$X8" "w200,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: the .m3u and the file it names went" \
    test ! -e "$X8/share/roms/psx/Pack/Pack.m3u" -a \
 	! -e "$X8/share/roms/psx/Pack/discs/d1.chd"
@@ -721,7 +721,7 @@ for i in $(seq 1 1000); do
 	printf 'FILE "g%s.bin" BINARY\n' "$i" >"$C8/share/roms/psx/Thou/g$i.cue"
 	: >"$C8/share/roms/psx/Thou/g$i.bin"
 done
-sf_run sf8n "$C8" 'w200,A,w1024,A,w300,B,w300,R,A,w300,B,w300,R,A,w300,q'
+sf_run sf8n "$C8" 'w200,A,w1024,A,w1024,B,w1024,R,A,w1024,B,w1024,R,A,w1024,q'
 SFL=$LOG/sf8n.err
 ck_view "SF8 a sheet over 64 KiB is not read: the index is an entry, its track hidden, the neighbour stays" \
 	2 'folder psx "Big" sel=0: [Big] [z]'
@@ -753,14 +753,14 @@ echo "== SF9: the old key, to the end =="
 # with it (or the old choice would come back as the disc's own)
 D9=$SFR/upgrade-default
 sf_old_tree "$D9"
-sf_run sf9a "$D9" 'w200,A,w1024,R,A,w300,X,w300,R,w400,q'
+sf_run sf9a "$D9" 'w200,A,w1024,R,A,w1024,X,w300,R,w400,q'
 ck "SF9 the options panel of that disc has an Emulator row" \
    grep -q '^x7fe: options: \[Emulator' "$LOG/sf9a.err"
 ck "SF9 System default removes the old key's emulator line" \
    bash -c '! grep -q "^psx	Old	emulator" "$0"' "$D9/share/system/frontend-games.cfg"
 ck "SF9 and the old key's other settings stay (the colour)" \
    grep -q "^psx${G_TAB}Old${G_TAB}color${G_TAB}red" "$D9/share/system/frontend-games.cfg"
-sf_run sf9b "$D9" 'w200,A,w1024,R,A,w300,A,w3000,w3000,q' X7FE_FAKE_GAME='exit 0'
+sf_run sf9b "$D9" 'w200,A,w1024,R,A,w1024,A,w3000,w3000,q' X7FE_FAKE_GAME='exit 0'
 ck "SF9 the disc now starts in the system's emulator" \
    grep -q 'launching .*/share/roms/psx/Old/Disc 1.cue on pcsx4all' "$LOG/sf9b.err"
 
@@ -768,7 +768,7 @@ ck "SF9 the disc now starts in the system's emulator" \
 # key, and must inherit nothing that was kept for the folder
 E9=$SFR/upgrade-heir
 sf_old_tree "$E9"
-sf_run sf9c "$E9" 'w200,A,w1024,R,A,w300,X,w300,q'
+sf_run sf9c "$E9" 'w200,A,w1024,R,A,w1024,X,w300,q'
 sed -n 's/^x7fe: options: //p' "$LOG/sf9c.err" | head -1 >"$SFLOG/sf9-rows.txt"
 ck "SF9 the options panel lists a Delete row" grep -q 'Delete' "$SFLOG/sf9-rows.txt"
 SF9_DOWNS=$(python3 -B - "$SFLOG/sf9-rows.txt" <<'PY'
@@ -778,7 +778,7 @@ i = next((k for k, r in enumerate(rows) if r.startswith("Delete")), 0)
 print("D," * i, end="")
 PY
 )
-sf_run sf9d "$E9" "w200,A,w1024,R,A,w300,X,w300,${SF9_DOWNS}A,w300,R,A,w1200,q"
+sf_run sf9d "$E9" "w200,A,w1024,R,A,w1024,X,w300,${SF9_DOWNS}A,w300,R,A,w1200,q"
 ck "SF9 the heir's files are gone" \
    test ! -e "$E9/share/roms/psx/Old/Disc 1.cue" -a \
 	! -e "$E9/share/roms/psx/Old/Disc 1.bin"

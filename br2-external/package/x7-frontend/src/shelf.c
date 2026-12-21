@@ -14,6 +14,7 @@
 
 #include "gfx.h"
 #include "handheld.h"
+#include "perf.h"
 #include "r3d.h"
 #include "scene.h"
 #include "shelf.h"
@@ -1410,6 +1411,7 @@ int shelf_build(struct shelf *sh, const struct x7_mesh *const *meshes,
 
 	if (rows <= 0)
 		return -1;
+	PF(shelf_builds, 1);
 	if (!sh->pic[next]) {
 		sh->pic[next] = take((size_t)sh->w * (size_t)rows * 2);
 		if (!sh->pic[next])
@@ -1549,43 +1551,17 @@ void shelf_draw(struct shelf *sh, float mix, struct r3d_item *items,
 	}
 }
 
-void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems)
-{
-	const uint16_t *now = sh->pic[sh->cur];
-	int y, i;
-
-	for (y = sh->y0; y < 240; y++) {
-		uint16_t *row = gfx_lo[y] + sh->x0;
-		int x;
-
-		if (now) {
-			memcpy(row, now + (size_t)(y - sh->y0) * (size_t)sh->w,
-			       (size_t)sh->w * sizeof(*row));
-		} else {
-			for (x = 0; x < sh->w; x++)
-				row[x] = sh->look.page;
-		}
-		memset(gfx_zb[y] + sh->x0, 0, (size_t)sh->w * sizeof(float));
-	}
-	for (i = 0; i < nitems; i++)
-		r3d_draw(&items[i], sh->y0, 240);
-	r3d_flush_glass();
-	if (r3d_glow_pending())
-		r3d_glow_halo(0);	/* no glow on a shelf model */
-}
-
-void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
-		      int dx, int dy, int cut_dy, int y0, int y1, int iy0,
-		      int iy1, float mix)
+void shelf_draw_lo_rect(struct shelf *sh, struct r3d_item *items, int nitems,
+			int dx, int dy, int cut_dy, int y0, int y1, int iy0,
+			int iy1, float mix, int x0, int x1)
 {
 	const uint16_t *now = sh->pic[sh->cur], *was = sh->pic[!sh->cur];
 	int t = (int)(mix * 256);
 	int cut = sh->look.end ? sh->look.end_cut : 240, page_cut;
-	int c0 = sh->x0 + (dx < 0 ? dx : 0), c1 = sh->x0 + sh->w + (dx > 0 ? dx : 0);
 	int y, i;
 
-	c0 = c0 < 0 ? 0 : c0;
-	c1 = c1 > 320 ? 320 : c1;
+	x0 = x0 < 0 ? 0 : x0;
+	x1 = x1 > 320 ? 320 : x1;
 	y0 = y0 < 0 ? 0 : y0;
 	y1 = y1 > 240 ? 240 : y1;
 	if (t >= 256 || !was)
@@ -1596,11 +1572,12 @@ void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
 	 * lower than always (a page going down leaves through it, as its
 	 * rows leave through the list's bottom) */
 	page_cut = cut + (cut_dy < 0 ? cut_dy : 0);
-	for (y = y0; y < y1 && c0 < c1; y++) {
+	for (y = y0; y < y1 && x0 < x1; y++) {
 		uint16_t *row = gfx_lo[y];
 		const uint16_t *src = NULL, *old = NULL;
 		int ys = y - dy, x;
 
+		PF(shelf_px, x1 - x0);
 		/* the page covers the ledge from the cut down; above its
 		 * picture is the page; a ledge moved up has its front go on
 		 * below where the picture's front stops (rows of the same
@@ -1618,7 +1595,7 @@ void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
 					old = was + o;
 			}
 		}
-		for (x = c0; x < c1; x++) {
+		for (x = x0; x < x1; x++) {
 			int sx = x - sh->x0 - dx;
 
 			if (!src || sx < 0 || sx >= sh->w)
@@ -1628,13 +1605,26 @@ void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
 			else
 				row[x] = src[sx];
 		}
-		memset(gfx_zb[y] + c0, 0, (size_t)(c1 - c0) * sizeof(float));
+		memset(gfx_zb[y] + x0, 0, (size_t)(x1 - x0) * sizeof(float));
 	}
 	for (i = 0; i < nitems; i++)
 		r3d_draw(&items[i], iy0, iy1);
 	r3d_flush_glass();
 	if (r3d_glow_pending())
 		r3d_glow_halo(0);	/* no glow on a shelf model */
+}
+
+void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
+		      int dx, int dy, int cut_dy, int y0, int y1, int iy0,
+		      int iy1, float mix)
+{
+	int c0 = sh->x0 + (dx < 0 ? dx : 0), c1 = sh->x0 + sh->w +
+						 (dx > 0 ? dx : 0);
+
+	c0 = c0 < 0 ? 0 : c0;
+	c1 = c1 > 320 ? 320 : c1;
+	shelf_draw_lo_rect(sh, items, nitems, dx, dy, cut_dy, y0, y1, iy0,
+			   iy1, mix, c0, c1);
 }
 
 int shelf_setup_room(struct shelf *sh, const float *pts, int n, float pitch,

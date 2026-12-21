@@ -344,6 +344,31 @@ ck("the return brings the spines' shelf up with the ledge "
 ck("the launch ran and the game came back to its page",
    "state 2 -> 4" in e and "state 4 -> 5" in e and "state 5 -> 2" in e)
 
+print("-- full-frame reference equality")
+
+for n in ("home0", "home1", "glide1", "glide2", "glide3", "glide4",
+          "toast", "toast2"):
+    a, b = ppm("SH-eq-" + n), ppm("SH-fd-eq-" + n)
+    ck("the shelf's %s frame is the one drawn whole (and cleared) %s" %
+       (n, "drawn" if a is not None else "missing"),
+       a is not None and b is not None and a[2] == b[2])
+for tag in ("empty", "del", "oom"):
+    ns = {"empty": ("empty0", "empty1", "empty2"),
+          "del": ("del0", "del1", "del2", "del3"),
+          "oom": ("oom0", "oom1")}[tag]
+    for n in ns:
+        a, b = ppm("SH-eq-" + n), ppm("SH-fd-eq-" + n)
+        ck("full-frame reference: %s (%s)" % (n, "drawn" if a else "missing"),
+           a is not None and b is not None and a[2] == b[2])
+e = err("sheq-del")
+ck("the open folder's games were deleted, the system's empty page up",
+   "toast Deleted a" in e and "toast Deleted Cat" in e and
+   "state 2 -> 0" in e and "emptyhome folders" in e)
+e = err("sheq-oom")
+ck("the Game page's empty list was said and drawn",
+   "out of memory, its list is empty" in e and
+   ppm("SH-eq-oom0") is not None)
+
 print("-- Customization")
 cfg = open(os.path.join(LOG, "shcust.cfg")).read() \
     if os.path.exists(os.path.join(LOG, "shcust.cfg")) else ""
@@ -354,6 +379,100 @@ ck("used at once: Home is a shelf", img is not None and
    count(img, SPINES, not_bg(img)) > 3000)
 for n in ("SH-cust-sys", "SH-cust-games"):
     ck("%s: three cards" % n, ppm(n) is not None)
+
+print("-- the per-frame work (counts, not the wall clock)")
+
+
+def sec_work(tag, secs):
+    """per-frame averages of the work counters and the frame counts over
+    the report seconds secs of a run"""
+    e = err(tag)
+    frames = full = redrawn = 0
+    tot = {}
+    got = set()
+    for m in re.finditer(r"t=(\d+) s: (\d+) frames, (\d+) redrawn, "
+                         r"[\d.]+ ms CPU per frame, (\d+) full", e):
+        if int(m.group(1)) in secs:
+            frames += int(m.group(2))
+            redrawn += int(m.group(3))
+            full += int(m.group(4))
+            got.add(int(m.group(1)))
+    for m in re.finditer(r"t=(\d+) s: work (.*)", e):
+        sec = int(m.group(1))
+        if sec not in secs:
+            continue
+        got.add(sec)
+        for kv in m.group(2).split():
+            k, v = kv.split("=")
+            tot[k] = tot.get(k, 0) + int(v)
+    if got != set(secs) or frames <= 0:
+        return None
+    avg = {k: v / float(frames) for k, v in tot.items()}
+    avg["frames"] = frames
+    avg["redrawn"] = redrawn
+    avg["full"] = full
+    return avg
+
+
+def zero_work(w, keys):
+    return w is not None and all(w.get(k, 0) == 0 for k in keys)
+
+
+def avg(w, *keys):
+    if w is None:
+        return "no report"
+    return " ".join("%s=%.0f" % (k, w.get(k, 0)) for k in keys)
+
+
+# Home at rest, shelves' systems view: the console floats; only its own
+# rectangle is redrawn (no page clear, shelf copy, text or spines there)
+w = sec_work("shperfhome", (2, 3, 4))
+ck("Home at rest: no full frame, only the model's rectangle redrawn (%s)"
+   % avg(w, "frames", "full", "redrawn", "rhit", "shelf"),
+   w is not None and w["full"] == 0 and w["redrawn"] >= 18 * 3)
+ck("Home at rest: no clear, fill, text, spine or ledge redrawn (%s)" %
+   avg(w, "clear", "cover", "glyph", "spine", "row"),
+   zero_work(w, ("clear", "fill", "cover", "glyph", "text", "fit",
+                 "turned", "tpx", "spine", "row", "ledge", "dim")))
+ck("Home at rest: the model and its patch stay within their work caps "
+   "(%s)" % avg(w, "rpx", "rhit", "shelf", "dbl", "present", "verts"),
+   w is not None and w["rpx"] <= 8000 and w["rhit"] <= 6500 and
+   w["shelf"] <= 8500 and w["dbl"] <= 8500 and w["present"] <= 130 and
+   w["verts"] <= 300)
+
+# a Game page with many games (snes, Aladdin's box art on the cartridge):
+# the same at rest, with the label's textured pixels shaded
+w = sec_work("shperfgame", (4, 5, 6))
+ck("Game at rest: no full frame, no page text, clear or spines redrawn "
+   "(%s)" % avg(w, "frames", "full", "cover", "clear", "spine"),
+   w is not None and w["full"] == 0 and w["frames"] >= 18 * 3 and
+   zero_work(w, ("clear", "fill", "cover", "glyph", "text", "fit",
+                 "turned", "tpx", "spine", "row", "ledge", "dim",
+                 "label", "x7l", "art", "pask", "pread")))
+ck("Game at rest: the cartridge and its patch stay within their caps "
+   "(%s)" % avg(w, "rpx", "rhit", "rtex", "shelf", "present", "verts"),
+   w is not None and w["rpx"] <= 17500 and w["rhit"] <= 14500 and
+   w["rtex"] <= 2000 and w["shelf"] <= 12500 and w["dbl"] <= 12500 and
+   w["present"] <= 200 and w["verts"] <= 200)
+
+# moving along the row, the pick turning: 60 fps, the rows' band and the
+# model's rectangle only (most frames are not whole)
+w = sec_work("shperfmove", (4,))
+ck("moving and turning: 60 fps, few whole frames (%s)" %
+   avg(w, "frames", "full", "redrawn"),
+   w is not None and w["frames"] >= 55 and w["frames"] <= 70 and
+   w["full"] <= 12 and w["redrawn"] >= w["frames"] - 1)
+ck("moving and turning: no full-screen clear per frame and the turned "
+   "text draws straight (%s)" %
+   avg(w, "clear", "cover", "turned", "shelf", "present", "dim", "tpx"),
+   w is not None and w["clear"] <= 3000 and w["cover"] <= 8000 and
+   w["turned"] > 0 and w["turned"] <= 20 and w["spine"] <= 20 and
+   w["shelf"] <= 50000 and w["dbl"] <= 50000 and w["fill"] <= 60000 and
+   w["present"] <= 380 and w["tpx"] > 0 and w["dim"] <= 2500)
+ck("moving and turning: the model stays within its caps (%s)" %
+   avg(w, "rpx", "rhit", "rtex", "sbuild"),
+   w is not None and w["rpx"] <= 15000 and w["rhit"] <= 13000 and
+   w["rtex"] <= 1800 and w["sbuild"] <= 2)
 
 print("shelf_check: %d ok, %d failed" % (oks, fails))
 sys.exit(1 if fails else 0)
