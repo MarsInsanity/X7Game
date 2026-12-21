@@ -9,7 +9,7 @@ SPU worker is off since it touches those fields without synchronising.
 
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
-@@ -887,40 +887,66 @@
+@@ -887,40 +887,67 @@
   * a reset reloads the cheat file and the disc-ID hacks, which must not
   * undo a choice made in this session */
  static int *cheat_was;
@@ -45,7 +45,8 @@ SPU worker is off since it touches those fields without synchronising.
  			break;
  		cheat_was[i] = ch->entries[i].user_enabled;
 +		/* name[0] is the on/M marker cheat_toggle() rewrites: remember
-+		 * the description only, which survives a cheat-file reload */
++		 * the description only, which survives a cheat-file reload.
++		 * name+2 is at most 34 chars, the copy holds 36 + NUL (37). */
 +		snprintf(cheat_was_name[i], sizeof(cheat_was_name[i]), "%s",
 +			 ch->entries[i].name + 2);
  	}
@@ -68,7 +69,7 @@ SPU worker is off since it touches those fields without synchronising.
 +	int i, j;
 +
 +	snprintf(last, sizeof(last), "%s", x7_cmd_last());
-+	if (ch && cheat_was_name)
++	if (ch && cheat_was && cheat_was_name)
 +		for (i = 0; i < cheat_was_n; i++) {
 +			/* the reloaded file may reorder entries: match by name,
 +			 * not by the index remembered at reset */
@@ -90,7 +91,7 @@ SPU worker is off since it touches those fields without synchronising.
  }
  
  /* The safe point: Execute() has unwound its loop, so no interpreter or
-@@ -955,13 +981,15 @@
+@@ -955,13 +982,15 @@
  	psxReset();
  	x7_reset_pending = 0;	/* cleared only once the reset is done */
  	if (iso && iso[0] != '\0') {
