@@ -93,10 +93,10 @@ FNR == 1 { chk(); next }
 }
 !have { next }
 /^\\/ { next }
+/^(diff --git|Index:|--- |\+\+\+ |-- )/ { chk(); next }
 /^\+/ { add++; next }
 /^-/ { del++; next }
 /^ / { ctx++; next }
-/^(diff |Index:|--- |\+\+\+ )/ { chk(); next }
 END { chk() }
 ' "$PKG"/retroarch/0*.patch "$PKG"/pcsx4all/0*.patch 2>&1); then
 	[ -z "$bad" ] || { echo "FAIL: bad hunk headers:"; echo "$bad"; rc=1; }
