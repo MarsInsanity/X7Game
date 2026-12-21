@@ -153,6 +153,11 @@ void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems);
 void shelf_draw_lo_at(struct shelf *sh, struct r3d_item *items, int nitems,
 		      int dx, int dy, int cut_dy, int y0, int y1, int iy0,
 		      int iy1, float mix);
+/* The same within the lo columns x0..x1 only (a model's dirty
+ * rectangle: the rest of the rows is left as it is) */
+void shelf_draw_lo_rect(struct shelf *sh, struct r3d_item *items, int nitems,
+			int dx, int dy, int cut_dy, int y0, int y1, int iy0,
+			int iy1, float mix, int x0, int x1);
 /* shelf_setup() with no legend, the model as wide as fill of the scene
  * unless it is so tall that the front's top (panel_top, screen rows)
  * would come below panel_max: then smaller, so the text on the front

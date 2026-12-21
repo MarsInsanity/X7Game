@@ -22,6 +22,7 @@
 #include "main.h"
 #include "mirror.h"
 #include "motion.h"
+#include "perf.h"
 #include "r3d.h"
 #include "scenes.h"
 #include "shelf.h"
@@ -219,6 +220,7 @@ static void dim(int x, int y, int w, int h, float f)
 		for (c = x > cx0 ? x : cx0; c < x + w && c < cx1; c++) {
 			uint16_t p = gfx_hi[r][c];
 
+			PF(dim_px, 1);
 			gfx_hi[r][c] = (uint16_t)(
 				((((p >> 11) & 31) * k >> 8) << 11) |
 				((((p >> 5) & 63) * k >> 8) << 5) |
@@ -232,6 +234,7 @@ static void ledge(int x0, int x1, int y)
 {
 	int w = x1 - x0;
 
+	PF(ledges, 1);
 	gfx_fill(rtl_x(x0, w), y, w, LEDGE_H, wood_top());
 	gfx_fill(rtl_x(x0, w), y, w, 1, shade(wood_top(), 0.25f));
 	gfx_fill(rtl_x(x0, w), y + LEDGE_H, w, LIP_H, wood_front());
@@ -262,6 +265,7 @@ static void spine(int x, int foot, int w, int h, uint16_t c, const char *name,
 	int band = count >= 0 ? FOOT_BAND : 8;
 	char buf[160];
 
+	PF(spines, 1);
 	if (picked) {
 		/* the outline, round the spine (and a folder's tab) with two
 		 * pixels of the face between */
@@ -302,6 +306,7 @@ struct row {
 	float lift;		/* 0..1 of the way */
 	unsigned id;		/* the list shown (a new one: at rest) */
 	long long seen;
+	int moving;		/* the row glides or lifts: its band is dirty */
 };
 
 static struct row rs = { .what = "sys", .w = S_W, .gap = S_GAP, .h = S_H,
@@ -363,7 +368,26 @@ static int row_step(struct row *r, int sel, int n, unsigned id, double dt)
 			r->lift = 1.0f;
 		moving = 1;
 	}
+	r->moving = moving;
 	return moving;
+}
+
+/* the rows of the shelf band (hi screen rows) in lo rows, added to a
+ * dirty box: the row glides across it */
+static void row_band(const struct row *r, int *y0, int *y1)
+{
+	int top, bot, a, b;
+
+	if (!r->moving)
+		return;
+	top = FOOT - r->h - r->vary - LIFT - 8;
+	bot = FOOT + LEDGE_H + LIP_H + 10;
+	a = top / 2;
+	b = (bot + 1) / 2;
+	if (a < *y0)
+		*y0 = a;
+	if (b > *y1)
+		*y1 = b;
 }
 
 /* how far spine i stands out of the row, px */
@@ -429,6 +453,7 @@ static void row_draw(struct row *r, int sel, int n, spine_fn spine_of)
 	int off, i, i0, i1, x0 = SH_X0 + ROW_PAD + dx;
 	char buf[24];
 
+	PF(row_draws, 1);
 	/* a picture of the page as it rests on sel: back after a while, a
 	 * move or the launch (drawn with no tick before it), or a pick the
 	 * tick has not seen (a page put together for a slide) */
@@ -599,6 +624,9 @@ struct ledge {
 	struct spin spin;
 	long long seen;		/* the last tick */
 	int r0, r1;		/* the model's rows last frame */
+	int rx0, rx1;		/* and its lo columns */
+	int ux0, uy0, ux1, uy1;	/* the dirty rectangle this frame (this
+				   and last frame's) */
 };
 
 static struct ledge ls = { .console = 1, .psys = -1, .pgame = -1 };
@@ -897,15 +925,66 @@ static void scene_lo(struct ledge *l, int y0, int y1)
 	dx = views_place.fade > 0 ? 0 : rtl_on() ? -views_place.ledge_dx :
 	     views_place.ledge_dx;
 	dy = views_place.ledge_dy + launch_drop();
+	/* rows above the scene's top are the page colour (draw_lo covers
+	 * every row it is given: views.h's fills_lo) */
+	for (y = y0; y < top && y < y1; y++) {
+		PF(clear_px, 320);
+		for (x = 0; x < 320; x++)
+			gfx_lo[y][x] = C_BG;
+		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
+	}
 	shelf_draw_lo_at(&sc->sh, &it, n, dx, dy, views_place.ledge_dy,
 			 top, y1 < FACE_CUT ? y1 : FACE_CUT,
 			 views_place.fade > 0 ? y0 : top,
 			 y1 < FACE_CUT ? y1 : FACE_CUT,
 			 sc->bare ? views_place.fade : 1.0f);
 	/* the hint row's page, under the front */
-	for (y = y0 > FACE_CUT ? y0 : FACE_CUT; y < y1 && y < 240; y++)
+	for (y = y0 > FACE_CUT ? y0 : FACE_CUT; y < y1 && y < 240; y++) {
+		PF(clear_px, 320);
 		for (x = 0; x < 320; x++)
 			gfx_lo[y][x] = C_BG;
+		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
+	}
+}
+
+/* The model's dirty rectangle alone, the page at rest: the shelf behind
+ * it and the model, within the lo columns x0..x1 and rows y0..y1 */
+static void ledge_draw_rect(struct ledge *l, int x0, int y0, int x1, int y1)
+{
+	struct scene *sc = &l->s[l->cur];
+	struct r3d_item it;
+	int n, top, y, x, cut1;
+
+	if (!sc->have)
+		return;
+	n = scene_item(l, &it);
+	top = y0 > SCENE_Y ? y0 : SCENE_Y;
+	for (y = y0; y < top && y < y1; y++) {
+		for (x = x0; x < x1; x++)
+			gfx_lo[y][x] = C_BG;
+		memset(&gfx_zb[y][x0], 0,
+		       (size_t)(x1 - x0) * sizeof(float));
+	}
+	cut1 = y1 < FACE_CUT ? y1 : FACE_CUT;
+	if (top < cut1)
+		shelf_draw_lo_rect(&sc->sh, &it, n, 0, 0, 0, top, cut1, top,
+				   cut1, 1.0f, x0, x1);
+	for (y = y0 > FACE_CUT ? y0 : FACE_CUT; y < y1; y++) {
+		for (x = x0; x < x1; x++)
+			gfx_lo[y][x] = C_BG;
+		memset(&gfx_zb[y][x0], 0,
+		       (size_t)(x1 - x0) * sizeof(float));
+	}
+}
+
+static void sys_draw_rect(int x0, int y0, int x1, int y1)
+{
+	ledge_draw_rect(&ls, x0, y0, x1, y1);
+}
+
+static void games_draw_rect(int x0, int y0, int x1, int y1)
+{
+	ledge_draw_rect(&lg, x0, y0, x1, y1);
 }
 
 /* the text column's foot: above the ledge, clear of its back edge */
@@ -920,12 +999,15 @@ static int text_bottom(const struct ledge *l)
 static int scene_rows(struct ledge *l, int *y0, int *y1)
 {
 	struct r3d_item it;
-	int r0 = 240, r1 = 0, moving = l->spin.on || float_on();
+	int r0 = 240, r1 = 0, x0 = 320, x1 = 0;
+	int moving = l->spin.on || float_on();
 
 	if (moving && scene_item(l, &it)) {
 		r3d_bbox(&it);
 		r0 = it.bbox[1] - 1 > 0 ? it.bbox[1] - 1 : 0;
 		r1 = it.bbox[3] + 1 < FACE_CUT ? it.bbox[3] + 1 : FACE_CUT;
+		x0 = it.bbox[0] - 1 > 0 ? it.bbox[0] - 1 : 0;
+		x1 = it.bbox[2] + 1 < 320 ? it.bbox[2] + 1 : 320;
 	}
 	*y0 = r0;
 	*y1 = r1;
@@ -935,7 +1017,52 @@ static int scene_rows(struct ledge *l, int *y0, int *y1)
 	}
 	l->r0 = r0;
 	l->r1 = r1;
+	/* the same columns, for a frame that redraws just the model's
+	 * rectangle (rect()) */
+	l->ux0 = x0;
+	l->ux1 = x1;
+	if (l->rx1 > l->rx0) {
+		l->ux0 = l->rx0 < l->ux0 ? l->rx0 : l->ux0;
+		l->ux1 = l->rx1 > l->ux1 ? l->rx1 : l->ux1;
+	}
+	l->rx0 = x0;
+	l->rx1 = x1;
+	l->uy0 = *y1 > *y0 ? *y0 : 0;
+	l->uy1 = *y1 > *y0 ? *y1 : 0;
+	if (l->ux1 <= l->ux0)
+		l->ux0 = l->ux1 = 0;
 	return *y1 > *y0;
+}
+
+/* the model's dirty rectangle, when the page is at rest and it is the
+ * only thing moving: the frame redraws just these lo columns and rows */
+static int ledge_rect(const struct ledge *l, int *x0, int *y0, int *x1,
+		      int *y1)
+{
+	if (placed() || l->uy1 <= l->uy0 || l->ux1 <= l->ux0)
+		return 0;
+	/* clear of the page's text, the header and the spines' band: the
+	 * model alone is in here (the text column is on the model's side
+	 * of the screen, right to left the other way round) */
+	if (2 * l->uy0 < PAGE_TOP || 2 * l->uy1 > 274)
+		return 0;
+	if (rtl_on() ? 2 * l->ux0 < 640 - TEXT_X : 2 * l->ux1 > TEXT_X)
+		return 0;
+	*x0 = l->ux0;
+	*y0 = l->uy0;
+	*x1 = l->ux1;
+	*y1 = l->uy1;
+	return 1;
+}
+
+static int sys_rect(int *x0, int *y0, int *x1, int *y1)
+{
+	return ledge_rect(&ls, x0, y0, x1, y1);
+}
+
+static int games_rect(int *x0, int *y0, int *x1, int *y1)
+{
+	return ledge_rect(&lg, x0, y0, x1, y1);
 }
 
 /* a page drawn off its place, or before it was seen, shows its pick as it
@@ -957,6 +1084,8 @@ static void ledge_free(struct ledge *l)
 	l->shown = 0;
 	spin_stop(&l->spin);
 	l->r0 = l->r1 = 0;
+	l->rx0 = l->rx1 = 0;
+	l->ux0 = l->uy0 = l->ux1 = l->uy1 = 0;
 }
 
 /* ------------------------------------------------------------- Systems */
@@ -981,7 +1110,18 @@ static void sys_draw_lo(int y0, int y1)
 
 static int sys_rows(int *y0, int *y1)
 {
-	return scene_rows(&ls, y0, y1);
+	int has = scene_rows(&ls, y0, y1);
+	int o0 = 240, o1 = 0;
+
+	row_band(&rs, &o0, &o1);
+	if (o1 > o0) {
+		if (!has || o0 < *y0)
+			*y0 = o0;
+		if (!has || o1 > *y1)
+			*y1 = o1;
+		has = 1;
+	}
+	return has;
 }
 
 static void sys_page(void);
@@ -1063,8 +1203,9 @@ static int sys_tick(double dt)
 	}
 	/* the console on the ledge: a new one once the pick rests */
 	r |= ledge_tick(&ls, sel_sys, sel_sys, 0, dt);
+	/* the row glides in its own band: only its rows are dirty */
 	if (row_step(&rs, sel_sys, n, (unsigned)n, dt) || rs.lift < 1.0f)
-		r |= 3;
+		r |= 2;
 	return r;
 }
 
@@ -1084,6 +1225,9 @@ const struct view shelfview_systems = {
 	.mock = viewcards_mock_home_shelf,
 	.draws_moves = 1,
 	.rows = sys_rows,
+	.fills_lo = 1,
+	.rect = sys_rect,
+	.draw_lo_rect = sys_draw_rect,
 };
 
 /* --------------------------------------------------------------- Games */
@@ -1203,7 +1347,18 @@ static void games_draw_lo(int y0, int y1)
 
 static int games_rows(int *y0, int *y1)
 {
-	return scene_rows(&lg, y0, y1);
+	int has = scene_rows(&lg, y0, y1);
+	int o0 = 240, o1 = 0;
+
+	row_band(&rg, &o0, &o1);
+	if (o1 > o0) {
+		if (!has || o0 < *y0)
+			*y0 = o0;
+		if (!has || o1 > *y1)
+			*y1 = o1;
+		has = 1;
+	}
+	return has;
 }
 
 /* the display without a model: the pick's box art, flat; a folder's first
@@ -1382,7 +1537,7 @@ static int games_tick(double dt)
 		     games_lists_gen ^ (unsigned)cur_sys << 20 ^
 		     (unsigned)games_dir_depth(cur_sys) << 16, dt) ||
 	    rg.lift < 1.0f)
-		r |= 3;
+		r |= 2;
 	/* the ledge: another model (a folder's, the system's medium) turns
 	 * in on a pick */
 	r |= ledge_tick(&lg, ledge_key(g), cur_sys, g, dt);
@@ -1405,4 +1560,7 @@ const struct view shelfview_games = {
 	.mock = viewcards_mock_game_shelf,
 	.draws_moves = 1,
 	.rows = games_rows,
+	.fills_lo = 1,
+	.rect = games_rect,
+	.draw_lo_rect = games_draw_rect,
 };
