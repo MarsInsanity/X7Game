@@ -50,7 +50,8 @@ struct position_rec_id {
 	int valid;
 };
 struct position_id {
-	struct position_rec_id key[2];
+	struct position_rec_id key[2];	/* exact, legacy */
+	struct position_rec_id boot;	/* boot-resume marker, if any */
 };
 /* the records a game starts with, for positions_mark_stale(); 0 when any
  * was found */
