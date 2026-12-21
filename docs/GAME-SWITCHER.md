@@ -31,14 +31,23 @@ Two features, each with its own switch in Settings > System:
   once the emulator is up, with the toast "Continuing where you left off"
   (not when the play-time limit's own state is waiting - that one wins - nor
   with the Game Switcher off). Exit Game removes the position, so the next
-  start is fresh. The in-game Load pages work as ever after the resume. **A position is used
-once:** when the frontend has sent `LOAD_STATE_SLOT 99` (from the switcher,
-a plain start or the boot resume) it removes the record and the picture
+  start is fresh. The in-game Load pages work as ever after the resume. **A position from a
+plain start or the boot resume is used once:** when the frontend has sent
+`LOAD_STATE_SLOT 99` it removes the record and the picture
 (`positions_clear()`; the state file stays), and also when the play-time
 state is loaded instead - that one is newer and wins, the position is
-dropped unsent. Nothing is cleared when a game merely ends (at a power-off
+dropped unsent. A position picked in the switcher is kept instead: a game
+that leaves through the emulator's own menu (RetroArch's Quit, PCSX4All's
+Exit), crashes or is killed has no FN hold to write a fresh one, so its
+entry would otherwise be lost with its save. It is marked `.stale`: the
+switcher still offers it and an explicit pick still loads slot 99, but a
+plain start and the boot resume do not load its older state over the
+player's later in-game saves (a core's state can carry SRAM). A fresh FN
+hold's save clears the mark and writes a new state/picture. Nothing is cleared when a game merely ends (at a power-off
 the game ends before the frontend's SIGTERM, and what POWER wrote must
-stay). The switcher shows the game again after its next FN hold or POWER.
+stay). The switcher keeps showing the game until the next FN hold's fresh
+save (or POWER) replaces its state and picture, or Exit Game / Y removes
+it.
 - **Resume after power off** (`power_resume`, default on). **POWER** while a
   game runs saves the position (as the FN hold does) and marks it for the
   next start, then switches off as before. The next start goes **straight
@@ -87,6 +96,12 @@ All under X7DATA (`/share` on the console; the frontend through
   Arcade and FB Alpha folders): their frame is 4:3, the shape the game was
   shown at, and the whole raw picture is stretched into it (other pictures
   are centre-cropped to their frame, as before).
+- `<key>.stale` - one line, `1`. A switcher pick whose game ended without a
+  fresh position (its own Quit/Exit, a crash) keeps its entry, picture and
+  state, but this mark keeps a plain start and the boot resume from loading
+  its older state 99 over the player's later in-game saves. Only an explicit
+  switcher pick loads a marked position; a fresh `x7-position save` removes
+  the mark. Written to a temp name, fsynced, renamed.
 - `boot-resume` - the boot marker: one line, the key. Written only by
   `x7-position save --boot`.
 - `<key>` = 16 lower-case hex digits: FNV-1a 64 of
