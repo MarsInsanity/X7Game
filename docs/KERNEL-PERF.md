@@ -133,8 +133,9 @@ Master System Sonic, 32X Knuckles' Chaotix), mednafen_pce_fast (Bonk 3),
 handy (California Games), race (NGP and NGPC), fbalpha2012_neogeo (Metal
 Slug, Metal Slug X). **King of Fighters '98 is killed by the OOM killer**
 (twice): RetroArch at 109 MB of address space and 60 MB anonymous RSS,
-after filling RAM and all 32 MB of X7's zram swap (free memory fell to
-2 MB). **With 4 KB pages it runs**, with free memory down to 7.7 MB and
+after filling RAM and all 32 MB of X7's zram swap at the time (historic:
+the default is 128 MB now; free memory fell to 2 MB). **With 4 KB pages it
+runs**, with free memory down to 7.7 MB and
 swap barely used. Its ROMs are about 86 MB (64 MB sprites, 16 MB sound),
 the Neo Geo core keeps every ROM in memory, and 16 KB pages leave about
 6 MB less free at the menu (95.8 MB against 101.9 MB). So the 16 KB

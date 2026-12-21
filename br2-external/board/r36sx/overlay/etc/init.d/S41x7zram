@@ -23,6 +23,12 @@ test -e /sys/block/zram0/disksize || exit 0
 		sleep 1
 		n=$((n + 1))
 	done
+	# Without the AVP's memory Linux only has the ~38 MiB it booted with.
+	# A larger swap than all RAM cannot be used: keep the old 32 MiB, which
+	# fits, when the release was refused, there is no driver, or it timed out.
+	case "$s" in
+	refused|none|pending) mb=32 ;;
+	esac
 	if echo $((mb * 1024 * 1024)) > /sys/block/zram0/disksize &&
 		mkswap /dev/zram0 && swapon /dev/zram0; then
 		echo "<5>x7game: zram swap on ($mb MiB)" > /dev/kmsg
