@@ -657,12 +657,32 @@ static void flat_corner(const struct frame3d_cam *c, const struct x7_pose *po,
 	out[1] = c->cy - scale * c->ppcm * c->dist * wy / d;
 }
 
+/* The shape the game was shown at, not the shape of the framebuffer the
+ * .x7th was captured from. Several classic systems render to pixels that
+ * are not square: PSX (640x240, 512x240, 368x240 - pcsx4all and
+ * pcsx_remipsed alike), SNES (256x224), Mega Drive / Genesis, PC Engine
+ * and Neo Geo (320x224) all display as 4:3. Other systems keep the
+ * picture's own width:height (docs/GAME-SWITCHER.md). */
+static float pic_aspect(const struct pic *p)
+{
+	static const char *const four3[] = {
+		"psx", "snes", "megadrive", "segacd", "sega32x",
+		"pcengine", "pcenginecd", "neogeo", NULL
+	};
+	int i;
+
+	for (i = 0; four3[i]; i++)
+		if (!strcmp(p->pos.folder, four3[i]))
+			return 4.0f / 3.0f;
+	return (float)p->tw / (float)p->th;
+}
+
 /* the stand-in's opening, half its width and height, cm: frame3d clamps
  * the aspect to what its model takes and crops the picture; the stand-in
  * does the same */
 static void flat_half(const struct pic *p, float *hw, float *hh)
 {
-	float a = (float)p->tw / (float)p->th;
+	float a = pic_aspect(p);
 
 	if (a < 0.5f)
 		a = 0.5f;
@@ -860,7 +880,7 @@ static int rest_opening(float *cx, float *cy, float *w, float *h)
 		it.z = z;
 		it.yaw = yaw;
 		it.scale = scale;
-		it.aspect = (float)pics[focus].tw / (float)pics[focus].th;
+		it.aspect = pic_aspect(&pics[focus]);
 		if (frame3d_place(&cam, &it))
 			return -1;
 		memcpy(c, it.corners, sizeof(c));
@@ -1003,7 +1023,7 @@ static void focus_box(int box[4])
 		it.z = z;
 		it.yaw = yaw;
 		it.scale = scale;
-		it.aspect = (float)pics[focus].tw / (float)pics[focus].th;
+		it.aspect = pic_aspect(&pics[focus]);
 		frame3d_place(&cam, &it);
 		memcpy(box, it.bbox, sizeof(it.bbox));
 		return;
@@ -1097,7 +1117,7 @@ void switcher_draw_lo(int dy0, int dy1)
 			it.yaw = yaw;
 			it.pitch = 0.0f;
 			it.scale = scale;
-			it.aspect = (float)pics[i].tw / (float)pics[i].th;
+			it.aspect = pic_aspect(&pics[i]);
 			it.pic = pics[i].tex;
 			it.pw = pics[i].tw;
 			it.ph = pics[i].th;
@@ -1135,7 +1155,7 @@ void switcher_draw_lo(int dy0, int dy1)
 		if (!pics[i].drawn)
 			fprintf(stderr, "x7fe: switcher frame %s %s aspect=%.3f\n",
 				pics[i].pos.key, frame_ok ? "3d" : "flat",
-				(double)((float)pics[i].tw / (float)pics[i].th));
+				(double)pic_aspect(&pics[i]));
 #endif
 		pics[i].drawn = 1;
 #ifdef X7_HEADLESS

@@ -81,7 +81,10 @@ All under X7DATA (`/share` on the console; the frontend through
   160x144 becomes 266x240); with the scaler off the whole 640x480 page is
   the frame, 4:3, so 320x240. Width and height are each at least 16. Same
   temp/rename rule. The switcher sizes each picture frame to the picture's
-  width:height (the frame model stretches, docs below).
+  width:height (the frame model stretches, docs below) - except for the
+  systems whose pixels are not square (PSX with either core, SNES, Mega
+  Drive / Genesis, PC Engine and Neo Geo): their frame is 4:3, the shape
+  the game was shown at, whatever size the raw framebuffer was captured.
 - `boot-resume` - the boot marker: one line, the key. Written only by
   `x7-position save --boot`.
 - `<key>` = 16 lower-case hex digits: FNV-1a 64 of
