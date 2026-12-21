@@ -514,8 +514,19 @@ for f in command_x7_osd_parse x7fb_pill_fill_colour x7fb_pill_rect \
 	grep -q "$f" "$WORK/ra_osd.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
 for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect \
-	 x7_osd_hex x7_osd_env 'struct x7_cmd_ops {' run_line; do
+	 x7_osd_hex x7_osd_env 'struct x7_cmd_ops {' run_line \
+	 'void (\*reset)(void)' 'match_cmd(line, "RESET")'; do
 	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
+done
+# RESET reaches the core's own reset, with the memory cards synced first
+PCPORT=$WORK/pc/src/port/r36sx/port.c
+grep -q 'sioSyncMcds();' "$PCPORT" &&
+	awk '/^static void cmd_reset\(/,/^}/' "$PCPORT" | grep -q 'psxReset();' ||
+	{ echo "FAIL: PCSX4All RESET does not call psxReset()"; rc=1; }
+for ops in cmd_ops menu_cmd_ops; do
+	awk "/^static const struct x7_cmd_ops $ops = \{/,/^};/" "$PCPORT" |
+		grep -q '\.reset = ' ||
+		{ echo "FAIL: $ops has no RESET callback"; rc=1; }
 done
 for f in x7_cmd_state_ops x7_cmd_queue_state x7_cmd_poll_states \
 	 x7_cmd_drain_states state_qn; do

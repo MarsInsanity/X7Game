@@ -233,7 +233,7 @@ EOF
 		BATCHKEYS="$BATCHKEYS,D,A"
 		i=$((i + 1))
 	done
-	pt_run pt_batch "$PTLIST,A,w4500,FN,w600,D,D,D,A$BATCHKEYS,B,B,w600,q" \
+	pt_run pt_batch "$PTLIST,A,w4500,FN,w600,D,D,D,D,A$BATCHKEYS,B,B,w600,q" \
 		X7FE_FAKE_GAME="cp '$LOG/pt-info/ok' '$PGROOT/run/x7-emu.info'; cp '$LOG/pt-info/cheats-batch' '$PGROOT/run/x7-emu.cheats'; mkfifo '$PGROOT/run/x7-emu.cmd'; exec 3<>'$PGROOT/run/x7-emu.cmd'; exec sleep 30"
 	if [ -p "$PGROOT/run/x7-emu.cmd" ]; then
 		echo there >"$LOG/pt_batch.fifo"
@@ -246,7 +246,7 @@ EOF
 	# refused whole, the emulator kept its cheats) reaches the pipe
 	pt_fresh
 	pt_fb
-	pt_run pt_batch_action "$PTLIST,A,w4500,FN,w600,D,D,D,A$BATCHKEYS,B,U,U,A,w600,A,w600,q" \
+	pt_run pt_batch_action "$PTLIST,A,w4500,FN,w600,D,D,D,D,A$BATCHKEYS,B,U,U,U,A,w600,A,w600,q" \
 		X7FE_FAKE_GAME="cp '$LOG/pt-info/ok' '$PGROOT/run/x7-emu.info'; cp '$LOG/pt-info/cheats-batch' '$PGROOT/run/x7-emu.cheats'; mkfifo '$PGROOT/run/x7-emu.cmd'; cat '$PGROOT/run/x7-emu.cmd' >'$LOG/pt_batch_action.cmd' & sleep 0.2; exec sleep 30"
 
 	# the time's-up save of a libretro port in child mode (10 s of the

@@ -261,7 +261,7 @@ rtl_walks_b7() {
 	RTL_CFG_fn=''
 	RTL_ENV_fn="X7FE_FAKE_GAME=exec python3 -I $RTL_HERE/igaux/fakeemu.py $PGROOT"
 	RTL_TOKS_fn='w500,A,w1500,A,w4500,FN,!state,w100,s@top,D,A,w100,s@save'
-	RTL_TOKS_fn+=',B,D,D,A,w100,s@cheats,B,D,A,w100,s@controls,B,B,w300'
+	RTL_TOKS_fn+=',B,D,D,D,A,w100,s@cheats,B,D,A,w100,s@controls,B,B,w300'
 	RTL_WALKS="$RTL_WALKS fn"
 }
 
