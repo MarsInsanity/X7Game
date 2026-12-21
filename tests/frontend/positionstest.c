@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utime.h>
 
 #include "positions.c"
 
@@ -578,35 +579,102 @@ int main(void)
 	snprintf(text, sizeof(text), "%s.stale", key);
 	ck("the old key's mark is there too", exists(text));
 
-	/* a POWER save during the game replaced the record: do not mark it,
-	 * or the next boot's resume would be lost */
+	/* a record absent at launch is fresh: never mark one that appeared */
+	wipe();
+	{
+		struct position_id id;
+
+		memset(&id, 0, sizeof(id));	/* neither record nor marker yet */
+		rec("snes", "mario.smc", 100);
+		mkey("snes", "mario.smc", key);
+		snprintf(text, sizeof(text), "%s.stale", key);
+		ck("a record that appeared during the game is not marked",
+		   !positions_mark_stale("snes", "mario.smc", &id) &&
+		   !exists(text));
+	}
+
+	/* each key is checked against the identity it had at launch */
+	wipe();
+	rec("psx", "Old", 700);
+	rec("psx", "Old/Disc 1.cue", 800);
 	{
 		struct position_id id;
 		char name[KEY_LEN + 5];
 
-		wipe();
-		rec("snes", "mario.smc", 100);
-		mkey("snes", "mario.smc", key);
+		ck("both keys' identities are read at launch",
+		   !positions_record_id("psx", "Old/Disc 1.cue", &id) &&
+		   id.key[0].valid && id.key[1].valid);
+		mkey("psx", "Old/Disc 1.cue", key);
 		snprintf(name, sizeof(name), "%s.pos", key);
+		drop_file(name);
+		rec("psx", "Old/Disc 1.cue", 900);	/* only the exact key is fresh */
+		ck("only the unchanged legacy key is marked",
+		   !positions_mark_stale("psx", "Old/Disc 1.cue", &id));
 		snprintf(text, sizeof(text), "%s.stale", key);
+		ck("the exact key has no mark", !exists(text));
+		mkey("psx", "Old", key);
+		snprintf(text, sizeof(text), "%s.stale", key);
+		ck("the legacy key has one", exists(text));
+	}
+
+	/* x7-position renames (new inode); an in-place rewrite with a new
+	 * mtime counts as fresh too */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	snprintf(text, sizeof(text), "%s.stale", key);
+	{
+		struct position_id id;
+		char name[KEY_LEN + 5], path[700];
+		struct utimbuf t;
+
 		ck("the record's identity is read at launch",
 		   !positions_record_id("snes", "mario.smc", &id));
-		drop_file(name);
-		rec("snes", "mario.smc", 200);	/* x7-position save --boot */
-		ck("a record replaced during the game is not marked",
+		snprintf(name, sizeof(name), "%s.pos", key);
+		rec("snes", "mario.smc", 100);	/* same inode, new content */
+		snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
+		t.actime = t.modtime = (time_t)id.key[0].mtime + 10;
+		utime(path, &t);
+		ck("an in-place rewrite with a changed mtime is not marked",
 		   !positions_mark_stale("snes", "mario.smc", &id) &&
 		   !exists(text));
-		ck("and a plain start still resumes it",
-		   positions_has("snes", "mario.smc"));
-		{
-			char mark[KEY_LEN + 2];
+	}
 
-			snprintf(mark, sizeof(mark), "%s\n", key);
-			boot(mark);
-		}
-		ck("a boot marker naming it is not marked either",
-		   !positions_mark_stale("snes", "mario.smc", NULL) &&
-		   !exists(text) && positions_has("snes", "mario.smc"));
+	/* a boot marker left by an earlier boot does not suppress the mark */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	snprintf(text, sizeof(text), "%s.stale", key);
+	{
+		struct position_id id;
+		char mark[KEY_LEN + 2];
+
+		snprintf(mark, sizeof(mark), "%s\n", key);
+		boot(mark);				/* from an earlier boot */
+		ck("the record and old marker are read at launch",
+		   !positions_record_id("snes", "mario.smc", &id) &&
+		   id.boot.valid);
+		ck("an old boot marker does not suppress the mark",
+		   !positions_mark_stale("snes", "mario.smc", &id) &&
+		   exists(text));
+	}
+
+	/* a marker written during the run (POWER) does suppress it */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	snprintf(text, sizeof(text), "%s.stale", key);
+	{
+		struct position_id id;
+		char mark[KEY_LEN + 2];
+
+		ck("the record is read before POWER writes the marker",
+		   !positions_record_id("snes", "mario.smc", &id));
+		snprintf(mark, sizeof(mark), "%s\n", key);
+		boot(mark);
+		ck("a marker written during the game suppresses the mark",
+		   !positions_mark_stale("snes", "mario.smc", &id) &&
+		   !exists(text));
 	}
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);
