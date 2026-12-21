@@ -797,6 +797,14 @@ void draw_frame(double dt)
 	if ((state == ST_FOLDER_IN || state == ST_FOLDER_OUT) &&
 	    trans_t >= (state == ST_FOLDER_IN ? TO_GAME_IN : TO_HOME_IN))
 		fold_apply();
+#ifdef X7_HEADLESS
+	/* the test build reads the list switch at the threshold frame: full=1
+	 * means the fold was applied before this frame was rendered */
+	if (state == ST_FOLDER_IN || state == ST_FOLDER_OUT)
+		fprintf(stderr, "x7fe: folder frame %s t=%lld trans=%.3f full=%d\n",
+			state == ST_FOLDER_IN ? "in" : "out",
+			now_ms(), trans_t, force_next_full);
+#endif
 	t = (float)trans_t;
 	textvis = text_visible(t);
 	full = ui_changed(textvis);
