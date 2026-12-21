@@ -548,6 +548,17 @@ PCREC=$WORK/pc/src/recompiler/mips/recompiler.c
 	{ echo "FAIL: the dispatch loops do not exit on a deferred reset"; rc=1; }
 grep -q 'extern unsigned int x7_reset_pending;' "$WORK/pc/src/r3000a.h" ||
 	{ echo "FAIL: the deferred reset flag is not shared with port.c"; rc=1; }
+
+# PCSX4All must answer SAVE_STATE_SLOT 99 in last= so x7-position at POWER
+# can confirm the save (it has no other result line for this emulator)
+RUN_STATE=$(awk '/^static void run_state\(/,/^}/' "$PCPORT")
+echo "$RUN_STATE" | grep -qF 'x7_cmd_write_last(result)' ||
+	{ echo "FAIL: run_state does not report its result in last="; rc=1; }
+echo "$RUN_STATE" | grep -qF '"save"' &&
+	echo "$RUN_STATE" | grep -qF 'ok" : "fail"' ||
+	{ echo "FAIL: the last= result is not save 99 ok/fail"; rc=1; }
+grep -q 'void x7_cmd_write_last' "$WORK/pc/src/port/r36sx/x7_cmd.h" ||
+	{ echo "FAIL: the last= writer is not declared"; rc=1; }
 for ops in cmd_ops menu_cmd_ops; do
 	awk "/^static const struct x7_cmd_ops $ops = \{/,/^};/" "$PCPORT" |
 		grep -q '\.reset = ' ||
