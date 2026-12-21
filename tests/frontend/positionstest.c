@@ -372,6 +372,36 @@ int main(void)
 		ck("no key, no path", dst[0] == 0);
 	}
 
+	/* ---- a switcher pick's older mark: kept for the switcher only */
+	wipe();
+	rec("snes", "metroid.smc", 500);
+	mkey("snes", "metroid.smc", key);
+	snprintf(text, sizeof(text), "%s.stale", key);
+	ck("a plain start resumes the position before the mark",
+	   positions_has("snes", "metroid.smc"));
+	ck("marking a game with no record does nothing",
+	   positions_mark_stale("snes", "bogus.smc") < 0 && !exists(text));
+	ck("the position is marked older",
+	   !positions_mark_stale("snes", "metroid.smc") && exists(text));
+	ck("the switcher still lists the marked position",
+	   positions_list(out, POS_MAX) == 1 &&
+	   !strcmp(out[0].entry, "metroid.smc") && out[0].saved == 500);
+	ck("a plain start no longer resumes it",
+	   !positions_has("snes", "metroid.smc"));
+	{
+		char mark[KEY_LEN + 2], folder[256], entry[256];
+
+		snprintf(mark, sizeof(mark), "%s\n", key);
+		boot(mark);		/* the boot marker names it */
+
+		ck("the boot resume ignores it, and uses the marker up",
+		   positions_boot_take(folder, sizeof(folder), entry,
+				       sizeof(entry)) < 0 &&
+		   !exists("boot-resume"));
+	}
+	ck("clearing takes the mark too",
+	   !positions_clear("snes", "metroid.smc") && !exists(text));
+
 	/* ---- the boot marker: read, removed first, taken once */
 	wipe();
 	rec("snes", "metroid.smc", 500);

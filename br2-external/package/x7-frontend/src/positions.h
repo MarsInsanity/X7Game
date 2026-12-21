@@ -2,8 +2,9 @@
 /*
  * positions - the games' saved positions, read by the Game Switcher and
  * the start-up resume (docs/GAME-SWITCHER.md). x7-position (x7-hwmon
- * package) is the only writer of a position; the frontend lists, reads,
- * clears and takes the boot marker.
+ * package) writes a position; the frontend lists, reads, clears, takes the
+ * boot marker and marks a switcher pick older when its game ends without
+ * a fresh save.
  */
 #ifndef X7_POSITIONS_H
 #define X7_POSITIONS_H
@@ -33,10 +34,16 @@ struct position {
 /* the current profile's positions on the card, newest first; returns how
  * many (<= max) */
 int positions_list(struct position *out, int max);
-/* 1 when the game has a position in the current profile */
+/* 1 when the game has a position the plain start may resume: a position
+ * left by a game that quit itself is marked older and does not count */
 int positions_has(const char *folder, const char *entry);
+/* keep a switcher pick's position for the switcher but mark it older: a
+ * plain start and the boot resume then leave it alone, an explicit pick
+ * still loads it. A fresh x7-position save removes the mark. No-op when
+ * there is no record (Exit Game or the time's-up state cleared it) */
+int positions_mark_stale(const char *folder, const char *entry);
 /* remove the game's position of the current profile (record, thumbnail, a
- * boot marker naming it); 0 when there is none left */
+ * boot marker and an older mark naming it); 0 when there is none left */
 int positions_clear(const char *folder, const char *entry);
 /* the boot marker POWER left (x7-position save --boot): fills folder and
  * entry and removes the marker (one try only: a game that fails at start

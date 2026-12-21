@@ -103,8 +103,9 @@ sa_fake_position() {
 			esac
 		done
 		mkdir -p '$PGROOT/$SAPOS'
-		python3 -I '$PGROOT/run/mkpos.py' '$PGROOT/$SAPOS' "\$1" "\$2" \
-			1772600000 "\$profile" >/dev/null
+		key=\$(python3 -I '$PGROOT/run/mkpos.py' '$PGROOT/$SAPOS' "\$1" "\$2" \
+			1772600000 "\$profile")
+		rm -f '$PGROOT/$SAPOS'/"\$key.stale"   # a fresh save clears the mark
 		exit 0
 		EOF
 		chmod +x "$f"
@@ -274,6 +275,7 @@ ck "A7: the game started the normal way, with no slot loaded" \
 echo "== A8: a switcher pick kept its position; the FN hold still saves fresh =="
 sa_fresh
 SA_M=$(sa_pos snes mario.smc 1700000000)
+: >"$PGROOT/$SAPOS/$SA_M.stale"		# as if the game had quit itself
 # pick it in the switcher (slot 99 loads, the entry is kept), then hold FN
 # for 3 s in the game: the normal X7 way out writes a fresh position
 sa_run sa8 "$SA_FN_HOLD_HOME,w300,A,w4500,$SA_FN_HOLD,w6000,q" \
@@ -286,8 +288,25 @@ ck "A8: the game ended as Exit Game does (SIGTERM)" \
 	grep -q 'SIGTERM #1' "$PGROOT/run/game.log"
 ck "A8: the record and the picture are still there" \
 	sh -c "test -s '$PGROOT/$SAPOS/$SA_M.pos' && test -s '$PGROOT/$SAPOS/$SA_M.x7th'"
+ck "A8: the fresh save cleared the older mark" \
+	test ! -e "$PGROOT/$SAPOS/$SA_M.stale"
 ck "A8: the switcher opened on it again" \
 	grep -qF 'x7fe: switcher open n=1' "$LOG/sa8.err"
+sa_run sa8plain "$SA_START,w2000,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A8: a plain start after the fresh save resumes it again" \
+	grep -qF 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
+
+echo "== A9: a boot resume ignores a stale position =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+sa_boot "$SA_M"
+: >"$PGROOT/$SAPOS/$SA_M.stale"
+sa_run sa9 "w800,q"
+ck "A9: a marked position is not started at boot" test ! -e "$PGROOT/run/game.log"
+ck "A9: the boot marker was used up all the same" \
+	test ! -e "$PGROOT/$SAPOS/boot-resume"
+ck "A9: the entry is still on the card for the switcher" \
+	test -s "$PGROOT/$SAPOS/$SA_M.pos"
 
 if [ -n "${SA_ALONE:-}" ]; then
 	echo "== switcher_accept: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
