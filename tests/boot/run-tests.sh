@@ -474,6 +474,14 @@ run() {
 	env -i PATH="$T/stub:$T/real" HOME="$T" $SHC "$s" "$@" > "$T/out" 2>&1
 	lrc=$?
 }
+# lock_holder <name>: a live process named <name> (a symlink to sleep 30,
+# so its argv[0] base name is exactly <name>); pid left in holder_pid
+lock_holder() {
+	mkdir -p "$T/lockholder"
+	ln -sf "$(command -v sleep)" "$T/lockholder/$1"
+	"$T/lockholder/$1" 30 &
+	holder_pid=$!
+}
 has() { grep -q -- "$1" "$EV"; }	# has <text>: the event log holds it
 
 # --- update files -------------------------------------------------------------
@@ -1425,8 +1433,8 @@ t_sys13() {	# SYS-13: one x7-update at a time
 	new_env sys13
 	cp "$PKG" "$T/share/u.x7update"
 	# a running x7-update (its command line says so)
-	sh -c 'sleep 30; :' x7-update-running &
-	local live=$!
+	lock_holder x7-update
+	local live=$holder_pid
 	mkdir "$T/run/x7-update.lock"
 	echo "$live" > "$T/run/x7-update.lock/pid"
 	run "$T/sbin/x7-update" "$T/share/u.x7update"
@@ -1444,9 +1452,19 @@ t_sys13() {	# SYS-13: one x7-update at a time
 	check "SYS-13 ...and removed at the end" [ ! -e "$T/run/x7-update.lock" ]
 	kill "$other" 2> /dev/null
 	wait "$other" 2> /dev/null
+	# a live pid whose arguments only contain the name (not argv0 or the
+	# script) is not its owner: stale, taken over
+	sh -c 'sleep 30; :' x7-update &
+	local merely=$!
+	echo "$merely" > "$T/run/x7-update.lock/pid"
+	run "$T/sbin/x7-update" --check "$PKG"
+	check "SYS-13 a lock whose args merely contain x7-update is taken over" [ "$lrc" = 0 ]
+	check "SYS-13 ...and removed at the end too" [ ! -e "$T/run/x7-update.lock" ]
+	kill "$merely" 2> /dev/null
+	wait "$merely" 2> /dev/null
 	# --check reads the whole file off the card: it waits for the lock too
-	sh -c 'sleep 30; :' x7-update-checking &
-	local clive=$!
+	lock_holder x7-update
+	local clive=$holder_pid
 	mkdir "$T/run/x7-update.lock"
 	echo "$clive" > "$T/run/x7-update.lock/pid"
 	: > "$EV"
@@ -1470,8 +1488,8 @@ esac'
 	: > "$T/dev/mmcblk0p4"
 	echo exfat > "$T/run/x7-data.dirty"
 	echo "$T/share" >> "$T/mounted"
-	sh -c 'sleep 30; :' x7-datarepair-running &
-	local flive=$!
+	lock_holder x7-datarepair
+	local flive=$holder_pid
 	mkdir "$T/run/x7-datarepair.lock"
 	echo "$flive" > "$T/run/x7-datarepair.lock/pid"
 	run "$T/sbin/x7-datarepair"
@@ -1996,8 +2014,8 @@ exit "$(cat "$T/fsck.rc" 2>/dev/null || echo 0)"'
 	: > "$T/dev/kmsg"
 	xfer start
 	rc=$?
-	check "XFER-19 start, failed check and mount back fails: exit 2" \
-		eval '[ "$rc" = 2 ] && ! grep -qx "$T/share" "$T/mounted" &&
+	check "XFER-19 start, failed check and mount back fails: exit 9" \
+		eval '[ "$rc" = 9 ] && ! grep -qx "$T/share" "$T/mounted" &&
 		[ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
 		[ ! -e "$T/run/x7-usb-transfer" ] && grep -qx exfat "$T/run/x7-data.dirty"'
 	rm -f "$T/fail.mount" "$T/dirty" "$T/run/x7-data.dirty"
@@ -2095,8 +2113,8 @@ exit 0'
 	# X7DATA unmounted for it, no fsck, no mount, exit 2. The guard goes
 	# so the repair can mount when it finishes.
 	xfer start
-	sh -c 'sleep 30; :' x7-datarepair-running &
-	local repair=$!
+	lock_holder x7-datarepair
+	local repair=$holder_pid
 	mkdir "$T/run/x7-datarepair.lock"
 	echo "$repair" > "$T/run/x7-datarepair.lock/pid"
 	: > "$EV"
@@ -2215,8 +2233,8 @@ exit 0'
 		eval '[ "$rc" = 0 ] && ! grep -qE "datapart|mount " "$EV"'
 
 	# one start or stop at a time: another one at work says busy
-	setsid sh -c 'sleep 30; :' x7-usb-transfer < /dev/null > /dev/null 2>&1 &
-	local holder=$!
+	lock_holder x7-usb-transfer
+	local holder=$holder_pid
 	mkdir "$T/run/x7-usb-transfer.lock"
 	echo "$holder" > "$T/run/x7-usb-transfer.lock/pid"
 	xfer status

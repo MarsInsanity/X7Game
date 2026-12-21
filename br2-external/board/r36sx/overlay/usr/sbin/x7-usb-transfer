@@ -8,14 +8,14 @@
 #                              read-only check found problems: not given to
 #                              the PC, mounted back, the repair is offered
 #                              (/run/x7-data.dirty); 2 X7DATA is in use here
-#                              (nothing changed), or it could not be mounted
-#                              back after that failed check; 3 child mode
-#                              (never); 4 no X7DATA to give; 5 the USB drive
-#                              was refused; 6 a stop cut short is to be
-#                              finished first; 7 another start or stop runs.
-#                              After any failure ask "status": on or ejected
-#                              means X7DATA is still not ours (finish with
-#                              "stop")
+#                              (nothing changed); 3 child mode (never); 4 no
+#                              X7DATA to give; 5 the USB drive was refused; 6
+#                              a stop cut short is to be finished first; 7
+#                              another start or stop runs; 9 the check found
+#                              problems and X7DATA could not be mounted back
+#                              (repair offered: /run/x7-data.dirty). After
+#                              any failure ask "status": on or ejected means
+#                              X7DATA is still not ours (finish with "stop")
 #   x7-usb-transfer status     on (the PC has the drive), ejected (the PC let
 #                              it go, or a stop was cut short: stop now),
 #                              busy (a start or stop at work: ask again),
@@ -217,7 +217,7 @@ start() {
 			mount_back
 			if ! mountpoint -q "$MNT"; then
 				x7_lock_drop "$REPAIRLOCK"
-				return 2
+				return 9
 			fi
 			x7_lock_drop "$REPAIRLOCK"
 			return 1
