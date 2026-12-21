@@ -48,6 +48,7 @@
 #include "i18n.h"
 #include "ingame.h"
 #include "input.h"
+#include "launch.h"
 #include "main.h"
 #include "mirror.h"
 #include "overlay.h"
@@ -1663,9 +1664,13 @@ void ingame_menu(struct game *g)
 	/* the one way out: whatever ended the menu, everything goes back */
 	if (m.done == DONE_FORCED && !g->exited)
 		send_commands(&m, NULL);	/* the cheats, if it can */
-	if (m.done == DONE_EXIT && !m.app && g->folder && g->entry) {
+	if (m.done == DONE_EXIT && !m.app && g->folder && g->entry &&
+	    !launch_from_switcher()) {
 		/* Exit Game leaves the game as before, but its old position
-		 * would be stale: the switcher must not offer it */
+		 * would be stale: the switcher must not offer it. A game
+		 * opened from the switcher is different: Exit must keep the
+		 * entry and the state it was opened with (wait_game marks it
+		 * older, so only a switcher pick loads it) */
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: position cleared %s %s\n",
 			g->folder, g->entry);

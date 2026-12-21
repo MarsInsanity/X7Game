@@ -113,6 +113,13 @@ sw_ck() {	# <msg> <command...>
 	fi
 }
 
+# one line for the position's record, picture, state and in-game save
+sw_files_sum() {	# <key> <saves-relative-state> <saves-relative-save>
+	sha256sum "$PGROOT/$SWPOS/$1.pos" "$PGROOT/$SWPOS/$1.x7th" \
+		"$PGROOT/share/saves/$2" "$PGROOT/share/saves/$3" |
+		sed "s|$PGROOT/||"
+}
+
 echo "== SW: positions.c on its own =="
 SWU=$X7TEST_WORK/switcher-unit
 mkdir -p "$SWU/share/system/positions"
@@ -808,7 +815,7 @@ SW_M=$(sw_pos snes mario.smc 1700000000)
 mkdir -p "$PGROOT/share/saves/snes"
 printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
 printf 'in-game progress' >"$PGROOT/share/saves/snes/mario.srm"
-sw_run swNativeExitRA "$SW_HOLD,w200,A,w4000,q" X7FE_EMU_NAME=retroarch \
+sw_run swNativeExitRA "$SW_HOLD,w200,A,w9000,q" X7FE_EMU_NAME=retroarch \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
 sw_ck "the game loaded its position and left through its own menu (no SIGTERM from us)" \
 	sh -c "grep -qF 'switcher pick snes|mario.smc' '$LOG/swNativeExitRA.err' &&
@@ -818,6 +825,10 @@ sw_ck "the game loaded its position and left through its own menu (no SIGTERM fr
 	       ! grep -q '^SIGTERM #' '$PGROOT/run/game.log'"
 sw_ck "the switcher entry stays: its record and its picture" \
 	sh -c "test -s '$PGROOT/$SWPOS/$SW_M.pos' && test -s '$PGROOT/$SWPOS/$SW_M.x7th'"
+sw_ck "return landed in the switcher on that game" \
+	sh -c "grep -qF 'x7fe: switcher open n=1' '$LOG/swNativeExitRA.err' &&
+	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swNativeExitRA.err' &&
+	       grep -qF 'x7fe: switcher arrive' '$LOG/swNativeExitRA.err'"
 sw_ck "the position's state and the in-game save are untouched" \
 	sh -c "test \"\$(cat '$PGROOT/share/saves/snes/mario.state99')\" = 'the state' &&
 	       test \"\$(cat '$PGROOT/share/saves/snes/mario.srm')\" = 'in-game progress'"
@@ -846,12 +857,17 @@ mkdir -p "$PGROOT/share/saves/snes"
 printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
 printf 'in-game progress' >"$PGROOT/share/saves/snes/mario.srm"
 rm -f "$PGROOT/run/game.log"
-sw_run swCrash "$SW_HOLD,w200,A,w4000,q" X7_NATIVE_CRASH=1 \
+sw_run swCrash "$SW_HOLD,w200,A,w9000,q" X7_NATIVE_CRASH=1 \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
 sw_ck "a crash keeps the entry: no SIGTERM from us, record and picture stay" \
 	sh -c "grep -qF 'native crash (no SIGTERM)' '$PGROOT/run/game.log' &&
 	       ! grep -q '^SIGTERM #' '$PGROOT/run/game.log' &&
 	       test -s '$PGROOT/$SWPOS/$SW_M.pos' && test -s '$PGROOT/$SWPOS/$SW_M.x7th'"
+# the crash reason must show over the switcher, not be lost with the return
+sw_ck "the crash reason is shown over the switcher" \
+	sh -c "grep -qF 'x7fe: toast The emulator crashed (signal 9)' '$LOG/swCrash.err' &&
+	       grep -qF 'x7fe: switcher open n=1' '$LOG/swCrash.err' &&
+	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swCrash.err'"
 rm -f "$PGROOT/run/game.log"
 sw_run swPlainAfterCrash "w300,A,w1600,A,w4500,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
@@ -868,7 +884,7 @@ SW_P=$(sw_pos psx test.cue 1700000000)
 mkdir -p "$PGROOT/share/saves/psx"
 printf 'the psx state\n' >"$PGROOT/share/saves/psx/test.state99"
 printf 'memory card' >"$PGROOT/share/saves/psx/test.mcr"
-sw_run swNativeExitPS "$SW_HOLD,w200,A,w4000,q" X7FE_EMU_NAME=pcsx4all \
+sw_run swNativeExitPS "$SW_HOLD,w200,A,w9000,q" X7FE_EMU_NAME=pcsx4all \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/psx/test.state%d"
 sw_ck "PCSX4All loaded its position and left through its own menu" \
 	sh -c "grep -qF 'switcher pick psx|test.cue' '$LOG/swNativeExitPS.err' &&
@@ -880,6 +896,10 @@ sw_ck "its switcher entry, state and memory card stay" \
 	sh -c "test -s '$PGROOT/$SWPOS/$SW_P.pos' && test -s '$PGROOT/$SWPOS/$SW_P.x7th' &&
 	       test \"\$(cat '$PGROOT/share/saves/psx/test.state99')\" = 'the psx state' &&
 	       test \"\$(cat '$PGROOT/share/saves/psx/test.mcr')\" = 'memory card'"
+sw_ck "return landed in the switcher on that game" \
+	sh -c "grep -qF 'x7fe: switcher open n=1' '$LOG/swNativeExitPS.err' &&
+	       grep -qF 'x7fe: switcher focus $SW_P' '$LOG/swNativeExitPS.err' &&
+	       grep -qF 'x7fe: switcher arrive' '$LOG/swNativeExitPS.err'"
 rm -f "$PGROOT/run/game.log"
 sw_run swPlainAfterPS "w300,A,w1600,A,w4500,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/psx/test.state%d"
@@ -887,6 +907,111 @@ sw_ck "a plain PSX start is fresh too: no slot 99, the memory card untouched" \
 	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
 	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log' &&
 	       test \"\$(cat '$PGROOT/share/saves/psx/test.mcr')\" = 'memory card'"
+
+echo "== SW: FN menu Exit Game after a switcher pick keeps the position and returns =="
+# RetroArch: the X7 menu's Exit Game used to clear the position. Exit must
+# keep the entry and the state the game was opened with, save nothing new,
+# and come back to the switcher on that game.
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+mkdir -p "$PGROOT/share/saves/snes"
+printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+printf 'in-game progress' >"$PGROOT/share/saves/snes/mario.srm"
+mkdir -p "$PGROOT/dev"
+truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"	# the in-game menu needs a screen
+sw_files_sum "$SW_M" snes/mario.state99 snes/mario.srm >"$LOG/swExitFnRA.before"
+rm -f "$PGROOT/run/game.log"
+sw_run swExitFnRA "$SW_HOLD,w200,A,w4500,FN,w500,D,w120,D,w120,D,w120,D,w120,D,w120,D,w120,D,w250,A,w9000,q" \
+	X7FE_EMU_NAME=retroarch \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
+sw_files_sum "$SW_M" snes/mario.state99 snes/mario.srm >"$LOG/swExitFnRA.after"
+sw_ck "the FN menu loaded the pick and Exit Game ended it (SIGTERM, no clear)" \
+	sh -c "grep -qF 'x7fe: switcher pick snes|mario.smc' '$LOG/swExitFnRA.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log' &&
+	       grep -q 'SIGTERM #1' '$PGROOT/run/game.log' &&
+	       ! grep -q 'x7fe: position cleared' '$LOG/swExitFnRA.err'"
+sw_ck "record, picture, state and in-game save are byte for byte unchanged" \
+	cmp -s "$LOG/swExitFnRA.before" "$LOG/swExitFnRA.after"
+sw_ck "return landed in the switcher, focused on that game" \
+	sh -c "grep -qF 'x7fe: switcher open n=1' '$LOG/swExitFnRA.err' &&
+	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swExitFnRA.err' &&
+	       grep -qF 'x7fe: switcher arrive' '$LOG/swExitFnRA.err'"
+sw_ck "the entry is marked older" test -e "$PGROOT/$SWPOS/$SW_M.stale"
+rm -f "$PGROOT/run/game.log"
+sw_run swExitFnRAplain "w300,A,w1600,A,w4500,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "a plain start is fresh: no slot 99, the in-game save untouched" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log' &&
+	       test \"\$(cat '$PGROOT/share/saves/snes/mario.srm')\" = 'in-game progress'"
+rm -f "$PGROOT/run/game.log"
+sw_run swExitFnRApick "$SW_HOLD,w200,A,w4000,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "a switcher pick loads the original slot 99" \
+	sh -c "grep -qF 'x7fe: switcher pick snes|mario.smc' '$LOG/swExitFnRApick.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+
+# PCSX4All: the same Exit Game, with a memory card instead of SRAM.
+sw_fresh
+printf 'cue' >"$PGROOT/share/roms/psx/test.cue"
+SW_P=$(sw_pos psx test.cue 1700000000)
+mkdir -p "$PGROOT/share/saves/psx"
+printf 'the psx state\n' >"$PGROOT/share/saves/psx/test.state99"
+printf 'memory card' >"$PGROOT/share/saves/psx/test.mcr"
+mkdir -p "$PGROOT/dev"
+truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+sw_files_sum "$SW_P" psx/test.state99 psx/test.mcr >"$LOG/swExitFnPS.before"
+rm -f "$PGROOT/run/game.log"
+sw_run swExitFnPS "$SW_HOLD,w200,A,w4500,FN,w500,D,w120,D,w120,D,w120,D,w120,D,w120,D,w120,D,w250,A,w9000,q" \
+	X7FE_EMU_NAME=pcsx4all \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/psx/test.state%d"
+sw_files_sum "$SW_P" psx/test.state99 psx/test.mcr >"$LOG/swExitFnPS.after"
+sw_ck "PCSX4All's Exit Game kept the position, saved nothing and cleared nothing" \
+	sh -c "grep -qF 'x7fe: switcher pick psx|test.cue' '$LOG/swExitFnPS.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log' &&
+	       grep -q 'SIGTERM #1' '$PGROOT/run/game.log' &&
+	       ! grep -q 'x7fe: position cleared' '$LOG/swExitFnPS.err'"
+sw_ck "record, picture, state and memory card are byte for byte unchanged" \
+	cmp -s "$LOG/swExitFnPS.before" "$LOG/swExitFnPS.after"
+sw_ck "return landed in the switcher, focused on that game" \
+	sh -c "grep -qF 'x7fe: switcher open n=1' '$LOG/swExitFnPS.err' &&
+	       grep -qF 'x7fe: switcher focus $SW_P' '$LOG/swExitFnPS.err' &&
+	       grep -qF 'x7fe: switcher arrive' '$LOG/swExitFnPS.err'"
+sw_ck "the entry is marked older" test -e "$PGROOT/$SWPOS/$SW_P.stale"
+rm -f "$PGROOT/run/game.log"
+sw_run swExitFnPSplain "w300,A,w1600,A,w4500,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/psx/test.state%d"
+sw_ck "a plain PSX start is fresh: no slot 99, the memory card untouched" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log' &&
+	       test \"\$(cat '$PGROOT/share/saves/psx/test.mcr')\" = 'memory card'"
+rm -f "$PGROOT/run/game.log"
+sw_run swExitFnPSpick "$SW_HOLD,w200,A,w4000,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/psx/test.state%d"
+sw_ck "a switcher pick loads the original slot 99" \
+	sh -c "grep -qF 'x7fe: switcher pick psx|test.cue' '$LOG/swExitFnPSpick.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+
+echo "== SW: a mark that cannot be written never leaves the position resumable =="
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+mkdir -p "$PGROOT/share/saves/snes"
+printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+mkdir -p "$PGROOT/$SWPOS/$SW_M.stale"	# the mark's name cannot be written
+rm -f "$PGROOT/run/game.log"
+sw_run swMarkFail "$SW_HOLD,w200,A,w9000,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "a failed mark is logged and the position is dropped, not returned to" \
+	sh -c "grep -q 'could not mark' '$LOG/swMarkFail.err' &&
+	       test ! -e '$PGROOT/$SWPOS/$SW_M.pos' &&
+	       test ! -e '$PGROOT/$SWPOS/$SW_M.x7th' &&
+	       ! grep -qF 'x7fe: switcher requested' '$LOG/swMarkFail.err'"
+rm -f "$PGROOT/run/game.log"
+sw_run swMarkFailPlain "w300,A,w1600,A,w4500,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "a plain start cannot load the unmarked position" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
 
 if [ -n "${SW_ALONE:-}" ]; then
 	echo "== switcher: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
