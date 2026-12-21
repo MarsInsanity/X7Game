@@ -34,7 +34,7 @@
 #                              shell (and its network) off until the cable is
 #                              out, whatever the switch says
 #   x7-usb-transfer debug      this connection: the USB debug shell as the
-#                              switch says
+#                              switch says (ends a Charge only for this cable)
 #   x7-usb-transfer unplugged  the cable is out (and the gadget bound for at
 #                              least 3 s, not in or just out of its own
 #                              unplug): "charge" ends
@@ -349,8 +349,10 @@ charge)
 	apply
 	;;
 debug)
+	# USB debugging for this cable: ends a Charge only for it
+	rm -f "$AWAY"
 	if test -e "$CHARGE"; then
-		rm -f "$CHARGE" "$AWAY"
+		rm -f "$CHARGE"
 		apply
 	fi
 	;;

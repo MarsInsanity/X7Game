@@ -30,6 +30,7 @@
 #include "syspage.h"
 #include "ui.h"
 #include "toast.h"
+#include "usbxfer.h"
 #include "wlist.h"
 #ifdef X7_HEADLESS
 #include "widgetdemo.h"
@@ -38,7 +39,7 @@
 /* ------------------------------------------------------------ System */
 
 enum { Y_LANG = 1, Y_BUTTONS, Y_PROFILES, Y_TIME, Y_BIOS, Y_SWITCH, Y_RESUME,
-       Y_DEV, Y_RESET, Y_HOLD, Y_DEMO = 100 };
+       Y_USB, Y_XFER, Y_DEV, Y_RESET, Y_HOLD, Y_DEMO = 100 };
 
 /* "Hold FN for": 0.5 s to 5 s in half seconds (SC_GS_HOLD_* in sysconf.h) */
 static const char *const hold_opts[] = {
@@ -46,6 +47,52 @@ static const char *const hold_opts[] = {
 	N_("3 s"), N_("3.5 s"), N_("4 s"), N_("4.5 s"), N_("5 s"),
 };
 #define HOLD_N	((int)(sizeof(hold_opts) / sizeof(hold_opts[0])))
+
+/* "When connected to a computer": USB debugging is only offered while the
+ * USB debug shell developer option is on */
+static const char *const usb_opts_dbg[] = {
+	N_("Ask"), N_("Transfer files"), N_("USB debugging"),
+	N_("Charge only"),
+};
+static const char *const usb_opts_plain[] = {
+	N_("Ask"), N_("Transfer files"), N_("Charge only"),
+};
+#define USB_N_DBG	((int)(sizeof(usb_opts_dbg) / sizeof(usb_opts_dbg[0])))
+#define USB_N_PLAIN	((int)(sizeof(usb_opts_plain) / \
+			       sizeof(usb_opts_plain[0])))
+
+static int usb_pos(int mode, int dbg)
+{
+	if (mode == USB_CONNECT_FILES)
+		return 1;
+	if (mode == USB_CONNECT_DEBUG && dbg)
+		return 2;
+	if (mode == USB_CONNECT_CHARGE)
+		return dbg ? 3 : 2;
+	return 0;
+}
+
+static int usb_mode(int pos, int dbg)
+{
+	if (pos == 0)
+		return USB_CONNECT_ASK;
+	if (pos == 1)
+		return USB_CONNECT_FILES;
+	if (dbg && pos == 2)
+		return USB_CONNECT_DEBUG;
+	return USB_CONNECT_CHARGE;
+}
+
+/* the options the radio list was opened with: the callback maps its row
+ * with them, not with the switch as it may stand now */
+static int usb_dbg_shown;
+
+static void usb_picked(int idx, void *ctx)
+{
+	(void)ctx;
+	if (usbx_connect_set(usb_mode(idx, usb_dbg_shown)))
+		set_toast(T("Could not save the setting"));
+}
 
 static int hold_pos(void)
 {
@@ -116,6 +163,15 @@ static void system_build(struct page *p)
 	wl_toggle(l, Y_RESUME, T("Resume after power off"),
 		  T("POWER in a game saves your place; the next start goes back to it"),
 		  sysconf_get_bool(SC_POWER_RESUME, 1));
+	{
+		int dbg = devopts_get(DEVOPT_USB_SHELL);
+
+		wl_choice(l, Y_USB, T("When connected to a computer"),
+			  dbg ? usb_opts_dbg : usb_opts_plain,
+			  dbg ? USB_N_DBG : USB_N_PLAIN,
+			  usb_pos(usbx_connect_get(), dbg));
+	}
+	wl_row(l, Y_XFER, T("Transfer files"), NULL, NULL, 0);
 	/* unlocked by pressing A on Build number seven times (About) */
 	if (sysconf_get_bool(SC_DEV_OPTIONS, 0))
 		wl_row(l, Y_DEV, T("Developer options"), NULL, NULL,
@@ -162,6 +218,28 @@ static void system_act(struct page *p, int ev, int id)
 		if (sysconf_set_int(SC_POWER_RESUME,
 				    p->wl.rows[p->wl.focus].on))
 			set_toast(T("Could not save the setting"));
+		break;
+	case Y_USB: {
+		/* the row's own options: the switch may have changed since it
+		 * was filled */
+		const struct wrow *r = wl_focused(&p->wl);
+		int dbg = r->opts == usb_opts_dbg;
+
+		if (ev == WL_ACTIVATE) {
+			usb_dbg_shown = dbg;
+			radio_open(N_("When connected to a computer"),
+				   dbg ? usb_opts_dbg : usb_opts_plain,
+				   dbg ? USB_N_DBG : USB_N_PLAIN,
+				   r->pos, usb_picked, NULL);
+		} else if (usbx_connect_set(usb_mode(r->pos, dbg))) {
+			set_toast(T("Could not save the setting"));
+			system_build(p);
+		}
+		break;
+	}
+	case Y_XFER:
+		if (ev == WL_ACTIVATE)
+			usbx_manual();
 		break;
 	case Y_DEV:
 		nav_push(&pd_dev, NULL);
@@ -285,6 +363,13 @@ enum { V_FRAMETIME = 1, V_USB, V_CONSOLE, V_REPORT, V_NEOCACHE, V_OFF };
 static int report_step;
 /* Delete Neo Geo cache: the same steps */
 static int neocache_step;
+
+/* a Developer options run still stepping (report or cache delete): the
+ * USB question waits for it */
+int syspage_busy(void)
+{
+	return report_step != 0 || neocache_step != 0;
+}
 
 /* The Neo Geo core's ROM cache files (launch.c's rom_cache_built()): a
  * folder fbalpha2012_neogeo_cache in a game's save folder, under

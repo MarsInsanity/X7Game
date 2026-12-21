@@ -44,6 +44,7 @@ static const struct page_def pd_radio = {
 	.name = "Choose",
 	.build = radio_build,
 	.act = radio_act,
+	.flags = PF_PROMPT,
 };
 
 int radio_open(const char *title, const char *const *opts, int nopts,

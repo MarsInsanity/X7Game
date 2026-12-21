@@ -85,8 +85,9 @@ bios_run() {
 
 # Settings list: Battery, Storage, Memory, Display, Sound, Customization,
 # Apps, Security, System (eighth Down), About. On System the checklist is
-# the last row, after Reset all settings (six Downs with the switches on).
-BIOSOPEN='w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,D,D,D,D,A,w1200'
+# the last row, after Reset all settings and the two USB rows (eight Downs
+# with the switches on).
+BIOSOPEN='w300,L1,w700,D,D,D,D,D,D,D,D,A,w700,D,D,D,D,D,D,D,D,A,w1200'
 bios_fresh
 bios_run bios_light "$BIOSOPEN,sBIOS-light,w2500,sBIOS-light-done,A,w900,sBIOS-light-one,B,w900,D,A,w900,sBIOS-light-two,B,w900,D,A,w900,sBIOS-light-three,B,w900,D,D,D,A,w900,sBIOS-light-six,B,w900,D,A,w900,sBIOS-light-seven,B,w900,D,A,w900,sBIOS-light-eight,q"
 bios_fresh

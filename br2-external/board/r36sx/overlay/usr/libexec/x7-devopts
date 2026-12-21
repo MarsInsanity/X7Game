@@ -4,15 +4,21 @@
 #   usb_shell=on|off       root shell (and network) on the USB cable (default OFF)
 #   boot_console=on|off    text on screen while starting and stopping
 #                          (default off)
+#   usb_connect=ask|files|debug|charge
+#                          the standing "When connected to a computer" setting,
+#                          mirrored from sysconf; only "charge" keeps the shell
+#                          and its network off (for every cable); "ask", "files"
+#                          and "debug" follow usb_shell as a missing line does.
+#                          An unknown or empty value fails closed like "charge"
 # Missing file, missing line or any other value means the default. The file
-# is only read, never written. With no argument (or any other argument) both
-# key=value lines are printed; with usb_shell or boot_console only that
-# value. "Charge only" chosen for the cable plugged in now (x7-usb-transfer
-# charge, /run/x7-usb-charge, gone when the cable is out or at a restart)
-# makes usb_shell off whatever the file says: the shell, its network and the
-# remote all ask here. The file itself (and Settings) keep the switch. The
-# only files this reader removes are /run/x7-usb-charge and its away stamp,
-# below.
+# is only read, never written. With no argument (or any other argument) the
+# key=value lines are printed; with usb_shell, boot_console or usb_connect
+# only that value. "Charge only" chosen for the cable plugged in now
+# (x7-usb-transfer charge, /run/x7-usb-charge, gone when the cable is out or
+# at a restart) makes usb_shell off whatever the file says. The shell, its
+# network and the remote all ask here. The file itself (and Settings) keep
+# the switch. The only files this reader removes are the per-cable Charge
+# only marker and its away stamp, below.
 FILE=/boot/x7game/devopts
 CHARGE=/run/x7-usb-charge
 AWAY=/run/x7-usb-charge.away	# uptime (hundredths of a second) of the
@@ -22,6 +28,7 @@ BOUND=/run/x7-usb-bound	# when x7-usb-gadget's last bind succeeded
 				# (uptime, hundredths of a second)
 usb=off
 console=off
+uc=
 cr=$(printf '\r')
 
 if test -r "$FILE"; then
@@ -35,6 +42,12 @@ if test -r "$FILE"; then
 		usb_shell=on|usb_shell=off)	usb=$v ;;
 		boot_console=on|boot_console=off) console=$v ;;
 		esac
+		if test "$k" = usb_connect; then
+			case "$v" in
+			ask|files|debug|charge)	uc=$v ;;
+			*)			uc=charge ;;	# fail closed
+			esac
+		fi
 	done < "$FILE"
 fi
 # hundredths of a second of uptime, empty and status 1 when it cannot be
@@ -63,7 +76,9 @@ up_cs() {
 # by the later one, and any other look removes it. The shell looks only
 # every 30 s and cannot prove there was no attached moment between two
 # looks; /proc/uptime counts suspend, so the interval also includes time
-# asleep.
+# asleep. A suspend (the computer asleep, the port autosuspended) is not
+# an unplug: there is no VBUS sense on this board's OTG port.
+away=
 if test -e "$CHARGE"; then
 	cable=
 	for f in /sys/class/udc/*/state; do
@@ -90,19 +105,28 @@ if test -e "$CHARGE"; then
 			rm -f "$CHARGE" "$AWAY"
 		else
 			test -n "$was" || echo "$now" 2>/dev/null > "$AWAY"
-			usb=off
+			away=1
 		fi
 	else
 		rm -f "$AWAY"
-		usb=off
 	fi
 else
 	rm -f "$AWAY"
+fi
+# the standing setting's gate: only Charge only (or an unknown value, which
+# fails closed as Charge only) keeps the shell off; Ask follows the switch
+if test "$usb" = on; then
+	case "$uc" in
+	charge)	usb=off ;;
+	esac
+	test -e "$CHARGE" && usb=off
+	test -n "$away" && usb=off
 fi
 
 case "${1:-all}" in
 usb_shell)	echo "$usb" ;;
 boot_console)	echo "$console" ;;
+usb_connect)	echo "${uc:-ask}" ;;
 *)		echo "usb_shell=$usb"; echo "boot_console=$console" ;;
 esac
 exit 0

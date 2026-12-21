@@ -108,7 +108,7 @@ cl_fresh
 cl_cfg accent=red handheld_color=yellow theme=dark
 mkdir -p "$PGROOT/boot/x7game"
 printf 'red\n' >"$PGROOT/boot/x7game/accent"
-cl_run cl_reset "w300,L1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,D,A,w500,R,A,w900,sCL-reset,q"
+cl_run cl_reset "w300,L1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,D,D,D,A,w500,R,A,w900,sCL-reset,q"
 cp "$PGROOT/$CLCFG" "$LOG/cl_reset.cfg"
 cp "$PGROOT/boot/x7game/accent" "$LOG/cl_reset.mirror" 2>/dev/null || echo none >"$LOG/cl_reset.mirror"
 

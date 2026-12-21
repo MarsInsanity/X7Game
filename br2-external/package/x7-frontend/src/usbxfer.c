@@ -27,6 +27,7 @@
 #include <unistd.h>
 
 #include "app.h"
+#include "apps.h"
 #include "bugrep.h"
 #include "devopts.h"
 #include "dialog.h"
@@ -39,10 +40,12 @@
 #include "input.h"
 #include "launch.h"
 #include "main.h"
+#include "nav.h"
 #include "security.h"
 #include "storage.h"
 #include "switcher.h"
 #include "sysconf.h"
+#include "syspage.h"
 #include "thumb.h"
 #include "ui.h"
 #include "usbxfer.h"
@@ -51,6 +54,8 @@
 #define XFER		"/usr/sbin/x7-usb-transfer"
 #define XFER_CHECK	"/run/x7-usb-transfer.check"
 #define UDC_STATE	"/sys/class/udc/*/state"
+#define USB_CHARGE	"/run/x7-usb-charge"
+#define STARTED		"/run/x7-usb-started"
 #define CABLE_MS	250	/* the cable is looked at four times a second
 				   (one read of a sysfs file): the computer's
 				   "default" and "addressed" while it sets
@@ -77,12 +82,23 @@ static long long cable_at;	/* when the cable was last looked at */
 static long long out_since;	/* since when it says "not attached" (a
 				   transfer's own clock: cleared when the
 				   stop is begun) */
-static long long away_since;	/* since when the cable has been out or the
-				   port suspended, without a break: the
-				   cable's own clock, kept across a stop */
+static long long susp_since;	/* since when the port says "suspended" (only
+				   for the log: a suspend is not an unplug and
+				   never a new connection on this board, which has
+				   no USB VBUS sense - /sys/class/power_supply
+				   holds the battery and the DC charger's ADC only) */
 static long long out_run_since;	/* since when it says "not attached" without a
 				   break: "unplugged" waits UNPLUG_MS */
 static int out_ran;		/* "unplugged" ran for this time out */
+static int conn_acted;		/* the setting/dialog/transfer already handled
+				   this connection: a re-enumeration without a
+				   real unplug is the same connection. Cleared
+				   by "not attached" for UNPLUG_MS and by a
+				   bus reset ("suspended" -> setting up) */
+static int startup_plug;	/* a cable already configured at usbx_init: decide
+				   once the screen state and settings are known */
+static int startup_first;	/* this is the first frontend start since boot
+				   (no STARTED marker yet) */
 static long long quiet_until;
 static char cable_raw[64];	/* the udc's own word, for the log */
 static char cable_last_raw[64];
@@ -90,6 +106,16 @@ static int pc_has;		/* X7DATA is (about to be) the computer's: the
 				   log lines wait */
 static long long status_at;
 static int was_child;
+/* a connection seen while a panel, dialog, lock or transition was up:
+ * it asks or applies its setting once the screen is free and the cable
+ * is still configured */
+static int plug_pending;
+static long long plug_at;	/* when it was seen (for the log) */
+static int xfer_up;		/* the transfer screen shows the attached
+				   message (else it waits for a computer) */
+static int xfer_seen_up;	/* this transfer has seen the cable configured:
+				   only then does "not attached" stop it (a
+				   manual start with no computer waits) */
 
 /* x7-usb-transfer status */
 enum { XS_UNKNOWN = -1, XS_OFF, XS_ON, XS_EJECTED, XS_BUSY };
@@ -402,6 +428,55 @@ static int read_cable(void)
 	return CB_MID;
 }
 
+static int marker_exists(const char *rel)
+{
+	char p[600];
+
+	path_of(p, sizeof(p), rel);
+	return access(p, F_OK) == 0;
+}
+
+/* the setting in sysconf's own words (the file is plain text a person may
+ * edit); values this build does not know read as Ask */
+int usbx_connect_get(void)
+{
+	const char *v = sysconf_get(SC_USB_CONNECT, "ask");
+
+	if (!strcmp(v, "files"))
+		return USB_CONNECT_FILES;
+	if (!strcmp(v, "debug"))
+		return devopts_get(DEVOPT_USB_SHELL) ? USB_CONNECT_DEBUG :
+						       USB_CONNECT_ASK;
+	if (!strcmp(v, "charge"))
+		return USB_CONNECT_CHARGE;
+	return USB_CONNECT_ASK;
+}
+
+/* the words the boot partition's mirror holds (devopts.h) */
+static const char *const connect_words[] = {
+	/* i18n: no */
+	"ask",
+	/* i18n: no */
+	"files",
+	/* i18n: no */
+	"debug",
+	/* i18n: no */
+	"charge"
+};
+
+int usbx_connect_set(int mode)
+{
+	const char *w;
+
+	if ((unsigned)mode > USB_CONNECT_CHARGE)
+		return -1;
+	w = connect_words[mode];
+	if (sysconf_set(SC_USB_CONNECT, w))
+		return -1;
+	/* mirror it where the boot scripts and the USB shell read it */
+	return devopts_set_usb_connect(w);
+}
+
 /* ------------------------------------------------------------ the screens */
 
 static void redraw(void)
@@ -444,10 +519,15 @@ static void release_share(void)
 
 static void build_xfer(void)
 {
-	snprintf(xfer_msg, sizeof(xfer_msg), "%s\n%s",
-		 T("X7DATA is on the computer as a USB drive."),
-		 T("Copy your files to it, then eject it on the computer "
-		   "when you are done."));
+	if (xfer_up)
+		snprintf(xfer_msg, sizeof(xfer_msg), "%s\n%s",
+			 T("X7DATA is on the computer as a USB drive."),
+			 T("Copy your files to it, then eject it on the computer "
+			   "when you are done."));
+	else
+		snprintf(xfer_msg, sizeof(xfer_msg), "%s\n%s",
+			 T("Connect the USB cable to a computer."),
+			 T("X7DATA will appear there as a USB drive."));
 	dlg_begin(&d_xfer, T("Transfer files"), xfer_msg, DLG_NOANIM);
 }
 
@@ -457,6 +537,26 @@ static void go_on(void)
 	out_since = 0;
 	status_at = now_ms();
 	held = NULL;
+	xfer_up = cable == CB_UP;
+	xfer_seen_up = xfer_up;
+	build_xfer();
+	redraw();
+}
+
+/* the transfer screen says whether a computer has it; a manual start
+ * with no computer attached says it waits for one */
+static void xfer_msg_tick(void)
+{
+	int up;
+
+	if (ux < UX_ON)
+		return;
+	up = cable == CB_UP;
+	if (up)
+		xfer_seen_up = 1;
+	if (up == xfer_up)
+		return;
+	xfer_up = up;
 	build_xfer();
 	redraw();
 }
@@ -608,6 +708,7 @@ static void ask_pick(int kind)
 {
 	ux = UX_IDLE;
 	ui_seq++;
+	conn_acted = 1;
 	ulog("usb dialog: %s picked", kind == ASK_FILES ? "Transfer files" :
 	     kind == ASK_DEBUG ? "USB debugging" : "Charge only");
 	if (kind == ASK_FILES)
@@ -655,66 +756,187 @@ int usbx_full(void)
 
 /* ------------------------------------------------------------- the clock */
 
-/* a computer set the console up (the first "configured" since it was out
- * or in between): on Home, with nothing else open, the question */
-static int busy_reasons(char *buf, size_t n)
+/* a line added to a reason list (the switcher log only) */
+static void why_add(char *buf, size_t n, size_t *len, const char *fmt, ...)
+	__attribute__((format(printf, 4, 5)));
+static void why_add(char *buf, size_t n, size_t *len, const char *fmt, ...)
 {
-	int k = 0;
+	va_list ap;
+	int w;
+
+	if (*len >= n)
+		return;
+	va_start(ap, fmt);
+	w = vsnprintf(buf + *len, n - *len, fmt, ap);
+	va_end(ap);
+	if (w > 0) {
+		*len += (size_t)w;
+		if (*len >= n)
+			*len = n - 1;
+	}
+}
+
+/* The setting's name in the switcher log (not UI text). */
+/* i18n: no */
+static const char *const connect_names[] = {
+	/* i18n: no */
+	"Ask",
+	/* i18n: no */
+	"Transfer files",
+	/* i18n: no */
+	"USB debugging",
+	/* i18n: no */
+	"Charge only"
+};
+
+/* Why a new connection cannot ask or run its setting now. 0 free, 1 a
+ * temporary blocker (the screen will be free again), 2 refused for good
+ * (child mode: never). buf gets the reasons for the switcher log. */
+static int plug_blocked(char *buf, size_t n)
+{
 	size_t len = 0;
+	int hard = 0;
+	int k = 0;
+	int safe = state == ST_HOME || state == ST_GAME || state == ST_PAGE;
 
 	buf[0] = 0;
-	if (state != ST_HOME) {
-		len += (size_t)snprintf(buf + len, n - len, "%sstate=%d "
-					"(not Home)", k ? ", " : "", (int)state);
+	if (sec_child_on()) {
+		why_add(buf, n, &len, "child mode");
+		hard = 1;
+		k++;
+	}
+	if (state == ST_SEARCH) {
+		why_add(buf, n, &len, "%son-screen keyboard open",
+			k ? ", " : "");
+		k++;
+	} else if (!safe) {
+		why_add(buf, n, &len, "%sstate=%d (%s)", k ? ", " : "",
+			(int)state, state == ST_LOCK ? "lock" : "transition");
 		k++;
 	}
 	if (panel) {
-		len += (size_t)snprintf(buf + len, n - len, "%spanel=%d",
-					k ? ", " : "", (int)panel);
+		why_add(buf, n, &len, "%spanel=%d", k ? ", " : "", (int)panel);
 		k++;
 	}
 	if (repair_open) {
-		/* i18n: no */
-		len += (size_t)snprintf(buf + len, n - len, "%srepair question "
-					"open", k ? ", " : "");
+		why_add(buf, n, &len, "%srepair question open",
+			k ? ", " : "");
 		k++;
 	}
 	if (switcher_is_open()) {
-		/* i18n: no */
-		len += (size_t)snprintf(buf + len, n - len, "%sGame Switcher "
-					"open", k ? ", " : "");
+		why_add(buf, n, &len, "%sGame Switcher open", k ? ", " : "");
 		k++;
 	}
 	if (ginfo_is_open()) {
-		/* i18n: no */
-		len += (size_t)snprintf(buf + len, n - len, "%sgame info open",
-					k ? ", " : "");
+		why_add(buf, n, &len, "%sgame info open", k ? ", " : "");
+		k++;
+	}
+	if (nav_dialog_open()) {
+		why_add(buf, n, &len, "%sa dialog is open", k ? ", " : "");
+		k++;
+	}
+	if (nav_keyboard_open()) {
+		why_add(buf, n, &len, "%son-screen keyboard open",
+			k ? ", " : "");
+		k++;
+	}
+	if (syspage_busy()) {
+		why_add(buf, n, &len, "%sDeveloper options busy",
+			k ? ", " : "");
+		k++;
+	}
+	if (apps_modal()) {
+		why_add(buf, n, &len, "%san Apps dialog is open",
+			k ? ", " : "");
 		k++;
 	}
 	if (ux != UX_IDLE) {
-		len += (size_t)snprintf(buf + len, n - len, "%sux=%d (a USB "
-					"screen is up)", k ? ", " : "", ux);
+		why_add(buf, n, &len, "%sux=%d (a USB screen is up)",
+			k ? ", " : "", ux);
 		k++;
 	}
-	if (sec_child_on()) {
-		/* i18n: no */
-		len += (size_t)snprintf(buf + len, n - len, "%schild mode",
-					k ? ", " : "");
-		k++;
-	}
-	return k;
+	return hard ? 2 : k ? 1 : 0;
 }
 
-static void plugged(void)
+/* the setting's action, once the screen is free: ask, start the transfer,
+ * USB debugging or Charge only (the same as picking it in the dialog) */
+static void plug_go(int later)
 {
-	char why[200];
+	int mode = usbx_connect_get();
+	long long since = plug_at;
 
-	if (busy_reasons(why, sizeof(why))) {
+	plug_pending = 0;
+	if (mode == USB_CONNECT_ASK) {
+		if (later)
+			ulog("usb cable: asked later (pending since up=%lld.%lld): "
+			     "the Use USB to dialog opens", since / 1000,
+			     since % 1000 / 100);
+		else
+			ulog("usb cable: configured, the Use USB to dialog "
+			     "opens");
+		ask_open();
+		return;
+	}
+	if (later)
+		ulog("usb cable: setting %s applied later (pending since "
+		     "up=%lld.%lld)", connect_names[mode], since / 1000,
+		     since % 1000 / 100);
+	else
+		ulog("usb cable: configured, setting %s applied",
+		     connect_names[mode]);
+	if (mode != USB_CONNECT_ASK)
+		conn_acted = 1;
+	switch (mode) {
+	case USB_CONNECT_FILES:
+		do_start();
+		break;
+	case USB_CONNECT_DEBUG:
+		xfer_change("debug", QUICK_MS, 0);
+		break;
+	case USB_CONNECT_CHARGE:
+		xfer_change("charge", QUICK_MS, 0);
+		break;
+	}
+}
+
+/* a computer set the console up (configured after it was out or in
+ * between): ask or apply the setting unless something blocks it then;
+ * a blocker keeps the connection pending while the cable stays configured */
+static void plugged(long long t)
+{
+	char why[260];
+	int mode, blocked;
+
+	if (ux == UX_ASK) {
+		ulog("usb cable: configured, no dialog: already asking");
+		return;
+	}
+	if (ux != UX_IDLE) {
+		conn_acted = 1;
+		ulog("usb cable: configured, no dialog: the transfer screen is up (ux=%d)",
+		     ux);
+		return;
+	}
+	blocked = plug_blocked(why, sizeof(why));
+	if (blocked == 2) {
 		ulog("usb cable: configured, no dialog: %s", why);
 		return;
 	}
-	ulog("usb cable: configured, the Use USB to dialog opens");
-	ask_open();
+	if (blocked) {
+		plug_pending = 1;
+		plug_at = t;
+		mode = usbx_connect_get();
+		if (mode != USB_CONNECT_ASK)
+			conn_acted = 1;
+		if (mode == USB_CONNECT_ASK)
+			ulog("usb cable: configured, pending: the question "
+			     "waits for the screen: %s", why);
+		else
+			ulog("usb cable: configured, pending: setting %s waits "
+			     "for the screen: %s", connect_names[mode], why);
+		return;
+	}
+	plug_go(0);
 }
 
 static const char *cable_name(int c)
@@ -754,11 +976,14 @@ static void cable_log_change(long long t, int fresh)
 static void cable_tick(long long t)
 {
 	int s, was, fresh;
+	long long susp_ms = 0;
 
 	if (cable_at && t - cable_at < CABLE_MS)
 		return;
 	/* the first look, or a long time since the last (a game ran, the
-	 * console slept): what changed meanwhile was not seen on Home */
+	 * console slept): what changed meanwhile was not seen then; a
+	 * cable configured during the gap and still configured is a new
+	 * connection now (plugged() decides, not fresh) */
 	fresh = !cable_at || t - cable_at > GAP_MS;
 	cable_at = t;
 	s = read_cable();
@@ -767,27 +992,34 @@ static void cable_tick(long long t)
 	was = cable;
 	cable = s;
 	cable_log_change(t, fresh);
-	/* The cable out or the port suspended, without a break for as long
-	 * as the gadget's own re-plug never lasts (UNPLUG_MS): the computer
-	 * is really gone (or asleep), not flapping after one of our
-	 * commands. The quiet time that command began ends here, so the
-	 * next plug-in is a plug-in: unplug and plug in again within
-	 * QUIET_MS of a Stop, a Charge only, a USB debugging asked the
-	 * dialog for, still asks. (It is not cleared by the clock of a
-	 * transfer, out_since, which a stop resets.) */
-	if (s == CB_OUT || s == CB_SUSP) {
-		if (!away_since)
-			away_since = t;
-		if (quiet_until > t && t - away_since >= UNPLUG_MS) {
-			ulog("usb cable: '%s' for %lld ms: the quiet time after "
-			     "our own gadget change ends (%lld ms were left)",
-			     cable_raw, t - away_since, quiet_until - t);
-			quiet_until = 0;
-		}
+	/* How long the port was suspended, for the log only: there is no
+	 * USB VBUS signal on this board to tell a suspend from an unplug,
+	 * so a suspend never counts as an unplug or as a new connection. */
+	if (s == CB_SUSP) {
+		if (!susp_since)
+			susp_since = t;
 	} else {
-		away_since = 0;
+		if (susp_since)
+			susp_ms = t - susp_since;
+		susp_since = 0;
+	}
+	/* Passing through "default"/"addressed" after a suspend is the host
+	 * resetting the bus: a new connection. A host resume goes straight
+	 * "suspended" -> "configured". Charge only is the safe direction and
+	 * stays until the user picks again. */
+	if (was == CB_SUSP && s == CB_MID) {
+		conn_acted = 0;
+		quiet_until = 0;
+		ulog("usb cable: 'suspended' for %lld ms -> '%s': setting up "
+		     "again, a new connection (bus reset); Charge only kept",
+		     susp_ms, cable_name(s));
 	}
 	if (s == CB_OUT) {
+		if (plug_pending) {
+			ulog("usb cable: pending cancelled (cable is now "
+			     "'out')");
+			plug_pending = 0;
+		}
 		if (!out_since)
 			out_since = t;
 		if (was != CB_OUT && was != CB_NONE) {
@@ -799,6 +1031,15 @@ static void cable_tick(long long t)
 			out_run_since = t;
 			out_ran = 0;
 		}
+		/* the quiet time after our own gadget change ends on a real
+		 * unplug ("not attached" for UNPLUG_MS), never on a suspend */
+		if (quiet_until > t && out_run_since &&
+		    t - out_run_since >= UNPLUG_MS) {
+			ulog("usb cable: 'not attached' for %lld ms: the quiet "
+			     "time after our own gadget change ends (%lld ms "
+			     "were left)", t - out_run_since, quiet_until - t);
+			quiet_until = 0;
+		}
 		return;
 	}
 	out_since = 0;
@@ -806,19 +1047,56 @@ static void cable_tick(long long t)
 	out_ran = 0;
 	if (s == CB_UP && was != CB_UP && was != CB_NONE) {
 		if (was == CB_SUSP) {
-			/* the computer woke the port: no new connection */
-		} else if (fresh) {
-			ulog("usb cable: configured, no dialog: fresh (the "
-			     "frame loop was away for over %d ms: a game ran, "
-			     "the console slept or X7DATA was busy)", GAP_MS);
-		} else if (t < quiet_until) {
+			ulog("usb cable: 'suspended' for %lld ms: the port "
+			     "resumed (no new connection)", susp_ms);
+			return;
+		}
+		if (t < quiet_until) {
 			ulog("usb cable: configured, no dialog: quiet (the "
 			     "gadget's own re-plug after our command, %lld ms "
 			     "left)", quiet_until - t);
-		} else {
-			plugged();
+			return;
 		}
+		if (conn_acted) {
+			ulog("usb cable: configured, no dialog: already "
+			     "handled for this connection");
+			return;
+		}
+		plugged(t);
 	}
+}
+
+/* a connection kept back while a panel, dialog, lock or transition was
+ * up asks (or applies its setting) as soon as the screen is free, while
+ * the cable is still configured */
+static void pending_tick(long long t)
+{
+	char why[260];
+
+	if (!plug_pending)
+		return;
+	if (cable == CB_OUT || cable == CB_NONE) {
+		ulog("usb cable: pending cancelled (cable is now '%s')",
+		     cable_name(cable));
+		plug_pending = 0;
+		return;
+	}
+	if (cable != CB_UP)
+		return;		/* suspended or setting up: still this cable */
+	if (sec_child_on()) {
+		ulog("usb cable: pending cancelled: child mode");
+		plug_pending = 0;
+		return;
+	}
+	if (ux != UX_IDLE) {
+		ulog("usb cable: pending cancelled: a USB screen is up "
+		     "(ux=%d)", ux);
+		plug_pending = 0;
+		return;
+	}
+	if (plug_blocked(why, sizeof(why)))
+		return;
+	plug_go(1);
 }
 
 /* "not attached" for UNPLUG_MS without a break: the gadget's own re-plug
@@ -831,6 +1109,7 @@ static void unplug_tick(long long t)
 	    t - out_run_since < UNPLUG_MS)
 		return;
 	out_ran = 1;
+	conn_acted = 0;
 	xfer_run("unplugged", QUICK_MS, NULL, 0, 0);
 	if (ux == UX_ASK) {
 		ux = UX_IDLE;
@@ -851,7 +1130,7 @@ static void hold_tick(long long t)
 
 	if (ux < UX_ON)
 		return;
-	if (out_since && t - out_since >= UNPLUG_MS) {
+	if (xfer_seen_up && out_since && t - out_since >= UNPLUG_MS) {
 		out_since = 0;
 		auto_stop();
 		return;
@@ -876,7 +1155,41 @@ void usbx_tick(void)
 	if (state == ST_LOCK)
 		return;
 	cable_tick(t);
+	if (startup_plug) {
+		/* the cable was already configured at start-up: treat it as
+		 * already handled, except on the first frontend start since
+		 * boot with the Ask setting, which asks once (never auto-start
+		 * Transfer files, or re-ask after Charge only) */
+		if (cable == CB_UP) {
+			int mode = usbx_connect_get();
+
+			startup_plug = 0;
+			if (startup_first && mode == USB_CONNECT_ASK &&
+			    !marker_exists(USB_CHARGE)) {
+				if (t >= quiet_until && !conn_acted)
+					plugged(t);
+			} else {
+				conn_acted = 1;
+				if (!startup_first)
+					ulog("usb cable: configured at start-up: "
+					     "already handled (not the first "
+					     "frontend start since boot)");
+				else if (mode != USB_CONNECT_ASK)
+					ulog("usb cable: configured at start-up: "
+					     "already handled (setting %s: no "
+					     "automatic start)",
+					     connect_names[mode]);
+				else
+					ulog("usb cable: configured at start-up: "
+					     "already handled (Charge only for "
+					     "this cable)");
+			}
+		} else if (cable == CB_OUT) {
+			startup_plug = 0;
+		}
+	}
 	unplug_tick(t);
+	xfer_msg_tick();
 	ulog_flush();
 	/* child mode came on: the question closes, a transfer ends */
 	child = sec_child_on();
@@ -889,20 +1202,24 @@ void usbx_tick(void)
 		}
 	}
 	was_child = child;
+	pending_tick(t);
 	hold_tick(t);
 }
 
 void usbx_init(void)
 {
-	int xs;
+	int xs, fd;
+	char p[600];
 
 	pc_has = 1;	/* a transfer the frontend before left may be on */
+	plug_pending = 0;
 	xs = xfer_status();
 	was_child = sec_child_on();
 	if ((xs == XS_ON && !was_child) || xs == XS_BUSY) {
 		/* busy: a start or stop of the frontend before this one
 		 * still runs - the screen waits for it (hold_tick) */
 		go_on();
+		conn_acted = 1;
 	} else if (xs == XS_ON || xs == XS_EJECTED) {
 		int rc;
 
@@ -914,14 +1231,83 @@ void usbx_init(void)
 			set_toast(T("X7DATA could not be mounted again"));
 	}
 	pc_has = 0;
+	/* the first frontend start since boot (the marker is in the /run
+	 * tmpfs, gone at the next boot) */
+	path_of(p, sizeof(p), STARTED);
+	startup_first = access(p, F_OK) != 0;
+	if (startup_first) {
+		fd = open(p, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+		if (fd >= 0) {
+			if (write(fd, "1\n", 2) < 0) {
+				/* (only the next start's rule) */
+			}
+			close(fd);
+		}
+	}
 	cable = read_cable();
 	cable_at = now_ms();
 	if (cable == CB_OUT)
 		out_since = cable_at;
+	else if (cable == CB_UP && ux == UX_IDLE)
+		startup_plug = 1;
 	ulog("usb cable: at start-up '%s' (up=%lld.%lld)",
 	     cable_raw[0] ? cable_raw : "no controller", cable_at / 1000,
 	     cable_at % 1000 / 100);
 	snprintf(cable_last_raw, sizeof(cable_last_raw), "%s", cable_raw);
+}
+
+/* The settings file was read (or read again): keep the boot partition's
+ * usb_connect mirror in step with sysconf (a card saved by a build before
+ * the mirror, a /boot replaced since, or the key gone again). Only a read
+ * that really came from a mounted X7DATA may change the mirror: when the
+ * card is not mounted or the settings file could not be read whole,
+ * sysconf's empty store is no evidence the key is gone, and removing a
+ * standing Charge only would fail open. */
+void usbx_settings_loaded(void)
+{
+	const char *v;
+	char cur[16];
+
+	if (!sysconf_loaded() || !share_mounted())
+		return;
+	v = sysconf_get(SC_USB_CONNECT, NULL);
+	if (!v) {
+		devopts_set_usb_connect(NULL);
+		return;
+	}
+	if (!devopts_usb_connect(cur, sizeof(cur)) || strcmp(cur, v))
+		devopts_set_usb_connect(v);
+}
+
+/* Settings > System > Transfer files: start it by hand, independent of
+ * the cable detection; the same gates and path as the dialog's start */
+void usbx_manual(void)
+{
+	char why[260];
+
+	if (ux != UX_IDLE)
+		return;
+	if (sec_child_on()) {
+		ulog("usb transfer: Transfer files row refused: child mode");
+		set_toast(T("Transfer files could not start"));
+		return;
+	}
+	if (plug_blocked(why, sizeof(why))) {
+		/* the row is only on a resting page, never beside a game,
+		 * app, panel or dialog */
+		ulog("usb transfer: Transfer files row refused: %s", why);
+		set_toast(T("Transfer files could not start"));
+		return;
+	}
+	if (plug_pending) {
+		ulog("usb cable: pending cancelled: Transfer files chosen "
+		     "by hand");
+		plug_pending = 0;
+	}
+	ulog("usb transfer: Transfer files row: starting by hand");
+	do_start();
+	if (ux >= UX_ON && cable == CB_UP)
+		conn_acted = 1;
 }
 
 /* -------------------------------------------------------------- the keys */

@@ -903,3 +903,7 @@ This is the console's live system, not stored files. It cannot be changed, copie
 These files start the console. If you change them, it might not start any more. Go on?	Pinapagana ng mga file na ito ang console. Kapag binago mo ang mga ito, maaaring hindi na ito mag-start. Magpatuloy?
 The security settings cannot be saved, so the PIN is not asked here.	Hindi ma-save ang mga setting ng seguridad, kaya hindi hinihingi dito ang PIN.
 This folder is read-only	Read-only ang folder na ito
+Ask	Itanong
+When connected to a computer	Kapag nakakonekta sa computer
+Connect the USB cable to a computer.	Ikonekta ang cable ng USB sa computer.
+X7DATA will appear there as a USB drive.	Lalabas doon ang X7DATA bilang USB drive.
