@@ -31,12 +31,15 @@ Two features, each with its own switch in Settings > System:
   once the emulator is up, with the toast "Continuing where you left off"
   (not when the play-time limit's own state is waiting - that one wins - nor
   with the Game Switcher off). Exit Game removes the position, so the next
-  start is fresh. The in-game Load pages work as ever after the resume. **A position is used
-once:** when the frontend has sent `LOAD_STATE_SLOT 99` (from the switcher,
-a plain start or the boot resume) it removes the record and the picture
+  start is fresh. The in-game Load pages work as ever after the resume. **A position from a
+plain start or the boot resume is used once:** when the frontend has sent
+`LOAD_STATE_SLOT 99` it removes the record and the picture
 (`positions_clear()`; the state file stays), and also when the play-time
 state is loaded instead - that one is newer and wins, the position is
-dropped unsent. Nothing is cleared when a game merely ends (at a power-off
+dropped unsent. A position picked in the switcher is kept instead: a game
+that leaves through the emulator's own menu (RetroArch's Quit, PCSX4All's
+Exit) has no FN hold to write a fresh one, so its entry would otherwise be
+lost with its save. Nothing is cleared when a game merely ends (at a power-off
 the game ends before the frontend's SIGTERM, and what POWER wrote must
 stay). The switcher shows the game again after its next FN hold or POWER.
 - **Resume after power off** (`power_resume`, default on). **POWER** while a

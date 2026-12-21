@@ -271,6 +271,24 @@ ck "A7: the game started the normal way, with no slot loaded" \
 	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
 	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
 
+echo "== A8: a switcher pick kept its position; the FN hold still saves fresh =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+# pick it in the switcher (slot 99 loads, the entry is kept), then hold FN
+# for 3 s in the game: the normal X7 way out writes a fresh position
+sa_run sa8 "$SA_FN_HOLD_HOME,w300,A,w4500,$SA_FN_HOLD,w6000,q" \
+	X7FE_FAKE_GAME="$SA_GAME"
+ck "A8: the switcher pick loaded slot 99" \
+	grep -qF 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
+ck "A8: the FN hold saved a fresh position" \
+	grep -q '^save --profile main snes mario\.smc' "$PGROOT/run/position.log"
+ck "A8: the game ended as Exit Game does (SIGTERM)" \
+	grep -q 'SIGTERM #1' "$PGROOT/run/game.log"
+ck "A8: the record and the picture are still there" \
+	sh -c "test -s '$PGROOT/$SAPOS/$SA_M.pos' && test -s '$PGROOT/$SAPOS/$SA_M.x7th'"
+ck "A8: the switcher opened on it again" \
+	grep -qF 'x7fe: switcher open n=1' "$LOG/sa8.err"
+
 if [ -n "${SA_ALONE:-}" ]; then
 	echo "== switcher_accept: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"

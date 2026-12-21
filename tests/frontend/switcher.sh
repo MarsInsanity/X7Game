@@ -718,6 +718,51 @@ sw_run swBad "$SW_HOLD,q"
 sw_ck "only the good position opens (a bad record, a bad picture, one over 320 wide, one short and one long for its size)" \
 	grep -qF 'x7fe: switcher open n=1' "$LOG/swBad.err"
 
+echo "== SW: a pick that leaves through the emulator's own menu keeps its position =="
+# RetroArch's Quick Menu > Quit (snes, whose core here is snes9x2005): the
+# game loads slot 99, then leaves by itself - no FN hold to save a fresh
+# position. The entry and its state must stay, or the game is lost from the
+# switcher with its save.
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+mkdir -p "$PGROOT/share/saves/snes"
+printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+printf 'in-game progress' >"$PGROOT/share/saves/snes/mario.srm"
+sw_run swNativeExitRA "$SW_HOLD,w200,A,w4000,q" X7FE_EMU_NAME=retroarch \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "the game loaded its position and left through its own menu (no SIGTERM from us)" \
+	sh -c "grep -qF 'switcher pick snes|mario.smc' '$LOG/swNativeExitRA.err' &&
+	       grep -qF 'on snes9x2005 (headless)' '$LOG/swNativeExitRA.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log' &&
+	       grep -qF 'native exit (no SIGTERM)' '$PGROOT/run/game.log' &&
+	       ! grep -q '^SIGTERM #' '$PGROOT/run/game.log'"
+sw_ck "the switcher entry stays: its record and its picture" \
+	sh -c "test -s '$PGROOT/$SWPOS/$SW_M.pos' && test -s '$PGROOT/$SWPOS/$SW_M.x7th'"
+sw_ck "the position's state and the in-game save are untouched" \
+	sh -c "test \"\$(cat '$PGROOT/share/saves/snes/mario.state99')\" = 'the state' &&
+	       test \"\$(cat '$PGROOT/share/saves/snes/mario.srm')\" = 'in-game progress'"
+
+# PCSX4All's own menu Exit (psx): the same way out through the frontend's
+# wait_game, with the same result. The default emulator of psx is pcsx4all.
+sw_fresh
+printf 'cue' >"$PGROOT/share/roms/psx/test.cue"
+SW_P=$(sw_pos psx test.cue 1700000000)
+mkdir -p "$PGROOT/share/saves/psx"
+printf 'the psx state\n' >"$PGROOT/share/saves/psx/test.state99"
+printf 'memory card' >"$PGROOT/share/saves/psx/test.mcr"
+sw_run swNativeExitPS "$SW_HOLD,w200,A,w4000,q" X7FE_EMU_NAME=pcsx4all \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/psx/test.state%d"
+sw_ck "PCSX4All loaded its position and left through its own menu" \
+	sh -c "grep -qF 'switcher pick psx|test.cue' '$LOG/swNativeExitPS.err' &&
+	       grep -qF 'on pcsx4all (headless)' '$LOG/swNativeExitPS.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log' &&
+	       grep -qF 'native exit (no SIGTERM)' '$PGROOT/run/game.log' &&
+	       ! grep -q '^SIGTERM #' '$PGROOT/run/game.log'"
+sw_ck "its switcher entry, state and memory card stay" \
+	sh -c "test -s '$PGROOT/$SWPOS/$SW_P.pos' && test -s '$PGROOT/$SWPOS/$SW_P.x7th' &&
+	       test \"\$(cat '$PGROOT/share/saves/psx/test.state99')\" = 'the psx state' &&
+	       test \"\$(cat '$PGROOT/share/saves/psx/test.mcr')\" = 'memory card'"
+
 if [ -n "${SW_ALONE:-}" ]; then
 	echo "== switcher: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"
