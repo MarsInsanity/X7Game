@@ -380,9 +380,9 @@ int main(void)
 	ck("a plain start resumes the position before the mark",
 	   positions_has("snes", "metroid.smc"));
 	ck("marking a game with no record does nothing",
-	   positions_mark_stale("snes", "bogus.smc") < 0 && !exists(text));
+	   positions_mark_stale("snes", "bogus.smc", NULL) < 0 && !exists(text));
 	ck("the position is marked older",
-	   !positions_mark_stale("snes", "metroid.smc") && exists(text));
+	   !positions_mark_stale("snes", "metroid.smc", NULL) && exists(text));
 	ck("the switcher still lists the marked position",
 	   positions_list(out, POS_MAX) == 1 &&
 	   !strcmp(out[0].entry, "metroid.smc") && out[0].saved == 500);
@@ -565,6 +565,49 @@ int main(void)
 	snprintf(text, sizeof(text), "%s.pos", key);
 	ck("a record under both keys: both go", !exists(text) &&
 	   !positions_has("psx", "Old/Disc 1.cue"));
+
+	/* a switcher pick's mark must cover the legacy key too: a plain
+	 * start resumes either key */
+	wipe();
+	rec("psx", "Old", 700);
+	rec("psx", "Old/Disc 1.cue", 800);
+	ck("marking a disc with records under both keys takes both",
+	   !positions_mark_stale("psx", "Old/Disc 1.cue", NULL) &&
+	   !positions_has("psx", "Old/Disc 1.cue"));
+	mkey("psx", "Old", key);
+	snprintf(text, sizeof(text), "%s.stale", key);
+	ck("the old key's mark is there too", exists(text));
+
+	/* a POWER save during the game replaced the record: do not mark it,
+	 * or the next boot's resume would be lost */
+	{
+		struct position_id id;
+		char name[KEY_LEN + 5];
+
+		wipe();
+		rec("snes", "mario.smc", 100);
+		mkey("snes", "mario.smc", key);
+		snprintf(name, sizeof(name), "%s.pos", key);
+		snprintf(text, sizeof(text), "%s.stale", key);
+		ck("the record's identity is read at launch",
+		   !positions_record_id("snes", "mario.smc", &id));
+		drop_file(name);
+		rec("snes", "mario.smc", 200);	/* x7-position save --boot */
+		ck("a record replaced during the game is not marked",
+		   !positions_mark_stale("snes", "mario.smc", &id) &&
+		   !exists(text));
+		ck("and a plain start still resumes it",
+		   positions_has("snes", "mario.smc"));
+		{
+			char mark[KEY_LEN + 2];
+
+			snprintf(mark, sizeof(mark), "%s\n", key);
+			boot(mark);
+		}
+		ck("a boot marker naming it is not marked either",
+		   !positions_mark_stale("snes", "mario.smc", NULL) &&
+		   !exists(text) && positions_has("snes", "mario.smc"));
+	}
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);
 	return fails != 0;

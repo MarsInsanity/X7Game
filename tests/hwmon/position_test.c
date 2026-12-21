@@ -638,6 +638,35 @@ static void test_record(void)
 	CHECK(!file_there(path));
 }
 
+/* A switcher pick's ".stale" is a frontend mark; the real x7-position
+ * must remove it on any fresh save (including POWER's --boot) and clear. */
+static void test_stale_marker(void)
+{
+	char key[17], path[600];
+
+	clean();
+	game_retroarch();
+	write_text(scale_file, "off\n");
+	fb_fill(9, 9);
+	key_of("a", "b", key);
+	snprintf(path, sizeof(path), "%s/system/positions/%s.stale", data_dir, key);
+
+	/* a save first: clean() removed the positions folder */
+	CHECK(save_with(ANS_RA_OK, "a", "b", NULL) == 0);
+	write_text(path, "1\n");
+	CHECK(file_there(path));
+	CHECK(save_with(ANS_RA_OK, "a", "b", NULL) == 0);
+	CHECK(!file_there(path));	/* a fresh save clears the mark */
+
+	write_text(path, "1\n");
+	CHECK(save_with(ANS_RA_OK, "a", "b", "--boot") == 0);
+	CHECK(!file_there(path));	/* POWER's boot save clears it too */
+
+	write_text(path, "1\n");
+	CHECK(run_pos("clear", "a", "b", NULL) == 0);
+	CHECK(!file_there(path));	/* and so does a clear */
+}
+
 static void test_retroarch_result(void)
 {
 	clean();
@@ -1247,6 +1276,7 @@ int main(int argc, char **argv)
 	test_picture_page();
 	test_picture_scale();
 	test_record();
+	test_stale_marker();
 	test_retroarch_result();
 	test_pcsx4all();
 	test_pattern_percent();
