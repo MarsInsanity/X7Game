@@ -338,6 +338,7 @@ int app_force_stop(void)
 	}
 	path_of(path, sizeof(path), "/run/x7-app.pid");
 	unlink(path);
+	fb_wc_restore();
 	return stopped;
 }
 
@@ -446,8 +447,10 @@ void end_orphans(void)
 		kill(emu[i].pid, SIGTERM);
 		kill(emu[i].pid, SIGCONT);
 	}
-	if (!orphans_left())
+	if (!orphans_left()) {
+		fb_wc_restore();
 		return;
+	}
 	do
 		wait_or_leave();
 	while (orphans_left());
@@ -455,6 +458,7 @@ void end_orphans(void)
 	 * to be unmounted: give that time before reading from it */
 	for (i = 0; i < 4; i++)
 		wait_or_leave();
+	fb_wc_restore();
 }
 /* remember the selection: system=<folder>, game=<file
  * name>, via a temp file + rename; errors are ignored, and a card that is
@@ -856,6 +860,7 @@ struct play {
 	int resumed;			/* the resume is settled */
 	int pos_pending;		/* the switcher's position is still
 					   to be loaded (slot POS_SLOT) */
+	int saved;			/* this game wrote a fresh position */
 	char state[600];		/* the time's-up slot's file, "" none */
 	int standby;			/* x7-hwmon's standby holds the count */
 	char banner[48];		/* a timer banner the emulator did not
@@ -1057,14 +1062,18 @@ static void resume_tick(struct play *p, long long now)
 		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n", POS_SLOT);
 		if (!emu_send(cmd)) {
 			p->pos_pending = 0;
-			/* a saved place is used once: loaded, it is gone from
-			 * the switcher and from the next plain start (the next
-			 * FN hold or POWER writes a fresh one). Only the record
-			 * and the picture go - the state file stays. Nothing is
-			 * cleared when the game simply ends: at a power-off the
-			 * game ends before the frontend's own SIGTERM, and what
-			 * POWER just wrote must stay */
-			positions_clear(p->folder, p->entry);
+			/* A switcher pick keeps its record and picture: the game
+			 * may leave through its own menu (RetroArch's Quit,
+			 * PCSX4All's Exit) with no FN hold to write a fresh one,
+			 * and its entry must stay with its last good state. The
+			 * state file is never touched. A plain start's auto-resume
+			 * is still used once - the next FN hold or POWER writes a
+			 * fresh one, so a later start cannot load an old state
+			 * over newer saves. Nothing is cleared when a game merely
+			 * ends: at a power-off it ends before our SIGTERM, and
+			 * what POWER wrote must stay */
+			if (!from_switcher)
+				positions_clear(p->folder, p->entry);
 		} else if (now - p->started >= RESUME_WAIT_MS) {
 			fprintf(stderr, "x7-frontend: the position was not loaded: "
 				"the emulator did not take it\n");
@@ -1351,14 +1360,14 @@ static void swlog_trim(const char *path)
 	free(buf);
 }
 
-static void vswlog(const char *fmt, va_list ap)
+static int vswlog(const char *fmt, va_list ap)
 {
 	char path[600], line[600];
 	struct timespec up;
 	struct tm tm;
 	time_t t = time(NULL);
 	struct stat st;
-	int fd, n;
+	int fd, n, len;
 
 	clock_gettime(CLOCK_MONOTONIC, &up);
 	localtime_r(&t, &tm);
@@ -1368,15 +1377,10 @@ static void vswlog(const char *fmt, va_list ap)
 		     tm.tm_hour, tm.tm_min, tm.tm_sec,
 		     (long)up.tv_sec, (long)(up.tv_nsec / 100000000));
 	if (n < 0 || (size_t)n >= sizeof(line) - 2)
-		return;
+		return 0;
 	vsnprintf(line + n, sizeof(line) - (size_t)n - 1, fmt, ap);
-#ifdef X7_HEADLESS
-	/* the test build has no X7DATA log to read back: the checks read
-	 * this line */
-	fprintf(stderr, "x7fe: log %s\n", line + n);
-#endif
-	n = (int)strlen(line);
-	line[n++] = '\n';
+	len = (int)strlen(line);
+	line[len++] = '\n';
 	path_of(path, sizeof(path), SW_LOG);
 	fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW |
 		  O_CLOEXEC, 0644);
@@ -1393,13 +1397,22 @@ static void vswlog(const char *fmt, va_list ap)
 			  O_CLOEXEC, 0644);
 	}
 	if (fd < 0)
-		return;
-	if (write(fd, line, (size_t)n) < 0) {
-		/* full or read-only: nothing to do */
+		return 0;
+	if (write(fd, line, (size_t)len) != (ssize_t)len) {
+		/* full or read-only: the caller keeps the line for later */
+		close(fd);
+		return 0;
 	}
 	if (fstat(fd, &st) == 0 && st.st_size > SW_LOG_MAX)
 		swlog_trim(path);
 	close(fd);
+#ifdef X7_HEADLESS
+	/* the test build has no X7DATA log to read back: the checks read
+	 * this line, once it is really in the file */
+	line[len - 1] = 0;
+	fprintf(stderr, "x7fe: log %s\n", line + n);
+#endif
+	return 1;
 }
 
 static void swlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -1408,19 +1421,22 @@ static void swlog(const char *fmt, ...)
 	va_list ap;
 
 	va_start(ap, fmt);
-	vswlog(fmt, ap);
+	(void)vswlog(fmt, ap);
 	va_end(ap);
 }
 
 /* the same line for the other files of the frontend (usbxfer.c's cable and
- * transfer lines): "<date> up=<s> frontend: <text>" in the switcher log */
-void fe_log(const char *fmt, ...)
+ * transfer lines): "<date> up=<s> frontend: <text>" in the switcher log.
+ * 1 when it was written, 0 when not. */
+int fe_log(const char *fmt, ...)
 {
 	va_list ap;
+	int ok;
 
 	va_start(ap, fmt);
-	vswlog(fmt, ap);
+	ok = vswlog(fmt, ap);
 	va_end(ap);
+	return ok;
 }
 
 /* ------------------------------------------------------------ FN, held */
@@ -1659,6 +1675,7 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 			"the game goes on\n");
 		return;
 	}
+	p->saved = 1;			/* a fresh position: no older mark to keep */
 	game_check(g);
 	if (g->exited) {
 		swlog("the game had ended meanwhile: no switcher");
@@ -1698,7 +1715,8 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	sigset_t block, old_mask;
 	struct fn_hold hold;
 	struct play p;
-	int fn;
+	struct position_id pos_id;
+	int have_pos_id, fn;
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_child;
@@ -1723,6 +1741,10 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	p.entry = entry;
 	p.resumed = !folder || !entry;
 	p.pos_pending = position && folder && entry;
+	/* remember the record we picked: a POWER save during this game
+	 * replaces it (and writes boot-resume), and must not be marked older */
+	have_pos_id = p.pos_pending &&
+		      !positions_record_id(folder, entry, &pos_id);
 	p.started = now_ms();
 	memset(&hold, 0, sizeof(hold));
 	time_up = 0;
@@ -1798,6 +1820,20 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 			kill(pid, SIGKILL);	/* the test is over */
 #endif
 	}
+	/* A switcher pick keeps its position, but a game that ends without a
+	 * fresh save (its own Quit/Exit, a crash, a kill) left state 99 behind
+	 * the player's later progress. Mark it older: the switcher still
+	 * offers it, a plain start and the boot resume do not load it.
+	 * No-op when the hold saved, Exit Game / the time's-up state cleared
+	 * it, a POWER save replaced it, or a boot marker names it.
+	 * shortcut: a frontend crash before this line leaves the pick
+	 * unmarked (end_orphans marks nothing), so a later plain start could
+	 * still resume it; upgrade when the mark is written at launch. */
+	if (from_switcher && !p.saved && folder && entry &&
+	    positions_mark_stale(folder, entry,
+				 have_pos_id ? &pos_id : NULL))
+		swlog("could not mark %s %s as older: the mark was not written",
+		      folder, entry);
 	watch_close();
 	mem_game_end();
 	sec_play_stop(now_ms());
@@ -1813,6 +1849,7 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	sigaction(SIGCHLD, &old_sa, NULL);
 	/* Exit Game before the emulator could catch it (x7-launch still
 	 * waiting for memory): asked for, not a crash */
+	fb_wc_restore();
 	if (g.term_sent && WIFSIGNALED(g.status) &&
 	    (WTERMSIG(g.status) == SIGTERM ||
 	     (g.killed && WTERMSIG(g.status) == SIGKILL)))

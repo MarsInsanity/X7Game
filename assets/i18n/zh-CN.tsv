@@ -490,10 +490,12 @@ Remove?	移除？
 Rename	重命名
 REPAIR	修复
 reset	重置
+Reset Game	重置游戏
 Reset all settings	重置所有设置
 Reset all settings?	重置所有设置？
 Reset cartridge colors	重置卡带颜色
 Reset cartridge colors?	重置卡带颜色？
+Restart this game?	重新启动这个游戏？
 Reset RetroArch settings	重置 RetroArch 设置
 Reset RetroArch settings?	重置 RetroArch 设置？
 Reset, but not everything could be saved	已重置，但未能保存全部内容
@@ -800,11 +802,13 @@ BIOS Checklist	BIOS 检查清单
 BIOS files	BIOS 文件
 BIOS files, checked by MD5	BIOS 文件，通过 MD5 检查
 blueMSX copies these files itself	blueMSX 会自动复制这些文件
+Checking X7DATA…	正在检查 X7DATA…
 Checking...	正在检查...
 Found, not checked	已找到，未检查
 Missing	找不到
 No BIOS files to check	没有要检查的 BIOS 文件
 OK: %s	正常：%s
+Okay • %d optional BIOS missing	正常 • %d 个可选 BIOS 未找到
 One of these is enough	其中任一个即可
 Optional	可选
 Other systems	其他系统
@@ -895,8 +899,11 @@ This name cannot be used	无法使用此名称
 Total	总计
 Used	已用
 View	查看
-Wrong PIN	PIN 错误
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	这是主机正在运行的系统，不是存储的文件。这里不能更改、复制或测量。
 These files start the console. If you change them, it might not start any more. Go on?	这些文件用于启动主机。如果更改它们，主机可能无法再启动。要继续吗？
 The security settings cannot be saved, so the PIN is not asked here.	无法保存安全设置，因此这里不会询问 PIN。
 This folder is read-only	此文件夹为只读
+Ask	询问
+When connected to a computer	连接到电脑时
+Connect the USB cable to a computer.	将 USB 线连接到电脑。
+X7DATA will appear there as a USB drive.	X7DATA 会显示为 USB 驱动器。

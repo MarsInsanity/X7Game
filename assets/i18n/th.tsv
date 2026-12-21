@@ -502,10 +502,12 @@ Remove?	ลบ?
 Rename	เปลี่ยนชื่อ
 REPAIR	ซ่อม
 reset	รีเซ็ต
+Reset Game	รีเซ็ตเกม
 Reset all settings	รีเซ็ตการตั้งค่าทั้งหมด
 Reset all settings?	รีเซ็ตการตั้งค่าทั้งหมด?
 Reset cartridge colors	รีเซ็ตสีตลับเกม
 Reset cartridge colors?	รีเซ็ตสีตลับเกม?
+Restart this game?	เริ่มเกมนี้ใหม่หรือไม่?
 Reset RetroArch settings	รีเซ็ตการตั้งค่า RetroArch
 Reset RetroArch settings?	รีเซ็ตการตั้งค่า RetroArch?
 Reset, but not everything could be saved	รีเซ็ตแล้ว แต่บันทึกไม่ได้ทั้งหมด
@@ -800,11 +802,13 @@ BIOS Checklist	รายการตรวจสอบ BIOS
 BIOS files	ไฟล์ BIOS
 BIOS files, checked by MD5	ไฟล์ BIOS ตรวจสอบด้วย MD5
 blueMSX copies these files itself	blueMSX คัดลอกไฟล์เหล่านี้เอง
+Checking X7DATA…	กำลังตรวจสอบ X7DATA…
 Checking...	กำลังตรวจสอบ...
 Found, not checked	พบแล้ว ยังไม่ได้ตรวจสอบ
 Missing	ขาดหาย
 No BIOS files to check	ไม่มีไฟล์ BIOS ที่ต้องตรวจสอบ
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	ตกลง • ขาด BIOS ไม่บังคับ %d ไฟล์
 One of these is enough	ใช้ไฟล์ใดไฟล์หนึ่งก็พอ
 Optional	ไม่บังคับ
 Other systems	ระบบอื่น
@@ -895,8 +899,11 @@ This name cannot be used	ไม่สามารถใช้ชื่อนี�
 Total	ทั้งหมด
 Used	ใช้แล้ว
 View	ดู
-Wrong PIN	PIN ไม่ถูกต้อง
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	นี่คือระบบที่กำลังทำงานของเครื่อง ไม่ใช่ไฟล์ที่เก็บไว้ จึงเปลี่ยนแปลง คัดลอก หรือวัดขนาดที่นี่ไม่ได้
 These files start the console. If you change them, it might not start any more. Go on?	ไฟล์เหล่านี้ใช้เปิดเครื่อง หากคุณเปลี่ยนแปลง เครื่องอาจเปิดไม่ติดอีก ดำเนินการต่อหรือไม่?
 The security settings cannot be saved, so the PIN is not asked here.	ไม่สามารถบันทึกการตั้งค่าความปลอดภัยได้ จึงไม่ถาม PIN ที่นี่
 This folder is read-only	โฟลเดอร์นี้อ่านได้อย่างเดียว
+Ask	ถาม
+When connected to a computer	เมื่อเชื่อมต่อกับคอมพิวเตอร์
+Connect the USB cable to a computer.	เชื่อมต่อสาย USB กับคอมพิวเตอร์
+X7DATA will appear there as a USB drive.	X7DATA จะแสดงที่นั่นเป็นไดรฟ์ USB

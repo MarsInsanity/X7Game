@@ -502,10 +502,12 @@ Remove?	Tanggalin?
 Rename	Palitan ang pangalan
 REPAIR	AYUSIN
 reset	reset
+Reset Game	I-reset ang laro
 Reset all settings	I-reset ang lahat ng setting
 Reset all settings?	I-reset ang lahat ng setting?
 Reset cartridge colors	I-reset ang mga kulay ng cartridge
 Reset cartridge colors?	I-reset ang mga kulay ng cartridge?
+Restart this game?	I-restart ang larong ito?
 Reset RetroArch settings	I-reset ang mga setting ng RetroArch
 Reset RetroArch settings?	I-reset ang mga setting ng RetroArch?
 Reset, but not everything could be saved	Na-reset, pero hindi lahat na-save
@@ -800,11 +802,13 @@ BIOS Checklist	Talaan ng pagsuri sa BIOS
 BIOS files	Mga file ng BIOS
 BIOS files, checked by MD5	Mga file ng BIOS, sinuri gamit ang MD5
 blueMSX copies these files itself	Kopya ng blueMSX ang mga file na ito
+Checking X7DATA…	Sinusuri ang X7DATA…
 Checking...	Sinusuri...
 Found, not checked	Nahanap, hindi pa sinusuri
 Missing	Nawawala
 No BIOS files to check	Walang file ng BIOS na susuriin
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	Ayos • 1 opsyonal na BIOS ang nawawala | Ayos • %d opsyonal na BIOS ang nawawala
 One of these is enough	Sapat na ang alinman sa mga ito
 Optional	Opsyon
 Other systems	Iba pang sistema
@@ -895,8 +899,11 @@ This name cannot be used	Hindi magagamit ang pangalang ito
 Total	Kabuuan
 Used	Nagamit
 View	Tingnan
-Wrong PIN	Maling PIN
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ito ang tumatakbong sistema ng console, hindi mga naka-save na file. Hindi ito maaaring baguhin, kopyahin, o sukatin dito.
 These files start the console. If you change them, it might not start any more. Go on?	Pinapagana ng mga file na ito ang console. Kapag binago mo ang mga ito, maaaring hindi na ito mag-start. Magpatuloy?
 The security settings cannot be saved, so the PIN is not asked here.	Hindi ma-save ang mga setting ng seguridad, kaya hindi hinihingi dito ang PIN.
 This folder is read-only	Read-only ang folder na ito
+Ask	Itanong
+When connected to a computer	Kapag nakakonekta sa computer
+Connect the USB cable to a computer.	Ikonekta ang cable ng USB sa computer.
+X7DATA will appear there as a USB drive.	Lalabas doon ang X7DATA bilang USB drive.

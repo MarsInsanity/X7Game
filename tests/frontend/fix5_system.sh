@@ -26,8 +26,9 @@ fi
 # System (Battery, Storage, Memory, Display, Sound, Customization, Apps,
 # Security, System); A opens it
 F5SYS='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500'
-# on the System page: Languages, Time & date, Game Switcher, Resume after
-# power off, Reset all settings (developer options are locked here)
+# on the System page: Languages, Time & date, Game Switcher, Hold FN for,
+# Resume after power off, When connected to a computer, Transfer files,
+# Reset all settings, BIOS Checklist (developer options are locked here)
 
 f5run() {	# f5run <tag> <tokens>
 	run "$1" "$F5T" "$2" X7FE_NOW='2026-03-04 10:11:12'
@@ -61,7 +62,7 @@ ck "...both read back as off and A writes 1: game_switcher=1, power_resume=1" \
 # Reset all settings: both keys off first, then rows down to Reset, A, R
 # (off Cancel), A
 printf 'game_switcher=0\npower_resume=0\ngs_hold_ms=1500\n' >>"$F5CFG"
-f5run f5c "$F5SYS,D,D,D,D,A,w500,R,w200,A,w700,q"
+f5run f5c "$F5SYS,D,D,D,D,D,D,A,w500,R,w200,A,w700,q"
 ck "Reset all settings takes the keys away (the hold time too)" eval \
 	'! grep -q "^game_switcher=" "$F5CFG" &&
 	 ! grep -q "^power_resume=" "$F5CFG" &&

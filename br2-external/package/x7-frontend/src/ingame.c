@@ -80,14 +80,14 @@
 #define SUB_ROWS	((BAR_Y - SUB_Y) / ROW_H)
 
 enum { PAGE_TOP, PAGE_SAVE, PAGE_LOAD, PAGE_OVERWRITE, PAGE_CHEATS,
-	PAGE_CONTROLS };
+	PAGE_CONTROLS, PAGE_RESET };
 
-enum { IT_CONTINUE, IT_SAVE, IT_LOAD, IT_CHEATS, IT_CONTROLS, IT_NATIVE,
-	IT_EXIT, IT_COUNT };
+enum { IT_CONTINUE, IT_SAVE, IT_LOAD, IT_RESET, IT_CHEATS, IT_CONTROLS,
+	IT_NATIVE, IT_EXIT, IT_COUNT };
 
 static const char *const item_name[IT_COUNT] = {
-	N_("Continue"), N_("Save"), N_("Load"), N_("Cheats"), N_("Controls"),
-	N_("Native Menu"), N_("Exit Game"),
+	N_("Continue"), N_("Save"), N_("Load"), N_("Reset Game"), N_("Cheats"),
+	N_("Controls"), N_("Native Menu"), N_("Exit Game"),
 };
 
 enum { DONE_NO, DONE_RESUME, DONE_EXIT, DONE_FORCED };
@@ -110,6 +110,8 @@ struct menu {
 				   Game */
 	int no_native;		/* child mode hides Native Menu (RetroArch's
 				   file browser, docs/SECURITY.md 9.1) */
+	int can_reset;		/* the emulator takes a RESET line: RetroArch
+				   (any core) or PCSX4All; not an app or port */
 	char *pattern;		/* state=, as written */
 	char *cheat_file;	/* cheats= */
 	struct cheat *cheats;
@@ -783,6 +785,36 @@ out:
 	return ret;
 }
 
+/* The running emulator names itself in /run/x7-emu.info: "retroarch" for
+ * every libretro core (pcsx_remipsed included), "pcsx4all" for the standalone
+ * one. Only those two take a RESET line; an unknown name gets no Reset row.
+ * A positive list, not "anything that is not PCSX4All". */
+static int emu_has_reset(void)
+{
+	char path[600], line[128], name[64], *nl;
+	FILE *f;
+	int yes = 0;
+
+	path_of(path, sizeof(path), "/run/x7-emu.info");
+	f = fopen(path, "re");
+	if (!f)
+		return 0;
+	while (fgets(line, sizeof(line), f))
+		if (!strncmp(line, "emu=", 4)) {
+			nl = strpbrk(line + 4, "\r\n");
+			if (nl)
+				*nl = '\0';
+			if (strlen(line + 4) < sizeof(name)) {
+				strcpy(name, line + 4);
+				yes = !strcmp(name, "retroarch") ||
+				      !strcmp(name, "pcsx4all");
+			}
+			break;
+		}
+	fclose(f);
+	return yes;
+}
+
 /* leave the menu with action sent; stay and say so if that fails */
 static void resume_with(struct menu *m, const char *action)
 {
@@ -957,20 +989,41 @@ static int scroll_to(struct menu *m, int n)
  * cheat on, and its own menu is what is up anyway */
 static const int app_items[] = { IT_CONTINUE, IT_EXIT };
 
-static int top_count(const struct menu *m)
+/* Rows hidden from the first page: Native Menu in child mode, Reset when
+ * the emulator cannot take a RESET command. */
+static int top_hidden(const struct menu *m, int it)
 {
-	if (m->app)
-		return (int)(sizeof(app_items) / sizeof(app_items[0]));
-	return IT_COUNT - (m->no_native != 0);
+	return (it == IT_NATIVE && m->no_native) ||
+	       (it == IT_RESET && !m->can_reset);
 }
 
-/* the i-th row's item: the rows after a hidden Native Menu move up one,
- * so what is drawn and what the buttons see stay the IT_* items */
+static int top_count(const struct menu *m)
+{
+	int n, it;
+
+	if (m->app)
+		return (int)(sizeof(app_items) / sizeof(app_items[0]));
+	for (n = 0, it = 0; it < IT_COUNT; it++)
+		if (!top_hidden(m, it))
+			n++;
+	return n;
+}
+
+/* the i-th row's item: the rows after a hidden one move up, so what is
+ * drawn and what the buttons see stay the IT_* items */
 static int top_item(const struct menu *m, int i)
 {
+	int it, k = 0;
+
 	if (m->app)
 		return app_items[i];
-	return m->no_native && i >= IT_NATIVE ? i + 1 : i;
+	for (it = 0; it < IT_COUNT; it++) {
+		if (top_hidden(m, it))
+			continue;
+		if (k++ == i)
+			return it;
+	}
+	return IT_EXIT;
 }
 
 /* what A does on the focused row: OPEN where a page opens, CONFIRM on the
@@ -983,9 +1036,11 @@ static const char *a_label(const struct menu *m)
 	switch (m->page) {
 	case PAGE_TOP:
 		it = top_item(m, m->top);
-		return it == IT_SAVE || it == IT_LOAD || it == IT_CHEATS ||
-		       it == IT_CONTROLS ? N_("OPEN") : N_("SELECT");
+		return it == IT_SAVE || it == IT_LOAD || it == IT_RESET ||
+		       it == IT_CHEATS || it == IT_CONTROLS ?
+		       N_("OPEN") : N_("SELECT");
 	case PAGE_OVERWRITE:
+	case PAGE_RESET:
 		return N_("CONFIRM");
 	case PAGE_CHEATS:
 		return N_("TOGGLE");
@@ -1098,13 +1153,16 @@ static void draw_slots(struct menu *m)
 	}
 }
 
-static void draw_overwrite(struct menu *m)
+static void draw_confirm(struct menu *m)
 {
 	static const char *const answer[2] = { N_("No"), N_("Yes") };
-	char title[32];
+	char title[64];
 	int i;
 
-	snprintf(title, sizeof(title), T("Overwrite slot %d?"), m->slot);
+	if (m->page == PAGE_RESET)
+		snprintf(title, sizeof(title), "%s", T("Restart this game?"));
+	else
+		snprintf(title, sizeof(title), T("Overwrite slot %d?"), m->slot);
 	draw_title(title, -1, 0);
 	for (i = 0; i < 2; i++) {
 		int y = SUB_Y + i * ROW_H;
@@ -1265,7 +1323,8 @@ static void draw_menu(struct menu *m)
 	case PAGE_TOP:		draw_top(m);		break;
 	case PAGE_SAVE:
 	case PAGE_LOAD:		draw_slots(m);		break;
-	case PAGE_OVERWRITE:	draw_overwrite(m);	break;
+	case PAGE_OVERWRITE:
+	case PAGE_RESET:	draw_confirm(m);	break;
 	case PAGE_CHEATS:	draw_cheats(m);		break;
 	case PAGE_CONTROLS:	draw_controls(m);	break;
 	}
@@ -1334,6 +1393,8 @@ static void top_key(struct menu *m, int k)
 		open_page(m, PAGE_SAVE);
 	else if (it == IT_LOAD)
 		open_page(m, PAGE_LOAD);
+	else if (it == IT_RESET)
+		open_page(m, PAGE_RESET);
 	else if (it == IT_CHEATS)
 		open_page(m, PAGE_CHEATS);
 	else if (it == IT_CONTROLS)
@@ -1405,6 +1466,16 @@ static void menu_key(struct menu *m, int k)
 	case PAGE_OVERWRITE:
 		overwrite_key(m, k);
 		break;
+	case PAGE_RESET:
+		if (k == K_UP)
+			m->sel = 0;
+		else if (k == K_DOWN)
+			m->sel = 1;
+		else if (k == K_A && m->sel == 1)
+			resume_with(m, "RESET\n");
+		else if (k == K_A || k == K_B)
+			m->page = PAGE_TOP;
+		break;
 	case PAGE_CHEATS:
 		if (k == K_B)
 			m->page = PAGE_TOP;
@@ -1421,6 +1492,11 @@ static void menu_key(struct menu *m, int k)
 			m->page = PAGE_TOP;
 		break;
 	}
+#ifdef X7_HEADLESS
+	/* a page change is otherwise only visible in the pixels */
+	if (m->page != page)
+		fprintf(stderr, "x7fe: ingame page %d\n", m->page);
+#endif
 	/* A that left the menu where it is (a cheat on or off): the press
 	 * shows on the row. One that opened a page or closed the menu
 	 * shows the result at once */
@@ -1555,12 +1631,16 @@ void ingame_menu(struct game *g)
 		m.port = g->app == GAME_PORT;
 	}
 	m.no_native = !sec_native_menu_allowed();
+	/* RESET is a command-line on the emulator's channel: RetroArch takes
+	 * it for every core (pcsx_remipsed included), PCSX4All takes it too.
+	 * A port or an app has the short menu and no reset command. */
+	m.can_reset = !m.app && !m.port && emu_has_reset();
 	m.dirty = 1;
 #ifdef X7_HEADLESS
 	/* the test build says which menu it is (a native port's is an
 	 * app's: Continue, Exit Game) */
-	fprintf(stderr, "x7fe: ingame menu rows=%d app=%d port=%d\n",
-		top_count(&m), m.app, m.port);
+	fprintf(stderr, "x7fe: ingame menu rows=%d app=%d port=%d reset=%d\n",
+		top_count(&m), m.app, m.port, m.can_reset);
 #endif
 	if (!fb_overlay_open()) {
 		/* only the composed frame, not all of gfx_alloc(): the

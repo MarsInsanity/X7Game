@@ -490,10 +490,12 @@ Remove?	Entfernen?
 Rename	Umbenennen
 REPAIR	REPARIEREN
 reset	zurücksetzen
+Reset Game	Spiel zurücksetzen
 Reset all settings	Alle Einstellungen zurücksetzen
 Reset all settings?	Alle Einstellungen zurücksetzen?
 Reset cartridge colors	Cartridge-Farben zurücksetzen
 Reset cartridge colors?	Cartridge-Farben zurücksetzen?
+Restart this game?	Dieses Spiel neu starten?
 Reset RetroArch settings	RetroArch-Einstellungen zurücksetzen
 Reset RetroArch settings?	RetroArch-Einstellungen zurücksetzen?
 Reset, but not everything could be saved	Zurückgesetzt, aber nicht alles konnte gespeichert werden
@@ -800,11 +802,13 @@ BIOS Checklist	BIOS-Checkliste
 BIOS files	BIOS-Dateien
 BIOS files, checked by MD5	BIOS-Dateien, per MD5 geprüft
 blueMSX copies these files itself	blueMSX kopiert diese Dateien selbst
+Checking X7DATA…	X7DATA wird geprüft…
 Checking...	Prüfung läuft...
 Found, not checked	Gefunden, nicht geprüft
 Missing	Fehlt
 No BIOS files to check	Keine BIOS-Dateien zu prüfen
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	Okay • 1 optionales BIOS fehlt | Okay • %d optionale BIOS fehlen
 One of these is enough	Eine dieser Dateien genügt
 Optional	Optional
 Other systems	Andere Systeme
@@ -895,8 +899,11 @@ This name cannot be used	Dieser Name kann nicht verwendet werden
 Total	Gesamt
 Used	Belegt
 View	Ansehen
-Wrong PIN	Falsche PIN
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Das ist das laufende System der Konsole, keine gespeicherten Dateien. Es kann hier nicht geändert, kopiert oder gemessen werden.
 These files start the console. If you change them, it might not start any more. Go on?	Diese Dateien starten die Konsole. Wenn du sie änderst, startet sie vielleicht nicht mehr. Fortfahren?
 The security settings cannot be saved, so the PIN is not asked here.	Die Sicherheitseinstellungen können nicht gespeichert werden, deshalb wird hier nicht nach der PIN gefragt.
 This folder is read-only	Dieser Ordner ist schreibgeschützt
+Ask	Fragen
+When connected to a computer	Bei Verbindung mit einem Computer
+Connect the USB cable to a computer.	Verbinde das USB-Kabel mit einem Computer.
+X7DATA will appear there as a USB drive.	X7DATA erscheint dort als USB-Laufwerk.

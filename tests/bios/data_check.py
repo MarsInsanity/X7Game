@@ -72,6 +72,14 @@ for bad in ('eb201d2d98251a598af467d4347bb62f',
             '81328b966e6dcf7ea1e32e55e1c104bb'):
     if bad in raw:
         errors.append('bad dump %s must not be listed' % bad)
+# x7-launch copies blueMSX's Machines/ on the first MSX launch, so those
+# files are provided by X7 Game and must never be counted as missing.
+for line in raw.splitlines():
+    col = line.split('\t')
+    if len(col) > 3 and col[2].startswith('bios/Machines/') and \
+            col[3] != 'provided':
+        errors.append('%s: %s must be provided (X7 copies it)' %
+                      (col[0], col[2]))
 for sid, e in sorted(data.items()):
     if sid not in systems:
         errors.append('%s: no row in the USER-GUIDE systems table' % sid)

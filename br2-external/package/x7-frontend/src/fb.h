@@ -10,6 +10,16 @@
 #include <stdint.h>
 
 int  fb_open(void);                    /* 0 ok, -1: no usable screen */
+/*
+ * Put the screen's write-combining switch back to the system setting
+ * (/run/x7game.conf's fb_writecombine, which S32x7display applies at boot):
+ * a launcher script's box turns it off while the script runs (TreeFrogUI's
+ * framebuffer is uncached), and a box killed outright cannot put it back.
+ * Called after every game, port or app and at start-up; a missing config or
+ * switch (or an older kernel) does nothing. A test build's paths go through
+ * path_of(), so the tree under X7FE_ROOT is used.
+ */
+void fb_wc_restore(void);
 void fb_close(void);                   /* back to the console's mode */
 void fb_release(void);                 /* hand the screen to a game: keep
 					  KD_GRAPHICS, the mode and the last

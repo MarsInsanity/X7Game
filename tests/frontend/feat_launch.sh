@@ -263,7 +263,7 @@ fl_ck "arrival without the game's picture: the others, no cartridge, the arrival
 	       ! grep -q 'x7fe: switcher cart' '$LOG/flArriveNoPic.err'"
 # a plain return (Exit Game) still brings the Game page back, R_CAR long
 fl_fresh; fl_game plain
-fl_run flPlainBack "$FLLAUNCH,FN,w500,D,D,D,D,D,D,A,w5000,q"
+fl_run flPlainBack "$FLLAUNCH,FN,w500,D,D,D,D,D,D,D,A,w5000,q"
 fl_ck "a plain return still ends with the Game page back (R_CAR after car=)" \
 	python3 -I - "$LOG/flPlainBack.err" <<'EOF'
 import re, sys
@@ -629,6 +629,22 @@ fl_ck "boot resume: no cartridge stage, no CRT before the game starts" \
 fl_ck "boot resume: the game starts at once and its state is loaded" \
 	sh -c "grep -q 'launching .*mario.smc' '$LOG/flDirect.err' &&
 	       grep -q 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+
+# a PCSX4All PBP game: the entry's spaces, dashes and parens are one name,
+# in the marker, the record and the relaunch (no shell quoting involved)
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+mkdir -p "$PGSHARE/roms/psx"
+printf 'pbp' >"$PGSHARE/roms/psx/CTR - Crash Team Racing (USA).PBP"
+fl_pos main psx 'CTR - Crash Team Racing (USA).PBP' 1772600000 boot >/dev/null
+run flDirectPbp "$PGROOT" "w300,w6000,q" X7FE_NOW="$FLNOW" \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT; sleep 1"
+fl_ck "boot resume of a PCSX4All PBP game: launched by its full name" \
+	sh -c "grep -qF 'game started: psx / CTR - Crash Team Racing (USA).PBP (pcsx4all' '$LOG/flDirectPbp.err' &&
+	       grep -qF 'CTR - Crash Team Racing (USA).PBP on pcsx4all' '$LOG/flDirectPbp.err'"
+fl_ck "boot resume of the PBP game: its slot 99 state is loaded" \
+	grep -qF 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
+
 # a refusal falls back to Home with the reason in a toast
 fl_fresh
 fl_pos main snes gone.smc 1772600000 boot >/dev/null
@@ -656,6 +672,6 @@ fl_ck "boot resume behind the PIN: direct too, and no stage before the game" \
 
 # ---- Exit Game clears the running game's position
 fl_fresh; fl_game exitm
-fl_run flExit "$FLLAUNCH,FN,w500,D,D,D,D,D,D,A,w800,q"
+fl_run flExit "$FLLAUNCH,FN,w500,D,D,D,D,D,D,D,A,w800,q"
 fl_ck "Exit Game clears the game's position" \
 	grep -qx 'x7fe: position cleared snes mario.smc' "$LOG/flExit.err"

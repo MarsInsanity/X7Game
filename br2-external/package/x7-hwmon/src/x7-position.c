@@ -16,6 +16,8 @@
  *                saved=<epoch seconds>
  *   <key>.x7th   the picture: "X7TH", u16 width, u16 height (little endian),
  *                then width * height RGB565 pixels (little endian), row by row
+ *   <key>.stale  a switcher pick's older mark (the frontend writes it when
+ *                the game ends without a fresh save); a save clears it
  *   boot-resume  the key a start resumes into, written only by save --boot
  * Every file is written to a temporary name, fsynced and renamed, and the
  * record comes last: a record never names a state that was not saved.
@@ -25,8 +27,8 @@
  * most (--wait-ms N shortens it: the power key gives it 3 s). A game whose
  * emulator cannot save states - no state= line in /run/x7-emu.info - fails
  * at once, without a command sent. RetroArch reports the save's result in /run/x7-emu.info
- * ("last=save 99 ok|fail"); PCSX4All reports nothing, so there the state
- * file changing is the result - its pattern is the info file's state= line.
+ * ("last=save 99 ok|fail"), and PCSX4All does too; the state file changing
+ * is a fallback - its pattern is the info file's state= line.
  *
  * The picture keeps the game's aspect ratio, fitted inside 320x240 (the
  * longer side at the bound). With the hardware scaler on (kernel patch
@@ -1044,7 +1046,7 @@ static int save(const char *profile, const char *folder, const char *entry,
 static int save_inner(const char *profile, const char *folder,
 		      const char *entry, int boot, int *fw, int *fh)
 {
-	char dir[PATH_MAX_LEN], key[17];
+	char dir[PATH_MAX_LEN], key[17], path[PATH_MAX_LEN];
 	uint16_t *pix;
 	size_t page, pitch;
 	int fd, sw, sh, dw, dh, ret;
@@ -1118,14 +1120,17 @@ static int save_inner(const char *profile, const char *folder,
 	if (!ret)
 		ret = save_record(dir, key, profile, folder, entry);
 	if (ret) {
-		char path[PATH_MAX_LEN];
-
 		plog("FAILED: could not write the position: %s", strerror(errno));
 		/* a picture with no record helps nobody */
 		if (!path_file(path, sizeof(path), dir, key, ".x7th"))
 			unlink(path);
 		return 1;
 	}
+	/* a fresh save is newer than anything the game did after its last
+	 * position: clear the older mark a self-exit or a crash left */
+	if (!path_file(path, sizeof(path), dir, key, ".stale") &&
+	    unlink(path) && errno != ENOENT)
+		plog("the older mark was left: %s", strerror(errno));
 	if (boot && save_boot(dir, key)) {
 		plog("FAILED: could not write boot-resume: %s", strerror(errno));
 		return 1;
@@ -1167,6 +1172,9 @@ static int clear(const char *profile, const char *folder, const char *entry)
 	    unlink(path) && errno != ENOENT)
 		ret = 1;
 	if (!path_file(path, sizeof(path), dir, key, ".x7th") &&
+	    unlink(path) && errno != ENOENT)
+		ret = 1;
+	if (!path_file(path, sizeof(path), dir, key, ".stale") &&
 	    unlink(path) && errno != ENOENT)
 		ret = 1;
 	/* the boot marker only if it names this game */

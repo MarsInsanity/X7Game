@@ -17,16 +17,18 @@ mkdir -p "$W"
 L=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
 SHIP=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game
 
-# cut the three functions out of the real script (a copy in a test would
-# stop testing the shipped one)
-for f in cfg_ok ra_migrate_v1_v2 ra_user_config; do
+# cut the functions out of the real script (a copy in a test would stop
+# testing the shipped one): the config defaults and the per-system
+# sharp-bilinear scaling config
+for f in cfg_ok ra_migrate_v1_v2 ra_user_config ra_sharp_system \
+	 ra_scale_config; do
 	awk -v n="$f" '
 		!on && $0 ~ "^" n "\\(\\) \\{" { on = 1 }
 		on { print }
 		on && /^}/ { exit }
 	' "$L" >> "$W/funcs.sh" || exit 1
 done
-sed -i 's|/usr/share/x7game/|${USR}|g' "$W/funcs.sh"
+sed -i -e 's|/usr/share/x7game/|${USR}|g' -e 's|/run/|${RUN}/|g' "$W/funcs.sh"
 
 pass=0; failn=0
 check() {	# check <name> <condition...>
@@ -44,7 +46,8 @@ check() {	# check <name> <condition...>
 fresh() {	# fresh <version>: an empty fake partition with that version
 	T=$W/fake
 	rm -rf "$T"
-	mkdir -p "$T/usrshare/x7game" "$T/share/system/retroarch"
+	mkdir -p "$T/usrshare/x7game" "$T/share/system/retroarch" "$T/run"
+	RUN=$T/run
 	printf '%s\n' "$1" > "$T/usrshare/x7game/retroarch-defaults.version"
 	cp "$SHIP/retroarch.cfg" "$SHIP/retroarch-core-options.cfg" \
 		"$T/usrshare/x7game/"
@@ -158,6 +161,43 @@ check "no empty folder is left behind" test ! -e "$T/share/system/retroarch/PCSX
 mv "$W/ovr-away" "$T/usrshare/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg"
 run
 check "the next start copies it" cmp -s "$O" "$SHIP/retroarch-overrides/PCSX-ReMIPSed.cfg"
+
+echo "== small screens get the sharp-bilinear config, others keep integer =="
+fresh 2
+printf '2\n' > "$T/share/system/retroarch/defaults.version"
+SC=$T/run/x7-scale.cfg
+for s in gba gb gbc gamegear ngp ngpc wswan wswanc lynx pico8; do
+	if ra_sharp_system "$s" && ra_scale_config "$s" &&
+	   grep -qx 'video_scale_integer = "false"' "$SC" &&
+	   grep -qx 'video_smooth = "true"' "$SC" &&
+	   grep -q "^# X7 Game: sharp-bilinear scaling for $s " "$SC"; then
+		check "$s gets video_scale_integer off and video_smooth on" true
+	else
+		check "$s gets the sharp-bilinear config" false
+	fi
+done
+for s in snes nes megadrive mastersystem psx arcade; do
+	if ra_sharp_system "$s"; then
+		check "$s stays integer" false
+	else
+		check "$s stays integer" true
+	fi
+done
+ra_scale_config snes
+check "a game outside the list removes a stale scaling config" test ! -e "$SC"
+printf 'stale\n' > "$SC"
+ra_scale_config ""
+check "an unknown system (no system folder) removes it too" test ! -e "$SC"
+# a config that cannot be written (a directory in its place): the game still
+# starts, with the integer default, and the log says so
+rm -f "$SC"
+mkdir "$SC"
+ra_scale_config gba 2>/dev/null
+r=$?
+check "a failed write returns 0 (the game starts)" test "$r" = 0
+check "a failed write logs the integer fallback" \
+	grep -q "cannot write $SC: gba starts with the integer default" "$LOG"
+rmdir "$SC"
 
 echo "== ra-defaults: $pass passed, $failn failed =="
 exit $((failn != 0))

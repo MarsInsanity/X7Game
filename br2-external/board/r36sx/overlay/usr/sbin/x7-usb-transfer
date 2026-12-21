@@ -4,13 +4,18 @@
 #
 #   x7-usb-transfer start      Transfer files: X7DATA unmounted here and given
 #                              to the PC as a USB drive. Exit 0 the PC has
-#                              it; 2 X7DATA is in use here (nothing changed);
-#                              3 child mode (never); 4 no X7DATA to give;
-#                              5 the USB drive was refused; 6 a stop cut
-#                              short is to be finished first; 7 another
-#                              start or stop runs. After any failure ask
-#                              "status": on or ejected means X7DATA is
-#                              still not ours (finish with "stop")
+#                              it; 1 X7DATA was not closed cleanly and its
+#                              read-only check found problems: not given to
+#                              the PC, mounted back, the repair is offered
+#                              (/run/x7-data.dirty); 2 X7DATA is in use here
+#                              (nothing changed); 3 child mode (never); 4 no
+#                              X7DATA to give; 5 the USB drive was refused; 6
+#                              a stop cut short is to be finished first; 7
+#                              another start or stop runs; 9 the check found
+#                              problems and X7DATA could not be mounted back
+#                              (repair offered: /run/x7-data.dirty). After
+#                              any failure ask "status": on or ejected means
+#                              X7DATA is still not ours (finish with "stop")
 #   x7-usb-transfer status     on (the PC has the drive), ejected (the PC let
 #                              it go, or a stop was cut short: stop now),
 #                              busy (a start or stop at work: ask again),
@@ -19,7 +24,8 @@
 #                              mounted here again. Exit 0 mounted; 1 mounted,
 #                              but the PC did not close it cleanly (the
 #                              repair is offered: /run/x7-data.dirty); 2 not
-#                              mounted; 3 the PC still has it (never
+#                              mounted (or a check is running; it mounts
+#                              later); 3 the PC still has it (never
 #                              mounted then); 7 another start or stop runs.
 #                              Nothing to take back (X7DATA mounted, no
 #                              guard): 0, nothing done
@@ -28,8 +34,10 @@
 #                              shell (and its network) off until the cable is
 #                              out, whatever the switch says
 #   x7-usb-transfer debug      this connection: the USB debug shell as the
-#                              switch says
-#   x7-usb-transfer unplugged  the cable is out: "charge" ends
+#                              switch says (ends a Charge only for this cable)
+#   x7-usb-transfer unplugged  the cable is out (and the gadget bound for at
+#                              least 3 s, not in or just out of its own
+#                              unplug): "charge" ends
 #
 # The one rule: X7DATA is never mounted here while the PC has it. GUARD
 # says it is the PC's, from before the unmount until the drive is back;
@@ -44,15 +52,46 @@ MNT=/share
 GADGET=/usr/sbin/x7-usb-gadget
 GUARD=/run/x7-usb-transfer
 CHARGE=/run/x7-usb-charge
+AWAY=/run/x7-usb-charge.away
+BOUND=/run/x7-usb-bound
 SEC=/boot/x7game/security
 CHILDMODE=/usr/libexec/x7-childmode
 USBSHELL=/usr/libexec/x7-usb-shell
 REPAIRLOCK=/run/x7-datarepair.lock
 LOCK=/run/x7-usb-transfer.lock
+CHECK=/run/x7-usb-transfer.check
 PROCS=/proc
 
 klog() {
 	echo "<${2:-5}>x7-usb-transfer: $1" > /dev/kmsg 2>/dev/null
+}
+
+# hundredths of a second of uptime; returns 1 with nothing printed when it
+# cannot be read. /proc/uptime never goes backwards, but counts suspend: the
+# shell has no clock that does not.
+up_cs() {
+	read -r up rest 2>/dev/null < /proc/uptime || return 1
+	case "$up" in
+	*.*)	hi=${up%%.*}; lo=${up#*.} ;;
+	*)	hi=$up; lo=0 ;;
+	esac
+	lo=${lo#0}
+	[ -n "$lo" ] || lo=0
+	case "$hi" in ''|*[!0-9]*) return 1 ;; esac
+	case "$lo" in ''|*[!0-9]*) return 1 ;; esac
+	echo $((hi * 100 + lo))
+}
+
+# the gadget has been bound for 3 s: x7-usb-gadget records in BOUND the
+# uptime when its last bind succeeded; missing or unreadable is not 3 s.
+bound_3s() {	# bound_3s <udc>
+	test -n "$1" || return 1
+	now=$(up_cs) || return 1
+	bt=
+	test -r "$BOUND" && read -r bt 2>/dev/null < "$BOUND"
+	case "$bt" in ''|*[!0-9]*) return 1 ;; esac
+	test "$bt" -le "$now" || return 1
+	test $((now - bt)) -ge 300
 }
 
 child_mode() {
@@ -75,25 +114,49 @@ apply() {
 
 # X7DATA's file system still mounted somewhere: in another mount namespace
 # (an app's sandbox binds /share into its own) unmounting /share here does
-# not close it. Every process's mountinfo is looked at for the partition's
-# device number; no number to look for is "mounted" (fail closed).
+# not close it. Every process's mountinfo is looked at in one pass for the
+# partition's device number; no number to look for, or no readable
+# mountinfo at all, is "mounted" (fail closed).
 mounted_anywhere() {
 	dev=$(cat /sys/class/block/mmcblk0p4/dev 2>/dev/null)
 	test -n "$dev" || return 0
-	for m in $PROCS/[0-9]*/mountinfo; do
-		test -r "$m" || continue
-		grep -q " $dev " "$m" 2>/dev/null && return 0
+	found=
+	for m in "$PROCS"/[0-9]*/mountinfo; do
+		test -r "$m" && { found=1; break; }
 	done
+	test -n "$found" || return 0
+	cat "$PROCS"/[0-9]*/mountinfo 2>/dev/null | grep -q " $dev " && return 0
 	return 1
 }
 
-# a repair at work (x7-datarepair's lock, its owner alive)
-repairing() {
-	p=$(cat "$REPAIRLOCK/pid" 2>/dev/null)
-	case "$p" in
-	''|*[!0-9]*) return 1 ;;
-	esac
-	kill -0 "$p" 2>/dev/null
+# Read-only check of X7DATA's exFAT (when it was not closed cleanly by the
+# PC): timeout 20 fsck.exfat -n (the flag exists in the pinned exfatprogs).
+# It never writes or repairs: problems are left for the boot repair path
+# (/run/x7-data.dirty, x7-datarepair, with the user's consent). Bounded so
+# Transfer files never holds the screen for long; one kernel line says what
+# it found. 0 clean (continue), 2 problems/timeout/no tool.
+check_exfat() {
+	if command -v fsck.exfat >/dev/null 2>&1; then
+		: > "$CHECK"
+		timeout 20 fsck.exfat -n "$PART" >/dev/null 2>&1
+		frc=$?
+		rm -f "$CHECK"
+		case $frc in
+		0)
+			klog "X7DATA check: no problems found" 5
+			return 0
+			;;
+		124|137|143)
+			klog "X7DATA check timed out (fsck.exfat exit $frc): not repaired" 4
+			;;
+		*)
+			klog "X7DATA check found problems or failed (fsck.exfat exit $frc): not repaired" 4
+			;;
+		esac
+		return 2
+	fi
+	klog "X7DATA check skipped: no fsck.exfat; not repaired" 4
+	return 2
 }
 
 start() {
@@ -110,16 +173,55 @@ start() {
 	# the guard first, then the repair's lock: a repair that starts now
 	# finds the guard (x7-datarepair looks again right before its check)
 	echo "$$" > "$GUARD"
-	if repairing; then
+	if ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; then
 		rm -f "$GUARD"
+		klog "X7DATA check in progress: not given to the PC" 4
 		return 2
 	fi
 	sync
-	if ! umount "$MNT" 2>/dev/null || mounted_anywhere; then
+	if ! umount "$MNT" 2>/dev/null || mountpoint -q "$MNT" ||
+		mounted_anywhere; then
 		mountpoint -q "$MNT" || mount_back
 		rm -f "$GUARD"
+		x7_lock_drop "$REPAIRLOCK"
 		klog "X7DATA is in use: not given to the PC" 4
 		return 2
+	fi
+	# The unmount is real now: read VolumeDirty (exFAT boot sector, the
+	# same probe the repair prompt reads). A dirty volume left after a
+	# clean unmount was marked by a PC or a crash; check it read-only
+	# before handing it over. Clean continues; problems or no check
+	# are not exported and leave the repair prompt path.
+	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) || {
+		mountpoint -q "$MNT" || mount_back
+		rm -f "$GUARD"
+		x7_lock_drop "$REPAIRLOCK"
+		klog "USB drive: X7DATA could not be read after the unmount: not given to the PC" 4
+		return 4
+	}
+	fs=$(probe_get fs)
+	state=clean
+	test "$(probe_get dirty)" = 1 && state=dirty
+	klog "USB drive: X7DATA $state when handed to the PC"
+	if test "$state" = dirty && test "$fs" = exfat; then
+		if check_exfat; then
+			# only log the state after the check when the probe worked
+			if probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null); then
+				state=clean
+				test "$(probe_get dirty)" = 1 && state=dirty
+				klog "USB drive: X7DATA $state after the check" 5
+			fi
+		else
+			echo "$fs" > /run/x7-data.dirty
+			rm -f "$GUARD"
+			mount_back
+			if ! mountpoint -q "$MNT"; then
+				x7_lock_drop "$REPAIRLOCK"
+				return 9
+			fi
+			x7_lock_drop "$REPAIRLOCK"
+			return 1
+		fi
 	fi
 	if ! "$GADGET" storage-on "$PART"; then
 		# the serial gadget is back: X7DATA is ours again. Else the
@@ -129,8 +231,10 @@ start() {
 			rm -f "$GUARD"
 			mount_back
 		fi
+		x7_lock_drop "$REPAIRLOCK"
 		return 5
 	fi
+	x7_lock_drop "$REPAIRLOCK"
 	klog "X7DATA is on the PC as a USB drive"
 	return 0
 }
@@ -159,20 +263,39 @@ stop() {
 			return 3
 		fi
 	fi
-	# the PC may not have closed it cleanly (pulled without Eject): the
-	# repair is offered, as after a power cut
+	# the PC may not have closed it cleanly (pulled without Eject): check
+	# exFAT read-only before mounting rw (no automatic repair). Clean
+	# continues; problems or no check leave /run/x7-data.dirty, as boot
+	# does, and return 1 so the repair is offered. A repair already
+	# running holds the repair lock: leave X7DATA unmounted for it (exit 2).
+	if ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; then
+		rm -f "$GUARD"
+		klog "X7DATA check in progress: not mounted here" 4
+		return 2
+	fi
 	rc=0
 	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null)
 	fs=$(probe_get fs)
 	if test "$(probe_get dirty)" = 1; then
-		echo "$fs" > /run/x7-data.dirty
-		echo "<4>x7game: X7DATA ($fs) was not closed cleanly by the PC" > /dev/kmsg 2>/dev/null
-		rc=1
+		if test "$fs" = exfat; then
+			if ! check_exfat; then
+				echo "$fs" > /run/x7-data.dirty
+				rc=1
+			fi
+		else
+			echo "$fs" > /run/x7-data.dirty
+			echo "<4>x7game: X7DATA ($fs) was not closed cleanly by the PC" > /dev/kmsg 2>/dev/null
+			rc=1
+		fi
 	fi
 	rm -f "$GUARD"
 	mountpoint -q "$MNT" || /etc/init.d/S05x7data mount > /dev/null 2>&1
-	mountpoint -q "$MNT" || return 2
+	if ! mountpoint -q "$MNT"; then
+		x7_lock_drop "$REPAIRLOCK"
+		return 2
+	fi
 	klog "X7DATA is back from the PC"
+	x7_lock_drop "$REPAIRLOCK"
 	return $rc
 }
 
@@ -183,11 +306,14 @@ stop() {
 # taken over.
 locked() {	# locked <start|stop>: 7 when another one runs
 	. /usr/libexec/x7-lock.sh || return 7
-	x7_lock_take "$LOCK" x7-usb-transfer || return 7
-	trap 'x7_lock_drop "$LOCK"' EXIT
+	x7_lock_take "$LOCK" "x7-usb-transfer" || return 7
+	rm -f "$CHECK"
+	trap 'rm -f "$CHECK"; x7_lock_drop "$REPAIRLOCK"; x7_lock_drop "$LOCK"' EXIT
 	trap 'exit 8' INT TERM HUP
 	"$1"
 	lrc=$?
+	rm -f "$CHECK"
+	x7_lock_drop "$REPAIRLOCK"
 	x7_lock_drop "$LOCK"
 	trap - EXIT INT TERM HUP
 	return $lrc
@@ -218,13 +344,36 @@ status)
 	exit 0
 	;;
 charge)
+	rm -f "$AWAY"
 	: > "$CHARGE"
 	apply
 	;;
-debug|unplugged)
+debug)
+	# USB debugging for this cable: ends a Charge only for it
+	rm -f "$AWAY"
 	if test -e "$CHARGE"; then
 		rm -f "$CHARGE"
 		apply
+	fi
+	;;
+unplugged)
+	# The same evidence as x7-devopts: the gadget bound for at least 3 s
+	# (not unbound or just rebound by x7-usb-gadget's own change) and the
+	# port really reading "not attached". A transient never ends Charge
+	# only.
+	if test -e "$CHARGE"; then
+		udc=
+		f=/sys/kernel/config/usb_gadget/x7game2/UDC
+		test -r "$f" && read -r udc 2>/dev/null < "$f"
+		cable=
+		for f in /sys/class/udc/*/state; do
+			test -r "$f" && read -r cable 2>/dev/null < "$f"
+			break
+		done
+		if test "$cable" = "not attached" && bound_3s "$udc"; then
+			rm -f "$CHARGE" "$AWAY"
+			apply
+		fi
 	fi
 	;;
 *)

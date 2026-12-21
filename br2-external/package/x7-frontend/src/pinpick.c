@@ -40,8 +40,12 @@
 #include "mirror.h"
 #include "nav.h"
 #include "pinpick.h"
+#include "pinwheel.h"
 #include "security.h"
 #include "toast.h"
+
+_Static_assert(PW_MIN == SEC_PIN_MIN && PW_MAX == SEC_PIN_MAX,
+	       "pinwheel's slots are security.h's PIN lengths");
 
 #ifdef X7_HEADLESS
 /* the test build says what the wheel did: the lines the scenarios
@@ -64,13 +68,9 @@ static void trace(const char *fmt, ...)
 /* ------------------------------------------------------- the wheel */
 
 /* one wheel, shown one way or the other at a time: the page over a
- * Settings page or the whole-screen lock. The slots are shared; the
- * flow (page) and the lockmode are not both up at once. */
-static int ndig;		/* how many slots the wheel shows */
-static int field;		/* the slot in focus */
-static int dig[SEC_PIN_MAX];	/* the digits typed; -1: untouched, "_" */
-static int first[SEC_PIN_MAX];	/* the first entry, for the compare */
-static int len_sel;		/* the length card picked (0: 4 digits) */
+ * Settings page or the whole-screen lock. The slots (pinwheel.c) are
+ * shared; the flow (page) and the lockmode are not both up at once. */
+static struct pw_state w;	/* the wheel's slots and digits */
 static int wrong_seen;		/* a wrong try this session: the "tries
 				   left" line shows (security.c's own count
 				   is the one that matters; this is only
@@ -94,74 +94,6 @@ static void *done_ctx;
 static int new_lock = 1;	/* PP_SET: the start-up lock a first PIN
 				   comes with (pinpick_open_new) */
 
-static void clear_digits(void)
-{
-	int i;
-
-	for (i = 0; i < SEC_PIN_MAX; i++)
-		dig[i] = -1;
-	field = 0;
-}
-
-/* Left and Right pick the slot; Up and Down that digit, 0-9 wrapping at
- * the ends (an untouched slot starts at 0 going up, 9 going down). 1
- * when the button was the wheel's. The wheel is laid out left to right in
- * both directions: Left and Right are the screen's as they are. */
-static int wheel_move(int k)
-{
-	/* rtl: screen */
-	switch (k) {
-	case K_LEFT:
-		if (field > 0)
-			field--;
-		return 1;
-	case K_RIGHT:
-		if (field < ndig - 1)
-			field++;
-		return 1;
-	case K_UP:
-		dig[field] = dig[field] < 0 ? 0 : (dig[field] + 1) % 10;
-		return 1;
-	case K_DOWN:
-		dig[field] = dig[field] < 0 ? 9 : (dig[field] + 9) % 10;
-		return 1;
-	}
-	return 0;
-}
-
-/* every slot holds a digit: the wheel can be entered */
-static int wheel_full(void)
-{
-	int i;
-
-	for (i = 0; i < ndig; i++)
-		if (dig[i] < 0)
-			return 0;
-	return 1;
-}
-
-/* the wheel's digits as sec_set_pin()/sec_verify_pin() take them (only
- * called when the wheel is full) */
-static void digits_str(char *out)
-{
-	int i;
-
-	for (i = 0; i < ndig; i++)
-		out[i] = (char)('0' + dig[i]);
-	out[ndig] = '\0';
-}
-
-/* the second entry equals the first? */
-static int digits_match(const int *a)
-{
-	int i;
-
-	for (i = 0; i < ndig; i++)
-		if (dig[i] != a[i])
-			return 0;
-	return 1;
-}
-
 /* what the wheel asks for now, as an English key */
 static const char *wheel_title(void)
 {
@@ -178,108 +110,14 @@ static const char *wheel_title(void)
 	return N_("Enter PIN");
 }
 
-/* ------------------------------------------------------- the drawing */
-
-#define SLOT_W		78	/* a digit slot: six of them with the gaps
-				   fit the screen with room around */
-#define SLOT_H		104
-#define SLOT_GAP	12
-#define ARROW_H		7	/* the little triangles above and below */
-#define CARD_W		120	/* a length card (4, 5 or 6 digits) */
-#define CARD_H		90
-#define CARD_GAP	24
-
-/* a small triangle, point up or down, centred on cx, top at y */
-static void arrow(int cx, int y, int up, uint16_t c)
-{
-	int i;
-
-	/* rtl: placed - on a wheel slot, which keeps its place */
-	for (i = 0; i < ARROW_H; i++) {
-		int w = up ? i : ARROW_H - 1 - i;
-
-		gfx_fill(cx - w, y + i, 2 * w + 1, 1, c);
-	}
-}
-
-/* the wheel: the digit slots in a row, the focused one lit, an untouched
- * slot a grey "_". top is the slots' top edge. */
-static void draw_wheel(int top)
-{
-	int total = ndig * SLOT_W + (ndig - 1) * SLOT_GAP;
-	int x = 320 - total / 2, i;
-
-	for (i = 0; i < ndig; i++) {
-		int foc = i == field, cx = x + SLOT_W / 2;
-		char buf[2];
-
-		/* rtl: same - the wheel's slots keep their order */
-		gfx_round_rect(x, top, SLOT_W, SLOT_H, 12,
-			       foc ? C_FILL : C_BORDER);
-		/* rtl: same - the wheel's slots keep their order */
-		gfx_round_rect(x + (foc ? 3 : 1), top + (foc ? 3 : 1),
-			       SLOT_W - (foc ? 6 : 2),
-			       SLOT_H - (foc ? 6 : 2), foc ? 9 : 11,
-			       foc ? C_SEL : C_PANEL);
-		arrow(cx, top + 10, 1, foc ? C_ACCENT : C_INK3);
-		if (dig[i] < 0)
-			buf[0] = '_', buf[1] = '\0';
-		else {
-			buf[0] = (char)('0' + dig[i]);
-			buf[1] = '\0';
-		}
-		/* rtl: same - a digit on its slot */
-		gfx_text_center(cx, top + 32, 48, foc ? C_ACCENT
-						: dig[i] < 0 ? C_INK3 : C_INK,
-				buf);
-		arrow(cx, top + SLOT_H - 10 - ARROW_H, 0,
-		      foc ? C_ACCENT : C_INK3);
-		x += SLOT_W + SLOT_GAP;
-	}
-}
-
-/* the length cards of setting a PIN: 4, 5 or 6 digits, 4 the suggestion
- * (len_sel picks); the question is the page's heading. Laid out left to
- * right, each card mirrored as a box: right to left 4 is at the right */
-static void draw_length_cards(int top)
-{
-	int total = 3 * CARD_W + 2 * CARD_GAP;
-	int x = 320 - total / 2, i;
-
-	for (i = 0; i < 3; i++) {
-		int foc = i == len_sel;
-		int cx = rtl_x(x, CARD_W), in = foc ? 3 : 1;
-		char buf[2];
-
-		buf[0] = (char)('4' + i);
-		buf[1] = '\0';
-		gfx_round_rect(cx, top, CARD_W, CARD_H, 12,
-			       foc ? C_FILL : C_BORDER);
-		gfx_round_rect(rtl_x(x + in, CARD_W - 2 * in), top + in,
-			       CARD_W - 2 * in, CARD_H - 2 * in, foc ? 9 : 11,
-			       foc ? C_SEL : C_PANEL);
-		gfx_text_center(rtl_px(x + CARD_W / 2), top + 20, 48,
-				foc ? C_ACCENT : C_INK, buf);
-		x += CARD_W + CARD_GAP;
-	}
-}
-
 /* the cool-down counts down first ("Try again in 0:27"); once this
  * session had a wrong try, the tries left show too */
 static void draw_status(int y)
 {
 	int wait = sec_wait_s();
-	char buf[48];
 
-	if (wait > 0)
-		snprintf(buf, sizeof(buf), T("Try again in %d:%02d"),
-			 wait / 60, wait % 60);
-	else if (wrong_seen)
-		snprintf(buf, sizeof(buf), T("tries left: %d"),
-			 sec_tries_left());
-	else
-		return;
-	gfx_text_center(320, y, 15, C_INK2, buf);
+	pw_draw_status(y, wait, wait <= 0 && wrong_seen ? sec_tries_left() : 0,
+		       wrong_seen);
 }
 
 /* ------------------------------------------------------- the page mode */
@@ -320,18 +158,18 @@ static void page_enter(void)
 	char buf[SEC_PIN_MAX + 1];
 	int rc;
 
-	if (!wheel_full())
+	if (!pw_full(&w))
 		return;		/* an untouched slot: nothing to enter yet */
-	digits_str(buf);
 	if (flow == PP_VERIFY || (flow == PP_CHANGE && phase == 0)) {
+		pw_digits(&w, buf);
 		rc = sec_verify_pin(buf);
+		explicit_bzero(buf, sizeof(buf));
 		if (rc == SEC_OK) {
 			if (flow == PP_CHANGE) {
 				/* the current PIN: now the new one, its
 				 * length asked again */
 				phase = 1;
-				len_sel = 0;
-				ndig = SEC_PIN_MIN;
+				pw_start(&w, SEC_PIN_MIN);
 				wrong_seen = 0;	/* a right PIN clears it */
 				trace("verified, a new PIN now");
 			} else {
@@ -346,23 +184,25 @@ static void page_enter(void)
 		return;
 	}
 	if (phase == enter_phase()) {
-		memcpy(first, dig, sizeof(first));
+		pw_keep_first(&w);
 		phase = confirm_phase();
-		clear_digits();
+		pw_clear(&w);
 		trace("phase %d", phase);
 		return;
 	}
-	if (!digits_match(first)) {
+	if (!pw_match_first(&w)) {
 		set_toast(T("The two PINs did not match"));
 		phase = enter_phase();
-		clear_digits();
+		pw_clear(&w);
 		trace("mismatch");
 		return;
 	}
 	/* a first PIN with the start-up lock it was made for; a changed one
 	 * keeps the lock as it is */
+	pw_digits(&w, buf);
 	rc = flow == PP_SET && !sec_pin_set() ?
 	     sec_set_pin_lock(buf, new_lock) : sec_set_pin(buf);
+	explicit_bzero(buf, sizeof(buf));
 	if (rc == SEC_OK) {
 		trace("PIN stored");
 		page_finish(1);
@@ -380,55 +220,31 @@ static int pp_key(struct page *p, int k)
 {
 	if ((flow == PP_SET && phase == 0) ||
 	    (flow == PP_CHANGE && phase == 1)) {
-		/* the length cards: Left/Right (the screen's: the cards'
-		 * order mirrors) or Up/Down move, A picks */
-		switch (rtl_key(k)) {
-		case K_LEFT:
-		case K_UP:
-			if (len_sel > 0)
-				len_sel--;
-			return 1;
-		case K_RIGHT:
-		case K_DOWN:
-			if (len_sel < 2)
-				len_sel++;
-			return 1;
-		case K_A:
-		case K_START:
-			ndig = SEC_PIN_MIN + len_sel;
-			clear_digits();
-			phase = enter_phase();
-			trace("length %d", ndig);
-			return 1;
-		case K_B:
+		enum pw_take a = pw_take_length(&w, k);
+
+		if (a == PW_TAKE_NONE)
+			return 0;
+		if (a == PW_TAKE_CANCEL)
 			page_finish(0);
-			return 1;
+		else if (a == PW_TAKE_ENTERED) {
+			phase = enter_phase();
+			trace("length %d", w.ndig);
 		}
-		return 0;
+		return 1;
 	}
-	if (wheel_move(k))
-		return 1;
-	if (sec_wait_s() > 0 && (k == K_A || k == K_START))
-		return 1;	/* cool-down: A does nothing until it is zero */
-	switch (k) {
-	case K_B:
-		if (field > 0) {
-			field--;
-			return 1;
-		}
-		page_finish(0);
-		return 1;
-	case K_A:
-		if (field < ndig - 1)
-			field++;
-		else
+	{
+		enum pw_take a = pw_take_digit(&w, k,
+					       k == K_A || k == K_START ?
+					       sec_wait_s() : 0);
+
+		if (a == PW_TAKE_NONE)
+			return 0;
+		if (a == PW_TAKE_CANCEL)
+			page_finish(0);
+		else if (a == PW_TAKE_ENTERED)
 			page_enter();
 		return 1;
-	case K_START:
-		page_enter();
-		return 1;
 	}
-	return 0;
 }
 
 static void pp_draw(struct page *p)
@@ -436,9 +252,9 @@ static void pp_draw(struct page *p)
 	rtl_text_start(10, 80, 20, C_INK, T(wheel_title()));
 	if ((flow == PP_SET && phase == 0) ||
 	    (flow == PP_CHANGE && phase == 1))
-		draw_length_cards(150);
+		pw_draw_lengths(&w, 150);
 	else
-		draw_wheel(140);
+		pw_draw_wheel(&w, 140);
 	draw_status(270);
 }
 
@@ -467,6 +283,7 @@ static const struct page_def pd_pin = {
 	.key = pp_key,
 	.draw = pp_draw,
 	.hints = pp_hints,
+	.flags = PF_PROMPT,
 };
 
 /* the page mode's open: the wheel over the Settings page that is up.
@@ -477,12 +294,9 @@ static void open_page(int flow_, pp_done done, void *ctx, const char *title)
 	done_cb = done;
 	done_ctx = ctx;
 	wrong_seen = 0;
-	len_sel = 0;
 	phase = 0;
-	ndig = SEC_PIN_MIN;
-	clear_digits();
-	if (flow_ == PP_VERIFY || flow_ == PP_CHANGE)
-		ndig = sec_pin_len();	/* the PIN's own length */
+	pw_start(&w, flow_ == PP_VERIFY || flow_ == PP_CHANGE ?
+		 sec_pin_len() : SEC_PIN_MIN);	/* the PIN's own length */
 	trace("open %s", flow_ == PP_VERIFY ? "verify"
 				      : flow_ == PP_SET ? "set" : "change");
 	nav_push(&pd_pin, title ? title : "PIN");
@@ -538,8 +352,7 @@ void pinpick_lock_start(int mode, pp_done done, void *ctx)
 	done_ctx = ctx;
 	wrong_seen = 0;
 	lock_dirty = 1;		/* the first frame always shows */
-	ndig = sec_pin_len();	/* every lock mode has a PIN set */
-	clear_digits();
+	pw_start(&w, sec_pin_len());	/* every lock mode has a PIN set */
 	trace("lock %s", mode == PP_LOCK_BOOT ? "boot"
 			 : mode == PP_LOCK_PLAY ? "play"
 			 : mode == PP_LOCK_CHILD ? "child" : "confirm");
@@ -554,10 +367,11 @@ static void lock_enter(void)
 	char buf[SEC_PIN_MAX + 1];
 	int rc;
 
-	if (!wheel_full())
+	if (!pw_full(&w))
 		return;
-	digits_str(buf);
+	pw_digits(&w, buf);
 	rc = sec_verify_pin(buf);
+	explicit_bzero(buf, sizeof(buf));
 	if (rc == SEC_WRONG) {
 		wrong_seen = 1;
 		trace("wrong PIN");
@@ -572,7 +386,7 @@ static void lock_enter(void)
 		 * when the allowance is still used up */
 		if (sec_limit_locked()) {
 			lockmode = PP_LOCK_PLAY;
-			clear_digits();
+			pw_clear(&w);
 			wrong_seen = 0;
 			trace("the allowance is used up: the lock screen");
 		} else {
@@ -597,6 +411,8 @@ static void lock_enter(void)
 
 void pinpick_lock_key(int k)
 {
+	enum pw_take a;
+
 	if (!locked || unreadable_lock())
 		return;
 	if (sec_wait_s() > 0 && (k == K_A || k == K_START))
@@ -604,28 +420,13 @@ void pinpick_lock_key(int k)
 	/* every button the lock takes shows on the screen: the wheel
 	 * moves, the tries line appears, the view switches */
 	lock_dirty = 1;
-	if (wheel_move(k))
-		return;
-	switch (k) {
-	case K_B:
-		if (field > 0) {
-			field--;
-		} else if (lockmode == PP_LOCK_CHILD ||
-			   lockmode == PP_LOCK_CONFIRM) {
-			lock_finish(0);
-		}
-		/* the boot and play locks have nothing behind: B stays */
-		return;
-	case K_A:
-		if (field < ndig - 1)
-			field++;
-		else
-			lock_enter();
-		return;
-	case K_START:
+	a = pw_take_digit(&w, k, 0);
+	if (a == PW_TAKE_ENTERED)
 		lock_enter();
-		return;
-	}
+	else if (a == PW_TAKE_CANCEL &&
+		 (lockmode == PP_LOCK_CHILD || lockmode == PP_LOCK_CONFIRM))
+		lock_finish(0);
+	/* the boot and play locks have nothing behind: B stays */
 }
 
 /* the lock screen has something new to show: a key marked it, or the
@@ -666,7 +467,7 @@ void pinpick_lock_draw(void)
 		gfx_text_center(320, 112, 15, C_INK2,
 				T("Ask a parent to unlock"));
 		trace("lock play: %s", T("Ask a parent to unlock"));
-		draw_wheel(196);
+		pw_draw_wheel(&w, 196);
 		gfx_text_center(320, 318, 15, C_INK2,
 				T("Enter the PIN to start a new day"));
 		draw_status(346);
@@ -675,7 +476,7 @@ void pinpick_lock_draw(void)
 				lockmode == PP_LOCK_CHILD
 					? T("Child mode - enter PIN to leave")
 					: T("Enter PIN"));
-		draw_wheel(176);
+		pw_draw_wheel(&w, 176);
 		draw_status(300);
 	}
 	draw_hints(l, n, 1);
