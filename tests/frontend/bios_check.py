@@ -120,7 +120,8 @@ ck('a missing provided row is shown as Missing but not counted',
    repr(detail.get(('ts8', 'bios/provided.bin'))))
 
 for name in ['BIOS-light.ppm', 'BIOS-light-done.ppm', 'BIOS-light-one.ppm',
-             'BIOS-light-two.ppm', 'BIOS-light-three.ppm', 'BIOS-dark.ppm',
+             'BIOS-light-two.ppm', 'BIOS-light-three.ppm', 'BIOS-light-six.ppm',
+             'BIOS-light-seven.ppm', 'BIOS-light-eight.ppm', 'BIOS-dark.ppm',
              'BIOS-dark-done.ppm', 'BIOS-dark-one.ppm', 'BIOS-max.ppm']:
     p = os.path.join(OUT, name)
     ck('snapshot %s' % name, os.path.exists(p) and os.path.getsize(p) > 1000)
