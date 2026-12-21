@@ -1829,11 +1829,43 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	 * shortcut: a frontend crash before this line leaves the pick
 	 * unmarked (end_orphans marks nothing), so a later plain start could
 	 * still resume it; upgrade when the mark is written at launch. */
-	if (from_switcher && !p.saved && folder && entry &&
-	    positions_mark_stale(folder, entry,
-				 have_pos_id ? &pos_id : NULL))
-		swlog("could not mark %s %s as older: the mark was not written",
-		      folder, entry);
+	if (from_switcher && !p.saved && folder && entry) {
+		int marked = positions_mark_stale(folder, entry,
+						  have_pos_id ? &pos_id : NULL);
+
+		if (marked)		/* a slow card can answer twice */
+			marked = positions_mark_stale(folder, entry,
+						      have_pos_id ? &pos_id : NULL);
+		if (marked) {
+			/* Without the mark a plain start would load the old
+			 * state over the player's saves. Drop only the keys
+			 * whose mark failed - never a fresh record written
+			 * during the game or one a boot-resume names. */
+			swlog("could not mark %s %s as older: the mark was "
+			      "not written; clearing the unmarked position",
+			      folder, entry);
+			positions_drop_unmarked(folder, entry,
+						have_pos_id ? &pos_id : NULL);
+		} else {
+			/* Exit from either menu keeps the position; come back
+			 * to the switcher on it, not to the game's cartridge
+			 * or page. The FN hold's fresh save set this already
+			 * (p.saved). Use the record's entry: a legacy record
+			 * names the folder, not the game now inside it. */
+			char rec_entry[sizeof(switcher_entry)];
+
+			switcher_after_game = 1;
+			snprintf(switcher_folder, sizeof(switcher_folder),
+				 "%s", folder);
+			if (!positions_record_entry(folder, entry, rec_entry,
+						    sizeof(rec_entry)))
+				snprintf(switcher_entry, sizeof(switcher_entry),
+					 "%s", rec_entry);
+			else
+				snprintf(switcher_entry, sizeof(switcher_entry),
+					 "%s", entry);
+		}
+	}
 	watch_close();
 	mem_game_end();
 	sec_play_stop(now_ms());

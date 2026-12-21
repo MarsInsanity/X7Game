@@ -588,7 +588,8 @@ the PlayStation mapping.
 ### Leaving a game
 
 **Exit Game** in the FN menu, or **POWER** — both write the game's save
-first and return you to the Games tab.
+first and return you to the Games tab. A game you opened from the Game
+Switcher returns to the switcher instead.
 
 ### Game Switcher
 
@@ -613,16 +614,21 @@ Switcher opens with that game first.
 Any start of a game that has a saved position goes back to that place - from
 the Game Switcher, from the Games tab or from a search - and a short note
 says "Continuing where you left off". A saved place is used
-once: after it is loaded it is gone from the Game Switcher and a later plain
-start is fresh - the next FN hold or POWER saves a new one (so a game you
-quit from RetroArch's own menu, or one that crashed, never goes back over
+once: after a plain start loads it, it is gone from the Game Switcher - the
+next FN hold or POWER saves a new one (so a game that crashed, or one you
+quit from RetroArch's own menu after a plain start, never goes back over
 your newer saves). Press the in-game menu's **Load** as usual to go to
-another save. A game you left with **Exit Game** starts from
-the beginning (or from its normal save), because Exit Game removes the
-position.
+another save.
 
-**Exit Game** in the FN menu is different: it leaves the game as before
-and does **not** save a position. It removes the game's old position, so
+A game opened from the Game Switcher is different: its entry stays, and
+leaving it with **Exit Game** (FN menu) or with the emulator's own Exit
+keeps the position it was opened with - the newer place is **not** saved.
+You return to the switcher on that game, where its saved picture stays
+available for another pick, but a later plain start begins fresh so it
+cannot load that old state over your in-game saves.
+
+**Exit Game** in the FN menu never saves a position. For a game started
+elsewhere it removes the old position, so a plain start begins fresh and
 the switcher never offers a stale one.
 
 In child mode the switcher shows only the games child mode allows. A

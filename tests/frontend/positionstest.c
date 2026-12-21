@@ -551,6 +551,28 @@ int main(void)
 	/* a position saved under the old key of a folder that was one game */
 	wipe();
 	rec("psx", "Old", 700);
+	/* the record's entry, for the switcher focus on the game just left:
+	 * a legacy record names the folder, not the disc now inside it */
+	{
+		char ent[256];
+
+		ck("a legacy game reports the folder's old entry",
+		   !positions_record_entry("psx", "Old/Disc 1.cue", ent,
+					   sizeof(ent)) &&
+		   !strcmp(ent, "Old"));
+	}
+	rec("psx", "Old/Disc 1.cue", 800);
+	{
+		char ent[256];
+
+		ck("the exact record wins over the legacy one",
+		   !positions_record_entry("psx", "Old/Disc 1.cue", ent,
+					   sizeof(ent)) &&
+		   !strcmp(ent, "Old/Disc 1.cue"));
+		ck("a game with no record reports no entry",
+		   positions_record_entry("psx", "Other.cue", ent,
+					  sizeof(ent)) < 0);
+	}
 	ck("the old key's position is the started disc's",
 	   positions_has("psx", "Old/Disc 1.cue"));
 	ck("... and no other disc's", !positions_has("psx", "Old/Disc 2.cue"));
@@ -675,6 +697,69 @@ int main(void)
 		ck("a marker written during the game suppresses the mark",
 		   !positions_mark_stale("snes", "mario.smc", &id) &&
 		   !exists(text));
+	}
+
+	/* a failed mark drops only the keys that failed: a record replaced
+	 * during the game (POWER's save) and one a boot-resume names stay */
+	wipe();
+	rec("psx", "Old", 700);
+	rec("psx", "Old/Disc 1.cue", 800);
+	{
+		struct position_id id;
+		char exact[KEY_LEN + 5], legacy[KEY_LEN + 5];
+
+		ck("both keys' identities are read",
+		   !positions_record_id("psx", "Old/Disc 1.cue", &id));
+		mkey("psx", "Old/Disc 1.cue", exact);
+		snprintf(text, sizeof(text), "%s.pos", exact);
+		drop_file(text);
+		rec("psx", "Old/Disc 1.cue", 900);	/* fresh this run */
+		ck("dropping unmarked keys keeps the fresh record and drops the old one",
+		   !positions_drop_unmarked("psx", "Old/Disc 1.cue", &id));
+		snprintf(text, sizeof(text), "%s.pos", exact);
+		ck("the fresh record is still there", exists(text));
+		mkey("psx", "Old", legacy);
+		snprintf(text, sizeof(text), "%s.pos", legacy);
+		ck("the old record is gone", !exists(text));
+	}
+
+	wipe();
+	rec("psx", "Old", 700);
+	rec("psx", "Old/Disc 1.cue", 800);
+	{
+		struct position_id id;
+		char legacy[KEY_LEN + 5], mark[KEY_LEN + 2];
+
+		ck("both keys' identities are read again",
+		   !positions_record_id("psx", "Old/Disc 1.cue", &id));
+		mkey("psx", "Old", legacy);
+		snprintf(mark, sizeof(mark), "%s\n", legacy);
+		boot(mark);				/* POWER's resume */
+		ck("dropping unmarked keys keeps a boot-resume-named record",
+		   !positions_drop_unmarked("psx", "Old/Disc 1.cue", &id));
+		snprintf(text, sizeof(text), "%s.pos", legacy);
+		ck("the boot-named record is still there", exists(text));
+		ck("and the boot marker is untouched", exists("boot-resume"));
+	}
+
+	/* a transient write failure: the first mark fails, the retry works
+	 * and the entry stays for the switcher */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	{
+		char tmp[KEY_LEN + 12], stale[KEY_LEN + 8];
+
+		snprintf(stale, sizeof(stale), "%s.stale", key);
+		snprintf(tmp, sizeof(tmp), "%s.stale.tmp", key);
+		mkdir(at(tmp), 0700);		/* its temp cannot be made */
+		ck("the first mark fails",
+		   positions_mark_stale("snes", "mario.smc", NULL) < 0 &&
+		   !exists(stale));
+		rmdir(at(tmp));
+		ck("the retry marks it and keeps the entry",
+		   !positions_mark_stale("snes", "mario.smc", NULL) &&
+		   exists(stale) && positions_has("snes", "mario.smc") == 0);
 	}
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);
