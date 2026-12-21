@@ -5,30 +5,51 @@
 #   x7-usb-transfer start      Transfer files: X7DATA unmounted here and given
 #                              to the PC as a USB drive. Exit 0 the PC has
 #                              it; 1 X7DATA was not closed cleanly and its
-#                              read-only check found problems: not given to
-#                              the PC, mounted back, the repair is offered
+#                              read-only check found problems, or the probe
+#                              after the unmount failed: not given to the PC,
+#                              mounted back, the repair is offered
 #                              (/run/x7-data.dirty); 2 X7DATA is in use here
-#                              (nothing changed); 3 child mode (never); 4 no
-#                              X7DATA to give; 5 the USB drive was refused; 6
-#                              a stop cut short is to be finished first; 7
-#                              another start or stop runs; 9 the check found
-#                              problems and X7DATA could not be mounted back
-#                              (repair offered: /run/x7-data.dirty). After
-#                              any failure ask "status": on or ejected means
-#                              X7DATA is still not ours (finish with "stop")
+#                              or could not be mounted back (nothing given to
+#                              the PC); with a guard kept status says ejected
+#                              and stop retries; 3 child mode (never); 4 no
+#                              X7DATA to give; 5 the USB drive was refused
+#                              (X7DATA mounted back; if that mount fails the
+#                              guard stays so status is ejected and stop
+#                              retries it); 6 a stop cut short is to be
+#                              finished first; 7 another start or stop runs;
+#                              9 the check found problems, or the probe
+#                              failed after the unmount, and X7DATA could not
+#                              be mounted back: it is left unmounted,
+#                              /run/x7-data.dirty is set and the repair is
+#                              offered (a first-probe failure before the
+#                              unmount still returns 4). After any failure
+#                              ask "status": on or ejected means X7DATA is
+#                              still not ours (finish with "stop")
 #   x7-usb-transfer status     on (the PC has the drive), ejected (the PC let
-#                              it go, or a stop was cut short: stop now),
-#                              busy (a start or stop at work: ask again),
-#                              off
-#   x7-usb-transfer stop       the drive taken back from the PC and X7DATA
-#                              mounted here again. Exit 0 mounted; 1 mounted,
-#                              but the PC did not close it cleanly (the
+#                              it go, or a stop or start was cut short: stop
+#                              finishes it), busy (a start or stop at work:
+#                              ask again), off
+#   x7-usb-transfer stop [final]
+#                              the drive taken back from the PC and X7DATA
+#                              mounted here again. Exit 0 mounted and verified
+#                              clean; 1 mounted, but the PC did not close it
+#                              cleanly or the card could not be read (the
 #                              repair is offered: /run/x7-data.dirty); 2 not
-#                              mounted (or a check is running; it mounts
-#                              later); 3 the PC still has it (never
-#                              mounted then); 7 another start or stop runs.
-#                              Nothing to take back (X7DATA mounted, no
-#                              guard): 0, nothing done
+#                              mounted: a repair check holds the lock, or a
+#                              verified card could not be mounted back; the
+#                              guard stays (status ejected; the frontend
+#                              retries stop for a bounded time); 3 the PC still
+#                              has it (never mounted then); 7 another start or
+#                              stop runs; 9 X7DATA could not be mounted again
+#                              and needs the repair (/run/x7-data.dirty is
+#                              set: the probe failed or found problems, or
+#                              this was "stop final" after a clean probe whose
+#                              mount kept failing). A verified card whose
+#                              mount failed on a plain "stop" keeps the guard
+#                              instead and returns 2; "stop final" marks it
+#                              dirty, drops the guard and returns 9. Nothing
+#                              to take back (X7DATA mounted, no guard): 0,
+#                              nothing done
 #   (8: start or stop killed part-way: ask "status")
 #   x7-usb-transfer charge     this connection only charges: the USB debug
 #                              shell (and its network) off until the cable is
@@ -40,10 +61,11 @@
 #                              unplug): "charge" ends
 #
 # The one rule: X7DATA is never mounted here while the PC has it. GUARD
-# says it is the PC's, from before the unmount until the drive is back;
-# S05x7data's mount and x7-datarepair refuse while it is there. A guard
-# left by a frontend that died is found again by "status" (and "stop" ends
-# it).
+# says it is the PC's, from before the unmount until the drive is back
+# (its first field is the owner's pid, the second the fs type the probe
+# last named, when one is known); S05x7data's mount and x7-datarepair
+# refuse while it is there. A guard left by a frontend that died is found
+# again by "status" (and "stop" ends it).
 #
 # Transfer files is a grown-up's tool: never in child mode (x7-childmode,
 # fail closed, as x7-usb-shell and x7-usb-gadget read it).
@@ -101,6 +123,28 @@ child_mode() {
 	0|1) return $cr ;;
 	esac
 	return 0
+}
+
+# the guard: our pid and the fs type known so far (empty when unknown).
+# A stop whose probe fails still names the fs for the repair marker from it
+guard_put() {
+	if test -n "$1"; then echo "$$ $1" > "$GUARD"
+	else echo "$$" > "$GUARD"
+	fi
+}
+
+guard_fs() {
+	_gp=; _gf=
+	test -r "$GUARD" && read -r _gp _gf < "$GUARD" 2>/dev/null
+	printf '%s\n' "$_gf"
+}
+
+# the repair marker: the fs type when one is known, else empty so
+# x7-datarepair probes the card itself (never guesses a fsck)
+mark_dirty() {
+	if test -n "$1"; then echo "$1" > /run/x7-data.dirty
+	else : > /run/x7-data.dirty
+	fi
 }
 
 probe_get() {
@@ -166,13 +210,15 @@ start() {
 	test -e "$GUARD" && return 6
 	mountpoint -q "$MNT" || return 4
 	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) || return 4
-	case "$(probe_get fs)" in
+	fs=$(probe_get fs)
+	case "$fs" in
 	exfat|fat32) ;;
 	*) return 4 ;;
 	esac
+	first_fs=$fs
 	# the guard first, then the repair's lock: a repair that starts now
 	# finds the guard (x7-datarepair looks again right before its check)
-	echo "$$" > "$GUARD"
+	guard_put "$first_fs"
 	if ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; then
 		rm -f "$GUARD"
 		klog "X7DATA check in progress: not given to the PC" 4
@@ -181,7 +227,16 @@ start() {
 	sync
 	if ! umount "$MNT" 2>/dev/null || mountpoint -q "$MNT" ||
 		mounted_anywhere; then
-		mountpoint -q "$MNT" || mount_back
+		if ! mountpoint -q "$MNT"; then
+			if ! mount_back; then
+				# X7DATA is not mounted here: keep the guard
+				# (mount_back put it back) so status is ejected
+				# and stop retries the mount
+				x7_lock_drop "$REPAIRLOCK"
+				klog "X7DATA is in use and could not be mounted back: stop will retry" 4
+				return 2
+			fi
+		fi
 		rm -f "$GUARD"
 		x7_lock_drop "$REPAIRLOCK"
 		klog "X7DATA is in use: not given to the PC" 4
@@ -193,11 +248,24 @@ start() {
 	# before handing it over. Clean continues; problems or no check
 	# are not exported and leave the repair prompt path.
 	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) || {
-		mountpoint -q "$MNT" || mount_back
+		if ! mountpoint -q "$MNT"; then
+			if ! mount_back; then
+				# the card is not verified and is not mounted:
+				# leave the first probe's fs and offer the repair
+				mark_dirty "$first_fs"
+				rm -f "$GUARD"
+				x7_lock_drop "$REPAIRLOCK"
+				klog "USB drive: X7DATA could not be read after the unmount and could not be mounted back: repair offered" 4
+				return 9
+			fi
+		fi
+		# unverified but mounted back: the check did not run, so
+		# offer the repair rather than quietly passing as clean
+		mark_dirty "$first_fs"
 		rm -f "$GUARD"
 		x7_lock_drop "$REPAIRLOCK"
-		klog "USB drive: X7DATA could not be read after the unmount: not given to the PC" 4
-		return 4
+		klog "USB drive: X7DATA could not be read after the unmount: mounted back, repair offered" 4
+		return 1
 	}
 	fs=$(probe_get fs)
 	state=clean
@@ -212,10 +280,9 @@ start() {
 				klog "USB drive: X7DATA $state after the check" 5
 			fi
 		else
-			echo "$fs" > /run/x7-data.dirty
+			mark_dirty "$fs"
 			rm -f "$GUARD"
-			mount_back
-			if ! mountpoint -q "$MNT"; then
+			if ! mount_back; then
 				x7_lock_drop "$REPAIRLOCK"
 				return 9
 			fi
@@ -228,8 +295,15 @@ start() {
 		# drive could not be taken back: the guard stays, and
 		# "status" sends the frontend to finish it with "stop"
 		if test "$("$GADGET" storage-state)" = off; then
+			if ! mount_back; then
+				# the card was verified: no dirty marker; the guard
+				# is back (mount_back restored it) so status is
+				# ejected and stop retries the mount
+				x7_lock_drop "$REPAIRLOCK"
+				klog "USB drive: X7DATA could not be mounted back after the refusal: stop will retry" 4
+				return 5
+			fi
 			rm -f "$GUARD"
-			mount_back
 		fi
 		x7_lock_drop "$REPAIRLOCK"
 		return 5
@@ -240,16 +314,27 @@ start() {
 }
 
 # S05x7data's mount (it refuses while the guard is there: the guard goes
-# just before)
+# just before and is written back exactly as it was when the mount fails).
+# 1 when X7DATA is not mounted after the try.
 mount_back() {
-	g=
-	test -e "$GUARD" && g=1 && rm -f "$GUARD"
+	_had=0; _g=
+	if test -e "$GUARD"; then
+		_had=1
+		_g=$(cat "$GUARD" 2>/dev/null)
+		rm -f "$GUARD"
+	fi
 	/etc/init.d/S05x7data mount > /dev/null 2>&1
-	test -n "$g" && echo "$$" > "$GUARD"
-	return 0
+	if test "$_had" = 1; then
+		if test -n "$_g"; then printf '%s\n' "$_g" > "$GUARD"
+		else : > "$GUARD"
+		fi
+	fi
+	mountpoint -q "$MNT"
 }
 
 stop() {
+	stop_final=0
+	test "${1:-}" = final && stop_final=1
 	# nothing to take back: X7DATA is ours and mounted (a mounted exFAT
 	# reads as dirty, so no probe either)
 	if test "$("$GADGET" storage-state)" = off && ! test -e "$GUARD" &&
@@ -263,27 +348,54 @@ stop() {
 			return 3
 		fi
 	fi
+	# A guardless stop with the card not mounted still has to say ejected
+	# if the lock is held: read the fs type before the wait so the guard
+	# can be restored with it on giving up.
+	pre_fs=
+	if test ! -e "$GUARD" && ! mountpoint -q "$MNT"; then
+		pre_probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) &&
+			pre_fs=$(printf '%s\n' "$pre_probe" | sed -n 's/^fs=//p')
+	fi
 	# the PC may not have closed it cleanly (pulled without Eject): check
 	# exFAT read-only before mounting rw (no automatic repair). Clean
 	# continues; problems or no check leave /run/x7-data.dirty, as boot
 	# does, and return 1 so the repair is offered. A repair already
-	# running holds the repair lock: leave X7DATA unmounted for it (exit 2).
-	if ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; then
-		rm -f "$GUARD"
-		klog "X7DATA check in progress: not mounted here" 4
-		return 2
-	fi
+	# running holds the repair lock: it refuses while our guard exists
+	# and drops the lock, so retry for a few seconds before giving up.
+	# Giving up keeps the guard (status ejected) for the frontend to retry.
+	i=0
+	while ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; do
+		i=$((i + 1))
+		if test "$i" -ge 4; then
+			if test ! -e "$GUARD" && ! mountpoint -q "$MNT"; then
+				guard_put "$pre_fs"
+			fi
+			klog "X7DATA check in progress: not mounted here (guard kept)" 4
+			return 2
+		fi
+		sleep 1
+	done
 	rc=0
+	old_fs=$(guard_fs)
+	test -n "$old_fs" || old_fs=$pre_fs
 	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null)
+	prc=$?
 	fs=$(probe_get fs)
-	if test "$(probe_get dirty)" = 1; then
+	if test "$prc" -ne 0; then
+		# unverified: a failed probe is "no check", never clean; the
+		# fs type comes from the guard or whatever the probe printed
+		test -n "$fs" || fs=$old_fs
+		mark_dirty "$fs"
+		rc=1
+		klog "X7DATA could not be read after the PC: repair offered" 4
+	elif test "$(probe_get dirty)" = 1; then
 		if test "$fs" = exfat; then
 			if ! check_exfat; then
-				echo "$fs" > /run/x7-data.dirty
+				mark_dirty "$fs"
 				rc=1
 			fi
 		else
-			echo "$fs" > /run/x7-data.dirty
+			mark_dirty "$fs"
 			echo "<4>x7game: X7DATA ($fs) was not closed cleanly by the PC" > /dev/kmsg 2>/dev/null
 			rc=1
 		fi
@@ -291,7 +403,30 @@ stop() {
 	rm -f "$GUARD"
 	mountpoint -q "$MNT" || /etc/init.d/S05x7data mount > /dev/null 2>&1
 	if ! mountpoint -q "$MNT"; then
+		if test "$rc" = 1; then
+			# unverified or found problems: the repair is offered
+			# (it mounts the card), no guard needed
+			x7_lock_drop "$REPAIRLOCK"
+			klog "X7DATA could not be mounted again after the stop: repair offered" 4
+			return 9
+		fi
+		if test "$stop_final" = 1; then
+			# the last capped try of a verified card that still does
+			# not mount: mark it dirty with its fs, drop the guard
+			# and offer the repair (the user confirms before fsck)
+			test -n "$fs" || fs=$old_fs
+			mark_dirty "$fs"
+			x7_lock_drop "$REPAIRLOCK"
+			klog "X7DATA could not be mounted again after the stop: repair offered" 4
+			return 9
+		fi
+		# a verified clean card whose mount failed: no false dirty
+		# marker; keep the guard (status ejected) so the frontend's
+		# bounded retry or a later stop can mount it
+		test -n "$fs" || fs=$old_fs
+		guard_put "$fs"
 		x7_lock_drop "$REPAIRLOCK"
+		klog "X7DATA could not be mounted again after the stop (guard kept)" 4
 		return 2
 	fi
 	klog "X7DATA is back from the PC"
@@ -304,13 +439,13 @@ stop() {
 # start's unmount and its storage-on would leave it mounted here and on the
 # PC). The x7-lock.sh folder lock, its owner's pid in it; a dead owner's is
 # taken over.
-locked() {	# locked <start|stop>: 7 when another one runs
+locked() {	# locked <function> [arg...]: 7 when another one runs
 	. /usr/libexec/x7-lock.sh || return 7
 	x7_lock_take "$LOCK" "x7-usb-transfer" || return 7
 	rm -f "$CHECK"
 	trap 'rm -f "$CHECK"; x7_lock_drop "$REPAIRLOCK"; x7_lock_drop "$LOCK"' EXIT
 	trap 'exit 8' INT TERM HUP
-	"$1"
+	"$@"
 	lrc=$?
 	rm -f "$CHECK"
 	x7_lock_drop "$REPAIRLOCK"
@@ -321,7 +456,7 @@ locked() {	# locked <start|stop>: 7 when another one runs
 
 case "$1" in
 start)	locked start; exit $? ;;
-stop)	locked stop; exit $? ;;
+stop)	locked stop "${2:-}"; exit $? ;;
 status)
 	# a start or stop at work: wait for it to say
 	p=$(cat "$LOCK/pid" 2>/dev/null)
@@ -377,7 +512,7 @@ unplugged)
 	fi
 	;;
 *)
-	echo "usage: x7-usb-transfer start|status|stop|charge|debug|unplugged" >&2
+	echo "usage: x7-usb-transfer start|status|stop [final]|charge|debug|unplugged" >&2
 	exit 64
 	;;
 esac
