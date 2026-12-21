@@ -1384,7 +1384,7 @@ t_low2() {	# review A Low 2: the user's x7game.cfg lines reach the scripts'
 	# S05x7data: a "created=1" line in the settings must not hide the
 	# "not closed cleanly" prompt
 	new_env low2c
-	printf 'zram_mb=32\n' > "$T/run/x7game.conf"
+	printf 'zram_mb=128\n' > "$T/run/x7game.conf"
 	stub x7-datapart-stub 'case "$1" in
 probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
 entry1=ok entry2=ours entry2_sectors=1902848 fs=fat32 fs_sectors=1902846 dirty=1" | tr " " "\n" ;;
@@ -3804,6 +3804,61 @@ t_alsa_conf() {	# parse the shipped config with the host's alsa-lib
 		"$al" broken "$A/basebroken.conf"
 }
 
+t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
+	# (disksize is uncompressed capacity: RAM is used only as swap fills)
+	new_env zram
+	mkdir -p "$T/sys/block/zram0"
+	: > "$T/sys/block/zram0/disksize"
+	stub mkswap 'echo "mkswap $*" >> "$EV"'
+	stub swapon 'echo "swapon $*" >> "$EV"'
+	prep "$OVL/etc/init.d/S41x7zram" "$T/initd/S41x7zram"
+	# the script sets up swap in the background: wait for its kmsg line
+	zram_wait() {
+		local i
+		for i in 1 2 3 4 5 6 7 8 9 10; do
+			[ -s "$T/dev/kmsg" ] && return 0
+			sleep 0.1
+		done
+		return 1
+	}
+	zram_run() {	# zram_run <config-line>: resets the device, runs, waits
+		: > "$T/sys/block/zram0/disksize"
+		: > "$T/dev/kmsg"
+		printf '%s\n' "$1" > "$T/run/x7game.conf"
+		run "$T/initd/S41x7zram" start
+		zram_wait
+	}
+
+	zram_run ''
+	check "ZRAM no setting gives a 128 MiB disksize (134217728 bytes)" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 134217728 ]
+	check "ZRAM the boot log says 128 MiB" \
+		grep -q "zram swap on (128 MiB)" "$T/dev/kmsg"
+
+	zram_run 'zram_mb=64'
+	check "ZRAM a config value of 64 MiB is honoured" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 67108864 ]
+
+	zram_run 'zram_mb=200'
+	check "ZRAM a value over 128 is clamped to 128 MiB" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 134217728 ]
+
+	zram_run 'zram_mb=16'
+	check "ZRAM a value under 32 is clamped to 32 MiB" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 33554432 ]
+
+	zram_run 'zram_mb=abc'
+	check "ZRAM a bad value falls back to 128 MiB" \
+		[ "$(cat "$T/sys/block/zram0/disksize")" = 134217728 ]
+
+	: > "$T/sys/block/zram0/disksize"
+	: > "$T/dev/kmsg"
+	printf 'zram_mb=0\n' > "$T/run/x7game.conf"
+	run "$T/initd/S41x7zram" start
+	check "ZRAM 0 leaves swap off (no disksize, no log)" \
+		eval '[ ! -s "$T/sys/block/zram0/disksize" ] && [ ! -s "$T/dev/kmsg" ]'
+}
+
 # --- run everything under each shell ------------------------------------------
 # (the stock files are pinned once: nothing here depends on the shell)
 t_stock
@@ -3827,6 +3882,7 @@ for SHN in $SHELLS; do
 		check "syntax ($SHN -n) ${f#"$ROOT"/}" $SHC -n "$f"
 	done
 	t_audio_mono
+	t_zram
 	t_alsa_conf
 	t_sys1
 	t_sys4

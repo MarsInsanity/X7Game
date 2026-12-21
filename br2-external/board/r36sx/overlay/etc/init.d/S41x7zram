@@ -7,8 +7,8 @@
 # S40x7ram has given Linux the AVP memory.
 test "$1" = start || exit 0
 test -f /run/x7game.conf && . /run/x7game.conf
-mb=${zram_mb:-32}
-case "$mb" in *[!0-9]*|'') mb=32 ;; esac
+mb=${zram_mb:-128}
+case "$mb" in *[!0-9]*|'') mb=128 ;; esac
 test "$mb" -eq 0 && exit 0
 test "$mb" -lt 32 && mb=32
 test "$mb" -gt 128 && mb=128
