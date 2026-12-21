@@ -896,7 +896,6 @@ This name cannot be used	Ovaj naziv se ne može koristiti
 Total	Ukupno
 Used	Iskorišćeno
 View	Prikaži
-Wrong PIN	Pogrešan PIN
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ovo je sistem konzole koji je u radu, a ne sačuvane datoteke. Ovdje se ne može mijenjati, kopirati ni mjeriti.
 These files start the console. If you change them, it might not start any more. Go on?	Ove datoteke pokreću konzolu. Ako ih promijeniš, možda se više neće pokrenuti. Nastaviti?
 The security settings cannot be saved, so the PIN is not asked here.	Bezbjednosna podešavanja ne mogu da se sačuvaju, pa se PIN ovdje ne traži.

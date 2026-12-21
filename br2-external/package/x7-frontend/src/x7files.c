@@ -39,6 +39,8 @@
 /* the test build says what the program did, on stderr, for the tests to read */
 #ifdef X7_HEADLESS
 #define TRACE(...) do { fprintf(stderr, "x7files: " __VA_ARGS__); fputc('\n', stderr); } while (0)
+extern long long vm_now;	/* x7ui_core.c: the test's frame clock */
+extern unsigned long x7_test_statfs_calls;	/* statwrap.c: statfs calls */
 #else
 #define TRACE(...) do { } while (0)
 #endif
@@ -333,6 +335,31 @@ static long long mono_ms(void)
 	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* TEMPORARY DIAGNOSTICS, kept for the owner's next console run (remove
+ * after it): the delete question's timing, in monotonic milliseconds,
+ * written to stderr in every build (x7-launch runs the File Manager with
+ * its output in last-game.log, the log a bug report collects), so one
+ * console run shows where the time between choosing Delete and the
+ * question goes. Delete chosen, each check done, and the question drawn
+ * (through x7ui_dialog_drawn()). */
+static long long dt0;
+static int op_timed;		/* op_ok() called for the delete question */
+
+static void dt_mark(const char *what)
+{
+	long long now = mono_ms();
+
+	if (!dt0)
+		dt0 = now;
+	fprintf(stderr, "x7-files: delete timing: %s t=%lld ms (+%lld ms)\n",
+		what, now, now - dt0);
+}
+
+static void delete_drawn(void)
+{
+	dt_mark("question drawn");
+}
+
 /* an error in words: ours, translated, and the system's for the rest */
 static const char *err_text(int e)
 {
@@ -390,19 +417,11 @@ static void say_error(const char *name, int e)
 
 /* ------------------------------------------------------------- the PIN */
 
-static void wait_message(void)
-{
-	char t[64];
-	int w = sec_wait_s();
-
-	snprintf(t, sizeof(t), T("Try again in %d:%02d"), w / 60, w % 60);
-	say(T("System files"), t, NULL);
-}
-
 /* a wrong try that could not be written to the card (it went read-only, or
  * full) was only counted in memory: a start of this program would give the
  * tries back. From then on this run does not ask for the PIN again */
 static int tries_lost;
+static int pin_unsaved;		/* the pad closed on such a try */
 
 static void nosave_message(void)
 {
@@ -411,13 +430,58 @@ static void nosave_message(void)
 	      "not asked here."), NULL);
 }
 
+static int pin_wait_s(void *ctx)
+{
+	(void)ctx;
+	return sec_wait_s();
+}
+
+static int pin_tries_left(void *ctx)
+{
+	(void)ctx;
+	return sec_tries_left();
+}
+
+/* the wheel's enter: security.c checks the digits and counts the try (its
+ * five tries and doubling cool-down, unchanged). A match closes the pad
+ * with X7UI_OK; a wrong one leaves it up with the tries left / cool-down
+ * line under the wheel. A try that could not be written to the card closes
+ * the pad at once: the caller says why and does not ask again this run. */
+static int pin_verify(void *ctx, const char *digits)
+{
+	int rc;
+
+	(void)ctx;
+	rc = sec_verify_pin(digits);
+	if (rc == SEC_OK) {
+		unlocked = 1;
+		TRACE("unlocked");
+		return X7UI_OK;
+	}
+	if (rc != SEC_WRONG && rc != SEC_WAIT) {
+		TRACE("pin error %d", rc);
+		return X7UI_CANCEL;
+	}
+	if (!sec_tries_saved()) {
+		tries_lost = 1;
+		pin_unsaved = 1;
+		TRACE("tries lost");
+		return X7UI_CANCEL;
+	}
+	if (rc == SEC_WAIT)
+		TRACE("pin wait %d", sec_wait_s());
+	else
+		TRACE("pin wrong tries %d", sec_tries_left());
+	return X7UI_PIN_WRONG;
+}
+
 /* The PIN, once per run: 1 when this run may go outside /share. With no PIN
  * set it never may (and says how to change that); a security file that could
- * not be read counts as a PIN that cannot be checked. */
+ * not be read counts as a PIN that cannot be checked. The wheel is the
+ * frontend's (x7ui_pinpad): the cool-down ticks on it while it runs. */
 static int unlock(void)
 {
-	char digits[SEC_PIN_MAX + 2];
-	int len, min, max, r, rc;
+	int len, ndig, r;
 
 	if (unlocked)
 		return 1;
@@ -440,46 +504,20 @@ static int unlock(void)
 		nosave_message();
 		return 0;
 	}
-	if (sec_wait_s() > 0) {
-		wait_message();
-		return 0;
-	}
-	/* the PIN's length as the file says; when the file does not say (a
-	 * damaged or missing pin_len line), any of 4..6 digits is taken and
-	 * checked - a 6-digit PIN must not be locked out by a guess of 4 */
+	/* the wheel's slots: the PIN's own length as the file says; when
+	 * the file does not say (a damaged or missing pin_len line) the
+	 * pad asks 4, 5 or 6 first, so a 6-digit PIN is not locked out by
+	 * a guess of 4 */
 	len = sec_pin_len();
-	min = max = len;
-	if (!sec_pin_len_known() || len < SEC_PIN_MIN || len > SEC_PIN_MAX) {
-		min = SEC_PIN_MIN;
-		max = SEC_PIN_MAX;
-	}
-	digits[0] = 0;
-	r = x7ui_input(T("Enter PIN"), NULL, digits, sizeof(digits), min, max,
-		       X7UI_SECRET | X7UI_DIGITS);
-	if (r != X7UI_OK) {
-		memset(digits, 0, sizeof(digits));
-		return 0;
-	}
-	rc = sec_verify_pin(digits);
-	memset(digits, 0, sizeof(digits));
-	if (rc == SEC_OK) {
-		unlocked = 1;
-		TRACE("unlocked");
+	ndig = !sec_pin_len_known() || len < SEC_PIN_MIN ||
+	       len > SEC_PIN_MAX ? 0 : len;
+	pin_unsaved = 0;
+	r = x7ui_pinpad(T("Enter PIN"), ndig, pin_verify, pin_wait_s,
+			pin_tries_left, NULL);
+	if (r == X7UI_OK)
 		return 1;
-	}
-	if (rc == SEC_WAIT) {
-		wait_message();
-	} else {
-		char t[48];
-
-		snprintf(t, sizeof(t), T("tries left: %d"), sec_tries_left());
-		say(T("Wrong PIN"), t, NULL);
-	}
-	/* the wrong try (or the one that began the wait) is not on the card:
-	 * said, and the PIN is not asked again in this run */
-	if (!sec_tries_saved()) {
-		tries_lost = 1;
-		TRACE("tries lost");
+	if (tries_lost && pin_unsaved) {
+		pin_unsaved = 0;
 		nosave_message();
 	}
 	return 0;
@@ -518,7 +556,7 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 
 	for (i = 0; i < 2; i++) {
 		char real[PATH_MAX];
-		int kind;
+		int kind, ro = 0;
 
 		if (!ps[i])
 			continue;
@@ -530,14 +568,20 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 			in_share = 1;
 		else if (!unlock())
 			return 0;
-		kind = fo_fs_kind(real);
+		if (op_timed)
+			dt_mark("path/PIN check");
+		/* the mount table once for the kind and the read-only flags
+		 * (the mount's ro option and the superblock's) */
+		kind = fo_fs_kind_ro(real, wr[i] ? &ro : NULL);
+		if (op_timed)
+			dt_mark("kind/read-only check");
 		if (kind == FO_FS_SYSTEM) {
 			system_message();
 			return 0;
 		}
 		/* a read-only file system (the root): said once, here, and
 		 * not once for every file the operation would fail on */
-		if (wr[i] && fo_fs_readonly(real)) {
+		if (wr[i] && ro) {
 			TRACE("readonly %s", real);
 			say(T("File Manager"), err_text(FO_E_RDONLY), NULL);
 			return 0;
@@ -546,16 +590,21 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 			boot_write = 1;
 	}
 	/* a folder that is a mount point of the running system, inside a
-	 * folder that is not (/run, in /) */
-	for (i = 0; i < n; i++)
-		if (fo_fs_kind_at(a, names[i]) == FO_FS_SYSTEM) {
-			system_message();
-			return 0;
-		}
+	 * folder that is not (/run, in /): looked at together, the mount
+	 * table read for the folder and for a mount point, never once per
+	 * name */
+	if (n > 0 && names && fo_fs_kind_names(a, names, n) == FO_FS_SYSTEM) {
+		system_message();
+		return 0;
+	}
+	if (op_timed)
+		dt_mark("system-mount check");
 	if ((a_wr || b_wr) && in_share && usb_busy()) {
 		usb_message();
 		return 0;
 	}
+	if (op_timed)
+		dt_mark("USB check");
 	if (boot_write)
 		TRACE("bootwarn");
 	if (boot_write &&
@@ -564,6 +613,8 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 			 "it might not start any more. Go on?"),
 		       NULL, NULL, 1) != X7UI_OK)
 		return 0;
+	if (op_timed && boot_write)
+		dt_mark("boot warning");
 	return 1;
 }
 
@@ -950,9 +1001,11 @@ static int h_progress(void *ctx, const char *name, unsigned long long done,
 				  (unsigned long long)(done * 1000 / total));
 		x7ui_progress(r->title, shown, v, 1000);
 		r->last_ms = now ? now : 1;
-		if (x7ui_progress_cancelled())
-			r->cancelled = 1;
 	}
+	/* B is looked at on every step, not only when the bar is redrawn:
+	 * a quick delete or copy stops at once */
+	if (!r->cancelled && x7ui_progress_cancelled())
+		r->cancelled = 1;
 	return r->cancelled;
 }
 
@@ -1103,23 +1156,32 @@ static void do_delete(void)
 {
 	struct panel *s = &P[act];
 	const char **names;
-	int n, i, res = FO_DONE, any_dir = 0;
+	int n, i, res = FO_DONE, any_dir = 0, ok, ans;
 	struct run run = { NULL, 0, 0, -1 };
 	struct fo_hooks h = { h_progress, h_exists, h_error, &run };
 	struct fo_stats st, all;
 	char text[600], shown[96], list[300] = "";
 
+	dt0 = 0;
+	dt_mark("chosen");
 	run.title = T("Deleting");
 	names = calloc((size_t)s->n + 1, sizeof(*names));
 	if (!names)
 		return;
 	n = targets(s, names, s->n);
+	dt_mark("targets");
 	if (!n) {
 		toast(T("Nothing to do"), 1500);
 		free(names);
 		return;
 	}
-	if (!op_ok(s->path, 1, NULL, 0, names, n)) {
+	TRACE("delete %d frame %lld statfs %lu", n, vm_now,
+	      x7_test_statfs_calls);
+	op_timed = 1;
+	ok = op_ok(s->path, 1, NULL, 0, names, n);
+	op_timed = 0;
+	dt_mark("checks done");
+	if (!ok) {
 		free(names);
 		return;
 	}
@@ -1151,7 +1213,12 @@ static void do_delete(void)
 	if (any_dir)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text),
 			 "\n%s", T("A folder goes with everything in it."));
-	if (x7ui_yesno(T("Delete"), text, NULL, NULL, 1) != X7UI_OK) {
+	TRACE("ask delete %d mount-scans %d frame %lld statfs %lu", n,
+	      fo_mount_scans(), vm_now, x7_test_statfs_calls);
+	x7ui_dialog_drawn(delete_drawn);
+	ans = x7ui_yesno(T("Delete"), text, NULL, NULL, 1);
+	x7ui_dialog_drawn(NULL);
+	if (ans != X7UI_OK) {
 		free(names);
 		return;
 	}

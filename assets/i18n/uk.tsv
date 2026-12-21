@@ -896,7 +896,6 @@ This name cannot be used	Цю назву не можна використати
 Total	Усього
 Used	Використано
 View	Переглянути
-Wrong PIN	Неправильний PIN
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Це працююча система консолі, а не збережені файли. Тут її не можна змінювати, копіювати чи вимірювати.
 These files start the console. If you change them, it might not start any more. Go on?	Ці файли запускають консоль. Якщо їх змінити, вона може більше не запуститися. Продовжити?
 The security settings cannot be saved, so the PIN is not asked here.	Налаштування безпеки не вдається зберегти, тому PIN-код тут не запитується.
