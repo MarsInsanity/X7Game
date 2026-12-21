@@ -160,9 +160,10 @@ static void page_enter(void)
 
 	if (!pw_full(&w))
 		return;		/* an untouched slot: nothing to enter yet */
-	pw_digits(&w, buf);
 	if (flow == PP_VERIFY || (flow == PP_CHANGE && phase == 0)) {
+		pw_digits(&w, buf);
 		rc = sec_verify_pin(buf);
+		explicit_bzero(buf, sizeof(buf));
 		if (rc == SEC_OK) {
 			if (flow == PP_CHANGE) {
 				/* the current PIN: now the new one, its
@@ -198,8 +199,10 @@ static void page_enter(void)
 	}
 	/* a first PIN with the start-up lock it was made for; a changed one
 	 * keeps the lock as it is */
+	pw_digits(&w, buf);
 	rc = flow == PP_SET && !sec_pin_set() ?
 	     sec_set_pin_lock(buf, new_lock) : sec_set_pin(buf);
+	explicit_bzero(buf, sizeof(buf));
 	if (rc == SEC_OK) {
 		trace("PIN stored");
 		page_finish(1);
@@ -367,6 +370,7 @@ static void lock_enter(void)
 		return;
 	pw_digits(&w, buf);
 	rc = sec_verify_pin(buf);
+	explicit_bzero(buf, sizeof(buf));
 	if (rc == SEC_WRONG) {
 		wrong_seen = 1;
 		trace("wrong PIN");

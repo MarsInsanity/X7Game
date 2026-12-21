@@ -19,7 +19,6 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <limits.h>
 #include <linux/fb.h>
 #include <linux/input.h>
 #include <linux/kd.h>
@@ -674,77 +673,11 @@ static int game_running(void)
 	return found;
 }
 
-/* is opt one of the comma-separated options of a mount table's field? */
-static int share_opt(const char *opts, const char *opt)
-{
-	size_t n = strlen(opt);
-	const char *p = opts;
-
-	while (p && *p) {
-		const char *e = strchr(p, ',');
-		size_t l;
-
-		if (!e)
-			e = p + strlen(p);
-		l = (size_t)(e - p);
-		if (l == n && !strncmp(p, opt, n))
-			return 1;
-		p = *e ? e + 1 : NULL;
-	}
-	return 0;
-}
-
-/* 1 when /share is mounted read-only: the ro flag in the kernel's mount
- * table, the mount's own option or the superblock's (after " - ", as
- * errors=remount-ro puts ro there while the mount field stays rw); of
- * stacked mounts at one point the last one is on top */
-static int share_ro(void)
-{
-	char real[PATH_MAX], *line = NULL;
-	size_t cap = 0, ml;
-	FILE *f;
-	int best = -1, best_ro = 0;
-
-	if (!realpath("/share", real))
-		snprintf(real, sizeof(real), "%s", "/share");
-	f = fopen("/proc/self/mountinfo", "re");
-	if (!f)
-		return 0;
-	while (getline(&line, &cap, f) > 0) {
-		char *tok[64], *t, *sp = NULL, *mp, *sopt = "";
-		int n = 0, i;
-
-		for (t = strtok_r(line, " \n", &sp); t && n < 64;
-		     t = strtok_r(NULL, " \n", &sp))
-			tok[n++] = t;
-		if (n < 6)
-			continue;
-		mp = tok[4];
-		ml = strlen(mp);
-		if (!((ml == 1 && mp[0] == '/') ||
-		      (!strncmp(real, mp, ml) &&
-		       (real[ml] == 0 || real[ml] == '/'))))
-			continue;
-		if ((int)ml < best)
-			continue;
-		for (i = 6; i + 1 < n; i++)
-			if (!strcmp(tok[i], "-")) {
-				if (i + 3 < n)
-					sopt = tok[i + 3];
-				break;
-			}
-		best = (int)ml;
-		best_ro = share_opt(tok[5], "ro") || share_opt(sopt, "ro");
-	}
-	free(line);
-	fclose(f);
-	return best >= 0 ? best_ro : 0;
-}
-
 /* Why games may not save on X7DATA, or NULL. The exFAT driver turns the
- * partition read-only after an error; a full card fails the same way.
- * Only when X7DATA is mounted: the root file system under an empty /share is
- * read-only anyway, and the "not ready" message covers that case. */
+ * partition read-only after an error (statvfs's ST_RDONLY, as games.c);
+ * a full card fails the same way. Only when X7DATA is mounted: the root
+ * file system under an empty /share is read-only anyway, and the "not
+ * ready" message covers that case. */
 static const char *share_problem(void)
 {
 	struct stat sh, root;
@@ -752,10 +685,11 @@ static const char *share_problem(void)
 
 	if (stat("/share", &sh) || stat("/", &root) || sh.st_dev == root.st_dev)
 		return NULL;
-	if (share_ro())
+	if (statvfs("/share", &v))
+		return NULL;
+	if (v.f_flag & ST_RDONLY)
 		return "X7DATA is read-only: games will not save. Check the card on a PC.";
-	if (!statvfs("/share", &v) &&
-	    (unsigned long long)v.f_bavail * v.f_frsize < SHARE_LOW)
+	if ((unsigned long long)v.f_bavail * v.f_frsize < SHARE_LOW)
 		return "X7DATA is almost full: games may not save.";
 	return NULL;
 }

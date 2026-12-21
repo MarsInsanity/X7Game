@@ -335,12 +335,13 @@ static long long mono_ms(void)
 	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-/* The delete question's timing, in monotonic milliseconds: written to
- * stderr in every build (x7-launch runs the File Manager with its output
- * in last-game.log, the log a bug report collects), so one console run
- * shows where the time between choosing Delete and the question goes.
- * Delete chosen, each check done, and the question drawn (through
- * x7ui_dialog_drawn()). */
+/* TEMPORARY DIAGNOSTICS, kept for the owner's next console run (remove
+ * after it): the delete question's timing, in monotonic milliseconds,
+ * written to stderr in every build (x7-launch runs the File Manager with
+ * its output in last-game.log, the log a bug report collects), so one
+ * console run shows where the time between choosing Delete and the
+ * question goes. Delete chosen, each check done, and the question drawn
+ * (through x7ui_dialog_drawn()). */
 static long long dt0;
 static int op_timed;		/* op_ok() called for the delete question */
 

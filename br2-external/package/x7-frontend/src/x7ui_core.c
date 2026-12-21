@@ -1284,6 +1284,7 @@ static void pin_draw(struct uloop *d)
 	}
 	pw_draw_wheel(&P->w, 140);
 	wait = pin_wait(P);
+	P->last_wait = wait;	/* the second drawn; the tick compares to it */
 	wrong = P->wrong_seen && P->tries_left != NULL;
 	tries = wait <= 0 && wrong ? P->tries_left(P->ctx) : 0;
 	pw_draw_status(270, wait, tries, wrong);
@@ -1330,7 +1331,7 @@ static int pin_key(struct uloop *d, int k)
 		return -1;
 	pw_digits(&P->w, digits);
 	r = P->verify(P->ctx, digits);
-	memset(digits, 0, sizeof(digits));
+	explicit_bzero(digits, sizeof(digits));
 	if (r == X7UI_PIN_WRONG) {
 		P->wrong_seen = 1;
 		return -1;
@@ -1338,18 +1339,15 @@ static int pin_key(struct uloop *d, int k)
 	return r;	/* X7UI_OK, or the result the caller closed with */
 }
 
-/* the cool-down counts down: a new second redraws the status line */
+/* the cool-down counts down: a new second redraws the status line; the
+ * drawn second is recorded by pin_draw(), so the tick keeps asking until
+ * the frame is drawn */
 static int pin_tick(struct uloop *d, double dt)
 {
 	struct pindlg *P = d->ctx;
-	int wait = P->len_phase ? 0 : pin_wait(P);
 
 	(void)dt;
-	if (wait != P->last_wait) {
-		P->last_wait = wait;
-		return 1;
-	}
-	return 0;
+	return !P->len_phase && pin_wait(P) != P->last_wait;
 }
 
 int x7ui_pinpad(const char *title, int ndig, x7ui_pin_verify verify,
@@ -1378,7 +1376,7 @@ int x7ui_pinpad(const char *title, int ndig, x7ui_pin_verify verify,
 		fprintf(stderr, "x7ui: pinpad wheel %d\n", P.w.ndig);
 #endif
 	r = run(&d);
-	memset(&P.w, 0, sizeof(P.w));
+	explicit_bzero(&P.w, sizeof(P.w));
 	return r;
 }
 
