@@ -55,7 +55,6 @@
 #define XFER_CHECK	"/run/x7-usb-transfer.check"
 #define UDC_STATE	"/sys/class/udc/*/state"
 #define USB_CHARGE	"/run/x7-usb-charge"
-#define USB_DEBUG	"/run/x7-usb-debug"
 #define STARTED		"/run/x7-usb-started"
 #define CABLE_MS	250	/* the cable is looked at four times a second
 				   (one read of a sysfs file): the computer's
@@ -435,14 +434,6 @@ static int marker_exists(const char *rel)
 
 	path_of(p, sizeof(p), rel);
 	return access(p, F_OK) == 0;
-}
-
-static void marker_remove(const char *rel)
-{
-	char p[600];
-
-	path_of(p, sizeof(p), rel);
-	unlink(p);
 }
 
 /* the setting in sysconf's own words (the file is plain text a person may
@@ -1014,17 +1005,14 @@ static void cable_tick(long long t)
 	}
 	/* Passing through "default"/"addressed" after a suspend is the host
 	 * resetting the bus: a new connection. A host resume goes straight
-	 * "suspended" -> "configured". The old per-cable debugging choice
-	 * must not carry over to another computer; Charge only is the safe
-	 * direction and stays until the user picks again. */
+	 * "suspended" -> "configured". Charge only is the safe direction and
+	 * stays until the user picks again. */
 	if (was == CB_SUSP && s == CB_MID) {
 		conn_acted = 0;
 		quiet_until = 0;
-		marker_remove(USB_DEBUG);
 		ulog("usb cable: 'suspended' for %lld ms -> '%s': setting up "
-		     "again, a new connection (bus reset); per-cable USB "
-		     "debugging ended, Charge only kept", susp_ms,
-		     cable_name(s));
+		     "again, a new connection (bus reset); Charge only kept",
+		     susp_ms, cable_name(s));
 	}
 	if (s == CB_OUT) {
 		if (plug_pending) {
@@ -1270,12 +1258,19 @@ void usbx_init(void)
 
 /* The settings file was read (or read again): keep the boot partition's
  * usb_connect mirror in step with sysconf (a card saved by a build before
- * the mirror, a /boot replaced since, or the key gone again). */
+ * the mirror, a /boot replaced since, or the key gone again). Only a read
+ * that really came from a mounted X7DATA may change the mirror: when the
+ * card is not mounted or the settings file could not be read whole,
+ * sysconf's empty store is no evidence the key is gone, and removing a
+ * standing Charge only would fail open. */
 void usbx_settings_loaded(void)
 {
-	const char *v = sysconf_get(SC_USB_CONNECT, NULL);
+	const char *v;
 	char cur[16];
 
+	if (!sysconf_loaded() || !share_mounted())
+		return;
+	v = sysconf_get(SC_USB_CONNECT, NULL);
 	if (!v) {
 		devopts_set_usb_connect(NULL);
 		return;

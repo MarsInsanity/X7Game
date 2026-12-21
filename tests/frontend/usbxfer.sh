@@ -77,15 +77,13 @@ UXSTART="$UXPLUG,U,A,w1500"
 UXSYS='w300,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w700'
 ux_save() { cp "$PGROOT/$UXCFG" "$LOG/$1.cfg" 2>/dev/null || :; }
 ux_save_devopts() { cp "$PGROOT/boot/x7game/devopts" "$LOG/$1.devopts" 2>/dev/null || :; }
-ux_save_marks() {	# the per-cable Charge only / USB debugging markers after a run
-	local tag=$1 f
-	for f in x7-usb-charge x7-usb-debug; do
-		if [ -e "$PGROOT/run/$f" ]; then
-			: >"$LOG/$tag.$f"
-		else
-			rm -f "$LOG/$tag.$f"
-		fi
-	done
+ux_save_marks() {	# the per-cable Charge only marker after a run
+	local tag=$1
+	if [ -e "$PGROOT/run/x7-usb-charge" ]; then
+		: >"$LOG/$tag.x7-usb-charge"
+	else
+		rm -f "$LOG/$tag.x7-usb-charge"
+	fi
 }
 
 echo "== UX: Use USB to / Transfer files =="
@@ -137,18 +135,12 @@ unplugged|charge|debug)
 	# real script writes and removes)
 	case $1 in
 	charge)
-		rm -f "$R/x7-usb-charge.away" "$R/x7-usb-debug"
+		rm -f "$R/x7-usb-charge.away"
 		: > "$R/x7-usb-charge" ;;
 	debug)
-		rm -f "$R/x7-usb-charge.away"
-		if test -e "$R/x7-usb-charge" || ! test -e "$R/x7-usb-debug"; then
-			rm -f "$R/x7-usb-charge"
-			: > "$R/x7-usb-debug"
-		fi ;;
+		rm -f "$R/x7-usb-charge.away" "$R/x7-usb-charge" ;;
 	unplugged)
-		if test -e "$R/x7-usb-charge" || test -e "$R/x7-usb-debug"; then
-			rm -f "$R/x7-usb-charge" "$R/x7-usb-debug" "$R/x7-usb-charge.away"
-		fi ;;
+		rm -f "$R/x7-usb-charge" "$R/x7-usb-charge.away" ;;
 	esac
 	# the card can be written again once the command has cleared its fault
 	test -d "$S/system/logs/switcher.log" &&
@@ -243,6 +235,26 @@ ux_save_devopts ux_mirrorless
 ux_fresh
 ux_run ux_mirror_none "w800,q"
 ux_save_devopts ux_mirror_none
+# only a settings store really read from a mounted X7DATA may change the
+# mirror: X7DATA unmounted, or a settings file that cannot be read, keeps a
+# standing usb_connect=charge line (never fail open)
+ux_fresh
+printf 'usb_shell=on\nboot_console=off\nusb_connect=charge\n' >"$PGROOT/boot/x7game/devopts"
+mv "$PGROOT/share" "$PGROOT/share.mounted"
+mkdir "$PGROOT/share"
+ux_run ux_mirror_unmounted "w1000,q"
+ux_save_devopts ux_mirror_unmounted
+ux_fresh
+printf 'usb_shell=on\nboot_console=off\nusb_connect=charge\n' >"$PGROOT/boot/x7game/devopts"
+rm -f "$PGROOT/$UXCFG"
+mkdir "$PGROOT/$UXCFG"
+ux_run ux_mirror_unreadable "w1000,q"
+ux_save_devopts ux_mirror_unreadable
+ux_fresh
+printf 'usb_shell=on\nboot_console=off\nusb_connect=charge\n' >"$PGROOT/boot/x7game/devopts"
+printf 'usb_connect=files\0junk\n' >"$PGROOT/$UXCFG"
+ux_run ux_mirror_damaged "w1000,q"
+ux_save_devopts ux_mirror_damaged
 # The computer's side of a plug-in is quick: the udc says "default", then
 # "addressed", then "configured". A port that was suspended (a cable pulled
 # where there is nothing to sense it, or a computer asleep) and is set up again
@@ -271,8 +283,8 @@ ux_fresh
 ux_cfg usb_connect=files
 ux_run ux_sleep_susp "$UXPLUG,w1500,B,w500,R,w300,A,w1800,Wudc=suspended,w800,Wstate=standby=1,Wudc=configured,w20000,Wstate=standby=0,w2000,q"
 # A pick marks the connection handled; a later suspended -> default/addressed
-# (setting up) is a bus reset, a new connection: clear conn_acted, remove the
-# per-cable USB debugging marker, keep Charge only, ask or apply again
+# (setting up) is a bus reset, a new connection: clear conn_acted, keep
+# Charge only, ask or apply again
 ux_fresh
 ux_dbg
 ux_rc start 4
@@ -280,7 +292,6 @@ ux_run ux_reset_files "$UXPLUG,U,A,w800,Wudc=suspended,w1000,Wudc=default,w300,W
 ux_fresh
 ux_dbg
 ux_run ux_reset_debug "$UXPLUG,A,w600,Wudc=suspended,w1000,Wudc=default,w300,Wudc=addressed,w200,Wudc=configured,w1800,B,w300,q"
-ux_save_marks ux_reset_debug
 ux_fresh
 ux_dbg
 ux_run ux_reset_charge "$UXPLUG,D,A,w600,Wudc=suspended,w1000,Wudc=default,w300,Wudc=addressed,w200,Wudc=configured,w1800,B,w300,q"
@@ -289,7 +300,6 @@ ux_save_marks ux_reset_charge
 ux_fresh
 ux_dbg
 ux_run ux_reset_resume "$UXPLUG,A,w600,Wudc=suspended,w1500,Wudc=configured,w1800,q"
-ux_save_marks ux_reset_resume
 # under a standing setting the new connection applies the setting again
 ux_fresh
 ux_cfg usb_connect=charge
@@ -675,6 +685,19 @@ ck("no usb_connect key in sysconf: the mirror line is removed and the other "
    "boot_console=off\n" in devopts("ux_mirrorless"))
 ck("no usb_connect key and no devopts file: none is created (%r)" %
    devopts("ux_mirror_none"), devopts("ux_mirror_none") is None)
+ck("X7DATA unmounted: the boot usb_connect=charge mirror survives (%r)" %
+   devopts("ux_mirror_unmounted"),
+   devopts("ux_mirror_unmounted") is not None and
+   "usb_connect=charge\n" in devopts("ux_mirror_unmounted") and
+   "usb_shell=on\n" in devopts("ux_mirror_unmounted"))
+ck("unreadable settings file: the boot usb_connect=charge mirror survives "
+   "(%r)" % devopts("ux_mirror_unreadable"),
+   devopts("ux_mirror_unreadable") is not None and
+   "usb_connect=charge\n" in devopts("ux_mirror_unreadable"))
+ck("damaged settings file (NUL): the boot usb_connect=charge mirror "
+   "survives (%r)" % devopts("ux_mirror_damaged"),
+   devopts("ux_mirror_damaged") is not None and
+   "usb_connect=charge\n" in devopts("ux_mirror_damaged"))
 ck("child mode says so (%s)" % refused("ux_child")[:1],
    len(refused("ux_child")) == 1 and "child mode" in refused("ux_child")[0])
 ck("a suspended port set up again (default, addressed, configured) is a "
@@ -715,31 +738,24 @@ ck("pick Transfer files, then suspended -> setting up: asks again (%d opens, "
    "%s; %s)" % (len(opens("ux_reset_files")), cmds("ux_reset_files"), _b),
    len(opens("ux_reset_files")) == 2 and
    cmds("ux_reset_files") == ["start"] and _b and
-   any("new connection" in l and "per-cable USB debugging ended" in l and
-       "Charge only kept" in l for l in ulog("ux_reset_files")))
+   any("new connection" in l and "Charge only kept" in l
+       for l in ulog("ux_reset_files")))
 _b = [l for l in ulog("ux_reset_debug") if "bus reset" in l]
-ck("pick USB debugging, then suspended -> setting up: asks again and the "
-   "debug marker is gone (%d opens, %s, %s; %s)" %
-   (len(opens("ux_reset_debug")), cmds("ux_reset_debug"), _b,
-    mark("ux_reset_debug", "x7-usb-debug")),
+ck("pick USB debugging, then suspended -> setting up: asks again (%d opens, "
+   "%s, %s)" % (len(opens("ux_reset_debug")), cmds("ux_reset_debug"), _b),
    len(opens("ux_reset_debug")) == 2 and
-   cmds("ux_reset_debug") == ["debug"] and _b and
-   not mark("ux_reset_debug", "x7-usb-debug"))
+   cmds("ux_reset_debug") == ["debug"] and _b)
 _b = [l for l in ulog("ux_reset_charge") if "bus reset" in l]
-ck("pick Charge only, then suspended -> setting up: asks again, the charge "
-   "marker is kept, no debug marker (%d opens, %s; %s)" %
+ck("pick Charge only, then suspended -> setting up: asks again and the "
+   "charge marker is kept (%d opens, %s; %s)" %
    (len(opens("ux_reset_charge")), cmds("ux_reset_charge"), _b),
    len(opens("ux_reset_charge")) == 2 and
    cmds("ux_reset_charge") == ["charge"] and _b and
-   mark("ux_reset_charge", "x7-usb-charge") and
-   not mark("ux_reset_charge", "x7-usb-debug"))
+   mark("ux_reset_charge", "x7-usb-charge"))
 ck("pick then direct suspended -> configured resume: no new question (%d "
-   "opens, %s; debug marker %s)" %
-   (len(ask("ux_reset_resume")), cmds("ux_reset_resume"),
-    mark("ux_reset_resume", "x7-usb-debug")),
+   "opens, %s)" % (len(ask("ux_reset_resume")), cmds("ux_reset_resume")),
    len(ask("ux_reset_resume")) == 1 and
-   cmds("ux_reset_resume") == ["debug"] and
-   mark("ux_reset_resume", "x7-usb-debug"))
+   cmds("ux_reset_resume") == ["debug"])
 ck("setting Charge only across suspended -> setting up: applied again (%s)" %
    cmds("ux_reset_setting"),
    cmds("ux_reset_setting") == ["charge", "charge"] and
