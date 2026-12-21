@@ -100,6 +100,7 @@ struct paths {
 	const char *scale_attr;	/* the hardware scaler's attribute */
 	const char *devopts;	/* the developer options (the gate) */
 	const char *charge;	/* "Charge only" for this cable: off */
+	const char *udev;	/* "USB debugging" for this cable under Ask */
 	const char *security;	/* the security file (child mode) */
 	const char *state;	/* off / listening / connected */
 	const char *bench_lock;	/* x7-bench's lock: the pause */
@@ -118,6 +119,7 @@ static struct paths P = {
 	"/sys/bus/platform/devices/1883a000.framebuffer/scale",
 	"/boot/x7game/devopts",
 	"/run/x7-usb-charge",
+	"/run/x7-usb-debug",
 	"/boot/x7game/security",
 	"/run/x7-remote.state",
 	"/run/x7-bench.lock",
@@ -155,6 +157,7 @@ static void paths_from_env(void)
 	if ((s = getenv("X7R_BENCH_LOCK")) != NULL && *s) P.bench_lock = s;
 	if ((s = getenv("X7R_DEVOPS")) != NULL && *s) P.devopts = s;
 	if ((s = getenv("X7R_CHARGE")) != NULL && *s) P.charge = s;
+	if ((s = getenv("X7R_DEBUG")) != NULL && *s) P.udev = s;
 	if ((s = getenv("X7R_SECURITY")) != NULL && *s) P.security = s;
 	if ((s = getenv("X7R_BATTERY")) != NULL && *s) P.battery = s;
 	if ((s = getenv("X7R_EMU_INFO")) != NULL && *s) P.emu_info = s;
@@ -331,12 +334,16 @@ static void rtrim(char *s)
  * what keeps the two readers equal).  A file that cannot be read, or one
  * past the 1 MiB bound, is off. "Charge only" chosen for the cable
  * plugged in now (x7-usb-transfer charge) is off too, as x7-devopts has
- * it. */
+ * it. The mirrored standing setting is read the same way: usb_connect=
+ * charge is off; usb_connect=ask is off until USB debugging was chosen
+ * for this cable (/run/x7-usb-debug, x7-usb-transfer debug), and a
+ * missing usb_connect line keeps the old behaviour (the switch alone). */
 static int devopts_on(void)
 {
 	char *buf, *line;
 	size_t len;
 	int on = 0;
+	char uc[8] = "";
 
 	if (access(P.charge, F_OK) == 0)
 		return 0;
@@ -359,10 +366,20 @@ static int devopts_on(void)
 			if (strcmp(k, "usb_shell") == 0 &&
 			    (strcmp(v, "on") == 0 || strcmp(v, "off") == 0))
 				on = strcmp(v, "on") == 0;
+			else if (strcmp(k, "usb_connect") == 0 &&
+				 (strcmp(v, "ask") == 0 ||
+				  strcmp(v, "files") == 0 ||
+				  strcmp(v, "debug") == 0 ||
+				  strcmp(v, "charge") == 0))
+				snprintf(uc, sizeof(uc), "%s", v);
 		}
 		line = e ? e + 1 : NULL;
 	}
 	free(buf);
+	if (on && !strcmp(uc, "charge"))
+		return 0;
+	if (on && !strcmp(uc, "ask") && access(P.udev, F_OK) != 0)
+		return 0;
 	return on;
 }
 

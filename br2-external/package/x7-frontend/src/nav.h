@@ -97,6 +97,9 @@ int  nav_depth(void);
 /* the page on top of the Settings stack is a dialog or a prompt (a
  * PF_DIALOG card, the PIN wheel): the USB question waits for it */
 int  nav_dialog_open(void);
+/* the top Settings page is the on-screen keyboard (About's Rename page):
+ * the USB question waits for it */
+int  nav_keyboard_open(void);
 /* A button; 1 when the page logic used it up. Called for every button
  * after the panels and the Search page had theirs. */
 int  nav_key(int k);

@@ -83,10 +83,14 @@ static int usb_mode(int pos, int dbg)
 	return USB_CONNECT_CHARGE;
 }
 
+/* the options the radio list was opened with: the callback maps its row
+ * with them, not with the switch as it may stand now */
+static int usb_dbg_shown;
+
 static void usb_picked(int idx, void *ctx)
 {
 	(void)ctx;
-	if (usbx_connect_set(usb_mode(idx, devopts_get(DEVOPT_USB_SHELL))))
+	if (usbx_connect_set(usb_mode(idx, usb_dbg_shown)))
 		set_toast(T("Could not save the setting"));
 }
 
@@ -216,16 +220,18 @@ static void system_act(struct page *p, int ev, int id)
 			set_toast(T("Could not save the setting"));
 		break;
 	case Y_USB: {
-		int dbg = devopts_get(DEVOPT_USB_SHELL);
+		/* the row's own options: the switch may have changed since it
+		 * was filled */
+		const struct wrow *r = wl_focused(&p->wl);
+		int dbg = r->opts == usb_opts_dbg;
 
-		if (ev == WL_ACTIVATE)
+		if (ev == WL_ACTIVATE) {
+			usb_dbg_shown = dbg;
 			radio_open(N_("When connected to a computer"),
 				   dbg ? usb_opts_dbg : usb_opts_plain,
 				   dbg ? USB_N_DBG : USB_N_PLAIN,
-				   p->wl.rows[p->wl.focus].pos,
-				   usb_picked, NULL);
-		else if (usbx_connect_set(usb_mode(
-				 p->wl.rows[p->wl.focus].pos, dbg))) {
+				   r->pos, usb_picked, NULL);
+		} else if (usbx_connect_set(usb_mode(r->pos, dbg))) {
 			set_toast(T("Could not save the setting"));
 			system_build(p);
 		}
@@ -357,6 +363,13 @@ enum { V_FRAMETIME = 1, V_USB, V_CONSOLE, V_REPORT, V_NEOCACHE, V_OFF };
 static int report_step;
 /* Delete Neo Geo cache: the same steps */
 static int neocache_step;
+
+/* a Developer options run still stepping (report or cache delete): the
+ * USB question waits for it */
+int syspage_busy(void)
+{
+	return report_step != 0 || neocache_step != 0;
+}
 
 /* The Neo Geo core's ROM cache files (launch.c's rom_cache_built()): a
  * folder fbalpha2012_neogeo_cache in a game's save folder, under

@@ -13,4 +13,7 @@ extern const struct page_def pd_system;
 extern const struct page_def pd_time;
 extern const struct page_def pd_dev;
 
+/* a Developer options run is still stepping (report or cache delete) */
+int syspage_busy(void);
+
 #endif

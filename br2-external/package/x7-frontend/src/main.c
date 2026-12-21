@@ -362,6 +362,7 @@ static void load_games(void)
 	/* the settings first: the Hide switches (Customization) decide
 	 * what the systems count */
 	sysconf_init();
+	usbx_settings_loaded();
 	games_init();
 	settings_init();
 	nav_init();
