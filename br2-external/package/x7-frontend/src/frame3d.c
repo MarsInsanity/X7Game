@@ -348,6 +348,7 @@ int frame3d_draw_placed(const struct frame3d_cam *cam,
 		ri.th = it->ph;
 	}
 	ri.grey = it->grey;
+	ri.stretch_picture = it->stretch_picture;
 	r3d_draw(&ri, sy0, sy1);
 	return 0;
 }

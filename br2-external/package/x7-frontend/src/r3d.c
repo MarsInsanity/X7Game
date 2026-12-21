@@ -536,7 +536,7 @@ static void transform(struct r3d_item *it)
  * and the built-in sunset have different sizes), and the crop of a
  * mesh depends on the aspect of the picture it shows */
 static float crop_aspect = -1;
-static int crop_tw, crop_th;
+static int crop_tw, crop_th, crop_stretch = -1;
 static float cu0, cu1, cv0, cv1;
 
 void r3d_crop_rect(float area, int tw, int th, float uv[4])
@@ -565,16 +565,25 @@ void r3d_crop_rect(float area, int tw, int th, float uv[4])
 	}
 }
 
-static void crop_update(const struct x7_mesh *m, int tw, int th)
+/* The UV window a picture is sampled through. Stretching is opt-in (the
+ * switcher's framed screenshots): everything else, labels included, keeps
+ * r3d_crop_rect's centred, never-stretched rule. */
+static void crop_update(const struct x7_mesh *m, int tw, int th, int stretch)
 {
 	float uv[4];
 
-	if (crop_aspect == m->aspect && crop_tw == tw && crop_th == th)
+	if (crop_aspect == m->aspect && crop_tw == tw && crop_th == th &&
+	    crop_stretch == stretch)
 		return;
 	crop_aspect = m->aspect;
 	crop_tw = tw;
 	crop_th = th;
-	r3d_crop_rect(m->aspect, tw, th, uv);
+	crop_stretch = stretch;
+	if (stretch) {
+		uv[0] = uv[2] = 0;
+		uv[1] = uv[3] = 1;
+	} else
+		r3d_crop_rect(m->aspect, tw, th, uv);
 	cu0 = uv[0];
 	cu1 = uv[1];
 	cv0 = uv[2];
@@ -1608,7 +1617,7 @@ static void draw_one(struct r3d_item *it, int sy0, int sy1)
 	norm3(ln);
 	norm3(fn);
 	if (textured)
-		crop_update(m, it->tw, it->th);
+		crop_update(m, it->tw, it->th, it->stretch_picture);
 	tex = label_for(it->tex, m->aspect);
 	tcache_n = 0;
 
