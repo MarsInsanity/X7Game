@@ -70,6 +70,41 @@ series() {	# series <package> <dest>
 	done
 	echo "ok: $1's patches apply cleanly ($(ls "$PKG/$1"/0*.patch | wc -l))"
 }
+# GNU patch repairs a wrong hunk count when applying, so an apply alone (or a
+# grep of the extracted functions) cannot catch one. Check the headers here.
+echo "== patch hunk counts =="
+if bad=$(awk '
+function chk() {
+	if (have && (ctx + del != obody || ctx + add != nbody))
+		printf "%s: hunk says old=%d new=%d, body has old=%d new=%d\n", \
+			FILENAME, obody, nbody, ctx + del, ctx + add
+	have = 0
+}
+FNR == 1 { chk(); next }
+/^@@ -/ {
+	chk()
+	s = $0
+	sub(/^@@ -/, "", s)
+	split(s, b, " ")
+	split(b[1], o, ","); obody = (2 in o) ? o[2] : 1
+	split(b[2], nw, ","); nbody = (2 in nw) ? nw[2] : 1
+	add = 0; del = 0; ctx = 0; have = 1
+	next
+}
+!have { next }
+/^\\/ { next }
+/^\+/ { add++; next }
+/^-/ { del++; next }
+/^ / { ctx++; next }
+/^(diff |Index:|--- |\+\+\+ )/ { chk(); next }
+END { chk() }
+' "$PKG"/retroarch/0*.patch "$PKG"/pcsx4all/0*.patch 2>&1); then
+	[ -z "$bad" ] || { echo "FAIL: bad hunk headers:"; echo "$bad"; rc=1; }
+else
+	echo "FAIL: hunk-count check"; echo "$bad"; rc=1
+fi
+[ -z "$bad" ] && echo "ok: every patch hunk header matches its body"
+
 echo "== the patch series on the pinned sources =="
 mkdir -p "$WORK/ra" "$WORK/pc/src/libchdr"
 tar xzf "$RA_TGZ" -C "$WORK/ra" --strip-components=1 || rc=1
