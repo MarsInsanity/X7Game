@@ -88,6 +88,23 @@ one as `.old`. The 1 -> 2 step is an exception: it only sets
 is missing) in the existing file, so a menu setting is not lost to turn on
 integer scaling. Every other version jump still does the full reset.
 
+**Picture scaling per system.** `retroarch-fixed.cfg` pins the console's
+integer default (`video_scale_integer = "true"`, `video_smooth = "false"`):
+as the first appended file it keeps RetroArch's save-on-exit from carrying
+one game's scaling into the next. For a game in a small, non-4:3 system
+folder (`gba`, `gb`, `gbc`, `gamegear`, `ngp`, `ngpc`, `wswan`, `wswanc`,
+`lynx`, `pico8`, also when the game is in a sub-folder of it) `x7-launch`
+writes `/run/x7-scale.cfg` (`video_scale_integer = "false"`,
+`video_smooth = "true"`: x7fb's sharp-bilinear scaling) and appends it
+right after `retroarch-fixed.cfg`; for any other game started in
+RetroArch, and for the RetroArch app, it removes that file. A game's or
+core's override saved in RetroArch's menu (Quick Menu > Overrides) is
+loaded after the appended files and wins, so whole-number scaling can be kept for one game or one
+core that way; the scaling entries in RetroArch's Video menu without an
+override last for the running session only (the pinned default and
+`/run/x7-scale.cfg` win at the next start). See docs/HARDWARE.md for the
+driver side and docs/USER-GUIDE.md for the menu steps.
+
 ### PCSX4All
 
 `x7-launch --app pcsx4all` execs `/usr/bin/pcsx4all` with no arguments.

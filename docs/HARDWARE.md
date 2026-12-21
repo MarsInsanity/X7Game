@@ -150,12 +150,54 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   `4096 x source / output`. At a whole-number scale (2x) every source pixel
   is exactly 2x2. At a fractional scale (256x224 into 640x480) the steps
   are 1638/1911 and successive source pixels repeat 2 or 3 times: still
-  hard-edged, but with uneven pixel widths. That is why the console
-  defaults to integer scaling: NES 256x240 -> 512x480, SNES 256x224 ->
-  512x448, GBA 240x160 -> 480x320, all exact 2x with borders, all in the
-  hardware scaler (no CPU work). A "sharp bilinear" (integer pre-scale,
-  then filter) would need a CPU pass: the GMA filters the native source
-  directly through its 16-phase table and has no integer pre-scale stage.
+  hard-edged, but with uneven pixel widths. The console keeps whole-number
+  steps for the systems that fill the screen with them: NES 256x240 ->
+  512x480, SNES 256x224 -> 512x448, Mega Drive / Neo Geo 320x224 ->
+  640x448, all exact integer steps with borders, all in the hardware
+  scaler (no CPU work).
+- **Sharp-bilinear scaling** for the small, non-4:3 screens: GBA 240x160,
+  GB/GBC and Game Gear 160x144, NGP 160x152, WonderSwan 224x144, Lynx
+  160x102, PICO-8 128x128. x7fb's `video_scale_integer = "false"` with
+  `video_smooth = "true"` (x7-launch appends `/run/x7-scale.cfg` with
+  those two keys for those system folders) prescales the core's frame in
+  software by the largest whole factor that fits, nearest neighbour (each
+  source pixel becomes an s x s block in the top-left of the buffer), and
+  the GMA's polyphase filter (the same HiChip table as `smooth`) does the
+  small remaining step up to the aspect-correct window: GBA 2x -> 480x320
+  filtered to 640x426; GB/GBC/Game Gear 3x -> 480x432 to 532x480; NGP 3x
+  -> 480x456 to 504x480; WonderSwan 2x -> 448x288 to 640x410; PICO-8 3x
+  -> 384x384 to 480x480. Lynx's 4x is 640x408, already the window, so it
+  stays an exact integer (duplicate, no prescale). When the prescaled size
+  equals the window on both axes (also RGUI's 320x240 at 2x), x7fb keeps
+  the GMA's duplicate mode. The GMA has one filter/duplicate mode for both
+  axes, and its filter's phase 0 still blends neighbours (it is not the
+  identity at 1:1): if the largest factor would match one axis exactly and
+  the other not (e.g. 256x240 at 8:7 PAR, 2x = 512x480 in a 548x480
+  window), x7fb lowers the factor by one (at 1 it filters the native frame
+  on both axes), so it never filters an axis at 1:1; when no factor of 2
+  or more is left and an axis already equals the window, it uses duplicate
+  mode (the other axis then repeats unevenly, but neither is filtered).
+  The kernel centres the window with (WIDTH - ow) / 2; x7fb uses the same
+  `out_x` (out_w is a multiple of 4, so it stays even for the 32-bit
+  stores) and takes the GMA's even height for its own window, so the
+  pill/timer mapping and viewport info match the picture. The CPU only writes the prescaled
+  frame: GBA 307 KB per frame (4x the native 77 KB), GB 415 KB (9x). The
+  driver's `x7fb_blit` measured on the host (x86-64 3.3 GHz, cached
+  buffer, -O2) takes 0.02-0.03 ms/frame for 240x160 2x (RGB565) and
+  0.07 ms for 160x144 3x (XRGB8888, gambatte's format), against
+  0.006-0.007 / 0.022-0.023 ms for the 1:1 copy. Compiled with the MIPS
+  toolchain the same code is about 425k / 1.0M instructions a frame; at
+  900 MHz and one instruction per cycle that is 0.47 / 1.1 ms, plus the
+  write-combined stores (0.45 / 0.60 ms from the 0.89 ms per 614 KB
+  measured) = about 0.9 ms and 1.7 ms a frame if they do not overlap (the
+  74K is dual-issue, so the instruction part may be lower). With
+  `fb_writecombine=0` the stores are 2.1 / 2.8 ms (4.19 ms per 614 KB,
+  uncached), about 2.6 ms and 3.9 ms a frame. The GMA filter step itself
+  is free. These are host measurements and instruction-count estimates,
+  not timings on a console. The GMA has no integer pre-scale stage of its
+  own, so the prescale is the one CPU part; the alternative, a software
+  bilinear pass over the whole 640x480 window (18 million interpolated
+  pixels a second at 60 frames/s on this CPU), was not used.
 - The CPU writes the buffer uncached; the 74K's "uncached accelerated"
   attribute (write gathering) can be switched on for programs' mappings
   (patch 0018). Measured on the R36SX with x7-fbspeed: a full 640x480 16-bit
