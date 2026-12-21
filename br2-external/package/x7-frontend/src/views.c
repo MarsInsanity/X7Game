@@ -334,7 +334,11 @@ static int page_place(int page, struct views_place *p)
 		k = ease_out((t - TO_HOME_IN) / (TO_HOME_END - TO_HOME_IN));
 		return place_dy(p, MOVE_LO * (1 - k));
 	case ST_LAUNCH:
-		if (page != VIEW_GAMES || t >= L_TXT || launch_is_app())
+		/* From the Game Switcher the stage lifts that one cartridge
+		 * alone (scenes.c build_stage()): the Game page, even a
+		 * list's, was not on screen and is not drawn under it */
+		if (page != VIEW_GAMES || t >= L_TXT || launch_is_app() ||
+		    launch_from_switcher())
 			return 0;
 		return place_launch(p, ease_in(t / L_TXT));
 	case ST_RETURN:
