@@ -503,7 +503,7 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	sed -n '/^struct state_req {/,/^static int state_qn;/p' "$PC_CMD"
 	sed -n '/^static const struct x7_cmd_state_ops \*drain_ops;/p' "$PC_CMD"
 	for f in state_drop_first x7_cmd_queue_state x7_cmd_poll_states \
-		 x7_cmd_drain_states x7_cmd_reset_states; do
+		 x7_cmd_drain_states x7_cmd_drain_saves x7_cmd_reset_states; do
 		fn "$PC_CMD" "$f"
 	done
 } > "$WORK/pc_state.h"
@@ -514,8 +514,22 @@ for f in command_x7_osd_parse x7fb_pill_fill_colour x7fb_pill_rect \
 	grep -q "$f" "$WORK/ra_osd.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
 for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect \
-	 x7_osd_hex x7_osd_env 'struct x7_cmd_ops {' run_line; do
+	 x7_osd_hex x7_osd_env 'struct x7_cmd_ops {' run_line \
+	 'void (\*reset)(void)' 'match_cmd(line, "RESET")'; do
 	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
+done
+# RESET reaches the core's own reset, with the memory cards synced first and
+# any save/load waiting on a card dropped (it must not run into the new game)
+PCPORT=$WORK/pc/src/port/r36sx/port.c
+RESET_FN=$(awk '/^static void cmd_reset\(/,/^}/' "$PCPORT")
+for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
+	echo "$RESET_FN" | grep -q "$f();" ||
+		{ echo "FAIL: cmd_reset does not call $f()"; rc=1; }
+done
+for ops in cmd_ops menu_cmd_ops; do
+	awk "/^static const struct x7_cmd_ops $ops = \{/,/^};/" "$PCPORT" |
+		grep -q '\.reset = ' ||
+		{ echo "FAIL: $ops has no RESET callback"; rc=1; }
 done
 for f in x7_cmd_state_ops x7_cmd_queue_state x7_cmd_poll_states \
 	 x7_cmd_drain_states state_qn; do

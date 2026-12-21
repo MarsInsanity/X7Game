@@ -7,8 +7,8 @@
 # S40x7ram has given Linux the AVP memory.
 test "$1" = start || exit 0
 test -f /run/x7game.conf && . /run/x7game.conf
-mb=${zram_mb:-32}
-case "$mb" in *[!0-9]*|'') mb=32 ;; esac
+mb=${zram_mb:-128}
+case "$mb" in *[!0-9]*|'') mb=128 ;; esac
 test "$mb" -eq 0 && exit 0
 test "$mb" -lt 32 && mb=32
 test "$mb" -gt 128 && mb=128
@@ -23,6 +23,14 @@ test -e /sys/block/zram0/disksize || exit 0
 		sleep 1
 		n=$((n + 1))
 	done
+	# Without the AVP's memory Linux only has the ~38 MiB it booted with.
+	# Only a confirmed release allows the configured size; a refusal, no
+	# driver, a timeout or no state file at all keeps the old 32 MiB, which
+	# fits, instead of a swap larger than all RAM.
+	case "$s" in
+	released) ;;
+	*) mb=32 ;;
+	esac
 	if echo $((mb * 1024 * 1024)) > /sys/block/zram0/disksize &&
 		mkswap /dev/zram0 && swapon /dev/zram0; then
 		echo "<5>x7game: zram swap on ($mb MiB)" > /dev/kmsg

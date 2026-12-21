@@ -34,6 +34,7 @@
 #include <unistd.h>
 
 #include "app.h"
+#include "arcadedb.h"
 #include "blend.h"
 #include "dialog.h"
 #include "display.h"
@@ -113,6 +114,9 @@ struct pic {
 	struct position pos;
 	uint16_t *tex;			/* the .x7th pixels, RGB565 */
 	int tw, th;
+	/* 1: the raw framebuffer's pixels are not square: show the whole
+	 * picture stretched into a 4:3 opening (not centre-cropped) */
+	int stretch;
 	int sys, game;			/* where the Games tab lists it, or -1 */
 	char dir[G_KEY_MAX + 1];	/* ... in the folder of that path: game
 					   is its place in that folder's list
@@ -125,6 +129,8 @@ struct pic {
 					   its place (a removed neighbour's
 					   gap), eases to 0 */
 };
+
+static void pic_stretch_init(struct pic *p);
 
 static struct pic pics[POS_MAX];
 static int npics;
@@ -368,6 +374,7 @@ static void open_at(const char *folder, const char *entry, int back)
 		p->phase = (float)npics * 0.8f;
 		p->slide = 0.0f;
 		find_game(p);
+		pic_stretch_init(p);
 		npics++;
 	}
 	if (!npics)
@@ -657,12 +664,63 @@ static void flat_corner(const struct frame3d_cam *c, const struct x7_pose *po,
 	out[1] = c->cy - scale * c->ppcm * c->dist * wy / d;
 }
 
+/* Neo Geo sets also live in the Arcade and FB Alpha folders (systems.txt):
+ * ask the arcade table whether this game's set belongs to that core. The
+ * folder the list had open is put back afterwards. */
+static int pic_neogeo_game(const struct pic *p)
+{
+	const struct gsystem *s = p->sys >= 0 ? games_get(p->sys) : NULL;
+	const struct ggame *list;
+	struct arcade_info a;
+	char set[32], prev[G_KEY_MAX + 1];
+	int n, yes = 0;
+
+	if (!s || (strcmp(s->folder, "mame") && strcmp(s->folder, "fbneo")))
+		return 0;
+	snprintf(prev, sizeof(prev), "%s", games_dir_path(p->sys));
+	pic_folder(p);
+	list = games_list(p->sys, &n);
+	if (list && p->game >= 0 && p->game < n &&
+	    !arcadedb_set_of(list[p->game].file, set, sizeof(set)) &&
+	    !arcadedb_find("fbalpha2012_neogeo", set, &a))
+		yes = 1;
+	games_dir_goto(p->sys, prev);
+	return yes;
+}
+
+/* Several classic systems render to pixels that are not square: PSX
+ * (640x240, 512x240, 368x240 - pcsx4all and pcsx_remipsed alike), SNES
+ * (256x224), Mega Drive / Genesis, PC Engine and Neo Geo (320x224) all
+ * display as 4:3. Their frame is 4:3 and the whole raw picture is
+ * stretched into it, not centre-cropped (docs/GAME-SWITCHER.md). Done
+ * once per picture at open: the arcade lookup needs the game's list. */
+static void pic_stretch_init(struct pic *p)
+{
+	static const char *const four3[] = {
+		"psx", "snes", "megadrive", "segacd", "sega32x",
+		"pcengine", "pcenginecd", "neogeo", NULL
+	};
+	int i;
+
+	for (i = 0; four3[i]; i++)
+		if (!strcmp(p->pos.folder, four3[i])) {
+			p->stretch = 1;
+			return;
+		}
+	p->stretch = pic_neogeo_game(p);
+}
+
+static float pic_aspect(const struct pic *p)
+{
+	return p->stretch ? 4.0f / 3.0f : (float)p->tw / (float)p->th;
+}
+
 /* the stand-in's opening, half its width and height, cm: frame3d clamps
  * the aspect to what its model takes and crops the picture; the stand-in
  * does the same */
 static void flat_half(const struct pic *p, float *hw, float *hh)
 {
-	float a = (float)p->tw / (float)p->th;
+	float a = pic_aspect(p);
 
 	if (a < 0.5f)
 		a = 0.5f;
@@ -755,6 +813,7 @@ static void flat_draw(const struct frame3d_cam *c, float x, float y, float z,
 	it.tex = p->tex;
 	it.tw = p->tw;
 	it.th = p->th;
+	it.stretch_picture = p->stretch;
 	r3d_draw(&it, sy0, sy1);
 
 	q[0][0] = -hw; q[0][1] = -hh;	/* bottom left */
@@ -860,7 +919,8 @@ static int rest_opening(float *cx, float *cy, float *w, float *h)
 		it.z = z;
 		it.yaw = yaw;
 		it.scale = scale;
-		it.aspect = (float)pics[focus].tw / (float)pics[focus].th;
+		it.aspect = pic_aspect(&pics[focus]);
+		it.stretch_picture = pics[focus].stretch;
 		if (frame3d_place(&cam, &it))
 			return -1;
 		memcpy(c, it.corners, sizeof(c));
@@ -1003,7 +1063,8 @@ static void focus_box(int box[4])
 		it.z = z;
 		it.yaw = yaw;
 		it.scale = scale;
-		it.aspect = (float)pics[focus].tw / (float)pics[focus].th;
+		it.aspect = pic_aspect(&pics[focus]);
+		it.stretch_picture = pics[focus].stretch;
 		frame3d_place(&cam, &it);
 		memcpy(box, it.bbox, sizeof(it.bbox));
 		return;
@@ -1097,7 +1158,8 @@ void switcher_draw_lo(int dy0, int dy1)
 			it.yaw = yaw;
 			it.pitch = 0.0f;
 			it.scale = scale;
-			it.aspect = (float)pics[i].tw / (float)pics[i].th;
+			it.aspect = pic_aspect(&pics[i]);
+			it.stretch_picture = pics[i].stretch;
 			it.pic = pics[i].tex;
 			it.pw = pics[i].tw;
 			it.ph = pics[i].th;
@@ -1135,7 +1197,7 @@ void switcher_draw_lo(int dy0, int dy1)
 		if (!pics[i].drawn)
 			fprintf(stderr, "x7fe: switcher frame %s %s aspect=%.3f\n",
 				pics[i].pos.key, frame_ok ? "3d" : "flat",
-				(double)((float)pics[i].tw / (float)pics[i].th));
+				(double)pic_aspect(&pics[i]));
 #endif
 		pics[i].drawn = 1;
 #ifdef X7_HEADLESS

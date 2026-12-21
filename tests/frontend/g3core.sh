@@ -664,17 +664,60 @@ for v in child none; do
 		toks="w300"
 	fi
 	rm -f "$PGROOT/run/game.log"
-	# the sixth row: Native Menu with it, Exit Game without it
-	g3_srun g3secM$v "$PGROOT" "$toks,A,w800,A,w2500,FN,w500,D,D,D,D,D,A,w1500,q" \
+	# the seventh row: Native Menu with it, Exit Game without it (Reset is row 4)
+	g3_srun g3secM$v "$PGROOT" "$toks,A,w800,A,w2500,FN,w500,D,D,D,D,D,D,A,w1500,q" \
 	    X7FE_FAKE_GAME="$G3EMU"
 	cp "$PGROOT/run/game.log" "$LOG/g3secM$v.game.log" 2>/dev/null
 done
-g3_ck "no child mode: the sixth row is Native Menu (MENU_TOGGLE sent)" \
+g3_ck "no child mode: the seventh row is Native Menu (MENU_TOGGLE sent)" \
 	sh -c "grep -q 'command: MENU_TOGGLE' '$LOG/g3secMnone.game.log' &&
 	       ! grep -q 'SIGTERM' '$LOG/g3secMnone.game.log'"
-g3_ck "child mode: no Native Menu - the sixth row is Exit Game (one SIGTERM)" \
+g3_ck "child mode: no Native Menu - the seventh row is Exit Game (one SIGTERM)" \
 	sh -c "! grep -q 'MENU_TOGGLE' '$LOG/g3secMchild.game.log' &&
 	       grep -q 'SIGTERM #1' '$LOG/g3secMchild.game.log'"
+
+echo "-- the in-game menu: Reset asks first, then restarts the game in place"
+# row 4 (three Downs from Continue) is Reset; No is selected on the question
+for v in no yes; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	g3_nosec
+	rm -f "$PGROOT/run/game.log"
+	keys="w300,A,w800,A,w2500,FN,w500,D,D,D,A,w300"
+	[ "$v" = yes ] && keys="$keys,D,A"
+	g3_srun g3secReset$v "$PGROOT" "$keys,w1500,q" X7FE_FAKE_GAME="$G3EMU"
+	cp "$PGROOT/run/game.log" "$LOG/g3secReset$v.game.log" 2>/dev/null
+done
+g3_ck "the menu has eight rows (Reset between Load and Cheats)" \
+	grep -q 'x7fe: ingame menu rows=8' "$LOG/g3secResetyes.err"
+g3_ck "No on Reset: no command, no SIGTERM, the game stays" \
+	sh -c "! grep -q 'RESET' '$LOG/g3secResetno.game.log' &&
+	       ! grep -q 'SIGTERM' '$LOG/g3secResetno.game.log'"
+g3_ck "Yes on Reset: RESET sent, no SIGTERM (the game keeps running)" \
+	sh -c "grep -q 'command: RESET' '$LOG/g3secResetyes.game.log' &&
+	       ! grep -q 'SIGTERM' '$LOG/g3secResetyes.game.log'"
+
+echo "-- the in-game menu: Reset only for emulators that say they take it"
+for v in psx4all other; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	g3_nosec
+	name=retroarch
+	[ "$v" = psx4all ] && name=pcsx4all
+	[ "$v" = other ] && name=some_other_core
+	g3_srun g3secResetEmu$v "$PGROOT" "w300,A,w800,A,w2500,FN,w800,q" \
+		X7FE_FAKE_GAME="$G3EMU" X7FE_EMU_NAME="$name"
+done
+g3_ck "pcsx4all reports Reset: eight rows, reset=1" \
+	grep -q 'x7fe: ingame menu rows=8 app=0 port=0 reset=1' \
+		"$LOG/g3secResetEmupsx4all.err"
+g3_ck "an unknown emulator reports no Reset: seven rows, reset=0" \
+	grep -q 'x7fe: ingame menu rows=7 app=0 port=0 reset=0' \
+		"$LOG/g3secResetEmuother.err"
 
 echo "-- the in-game Controls page: FN + X (RetroArch's menu) only outside child mode"
 for v in child none; do
@@ -689,8 +732,8 @@ for v in child none; do
 		g3_nosec
 		toks="w300"
 	fi
-	# the fifth row is Controls either way (Native Menu comes after it)
-	g3_srun g3secK$v "$PGROOT" "$toks,A,w800,A,w2500,FN,w500,D,D,D,D,A,w500,B,B,w800,q" \
+	# the sixth row is Controls either way (Native Menu comes after it)
+	g3_srun g3secK$v "$PGROOT" "$toks,A,w800,A,w2500,FN,w500,D,D,D,D,D,A,w500,B,B,w800,q" \
 	    X7FE_FAKE_GAME="$G3EMU"
 done
 g3_ck "no child mode: Controls lists FN + X and the other hotkeys" \
