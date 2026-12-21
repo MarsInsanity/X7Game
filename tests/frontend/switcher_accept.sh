@@ -106,6 +106,9 @@ sa_fake_position() {
 		key=\$(python3 -I '$PGROOT/run/mkpos.py' '$PGROOT/$SAPOS' "\$1" "\$2" \
 			1772600000 "\$profile")
 		rm -f '$PGROOT/$SAPOS'/"\$key.stale"   # a fresh save clears the mark
+		if [ "\${3:-}" = --boot ]; then
+			printf '%s\n' "\$key" >'$PGROOT/$SAPOS'/boot-resume
+		fi
 		exit 0
 		EOF
 		chmod +x "$f"
@@ -307,6 +310,30 @@ ck "A9: the boot marker was used up all the same" \
 	test ! -e "$PGROOT/$SAPOS/boot-resume"
 ck "A9: the entry is still on the card for the switcher" \
 	test -s "$PGROOT/$SAPOS/$SA_M.pos"
+
+echo "== A10: POWER during a switcher pick: the new --boot position resumes at boot =="
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+# the fake emulator saves a fresh position with --boot as x7-hwmon does on
+# POWER, then S90's SIGTERM ends the game. The frontend must not mark that
+# fresh position older, or the next boot would skip its resume.
+sa_run sa10 "$SA_FN_HOLD_HOME,w300,A,w4500,w1500,!term,w1500,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/powersave.py $PGROOT /share/saves/snes/mario.state%d snes mario.smc"
+ck "A10: the pick loaded slot 99 and POWER saved with --boot, then ended the game" \
+	sh -c "grep -qF 'x7fe: switcher pick snes|mario.smc' '$LOG/sa10.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log' &&
+	       grep -qF 'power save (--boot) exit 0' '$PGROOT/run/game.log' &&
+	       grep -q 'SIGTERM #1' '$PGROOT/run/game.log'"
+ck "A10: the fresh position has no older mark" \
+	test ! -e "$PGROOT/$SAPOS/$SA_M.stale"
+ck "A10: the boot marker names it" \
+	sh -c "test \"\$(cat '$PGROOT/$SAPOS/boot-resume')\" = '$SA_M'"
+rm -f "$PGROOT/run/game.log"
+sa_run sa10boot "w1500,w3000,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A10: the next boot resumes the game from slot 99" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log' &&
+	       test ! -e '$PGROOT/$SAPOS/boot-resume'"
 
 if [ -n "${SA_ALONE:-}" ]; then
 	echo "== switcher_accept: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="

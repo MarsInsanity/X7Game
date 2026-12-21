@@ -10,6 +10,8 @@
 #define X7_POSITIONS_H
 
 #include <stddef.h>
+#include <sys/types.h>
+#include <time.h>
 
 #define POS_SLOT	99		/* the state slot a position uses: never
 					   one the FN menu's Save/Load lists */
@@ -37,11 +39,31 @@ int positions_list(struct position *out, int max);
 /* 1 when the game has a position the plain start may resume: a position
  * left by a game that quit itself is marked older and does not count */
 int positions_has(const char *folder, const char *entry);
+/* One record's identity when the game started: a fresh save during the run
+ * (POWER, x7-position --boot) replaces the file, so it is not marked older.
+ * The two slots are the exact key and the folder's old, legacy key. */
+struct position_rec_id {
+	dev_t dev;
+	ino_t ino;
+	time_t mtime;
+	long mtime_ns;
+	int valid;
+};
+struct position_id {
+	struct position_rec_id key[2];
+};
+/* the records a game starts with, for positions_mark_stale(); 0 when any
+ * was found */
+int positions_record_id(const char *folder, const char *entry,
+			struct position_id *id);
 /* keep a switcher pick's position for the switcher but mark it older: a
  * plain start and the boot resume then leave it alone, an explicit pick
  * still loads it. A fresh x7-position save removes the mark. No-op when
- * there is no record (Exit Game or the time's-up state cleared it) */
-int positions_mark_stale(const char *folder, const char *entry);
+ * there is no record (Exit Game or the time's-up state cleared it), when
+ * the record changed since id, or when a boot marker names it. id may be
+ * NULL to mark whatever is there now */
+int positions_mark_stale(const char *folder, const char *entry,
+			 const struct position_id *id);
 /* remove the game's position of the current profile (record, thumbnail, a
  * boot marker and an older mark naming it); 0 when there is none left */
 int positions_clear(const char *folder, const char *entry);

@@ -1715,7 +1715,8 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	sigset_t block, old_mask;
 	struct fn_hold hold;
 	struct play p;
-	int fn;
+	struct position_id pos_id;
+	int have_pos_id, fn;
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_child;
@@ -1740,6 +1741,10 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	p.entry = entry;
 	p.resumed = !folder || !entry;
 	p.pos_pending = position && folder && entry;
+	/* remember the record we picked: a POWER save during this game
+	 * replaces it (and writes boot-resume), and must not be marked older */
+	have_pos_id = p.pos_pending &&
+		      !positions_record_id(folder, entry, &pos_id);
 	p.started = now_ms();
 	memset(&hold, 0, sizeof(hold));
 	time_up = 0;
@@ -1819,10 +1824,16 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	 * fresh save (its own Quit/Exit, a crash, a kill) left state 99 behind
 	 * the player's later progress. Mark it older: the switcher still
 	 * offers it, a plain start and the boot resume do not load it.
-	 * No-op when the hold saved, or Exit Game / the time's-up state
-	 * already cleared the record. */
-	if (from_switcher && !p.saved && folder && entry)
-		positions_mark_stale(folder, entry);
+	 * No-op when the hold saved, Exit Game / the time's-up state cleared
+	 * it, a POWER save replaced it, or a boot marker names it.
+	 * shortcut: a frontend crash before this line leaves the pick
+	 * unmarked (end_orphans marks nothing), so a later plain start could
+	 * still resume it; upgrade when the mark is written at launch. */
+	if (from_switcher && !p.saved && folder && entry &&
+	    positions_mark_stale(folder, entry,
+				 have_pos_id ? &pos_id : NULL))
+		swlog("could not mark %s %s as older: the mark was not written",
+		      folder, entry);
 	watch_close();
 	mem_game_end();
 	sec_play_stop(now_ms());
