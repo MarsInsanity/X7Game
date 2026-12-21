@@ -594,10 +594,16 @@ static void do_stop(void (*go)(void))
 			go();
 		return;
 	case 2:
-		/* not mounted: Home as with no X7DATA, not a list read from
-		 * a card that is not there. A repair still running owns the
-		 * repair lock and will mount it: say nothing then (no
-		 * "could not be mounted" over its work). */
+		/* not mounted. A repair still holds the repair lock and
+		 * the stop kept the guard: status is ejected, the screen
+		 * stays up and hold_tick retries (a repair running owns
+		 * the lock and will mount it). */
+		if (xfer_status() == XS_EJECTED) {
+			ux = UX_ON;
+			status_at = now_ms() + 4500;
+			redraw();
+			return;
+		}
 		ux = UX_IDLE;
 		share_back(0);
 		if (!repair_running())
@@ -607,6 +613,12 @@ static void do_stop(void (*go)(void))
 		set_toast(T("The computer still has X7DATA. Eject it there "
 			    "first."));
 		break;
+	case 9:
+		/* stop left X7DATA unmounted with /run/x7-data.dirty set:
+		 * ask for the repair (which mounts it), no list read */
+		ux = UX_IDLE;
+		share_back(1);
+		return;
 	default:
 		set_toast(T("Transfer files could not be stopped"));
 		break;

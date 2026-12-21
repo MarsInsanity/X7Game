@@ -31,6 +31,7 @@ static int fails, checks, skips;
 static char T[PATH_MAX];	/* the work folder */
 static char OTHER[PATH_MAX];	/* a folder on another file system, or "" */
 extern unsigned long x7_test_statfs_calls;	/* statwrap.c: the count */
+extern void x7_test_statfs_ro(int on);	/* statwrap.c: ST_RDONLY hook */
 
 #define CHECK(cond) do { \
 	checks++; \
@@ -1950,6 +1951,79 @@ static void mi_base(void)
 	fo_fs_mountinfo(path);
 }
 
+/* a mount table with a decoy device only: the folder's device is missing */
+static void mi_missing(void)
+{
+	struct stat sb;
+	char path[PATH_MAX], text[256];
+
+	if (stat(T, &sb)) {
+		perror(T);
+		exit(2);
+	}
+	snprintf(text, sizeof(text),
+		 "20 1 0:%u / /decoy rw - ext4 /dev/x rw\n",
+		 minor(sb.st_dev) + 1000);
+	p(path, T, "mountinfo");
+	put(path, text);
+	fo_fs_mountinfo(path);
+}
+
+/* No mount table entry for the folder's device (and a table that cannot be
+ * read at all): the fstatvfs fallback still tells a read-only file system,
+ * so a move refuses FO_E_RDONLY before any copy or REPLACE and leaves the
+ * destination as it was. */
+static void test_readonly_fallback(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	int ro;
+
+	fresh(s, "rofb-src");
+	fresh(d, "rofb-dst");
+	p(a, s, "f");
+	put(a, "new");
+	p(b, d, "f");
+	put(b, "old");
+	x7_test_statfs_ro(1);
+	mi_missing();
+	ro = 0;
+	CHECK_INT(fo_fs_kind_ro(d, &ro), FO_FS_NORMAL);
+	CHECK_INT(ro, 1);
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	h = hooks_of(&k);
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_RDONLY);
+	CHECK_INT(k.error_calls, 1);
+	CHECK_INT(k.exists_calls, 0);	/* the would-be REPLACE was not asked */
+	p(a, s, "f");
+	CHECK(there(a));
+	p(b, d, "f");
+	CHECK(!strcmp(get(b), "old"));
+	CHECK_INT(count_entries(d), 1);
+	/* the same when the table cannot be read at all */
+	fo_fs_mountinfo("/no/such/mountinfo");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	h = hooks_of(&k);
+	CHECK_INT(fo_move(s, "f", d, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_RDONLY);
+	CHECK_INT(k.error_calls, 1);
+	CHECK_INT(k.exists_calls, 0);
+	p(a, s, "f");
+	CHECK(there(a));
+	p(b, d, "f");
+	CHECK(!strcmp(get(b), "old"));
+	CHECK_INT(count_entries(d), 1);
+	x7_test_statfs_ro(0);
+	mi_base();
+	wipe(s);
+	wipe(d);
+}
+
 /* the same device twice, as two mounts */
 static void mi_set2(const char *mp1, const char *f1, const char *mp2,
 		    const char *f2)
@@ -2359,6 +2433,7 @@ int main(int argc, char **argv)
 	test_replace_fsync();
 	test_setid_bits();
 	test_readonly();
+	test_readonly_fallback();
 	test_clean_once();
 	{
 		char c[PATH_MAX];
