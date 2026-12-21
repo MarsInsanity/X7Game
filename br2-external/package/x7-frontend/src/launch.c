@@ -845,6 +845,7 @@ static void on_child(int sig)
 /* ------------------------------ the play time (security.h, SECURITY.md 5) */
 
 #define EMU_CMD		"/run/x7-emu.cmd"	/* the emulator's command FIFO */
+#define EMU_INFO	"/run/x7-emu.info"	/* written once the game is up */
 #define RESUME_WAIT_MS	30000	/* how long the resume's load waits for an
 				   emulator that takes commands */
 
@@ -1027,10 +1028,34 @@ static void limit_wait(struct play *p, struct game *g, long long now)
  * A position picked in the switcher (launch_position) is slot POS_SLOT:
  * nothing in a record to check, so it is sent as soon as the emulator
  * takes commands; if it never does, the game runs from its start. */
+/* An emulator writes its description only once its own start is over:
+ * PCSX4All after the BIOS boot and the disc load, at the same point as
+ * write_status_files(). A LOAD_STATE_SLOT sent before that is consumed by
+ * the pad poll inside psxExecuteBios(); LoadState() there leaves the BIOS
+ * waiting for the shell PC forever, so main() never reaches that write and
+ * the game never describes itself. Do not send a position load until the
+ * file is there, and give up noisily rather than waiting forever. */
+static int emu_info_ready(void)
+{
+	char path[600];
+
+	path_of(path, sizeof(path), EMU_INFO);
+	return access(path, F_OK) == 0;
+}
+
 static void resume_tick(struct play *p, long long now)
 {
 	char want[600], cmd[32];
 
+	if (p->pos_pending && p->resumed && !emu_info_ready()) {
+		if (now - p->started >= RESUME_WAIT_MS) {
+			fprintf(stderr, "x7-frontend: no emulator info after "
+				"%d ms: slot %d not loaded\n", RESUME_WAIT_MS,
+				POS_SLOT);
+			p->pos_pending = 0;
+		}
+		return;
+	}
 	if (!p->resumed) {
 		if (!sec_resume_pending(p->folder, p->entry)) {
 			p->resumed = 1;
@@ -1671,11 +1696,15 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 	      "127 could not be run, -1 killed after %d s)", folder, entry,
 	      game_profile, rc, now_ms() - t0, POS_SAVE_WAIT_MS / 1000);
 	if (rc) {
+		/* The save is the only copy of this session's progress: a
+		 * card full or a write error must never be turned into a
+		 * quit, boot resume or not. Say why and keep playing. */
 		fprintf(stderr, "x7-frontend: the position was not saved: "
 			"the game goes on\n");
+		set_toast(T("Could not save the position: the game goes on"));
 		return;
-	}
-	p->saved = 1;			/* a fresh position: no older mark to keep */
+	} else
+		p->saved = 1;		/* a fresh position: no older mark to keep */
 	game_check(g);
 	if (g->exited) {
 		swlog("the game had ended meanwhile: no switcher");

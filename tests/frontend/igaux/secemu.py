@@ -29,9 +29,12 @@ for f in (fifo, info):
 time.sleep(0.2)                 # the emulator coming up
 os.mkfifo(fifo, 0o600)
 fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
-with open(info, 'w') as f:
-    f.write('emu=%s\nstate=%s\n'
-            % (os.environ.get('X7FE_EMU_NAME', 'retroarch'), pattern))
+# X7FE_NO_INFO: stand in for the window just after launch, before the
+# emulator has written /run/x7-emu.info (a FN tap can beat that first write)
+if not os.environ.get('X7FE_NO_INFO'):
+    with open(info, 'w') as f:
+        f.write('emu=%s\nstate=%s\n'
+                % (os.environ.get('X7FE_EMU_NAME', 'retroarch'), pattern))
 
 
 def drain():

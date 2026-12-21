@@ -61,8 +61,7 @@ fl_fresh() {
 	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
 	cat >"$PGROOT/run/fake-position.sh" <<EOF
 #!/bin/sh
-printf '%s\n' "\$*" >>"$PGROOT/run/position.args"
-exit \${X7FE_POSITION_RC:-0}
+exec python3 -I "$PGDIR/igaux/fakeposition.py" "$PGSHARE" "\$@"
 EOF
 	chmod +x "$PGROOT/run/fake-position.sh"
 	rm -f "$PGROOT/run/position.args" "$PGROOT/run/x7-power-resume"
@@ -644,6 +643,43 @@ fl_ck "boot resume of a PCSX4All PBP game: launched by its full name" \
 	       grep -qF 'CTR - Crash Team Racing (USA).PBP on pcsx4all' '$LOG/flDirectPbp.err'"
 fl_ck "boot resume of the PBP game: its slot 99 state is loaded" \
 	grep -qF 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
+
+# The console bug: after a power-off resume PCSX4All has not written
+# /run/x7-emu.info yet, x7-position exits 1 ("no game is running"), and the
+# FN hold used to return silently with no switcher. A resumed game has
+# nothing new to lose: say why and open the switcher on that game anyway.
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+mkdir -p "$PGSHARE/roms/psx"
+printf 'pbp' >"$PGSHARE/roms/psx/CTR - Crash Team Racing (USA).PBP"
+fl_pos main psx 'CTR - Crash Team Racing (USA).PBP' 1772600000 boot >/dev/null
+SENTINEL=$(fl_pos main snes mario.smc 1772600000)	# a record the hold must not remove
+fl_run flPbpHold "w300,!fnhold,w3200,!fnrelease,w300,q" X7FE_POSITION_RC=1 \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "boot resume + failed save: the game keeps running" \
+	sh -c "! grep -q 'game over, status 0' '$LOG/flPbpHold.err'"
+fl_ck "boot resume + failed save: the toast says why" \
+	grep -q 'toast Could not save the position' "$LOG/flPbpHold.err"
+fl_ck "boot resume + failed save: no switcher is opened" \
+	sh -c "! grep -q 'switcher requested' '$LOG/flPbpHold.err'"
+fl_ck "boot resume + failed save: no position record was removed by the hold" \
+	test -e "$PGSHARE/system/positions/$SENTINEL.pos"
+
+# With the real fix the emulator describes itself before the state load,
+# so the FN hold saves a fresh position and the switcher opens on that game.
+fl_fresh
+mkfifo "$PGROOT/run/x7-emu.cmd"
+mkdir -p "$PGSHARE/roms/psx"
+printf 'pbp' >"$PGSHARE/roms/psx/CTR - Crash Team Racing (USA).PBP"
+fl_pos main psx 'CTR - Crash Team Racing (USA).PBP' 1772600000 boot >/dev/null
+fl_run flBootHoldOk "w300,!fnhold,w3200,!fnrelease,w6000,q" X7FE_POSITION_RECORD=1 \
+    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+fl_ck "boot resume: FN hold opens the switcher on the resumed PBP game" \
+	sh -c "grep -q 'switcher is open' '$PGSHARE/system/logs/switcher.log' &&
+	       grep -qF 'CTR - Crash Team Racing (USA).PBP' '$PGSHARE/system/logs/switcher.log'"
+fl_ck "boot resume: the hold saved a fresh position" \
+	grep -qx 'save --profile main psx CTR - Crash Team Racing (USA).PBP' \
+		"$PGROOT/run/position.args"
 
 # a refusal falls back to Home with the reason in a toast
 fl_fresh
