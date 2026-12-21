@@ -635,6 +635,20 @@ sw_ck "a Neo Geo set in fbneo is 4:3 by core; a CPS2 set keeps its shape" \
 	sh -c "grep -q 'x7fe: switcher frame .* 3d aspect=1.333' '$LOG/swNeoArcade.err' &&
 	       grep -q 'x7fe: switcher frame .* 3d aspect=1.429' '$LOG/swNeoArcade.err'"
 
+echo "== SW: a retained Neo Geo set no longer in the Arcade list =="
+# The set has left the card, so find_game() finds no Games-tab index for the
+# position (sys/game stay -1). The 4:3 match must still come from the
+# position's folder and entry, not from a list lookup that misses it.
+sw_fresh
+rm -f "$PGROOT/share/roms/fbneo/mslug.zip" "$PGROOT/share/roms/fbneo/sf2ce.zip"
+sw_pos fbneo mslug.zip 1700000000 320 224 >/dev/null
+sw_run swNeoRetained "$SW_HOLD,w200,sSW-neo-retained,q"
+sw_ck "a retained fbneo Neo Geo set with no list entry is still framed 4:3 by core" \
+	grep -q 'x7fe: switcher frame .* 3d aspect=1.333' "$LOG/swNeoRetained.err"
+sw_ck "its snapshot is drawn with no missing glyphs" \
+	sh -c "grep -q 'x7fe: snapshot SW-neo-retained missing=0' '$LOG/swNeoRetained.err' &&
+	       test -s '$OUT/SW-neo-retained.ppm'"
+
 echo "== SW: the flat frame when the model is missing =="
 sw_fresh
 sw_pos snes mario.smc 1700000000 >/dev/null
