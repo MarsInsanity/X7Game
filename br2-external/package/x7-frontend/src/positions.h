@@ -72,6 +72,11 @@ int positions_mark_stale(const char *folder, const char *entry,
 			 const struct position_id *id);
 /* remove the game's position of the current profile (record, thumbnail, a
  * boot marker and an older mark naming it); 0 when there is none left */
+/* Drop only the keys whose older mark could not be written, and only if
+ * their record is still the one the game started with and no boot-resume
+ * names it: a fresh save during the run is never cleared */
+int positions_drop_unmarked(const char *folder, const char *entry,
+			    const struct position_id *id);
 int positions_clear(const char *folder, const char *entry);
 /* the boot marker POWER left (x7-position save --boot): fills folder and
  * entry and removes the marker (one try only: a game that fails at start
