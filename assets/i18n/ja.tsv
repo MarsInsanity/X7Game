@@ -192,6 +192,7 @@ Could not reset the RetroArch settings (error %d)	RetroArch の設定をリセ�
 Could not save the name	名前を保存できませんでした
 Could not save the name.	名前を保存できませんでした。
 Could not save the name: the card refused the write.	名前を保存できませんでした：カードが書き込みを拒否しました。
+Could not save the position: the game goes on	ポジションを保存できませんでした。ゲームは続行します
 Could not save the setting	設定を保存できませんでした
 Could not save the setting.	設定を保存できませんでした。
 Could not set the clock	時計を設定できませんでした

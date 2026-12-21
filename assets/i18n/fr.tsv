@@ -192,6 +192,7 @@ Could not reset the RetroArch settings (error %d)	Impossible de réinitialiser l
 Could not save the name	Impossible d'enregistrer le nom
 Could not save the name.	Impossible d'enregistrer le nom.
 Could not save the name: the card refused the write.	Impossible d'enregistrer le nom : la carte a refusé l'écriture.
+Could not save the position: the game goes on	Impossible d'enregistrer la position : le jeu continue
 Could not save the setting	Impossible d'enregistrer le réglage
 Could not save the setting.	Impossible d'enregistrer le réglage.
 Could not set the clock	Impossible de régler l'horloge
