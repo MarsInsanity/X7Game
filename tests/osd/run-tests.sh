@@ -70,6 +70,41 @@ series() {	# series <package> <dest>
 	done
 	echo "ok: $1's patches apply cleanly ($(ls "$PKG/$1"/0*.patch | wc -l))"
 }
+# GNU patch repairs a wrong hunk count when applying, so an apply alone (or a
+# grep of the extracted functions) cannot catch one. Check the headers here.
+echo "== patch hunk counts =="
+if bad=$(awk '
+function chk() {
+	if (have && (ctx + del != obody || ctx + add != nbody))
+		printf "%s: hunk says old=%d new=%d, body has old=%d new=%d\n", \
+			FILENAME, obody, nbody, ctx + del, ctx + add
+	have = 0
+}
+FNR == 1 { chk(); next }
+/^@@ -/ {
+	chk()
+	s = $0
+	sub(/^@@ -/, "", s)
+	split(s, b, " ")
+	split(b[1], o, ","); obody = (2 in o) ? o[2] : 1
+	split(b[2], nw, ","); nbody = (2 in nw) ? nw[2] : 1
+	add = 0; del = 0; ctx = 0; have = 1
+	next
+}
+!have { next }
+/^\\/ { next }
+/^(diff --git|Index:|--- |\+\+\+ |-- )/ { chk(); next }
+/^\+/ { add++; next }
+/^-/ { del++; next }
+/^ / { ctx++; next }
+END { chk() }
+' "$PKG"/retroarch/0*.patch "$PKG"/pcsx4all/0*.patch 2>&1); then
+	[ -z "$bad" ] || { echo "FAIL: bad hunk headers:"; echo "$bad"; rc=1; }
+else
+	echo "FAIL: hunk-count check"; echo "$bad"; rc=1
+fi
+[ -z "$bad" ] && echo "ok: every patch hunk header matches its body"
+
 echo "== the patch series on the pinned sources =="
 mkdir -p "$WORK/ra" "$WORK/pc/src/libchdr"
 tar xzf "$RA_TGZ" -C "$WORK/ra" --strip-components=1 || rc=1
@@ -531,6 +566,7 @@ done
 # RESET is deferred: the command runs inside the recompiler and must only
 # set a flag; psxReset() would clear recRAM under the executing block.
 PCPORT=$WORK/pc/src/port/r36sx/port.c
+PCSPU=$WORK/pc/src/spu/spu_pcsxrearmed/spu.c
 RESET_FN=$(awk '/^static void cmd_reset\(/,/^}/' "$PCPORT")
 for f in 'x7_reset_pending = 1' 'io_cycle_counter = 0'; do
 	echo "$RESET_FN" | grep -qF "$f" ||
@@ -632,6 +668,27 @@ for f in x7_cmd_state_ops x7_cmd_queue_state x7_cmd_poll_states \
 	 x7_cmd_drain_states state_qn; do
 	grep -q "$f" "$WORK/pc_state.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
 done
+
+# the reset follow-ups: cheat toggles survive by name, are freed on every
+# path, the drained save's last= survives the status rewrite, and the SPU
+# clear drops the XA/CDDA rings with the worker off
+CHEATS_RESTORE=$(awk '/^static void cheats_restore\(/,/^}/' "$PCPORT")
+echo "$CHEATS_RESTORE" | grep -qF 'cheat_was_name' &&
+echo "$CHEATS_RESTORE" | grep -qF 'strcmp' &&
+echo "$CHEATS_RESTORE" | grep -qF 'cheat_toggle(j)' ||
+	{ echo "FAIL: cheat toggles are not restored by name"; rc=1; }
+RESET=$(awk '/^static void x7_reset_perform\(/,/^}/' "$PCPORT")
+[ "$(printf '%s\n' "$RESET" | grep -c 'cheats_forget')" -ge 2 ] ||
+	{ echo "FAIL: remembered cheats not freed on the no-disc/LoadCdrom-failure paths"; rc=1; }
+grep -qF 'const char *x7_cmd_last(void)' "$PC_CMD" &&
+echo "$CHEATS_RESTORE" | grep -qF 'x7_cmd_write_last(last)' ||
+	{ echo "FAIL: the drained save's last= line is lost on the status rewrite"; rc=1; }
+SPU_CLEAR=$(awk '/^void CALLBACK SPUclear_running\(/,/^}/' "$PCSPU")
+echo "$SPU_CLEAR" | grep -qF 'spu.XAPlay = spu.XAFeed = spu.XAStart' &&
+echo "$SPU_CLEAR" | grep -qF 'spu.CDDAPlay = spu.CDDAFeed = spu.CDDAStart' ||
+	{ echo "FAIL: SPUclear_running leaves XA/CDDA samples queued"; rc=1; }
+echo "$SPU_CLEAR" | grep -qF 'assert(!spu_config.iUseThread)' ||
+	{ echo "FAIL: SPUclear_running has no guard against the SPU worker"; rc=1; }
 
 # the shipped defaults: integer steps and the GMA's duplicate mode, both
 # free, with a defaults version bump so consoles with an old copy get them

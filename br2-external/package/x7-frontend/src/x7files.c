@@ -39,8 +39,6 @@
 /* the test build says what the program did, on stderr, for the tests to read */
 #ifdef X7_HEADLESS
 #define TRACE(...) do { fprintf(stderr, "x7files: " __VA_ARGS__); fputc('\n', stderr); } while (0)
-extern long long vm_now;	/* x7ui_core.c: the test's frame clock */
-extern unsigned long x7_test_statfs_calls;	/* statwrap.c: statfs calls */
 #else
 #define TRACE(...) do { } while (0)
 #endif
@@ -335,31 +333,6 @@ static long long mono_ms(void)
 	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-/* TEMPORARY DIAGNOSTICS, kept for the owner's next console run (remove
- * after it): the delete question's timing, in monotonic milliseconds,
- * written to stderr in every build (x7-launch runs the File Manager with
- * its output in last-game.log, the log a bug report collects), so one
- * console run shows where the time between choosing Delete and the
- * question goes. Delete chosen, each check done, and the question drawn
- * (through x7ui_dialog_drawn()). */
-static long long dt0;
-static int op_timed;		/* op_ok() called for the delete question */
-
-static void dt_mark(const char *what)
-{
-	long long now = mono_ms();
-
-	if (!dt0)
-		dt0 = now;
-	fprintf(stderr, "x7-files: delete timing: %s t=%lld ms (+%lld ms)\n",
-		what, now, now - dt0);
-}
-
-static void delete_drawn(void)
-{
-	dt_mark("question drawn");
-}
-
 /* an error in words: ours, translated, and the system's for the rest */
 static const char *err_text(int e)
 {
@@ -568,13 +541,9 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 			in_share = 1;
 		else if (!unlock())
 			return 0;
-		if (op_timed)
-			dt_mark("path/PIN check");
 		/* the mount table once for the kind and the read-only flags
 		 * (the mount's ro option and the superblock's) */
 		kind = fo_fs_kind_ro(real, wr[i] ? &ro : NULL);
-		if (op_timed)
-			dt_mark("kind/read-only check");
 		if (kind == FO_FS_SYSTEM) {
 			system_message();
 			return 0;
@@ -597,14 +566,10 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 		system_message();
 		return 0;
 	}
-	if (op_timed)
-		dt_mark("system-mount check");
 	if ((a_wr || b_wr) && in_share && usb_busy()) {
 		usb_message();
 		return 0;
 	}
-	if (op_timed)
-		dt_mark("USB check");
 	if (boot_write)
 		TRACE("bootwarn");
 	if (boot_write &&
@@ -613,8 +578,6 @@ static int op_ok(const char *a, int a_wr, const char *b, int b_wr,
 			 "it might not start any more. Go on?"),
 		       NULL, NULL, 1) != X7UI_OK)
 		return 0;
-	if (op_timed && boot_write)
-		dt_mark("boot warning");
 	return 1;
 }
 
@@ -1162,25 +1125,17 @@ static void do_delete(void)
 	struct fo_stats st, all;
 	char text[600], shown[96], list[300] = "";
 
-	dt0 = 0;
-	dt_mark("chosen");
 	run.title = T("Deleting");
 	names = calloc((size_t)s->n + 1, sizeof(*names));
 	if (!names)
 		return;
 	n = targets(s, names, s->n);
-	dt_mark("targets");
 	if (!n) {
 		toast(T("Nothing to do"), 1500);
 		free(names);
 		return;
 	}
-	TRACE("delete %d frame %lld statfs %lu", n, vm_now,
-	      x7_test_statfs_calls);
-	op_timed = 1;
 	ok = op_ok(s->path, 1, NULL, 0, names, n);
-	op_timed = 0;
-	dt_mark("checks done");
 	if (!ok) {
 		free(names);
 		return;
@@ -1213,11 +1168,7 @@ static void do_delete(void)
 	if (any_dir)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text),
 			 "\n%s", T("A folder goes with everything in it."));
-	TRACE("ask delete %d mount-scans %d frame %lld statfs %lu", n,
-	      fo_mount_scans(), vm_now, x7_test_statfs_calls);
-	x7ui_dialog_drawn(delete_drawn);
 	ans = x7ui_yesno(T("Delete"), text, NULL, NULL, 1);
-	x7ui_dialog_drawn(NULL);
 	if (ans != X7UI_OK) {
 		free(names);
 		return;
