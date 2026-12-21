@@ -33,6 +33,7 @@
 #include "toast.h"
 /* Weak: x7ui and the small unit builds link input.c without usbxfer.c */
 extern void usbx_manual(void) __attribute__((weak));
+extern int sec_init(void) __attribute__((weak));
 #endif
 
 /* security.c's press hook (security.h declares it for the rest of the
@@ -1009,6 +1010,8 @@ static int script_key(const char *t)
  *   Wdevopts=<text>                        writes /boot/x7game/devopts
  *   Wmanual                                calls usbx_manual() (the manual
  *                                          Transfer files row)
+ *   Wsecreload                             reads the security file again
+ *                                          (a test changes child mode)
  *   Wshare=0|1                             unmounts / mounts the fake
  *                                          /share: 0 moves it aside and
  *                                          leaves an empty folder on the
@@ -1033,6 +1036,11 @@ static void script_world(const char *tok)
 	if (!strcmp(tok, "consume")) {
 		path_of(path, sizeof(path), "/run/x7-display.req");
 		unlink(path);
+		return;
+	}
+	if (!strcmp(tok, "secreload")) {
+		if (sec_init)
+			sec_init();
 		return;
 	}
 	if (!strcmp(tok, "manual")) {
