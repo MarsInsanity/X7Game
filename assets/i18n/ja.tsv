@@ -895,7 +895,6 @@ This name cannot be used	この名前は使えません
 Total	合計
 Used	使用済み
 View	表示
-Wrong PIN	PINが違います
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	これは本体の動作中のシステムで、保存されたファイルではありません。ここでは変更・コピー・サイズ計測はできません。
 These files start the console. If you change them, it might not start any more. Go on?	これらのファイルは本体を起動します。変更すると、起動しなくなるかもしれません。続けますか？
 The security settings cannot be saved, so the PIN is not asked here.	セキュリティ設定を保存できないため、ここではPINを尋ねません。

@@ -873,7 +873,6 @@ Which systems have them	custpage.c:164
 White	handheld.c:29; tint.c:424
 Wind-down	sfx.c:108
 Wrong file or bad copy	biospage.c:196
-Wrong PIN	x7files.c:466
 X7 Game	mempage.c:46; mempage.c:186
 X7 Game menus	batpage.c:880
 X7 Game version	about.c:148

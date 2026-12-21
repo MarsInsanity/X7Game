@@ -895,7 +895,6 @@ This name cannot be used	Это имя использовать нельзя
 Total	Всего
 Used	Занято
 View	Просмотр
-Wrong PIN	Неверный PIN
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Это работающая система консоли, а не сохранённые файлы. Здесь её нельзя изменять, копировать или измерять.
 These files start the console. If you change them, it might not start any more. Go on?	Эти файлы запускают консоль. Если их изменить, она может больше не включиться. Продолжить?
 The security settings cannot be saved, so the PIN is not asked here.	Настройки безопасности не удаётся сохранить, поэтому PIN-код здесь не запрашивается.

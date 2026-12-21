@@ -124,7 +124,8 @@ so it sees the whole system, and it is guarded in three ways:
 - **Where it may go.** It starts at `/share` (X7DATA). Going anywhere that
   *resolves* (realpath: `..` and links count) outside `/share` asks the
   console's PIN, once per run, through `security.c` (the same PBKDF2 file,
-  the same cool-down after wrong tries). With no PIN set it never leaves
+  the same cool-down after wrong tries) with the same digit wheel the
+  frontend's PIN pages use. With no PIN set it never leaves
   `/share`: "System files / Set a PIN in Settings to open X7 Game's own
   files." A security file that cannot be read counts as a PIN that cannot be
   verified: refused.

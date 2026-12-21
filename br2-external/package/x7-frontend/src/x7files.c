@@ -416,19 +416,11 @@ static void say_error(const char *name, int e)
 
 /* ------------------------------------------------------------- the PIN */
 
-static void wait_message(void)
-{
-	char t[64];
-	int w = sec_wait_s();
-
-	snprintf(t, sizeof(t), T("Try again in %d:%02d"), w / 60, w % 60);
-	say(T("System files"), t, NULL);
-}
-
 /* a wrong try that could not be written to the card (it went read-only, or
  * full) was only counted in memory: a start of this program would give the
  * tries back. From then on this run does not ask for the PIN again */
 static int tries_lost;
+static int pin_unsaved;		/* the pad closed on such a try */
 
 static void nosave_message(void)
 {
@@ -437,13 +429,58 @@ static void nosave_message(void)
 	      "not asked here."), NULL);
 }
 
+static int pin_wait_s(void *ctx)
+{
+	(void)ctx;
+	return sec_wait_s();
+}
+
+static int pin_tries_left(void *ctx)
+{
+	(void)ctx;
+	return sec_tries_left();
+}
+
+/* the wheel's enter: security.c checks the digits and counts the try (its
+ * five tries and doubling cool-down, unchanged). A match closes the pad
+ * with X7UI_OK; a wrong one leaves it up with the tries left / cool-down
+ * line under the wheel. A try that could not be written to the card closes
+ * the pad at once: the caller says why and does not ask again this run. */
+static int pin_verify(void *ctx, const char *digits)
+{
+	int rc;
+
+	(void)ctx;
+	rc = sec_verify_pin(digits);
+	if (rc == SEC_OK) {
+		unlocked = 1;
+		TRACE("unlocked");
+		return X7UI_OK;
+	}
+	if (rc != SEC_WRONG && rc != SEC_WAIT) {
+		TRACE("pin error %d", rc);
+		return X7UI_CANCEL;
+	}
+	if (!sec_tries_saved()) {
+		tries_lost = 1;
+		pin_unsaved = 1;
+		TRACE("tries lost");
+		return X7UI_CANCEL;
+	}
+	if (rc == SEC_WAIT)
+		TRACE("pin wait %d", sec_wait_s());
+	else
+		TRACE("pin wrong tries %d", sec_tries_left());
+	return X7UI_PIN_WRONG;
+}
+
 /* The PIN, once per run: 1 when this run may go outside /share. With no PIN
  * set it never may (and says how to change that); a security file that could
- * not be read counts as a PIN that cannot be checked. */
+ * not be read counts as a PIN that cannot be checked. The wheel is the
+ * frontend's (x7ui_pinpad): the cool-down ticks on it while it runs. */
 static int unlock(void)
 {
-	char digits[SEC_PIN_MAX + 2];
-	int len, min, max, r, rc;
+	int len, ndig, r;
 
 	if (unlocked)
 		return 1;
@@ -466,46 +503,20 @@ static int unlock(void)
 		nosave_message();
 		return 0;
 	}
-	if (sec_wait_s() > 0) {
-		wait_message();
-		return 0;
-	}
-	/* the PIN's length as the file says; when the file does not say (a
-	 * damaged or missing pin_len line), any of 4..6 digits is taken and
-	 * checked - a 6-digit PIN must not be locked out by a guess of 4 */
+	/* the wheel's slots: the PIN's own length as the file says; when
+	 * the file does not say (a damaged or missing pin_len line) the
+	 * pad asks 4, 5 or 6 first, so a 6-digit PIN is not locked out by
+	 * a guess of 4 */
 	len = sec_pin_len();
-	min = max = len;
-	if (!sec_pin_len_known() || len < SEC_PIN_MIN || len > SEC_PIN_MAX) {
-		min = SEC_PIN_MIN;
-		max = SEC_PIN_MAX;
-	}
-	digits[0] = 0;
-	r = x7ui_input(T("Enter PIN"), NULL, digits, sizeof(digits), min, max,
-		       X7UI_SECRET | X7UI_DIGITS);
-	if (r != X7UI_OK) {
-		memset(digits, 0, sizeof(digits));
-		return 0;
-	}
-	rc = sec_verify_pin(digits);
-	memset(digits, 0, sizeof(digits));
-	if (rc == SEC_OK) {
-		unlocked = 1;
-		TRACE("unlocked");
+	ndig = !sec_pin_len_known() || len < SEC_PIN_MIN ||
+	       len > SEC_PIN_MAX ? 0 : len;
+	pin_unsaved = 0;
+	r = x7ui_pinpad(T("Enter PIN"), ndig, pin_verify, pin_wait_s,
+			pin_tries_left, NULL);
+	if (r == X7UI_OK)
 		return 1;
-	}
-	if (rc == SEC_WAIT) {
-		wait_message();
-	} else {
-		char t[48];
-
-		snprintf(t, sizeof(t), T("tries left: %d"), sec_tries_left());
-		say(T("Wrong PIN"), t, NULL);
-	}
-	/* the wrong try (or the one that began the wait) is not on the card:
-	 * said, and the PIN is not asked again in this run */
-	if (!sec_tries_saved()) {
-		tries_lost = 1;
-		TRACE("tries lost");
+	if (tries_lost && pin_unsaved) {
+		pin_unsaved = 0;
 		nosave_message();
 	}
 	return 0;

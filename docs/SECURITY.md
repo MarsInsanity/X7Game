@@ -195,7 +195,9 @@ and the brightness), so it is what a handheld user already knows:
 - The same wheel page is used for the start-up lock, for the play-time lock
   and for confirming a change in Settings; only the title and the hint row
   change. Layout in the frontend's style: a centred card, the wheel, the
-  hint bar.
+  hint bar. The File Manager's PIN prompt draws the same wheel, length
+  cards and status line (pinwheel.c, shared by pinpick.c and libx7ui's
+  `x7ui_pinpad`), with the same keys, digits shown and feedback.
 
 **The length is the parent's choice when setting it.** Settings > Security >
 Set PIN (or turning child mode on without a PIN, 4.2) first asks "4, 5 or
@@ -372,11 +374,17 @@ for every system the card has, so the file gets one line per system).
   link or `..` cannot get round the PIN. It asks once per run (the unlock
   lives in the process only). Every operation re-checks the resolved source
   and destination, and a failed resolution is treated as outside.
-- Its PIN prompt takes the digits the file's `pin_len` says. A file whose
-  `pin_len` line is missing or not 4..6 (`sec_pin_len_known()` is 0) leaves
-  the length unknown: the prompt then takes any 4 to 6 digits and checks
-  them, so a 6-digit PIN is not locked out by a guess of 4. (The frontend's
-  own wheels still use `sec_pin_len()`: with such a file they offer 4.)
+- Its PIN prompt is the console's PIN wheel (3.4), the same shared code the
+  frontend's PIN pages draw (pinwheel.c, through libx7ui's `x7ui_pinpad`):
+  digits only, digits shown (not masked), the number of slots the file's
+  `pin_len` says. A wrong try leaves the wheel up with "tries left: N"
+  under it, and a cool-down counts down there ("Try again in M:SS") with A
+  and START doing nothing until it is over. A file whose `pin_len` line is
+  missing or not 4..6 (`sec_pin_len_known()` is 0) leaves the length
+  unknown: the pad asks "4, 5 or 6 digits?" first with the wheel's length
+  cards (as Set PIN does) and then takes that many, so a 6-digit PIN is not
+  locked out by a guess of 4. (The frontend's own wheels still use
+  `sec_pin_len()`: with such a file they offer 4.)
 - A program that quits and starts again (the File Manager) would give the
   five tries back each time if a wrong try could not be written. When the
   security or playtime file is damaged or unreadable, or /boot did not mount,

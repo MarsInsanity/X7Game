@@ -113,6 +113,21 @@ world() {
 }
 pin() { env X7FE_SEC_DIR="$W/sec" "$MKPIN" "$@"; }
 
+# pinseq <digits>: the PIN wheel's keys to enter them, the last A entering
+# (Up starts an untouched slot at 0 going up, Down at 9 going down)
+pinseq() {
+	local s=$1 out="" d i j n k
+
+	for ((i = 0; i < ${#s}; i++)); do
+		d=${s:i:1}
+		if [ "$d" -le 4 ]; then k=U; n=$((d + 1));
+		else k=D; n=$((10 - d)); fi
+		for ((j = 0; j < n; j++)); do out="$out$k,"; done
+		out="${out}A,"
+	done
+	printf '%s' "${out%,}"
+}
+
 # ui <name> <script> [VAR=value ...]: one run; RC, and the trace in $ERR
 ui() {
 	local name=$1 script=$2
@@ -140,6 +155,7 @@ expect() {	# expect <name> <condition...>: the condition is a command
 }
 body() { [ "$(cat "$1" 2>/dev/null)" = "$2" ]; }
 gone() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
+differs() { [ -s "$1" ] && [ -s "$2" ] && ! cmp -s "$1" "$2"; }
 finish() {	# finish <name>: the run ended well and said nothing wrong
 	if [ "$RC" -ne 0 ] || ! sane; then
 		bad "$1: exit $RC or a sanitizer report"
@@ -189,27 +205,39 @@ expect "... and the folder behind it is not listed" untraced "boot"
 
 echo "== the PIN =="
 world; pin 1111
-ui pin-ok 'U,A,A,A,A,A,ST,sP'
+ui pin-ok "A,sPAD,$(pinseq 1111)"
 finish pin-ok
+expect "the PIN pad is drawn: a headless snapshot" \
+	[ -s "$OUT/pin-ok/PAD.ppm" ]
+expect "... with every glyph" \
+	grep -qF "x7ui: snapshot PAD missing=0" "$ERR"
+expect "... it is the frontend's wheel (4 slots)" \
+	grep -qF "x7ui: pinpad wheel 4" "$ERR"
 expect "with a PIN set, \"..\" is listed at /share" ptraced "panel 0 $S"
 expect "the PIN opens the folder above: unlocked, panel at /" traced "unlocked"
 expect "... the panel goes up" ptraced "panel 0 $W"
 # a 6-digit PIN whose file lost its pin_len line: the length is not known,
-# so the prompt takes 4..6 digits and checks them (a guess of 4 would lock
-# it out)
+# so the pad asks 4, 5 or 6 first (the wheel's length cards) and checks
+# what was typed (a guess of 4 would lock it out)
 world; pin 111111 nolen
-ui pin-nolen 'U,A,A,A,A,A,A,A,ST,sP'
+ui pin-nolen "A,sLEN,R,R,A,$(pinseq 111111)"
 finish pin-nolen
-expect "a 6-digit PIN with no pin_len line: still opens" traced "unlocked"
+expect "a 6-digit PIN with no pin_len line: the length cards first" \
+	grep -qF "x7ui: pinpad length cards" "$ERR"
+expect "... the 6-digit wheel opens" \
+	grep -qF "x7ui: pinpad wheel 6" "$ERR"
+expect "... and the PIN still opens" traced "unlocked"
 world; pin 111111
-ui pin-six 'U,A,A,A,A,A,A,A,ST,sP'
+ui pin-six "A,$(pinseq 111111)"
 finish pin-six
 expect "a 6-digit PIN with its length known: opens" traced "unlocked"
+expect "... the wheel has its 6 slots" \
+	grep -qF "x7ui: pinpad wheel 6" "$ERR"
 # tries that cannot be written (a damaged security or playtime file): the
 # PIN is not asked here - a start of the program would give the tries back
 for dmg in nultail badusage; do
 	world; pin 1111 $dmg
-	ui "pin-$dmg" 'U,A,A,A,A,A,ST,A'
+	ui "pin-$dmg" 'A,A'
 	finish "pin-$dmg"
 	expect "$dmg: said, the PIN is not asked" \
 		traced "msg System files | The security settings cannot be saved"
@@ -220,44 +248,52 @@ done
 # not ask for the PIN again (a start of the program would give the tries
 # back), and says why - the same words as for a damaged file
 world; pin 1111 nosave
-ui pin-nosave 'U,A,R,A,A,A,A,ST,A,A,U,A,A,U,A,A'
+ui pin-nosave "A,$(pinseq 0000),A,A,A,A,A"
 finish pin-nosave
 NOSAVE="msg System files | The security settings cannot be saved"
-expect "a try that cannot be saved: the wrong PIN was said" \
-	traced "msg Wrong PIN | tries left: 4"
-expect "... and why the PIN stops being asked" traced "tries lost"
-expect "... asked once only" \
-	[ "$(grep -c 'msg Wrong PIN' "$ERR")" -eq 1 ]
+expect "a try that cannot be saved: tries lost" traced "tries lost"
+expect "... and why the PIN stops being asked" traced "$NOSAVE"
+expect "... the pad opened once only" \
+	[ "$(grep -c '^x7ui: pinpad wheel' "$ERR")" -eq 1 ]
 expect "... said again at every later try, no prompt" \
 	[ "$(grep -cF "x7files: $NOSAVE" "$ERR")" -ge 3 ]
 expect "... nothing opened" untraced "unlocked"
 world; pin 1111
-ui pin-wrong 'U,A,R,A,A,A,A,ST,A'
+ui pin-wrong "A,sPAD,$(pinseq 0000),sWRONG"
 finish pin-wrong
-expect "a wrong PIN: Wrong PIN, tries left" traced "msg Wrong PIN | tries left: 4"
+expect "a wrong PIN: the wheel stays up and shows tries left" \
+	grep -qF "x7ui: pinpad status tries left: 4" "$ERR"
+expect "... the status line is on the wheel (the snapshot changed)" \
+	differs "$OUT/pin-wrong/PAD.ppm" "$OUT/pin-wrong/WRONG.ppm"
 expect "... and nothing opened" untraced "unlocked"
 expect "... the panel stayed" puntraced "panel 0 $W"
 world; pin 1111
-ui pin-cancel 'U,A,B,B,B,B,B'
+ui pin-cancel "A,sBEFORE,B"
 finish pin-cancel
-expect "B cancels the PIN prompt: nothing opened" untraced "unlocked"
+expect "B cancels the PIN pad: nothing opened" untraced "unlocked"
+expect "... the snapshot is the pad" [ -s "$OUT/pin-cancel/BEFORE.ppm" ]
 world; pin 1111
-ui pin-link 'D,D,A,A,A,A,A,ST'
+ui pin-link "D,D,A,$(pinseq 1111)"
 finish pin-link
 expect "a link out of /share asks the PIN, and with it goes in" traced "unlocked"
 expect "... to the real folder behind the link" ptraced "panel 0 $W/boot"
 world; pin 1111
-wrong='U,A,R,A,A,A,A,ST,A'
-ui pin-lockout "$wrong,$wrong,$wrong,$wrong,$wrong,U,A"
+ui pin-lockout "A,$(pinseq 0000),A,A,A,A,sLOCK"
 finish pin-lockout
-expect "five wrong PINs: the cool-down is said" traced "msg System files | Try again in"
+expect "wrong PINs: the wheel shows the tries left" \
+	grep -qF "x7ui: pinpad status tries left: 4" "$ERR"
+expect "... five wrong PINs: the cool-down is shown on the wheel" \
+	grep -qF "x7ui: pinpad status Try again in" "$ERR"
+expect "... the wheel says it is waiting" traced "pin wait"
 expect "... and never unlocked" untraced "unlocked"
-ui pin-lockout-again 'U,A'
+expect "... the lockout screen is a snapshot" [ -s "$OUT/pin-lockout/LOCK.ppm" ]
+ui pin-lockout-again "A,sAGAIN"
 finish pin-lockout-again
 expect "... and a new start still waits: the cool-down is in the file" \
-	traced "msg System files | Try again in"
+	grep -qF "x7ui: pinpad status Try again in" "$ERR"
+expect "... drawn on the wheel's first frame" [ -s "$OUT/pin-lockout-again/AGAIN.ppm" ]
 world; pin 1111
-ui pin-once 'U,A,A,A,A,A,ST,D,D,A,B,B,B'
+ui pin-once "A,$(pinseq 1111),D,D,A,B,B,B"
 finish pin-once
 expect "the PIN is asked once per run" [ "$(grep -c '^x7files: unlocked' "$ERR")" -eq 1 ]
 world; pin - garbage
@@ -311,13 +347,13 @@ expect "a PC has the drive, no PIN: said, and quits" \
 	traced "msg File Manager | A computer is using the card. Eject it there first."
 expect "... without showing anything" untraced "panel"
 world; pin 1111
-ui unmounted-pin 'A,R,A,A,A,A,A,ST' X7FILES_MOUNTED=0
+ui unmounted-pin "A,R,A,$(pinseq 1111)" X7FILES_MOUNTED=0
 finish unmounted-pin
 expect "no /share, a PIN: offered, the PIN given: starts at /" ptraced "panel 0 $W"
 world; pin 1111
 : >"$W/usbflag"
 # the PC has the drive: start at / with the PIN, go into /share, copy out of it
-ui usb-op 'A,R,A,A,A,A,A,ST,D,D,D,D,A,D,D,D,X,A,w2000'
+ui usb-op "A,R,A,$(pinseq 1111),D,D,D,D,A,D,D,D,X,A,w2000"
 finish usb-op
 expect "a PC has the drive: no copy out of /share" gone "$W/b.txt"
 expect "... and it said so in the operation too" [ "$(grep -c 'A computer is using the card' "$ERR")" -ge 2 ]
