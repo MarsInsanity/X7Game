@@ -1061,14 +1061,18 @@ static void resume_tick(struct play *p, long long now)
 		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n", POS_SLOT);
 		if (!emu_send(cmd)) {
 			p->pos_pending = 0;
-			/* a saved place is used once: loaded, it is gone from
-			 * the switcher and from the next plain start (the next
-			 * FN hold or POWER writes a fresh one). Only the record
-			 * and the picture go - the state file stays. Nothing is
-			 * cleared when the game simply ends: at a power-off the
-			 * game ends before the frontend's own SIGTERM, and what
-			 * POWER just wrote must stay */
-			positions_clear(p->folder, p->entry);
+			/* A switcher pick keeps its record and picture: the game
+			 * may leave through its own menu (RetroArch's Quit,
+			 * PCSX4All's Exit) with no FN hold to write a fresh one,
+			 * and its entry must stay with its last good state. The
+			 * state file is never touched. A plain start's auto-resume
+			 * is still used once - the next FN hold or POWER writes a
+			 * fresh one, so a later start cannot load an old state
+			 * over newer saves. Nothing is cleared when a game merely
+			 * ends: at a power-off it ends before our SIGTERM, and
+			 * what POWER wrote must stay */
+			if (!from_switcher)
+				positions_clear(p->folder, p->entry);
 		} else if (now - p->started >= RESUME_WAIT_MS) {
 			fprintf(stderr, "x7-frontend: the position was not loaded: "
 				"the emulator did not take it\n");
