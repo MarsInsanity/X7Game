@@ -96,6 +96,8 @@ int gfx_text_nlines(int size, int maxw, const char *s);
 int gfx_text_para(int x, int y, int size, int lh, int maxw, uint16_t c,
 		  const char *s);
 void gfx_double_rows(int ly0, int ly1);		/* lo rows -> hi 2*ly0..2*ly1 */
+/* the same for the lo columns lx0..lx1 only (the rest of hi stays) */
+void gfx_double_rows_x(int ly0, int ly1, int lx0, int lx1);
 void gfx_crt_begin(void);			/* copy hi once, at effect start */
 void gfx_crt(float t, int off);		/* CRT effect on that copy */
 

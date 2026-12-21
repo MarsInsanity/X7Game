@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "gfx.h"
+#include "perf.h"
 #include "r3d.h"
 #include "tint.h"
 
@@ -1604,6 +1605,8 @@ static void draw_one(struct r3d_item *it, int sy0, int sy1)
 
 	if (!m || m->nverts == 0 || m->nverts > MAXV || sy1 <= sy0)
 		return;
+	PF(r3d_calls, 1);
+	PF(r3d_verts, m->nverts);
 	transform(it);
 	norm3(ln);
 	norm3(fn);
@@ -1795,9 +1798,13 @@ static void draw_one(struct r3d_item *it, int sy0, int sy1)
 		row = (int)floorf(ymax - 0.5f) + 1;
 		if (row > sy1)
 			row = sy1;
+		if (y >= row)
+			continue;
+		PF(r3d_tris, 1);
 
 		for (; y < row; y++) {
 			float py = y + 0.5f;
+			PF(r3d_spans, 1);
 			float tl = (py - ymin) / (ymax - ymin);
 			float xl = sx[i0] + (sx[i2] - sx[i0]) * tl;
 			float ql = iq0 + (iq2 - iq0) * tl;
@@ -1866,34 +1873,71 @@ static void draw_one(struct r3d_item *it, int sy0, int sy1)
 				u = ua + (ub - ua) * t0;
 				v = va + (vb - va) * t0;
 			}
-			for (; xs <= xe; xs++) {
-				uint16_t *dst = &gfx_lo[y][xs];
-				float *zdst = &gfx_zb[y][xs];
-				uint16_t pix = col;
+			PF(r3d_px, xe - xs + 1);
+			if (!(tr->flags & 1)) {
+				/* flat colour: the depth test and two stores */
+				for (; xs <= xe; xs++, q += dq) {
+					uint16_t *dst = &gfx_lo[y][xs];
+					float *zdst = &gfx_zb[y][xs];
 
-				if (q > *zdst) {
-					if (tr->flags & 1) {
-						if (textured) {
-							float uu = u / q;
-							float vv = v / q;
-							int txp, typ;
+					if (q > *zdst) {
+						PF(r3d_hit, 1);
+						*zdst = q;
+						*dst = col;
+					}
+				}
+			} else if (!textured) {
+				/* the image fallback, shaded per pixel */
+				for (; xs <= xe; xs++, q += dq) {
+					uint16_t *dst = &gfx_lo[y][xs];
+					float *zdst = &gfx_zb[y][xs];
 
-							uu = cu0 + uu * (cu1 - cu0);
-							vv = cv0 + vv * (cv1 - cv0);
-							txp = (int)(uu * it->tw);
-							typ = (int)((1.0f - vv) * it->th);
-							if (txp < 0)
-								txp = 0;
-							if (txp >= it->tw)
-								txp = it->tw - 1;
-							if (typ < 0)
-								typ = 0;
-							if (typ >= it->th)
-								typ = it->th - 1;
-							pix = tex[typ * it->tw + txp];
-						} else {
-							pix = m->fallback;
-						}
+					if (q > *zdst) {
+						uint16_t pix = m->fallback;
+
+						PF(r3d_hit, 1);
+						unpack565(pix, &r, &g, &b);
+						if (it->grey)
+							r = g = b = grey_level(r, g, b);
+						r = (int)(r * k + 0.5f);
+						g = (int)(g * k + 0.5f);
+						b = (int)(b * k + 0.5f);
+						if (r > 255)
+							r = 255;
+						if (g > 255)
+							g = 255;
+						if (b > 255)
+							b = 255;
+						*zdst = q;
+						*dst = pack565(r, g, b);
+					}
+				}
+			} else {
+				for (; xs <= xe; xs++) {
+					uint16_t *dst = &gfx_lo[y][xs];
+					float *zdst = &gfx_zb[y][xs];
+
+					if (q > *zdst) {
+						float uu = u / q;
+						float vv = v / q;
+						uint16_t pix;
+						int txp, typ;
+
+						PF(r3d_hit, 1);
+						PF(r3d_tex, 1);
+						uu = cu0 + uu * (cu1 - cu0);
+						vv = cv0 + vv * (cv1 - cv0);
+						txp = (int)(uu * it->tw);
+						typ = (int)((1.0f - vv) * it->th);
+						if (txp < 0)
+							txp = 0;
+						if (txp >= it->tw)
+							txp = it->tw - 1;
+						if (typ < 0)
+							typ = 0;
+						if (typ >= it->th)
+							typ = it->th - 1;
+						pix = tex[typ * it->tw + txp];
 						/* shade the sample by k */
 						unpack565(pix, &r, &g, &b);
 						if (it->grey)
@@ -1907,14 +1951,13 @@ static void draw_one(struct r3d_item *it, int sy0, int sy1)
 							g = 255;
 						if (b > 255)
 							b = 255;
-						pix = pack565(r, g, b);
+						*zdst = q;
+						*dst = pack565(r, g, b);
 					}
-					*zdst = q;
-					*dst = pix;
+					q += dq;
+					u += du;
+					v += dv;
 				}
-				q += dq;
-				u += du;
-				v += dv;
 			}
 		}
 	}

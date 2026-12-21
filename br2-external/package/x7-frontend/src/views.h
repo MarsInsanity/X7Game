@@ -81,6 +81,17 @@ struct view {
 	 * (a model floating, spinning), with last frame's; 0: none. NULL:
 	 * it never does */
 	int (*rows)(int *y0, int *y1);
+	/* draw_lo() paints every pixel of every row it is given (the frame
+	 * need not clear them first) and zeroes the depth there */
+	int fills_lo;
+	/* When the only thing the page changes this frame is the model's
+	 * rectangle on a resting shelf: its lo columns x0..x1 and rows
+	 * y0..y1 (this and last frame's); 0: anything else. The frame then
+	 * redraws just that rectangle and doubles it, leaving the UI around
+	 * it as it is (the shelf's model stands clear of the text, header
+	 * and spines) */
+	int (*rect)(int *x0, int *y0, int *x1, int *y1);
+	void (*draw_lo_rect)(int x0, int y0, int x1, int y1);
 };
 
 /* the view chosen for a page (VIEW_SYSTEMS, VIEW_GAMES) */

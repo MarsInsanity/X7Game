@@ -43,6 +43,7 @@
 #include "nav.h"
 #include "options.h"
 #include "overlay.h"
+#include "perf.h"
 #include "pinpick.h"
 #include "r3d.h"
 #include "ripple.h"
@@ -69,6 +70,7 @@ static void clear_lo(int y, uint16_t bg)
 	uint16_t *row = &gfx_lo[y][0];
 	int x;
 
+	PF(clear_px, 320);
 	if (bg == 0xFFFF) {
 		memset(row, 0xff, 320 * sizeof(uint16_t));
 	} else {
@@ -245,16 +247,20 @@ static int cuts(const struct boxes *b, unsigned mask, int y0, int y1)
 	return 0;
 }
 
-/* each layer's change: its rows dirty, a box, or the whole frame */
-static void layer_rows(struct boxes *b, int flat, int *dy0, int *dy1)
+/* each layer's change: its rows dirty, a box, or the whole frame; 1 when
+ * any layer changed */
+static int layer_rows(struct boxes *b, int flat, int *dy0, int *dy1)
 {
-	int i, j;
+	int i, j, any = 0;
 
 	for (i = 0; i < LY_N; i++) {
 		const struct layer *l = &layers[i];
 		int y0, y1;
 
-		if (!l->changed() || all_rows(*dy0, *dy1) || !l->rows(&y0, &y1))
+		if (!l->changed())
+			continue;
+		any = 1;
+		if (all_rows(*dy0, *dy1) || !l->rows(&y0, &y1))
 			continue;
 		b->y0[i] = y0;
 		b->y1[i] = y1;
@@ -270,6 +276,7 @@ static void layer_rows(struct boxes *b, int flat, int *dy0, int *dy1)
 				b->on[j] = 0;	/* the whole frame draws them */
 		}
 	}
+	return any;
 }
 
 /* ------------------------------------------------- the remote control's dot */
@@ -341,8 +348,10 @@ static void frame_ticks(double dt)
 	/* Reduce motion: every transition runs on this clock, so a faster
 	 * clock is a shorter move (Max: over in the first frame; Mild: a
 	 * system opens and Home comes back at once too) */
-	trans_t += dt * (double)((state == ST_TO_GAME || state == ST_TO_HOME) &&
-				 !motion_opens() ? 1000.0f : motion_speed());
+	trans_t += dt * (double)((state == ST_TO_GAME || state == ST_TO_HOME ||
+				  state == ST_FOLDER_IN ||
+				  state == ST_FOLDER_OUT) && !motion_opens() ?
+				 1000.0f : motion_speed());
 	/* a view with no move of its own (a list) is gone or there at
 	 * once: its part of the move is skipped */
 	views_skip_moves();
@@ -459,9 +468,13 @@ static int text_visible(float t)
 	case ST_PAGE:
 		return 1;
 	case ST_TO_GAME:
-		return t >= 0.75f;
+		return t >= TO_GAME_END;
 	case ST_TO_HOME:
-		return t >= 0.65f;
+		return t >= TO_HOME_END;
+	case ST_FOLDER_IN:
+		return t >= TO_GAME_END;
+	case ST_FOLDER_OUT:
+		return t >= TO_HOME_END;
 	default:
 		return 0;
 	}
@@ -585,11 +598,14 @@ static int build_items(struct r3d_item *items, float t, int *crt)
 	case ST_GAME:
 	case ST_TO_GAME:
 	case ST_TO_HOME:
+	case ST_FOLDER_IN:
+	case ST_FOLDER_OUT:
 		/* the chosen views' items (views.c): with the carousels, Home
 		 * -> Game has the consoles slide down (centre first, sides
 		 * 0.05 later), then the cartridges come down into their
 		 * slots; Game -> Home the reverse. The Game info page covers
-		 * the Game page: nothing is drawn under it */
+		 * the Game page: nothing is drawn under it. A folder opened
+		 * or left moves the cartridges the same way */
 		return views_build(items, 12, t);
 	case ST_LAUNCH:
 	case ST_RETURN:
@@ -656,14 +672,26 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 	uint16_t bg = nav_bg();	/* a Settings page may have its own */
 	int i, y;
 
-	/* 1. clear the dirty lo rows, 2. the page's own part of the 3D
-	 * frame (a list's shelf), 3. the items over it (scissor): what moves
-	 * in a move or the launch (the carousel's consoles, the stage's
-	 * console) goes in front of a list's ledge, whose model's depth is
-	 * another camera's */
-	for (y = dy0; y < dy1; y++) {
-		clear_lo(y, bg);
-		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
+	/* 1. clear the dirty lo rows (a view that paints every row it is
+	 * given, views.h's fills_lo, does so in draw_lo), 2. the page's own
+	 * part of the 3D frame (a list's shelf), 3. the items over it
+	 * (scissor): what moves in a move or the launch (the carousel's
+	 * consoles, the stage's console) goes in front of a list's ledge,
+	 * whose model's depth is another camera's. The depth of the dirty
+	 * rows is cleared by whoever draws there (draw_lo, the switcher, or
+	 * below for the items), never twice. */
+	{
+		int pg = views_page_up();
+		int filled = !switcher_is_open() && !usbx_full() && pg >= 0 &&
+			     view_of(pg)->fills_lo;
+
+		for (y = dy0; y < dy1; y++) {
+			if (!filled)
+				clear_lo(y, bg);
+			if (switcher_is_open())
+				memset(&gfx_zb[y][0], 0,
+				       320 * sizeof(float));
+		}
 	}
 	/* the Game Switcher stands over Home: its framed pictures are the
 	 * page's 3D then, and Home's (the list's shelf, the carousel) is
@@ -732,12 +760,26 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 			layers[paint_order[i]].repaint();
 }
 
+/* Just the model's rectangle on a shelf at rest (views.h's rect): its lo
+ * pixels and depth, doubled into hi within the same columns; the page's
+ * text, header and spines around it are left as they are. */
+static void render_rect(int x0, int y0, int x1, int y1)
+{
+	int pg = views_page_up();
+
+	if (pg < 0 || !view_of(pg)->draw_lo_rect)
+		return;
+	view_of(pg)->draw_lo_rect(x0, y0, x1, y1);
+	gfx_double_rows_x(y0, y1, x0, x1);
+}
+
 void draw_frame(double dt)
 {
 	struct r3d_item items[12];
 	struct boxes b;
 	int nit, dy0 = 240, dy1 = 0, hy0, hy1, py0, py1, i;
 	int textvis, full, crt = 0, force_full = 0, ft_corner = 0;
+	int partial = 0, rx0 = 0, ry0 = 0, rx1 = 0, ry1 = 0, extra = 0;
 	/* a flat page, drawn whole or not at all: the Apps and Settings
 	 * pages, and the Game info page over the Game page */
 	int flat = state == ST_PAGE || ginfo_is_open() || usbx_full();
@@ -790,23 +832,55 @@ void draw_frame(double dt)
 	/* the frame time readout has a new number: its rows only. On the
 	 * Apps and Settings pages (drawn whole or not at all) the corner is
 	 * painted on its own further down */
-	if (frametime_take_change() && !all_rows(dy0, dy1)) {
-		if (flat)
-			ft_corner = 1;
-		else
-			lo_add(&dy0, &dy1, FRAMETIME_Y0, FRAMETIME_Y1);
+	if (frametime_take_change()) {
+		extra = 1;
+		if (!all_rows(dy0, dy1)) {
+			if (flat)
+				ft_corner = 1;
+			else
+				lo_add(&dy0, &dy1, FRAMETIME_Y0,
+				       FRAMETIME_Y1);
+		}
 	}
 	/* the empty Games page's animation moved: its rows only */
 	{
 		int e0, e1;
 
-		if (emptyhome_tick(&e0, &e1) && !all_rows(dy0, dy1))
-			lo_add(&dy0, &dy1, e0, e1);
+		if (emptyhome_tick(&e0, &e1)) {
+			extra = 1;
+			if (!all_rows(dy0, dy1))
+				lo_add(&dy0, &dy1, e0, e1);
+		}
 	}
 	/* the toast, the pill, the press, the battery: their rows, a box,
 	 * or the whole frame */
 	memset(&b, 0, sizeof(b));
-	layer_rows(&b, flat, &dy0, &dy1);
+	if (layer_rows(&b, flat, &dy0, &dy1))
+		extra = 1;
+	/* a model's rectangle alone on a resting shelf: the page's own
+	 * layers are clear of it, so just that rectangle is drawn */
+	if (dy0 < dy1 && !extra && !flat && !switcher_is_open() &&
+	    !usbx_full() && nit == 0 && !full && !force_full && !full_dirty &&
+	    !crt && (state == ST_HOME || state == ST_GAME) && !panel &&
+	    !repair_open && !usbx_open() &&
+	    !(letter_badge && now_ms() < badge_until)) {
+		int pg = views_page_up(), z0, z1;
+
+		for (i = 0; i < LY_N; i++)
+			if (layers[i].shown && layers[i].shown(&z0, &z1))
+				extra = 1;
+#ifdef X7_HEADLESS
+		if (gfx_drawlog_on())
+			extra = 1;
+#endif
+		if (!extra && pg >= 0 && view_of(pg)->rect &&
+		    view_of(pg)->draw_lo_rect &&
+		    view_of(pg)->rect(&rx0, &ry0, &rx1, &ry1) &&
+		    rx0 >= 0 && rx1 <= 320 && ry0 >= 0 && ry1 <= 240 &&
+		    rx1 > rx0 && ry1 > ry0 &&
+		    ry0 <= dy0 && ry1 >= dy1)
+			partial = 1;
+	}
 #ifdef X7_HEADLESS
 	/* the test build says how a press is drawn: its rows, or all */
 	if (ripple_animating())
@@ -822,7 +896,9 @@ void draw_frame(double dt)
 
 	/* once the CRT effect has its copy, it overwrites every pixel from
 	 * that copy: the stage need not be drawn underneath */
-	if (!(crt && crt_begun))
+	if (partial)
+		render_rect(rx0, ry0, rx1, ry1);
+	else if (!(crt && crt_begun))
 		render(items, nit, dy0, dy1, flat, textvis, ft_corner, &b);
 	/* the CRT effect runs on the whole frame (the copy is made once,
 	 * at the effect's first frame, when hi is complete) */

@@ -193,6 +193,21 @@ sh_fresh
 sh_cfg systems_view=shelf games_view=shelf
 sh_run shslide "w300,R,w600,A,w1200,R,w700,sSH-sl-rest,A,w100,sSH-sl-1,w40,sSH-sl-2,w128,sSH-sl-3,w3984,sSH-ret-1,w100,sSH-ret-2,w100,sSH-ret-3,w100,sSH-ret-4,q"
 
+echo "== SH: the per-frame work (counts, not the wall clock) =="
+# The frontend's work counters (perf.h): what a frame does at rest on Home
+# and on a Game page with many games (its model floats over the page's
+# text, which stays as it is), and while the pick moves and the models
+# turn. The checks pin what is redrawn and how much, never milliseconds.
+sh_fresh
+sh_cfg systems_view=shelf games_view=shelf
+sh_run shperfhome 'w4000,q'
+sh_fresh
+sh_cfg systems_view=shelf games_view=shelf
+sh_run shperfgame 'w300,R,w800,A,w1000,R,R,w4000,q'
+sh_fresh
+sh_cfg systems_view=shelf games_view=shelf
+sh_run shperfmove 'w300,R,w800,A,w1400,R,w180,R,w180,R,w180,R,w180,R,w180,R,w1500,q'
+
 echo "== SH: Customization: the cards, the choice saved and used =="
 sh_fresh
 sh_run shcust "w300,L1,w600,D,D,D,D,D,A,w600,A,w600,R,R,w600,sSH-cust-sys,D,w300,R,R,w600,sSH-cust-games,R1,w800,sSH-cust-home,A,w1200,sSH-cust-games-page,q"
