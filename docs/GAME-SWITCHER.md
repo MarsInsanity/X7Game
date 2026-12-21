@@ -48,7 +48,9 @@ plain start and the boot resume do not load its older state over the
 player's later in-game saves (a core's state can carry SRAM). A fresh FN
 hold's save clears the mark and writes a new state/picture. Nothing is cleared when a game merely ends (at a power-off
 the game ends before the frontend's SIGTERM, and what POWER wrote must
-stay). The switcher keeps showing the game until the next FN hold's fresh
+stay) - except when the mark itself cannot be written: then only the keys
+whose mark failed are dropped (never a fresh save or a boot-resume-named
+record), so a plain start cannot load the old state. The switcher keeps showing the game until the next FN hold's fresh
 save (or POWER) replaces its state and picture, or Exit Game on a game
 started elsewhere (or Y) removes it.
 - **Resume after power off** (`power_resume`, default on). **POWER** while a

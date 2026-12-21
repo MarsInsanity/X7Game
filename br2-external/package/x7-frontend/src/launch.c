@@ -1838,13 +1838,14 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 						      have_pos_id ? &pos_id : NULL);
 		if (marked) {
 			/* Without the mark a plain start would load the old
-			 * state over the player's saves. The entry cannot be
-			 * kept safely: drop it (and its boot pointer) instead
-			 * of returning as if it were. */
+			 * state over the player's saves. Drop only the keys
+			 * whose mark failed - never a fresh record written
+			 * during the game or one a boot-resume names. */
 			swlog("could not mark %s %s as older: the mark was "
-			      "not written; clearing the position", folder,
-			      entry);
-			positions_clear(folder, entry);
+			      "not written; clearing the unmarked position",
+			      folder, entry);
+			positions_drop_unmarked(folder, entry,
+						have_pos_id ? &pos_id : NULL);
 		} else {
 			/* Exit from either menu keeps the position; come back
 			 * to the switcher on it, not to the game's cartridge
@@ -2707,12 +2708,6 @@ void launch_after_return(void)
 	if (switcher_after_game) {
 		switcher_after_game = 0;
 		return_home = 0;
-		/* the crash/error reason a plain start would show: keep it
-		 * over the switcher instead of losing it with the return */
-		if (launch_msg[0]) {
-			set_toast(launch_msg);
-			launch_msg[0] = 0;
-		}
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: switcher requested\n");
 #endif
