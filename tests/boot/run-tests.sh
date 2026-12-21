@@ -1749,6 +1749,15 @@ usbnet_gadget() {	# the gadget script with its paths moved under $T
 		s{^HOLD=.*}{HOLD=0};	# (the PC is held without the device: XFER-17)
 		s{^DIAG=.*}{DIAG=0};
 	' "$OVL/usr/sbin/x7-usb-gadget" > "$T/x7-usb-gadget"
+	# The fake configfs is plain files: a write to UDC leaves no trace to
+	# read. Log the power attributes right before every write to UDC (all
+	# writes are in udc_write(), after power_config), so the tests can
+	# check them on every bind, unbind, restore and net-sync.
+	perl -0pi -e 'BEGIN { $T = $ENV{T} }
+		s{^([ \t]*)echo "\$1" > "\$G/UDC" 2>/dev/null$}{
+			$1 . "printf \"UDC=[%s] bmAttributes=%s MaxPower=%s\\n\" \"\$1\" \"\$(cat \"\$G/configs/c.1/bmAttributes\" 2>/dev/null)\" \"\$(cat \"\$G/configs/c.1/MaxPower\" 2>/dev/null)\" >> \"$T/udc.writes\"\n" . $&
+		}me or die "UDC write not found in x7-usb-gadget\n";
+	' "$T/x7-usb-gadget"
 }
 
 usbnet_run() {	# usbnet_run [args]: the gadget script, as init runs it
@@ -1814,6 +1823,20 @@ EOF
 		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 	check "XFER-0 the gadget records when it was bound (Charge only waits 3 s from it)" \
 		eval 'case "$(cat "$T/run/x7-usb-bound" 2>/dev/null)" in ""|*[!0-9]*) false ;; *) true ;; esac'
+	# x7-usb-gadget has one place that writes the UDC (udc_write), and it
+	# writes the power attributes first: every bind, unbind, restore_serial
+	# and net-sync goes through it. No UDC write can leave the configfs
+	# defaults (bmAttributes 0x80, MaxPower 500 -> bMaxPower 250) behind.
+	check "XFER-0 x7-usb-gadget writes the UDC in one place only" \
+		[ "$(grep -c '> "$G/UDC"' "$OVL/usr/sbin/x7-usb-gadget")" = 1 ]
+	check "XFER-0 ...inside udc_write, after power_config" \
+		awk '/^udc_write\(\)/ { f = 1 }
+			f && /^}/ { f = 0 }
+			f && /power_config/ { p = NR }
+			f && /> "\$G\/UDC"/ { u = NR }
+			END { exit !(p && u && p < u) }' "$OVL/usr/sbin/x7-usb-gadget"
+	check "XFER-0 the boot bind wrote the power attributes to the UDC write" \
+		eval '[ "$(cat "$T/udc.writes" 2>/dev/null)" = "UDC=[ci_hdrc.0] bmAttributes=0xc0 MaxPower=2" ]'
 
 	# Transfer files: unmounted first, then the drive, alone
 	: > "$EV"
@@ -2327,6 +2350,13 @@ exit 0'
 		[ "$(grep -c "^sleep 1.5 " "$EV")" = 1 ]'
 	check "XFER-17 the controller state is logged some seconds after the plug-in" \
 		eval 'grep -q "x7-usb-gadget: USB drive: the PC.s side after 3 s: udc configured" "$T/kmsg"'
+	# Poison the configfs defaults (0x80, 500 mA) while the drive is bound:
+	# every UDC write of the stop (the unbind, then the bind) must put
+	# 0xc0/2 back first. Without power_config in the unbind, its write
+	# would log the defaults here.
+	echo 0x80 > "$G/configs/c.1/bmAttributes"
+	echo 500 > "$G/configs/c.1/MaxPower"
+	: > "$T/udc.writes"
 	: > "$T/forced_eject.out"
 	ln -s "$T/forced_eject.out" "$MS/lun.0/forced_eject"
 	: > "$EV"
@@ -2341,6 +2371,13 @@ exit 0'
 		grep -q "medium withdrawn (forced_eject); waiting 2 s before the unplug" "$T/kmsg" &&
 		awk "/medium withdrawn \(forced_eject\)/ { w = NR } /gadget unplugged/ { u = NR } END { exit !(w && u && w < u) }" "$T/kmsg" &&
 		awk "/^sleep 0\.2 UDC=\[ci_hdrc\.0\]$/ { w = NR } /^sleep 1\.5 UDC=\[\]$/ { u = NR } END { exit !(w && u && w < u) }" "$EV"'
+	check "XFER-17 every UDC write of stop (unbind, bind) restored the power attributes first" \
+		eval '[ "$(wc -l < "$T/udc.writes")" = 2 ] &&
+		! grep -q -v "bmAttributes=0xc0 MaxPower=2$" "$T/udc.writes" &&
+		grep -q "^UDC=\[\] " "$T/udc.writes" &&
+		grep -q "^UDC=\[ci_hdrc.0\] " "$T/udc.writes" &&
+		[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] &&
+		[ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 	: > "$EV"
 	usbnet_run net-sync
 	check "XFER-17 a net-sync that changes nothing does not unplug the PC (no hold)" \
@@ -2408,6 +2445,8 @@ EOF
 		grep -qx ejected "$T/gadget.out"
 	rm -f "$T/stub/sleep" "$T/sleep.ready" "$T/sleep.release"
 	echo on > "$T/devopts.value"
+	check "XFER-18 every UDC write in this test had bmAttributes 0xc0, MaxPower 2 first" \
+		eval '[ -s "$T/udc.writes" ] && ! grep -q -v "bmAttributes=0xc0 MaxPower=2$" "$T/udc.writes"'
 }
 
 # DEF: the USB debug shell is OFF by default. A missing devopts file, line
@@ -2892,6 +2931,8 @@ EOF
 	echo on > "$T/devopts.value"
 	env -i PATH="$T/stub:$T/real" T="$T" $SHC "$T/x7-usb-shell" apply > /dev/null 2>&1
 	check "NET-7 apply with the shell on does too" grep -qx 'gadget net-sync shell_on=on' "$T/events"
+	check "NET-12 every UDC write of net-sync had bmAttributes 0xc0, MaxPower 2 first" \
+		eval '[ -s "$T/udc.writes" ] && ! grep -q -v "bmAttributes=0xc0 MaxPower=2$" "$T/udc.writes"'
 }
 
 # --- the boot page (x7-bootpage, rcS, x7-say) ---------------------------------
