@@ -29,6 +29,7 @@
 #include "fb.h"
 #include "games.h"
 #include "gfx.h"
+#include "perf.h"
 
 #define SCALE_SYSFS \
 	"/sys/bus/platform/devices/1883a000.framebuffer/scale"
@@ -358,6 +359,7 @@ void fb_present(const uint16_t *hi, int y0, int y1)
 	fb_presents++;
 	if (y0 >= y1)
 		return;		/* as on the console: no rows, no flip */
+	PF(present_rows, y1 - y0);
 	for (i = y0; i < y1; i++)
 		memcpy(dst + (size_t)i * stride, &hi[(size_t)i * 640], stride);
 	page = !page;

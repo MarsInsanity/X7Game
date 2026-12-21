@@ -45,6 +45,10 @@ fi
 if [ -f "$PGDIR/subfolders.sh" ]; then
 	. "$PGDIR/subfolders.sh"
 fi
+# sub-folders' pictures (a PICO-8 cart's own) and the open/close move
+if [ -f "$PGDIR/folderanim.sh" ]; then
+	. "$PGDIR/folderanim.sh"
+fi
 # the Game Switcher and Resume after power off switches of Settings >
 # System (also runs alone)
 if [ -f "$PGDIR/fix5_system.sh" ]; then

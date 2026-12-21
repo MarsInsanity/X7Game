@@ -44,9 +44,9 @@ void gfx_text_right(int right, int top, int size, uint16_t c, const char *utf8);
 void gfx_text_fit(char *dst, size_t n, int size, int maxw, const char *utf8);
 /* Text turned a quarter turn clockwise, as a book's spine has it: it reads
  * from the top down, its letters' tops toward the right. The box x, y, w, h
- * is the spine (w at most 64): the line starts pad px below its top and is
- * centred across it, over what the box already shows; cut to h - 2 pad
- * first (gfx_text_fit()). The clip applies. */
+ * is the spine (up to 640 px a side): the line starts pad px below its top
+ * and is centred across it, over what the box already shows; cut to h - 2
+ * pad first (gfx_text_fit()). The clip applies. */
 void gfx_text_turned(int x, int y, int w, int h, int pad, int size,
 		     uint16_t c, const char *utf8);
 /* every character of the text has a glyph at size (else it shows '?') */
@@ -96,6 +96,8 @@ int gfx_text_nlines(int size, int maxw, const char *s);
 int gfx_text_para(int x, int y, int size, int lh, int maxw, uint16_t c,
 		  const char *s);
 void gfx_double_rows(int ly0, int ly1);		/* lo rows -> hi 2*ly0..2*ly1 */
+/* the same for the lo columns lx0..lx1 only (the rest of hi stays) */
+void gfx_double_rows_x(int ly0, int ly1, int lx0, int lx1);
 void gfx_crt_begin(void);			/* copy hi once, at effect start */
 void gfx_crt(float t, int off);		/* CRT effect on that copy */
 

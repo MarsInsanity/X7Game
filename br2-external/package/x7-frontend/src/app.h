@@ -28,6 +28,10 @@ enum {
 			   from two pictures */
 	ST_LOCK,	/* the PIN wheel before anything else: a PIN is set,
 			   or the play time is over for today */
+	ST_FOLDER_IN,	/* a folder opened: the page goes down, the folder's
+			   comes down from above */
+	ST_FOLDER_OUT,	/* a folder left: the page goes up, its parent
+			   comes up from below */
 };
 
 extern int state;			/* the enum above */
