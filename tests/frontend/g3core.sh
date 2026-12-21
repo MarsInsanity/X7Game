@@ -722,6 +722,32 @@ g3_ck "an unknown emulator reports no Reset: seven rows, reset=0" \
 	grep -q 'x7fe: ingame menu rows=7 app=0 port=0 reset=0' \
 		"$LOG/g3secResetEmuother.err"
 
+# A FN tap just after launch can beat the emulator's first write of
+# /run/x7-emu.info. The player's own emulator name is then the only clue:
+# pcsx4all is unambiguous (it takes RESET) and must still show the row,
+# while a core name is not (RetroArch takes it too, but a different core
+# may not) - that case waits for the file instead of guessing.
+echo "-- the in-game menu: no info file yet, Reset only from pcsx4all's own name"
+# psx's system emu is pcsx4all: without the file, its own name still earns
+# the Reset row. snes is retroarch: the name is not enough, wait for the file.
+for v in psx4all other; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	g3_nosec
+	keys="w300,A,w800,A,w2500,FN,w800,q"
+	[ "$v" = psx4all ] && keys="w300,R,w500,A,w800,A,w2500,FN,w800,q"
+	g3_srun g3secResetNoInfo$v "$PGROOT" "$keys" \
+		X7FE_FAKE_GAME="$G3EMU" X7FE_NO_INFO=1
+done
+g3_ck "pcsx4all with no info file yet: eight rows, reset=1" \
+	grep -q 'x7fe: ingame menu rows=8 app=0 port=0 reset=1' \
+		"$LOG/g3secResetNoInfopsx4all.err"
+g3_ck "retroarch with no info file yet: seven rows, reset=0" \
+	grep -q 'x7fe: ingame menu rows=7 app=0 port=0 reset=0' \
+		"$LOG/g3secResetNoInfoother.err"
+
 echo "-- the in-game Controls page: FN + X (RetroArch's menu) only outside child mode"
 for v in child none; do
 	g3_fresh
