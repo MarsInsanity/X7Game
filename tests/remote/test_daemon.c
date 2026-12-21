@@ -1313,7 +1313,8 @@ static void test_protocol(void)
 		shutdown(fd, SHUT_WR);	/* end of the garbage: the daemon
 					 * closes what it cannot finish */
 	}
-	check(wait_closed(fd, WAIT_MS) || 1, "fuzz: whatever it did to the line");
+	check(wait_closed(fd, WAIT_MS),
+	      "fuzz: the daemon closes the connection it cannot finish");
 	close(fd);
 	{
 		/* the daemon is still there and answers a fresh client */
@@ -1369,7 +1370,7 @@ static void test_stream(void)
 		 * is the whole frame, or WAIT_MS passes */
 		uint8_t *acc;
 		long t0 = now_ms();
-		int whole = 0, got = 0, fw, fh;
+		int whole = 0, fw, fh;
 
 		memset(&fb, 0, sizeof(fb));
 		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
@@ -1407,7 +1408,6 @@ static void test_stream(void)
 				}
 				free(fb.pix);
 				fb.pix = NULL;
-				got++;
 			}
 		}
 		check(whole, "STREAM: the resync sends the whole frame");
