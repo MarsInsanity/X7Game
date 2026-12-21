@@ -354,8 +354,9 @@ void list_resync(void)
 
 /* read X7DATA: the systems and their game counts, the frontend's own
  * choices, the last selection, and whether saves would fail (only
- * after the repair question, if any) */
-static void load_games(void)
+ * after the repair question, if any). keep_page: the user is on the Apps
+ * or Settings page, keep it up (the lists are read again under it) */
+static void load_games_in(int keep_page)
 {
 	const char *warn;
 
@@ -365,11 +366,19 @@ static void load_games(void)
 	usbx_settings_loaded();
 	games_init();
 	settings_init();
-	nav_init();
+	if (keep_page && state == ST_PAGE)
+		nav_reload();
+	else
+		nav_init();
 	read_state_file();
 	warn = games_share_problem();
 	if (warn)
 		set_toast(warn);
+}
+
+static void load_games(void)
+{
+	load_games_in(0);
 }
 
 /* ---------------------------------------------------------- the loop */
@@ -499,6 +508,7 @@ static void games_reread(void)
 static struct {
 	int live;
 	int state;
+	int keep_page;	/* reload under the Apps/Settings page that is up */
 	char home[32];
 	char sys[32];
 	char dir[G_KEY_MAX + 1];
@@ -535,13 +545,14 @@ static int game_again(const struct ggame *was)
 	return cur_ngames > 0 ? cur_ngames - 1 : 0;
 }
 
-static void share_remember(void)
+static void share_remember(int keep_page)
 {
 	const struct gsystem *s;
 
 	memset(&share_was, 0, sizeof(share_was));
 	share_was.live = 1;
 	share_was.state = state;
+	share_was.keep_page = keep_page;
 	s = games_get(sel_sys);
 	if (s)
 		snprintf(share_was.home, sizeof(share_was.home), "%s",
@@ -608,15 +619,26 @@ static void share_restore(void)
 			nav_games_state(ST_HOME);
 		}
 	} else if (share_was.state == ST_PAGE) {
-		/* load_games()'s nav_init() put the tabs back on Games: the
-		 * resting page is Home, not an Apps/Settings state with no
-		 * page under it */
-		state = ST_HOME;
-		trans_t = 0;
-		float_a = 0;
-		nav_games_state(ST_HOME);
-		cur_games = NULL;
-		cur_ngames = 0;
+		if (share_was.keep_page) {
+			/* reloaded under the Apps/Settings page that is up:
+			 * it stays there; the Games tab comes back on Home
+			 * with the new lists when it is opened */
+			nav_games_state(ST_HOME);
+			cur_games = NULL;
+			cur_ngames = 0;
+			if (nav_tab() == TAB_SETTINGS)
+				nav_refresh();
+		} else {
+			/* load_games()'s nav_init() put the tabs back on
+			 * Games: the resting page is Home, not an
+			 * Apps/Settings state with no page under it */
+			state = ST_HOME;
+			trans_t = 0;
+			float_a = 0;
+			nav_games_state(ST_HOME);
+			cur_games = NULL;
+			cur_ngames = 0;
+		}
 	}
 	force_next_full = 1;
 	ui_seq++;
@@ -641,9 +663,9 @@ static void share_restore(void)
  * (handle_key() reads it once that is answered), as at the start. Without a
  * card to read (it could not be mounted) the read finds Home's own "X7DATA
  * is not ready" */
-void share_back(int dirty)
+static void share_back_in(int dirty, int keep_page)
 {
-	share_remember();
+	share_remember(keep_page);
 	games_lists_free(-1);
 	games_models_free(-1);
 	games_label_free();
@@ -656,11 +678,23 @@ void share_back(int dirty)
 	if (dirty) {
 		repair_open = 1;
 	} else {
-		load_games();
+		load_games_in(keep_page);
 		share_restore();
 	}
 	force_next_full = 1;
 	ui_seq++;
+}
+
+void share_back(int dirty)
+{
+	share_back_in(dirty, 0);
+}
+
+/* the idle remount finished while the Apps/Settings page is up: read the
+ * lists again under it without sending the user to Home */
+void share_back_keep(int dirty)
+{
+	share_back_in(dirty, 1);
 }
 
 /* the panel SELECT opens on the Games tab in child mode (docs/SECURITY.md
@@ -739,7 +773,7 @@ static void handle_key(int k)
 		/* now X7DATA may be read - unless the console is going
 		 * down (a SIGTERM during the repair's wait) */
 		if (!repair_open && !quit_sig) {
-			load_games();
+			load_games_in(share_was.live && share_was.keep_page);
 			share_restore();
 		}
 		return;
