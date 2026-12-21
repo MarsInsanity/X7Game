@@ -405,11 +405,6 @@ static void show_search_loading(void)
 #endif
 }
 
-void search_forget(void)
-{
-	search_free();
-}
-
 /* open the Search page: all = every shown system, else the one sys;
  * home says whether leaving goes back to Home */
 void open_search_page(int all, int sys, int home)
