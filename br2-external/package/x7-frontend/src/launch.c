@@ -860,6 +860,7 @@ struct play {
 	int resumed;			/* the resume is settled */
 	int pos_pending;		/* the switcher's position is still
 					   to be loaded (slot POS_SLOT) */
+	int saved;			/* this game wrote a fresh position */
 	char state[600];		/* the time's-up slot's file, "" none */
 	int standby;			/* x7-hwmon's standby holds the count */
 	char banner[48];		/* a timer banner the emulator did not
@@ -1061,14 +1062,18 @@ static void resume_tick(struct play *p, long long now)
 		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n", POS_SLOT);
 		if (!emu_send(cmd)) {
 			p->pos_pending = 0;
-			/* a saved place is used once: loaded, it is gone from
-			 * the switcher and from the next plain start (the next
-			 * FN hold or POWER writes a fresh one). Only the record
-			 * and the picture go - the state file stays. Nothing is
-			 * cleared when the game simply ends: at a power-off the
-			 * game ends before the frontend's own SIGTERM, and what
-			 * POWER just wrote must stay */
-			positions_clear(p->folder, p->entry);
+			/* A switcher pick keeps its record and picture: the game
+			 * may leave through its own menu (RetroArch's Quit,
+			 * PCSX4All's Exit) with no FN hold to write a fresh one,
+			 * and its entry must stay with its last good state. The
+			 * state file is never touched. A plain start's auto-resume
+			 * is still used once - the next FN hold or POWER writes a
+			 * fresh one, so a later start cannot load an old state
+			 * over newer saves. Nothing is cleared when a game merely
+			 * ends: at a power-off it ends before our SIGTERM, and
+			 * what POWER wrote must stay */
+			if (!from_switcher)
+				positions_clear(p->folder, p->entry);
 		} else if (now - p->started >= RESUME_WAIT_MS) {
 			fprintf(stderr, "x7-frontend: the position was not loaded: "
 				"the emulator did not take it\n");
@@ -1670,6 +1675,7 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 			"the game goes on\n");
 		return;
 	}
+	p->saved = 1;			/* a fresh position: no older mark to keep */
 	game_check(g);
 	if (g->exited) {
 		swlog("the game had ended meanwhile: no switcher");
@@ -1709,7 +1715,8 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	sigset_t block, old_mask;
 	struct fn_hold hold;
 	struct play p;
-	int fn;
+	struct position_id pos_id;
+	int have_pos_id, fn;
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_child;
@@ -1734,6 +1741,10 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	p.entry = entry;
 	p.resumed = !folder || !entry;
 	p.pos_pending = position && folder && entry;
+	/* remember the record we picked: a POWER save during this game
+	 * replaces it (and writes boot-resume), and must not be marked older */
+	have_pos_id = p.pos_pending &&
+		      !positions_record_id(folder, entry, &pos_id);
 	p.started = now_ms();
 	memset(&hold, 0, sizeof(hold));
 	time_up = 0;
@@ -1809,6 +1820,20 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 			kill(pid, SIGKILL);	/* the test is over */
 #endif
 	}
+	/* A switcher pick keeps its position, but a game that ends without a
+	 * fresh save (its own Quit/Exit, a crash, a kill) left state 99 behind
+	 * the player's later progress. Mark it older: the switcher still
+	 * offers it, a plain start and the boot resume do not load it.
+	 * No-op when the hold saved, Exit Game / the time's-up state cleared
+	 * it, a POWER save replaced it, or a boot marker names it.
+	 * shortcut: a frontend crash before this line leaves the pick
+	 * unmarked (end_orphans marks nothing), so a later plain start could
+	 * still resume it; upgrade when the mark is written at launch. */
+	if (from_switcher && !p.saved && folder && entry &&
+	    positions_mark_stale(folder, entry,
+				 have_pos_id ? &pos_id : NULL))
+		swlog("could not mark %s %s as older: the mark was not written",
+		      folder, entry);
 	watch_close();
 	mem_game_end();
 	sec_play_stop(now_ms());
