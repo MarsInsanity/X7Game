@@ -543,11 +543,25 @@ for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
 done
 grep -A5 'psxCpu->Execute();' "$PCPORT" | grep -q 'x7_reset_perform()' ||
 	{ echo "FAIL: main() does not perform the deferred reset"; rc=1; }
-# stop the old game's audio, and restart the disc the way startup does
-for f in pl_pause CDR_stop SPU_async pl_resume check_spec_bios LoadCdrom \
-	 cheat_load CheckforCDROMid_applyhacks; do
+# stop the old game's audio with the SPU's real clear, and restart the disc
+# the way startup does (check the BIOS before psxReset)
+for f in pl_pause CDR_stop SPU_clear_running pl_resume check_spec_bios \
+	 LoadCdrom cheat_load CheckforCDROMid_applyhacks; do
 	echo "$PERFORM" | grep -qF "$f(" ||
 		{ echo "FAIL: x7_reset_perform does not call $f()"; rc=1; }
+done
+! echo "$PERFORM" | grep -qF 'SPU_async(' ||
+	{ echo "FAIL: SPU_async() is not a voice clear"; rc=1; }
+[ "$(echo "$PERFORM" | grep -nF 'check_spec_bios();' | head -1 | cut -d: -f1)" -lt \
+  "$(echo "$PERFORM" | grep -nF 'psxReset();' | head -1 | cut -d: -f1)" ] ||
+	{ echo "FAIL: check_spec_bios must run before psxReset"; rc=1; }
+grep -qF 'void CALLBACK SPUclear_running' \
+	"$WORK/pc/src/spu/spu_pcsxrearmed/spu.c" ||
+	{ echo "FAIL: the SPU has no public clear"; rc=1; }
+# the player's toggles and a session analog-mode change survive the reset
+for f in cheats_remember cheats_restore write_status_files analog_at_start; do
+	grep -qF "$f" "$PCPORT" ||
+		{ echo "FAIL: $f is not kept across Reset"; rc=1; }
 done
 echo "$RESET_FN" | grep -qF 'x7_reset_busy' ||
 	{ echo "FAIL: a RESET during a reset is not ignored"; rc=1; }
@@ -562,12 +576,14 @@ PCREC=$WORK/pc/src/recompiler/mips/recompiler.c
 	{ echo "FAIL: not all 7 dispatch-loop checks exit on a deferred reset"; rc=1; }
 grep -q 'extern unsigned int x7_reset_pending;' "$WORK/pc/src/r3000a.h" ||
 	{ echo "FAIL: the deferred reset flag is not shared with port.c"; rc=1; }
-# the interpreter must return to main() too, or Reset does nothing there
+# only the top-level interpreter loop checks the flag: intExecuteBlock must
+# always run a block, or a nested caller looping on pc (softCall) can hang
 PCINT=$WORK/pc/src/psxinterpreter.c
-for f in intExecute intExecuteBlock; do
-	awk "/^static void $f\\(/,/^}/" "$PCINT" | grep -qF 'x7_reset_pending' ||
-		{ echo "FAIL: $f does not check the deferred reset"; rc=1; }
-done
+awk '/^static void intExecute\(/,/^}/' "$PCINT" | grep -qF 'x7_reset_pending' ||
+	{ echo "FAIL: intExecute does not check the deferred reset"; rc=1; }
+! awk '/^static void intExecuteBlock\(/,/^}/' "$PCINT" |
+	grep -qF 'x7_reset_pending' ||
+	{ echo "FAIL: intExecuteBlock can return without progress"; rc=1; }
 
 # PCSX4All must answer SAVE_STATE_SLOT 99 in last= so x7-position at POWER
 # can confirm the save (it has no other result line for this emulator)
