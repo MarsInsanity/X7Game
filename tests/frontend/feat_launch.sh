@@ -414,7 +414,7 @@ fl_game dflt
 # is loaded once the emulator is up, the marker is used up
 fl_fresh
 mkfifo "$PGROOT/run/x7-emu.cmd"
-fl_pos main snes mario.smc 1772600000 boot >/dev/null
+FLBOOT_KEY=$(fl_pos main snes mario.smc 1772600000 boot)
 run flBoot "$PGROOT" "w300,w3000,q" X7FE_NOW="$FLNOW" \
     X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
 fl_ck "a boot marker starts its game" \
@@ -423,6 +423,11 @@ fl_ck "and loads slot 99 once the emulator is up" \
 	grep -q 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
 fl_ck "one try only: the marker is gone" \
 	test ! -e "$PGSHARE/system/positions/boot-resume"
+# the resumed game still has its position: the Game Switcher must show the
+# entry it just started. Loading slot 99 used to clear it (only a switcher
+# pick was kept), so the switcher lost the game after a power-off resume.
+fl_ck "a boot resume keeps its position for the switcher" \
+	test -e "$PGSHARE/system/positions/$FLBOOT_KEY.pos"
 # the marker names a game that is gone from the card: nothing starts
 fl_fresh
 fl_pos main snes nope.smc 1772600000 boot >/dev/null

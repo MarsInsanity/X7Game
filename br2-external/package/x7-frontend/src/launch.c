@@ -1072,7 +1072,10 @@ static void resume_tick(struct play *p, long long now)
 			 * over newer saves. Nothing is cleared when a game merely
 			 * ends: at a power-off it ends before our SIGTERM, and
 			 * what POWER wrote must stay */
-			if (!from_switcher)
+			/* a switcher pick and a boot resume both keep the position:
+			 * it is the entry the switcher must still show. A plain
+			 * start is the only one that uses its place up here. */
+			if (!from_switcher && !return_home)
 				positions_clear(p->folder, p->entry);
 		} else if (now - p->started >= RESUME_WAIT_MS) {
 			fprintf(stderr, "x7-frontend: the position was not loaded: "
