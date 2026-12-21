@@ -385,12 +385,14 @@ ux_save ux_sys_stale
 # manual Transfer files (Settings > System): starts with the cable not
 # attached, waits and says so, Stop works as usual
 ux_fresh
-ux_run ux_manual "$UXSYS,D,D,D,D,D,D,A,w1800,sUX-manual-wait,B,w500,R,w300,A,w1800,sUX-manual-back,q" \
+ux_cfg systems_view=list games_view=list
+ux_run ux_manual "$UXSYS,D,D,D,D,D,D,A,w1800,sUX-manual-wait,B,w500,R,w300,A,w1800,sUX-manual-back,A,w1500,sUX-manual-games,q" \
 	X7FE_DRAWLOG=1
 # a manual start with no computer attached is not stopped by the "not
 # attached" timeout until the cable has been configured at least once
 ux_fresh
-ux_run ux_manual_wait "$UXSYS,D,D,D,D,D,D,A,w4500,sUX-manual-wait2,Wudc=configured,w1800,sUX-manual-up,Wudc=not attached,w3600,sUX-manual-out,q" \
+ux_cfg systems_view=list games_view=list
+ux_run ux_manual_wait "$UXSYS,D,D,D,D,D,D,A,w4500,sUX-manual-wait2,Wudc=configured,w1800,sUX-manual-up,Wudc=not attached,w3600,sUX-manual-out,w500,A,w1500,sUX-manual-games,q" \
 	X7FE_DRAWLOG=1
 # the manual row refuses in child mode and while the start-up lock is up
 ux_fresh
@@ -526,6 +528,38 @@ ux_pc_has
 ux_status on
 ux_sec child=1 mode=block
 ux_run ux_boot_child "w1500,q" X7FE_SEC_DIR="$PGROOT/uxsec"
+# --- leaving the transfer screen on the Games page ---
+# the page returns with its system and games list (list view so the draw
+# log names them): Stop/eject, B then Stop (Cancel first), the cable out
+# (auto-stop), a refused start (the page stays), a check that fails (start
+# 9 / stop 1: the repair question, then the page and its games return)
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_run ux_game_eject "w300,A,w1500,Wudc=configured,w1800,U,A,w1500,sUX-game-xfer,Wxfer=ejected,w1500,sUX-game-back,q" \
+	X7FE_DRAWLOG=1
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_run ux_game_bstop "w300,A,w1500,Wudc=configured,w1800,U,A,w1500,sUX-game-on,B,w500,A,w700,sUX-game-cancel,B,w500,R,w300,A,w1500,sUX-game-stopped,q" \
+	X7FE_DRAWLOG=1
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_run ux_game_unplug "w300,A,w1500,Wudc=configured,w1800,U,A,w1500,Wudc=not attached,w1800,sUX-game-still,w4000,sUX-game-unplug,q" \
+	X7FE_DRAWLOG=1
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_rc start 5
+ux_run ux_game_fail5 "w300,A,w1500,Wudc=configured,w1800,U,A,w1500,sUX-game-fail,q" \
+	X7FE_DRAWLOG=1
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_rc start 9
+ux_run ux_game_start9 "w300,A,w1500,Wudc=configured,w1800,U,A,w800,sUX-game-start9repair,A,w400,A,w1500,sUX-game-start9back,q" \
+	X7FE_DRAWLOG=1
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_rc stop 1
+ux_run ux_game_dirty "w300,A,w1500,Wudc=configured,w1800,U,A,w1500,Wxfer=ejected,w1500,sUX-game-repair,A,w400,A,w1500,sUX-game-dirtyback,q" \
+	X7FE_DRAWLOG=1
 # child mode turned on under a transfer cannot happen from the screen; the
 # tick still checks it (no run of it here)
 
@@ -585,6 +619,21 @@ def devopts(tag):
 
 def mark(tag, name):
     return os.path.exists(os.path.join(log, tag + "." + name))
+
+def draw_tags(name):
+    # what a snapshot's frame drew as text (gfx.c's X7FE_DRAWLOG)
+    try:
+        f = open(os.path.join(out, name + ".draw"), encoding="utf-8",
+                 errors="replace")
+    except OSError:
+        return []
+    with f:
+        return [l.split("\t", 11)[-1] for l in f.read().splitlines()
+                if l[:1] in ("T", "P") and "\t" in l]
+
+def draw_has(name, names):
+    tags = draw_tags(name)
+    return all(any(g in t for t in tags) for g in names)
 
 # --- the dialog ---
 a = ask("ux_ask")
@@ -914,6 +963,11 @@ ck("manual Transfer files: starts and stops by hand, same commands (%s)" %
    "dialog title=[Stop Transfer files?]" in err("ux_manual") and
    any("Transfer files row: starting by hand" in l
        for l in ulog("ux_manual")))
+ck("... after it Home is up and the Games page lists the card's games "
+   "(%s; %s)" % (draw_tags("UX-manual-back"),
+                 draw_tags("UX-manual-games")),
+   draw_has("UX-manual-back", ("Super Nintendo",)) and
+   draw_has("UX-manual-games", ("mario", "sonic", "zelda", "fromPC")))
 _man = os.path.join(out, "UX-manual-wait.draw")
 _man_txt = open(_man, encoding="utf-8").read() if os.path.exists(_man) else ""
 ck("with no computer attached the transfer screen says to connect the USB "
@@ -936,6 +990,11 @@ ck("... then configured: the drive message shows, and out for 3 s stops it "
              _up_txt else "missing"),
    "X7DATA is on the computer as a USB drive." in _up_txt and
    os.path.exists(os.path.join(out, "UX-manual-out.ppm")))
+ck("... after that auto-stop Home is up and the Games page lists the "
+   "card's games (%s; %s)" % (draw_tags("UX-manual-out"),
+                              draw_tags("UX-manual-games")),
+   draw_has("UX-manual-out", ("Super Nintendo",)) and
+   draw_has("UX-manual-games", ("mario", "sonic", "zelda", "fromPC")))
 ck("manual Transfer files in child mode: refused, nothing started (%s, %s)" %
    (cmds("ux_manual_child"), toasts("ux_manual_child")[-1:]),
    cmds("ux_manual_child") == [] and len(ask("ux_manual_child")) == 0 and
@@ -1127,6 +1186,43 @@ ck("start-up in child mode with the computer having it: stopped at once, no "
    "screen (%s)" % cmds("ux_boot_child"),
    cmds("ux_boot_child") == ["stop"] and
    "dialog title=[Transfer files]" not in err("ux_boot_child"))
+# --- leaving the transfer screen on the Games page ---
+ck("Game page, computer's Eject: Stop, the system kept and its Games list "
+   "read again with the file from the PC (%s; %s; %s)" %
+   (cmds("ux_game_eject"), systems("ux_game_eject"),
+    draw_tags("UX-game-back")),
+   cmds("ux_game_eject") == ["start", "stop"] and
+   systems("ux_game_eject") == ["3", "4"] and
+   draw_has("UX-game-back", ("mario", "sonic", "zelda", "fromPC")))
+ck("Game page, B then Cancel stays on the transfer screen; B then Stop "
+   "returns with the Games list (%s; %s)" %
+   (cmds("ux_game_bstop"), draw_tags("UX-game-stopped")),
+   cmds("ux_game_bstop") == ["start", "stop"] and
+   "title=[Stop Transfer files?]" in err("ux_game_bstop") and
+   "title=[Transfer files] rows=0" in err("ux_game_bstop") and
+   draw_has("UX-game-stopped", ("mario", "sonic", "zelda", "fromPC")))
+ck("Game page, cable pulled: auto-stop returns with the Games list (%s; %s)" %
+   (cmds("ux_game_unplug"), draw_tags("UX-game-unplug")),
+   cmds("ux_game_unplug") == ["start", "unplugged", "stop"] and
+   draw_has("UX-game-unplug", ("mario", "sonic", "zelda", "fromPC")))
+ck("Game page, refused start: the Games list stays (%s; %s)" %
+   (cmds("ux_game_fail5"), draw_tags("UX-game-fail")),
+   cmds("ux_game_fail5") == ["start"] and
+   any("Transfer files could not start" in t
+       for t in toasts("ux_game_fail5")) and
+   draw_has("UX-game-fail", ("mario", "sonic", "zelda")))
+ck("Game page, start 9: the repair question comes, then the Games list "
+   "returns (%s; %s)" %
+   (cmds("ux_game_start9"), draw_tags("UX-game-start9back")),
+   cmds("ux_game_start9") == ["start"] and
+   any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs("ux_game_start9")) and
+   draw_has("UX-game-start9back", ("mario", "sonic", "zelda")))
+ck("Game page, stop 1 (not closed cleanly): the repair question comes, then "
+   "the Games list returns with the file from the PC (%s; %s)" %
+   (cmds("ux_game_dirty"), draw_tags("UX-game-dirtyback")),
+   cmds("ux_game_dirty") == ["start", "stop"] and
+   any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs("ux_game_dirty")) and
+   draw_has("UX-game-dirtyback", ("mario", "sonic", "zelda", "fromPC")))
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
           "ux_nomount", "ux_stopnomount", "ux_launch", "ux_boot_on", "ux_dirty",
           "ux_startdirty", "ux_startnomount", "ux_pending", "ux_sys_off",
