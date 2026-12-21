@@ -130,6 +130,58 @@ static void want_line(const char *what, const char *want)
 	}
 }
 
+/* Every pixel of the screen: inside the hw_w x hw_h source rectangle the
+ * s x s nearest block of the frame (s = vid.hw_s, rows at the frame's own
+ * pitch), everywhere else the sentinel. This checks every full row and
+ * column outside the source too, not only the corners. */
+static void check_blocks565(const char *what, const uint16_t *frame,
+		unsigned pitch, unsigned s, unsigned hw_w, unsigned hw_h,
+		uint16_t sentinel)
+{
+	unsigned x, y;
+
+	for (y = 0; y < 480; y++)
+		for (x = 0; x < 640; x++) {
+			uint16_t want = sentinel;
+
+			if (x < hw_w && y < hw_h)
+				want = ((const uint16_t*)((const uint8_t*)frame +
+					(size_t)(y / s) * pitch))[x / s];
+			if (fb[y * 640 + x] != want) {
+				printf("FAIL %s at %u,%u: %04x want %04x\n",
+					what, x, y, fb[y * 640 + x], want);
+				fails++;
+				return;
+			}
+		}
+}
+
+static void check_blocks32(const char *what, const uint32_t *frame,
+		unsigned pitch, unsigned s, unsigned hw_w, unsigned hw_h,
+		uint16_t sentinel)
+{
+	unsigned x, y;
+
+	for (y = 0; y < 480; y++)
+		for (x = 0; x < 640; x++) {
+			uint16_t want = sentinel;
+
+			if (x < hw_w && y < hw_h) {
+				uint32_t p = ((const uint32_t*)((const uint8_t*)frame +
+					(size_t)(y / s) * pitch))[x / s];
+
+				want = (uint16_t)(((p >> 8) & 0xF800) |
+					((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F));
+			}
+			if (fb[y * 640 + x] != want) {
+				printf("FAIL %s at %u,%u: %04x want %04x\n",
+					what, x, y, fb[y * 640 + x], want);
+				fails++;
+				return;
+			}
+		}
+}
+
 #ifdef BENCH_SHARP
 /* Host timing of x7fb's hardware-scaling blit per frame (the driver's own
  * x7fb_blit, extracted from the patch): the sharp-bilinear prescale (RGB565
@@ -238,6 +290,8 @@ int main(void)
 	setup(&vid, 640, 480, 240, 160, false, false);
 	want_line("GBA nearest", "240 160 640 426 sharp");
 	CHECK(vid.hw && vid.hw_w == 240 && vid.hw_h == 160 && vid.hw_s == 1);
+	CHECK(vid.out_w == 640 && vid.out_h == 426 &&
+		vid.out_x == 0 && vid.out_y == 27);
 
 	/* integer steps with the filter: the GMA filters the integer frame */
 	setup(&vid, 640, 480, 240, 160, true, true);
@@ -255,6 +309,50 @@ int main(void)
 	want_line("384x224 4:3", "384 224 640 480 smooth");
 	CHECK(vid.hw && vid.hw_w == 384 && vid.hw_h == 224 && vid.hw_s == 1);
 
+	/* the GMA has one mode for both axes and its filter is not identity
+	 * at 1:1: a factor that matches one axis exactly must not be used
+	 * with it. 160x90 at 1.6 would be 4x -> 640x400 with width at 1:1:
+	 * the factor drops to 3 (480x270) and both axes are filtered. */
+	test_aspect = 1.6f;
+	setup(&vid, 640, 480, 160, 90, false, true);
+	want_line("one axis exact (4x -> 3x)", "480 270 640 400 smooth");
+	CHECK(vid.hw && vid.hw_w == 480 && vid.hw_h == 270 && vid.hw_s == 3);
+	CHECK(vid.out_w == 640 && vid.out_h == 400);
+
+	/* 256x240 at 8:7 (NES PAR): 2x would be 512x480 with height at
+	 * 1:1 in a 548x480 window: no prescale is left, both axes filtered */
+	test_aspect = 8.0f / 7.0f;
+	setup(&vid, 640, 480, 256, 240, false, true);
+	want_line("one axis exact (2x -> filter)", "256 240 548 480 smooth");
+	CHECK(vid.hw && vid.hw_w == 256 && vid.hw_h == 240 && vid.hw_s == 1);
+
+	/* a whole multiple on both axes is exact in the duplicate mode: no
+	 * prescale and no filter (160x120 at 4:3 is 4x -> 640x480) */
+	test_aspect = 4.0f / 3.0f;
+	setup(&vid, 640, 480, 160, 120, false, true);
+	want_line("both axes exact", "160 120 640 480 sharp");
+	CHECK(vid.hw && vid.hw_w == 160 && vid.hw_h == 120 && vid.hw_s == 1);
+
+	/* an axis already equal to the window (640x360 at 1.6 -> 640x400)
+	 * and no factor >= 2 to enlarge both: duplicate, not a filter at
+	 * 1:1; both axes 1:1 (640x480 at 4:3) is the same */
+	test_aspect = 1.6f;
+	setup(&vid, 640, 480, 640, 360, false, true);
+	want_line("one axis 1:1 native", "640 360 640 400 sharp");
+	CHECK(vid.hw && vid.hw_w == 640 && vid.hw_h == 360 && vid.hw_s == 1);
+	test_aspect = 4.0f / 3.0f;
+	setup(&vid, 640, 480, 640, 480, false, true);
+	want_line("both axes 1:1 native", "640 480 640 480 sharp");
+	CHECK(vid.hw && vid.hw_w == 640 && vid.hw_h == 480 && vid.hw_s == 1);
+
+	/* out_w is a multiple of 4, so the centred out_x is even and equals
+	 * the kernel's (640 - ow) / 2 (1.055 gives 506 without it) */
+	test_aspect = 1.055f;
+	setup(&vid, 640, 480, 252, 240, false, true);
+	want_line("out_x parity (hw)", "252 240 504 480 sharp");
+	CHECK(vid.hw && vid.out_w == 504 && vid.out_h == 480 &&
+		vid.out_x == 68 && vid.out_y == 0);
+
 	/* the RGUI menu (320x240) stays sharp with the filter on */
 	test_aspect = 1.5f;
 	setup(&vid, 640, 480, 240, 160, false, true);
@@ -264,10 +362,13 @@ int main(void)
 	want_line("menu", "320 240 640 480 sharp");
 	CHECK(vid.hw && vid.hw_s == 1 && vid.out_w == 640 && vid.out_h == 480);
 
-	/* too small for the hardware scaler: off, CPU path */
+	/* too small for the hardware scaler: off, CPU path (the CPU path
+	 * keeps its odd height and the aligned out_x, as before) */
+	test_aspect = 1.5f;
 	setup(&vid, 640, 480, 12, 12, false, true);
 	CHECK(!vid.hw);
 	want_line("12x12", "off");
+	CHECK(vid.out_w == 640 && vid.out_h == 427 && vid.out_y == 26);
 
 	/* no scale attribute: no hardware scaling, nothing written */
 	setup(&vid, 640, 480, 240, 160, false, true);
@@ -276,6 +377,11 @@ int main(void)
 	writes = 0;
 	x7fb_set_output(&vid, 240, 160, false, false);
 	CHECK(!vid.hw && writes == 0);
+	CHECK(vid.out_w == 640 && vid.out_h == 427 && vid.out_y == 26);
+	/* the CPU path's out_x is even too (a 506 -> 504 window, 1.055) */
+	test_aspect = 1.055f;
+	setup(&vid, 640, 480, 12, 12, false, true);
+	CHECK(!vid.hw && vid.out_w == 504 && vid.out_x == 68);
 
 	/* --- pixel checks: GBA 240x160, 2x nearest into 480x320 --- */
 	{
@@ -285,23 +391,13 @@ int main(void)
 				frame[y * 240 + x] = (uint16_t)
 					(((x & 31) << 11) | (((y * 5 + x) & 63) << 5) |
 					 ((x * 7 + y) & 31));
+		test_aspect = 3.0f / 2.0f;
 		setup(&vid, 640, 480, 240, 160, false, true);
 		want_line("GBA blit setup", "480 320 640 426 smooth");
 		memset(fb, 0xA5, sizeof(fb));
 		x7fb_blit(&vid, frame, 240, 160, 240 * 2, false);
-		for (y = 0; y < 320; y++)
-			for (x = 0; x < 480; x++)
-				if (fb[y * 640 + x] != frame[(y / 2) * 240 + (x / 2)]) {
-					printf("FAIL GBA prescale at %u,%u: %04x want %04x\n",
-						x, y, fb[y * 640 + x],
-						frame[(y / 2) * 240 + (x / 2)]);
-					fails++;
-					y = 320;
-					break;
-				}
-		CHECK(fb[0 * 640 + 480] == 0xA5A5);
+		check_blocks565("GBA 2x", frame, 240 * 2, 2, 480, 320, 0xA5A5);
 		CHECK(fb[319 * 640 + 479] == frame[159 * 240 + 239]);
-		CHECK(fb[320 * 640 + 0] == 0xA5A5);
 		CHECK(vid.need_clear == 0);
 	}
 
@@ -316,19 +412,34 @@ int main(void)
 		want_line("GB blit setup", "480 432 532 480 smooth");
 		memset(fb, 0x5A, sizeof(fb));
 		x7fb_blit(&vid, frame, 160, 144, 160 * 2, false);
-		for (y = 0; y < 432; y++)
-			for (x = 0; x < 480; x++)
-				if (fb[y * 640 + x] != frame[(y / 3) * 160 + (x / 3)]) {
-					printf("FAIL GB prescale at %u,%u: %04x want %04x\n",
-						x, y, fb[y * 640 + x],
-						frame[(y / 3) * 160 + (x / 3)]);
-					fails++;
-					y = 432;
-					break;
-				}
+		check_blocks565("GB 3x", frame, 160 * 2, 3, 480, 432, 0x5A5A);
 		CHECK(fb[431 * 640 + 479] == frame[143 * 160 + 159]);
-		CHECK(fb[431 * 640 + 480] == 0x5A5A);
-		CHECK(fb[432 * 640 + 0] == 0x5A5A);
+	}
+
+	/* --- odd source size and a padded pitch: 239x159 at 3:2 gives
+	 * 476x316 (2x) of the even-clipped 238x158; the odd last column and
+	 * row and the pitch padding (490 bytes, not 478) are never read as
+	 * pixels and nothing outside the rectangle is written --- */
+	{
+		static uint8_t frame[159 * 490];
+		static const unsigned pitch = 490;
+
+		memset(frame, 0xEE, sizeof(frame));
+		for (y = 0; y < 159; y++)
+			for (x = 0; x < 239; x++)
+				*((uint16_t*)(frame + y * pitch + x * 2)) =
+					(uint16_t)(x == 238 || y == 158 ? 0xBEEF :
+						0x1000 + x * 3 + y * 7);
+		test_aspect = 3.0f / 2.0f;
+		setup(&vid, 640, 480, 239, 159, false, true);
+		want_line("odd 239x159", "476 316 640 426 smooth");
+		CHECK(vid.hw && vid.hw_w == 476 && vid.hw_h == 316 &&
+			vid.hw_s == 2);
+		memset(fb, 0xBB, sizeof(fb));
+		x7fb_blit(&vid, frame, 239, 159, pitch, false);
+		check_blocks565("odd 239x159 2x", (const uint16_t*)frame, pitch, 2,
+			476, 316, 0xBBBB);
+		CHECK(vid.out_w == 640 && vid.out_h == 426 && vid.out_y == 27);
 	}
 
 	/* --- RGB565 with a 3x prescale (16x16 -> 48x48; Game Gear, NGP,
@@ -350,19 +461,8 @@ int main(void)
 		vid.hw_s = 3;
 		memset(fb, 0xDD, sizeof(fb));
 		x7fb_blit(&vid, frame, 16, 16, 16 * 2, false);
-		for (y = 0; y < 48; y++)
-			for (x = 0; x < 48; x++)
-				if (fb[y * 640 + x] != frame[(y / 3) * 16 + (x / 3)]) {
-					printf("FAIL RGB565 3x at %u,%u: %04x want %04x\n",
-						x, y, fb[y * 640 + x],
-						frame[(y / 3) * 16 + (x / 3)]);
-					fails++;
-					y = 48;
-					break;
-				}
+		check_blocks565("RGB565 3x", frame, 16 * 2, 3, 48, 48, 0xDDDD);
 		CHECK(fb[47 * 640 + 47] == frame[15 * 16 + 15]);
-		CHECK(fb[47 * 640 + 48] == 0xDDDD);
-		CHECK(fb[48 * 640 + 0] == 0xDDDD);
 	}
 
 	/* --- XRGB8888 with a 2x prescale (16x8 -> 32x16) --- */
@@ -383,24 +483,60 @@ int main(void)
 		vid.hw_s = 2;
 		memset(fb, 0xCC, sizeof(fb));
 		x7fb_blit(&vid, frame32, 16, 8, 16 * 4, true);
-		for (y = 0; y < 16; y++)
-			for (x = 0; x < 32; x++) {
-				uint32_t p = frame32[(y / 2) * 16 + (x / 2)];
-				uint16_t want = (uint16_t)(((p >> 8) & 0xF800) |
-					((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F));
-				if (fb[y * 640 + x] != want) {
-					printf("FAIL XRGB8888 2x at %u,%u: %04x want %04x\n",
-						x, y, fb[y * 640 + x], want);
-					fails++;
-					y = 16;
-					break;
-				}
-			}
-		CHECK(fb[0 * 640 + 32] == 0xCCCC);
-		CHECK(fb[16 * 640 + 0] == 0xCCCC);
+		check_blocks32("XRGB8888 2x", frame32, 16 * 4, 2, 32, 16, 0xCCCC);
 	}
 
-	/* --- no prescale (hw_s = 1) keeps the 1:1 frame path --- */
+	/* --- XRGB8888 with a 3x prescale (16x16 -> 48x48, padded pitch) --- */
+	{
+		static uint8_t frame32[16 * 72];
+		unsigned pitch = 72;	/* 16 * 4 + 8 */
+
+		memset(frame32, 0x77, sizeof(frame32));
+		for (y = 0; y < 16; y++)
+			for (x = 0; x < 16; x++)
+				*((uint32_t*)(frame32 + y * pitch + x * 4)) =
+					0xFF000000u | ((x * 4096u + y * 131u) & 0xFFFFFFu);
+		memset(&vid, 0, sizeof(vid));
+		vid.screen_w = 640;
+		vid.screen_h = 480;
+		vid.line_length = 640 * 2;
+		vid.draw = (uint8_t*)fb;
+		vid.hw = true;
+		vid.hw_w = 48;
+		vid.hw_h = 48;
+		vid.hw_s = 3;
+		memset(fb, 0x99, sizeof(fb));
+		x7fb_blit(&vid, (const uint32_t*)frame32, 16, 16, pitch, true);
+		check_blocks32("XRGB8888 3x", (const uint32_t*)frame32, pitch, 3,
+			48, 48, 0x9999);
+	}
+
+	/* --- XRGB8888 at 1:1 (hw_s = 1, padded pitch) --- */
+	{
+		static uint8_t frame32[8 * 72];
+		unsigned pitch = 72;	/* 16 * 4 + 8 */
+
+		memset(frame32, 0x66, sizeof(frame32));
+		for (y = 0; y < 8; y++)
+			for (x = 0; x < 16; x++)
+				*((uint32_t*)(frame32 + y * pitch + x * 4)) =
+					0xFF000000u | ((x * 99991u + y * 17u) & 0xFFFFFFu);
+		memset(&vid, 0, sizeof(vid));
+		vid.screen_w = 640;
+		vid.screen_h = 480;
+		vid.line_length = 640 * 2;
+		vid.draw = (uint8_t*)fb;
+		vid.hw = true;
+		vid.hw_w = 16;
+		vid.hw_h = 8;
+		vid.hw_s = 1;
+		memset(fb, 0x44, sizeof(fb));
+		x7fb_blit(&vid, (const uint32_t*)frame32, 16, 8, pitch, true);
+		check_blocks32("XRGB8888 1:1", (const uint32_t*)frame32, pitch, 1,
+			16, 8, 0x4444);
+	}
+
+	/* --- RGB565 at 1:1 (16x16) --- */
 	{
 		static uint16_t frame[16 * 16];
 		for (y = 0; y < 16; y++)
@@ -415,17 +551,62 @@ int main(void)
 		vid.hw_w = 16;
 		vid.hw_h = 16;
 		vid.hw_s = 1;
-		memset(fb, 0, sizeof(fb));
+		memset(fb, 0x33, sizeof(fb));
 		x7fb_blit(&vid, frame, 16, 16, 16 * 2, false);
-		for (y = 0; y < 16; y++)
-			for (x = 0; x < 16; x++)
-				if (fb[y * 640 + x] != frame[y * 16 + x]) {
-					printf("FAIL 1:1 at %u,%u\n", x, y);
-					fails++;
-					y = 16;
-					break;
-				}
-		CHECK(fb[16 * 640 + 0] == 0);
+		check_blocks565("RGB565 1:1", frame, 16 * 2, 1, 16, 16, 0x3333);
+	}
+
+	/* --- a mid-game resolution change: the GBA 2x frame, then the same
+	 * vid set to 160x144 at 3x, then integer 256x224 (1:1 to the GMA),
+	 * each with its new scale line and pixels --- */
+	{
+		static uint16_t gba[240 * 160], gb[160 * 144], snes[256 * 224];
+		for (y = 0; y < 160; y++)
+			for (x = 0; x < 240; x++)
+				gba[y * 240 + x] = (uint16_t)(0x1234 + x * 91 + y * 13);
+		for (y = 0; y < 144; y++)
+			for (x = 0; x < 160; x++)
+				gb[y * 160 + x] = (uint16_t)(0x4321 + x * 7 + y * 29);
+		for (y = 0; y < 224; y++)
+			for (x = 0; x < 256; x++)
+				snes[y * 256 + x] = (uint16_t)(0x0F0F * ((x + y) & 15));
+
+		test_aspect = 3.0f / 2.0f;
+		setup(&vid, 640, 480, 240, 160, false, true);
+		want_line("mid-game first (GBA)", "480 320 640 426 smooth");
+		memset(fb, 0xAA, sizeof(fb));
+		x7fb_blit(&vid, gba, 240, 160, 240 * 2, false);
+		check_blocks565("mid-game GBA", gba, 240 * 2, 2, 480, 320, 0xAAAA);
+
+		test_aspect = 160.0f / 144.0f;
+		writes = 0;
+		written[0] = 0;
+		x7fb_set_output(&vid, 160, 144, false, false);
+		want_line("mid-game change to GB", "480 432 532 480 smooth");
+		CHECK(vid.hw && vid.hw_w == 480 && vid.hw_h == 432 &&
+			vid.hw_s == 3);
+		CHECK(vid.out_w == 532 && vid.out_h == 480 &&
+			vid.out_x == 54 && vid.out_y == 0);
+		memset(fb, 0xBB, sizeof(fb));
+		x7fb_blit(&vid, gb, 160, 144, 160 * 2, false);
+		check_blocks565("mid-game GB", gb, 160 * 2, 3, 480, 432, 0xBBBB);
+
+		/* the core switches to whole-number steps at 256x224: 512x448 */
+		test_aspect = 4.0f / 3.0f;
+		vid.scale_integer = true;
+		vid.smooth = false;
+		writes = 0;
+		written[0] = 0;
+		x7fb_set_output(&vid, 256, 224, false, false);
+		want_line("mid-game change to integer", "256 224 512 448 sharp");
+		CHECK(vid.hw && vid.hw_w == 256 && vid.hw_h == 224 &&
+			vid.hw_s == 1);
+		CHECK(vid.out_w == 512 && vid.out_h == 448 &&
+			vid.out_x == 64 && vid.out_y == 16);
+		memset(fb, 0xCC, sizeof(fb));
+		x7fb_blit(&vid, snes, 256, 224, 256 * 2, false);
+		check_blocks565("mid-game integer", snes, 256 * 2, 1, 256, 224,
+			0xCCCC);
 	}
 
 	/* a refused scale write drops hardware scaling, CPU path then */
@@ -441,7 +622,9 @@ int main(void)
 		printf("test_sharp: %d failure(s)\n", fails);
 	else
 		printf("ok: sharp-bilinear plans its prescale and window, and "
-			"writes clean s x s pixels (RGB565 2x/3x, XRGB8888 2x)\n");
+			"writes clean s x s pixels (1x/2x/3x, odd size, padded "
+			"pitch, mid-game change, every row/column outside the "
+			"source untouched)\n");
 	return fails != 0;
 }
 #endif
