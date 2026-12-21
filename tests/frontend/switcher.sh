@@ -609,9 +609,12 @@ echo "== SW: from the switcher the launch stage lifts one cartridge alone =="
 # every 16 ms step through the pick and the launch stage: the list and
 # shelf Game pages must not be drawn under it (the carousel is the stage
 # alone), every frame equals the FULLDIRTY reference, and nothing moves
-# as a list page in state 4.
+# as a list page in state 4. The prologue opens and leaves the system's
+# Game page so the log shows the configured (list or shelf) games view
+# really moving; the carousel reference is what catches a leaked page,
+# the FULLDIRTY pair alone cannot (both draw it the same way).
 sw_launch_toks() {	# sw_launch_toks <snapshot suffix>
-	local t="w300,+FN,w900,-FN,w300,sSW-launch-$1-open,A" i
+	local t="w300,A,w1000,B,w1000,+FN,w900,-FN,w300,sSW-launch-$1-open,A" i
 	for i in $(seq -w 0 27); do
 		t="$t,w16,sSW-launch-$1-$i"
 	done
@@ -620,11 +623,13 @@ sw_launch_toks() {	# sw_launch_toks <snapshot suffix>
 for v in carousel list shelf; do
 	sw_fresh
 	sw_pos snes mario.smc 1700000000 >/dev/null
+	sw_cfg "games_view=$v"
 	sw_run "swLaunch-$v" "$(sw_launch_toks "$v")"
 done
 for v in list shelf; do
 	sw_fresh
 	sw_pos snes mario.smc 1700000000 >/dev/null
+	sw_cfg "games_view=$v"
 	sw_run "swLaunch-$v-fd" "$(sw_launch_toks "$v-fd")" X7FE_FULLDIRTY=1
 done
 sw_ck "from the switcher the list/shelf launch frames are the carousel's and the full-dirty reference's (no Game page, no leftover frames)" \
@@ -649,6 +654,8 @@ for v in ("carousel", "list", "shelf"):
     assert "switcher close" in e and "state 0 -> 4" in e, v
     assert "stage step1 items=1 switcher=1" in e, v
     assert "list page 1 moves in state 4" not in e, v
+    moved = "list page 1 moves in state 1" in e
+    assert moved == (v != "carousel"), (v, "games view active", moved)
     after, closed = [], False
     for l in e.splitlines():
         if "switcher close" in l:
@@ -657,6 +664,10 @@ for v in ("carousel", "list", "shelf"):
         if m and closed:
             after.append(m.group(1))
     assert len(after) >= 12, (v, len(after))
+for v in ("list", "shelf"):
+    e = open(os.path.join(log, "swLaunch-%s-fd.err" % v),
+             errors="replace").read()
+    assert "list page 1 moves in state 1" in e, (v, "fd view active")
 EOF
 
 echo "== SW: a corrupt record or picture is skipped =="
