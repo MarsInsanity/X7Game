@@ -1696,26 +1696,13 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 	      "127 could not be run, -1 killed after %d s)", folder, entry,
 	      game_profile, rc, now_ms() - t0, POS_SAVE_WAIT_MS / 1000);
 	if (rc) {
-		/* A boot resume can reach FN before PCSX4All has written its
-		 * info file: x7-position then says "no game is running" (exit
-		 * 1) and this hold used to return silently, trapping the
-		 * player in a game whose switcher would not open. A resumed
-		 * game has nothing new to lose - say why and open the
-		 * switcher anyway. A real failure (a card still writing) in
-		 * a normally started game still keeps it running: quitting
-		 * then would lose the player's progress. */
-		if (return_home) {
-			swlog("position save failed (exit %d) on a boot "
-				"resume: opening the switcher anyway", rc);
-			set_toast(T("No save state from the game: opening the "
-				    "Game Switcher anyway"));
-		} else {
-			fprintf(stderr, "x7-frontend: the position was not "
-				"saved: the game goes on\n");
-			set_toast(T("Could not save the position: the game "
-				    "goes on"));
-			return;
-		}
+		/* The save is the only copy of this session's progress: a
+		 * card full or a write error must never be turned into a
+		 * quit, boot resume or not. Say why and keep playing. */
+		fprintf(stderr, "x7-frontend: the position was not saved: "
+			"the game goes on\n");
+		set_toast(T("Could not save the position: the game goes on"));
+		return;
 	} else
 		p->saved = 1;		/* a fresh position: no older mark to keep */
 	game_check(g);
