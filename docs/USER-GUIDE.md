@@ -65,24 +65,25 @@ the computer has X7DATA the console cannot use it, so it shows a
 "Transfer files" screen and nothing else. Copy your files to the drive and
 eject it on the computer when you are done: on Windows or macOS eject the
 drive there first, as with any USB drive. iPhone and iPad have no eject,
-so press **B** on the console and choose **Stop** - the console takes the
-disk away from the host cleanly before disconnecting. The console then
-takes X7DATA back by itself and re-reads the game lists. Pulling the cable
-ends it too.
+so press **B** on the console and choose **Stop** - the console withdraws
+the disk and waits 2 seconds before disconnecting, so the computer has
+time to notice it is gone. The console then takes X7DATA back by itself
+and re-reads the game lists. Pulling the cable ends it too.
 **B** on the console offers to stop. It warns you to eject the drive on the
 computer first, or files being copied may be damaged. If the drive was not
 closed cleanly (the cable was pulled without ejecting), the console checks
-and repairs X7DATA first (or offers the usual
-[X7DATA check and repair](#x7data-was-not-closed-cleanly) if it could not). If
-something on the console still uses X7DATA, Transfer files cannot start
-and the console says so. Opening a game or an app while it is on — for
-example with the Game Switcher's **FN** hold — asks first: "Transfer files
+X7DATA read-only first and, if problems are found, offers the usual
+[X7DATA check and repair](#x7data-was-not-closed-cleanly) before showing
+the games. If something on the console still uses X7DATA, Transfer files
+cannot start and the console says so. Opening a game or an app while it is
+on — for example with the Game Switcher's **FN** hold — asks first: "Transfer files
 will be turned off if you open a game or an app." Auto-sleep and auto-dim
 wait while the computer has X7DATA, so a long copy is never cut off.
 
 **Charge only.** For this cable connection the USB debug shell stays off,
 with its network and the remote control, even when the developer option is
-on. It ends when you unplug the cable; the setting itself is not changed.
+on. It lasts until the cable has been unplugged for 3 seconds or more (a
+brief re-plug glitch does not end it); the setting itself is not changed.
 
 ### Where games go
 

@@ -49,6 +49,7 @@
 #include "views.h"
 
 #define XFER		"/usr/sbin/x7-usb-transfer"
+#define XFER_CHECK	"/run/x7-usb-transfer.check"
 #define UDC_STATE	"/sys/class/udc/*/state"
 #define CABLE_MS	250	/* the cable is looked at four times a second
 				   (one read of a sysfs file): the computer's
@@ -110,11 +111,15 @@ static void (*held)(void);	/* the launch the question is about */
  * and CABLE_LOG_MAX of the cable's per run. While the computer has X7DATA
  * the card is not ours to write: the lines wait (LOGQ of them) until it is
  * back, and they also wait while X7DATA is not mounted or a write failed,
- * written oldest first before any newer line. */
+ * written oldest first before any newer line. A failed write backs off for
+ * a second before trying again; lines past LOGQ are dropped and counted,
+ * and "N log lines dropped" is written once the queue is empty. */
 #define LOGQ		12
+#define LOG_BACKOFF_MS	1000
 #define CABLE_LOG_MAX	400
 static char logq[LOGQ][300];
-static int logq_n;
+static int logq_n, logq_drop;
+static long long logq_retry;	/* next flush try after a failed write */
 static int cable_lines;
 
 static int log_held(void)
@@ -143,16 +148,24 @@ static void log_queue(const char *line, long long t)
 			 "%.230s (held back until X7DATA was ours, "
 			 "was up=%lld.%lld)", line, t / 1000,
 			 t % 1000 / 100);
+	else
+		logq_drop++;
 }
 
 /* Write the queued lines, oldest first, while X7DATA is mounted; stop at
- * the first one that could not be written (the rest stays queued). */
+ * the first one that could not be written (the rest stays queued) and back
+ * off for a second. With the queue empty, record the dropped count. */
 static void ulog_flush(void)
 {
-	int i, n = 0;
+	int i, n = 0, old;
+	long long t;
 
-	if (!logq_n || log_held() || !share_mounted())
+	if ((!logq_n && !logq_drop) || log_held() || !share_mounted())
 		return;
+	t = now_ms();
+	if (logq_retry && t < logq_retry)
+		return;
+	old = logq_n;
 	for (i = 0; i < logq_n; i++) {
 		if (!fe_log("%s", logq[i]))
 			break;
@@ -164,6 +177,21 @@ static void ulog_flush(void)
 				(size_t)(logq_n - n) * sizeof(logq[0]));
 		logq_n -= n;
 	}
+	if (n < old) {
+		logq_retry = t + LOG_BACKOFF_MS;
+		return;
+	}
+	if (!logq_n && logq_drop) {
+		if (fe_log("usb transfer: %d log lines dropped", logq_drop)) {
+			logq_drop = 0;
+			logq_retry = 0;
+		} else {
+			logq_retry = t + LOG_BACKOFF_MS;
+		}
+		return;
+	}
+	if (!logq_n)
+		logq_retry = 0;
 }
 
 static void ulog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -181,17 +209,37 @@ static void ulog(const char *fmt, ...)
 		return;
 	}
 	ulog_flush();	/* older lines first */
-	if (logq_n || !share_mounted() || !fe_log("%s", line))
+	if (logq_n || logq_drop || !share_mounted() ||
+	    !fe_log("%s", line))
 		log_queue(line, t);
 }
 
 /* ---------------------------------------------------- x7-usb-transfer */
 
+static void busy_frame(const char *s);
+
+/* x7-usb-transfer marks a running read-only check of X7DATA with
+ * XFER_CHECK; the wait screen says what is happening while it lasts */
+static int check_screen;
+static void checking_tick(void)
+{
+	char p[600];
+
+	if (check_screen)
+		return;
+	path_of(p, sizeof(p), XFER_CHECK);
+	if (access(p, F_OK))
+		return;
+	check_screen = 1;
+	busy_frame(T("Checking X7DATA…"));
+}
+
 /* x7-usb-transfer <arg>, waited for (ms at most): its exit status, -1 when
  * it could not run, hung (it is stopped then) or was killed. out gets its
- * first line. The test build runs the stand-in X7FE_FAKE_USBXFER, or
- * nothing: no cable program, nothing to say but "off". */
-static int xfer_run(const char *arg, int ms, char *out, size_t n)
+ * first line; watch updates the wait screen when a check starts. The test
+ * build runs the stand-in X7FE_FAKE_USBXFER, or nothing: no cable program,
+ * nothing to say but "off". */
+static int xfer_run(const char *arg, int ms, char *out, size_t n, int watch)
 {
 	const char *prog = XFER;
 	int fd[2], rc;
@@ -199,6 +247,12 @@ static int xfer_run(const char *arg, int ms, char *out, size_t n)
 
 	if (out && n)
 		out[0] = 0;
+	if (watch) {
+		char p[600];
+
+		path_of(p, sizeof(p), XFER_CHECK);
+		unlink(p);	/* (not a stale marker from a killed run) */
+	}
 #ifdef X7_HEADLESS
 	prog = getenv("X7FE_FAKE_USBXFER");
 	fprintf(stderr, "x7fe: usbx run %s\n", arg);
@@ -228,7 +282,12 @@ static int xfer_run(const char *arg, int ms, char *out, size_t n)
 		return -1;
 	}
 	setpgid(pid, pid);
-	rc = child_wait(pid, ms);
+	if (watch) {
+		check_screen = 0;
+		rc = child_wait_tick(pid, ms, checking_tick);
+	} else {
+		rc = child_wait(pid, ms);
+	}
 	if (out && n) {
 		ssize_t got;
 
@@ -247,14 +306,15 @@ static int xfer_run(const char *arg, int ms, char *out, size_t n)
 }
 
 /* a command that changes the gadget: the cable's state flaps for a while */
-static int xfer_change(const char *arg, int ms)
+static int xfer_change(const char *arg, int ms, int watch)
 {
-	int rc = xfer_run(arg, ms, NULL, 0);
+	int rc = xfer_run(arg, ms, NULL, 0, watch);
 
 	quiet_until = now_ms() + QUIET_MS;
-	/* (start: 0 the computer has it, 2 in use here, 3 child mode, 4 no
+	/* (start: 0 the computer has it, 1 check found problems and it was
+	 * not given (repair offered), 2 in use here, 3 child mode, 4 no
 	 * X7DATA to give, 5 refused, 6 a stop to finish first, 7 another
-	 * one at work; stop: 0 mounted, 1 mounted but not closed cleanly,
+	 * one at work; stop: 0 mounted, 1 mounted but check found problems,
 	 * 2 not mounted, 3 the computer still has it, 7 busy; -1 it could
 	 * not run, hung or was killed) */
 	ulog("usb transfer: x7-usb-transfer %s -> exit %d (the cable's own "
@@ -273,7 +333,7 @@ static int xfer_status(void)
 	int xs;
 
 	xs = XS_UNKNOWN;
-	if (xfer_run("status", QUICK_MS, out, sizeof(out)) == 0) {
+	if (xfer_run("status", QUICK_MS, out, sizeof(out), 0) == 0) {
 		if (!strcmp(out, "on"))
 			xs = XS_ON;
 		else if (!strcmp(out, "ejected"))
@@ -351,11 +411,13 @@ static void redraw(void)
 
 /* the line the console shows while a command is waited for, straight to the
  * screen: the frame loop is not running then (as open_system()'s) */
-static void busy_frame(void)
+static void busy_frame(const char *s)
 {
-	const char *s = T("Please wait...");
 	int w = gfx_text_width(20, s) + 60;
 
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: wait %s\n", s);
+#endif
 	gfx_set_clip(0, 0, 640, 480);
 	draw_panel_chrome(320 - w / 2, 205, w, 70);
 	gfx_text_center(320, 228, 20, C_INK, s);
@@ -406,8 +468,8 @@ static void do_stop(void (*go)(void))
 	int rc;
 
 	held = NULL;
-	busy_frame();
-	rc = xfer_change("stop", SLOW_MS);
+	busy_frame(T("Please wait..."));
+	rc = xfer_change("stop", SLOW_MS, 1);
 	switch (rc) {
 	case 0:
 	case 1:
@@ -448,12 +510,21 @@ static void do_start(void)
 	if (sec_child_on())
 		return;
 	release_share();
-	busy_frame();
+	busy_frame(T("Please wait..."));
 	pc_has = 1;		/* the log waits from here (see ulog) */
-	rc = xfer_change("start", SLOW_MS);
+	rc = xfer_change("start", SLOW_MS, 1);
 	if (rc == 0) {
 		go_on();
 		pc_has = 0;	/* (the screen holds the log from now on) */
+		return;
+	}
+	if (rc == 1) {
+		/* not closed cleanly and its check found problems: X7DATA
+		 * was mounted back and not exported; the repair is asked
+		 * first, as at the start */
+		pc_has = 0;
+		ux = UX_IDLE;
+		share_back(1);
 		return;
 	}
 	/* Whatever failed (it hung and was stopped, the drive could not be
@@ -474,7 +545,7 @@ static void do_start(void)
 	 * 2 may also be a check of X7DATA started meanwhile that let go of it
 	 * unmounted: stop mounts it again (and does nothing when it is) */
 	if (rc == 2 && xs == XS_OFF)
-		xfer_change("stop", SLOW_MS);
+		xfer_change("stop", SLOW_MS, 0);
 	if (rc == 2)
 		set_toast(T("X7DATA is in use: Transfer files could not "
 			    "start"));
@@ -518,7 +589,7 @@ static void ask_pick(int kind)
 	if (kind == ASK_FILES)
 		do_start();
 	else
-		xfer_change(kind == ASK_DEBUG ? "debug" : "charge", QUICK_MS);
+		xfer_change(kind == ASK_DEBUG ? "debug" : "charge", QUICK_MS, 0);
 }
 
 static void conf_stop(void)
@@ -736,7 +807,7 @@ static void unplug_tick(long long t)
 	    t - out_run_since < UNPLUG_MS)
 		return;
 	out_ran = 1;
-	xfer_run("unplugged", QUICK_MS, NULL, 0);
+	xfer_run("unplugged", QUICK_MS, NULL, 0, 0);
 	if (ux == UX_ASK) {
 		ux = UX_IDLE;
 		ui_seq++;
@@ -814,7 +885,7 @@ void usbx_init(void)
 		/* the computer let go while the frontend was away, or child
 		 * mode forbids it: X7DATA comes back before it is read (a
 		 * "not closed cleanly" is main()'s own repair question) */
-		rc = xfer_change("stop", SLOW_MS);
+		rc = xfer_change("stop", SLOW_MS, 0);
 		if (rc > 1 || rc < 0)
 			set_toast(T("X7DATA could not be mounted again"));
 	}

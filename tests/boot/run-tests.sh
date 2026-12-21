@@ -1724,6 +1724,7 @@ usbnet_gadget() {	# the gadget script with its paths moved under $T
 		s{^STATE=.*}{STATE=$T/run/x7-usb-net.state};
 		s{^FAILED=.*}{FAILED=$T/run/x7-usb-net.failed};
 		s{^LOCKD=.*}{LOCKD=$T/run/x7-usb-net.lock};
+		s{^BOUND=.*}{BOUND=$T/run/x7-usb-bound};
 		s{^DEVOPTS=.*}{DEVOPTS=$T/stub/devopts};
 		s{^HOLD=.*}{HOLD=0};	# (the PC is held without the device: XFER-17)
 		s{^DIAG=.*}{DIAG=0};
@@ -1791,6 +1792,8 @@ EOF
 		eval '[ -e "$G/configs/c.1/acm.usb0" ] && [ -e "$G/configs/c.1/ncm.usb0" ] && grep -qx ci_hdrc.0 "$G/UDC"'
 	check "XFER-0 the configuration is self-powered and asks 2 mA (iOS refuses 250 mA)" \
 		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
+	check "XFER-0 the gadget records when it was bound (Charge only waits 3 s from it)" \
+		eval 'case "$(cat "$T/run/x7-usb-bound" 2>/dev/null)" in ""|*[!0-9]*) false ;; *) true ;; esac'
 
 	# Transfer files: unmounted first, then the drive, alone
 	: > "$EV"
@@ -1804,6 +1807,7 @@ EOF
 	check "XFER-1 a clean unmount is logged clean when handed to the PC, no fsck" \
 		eval 'grep -q "USB drive: X7DATA clean when handed to the PC" "$T/dev/kmsg" &&
 		! grep -q "X7DATA check" "$T/dev/kmsg" && ! grep -q "X7DATA marked dirty" "$T/dev/kmsg"'
+	check "XFER-1 ...and the repair lock is given back" test ! -e "$T/run/x7-datarepair.lock"
 	check "XFER-1 the drive is X7DATA's partition, removable, read-write" \
 		eval '[ "$(cat "$MS/lun.0/file")" = "$T/dev/mmcblk0p4" ] && [ "$(cat "$MS/lun.0/removable")" = 1 ] &&
 		[ "$(cat "$MS/lun.0/ro")" = 0 ]'
@@ -1850,7 +1854,8 @@ EOF
 		eval 'grep -qx off "$T/xfer.out" && [ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-data.dirty" ]'
 
 	# pulled out without Eject: the PC left it dirty; without fsck.exfat
-	# here the PC is blamed, the repair is offered and boot-like mount runs
+	# the check is skipped, the dirty mark and the repair prompt stay, and
+	# the boot-like mount still runs
 	xfer start
 	echo 1 > "$T/dirty"
 	: > "$EV"
@@ -1858,76 +1863,131 @@ EOF
 	: > "$T/dev/kmsg"
 	xfer stop
 	rc=$?
-	check "XFER-7 not closed cleanly by the PC: exit 1, mounted, the repair offered" \
+	check "XFER-7 not closed cleanly, no fsck.exfat: exit 1, mounted, the repair offered" \
 		eval '[ "$rc" = 1 ] && grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty"'
-	check "XFER-7 no fsck.exfat: the medium is withdrawn first, the kernel log says X7DATA marked dirty by the PC" \
-		eval 'grep -q "X7DATA marked dirty by the PC" "$T/dev/kmsg" &&
+	check "XFER-7 no fsck.exfat: check skipped and said so, medium withdrawn first" \
+		eval 'grep -q "X7DATA check skipped: no fsck.exfat" "$T/dev/kmsg" &&
+		! grep -q "fsck.exfat" "$EV" &&
 		grep -q "medium withdrawn (file)" "$T/kmsg" &&
 		awk "/medium withdrawn \(file\)/ { w = NR } /gadget unplugged/ { u = NR } END { exit !(w && u && w < u) }" "$T/kmsg"'
 	rm -f "$T/dirty" "$T/run/x7-data.dirty"
 
-	# with fsck.exfat the dirty exFAT is repaired before it is mounted rw
+	# fsck.exfat -n (read-only, never -p): the check holds x7-datarepair's
+	# lock and writes nothing. Clean continues; problems or timeout leave
+	# /run/x7-data.dirty and the repair offered.
 	stub fsck.exfat 'echo "fsck.exfat $*" >> "$EV"
-rc=$(cat "$T/fsck.rc" 2>/dev/null || echo 0)
-test "$rc" -le 1 && rm -f "$T/dirty"
-exit "$rc"'
+test -s "$T/run/x7-datarepair.lock/pid" && echo "fsck lock held" >> "$EV"
+exit "$(cat "$T/fsck.rc" 2>/dev/null || echo 0)"'
 	xfer start
 	echo 1 > "$T/dirty"
-	echo 1 > "$T/fsck.rc"
+	echo 0 > "$T/fsck.rc"
 	: > "$EV"
 	: > "$T/kmsg"
 	: > "$T/dev/kmsg"
 	xfer stop
 	rc=$?
-	check "XFER-7 fsck.exfat: dirty exFAT checked with -p before the mount, repaired, result logged, no repair prompt" \
+	check "XFER-7 fsck.exfat -n clean: exit 0, mounted, no repair prompt, nothing written" \
 		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-data.dirty" ] &&
-		grep -qx "fsck.exfat -p $T/dev/mmcblk0p4" "$EV" &&
-		grep -q "X7DATA check: problems found and repaired" "$T/dev/kmsg" &&
+		grep -qx "fsck.exfat -n $T/dev/mmcblk0p4" "$EV" &&
+		grep -qx "fsck lock held" "$EV" && [ ! -e "$T/run/x7-datarepair.lock" ] &&
+		! grep -q "fsck.exfat -p" "$EV" && [ "$(cat "$T/dirty")" = 1 ] &&
+		grep -q "X7DATA check: no problems found" "$T/dev/kmsg" &&
 		awk "/^fsck.exfat / { f = NR } /^mount / { m = NR } END { exit !(f && m && f < m) }" "$EV"'
-	# a repair that leaves it dirty still offers the repair
+	# problems found: still marked dirty, mounted, repair offered (exit 1)
 	xfer start
 	echo 1 > "$T/dirty"
-	echo 2 > "$T/fsck.rc"
+	echo 4 > "$T/fsck.rc"
 	: > "$EV"
 	: > "$T/kmsg"
 	: > "$T/dev/kmsg"
 	xfer stop
 	rc=$?
-	check "XFER-7 fsck.exfat failing: the result is logged, repair offered, mounted" \
+	check "XFER-7 fsck.exfat -n problems: not repaired automatically, repair offered, mounted" \
 		eval '[ "$rc" = 1 ] && grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty" &&
-		grep -q "X7DATA check: could not all be repaired (fsck.exfat exit 2)" "$T/dev/kmsg"'
-	rm -f "$T/fsck.rc" "$T/dirty" "$T/run/x7-data.dirty"
-
-	# starting from a dirty exFAT after a clean unmount: logged and
-	# checked with fsck.exfat -p before the drive is linked to the PC
+		grep -qx "fsck.exfat -n $T/dev/mmcblk0p4" "$EV" && ! grep -q "fsck.exfat -p" "$EV" &&
+		[ "$(cat "$T/dirty")" = 1 ] &&
+		grep -q "X7DATA check found problems or failed (fsck.exfat exit 4): not repaired" "$T/dev/kmsg"'
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+	# timeout (timeout exits 124): also no repair, repair offered
+	xfer start
 	echo 1 > "$T/dirty"
+	stub timeout 'echo "timeout $*" >> "$EV"; exit 124'
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer stop
+	rc=$?
+	check "XFER-7 fsck.exfat timeout: no repair, repair offered, mounted" \
+		eval '[ "$rc" = 1 ] && grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty" &&
+		grep -qx "timeout 20 fsck.exfat -n $T/dev/mmcblk0p4" "$EV" &&
+		! grep -q "^fsck.exfat " "$EV" &&
+		grep -q "X7DATA check timed out (fsck.exfat exit 124): not repaired" "$T/dev/kmsg"'
+	rm -f "$T/stub/timeout" "$T/dirty" "$T/run/x7-data.dirty"
+
+	# starting from a dirty exFAT after a clean unmount: read-only check
+	# before the export. Clean continues; problems, timeout or no tool do
+	# not export: X7DATA is mounted back and the repair offered (exit 1).
+	echo 1 > "$T/dirty"
+	echo 0 > "$T/fsck.rc"
 	: > "$EV"
 	: > "$T/kmsg"
 	: > "$T/dev/kmsg"
 	xfer start
 	rc=$?
-	check "XFER-19 start: dirty exFAT logged dirty and checked before the export" \
+	check "XFER-19 start: dirty exFAT checked with -n before the export, clean continues" \
 		eval '[ "$rc" = 0 ] && [ "$(cat "$MS/lun.0/file")" = "$T/dev/mmcblk0p4" ] &&
-		grep -qx "fsck.exfat -p $T/dev/mmcblk0p4" "$EV" &&
+		grep -qx "fsck.exfat -n $T/dev/mmcblk0p4" "$EV" &&
+		grep -qx "fsck lock held" "$EV" && [ ! -e "$T/run/x7-datarepair.lock" ] &&
+		! grep -q "fsck.exfat -p" "$EV" &&
 		grep -q "USB drive: X7DATA dirty when handed to the PC" "$T/dev/kmsg" &&
 		grep -q "X7DATA check: no problems found" "$T/dev/kmsg" &&
-		grep -q "USB drive: X7DATA clean after the check" "$T/dev/kmsg" &&
+		grep -q "USB drive: X7DATA dirty after the check" "$T/dev/kmsg" &&
+		[ ! -e "$T/run/x7-data.dirty" ] &&
 		grep -q "USB drive: $T/dev/mmcblk0p4 on the PC" "$T/kmsg"'
 	xfer stop
-	rm -f "$T/stub/fsck.exfat"
-	# without fsck.exfat the dirty flag is said clearly and it still exports
+	rm -f "$T/run/x7-data.dirty"
+	# problems found: not exported, mounted back, /run/x7-data.dirty
+	echo 4 > "$T/fsck.rc"
 	: > "$EV"
 	: > "$T/kmsg"
 	: > "$T/dev/kmsg"
-	echo 1 > "$T/dirty"
 	xfer start
 	rc=$?
-	check "XFER-19 start, no fsck.exfat: dirty is logged clearly, still exported" \
-		eval '[ "$rc" = 0 ] && [ "$(cat "$MS/lun.0/file")" = "$T/dev/mmcblk0p4" ] &&
-		grep -q "USB drive: X7DATA dirty when handed to the PC" "$T/dev/kmsg" &&
-		grep -q "X7DATA marked dirty by the PC" "$T/dev/kmsg" && ! grep -q "fsck" "$EV"'
-	rm -f "$T/dirty"
-	xfer stop
+	check "XFER-19 start, problems: not exported, mounted back, repair offered (exit 1)" \
+		eval '[ "$rc" = 1 ] && [ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ] &&
+		[ -e "$G/configs/c.1/acm.usb0" ] &&
+		grep -qx "fsck.exfat -n $T/dev/mmcblk0p4" "$EV" &&
+		grep -q "X7DATA check found problems or failed (fsck.exfat exit 4): not repaired" "$T/dev/kmsg"'
+	rm -f "$T/run/x7-data.dirty"
+	# timeout
+	stub timeout 'echo "timeout $*" >> "$EV"; exit 124'
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer start
+	rc=$?
+	check "XFER-19 start, timeout: not exported, mounted back, repair offered (exit 1)" \
+		eval '[ "$rc" = 1 ] && [ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty" &&
+		[ ! -e "$T/run/x7-datarepair.lock" ] &&
+		grep -qx "timeout 20 fsck.exfat -n $T/dev/mmcblk0p4" "$EV" &&
+		grep -q "X7DATA check timed out" "$T/dev/kmsg"'
+	rm -f "$T/stub/timeout" "$T/run/x7-data.dirty"
+	# no fsck.exfat: not exported either
+	rm -f "$T/stub/fsck.exfat"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer start
+	rc=$?
+	check "XFER-19 start, no fsck.exfat: not exported, mounted back, repair offered (exit 1)" \
+		eval '[ "$rc" = 1 ] && [ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty" &&
+		! grep -q "fsck.exfat" "$EV" &&
+		grep -q "X7DATA check skipped: no fsck.exfat" "$T/dev/kmsg"'
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
 
 	# refusals change nothing
 	touch "$T/busy.share"
@@ -1972,11 +2032,39 @@ exit "$rc"'
 	xfer stop
 	check "XFER-11 ...and stop mounts it" eval 'grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-usb-transfer" ]'
 
+	# A check running when stop takes the drive back: stop must leave
+	# X7DATA unmounted for it, no fsck, no mount, exit 2. The guard goes
+	# so the repair can mount when it finishes.
+	xfer start
+	sh -c 'sleep 30; :' x7-datarepair-running &
+	local repair=$!
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$repair" > "$T/run/x7-datarepair.lock/pid"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer stop
+	rc=$?
+	check "XFER-11 a repair running during stop: exit 2, no fsck, no mount" \
+		eval '[ "$rc" = 2 ] && ! grep -q fsck "$EV" &&
+		! grep -q "^mount .*$T/share" "$EV" &&
+		! grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-usb-transfer" ]'
+	kill "$repair" 2> /dev/null
+	wait "$repair" 2> /dev/null
+	rm -rf "$T/run/x7-datarepair.lock"
+	xfer stop
+	rc=$?
+	check "XFER-11 ...once it is gone stop mounts X7DATA" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted"'
+
 	# Charge only: the shell off for this cable, the switch kept
 	echo "usb_shell=on" > "$T/boot/x7game/devopts"
 	mkdir -p "$T/sys/class/udc/ci_hdrc.0" "$T/sys/kernel/config/usb_gadget/x7game2"
 	echo "not attached" > "$T/sys/class/udc/ci_hdrc.0/state"
 	echo ci_hdrc.0 > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
+	read -r up _ < /proc/uptime
+	cs=$((10#${up/./}))
+	echo $((cs - 400)) > "$T/run/x7-usb-bound"
 	: > "$EV"
 	xfer charge
 	run "$T/libexec/x7-devopts" usb_shell
@@ -1984,7 +2072,7 @@ exit "$rc"'
 		eval 'grep -qx off "$T/out" && grep -q "usb-shell apply" "$EV" && grep -qx usb_shell=on "$T/boot/x7game/devopts"'
 	# "unplugged" on a transient (the gadget unbound for its 1.5 s hold, or
 	# the cable still in) does not end Charge only: the same evidence as
-	# x7-devopts, the gadget bound and the port reading "not attached"
+	# x7-devopts, the gadget bound for 3 s and the port reading "not attached"
 	: > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
 	: > "$EV"
 	xfer unplugged
@@ -1999,6 +2087,17 @@ exit "$rc"'
 	check "XFER-12 unplugged with the cable in: Charge only holds" \
 		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && ! grep -q "usb-shell" "$EV"'
 	echo "not attached" > "$T/sys/class/udc/ci_hdrc.0/state"
+	# a gadget bound only 1 s ago (just rebound): not evidence of an unplug
+	read -r up _ < /proc/uptime
+	cs=$((10#${up/./}))
+	echo $((cs - 100)) > "$T/run/x7-usb-bound"
+	: > "$EV"
+	xfer unplugged
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 unplugged with the gadget bound only 1 s: Charge only holds" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] &&
+		! grep -q "usb-shell" "$EV" && [ ! -e "$T/run/x7-usb-charge.away" ]'
+	echo $((cs - 400)) > "$T/run/x7-usb-bound"
 	: > "$EV"
 	xfer unplugged
 	run "$T/libexec/x7-devopts" usb_shell
@@ -2008,16 +2107,21 @@ exit "$rc"'
 	xfer debug
 	check "XFER-12 debug with no charge set: nothing to tell" eval '! grep -q usb-shell "$EV"'
 	# a cable pulled where the frontend did not see it (in a game): the
-	# shell's next look at x7-devopts ends Charge only, once the bound
-	# gadget has said "not attached" for 3 s without a break
+	# shell's next look at x7-devopts ends Charge only, when two looks see
+	# the bound gadget say "not attached" at least 3 s apart
 	echo 1 > "$T/run/x7-usb-charge.away"
 	xfer charge
 	check "XFER-12 a new Charge only drops an old away stamp" \
 		test ! -e "$T/run/x7-usb-charge.away"
+	read -r up _ < /proc/uptime
+	cs=$((10#${up/./}))
+	echo $((cs - 400)) > "$T/run/x7-usb-bound"
+	echo $((cs - 1000)) > "$T/run/x7-usb-charge.away"
 	echo configured > "$T/sys/class/udc/ci_hdrc.0/state"
 	run "$T/libexec/x7-devopts" usb_shell
-	check "XFER-12 Charge only holds while the cable is in" \
-		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && [ ! -e "$T/run/x7-usb-charge.away" ]'
+	check "XFER-12 an attached look clears an existing away stamp and holds" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] &&
+		[ ! -e "$T/run/x7-usb-charge.away" ]'
 	echo "not attached" > "$T/sys/class/udc/ci_hdrc.0/state"
 	: > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
 	run "$T/libexec/x7-devopts" usb_shell
@@ -2025,14 +2129,21 @@ exit "$rc"'
 		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && [ ! -e "$T/run/x7-usb-charge.away" ]'
 	echo ci_hdrc.0 > "$T/sys/kernel/config/usb_gadget/x7game2/UDC"
 	run "$T/libexec/x7-devopts" usb_shell
-	check "XFER-12 bound and \"not attached\": one look is not enough (3 s rule)" \
+	check "XFER-12 bound and \"not attached\": one look is not enough (writes the stamp)" \
 		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && [ -s "$T/run/x7-usb-charge.away" ]'
 	read -r up _ < /proc/uptime
 	cs=$((10#${up/./}))
+	echo $((cs - 400)) > "$T/run/x7-usb-bound"
 	echo $((cs - 100)) > "$T/run/x7-usb-charge.away"
 	run "$T/libexec/x7-devopts" usb_shell
 	check "XFER-12 ...still inside the 3 s: Charge only holds" \
 		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ]'
+	echo $((cs - 400)) > "$T/run/x7-usb-charge.away"
+	echo $((cs - 100)) > "$T/run/x7-usb-bound"
+	run "$T/libexec/x7-devopts" usb_shell
+	check "XFER-12 ...a gadget bound under 3 s holds even with an old away stamp" \
+		eval 'grep -qx off "$T/out" && [ -e "$T/run/x7-usb-charge" ] && [ ! -e "$T/run/x7-usb-charge.away" ]'
+	echo $((cs - 400)) > "$T/run/x7-usb-bound"
 	echo $((cs - 400)) > "$T/run/x7-usb-charge.away"
 	run "$T/libexec/x7-devopts" usb_shell
 	check "XFER-12 ...and ends when x7-devopts finds the cable out for 3 s" \
@@ -2080,6 +2191,12 @@ exit "$rc"'
 	check "XFER-14 no device number to look for: refused (fail closed)" \
 		eval '[ "$rc" = 2 ] && grep -qx "$T/share" "$T/mounted"'
 	echo 179:4 > "$T/sys/class/block/mmcblk0p4/dev"
+	mv "$T/proc/1/mountinfo" "$T/proc/1/mountinfo.off"
+	xfer start
+	rc=$?
+	check "XFER-14 no readable mountinfo (empty glob): refused (fail closed)" \
+		eval '[ "$rc" = 2 ] && grep -qx "$T/share" "$T/mounted" && [ ! -e "$G/configs/c.1/mass_storage.usb0" ]'
+	mv "$T/proc/1/mountinfo.off" "$T/proc/1/mountinfo"
 
 	# a drive the gadget can neither plug in nor take back: X7DATA stays
 	# the PC's (never mounted here), and status sends the frontend to stop
@@ -2141,9 +2258,9 @@ exit "$rc"'
 	check "XFER-17 stop: held unplugged 1.5 s too, once, and the serial gadget plugged in" \
 		eval '[ "$rc" = 0 ] && [ "$(grep -c "^sleep 1.5 UDC=\[\]" "$EV")" = 1 ] && grep -qx ci_hdrc.0 "$G/UDC" &&
 		[ -e "$G/configs/c.1/acm.usb0" ]'
-	check "XFER-17 stop: forced_eject, the host is waited for while still bound, then unbind and drop" \
+	check "XFER-17 stop: forced_eject, fixed 2 s wait while still bound, then unbind and drop" \
 		eval '[ "$(cat "$T/forced_eject.out")" = 1 ] &&
-		grep -q "medium withdrawn (forced_eject)" "$T/kmsg" &&
+		grep -q "medium withdrawn (forced_eject); waiting 2 s before the unplug" "$T/kmsg" &&
 		awk "/medium withdrawn \(forced_eject\)/ { w = NR } /gadget unplugged/ { u = NR } END { exit !(w && u && w < u) }" "$T/kmsg" &&
 		awk "/^sleep 0\.2 UDC=\[ci_hdrc\.0\]$/ { w = NR } /^sleep 1\.5 UDC=\[\]$/ { u = NR } END { exit !(w && u && w < u) }" "$EV"'
 	: > "$EV"
