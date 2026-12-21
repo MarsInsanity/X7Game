@@ -197,7 +197,7 @@ new file mode 100644
 index 0000000..7b225f7
 --- /dev/null
 +++ b/gfx/drivers/x7fb_gfx.c
-@@ -0,0 +1,1132 @@
+@@ -0,0 +1,1138 @@
 +/*  RetroArch - A frontend for libretro.
 + *  Copyright (C) 2026 - X7 Game
 + *
