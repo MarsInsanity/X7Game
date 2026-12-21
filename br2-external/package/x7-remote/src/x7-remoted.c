@@ -34,7 +34,8 @@
  * init with an empty environment, so on the device none of these are
  * ever set): X7R_FAKE_FB (a directory with the fb0 sysfs files - stride,
  * bits_per_pixel, pan, scale - and the page as a file named fb0),
- * X7R_STATE, X7R_BENCH_LOCK, X7R_DEVOPS, X7R_SECURITY, X7R_BATTERY,
+ * X7R_STATE, X7R_BENCH_LOCK, X7R_DEVOPS, X7R_CHARGE, X7R_CHARGE_AWAY,
+ * X7R_BOUND, X7R_UDC, X7R_UDC_STATE, X7R_UPTIME, X7R_SECURITY, X7R_BATTERY,
  * X7R_EMU_INFO, X7R_EMU_LOG, X7R_LAUNCH, X7R_ROMS, X7R_SYSTEMS,
  * X7R_LIBRETRO, X7R_PCSX4ALL (the LAUNCH core lookup), X7R_TEST_BIND
  * ("ip:port", and the PC-address check is skipped with it) and
@@ -52,6 +53,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <limits.h>
 #include <linux/input.h>
 #include <netinet/in.h>
@@ -100,7 +102,11 @@ struct paths {
 	const char *scale_attr;	/* the hardware scaler's attribute */
 	const char *devopts;	/* the developer options (the gate) */
 	const char *charge;	/* "Charge only" for this cable: off */
-	const char *udev;	/* "USB debugging" for this cable under Ask */
+	const char *charge_away; /* first away look for the Charge marker */
+	const char *bound;	/* x7-usb-gadget's last successful bind */
+	const char *udc;	/* configfs UDC binding */
+	const char *udc_state;	/* glob of the UDC state files */
+	const char *uptime;	/* /proc/uptime */
 	const char *security;	/* the security file (child mode) */
 	const char *state;	/* off / listening / connected */
 	const char *bench_lock;	/* x7-bench's lock: the pause */
@@ -119,7 +125,11 @@ static struct paths P = {
 	"/sys/bus/platform/devices/1883a000.framebuffer/scale",
 	"/boot/x7game/devopts",
 	"/run/x7-usb-charge",
-	"/run/x7-usb-debug",
+	"/run/x7-usb-charge.away",
+	"/run/x7-usb-bound",
+	"/sys/kernel/config/usb_gadget/x7game2/UDC",
+	"/sys/class/udc/*/state",
+	"/proc/uptime",
 	"/boot/x7game/security",
 	"/run/x7-remote.state",
 	"/run/x7-bench.lock",
@@ -157,7 +167,11 @@ static void paths_from_env(void)
 	if ((s = getenv("X7R_BENCH_LOCK")) != NULL && *s) P.bench_lock = s;
 	if ((s = getenv("X7R_DEVOPS")) != NULL && *s) P.devopts = s;
 	if ((s = getenv("X7R_CHARGE")) != NULL && *s) P.charge = s;
-	if ((s = getenv("X7R_DEBUG")) != NULL && *s) P.udev = s;
+	if ((s = getenv("X7R_CHARGE_AWAY")) != NULL && *s) P.charge_away = s;
+	if ((s = getenv("X7R_BOUND")) != NULL && *s) P.bound = s;
+	if ((s = getenv("X7R_UDC")) != NULL && *s) P.udc = s;
+	if ((s = getenv("X7R_UDC_STATE")) != NULL && *s) P.udc_state = s;
+	if ((s = getenv("X7R_UPTIME")) != NULL && *s) P.uptime = s;
 	if ((s = getenv("X7R_SECURITY")) != NULL && *s) P.security = s;
 	if ((s = getenv("X7R_BATTERY")) != NULL && *s) P.battery = s;
 	if ((s = getenv("X7R_EMU_INFO")) != NULL && *s) P.emu_info = s;
@@ -326,6 +340,182 @@ static void rtrim(char *s)
 		*--e = 0;
 }
 
+/* first line of a small file with the leading and trailing blanks and line
+ * end removed, as the shell's `read -r` reads it; 0 ok, -1 unreadable */
+static int read_word(const char *path, char *out, size_t n)
+{
+	FILE *f;
+	char *p, *e;
+
+	if (!n)
+		return -1;
+	out[0] = 0;
+	f = fopen(path, "re");
+	if (!f)
+		return -1;
+	if (!fgets(out, (int)n, f)) {
+		fclose(f);
+		out[0] = 0;
+		return -1;
+	}
+	fclose(f);
+	p = out;
+	while (*p == ' ' || *p == '\t' || *p == '\n')
+		p++;
+	if (p != out)
+		memmove(out, p, strlen(p) + 1);
+	e = out + strlen(out);
+	while (e > out && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\n'))
+		*--e = 0;
+	return 0;
+}
+
+/* an unsigned integer of digits only, as x7-devopts' case check takes it */
+static int parse_cs(const char *s, long long *out)
+{
+	long long v = 0;
+
+	if (!*s)
+		return 0;
+	for (; *s; s++) {
+		if (*s < '0' || *s > '9')
+			return 0;
+		if (v > (LLONG_MAX - 9) / 10)
+			return 0;
+		v = v * 10 + (*s - '0');
+	}
+	*out = v;
+	return 1;
+}
+
+static int read_cs_file(const char *path, long long *out)
+{
+	char buf[64];
+
+	if (read_word(path, buf, sizeof(buf)) != 0)
+		return 0;
+	return parse_cs(buf, out);
+}
+
+/* /proc/uptime's first number in hundredths of a second, as up_cs() in
+ * x7-devopts reads it (the first field, its one leading zero in the
+ * fraction dropped) */
+static int uptime_cs(long long *out)
+{
+	char buf[128], token[64], hi_s[64], lo_s[64];
+	char *p, *dot;
+	size_t i, k;
+	long long hi, lo;
+	FILE *f;
+
+	f = fopen(P.uptime, "re");
+	if (!f)
+		return 0;
+	if (!fgets(buf, sizeof(buf), f)) {
+		fclose(f);
+		return 0;
+	}
+	fclose(f);
+	p = buf;
+	while (*p == ' ' || *p == '\t')
+		p++;
+	for (i = 0; i + 1 < sizeof(token) && *p && *p != ' ' &&
+	     *p != '\t' && *p != '\n'; p++)
+		token[i++] = *p;
+	token[i] = 0;
+	if (!token[0])
+		return 0;
+	dot = strchr(token, '.');
+	if (dot) {
+		k = (size_t)(dot - token);
+		if (k >= sizeof(hi_s))
+			return 0;
+		memcpy(hi_s, token, k);
+		hi_s[k] = 0;
+		p = dot + 1;
+		if (*p == '0')
+			p++;
+		if (!*p) {
+			lo_s[0] = '0';
+			lo_s[1] = 0;
+		} else {
+			if (strlen(p) >= sizeof(lo_s))
+				return 0;
+			snprintf(lo_s, sizeof(lo_s), "%s", p);
+		}
+	} else {
+		if (strlen(token) >= sizeof(hi_s))
+			return 0;
+		snprintf(hi_s, sizeof(hi_s), "%s", token);
+		lo_s[0] = '0';
+		lo_s[1] = 0;
+	}
+	if (!parse_cs(hi_s, &hi) || !parse_cs(lo_s, &lo))
+		return 0;
+	if (hi > (LLONG_MAX - lo) / 100)
+		return 0;
+	*out = hi * 100 + lo;
+	return 1;
+}
+
+/* the first UDC state file's word, as x7-devopts' glob loop reads it */
+static void udc_state_word(char *out, size_t n)
+{
+	glob_t g;
+
+	if (!n)
+		return;
+	out[0] = 0;
+	if (glob(P.udc_state, 0, NULL, &g) == 0) {
+		if (g.gl_pathc > 0 && read_word(g.gl_pathv[0], out, n) != 0)
+			out[0] = 0;
+		globfree(&g);
+	}
+}
+
+/* x7-devopts' away rule for the per-cable Charge only marker: two looks,
+ * at least 3 s apart, that see "not attached" with the gadget bound for
+ * 3 s end it. Returns 1 while the marker holds the shell off for an out
+ * cable (writing the first look's stamp), 0 otherwise (a confirmed out
+ * removes the marker and the stamp; any other look removes a stale
+ * stamp). */
+static int charge_away_now(void)
+{
+	char cable[64], udc[128];
+	long long now, bt, was;
+	int was_ok;
+
+	udc_state_word(cable, sizeof(cable));
+	if (read_word(P.udc, udc, sizeof(udc)) != 0)
+		udc[0] = 0;
+	if (strcmp(cable, "not attached") != 0 || !udc[0] ||
+	    !uptime_cs(&now) || !read_cs_file(P.bound, &bt) ||
+	    bt > now || now - bt < 300) {
+		unlink(P.charge_away);
+		return 0;
+	}
+	was_ok = read_cs_file(P.charge_away, &was);
+	if (was_ok && was > now)
+		was_ok = 0;
+	/* a stamp from before this bind is not a look at this binding */
+	if (was_ok && was < bt)
+		was_ok = 0;
+	if (was_ok && now - was >= 300) {
+		unlink(P.charge);
+		unlink(P.charge_away);
+		return 0;
+	}
+	if (!was_ok) {
+		FILE *f = fopen(P.charge_away, "w");
+
+		if (f) {
+			fprintf(f, "%lld\n", now);
+			fclose(f);
+		}
+	}
+	return 1;
+}
+
 /* usb_shell=on in the devopts file, else off, as `x7-devopts usb_shell`
  * reads it: the last usb_shell=on|off line wins, blanks round the key
  * and the value, a CR is no part of either, and any other value is not a
@@ -333,20 +523,24 @@ static void rtrim(char *s)
  * (x7-devopts' `case "$k=$v" in usb_shell=on|usb_shell=off)`, which is
  * what keeps the two readers equal).  A file that cannot be read, or one
  * past the 1 MiB bound, is off. "Charge only" chosen for the cable
- * plugged in now (x7-usb-transfer charge) is off too, as x7-devopts has
- * it. The mirrored standing setting is read the same way: usb_connect=
- * charge is off; usb_connect=ask is off until USB debugging was chosen
- * for this cable (/run/x7-usb-debug, x7-usb-transfer debug), and a
- * missing usb_connect line keeps the old behaviour (the switch alone). */
+ * plugged in now (x7-usb-transfer charge) is off too, with x7-devopts'
+ * away rule above. The mirrored standing setting's last usb_connect line
+ * wins: "charge", or an unknown/empty value, is off (fail closed); "ask",
+ * "files" and "debug" follow usb_shell as a missing line does. */
 static int devopts_on(void)
 {
 	char *buf, *line;
 	size_t len;
-	int on = 0;
-	char uc[8] = "";
+	int on = 0, uc_off = 0;
 
-	if (access(P.charge, F_OK) == 0)
-		return 0;
+	if (access(P.charge, F_OK) == 0) {
+		if (charge_away_now())
+			return 0;
+		if (access(P.charge, F_OK) == 0)
+			return 0;
+	} else {
+		unlink(P.charge_away);
+	}
 	if (read_small(P.devopts, SEC_MAX - 1, &buf, &len) != 0)
 		return 0;	/* fail closed */
 	for (line = buf; line && *line; ) {
@@ -366,21 +560,15 @@ static int devopts_on(void)
 			if (strcmp(k, "usb_shell") == 0 &&
 			    (strcmp(v, "on") == 0 || strcmp(v, "off") == 0))
 				on = strcmp(v, "on") == 0;
-			else if (strcmp(k, "usb_connect") == 0 &&
-				 (strcmp(v, "ask") == 0 ||
-				  strcmp(v, "files") == 0 ||
-				  strcmp(v, "debug") == 0 ||
-				  strcmp(v, "charge") == 0))
-				snprintf(uc, sizeof(uc), "%s", v);
+			else if (strcmp(k, "usb_connect") == 0)
+				uc_off = !(strcmp(v, "ask") == 0 ||
+					   strcmp(v, "files") == 0 ||
+					   strcmp(v, "debug") == 0);
 		}
 		line = e ? e + 1 : NULL;
 	}
 	free(buf);
-	if (on && !strcmp(uc, "charge"))
-		return 0;
-	if (on && !strcmp(uc, "ask") && access(P.udev, F_OK) != 0)
-		return 0;
-	return on;
+	return on && !uc_off;
 }
 
 /* The value grammar the shell's x7-childmode and security.c's parse_int

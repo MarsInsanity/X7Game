@@ -38,11 +38,11 @@ cable. Every part of this lives on the same SD card the games live on:
   off, as does Reset all settings, and setting a first PIN or turning child
   mode on turns it off - turning it back on asks for the PIN, and the shell
   scripts refuse it while child mode is on). Once it is on, it gives a root
-  login (and the USB network) to
-  anyone who plugs the cable in when **When connected to a computer** is
-  **USB debugging** (or has no mirrored line yet); **Ask** grants it only
-  after **USB debugging** is chosen on the console, and **Charge only** never
-  does. The console is root-only: from that shell the files can be
+  login (and the USB network) to anyone who plugs the cable in, except while
+  **When connected to a computer** is **Charge only** (for every cable) or
+  **Charge only** was chosen for that cable; **Ask** and **USB debugging**
+  follow the switch as a missing mirrored line does, and an unknown mirrored
+  value fails closed like Charge only. The console is root-only: from that shell the files can be
   read, changed or deleted, and a hidden game can be started with
   `x7-launch` directly. Ending a session does not end what was started from
   it: a process a root user started with `setsid` (detached from the
@@ -1277,10 +1277,11 @@ network and the remote control stay off even when the developer option is
 on (1, 11). The setting itself is not changed; unplugging the cable ends
 it. Set as **When connected to a computer > Charge only** it is mirrored
 on the boot partition (`usb_connect=charge` in `x7game/devopts`) and keeps
-the shell and network off from boot. **Ask** (`usb_connect=ask`) keeps them
-off until **USB debugging** is chosen for that cable (`/run/x7-usb-debug`);
-a per-cable **Charge only** stays off until the cable is out
-(`/run/x7-usb-charge`).
+the shell and network off from boot. **Ask** and the other standing values
+(`files`, `debug`, or a missing line) leave the shell and network following
+the USB debug shell switch, as before; a per-cable **Charge only** stays
+off until the cable is out (`/run/x7-usb-charge`). An unknown `usb_connect`
+value fails closed like `charge`.
 
 ## 13. Ports: what a launcher-script port sees and can write
 

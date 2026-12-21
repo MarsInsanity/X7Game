@@ -8,9 +8,10 @@
 #     "configured"; pending while a panel is up and asked once it closes;
 #     not during a game (asked after it), child mode, or a quiet time;
 #     closed when the cable goes out; the cable seen again opens it again;
-#   - cable detection: suspended >= 3 s -> configured is a plug-in, a
-#     short suspend is a wake-up; a connection made during a long frame
-#     gap (a game ran) and still configured is asked on the way back;
+#   - cable detection: suspended -> default/addressed (setting up) is a bus
+#     reset and a new connection; suspended -> configured is a resume; a
+#     connection made during a long frame gap (a game ran) and still
+#     configured is asked on the way back;
 #   - Settings > System's "When connected to a computer": Ask, Transfer
 #     files, USB debugging (only with the USB shell switch on), Charge
 #     only; USB debugging hidden without the switch;
@@ -76,6 +77,16 @@ UXSTART="$UXPLUG,U,A,w1500"
 UXSYS='w300,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w700'
 ux_save() { cp "$PGROOT/$UXCFG" "$LOG/$1.cfg" 2>/dev/null || :; }
 ux_save_devopts() { cp "$PGROOT/boot/x7game/devopts" "$LOG/$1.devopts" 2>/dev/null || :; }
+ux_save_marks() {	# the per-cable Charge only / USB debugging markers after a run
+	local tag=$1 f
+	for f in x7-usb-charge x7-usb-debug; do
+		if [ -e "$PGROOT/run/$f" ]; then
+			: >"$LOG/$tag.$f"
+		else
+			rm -f "$LOG/$tag.$f"
+		fi
+	done
+}
 
 echo "== UX: Use USB to / Transfer files =="
 rm -rf "$UXBASE"
@@ -121,7 +132,24 @@ stop)
 		printf 'x' >"$S/roms/snes/fromPC.smc"
 		test "$rc" = 1 && echo exfat >"$R/x7-data.dirty" ;;
 	esac ;;
-unplugged|charge)
+unplugged|charge|debug)
+	# the markers x7-usb-transfer owns for this cable (the same files the
+	# real script writes and removes)
+	case $1 in
+	charge)
+		rm -f "$R/x7-usb-charge.away" "$R/x7-usb-debug"
+		: > "$R/x7-usb-charge" ;;
+	debug)
+		rm -f "$R/x7-usb-charge.away"
+		if test -e "$R/x7-usb-charge" || ! test -e "$R/x7-usb-debug"; then
+			rm -f "$R/x7-usb-charge"
+			: > "$R/x7-usb-debug"
+		fi ;;
+	unplugged)
+		if test -e "$R/x7-usb-charge" || test -e "$R/x7-usb-debug"; then
+			rm -f "$R/x7-usb-charge" "$R/x7-usb-debug" "$R/x7-usb-charge.away"
+		fi ;;
+	esac
 	# the card can be written again once the command has cleared its fault
 	test -d "$S/system/logs/switcher.log" &&
 		rmdir "$S/system/logs/switcher.log" ;;
@@ -171,9 +199,10 @@ ux_run ux_freshgap "w300,A,w1500,A,w2500,Wudc=configured,w8000,B,w1500,q" \
 ux_fresh
 ux_sec child=1 mode=block
 ux_run ux_child "$UXPLUG,q" X7FE_SEC_DIR="$PGROOT/uxsec"
-# the cable already in when the frontend starts: usbx_init applies the
-# setting at once (Ask opens the dialog; the stored settings run their
-# action)
+# the cable already in when the frontend starts: only the first frontend
+# start since boot with Ask asks once; every other case is treated as
+# already handled (no automatic Transfer files, debug or charge run, and no
+# re-ask after a per-cable Charge only)
 ux_fresh
 printf 'configured\n' >"$PGROOT/sys/class/udc/fake.usb/state"
 ux_run ux_already "w2500,q"
@@ -190,12 +219,30 @@ ux_dbg
 ux_cfg usb_connect=debug
 printf 'configured\n' >"$PGROOT/sys/class/udc/fake.usb/state"
 ux_run ux_boot_debug "w2500,q"
+# a second frontend start in the same boot: the cable already configured is
+# handled, the Ask dialog is not opened again
+ux_fresh
+printf 'configured\n' >"$PGROOT/sys/class/udc/fake.usb/state"
+ux_run ux_restart1 "w2500,q"
+ux_run ux_restart2 "w2500,q"
+# first start with Ask but Charge only already holds for this cable: no ask
+ux_fresh
+printf 'configured\n' >"$PGROOT/sys/class/udc/fake.usb/state"
+: >"$PGROOT/run/x7-usb-charge"
+ux_run ux_boot_charge_marker "w2500,q"
 # a setting saved in sysconf before the boot mirror existed is mirrored when
-# the settings are read
+# the settings are read; with no key in sysconf the mirror line is removed
 ux_fresh
 ux_cfg usb_connect=charge
 ux_run ux_mirror "w800,q"
 ux_save_devopts ux_mirror
+ux_fresh
+printf 'usb_shell=on\nboot_console=off\nusb_connect=charge\n' >"$PGROOT/boot/x7game/devopts"
+ux_run ux_mirrorless "w800,q"
+ux_save_devopts ux_mirrorless
+ux_fresh
+ux_run ux_mirror_none "w800,q"
+ux_save_devopts ux_mirror_none
 # The computer's side of a plug-in is quick: the udc says "default", then
 # "addressed", then "configured". A port that was suspended (a cable pulled
 # where there is nothing to sense it, or a computer asleep) and is set up again
@@ -223,6 +270,31 @@ ux_run ux_game_suspended "$UXPLUG,B,w300,Wudc=suspended,w1000,A,w1500,A,w2500,Wu
 ux_fresh
 ux_cfg usb_connect=files
 ux_run ux_sleep_susp "$UXPLUG,w1500,B,w500,R,w300,A,w1800,Wudc=suspended,w800,Wstate=standby=1,Wudc=configured,w20000,Wstate=standby=0,w2000,q"
+# A pick marks the connection handled; a later suspended -> default/addressed
+# (setting up) is a bus reset, a new connection: clear conn_acted, remove the
+# per-cable USB debugging marker, keep Charge only, ask or apply again
+ux_fresh
+ux_dbg
+ux_rc start 4
+ux_run ux_reset_files "$UXPLUG,U,A,w800,Wudc=suspended,w1000,Wudc=default,w300,Wudc=addressed,w200,Wudc=configured,w1800,B,w300,q"
+ux_fresh
+ux_dbg
+ux_run ux_reset_debug "$UXPLUG,A,w600,Wudc=suspended,w1000,Wudc=default,w300,Wudc=addressed,w200,Wudc=configured,w1800,B,w300,q"
+ux_save_marks ux_reset_debug
+ux_fresh
+ux_dbg
+ux_run ux_reset_charge "$UXPLUG,D,A,w600,Wudc=suspended,w1000,Wudc=default,w300,Wudc=addressed,w200,Wudc=configured,w1800,B,w300,q"
+ux_save_marks ux_reset_charge
+# a direct suspended -> configured resume after a pick is the same connection
+ux_fresh
+ux_dbg
+ux_run ux_reset_resume "$UXPLUG,A,w600,Wudc=suspended,w1500,Wudc=configured,w1800,q"
+ux_save_marks ux_reset_resume
+# under a standing setting the new connection applies the setting again
+ux_fresh
+ux_cfg usb_connect=charge
+ux_run ux_reset_setting "$UXPLUG,w800,Wudc=suspended,w1000,Wudc=default,w300,Wudc=addressed,w200,Wudc=configured,w1800,q"
+ux_save_marks ux_reset_setting
 # while Home's options panel is up the connection waits; closing the panel
 # asks (the pending line then asked later)
 ux_fresh
@@ -491,6 +563,9 @@ def devopts(tag):
     except OSError:
         return None
 
+def mark(tag, name):
+    return os.path.exists(os.path.join(log, tag + "." + name))
+
 # --- the dialog ---
 a = ask("ux_ask")
 ck("on Home, a cable that is configured asks: Use USB to, Transfer files and "
@@ -554,24 +629,52 @@ ck("the log keeps its queue's order: the held-back start-up status is "
 ck("... and it is bounded: no line while the word stays (%d lines)" %
    len(ulog("ux_ask")), len(ulog("ux_ask")) <= 6)
 ck("a cable in when the frontend starts: the Ask setting opens the question "
-   "(%s)" % ask("ux_already"),
+   "once (%s)" % ask("ux_already"),
    len(ask("ux_already")) == 1 and cmds("ux_already") == [] and
    len(opens("ux_already")) == 1)
-ck("start-up with usb_connect=files: starts straight away (%s)" %
-   cmds("ux_boot_files"),
-   cmds("ux_boot_files") == ["start"] and len(ask("ux_boot_files")) == 0 and
-   "dialog title=[Transfer files] rows=0" in err("ux_boot_files"))
-ck("start-up with usb_connect=charge: runs charge (%s)" %
+ck("start-up with usb_connect=files: already handled, no automatic start "
+   "(%s; %s)" % (cmds("ux_boot_files"), ulog("ux_boot_files")),
+   cmds("ux_boot_files") == [] and len(ask("ux_boot_files")) == 0 and
+   any("already handled" in l and "setting Transfer files" in l
+       for l in ulog("ux_boot_files")) and
+   "dialog title=[Transfer files]" not in err("ux_boot_files"))
+ck("start-up with usb_connect=charge: already handled, no charge run (%s)" %
    cmds("ux_boot_charge"),
-   cmds("ux_boot_charge") == ["charge"] and
-   len(ask("ux_boot_charge")) == 0)
-ck("start-up with usb_connect=debug: runs debug (%s)" %
+   cmds("ux_boot_charge") == [] and len(ask("ux_boot_charge")) == 0 and
+   any("already handled" in l and "setting Charge only" in l
+       for l in ulog("ux_boot_charge")))
+ck("start-up with usb_connect=debug: already handled, no debug run (%s)" %
    cmds("ux_boot_debug"),
-   cmds("ux_boot_debug") == ["debug"] and len(ask("ux_boot_debug")) == 0)
+   cmds("ux_boot_debug") == [] and len(ask("ux_boot_debug")) == 0 and
+   any("already handled" in l and "setting USB debugging" in l
+       for l in ulog("ux_boot_debug")))
+ck("a second frontend start in the same boot does not ask again (%d, %d; %s)" %
+   (len(ask("ux_restart1")), len(ask("ux_restart2")),
+    ulog("ux_restart2")),
+   len(ask("ux_restart1")) == 1 and len(ask("ux_restart2")) == 0 and
+   cmds("ux_restart2") == [] and
+   any("already handled" in l and
+       "not the first frontend start since boot" in l
+       for l in ulog("ux_restart2")))
+ck("first start with Ask and Charge only already in force: no question (%d "
+   "opens; %s)" % (len(ask("ux_boot_charge_marker")),
+                   ulog("ux_boot_charge_marker")),
+   len(ask("ux_boot_charge_marker")) == 0 and
+   cmds("ux_boot_charge_marker") == [] and
+   any("already handled" in l and "Charge only for this cable" in l
+       for l in ulog("ux_boot_charge_marker")))
 ck("a usb_connect saved before the mirror existed is mirrored when the "
    "settings are read (%r)" % devopts("ux_mirror"),
    devopts("ux_mirror") is not None and
    "usb_connect=charge\n" in devopts("ux_mirror"))
+ck("no usb_connect key in sysconf: the mirror line is removed and the other "
+   "lines kept (%r)" % devopts("ux_mirrorless"),
+   devopts("ux_mirrorless") is not None and
+   "usb_connect=" not in devopts("ux_mirrorless") and
+   "usb_shell=on\n" in devopts("ux_mirrorless") and
+   "boot_console=off\n" in devopts("ux_mirrorless"))
+ck("no usb_connect key and no devopts file: none is created (%r)" %
+   devopts("ux_mirror_none"), devopts("ux_mirror_none") is None)
 ck("child mode says so (%s)" % refused("ux_child")[:1],
    len(refused("ux_child")) == 1 and "child mode" in refused("ux_child")[0])
 ck("a suspended port set up again (default, addressed, configured) is a "
@@ -607,6 +710,41 @@ ck("the console's own sleep/wake with the cable in: no restart (%s)" %
    len(ask("ux_sleep_susp")) == 0 and
    any("suspended" in l and "no new connection" in l
        for l in ulog("ux_sleep_susp")))
+_b = [l for l in ulog("ux_reset_files") if "bus reset" in l]
+ck("pick Transfer files, then suspended -> setting up: asks again (%d opens, "
+   "%s; %s)" % (len(opens("ux_reset_files")), cmds("ux_reset_files"), _b),
+   len(opens("ux_reset_files")) == 2 and
+   cmds("ux_reset_files") == ["start"] and _b and
+   any("new connection" in l and "per-cable USB debugging ended" in l and
+       "Charge only kept" in l for l in ulog("ux_reset_files")))
+_b = [l for l in ulog("ux_reset_debug") if "bus reset" in l]
+ck("pick USB debugging, then suspended -> setting up: asks again and the "
+   "debug marker is gone (%d opens, %s, %s; %s)" %
+   (len(opens("ux_reset_debug")), cmds("ux_reset_debug"), _b,
+    mark("ux_reset_debug", "x7-usb-debug")),
+   len(opens("ux_reset_debug")) == 2 and
+   cmds("ux_reset_debug") == ["debug"] and _b and
+   not mark("ux_reset_debug", "x7-usb-debug"))
+_b = [l for l in ulog("ux_reset_charge") if "bus reset" in l]
+ck("pick Charge only, then suspended -> setting up: asks again, the charge "
+   "marker is kept, no debug marker (%d opens, %s; %s)" %
+   (len(opens("ux_reset_charge")), cmds("ux_reset_charge"), _b),
+   len(opens("ux_reset_charge")) == 2 and
+   cmds("ux_reset_charge") == ["charge"] and _b and
+   mark("ux_reset_charge", "x7-usb-charge") and
+   not mark("ux_reset_charge", "x7-usb-debug"))
+ck("pick then direct suspended -> configured resume: no new question (%d "
+   "opens, %s; debug marker %s)" %
+   (len(ask("ux_reset_resume")), cmds("ux_reset_resume"),
+    mark("ux_reset_resume", "x7-usb-debug")),
+   len(ask("ux_reset_resume")) == 1 and
+   cmds("ux_reset_resume") == ["debug"] and
+   mark("ux_reset_resume", "x7-usb-debug"))
+ck("setting Charge only across suspended -> setting up: applied again (%s)" %
+   cmds("ux_reset_setting"),
+   cmds("ux_reset_setting") == ["charge", "charge"] and
+   len(ask("ux_reset_setting")) == 0 and
+   mark("ux_reset_setting", "x7-usb-charge"))
 _p = err("ux_pending")
 ck("while a panel is up the connection is pending, then asked when it "
    "closes (%s; %s)" % (ask("ux_pending")[:1],

@@ -54,6 +54,9 @@
 #define XFER		"/usr/sbin/x7-usb-transfer"
 #define XFER_CHECK	"/run/x7-usb-transfer.check"
 #define UDC_STATE	"/sys/class/udc/*/state"
+#define USB_CHARGE	"/run/x7-usb-charge"
+#define USB_DEBUG	"/run/x7-usb-debug"
+#define STARTED		"/run/x7-usb-started"
 #define CABLE_MS	250	/* the cable is looked at four times a second
 				   (one read of a sysfs file): the computer's
 				   "default" and "addressed" while it sets
@@ -91,9 +94,12 @@ static int out_ran;		/* "unplugged" ran for this time out */
 static int conn_acted;		/* the setting/dialog/transfer already handled
 				   this connection: a re-enumeration without a
 				   real unplug is the same connection. Cleared
-				   only by "not attached" for UNPLUG_MS */
-static int startup_plug;	/* a cable already configured at usbx_init: apply
-				   the setting once the screen state is known */
+				   by "not attached" for UNPLUG_MS and by a
+				   bus reset ("suspended" -> setting up) */
+static int startup_plug;	/* a cable already configured at usbx_init: decide
+				   once the screen state and settings are known */
+static int startup_first;	/* this is the first frontend start since boot
+				   (no STARTED marker yet) */
 static long long quiet_until;
 static char cable_raw[64];	/* the udc's own word, for the log */
 static char cable_last_raw[64];
@@ -421,6 +427,22 @@ static int read_cable(void)
 	if (!strcmp(raw, "suspended"))
 		return CB_SUSP;
 	return CB_MID;
+}
+
+static int marker_exists(const char *rel)
+{
+	char p[600];
+
+	path_of(p, sizeof(p), rel);
+	return access(p, F_OK) == 0;
+}
+
+static void marker_remove(const char *rel)
+{
+	char p[600];
+
+	path_of(p, sizeof(p), rel);
+	unlink(p);
 }
 
 /* the setting in sysconf's own words (the file is plain text a person may
@@ -990,6 +1012,20 @@ static void cable_tick(long long t)
 			susp_ms = t - susp_since;
 		susp_since = 0;
 	}
+	/* Passing through "default"/"addressed" after a suspend is the host
+	 * resetting the bus: a new connection. A host resume goes straight
+	 * "suspended" -> "configured". The old per-cable debugging choice
+	 * must not carry over to another computer; Charge only is the safe
+	 * direction and stays until the user picks again. */
+	if (was == CB_SUSP && s == CB_MID) {
+		conn_acted = 0;
+		quiet_until = 0;
+		marker_remove(USB_DEBUG);
+		ulog("usb cable: 'suspended' for %lld ms -> '%s': setting up "
+		     "again, a new connection (bus reset); per-cable USB "
+		     "debugging ended, Charge only kept", susp_ms,
+		     cable_name(s));
+	}
 	if (s == CB_OUT) {
 		if (plug_pending) {
 			ulog("usb cable: pending cancelled (cable is now "
@@ -1132,13 +1168,34 @@ void usbx_tick(void)
 		return;
 	cable_tick(t);
 	if (startup_plug) {
-		/* the cable was already configured at start-up: apply the
-		 * setting now that the screen (lock, repair question) is
-		 * known */
+		/* the cable was already configured at start-up: treat it as
+		 * already handled, except on the first frontend start since
+		 * boot with the Ask setting, which asks once (never auto-start
+		 * Transfer files, or re-ask after Charge only) */
 		if (cable == CB_UP) {
+			int mode = usbx_connect_get();
+
 			startup_plug = 0;
-			if (t >= quiet_until && !conn_acted)
-				plugged(t);
+			if (startup_first && mode == USB_CONNECT_ASK &&
+			    !marker_exists(USB_CHARGE)) {
+				if (t >= quiet_until && !conn_acted)
+					plugged(t);
+			} else {
+				conn_acted = 1;
+				if (!startup_first)
+					ulog("usb cable: configured at start-up: "
+					     "already handled (not the first "
+					     "frontend start since boot)");
+				else if (mode != USB_CONNECT_ASK)
+					ulog("usb cable: configured at start-up: "
+					     "already handled (setting %s: no "
+					     "automatic start)",
+					     connect_names[mode]);
+				else
+					ulog("usb cable: configured at start-up: "
+					     "already handled (Charge only for "
+					     "this cable)");
+			}
 		} else if (cable == CB_OUT) {
 			startup_plug = 0;
 		}
@@ -1163,7 +1220,8 @@ void usbx_tick(void)
 
 void usbx_init(void)
 {
-	int xs;
+	int xs, fd;
+	char p[600];
 
 	pc_has = 1;	/* a transfer the frontend before left may be on */
 	plug_pending = 0;
@@ -1185,6 +1243,19 @@ void usbx_init(void)
 			set_toast(T("X7DATA could not be mounted again"));
 	}
 	pc_has = 0;
+	/* the first frontend start since boot (the marker is in the /run
+	 * tmpfs, gone at the next boot) */
+	path_of(p, sizeof(p), STARTED);
+	startup_first = access(p, F_OK) != 0;
+	if (startup_first) {
+		fd = open(p, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+		if (fd >= 0) {
+			if (write(fd, "1\n", 2) < 0) {
+				/* (only the next start's rule) */
+			}
+			close(fd);
+		}
+	}
 	cable = read_cable();
 	cable_at = now_ms();
 	if (cable == CB_OUT)
@@ -1198,15 +1269,17 @@ void usbx_init(void)
 }
 
 /* The settings file was read (or read again): keep the boot partition's
- * usb_connect mirror in step when sysconf holds the key (a card saved by a
- * build before the mirror, or a /boot replaced since). */
+ * usb_connect mirror in step with sysconf (a card saved by a build before
+ * the mirror, a /boot replaced since, or the key gone again). */
 void usbx_settings_loaded(void)
 {
 	const char *v = sysconf_get(SC_USB_CONNECT, NULL);
 	char cur[16];
 
-	if (!v)
+	if (!v) {
+		devopts_set_usb_connect(NULL);
 		return;
+	}
 	if (!devopts_usb_connect(cur, sizeof(cur)) || strcmp(cur, v))
 		devopts_set_usb_connect(v);
 }

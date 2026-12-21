@@ -9,8 +9,10 @@
  *   usb_connect=ask|files|debug|charge   the standing "When connected to
  *                        a computer" setting, mirrored from sysconf so the
  *                        boot scripts and the USB shell read it from the
- *                        boot partition (a missing line keeps the old
- *                        behaviour: the debug shell follows usb_shell)
+ *                        boot partition (only charge turns the debug shell
+ *                        off; ask, files and debug follow usb_shell as a
+ *                        missing line does, and an unknown value fails
+ *                        closed like charge)
  *
  * A missing file, a missing line or any other value is the default. The
  * system checks usb_shell every 30 s, and the frontend runs "x7-usb-shell
@@ -45,7 +47,9 @@ int devopts_set(enum devopt o, int on);
  * out). */
 int devopts_usb_connect(char *out, size_t n);
 /* Write usb_connect=value (ask|files|debug|charge), the other lines kept;
- * applies the USB shell at once ("x7-usb-shell apply"). 0 written, -1 not. */
+ * NULL or "" removes the usb_connect line (and writes nothing when there is
+ * none). Applies the USB shell at once ("x7-usb-shell apply"). 0 written or
+ * nothing to remove, -1 not. */
 int devopts_set_usb_connect(const char *value);
 
 /* Both back to their defaults (the file removed): the USB shell off, the
