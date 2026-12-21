@@ -512,6 +512,7 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	sed -n '/^#define STATE_BUSY_GRACE_FRAMES/,/^#define STATE_QUEUE_MAX/p' "$PC_CMD"
 	sed -n '/^struct state_req {/,/^static int state_qn;/p' "$PC_CMD"
 	sed -n '/^static const struct x7_cmd_state_ops \*drain_ops;/p' "$PC_CMD"
+	sed -n '/^static int game_started;/p' "$PC_CMD"
 	for f in state_drop_first x7_cmd_queue_state x7_cmd_poll_states \
 		 x7_cmd_drain_states x7_cmd_drain_saves x7_cmd_reset_states; do
 		fn "$PC_CMD" "$f"
@@ -597,12 +598,33 @@ echo "$PERFORM" | grep -qF 'x7_reset_pending = 0' ||
 ! grep -A3 'psxCpu->Execute();' "$PCPORT" | grep -qF 'x7_reset_pending = 0' ||
 	{ echo "FAIL: main clears the flag before the reset is done"; rc=1; }
 PCREC=$WORK/pc/src/recompiler/mips/recompiler.c
-# 5 dispatch loops plus 2 direct-return fastpath branch tests. The 7th was
-# in recExecuteBlock(): a real BIOS's psxExecuteBios() spins in softCall()
-# on ExecuteBlock() until the PC reaches its target, and a check there
-# returned without progress forever - Reset froze right after psxReset().
+# 2 dispatch loops x 2 direct-return forms (indirect/direct, LUT/mmap) hold
+# the branch-test exit on a deferred Reset. The 7th was in recExecuteBlock():
+# a real BIOS's psxExecuteBios() spins in softCall() on ExecuteBlock() until
+# the PC reaches its target, and a check there returned without progress
+# forever - Reset froze right after psxReset(). Count them BY FUNCTION, so
+# moving the check into a block loop while keeping the total at 6 fails.
+rec_checks() {	# rec_checks <function>: the flag exits inside that function
+	awk -v f="$2" '
+		/^__attribute__\(\(noinline\)\) (static )?void rec/ {
+			fn=$0
+			gsub(/^.*\(\(noinline\)\) (static )?void /, "", fn)
+			sub(/\(.*/, "", fn)
+		}
+		fn == f && /bnez  \$t9, exit%=/ { n++ }
+		END { print n+0 }' "$1"
+}
+# the indirect forms have one fastpath exit, the direct ones two
+for f in recExecute_indirect_return_lut:1 recExecute_indirect_return_mmap:1 \
+	 recExecute_direct_return_lut:2 recExecute_direct_return_mmap:2; do
+	fun=${f%:*}; want=${f##*:}
+	[ "$(rec_checks "$PCREC" "$fun")" -eq "$want" ] ||
+		{ echo "FAIL: $fun has $(rec_checks "$PCREC" "$fun") deferred-Reset exits, expected $want"; rc=1; }
+done
+[ "$(rec_checks "$PCREC" recExecuteBlock)" -eq 0 ] ||
+	{ echo "FAIL: recExecuteBlock checks the deferred Reset (softCall hangs)"; rc=1; }
 [ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -eq 6 ] ||
-	{ echo "FAIL: expected 6 top-level dispatch-loop checks (ExecuteBlock must make progress); got $(grep -Fc 'bnez  $t9, exit%=' "$PCREC")"; rc=1; }
+	{ echo "FAIL: expected 6 top-level dispatch-loop checks; got $(grep -Fc 'bnez  $t9, exit%=' "$PCREC")"; rc=1; }
 grep -q 'extern unsigned int x7_reset_pending;' "$WORK/pc/src/r3000a.h" ||
 	{ echo "FAIL: the deferred reset flag is not shared with port.c"; rc=1; }
 # only the top-level interpreter loop checks the flag: intExecuteBlock must
@@ -613,6 +635,21 @@ awk '/^static void intExecute\(/,/^}/' "$PCINT" | grep -qF 'x7_reset_pending' ||
 ! awk '/^static void intExecuteBlock\(/,/^}/' "$PCINT" |
 	grep -qF 'x7_reset_pending' ||
 	{ echo "FAIL: intExecuteBlock can return without progress"; rc=1; }
+
+# A boot resume's LOAD_STATE_SLOT reaches the command FIFO while the real
+# BIOS is still booting. The pad poll inside psxExecuteBios() would run
+# LoadState() there and hang waiting for the shell PC; main() would never
+# write /run/x7-emu.info. State commands must be held until main says the
+# game is up, and released just after the status files go out.
+PCCMD=$WORK/pc/src/port/r36sx/x7_cmd.c
+awk '/^void x7_cmd_queue_state\(/,/^}/' "$PCCMD" | grep -qF 'game_started' ||
+	{ echo "FAIL: state requests can run before the game starts"; rc=1; }
+grep -qF 'void x7_cmd_game_started(void)' "$PCCMD" ||
+	{ echo "FAIL: no way to release state requests held at boot"; rc=1; }
+grep -qF 'void x7_cmd_game_started(void);' "$WORK/pc/src/port/r36sx/x7_cmd.h" ||
+	{ echo "FAIL: the game-started call is not declared"; rc=1; }
+awk '/^int main \(/,/^}/' "$PCPORT" | grep -qF 'x7_cmd_game_started()' ||
+	{ echo "FAIL: main never releases boot-held state requests"; rc=1; }
 
 # PCSX4All must answer SAVE_STATE_SLOT 99 in last= so x7-position at POWER
 # can confirm the save (it has no other result line for this emulator)
