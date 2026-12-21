@@ -295,7 +295,7 @@ void list_folder_changed(int sel)
 
 /* the folder move's half way: the list becomes the folder's (or its
  * parent's), and the page draws it from there */
-static void fold_apply(void)
+void fold_apply(void)
 {
 	if (fold_switched)
 		return;
@@ -436,11 +436,8 @@ static void tick_state(void)
 		state = ST_HOME;
 		trans_t = 0;
 	} else if (state == ST_FOLDER_IN || state == ST_FOLDER_OUT) {
-		double mid = state == ST_FOLDER_IN ? TO_GAME_IN : TO_HOME_IN;
 		double end = state == ST_FOLDER_IN ? TO_GAME_END : TO_HOME_END;
 
-		if (trans_t >= mid)
-			fold_apply();
 		if (trans_t >= end) {
 			state = ST_GAME;
 			trans_t = 0;

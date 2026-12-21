@@ -22,6 +22,9 @@ void open_system(int i);
 /* the Game page's list is another folder's now (games_dir_open(),
  * games_dir_up(), games_reveal()): read it again, start on place sel */
 void list_folder_changed(int sel);
+/* the folder move's half way: called from the draw path, after the
+ * transition clock advances and before the list is rendered */
+void fold_apply(void);
 /* the Game page's list is the open folder's (a page that looked a game up
  * in its folder, as Storage does, left another one open): read it again,
  * the selection kept where it still is */
