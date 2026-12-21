@@ -24,7 +24,10 @@ Two features, each with its own switch in Settings > System:
   drops back behind its picture as the frames rise into place (one
   transition, see "The switcher's UI"). **Exit Game** in the FN menu leaves the game as
   before and does **not** save a position; it removes the game's old
-  position, so the switcher never offers a stale one.
+  position, so the switcher never offers a stale one. For a game opened from
+  the switcher, Exit Game (and an Exit from the emulator's own menu) keeps
+  the position it was opened with instead of clearing or replacing it, and
+  the way back ends in the switcher on that game.
 - **Any start resumes a position** (as SpruceOS's auto save does). A game
   that has a position of the current profile and is started from the Games
   tab, a search or the text list (not only from the switcher) loads slot 99
@@ -46,8 +49,8 @@ player's later in-game saves (a core's state can carry SRAM). A fresh FN
 hold's save clears the mark and writes a new state/picture. Nothing is cleared when a game merely ends (at a power-off
 the game ends before the frontend's SIGTERM, and what POWER wrote must
 stay). The switcher keeps showing the game until the next FN hold's fresh
-save (or POWER) replaces its state and picture, or Exit Game / Y removes
-it.
+save (or POWER) replaces its state and picture, or Exit Game on a game
+started elsewhere (or Y) removes it.
 - **Resume after power off** (`power_resume`, default on). **POWER** while a
   game runs saves the position (as the FN hold does) and marks it for the
   next start, then switches off as before. The next start goes **straight
