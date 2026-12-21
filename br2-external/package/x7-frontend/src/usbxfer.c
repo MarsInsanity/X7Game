@@ -314,7 +314,8 @@ static int xfer_change(const char *arg, int ms, int watch)
 	/* (start: 0 the computer has it, 1 check found problems and it was
 	 * not given (repair offered), 2 in use here, 3 child mode, 4 no
 	 * X7DATA to give, 5 refused, 6 a stop to finish first, 7 another
-	 * one at work; stop: 0 mounted, 1 mounted but check found problems,
+	 * one at work, 9 check failed and mount back failed (repair
+	 * offered); stop: 0 mounted, 1 mounted but check found problems,
 	 * 2 not mounted, 3 the computer still has it, 7 busy; -1 it could
 	 * not run, hung or was killed) */
 	ulog("usb transfer: x7-usb-transfer %s -> exit %d (the cable's own "
@@ -536,6 +537,15 @@ static void do_start(void)
 		/* not closed cleanly and its check found problems: X7DATA
 		 * was mounted back and not exported; the repair is asked
 		 * first, as at the start */
+		pc_has = 0;
+		ux = UX_IDLE;
+		share_back(1);
+		return;
+	}
+	if (rc == 9) {
+		/* check found problems and even the mount back failed: X7DATA
+		 * is unmounted, /run/x7-data.dirty is set; ask for the repair
+		 * (which mounts it), no list read and no second stop check */
 		pc_has = 0;
 		ux = UX_IDLE;
 		share_back(1);

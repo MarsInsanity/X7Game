@@ -12,13 +12,44 @@
 #
 #   x7_lock_take DIR NAMES  0 taken, 1 another run matching NAMES is running
 #                           (NAMES is an extended regex of program names, e.g.
-#                           x7-update or x7-datarepair|x7-usb-transfer)
+#                           x7-update or x7-datarepair|x7-usb-transfer; matched
+#                           exactly against the argv0 base name or, under a
+#                           shell interpreter, the script's base name)
 #   x7_lock_drop DIR        give the lock back, only if this shell owns it
 #
 # (`$$` in a subshell is the parent's pid, as the pid file wants; a folder
 # owned by another process, or whose owner already gave it back, is never
 # removed by x7_lock_drop.)
 LOCK_TRIES=3
+
+# _x7l_owner PID NAMES: true when PID is alive and it is one of NAMES (the
+# process's own argv0 base name, or the script's base name when a shell runs
+# it, including BusyBox's "sh SCRIPT"). Arguments that merely contain a name
+# (vi /usr/sbin/x7-usb-transfer, sh -c '...; :' x7-update) do not count.
+_x7l_owner() {
+	kill -0 "$1" 2>/dev/null || return 1
+	tr '\0' '\n' < "/proc/$1/cmdline" 2>/dev/null |
+	{
+		IFS= read -r _x7l_a0 || exit 1
+		IFS= read -r _x7l_a1 || _x7l_a1=
+		IFS= read -r _x7l_a2 || _x7l_a2=
+		_x7l_a0=${_x7l_a0##*/}
+		printf '%s\n' "$_x7l_a0" | grep -Eqx "$2" && exit 0
+		case "$_x7l_a0" in
+		sh|dash|ash|bash|busybox)
+			case "$_x7l_a1" in
+			sh|dash|ash|bash) _x7l_script=$_x7l_a2 ;;
+			-c|'')	exit 1 ;;
+			*)	_x7l_script=$_x7l_a1 ;;
+			esac
+			_x7l_script=${_x7l_script##*/}
+			printf '%s\n' "$_x7l_script" | grep -Eqx "$2"
+			exit $?
+			;;
+		esac
+		exit 1
+	}
+}
 
 x7_lock_take() {
 	_x7l=0
@@ -39,9 +70,7 @@ x7_lock_take() {
 		*)
 			# alive and one of the programs that may own this lock: a pid
 			# another program has used since (after a kill) does not hold it
-			if kill -0 "$_x7l_own" 2>/dev/null &&
-			   tr '\0' ' ' < "/proc/$_x7l_own/cmdline" 2>/dev/null |
-			   grep -Eq "$2"; then
+			if _x7l_owner "$_x7l_own" "$2"; then
 				return 1
 			fi
 			;;

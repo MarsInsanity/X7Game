@@ -240,6 +240,11 @@ ux_run ux_dirty "$UXSTART,Wxfer=ejected,w1500,sUX-repair,A,w400,A,w1500,q"
 ux_fresh
 ux_rc start 1
 ux_run ux_startdirty "$UXSTART,w400,sUX-startdirty,w400,q"
+# start whose check flagged problems and mount back failed (exit 9): no
+# second stop check, no "in use" toast, the repair question comes
+ux_fresh
+ux_rc start 9
+ux_run ux_startnomount "$UXSTART,w400,sUX-startnomount,w400,q"
 # not mounted again: Home as with no X7DATA; the transfer's log lines stay
 # queued while it is unmounted and go out on the later remount
 ux_fresh
@@ -460,6 +465,13 @@ ck("start 1 (dirty check found problems): the repair question comes, no "
    "transfer screen (%s)" % dialogs("ux_startdirty")[-2:],
    any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs("ux_startdirty")) and
    "title=[Transfer files]" not in " ".join(dialogs("ux_startdirty")))
+ck("start 9 (check failed and mount back failed): no stop, no in-use toast, "
+   "the repair question comes (%s %s)" %
+   (cmds("ux_startnomount"), toasts("ux_startnomount")),
+   cmds("ux_startnomount") == ["start"] and
+   not any("X7DATA is in use" in t for t in toasts("ux_startnomount")) and
+   any("buttons=[NOT NOW][REPAIR]" in d
+       for d in dialogs("ux_startnomount")))
 ck("start 2: X7DATA is in use, it says so (%s)" % toasts("ux_fail2")[-1:],
    any("X7DATA is in use: Transfer files could not start" in t
        for t in toasts("ux_fail2")) and "title=[Transfer files]" not in
@@ -566,7 +578,7 @@ ck("start-up in child mode with the computer having it: stopped at once, no "
    "dialog title=[Transfer files]" not in err("ux_boot_child"))
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
           "ux_nomount", "ux_launch", "ux_boot_on", "ux_dirty",
-          "ux_startdirty"):
+          "ux_startdirty", "ux_startnomount"):
     ee = err(p)
     sn = re.findall(r"x7fe: snapshot (\S+) missing=(\d+)", ee)
     ck("%s: every character has a glyph in its %d snapshots" % (p, len(sn)),
