@@ -110,6 +110,8 @@ struct menu {
 				   Game */
 	int no_native;		/* child mode hides Native Menu (RetroArch's
 				   file browser, docs/SECURITY.md 9.1) */
+	int can_reset;		/* the emulator takes a RESET line: RetroArch
+				   (any core) or PCSX4All; not an app or port */
 	char *pattern;		/* state=, as written */
 	char *cheat_file;	/* cheats= */
 	struct cheat *cheats;
@@ -957,20 +959,41 @@ static int scroll_to(struct menu *m, int n)
  * cheat on, and its own menu is what is up anyway */
 static const int app_items[] = { IT_CONTINUE, IT_EXIT };
 
-static int top_count(const struct menu *m)
+/* Rows hidden from the first page: Native Menu in child mode, Reset when
+ * the emulator cannot take a RESET command. */
+static int top_hidden(const struct menu *m, int it)
 {
-	if (m->app)
-		return (int)(sizeof(app_items) / sizeof(app_items[0]));
-	return IT_COUNT - (m->no_native != 0);
+	return (it == IT_NATIVE && m->no_native) ||
+	       (it == IT_RESET && !m->can_reset);
 }
 
-/* the i-th row's item: the rows after a hidden Native Menu move up one,
- * so what is drawn and what the buttons see stay the IT_* items */
+static int top_count(const struct menu *m)
+{
+	int n, it;
+
+	if (m->app)
+		return (int)(sizeof(app_items) / sizeof(app_items[0]));
+	for (n = 0, it = 0; it < IT_COUNT; it++)
+		if (!top_hidden(m, it))
+			n++;
+	return n;
+}
+
+/* the i-th row's item: the rows after a hidden one move up, so what is
+ * drawn and what the buttons see stay the IT_* items */
 static int top_item(const struct menu *m, int i)
 {
+	int it, k = 0;
+
 	if (m->app)
 		return app_items[i];
-	return m->no_native && i >= IT_NATIVE ? i + 1 : i;
+	for (it = 0; it < IT_COUNT; it++) {
+		if (top_hidden(m, it))
+			continue;
+		if (k++ == i)
+			return it;
+	}
+	return IT_EXIT;
 }
 
 /* what A does on the focused row: OPEN where a page opens, CONFIRM on the
@@ -1573,12 +1596,17 @@ void ingame_menu(struct game *g)
 		m.port = g->app == GAME_PORT;
 	}
 	m.no_native = !sec_native_menu_allowed();
+	/* RESET is a command-line on the emulator's channel: RetroArch takes
+	 * it for every core (pcsx_remipsed included), PCSX4All takes it too.
+	 * A port or an app has the short menu and no reset command. */
+	m.can_reset = !m.app && !m.port &&
+		(m.retroarch || !strcmp(g->emu, "pcsx4all"));
 	m.dirty = 1;
 #ifdef X7_HEADLESS
 	/* the test build says which menu it is (a native port's is an
 	 * app's: Continue, Exit Game) */
-	fprintf(stderr, "x7fe: ingame menu rows=%d app=%d port=%d\n",
-		top_count(&m), m.app, m.port);
+	fprintf(stderr, "x7fe: ingame menu rows=%d app=%d port=%d reset=%d\n",
+		top_count(&m), m.app, m.port, m.can_reset);
 #endif
 	if (!fb_overlay_open()) {
 		/* only the composed frame, not all of gfx_alloc(): the

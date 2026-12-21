@@ -518,11 +518,14 @@ for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect \
 	 'void (\*reset)(void)' 'match_cmd(line, "RESET")'; do
 	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
 done
-# RESET reaches the core's own reset, with the memory cards synced first
+# RESET reaches the core's own reset, with the memory cards synced first and
+# any save/load waiting on a card dropped (it must not run into the new game)
 PCPORT=$WORK/pc/src/port/r36sx/port.c
-grep -q 'sioSyncMcds();' "$PCPORT" &&
-	awk '/^static void cmd_reset\(/,/^}/' "$PCPORT" | grep -q 'psxReset();' ||
-	{ echo "FAIL: PCSX4All RESET does not call psxReset()"; rc=1; }
+RESET_FN=$(awk '/^static void cmd_reset\(/,/^}/' "$PCPORT")
+for f in sioSyncMcds x7_cmd_reset_states psxReset; do
+	echo "$RESET_FN" | grep -q "$f();" ||
+		{ echo "FAIL: cmd_reset does not call $f()"; rc=1; }
+done
 for ops in cmd_ops menu_cmd_ops; do
 	awk "/^static const struct x7_cmd_ops $ops = \{/,/^};/" "$PCPORT" |
 		grep -q '\.reset = ' ||

@@ -477,13 +477,13 @@ ck("FN over a libretro port: the game's menu (%s)" % m,
    len(m) == 1 and "app=0 port=0" in m[0] and "rows=2 " not in m[0])
 m = re.findall(r"x7fe: ingame menu .*", err("pt_fnn"))
 ck("FN over a native port: Continue and Exit Game (%s)" % m,
-   m == ["x7fe: ingame menu rows=2 app=1 port=1"])
+   m == ["x7fe: ingame menu rows=2 app=1 port=1 reset=0"])
 e = err("pt_fns")
 m = re.findall(r"x7fe: ingame menu .*", e)
 ck("a launcher script is a port, a native one for the menu (%s)" % m,
    "x7fe: port zed.sh ok" in e and "ports: 8 on the card, 8 shown" in e and
    "launching port: /usr/bin/x7-launch --port zed.sh (native, headless)" in e
-   and m == ["x7fe: ingame menu rows=2 app=1 port=1"])
+   and m == ["x7fe: ingame menu rows=2 app=1 port=1 reset=0"])
 
 info = {c: re.findall(r"x7fe: ingame info (.*)", err("pt_info_" + c))
         for c in ("ok", "fmt", "two", "none", "dots", "out", "dir", "ctl",
@@ -575,12 +575,12 @@ for tag, what in (("pt_kill_exit", "Exit Game"), ("pt_kill_tu", "Time's up")):
        (what, k, go), k > 0 and go > k)
 e = err("pt_kill_exit")
 ck("Exit Game: it was asked to leave first (the menu's Exit Game)",
-   "ingame menu rows=2 app=1 port=1" in e and
+   "ingame menu rows=2 app=1 port=1 reset=0" in e and
    "The port crashed" not in e)
 e = err("pt_exit_s")
 ck("Exit Game on a launcher script: the menu is the app's, the box ended of SIGTERM "
    "is asked for: no error toast (%s)" % re.findall(r"x7fe: toast .*", e),
-   "ingame menu rows=2 app=1 port=1" in e and "game over, status 0" in e and
+   "ingame menu rows=2 app=1 port=1 reset=0" in e and "game over, status 0" in e and
    "x7fe: toast The port" not in e and "The port crashed" not in e)
 e = err("pt_kill_tu")
 k = e.find("killed")
