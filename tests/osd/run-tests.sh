@@ -573,6 +573,14 @@ echo "$PERFORM" | grep -qF 'reset cancelled: a queued save failed' ||
 [ "$(echo "$PERFORM" | grep -nF 'x7_cmd_drain_saves() != 0' | cut -d: -f1)" -lt \
   "$(echo "$PERFORM" | grep -nF 'psxReset();' | head -1 | cut -d: -f1)" ] ||
 	{ echo "FAIL: psxReset runs even when a queued save failed"; rc=1; }
+# an aborted reset touches no audio: CDR_stop/SPU clear follow the drain
+for f in CDR_stop SPU_clear_running; do
+	[ "$(echo "$PERFORM" | grep -nF "$f();" | cut -d: -f1)" -gt \
+	  "$(echo "$PERFORM" | grep -nF 'x7_cmd_drain_saves() != 0' | cut -d: -f1)" ] ||
+		{ echo "FAIL: $f() runs before the save drain"; rc=1; }
+done
+! echo "$PERFORM" | grep -qF 'x7_cmd_write_last("save 99 fail")' ||
+	{ echo "FAIL: a fabricated last= line is written on abort"; rc=1; }
 # the flag is cleared by the safe point, not before it in main()
 echo "$PERFORM" | grep -qF 'x7_reset_pending = 0' ||
 	{ echo "FAIL: the deferred reset flag is not cleared"; rc=1; }
