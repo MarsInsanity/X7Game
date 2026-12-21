@@ -460,6 +460,17 @@ static void go_on(void)
 	redraw();
 }
 
+/* a repair or transfer check holds the repair lock right now (its folder
+ * exists until x7_lock_drop of its owner) */
+static int repair_running(void)
+{
+	char p[600];
+	struct stat st;
+
+	path_of(p, sizeof(p), "/run/x7-datarepair.lock");
+	return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
 /* the computer has let go (or the cable is out, or Stop was answered):
  * X7DATA is taken back and mounted. go: what Continue asked for, started
  * once the card is back */
@@ -483,10 +494,13 @@ static void do_stop(void (*go)(void))
 		return;
 	case 2:
 		/* not mounted: Home as with no X7DATA, not a list read from
-		 * a card that is not there */
+		 * a card that is not there. A repair still running owns the
+		 * repair lock and will mount it: say nothing then (no
+		 * "could not be mounted" over its work). */
 		ux = UX_IDLE;
 		share_back(0);
-		set_toast(T("X7DATA could not be mounted again"));
+		if (!repair_running())
+			set_toast(T("X7DATA could not be mounted again"));
 		return;
 	case 3:
 		set_toast(T("The computer still has X7DATA. Eject it there "

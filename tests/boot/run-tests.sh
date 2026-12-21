@@ -1431,6 +1431,7 @@ t_sys13() {	# SYS-13: one x7-update at a time
 	echo "$live" > "$T/run/x7-update.lock/pid"
 	run "$T/sbin/x7-update" "$T/share/u.x7update"
 	check "SYS-13 a second run waits (exit 3) while one runs" [ "$lrc" = 3 ]
+	check "SYS-13 ...without removing the owner's lock" [ -e "$T/run/x7-update.lock/pid" ]
 	check "SYS-13 ...writing nothing" eval '! has "^dd "'
 	kill "$live" 2> /dev/null
 	wait "$live" 2> /dev/null
@@ -1475,7 +1476,8 @@ esac'
 	echo "$flive" > "$T/run/x7-datarepair.lock/pid"
 	run "$T/sbin/x7-datarepair"
 	check "SYS-13 x7-datarepair refuses a second check (exit 3), touching nothing" \
-		eval '[ "$lrc" = 3 ] && ! has "^fsck.exfat" && grep -qx "$T/share" "$T/mounted"'
+		eval '[ "$lrc" = 3 ] && ! has "^fsck.exfat" && grep -qx "$T/share" "$T/mounted" &&
+		[ -e "$T/run/x7-datarepair.lock/pid" ]'
 	check "SYS-13 ...saying another check is running" \
 		grep -q "another check is running" "$T/out"
 	kill "$flive" 2> /dev/null
@@ -1987,7 +1989,64 @@ exit "$(cat "$T/fsck.rc" 2>/dev/null || echo 0)"'
 		grep -qx "$T/share" "$T/mounted" && grep -qx exfat "$T/run/x7-data.dirty" &&
 		! grep -q "fsck.exfat" "$EV" &&
 		grep -q "X7DATA check skipped: no fsck.exfat" "$T/dev/kmsg"'
-	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+	# if mounting X7DATA back after a failed check fails, exit 2 (not 1)
+	touch "$T/fail.mount"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer start
+	rc=$?
+	check "XFER-19 start, failed check and mount back fails: exit 2" \
+		eval '[ "$rc" = 2 ] && ! grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && grep -qx exfat "$T/run/x7-data.dirty"'
+	rm -f "$T/fail.mount" "$T/dirty" "$T/run/x7-data.dirty"
+	xfer stop
+	rc=$?
+	check "XFER-19 ...and stop mounts it again" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted"'
+
+	# x7-datarepair cannot take the repair lock from a running transfer
+	# check (the owner is x7-usb-transfer); x7_lock_drop leaves another
+	# owner's lock alone
+	xfer start
+	echo 1 > "$T/dirty"
+	stub fsck.exfat 'if test -e "$T/fsck.started"; then
+echo second >> "$T/fsck.log"
+exit 4
+fi
+echo "fsck.exfat $*" >> "$T/fsck.log"
+touch "$T/fsck.started"
+i=0
+while test ! -e "$T/fsck.release" && test $i -lt 400; do
+	"$T/real/sleep" 0.05
+	i=$((i + 1))
+done
+exit 0'
+	rm -f "$T/fsck.started" "$T/fsck.release" "$T/fsck.log"
+	: > "$EV"
+	xfer stop &
+	local xstop=$!
+	i=0
+	while test $i -lt 100; do
+		test -e "$T/fsck.started" && break
+		sleep 0.05
+		i=$((i + 1))
+	done
+	check "XFER-19 the transfer stop holds the repair lock while checking" \
+		test -e "$T/fsck.started"
+	run "$T/sbin/x7-datarepair"
+	check "XFER-19 x7-datarepair refuses (exit 3) while x7-usb-transfer holds the repair lock" \
+		eval '[ "$lrc" = 3 ] && grep -q "another check is running" "$T/out" &&
+		! grep -q "^second" "$T/fsck.log" && [ -e "$T/run/x7-datarepair.lock/pid" ]'
+	: > "$T/fsck.release"
+	wait "$xstop"
+	rc=$?
+	check "XFER-19 ...and the transfer stop finishes, mounted, lock given back" \
+		eval '[ "$rc" = 0 ] && [ "$(grep -c "^fsck.exfat " "$T/fsck.log")" = 1 ] &&
+		grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-datarepair.lock" ]'
+	rm -f "$T/stub/fsck.exfat" "$T/dirty" "$T/run/x7-data.dirty" \
+		"$T/fsck.started" "$T/fsck.release" "$T/fsck.log"
 
 	# refusals change nothing
 	touch "$T/busy.share"
@@ -2048,7 +2107,8 @@ exit "$(cat "$T/fsck.rc" 2>/dev/null || echo 0)"'
 	check "XFER-11 a repair running during stop: exit 2, no fsck, no mount" \
 		eval '[ "$rc" = 2 ] && ! grep -q fsck "$EV" &&
 		! grep -q "^mount .*$T/share" "$EV" &&
-		! grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-usb-transfer" ]'
+		! grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-usb-transfer" ] &&
+		[ -e "$T/run/x7-datarepair.lock/pid" ]'
 	kill "$repair" 2> /dev/null
 	wait "$repair" 2> /dev/null
 	rm -rf "$T/run/x7-datarepair.lock"

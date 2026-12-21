@@ -8,12 +8,14 @@
 #                              read-only check found problems: not given to
 #                              the PC, mounted back, the repair is offered
 #                              (/run/x7-data.dirty); 2 X7DATA is in use here
-#                              (nothing changed); 3 child mode (never); 4 no
-#                              X7DATA to give; 5 the USB drive was refused;
-#                              6 a stop cut short is to be finished first; 7
-#                              another start or stop runs. After any failure
-#                              ask "status": on or ejected means X7DATA is
-#                              still not ours (finish with "stop")
+#                              (nothing changed), or it could not be mounted
+#                              back after that failed check; 3 child mode
+#                              (never); 4 no X7DATA to give; 5 the USB drive
+#                              was refused; 6 a stop cut short is to be
+#                              finished first; 7 another start or stop runs.
+#                              After any failure ask "status": on or ejected
+#                              means X7DATA is still not ours (finish with
+#                              "stop")
 #   x7-usb-transfer status     on (the PC has the drive), ejected (the PC let
 #                              it go, or a stop was cut short: stop now),
 #                              busy (a start or stop at work: ask again),
@@ -127,15 +129,6 @@ mounted_anywhere() {
 	return 1
 }
 
-# a repair at work (x7-datarepair's lock, its owner alive)
-repairing() {
-	p=$(cat "$REPAIRLOCK/pid" 2>/dev/null)
-	case "$p" in
-	''|*[!0-9]*) return 1 ;;
-	esac
-	kill -0 "$p" 2>/dev/null
-}
-
 # Read-only check of X7DATA's exFAT (when it was not closed cleanly by the
 # PC): timeout 20 fsck.exfat -n (the flag exists in the pinned exfatprogs).
 # It never writes or repairs: problems are left for the boot repair path
@@ -180,12 +173,7 @@ start() {
 	# the guard first, then the repair's lock: a repair that starts now
 	# finds the guard (x7-datarepair looks again right before its check)
 	echo "$$" > "$GUARD"
-	if repairing; then
-		rm -f "$GUARD"
-		klog "X7DATA check in progress: not given to the PC" 4
-		return 2
-	fi
-	if ! x7_lock_take "$REPAIRLOCK" x7-datarepair; then
+	if ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; then
 		rm -f "$GUARD"
 		klog "X7DATA check in progress: not given to the PC" 4
 		return 2
@@ -227,6 +215,10 @@ start() {
 			echo "$fs" > /run/x7-data.dirty
 			rm -f "$GUARD"
 			mount_back
+			if ! mountpoint -q "$MNT"; then
+				x7_lock_drop "$REPAIRLOCK"
+				return 2
+			fi
 			x7_lock_drop "$REPAIRLOCK"
 			return 1
 		fi
@@ -274,14 +266,9 @@ stop() {
 	# the PC may not have closed it cleanly (pulled without Eject): check
 	# exFAT read-only before mounting rw (no automatic repair). Clean
 	# continues; problems or no check leave /run/x7-data.dirty, as boot
-	# does, and return 1 so the repair is offered. A check already running
-	# holds the repair lock: leave X7DATA unmounted for it (exit 2).
-	if repairing; then
-		rm -f "$GUARD"
-		klog "X7DATA check in progress: not mounted here" 4
-		return 2
-	fi
-	if ! x7_lock_take "$REPAIRLOCK" x7-datarepair; then
+	# does, and return 1 so the repair is offered. A repair already
+	# running holds the repair lock: leave X7DATA unmounted for it (exit 2).
+	if ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; then
 		rm -f "$GUARD"
 		klog "X7DATA check in progress: not mounted here" 4
 		return 2
@@ -319,7 +306,7 @@ stop() {
 # taken over.
 locked() {	# locked <start|stop>: 7 when another one runs
 	. /usr/libexec/x7-lock.sh || return 7
-	x7_lock_take "$LOCK" x7-usb-transfer || return 7
+	x7_lock_take "$LOCK" "x7-usb-transfer" || return 7
 	rm -f "$CHECK"
 	trap 'rm -f "$CHECK"; x7_lock_drop "$REPAIRLOCK"; x7_lock_drop "$LOCK"' EXIT
 	trap 'exit 8' INT TERM HUP

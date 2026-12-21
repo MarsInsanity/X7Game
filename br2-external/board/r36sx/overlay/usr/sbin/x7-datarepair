@@ -8,11 +8,13 @@ PART=/dev/mmcblk0p4
 MNT=/share
 LOCK=/run/x7-datarepair.lock
 fs=
-# One check at a time: a second fsck on the same FAT would interleave its
-# writes with the first (x7-lock.sh holds the protocol, with x7-update).
+# One check (x7-datarepair or the transfer check x7-usb-transfer runs)
+# at a time: a second fsck on the same FAT would interleave its writes
+# with the first (x7-lock.sh holds the protocol, with x7-update and
+# x7-usb-transfer).
 . /usr/libexec/x7-lock.sh ||
 	{ echo "The system is incomplete (/usr/libexec/x7-lock.sh is missing): X7DATA was left alone."; exit 3; }
-x7_lock_take "$LOCK" x7-datarepair ||
+x7_lock_take "$LOCK" "x7-datarepair|x7-usb-transfer" ||
 	{ echo "X7DATA: another check is running, left alone for now."; exit 3; }
 trap 'x7_lock_drop "$LOCK"' EXIT
 # the PC has X7DATA as a USB drive (x7-usb-transfer): not ours to check

@@ -69,6 +69,11 @@ so press **B** on the console and choose **Stop** - the console withdraws
 the disk and waits 2 seconds before disconnecting, so the computer has
 time to notice it is gone. The console then takes X7DATA back by itself
 and re-reads the game lists. Pulling the cable ends it too.
+A structurally clean X7DATA whose exFAT `dirty` flag is still set passes
+the read-only check and is handed over still flagged: iPhone and Mac may
+then refuse to mount it until a repair is run (the
+[X7DATA check and repair](#x7data-was-not-closed-cleanly) at the next
+start, or `x7-datarepair` over the USB shell).
 **B** on the console offers to stop. It warns you to eject the drive on the
 computer first, or files being copied may be damaged. If the drive was not
 closed cleanly (the cable was pulled without ejecting), the console checks
