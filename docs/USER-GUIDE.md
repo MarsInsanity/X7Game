@@ -505,9 +505,11 @@ Game menu appears over the paused game:
 The D-pad moves, **A** chooses, **B** goes back.
 
 **Reset Game** asks first (No is selected); Yes starts the same game again
-with the same saves — it does not leave the game or clear your place. It
-works in RetroArch (all cores, including both PlayStation cores) and in
-PCSX4All, and is the same reset as **FN + SELECT** in a RetroArch game.
+with the same saves — it does not leave the game or clear your place. The
+row is only shown for emulators that take a reset command: RetroArch (every
+core, including both PlayStation cores) and PCSX4All. Ports, apps and any
+other emulator have no Reset row. In a RetroArch game it does the same as
+**FN + SELECT**.
 
 **Holding FN** (3 seconds by default; Settings > System > Hold FN for sets
 it from 0.5 to 5 s) in a game is different from a tap: your place is saved

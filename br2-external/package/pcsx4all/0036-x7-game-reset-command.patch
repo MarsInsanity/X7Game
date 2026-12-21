@@ -46,7 +46,7 @@ diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
 diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
-@@ -857,6 +857,13 @@
+@@ -857,6 +857,15 @@
  	write_status_files();
  }
  
@@ -54,13 +54,15 @@ diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
 +{
 +	//Sync and close any memcard files opened for writing, as enter_menu() does
 +	sioSyncMcds();
++	// a save or load waiting on a card must not run into the new game
++	x7_cmd_reset_states();
 +	psxReset();
 +}
 +
  static void cmd_menu_toggle(void)
  {
  	enter_menu();
-@@ -875,6 +882,7 @@
+@@ -875,6 +884,7 @@
  	.load_state = cmd_state_load,
  	.menu_toggle = cmd_menu_toggle,
  	.cheat_set = cmd_cheat_set,
@@ -68,7 +70,7 @@ diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
  	.osd = cmd_osd,
  	.batch_end = cmd_batch_end,
  };
-@@ -905,11 +913,19 @@
+@@ -905,11 +915,19 @@
  	menu_leave = true;
  }
  
