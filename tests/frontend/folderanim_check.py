@@ -197,15 +197,19 @@ for v in ("cartridges", "list", "shelf"):
        e.find("state 10 -> 2") and
        e.find("folder move out") < e.find('view folder psx ""') <
        e.find("state 11 -> 2"))
-    # the crossing (midpoint) frame is the one in3/out3 capture: the new
-    # list must already be installed when it is drawn, opening and closing.
-    ck("%s: the midpoint frame shows the new list" % v,
-       e.find('view folder psx "Cat"') >= 0 and
-       e.find('view folder psx "Cat"') <
-           e.find('x7fe: snapshot FA-anim-%s-in3' % v) and
-       e.find('view folder psx ""') >= 0 and
-       e.find('view folder psx ""') <
-           e.find('x7fe: snapshot FA-anim-%s-out3' % v))
+    # The frame that crosses the half way (TO_GAME_IN 0.35 opening,
+    # TO_HOME_IN 0.30 closing) must draw the NEW list: full=1 on that
+    # frame's trace means fold_apply ran after the clock advanced but
+    # before the render. With the fold left in tick_state the crossing
+    # frame renders the old list and reports full=0, so this fails.
+    for direction, mid in (("in", 0.35), ("out", 0.30)):
+        frames = [(float(t), int(f)) for t, f in
+                  re.findall(r"folder frame %s t=\d+ trans=([\d.]+) full=(\d)"
+                             % direction, e)]
+        cross = [f for t, f in frames if t >= mid]
+        ck("%s: the %.2f crossing frame draws the new list (full=%s)" %
+           (v, mid, cross[0] if cross else -1),
+           bool(cross) and cross[0] == 1)
     names = ["rest", "in1", "in2", "in3", "in4", "in5", "in6", "opened",
              "out1", "out2", "out3", "out4", "out5", "out6", "closed"]
     imgs = {n: ppm("FA-anim-%s-%s" % (v, n)) for n in names}
