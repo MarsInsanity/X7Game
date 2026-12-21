@@ -32,6 +32,9 @@ void list_resync(void);
 /* X7DATA is back from a computer (usbxfer.c): the lists and settings are
  * read again; dirty: the repair question comes first */
 void share_back(int dirty);
+/* the same when only the idle remount finished (no transfer screen is
+ * being left): an Apps/Settings page that is up stays up */
+void share_back_keep(int dirty);
 #ifdef X7_HEADLESS
 /* the test build's line "x7fe: view <why> ...": the folder the Game page
  * lists and its entries (tests/frontend/subfolders.sh reads them) */

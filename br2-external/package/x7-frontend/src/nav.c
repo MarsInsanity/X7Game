@@ -85,6 +85,17 @@ static void leave_all(void)
 			stack[i].def->leave(&stack[i]);
 }
 
+/* the data was read again: the look, language, motion, frame-time switch
+ * and apps, without touching the tabs or the pages that are up */
+void nav_reload(void)
+{
+	theme_init();
+	i18n_init();
+	motion_init();
+	frametime_reload();
+	apps_init();	/* the Apps tab's entries, sorted as it says */
+}
+
 void nav_init(void)
 {
 	leave_all();
@@ -93,11 +104,7 @@ void nav_init(void)
 	anim = 0;
 	/* the settings decide the look, the language and the motion from
 	 * the first page */
-	theme_init();
-	i18n_init();
-	motion_init();
-	frametime_reload();
-	apps_init();	/* the Apps tab's entries, sorted as it says */
+	nav_reload();
 }
 
 int nav_tab(void)

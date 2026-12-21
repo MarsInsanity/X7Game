@@ -2266,8 +2266,10 @@ exit 0'
 	rm -f "$T/fs"
 
 	# The same guardless stop with the card not mounted and a repair lock
-	# held: stop restores the guard with the fs it read before the loop
-	# (status ejected), exit 2; once free stop mounts and clears it.
+	# held by x7-datarepair (past its guard checks, mid-check): stop does
+	# not restore the guard, since x7-datarepair mounts X7DATA itself
+	# when its check ends (a guard would make S05x7data refuse that
+	# mount). Exit 2, status off; once free stop mounts it.
 	echo fat32 > "$T/fs"
 	rm -f "$T/run/x7-usb-transfer" "$T/run/x7-data.dirty" "$T/dirty"
 	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
@@ -2281,7 +2283,36 @@ exit 0'
 		grep -qx off "$T/xfer.out"
 	xfer stop
 	rc=$?
-	check "XFER-11 guardless stop, lock held, card unmounted: exit 2, fat32 guard restored" \
+	check "XFER-11 guardless stop, x7-datarepair lock held: exit 2, no guard restored" \
+		eval '[ "$rc" = 2 ] && [ ! -e "$T/run/x7-usb-transfer" ] &&
+		! grep -qx "$T/share" "$T/mounted" &&
+		[ -e "$T/run/x7-datarepair.lock/pid" ]'
+	xfer status
+	check "XFER-11 ...status off after" grep -qx off "$T/xfer.out"
+	kill "$repair" 2> /dev/null
+	wait "$repair" 2> /dev/null
+	rm -rf "$T/run/x7-datarepair.lock"
+	xfer stop
+	rc=$?
+	check "XFER-11 ...then stop mounts X7DATA, no guard to clear" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/fs"
+
+	# A live x7-usb-transfer holding the repair lock (not the repair):
+	# the guardless stop restores the guard with the fs it read before
+	# the loop (status ejected), exit 2; once free stop clears it.
+	echo fat32 > "$T/fs"
+	rm -f "$T/run/x7-usb-transfer" "$T/run/x7-data.dirty" "$T/dirty"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	lock_holder x7-usb-transfer
+	repair=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$repair" > "$T/run/x7-datarepair.lock/pid"
+	xfer stop
+	rc=$?
+	check "XFER-11 guardless stop, x7-usb-transfer lock held: exit 2, fat32 guard restored" \
 		eval '[ "$rc" = 2 ] && [ -e "$T/run/x7-usb-transfer" ] &&
 		grep -qE "^[0-9]+ fat32$" "$T/run/x7-usb-transfer" &&
 		! grep -qx "$T/share" "$T/mounted" &&

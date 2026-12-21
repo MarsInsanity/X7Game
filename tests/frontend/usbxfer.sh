@@ -126,10 +126,18 @@ if test "$1" = start && test -f "$R/fake-xfer.childfile" &&
 fi
 if test "$1" = stop; then
 	if test -d "$R/x7-datarepair.lock"; then
-		# repair check holds the lock: stop returns 2 guard kept
-		rc=2
-		echo ejected >"$R/x7-fake-usbxfer.status"
-		: >"$R/fake-xfer.guard"
+		if test -f "$R/fake-xfer.repairmount"; then
+			# x7-datarepair mid-check owns the lock: guardless
+			# stop returns 2 off, no guard (it mounts itself)
+			rc=2
+			echo off >"$R/x7-fake-usbxfer.status"
+			rm -f "$R/fake-xfer.guard"
+		else
+			# repair check holds the lock: stop returns 2 guard kept
+			rc=2
+			echo ejected >"$R/x7-fake-usbxfer.status"
+			: >"$R/fake-xfer.guard"
+		fi
 	elif test -f "$R/fake-xfer.mountfail"; then
 		if test "$final" = 1; then
 			# final stop once the lock is taken: marker, no guard, 9
@@ -158,6 +166,13 @@ if test "$1" = stop; then
 		# the lock went away: a guarded stop mounts it again
 		rc=0
 		rm -f "$R/fake-xfer.guard"
+	fi
+	if test -f "$R/fake-xfer.stop.unknownat" &&
+	   test -f "$R/fake-xfer.stop.calls" &&
+	   test "$(cat "$R/fake-xfer.stop.calls")" = \
+		"$(cat "$R/fake-xfer.stop.unknownat")"; then
+		# this stop leaves a status "x7-usb-transfer status" cannot read
+		echo garbage >"$R/x7-fake-usbxfer.status"
 	fi
 fi
 case $1 in
@@ -719,6 +734,41 @@ ux_sec_at uxsec.child child=1 mode=block
 touch "$PGROOT/run/fake-xfer.childfile"
 ux_run ux_lock_child "$UXSTART,Wrepairlock=1,Wsecreload,w16500,sUX-lock-child-cap,Wrepairlock=0,w15000,sUX-lock-child-back,A,w1500,sUX-lock-child-games,q" \
 	X7FE_DRAWLOG=1 X7FE_SEC_DIR="$PGROOT/uxsec"
+# the idle retry does not arm the cable quiet time: a real unplug and replug
+# while the guarded retry is still going opens the Use USB to dialog
+ux_fresh
+ux_run ux_idleplug "$UXSTART,Wrepairlock=1,Wxfer=ejected,w16500,Wudc=not attached,w14000,Wudc=configured,w2000,q"
+# one unknown status after an idle stop 2 keeps the retry pending: the next
+# idle retry mounts the card and reloads the lists
+ux_fresh
+ux_cfg systems_view=list games_view=list
+echo 5 >"$PGROOT/run/fake-xfer.stop.failn"
+echo 5 >"$PGROOT/run/fake-xfer.stop.unknownat"
+ux_run ux_unknownrc2 "$UXSTART,Wxfer=ejected,w16500,Wxfer=ejected,w15500,Wxfer=ejected,w20000,sUX-unknown-back,A,w1500,sUX-unknown-games,q" \
+	X7FE_DRAWLOG=1
+# the idle retry mounts while the user is on Settings > System: the page
+# stays up, and the Games tab has the new lists when it is opened
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_run ux_keep_settings "$UXSTART,Wrepairlock=1,Wxfer=ejected,w16500,sUX-keep-cap,$UXSYS,sUX-keep-page,Wrepairlock=0,w15000,sUX-keep-back,R1,w1500,sUX-keep-home,A,w1500,sUX-keep-games,q" \
+	X7FE_DRAWLOG=1
+# the same on the Apps tab
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_run ux_keep_apps "$UXSTART,Wrepairlock=1,Wxfer=ejected,w16500,sUX-keep-apps-cap,R1,w1000,sUX-keep-apps-page,Wrepairlock=0,w15000,sUX-keep-apps-back,B,w1500,sUX-keep-apps-home,A,w1500,sUX-keep-apps-games,q" \
+	X7FE_DRAWLOG=1
+# start 2's recovery stop under a live x7-datarepair lock (past its guard
+# checks): guardless stop returns 2 with status off and no guard; the retry
+# stays pending and mounts once the repair lock is gone
+ux_fresh
+ux_cfg systems_view=list games_view=list
+mkdir -p "$PGROOT/run/x7-datarepair.lock" "$PGROOT/proc/$$"
+echo $$ >"$PGROOT/run/x7-datarepair.lock/pid"
+printf 'sh /usr/sbin/x7-datarepair\n' >"$PGROOT/proc/$$/cmdline"
+: >"$PGROOT/run/fake-xfer.repairmount"
+ux_rc start 2
+ux_run ux_rec_repair "$UXSTART,w17000,Wrepairlock=0,w13000,sUX-rec-repair-back,A,w1500,sUX-rec-repair-games,q" \
+	X7FE_DRAWLOG=1
 # B then Stop under a mount that keeps failing: the fourth (final) stop
 # leaves the screen for the repair prompt
 ux_fresh
@@ -1549,6 +1599,57 @@ for _tag, _mode in _lock_modes:
        draw_has(_back, ("Super Nintendo",)) and
        draw_has(_games, ("mario", "sonic", "zelda", "fromPC")) and
        systems(_tag)[-1] == "4")
+_idle = [x for x in cmds("ux_idleplug") if x.startswith("stop")]
+ck("idle retry does not arm the cable quiet time: a genuine replug while "
+   "it is waiting opens Use USB to again (%s; %d opens; %d asks)" %
+   (_idle, len(opens("ux_idleplug")), len(ask("ux_idleplug"))),
+   _idle == ["stop", "stop", "stop", "stop final", "stop final"] and
+   len(opens("ux_idleplug")) == 2 and len(ask("ux_idleplug")) == 2)
+_unk = cmds("ux_unknownrc2")
+ck("idle retry: one unknown status after stop 2 keeps the retry pending; "
+   "the next retry mounts and reloads the lists (%s; %s; %s)" %
+   (_unk, toasts("ux_unknownrc2"), systems("ux_unknownrc2")),
+   _unk == ["start", "stop", "stop", "stop", "stop final", "stop final",
+            "stop final"] and
+   draw_has("UX-unknown-back", ("Super Nintendo",)) and
+   draw_has("UX-unknown-games", ("mario", "sonic", "zelda", "fromPC")))
+_ks = cmds("ux_keep_settings")
+_ksb = share_backs("ux_keep_settings")
+ck("idle retry remounts on Settings > System and stays on the page; the "
+   "Games tab then has the lists (%s; %s; %s; %s)" %
+   ([x for x in _ks if x.startswith("stop")], _ksb[-1:],
+    draw_tags("UX-keep-back"), draw_tags("UX-keep-games")),
+   [x for x in _ks if x.startswith("stop")] ==
+   ["stop", "stop", "stop", "stop final", "stop final"] and
+   _ksb and _ksb[-1].startswith("state=7 ") and
+   draw_has("UX-keep-back", ("Languages",)) and
+   draw_has("UX-keep-home", ("Super Nintendo",)) and
+   draw_has("UX-keep-games", ("mario", "sonic", "zelda", "fromPC")))
+_ka = cmds("ux_keep_apps")
+_kab = share_backs("ux_keep_apps")
+ck("idle retry remounts on the Apps tab and stays there; the Games tab "
+   "then has the lists (%s; %s; %s; %s)" %
+   ([x for x in _ka if x.startswith("stop")], _kab[-1:],
+    draw_tags("UX-keep-apps-back"), draw_tags("UX-keep-apps-games")),
+   [x for x in _ka if x.startswith("stop")] ==
+   ["stop", "stop", "stop", "stop final", "stop final"] and
+   _kab and _kab[-1].startswith("state=7 ") and
+   draw_has("UX-keep-apps-back", ("No apps yet",)) and
+   draw_has("UX-keep-apps-home", ("Super Nintendo",)) and
+   draw_has("UX-keep-apps-games", ("mario", "sonic", "zelda", "fromPC")))
+_rr = cmds("ux_rec_repair")
+_rrs = [x for x in _rr if x.startswith("stop")]
+ck("start 2 under a live x7-datarepair lock: the guardless stop 2 keeps "
+   "the retry pending and it mounts once the lock is gone (%s; %s; %s)" %
+   (_rr, toasts("ux_rec_repair"), systems("ux_rec_repair")),
+   _rr.count("start") == 1 and
+   _rrs[:4] == ["stop", "stop", "stop", "stop final"] and
+   len(_rrs) in (4, 5) and all(x == "stop final" for x in _rrs[4:]) and
+   not any("X7DATA is in use" in x for x in toasts("ux_rec_repair")) and
+   systems("ux_rec_repair") and
+   int(systems("ux_rec_repair")[-1]) >= 3 and
+   draw_has("UX-rec-repair-back", ("Super Nintendo",)) and
+   draw_has("UX-rec-repair-games", ("mario", "sonic", "zelda")))
 _b = cmds("ux_bleave")
 ck("B then Stop under a card that never mounts: the final stop leaves the "
    "screen for the repair prompt (%s; %s; %s)" %
