@@ -1551,31 +1551,6 @@ void shelf_draw(struct shelf *sh, float mix, struct r3d_item *items,
 	}
 }
 
-void shelf_draw_lo(struct shelf *sh, struct r3d_item *items, int nitems)
-{
-	const uint16_t *now = sh->pic[sh->cur];
-	int y, i;
-
-	for (y = sh->y0; y < 240; y++) {
-		uint16_t *row = gfx_lo[y] + sh->x0;
-		int x;
-
-		if (now) {
-			memcpy(row, now + (size_t)(y - sh->y0) * (size_t)sh->w,
-			       (size_t)sh->w * sizeof(*row));
-		} else {
-			for (x = 0; x < sh->w; x++)
-				row[x] = sh->look.page;
-		}
-		memset(gfx_zb[y] + sh->x0, 0, (size_t)sh->w * sizeof(float));
-	}
-	for (i = 0; i < nitems; i++)
-		r3d_draw(&items[i], sh->y0, 240);
-	r3d_flush_glass();
-	if (r3d_glow_pending())
-		r3d_glow_halo(0);	/* no glow on a shelf model */
-}
-
 void shelf_draw_lo_rect(struct shelf *sh, struct r3d_item *items, int nitems,
 			int dx, int dy, int cut_dy, int y0, int y1, int iy0,
 			int iy1, float mix, int x0, int x1)

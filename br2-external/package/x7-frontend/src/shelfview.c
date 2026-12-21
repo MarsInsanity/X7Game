@@ -900,6 +900,18 @@ static int scene_item(struct ledge *l, struct r3d_item *it)
 	return 1;
 }
 
+static void scene_clear(int y0, int y1)
+{
+	int y, x;
+
+	for (y = y0; y < y1; y++) {
+		PF(clear_px, 320);
+		for (x = 0; x < 320; x++)
+			gfx_lo[y][x] = C_BG;
+		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
+	}
+}
+
 /* the ledge and the model into the 3D frame, rows y0..y1: the page down to
  * FACE_CUT where views.c places it, the page under that */
 static void scene_lo(struct ledge *l, int y0, int y1)
@@ -908,8 +920,10 @@ static void scene_lo(struct ledge *l, int y0, int y1)
 	struct r3d_item it;
 	int n, top = y0 > SCENE_Y ? y0 : SCENE_Y, y, x, dx, dy;
 
-	if (!sc->have)
+	if (!sc->have) {
+		scene_clear(y0, y1);	/* the page alone */
 		return;
+	}
 	/* the launch lifts the model off: its shadow fades as it goes (the
 	 * picture without it, worked out once), back with it on the return */
 	if (views_place.fade > 0 && sc->model && !sc->bare) {
@@ -1043,8 +1057,10 @@ static int ledge_rect(const struct ledge *l, int *x0, int *y0, int *x1,
 		return 0;
 	/* clear of the page's text, the header and the spines' band: the
 	 * model alone is in here (the text column is on the model's side
-	 * of the screen, right to left the other way round) */
-	if (2 * l->uy0 < PAGE_TOP || 2 * l->uy1 > 274)
+	 * of the screen, right to left the other way round). Top: the
+	 * breadcrumb's size 15 glyphs reach row 73 at most (Arabic's
+	 * descenders), so the rectangle keeps two rows below it. */
+	if (2 * l->uy0 < PAGE_TOP + 2 || 2 * l->uy1 > 274)
 		return 0;
 	if (rtl_on() ? 2 * l->ux0 < 640 - TEXT_X : 2 * l->ux1 > TEXT_X)
 		return 0;
@@ -1101,8 +1117,11 @@ static void sys_spine(int i, uint16_t *c, const char **name, int *count)
 
 static void sys_draw_lo(int y0, int y1)
 {
-	if (games_nshown() <= 0)
-		return;	/* the empty page has the screen (emptyhome.c) */
+	if (games_nshown() <= 0) {
+		/* the empty page has the screen (emptyhome.c) */
+		scene_clear(y0, y1);
+		return;
+	}
 	if (placed() || !ls.shown)
 		ledge_placed(&ls, sel_sys, sel_sys, 0);
 	scene_lo(&ls, y0, y1);
@@ -1337,8 +1356,10 @@ static void games_draw_lo(int y0, int y1)
 {
 	int g;
 
-	if (cur_ngames <= 0)
+	if (cur_ngames <= 0) {
+		scene_clear(y0, y1);	/* the page alone */
 		return;
+	}
 	g = games_pick();
 	if (placed() || !lg.shown)
 		ledge_placed(&lg, ledge_key(g), cur_sys, g);

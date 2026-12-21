@@ -679,11 +679,12 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 	 * consoles, the stage's console) goes in front of a list's ledge,
 	 * whose model's depth is another camera's. The depth of the dirty
 	 * rows is cleared by whoever draws there (draw_lo, the switcher, or
-	 * below for the items), never twice. */
+	 * below for the items), never twice. The test build's FULLDIRTY
+	 * clears every row first, as the whole-frame reference. */
 	{
 		int pg = views_page_up();
-		int filled = !switcher_is_open() && !usbx_full() && pg >= 0 &&
-			     view_of(pg)->fills_lo;
+		int filled = !full_dirty && !switcher_is_open() &&
+			     !usbx_full() && pg >= 0 && view_of(pg)->fills_lo;
 
 		for (y = dy0; y < dy1; y++) {
 			if (!filled)

@@ -17,7 +17,7 @@ struct x7pf {
 	unsigned long long texts;	/* lines drawn (gfx_text) */
 	unsigned long long fits;	/* gfx_text_fit / line measurements */
 	unsigned long long turned;	/* gfx_text_turned calls */
-	unsigned long long turned_px;	/* 3D spines' canvas copies */
+	unsigned long long turned_px;	/* pixels turned text draws straight */
 	unsigned long long r3d_calls;	/* r3d_draw items */
 	unsigned long long r3d_verts;	/* vertices transformed */
 	unsigned long long r3d_tris;	/* triangles rastered */

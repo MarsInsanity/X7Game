@@ -62,6 +62,7 @@ def color_count(img, pred, y0=75, y1=440):
 red = lambda r, g, b: r >= 130 and g <= 60 and b <= 60 and r >= 2 * g
 green = lambda r, g, b: g >= 110 and r <= 70 and b <= 70 and g >= 2 * r
 blue = lambda r, g, b: b >= 130 and r <= 70 and g <= 115 and b >= 2 * r
+yellow = lambda r, g, b: r >= 160 and g >= 150 and b <= 110 and r - b > 80
 
 # ---------------------------------------------------------------- FA1
 
@@ -97,6 +98,26 @@ for v in ("cartridges", "list", "shelf"):
         color_count(ppm("FA-p8-%s-inside2" % v), green)),
        color_count(ppm("FA-p8-%s-inside" % v), red) > 100 and
        color_count(ppm("FA-p8-%s-inside2" % v), green) > 100)
+
+# a PICO-8 cart's label job whose folder closed before the decoder answered:
+# the old picture is logged after the folder changed and is not put on the
+# parent's cart; the parent's own cart gets its picture
+for v in ("cartridges", "list", "shelf"):
+    e = err("fa_p8late_%s" % v)
+    closed = e.find('view folder pico8 ""')
+    old = re.search(r'port art done 112x144 \S*Cat/a\.p8\.png', e)
+    new = re.search(r'port art done 112x144 \S*top\.p8\.png', e)
+    start = e.find('port art start Cat/a.p8.png')
+    ck("%s: the closed folder's cart decode finished after it closed and "
+       "did not stick (%s < %s < %s < %s)" %
+       (v, start, closed, old.start() if old else -1,
+        new.start() if new else -1),
+       start >= 0 and closed >= 0 and old is not None and new is not None
+       and start < closed < old.start() < new.start())
+    img = ppm("FA-p8late-%s" % v)
+    ck("%s: the parent's cart shows its own picture, not Cat/a's "
+       "(yellow %s)" % (v, color_count(img, yellow)),
+       color_count(img, yellow) > 100)
 
 e = err("fa_nest")
 ck("a game's .x7l under a nested folder path is its folder's picture "
@@ -208,6 +229,36 @@ for v in ("cartridges", "list", "shelf"):
        changed(opened, closed) > 1500 and
        changed(opened, imgs["out1"]) > 1000 and
        changed(closed, imgs["out6"]) > 1000)
+
+print("-- FA2: a button mash during the move is ignored")
+for v in ("cartridges", "list", "shelf"):
+    e = err("fa_mash_%s" % v)
+    st = re.findall(r"state (-?\d+) -> (\d+)", e)
+    ck("%s: only the folder's own states changed under the mashed buttons "
+       "(%s)" % (v, st),
+       ("2", "10") in st and ("10", "2") in st and
+       ("2", "11") in st and ("11", "2") in st and
+       not any(s in ("3", "4", "5", "6", "7", "8", "9") for _, s in st)
+       and "options:" not in e and "launching" not in e and
+       "toast" not in e and e.count("state 2 -> 10") == 1 and
+       e.count("state 2 -> 11") == 1)
+    o0 = re.search(r"t=(\d+) ms: state 2 -> 10", e)
+    o1 = re.search(r"t=(\d+) ms: state 10 -> 2", e)
+    c0 = re.search(r"t=(\d+) ms: state 2 -> 11", e)
+    c1 = re.search(r"t=(\d+) ms: state 11 -> 2", e)
+    od = int(o1.group(1)) - int(o0.group(1)) if o0 and o1 else -1
+    cd = int(c1.group(1)) - int(c0.group(1)) if c0 and c1 else -1
+    ck("%s: the mashed moves kept their times (%s, %s ms)" % (v, od, cd),
+       620 <= od <= 850 and 540 <= cd <= 760)
+    rest = ppm("FA-mash-%s-rest" % v)
+    mid = ppm("FA-mash-%s-inmid" % v)
+    op = ppm("FA-mash-%s-in" % v)
+    omid = ppm("FA-mash-%s-outmid" % v)
+    out = ppm("FA-mash-%s-out" % v)
+    ck("%s: the mash frames are the moves, not dialogs or a launch" % v,
+       all(x is not None for x in (rest, mid, op, omid, out)) and
+       changed(rest, mid) > 1500 and changed(rest, op) > 1500 and
+       changed(op, omid) > 1000 and changed(omid, out) > 1000)
 
 for rm in (1, 2):
     for v in ("cartridges", "list", "shelf"):

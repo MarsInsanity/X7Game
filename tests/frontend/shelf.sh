@@ -33,6 +33,31 @@ sh_run() {
 	shift 2
 	run "$tag" "$PGROOT" "$toks" X7FE_NOW="$SHNOW" "$@"
 }
+sh_set_std() {
+	sh_fresh
+	sh_cfg systems_view=shelf games_view=shelf
+}
+sh_set_empty() {
+	sh_fresh
+	rm -rf "$PGROOT/share/roms/"*
+	sh_cfg systems_view=shelf games_view=shelf
+}
+sh_set_del() {
+	sh_fresh
+	rm -rf "$PGROOT/share/roms/"*
+	mkdir -p "$PGROOT/share/roms/psx/Cat"
+	printf 'a' >"$PGROOT/share/roms/psx/Cat/a.sfc"
+	printf 'b' >"$PGROOT/share/roms/psx/Cat/b.sfc"
+	sh_cfg systems_view=shelf games_view=shelf
+}
+sh_pair() {	# sh_pair <tag> <fresh fn> <tokens>: and again every frame whole
+	local toks=$3
+	"$2"
+	sh_run "$1" "$toks"
+	"$2"
+	sh_run "$1-fd" "$(printf '%s' "$toks" | sed 's/,sSH-/,sSH-fd-/g')" \
+	    X7FE_FULLDIRTY=1
+}
 
 # The tree: Home is nes, snes, gb, gba, megadrive, psx, fbneo. snes has
 # a category folder "RPGs" (three games) and 18 games; nine of them have
@@ -207,6 +232,20 @@ sh_run shperfgame 'w300,R,w800,A,w1000,R,R,w4000,q'
 sh_fresh
 sh_cfg systems_view=shelf games_view=shelf
 sh_run shperfmove 'w300,R,w800,A,w1400,R,w180,R,w180,R,w180,R,w180,R,w180,R,w1500,q'
+
+echo "== SH: the full-frame reference: empty pages, deletions and the rest =="
+# The same frames with every row drawn whole and cleared first must agree:
+# the resting shelf (its model's rectangle), the rows gliding and lifting,
+# a toast over the page, the empty Games page, and the shelf after deleting
+# the last game of an open folder (options.c:520-531) and an out-of-memory
+# list on the Game page (the views' early returns paint the page too).
+sh_pair sheq sh_set_std "w400,sSH-eq-home0,w300,sSH-eq-home1,R,w700,A,w1200,R,w80,sSH-eq-glide1,w80,sSH-eq-glide2,w120,sSH-eq-glide3,R,w80,sSH-eq-glide4,T=Time_settings,w200,sSH-eq-toast,w300,sSH-eq-toast2,q"
+sh_pair sheq-empty sh_set_empty "w400,sSH-eq-empty0,w600,sSH-eq-empty1,w700,sSH-eq-empty2,q"
+sh_pair sheq-del sh_set_del "w300,A,w1200,A,w1200,sSH-eq-del0,X,w100,D,D,D,D,A,w50,R,A,w800,sSH-eq-del1,X,w100,D,D,D,D,A,w50,R,A,w800,sSH-eq-del2,w800,sSH-eq-del3,q"
+sh_set_del
+sh_run sheq-oom "w300,A,w1200,sSH-eq-oom0,w400,sSH-eq-oom1,q" X7FE_LIST_OOM=psx
+sh_set_del
+sh_run sheq-oom-fd "$(printf '%s' "w300,A,w1200,sSH-eq-oom0,w400,sSH-eq-oom1,q" | sed 's/,sSH-/,sSH-fd-/g')" X7FE_FULLDIRTY=1 X7FE_LIST_OOM=psx
 
 echo "== SH: Customization: the cards, the choice saved and used =="
 sh_fresh
