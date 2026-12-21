@@ -1166,8 +1166,8 @@ static void test_protocol(void)
 
 	/* SHOT: the JSON then one full-frame block */
 	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"SHOT\",\"raw\":false}");
-	/* 15 s: a full frame under ASan on a loaded CI runner took more than
-	 * the 5 s this waited before (a FAIL, then -1 read as a huge length
+	/* a generous wait: a full frame under ASan on a loaded CI runner
+	 * once took more than 5 s (a FAIL, then -1 read as a huge length
 	 * by the checks below: a heap overflow in the test itself) */
 	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	if (n < 0)
@@ -1366,40 +1366,50 @@ static void test_stream(void)
 	      "STREAM on: the reply echoes it");
 	{
 		/* collect the resync's blocks until the composed picture
-		 * is the whole frame, or 3 s pass */
+		 * is the whole frame, or WAIT_MS passes */
 		uint8_t *acc;
 		long t0 = now_ms();
-		int whole = 0, got = 0;
+		int whole = 0, got = 0, fw, fh;
 
 		memset(&fb, 0, sizeof(fb));
 		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 		check(n > 0 && tag == 'F' && parse_block(buf, (size_t)n, &fb),
 		      "STREAM: a block arrives");
-		acc = calloc((size_t)fb.w * fb.h * 2, 1);
+		fw = fb.w;
+		fh = fb.h;
+		acc = calloc((size_t)fw * fh * 2, 1);
 		if (fb.pix && acc) {
-			memcpy(acc, fb.pix, (size_t)fb.w * fb.h * 2);
+			memcpy(acc, fb.pix, (size_t)fw * fh * 2);
 			free(fb.pix);
 			fb.pix = NULL;
 		} else {
 			check(0, "STREAM: the resync block parsed");
 		}
-		while (!whole && now_ms() - t0 < 3000) {
+		if (acc && fw == FPW && fh == FPH)
+			whole = memcmp(acc, page_bytes(),
+				       (size_t)FPW * FPH * 2) == 0;
+		while (!whole && now_ms() - t0 < WAIT_MS) {
 			int m = drecv_msg(fd, &tag, buf, sizeof(buf), 300);
 			if (m > 0 && tag == 'F' &&
 			    parse_block(buf, (size_t)m, &fb)) {
-				size_t o;
-				for (o = 0; o < (size_t)fb.w * fb.h * 2; o++)
-					if (fb.pix[o])
-						acc[o] = fb.pix[o];
+				if (acc && fb.w == fw && fb.h == fh) {
+					size_t o;
+
+					for (o = 0;
+					     o < (size_t)fw * fh * 2; o++)
+						if (fb.pix[o])
+							acc[o] = fb.pix[o];
+					if (fw == FPW && fh == FPH)
+						whole = memcmp(acc,
+							page_bytes(),
+							(size_t)FPW * FPH * 2)
+							== 0;
+				}
 				free(fb.pix);
 				fb.pix = NULL;
 				got++;
 			}
-			if (now_ms() - t0 > 2400 && !got)
-				break;	/* nothing is coming */
 		}
-		if (fb.w == FPW && fb.h == FPH)
-			whole = memcmp(acc, page_bytes(), (size_t)FPW * FPH * 2) == 0;
 		check(whole, "STREAM: the resync sends the whole frame");
 		free(acc);
 	}
@@ -1636,8 +1646,12 @@ static void test_slow_client(void)
 	check(state_wait("connected", WAIT_MS),
 	      "slow: the state file says connected");
 	/* each SHOT queues a full frame (1.2 MB of noise) and this client
-	 * reads none of it; POLLRDHUP reports the daemon's close without
-	 * draining the unread frames (reading them would keep up) */
+	 * reads none of it, so poll for the drop without draining the
+	 * unread frames (reading them would keep up).  Either signal
+	 * proves the drop: the peer's FIN (POLLRDHUP even while data is
+	 * unread; HUP/ERR/NVAL too) or the daemon's state file going
+	 * back to "listening".  The state file is checked as well
+	 * because the FIN can sit behind the unread queued frames. */
 	for (i = 0; i < 16; i++)
 		dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"SHOT\"}");
 	{
@@ -1650,11 +1664,12 @@ static void test_slow_client(void)
 			    (pfd.revents & (POLLRDHUP | POLLHUP |
 					    POLLERR | POLLNVAL)))
 				closed = 1;
+			if (state_wait("listening", 0))
+				closed = 1;
 		}
 	}
 	check(closed, "a client that cannot keep up is dropped");
-	if (!closed)
-		close(fd);
+	close(fd);
 	stop_daemon(pid);
 }
 
@@ -1797,8 +1812,8 @@ static void test_banner_fail(void)
 /* INPUT through inject.c's X7R_FAKE_UINPUT stand-in: the events land
  * in the file as input_event records (16 bytes of timeval, then type,
  * code, value) */
-static int inj_scan(const char *path, int type, int code, int val,
-		    int *count)
+static int inj_scan_from(const char *path, long from, int type, int code,
+			 int val, int *count)
 {
 	FILE *f = fopen(path, "rb");
 	uint8_t rec[24];
@@ -1808,6 +1823,8 @@ static int inj_scan(const char *path, int type, int code, int val,
 		*count = 0;
 	if (!f)
 		return 0;
+	if (from > 0)
+		fseek(f, from, SEEK_SET);
 	while (fread(rec, 1, 24, f) == 24) {
 		int t = rec[16] | (rec[17] << 8);
 		int c = rec[18] | (rec[19] << 8);
@@ -1822,6 +1839,12 @@ static int inj_scan(const char *path, int type, int code, int val,
 	}
 	fclose(f);
 	return hits;
+}
+
+static int inj_scan(const char *path, int type, int code, int val,
+		    int *count)
+{
+	return inj_scan_from(path, 0, type, code, val, count);
 }
 
 static void test_input(void)
@@ -1901,18 +1924,25 @@ static void test_input(void)
 			     &(size_t){0}, &(int){0}),
 	      "a bad op: an error");
 	/* the connection ends with buttons held: release all first */
-	close(fd);
 	{
-		long t0 = now_ms();
+		long rel0 = fsize(p);
 
-		while (now_ms() - t0 < WAIT_MS &&
-		       (!inj_scan(p, 3, 16, 0, NULL) ||
-			!inj_scan(p, 1, 304, 0, NULL)))
-			usleep(20000);
+		close(fd);
+		{
+			long t0 = now_ms();
+
+			while (now_ms() - t0 < WAIT_MS &&
+			       (!inj_scan_from(p, rel0, 3, 16, 0, NULL) ||
+				!inj_scan_from(p, rel0, 1, 304, 0, NULL)))
+				usleep(20000);
+		}
+		check(inj_scan_from(p, rel0, 3, 16, 0, NULL),
+		      "the lost connection releases the hat");
+		check(inj_scan_from(p, rel0, 1, 304, 0, NULL),
+		      "the lost connection releases b");
+		check(inj_scan_from(p, rel0, 0, 0, 0, NULL) == 1,
+		      "the release is one report");
 	}
-	check(inj_scan(p, 3, 16, 0, NULL), "the lost connection releases the hat");
-	check(inj_scan(p, 1, 304, 0, NULL), "the lost connection releases b");
-	check(inj_scan(p, 0, 0, 0, NULL), "the release is one report");
 	stop_daemon(pid);
 }
 
