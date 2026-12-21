@@ -245,6 +245,11 @@ ux_run ux_startdirty "$UXSTART,w400,sUX-startdirty,w400,q"
 ux_fresh
 ux_rc stop 2
 ux_run ux_nomount "$UXSTART,Wshare=0,Wxfer=ejected,w1500,sUX-nomount,Wshare=1,w1500,q"
+# stop 2 while a repair holds its lock: nothing says it could not be mounted
+ux_fresh
+mkdir "$PGROOT/run/x7-datarepair.lock"
+ux_rc stop 2
+ux_run ux_repairstop "$UXSTART,Wxfer=ejected,w1500,q"
 # a log that cannot be written keeps the lines queued until it can be
 ux_fresh
 touch "$PGROOT/run/fake-xfer.logdir"
@@ -503,6 +508,10 @@ e = err("ux_nomount")
 ck("not mounted again: it says so, Home has no X7DATA (%s)" %
    toasts("ux_nomount")[-1:],
    any("X7DATA could not be mounted again" in t for t in toasts("ux_nomount")))
+ck("stop 2 while a repair holds its lock does not say it could not be mounted "
+   "(%s)" % toasts("ux_repairstop"),
+   not any("X7DATA could not be mounted again" in t
+           for t in toasts("ux_repairstop")))
 _sn = e.find("x7fe: snapshot UX-nomount")
 _ln = [e.find("x7fe: log usb transfer: x7-usb-transfer start -> exit 0"),
        e.find("x7fe: log usb transfer: x7-usb-transfer stop -> exit 2")]

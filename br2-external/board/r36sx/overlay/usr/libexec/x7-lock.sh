@@ -1,8 +1,8 @@
 #!/bin/sh
-# X7 Game: the "one run at a time" folder lock, shared by x7-update and
-# x7-datarepair (x7-bench carries its own copy of the same protocol: it has
-# to work when this folder is missing, and its watchdog needs the lock's
-# name only).
+# X7 Game: the "one run at a time" folder lock, shared by x7-update,
+# x7-datarepair and x7-usb-transfer's transfer check (x7-bench carries its
+# own copy of the same protocol: it has to work when this folder is missing,
+# and its watchdog needs the lock's name only).
 #
 # The lock is a folder in /run (RAM, so a restart clears it) holding the
 # owner's pid. A folder left behind by a run that was killed is taken over.
@@ -10,11 +10,14 @@
 # same stale lock only one takes it over, and a run that moved a folder that
 # turns out to be a live owner's fresh lock puts it back.
 #
-#   x7_lock_take DIR NAME   0 taken, 1 another NAME is running
-#   x7_lock_drop DIR        give the lock back if it is still ours
+#   x7_lock_take DIR NAMES  0 taken, 1 another run matching NAMES is running
+#                           (NAMES is an extended regex of program names, e.g.
+#                           x7-update or x7-datarepair|x7-usb-transfer)
+#   x7_lock_drop DIR        give the lock back, only if this shell owns it
 #
 # (`$$` in a subshell is the parent's pid, as the pid file wants; a folder
-# the owner still holds is never removed by x7_lock_drop.)
+# owned by another process, or whose owner already gave it back, is never
+# removed by x7_lock_drop.)
 LOCK_TRIES=3
 
 x7_lock_take() {
@@ -34,11 +37,11 @@ x7_lock_take() {
 		case "$_x7l_own" in
 		''|*[!0-9]*) ;;
 		*)
-			# alive and that program: a pid another program has used
-			# since (after a kill) does not hold the lock
+			# alive and one of the programs that may own this lock: a pid
+			# another program has used since (after a kill) does not hold it
 			if kill -0 "$_x7l_own" 2>/dev/null &&
 			   tr '\0' ' ' < "/proc/$_x7l_own/cmdline" 2>/dev/null |
-			   grep -q "$2"; then
+			   grep -Eq "$2"; then
 				return 1
 			fi
 			;;
@@ -62,7 +65,12 @@ x7_lock_take() {
 	return 1
 }
 
+# Only this process's own lock is removed. Callers may drop a lock they
+# tried to take beside another owner (x7-usb-transfer's two locks, an
+# x7-update exit trap after a refused take): the pid in the folder decides.
 x7_lock_drop() {
-	test "$(cat "$1/pid" 2>/dev/null)" = "$$" && rm -rf "$1"
+	test -d "$1" || return 0
+	test "$(cat "$1/pid" 2>/dev/null)" = "$$" || return 0
+	rm -rf "$1"
 	return 0
 }
