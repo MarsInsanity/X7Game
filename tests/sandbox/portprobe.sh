@@ -77,6 +77,12 @@ layout() {
 	t "/mnt/sdcard/roms/ports/<id> is the port's own folder (the config is there)" \
 		test -f "$M/roms/ports/$id/config.json"
 	is "/mnt/sdcard holds only what the layout needs" "$(words "$M")" "$1"
+	if [ "$mode" = retroarch ]; then
+		is "a libretro port gets no TreeFrogUI button map" \
+			"$(words "$M/frogui" 2>/dev/null)" ""
+	else
+		keymap_common
+	fi
 	is "only this port is at /mnt/sdcard/roms/ports" "$(words "$M/roms/ports")" "$id "
 	n "another port's folder through /mnt" test -e "$M/roms/ports/other"
 	n "a card folder through /mnt (saves, bios, system)" test -e "$M/saves"
@@ -98,6 +104,13 @@ private_checks() {
 	t "write games/w2 through /mnt" sh -c 'mkdir -p "$1/games" && echo d > "$1/games/w2"' - "$M/roms/ports/$id"
 	is "games is the same folder at both paths" "$(cat "$M/roms/ports/$id/games/w" 2> /dev/null)" c
 	is "...and the other way" "$(cat "$PD/games/w2" 2> /dev/null)" d
+}
+# TreeFrogUI's card has frogui/keymap.txt, the button map its ports read
+# before their own (older) defaults; read-only in the box
+keymap_common() {
+	t "TreeFrogUI's button map at /mnt/sdcard/frogui/keymap.txt" \
+		cmp "$T/mnt/sdcard/frogui/keymap.txt" "$T/keymap.txt"
+	n "write the button map" sh -c 'echo x >> "$1"' - "$T/mnt/sdcard/frogui/keymap.txt"
 }
 native_common() {
 	# TreeFrogUI's driver where three ports look for it: the same file,
@@ -127,7 +140,7 @@ case $mode in
 native)
 	is "environment" "$(envl)" "HOME=$PD LANG=pt_BR.UTF-8 LD_PRELOAD=$T/x7-tfdriver.so PATH=/usr/bin:/bin SDL_AUDIODRIVER=dummy SDL_NOMOUSE=1 SDL_NO_SIGNAL_HANDLERS=1 SDL_VIDEODRIVER=dummy TF_DRIVER=$T/x7-tfdriver.so TMPDIR=/tmp X7_OSD_FILL=0A84FF X7_PORT_DIR=$PD X7_PORT_ID=$X7_PORT_ID X7_SAVE_DIR=$SD "
 	native_common
-	layout "cubegm roms "
+	layout "cubegm frogui roms "
 	for a in "$@"; do echo "R arg $a"; done
 	;;
 profile)
@@ -136,7 +149,7 @@ profile)
 	native_common
 	;;
 private)
-	layout "cubegm roms "
+	layout "cubegm frogui roms "
 	private_checks
 	;;
 table)
