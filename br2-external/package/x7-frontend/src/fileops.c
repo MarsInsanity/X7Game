@@ -26,6 +26,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/statvfs.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
@@ -324,6 +325,20 @@ static int magic_kind_fd(int fd)
 	return FO_FS_NORMAL;
 }
 
+/* The fallback when the mount table cannot say (unreadable, or the device
+ * is not in it): the magic number for the kind, and fstatvfs()'s read-only
+ * flag OR-ed into *ro. Only these fallback returns ask fstatvfs: the
+ * mountinfo path stays statfs/statvfs-free. */
+static int magic_kind_ro(int fd, int *ro)
+{
+	struct statvfs vfs;
+	int k = magic_kind_fd(fd);
+
+	if (ro && fstatvfs(fd, &vfs) == 0 && (vfs.f_flag & ST_RDONLY))
+		*ro = 1;
+	return k;
+}
+
 /* how many times the mount table has been read (the tests count them) */
 static int mount_scans;
 
@@ -333,14 +348,15 @@ int fo_mount_scans(void)
 }
 
 /* The file system of the open descriptor (a folder, or O_PATH of one) and,
- * when ro is not NULL, whether it is mounted read-only. Both come from the
- * kernel's mount table: the device the kernel says it is, its file system
- * type and the read-only flags - the mount's own ro option and the
- * superblock's (the options after " - ": errors=remount-ro puts ro there
- * while the mount's field stays rw). Never from the name the caller used
- * for it. The magic number is asked only when the table is unreadable or
- * does not know the device. Fails closed on the kind; read-only that
- * cannot be told counts as writable (the write then says what is wrong). */
+ * when ro is not NULL, whether it is mounted read-only. The device, its
+ * file system type and the read-only flags come from the kernel's mount
+ * table: the mount's own ro option and the superblock's (the options after
+ * " - ": errors=remount-ro puts ro there while the mount's field stays
+ * rw). Never from the name the caller used for it. When the table is
+ * unreadable, or does not know the device, the magic number gives the kind
+ * and fstatvfs()'s ST_RDONLY ORs the read-only flag. Fails closed on the
+ * kind; read-only that cannot be told counts as writable (the write then
+ * says what is wrong). */
 static int kind_ro_fd(int fd, int *ro)
 {
 	struct stat sb;
@@ -369,7 +385,7 @@ static int kind_ro_fd(int fd, int *ro)
 	here[hn > 0 ? hn : 0] = 0;
 	fp = fopen(mountinfo_path, "re");
 	if (!fp)
-		return magic_kind_fd(fd);
+		return magic_kind_ro(fd, ro);
 	mount_scans++;
 	while (getline(&line, &cap, fp) > 0) {
 		char *tok[48], *sp = NULL, *t, *mp, *fst = NULL, *sopt = "";
@@ -419,7 +435,7 @@ static int kind_ro_fd(int fd, int *ro)
 	free(line);
 	fclose(fp);
 	if (!seen)
-		return magic_kind_fd(fd);
+		return magic_kind_ro(fd, ro);
 	if (ro)
 		*ro = best_len >= 0 ? best_ro : any_ro;
 	/* the mount it is in, when that is plain; else (the path told
@@ -444,9 +460,10 @@ int fo_fs_kind(const char *dir)
 }
 
 /* a folder on a file system mounted read-only: the ro flag in the mount
- * table, the mount's own option or the superblock's (the same look
- * kind_ro_fd makes; no statvfs). What cannot be told counts as writable:
- * the write then says what is wrong. */
+ * table, the mount's own option or the superblock's, or fstatvfs() in the
+ * fallback when the table cannot say (the same look kind_ro_fd makes).
+ * What cannot be told counts as writable: the write then says what is
+ * wrong. */
 static int (*ro_hook)(int fd);
 
 void fo_fs_readonly_hook(int (*fn)(int fd))

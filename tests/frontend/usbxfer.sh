@@ -129,6 +129,9 @@ stop)
 		test -d "$S/roms.pc" && mv "$S/roms.pc" "$S/roms"
 		printf 'x' >"$S/roms/snes/fromPC.smc"
 		test "$rc" = 1 && echo exfat >"$R/x7-data.dirty" ;;
+	9)
+		echo off >"$R/x7-fake-usbxfer.status"
+		echo exfat >"$R/x7-data.dirty" ;;
 	esac ;;
 unplugged|charge|debug)
 	# the markers x7-usb-transfer owns for this cable (the same files the
@@ -472,16 +475,23 @@ ux_run ux_startdirty "$UXSTART,w400,sUX-startdirty,w400,q"
 ux_fresh
 ux_rc start 9
 ux_run ux_startnomount "$UXSTART,w400,sUX-startnomount,w400,q"
-# not mounted again: Home as with no X7DATA; the transfer's log lines stay
-# queued while it is unmounted and go out on the later remount
+# not mounted again and no guard (stop 2, status off): Home as with no
+# X7DATA, a toast; the transfer's log lines stay queued while it is
+# unmounted and go out on the later remount
 ux_fresh
 ux_rc stop 2
-ux_run ux_nomount "$UXSTART,Wshare=0,Wxfer=ejected,w1500,sUX-nomount,Wshare=1,w1500,q"
-# stop 2 while a repair holds its lock: nothing says it could not be mounted
+ux_run ux_nomount "$UXSTART,Wshare=0,Wxfer=off,w1500,sUX-nomount,Wshare=1,w1500,q"
+# stop 9 (the stop succeeded but X7DATA could not be mounted again): the
+# dirty marker is set and the repair question comes, no list read
+ux_fresh
+ux_rc stop 9
+ux_run ux_stopnomount "$UXSTART,Wxfer=ejected,w1500,sUX-stopnomount,w600,q"
+# stop 2 while a repair holds its lock: the guard stays and status says
+# ejected, so the screen stays up and hold_tick retries the stop
 ux_fresh
 mkdir "$PGROOT/run/x7-datarepair.lock"
 ux_rc stop 2
-ux_run ux_repairstop "$UXSTART,Wxfer=ejected,w1500,q"
+ux_run ux_repairstop "$UXSTART,Wxfer=ejected,w7000,q"
 # a log that cannot be written keeps the lines queued until it can be
 ux_fresh
 touch "$PGROOT/run/fake-xfer.logdir"
@@ -1052,10 +1062,19 @@ e = err("ux_nomount")
 ck("not mounted again: it says so, Home has no X7DATA (%s)" %
    toasts("ux_nomount")[-1:],
    any("X7DATA could not be mounted again" in t for t in toasts("ux_nomount")))
-ck("stop 2 while a repair holds its lock does not say it could not be mounted "
-   "(%s)" % toasts("ux_repairstop"),
-   not any("X7DATA could not be mounted again" in t
-           for t in toasts("ux_repairstop")))
+e = err("ux_stopnomount")
+ck("stop 9 (not mounted back, dirty): the repair question comes, no toast "
+   "(%s; %s)" % (cmds("ux_stopnomount"), toasts("ux_stopnomount")),
+   cmds("ux_stopnomount") == ["start", "stop"] and
+   any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs("ux_stopnomount")) and
+   not any("could not be mounted again" in t or "could not be stopped" in t
+           for t in toasts("ux_stopnomount")))
+ck("stop 2 while a repair holds its lock: the screen stays and retries, no "
+   "toast (%s; %s)" % (cmds("ux_repairstop"), toasts("ux_repairstop")),
+   cmds("ux_repairstop").count("stop") >= 2 and
+   not any("X7DATA could not be mounted again" in t or
+           "could not be stopped" in t for t in toasts("ux_repairstop")))
+e = err("ux_nomount")
 _sn = e.find("x7fe: snapshot UX-nomount")
 _ln = [e.find("x7fe: log usb transfer: x7-usb-transfer start -> exit 0"),
        e.find("x7fe: log usb transfer: x7-usb-transfer stop -> exit 2")]
@@ -1109,7 +1128,7 @@ ck("start-up in child mode with the computer having it: stopped at once, no "
    cmds("ux_boot_child") == ["stop"] and
    "dialog title=[Transfer files]" not in err("ux_boot_child"))
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
-          "ux_nomount", "ux_launch", "ux_boot_on", "ux_dirty",
+          "ux_nomount", "ux_stopnomount", "ux_launch", "ux_boot_on", "ux_dirty",
           "ux_startdirty", "ux_startnomount", "ux_pending", "ux_sys_off",
           "ux_sys_on", "ux_manual", "ux_manual_wait",
           "ux_pending_unplug", "ux_pending_child", "ux_kbd_pending",
