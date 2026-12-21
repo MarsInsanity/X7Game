@@ -102,7 +102,12 @@ core's override saved in RetroArch's menu (Quick Menu > Overrides) is
 loaded after the appended files and wins, so whole-number scaling can be kept for one game or one
 core that way; the scaling entries in RetroArch's Video menu without an
 override last for the running session only (the pinned default and
-`/run/x7-scale.cfg` win at the next start). See docs/HARDWARE.md for the
+`/run/x7-scale.cfg` win at the next start). The **Filter Type** row in
+that menu (Sharp-bilinear, the default, or Bilinear) changes how the GMA
+does that scaling: Bilinear drops the prescale and filters the whole
+enlargement. Neither the pinned config nor `/run/x7-scale.cfg` sets the
+key, so a menu choice is saved in RetroArch's own config on exit and
+stays for later games; an override still wins. See docs/HARDWARE.md for the
 driver side and docs/USER-GUIDE.md for the menu steps.
 
 ### PCSX4All
