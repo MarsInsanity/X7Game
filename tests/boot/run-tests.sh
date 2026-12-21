@@ -1459,7 +1459,10 @@ t_sys13() {	# SYS-13: one x7-update at a time
 	# script) is not its owner: stale, taken over
 	sh -c 'sleep 30; :' x7-update &
 	local merely=$!
+	mkdir "$T/run/x7-update.lock"
 	echo "$merely" > "$T/run/x7-update.lock/pid"
+	check "SYS-13 the merely-containing lock is in place" \
+		[ -e "$T/run/x7-update.lock/pid" ]
 	run "$T/sbin/x7-update" --check "$PKG"
 	check "SYS-13 a lock whose args merely contain x7-update is taken over" [ "$lrc" = 0 ]
 	check "SYS-13 ...and removed at the end too" [ ! -e "$T/run/x7-update.lock" ]
