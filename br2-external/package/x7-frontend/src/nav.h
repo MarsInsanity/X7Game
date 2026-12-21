@@ -87,6 +87,9 @@ struct page {
 
 /* start: forget the pages (the data was read again) */
 void nav_init(void);
+/* the data was read again while the Settings or Apps page is up: keep the
+ * tab, the page stack and the scroll; the top page is built again */
+void nav_reload(void);
 /* child mode has just gone on (secpage.c, after it made the lists again):
  * Settings closes and Home is up - the console is handed over here */
 void nav_child_mode_entered(void);
