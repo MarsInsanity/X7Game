@@ -602,6 +602,9 @@ static void share_restore(void)
 			letter_badge = 0;
 		} else {
 			/* the system is gone with its games: Home */
+			cur_games = NULL;
+			cur_ngames = 0;
+			cur_sys = 0;
 			state = ST_HOME;
 			trans_t = 0;
 			float_a = 0;
@@ -617,13 +620,30 @@ static void share_restore(void)
 		nav_games_state(ST_HOME);
 		cur_games = NULL;
 		cur_ngames = 0;
+	} else if (share_was.state == ST_SEARCH) {
+		/* the Search page holds pointers into the old lists: leave
+		 * it for Home rather than draw them again */
+		search_forget();
+		state = ST_HOME;
+		trans_t = 0;
+		float_a = 0;
+		nav_games_state(ST_HOME);
+		cur_games = NULL;
+		cur_ngames = 0;
 	}
 	force_next_full = 1;
 	ui_seq++;
 #ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: share back state=%d sys=%s n=%d sel=%d "
-		"home=%d\n", state, share_was.sys, cur_ngames, sel_game,
-		sel_sys);
+	{
+		const struct ggame *g = cur_games && sel_game >= 0 &&
+			sel_game < cur_ngames ? &cur_games[sel_game] : NULL;
+
+		fprintf(stderr, "x7fe: share back state=%d sys=%s dir=\"%s\" "
+			"n=%d sel=%d game=%s home=%d\n", state, share_was.sys,
+			share_was.dir, cur_ngames, sel_game,
+			g ? g->name : "-", sel_sys);
+		view_dump("share");
+	}
 #endif
 }
 
@@ -1142,10 +1162,12 @@ int main(void)
 	{
 		char path[600];
 
-		/* X7DATA was not closed cleanly: ask before reading it (as
-		 * x7-browser does); the games are read once it is answered */
+		/* X7DATA was not closed cleanly (or a boot-time stop left it
+		 * needing the repair): ask before reading it (as x7-browser
+		 * does); the games are read once it is answered */
 		path_of(path, sizeof(path), DIRTY_FILE);
-		if (!usbx_full() && !access(path, F_OK))
+		if (!usbx_full() &&
+		    (!access(path, F_OK) || repair_open))
 			repair_open = 1;
 		else if (!usbx_full())
 			load_games();
