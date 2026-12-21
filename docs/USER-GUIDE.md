@@ -53,14 +53,13 @@ Connect the console's **OTG** USB-C port to a computer. By default a dialog
 
 The dialog starts on **USB debugging** if that choice is shown, otherwise
 on **Charge only**. **A** picks the highlighted choice; **B** leaves things
-as they are. The USB debug shell (and its network) stay off for a connection
-until **USB debugging** is chosen; at boot, during a game or behind the
-start-up lock the shell waits for that choice. It appears on any page the
-console is resting on (Games, Apps
-or Settings). During a game, a transition, or while a panel or another
-dialog is open, the connection waits and the question comes as soon as the
-screen is free, while the cable stays connected. In child mode the dialog
-does not appear and Transfer files cannot start.
+as they are. The USB debug shell (and its network) follow the **USB debug
+shell** developer option, as when the setting below is **Ask**; only
+**Charge only** turns them off. It appears on any page the console is
+resting on (Games, Apps or Settings). During a game, a transition, or while
+a panel or another dialog is open, the connection waits and the question
+comes as soon as the screen is free, while the cable stays connected. In
+child mode the dialog does not appear and Transfer files cannot start.
 
 **Settings > System > When connected to a computer** chooses what a new
 connection does instead of asking: **Ask** (the default, the dialog above),
@@ -68,9 +67,10 @@ connection does instead of asking: **Ask** (the default, the dialog above),
 while the USB debug shell developer option is on, with the same PIN rules
 as the dialog's choice) or **Charge only** (no question, no transfer). It
 is saved with the other system settings and mirrored on the boot partition,
-so **Charge only** keeps the debug shell and its network off from boot, and
-**Ask** keeps them off until USB debugging is chosen for that cable.
-**Reset all settings** puts it back to Ask.
+so **Charge only** keeps the debug shell and its network off from boot;
+the other choices (and a missing mirrored line) leave the shell following
+the **USB debug shell** developer option, with a per-cable **Charge only**
+still able to turn it off. **Reset all settings** puts it back to Ask.
 
 **Settings > System > Transfer files** starts the transfer by hand, with
 the same checks as the dialog's Transfer files. If no computer is attached
@@ -107,9 +107,10 @@ wait while the computer has X7DATA, so a long copy is never cut off.
 **Charge only.** For this cable connection the USB debug shell stays off,
 with its network and the remote control, even when the developer option is
 on. It lasts until the cable has been unplugged for 3 seconds or more (a
-brief re-plug glitch does not end it); the setting itself is not changed.
-**When connected to a computer** set to **Charge only** does the same for
-every connection, from boot on.
+brief re-plug glitch does not end it), or until **USB debugging** is chosen
+again for it; the setting itself is not changed. **When connected to a
+computer** set to **Charge only** does the same for every connection, from
+boot on; a value other than the four offered ones keeps the shell off too.
 
 ### Where games go
 
@@ -981,8 +982,8 @@ version. Switching it on or off works without a restart. It is switched off
 automatically when a Security PIN is set, and turning it on then asks for the
 PIN. If you cannot reach the menu, put `usb_shell=on` in `x7game/devopts` on
 the console's SD card from a PC (the file is plain text; create it if it is
-missing), and if the file also has `usb_connect=ask` or `usb_connect=charge`,
-change that line to `usb_connect=debug`. The same pages hold **Boot/shutdown console
+missing), and if the file also has `usb_connect=charge` (or an unknown
+value), change that line to `usb_connect=debug` or remove it. The same pages hold **Boot/shutdown console
 text** (hidden by default) and **Create bug report**, which writes one file
 to `X7GAME/x7game/logs/` for a bug report (its PIN hash and salt are never
 included, and the device name is removed).

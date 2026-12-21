@@ -34,10 +34,11 @@
 #                              shell (and its network) off until the cable is
 #                              out, whatever the switch says
 #   x7-usb-transfer debug      this connection: the USB debug shell as the
-#                              switch says (the per-cable allow under Ask)
+#                              switch says (ends a Charge only for this cable)
 #   x7-usb-transfer unplugged  the cable is out (and the gadget bound for at
 #                              least 3 s, not in or just out of its own
-#                              unplug): "charge" ends
+#                              unplug): "charge" and the per-cable debugging
+#                              marker end
 #
 # The one rule: X7DATA is never mounted here while the PC has it. GUARD
 # says it is the PC's, from before the unmount until the drive is back;
@@ -350,8 +351,8 @@ charge)
 	apply
 	;;
 debug)
-	# USB debugging for this cable: under the Ask setting this marker is
-	# what lets the shell start, and it goes with the cable like Charge
+	# USB debugging for this cable: ends Charge only for it, and records the
+	# per-cable debugging choice; it goes with the cable like Charge
 	rm -f "$AWAY"
 	if test -e "$CHARGE" || ! test -e "$DEBUG"; then
 		rm -f "$CHARGE"
