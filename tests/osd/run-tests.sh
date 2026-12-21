@@ -544,7 +544,7 @@ done
 PERFORM=$(awk '/^static void x7_reset_perform\(/,/^}/' "$PCPORT")
 prev=0
 for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
-	line=$(echo "$PERFORM" | grep -nF "$f();" | head -1 | cut -d: -f1)
+	line=$(echo "$PERFORM" | grep -nF "$f(" | head -1 | cut -d: -f1)
 	if [ -n "$line" ] && [ "$line" -gt "$prev" ]; then
 		prev=$line
 	else
@@ -575,6 +575,22 @@ for f in cheats_remember cheats_restore write_status_files analog_at_start; do
 done
 echo "$RESET_FN" | grep -qF 'x7_reset_busy' ||
 	{ echo "FAIL: a RESET during a reset is not ignored"; rc=1; }
+# a failed queued save cancels the reset before psxReset() and says why
+echo "$PERFORM" | grep -qF 'x7_cmd_drain_saves() != 0' ||
+	{ echo "FAIL: a failed queued save does not cancel the reset"; rc=1; }
+echo "$PERFORM" | grep -qF 'reset cancelled: a queued save failed' ||
+	{ echo "FAIL: a cancelled reset is not logged"; rc=1; }
+[ "$(echo "$PERFORM" | grep -nF 'x7_cmd_drain_saves() != 0' | cut -d: -f1)" -lt \
+  "$(echo "$PERFORM" | grep -nF 'psxReset();' | head -1 | cut -d: -f1)" ] ||
+	{ echo "FAIL: psxReset runs even when a queued save failed"; rc=1; }
+# an aborted reset touches no audio: CDR_stop/SPU clear follow the drain
+for f in CDR_stop SPU_clear_running; do
+	[ "$(echo "$PERFORM" | grep -nF "$f();" | cut -d: -f1)" -gt \
+	  "$(echo "$PERFORM" | grep -nF 'x7_cmd_drain_saves() != 0' | cut -d: -f1)" ] ||
+		{ echo "FAIL: $f() runs before the save drain"; rc=1; }
+done
+! echo "$PERFORM" | grep -qF 'x7_cmd_write_last("save 99 fail")' ||
+	{ echo "FAIL: a fabricated last= line is written on abort"; rc=1; }
 # the flag is cleared by the safe point, not before it in main()
 echo "$PERFORM" | grep -qF 'x7_reset_pending = 0' ||
 	{ echo "FAIL: the deferred reset flag is not cleared"; rc=1; }
@@ -597,7 +613,7 @@ awk '/^static void intExecute\(/,/^}/' "$PCINT" | grep -qF 'x7_reset_pending' ||
 
 # PCSX4All must answer SAVE_STATE_SLOT 99 in last= so x7-position at POWER
 # can confirm the save (it has no other result line for this emulator)
-RUN_STATE=$(awk '/^static void run_state\(/,/^}/' "$PCPORT")
+RUN_STATE=$(awk '/^static int run_state\(/,/^}/' "$PCPORT")
 echo "$RUN_STATE" | grep -qF 'x7_cmd_write_last(result)' ||
 	{ echo "FAIL: run_state does not report its result in last="; rc=1; }
 echo "$RUN_STATE" | grep -qF '"save"' &&
