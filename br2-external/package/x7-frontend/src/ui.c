@@ -396,6 +396,12 @@ void draw_ui(int textvis)
 	/* the Apps and Settings tabs draw their own page */
 	if (state == ST_PAGE) {
 		nav_draw_page();
+		/* the USB question and the repair panel can be up over it
+		 * (a transfer started from Settings' Transfer files row) */
+		if (usbx_open())
+			usbx_draw();
+		else if (repair_open)
+			draw_repair();
 		return;
 	}
 

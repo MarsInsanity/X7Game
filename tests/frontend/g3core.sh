@@ -857,12 +857,12 @@ g3_cfg dev_options=1
 g3_sec child=0
 # the probe walks Settings > System > Developer options and notes the rows'
 # places (as B1 notes Security's and Child mode's)
-g3_srun g3secsh-pr "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs 9)A,w800,$(g3_downs 6)A,w800,q"
+g3_srun g3secsh-pr "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs 9)A,w800,$(g3_downs 8)A,w800,q"
 srow=$(g3_row g3secsh-pr 1 System)
 drow=$(g3_row g3secsh-pr 2 'Developer options')
 urow=$(g3_row g3secsh-pr 3 'USB debug shell')
 g3_ck "Settings' System is row $srow, System's Developer options row $drow, the page's USB debug shell row $urow" \
-	test "$srow" = 9 -a "$drow" = 6 -a "$urow" = 2
+	test "$srow" = 9 -a "$drow" = 8 -a "$urow" = 2
 # with the PIN: the switch asks for it; backing out leaves the shell off
 g3_srun g3secsh-off "$PGROOT" "w300,$G3PIN,w500,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$urow")A,w800,B,w800,q"
 g3_ck "the switch asked for the PIN (the wheel's page, its open said)" \
@@ -899,9 +899,9 @@ echo keep >"$PGSHARE/saves/neogeo/kof98.srm"
 mkdir -p "$PGSHARE/saves/arcade" "$FE/g3neokeep"
 echo keep >"$FE/g3neokeep/kof98.cache"
 ln -s "$FE/g3neokeep" "$PGSHARE/saves/arcade/fbalpha2012_neogeo_cache"
-g3_srun g3neo-pr "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,q"
+g3_srun g3neo-pr "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs 8)A,w800,q"
 nrow=$(g3_row g3neo-pr 3 'Delete Neo Geo cache')
-g3_srun g3neo "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$nrow")A,w1200,q"
+g3_srun g3neo "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs 8)A,w800,$(g3_downs "$nrow")A,w1200,q"
 g3_ck "Delete Neo Geo cache (row $nrow): the three cache folders went, the save and the link's target stayed" \
 	sh -c "test -n '$nrow' &&
 	       grep -q 'x7fe: neo geo cache: 3 folders' '$LOG/g3neo.err' &&
@@ -911,7 +911,7 @@ g3_ck "Delete Neo Geo cache (row $nrow): the three cache folders went, the save 
 	       ! test -e '$PGSHARE/saves-child/fbneo/fbalpha2012_neogeo_cache' &&
 	       test -f '$PGSHARE/saves/neogeo/kof98.srm' &&
 	       test -f '$FE/g3neokeep/kof98.cache'"
-g3_srun g3neo2 "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs "$drow")A,w800,$(g3_downs "$nrow")A,w1200,q"
+g3_srun g3neo2 "$PGROOT" "w300,R1,w600,R1,w800,$(g3_downs "$srow")A,w800,$(g3_downs 8)A,w800,$(g3_downs "$nrow")A,w1200,q"
 g3_ck "and again: there is none to delete" \
 	grep -q 'x7fe: toast There is no Neo Geo cache to delete' "$LOG/g3neo2.err"
 rm -rf "$FE/g3neokeep"

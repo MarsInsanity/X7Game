@@ -903,3 +903,7 @@ This is the console's live system, not stored files. It cannot be changed, copie
 These files start the console. If you change them, it might not start any more. Go on?	ไฟล์เหล่านี้ใช้เปิดเครื่อง หากคุณเปลี่ยนแปลง เครื่องอาจเปิดไม่ติดอีก ดำเนินการต่อหรือไม่?
 The security settings cannot be saved, so the PIN is not asked here.	ไม่สามารถบันทึกการตั้งค่าความปลอดภัยได้ จึงไม่ถาม PIN ที่นี่
 This folder is read-only	โฟลเดอร์นี้อ่านได้อย่างเดียว
+Ask	ถาม
+When connected to a computer	เมื่อเชื่อมต่อกับคอมพิวเตอร์
+Connect the USB cable to a computer.	เชื่อมต่อสาย USB กับคอมพิวเตอร์
+X7DATA will appear there as a USB drive.	X7DATA จะแสดงที่นั่นเป็นไดรฟ์ USB

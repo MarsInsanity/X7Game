@@ -903,3 +903,7 @@ This is the console's live system, not stored files. It cannot be changed, copie
 These files start the console. If you change them, it might not start any more. Go on?	Ove datoteke pokreću konzolu. Ako ih promijeniš, možda se više neće pokrenuti. Nastaviti?
 The security settings cannot be saved, so the PIN is not asked here.	Bezbjednosna podešavanja ne mogu da se sačuvaju, pa se PIN ovdje ne traži.
 This folder is read-only	Ova fascikla je samo za čitanje
+Ask	Pitaj
+When connected to a computer	Kada se poveze sa racunarom
+Connect the USB cable to a computer.	Povezi USB kabl sa racunarom.
+X7DATA will appear there as a USB drive.	X7DATA ce se tamo pojaviti kao USB disk.

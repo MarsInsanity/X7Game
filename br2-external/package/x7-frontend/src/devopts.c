@@ -68,17 +68,24 @@ static void squeeze(char *dst, size_t n, const char *p, const char *e)
 	dst[k] = 0;
 }
 
-/* both values as the system reads them */
-static void read_all(int v[2])
+/* both values as the system reads them; uc gets the last usb_connect value
+ * as a valid word (an unknown or empty value fails closed as "charge"), and
+ * has_uc says whether the file had such a line. 1 when the file was read,
+ * 0 when it is missing or unreadable. */
+static int read_all(int v[2], char *uc, size_t ucn, int *has_uc)
 {
-	char buf[512], key[32], val[16];
+	char buf[512], key[32], val[32];
 	const char *p, *nl, *eq;
 	int i;
 
 	v[0] = defaults[0];
 	v[1] = defaults[1];
+	if (uc && ucn)
+		uc[0] = 0;
+	if (has_uc)
+		*has_uc = 0;
 	if (bootfile_read(DEVOPTS_FILE, buf, sizeof(buf)) < 0)
-		return;
+		return 0;
 	for (p = buf; *p; p = *nl ? nl + 1 : nl) {
 		nl = strchr(p, '\n');
 		if (!nl)
@@ -88,6 +95,23 @@ static void read_all(int v[2])
 			continue;
 		squeeze(key, sizeof(key), p, eq);
 		squeeze(val, sizeof(val), eq + 1, nl);
+		if (!strcmp(key, "usb_connect")) {
+			if (has_uc)
+				*has_uc = 1;
+			if (uc && ucn) {
+				/* i18n: no */
+				if (!strcmp(val, "ask") ||
+				    !strcmp(val, "files") ||
+				    !strcmp(val, "debug") ||
+				    !strcmp(val, "charge"))
+					snprintf(uc, ucn, "%s", val);
+				else {
+					/* i18n: no */
+					snprintf(uc, ucn, "charge");
+				}
+			}
+			continue;
+		}
 		for (i = 0; i < 2; i++) {
 			if (strcmp(key, keys[i]))
 				continue;
@@ -98,6 +122,7 @@ static void read_all(int v[2])
 				v[i] = 0;
 		}
 	}
+	return 1;
 }
 
 int devopts_get(enum devopt o)
@@ -106,29 +131,91 @@ int devopts_get(enum devopt o)
 
 	if ((unsigned)o > DEVOPT_BOOT_CONSOLE)
 		return 0;
-	read_all(v);
+	read_all(v, NULL, 0, NULL);
 	return v[o];
+}
+
+int devopts_usb_connect(char *out, size_t n)
+{
+	char uc[32];
+	int v[2];
+
+	if (out && n)
+		out[0] = 0;
+	if (!read_all(v, uc, sizeof(uc), NULL) || !uc[0])
+		return 0;
+	if (out && n)
+		snprintf(out, n, "%s", uc);
+	return 1;
+}
+
+/* usb_shell and boot_console written whole; a usb_connect line the file has
+ * is kept when has_uc says so (uc its value), and left out otherwise */
+static int write_opts(int v[2], const char *uc, int has_uc)
+{
+	char text[128];
+	int n;
+
+	/* i18n: no */
+	n = snprintf(text, sizeof(text), "%s=%s\n%s=%s\n", keys[0],
+		     v[0] ? "on" : "off", keys[1], v[1] ? "on" : "off");
+	if (has_uc && n > 0 && (size_t)n < sizeof(text))
+		snprintf(text + n, sizeof(text) - (size_t)n,
+			 "usb_connect=%s\n", uc ? uc : "");
+	return bootfile_write(DEVOPTS_FILE, text);
 }
 
 int devopts_set(enum devopt o, int on)
 {
-	char text[96];
-	int v[2];
+	char uc[32];
+	int v[2], has_uc;
 
 	if ((unsigned)o > DEVOPT_BOOT_CONSOLE)
 		return -1;
-	read_all(v);
+	read_all(v, uc, sizeof(uc), &has_uc);
 	v[o] = !!on;
-	/* i18n: no */
-	snprintf(text, sizeof(text), "%s=%s\n%s=%s\n", keys[0],
-		 v[0] ? "on" : "off", keys[1], v[1] ? "on" : "off");
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: devopts %s=%s\n", keys[o], v[o] ? "on" : "off");
 #endif
-	if (bootfile_write(DEVOPTS_FILE, text))
+	if (write_opts(v, uc, has_uc))
 		return -1;
 	if (o == DEVOPT_USB_SHELL)
 		usb_shell_apply();
+	return 0;
+}
+
+int devopts_set_usb_connect(const char *value)
+{
+	char uc[32];
+	int v[2], has_uc, clear;
+
+	if (value && *value)
+		clear = 0;
+	else
+		clear = 1;
+	if (!clear &&
+	    strcmp(value, "ask") && strcmp(value, "files") &&
+	    strcmp(value, "debug") && strcmp(value, "charge"))
+		return -1;
+	read_all(v, uc, sizeof(uc), &has_uc);
+	if (clear) {
+		if (!has_uc)
+			return 0;	/* no file or no line: nothing to do */
+		uc[0] = 0;
+		has_uc = 0;
+	} else {
+		snprintf(uc, sizeof(uc), "%s", value);
+		has_uc = 1;
+	}
+#ifdef X7_HEADLESS
+	if (clear)
+		fprintf(stderr, "x7fe: devopts usb_connect cleared\n");
+	else
+		fprintf(stderr, "x7fe: devopts usb_connect=%s\n", value);
+#endif
+	if (write_opts(v, uc, has_uc))
+		return -1;
+	usb_shell_apply();
 	return 0;
 }
 

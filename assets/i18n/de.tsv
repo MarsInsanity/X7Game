@@ -903,3 +903,7 @@ This is the console's live system, not stored files. It cannot be changed, copie
 These files start the console. If you change them, it might not start any more. Go on?	Diese Dateien starten die Konsole. Wenn du sie änderst, startet sie vielleicht nicht mehr. Fortfahren?
 The security settings cannot be saved, so the PIN is not asked here.	Die Sicherheitseinstellungen können nicht gespeichert werden, deshalb wird hier nicht nach der PIN gefragt.
 This folder is read-only	Dieser Ordner ist schreibgeschützt
+Ask	Fragen
+When connected to a computer	Bei Verbindung mit einem Computer
+Connect the USB cable to a computer.	Verbinde das USB-Kabel mit einem Computer.
+X7DATA will appear there as a USB drive.	X7DATA erscheint dort als USB-Laufwerk.

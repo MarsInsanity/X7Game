@@ -125,7 +125,7 @@ bound() {
 unbind() {
 	bound || { rm -f "$BOUND"; return 0; }
 	rm -f "$BOUND"
-	echo "" > "$G/UDC"
+	udc_write ""
 	i=0
 	while bound && test $i -lt 20; do
 		sleep 0.1
@@ -189,14 +189,21 @@ power_config() {
 	echo 2 > "$G/configs/c.1/MaxPower" 2>/dev/null
 }
 
+# The only write to the UDC, bound or unbound: the power attributes are
+# written first every time so no UDC write can leave the gadget to be
+# enumerated with the configfs defaults (0x80, 500 mA) instead of 0xc0/2.
+udc_write() {	# <udc name, empty to unbind>
+	power_config
+	echo "$1" > "$G/UDC" 2>/dev/null
+}
+
 # Plug the gadget into the board's USB device controller (the OTG port,
 # 18844000.usb). Normally it is already there; otherwise wait for it in the
 # background so the start-up goes on.
 bind() {
 	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
 	test -n "$udc" || return 1
-	power_config
-	if echo "$udc" > "$G/UDC" 2>/dev/null; then
+	if udc_write "$udc"; then
 		rm -f "$BOUND"
 		now=$(up_cs) && echo "$now" 2>/dev/null > "$BOUND"
 		return 0
@@ -215,6 +222,7 @@ make_serial() {
 		echo "X7GAME-R36SX-2" > "$G/strings/0x409/serialnumber"
 		echo "X7 Game" > "$G/strings/0x409/manufacturer"
 		mkdir -p "$G/configs/c.1/strings/0x409"
+		power_config
 		mkdir -p "$G/functions/acm.usb0"
 		ln -s "$G/functions/acm.usb0" "$G/configs/c.1/acm.usb0"
 		serial_descriptor
