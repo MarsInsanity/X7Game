@@ -896,7 +896,6 @@ This name cannot be used	Dieser Name kann nicht verwendet werden
 Total	Gesamt
 Used	Belegt
 View	Ansehen
-Wrong PIN	Falsche PIN
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Das ist das laufende System der Konsole, keine gespeicherten Dateien. Es kann hier nicht geändert, kopiert oder gemessen werden.
 These files start the console. If you change them, it might not start any more. Go on?	Diese Dateien starten die Konsole. Wenn du sie änderst, startet sie vielleicht nicht mehr. Fortfahren?
 The security settings cannot be saved, so the PIN is not asked here.	Die Sicherheitseinstellungen können nicht gespeichert werden, deshalb wird hier nicht nach der PIN gefragt.

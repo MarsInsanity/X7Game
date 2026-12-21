@@ -35,7 +35,10 @@ echo "== builds =="
 python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$GEN/i18n_data.h" \
 	>"$U/gen.log" 2>&1 || { bad "gen.py"; cat "$U/gen.log"; }
 if gcc $SAN -std=gnu11 -DX7_HEADLESS $XWARN -I"$SRC" -I"$GEN" -o "$BIN" \
-    "$SRC/x7files.c" "$SRC/fileops.c" "$SRC/security.c" $LIBSRC -lm \
+    "$SRC/x7files.c" "$SRC/fileops.c" "$SRC/security.c" $LIBSRC \
+    "$HERE/statwrap.c" -Wl,--wrap=statfs,--wrap=statfs64,--wrap=fstatfs \
+    -Wl,--wrap=fstatfs64,--wrap=statvfs,--wrap=statvfs64,--wrap=fstatvfs \
+    -Wl,--wrap=fstatvfs64 -lm \
     2>"$U/build.log" && [ ! -s "$U/build.log" ]; then
 	ok "x7files test build (ASan + UBSan), zero warnings"
 else
@@ -47,7 +50,10 @@ fi
 FIT=$U/fit-test
 if gcc $SAN -std=gnu11 -DX7_HEADLESS $XWARN \
     -Wno-unused-function -I"$SRC" -I"$GEN" -o "$FIT" "$HERE/fit_test.c" \
-    "$SRC/fileops.c" "$SRC/security.c" $LIBSRC -lm 2>"$U/fit-build.log" &&
+    "$SRC/fileops.c" "$SRC/security.c" $LIBSRC "$HERE/statwrap.c" \
+    -Wl,--wrap=statfs,--wrap=statfs64,--wrap=fstatfs,--wrap=fstatfs64 \
+    -Wl,--wrap=statvfs,--wrap=statvfs64,--wrap=fstatvfs,--wrap=fstatvfs64 \
+    -lm 2>"$U/fit-build.log" &&
    [ ! -s "$U/fit-build.log" ]; then
 	ok "the cut-name test builds (ASan + UBSan), zero warnings"
 	if ASAN_OPTIONS=detect_leaks=1 "$FIT" >"$U/fit.out" 2>&1; then
@@ -107,6 +113,21 @@ world() {
 }
 pin() { env X7FE_SEC_DIR="$W/sec" "$MKPIN" "$@"; }
 
+# pinseq <digits>: the PIN wheel's keys to enter them, the last A entering
+# (Up starts an untouched slot at 0 going up, Down at 9 going down)
+pinseq() {
+	local s=$1 out="" d i j n k
+
+	for ((i = 0; i < ${#s}; i++)); do
+		d=${s:i:1}
+		if [ "$d" -le 4 ]; then k=U; n=$((d + 1));
+		else k=D; n=$((10 - d)); fi
+		for ((j = 0; j < n; j++)); do out="$out$k,"; done
+		out="${out}A,"
+	done
+	printf '%s' "${out%,}"
+}
+
 # ui <name> <script> [VAR=value ...]: one run; RC, and the trace in $ERR
 ui() {
 	local name=$1 script=$2
@@ -134,6 +155,7 @@ expect() {	# expect <name> <condition...>: the condition is a command
 }
 body() { [ "$(cat "$1" 2>/dev/null)" = "$2" ]; }
 gone() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
+differs() { [ -s "$1" ] && [ -s "$2" ] && ! cmp -s "$1" "$2"; }
 finish() {	# finish <name>: the run ended well and said nothing wrong
 	if [ "$RC" -ne 0 ] || ! sane; then
 		bad "$1: exit $RC or a sanitizer report"
@@ -183,27 +205,39 @@ expect "... and the folder behind it is not listed" untraced "boot"
 
 echo "== the PIN =="
 world; pin 1111
-ui pin-ok 'U,A,A,A,A,A,ST,sP'
+ui pin-ok "A,sPAD,$(pinseq 1111)"
 finish pin-ok
+expect "the PIN pad is drawn: a headless snapshot" \
+	[ -s "$OUT/pin-ok/PAD.ppm" ]
+expect "... with every glyph" \
+	grep -qF "x7ui: snapshot PAD missing=0" "$ERR"
+expect "... it is the frontend's wheel (4 slots)" \
+	grep -qF "x7ui: pinpad wheel 4" "$ERR"
 expect "with a PIN set, \"..\" is listed at /share" ptraced "panel 0 $S"
 expect "the PIN opens the folder above: unlocked, panel at /" traced "unlocked"
 expect "... the panel goes up" ptraced "panel 0 $W"
 # a 6-digit PIN whose file lost its pin_len line: the length is not known,
-# so the prompt takes 4..6 digits and checks them (a guess of 4 would lock
-# it out)
+# so the pad asks 4, 5 or 6 first (the wheel's length cards) and checks
+# what was typed (a guess of 4 would lock it out)
 world; pin 111111 nolen
-ui pin-nolen 'U,A,A,A,A,A,A,A,ST,sP'
+ui pin-nolen "A,sLEN,R,R,A,$(pinseq 111111)"
 finish pin-nolen
-expect "a 6-digit PIN with no pin_len line: still opens" traced "unlocked"
+expect "a 6-digit PIN with no pin_len line: the length cards first" \
+	grep -qF "x7ui: pinpad length cards" "$ERR"
+expect "... the 6-digit wheel opens" \
+	grep -qF "x7ui: pinpad wheel 6" "$ERR"
+expect "... and the PIN still opens" traced "unlocked"
 world; pin 111111
-ui pin-six 'U,A,A,A,A,A,A,A,ST,sP'
+ui pin-six "A,$(pinseq 111111)"
 finish pin-six
 expect "a 6-digit PIN with its length known: opens" traced "unlocked"
+expect "... the wheel has its 6 slots" \
+	grep -qF "x7ui: pinpad wheel 6" "$ERR"
 # tries that cannot be written (a damaged security or playtime file): the
 # PIN is not asked here - a start of the program would give the tries back
 for dmg in nultail badusage; do
 	world; pin 1111 $dmg
-	ui "pin-$dmg" 'U,A,A,A,A,A,ST,A'
+	ui "pin-$dmg" 'A,A'
 	finish "pin-$dmg"
 	expect "$dmg: said, the PIN is not asked" \
 		traced "msg System files | The security settings cannot be saved"
@@ -214,44 +248,111 @@ done
 # not ask for the PIN again (a start of the program would give the tries
 # back), and says why - the same words as for a damaged file
 world; pin 1111 nosave
-ui pin-nosave 'U,A,R,A,A,A,A,ST,A,A,U,A,A,U,A,A'
+ui pin-nosave "A,$(pinseq 0000),A,A,A,A,A"
 finish pin-nosave
 NOSAVE="msg System files | The security settings cannot be saved"
-expect "a try that cannot be saved: the wrong PIN was said" \
-	traced "msg Wrong PIN | tries left: 4"
-expect "... and why the PIN stops being asked" traced "tries lost"
-expect "... asked once only" \
-	[ "$(grep -c 'msg Wrong PIN' "$ERR")" -eq 1 ]
+expect "a try that cannot be saved: tries lost" traced "tries lost"
+expect "... and why the PIN stops being asked" traced "$NOSAVE"
+expect "... the pad opened once only" \
+	[ "$(grep -c '^x7ui: pinpad wheel' "$ERR")" -eq 1 ]
 expect "... said again at every later try, no prompt" \
 	[ "$(grep -cF "x7files: $NOSAVE" "$ERR")" -ge 3 ]
 expect "... nothing opened" untraced "unlocked"
 world; pin 1111
-ui pin-wrong 'U,A,R,A,A,A,A,ST,A'
+ui pin-wrong "A,sPAD,$(pinseq 0000),sWRONG"
 finish pin-wrong
-expect "a wrong PIN: Wrong PIN, tries left" traced "msg Wrong PIN | tries left: 4"
+expect "a wrong PIN: the wheel stays up and shows tries left" \
+	grep -qF "x7ui: pinpad status tries left: 4" "$ERR"
+expect "... the status line is on the wheel (the snapshot changed)" \
+	differs "$OUT/pin-wrong/PAD.ppm" "$OUT/pin-wrong/WRONG.ppm"
 expect "... and nothing opened" untraced "unlocked"
 expect "... the panel stayed" puntraced "panel 0 $W"
 world; pin 1111
-ui pin-cancel 'U,A,B,B,B,B,B'
+ui pin-cancel "A,sBEFORE,B"
 finish pin-cancel
-expect "B cancels the PIN prompt: nothing opened" untraced "unlocked"
+expect "B cancels the PIN pad: nothing opened" untraced "unlocked"
+expect "... the snapshot is the pad" [ -s "$OUT/pin-cancel/BEFORE.ppm" ]
 world; pin 1111
-ui pin-link 'D,D,A,A,A,A,A,ST'
+ui pin-link "D,D,A,$(pinseq 1111)"
 finish pin-link
 expect "a link out of /share asks the PIN, and with it goes in" traced "unlocked"
 expect "... to the real folder behind the link" ptraced "panel 0 $W/boot"
 world; pin 1111
-wrong='U,A,R,A,A,A,A,ST,A'
-ui pin-lockout "$wrong,$wrong,$wrong,$wrong,$wrong,U,A"
+ui pin-lockout "A,$(pinseq 0000),A,A,A,A,A,A,A,sLOCK"
 finish pin-lockout
-expect "five wrong PINs: the cool-down is said" traced "msg System files | Try again in"
+expect "wrong PINs: the wheel shows the tries left" \
+	grep -qF "x7ui: pinpad status tries left: 4" "$ERR"
+expect "... five wrong PINs: the cool-down is shown on the wheel" \
+	grep -qF "x7ui: pinpad status Try again in" "$ERR"
+expect "... the wheel says it is waiting" traced "pin wait"
+expect "... extra A presses during the cool-down add no try" \
+	[ "$(grep -cE '^x7files: pin (wrong|wait)' "$ERR")" -eq 5 ]
+expect "... nor change the card's count" grep -qx 'fail=5' "$W/sec/security"
 expect "... and never unlocked" untraced "unlocked"
-ui pin-lockout-again 'U,A'
+expect "... the lockout screen is a snapshot" [ -s "$OUT/pin-lockout/LOCK.ppm" ]
+ui pin-lockout-again "A,sAGAIN"
 finish pin-lockout-again
 expect "... and a new start still waits: the cool-down is in the file" \
-	traced "msg System files | Try again in"
+	grep -qF "x7ui: pinpad status Try again in" "$ERR"
+expect "... drawn on the wheel's first frame" [ -s "$OUT/pin-lockout-again/AGAIN.ppm" ]
+# after the cool-down has passed, one more try is allowed: a wrong one is
+# checked, counted (fail=6) and starts the next cool-down at 1:00
+sed -i '/^fail_until=/d' "$W/sec/security"
+ui pin-after-cool "A,$(pinseq 0000)"
+finish pin-after-cool
+expect "after the cool-down one more try is allowed: it was checked" \
+	traced "pin wait"
+expect "... counted: the next wait starts at its level" \
+	grep -qx 'fail=6' "$W/sec/security"
+expect "... shown on the wheel" \
+	grep -qE 'x7ui: pinpad status Try again in (0:59|1:00)' "$ERR"
+expect "... and nothing opened" untraced "unlocked"
+# SIGTERM while the pad is up (the test build held open like the device)
+# ends it at once, not unlocked; the cool-down line counts down meanwhile
 world; pin 1111
-ui pin-once 'U,A,A,A,A,A,ST,D,D,A,B,B,B'
+fail_until=$(( $(date +%s) + 4 ))
+sed -i -e 's/^fail=.*/fail=5/' -e "s/^fail_until=.*/fail_until=$fail_until/" \
+    "$W/sec/security"
+mkdir -p "$OUT/pin-term"
+ERR=$U/pin-term.err
+env X7FILES_ROOT="$W/share" X7FILES_TOP="$W" X7FILES_USB="$W/usbflag" \
+    X7FILES_MOUNTED=1 X7FE_ROOT="$W/root" X7FE_SEC_DIR="$W/sec" \
+    X7FE_OUT="$OUT/pin-term" X7FE_SCRIPT="A" X7FE_BLOCK=1 \
+    X7_THEME=light X7_LANG=en ASAN_OPTIONS=detect_leaks=1 \
+    "$BIN" >/dev/null 2>"$ERR" &
+pid=$!
+n=0
+until [ "$(grep '^x7ui: pinpad status Try again in' "$ERR" 2>/dev/null |
+           sort -u | wc -l)" -ge 2 ] || [ "$n" -gt 160 ]; do
+    sleep 0.05
+    n=$((n + 1))
+done
+sleep 0.2
+kill -TERM "$pid" 2>/dev/null
+n=0
+while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 100 ]; do
+    sleep 0.05
+    n=$((n + 1))
+done
+if kill -0 "$pid" 2>/dev/null; then
+    kill -KILL "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    bad "SIGTERM with the PIN pad up (X7FE_BLOCK) did not end it"
+else
+    wait "$pid"
+    RC=$?
+    expect "SIGTERM with the PIN pad up (X7FE_BLOCK) ends it: not unlocked" \
+        [ "$RC" -eq 0 ]
+    expect "... the pad was up first" \
+        grep -q '^x7ui: pinpad wheel 4' "$ERR"
+    expect "... the cool-down line recorded a new second" \
+        [ "$(grep '^x7ui: pinpad status Try again in' "$ERR" |
+            sort -u | wc -l)" -ge 2 ]
+    expect "... no sanitizer report" sane
+    expect "... and nothing was unlocked" untraced "unlocked"
+fi
+world; pin 1111
+ui pin-once "A,$(pinseq 1111),D,D,A,B,B,B"
 finish pin-once
 expect "the PIN is asked once per run" [ "$(grep -c '^x7files: unlocked' "$ERR")" -eq 1 ]
 world; pin - garbage
@@ -305,13 +406,13 @@ expect "a PC has the drive, no PIN: said, and quits" \
 	traced "msg File Manager | A computer is using the card. Eject it there first."
 expect "... without showing anything" untraced "panel"
 world; pin 1111
-ui unmounted-pin 'A,R,A,A,A,A,A,ST' X7FILES_MOUNTED=0
+ui unmounted-pin "A,R,A,$(pinseq 1111)" X7FILES_MOUNTED=0
 finish unmounted-pin
 expect "no /share, a PIN: offered, the PIN given: starts at /" ptraced "panel 0 $W"
 world; pin 1111
 : >"$W/usbflag"
 # the PC has the drive: start at / with the PIN, go into /share, copy out of it
-ui usb-op 'A,R,A,A,A,A,A,ST,D,D,D,D,A,D,D,D,X,A,w2000'
+ui usb-op "A,R,A,$(pinseq 1111),D,D,D,D,A,D,D,D,X,A,w2000"
 finish usb-op
 expect "a PC has the drive: no copy out of /share" gone "$W/b.txt"
 expect "... and it said so in the operation too" [ "$(grep -c 'A computer is using the card' "$ERR")" -ge 2 ]
@@ -407,6 +508,65 @@ ui size 'X,D,D,D,D,A,sSZ,B'
 finish size
 expect "size: a page with the numbers (no crash)" [ -s "$OUT/size/SZ.ppm" ]
 
+echo "== a big tree: the delete question at once, then progress, B cancels =="
+# 5,000 small files in 200 folders: the question comes before any scan, the
+# marked folders go, and B stops a delete half way
+bigtree() {
+	rm -rf "$1"
+	python3 - "$1" <<'PY'
+import os, sys
+root = sys.argv[1]
+os.mkdir(root)
+for i in range(200):
+    d = os.path.join(root, "d%03d" % i)
+    os.mkdir(d)
+    for j in range(25):
+        open(os.path.join(d, "f%02d.txt" % j), "w").close()
+PY
+}
+# world has Big at the top of the list (the first folder)
+world
+bigtree "$S/Big"
+ui big-del-ask 'A,Y,A,X,D,D,A,w300'
+finish big-del-ask
+df0=$(sed -n 's/^x7files: delete 200 frame \([0-9][0-9]*\) statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
+sc=$(sed -n 's/^x7files: ask delete 200 mount-scans \([0-9][0-9]*\) frame [0-9][0-9]* statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
+af=$(sed -n 's/^x7files: ask delete 200 mount-scans [0-9][0-9]* frame \([0-9][0-9]*\) statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
+sf0=$(sed -n 's/^x7files: delete 200 frame [0-9][0-9]* statfs \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
+sf1=$(sed -n 's/^x7files: ask delete 200 mount-scans [0-9][0-9]* frame [0-9][0-9]* statfs \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
+expect "a big marked tree: Delete asks for the 200 marked folders" \
+	traced "ask delete 200"
+expect "... with the mount table read twice, not once per name (no scan before it)" \
+	test -n "$sc" -a "$sc" -le 2
+expect "... within 2 script frames of choosing Delete" \
+	test -n "$df0" -a -n "$af" -a "$((af - df0))" -le 32
+expect "... with no statfs/statvfs call between choosing Delete and it" \
+	test -n "$sf0" -a -n "$sf1" -a "$sf1" = "$sf0"
+expect "... and the Delete question is on the screen" \
+	grep -qF 'x7fe: dialog title=[Delete]' "$ERR"
+expect "the delete timing trace names choosing Delete, the checks and the question drawn" \
+	test "$(grep -c '^x7-files: delete timing: ' "$ERR")" -ge 5
+expect "... with chosen and question drawn" \
+	grep -qF 'x7-files: delete timing: chosen t=' "$ERR"
+expect "... and question drawn" \
+	grep -qF 'x7-files: delete timing: question drawn t=' "$ERR"
+ui big-del-yes 'A,Y,A,X,D,D,A,R,A,w3000'
+finish big-del-yes
+expect "the marked folders of a big tree go with everything in them" \
+	test -d "$S/Big" -a -z "$(ls -A "$S/Big")"
+expect "... and it says Done" traced "toast Done"
+world
+bigtree "$S/Big"
+ui big-del-cancel 'X,D,D,D,A,R,A,sPROG,w32,B,w3000'
+finish big-del-cancel
+left=$(find "$S/Big" -type f 2>/dev/null | wc -l)
+expect "B during a delete of a big tree: the progress page was drawn" \
+	[ -s "$OUT/big-del-cancel/PROG.ppm" ]
+expect "... some of the tree is gone and the rest stays" \
+	test "$left" -gt 0 -a "$left" -lt 5000
+expect "... and it says Cancelled" traced "toast Cancelled"
+expect "... with no error reported" untraced "msg Error"
+
 echo "== rename, new folder =="
 world
 ui rename 'D,D,X,D,D,A,B,B,B,B,B,A,ST,w1000'
@@ -446,14 +606,14 @@ expect "... nor the other panel" puntraced "panel 1 $W"
 expect "... the copy had been made" body "$W/share.gone/Dir1/b.txt" bee
 
 echo "== the running system and the boot partition =="
-# mi <mount point> <type>: a mount table in which the world's device is
-# that mount (the real table says the world is stored files)
+# mi <mount point> <type> [rw|ro]: a mount table in which the world's
+# device is that mount (the real table says the world is stored files)
 mi() {
-	local d maj min
+	local d maj min opt=${3:-rw}
 	d=$(stat -c %d "$W")
 	maj=$(( ((d >> 8) & 0xfff) | ((d >> 32) & ~0xfff) ))
 	min=$(( (d & 0xff) | ((d >> 12) & ~0xff) ))
-	printf '36 1 %s:%s / %s rw - %s src rw\n' "$maj" "$min" "$1" "$2" \
+	printf '36 1 %s:%s / %s %s - %s src rw\n' "$maj" "$min" "$1" "$opt" "$2" \
 		>"$U/mountinfo"
 }
 SYS="msg System files | This is the console's live system"
@@ -532,6 +692,16 @@ world
 ui ro-elsewhere 'D,D,X,D,D,D,A,R,A,w2500' X7FILES_RDONLY="$W/etc"
 finish ro-elsewhere
 expect "read-only somewhere else: delete goes" gone "$S/b.txt"
+# read-only from the mount table's ro flag (the mount's own or the
+# superblock's options)
+world
+mi / ext4 ro
+ui ro-mount 'D,D,X,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
+finish ro-mount
+expect "a ro mount in the table: delete refused, said once" traced "$RO"
+expect "... once" [ "$(grep -cF "x7files: $RO" "$ERR")" -eq 1 ]
+expect "... before any question" untraced "ask delete"
+expect "... the file is there" body "$S/b.txt" bee
 
 world
 mi /boot vfat

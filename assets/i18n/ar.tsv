@@ -901,7 +901,6 @@ This name cannot be used	لا يمكن استخدام هذا الاسم
 Total	الإجمالي
 Used	المستخدم
 View	عرض
-Wrong PIN	‏PIN غير صحيح
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	هذا هو النظام الجاري تشغيله في الجهاز، وليس ملفات مخزّنة. لا يمكن تغييره أو نسخه أو قياس حجمه هنا.
 These files start the console. If you change them, it might not start any more. Go on?	هذه الملفات تشغّل الجهاز. إذا غيّرتها فقد لا يعمل الجهاز بعد ذلك. هل تريد المتابعة؟
 The security settings cannot be saved, so the PIN is not asked here.	تعذّر حفظ إعدادات الأمان، لذلك لا يُطلب رمز PIN هنا.
