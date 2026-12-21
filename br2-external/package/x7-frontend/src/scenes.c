@@ -768,12 +768,37 @@ int build_home(struct r3d_item *items, int cap)
 	return nit;
 }
 
+/* how far the cartridges are off their places in a folder move: the
+ * pages' own moves (views.c) as the carousels' transitions run them, an
+ * opening page down and the new one from above, a closing one up and its
+ * parent from below; 0 at rest */
+static float folder_yoff(void)
+{
+	float t = (float)trans_t, k;
+
+	if (state == ST_FOLDER_IN) {
+		if (t < TO_GAME_IN)
+			return (float)VIEWS_MOVE_LO * ease_in(t / TO_GAME_IN);
+		k = ease_out((t - TO_GAME_IN) / (TO_GAME_END - TO_GAME_IN));
+		return -(float)VIEWS_MOVE_LO * (1.0f - k);
+	}
+	if (state == ST_FOLDER_OUT) {
+		if (t < TO_HOME_IN)
+			return -(float)VIEWS_MOVE_LO * ease_in(t / TO_HOME_IN);
+		k = ease_out((t - TO_HOME_IN) / (TO_HOME_END - TO_HOME_IN));
+		return (float)VIEWS_MOVE_LO * (1.0f - k);
+	}
+	return 0.0f;
+}
+
 /* the Game carousel: the system's media, every game the same model with
  * its label picture (the built-in sunset when it is not cached yet) */
 int build_game(struct r3d_item *items, int cap)
 {
 	struct x7_system *s = sys_model(cur_sys);
-	int nit = 0, i, i0, i1;
+	int nit = 0, i, i0, i1, fold = state == ST_FOLDER_IN ||
+					state == ST_FOLDER_OUT;
+	float fdy = fold ? folder_yoff() : 0.0f;
 
 	if (!s || !near_games(&i0, &i1))
 		return 0;
@@ -785,7 +810,10 @@ int build_game(struct r3d_item *items, int cap)
 			continue;
 		it = &items[nit++];
 		media_item(it, s, i, o);
-		float_apply(it, o, it->y);
+		if (fold)
+			it->y += fdy;
+		else
+			float_apply(it, o, it->y);
 		r3d_bbox(it);
 	}
 	return nit;

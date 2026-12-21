@@ -264,7 +264,7 @@ del_run() {	# del_run <tag> <root>: Home > psx > the game > Delete > yes
 # the same for a game in a folder that only sorts games (the page's one entry
 # is that folder: A opens it, <moves> goes to the game)
 del_in_run() {	# del_in_run <tag> <root> <moves>
-	run "$1" "$2" "A,w800,A,w300,$3X,w100,${PSXD}D,D,D,A,w50,R,A,w500"
+	run "$1" "$2" "A,w800,A,w1024,$3X,w100,${PSXD}D,D,D,A,w50,R,A,w500"
 }
 
 J=$FE/soroot-multi
