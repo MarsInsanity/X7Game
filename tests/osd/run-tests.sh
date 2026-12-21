@@ -518,14 +518,36 @@ for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect \
 	 'void (\*reset)(void)' 'match_cmd(line, "RESET")'; do
 	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
 done
-# RESET reaches the core's own reset, with the memory cards synced first and
-# any save/load waiting on a card dropped (it must not run into the new game)
+# RESET is deferred: the command runs inside the recompiler and must only
+# set a flag; psxReset() would clear recRAM under the executing block.
 PCPORT=$WORK/pc/src/port/r36sx/port.c
 RESET_FN=$(awk '/^static void cmd_reset\(/,/^}/' "$PCPORT")
-for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
-	echo "$RESET_FN" | grep -q "$f();" ||
-		{ echo "FAIL: cmd_reset does not call $f()"; rc=1; }
+for f in 'x7_reset_pending = 1' 'io_cycle_counter = 0'; do
+	echo "$RESET_FN" | grep -qF "$f" ||
+		{ echo "FAIL: cmd_reset does not $f"; rc=1; }
 done
+for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
+	echo "$RESET_FN" | grep -qF "$f();" &&
+		{ echo "FAIL: cmd_reset still calls $f() inside Execute()"; rc=1; }
+done
+# the safe point is after Execute() has unwound, in that order
+PERFORM=$(awk '/^static void x7_reset_perform\(/,/^}/' "$PCPORT")
+prev=0
+for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
+	line=$(echo "$PERFORM" | grep -nF "$f();" | head -1 | cut -d: -f1)
+	if [ -n "$line" ] && [ "$line" -gt "$prev" ]; then
+		prev=$line
+	else
+		echo "FAIL: x7_reset_perform missing or out of order at $f"; rc=1
+	fi
+done
+grep -A5 'psxCpu->Execute();' "$PCPORT" | grep -q 'x7_reset_perform()' ||
+	{ echo "FAIL: main() does not perform the deferred reset"; rc=1; }
+PCREC=$WORK/pc/src/recompiler/mips/recompiler.c
+[ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -ge 5 ] ||
+	{ echo "FAIL: the dispatch loops do not exit on a deferred reset"; rc=1; }
+grep -q 'extern unsigned int x7_reset_pending;' "$WORK/pc/src/r3000a.h" ||
+	{ echo "FAIL: the deferred reset flag is not shared with port.c"; rc=1; }
 for ops in cmd_ops menu_cmd_ops; do
 	awk "/^static const struct x7_cmd_ops $ops = \{/,/^};/" "$PCPORT" |
 		grep -q '\.reset = ' ||
