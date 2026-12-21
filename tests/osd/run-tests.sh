@@ -85,7 +85,7 @@ RA_SAVE=$WORK/ra/save.c
 # line after it
 fn() {	# fn <file> <name>
 	awk -v n="$2" '
-		!on && $0 ~ "^(static )?[a-z0-9_ ]+[ *]" n "\\(" { on = 1 }
+		!on && $0 ~ "^(static )?[A-Za-z0-9_ ]+[ *]" n "\\(" { on = 1 }
 		on { print }
 		on && /^}/ { exit }' "$1"
 }
@@ -476,6 +476,16 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 {
 	fn "$RA_FB" x7fb_scale_write
 } > "$WORK/ra_scale.h"
+# the sharp-bilinear scaling: the GMA plan, the scale line it writes and
+# the nearest prescale x7fb_blit puts into the framebuffer
+{
+	echo "/* taken from the patched RetroArch */"
+	grep -E '^#define X7FB_(MAX_W|MAX_H) ' "$RA_FB"
+	for f in x7fb_xrgb8888_to_rgb565 x7fb_put_row x7fb_clear_screen \
+		 x7fb_hw_plan x7fb_scale_write x7fb_set_output x7fb_blit; do
+		fn "$RA_FB" "$f"
+	done
+} > "$WORK/ra_sharp.h"
 {
 	echo "/* taken from the patched PCSX4All */"
 	grep -E '^#define X7_FB_[WH] ' "$WORK/pc/src/port/r36sx/x7_hw.h"
@@ -503,7 +513,7 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	sed -n '/^struct state_req {/,/^static int state_qn;/p' "$PC_CMD"
 	sed -n '/^static const struct x7_cmd_state_ops \*drain_ops;/p' "$PC_CMD"
 	for f in state_drop_first x7_cmd_queue_state x7_cmd_poll_states \
-		 x7_cmd_drain_states x7_cmd_reset_states; do
+		 x7_cmd_drain_states x7_cmd_drain_saves x7_cmd_reset_states; do
 		fn "$PC_CMD" "$f"
 	done
 } > "$WORK/pc_state.h"
@@ -514,8 +524,109 @@ for f in command_x7_osd_parse x7fb_pill_fill_colour x7fb_pill_rect \
 	grep -q "$f" "$WORK/ra_osd.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
 for f in x7_osd_parse x7_osd_fill_colour skip_blank x7_osd_rect \
-	 x7_osd_hex x7_osd_env 'struct x7_cmd_ops {' run_line; do
+	 x7_osd_hex x7_osd_env 'struct x7_cmd_ops {' run_line \
+	 'void (\*reset)(void)' 'match_cmd(line, "RESET")'; do
 	grep -q "$f" "$WORK/pc_osd.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
+done
+# RESET is deferred: the command runs inside the recompiler and must only
+# set a flag; psxReset() would clear recRAM under the executing block.
+PCPORT=$WORK/pc/src/port/r36sx/port.c
+RESET_FN=$(awk '/^static void cmd_reset\(/,/^}/' "$PCPORT")
+for f in 'x7_reset_pending = 1' 'io_cycle_counter = 0'; do
+	echo "$RESET_FN" | grep -qF "$f" ||
+		{ echo "FAIL: cmd_reset does not $f"; rc=1; }
+done
+for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
+	echo "$RESET_FN" | grep -qF "$f();" &&
+		{ echo "FAIL: cmd_reset still calls $f() inside Execute()"; rc=1; }
+done
+# the safe point is after Execute() has unwound, in that order
+PERFORM=$(awk '/^static void x7_reset_perform\(/,/^}/' "$PCPORT")
+prev=0
+for f in sioSyncMcds x7_cmd_drain_saves psxReset; do
+	line=$(echo "$PERFORM" | grep -nF "$f(" | head -1 | cut -d: -f1)
+	if [ -n "$line" ] && [ "$line" -gt "$prev" ]; then
+		prev=$line
+	else
+		echo "FAIL: x7_reset_perform missing or out of order at $f"; rc=1
+	fi
+done
+grep -A5 'psxCpu->Execute();' "$PCPORT" | grep -q 'x7_reset_perform()' ||
+	{ echo "FAIL: main() does not perform the deferred reset"; rc=1; }
+# stop the old game's audio with the SPU's real clear, and restart the disc
+# the way startup does (check the BIOS before psxReset)
+for f in pl_pause CDR_stop SPU_clear_running pl_resume check_spec_bios \
+	 LoadCdrom cheat_load CheckforCDROMid_applyhacks; do
+	echo "$PERFORM" | grep -qF "$f(" ||
+		{ echo "FAIL: x7_reset_perform does not call $f()"; rc=1; }
+done
+! echo "$PERFORM" | grep -qF 'SPU_async(' ||
+	{ echo "FAIL: SPU_async() is not a voice clear"; rc=1; }
+[ "$(echo "$PERFORM" | grep -nF 'check_spec_bios();' | head -1 | cut -d: -f1)" -lt \
+  "$(echo "$PERFORM" | grep -nF 'psxReset();' | head -1 | cut -d: -f1)" ] ||
+	{ echo "FAIL: check_spec_bios must run before psxReset"; rc=1; }
+grep -qF 'void CALLBACK SPUclear_running' \
+	"$WORK/pc/src/spu/spu_pcsxrearmed/spu.c" ||
+	{ echo "FAIL: the SPU has no public clear"; rc=1; }
+# the player's toggles and a session analog-mode change survive the reset
+for f in cheats_remember cheats_restore write_status_files analog_at_start; do
+	grep -qF "$f" "$PCPORT" ||
+		{ echo "FAIL: $f is not kept across Reset"; rc=1; }
+done
+echo "$RESET_FN" | grep -qF 'x7_reset_busy' ||
+	{ echo "FAIL: a RESET during a reset is not ignored"; rc=1; }
+# a failed queued save cancels the reset before psxReset() and says why
+echo "$PERFORM" | grep -qF 'x7_cmd_drain_saves() != 0' ||
+	{ echo "FAIL: a failed queued save does not cancel the reset"; rc=1; }
+echo "$PERFORM" | grep -qF 'reset cancelled: a queued save failed' ||
+	{ echo "FAIL: a cancelled reset is not logged"; rc=1; }
+[ "$(echo "$PERFORM" | grep -nF 'x7_cmd_drain_saves() != 0' | cut -d: -f1)" -lt \
+  "$(echo "$PERFORM" | grep -nF 'psxReset();' | head -1 | cut -d: -f1)" ] ||
+	{ echo "FAIL: psxReset runs even when a queued save failed"; rc=1; }
+# an aborted reset touches no audio: CDR_stop/SPU clear follow the drain
+for f in CDR_stop SPU_clear_running; do
+	[ "$(echo "$PERFORM" | grep -nF "$f();" | cut -d: -f1)" -gt \
+	  "$(echo "$PERFORM" | grep -nF 'x7_cmd_drain_saves() != 0' | cut -d: -f1)" ] ||
+		{ echo "FAIL: $f() runs before the save drain"; rc=1; }
+done
+! echo "$PERFORM" | grep -qF 'x7_cmd_write_last("save 99 fail")' ||
+	{ echo "FAIL: a fabricated last= line is written on abort"; rc=1; }
+# the flag is cleared by the safe point, not before it in main()
+echo "$PERFORM" | grep -qF 'x7_reset_pending = 0' ||
+	{ echo "FAIL: the deferred reset flag is not cleared"; rc=1; }
+! grep -A3 'psxCpu->Execute();' "$PCPORT" | grep -qF 'x7_reset_pending = 0' ||
+	{ echo "FAIL: main clears the flag before the reset is done"; rc=1; }
+PCREC=$WORK/pc/src/recompiler/mips/recompiler.c
+# 5 dispatch loops plus 2 direct-return fastpath branch tests
+[ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -eq 7 ] ||
+	{ echo "FAIL: not all 7 dispatch-loop checks exit on a deferred reset"; rc=1; }
+grep -q 'extern unsigned int x7_reset_pending;' "$WORK/pc/src/r3000a.h" ||
+	{ echo "FAIL: the deferred reset flag is not shared with port.c"; rc=1; }
+# only the top-level interpreter loop checks the flag: intExecuteBlock must
+# always run a block, or a nested caller looping on pc (softCall) can hang
+PCINT=$WORK/pc/src/psxinterpreter.c
+awk '/^static void intExecute\(/,/^}/' "$PCINT" | grep -qF 'x7_reset_pending' ||
+	{ echo "FAIL: intExecute does not check the deferred reset"; rc=1; }
+! awk '/^static void intExecuteBlock\(/,/^}/' "$PCINT" |
+	grep -qF 'x7_reset_pending' ||
+	{ echo "FAIL: intExecuteBlock can return without progress"; rc=1; }
+
+# PCSX4All must answer SAVE_STATE_SLOT 99 in last= so x7-position at POWER
+# can confirm the save (it has no other result line for this emulator)
+RUN_STATE=$(awk '/^static int run_state\(/,/^}/' "$PCPORT")
+echo "$RUN_STATE" | grep -qF 'x7_cmd_write_last(result)' ||
+	{ echo "FAIL: run_state does not report its result in last="; rc=1; }
+echo "$RUN_STATE" | grep -qF '"save"' &&
+	echo "$RUN_STATE" | grep -qF 'ok" : "fail"' ||
+	{ echo "FAIL: the last= result is not save 99 ok/fail"; rc=1; }
+grep -q 'void x7_cmd_write_last' "$WORK/pc/src/port/r36sx/x7_cmd.h" ||
+	{ echo "FAIL: the last= writer is not declared"; rc=1; }
+grep -qF 'could not write last=' "$PC_CMD" ||
+	{ echo "FAIL: a failed last= write is not logged to last-game.log"; rc=1; }
+for ops in cmd_ops menu_cmd_ops; do
+	awk "/^static const struct x7_cmd_ops $ops = \{/,/^};/" "$PCPORT" |
+		grep -q '\.reset = ' ||
+		{ echo "FAIL: $ops has no RESET callback"; rc=1; }
 done
 for f in x7_cmd_state_ops x7_cmd_queue_state x7_cmd_poll_states \
 	 x7_cmd_drain_states state_qn; do
@@ -550,12 +661,51 @@ fi
 echo "== the configured scale mode is asserted at init and on state changes =="
 if grep -q 'x7fb_set_output(vid, vid->screen_w / 2, vid->screen_h / 2' "$RA_FB" &&
    grep -q 'x7fb_set_output(vid, vid->menu_active ? vid->menu_w' "$RA_FB" &&
-   grep -q 'vid->smooth ? "smooth" : "sharp"' "$RA_FB" &&
+   grep -q 'filter ? "smooth" : "sharp"' "$RA_FB" &&
+   grep -q 'x7fb_hw_plan(src_w, src_h, out_w, out_h' "$RA_FB" &&
    ! grep -q 'vid->smooth != settings->bools.video_smooth' "$RA_FB"; then
 	echo "ok: init writes the mode before the first frame and apply_state_changes always re-asserts it"
 else
 	echo "FAIL: the scale mode is not applied at init, or apply_state_changes still waits for a cached setting to change"
 	rc=1
+fi
+
+echo "== sharp-bilinear scaling: plan, scale line and prescaled pixels =="
+RA_FIXED=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch-fixed.cfg
+if grep -qx 'video_scale_integer = "true"' "$RA_FIXED" &&
+   grep -qx 'video_smooth = "false"' "$RA_FIXED"; then
+	echo "ok: retroarch-fixed.cfg pins the integer baseline for every game and the app"
+else
+	echo "FAIL: retroarch-fixed.cfg does not pin the integer baseline (a small system's values would carry over)"
+	rc=1
+fi
+for f in x7fb_hw_plan x7fb_set_output x7fb_blit x7fb_put_row; do
+	grep -q "$f" "$WORK/ra_sharp.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
+done
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
+	-o "$WORK/test_sharp" "$HERE/test_sharp.c"; then
+	"$WORK/test_sharp" || rc=1
+else
+	echo "FAIL: test_sharp does not build"
+	rc=1
+fi
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -DNO_LIBC_STRLCPY \
+	-I"$WORK" -o "$WORK/test_sharp_stub" "$HERE/test_sharp.c"; then
+	"$WORK/test_sharp_stub" || rc=1
+else
+	echo "FAIL: test_sharp does not build with the local strlcpy stub"
+	rc=1
+fi
+# host timing of the prescale (not a pass/fail): X7_SHARP_BENCH=1 tests/osd/run-tests.sh
+if [ "${X7_SHARP_BENCH:-0}" = 1 ]; then
+	echo "== sharp-bilinear blit: host timing per frame (-O2) =="
+	if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O2 -DBENCH_SHARP \
+		-I"$WORK" -o "$WORK/bench_sharp" "$HERE/test_sharp.c"; then
+		"$WORK/bench_sharp"
+	else
+		echo "FAIL: bench_sharp does not build"
+		rc=1
+	fi
 fi
 
 echo "== the GMA scale mode is written every time =="

@@ -42,8 +42,8 @@ below.
 
 ### Connecting to a computer (Use USB to)
 
-Connect the console's **OTG** USB-C port to a computer while you are on
-Home. A dialog "Use USB to" appears with these choices:
+Connect the console's **OTG** USB-C port to a computer. By default a dialog
+"Use USB to" appears with these choices:
 
 | Choice | What it does |
 |---|---|
@@ -53,31 +53,64 @@ Home. A dialog "Use USB to" appears with these choices:
 
 The dialog starts on **USB debugging** if that choice is shown, otherwise
 on **Charge only**. **A** picks the highlighted choice; **B** leaves things
-as they are. If you connect the cable anywhere else — in a game, on another
-page — there is no dialog: the console does as it did before, with the USB
-debug shell if it is switched on. In child mode the dialog does not appear
-and Transfer files cannot start.
+as they are. The USB debug shell (and its network) follow the **USB debug
+shell** developer option, as when the setting below is **Ask**; only
+**Charge only** turns them off. It appears on any page the console is
+resting on (Games, Apps or Settings). During a game, a transition, or while
+a panel or another dialog is open, the connection waits and the question
+comes as soon as the screen is free, while the cable stays connected. In
+child mode the dialog does not appear and Transfer files cannot start.
+
+**Settings > System > When connected to a computer** chooses what a new
+connection does instead of asking: **Ask** (the default, the dialog above),
+**Transfer files** (starts straight away), **USB debugging** (only offered
+while the USB debug shell developer option is on, with the same PIN rules
+as the dialog's choice) or **Charge only** (no question, no transfer). It
+is saved with the other system settings and mirrored on the boot partition,
+so **Charge only** keeps the debug shell and its network off from boot;
+the other choices (and a missing mirrored line) leave the shell following
+the **USB debug shell** developer option, with a per-cable **Charge only**
+still able to turn it off. **Reset all settings** puts it back to Ask.
+
+**Settings > System > Transfer files** starts the transfer by hand, with
+the same checks as the dialog's Transfer files. If no computer is attached
+yet, the transfer screen waits and says to connect the USB cable; **B** and
+**Stop** work as usual.
 
 **Transfer files.** X7DATA appears on the computer as a USB drive. This
 works on Windows, macOS and Linux without drivers. Only X7DATA is given:
 X7GAME, the boot partition with the security file, is never offered. While
 the computer has X7DATA the console cannot use it, so it shows a
 "Transfer files" screen and nothing else. Copy your files to the drive and
-eject it on the computer when you are done. The console then takes X7DATA
-back by itself and re-reads the game lists. Pulling the cable ends it too.
+eject it on the computer when you are done: on Windows or macOS eject the
+drive there first, as with any USB drive. iPhone and iPad have no eject,
+so press **B** on the console and choose **Stop** - the console withdraws
+the disk and waits 2 seconds before disconnecting, so the computer has
+time to notice it is gone. The console then takes X7DATA back by itself
+and re-reads the game lists. Pulling the cable ends it too.
+A structurally clean X7DATA whose exFAT `dirty` flag is still set passes
+the read-only check and is handed over still flagged: iPhone and Mac may
+then refuse to mount it until a repair is run (the
+[X7DATA check and repair](#x7data-was-not-closed-cleanly) at the next
+start, or `x7-datarepair` over the USB shell).
 **B** on the console offers to stop. It warns you to eject the drive on the
 computer first, or files being copied may be damaged. If the drive was not
-closed cleanly (the cable was pulled without ejecting), the console offers
-the usual [X7DATA check and repair](#x7data-was-not-closed-cleanly). If
-something on the console still uses X7DATA, Transfer files cannot start
-and the console says so. Opening a game or an app while it is on — for
-example with the Game Switcher's **FN** hold — asks first: "Transfer files
+closed cleanly (the cable was pulled without ejecting), the console checks
+X7DATA read-only first and, if problems are found, offers the usual
+[X7DATA check and repair](#x7data-was-not-closed-cleanly) before showing
+the games. If something on the console still uses X7DATA, Transfer files
+cannot start and the console says so. Opening a game or an app while it is
+on — for example with the Game Switcher's **FN** hold — asks first: "Transfer files
 will be turned off if you open a game or an app." Auto-sleep and auto-dim
 wait while the computer has X7DATA, so a long copy is never cut off.
 
 **Charge only.** For this cable connection the USB debug shell stays off,
 with its network and the remote control, even when the developer option is
-on. It ends when you unplug the cable; the setting itself is not changed.
+on. It lasts until the cable has been unplugged for 3 seconds or more (a
+brief re-plug glitch does not end it), or until **USB debugging** is chosen
+again for it; the setting itself is not changed. **When connected to a
+computer** set to **Charge only** does the same for every connection, from
+boot on; a value other than the four offered ones keeps the shell off too.
 
 ### Where games go
 
@@ -155,9 +188,13 @@ free MSX BIOS that runs most cartridge games.
 
 ### The BIOS checklist
 
-**Settings → BIOS Checklist** tells you which BIOS files are on the card.
-The systems you have games for come first. **All good** means every file the
-system needs is there; **Something missing** means a required one is not;
+**Settings → System → BIOS Checklist** tells you which BIOS files are on
+the card.
+The systems you have games for come first. **All good** means nothing you
+can add is missing; uncovered regions show in the row's "Not covered: ..."
+note. **Okay • 1 optional BIOS missing** counts the files or "one of"
+groups you can add (one per group, however many names it has) and means the
+system works without them; **Something missing** means a required one is not;
 **A wrong file** means a file of the right name is there but its contents
 are not a known-good dump. Press **A** on a system to see its files: each
 row gives the file's path under `X7DATA`, whether it is Required or
@@ -165,10 +202,13 @@ Optional, and its state — OK with the matched model or region, Wrong file
 or bad copy, Missing, Found (not checked), or Checking... while the card
 is read. Files in an "one of" group are alternatives: any one is enough.
 For Sega CD, the files are split by region: only discs of that region need
-that group, one region is enough for **All good**, and the row names any
-regions you have not covered. Files marked Optional with an "Used if the
-emulator's BIOS option..." note are loaded only when you change that core
-option; they never make a working setup say **Something missing**.
+that group, one region is enough for the system to work, and missing region
+files appear only in the row's "Not covered: ..." note, not in the count.
+Files marked Optional with an "Used if the emulator's BIOS option..." note
+are loaded only when you change that core option; they count as missing
+optional BIOSes, but never make a working setup say **Something missing**.
+Files X7 Game copies itself, such as the blueMSX C-BIOS machines, are
+marked provided and are never counted as missing.
 
 X7 Game checks files by MD5 against a list of known-good dumps that ships
 with the console. It hashes the file when the page opens, a little at a
@@ -496,12 +536,20 @@ Game menu appears over the paused game:
 | **Continue** | Back to the game (tapping FN does the same) |
 | **Save** | Save state into a slot |
 | **Load** | Load a saved state |
+| **Reset Game** | Start this game over from the beginning |
 | **Cheats** | Turn the game's cheats on and off |
 | **Controls** | Shows the button list for this game |
 | **Native Menu** | The emulator's own menu |
 | **Exit Game** | Leave the game cleanly |
 
 The D-pad moves, **A** chooses, **B** goes back.
+
+**Reset Game** asks first (No is selected); Yes starts the same game again
+with the same saves — it does not leave the game or clear your place. The
+row is only shown for **RetroArch (every core, including PCSX-ReMIPSed) and
+PCSX4All**; ports, apps and any other emulator have no Reset row. A RetroArch
+core that has no reset of its own ignores the command. In a RetroArch game
+it does the same as **FN + SELECT**.
 
 **Holding FN** (3 seconds by default; Settings > System > Hold FN for sets
 it from 0.5 to 5 s) in a game is different from a tap: your place is saved
@@ -637,6 +685,32 @@ Hold **FN** and press:
 In RetroArch's menu, as everywhere on the console, A chooses and B goes
 back.
 
+### Picture scaling (RetroArch games)
+
+Each system is drawn the way that suits its screen:
+
+- **Small, non-4:3 screens** — Game Boy Advance, Game Boy / Game Boy
+  Color, Game Gear, Neo Geo Pocket, WonderSwan, Atari Lynx and PICO-8 —
+  fill the screen sharp-bilinear: the game's pixels are first enlarged by
+  the largest whole number that fits (sharp, even pixels), then smoothed
+  just enough to reach the full height or width in the right shape (3:2
+  on GBA, for example). Not blurred, not stretched.
+- **Other systems** — NES, SNES, Mega Drive, Master System, Neo Geo,
+  PC Engine, arcade and the rest — are drawn in whole-number steps
+  (usually 2x) with black borders, pixel-exact.
+
+To change it for a game: **FN + X** opens RetroArch's menu; under
+**Video** > **Scaling** turn **Integer Scale** on (with **Bilinear
+Filtering** off) for whole-number steps, or **Integer Scale** off with
+**Bilinear Filtering** on for sharp-bilinear. To keep that choice,
+**Quick Menu** > **Overrides** > **Save Game Override** (that game) or
+**Save Core Override** (every game from the same emulator core); **Remove
+Game Override** / **Remove Core Override** there goes back to the
+console's default. An override always wins over the console's per-system
+default. The two Video settings without an override apply to the running
+game only (the console's per-system default is put back at the next
+start).
+
 ### PlayStation (PCSX4All) buttons
 
 | Console button | PlayStation |
@@ -693,8 +767,9 @@ Today it holds three:
   Rename, Delete, Size), **Y** is the menu (Mark all, Mark none, New
   folder, Disk info, Quit), **SELECT** marks a file, **START** opens the
   folder in the other panel. Copy and Move go to the *other* panel's
-  folder; a name that is there asks Overwrite or Skip. If a computer has
-  the card (USB transfer), it waits for you to eject it.
+  folder; a name that is there asks Overwrite or Skip. Delete asks first
+  (No is focused), then shows progress; **B** cancels it. If a computer
+  has the card (USB transfer), it waits for you to eject it.
 More apps (music, video, photos, e-book) are **coming soon**; they appear
 on the tab when they are ready.
 
@@ -730,7 +805,6 @@ Open the Settings tab (L1 from Games). The list:
 | **Security** | Device lock, child mode | PIN, child mode, the allowed apps and games, play time |
 | **System** | Languages, buttons, time | See below |
 | **About handheld** | ⟨device name⟩, X7 Game ⟨version⟩ | See below |
-| **BIOS Checklist** | BIOS files, checked by MD5 | See [The BIOS checklist](#the-bios-checklist) |
 
 Up/Down moves, **A** opens a row, **B** goes back one level.
 
@@ -790,8 +864,11 @@ You can also change one game's cartridge color from its X options panel
 | **Game Switcher** | On or off (on by default): hold FN on Home to go back to a saved game, and hold FN in a game to save your place (see [Game Switcher](#game-switcher)). |
 | **Hold FN for** | Under Game Switcher, while it is on: how long FN is held in a game to save your place, 0.5 s to 5 s in half seconds (3 s by default). |
 | **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
+| **When connected to a computer** | Ask (the default), Transfer files, USB debugging or Charge only: what a new cable connection does (see [Connecting to a computer](#connecting-to-a-computer-use-usb-to)). |
+| **Transfer files** | Starts the transfer by hand, even before the cable is noticed; the same checks as the dialog's choice. |
 | **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
+| **BIOS Checklist** | BIOS files, checked by MD5 — see [The BIOS checklist](#the-bios-checklist). |
 
 ### Time & date
 
@@ -905,7 +982,8 @@ version. Switching it on or off works without a restart. It is switched off
 automatically when a Security PIN is set, and turning it on then asks for the
 PIN. If you cannot reach the menu, put `usb_shell=on` in `x7game/devopts` on
 the console's SD card from a PC (the file is plain text; create it if it is
-missing). The same pages hold **Boot/shutdown console
+missing), and if the file also has `usb_connect=charge` (or an unknown
+value), change that line to `usb_connect=debug` or remove it. The same pages hold **Boot/shutdown console
 text** (hidden by default) and **Create bug report**, which writes one file
 to `X7GAME/x7game/logs/` for a bug report (its PIN hash and salt are never
 included, and the device name is removed).

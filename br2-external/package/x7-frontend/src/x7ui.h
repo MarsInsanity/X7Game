@@ -50,7 +50,7 @@
 #include <stdint.h>
 
 /* this header's API: raised when a function is added or one changes */
-#define X7UI_API_VERSION	2	/* 2: x7ui_rtl() */
+#define X7UI_API_VERSION	4	/* 4: x7ui_pinpad() */
 
 /* results (also the x7ui program's exit codes) */
 enum {
@@ -180,6 +180,10 @@ int x7ui_msgbox(const char *title, const char *text, const char *ok);
  * focus first */
 int x7ui_yesno(const char *title, const char *text, const char *yes,
 	       const char *no, int def_no);
+/* A function called once after a dialog's first frame has been drawn and
+ * put on the screen (NULL: none). The File Manager logs when its delete
+ * question is drawn with it. */
+void x7ui_dialog_drawn(void (*fn)(void));
 /* one of n items: *chosen is its index */
 int x7ui_menu(const char *title, const char *const *items, int n,
 	      int *chosen);
@@ -207,6 +211,30 @@ int x7ui_list(const char *title, struct x7ui_item *items, int n, int multi,
  * replaced by an empty one. */
 int x7ui_input(const char *title, const char *placeholder, char *text,
 	       size_t size, int min, int max, int flags);
+
+/* The console's PIN digit wheel (docs/SECURITY.md 3.4), the same one the
+ * frontend's PIN pages draw: digits 0-9 only, shown in slots (not masked);
+ * Left/Right pick a slot, Up/Down its digit, A the next slot (on the last:
+ * verify), START verifies, B backs out a slot and cancels on the first.
+ * ndig is the slots shown (4, 5 or 6), or 0 to ask "4, 5 or 6 digits?"
+ * with the wheel's length cards first (for a PIN whose stored length the
+ * file does not say). title is the page's heading (NULL: "Enter PIN").
+ * verify(ctx, digits) is called with the full wheel when A or START is
+ * pressed: return X7UI_OK when they matched (the pad closes and
+ * x7ui_pinpad returns X7UI_OK), X7UI_PIN_WRONG to stay up (the pad then
+ * shows "tries left: N" from tries_left), or any other X7UI_* result to
+ * close the pad and return it. wait_s(ctx) gives the cool-down seconds:
+ * while it is over 0 A and START do nothing and the wheel shows "Try again
+ * in M:SS", counting down as it changes. wait_s and tries_left may be NULL
+ * (no cool-down / no tries-left line). Returns X7UI_OK, X7UI_CANCEL (B on
+ * the first slot), X7UI_ERROR
+ * when verify is NULL or ndig is not 0 or 4..6, or X7UI_STOPPED. */
+#define X7UI_PIN_WRONG	4	/* verify(): not the PIN; stay up */
+typedef int (*x7ui_pin_verify)(void *ctx, const char *digits);
+typedef int (*x7ui_pin_state)(void *ctx);
+int x7ui_pinpad(const char *title, int ndig, x7ui_pin_verify verify,
+		x7ui_pin_state wait_s, x7ui_pin_state tries_left, void *ctx);
+
 /* a value from min to max in steps of step: *value is where it starts
  * and what was chosen; the D-pad moves it, L1/R1 by ten steps */
 int x7ui_slider(const char *title, const char *label, int min, int max,

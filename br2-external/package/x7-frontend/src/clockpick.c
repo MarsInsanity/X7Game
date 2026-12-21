@@ -278,6 +278,7 @@ static const struct page_def pd_pick = {
 	.key = pick_key,
 	.draw = pick_draw,
 	.hints = pick_hints,
+	.flags = PF_PROMPT,
 };
 
 void pick_open(int what)

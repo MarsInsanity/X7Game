@@ -13,6 +13,7 @@
 #include "games.h"
 #include "labelfit.h"
 #include "labels.h"
+#include "perf.h"
 #include "ports.h"
 #include "scene.h"
 #include "thumb.h"
@@ -67,6 +68,8 @@ static struct {
 				   round a fitted one */
 	int cart;		/* a PICO-8 cart picture: its label is cut
 				   out of it (p8_label()) */
+	int dest;		/* 1 a label of pa.si's game pa.file, 2 a
+				   folder preview's sheet (the same file) */
 } pa;
 static struct thumb *pa_pic;
 
@@ -140,17 +143,33 @@ static const char *cart_rel(const char *folder, const char *file)
 	return file + n + 1;
 }
 
+/* a game whose own file is its picture: a PICO-8 cart (.p8.png): rel
+ * receives its path under the system's folder (cart_rel()) */
+static int self_art(const char *folder, const struct ggame *g, char *rel,
+		    size_t n)
+{
+	const char *r;
+
+	if (strcmp(folder, "pico8") || !g || g->dir || !p8_png(g->file))
+		return 0;
+	r = cart_rel(folder, g->file);
+	if (!r || snprintf(rel, n, "%s", r) >= (int)n)
+		return 0;
+	return 1;
+}
+
 /* our decoder's answer, if it came: 1 the game (si, g) got its picture
  * from it, else 0 */
 static int port_art_poll(int si, int g)
 {
 	int r, k, got = 0;
 
-	if (!pa.job)
+	if (!pa.job || pa.dest != 1)
 		return 0;
 	if (thumb_job() != pa.job) {
 		/* dropped for Storage's photo: asked for again later */
 		pa.job = 0;
+		pa.dest = 0;
 		return 0;
 	}
 	r = thumb_poll(pa_pic);
@@ -165,6 +184,7 @@ static int port_art_poll(int si, int g)
 	if (r == THUMB_WAIT)
 		return 0;
 	pa.job = 0;
+	pa.dest = 0;
 	k = find_game(pa.si, pa.file);
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: port art %s %dx%d %s\n",
@@ -213,25 +233,24 @@ static int port_art_poll(int si, int g)
 	return got;
 }
 
-/* The picture rel (a relative path under the system folder folder) decoded
- * as the game's label; cart: a PICO-8 cart picture (its label cut out).
- * i: the system's place on the Games page (games_label_load()'s), for its
- * model: the card's label and colour. 1 the label is there, 0 not yet (or
- * none: the game is marked so) */
-static int art_load(int i, int si, int g, struct ggame *gg,
-		    const char *folder, const char *rel, int cart)
+/* Start the decoder on <rel> under the system folder folder, for the game
+ * file (the job's key): 0 started, 1 busy (ours for another picture, or
+ * Storage's), -1 the decoder could not start (no picture there). dest:
+ * pa.dest. i: the system's place on the Games page (games_label_load()'s),
+ * for its model: the card's label and colour. */
+static int art_job_start(int i, int si, const char *folder, const char *rel,
+			 const char *file, int cart, int dest)
 {
 	char tmp[300], root[600], helper[600];
 	const struct x7_system *model;
 	uint16_t card;
 	int rgb;
 
-	if (port_art_poll(si, g))
-		return 1;
 	if (pa.job || thumb_busy())
-		return 0;	/* ours for another game, or Storage's */
+		return 1;
 	if (!pa_pic && !(pa_pic = malloc(sizeof(*pa_pic))))
-		return 0;
+		return 1;
+	PF(art_starts, 1);
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
 	path_of(root, sizeof(root), tmp);
 	path_of(helper, sizeof(helper), THUMB_HELPER);
@@ -248,13 +267,36 @@ static int art_load(int i, int si, int g, struct ggame *gg,
 	      (((card >> 5) & 63) * 255 / 63) << 8 |
 	      ((card & 31) * 255 / 31);
 	if (thumb_start_bg(helper, root, rel, pa.aspect > 0 ? rgb : -1)) {
-		gg->label_missing = 1;
-		return 0;
+		pa.dest = 0;
+		return -1;
 	}
 	pa.job = thumb_job();
 	pa.si = si;
 	pa.cart = cart;
-	snprintf(pa.file, sizeof(pa.file), "%s", gg->file);
+	pa.dest = dest;
+	snprintf(pa.file, sizeof(pa.file), "%s", file);
+	return 0;
+}
+
+/* The picture rel (a relative path under the system folder folder) decoded
+ * as the game's label; cart: a PICO-8 cart picture (its label cut out).
+ * i: the system's place on the Games page (games_label_load()'s), for its
+ * model: the card's label and colour. 1 the label is there, 0 not yet (or
+ * none: the game is marked so) */
+static int art_load(int i, int si, int g, struct ggame *gg,
+		    const char *folder, const char *rel, int cart)
+{
+	int st;
+
+	if (port_art_poll(si, g))
+		return 1;
+	st = art_job_start(i, si, folder, rel, gg->file, cart, 1);
+	if (st == 1)
+		return 0;	/* ours for another game, or Storage's */
+	if (st < 0) {
+		gg->label_missing = 1;
+		return 0;
+	}
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: port art start %s\n", rel);
 #endif
@@ -285,6 +327,7 @@ static void port_art_drop(void)
 	if (pa.job && thumb_job() == pa.job)
 		thumb_cancel();
 	pa.job = 0;
+	pa.dest = 0;
 	free(pa_pic);
 	pa_pic = NULL;
 }
@@ -372,6 +415,7 @@ static int x7l_read(const char *full, uint16_t **pxp, int *wp, int *hp)
 	long size;
 	FILE *f = fopen(full, "re");
 
+	PF(x7l_reads, 1);
 	if (!f)
 		return 1;
 	if (fread(head, 1, sizeof(head), f) != sizeof(head) ||
@@ -405,6 +449,8 @@ static int x7l_read(const char *full, uint16_t **pxp, int *wp, int *hp)
 	return 0;
 }
 
+static int preview_poll(void);
+
 int games_label_load(int i, int g)
 {
 	char key[512], path[1200], full[1200];
@@ -413,6 +459,7 @@ int games_label_load(int i, int g)
 	uint16_t *px;
 	int w, h, st, si;
 
+	preview_poll();
 	st = games_label_state(i, g);
 	if (st == 1) {		/* cached: just newer */
 		games_label(i, g, NULL, NULL);
@@ -420,6 +467,7 @@ int games_label_load(int i, int g)
 	}
 	if (st == 2)
 		return 0;
+	PF(label_loads, 1);
 	si = shown[i];
 	s = games_get(i);
 	gg = &lists[si][g];
@@ -459,12 +507,8 @@ int games_label_load(int i, int g)
 		/* a PICO-8 cart picture with no label made for it: the
 		 * picture is its box art (also for a cart alone in a folder,
 		 * whose key is the folder's name) */
-		if (!strcmp(s->folder, "pico8") && p8_png(gg->file)) {
-			const char *rel = cart_rel(s->folder, gg->file);
-
-			if (rel)
-				return art_load(i, si, g, gg, s->folder, rel, 1);
-		}
+		if (self_art(s->folder, gg, key, sizeof(key)))
+			return art_load(i, si, g, gg, s->folder, key, 1);
 		gg->label_missing = 1;	/* not tried again until opened again */
 		return 0;
 	}
@@ -485,21 +529,112 @@ int games_label_load(int i, int g)
 static struct fpslot {
 	int live, si;
 	char dir[512];		/* the folder entry's file: the key */
+	char folder[32];	/* its system's roms folder */
 	int n;			/* games it has (0..3) */
+	const struct ggame *g[3];	/* the games (pictures of their own) */
 	char path[3][1200];	/* each one's .x7l */
 	char old[3][1200];	/* the label it had as its folder's one game,
 				   tried when there is none under its key */
 	uint16_t *px[3];
 	int w[3], h[3];
-	unsigned char st[3];	/* 0 not read yet, 1 read, 2 none or bad */
+	/* 0 not read yet, 1 read, 2 none or bad, 3 its own picture is
+	 * being decoded (x7-thumb, one at a time) */
+	unsigned char st[3];
 	unsigned long long used;
 	unsigned long long frame;	/* the frame it was last asked for in */
 } fps[FP_SLOTS];
 static unsigned long long fpclock, fpframe = 1;
 
+/* The folder preview's own decoder job (pa.dest == 2): poll it and give
+ * the picture to the live slot waiting for that file. 1 when a sheet was
+ * settled (a picture or none) */
+static int preview_poll(void)
+{
+	struct fpslot *f = NULL;
+	int r, j, k, dropped;
+
+	if (!pa.job || pa.dest != 2)
+		return 0;
+	dropped = thumb_job() != pa.job;	/* Storage took the decoder */
+	r = dropped ? THUMB_FAIL : thumb_poll(pa_pic);
+#ifdef X7_HEADLESS
+	if (r == THUMB_WAIT && getenv("X7FE_THUMB_WAIT"))
+		while (r == THUMB_WAIT) {
+			usleep(2000);
+			r = thumb_poll(pa_pic);
+		}
+#endif
+	if (r == THUMB_WAIT)
+		return 0;
+	pa.job = 0;
+	pa.dest = 0;
+	for (j = 0; j < FP_SLOTS && !f; j++) {
+		if (!fps[j].live || fps[j].si != pa.si)
+			continue;
+		for (k = 0; k < fps[j].n; k++)
+			if (fps[j].st[k] == 3 && fps[j].g[k] &&
+			    !strcmp(fps[j].g[k]->file, pa.file)) {
+				f = &fps[j];
+				break;
+			}
+	}
+	if (!f)
+		return 0;
+	if (dropped) {
+		f->st[k] = 0;	/* asked for again later */
+		return 1;
+	}
+	if (r == THUMB_DONE) {
+		size_t sz = (size_t)pa_pic->w * pa_pic->h * 2;
+		int w = pa_pic->w, h = pa_pic->h, fw, fh;
+		uint16_t *px = NULL;
+
+		if (pa.cart && !(pa.aspect > 0 &&
+		    fabsf(pa.aspect - (float)P8_W / P8_H) < 0.02f))
+			p8_label(pa_pic);
+		sz = (size_t)pa_pic->w * pa_pic->h * 2;
+		w = pa_pic->w;
+		h = pa_pic->h;
+		if (pa.aspect > 0)
+			px = labelfit(pa_pic->px, w, h, pa.aspect, pa.bg,
+				      &fw, &fh);
+		if (px) {
+			w = fw;
+			h = fh;
+		} else {
+			px = malloc(sz);
+			if (!px) {
+				f->st[k] = 0;	/* no memory: tried again */
+				return 1;
+			}
+			memcpy(px, pa_pic->px, sz);
+		}
+		f->px[k] = px;
+		f->w[k] = w;
+		f->h[k] = h;
+		f->st[k] = 1;
+		games_label_gen++;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: folder preview \"%s\" sheet %d: %dx%d "
+			"0x%04X\n",
+			strrchr(f->dir, '/') ? strrchr(f->dir, '/') + 1 :
+			f->dir, k + 1, w, h, px[0]);
+#endif
+		return 1;
+	}
+	f->st[k] = 2;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: folder preview \"%s\" sheet %d: none\n",
+		strrchr(f->dir, '/') ? strrchr(f->dir, '/') + 1 : f->dir,
+		k + 1);
+#endif
+	return 1;
+}
+
 void games_labels_frame(void)
 {
 	fpframe++;
+	preview_poll();
 }
 
 static void fp_free(struct fpslot *s)
@@ -518,6 +653,12 @@ void labels_preview_drop(int si)
 {
 	int j;
 
+	if (pa.job && pa.dest == 2 && pa.si == si) {
+		if (thumb_job() == pa.job)
+			thumb_cancel();
+		pa.job = 0;
+		pa.dest = 0;
+	}
 	for (j = 0; j < FP_SLOTS; j++)
 		if (fps[j].live && fps[j].si == si)
 			fp_free(&fps[j]);
@@ -531,8 +672,10 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 	int j, k, si, loaded = 0;
 
 	memset(pv, 0, sizeof(*pv));
+	preview_poll();
 	if (i < 0 || i >= nshown || !(s = games_get(i)))
 		return;
+	PF(preview_asks, 1);
 	si = shown[i];
 	if (g < 0 || g >= listn[si] || !lists[si] || !lists[si][g].dir)
 		return;
@@ -564,10 +707,12 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 		if (f->live)
 			fp_free(f);
 		memset(f, 0, sizeof(*f));
+		snprintf(f->folder, sizeof(f->folder), "%s", s->folder);
 		f->n = games_folder_games(i, g, three);
 		for (k = 0; k < f->n; k++) {
 			char key[G_ENTRY_MAX], rel[1200], old[G_ENTRY_MAX];
 
+			f->g[k] = three[k];
 			if (games_key_of(s->folder, three[k], key,
 					 sizeof(key))) {
 				f->st[k] = 2;
@@ -601,8 +746,10 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 		if (f->st[k] == 0 && !loaded) {
 			uint16_t *px;
 			int w, h;
+			char rel[1200];
 
 			loaded = 1;
+			PF(preview_reads, 1);
 			switch (x7l_read(f->path[k], &px, &w, &h)) {
 			case 0:
 				f->px[k] = px;
@@ -628,6 +775,27 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 					f->old[k][0] = 0;
 					break;
 				}
+				/* a game whose own file is its picture (a
+				 * PICO-8 cart, inside a folder as anywhere) */
+				if (self_art(f->folder, f->g[k], rel,
+					     sizeof(rel))) {
+					int ii, started;
+
+					for (ii = 0; ii < nshown; ii++)
+						if (shown[ii] == si)
+							break;
+					if (ii < nshown) {
+						started = art_job_start(ii,
+							si, f->folder, rel,
+							f->g[k]->file, 1, 2);
+						if (started == 0) {
+							f->st[k] = 3;
+							break;
+						}
+						if (started == 1)
+							break;	/* busy */
+					}
+				}
 				f->st[k] = 2;
 #ifdef X7_HEADLESS
 				fprintf(stderr, "x7fe: folder preview \"%s\" "
@@ -647,7 +815,7 @@ void games_folder_preview(int i, int g, struct gpreview *pv)
 	pv->n = f->n;
 	/* pictures still to read: the page asks again (a frame each) */
 	for (k = 0; k < f->n; k++)
-		if (f->st[k] == 0)
+		if (f->st[k] == 0 || f->st[k] == 3)
 			pv->more = 1;
 }
 

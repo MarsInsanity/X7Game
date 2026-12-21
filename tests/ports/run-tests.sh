@@ -64,6 +64,58 @@ else
 	fail=1
 fi
 
+echo "== keymap.txt: TreeFrogUI's file, and the ports' parser reads it =="
+# byte-for-byte the keymap TreeFrogUI v2.0.0 ships on its cards
+# (release/frogui/keymap.txt in TreeFrogUI_v2.0.0_g.zip)
+cat > "$W/keymap.want" <<'EOF'
+UP=4
+DOWN=6
+LEFT=7
+RIGHT=5
+A=13
+B=14
+X=12
+Y=15
+L1=10
+R1=11
+L2=-1
+R2=-1
+START=3
+SELECT=0
+EOF
+# the parsers' own code (faithful copy, see tests/ports/keymaptest.c)
+cat > "$W/keymap.parse.want" <<'EOF'
+hits=12
+LEFT=7
+RIGHT=5
+UP=4
+DOWN=6
+A=13
+B=14
+L1=10
+R1=11
+X=12
+Y=15
+START=3
+SELECT=0
+EOF
+if cmp -s "$W/keymap.want" "$SRC/keymap.txt"; then
+	echo "ok: keymap.txt is byte-for-byte TreeFrogUI's shipped keymap (key order, no comments, LF, L2=-1/R2=-1)"
+else
+	echo "FAIL: keymap.txt is not TreeFrogUI's shipped file"
+	diff "$W/keymap.want" "$SRC/keymap.txt"
+	fail=1
+fi
+if gcc -std=gnu11 -Wall -Wextra -O2 -o "$W/keymaptest" "$HT/keymaptest.c" \
+    2>>"$W/build.log" && "$W/keymaptest" "$SRC/keymap.txt" >"$W/keymap.parse" &&
+    cmp -s "$W/keymap.parse.want" "$W/keymap.parse"; then
+	echo "ok: the ports' keymap parser (bad-onion/joykey.c and 4 others) reads every key's bit from it"
+else
+	echo "FAIL: the ports' keymap parser on keymap.txt"
+	diff "$W/keymap.parse.want" "$W/keymap.parse" 2>/dev/null || cat "$W/build.log"
+	fail=1
+fi
+
 echo "== cubevol, the test build, with x7-tfdriver.so's =="
 # the daemon the launcher scripts run under (docs/PORTS-PLAN.md, "Launcher
 # scripts"): the segment, the buttons as a port reads them (sizes 4 and 8),
@@ -95,7 +147,7 @@ if have_mips; then
 	# the package's Makefile, built in the work directory (nothing left
 	# in the source tree)
 	mkdir -p "$W/mips" && cp "$SRC/Makefile" "$SRC/x7-tfdriver.c" "$SRC/cubevol.c" \
-		"$SRC/x7-joykey.h" "$SRC/video_player" "$W/mips/"
+		"$SRC/x7-joykey.h" "$SRC/video_player" "$SRC/keymap.txt" "$W/mips/"
 	if make -s -C "$W/mips" CC=mipsel-linux-gnu-gcc \
 	    CFLAGS="-march=mips32r2 -O2 -Werror $STRICT" >"$W/mips.log" 2>&1 &&
 	    mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 $STRICT \
@@ -127,11 +179,26 @@ if have_mips; then
 		    [ "$(stat -c %a "$W/root/usr/share/x7game/tf/video_player")" = 755 ] &&
 		    [ "$(head -n 1 "$W/root/usr/share/x7game/tf/video_player")" = '#!/bin/sh' ] &&
 		    [ "$(stat -c %s "$W/root/usr/share/x7game/tf/video_player")" -lt 1048576 ] &&
-		    grep -qx 'exec /usr/bin/aplay -q -- "\$1"' "$W/root/usr/share/x7game/tf/video_player"; then
-			echo "ok: installed: usr/lib/x7-tfdriver.so, usr/bin/cubevol, usr/share/x7game/tf/video_player (a /bin/sh script, 0755, under 1 MiB)"
+		    grep -qx 'exec /usr/bin/aplay -q -- "\$1"' "$W/root/usr/share/x7game/tf/video_player" &&
+		    [ -f "$W/root/usr/share/x7game/tf/keymap.txt" ] &&
+		    [ "$(stat -c %a "$W/root/usr/share/x7game/tf/keymap.txt")" = 644 ]; then
+			echo "ok: installed: usr/lib/x7-tfdriver.so, usr/bin/cubevol, usr/share/x7game/tf/video_player (a /bin/sh script, 0755, under 1 MiB), tf/keymap.txt (0644)"
 		else
 			echo "FAIL: what make install puts in the image"
 			find "$W/root" -type f 2>/dev/null
+			fail=1
+		fi
+		# TreeFrogUI's button map: the same bits x7-joykey.h puts in the
+		# joy_key word (root's file, read by the ports that honour it)
+		km=ok
+		for kv in SELECT=0 START=3 UP=4 DOWN=6 RIGHT=5 LEFT=7 \
+			  L2=-1 R2=-1 L1=10 R1=11 X=12 A=13 B=14 Y=15; do
+			grep -qx "$kv" "$SRC/keymap.txt" || { km="missing $kv"; break; }
+		done
+		if [ "$km" = ok ] && [ -n "$(head -n 1 "$SRC/keymap.txt")" ]; then
+			echo "ok: keymap.txt maps TreeFrogUI's raw joy_key bits (START 3, UP 4, DOWN 6, ...)"
+		else
+			echo "FAIL: keymap.txt: $km"
 			fail=1
 		fi
 		cneeded=$(readelf -d "$W/mips/cubevol" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')

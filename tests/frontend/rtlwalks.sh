@@ -237,7 +237,7 @@ rtl_walks_b6() {
 			t+=',A,w800,A,w800,s@langs,B,w600,D,A,w800,A,w800'
 			t+=',s@date,R,w200,U,w300,s@date-month,B,w600,D,A,w800'
 			t+=',s@time,^R,w200,U,w300,s@time-min,B,w600,B,w600'
-			t+=',D,D,D,D,A,w800,s@devopts,B,w600,D,A,w800,s@reset,R,w300'
+			t+=',D,D,D,D,D,D,A,w800,s@devopts,B,w600,D,A,w800,s@reset,R,w300'
 			t+=',s@reset-sel,B,w600,B,w500' ;;
 		About)
 			# the licence texts are the last rows: Down past the end
@@ -261,7 +261,7 @@ rtl_walks_b7() {
 	RTL_CFG_fn=''
 	RTL_ENV_fn="X7FE_FAKE_GAME=exec python3 -I $RTL_HERE/igaux/fakeemu.py $PGROOT"
 	RTL_TOKS_fn='w500,A,w1500,A,w4500,FN,!state,w100,s@top,D,A,w100,s@save'
-	RTL_TOKS_fn+=',B,D,D,A,w100,s@cheats,B,D,A,w100,s@controls,B,B,w300'
+	RTL_TOKS_fn+=',B,D,D,D,A,w100,s@cheats,B,D,A,w100,s@controls,B,B,w300'
 	RTL_WALKS="$RTL_WALKS fn"
 }
 

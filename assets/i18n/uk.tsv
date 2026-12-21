@@ -502,10 +502,12 @@ Remove?	Прибрати?
 Rename	Перейменувати
 REPAIR	ВІДНОВИТИ
 reset	скидання
+Reset Game	Скинути гру
 Reset all settings	Скинути всі налаштування
 Reset all settings?	Скинути всі налаштування?
 Reset cartridge colors	Скинути кольори картриджа
 Reset cartridge colors?	Скинути кольори картриджа?
+Restart this game?	Перезапустити цю гру?
 Reset RetroArch settings	Скинути налаштування RetroArch
 Reset RetroArch settings?	Скинути налаштування RetroArch?
 Reset, but not everything could be saved	Скинуто, але не все вдалося зберегти
@@ -800,11 +802,13 @@ BIOS Checklist	Перевірка BIOS
 BIOS files	Файли BIOS
 BIOS files, checked by MD5	Файли BIOS, перевірені за MD5
 blueMSX copies these files itself	blueMSX копіює ці файли сам
+Checking X7DATA…	Перевірка X7DATA…
 Checking...	Перевірка...
 Found, not checked	Знайдено, не перевірено
 Missing	Відсутній
 No BIOS files to check	Немає файлів BIOS для перевірки
 OK: %s	Годится: %s
+Okay • %d optional BIOS missing	Гаразд • відсутній %d необов'язковий BIOS | Гаразд • відсутні %d необов'язкові BIOS | Гаразд • відсутні %d необов'язкових BIOS
 One of these is enough	Досить будь-якого одного
 Optional	Необов'язково
 Other systems	Інші системи
@@ -895,8 +899,11 @@ This name cannot be used	Цю назву не можна використати
 Total	Усього
 Used	Використано
 View	Переглянути
-Wrong PIN	Неправильний PIN
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Це працююча система консолі, а не збережені файли. Тут її не можна змінювати, копіювати чи вимірювати.
 These files start the console. If you change them, it might not start any more. Go on?	Ці файли запускають консоль. Якщо їх змінити, вона може більше не запуститися. Продовжити?
 The security settings cannot be saved, so the PIN is not asked here.	Налаштування безпеки не вдається зберегти, тому PIN-код тут не запитується.
 This folder is read-only	Ця тека доступна лише для читання
+Ask	Запитати
+When connected to a computer	При підключенні до комп'ютера
+Connect the USB cable to a computer.	Підключіть USB-кабель до комп'ютера.
+X7DATA will appear there as a USB drive.	X7DATA з'явиться там як USB-накопичувач.

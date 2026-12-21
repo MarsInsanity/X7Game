@@ -180,6 +180,12 @@
 #ifndef SB_TFDRIVER
 #define SB_TFDRIVER	"/usr/lib/x7-tfdriver.so"
 #endif
+/* the screen's write-combining switch (kernel patch 0018): a launcher
+ * script's box runs with it off, as TreeFrogUI's framebuffer is (the test
+ * build uses a file of its own) */
+#ifndef SB_WC_PARAM
+#define SB_WC_PARAM	"/sys/module/hc16xx_gma_fb/parameters/mmap_wc"
+#endif
 /* where three ports open it whatever TF_DRIVER says: a bind under a cover
  * of SB_MNT */
 #ifndef SB_MNT
@@ -197,6 +203,11 @@
 #endif
 #ifndef SB_VIDEOPLAYER
 #define SB_VIDEOPLAYER	SB_USRSHARE "/x7game/tf/video_player"
+#endif
+/* TreeFrogUI's card has a button map (frogui/keymap.txt): its ports read it
+ * before their own defaults, which are older than cubevol's layout */
+#ifndef SB_KEYMAP
+#define SB_KEYMAP	SB_USRSHARE "/x7game/tf/keymap.txt"
 #endif
 
 /* "apps", the image's users table (the tests use an id of their own) */
@@ -1514,6 +1525,76 @@ static void keep_osd(void)
 	}
 }
 
+/*
+ * TreeFrogUI's framebuffer mapping is ordinary uncached memory. A launcher
+ * script's program may map /dev/fb0 itself and copy its rows in with
+ * memcpy (PICO-8's pico8_emu does); on this console memcpy into the
+ * write-combined mapping corrupts words (docs/HARDWARE.md "Display").
+ * While a launcher script's box runs, the screen is therefore mapped
+ * uncached (mmap_wc off), and the switch's previous value is put back
+ * when the box ends. A kernel without the switch (or a test build with no
+ * file) leaves nothing to do.
+ */
+static int wc_fd = -1, wc_off;
+static char wc_orig;
+
+static void wc_open(void)
+{
+	int e;
+
+	if (req.port != PORT_SCRIPT)
+		return;
+	wc_fd = open(SB_WC_PARAM, O_RDWR | O_CLOEXEC);
+	if (wc_fd < 0) {
+		if (errno != ENOENT)
+			fprintf(stderr, "x7-sandbox: %s: cannot open the screen's "
+				"mmap_wc switch " SB_WC_PARAM ": %s\n",
+				app_id, strerror(errno));
+		return;
+	}
+	errno = 0;
+	if (read(wc_fd, &wc_orig, 1) != 1) {
+		e = errno;
+		fprintf(stderr, "x7-sandbox: %s: cannot read the screen's mmap_wc "
+			"switch: %s\n", app_id, e ? strerror(e) : "empty file");
+		close(wc_fd);
+		wc_fd = -1;
+	}
+}
+
+static void wc_uncached(void)
+{
+	if (wc_fd < 0)
+		return;
+	if (pwrite(wc_fd, "0", 1, 0) == 1) {
+		wc_off = 1;
+		fprintf(stderr, "x7-sandbox: %s: the screen maps uncached "
+			"(TreeFrogUI's framebuffer) while the launcher script runs\n",
+			app_id);
+	} else {
+		fprintf(stderr, "x7-sandbox: %s: cannot turn the screen's "
+			"write-combining off (mmap_wc): %s\n", app_id,
+			strerror(errno));
+	}
+}
+
+static void wc_restore(void)
+{
+	if (wc_fd < 0)
+		return;
+	if (wc_off) {
+		ssize_t r = pwrite(wc_fd, &wc_orig, 1, 0);
+
+		if (r != 1)
+			fprintf(stderr, "x7-sandbox: %s: cannot put the screen's "
+				"mmap_wc back: %s\n", app_id,
+				(r < 0) ? strerror(errno) : "short write");
+	}
+	close(wc_fd);
+	wc_fd = -1;
+	wc_off = 0;
+}
+
 static char env_pid[64], env_pdir[PATH_MAX + 16], env_sdir[PATH_MAX + 16],
 	    env_phome[sizeof(port_home) + 8];
 
@@ -2545,6 +2626,15 @@ static int open_app(int *appfd, int *datafd)
 	return share;
 }
 
+static int keymap_fd = -1;
+
+static void open_keymap(void)
+{
+	keymap_fd = open(SB_KEYMAP, O_PATH | O_CLOEXEC);
+	if (keymap_fd < 0)
+		fail("find " SB_KEYMAP " (TreeFrogUI's keymap, package x7-ports)");
+}
+
 /* x7-tfdriver.so, opened before the covers: bound in the box where three
  * ports look for TreeFrogUI's driver */
 static int tf_fd = -1;
@@ -2614,6 +2704,11 @@ static int mnt_priv_fd[PORT_PRIVATE_MAX];
  *                                and the child's private folders in it)
  *   /mnt/sdcard/cubegm/driver_sf3500.so  x7-tfdriver.so, read-only (a
  *                                native port: three ignore TF_DRIVER)
+ *   /mnt/sdcard/frogui/keymap.txt  TreeFrogUI's button map, read-only (a
+ *                                native port: the programs read it before
+ *                                their own defaults, which are older; the
+ *                                bits cubevol writes are TreeFrogUI's; a
+ *                                libretro port reads no joy_key and gets none)
  *   /mnt/sdcard                  a 1 MiB scratch tmpfs of the box's own for
  *                                the files a core writes at the card's top
  *                                (a log: Quake's q2.log), so that a failed
@@ -2641,6 +2736,15 @@ static void bind_mnt(void)
 			fail("make " SB_MNT "/" TF_DEFAULT_REL);
 		close(fd);
 		bind_and_flag(tf_fd, SB_MNT "/" TF_DEFAULT_REL, 0, 0);
+	}
+	if (keymap_fd >= 0) {
+		mkdir_p(SB_MNT "/sdcard/frogui");
+		fd = open(SB_MNT "/sdcard/frogui/keymap.txt",
+			  O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+		if (fd < 0)
+			fail("make " SB_MNT "/sdcard/frogui/keymap.txt");
+		close(fd);
+		bind_and_flag(keymap_fd, SB_MNT "/sdcard/frogui/keymap.txt", 0, 0);
 	}
 	snprintf(dst, sizeof(dst), SB_MNT "/sdcard/roms/ports/%s", req.id);
 	mkdir_p(dst);
@@ -2799,7 +2903,7 @@ static void bind_point(int dirfd, const char *name, int dir, int src, int rw)
  */
 static void bind_card(void)
 {
-	int base, cube;
+	int base, cube, key;
 
 	cover(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=16k");
 	mkdir_p(SB_MNT "/sdcard");
@@ -2812,6 +2916,9 @@ static void bind_card(void)
 	bind_point(cube, "driver_sf3500.so", 0, tf_fd, 0);
 	bind_point(cube, "video_player", 0, vp_fd, 0);
 	close(cube);
+	key = mount_point(base, "frogui", 1);
+	bind_point(key, "keymap.txt", 0, keymap_fd, 0);
+	close(key);
 	close(base);
 	make_ro(SB_MNT, MS_NOSUID | MS_NODEV | MS_NOEXEC);
 }
@@ -2869,6 +2976,7 @@ static int open_script(void)
 		fail("find " SB_VIDEOPLAYER " (the sound player, package x7-ports)");
 	snprintf(port_cwd, sizeof(port_cwd), SB_MNT "/sdcard/roms/ports");
 	snprintf(port_home, sizeof(port_home), SB_MNT "/sdcard");
+	open_keymap();
 	/* the save folder at its real path too (the port's X7_SAVE_DIR):
 	 * data, never programs */
 	add_bind(savesfd, 1, 1, "%s", saves_dir);
@@ -2937,6 +3045,8 @@ static int open_port(void)
 	}
 	if (req.port == PORT_LIBRETRO)
 		read_port_configs(share);
+	if (req.port == PORT_NATIVE)
+		open_keymap();
 	return share;
 }
 
@@ -2962,12 +3072,18 @@ stand_by(pid_t pid, const sigset_t *fwd, const sigset_t *old, int status_fd,
 		sigaction(SIGCONT, &sa, NULL);
 	sigprocmask(SIG_SETMASK, old, NULL);
 	sigprocmask(SIG_UNBLOCK, fwd, NULL);
-	while (waitpid(pid, &st, 0) < 0)
-		if (errno != EINTR)
-			fail("wait for the box");
+	while (waitpid(pid, &st, 0) < 0) {
+		if (errno == EINTR)
+			continue;
+		wc_restore();
+		fail("wait for the box");
+	}
 	if (status_fd >= 0 &&
-	    read(status_fd, &app_st, sizeof(app_st)) == sizeof(app_st))
+	    read(status_fd, &app_st, sizeof(app_st)) == sizeof(app_st)) {
+		wc_restore();
 		mirror(app_st);
+	}
+	wc_restore();
 	mirror(st);
 }
 
@@ -3108,6 +3224,7 @@ int main(int argc, char **argv)
 		fail("build the box without root");
 	}
 	own_session(&fwd, &old);
+	wc_open();
 
 	if (req.root) {
 		share = open_app(&appfd, &datafd);
@@ -3244,10 +3361,17 @@ int main(int argc, char **argv)
 	if (pipe2(sp, O_CLOEXEC) || pipe2(lp, O_CLOEXEC))
 		fail("make the status pipes");
 	/* step 6: process 1 of the new PID namespace mounts its /proc */
+	wc_uncached();
 	pid = fork();
-	if (pid < 0)
+	if (pid < 0) {
+		wc_restore();
 		fail("start the box");
+	}
 	if (!pid) {
+		if (wc_fd >= 0) {
+			close(wc_fd);
+			wc_fd = -1;
+		}
 		close(sp[0]);
 		close(lp[1]);
 		ns_init(&fwd, sp[1], lp[0]);

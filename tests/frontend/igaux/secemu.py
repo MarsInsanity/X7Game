@@ -30,7 +30,8 @@ time.sleep(0.2)                 # the emulator coming up
 os.mkfifo(fifo, 0o600)
 fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
 with open(info, 'w') as f:
-    f.write('emu=retroarch\nstate=%s\n' % pattern)
+    f.write('emu=%s\nstate=%s\n'
+            % (os.environ.get('X7FE_EMU_NAME', 'retroarch'), pattern))
 
 
 def drain():

@@ -490,10 +490,12 @@ Remove?	外しますか？
 Rename	名前を変更
 REPAIR	修復
 reset	リセット
+Reset Game	ゲームをリセット
 Reset all settings	すべての設定をリセット
 Reset all settings?	すべての設定をリセットしますか？
 Reset cartridge colors	カートリッジの色をリセット
 Reset cartridge colors?	カートリッジの色をリセットしますか？
+Restart this game?	このゲームを再起動しますか？
 Reset RetroArch settings	RetroArch の設定をリセット
 Reset RetroArch settings?	RetroArch の設定をリセットしますか？
 Reset, but not everything could be saved	リセットしましたが、すべてを保存できませんでした
@@ -800,11 +802,13 @@ BIOS Checklist	BIOS チェックリスト
 BIOS files	BIOS ファイル
 BIOS files, checked by MD5	BIOS ファイルを MD5 で確認
 blueMSX copies these files itself	blueMSX がこれらのファイルを自動でコピーします
+Checking X7DATA…	X7DATAを確認中…
 Checking...	確認中...
 Found, not checked	見つかりました（未確認）
 Missing	見つかりません
 No BIOS files to check	確認する BIOS ファイルがありません
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	OK • オプション BIOS が %d 個ありません
 One of these is enough	どれか一つでOKです
 Optional	オプション
 Other systems	他のシステム
@@ -895,8 +899,11 @@ This name cannot be used	この名前は使えません
 Total	合計
 Used	使用済み
 View	表示
-Wrong PIN	PINが違います
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	これは本体の動作中のシステムで、保存されたファイルではありません。ここでは変更・コピー・サイズ計測はできません。
 These files start the console. If you change them, it might not start any more. Go on?	これらのファイルは本体を起動します。変更すると、起動しなくなるかもしれません。続けますか？
 The security settings cannot be saved, so the PIN is not asked here.	セキュリティ設定を保存できないため、ここではPINを尋ねません。
 This folder is read-only	このフォルダは読み取り専用です
+Ask	確認する
+When connected to a computer	パソコンに接続したとき
+Connect the USB cable to a computer.	USBケーブルをパソコンに接続してください。
+X7DATA will appear there as a USB drive.	X7DATA は USB ドライブとして表示されます。

@@ -197,7 +197,7 @@ new file mode 100644
 index 0000000..7b225f7
 --- /dev/null
 +++ b/gfx/drivers/x7fb_gfx.c
-@@ -0,0 +1,992 @@
+@@ -0,0 +1,1132 @@
 +/*  RetroArch - A frontend for libretro.
 + *  Copyright (C) 2026 - X7 Game
 + *
@@ -285,11 +285,13 @@ index 0000000..7b225f7
 +   bool scale_integer;
 +   bool keep_aspect;
 +   bool smooth;                      /* video_smooth: the GMA's filter, else duplicate */
-+   /* hardware upscaling: the frame goes 1:1 to the top-left of the buffer
-+    * and the GMA stretches it into the output rectangle */
++   /* hardware upscaling: the frame goes to the top-left of the buffer
++    * (nearest-prescaled when hw_s > 1) and the GMA stretches it into the
++    * output rectangle */
 +   int scale_fd;                     /* X7FB_SCALE_ATTR, -1 = not used */
 +   bool hw;                          /* the current output is scaled by the GMA */
-+   unsigned hw_w, hw_h;              /* the source size given to the GMA (even) */
++   unsigned hw_w, hw_h;              /* the source size the GMA reads (even) */
++   unsigned hw_s;                    /* nearest prescale x7fb writes (1 = none) */
 +   char scale_now[48];               /* the last line written to scale_fd */
 +   bool menu_active;
 +   bool was_in_menu;
@@ -419,6 +421,66 @@ index 0000000..7b225f7
 +   strlcpy(vid->scale_now, line, sizeof(vid->scale_now));
 +}
 +
++/* What the GMA has to do for a src_w x src_h frame shown in an out_w x out_h
++ * window (even sizes; the odd last column and row are left out, as before).
++ * Returns false when the window is too small for the hardware scaler (sizes
++ * of at least 16 pixels, upscaling only).
++ *
++ * integer_scale (video_scale_integer) keeps whole-number steps. smooth
++ * (video_smooth) picks the GMA's polyphase filter instead of its duplicate
++ * (nearest) mode. With whole-number steps off and the filter on the picture
++ * is sharp-bilinear: x7fb_blit prescales the frame by the largest whole
++ * factor that fits (hw_s, nearest neighbour) and the GMA's filter does the
++ * small remaining step up to the aspect-correct window. Both axes have to
++ * be enlarged by the filter: the GMA has one mode for both axes and its
++ * phase-0 filter is not the identity at 1:1. When the window is a whole
++ * multiple of the source on both axes there is nothing to filter: *filter
++ * is false and the GMA's duplicate mode scales it exactly (this also keeps
++ * the RGUI menu sharp when video_smooth is on). If the factor would leave
++ * exactly one axis at 1:1, it is lowered by one (at 1 the native frame is
++ * filtered on both axes). If no factor >= 2 exists and an axis already
++ * equals the window, duplicate mode is used instead (no filter at 1:1). */
++static bool x7fb_hw_plan(unsigned src_w, unsigned src_h, unsigned out_w,
++      unsigned out_h, bool integer_scale, bool smooth,
++      unsigned *hw_w, unsigned *hw_h, unsigned *ow, unsigned *oh,
++      unsigned *prescale, bool *filter)
++{
++   unsigned w    = src_w & ~1u, h = src_h & ~1u;
++   unsigned outw = out_w & ~1u, outh = out_h & ~1u;
++   unsigned s    = 1;
++
++   if (w < 16 || h < 16 || w > outw || h > outh)
++      return false;
++
++   *filter = smooth;
++   if (!integer_scale && smooth)
++   {
++      unsigned fs = MIN(outw / w, outh / h);
++
++      if (fs >= 2 && fs * w == outw && fs * h == outh)
++         *filter = false;          /* a whole multiple: no step to filter */
++      else if (fs >= 2)
++      {
++         if (fs * w == outw || fs * h == outh)
++            fs--;
++         if (fs >= 2)
++         {
++            s = fs;
++            w *= fs;
++            h *= fs;
++         }
++      }
++      else if (w == outw || h == outh)
++         *filter = false;          /* an axis is already 1:1: no filter */
++   }
++   *hw_w     = w;
++   *hw_h     = h;
++   *ow       = outw;
++   *oh       = outh;
++   *prescale = s;
++   return true;
++}
++
 +/* Work out where (and how big) a src_w x src_h image goes on the screen */
 +static void x7fb_set_output(x7fb_video_t *vid,
 +      unsigned src_w, unsigned src_h, bool rgb32, bool is_menu)
@@ -468,13 +530,13 @@ index 0000000..7b225f7
 +      out_h = sh;
 +   }
 +
-+   out_w &= ~1u;                     /* whole 32-bit words per row */
++   out_w &= ~3u;                     /* whole 32-bit words, even centre */
 +   if (out_w > sw)
 +      out_w = sw;
 +   if (out_h > sh)
 +      out_h = sh;
-+   if (out_w < 2)
-+      out_w = 2;
++   if (out_w < 4)
++      out_w = 4;
 +   if (out_h < 1)
 +      out_h = 1;
 +
@@ -483,7 +545,7 @@ index 0000000..7b225f7
 +   vid->src_rgb32 = rgb32;
 +   vid->out_w     = out_w;
 +   vid->out_h     = out_h;
-+   vid->out_x     = ((sw - out_w) / 2) & ~1u;
++   vid->out_x     = (sw - out_w) / 2;
 +   vid->out_y     = (sh - out_h) / 2;
 +
 +   for (i = 0; i < out_w; i++)
@@ -493,27 +555,37 @@ index 0000000..7b225f7
 +
 +   vid->need_clear = vid->pages;
 +
-+   /* Hardware upscaling when the GMA can do this size: even sizes, at
-+    * least 16 pixels, upscaling only (an odd last column or row is left
-+    * out). The kernel centres the window like this function does. */
-+   vid->hw = false;
++   /* Hardware upscaling when the GMA can do this size. The kernel centres
++    * the window with (WIDTH - ow) / 2, exactly this function's out_x (out_w
++    * is a multiple of 4, so x stays even for the 32-bit stores). The window
++    * the GMA shows is even in height: out_h and out_y are then set to it
++    * as the kernel places it; the CPU path keeps an odd height. */
++   vid->hw   = false;
++   vid->hw_s = 1;
 +   if (vid->scale_fd >= 0)
 +   {
-+      unsigned hw_w = src_w & ~1u, hw_h = src_h & ~1u;
-+      unsigned ow   = out_w & ~1u, oh   = out_h & ~1u;
++      unsigned hw_w, hw_h, ow, oh, s;
++      bool filter;
 +
-+      if (hw_w >= 16 && hw_h >= 16 && hw_w <= ow && hw_h <= oh)
++      if (x7fb_hw_plan(src_w, src_h, out_w, out_h, vid->scale_integer,
++            vid->smooth, &hw_w, &hw_h, &ow, &oh, &s, &filter))
 +      {
 +         char line[48];
 +
 +         snprintf(line, sizeof(line), "%u %u %u %u %s", hw_w, hw_h, ow, oh,
-+               vid->smooth ? "smooth" : "sharp");
++               filter ? "smooth" : "sharp");
 +         x7fb_scale_write(vid, line);
 +         if (vid->scale_fd >= 0)
 +         {
-+            vid->hw   = true;
-+            vid->hw_w = hw_w;
-+            vid->hw_h = hw_h;
++            vid->hw    = true;
++            vid->hw_w  = hw_w;
++            vid->hw_h  = hw_h;
++            vid->hw_s  = s;
++            /* the rectangle on the screen, where the kernel puts it */
++            vid->out_w = ow;
++            vid->out_h = oh;
++            vid->out_x = (sw - ow) / 2;
++            vid->out_y = (sh - oh) / 2;
 +         }
 +      }
 +   }
@@ -530,26 +602,93 @@ index 0000000..7b225f7
 +   unsigned j;
 +   int last_sy      = -1;
 +
-+   /* hardware upscaling: the frame 1:1 into the top-left (the rest of the
-+    * buffer is not shown, so nothing to clear) */
++   /* hardware upscaling: the frame into the top-left (the rest of the
++    * buffer is not shown, so nothing to clear). With a prescale factor
++    * (sharp-bilinear) each source pixel becomes an hw_s x hw_s block of
++    * nearest-neighbour pixels and the GMA's filter scales that to the
++    * window. */
 +   if (vid->hw)
 +   {
-+      unsigned y, x, hw_words = vid->hw_w / 2;
++      unsigned y, x, k, hw_words = vid->hw_w / 2;
++      unsigned s    = vid->hw_s ? vid->hw_s : 1;
++      unsigned rows = vid->hw_h / s;
++      unsigned cols = vid->hw_w / s;
 +
 +      vid->need_clear = 0;
-+      for (y = 0; y < vid->hw_h; y++)
++      for (y = 0; y < rows; y++)
 +      {
 +         const uint8_t *row = (const uint8_t*)frame + (size_t)y * pitch;
 +
++         if (s == 2)
++         {
++            /* 2x nearest: one source pixel is one 32-bit word of two
++             * identical pixels, written to each of its two rows */
++            volatile uint32_t *d0 = (volatile uint32_t*)(vid->draw +
++                  (size_t)(2 * y) * vid->line_length);
++            volatile uint32_t *d1 = (volatile uint32_t*)(vid->draw +
++                  (size_t)(2 * y + 1) * vid->line_length);
++
++            if (rgb32)
++            {
++               const uint32_t *src = (const uint32_t*)row;
++               for (x = 0; x < cols; x++)
++               {
++                  uint16_t p = x7fb_xrgb8888_to_rgb565(src[x]);
++                  uint32_t w = (uint32_t)p | ((uint32_t)p << 16);
++                  d0[x] = w;
++                  d1[x] = w;
++               }
++            }
++            else
++            {
++               const uint16_t *src = (const uint16_t*)row;
++               for (x = 0; x < cols; x++)
++               {
++                  uint32_t w = (uint32_t)src[x] |
++                        ((uint32_t)src[x] << 16);
++                  d0[x] = w;
++                  d1[x] = w;
++               }
++            }
++            continue;
++         }
++         if (s == 1)
++         {
++            if (rgb32)
++            {
++               const uint32_t *src = (const uint32_t*)row;
++               for (x = 0; x < vid->hw_w; x++)
++                  line16[x] = x7fb_xrgb8888_to_rgb565(src[x]);
++            }
++            else
++               memcpy(line16, row, vid->hw_w * sizeof(uint16_t));
++            x7fb_put_row(vid, y, 0, vid->line, hw_words);
++            continue;
++         }
 +         if (rgb32)
 +         {
 +            const uint32_t *src = (const uint32_t*)row;
-+            for (x = 0; x < vid->hw_w; x++)
-+               line16[x] = x7fb_xrgb8888_to_rgb565(src[x]);
++            unsigned o = 0;
++            for (x = 0; x < cols; x++)
++            {
++               uint16_t p = x7fb_xrgb8888_to_rgb565(src[x]);
++               for (k = 0; k < s; k++)
++                  line16[o++] = p;
++            }
 +         }
 +         else
-+            memcpy(line16, row, vid->hw_w * sizeof(uint16_t));
-+         x7fb_put_row(vid, y, 0, vid->line, hw_words);
++         {
++            const uint16_t *src = (const uint16_t*)row;
++            unsigned o = 0;
++            for (x = 0; x < cols; x++)
++            {
++               uint16_t p = src[x];
++               for (k = 0; k < s; k++)
++                  line16[o++] = p;
++            }
++         }
++         for (k = 0; k < s; k++)
++            x7fb_put_row(vid, y * s + k, 0, vid->line, hw_words);
 +      }
 +      return;
 +   }
@@ -645,9 +784,10 @@ index 0000000..7b225f7
 +static void x7fb_blit_text(x7fb_video_t *vid, const char *str)
 +{
 +   bool **font_lut = vid->osd_font->lut;
-+   /* with hardware upscaling the text goes into the source picture at 1x
-+    * (the GMA enlarges it with the frame); else onto the screen at 2x */
-+   unsigned fs     = vid->hw ? 1 : X7FB_FONT_SCALE;
++   /* with hardware upscaling the text goes into the source picture one
++    * native pixel per font pixel (hw_s prescaled pixels: the GMA enlarges it
++    * with the frame); else onto the screen at 2x */
++   unsigned fs     = vid->hw ? (vid->hw_s ? vid->hw_s : 1) : X7FB_FONT_SCALE;
 +   unsigned ox     = vid->hw ? 0 : vid->out_x;
 +   unsigned oy     = vid->hw ? 0 : vid->out_y;
 +   unsigned ow     = vid->hw ? vid->hw_w : vid->out_w;

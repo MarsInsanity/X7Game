@@ -490,10 +490,12 @@ Remove?	¿Quitar?
 Rename	Cambiar nombre
 REPAIR	REPARAR
 reset	reiniciar
+Reset Game	Reiniciar juego
 Reset all settings	Restablecer todos los ajustes
 Reset all settings?	¿Restablecer todos los ajustes?
 Reset cartridge colors	Restablecer colores del cartucho
 Reset cartridge colors?	¿Restablecer los colores del cartucho?
+Restart this game?	¿Reiniciar este juego?
 Reset RetroArch settings	Restablecer ajustes de RetroArch
 Reset RetroArch settings?	¿Restablecer los ajustes de RetroArch?
 Reset, but not everything could be saved	Restablecido, pero no se pudo guardar todo
@@ -800,11 +802,13 @@ BIOS Checklist	Lista de comprobación de BIOS
 BIOS files	Archivos BIOS
 BIOS files, checked by MD5	Archivos BIOS, comprobados por MD5
 blueMSX copies these files itself	blueMSX copia estos archivos por sí mismo
+Checking X7DATA…	Comprobando X7DATA…
 Checking...	Comprobando...
 Found, not checked	Encontrado, sin comprobar
 Missing	Falta
 No BIOS files to check	No hay archivos BIOS que comprobar
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	De acuerdo • falta 1 BIOS opcional | De acuerdo • faltan %d BIOS opcionales
 One of these is enough	Uno de estos basta
 Optional	Opcional
 Other systems	Otros sistemas
@@ -895,8 +899,11 @@ This name cannot be used	Este nombre no se puede usar
 Total	Total
 Used	Usado
 View	Ver
-Wrong PIN	PIN incorrecto
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Este es el sistema en ejecución de la consola, no archivos guardados. Aquí no se puede cambiar, copiar ni medir.
 These files start the console. If you change them, it might not start any more. Go on?	Estos archivos inician la consola. Si los cambias, puede que ya no arranque. ¿Continuar?
 The security settings cannot be saved, so the PIN is not asked here.	Los ajustes de seguridad no se pueden guardar, así que aquí no se pide el PIN.
 This folder is read-only	Esta carpeta es de solo lectura
+Ask	Preguntar
+When connected to a computer	Al conectar a un ordenador
+Connect the USB cable to a computer.	Conecta el cable USB a un ordenador.
+X7DATA will appear there as a USB drive.	X7DATA aparecerá allí como una unidad USB.

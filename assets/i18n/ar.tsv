@@ -500,9 +500,11 @@ R36SX (V2.7 protected boot)	‏R36SX (إقلاع محمي V2.7)
 Rating	التقييم
 Reading mode	وضع القراءة
 Red	أحمر
+Reset Game	إعادة ضبط اللعبة
 Reduce motion	تقليل الحركة
 Released	تاريخ الإصدار
 Rename	إعادة تسمية
+Restart this game?	إعادة تشغيل هذه اللعبة؟
 REPAIR	إصلاح
 reset	إعادة الضبط
 Reset all settings	إعادة ضبط كل الإعدادات
@@ -805,11 +807,13 @@ BIOS Checklist	قائمة فحص BIOS
 BIOS files	ملفات BIOS
 BIOS files, checked by MD5	ملفات BIOS، فحصت بـ MD5
 blueMSX copies these files itself	ينسخ blueMSX هذه الملفات تلقائيا
+Checking X7DATA…	جار فحص X7DATA…
 Checking...	جار الفحص...
 Found, not checked	موجود، لم يفحص
 Missing	مفقود
 No BIOS files to check	لا توجد ملفات BIOS للفحص
 OK: %s	سليم: %s
+Okay • %d optional BIOS missing	حسنا • لا يوجد BIOS اختياري مفقود | حسنا • BIOS اختياري واحد مفقود | حسنا • BIOS اختياريان مفقودان | حسنا • %d BIOS اختيارية مفقودة | حسنا • %d BIOS اختياري مفقود | حسنا • %d BIOS اختياري مفقود
 One of these is enough	أي واحد من هذه يكفي
 Optional	اختياري
 Other systems	أنظمة أخرى
@@ -900,8 +904,11 @@ This name cannot be used	لا يمكن استخدام هذا الاسم
 Total	الإجمالي
 Used	المستخدم
 View	عرض
-Wrong PIN	‏PIN غير صحيح
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	هذا هو النظام الجاري تشغيله في الجهاز، وليس ملفات مخزّنة. لا يمكن تغييره أو نسخه أو قياس حجمه هنا.
 These files start the console. If you change them, it might not start any more. Go on?	هذه الملفات تشغّل الجهاز. إذا غيّرتها فقد لا يعمل الجهاز بعد ذلك. هل تريد المتابعة؟
 The security settings cannot be saved, so the PIN is not asked here.	تعذّر حفظ إعدادات الأمان، لذلك لا يُطلب رمز PIN هنا.
 This folder is read-only	هذا المجلد للقراءة فقط
+Ask	اسأل
+When connected to a computer	عند الاتصال بجهاز كمبيوتر
+Connect the USB cable to a computer.	صِل كابل USB بجهاز كمبيوتر.
+X7DATA will appear there as a USB drive.	‏ستظهر X7DATA هناك كمحرك USB.

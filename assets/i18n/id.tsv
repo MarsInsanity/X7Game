@@ -502,10 +502,12 @@ Remove?	Lepas?
 Rename	Ganti nama
 REPAIR	PERBAIKI
 reset	reset
+Reset Game	Reset game
 Reset all settings	Reset semua setelan
 Reset all settings?	Reset semua setelan?
 Reset cartridge colors	Reset warna kartrid
 Reset cartridge colors?	Reset warna kartrid?
+Restart this game?	Mulai ulang game ini?
 Reset RetroArch settings	Reset setelan RetroArch
 Reset RetroArch settings?	Reset setelan RetroArch?
 Reset, but not everything could be saved	Reset, tapi tidak semua tersimpan
@@ -800,11 +802,13 @@ BIOS Checklist	Daftar periksa BIOS
 BIOS files	File BIOS
 BIOS files, checked by MD5	File BIOS, diperiksa dengan MD5
 blueMSX copies these files itself	blueMSX menyalin file-file ini sendiri
+Checking X7DATA…	Memeriksa X7DATA…
 Checking...	Memeriksa...
 Found, not checked	Ditemukan, belum diperiksa
 Missing	Tidak ada
 No BIOS files to check	Tidak ada file BIOS untuk diperiksa
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	OK • %d BIOS opsional hilang
 One of these is enough	Salah satu saja sudah cukup
 Optional	Opsional
 Other systems	Sistem lain
@@ -895,8 +899,11 @@ This name cannot be used	Nama ini tidak dapat dipakai
 Total	Total
 Used	Terpakai
 View	Lihat
-Wrong PIN	PIN salah
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ini adalah sistem konsol yang sedang berjalan, bukan file tersimpan. Di sini tidak bisa diubah, disalin, atau diukur.
 These files start the console. If you change them, it might not start any more. Go on?	File ini menjalankan konsol. Jika kamu mengubahnya, konsol mungkin tidak bisa menyala lagi. Lanjutkan?
 The security settings cannot be saved, so the PIN is not asked here.	Pengaturan keamanan tidak dapat disimpan, jadi PIN tidak ditanyakan di sini.
 This folder is read-only	Folder ini hanya bisa dibaca
+Ask	Tanya
+When connected to a computer	Saat terhubung ke komputer
+Connect the USB cable to a computer.	Sambungkan kabel USB ke komputer.
+X7DATA will appear there as a USB drive.	X7DATA akan muncul di sana sebagai drive USB.

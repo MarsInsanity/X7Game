@@ -144,6 +144,10 @@ int views_page_up(void)
 		return trans_t >= TO_GAME_END ? VIEW_GAMES : -1;
 	case ST_TO_HOME:
 		return trans_t >= TO_HOME_END ? VIEW_SYSTEMS : -1;
+	case ST_FOLDER_IN:
+		return trans_t >= TO_GAME_END ? VIEW_GAMES : -1;
+	case ST_FOLDER_OUT:
+		return trans_t >= TO_HOME_END ? VIEW_GAMES : -1;
 	default:
 		return -1;
 	}
@@ -175,6 +179,13 @@ int views_build(struct r3d_item *items, int cap, float t)
 		if (sv->build_in)
 			n += sv->build_in(items + n, cap - n, t);
 		return n;
+	case ST_FOLDER_IN:
+	case ST_FOLDER_OUT:
+		if (ginfo_is_open())
+			return 0;
+		/* the carousel moves its cartridges itself (scenes.c's
+		 * build_game); the lists draw placed by views_place */
+		return gv->build ? gv->build(items, cap) : 0;
 	default:
 		return 0;
 	}
@@ -306,8 +317,28 @@ static int page_place(int page, struct views_place *p)
 			return 0;
 		k = ease_out((t - TO_HOME_IN) / (TO_HOME_END - TO_HOME_IN));
 		return place_dy(p, MOVE_LO * (1 - k));
+	case ST_FOLDER_IN:
+		/* the same moves as Home -> Game, on the one Game page */
+		if (page != VIEW_GAMES)
+			return 0;
+		if (t < TO_GAME_IN)
+			return place_dy(p, MOVE_LO * ease_in(t / TO_GAME_IN));
+		k = ease_out((t - TO_GAME_IN) / (TO_GAME_END - TO_GAME_IN));
+		return place_dy(p, -MOVE_LO * (1 - k));
+	case ST_FOLDER_OUT:
+		/* and as Game -> Home */
+		if (page != VIEW_GAMES)
+			return 0;
+		if (t < TO_HOME_IN)
+			return place_dy(p, -MOVE_LO * ease_in(t / TO_HOME_IN));
+		k = ease_out((t - TO_HOME_IN) / (TO_HOME_END - TO_HOME_IN));
+		return place_dy(p, MOVE_LO * (1 - k));
 	case ST_LAUNCH:
-		if (page != VIEW_GAMES || t >= L_TXT || launch_is_app())
+		/* From the Game Switcher the stage lifts that one cartridge
+		 * alone (scenes.c build_stage()): the Game page, even a
+		 * list's, was not on screen and is not drawn under it */
+		if (page != VIEW_GAMES || t >= L_TXT || launch_is_app() ||
+		    launch_from_switcher())
 			return 0;
 		return place_launch(p, ease_in(t / L_TXT));
 	case ST_RETURN:
@@ -403,6 +434,12 @@ int views_rows(int *y0, int *y1)
 	if ((state == ST_TO_GAME || state == ST_TO_HOME) &&
 	    (view_of(VIEW_SYSTEMS)->draws_moves ||
 	     view_of(VIEW_GAMES)->draws_moves)) {
+		*y0 = 0;
+		*y1 = 240;
+		return 1;
+	}
+	if ((state == ST_FOLDER_IN || state == ST_FOLDER_OUT) &&
+	    view_of(VIEW_GAMES)->draws_moves) {
 		*y0 = 0;
 		*y1 = 240;
 		return 1;

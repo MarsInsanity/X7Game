@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -30,6 +31,8 @@
 #include "main.h"	/* now_ms(): the test build's virtual clock */
 #include "overlay.h"
 #include "toast.h"
+/* Weak: x7ui and the small unit builds link input.c without usbxfer.c */
+extern void usbx_manual(void) __attribute__((weak));
 #endif
 
 /* security.c's press hook (security.h declares it for the rest of the
@@ -1003,6 +1006,13 @@ static int script_key(const char *t)
  *   Wudc=configured                        writes the OTG cable's state
  *   Wxfer=ejected                          writes what the stand-in
  *                                          x7-usb-transfer says is "status"
+ *   Wdevopts=<text>                        writes /boot/x7game/devopts
+ *   Wmanual                                calls usbx_manual() (the manual
+ *                                          Transfer files row)
+ *   Wshare=0|1                             unmounts / mounts the fake
+ *                                          /share: 0 moves it aside and
+ *                                          leaves an empty folder on the
+ *                                          root's device, 1 puts it back
  * all in the fake root. */
 static void script_world(const char *tok)
 {
@@ -1014,6 +1024,7 @@ static void script_world(const char *tok)
 		{ "battery=", "/run/x7-battery.state" },
 		{ "udc=", "/sys/class/udc/fake.usb/state" },
 		{ "xfer=", "/run/x7-fake-usbxfer.status" },
+		{ "devopts=", "/boot/x7game/devopts" },
 	};
 	char path[600], tmp[620], text[256];
 	FILE *f;
@@ -1022,6 +1033,23 @@ static void script_world(const char *tok)
 	if (!strcmp(tok, "consume")) {
 		path_of(path, sizeof(path), "/run/x7-display.req");
 		unlink(path);
+		return;
+	}
+	if (!strcmp(tok, "manual")) {
+		if (usbx_manual)
+			usbx_manual();
+		return;
+	}
+	if (!strncmp(tok, "share=", 6)) {
+		path_of(path, sizeof(path), "/share");
+		snprintf(tmp, sizeof(tmp), "%s.mounted", path);
+		if (tok[6] == '0') {
+			if (!rename(path, tmp))
+				mkdir(path, 0755);
+		} else {
+			if (!rmdir(path))
+				rename(tmp, path);
+		}
 		return;
 	}
 	for (k = 0; k < n; k++)

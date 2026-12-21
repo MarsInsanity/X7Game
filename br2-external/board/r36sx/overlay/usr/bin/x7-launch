@@ -967,6 +967,46 @@ cfg_ok() {
 		grep -q '^input_exit_emulator_btn' "$1" 2>/dev/null
 }
 
+# Small screens are drawn sharp-bilinear by default instead of in
+# whole-number steps: x7fb prescales the core's frame by the largest whole
+# factor that fits (nearest pixels) and the GMA's hardware filter does the
+# small remaining step up to the aspect-correct window in 640x480. These are
+# the systems where whole-number scaling leaves a small picture and the
+# aspect is not 4:3 (GBA 240x160, GB/GBC and Game Gear 160x144, NGP 160x152,
+# WonderSwan 224x144, Lynx 160x102, PICO-8 128x128). <system> is the game's
+# folder under roms/; 0: sharp-bilinear, 1: the integer default.
+ra_sharp_system() {
+	case "$1" in
+	gba|gb|gbc|gamegear|ngp|ngpc|wswan|wswanc|lynx|pico8) return 0 ;;
+	esac
+	return 1
+}
+
+# Write the appended config that gives a sharp-bilinear system its picture
+# (video_scale_integer off, video_smooth on: x7fb's sharp-bilinear mode), or
+# remove it for any other system. It is appended after retroarch-fixed.cfg,
+# which pins the integer default for every other game (RetroArch writes the
+# settings in force back into retroarch.cfg on quit), and a game's or core's
+# override saved in RetroArch's menu still wins. 0: done (also when it cannot
+# be written: the game then starts with the integer default, logged), the
+# caller appends the file only when it exists.
+ra_scale_config() {	# <system>
+	local f=/run/x7-scale.cfg
+
+	if ! ra_sharp_system "$1"; then
+		rm -f "$f" 2>/dev/null
+		return 0
+	fi
+	if ! printf '%s\n' \
+		"# X7 Game: sharp-bilinear scaling for $1 (small screen), made by x7-launch" \
+		'video_scale_integer = "false"' \
+		'video_smooth = "true"' > "$f" 2>> "$LOG"; then
+		rm -f "$f" 2>/dev/null
+		echo "X7 Game: cannot write $f: $1 starts with the integer default" >> "$LOG"
+	fi
+	return 0
+}
+
 # The in-game menu sends commands to the emulator's standard input. Both
 # emulators open it read-write (0<>), so there is no end of file while nobody
 # is writing. Without a FIFO the game starts all the same, only deaf to them.
@@ -1351,6 +1391,25 @@ pcsx4all)
 				cp -R "/usr/share/bluemsx/$d" /share/bios/ 2>> "$LOG"
 		done
 	fi
+	# The per-system picture default: the game's system folder
+	# (roms/<system>/..., also for a game in one of its sub-folders; a plain
+	# name only: no empty, "." or ".." part, no quote or control character).
+	# A small screen gets /run/x7-scale.cfg (sharp-bilinear: integer steps
+	# off, smooth filter on); any other game, the app included, removes it.
+	# It is appended right after retroarch-fixed.cfg (whose integer default
+	# it overrides; overrides saved in RetroArch's menu still win).
+	ra_sys=
+	case "$rom" in
+	/share/roms/*/*)
+		ra_sys=${rom#/share/roms/}
+		ra_sys=${ra_sys%%/*}
+		case "$ra_sys" in
+		''|.|..|*[!a-z0-9_-]*) ra_sys= ;;
+		esac
+		;;
+	esac
+	ra_scale_config "$ra_sys"
+
 	# A child profile keeps its saves and states away from the parent's:
 	# same layout, another root. The profile config comes after the fixed
 	# one, and RetroArch takes an appended file's keys over the main
@@ -1375,6 +1434,7 @@ pcsx4all)
 	# --load-menu-on-error, so it does not fall back to its menu
 	# (retroarch_main_init, RetroArch 1.22.2).
 	APPEND=/usr/share/x7game/retroarch-fixed.cfg
+	test -f /run/x7-scale.cfg && APPEND=$APPEND"|/run/x7-scale.cfg"
 	child=
 	child_mode && child=1
 	if test -n "$profile" || test -n "$child"; then

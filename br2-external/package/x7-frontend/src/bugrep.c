@@ -61,8 +61,8 @@ static void stop_group(pid_t pid)
 }
 
 /* the child's status, or -1 when it was still there at end (then
- * stopped) */
-static int wait_until(pid_t pid, long long end)
+ * stopped); tick, when given, runs on every look while it lasts */
+static int wait_until(pid_t pid, long long end, void (*tick)(void))
 {
 	int st = 0;
 
@@ -73,6 +73,8 @@ static int wait_until(pid_t pid, long long end)
 			return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 		if (r < 0 && errno != EINTR)
 			return -1;
+		if (tick)
+			tick();
 		if (mono_ms() >= end)
 			break;
 		poll(NULL, 0, 20);
@@ -85,7 +87,12 @@ static int wait_until(pid_t pid, long long end)
 
 int child_wait(pid_t pid, int timeout_ms)
 {
-	return wait_until(pid, mono_ms() + limit_ms(timeout_ms));
+	return wait_until(pid, mono_ms() + limit_ms(timeout_ms), NULL);
+}
+
+int child_wait_tick(pid_t pid, int timeout_ms, void (*tick)(void))
+{
+	return wait_until(pid, mono_ms() + limit_ms(timeout_ms), tick);
 }
 
 /* the report's path as printed (one line), as the card shows it on a PC:
@@ -172,7 +179,7 @@ int bugrep_run(char *where, size_t n)
 	}
 	close(fd[0]);
 	out[have] = 0;
-	status = wait_until(pid, end);
+	status = wait_until(pid, end, NULL);
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: bugreport rc=%d out=%.*s\n", status,
 		(int)strcspn(out, "\r\n"), out);

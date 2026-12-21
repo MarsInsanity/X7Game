@@ -502,10 +502,12 @@ Remove?	Gỡ?
 Rename	Đổi tên
 REPAIR	SỬA
 reset	đặt lại
+Reset Game	Đặt lại trò chơi
 Reset all settings	Đặt lại tất cả cài đặt
 Reset all settings?	Đặt lại tất cả cài đặt?
 Reset cartridge colors	Đặt lại màu băng
 Reset cartridge colors?	Đặt lại màu băng?
+Restart this game?	Khởi động lại trò chơi này?
 Reset RetroArch settings	Đặt lại cài đặt RetroArch
 Reset RetroArch settings?	Đặt lại cài đặt RetroArch?
 Reset, but not everything could be saved	Đã đặt lại, nhưng không lưu được hết mọi thứ
@@ -800,11 +802,13 @@ BIOS Checklist	Danh sách kiểm tra BIOS
 BIOS files	Tệp BIOS
 BIOS files, checked by MD5	Tệp BIOS, kiểm tra bằng MD5
 blueMSX copies these files itself	blueMSX tự sao chép các tệp này
+Checking X7DATA…	Đang kiểm tra X7DATA…
 Checking...	Đang kiểm tra...
 Found, not checked	Đã tìm thấy, chưa kiểm tra
 Missing	Thiếu
 No BIOS files to check	Không có tệp BIOS để kiểm tra
 OK: %s	OK: %s
+Okay • %d optional BIOS missing	OK • thiếu %d BIOS tùy chọn
 One of these is enough	Chỉ cần một trong các tệp này
 Optional	Tùy chọn
 Other systems	Hệ khác
@@ -895,8 +899,11 @@ This name cannot be used	Không thể dùng tên này
 Total	Tổng
 Used	Đã dùng
 View	Xem
-Wrong PIN	Sai PIN
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Đây là hệ thống đang chạy của máy, không phải tệp đã lưu. Không thể thay đổi, sao chép hay đo kích thước ở đây.
 These files start the console. If you change them, it might not start any more. Go on?	Các tệp này khởi động máy. Nếu bạn thay đổi chúng, máy có thể không khởi động được nữa. Tiếp tục?
 The security settings cannot be saved, so the PIN is not asked here.	Không lưu được cài đặt bảo mật, nên ở đây không hỏi mã PIN.
 This folder is read-only	Thư mục này chỉ để đọc
+Ask	Hỏi
+When connected to a computer	Khi kết nối với máy tính
+Connect the USB cable to a computer.	Kết nối cáp USB với máy tính.
+X7DATA will appear there as a USB drive.	X7DATA sẽ xuất hiện ở đó dưới dạng ổ USB.

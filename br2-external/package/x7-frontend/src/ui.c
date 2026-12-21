@@ -396,6 +396,12 @@ void draw_ui(int textvis)
 	/* the Apps and Settings tabs draw their own page */
 	if (state == ST_PAGE) {
 		nav_draw_page();
+		/* the USB question and the repair panel can be up over it
+		 * (a transfer started from Settings' Transfer files row) */
+		if (usbx_open())
+			usbx_draw();
+		else if (repair_open)
+			draw_repair();
 		return;
 	}
 
@@ -404,7 +410,8 @@ void draw_ui(int textvis)
 	if (textvis) {
 		/* in a folder that sorts games: where, under the tabs, left of
 		 * the page's own text (B goes up) */
-		if (state == ST_GAME && !panel && cur_ngames > 0 &&
+		if ((state == ST_GAME || state == ST_FOLDER_IN ||
+		     state == ST_FOLDER_OUT) && !panel && cur_ngames > 0 &&
 		    games_dir_depth(cur_sys) > 0) {
 			const char *p = games_dir_path(cur_sys);
 			char crumb[G_KEY_MAX * 3 + 8];
@@ -506,7 +513,8 @@ void draw_ui(int textvis)
 		/* not under the colour page or Game info: they draw their
 		 * own hints over these rows (frame.c), and the ones below
 		 * would only be painted over */
-		else if (state == ST_GAME && !color_page_open() &&
+		else if ((state == ST_GAME || state == ST_FOLDER_IN ||
+			  state == ST_FOLDER_OUT) && !color_page_open() &&
 			 !ginfo_is_open()) {
 			/* A opens a folder that sorts games, B goes up in one */
 			const char *gl[4] = { game_labels[0], game_labels[1],
@@ -536,6 +544,7 @@ void draw_ui(int textvis)
 	 * the colour page too: frame.c draws them last */
 
 	/* the letter badge: up for 0.7 s after an L2/R2 jump */
-	if (state == ST_GAME && letter_badge && now_ms() < badge_until)
+	if ((state == ST_GAME || state == ST_FOLDER_IN ||
+	     state == ST_FOLDER_OUT) && letter_badge && now_ms() < badge_until)
 		draw_letter_badge();
 }

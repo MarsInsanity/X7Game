@@ -1,0 +1,130 @@
+X7 Game: a RESET command for the frontend's in-game menu
+
+The game is running with its stdin on the command FIFO. The frontend
+writes RESET there when Reset is picked in its in-game menu; restart
+the core in place, as a native menu would, with the memory cards
+synced first so no save is lost.
+
+diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
+--- a/src/port/r36sx/x7_cmd.h
++++ b/src/port/r36sx/x7_cmd.h
+@@ -5,7 +5,7 @@
+  * Command channel and status files for the X7 Game frontend.
+  *
+  * The emulator's stdin is a FIFO the frontend writes to. Commands are text
+- * lines: SAVE_STATE_SLOT <n>, LOAD_STATE_SLOT <n>, MENU_TOGGLE and
++ * lines: SAVE_STATE_SLOT <n>, LOAD_STATE_SLOT <n>, MENU_TOGGLE, RESET and
+  * CHEAT_SET <index> <0|1>. x7_cmd_poll() reads what has arrived without
+  * blocking (call it once per frame) and hands complete lines to the
+  * callbacks; unknown, malformed and over-long lines are dropped. A batch of
+@@ -28,6 +28,8 @@
+ 	void (*load_state)(int slot);
+ 	void (*menu_toggle)(void);
+ 	void (*cheat_set)(int index, int on);
++	/* RESET: restart the game in place, as the frontend's in-game menu asks */
++	void (*reset)(void);
+ 	/* X7_OSD <volume|brightness|battery> <percent>: the overlay x7-hwmon
+ 	 * asks for */
+ 	void (*osd)(int kind, int percent);
+@@ -80,6 +82,12 @@
+  * card write is not silently lost on the way out. */
+ void x7_cmd_drain_states(void);
+ 
++/* Runs queued saves now and throws away queued loads: when a game is
++ * reset in place a save the player asked for must still land, but an old
++ * state must not be loaded into the new game. The card is synced first.
++ * The queue is empty afterwards. */
++void x7_cmd_drain_saves(void);
++
+ /* Throws away everything queued; enter_menu() leaves the queue alone. */
+ void x7_cmd_reset_states(void);
+ 
+diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
+--- a/src/port/r36sx/x7_cmd.c
++++ b/src/port/r36sx/x7_cmd.c
+@@ -245,6 +245,13 @@
+ 		}
+ 		return 0;
+ 	}
++	if ((args = match_cmd(line, "RESET"))) {
++		if (!*skip_blank(args) && ops->reset) {
++			ops->reset();
++			return 1;
++		}
++		return 0;
++	}
+ 	if ((args = match_cmd(line, "X7_OSD"))) {
+ 		int kind, percent;
+ 
+@@ -369,6 +376,23 @@
+ 		x7_cmd_poll_states(drain_ops);
+ }
+ 
++void x7_cmd_drain_saves(void)
++{
++	if (!drain_ops || !drain_ops->run)
++		return;
++	while (state_qn) {
++		if (state_q[0].load ||
++		    (drain_ops->busy && drain_ops->busy(drain_ops->arg))) {
++			/* a load into the game that is about to restart, or a card
++			 * still writing: nothing safe to run here */
++			state_drop_first();
++			continue;
++		}
++		drain_ops->run(state_q[0].slot, 0, drain_ops->arg);
++		state_drop_first();
++	}
++}
++
+ void x7_cmd_reset_states(void)
+ {
+ 	state_qn = 0;
+diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
+--- a/src/port/r36sx/port.c
++++ b/src/port/r36sx/port.c
+@@ -857,6 +857,16 @@
+ 	write_status_files();
+ }
+ 
++static void cmd_reset(void)
++{
++	//Sync and close any memcard files opened for writing, as enter_menu() does
++	sioSyncMcds();
++	// a queued save must still land; a queued load must not start the
++	// new game from an old state
++	x7_cmd_drain_saves();
++	psxReset();
++}
++
+ static void cmd_menu_toggle(void)
+ {
+ 	enter_menu();
+@@ -875,6 +885,7 @@
+ 	.load_state = cmd_state_load,
+ 	.menu_toggle = cmd_menu_toggle,
+ 	.cheat_set = cmd_cheat_set,
++	.reset = cmd_reset,
+ 	.osd = cmd_osd,
+ 	.batch_end = cmd_batch_end,
+ };
+@@ -905,11 +916,19 @@
+ 	menu_leave = true;
+ }
+ 
++/* RESET while our menu is up: reset the game and leave the menu */
++static void menu_reset(void)
++{
++	cmd_reset();
++	menu_leave = true;
++}
++
+ static const struct x7_cmd_ops menu_cmd_ops = {
+ 	.save_state = menu_state_save,
+ 	.load_state = menu_state_load,
+ 	.menu_toggle = menu_cmd_toggle,
+ 	.cheat_set = cmd_cheat_set,
++	.reset = menu_reset,
+ 	.osd = cmd_osd,
+ 	.batch_end = cmd_batch_end,
+ };

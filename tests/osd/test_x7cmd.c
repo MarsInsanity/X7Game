@@ -73,13 +73,14 @@ static void tmp_gone(const char *path)
 
 /* ---- SAVE_STATE_SLOT / LOAD_STATE_SLOT through the real line assembler */
 
-static int got_slot, got_load;
+static int got_slot, got_load, got_reset;
 
 static void on_save(int slot) { got_slot = slot; got_load = 0; }
 static void on_load(int slot) { got_slot = slot; got_load = 1; }
+static void on_reset(void) { got_reset++; }
 
 static const struct x7_cmd_ops ops = {
-	on_save, on_load, NULL, NULL, NULL, NULL
+	on_save, on_load, NULL, NULL, on_reset, NULL, NULL
 };
 
 /* the slot the line ran, -1 = refused */
@@ -103,6 +104,43 @@ static void test_slots(void)
 	CHECK(feed("LOAD_STATE_SLOT 1000") == -1);
 	CHECK(feed("SAVE_STATE_SLOT 10x") == -1);
 	CHECK(feed("SAVE_STATE_SLOT -1") == -1);
+}
+
+/* ---- RESET through the real line assembler ---------------------------- */
+
+static void test_reset(void)
+{
+	got_reset = 0;
+	CHECK(feed("RESET") == -1 && got_reset == 1);
+	CHECK(feed("RESET ") == -1 && got_reset == 2);	/* trailing blank */
+	CHECK(feed("RESET\t") == -1 && got_reset == 3);	/* tab is blank too */
+	CHECK(feed("RESET 1") == -1 && got_reset == 3);	/* no arguments */
+	CHECK(feed("RESETX") == -1 && got_reset == 3);	/* not a prefix match */
+}
+
+/* ---- last=: PCSX4All's answer at POWER, as RetroArch reports it ------- */
+
+static void test_last(void)
+{
+	const char *t = getenv("X7_TEST_TMP");
+	char path[512], got[1024];
+
+	snprintf(path, sizeof(path), "%s/info-last", t);
+	info_path_set(path);
+	CHECK(x7_cmd_write_info(path, "pcsx4all",
+		"/share/saves/psx/states/G.%d.sav", "/share/cheats") == 0);
+	x7_cmd_write_last("save 99 ok");
+	read_file(path, got, sizeof(got));
+	CHECK(strstr(got, "emu=pcsx4all\n") != NULL);
+	CHECK(strstr(got, "state=/share/saves/psx/states/G.%d.sav\n") != NULL);
+	CHECK(strstr(got, "cheats=/share/cheats\n") != NULL);
+	CHECK(strstr(got, "last=save 99 ok\n") != NULL);
+	/* a later result replaces the line, it does not append another */
+	x7_cmd_write_last("save 99 fail");
+	read_file(path, got, sizeof(got));
+	CHECK(strstr(got, "last=save 99 ok") == NULL);
+	CHECK(strstr(got, "last=save 99 fail\n") != NULL);
+	tmp_gone(path);
 }
 
 /* ---- the info file: one bad field costs its line only ----------------- */
@@ -281,6 +319,8 @@ int main(int argc, char **argv)
 	setenv("X7_TEST_TMP", argv[1], 1);
 
 	test_slots();
+	test_reset();
+	test_last();
 	test_info();
 	test_atomic();
 	test_status();

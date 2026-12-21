@@ -52,6 +52,9 @@ STATE=/run/x7-usb-net.state
 FAILED=/run/x7-usb-net.failed
 LOCKD=/run/x7-usb-net.lock
 STORAGE=/run/x7-usb-storage
+BOUND=/run/x7-usb-bound	# uptime (hundredths of a second) when the
+			# last bind succeeded; x7-devopts and
+			# x7-usb-transfer wait 3 s from it
 MS=$G/functions/mass_storage.usb0
 ADDR=10.77.0.2
 HOSTMAC=02:58:37:00:00:01
@@ -59,6 +62,21 @@ DEVMAC=02:58:37:00:00:02
 
 klog() {
 	echo "<${2:-5}>x7-usb-gadget: $1" > /dev/kmsg 2>/dev/null
+}
+
+# hundredths of a second of uptime; returns 1 with nothing printed when it
+# cannot be read. /proc/uptime never goes backwards, but counts suspend.
+up_cs() {
+	read -r up rest 2>/dev/null < /proc/uptime || return 1
+	case "$up" in
+	*.*)	hi=${up%%.*}; lo=${up#*.} ;;
+	*)	hi=$up; lo=0 ;;
+	esac
+	lo=${lo#0}
+	[ -n "$lo" ] || lo=0
+	case "$hi" in ''|*[!0-9]*) return 1 ;; esac
+	case "$lo" in ''|*[!0-9]*) return 1 ;; esac
+	echo $((hi * 100 + lo))
 }
 
 # Child mode on (the security file) closes the network function whatever
@@ -105,8 +123,9 @@ bound() {
 }
 
 unbind() {
-	bound || return 0
-	echo "" > "$G/UDC"
+	bound || { rm -f "$BOUND"; return 0; }
+	rm -f "$BOUND"
+	udc_write ""
 	i=0
 	while bound && test $i -lt 20; do
 		sleep 0.1
@@ -124,6 +143,8 @@ unbind() {
 # is really pulled for the PC.
 HOLD=1.5
 DIAG=3
+EJECT_STEP=0.2	# a fixed wait for the host to notice the medium gone:
+EJECT_STEPS=10	# EJECT_STEPS of these (2 s) before the UDC is unbound
 
 udc_state() {
 	cat /sys/class/udc/*/state 2>/dev/null | head -n 1
@@ -156,13 +177,35 @@ diag_state() {	# <what was plugged in>
 	) > /dev/null 2>&1 &
 }
 
+# The console runs from its own battery and asks the PC for almost nothing
+# over OTG: say self-powered (bmAttributes 0xC0: USB_CONFIG_ATT_ONE 0x80 |
+# self-powered 0x40) and MaxPower 2 mA, so the configuration descriptor's
+# bMaxPower is 1 (2 mA units; the kernel divides MaxPower by 2 below SuperSpeed).
+# iOS refuses an accessory that claims too much bus power ("uses too much
+# power"), as a 250 mA bus-powered gadget did. Every configuration the
+# script builds (serial, network, mass storage) uses configs/c.1.
+power_config() {
+	echo 0xc0 > "$G/configs/c.1/bmAttributes" 2>/dev/null
+	echo 2 > "$G/configs/c.1/MaxPower" 2>/dev/null
+}
+
+# The only write to the UDC, bound or unbound: the power attributes are
+# written first every time so no UDC write can leave the gadget to be
+# enumerated with the configfs defaults (0x80, 500 mA) instead of 0xc0/2.
+udc_write() {	# <udc name, empty to unbind>
+	power_config
+	echo "$1" > "$G/UDC" 2>/dev/null
+}
+
 # Plug the gadget into the board's USB device controller (the OTG port,
 # 18844000.usb). Normally it is already there; otherwise wait for it in the
 # background so the start-up goes on.
 bind() {
 	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
 	test -n "$udc" || return 1
-	if echo "$udc" > "$G/UDC" 2>/dev/null; then
+	if udc_write "$udc"; then
+		rm -f "$BOUND"
+		now=$(up_cs) && echo "$now" 2>/dev/null > "$BOUND"
 		return 0
 	fi
 	return 1
@@ -179,7 +222,7 @@ make_serial() {
 		echo "X7GAME-R36SX-2" > "$G/strings/0x409/serialnumber"
 		echo "X7 Game" > "$G/strings/0x409/manufacturer"
 		mkdir -p "$G/configs/c.1/strings/0x409"
-		echo 250 > "$G/configs/c.1/MaxPower"
+		power_config
 		mkdir -p "$G/functions/acm.usb0"
 		ln -s "$G/functions/acm.usb0" "$G/configs/c.1/acm.usb0"
 		serial_descriptor
@@ -402,7 +445,7 @@ storage_on() {
 		if echo "$part" > "$MS/lun.0/file" &&
 			ln -s "$MS" "$G/configs/c.1/mass_storage.usb0" &&
 			bind; then
-			klog "USB drive: $part on the PC"
+			klog "USB drive: $part on the PC (the partition alone, a superfloppy: no partition table)"
 			diag_state "USB drive"
 			return 0
 		fi
@@ -411,6 +454,38 @@ storage_on() {
 	STORAGE_START_FAIL=1
 	storage_off
 	return 1
+}
+
+# The host may still have the medium open (an iPhone never ejects it): take
+# it away while the gadget is still bound, so the host's next TEST UNIT
+# READY sees "medium not present" instead of the disk being yanked under it
+# (which left exFAT dirty and the host complaining). forced_eject also
+# clears a host's prevent-medium-removal lock; without it, emptying
+# lun.0/file does the same where the host allows it. configfs gives no sign
+# that the host has acted on it, so this waits a fixed 2 s (EJECT_STEPS x
+# EJECT_STEP) before the UDC is unbound, not until the host is known to have
+# seen it.
+eject_medium() {
+	test -n "$(storage_file)" || return 0
+	bound || return 0
+	how=file
+	if test -e "$MS/lun.0/forced_eject"; then
+		echo 1 > "$MS/lun.0/forced_eject" 2>/dev/null && how=forced_eject
+	fi
+	if test "$how" = file; then
+		echo "" > "$MS/lun.0/file" 2>/dev/null
+	fi
+	klog "USB drive: medium withdrawn ($how); waiting 2 s before the unplug" 6
+	i=0
+	while test $i -lt "$EJECT_STEPS"; do
+		# (forced_eject missing and the host had locked removal: retry
+		# emptying the file while the 2 s pass)
+		if test "$how" = file && test -n "$(storage_file)"; then
+			echo "" > "$MS/lun.0/file" 2>/dev/null
+		fi
+		sleep "$EJECT_STEP"
+		i=$((i + 1))
+	done
 }
 
 # Always ends with the serial gadget plugged in (and the network function
@@ -425,6 +500,7 @@ storage_off() {
 	else
 		msg="USB drive back from the PC"
 	fi
+	eject_medium
 	unplug
 	drop_storage
 	if test -n "$(storage_file)" || test -d "$MS"; then

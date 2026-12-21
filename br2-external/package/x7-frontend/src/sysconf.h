@@ -47,6 +47,11 @@
 #define SC_GS_HOLD_MIN		500
 #define SC_GS_HOLD_MAX		5000
 #define SC_GS_HOLD_STEP		500
+#define SC_USB_CONNECT	"usb_connect"	/* "ask" (default), "files",
+					   "debug" or "charge": what a
+					   new cable connection does
+					   (Settings > System > When
+					   connected to a computer) */
 #define SC_DEVICE_DEFAULT	"R36SX"
 #define SC_NAME_LIMIT	32		/* the longest device name, in bytes */
 

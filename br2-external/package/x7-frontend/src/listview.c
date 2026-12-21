@@ -588,6 +588,7 @@ struct rows {
 	int off;		/* where it heads: a row's top */
 	struct glide g;
 	long long seen;		/* when it was last drawn or ticked */
+	int moving;		/* the rows glide: their band is dirty */
 #ifdef X7_HEADLESS
 	int lsel, loff, ln;	/* the resting place last said */
 #endif
@@ -634,10 +635,27 @@ static int rows_step(struct rows *r, int sel, int n, double dt)
 	if (away || motion_level() == MOTION_MAX) {
 		r->pos = (float)r->off;
 		memset(&r->g, 0, sizeof(r->g));
+		r->moving = 0;
 		return 0;
 	}
-	return glide_step(&r->g, &r->pos, (float)r->off,
-			  dt * (double)motion_speed(), EASE_SCROLL);
+	r->moving = glide_step(&r->g, &r->pos, (float)r->off,
+			       dt * (double)motion_speed(), EASE_SCROLL);
+	return r->moving;
+}
+
+/* the list rows' band (hi screen rows) in lo rows, added to a dirty box */
+static void rows_band(const struct rows *r, int *y0, int *y1)
+{
+	int a, b;
+
+	if (!r->moving)
+		return;
+	a = LIST_Y / 2;
+	b = (LIST_Y + lk_var_view(r->v) + 1) / 2;
+	if (a < *y0)
+		*y0 = a;
+	if (b > *y1)
+		*y1 = b;
 }
 
 /* the rows' x this frame (the launch moves them left) */
@@ -864,13 +882,26 @@ static int sys_tick(double dt)
 	if (games_nshown() > 0)
 		r = col_tick(&cs, sel_sys, 0, dt);
 	if (rows_step(&rs, sel_sys, games_nshown(), dt))
-		r |= 3;		/* the rows glide: drawn whole */
+		r |= 2;		/* the rows glide: their band only */
 	return r;
 }
 
 static int sys_rows(int *y0, int *y1)
 {
-	return games_nshown() > 0 && col_rows(&cs, y0, y1);
+	int has, o0 = 240, o1 = 0;
+
+	if (games_nshown() <= 0)
+		return 0;
+	has = col_rows(&cs, y0, y1);
+	rows_band(&rs, &o0, &o1);
+	if (o1 > o0) {
+		if (!has || o0 < *y0)
+			*y0 = o0;
+		if (!has || o1 > *y1)
+			*y1 = o1;
+		has = 1;
+	}
+	return has;
 }
 
 static void sys_release(void)
@@ -1116,13 +1147,26 @@ static int games_tick(double dt)
 		r = col_tick(&cg, cur_sys, sel_game < cur_ngames ? sel_game : 0,
 			     dt);
 	if (rows_step(&rg, sel_game, cur_ngames, dt))
-		r |= 3;		/* the rows glide: drawn whole */
+		r |= 2;		/* the rows glide: their band only */
 	return r;
 }
 
 static int games_rows(int *y0, int *y1)
 {
-	return cur_ngames > 0 && col_rows(&cg, y0, y1);
+	int has, o0 = 240, o1 = 0;
+
+	if (cur_ngames <= 0)
+		return 0;
+	has = col_rows(&cg, y0, y1);
+	rows_band(&rg, &o0, &o1);
+	if (o1 > o0) {
+		if (!has || o0 < *y0)
+			*y0 = o0;
+		if (!has || o1 > *y1)
+			*y1 = o1;
+		has = 1;
+	}
+	return has;
 }
 
 static void games_release(void)

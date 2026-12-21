@@ -88,6 +88,23 @@ one as `.old`. The 1 -> 2 step is an exception: it only sets
 is missing) in the existing file, so a menu setting is not lost to turn on
 integer scaling. Every other version jump still does the full reset.
 
+**Picture scaling per system.** `retroarch-fixed.cfg` pins the console's
+integer default (`video_scale_integer = "true"`, `video_smooth = "false"`):
+as the first appended file it keeps RetroArch's save-on-exit from carrying
+one game's scaling into the next. For a game in a small, non-4:3 system
+folder (`gba`, `gb`, `gbc`, `gamegear`, `ngp`, `ngpc`, `wswan`, `wswanc`,
+`lynx`, `pico8`, also when the game is in a sub-folder of it) `x7-launch`
+writes `/run/x7-scale.cfg` (`video_scale_integer = "false"`,
+`video_smooth = "true"`: x7fb's sharp-bilinear scaling) and appends it
+right after `retroarch-fixed.cfg`; for any other game started in
+RetroArch, and for the RetroArch app, it removes that file. A game's or
+core's override saved in RetroArch's menu (Quick Menu > Overrides) is
+loaded after the appended files and wins, so whole-number scaling can be kept for one game or one
+core that way; the scaling entries in RetroArch's Video menu without an
+override last for the running session only (the pinned default and
+`/run/x7-scale.cfg` win at the next start). See docs/HARDWARE.md for the
+driver side and docs/USER-GUIDE.md for the menu steps.
+
 ### PCSX4All
 
 `x7-launch --app pcsx4all` execs `/usr/bin/pcsx4all` with no arguments.
@@ -124,7 +141,8 @@ so it sees the whole system, and it is guarded in three ways:
 - **Where it may go.** It starts at `/share` (X7DATA). Going anywhere that
   *resolves* (realpath: `..` and links count) outside `/share` asks the
   console's PIN, once per run, through `security.c` (the same PBKDF2 file,
-  the same cool-down after wrong tries). With no PIN set it never leaves
+  the same cool-down after wrong tries) with the same digit wheel the
+  frontend's PIN pages use. With no PIN set it never leaves
   `/share`: "System files / Set a PIN in Settings to open X7 Game's own
   files." A security file that cannot be read counts as a PIN that cannot be
   verified: refused.
@@ -155,9 +173,11 @@ Details), **B** goes up, **X** acts on the marked items (or the one
 highlighted): Copy, Move, Rename, Delete (asks, No focused) and Size;
 **Y** is the menu (Mark all, Mark none, New folder, Disk info, Quit),
 **SELECT** marks and moves down, **START** opens the highlighted folder in
-the other panel. There is no Execute. The copy shows progress, B cancels it,
-and a name that is there asks Overwrite / Skip / Cancel (also "Overwrite
-all" and "Skip all" for a batch; a folder is merged into).
+the other panel. There is no Execute. Delete asks first (No focused; a
+folder is said to go with everything in it), without counting the tree,
+then shows progress and B cancels it. The copy shows progress, B cancels
+it, and a name that is there asks Overwrite / Skip / Cancel (also
+"Overwrite all" and "Skip all" for a batch; a folder is merged into).
 
 The program is also in the lists of what counts as a running game: `x7-launch`'s
 "one at a time" rule, S90x7games' power-off kill, and x7-hwmon's FN menu,
