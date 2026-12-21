@@ -474,12 +474,15 @@ run() {
 	env -i PATH="$T/stub:$T/real" HOME="$T" $SHC "$s" "$@" > "$T/out" 2>&1
 	lrc=$?
 }
-# lock_holder <name>: a live process named <name> (a symlink to sleep 30,
-# so its argv[0] base name is exactly <name>); pid left in holder_pid
+# lock_holder <name>: a live process named <name>, as the real owners run:
+# a shell script, so the shell's script argument's base name is exactly
+# <name>. (Not a symlink to sleep: a multi-call coreutils, uutils on
+# Ubuntu 26.04 or BusyBox, picks its applet by argv[0] and exits at once
+# for an unknown name.) The pid is the shell's, left in holder_pid.
 lock_holder() {
 	mkdir -p "$T/lockholder"
-	ln -sf "$(command -v sleep)" "$T/lockholder/$1"
-	"$T/lockholder/$1" 30 &
+	printf 'sleep 30\n' > "$T/lockholder/$1"
+	/bin/sh "$T/lockholder/$1" &
 	holder_pid=$!
 }
 has() { grep -q -- "$1" "$EV"; }	# has <text>: the event log holds it
