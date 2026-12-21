@@ -49,6 +49,7 @@
 #include "mirror.h"
 #include "motion.h"
 #include "overlay.h"
+#include "pinwheel.h"
 #include "ripple.h"
 #include "sysconf.h"
 #include "theme.h"
@@ -1239,6 +1240,146 @@ int x7ui_input(const char *title, const char *placeholder, char *text,
 		text[0] = 0;
 	kbd_open(0, text);
 	return run(&d);
+}
+
+/* --------------------------------------------------------------- PIN */
+
+struct pindlg {
+	const char *title;
+	struct pw_state w;		/* the wheel's slots and digits */
+	int len_phase;			/* the 4/5/6 length cards first */
+	int wrong_seen;			/* a wrong try on this pad */
+	x7ui_pin_verify verify;
+	x7ui_pin_state wait_s, tries_left;
+	void *ctx;
+	int last_wait;			/* the cool-down's seconds then */
+#ifdef X7_HEADLESS
+	char last_status[64];		/* the status line last drawn */
+#endif
+};
+
+static int pin_wait(struct pindlg *P)
+{
+	return P->wait_s ? P->wait_s(P->ctx) : 0;
+}
+
+static void pin_draw(struct uloop *d)
+{
+	static const char *const lw[] = { "B", "A" };
+	static const char *const nw[] = { N_("BACK"), N_("CONFIRM") };
+	static const char *const ll[] = { HINT_DPAD_LR, "A" };
+	static const char *const nl[] = { N_("CHANGE"), N_("SET") };
+	struct pindlg *P = d->ctx;
+	int wait, tries, wrong;
+
+	/* the frontend's PIN page (pinpick.c's pp_draw): its heading at
+	 * (10, 80), the wheel at 140, the status at 270 */
+	page_bg(NULL);
+	rtl_text_start(10, 80, 20, C_INK,
+		       P->len_phase ? T("4, 5 or 6 digits?") : P->title);
+	if (P->len_phase) {
+		pw_draw_lengths(&P->w, 150);
+		draw_hints(ll, nl, 2);
+		return;
+	}
+	pw_draw_wheel(&P->w, 140);
+	wait = pin_wait(P);
+	wrong = P->wrong_seen && P->tries_left != NULL;
+	tries = wait <= 0 && wrong ? P->tries_left(P->ctx) : 0;
+	pw_draw_status(270, wait, tries, wrong);
+#ifdef X7_HEADLESS
+	{
+		char line[48];
+
+		if (pw_status_text(line, sizeof(line), wait, tries, wrong) &&
+		    strcmp(line, P->last_status)) {
+			snprintf(P->last_status, sizeof(P->last_status), "%s",
+				 line);
+			fprintf(stderr, "x7ui: pinpad status %s\n", line);
+		}
+	}
+#endif
+	draw_hints(lw, nw, 2);
+}
+
+static int pin_key(struct uloop *d, int k)
+{
+	struct pindlg *P = d->ctx;
+	enum pw_take a;
+	char digits[PW_MAX + 1];
+	int r;
+
+	if (P->len_phase) {
+		a = pw_take_length(&P->w, k);
+		if (a == PW_TAKE_ENTERED) {
+			P->len_phase = 0;
+#ifdef X7_HEADLESS
+			fprintf(stderr, "x7ui: pinpad wheel %d\n",
+				P->w.ndig);
+#endif
+		} else if (a == PW_TAKE_CANCEL) {
+			return X7UI_CANCEL;
+		}
+		return -1;
+	}
+	a = pw_take_digit(&P->w, k, k == K_A || k == K_START ?
+			  pin_wait(P) : 0);
+	if (a == PW_TAKE_CANCEL)
+		return X7UI_CANCEL;
+	if (a != PW_TAKE_ENTERED)
+		return -1;
+	pw_digits(&P->w, digits);
+	r = P->verify(P->ctx, digits);
+	memset(digits, 0, sizeof(digits));
+	if (r == X7UI_PIN_WRONG) {
+		P->wrong_seen = 1;
+		return -1;
+	}
+	return r;	/* X7UI_OK, or the result the caller closed with */
+}
+
+/* the cool-down counts down: a new second redraws the status line */
+static int pin_tick(struct uloop *d, double dt)
+{
+	struct pindlg *P = d->ctx;
+	int wait = P->len_phase ? 0 : pin_wait(P);
+
+	(void)dt;
+	if (wait != P->last_wait) {
+		P->last_wait = wait;
+		return 1;
+	}
+	return 0;
+}
+
+int x7ui_pinpad(const char *title, int ndig, x7ui_pin_verify verify,
+		x7ui_pin_state wait_s, x7ui_pin_state tries_left, void *ctx)
+{
+	struct pindlg P;
+	struct uloop d = { pin_draw, pin_key, pin_tick, &P, 0, 0 };
+	int r;
+
+	if (!verify || ndig < 0 || ndig > PW_MAX ||
+	    (ndig > 0 && ndig < PW_MIN))
+		return X7UI_ERROR;
+	memset(&P, 0, sizeof(P));
+	P.title = title && title[0] ? title : T("Enter PIN");
+	P.len_phase = ndig == 0;
+	P.verify = verify;
+	P.wait_s = wait_s;
+	P.tries_left = tries_left;
+	P.ctx = ctx;
+	P.last_wait = -1;
+	pw_start(&P.w, P.len_phase ? PW_MIN : ndig);
+#ifdef X7_HEADLESS
+	if (P.len_phase)
+		fprintf(stderr, "x7ui: pinpad length cards\n");
+	else
+		fprintf(stderr, "x7ui: pinpad wheel %d\n", P.w.ndig);
+#endif
+	r = run(&d);
+	memset(&P.w, 0, sizeof(P.w));
+	return r;
 }
 
 /* ------------------------------------------------------------ slider */

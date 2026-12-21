@@ -743,7 +743,7 @@ exit codes above: `X7UI_OK`, `X7UI_CANCEL`, `X7UI_DENIED`, `X7UI_ERROR`, `X7UI_S
     `X7UI_STOPPED`.
   * `x7ui_crash_restore()` is for a SIGSEGV/SIGABRT handler.
 * **Dialogs:** `x7ui_msgbox`, `x7ui_yesno`, `x7ui_menu`, `x7ui_list`, `x7ui_input`
-  (flags `X7UI_SECRET`, `X7UI_DIGITS`), `x7ui_slider`, `x7ui_pick` with `x7ui_area`,
+  (flags `X7UI_SECRET`, `X7UI_DIGITS`), `x7ui_pinpad`, `x7ui_slider`, `x7ui_pick` with `x7ui_area`,
   `x7ui_toast`, `x7ui_text_view`, `x7ui_image`, `x7ui_wait`. `x7ui_progress` draws
   one frame (its text in at most 3 lines); call `x7ui_progress_cancelled()` between
   frames to see whether B was pressed (a stop is not B: ask `x7ui_stopped()` too).
@@ -782,8 +782,9 @@ The `say_hello` screen above is centred, so it needs nothing.
 
 Every name the library defines starts with `x7ui_`, so it never clashes with yours.
 It is not thread-safe: call it from one thread. `X7UI_API_VERSION` says which API
-the header describes (2 added `x7ui_rtl()`, 3 added `x7ui_dialog_drawn()`;
-`#if X7UI_API_VERSION >= 2` keeps an app building against an older SDK).
+the header describes (2 added `x7ui_rtl()`, 3 added `x7ui_dialog_drawn()`,
+4 added `x7ui_pinpad()`; `#if X7UI_API_VERSION >= 2` keeps an app building
+against an older SDK).
 
 **What linking costs.** An app that calls one `x7ui_msgbox` is about 840 KiB bigger,
 stripped, almost all of it the font glyphs. One copy per app: `libx7ui.a` is linked
