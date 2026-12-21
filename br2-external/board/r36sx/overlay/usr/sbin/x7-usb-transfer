@@ -17,18 +17,20 @@
 #                              guard stays so status is ejected and stop
 #                              retries it); 6 a stop cut short is to be
 #                              finished first; 7 another start or stop runs;
-#                              9 X7DATA could not be mounted back and is left
-#                              unmounted (the check found problems, or the
-#                              probe failed before or after the unmount):
+#                              9 the check found problems, or the probe
+#                              failed after the unmount, and X7DATA could not
+#                              be mounted back: it is left unmounted,
 #                              /run/x7-data.dirty is set and the repair is
-#                              offered. After any failure ask "status": on or
-#                              ejected means X7DATA is still not ours (finish
-#                              with "stop")
+#                              offered (a first-probe failure before the
+#                              unmount still returns 4). After any failure
+#                              ask "status": on or ejected means X7DATA is
+#                              still not ours (finish with "stop")
 #   x7-usb-transfer status     on (the PC has the drive), ejected (the PC let
 #                              it go, or a stop or start was cut short: stop
 #                              finishes it), busy (a start or stop at work:
 #                              ask again), off
-#   x7-usb-transfer stop       the drive taken back from the PC and X7DATA
+#   x7-usb-transfer stop [final]
+#                              the drive taken back from the PC and X7DATA
 #                              mounted here again. Exit 0 mounted and verified
 #                              clean; 1 mounted, but the PC did not close it
 #                              cleanly or the card could not be read (the
@@ -40,10 +42,14 @@
 #                              has it (never mounted then); 7 another start or
 #                              stop runs; 9 X7DATA could not be mounted again
 #                              and needs the repair (/run/x7-data.dirty is
-#                              set: the probe failed or found problems). A
-#                              verified card whose mount failed keeps the
-#                              guard instead and returns 2. Nothing to take
-#                              back (X7DATA mounted, no guard): 0, nothing done
+#                              set: the probe failed or found problems, or
+#                              this was "stop final" after a clean probe whose
+#                              mount kept failing). A verified card whose
+#                              mount failed on a plain "stop" keeps the guard
+#                              instead and returns 2; "stop final" marks it
+#                              dirty, drops the guard and returns 9. Nothing
+#                              to take back (X7DATA mounted, no guard): 0,
+#                              nothing done
 #   (8: start or stop killed part-way: ask "status")
 #   x7-usb-transfer charge     this connection only charges: the USB debug
 #                              shell (and its network) off until the cable is
@@ -327,6 +333,8 @@ mount_back() {
 }
 
 stop() {
+	stop_final=0
+	test "${1:-}" = final && stop_final=1
 	# nothing to take back: X7DATA is ours and mounted (a mounted exFAT
 	# reads as dirty, so no probe either)
 	if test "$("$GADGET" storage-state)" = off && ! test -e "$GUARD" &&
@@ -340,6 +348,14 @@ stop() {
 			return 3
 		fi
 	fi
+	# A guardless stop with the card not mounted still has to say ejected
+	# if the lock is held: read the fs type before the wait so the guard
+	# can be restored with it on giving up.
+	pre_fs=
+	if test ! -e "$GUARD" && ! mountpoint -q "$MNT"; then
+		pre_probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) &&
+			pre_fs=$(printf '%s\n' "$pre_probe" | sed -n 's/^fs=//p')
+	fi
 	# the PC may not have closed it cleanly (pulled without Eject): check
 	# exFAT read-only before mounting rw (no automatic repair). Clean
 	# continues; problems or no check leave /run/x7-data.dirty, as boot
@@ -351,6 +367,9 @@ stop() {
 	while ! x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer"; do
 		i=$((i + 1))
 		if test "$i" -ge 4; then
+			if test ! -e "$GUARD" && ! mountpoint -q "$MNT"; then
+				guard_put "$pre_fs"
+			fi
 			klog "X7DATA check in progress: not mounted here (guard kept)" 4
 			return 2
 		fi
@@ -358,6 +377,7 @@ stop() {
 	done
 	rc=0
 	old_fs=$(guard_fs)
+	test -n "$old_fs" || old_fs=$pre_fs
 	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null)
 	prc=$?
 	fs=$(probe_get fs)
@@ -390,6 +410,16 @@ stop() {
 			klog "X7DATA could not be mounted again after the stop: repair offered" 4
 			return 9
 		fi
+		if test "$stop_final" = 1; then
+			# the last capped try of a verified card that still does
+			# not mount: mark it dirty with its fs, drop the guard
+			# and offer the repair (the user confirms before fsck)
+			test -n "$fs" || fs=$old_fs
+			mark_dirty "$fs"
+			x7_lock_drop "$REPAIRLOCK"
+			klog "X7DATA could not be mounted again after the stop: repair offered" 4
+			return 9
+		fi
 		# a verified clean card whose mount failed: no false dirty
 		# marker; keep the guard (status ejected) so the frontend's
 		# bounded retry or a later stop can mount it
@@ -409,13 +439,13 @@ stop() {
 # start's unmount and its storage-on would leave it mounted here and on the
 # PC). The x7-lock.sh folder lock, its owner's pid in it; a dead owner's is
 # taken over.
-locked() {	# locked <start|stop>: 7 when another one runs
+locked() {	# locked <function> [arg...]: 7 when another one runs
 	. /usr/libexec/x7-lock.sh || return 7
 	x7_lock_take "$LOCK" "x7-usb-transfer" || return 7
 	rm -f "$CHECK"
 	trap 'rm -f "$CHECK"; x7_lock_drop "$REPAIRLOCK"; x7_lock_drop "$LOCK"' EXIT
 	trap 'exit 8' INT TERM HUP
-	"$1"
+	"$@"
 	lrc=$?
 	rm -f "$CHECK"
 	x7_lock_drop "$REPAIRLOCK"
@@ -426,7 +456,7 @@ locked() {	# locked <start|stop>: 7 when another one runs
 
 case "$1" in
 start)	locked start; exit $? ;;
-stop)	locked stop; exit $? ;;
+stop)	locked stop "${2:-}"; exit $? ;;
 status)
 	# a start or stop at work: wait for it to say
 	p=$(cat "$LOCK/pid" 2>/dev/null)
@@ -482,7 +512,7 @@ unplugged)
 	fi
 	;;
 *)
-	echo "usage: x7-usb-transfer start|status|stop|charge|debug|unplugged" >&2
+	echo "usage: x7-usb-transfer start|status|stop [final]|charge|debug|unplugged" >&2
 	exit 64
 	;;
 esac
