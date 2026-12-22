@@ -124,7 +124,7 @@ echo "== SW: positions.c on its own =="
 SWU=$X7TEST_WORK/switcher-unit
 mkdir -p "$SWU/share/system/positions"
 if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -Wall -Wextra \
-	-Wno-unused-parameter -I"$SRC" -o "$SWU/positionstest" \
+	-Wno-unused-parameter -I"$SRC" -I"$X7_COMMON_DIR" -o "$SWU/positionstest" \
 	"$PGDIR/positionstest.c" 2>"$LOG/sw-unit.log"; then
 	X7FE_ROOT="$SWU" X7_POS_GOLDEN="$REPO/tests/positions" \
 	ASAN_OPTIONS=detect_leaks=1 "$SWU/positionstest" \

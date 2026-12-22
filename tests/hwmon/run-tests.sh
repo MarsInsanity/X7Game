@@ -233,6 +233,8 @@ fi
 # the difference, these files are on people's cards).
 POSITION=${X7_POSITION_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-position.c}
 FE_SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
+# the files' format and what is done to them, which both programs compile in
+X7POS=("-I$X7_COMMON_DIR" "$X7_COMMON_DIR/x7pos.c")
 GOLDEN=$REPO/tests/positions
 POS_WRAP=-Wl
 for f in rename time open write fsync unlink mkdir; do
@@ -243,10 +245,10 @@ mkdir -p "$WORK/position"
 # the tests build it with -DX7P_TEST (the X7P_* overrides); the release
 # binary has none, and ignores them (checked below)
 if "${HOSTCC[@]}" -DX7P_TEST "$POS_WRAP" -o "$WORK/x7-position" \
-	"$POSITION" "$HERE/position_wrap.c"; then
+	"$POSITION" "${X7POS[@]}" "$HERE/position_wrap.c"; then
 	if "${HOSTCC[@]}" -iquote "$FE_SRC" "$POS_WRAP" -o "$WORK/position_test" \
 		"$HERE/position_test.c" "$HERE/position_wrap.c" \
-		"$FE_SRC/positions.c"; then
+		"$FE_SRC/positions.c" "${X7POS[@]}"; then
 		run_checked "$WORK/position_test.log" "$WORK/position_test" \
 			"$WORK/x7-position" "$WORK/position" "$GOLDEN" \
 			"$WORK/sequence.txt" || rc=1
@@ -277,7 +279,7 @@ fi
 echo "== x7-position: the release build ignores the test overrides =="
 REL=$WORK/position-release
 mkdir -p "$REL/data/system/positions" "$REL/saves"
-if "${HOSTCC[@]}" -o "$WORK/x7-position-rel" "$POSITION"; then
+if "${HOSTCC[@]}" -o "$WORK/x7-position-rel" "$POSITION" "${X7POS[@]}"; then
 	printf 'emu=retroarch\nstate=%s/Game.state%%d\n' "$REL/saves" > "$REL/emu.info"
 	: > "$REL/data/system/positions/planted.pos"
 	key=$(printf 'main\nroms\nGame' | python3 -c '
@@ -331,9 +333,10 @@ fi
 
 echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
 if have_mips; then
-	for f in "$SRC" "$PADD" "$POSITION" "$KEYHELD"; do
-		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -c "$f" \
-			-o "$WORK/mips.o"; then
+	for f in "$SRC" "$PADD" "$POSITION" "$X7_COMMON_DIR/x7pos.c" \
+		"$KEYHELD"; do
+		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 \
+			-I"$X7_COMMON_DIR" -c "$f" -o "$WORK/mips.o"; then
 			echo "clean: ${f##*/}"
 		else
 			echo "MIPS build FAILED: ${f##*/}"

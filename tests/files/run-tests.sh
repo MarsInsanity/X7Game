@@ -104,7 +104,8 @@ else
 fi
 # the whole install target and the Buildroot package both go through it
 if make -n -C "$MK" I18N_DIR="$REPO/assets/i18n" \
-	I18N_GEN="$REPO/tools/i18n/gen.py" DESTDIR="$WORK/inst2" PREFIX=/usr \
+	I18N_GEN="$REPO/tools/i18n/gen.py" X7_COMMON_DIR="$X7_COMMON_DIR" \
+	DESTDIR="$WORK/inst2" PREFIX=/usr \
 	install 2>/dev/null | grep -q "inst2/usr/bin/x7-files"; then
 	echo "ok: make install installs x7-files"
 else

@@ -112,7 +112,8 @@ The files of `system/positions` as they are on people's cards, for
 
 The frontend is built from the Makefile's own `SOURCES` list (via
 `mk_sources`, so a file in `src/` that is not wired in stays out, as the
-Buildroot build leaves it out), with `-DX7_HEADLESS`, ASan + UBSan and
+Buildroot build leaves it out) and `br2-external/common/x7pos.c`
+(`X7_COMMON_DIR`), with `-DX7_HEADLESS`, ASan + UBSan and
 strict warning flags at zero warnings (`build_fe` in `common.sh`, objects
 compiled in parallel), outside the tree. The translation header is
 generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
