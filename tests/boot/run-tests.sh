@@ -890,10 +890,11 @@ t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 	fi
 	# x7-datarepair's remount: a partition that now probes as nothing (and
 	# no partition 2: a re-flashed card) is left alone, not formatted
-	rm -f "$T/sbin/x7-datapart"
+	rm -f "$T/sbin/x7-datapart" "$T/probed"
 	stub x7-datapart-stub 'case "$1" in
-probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
-entry1=ok entry2=absent entry2_sectors=0 fs=none fs_sectors=0 dirty=0" | tr " " "\n" ;;
+probe) fs=none; test -e "$T/probed" || fs=fat32; : > "$T/probed"
+echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=absent entry2_sectors=0 fs=$fs fs_sectors=0 dirty=0" | tr " " "\n" ;;
 *) exit 1 ;;
 esac'
 	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
@@ -962,6 +963,19 @@ esac'
 	: > "$T/dev/mmcblk0p4"
 	run "$T/sbin/x7-datarepair"
 	check "SYS-6 an unreadable FAT32 boot sector is left to fsck" has fsck.fat
+	# a marker from before a PC reformatted the card: nothing is written
+	echo exfat > "$T/run/x7-data.dirty"
+	: > "$EV"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 marker exfat, card FAT32: exit 3, no fsck of either kind" \
+		eval '[ "$lrc" = 3 ] && ! has fsck && grep -qx "$T/share" "$T/mounted"'
+	check "SYS-6 ...saying what differs" \
+		grep -q "now reads as fat32, not exfat" "$T/out"
+	stub x7-datapart-stub 'exit 1'
+	: > "$EV"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 a marker but a card that cannot be probed: exit 3, no fsck" \
+		eval '[ "$lrc" = 3 ] && ! has fsck && grep -q "could not be read" "$T/out"'
 }
 
 t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
@@ -2575,6 +2589,75 @@ exit 0'
 	check "XFER-14 ...then stop mounts X7DATA and clears the guard" \
 		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
 		[ ! -e "$T/run/x7-usb-transfer" ]'
+
+	# "mount": the card left unmounted, mounted again and nothing else
+	echo 0 > "$T/probe.calls"
+	echo fat32 > "$T/fs"
+	echo 1 > "$T/dirty"
+	echo fat32 > "$T/run/x7-data.dirty"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	: > "$EV"
+	xfer mount
+	rc=$?
+	check "XFER-21 mount: exit 0, mounted, no fsck, the marker kept, no guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" && ! grep -q fsck "$EV" &&
+		grep -qx fat32 "$T/run/x7-data.dirty" && [ ! -e "$T/run/x7-usb-transfer" ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ] && [ ! -e "$T/run/x7-usb-transfer.lock" ]'
+	: > "$EV"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...with it mounted already: exit 0, no second mount" \
+		eval '[ "$rc" = 0 ] && ! grep -qE "^mount " "$EV"'
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	echo "1 fat32" > "$T/run/x7-usb-transfer"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...with a guard (a stop to finish): exit 6, not mounted" \
+		eval '[ "$rc" = 6 ] && ! grep -qx "$T/share" "$T/mounted" && [ -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/run/x7-usb-transfer"
+	lock_holder x7-datarepair
+	local mrep=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$mrep" > "$T/run/x7-datarepair.lock/pid"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...under a running repair: exit 2, not mounted, its lock left" \
+		eval '[ "$rc" = 2 ] && ! grep -qx "$T/share" "$T/mounted" && [ -e "$T/run/x7-datarepair.lock/pid" ]'
+	kill "$mrep" 2> /dev/null
+	wait "$mrep" 2> /dev/null
+	rm -rf "$T/run/x7-datarepair.lock"
+	touch "$T/fail.mount"
+	rm -f "$T/run/x7-data.dirty"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...a mount that fails: exit 2, no marker, no guard" \
+		eval '[ "$rc" = 2 ] && [ ! -e "$T/run/x7-data.dirty" ] && [ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/fail.mount" "$T/dirty"
+	xfer mount
+	# the PC has it
+	xfer start
+	xfer mount
+	rc=$?
+	check "XFER-21 ...while the PC has the drive: exit 3, not mounted" \
+		eval '[ "$rc" = 3 ] && ! grep -qx "$T/share" "$T/mounted"'
+	# a stop that verified it clean leaves no old marker behind
+	echo exfat > "$T/run/x7-data.dirty"
+	xfer stop
+	rc=$?
+	check "XFER-22 a clean stop removes a stale repair marker" \
+		eval '[ "$rc" = 0 ] && [ ! -e "$T/run/x7-data.dirty" ]'
+	# a start killed between its guard and its unmount
+	echo "1 fat32" > "$T/run/x7-usb-transfer"
+	echo 1 > "$T/dirty"
+	: > "$EV"
+	xfer stop
+	rc=$?
+	check "XFER-23 a guard over a mounted card, the drive off: exit 0, guard gone, nothing probed or marked" \
+		eval '[ "$rc" = 0 ] && [ ! -e "$T/run/x7-usb-transfer" ] && ! grep -q datapart "$EV" &&
+		[ ! -e "$T/run/x7-data.dirty" ] && grep -qx "$T/share" "$T/mounted"'
+	rm -f "$T/dirty" "$T/fs"
 
 	# a drive the gadget can neither plug in nor take back: X7DATA stays
 	# the PC's (never mounted here), and status sends the frontend to stop
