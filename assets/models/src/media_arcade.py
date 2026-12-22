@@ -109,3 +109,5 @@ print(m.stats())
 m.save()
 m.name = 'fbneo'               # the same board for FBNeo's cabinet
 m.save()
+m.name = 'openbor'             # and for OpenBOR's
+m.save()
