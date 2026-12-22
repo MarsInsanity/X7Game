@@ -501,6 +501,7 @@ static struct {
 					   change under the panel) */
 	int g_sys, g_game;		/* its place on the Games page, -1 */
 	int g_folder;			/* the game is a folder (its discs) */
+	char start[256];		/* g.start */
 	struct stors_free cache, old;	/* the clean-ups' dry runs */
 	struct stors_free gdry;		/* the game's saves/states dry run */
 	struct stors_item it;		/* the file (a copy, as the game) */
@@ -581,6 +582,25 @@ static void open_clean(void)
 	P.busy = B_CLEAN_DRY;
 }
 
+/* the name the game's own saves have: the stem of the file that starts it,
+ * as the Games page has it (the scan's key may be the folder's name) */
+static void set_start(void)
+{
+	const struct ggame *l;
+	char *dot;
+	int n = 0;
+
+	if (P.g_sys < 0 || !(l = games_list(P.g_sys, &n)) || P.g_game >= n)
+		return;
+	/* (a file name is 255 bytes at most) */
+	snprintf(P.start, sizeof(P.start), "%.255s",
+		 base_of(l[P.g_game].file));
+	dot = strrchr(P.start, '.');
+	if (dot && dot != P.start)
+		*dot = 0;
+	P.g.start = P.start;
+}
+
 static void open_game_panel(const struct stors_game *g)
 {
 	char rel[220], path[600];
@@ -603,6 +623,7 @@ static void open_game_panel(const struct stors_game *g)
 		memset(&P, 0, sizeof(P));
 		return;
 	}
+	set_start();
 	/* the safest choice that frees the most comes first */
 	P.sel = row_on(0) ? 0 : row_on(1) ? 1 : 2;
 }
@@ -625,6 +646,7 @@ static void open_cgame_panel(const struct stors_game *g)
 		memset(&P, 0, sizeof(P));
 		return;
 	}
+	set_start();
 	P.sel = row_on(0) ? 0 : 1;
 }
 
