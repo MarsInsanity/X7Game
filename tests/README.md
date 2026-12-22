@@ -359,10 +359,10 @@ mock-up), rounded corners, each triangle's ink, ◄► its own mirror image,
 
 ### hwmon (`tests/hwmon/`)
 
-Builds the real `x7-hwmon.c` with its runtime paths rewritten into the
-work directory (plus a test-only delay at the request-claim site, which
-the script grep-verifies in the source) and runs `harness.c` against it:
-the display channel contract, the battery states, the overlay states, the
+Builds the real `x7-hwmon.c` and `hwmon-*.c`, joined into one file, with
+their runtime paths rewritten into the work directory (plus a test-only
+delay at the request-claim site, which the script grep-verifies in the
+source) and runs `harness.c` against it: the display channel contract, the battery states, the overlay states, the
 poweroff path, and standby (real stand-in processes found through a fake
 proc directory are really stopped and continued; a fake `amixer` logs the
 stopped state and the backlight at each mixer change, which checks the

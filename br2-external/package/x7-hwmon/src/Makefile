@@ -6,6 +6,12 @@ CFLAGS ?= -O2
 override CFLAGS += -Wall -Wextra -Wno-unused-parameter -std=gnu11
 PREFIX ?= /usr
 
+# x7-hwmon is one program in several files, a job each (hwmon.h: what they
+# share)
+HWMON_SOURCES = x7-hwmon.c hwmon-util.c hwmon-input.c hwmon-audio.c \
+	hwmon-light.c hwmon-osd.c hwmon-power.c hwmon-standby.c \
+	hwmon-battery.c hwmon-batstate.c hwmon-battlog.c hwmon-ports.c
+
 PROGRAMS = x7-hwmon x7-datapart x7-padd x7-browser x7-fbspeed x7-perfstat \
 	x7-position x7-keyheld
 
@@ -13,6 +19,9 @@ all: $(PROGRAMS)
 
 %: %.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
+
+x7-hwmon: $(HWMON_SOURCES) hwmon.h
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(HWMON_SOURCES)
 
 # x7-perfstat uses llround()
 x7-perfstat: x7-perfstat.c
