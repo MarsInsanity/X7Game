@@ -1104,6 +1104,24 @@ sw_ck "a resuming start that quits before the load leaves the place unmarked" \
 	sh -c "grep -qF 'x7fe: toast Continuing where you left off' '$LOG/swQuitEarly.err' &&
 	       test -f '$PGROOT/$SWPOS/$SW_M.pos' && test ! -e '$PGROOT/$SWPOS/$SW_M.stale'"
 
+# the time's-up state waits: that start is for it and not for the place, and
+# marks the place. This game ends before it takes any load
+sw_fresh
+SW_PROFILE=child
+SW_M=$(sw_pos snes mario.smc 1700000000)
+SW_PROFILE=main
+sw_sec "$PGROOT/swtusec"
+mkdir -p "$PGROOT/share/saves/snes"
+printf 'time up\n' >"$PGROOT/share/saves/snes/mario.state8"
+printf 'played_s=0\nresume_folder=snes\nresume_entry=mario.smc\nresume_state=%s\n' \
+	"$PGROOT/share/saves/snes/mario.state8" >"$PGROOT/swtusec/playtime"
+rm -f "$PGROOT/run/x7-emu.info"
+sw_run swTimeUp "w300,A,w1600,A,w4500,q" X7FE_SEC_DIR="$PGROOT/swtusec" \
+	X7FE_FAKE_GAME="exit 0"
+sw_ck "a start that waits for the time's-up state marks the place" \
+	sh -c "grep -qF 'x7fe: toast Continuing where you left off' '$LOG/swTimeUp.err' &&
+	       test -f '$PGROOT/$SWPOS/$SW_M.pos' && test -f '$PGROOT/$SWPOS/$SW_M.stale'"
+
 if [ -n "${SW_ALONE:-}" ]; then
 	echo "== switcher: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"
