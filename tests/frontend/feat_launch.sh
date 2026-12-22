@@ -755,8 +755,7 @@ fl_safe_files() {
 fl_same() {
 	local f
 
-	for f in x7-settings.cfg frontend-games.cfg frontend.state \
-		positions/boot-resume; do
+	for f in x7-settings.cfg frontend-games.cfg frontend.state "$@"; do
 		cmp -s "$FE/safe-was/$f" "$PGSHARE/system/$f" || return 1
 	done
 }
@@ -768,7 +767,11 @@ fl_ck "safe start: a game still starts, by hand" \
 	grep -q 'launching .*mario.smc' "$LOG/flSafe.err"
 fl_ck "safe start: POWER has nothing to save in it (no run file)" \
 	grep -qx none "$LOG/safe1-pr"
-fl_ck "safe start: settings, choices, state file and resume marker byte-identical" fl_same
+fl_ck "safe start: settings, choices and state file byte-identical" fl_same
+# the marker named the game just started by hand: its place is the older one
+fl_ck "safe start: the started game's place is marked older, its marker gone" \
+	sh -c "ls '$PGSHARE'/system/positions/*.stale >/dev/null 2>&1 &&
+	       test ! -e '$PGSHARE/system/positions/boot-resume'"
 # (the Game Switcher is on by default: a plain start of a game with a saved
 # position must not load it and use it up)
 fl_ck "safe start: the game's saved position is not loaded, and is kept" \
@@ -818,7 +821,8 @@ BIN=$FLSECBIN fl_run flSafePin "w300,$FLPIN,w800,w1500,q" X7FE_SAFE=1
 fl_ck "safe start: after the PIN the toast, and still no resume" \
 	sh -c "grep -q '$FLSAFE' '$LOG/flSafePin.err' &&
 	       ! grep -q 'launching' '$LOG/flSafePin.err'"
-fl_ck "safe start behind the PIN: the files byte-identical" fl_same
+fl_ck "safe start behind the PIN: the files and the resume marker byte-identical" \
+	fl_same positions/boot-resume
 # leaving on purpose removes x7-fe-start's count; a crash leaves it
 fl_fresh
 echo "2 100" >"$PGROOT/run/x7-fe-start.count"
@@ -895,6 +899,44 @@ fl_ck "safe start, hold: the FN menu says why, the game goes on" \
 fl_safe_end power "w600,!poweroff,w1500,q" \
 	"$FLREADY; : >'$PGROOT/run/x7-power-off'; exec sleep 60"
 fl_safe_end quit "w2000,q" "$FLREADY; sleep 1; exit 0"
+fl_safe_end crash "w2000,q" "$FLREADY; sleep 1; kill -KILL \$\$"
+fl_ck "safe start, crash: the game did die" \
+	sh -c "grep -q 'game over, status' '$LOG/flScrash.err' &&
+	       ! grep -q 'game over, status 0' '$LOG/flScrash.err'"
 # the switcher still offers the place after all that
 fl_ck "safe start: the switcher still lists the place" \
 	sh -c "test -s '$PGSHARE/system/positions/$FLK.pos'"
+
+# ---- a theme or an accent changed in a safe start: the boot partition's
+# copies stay (the next start might not be able to read X7DATA)
+for _w in "theme:R1,w500,R1,w600,D,D,D,A,w500,A,w600" \
+	"accent:L1,w600,D,D,D,D,D,A,w600,D,D,D,A,w700,R,w700"; do
+	fl_fresh
+	mkdir -p "$PGROOT/boot/x7game"
+	printf 'dark\n' >"$PGROOT/boot/x7game/theme"
+	printf 'green\n' >"$PGROOT/boot/x7game/accent"
+	fl_run "flSafe-${_w%%:*}" "w300,${_w#*:},q" X7FE_SAFE=1
+	fl_ck "safe start, ${_w%%:*} changed: tried, and the /boot copies stay" \
+		sh -c "grep -q 'toast Could not save the setting' \
+			       '$LOG/flSafe-${_w%%:*}.err' &&
+		       test \"\$(cat '$PGROOT/boot/x7game/theme')\" = dark &&
+		       test \"\$(cat '$PGROOT/boot/x7game/accent')\" = green"
+done
+# ---- the repair question can wait longer than x7-fe-start's 60 s: the start
+# is counted from the answer (killed, not quit: a clean exit drops the count)
+fl_fresh
+echo exfat >"$PGROOT/run/x7-data.dirty"
+echo "500.25 900.00" >"$PGROOT/proc/uptime"
+echo "2 100" >"$PGROOT/run/x7-fe-start.count"
+env X7FE_ROOT="$PGROOT" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=0 \
+	X7FE_SCRIPT=w800,B,w2000000000 "$BIN" \
+	>"$LOG/flAgain.out" 2>"$LOG/flAgain.err" &
+FLPID=$!
+for _i in $(seq 200); do
+	grep -qx '2 500' "$PGROOT/run/x7-fe-start.count" && break
+	sleep 0.1
+done
+kill -9 "$FLPID"
+wait "$FLPID" 2>/dev/null
+fl_ck "the repair question answered late: the start counts from the answer" \
+	grep -qx '2 500' "$PGROOT/run/x7-fe-start.count"
