@@ -1176,8 +1176,8 @@ static void modal_cancel(void)
 	if (appperm_write(modal_id, &g)) {
 		char path[600];
 
-		grant_full(path, sizeof(path), modal_id);
-		if (unlink(path) && errno != ENOENT)
+		grant_path(path, sizeof(path), modal_id);
+		if (bootfile_remove(path))
 			not_saved(modal_id);
 		else
 			trace("removed %s", modal_id);
