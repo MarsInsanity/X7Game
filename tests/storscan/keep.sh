@@ -203,9 +203,27 @@ head -c 70000 /dev/zero >"$S/roms/psx/Set1.bin"
 printf 'Set1.cue\n' >"$S/roms/psx/Set.m3u"
 fresh
 run kp_m3u "$PGROOT" "$STOR,A,w1500,X,w300,A,w900,R,A,w1500,w1000,q"
+ck "playlist: the panel offers no more than the playlist" \
+   grep -q 'storage game panel saves=0 states=0 kept=0 frees=9,0,9$' \
+	"$LOG/kp_m3u.err"
 ck "playlist: what is freed is the playlist alone" \
    grep -q 'storage freed action=2 bytes=9 files=1' "$LOG/kp_m3u.err"
 rm "$S/roms/psx/Set.m3u" "$S/roms/psx/Set1.cue" "$S/roms/psx/Set1.bin"
+
+# the emptied folder itself will not go (the one above it lets nothing go):
+# the game is gone all the same, so the rest of its delete is done
+fresh
+chmod a-w "$PGSHARE/roms/snes"
+run kp_dir "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,R,A,w1500,w1000,q"
+chmod u+w "$PGSHARE/roms/snes"
+ck "folder left: the game's files went" test ! -e "$PGSHARE/roms/snes/RPG/b.sfc"
+ck "folder left: and its saves, as confirmed" \
+   test ! -e "$PGSHARE/saves/.folders/snes/RPG/b.srm" -a \
+	! -e "$PGSHARE/saves/.folders/snes/RPG/b.state1"
+ck "folder left: no failure part-way is claimed" \
+   bash -c '! grep -qE "Could not delete|but not every" "$0"' "$LOG/kp_dir.err"
+ck "folder left: the log says so" \
+   grep -q 'x7fe: games: .*emptied folder could not be removed' "$LOG/kp_dir.err"
 
 # the computer gets X7DATA while a delete's confirmation is up: the panel is
 # let go with the card, and no button reaches a delete

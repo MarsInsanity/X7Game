@@ -961,6 +961,65 @@ sf_run sf9m "$S9H" "$SF9_SYS,q" X7FE_SEC_DIR="$S9H/sec"
 ck "SF9 hidden: shown again, the disc is still blocked and the other is on" \
    bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]"' "$LOG/sf9m.err"
 
+# --------------------------------------------------------------- SF10
+echo "== SF10: a delete cut short, and tracks two sheets name =="
+SF_DEL="X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+# another sheet's track, however that sheet writes its name, stays; and so
+# does one the deleted game's own sheet writes with "./" or ".\"
+T10=$SFR/dot
+for v in 'B ./' 'B .\' 'A ./' 'A .\'; do
+	who=${v%% *} pre=${v#* }
+	a= b=
+	[ "$who" = A ] && a=$pre || b=$pre
+	sf_tree "$T10"
+	sf_put "$T10" 'a.cue' "FILE \"${a}Shr.bin\" BINARY
+"
+	sf_put "$T10" 'b.cue' "FILE \"${b}Shr.bin\" BINARY
+"
+	sf_put "$T10" 'Shr.bin'
+	sf_run sf10a "$T10" "w200,A,w1024,$SF_DEL"
+	ck "SF10 $who names the track with '$pre': deleting A leaves B's track" \
+	   test ! -e "$T10/share/roms/psx/a.cue" -a -e "$T10/share/roms/psx/Shr.bin"
+done
+# a game in a category whose track will not go: its sheet stays, so that
+# it is still listed and can be deleted again
+C10=$SFR/stuck
+sf_tree "$C10"
+sf_put "$C10" 'Cat/a.cue' 'FILE "sub/a.bin" BINARY
+'
+sf_put "$C10" 'Cat/sub/a.bin'
+sf_put "$C10" 'Cat/z.sfc'
+chmod a-w "$C10/share/roms/psx/Cat/sub"
+sf_run sf10c "$C10" "w200,A,w1024,A,w1024,$SF_DEL"
+ck "SF10 a category game whose track will not go: its sheet stays" \
+   test -e "$C10/share/roms/psx/Cat/a.cue" -a -e "$C10/share/roms/psx/Cat/sub/a.bin"
+chmod u+w "$C10/share/roms/psx/Cat/sub"
+sf_run sf10d "$C10" "w200,A,w1024,A,w1024,$SF_DEL"
+ck "SF10 and a second delete finishes" \
+   test ! -e "$C10/share/roms/psx/Cat/a.cue" -a ! -e "$C10/share/roms/psx/Cat/sub/a.bin"
+# a playlist's folder: the sheets go after every other file, below it too,
+# or a track left without its sheet makes a second game of the folder
+P10=$SFR/pl
+sf_tree "$P10"
+sf_put "$P10" 'Game/Game.m3u' 'discs/d1.cue
+d2.cue
+'
+sf_put "$P10" 'Game/discs/d1.cue' 'FILE "d1.bin" BINARY
+'
+sf_put "$P10" 'Game/discs/d1.bin'
+sf_put "$P10" 'Game/d2.cue' 'FILE "lock/d2.bin" BINARY
+'
+sf_put "$P10" 'Game/lock/d2.bin'
+sf_put "$P10" 'z.sfc'
+G10=$P10/share/roms/psx/Game
+chmod a-w "$G10/lock"
+sf_run sf10e "$P10" "w200,A,w1024,$SF_DEL"
+ck "SF10 a playlist folder cut short: every sheet is still there" \
+   test -e "$G10/Game.m3u" -a -e "$G10/d2.cue" -a -e "$G10/discs/d1.cue"
+chmod u+w "$G10/lock"
+sf_run sf10f "$P10" "w200,A,w1024,$SF_DEL"
+ck "SF10 and a second delete takes the folder" test ! -e "$G10"
+
 # --------------------------------------------------------------- SF4
 echo "== SF4: keys =="
 # the game at the top level keeps the key it had (its file name), a game in

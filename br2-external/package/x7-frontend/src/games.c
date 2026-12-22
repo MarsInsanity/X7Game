@@ -1299,7 +1299,7 @@ void games_reload(int i)
  * (a mount point) is refused, never crossed. 0 done, -1 an entry
  * could not be removed (earlier ones may already be gone) */
 static int rm_dir(DIR *d, dev_t root_dev, int *kept, const char *skip,
-		  uint64_t *bytes)
+		  uint64_t *bytes, int sheets)
 {
 	struct dirent *de;
 	int err = 0;
@@ -1331,6 +1331,8 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept, const char *skip,
 			continue;
 		}
 		if (S_ISLNK(st.st_mode) || S_ISREG(st.st_mode)) {
+			if (ext_is_image(name) != sheets)
+				continue;	/* the other pass's */
 			if (unlinkat(dirfd(d), name, 0))
 				err = -1;
 			else if (S_ISREG(st.st_mode))
@@ -1352,14 +1354,16 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept, const char *skip,
 			}
 			int sub_kept = 0;
 
-			if (rm_dir(sd, root_dev, &sub_kept, NULL, bytes))
+			if (rm_dir(sd, root_dev, &sub_kept, NULL, bytes,
+				   sheets))
 				err = -1;
 			closedir(sd);
 			/* a folder that holds a save stays, and so do
 			 * the ones above it: that is not a failure */
 			if (sub_kept)
 				*kept = 1;
-			else if (unlinkat(dirfd(d), name, AT_REMOVEDIR))
+			else if (sheets &&
+				 unlinkat(dirfd(d), name, AT_REMOVEDIR))
 				err = -1;
 		} else {
 			err = -1;	/* a device node or the like */
@@ -1373,8 +1377,10 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept, const char *skip,
 /* remove the folder <path> and everything in it, or a single file;
  * root_dev is the device the game lives on (see rm_dir()). A save or
  * a memory-card image inside is kept and the folder stays for it. The
- * file that starts the game (start, or NULL) goes last, and only when all
- * else went: a delete cut short still lists the game, to be done again.
+ * CD sheets and playlists go after all other files, and the file that
+ * starts the game (start, or NULL) last, each only when all before went:
+ * a delete cut short still shows the folder as the one game, to be done
+ * again (a track without its sheet would be a second one).
  * bytes: what the files removed held is added.
  * 0 done, -1 nothing was removed, -2 only partly (some entries may
  * already be gone) */
@@ -1402,7 +1408,11 @@ static int rm_tree(const char *path, dev_t root_dev, const char *start,
 		close(dfd);
 		return -1;
 	}
-	err = rm_dir(d, root_dev, &kept, start, bytes);
+	err = rm_dir(d, root_dev, &kept, start, bytes, 0);
+	if (!err) {
+		rewinddir(d);
+		err = rm_dir(d, root_dev, &kept, start, bytes, 1);
+	}
 	if (!err && start && !fstatat(dirfd(d), start, &st,
 				      AT_SYMLINK_NOFOLLOW)) {
 		if (unlinkat(dirfd(d), start, 0))
@@ -1415,8 +1425,14 @@ static int rm_tree(const char *path, dev_t root_dev, const char *start,
 		return -2;	/* partly: some entries may be gone */
 	if (kept)
 		return 0;	/* the folder stays for the saves */
-	if (rmdir(path))
-		return -2;	/* it is not empty after all */
+	if (rmdir(path)) {
+		if (errno == ENOTEMPTY || errno == EEXIST)
+			return -2;	/* it is not empty after all */
+		/* the game is gone: the rest of its delete (saves, place,
+		 * settings) must follow, as no row is left to do it from */
+		fprintf(stderr, "x7fe: games: %s: the emptied folder could "
+			"not be removed: %s\n", path, strerror(errno));
+	}
 	return 0;
 }
 
@@ -1679,7 +1695,9 @@ static int sheet_tracks(const char *base, const char *sheet,
 static int cd_rm_tracks(const char *base, const char *entry,
 			struct tracks *out)
 {
-	struct tracks mine = { 0 }, others = { 0 };
+	/* mine: only what a delete may take. others: every file they name,
+	 * "./Shr.bin" and ".\Shr.bin" as Shr.bin */
+	struct tracks mine = { 0 }, others = { .loose = 1 };
 	char path[1400];
 	struct dirent *de;
 	struct stat st;
@@ -2679,7 +2697,7 @@ static int rm_unit(const char *path, dev_t root_dev)
 	const char *slash = strrchr(path, '/');
 	char dir[1400], name[256], full[1700];
 	size_t i, j, dl;
-	int rc = 0, removed = 0, bad = 0;
+	int rc = 0, removed = 0, bad = 0, stuck = 0;
 
 	if (!slash)
 		return -1;
@@ -2808,6 +2826,10 @@ static int rm_unit(const char *path, dev_t root_dev)
 
 		if (ref_has_raw(&others, set.v[i]) || save_like(set.v[i]))
 			continue;
+		/* a file would not go: the sheets left, the index among
+		 * them, keep the game listed, to be deleted again */
+		if (stuck && ext_is_image(set.v[i]))
+			continue;
 		if (path_inside(dir, set.v[i], root_dev) ||
 		    snprintf(full, sizeof(full), "%s/%s", dir, set.v[i]) >=
 		    (int)sizeof(full)) {
@@ -2815,8 +2837,10 @@ static int rm_unit(const char *path, dev_t root_dev)
 			continue;
 		}
 		if (lstat(full, &st)) {
-			if (errno != ENOENT)
+			if (errno != ENOENT) {
 				rc = -2;
+				stuck = 1;
+			}
 			continue;	/* not there: nothing to remove */
 		}
 		if (st.st_dev != root_dev ||
@@ -2824,10 +2848,12 @@ static int rm_unit(const char *path, dev_t root_dev)
 			rc = -2;	/* not a file of the game's device */
 			continue;
 		}
-		if (unlink(full))
+		if (unlink(full)) {
 			rc = -2;
-		else
+			stuck = 1;
+		} else {
 			removed++;
+		}
 	}
 	/* a folder this left empty goes, the deepest first (a folder with
 	 * anything left in it stays: rmdir() refuses) */
