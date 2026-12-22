@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * main - what main.c offers the other modules: the way out to the text
- * list and opening a system (and the frame clock, frameclock.h).
+ * list, and what happens to the Game page's list (and the frame clock,
+ * frameclock.h; opening a system, page.h).
  */
 #ifndef X7_MAIN_H
 #define X7_MAIN_H
 
 #include "frameclock.h"	/* now_ms() */
+#include "page.h"	/* open_system(), view_dump() */
 
 /* a game or a repair took time: the frame clock resyncs */
 extern int clock_reset;
 void to_browser(void) __attribute__((noreturn));
-void open_system(int i);
 /* the Game page's list is another folder's now (games_dir_open(),
  * games_dir_up(), games_reveal()): read it again, start on place sel */
 void list_folder_changed(int sel);
@@ -28,10 +29,5 @@ void share_back(int dirty);
 /* the same when only the idle remount finished (no transfer screen is
  * being left): an Apps/Settings page that is up stays up */
 void share_back_keep(int dirty);
-#ifdef X7_HEADLESS
-/* the test build's line "x7fe: view <why> ...": the folder the Game page
- * lists and its entries (tests/frontend/subfolders.sh reads them) */
-void view_dump(const char *why);
-#endif
 
 #endif

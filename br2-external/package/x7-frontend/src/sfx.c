@@ -28,7 +28,6 @@
 #include "input.h"
 #include "kbd.h"
 #include "frameclock.h"
-#include "nav.h"
 #include "sfx.h"
 #include "sysconf.h"
 

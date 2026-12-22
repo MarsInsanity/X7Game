@@ -31,7 +31,7 @@
 #include "listkit.h"
 #include "mempage.h"
 #include "memstat.h"
-#include "nav.h"
+#include "page.h"
 #include "sysinfo.h"
 #include "theme.h"
 #include "ui.h"

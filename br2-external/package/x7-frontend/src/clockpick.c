@@ -22,7 +22,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "sysclock.h"
 #include "ui.h"
 

@@ -20,7 +20,7 @@
 #include "frametime.h"
 #include "i18n.h"
 #include "frameclock.h"
-#include "nav.h"
+#include "page.h"
 #include "pinpick.h"
 #include "radio.h"
 #include "reset.h"

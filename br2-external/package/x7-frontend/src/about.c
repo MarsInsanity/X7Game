@@ -32,7 +32,7 @@
 #include "kbd.h"
 #include "legal.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "sysconf.h"
 #include "sysinfo.h"
 #include "ui.h"

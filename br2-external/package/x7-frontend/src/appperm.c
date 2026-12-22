@@ -33,7 +33,7 @@
 #include "input.h"
 #include "launch.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "pinpick.h"
 #include "security.h"
 #include "toast.h"

@@ -5,7 +5,7 @@
 #ifndef X7_DISPAGE_H
 #define X7_DISPAGE_H
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_display;
 
