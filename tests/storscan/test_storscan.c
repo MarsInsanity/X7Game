@@ -2762,6 +2762,24 @@ static void test_long_start(void)
 		snprintf(msg, sizeof(msg), "long %d: a plain game", len);
 		ck_ok(msg, ok);
 		storscan_close(s);
+		/* a disc names the folder's key, so the same: none */
+		snprintf(dir, sizeof(dir), "long%d-disc", len);
+		use_root(dir);
+		file(long_path("roms/psx/Disc/%s.chd", n), 100, 0);
+		file(long_path("saves/Disc/%s.srm", n), 10, 0);
+		s = storscan_open(root);
+		snprintf(start, sizeof(start), "%s.chd", n);
+		ok = s && !scan(s, 1000000) &&
+		     row_of(s, "roms/psx/Disc", start, &c) &&
+		     (len < STORS_KEY_MAX ?
+			dry_and_real(s, &c, all, NULL, 1, 0) &&
+			!exists(long_path("saves/Disc/%s.srm", n)) :
+			storscan_delete_game_saves(s, &c, all, 0, &f) == -1 &&
+			f.files == 0 &&
+			exists(long_path("saves/Disc/%s.srm", n)));
+		snprintf(msg, sizeof(msg), "long %d: a disc folder game", len);
+		ck_ok(msg, ok);
+		storscan_close(s);
 	}
 	/* game folders of one name in two systems: the other holds the
 	 * folder's saves back whatever the files are called */
