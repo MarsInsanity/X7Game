@@ -1962,7 +1962,9 @@ static void test_input(void)
 
 			while (now_ms() - t0 < WAIT_MS &&
 			       (!inj_scan_from(p, rel0, 3, 16, 0, NULL) ||
-				!inj_scan_from(p, rel0, 1, 304, 0, NULL)))
+				!inj_scan_from(p, rel0, 1, 304, 0, NULL) ||
+				/* the report's end is written last */
+				!inj_scan_from(p, rel0, 0, 0, 0, NULL)))
 				usleep(20000);
 		}
 		check(inj_scan_from(p, rel0, 3, 16, 0, NULL),

@@ -8,16 +8,12 @@
 #define X7_UI_H
 
 #include "hints.h"	/* draw_hints(), draw_panel_chrome() */
+#include "statusbar.h"	/* the values pages read or set */
 #include "toast.h"	/* set_toast() and the toast's state */
 
-extern char letter_badge;	/* 0 when off */
-extern long long badge_until;
-extern int cap_pct;		/* the battery percent, -1 unreadable */
 extern int minute;		/* the clock's current minute; -1 while the
 				   status bar shows no time */
 
-/* the time is in the status bar (sysconf clock_show, off by default) */
-int ui_clock_shown(void);
 void status_tick(void);
 void draw_header(void);		/* the tabs, the shoulder buttons, the status */
 /* the X7DATA repair dialog's keys: 1 repair, 2 not now, 0 neither */

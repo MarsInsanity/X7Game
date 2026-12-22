@@ -48,7 +48,7 @@
 #include "sysconf.h"
 #include "theme.h"
 #include "toast.h"
-#include "ui.h"
+#include "statusbar.h"
 #include "wlist.h"
 
 #define MODEL_FILE	"/usr/share/x7game/frontend/models/settings/battery.x7m"

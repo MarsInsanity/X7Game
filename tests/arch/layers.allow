@@ -3,7 +3,8 @@
 # hand, "<file> declares <name>". This list only shrinks: when a
 # change removes one, remove its line and lower ALLOW_MAX in check-layers.py
 # (it must equal the number of lines). Never add a line to get a new include
-# past the check: move the code instead.
+# past the check: move the code instead. A program of several files
+# (docs/CONTRACTS.md, "parts") is named by its first: one line for all.
 
 # draw -> widgets
 input.c -> overlay.h
@@ -11,32 +12,7 @@ input.c -> toast.h
 mirror.c -> icons.h
 
 # draw -> services
-cjkfont.c -> games.h
-fb.c -> games.h
 fb.c -> movelog.h
-frame3d.c -> games.h
-i18n.c -> bootfile.h
-i18n.c -> sysconf.h
-input.c -> games.h
-motion.c -> sysconf.h
-theme.c -> bootfile.h
-theme.c -> games.h
-theme.c -> sysconf.h
-
-# widgets -> services
-handheld.c -> games.h
-handheld.c -> sysconf.h
-overlay.c -> games.h
-x7ui_core.c -> games.h
-x7ui_core.c -> sysconf.h
-
-# widgets -> pages
-lift.c -> app.h
-overlay.c -> app.h
-slide.c -> app.h
-themecards.c -> app.h
-toast.c -> app.h
-wlist.c -> app.h
 
 # services -> pages
 launch.c -> app.h
@@ -44,20 +20,11 @@ launch.c -> batpage.h
 launch.c -> egg.h
 launch.c -> ginfo.h
 launch.c -> ingame.h
+launch.c -> pinpick.h
 launch.c -> scenes.h
 launch.c -> storage.h
 launch.c -> switcher.h
 launch.c -> views.h
-launch_apps.c -> app.h
-launch_apps.c -> batpage.h
-launch_apps.c -> egg.h
-launch_apps.c -> ingame.h
-launch_apps.c -> storage.h
-launch_fnhold.c -> app.h
-launch_fnhold.c -> ingame.h
-launch_play.c -> app.h
-launch_play.c -> ingame.h
-launch_play.c -> pinpick.h
 movelog.c -> app.h
 movelog.c -> views.h
 sfx.c -> app.h
@@ -72,25 +39,16 @@ usbxfer.c -> views.h
 # services -> shell
 launch.c -> frame.h
 launch.c -> main.h
-launch_apps.c -> frame.h
-launch_apps.c -> main.h
-launch_play.c -> frame.h
-launch_play.c -> main.h
 usbxfer.c -> frame.h
 usbxfer.c -> main.h
 usbxfer.c -> nav.h
 
 # pages -> shell
 appperm.c -> frame.h
-batpage.c -> ui.h
-emptyhome.c -> frame.h
 reset.c -> frametime.h
 search.c -> frame.h
-storage.c -> frame.h
 switcher.c -> frame.h
 syspage.c -> frametime.h
-syspage.c -> ui.h
-views.c -> ui.h
 
 # declarations by hand: weak references, to files some builds leave out
 input.c declares sec_init

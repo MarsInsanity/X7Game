@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "gmeta.h"
+#include "pathof.h"	/* path_of() */
 #include "scene.h"
 
 #define G_MAX_SYSTEMS	64
@@ -76,9 +77,6 @@ struct ggame {
  * (A opens the "Needs game files" page); it is listed greyed and never
  * starts: not for this console, damaged */
 enum { GPORT_NONE, GPORT_OK, GPORT_FILES, GPORT_ARCH, GPORT_BAD };
-
-/* prefix every absolute path with $X7FE_ROOT in a headless build */
-void path_of(char *dst, size_t n, const char *path);
 
 /* the system of the rom folder <folder>, shown or not (while
  * games_init() counts, the one being counted too); NULL: none */
