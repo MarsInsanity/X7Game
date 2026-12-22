@@ -90,7 +90,8 @@ check "a saved x7fb filter type survives" grep -q '^x7fb_filter_type = "1"$' "$C
 # the shipped defaults never set it: a missing key is the default, and a
 # player's saved choice is not overwritten by the migration or a fresh copy
 check "no X7 default writes x7fb_filter_type" \
-	sh -c '! grep -Eq "^[[:space:]]*x7fb_filter_type[[:space:]]*=" "$@"' sh \
+	sh -c 'for f; do test -f "$f" || exit 1; done
+	       ! grep -Eq "^[[:space:]]*x7fb_filter_type[[:space:]]*=" "$@"' sh \
 	  "$SHIP/retroarch.cfg" "$SHIP/retroarch-fixed.cfg" \
 	  "$SHIP/retroarch-overrides/PCSX-ReMIPSed.cfg"
 
@@ -187,7 +188,7 @@ done
 # x7-launch's per-system file must not force the filter type either
 ra_scale_config gba
 check "the launch scaling config never writes x7fb_filter_type" \
-	sh -c '! grep -Eq "^[[:space:]]*x7fb_filter_type[[:space:]]*=" "$1"' sh "$SC"
+	sh -c 'test -f "$1" && ! grep -Eq "^[[:space:]]*x7fb_filter_type[[:space:]]*=" "$1"' sh "$SC"
 for s in snes nes megadrive mastersystem psx arcade; do
 	if ra_sharp_system "$s"; then
 		check "$s stays integer" false
