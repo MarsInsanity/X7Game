@@ -33,6 +33,9 @@
 #include "toast.h"
 /* Weak: x7ui and the small unit builds link input.c without usbxfer.c */
 extern void usbx_manual(void) __attribute__((weak));
+/* Weak: those builds link input.c without thumb.c too */
+extern unsigned thumb_job(void) __attribute__((weak));
+extern int sec_init(void) __attribute__((weak));
 #endif
 
 /* security.c's press hook (security.h declares it for the rest of the
@@ -1009,6 +1012,10 @@ static int script_key(const char *t)
  *   Wdevopts=<text>                        writes /boot/x7game/devopts
  *   Wmanual                                calls usbx_manual() (the manual
  *                                          Transfer files row)
+ *   Wsecreload                             reads the security file again
+ *                                          (a test changes child mode)
+ *   Wrepairlock=0|1                        removes / makes the repair lock
+ *                                          folder (a held repair check)
  *   Wshare=0|1                             unmounts / mounts the fake
  *                                          /share: 0 moves it aside and
  *                                          leaves an empty folder on the
@@ -1033,6 +1040,25 @@ static void script_world(const char *tok)
 	if (!strcmp(tok, "consume")) {
 		path_of(path, sizeof(path), "/run/x7-display.req");
 		unlink(path);
+		return;
+	}
+	if (!strcmp(tok, "secreload")) {
+		if (sec_init)
+			sec_init();
+		return;
+	}
+	if (!strncmp(tok, "repairlock=", 11)) {
+		char pid[620];
+
+		path_of(path, sizeof(path), "/run/x7-datarepair.lock");
+		if (tok[11] == '0') {
+			path_of(pid, sizeof(pid),
+				"/run/x7-datarepair.lock/pid");
+			unlink(pid);
+			rmdir(path);
+		} else {
+			mkdir(path, 0755);
+		}
 		return;
 	}
 	if (!strcmp(tok, "manual")) {
@@ -1131,6 +1157,20 @@ static int script_poll(int quiet)
 		}
 		if (t[0] == 's') {
 			script_snapshot(t + 1);
+			continue;
+		}
+		if (t[0] == 'J') {
+			/* bounded real wait for a decoder released by Wstate=go:
+			 * thumb_job() is 0 once none is running. Fail the run
+			 * loudly at the cap rather than racing the snapshot */
+			int cap = 2000;		/* 2 ms each, 4 s of real time */
+
+			while (thumb_job && thumb_job() && cap-- > 0)
+				usleep(2000);
+			if (thumb_job && thumb_job()) {
+				fprintf(stderr, "FAIL: thumb wait timed out\n");
+				exit(1);
+			}
 			continue;
 		}
 		if (t[0] == 'W') {

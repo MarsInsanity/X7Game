@@ -68,11 +68,14 @@ enum {
  * did not mount (S00x7boot's /run/x7-boot.state says so, and a missing
  * marker counts on the console), or a PIN line did not decode: the lines
  * that parse are loaded - the lock does not fail open - the defaults
- * stand, and writes are refused until the PIN has been entered in this
- * session, so that what is in the file is not thrown away over a guess. A
- * playtime file that cannot be read whole, or one the unmounted partition
- * hides, also fails closed: child mode's lock goes up rather than the
- * allowance coming back. */
+ * stand, and writes of that file are refused until the PIN has been entered
+ * in this session, so that what is in it is not thrown away over a guess.
+ * A security file nothing can be made of (empty, a PIN line without a whole
+ * pair, damaged with no PIN left in it) is unreadable: see sec_unreadable().
+ * A playtime file that cannot be read whole or holds no count, or one the
+ * unmounted partition hides, also fails closed: child mode's lock goes up
+ * rather than the allowance coming back ("New day" or a new allowance
+ * writes a good file). */
 int sec_init(void);
 
 /* the state the pages ask about */
@@ -84,18 +87,18 @@ int sec_pin_len(void);		/* its digits (SEC_PIN_MIN when none) */
  * length of 4..6 - then sec_pin_len() is only the shortest, and a prompt
  * that wants the PIN must take any of 4..6 digits and check them. */
 int sec_pin_len_known(void);
-/* 1 when a wrong try can be written to the card. 0 while the security or
- * the playtime file was damaged, could not be read whole, or /boot did not
- * mount, until the PIN has been entered in this run - and 0 from the moment
+/* 1 when a wrong try can be written to the card. 0 while the security file
+ * was damaged, could not be read whole, or /boot did not mount, until the PIN has been entered in this run - and 0 from the moment
  * a wrong try could not be saved (the card went read-only, or full), until
  * a later save works: a try is then counted in memory only, and a program
  * that quits and starts again (the File Manager) would have the five tries
  * back every time. Such a program must not ask for the PIN then. */
 int sec_tries_saved(void);
 int sec_child_on(void);		/* child mode is on */
-/* the security file is there but could not be read at all (or there was no
- * memory to read it): the boot lock says so and how to recover, as no PIN
- * can be checked */
+/* the security file is there but nothing of it can be relied on - it cannot
+ * be opened, is empty or half-written (sec_init()) - or there was no memory
+ * to read it: the boot lock says so and how to recover, as no PIN can be
+ * checked */
 int sec_unreadable(void);
 
 /* The start-up lock (docs/SECURITY.md 3.4): the PIN wheel before anything
@@ -199,6 +202,7 @@ int sec_game_set(const char *folder, const char *entry, int on);
 int sec_app_rule(const char *id);
 int sec_app_set(const char *id, int on);
 int sec_app_forget(const char *id);	/* uninstalled: drop both lists' entry */
+int sec_app_unallow(const char *id);	/* another app's now: the Allow one */
 
 /* What the lists hold, for the page that shows them even while the card is
  * pulled: SEC_LIST_SYS entries are folder names, SEC_LIST_GAME and

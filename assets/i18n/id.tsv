@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d save state dihapus (%s). Game, save, dan save mode anak tetap ada.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": file game dan gambarnya dihapus dari X7DATA. Save dan save state tetap ada, begitu juga mode anak.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": file game, gambarnya, dan %d file save atau save state (%s) dihapus dari X7DATA. Save mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
+%d save file or save state stays: it may belong to another game.	%d save atau save state tetap ada: mungkin milik game lain.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": folder game dengan semua disc-nya, gambarnya, dan %d file save atau save state (%s) dihapus dari X7DATA. Save mode anak tetap ada. Tindakan ini tidak bisa dibatalkan.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": folder game dengan semua disc dan file di dalamnya, beserta gambarnya, dihapus dari X7DATA. Save dan save state tetap ada, begitu juga mode anak.
 %d files	%d file
@@ -196,6 +197,7 @@ Could not save (quick save)	Tidak bisa menyimpan (simpan cepat)
 Could not save the name	Nama tidak bisa disimpan
 Could not save the name.	Nama tidak bisa disimpan.
 Could not save the name: the card refused the write.	Nama tidak bisa disimpan: kartu menolak penulisan.
+Could not save the position: the game goes on	Posisi tidak bisa disimpan: game tetap berjalan
 Could not save the setting	Setelan tidak bisa disimpan
 Could not save the setting.	Setelan tidak bisa disimpan.
 Could not save to slot %d	Tidak bisa menyimpan ke slot %d
@@ -902,8 +904,10 @@ View	Lihat
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ini adalah sistem konsol yang sedang berjalan, bukan file tersimpan. Di sini tidak bisa diubah, disalin, atau diukur.
 These files start the console. If you change them, it might not start any more. Go on?	File ini menjalankan konsol. Jika kamu mengubahnya, konsol mungkin tidak bisa menyala lagi. Lanjutkan?
 The security settings cannot be saved, so the PIN is not asked here.	Pengaturan keamanan tidak dapat disimpan, jadi PIN tidak ditanyakan di sini.
+This game cannot be deleted here. Delete it on a PC.	Game ini tidak bisa dihapus di sini. Hapus lewat PC.
 This folder is read-only	Folder ini hanya bisa dibaca
 Ask	Tanya
 When connected to a computer	Saat terhubung ke komputer
 Connect the USB cable to a computer.	Sambungkan kabel USB ke komputer.
 X7DATA will appear there as a USB drive.	X7DATA akan muncul di sana sebagai drive USB.
+Safe start: settings and game positions are not saved	Mulai aman: setelan dan posisi game tidak disimpan

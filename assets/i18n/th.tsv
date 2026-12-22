@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": เซฟสเตต %d รายการจะถูกลบ (%s). เกม เซฟของเกม และเซฟของโหมดเด็กยังอยู่.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": ไฟล์เกมและรูปภาพจะถูกลบออกจาก X7DATA. เซฟและเซฟสเตตยังอยู่ รวมถึงของโหมดเด็ก.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": ไฟล์เกม รูปภาพ และเซฟหรือเซฟสเตต %d รายการ (%s) ถูกลบออกจาก X7DATA. เซฟของโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
+%d save file or save state stays: it may belong to another game.	เซฟหรือเซฟสเตต %d รายการยังอยู่: อาจเป็นของเกมอื่น.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": โฟลเดอร์ของเกมพร้อมแผ่นดิสก์ทั้งหมด รูปภาพ และเซฟหรือเซฟสเตต %d รายการ (%s) ถูกลบออกจาก X7DATA. เซฟของโหมดเด็กยังอยู่. การนี้ไม่สามารถย้อนกลับได้.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": โฟลเดอร์ของเกมพร้อมแผ่นดิสก์และไฟล์ทั้งหมด และรูปภาพ จะถูกลบออกจาก X7DATA. เซฟและเซฟสเตตยังอยู่ รวมถึงของโหมดเด็ก.
 %d files	%d ไฟล์
@@ -196,6 +197,7 @@ Could not save (quick save)	เซฟไม่ได้ (เซฟด่วน)
 Could not save the name	บันทึกชื่อไม่ได้
 Could not save the name.	บันทึกชื่อไม่ได้.
 Could not save the name: the card refused the write.	บันทึกชื่อไม่ได้: การ์ดปฏิเสธการเขียน.
+Could not save the position: the game goes on	เซฟตำแหน่งไม่ได้ เกมยังคงเล่นต่อ
 Could not save the setting	บันทึกการตั้งค่าไม่ได้
 Could not save the setting.	บันทึกการตั้งค่าไม่ได้.
 Could not save to slot %d	เซฟลงช่อง %d ไม่ได้
@@ -902,8 +904,10 @@ View	ดู
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	นี่คือระบบที่กำลังทำงานของเครื่อง ไม่ใช่ไฟล์ที่เก็บไว้ จึงเปลี่ยนแปลง คัดลอก หรือวัดขนาดที่นี่ไม่ได้
 These files start the console. If you change them, it might not start any more. Go on?	ไฟล์เหล่านี้ใช้เปิดเครื่อง หากคุณเปลี่ยนแปลง เครื่องอาจเปิดไม่ติดอีก ดำเนินการต่อหรือไม่?
 The security settings cannot be saved, so the PIN is not asked here.	ไม่สามารถบันทึกการตั้งค่าความปลอดภัยได้ จึงไม่ถาม PIN ที่นี่
+This game cannot be deleted here. Delete it on a PC.	ลบเกมนี้ที่นี่ไม่ได้ ให้ลบบน PC.
 This folder is read-only	โฟลเดอร์นี้อ่านได้อย่างเดียว
 Ask	ถาม
 When connected to a computer	เมื่อเชื่อมต่อกับคอมพิวเตอร์
 Connect the USB cable to a computer.	เชื่อมต่อสาย USB กับคอมพิวเตอร์
 X7DATA will appear there as a USB drive.	X7DATA จะแสดงที่นั่นเป็นไดรฟ์ USB
+Safe start: settings and game positions are not saved	เริ่มแบบปลอดภัย: จะไม่บันทึกการตั้งค่าและตำแหน่งในเกม

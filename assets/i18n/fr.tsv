@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	« %s » : %d état sauvegardé sera supprimé (%s). Le jeu, ses sauvegardes et celles du mode enfant restent. | « %s » : %d états sauvegardés seront supprimés (%s). Le jeu, ses sauvegardes et celles du mode enfant restent.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	« %s » : le fichier du jeu et son image sont supprimés de X7DATA. Les sauvegardes et états sauvegardés restent, ceux du mode enfant aussi.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	« %s » : le fichier du jeu, son image et %d sauvegarde ou état sauvegardé (%s) sont supprimés de X7DATA. Les sauvegardes du mode enfant restent. Cette action est irréversible. | « %s » : le fichier du jeu, son image et %d sauvegardes et états sauvegardés (%s) sont supprimés de X7DATA. Les sauvegardes du mode enfant restent. Cette action est irréversible.
+%d save file or save state stays: it may belong to another game.	%d sauvegarde ou état sauvegardé reste : un autre jeu l'utilise peut-être. | %d sauvegardes ou états sauvegardés restent : un autre jeu les utilise peut-être.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	« %s » : le dossier du jeu avec tous ses disques, son image et %d sauvegarde ou état sauvegardé (%s) sont supprimés de X7DATA. Les sauvegardes du mode enfant restent. Cette action est irréversible. | « %s » : le dossier du jeu avec tous ses disques, son image et %d sauvegardes et états sauvegardés (%s) sont supprimés de X7DATA. Les sauvegardes du mode enfant restent. Cette action est irréversible.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	« %s » : le dossier du jeu, avec tous ses disques et fichiers, et son image sont supprimés de X7DATA. Les sauvegardes et états sauvegardés restent, ceux du mode enfant aussi.
 %d files	%d fichier | %d fichiers
@@ -192,6 +193,7 @@ Could not reset the RetroArch settings (error %d)	Impossible de réinitialiser l
 Could not save the name	Impossible d'enregistrer le nom
 Could not save the name.	Impossible d'enregistrer le nom.
 Could not save the name: the card refused the write.	Impossible d'enregistrer le nom : la carte a refusé l'écriture.
+Could not save the position: the game goes on	Impossible d'enregistrer la position : le jeu continue
 Could not save the setting	Impossible d'enregistrer le réglage
 Could not save the setting.	Impossible d'enregistrer le réglage.
 Could not set the clock	Impossible de régler l'horloge
@@ -902,8 +904,10 @@ View	Afficher
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ceci est le système en cours d'exécution de la console, pas des fichiers stockés. Il ne peut pas être modifié, copié ni mesuré ici.
 These files start the console. If you change them, it might not start any more. Go on?	Ces fichiers démarrent la console. Si tu les modifies, elle risque de ne plus démarrer. Continuer ?
 The security settings cannot be saved, so the PIN is not asked here.	Les réglages de sécurité ne peuvent pas être enregistrés, le code PIN n'est donc pas demandé ici.
+This game cannot be deleted here. Delete it on a PC.	Ce jeu ne peut pas être supprimé ici. Supprimez-le sur un PC.
 This folder is read-only	Ce dossier est en lecture seule
 Ask	Demander
 When connected to a computer	Lors d'une connexion à un ordinateur
 Connect the USB cable to a computer.	Connectez le câble USB à un ordinateur.
 X7DATA will appear there as a USB drive.	X7DATA y apparaîtra comme un lecteur USB.
+Safe start: settings and game positions are not saved	Démarrage sans échec : réglages et positions de jeu non enregistrés

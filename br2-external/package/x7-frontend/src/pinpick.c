@@ -397,9 +397,12 @@ static void lock_enter(void)
 		 * "New day", which resets the count and lifts the lock -
 		 * the only way it lifts */
 		rc = sec_new_day();
-		if (rc != 0)
+		if (rc != 0) {
 			trace("new day not saved %d", rc);
-		set_toast(T("New day"));
+			set_toast(T("Could not save the setting"));
+		} else {
+			set_toast(T("New day"));
+		}
 		trace("new day");
 		lock_finish(1);
 	} else {

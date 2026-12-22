@@ -40,6 +40,7 @@
 #include "main.h"
 #include "mirror.h"
 #include "motion.h"
+#include "movelog.h"
 #include "nav.h"
 #include "options.h"
 #include "overlay.h"
@@ -714,6 +715,7 @@ static void render(struct r3d_item *items, int nit, int dy0, int dy1,
 	r3d_glow_halo(0);
 	/* 4. double the rows into hi */
 	gfx_double_rows(dy0, dy1);
+	movelog_mark(MV_LO);
 	/* 5. the UI, clipped to the matching hi rows. The Apps and
 	 * Settings pages set clips of their own inside the page, so they
 	 * draw only when every row is dirty (they redraw whole on every
@@ -772,6 +774,7 @@ static void render_rect(int x0, int y0, int x1, int y1)
 		return;
 	view_of(pg)->draw_lo_rect(x0, y0, x1, y1);
 	gfx_double_rows_x(y0, y1, x0, x1);
+	movelog_mark(MV_LO);
 }
 
 void draw_frame(double dt)
@@ -785,12 +788,31 @@ void draw_frame(double dt)
 	 * pages, and the Game info page over the Game page */
 	int flat = state == ST_PAGE || ginfo_is_open() || usbx_full();
 	float t;
+#ifdef X7_HEADLESS
+	unsigned long long reads = x7pf.x7l_reads;
+#endif
 
 	if (dt > 0.1)
 		dt = 0.1;	/* a late frame must not jump the transitions;
 				   the loops also resync the clock after a
 				   game or a repair */
+	movelog_begin();
 	frame_ticks(dt);
+	movelog_mark(MV_TICK);
+	/* the folder move's half way: trans_t has advanced for this frame but
+	 * the list has not been built yet. Do it here (tick_state runs too
+	 * late), so the crossing frame draws the new list, opening or closing. */
+	if ((state == ST_FOLDER_IN || state == ST_FOLDER_OUT) &&
+	    trans_t >= (state == ST_FOLDER_IN ? TO_GAME_IN : TO_HOME_IN))
+		fold_apply();
+#ifdef X7_HEADLESS
+	/* the test build reads the list switch at the threshold frame: full=1
+	 * means the fold was applied before this frame was rendered */
+	if (state == ST_FOLDER_IN || state == ST_FOLDER_OUT)
+		fprintf(stderr, "x7fe: folder frame %s t=%lld trans=%.3f full=%d\n",
+			state == ST_FOLDER_IN ? "in" : "out",
+			now_ms(), trans_t, force_next_full);
+#endif
 	t = (float)trans_t;
 	textvis = text_visible(t);
 	full = ui_changed(textvis);
@@ -893,6 +915,10 @@ void draw_frame(double dt)
 		frame_redraws++;
 	if (all_rows(dy0, dy1))
 		frame_fulls++;
+	/* a picture read from the card: in what kind of frame */
+	if (x7pf.x7l_reads != reads)
+		fprintf(stderr, "x7fe: t=%lld ms: card read full=%d\n",
+			now_ms(), all_rows(dy0, dy1));
 #endif
 
 	/* once the CRT effect has its copy, it overwrites every pixel from
@@ -924,6 +950,7 @@ void draw_frame(double dt)
 		prev_hy1 = 480;
 	}
 
+	movelog_mark(MV_UI);
 	/* 5. present the union of this and the previous frame's rows */
 	hy0 = 2 * dy0;
 	hy1 = 2 * dy1;
@@ -950,6 +977,7 @@ void draw_frame(double dt)
 		prev_hy0 = hy0;
 		prev_hy1 = hy1;
 	}
+	movelog_end(dy0, dy1);
 }
 
 /* The Games page as a picture for a slide: the same steps as a full frame

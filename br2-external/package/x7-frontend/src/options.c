@@ -309,6 +309,16 @@ static void delete_dlg(struct dlg *d)
 	char name[160], entry[G_ENTRY_MAX], what[320];
 
 	snprintf(name, sizeof(name), T("\"%s\""), g->name);
+	if (del_kind < 0) {
+		/* it would only fail: nothing to choose */
+		snprintf(od_msg, sizeof(od_msg), "%s",
+			 T("This game cannot be deleted here. Delete it on a "
+			   "PC."));
+		dlg_begin(d, g->name, od_msg, 0);
+		dlg_button(d, T("OK"));
+		d->t0 = del_t0;
+		return;
+	}
 	if (del_kind == 1 && !games_entry(cur_sys, sel_game, entry, sizeof(entry)))
 		snprintf(what, sizeof(what),
 			 T("The folder \"%s\" and everything in it are removed "

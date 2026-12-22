@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s"：将删除 %d 个即时存档（%s）。游戏、存档和儿童模式的存档会保留。
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：游戏文件及其图片将从 X7DATA 中删除。存档和即时存档会保留，儿童模式的存档也会保留。
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：游戏文件、图片以及 %d 个存档或即时存档（%s）将从 X7DATA 中删除。儿童模式的存档会保留。此操作无法撤销。
+%d save file or save state stays: it may belong to another game.	保留 %d 个存档或即时存档：可能是其他游戏的。
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：游戏文件夹（含所有光盘）、图片以及 %d 个存档或即时存档（%s）将从 X7DATA 中删除。儿童模式的存档会保留。此操作无法撤销。
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：游戏文件夹（含所有光盘和文件）及其图片将从 X7DATA 中删除。存档和即时存档会保留，儿童模式的存档也会保留。
 %d files	%d 个文件
@@ -192,6 +193,7 @@ Could not reset the RetroArch settings (error %d)	无法重置 RetroArch 设置�
 Could not save the name	无法保存名称
 Could not save the name.	无法保存名称。
 Could not save the name: the card refused the write.	无法保存名称：存储卡拒绝写入。
+Could not save the position: the game goes on	无法保存位置：游戏继续进行
 Could not save the setting	无法保存设置
 Could not save the setting.	无法保存设置。
 Could not set the clock	无法设置时钟
@@ -902,8 +904,10 @@ View	查看
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	这是主机正在运行的系统，不是存储的文件。这里不能更改、复制或测量。
 These files start the console. If you change them, it might not start any more. Go on?	这些文件用于启动主机。如果更改它们，主机可能无法再启动。要继续吗？
 The security settings cannot be saved, so the PIN is not asked here.	无法保存安全设置，因此这里不会询问 PIN。
+This game cannot be deleted here. Delete it on a PC.	无法在此删除这个游戏。请在电脑上删除。
 This folder is read-only	此文件夹为只读
 Ask	询问
 When connected to a computer	连接到电脑时
 Connect the USB cable to a computer.	将 USB 线连接到电脑。
 X7DATA will appear there as a USB drive.	X7DATA 会显示为 USB 驱动器。
+Safe start: settings and game positions are not saved	安全启动：设置和游戏位置不会保存

@@ -69,6 +69,9 @@ struct stors_game {
 	uint32_t child_saves;
 	uint32_t child_states;
 	uint8_t key_prio;	/* which startable file named the key */
+	/* set by who asks for a delete, never by the scan: the name of the
+	 * file that starts the game (the Games list's); NULL: not known */
+	const char *start;
 };
 
 struct stors_item {
@@ -83,6 +86,10 @@ struct stors_item {
 struct stors_free {
 	uint64_t bytes;
 	uint32_t files;
+	/* storscan_delete_game_saves(): saves and states left alone, as they
+	 * cannot be shown to be this game's only */
+	uint32_t kept;
+	uint32_t thumbs;	/* of files: states' pictures, no state */
 };
 
 struct storscan;
@@ -183,14 +190,23 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 
 /* One game's save files (STORS_DEL_SAVES) and save states with their
  * pictures (STORS_DEL_STATES), found by the same rules the scan uses to
- * give them to the game (so what the page shows is what goes). g is a
- * game of this scan's result. 0 done, -1 partly or not at all. */
+ * give them to the game. g is a game of this scan's result, start set by
+ * the caller. Only what can be shown to be this game's goes: in a game
+ * folder's saves those named as g->start (g->key when NULL), of its
+ * .folders/ folder those directly in it, and nothing another game saves
+ * under too, by the scan or by the card as it is now; the rest is counted
+ * in kept.
+ * 0 done, -1 partly or not at all. */
 #define STORS_DEL_SAVES		1
 #define STORS_DEL_STATES	2
 /* with either: child mode's copies under saves-child/ instead (never
  * both trees in one call; without it saves-child/ is never touched, so a
  * game deleted with its saves keeps the child's) */
 #define STORS_DEL_CHILD		4
+/* the game is deleted too (before this call, or after its dry run): a
+ * file of it that Games' delete leaves on the card is then a game of its
+ * own, unless another sheet names it */
+#define STORS_DEL_GONE		8
 int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			       int what, int dry_run, struct stors_free *freed);
 
