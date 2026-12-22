@@ -1136,14 +1136,14 @@ esac'
 			eval '[ "$(cat "$T/run/x7-data.dirty")" = exfat ] && ! has mkfs && ! has fsck'
 	done
 	run "$T/sbin/x7-datarepair"
-	check "SYS-15 a check that cannot make it mount: exit 2, format it on a PC" \
+	check "SYS-15 a check that cannot make it mount: exit 2, copy the files off before any format" \
 		eval '[ "$lrc" = 2 ] && has fsck.exfat && ! has mkfs &&
-		grep -q "needs formatting on a PC" "$T/out"'
+		grep -q "copy your files off first. Format it only if that fails" "$T/out"'
 	echo exfat > "$T/run/x7-data.dirty"
 	rm -f "$T/fail.mount"
 	run "$T/sbin/x7-datarepair"
 	check "SYS-15 one that can: exit 0, nothing about formatting" \
-		eval '[ "$lrc" = 0 ] && ! grep -q "formatting" "$T/out"'
+		eval '[ "$lrc" = 0 ] && ! grep -qi "format" "$T/out"'
 	# a computer formatted it: "mount" makes the folders again (the
 	# settings changed meanwhile are written into one of them)
 	rm -rf "$T/share"

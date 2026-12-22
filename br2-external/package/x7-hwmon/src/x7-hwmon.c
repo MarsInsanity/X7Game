@@ -124,6 +124,10 @@
  * ignored (init did not stop the system): the screen comes back and the
  * next try may start, so the console never stays on and dark */
 #define POWER_OFF_WATCH		30	/* s */
+/* ... which does not run while the card is being written (rcK waits for a
+ * repair): but not for longer than this, a hung check would take POWER and
+ * the low-battery cutoff with it */
+#define POWER_OFF_BUSY_MAX	240	/* s */
 
 /* standby: what it pauses and how it puts things back */
 #define PROC_DIR		"/proc"
@@ -754,6 +758,7 @@ static int fn_held;
 static volatile sig_atomic_t stopping;	/* SIGTERM from init: save and exit */
 static int powering_off;	/* power_off() has run: no light back, no second try */
 static double power_off_at;	/* when its /sbin/poweroff was started */
+static double power_off_first;	/* ... as power_off_at, but never moved on */
 
 static int standby;		/* screen off, game paused, waiting for a button */
 static double standby_since;	/* when it began (or the charger was pulled) */
@@ -1798,7 +1803,7 @@ static void power_off_with(const char *why, int save)
 		say(C_POWER, "Could not start %s: %s", argv[0], strerror(err));
 		return;
 	}
-	power_off_at = uptime();
+	power_off_at = power_off_first = uptime();
 }
 
 /* The power-off was not carried out (it could not start, or init ignored
@@ -1824,7 +1829,8 @@ static void power_off_undo(void)
 
 /* every 0.5 s: a power-off that init never acted on. While the card is being
  * written (rcK waits for a repair, S90x7games) it is not late: the time
- * counts from when that was last seen, and the mark stays. */
+ * counts from when that was last seen, and the mark stays - up to
+ * POWER_OFF_BUSY_MAX, then it is late like any other. */
 static void power_off_watch(double now)
 {
 	static double looked;
@@ -1833,7 +1839,8 @@ static void power_off_watch(double now)
 		return;
 	if (now - looked >= 1 || now < looked) {
 		looked = now;
-		if (standby_busy())
+		if (now - power_off_first < POWER_OFF_BUSY_MAX &&
+		    standby_busy())
 			power_off_at = now;
 	}
 	if (now - power_off_at < POWER_OFF_WATCH)
