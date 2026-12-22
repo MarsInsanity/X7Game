@@ -1780,6 +1780,25 @@ launch_rom snes9x "$T/share/roms/snes/Once/Game.sfc"
 	[ ! -e "$NSV/.folders/snes/Once/Game.state" ] &&
 	ok "saves deleted in Storage do not come back from the old folder" ||
 	bad "the deleted saves came back (rc $lrc)"
+# the copies are on the card before the marker says they are: a sync runs
+# with the new save there and no marker yet
+mkdir -p "$T/share/roms/snes/Synced" "$NSV/Synced"
+: > "$T/share/roms/snes/Synced/G.sfc"
+printf 's' > "$NSV/Synced/G.srm"
+rm -f "$T/sync-log"
+cat > "$T/bin/sync" <<EOF
+#!/bin/sh
+d=$NSV/.folders/snes/Synced
+[ -e "\$d/G.srm" ] && [ ! -e "\$d/.x7-copied.G" ] && echo before-marker >> "$T/sync-log"
+exit 0
+EOF
+chmod +x "$T/bin/sync"
+launch_rom snes9x "$T/share/roms/snes/Synced/G.sfc"
+rm -f "$T/bin/sync"
+[ "$lrc" = 0 ] && [ -e "$NSV/.folders/snes/Synced/.x7-copied.G" ] &&
+	grep -q before-marker "$T/sync-log" 2>/dev/null &&
+	ok "the copied saves are synced before the marker is written" ||
+	bad "the marker was written without a sync of the copies (rc $lrc)"
 # only a folder that sat at the top of the system's folder lends its saves:
 # Cat2/Sub2/Game must not take saves/Sub2/Game.* (another folder's)
 mkdir -p "$T/share/roms/snes/Cat2/Sub2" "$NSV/Sub2"
