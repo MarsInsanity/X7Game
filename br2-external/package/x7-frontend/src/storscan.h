@@ -203,6 +203,10 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
  * both trees in one call; without it saves-child/ is never touched, so a
  * game deleted with its saves keeps the child's) */
 #define STORS_DEL_CHILD		4
+/* the game is deleted too (before this call, or after its dry run): a
+ * file of it that Games' delete leaves on the card is then a game of its
+ * own, unless another sheet names it */
+#define STORS_DEL_GONE		8
 int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			       int what, int dry_run, struct stors_free *freed);
 

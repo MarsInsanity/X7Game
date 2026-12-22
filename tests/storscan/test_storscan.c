@@ -2252,6 +2252,17 @@ static void test_twins(void)
 	      29);
 	file("roms/psx/Dot.bin", 100, 0);
 	file("saves/psx/Dot.srm", 25, 0);
+	sheet("roms/psx/Iso.cue", "FILE \"Iso.iso\" BINARY\n", 23);
+	file("roms/psx/Iso.iso", 100, 0);
+	file("saves/psx/Iso.srm", 28, 0);
+	sheet("roms/psx/Bom.cue", "\xef\xbb\xbf" "FILE \"Bom.bin\" BINARY\n",
+	      27);
+	file("roms/psx/Bom.bin", 100, 0);
+	file("saves/psx/Bom.srm", 29, 0);
+	sheet("roms/psx/Shr.cue", "FILE \"Shr.bin\" BINARY\n", 23);
+	sheet("roms/psx/Oth.cue", "FILE \"Shr.bin\" BINARY\n", 23);
+	file("roms/psx/Shr.bin", 100, 0);
+	file("saves/psx/Shr.srm", 30, 0);
 	sheet("roms/psx/Bare.cue", "REM nothing\n", 12);
 	file("roms/psx/Bare.bin", 100, 0);
 	file("saves/psx/Bare.srm", 26, 0);
@@ -2318,8 +2329,46 @@ static void test_twins(void)
 	      row_of(s, "roms/psx/Trk.cue", "Trk.cue", &c) &&
 	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
 	      f.files == 1 && f.kept == 0);
-	ck_ok("twins: nor one named with .\\ behind a byte order mark",
+	/* the game stays: what its sheet names is hidden with it, no game */
+	ck_ok("twins: the game stays: a track named with .\\ is its own",
 	      row_of(s, "roms/psx/Dot.cue", "Dot.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 1, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	ck_ok("twins: and so is an image its cue names",
+	      row_of(s, "roms/psx/Iso.cue", "Iso.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 1, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	/* the game goes: what Games' delete does not take stays on the card
+	 * (games.c's track_add(): a bare name of a track's kind), a game of
+	 * its own from then on. The count before is the count after */
+	{
+		static const char *const n[] = { "Dot", "Iso", "Shr" };
+		/* Shr.bin stays too, but another sheet names it: no game */
+		static const unsigned goes[] = { 0, 0, 1 };
+		int gone = all | STORS_DEL_GONE, i;
+
+		for (i = 0; i < 3; i++) {
+			char rel[64], cue[32], path[700], msg[100];
+			int ok;
+
+			snprintf(cue, sizeof(cue), "%s.cue", n[i]);
+			snprintf(rel, sizeof(rel), "roms/psx/%s", cue);
+			ok = row_of(s, rel, cue, &c) &&
+			     storscan_delete_game_saves(s, &c, gone, 1,
+							&f) == 0 &&
+			     f.files == goes[i] && f.kept == 1 - goes[i];
+			snprintf(path, sizeof(path), "%s/%s", root, rel);
+			unlink(path);
+			snprintf(msg, sizeof(msg), "twins: %s's game gone: "
+				 "counted and deleted the same", n[i]);
+			ck_ok(msg, ok &&
+			      storscan_delete_game_saves(s, &c, gone, 0,
+							 &f) == 0 &&
+			      f.files == goes[i] && f.kept == 1 - goes[i]);
+		}
+	}
+	ck_ok("twins: a byte order mark hides no track",
+	      row_of(s, "roms/psx/Bom.cue", "Bom.cue", &c) &&
 	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
 	      f.files == 1 && f.kept == 0);
 	ck_ok("twins: a track the cue does not name stays on the card: "
@@ -2367,6 +2416,131 @@ static void test_twins(void)
 	storscan_close(s);
 }
 
+/* the card going away part-way: after card_left more removals every
+ * listing, look and removal fails as on a dead card (the Makefile's
+ * -Wl,--wrap) */
+static int card_left = -1;	/* -1: it stays */
+
+DIR *__real_opendir(const char *path);
+DIR *__wrap_opendir(const char *path);
+struct dirent *__real_readdir(DIR *d);
+struct dirent *__wrap_readdir(DIR *d);
+int __real_lstat(const char *path, struct stat *st);
+int __wrap_lstat(const char *path, struct stat *st);
+int __real_unlink(const char *path);
+int __wrap_unlink(const char *path);
+
+DIR *__wrap_opendir(const char *path)
+{
+	if (!card_left) {
+		errno = EIO;
+		return NULL;
+	}
+	return __real_opendir(path);
+}
+
+struct dirent *__wrap_readdir(DIR *d)
+{
+	if (!card_left) {
+		errno = EIO;
+		return NULL;
+	}
+	return __real_readdir(d);
+}
+
+int __wrap_lstat(const char *path, struct stat *st)
+{
+	if (!card_left) {
+		errno = EIO;
+		return -1;
+	}
+	return __real_lstat(path, st);
+}
+
+int __wrap_unlink(const char *path)
+{
+	if (!card_left) {
+		errno = EIO;
+		return -1;
+	}
+	if (card_left > 0)
+		card_left--;
+	return __real_unlink(path);
+}
+
+/* a delete the card leaves in the middle of is a failure, and counts only
+ * what was removed */
+static void test_card_gone(void)
+{
+	struct stors_game c, fc;
+	struct storscan *s;
+	struct stors_free f;
+	int all = STORS_DEL_SAVES | STORS_DEL_STATES, rc;
+
+	use_root("gone");
+	file("roms/snes/Gone.sfc", 100, 0);
+	file("saves/snes/Gone.srm", 10, 0);
+	file("saves/snes/Gone.state", 10, 1);
+	file("saves/snes/Gone.state1", 10, 2);
+	file("saves/snes/Gone.state2", 10, 3);
+	file("roms/snes/Dir/g.sfc", 100, 0);
+	file("saves/.folders/snes/Dir/g.srm", 10, 0);
+	file("saves-child/snes/a.srm", 10, 0);
+	file("saves-child/snes/b.srm", 10, 0);
+	file("system/retroarch/cache/a.tmp", 10, 0);
+	file("system/retroarch/cache/b.tmp", 10, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000) ||
+	    !row_of(s, "roms/snes/Gone.sfc", "Gone.sfc", &c) ||
+	    !row_of(s, "roms/snes/Dir", "g.sfc", &fc)) {
+		fail("gone: scan");
+		storscan_close(s);
+		return;
+	}
+	card_left = 0;
+	rc = storscan_delete_game_saves(s, &c, all, 0, &f);
+	card_left = -1;
+	ck_ok("gone: before a game's delete: a failure, nothing counted",
+	      rc == -1 && f.files == 0 && f.bytes == 0);
+	card_left = 0;
+	rc = storscan_delete_game_saves(s, &fc, all, 0, &f);
+	card_left = -1;
+	ck_ok("gone: before a folder game's: the same",
+	      rc == -1 && f.files == 0);
+	card_left = 1;
+	rc = storscan_delete_game_saves(s, &c, all, 0, &f);
+	card_left = -1;
+	ck_ok("gone: in the middle of a game's delete: a failure, one file "
+	      "counted",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	card_left = 0;
+	rc = storscan_delete_old_states(s, 0, 0, &f);
+	card_left = -1;
+	ck_ok("gone: before the old states' delete: a failure",
+	      rc == -1 && f.files == 0);
+	card_left = 1;
+	rc = storscan_delete_old_states(s, 0, 0, &f);
+	card_left = -1;
+	ck_ok("gone: in the middle of it: one counted",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	card_left = 1;
+	rc = storscan_delete_child_all(s, 0, &f);
+	card_left = -1;
+	ck_ok("gone: in the middle of all child mode saves: the same",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	card_left = 0;
+	rc = storscan_clear_cache(s, 0, &f);
+	card_left = -1;
+	ck_ok("gone: before clearing the cache: a failure",
+	      rc == -1 && f.files == 0);
+	card_left = 1;
+	rc = storscan_clear_cache(s, 0, &f);
+	card_left = -1;
+	ck_ok("gone: in the middle of clearing the cache: the same",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	storscan_close(s);
+}
+
 /* --fat: only the FAT alias test (the Makefile runs it as root) */
 int main(int argc, char **argv)
 {
@@ -2403,6 +2577,7 @@ int main(int argc, char **argv)
 	test_nested();
 	test_kept();
 	test_twins();
+	test_card_gone();
 	test_named_root_files();
 	test_case_aliases();
 	{

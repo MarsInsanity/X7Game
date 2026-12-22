@@ -18,7 +18,8 @@ PLAIN = $(WARN) -O2
 THUMB_SRC = $(SRC)/thumb.c $(SRC)/thumb.h $(SRC)/x7thumb.c $(SRC)/stb_image.h
 
 test_storscan: test_storscan.c $(SRC)/storscan.c $(SRC)/storscan.h
-	$(CC) $(CFLAGS) -o $@ test_storscan.c $(SRC)/storscan.c $(LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ test_storscan.c $(SRC)/storscan.c $(LDFLAGS) \
+		-Wl,--wrap=opendir,--wrap=readdir,--wrap=lstat,--wrap=unlink
 
 # the decoder program with the test hooks, and the tests over it (the
 # frontend's half, and x7thumb.c's decode linked in for the in-process

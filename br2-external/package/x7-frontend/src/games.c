@@ -1303,7 +1303,7 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept)
 	struct dirent *de;
 	int err = 0;
 
-	while ((de = readdir(d))) {
+	while ((errno = 0, de = readdir(d))) {
 		char name[512];
 		struct stat st;
 		int dfd;
@@ -1319,8 +1319,11 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept)
 			err = -1;
 			continue;
 		}
-		if (fstatat(dirfd(d), name, &st, AT_SYMLINK_NOFOLLOW))
-			continue;	/* gone or cannot be said: skip */
+		if (fstatat(dirfd(d), name, &st, AT_SYMLINK_NOFOLLOW)) {
+			if (errno != ENOENT)
+				err = -1;	/* cannot be said */
+			continue;
+		}
 		if (st.st_dev != root_dev) {
 			err = -1;	/* a mount point: never cross */
 			continue;
@@ -1358,6 +1361,8 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept)
 			err = -1;	/* a device node or the like */
 		}
 	}
+	if (errno)
+		err = -1;	/* the listing broke off */
 	return err;
 }
 
@@ -1702,7 +1707,13 @@ static int cd_rm_tracks(const char *base, const char *entry,
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", base, mine.v[i]);
 		/* not there, or not a plain file: nothing of ours */
-		if (lstat(path, &st) || !S_ISREG(st.st_mode))
+		if (lstat(path, &st)) {
+			if (errno == ENOENT)
+				continue;
+			rc = -1;
+			goto out;
+		}
+		if (!S_ISREG(st.st_mode))
 			continue;
 		if (track_add(out, mine.v[i])) {
 			rc = -1;
@@ -2783,8 +2794,11 @@ static int rm_unit(const char *path, dev_t root_dev)
 			rc = -2;
 			continue;
 		}
-		if (lstat(full, &st))
+		if (lstat(full, &st)) {
+			if (errno != ENOENT)
+				rc = -2;
 			continue;	/* not there: nothing to remove */
+		}
 		if (st.st_dev != root_dev ||
 		    !(S_ISREG(st.st_mode) || S_ISLNK(st.st_mode))) {
 			rc = -2;	/* not a file of the game's device */

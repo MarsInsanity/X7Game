@@ -140,6 +140,48 @@ ck "child mode: no delete is offered, no failure claimed" \
    bash -c '! grep -qE "storage confirm|Could not delete" "$0"' \
 	"$LOG/kp_child.err"
 ck "the save is there" test -e "$PGSHARE/saves-child/.folders/snes/RPG/a.srm"
+# a delete that fails part-way (a folder that lets nothing go): said, and only
+# what went is counted
+mkdir -p "$S/roms/snes/RPG/notes"
+printf 'x' >"$S/roms/snes/RPG/notes/a.txt"
+fresh
+chmod a-w "$PGSHARE/roms/snes/RPG/notes"
+run kp_part "$PGROOT" "$STOR,A,w1500,X,w300,A,w900,R,A,w1500,w1000,q"
+ck "part-way: the game could not all go, and it is said" \
+   grep -q 'x7fe: toast Could not delete everything of RPG' "$LOG/kp_part.err"
+ck "part-way: nothing of it is counted as freed" \
+   grep -q 'storage freed action=2 bytes=0 files=0' "$LOG/kp_part.err"
+chmod -R u+w "$PGSHARE"
+rm -r "$S/roms/snes/RPG/notes"
+fresh
+chmod a-w "$PGSHARE/saves/.folders/snes/RPG"
+run kp_parts "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,R,A,w1500,w1000,q"
+ck "part-way: saves that stay are said" \
+   grep -q 'x7fe: toast Deleted RPG, but not every save could be deleted' \
+	"$LOG/kp_parts.err"
+ck "part-way: and only the game and the save that went are counted" \
+   grep -q 'storage freed action=4 bytes=30004 files=2' "$LOG/kp_parts.err"
+chmod -R u+w "$PGSHARE"
+
+# a track another sheet names too stays when the game goes, and is still no
+# game: what the confirmation counted is what goes
+mkdir -p "$S/roms/psx" "$S/saves/psx"
+printf 'FILE "Shr.bin" BINARY\nFILE "big.bin" BINARY\n' >"$S/roms/psx/Shr.cue"
+printf 'FILE "Shr.bin" BINARY\n' >"$S/roms/psx/Oth.cue"
+head -c 60000 /dev/zero >"$S/roms/psx/big.bin"
+printf 'track' >"$S/roms/psx/Shr.bin"
+printf 'save' >"$S/saves/psx/Shr.srm"
+fresh
+run kp_shared "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,R,A,w1500,w1000,q"
+ck "shared track: the confirmation counts the game's save" \
+   grep -q 'storage dry action=4 files=1 bytes=4 kept=0' "$LOG/kp_shared.err"
+ck "shared track: and the delete takes it" \
+   grep -qE 'storage freed action=4 bytes=[0-9]+ files=2' "$LOG/kp_shared.err"
+ck "shared track: the other sheet keeps its track, the save went" \
+   test -e "$PGSHARE/roms/psx/Shr.bin" -a ! -e "$PGSHARE/saves/psx/Shr.srm"
+rm "$S/roms/psx/Shr.cue" "$S/roms/psx/Oth.cue" "$S/roms/psx/big.bin" \
+	"$S/roms/psx/Shr.bin" "$S/saves/psx/Shr.srm"
+
 # the computer gets X7DATA while a delete's confirmation is up: the panel is
 # let go with the card, and no button reaches a delete
 mkdir -p "$PGBASE/sys/class/udc/fake.usb"
