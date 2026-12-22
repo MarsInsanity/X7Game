@@ -961,10 +961,14 @@ mountpoint -q /share ||
 
 # A RetroArch config that is safe to start with: RetroArch writes every input
 # key when it saves (unbound ones as "nul"), so a copy without these two is
-# missing, empty or cut short (X7DATA full or read-only).
+# missing, empty or cut short (X7DATA full or read-only). It writes its keys
+# sorted, the video ones after the input ones: a save cut off after the
+# buttons has no video_smooth (nor video_vsync, sorted after it; either will
+# do, so that one of the lines deleted by hand does not reset the file).
 cfg_ok() {
 	grep -q '^input_player1_a_btn' "$1" 2>/dev/null &&
-		grep -q '^input_exit_emulator_btn' "$1" 2>/dev/null
+		grep -q '^input_exit_emulator_btn' "$1" 2>/dev/null &&
+		grep -Eq '^video_(smooth|vsync)[[:space:]]*=' "$1" 2>/dev/null
 }
 
 # Small screens are drawn sharp-bilinear by default instead of in
@@ -1138,7 +1142,13 @@ ra_user_config() {
 			fi
 		fi
 		if test "$ra_migrated" = 1; then
-			echo "$defver" > "$RA/defaults.version" 2>> "$LOG"
+			# on the card before it takes the old one's place (the
+			# config just written with it): an empty version file
+			# would reset the config at the next start
+			echo "$defver" > "$RA/defaults.version.new" 2>> "$LOG" &&
+				sync &&
+				mv -f "$RA/defaults.version.new" "$RA/defaults.version" 2>> "$LOG" ||
+				rm -f "$RA/defaults.version.new"
 		fi
 	fi
 	if ! cfg_ok "$CFG"; then
