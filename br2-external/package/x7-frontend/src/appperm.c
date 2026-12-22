@@ -273,7 +273,9 @@ static int grant_file(const char *id, struct appperm *g)
 }
 
 /* 0 read, -1 none or refused, GRANT_UNREAD: nothing is known, so nothing is
- * written, removed or taken back */
+ * written, removed or taken back. One exception, on purpose: a Cancel whose
+ * write failed removes an unread file too, as it may hold what a switch of
+ * the prompt turned on (modal_cancel()) */
 static int grant_read(const char *id, struct appperm *g)
 {
 	int rc = grant_file(id, g);
@@ -1174,7 +1176,10 @@ static void modal_cancel(void)
 	 * granted if this does not reach the file. Then the file goes, which
 	 * needs no room on the card, and the next press asks again. Not
 	 * another app's file (-1): it is kept while child mode's Allow entry
-	 * cannot be taken back (grant_read()) */
+	 * cannot be taken back (grant_read()). GRANT_UNREAD is let through on
+	 * purpose: Cancel has to take back what was turned on here, and
+	 * removing is the closed direction (the app asks again), though
+	 * whose file it is cannot be seen */
 	if (appperm_write(modal_id, &g) &&
 	    grant_read(modal_id, &scratch) != -1) {
 		char path[600];
