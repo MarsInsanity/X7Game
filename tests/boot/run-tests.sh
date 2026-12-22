@@ -900,6 +900,52 @@ t_keyscrub() {	# a bug report never gives the PIN away
 		[ ! -e "$L/last-session.log.x7new" ]'
 }
 
+t_oldreports() {	# reports an older system left on the card are cleaned once
+	new_env oldrep
+	local L=$T/boot/x7game/logs M=$T/boot/x7game/reports-scrubbed i a b c
+	prep "$OVL/etc/init.d/S99x7done" "$T/initd/S99x7done"
+	printf '#!/bin/sh\necho report\n' > "$T/sbin/x7-report"
+	chmod +x "$T/sbin/x7-report"
+	stub dmesg ':'
+	# (the job is in the background: wait for its mark)
+	start_done() {
+		run "$T/initd/S99x7done" start
+		for i in $(seq 100); do
+			[ -e "$M" ] && break
+			sleep 0.1
+		done
+		sleep 0.2
+	}
+	a=$L/bugreport-20260101-000000.txt
+	b=$L/bugreport-up-55s.txt
+	c=$L/bugreport-20260103-000000.txt
+	{ old_pin_log; echo "== end of report =="; } > "$a"
+	{ echo "nothing to hide"; echo "== end of report =="; } > "$b"
+	mkdir "$c"	# cannot be cleaned: stays
+	touch -d '2026-01-01 10:00:00' "$a" "$b"
+	: > "$EV"
+	start_done
+	check "OLD the start marks the reports cleaned" test -e "$M"
+	check "OLD ...the presses are gone from the old report, the rest stays" eval \
+		'no_presses "$a" && diag_kept "$a" && [ "$(tail -n 1 "$a")" = "== end of report ==" ]'
+	check "OLD ...its date is kept (the newest reports are kept by date)" \
+		[ "$(date -r "$a" '+%F %T')" = "2026-01-01 10:00:00" ]
+	check "OLD ...no report deleted, no temporary left" \
+		eval '[ -f "$a" ] && [ -f "$b" ] && [ -d "$c" ] && [ ! -e "$L/.scrub.tmp" ]'
+	check "OLD ...a clean report is not rewritten" eval '! grep -q "mv $b" "$EV"'
+	{ old_pin_log; echo "== end of report =="; } > "$a"
+	start_done
+	check "OLD ...and it is done once: a later start reads no report" eval '! no_presses "$a"'
+
+	# the clean copy cannot be written: the report stays whole
+	rm -f "$M"
+	cp "$a" "$T/before"
+	mkdir "$L/.scrub.tmp"
+	start_done
+	check "OLD a report whose clean copy cannot be written stays as it was" cmp -s "$a" "$T/before"
+	rmdir "$L/.scrub.tmp"
+}
+
 t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 	new_env sys6
 	# the frontend and x7-browser execl() x7-datarepair (a checkout that
@@ -4700,6 +4746,7 @@ for SHN in $SHELLS; do
 	t_bootstate
 	t_sys5
 	t_keyscrub
+	t_oldreports
 	t_sys6
 	t_sys9
 	t_poff
