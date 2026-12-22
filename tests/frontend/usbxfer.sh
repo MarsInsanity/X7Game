@@ -391,6 +391,35 @@ ux_cfg device_name=Kept
 ux_unmount
 ux_run ux_safe_mount "w1500,q" X7FE_SAFE=1
 ux_save ux_safe_mount
+# The repair question after a transfer is no start: the count x7-fe-start
+# left stays, so one crash soon after the answer is followed by a normal start
+ux_fresh
+ux_rc stop 1
+echo "500.25 900.00" >"$PGROOT/proc/uptime"
+echo "2 100" >"$PGROOT/run/x7-fe-start.count"
+env X7FE_ROOT="$PGROOT" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=0 \
+	X7FE_FAKE_USBXFER="$UXFAKE" \
+	X7FE_SCRIPT="$UXSTART,Wxfer=ejected,w1500,B,w2000000000" "$BIN" \
+	>"$LOG/ux_latecount.out" 2>"$LOG/ux_latecount.err" &
+_pid=$!
+for _i in $(seq 300); do
+	grep -q '^x7fe: share back ' "$LOG/ux_latecount.err" && break
+	sleep 0.1
+done
+kill -9 "$_pid"	# the crash
+wait "$_pid" 2>/dev/null
+# the next start, 20 s after the answer: the wrapper itself, its paths the
+# test tree's and a stand-in for the frontend
+printf '#!/bin/sh\necho "safe=${X7FE_SAFE:-0}"\n' >"$FE/ux-fe-stub"
+chmod +x "$FE/ux-fe-stub"
+sed -e "s|^RUN=/run\$|RUN=$PGROOT/run|" -e "s|^FE=.*|FE=$FE/ux-fe-stub|" \
+	-e "s|^BROWSER=.*|BROWSER=$FE/ux-fe-stub|" \
+	-e "s|/proc/uptime|$PGROOT/proc/uptime|" \
+	"$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-fe-start" \
+	>"$FE/ux-fe-start"
+echo "520.00 930.00" >"$PGROOT/proc/uptime"
+{ sh "$FE/ux-fe-start"; cat "$PGROOT/run/x7-fe-start.count"; } \
+	>"$LOG/ux_latecount.next" 2>&1
 # The computer's side of a plug-in is quick: the udc says "default", then
 # "addressed", then "configured". A port that was suspended (a cable pulled
 # where there is nothing to sense it, or a computer asleep) and is set up again
@@ -2012,6 +2041,14 @@ ck("safe start, the retry mounts X7DATA: the settings file is as it was, "
    cmds("ux_safe_mount") == ["mount"] and
    "device_name=Kept\n" in (cfg("ux_safe_mount") or "") and
    "x7fe: sysconf written" not in err("ux_safe_mount"))
+try:
+    _n = open(os.path.join(log, "ux_latecount.next")).read().split("\n")
+except OSError:
+    _n = []
+ck("repair question after a transfer, a crash within 60 s of the answer: the "
+   "next start is a normal one (%r)" % _n,
+   "x7fe: share back " in err("ux_latecount") and
+   len(repairs("ux_latecount")) == 1 and _n[:2] == ["safe=0", "1 520"])
 # the snapshots as PNGs, for a look (never a check)
 def ppm(name):
     d = open(os.path.join(out, name), "rb").read()

@@ -1055,7 +1055,8 @@ last, the console helps itself:
    has the positions from before, except on a completely full card: if the
    console cannot note there that a game's position is now the older one, it
    removes that position as the game starts, rather than load an old one over
-   newer saves later. Your PIN and child mode work as usual, and so
+   newer saves later. A game you delete during a safe start keeps its own
+   per-game settings, so a file you add later under the same name gets them. Your PIN and child mode work as usual, and so
    does **Charge only** if you chose it for USB. Your settings and saves stay
    as they were.
 3. The fourth time it shows a small **safe menu** in plain English: **Try

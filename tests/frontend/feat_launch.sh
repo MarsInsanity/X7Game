@@ -940,3 +940,20 @@ kill -9 "$FLPID"
 wait "$FLPID" 2>/dev/null
 fl_ck "the repair question answered late: the start counts from the answer" \
 	grep -qx '2 500' "$PGROOT/run/x7-fe-start.count"
+
+# ---- a delete confirmed in a safe start is a real delete: the game's places
+# go with it (both profiles, the boot marker), another game's place stays
+fl_fresh
+FLK=$(fl_pos main snes mario.smc 1772600000 boot)
+FLC=$(fl_pos child snes mario.smc 1772600000)
+FLO=$(fl_pos main snes sonic.smc 1772600000)
+: >"$PGSHARE/system/positions/$FLK.stale"
+fl_run flSafeDel "A,w800,X,w300,D,D,D,D,A,w300,R,A,w1500,q" X7FE_SAFE=1
+fl_ck "safe start, delete: the game is gone" \
+	test ! -e "$PGROOT/share/roms/snes/mario.smc"
+fl_ck "safe start, delete: its places in both profiles and its marker too" \
+	sh -c "cd '$PGSHARE/system/positions' &&
+	       test -z \"\$(ls $FLK.* $FLC.* boot-resume 2>/dev/null)\""
+fl_ck "safe start, delete: another game's place stays" \
+	sh -c "test -s '$PGSHARE/system/positions/$FLO.pos' &&
+	       test -s '$PGSHARE/system/positions/$FLO.x7th'"
