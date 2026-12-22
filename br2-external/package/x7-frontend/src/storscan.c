@@ -240,6 +240,7 @@ struct storscan {
 	struct stors_pending *pending;
 	int npend, cpend;
 	int saw_sheet;
+	int named_only;		/* claim_sheet(): no guessed tracks */
 	/* while a delete runs: what the card says of the game */
 	const struct twins *twins;
 
@@ -793,6 +794,17 @@ static int chash_fit(struct storscan *s, int n)
 	return 0;
 }
 
+/* a sheet's name or line without what some PC editors put in front of it:
+ * a byte order mark, the current folder's "./" or ".\" (games.c's) */
+static char *bare(char *p)
+{
+	if (!strncmp(p, "\xef\xbb\xbf", 3))
+		p += 3;
+	while (p[0] == '.' && (p[1] == '/' || p[1] == '\\'))
+		p += 2;
+	return p;
+}
+
 /* a name a sheet gives to game; when a bound is reached the name is not
  * kept, and the file is then counted as a game's of its own or of no
  * game, never lost */
@@ -908,8 +920,9 @@ static void claim_sheet(struct storscan *s, const char *abs, int game,
 				*--end = 0;
 			if (!*p || *p == '#')
 				continue;
+			p = bare(p);
 			claim_add(s, p, game);
-			if (ext_is(p, "cue") && !strchr(p, '/') &&
+			if (is_sheet(p) && !ext_is(p, "m3u") && !strchr(p, '/') &&
 			    !strchr(p, '\\') && !strstr(p, "..")) {
 				const char *slash = strrchr(abs, '/');
 				char sub[STORS_ABS_MAX];
@@ -950,16 +963,17 @@ static void claim_sheet(struct storscan *s, const char *abs, int game,
 			char *p = line, *w;
 
 			line[strcspn(line, "\r\n")] = 0;
+			p = bare(p);
 			w = sheet_field(&p);
 			if (!w || strcasecmp(w, "FILE"))
 				continue;
 			w = sheet_field(&p);
 			if (w) {
-				claim_add(s, w, game);
+				claim_add(s, bare(w), game);
 				found = 1;
 			}
 		}
-		if (!found) {
+		if (!found && !s->named_only) {
 			/* a sheet with no readable FILE line: the usual
 			 * same-stem tracks are still its own */
 			stem_of(stem, sizeof(stem), base_name(abs));
@@ -985,7 +999,7 @@ static void claim_sheet(struct storscan *s, const char *abs, int game,
 			for (i = 1; i < 5 && w; i++)
 				w = sheet_field(&p);
 			if (w)
-				claim_add(s, w, game);
+				claim_add(s, bare(w), game);
 		}
 	}
 	fclose(f);
@@ -3255,7 +3269,7 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 				       STORS_DEL_STATES : STORS_DEL_SAVES)))
 			continue;
 		if (kind < 0) {
-			out->kept++;
+			out->kept += !(kind == -2 && is_state_thumb(de->d_name));
 			continue;
 		}
 		if (!dry && unlink(abs)) {
@@ -3368,10 +3382,16 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 	} else if (g->start) {
 		snprintf(file, sizeof(file), "%s/%s", g->file, g->start);
 	}
+	/* a game folder goes whole. A file alone at the top takes the tracks
+	 * its sheet names and no more (games.c's rm_cd_refs()): the discs of
+	 * a playlist stay, games of their own */
+	own->named_only = !is_folder_game(g);
 	name = strrchr(file, '/');
 	if (name) {
 		claim_add(own, name + 1, 0);
-		if (is_sheet(name + 1) && !abs_of(s, file, dir, sizeof(dir)))
+		if (is_sheet(name + 1) &&
+		    (is_folder_game(g) || !ext_is(name + 1, "m3u")) &&
+		    !abs_of(s, file, dir, sizeof(dir)))
 			claim_sheet(own, dir, 0, 0);
 	}
 	stem_of(dir, sizeof(dir), g->start ? g->start : "");

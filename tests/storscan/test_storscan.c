@@ -2209,6 +2209,7 @@ static void test_twins(void)
 	file("saves/.folders/snes/RPG/Zelda.srm", 10, 0);
 	file("saves/.folders/snes/RPG/Hacks/Zelda.srm", 11, 0);
 	file("saves/.folders/snes/RPG/Hacks/Zelda.state", 12, 0);
+	file("saves/.folders/snes/RPG/Hacks/Zelda.state.png", 12, 0);
 	/* snes/Act/Act.sfc was deleted, its saves kept */
 	file("roms/snes/Act/b.sfc", 100, 0);
 	file("saves/Act/Act.srm", 13, 0);
@@ -2243,6 +2244,22 @@ static void test_twins(void)
 	file("roms/psx/Own.bin", 100, 0);
 	file("roms/psx/Own.sbi", 5, 0);
 	file("saves/psx/Own.srm", 17, 0);
+	sheet("roms/psx/Trk.cue", "FILE \"Trk.bin\" BINARY\n", 24);
+	file("roms/psx/Trk.bin", 100, 0);
+	file("roms/psx/Trk.sbi", 5, 0);
+	file("saves/psx/Trk.srm", 24, 0);
+	sheet("roms/psx/Dot.cue", "\xef\xbb\xbf" "FILE \".\\Dot.bin\" BINARY\n",
+	      29);
+	file("roms/psx/Dot.bin", 100, 0);
+	file("saves/psx/Dot.srm", 25, 0);
+	sheet("roms/psx/Bare.cue", "REM nothing\n", 12);
+	file("roms/psx/Bare.bin", 100, 0);
+	file("saves/psx/Bare.srm", 26, 0);
+	sheet("roms/psx/Multi/Multi.m3u", "./Multi.ccd\n", 12);
+	file("roms/psx/Multi/Multi.ccd", 100, 0);
+	file("roms/psx/Multi/Multi.img", 100, 0);
+	file("roms/psx/Multi/Multi.sub", 10, 0);
+	file("saves/.folders/psx/Multi/Multi.srm", 27, 0);
 	sheet("roms/psx/Solo/Solo.cue", "FILE \"Solo.bin\" BINARY\n",
 	      strlen("FILE \"Solo.bin\" BINARY\n"));
 	file("roms/psx/Solo/Solo.bin", 100, 0);
@@ -2292,8 +2309,26 @@ static void test_twins(void)
 		      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
 		      f.files == 0 && f.kept == 1);
 	}
-	ck_ok("twins: a playlist's own cue and tracks are not another game",
+	ck_ok("twins: a delete of a top-level playlist takes no disc: a "
+	      "same-stem one is another game",
 	      row_of(s, "roms/psx/Own.m3u", "Own.m3u", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1);
+	ck_ok("twins: a cue's own track and sidecar are not another game",
+	      row_of(s, "roms/psx/Trk.cue", "Trk.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	ck_ok("twins: nor one named with .\\ behind a byte order mark",
+	      row_of(s, "roms/psx/Dot.cue", "Dot.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	ck_ok("twins: a track the cue does not name stays on the card: "
+	      "another game",
+	      row_of(s, "roms/psx/Bare.cue", "Bare.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1);
+	ck_ok("twins: a folder game's playlist of a ccd, its image its own",
+	      row_of(s, "roms/psx/Multi", "Multi.m3u", &c) &&
 	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
 	      f.files == 1 && f.kept == 0);
 	ck_ok("twins: nor a folder game's",
