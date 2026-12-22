@@ -76,7 +76,10 @@
  * x7-usb-gadget refuse the shell while child mode is on whatever this
  * write says. devopts_set() is called through the table of hooks
  * (hooktab.h): x7-files and the security tests link security.c without
- * devopts.c. */
+ * devopts.c. Without the hook nothing is written here, and what still
+ * refuses the shell is those two scripts alone: each asks x7-childmode,
+ * which reads the security file itself. That is for child mode; a PIN
+ * without child mode has no second lock in them. */
 static void usb_shell_off(void)
 {
 	if (x7ui__hooks.devopts_set)
