@@ -66,7 +66,8 @@ struct ua_conf {
  * takes back child mode's allowance for the id and, once that is saved,
  * removes the file. apps_init() reads every card app's. A file or app.conf
  * that cannot be read to its end changes nothing: -1 with a cleared grant,
- * from appperm_load() too, and a caller that gets it writes none.
+ * from appperm_load() too, and a caller that gets it writes none. A change
+ * on the Permissions page or the prompt that is not saved says so in a toast.
  * appperm_write() re-checks the id, refuses a link and uses bootfile_write(). */
 int  appperm_read(const char *id, struct appperm *g);
 int  appperm_write(const char *id, const struct appperm *g);
