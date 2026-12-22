@@ -25,7 +25,6 @@
 #include "apps.h"
 #include "bootfile.h"
 #include "dialog.h"
-#include "frame.h"
 #include "gfx.h"
 #include "hints.h"
 #include "icons.h"

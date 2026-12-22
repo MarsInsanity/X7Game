@@ -37,10 +37,3 @@ launch.c -> main.h
 usbxfer.c -> frame.h
 usbxfer.c -> main.h
 usbxfer.c -> nav.h
-
-# pages -> shell
-appperm.c -> frame.h
-reset.c -> frametime.h
-search.c -> frame.h
-switcher.c -> frame.h
-syspage.c -> frametime.h
