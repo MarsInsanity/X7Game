@@ -37,8 +37,8 @@ ALLOW_MAX = 65
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.
-LAYER_FILES = {"draw": 42, "widgets": 36, "services": 69, "pages": 70,
-               "shell": 16}
+LAYER_FILES = {"draw": 42, "widgets": 36, "services": 68, "pages": 70,
+               "shell": 17}
 COMMENT = re.compile(r'''("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')'''
                      r'''|/\*.*?\*/|//[^\n]*''', re.S)
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*(["<])([^">\n]+)[">]', re.M)

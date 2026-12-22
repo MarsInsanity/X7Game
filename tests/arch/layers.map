@@ -64,7 +64,7 @@ services sysinfo.c sysinfo.h memstat.c memstat.h sysclock.c sysclock.h
 services audiomono.c audiomono.h devopts.c devopts.h bugrep.c bugrep.h
 services appstore.c appstore.h storscan.c storscan.h fileops.c fileops.h
 services bioscheck.c bioscheck.h biosmd5.c biosmd5.h safestart.c safestart.h
-services thumb.c thumb.h x7thumb.c
+services thumb.c thumb.h
 # labels, labelfit: the cartridge label pictures, read from the card.
 services labels.c labels.h labelfit.c labelfit.h
 # launch: the launcher's client side, but also the launch stage, the
@@ -113,5 +113,5 @@ shell main.c main.h frame.c frame.h nav.c nav.h
 # ui: the header, the status, the repair panel, draw_ui().
 shell ui.c ui.h
 shell frametime.c frametime.h standby.c standby.h hooks.c
-# the other programs' main()
-shell x7ui_main.c x7files.c x7-arcadeset.c
+# the other programs' main() (x7thumb.c: x7-thumb's)
+shell x7ui_main.c x7files.c x7-arcadeset.c x7thumb.c
