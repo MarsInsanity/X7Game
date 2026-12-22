@@ -94,13 +94,16 @@ table by hand. Programs that get a path that way and do not name it are in the
 
 The tables have only the first name. The files are in one folder (a script's
 parts are sourced by it, and by nothing else), their names begin like the
-program's (without `x7-`), and only one has a `main()`.
+program's (without `x7-`), and only one has a `main()`. The layer check
+(`tests/arch/check-layers.py`) reads this table too: a frontend program's
+parts are in one layer and share their lines of `layers.allow`.
 
 <!-- parts:begin -->
 
 | Program | Its files |
 |---|---|
-| launch.c | launch.c, launch_int.h, launch_play.c, launch_fnhold.c, launch_apps.c |
+| `x7-hwmon.c` | `x7-hwmon.c`, `hwmon-*.c`, `hwmon.h` |
+| `launch.c` | `launch.c`, `launch_int.h`, `launch_play.c`, `launch_fnhold.c`, `launch_apps.c` |
 
 <!-- parts:end -->
 
@@ -171,9 +174,9 @@ real one.
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
 | `/share/system/positions` | x7-position.c | x7-position.c | positions.c | The folder. `<key>`: 16 hex digits, FNV-1a 64 of profile, folder and entry with newlines between; made in both files | Missing: no places |
-| `/share/system/positions/<key>.pos` | x7-position.c | x7-position.c, positions.c (removes) | - | Four lines and no other: `profile=`, `folder=`, `entry=`, `saved=<seconds>`. Written after the state and the picture | Missing, or any line wrong or added: no place for that game |
+| `/share/system/positions/<key>.pos` | x7-position.c | x7-position.c, positions.c (removes) | - | Four lines and no other: `profile=`, `folder=`, `entry=`, `saved=<seconds>`. Written after the state and the picture | Missing, or any line wrong or added: no place for that game. Removed before the mark and the picture: when it cannot be removed, positions.c keeps those too |
 | `/share/system/positions/<key>.x7th` | x7-position.c | x7-position.c, positions.c (removes) | - | `X7TH`, width and height (16 bit), RGB565 pixels, all little-endian | Missing: a place without a picture |
-| `/share/system/positions/<key>.stale` | positions.c | positions.c (makes and removes), x7-position.c (removes, at a save and with `clear`) | - | `1`. The place was used once: it stays in the switcher and is not loaded by itself | Missing: the place is fresh. Anything with that name counts, a link too |
+| `/share/system/positions/<key>.stale` | positions.c | positions.c (makes and removes), x7-position.c (removes, at a save and with `clear`) | - | `1`. The place may be older than the game's own saves (it was loaded, or a start did not load it): it stays in the switcher and is not loaded by itself | Missing: the place is fresh. Anything with that name counts, a link too. The card cannot say: a load takes it for marked, a removal for not marked, so an old state is never loaded. Without a record it means nothing |
 | `/share/system/positions/boot-resume` | unclear: x7-position.c or positions.c | x7-position.c (`save --boot` makes it, `clear` removes it when it names the game), positions.c (makes, takes and removes) | - | `<key>` and a newline: the game the next start goes back to | Missing or no key: no game is started. Removed before it is used, so it is tried once |
 | `/share/system/logs/switcher.log` | unclear: launch.c or x7-position.c | launch.c, x7-position.c | x7-bugreport | Log lines. Over 48 KiB either writer cuts it to 32 KiB | Every error is ignored |
 
@@ -181,11 +184,11 @@ real one.
 
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
-| `/boot/x7game/security` | security.c | security.c (in two programs: x7-frontend and x7-files) | x7-childmode, x7-launch, x7-remoted.c, x7-usb-shell, x7-usb-gadget, x7-usb-transfer (the last three by x7-childmode), x7-bugreport (only whether it is there) | `key=value` lines, under 1 MiB, no NUL, `has_end=` and `end=1` when whole: docs/SECURITY.md. The parser is written four times: security.c, x7-childmode, x7-launch, x7-remoted.c | Missing with no `security.tmp`: no PIN, no child mode. Broken: locked. The shell readers are stricter than security.c. /boot not mounted: security.c locks |
+| `/boot/x7game/security` | security.c | security.c (in two programs: x7-frontend and x7-files) | x7-childmode, x7-remoted.c, x7-launch, x7-usb-shell, x7-usb-gadget, x7-usb-transfer (the last four by x7-childmode), x7-bugreport (only whether it is there) | `key=value` lines, under 1 MiB, no NUL, `has_end=` and `end=1` when whole: docs/SECURITY.md. The parser is written three times: security.c, x7-childmode, x7-remoted.c; tests/security/agree.sh compares them | Missing with no `security.tmp`: no PIN, no child mode. Broken: locked. x7-childmode and x7-remoted.c are stricter than security.c. /boot not mounted: security.c locks |
 | `/boot/x7game/playtime` | security.c | security.c | x7-bugreport | `played_s=`, and `resume_folder=`, `resume_entry=`, `resume_state=` after a time's-up save | Missing: nothing played today |
 | `/run/x7-boot.state` | S00x7boot | S00x7boot, S07x7kexec (when it cannot mount /boot again) | security.c | `ok` or `mount-failed` | Missing or anything but `ok`: /boot counts as not mounted, so the console is locked |
 | `/boot/x7game/apps` | appperm.c | appperm.c | apps.c, appspage.c | The folder of the grants | Missing: no app has a grant |
-| `/boot/x7game/apps/<id>.perms` | appperm.c | appperm.c, apps.c (removes), appspage.c (removes) | x7-launch | `key=value` lines: `app=` (whose grants), `root=`, `storage.<area>=` and more: docs/APP-PLATFORM.md | Missing: no grants. A link, or unreadable: x7-launch refuses the app. `app=` of another app: no grants |
+| `/boot/x7game/apps/<id>.perms` | appperm.c | appperm.c, apps.c (removes), appspage.c (removes) | x7-launch | `key=value` lines: `app=` (whose grants), `root=`, `storage.<area>=` and more: docs/APP-PLATFORM.md | Missing: no grants. A link, or unreadable: x7-launch refuses the app, and appperm.c changes nothing. `app=` of another app: no grants, and appperm.c removes the file |
 | `/boot/x7game/theme` | theme.c | theme.c | x7-launch, x7-bugreport | `dark` or `light`: a copy of the setting for before X7DATA is mounted | Anything but `dark`: light |
 | `/boot/x7game/accent` | theme.c | theme.c | - | The accent's id, a copy of the setting | Unknown: the purple |
 | `/boot/x7game/language` | i18n.c | i18n.c | x7-launch, x7-bugreport | The language's id, a copy of the setting | Unknown: English |
@@ -285,7 +288,7 @@ real one.
 | `/boot/x7game/VERSION.txt` | x7-update | x7-update, post-image.sh | - | Text for the user. The image brings it | - |
 | `/boot/x7game` | post-image.sh | post-image.sh | S07x7kexec, x7-bugreport | The folder | Missing: x7-bugreport stops |
 | `/boot/x7game/kexec-skip-once` | S07x7kexec | S07x7kexec | - | A mark: the last hand-over to the other OS came back | Missing: the other OS may start |
-| `/boot/x7game/reports-scrubbed` | S99x7done | S99x7done | - | `scrubbed`: old bug reports hold no button presses now | Missing: they are cleaned |
+| `/boot/x7game/reports-scrubbed` | S99x7done | S99x7done | - | `scrubbed`: no old bug report holds button presses. Written only when every one is clean | Missing: S99x7done goes through them again, at every start |
 | `/boot/x7game/logs` | S00x7boot | S00x7boot, x7-bugreport (makes it), post-image.sh | S07x7kexec, S99x7done | The folder. The image brings it | Missing: no logs |
 | `/boot/x7game/logs/.keep` | post-image.sh | post-image.sh | - | Empty: the copy into the image needs a file in the folder | - |
 | `/boot/x7game/logs/boot.log` | S99x7done | S99x7done | x7-bugreport | x7-report's text | Missing: the report says so |
@@ -296,10 +299,10 @@ real one.
 | `/boot/x7game/logs/kexec-previous.log` | S07x7kexec | S07x7kexec | - | The kexec.log before | - |
 | `/boot/x7game/logs/update.log` | x7-update | x7-update | - | Text | - |
 | `/boot/x7game/logs/update.log.old` | x7-update | x7-update | - | The update.log before, moved at 64 KiB | - |
-| `/boot/x7game/logs/bugreport-<date>` | x7-bugreport | x7-bugreport, S99x7done (once, to clean old ones) | - | A bug report, `.txt`. The newest ten are kept | - |
+| `/boot/x7game/logs/bugreport-<date>` | x7-bugreport | x7-bugreport, S99x7done (puts a clean copy in the place of an old one) | - | A bug report, `.txt`. The newest ten are kept | - |
 | `/boot/x7game/logs/.bugreport<pid>` | x7-bugreport | x7-bugreport | - | A report being written | - |
-| `/boot/x7game/logs/.scrub` | S99x7done | S99x7done | - | An old report being cleaned | - |
-| `/run/x7-old-reports` | S99x7done | S99x7done | x7-bugreport | soon: text, a line for each old bug report that still holds button presses | Missing: none does |
+| `/boot/x7game/logs/.scrub` | S99x7done | S99x7done | - | The clean copy of an old report, before it takes the report's place | - |
+| `/run/x7-old-reports` | S99x7done | S99x7done | x7-bugreport | Text, a line for each old bug report that could not be cleaned: it still holds button presses. x7-bugreport prints it with all of `/run/x7-*`; boot.log ends with the same lines | Missing: none does, or S99x7done is not that far yet |
 | `/run/x7-*` | outside: each file has its owner | - | x7-bugreport | Every plain file is printed, 4000 bytes of it; `.cmd` is left out | - |
 
 ### Scratch files in `/tmp`
@@ -307,7 +310,7 @@ real one.
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
 | `/tmp/x7-system/` | x7-launch | x7-launch | x7-bugreport, ingame.c, launch.c, security.c (the last three: a state may be there) | Stands in for `/share/system` and the saves when X7DATA is not mounted | Missing: X7DATA was mounted |
-| `/tmp/x7-old-report` | S99x7done | S99x7done | - | soon: the clean copy of an old bug report | - |
+| `/tmp/x7-old-report` | S99x7done | S99x7done | - | The clean copy of an old bug report, to compare it with; removed after each | Cannot be made: the report stays as it is and is named in `/run/x7-old-reports` |
 | `/tmp/x7-last-session` | S00x7boot | S00x7boot | - | The clean copy of last-session.log | - |
 | `/tmp/x7-boot-fsck.log` | S00x7boot | S00x7boot | - | What fsck.fat printed | - |
 | `/tmp/x7-kexec.out` | S07x7kexec | S07x7kexec | - | What kexec printed | - |
@@ -343,7 +346,7 @@ design.
 | `/run/x7-app.pid` | x7-sandbox corrects the pid when its child leads the session; the frontend removes the file after a forced stop | Small shared helpers |
 | `/share/system/positions/<key>.pos` | x7-position saves, the frontend forgets a place | One positions library |
 | `/share/system/positions/<key>.x7th` | x7-position saves, the frontend forgets a place | One positions library |
-| `/share/system/positions/<key>.stale` | The frontend marks a place that was used, x7-position clears the mark with a new save | One positions library |
+| `/share/system/positions/<key>.stale` | The frontend marks a place that may be old, x7-position clears the mark with a new save | One positions library |
 | `/share/system/positions/boot-resume` | x7-position writes it at POWER; the frontend takes it, removes it, and writes it to start again into a place | One positions library |
 | `/share/system/logs/switcher.log` | Both sides of the switcher log into one file, so that the lines are in order | One positions library |
 | `/share/system/logs` | Each program that logs there makes the folder when it is missing | stays |
@@ -396,7 +399,7 @@ x7-position.c).
 | x7-usb-transfer | See the top of the script. Read in usbxfer.c |
 | x7-datarepair | 0 no problems, 1 repaired, 2 problems left, 3 could not run |
 | x7-position | 0 saved, 1 no game or not saved, 2 usage |
-| x7-childmode | 0 child mode, 1 not; anything else counts as child mode |
+| x7-childmode | 0 child mode, 1 not; anything else counts as child mode. `--port <id>`: 0 the port may start, and only 0 |
 | x7-update | 1 this file cannot be installed, 3 try again later |
 
 ### Other names used on both sides

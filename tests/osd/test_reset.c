@@ -22,11 +22,18 @@ static int analog_at_start, emu_running;
 static int in_bios;		/* inside psxReset()'s BIOS */
 static int loads, saves;	/* states actually run */
 static int bios_loads;		/* ...of them, loads inside the BIOS */
+static int bios_runs;		/* psxReset()s */
 static int save_fails, card_busy;
 static const char *during_bios;	/* a line the frontend writes meanwhile */
 
 static void bios_poll(void);
-static void psxReset(void) { in_bios = 1; bios_poll(); in_bios = 0; }
+static void psxReset(void)
+{
+	bios_runs++;
+	in_bios = 1;
+	bios_poll();
+	in_bios = 0;
+}
 
 static int state_load(int slot)
 {
@@ -154,7 +161,7 @@ int main(void)
 	CHECK("...and again once the Reset is over", menus == 1);
 
 	/* a cancelled Reset holds nothing */
-	loads = saves = 0;
+	loads = saves = bios_runs = 0;
 	save_fails = 1;
 	card_busy = 1;		/* so the save is still queued at the Reset */
 	send("SAVE_STATE_SLOT 1\n");
@@ -162,7 +169,7 @@ int main(void)
 	card_busy = 0;
 	x7_reset_perform();
 	CHECK("a failed queued save cancels the Reset",
-	      saves == 1 && !x7_reset_pending);
+	      saves == 1 && !x7_reset_pending && !bios_runs);
 	save_fails = 0;
 	send("LOAD_STATE_SLOT 2\n");
 	CHECK("after a cancelled Reset a load runs at once", loads == 1);

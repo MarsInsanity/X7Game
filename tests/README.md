@@ -361,10 +361,10 @@ mock-up), rounded corners, each triangle's ink, ◄► its own mirror image,
 
 ### hwmon (`tests/hwmon/`)
 
-Builds the real `x7-hwmon.c` with its runtime paths rewritten into the
-work directory (plus a test-only delay at the request-claim site, which
-the script grep-verifies in the source) and runs `harness.c` against it:
-the display channel contract, the battery states, the overlay states, the
+Builds the real `x7-hwmon.c` and `hwmon-*.c`, joined into one file, with
+their runtime paths rewritten into the work directory (plus a test-only
+delay at the request-claim site, which the script grep-verifies in the
+source) and runs `harness.c` against it: the display channel contract, the battery states, the overlay states, the
 poweroff path, and standby (real stand-in processes found through a fake
 proc directory are really stopped and continued; a fake `amixer` logs the
 stopped state and the backlight at each mixer change, which checks the
@@ -374,7 +374,10 @@ grab goes to a harness stub that can answer EBUSY, also grep-verified).
 from their real sources, `/dev/input` a scratch folder of fake button
 devices and the device ioctls the test's: held, not held, no device, a device
 that appears while it waits, bad use (`keyheld_test.c`).
-Then the MIPS cross compile, the init-script syntax check
+Then `x7-hwmon`'s files are compiled one by one and linked as on the
+console, where no file-scope `static` name may be in two of them (joined for
+the harness they would be one variable). Then the MIPS cross compile, the
+init-script syntax check
 (`sh -n`, `dash -n`, and BusyBox `sh -n` when a BusyBox is around), and
 the `S00x7boot` clock save/restore and stop-wait tests with fake
 `mount`/`umount`/`date` and a fake monitor process.
@@ -442,6 +445,16 @@ committed `arcade_db.h`; skipped when the archives are not there
 against the frontend's `security.c` with
 `SEC_FILE`/`SEC_USAGE_FILE`/`WORKDIR` pointed at the work directory; then
 MIPS at `-O2`/`-Os` and host at `-O0`, all zero-warning.
+
+`agree.sh`: some 300 security files (line ends, blanks, duplicate keys, NULs,
+the 1 MiB bound, cut files, links and folders in its place, only a
+`security.tmp`, the port lists) through the four readers of
+`/boot/x7game/security`: `security.c`, `x7-childmode`, `x7-remoted` and
+`x7-launch`'s `pt_child_allows`, the shell ones under sh, dash and BusyBox.
+The answers must be the ones in `readers.expected`; where the readers differ
+its last column names the reason (`agree.sh` explains each; a `finding-` one
+is a known difference still to be fixed). `X7AGREE_RECORD=<file>` writes a
+run's answers.
 
 ### input (`tests/input/`)
 
@@ -573,8 +586,10 @@ suites made) and build nothing. `run-tests.sh` runs every `check-*.sh` and
   `builds.sh` or `pages.sh`, or `X7_ARCH_FE`): no weak reference left
   unresolved, and the strong hooks win over the weak ones.
 - `check-size.sh`: the stripped MIPS programs against
-  `size-baseline.txt`; a `WARN` line above 3 %, never a failure. After
-  `builds.sh`, `check-size.sh --update` writes a new baseline.
+  `size-baseline.txt`; a `WARN` line above 3 %, which `tests/run.sh`
+  repeats under "warnings" and which fails nothing. A program missing
+  from the MIPS build fails. After `builds.sh`, `check-size.sh --update`
+  writes a new baseline.
 
 Seconds, apart from about 10 s each for the paths and the constants.
 

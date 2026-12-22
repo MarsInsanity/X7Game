@@ -136,8 +136,6 @@ OUTSIDE = set([
     "/run/x7-*",
 ])
 SOON = set([
-    "/run/x7-old-reports",
-    "/tmp/x7-old-report",
 ])
 
 OVERLAY = "br2-external/board/r36sx/overlay"
@@ -179,7 +177,7 @@ WRITES = {
     "renameat": (1, 3), "renameat2": (1, 3), "linkat": (3,),
     "symlinkat": (2,),
     # ours
-    "bootfile_write": (0,), "cfgwrite_file": (0,),
+    "bootfile_write": (0,), "bootfile_remove": (0,), "cfgwrite_file": (0,),
     "x7-hwmon.c:write_atomic": (0, 1), "x7-hwmon.c:battlog_write": (0, 1),
     "x7-hwmon.c:display_request_file": (1, 2),
     "x7-position.c:write_atomic": (0,), "x7-position.c:log_trim": (0,),
@@ -219,7 +217,9 @@ READS = {
     "retroarch patches:command_x7_file_is",
     # (the folder, or a name in it: what they do there is seen in them)
     "positions.c:drop_mark_failed", "positions.c:drop_marker",
-    "positions.c:is_stale", "positions.c:mark_exact",
+    "positions.c:mark_exact", "positions.c:mark_there",
+    "positions.c:markable", "positions.c:may_be_marked",
+    "positions.c:no_file",
     "positions.c:read_small", "positions.c:rec_id", "positions.c:rec_read",
     "positions.c:sync_parent",
 }
@@ -246,6 +246,7 @@ SH_WRITES = {
     "x7_lock_take": "first", "x7_lock_drop": "first",	# x7-lock.sh
     "copy_checked": "second", "put": "second",		# x7-update
     "ra_restart_config": "first",			# x7-launch
+    "scrub_report": "first",				# S99x7done
 }
 # functions of our scripts that only look at the file, or say its name
 SH_READS = {
@@ -1087,7 +1088,8 @@ def scan(repo, program):
                 c_files.append((f, base, text))
                 if base.endswith(".h"):
                     headers.setdefault(os.path.dirname(f), {})[base] = (
-                        c_macros(c_text(text)), INCLUDE_RE.findall(text))
+                        c_macros(c_text(text)), INCLUDE_RE.findall(text),
+                        set(CALL_RE.findall(c_text(text))))
             elif kind == "python":
                 python.append((f, base, text))
             elif base in scripts and ROOT_WORDS.search(text):
@@ -1112,12 +1114,7 @@ def scan(repo, program):
         macros = {}
         # the common/ headers it includes, also through others, then its own
         todo, got = INCLUDE_RE.findall(text), set()
-        if not base.endswith(".h"):
-            stem = base[:-2] + ".h"
-            for h in {x for x in todo if x in shared and x != stem}:
-                lib = h[:-2] + ".c"
-                lib = lib if any(b == lib for _, b, _ in c_files) else h
-                seen.users.setdefault(lib, set()).add(base)
+        direct = set(todo)
         while todo:
             h = todo.pop()
             here = headers.get(d, {}).get(h) or shared.get(h)
@@ -1126,6 +1123,14 @@ def scan(repo, program):
                 todo += here[1]
                 if h in shared:
                     macros.update(shared[h][0])
+        # a user of a library includes its header, or calls it with the
+        # header coming through another one (positions.h)
+        for h in got & set(shared) if not base.endswith(".h") else ():
+            if h != base[:-2] + ".h" and (h in direct or shared[h][2] &
+                                          set(CALL_RE.findall(c_text(text)))):
+                lib = h[:-2] + ".c"
+                lib = lib if any(b == lib for _, b, _ in c_files) else h
+                seen.users.setdefault(lib, set()).add(base)
         for h in sorted(headers.get(d, {})):
             macros.update(headers[d][h][0])
         before = sum(map(len, seen.by_path.values()))
@@ -1152,6 +1157,7 @@ def scan(repo, program):
 
 INCLUDE_RE = re.compile(r"(?m)^[ \t]*#[ \t]*include[ \t]*[\"<](?:[^\">]*/)?"
                         r"([^\"/>]+)[\">]")
+CALL_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 ROOT_WORDS = re.compile("/run|/boot/x7game|/share/system|/tmp/x7")
 TWICE = "%s and %s have the same name, and the table goes by file names: " \
     "rename one"

@@ -23,7 +23,6 @@
 #include "app.h"
 #include "colors.h"
 #include "ease.h"
-#include "frame.h"
 #include "games.h"
 #include "dialog.h"
 #include "gfx.h"

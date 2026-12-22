@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "app.h"
 #include "blend.h"
 #include "gfx.h"
 #include "motion.h"
