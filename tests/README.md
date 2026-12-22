@@ -574,6 +574,12 @@ the `.x7update` fixtures (`mkupdate_fixtures.py`, built the way
 mkupdate.py builds them) cover its manifest, SHA256SUMS, kernels and
 `--squashfs`. Seconds.
 
+`build-folder.sh` runs `scripts/build.sh` itself with a stand-in for
+Buildroot, which reads the real package `.mk` files and keeps Buildroot's
+rule that a step with a stamp is not done again: an output folder used
+before gets every package of ours (`SITE_METHOD = local`) built again and
+nothing else, a new one gets the same calls as ever.
+
 ### arch (`tests/arch/`)
 
 The structure checks: they read the source (two of them a build the other
