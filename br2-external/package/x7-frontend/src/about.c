@@ -35,7 +35,7 @@
 #include "page.h"
 #include "sysconf.h"
 #include "sysinfo.h"
-#include "ui.h"
+#include "toast.h"
 #include "wlist.h"
 
 enum {

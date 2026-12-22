@@ -30,7 +30,7 @@
 #include "page.h"
 #include "mirror.h"
 #include "search.h"
-#include "ui.h"
+#include "toast.h"
 
 /* the Search / Rename page (state ST_SEARCH) */
 #define SRCH_LIMIT	100		/* the query */

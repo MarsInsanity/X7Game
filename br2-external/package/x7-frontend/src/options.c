@@ -30,7 +30,7 @@
 #include "search.h"
 #include "security.h"
 #include "settings.h"
-#include "ui.h"
+#include "toast.h"
 #include "views.h"
 
 static int panel_home;		/* the options panel was opened on

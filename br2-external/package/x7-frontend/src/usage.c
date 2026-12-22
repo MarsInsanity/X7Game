@@ -34,7 +34,6 @@
 #include "shelf.h"
 #include "sysinfo.h"
 #include "theme.h"
-#include "ui.h"
 #include "usage.h"
 #include "x7alloc.h"
 

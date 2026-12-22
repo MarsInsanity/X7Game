@@ -61,7 +61,7 @@
 #include "storage.h"
 #include "switcher.h"
 #include "sysconf.h"
-#include "ui.h"
+#include "toast.h"
 #include "usbxfer.h"
 #include "views.h"
 

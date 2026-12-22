@@ -26,6 +26,7 @@
 
 #include "app.h"
 #include "gfx.h"
+#include "hints.h"
 #include "i18n.h"
 #include "input.h"
 #include "listkit.h"
@@ -34,7 +35,6 @@
 #include "page.h"
 #include "sysinfo.h"
 #include "theme.h"
-#include "ui.h"
 #include "usage.h"
 
 #define POLL_MS		2000	/* the numbers again, while the page is up */

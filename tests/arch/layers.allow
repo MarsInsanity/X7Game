@@ -55,40 +55,18 @@ usbxfer.c -> views.h
 # services -> shell
 launch.c -> frame.h
 launch.c -> main.h
-launch.c -> ui.h
 usbxfer.c -> frame.h
 usbxfer.c -> main.h
 usbxfer.c -> nav.h
-usbxfer.c -> ui.h
 
 # pages -> shell
-about.c -> ui.h
-aboutcards.c -> ui.h
 appperm.c -> frame.h
-appperm.c -> ui.h
-apps.c -> ui.h
 batpage.c -> ui.h
-clockpick.c -> ui.h
-custpage.c -> ui.h
-dispage.c -> ui.h
-egg.c -> ui.h
 emptyhome.c -> frame.h
-emptyhome.c -> ui.h
-ginfo.c -> ui.h
-listview.c -> ui.h
-mempage.c -> ui.h
-options.c -> ui.h
 reset.c -> frametime.h
-reset.c -> ui.h
 search.c -> frame.h
-search.c -> ui.h
-secpage.c -> ui.h
-shelfview.c -> ui.h
 storage.c -> frame.h
-storage.c -> ui.h
 switcher.c -> frame.h
 syspage.c -> frametime.h
 syspage.c -> ui.h
-usage.c -> ui.h
-viewcards.c -> ui.h
 views.c -> ui.h

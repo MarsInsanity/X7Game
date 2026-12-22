@@ -44,7 +44,6 @@
 #include "setpages.h"
 #include "sysinfo.h"
 #include "theme.h"
-#include "ui.h"
 
 /* ------------------------------------------------------------- layout */
 

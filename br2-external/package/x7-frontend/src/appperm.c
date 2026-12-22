@@ -37,7 +37,6 @@
 #include "pinpick.h"
 #include "security.h"
 #include "toast.h"
-#include "ui.h"
 #include "wlist.h"
 
 #ifdef X7_HEADLESS

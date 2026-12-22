@@ -37,6 +37,7 @@
 #include "ease.h"
 #include "games.h"
 #include "gfx.h"
+#include "hints.h"
 #include "i18n.h"
 #include "icons.h"
 #include "input.h"
@@ -50,7 +51,7 @@
 #include "security.h"
 #include "sysconf.h"
 #include "sysinfo.h"
-#include "ui.h"
+#include "toast.h"
 
 #define APPS_DIR	"/usr/share/x7game/apps"
 #define USER_APPS_DIR	"/share/apps"
