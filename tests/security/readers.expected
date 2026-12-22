@@ -1,0 +1,315 @@
+# agree.sh's recorded answers: the file, then a tab before each of
+#   security.c: closed, child or open
+#   x7-childmode and x7-remoted: 1 child mode, 0 not
+#   each port id asked about: shown by security.c / let through by
+#     x7-launch (which asks only in child mode)
+#   why they differ (agree.sh's WHY), or -
+version 2, blocked	child	1	1	demo:0/0	-
+version 2, allowed	child	1	1	demo:1/1	-
+version 2, CRLF	child	1	1	demo:0/0	-
+version 2 without its end	closed	1	1	demo:0/0	-
+version 2 without its end, no PIN	closed	1	1	demo:0/0	-
+version 2 as rc2 saves it again	child	1	1	demo:0/0	-
+no PIN and no child= line	closed	1	1	demo:0/0	-
+lines after a NUL	child	1	1	demo:0/0	-
+too big, no PIN	closed	1	1	demo:0/0	-
+a whole file, blocked	child	1	1	demo:0/0	-
+a whole file, allowed	child	1	1	demo:1/1	-
+CRLF	child	1	1	demo:0/0	-
+CRLF, child off	open	0	0	demo:1/1	-
+mixed: a CRLF line before an LF child=1	child	1	1	demo:1/1	-
+mixed: CRLF lines before LF ones	child	1	1	demo:0/0	-
+empty	closed	1	1	demo:0/0	-
+one NUL	closed	1	1	demo:0/0	-
+all NUL	closed	1	1	demo:0/0	-
+a NUL tail	child	1	1	demo:0/0	-
+a NUL, no PIN	closed	1	1	demo:0/0	-
+no PIN, lists and a limit	open	0	0	demo:1/0	-
+child=1 with no PIN	open	1	1	demo:1/1	nopin
+pin_len alone	closed	1	1	demo:0/0	-
+a salt, no hash	closed	1	1	demo:0/0	-
+a hash, no salt	closed	1	1	demo:0/0	-
+a short hash	closed	1	1	demo:0/0	-
+a salt that is no hex	closed	1	1	demo:0/0	-
+a bad hash before a good one	closed	1	1	demo:0/0	-
+child=abc	child	1	1	demo:1/1	-
+child overflows	child	1	1	demo:1/1	-
+pin_iters overflows	child	1	1	demo:1/1	-
+other numbers overflow	child	1	1	demo:1/1	-
+a line longer than a name	child	1	1	demo:0/0	-
+unknown mode, block list	child	1	1	demo:0/0	-
+unknown mode, allow list	child	1	1	demo:1/1	-
+a future version	child	1	1	demo:1/1	-
+child=0	open	0	0	demo:1/1	-
+child=7	child	1	1	demo:1/1	-
+child=-1	child	1	1	demo:1/1	-
+child=+0	open	0	0	demo:1/1	-
+child=-0	open	0	0	demo:1/1	-
+child=00	open	0	0	demo:1/1	-
+child=01	child	1	1	demo:1/1	-
+child=0x1	child	1	1	demo:1/1	-
+child=0.0	child	1	1	demo:1/1	-
+child=0e0	child	1	1	demo:1/1	-
+child=+	child	1	0	demo:1/1	finding-sign
+child=- and a blank	child	1	0	demo:1/1	finding-sign
+child=0 then child=-	child	1	0	demo:1/1	finding-sign
+child=1 then child=+	child	1	1	demo:1/1	-
+child=+-0	child	1	1	demo:1/1	-
+child=0 # off	child	1	1	demo:1/1	-
+child==0	child	1	1	demo:1/1	-
+child="0"	child	1	1	demo:1/1	-
+child=off	child	1	1	demo:1/1	-
+child= (no value)	open	0	0	demo:1/1	-
+child= (blanks)	open	0	0	demo:1/1	-
+child (no =)	open	0	0	demo:1/1	-
+no child= line	open	0	0	demo:1/1	-
+blanks round the 0	open	0	0	demo:1/1	-
+blanks round the 1	child	1	1	demo:1/1	-
+blanks before the key	child	1	1	demo:1/1	-
+a blank before the =: child =1	open	0	0	demo:1/1	-
+child=1, then child =0	child	1	1	demo:1/1	-
+a tab before the =	open	0	0	demo:1/1	-
+Child=1	open	0	0	demo:1/1	-
+xchild=1	open	0	0	demo:1/1	-
+children=1	open	0	0	demo:1/1	-
+# child=1	open	0	0	demo:1/1	-
+ # child=1, indented	open	0	0	demo:1/1	-
+a UTF-8 mark before child=1	open	0	0	demo:1/1	-
+bytes that are no text	child	1	1	demo:1/1	-
+a byte over 127 as the value	child	1	1	demo:1/1	-
+no line break at the end	child	1	1	demo:1/1	-
+child=\v0	open	1	1	demo:1/1	finding-space
+child=\f0	open	1	1	demo:1/1	finding-space
+child=0 then 1	child	1	1	demo:1/1	-
+child=1 then 0	open	0	0	demo:1/1	-
+child=1 then no value	child	1	1	demo:1/1	-
+child=1 then abc then 0	open	0	0	demo:1/1	-
+child=0 then abc	child	1	1	demo:1/1	-
+end=1 then end=0	closed	1	1	demo:0/0	-
+end=0 then end=1	open	0	0	demo:1/1	-
+end=01	closed	1	1	demo:0/0	-
+end=1 with a blank	closed	1	1	demo:0/0	-
+has_end=0 still asks for the end	closed	1	1	demo:0/0	-
+lines after end=1 count	child	1	1	demo:1/1	-
+a good hash before a bad one	closed	1	1	demo:0/0	-
+a hash with a blank after it	closed	1	1	demo:0/0	-
+a hash in capitals	open	0	0	demo:1/1	-
+a pin_ key of no kind	closed	1	1	demo:0/0	-
+pin_salt with a blank before the =	closed	1	1	demo:0/0	-
+child=0, a CR, junk	open	0	0	demo:1/1	-
+child=1, a CR, junk	child	1	1	demo:1/1	-
+a CR before child=1	open	0	0	demo:1/1	-
+a blank and a CR before child=1	open	0	0	demo:1/1	-
+a CR inside the key	open	0	0	demo:1/1	-
+child=, a CR, 1	open	0	0	demo:1/1	-
+only CR line ends	closed	1	1	demo:0/0	-
+only CR line ends, child=0 first	open	0	0	demo:1/1	-
+a CRLF hash	open	0	0	demo:1/1	-
+no PIN, child=0	open	0	0	demo:1/1	-
+no PIN, child= (no value)	open	0	0	demo:1/1	-
+no PIN, child=1, the port blocked	open	1	1	demo:1/0	nopin
+no PIN, child=abc	open	1	1	demo:1/1	nopin
+a NUL, a PIN and child=0	open	1	1	demo:1/0	strict
+a NUL, a PIN, child=1, nothing listed	child	1	1	demo:1/0	strict
+a NUL inside child=1	open	1	1	demo:1/0	strict
+1 MiB less a byte, child=0	open	0	0	demo:1/1	-
+1 MiB less a byte, child=1	child	1	1	demo:1/1	-
+1 MiB less a byte, child=1 last	child	1	1	demo:1/1	-
+1 MiB, child=0	open	1	1	demo:1/0	strict
+1 MiB, child=1, nothing listed	child	1	1	demo:1/0	strict
+over 1 MiB, child=1 past the bound	open	1	1	demo:1/0	strict
+1 MiB of NULs	closed	1	1	demo:0/0	-
+no file at all	open	0	0	demo:1/1	-
+a folder in its place	closed	1	1	demo:0/0	-
+a folder in its place, a security.tmp	closed	1	1	demo:0/0	-
+a link to a good file, child=0	open	1	1	demo:1/0	strict
+a link to a good file, child=1, nothing listed	child	1	1	demo:1/0	strict
+a link to nothing	open	1	1	demo:1/0	strict
+a link to itself	closed	1	1	demo:0/0	-
+an unreadable file	closed	1	1	demo:0/0	-
+an unreadable security.tmp alone	closed	1	1	demo:0/0	-
+a folder that cannot be searched, child=1 in it	closed	0	0	demo:0/1	finding-lookup
+no file, /boot did not mount	closed	0	0	demo:0/1	mount
+a whole file, child=1, /boot did not mount	child	1	1	demo:0/0	-
+only .tmp, whole, child=0	open	0	0	demo:1/1	-
+only .tmp, whole, child=1, blocked	child	1	1	demo:0/0	-
+only .tmp, version 2, allowed	child	1	1	demo:1/1	-
+only .tmp, no PIN, child=0	open	0	0	demo:1/1	-
+only .tmp, no PIN, child=1	open	1	1	demo:1/1	nopin
+only .tmp, empty	open	0	0	demo:1/0	-
+only .tmp, cut, child=0	open	0	0	demo:1/0	-
+only .tmp, cut, child=1	open	1	1	demo:1/0	tmp
+only .tmp, a PIN of no hash, child=1	open	1	1	demo:1/0	tmp
+only .tmp, a NUL, no PIN	open	1	1	demo:1/0	strict
+only .tmp, a NUL, child=1, blocked	child	1	1	demo:0/0	-
+only .tmp, a folder	closed	1	1	demo:0/0	-
+only .tmp, a link to a good file	open	1	1	demo:1/0	strict
+both, the file child=0, .tmp child=1	open	0	0	demo:1/1	-
+both, the file child=1, .tmp child=0	child	1	1	demo:0/0	-
+an empty file, .tmp whole, child=0	open	1	1	demo:1/0	copy
+an empty file, .tmp whole, child=1, nothing listed	child	1	1	demo:1/0	copy
+an empty file, .tmp cut	closed	1	1	demo:0/0	-
+block: nothing listed	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+block: the system	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
+block: one port	child	1	1	demo:0/0 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+block: an id with a dot is no pattern	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:0/0 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+block: a script's id	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:0/0 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+block: ids that look like numbers	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+block: number ids	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:0/0 1e3:0/0 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+block: the longest id	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:0/0	-
+block: a port named ports	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+block: the allow lists are not read	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+allow: nothing listed	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
+allow: the system	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+allow: one port	child	1	1	demo:1/1 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
+allow: ids of all kinds	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:1/1 demo.sh:0/0 0:0/0 1e3:1/1 a_b-c.d:1/1 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+allow: the system, one hidden	child	1	1	demo:0/0 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+allow: one port, and hidden	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
+allow: the block lists are not read	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+allow: another system's game	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
+no mode= line	child	1	1	demo:0/0 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
+values with a blank are other values	child	1	1	demo:1/1 demo2:1/1	-
+a blank before the = of a list	child	1	1	demo:1/1 demo2:1/1	-
+blanks before a list's key	child	1	1	demo:0/0 demo2:1/1	-
+a CR ends a list's value	child	1	1	demo:0/0 demo2:1/1	-
+values near a match	child	1	1	demo:1/1 demo2:1/1	-
+capitals are other values	child	1	1	demo:1/1 demo2:1/1	-
+a comma does not join values	child	1	1	demo:1/1 demo2:1/1	-
+an escape is no escape	child	1	1	demo:1/1 demo2:1/1	-
+the same line twice	child	1	1	demo:0/0 demo2:1/1	-
+mode=block then allow	child	1	1	demo:1/1 demo2:0/0	-
+mode=allow then banana	child	1	1	demo:1/1 demo2:0/0	-
+mode=allow then no value	child	1	1	demo:1/1 demo2:0/0	-
+mode=allow with a blank	child	1	1	demo:1/1 demo2:1/1	-
+mode=Allow	child	1	1	demo:1/1 demo2:1/1	-
+a commented list	child	1	1	demo:1/1 demo2:1/1	-
+child=0 with lists	open	0	0	demo:1/0 demo2:1/0	-
+4095 others, then the port allowed	child	1	1	demo:1/1 demo2:0/0	-
+4096 others, then the port allowed	child	1	1	demo:0/1 demo2:0/0	finding-list
+4096 others, then the port blocked	child	1	1	demo:1/0 demo2:1/1	finding-list
+4096 others, then the port hidden	child	1	1	demo:1/0 demo2:1/1	finding-list
+ids x7-launch refuses first	child	1	1	demo/x:0/1 de\155o:1/0	badid
+GOOD cut at byte 5	closed	1	1	demo:0/0	-
+GOOD cut at byte 10	closed	1	1	demo:0/0	-
+GOOD cut at byte 15	closed	1	1	demo:0/0	-
+GOOD cut at byte 20	closed	1	1	demo:0/0	-
+GOOD cut at byte 26	closed	1	1	demo:0/0	-
+GOOD cut at byte 32	closed	1	1	demo:0/0	-
+GOOD cut at byte 53	closed	1	1	demo:0/0	-
+GOOD cut at byte 74	closed	1	1	demo:0/0	-
+GOOD cut at byte 111	closed	1	1	demo:0/0	-
+GOOD cut at byte 148	open	0	0	demo:1/1	-
+GOOD cut at byte 151	open	0	0	demo:1/1	-
+GOOD cut at byte 155	open	0	0	demo:1/1	-
+GOOD cut at byte 161	open	0	0	demo:1/1	-
+GOOD cut at byte 168	open	0	0	demo:1/1	-
+GOOD cut at byte 172	open	0	0	demo:1/1	-
+GOOD cut at byte 176	child	1	1	demo:1/1	-
+GOOD cut at byte 181	child	1	1	demo:1/1	-
+GOOD cut at byte 187	child	1	1	demo:1/1	-
+GOOD cut at byte 193	child	1	1	demo:1/1	-
+GOOD cut at byte 199	child	1	1	demo:1/1	-
+GOOD cut at byte 205	child	1	1	demo:1/1	-
+GOOD cut at byte 211	child	1	1	demo:1/1	-
+GOOD cut at byte 222	child	1	1	demo:1/1	-
+GOOD cut at byte 233	child	1	1	demo:0/0	-
+ALLOW cut at byte 5	closed	1	1	demo:0/0	-
+ALLOW cut at byte 10	closed	1	1	demo:0/0	-
+ALLOW cut at byte 15	closed	1	1	demo:0/0	-
+ALLOW cut at byte 20	closed	1	1	demo:0/0	-
+ALLOW cut at byte 26	closed	1	1	demo:0/0	-
+ALLOW cut at byte 32	closed	1	1	demo:0/0	-
+ALLOW cut at byte 53	closed	1	1	demo:0/0	-
+ALLOW cut at byte 74	closed	1	1	demo:0/0	-
+ALLOW cut at byte 111	closed	1	1	demo:0/0	-
+ALLOW cut at byte 148	open	0	0	demo:1/1	-
+ALLOW cut at byte 152	open	0	0	demo:1/1	-
+ALLOW cut at byte 156	child	1	1	demo:1/1	-
+ALLOW cut at byte 161	child	1	1	demo:1/1	-
+ALLOW cut at byte 167	child	1	1	demo:0/0	-
+ALLOW cut at byte 173	child	1	1	demo:0/0	-
+ALLOW cut at byte 179	child	1	1	demo:0/0	-
+ALLOW cut at byte 185	child	1	1	demo:0/0	-
+ALLOW cut at byte 191	child	1	1	demo:0/0	-
+ALLOW cut at byte 198	child	1	1	demo:0/0	-
+ALLOW cut at byte 205	child	1	1	demo:0/0	-
+ALLOW cut at byte 213	child	1	1	demo:0/0	-
+ALLOW cut at byte 221	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 5	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 11	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 16	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 22	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 28	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 35	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 56	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 78	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 115	closed	1	1	demo:0/0	-
+GOOD_CRLF cut at byte 153	open	0	0	demo:1/1	-
+GOOD_CRLF cut at byte 157	open	0	0	demo:1/1	-
+GOOD_CRLF cut at byte 161	open	0	0	demo:1/1	-
+GOOD_CRLF cut at byte 168	open	0	0	demo:1/1	-
+GOOD_CRLF cut at byte 175	open	0	0	demo:1/1	-
+GOOD_CRLF cut at byte 179	open	0	0	demo:1/1	-
+GOOD_CRLF cut at byte 184	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 190	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 196	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 202	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 209	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 215	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 222	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 233	child	1	1	demo:1/1	-
+GOOD_CRLF cut at byte 245	child	1	1	demo:0/0	-
+GOOD2 cut at byte 5	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 10	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 15	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 20	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 25	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 30	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 36	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 42	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 63	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 84	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 121	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 158	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 161	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 165	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 171	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 178	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 182	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 186	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 191	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 197	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 203	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 209	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 215	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 221	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 232	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 243	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 246	closed	1	1	demo:0/0	-
+GOOD2 cut at byte 249	child	1	1	demo:0/0	-
+ALLOW2 cut at byte 5	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 10	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 15	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 20	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 25	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 30	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 36	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 42	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 63	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 84	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 121	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 158	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 162	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 166	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 171	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 177	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 183	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 189	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 195	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 201	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 208	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 215	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 223	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 231	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 234	closed	1	1	demo:0/0	-
+ALLOW2 cut at byte 237	child	1	1	demo:1/1	-
