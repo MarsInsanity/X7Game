@@ -724,9 +724,13 @@ default. **Integer Scale** and **Bilinear Filtering** without an override
 apply to the running game only: x7-launch puts the console's default back
 at the next start. **Filter Type** is saved in RetroArch's own config when
 the game quits (Save configuration on exit is on), and nothing x7-launch
-writes sets it, so a choice made in the menu without an override stays for
-every later game until you change it or remove the config. An override
-still wins over that saved value.
+writes sets it, so a choice made in the menu stays for every later game
+until you change it or remove the config. Three cases differ. A game that
+runs with an override (one you saved, or the one X7 Game ships for
+PCSX-ReMIPSed, so its PlayStation games too), a libretro port, and child
+mode: there a choice made in the menu ends with the game. With an override
+or in a port, save an override to keep it. An override that sets **Filter
+Type** wins over the saved value.
 
 ### PlayStation (PCSX4All) buttons
 
