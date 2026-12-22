@@ -1532,7 +1532,10 @@ pcsx4all)
 					test -f "$nest_f" || continue
 					test -e "$nest_new/${nest_f##*/}" && continue
 					nest_t=$nest_new/.x7-copy.$$
+					# on the card before it gets the name: a
+					# half-written save under it would be kept
 					if cp "$nest_f" "$nest_t" 2>> "$LOG" &&
+					   sync &&
 					   mv "$nest_t" "$nest_new/${nest_f##*/}" 2>> "$LOG"; then
 						:
 					else
