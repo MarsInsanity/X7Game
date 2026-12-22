@@ -974,6 +974,18 @@ Your games, saves and settings are not touched.
 --rollback` then `reboot` (see below), or on a PC copy the files from
 `x7game/previous/` into `cubegm/`.
 
+A new version that hangs or doesn't come up is **not** rolled back by
+itself: go back from a PC (see
+[Troubleshooting](#the-console-doesnt-start-after-an-update)).
+
+After going back, copying the same update file again doesn't install it.
+To try it again, first delete the file `x7game/update-installed` on a PC,
+then copy the update file into X7DATA.
+
+Update files are **not signed**: the console can tell that a file is
+damaged, but not who made it. Only use update files from the project's
+release page.
+
 From version 0.2 or older, flash the 0.3 image once first (X7DATA is
 kept); the update slots came with 0.3.
 
@@ -1053,8 +1065,9 @@ game, or when X7DATA is not ready. Copy games into the folders from
 ### The console doesn't start after an update
 
 An update switches the console to its other system slot and keeps the
-previous version on the card. If the new version doesn't come up (black
-screen, or it keeps restarting), you can put the old one back from a PC:
+previous version on the card. If the new version hangs or doesn't come up
+(black screen, or it keeps restarting), the console doesn't go back by
+itself, but you can put the old one back from a PC:
 
 1. Open the **X7GAME** drive on the PC.
 2. In `x7game/previous/` are the old version's boot files. Copy all of
