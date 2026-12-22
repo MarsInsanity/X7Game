@@ -2457,6 +2457,7 @@ static void test_twins(void)
  * -Wl,--wrap) */
 static int card_left = -1;	/* -1: it stays */
 static const char *lstat_bad;	/* a path ending so cannot be looked at */
+static int lstat_skip;		/* ...after this many looks at it */
 
 DIR *__real_opendir(const char *path);
 DIR *__wrap_opendir(const char *path);
@@ -2489,7 +2490,8 @@ int __wrap_lstat(const char *path, struct stat *st)
 {
 	size_t l = strlen(path), n = lstat_bad ? strlen(lstat_bad) : 0;
 
-	if (!card_left || (n && l >= n && !strcmp(path + l - n, lstat_bad))) {
+	if (!card_left || (n && l >= n && !strcmp(path + l - n, lstat_bad) &&
+			   lstat_skip-- <= 0)) {
 		errno = EIO;
 		return -1;
 	}
@@ -2607,6 +2609,28 @@ static void test_rmdir(void)
 	storscan_close(s);
 }
 
+/* an old state's picture that cannot be looked for is not "no picture" */
+static void test_thumb_gone(void)
+{
+	struct storscan *s;
+	struct stors_free f;
+	int rc;
+
+	use_root("thumbgone");
+	file("saves/snes/Th.state1", 10, 1);
+	file("saves/snes/Th.state1.png", 5, 1);
+	s = storscan_open(root);
+	/* the walk looks at it first, then the delete */
+	lstat_bad = "/saves/snes/Th.state1.png";
+	lstat_skip = 1;
+	rc = s ? storscan_delete_old_states(s, 0, 0, &f) : 0;
+	lstat_bad = NULL;
+	ck_ok("thumb: a picture that cannot be looked for: a failure, the "
+	      "state alone counted",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	storscan_close(s);
+}
+
 /* --fat: only the FAT alias test (the Makefile runs it as root) */
 int main(int argc, char **argv)
 {
@@ -2645,6 +2669,7 @@ int main(int argc, char **argv)
 	test_twins();
 	test_card_gone();
 	test_rmdir();
+	test_thumb_gone();
 	test_named_root_files();
 	test_case_aliases();
 	{
