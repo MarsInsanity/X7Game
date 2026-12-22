@@ -5,7 +5,10 @@
  * once (another profile's used up, not resumed), and a clear that removes
  * the record, the picture and a marker naming it. Runs on the real source (included whole, so the static
  * helpers are checked too); path_of() is stubbed: every absolute path
- * goes under $X7FE_ROOT, whose positions folder the caller made.
+ * goes under $X7FE_ROOT, whose positions folder the caller made. The
+ * records and notes of tests/positions ($X7_POS_GOLDEN) are read too: what
+ * x7-position writes (tests/hwmon/position_test.c compares it) and what is
+ * no record.
  *
  * Every check prints "ok: what" or "FAIL: what"; a FAIL is the exit 1. */
 #include <dirent.h>
@@ -234,6 +237,156 @@ static void wipe(void)
 		if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
 			unlink(at(e->d_name));
 	closedir(d);
+}
+
+/* ---- the golden files, through positions.h's functions alone */
+
+/* the file <golden>/<sub>/<name> into the positions folder as `as` */
+static size_t golden_put(const char *sub, const char *name, const char *as,
+			 char *buf, size_t max)
+{
+	char path[900];
+	size_t n;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s/%s/%s", getenv("X7_POS_GOLDEN"), sub,
+		 name);
+	f = fopen(path, "rb");
+	if (!f) {
+		perror(path);
+		exit(2);
+	}
+	n = fread(buf, 1, max, f);
+	fclose(f);
+	put(as, buf, n);
+	return n;
+}
+
+/* a file of the positions folder is these n bytes */
+static int holds(const char *name, const char *want, size_t n)
+{
+	char buf[4096];
+	FILE *f = fopen(at(name), "rb");
+	size_t got;
+
+	if (!f)
+		return 0;
+	got = fread(buf, 1, sizeof(buf), f);
+	fclose(f);
+	return got == n && !memcmp(buf, want, n);
+}
+
+/* the next row of a table, its cols columns; 0 at the end */
+static int golden_row(FILE *f, char *line, size_t n, char **col, int cols)
+{
+	int i;
+
+	do {
+		if (!fgets(line, (int)n, f))
+			return 0;
+	} while (*line == '#');
+	line[strcspn(line, "\n")] = 0;
+	for (i = 0; i < cols; i++) {
+		col[i] = i ? strchr(col[i - 1], '\t') : line;
+		if (!col[i]) {
+			printf("FAIL: a golden row with %d columns\n", i);
+			exit(1);
+		}
+		if (i)
+			*col[i]++ = 0;
+	}
+	return 1;
+}
+
+static FILE *golden_table(const char *name)
+{
+	const char *dir_ = getenv("X7_POS_GOLDEN");
+	char path[900];
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s/%s", dir_ ? dir_ : ".", name);
+	f = fopen(path, "rb");
+	ck(name, f != NULL);
+	if (!f)
+		exit(1);
+	return f;
+}
+
+static void golden_files(void)
+{
+	char line[1200], what[1400], name[40], buf[4096];
+	char fo[256], en[256];
+	char *c[6];
+	struct position out[POS_MAX];
+	FILE *f;
+	size_t n;
+
+	/* what x7-position writes: found, listed as it is, resumed, marked */
+	f = golden_table("names.tsv");
+	while (golden_row(f, line, sizeof(line), c, 5)) {
+		char mark[KEY_LEN + 2];
+
+		wipe();
+		child = !strcmp(c[0], "child");
+		snprintf(name, sizeof(name), "%s.pos", c[4]);
+		n = golden_put("written", name, name, buf, sizeof(buf));
+		snprintf(what, sizeof(what), "x7-position's record of %s %s/%s",
+			 c[0], c[1], c[2]);
+		ck(what, positions_has(c[1], c[2]) &&
+		   positions_list(out, POS_MAX) == 1 &&
+		   !strcmp(out[0].key, c[4]) && !strcmp(out[0].profile, c[0]) &&
+		   !strcmp(out[0].folder, c[1]) && !strcmp(out[0].entry, c[2]) &&
+		   out[0].saved == atoll(c[3]));
+		snprintf(mark, sizeof(mark), "%s\n", c[4]);
+		ck("... its note and its mark, byte for byte",
+		   !positions_boot_mark(c[1], c[2]) &&
+		   holds("boot-resume", mark, KEY_LEN + 1) &&
+		   !positions_boot_take(fo, sizeof(fo), en, sizeof(en)) &&
+		   !strcmp(fo, c[1]) && !strcmp(en, c[2]) &&
+		   !exists("boot-resume") &&
+		   !positions_mark_stale(c[1], c[2], NULL) &&
+		   !positions_has(c[1], c[2]) && holds(name, buf, n));
+		snprintf(name, sizeof(name), "%s.stale", c[4]);
+		ck("... the mark is \"1\"", holds(name, "1\n", 2));
+	}
+	fclose(f);
+	child = 0;
+
+	/* records strictly: one that is none is skipped, and stays as it is */
+	f = golden_table("odd.tsv");
+	while (golden_row(f, line, sizeof(line), c, 4)) {
+		char as[40];
+
+		wipe();
+		snprintf(name, sizeof(name), "%s.pos", c[0]);
+		snprintf(as, sizeof(as), "%s.pos", c[1]);
+		n = golden_put("odd", name, as, buf, sizeof(buf));
+		snprintf(what, sizeof(what), "%s: %s record", c[3],
+			 strcmp(c[2], "ok") ? "no" : "a");
+		ck(what, positions_list(out, POS_MAX) == !strcmp(c[2], "ok") &&
+		   holds(as, buf, n));
+	}
+	fclose(f);
+
+	/* boot notes: what a start and a drop make of each */
+	f = golden_table("notes.tsv");
+	while (golden_row(f, line, sizeof(line), c, 6)) {
+		wipe();
+		rec("snes", "mario.smc", 100);
+		golden_put("notes", c[0], "boot-resume", buf, sizeof(buf));
+		snprintf(what, sizeof(what), "the note, %s: a game %s, then it %s",
+			 c[5], c[1], c[2]);
+		ck(what, !positions_boot_take(fo, sizeof(fo), en, sizeof(en)) ==
+		   !strcmp(c[1], "yes") &&
+		   exists("boot-resume") == !strcmp(c[2], "stays"));
+		golden_put("notes", c[0], "boot-resume", buf, sizeof(buf));
+		positions_boot_drop("snes", "mario.smc");
+		snprintf(what, sizeof(what), "... a drop for the game: it %s",
+			 c[3]);
+		ck(what, exists("boot-resume") == !strcmp(c[3], "stays"));
+	}
+	fclose(f);
+	wipe();
 }
 
 int main(void)
@@ -1100,6 +1253,8 @@ int main(void)
 			   !positions_has("snes", "mario.smc"));
 		}
 	}
+
+	golden_files();
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);
 	return fails != 0;

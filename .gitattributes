@@ -5,3 +5,5 @@
 *.dtb binary
 *.bmp binary
 *.png binary
+# byte for byte what is on a card, line ends and all
+tests/positions/** -text

@@ -5,9 +5,14 @@
  * command FIFO, and checks the files it writes byte for byte, its exit
  * codes, and what a failure leaves behind.
  *
- *   position_test <x7-position> <scratch dir>
+ *   position_test <x7-position> <scratch dir> <golden dir> <sequence out>
  *
  * The paths come from the test overrides the program documents (X7P_*).
+ *
+ * The frontend's positions.c is linked in, so the two programs read, write
+ * and remove each other's files here on one card folder: the golden records
+ * and notes of tests/positions, and the sequence table, written to
+ * <sequence out> (run-tests.sh compares it with the golden one).
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -26,12 +31,16 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "positions.h"
+
 #define FB_W		640
 #define FB_H		480
 #define FB_PITCH	(FB_W * 2)
 #define PIC_MAX_BYTES	(8 + 320 * 240 * 2)
 
 static const char *pos_bin;	/* the built x7-position */
+static const char *golden;	/* tests/positions */
+static const char *seq_out;	/* the sequence table goes here */
 static int fails;
 
 static char root[200];
@@ -1335,13 +1344,623 @@ static void test_picture_shape(void)
 	}
 }
 
+/* ------------------------------- the frontend's side, on the same card */
+
+/* what positions.c asks of the rest of the frontend */
+int sec_child_on(void);
+int games_legacy_key(const char *folder, const char *entry, char *dst,
+		     size_t n);
+void path_of(char *dst, size_t n, const char *path);
+
+static int child;
+
+int sec_child_on(void)
+{
+	return child;
+}
+
+/* the one folder that used to be one game, as in positionstest.c */
+int games_legacy_key(const char *folder, const char *entry, char *dst,
+		     size_t n)
+{
+	if (strcmp(folder, "psx") || strcmp(entry, "Old/Disc 1.cue") || n < 4)
+		return -1;
+	memcpy(dst, "Old", 4);
+	return 0;
+}
+
+/* /share is the data folder x7-position is given (X7P_DATA) */
+void path_of(char *dst, size_t n, const char *path)
+{
+	CHECK(!strncmp(path, "/share/", 7));
+	snprintf(dst, n, "%s%s", data_dir, path + 6);
+}
+
+/* a file of the positions folder; "" is the folder */
+static const char *card(const char *name)
+{
+	static char path[900];
+
+	snprintf(path, sizeof(path), "%s/system/positions%s%s", data_dir,
+		 *name ? "/" : "", name);
+	return path;
+}
+
+static void card_folder(void)
+{
+	char cmd[1000];
+
+	snprintf(cmd, sizeof(cmd), "mkdir -p '%s'", card(""));
+	CHECK(system(cmd) == 0);
+}
+
+/* the clock of what x7-position writes next */
+static void at_time(const char *t)
+{
+	setenv("X7P_TIME", t, 1);
+}
+
+/* the usual game, its screen in one colour */
+static void game_on(uint16_t colour)
+{
+	game_retroarch();
+	write_text(scale_file, "off\n");
+	fb_fill(colour, colour);
+}
+
+/* the next row of a golden table in the cols of a line; 0 at its end */
+static int row(FILE *f, char *line, size_t n, char **col, int cols)
+{
+	while (fgets(line, (int)n, f)) {
+		char *p = line;
+		int i;
+
+		if (*p == '#')
+			continue;
+		line[strcspn(line, "\n")] = 0;
+		for (i = 0; i < cols; i++) {
+			col[i] = p;
+			p = strchr(p, '\t');
+			if (p)
+				*p++ = 0;
+			else
+				break;
+		}
+		if (i != cols - 1 || p) {
+			printf("FAIL: a row of %d columns, not %d: %s\n", i + 1,
+			       cols, line);
+			fails++;
+			return 0;
+		}
+		return 1;
+	}
+	return 0;
+}
+
+static FILE *table(const char *name)
+{
+	char path[900];
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s/%s", golden, name);
+	f = fopen(path, "rb");
+	if (!f) {
+		printf("FAIL: no %s\n", path);
+		fails++;
+	}
+	return f;
+}
+
+/* two files, byte for byte */
+static int same_file(const char *a, const char *b)
+{
+	char x[4096], y[4096];
+	size_t n = read_bytes(a, x, sizeof(x)), m = read_bytes(b, y, sizeof(y));
+
+	return n != (size_t)-1 && n == m && !memcmp(x, y, n);
+}
+
+/* x7-position writes each golden record and the note naming it, byte for
+ * byte, and the frontend finds the game in them (names as FAT gives them) */
+static void test_golden_records(void)
+{
+	char line[1200], path[900], name[40], note[20], f[256], e[256];
+	char *c[5];
+	struct position p[POS_MAX];
+	FILE *t = table("names.tsv");
+	int n = 0;
+
+	while (t && row(t, line, sizeof(line), c, 5)) {
+		clean();
+		game_on(0x1234);
+		test_profile = c[0];
+		at_time(c[3]);
+		child = !strcmp(c[0], "child");
+		CHECK(save_with(ANS_RA_OK, c[1], c[2], "--boot") == 0);
+		snprintf(path, sizeof(path), "%s/written/%s.pos", golden, c[4]);
+		snprintf(name, sizeof(name), "%s.pos", c[4]);
+		if (!same_file(path, card(name))) {
+			printf("FAIL: not the golden record: %s %s %s\n", c[0],
+			       c[1], c[2]);
+			fails++;
+		}
+		snprintf(note, sizeof(note), "%s\n", c[4]);
+		CHECK(file_eq(card("boot-resume"), note));
+
+		CHECK(positions_has(c[1], c[2]));
+		CHECK(positions_list(p, POS_MAX) == 1 &&
+		      !strcmp(p[0].key, c[4]) && !strcmp(p[0].profile, c[0]) &&
+		      !strcmp(p[0].folder, c[1]) && !strcmp(p[0].entry, c[2]) &&
+		      p[0].saved == atoll(c[3]));
+		CHECK(!positions_boot_take(f, sizeof(f), e, sizeof(e)) &&
+		      !strcmp(f, c[1]) && !strcmp(e, c[2]));
+		CHECK(!file_there(card("boot-resume")));
+		/* the frontend's note is x7-position's, and that one clears it */
+		CHECK(!positions_boot_mark(c[1], c[2]));
+		CHECK(file_eq(card("boot-resume"), note));
+		CHECK(!positions_mark_stale(c[1], c[2], NULL));
+		snprintf(name, sizeof(name), "%s.stale", c[4]);
+		CHECK(file_eq(card(name), "1\n"));
+		CHECK(run_pos("clear", "--profile", c[0], c[1], c[2], NULL) == 0);
+		CHECK(rmdir(card("")) == 0);	/* nothing left in it */
+		child = 0;
+		n++;
+	}
+	if (t)
+		fclose(t);
+	unsetenv("X7P_TIME");
+	printf("golden records written and read back: %d\n", n);
+	CHECK(n > 0);
+}
+
+/* which odd boot notes x7-position's clear takes for its game's */
+static void test_golden_notes(void)
+{
+	char line[600], path[900], buf[200];
+	char *c[6];
+	FILE *t = table("notes.tsv");
+	int n = 0;
+
+	while (t && row(t, line, sizeof(line), c, 6)) {
+		size_t len;
+		int gone = !strcmp(c[4], "gone");
+
+		clean();
+		card_folder();
+		snprintf(path, sizeof(path), "%s/notes/%s", golden, c[0]);
+		len = read_bytes(path, buf, sizeof(buf));
+		CHECK(len != (size_t)-1);
+		CHECK(write_bytes(card("boot-resume"), buf, len) == 0);
+		CHECK(run_pos("clear", "snes", "mario.smc", NULL) == 0);
+		if (file_there(card("boot-resume")) == gone) {
+			printf("FAIL: x7-position clear, the note %s (%s): want "
+			       "it %s\n", c[0], c[5], c[4]);
+			fails++;
+		}
+		n++;
+	}
+	if (t)
+		fclose(t);
+	printf("golden notes x7-position clear met: %d\n", n);
+	CHECK(n > 0);
+}
+
+/* ---------------------------------------------------- the sequence table */
+
+/* What one step does to the card, by the program that does it: the changes
+ * in their order (position_wrap.c) and every file after it. */
+
+static FILE *seq;
+static char seq_trace[500];
+
+static void seq_part(const char *what)
+{
+	clean();
+	child = 0;
+	fprintf(seq, "\n=== %s\n", what);
+}
+
+static void seq_begin(const char *what)
+{
+	fprintf(seq, "\n%s\n", what);
+	unlink(seq_trace);
+	setenv("X7P_TRACE", seq_trace, 1);
+}
+
+static int by_name(const void *a, const void *b)
+{
+	return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static void seq_file(const char *name)
+{
+	static unsigned char buf[PIC_MAX_BYTES + 1];
+	struct stat st;
+	size_t i, n;
+
+	if (lstat(card(name), &st)) {
+		fprintf(seq, "    %s: cannot be looked at\n", name);
+		return;
+	}
+	if (S_ISDIR(st.st_mode)) {
+		fprintf(seq, "    %s: a folder\n", name);
+		return;
+	}
+	n = read_bytes(card(name), buf, sizeof(buf));
+	fprintf(seq, "    %s %04o ", name, (unsigned)st.st_mode & 07777);
+	if (n > 2048) {			/* a picture */
+		uint64_t h = 0xcbf29ce484222325ULL;
+
+		for (i = 0; i < n; i++)
+			h = (h ^ buf[i]) * 0x100000001b3ULL;
+		fprintf(seq, "%zu bytes, sum %016llx\n", n,
+			(unsigned long long)h);
+		return;
+	}
+	fputc('"', seq);
+	for (i = 0; i < n; i++) {
+		if (buf[i] == '\n')
+			fputs("\\n", seq);
+		else
+			fputc(buf[i], seq);
+	}
+	fputs("\"\n", seq);
+}
+
+static void seq_end(const char *result)
+{
+	char line[700], *names[64];
+	struct dirent *e;
+	DIR *d;
+	FILE *f;
+	int i, n = 0;
+
+	unsetenv("X7P_TRACE");
+	fprintf(seq, "  -> %s\n", result);
+	f = fopen(seq_trace, "r");
+	while (f && fgets(line, sizeof(line), f))
+		fprintf(seq, "  %s", line);
+	if (f)
+		fclose(f);
+	d = opendir(card(""));
+	if (!d) {
+		fprintf(seq, "  no positions folder\n");
+		return;
+	}
+	while ((e = readdir(d)) && n < 64)
+		if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
+			names[n++] = strdup(e->d_name);
+	closedir(d);
+	qsort(names, (size_t)n, sizeof(names[0]), by_name);
+	fprintf(seq, "  on the card:%s\n", n ? "" : " nothing");
+	for (i = 0; i < n; i++) {
+		seq_file(names[i]);
+		free(names[i]);
+	}
+}
+
+static void seq_end_rc(int rc)
+{
+	char text[32];
+
+	snprintf(text, sizeof(text), "%d", rc);
+	seq_end(text);
+}
+
+/* one call of a program or of positions.c, and what it left */
+#define STEP(what, call) do { \
+	seq_begin(what); \
+	seq_end_rc(call); \
+} while (0)
+
+/* x7-position save, as the FN hold (boot 0) and POWER (boot 1) run it */
+static void seq_save(const char *what, const char *folder, const char *entry,
+		     int boot, const char *t, enum answer a)
+{
+	int rc;
+
+	game_on((uint16_t)atoi(t + 7));	/* each picture its own */
+	at_time(t);
+	test_profile = child ? "child" : "main";
+	seq_begin(what);
+	rc = save_with(a, folder, entry, boot ? "--boot" : NULL);
+	seq_end_rc(rc);
+	test_profile = NULL;
+	unsetenv("X7P_TIME");
+}
+
+static void seq_take(const char *what)
+{
+	char f[256] = "", e[256] = "", text[600];
+	int rc;
+
+	seq_begin(what);
+	rc = positions_boot_take(f, sizeof(f), e, sizeof(e));
+	snprintf(text, sizeof(text), "%d %s %s", rc, f, e);
+	seq_end(text);
+}
+
+/* what the switcher, a plain start and a safe start make of the card */
+static void seq_ask(const char *folder, const char *entry)
+{
+	struct position p[POS_MAX];
+	char e[256] = "";
+	int i, n = positions_list(p, POS_MAX);
+
+	fprintf(seq, "\nthe frontend reads (%s):\n", child ? "child" : "main");
+	for (i = 0; i < n; i++)
+		fprintf(seq, "  the switcher lists %s %s %s %s %lld\n", p[i].key,
+			p[i].profile, p[i].folder, p[i].entry, p[i].saved);
+	if (n <= 0)
+		fprintf(seq, "  the switcher lists nothing\n");
+	fprintf(seq, "  a plain start of %s %s resumes: %d\n", folder, entry,
+		positions_has(folder, entry));
+	fprintf(seq, "  a safe start has it to mark: %d\n",
+		positions_unmarked(folder, entry));
+	i = positions_record_entry(folder, entry, e, sizeof(e));
+	fprintf(seq, "  its record's entry: %d %s\n", i, e);
+}
+
+/* the main part: every step a player makes on one game */
+static void seq_player(void)
+{
+	const char *f = "snes", *e = "mario.smc";
+	struct position_id id;
+
+	seq_part("hold, pick, quit, POWER, boot, a second save, Exit Game");
+	seq_ask(f, e);
+	seq_save("FN hold: x7-position save", f, e, 0, "1700000000", ANS_RA_OK);
+	seq_ask(f, e);
+
+	STEP("picked in the switcher: positions_record_id",
+	     positions_record_id(f, e, &id));
+	STEP("its state is loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	seq_ask(f, e);
+	STEP("the game quit without a save: positions_mark_stale, the identity",
+	     positions_mark_stale(f, e, &id));
+
+	STEP("picked again: positions_record_id", positions_record_id(f, e, &id));
+	STEP("its state is loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	seq_save("POWER in the game: x7-position save --boot", f, e, 1,
+		 "1700000100", ANS_RA_OK);
+	STEP("the game ends after POWER: positions_mark_stale, the identity",
+	     positions_mark_stale(f, e, &id));
+	STEP("... and positions_drop_unmarked, the identity",
+	     positions_drop_unmarked(f, e, &id));
+	seq_ask(f, e);
+
+	seq_take("the next start: positions_boot_take");
+	seq_take("another start: positions_boot_take");
+	STEP("the resumed game: positions_record_id",
+	     positions_record_id(f, e, &id));
+	STEP("its state is loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	seq_save("FN hold, a second save over the first: x7-position save", f, e,
+		 0, "1700000200", ANS_RA_OK);
+	STEP("the end of that game: positions_mark_stale, the identity",
+	     positions_mark_stale(f, e, &id));
+	seq_ask(f, e);
+	STEP("Exit Game: positions_clear", positions_clear(f, e));
+	STEP("Exit Game again: positions_clear", positions_clear(f, e));
+	STEP("a mark after it brings nothing back: positions_mark_stale",
+	     positions_mark_stale(f, e, NULL));
+}
+
+/* POWER again before the place was loaded, and a safe start */
+static void seq_unloaded(void)
+{
+	const char *f = "snes", *e = "mario.smc";
+
+	seq_part("the power goes off before the place is loaded; a safe start");
+	seq_save("POWER: x7-position save --boot", f, e, 1, "1700000300",
+		 ANS_RA_OK);
+	seq_take("the next start: positions_boot_take");
+	STEP("the power goes off first: positions_boot_mark",
+	     positions_boot_mark(f, e));
+	seq_begin("a safe start: positions_boot_drop");
+	positions_boot_drop(f, e);
+	seq_end("(void)");
+	STEP("... and positions_mark_stale", positions_mark_stale(f, e, NULL));
+	STEP("no note for a marked place: positions_boot_mark",
+	     positions_boot_mark(f, e));
+	seq_ask(f, e);
+	seq_save("POWER over the marked place: x7-position save --boot", f, e, 1,
+		 "1700000400", ANS_RA_OK);
+	STEP("x7-position clear, another game",
+	     run_pos("clear", "snes", "zelda.smc", NULL));
+	STEP("x7-position clear", run_pos("clear", f, e, NULL));
+	STEP("x7-position clear again", run_pos("clear", f, e, NULL));
+}
+
+/* The mark cannot be written. The changes of the two drops below are the
+ * order a power cut can stop: a new order there changes this part alone. */
+static void seq_mark_fails(void)
+{
+	const char *f = "snes", *e = "mario.smc";
+	struct position_id id;
+	char key[17], tmp[40], stale[40];
+
+	key_of(f, e, key);
+	snprintf(tmp, sizeof(tmp), "%s.stale.tmp", key);
+	snprintf(stale, sizeof(stale), "%s.stale", key);
+
+	seq_part("the older mark cannot be written: the record is dropped");
+	seq_save("POWER: x7-position save --boot", f, e, 1, "1700000500",
+		 ANS_RA_OK);
+	mkdir(card(tmp), 0755);
+	STEP("its state is loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	STEP("... so positions_drop_unmarked, no identity",
+	     positions_drop_unmarked(f, e, NULL));
+	rmdir(card(tmp));
+
+	seq_part("the older mark cannot be written, at a game's end");
+	seq_save("FN hold: x7-position save", f, e, 0, "1700000600", ANS_RA_OK);
+	STEP("picked: positions_record_id", positions_record_id(f, e, &id));
+	mkdir(card(tmp), 0755);
+	STEP("the end: positions_mark_stale, the identity",
+	     positions_mark_stale(f, e, &id));
+	STEP("... so positions_drop_unmarked, the identity",
+	     positions_drop_unmarked(f, e, &id));
+	rmdir(card(tmp));
+
+	seq_part("the older mark cannot be written again: the record stays");
+	seq_save("FN hold: x7-position save", f, e, 0, "1700000700", ANS_RA_OK);
+	STEP("picked: positions_record_id", positions_record_id(f, e, &id));
+	STEP("loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	mkdir(card(tmp), 0755);
+	STEP("the end: positions_mark_stale, the identity",
+	     positions_mark_stale(f, e, &id));
+	STEP("... so positions_drop_unmarked, the identity",
+	     positions_drop_unmarked(f, e, &id));
+	rmdir(card(tmp));
+	/* a mark that does not go: the save counts, the place stays older */
+	unlink(card(stale));
+	mkdir(card(stale), 0755);
+	seq_save("FN hold, the mark cannot be removed: x7-position save", f, e, 0,
+		 "1700000800", ANS_RA_OK);
+	seq_ask(f, e);
+	STEP("Exit Game: positions_clear", positions_clear(f, e));
+	rmdir(card(stale));
+}
+
+/* The record cannot be removed (a folder in its place): what each removal
+ * does to the mark and the picture beside it. */
+static void seq_record_stays(void)
+{
+	static const char *const who[] = { "Exit Game: positions_clear",
+		"x7-position clear",
+		"no mark can be written: positions_drop_unmarked, no identity" };
+	const char *f = "snes", *e = "mario.smc";
+	char key[17], name[40], note[20];
+	int i;
+
+	key_of(f, e, key);
+	snprintf(note, sizeof(note), "%s\n", key);
+	seq_part("the record cannot be removed");
+	for (i = 0; i < 3; i++) {
+		clean();
+		card_folder();
+		snprintf(name, sizeof(name), "%s.pos", key);
+		mkdir(card(name), 0755);
+		snprintf(name, sizeof(name), "%s.x7th", key);
+		write_text(card(name), "X7TH");
+		if (i < 2) {
+			snprintf(name, sizeof(name), "%s.stale", key);
+			write_text(card(name), "1\n");
+		}
+		write_text(card("boot-resume"), note);
+		STEP(who[i], i == 0 ? positions_clear(f, e) :
+			     i == 1 ? run_pos("clear", f, e, NULL) :
+			     positions_drop_unmarked(f, e, NULL));
+	}
+}
+
+/* a save that fails at each of its files */
+static void seq_save_fails(void)
+{
+	static const char *const ext[] = { ".x7th.tmp", ".pos.tmp" };
+	const char *f = "snes", *e = "mario.smc";
+	char key[17], tmp[40], what[100];
+	size_t i;
+
+	key_of(f, e, key);
+	seq_part("saves that fail over an older place");
+	seq_save("FN hold: x7-position save", f, e, 0, "1700000900", ANS_RA_OK);
+	STEP("loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	seq_save("the emulator says no: x7-position save --boot", f, e, 1,
+		 "1700001000", ANS_RA_FAIL);
+	for (i = 0; i < 2; i++) {
+		snprintf(tmp, sizeof(tmp), "%s%s", key, ext[i]);
+		mkdir(card(tmp), 0755);
+		snprintf(what, sizeof(what), "no <key>%s can be made: "
+			 "x7-position save --boot", ext[i]);
+		seq_save(what, f, e, 1, "1700001100", ANS_RA_OK);
+		rmdir(card(tmp));
+	}
+	mkdir(card("boot-resume.tmp"), 0755);
+	seq_save("no boot-resume.tmp can be made: x7-position save --boot", f, e,
+		 1, "1700001200", ANS_RA_OK);
+	rmdir(card("boot-resume.tmp"));
+}
+
+/* the two profiles, and a folder that used to be one game */
+static void seq_other_keys(void)
+{
+	const char *f = "psx", *e = "Old/Disc 1.cue";
+	struct position_id id;
+
+	seq_part("the main and the child profile");
+	seq_save("main, FN hold: x7-position save", "snes", "mario.smc", 0,
+		 "1700001300", ANS_RA_OK);
+	child = 1;
+	seq_save("child, POWER: x7-position save --boot", "snes", "mario.smc", 1,
+		 "1700001400", ANS_RA_OK);
+	seq_ask("snes", "mario.smc");
+	child = 0;
+	seq_ask("snes", "mario.smc");
+	STEP("x7-position clear, main (the child's note stays)",
+	     run_pos("clear", "snes", "mario.smc", NULL));
+	seq_take("main takes the child's note: positions_boot_take");
+	seq_save("main, FN hold: x7-position save", "snes", "mario.smc", 0,
+		 "1700001500", ANS_RA_OK);
+	STEP("the game is deleted: positions_forget",
+	     positions_forget("snes", "mario.smc"));
+
+	seq_part("a folder that used to be one game");
+	seq_save("before, POWER: x7-position save --boot", f, "Old", 1,
+		 "1700001600", ANS_RA_OK);
+	seq_ask(f, e);
+	STEP("positions_record_id", positions_record_id(f, e, &id));
+	STEP("the power goes off first: positions_boot_mark",
+	     positions_boot_mark(f, e));
+	seq_take("positions_boot_take");
+	seq_save("FN hold: x7-position save", f, e, 0, "1700001700", ANS_RA_OK);
+	STEP("the end: positions_mark_stale, the identity",
+	     positions_mark_stale(f, e, &id));
+	STEP("loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	seq_ask(f, e);
+	STEP("Exit Game: positions_clear", positions_clear(f, e));
+}
+
+static void test_sequences(void)
+{
+	mode_t old = umask(022);
+
+	snprintf(seq_trace, sizeof(seq_trace), "%s/saves/trace", root);
+	seq = fopen(seq_out, "wb");
+	CHECK(seq != NULL);
+	if (!seq)
+		return;
+	fprintf(seq, "The files of system/positions through what a player does, "
+		"with the real\nx7-position and the frontend's positions.c "
+		"(tests/hwmon/position_test.c):\neach step, what it returned, "
+		"what it changed in its order, and the files\nafter it.\n");
+	seq_player();
+	seq_unloaded();
+	seq_mark_fails();
+	seq_record_stays();
+	seq_save_fails();
+	seq_other_keys();
+	CHECK(fclose(seq) == 0);
+	umask(old);
+}
+
 int main(int argc, char **argv)
 {
-	if (argc != 3) {
-		fprintf(stderr, "usage: position_test <x7-position> <scratch dir>\n");
+	if (argc != 5) {
+		fprintf(stderr, "usage: position_test <x7-position> <scratch dir> "
+			"<golden dir> <sequence out>\n");
 		return 2;
 	}
 	pos_bin = argv[1];
+	golden = argv[3];
+	seq_out = argv[4];
 	snprintf(root, sizeof(root), "%s", argv[2]);
 	snprintf(fb_file, sizeof(fb_file), "%s/fb", root);
 	snprintf(scale_file, sizeof(scale_file), "%s/scale", root);
@@ -1389,6 +2008,9 @@ int main(int argc, char **argv)
 	test_banner_run();
 	test_log();
 	test_picture_shape();
+	test_golden_records();
+	test_golden_notes();
+	test_sequences();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);
