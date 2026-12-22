@@ -23,7 +23,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "radio.h"
 #include "ui.h"
 #include "viewcards.h"

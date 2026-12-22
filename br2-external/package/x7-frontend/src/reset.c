@@ -33,7 +33,7 @@
 #include "input.h"
 #include "mirror.h"
 #include "motion.h"
-#include "nav.h"
+#include "page.h"
 #include "reset.h"
 #include "ripple.h"
 #include "settings.h"

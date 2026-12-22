@@ -30,7 +30,7 @@
 #include "frameclock.h"
 #include "mirror.h"
 #include "motion.h"
-#include "nav.h"
+#include "page.h"
 #include "r3d.h"
 #include "setmodel.h"
 #include "sfx.h"

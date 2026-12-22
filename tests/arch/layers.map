@@ -77,6 +77,9 @@ services sfx.c sfx.h
 services movelog.c movelog.h
 
 # ----------------------------------------------------------------- pages
+# page.h: the page type and the calls a page makes to move between
+# screens; nav.c and main.c (shell) define them.
+pages page.h
 pages about.c about.h aboutcards.c aboutcards.h legal.c legal.h egg.c egg.h
 pages batpage.c batpage.h biospage.c biospage.h clockpick.c clockpick.h
 pages custpage.c custpage.h viewcards.c viewcards.h dispage.c dispage.h

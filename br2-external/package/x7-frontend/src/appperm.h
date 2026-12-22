@@ -17,7 +17,7 @@
 #ifndef X7_APPPERM_H
 #define X7_APPPERM_H
 
-#include "nav.h"
+#include "page.h"
 #include "wlist.h"
 
 #define PERMS_DIR	"/boot/x7game/apps"

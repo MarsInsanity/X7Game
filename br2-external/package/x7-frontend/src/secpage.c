@@ -35,7 +35,7 @@
 #include "input.h"
 #include "listkit.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "pinpick.h"
 #include "radio.h"
 #include "secpage.h"

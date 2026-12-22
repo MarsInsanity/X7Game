@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * app - the colours, the states and the state of the page that
- * several modules share. All of it is defined in main.c.
+ * several modules share. All of it is defined in main.c, but for
+ * nav_tab() and nav_depth() (nav.c).
  */
 #ifndef X7_APP_H
 #define X7_APP_H
@@ -52,6 +53,11 @@ extern int panel;			/* 0 none, 1 options, 2 delete,
 					   3 the cartridge colour page,
 					   4 the Game info page */
 extern int ui_seq;			/* bumped to force a full frame */
+
+/* the tab the header shows as the current one */
+int  nav_tab(void);
+/* how many pages are open on the Settings tab */
+int  nav_depth(void);
 
 /* the games of the current system */
 extern const struct ggame *cur_games;

@@ -8,7 +8,7 @@
 #include "audiomono.h"
 #include "i18n.h"
 #include "icons.h"
-#include "nav.h"
+#include "page.h"
 #include "radio.h"
 #include "sfx.h"
 #include "sndpage.h"

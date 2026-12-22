@@ -6,7 +6,7 @@
 #ifndef X7_LEGAL_H
 #define X7_LEGAL_H
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_licenses;
 extern const struct page_def pd_attribution;

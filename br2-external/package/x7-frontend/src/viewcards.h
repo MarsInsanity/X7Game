@@ -32,7 +32,7 @@
 #ifndef X7_VIEWCARDS_H
 #define X7_VIEWCARDS_H
 
-#include "nav.h"
+#include "page.h"
 
 #define VIEWCARDS_LIST_TOP	70	/* the rows: where every page's start
 					   (nav.c's VIEW_SUB) */

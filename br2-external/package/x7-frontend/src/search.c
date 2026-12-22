@@ -27,7 +27,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "kbd.h"
-#include "main.h"
+#include "page.h"
 #include "mirror.h"
 #include "search.h"
 #include "ui.h"
