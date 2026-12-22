@@ -18,7 +18,8 @@ PLAIN = $(WARN) -O2
 THUMB_SRC = $(SRC)/thumb.c $(SRC)/thumb.h $(SRC)/x7thumb.c $(SRC)/stb_image.h
 
 test_storscan: test_storscan.c $(SRC)/storscan.c $(SRC)/storscan.h
-	$(CC) $(CFLAGS) -o $@ test_storscan.c $(SRC)/storscan.c $(LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ test_storscan.c $(SRC)/storscan.c $(LDFLAGS) \
+		-Wl,--wrap=opendir,--wrap=readdir,--wrap=lstat,--wrap=unlink
 
 # the decoder program with the test hooks, and the tests over it (the
 # frontend's half, and x7thumb.c's decode linked in for the in-process
@@ -60,7 +61,7 @@ unit: test_storscan test_thumb test_thumb_plain x7-thumb-san x7-thumb-plain
 
 # every scenario runs, whatever the one before did; the result is all of
 # them
-SCENARIOS = reopen.sh gone.sh photos.sh child.sh grow.sh
+SCENARIOS = reopen.sh gone.sh photos.sh child.sh grow.sh keep.sh
 scenario:
 	@rc=0; for s in $(SCENARIOS); do \
 		if [ -f "$(REPO)/tests/storscan/$$s" ]; then \

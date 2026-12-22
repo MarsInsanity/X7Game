@@ -641,7 +641,8 @@ static int mark_key(const char *buf, int n, char *key)
 	return key_ok(key) ? 0 : -1;
 }
 
-static int clear_exact(const char *folder, const char *entry)
+static int clear_exact(const char *profile, const char *folder,
+		       const char *entry)
 {
 	char dir[600], path[700], mark[700], key[KEY_LEN + 1];
 	char buf[MARK_MAX + 1], named[KEY_LEN + 1];
@@ -649,7 +650,7 @@ static int clear_exact(const char *folder, const char *entry)
 
 	if (!folder || !entry)
 		return -1;
-	make_key(cur_profile(), folder, entry, key);
+	make_key(profile, folder, entry, key);
 	path_of(dir, sizeof(dir), POS_DIR);
 	/* i18n: no */
 	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
@@ -680,18 +681,32 @@ static int clear_exact(const char *folder, const char *entry)
 }
 
 /* the game's position, and the one it had under its folder's name */
-int positions_clear(const char *folder, const char *entry)
+static int clear_game(const char *profile, const char *folder,
+		      const char *entry)
 {
 	char old[G_ENTRY_MAX];
 	int rc;
 
 	if (!folder || !entry)
 		return -1;
-	rc = clear_exact(folder, entry);
+	rc = clear_exact(profile, folder, entry);
 	if (!games_legacy_key(folder, entry, old, sizeof(old)) &&
-	    clear_exact(folder, old))
+	    clear_exact(profile, folder, old))
 		rc = -1;
 	return rc;
+}
+
+int positions_clear(const char *folder, const char *entry)
+{
+	return clear_game(cur_profile(), folder, entry);
+}
+
+int positions_forget(const char *folder, const char *entry)
+{
+	int a = clear_game(POS_MAIN, folder, entry);
+	int b = clear_game(POS_CHILD, folder, entry);
+
+	return a || b ? -1 : 0;
 }
 
 int positions_boot_take(char *folder, size_t fn, char *entry, size_t en)
