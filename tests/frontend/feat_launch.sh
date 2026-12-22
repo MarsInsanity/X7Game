@@ -500,6 +500,26 @@ BIN=$FLSECBIN run flBootLim "$PGROOT" "w300,w2000,q" X7FE_NOW="$FLNOW" \
 fl_ck "the play time is used up: the play-time lock is up and nothing resumes behind it" \
 	sh -c "! grep -q 'launching' '$LOG/flBootLim.err'"
 
+# the time runs out while the place is still to be loaded: no time's-up save
+# (it would be of the game's start, or take the state that waits)
+fl_fresh
+fl_sec child=1 boot_lock=0 limit_min=1
+printf 'played_s=57\n' >"$FLSEC/playtime"
+FLK=$(fl_pos child snes mario.smc 1772600000 boot)
+mkdir -p "$PGSHARE/saves/snes"
+printf 'an older state' >"$PGSHARE/saves/snes/mario.state10"
+FLGAME="LE_FIFO=never exec python3 -I $PGDIR/igaux/lateemu.py $PGROOT /share/saves/snes/mario.state%d"
+BIN=$FLSECBIN fl_run flLimPend "w300,w9000,q"
+fl_ck "the time ran out before the load" \
+	grep -q 'the play time is used up' "$LOG/flLimPend.err"
+fl_ck "...the time's-up slot's file is untouched" \
+	test "$(cat "$PGSHARE/saves/snes/mario.state10" 2>/dev/null)" = 'an older state'
+fl_ck "...no time's-up save was asked for" \
+	sh -c "! grep -q \"time's-up state did not appear\" '$LOG/flLimPend.err'"
+fl_ck "...and the place is as it was" \
+	sh -c "test -s '$PGSHARE/system/positions/$FLK.pos' &&
+	       test ! -e '$PGSHARE/system/positions/$FLK.stale'"
+
 # a marker of the other profile (made in child mode, found in main): not
 # resumed
 fl_fresh
@@ -580,8 +600,9 @@ fl_ck "...and says so (Continuing where you left off)" \
 # state file stays; the next FN hold or POWER writes a fresh one), so a later
 # plain start - after RetroArch's own quit, a crash, the play-time limit -
 # cannot load the old state over newer saves
-fl_ck "...the place is used up once loaded: no record, no picture left" \
-	sh -c "! ls '$PGSHARE'/system/positions/*.pos '$PGSHARE'/system/positions/*.x7th >/dev/null 2>&1"
+fl_ck "...the place is used up once loaded: kept for the switcher, marked older" \
+	sh -c "ls '$PGSHARE'/system/positions/*.pos '$PGSHARE'/system/positions/*.x7th \
+	       '$PGSHARE'/system/positions/*.stale >/dev/null 2>&1"
 rm -f "$PGROOT/run/game.log"
 run flResume2 "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
     X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"

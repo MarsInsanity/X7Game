@@ -34,27 +34,23 @@ Two features, each with its own switch in Settings > System:
   once the emulator is up, with the toast "Continuing where you left off"
   (not when the play-time limit's own state is waiting - that one wins - nor
   with the Game Switcher off). Exit Game removes the position, so the next
-  start is fresh. The in-game Load pages work as ever after the resume. **A position from a
-plain start or the boot resume is used once:** when the frontend has sent
-`LOAD_STATE_SLOT 99` it removes the record and the picture
-(`positions_clear()`; the state file stays), and also when the play-time
-state is loaded instead - that one is newer and wins, the position is
-dropped unsent. A position picked in the switcher is kept instead: a game
-that leaves through the emulator's own menu (RetroArch's Quit, PCSX4All's
-Exit), crashes or is killed has no FN hold to write a fresh one, so its
-entry would otherwise be lost with its save. It is marked `.stale`, on the
-card, **as soon as its load is sent** (a crash or a flat battery never
-reaches the game's end): the switcher still offers it and an explicit pick
-still loads slot 99, but a plain start and the boot resume do not load its
-older state over the player's later in-game saves (a core's state can carry
-SRAM). A fresh FN hold's save clears the mark and writes a new
-state/picture. Nothing is cleared when a game merely ends (at a power-off
-the game ends before the frontend's SIGTERM, and what POWER wrote must
-stay) - except when the mark itself cannot be written: then only the keys
-whose mark failed are dropped (never a fresh save or a boot-resume-named
-record), so a plain start cannot load the old state. The switcher keeps showing the game until the next FN hold's fresh
-save (or POWER) replaces its state and picture, or Exit Game on a game
-started elsewhere (or Y) removes it.
+  start is fresh. The in-game Load pages work as ever after the resume.
+  **A position is used once:** as soon as the frontend has sent
+  `LOAD_STATE_SLOT 99` it marks the record `.stale`, on the card (a crash or
+  a flat battery never reaches the game's end). From then on a plain start
+  and the boot resume leave its state 99 alone, so it cannot go over the
+  player's later in-game saves (a core's state can carry SRAM). The record,
+  picture and state stay: the switcher still offers the game and an explicit
+  pick still loads it - also after the emulator's own menu (RetroArch's Quit,
+  PCSX4All's Exit), a crash or a kill, none of which writes a fresh one. The
+  next FN hold's save (or POWER) replaces the state and picture and clears
+  the mark; Exit Game on a game not opened from the switcher, or Y there,
+  removes the entry. Only when the mark cannot be written is the position
+  dropped instead (never a fresh save or a boot-resume-named record). When
+  the play-time state is loaded instead, that one is newer and wins: the
+  position is removed (`positions_clear()`; the state file stays). Nothing is
+  cleared when a game merely ends (at a power-off the game ends before the
+  frontend's SIGTERM, and what POWER wrote must stay).
 - **Until the place is loaded nothing writes over it.** The frontend waits
   for `x7-emu.info` however long the emulator takes (a Neo Geo game's first
   start is over a minute); after 30 s it says so once on stderr. While a
@@ -63,13 +59,18 @@ started elsewhere (or Y) removes it.
     saving, and the place stays as it was;
   - a full **FN hold** saves nothing; it opens the FN menu with "The game
     can't take commands yet.";
-  - **Exit Game** keeps the position (a switcher pick's is marked older as
-    always), so an emulator that never describes itself can still be left;
-  - a game ended by that power-off leaves the position unmarked and, with
-    `power_resume` on, the frontend writes the boot marker for it, so the
-    next start goes back to it. It knows a power-off by `/run/x7-power-off`,
-    which x7-hwmon writes (POWER and Auto-sleep, not the critical battery)
-    and removes if the power-off does not happen.
+  - **Exit Game** keeps the position, so an emulator that never describes
+    itself can still be left;
+  - the play time running out ends the game without a time's-up save;
+  - a game that ends by itself (a crash) leaves the position as it was,
+    unmarked, a switcher pick's too.
+  No load is sent to a game on its way out: one that was asked to quit, or
+  any once the console is switching off. x7-hwmon says that with
+  `/run/x7-power-off` (every power-off, the critical battery's too), which it
+  removes if the power-off does not happen, and when it starts. A game ended
+  by a power-off with its position still to load is pointed back at by the
+  boot marker, which the frontend writes (with `power_resume` on; not after
+  Exit Game).
   An emulator that has described itself and still takes no command for 30 s
   is given up on: the game runs from its start and the position is marked
   `.stale`.
@@ -122,11 +123,11 @@ All under X7DATA (`/share` on the console; the frontend through
   Arcade and FB Alpha folders): their frame is 4:3, the shape the game was
   shown at, and the whole raw picture is stretched into it (other pictures
   are centre-cropped to their frame, as before).
-- `<key>.stale` - one line, `1`. A switcher pick keeps its entry, picture and
-  state once loaded, but until a fresh position replaces it this mark keeps a plain start and the boot resume from loading
-  its older state 99 over the player's later in-game saves. Only an explicit
-  switcher pick loads a marked position; a fresh `x7-position save` removes
-  the mark. Written to a temp name, fsynced, renamed.
+- `<key>.stale` - one line, `1`. The position was loaded once: it stays in
+  the switcher with its picture and state, but until a fresh position
+  replaces it a plain start and the boot resume do not load it. Only an
+  explicit switcher pick does; a fresh `x7-position save` removes the mark.
+  Written to a temp name, fsynced, renamed.
 - `boot-resume` - the boot marker: one line, the key. Written only by
   `x7-position save --boot`.
 - `<key>` = 16 lower-case hex digits: FNV-1a 64 of

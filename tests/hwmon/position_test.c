@@ -10,6 +10,7 @@
  * The paths come from the test overrides the program documents (X7P_*).
  */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -238,6 +239,36 @@ enum answer {
 	ANS_GONE	/* PCSX4All: the state file is removed */
 };
 
+/* some process has the state file open (only x7-position would, here) */
+static int state_held(void)
+{
+	struct stat want, st;
+	char path[600];
+	DIR *proc, *fds;
+	struct dirent *p, *f;
+	int held = 0;
+
+	if (stat(state_file, &want) || !(proc = opendir("/proc")))
+		return 0;
+	while (!held && (p = readdir(proc))) {
+		if (p->d_name[0] < '1' || p->d_name[0] > '9')
+			continue;
+		snprintf(path, sizeof(path), "/proc/%s/fd", p->d_name);
+		if (!(fds = opendir(path)))
+			continue;
+		while (!held && (f = readdir(fds))) {
+			snprintf(path, sizeof(path), "/proc/%s/fd/%s",
+				 p->d_name, f->d_name);
+			held = !stat(path, &st) && S_ISREG(st.st_mode) &&
+			       st.st_dev == want.st_dev &&
+			       st.st_ino == want.st_ino;
+		}
+		closedir(fds);
+	}
+	closedir(proc);
+	return held;
+}
+
 /* Start the fake emulator and wait until it has the FIFO open (the save
  * opens it for writing without blocking, which needs a reader). */
 static pid_t emu_start(enum answer a)
@@ -282,6 +313,13 @@ static pid_t emu_start(enum answer a)
 		if (strcmp(buf, "SAVE_STATE_SLOT 99\n")) {
 			printf("the command was \"%s\"\n", buf);
 			_exit(3);
+		}
+		/* x7-position holds the old state while it waits: an inode
+		 * with an open file keeps its number (FAT and exFAT make the
+		 * numbers up, and a changed one reads as a new state) */
+		if (a == ANS_PCSX_OK && !state_held()) {
+			fprintf(stderr, "FAIL: the old state is not held open\n");
+			_exit(6);
 		}
 		if (a == ANS_RA_OK || a == ANS_RA_FAIL ||
 		    a == ANS_PCSX_LAST_OK) {

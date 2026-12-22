@@ -168,8 +168,8 @@ void game_check(struct game *g)
 
 void game_quit(struct game *g)
 {
-	/* once: RetroArch saves on the first SIGTERM and leaves without
-	 * saving on the second */
+	/* once: RetroArch saves and quits on one and ignores repeats, and
+	 * term_at times the SIGKILL from the first */
 	if (g->term_sent || g->exited)
 		return;
 	kill(g->pid, SIGTERM);
@@ -1666,6 +1666,8 @@ void ingame_menu(struct game *g)
 #endif
 		positions_clear(g->folder, g->entry);
 	}
+	if (m.done == DONE_EXIT)
+		g->left = 1;
 	if (m.done == DONE_EXIT || quit_sig)
 		game_quit(g);		/* delivered when it goes on */
 	/* A game that is gone has left the screen to others, and one that
