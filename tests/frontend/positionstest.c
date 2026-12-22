@@ -9,6 +9,7 @@
  *
  * Every check prints "ok: what" or "FAIL: what"; a FAIL is the exit 1. */
 #include <dirent.h>
+#include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,7 +18,28 @@
 #include <unistd.h>
 #include <utime.h>
 
+/* a card error: reads of the file whose path ends in card_bad fail */
+static char card_bad[64];
+
+static ssize_t card_read(int fd, void *buf, size_t n)
+{
+	char link[64], path[700];
+	ssize_t len;
+	size_t bad = strlen(card_bad);
+
+	snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+	len = bad ? readlink(link, path, sizeof(path)) : 0;
+	if (bad && len >= (ssize_t)bad &&
+	    !memcmp(path + len - bad, card_bad, bad)) {
+		errno = EIO;
+		return -1;
+	}
+	return read(fd, buf, n);
+}
+
+#define read card_read
 #include "positions.c"
+#undef read
 
 /* security.c's: the test turns child mode on and off */
 static int child;
@@ -839,6 +861,75 @@ int main(void)
 		ck("the retry marks it and keeps the entry",
 		   !positions_mark_stale("snes", "mario.smc", NULL) &&
 		   exists(stale) && positions_has("snes", "mario.smc") == 0);
+	}
+
+	/* a record that is there but cannot be read (a card error) is not
+	 * "no record": it is marked older, and if the mark cannot be written
+	 * it goes, both without reading it */
+	mkey("snes", "mario.smc", key);
+	{
+		char name[KEY_LEN + 5], stale[KEY_LEN + 8], tmp[KEY_LEN + 12];
+		char mark[KEY_LEN + 2];
+		struct position_id id;
+
+		snprintf(name, sizeof(name), "%s.pos", key);
+		snprintf(stale, sizeof(stale), "%s.stale", key);
+		snprintf(tmp, sizeof(tmp), "%s.stale.tmp", key);
+		snprintf(mark, sizeof(mark), "%s\n", key);
+
+		for (int with_id = 0; with_id < 2; with_id++) {
+			const struct position_id *use = with_id ? &id : NULL;
+
+			printf("-- %s the identity from the launch\n",
+			       with_id ? "with" : "without");
+			wipe();
+			rec("snes", "mario.smc", 100);
+			ck("the record is read at launch",
+			   !positions_record_id("snes", "mario.smc", &id));
+			strcpy(card_bad, name);
+			ck("an unreadable record is marked",
+			   !positions_mark_stale("snes", "mario.smc", use) &&
+			   exists(stale));
+			card_bad[0] = 0;
+			ck("... so it is not resumed once the card answers",
+			   !positions_has("snes", "mario.smc"));
+
+			wipe();
+			rec("snes", "mario.smc", 100);
+			positions_record_id("snes", "mario.smc", &id);
+			strcpy(card_bad, name);
+			mkdir(at(tmp), 0700);	/* no mark either */
+			ck("unreadable and no mark: that is a failure",
+			   positions_mark_stale("snes", "mario.smc", use) < 0);
+			ck("... and the record is dropped unread",
+			   !positions_drop_unmarked("snes", "mario.smc", use) &&
+			   !exists(name));
+			card_bad[0] = 0;
+			rmdir(at(tmp));
+		}
+
+		/* POWER's save during the game: its new boot marker says so
+		 * without the record */
+		wipe();
+		rec("snes", "mario.smc", 100);
+		positions_record_id("snes", "mario.smc", &id);
+		boot(mark);
+		strcpy(card_bad, name);
+		ck("unreadable but named by a new boot marker: not marked",
+		   !positions_mark_stale("snes", "mario.smc", &id) &&
+		   !exists(stale));
+		ck("... nor dropped",
+		   !positions_drop_unmarked("snes", "mario.smc", &id) &&
+		   exists(name) && exists("boot-resume"));
+		card_bad[0] = 0;
+
+		/* something else in the record's place */
+		wipe();
+		mkdir(at(name), 0700);
+		ck("a folder by the record's name is marked, not 'no record'",
+		   !positions_mark_stale("snes", "mario.smc", NULL) &&
+		   exists(stale));
+		rmdir(at(name));
 	}
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);

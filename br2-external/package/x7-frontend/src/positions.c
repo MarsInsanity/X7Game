@@ -437,8 +437,18 @@ static int rec_same(const struct position_rec_id *a,
 	       a->mtime == b->mtime && a->mtime_ns == b->mtime_ns;
 }
 
-/* 0: the record is still the one the game started with; 1: fresh (a save
- * during the run) or a boot-resume written now names it; -1: no record */
+/* nothing at the name at all. A record that is there but cannot be read
+ * (a card error, something else in its place) is not "no record" */
+static int no_file(const char *path)
+{
+	struct stat st;
+
+	return lstat(path, &st) && (errno == ENOENT || errno == ENOTDIR);
+}
+
+/* 0: the record is still the one the game started with, or cannot be read;
+ * 1: fresh (a save during the run) or a boot-resume written now names it;
+ * -1: no record */
 static int markable(const char *dir, const char *key,
 		    const struct position_id *ids, int slot)
 {
@@ -449,9 +459,11 @@ static int markable(const char *dir, const char *key,
 	/* i18n: no */
 	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
 	rec_id(path, &cur);
-	if (!cur.valid)
+	if (!cur.valid && no_file(path))
 		return -1;		/* no record */
-	if (ids && !rec_same(&cur, &ids->key[slot]))
+	/* one that cannot be read cannot be shown to be fresh: only the boot
+	 * marker below can say that POWER has just written it */
+	if (ids && cur.valid && !rec_same(&cur, &ids->key[slot]))
 		return 1;		/* fresh, not the pick's old place */
 	/* POWER's boot resume wins, but a marker already here at launch is
 	 * from an earlier boot (power_resume off leaves it): not this run's */
@@ -546,30 +558,28 @@ int positions_drop_unmarked(const char *folder, const char *entry,
 int positions_mark_stale(const char *folder, const char *entry,
 			 const struct position_id *id)
 {
-	char dir[600], key[KEY_LEN + 1], old[G_ENTRY_MAX];
-	int rc = 0;
+	char dir[600], key[KEY_LEN + 1], old_key[KEY_LEN + 1];
+	char old[G_ENTRY_MAX];
+	int legacy, rc = 0;
 
 	if (!folder || !entry)
 		return -1;
+	path_of(dir, sizeof(dir), POS_DIR);
+	make_key(cur_profile(), folder, entry, key);
+	legacy = !games_legacy_key(folder, entry, old, sizeof(old));
+	if (legacy)
+		make_key(cur_profile(), folder, old, old_key);
 	/* only a position that is still there is marked: Exit Game's clear
 	 * must not bring an entry back */
-	{
-		struct position_id found;
-
-		if (positions_record_id(folder, entry, &found))
-			return -1;
-	}
-	path_of(dir, sizeof(dir), POS_DIR);
+	if (markable(dir, key, NULL, 0) < 0 &&
+	    (!legacy || markable(dir, old_key, NULL, 1) < 0))
+		return -1;
 	/* positions_has() resumes either key: mark both, each against the
 	 * identity it had at launch (exact -> key[0], legacy -> key[1]) */
-	make_key(cur_profile(), folder, entry, key);
 	if (mark_exact(dir, key, id, 0))
 		rc = -1;
-	if (!games_legacy_key(folder, entry, old, sizeof(old))) {
-		make_key(cur_profile(), folder, old, key);
-		if (mark_exact(dir, key, id, 1))
-			rc = -1;
-	}
+	if (legacy && mark_exact(dir, old_key, id, 1))
+		rc = -1;
 	return rc;
 }
 

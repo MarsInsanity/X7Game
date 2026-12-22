@@ -66,7 +66,9 @@ int positions_record_id(const char *folder, const char *entry,
  * still loads it. A fresh x7-position save removes the mark. No-op when
  * there is no record (Exit Game or the time's-up state cleared it), when
  * the record changed since id, or when a boot marker names it. id may be
- * NULL to mark whatever is there now */
+ * NULL to mark whatever is there now. A record that is there but cannot be
+ * read is marked too (it cannot be shown to be fresh), unless a boot marker
+ * written since id names it */
 int positions_mark_stale(const char *folder, const char *entry,
 			 const struct position_id *id);
 /* remove the game's position of the current profile (record, thumbnail, a
