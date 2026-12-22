@@ -1144,6 +1144,15 @@ esac'
 	run "$T/sbin/x7-datarepair"
 	check "SYS-15 one that can: exit 0, nothing about formatting" \
 		eval '[ "$lrc" = 0 ] && ! grep -q "formatting" "$T/out"'
+	# a computer formatted it: "mount" makes the folders again (the
+	# settings changed meanwhile are written into one of them)
+	rm -rf "$T/share"
+	mkdir "$T/share"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	run "$T/initd/S05x7data" mount
+	check "SYS-15 mount makes the folders a formatted card is without" \
+		eval '[ -d "$T/share/system" ] && [ -f "$T/share/README.txt" ]'
 }
 
 t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
