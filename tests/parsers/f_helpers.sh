@@ -1,0 +1,198 @@
+# f_helpers.sh - the sourced helpers missing or cut short (a damaged image, a
+# half-applied change): what each script that uses one does then. A file cut
+# inside a function ends the shell that reads it, so each reads its helper in
+# a subshell; every byte of the helper is tried as the last one.
+#
+# x7-apppid.sh: x7-launch starts nothing beside a live process of the pid
+# file's number, S90x7games ends it; with no such process both go on.
+#
+# The script runs are the product's scripts with their paths moved under $W.
+
+H=$W/helpers
+mkdir -p "$H/run"
+APPPID_LIB=$OVL/usr/libexec/x7-apppid.sh
+
+# <helper> <folder>: its every prefix, from none of it to all of it
+cuts() {
+	local n size
+
+	mkdir -p "$2"
+	size=$(wc -c <"$1")
+	for ((n = 0; n <= size; n++)); do
+		printf -v name '%05d' "$n"
+		head -c "$n" "$1" >"$2/$name"
+	done
+}
+# a string of one letter per cut, as "<count>x<letter> ..."
+runs() {
+	fold -w1 | uniq -c | awk '{ printf "%s%dx%s", (NR > 1 ? " " : ""), $1, $2 }'
+}
+
+# processes with a chosen argv0; run-tests.sh kills what is left
+hp_start() {	# hp_start <argv0>: sets P
+	local i=0
+
+	(exec -a "$1" "$BIN/pauser") &
+	P=$!
+	disown "$P"
+	HELD+=("$P")
+	while [ "$(tr '\0' '\n' <"/proc/$P/cmdline" 2>/dev/null | head -n 1)" != "$1" ]; do
+		i=$((i + 1))
+		[ $i -lt 200 ] || { fail "no process as $1"; break; }
+		sleep 0.02
+	done
+}
+alive() {	# a process, and not a zombie
+	grep -q '^State:[[:space:]]*[^Z]' "/proc/$1/status" 2>/dev/null
+}
+"$BIN/pauser" &
+HP_DEAD=$!
+kill -9 "$HP_DEAD"
+wait "$HP_DEAD" 2>/dev/null
+
+# ------------------------------------------------------------- every cut
+cuts "$APPPID_LIB" "$H/apppid"
+N=$(wc -c <"$APPPID_LIB")
+
+f=$H/cut-launch.sh
+: >"$f"
+extract_fn "$OVL/usr/bin/x7-launch" app_running "$f"
+rewrite "$f" "/usr/libexec/x7-apppid.sh" '"$LIB"'
+cat >>"$f" <<EOF
+APP_PID=$H/cut.pid
+for LIB in "\$@"; do if app_running; then printf r; else printf n; fi; done 2>/dev/null
+echo
+EOF
+f=$H/cut-s90.sh
+echo 's90() {' >"$f"
+extract "$OVL/etc/init.d/S90x7games" '^app=$' '^running\(\) \{$' "$f"
+rewrite "$f" "running() {" "}"
+rewrite "$f" "/usr/libexec/x7-apppid.sh" '"$LIB"'
+rewrite "$f" "/run/x7-app.pid" "$H/cut.pid"
+cat >>"$f" <<'EOF'
+for LIB in "$@"; do s90; if test -n "$app"; then printf r; else printf n; fi; done 2>/dev/null
+echo
+EOF
+
+# shellcheck disable=SC2046
+family "helpers/apppid-cuts" $(shell_readers launch s90)
+cut_answers() {
+	local n s
+
+	for s in "${SHELLS[@]}"; do
+		for n in launch s90; do
+			ANS[$n.$s]=$(sh_run "$s" "$H/cut-$n.sh" "$H/apppid"/* 2>"$W/err" |
+				tr -d '\n' | runs)
+		done
+	done
+}
+hp_start /usr/bin/sleep
+echo "$P" >"$H/cut.pid"
+cut_answers
+# cut short (by more than the last newline): any live process counts (r);
+# whole: the rule says this one is no app (n)
+judge "a live process that is no app, every cut" "$((N - 1))xr 2xn"
+echo "$HP_DEAD" >"$H/cut.pid"
+cut_answers
+judge "a dead pid, every cut" "$((N + 1))xn"
+kill -9 "$P"
+family_end
+
+# ------------------------------------------------------- the whole scripts
+head -c "$(($(grep -bo 'echo yes' "$APPPID_LIB" | cut -d: -f1) + 4))" \
+	"$APPPID_LIB" >"$H/lib.cut"
+head -c 100 "$APPPID_LIB" >"$H/lib.head"
+: >"$H/lib.empty"
+declare -A HLIB=([whole]=$APPPID_LIB [missing]=$H/none [cut]=$H/lib.cut
+	[comments]=$H/lib.head [empty]=$H/lib.empty)
+
+# the script, with no emulator running and no real /run, /tmp or log
+hcopy() {	# hcopy <script> <out>
+	local text
+
+	text=$(cat "$1")
+	rewrite_in() { text=${text//"$1"/"$2"}; }
+	case $text in
+	*/usr/libexec/x7-apppid.sh*) ;;
+	*) fail "${1##*/} no longer reads x7-apppid.sh (the test's rewrite)" ;;
+	esac
+	rewrite_in /run/ "$H/run/"
+	rewrite_in /usr/libexec/x7-apppid.sh '"$LIB"'
+	rewrite_in /tmp/x7-system "$H/sys"
+	rewrite_in /dev/kmsg "$H/kmsg"
+	{
+		echo 'pidof() { return 1; }'
+		echo 'mountpoint() { return 1; }'
+		echo 'sync() { :; }'
+		echo 'usleep() { sleep 0.05; }'
+		printf '%s\n' "$text"
+	} >"$2"
+}
+hcopy "$OVL/usr/bin/x7-launch" "$H/x7-launch"
+hcopy "$OVL/etc/init.d/S90x7games" "$H/S90x7games"
+
+# shellcheck disable=SC2046
+family "helpers/apppid-launch" $(shell_readers launch)
+# x7-launch's exit: 4 a game or app runs, 3 it went on (and found no core)
+start_game() {	# start_game <case> <helper state> <pid or ""> <want>
+	local s
+
+	rm -f "$H/run/x7-app.pid"
+	[ -z "$3" ] || echo "$3" >"$H/run/x7-app.pid"
+	for s in "${SHELLS[@]}"; do
+		XENV="LIB=${HLIB[$2]}" sh_run "$s" "$H/x7-launch" gpsp \
+			/nonexistent/game.gba >/dev/null 2>"$H/err.$s"
+		ANS[launch.$s]=$?
+	done
+	judge "helper $2, $1" "$4"
+}
+hp_start /usr/bin/x7-sandbox
+BOX=$P
+hp_start /usr/bin/sleep
+OTHER=$P
+for st in whole missing cut comments empty; do
+	start_game "the running app's pid" "$st" "$BOX" 4
+	if [ "$st" = whole ]; then
+		start_game "another live process" "$st" "$OTHER" 3
+	else
+		start_game "another live process" "$st" "$OTHER" 4
+		# (the copy's path for the helper is $LIB, in the message too)
+		grep -q "is missing or broken: process $OTHER is taken" "$H/err.sh" ||
+			fail "helper $st: the refusal does not name the helper"
+	fi
+	start_game "a dead pid" "$st" "$HP_DEAD" 3
+	start_game "a file that is no number" "$st" junk 3
+	start_game "no pid file" "$st" "" 3
+done
+kill -9 "$BOX" "$OTHER"
+family_end
+
+# shellcheck disable=SC2046
+family "helpers/apppid-s90" $(shell_readers s90)
+power_off() {	# power_off <case> <helper state> <argv0> <killed|left>
+	local s
+
+	for s in "${SHELLS[@]}"; do
+		hp_start "$3"
+		echo "$P" >"$H/run/x7-app.pid"
+		XENV="LIB=${HLIB[$2]}" sh_run "$s" "$H/S90x7games" stop \
+			>/dev/null 2>"$H/err.$s"
+		[ $? = 0 ] && ANS[s90.$s]=left || ANS[s90.$s]="failed"
+		if [ "${ANS[s90.$s]}" = left ] && ! alive "$P"; then
+			ANS[s90.$s]=killed
+		fi
+		kill -9 "$P" 2>/dev/null
+	done
+	judge "helper $2, $1" "$4"
+}
+for st in whole missing cut comments empty; do
+	power_off "the app is ended" "$st" /usr/bin/x7-sandbox killed
+	power_off "the app's own process is ended" "$st" /share/apps/demo/run killed
+	if [ "$st" = whole ]; then
+		power_off "another process is left" "$st" /usr/bin/sleep left
+	else
+		power_off "another process of that number is ended too" "$st" \
+			/usr/bin/sleep killed
+	fi
+done
+family_end

@@ -65,7 +65,7 @@ may LAUNCH_C $FE/play.[ch] $FE/fnhold.[ch] $FE/apps_run.[ch] $FE/launch[-_]*.[ch
 # x7-launch and its parts: every /usr/libexec file it sources, x7-launch*
 need LAUNCH_SH $BIN/x7-launch
 for p in $(sed -E 's/^[[:space:]]*#.*//' $BIN/x7-launch |
-	grep -oE '(^|&&|\|\||;|then)[[:space:]]*\.[[:space:]]+[^[:space:];]+' |
+	grep -oE '(^|&&|\|\||;|then|\$\()[[:space:]]*\.[[:space:]]+[^[:space:];]+' |
 	sed -E 's/.*\.[[:space:]]+//; s/["\x27]//g'); do
 	if [ -f "$LIBEXEC/${p##*/}" ]; then
 		may LAUNCH_SH "$LIBEXEC/${p##*/}"

@@ -47,23 +47,25 @@ EMUS="retroarch pcsx4all x7-files"
 pids=$(pidof $EMUS)
 app=
 test -f /run/x7-app.pid && read -r app < /run/x7-app.pid
-case "$app" in
-''|*[!0-9]*) app= ;;
-esac
-test "$app" -gt 1 2>/dev/null || app=
-# a live x7-sandbox (it stays as the parent of every user app, root or
-# not), or the app's own process under /share/apps (x7-sandbox writes the
-# child's pid there when x7-launch was a process group leader, and its
-# child leads the app's session: the same signals reach the same app).
-# The file can outlive a crash, and the number can belong to another
-# process by now: only those two cmdlines count. This is x7-launch's
-# app_running and x7-hwmon's app_pid_live (x7-launch: "THE rule for
-# reading the file").
+# Is that number the app? x7-apppid.sh has the rule, as x7-launch reads it:
+# a live x7-sandbox (it stays as the parent of every user app, root or not),
+# or the app's own process under /share/apps (x7-sandbox writes the child's
+# pid there when x7-launch was a process group leader, and its child leads
+# the app's session: the same signals reach the same app). The file can
+# outlive a crash, and the number can belong to another process by now.
+# In a subshell: a missing or cut file must not end this script before it
+# has ended anything. Then the number is taken for the app if a process has
+# it: at power-off, ending a stranger costs less than an app still writing.
 if test -n "$app"; then
-	first=$(tr '\0' '\n' < "/proc/$app/cmdline" 2>/dev/null | head -n 1)
-	case "$first" in
-	*/x7-sandbox|/share/apps/*) ;;
-	*) app= ;;
+	case $(. /usr/libexec/x7-apppid.sh && x7_app_pid "$app") in
+	yes) ;;
+	no) app= ;;
+	*)
+		case "$app" in
+		*[!0-9]*) app= ;;
+		esac
+		test "$app" -gt 1 2>/dev/null && test -d "/proc/$app" || app=
+		;;
 	esac
 fi
 running() {
