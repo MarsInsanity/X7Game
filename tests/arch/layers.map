@@ -46,6 +46,10 @@ draw ease.c ease.h layer.c layer.h blend.h spin.c spin.h
 draw r3d.c r3d.h scene.c scene.h binreader.c binreader.h
 draw setmodel.c setmodel.h foldermodel.c foldermodel.h frame3d.c frame3d.h
 draw tint.c tint.h perf.h x7alloc.h
+# movelog.h: the slow frame's counters (the card, the vsync wait), inline, as
+# perf.h's; fb.c and the views add to them. Its movelog_*() calls are the
+# frame's: movelog.c (shell) has them, a link-time reach upwards.
+draw movelog.h
 # frameclock.h: now_ms(). Each program's main file defines it (main.c,
 # x7ui_core.c): a link-time reach upwards, not an include.
 draw frameclock.h
@@ -91,8 +95,6 @@ services launch_play.c launch_fnhold.c launch_apps.c
 services usbxfer.c usbxfer.h
 # sfx: plays the sounds, and also decides them from the pages' state.
 services sfx.c sfx.h
-# movelog: the slow-frame log. fb.c and the views feed it.
-services movelog.c movelog.h
 
 # ----------------------------------------------------------------- pages
 # page.h: the page type and the calls a page makes to move between
@@ -132,5 +134,8 @@ shell main.c main.h frame.c frame.h nav.c nav.h
 # ui: the header, the status, the repair panel, draw_ui().
 shell ui.c ui.h
 shell frametime.c frametime.h standby.c standby.h hooks.c
+# movelog.c: the slow frame's log line. Only frame.c calls it, and the line
+# says which page was up, so it reads the screens' state.
+shell movelog.c
 # the other programs' main() (x7thumb.c: x7-thumb's)
 shell x7ui_main.c x7files.c x7-arcadeset.c x7thumb.c
