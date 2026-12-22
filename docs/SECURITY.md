@@ -120,23 +120,26 @@ damaged `security` does not stop the play time being counted on the card.
 locked (3.6):
 
 - one that cannot be opened (never mistaken for "no file");
-- an empty one;
 - one with a `pin_` line but no whole pair of `pin_salt` and `pin_hash`, or
   with either of them not decoding;
+- one with neither a PIN nor a `child=` line (every build writes `child=`;
+  an empty file is one);
+- one cut short: it says `has_end=1` and `end=1` is missing (8);
 - a damaged one no PIN could be taken from;
 - a missing one while `/boot` did not mount.
 
 An open or read error at start-up is tried three more times (over 0.6 s)
 first. When `security` is unreadable for what is in it and `security.tmp` is
-a whole copy (it ends with a line break, holds `limit_min=`, and its PIN
-lines are whole), the copy takes the file's place; a copy without a PIN never
-replaces a file that has a `pin_` line.
+a whole copy (it ends with a line break, holds `limit_min=`, is not cut short
+and its PIN lines are whole), the copy takes the file's place; a copy without
+a PIN never replaces a file that has a `pin_` line. A NUL in a damaged file
+is read as a line break, so the lines after it are kept.
 
 **A user who never set a PIN is not locked out by anything the console
 writes.** A new card has no security file; a file written without a PIN (by
-this or an older build, or after "Remove PIN") has no `pin_` line. A
-`security.tmp` with no `security` that is empty, NUL-filled or cut inside the
-PIN lines is a first save that never finished (every later save leaves
+this or an older build, or after "Remove PIN") has `child=` and no `pin_`
+line. A `security.tmp` with no `security` that is empty, NUL-filled or cut
+short is a first save that never finished (every later save leaves
 `security` in place), so there was no PIN: it is deleted.
 
 Exact formats are in section 8.
@@ -277,7 +280,14 @@ whether child mode is on cannot be known then.
   countdown; A does nothing until it reaches zero. The "tries left" count
   on the screen is the card's: five minus the wrong tries on it; after a
   wait one try is taken ("tries left: 1"), and a wrong one waits again.
-- Every wrong try is written to the card at once (`fail`), and the count
+- On a **damaged** file whose PIN still loads (a NUL in it, `pin_iters` past
+  the cap), wrong tries are **not saved**: the console does not write a
+  damaged file until the right PIN has been entered. The five tries and the
+  wait hold while it runs, but a restart gives the tries back. The right PIN
+  lets the next save repair the file. The File Manager does not ask for the
+  PIN on such a file (4.1a).
+- Otherwise every wrong try is written to the card at once (`fail`), and
+  the count
   is **the card's, not a program's**: the frontend, the File Manager
   started again and again, and a restart all add to the same number. Four
   wrong tries, a quit and a start, and one more are the fifth and wait.
@@ -909,7 +919,8 @@ mode.
 child mode off, no limit"):
 
 ```
-version=1
+version=2
+has_end=1
 pin_len=4
 pin_iters=20000
 pin_salt=00112233445566778899aabbccddeeff
@@ -929,12 +940,17 @@ allow_game=psx/Metal Gear Solid.cue
 allow_hide_game=gb/Zelda.gb
 block_app=retroarch
 allow_app=pcsx4all
+end=1
 ```
 
-- The order above is the write order: scalars first, lists last. A power
-  cut between the temporary file's write and the rename leaves a
-  truncated temporary file, and the next start reads that one (2 above) -
-  the settings that survive are the ones worth keeping.
+- The order above is the write order: scalars first, lists last, then
+  `end=1`. A file that says `has_end=1` and lacks `end=1` was cut short and
+  is not used (2): a list cut off would otherwise read as a shorter list.
+- rc1 and rc2 wrote `version=1` and neither line. Their files stay valid and
+  become version 2 at the next save, not at start-up. Both read a version 2
+  file (they skip the lines they do not know). If one of them saves it again
+  it keeps `version=2` and drops `has_end` and `end`, which is why the rule
+  hangs on `has_end`, not on the number.
 - `child` is 1 or 0; any other value that is not empty counts as child mode.
 - `mode` is `block` or `allow`; each mode writes only its own list keys.
 - `boot_lock` is the "Lock at start-up" switch (3.4): 1 or 0, meaningful

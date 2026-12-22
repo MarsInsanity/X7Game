@@ -10,9 +10,8 @@
 #   - x7-childmode and x7-remoted say the same;
 #   - where the frontend is closed or in child mode, they say child mode;
 #   - in child mode, pt_child_allows lets through nothing the frontend hides.
-# pt_child_allows is not asked about a file the frontend calls unreadable:
-# x7-launch only reaches it in child mode, from a frontend that is locked, a
-# shell or a remote that child mode refuses.
+#   - where the frontend calls the file unreadable, pt_child_allows lets
+#     nothing through.
 # run-tests.sh runs this; X7_BUSYBOX adds the shell readers under BusyBox.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -78,6 +77,8 @@ run_one() {
 			bad="$bad frontend $sec, x7-childmode=$cm"
 		[ "$sec" != child ] || [ "$pt" = 0 ] || [ "$vis" = 1 ] ||
 			bad="$bad pt_child_allows lets a hidden port start"
+		[ "$sec" != closed ] || [ "$pt" = 0 ] ||
+			bad="$bad frontend closed, pt_child_allows starts it"
 		[ "$wsec" = - ] || [ "$sec" = "$wsec" ] ||
 			bad="$bad security.c=$sec want $wsec"
 		[ "$wcm" = - ] || [ "$cm" = "$wcm" ] ||
@@ -95,6 +96,20 @@ row() {	# row <name> <security.c> <child mode> <file, printf %b>
 
 GOOD="${HEAD}fail=0\nfail_until=0\nchild=1\nmode=block\n${TAIL}block_game=ports/demo\n"
 ALLOW="${HEAD}child=1\nmode=allow\n${TAIL}allow_sys=nes\nallow_sys=ports\n"
+
+# what the console writes now: version 2, ending in end=1
+GOOD2="version=2\nhas_end=1\n${GOOD#version=1\\n}end=1\n"
+ALLOW2="version=2\nhas_end=1\n${ALLOW#version=1\\n}end=1\n"
+
+row "version 2, blocked" child 1 "$GOOD2"
+row "version 2, allowed" child 1 "$ALLOW2"
+row "version 2, CRLF" child 1 "${GOOD2//\\n/\\r\\n}"
+row "version 2 without its end" closed 1 "version=2\nhas_end=1\n${PIN}child=0\nblock_sys=ports\n"
+row "version 2 without its end, no PIN" closed 1 "version=2\nhas_end=1\nchild=0\n"
+row "version 2 as rc2 saves it again" child 1 "version=2\n${GOOD#version=1\\n}"
+row "no PIN and no child= line" closed 1 "version=1\nmode=allow\nallow_sys=ports\n"
+row "lines after a NUL" child 1 "${HEAD}child=1\n\0block_sys=ports\n"
+row "too big, no PIN" closed 1 "child=1\n$(head -c 1048576 /dev/zero | tr '\0' x)\n"
 
 row "a whole file, blocked" child 1 "$GOOD"
 row "a whole file, allowed" child 1 "$ALLOW"
@@ -125,7 +140,7 @@ row "unknown mode, allow list" child 1 "${HEAD}child=1\nmode=banana\nallow_sys=n
 row "a future version" child 1 "version=999\n${PIN}pin_kdf=new\nshiny=1\nchild=1\nmode=block\n"
 
 # each whole file cut after every line, and in the middle of every line
-for text in "$GOOD" "$ALLOW" "${GOOD//\\n/\\r\\n}"; do
+for text in "$GOOD" "$ALLOW" "${GOOD//\\n/\\r\\n}" "$GOOD2" "$ALLOW2"; do
 	printf '%b' "$text" >"$W/whole"
 	size=$(wc -c <"$W/whole")
 	off=0

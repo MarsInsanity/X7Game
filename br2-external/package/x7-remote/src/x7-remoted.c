@@ -620,10 +620,11 @@ static int int_value(const char *v, int *zero)
  * "child=" does not clear an earlier "child=1".  Neither file: no security
  * yet, so not child mode.
  *
- * A security file security.c calls unreadable is child mode too: an empty
- * one, and one with a pin_ line but no whole pin_salt and pin_hash, or with
- * either of the two not decoding (not asked of a security.tmp with no file:
- * the frontend drops an unfinished first save). */
+ * A security file security.c calls unreadable is child mode too: one with a
+ * pin_ line but no whole pin_salt and pin_hash, or with either of the two
+ * not decoding; one with neither a PIN nor a child= line (an empty one); one
+ * cut short, with has_end= and no end=1 (not asked of a security.tmp with no
+ * file: the frontend drops an unfinished first save). */
 static int hex_value(const char *v, size_t n)
 {
 	return strlen(v) == n && strspn(v, "0123456789abcdefABCDEF") == n;
@@ -637,6 +638,7 @@ static int child_mode(void)
 	size_t len;
 	int r, child = 0, own = 1;
 	int pins = 0, bad = 0, salt = 0, hash = 0;
+	int due = 0, ended = 0, seen = 0;
 
 	if (stat(s, &st) != 0 && lstat(s, &st) != 0) {
 		/* the leftover of an interrupted write is read the same
@@ -659,9 +661,9 @@ static int child_mode(void)
 	r = read_small(s, SEC_MAX - 1, &buf, &len);
 	if (r != 0)
 		return 1;	/* unreadable, or at the 1 MiB bound */
-	if (memchr(buf, 0, len) != NULL || (own && !len)) {
+	if (memchr(buf, 0, len) != NULL) {
 		free(buf);
-		return 1;	/* a NUL: damaged, not trusted; or empty */
+		return 1;	/* a NUL: damaged, not trusted */
 	}
 	for (line = buf; line && *line; ) {
 		char *e = strchr(line, '\n');
@@ -686,9 +688,14 @@ static int child_mode(void)
 				    !(hash = hex_value(eq + 1, 64)))
 					bad = 1;
 			}
+			if (strcmp(k, "has_end") == 0)
+				due = 1;
+			if (strcmp(k, "end") == 0)
+				ended = strcmp(eq + 1, "1") == 0;
 			if (strcmp(k, "child") == 0) {
 				int zero = 0, iv = int_value(eq + 1, &zero);
 
+				seen = 1;
 				if (iv > 0)
 					child = !zero;
 				else if (iv < 0)
@@ -698,7 +705,8 @@ static int child_mode(void)
 		line = e ? e + 1 : NULL;
 	}
 	free(buf);
-	if (own && pins && (bad || !salt || !hash))
+	if (own && (bad || (due && !ended) ||
+		    (!(salt && hash) && (pins || !seen))))
 		return 1;
 	return child;
 }

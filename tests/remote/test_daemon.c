@@ -391,7 +391,7 @@ static void test_gate(void)
 	wtext(p, "child=\n");
 	check(child_mode() == 0, "child= (empty: the line is ignored)");
 	wtext(p, "volume=25\n");
-	check(child_mode() == 0, "no child= line");
+	check(child_mode() == 1, "no child= line and no PIN: not a written file");
 	wtext(p, "child=abc\n");
 	check(child_mode() == 1, "an unparsable child= is child mode");
 	wtext(p, "child=0 \n");
@@ -415,13 +415,13 @@ static void test_gate(void)
 	check(child_mode() == 0, "the last child= wins, indented or not");
 	wtext(p, "child=1\nchild=\n");
 	check(child_mode() == 1, "an empty child= is ignored, not read as 0");
-	wtext(p, "Child=1\n");
+	wtext(p, "child=0\nChild=1\n");
 	check(child_mode() == 0, "Child=1 (the key is child exactly)");
-	wtext(p, "child =1\n");
+	wtext(p, "child=0\nchild =1\n");
 	check(child_mode() == 0, "child =1 (a blank before the = is another key)");
-	wtext(p, "xchild=1\n");
+	wtext(p, "child=0\nxchild=1\n");
 	check(child_mode() == 0, "xchild=1");
-	wtext(p, "# child=1\n");
+	wtext(p, "child=0\n# child=1\n");
 	check(child_mode() == 0, "# child=1 (a comment)");
 	wtext(p, "child=0\r\nchild=1\r\n");
 	check(child_mode() == 1, "CRLF lines, the last child= wins");
@@ -441,6 +441,10 @@ static void test_gate(void)
 		 "pin_hash=00000000000000000000000000000000"
 		 "00000000000000000000000000000007\nchild=0\n");
 	check(child_mode() == 0, "a whole salt and hash, child=0");
+	wtext(p, "version=2\nhas_end=1\nchild=0\nblock_sys=nes\n");
+	check(child_mode() == 1, "cut short: has_end and no end=1");
+	wtext(p, "version=2\nhas_end=1\nchild=0\nblock_sys=nes\nend=1\n");
+	check(child_mode() == 0, "a whole version 2 file");
 	{
 		/* the whole file is read (a child= past the old 4095-byte
 		 * buffer is still found), a file with a NUL in it is
