@@ -5,6 +5,8 @@ higher one (common, store, draw, widgets, services, pages, shell). common is
 the whole of br2-external/common, the code programs share: it knows nothing
 of the UI, so it includes nothing of the frontend. store is the stored
 settings: under draw, which reads them, so that they include no drawing.
+Reading and writing them come in the same headers, so the drawing layers
+(draw, widgets) may name a function that writes them only in STORE_WRITERS.
 
 An include is the only way to name another file's function or variable that
 the rule can see, so a .c file may not declare one by hand either: a
@@ -48,6 +50,11 @@ ALLOW_MAX = 39
 # removed or a moved file, and give a move its reason in layers.map.
 LAYER_FILES = {"store": 7, "draw": 42, "widgets": 36, "services": 62, "pages": 71,
                "shell": 17}
+# The files of draw and widgets that write the stored settings today. The
+# others only read them. An entry that writes nothing any more goes.
+STORE_WRITERS = {"handheld.c", "i18n.c", "theme.c"}
+STORE_WRITES = re.compile(r"\b(sysconf_set|sysconf_set_int|sysconf_clear|"
+                          r"bootfile_write|bootfile_remove|cfgwrite_file)\b")
 COMMENT = re.compile(r'''("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')'''
                      r'''|/\*.*?\*/|//[^\n]*''', re.S)
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*(["<])([^">\n]+)[">]', re.M)
@@ -313,6 +320,23 @@ for n, (own, _, declared) in names.items():
     for symbol in declared - own:
         if symbol in defined_in:    # not the C library's (environ)
             found.setdefault((program(n), "declares", symbol), []).append(n)
+
+# the drawing layers read the stored settings, and do not write them
+writers = set()
+for name in sorted(paths):
+    if layer_of.get(name) not in ("draw", "widgets"):
+        continue
+    calls = sorted(set(STORE_WRITES.findall(LITERAL.sub('""', source(name)))))
+    if not calls:
+        continue
+    writers.add(program(name))
+    if program(name) not in STORE_WRITERS:
+        fail("%s (%s) writes the stored settings (%s): drawing code reads "
+             "them; do the writing in a page or a service" %
+             (name, layer_of[name], ", ".join(calls)))
+for name in sorted(STORE_WRITERS - writers):
+    fail("STORE_WRITERS names %s, which writes no stored setting from draw "
+         "or widgets: take it out of check-layers.py" % name)
 
 allowed = set()
 for line in lines("layers.allow"):

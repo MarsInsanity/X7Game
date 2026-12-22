@@ -5,7 +5,9 @@
 #   common    br2-external/common, the code programs share: it knows nothing
 #             of the UI. The whole folder is this layer: no line here
 #   store     the stored settings (the card's, the boot partition's), which
-#             the drawing reads: they include no drawing
+#             the drawing reads: they include no drawing. Only the files
+#             in check-layers.py's STORE_WRITERS write them from draw or
+#             widgets
 #   draw      pixels, text, 3D, animation curves, the screen and the pad
 #   widgets   things on a page that any page can use; libx7ui is mostly
 #             draw + widgets
