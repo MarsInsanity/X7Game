@@ -355,16 +355,16 @@ ck_view "SF3 Child mode: a folder with every game blocked is not listed" \
 # the Game Switcher: a position saved for a game in Cat is found by its
 # path, and A starts that game (not the one of the same name at the top)
 sf_pos() {	# sf_pos <root> <folder> <entry> <saved>
-	python3 -I - "$1/share/system/positions" "$2" "$3" "$4" <<'PY'
+	python3 -I - "$1/share/system/positions" "$2" "$3" "$4" "${5:-main}" <<'PY'
 import struct, sys
-d, folder, entry, saved = sys.argv[1:5]
+d, folder, entry, saved, profile = sys.argv[1:6]
 w, h = 320, 240
 hsh = 0xcbf29ce484222325
-for b in ("main\n" + folder + "\n" + entry).encode():
+for b in (profile + "\n" + folder + "\n" + entry).encode():
     hsh = ((hsh ^ b) * 0x100000001b3) & 0xffffffffffffffff
 key = "%016x" % hsh
 open(d + "/" + key + ".pos", "w").write(
-    "profile=main\nfolder=%s\nentry=%s\nsaved=%s\n" % (folder, entry, saved))
+    "profile=%s\nfolder=%s\nentry=%s\nsaved=%s\n" % (profile, folder, entry, saved))
 px = b"".join(struct.pack("<H", ((x * 31 // (w - 1)) << 11) |
                           ((y * 63 // (h - 1)) << 5) | 0x1F)
                for y in range(h) for x in range(w))
@@ -383,6 +383,24 @@ ck "SF3 Switcher: the position of a game in a folder is listed" \
    grep -qF 'x7fe: switcher open n=1' "$LOG/sf3h.err"
 ck "SF3 Switcher: A starts that game, by its path" \
    grep -q "launching .*/share/roms/psx/Cat/Beta.sfc on " "$LOG/sf3h.err"
+# a deleted game keeps no place, in either profile: a file added later under
+# its name starts afresh
+sf_g_tree
+SF_P=$G/share/system/positions
+mkdir -p "$SF_P"
+SF_KEY=$(sf_pos "$G" psx 'Cat/Beta.sfc' 1700000000)
+SF_KEYC=$(sf_pos "$G" psx 'Cat/Beta.sfc' 1700000000 child)
+SF_KEYT=$(sf_pos "$G" psx 'Beta.sfc' 1700000001)
+: >"$SF_P/$SF_KEY.stale"
+sf_run sf3p "$G" "w200,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+ck "SF3 delete: the game went" test ! -e "$G/share/roms/psx/Cat/Beta.sfc"
+ck "SF3 delete: its place, picture and mark went" \
+   test ! -e "$SF_P/$SF_KEY.pos" -a ! -e "$SF_P/$SF_KEY.x7th" -a \
+	! -e "$SF_P/$SF_KEY.stale"
+ck "SF3 delete: child mode's place of it too" \
+   test ! -e "$SF_P/$SF_KEYC.pos" -a ! -e "$SF_P/$SF_KEYC.x7th"
+ck "SF3 delete: the other game's place stayed" \
+   test -e "$SF_P/$SF_KEYT.pos" -a -e "$SF_P/$SF_KEYT.x7th"
 ck "SF3 Switcher: the game of the same name at the top level did not start" \
    bash -c '! grep -q "psx/Beta.sfc on " "$0"' "$LOG/sf3h.err"
 

@@ -265,6 +265,7 @@ struct games_del {
 	/* filled in: */
 	int rc;
 	char msg[160];
+	uint64_t freed;		/* what the removed files held */
 };
 int games_delete_game(struct games_del *d);
 /* What games_delete() will do with the game <g> of the i-th shown

@@ -1298,7 +1298,8 @@ void games_reload(int i)
  * is unlinked, its target is not touched); an entry on another device
  * (a mount point) is refused, never crossed. 0 done, -1 an entry
  * could not be removed (earlier ones may already be gone) */
-static int rm_dir(DIR *d, dev_t root_dev, int *kept)
+static int rm_dir(DIR *d, dev_t root_dev, int *kept, const char *skip,
+		  uint64_t *bytes)
 {
 	struct dirent *de;
 	int err = 0;
@@ -1308,7 +1309,8 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept)
 		struct stat st;
 		int dfd;
 
-		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
+		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..") ||
+		    (skip && !strcmp(de->d_name, skip)))
 			continue;
 		if (save_like(de->d_name)) {
 			*kept = 1;
@@ -1331,6 +1333,8 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept)
 		if (S_ISLNK(st.st_mode) || S_ISREG(st.st_mode)) {
 			if (unlinkat(dirfd(d), name, 0))
 				err = -1;
+			else if (S_ISREG(st.st_mode))
+				*bytes += (uint64_t)st.st_size;
 		} else if (S_ISDIR(st.st_mode)) {
 			DIR *sd;
 
@@ -1348,7 +1352,7 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept)
 			}
 			int sub_kept = 0;
 
-			if (rm_dir(sd, root_dev, &sub_kept))
+			if (rm_dir(sd, root_dev, &sub_kept, NULL, bytes))
 				err = -1;
 			closedir(sd);
 			/* a folder that holds a save stays, and so do
@@ -1368,10 +1372,14 @@ static int rm_dir(DIR *d, dev_t root_dev, int *kept)
 
 /* remove the folder <path> and everything in it, or a single file;
  * root_dev is the device the game lives on (see rm_dir()). A save or
- * a memory-card image inside is kept and the folder stays for it.
+ * a memory-card image inside is kept and the folder stays for it. The
+ * file that starts the game (start, or NULL) goes last, and only when all
+ * else went: a delete cut short still lists the game, to be done again.
+ * bytes: what the files removed held is added.
  * 0 done, -1 nothing was removed, -2 only partly (some entries may
  * already be gone) */
-static int rm_tree(const char *path, dev_t root_dev)
+static int rm_tree(const char *path, dev_t root_dev, const char *start,
+		   uint64_t *bytes)
 {
 	struct stat st;
 	DIR *d;
@@ -1394,7 +1402,14 @@ static int rm_tree(const char *path, dev_t root_dev)
 		close(dfd);
 		return -1;
 	}
-	err = rm_dir(d, root_dev, &kept);
+	err = rm_dir(d, root_dev, &kept, start, bytes);
+	if (!err && start && !fstatat(dirfd(d), start, &st,
+				      AT_SYMLINK_NOFOLLOW)) {
+		if (unlinkat(dirfd(d), start, 0))
+			err = -1;
+		else if (S_ISREG(st.st_mode))
+			*bytes += (uint64_t)st.st_size;
+	}
 	closedir(d);
 	if (err)
 		return -2;	/* partly: some entries may be gone */
@@ -1730,7 +1745,8 @@ out:
  * keeping those another sheet in the folder still names (cd_rm_tracks()).
  * The sheet itself is not removed here. *removed: the files that went.
  * 0 ok, -1 a track could not be removed */
-static int rm_cd_refs(const char *base, const char *entry, int *removed)
+static int rm_cd_refs(const char *base, const char *entry, int *removed,
+		      uint64_t *bytes)
 {
 	struct tracks t = { 0 };
 	char path[1400];
@@ -1743,11 +1759,15 @@ static int rm_cd_refs(const char *base, const char *entry, int *removed)
 		return -1;
 	}
 	for (i = 0; i < t.n; i++) {
+		struct stat st;
+
 		snprintf(path, sizeof(path), "%s/%s", base, t.v[i]);
-		if (unlink(path))
+		if (lstat(path, &st) || unlink(path)) {
 			rc = -1;
-		else
+		} else {
 			(*removed)++;
+			*bytes += (uint64_t)st.st_size;
+		}
 	}
 	free(t.v);
 	return rc;
@@ -2982,6 +3002,10 @@ static void games_recount(int i, const char *base)
 			shown[nshown++] = j;
 }
 
+/* what the files the last games_delete() removed held (0 for a game in a
+ * folder that sorts games: Storage, which asks, has no row for one) */
+static uint64_t del_bytes;
+
 /* remove the game <g> of the system <i> for good: its file (or, for a game
  * that is a sub-folder of its own, the sub-folder with its contents), its
  * label picture, its gamelist entries. A game in a folder that sorts games
@@ -3006,6 +3030,7 @@ int games_delete(int i, int g)
 	struct stat st, bst;
 	int sidx, rc = 0, tracks = 0;
 
+	del_bytes = 0;
 	if (i < 0 || i >= nshown)
 		return -2;
 	sidx = shown[i];
@@ -3037,7 +3062,7 @@ int games_delete(int i, int g)
 	if (S_ISDIR(st.st_mode)) {
 		if (folder_kind(full, md_roms(s->folder), entry, start,
 				sizeof(start)) == 1)
-			rc = rm_tree(full, bst.st_dev);
+			rc = rm_tree(full, bst.st_dev, start, &del_bytes);
 		else
 			rc = -1;	/* cannot be said: nothing goes */
 	} else if (S_ISREG(st.st_mode)) {
@@ -3046,10 +3071,12 @@ int games_delete(int i, int g)
 			 * (rm_unit()), nothing of the folder's other games */
 			rc = rm_unit(full, bst.st_dev);
 		} else if (ext_is_image(entry) &&
-			   rm_cd_refs(base, entry, &tracks)) {
+			   rm_cd_refs(base, entry, &tracks, &del_bytes)) {
 			rc = -1;	/* tracks stay: keep the game */
 		} else if (unlink(full)) {
 			rc = -1;
+		} else {
+			del_bytes += (uint64_t)st.st_size;
 		}
 		if (rc && tracks)
 			rc = -2;	/* some tracks are gone already */
@@ -3104,6 +3131,7 @@ int games_delete_game(struct games_del *d)
 	 * before the list moves) */
 	has_old = !games_legacy_entry(d->i, d->g, old, sizeof(old));
 	rc = games_delete(d->i, d->g);
+	d->freed = del_bytes;
 	if (rc == -2)
 		return -2;
 	/* the game's own settings go with it, except when the removal was
@@ -3112,6 +3140,9 @@ int games_delete_game(struct games_del *d)
 	 * (rc -1) */
 	if (rc != -3) {
 		settings_drop_entry(folder, entry);
+		/* nor its place in the switcher, the boot resume's marker
+		 * with it: a file added later under the name starts afresh */
+		positions_forget(folder, entry);
 		if (has_old) {
 			/* its heir is gone: the next disc of the folder (the
 			 * folder is one game again, under that very key) must not
@@ -3120,7 +3151,7 @@ int games_delete_game(struct games_del *d)
 			char lp[600], full[700];
 
 			settings_drop_entry(folder, old);
-			positions_clear(folder, old);
+			positions_forget(folder, old);
 			gamelist_remove_exact(folder, old);
 			snprintf(lp, sizeof(lp), "%s/%s/media/x7/%s.x7l", ROMS,
 				 folder, old);
