@@ -18,6 +18,14 @@ all: $(PROGRAMS)
 x7-perfstat: x7-perfstat.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -lm
 
+# x7-position shares the saved positions' files with the frontend:
+# br2-external/common, outside this folder (the Buildroot package passes the
+# path, this is the source tree's). Only what it calls is linked in
+X7_COMMON_DIR ?= ../../../common
+x7-position: x7-position.c $(X7_COMMON_DIR)/x7pos.c $(X7_COMMON_DIR)/x7pos.h
+	$(CC) $(CFLAGS) -I$(X7_COMMON_DIR) -ffunction-sections $(LDFLAGS) \
+		-Wl,--gc-sections -o $@ x7-position.c $(X7_COMMON_DIR)/x7pos.c
+
 install: $(PROGRAMS)
 	install -D -m 0755 x7-hwmon $(DESTDIR)$(PREFIX)/bin/x7-hwmon
 	install -D -m 0755 x7-datapart $(DESTDIR)$(PREFIX)/sbin/x7-datapart

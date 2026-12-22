@@ -3,8 +3,8 @@
  * profile, the folder and the entry), the strict record parsing, the
  * newest-first listing of the current profile only, the boot marker taken
  * once (another profile's used up, not resumed), and a clear that removes
- * the record, the picture and a marker naming it. Runs on the real source (included whole, so the static
- * helpers are checked too); path_of() is stubbed: every absolute path
+ * the record, the picture and a marker naming it. Runs on the real sources (positions.c and
+ * common/x7pos.c, included whole, so the static helpers are checked too); path_of() is stubbed: every absolute path
  * goes under $X7FE_ROOT, whose positions folder the caller made. The
  * records and notes of tests/positions ($X7_POS_GOLDEN) are read too: what
  * x7-position writes (tests/hwmon/position_test.c compares it) and what is
@@ -71,10 +71,16 @@ static int card_unlink(const char *path)
 #define read card_read
 #define lstat(p, s) card_lstat(p, s)
 #define unlink(p) card_unlink(p)
+#include "x7pos.c"
 #include "positions.c"
 #undef unlink
 #undef lstat
 #undef read
+
+/* the static helpers of x7pos.c by the names the checks use */
+#define make_key	x7pos_key
+#define key_ok		x7pos_key_ok
+#define rec_read	x7pos_record_read
 
 /* security.c's: the test turns child mode on and off */
 static int child;

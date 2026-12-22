@@ -20,7 +20,9 @@
  *                a save clears it
  *   boot-resume  the key a start resumes into, written only by save --boot
  * Every file is written to a temporary name, fsynced and renamed, and the
- * record comes last: a record never names a state that was not saved.
+ * record comes last: a record never names a state that was not saved. The
+ * record, its key, the mark and boot-resume are common/x7pos.c's: the
+ * frontend (positions.c) reads, marks and removes the same files with it.
  *
  * The state is the emulator's slot 99 (never one the FN menu lists), asked
  * for through its command FIFO (/run/x7-emu.cmd) and waited for, 10 s at
@@ -72,6 +74,8 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "x7pos.h"
 
 #define DATA_DEFAULT	"/share"
 #define POS_DIR		"system/positions"
@@ -228,9 +232,9 @@ static void plog(const char *fmt, ...)
 	close(fd);
 }
 
-/* out = dir "/" name, or out = path suffix: -1 when it does not fit, and
- * nothing usable written. Built by hand: a printf() form would make the
- * compiler warn about a cut that these checks prevent. */
+/* out = dir "/" name: -1 when it does not fit, and nothing usable written.
+ * Built by hand: a printf() form would make the compiler warn about a cut
+ * that these checks prevent. */
 static int path_join(char *out, size_t len, const char *dir, const char *name)
 {
 	size_t d = strlen(dir), n = strlen(name);
@@ -240,33 +244,6 @@ static int path_join(char *out, size_t len, const char *dir, const char *name)
 	memcpy(out, dir, d);
 	out[d] = '/';
 	memcpy(out + d + 1, name, n + 1);
-	return 0;
-}
-
-static int path_file(char *out, size_t len, const char *dir, const char *key,
-		     const char *ext)
-{
-	size_t d = strlen(dir), k = strlen(key), x = strlen(ext);
-
-	if (d + 1 + k + x + 1 > len)
-		return -1;
-	memcpy(out, dir, d);
-	out[d] = '/';
-	memcpy(out + d + 1, key, k);
-	memcpy(out + d + 1 + k, ext, x + 1);
-	return 0;
-}
-
-/* out = path suffix: -1 when it does not fit */
-static int path_suffix(char *out, size_t len, const char *path,
-		       const char *suffix)
-{
-	size_t p = strlen(path), s = strlen(suffix);
-
-	if (p + s + 1 > len)
-		return -1;
-	memcpy(out, path, p);
-	memcpy(out + p, suffix, s + 1);
 	return 0;
 }
 
@@ -304,26 +281,6 @@ static int positions_dir(char *out, size_t len, int make)
 	return make_dir(out);
 }
 
-/* FNV-1a 64 over profile, a newline, folder, a newline and entry: the
- * position's name. */
-static void position_key(const char *profile, const char *folder,
-			 const char *entry, char out[17])
-{
-	const char *const parts[3] = { profile, folder, entry };
-	uint64_t h = 0xcbf29ce484222325ULL;	/* the offset basis */
-	int i;
-
-	for (i = 0; i < 3; i++) {
-		const unsigned char *s = (const unsigned char *)parts[i];
-
-		for (; *s; s++)
-			h = (h ^ *s) * 0x100000001b3ULL;	/* times the prime */
-		if (i < 2)
-			h = (h ^ '\n') * 0x100000001b3ULL;
-	}
-	snprintf(out, 17, "%016llx", (unsigned long long)h);
-}
-
 /* A folder or entry that fits the record's lines and the files' sizes: not
  * empty, no control character (a newline would forge record lines), short.
  */
@@ -337,120 +294,6 @@ static int arg_ok(const char *s)
 		if ((unsigned char)*s < 0x20 || *s == 0x7f)
 			return 0;
 	return 1;
-}
-
-/* ----------------------------------------------------------------- files */
-
-static int write_all(int fd, const void *data, size_t len)
-{
-	const unsigned char *p = data;
-
-	while (len) {
-		ssize_t n = write(fd, p, len);
-
-		if (n < 0 && errno == EINTR)
-			continue;
-		if (n <= 0)
-			return -1;
-		p += n;
-		len -= (size_t)n;
-	}
-	return 0;
-}
-
-/* The folder of path, fsynced: the rename is what makes the new file
- * whole, but only a synced folder makes the name survive a power cut.
- * Best effort - the file itself is already complete. */
-static void sync_dir(const char *path)
-{
-	char dir[PATH_MAX_LEN];
-	char *slash;
-	int fd;
-
-	if (strlen(path) >= sizeof(dir))
-		return;
-	strcpy(dir, path);
-	slash = strrchr(dir, '/');
-	if (!slash)
-		return;
-	if (slash == dir)
-		slash[1] = 0;
-	else
-		*slash = 0;
-	fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-	if (fd >= 0) {
-		fsync(fd);
-		close(fd);
-	}
-}
-
-/* Write data through <path>.tmp: a reader - or a power cut - sees the old
- * file or the whole new one, never half of it. The temporary name is made
- * new (removed first, then O_EXCL, never through a link): a link planted
- * there is not followed to a file elsewhere. sync: 0 nothing is forced to
- * the card (the picture: the power-off and the next write do it, and a
- * record whose picture did not make it is skipped by the switcher), 1 the
- * file is fsynced, 2 its folder too (the boot marker: it must outlive the
- * power cut). Each forced write costs the card's latency, which the power
- * key waits for. 0 = written. */
-static int write_atomic(const char *path, const void *data, size_t len,
-			int sync)
-{
-	char tmp[PATH_MAX_LEN + 8];
-	int fd, err;
-
-	if (path_suffix(tmp, sizeof(tmp), path, ".tmp"))
-		return -1;
-	unlink(tmp);
-	fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-		  0644);
-	if (fd < 0)
-		return -1;
-	if (write_all(fd, data, len) || (sync && fsync(fd))) {
-		err = errno;
-		close(fd);
-		unlink(tmp);
-		errno = err;
-		return -1;
-	}
-	if (close(fd) || rename(tmp, path)) {
-		err = errno;
-		unlink(tmp);
-		errno = err;
-		return -1;
-	}
-	if (sync > 1)
-		sync_dir(path);
-	return 0;
-}
-
-/* The record, last of the three: it must not name a state or a picture
- * that failed. */
-static int save_record(const char *dir, const char *key, const char *profile,
-		       const char *folder, const char *entry)
-{
-	char path[PATH_MAX_LEN], text[2 * ARG_MAX_LEN + 96];
-	int n;
-
-	if (path_file(path, sizeof(path), dir, key, ".pos"))
-		return -1;
-	n = snprintf(text, sizeof(text),
-		     "profile=%s\nfolder=%s\nentry=%s\nsaved=%lld\n",
-		     profile, folder, entry, (long long)time(NULL));
-	if (n < 0 || (size_t)n >= sizeof(text))
-		return -1;
-	return write_atomic(path, text, (size_t)n, 1);
-}
-
-static int save_boot(const char *dir, const char *key)
-{
-	char path[PATH_MAX_LEN], text[24];
-	int n;
-
-	if (path_file(path, sizeof(path), dir, "boot-resume", ""))
-		return -1;
-	n = snprintf(text, sizeof(text), "%s\n", key);
-	return write_atomic(path, text, (size_t)n, 2);
 }
 
 /* --------------------------------------------------------------- picture */
@@ -586,7 +429,7 @@ static int save_picture(const char *dir, const char *key, const uint16_t *pix,
 	size_t len = 8 + (size_t)w * (size_t)h * 2, i, o;
 	int ret;
 
-	if (path_file(path, sizeof(path), dir, key, ".x7th"))
+	if (x7pos_path(path, sizeof(path), dir, key, X7POS_PICTURE))
 		return -1;
 	buf = malloc(len);
 	if (!buf)
@@ -602,7 +445,11 @@ static int save_picture(const char *dir, const char *key, const uint16_t *pix,
 		buf[o] = (unsigned char)(pix[i] & 0xff);
 		buf[o + 1] = (unsigned char)(pix[i] >> 8);
 	}
-	ret = write_atomic(path, buf, len, 0);
+	/* nothing is forced to the card: the power-off and the next write do
+	 * it, and a record whose picture did not make it is skipped by the
+	 * switcher. Each forced write costs the card's latency, which the
+	 * power key waits for */
+	ret = x7pos_put(path, buf, len, 0);
 	free(buf);
 	return ret;
 }
@@ -1054,14 +901,14 @@ static int save(const char *profile, const char *folder, const char *entry,
 static int save_inner(const char *profile, const char *folder,
 		      const char *entry, int boot, int *fw, int *fh)
 {
-	char dir[PATH_MAX_LEN], key[17], path[PATH_MAX_LEN];
+	char dir[PATH_MAX_LEN], key[X7POS_KEY_LEN + 1], path[PATH_MAX_LEN];
 	uint16_t *pix;
 	size_t page, pitch;
 	int fd, sw, sh, dw, dh, ret;
 
 	double t0 = now();
 
-	position_key(profile, folder, entry, key);
+	x7pos_key(profile, folder, entry, key);
 	plog("save %s/%s profile=%s%s", folder, entry, profile,
 	     boot ? " --boot" : "");
 	if (access(path_env("X7P_EMU_INFO", EMU_INFO), F_OK)) {
@@ -1130,21 +977,24 @@ static int save_inner(const char *profile, const char *folder,
 	}
 	ret = save_picture(dir, key, pix, dw, dh);
 	free(pix);
+	/* the record, last of the three: it must not name a state or a
+	 * picture that failed */
 	if (!ret)
-		ret = save_record(dir, key, profile, folder, entry);
+		ret = x7pos_record_save(dir, profile, folder, entry,
+					(long long)time(NULL), X7POS_SYNC);
 	if (ret) {
 		plog("FAILED: could not write the position: %s", strerror(errno));
 		/* a picture with no record helps nobody */
-		if (!path_file(path, sizeof(path), dir, key, ".x7th"))
+		if (!x7pos_path(path, sizeof(path), dir, key, X7POS_PICTURE))
 			unlink(path);
 		return 1;
 	}
 	/* a fresh save is newer than anything the game did after its last
 	 * position: clear the older mark a self-exit or a crash left */
-	if (!path_file(path, sizeof(path), dir, key, ".stale") &&
-	    unlink(path) && errno != ENOENT)
+	if (x7pos_mark_clear(dir, key))
 		plog("the older mark was left: %s", strerror(errno));
-	if (boot && save_boot(dir, key)) {
+	/* the marker's folder too: it must outlive the power cut */
+	if (boot && x7pos_note_save(dir, key, X7POS_SYNC | X7POS_SYNC_DIR)) {
 		plog("FAILED: could not write boot-resume: %s", strerror(errno));
 		return 1;
 	}
@@ -1154,48 +1004,14 @@ static int save_inner(const char *profile, const char *folder,
 	return 0;
 }
 
-/* The first line of a small file, without its newline; 0 = read. */
-static int first_line(const char *path, char *out, size_t len)
-{
-	char buf[128];
-	ssize_t n;
-	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-
-	if (fd < 0)
-		return -1;
-	n = read(fd, buf, sizeof(buf) - 1);
-	close(fd);
-	if (n <= 0)
-		return -1;
-	buf[n] = 0;
-	buf[strcspn(buf, "\r\n")] = 0;
-	snprintf(out, len, "%s", buf);
-	return 0;
-}
-
 static int clear(const char *profile, const char *folder, const char *entry)
 {
-	char dir[PATH_MAX_LEN], key[17], path[PATH_MAX_LEN], line[128];
-	int ret = 0;
+	char dir[PATH_MAX_LEN], key[X7POS_KEY_LEN + 1];
 
-	position_key(profile, folder, entry, key);
+	x7pos_key(profile, folder, entry, key);
 	if (positions_dir(dir, sizeof(dir), 0))
 		return 0;	/* nowhere to keep one */
-	if (!path_file(path, sizeof(path), dir, key, ".pos") &&
-	    unlink(path) && errno != ENOENT)
-		ret = 1;
-	if (!path_file(path, sizeof(path), dir, key, ".x7th") &&
-	    unlink(path) && errno != ENOENT)
-		ret = 1;
-	if (!path_file(path, sizeof(path), dir, key, ".stale") &&
-	    unlink(path) && errno != ENOENT)
-		ret = 1;
-	/* the boot marker only if it names this game */
-	if (!path_file(path, sizeof(path), dir, "boot-resume", "") &&
-	    !first_line(path, line, sizeof(line)) && !strcmp(line, key) &&
-	    unlink(path) && errno != ENOENT)
-		ret = 1;
-	return ret;
+	return x7pos_clear_each(dir, key) ? 1 : 0;
 }
 
 static int usage(void)

@@ -28,7 +28,8 @@ X7_FRONTEND_MAKE_OPTS = CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" \
 	LDFLAGS="$(TARGET_LDFLAGS)" AR="$(TARGET_AR)" NM="$(TARGET_NM)" \
 	OBJCOPY="$(TARGET_OBJCOPY)" \
 	I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
-	I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py
+	I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py \
+	X7_COMMON_DIR=$(BR2_EXTERNAL_X7GAME_PATH)/common
 
 define X7_FRONTEND_BUILD_CMDS
 	# objects of a PC test build ("make host" in src/) come along with

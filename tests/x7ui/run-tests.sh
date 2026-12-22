@@ -107,7 +107,7 @@ ok "extra warnings: x7ui_core.c x7ui_main.c hints.c"
 
 # the Makefile's targets, in a copy (the translations' paths as Buildroot
 # passes them)
-I18N="I18N_DIR=$REPO/assets/i18n I18N_GEN=$REPO/tools/i18n/gen.py"
+I18N="I18N_DIR=$REPO/assets/i18n I18N_GEN=$REPO/tools/i18n/gen.py X7_COMMON_DIR=$X7_COMMON_DIR"
 MK=$XU/mk
 mkdir -p "$MK"
 cp "$SRC"/* "$MK"/
