@@ -54,10 +54,8 @@ usbxfer.c -> nav.h
 # pages -> shell
 appperm.c -> frame.h
 batpage.c -> ui.h
-emptyhome.c -> frame.h
 reset.c -> frametime.h
 search.c -> frame.h
-storage.c -> frame.h
 switcher.c -> frame.h
 syspage.c -> frametime.h
 syspage.c -> ui.h
