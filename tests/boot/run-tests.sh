@@ -881,6 +881,10 @@ t_keyscrub() {	# a bug report never gives the PIN away
 	check "PIN ...the /run files are redacted" eval \
 		'! grep -qE "run-secret|run-name" "$rep" && grep -qx "video_vsync = \"true\"" "$rep"'
 	check "PIN ...and its header says what it holds" grep -q "never the PIN. Read it before posting" "$rep"
+	rm -rf "$T/share"	# X7DATA not mounted: the safe menu's report
+	run "$T/sbin/x7-bugreport"
+	check "PIN without X7DATA the report is still written" \
+		eval '[ "$lrc" = 0 ] && [ -f "$(cat "$T/out")" ]'
 	prep "$OVL/usr/sbin/x7-report" "$T/sbin/x7-report"
 	run "$T/sbin/x7-report" session
 	check "PIN the session report drops old button lines from the event log" \
