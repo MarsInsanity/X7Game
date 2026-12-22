@@ -978,65 +978,36 @@ esac'
 		eval '[ "$lrc" = 3 ] && ! has fsck && grep -q "could not be read" "$T/out"'
 }
 
-t_sys15() {	# SYS-15: a first format cut short is made again, and only that
+t_sys15() {	# SYS-15: X7DATA that will not mount: the repair is offered
 	new_env sys15
 	rm -f "$T/sbin/x7-datapart"
 	stub x7-datapart-stub 'case "$1" in
-probe) test -e "$T/fail.probe" && exit 1
-echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
-entry1=ok entry2=$(cat "$T/entry2") entry2_sectors=0 fs=$(cat "$T/fs") fs_sectors=0 dirty=0" | tr " " "\n" ;;
+probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=$(cat "$T/entry2") entry2_sectors=0 fs=exfat fs_sectors=0 dirty=0" | tr " " "\n" ;;
 esac'
 	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
-	stub mkfs.exfat 'test -e "$T/boot/x7game/x7data-formatting" && echo marked >> "$EV"
-echo "mkfs.exfat $*" >> "$EV"; test ! -e "$T/fail.mkfs"'
+	stub fsck.exfat 'echo "fsck.exfat $*" >> "$EV"'
 	: > "$T/dev/mmcblk0p4"
-	local M=$T/boot/x7game/x7data-formatting
-	s15() {	# s15 <entry2> <fs>: a start on that card
-		echo "$1" > "$T/entry2"
-		echo "$2" > "$T/fs"
-		grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
-		mv "$T/mounted.new" "$T/mounted"
+	touch "$T/fail.mount"
+	# a first format cut short: exFAT by its boot sector, no partition 2
+	local e
+	for e in absent ours; do
+		echo "$e" > "$T/entry2"
+		rm -f "$T/run/x7-data.dirty"
 		: > "$EV"
 		run "$T/initd/S05x7data" start
-	}
-	touch "$T/fail.mkfs"
-	s15 absent none
-	check "SYS-15 the first format: the marker is down, and synced, before mkfs" \
-		eval 'grep -x -A1 marked "$EV" | grep -q mkfs.exfat && grep -B2 -x marked "$EV" | grep -qx sync'
-	check "SYS-15 ...and stays when mkfs does not finish" [ -e "$M" ]
-	rm -f "$T/fail.mkfs"
-	s15 absent exfat
-	check "SYS-15 marked, no partition 2, an exFAT with nothing in it: formatted again" has mkfs.exfat
-	check "SYS-15 ...then mounted, the marker gone" \
-		eval 'grep -qx "$T/share" "$T/mounted" && [ ! -e "$M" ]'
-	rm -rf "$T/share"; mkdir "$T/share"
-	touch "$M"
-	s15 absent unknown
-	check "SYS-15 marked, a damaged file system (unknown): never formatted" eval '! has mkfs'
-	rm -rf "$T/share"; mkdir "$T/share"
-	touch "$M" "$T/fail.dd"
-	s15 absent exfat
-	check "SYS-15 marked, the partition's start does not read: not formatted" eval '! has mkfs'
-	rm -f "$T/fail.dd"
-	rm -rf "$T/share"; mkdir "$T/share"
-	touch "$M" "$T/share/save.srm"
-	s15 absent exfat
-	check "SYS-15 marked, but it holds a file: never formatted, adopted" \
-		eval '! has mkfs && grep -qx "$T/share" "$T/mounted" && [ ! -e "$M" ]'
-	rm -rf "$T/share"; mkdir "$T/share"
-	s15 absent exfat
-	check "SYS-15 no marker: an empty exFAT is adopted, not formatted" eval '! has mkfs'
-	touch "$M"
-	s15 ours exfat
-	check "SYS-15 marked, partition 2 there (mkfs had finished): not formatted" eval '! has mkfs'
-	touch "$M"
-	s15 absent fat32
-	check "SYS-15 marked, FAT32 (not one of ours): not formatted" eval '! has mkfs'
-	touch "$M" "$T/fail.probe"
-	s15 absent exfat
-	check "SYS-15 marked, a card that cannot be read: not formatted, the marker kept" \
-		eval '! has mkfs && [ -e "$M" ]'
-	rm -f "$T/fail.probe" "$M"
+		check "SYS-15 no mount (partition 2 $e): the repair is offered, nothing formatted or checked" \
+			eval '[ "$(cat "$T/run/x7-data.dirty")" = exfat ] && ! has mkfs && ! has fsck'
+	done
+	run "$T/sbin/x7-datarepair"
+	check "SYS-15 a check that cannot make it mount: exit 2, format it on a PC" \
+		eval '[ "$lrc" = 2 ] && has fsck.exfat && ! has mkfs &&
+		grep -q "needs formatting on a PC" "$T/out"'
+	echo exfat > "$T/run/x7-data.dirty"
+	rm -f "$T/fail.mount"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-15 one that can: exit 0, nothing about formatting" \
+		eval '[ "$lrc" = 0 ] && ! grep -q "formatting" "$T/out"'
 }
 
 t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
