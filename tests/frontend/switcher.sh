@@ -1024,6 +1024,8 @@ sw_run swMarkThere "$SW_HOLD,w200,A,w9000,q" \
 rm -f "$PGROOT/run/game.log"
 sw_run swMarkTherePlain "w300,A,w1600,A,w4500,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "...and the switcher comes back to it" \
+	grep -qF 'x7fe: switcher requested' "$LOG/swMarkThere.err"
 sw_ck "a position that already has a mark stays, and a plain start leaves it" \
 	sh -c "test -f '$PGROOT/$SWPOS/$SW_M.pos' &&
 	       grep -q '^start' '$PGROOT/run/game.log' &&

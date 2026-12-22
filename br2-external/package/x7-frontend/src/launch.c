@@ -874,7 +874,8 @@ struct play {
 					   then; 0 not there */
 	int info_late;			/* said once that it is not */
 	const struct position_id *pos_id; /* the place's record at launch */
-	int pos_dropped;		/* it could not be marked older */
+	int pos_dropped;		/* it could not be marked older and
+					   no record of it is left */
 	int saved;			/* this game wrote a fresh position */
 	char state[600];		/* the time's-up slot's file, "" none */
 	int standby;			/* x7-hwmon's standby holds the count */
@@ -1046,14 +1047,19 @@ static void limit_wait(struct play *p, struct game *g, long long now)
  * cannot be marked is dropped (positions_drop_unmarked()). */
 static void place_mark_older(struct play *p, const struct position_id *id)
 {
+	struct position_id left;
+
 	/* (a slow card can answer twice) */
 	if (!positions_mark_stale(p->folder, p->entry, id) ||
 	    !positions_mark_stale(p->folder, p->entry, id))
 		return;
-	swlog("could not mark %s %s as older: the mark was not written; "
-	      "clearing the unmarked position", p->folder, p->entry);
 	positions_drop_unmarked(p->folder, p->entry, id);
-	p->pos_dropped = 1;
+	/* a record that has its mark stays (positions.c): the switcher can
+	 * still go back to it */
+	p->pos_dropped = positions_record_id(p->folder, p->entry, &left) != 0;
+	swlog("could not mark %s %s as older: the mark was not written; %s",
+	      p->folder, p->entry, p->pos_dropped ?
+	      "no record of it can be read now" : "a record is still there");
 }
 
 /* The state the time ran out on, loaded once (5.5): when the emulator
