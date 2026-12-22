@@ -425,15 +425,25 @@ EOF
 # A script copied with its paths under $T and the calls of other scripts
 # made with the shell under test. Each rule must apply where the script has
 # that path; prep says so when a script no longer has one it was given.
+# No rule may read a path that another rule wrote, whatever the work folder,
+# the checkout and the shell are called (t_prepnames checks it): the rules
+# write a marker for each name (a \x01 byte and a letter), and the last rule
+# puts the names in. The look-arounds decide as they would beside the names:
+# a marker ends in a word character, as every name does, and the two
+# lookaheads take its \x01 as they take the "/" every name starts with.
 prep() {	# prep <source> <dest>
 	perl -pe '
-		BEGIN { $T = $ENV{T}; $EV = $ENV{EV}; $SH = $ENV{SH} }
+		BEGIN {
+			%R = (T => $ENV{T}, E => $ENV{EV}, S => $ENV{SH}, B => $ENV{BOOTPAGE});
+			($T, $EV, $SH, $BP) = map "\x01$_", qw(T E S B);
+		}
+		die "prep: $ARGV line $. holds the marker byte \\x01\n" if /\x01/;
 		s{echo 3 (?:2>/dev/null )?> /proc/sys/vm/drop_caches}{echo drop >> "$EV"}g;
 		s{\$\{dev#/dev/\}}{\$\{dev##*/\}}g;
 		s{test -b }{test -f }g;
 		s{/usr/libexec/x7-say}{$T/stub/x7-say-stub}g;
 		s{/usr/libexec/x7-keyheld}{$T/stub/x7-keyheld}g;
-		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
+		s{/usr/libexec/x7-bootpage}{$BP}g;
 		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts|x7-keyscrub)}{$SH $T/libexec/$1}g;
 		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
@@ -445,9 +455,61 @@ prep() {	# prep <source> <dest>
 		s{(?<![\w./-])/dev/(mmcblk0|kmsg)}{$T/dev/$1}g;
 		s{(?<![\w./-])/tmp/x7}{$T/tmp/x7}g;
 		s{(?<![\w./-])/run/}{$T/run/}g;
-		s{(?<![\w./-])/boot(?=[/\s"\x27;)]|$)}{$T/boot}g;
-		s{(?<![\w./-])/share(?=[/\s"\x27;)*]|$)}{$T/share}g;
+		s{(?<![\w./-])/boot(?=[/\s"\x27;)\x01]|$)}{$T/boot}g;
+		s{(?<![\w./-])/share(?=[/\s"\x27;)*\x01]|$)}{$T/share}g;
+		s{\x01([TESB])}{$R{$1}}g;	# the last rule: the names
 	' "$1" > "$2"
+}
+
+# PREP: no rule of prep() reads a path that another one wrote. Every script of
+# the overlay is prep'd with plain names and then with each awkward one, and
+# with the names taken out again the texts must be the same. (Texts only: none
+# of these folders and shells exists.)
+t_prepnames() {
+	local SHN=host W=$WORK/prepnames
+	mkdir -p "$W/src"
+	cp "$OVL"/etc/init.d/* "$OVL"/usr/sbin/* "$OVL"/usr/libexec/* "$OVL"/usr/bin/* "$W/src/"
+	# prep_as <dir> <work folder> <checkout> <shell>: every script into $W/<dir>
+	prep_as() {
+		local -x T=$2/initscripts/sh.prep EV=$2/initscripts/sh.prep/events SH=$4 \
+			BOOTPAGE=$3/br2-external/board/r36sx/overlay/usr/libexec/x7-bootpage
+		local s
+		rm -rf "${W:?}/$1"
+		mkdir -p "$W/$1"
+		for s in "$W"/src/*; do
+			prep "$s" "$W/$1/${s##*/}" || return 1
+		done
+		# the names out again, in one pass, so that none is read twice
+		perl -pi -e 'BEGIN {
+				%n = ($ENV{T} => "<T>", $ENV{SH} => "<SH>", $ENV{BOOTPAGE} => "<BOOTPAGE>");
+				$re = join "|", map quotemeta, sort { length $b <=> length $a } keys %n;
+			}
+			s/($re)/$n{$1}/g' "$W/$1"/*
+	}
+	prep_name() {	# prep_name <what> <work folder> <checkout> <shell>
+		local s n differs=0
+		if ! prep_as awkward "$2" "$3" "$4"; then
+			bad "PREP $1: prep() failed"
+			return
+		fi
+		for s in "$W"/plain/*; do
+			cmp -s "$s" "$W/awkward/${s##*/}" && continue
+			differs=1
+			n=$(cmp "$s" "$W/awkward/${s##*/}" | awk '{print $NF}')
+			echo "  ${s##*/} line $n: $(sed -n "${n}p" "$W/awkward/${s##*/}")"
+		done
+		check "PREP $1: every script comes out as with plain names" [ "$differs" = 0 ]
+	}
+	if ! prep_as plain /nn/work /nn/checkout /nn/bin/sh; then
+		bad "PREP plain names: prep() failed"
+		return
+	fi
+	prep_name "a work folder under /tmp/x7*" /tmp/x7tests.AbC123 /nn/checkout /nn/bin/sh
+	prep_name "a work folder under /run/" /run/user/1000/x7tests.AbC123 /nn/checkout /nn/bin/sh
+	prep_name "a work folder under /boot" /boot/x7tests.AbC123 /nn/checkout /nn/bin/sh
+	prep_name "a work folder under /share" /share/x7tests.AbC123 /nn/checkout /nn/bin/sh
+	prep_name "a checkout under /tmp/x7*" /nn/work /tmp/x7clean /nn/bin/sh
+	prep_name "a shell under /tmp/x7*" /nn/work /nn/checkout "/tmp/x7bb/busybox sh"
 }
 
 install_scripts() {
@@ -1577,11 +1639,12 @@ EOF
 	echo "$T/share" >> "$T/mounted"
 	: > "$T/dev/kmsg"
 	T="$T" SHC="$SHC" perl -pe '
-		BEGIN { $T = $ENV{T}; $SH = $ENV{SHC} }
+		BEGIN { $T = "\x01T"; $SH = "\x01S" }	# (markers, as in prep)
 		s{/etc/init.d/S\?\?\*}{$T/initd/S??*}g;
 		s{(?<![\w./-])/usr/libexec/x7-initrun}{$T/libexec/x7-initrun}g;
 		s{(?<![\w./-])/usr/libexec/x7-devopts}{$SH $T/libexec/x7-devopts}g;
 		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{\x01T}{$ENV{T}}g; s{\x01S}{$ENV{SHC}}g;
 	' "$OVL/etc/init.d/rcK" > "$T/rcK"
 	if ! grep -q "$T/initd/S" "$T/rcK"; then
 		bad "POFF rcK: could not move its paths for the test"
@@ -2089,7 +2152,7 @@ t_hw7() {	# HW-7: the root grant covers every file of the app's folder
 	local L=$T/x7-launch A=$T/share/apps/rooty
 	mkdir -p "$T/bin" "$T/share/system/logs" "$T/share/appdata" "$T/boot/x7game/apps" "$A/lib"
 	perl -pe '
-		BEGIN { $T = $ENV{T} }
+		BEGIN { $T = "\x01T" }	# (a marker, as in prep)
 		s{/usr/share/}{\@USRSHARE\@}g;
 		s{(?<![\w./-])/share}{$T/share}g;
 		s{\@USRSHARE\@}{$T/usrshare/}g;
@@ -2098,6 +2161,7 @@ t_hw7() {	# HW-7: the root grant covers every file of the app's folder
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
+		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/bin/x7-launch" > "$L"
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
 	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
@@ -2205,12 +2269,13 @@ t_sys10() {	# SYS-10: the USB shell follows the switch without polling every 2 s
 	printf '#!/bin/sh\necho call >> %s/devopts.calls\ncat %s\n' "$T" "$OPT" > "$T/stub/devopts"
 	chmod +x "$T/stub/devopts"
 	perl -pe '
-		BEGIN { $T = $ENV{T} }
+		BEGIN { $T = "\x01T" }	# (a marker, as in prep)
 		s{^TTY=.*}{TTY=/dev/null};
 		s{^OPTS=.*}{OPTS=$T/stub/devopts};
 		s{^SEC=.*}{SEC=$T/security};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/libexec/x7-usb-shell" > "$S"
 	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$S" > /dev/null 2>&1 &
 	local pid=$! i
@@ -2346,7 +2411,7 @@ EOF
 		s{^CHILDMODE=.*}{CHILDMODE=$T/stub/childmode};
 		s{^USBSHELL=.*}{USBSHELL=$T/stub/usbshell};
 		s{^PROCS=.*}{PROCS=$T/proc};
-		s{> $T/dev/kmsg}{>> $T/dev/kmsg}g;	# (the real one journals)
+		s{> \Q$T\E/dev/kmsg}{>> $T/dev/kmsg}g;	# (the real one journals)
 	' "$T/xfer.tmp" > "$T/sbin/x7-usb-transfer"
 	# the partition's device number, and a process whose mounts lack it
 	mkdir -p "$T/sys/class/block/mmcblk0p4" "$T/proc/1"
@@ -3981,13 +4046,14 @@ bp_rcs() {
 	chmod +x "$T"/rcsinit/S*
 	export T EV SH="$SHC"
 	perl -pe '
-		BEGIN { $T = $ENV{T}; $SH = $ENV{SH} }
+		BEGIN { ($T, $SH, $BP, $TTY) = map "\x01$_", qw(T S B Y) }	# (markers, as in prep)
 		s{/etc/init.d/S\?\?\*}{$T/rcsinit/S??*}g;
 		s{/usr/libexec/x7-initrun}{$T/libexec/x7-initrun}g;
-		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
+		s{/usr/libexec/x7-bootpage}{$BP}g;
 		s{/usr/libexec/x7-devopts}{$SH $T/libexec/x7-devopts}g;
-		s{/dev/tty1}{$ENV{TTY}}g;
+		s{/dev/tty1}{$TTY}g;
 		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{\x01T}{$ENV{T}}g; s{\x01S}{$ENV{SH}}g; s{\x01B}{$ENV{BOOTPAGE}}g; s{\x01Y}{$ENV{TTY}}g;
 	' "$OVL/etc/init.d/rcS" > "$T/rcS"
 	grep -q "$T/rcsinit/S" "$T/rcS" && grep -q "$BOOTPAGE" "$T/rcS" &&
 		grep -q "$T/libexec/x7-initrun" "$T/rcS"
@@ -4111,7 +4177,7 @@ t_bootpage() {
 	# x7-say: the page gives way (clear screen, plain colours, the message
 	# from the top), and draws nothing more
 	bp_env
-	perl -pe 's{/dev/tty1}{$ENV{TTY}}g; s{(?<![\w./-])/run/}{$ENV{T}/run/}g' \
+	perl -pe 's{/dev/tty1}{\x01Y}g; s{(?<![\w./-])/run/}{$ENV{T}/run/}g; s{\x01Y}{$ENV{TTY}}g' \
 		"$OVL/usr/libexec/x7-say" > "$T/x7-say"
 	cat > "$T/drive.sh" <<EOF
 . "$BOOTPAGE"
@@ -4154,7 +4220,7 @@ t_ra_app() {	# RA: a RetroArch restart comes back to the same console
 		"$OVL/usr/share/x7game/retroarch-defaults.version" \
 		"$T/usrshare/x7game/"
 	T=$T perl -pe '
-		BEGIN { $T = $ENV{T} }
+		BEGIN { $T = "\x01T" }	# (a marker, as in prep)
 		s{/usr/share/}{\@USRSHARE\@}g;
 		s{(?<![\w./-])/share}{$T/share}g;
 		s{\@USRSHARE\@}{$T/usrshare/}g;
@@ -4164,6 +4230,7 @@ t_ra_app() {	# RA: a RetroArch restart comes back to the same console
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/bin/x7-launch" > "$L"
 	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
 	printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
@@ -4291,7 +4358,7 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 	echo 'cheevos_password = "hunter2"' \
 		> "$T/share/saves/ports/lr/.config/retroarch/retroarch.cfg"
 	T=$T WORK=$WORK perl -pe '
-		BEGIN { $T = $ENV{T}; $W = $ENV{WORK} }
+		BEGIN { $T = "\x01T"; $W = $ENV{WORK} }	# (a marker, as in prep)
 		s{/usr/share/}{\@USRSHARE\@}g;
 		s{(?<![\w./-])/share}{$T/share}g;
 		s{\@USRSHARE\@}{$T/usrshare/}g;
@@ -4300,6 +4367,7 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{^PORTCFG=.*}{PORTCFG=$W/x7-portcfg};
+		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/bin/x7-launch" > "$L"
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
 	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
@@ -5458,6 +5526,7 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 
 # --- run everything under each shell ------------------------------------------
 # (the stock files are pinned once: nothing here depends on the shell)
+t_prepnames
 t_stock
 t_dp_entry34
 SHN=host
