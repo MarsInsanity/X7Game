@@ -16,8 +16,8 @@
 # Every answer is also held to the recorded one, readers.expected (a line per
 # file, its columns named at the top): a change to any reader shows up there.
 # A file the readers differ on names the reason (WHY, the list below), and
-# one they agree on names none. The "finding" reasons are differences the
-# code gives no reason for: recorded as they are, not approved.
+# one they agree on names none. The "finding" reasons are differences nobody
+# meant: known and recorded as they are, not approved.
 # X7AGREE_RECORD=<file> writes the answers of this run there.
 #
 # The shell readers run under sh, dash and, with X7_BUSYBOX, BusyBox ash with
@@ -38,13 +38,15 @@
 #   mount    /boot did not mount: only the frontend reads the marker
 #            (docs/SECURITY.md 2, "The marker is the frontend's")
 #   badid    an id x7-launch refuses (exit 7) before it asks about child mode
-# and where no reason was found:
-#   finding-list    past security.c's 4096 entries a list (LIST_MAX)
+# and the known differences, left for after the release (readers.expected's
+# header has the same lines):
+#   finding-list    past 4096 entries a list security.c drops the rest
+#                   (LIST_MAX), the others read them all: x7-launch can start
+#                   a port the frontend hides
 #   finding-lookup  the folder cannot be searched: security.c is closed, for
 #                   the others there is no file
-#   finding-space   \v or \f before the number: strtol skips it
-#   finding-sign    a sign with no digit: x7-remoted takes it for no value
-#                   (int_value), so for no child= line
+#   finding-space   \v or \f before the number: security.c's strtol skips it,
+#                   for the others the value is no number: child mode
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -126,6 +128,10 @@ IDS=demo	# the port ids asked about
 	echo "#   each port id asked about: shown by security.c / let through by"
 	echo "#     x7-launch (which asks only in child mode)"
 	echo "#   why they differ (agree.sh's WHY), or -"
+	echo "# Known differences, to be fixed after the release:"
+	echo "#   finding-list: security.c drops a list's entries past 4096, x7-launch reads them all"
+	echo "#   finding-lookup: a folder that cannot be searched is closed for security.c, no file for the others"
+	echo "#   finding-space: security.c skips a \\v or \\f before the number, for the others it is no number"
 } >"$GOT"
 
 # run_one <name> <want security.c|-> <want child mode 0|1|->: the files are in
@@ -268,9 +274,9 @@ row "child=01" child 1 "${HEAD}child=01\n"
 row "child=0x1" child 1 "${HEAD}child=0x1\n"
 row "child=0.0" child 1 "${HEAD}child=0.0\n"
 row "child=0e0" child 1 "${HEAD}child=0e0\n"
-WHY=finding-sign row "child=+" child 1 "${HEAD}child=+\n"
-WHY=finding-sign row "child=- and a blank" child 1 "${HEAD}child=- \n"
-WHY=finding-sign row "child=0 then child=-" child 1 "${HEAD}child=0\nchild=-\n"
+row "child=+" child 1 "${HEAD}child=+\n"
+row "child=- and a blank" child 1 "${HEAD}child=- \n"
+row "child=0 then child=-" child 1 "${HEAD}child=0\nchild=-\n"
 row "child=1 then child=+" child 1 "${HEAD}child=1\nchild=+\n"
 row "child=+-0" child 1 "${HEAD}child=+-0\n"
 row "child=0 # off" child 1 "${HEAD}child=0 # off\n"
