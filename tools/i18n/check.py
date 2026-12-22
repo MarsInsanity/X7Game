@@ -35,6 +35,7 @@ Exit status: 1 when there is an error, else 0.  Width problems and
 untranslated values are warnings, not errors.
 """
 import argparse
+import glob
 import os
 import re
 import struct
@@ -330,11 +331,11 @@ def check_lang(lang, keys, fonts):
 
 
 # What goes into the in-game menu's toast: say() of ingame.c, its msg for
-# one, and the notice launch.c hands it
+# one, and the notice launch*.c (every part of it) hands it
 SRC = os.path.join(ROOT, 'br2-external', 'package', 'x7-frontend', 'src')
 TOAST_CALLS = {
     'ingame.c': r'\bsay\(&?m,|snprintf\(msg, sizeof\(msg\),|->notice\s*=',
-    'launch.c': r'->notice\s*=',
+    'launch*.c': r'(?:->|\.)notice\s*=',
 }
 TOAST_T = re.compile(r'\bT\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\)')
 
@@ -344,8 +345,10 @@ def check_toasts(langs):
     is cut, maybe in the middle of a character. -> the number of errors"""
     keys, size = set(), 0
     for name, call in TOAST_CALLS.items():
-        with open(os.path.join(SRC, name), encoding='utf-8') as f:
-            src = f.read()
+        src = ''
+        for path in sorted(glob.glob(os.path.join(SRC, name))):
+            with open(path, encoding='utf-8') as f:
+                src += f.read()
         if name == 'ingame.c':
             size = min(int(n) for n in re.findall(
                 r'\bchar (?:toast|line\[48\], msg)\[(\d+)\];', src))

@@ -1,0 +1,2 @@
+emu=retroarch
+state=/share/saves/nes/OddName.state%d

@@ -1,0 +1,30 @@
+Save state to slot 99 failed.
+Save state to slot 99 failed.
+Save state to slot 99 failed.
+Save state to slot 99 failed.
+Save state to slot 99 failed.
+Save state to slot 99 failed.
+No save state in slot 99.
+Dropping state save for slot 1: memory card busy.
+Save state to slot 1 failed.
+takes CHEAT_SET 0 1
+takes CHEAT_SET 1 0
+takes CHEAT_SET 2 1
+takes LOAD_STATE_SLOT 0
+takes LOAD_STATE_SLOT 10
+takes LOAD_STATE_SLOT 2
+takes LOAD_STATE_SLOT 9
+takes LOAD_STATE_SLOT 99
+takes MENU_TOGGLE
+takes RESET
+takes SAVE_STATE_SLOT 0
+takes SAVE_STATE_SLOT 1
+takes SAVE_STATE_SLOT 10
+takes SAVE_STATE_SLOT 9
+takes SAVE_STATE_SLOT 99
+takes X7_OSD battery 15
+takes X7_OSD brightness 0
+takes X7_OSD timer 0
+takes X7_OSD timer 10
+takes X7_OSD timer 2
+takes X7_OSD volume 100

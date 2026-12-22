@@ -16,6 +16,7 @@
 #include "bootfile.h"
 #include "pathof.h"
 #include "gfx.h"
+#include "hooktab.h"
 #include "sysconf.h"
 #include "theme.h"
 
@@ -424,6 +425,15 @@ static void accent_mirror_sync(void)
 		mirror_accent = accent_idx;
 }
 
+/* The frontend repaints its pages when the palette changes (hooks.c). x7ui
+ * and the apps that link libx7ui.a draw every frame whole from the
+ * palette, so they have nothing to follow it with. */
+static void follow(int boot)
+{
+	if (x7ui__hooks.theme_follow)
+		x7ui__hooks.theme_follow(boot);
+}
+
 void theme_set_accent(int i)
 {
 	if (i < 0 || i >= THEME_NACCENTS)
@@ -432,7 +442,7 @@ void theme_set_accent(int i)
 		accent_idx = i;
 		rebuild();
 		/* every accent of every page changes */
-		theme_follow(0);
+		follow(0);
 	}
 	accent_mirror_sync();
 	/* the emulators' pills: a write that failed is tried again */
@@ -446,14 +456,6 @@ void theme_set_accent(int i)
  * from this copy; once X7DATA is read its setting wins and the copy
  * follows it. */
 static int mirror_dark = -1;
-
-/* The frontend repaints its pages when the palette changes (hooks.c has
- * the real one). x7ui and the apps that link libx7ui.a draw every frame
- * whole from the palette, so they have nothing to follow it with. */
-void __attribute__((weak)) theme_follow(int boot)
-{
-	(void)boot;
-}
 
 static void mirror_sync(void)
 {
@@ -496,7 +498,7 @@ void theme_boot(void)
 	rebuild();
 	/* the pills' colours from the start, before X7DATA is read */
 	accent_state_write();
-	theme_follow(1);
+	follow(1);
 }
 
 void theme_set(int dark)
@@ -512,7 +514,7 @@ void theme_set(int dark)
 	rebuild();
 	/* every pixel of every page changes, the 3D pages' clear colour
 	 * with it */
-	theme_follow(0);
+	follow(0);
 	mirror_sync();
 }
 

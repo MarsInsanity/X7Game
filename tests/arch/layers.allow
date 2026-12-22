@@ -49,10 +49,3 @@ reset.c -> frametime.h
 search.c -> frame.h
 switcher.c -> frame.h
 syspage.c -> frametime.h
-
-# declarations by hand: weak references, to files some builds leave out
-input.c declares sec_init
-input.c declares sec_press
-input.c declares thumb_job
-input.c declares usbx_manual
-security.c declares devopts_set

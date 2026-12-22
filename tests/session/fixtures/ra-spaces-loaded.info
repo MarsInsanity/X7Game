@@ -1,0 +1,3 @@
+emu=retroarch
+state=/share/saves/Super Nintendo/My Game (USA) [!].state%d
+cheats=/share/cheats/Snes9x/My Game (USA) [!].cht

@@ -1,0 +1,2 @@
+emu=retroarch
+state=/tmp/x7-system/saves/nes/Game.state%d
