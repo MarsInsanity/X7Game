@@ -20,7 +20,14 @@ all: $(PROGRAMS)
 %: %.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
-x7-hwmon: $(HWMON_SOURCES) hwmon.h
+# A reused build folder can hold the x7-hwmon.c from before the split (rsync -u
+# keeps a newer file): it links with the parts, and is the whole old program
+hwmon-check:
+	@grep -q '^#include "hwmon.h"' x7-hwmon.c || { \
+		echo "ERROR: this x7-hwmon.c is not the one of hwmon-*.c: an old build folder. Run: make x7-hwmon-dirclean" >&2; \
+		exit 1; }
+
+x7-hwmon: $(HWMON_SOURCES) hwmon.h | hwmon-check
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(HWMON_SOURCES)
 
 # x7-perfstat uses llround()
@@ -40,4 +47,4 @@ install: $(PROGRAMS)
 clean:
 	rm -f $(PROGRAMS)
 
-.PHONY: all install clean
+.PHONY: all install clean hwmon-check
