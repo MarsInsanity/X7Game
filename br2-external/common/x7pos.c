@@ -555,19 +555,26 @@ int x7pos_mark_older(const char *dir, const char *key,
 
 /* ------------------------------------------------------------- removing */
 
-/* The record first, and through to the card: one that stays keeps its mark
- * and picture. A mark left alone is cleared by the next save of this key.
- * -1: the record is still there */
-static int remove_record(const char *dir, const char *key)
+/* The one order a place is removed in: the record first, and through to the
+ * card, so one that stays (or that a power cut brings back) keeps whatever
+ * mark it has. A mark left alone is cleared by the next save of this key.
+ * -1: the record is still there, and nothing else was touched; 1: it is
+ * gone, its mark or picture is not */
+static int remove_place(const char *dir, const char *key)
 {
 	char path[PATH_LEN];
+	int rc = 0;
 
 	if (x7pos_path(path, sizeof(path), dir, key, X7POS_RECORD))
 		return 0;
 	if (drop(path))
 		return -1;
 	sync_parent(path);
-	return 0;
+	if (drop_part(dir, key, X7POS_MARK))
+		rc = 1;
+	if (drop_part(dir, key, X7POS_PICTURE))
+		rc = 1;
+	return rc;
 }
 
 int x7pos_drop_unmarked(const char *dir, const char *key,
@@ -591,25 +598,12 @@ int x7pos_drop_unmarked(const char *dir, const char *key,
 		 * naming the record is an old one */
 		drop(path);
 	}
-	if (remove_record(dir, key))
-		return -1;
-	drop_part(dir, key, X7POS_MARK);
-	drop_part(dir, key, X7POS_PICTURE);
-	return 0;
+	return remove_place(dir, key) < 0 ? -1 : 0;
 }
 
 int x7pos_clear(const char *dir, const char *key)
 {
-	int rc = 0;
-
-	if (remove_record(dir, key)) {
-		rc = -1;
-	} else {
-		if (drop_part(dir, key, X7POS_PICTURE))
-			rc = -1;
-		if (drop_part(dir, key, X7POS_MARK))
-			rc = -1;
-	}
+	int rc = remove_place(dir, key) ? -1 : 0;
 
 	/* the next start must not resume a game whose position is gone */
 	if (x7pos_note_drop(dir, key))

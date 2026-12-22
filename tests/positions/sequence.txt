@@ -199,8 +199,8 @@ Exit Game: positions_clear
   -> 0
   remove 4730bebcfd7b6066.pos
   sync .
-  remove 4730bebcfd7b6066.x7th
   remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
   sync .
   on the card: nothing
 
@@ -208,8 +208,8 @@ Exit Game again: positions_clear
   -> 0
   remove 4730bebcfd7b6066.pos (was not there)
   sync .
-  remove 4730bebcfd7b6066.x7th (was not there)
   remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th (was not there)
   sync .
   on the card: nothing
 
@@ -517,8 +517,8 @@ Exit Game: positions_clear
   -> -1
   remove 4730bebcfd7b6066.pos
   sync .
-  remove 4730bebcfd7b6066.x7th
   remove 4730bebcfd7b6066.stale FAILED
+  remove 4730bebcfd7b6066.x7th
   sync .
   on the card:
     4730bebcfd7b6066.stale: a folder
@@ -729,13 +729,13 @@ the game is deleted: positions_forget
   -> 0
   remove 4730bebcfd7b6066.pos
   sync .
-  remove 4730bebcfd7b6066.x7th
   remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
   sync .
   remove dc0f5b42149653ad.pos
   sync .
-  remove dc0f5b42149653ad.x7th
   remove dc0f5b42149653ad.stale (was not there)
+  remove dc0f5b42149653ad.x7th
   sync .
   on the card: nothing
 
@@ -864,12 +864,12 @@ Exit Game: positions_clear
   -> 0
   remove 29e2755fc763bd68.pos
   sync .
-  remove 29e2755fc763bd68.x7th
   remove 29e2755fc763bd68.stale
+  remove 29e2755fc763bd68.x7th
   sync .
   remove 494aca80f178cff2.pos
   sync .
-  remove 494aca80f178cff2.x7th
   remove 494aca80f178cff2.stale
+  remove 494aca80f178cff2.x7th
   sync .
   on the card: nothing
