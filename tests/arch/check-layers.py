@@ -8,6 +8,10 @@ includes that break the rule today. That list may only shrink: a new upward
 include fails, and so does a listed one that is gone (remove it from the
 list). Every #include counts, also inside #ifdef.
 
+ALLOW_MAX is the list's length and LAYER_FILES each layer's number of
+files; both must match exactly, so one edit of layers.allow or layers.map
+alone cannot add a violation or move a file.
+
 X7_SRC: other frontend sources, as for the other suites.
 """
 import os
@@ -19,6 +23,14 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.environ.get("X7_SRC") or os.path.join(
     REPO, "br2-external/package/x7-frontend/src")
 LAYERS = ["draw", "widgets", "services", "pages", "shell"]
+# The lines layers.allow has. Lower it when a line goes; never raise it to
+# get a new include past the check.
+ALLOW_MAX = 56
+# The files layers.map places in each layer. A move changes which includes
+# are legal, without any line of layers.allow: change these with a new, a
+# removed or a moved file, and give a move its reason in layers.map.
+LAYER_FILES = {"draw": 42, "widgets": 36, "services": 70, "pages": 69,
+               "shell": 16}
 COMMENT = re.compile(r'''("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')'''
                      r'''|/\*.*?\*/|//[^\n]*''', re.S)
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*(["<])([^">\n]+)[">]', re.M)
@@ -103,6 +115,20 @@ for a, b in sorted(found - allowed):
 for a, b in sorted(allowed - found):
     fail("layers.allow lists %s -> %s, which is no violation any more: "
          "remove it from the list" % (a, b))
+
+if len(allowed) > ALLOW_MAX:
+    fail("layers.allow has %d lines, ALLOW_MAX is %d: the list only shrinks - "
+         "move the code instead of adding a line" % (len(allowed), ALLOW_MAX))
+elif len(allowed) < ALLOW_MAX:
+    fail("layers.allow has %d lines, ALLOW_MAX is %d: lower ALLOW_MAX in "
+         "check-layers.py to %d" % (len(allowed), ALLOW_MAX, len(allowed)))
+for layer in LAYERS:
+    n = sum(1 for v in layer_of.values() if v == layer)
+    if n != LAYER_FILES[layer]:
+        fail("%s has %d files, LAYER_FILES says %d: for a new or removed file "
+             "write %d in check-layers.py; a file moved from another layer "
+             "also needs its reason in layers.map" %
+             (layer, n, LAYER_FILES[layer], n))
 
 if not failed:
     count = ", ".join("%s %d" % (x, sum(1 for v in layer_of.values()

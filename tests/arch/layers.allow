@@ -1,6 +1,7 @@
 # The includes that break the layer rule today (check-layers.py, layers.map),
 # "<file> -> <header of a higher layer>". This list only shrinks: when a
-# change removes one, remove its line. Never add a line to get a new include
+# change removes one, remove its line and lower ALLOW_MAX in check-layers.py
+# (it must equal the number of lines). Never add a line to get a new include
 # past the check: move the code instead.
 
 # draw -> widgets
