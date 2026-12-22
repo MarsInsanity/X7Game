@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "games.h"
+#include "pathof.h"
 #include "input.h"
 #ifdef X7_HEADLESS
 #include "frameclock.h"	/* now_ms(): the test build's virtual clock */

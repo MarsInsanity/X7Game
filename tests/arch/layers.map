@@ -36,6 +36,9 @@ draw tint.c tint.h perf.h x7alloc.h
 # frameclock.h: now_ms(). Each program's main file defines it (main.c,
 # x7ui_core.c): a link-time reach upwards, not an include.
 draw frameclock.h
+# pathof.h: path_of(). games.c and x7ui_core.c define it: as
+# frameclock.h, a link-time reach upwards.
+draw pathof.h
 # input: the pad, the device below the widgets that read keys. It also
 # calls up into overlay, toast and main (test build), and weakly into
 # security, usbxfer and thumb.

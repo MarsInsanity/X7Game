@@ -9,7 +9,7 @@
 
 #include "app.h"
 #include "ease.h"
-#include "games.h"
+#include "pathof.h"
 #include "gfx.h"
 #include "icons.h"
 #include "layer.h"
