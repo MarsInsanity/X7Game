@@ -37,8 +37,24 @@ static ssize_t card_read(int fd, void *buf, size_t n)
 	return read(fd, buf, n);
 }
 
+/* and looking at the file whose path ends in card_unstat fails */
+static char card_unstat[64];
+
+static int card_lstat(const char *path, struct stat *st)
+{
+	size_t len = strlen(path), bad = strlen(card_unstat);
+
+	if (bad && len >= bad && !strcmp(path + len - bad, card_unstat)) {
+		errno = EIO;
+		return -1;
+	}
+	return lstat(path, st);
+}
+
 #define read card_read
+#define lstat(p, s) card_lstat(p, s)
 #include "positions.c"
+#undef lstat
 #undef read
 
 /* security.c's: the test turns child mode on and off */
@@ -963,6 +979,67 @@ int main(void)
 		   !positions_mark_stale("snes", "mario.smc", NULL) &&
 		   exists(stale));
 		rmdir(at(name));
+	}
+
+	/* the card cannot say whether there is a mark: a load takes it as
+	 * marked, a drop as not */
+	{
+		char name[KEY_LEN + 5], stale[KEY_LEN + 8], tmp[KEY_LEN + 12];
+		char mark[KEY_LEN + 2], f[256], e[256];
+
+		mkey("snes", "mario.smc", key);
+		snprintf(name, sizeof(name), "%s.pos", key);
+		snprintf(stale, sizeof(stale), "%s.stale", key);
+		snprintf(tmp, sizeof(tmp), "%s.stale.tmp", key);
+		snprintf(mark, sizeof(mark), "%s\n", key);
+
+		for (int there = 0; there < 2; there++) {
+			printf("-- the mark cannot be looked at, %s\n",
+			       there ? "and is there" : "and is not there");
+			wipe();
+			rec("snes", "mario.smc", 100);
+			if (there)
+				PUTS(stale, "1\n");
+			boot(mark);
+			strcpy(card_unstat, stale);
+			ck("a plain start does not resume it",
+			   !positions_has("snes", "mario.smc"));
+			ck("nor does the boot resume",
+			   positions_boot_take(f, sizeof(f), e, sizeof(e)) < 0);
+			card_unstat[0] = 0;
+		}
+
+		wipe();
+		rec("snes", "mario.smc", 100);
+		mkdir(at(tmp), 0700);	/* the mark cannot be written */
+		strcpy(card_unstat, stale);
+		ck("a mark that cannot be written or seen: the record goes",
+		   positions_mark_stale("snes", "mario.smc", NULL) < 0 &&
+		   !positions_drop_unmarked("snes", "mario.smc", NULL) &&
+		   !exists(name));
+		card_unstat[0] = 0;
+		rmdir(at(tmp));
+
+		/* -- safe start */
+		wipe();
+		ck("a safe start: no record, nothing to mark",
+		   !positions_unmarked("snes", "mario.smc"));
+		rec("snes", "mario.smc", 100);
+		ck("a safe start: an unmarked record is to mark",
+		   positions_unmarked("snes", "mario.smc"));
+		PUTS(stale, "1\n");
+		ck("a safe start: a marked one is not",
+		   !positions_unmarked("snes", "mario.smc"));
+		strcpy(card_unstat, stale);
+		ck("a safe start: a mark that cannot be seen is written again",
+		   positions_unmarked("snes", "mario.smc"));
+		card_unstat[0] = 0;
+		drop_file(stale);
+		strcpy(card_bad, name);
+		ck("a safe start: a record that cannot be read is to mark",
+		   positions_unmarked("snes", "mario.smc"));
+		card_bad[0] = 0;
+		/* -- end safe start */
 	}
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);

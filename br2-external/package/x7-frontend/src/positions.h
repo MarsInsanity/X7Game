@@ -36,8 +36,13 @@ struct position {
  * many (<= max) */
 int positions_list(struct position *out, int max);
 /* 1 when the game has a position the plain start may resume: a position
- * left by a game that quit itself is marked older and does not count */
+ * left by a game that quit itself is marked older and does not count, nor
+ * does one whose mark the card cannot say */
 int positions_has(const char *folder, const char *entry);
+/* 1 when there is a record a later plain start could still resume, for a
+ * safe start to mark: here what the card cannot say counts as not marked,
+ * and a record that cannot be read counts as there */
+int positions_unmarked(const char *folder, const char *entry);
 /* the entry the game's record names (its exact key, or the folder's old
  * key when that folder used to be one game), for focusing the switcher on
  * the game just left; 0 when found */
