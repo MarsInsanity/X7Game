@@ -23,6 +23,7 @@
 #                    else the ones beside that frontend
 #   X7_ARCH_NM       the nm to use (else one that fits the binary)
 # X7_SRC: other frontend sources, as for the other suites.
+set -o pipefail	# a check whose awk dies must not pass
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
@@ -98,7 +99,7 @@ weak_of() {
 		for (i = 1; i <= n; i++)
 			ok[d[i]] = ok["x7ui__" d[i]] = 1
 	}
-	$(NF - 1) ~ /^[wWvV]$/ && $NF !~ /^_|@/ && $NF != "data_start" {
+	NF >= 2 && $(NF - 1) ~ /^[wWvV]$/ && $NF !~ /^_|@/ && $NF != "data_start" {
 		t = $(NF - 1)
 		if (!(t == "V" && $NF in ok))
 			print $NF "(" t ")"
@@ -112,7 +113,10 @@ check_bin() {
 		fail "$bin: no symbols to read (stripped, or no nm for it)"
 		return 1
 	fi
-	left=$(weak_of "$syms" | tr '\n' ' ')
+	if ! left=$(weak_of "$syms" | tr '\n' ' '); then
+		fail "$bin: its symbols could not be read"
+		return 1
+	fi
 	if [ -n "$left" ]; then
 		fail "$bin: weak symbols of ours: $left"
 		return 1
@@ -176,9 +180,11 @@ f=${X7_ARCH_LIBX7UI:-$dir/libx7ui.a}
 if [ -f "$f" ]; then
 	kit=$((kit + 1))
 	if check_bin "$f"; then
-		leak=$(awk '$(NF - 1) ~ /^[Uwv]$/ { print $NF }' <<<"$syms" |
-			sort -u | comm -12 - <(echo "$ours") | tr '\n' ' ')
-		if [ -z "$ours" ]; then
+		if ! leak=$(awk 'NF >= 2 && $(NF - 1) ~ /^[Uwv]$/ { print $NF }' \
+		    <<<"$syms" | sort -u | comm -12 - <(echo "$ours") |
+		    tr '\n' ' '); then
+			fail "$f: its symbols could not be read"
+		elif [ -z "$ours" ]; then
 			fail "$f: no frontend names to hold it against"
 		elif [ -n "$leak" ]; then
 			fail "$f: refers to the frontend's $leak- without x7ui__"
