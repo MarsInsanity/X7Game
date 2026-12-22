@@ -11,12 +11,32 @@ dmesg -n 1
 # don't wait for it and the SD card writes. It is written under a new name
 # first, so a power-off in between leaves the last complete boot.log.
 L=/boot/x7game/logs
+# Bug reports an older system wrote hold every button press, which gives the
+# PIN away. Once, take those lines out of the reports on this partition: a
+# clean copy beside each, renamed over it, with the report's date (x7-bugreport
+# keeps the newest by date). A report that cannot be cleaned stays as it was.
+scrub_reports() {
+	mark=/boot/x7game/reports-scrubbed
+	test -e "$mark" && return 0
+	t=$L/.scrub.tmp
+	for f in "$L"/bugreport-*.txt; do
+		test -f "$f" || continue
+		# (the last lines must agree: a cut copy must not replace it)
+		if /usr/libexec/x7-keyscrub < "$f" > "$t" && ! cmp -s "$f" "$t" &&
+		   test "$(tail -n 1 "$t")" = "$(tail -n 1 "$f")"; then
+			touch -r "$f" "$t" && sync && mv -f "$t" "$f"
+		fi
+		rm -f "$t"
+	done
+	echo scrubbed > "$mark" && sync
+}
 if test -d "$L"; then
 	(
 		/usr/sbin/x7-report boot > "$L/boot.log.x7new" 2>&1
 		test -f "$L/boot.log" && mv -f "$L/boot.log" "$L/boot-previous.log"
 		mv -f "$L/boot.log.x7new" "$L/boot.log"
 		sync
+		scrub_reports
 	) > /dev/null 2>&1 &
 fi
 exit 0

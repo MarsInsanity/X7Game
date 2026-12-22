@@ -1,0 +1,87 @@
+X7 Game: a failed SRAM autosave is shown and tried again
+
+The autosave thread copies the SRAM into its comparison buffer before it
+writes it, so a write that failed (card full, write error) was only
+logged, and not tried again until the game changed its SRAM once more.
+It now tries again every interval until the write succeeds, and says
+"Failed to save SRAM" on screen, at most once a minute per file.
+
+diff --git a/save.c b/save.c
+--- a/save.c
++++ b/save.c
+@@ -25,6 +25,7 @@
+ #endif
+ 
+ #include <lists/string_list.h>
++#include <features/features_cpu.h>
+ #include <streams/interface_stream.h>
+ #include <streams/file_stream.h>
+ #include <streams/rzip_stream.h>
+@@ -152,11 +153,35 @@ struct autosave
+    sthread_t *thread;
+    size_t bufsize;
+    unsigned interval;
++   /* the autosave thread's own: when it last said a write failed */
++   retro_time_t warned_at;
+    uint8_t flags;
++   /* the autosave thread's own: the buffer is not on the card yet */
++   bool unsaved;
+ };
+ 
+ static struct autosave_st autosave_state;
+ 
++/* between two on-screen messages for one file that cannot be written */
++#define SRAM_WARN_USEC 60000000
++
++/* A failed autosave is told on screen (the card full or failing: the
++ * player can still save a state elsewhere or stop before losing more), at
++ * most once a minute. runloop_msg_queue_push() takes the queue's lock, so
++ * it is safe from the autosave thread. */
++static void autosave_warn(autosave_t *save)
++{
++   const char *msg;
++   retro_time_t now = cpu_features_get_time_usec();
++
++   if (save->warned_at && now - save->warned_at < SRAM_WARN_USEC)
++      return;
++   save->warned_at = now;
++   msg             = msg_hash_to_str(MSG_FAILED_TO_SAVE_SRAM);
++   runloop_msg_queue_push(msg, strlen(msg), 2, 180, false, NULL,
++         MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_ERROR);
++}
++
+ 
+ /**
+  * autosave_thread:
+@@ -179,17 +204,20 @@ static void autosave_thread(void *data)
+          memcpy(save->buffer, save->retro_buffer, save->bufsize);
+       slock_unlock(save->lock);
+ 
+-      if (differ)
++      /* a write that failed is tried again, changed or not */
++      if (differ || save->unsaved)
+       {
+          /* as content_save_ram_file: beside the file, then renamed into
+           * place once it is complete, so that the power going during the
+           * write leaves the last complete SRAM as it was. It says so
+           * itself when it fails. Its own temporary file: the content's
+           * close can be writing at the same time. */
+-         content_write_ram_file(save->path, save->buffer,
++         save->unsaved = !content_write_ram_file(save->path, save->buffer,
+                save->bufsize,
+                (save->flags & AUTOSAVE_FLAG_COMPRESS_FILES) != 0,
+                SRAM_TMP_AUTOSAVE);
++         if (save->unsaved)
++            autosave_warn(save);
+       }
+ 
+       slock_lock(save->cond_lock);
+@@ -235,6 +263,8 @@ static autosave_t *autosave_new(const char *path,
+       return NULL;
+ 
+    handle->flags                 = 0;
++   handle->unsaved               = false;
++   handle->warned_at             = 0;
+    handle->bufsize               = len;
+    handle->interval              = interval;
+    if (compress)

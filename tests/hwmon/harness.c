@@ -4431,6 +4431,51 @@ static void test_battery_percent_cli(void)
 	bat_n = 0;
 }
 
+/* A scripted PIN entry leaves no trace in the event log: the wheel moves
+ * one digit per press, so a line per D-pad, A or START press (or one that
+ * only says "a button") would spell the PIN in a bug report. FN, the volume
+ * keys and POWER stay, for diagnosis. */
+static void test_pin_presses_unlogged(void)
+{
+	static const unsigned int pin[] = {
+		BTN_DPAD_UP, BTN_DPAD_UP, BTN_DPAD_UP, BTN_EAST,
+		BTN_DPAD_DOWN, BTN_DPAD_RIGHT, BTN_DPAD_UP, BTN_DPAD_LEFT,
+		BTN_DPAD_RIGHT, BTN_DPAD_UP, BTN_DPAD_UP, BTN_EAST,
+		BTN_SOUTH, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_TL2,
+		BTN_TR2, BTN_SELECT, BTN_START, KEY_1, KEY_ENTER
+	};
+	char line[256];
+	unsigned int i;
+	int lines = 0;
+	FILE *f;
+
+	clean_files();
+	reset_state();
+	unlink(TROOT "/events.log");
+	event_log = fopen(TROOT "/events.log", "a+e");
+	CHECK(event_log != NULL);
+	for (i = 0; i < sizeof(pin) / sizeof(pin[0]); i++) {
+		key(pin[i], 1);
+		key(pin[i], 2);
+		key(pin[i], 0);
+	}
+	CHECK(event_log && ftell(event_log) == 0);
+	key(BTN_MODE, 1);
+	key(BTN_MODE, 0);
+	CHECK(file_has(TROOT "/events.log", "FN pressed"));
+	CHECK(file_has(TROOT "/events.log", "FN released"));
+	f = fopen(TROOT "/events.log", "re");
+	while (f && fgets(line, sizeof(line), f))
+		lines++;
+	if (f)
+		fclose(f);
+	CHECK(lines == 2);
+	if (event_log)
+		fclose(event_log);
+	event_log = NULL;
+	unlink(TROOT "/events.log");
+}
+
 int main(void)
 {
 	to_stdout = 0;
@@ -4442,6 +4487,7 @@ int main(void)
 	test_active();
 	test_brightness_step_saves();
 	test_activity_events();
+	test_pin_presses_unlogged();
 	test_dim_warning();
 	test_dim_before_sleep_stall();
 	test_dim_restore_sleep();
