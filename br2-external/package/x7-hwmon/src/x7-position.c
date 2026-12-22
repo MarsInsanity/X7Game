@@ -721,15 +721,16 @@ struct state_watch {
 	struct stat st;
 };
 
+static int state_held = -1;	/* the old state, open while we wait */
+
 static void watch_take(struct state_watch *w)
 {
-	/* The old state stays open until we exit: with that its inode stays in
+	/* The old state stays open while we wait: with that its inode stays in
 	 * memory and keeps its number, which FAT and exFAT make up - a number
 	 * that changed would pass for a new state */
-	int held = w->path[0] ?
-		   open(w->path, O_RDONLY | O_NONBLOCK | O_CLOEXEC) : -1;
-
-	(void)held;	/* one that does not open is still there */
+	state_held = w->path[0] ?
+		     open(w->path, O_RDONLY | O_NONBLOCK | O_CLOEXEC) : -1;
+	/* one that does not open is still there */
 	w->exists = w->path[0] && stat(w->path, &w->st) == 0;
 }
 
@@ -1105,7 +1106,12 @@ static int save_inner(const char *profile, const char *folder,
 	else
 		close(fd);
 
-	if (save_state()) {
+	ret = save_state();
+	/* a replaced state gives its space back only once it is closed, and on
+	 * a nearly full card the picture and the record need it */
+	if (state_held >= 0)
+		close(state_held);
+	if (ret) {
 		plog("FAILED: the game did not save its state: %s", state_why);
 		free(pix);
 		return 1;

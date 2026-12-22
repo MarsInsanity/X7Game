@@ -73,7 +73,8 @@ int positions_mark_stale(const char *folder, const char *entry,
  * boot marker and an older mark naming it); 0 when there is none left */
 /* Drop only the keys whose older mark could not be written, and only if
  * their record is still the one the game started with and no boot-resume
- * names it: a fresh save during the run is never cleared */
+ * names it: a fresh save during the run is never cleared. id NULL (the
+ * load's own mark): the record goes, and a boot marker naming it */
 int positions_drop_unmarked(const char *folder, const char *entry,
 			    const struct position_id *id);
 int positions_clear(const char *folder, const char *entry);
