@@ -1002,8 +1002,12 @@ the console's SD card from a PC (the file is plain text; create it if it is
 missing), and if the file also has `usb_connect=charge` (or an unknown
 value), change that line to `usb_connect=debug` or remove it. The same pages hold **Boot/shutdown console
 text** (hidden by default) and **Create bug report**, which writes one file
-to `X7GAME/x7game/logs/` for a bug report (its PIN hash and salt are never
-included, and the device name is removed).
+to `X7GAME/x7game/logs/` for a bug report. It includes the names of your games,
+your settings and the system's logs. It never includes your PIN (or its hash
+and salt) or which game or menu buttons you pressed; passwords, user names and
+keys in the settings, and the device name, are replaced with `<redacted>`.
+Read the file before you post it publicly. A report made by an older version
+can give your PIN away: delete those.
 
 **Running another operating system (for developers).** If X7DATA holds a
 folder `os/` with a file `kernel` in it, the console starts that kernel
