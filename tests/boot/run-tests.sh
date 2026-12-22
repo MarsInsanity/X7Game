@@ -1564,6 +1564,99 @@ t_sys14() {	# SYS-14: Bubbles.scr and dtb.bin go back with a rollback
 		[ -s "$T/boot/x7game/update-installed" ]
 }
 
+t_switchfail() {	# a kernel switch that fails half-way blocks installs until a restart
+	new_env switch1
+	cp "$PKG" "$T/share/u.x7update"
+	mkdir "$T/boot/cubegm/vmlinux.uImage.x7new"	# the second kernel copy fails
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SWITCH the second kernel copy fails: exit 3, only advapi32.dll switched" \
+		eval '[ "$lrc" = 3 ] && grep -q "kernel b" "$T/boot/cubegm/advapi32.dll" &&
+		grep -q "old kernel" "$T/boot/cubegm/vmlinux.uImage"'
+	rmdir "$T/boot/cubegm/vmlinux.uImage.x7new"
+	: > "$EV"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SWITCH ...another install before a restart is refused, the slot not written" \
+		eval '[ "$lrc" = 3 ] && has "waiting for a restart" && ! has "^dd "'
+	restart_into A
+	run "$T/sbin/x7-update" --boot
+	check "SWITCH ...and the next start installs it" \
+		eval 'has "^reboot" && grep -q "kernel b" "$T/boot/cubegm/vmlinux.uImage"'
+
+	# the same in a rollback: an install would empty previous/ and write the
+	# slot advapi32.dll already starts; --rollback itself can be tried again
+	new_env switch2
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	restart_into B
+	mkdir "$T/boot/cubegm/vmlinux.uImage.x7new"
+	run "$T/sbin/x7-update" --rollback
+	check "SWITCH a rollback that fails on the second kernel says so" \
+		eval '[ "$lrc" = 1 ] && grep -q "old kernel" "$T/boot/cubegm/advapi32.dll" &&
+		grep -q "kernel b" "$T/boot/cubegm/vmlinux.uImage"'
+	rm -rf "$T/boot/cubegm/vmlinux.uImage.x7new"
+	: > "$EV"
+	run "$T/sbin/x7-update" "$T/share/u.x7update.installed"
+	check "SWITCH ...an install before a restart is refused, previous/ kept" \
+		eval '[ "$lrc" = 3 ] && ! has "^dd " && [ -f "$T/boot/x7game/previous/slot" ]'
+	run "$T/sbin/x7-update" --rollback
+	check "SWITCH ...and --rollback can be run again" \
+		eval '[ "$lrc" = 0 ] && grep -q "old kernel" "$T/boot/cubegm/vmlinux.uImage"'
+	: > "$EV"
+	run "$T/sbin/x7-update" --rollback
+	check "SWITCH ...once done, it waits for the restart" \
+		eval '[ "$lrc" = 1 ] && has "waiting for a restart"'
+}
+
+t_prevstuck() {	# nothing is written into the slot while X7GAME refuses changes
+	local what
+	for what in slot folder; do
+		new_env stuck.$what
+		old_previous
+		cp "$PKG" "$T/share/u.x7update"
+		cp -r "$T/boot/cubegm" "$T/cube.before"
+		# (as a file system gone read-only would)
+		stub rm 'for a; do
+	case "$a" in
+	*/previous/slot) test -e "$T/fail.rm.slot" && exit 1 ;;
+	*/previous) test -e "$T/fail.rm.folder" && exit 1 ;;
+	esac
+done
+exec "$REAL/rm" "$@"'
+		touch "$T/fail.rm.folder"
+		[ "$what" = slot ] && touch "$T/fail.rm.slot"
+		run "$T/sbin/x7-update" "$T/share/u.x7update"
+		check "STUCK previous/ $what can't be removed: exit 3, the slot not written" \
+			eval '[ "$lrc" = 3 ] && ! has "^dd " && diff -r "$T/cube.before" "$T/boot/cubegm"'
+	done
+	new_env stuck.tries
+	cp "$PKG" "$T/share/u.x7update"
+	mkdir "$T/boot/x7game/update-tries.x7new"	# the try can't be counted
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "STUCK a try that can't be counted: exit 3, the slot not written" \
+		eval '[ "$lrc" = 3 ] && ! has "^dd "'
+}
+
+t_goneback() {	# the update gone back from, copied again
+	new_env goneback
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" --boot
+	restart_into B
+	run "$T/sbin/x7-update" --rollback
+	restart_into A
+	cp "$PKG" "$T/share/u.x7update"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "BACK it is not installed again, and the message says what to delete" \
+		eval '! has "^dd " && grep -q "delete x7game/update-installed" "$T/boot/x7game/logs/update.log"'
+	check "BACK ...without calling the old system the installed one" \
+		eval '! grep -q "already installed (X7 Game 1.0" "$T/boot/x7game/logs/update.log"'
+	rm -f "$T/boot/x7game/update-installed"
+	cp "$PKG" "$T/share/u.x7update"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "BACK ...and with it deleted, a fresh copy installs" has "^reboot"
+}
+
 t_hw7() {	# HW-7: the root grant covers every file of the app's folder
 	new_env hw7
 	local L=$T/x7-launch A=$T/share/apps/rooty
@@ -4699,6 +4792,9 @@ for SHN in $SHELLS; do
 	t_sys11
 	t_sys12
 	t_sys14
+	t_switchfail
+	t_prevstuck
+	t_goneback
 	t_hw7
 	t_sys10
 	t_usbdefault
