@@ -61,7 +61,7 @@
 #include "storage.h"
 #include "switcher.h"
 #include "sysconf.h"
-#include "ui.h"
+#include "toast.h"
 #include "usbxfer.h"
 #include "views.h"
 
@@ -874,7 +874,8 @@ struct play {
 					   then; 0 not there */
 	int info_late;			/* said once that it is not */
 	const struct position_id *pos_id; /* the place's record at launch */
-	int pos_dropped;		/* it could not be marked older */
+	int pos_dropped;		/* it could not be marked older and
+					   no record of it is left */
 	int saved;			/* this game wrote a fresh position */
 	char state[600];		/* the time's-up slot's file, "" none */
 	int standby;			/* x7-hwmon's standby holds the count */
@@ -1046,14 +1047,19 @@ static void limit_wait(struct play *p, struct game *g, long long now)
  * cannot be marked is dropped (positions_drop_unmarked()). */
 static void place_mark_older(struct play *p, const struct position_id *id)
 {
+	struct position_id left;
+
 	/* (a slow card can answer twice) */
 	if (!positions_mark_stale(p->folder, p->entry, id) ||
 	    !positions_mark_stale(p->folder, p->entry, id))
 		return;
-	swlog("could not mark %s %s as older: the mark was not written; "
-	      "clearing the unmarked position", p->folder, p->entry);
 	positions_drop_unmarked(p->folder, p->entry, id);
-	p->pos_dropped = 1;
+	/* a record that has its mark stays (positions.c): the switcher can
+	 * still go back to it */
+	p->pos_dropped = positions_record_id(p->folder, p->entry, &left) != 0;
+	swlog("could not mark %s %s as older: the mark was not written; %s",
+	      p->folder, p->entry, p->pos_dropped ?
+	      "no record of it can be read now" : "a record is still there");
 }
 
 /* The state the time ran out on, loaded once (5.5): when the emulator
@@ -1791,7 +1797,9 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 		 * quit, boot resume or not. Say why and keep playing. */
 		fprintf(stderr, "x7-frontend: the position was not saved: "
 			"the game goes on\n");
-		set_toast(T("Could not save the position: the game goes on"));
+		/* said by the FN menu, as a refusal above: a toast of ours
+		 * is not drawn over a running game */
+		g->notice = T("Could not save the position: the game goes on");
 		return;
 	} else
 		p->saved = 1;		/* a fresh position: no older mark to keep */
@@ -1866,11 +1874,13 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 		      !positions_record_id(folder, entry, &pos_id);
 	p.pos_id = have_pos_id ? &pos_id : NULL;
 	p.started = now_ms();
-	/* a safe start plays on without loading the saved place: what is saved
-	 * in the game from here is newer. Marked now, as a crash or a flat
-	 * battery never gets to the end; the switcher still offers it */
-	if (getenv("X7FE_SAFE") && !p.pos_pending && folder && entry &&
-	    positions_has(folder, entry)) {
+	/* a start that does not load the saved place (a safe start, the Game
+	 * Switcher off, the time's-up state, a record or mark the card does
+	 * not give) plays on: what is saved in the game from here is newer.
+	 * Marked now, as a crash or a flat battery never gets to the end; the
+	 * switcher still offers it */
+	if (!p.pos_pending && folder && entry &&
+	    positions_unmarked(folder, entry)) {
 		positions_boot_drop(folder, entry);
 		place_mark_older(&p, NULL);
 	}
@@ -1968,9 +1978,12 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	 * Quit/Exit, a crash, a kill) is marked again. A no-op when the hold
 	 * saved, the time's-up state cleared it, a POWER save replaced it,
 	 * or a boot marker names it. One never loaded is left as it was:
-	 * marked, the next save would take its place. */
+	 * marked, the next save would take its place. None without the
+	 * record's identity from the launch (it could not be read then):
+	 * nothing would tell POWER's save from the old place, which the
+	 * load has already marked or dropped. */
 	if (from_switcher && !p.saved && folder && entry) {
-		if (!p.pos_pending && !p.pos_dropped)
+		if (!p.pos_pending && !p.pos_dropped && p.pos_id)
 			place_mark_older(&p, p.pos_id);
 		if (!p.pos_dropped) {
 			/* Exit from either menu keeps the position; come back

@@ -258,7 +258,7 @@ echo "== A7: both settings off: none of it =="
 sa_fresh
 SA_M=$(sa_pos snes mario.smc 1700000000)
 SA_Z=$(sa_pos snes zelda.smc 1700000100)
-sa_boot "$SA_M"
+sa_boot "$SA_Z"		# the marker names another game than the one started
 sa_cfg game_switcher=0 power_resume=0
 sa_run sa7 "$SA_FN_HOLD_HOME,w300,$SA_START,$SA_FN_HOLD,w1500,q" \
 	X7FE_FAKE_GAME="$SA_GAME_PR"
@@ -266,13 +266,29 @@ ck "A7: no switcher" \
 	sh -c "! grep -q 'x7fe: switcher' '$LOG/sa7.err'"
 ck "A7: no position saved" test ! -e "$PGROOT/run/position.log"
 ck "A7: no power-resume mark" test ! -e "$PGROOT/run/power-resume.seen"
-ck "A7: the boot marker stays" test -e "$PGROOT/$SAPOS/boot-resume"
+ck "A7: the boot marker stays" \
+	sh -c "test \"\$(cat '$PGROOT/$SAPOS/boot-resume')\" = '$SA_Z' &&
+	       test ! -e '$PGROOT/$SAPOS/$SA_Z.stale'"
 ck "A7: the positions stay" \
 	sh -c "test -e '$PGROOT/$SAPOS/$SA_M.pos' &&
 	       test -e '$PGROOT/$SAPOS/$SA_Z.pos'"
 ck "A7: the game started the normal way, with no slot loaded" \
 	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
 	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+
+# the started game's own place is not loaded, so it is older from then on:
+# marked, and a marker naming it goes
+sa_fresh
+SA_M=$(sa_pos snes mario.smc 1700000000)
+sa_boot "$SA_M"
+sa_cfg game_switcher=0 power_resume=0
+sa_run sa7b "$SA_START,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A7: a marker naming the started game goes, and its record is marked older" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log' &&
+	       test ! -e '$PGROOT/$SAPOS/boot-resume' &&
+	       test -s '$PGROOT/$SAPOS/$SA_M.pos' &&
+	       test -e '$PGROOT/$SAPOS/$SA_M.stale'"
 
 echo "== A8: a switcher pick kept its position; the FN hold still saves fresh =="
 sa_fresh

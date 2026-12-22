@@ -9,7 +9,6 @@
  * mirrored UI; its battery only moves), the tick and the label.
  */
 /* rtl: mirrored */
-#include "app.h"
 #include "gfx.h"
 #include "i18n.h"
 #include "icons.h"

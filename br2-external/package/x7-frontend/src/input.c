@@ -25,11 +25,11 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "games.h"
 #include "hooktab.h"
+#include "pathof.h"
 #include "input.h"
 #ifdef X7_HEADLESS
-#include "main.h"	/* now_ms(): the test build's virtual clock */
+#include "frameclock.h"	/* now_ms(): the test build's virtual clock */
 #include "overlay.h"
 #include "toast.h"
 #endif

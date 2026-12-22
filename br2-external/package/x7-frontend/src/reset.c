@@ -33,23 +33,24 @@
 #include "input.h"
 #include "mirror.h"
 #include "motion.h"
-#include "nav.h"
+#include "page.h"
 #include "reset.h"
 #include "ripple.h"
 #include "settings.h"
 #include "sysconf.h"
 #include "theme.h"
-#include "ui.h"
+#include "toast.h"
 
 /* ------------------------------------------------------------ the reset */
 
-/* 0 when everything was reset, else how many things could not be */
+/* 0 when everything was reset, -1 in a safe start, else how many things could
+ * not be */
 static int do_reset(void)
 {
 	int bad = 0;
 
 	if (getenv("X7FE_SAFE"))
-		return 1;	/* a safe start: nothing is touched */
+		return -1;	/* a safe start: nothing is touched */
 	if (sysconf_clear())
 		bad++;
 	if (settings_reset_all())
@@ -95,7 +96,9 @@ static int reset_key(struct page *p, int k)
 			int bad = do_reset();
 
 			nav_pop();
-			set_toast(bad ? T("Reset, but not everything could be "
+			set_toast(bad < 0 ? T("Safe start: settings and game "
+					      "positions are not saved") :
+				  bad ? T("Reset, but not everything could be "
 					  "saved") : T("Settings reset"));
 		} else {
 			nav_pop();

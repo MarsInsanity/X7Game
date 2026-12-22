@@ -9,7 +9,7 @@
 #ifndef X7_SNDPAGE_H
 #define X7_SNDPAGE_H
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_sound;
 

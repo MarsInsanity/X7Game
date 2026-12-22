@@ -17,7 +17,7 @@
 #ifndef X7_CUSTPAGE_H
 #define X7_CUSTPAGE_H
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_custom;
 
