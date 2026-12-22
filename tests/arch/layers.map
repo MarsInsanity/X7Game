@@ -50,9 +50,11 @@ draw tint.c tint.h perf.h x7alloc.h
 # x7ui_core.c): a link-time reach upwards, not an include.
 draw frameclock.h
 # input: the pad, the device below the widgets that read keys. It also
-# calls up into overlay, toast and main (test build), and weakly into
-# security, usbxfer and thumb.
+# calls up into overlay, toast and main (test build).
 draw input.c input.h
+# hooktab: the table of hooks the shared files (input, theme, i18n, ripple,
+# lift, security) call the program they are in through; each main() sets it.
+draw hooktab.c hooktab.h
 
 # --------------------------------------------------------------- widgets
 widgets wlist.c wlist.h kbd.c kbd.h toast.c toast.h dialog.c dialog.h
