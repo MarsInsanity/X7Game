@@ -749,6 +749,27 @@ for where in Cat/ ''; do
 		! -e "$U8/share/roms/psx/${where}shared.bin"
 done
 
+# a folder that looks like one game only because a folder below the depth
+# limit was not looked into is not deleted whole
+P8=$SFR/deep
+sf_tree "$P8"
+sf_put "$P8" 'L1/a.sfc'
+sf_put "$P8" 'L1/L2/b.sfc'
+sf_put "$P8" 'L1/L2/L3/c.sfc'
+sf_put "$P8" 'L1/L2/L3/game/game.sfc'
+sf_put "$P8" 'L1/L2/L3/game/more/other.sfc'
+sf_run sf8r "$P8" "w200,A,w1024,A,w1024,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+ck "SF8 delete: the folder at the depth limit shows as its one game, as before" \
+   grep -qF 'view folder psx "L1/L2/L3" sel=0 n=2: [c] [game]' "$LOG/sf8r.err"
+ck "SF8 delete: but a delete leaves the folder below the limit" \
+   test -e "$P8/share/roms/psx/L1/L2/L3/game/more/other.sfc" -a \
+	-e "$P8/share/roms/psx/L1/L2/L3/game/game.sfc"
+rm -r "$P8/share/roms/psx/L1/L2/L3/game/more"
+sf_run sf8s "$P8" "w200,A,w1024,A,w1024,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+ck "SF8 delete: with nothing left out, the one-game folder goes" \
+   test ! -e "$P8/share/roms/psx/L1/L2/L3/game" -a \
+	-e "$P8/share/roms/psx/L1/L2/L3/c.sfc"
+
 # the caps: a 64 KiB sheet and a sheet that names 512+ files are not read
 # (the folder is a category and the index one entry); a category of 1000
 # .cue games has them all and the scan reads no sheet
