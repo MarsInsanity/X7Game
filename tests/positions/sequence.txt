@@ -323,8 +323,9 @@ POWER over the marked place: x7-position save --boot
 x7-position clear, another game
   -> 0
   remove da5b0fb605670552.pos (was not there)
-  remove da5b0fb605670552.x7th (was not there)
+  sync .
   remove da5b0fb605670552.stale (was not there)
+  remove da5b0fb605670552.x7th (was not there)
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000400\n"
     4730bebcfd7b6066.x7th 0644 153608 bytes, sum 2658a45af48678a7
@@ -333,16 +334,18 @@ x7-position clear, another game
 x7-position clear
   -> 0
   remove 4730bebcfd7b6066.pos
-  remove 4730bebcfd7b6066.x7th
+  sync .
   remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
   remove boot-resume
   on the card: nothing
 
 x7-position clear again
   -> 0
   remove 4730bebcfd7b6066.pos (was not there)
-  remove 4730bebcfd7b6066.x7th (was not there)
+  sync .
   remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th (was not there)
   on the card: nothing
 
 === the older mark cannot be written: the record is dropped
@@ -538,11 +541,11 @@ Exit Game: positions_clear
 x7-position clear
   -> 1
   remove 4730bebcfd7b6066.pos FAILED
-  remove 4730bebcfd7b6066.x7th
-  remove 4730bebcfd7b6066.stale
   remove boot-resume
   on the card:
     4730bebcfd7b6066.pos: a folder
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
 
 no mark can be written: positions_drop_unmarked, no identity
   -> -1
@@ -693,8 +696,9 @@ the frontend reads (main):
 x7-position clear, main (the child's note stays)
   -> 0
   remove 4730bebcfd7b6066.pos
-  remove 4730bebcfd7b6066.x7th
+  sync .
   remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
   on the card:
     boot-resume 0644 "dc0f5b42149653ad\n"
     dc0f5b42149653ad.pos 0644 "profile=child\nfolder=snes\nentry=mario.smc\nsaved=1700001400\n"

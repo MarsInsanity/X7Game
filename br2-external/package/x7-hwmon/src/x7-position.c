@@ -1011,7 +1011,7 @@ static int clear(const char *profile, const char *folder, const char *entry)
 	x7pos_key(profile, folder, entry, key);
 	if (positions_dir(dir, sizeof(dir), 0))
 		return 0;	/* nowhere to keep one */
-	return x7pos_clear_each(dir, key) ? 1 : 0;
+	return x7pos_clear_line(dir, key) ? 1 : 0;
 }
 
 static int usage(void)
