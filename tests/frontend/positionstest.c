@@ -634,6 +634,10 @@ int main(void)
 					   sizeof(ent)) &&
 		   !strcmp(ent, "Old"));
 	}
+	ck("the old key's position is the started disc's",
+	   positions_has("psx", "Old/Disc 1.cue"));
+	ck("... and no other disc's", !positions_has("psx", "Old/Disc 2.cue"));
+	ck("... and no other system's", !positions_has("snes", "Old/Disc 1.cue"));
 	rec("psx", "Old/Disc 1.cue", 800);
 	{
 		char ent[256];
@@ -646,10 +650,6 @@ int main(void)
 		   positions_record_entry("psx", "Other.cue", ent,
 					  sizeof(ent)) < 0);
 	}
-	ck("the old key's position is the started disc's",
-	   positions_has("psx", "Old/Disc 1.cue"));
-	ck("... and no other disc's", !positions_has("psx", "Old/Disc 2.cue"));
-	ck("... and no other system's", !positions_has("snes", "Old/Disc 1.cue"));
 	positions_clear("psx", "Old/Disc 1.cue");
 	mkey("psx", "Old", key);
 	snprintf(text, sizeof(text), "%s.pos", key);
