@@ -104,8 +104,7 @@ pages appperm.c appperm.h
 
 # ----------------------------------------------------------------- shell
 shell main.c main.h frame.c frame.h nav.c nav.h
-# ui: the header, the status, the repair panel, draw_ui(). ui.h also
-# declares draw_hints() and draw_panel_chrome(), which are hints.c's.
+# ui: the header, the status, the repair panel, draw_ui().
 shell ui.c ui.h
 shell frametime.c frametime.h standby.c standby.h hooks.c
 # the other programs' main()

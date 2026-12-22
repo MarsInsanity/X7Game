@@ -24,7 +24,7 @@
 #include "mirror.h"
 #include "page.h"
 #include "sysclock.h"
-#include "ui.h"
+#include "toast.h"
 
 /* the system's time_t is 32 bits (glibc on mipsel, no 64-bit time): the
  * clock ends on 2038-01-19, so the last year that can be picked whole is

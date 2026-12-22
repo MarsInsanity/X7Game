@@ -40,7 +40,7 @@
 #include "radio.h"
 #include "secpage.h"
 #include "security.h"
-#include "ui.h"
+#include "toast.h"
 #include "wlist.h"
 
 #define N(a)	((int)(sizeof(a) / sizeof((a)[0])))

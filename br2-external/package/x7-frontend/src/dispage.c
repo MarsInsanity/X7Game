@@ -22,7 +22,7 @@
 #include "radio.h"
 #include "sysconf.h"
 #include "theme.h"
-#include "ui.h"
+#include "toast.h"
 #include "wlist.h"
 
 enum {

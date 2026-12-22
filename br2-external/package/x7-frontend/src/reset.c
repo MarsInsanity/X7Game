@@ -39,7 +39,7 @@
 #include "settings.h"
 #include "sysconf.h"
 #include "theme.h"
-#include "ui.h"
+#include "toast.h"
 
 /* ------------------------------------------------------------ the reset */
 

@@ -25,6 +25,7 @@
 #include "games.h"
 #include "gfx.h"
 #include "handheld.h"
+#include "hints.h"
 #include "i18n.h"
 #include "input.h"
 #include "frameclock.h"
@@ -38,7 +39,6 @@
 #include "sysconf.h"
 #include "theme.h"
 #include "toast.h"
-#include "ui.h"
 #include "views.h"
 
 #define MODEL_FILE	"/usr/share/x7game/frontend/models/settings/r36s.x7m"

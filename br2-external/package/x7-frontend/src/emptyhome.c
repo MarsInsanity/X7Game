@@ -30,12 +30,12 @@
 #include "frame.h"
 #include "games.h"
 #include "gfx.h"
+#include "hints.h"
 #include "i18n.h"
 #include "frameclock.h"
 #include "motion.h"
 #include "theme.h"
 #include "toast.h"
-#include "ui.h"
 #include "usbxfer.h"
 
 #define SYSTEMS_TXT	"/usr/share/x7game/systems.txt"
