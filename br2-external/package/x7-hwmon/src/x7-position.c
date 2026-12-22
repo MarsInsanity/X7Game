@@ -726,10 +726,11 @@ static void watch_take(struct state_watch *w)
 	/* The old state stays open until we exit: with that its inode stays in
 	 * memory and keeps its number, which FAT and exFAT make up - a number
 	 * that changed would pass for a new state */
-	int fd = w->path[0] ?
-		 open(w->path, O_RDONLY | O_NONBLOCK | O_CLOEXEC) : -1;
+	int held = w->path[0] ?
+		   open(w->path, O_RDONLY | O_NONBLOCK | O_CLOEXEC) : -1;
 
-	w->exists = fd >= 0 && !fstat(fd, &w->st);
+	(void)held;	/* one that does not open is still there */
+	w->exists = w->path[0] && stat(w->path, &w->st) == 0;
 }
 
 /* 1 = a new state file is there, 0 = nothing yet, -1 = the file that was
