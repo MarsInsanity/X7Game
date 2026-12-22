@@ -101,20 +101,11 @@ klog() {
 	echo "<${2:-5}>x7-usb-transfer: $1" > /dev/kmsg 2>/dev/null
 }
 
-# hundredths of a second of uptime; returns 1 with nothing printed when it
-# cannot be read. /proc/uptime never goes backwards, but counts suspend: the
-# shell has no clock that does not.
+# hundredths of a second of uptime (x7-uptime.sh); a status other than 0
+# when it cannot be read, a missing or cut helper too (in a subshell: a cut
+# one does not end this script). bound_3s then says no: "Charge only" stays.
 up_cs() {
-	read -r up rest 2>/dev/null < /proc/uptime || return 1
-	case "$up" in
-	*.*)	hi=${up%%.*}; lo=${up#*.} ;;
-	*)	hi=$up; lo=0 ;;
-	esac
-	lo=${lo#0}
-	[ -n "$lo" ] || lo=0
-	case "$hi" in ''|*[!0-9]*) return 1 ;; esac
-	case "$lo" in ''|*[!0-9]*) return 1 ;; esac
-	echo $((hi * 100 + lo))
+	( . /usr/libexec/x7-uptime.sh && x7_up_cs )
 }
 
 # the gadget has been bound for 3 s: x7-usb-gadget records in BOUND the

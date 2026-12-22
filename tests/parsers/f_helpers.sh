@@ -5,6 +5,8 @@
 #
 # x7-apppid.sh: x7-launch starts nothing beside a live process of the pid
 # file's number, S90x7games ends it; with no such process both go on.
+# x7-uptime.sh: no time, so "Charge only" is not ended and the USB shell
+# stays closed.
 #
 # The script runs are the product's scripts with their paths moved under $W.
 
@@ -193,6 +195,147 @@ for st in whole missing cut comments empty; do
 	else
 		power_off "another process of that number is ended too" "$st" \
 			/usr/bin/sleep killed
+	fi
+done
+family_end
+
+# -------------------------------------------------------------- x7-uptime.sh
+# x7-usb-gadget, x7-devopts and x7-usb-transfer: without it there is no time,
+# so no bind is recorded, nobody calls the gadget bound for 3 s, and "Charge
+# only" stays: the USB shell stays closed.
+UPTIME_LIB=$OVL/usr/libexec/x7-uptime.sh
+UD=$H/usb
+echo '10000.00 0.00' >"$H/uptime"
+cp "$UPTIME_LIB" "$H/uptime.sh"
+rewrite "$H/uptime.sh" /proc/uptime "$H/uptime"
+cuts "$H/uptime.sh" "$H/uptime-cuts"
+N=$(wc -c <"$H/uptime.sh")
+
+for p in gadget:usr/sbin/x7-usb-gadget devopts:usr/libexec/x7-devopts \
+	transfer:usr/sbin/x7-usb-transfer; do
+	f=$H/cut-${p%%:*}.sh
+	: >"$f"
+	extract_fn "$OVL/${p#*:}" up_cs "$f"
+	rewrite "$f" /usr/libexec/x7-uptime.sh '"$LIB"'
+	# t: the time; f: a status other than 0 and nothing printed
+	cat >>"$f" <<'EOF'
+for LIB in "$@"; do
+	if v=$(up_cs); then test "$v" = 1000000 && printf t || printf X
+	else test -z "$v" && printf f || printf X; fi
+done 2>/dev/null
+echo
+EOF
+done
+
+# shellcheck disable=SC2046
+family "helpers/uptime-cuts" $(shell_readers gadget devopts transfer)
+for s in "${SHELLS[@]}"; do
+	for n in gadget devopts transfer; do
+		ANS[$n.$s]=$(sh_run "$s" "$H/cut-$n.sh" "$H/uptime-cuts"/* \
+			2>"$W/err" | tr -d '\n' | runs)
+	done
+done
+judge "every cut of the helper" "$((N - 1))xf 2xt"
+family_end
+
+# the three scripts: the helper whole, missing and cut, on "Charge only"
+# with the port "not attached" for long enough to end it
+head -c "$(($(grep -bo 'lo=${lo#0}' "$H/uptime.sh" | cut -d: -f1) + 3))" \
+	"$H/uptime.sh" >"$H/up.cut"
+declare -A ULIB=([whole]=$H/uptime.sh [missing]=$H/none [cut]=$H/up.cut)
+
+ucopy() {	# ucopy <script> <out>: its paths under $UD, the helper $LIB
+	local text
+
+	text=$(cat "$1")
+	case $text in
+	*/usr/libexec/x7-uptime.sh*) ;;
+	*) fail "${1##*/} no longer reads x7-uptime.sh (the test's rewrite)" ;;
+	esac
+	text=${text//\/usr\/libexec\/x7-uptime.sh/'"$LIB"'}
+	text=${text//\/usr\/libexec\/x7-usb-shell/$UD/usb-shell}
+	text=${text//\/run\//$UD/}
+	text=${text//\/boot\/x7game\//$UD/}
+	text=${text//\/sys\//$UD/sys/}
+	text=${text//\/dev\/kmsg/$UD/kmsg}
+	printf '%s\n' "$text" >"$2"
+}
+ucopy "$OVL/usr/libexec/x7-devopts" "$H/x7-devopts"
+ucopy "$OVL/usr/sbin/x7-usb-transfer" "$H/x7-usb-transfer"
+f=$H/x7-bind.sh
+: >"$f"
+extract_fn "$OVL/usr/sbin/x7-usb-gadget" up_cs "$f"
+extract_fn "$OVL/usr/sbin/x7-usb-gadget" bind "$f"
+rewrite "$f" /usr/libexec/x7-uptime.sh '"$LIB"'
+rewrite "$f" /sys/class/udc "$UD/sys/class/udc"
+cat >>"$f" <<EOF
+BOUND=$UD/x7-usb-bound
+udc_write() { return 0; }
+bind && echo "bound, stamp \$(cat "\$BOUND" 2>/dev/null || echo none)"
+EOF
+
+uset() {	# Charge only chosen, the cable out, bound 4 s ago
+	rm -rf "$UD"
+	mkdir -p "$UD/sys/class/udc/ci_hdrc.0" \
+		"$UD/sys/kernel/config/usb_gadget/x7game2"
+	echo 'not attached' >"$UD/sys/class/udc/ci_hdrc.0/state"
+	echo ci_hdrc.0 >"$UD/sys/kernel/config/usb_gadget/x7game2/UDC"
+	echo 'usb_shell=on' >"$UD/devopts"
+	: >"$UD/x7-usb-charge"
+	echo 999600 >"$UD/x7-usb-bound"
+	printf '#!/bin/sh\nexit 0\n' >"$UD/usb-shell"
+	chmod +x "$UD/usb-shell"
+}
+charge() { [ -e "$UD/x7-usb-charge" ] && echo kept || echo ended; }
+
+# shellcheck disable=SC2046
+family "helpers/uptime-devopts" $(shell_readers devopts)
+for st in whole missing cut; do
+	for s in "${SHELLS[@]}"; do
+		uset
+		# a first look 3 s ago: with a time, this one ends Charge only
+		echo 999650 >"$UD/x7-usb-charge.away"
+		v=$(XENV="LIB=${ULIB[$st]}" sh_run "$s" "$H/x7-devopts" usb_shell \
+			2>"$W/err")
+		ANS[devopts.$s]="shell $v, charge $(charge)"
+	done
+	if [ "$st" = whole ]; then
+		judge "helper $st: the cable is out" "shell on, charge ended"
+	else
+		judge "helper $st: the USB shell stays closed" "shell off, charge kept"
+	fi
+done
+family_end
+
+# shellcheck disable=SC2046
+family "helpers/uptime-transfer" $(shell_readers transfer)
+for st in whole missing cut; do
+	for s in "${SHELLS[@]}"; do
+		uset
+		XENV="LIB=${ULIB[$st]}" sh_run "$s" "$H/x7-usb-transfer" unplugged \
+			>/dev/null 2>"$W/err"
+		ANS[transfer.$s]="exit $?, charge $(charge)"
+	done
+	if [ "$st" = whole ]; then
+		judge "helper $st: unplugged" "exit 0, charge ended"
+	else
+		judge "helper $st: unplugged" "exit 0, charge kept"
+	fi
+done
+family_end
+
+# shellcheck disable=SC2046
+family "helpers/uptime-gadget" $(shell_readers gadget)
+for st in whole missing cut; do
+	for s in "${SHELLS[@]}"; do
+		uset	# (an old stamp must not stay for the new bind)
+		ANS[gadget.$s]=$(XENV="LIB=${ULIB[$st]}" sh_run "$s" \
+			"$H/x7-bind.sh" 2>"$W/err")
+	done
+	if [ "$st" = whole ]; then
+		judge "helper $st: bind()" "bound, stamp 1000000"
+	else
+		judge "helper $st: bind()" "bound, stamp none"
 	fi
 done
 family_end

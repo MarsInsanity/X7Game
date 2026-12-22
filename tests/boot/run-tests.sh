@@ -2274,6 +2274,7 @@ usbnet_gadget() {	# the gadget script with its paths moved under $T
 		s{^LOCKD=.*}{LOCKD=$T/run/x7-usb-net.lock};
 		s{^BOUND=.*}{BOUND=$T/run/x7-usb-bound};
 		s{^DEVOPTS=.*}{DEVOPTS=$T/stub/devopts};
+		s{/usr/libexec/x7-uptime\.sh}{$T/libexec/x7-uptime.sh}g;
 		s{^HOLD=.*}{HOLD=0};	# (the PC is held without the device: XFER-17)
 		s{^DIAG=.*}{DIAG=0};
 	' "$OVL/usr/sbin/x7-usb-gadget" > "$T/x7-usb-gadget"
