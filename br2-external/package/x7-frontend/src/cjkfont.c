@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 #include "cjkfont.h"
-#include "games.h"
+#include "pathof.h"
 
 #define MAX_SIZES	8
 #define REC		12	/* bytes per glyph record */

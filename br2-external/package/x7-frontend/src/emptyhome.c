@@ -27,7 +27,6 @@
 #include "app.h"
 #include "blend.h"
 #include "emptyhome.h"
-#include "frame.h"
 #include "games.h"
 #include "gfx.h"
 #include "hints.h"

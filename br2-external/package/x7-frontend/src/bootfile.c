@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 #include "bootfile.h"
-#include "games.h"
+#include "pathof.h"
 
 static void sync_path(const char *path, int flags)
 {
