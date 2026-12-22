@@ -7,7 +7,8 @@
 # pointers instead (hooktab.h), which each main() sets. So:
 #   sources   the only weak symbols are the two counters of perf.h and
 #             movelog.h (one definition wherever the header is included);
-#             x7-frontend's main() sets the table before anything else
+#             x7-frontend's main() sets the table before anything else;
+#             every hook is decided for every program (DECIDED below)
 #   programs  x7-frontend, x7ui, x7-files and libx7ui.a hold no other weak
 #             symbol, defined or not; libx7ui.a refers to nothing of the
 #             frontend's by a name without x7ui__ (an app's own function of
@@ -35,6 +36,23 @@ set -o pipefail	# a check whose awk dies must not pass
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
+
+# Every hook of the table, and what x7-files and x7ui do with it: set, or
+# NULL on purpose (the reasons are in their main()). x7-frontend sets all of
+# them. libx7ui.a sets none itself, so an app that links it has x7ui's
+# column. A new hook fails here until it has its line: a hook nobody
+# decided about is NULL, and its calls are skipped without a word.
+#	hook		x7-files	x7ui
+DECIDED="
+	theme_follow	NULL		NULL
+	i18n_follow	NULL		NULL
+	screen_id	NULL		NULL
+	sec_press	set		NULL
+	devopts_set	NULL		NULL
+	sec_init	set		NULL
+	usbx_manual	NULL		NULL
+	thumb_job	NULL		NULL
+"
 
 # the weak counters: data, never a function
 DATA="x7pf x7mv"
@@ -183,6 +201,54 @@ if [ "$first" = "hooks_set();" ]; then
 else
 	fail "main.c: main() starts with '$first', not hooks_set(): a press or child mode could come before the hooks"
 fi
+
+# the table: each hook of the struct has its line in DECIDED, and the
+# sources set what the lines say
+before=$rc
+code_of() {	# code_of <file>: its lines but a comment's
+	grep -vE '^[[:space:]]*(/\*|\*|//)' "$SRC/$1"
+}
+fields=$(sed -n '/^struct hooktab {/,/^};/s/^.*(\*\([a-z0-9_]*\))(.*$/\1/p' "$SRC/hooktab.h")
+decided=$(awk 'NF { print $1 }' <<<"$DECIDED")
+[ -n "$fields" ] || fail "hooktab.h: no hooks to read in struct hooktab"
+for name in $(sort <<<"$fields" | comm -23 - <(sort <<<"$decided")); do
+	fail "the hook $name is new: decide what x7-files and x7ui do with it, and say so in check-weak.sh (DECIDED)"
+done
+for name in $(sort <<<"$fields" | comm -13 - <(sort <<<"$decided")); do
+	fail "the hook $name is not in hooktab.h any more: take it out of check-weak.sh (DECIDED)"
+done
+for name in $fields; do
+	code_of hooks.c | grep -qE "^[[:space:]]*\.$name = $name,\$" ||
+		fail "hooks.c: x7-frontend does not set the hook $name to $name()"
+done
+# decide <file> <DECIDED's column>
+decide() {
+	local file=$1 name want is
+	while read -r name want; do
+		is=NULL
+		code_of "$file" |
+			grep -qE "x7ui__hooks\.$name[[:space:]]*=([^=]|\$)" && is=set
+		[ "$is" = "$want" ] ||
+			fail "$file: the hook $name is $is, and check-weak.sh says $want (DECIDED)"
+	done < <(awk -v c="$2" 'NF { print $1, $c }' <<<"$DECIDED")
+}
+decide x7files.c 2
+decide x7ui_main.c 3
+# nobody else writes it: a file of libx7ui.a that did would set it for every
+# app. (hooktab.c's own two lines, the definition and the dump, are known)
+for f in "$SRC"/*.c "$SRC"/*.h; do
+	f=${f##*/}
+	case $f in
+	hooks.c) continue ;;
+	x7files.c | x7ui_main.c) write='x7ui__hooks[[:space:]]*=([^=]|$)|&[[:space:]]*x7ui__hooks' ;;
+	*) write='x7ui__hooks(\.[a-z0-9_]+)?[[:space:]]*=([^=]|$)|&[[:space:]]*x7ui__hooks' ;;
+	esac
+	line=$(code_of "$f" | grep -E "$write" |
+		grep -vxF '	memcpy(fn, &x7ui__hooks, sizeof(fn));')
+	[ -z "$line" ] ||
+		fail "$f writes the table of hooks, which each program's main() alone sets: $line"
+done
+[ "$rc" = "$before" ] && echo "ok: all $(wc -l <<<"$fields") hooks are decided: x7-frontend sets each, x7-files $(awk '$2 == "set"' <<<"$DECIDED" | wc -l), x7ui and libx7ui.a $(awk '$3 == "set"' <<<"$DECIDED" | wc -l)"
 
 # ------------------------------------------------------ the built programs
 fes=()
