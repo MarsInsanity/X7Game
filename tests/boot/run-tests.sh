@@ -423,8 +423,9 @@ EOF
 }
 
 # A script copied with its paths under $T and the calls of other scripts
-# made with the shell under test. Each rule must apply where the script has
-# that path; prep says so when a script no longer has one it was given.
+# made with the shell under test. Each rule applies wherever the script has
+# that path. A rule that finds nothing says nothing: prep does not tell when
+# a script no longer has a path, only the checks that run it can.
 # No rule may read a path that another rule wrote, whatever the work folder,
 # the checkout and the shell are called (t_prepnames checks it): the rules
 # write a marker for each name (a \x01 byte and a letter), and the last rule
