@@ -76,6 +76,25 @@ done < "$EXT/configs/$DEFCONFIG"
 # toolchain + kernel configuration first, then check the kernel options
 make -C "$OUT" -j"${JOBS:-$(nproc)}" linux-configure
 "$ROOT/scripts/check-kernel-config.sh" "$OUT"
+
+# Buildroot copies our own packages (SITE_METHOD = local) from this checkout
+# once: while their build folders are there it never looks at the sources
+# again, and an OUTPUT_DIR used before would ship the old programs. So those
+# folders go first. No package depends on one of ours, so nothing else is
+# built again (tests/image/build-folder.sh checks both, and the list)
+old=()
+while IFS= read -r mk; do
+	pkg=${mk%/*}; pkg=${pkg##*/}
+	opt=${pkg^^}
+	grep -qx "BR2_PACKAGE_${opt//-/_}=y" "$OUT/.config" || continue
+	for d in "$OUT/build/$pkg"-*/; do
+		if [ -d "$d" ]; then old+=("$pkg-dirclean"); break; fi
+	done
+done < <(grep -lE '^[A-Z0-9_]+_SITE_METHOD[[:space:]]*[:?]?=[[:space:]]*local[[:space:]]*$' "$EXT"/package/*/*.mk)
+if [ ${#old[@]} -gt 0 ]; then
+	make -C "$OUT" "${old[@]}"
+fi
+
 make -C "$OUT" -j"${JOBS:-$(nproc)}"
 echo ">>> done:"
 ls -l "$OUT"/images/x7game-*.img
