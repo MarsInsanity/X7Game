@@ -434,7 +434,7 @@ prep() {	# prep <source> <dest>
 		s{/usr/libexec/x7-say}{$T/stub/x7-say-stub}g;
 		s{/usr/libexec/x7-keyheld}{$T/stub/x7-keyheld}g;
 		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
-		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts)}{$SH $T/libexec/$1}g;
+		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts|x7-keyscrub)}{$SH $T/libexec/$1}g;
 		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
 		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
@@ -458,7 +458,7 @@ install_scripts() {
 	for s in S00x7boot S01x7power S05x7data S07x7kexec S30x7audio S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
-	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun; do
+	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun x7-keyscrub; do
 		[ -f "$OVL/usr/libexec/$s" ] && prep "$OVL/usr/libexec/$s" "$T/libexec/$s"
 	done
 	# x7-childmode is run as a program (the scripts call it by path)
@@ -823,6 +823,81 @@ EOF
 	run "$T/sbin/x7-report" session
 	check "SYS-5 x7-report reads the event log, but no older one" \
 		eval 'grep -q "current-line-marker" "$T/out" && ! grep -q "old-line-marker" "$T/out"'
+}
+
+# what an older system's logs hold: a PIN entry, button by button
+old_pin_log() {
+	cat <<'EOF'
+[  10.00] BUTTON D-PAD UP pressed
+[  10.10] BUTTON D-PAD UP released
+[  10.40] BUTTON D-PAD DOWN pressed
+[  10.90] BUTTON A pressed
+[  11.00] BUTTON START released
+[  11.20] BUTTON B pressed: waking up
+[  11.40] BUTTON key 2 pressed (usb keyboard)
+[  12.00] BUTTON POWER pressed
+[  12.10] BUTTON VOL+ pressed  (volume 50%)
+[  12.20] BUTTON FN+VOL-  (brightness 40%)
+[  12.30] BUTTON FN pressed
+[  12.35] BUTTON a button pressed: waking up
+[  12.40] AUDIO  Headphone jack: empty -> sound on the SPEAKER
+2026-12-01 10:00:00 up=13.0 frontend: FN down. events: fn_down=1 other=1(key 544 on 'r36s-keys'); key state: fn on '-', other 1(key 544 on 'r36s-keys')
+EOF
+}
+# no line or key code of it left, the diagnosis lines all there
+no_presses() {	# no_presses <file>
+	! grep -qE 'D-PAD|BUTTON (A|B|X|Y|L1|R1|L2|R2|SELECT|START) |BUTTON key|key 544' "$1"
+}
+diag_kept() {	# diag_kept <file>
+	local w
+	for w in 'BUTTON POWER pressed' 'BUTTON VOL+ pressed' 'BUTTON FN+VOL-' 'BUTTON FN pressed' \
+		'a button pressed: waking up' 'Headphone jack' "other=1(on 'r36s-keys')"; do
+		grep -qF "$w" "$1" || return 1
+	done
+}
+t_keyscrub() {	# a bug report never gives the PIN away
+	new_env keyscrub
+	local L=$T/boot/x7game/logs f rep
+	for f in "$L/last-session.log" "$L/boot.log" "$L/boot-previous.log" \
+		"$T/run/x7-events.log" "$T/run/x7-boot-console.log"; do
+		old_pin_log > "$f"
+	done
+	mkdir -p "$T/share/system/logs"
+	old_pin_log > "$T/share/system/logs/switcher.log"
+	old_pin_log > "$T/share/system/logs/last-game.log"
+	printf 'user_password = "run-secret"\ndevice_name = run-name\nvideo_vsync = "true"\n' > "$T/run/x7-port.cfg"
+	stub x7-report 'echo report'
+	stub dmesg 'echo kernel'
+	prep "$OVL/usr/sbin/x7-bugreport" "$T/sbin/x7-bugreport"
+	perl -pi -e 's{\Q'"$T"'\E/sbin/x7-report}{x7-report}g' "$T/sbin/x7-bugreport"
+	run "$T/sbin/x7-bugreport"
+	rep=$(cat "$T/out")
+	check "PIN the report is written" eval '[ "$lrc" = 0 ] && [ -f "$rep" ]'
+	check "PIN no button press from old logs is in the report" no_presses "$rep"
+	check "PIN ...POWER, volume, FN, the jack and the FN log stay" diag_kept "$rep"
+	check "PIN ...the /run files are redacted" eval \
+		'! grep -qE "run-secret|run-name" "$rep" && grep -qx "video_vsync = \"true\"" "$rep"'
+	check "PIN ...and its header says what it holds" grep -q "never the PIN. Read it before posting" "$rep"
+	prep "$OVL/usr/sbin/x7-report" "$T/sbin/x7-report"
+	run "$T/sbin/x7-report" session
+	check "PIN the session report drops old button lines from the event log" \
+		eval 'sed -n "/== console events/,/== system log/p" "$T/out" > "$T/ev" &&
+		no_presses "$T/ev" && grep -qF "BUTTON POWER pressed" "$T/ev"'
+
+	# the report an older system left on the boot partition
+	old_pin_log > "$L/last-session.log"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN the start takes the presses out of an old last-session.log" eval \
+		'no_presses "$L/last-session.log" && diag_kept "$L/last-session.log" &&
+		[ ! -e "$L/last-session.log.x7new" ]'
+	cp "$L/last-session.log" "$T/scrubbed"
+	: > "$T/mounted"
+	: > "$EV"
+	run "$T/initd/S00x7boot" start
+	check "PIN ...and leaves a clean one unwritten" eval \
+		'cmp -s "$T/scrubbed" "$L/last-session.log" && ! grep -q "mv .*last-session" "$EV" &&
+		[ ! -e "$L/last-session.log.x7new" ]'
 }
 
 t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
@@ -4010,7 +4085,7 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
 		: > "$W/usr/sbin/$f"
 	done
-	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log; do
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-keyscrub; do
 		: > "$W/usr/libexec/$f"
 	done
 	# no x7-remoted binary: post-build may fail later at the retroarch
@@ -4683,6 +4758,7 @@ for SHN in $SHELLS; do
 	t_sys3
 	t_bootstate
 	t_sys5
+	t_keyscrub
 	t_sys6
 	t_sys9
 	t_poff

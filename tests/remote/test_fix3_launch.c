@@ -230,6 +230,60 @@ static void test_tap_released_in_the_wait(void)
 	unsetenv("X7R_FAKE_UINPUT");
 }
 
+/* A UTF-8 name launches (bytes above 0x7f are not control characters), and
+ * the game does not inherit the daemon's nice 19 and SCHED_BATCH. */
+static void test_utf8_name_normal_priority(void)
+{
+	char p[600], script[1400], got[64] = "", want[64];
+	static const char json[] =
+		"{\"v\":1,\"cmd\":\"LAUNCH\",\"system\":\"gba\",\"rom\":\"Pok\xc3\xa9mon \xe3\x81\x82.gba\"}";
+	struct sched_param sp;
+	FILE *f;
+
+	printf("== LAUNCH: a UTF-8 name, at normal priority ==\n");
+	common_setup();
+	snprintf(p, sizeof(p), "%s/roms/gba/Pok\xc3\xa9mon \xe3\x81\x82.gba", T);
+	wtext(p, "rom\n");
+	/* the daemon's own state, as main() sets it */
+	memset(&sp, 0, sizeof(sp));
+	if (setpriority(PRIO_PROCESS, 0, 19) ||
+	    sched_setscheduler(0, SCHED_BATCH, &sp))
+		printf("FAIL: cannot lower the test's priority\n");
+	/* field 19 of stat is the nice value, 41 the policy; $2 the file */
+	snprintf(script, sizeof(script),
+		 "#!/bin/sh\nawk '{print $19, $41}' /proc/$$/stat > %s/prio\n"
+		 "printf %%s \"$2\" > %s/name\n"
+		 "echo emu=x > %s/run/x7-emu.info\nexec sleep 20\n", T, T, T);
+	make_launcher(script);
+	unlink(p_emuinfo);
+	g_wake = 0;
+	g_quit = 0;
+	launch_pid = -1;
+	cmd_launch(json, sizeof(json) - 1);
+	snprintf(p, sizeof(p), "%s/name", T);
+	f = fopen(p, "r");
+	check(f && fgets(script, sizeof(script), f) &&
+	      strstr(script, "/roms/gba/Pok\xc3\xa9mon \xe3\x81\x82.gba"),
+	      "the launcher got the UTF-8 name");
+	if (f)
+		fclose(f);
+	snprintf(p, sizeof(p), "%s/prio", T);
+	f = fopen(p, "r");
+	if (f && !fgets(got, sizeof(got), f))
+		got[0] = 0;
+	if (f)
+		fclose(f);
+	snprintf(want, sizeof(want), "0 %d\n", SCHED_OTHER);
+	/* lowering nice again needs privilege on the host; on the console
+	 * the daemon is root. Without it only the policy is checked */
+	if (geteuid() == 0)
+		check(!strcmp(got, want), "nice 0 and SCHED_OTHER");
+	else
+		check(strchr(got, ' ') && atoi(strchr(got, ' ')) == SCHED_OTHER,
+		      "SCHED_OTHER (nice needs root: not checked)");
+	reap();
+}
+
 int main(int argc, char **argv)
 {
 	setvbuf(stdout, NULL, _IONBF, 0);	/* a crash keeps its words */
@@ -240,6 +294,7 @@ int main(int argc, char **argv)
 	snprintf(T, sizeof(T), "%s", argv[1]);
 	test_wake_breaks_the_wait();
 	test_tap_released_in_the_wait();
+	test_utf8_name_normal_priority();
 	if (fails)
 		printf("== %d FAILED ==\n", fails);
 	else

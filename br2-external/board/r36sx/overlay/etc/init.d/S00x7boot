@@ -94,6 +94,18 @@ usb_default_migrate() {
 	sync
 }
 
+# Older systems logged every button press, and the last session's report on
+# this partition carries those lines (they give the PIN away): drop them. It
+# is written again only when it had any, and replaced whole.
+scrub_last_session() {
+	f=/boot/x7game/logs/last-session.log
+	test -f "$f" || return 0
+	if /usr/libexec/x7-keyscrub < "$f" > "$f.x7new" && ! cmp -s "$f" "$f.x7new"; then
+		mv -f "$f.x7new" "$f" && sync
+	fi
+	rm -f "$f.x7new"
+}
+
 case "$1" in
 start)
 	# The display driver takes the screen over from the boot logo when it
@@ -114,6 +126,7 @@ start)
 		echo ok > "$BOOTSTATE"
 		mkdir -p /boot/x7game/logs 2>/dev/null
 		usb_default_migrate
+		scrub_last_session
 		# No clock battery: put back the time saved at the last switch-off.
 		# Only when this start did not get a time from somewhere else (the
 		# kernel without a clock starts in 1970) and the file looks right.

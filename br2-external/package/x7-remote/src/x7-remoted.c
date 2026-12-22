@@ -2102,9 +2102,10 @@ static void cmd_launch(const char *j, size_t n)
 		reply_err("badrom");
 		return;
 	}
+	/* bytes above 0x7f are UTF-8 names (char may be signed) */
 	for (i = 0; rom[i]; i++)
-		if (rom[i] < 0x20 || rom[i] == 0x7f || rom[i] == '"' ||
-		    rom[i] == '\\') {
+		if ((unsigned char)rom[i] < 0x20 || rom[i] == 0x7f ||
+		    rom[i] == '"' || rom[i] == '\\') {
 			reply_err("badrom");
 			return;
 		}
@@ -2179,6 +2180,14 @@ static void cmd_launch(const char *j, size_t n)
 		return;
 	}
 	if (pid == 0) {
+		struct sched_param sp;
+
+		/* the game does not inherit the daemon's nice 19 and
+		 * SCHED_BATCH (main): it would crawl */
+		memset(&sp, 0, sizeof(sp));
+		if (sched_setscheduler(0, SCHED_OTHER, &sp) != 0 ||
+		    setpriority(PRIO_PROCESS, 0, 0) != 0)
+			logx("could not restore the normal priority");
 		argv[0] = (char *)P.launch;
 		argv[1] = core;
 		argv[2] = path;
