@@ -1582,6 +1582,19 @@ t_switchfail() {	# a kernel switch that fails half-way blocks installs until a r
 	check "SWITCH ...and the next start installs it" \
 		eval 'has "^reboot" && grep -q "kernel b" "$T/boot/cubegm/vmlinux.uImage"'
 
+	# the likeliest restart after it: advapi32.dll already starts slot B
+	new_env switch3
+	cp "$PKG" "$T/share/u.x7update"
+	mkdir "$T/boot/cubegm/vmlinux.uImage.x7new"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	restart_into B
+	printf 'X7_VERSION=2.0\nX7_COMMIT=bbbbbbb\n' > "$T/etc/x7game-release"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "SWITCH ...started into the new system: renamed .installed, nothing written, no restart" \
+		eval '! has "^dd " && ! has "^reboot" && [ -f "$T/share/u.x7update.installed" ] &&
+		[ ! -e "$T/share/u.x7update" ]'
+
 	# the same in a rollback: an install would empty previous/ and write the
 	# slot advapi32.dll already starts; --rollback itself can be tried again
 	new_env switch2
@@ -4082,16 +4095,17 @@ t_status_pair() {	# V9: --status warns when the two kernel files disagree
 	run "$T/sbin/x7-update" --status
 	check "V9 --status warns about a mismatched kernel pair" \
 		grep -q "advapi32.dll and cubegm/vmlinux.uImage differ" "$T/out"
-	# the advice depends on what is waiting: with no update file, the
-	# previous system is the way back (docs/USER-GUIDE.md)
-	check "V9 ...with none waiting it names the rollback and the PC copy" \
-		grep -q "differ.*no update file is waiting: .*--rollback.*copy x7game/previous" "$T/out"
-	check "V9 ...and does not claim a waiting update rewrites them" \
-		eval '! grep -q "waiting update rewrites" "$T/out"'
+	# no way back is advised: after a half-done switch --rollback would undo
+	# a good install, or be refused (the previous system is the one running),
+	# and a waiting file that already runs is renamed, not installed
+	check "V9 ...and says the next completed update writes both" \
+		grep -q "differ.*the next completed update writes both" "$T/out"
+	check "V9 ...without advising a rollback" eval '! grep -q "differ.*--rollback" "$T/out"'
 	cp "$PKG" "$T/share/u.x7update"
 	run "$T/sbin/x7-update" --status
-	check "V9 ...with one waiting it names it and says to reboot" \
-		grep -q "u.x7update is waiting: reboot" "$T/out"
+	check "V9 ...the same with a file waiting, with no promise that a reboot installs it" \
+		eval 'grep -q "differ.*the next completed update writes both" "$T/out" &&
+		! grep -q "reboot installs" "$T/out"'
 }
 
 t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
