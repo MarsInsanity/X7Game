@@ -14,8 +14,8 @@
 # "x7-remoted --gate <devopts> <security>" (the daemon's own readers, in
 # C) prints usb_shell=<0|1> child=<0|1>: the same table, with usb_shell the
 # devopts switch and child the same answer as x7-childmode's. The daemon is
-# compiled from its source here; while the tree has no --gate mode yet the
-# daemon part says SKIP.
+# compiled from its source here; a build that fails, or a broken --gate,
+# fails the suite.
 #
 # "x7-usb-shell apply" runs from a copy with its paths under the work
 # directory (a plain "$SHELL_SCR" apply would read this host's /boot, /run
@@ -40,6 +40,17 @@ ok() { echo "ok: $1"; }
 bad() {
 	echo "FAIL: $1"
 	fail=1
+}
+# wait_ready <who>: a fake makes $W/ready once its signal handlers are set;
+# wait for it, 5 s at most
+wait_ready() {
+	local i=0
+
+	while [ ! -f "$W/ready" ] && [ $i -lt 100 ]; do
+		sleep 0.05
+		i=$((i + 1))
+	done
+	test -f "$W/ready" || bad "$1 did not get ready"
 }
 
 # ------------------------------------------------------------- the library
@@ -120,8 +131,7 @@ off() { # off <name>: shell_on must refuse
 
 # ------------------------------------------------------- the daemon's --gate
 # The daemon's own readers (the daemon), compiled as tests/remote/
-# run-tests.sh compiles it. Its --gate mode arrived with the review's fixes
-# (R1-remote L4): a tree without it runs the rest of the table and says so.
+# run-tests.sh compiles it.
 BIN=$W/x7-remoted
 DAEMON_SRC=$REPO/br2-external/package/x7-remote/src
 HAVE_DAEMON=0
@@ -133,10 +143,11 @@ if gcc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -O0 -g \
 	if [ "$("$BIN" --gate "$DVAL" "$SEC" 2>/dev/null)" = "usb_shell=1 child=0" ]; then
 		HAVE_DAEMON=1
 	else
-		x7_skip "the daemon's --gate table: x7-remoted has no --gate in this tree (it prints '$("$BIN" --gate "$DVAL" "$SEC" 2>&1 | head -n 1)')"
+		bad "x7-remoted --gate: '$("$BIN" --gate "$DVAL" "$SEC" 2>&1 | head -n 1)', want 'usb_shell=1 child=0'"
 	fi
 else
-	x7_skip "the daemon's --gate table: x7-remoted does not build here (see $W/cc.log)"
+	cat "$W/cc.log"
+	bad "x7-remoted does not build, so its --gate table cannot run"
 fi
 
 # one security shape: the helper's answer, then shell_on's and the
@@ -182,8 +193,16 @@ table() {
 	shape 0 "child=0"
 	printf 'child=0\r\n' >"$SEC"
 	shape 0 "child=0, CRLF line ends"
-	mksec "pin_len=4"
-	shape 0 "no child= line at all"
+	mksec "version=1"
+	shape 1 "no child= line and no PIN (not a written file)"
+	: >"$SEC"
+	shape 1 "an empty security file (unreadable for the frontend)"
+	mksec "pin_len=4" "child=0"
+	shape 1 "pin_ lines with no salt and hash"
+	mksec "version=2" "has_end=1" "child=0"
+	shape 1 "cut short: has_end and no end=1"
+	mksec "version=2" "has_end=1" "child=0" "end=1"
+	shape 0 "a whole version 2 file"
 	mksec "child=1"
 	shape 1 "child=1"
 	mksec "child=7"
@@ -218,13 +237,13 @@ table() {
 	shape 0 "an indented child= counts, and wins"
 	mksec "child=0 # off"
 	shape 1 "child=0 with a comment (not an integer: fail closed)"
-	mksec "Child=1"
+	mksec "child=0" "Child=1"
 	shape 0 "Child=1 (the key is child exactly)"
-	mksec "child =1"
+	mksec "child=0" "child =1"
 	shape 0 "child =1 (a blank before the = is another key)"
-	mksec "xchild=1"
+	mksec "child=0" "xchild=1"
 	shape 0 "xchild=1"
-	mksec "# child=1"
+	mksec "child=0" "# child=1"
 	shape 0 "# child=1 (a comment)"
 	nosec
 	mkdir "$SEC"
@@ -611,10 +630,12 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	log = getenv("GATE_LOG");
-	if (!log)
+	if (!log || !getenv("GATE_READY"))
 		return 1;
 	signal(SIGHUP, on_hup);
 	signal(SIGTERM, on_end);	/* the test ends it after the check */
+	/* both handlers are in place: a signal from now on is caught */
+	close(open(getenv("GATE_READY"), O_WRONLY | O_CREAT, 0644));
 	for (;;)
 		pause();
 	return 0;
@@ -644,9 +665,10 @@ if gcc -std=gnu11 -Wall -Wextra -Werror -o "$SHELLFAKE" "$W/fake-shell.c"; then
 	# start_fake: a fake shell in the pid file; sets sl
 	start_fake() {
 		: >"$NETLOG"
-		GATE_LOG=$NETLOG "$SHELLFAKE" &
+		rm -f "$W/ready"
+		GATE_LOG=$NETLOG GATE_READY=$W/ready "$SHELLFAKE" &
 		sl=$!
-		sleep 0.2
+		wait_ready "the fake shell"
 		echo "$sl" >"$W/run/x7-usb-shell.pid"
 	}
 	# gate on: the network goes first, the open session stays
@@ -702,7 +724,13 @@ static void h(int s)
 }
 int main(void)
 {
+	FILE *f;
+
 	signal(SIGUSR1, h);
+	/* the handler is in place: a wake from now on is caught */
+	f = fopen(getenv("GATE_READY"), "w");
+	if (f)
+		fclose(f);
 	for (;;)
 		pause();
 	return 0;
@@ -724,12 +752,17 @@ if gcc -std=gnu11 -Wall -Wextra -Werror -o "$FBIN" "$DAEMON"; then
 			bad "$1"
 		fi
 	}
+	# start_daemon: the fake daemon, waiting for its wake; sets daemon_pid
+	start_daemon() {
+		rm -f "$MARK" "$W/ready"
+		GATE_MARK=$MARK GATE_READY=$W/ready "$FBIN" &
+		daemon_pid=$!
+		wait_ready "the fake x7-remoted"
+	}
 	# gate on: the daemon listens, and the wake keeps it so
 	usb_on
 	nosec
-	rm -f "$MARK"
-	GATE_MARK=$MARK "$FBIN" &
-	daemon_pid=$!
+	start_daemon
 	sh "$APPLY" apply
 	woken "apply, gate on: x7-remoted re-reads the gate"
 	kill "$daemon_pid" 2>/dev/null
@@ -738,9 +771,7 @@ if gcc -std=gnu11 -Wall -Wextra -Werror -o "$FBIN" "$DAEMON"; then
 	# same wake
 	usb_off
 	nosec
-	rm -f "$MARK"
-	GATE_MARK=$MARK "$FBIN" &
-	daemon_pid=$!
+	start_daemon
 	sh "$APPLY" apply
 	woken "apply, gate off: x7-remoted drops its client"
 	kill "$daemon_pid" 2>/dev/null

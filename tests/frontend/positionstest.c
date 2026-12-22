@@ -133,6 +133,41 @@ static void boot(const char *text)
 	PUTS("boot-resume", text);
 }
 
+/* another inode number, the same text and time: what reading a file again
+ * can give on FAT and exFAT, which make the numbers up */
+static void renumber(const char *name)
+{
+	char path[700], tmp[710], buf[2048];
+	struct timespec t[2];
+	struct stat a, b;
+	FILE *f;
+	size_t n;
+
+	snprintf(path, sizeof(path), "%s", at(name));
+	snprintf(tmp, sizeof(tmp), "%s.n", path);
+	f = fopen(path, "rb");
+	if (!f || stat(path, &a)) {
+		perror(path);
+		exit(2);
+	}
+	n = fread(buf, 1, sizeof(buf), f);
+	fclose(f);
+	f = fopen(tmp, "wb");
+	if (!f) {
+		perror(tmp);
+		exit(2);
+	}
+	fwrite(buf, 1, n, f);
+	fclose(f);
+	t[0] = a.st_atim;
+	t[1] = a.st_mtim;
+	if (utimensat(AT_FDCWD, tmp, t, 0) || rename(tmp, path) ||
+	    stat(path, &b) || a.st_ino == b.st_ino) {
+		printf("FAIL: %s was not renumbered\n", name);
+		fails++;
+	}
+}
+
 /* every file gone: each part starts from nothing */
 static void wipe(void)
 {
@@ -551,6 +586,28 @@ int main(void)
 	/* a position saved under the old key of a folder that was one game */
 	wipe();
 	rec("psx", "Old", 700);
+	/* the record's entry, for the switcher focus on the game just left:
+	 * a legacy record names the folder, not the disc now inside it */
+	{
+		char ent[256];
+
+		ck("a legacy game reports the folder's old entry",
+		   !positions_record_entry("psx", "Old/Disc 1.cue", ent,
+					   sizeof(ent)) &&
+		   !strcmp(ent, "Old"));
+	}
+	rec("psx", "Old/Disc 1.cue", 800);
+	{
+		char ent[256];
+
+		ck("the exact record wins over the legacy one",
+		   !positions_record_entry("psx", "Old/Disc 1.cue", ent,
+					   sizeof(ent)) &&
+		   !strcmp(ent, "Old/Disc 1.cue"));
+		ck("a game with no record reports no entry",
+		   positions_record_entry("psx", "Other.cue", ent,
+					  sizeof(ent)) < 0);
+	}
 	ck("the old key's position is the started disc's",
 	   positions_has("psx", "Old/Disc 1.cue"));
 	ck("... and no other disc's", !positions_has("psx", "Old/Disc 2.cue"));
@@ -675,6 +732,113 @@ int main(void)
 		ck("a marker written during the game suppresses the mark",
 		   !positions_mark_stale("snes", "mario.smc", &id) &&
 		   !exists(text));
+	}
+
+	/* a failed mark drops only the keys that failed: a record replaced
+	 * during the game (POWER's save) and one a boot-resume names stay */
+	wipe();
+	rec("psx", "Old", 700);
+	rec("psx", "Old/Disc 1.cue", 800);
+	{
+		struct position_id id;
+		char exact[KEY_LEN + 5], legacy[KEY_LEN + 5];
+
+		ck("both keys' identities are read",
+		   !positions_record_id("psx", "Old/Disc 1.cue", &id));
+		mkey("psx", "Old/Disc 1.cue", exact);
+		snprintf(text, sizeof(text), "%s.pos", exact);
+		drop_file(text);
+		rec("psx", "Old/Disc 1.cue", 900);	/* fresh this run */
+		ck("dropping unmarked keys keeps the fresh record and drops the old one",
+		   !positions_drop_unmarked("psx", "Old/Disc 1.cue", &id));
+		snprintf(text, sizeof(text), "%s.pos", exact);
+		ck("the fresh record is still there", exists(text));
+		mkey("psx", "Old", legacy);
+		snprintf(text, sizeof(text), "%s.pos", legacy);
+		ck("the old record is gone", !exists(text));
+	}
+
+	wipe();
+	rec("psx", "Old", 700);
+	rec("psx", "Old/Disc 1.cue", 800);
+	{
+		struct position_id id;
+		char legacy[KEY_LEN + 5], mark[KEY_LEN + 2];
+
+		ck("both keys' identities are read again",
+		   !positions_record_id("psx", "Old/Disc 1.cue", &id));
+		mkey("psx", "Old", legacy);
+		snprintf(mark, sizeof(mark), "%s\n", legacy);
+		boot(mark);				/* POWER's resume */
+		ck("dropping unmarked keys keeps a boot-resume-named record",
+		   !positions_drop_unmarked("psx", "Old/Disc 1.cue", &id));
+		snprintf(text, sizeof(text), "%s.pos", legacy);
+		ck("the boot-named record is still there", exists(text));
+		ck("and the boot marker is untouched", exists("boot-resume"));
+	}
+
+	/* the inode number is not the record's identity */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	{
+		struct position_id id;
+		char name[KEY_LEN + 5], stale[KEY_LEN + 8];
+
+		snprintf(name, sizeof(name), "%s.pos", key);
+		snprintf(stale, sizeof(stale), "%s.stale", key);
+		ck("the record is read before its number changes",
+		   !positions_record_id("snes", "mario.smc", &id));
+		renumber(name);
+		ck("a record with a new inode number is still marked",
+		   !positions_mark_stale("snes", "mario.smc", &id) &&
+		   exists(stale));
+		drop_file(stale);
+		ck("... and still dropped when its mark failed",
+		   !positions_drop_unmarked("snes", "mario.smc", &id) &&
+		   !exists(name));
+	}
+
+	/* the load's own mark (no identity) could not be written: POWER has
+	 * saved nothing yet, so a marker naming the game is an old one (power
+	 * resume turned off since) and must not keep the place resumable */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	{
+		char name[KEY_LEN + 5], mark[KEY_LEN + 2];
+
+		snprintf(name, sizeof(name), "%s.pos", key);
+		snprintf(mark, sizeof(mark), "%s\n", key);
+		boot(mark);
+		ck("with no identity, the old boot marker and the record go",
+		   !positions_drop_unmarked("snes", "mario.smc", NULL) &&
+		   !exists(name) && !exists("boot-resume"));
+		rec("snes", "mario.smc", 100);
+		boot("0123456789abcdef\n");
+		ck("another game's boot marker stays",
+		   !positions_drop_unmarked("snes", "mario.smc", NULL) &&
+		   !exists(name) && exists("boot-resume"));
+	}
+
+	/* a transient write failure: the first mark fails, the retry works
+	 * and the entry stays for the switcher */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	{
+		char tmp[KEY_LEN + 12], stale[KEY_LEN + 8];
+
+		snprintf(stale, sizeof(stale), "%s.stale", key);
+		snprintf(tmp, sizeof(tmp), "%s.stale.tmp", key);
+		mkdir(at(tmp), 0700);		/* its temp cannot be made */
+		ck("the first mark fails",
+		   positions_mark_stale("snes", "mario.smc", NULL) < 0 &&
+		   !exists(stale));
+		rmdir(at(tmp));
+		ck("the retry marks it and keeps the entry",
+		   !positions_mark_stale("snes", "mario.smc", NULL) &&
+		   exists(stale) && positions_has("snes", "mario.smc") == 0);
 	}
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);

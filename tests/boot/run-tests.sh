@@ -434,7 +434,7 @@ prep() {	# prep <source> <dest>
 		s{/usr/libexec/x7-say}{$T/stub/x7-say-stub}g;
 		s{/usr/libexec/x7-keyheld}{$T/stub/x7-keyheld}g;
 		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
-		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts)}{$SH $T/libexec/$1}g;
+		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts|x7-keyscrub)}{$SH $T/libexec/$1}g;
 		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
 		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
@@ -458,7 +458,7 @@ install_scripts() {
 	for s in S00x7boot S01x7power S05x7data S07x7kexec S30x7audio S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
-	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun; do
+	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun x7-keyscrub; do
 		[ -f "$OVL/usr/libexec/$s" ] && prep "$OVL/usr/libexec/$s" "$T/libexec/$s"
 	done
 	# x7-childmode is run as a program (the scripts call it by path)
@@ -825,6 +825,149 @@ EOF
 		eval 'grep -q "current-line-marker" "$T/out" && ! grep -q "old-line-marker" "$T/out"'
 }
 
+# what an older system's logs hold: a PIN entry, button by button
+old_pin_log() {
+	cat <<'EOF'
+[  10.00] BUTTON D-PAD UP pressed
+[  10.10] BUTTON D-PAD UP released
+[  10.40] BUTTON D-PAD DOWN pressed
+[  10.90] BUTTON A pressed
+[  11.00] BUTTON START released
+[  11.20] BUTTON B pressed: waking up
+[  11.40] BUTTON key 2 pressed (usb keyboard)
+[  12.00] BUTTON POWER pressed
+[  12.10] BUTTON VOL+ pressed  (volume 50%)
+[  12.20] BUTTON FN+VOL-  (brightness 40%)
+[  12.30] BUTTON FN pressed
+[  12.35] BUTTON a button pressed: waking up
+[  12.40] AUDIO  Headphone jack: empty -> sound on the SPEAKER
+2026-12-01 10:00:00 up=13.0 frontend: FN down. events: fn_down=1 other=1(key 544 on 'r36s-keys'); key state: fn on '-', other 1(key 544 on 'r36s-keys')
+EOF
+}
+# no line or key code of it left, the diagnosis lines all there
+no_presses() {	# no_presses <file>
+	! grep -qE 'D-PAD|BUTTON (A|B|X|Y|L1|R1|L2|R2|SELECT|START) |BUTTON key|key 544' "$1"
+}
+diag_kept() {	# diag_kept <file>
+	local w
+	for w in 'BUTTON POWER pressed' 'BUTTON VOL+ pressed' 'BUTTON FN+VOL-' 'BUTTON FN pressed' \
+		'a button pressed: waking up' 'Headphone jack' "other=1(on 'r36s-keys')"; do
+		grep -qF "$w" "$1" || return 1
+	done
+}
+t_keyscrub() {	# a bug report never gives the PIN away
+	new_env keyscrub
+	local L=$T/boot/x7game/logs f rep
+	for f in "$L/last-session.log" "$L/boot.log" "$L/boot-previous.log" \
+		"$T/run/x7-events.log" "$T/run/x7-boot-console.log" \
+		"$T/run/x7-frontend.log" "$T/run/x7-frontend-crash.log"; do
+		old_pin_log > "$f"
+	done
+	mkdir -p "$T/share/system/logs"
+	old_pin_log > "$T/share/system/logs/switcher.log"
+	old_pin_log > "$T/share/system/logs/last-game.log"
+	printf 'user_password = "run-secret"\ndevice_name = run-name\nvideo_vsync = "true"\n' > "$T/run/x7-port.cfg"
+	stub x7-report 'echo report'
+	stub dmesg 'echo kernel'
+	prep "$OVL/usr/sbin/x7-bugreport" "$T/sbin/x7-bugreport"
+	perl -pi -e 's{\Q'"$T"'\E/sbin/x7-report}{x7-report}g' "$T/sbin/x7-bugreport"
+	run "$T/sbin/x7-bugreport"
+	rep=$(cat "$T/out")
+	check "PIN the report is written" eval '[ "$lrc" = 0 ] && [ -f "$rep" ]'
+	check "PIN no button press from old logs is in the report" no_presses "$rep"
+	check "PIN ...the frontend's two error logs are in it, through the same filter" eval \
+		'grep -q "^== frontend errors (" "$rep" && grep -q "^== frontend errors before a crash (" "$rep"'
+	check "PIN ...POWER, volume, FN, the jack and the FN log stay" diag_kept "$rep"
+	check "PIN ...the /run files are redacted" eval \
+		'! grep -qE "run-secret|run-name" "$rep" && grep -qx "video_vsync = \"true\"" "$rep"'
+	check "PIN ...and its header says what it holds" grep -q "never the PIN. Read it before posting" "$rep"
+	rm -rf "$T/share"	# X7DATA not mounted: the safe menu's report
+	run "$T/sbin/x7-bugreport"
+	check "PIN without X7DATA the report is still written" \
+		eval '[ "$lrc" = 0 ] && [ -f "$(cat "$T/out")" ]'
+	prep "$OVL/usr/sbin/x7-report" "$T/sbin/x7-report"
+	run "$T/sbin/x7-report" session
+	check "PIN the session report drops old button lines from the event log" \
+		eval 'sed -n "/== console events/,/== system log/p" "$T/out" > "$T/ev" &&
+		no_presses "$T/ev" && grep -qF "BUTTON POWER pressed" "$T/ev"'
+
+	# the report an older system left on the boot partition
+	old_pin_log > "$L/last-session.log"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN the start takes the presses out of an old last-session.log" eval \
+		'no_presses "$L/last-session.log" && diag_kept "$L/last-session.log" &&
+		[ ! -e "$L/last-session.log.x7new" ]'
+	cp "$L/last-session.log" "$T/scrubbed"
+	: > "$T/mounted"
+	: > "$EV"
+	run "$T/initd/S00x7boot" start
+	check "PIN ...and leaves a clean one unwritten" eval \
+		'cmp -s "$T/scrubbed" "$L/last-session.log" && ! grep -q "mv .*last-session" "$EV" &&
+		[ ! -e "$L/last-session.log.x7new" ] && [ ! -e "$T/tmp/x7-last-session" ]'
+
+	# it cannot be cleaned (the copy back, then the filter): deleted
+	old_pin_log > "$L/last-session.log"
+	stub cp 'exit 1'
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN a report that cannot be written clean is deleted, the start goes on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$L/last-session.log" ] && [ ! -e "$L/last-session.log.x7new" ]'
+	make_stubs
+	old_pin_log > "$L/last-session.log"
+	echo 'exit 1' > "$T/libexec/x7-keyscrub"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN ...and so is one the filter fails on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$L/last-session.log" ]'
+}
+
+t_oldreports() {	# reports an older system left on the card are cleaned once
+	new_env oldrep
+	local L=$T/boot/x7game/logs M=$T/boot/x7game/reports-scrubbed i a b c
+	prep "$OVL/etc/init.d/S99x7done" "$T/initd/S99x7done"
+	printf '#!/bin/sh\necho report\n' > "$T/sbin/x7-report"
+	chmod +x "$T/sbin/x7-report"
+	stub dmesg ':'
+	# (the job is in the background: wait for its mark)
+	start_done() {
+		run "$T/initd/S99x7done" start
+		for i in $(seq 100); do
+			[ -e "$M" ] && break
+			sleep 0.1
+		done
+		sleep 0.2
+	}
+	a=$L/bugreport-20260101-000000.txt
+	b=$L/bugreport-up-55s.txt
+	c=$L/bugreport-20260103-000000.txt
+	{ old_pin_log; echo "== end of report =="; } > "$a"
+	{ echo "nothing to hide"; echo "== end of report =="; } > "$b"
+	mkdir "$c"	# cannot be cleaned: stays
+	touch -d '2026-01-01 10:00:00' "$a" "$b"
+	: > "$EV"
+	start_done
+	check "OLD the start marks the reports cleaned" test -e "$M"
+	check "OLD ...the presses are gone from the old report, the rest stays" eval \
+		'no_presses "$a" && diag_kept "$a" && [ "$(tail -n 1 "$a")" = "== end of report ==" ]'
+	check "OLD ...its date is kept (the newest reports are kept by date)" \
+		[ "$(date -r "$a" '+%F %T')" = "2026-01-01 10:00:00" ]
+	check "OLD ...no report deleted, no temporary left" \
+		eval '[ -f "$a" ] && [ -f "$b" ] && [ -d "$c" ] && [ ! -e "$L/.scrub.tmp" ]'
+	check "OLD ...a clean report is not rewritten" eval '! grep -q "mv $b" "$EV"'
+	{ old_pin_log; echo "== end of report =="; } > "$a"
+	start_done
+	check "OLD ...and it is done once: a later start reads no report" eval '! no_presses "$a"'
+
+	# the clean copy cannot be written: the report stays whole
+	rm -f "$M"
+	cp "$a" "$T/before"
+	mkdir "$L/.scrub.tmp"
+	start_done
+	check "OLD a report whose clean copy cannot be written stays as it was" cmp -s "$a" "$T/before"
+	rmdir "$L/.scrub.tmp"
+}
+
 t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 	new_env sys6
 	# the frontend and x7-browser execl() x7-datarepair (a checkout that
@@ -890,10 +1033,11 @@ t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 	fi
 	# x7-datarepair's remount: a partition that now probes as nothing (and
 	# no partition 2: a re-flashed card) is left alone, not formatted
-	rm -f "$T/sbin/x7-datapart"
+	rm -f "$T/sbin/x7-datapart" "$T/probed"
 	stub x7-datapart-stub 'case "$1" in
-probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
-entry1=ok entry2=absent entry2_sectors=0 fs=none fs_sectors=0 dirty=0" | tr " " "\n" ;;
+probe) fs=none; test -e "$T/probed" || fs=fat32; : > "$T/probed"
+echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=absent entry2_sectors=0 fs=$fs fs_sectors=0 dirty=0" | tr " " "\n" ;;
 *) exit 1 ;;
 esac'
 	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
@@ -962,6 +1106,60 @@ esac'
 	: > "$T/dev/mmcblk0p4"
 	run "$T/sbin/x7-datarepair"
 	check "SYS-6 an unreadable FAT32 boot sector is left to fsck" has fsck.fat
+	# a marker from before a PC reformatted the card: nothing is written
+	echo exfat > "$T/run/x7-data.dirty"
+	: > "$EV"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 marker exfat, card FAT32: exit 3, no fsck of either kind" \
+		eval '[ "$lrc" = 3 ] && ! has fsck && grep -qx "$T/share" "$T/mounted"'
+	check "SYS-6 ...saying what differs" \
+		grep -q "now reads as fat32, not exfat" "$T/out"
+	stub x7-datapart-stub 'exit 1'
+	: > "$EV"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 a marker but a card that cannot be probed: exit 3, no fsck" \
+		eval '[ "$lrc" = 3 ] && ! has fsck && grep -q "could not be read" "$T/out"'
+}
+
+t_sys15() {	# SYS-15: X7DATA that will not mount: the repair is offered
+	new_env sys15
+	rm -f "$T/sbin/x7-datapart"
+	stub x7-datapart-stub 'case "$1" in
+probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=$(cat "$T/entry2") entry2_sectors=0 fs=exfat fs_sectors=0 dirty=0" | tr " " "\n" ;;
+esac'
+	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	stub fsck.exfat 'echo "fsck.exfat $*" >> "$EV"'
+	: > "$T/dev/mmcblk0p4"
+	touch "$T/fail.mount"
+	# a first format cut short: exFAT by its boot sector, no partition 2
+	local e
+	for e in absent ours; do
+		echo "$e" > "$T/entry2"
+		rm -f "$T/run/x7-data.dirty"
+		: > "$EV"
+		run "$T/initd/S05x7data" start
+		check "SYS-15 no mount (partition 2 $e): the repair is offered, nothing formatted or checked" \
+			eval '[ "$(cat "$T/run/x7-data.dirty")" = exfat ] && ! has mkfs && ! has fsck'
+	done
+	run "$T/sbin/x7-datarepair"
+	check "SYS-15 a check that cannot make it mount: exit 2, copy the files off before any format" \
+		eval '[ "$lrc" = 2 ] && has fsck.exfat && ! has mkfs &&
+		grep -q "copy your files off first. Format it only if that fails" "$T/out"'
+	echo exfat > "$T/run/x7-data.dirty"
+	rm -f "$T/fail.mount"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-15 one that can: exit 0, nothing about formatting" \
+		eval '[ "$lrc" = 0 ] && ! grep -qi "format" "$T/out"'
+	# a computer formatted it: "mount" makes the folders again (the
+	# settings changed meanwhile are written into one of them)
+	rm -rf "$T/share"
+	mkdir "$T/share"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	run "$T/initd/S05x7data" mount
+	check "SYS-15 mount makes the folders a formatted card is without" \
+		eval '[ -d "$T/share/system" ] && [ -f "$T/share/README.txt" ]'
 }
 
 t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
@@ -981,6 +1179,82 @@ t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
 		eval '[ "$(grep -c "^umount" "$EV")" = 10 ] && has "remount,ro"'
 	check "SYS-9 ...and power-off does not wait long" [ $(($(date +%s) - t0)) -le 3 ]
 	check "SYS-9 ...said in the kernel log" grep -q "made read-only" "$T/dev/kmsg"
+}
+
+t_sys16() {	# SYS-16: power-off never cuts a repair of X7DATA short
+	new_env sys16
+	rm -f "$T/sbin/x7-datapart"
+	stub x7-datapart-stub 'echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=ours entry2_sectors=1902848 fs=exfat fs_sectors=1902848 dirty=1" | tr " " "\n"'
+	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	: > "$T/dev/mmcblk0p4"
+	stub fsck.exfat ': > "$T/fsck.started"; "$REAL/sleep" 2; echo "fsck.exfat done" >> "$EV"'
+	echo exfat > "$T/run/x7-data.dirty"
+	echo "$T/share" >> "$T/mounted"
+	# as from the frontend: the signals reach its whole process group
+	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$T/sbin/x7-datarepair" > "$T/out" 2>&1 &
+	local bg=$! i=0 pg
+	while [ ! -e "$T/fsck.started" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+	pg=$(cat "$T/run/x7-datarepair.lock/pid" 2>/dev/null)
+	kill -HUP -- "-${pg:-x}" 2>/dev/null
+	kill -TERM -- "-${pg:-x}" 2>/dev/null
+	wait "$bg" 2>/dev/null
+	i=0
+	while [ -e "$T/run/x7-datarepair.lock" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+	check "SYS-16 SIGHUP and SIGTERM during a repair: the checker finishes" has "fsck.exfat done"
+	check "SYS-16 ...then X7DATA is mounted again and the lock given back" \
+		eval 'grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-datarepair.lock" ]'
+
+	# rcK waits, saying so
+	new_env sys16b
+	lock_holder x7-datarepair
+	local live=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$live" > "$T/run/x7-datarepair.lock/pid"
+	# the repair ends while power-off waits (a real wait: BusyBox ash runs
+	# its own sleep, not a stub)
+	rm -f "$T/stub/sleep"
+	( "$T/real/sleep" 2; rm -rf "$T/run/x7-datarepair.lock" ) &
+	local ender=$! t0
+	t0=$(date +%s)
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 power-off during a repair: says it waits" has "say .*being repaired"
+	check "SYS-16 ...goes on once it has ended" \
+		eval '[ $(($(date +%s) - t0)) -ge 1 ] && [ $(($(date +%s) - t0)) -le 30 ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ] && ! grep -q "still runs" "$T/dev/kmsg" 2>/dev/null'
+	wait "$ender" 2> /dev/null
+	# the bound, counted with a stub where the shell uses it
+	if [ "$SHN" != busybox ]; then
+		mkdir "$T/run/x7-datarepair.lock"
+		echo "$live" > "$T/run/x7-datarepair.lock/pid"
+		stub sleep 'echo "sleep $*" >> "$EV"'
+		: > "$EV"
+		run "$T/initd/S90x7games" stop
+		check "SYS-16 one that never ends: 180 seconds, then on, noted" \
+			eval '[ "$(grep -c "^sleep 1" "$EV")" = 180 ] && grep -q "still runs" "$T/dev/kmsg"'
+	fi
+	# one that starts after the first look (as the frontend is stopped)
+	rm -rf "$T/run/x7-datarepair.lock"
+	rm -f "$T/stub/sleep"
+	echo "$live" > "$T/live.pid"
+	stub pidof 'case "$*" in
+x7-frontend) mkdir "$T/run/x7-datarepair.lock" && cp "$T/live.pid" "$T/run/x7-datarepair.lock/pid"
+	( "$REAL/sleep" 2; rm -rf "$T/run/x7-datarepair.lock" ) > /dev/null 2>&1 & ;;
+esac
+exit 1'
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 a repair begun as power-off did: waited for too" \
+		eval 'has "say .*being repaired" && [ ! -e "$T/run/x7-datarepair.lock" ]'
+	rm -f "$T/stub/pidof"
+	mkdir -p "$T/run/x7-datarepair.lock"
+	cp "$T/live.pid" "$T/run/x7-datarepair.lock/pid"
+	kill "$live" 2> /dev/null
+	wait "$live" 2> /dev/null
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 a dead repair's lock: no wait, nothing said" eval '! has "^say"'
 }
 
 t_poff() {	# S90x7games at power-off: SIGTERM, a bounded wait, then SIGKILL
@@ -1459,7 +1733,10 @@ t_sys13() {	# SYS-13: one x7-update at a time
 	# script) is not its owner: stale, taken over
 	sh -c 'sleep 30; :' x7-update &
 	local merely=$!
+	mkdir "$T/run/x7-update.lock"
 	echo "$merely" > "$T/run/x7-update.lock/pid"
+	check "SYS-13 the merely-containing lock is in place" \
+		[ -e "$T/run/x7-update.lock/pid" ]
 	run "$T/sbin/x7-update" --check "$PKG"
 	check "SYS-13 a lock whose args merely contain x7-update is taken over" [ "$lrc" = 0 ]
 	check "SYS-13 ...and removed at the end too" [ ! -e "$T/run/x7-update.lock" ]
@@ -1559,6 +1836,112 @@ t_sys14() {	# SYS-14: Bubbles.scr and dtb.bin go back with a rollback
 		[ "$(cat "$T/boot/cubegm/dtb.bin")" = "old dtb.bin" ]'
 	check "SYS-14 ...keeping the record of the update gone back from (N7)" \
 		[ -s "$T/boot/x7game/update-installed" ]
+}
+
+t_switchfail() {	# a kernel switch that fails half-way blocks installs until a restart
+	new_env switch1
+	cp "$PKG" "$T/share/u.x7update"
+	mkdir "$T/boot/cubegm/vmlinux.uImage.x7new"	# the second kernel copy fails
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SWITCH the second kernel copy fails: exit 3, only advapi32.dll switched" \
+		eval '[ "$lrc" = 3 ] && grep -q "kernel b" "$T/boot/cubegm/advapi32.dll" &&
+		grep -q "old kernel" "$T/boot/cubegm/vmlinux.uImage"'
+	rmdir "$T/boot/cubegm/vmlinux.uImage.x7new"
+	: > "$EV"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "SWITCH ...another install before a restart is refused, the slot not written" \
+		eval '[ "$lrc" = 3 ] && has "waiting for a restart" && ! has "^dd "'
+	restart_into A
+	run "$T/sbin/x7-update" --boot
+	check "SWITCH ...and the next start installs it" \
+		eval 'has "^reboot" && grep -q "kernel b" "$T/boot/cubegm/vmlinux.uImage"'
+
+	# the likeliest restart after it: advapi32.dll already starts slot B
+	new_env switch3
+	cp "$PKG" "$T/share/u.x7update"
+	mkdir "$T/boot/cubegm/vmlinux.uImage.x7new"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	restart_into B
+	printf 'X7_VERSION=2.0\nX7_COMMIT=bbbbbbb\n' > "$T/etc/x7game-release"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "SWITCH ...started into the new system: renamed .installed, nothing written, no restart" \
+		eval '! has "^dd " && ! has "^reboot" && [ -f "$T/share/u.x7update.installed" ] &&
+		[ ! -e "$T/share/u.x7update" ]'
+
+	# the same in a rollback: an install would empty previous/ and write the
+	# slot advapi32.dll already starts; --rollback itself can be tried again
+	new_env switch2
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	restart_into B
+	mkdir "$T/boot/cubegm/vmlinux.uImage.x7new"
+	run "$T/sbin/x7-update" --rollback
+	check "SWITCH a rollback that fails on the second kernel says so" \
+		eval '[ "$lrc" = 1 ] && grep -q "old kernel" "$T/boot/cubegm/advapi32.dll" &&
+		grep -q "kernel b" "$T/boot/cubegm/vmlinux.uImage"'
+	rm -rf "$T/boot/cubegm/vmlinux.uImage.x7new"
+	: > "$EV"
+	run "$T/sbin/x7-update" "$T/share/u.x7update.installed"
+	check "SWITCH ...an install before a restart is refused, previous/ kept" \
+		eval '[ "$lrc" = 3 ] && ! has "^dd " && [ -f "$T/boot/x7game/previous/slot" ]'
+	run "$T/sbin/x7-update" --rollback
+	check "SWITCH ...and --rollback can be run again" \
+		eval '[ "$lrc" = 0 ] && grep -q "old kernel" "$T/boot/cubegm/vmlinux.uImage"'
+	: > "$EV"
+	run "$T/sbin/x7-update" --rollback
+	check "SWITCH ...once done, it waits for the restart" \
+		eval '[ "$lrc" = 1 ] && has "waiting for a restart"'
+}
+
+t_prevstuck() {	# nothing is written into the slot while X7GAME refuses changes
+	local what
+	for what in slot folder; do
+		new_env stuck.$what
+		old_previous
+		cp "$PKG" "$T/share/u.x7update"
+		cp -r "$T/boot/cubegm" "$T/cube.before"
+		# (as a file system gone read-only would)
+		stub rm 'for a; do
+	case "$a" in
+	*/previous/slot) test -e "$T/fail.rm.slot" && exit 1 ;;
+	*/previous) test -e "$T/fail.rm.folder" && exit 1 ;;
+	esac
+done
+exec "$REAL/rm" "$@"'
+		touch "$T/fail.rm.folder"
+		[ "$what" = slot ] && touch "$T/fail.rm.slot"
+		run "$T/sbin/x7-update" "$T/share/u.x7update"
+		check "STUCK previous/ $what can't be removed: exit 3, the slot not written" \
+			eval '[ "$lrc" = 3 ] && ! has "^dd " && diff -r "$T/cube.before" "$T/boot/cubegm"'
+	done
+	new_env stuck.tries
+	cp "$PKG" "$T/share/u.x7update"
+	mkdir "$T/boot/x7game/update-tries.x7new"	# the try can't be counted
+	run "$T/sbin/x7-update" "$T/share/u.x7update"
+	check "STUCK a try that can't be counted: exit 3, the slot not written" \
+		eval '[ "$lrc" = 3 ] && ! has "^dd "'
+}
+
+t_goneback() {	# the update gone back from, copied again
+	new_env goneback
+	cp "$PKG" "$T/share/u.x7update"
+	run "$T/sbin/x7-update" --boot
+	restart_into B
+	run "$T/sbin/x7-update" --rollback
+	restart_into A
+	cp "$PKG" "$T/share/u.x7update"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "BACK it is not installed again, and the message says what to delete" \
+		eval '! has "^dd " && grep -q "delete x7game/update-installed" "$T/boot/x7game/logs/update.log"'
+	check "BACK ...without calling the old system the installed one" \
+		eval '! grep -q "already installed (X7 Game 1.0" "$T/boot/x7game/logs/update.log"'
+	rm -f "$T/boot/x7game/update-installed"
+	cp "$PKG" "$T/share/u.x7update"
+	: > "$EV"
+	run "$T/sbin/x7-update" --boot
+	check "BACK ...and with it deleted, a fresh copy installs" has "^reboot"
 }
 
 t_hw7() {	# HW-7: the root grant covers every file of the app's folder
@@ -1796,6 +2179,15 @@ t_usbxfer() {
 	cat > "$T/sbin/x7-datapart" <<EOF
 #!/bin/sh
 echo "datapart \$*" >> "$EV"
+n=\$(cat "$T/probe.calls" 2>/dev/null || echo 0)
+n=\$((n + 1))
+echo "\$n" > "$T/probe.calls"
+if test -e "$T/fail.probe" && test "\$n" -ge "\$(cat "$T/fail.probe" 2>/dev/null || echo 0)"; then
+	exit 1
+fi
+if test -e "$T/fail.probe.once" && test "\$n" = "\$(cat "$T/fail.probe.once" 2>/dev/null)"; then
+	exit 1
+fi
 echo fs=\$(cat "$T/fs" 2>/dev/null || echo exfat)
 echo dirty=\$(cat "$T/dirty" 2>/dev/null || echo 0)
 EOF
@@ -1869,6 +2261,8 @@ EOF
 		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 	xfer status
 	check "XFER-1 status: on" grep -qx on "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-1 gadget-state: on" grep -qx on "$T/xfer.out"
 
 	# nothing else may take it back meanwhile
 	usbnet_run net-sync
@@ -1886,6 +2280,9 @@ EOF
 	echo "" > "$MS/lun.0/file"
 	xfer status
 	check "XFER-5 the PC's Eject: status ejected" grep -qx ejected "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-5 ...gadget-state ejected (the storage function is still bound)" \
+		grep -qx ejected "$T/xfer.out"
 	xfer stop
 	rc=$?
 	check "XFER-6 stop: exit 0, X7DATA mounted here again" \
@@ -2050,6 +2447,73 @@ exit "$(cat "$T/fsck.rc" 2>/dev/null || echo 0)"'
 	check "XFER-19 ...and stop mounts it again" \
 		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted"'
 
+	# post-unmount probe fails and the mount back fails: the first probe's
+	# fs is saved in /run/x7-data.dirty, guard and repair lock are freed,
+	# exit 9 (repair offered)
+	echo fat32 > "$T/fs"
+	echo 0 > "$T/probe.calls"
+	echo 2 > "$T/fail.probe"
+	touch "$T/fail.mount"
+	: > "$EV"
+	xfer start
+	rc=$?
+	check "XFER-19 start, probe fails after the unmount and mount back fails: exit 9" \
+		eval '[ "$rc" = 9 ] && [ "$(cat "$T/probe.calls")" -ge 2 ] &&
+		! grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ] &&
+		grep -qx fat32 "$T/run/x7-data.dirty"'
+	rm -f "$T/fail.mount" "$T/fail.probe" "$T/fs" "$T/dirty" "$T/run/x7-data.dirty"
+	xfer stop
+	rc=$?
+	check "XFER-19 ...and stop mounts X7DATA again after the failed probe" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted"'
+
+	# post-unmount probe fails but mounting back succeeds: unverified is
+	# "no check", not silent success: mounted back, repair offered (exit
+	# 1), the first probe's fs saved in the marker
+	echo fat32 > "$T/fs"
+	echo 0 > "$T/probe.calls"
+	echo 2 > "$T/fail.probe.once"
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer start
+	rc=$?
+	check "XFER-19 start, probe fails after the unmount, mounted back: exit 1, repair offered" \
+		eval '[ "$rc" = 1 ] && [ "$(cat "$T/probe.calls")" -ge 2 ] &&
+		grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ] &&
+		grep -qx fat32 "$T/run/x7-data.dirty" &&
+		grep -q "X7DATA could not be read after the unmount: mounted back, repair offered" "$T/dev/kmsg"'
+	rm -f "$T/fail.probe.once" "$T/fs" "$T/run/x7-data.dirty"
+	xfer stop
+
+	# storage-on refused and mounting X7DATA back fails: the card was
+	# verified, so no dirty marker; the guard stays and status says
+	# ejected, which leads the frontend's auto-stop to retry the stop
+	: > "$MS"
+	touch "$T/fail.mount"
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+	: > "$EV"
+	xfer start
+	rc=$?
+	check "XFER-19 start refused, mount back fails: exit 5, no dirty, guard stays" \
+		eval '[ "$rc" = 5 ] && ! grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-data.dirty" ] && [ -e "$T/run/x7-usb-transfer" ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ]'
+	xfer status
+	check "XFER-19 ...status ejected while the guard stays" \
+		grep -qx ejected "$T/xfer.out"
+	rm -f "$T/fail.mount" "$MS"
+	xfer stop
+	rc=$?
+	check "XFER-19 ...stop retries and mounts X7DATA, clearing the guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-data.dirty" ]'
+
 	# x7-datarepair cannot take the repair lock from a running transfer
 	# check (the owner is x7-usb-transfer); x7_lock_drop leaves another
 	# owner's lock alone
@@ -2130,14 +2594,18 @@ exit 0'
 	xfer status
 	check "XFER-11 a guard with the drive back: status ejected (stop finishes it)" \
 		grep -qx ejected "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-11 ...gadget-state off (a guard does not make the gadget ejected)" \
+		grep -qx off "$T/xfer.out"
 	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
 	mv "$T/mounted.new" "$T/mounted"
 	xfer stop
 	check "XFER-11 ...and stop mounts it" eval 'grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-usb-transfer" ]'
 
-	# A check running when stop takes the drive back: stop must leave
-	# X7DATA unmounted for it, no fsck, no mount, exit 2. The guard goes
-	# so the repair can mount when it finishes.
+	# A check running when stop takes the drive back: stop retries the
+	# repair lock briefly, then keeps the guard (status ejected) with
+	# X7DATA unmounted, no fsck, no mount, exit 2. Once the holder is
+	# gone a later stop takes the lock and mounts.
 	xfer start
 	lock_holder x7-datarepair
 	local repair=$holder_pid
@@ -2146,19 +2614,178 @@ exit 0'
 	: > "$EV"
 	: > "$T/kmsg"
 	: > "$T/dev/kmsg"
+	echo fat32 > "$T/fs"
 	xfer stop
 	rc=$?
-	check "XFER-11 a repair running during stop: exit 2, no fsck, no mount" \
+	check "XFER-11 a repair running during stop: exit 2, no fsck, no mount, guard kept" \
 		eval '[ "$rc" = 2 ] && ! grep -q fsck "$EV" &&
 		! grep -q "^mount .*$T/share" "$EV" &&
-		! grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-usb-transfer" ] &&
+		! grep -qx "$T/share" "$T/mounted" && [ -e "$T/run/x7-usb-transfer" ] &&
 		[ -e "$T/run/x7-datarepair.lock/pid" ]'
+	xfer status
+	check "XFER-11 ...status ejected while the guard stays" \
+		grep -qx ejected "$T/xfer.out"
 	kill "$repair" 2> /dev/null
 	wait "$repair" 2> /dev/null
 	rm -rf "$T/run/x7-datarepair.lock"
 	xfer stop
 	rc=$?
-	check "XFER-11 ...once it is gone stop mounts X7DATA" \
+	check "XFER-11 ...once it is gone stop mounts X7DATA and clears the guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+
+	# The same contention, but the holder lets go inside stop's retry
+	# window: that one stop call takes the lock and mounts X7DATA.
+	xfer start
+	lock_holder x7-datarepair
+	repair=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$repair" > "$T/run/x7-datarepair.lock/pid"
+	( "$T/real/sleep" 1.5; kill "$repair" 2> /dev/null ) &
+	local killer=$!
+	: > "$EV"
+	xfer stop
+	rc=$?
+	wait "$killer" 2> /dev/null
+	wait "$repair" 2> /dev/null
+	check "XFER-11 a repair lock freed inside stop's retry window: that stop mounts, guard gone" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ]'
+	rm -f "$T/fs"
+
+	# The same guardless stop with the card not mounted and a repair lock
+	# held by x7-datarepair (past its guard checks, mid-check): stop does
+	# not restore the guard, since x7-datarepair mounts X7DATA itself
+	# when its check ends (a guard would make S05x7data refuse that
+	# mount). Exit 2, status off; once free stop mounts it.
+	echo fat32 > "$T/fs"
+	rm -f "$T/run/x7-usb-transfer" "$T/run/x7-data.dirty" "$T/dirty"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	lock_holder x7-datarepair
+	repair=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$repair" > "$T/run/x7-datarepair.lock/pid"
+	xfer status
+	check "XFER-11 no guard, card unmounted: status off before" \
+		grep -qx off "$T/xfer.out"
+	xfer stop
+	rc=$?
+	check "XFER-11 guardless stop, x7-datarepair lock held: exit 2, no guard restored" \
+		eval '[ "$rc" = 2 ] && [ ! -e "$T/run/x7-usb-transfer" ] &&
+		! grep -qx "$T/share" "$T/mounted" &&
+		[ -e "$T/run/x7-datarepair.lock/pid" ]'
+	xfer status
+	check "XFER-11 ...status off after" grep -qx off "$T/xfer.out"
+	kill "$repair" 2> /dev/null
+	wait "$repair" 2> /dev/null
+	rm -rf "$T/run/x7-datarepair.lock"
+	xfer stop
+	rc=$?
+	check "XFER-11 ...then stop mounts X7DATA, no guard to clear" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/fs"
+
+	# A live x7-usb-transfer holding the repair lock (not the repair):
+	# the guardless stop restores the guard with the fs it read before
+	# the loop (status ejected), exit 2; once free stop clears it.
+	echo fat32 > "$T/fs"
+	rm -f "$T/run/x7-usb-transfer" "$T/run/x7-data.dirty" "$T/dirty"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	lock_holder x7-usb-transfer
+	repair=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$repair" > "$T/run/x7-datarepair.lock/pid"
+	xfer stop
+	rc=$?
+	check "XFER-11 guardless stop, x7-usb-transfer lock held: exit 2, fat32 guard restored" \
+		eval '[ "$rc" = 2 ] && [ -e "$T/run/x7-usb-transfer" ] &&
+		grep -qE "^[0-9]+ fat32$" "$T/run/x7-usb-transfer" &&
+		! grep -qx "$T/share" "$T/mounted" &&
+		[ -e "$T/run/x7-datarepair.lock/pid" ]'
+	xfer status
+	check "XFER-11 ...status ejected after" grep -qx ejected "$T/xfer.out"
+	kill "$repair" 2> /dev/null
+	wait "$repair" 2> /dev/null
+	rm -rf "$T/run/x7-datarepair.lock"
+	xfer stop
+	rc=$?
+	check "XFER-11 ...then stop mounts and clears the restored guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/fs"
+
+	# stop with a clean, successfully probed X7DATA whose mount back
+	# fails: the card is verified, so no dirty marker; the guard stays
+	# (status ejected) and the lock is freed, exit 2. The last capped try
+	# ("stop final") marks it dirty, drops the guard and returns 9.
+	echo fat32 > "$T/fs"
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+	xfer start
+	touch "$T/fail.mount"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer stop
+	rc=$?
+	check "XFER-11 stop, mount back fails (clean): exit 2, no dirty, guard kept, lock gone" \
+		eval '[ "$rc" = 2 ] && ! grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-data.dirty" ] && [ -e "$T/run/x7-usb-transfer" ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ]'
+	xfer status
+	check "XFER-11 ...status ejected while the guard stays" \
+		grep -qx ejected "$T/xfer.out"
+	xfer stop final
+	rc=$?
+	check "XFER-11 ...stop final with the mount still failing: exit 9, fat32 marker, no guard" \
+		eval '[ "$rc" = 9 ] && ! grep -qx "$T/share" "$T/mounted" &&
+		grep -qx fat32 "$T/run/x7-data.dirty" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ]'
+	rm -f "$T/fail.mount" "$T/fs" "$T/run/x7-data.dirty"
+	xfer stop
+	rc=$?
+	check "XFER-11 ...then stop mounts X7DATA again and clears the guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+
+	# stop whose probe fails: unverified is "no check", so the marker is
+	# written with the fs known from the guard and the repair is offered;
+	# mounted back, exit 1, no fsck run
+	echo fat32 > "$T/fs"
+	rm -f "$T/dirty" "$T/run/x7-data.dirty"
+	xfer start
+	echo 0 > "$T/probe.calls"
+	echo 1 > "$T/fail.probe.once"
+	: > "$EV"
+	: > "$T/kmsg"
+	: > "$T/dev/kmsg"
+	xfer stop
+	rc=$?
+	check "XFER-11 stop, probe fails, mounted back: exit 1, fat32 marker, no fsck" \
+		eval '[ "$rc" = 1 ] && grep -qx "$T/share" "$T/mounted" &&
+		grep -qx fat32 "$T/run/x7-data.dirty" &&
+		! grep -q fsck "$EV" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ] &&
+		grep -q "X7DATA could not be read after the PC: repair offered" "$T/dev/kmsg"'
+	# probe fails and the mount back fails too: repair offered, unmounted
+	rm -f "$T/fail.probe.once" "$T/run/x7-data.dirty"
+	xfer start
+	echo 0 > "$T/probe.calls"
+	echo 1 > "$T/fail.probe.once"
+	touch "$T/fail.mount"
+	: > "$EV"
+	xfer stop
+	rc=$?
+	check "XFER-11 stop, probe fails and mount back fails: exit 9, fat32 marker, guard and lock gone" \
+		eval '[ "$rc" = 9 ] && ! grep -qx "$T/share" "$T/mounted" &&
+		grep -qx fat32 "$T/run/x7-data.dirty" &&
+		[ ! -e "$T/run/x7-usb-transfer" ] && [ ! -e "$T/run/x7-datarepair.lock" ]'
+	rm -f "$T/fail.mount" "$T/fail.probe.once" "$T/fs" "$T/run/x7-data.dirty"
+	xfer stop
+	rc=$?
+	check "XFER-11 ...and stop mounts X7DATA again after the failed probe" \
 		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted"'
 
 	# Charge only: the shell off for this cable, the switch kept
@@ -2307,6 +2934,99 @@ exit 0'
 	check "XFER-14 no readable mountinfo (empty glob): refused (fail closed)" \
 		eval '[ "$rc" = 2 ] && grep -qx "$T/share" "$T/mounted" && [ ! -e "$G/configs/c.1/mass_storage.usb0" ]'
 	mv "$T/proc/1/mountinfo.off" "$T/proc/1/mountinfo"
+
+	# in use in another namespace and the mount back also fails: the
+	# guard stays (status ejected) so a later stop can mount it, exit 2
+	mkdir -p "$T/proc/42"
+	echo "36 35 179:4 / /share rw,noatime - exfat /dev/mmcblk0p4 rw" > "$T/proc/42/mountinfo"
+	touch "$T/fail.mount"
+	: > "$EV"
+	xfer start
+	rc=$?
+	check "XFER-14 ...and mount back fails: exit 2, guard kept, not mounted" \
+		eval '[ "$rc" = 2 ] && [ -e "$T/run/x7-usb-transfer" ] &&
+		! grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$G/configs/c.1/mass_storage.usb0" ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ]'
+	xfer status
+	check "XFER-14 ...status ejected while the guard stays" \
+		grep -qx ejected "$T/xfer.out"
+	rm -f "$T/fail.mount"
+	rm -rf "$T/proc/42"
+	xfer stop
+	rc=$?
+	check "XFER-14 ...then stop mounts X7DATA and clears the guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
+		[ ! -e "$T/run/x7-usb-transfer" ]'
+
+	# "mount": the card left unmounted, mounted again and nothing else
+	echo 0 > "$T/probe.calls"
+	echo fat32 > "$T/fs"
+	echo 1 > "$T/dirty"
+	echo fat32 > "$T/run/x7-data.dirty"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	: > "$EV"
+	xfer mount
+	rc=$?
+	check "XFER-21 mount: exit 0, mounted, no fsck, the marker kept, no guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" && ! grep -q fsck "$EV" &&
+		grep -qx fat32 "$T/run/x7-data.dirty" && [ ! -e "$T/run/x7-usb-transfer" ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ] && [ ! -e "$T/run/x7-usb-transfer.lock" ]'
+	: > "$EV"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...with it mounted already: exit 0, no second mount" \
+		eval '[ "$rc" = 0 ] && ! grep -qE "^mount " "$EV"'
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	echo "1 fat32" > "$T/run/x7-usb-transfer"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...with a guard (a stop to finish): exit 6, not mounted" \
+		eval '[ "$rc" = 6 ] && ! grep -qx "$T/share" "$T/mounted" && [ -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/run/x7-usb-transfer"
+	lock_holder x7-datarepair
+	local mrep=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$mrep" > "$T/run/x7-datarepair.lock/pid"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...under a running repair: exit 2, not mounted, its lock left" \
+		eval '[ "$rc" = 2 ] && ! grep -qx "$T/share" "$T/mounted" && [ -e "$T/run/x7-datarepair.lock/pid" ]'
+	kill "$mrep" 2> /dev/null
+	wait "$mrep" 2> /dev/null
+	rm -rf "$T/run/x7-datarepair.lock"
+	touch "$T/fail.mount"
+	rm -f "$T/run/x7-data.dirty"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...a mount that fails: exit 2, no marker, no guard" \
+		eval '[ "$rc" = 2 ] && [ ! -e "$T/run/x7-data.dirty" ] && [ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/fail.mount" "$T/dirty"
+	xfer mount
+	# the PC has it
+	xfer start
+	xfer mount
+	rc=$?
+	check "XFER-21 ...while the PC has the drive: exit 3, not mounted" \
+		eval '[ "$rc" = 3 ] && ! grep -qx "$T/share" "$T/mounted"'
+	# a stop that verified it clean leaves no old marker behind
+	echo exfat > "$T/run/x7-data.dirty"
+	xfer stop
+	rc=$?
+	check "XFER-22 a clean stop removes a stale repair marker" \
+		eval '[ "$rc" = 0 ] && [ ! -e "$T/run/x7-data.dirty" ]'
+	# a start killed between its guard and its unmount
+	echo "1 fat32" > "$T/run/x7-usb-transfer"
+	echo 1 > "$T/dirty"
+	: > "$EV"
+	xfer stop
+	rc=$?
+	check "XFER-23 a guard over a mounted card, the drive off: exit 0, guard gone, nothing probed or marked" \
+		eval '[ "$rc" = 0 ] && [ ! -e "$T/run/x7-usb-transfer" ] && ! grep -q datapart "$EV" &&
+		[ ! -e "$T/run/x7-data.dirty" ] && grep -qx "$T/share" "$T/mounted"'
+	rm -f "$T/dirty" "$T/fs"
 
 	# a drive the gadget can neither plug in nor take back: X7DATA stays
 	# the PC's (never mounted here), and status sends the frontend to stop
@@ -2460,10 +3180,8 @@ EOF
 
 # DEF: the USB debug shell is OFF by default. A missing devopts file, line
 # or value means off everywhere it is read (x7-devopts, x7-usb-shell,
-# x7-usb-gadget). A card image carries x7game/usb-shell-default; a console
-# updated from the old system (the default was on) has none, and its first
-# start keeps what it had: a missing or invalid usb_shell line becomes
-# usb_shell=on, a valid one is left alone.
+# x7-usb-gadget). An update writes nothing: a console that never chose has
+# the shell off, and a chosen line stays.
 t_usbdefault() {
 	local f D v S
 	new_env usbdef
@@ -2528,96 +3246,109 @@ t_usbdefault() {
 	run "$T/initd/S00x7boot" start
 	check "DEF-2 a fresh image: devopts is not created" test ! -e "$D"
 	check "DEF-2 ...the shell is off" [ "$(dv usb_shell)" = off ]
-	check "DEF-2 ...with the marker, a missing line is not touched either" eval '
-		printf "boot_console=on\n" > "$D"; : > "$T/mounted"
-		run "$T/initd/S00x7boot" start; [ "$(cat "$D")" = boot_console=on ]'
 
-	# an update from the old system: no marker
+	# an update: no marker (an older system's card)
 	rm -f "$f" "$D"
 	: > "$T/mounted"
 	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, no devopts file: usb_shell=on is written, so the shell stays on" \
-		eval '[ "$(cat "$D")" = usb_shell=on ] && [ "$(dv usb_shell)" = on ]'
-	check "DEF-3 ...and the marker is written, no temporary left" \
-		eval '[ "$(cat "$f")" = off ] && [ -z "$(ls "$T/boot/x7game" | grep x7new)" ]'
-	printf 'boot_console=on\n' > "$D"
+	check "DEF-3 an update, no devopts file: none is written, the shell is off" \
+		eval '[ "$lrc" = 0 ] && [ ! -e "$D" ] && [ "$(dv usb_shell)" = off ]'
+	check "DEF-8 ...the marker the 0.4.0 and 0.5.0 test builds look for is written" \
+		eval '[ "$(cat "$f")" = off ] && [ ! -e "$f.x7new" ]'
 	rm -f "$f"
+	mkdir "$f.x7new"
 	: > "$T/mounted"
 	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, a file with other lines only: they stay, usb_shell=on is added" \
-		eval '[ "$(sort "$D" | tr "\n" " ")" = "boot_console=on usb_shell=on " ] && [ "$(dv usb_shell)" = on ]'
-	printf 'usb_shell=maybe\nboot_console=off\n' > "$D"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, an invalid value (the old default read it as on): becomes usb_shell=on" \
-		eval '[ "$(grep -c usb_shell "$D")" = 1 ] && [ "$(dv usb_shell)" = on ] && grep -qx boot_console=off "$D"'
-	printf 'usb_shell=off\nboot_console=on\n' > "$D"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 an update with usb_shell=off: left alone" \
-		eval '[ "$(cat "$D")" = "$(printf "usb_shell=off\nboot_console=on")" ] && [ "$(dv usb_shell)" = off ]'
-	printf 'usb_shell = on\r\nboot_console=on\r\n' > "$D"
-	cp "$D" "$T/devopts.before"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 an update with a valid usb_shell=on (CRLF file): byte for byte as it was" \
-		cmp -s "$D" "$T/devopts.before"
-	check "DEF-4 ...and it is done once: the next start (marker there) changes nothing" \
-		eval 'rm -f "$D"; : > "$T/mounted"; run "$T/initd/S00x7boot" start; test ! -e "$D"'
-	# a card whose FAT cannot be written does not stop the start
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	mkdir "$D.x7new"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 a failed write: the start goes on (exit 0)" [ "$lrc" = 0 ]
-	rmdir "$D.x7new"
-
-	# an update whose card already has a PIN (the security file's pin_hash
-	# line): the migration writes usb_shell=off, not on - a PIN closes the
-	# shell (docs/SECURITY.md), and the shell starts before the frontend,
-	# whose own start-up close is the second lock. A security file that
-	# cannot be read counts as having one (as sec_pin_set() takes it)
-	S=$T/boot/x7game/security
-	rm -f "$f" "$D"
-	printf 'version=1\npin_len=4\npin_hash=0123abcd\n' > "$S"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 an update with a PIN on the card: usb_shell=off is written, not on" \
-		eval '[ "$(cat "$D")" = usb_shell=off ] && [ "$(dv usb_shell)" = off ]'
-	check "DEF-6 ...the marker is written as always" \
-		eval '[ "$(cat "$f")" = off ]'
-	# the PIN line is looked for as the migration looks for usb_shell: blanks
-	# and a PC editor's CR are tolerated, and the security file itself is
-	# not touched
-	printf 'pin_hash = 0123abcd\r\nchild=0\r\n' > "$S"
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 a PIN line with blanks and CRLF counts too, the file is left alone" \
-		eval '[ "$(cat "$D")" = usb_shell=off ] &&
-		       [ "$(cat "$S")" = "$(printf "pin_hash = 0123abcd\r\nchild=0\r")" ]'
-	# no PIN line: the migration is as before, on
-	printf 'version=1\nchild=0\n' > "$S"
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 a security file without a PIN line: usb_shell=on as before" \
-		eval '[ "$(cat "$D")" = usb_shell=on ]'
-	# an unreadable file counts as having one (fail closed)
-	if [ "$(id -u)" != 0 ]; then
-		printf 'pin_hash=0123abcd\n' > "$S"
-		chmod 000 "$S"
-		rm -f "$f" "$D"
+	check "DEF-8 a marker that cannot be written does not stop the start" \
+		eval '[ "$lrc" = 0 ] && [ ! -e "$f" ]'
+	rmdir "$f.x7new"
+	for v in 'boot_console=on' 'usb_shell=maybe' 'usb_shell=off'; do
+		printf '%s\n' "$v" > "$D"
 		: > "$T/mounted"
 		run "$T/initd/S00x7boot" start
-		chmod 600 "$S"
-		check "DEF-6 an unreadable security file counts as a PIN: usb_shell=off, the start goes on" \
-			eval '[ "$(cat "$D")" = usb_shell=off ] && [ "$lrc" = 0 ]'
-	fi
-	rm -f "$S" "$f" "$D"
+		check "DEF-3 an update with '$v': left as it was, the shell off" \
+			eval '[ "$(cat "$D")" = "$v" ] && [ "$(dv usb_shell)" = off ]'
+	done
+	printf 'usb_shell = on\r\nboot_console=on\r\n' > "$D"
+	cp "$D" "$T/devopts.before"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-4 an update with usb_shell=on: byte for byte as it was, still on" \
+		eval 'cmp -s "$D" "$T/devopts.before" && [ "$(dv usb_shell)" = on ]'
+
+	# a PIN, or child mode: the start writes nothing either
+	S=$T/boot/x7game/security
+	for v in 'pin_hash=0123abcd' 'child=1'; do
+		printf 'version=1\n%s\n' "$v" > "$S"
+		rm -f "$D"
+		: > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+		check "DEF-6 an update with $v: no devopts written, the shell off" \
+			eval '[ ! -e "$D" ] && [ "$(dv usb_shell)" = off ] &&
+			[ "$(cat "$S")" = "$(printf "version=1\n%s" "$v")" ]'
+	done
+	rm -f "$S" "$D"
+
+	# DEF-7: what 0.4.0-rc1 to 0.5.0-rc2 switched on by themselves is switched
+	# off once. Their step wrote the one line and the marker before the clock
+	# was set, so both read 1980-01-01 00:00:00 UTC from FAT
+	local C=$T/boot/x7game/usb-shell-checked
+	old_card() {	# old_card <devopts text> [devopts date] [marker date]
+		rm -f "$C" "$D" "$f"
+		printf "$1" > "$D"
+		echo off > "$f"
+		touch -d "${2:-@315532800}" "$D"
+		touch -d "${3:-@315532800}" "$f"
+		cp -p "$D" "$T/devopts.before"
+		: > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+	}
+	old_card 'usb_shell=on\n'
+	check "DEF-7 the file the old step wrote: the shell is switched off" eval \
+		'[ "$lrc" = 0 ] && [ "$(cat "$D")" = usb_shell=off ] && [ "$(dv usb_shell)" = off ] && [ -e "$C" ]'
+	printf 'usb_shell=on\n' > "$D"
+	touch -d @315532800 "$D"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-7 ...once: switched on again, it stays, whatever it looks like" \
+		[ "$(dv usb_shell)" = on ]
+	kept() {	# kept <what>
+		check "DEF-7 $1: left as it was, still on" eval \
+			'cmp -s "$D" "$T/devopts.before" && [ "$(dv usb_shell)" = on ] && [ -e "$C" ]'
+	}
+	old_card 'usb_shell=on\n' '2026-12-20 10:00:00'
+	kept "the one line made on a computer (a real date)"
+	old_card 'usb_shell=on\n' @315532802
+	kept "a date two seconds after FAT's first"
+	old_card 'usb_shell=on\nboot_console=off\n'
+	kept "a file the menu wrote"
+	old_card 'usb_shell=on\r\n'
+	kept "the one line with a CR"
+	old_card 'usb_shell=on'
+	kept "the one line without its end"
+	old_card 'usb_shell=on\n' @315532800 '2026-11-01 10:00:00'
+	kept "a card whose marker came with its image"
+	rm -f "$C" "$f"
+	printf 'usb_shell=on\n' > "$D"
+	touch -d @315532800 "$D"
+	cp -p "$D" "$T/devopts.before"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	kept "a card without the marker"
+	check "DEF-8 ...which is written after that check, not before it" test -e "$f"
+	# a write that fails is tried again at the next start
+	mkdir "$D.x7new"
+	old_card 'usb_shell=on\n'
+	check "DEF-7 a failed write: not marked done, the start goes on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$C" ] && cmp -s "$D" "$T/devopts.before"'
+	rmdir "$D.x7new"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-7 ...and the next start does it" eval '[ "$(cat "$D")" = usb_shell=off ] && [ -e "$C" ]'
+	check "DEF-7 a new card's image ships the done marker" \
+		grep -q 'echo checked > "$fs/x7game/usb-shell-checked"' \
+		"$ROOT/br2-external/board/r36sx/post-image.sh"
+	rm -f "$D" "$f" "$C"
 
 	# the shell and the network follow: x7-usb-shell idles, x7-usb-gadget adds no network
 	printf '#!/bin/sh\nexec %s %s "$@"\n' "$SHC" "$T/libexec/x7-devopts" > "$T/stub/devopts"
@@ -3662,6 +4393,180 @@ EOF
 		grep -q 'respawn:/usr/libexec/x7-padd-log' "$OVL/etc/inittab"
 }
 
+# x7-fe-start (inittab's line for the screen): the crash-loop fallback, run
+# on a fake /run and /proc/uptime with a frontend and a browser that only say
+# how they were started
+fe_env() {
+	W=$WORK/festart
+	export W
+	rm -rf "$W"
+	mkdir -p "$W/run" "$W/bin"
+	perl -pe '
+		BEGIN { $W = $ENV{W} }
+		s{^RUN=/run$}{RUN=$W/run};
+		s{/proc/uptime}{$W/uptime}g;
+		s{/usr/bin/x7-}{$W/bin/x7-}g;
+	' "$OVL/usr/libexec/x7-fe-start" > "$W/x7-fe-start"
+	cat > "$W/bin/x7-frontend" <<EOF
+#!/bin/sh
+echo "fe safe=\${X7FE_SAFE:-0} pid=\$\$" >> "$W/calls"
+echo "fe-says \$(cat "$W/uptime")" >&2
+test -e "$W/clean" && rm -f "$W/run/x7-fe-start.count"
+exit 0
+EOF
+	printf '#!/bin/sh\necho "browser $*" >> "%s/calls"\n' "$W" > "$W/bin/x7-browser"
+	chmod +x "$W/bin/x7-frontend" "$W/bin/x7-browser"
+}
+fe_start() {	# fe_start <uptime>: one start by init
+	echo "$1.42 3.00" > "$W/uptime"
+	env -i PATH="/usr/bin:/bin" $SHC "$W/x7-fe-start" > "$W/out" 2>&1
+}
+fe_calls() {	# what ran, in order: N normal, S safe, B the safe menu
+	sed -e 's/^fe safe=0.*/N/' -e 's/^fe safe=1.*/S/' \
+		-e 's/^browser --safe$/B/' "$W/calls" | tr -d '\n'
+}
+
+t_festart() {
+	local t
+
+	fe_env
+	for t in 100 103 106; do fe_start $t; done
+	check "FE three fast exits: normal, normal, safe" [ "$(fe_calls)" = NNS ]
+	fe_start 109
+	check "FE the fourth fast exit reaches the safe menu" [ "$(fe_calls)" = NNSB ]
+	check "FE ...which leaves no count behind" [ ! -e "$W/run/x7-fe-start.count" ]
+	fe_start 112
+	check "FE ...so Try again is a normal start" [ "$(fe_calls)" = NNSBN ]
+	check "FE the crashed starts' errors are kept" \
+		grep -q '^fe-says 109\|^fe-says 106' "$W/run/x7-frontend-crash.log"
+	check "FE ...and the log starts again" \
+		[ "$(cat "$W/run/x7-frontend.log")" = "fe-says 112.42 3.00" ]
+
+	fe_env
+	for t in 100 110 200 259; do fe_start $t; done
+	check "FE a start 60 s after the last resets the count" [ "$(fe_calls)" = NNNN ]
+	fe_start 318
+	check "FE ...and the count goes on from there" [ "$(fe_calls)" = NNNNS ]
+	fe_start 378
+	check "FE a safe start that ran a minute is followed by a normal one" \
+		[ "$(fe_calls)" = NNNNSN ]
+
+	fe_env
+	: > "$W/clean"
+	for t in 100 101 102 103 104 105; do fe_start $t; done
+	check "FE exits on purpose never count" [ "$(fe_calls)" = NNNNNN ]
+	check "FE ...and no crash log is made of them" [ ! -e "$W/run/x7-frontend-crash.log" ]
+
+	for t in '' 'x y' '3' '3 ' '9 100' '3 0100' '3 99999999999999999999' \
+		'08 09' '-1 -1' '3 100 5' '3 500'; do
+		fe_env
+		printf '%s\n' "$t" > "$W/run/x7-fe-start.count"
+		fe_start 101
+		check "FE a count file holding '$t' starts the frontend" [ "$(fe_calls)" = N ]
+	done
+	fe_env
+	mkdir "$W/run/x7-fe-start.count"
+	fe_start 100
+	check "FE a count that cannot be read or written starts the frontend" \
+		[ "$(fe_calls)" = N ]
+	fe_env
+	mkdir "$W/run/x7-frontend.log"
+	fe_start 100
+	check "FE a log that cannot be opened starts the frontend" [ "$(fe_calls)" = N ]
+	fe_env
+	rm -rf "$W/run"
+	for t in 100 101 102 103; do fe_start $t; done
+	check "FE no /run: the frontend starts all the same" [ "$(fe_calls)" = NNNN ]
+	fe_env
+	env -i PATH="/usr/bin:/bin" $SHC "$W/x7-fe-start" > "$W/out" 2>&1
+	check "FE no uptime: the frontend starts" [ "$(fe_calls)" = N ]
+	fe_env
+	rm -f "$W/bin/x7-browser"
+	for t in 100 101 102 103; do fe_start $t; done
+	check "FE no x7-browser: the frontend, not a dead screen" [ "$(fe_calls)" = NNSN ]
+
+	fe_env
+	head -c 70000 /dev/zero | tr '\000' x > "$W/run/x7-frontend.log"
+	echo "1 100" > "$W/run/x7-fe-start.count"
+	fe_start 101
+	check "FE a crash keeps only the log's tail" \
+		[ "$(wc -c < "$W/run/x7-frontend-crash.log")" -le 16500 ]
+
+	# a segfault says nothing: the header alone, with the count and the
+	# uptime, after what an earlier crash left
+	fe_env
+	echo "an earlier crash's words" > "$W/run/x7-frontend-crash.log"
+	echo "2 100" > "$W/run/x7-fe-start.count"
+	fe_start 101
+	check "FE a crash that said nothing still leaves its count and uptime" \
+		grep -qx '== the start counted 2, at uptime 100 s, did not end on purpose ==' \
+		"$W/run/x7-frontend-crash.log"
+	check "FE ...and an earlier crash's words stay" \
+		grep -q "an earlier crash's words" "$W/run/x7-frontend-crash.log"
+
+	fe_env
+	mkdir "$W/run/x7-frontend-crash.log"
+	echo old > "$W/run/x7-frontend.log"
+	echo "1 100" > "$W/run/x7-fe-start.count"
+	fe_start 101
+	check "FE a crash log that cannot be written still empties the log" \
+		[ "$(cat "$W/run/x7-frontend.log")" = "fe-says 101.42 3.00" ]
+
+	fe_env
+	echo "100.0 1" > "$W/uptime"
+	env -i PATH="/usr/bin:/bin" $SHC -c 'echo $$ > "$1/wpid"; exec '"$SHC"' "$1/x7-fe-start"' x "$W" 2>/dev/null
+	check "FE the frontend takes the wrapper's process (exec, no fork)" \
+		grep -qx "fe safe=0 pid=$(cat "$W/wpid")" "$W/calls"
+	check "FE inittab respawns the frontend through the wrapper" \
+		grep -qx 'tty1::respawn:/bin/sh /usr/libexec/x7-fe-start' "$OVL/etc/inittab"
+}
+
+# x7-browser --safe, the real program with its devices faked (safemenu.c)
+t_safemenu() {
+	local W=$WORK/safemenu rc_
+
+	rm -rf "$W"
+	mkdir -p "$W/input"
+	: > "$W/input/event0"
+	if ! gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -U_FORTIFY_SOURCE \
+		-o "$W/safemenu" "$HERE/safemenu.c" \
+		-Wl,--wrap=opendir,--wrap=fopen,--wrap=open,--wrap=ioctl,--wrap=read \
+		-Wl,--wrap=popen,--wrap=execl,--wrap=sleep 2> "$W/cc.err"; then
+		cat "$W/cc.err"
+		bad "SAFE x7-browser builds for the safe menu test"
+		return
+	fi
+	sm() {	# sm <keys> [args]: stdout in out, what it did in did
+		SAFEMENU_INPUT=$W/input "$W/safemenu" "$@" > "$W/out" 2> "$W/did"
+		rc_=$?
+	}
+	sm A --safe
+	check "SAFE Try again leaves the menu (init starts the wrapper again)" [ "$rc_" = 0 ]
+	for t in 'Try again' 'Save bug report' 'Restart' 'Power off'; do
+		check "SAFE the menu offers $t" grep -q "$t" "$W/out"
+	done
+	check "SAFE no game list, no system list, no file opened for one" \
+		eval '! grep -q "Systems\|System information\|X7DATA/roms" "$W/out" &&
+		      ! grep -q "/share\|systems.txt" "$W/did"'
+	check "SAFE the screen is put back to 32 bits and page 1 first" \
+		grep -qx 'OPEN /dev/fb0' "$W/did"
+	sm '' --safe
+	check "SAFE with no button pressed the menu stays" [ "$rc_" = 3 ]
+	SAFEMENU_REPORT='echo /boot/x7game/logs/bugreport-1.txt' sm DADDDA --safe
+	check "SAFE Save bug report runs x7-bugreport and says where it is" \
+		eval 'grep -q "^POPEN /usr/sbin/x7-bugreport" "$W/did" &&
+		      grep -q "Saved on the X7GAME partition: x7game/logs/bugreport-1.txt" "$W/out"'
+	sm DA --safe
+	check "SAFE a bug report that fails says so" \
+		grep -q 'The bug report could not be saved' "$W/out"
+	sm DDA --safe
+	check "SAFE Restart asks init to reboot" grep -qx 'EXEC /sbin/reboot' "$W/did"
+	sm DDDA --safe
+	check "SAFE Power off asks init to power off" grep -qx 'EXEC /sbin/poweroff' "$W/did"
+	sm ''
+	check "SAFE without --safe it is the game list as before" grep -q 'Systems' "$W/out"
+}
+
 t_remote_wake() {	# V1: remote_wake wakes x7-remoted with no pkill applet
 	new_env remotewake
 	: > "$T/kmsg"
@@ -3726,16 +4631,17 @@ t_status_pair() {	# V9: --status warns when the two kernel files disagree
 	run "$T/sbin/x7-update" --status
 	check "V9 --status warns about a mismatched kernel pair" \
 		grep -q "advapi32.dll and cubegm/vmlinux.uImage differ" "$T/out"
-	# the advice depends on what is waiting: with no update file, the
-	# previous system is the way back (docs/USER-GUIDE.md)
-	check "V9 ...with none waiting it names the rollback and the PC copy" \
-		grep -q "differ.*no update file is waiting: .*--rollback.*copy x7game/previous" "$T/out"
-	check "V9 ...and does not claim a waiting update rewrites them" \
-		eval '! grep -q "waiting update rewrites" "$T/out"'
+	# no way back is advised: after a half-done switch --rollback would undo
+	# a good install, or be refused (the previous system is the one running),
+	# and a waiting file that already runs is renamed, not installed
+	check "V9 ...and says the next completed update writes both" \
+		grep -q "differ.*the next completed update writes both" "$T/out"
+	check "V9 ...without advising a rollback" eval '! grep -q "differ.*--rollback" "$T/out"'
 	cp "$PKG" "$T/share/u.x7update"
 	run "$T/sbin/x7-update" --status
-	check "V9 ...with one waiting it names it and says to reboot" \
-		grep -q "u.x7update is waiting: reboot" "$T/out"
+	check "V9 ...the same with a file waiting, with no promise that a reboot installs it" \
+		eval 'grep -q "differ.*the next completed update writes both" "$T/out" &&
+		! grep -q "reboot installs" "$T/out"'
 }
 
 t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
@@ -3747,7 +4653,7 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
 		: > "$W/usr/sbin/$f"
 	done
-	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log; do
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub; do
 		: > "$W/usr/libexec/$f"
 	done
 	# no x7-remoted binary: post-build may fail later at the retroarch
@@ -4413,6 +5319,8 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 # (the stock files are pinned once: nothing here depends on the shell)
 t_stock
 t_dp_entry34
+SHN=host
+t_safemenu
 for SHN in $SHELLS; do
 	case $SHN in
 	busybox) SHC="$BB sh" ;;
@@ -4439,8 +5347,12 @@ for SHN in $SHELLS; do
 	t_sys3
 	t_bootstate
 	t_sys5
+	t_keyscrub
+	t_oldreports
 	t_sys6
 	t_sys9
+	t_sys15
+	t_sys16
 	t_poff
 	t_sys8
 	t_sys13
@@ -4455,6 +5367,9 @@ for SHN in $SHELLS; do
 	t_sys11
 	t_sys12
 	t_sys14
+	t_switchfail
+	t_prevstuck
+	t_goneback
 	t_hw7
 	t_sys10
 	t_usbdefault
@@ -4464,6 +5379,7 @@ for SHN in $SHELLS; do
 	t_usbxfer
 	t_remote_wake
 	t_paddlog
+	t_festart
 	t_bootpage
 	t_kexec
 	t_ports

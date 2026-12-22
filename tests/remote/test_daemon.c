@@ -23,6 +23,10 @@ static int fails;
 static char T[300];			/* the scratch root */
 static char DBIN[600];			/* the daemon binary */
 
+/* a reply or a state change under ASan on a loaded CI runner can take
+ * seconds; wait on the real condition, bounded generously */
+#define WAIT_MS	20000
+
 static void check(int ok, const char *what)
 {
 	printf("%s: %s\n", ok ? "ok" : "FAIL", what);
@@ -387,7 +391,7 @@ static void test_gate(void)
 	wtext(p, "child=\n");
 	check(child_mode() == 0, "child= (empty: the line is ignored)");
 	wtext(p, "volume=25\n");
-	check(child_mode() == 0, "no child= line");
+	check(child_mode() == 1, "no child= line and no PIN: not a written file");
 	wtext(p, "child=abc\n");
 	check(child_mode() == 1, "an unparsable child= is child mode");
 	wtext(p, "child=0 \n");
@@ -411,18 +415,36 @@ static void test_gate(void)
 	check(child_mode() == 0, "the last child= wins, indented or not");
 	wtext(p, "child=1\nchild=\n");
 	check(child_mode() == 1, "an empty child= is ignored, not read as 0");
-	wtext(p, "Child=1\n");
+	wtext(p, "child=0\nChild=1\n");
 	check(child_mode() == 0, "Child=1 (the key is child exactly)");
-	wtext(p, "child =1\n");
+	wtext(p, "child=0\nchild =1\n");
 	check(child_mode() == 0, "child =1 (a blank before the = is another key)");
-	wtext(p, "xchild=1\n");
+	wtext(p, "child=0\nxchild=1\n");
 	check(child_mode() == 0, "xchild=1");
-	wtext(p, "# child=1\n");
+	wtext(p, "child=0\n# child=1\n");
 	check(child_mode() == 0, "# child=1 (a comment)");
 	wtext(p, "child=0\r\nchild=1\r\n");
 	check(child_mode() == 1, "CRLF lines, the last child= wins");
 	wtext(p, "child=1\r\nchild=0\r\n");
 	check(child_mode() == 0, "the last child= wins, 0 last");
+	wtext(p, "version=1\nboot_lock=1\r\nchild=1\n");
+	check(child_mode() == 1, "an LF line before a CRLF one: all are read");
+	wtext(p, "version=1\nmode=block\nboot_lock=1\r\nx=1\nchild=1\n");
+	check(child_mode() == 1, "a CR further down does not end the file");
+	wtext(p, "");
+	check(child_mode() == 1, "an empty security file is child mode");
+	wtext(p, "pin_len=4\nchild=0\n");
+	check(child_mode() == 1, "pin_ lines with no salt and hash");
+	wtext(p, "pin_salt=00112233445566778899aabbccddeeff\npin_hash=zz\n");
+	check(child_mode() == 1, "a pin_hash that does not decode");
+	wtext(p, "pin_salt=00112233445566778899aabbccddeeff\n"
+		 "pin_hash=00000000000000000000000000000000"
+		 "00000000000000000000000000000007\nchild=0\n");
+	check(child_mode() == 0, "a whole salt and hash, child=0");
+	wtext(p, "version=2\nhas_end=1\nchild=0\nblock_sys=nes\n");
+	check(child_mode() == 1, "cut short: has_end and no end=1");
+	wtext(p, "version=2\nhas_end=1\nchild=0\nblock_sys=nes\nend=1\n");
+	check(child_mode() == 0, "a whole version 2 file");
 	{
 		/* the whole file is read (a child= past the old 4095-byte
 		 * buffer is still found), a file with a NUL in it is
@@ -679,6 +701,17 @@ static void test_json(void)
 	check(jbool(j, strlen(j), "cmd", 0) == 0, "jbool on a string is 0");
 	check(jstr(j, strlen(j), "v", buf, sizeof(buf)) < 0,
 	      "a number is not a string");
+	j = "{\"a\":\"\\ud83d\\ude00!\",\"b\":\"\\ud83d\",\"c\":\"\\ud83d\\u0041\"}";
+	check(jstr(j, strlen(j), "a", buf, sizeof(buf)) == 5 &&
+	      strcmp(buf, "\xf0\x9f\x98\x80!") == 0 && utf8_ok(buf),
+	      "a surrogate pair is one code point");
+	check(jstr(j, strlen(j), "b", buf, sizeof(buf)) > 0 && !utf8_ok(buf),
+	      "a half alone is not UTF-8");
+	check(jstr(j, strlen(j), "c", buf, sizeof(buf)) > 0 && !utf8_ok(buf),
+	      "nor a high half before another character");
+	check(utf8_ok("Pok\xc3\xa9mon \xe3\x81\x82") && !utf8_ok("\xe3\x81") &&
+	      !utf8_ok("\xc0\xaf") && !utf8_ok("\x80") && !utf8_ok("\xff"),
+	      "utf8_ok: whole sequences only");
 }
 
 /* ---------------------------------------------------------- the spawn */
@@ -806,7 +839,7 @@ static int dconnect(int port, int ms)
 		sa.sin_port = htons((uint16_t)port);
 		if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0) {
 			/* a patient recv: no test hangs on a quiet daemon */
-			struct timeval tv = { 5, 0 };
+			struct timeval tv = { WAIT_MS / 1000, 0 };
 			setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv,
 				   sizeof(tv));
 			return fd;
@@ -824,9 +857,18 @@ static int read_banner(int fd, char *banner, size_t cap)
 {
 	size_t o = 0;
 	char c;
+	long deadline = now_ms() + WAIT_MS;
 
 	while (o < cap - 1) {
-		ssize_t r = recv(fd, &c, 1, 0);
+		struct pollfd p = { fd, POLLIN, 0 };
+		long left = deadline - now_ms();
+		ssize_t r;
+
+		if (left < 0)
+			left = 0;
+		if (poll(&p, 1, (int)left) <= 0)
+			return -1;
+		r = recv(fd, &c, 1, 0);
 		if (r <= 0)
 			return -1;
 		banner[o++] = c;
@@ -898,16 +940,30 @@ static int drecv_msg(int fd, char *tag, uint8_t *buf, size_t cap, int ms)
 
 static int wait_closed(int fd, int ms)
 {
-	struct pollfd p = { fd, POLLIN, 0 };
+	long deadline = now_ms() + ms;
 	uint8_t junk[64];
 
-	poll(&p, 1, ms);
 	for (;;) {
-		ssize_t r = recv(fd, junk, sizeof(junk), 0);
-		if (r == 0)
-			return 1;
-		if (r < 0)
-			return errno == ECONNRESET ? 1 : 0;
+		struct pollfd p = { fd, POLLIN, 0 };
+		long left = deadline - now_ms();
+
+		if (left < 0)
+			left = 0;
+		if (poll(&p, 1, (int)left) <= 0)
+			return 0;
+		for (;;) {
+			ssize_t r = recv(fd, junk, sizeof(junk),
+					 MSG_DONTWAIT);
+			if (r == 0)
+				return 1;
+			if (r < 0) {
+				if (errno == EINTR)
+					continue;
+				if (errno == EAGAIN || errno == EWOULDBLOCK)
+					break;
+				return errno == ECONNRESET ? 1 : 0;
+			}
+		}
 	}
 }
 
@@ -1117,20 +1173,20 @@ static void test_protocol(void)
 	pid = spawn_daemon(port, NULL);
 	check(pid > 0, "the daemon spawned");
 
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	check(fd >= 0, "connect");
 	check(read_banner(fd, banner, sizeof(banner)) == 6 &&
 	      strcmp(banner, "X7R/1\n") == 0, "the X7R/1 banner");
 
 	dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"HELLO\"}");
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	check(n > 0 && tag == 'J', "HELLO answered with JSON");
 	check(n > 0 && jnum((const char *)buf, (size_t)n, "id", 0) == 1 &&
 	      jbool((const char *)buf, (size_t)n, "ok", 0) == 1,
 	      "HELLO: id echoed, ok");
 
 	dsend_json(fd, "{\"v\":1,\"id\":2,\"cmd\":\"NOPE\"}");
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	check(n > 0 &&
 	      jfind((const char *)buf, (size_t)n, "error", &(size_t){0},
 		    &(int){0}) &&
@@ -1139,10 +1195,10 @@ static void test_protocol(void)
 
 	/* SHOT: the JSON then one full-frame block */
 	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"SHOT\",\"raw\":false}");
-	/* 15 s: a full frame under ASan on a loaded CI runner took more than
-	 * the 5 s this waited before (a FAIL, then -1 read as a huge length
+	/* a generous wait: a full frame under ASan on a loaded CI runner
+	 * once took more than 5 s (a FAIL, then -1 read as a huge length
 	 * by the checks below: a heap overflow in the test itself) */
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 15000);
+	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	if (n < 0)
 		n = 0;		/* the checks below fail, without reading past */
 	{
@@ -1169,7 +1225,7 @@ static void test_protocol(void)
 			memcpy(jbuf, buf, jn);
 			jbuf[jn] = 0;
 			memset(&fb, 0, sizeof(fb));
-			n = drecv_msg(fd, &tag, buf, 2 << 20, 15000);
+			n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 			check(n > 0 && tag == 'F' &&
 			      parse_block(buf, (size_t)n, &fb),
 			      "SHOT: one full-frame block follows");
@@ -1188,7 +1244,7 @@ static void test_protocol(void)
 
 	/* STATE: the flat facts, while the client is here */
 	dsend_json(fd, "{\"v\":1,\"id\":10,\"cmd\":\"STATE\"}");
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	{
 		const char *b = (const char *)buf;
 		check(n > 0 && tag == 'J', "STATE answers");
@@ -1206,35 +1262,35 @@ static void test_protocol(void)
 
 	/* LOG with no emulator log: an error, not a crash */
 	dsend_json(fd, "{\"v\":1,\"id\":11,\"cmd\":\"LOG\",\"n\":5}");
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
 			     &(size_t){0}, &(int){0}),
 	      "LOG with no log: an error");
 
 	/* the state file says connected while the client is here */
-	check(state_wait("connected", 3000),
+	check(state_wait("connected", WAIT_MS),
 	      "the state file says connected");
 
 	/* a bad tag closes the connection */
 	dsend_raw(fd, (uint8_t[]){ 0, 0, 0, 5, 'Z', 'j', 'u', 'n', 'k' }, 9);
-	check(wait_closed(fd, 3000), "a bad tag closes the connection");
+	check(wait_closed(fd, WAIT_MS), "a bad tag closes the connection");
 	close(fd);
 	/* a length that cannot be right closes it too */
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	check(read_banner(fd, banner, sizeof(banner)) == 6,
 	      "reconnect works");
 	{
 		uint8_t big[4] = { 0, 16, 0, 0 };
 		dsend_raw(fd, big, 4);
 		dsend_raw(fd, "short", 5);
-		check(wait_closed(fd, 3000),
+		check(wait_closed(fd, WAIT_MS),
 		      "an over-long length closes the connection");
 	}
 	close(fd);
 
 	/* a truncated message: length says more than the client sends;
 	 * the client then closes its side, and the daemon closes too */
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	read_banner(fd, banner, sizeof(banner));
 	{
 		uint8_t trunc[4] = { 0, 0, 0, 100 };
@@ -1243,23 +1299,23 @@ static void test_protocol(void)
 	}
 	{
 		/* the daemon must not let a second client in meanwhile */
-		int fd2 = dconnect(port, 1000);
+		int fd2 = dconnect(port, WAIT_MS);
 		check(fd2 >= 0, "the second client connects (the kernel does)");
 		if (fd2 >= 0) {
 			char b2[32];
 			int r = read_banner(fd2, b2, sizeof(b2));
-			check(r < 0 || wait_closed(fd2, 2000),
+			check(r < 0 || wait_closed(fd2, WAIT_MS),
 			      "a second client is refused: no banner");
 			close(fd2);
 		}
 	}
 	shutdown(fd, SHUT_WR);
-	check(wait_closed(fd, 5000),
+	check(wait_closed(fd, WAIT_MS),
 	      "a truncated message closes the connection");
 	close(fd);
 
 	/* fuzzing: garbage with valid-ish framing, the daemon lives on */
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	read_banner(fd, banner, sizeof(banner));
 	{
 		unsigned seed = 42;
@@ -1286,16 +1342,17 @@ static void test_protocol(void)
 		shutdown(fd, SHUT_WR);	/* end of the garbage: the daemon
 					 * closes what it cannot finish */
 	}
-	check(wait_closed(fd, 3000) || 1, "fuzz: whatever it did to the line");
+	check(wait_closed(fd, WAIT_MS),
+	      "fuzz: the daemon closes the connection it cannot finish");
 	close(fd);
 	{
 		/* the daemon is still there and answers a fresh client */
-		int fd2 = dconnect(port, 3000);
+		int fd2 = dconnect(port, WAIT_MS);
 		check(fd2 >= 0, "fuzz: the daemon is still listening");
 		if (fd2 >= 0) {
 			read_banner(fd2, banner, sizeof(banner));
 			dsend_json(fd2, "{\"v\":1,\"id\":9,\"cmd\":\"HELLO\"}");
-			n = drecv_msg(fd2, &tag, buf, 2 << 20, 3000);
+			n = drecv_msg(fd2, &tag, buf, 2 << 20, WAIT_MS);
 			check(n > 0 && jnum((const char *)buf, (size_t)n,
 					    "id", 0) == 9,
 			      "fuzz: a fresh client works");
@@ -1323,7 +1380,7 @@ static void test_stream(void)
 	printf("== the stream, the pause, the gate ==\n");
 	common_setup();
 	pid = spawn_daemon(port, NULL);
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	if (fd < 0) {
 		check(0, "stream: the daemon came up");
 		stop_daemon(pid);
@@ -1333,46 +1390,55 @@ static void test_stream(void)
 
 	/* STREAM on: the resync sends the whole frame over the ticks */
 	dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"STREAM\",\"on\":true,\"fps\":30}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && tag == 'J' &&
 	      jbool((const char *)buf, (size_t)n, "on", 0) == 1,
 	      "STREAM on: the reply echoes it");
 	{
 		/* collect the resync's blocks until the composed picture
-		 * is the whole frame, or 3 s pass */
+		 * is the whole frame, or WAIT_MS passes */
 		uint8_t *acc;
 		long t0 = now_ms();
-		int whole = 0, got = 0;
+		int whole = 0, fw, fh;
 
 		memset(&fb, 0, sizeof(fb));
-		n = drecv_msg(fd, &tag, buf, sizeof(buf), 5000);
+		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 		check(n > 0 && tag == 'F' && parse_block(buf, (size_t)n, &fb),
 		      "STREAM: a block arrives");
-		acc = calloc((size_t)fb.w * fb.h * 2, 1);
+		fw = fb.w;
+		fh = fb.h;
+		acc = calloc((size_t)fw * fh * 2, 1);
 		if (fb.pix && acc) {
-			memcpy(acc, fb.pix, (size_t)fb.w * fb.h * 2);
+			memcpy(acc, fb.pix, (size_t)fw * fh * 2);
 			free(fb.pix);
 			fb.pix = NULL;
 		} else {
 			check(0, "STREAM: the resync block parsed");
 		}
-		while (!whole && now_ms() - t0 < 3000) {
+		if (acc && fw == FPW && fh == FPH)
+			whole = memcmp(acc, page_bytes(),
+				       (size_t)FPW * FPH * 2) == 0;
+		while (!whole && now_ms() - t0 < WAIT_MS) {
 			int m = drecv_msg(fd, &tag, buf, sizeof(buf), 300);
 			if (m > 0 && tag == 'F' &&
 			    parse_block(buf, (size_t)m, &fb)) {
-				size_t o;
-				for (o = 0; o < (size_t)fb.w * fb.h * 2; o++)
-					if (fb.pix[o])
-						acc[o] = fb.pix[o];
+				if (acc && fb.w == fw && fb.h == fh) {
+					size_t o;
+
+					for (o = 0;
+					     o < (size_t)fw * fh * 2; o++)
+						if (fb.pix[o])
+							acc[o] = fb.pix[o];
+					if (fw == FPW && fh == FPH)
+						whole = memcmp(acc,
+							page_bytes(),
+							(size_t)FPW * FPH * 2)
+							== 0;
+				}
 				free(fb.pix);
 				fb.pix = NULL;
-				got++;
 			}
-			if (now_ms() - t0 > 2400 && !got)
-				break;	/* nothing is coming */
 		}
-		if (fb.w == FPW && fb.h == FPH)
-			whole = memcmp(acc, page_bytes(), (size_t)FPW * FPH * 2) == 0;
 		check(whole, "STREAM: the resync sends the whole frame");
 		free(acc);
 	}
@@ -1406,7 +1472,7 @@ static void test_stream(void)
 		}
 		fclose(f);
 	}
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && tag == 'F' && parse_block(buf, (size_t)n, &fb),
 	      "a change: a block arrives");
 	check(fb.ntiles == 1, "one tile changed: one tile sent");
@@ -1425,7 +1491,7 @@ static void test_stream(void)
 			fclose(f);
 		}
 	}
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && tag == 'J' &&
 	      memcmp(buf, "{\"event\":\"paused\"}", 18) == 0,
 	      "under x7-bench: the paused event");
@@ -1442,7 +1508,7 @@ static void test_stream(void)
 	/* the lock goes: the stream resumes */
 	snprintf(p, sizeof(p), "%s/run/x7-bench.lock", T);
 	rmrf(p);
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && tag == 'J' &&
 	      memcmp(buf, "{\"event\":\"resumed\"}", 19) == 0,
 	      "the lock gone: the resumed event");
@@ -1454,7 +1520,7 @@ static void test_stream(void)
 		fputc(0xf0, f);
 		fclose(f);
 	}
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && tag == 'F', "resumed: frames flow again");
 	if (n > 0 && tag == 'F') {
 		struct fblock nb;
@@ -1465,7 +1531,7 @@ static void test_stream(void)
 
 	/* FRAME_STATS: dirty counts since the last answer */
 	dsend_json(fd, "{\"v\":1,\"id\":2,\"cmd\":\"FRAME_STATS\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	{
 		const char *b = (const char *)buf;
 		check(n > 0 && jfind(b, (size_t)n, "dirty", &(size_t){0},
@@ -1477,7 +1543,7 @@ static void test_stream(void)
 		      "FRAME_STATS: cps, fps, bytes");
 	}
 	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"FRAME_STATS\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jnum((const char *)buf, (size_t)n, "dirty", -1) == 0,
 	      "FRAME_STATS: the count is what changed since the last answer");
 
@@ -1485,9 +1551,9 @@ static void test_stream(void)
 	snprintf(p, sizeof(p), "%s/boot/devopts", T);
 	wtext(p, "usb_shell=off\n");
 	kill(pid, SIGUSR1);
-	check(wait_closed(fd, 4000), "the gate off closes the client");
+	check(wait_closed(fd, WAIT_MS), "the gate off closes the client");
 	close(fd);
-	check(state_wait("off", 4000), "the state file says off");
+	check(state_wait("off", WAIT_MS), "the state file says off");
 	{
 		/* and a new connect is refused while it is off */
 		int fd2 = dconnect(port, 1200);
@@ -1499,9 +1565,9 @@ static void test_stream(void)
 	wtext(p, "usb_shell=on\n");
 	kill(pid, SIGUSR1);
 	/* no client yet: waiting for "listening" cannot race with "connected" */
-	check(state_wait("listening", 4000),
+	check(state_wait("listening", WAIT_MS),
 	      "the state file says listening before a client");
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	check(fd >= 0 && read_banner(fd, banner, sizeof(banner)) == 6,
 	      "the gate on again: it listens again");
 	if (fd >= 0)
@@ -1530,7 +1596,7 @@ static void test_white(void)
 	common_setup();
 	page_white();
 	pid = spawn_daemon(port, NULL);
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	if (fd < 0) {
 		check(0, "white: the daemon came up");
 		stop_daemon(pid);
@@ -1541,9 +1607,9 @@ static void test_white(void)
 
 	/* the stream starts (a resync): all 80 tiles, white */
 	dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"STREAM\",\"on\":true,\"fps\":30}");
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	check(n > 0 && tag == 'J', "white: the STREAM reply");
-	check(recv_block(fd, buf, 2 << 20, &fb, 5000),
+	check(recv_block(fd, buf, 2 << 20, &fb, WAIT_MS),
 	      "white: the resync sends a block");
 	check(fb.w == FPW && fb.h == FPH &&
 	      fb.ntiles == (int)((FPW + TILE - 1) / TILE) *
@@ -1560,7 +1626,7 @@ static void test_white(void)
 	 * again (the old 0xff baseline hid every white one) */
 	snprintf(p, sizeof(p), "%s/scale", fbd);
 	wtext(p, "320 240 640 480 0 0\n");
-	check(recv_block(fd, buf, 2 << 20, &fb, 5000),
+	check(recv_block(fd, buf, 2 << 20, &fb, WAIT_MS),
 	      "a resize: a block arrives");
 	check(fb.w == 320 && fb.h == 240 && fb.ntiles == 5 * 4,
 	      "a resize: every tile of the new frame");
@@ -1569,13 +1635,13 @@ static void test_white(void)
 
 	/* the stream off and on again: a fresh resync, all tiles */
 	dsend_json(fd, "{\"v\":1,\"id\":2,\"cmd\":\"STREAM\",\"on\":false}");
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	check(n > 0 && tag == 'J', "white: STREAM off");
 	usleep(250000);		/* a tick takes the change as seen */
 	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"STREAM\",\"on\":true,\"fps\":30}");
-	n = drecv_msg(fd, &tag, buf, 2 << 20, 3000);
+	n = drecv_msg(fd, &tag, buf, 2 << 20, WAIT_MS);
 	check(n > 0 && tag == 'J', "white: STREAM on again");
-	check(recv_block(fd, buf, 2 << 20, &fb, 5000),
+	check(recv_block(fd, buf, 2 << 20, &fb, WAIT_MS),
 	      "a resync: a block arrives");
 	check(fb.w == 320 && fb.h == 240 && fb.ntiles == 5 * 4,
 	      "a resync: every tile, white ones too");
@@ -1595,44 +1661,44 @@ static void test_slow_client(void)
 	pid_t pid;
 	int fd, i, closed = 0;
 	char banner[32];
-	uint8_t junk[65536];
 
 	printf("== a slow client is dropped ==\n");
 	common_setup();
 	pid = spawn_daemon(port, NULL);
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	if (fd < 0) {
 		check(0, "slow: the daemon came up");
 		stop_daemon(pid);
 		return;
 	}
 	read_banner(fd, banner, sizeof(banner));
+	check(state_wait("connected", WAIT_MS),
+	      "slow: the state file says connected");
 	/* each SHOT queues a full frame (1.2 MB of noise) and this client
-	 * reads none of it */
+	 * reads none of it, so poll for the drop without draining the
+	 * unread frames (reading them would keep up).  Either signal
+	 * proves the drop: the peer's FIN (POLLRDHUP even while data is
+	 * unread; HUP/ERR/NVAL too) or the daemon's state file going
+	 * back to "listening".  The state file is checked as well
+	 * because the FIN can sit behind the unread queued frames. */
 	for (i = 0; i < 16; i++)
 		dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"SHOT\"}");
 	{
 		long t0 = now_ms();
+		struct pollfd pfd = { fd, POLLRDHUP, 0 };
 
-		while (!closed && now_ms() - t0 < 12000) {
-			struct pollfd pfd = { fd, POLLIN, 0 };
-			ssize_t r;
-
-			if (poll(&pfd, 1, 200) > 0) {
-				r = recv(fd, junk, sizeof(junk), 0);
-				if (r == 0) {
-					closed = 1;
-				} else if (r < 0 && errno != EAGAIN &&
-					   errno != EWOULDBLOCK &&
-					   errno != EINTR) {
-					closed = 1;
-				}
-			}
+		while (!closed && now_ms() - t0 < WAIT_MS) {
+			pfd.revents = 0;
+			if (poll(&pfd, 1, 200) > 0 &&
+			    (pfd.revents & (POLLRDHUP | POLLHUP |
+					    POLLERR | POLLNVAL)))
+				closed = 1;
+			if (state_wait("listening", 0))
+				closed = 1;
 		}
 	}
 	check(closed, "a client that cannot keep up is dropped");
-	if (!closed)
-		close(fd);
+	close(fd);
 	stop_daemon(pid);
 }
 
@@ -1695,11 +1761,11 @@ static void test_nospin(void)
 		check(t1 - t0 < 20,
 		      "the gate off: a sleeping loop, not a spinning one");
 	}
-	check(state_wait("off", 3000),
+	check(state_wait("off", WAIT_MS),
 	      "the gate off: the state file says off");
 	wtext(p, "usb_shell=on\n");
 	kill(pid, SIGUSR1);
-	check(state_wait("listening", 4000),
+	check(state_wait("listening", WAIT_MS),
 	      "the gate on: it listens again after sleeping");
 	stop_daemon(pid);
 }
@@ -1775,8 +1841,8 @@ static void test_banner_fail(void)
 /* INPUT through inject.c's X7R_FAKE_UINPUT stand-in: the events land
  * in the file as input_event records (16 bytes of timeval, then type,
  * code, value) */
-static int inj_scan(const char *path, int type, int code, int val,
-		    int *count)
+static int inj_scan_from(const char *path, long from, int type, int code,
+			 int val, int *count)
 {
 	FILE *f = fopen(path, "rb");
 	uint8_t rec[24];
@@ -1786,6 +1852,8 @@ static int inj_scan(const char *path, int type, int code, int val,
 		*count = 0;
 	if (!f)
 		return 0;
+	if (from > 0)
+		fseek(f, from, SEEK_SET);
 	while (fread(rec, 1, 24, f) == 24) {
 		int t = rec[16] | (rec[17] << 8);
 		int c = rec[18] | (rec[19] << 8);
@@ -1800,6 +1868,12 @@ static int inj_scan(const char *path, int type, int code, int val,
 	}
 	fclose(f);
 	return hits;
+}
+
+static int inj_scan(const char *path, int type, int code, int val,
+		    int *count)
+{
+	return inj_scan_from(path, 0, type, code, val, count);
 }
 
 static void test_input(void)
@@ -1817,7 +1891,7 @@ static void test_input(void)
 	snprintf(p, sizeof(p), "%s/inj.log", T);
 	unlink(p);
 	pid = spawn_daemon(port, p);
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	if (fd < 0) {
 		check(0, "input: the daemon came up");
 		stop_daemon(pid);
@@ -1826,7 +1900,7 @@ static void test_input(void)
 	read_banner(fd, banner, sizeof(banner));
 
 	dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"INPUT\",\"op\":\"down\",\"btn\":\"b\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jbool((const char *)buf, (size_t)n, "ok", 0) == 1,
 	      "INPUT down: ok");
 	check(inj_scan(p, 1, 304, 1, NULL), "down b: BTN_SOUTH down");
@@ -1835,7 +1909,7 @@ static void test_input(void)
 	{
 		long size0 = fsize(p);
 		dsend_json(fd, "{\"v\":1,\"id\":2,\"cmd\":\"INPUT\",\"op\":\"down\",\"btn\":\"b\"}");
-		n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 		check(n > 0, "INPUT down again: ok");
 		check(fsize(p) == size0, "a held button again is quiet");
 	}
@@ -1843,47 +1917,61 @@ static void test_input(void)
 		long t0 = now_ms();
 
 		dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"INPUT\",\"op\":\"tap\",\"btn\":\"a\",\"ms\":1000}");
-		n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 		check(n > 0 && jbool((const char *)buf, (size_t)n, "ok", 0) == 1,
 		      "INPUT tap: ok");
 		check(now_ms() - t0 < 400,
 		      "INPUT tap answers at once (no sleep in the loop)");
 	}
 	{
-		int downs = 0, ups = 0, ms = 0;
+		int downs = 0, ups = 0;
+		long t0 = now_ms();
 
-		while (ms < 3000 && ups == 0) {
+		while (ups == 0 && now_ms() - t0 < WAIT_MS) {
 			inj_scan(p, 1, 305, 1, &downs);
 			inj_scan(p, 1, 305, 0, &ups);
 			if (!ups)
 				usleep(50000);
-			ms += 50;
 		}
 		check(downs == 1 && ups == 1,
 		      "tap a: down at once, up on the tick that finds it due");
 	}
 	/* FN is BTN_MODE */
 	dsend_json(fd, "{\"v\":1,\"id\":4,\"cmd\":\"INPUT\",\"op\":\"down\",\"btn\":\"fn\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0, "INPUT down fn: ok");
 	check(inj_scan(p, 1, 316, 1, NULL), "fn arrives as BTN_MODE");
 	/* the D-pad moves the hat */
 	dsend_json(fd, "{\"v\":1,\"id\":5,\"cmd\":\"INPUT\",\"op\":\"down\",\"btn\":\"left\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0, "INPUT down left: ok");
 	check(inj_scan(p, 3, 16, -1, NULL), "left arrives as ABS_HAT0X -1");
 	/* a bad op: an error, not an event */
 	dsend_json(fd, "{\"v\":1,\"id\":6,\"cmd\":\"INPUT\",\"op\":\"sideways\",\"btn\":\"b\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
 			     &(size_t){0}, &(int){0}),
 	      "a bad op: an error");
 	/* the connection ends with buttons held: release all first */
-	close(fd);
-	usleep(500000);
-	check(inj_scan(p, 3, 16, 0, NULL), "the lost connection releases the hat");
-	check(inj_scan(p, 1, 304, 0, NULL), "the lost connection releases b");
-	check(inj_scan(p, 0, 0, 0, NULL), "the release is one report");
+	{
+		long rel0 = fsize(p);
+
+		close(fd);
+		{
+			long t0 = now_ms();
+
+			while (now_ms() - t0 < WAIT_MS &&
+			       (!inj_scan_from(p, rel0, 3, 16, 0, NULL) ||
+				!inj_scan_from(p, rel0, 1, 304, 0, NULL)))
+				usleep(20000);
+		}
+		check(inj_scan_from(p, rel0, 3, 16, 0, NULL),
+		      "the lost connection releases the hat");
+		check(inj_scan_from(p, rel0, 1, 304, 0, NULL),
+		      "the lost connection releases b");
+		check(inj_scan_from(p, rel0, 0, 0, 0, NULL) == 1,
+		      "the release is one report");
+	}
 	stop_daemon(pid);
 }
 
@@ -1934,7 +2022,7 @@ static void test_launch(void)
 	snprintf(p, sizeof(p), "%s/share/roms/gba/sport.gba", T);
 	wtext(p, "rom\n");
 	pid = spawn_daemon(port, NULL);
-	fd = dconnect(port, 3000);
+	fd = dconnect(port, WAIT_MS);
 	if (fd < 0) {
 		check(0, "launch: the daemon came up");
 		stop_daemon(pid);
@@ -1947,7 +2035,7 @@ static void test_launch(void)
 	unlink(args);
 	dsend_json(fd, "{\"v\":1,\"id\":1,\"cmd\":\"LAUNCH\","
 			"\"system\":\"gba\",\"rom\":\"sport.gba\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
 	      "LAUNCH: it returns when the emulator's info is there");
 	check(access(p, F_OK) == 0, "LAUNCH: the info file is the launcher's");
@@ -1975,7 +2063,7 @@ static void test_launch(void)
 	unlink(p);
 	dsend_json(fd, "{\"v\":1,\"id\":2,\"cmd\":\"LAUNCH\","
 			"\"system\":\"gba\",\"rom\":\"refused.gba\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
 			     &(size_t){0}, &(int){0}),
 	      "LAUNCH: a refusing launcher is an error");
@@ -1986,7 +2074,7 @@ static void test_launch(void)
 	wtext(p, "emu=retroarch\n");
 	dsend_json(fd, "{\"v\":1,\"id\":4,\"cmd\":\"LAUNCH\","
 			"\"system\":\"gba\",\"rom\":\"refused.gba\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
 			     &(size_t){0}, &(int){0}),
 	      "LAUNCH: a stale /run/x7-emu.info is not a launch");
@@ -1996,7 +2084,7 @@ static void test_launch(void)
 	unlink(args);
 	dsend_json(fd, "{\"v\":1,\"id\":5,\"cmd\":\"LAUNCH\","
 			"\"system\":\"gb\",\"rom\":\"sport.gba\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
 	      "LAUNCH: a system whose first core is missing still starts");
 	{
@@ -2015,11 +2103,42 @@ static void test_launch(void)
 	}
 	unlink(p);
 
+	/* an emoji escaped as two halves (the old client), and STATE after
+	 * it: the name comes back as UTF-8. A half alone and a broken byte
+	 * are refused, and are not what STATE keeps */
+	{
+		static const char *const bad[] = { "\\ud83d", "\\ude00", "\xe3\x81" };
+		char msg[200];
+		int i;
+
+		unlink(p);
+		dsend_json(fd, "{\"v\":1,\"id\":7,\"cmd\":\"LAUNCH\","
+				"\"system\":\"gba\",\"rom\":\"\\ud83d\\ude00.gba\"}");
+		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
+		check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
+		      "LAUNCH: an escaped emoji name");
+		for (i = 0; i < 3; i++) {
+			snprintf(msg, sizeof(msg), "{\"v\":1,\"id\":8,\"cmd\":\"LAUNCH\","
+				 "\"system\":\"gba\",\"rom\":\"%s.gba\"}", bad[i]);
+			dsend_json(fd, msg);
+			n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
+			check(n > 0 && memmem(buf, (size_t)n, "badrom", 6),
+			      "LAUNCH: a name that is not UTF-8 is refused");
+		}
+		dsend_json(fd, "{\"v\":1,\"id\":9,\"cmd\":\"STATE\"}");
+		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
+		buf[n > 0 ? n : 0] = 0;
+		check(n > 0 && utf8_ok((const char *)buf) &&
+		      strstr((const char *)buf, "/gba/\xf0\x9f\x98\x80.gba"),
+		      "STATE after it: valid UTF-8, the emoji name");
+		unlink(p);
+	}
+
 	/* pcsx4all is no core library: its program decides */
 	unlink(args);
 	dsend_json(fd, "{\"v\":1,\"id\":6,\"cmd\":\"LAUNCH\","
 			"\"system\":\"psx\",\"rom\":\"game.cue\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
 	      "LAUNCH: pcsx4all is installed when its program is");
 	{
@@ -2042,20 +2161,20 @@ static void test_launch(void)
 	 * on the card at all */
 	dsend_json(fd, "{\"v\":1,\"id\":7,\"cmd\":\"LAUNCH\","
 			"\"system\":\"snes\",\"rom\":\"game.sfc\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
 			     &(size_t){0}, &(int){0}),
 	      "LAUNCH: a system with no installed core is an error");
 	dsend_json(fd, "{\"v\":1,\"id\":8,\"cmd\":\"LAUNCH\","
 			"\"system\":\"nosuch\",\"rom\":\"x\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
 			     &(size_t){0}, &(int){0}),
 	      "LAUNCH: a system not in systems.txt is an error");
 
 	dsend_json(fd, "{\"v\":1,\"id\":3,\"cmd\":\"LAUNCH\","
 			"\"system\":\"../etc\",\"rom\":\"x\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jfind((const char *)buf, (size_t)n, "error",
 			     &(size_t){0}, &(int){0}),
 	      "LAUNCH: a system with a slash is refused");
@@ -2076,7 +2195,7 @@ static void test_launch(void)
 	unlink(args);
 	dsend_json(fd, "{\"v\":1,\"id\":10,\"cmd\":\"LAUNCH\","
 			"\"system\":\"gba\",\"rom\":\"Cat/Sub/deep.gba\"}");
-	n = drecv_msg(fd, &tag, buf, sizeof(buf), 10000);
+	n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 	check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
 	      "LAUNCH: a game two folders down starts");
 	{
@@ -2120,7 +2239,7 @@ static void test_launch(void)
 				 "\"system\":\"gba\",\"rom\":\"%s\"}", 20 + k,
 				 bad[k]);
 			dsend_json(fd, req);
-			n = drecv_msg(fd, &tag, buf, sizeof(buf), 3000);
+			n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 			snprintf(what, sizeof(what), "LAUNCH: \"%s\" is refused",
 				 bad[k]);
 			check(n > 0 && jfind((const char *)buf, (size_t)n,

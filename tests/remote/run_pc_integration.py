@@ -2,14 +2,16 @@
 sides' contract, end to end on the host. argv: <scratch root> <daemon
 binary>. Run by the suite's run-tests.sh; by hand the same way, with a fake
 scratch root and a daemon built from br2-external/package/x7-remote/src."""
-import os, subprocess, sys, time
+import os, socket, subprocess, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "..", "tools", "remote"))
 import x7remote
 
 T, DBIN = sys.argv[1], sys.argv[2]
-PORT = 5097
+with socket.socket() as s:	# a free port: other runs may go on beside this
+    s.bind(("127.0.0.1", 0))
+    PORT = s.getsockname()[1]
 
 def w(path, text):
     with open(path, "w") as f:
@@ -48,7 +50,6 @@ env.update(X7R_FAKE_FB=T + "/fb", X7R_STATE=T + "/run/x7-remote.state",
            X7R_FAKE_UINPUT=T + "/run/inj",
            X7R_TEST_BIND="127.0.0.1:%d" % PORT, X7R_TEST_LIFETIME="120")
 pid = subprocess.Popen([DBIN], env=env)
-time.sleep(0.6)
 bad = 0
 
 def check(ok, what):
@@ -57,9 +58,22 @@ def check(ok, what):
     if not ok:
         bad += 1
 
+def first_connect():
+    """Retried until the daemon listens, 10 s at most."""
+    end = time.monotonic() + 10
+    while True:
+        r = x7remote.Remote(host="127.0.0.1", tcp_port=PORT, pc_host="any")
+        try:
+            r.connect()
+            return r
+        except x7remote.RemoteError:
+            r.close()
+            if pid.poll() is not None or time.monotonic() > end:
+                raise
+            time.sleep(0.05)
+
 try:
-    r = x7remote.Remote(host="127.0.0.1", tcp_port=PORT, pc_host="any")
-    r.connect()
+    r = first_connect()
     f = r.shot()
     check(f.w == 640 and f.h == 480 and len(f.pixels) == 640 * 480 * 2,
           "shot(): a full frame from the library")
@@ -135,7 +149,9 @@ try:
         check(False, "the gate off: the PC library refused")
         r2.close()
     except x7remote.RemoteError as e:
-        check(True, "the gate off: the PC library refused (%s)" %
+        # a daemon that died would refuse too
+        check(pid.poll() is None,
+              "the gate off: the PC library refused, the daemon still runs (%s)" %
               str(e).splitlines()[0][:60])
 finally:
     pid.terminate()

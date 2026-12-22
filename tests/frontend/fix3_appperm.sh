@@ -130,7 +130,122 @@ fx_fresh; fx_tree
 fx_run fx4root "$FXOPEN,B,w300,q" X7FE_PERM_FORCE_ID=rooter
 fx_perms rooter fx4root.perms
 
+# FX5-7: the grants belong to the app that got them (app= in the file, a
+# hash of Name and Author). hello's file is Ann's; the folder then holds
+# Ann's update, or Eve's app under the same id.
+fx_tag() { # <Name> <Author>
+	printf '%s\n%s\n' "$1" "$(printf '%s' "$2" | head -c 63)" | sha256sum | cut -d' ' -f1
+}
+fx_hello() { # <Author> <Version> <.perms text>
+	printf 'Id=hello\nName=Hello\nVersion=%s\nAuthor=%s\nEntry=run.sh\nPermissions=display,storage.saves\n' \
+		"$2" "$1" >"$PGROOT/share/apps/hello/app.conf"
+	printf '%b' "$3" >"$PGROOT/boot/x7game/apps/hello.perms"
+}
+FXOLD="app=$(fx_tag Hello Ann)\nstorage.saves=rw\ndisplay=1\n"
+
+# (fx5's Author is past the 63 bytes that are hashed)
+FXLONG=$(printf 'Zo\303\253 %070d' 7)
+FXKEPT="app=$(fx_tag Hello "$FXLONG")\nstorage.saves=rw\ndisplay=1\n"
+fx_fresh; fx_tree; fx_hello "$FXLONG" 2.0 "$FXKEPT"
+fx_run fx5 "$FXOPEN,w2000,q" X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms hello fx5.perms
+printf '%b' "$FXKEPT" >"$LOG/fx5.want"
+
+fx_fresh; fx_tree; fx_hello Eve 1.0 "$FXOLD"
+fx_run fx6 "$FXOPEN,B,w300,q" X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms hello fx6.perms
+
+# FX7: a file from before app= keeps its grants and gets the line
+fx_fresh; fx_tree; fx_hello Ann 1.0 'storage.saves=rw\ndisplay=1\n'
+fx_run fx7 "$FXOPEN,w2000,q" X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms hello fx7.perms
+
+# FX8: child mode (Allow list): the allowance was for Ann's app. Eve's does
+# not start and loses it; Ann's update starts and keeps it.
+for who in Ann Eve; do
+	fx_fresh; fx_tree; fx_hello "$who" 2.0 "$FXOLD"
+	fx_pin "$PGROOT/fx8sec" 1
+	printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx8sec/security"
+	fx_run "fx8$who" "R1,w600,A,w2000,q" \
+		X7FE_SEC_DIR="$PGROOT/fx8sec" X7FE_FAKE_GAME="$BP_FAKE"
+	grep -c '^allow_app=hello$' "$PGROOT/fx8sec/security" >"$LOG/fx8$who.rule"
+	grep -c -- '--userapp hello' "$PGROOT/run/app-args" >"$LOG/fx8$who.ran" 2>/dev/null ||
+		echo 0 >"$LOG/fx8$who.ran"
+done
+
+# FX9: Eve's app under hello's id, both lists naming it: in either mode the
+# Allow entry goes and the block stays
+for m in block allow; do
+	fx_fresh; fx_tree; fx_hello Eve 1.0 "$FXOLD"
+	fx_pin "$PGROOT/fx9sec" 0
+	printf 'mode=%s\nallow_app=hello\nblock_app=hello\n' "$m" >>"$PGROOT/fx9sec/security"
+	fx_run "fx9$m" "w600,q" X7FE_SEC_DIR="$PGROOT/fx9sec"
+	grep '_app=' "$PGROOT/fx9sec/security" >"$LOG/fx9$m.rules"
+	fx_perms hello "fx9$m.perms"
+done
+
+# FX10: the security file cannot be saved (a folder where its temp file
+# goes): the grant file stays, to be tried again
+fx_fresh; fx_tree; fx_hello Eve 1.0 "$FXOLD"
+fx_pin "$PGROOT/fx10sec" 1
+printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx10sec/security"
+mkdir "$PGROOT/fx10sec/security.tmp"
+fx_run fx10 "R1,w600,A,w2000,q" X7FE_SEC_DIR="$PGROOT/fx10sec" X7FE_FAKE_GAME="$BP_FAKE"
+grep '_app=' "$PGROOT/fx10sec/security" >"$LOG/fx10.rules"
+fx_perms hello fx10.perms
+printf '%b' "$FXOLD" >"$LOG/fx10.want"
+
+# FX11: an rc1/rc2 file gets its app= line at start-up, with no visit to the
+# Apps tab; an app without a file gets none and a current one is not rewritten
+fx_fresh; fx_tree; fx_hello Ann 1.0 'storage.saves=rw\ndisplay=1\n'
+printf 'app=%s\nasked=1\n' "$(fx_tag 'Net App' '')" >"$PGROOT/boot/x7game/apps/netapp.perms"
+fx_run fx11 "w600,q"
+fx_perms hello fx11.hello
+fx_perms stor fx11.stor
+
+# FX12: a safe start (X7FE_SAFE) leaves the start-up pass out - nothing is
+# written - and child mode still refuses Eve's app when it is opened
+fx_fresh; fx_tree; fx_hello Ann 1.0 'storage.saves=rw\ndisplay=1\n'
+fx_run fx12 "w600,q" X7FE_SAFE=1
+fx_perms hello fx12.perms
+fx_fresh; fx_tree; fx_hello Eve 2.0 "$FXOLD"
+fx_pin "$PGROOT/fx12sec" 1
+printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx12sec/security"
+fx_run fx12quiet "w600,q" X7FE_SEC_DIR="$PGROOT/fx12sec" X7FE_SAFE=1
+fx_perms hello fx12quiet.perms
+grep -c '^allow_app=hello$' "$PGROOT/fx12sec/security" >"$LOG/fx12quiet.rule"
+fx_run fx12open "R1,w600,A,w2000,q" X7FE_SEC_DIR="$PGROOT/fx12sec" \
+	X7FE_SAFE=1 X7FE_FAKE_GAME="$BP_FAKE"
+grep -c '^allow_app=hello$' "$PGROOT/fx12sec/security" >"$LOG/fx12open.rule"
+grep -c -- '--userapp hello' "$PGROOT/run/app-args" >"$LOG/fx12open.ran" 2>/dev/null ||
+	echo 0 >"$LOG/fx12open.ran"
 echo "== FX: the checks =="
+fx_is() { # <label> <command...>
+	local label=$1
+
+	shift
+	if "$@"; then
+		echo "ok: $label"
+	else
+		echo "FAIL: $label"
+		fail=1
+	fi
+}
+fx_is "fx5: an updated app keeps its grants and is not asked" sh -c \
+	"cmp -s '$LOG/fx5.perms' '$LOG/fx5.want' && grep -q 'perm gate hello answered' '$LOG/fx5.err'"
+fx_is "fx6: another author's app gets no old grant and is asked" sh -c \
+	"grep -q 'perm gate hello prompt' '$LOG/fx6.err' &&
+	 [ \"\$(cat '$LOG/fx6.perms')\" = \"app=$(fx_tag Hello Eve)
+asked=1\" ]"
+fx_is "fx7: a file without app= keeps its grants and records the app" sh -c \
+	"grep -q 'perm gate hello answered' '$LOG/fx7.err' &&
+	 [ \"\$(cat '$LOG/fx7.perms')\" = \"app=$(fx_tag Hello Ann)
+storage.saves=rw
+display=1\" ]"
+fx_is "fx8: child mode: the same app starts and stays allowed" \
+	test "$(cat "$LOG/fx8Ann.ran") $(cat "$LOG/fx8Ann.rule")" = "1 1"
+fx_is "fx8: child mode: another app does not inherit the allowance" \
+	test "$(cat "$LOG/fx8Eve.ran") $(cat "$LOG/fx8Eve.rule")" = "0 0"
 # fx1: the grant, its fingerprint and the untouched prompt app
 fxroot=$(sed -n 's/^root_author=//p' "$LOG/fx1.rooter")
 if grep -q '^root=1$' "$LOG/fx1.rooter" && [ -n "$fxroot" ] &&
@@ -174,7 +289,7 @@ else
 	fail=1
 fi
 # fx3: the answer is recorded and the prompt does not repeat
-if [ "$(cat "$LOG/fx3.perms")" = "asked=1" ] &&
+if [ "$(grep -v '^app=' "$LOG/fx3.perms")" = "asked=1" ] &&
    grep -q 'x7fe: perm write netapp' "$LOG/fx3.err"; then
 	echo "ok: fx3: Allow with no toggle writes asked=1"
 else
@@ -191,7 +306,7 @@ else
 	fail=1
 fi
 # fx4: Cancel restores the grant the prompt opened with
-if [ "$(cat "$LOG/fx4.perms")" = "asked=1" ]; then
+if [ "$(grep -v '^app=' "$LOG/fx4.perms")" = "asked=1" ]; then
 	echo "ok: fx4: Cancel after a toggle leaves the grant the prompt opened with"
 else
 	echo "FAIL: fx4: Cancel after a toggle leaves the grant the prompt opened with"
@@ -206,6 +321,26 @@ else
 	echo "  rooter.perms: $(cat "$LOG/fx4root.perms")"
 	fail=1
 fi
+for m in block allow; do
+	fx_is "fx9: $m mode: another app loses the Allow entry, the block stays" \
+		test "$(cat "$LOG/fx9$m.rules") $(cat "$LOG/fx9$m.perms")" = "block_app=hello none"
+done
+fx_is "fx10: a failed save keeps the grant file and the entry" sh -c \
+	"cmp -s '$LOG/fx10.perms' '$LOG/fx10.want' && grep -qx allow_app=hello '$LOG/fx10.rules'"
+fx_is "fx11: start-up adds app= to an rc1/rc2 file, and writes nothing else" sh -c \
+	"[ \"\$(cat '$LOG/fx11.hello')\" = \"app=$(fx_tag Hello Ann)
+storage.saves=rw
+display=1\" ] && [ \"\$(cat '$LOG/fx11.stor')\" = none ] &&
+	 grep -q 'perm write hello' '$LOG/fx11.err' &&
+	 ! grep -q 'perm write netapp' '$LOG/fx11.err'"
+fx_is "fx12: a safe start writes no grant file at start-up" sh -c \
+	"[ \"\$(cat '$LOG/fx12.perms')\" = 'storage.saves=rw
+display=1' ]"
+printf '%b' "$FXOLD" >"$LOG/fx12.want"
+fx_is "fx12: ...nor removes another app's, or its Allow entry" sh -c \
+	"cmp -s '$LOG/fx12quiet.perms' '$LOG/fx12.want' && [ \"\$(cat '$LOG/fx12quiet.rule')\" = 1 ]"
+fx_is "fx12: ...and opening it in child mode is still refused" \
+	test "$(cat "$LOG/fx12open.ran") $(cat "$LOG/fx12open.rule")" = "0 0"
 if [ -n "${FX_ALONE:-}" ]; then
 	echo "== fix3_appperm: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"

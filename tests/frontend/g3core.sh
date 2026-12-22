@@ -623,6 +623,19 @@ g3_ck "the resume is used up: the playtime file no longer holds it" \
 g3_ck "the round starts from nothing (played_s $(sed -n 's/^played_s=//p' "$G3SEC/playtime"))" \
 	test "$(sed -n 's/^played_s=//p' "$G3SEC/playtime")" -lt 10
 
+# a "New day" the card does not take: the toast says so (the lock lifts for
+# this run; the next start finds the old count)
+g3_fresh
+g3_sec child=1 limit_min=1
+g3_play played_s=60
+mkdir "$G3SEC/playtime.tmp"
+g3_srun g3secC2 "$PGROOT" "w800,$G3PIN,w800,q"
+rmdir "$G3SEC/playtime.tmp"
+g3_ck "a 'New day' that could not be saved says so" \
+	sh -c "grep -q 'toast Could not save the setting' '$LOG/g3secC2.err' &&
+	       ! grep -q 'toast New day' '$LOG/g3secC2.err' &&
+	       grep -qx 'played_s=60' '$G3SEC/playtime'"
+
 echo "-- a PIN without child mode, and no PIN at all: no count, no banner, no profile"
 for v in pin none; do
 	g3_fresh
@@ -722,6 +735,32 @@ g3_ck "an unknown emulator reports no Reset: seven rows, reset=0" \
 	grep -q 'x7fe: ingame menu rows=7 app=0 port=0 reset=0' \
 		"$LOG/g3secResetEmuother.err"
 
+# A FN tap just after launch can beat the emulator's first write of
+# /run/x7-emu.info. The player's own emulator name is then the only clue:
+# pcsx4all is unambiguous (it takes RESET) and must still show the row,
+# while a core name is not (RetroArch takes it too, but a different core
+# may not) - that case waits for the file instead of guessing.
+echo "-- the in-game menu: no info file yet, Reset only from pcsx4all's own name"
+# psx's system emu is pcsx4all: without the file, its own name still earns
+# the Reset row. snes is retroarch: the name is not enough, wait for the file.
+for v in psx4all other; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	g3_nosec
+	keys="w300,A,w800,A,w2500,FN,w800,q"
+	[ "$v" = psx4all ] && keys="w300,R,w500,A,w800,A,w2500,FN,w800,q"
+	g3_srun g3secResetNoInfo$v "$PGROOT" "$keys" \
+		X7FE_FAKE_GAME="$G3EMU" X7FE_NO_INFO=1
+done
+g3_ck "pcsx4all with no info file yet: eight rows, reset=1" \
+	grep -q 'x7fe: ingame menu rows=8 app=0 port=0 reset=1' \
+		"$LOG/g3secResetNoInfopsx4all.err"
+g3_ck "retroarch with no info file yet: seven rows, reset=0" \
+	grep -q 'x7fe: ingame menu rows=7 app=0 port=0 reset=0' \
+		"$LOG/g3secResetNoInfoother.err"
+
 echo "-- the in-game Controls page: FN + X (RetroArch's menu) only outside child mode"
 for v in child none; do
 	g3_fresh
@@ -790,8 +829,8 @@ g3_ck "and stays: no Settings page after it, L1/R1 stay on Home, R moves Home" \
 echo "-- the USB debug shell closes with a first PIN and with child mode on"
 # security.c's commit points call devopts_set(DEVOPT_USB_SHELL, 0): the
 # devopts file (/boot/x7game/devopts under the test root) says
-# usb_shell=off after both, though the card had it on (usb_default_migrate's
-# write on an updated card). The scripts' own refusal while child mode is on
+# usb_shell=off after both, though the card had it on (as 0.4.0-rc1 to
+# 0.5.0-rc2 left some updated cards). The scripts' own refusal while child mode is on
 # is tests/boot's t_childguard. The fake tree has boot/cubegm but no
 # boot/x7game, and the write needs its folder.
 g3_devopt() { printf 'usb_shell=%s\nboot_console=off\n' "$1" \
@@ -1372,7 +1411,7 @@ g3_ck "no child mode: Rename and Delete are there" \
 echo "-- a security file that cannot be read whole is said once"
 g3_fresh
 g3_nosec
-printf 'version=1\npin_iters=999999999\n' >"$G3SEC/security"
+g3_play junk	# no count in it: damaged, and no PIN to lock behind
 g3_srun g3secW "$PGROOT" "w1500,q"
 g3_ck "the toast: 'Security settings could not be read'" \
 	test "$(grep -c 'toast Security settings could not be read' "$LOG/g3secW.err")" -eq 1

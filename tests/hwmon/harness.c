@@ -192,6 +192,7 @@ static void clean_files(void)
 	unlink(BATTLOG_SAVED);
 	unlink(EMU_APP);
 	unlink(POWER_RESUME);
+	unlink(POWER_OFF_MARK);
 	unlink(TROOT "/order.log");
 	unlink(TROOT "/position-hang");
 	unlink(TROOT "/position.pid");
@@ -914,6 +915,8 @@ static void test_stop_flush(void)
 	off_after = 0;
 	write_text(CONF, "");
 	write_text(DISPLAY_REQ, "dim_after_s=120\n");
+	/* left by a monitor that died while switching off */
+	write_text(POWER_OFF_MARK, "");
 	pid = fork();
 	if (pid == 0) {
 		char *argv[] = { "x7-hwmon", NULL };
@@ -923,6 +926,7 @@ static void test_stop_flush(void)
 	}
 	/* the first tick takes the request (the save is due 3 s later) */
 	CHECK(WAIT_UNTIL(access(DISPLAY_REQ, F_OK) != 0));
+	CHECK(access(POWER_OFF_MARK, F_OK) != 0);
 	kill(pid, SIGTERM);
 	if (!WAIT_UNTIL(waitpid(pid, &status, WNOHANG) == pid)) {
 		printf("FAIL line %d: monitor did not exit on SIGTERM\n", __LINE__);
@@ -2062,6 +2066,8 @@ static void test_low_battery_standby(void)
 	critical_tick();
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
+	/* this power-off ends the games too: the frontend must know */
+	CHECK(!access(POWER_OFF_MARK, F_OK));
 	CHECK(wait_stopped(pid, 0));
 	reap(pid, 0);
 }
@@ -3777,6 +3783,8 @@ static void test_power_position(void)
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
 	CHECK(file_eq(TROOT "/order.log", "off"));
+	/* ...and the frontend can tell that the games end for this */
+	CHECK(!access(POWER_OFF_MARK, F_OK));
 
 	/* with it: the position first, then the power-off */
 	clean_files();
@@ -4026,6 +4034,42 @@ static void test_power_off_not_done(void)
 	power_off("again");
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
+
+	/* rcK waits for a repair of X7DATA (S90x7games): not late, and the
+	 * mark that says the console goes off stays */
+	{
+		static const char repair[] = "/bin/sh\0/usr/sbin/x7-datarepair";
+
+		clean_files();
+		reset_state();
+		lit(200);
+		set_volume(0);
+		power_off("test");
+		wait_powered_off();
+		fake_proc(4242, "sh", 'S', repair, sizeof(repair));
+		power_off_watch(uptime() + POWER_OFF_WATCH + 5);
+		CHECK(powering_off);
+		CHECK(access(POWER_OFF_MARK, F_OK) == 0);
+		/* the repair over, the time runs again */
+		CHECK(unlink(PROC_DIR "/4242/cmdline") == 0);
+		power_off_watch(uptime() + POWER_OFF_WATCH + 5.5);
+		CHECK(powering_off);
+		power_off_watch(uptime() + 2 * POWER_OFF_WATCH + 7);
+		CHECK(!powering_off);
+
+		/* a check that hangs: waited for POWER_OFF_BUSY_MAX, then
+		 * the screen is back and the mark gone, as for any other */
+		fake_proc(4242, "sh", 'S', repair, sizeof(repair));
+		power_off("test");
+		wait_powered_off();
+		power_off_watch(uptime() + POWER_OFF_BUSY_MAX - 1);
+		CHECK(powering_off);
+		power_off_watch(uptime() + POWER_OFF_BUSY_MAX + 0.5);
+		CHECK(powering_off);
+		power_off_watch(uptime() + POWER_OFF_BUSY_MAX + 2);
+		CHECK(!powering_off);
+		CHECK(access(POWER_OFF_MARK, F_OK) != 0);
+	}
 }
 
 /* The power-off that did not happen continues the game x7-position stopped
@@ -4431,6 +4475,51 @@ static void test_battery_percent_cli(void)
 	bat_n = 0;
 }
 
+/* A scripted PIN entry leaves no trace in the event log: the wheel moves
+ * one digit per press, so a line per D-pad, A or START press (or one that
+ * only says "a button") would spell the PIN in a bug report. FN, the volume
+ * keys and POWER stay, for diagnosis. */
+static void test_pin_presses_unlogged(void)
+{
+	static const unsigned int pin[] = {
+		BTN_DPAD_UP, BTN_DPAD_UP, BTN_DPAD_UP, BTN_EAST,
+		BTN_DPAD_DOWN, BTN_DPAD_RIGHT, BTN_DPAD_UP, BTN_DPAD_LEFT,
+		BTN_DPAD_RIGHT, BTN_DPAD_UP, BTN_DPAD_UP, BTN_EAST,
+		BTN_SOUTH, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_TL2,
+		BTN_TR2, BTN_SELECT, BTN_START, KEY_1, KEY_ENTER
+	};
+	char line[256];
+	unsigned int i;
+	int lines = 0;
+	FILE *f;
+
+	clean_files();
+	reset_state();
+	unlink(TROOT "/events.log");
+	event_log = fopen(TROOT "/events.log", "a+e");
+	CHECK(event_log != NULL);
+	for (i = 0; i < sizeof(pin) / sizeof(pin[0]); i++) {
+		key(pin[i], 1);
+		key(pin[i], 2);
+		key(pin[i], 0);
+	}
+	CHECK(event_log && ftell(event_log) == 0);
+	key(BTN_MODE, 1);
+	key(BTN_MODE, 0);
+	CHECK(file_has(TROOT "/events.log", "FN pressed"));
+	CHECK(file_has(TROOT "/events.log", "FN released"));
+	f = fopen(TROOT "/events.log", "re");
+	while (f && fgets(line, sizeof(line), f))
+		lines++;
+	if (f)
+		fclose(f);
+	CHECK(lines == 2);
+	if (event_log)
+		fclose(event_log);
+	event_log = NULL;
+	unlink(TROOT "/events.log");
+}
+
 int main(void)
 {
 	to_stdout = 0;
@@ -4442,6 +4531,7 @@ int main(void)
 	test_active();
 	test_brightness_step_saves();
 	test_activity_events();
+	test_pin_presses_unlogged();
 	test_dim_warning();
 	test_dim_before_sleep_stall();
 	test_dim_restore_sleep();
