@@ -743,18 +743,23 @@ static int clear_exact(const char *profile, const char *folder,
 		return -1;
 	make_key(profile, folder, entry, key);
 	path_of(dir, sizeof(dir), POS_DIR);
+	/* the record first, and through to the card, as drop_mark_failed()
+	 * does: one that stays keeps its mark and picture */
 	/* i18n: no */
 	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
-	if (drop(path))
+	if (drop(path)) {
 		rc = -1;
-	/* i18n: no */
-	snprintf(path, sizeof(path), "%s/%s.x7th", dir, key);
-	if (drop(path))
-		rc = -1;
-	/* i18n: no */
-	snprintf(path, sizeof(path), "%s/%s.stale", dir, key);
-	if (drop(path))
-		rc = -1;
+	} else {
+		sync_parent(path);
+		/* i18n: no */
+		snprintf(path, sizeof(path), "%s/%s.x7th", dir, key);
+		if (drop(path))
+			rc = -1;
+		/* i18n: no */
+		snprintf(path, sizeof(path), "%s/%s.stale", dir, key);
+		if (drop(path))
+			rc = -1;
+	}
 	/* a boot marker naming it: the next start must not resume a game
 	 * whose position is gone */
 	if (drop_marker(dir, key))

@@ -1082,6 +1082,22 @@ int main(void)
 						    NULL) &&
 			   !exists(name) && !exists(stale) && !exists(pic));
 			card_unstat[0] = 0;
+
+			/* and so does a clear (Exit Game); the marker goes
+			 * whatever happens */
+			wipe();
+			rec("snes", "mario.smc", 100);
+			PUTS(pic, "X7TH....");
+			PUTS(stale, "1\n");
+			boot(mark);
+			strcpy(card_keep, name);
+			ck("a clear that cannot remove the record says so",
+			   positions_clear("snes", "mario.smc") < 0);
+			card_keep[0] = 0;
+			ck("... its mark and picture stay, the marker goes",
+			   exists(name) && exists(stale) && exists(pic) &&
+			   !exists("boot-resume") &&
+			   !positions_has("snes", "mario.smc"));
 		}
 	}
 
