@@ -338,8 +338,34 @@ fl_ck "game_switcher off: no switcher" \
 	sh -c "! grep -q 'switcher requested' '$LOG/flOff.err'"
 
 # ---- a save that fails: the game goes on
-fl_fresh; fl_game bad
-fl_run flBad "$FLLAUNCH,!fnhold,w3200,!fnrelease,w300,q" X7FE_POSITION_RC=1
+fl_fresh
+# the game notes, as long as it runs, whether the run file is there
+fl_bad_game() { # <tag>
+	rm -f "$LOG/$1-pr"
+	FLGAME="while :; do if [ -e '$PGROOT/run/x7-power-resume' ]; then echo 1; else echo 0; fi >>'$LOG/$1-pr'; sleep 0.1; done"
+}
+# our own toast is not drawn over a running game: the FN menu says it
+fl_bad_said() { # <tag>
+	fl_order "$LOG/$1.err" 'x7fe: ingame menu rows=' \
+		'x7fe: ingame toast Could not save the position: the game goes on'
+}
+# the run file: there, gone while the menu is up, there after Continue
+fl_bad_back() { # <tag>
+	test "$(uniq "$LOG/$1-pr" | tr -d '\n' | sed 's/^0*//')" = 101
+}
+fl_bad_game killed
+# x7-position killed (run_tool's -1)
+fl_run flKilled "$FLLAUNCH,!fnhold,w3200,!fnrelease,w1200,B,w1200,q" X7FE_POSITION_RC=-9
+fl_ck "a killed x7-position: exit -1 in the log" \
+	grep -Eq 'x7-position save snes mario.smc \(profile main\): exit -1' "$PGSHARE/system/logs/switcher.log"
+fl_ck "...the FN menu opens and says why" fl_bad_said flKilled
+fl_ck "...and Continue there goes back to the game, its run file back" \
+	fl_bad_back killed
+fl_fresh; fl_bad_game bad
+fl_run flBad "$FLLAUNCH,!fnhold,w3200,!fnrelease,w1200,B,w1200,q" X7FE_POSITION_RC=1
+fl_ck "a failed save opens the FN menu, which says why" fl_bad_said flBad
+fl_ck "...and Continue there goes back to the game, its run file back" \
+	fl_bad_back bad
 fl_ck "a failed save is logged" \
 	grep -q 'the position was not saved: the game goes on' "$LOG/flBad.err"
 fl_ck "a failed save ends nothing (no switcher)" \
@@ -685,8 +711,8 @@ fl_run flPbpHold "w300,!fnhold,w3200,!fnrelease,w300,q" X7FE_POSITION_RC=1 \
     X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
 fl_ck "boot resume + failed save: the game keeps running" \
 	sh -c "! grep -q 'game over, status 0' '$LOG/flPbpHold.err'"
-fl_ck "boot resume + failed save: the toast says why" \
-	grep -q 'toast Could not save the position' "$LOG/flPbpHold.err"
+fl_ck "boot resume + failed save: the FN menu says why" \
+	grep -q 'x7fe: ingame toast Could not save the position' "$LOG/flPbpHold.err"
 fl_ck "boot resume + failed save: no switcher is opened" \
 	sh -c "! grep -q 'switcher requested' '$LOG/flPbpHold.err'"
 fl_ck "boot resume + failed save: no position record was removed by the hold" \
@@ -804,8 +830,10 @@ printf 'usb_connect=charge\nboot_console=1\n' >"$PGROOT/boot/x7game/devopts"
 rm -rf "$FE/safe-was" && cp -a "$PGSHARE/system" "$FE/safe-was"
 cp "$PGROOT/boot/x7game/devopts" "$FE/safe-devopts"
 fl_run flSafeReset "R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,D,D,D,A,w500,R,w200,A,w700,q" X7FE_SAFE=1
-fl_ck "safe start: Reset all settings says it could not save, and changes nothing" \
-	sh -c "grep -q 'toast Reset, but not everything could be saved' '$LOG/flSafeReset.err' &&
+# the start's own toast says that line once: the reset says it again
+fl_ck "safe start: Reset all settings says it is a safe start, and changes nothing" \
+	sh -c "test \$(grep -cx 'x7fe: toast $FLSAFE' '$LOG/flSafeReset.err') = 2 &&
+	       ! grep -q 'toast Reset, but' '$LOG/flSafeReset.err' &&
 	       cmp -s '$FE/safe-devopts' '$PGROOT/boot/x7game/devopts' &&
 	       cmp -s '$FE/safe-was/x7-settings.cfg' '$PGSHARE/system/x7-settings.cfg'"
 # the PIN lock shows as at any start; the toast waits for it

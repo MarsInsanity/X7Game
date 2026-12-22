@@ -12,6 +12,8 @@ share, *args = sys.argv[1:]
 with open(os.environ['X7FE_ROOT'] + '/run/position.args', 'a') as f:
     f.write(' '.join(args) + '\n')
 rc = int(os.environ.get('X7FE_POSITION_RC', '0'))
+if rc < 0:  # ends by that signal: a killed x7-position, -1 to the frontend
+    os.kill(os.getpid(), -rc)
 if rc:
     sys.exit(rc)
 if not args or args[0] != 'save' or not os.environ.get('X7FE_POSITION_RECORD'):

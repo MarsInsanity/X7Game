@@ -938,6 +938,14 @@ t_oldreports() {	# reports an older system left on the card are cleaned once
 		done
 		sleep 0.2
 	}
+	# (for a start that leaves no mark: the job holds fd 9 until it ends)
+	start_ran() {
+		run "$T/initd/S99x7done" start 9>&1 | cat
+	}
+	# the report is the filter's whole output for what it was, byte for byte
+	scrubbed() {	# scrubbed <report> <what it was>
+		/bin/sh "$OVL/usr/libexec/x7-keyscrub" < "$2" | cmp -s - "$1"
+	}
 	a=$L/bugreport-20260101-000000.txt
 	b=$L/bugreport-up-55s.txt
 	c=$L/bugreport-20260103-000000.txt
@@ -945,11 +953,13 @@ t_oldreports() {	# reports an older system left on the card are cleaned once
 	{ echo "nothing to hide"; echo "== end of report =="; } > "$b"
 	mkdir "$c"	# cannot be cleaned: stays
 	touch -d '2026-01-01 10:00:00' "$a" "$b"
+	cp "$a" "$T/a.was"
 	: > "$EV"
 	start_done
 	check "OLD the start marks the reports cleaned" test -e "$M"
 	check "OLD ...the presses are gone from the old report, the rest stays" eval \
 		'no_presses "$a" && diag_kept "$a" && [ "$(tail -n 1 "$a")" = "== end of report ==" ]'
+	check "OLD ...and nothing else is: the whole report, byte for byte" scrubbed "$a" "$T/a.was"
 	check "OLD ...its date is kept (the newest reports are kept by date)" \
 		[ "$(date -r "$a" '+%F %T')" = "2026-01-01 10:00:00" ]
 	check "OLD ...no report deleted, no temporary left" \
@@ -963,9 +973,139 @@ t_oldreports() {	# reports an older system left on the card are cleaned once
 	rm -f "$M"
 	cp "$a" "$T/before"
 	mkdir "$L/.scrub.tmp"
-	start_done
+	start_ran
 	check "OLD a report whose clean copy cannot be written stays as it was" cmp -s "$a" "$T/before"
-	rmdir "$L/.scrub.tmp"
+	check "OLD ...and the reports are not marked cleaned" [ ! -e "$M" ]
+	check "OLD ...nothing is put in a folder of that name" rmdir "$L/.scrub.tmp"
+
+	# one of two reports cannot be cleaned: no mark, the other one is done,
+	# and a later start with room does the rest
+	local d=$L/bugreport-20260104-000000.txt B=$L/boot.log R=$T/run/x7-old-reports rep
+	two_reports() {
+		rm -rf "$M" "$c" "$R"
+		make_stubs
+		install_scripts
+		{ old_pin_log; echo "== end of report =="; } > "$a"
+		{ echo "REPORT-TWO"; old_pin_log; echo "== end of report =="; } > "$d"
+		cp "$d" "$T/before"
+		touch -d '2026-01-04 10:00:00' "$d"
+	}
+	left_for_later() {	# left_for_later <what failed>
+		check "OLD $1: no mark" [ ! -e "$M" ]
+		check "OLD $1: the report is whole, the other one cleaned, no temporary left" eval \
+			'cmp -s "$d" "$T/before" && no_presses "$a" && diag_kept "$a" &&
+			[ ! -e "$L/.scrub.tmp" ] && [ ! -e "$T/tmp/x7-old-report" ]'
+		check "OLD $1: boot.log names the report, and only it" eval \
+			'grep -q "button presses.*bugreport-20260104-000000.txt" "$B" &&
+			! grep -q "bugreport-20260101" "$B"'
+		check "OLD $1: ...and so does the file in /run, for the next report" eval \
+			'grep -q "button presses.*bugreport-20260104-000000.txt" "$R" &&
+			! grep -q "bugreport-20260101" "$R"'
+	}
+	# the filter ends short with an error (sed on a full card)
+	two_reports
+	cat > "$T/libexec/x7-keyscrub" <<EOF
+t=$T/tmp/ks; cat > "\$t"
+if grep -q REPORT-TWO "\$t"; then head -n 3 "\$t"; rm -f "\$t"; exit 4; fi
+/bin/sh "$OVL/usr/libexec/x7-keyscrub" < "\$t"; rm -f "\$t"
+EOF
+	start_ran
+	left_for_later "the filter fails"
+	# ...ends short and says nothing
+	two_reports
+	cat > "$T/libexec/x7-keyscrub" <<EOF
+t=$T/tmp/ks; cat > "\$t"
+if grep -q REPORT-TWO "\$t"; then head -n 3 "\$t"; rm -f "\$t"; exit 0; fi
+/bin/sh "$OVL/usr/libexec/x7-keyscrub" < "\$t"; rm -f "\$t"
+EOF
+	start_ran
+	left_for_later "a short copy"
+	# no room for the copy on the card
+	two_reports
+	stub cat 'case "$1" in */x7-old-report)
+	if "$REAL/grep" -q REPORT-TWO "$1"; then "$REAL/head" -n 3 "$1"; exit 1; fi ;;
+esac
+exec "$REAL/cat" "$@"'
+	start_ran
+	left_for_later "no room for the copy"
+	rm -f "$T/stub/cat"
+	# the filter gives nothing and says nothing, and the report ends in an
+	# empty line (so the last lines agree): never an empty file in its place
+	two_reports
+	{ echo "REPORT-TWO"; old_pin_log; echo; } > "$d"
+	cp "$d" "$T/before"
+	cat > "$T/libexec/x7-keyscrub" <<EOF
+t=$T/tmp/ks; cat > "\$t"
+if grep -q REPORT-TWO "\$t"; then rm -f "\$t"; exit 0; fi
+/bin/sh "$OVL/usr/libexec/x7-keyscrub" < "\$t"; rm -f "\$t"
+EOF
+	start_ran
+	left_for_later "an empty copy"
+	# a read error part way: BusyBox sed takes it for the end and exits 0,
+	# and tail, stopped at the same place, gives the same last line - but
+	# says so in its status
+	two_reports
+	cat > "$T/libexec/x7-keyscrub" <<EOF
+t=$T/tmp/ks; cat > "\$t"
+if grep -q REPORT-TWO "\$t"; then head -n 3 "\$t"; rm -f "\$t"; exit 0; fi
+/bin/sh "$OVL/usr/libexec/x7-keyscrub" < "\$t"; rm -f "\$t"
+EOF
+	stub tail 'case "$3" in */bugreport-20260104-000000.txt)
+	"$REAL/head" -n 3 "$3" | "$REAL/tail" -n 1; exit 1 ;;
+esac
+exec "$REAL/tail" "$@"'
+	start_ran
+	left_for_later "a read error"
+	rm -f "$T/stub/tail"
+	# the copy cannot take the report's place
+	two_reports
+	stub mv 'for a; do last=$a; done
+case "$last" in */bugreport-20260104-000000.txt) exit 1 ;; esac
+exec "$REAL/mv" "$@"'
+	start_ran
+	left_for_later "the rename fails"
+	# the next start has room; a.txt is clean by now and counts as done
+	make_stubs
+	install_scripts
+	# (each sync says whether the mark was there yet)
+	stub sync 'if test -e "$T/boot/x7game/reports-scrubbed"; then echo "sync marked"
+else echo sync; fi >> "$EV"
+exec "$REAL/sync"'
+	: > "$EV"
+	start_ran
+	check "OLD the next start with room cleans it and writes the mark" eval \
+		'[ -e "$M" ] && no_presses "$d" && diag_kept "$d" && grep -qx REPORT-TWO "$d" &&
+		[ "$(tail -n 1 "$d")" = "== end of report ==" ] &&
+		[ "$(date -r "$d" "+%F %T")" = "2026-01-04 10:00:00" ]'
+	check "OLD ...the whole report, byte for byte" scrubbed "$d" "$T/before"
+	check "OLD ...a sync puts the replaced report on the card before the mark" awk '
+		/^mv .*\/bugreport-[^\/]*\.txt$/ { replaced = 1; synced = 0 }
+		/^sync$/ { synced = 1 }
+		/^sync marked$/ { ok = replaced && synced; exit }
+		END { exit !ok }' "$EV"
+	check "OLD ...the already clean one is not rewritten" eval '! grep -q "mv $a" "$EV"'
+	check "OLD ...and boot.log says nothing of it" eval '! grep -q "button presses" "$B"'
+	check "OLD ...a later start reads no report" eval \
+		': > "$EV"; start_done; ! grep -q "^cmp " "$EV"'
+
+	# not ending like a report of ours once the presses are out: kept as it
+	# is, tried at every start, nothing written for it
+	rm -f "$M" "$d" "$R"
+	printf 'notes\n[  1.00] BUTTON A pressed\n' > "$d"
+	cp "$d" "$T/before"
+	: > "$EV"
+	start_ran
+	check "OLD a file that does not end like a report is kept, not marked, no copy made" eval \
+		'[ ! -e "$M" ] && cmp -s "$d" "$T/before" && ! grep -q "mv $L/bugreport" "$EV" &&
+		[ ! -e "$L/.scrub.tmp" ]'
+	check "OLD ...and it is tried again at the next start, the same" eval \
+		'start_ran; [ ! -e "$M" ] && cmp -s "$d" "$T/before" && grep -q "button presses" "$B"'
+	# the next report says which older one still holds presses
+	run "$T/sbin/x7-bugreport"
+	rep=$(cat "$T/out")
+	check "OLD ...the next bug report names the report that still holds presses" eval \
+		'[ "$lrc" = 0 ] && [ -f "$rep" ] &&
+		grep -q "button presses are still in x7game/logs/bugreport-20260104-000000.txt" "$rep"'
 }
 
 t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
@@ -4536,8 +4676,9 @@ t_safemenu() {
 		bad "SAFE x7-browser builds for the safe menu test"
 		return
 	fi
+	# (no stdin: run by hand, the program would leave the terminal without echo)
 	sm() {	# sm <keys> [args]: stdout in out, what it did in did
-		SAFEMENU_INPUT=$W/input "$W/safemenu" "$@" > "$W/out" 2> "$W/did"
+		SAFEMENU_INPUT=$W/input "$W/safemenu" "$@" < /dev/null > "$W/out" 2> "$W/did"
 		rc_=$?
 	}
 	sm A --safe
@@ -4549,7 +4690,7 @@ t_safemenu() {
 		eval '! grep -q "Systems\|System information\|X7DATA/roms" "$W/out" &&
 		      ! grep -q "/share\|systems.txt" "$W/did"'
 	check "SAFE the screen is put back to 32 bits and page 1 first" \
-		grep -qx 'OPEN /dev/fb0' "$W/did"
+		grep -qx 'FBPUT bpp=32 yres_virtual=480 yoffset=0' "$W/did"
 	sm '' --safe
 	check "SAFE with no button pressed the menu stays" [ "$rc_" = 3 ]
 	SAFEMENU_REPORT='echo /boot/x7game/logs/bugreport-1.txt' sm DADDDA --safe
