@@ -60,8 +60,8 @@ if command -v mipsel-linux-gnu-gcc > /dev/null; then
 	fi
 fi
 # x7-hwmon for the boot page's battery line (--battery-percent)
-HWMON_SRC=$ROOT/br2-external/package/x7-hwmon/src/x7-hwmon.c
-if gcc -std=gnu11 -O2 -o "$WORK/x7-hwmon" "$HWMON_SRC" 2> "$WORK/hw.err"; then
+HWMON_SRC=$ROOT/br2-external/package/x7-hwmon/src
+if gcc -std=gnu11 -O2 -o "$WORK/x7-hwmon" "$HWMON_SRC"/*hwmon*.c 2> "$WORK/hw.err"; then
 	ok "x7-hwmon builds (for the boot page)"
 else
 	cat "$WORK/hw.err"

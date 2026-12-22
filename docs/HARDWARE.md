@@ -103,7 +103,10 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   15 %) counts up `warn_seq` in the battery state (next to `warn_armed`, so a
   restarted x7-hwmon does not warn twice) and sends a running game
   `X7_OSD battery <percent>`, which RetroArch and PCSX4All draw as an amber
-  (red at 10 % or below) pill for 4 s. The formats are in x7-hwmon.c.
+  (red at 10 % or below) pill for 4 s. The formats are in x7-hwmon's
+  sources: the battery state in hwmon-batstate.c, the log and the use per
+  app in hwmon-battlog.c, the `X7_OSD` lines in hwmon-osd.c
+  (`overlay_flush()`, `warn_flush()`).
 - POWER button L14 only senses the button; the power-off line is L01 (drive
   low = off) (NZEUS). Holding POWER about 7 s cuts power in hardware.
 - No suspend: the kernel has no suspend-to-RAM for this SoC, and without an
