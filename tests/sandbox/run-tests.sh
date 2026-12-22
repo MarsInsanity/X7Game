@@ -1799,6 +1799,36 @@ rm -f "$T/bin/sync"
 	grep -q before-marker "$T/sync-log" 2>/dev/null &&
 	ok "the copied saves are synced before the marker is written" ||
 	bad "the marker was written without a sync of the copies (rc $lrc)"
+# each copy is on the card before it gets the save's name: after a power
+# cut a half-written file under that name would be kept as the save
+mkdir -p "$T/share/roms/snes/Named" "$NSV/Named"
+: > "$T/share/roms/snes/Named/G.sfc"
+printf 's' > "$NSV/Named/G.srm"
+rm -f "$T/sync-log"
+cat > "$T/bin/sync" <<EOF
+#!/bin/sh
+d=$NSV/.folders/snes/Named
+ls "\$d"/.x7-copy.* >/dev/null 2>&1 && [ ! -e "\$d/G.srm" ] && echo before-rename >> "$T/sync-log"
+exit 0
+EOF
+chmod +x "$T/bin/sync"
+launch_rom snes9x "$T/share/roms/snes/Named/G.sfc"
+[ "$lrc" = 0 ] && [ -e "$NSV/.folders/snes/Named/G.srm" ] &&
+	grep -q before-rename "$T/sync-log" 2>/dev/null &&
+	ok "a copied save is synced before it gets its name" ||
+	bad "a copy was renamed without a sync (rc $lrc)"
+# and a sync that fails: no save under its name, no marker, tried again
+mkdir -p "$T/share/roms/snes/Failed" "$NSV/Failed"
+: > "$T/share/roms/snes/Failed/G.sfc"
+printf 's' > "$NSV/Failed/G.srm"
+printf '#!/bin/sh\nexit 1\n' > "$T/bin/sync"
+launch_rom snes9x "$T/share/roms/snes/Failed/G.sfc"
+rm -f "$T/bin/sync"
+d=$NSV/.folders/snes/Failed
+[ "$lrc" = 0 ] && [ ! -e "$d/G.srm" ] && [ ! -e "$d/.x7-copied.G" ] &&
+	! ls "$d"/.x7-copy.* >/dev/null 2>&1 &&
+	ok "a sync that fails: no copy under the save's name, no marker" ||
+	bad "a copy that was never synced was kept (rc $lrc)"
 # only a folder that sat at the top of the system's folder lends its saves:
 # Cat2/Sub2/Game must not take saves/Sub2/Game.* (another folder's)
 mkdir -p "$T/share/roms/snes/Cat2/Sub2" "$NSV/Sub2"
