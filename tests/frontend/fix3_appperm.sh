@@ -203,6 +203,22 @@ fx_run fx11 "w600,q"
 fx_perms hello fx11.hello
 fx_perms stor fx11.stor
 
+# FX12: a safe start (X7FE_SAFE) leaves the start-up pass out - nothing is
+# written - and child mode still refuses Eve's app when it is opened
+fx_fresh; fx_tree; fx_hello Ann 1.0 'storage.saves=rw\ndisplay=1\n'
+fx_run fx12 "w600,q" X7FE_SAFE=1
+fx_perms hello fx12.perms
+fx_fresh; fx_tree; fx_hello Eve 2.0 "$FXOLD"
+fx_pin "$PGROOT/fx12sec" 1
+printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx12sec/security"
+fx_run fx12quiet "w600,q" X7FE_SEC_DIR="$PGROOT/fx12sec" X7FE_SAFE=1
+fx_perms hello fx12quiet.perms
+grep -c '^allow_app=hello$' "$PGROOT/fx12sec/security" >"$LOG/fx12quiet.rule"
+fx_run fx12open "R1,w600,A,w2000,q" X7FE_SEC_DIR="$PGROOT/fx12sec" \
+	X7FE_SAFE=1 X7FE_FAKE_GAME="$BP_FAKE"
+grep -c '^allow_app=hello$' "$PGROOT/fx12sec/security" >"$LOG/fx12open.rule"
+grep -c -- '--userapp hello' "$PGROOT/run/app-args" >"$LOG/fx12open.ran" 2>/dev/null ||
+	echo 0 >"$LOG/fx12open.ran"
 echo "== FX: the checks =="
 fx_is() { # <label> <command...>
 	local label=$1
@@ -317,6 +333,14 @@ storage.saves=rw
 display=1\" ] && [ \"\$(cat '$LOG/fx11.stor')\" = none ] &&
 	 grep -q 'perm write hello' '$LOG/fx11.err' &&
 	 ! grep -q 'perm write netapp' '$LOG/fx11.err'"
+fx_is "fx12: a safe start writes no grant file at start-up" sh -c \
+	"[ \"\$(cat '$LOG/fx12.perms')\" = 'storage.saves=rw
+display=1' ]"
+printf '%b' "$FXOLD" >"$LOG/fx12.want"
+fx_is "fx12: ...nor removes another app's, or its Allow entry" sh -c \
+	"cmp -s '$LOG/fx12quiet.perms' '$LOG/fx12.want' && [ \"\$(cat '$LOG/fx12quiet.rule')\" = 1 ]"
+fx_is "fx12: ...and opening it in child mode is still refused" \
+	test "$(cat "$LOG/fx12open.ran") $(cat "$LOG/fx12open.rule")" = "0 0"
 if [ -n "${FX_ALONE:-}" ]; then
 	echo "== fix3_appperm: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"

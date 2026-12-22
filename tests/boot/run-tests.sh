@@ -859,7 +859,8 @@ t_keyscrub() {	# a bug report never gives the PIN away
 	new_env keyscrub
 	local L=$T/boot/x7game/logs f rep
 	for f in "$L/last-session.log" "$L/boot.log" "$L/boot-previous.log" \
-		"$T/run/x7-events.log" "$T/run/x7-boot-console.log"; do
+		"$T/run/x7-events.log" "$T/run/x7-boot-console.log" \
+		"$T/run/x7-frontend.log" "$T/run/x7-frontend-crash.log"; do
 		old_pin_log > "$f"
 	done
 	mkdir -p "$T/share/system/logs"
@@ -874,6 +875,8 @@ t_keyscrub() {	# a bug report never gives the PIN away
 	rep=$(cat "$T/out")
 	check "PIN the report is written" eval '[ "$lrc" = 0 ] && [ -f "$rep" ]'
 	check "PIN no button press from old logs is in the report" no_presses "$rep"
+	check "PIN ...the frontend's two error logs are in it, through the same filter" eval \
+		'grep -q "^== frontend errors (" "$rep" && grep -q "^== frontend errors before a crash (" "$rep"'
 	check "PIN ...POWER, volume, FN, the jack and the FN log stay" diag_kept "$rep"
 	check "PIN ...the /run files are redacted" eval \
 		'! grep -qE "run-secret|run-name" "$rep" && grep -qx "video_vsync = \"true\"" "$rep"'
