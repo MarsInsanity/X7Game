@@ -1102,7 +1102,7 @@ int main(void)
 	 * every press */
 	hooks_set();
 #ifdef X7_HEADLESS
-	/* the test build says which are set (tests/frontend/builds.sh) */
+	/* the test build says what is set (tests/frontend/builds.sh) */
 	if (getenv("X7FE_HOOKS"))
 		return hooktab_dump() != 0;
 #endif

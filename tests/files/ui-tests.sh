@@ -46,15 +46,10 @@ else
 	exit 1
 fi
 # the hooks x7-files sets, and the ones it leaves NULL on purpose (x7files.c)
-hooks=$(X7FE_HOOKS=1 "$BIN" 2>&1 | sort | tr '\n' ';')
-want="x7fe: hook devopts_set NULL;x7fe: hook i18n_follow NULL;\
-x7fe: hook screen_id NULL;x7fe: hook sec_init set;x7fe: hook sec_press set;\
-x7fe: hook theme_follow NULL;x7fe: hook thumb_job NULL;\
-x7fe: hook usbx_manual NULL;"
-if [ "$hooks" = "$want" ]; then
+if bash "$REPO/tests/arch/check-weak.sh" --table "$BIN" sec_press sec_init; then
 	ok "x7-files sets sec_press and sec_init, no other hook"
 else
-	bad "x7-files' hooks: $hooks"
+	bad "x7-files' hooks"
 fi
 # the cut names (fit_end, fit_start): the program's own functions, against
 # the one-character-at-a-time version, and a long path in a short time
