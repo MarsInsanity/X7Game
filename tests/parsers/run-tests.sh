@@ -21,7 +21,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
 OVL=${X7_OVL:-$REPO/br2-external/board/r36sx/overlay}
-HWMON=${X7_HWMON_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-hwmon.c}
+HWMON=${X7_HWMON_SRC:-$REPO/br2-external/package/x7-hwmon/src}
 REMOTE=$REPO/br2-external/package/x7-remote/src
 . "$REPO/tests/lib/common.sh"
 x7_work_init
@@ -47,12 +47,13 @@ CC="gcc -std=gnu11 -O1 -DX7_HEADLESS $SAN"
 LIBSRC=$(make -s --no-print-directory -C "$SRC" -f Makefile \
 	-f <(printf 'p:\n\t@echo $(X7UI_LIB_SOURCES)\n') p | tr ' ' '\n' |
 	grep -v '^x7ui_core\.c$' | sed "s|^|$SRC/|")
+# x7-hwmon's pid reader (hwmon-standby.c, with hwmon-util.c's reading): the
+# two files and their header, copied with APP_PID redirected
+cp "$HWMON/hwmon-standby.c" "$HWMON/hwmon-util.c" "$W/gen/"
 sed "s|^#define APP_PID[[:space:]].*|#define APP_PID getenv(\"X7T_APP_PID\")|" \
-	"$HWMON" >"$W/gen/hwmon.c"
-# (APP_PID also names a watched file in a static table: a literal there)
-sed -i 's|{ APP_PID, |{ "/run/x7-app.pid", |' "$W/gen/hwmon.c"
-grep -q 'getenv("X7T_APP_PID")' "$W/gen/hwmon.c" || {
-	echo "FAIL: x7-hwmon.c's APP_PID is not where the test redirects it"
+	"$HWMON/hwmon.h" >"$W/gen/hwmon.h"
+grep -q 'getenv("X7T_APP_PID")' "$W/gen/hwmon.h" || {
+	echo "FAIL: x7-hwmon's APP_PID is not where the test redirects it"
 	exit 1
 }
 PIDS_CC=()
@@ -79,7 +80,8 @@ build() {	# build <name> <gcc words...>
 		"$SRC/bootfile.c"
 	build batname $CC $ONLY -I"$SRC" "$HERE/h_batname.c" -lm
 	build pid_fe $CC $ONLY -I"$SRC" "$HERE/h_pid_fe.c"
-	build pid_hw $CC $ONLY -I"$W/gen" -I"$(dirname "$HWMON")" "$HERE/h_pid_hw.c"
+	build pid_hw $CC $ONLY -I"$W/gen" "$HERE/h_pid_hw.c" \
+		"$W/gen/hwmon-standby.c" "$W/gen/hwmon-util.c"
 	build remoted gcc -std=gnu11 -O0 $SAN "$REMOTE/x7-remoted.c" "$REMOTE/inject.c"
 	build uptime gcc -std=gnu11 -O1 $SAN $ONLY -I"$REMOTE" "$HERE/h_uptime.c" \
 		"$REMOTE/inject.c"

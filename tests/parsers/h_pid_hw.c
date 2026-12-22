@@ -1,10 +1,8 @@
 /*
- * h_pid_hw - x7-hwmon's app_pid_live(). hwmon.c is a copy of x7-hwmon.c
- * whose APP_PID is the test's file (run-tests.sh, as tests/hwmon does).
+ * h_pid_hw - x7-hwmon's app_pid_live() (hwmon-standby.c), built against a
+ * copy of hwmon.h whose APP_PID is the test's file (run-tests.sh).
  */
-#define main x7t_hwmon_main
-#include "hwmon.c"
-#undef main
+#include "hwmon.h"
 
 int main(void)
 {
