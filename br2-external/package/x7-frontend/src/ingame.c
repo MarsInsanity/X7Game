@@ -368,7 +368,7 @@ static int next_line(char *buf, size_t n, FILE *f, size_t *left)
 				buf[len - 1] = 0;
 			/* a file written on a PC, or by a port's own code,
 			 * can end its lines with CR LF: the CR is no part of
-			 * the value (launch.c reads the same file) */
+			 * the value (launch_play.c reads it too) */
 			len = strlen(buf);
 			if (len && buf[len - 1] == '\r')
 				buf[len - 1] = 0;
@@ -423,7 +423,7 @@ static FILE *open_in(const char *file)
 
 /* x7-emu.info: one line's value, as the emulator writes it ("state=",
  * "cheats=", "last="). The one reader of that file: the menu
- * (read_info()) and the play time's limit (launch.c's limit_state_path())
+ * (read_info()) and the play time's limit (launch_play.c: limit_state_path())
  * share it, so the budget, the line-ending rule and "the first one wins"
  * exist once.
  *

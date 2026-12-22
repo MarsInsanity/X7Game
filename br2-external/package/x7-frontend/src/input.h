@@ -45,7 +45,7 @@ int  watch_read(void);			/* take in what is there; 1: FN
 /* the menu has grabbed the raw button devices (there is no virtual pad):
  * x7-hwmon cannot see the presses then. The test build says so when
  * X7FE_RAWPAD is set. */
-/* What the events say about FN right now (the FN hold of launch.c, and its
+/* What the events say about FN right now (launch_fnhold.c's FN hold, and its
  * log): FN is down, something else was pressed since it went down (and the
  * first such key code - 0x10000 + the axis for a hat - and the name of the
  * device it came from), and when FN went down by the events' own clock. */
@@ -71,7 +71,7 @@ int  script_done(void);			/* 1 when the script says quit */
  * toast does that reads none */
 void input_script_tick(void);
 /* While a (fake) game runs, watch_read() runs the script: FN is a tap, and
- * the s<name> and !<what> tokens go to launch.c, which knows the game. */
+ * the s<name> and !<what> tokens go to launch_play.c, which knows the game. */
 void script_game(const char *token);
 #endif
 

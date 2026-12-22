@@ -205,7 +205,7 @@ Save/Load pages.
   does; the critical-battery one never does. A missing or damaged file (empty line, control
   character, over 255 bytes) means no save. Without the file, POWER is
   exactly as before.
-- Frontend `launch.c`: writes `/run/x7-power-resume` (folder, entry,
+- Frontend `launch.c` (`launch_fnhold.c`): writes `/run/x7-power-resume` (folder, entry,
   profile) when a game starts and `power_resume` is on - only once there is
   nothing left to load into it - removes it when the game ends, while the FN menu is open, at start-up and before an app;
   passes `--profile` to `x7-position save`;
