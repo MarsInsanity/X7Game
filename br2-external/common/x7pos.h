@@ -20,7 +20,7 @@
  *
  * Functions return 0 when done and -1 when not, unless they say otherwise.
  * The two callers do not do everything alike; where they differ, a flag
- * (x7pos_put()) or a function of its own (x7pos_clear_each()) says so.
+ * (x7pos_put()) or a function of its own (x7pos_clear_line()) says so.
  */
 #ifndef X7POS_H
 #define X7POS_H
@@ -137,10 +137,9 @@ int x7pos_note_drop(const char *dir, const char *key);
  * naming it goes in any case. -1: something of it is still there */
 int x7pos_clear(const char *dir, const char *key);
 
-/* x7-position clear's own way, which differs from the frontend's above: each
- * file is tried whatever became of the others (a record that stays loses its
- * mark), nothing is forced to the card, and a note is this game's when its
- * first line is the key, whatever follows it */
-int x7pos_clear_each(const char *dir, const char *key);
+/* The same for x7-position clear, which takes a note for this game's when its
+ * first line is the key, whatever follows it, and does not force the note's
+ * removal to the card */
+int x7pos_clear_line(const char *dir, const char *key);
 
 #endif

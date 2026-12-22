@@ -414,7 +414,7 @@ static int note_names(const char *path, const char *key)
 	return !note_key(buf, n, named) && !strcmp(named, key);
 }
 
-/* 1: its first line is key, whatever follows (x7pos_clear_each()) */
+/* 1: its first line is key, whatever follows (x7pos_clear_line()) */
 static int note_starts(const char *path, const char *key)
 {
 	char buf[128];
@@ -611,17 +611,11 @@ int x7pos_clear(const char *dir, const char *key)
 	return rc;
 }
 
-int x7pos_clear_each(const char *dir, const char *key)
+int x7pos_clear_line(const char *dir, const char *key)
 {
 	char path[PATH_LEN];
-	int rc = 0;
+	int rc = remove_place(dir, key) ? -1 : 0;
 
-	if (drop_part(dir, key, X7POS_RECORD))
-		rc = -1;
-	if (drop_part(dir, key, X7POS_PICTURE))
-		rc = -1;
-	if (drop_part(dir, key, X7POS_MARK))
-		rc = -1;
 	if (!x7pos_path(path, sizeof(path), dir, NOTE, "") &&
 	    note_starts(path, key) && drop(path))
 		rc = -1;

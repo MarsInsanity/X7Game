@@ -172,8 +172,11 @@ Save/Load pages.
     without a command sent. A state file that disappears while waiting is
     a failure, not a change. The temporary files are made new (removed,
     then `O_EXCL|O_NOFOLLOW`): a planted link is not followed.
-  - `x7-position clear [--profile P] <folder> <entry>`: removes the record, the picture
-    and a boot marker naming it (another game's marker stays). Exit 0
+  - `x7-position clear [--profile P] <folder> <entry>`: removes the record,
+    then its older mark and its picture (a record that cannot be removed
+    keeps both), and a boot marker naming it (another game's marker stays).
+    Nothing on the console calls it: Exit Game and a deleted game use
+    `positions_clear()` and `positions_forget()`. Exit 0
     (also when there was nothing to remove), 1 if a file could not be
     removed, 2 usage.
   - The picture is read before the save is asked for (the screen is the
