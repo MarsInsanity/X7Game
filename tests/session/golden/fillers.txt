@@ -1,0 +1,515 @@
+cr strict refused
+cr menu-slot_path refused
+cr menu-quick-save refused
+cr lenient "/share/saves/Game.state99\r"
+cr sandbox one_slot=yes under_saves=no
+ctrl strict refused
+ctrl menu-slot_path refused
+ctrl menu-quick-save refused
+ctrl lenient "/share/saves/Ga\x01me.state99"
+ctrl sandbox one_slot=yes under_saves=no
+d-in-folder strict refused
+d-in-folder menu-slot_path refused
+d-in-folder menu-quick-save refused
+d-in-folder lenient "/share/saves/99/Game.state"
+d-in-folder sandbox one_slot=yes under_saves=no
+del strict refused
+del menu-slot_path refused
+del menu-quick-save refused
+del lenient "/share/saves/Ga\x7fme.state99"
+del sandbox one_slot=yes under_saves=no
+dot-dot-name strict "/share/saves/Game..state99"
+dot-dot-name menu-slot_path "/share/saves/Game..state99"
+dot-dot-name menu-quick-save "/share/saves/Game..state"
+dot-dot-name lenient "/share/saves/Game..state99"
+dot-dot-name sandbox one_slot=yes under_saves=no
+dot-part strict refused
+dot-part menu-slot_path refused
+dot-part menu-quick-save refused
+dot-part lenient "/share/./saves/Game.state99"
+dot-part sandbox one_slot=yes under_saves=no
+dotdot strict refused
+dotdot menu-slot_path refused
+dotdot menu-quick-save refused
+dotdot lenient "/share/saves/../../etc/passwd99"
+dotdot sandbox one_slot=yes under_saves=no
+double-slash strict refused
+double-slash menu-slot_path refused
+double-slash menu-quick-save refused
+double-slash lenient "/share//saves/Game.state99"
+double-slash sandbox one_slot=yes under_saves=no
+empty strict refused
+empty menu-slot_path refused
+empty menu-quick-save refused
+empty lenient refused (no state= line)
+empty sandbox one_slot=no under_saves=no
+len-1023 strict refused
+len-1023 menu-slot_path refused
+len-1023 menu-quick-save refused
+len-1023 lenient "/share/a{1013}.99"
+len-1023 sandbox one_slot=yes under_saves=no
+len-2000 strict refused
+len-2000 menu-slot_path refused
+len-2000 menu-quick-save refused
+len-2000 lenient "/share/a{1016}"
+len-2000 sandbox one_slot=yes under_saves=no
+len-480 strict "/share/a{470}.99"
+len-480 menu-slot_path "/share/a{470}.99"
+len-480 menu-quick-save "/share/a{470}."
+len-480 lenient "/share/a{470}.99"
+len-480 sandbox one_slot=yes under_saves=no
+len-481 strict refused
+len-481 menu-slot_path refused
+len-481 menu-quick-save refused
+len-481 lenient "/share/a{471}.99"
+len-481 sandbox one_slot=yes under_saves=no
+lone-percent-end strict refused
+lone-percent-end menu-slot_path refused
+lone-percent-end menu-quick-save refused
+lone-percent-end lenient "/share/saves/Game.state99%"
+lone-percent-end sandbox one_slot=no under_saves=no
+n-conversion strict refused
+n-conversion menu-slot_path refused
+n-conversion menu-quick-save refused
+n-conversion lenient "/share/saves/%n.state99"
+n-conversion sandbox one_slot=no under_saves=no
+no-d strict refused
+no-d menu-slot_path refused
+no-d menu-quick-save refused
+no-d lenient "/share/saves/Game.state"
+no-d sandbox one_slot=no under_saves=no
+only-s strict refused
+only-s menu-slot_path refused
+only-s menu-quick-save refused
+only-s lenient "/share/saves/Game.state%s"
+only-s sandbox one_slot=no under_saves=no
+other-conversion strict refused
+other-conversion menu-slot_path refused
+other-conversion menu-quick-save refused
+other-conversion lenient "/share/saves/%5d.state99"
+other-conversion sandbox one_slot=no under_saves=no
+outside-share strict refused
+outside-share menu-slot_path refused
+outside-share menu-quick-save refused
+outside-share lenient "/etc/shadow.99"
+outside-share sandbox one_slot=yes under_saves=no
+percent-only strict refused
+percent-only menu-slot_path refused
+percent-only menu-quick-save refused
+percent-only lenient "/share/saves/Game%.state"
+percent-only sandbox one_slot=no under_saves=no
+percents strict "/share/saves/100%/Game.state99"
+percents menu-slot_path "/share/saves/100%/Game.state99"
+percents menu-quick-save "/share/saves/100%/Game.state"
+percents lenient "/share/saves/100%/Game.state99"
+percents sandbox one_slot=yes under_saves=no
+port-saves strict "/share/saves/ports/demo/Game.state99"
+port-saves menu-slot_path "/share/saves/ports/demo/Game.state99"
+port-saves menu-quick-save "/share/saves/ports/demo/Game.state"
+port-saves lenient "/share/saves/ports/demo/Game.state99"
+port-saves sandbox one_slot=yes under_saves=yes
+real-pc-cheatfile-start strict "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-cheatfile-start menu-slot_path "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-cheatfile-start menu-quick-save "/share/saves/psx/states/SLUS00001..sav"
+real-pc-cheatfile-start lenient "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-cheatfile-start sandbox one_slot=yes under_saves=no
+real-pc-child-loaded strict "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-loaded menu-slot_path "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-loaded menu-quick-save "/share/saves-child/psx/states/SLUS00001..sav"
+real-pc-child-loaded lenient "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-loaded sandbox one_slot=yes under_saves=no
+real-pc-child-saved-fail strict "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-saved-fail menu-slot_path "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-saved-fail menu-quick-save "/share/saves-child/psx/states/SLUS00001..sav"
+real-pc-child-saved-fail lenient "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-saved-fail sandbox one_slot=yes under_saves=no
+real-pc-child-saved-ok strict "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-saved-ok menu-slot_path "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-saved-ok menu-quick-save "/share/saves-child/psx/states/SLUS00001..sav"
+real-pc-child-saved-ok lenient "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-saved-ok sandbox one_slot=yes under_saves=no
+real-pc-child-start strict "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-start menu-slot_path "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-start menu-quick-save "/share/saves-child/psx/states/SLUS00001..sav"
+real-pc-child-start lenient "/share/saves-child/psx/states/SLUS00001.99.sav"
+real-pc-child-start sandbox one_slot=yes under_saves=no
+real-pc-cut-start strict refused
+real-pc-cut-start menu-slot_path refused
+real-pc-cut-start menu-quick-save refused
+real-pc-cut-start lenient "/share/d{504}"
+real-pc-cut-start sandbox one_slot=no under_saves=no
+real-pc-noid-loaded strict "/share/saves/psx/states/.99.sav"
+real-pc-noid-loaded menu-slot_path "/share/saves/psx/states/.99.sav"
+real-pc-noid-loaded menu-quick-save "/share/saves/psx/states/..sav"
+real-pc-noid-loaded lenient "/share/saves/psx/states/.99.sav"
+real-pc-noid-loaded sandbox one_slot=yes under_saves=no
+real-pc-noid-saved-fail strict "/share/saves/psx/states/.99.sav"
+real-pc-noid-saved-fail menu-slot_path "/share/saves/psx/states/.99.sav"
+real-pc-noid-saved-fail menu-quick-save "/share/saves/psx/states/..sav"
+real-pc-noid-saved-fail lenient "/share/saves/psx/states/.99.sav"
+real-pc-noid-saved-fail sandbox one_slot=yes under_saves=no
+real-pc-noid-saved-ok strict "/share/saves/psx/states/.99.sav"
+real-pc-noid-saved-ok menu-slot_path "/share/saves/psx/states/.99.sav"
+real-pc-noid-saved-ok menu-quick-save "/share/saves/psx/states/..sav"
+real-pc-noid-saved-ok lenient "/share/saves/psx/states/.99.sav"
+real-pc-noid-saved-ok sandbox one_slot=yes under_saves=no
+real-pc-noid-start strict "/share/saves/psx/states/.99.sav"
+real-pc-noid-start menu-slot_path "/share/saves/psx/states/.99.sav"
+real-pc-noid-start menu-quick-save "/share/saves/psx/states/..sav"
+real-pc-noid-start lenient "/share/saves/psx/states/.99.sav"
+real-pc-noid-start sandbox one_slot=yes under_saves=no
+real-pc-percent-loaded strict "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-loaded menu-slot_path "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-loaded menu-quick-save "/share/saves/100% psx %d/states/SLUS00001..sav"
+real-pc-percent-loaded lenient "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-loaded sandbox one_slot=yes under_saves=no
+real-pc-percent-saved-fail strict "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-saved-fail menu-slot_path "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-saved-fail menu-quick-save "/share/saves/100% psx %d/states/SLUS00001..sav"
+real-pc-percent-saved-fail lenient "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-saved-fail sandbox one_slot=yes under_saves=no
+real-pc-percent-saved-ok strict "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-saved-ok menu-slot_path "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-saved-ok menu-quick-save "/share/saves/100% psx %d/states/SLUS00001..sav"
+real-pc-percent-saved-ok lenient "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-saved-ok sandbox one_slot=yes under_saves=no
+real-pc-percent-start strict "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-start menu-slot_path "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-start menu-quick-save "/share/saves/100% psx %d/states/SLUS00001..sav"
+real-pc-percent-start lenient "/share/saves/100% psx %d/states/SLUS00001.99.sav"
+real-pc-percent-start sandbox one_slot=yes under_saves=no
+real-pc-plain-loaded strict "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-loaded menu-slot_path "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-loaded menu-quick-save "/share/saves/psx/states/SLUS00001..sav"
+real-pc-plain-loaded lenient "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-loaded sandbox one_slot=yes under_saves=no
+real-pc-plain-saved-fail strict "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-saved-fail menu-slot_path "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-saved-fail menu-quick-save "/share/saves/psx/states/SLUS00001..sav"
+real-pc-plain-saved-fail lenient "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-saved-fail sandbox one_slot=yes under_saves=no
+real-pc-plain-saved-ok strict "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-saved-ok menu-slot_path "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-saved-ok menu-quick-save "/share/saves/psx/states/SLUS00001..sav"
+real-pc-plain-saved-ok lenient "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-saved-ok sandbox one_slot=yes under_saves=no
+real-pc-plain-start strict "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-start menu-slot_path "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-start menu-quick-save "/share/saves/psx/states/SLUS00001..sav"
+real-pc-plain-start lenient "/share/saves/psx/states/SLUS00001.99.sav"
+real-pc-plain-start sandbox one_slot=yes under_saves=no
+real-pc-spaces-loaded strict "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-loaded menu-slot_path "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-loaded menu-quick-save "/share/saves/My PS1 games/states/SLUS00001..sav"
+real-pc-spaces-loaded lenient "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-loaded sandbox one_slot=yes under_saves=no
+real-pc-spaces-saved-fail strict "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-saved-fail menu-slot_path "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-saved-fail menu-quick-save "/share/saves/My PS1 games/states/SLUS00001..sav"
+real-pc-spaces-saved-fail lenient "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-saved-fail sandbox one_slot=yes under_saves=no
+real-pc-spaces-saved-ok strict "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-saved-ok menu-slot_path "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-saved-ok menu-quick-save "/share/saves/My PS1 games/states/SLUS00001..sav"
+real-pc-spaces-saved-ok lenient "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-saved-ok sandbox one_slot=yes under_saves=no
+real-pc-spaces-start strict "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-start menu-slot_path "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-start menu-quick-save "/share/saves/My PS1 games/states/SLUS00001..sav"
+real-pc-spaces-start lenient "/share/saves/My PS1 games/states/SLUS00001.99.sav"
+real-pc-spaces-start sandbox one_slot=yes under_saves=no
+real-ra-child-loaded strict "/share/saves-child/gba/Game.state99"
+real-ra-child-loaded menu-slot_path "/share/saves-child/gba/Game.state99"
+real-ra-child-loaded menu-quick-save "/share/saves-child/gba/Game.state"
+real-ra-child-loaded lenient "/share/saves-child/gba/Game.state99"
+real-ra-child-loaded sandbox one_slot=yes under_saves=no
+real-ra-child-saved-fail strict "/share/saves-child/gba/Game.state99"
+real-ra-child-saved-fail menu-slot_path "/share/saves-child/gba/Game.state99"
+real-ra-child-saved-fail menu-quick-save "/share/saves-child/gba/Game.state"
+real-ra-child-saved-fail lenient "/share/saves-child/gba/Game.state99"
+real-ra-child-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-child-saved-ok strict "/share/saves-child/gba/Game.state99"
+real-ra-child-saved-ok menu-slot_path "/share/saves-child/gba/Game.state99"
+real-ra-child-saved-ok menu-quick-save "/share/saves-child/gba/Game.state"
+real-ra-child-saved-ok lenient "/share/saves-child/gba/Game.state99"
+real-ra-child-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-child-start strict "/share/saves-child/gba/Game.state99"
+real-ra-child-start menu-slot_path "/share/saves-child/gba/Game.state99"
+real-ra-child-start menu-quick-save "/share/saves-child/gba/Game.state"
+real-ra-child-start lenient "/share/saves-child/gba/Game.state99"
+real-ra-child-start sandbox one_slot=yes under_saves=no
+real-ra-deep-loaded strict refused
+real-ra-deep-loaded menu-slot_path refused
+real-ra-deep-loaded menu-quick-save refused
+real-ra-deep-loaded lenient "/share/saves/.folders/snes/f{100}/f{100}/f{100}/f{100}/f{100}/Game.state99"
+real-ra-deep-loaded sandbox one_slot=yes under_saves=no
+real-ra-deep-saved-fail strict refused
+real-ra-deep-saved-fail menu-slot_path refused
+real-ra-deep-saved-fail menu-quick-save refused
+real-ra-deep-saved-fail lenient "/share/saves/.folders/snes/f{100}/f{100}/f{100}/f{100}/f{100}/Game.state99"
+real-ra-deep-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-deep-saved-ok strict refused
+real-ra-deep-saved-ok menu-slot_path refused
+real-ra-deep-saved-ok menu-quick-save refused
+real-ra-deep-saved-ok lenient "/share/saves/.folders/snes/f{100}/f{100}/f{100}/f{100}/f{100}/Game.state99"
+real-ra-deep-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-deep-start strict refused
+real-ra-deep-start menu-slot_path refused
+real-ra-deep-start menu-quick-save refused
+real-ra-deep-start lenient "/share/saves/.folders/snes/f{100}/f{100}/f{100}/f{100}/f{100}/Game.state99"
+real-ra-deep-start sandbox one_slot=yes under_saves=no
+real-ra-del-loaded strict refused
+real-ra-del-loaded menu-slot_path refused
+real-ra-del-loaded menu-quick-save refused
+real-ra-del-loaded lenient "/share/saves/nes/Odd\x7fName.state99"
+real-ra-del-loaded sandbox one_slot=yes under_saves=no
+real-ra-del-saved-fail strict refused
+real-ra-del-saved-fail menu-slot_path refused
+real-ra-del-saved-fail menu-quick-save refused
+real-ra-del-saved-fail lenient "/share/saves/nes/Odd\x7fName.state99"
+real-ra-del-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-del-saved-ok strict refused
+real-ra-del-saved-ok menu-slot_path refused
+real-ra-del-saved-ok menu-quick-save refused
+real-ra-del-saved-ok lenient "/share/saves/nes/Odd\x7fName.state99"
+real-ra-del-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-del-start strict refused
+real-ra-del-start menu-slot_path refused
+real-ra-del-start menu-quick-save refused
+real-ra-del-start lenient "/share/saves/nes/Odd\x7fName.state99"
+real-ra-del-start sandbox one_slot=yes under_saves=no
+real-ra-nocheats-loaded strict "/share/saves/nes/Game.state99"
+real-ra-nocheats-loaded menu-slot_path "/share/saves/nes/Game.state99"
+real-ra-nocheats-loaded menu-quick-save "/share/saves/nes/Game.state"
+real-ra-nocheats-loaded lenient "/share/saves/nes/Game.state99"
+real-ra-nocheats-loaded sandbox one_slot=yes under_saves=no
+real-ra-nocheats-saved-fail strict "/share/saves/nes/Game.state99"
+real-ra-nocheats-saved-fail menu-slot_path "/share/saves/nes/Game.state99"
+real-ra-nocheats-saved-fail menu-quick-save "/share/saves/nes/Game.state"
+real-ra-nocheats-saved-fail lenient "/share/saves/nes/Game.state99"
+real-ra-nocheats-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-nocheats-saved-ok strict "/share/saves/nes/Game.state99"
+real-ra-nocheats-saved-ok menu-slot_path "/share/saves/nes/Game.state99"
+real-ra-nocheats-saved-ok menu-quick-save "/share/saves/nes/Game.state"
+real-ra-nocheats-saved-ok lenient "/share/saves/nes/Game.state99"
+real-ra-nocheats-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-nocheats-start strict "/share/saves/nes/Game.state99"
+real-ra-nocheats-start menu-slot_path "/share/saves/nes/Game.state99"
+real-ra-nocheats-start menu-quick-save "/share/saves/nes/Game.state"
+real-ra-nocheats-start lenient "/share/saves/nes/Game.state99"
+real-ra-nocheats-start sandbox one_slot=yes under_saves=no
+real-ra-nodata-loaded strict "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-loaded menu-slot_path "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-loaded menu-quick-save "/tmp/x7-system/saves/nes/Game.state"
+real-ra-nodata-loaded lenient "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-loaded sandbox one_slot=yes under_saves=no
+real-ra-nodata-saved-fail strict "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-saved-fail menu-slot_path "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-saved-fail menu-quick-save "/tmp/x7-system/saves/nes/Game.state"
+real-ra-nodata-saved-fail lenient "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-nodata-saved-ok strict "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-saved-ok menu-slot_path "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-saved-ok menu-quick-save "/tmp/x7-system/saves/nes/Game.state"
+real-ra-nodata-saved-ok lenient "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-nodata-start strict "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-start menu-slot_path "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-start menu-quick-save "/tmp/x7-system/saves/nes/Game.state"
+real-ra-nodata-start lenient "/tmp/x7-system/saves/nes/Game.state99"
+real-ra-nodata-start sandbox one_slot=yes under_saves=no
+real-ra-percent-loaded strict "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-loaded menu-slot_path "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-loaded menu-quick-save "/share/saves/.folders/snes/100% Fun/G %d %s.state"
+real-ra-percent-loaded lenient "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-loaded sandbox one_slot=yes under_saves=no
+real-ra-percent-saved-fail strict "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-saved-fail menu-slot_path "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-saved-fail menu-quick-save "/share/saves/.folders/snes/100% Fun/G %d %s.state"
+real-ra-percent-saved-fail lenient "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-percent-saved-ok strict "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-saved-ok menu-slot_path "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-saved-ok menu-quick-save "/share/saves/.folders/snes/100% Fun/G %d %s.state"
+real-ra-percent-saved-ok lenient "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-percent-start strict "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-start menu-slot_path "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-start menu-quick-save "/share/saves/.folders/snes/100% Fun/G %d %s.state"
+real-ra-percent-start lenient "/share/saves/.folders/snes/100% Fun/G %d %s.state99"
+real-ra-percent-start sandbox one_slot=yes under_saves=no
+real-ra-plain-loaded strict "/share/saves/snes/Game.state99"
+real-ra-plain-loaded menu-slot_path "/share/saves/snes/Game.state99"
+real-ra-plain-loaded menu-quick-save "/share/saves/snes/Game.state"
+real-ra-plain-loaded lenient "/share/saves/snes/Game.state99"
+real-ra-plain-loaded sandbox one_slot=yes under_saves=no
+real-ra-plain-saved-fail strict "/share/saves/snes/Game.state99"
+real-ra-plain-saved-fail menu-slot_path "/share/saves/snes/Game.state99"
+real-ra-plain-saved-fail menu-quick-save "/share/saves/snes/Game.state"
+real-ra-plain-saved-fail lenient "/share/saves/snes/Game.state99"
+real-ra-plain-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-plain-saved-ok strict "/share/saves/snes/Game.state99"
+real-ra-plain-saved-ok menu-slot_path "/share/saves/snes/Game.state99"
+real-ra-plain-saved-ok menu-quick-save "/share/saves/snes/Game.state"
+real-ra-plain-saved-ok lenient "/share/saves/snes/Game.state99"
+real-ra-plain-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-plain-start strict "/share/saves/snes/Game.state99"
+real-ra-plain-start menu-slot_path "/share/saves/snes/Game.state99"
+real-ra-plain-start menu-quick-save "/share/saves/snes/Game.state"
+real-ra-plain-start lenient "/share/saves/snes/Game.state99"
+real-ra-plain-start sandbox one_slot=yes under_saves=no
+real-ra-port-loaded strict "/share/saves/ports/demo/Game.state99"
+real-ra-port-loaded menu-slot_path "/share/saves/ports/demo/Game.state99"
+real-ra-port-loaded menu-quick-save "/share/saves/ports/demo/Game.state"
+real-ra-port-loaded lenient "/share/saves/ports/demo/Game.state99"
+real-ra-port-loaded sandbox one_slot=yes under_saves=yes
+real-ra-port-saved-fail strict "/share/saves/ports/demo/Game.state99"
+real-ra-port-saved-fail menu-slot_path "/share/saves/ports/demo/Game.state99"
+real-ra-port-saved-fail menu-quick-save "/share/saves/ports/demo/Game.state"
+real-ra-port-saved-fail lenient "/share/saves/ports/demo/Game.state99"
+real-ra-port-saved-fail sandbox one_slot=yes under_saves=yes
+real-ra-port-saved-ok strict "/share/saves/ports/demo/Game.state99"
+real-ra-port-saved-ok menu-slot_path "/share/saves/ports/demo/Game.state99"
+real-ra-port-saved-ok menu-quick-save "/share/saves/ports/demo/Game.state"
+real-ra-port-saved-ok lenient "/share/saves/ports/demo/Game.state99"
+real-ra-port-saved-ok sandbox one_slot=yes under_saves=yes
+real-ra-port-start strict "/share/saves/ports/demo/Game.state99"
+real-ra-port-start menu-slot_path "/share/saves/ports/demo/Game.state99"
+real-ra-port-start menu-quick-save "/share/saves/ports/demo/Game.state"
+real-ra-port-start lenient "/share/saves/ports/demo/Game.state99"
+real-ra-port-start sandbox one_slot=yes under_saves=yes
+real-ra-portchild-loaded strict "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-loaded menu-slot_path "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-loaded menu-quick-save "/share/saves-child/ports/demo/Game.state"
+real-ra-portchild-loaded lenient "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-loaded sandbox one_slot=yes under_saves=no
+real-ra-portchild-saved-fail strict "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-saved-fail menu-slot_path "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-saved-fail menu-quick-save "/share/saves-child/ports/demo/Game.state"
+real-ra-portchild-saved-fail lenient "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-portchild-saved-ok strict "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-saved-ok menu-slot_path "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-saved-ok menu-quick-save "/share/saves-child/ports/demo/Game.state"
+real-ra-portchild-saved-ok lenient "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-portchild-start strict "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-start menu-slot_path "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-start menu-quick-save "/share/saves-child/ports/demo/Game.state"
+real-ra-portchild-start lenient "/share/saves-child/ports/demo/Game.state99"
+real-ra-portchild-start sandbox one_slot=yes under_saves=no
+real-ra-spaces-loaded strict "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-loaded menu-slot_path "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-loaded menu-quick-save "/share/saves/Super Nintendo/My Game (USA) [!].state"
+real-ra-spaces-loaded lenient "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-loaded sandbox one_slot=yes under_saves=no
+real-ra-spaces-saved-fail strict "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-saved-fail menu-slot_path "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-saved-fail menu-quick-save "/share/saves/Super Nintendo/My Game (USA) [!].state"
+real-ra-spaces-saved-fail lenient "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-saved-fail sandbox one_slot=yes under_saves=no
+real-ra-spaces-saved-ok strict "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-saved-ok menu-slot_path "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-saved-ok menu-quick-save "/share/saves/Super Nintendo/My Game (USA) [!].state"
+real-ra-spaces-saved-ok lenient "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-saved-ok sandbox one_slot=yes under_saves=no
+real-ra-spaces-start strict "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-start menu-slot_path "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-start menu-quick-save "/share/saves/Super Nintendo/My Game (USA) [!].state"
+real-ra-spaces-start lenient "/share/saves/Super Nintendo/My Game (USA) [!].state99"
+real-ra-spaces-start sandbox one_slot=yes under_saves=no
+real-relay-port-loaded strict "/share/saves/ports/demo/Game.state99"
+real-relay-port-loaded menu-slot_path "/share/saves/ports/demo/Game.state99"
+real-relay-port-loaded menu-quick-save "/share/saves/ports/demo/Game.state"
+real-relay-port-loaded lenient "/share/saves/ports/demo/Game.state99"
+real-relay-port-loaded sandbox one_slot=yes under_saves=yes
+real-relay-port-saved-fail strict "/share/saves/ports/demo/Game.state99"
+real-relay-port-saved-fail menu-slot_path "/share/saves/ports/demo/Game.state99"
+real-relay-port-saved-fail menu-quick-save "/share/saves/ports/demo/Game.state"
+real-relay-port-saved-fail lenient "/share/saves/ports/demo/Game.state99"
+real-relay-port-saved-fail sandbox one_slot=yes under_saves=yes
+real-relay-port-saved-ok strict "/share/saves/ports/demo/Game.state99"
+real-relay-port-saved-ok menu-slot_path "/share/saves/ports/demo/Game.state99"
+real-relay-port-saved-ok menu-quick-save "/share/saves/ports/demo/Game.state"
+real-relay-port-saved-ok lenient "/share/saves/ports/demo/Game.state99"
+real-relay-port-saved-ok sandbox one_slot=yes under_saves=yes
+real-relay-port-start strict "/share/saves/ports/demo/Game.state99"
+real-relay-port-start menu-slot_path "/share/saves/ports/demo/Game.state99"
+real-relay-port-start menu-quick-save "/share/saves/ports/demo/Game.state"
+real-relay-port-start lenient "/share/saves/ports/demo/Game.state99"
+real-relay-port-start sandbox one_slot=yes under_saves=yes
+real-relay-portchild-loaded strict "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-loaded menu-slot_path "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-loaded menu-quick-save "/share/saves-child/ports/demo/Game.state"
+real-relay-portchild-loaded lenient "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-loaded sandbox one_slot=yes under_saves=no
+real-relay-portchild-saved-fail strict "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-saved-fail menu-slot_path "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-saved-fail menu-quick-save "/share/saves-child/ports/demo/Game.state"
+real-relay-portchild-saved-fail lenient "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-saved-fail sandbox one_slot=yes under_saves=no
+real-relay-portchild-saved-ok strict "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-saved-ok menu-slot_path "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-saved-ok menu-quick-save "/share/saves-child/ports/demo/Game.state"
+real-relay-portchild-saved-ok lenient "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-saved-ok sandbox one_slot=yes under_saves=no
+real-relay-portchild-start strict "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-start menu-slot_path "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-start menu-quick-save "/share/saves-child/ports/demo/Game.state"
+real-relay-portchild-start lenient "/share/saves-child/ports/demo/Game.state99"
+real-relay-portchild-start sandbox one_slot=yes under_saves=no
+relative strict refused
+relative menu-slot_path refused
+relative menu-quick-save refused
+relative lenient "saves/Game.state99"
+relative sandbox one_slot=yes under_saves=no
+s-conversion strict refused
+s-conversion menu-slot_path refused
+s-conversion menu-quick-save refused
+s-conversion lenient "/share/saves/%s.state99"
+s-conversion sandbox one_slot=no under_saves=no
+share-alone strict "/share/99"
+share-alone menu-slot_path "/share/99"
+share-alone menu-quick-save "/share/"
+share-alone lenient "/share/99"
+share-alone sandbox one_slot=yes under_saves=no
+share-prefix strict refused
+share-prefix menu-slot_path refused
+share-prefix menu-quick-save refused
+share-prefix lenient "/shared/Game.state99"
+share-prefix sandbox one_slot=yes under_saves=no
+tab strict refused
+tab menu-slot_path refused
+tab menu-quick-save refused
+tab lenient "/share/saves/Ga\x09me.state99"
+tab sandbox one_slot=yes under_saves=no
+three-percents strict "/share/saves/G%99.state"
+three-percents menu-slot_path "/share/saves/G%99.state"
+three-percents menu-quick-save "/share/saves/G%.state"
+three-percents lenient "/share/saves/G%99.state"
+three-percents sandbox one_slot=yes under_saves=no
+tmp-other strict refused
+tmp-other menu-slot_path refused
+tmp-other menu-quick-save refused
+tmp-other lenient "/tmp/Game.state99"
+tmp-other sandbox one_slot=yes under_saves=no
+tmp-system strict "/tmp/x7-system/saves/Game.state99"
+tmp-system menu-slot_path "/tmp/x7-system/saves/Game.state99"
+tmp-system menu-quick-save "/tmp/x7-system/saves/Game.state"
+tmp-system lenient "/tmp/x7-system/saves/Game.state99"
+tmp-system sandbox one_slot=yes under_saves=no
+trailing-slash strict refused
+trailing-slash menu-slot_path refused
+trailing-slash menu-quick-save refused
+trailing-slash lenient "/share/saves/Game.state99/"
+trailing-slash sandbox one_slot=yes under_saves=no
+two-d strict refused
+two-d menu-slot_path refused
+two-d menu-quick-save refused
+two-d lenient "/share/saves/Game99.state99"
+two-d sandbox one_slot=no under_saves=no
+utf8 strict "/share/saves/\xd0\x98\xd0\xb3\xd1\x80\xd0\xb0.state99"
+utf8 menu-slot_path "/share/saves/\xd0\x98\xd0\xb3\xd1\x80\xd0\xb0.state99"
+utf8 menu-quick-save "/share/saves/\xd0\x98\xd0\xb3\xd1\x80\xd0\xb0.state"
+utf8 lenient "/share/saves/\xd0\x98\xd0\xb3\xd1\x80\xd0\xb0.state99"
+utf8 sandbox one_slot=yes under_saves=no
