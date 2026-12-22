@@ -78,6 +78,8 @@
 #define POS_SAVE_WAIT_MS 15000	/* x7-position's bounded wait */
 
 static void power_resume_clear(void);
+static void power_resume_settled(void);
+static void swlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 char remember_sys[32];		/* the state file's system */
 char remember_game[128];		/* the state file's game file name */
@@ -441,9 +443,8 @@ void end_orphans(void)
 	for (i = 0; i < n; i++) {
 		if (emu[i].ppid != 1 || emu[i].state != 'T')
 			continue;
-		/* in this order: it acts on the one as soon as it runs.
-		 * Never a second SIGTERM, which RetroArch takes as "leave
-		 * without saving" */
+		/* in this order: it acts on the one as soon as it runs
+		 * (RetroArch saves on it, however many came before) */
 		kill(emu[i].pid, SIGTERM);
 		kill(emu[i].pid, SIGCONT);
 	}
@@ -846,8 +847,10 @@ static void on_child(int sig)
 
 #define EMU_CMD		"/run/x7-emu.cmd"	/* the emulator's command FIFO */
 #define EMU_INFO	"/run/x7-emu.info"	/* written once the game is up */
+#define POWER_OFF_MARK	"/run/x7-power-off"	/* x7-hwmon: switching off */
 #define RESUME_WAIT_MS	30000	/* how long the resume's load waits for an
-				   emulator that takes commands */
+				   emulator that has described itself to take
+				   commands */
 
 static int time_up;		/* the allowance ran out in the last game or
 				   app: the lock screen, not the page */
@@ -861,6 +864,11 @@ struct play {
 	int resumed;			/* the resume is settled */
 	int pos_pending;		/* the switcher's position is still
 					   to be loaded (slot POS_SLOT) */
+	long long info_at;		/* the emulator's info was first seen
+					   then; 0 not there */
+	int info_late;			/* said once that it is not */
+	const struct position_id *pos_id; /* the place's record at launch */
+	int pos_dropped;		/* it could not be marked older */
 	int saved;			/* this game wrote a fresh position */
 	char state[600];		/* the time's-up slot's file, "" none */
 	int standby;			/* x7-hwmon's standby holds the count */
@@ -984,6 +992,13 @@ static void limit_reached(struct play *p, struct game *g, long long now)
 		game_quit(g);
 		return;
 	}
+	/* the place is not loaded yet: a save now would be of the game's
+	 * start, and would replace it (or take the state that waits) */
+	if (p->pos_pending ||
+	    (!p->resumed && sec_resume_pending(p->folder, p->entry))) {
+		p->state[0] = 0;
+		return;
+	}
 	if (limit_state_path(p->state, sizeof(p->state))) {
 		p->state[0] = 0;	/* no pattern: the banner, then out */
 		return;
@@ -1019,6 +1034,22 @@ static void limit_wait(struct play *p, struct game *g, long long now)
 	game_quit(g);
 }
 
+/* The place gets the ".stale" mark, written through to the card: the
+ * switcher still offers it, a plain start and the boot resume leave its
+ * state 99 alone (it may be older than the in-game saves by then). What
+ * cannot be marked is dropped, never a fresh or boot-named record. */
+static void place_mark_older(struct play *p, const struct position_id *id)
+{
+	/* (a slow card can answer twice) */
+	if (!positions_mark_stale(p->folder, p->entry, id) ||
+	    !positions_mark_stale(p->folder, p->entry, id))
+		return;
+	swlog("could not mark %s %s as older: the mark was not written; "
+	      "clearing the unmarked position", p->folder, p->entry);
+	positions_drop_unmarked(p->folder, p->entry, id);
+	p->pos_dropped = 1;
+}
+
 /* The state the time ran out on, loaded once (5.5): when the emulator
  * says where its states go and takes commands. Its slot file must be the
  * one noted (a /run/x7-emu.info left from before is another game's, or
@@ -1033,8 +1064,10 @@ static void limit_wait(struct play *p, struct game *g, long long now)
  * write_status_files(). A LOAD_STATE_SLOT sent before that is consumed by
  * the pad poll inside psxExecuteBios(); LoadState() there leaves the BIOS
  * waiting for the shell PC forever, so main() never reaches that write and
- * the game never describes itself. Do not send a position load until the
- * file is there, and give up noisily rather than waiting forever. */
+ * the game never describes itself. Do not send a load until the file is
+ * there, however long that takes (a Neo Geo game's first start is over a
+ * minute, and the menu's and standby's time pass too): giving up would let
+ * the next FN hold or POWER save over a place that was never loaded. */
 static int emu_info_ready(void)
 {
 	char path[600];
@@ -1047,36 +1080,42 @@ static void resume_tick(struct play *p, long long now)
 {
 	char want[600], cmd[32];
 
-	if (p->pos_pending && p->resumed && !emu_info_ready()) {
-		if (now - p->started >= RESUME_WAIT_MS) {
+	if (!p->resumed && !sec_resume_pending(p->folder, p->entry))
+		p->resumed = 1;
+	if (p->resumed && !p->pos_pending)
+		return;
+	if (!emu_info_ready()) {
+		p->info_at = 0;
+		if (!p->info_late && now - p->started >= RESUME_WAIT_MS) {
+			p->info_late = 1;
 			fprintf(stderr, "x7-frontend: no emulator info after "
-				"%d ms: slot %d not loaded\n", RESUME_WAIT_MS,
-				POS_SLOT);
-			p->pos_pending = 0;
+				"%d ms: the saved place waits for it\n",
+				RESUME_WAIT_MS);
 		}
 		return;
 	}
+	if (!p->info_at)
+		p->info_at = now > 0 ? now : 1;
 	if (!p->resumed) {
-		if (!sec_resume_pending(p->folder, p->entry)) {
+		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n",
+			 sec_play_limit_slot());
+		if (!limit_state_path(want, sizeof(want)) &&
+		    !strcmp(want, sec_resume_state()) && !emu_send(cmd)) {
 			p->resumed = 1;
-		} else {
-			snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n",
-				 sec_play_limit_slot());
-			if (!limit_state_path(want, sizeof(want)) &&
-			    !strcmp(want, sec_resume_state()) && !emu_send(cmd)) {
-				sec_resume_done(p->folder, p->entry);
-				p->resumed = 1;
-				/* the time's-up state is the newer: a position
-				 * of this game is behind it, and is dropped
-				 * (also one still waiting to be loaded) */
-				p->pos_pending = 0;
-				positions_clear(p->folder, p->entry);
-			} else if (now - p->started >= RESUME_WAIT_MS) {
-				fprintf(stderr, "x7-frontend: the time's-up state was not "
-					"loaded: the emulator did not take it\n");
-				sec_resume_done(p->folder, p->entry);
-				p->resumed = 1;
-			}
+			/* the time's-up state is the newer: a position of
+			 * this game is behind it, and is dropped (also one
+			 * still waiting to be loaded) */
+			p->pos_pending = 0;
+			positions_clear(p->folder, p->entry);
+			/* the note goes last, and POWER may save from just
+			 * before: cut off in between, it is loaded again */
+			power_resume_settled();
+			sec_resume_done(p->folder, p->entry);
+		} else if (now - p->info_at >= RESUME_WAIT_MS) {
+			fprintf(stderr, "x7-frontend: the time's-up state was not "
+				"loaded: the emulator did not take it\n");
+			sec_resume_done(p->folder, p->entry);
+			p->resumed = 1;
 		}
 	}
 	/* after the play-time state is settled: when a switcher pick or the
@@ -1087,24 +1126,34 @@ static void resume_tick(struct play *p, long long now)
 		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n", POS_SLOT);
 		if (!emu_send(cmd)) {
 			p->pos_pending = 0;
-			/* A switcher pick keeps its record and picture: the game
-			 * may leave through its own menu (RetroArch's Quit,
-			 * PCSX4All's Exit) with no FN hold to write a fresh one,
-			 * and its entry must stay with its last good state. The
-			 * state file is never touched. A plain start's auto-resume
-			 * is still used once - the next FN hold or POWER writes a
-			 * fresh one, so a later start cannot load an old state
-			 * over newer saves. Nothing is cleared when a game merely
-			 * ends: at a power-off it ends before our SIGTERM, and
-			 * what POWER wrote must stay */
-			if (!from_switcher)
-				positions_clear(p->folder, p->entry);
-		} else if (now - p->started >= RESUME_WAIT_MS) {
+			/* The place is used once: marked older now, so a plain
+			 * start or the boot resume cannot load it over newer
+			 * saves, and not when the game ends (a crash or a flat
+			 * battery never gets there). The record and picture
+			 * stay for the switcher: a game may leave through its
+			 * own menu with no fresh save, and the load may be cut
+			 * off by a power-off. The next FN hold or POWER writes
+			 * a fresh one. No identity to check: nothing could
+			 * save over it before this */
+			place_mark_older(p, NULL);
+		} else if (now - p->info_at >= RESUME_WAIT_MS) {
 			fprintf(stderr, "x7-frontend: the position was not loaded: "
 				"the emulator did not take it\n");
 			p->pos_pending = 0;
+			/* the game runs from its start: what is saved in it
+			 * from now on is newer than the place */
+			place_mark_older(p, NULL);
 		}
 	}
+}
+
+/* x7-hwmon is switching the console off: the games end */
+static int power_going_off(void)
+{
+	char path[600];
+
+	path_of(path, sizeof(path), POWER_OFF_MARK);
+	return access(path, F_OK) == 0;
 }
 
 /* about twice a second while it runs: the count, the warnings as the
@@ -1138,8 +1187,12 @@ static void play_tick(struct play *p, struct game *g)
 		limit_reached(p, g, now);
 	if (p->over_at && !g->term_sent)
 		limit_wait(p, g, now);
-	if (!p->over_at)
+	/* a game on its way out takes no load: it would be used up and lost */
+	if (!p->over_at && !g->term_sent && !power_going_off())
 		resume_tick(p, now);
+	/* nothing left to load: POWER may save over slot 99 from here */
+	if (p->resumed && !p->pos_pending)
+		power_resume_settled();
 }
 
 /* the play-time lock is over: the parent's PIN and "New day" (pinpick.c)
@@ -1273,12 +1326,15 @@ static int position_save(const char *folder, const char *entry)
  * in lines. It is there only while a game that can be resumed runs and
  * nothing holds it: not while the FN menu is up (the game is stopped then,
  * and POWER must not wait for it - power_resume_hide), not before a start
- * (end_orphans) and not for an app. */
+ * (end_orphans), not for an app, and not while a saved place or the
+ * time's-up state is still to be loaded (res_hold): a save then would write
+ * slot 99 over the place. */
 /* x7-position and x7-hwmon take a folder or entry of 255 bytes at most */
 #define RESUME_NAME_MAX	255
 static char res_folder[RESUME_NAME_MAX + 1], res_entry[G_ENTRY_MAX];
 static char res_profile[8];
 static int res_set;		/* the file is wanted while the game runs */
+static int res_hold;		/* ...but a load is still to come */
 
 static void power_resume_file(void)
 {
@@ -1286,6 +1342,8 @@ static void power_resume_file(void)
 	FILE *f;
 	int ok;
 
+	if (res_hold)
+		return;
 	path_of(path, sizeof(path), POWER_RESUME);
 	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
 	f = fopen(tmp, "we");
@@ -1300,10 +1358,12 @@ static void power_resume_file(void)
 		unlink(tmp);
 }
 
+/* hold: a load is pending, power_resume_settled() publishes the file */
 static void power_resume_write(const char *folder, const char *entry,
-			       const char *profile)
+			       const char *profile, int hold)
 {
 	res_set = 0;
+	res_hold = hold;
 	if (strpbrk(folder, "\r\n") || strpbrk(entry, "\r\n") ||
 	    strlen(folder) > RESUME_NAME_MAX ||
 	    strlen(entry) > RESUME_NAME_MAX)
@@ -1331,9 +1391,18 @@ static void power_resume_show(void)
 		power_resume_file();
 }
 
+static void power_resume_settled(void)
+{
+	if (!res_hold)
+		return;
+	res_hold = 0;
+	power_resume_show();
+}
+
 static void power_resume_clear(void)
 {
 	res_set = 0;
+	res_hold = 0;
 	power_resume_hide();
 }
 /* ------------------------------------------------------ the switcher log */
@@ -1440,7 +1509,6 @@ static int vswlog(const char *fmt, va_list ap)
 	return 1;
 }
 
-static void swlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void swlog(const char *fmt, ...)
 {
 	va_list ap;
@@ -1690,6 +1758,14 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 		swlog("skipped: the Game Switcher setting is off");
 		return;
 	}
+	if (!p->resumed || p->pos_pending) {
+		/* slot 99 would be saved over a place not yet loaded. The
+		 * FN menu says so: nothing else of ours shows over a game,
+		 * and Exit Game is there if the emulator never gets ready */
+		swlog("skipped: the saved place is not loaded yet");
+		g->notice = T("The game can't take commands yet.");
+		return;
+	}
 	t0 = now_ms();
 	rc = position_save(folder, entry);
 	swlog("x7-position save %s %s (profile %s): exit %d after %lld ms "
@@ -1746,7 +1822,7 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	struct fn_hold hold;
 	struct play p;
 	struct position_id pos_id;
-	int have_pos_id, fn;
+	int have_pos_id, fn, cut;
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_child;
@@ -1775,6 +1851,7 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	 * replaces it (and writes boot-resume), and must not be marked older */
 	have_pos_id = p.pos_pending &&
 		      !positions_record_id(folder, entry, &pos_id);
+	p.pos_id = have_pos_id ? &pos_id : NULL;
 	p.started = now_ms();
 	memset(&hold, 0, sizeof(hold));
 	time_up = 0;
@@ -1827,6 +1904,8 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 		 * no menu) - and the menu's own time does not (5.1): the
 		 * count is held while it is up */
 		fn = watch_read();
+		if (g.notice)		/* a refused hold */
+			fn = 1;
 		if (fn && !quit_sig && !p.over_at) {
 			play_tick(&p, &g);
 			if (!p.over_at) {
@@ -1835,7 +1914,9 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 				 * POWER save then (x7-hwmon would wait for a
 				 * game that cannot answer) */
 				power_resume_hide();
+				g.place_pending = !p.resumed || p.pos_pending;
 				ingame_menu(&g);
+				g.notice = NULL;
 				if (!g.term_sent && !g.exited)
 					power_resume_show();
 				if (!p.standby)
@@ -1850,33 +1931,26 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 			kill(pid, SIGKILL);	/* the test is over */
 #endif
 	}
-	/* A switcher pick keeps its position, but a game that ends without a
-	 * fresh save (its own Quit/Exit, a crash, a kill) left state 99 behind
-	 * the player's later progress. Mark it older: the switcher still
-	 * offers it, a plain start and the boot resume do not load it.
-	 * No-op when the hold saved, Exit Game / the time's-up state cleared
-	 * it, a POWER save replaced it, or a boot marker names it.
-	 * shortcut: a frontend crash before this line leaves the pick
-	 * unmarked (end_orphans marks nothing), so a later plain start could
-	 * still resume it; upgrade when the mark is written at launch. */
+	/* The power went off before the place was loaded (S90x7games ends
+	 * the games before it stops us). The place is as it was: the next
+	 * start goes back to it (POWER wrote nothing, as the load was
+	 * pending; the boot resume's own marker was used up as it started).
+	 * Not after Exit Game: that game was left. */
+	cut = p.pos_pending && !g.left && power_going_off();
+	if (cut && sysconf_get_bool(SC_POWER_RESUME, 1) &&
+	    positions_has(folder, entry) &&
+	    positions_boot_mark(folder, entry))
+		swlog("could not point the next start at %s %s", folder, entry);
+	/* A switcher pick keeps its position, marked older when the load was
+	 * sent (resume_tick); a game that ends without a fresh save (its own
+	 * Quit/Exit, a crash, a kill) is marked again. A no-op when the hold
+	 * saved, the time's-up state cleared it, a POWER save replaced it,
+	 * or a boot marker names it. One never loaded is left as it was:
+	 * marked, the next save would take its place. */
 	if (from_switcher && !p.saved && folder && entry) {
-		int marked = positions_mark_stale(folder, entry,
-						  have_pos_id ? &pos_id : NULL);
-
-		if (marked)		/* a slow card can answer twice */
-			marked = positions_mark_stale(folder, entry,
-						      have_pos_id ? &pos_id : NULL);
-		if (marked) {
-			/* Without the mark a plain start would load the old
-			 * state over the player's saves. Drop only the keys
-			 * whose mark failed - never a fresh record written
-			 * during the game or one a boot-resume names. */
-			swlog("could not mark %s %s as older: the mark was "
-			      "not written; clearing the unmarked position",
-			      folder, entry);
-			positions_drop_unmarked(folder, entry,
-						have_pos_id ? &pos_id : NULL);
-		} else {
+		if (!p.pos_pending && !p.pos_dropped)
+			place_mark_older(&p, p.pos_id);
+		if (!p.pos_dropped) {
 			/* Exit from either menu keeps the position; come back
 			 * to the switcher on it, not to the game's cartridge
 			 * or page. The FN hold's fresh save set this already
@@ -2431,7 +2505,9 @@ void run_game(void)
 	snprintf(game_profile, sizeof(game_profile), "%s",
 		 sec_child_on() ? "child" : "main");
 	if (sysconf_get_bool(SC_POWER_RESUME, 1) && folder[0] && have_entry)
-		power_resume_write(folder, entry, game_profile);
+		power_resume_write(folder, entry, game_profile,
+				   position ||
+				   sec_resume_pending(folder, entry));
 	else
 		power_resume_clear();
 

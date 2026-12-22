@@ -12,7 +12,7 @@
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	storage.c:653
 %d days ago	switcher.c:847
 %d files	storage.c:1455; storage.c:2177; storage.c:2394; storage.c:3164
-%d Games	listview.c:782; listview.c:973; listview.c:1046; shelfview.c:1177; shelfview.c:1446; ui.c:449; ui.c:472
+%d Games	listview.c:793; listview.c:984; listview.c:1057; shelfview.c:1193; shelfview.c:1462; ui.c:449; ui.c:472
 %d games	options.c:250; search.c:560; secpage.c:954; storage.c:1447; storage.c:2023
 %d h ago	batpage.c:912
 %d hours ago	switcher.c:845
@@ -83,7 +83,7 @@ A file for a PC, in x7game/logs	syspage.c:488
 A folder and a file cannot replace each other	x7files.c:343
 A folder cannot go into itself	x7files.c:345
 A folder goes with everything in it.	x7files.c:1170
-A game is already running (started from the USB shell?)	launch.c:673; launch.c:1969; launch.c:2041; launch.c:2199; launch.c:2404
+A game is already running (started from the USB shell?)	launch.c:674; launch.c:2044; launch.c:2116; launch.c:2274; launch.c:2479
 A readout in the corner, in ms	syspage.c:477
 A root shell on the USB cable	syspage.c:481
 A wrong file	biospage.c:98
@@ -220,7 +220,7 @@ CONFIRM	ingame.c:1031; pinpick.c:274; pinpick.c:450; x7ui_core.c:1269; x7ui_core
 Connect the USB cable to a computer.	usbxfer.c:585
 CONTINUE	x7ui_core.c:2340
 Continue	ingame.c:90; usbxfer.c:965
-Continuing where you left off	launch.c:682; launch.c:687
+Continuing where you left off	launch.c:683; launch.c:688
 Controller daemon	mempage.c:190
 Controls	ingame.c:91; ingame.c:1262
 Copy each game into the folder for its system on the SD card.	emptyhome.c:700
@@ -239,7 +239,7 @@ Could not delete every save state: %s freed	storage.c:1071; storage.c:1123
 Could not delete every save: %s freed	storage.c:1067
 Could not delete everything of %s	games.c:3074
 Could not delete the game.	games.c:3030
-Could not go back into the game	launch.c:658; launch.c:2674
+Could not go back into the game	launch.c:659; launch.c:2751
 Could not reset the cartridge colors	custpage.c:418
 Could not reset the RetroArch settings	apps.c:1113
 Could not reset the RetroArch settings (error %d)	apps.c:1117
@@ -247,14 +247,14 @@ Could not save (quick save)	ingame.c:691
 Could not save the name	about.c:289
 Could not save the name.	search.c:458
 Could not save the name: the card refused the write.	search.c:453
-Could not save the position: the game goes on	launch.c:1704
+Could not save the position: the game goes on	launch.c:1781
 Could not save the setting	about.c:87; apps.c:1344; appspage.c:1051; batpage.c:1098; custpage.c:294; custpage.c:301; custpage.c:386; dispage.c:100; main.c:707; pinpick.c:211; secpage.c:77; sndpage.c:67; sndpage.c:80; sndpage.c:99; syspage.c:94; syspage.c:108; syspage.c:120; syspage.c:207; syspage.c:220; syspage.c:235; syspage.c:337; syspage.c:344; syspage.c:569; syspage.c:598; syspage.c:606; syspage.c:610; viewcards.c:1043
 Could not save the setting.	options.c:432; options.c:445; options.c:690; options.c:737
 Could not save to slot %d	ingame.c:697
 Could not set the clock	clockpick.c:223
-Could not start the app.	launch.c:2106
-Could not start the emulator.	launch.c:2523
-Could not start the port.	launch.c:2181; launch.c:2202
+Could not start the app.	launch.c:2181
+Could not start the emulator.	launch.c:2600
+Could not start the port.	launch.c:2256; launch.c:2277
 Could not uninstall the app	apps.c:1135; apps.c:1160; appspage.c:957
 Counting...	storage.c:790
 CPU	aboutcards.c:467; aboutcards.c:615; aboutcards.c:669
@@ -264,7 +264,7 @@ Create bug report	syspage.c:486
 Creating the report...	syspage.c:487
 Cross	ingame.c:1248
 Customization	custpage.c:104; setpages.c:104
-Damaged port	ginfo.c:418; launch.c:2192; ports.c:463; views.c:685
+Damaged port	ginfo.c:418; launch.c:2267; ports.c:463; views.c:685
 Dark mode	dispage.c:76; themecards.c:151
 Dark mode, sleep, brightness	setpages.c:100
 Data cleared: %s freed	appspage.c:840
@@ -389,8 +389,8 @@ Games View	custpage.c:52; custpage.c:121
 Games view	viewcards.c:996
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	reset.c:132
 GB	sysinfo.c:312; sysinfo.c:323
-Genre	ginfo.c:259; listview.c:1079; listview.c:1081
-Getting the game ready. Its first start takes about %d seconds.	frame.c:566
+Genre	ginfo.c:259; listview.c:1090; listview.c:1092
+Getting the game ready. Its first start takes about %d seconds.	frame.c:567
 Given back when a game needs it	mempage.c:300
 Gold	tint.c:426
 Grant full control…	appperm.c:1015; appperm.c:1037; appperm.c:1399
@@ -441,7 +441,7 @@ Legal	about.c:194
 Libretro port	options.c:70
 Lift	sfx.c:80
 Light mode	themecards.c:151
-List	listview.c:914; listview.c:1184
+List	listview.c:925; listview.c:1195
 Load	ingame.c:90; ingame.c:1092
 load state	ingame.c:1238
 Loading games...	main.c:216; main.c:1171; search.c:397
@@ -476,7 +476,7 @@ Native Menu	ingame.c:91
 Native port	options.c:69
 Navigation	sfx.c:73; sfx.c:76; sfx.c:79; sfx.c:82; sfx.c:85; sfx.c:88
 Needed for %s games	biospage.c:236
-Needs game files	ginfo.c:577; launch.c:2194; ports.c:459
+Needs game files	ginfo.c:577; launch.c:2269; ports.c:459
 Neo Geo cache deleted: %llu MB	syspage.c:465
 Never	batpage.c:1000; dispage.c:36; dispage.c:40
 New best!	egg.c:795
@@ -510,11 +510,11 @@ No systems with games	custpage.c:377; secpage.c:475; secpage.c:1171
 No videos on the card	storage.c:2684
 Non-games, unscraped files	custpage.c:55
 Not a file, folder or link	x7files.c:347
-Not a port for this console	ginfo.c:417; launch.c:2192; ports.c:461; views.c:684
+Not a port for this console	ginfo.c:417; launch.c:2267; ports.c:461; views.c:684
 Not accounted for: %s	storage.c:1463
 Not accounted for: %s. The last scan didn't finish or couldn't read some files, so this space is in no category.	storage.c:3182
 Not available	about.c:160; about.c:174; about.c:181; aboutcards.c:399; aboutcards.c:408; aboutcards.c:419; aboutcards.c:439; aboutcards.c:571; mempage.c:549; setpages.c:75
-Not available in child mode	appspage.c:719; launch.c:2115; launch.c:2187; secpage.c:518; storage.c:1033; storage.c:1252; x7files.c:1897
+Not available in child mode	appspage.c:719; launch.c:2190; launch.c:2262; secpage.c:518; storage.c:1033; storage.c:1252; x7files.c:1897
 Not available yet	ingame.c:1095
 Not covered: %s	biospage.c:137
 Not found	x7files.c:371
@@ -587,8 +587,8 @@ PLAY	ui.c:370
 Play a random game from your library	egg.c:786
 Play sound	appperm.c:609
 Play time	secpage.c:1575; secpage.c:1654
-Play time is over for today	launch.c:653; launch.c:1963; pinpick.c:464; switcher.c:1485
-Players	ginfo.c:261; listview.c:1087
+Play time is over for today	launch.c:654; launch.c:2038; pinpick.c:464; switcher.c:1485
+Players	ginfo.c:261; listview.c:1098
 Please wait...	usbxfer.c:771; usbxfer.c:832
 Plugged in	about.c:162; batpage.c:613; sfx.c:91
 PM	clockpick.c:170
@@ -596,7 +596,7 @@ Pop	sfx.c:99
 Ports	games.c:580
 POWER in a game saves your place; the next start goes back to it	syspage.c:164
 POWER puts it to sleep; hold POWER to switch off	batpage.c:1059
-Preparing memory, the game starts in a few seconds...	frame.c:558
+Preparing memory, the game starts in a few seconds...	frame.c:559
 Press	sfx.c:77
 Press A to hop	egg.c:783
 Press A to start	egg.c:834
@@ -616,7 +616,7 @@ R36S	egg.c:1142
 R36SX (plain boot files)	sysinfo.c:115
 R36SX (V2.7 protected boot)	sysinfo.c:117
 Rail	sfx.c:111
-Rating	ginfo.c:252; listview.c:1067
+Rating	ginfo.c:252; listview.c:1078
 Read and write	appperm.c:741
 Read only	appperm.c:740
 Read or write error	x7files.c:375
@@ -624,7 +624,7 @@ Read-only	x7files.c:369
 Reading mode	dispage.c:89
 Red	handheld.c:37; tint.c:424; viewcards.c:1005
 Reduce motion	dispage.c:92
-Released	ginfo.c:256; listview.c:1074
+Released	ginfo.c:256; listview.c:1085
 REMOVE	secpage.c:1038; secpage.c:1282; switcher.c:1274
 Remove	secpage.c:308; secpage.c:310; secpage.c:370; switcher.c:1410
 Remove %s from the Game Switcher?	switcher.c:1405
@@ -707,7 +707,7 @@ Settings	nav.c:224; nav.c:245; setpages.c:182; ui.c:247
 Settings reset	reset.c:96
 Setup guide	ginfo.c:350
 Share of battery use	batpage.c:985
-Shelf	shelfview.c:1238; shelfview.c:1575
+Shelf	shelfview.c:1254; shelfview.c:1603
 Shell	sfx.c:97
 SHIFT	about.c:338; search.c:515; search.c:517; x7ui_core.c:1141
 Shift	kbd.c:350
@@ -770,19 +770,19 @@ Systems view, Games view	custpage.c:52
 Teal	tint.c:425; viewcards.c:1004
 TF card	aboutcards.c:422
 That name cannot be used	x7ui_core.c:1921; x7ui_core.c:1928
-The app crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:2108
-The app stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:2117
+The app crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:2183
+The app stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:2192
 The big games' graphics and sound files: made again at their next start	syspage.c:491
 The card could not be read.	storage.c:1683
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	custpage.c:447
 The computer still has X7DATA. Eject it there first.	usbxfer.c:803
 The data partition (X7DATA) is not ready.	emptyhome.c:694
-The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:2526
-The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:2535
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:2603
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:2612
 The file is empty	x7files.c:1496
 The folder "%s" and everything in it are removed from X7DATA.	options.c:314
 The folders are nested too deep	x7files.c:351
-The game can't take commands yet.	ingame.c:815
+The game can't take commands yet.	ingame.c:815; launch.c:1766
 The game can't take commands: cheats unchanged.	ingame.c:821
 The game card is not mounted.	x7files.c:1794
 The game file and its picture are removed from X7DATA.	options.c:318
@@ -790,8 +790,8 @@ The memory page could not be drawn.	mempage.c:366
 The memory use could not be read.	mempage.c:349; mempage.c:479
 The most it used, in %s	mempage.c:206
 The name is too long	x7files.c:362
-The port crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:2183
-The port stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:2211
+The port crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:2258
+The port stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:2286
 The R36S in About	sfx.c:95
 The rest of the card	appperm.c:608
 The security settings cannot be saved, so the PIN is not asked here.	x7files.c:402
@@ -804,16 +804,16 @@ There is no space left	x7files.c:364
 These files start the console. If you change them, it might not start any more. Go on?	x7files.c:577
 Third party licenses	about.c:195
 This app may not open that folder	x7ui_main.c:487
-This arcade game needs another emulator; see last-game.log.	launch.c:2531
+This arcade game needs another emulator; see last-game.log.	launch.c:2608
 This file is too big to view	x7files.c:1467; x7files.c:1486
 This folder is read-only	x7files.c:357
-This game is no longer on the card	launch.c:638; launch.c:2675; storage.c:953; switcher.c:1465; switcher.c:1481
+This game is no longer on the card	launch.c:639; launch.c:2752; storage.c:953; switcher.c:1465; switcher.c:1481
 This is not a text file	x7files.c:1446; x7files.c:1460; x7files.c:1491
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	x7files.c:353
 this menu	ingame.c:1234; ingame.c:1247
 This name cannot be used	x7files.c:360
 This PC	emptyhome.c:525
-This port needs a newer X7 Game system.	launch.c:2209
+This port needs a newer X7 Game system.	launch.c:2284
 This puts these back to what they were when the console was new:	reset.c:125
 Thump	sfx.c:96
 Time	syspage.c:307
@@ -893,7 +893,7 @@ X7DATA is almost full: games may not save.	games.c:3106
 X7DATA is in use: Transfer files could not start	usbxfer.c:899
 X7DATA is on the computer as a USB drive.	usbxfer.c:580
 X7DATA is read-only: games will not save. Check the card on a PC.	games.c:3103
-X7DATA still has problems: check the card on a PC.	launch.c:2653
+X7DATA still has problems: check the card on a PC.	launch.c:2730
 X7DATA total	about.c:172
 X7DATA used	about.c:170
 X7DATA will appear there as a USB drive.	usbxfer.c:586
