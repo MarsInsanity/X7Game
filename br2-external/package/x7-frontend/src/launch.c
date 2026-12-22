@@ -1970,9 +1970,12 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	 * Quit/Exit, a crash, a kill) is marked again. A no-op when the hold
 	 * saved, the time's-up state cleared it, a POWER save replaced it,
 	 * or a boot marker names it. One never loaded is left as it was:
-	 * marked, the next save would take its place. */
+	 * marked, the next save would take its place. None without the
+	 * record's identity from the launch (it could not be read then):
+	 * nothing would tell POWER's save from the old place, which the
+	 * load has already marked or dropped. */
 	if (from_switcher && !p.saved && folder && entry) {
-		if (!p.pos_pending && !p.pos_dropped)
+		if (!p.pos_pending && !p.pos_dropped && p.pos_id)
 			place_mark_older(&p, p.pos_id);
 		if (!p.pos_dropped) {
 			/* Exit from either menu keeps the position; come back

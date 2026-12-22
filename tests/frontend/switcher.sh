@@ -1029,6 +1029,30 @@ sw_ck "a position that already has a mark stays, and a plain start leaves it" \
 	       grep -q '^start' '$PGROOT/run/game.log' &&
 	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
 
+echo "== SW: a pick whose record could not be read at the launch: POWER's save stays =="
+SWBAD=$FE/sw-cardfail.so
+gcc -shared -fPIC -O1 -Wall -Wextra -o "$SWBAD" "$PGDIR/igaux/freadfail.c" -ldl ||
+	{ echo "FAIL: sw-cardfail.so"; fail=1; }
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+mkdir -p "$PGROOT/share/saves/snes"
+printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+rm -f "$PGROOT/run/game.log" "$OUT/swNoId-arm.ppm"
+# the one open of the record after the pick is the launch's, for its identity
+sw_run swNoId "$SW_HOLD,w200,sswNoId-arm,w200,A,w9000,q" \
+	LD_PRELOAD="$SWBAD" X7T_OPEN_FAIL="/$SW_M.pos" X7T_FAIL_TIMES=1 \
+	X7T_FAIL_AFTER="$OUT/swNoId-arm.ppm" \
+	ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0 \
+	X7FE_FAKE_GAME="exec env -u LD_PRELOAD python3 -I $PGDIR/igaux/latepower.py $PGROOT /share/saves/snes/mario.state%d $SW_M"
+sw_ck "the record could not be read at the launch, and the load was sent" \
+	sh -c "grep -q 'x7t: open fails' '$LOG/swNoId.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+sw_ck "POWER's save during that game keeps no older mark, and its marker" \
+	sh -c "grep -q 'POWER saved' '$PGROOT/run/game.log' &&
+	       grep -qx saved=1700000100 '$PGROOT/$SWPOS/$SW_M.pos' &&
+	       test ! -e '$PGROOT/$SWPOS/$SW_M.stale' &&
+	       grep -qx $SW_M '$PGROOT/$SWPOS/boot-resume'"
+
 if [ -n "${SW_ALONE:-}" ]; then
 	echo "== switcher: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"
