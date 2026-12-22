@@ -641,11 +641,42 @@ static int mark_key(const char *buf, int n, char *key)
 	return key_ok(key) ? 0 : -1;
 }
 
+/* a boot marker naming this key goes: 0 gone or not this one, -1 it is
+ * still there */
+static int drop_marker(const char *dir, const char *key)
+{
+	char mark[700], buf[MARK_MAX + 1], named[KEY_LEN + 1];
+	int n, rc = 0;
+
+	/* i18n: no */
+	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
+	n = read_small(mark, buf, MARK_MAX);
+	if (!mark_key(buf, n, named) && !strcmp(named, key) && drop(mark))
+		rc = -1;
+	/* a removal a power cut undoes would bring back an old place */
+	sync_parent(mark);
+	return rc;
+}
+
+void positions_boot_drop(const char *folder, const char *entry)
+{
+	char dir[600], key[KEY_LEN + 1], old[G_ENTRY_MAX];
+
+	if (!folder || !entry)
+		return;
+	path_of(dir, sizeof(dir), POS_DIR);
+	make_key(cur_profile(), folder, entry, key);
+	drop_marker(dir, key);
+	if (!games_legacy_key(folder, entry, old, sizeof(old))) {
+		make_key(cur_profile(), folder, old, key);
+		drop_marker(dir, key);
+	}
+}
+
 static int clear_exact(const char *profile, const char *folder,
 		       const char *entry)
 {
-	char dir[600], path[700], mark[700], key[KEY_LEN + 1];
-	char buf[MARK_MAX + 1], named[KEY_LEN + 1];
+	char dir[600], path[700], key[KEY_LEN + 1];
 	int rc = 0;
 
 	if (!folder || !entry)
@@ -666,17 +697,8 @@ static int clear_exact(const char *profile, const char *folder,
 		rc = -1;
 	/* a boot marker naming it: the next start must not resume a game
 	 * whose position is gone */
-	/* i18n: no */
-	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
-	{
-		int n = read_small(mark, buf, MARK_MAX);
-
-		if (!mark_key(buf, n, named) && !strcmp(named, key) &&
-		    drop(mark))
-			rc = -1;
-	}
-	/* a removal a power cut undoes would bring back an old place */
-	sync_parent(mark);
+	if (drop_marker(dir, key))
+		rc = -1;
 	return rc;
 }
 

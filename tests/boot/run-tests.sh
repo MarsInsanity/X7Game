@@ -859,7 +859,8 @@ t_keyscrub() {	# a bug report never gives the PIN away
 	new_env keyscrub
 	local L=$T/boot/x7game/logs f rep
 	for f in "$L/last-session.log" "$L/boot.log" "$L/boot-previous.log" \
-		"$T/run/x7-events.log" "$T/run/x7-boot-console.log"; do
+		"$T/run/x7-events.log" "$T/run/x7-boot-console.log" \
+		"$T/run/x7-frontend.log" "$T/run/x7-frontend-crash.log"; do
 		old_pin_log > "$f"
 	done
 	mkdir -p "$T/share/system/logs"
@@ -874,10 +875,16 @@ t_keyscrub() {	# a bug report never gives the PIN away
 	rep=$(cat "$T/out")
 	check "PIN the report is written" eval '[ "$lrc" = 0 ] && [ -f "$rep" ]'
 	check "PIN no button press from old logs is in the report" no_presses "$rep"
+	check "PIN ...the frontend's two error logs are in it, through the same filter" eval \
+		'grep -q "^== frontend errors (" "$rep" && grep -q "^== frontend errors before a crash (" "$rep"'
 	check "PIN ...POWER, volume, FN, the jack and the FN log stay" diag_kept "$rep"
 	check "PIN ...the /run files are redacted" eval \
 		'! grep -qE "run-secret|run-name" "$rep" && grep -qx "video_vsync = \"true\"" "$rep"'
 	check "PIN ...and its header says what it holds" grep -q "never the PIN. Read it before posting" "$rep"
+	rm -rf "$T/share"	# X7DATA not mounted: the safe menu's report
+	run "$T/sbin/x7-bugreport"
+	check "PIN without X7DATA the report is still written" \
+		eval '[ "$lrc" = 0 ] && [ -f "$(cat "$T/out")" ]'
 	prep "$OVL/usr/sbin/x7-report" "$T/sbin/x7-report"
 	run "$T/sbin/x7-report" session
 	check "PIN the session report drops old button lines from the event log" \
@@ -4386,6 +4393,180 @@ EOF
 		grep -q 'respawn:/usr/libexec/x7-padd-log' "$OVL/etc/inittab"
 }
 
+# x7-fe-start (inittab's line for the screen): the crash-loop fallback, run
+# on a fake /run and /proc/uptime with a frontend and a browser that only say
+# how they were started
+fe_env() {
+	W=$WORK/festart
+	export W
+	rm -rf "$W"
+	mkdir -p "$W/run" "$W/bin"
+	perl -pe '
+		BEGIN { $W = $ENV{W} }
+		s{^RUN=/run$}{RUN=$W/run};
+		s{/proc/uptime}{$W/uptime}g;
+		s{/usr/bin/x7-}{$W/bin/x7-}g;
+	' "$OVL/usr/libexec/x7-fe-start" > "$W/x7-fe-start"
+	cat > "$W/bin/x7-frontend" <<EOF
+#!/bin/sh
+echo "fe safe=\${X7FE_SAFE:-0} pid=\$\$" >> "$W/calls"
+echo "fe-says \$(cat "$W/uptime")" >&2
+test -e "$W/clean" && rm -f "$W/run/x7-fe-start.count"
+exit 0
+EOF
+	printf '#!/bin/sh\necho "browser $*" >> "%s/calls"\n' "$W" > "$W/bin/x7-browser"
+	chmod +x "$W/bin/x7-frontend" "$W/bin/x7-browser"
+}
+fe_start() {	# fe_start <uptime>: one start by init
+	echo "$1.42 3.00" > "$W/uptime"
+	env -i PATH="/usr/bin:/bin" $SHC "$W/x7-fe-start" > "$W/out" 2>&1
+}
+fe_calls() {	# what ran, in order: N normal, S safe, B the safe menu
+	sed -e 's/^fe safe=0.*/N/' -e 's/^fe safe=1.*/S/' \
+		-e 's/^browser --safe$/B/' "$W/calls" | tr -d '\n'
+}
+
+t_festart() {
+	local t
+
+	fe_env
+	for t in 100 103 106; do fe_start $t; done
+	check "FE three fast exits: normal, normal, safe" [ "$(fe_calls)" = NNS ]
+	fe_start 109
+	check "FE the fourth fast exit reaches the safe menu" [ "$(fe_calls)" = NNSB ]
+	check "FE ...which leaves no count behind" [ ! -e "$W/run/x7-fe-start.count" ]
+	fe_start 112
+	check "FE ...so Try again is a normal start" [ "$(fe_calls)" = NNSBN ]
+	check "FE the crashed starts' errors are kept" \
+		grep -q '^fe-says 109\|^fe-says 106' "$W/run/x7-frontend-crash.log"
+	check "FE ...and the log starts again" \
+		[ "$(cat "$W/run/x7-frontend.log")" = "fe-says 112.42 3.00" ]
+
+	fe_env
+	for t in 100 110 200 259; do fe_start $t; done
+	check "FE a start 60 s after the last resets the count" [ "$(fe_calls)" = NNNN ]
+	fe_start 318
+	check "FE ...and the count goes on from there" [ "$(fe_calls)" = NNNNS ]
+	fe_start 378
+	check "FE a safe start that ran a minute is followed by a normal one" \
+		[ "$(fe_calls)" = NNNNSN ]
+
+	fe_env
+	: > "$W/clean"
+	for t in 100 101 102 103 104 105; do fe_start $t; done
+	check "FE exits on purpose never count" [ "$(fe_calls)" = NNNNNN ]
+	check "FE ...and no crash log is made of them" [ ! -e "$W/run/x7-frontend-crash.log" ]
+
+	for t in '' 'x y' '3' '3 ' '9 100' '3 0100' '3 99999999999999999999' \
+		'08 09' '-1 -1' '3 100 5' '3 500'; do
+		fe_env
+		printf '%s\n' "$t" > "$W/run/x7-fe-start.count"
+		fe_start 101
+		check "FE a count file holding '$t' starts the frontend" [ "$(fe_calls)" = N ]
+	done
+	fe_env
+	mkdir "$W/run/x7-fe-start.count"
+	fe_start 100
+	check "FE a count that cannot be read or written starts the frontend" \
+		[ "$(fe_calls)" = N ]
+	fe_env
+	mkdir "$W/run/x7-frontend.log"
+	fe_start 100
+	check "FE a log that cannot be opened starts the frontend" [ "$(fe_calls)" = N ]
+	fe_env
+	rm -rf "$W/run"
+	for t in 100 101 102 103; do fe_start $t; done
+	check "FE no /run: the frontend starts all the same" [ "$(fe_calls)" = NNNN ]
+	fe_env
+	env -i PATH="/usr/bin:/bin" $SHC "$W/x7-fe-start" > "$W/out" 2>&1
+	check "FE no uptime: the frontend starts" [ "$(fe_calls)" = N ]
+	fe_env
+	rm -f "$W/bin/x7-browser"
+	for t in 100 101 102 103; do fe_start $t; done
+	check "FE no x7-browser: the frontend, not a dead screen" [ "$(fe_calls)" = NNSN ]
+
+	fe_env
+	head -c 70000 /dev/zero | tr '\000' x > "$W/run/x7-frontend.log"
+	echo "1 100" > "$W/run/x7-fe-start.count"
+	fe_start 101
+	check "FE a crash keeps only the log's tail" \
+		[ "$(wc -c < "$W/run/x7-frontend-crash.log")" -le 16500 ]
+
+	# a segfault says nothing: the header alone, with the count and the
+	# uptime, after what an earlier crash left
+	fe_env
+	echo "an earlier crash's words" > "$W/run/x7-frontend-crash.log"
+	echo "2 100" > "$W/run/x7-fe-start.count"
+	fe_start 101
+	check "FE a crash that said nothing still leaves its count and uptime" \
+		grep -qx '== the start counted 2, at uptime 100 s, did not end on purpose ==' \
+		"$W/run/x7-frontend-crash.log"
+	check "FE ...and an earlier crash's words stay" \
+		grep -q "an earlier crash's words" "$W/run/x7-frontend-crash.log"
+
+	fe_env
+	mkdir "$W/run/x7-frontend-crash.log"
+	echo old > "$W/run/x7-frontend.log"
+	echo "1 100" > "$W/run/x7-fe-start.count"
+	fe_start 101
+	check "FE a crash log that cannot be written still empties the log" \
+		[ "$(cat "$W/run/x7-frontend.log")" = "fe-says 101.42 3.00" ]
+
+	fe_env
+	echo "100.0 1" > "$W/uptime"
+	env -i PATH="/usr/bin:/bin" $SHC -c 'echo $$ > "$1/wpid"; exec '"$SHC"' "$1/x7-fe-start"' x "$W" 2>/dev/null
+	check "FE the frontend takes the wrapper's process (exec, no fork)" \
+		grep -qx "fe safe=0 pid=$(cat "$W/wpid")" "$W/calls"
+	check "FE inittab respawns the frontend through the wrapper" \
+		grep -qx 'tty1::respawn:/bin/sh /usr/libexec/x7-fe-start' "$OVL/etc/inittab"
+}
+
+# x7-browser --safe, the real program with its devices faked (safemenu.c)
+t_safemenu() {
+	local W=$WORK/safemenu rc_
+
+	rm -rf "$W"
+	mkdir -p "$W/input"
+	: > "$W/input/event0"
+	if ! gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -U_FORTIFY_SOURCE \
+		-o "$W/safemenu" "$HERE/safemenu.c" \
+		-Wl,--wrap=opendir,--wrap=fopen,--wrap=open,--wrap=ioctl,--wrap=read \
+		-Wl,--wrap=popen,--wrap=execl,--wrap=sleep 2> "$W/cc.err"; then
+		cat "$W/cc.err"
+		bad "SAFE x7-browser builds for the safe menu test"
+		return
+	fi
+	sm() {	# sm <keys> [args]: stdout in out, what it did in did
+		SAFEMENU_INPUT=$W/input "$W/safemenu" "$@" > "$W/out" 2> "$W/did"
+		rc_=$?
+	}
+	sm A --safe
+	check "SAFE Try again leaves the menu (init starts the wrapper again)" [ "$rc_" = 0 ]
+	for t in 'Try again' 'Save bug report' 'Restart' 'Power off'; do
+		check "SAFE the menu offers $t" grep -q "$t" "$W/out"
+	done
+	check "SAFE no game list, no system list, no file opened for one" \
+		eval '! grep -q "Systems\|System information\|X7DATA/roms" "$W/out" &&
+		      ! grep -q "/share\|systems.txt" "$W/did"'
+	check "SAFE the screen is put back to 32 bits and page 1 first" \
+		grep -qx 'OPEN /dev/fb0' "$W/did"
+	sm '' --safe
+	check "SAFE with no button pressed the menu stays" [ "$rc_" = 3 ]
+	SAFEMENU_REPORT='echo /boot/x7game/logs/bugreport-1.txt' sm DADDDA --safe
+	check "SAFE Save bug report runs x7-bugreport and says where it is" \
+		eval 'grep -q "^POPEN /usr/sbin/x7-bugreport" "$W/did" &&
+		      grep -q "Saved on the X7GAME partition: x7game/logs/bugreport-1.txt" "$W/out"'
+	sm DA --safe
+	check "SAFE a bug report that fails says so" \
+		grep -q 'The bug report could not be saved' "$W/out"
+	sm DDA --safe
+	check "SAFE Restart asks init to reboot" grep -qx 'EXEC /sbin/reboot' "$W/did"
+	sm DDDA --safe
+	check "SAFE Power off asks init to power off" grep -qx 'EXEC /sbin/poweroff' "$W/did"
+	sm ''
+	check "SAFE without --safe it is the game list as before" grep -q 'Systems' "$W/out"
+}
+
 t_remote_wake() {	# V1: remote_wake wakes x7-remoted with no pkill applet
 	new_env remotewake
 	: > "$T/kmsg"
@@ -4472,7 +4653,7 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
 		: > "$W/usr/sbin/$f"
 	done
-	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-keyscrub; do
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub; do
 		: > "$W/usr/libexec/$f"
 	done
 	# no x7-remoted binary: post-build may fail later at the retroarch
@@ -5119,6 +5300,8 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 # (the stock files are pinned once: nothing here depends on the shell)
 t_stock
 t_dp_entry34
+SHN=host
+t_safemenu
 for SHN in $SHELLS; do
 	case $SHN in
 	busybox) SHC="$BB sh" ;;
@@ -5177,6 +5360,7 @@ for SHN in $SHELLS; do
 	t_usbxfer
 	t_remote_wake
 	t_paddlog
+	t_festart
 	t_bootpage
 	t_kexec
 	t_ports

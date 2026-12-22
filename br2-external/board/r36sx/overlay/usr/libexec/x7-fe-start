@@ -1,0 +1,70 @@
+#!/bin/sh
+# X7 Game: init's respawn line for the screen (/etc/inittab), the way out of
+# a crash loop. It counts the starts in /run (RAM): one within 60 s of the
+# last adds one, a later one starts over, and a frontend that leaves on
+# purpose removes the count (safestart.c).
+#   starts 1 and 2: the frontend;
+#   start 3: the frontend with X7FE_SAFE=1 (no settings read or written);
+#   start 4: the count is cleared and the safe menu runs (x7-browser --safe).
+# It always execs, never forks a frontend: S90x7games and x7-bench look for
+# the x7-frontend process. Whatever goes wrong here, the frontend starts.
+#
+# The frontend's errors go to /run/x7-frontend.log, which it keeps small
+# itself; each start that died leaves a header in x7-frontend-crash.log, with
+# what it had written.
+# x7-bugreport reads both.
+RUN=/run
+COUNT=$RUN/x7-fe-start.count
+LOG=$RUN/x7-frontend.log
+CRASH=$RUN/x7-frontend-crash.log
+FE=/usr/bin/x7-frontend
+BROWSER=/usr/bin/x7-browser
+
+unset X7FE_SAFE X7FE_LOG
+
+up=
+read -r up _ 2>/dev/null < /proc/uptime
+up=${up%%.*}
+case "$up" in ''|*[!0-9]*) up=0 ;; esac
+
+# the last start, "<count> <uptime>": there when it did not leave on purpose
+n=1
+last=
+at=
+if test -f "$COUNT"; then
+	read -r last at 2>/dev/null < "$COUNT"
+	# a header even when nothing was said (a segfault says nothing), after
+	# what the crashes before left; the newest 16 KB of it
+	{ cat "$CRASH"
+	  echo "== the start counted $last, at uptime $at s, did not end on purpose =="
+	  cat "$LOG"; } 2>/dev/null | tail -c 16384 2>/dev/null > "$CRASH.new" &&
+		mv -f "$CRASH.new" "$CRASH" 2>/dev/null
+	# emptied even when the copy failed: /run may be full
+	true 2>/dev/null > "$LOG"
+fi
+# digits only, and no leading 0 (the shell would read it as octal)
+case "$at" in
+''|*[!0-9]*|0?*|??????????*) ;;
+*)
+	case "$last" in
+	[1-3])
+		d=$((up - at))
+		test "$d" -ge 0 && test "$d" -lt 60 && n=$((last + 1))
+		;;
+	esac
+	;;
+esac
+
+if test "$n" -ge 4 && test -x "$BROWSER"; then
+	rm -f "$COUNT"
+	exec "$BROWSER" --safe
+fi
+echo "$n $up" 2>/dev/null > "$COUNT"
+test "$n" = 3 && export X7FE_SAFE=1
+
+# (a redirection that fails on exec would end the shell: tried first)
+if (true >> "$LOG") 2>/dev/null; then
+	export X7FE_LOG="$LOG"
+	exec "$FE" 2>> "$LOG"
+fi
+exec "$FE"

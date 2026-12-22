@@ -41,6 +41,7 @@
 #include "perf.h"
 #include "pinpick.h"
 #include "ripple.h"
+#include "safestart.h"
 #include "scenes.h"
 #include "search.h"
 #include "security.h"
@@ -417,6 +418,7 @@ static void tick_state(void)
 {
 	/* a settings change still waiting (a burst) */
 	sysconf_tick(now_ms());
+	safestart_tick(state != ST_LOCK);
 	/* the OTG cable, once a second; the computer's hold on X7DATA while
 	 * there is one (it waits for x7-usb-transfer, so it stands here, after
 	 * the frame, and not in the middle of one) */
@@ -789,6 +791,12 @@ static void handle_key(int k)
 		/* now X7DATA may be read - unless the console is going
 		 * down (a SIGTERM during the repair's wait) */
 		if (!repair_open && !quit_sig) {
+			/* at the start, the question may have waited past
+			 * x7-fe-start's 60 s: a crash in this first read must
+			 * still add up. Not after a transfer: an old count
+			 * would turn one crash into a safe start */
+			if (!share_was.live)
+				safestart_again();
 			load_games_in(share_was.live && share_was.keep_page);
 			share_restore();
 		}
@@ -1260,5 +1268,6 @@ int main(void)
 	sec_play_flush();	/* the play counted since the last write */
 	sfx_release();
 	fb_close();
+	safestart_done();
 	return 0;
 }

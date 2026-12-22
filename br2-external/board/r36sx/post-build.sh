@@ -13,7 +13,7 @@ chmod 0755 "$TARGET"/etc/init.d/S*x7* "$TARGET"/etc/init.d/rcS \
 	"$TARGET/usr/libexec/x7-usb-shell" "$TARGET/usr/libexec/x7-devopts" \
 	"$TARGET/usr/libexec/x7-say" "$TARGET/usr/libexec/x7-clock" \
 	"$TARGET/usr/libexec/x7-battery" "$TARGET/usr/libexec/x7-padd-log" \
-	"$TARGET/usr/libexec/x7-keyscrub"
+	"$TARGET/usr/libexec/x7-fe-start" "$TARGET/usr/libexec/x7-keyscrub"
 
 # Start scripts with nothing to do: there is no /etc/sysctl.conf or
 # /etc/sysctl.d (S02sysctl would still run find, xargs and logger at every
