@@ -1791,7 +1791,9 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 		 * quit, boot resume or not. Say why and keep playing. */
 		fprintf(stderr, "x7-frontend: the position was not saved: "
 			"the game goes on\n");
-		set_toast(T("Could not save the position: the game goes on"));
+		/* said by the FN menu, as a refusal above: a toast of ours
+		 * is not drawn over a running game */
+		g->notice = T("Could not save the position: the game goes on");
 		return;
 	} else
 		p->saved = 1;		/* a fresh position: no older mark to keep */
