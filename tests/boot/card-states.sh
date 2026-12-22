@@ -427,6 +427,28 @@ t_cardlib() {
 		echo "after $fs $probe $d"' x "$lib" > "$T/out" 2>&1
 	check "CARDLIB x7_data_mount leaves the caller's variables and EXIT trap alone" \
 		eval '[ "$(cs_lines "$T/out")" = "after mine mine mine; trap" ] && grep -qx "$T/share" "$T/mounted"'
+	# "mine" is for the guard this process wrote, and no reason to mount
+	# what the gadget shows the PC
+	cs_mine() {	# cs_mine <the guard's pid, or self> <the drive's partition>
+		rm -rf "$T/run"
+		mkdir "$T/run"
+		echo "$T/boot" > "$T/mounted"
+		echo "$2" > "$CS_LUN/file"
+		env -i PATH="$T/stub:$T/real" $SHC -c '
+			. "$1"
+			test "$2" = self && set -- "$1" $$
+			echo "$2 exfat" > "$GUARD"
+			x7_data_mount	# (without the word: never)
+			x7_data_mount mine
+			read -r p f < "$GUARD"
+			test "$p $f" = "$2 exfat" && echo kept' x "$lib" "$1" > "$T/out" 2>&1
+		echo "$(grep -cx "$T/share" "$T/mounted") $(cs_lines "$T/out")"
+	}
+	check "CARDLIB a mount under one's own guard works, and leaves the guard" [ "$(cs_mine self "")" = "1 kept" ]
+	check "CARDLIB ...under another's it does not" [ "$(cs_mine $CS_OLD "")" = "0 kept" ]
+	check "CARDLIB ...nor under one's own with the drive on the PC" \
+		[ "$(cs_mine self "$T/dev/mmcblk0p4")" = "0 kept" ]
+	echo > "$CS_LUN/file"
 	cp "$lib" "$T/lib.whole"
 	n=$(grep -n '^x7_data_mount()' "$T/lib.whole" | cut -d: -f1)
 	for how in missing half "without its end"; do

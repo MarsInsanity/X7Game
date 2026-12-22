@@ -218,8 +218,7 @@ start() {
 		if ! x7_data_mounted; then
 			if ! x7_data_mount_back; then
 				# X7DATA is not mounted here: keep the guard
-				# (put back) so status is ejected and stop retries
-				# the mount
+				# so status is ejected and stop retries the mount
 				x7_data_unlock
 				klog "X7DATA is in use and could not be mounted back: stop will retry" 4
 				return 2
@@ -285,8 +284,8 @@ start() {
 		if test "$("$GADGET" storage-state)" = off; then
 			if ! x7_data_mount_back; then
 				# the card was verified: no dirty marker; the guard
-				# is back (put back as it was) so status is
-				# ejected and stop retries the mount
+				# is still there, so status is ejected and stop
+				# retries the mount
 				x7_data_unlock
 				klog "USB drive: X7DATA could not be mounted back after the refusal: stop will retry" 4
 				return 5
