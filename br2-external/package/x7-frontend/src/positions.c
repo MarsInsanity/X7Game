@@ -511,6 +511,11 @@ static int drop_mark_failed(const char *dir, const char *key,
 
 	if (markable(dir, key, ids, slot) != 0)
 		return 0;
+	/* this key's mark is on the card (the other key's is the one that
+	 * failed, or it was marked before): put_small() leaves it alone when
+	 * it fails, and nothing resumes a marked record */
+	if (is_stale(dir, key))
+		return 0;
 	/* i18n: no */
 	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
 	n = read_small(mark, buf, MARK_MAX);
