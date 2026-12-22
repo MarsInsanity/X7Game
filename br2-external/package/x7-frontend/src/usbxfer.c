@@ -351,21 +351,29 @@ static int xfer_run(const char *arg, int ms, char *out, size_t n, int watch)
 	return xfer_run_args(arg, NULL, ms, out, n, watch);
 }
 
+/* the gadget itself is off: a guard-only "ejected" reads off here, while a
+ * PC Eject (the storage function still bound) reads ejected and its stop
+ * re-enumerates the gadget */
+static int gadget_off(void)
+{
+	char out[24];
+
+	out[0] = 0;
+	if (xfer_run("gadget-state", QUICK_MS, out, sizeof(out), 0) != 0)
+		return 0;	/* no answer: assume a change, keep quiet */
+	return !strcmp(out, "off");
+}
+
 /* a command that changes the gadget: the cable's state flaps for a while.
- * A stop with the gadget already off (ejected or off: the PC has let go)
- * only mounts X7DATA, so it keeps no quiet time: a genuine new plug must
- * not be dropped by an idle retry. */
+ * A stop with the gadget really off only mounts X7DATA, so it keeps no
+ * quiet time: a genuine new plug must not be dropped by an idle retry. */
 static int xfer_change_args(const char *arg, const char *arg2, int ms,
 			    int watch)
 {
 	int rc, gadget = 1;
 
-	if (!strcmp(arg, "stop")) {
-		int xs = xfer_status();
-
-		if (xs == XS_OFF || xs == XS_EJECTED)
-			gadget = 0;
-	}
+	if (!strcmp(arg, "stop") && gadget_off())
+		gadget = 0;
 	rc = xfer_run_args(arg, arg2, ms, NULL, 0, watch);
 	if (gadget)
 		quiet_until = now_ms() + QUIET_MS;
@@ -657,17 +665,19 @@ static int repair_running(void)
 	return strstr(buf, "x7-datarepair") || strstr(buf, "x7-usb-transfer");
 }
 
-/* a stop that returned 2 still needs the retry loop: the guard was kept
- * (status ejected), or x7-datarepair owns the repair lock and the guard
- * was not restored (status off; it mounts X7DATA when its check ends).
- * An unknown or busy status does not end the retry either. */
+/* a stop that returned 2 still needs the retry loop unless X7DATA is
+ * mounted now (healthy: reload the lists and end) or the PC has it.
+ * Status ejected, off with the card still unmounted, unknown or busy:
+ * keep retrying whether a repair lock is running or not. */
 static int stop_retry_wanted(void)
 {
 	int xs = xfer_status();
 
-	if (xs == XS_EJECTED || xs == XS_UNKNOWN || xs == XS_BUSY)
-		return 1;
-	return xs == XS_OFF && repair_running();
+	if (xs == XS_ON)
+		return 0;
+	if (xs == XS_OFF && share_mounted())
+		return 0;
+	return 1;
 }
 
 /* stop returned 2 with the guard kept and status ejected: retry a few
@@ -784,20 +794,26 @@ static void do_stop(void (*go)(void))
 			go();
 		return;
 	case 2:
-		/* not mounted. A repair still holds the repair lock or a
-		 * verified card could not be mounted back: the stop kept
-		 * the guard (status ejected). Retry a bounded number of
-		 * times (the last try final); the screen stays up meanwhile. */
+		/* not mounted. A repair holds the repair lock, or the card
+		 * was not mounted back yet: retry a bounded number of times
+		 * (the last try final); the screen stays up meanwhile. When
+		 * the card is mounted now (a check mounted it itself) the
+		 * lists are read again and the retry ends. */
 		if (stop_retry_wanted()) {
 			stop_ejected_retry();
 			return;
 		}
-		stop_tries = 0;
-		remount_pending = 0;
-		ux = UX_IDLE;
-		share_back(0);
-		if (!repair_running())
-			set_toast(T("X7DATA could not be mounted again"));
+		{
+			int mounted = share_mounted();
+
+			stop_tries = 0;
+			remount_pending = 0;
+			ux = UX_IDLE;
+			share_back(0);
+			if (!mounted && !repair_running())
+				set_toast(T("X7DATA could not be mounted "
+					    "again"));
+		}
 		return;
 	case 3:
 		set_toast(T("The computer still has X7DATA. Eject it there "
@@ -888,10 +904,19 @@ static void do_start(void)
 			return;
 		}
 		if (s == 2 && stop_retry_wanted()) {
-			/* guard kept, or x7-datarepair mounts it itself:
-			 * same bounded retry as do_stop() */
+			/* not mounted and not the PC's: retry, whether a
+			 * repair lock is running or has just let go */
 			go_on();
 			stop_ejected_retry();
+			return;
+		}
+		if (s == 2 && share_mounted()) {
+			/* the check mounted X7DATA itself: read the lists
+			 * again, no retry needed */
+			remount_pending = 0;
+			ux = UX_IDLE;
+			share_back_keep(0);
+			set_toast(T("Transfer files could not start"));
 			return;
 		}
 	}
@@ -1458,11 +1483,13 @@ void usbx_init(void)
 			 * before anything is read */
 			repair_open = 1;
 		} else if (rc == 2 && stop_retry_wanted()) {
-			/* guard kept, or x7-datarepair mounts it itself:
-			 * retry on the screen with the same bounded loop
-			 * do_stop() uses, child mode too (remounting is not
-			 * starting a transfer) */
+			/* not mounted and not the PC's: retry on the screen
+			 * with the same bounded loop do_stop() uses, child
+			 * mode too (remounting is not starting a transfer) */
 			retry_stop = 1;
+		} else if (rc == 2 && share_mounted()) {
+			/* the check mounted X7DATA itself: main() reads the
+			 * lists below, no retry and no toast */
 		} else if (rc > 1 || rc < 0) {
 			set_toast(T("X7DATA could not be mounted again"));
 		}

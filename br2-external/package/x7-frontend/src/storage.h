@@ -15,9 +15,15 @@
 #ifndef X7_STORAGE_H
 #define X7_STORAGE_H
 
+struct page;
+
 /* everything the Storage pages hold goes (the scan, the model, the
  * shelves): when the Storage page closes, when the Settings tab is left,
  * before a game or an app. The pages open it again when they are shown */
 void storage_release(void);
+/* 1 when p is the Storage page or one of its own pages: built from what
+ * the card held when it opened, so a card read again closes it back to
+ * Settings */
+int storage_on_page(const struct page *p);
 
 #endif

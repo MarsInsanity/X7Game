@@ -1878,6 +1878,8 @@ EOF
 		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 	xfer status
 	check "XFER-1 status: on" grep -qx on "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-1 gadget-state: on" grep -qx on "$T/xfer.out"
 
 	# nothing else may take it back meanwhile
 	usbnet_run net-sync
@@ -1895,6 +1897,9 @@ EOF
 	echo "" > "$MS/lun.0/file"
 	xfer status
 	check "XFER-5 the PC's Eject: status ejected" grep -qx ejected "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-5 ...gadget-state ejected (the storage function is still bound)" \
+		grep -qx ejected "$T/xfer.out"
 	xfer stop
 	rc=$?
 	check "XFER-6 stop: exit 0, X7DATA mounted here again" \
@@ -2206,6 +2211,9 @@ exit 0'
 	xfer status
 	check "XFER-11 a guard with the drive back: status ejected (stop finishes it)" \
 		grep -qx ejected "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-11 ...gadget-state off (a guard does not make the gadget ejected)" \
+		grep -qx off "$T/xfer.out"
 	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
 	mv "$T/mounted.new" "$T/mounted"
 	xfer stop
