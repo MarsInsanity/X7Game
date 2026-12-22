@@ -217,9 +217,12 @@ Save/Load pages.
   loads its state); `start_game_at()` does the same for any start of a
   game with a position; `launch_boot_resume()` is the direct start at
   boot. `ingame.c`: Exit Game calls `positions_clear()` unless a load is still
-   pending or the game came from the switcher - then the entry and the state it was opened with are
-   kept (marked `.stale`), nothing newer is saved, and the way back ends
-   in the switcher on that game.
+   pending or the game came from the switcher. A game from the switcher keeps
+   the entry and the state it was opened with (marked `.stale` once the load
+   was sent), nothing newer is saved, and the way back ends in the switcher
+   on that game. Any other game with its load still pending keeps the entry
+   as it is, unmarked (nothing was played from it), and goes back the usual
+   way.
 - Frontend `positions.c` (read side), `switcher.c` (the UI, Home's FN
   hold), `input.c` (FN on Home), Settings > System rows for both switches.
 - The picture frame: a code-built model like the consoles
