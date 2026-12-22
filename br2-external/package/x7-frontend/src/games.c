@@ -1413,12 +1413,15 @@ static int rm_tree(const char *path, dev_t root_dev, const char *start,
 		rewinddir(d);
 		err = rm_dir(d, root_dev, &kept, start, bytes, 1);
 	}
-	if (!err && start && !fstatat(dirfd(d), start, &st,
-				      AT_SYMLINK_NOFOLLOW)) {
-		if (unlinkat(dirfd(d), start, 0))
+	if (!err && start) {
+		if (fstatat(dirfd(d), start, &st, AT_SYMLINK_NOFOLLOW)) {
+			if (errno != ENOENT)
+				err = -1;	/* the game may be there */
+		} else if (unlinkat(dirfd(d), start, 0)) {
 			err = -1;
-		else if (S_ISREG(st.st_mode))
+		} else if (S_ISREG(st.st_mode)) {
 			*bytes += (uint64_t)st.st_size;
+		}
 	}
 	closedir(d);
 	if (err)
