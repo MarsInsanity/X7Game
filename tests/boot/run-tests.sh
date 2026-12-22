@@ -1053,6 +1053,66 @@ t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
 	check "SYS-9 ...said in the kernel log" grep -q "made read-only" "$T/dev/kmsg"
 }
 
+t_sys16() {	# SYS-16: power-off never cuts a repair of X7DATA short
+	new_env sys16
+	rm -f "$T/sbin/x7-datapart"
+	stub x7-datapart-stub 'echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=ours entry2_sectors=1902848 fs=exfat fs_sectors=1902848 dirty=1" | tr " " "\n"'
+	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	: > "$T/dev/mmcblk0p4"
+	stub fsck.exfat ': > "$T/fsck.started"; "$REAL/sleep" 2; echo "fsck.exfat done" >> "$EV"'
+	echo exfat > "$T/run/x7-data.dirty"
+	echo "$T/share" >> "$T/mounted"
+	# as from the frontend: the signals reach its whole process group
+	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$T/sbin/x7-datarepair" > "$T/out" 2>&1 &
+	local bg=$! i=0 pg
+	while [ ! -e "$T/fsck.started" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+	pg=$(cat "$T/run/x7-datarepair.lock/pid" 2>/dev/null)
+	kill -HUP -- "-${pg:-x}" 2>/dev/null
+	kill -TERM -- "-${pg:-x}" 2>/dev/null
+	wait "$bg" 2>/dev/null
+	i=0
+	while [ -e "$T/run/x7-datarepair.lock" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+	check "SYS-16 SIGHUP and SIGTERM during a repair: the checker finishes" has "fsck.exfat done"
+	check "SYS-16 ...then X7DATA is mounted again and the lock given back" \
+		eval 'grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-datarepair.lock" ]'
+
+	# rcK waits, saying so
+	new_env sys16b
+	lock_holder x7-datarepair
+	local live=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$live" > "$T/run/x7-datarepair.lock/pid"
+	# the repair ends while power-off waits (a real wait: BusyBox ash runs
+	# its own sleep, not a stub)
+	rm -f "$T/stub/sleep"
+	( "$T/real/sleep" 2; rm -rf "$T/run/x7-datarepair.lock" ) &
+	local ender=$! t0
+	t0=$(date +%s)
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 power-off during a repair: says it waits" has "say .*being repaired"
+	check "SYS-16 ...goes on once it has ended" \
+		eval '[ $(($(date +%s) - t0)) -ge 1 ] && [ $(($(date +%s) - t0)) -le 30 ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ] && ! grep -q "still runs" "$T/dev/kmsg" 2>/dev/null'
+	wait "$ender" 2> /dev/null
+	# the bound, counted with a stub where the shell uses it
+	if [ "$SHN" != busybox ]; then
+		mkdir "$T/run/x7-datarepair.lock"
+		echo "$live" > "$T/run/x7-datarepair.lock/pid"
+		stub sleep 'echo "sleep $*" >> "$EV"'
+		: > "$EV"
+		run "$T/initd/S90x7games" stop
+		check "SYS-16 one that never ends: 180 seconds, then on, noted" \
+			eval '[ "$(grep -c "^sleep 1" "$EV")" = 180 ] && grep -q "still runs" "$T/dev/kmsg"'
+	fi
+	kill "$live" 2> /dev/null
+	wait "$live" 2> /dev/null
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 a dead repair's lock: no wait, nothing said" eval '! has "^say"'
+}
+
 t_poff() {	# S90x7games at power-off: SIGTERM, a bounded wait, then SIGKILL
 	local fake=$WORK/x7-fakegame
 	if [ -z "${FAKEGAME:-}" ]; then
@@ -4830,6 +4890,7 @@ for SHN in $SHELLS; do
 	t_sys6
 	t_sys9
 	t_sys15
+	t_sys16
 	t_poff
 	t_sys8
 	t_sys13
