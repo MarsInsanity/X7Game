@@ -180,6 +180,9 @@ x7_data_mount() (	# x7_data_mount [mine]
 # x7_data_mount for a transfer that ends before the PC had the drive, under
 # its own guard: the guard stays as it is, so nobody takes X7DATA for free
 # meanwhile, and a transfer killed here is still there for "stop" to finish.
+# (Not after a check that found problems: start drops the guard before this
+# there. Killed in that mount, it leaves the marker and its locks: "status"
+# says off, though X7DATA may not be mounted, and "stop" mounts it.)
 # 1 when X7DATA is not mounted after the try.
 x7_data_mount_back() {
 	x7_data_mount mine > /dev/null 2>&1
