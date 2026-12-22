@@ -704,6 +704,25 @@ ck "SF8 delete: the .m3u and the file it names went" \
 ck "SF8 delete: the other game in that sub-folder stayed" \
    test -s "$X8/share/roms/psx/Pack/discs/extra.sfc"
 
+# two playlists of one disc: deleting one keeps the disc whole (a kept
+# sheet's tracks are kept too)
+M8=$SFR/twom3u
+sf_tree "$M8"
+sf_put "$M8" 'Cat/a.m3u' 'd1.cue
+'
+sf_put "$M8" 'Cat/b.m3u' 'd1.cue
+'
+sf_put "$M8" 'Cat/d1.cue' 'FILE "d1.bin" BINARY
+'
+sf_put "$M8" 'Cat/d1.bin'
+sf_put "$M8" 'Cat/z.sfc'
+sf_run sf8o "$M8" "w200,A,w1024,A,w1024,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+ck "SF8 delete: two playlists of one disc: the chosen one went" \
+   test ! -e "$M8/share/roms/psx/Cat/a.m3u"
+ck "SF8 delete: and the disc the other lists is whole" \
+   test -e "$M8/share/roms/psx/Cat/b.m3u" -a \
+	-e "$M8/share/roms/psx/Cat/d1.cue" -a -e "$M8/share/roms/psx/Cat/d1.bin"
+
 # the caps: a 64 KiB sheet and a sheet that names 512+ files are not read
 # (the folder is a category and the index one entry); a category of 1000
 # .cue games has them all and the scan reads no sheet
