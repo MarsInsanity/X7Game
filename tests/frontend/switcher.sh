@@ -867,7 +867,8 @@ sw_ck "a crash keeps the entry: no SIGTERM from us, record and picture stay" \
 sw_ck "the crash reason is shown over the switcher" \
 	sh -c "grep -qF 'x7fe: toast The emulator crashed (signal 9)' '$LOG/swCrash.err' &&
 	       grep -qF 'x7fe: switcher open n=1' '$LOG/swCrash.err' &&
-	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swCrash.err'"
+	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swCrash.err' &&
+	       grep -qF 'x7fe: switcher arrive' '$LOG/swCrash.err'"
 rm -f "$PGROOT/run/game.log"
 sw_run swPlainAfterCrash "w300,A,w1600,A,w4500,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
@@ -997,7 +998,7 @@ sw_fresh
 SW_M=$(sw_pos snes mario.smc 1700000000)
 mkdir -p "$PGROOT/share/saves/snes"
 printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
-mkdir -p "$PGROOT/$SWPOS/$SW_M.stale"	# the mark's name cannot be written
+mkdir -p "$PGROOT/$SWPOS/$SW_M.stale.tmp"	# the mark cannot be written
 rm -f "$PGROOT/run/game.log"
 sw_run swMarkFail "$SW_HOLD,w200,A,w9000,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
@@ -1012,6 +1013,114 @@ sw_run swMarkFailPlain "w300,A,w1600,A,w4500,q" \
 sw_ck "a plain start cannot load the unmarked position" \
 	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
 	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
+# something already at the mark's own name counts as the mark: the position
+# cannot be resumed, so it stays
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+mkdir -p "$PGROOT/share/saves/snes" "$PGROOT/$SWPOS/$SW_M.stale"
+printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+rm -f "$PGROOT/run/game.log"
+sw_run swMarkThere "$SW_HOLD,w200,A,w9000,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
+rm -f "$PGROOT/run/game.log"
+sw_run swMarkTherePlain "w300,A,w1600,A,w4500,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "...and the switcher comes back to it" \
+	grep -qF 'x7fe: switcher requested' "$LOG/swMarkThere.err"
+sw_ck "a position that already has a mark stays, and a plain start leaves it" \
+	sh -c "test -f '$PGROOT/$SWPOS/$SW_M.pos' &&
+	       grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
+
+echo "== SW: a pick whose record could not be read at the launch: POWER's save stays =="
+SWBAD=$FE/sw-cardfail.so
+gcc -shared -fPIC -O1 -Wall -Wextra -o "$SWBAD" "$PGDIR/igaux/freadfail.c" -ldl ||
+	{ echo "FAIL: sw-cardfail.so"; fail=1; }
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+mkdir -p "$PGROOT/share/saves/snes"
+printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+rm -f "$PGROOT/run/game.log" "$OUT/swNoId-arm.ppm"
+# the one open of the record after the pick is the launch's, for its identity
+sw_run swNoId "$SW_HOLD,w200,sswNoId-arm,w200,A,w9000,q" \
+	LD_PRELOAD="$SWBAD" X7T_OPEN_FAIL="/$SW_M.pos" X7T_FAIL_TIMES=1 \
+	X7T_FAIL_AFTER="$OUT/swNoId-arm.ppm" \
+	ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0 \
+	X7FE_FAKE_GAME="exec env -u LD_PRELOAD python3 -I $PGDIR/igaux/latepower.py $PGROOT /share/saves/snes/mario.state%d $SW_M"
+sw_ck "the record could not be read at the launch, and the load was sent" \
+	sh -c "grep -q 'x7t: open fails' '$LOG/swNoId.err' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+sw_ck "POWER's save during that game keeps no older mark, and its marker" \
+	sh -c "grep -q 'POWER saved' '$PGROOT/run/game.log' &&
+	       grep -qx saved=1700000100 '$PGROOT/$SWPOS/$SW_M.pos' &&
+	       test ! -e '$PGROOT/$SWPOS/$SW_M.stale' &&
+	       grep -qx $SW_M '$PGROOT/$SWPOS/boot-resume'"
+
+echo "== SW: a start that does not load the place marks it =="
+sw_plain() {	# <tag> [ENV=VALUE...]: a start from the Game page
+	local tag=$1
+
+	shift
+	rm -f "$PGROOT/run/game.log"
+	sw_run "$tag" "w300,A,w1600,A,w4500,q" \
+		X7FE_FAKE_GAME="exec env -u LD_PRELOAD python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d" \
+		"$@"
+}
+sw_place() {	# a fresh tree with one position of mario.smc
+	sw_fresh
+	SW_M=$(sw_pos snes mario.smc 1700000000)
+	mkdir -p "$PGROOT/share/saves/snes"
+	printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+}
+# the record cannot be read: positions_has() says there is no place, but one
+# is there to mark (positions_unmarked())
+sw_place
+sw_plain swUnread LD_PRELOAD="$SWBAD" X7T_OPEN_FAIL="/$SW_M.pos" \
+	ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0
+sw_ck "an unreadable record: nothing is loaded, and it is marked" \
+	sh -c "grep -q 'x7t: open fails' '$LOG/swUnread.err' &&
+	       grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log' &&
+	       test -f '$PGROOT/$SWPOS/$SW_M.stale' && test -f '$PGROOT/$SWPOS/$SW_M.pos'"
+# the Game Switcher off, then on again
+sw_place
+sw_cfg game_switcher=0
+sw_plain swOffStart
+sw_ck "Game Switcher off: a start loads nothing and marks the place" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log' &&
+	       test -f '$PGROOT/$SWPOS/$SW_M.stale' && test -f '$PGROOT/$SWPOS/$SW_M.pos'"
+sed -i '/^game_switcher=0$/d' "$PGROOT/$SWCFG"
+sw_plain swOnAgain
+sw_ck "...switched on again, the old place stays unloaded" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
+# an ordinary start that resumes is not marked by the launch: this game ends
+# before it takes the load, and the place is still to be resumed
+sw_place
+rm -f "$PGROOT/run/x7-emu.info"
+sw_run swQuitEarly "w300,A,w1600,A,w4500,q" X7FE_FAKE_GAME="exit 0"
+sw_ck "a resuming start that quits before the load leaves the place unmarked" \
+	sh -c "grep -qF 'x7fe: toast Continuing where you left off' '$LOG/swQuitEarly.err' &&
+	       test -f '$PGROOT/$SWPOS/$SW_M.pos' && test ! -e '$PGROOT/$SWPOS/$SW_M.stale'"
+
+# the time's-up state waits: that start is for it and not for the place, and
+# marks the place. This game ends before it takes any load
+sw_fresh
+SW_PROFILE=child
+SW_M=$(sw_pos snes mario.smc 1700000000)
+SW_PROFILE=main
+sw_sec "$PGROOT/swtusec"
+mkdir -p "$PGROOT/share/saves/snes"
+printf 'time up\n' >"$PGROOT/share/saves/snes/mario.state8"
+printf 'played_s=0\nresume_folder=snes\nresume_entry=mario.smc\nresume_state=%s\n' \
+	"$PGROOT/share/saves/snes/mario.state8" >"$PGROOT/swtusec/playtime"
+rm -f "$PGROOT/run/x7-emu.info"
+sw_run swTimeUp "w300,A,w1600,A,w4500,q" X7FE_SEC_DIR="$PGROOT/swtusec" \
+	X7FE_FAKE_GAME="exit 0"
+sw_ck "a start that waits for the time's-up state marks the place" \
+	sh -c "grep -qF 'x7fe: toast Continuing where you left off' '$LOG/swTimeUp.err' &&
+	       test -f '$PGROOT/$SWPOS/$SW_M.pos' && test -f '$PGROOT/$SWPOS/$SW_M.stale'"
 
 if [ -n "${SW_ALONE:-}" ]; then
 	echo "== switcher: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
