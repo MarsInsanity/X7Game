@@ -4676,8 +4676,9 @@ t_safemenu() {
 		bad "SAFE x7-browser builds for the safe menu test"
 		return
 	fi
+	# (no stdin: run by hand, the program would leave the terminal without echo)
 	sm() {	# sm <keys> [args]: stdout in out, what it did in did
-		SAFEMENU_INPUT=$W/input "$W/safemenu" "$@" > "$W/out" 2> "$W/did"
+		SAFEMENU_INPUT=$W/input "$W/safemenu" "$@" < /dev/null > "$W/out" 2> "$W/did"
 		rc_=$?
 	}
 	sm A --safe
