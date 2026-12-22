@@ -197,6 +197,8 @@ neo_test() {
 
 	mkdir -p "$ng" "$WORK/neocache"
 	tar xzf "$NG_TGZ" -C "$ng" --strip-components=1 || return 1
+	# as the .mk's pre-patch hook
+	sed -i 's/\r$//' "$ng/src/burner/state.cpp"
 	for p in "$NG_PKG"/0*.patch; do
 		patch -d "$ng" -g0 -p1 -E --no-backup-if-mismatch -t -N --fuzz=0 -s < "$p" ||
 			{ echo "FAIL: $(basename "$p") does not apply cleanly"; return 1; }
@@ -252,6 +254,78 @@ neo_test() {
 	g++ -w -o "$WORK/zipread" "$WORK/zipread.cpp" && "$WORK/zipread" ||
 		{ echo "FAIL: ZipLoadFile() reports a failed read as loaded"; return 1; }
 	echo "ok: ZipLoadFile() reports a failed read"
+
+	# BurnStateSave(), the <game>.fs written as the game is closed: an old
+	# file survives a failure, a full card and a kill in the middle
+	{
+		cat <<-'EOF'
+			#include <signal.h>
+			#include <stdio.h>
+			#include <stdlib.h>
+			#include <string.h>
+			#include <sys/resource.h>
+			#include <sys/wait.h>
+			#include <unistd.h>
+			typedef int INT32; typedef char TCHAR;
+			#define _T(x) x
+			#define _tfopen fopen
+			static INT32 nEmbed;
+			static void StateInfo(int *len, int *, int) { *len = 1; }
+			static INT32 BurnStateSaveEmbed(FILE *f, INT32, INT32)
+			{
+				for (int i = 0; i < 1000; i++)
+					fputs("new-nvram\n", f);
+				return nEmbed;
+			}
+		EOF
+		awk '/^INT32 BurnStateSave\(/ { on = 1 } on { print } on && /^}/ { exit }' \
+			"$ng/src/burner/state.cpp"
+		cat <<-'EOF'
+			static const char *fs;
+			static void old(void)
+			{
+				FILE *f = fopen(fs, "w");
+				fputs("old", f);
+				fclose(f);
+			}
+			static bool starts(const char *want)
+			{
+				char b[32] = "", tmp[1100];
+				FILE *f = fopen(fs, "r");
+				if (f) { if (!fgets(b, sizeof(b), f)) b[0] = 0; fclose(f); }
+				snprintf(tmp, sizeof(tmp), "%s.tmp", fs);
+				return !strncmp(b, want, strlen(want)) && access(tmp, F_OK);
+			}
+			int main(int, char **argv)
+			{
+				struct rlimit lim = { 100, 100 };
+				int st = 0;
+				fs = argv[1];
+				old();
+				if (BurnStateSave((char *)fs, 0) || !starts("FB1 new-nvram")) return 1;
+				old(); nEmbed = -1;
+				if (!BurnStateSave((char *)fs, 0) || !starts("old")) return 2;
+				nEmbed = 0;
+				if (fork() == 0) {	// killed by SIGXFSZ mid-write
+					setrlimit(RLIMIT_FSIZE, &lim);
+					BurnStateSave((char *)fs, 0);
+					_exit(0);
+				}
+				wait(&st);
+				FILE *f = fopen(fs, "r");
+				char b[8] = "";
+				if (!WIFSIGNALED(st) || !f || !fgets(b, 8, f) || strcmp(b, "old")) return 3;
+				fclose(f);
+				signal(SIGXFSZ, SIG_IGN);	// a full card: the write fails
+				setrlimit(RLIMIT_FSIZE, &lim);
+				if (!BurnStateSave((char *)fs, 0) || !starts("old")) return 4;
+				return 0;
+			}
+		EOF
+	} > "$WORK/fs.cpp"
+	g++ -w -o "$WORK/fs" "$WORK/fs.cpp" && "$WORK/fs" "$WORK/game.fs" ||
+		{ echo "FAIL: BurnStateSave() loses the old .fs (case $?)"; return 1; }
+	echo "ok: the old .fs survives a failed, a full-card and a cut-off write"
 }
 if [ -n "$NG_TGZ" ]; then
 	neo_test || rc=1
