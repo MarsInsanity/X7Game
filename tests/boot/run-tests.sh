@@ -4653,7 +4653,7 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
 		: > "$W/usr/sbin/$f"
 	done
-	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub; do
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub x7-childmode; do
 		: > "$W/usr/libexec/$f"
 	done
 	# no x7-remoted binary: post-build may fail later at the retroarch
@@ -4662,6 +4662,8 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	env -i PATH="/usr/bin:/bin" sh "$ROOT/br2-external/board/r36sx/post-build.sh" "$W" > "$W/out" 2>&1
 	check "G8F2 post-build removes the x7-remoted respawn when the binary is absent" \
 		eval '! grep -q "respawn:/usr/sbin/x7-remoted" "$W/etc/inittab"'
+	check "post-build makes x7-childmode executable (else: child mode, and no port starts)" \
+		[ -x "$W/usr/libexec/x7-childmode" ]
 	: > "$W/usr/sbin/x7-remoted"
 	cp "$OVL/etc/inittab" "$W/etc/inittab"
 	env -i PATH="/usr/bin:/bin" sh "$ROOT/br2-external/board/r36sx/post-build.sh" "$W" > "$W/out" 2>&1
